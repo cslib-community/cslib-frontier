@@ -73,7 +73,7 @@ abbrev spNtRank : Unit → ℕ := fun _ => 2
 abbrev spSymRank : Symbol Unit Unit → ℕ := symbolRank binaryRank spNtRank
 
 /-- Single terminal edge `•——•` between external nodes `0` and `1`. -/
-def spEdgeRhs : Hypergraph spSymRank 2 where
+@[expose] def spEdgeRhs : Hypergraph spSymRank 2 where
   V := Fin 2
   E := Unit
   label _ := Symbol.terminal ()
@@ -82,7 +82,7 @@ def spEdgeRhs : Hypergraph spSymRank 2 where
   ext := Function.Embedding.refl _
 
 /-- Parallel composition `S ∥ S` of two nonterminal edges between external nodes `0` and `1`. -/
-def spParallelRhs : Hypergraph spSymRank 2 where
+@[expose] def spParallelRhs : Hypergraph spSymRank 2 where
   V := Fin 2
   E := Bool
   label _ := Symbol.nonterminal ()
@@ -90,8 +90,8 @@ def spParallelRhs : Hypergraph spSymRank 2 where
   length_att _ := rfl
   ext := Function.Embedding.refl _
 
-/-- Series composition `S ; S` joining external nodes `0` and `2` through internal vertex `1`. -/
-def spSeriesRhs : Hypergraph spSymRank 2 where
+/-- Series composition `S ∘ S` joining external nodes `0` and `2` through internal vertex `1`. -/
+@[expose] def spSeriesRhs : Hypergraph spSymRank 2 where
   V := Fin 3
   E := Bool
   label _ := Symbol.nonterminal ()
@@ -106,7 +106,7 @@ def spSeriesRhs : Hypergraph spSymRank 2 where
       inj' := fun i j h => by fin_cases i <;> fin_cases j <;> simp_all }
 
 /-- The canonical 2-terminal HR grammar generating series–parallel graphs:
-`S → •——• | S ∥ S | S ; S`. -/
+`S → •——• | S ∥ S | S ∘ S`. -/
 @[expose] def seriesParallelGrammar : HRGrammar binaryRank where
   NT := Unit
   ntRank := spNtRank
@@ -142,7 +142,7 @@ theorem seriesParallelGrammar_not_generates_K4 :
 
 /-- Path hypergraph on `n + 2` vertices (`0, 1, …, n + 1`) with `n + 1` edges `[i, i + 1]` and
 external pins `0` and `n + 1`. -/
-def pathHypergraph (n : ℕ) : Hypergraph binaryRank 2 where
+@[expose] def pathHypergraph (n : ℕ) : Hypergraph binaryRank 2 where
   V := Fin (n + 2)
   E := Fin (n + 1)
   label _ := ()
@@ -155,7 +155,7 @@ def pathHypergraph (n : ℕ) : Hypergraph binaryRank 2 where
 
 /-- Cycle hypergraph on `n + 3` vertices (`0, 1, …, n + 2`) with edges `[0, 1], …, [n + 1, n + 2]`
 and closing edge `[0, n + 2]`. -/
-def cycleHypergraph (n : ℕ) : Hypergraph binaryRank 2 where
+@[expose] def cycleHypergraph (n : ℕ) : Hypergraph binaryRank 2 where
   V := Fin (n + 3)
   E := Fin (n + 3)
   label _ := ()
@@ -213,112 +213,91 @@ private abbrev spCloseRhs : Hypergraph spSymRank 2 where
 private theorem spEdgeRhs_internal_empty : IsEmpty spEdgeRhs.Internal :=
   ⟨fun ⟨v, hv⟩ => hv ⟨(v : Fin 2), rfl⟩⟩
 
-private theorem sp_derives_spStepRhs :
-    seriesParallelGrammar.Derives (handle spSymRank (Symbol.nonterminal ())) spStepRhs := by
-  have h1 : seriesParallelGrammar.Derives (handle spSymRank (Symbol.nonterminal ())) spSeriesRhs :=
-    sp_step_one ⟨_, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self), rfl⟩
-  have h2 : seriesParallelGrammar.DirectStep spSeriesRhs
-      (spSeriesRhs.replace (true : spSeriesRhs.E) spEdgeRhs) :=
-    ⟨_, List.mem_cons_self, ⟨(true : spSeriesRhs.E), (), rfl⟩, rfl, ⟨Iso.refl _⟩⟩
-  have hiso : spSeriesRhs.replace (true : spSeriesRhs.E) spEdgeRhs ≃ₕ spStepRhs :=
+/-- Replace a nonterminal edge `e₀` of a rule RHS `H` by `spEdgeRhs`, yielding any hypergraph
+`K` with the same vertices, edges, attachments, and external pins whose label at `e₀` becomes
+`Symbol.terminal ()`. -/
+private theorem sp_derives_of_replace_edge {H K : Hypergraph spSymRank 2}
+    (hmem : ∃ r ∈ seriesParallelGrammar.rules, r.rhs = H)
+    (e₀ : H.E) (he₀ : H.label e₀ = Symbol.nonterminal ())
+    (vEq : H.V ≃ K.V) (eEq : H.E ≃ K.E)
+    (hlab_ne : ∀ e, e ≠ e₀ → K.label (eEq e) = H.label e)
+    (hlab_eq : K.label (eEq e₀) = Symbol.terminal ())
+    (hatt : ∀ e, K.att (eEq e) = (H.att e).map vEq)
+    (hext : ∀ i, K.ext i = vEq (H.ext i)) :
+    seriesParallelGrammar.Derives (handle spSymRank (Symbol.nonterminal ())) K := by
+  classical
+  let e : H.NTEdge := ⟨e₀, (), he₀⟩
+  let R := spEdgeRhs.castExt e.rank_eq
+  have hRempty : IsEmpty R.Internal :=
+    ⟨fun u => spEdgeRhs_internal_empty.elim (spEdgeRhs.castExtInternalEquiv e.rank_eq u)⟩
+  have h2 : seriesParallelGrammar.DirectStep H (H.replace e₀ R) :=
+    ⟨_, List.mem_cons_self, e, rfl, ⟨Iso.refl _⟩⟩
+  let vFun : H.V ⊕ R.Internal → K.V := Sum.elim vEq hRempty.elim
+  let eEq' : { e : H.E // e ≠ e₀ } ⊕ Unit ≃ K.E :=
+    { toFun := Sum.elim (fun y => eEq y.val) (fun _ => eEq e₀)
+      invFun := fun x => if h : eEq.symm x = e₀ then .inr () else .inl ⟨eEq.symm x, h⟩
+      left_inv := fun
+        | .inl ⟨y, hy⟩ => by simp [hy]
+        | .inr () => by simp
+      right_inv := fun x => by
+        by_cases h : eEq.symm x = e₀
+        · simp only [h, ↓reduceDIte, Sum.elim_inr]
+          rw [← h, eEq.apply_symm_apply]
+        · simp [h] }
+  have hiso : H.replace e₀ R ≃ₕ K :=
     { vertexEquiv :=
-        { toFun := fun
-            | .inl v => v
-            | .inr u => spEdgeRhs_internal_empty.elim u
-          invFun := Sum.inl
-          left_inv := fun
-            | .inl _ => rfl
-            | .inr u => spEdgeRhs_internal_empty.elim u
-          right_inv _ := rfl }
-      edgeEquiv :=
-        { toFun := fun
-            | .inl _ => false
-            | .inr _ => true
-          invFun := fun
-            | false => .inl ⟨false, Bool.false_ne_true⟩
-            | true => .inr ()
-          left_inv := fun
-            | .inl ⟨false, _⟩ => rfl
-            | .inl ⟨true, h⟩ => absurd rfl h
-            | .inr () => rfl
-          right_inv := fun
-            | false => rfl
-            | true => rfl }
-      map_label := fun
-        | .inl ⟨false, _⟩ => rfl
-        | .inl ⟨true, h⟩ => absurd rfl h
-        | .inr () => rfl
-      map_att := fun
-        | .inl ⟨false, _⟩ => rfl
-        | .inl ⟨true, h⟩ => absurd rfl h
-        | .inr () => by
-          have hg0 : spSeriesRhs.glueMap (true : spSeriesRhs.E) spEdgeRhs (0 : Fin 2) =
-              Sum.inl (1 : Fin 3) :=
-            spSeriesRhs.glueMap_ext (true : spSeriesRhs.E) spEdgeRhs (0 : Fin 2)
-          have hg1 : spSeriesRhs.glueMap (true : spSeriesRhs.E) spEdgeRhs (1 : Fin 2) =
-              Sum.inl (2 : Fin 3) :=
-            spSeriesRhs.glueMap_ext (true : spSeriesRhs.E) spEdgeRhs (1 : Fin 2)
-          change [(1 : Fin 3), 2] =
-            ([spSeriesRhs.glueMap (true : spSeriesRhs.E) spEdgeRhs (0 : Fin 2),
-              spSeriesRhs.glueMap (true : spSeriesRhs.E) spEdgeRhs (1 : Fin 2)]).map _
-          rw [hg0, hg1]
-          rfl
-      map_ext _ := rfl }
-  exact h1.trans ((Derives.single h2).iso_right hiso)
+        { toFun := vFun
+          invFun := fun v => .inl (vEq.symm v)
+          left_inv := fun x => by
+            cases x with
+            | inl v => exact congrArg Sum.inl (vEq.symm_apply_apply v)
+            | inr u => exact hRempty.elim u
+          right_inv := vEq.apply_symm_apply }
+      edgeEquiv := eEq'
+      map_label := fun x => by
+        cases x with
+        | inl y => exact hlab_ne y.val y.property
+        | inr _ => exact hlab_eq
+      map_att := fun x => by
+        cases x with
+        | inl y =>
+          change K.att (eEq y.val) = ((H.att y.val).map Sum.inl).map vFun
+          rw [List.map_map]
+          exact hatt y.val
+        | inr _ =>
+          have hg : ∀ j : Fin 2, H.glueMap e₀ R j = Sum.inl (H.attAt e₀ (j.cast e.rank_eq)) := by
+            intro j
+            have hje : R.ext (j.cast e.rank_eq) = j := (castExt_ext ..).trans (Fin.ext rfl)
+            rw [← hje]
+            exact H.glueMap_ext e₀ R (j.cast e.rank_eq)
+          have hlen : (H.att e₀).length = 2 := by rw [H.length_att, he₀]
+          match hlist : H.att e₀ with
+          | [a, b] =>
+            have ha : H.attAt e₀ ((0 : Fin 2).cast e.rank_eq) = a := by simp [attAt, hlist]
+            have hb : H.attAt e₀ ((1 : Fin 2).cast e.rank_eq) = b := by simp [attAt, hlist]
+            change K.att (eEq e₀) =
+              ([H.glueMap e₀ R (0 : Fin 2), H.glueMap e₀ R (1 : Fin 2)]).map vFun
+            rw [hatt e₀, hlist, hg 0, hg 1, ha, hb]
+            rfl
+          | [] | [_] | _ :: _ :: _ :: _ => simp [hlist] at hlen
+      map_ext := hext }
+  exact (sp_step_one hmem).trans ((Derives.single h2).iso_right hiso)
+
+private theorem sp_derives_spStepRhs :
+    seriesParallelGrammar.Derives (handle spSymRank (Symbol.nonterminal ())) spStepRhs :=
+  sp_derives_of_replace_edge (H := spSeriesRhs)
+    ⟨_, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self), rfl⟩
+    (true : spSeriesRhs.E) rfl (Equiv.refl _) (Equiv.refl _)
+    (fun b hb => match b with | false => rfl | true => absurd rfl hb) rfl
+    (fun b => by cases b <;> rfl) (fun _ => rfl)
 
 private theorem sp_derives_spCloseRhs :
-    seriesParallelGrammar.Derives (handle spSymRank (Symbol.nonterminal ())) spCloseRhs := by
-  have h1 : seriesParallelGrammar.Derives (handle spSymRank (Symbol.nonterminal ()))
-      spParallelRhs :=
-    sp_step_one ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, rfl⟩
-  have h2 : seriesParallelGrammar.DirectStep spParallelRhs
-      (spParallelRhs.replace (true : spParallelRhs.E) spEdgeRhs) :=
-    ⟨_, List.mem_cons_self, ⟨(true : spParallelRhs.E), (), rfl⟩, rfl, ⟨Iso.refl _⟩⟩
-  have hiso : spParallelRhs.replace (true : spParallelRhs.E) spEdgeRhs ≃ₕ spCloseRhs :=
-    { vertexEquiv :=
-        { toFun := fun
-            | .inl v => v
-            | .inr u => spEdgeRhs_internal_empty.elim u
-          invFun := Sum.inl
-          left_inv := fun
-            | .inl _ => rfl
-            | .inr u => spEdgeRhs_internal_empty.elim u
-          right_inv _ := rfl }
-      edgeEquiv :=
-        { toFun := fun
-            | .inl _ => false
-            | .inr _ => true
-          invFun := fun
-            | false => .inl ⟨false, Bool.false_ne_true⟩
-            | true => .inr ()
-          left_inv := fun
-            | .inl ⟨false, _⟩ => rfl
-            | .inl ⟨true, h⟩ => absurd rfl h
-            | .inr () => rfl
-          right_inv := fun
-            | false => rfl
-            | true => rfl }
-      map_label := fun
-        | .inl ⟨false, _⟩ => rfl
-        | .inl ⟨true, h⟩ => absurd rfl h
-        | .inr () => rfl
-      map_att := fun
-        | .inl ⟨false, _⟩ => rfl
-        | .inl ⟨true, h⟩ => absurd rfl h
-        | .inr () => by
-          have hg0 : spParallelRhs.glueMap (true : spParallelRhs.E) spEdgeRhs (0 : Fin 2) =
-              Sum.inl (0 : Fin 2) :=
-            spParallelRhs.glueMap_ext (true : spParallelRhs.E) spEdgeRhs (0 : Fin 2)
-          have hg1 : spParallelRhs.glueMap (true : spParallelRhs.E) spEdgeRhs (1 : Fin 2) =
-              Sum.inl (1 : Fin 2) :=
-            spParallelRhs.glueMap_ext (true : spParallelRhs.E) spEdgeRhs (1 : Fin 2)
-          change [(0 : Fin 2), 1] =
-            ([spParallelRhs.glueMap (true : spParallelRhs.E) spEdgeRhs (0 : Fin 2),
-              spParallelRhs.glueMap (true : spParallelRhs.E) spEdgeRhs (1 : Fin 2)]).map _
-          rw [hg0, hg1]
-          rfl
-      map_ext _ := rfl }
-  exact h1.trans ((Derives.single h2).iso_right hiso)
+    seriesParallelGrammar.Derives (handle spSymRank (Symbol.nonterminal ())) spCloseRhs :=
+  sp_derives_of_replace_edge (H := spParallelRhs)
+    ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, rfl⟩
+    (true : spParallelRhs.E) rfl (Equiv.refl _) (Equiv.refl _)
+    (fun b hb => match b with | false => rfl | true => absurd rfl hb) rfl
+    (fun b => by cases b <;> rfl) (fun _ => rfl)
 
 private theorem mem_range_pathExt_iff (n : ℕ) (v : (pathHypergraph n).V) :
     v ∈ Set.range (pathHypergraph n).ext ↔ (v : Fin (n + 2)).val = 0 ∨
@@ -607,17 +586,12 @@ abbrev treeNtRank : Unit → ℕ := fun _ => 1
 abbrev treeSymRank : Symbol Unit Unit → ℕ := symbolRank binaryRank treeNtRank
 
 /-- Leaf production `T → •`: single external root vertex, no edges. -/
-def treeLeafRhs : Hypergraph treeSymRank 1 where
-  V := Fin 1
-  E := Empty
-  label := Empty.elim
-  att := Empty.elim
-  length_att e := Empty.elim e
-  ext := Function.Embedding.refl _
+@[expose] def treeLeafRhs : Hypergraph treeSymRank 1 :=
+  Hypergraph.discrete treeSymRank 1
 
 /-- Branching production `T → •——•` with a new child vertex `1`, terminal edge `[0, 1]`, and
 recursive nonterminal edges at both root `0` and child `1`. -/
-def treeBranchRhs : Hypergraph treeSymRank 1 where
+@[expose] def treeBranchRhs : Hypergraph treeSymRank 1 where
   V := Fin 2
   E := Fin 3
   label
@@ -652,7 +626,7 @@ def treeBranchRhs : Hypergraph treeSymRank 1 where
 /-- The treewidth upper bound of `treeGrammar` is `1`. -/
 theorem treeGrammar_treewidthBound : treeGrammar.treewidthBound = 1 := by
   simp only [treewidthBound, maxRhsVerts, treeGrammar, List.foldr_cons, List.foldr_nil,
-    treeLeafRhs, treeBranchRhs, Nat.card_fin]
+    treeLeafRhs, discrete, treeBranchRhs, Nat.card_fin]
   rfl
 
 /-- Every simple graph generated by `treeGrammar` is acyclic (`SimpleGraph.IsAcyclic`). -/
@@ -673,7 +647,7 @@ theorem treeGrammar_not_generates_cycleGraph (n : ℕ) :
 
 /-- Star hypergraph `K_{1, n}` on `n + 1` vertices (`0` center, `1, …, n` leaves) with external
 pin `0`. -/
-def starHypergraph (n : ℕ) : Hypergraph binaryRank 1 where
+@[expose] def starHypergraph (n : ℕ) : Hypergraph binaryRank 1 where
   V := Fin (n + 1)
   E := Fin n
   label _ := ()
@@ -711,39 +685,26 @@ private theorem tree_derives_treeStepRhs :
     ⟨_, List.mem_cons_self, ⟨((2 : Fin 3) : treeBranchRhs.E), (), rfl⟩, rfl, ⟨Iso.refl _⟩⟩
   have hiso : treeBranchRhs.replace ((2 : Fin 3) : treeBranchRhs.E) treeLeafRhs ≃ₕ treeStepRhs :=
     { vertexEquiv :=
-        { toFun := fun
-            | .inl v => v
-            | .inr u => treeLeafRhs_internal_empty.elim u
+        { toFun := fun | .inl v => v | .inr u => treeLeafRhs_internal_empty.elim u
           invFun := Sum.inl
-          left_inv := fun
-            | .inl _ => rfl
-            | .inr u => treeLeafRhs_internal_empty.elim u
+          left_inv := fun | .inl _ => rfl | .inr u => treeLeafRhs_internal_empty.elim u
           right_inv _ := rfl }
       edgeEquiv :=
-        { toFun := fun
-            | .inl ⟨e, _⟩ => if (e : Fin 3).val = 0 then false else true
-            | .inr e => Empty.elim e
+        { toFun := fun | .inl ⟨e, _⟩ => ((e : Fin 3).val != 0) | .inr e => Empty.elim e
           invFun := fun
-            | false => .inl ⟨((0 : Fin 3) : treeBranchRhs.E), fun h => by
-                have := congrArg Fin.val (h : (0 : Fin 3) = 2); simp at this⟩
-            | true => .inl ⟨((1 : Fin 3) : treeBranchRhs.E), fun h => by
-                have := congrArg Fin.val (h : (1 : Fin 3) = 2); simp at this⟩
+            | false => .inl ⟨((0 : Fin 3) : treeBranchRhs.E), show (0 : Fin 3) ≠ 2 by decide⟩
+            | true => .inl ⟨((1 : Fin 3) : treeBranchRhs.E), show (1 : Fin 3) ≠ 2 by decide⟩
           left_inv := fun
-            | .inl ⟨⟨0, _⟩, _⟩ => rfl
-            | .inl ⟨⟨1, _⟩, _⟩ => rfl
+            | .inl ⟨⟨0, _⟩, _⟩ | .inl ⟨⟨1, _⟩, _⟩ => rfl
             | .inl ⟨⟨2, _⟩, he⟩ => absurd rfl he
             | .inr e => Empty.elim e
-          right_inv := fun
-            | false => rfl
-            | true => rfl }
+          right_inv := fun | false | true => rfl }
       map_label := fun
-        | .inl ⟨⟨0, _⟩, _⟩ => rfl
-        | .inl ⟨⟨1, _⟩, _⟩ => rfl
+        | .inl ⟨⟨0, _⟩, _⟩ | .inl ⟨⟨1, _⟩, _⟩ => rfl
         | .inl ⟨⟨2, _⟩, he⟩ => absurd rfl he
         | .inr e => Empty.elim e
       map_att := fun
-        | .inl ⟨⟨0, _⟩, _⟩ => rfl
-        | .inl ⟨⟨1, _⟩, _⟩ => rfl
+        | .inl ⟨⟨0, _⟩, _⟩ | .inl ⟨⟨1, _⟩, _⟩ => rfl
         | .inl ⟨⟨2, _⟩, he⟩ => absurd rfl he
         | .inr e => Empty.elim e
       map_ext _ := rfl }

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Languages.GraphGrammars.HRGrammar
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Rooted
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Basic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Bounds
 
 /-!
@@ -41,6 +41,8 @@ the class of all finite simple graphs.
 
 ## Main results
 
+* `Cslib.GraphGrammars.Hypergraph.HasEdgeTreeDecomp.primalGraph_treewidth_le`: an edge-covering
+  rooted tree decomposition of width at most `w` implies `H.primalGraph.treewidth ≤ w`.
 * `Cslib.GraphGrammars.Hypergraph.hasEdgeTreeDecomp_single`: single-bag base case.
 * `Cslib.GraphGrammars.Hypergraph.hasEdgeTreeDecomp_replace`: leaf-attachment step for
   hyperedge replacement.
@@ -70,6 +72,13 @@ attachment vertices of every hyperedge lie together in some bag. -/
 def HasEdgeTreeDecomp (H : Hypergraph rank k) (w : ℕ) : Prop :=
   ∃ (n : ℕ) (D : H.primalGraph.RootedTreeDecomposition n),
     D.width ≤ w ∧ ∀ e : H.E, ∃ i : Fin (n + 1), ∀ v ∈ H.att e, v ∈ D.bag i
+
+/-- Every finite hypergraph admitting an edge-covering rooted tree decomposition of width at most
+`w` has primal-graph treewidth at most `w`. -/
+theorem HasEdgeTreeDecomp.primalGraph_treewidth_le {H : Hypergraph rank k} [Finite H.V] {w : ℕ}
+    (h : H.HasEdgeTreeDecomp w) : H.primalGraph.treewidth ≤ w := by
+  obtain ⟨n, D, hwidth, -⟩ := h
+  exact SimpleGraph.treewidth_le_iff_exists_rooted.mpr ⟨n, D, hwidth⟩
 
 /-- Every finite hypergraph with at most `w + 1` vertices admits a single-bag edge-covering
 rooted tree decomposition of width at most `w`. -/
@@ -140,17 +149,6 @@ theorem hasEdgeTreeDecomp_of_iso {H₁ H₂ : Hypergraph rank k} (φ : H₁ ≃�
     rw [φ.vertexEquiv.symm_apply_apply]
     exact hi u hu
 
-private theorem mem_att_of_glueMap_eq_inl {H : Hypergraph rank k} {e₀ : H.E}
-    {R : Hypergraph rank (rank (H.label e₀))} {r : R.V} {x : H.V}
-    (h : H.glueMap e₀ R r = Sum.inl x) : x ∈ H.att e₀ := by
-  by_cases hr : r ∈ Set.range R.ext
-  · obtain ⟨m, rfl⟩ := hr
-    have hg := H.glueMap_ext e₀ R m
-    have hx : H.attAt e₀ m = x := Sum.inl.inj (hg.symm.trans h)
-    rw [← hx]
-    exact List.getElem_mem _
-  · exact absurd ((H.glueMap_internal e₀ R ⟨r, hr⟩).symm.trans h) (fun h' => nomatch h')
-
 /-- **Leaf-extension lemma for hyperedge replacement:** if `H` has an edge-covering rooted tree
 decomposition of width at most `w` and `R` has at most `w + 1` vertices, then `H[e₀ / R]` admits
 an edge-covering rooted tree decomposition of width at most `w` obtained by attaching a new leaf
@@ -168,95 +166,71 @@ theorem hasEdgeTreeDecomp_replace (H : Hypergraph rank k) (e₀ : H.E)
   let leafBag : Finset (H.V ⊕ R.Internal) := Finset.univ.image (H.glueMap e₀ R)
   let bag' : Fin (n + 2) → Finset (H.V ⊕ R.Internal) :=
     Fin.lastCases leafBag (fun i => (D.bag i).map Function.Embedding.inl)
-  have hparent_zero : parent' 0 = 0 := by
-    change parent' (0 : Fin (n + 1)).castSucc = (0 : Fin (n + 1)).castSucc
-    simp only [parent', Fin.lastCases_castSucc, D.parent_zero]
-  have hparent_lt : ∀ j : Fin (n + 2), j ≠ 0 → parent' j < j := fun j => by
-    refine Fin.lastCases (fun _ => ?_) (fun i hj => ?_) j
-    · simp only [parent', Fin.lastCases_last]
-      exact Fin.castSucc_lt_last t₀
-    · simp only [parent', Fin.lastCases_castSucc]
-      have hi : i ≠ 0 := fun h => hj (by rw [h]; rfl)
-      exact Fin.castSucc_lt_castSucc_iff.mpr (D.parent_lt i hi)
-  have hbag_last : bag' (Fin.last (n + 1)) = leafBag := by
-    simp only [bag', Fin.lastCases_last]
   have hmem_cast : ∀ (k : Fin (n + 1)) (x : H.V),
       Sum.inl x ∈ bag' k.castSucc ↔ x ∈ D.bag k := fun k x => by
-    simp only [bag', Fin.lastCases_castSucc, Finset.mem_map, Function.Embedding.inl_apply,
-      Sum.inl.injEq, exists_eq_right]
+    simp [bag']
   have hedge_cov : ∀ e : (H.replace e₀ R).E,
       ∃ j : Fin (n + 2), ∀ v ∈ (H.replace e₀ R).att e, v ∈ bag' j := by
     rintro (⟨e, _⟩ | eR)
     · obtain ⟨i, hi⟩ := hcov e
-      refine ⟨i.castSucc, fun v hv => ?_⟩
-      obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hv
-      exact (hmem_cast i u).mpr (hi u hu)
+      exact ⟨i.castSucc, fun v hv => by
+        obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hv
+        exact (hmem_cast i u).mpr (hi u hu)⟩
     · refine ⟨Fin.last (n + 1), fun v hv => ?_⟩
       obtain ⟨r, _, rfl⟩ := List.mem_map.mp hv
-      rw [hbag_last]
+      simp only [bag', Fin.lastCases_last]
       exact Finset.mem_image_of_mem (H.glueMap e₀ R) (Finset.mem_univ r)
   let D' : (H.replace e₀ R).primalGraph.RootedTreeDecomposition (n + 1) :=
     { parent := parent'
-      parent_zero := hparent_zero
-      parent_lt := hparent_lt
+      parent_zero := by
+        simpa [parent', ← Fin.castSucc_zero] using congrArg Fin.castSucc D.parent_zero
+      parent_lt := fun j => Fin.lastCases (fun _ => by simp [parent'])
+        (fun i hj => by
+          have hi : i ≠ 0 := fun h => hj (by rw [h]; rfl)
+          simpa [parent'] using D.parent_lt i hi) j
       bag := bag'
-      exists_mem_bag := fun v => by
-        cases v with
-        | inl x =>
-          obtain ⟨i, hi⟩ := D.exists_mem_bag x
-          exact ⟨i.castSucc, (hmem_cast i x).mpr hi⟩
-        | inr u =>
-          refine ⟨Fin.last (n + 1), ?_⟩
-          rw [hbag_last]
-          have hmem := Finset.mem_image_of_mem (H.glueMap e₀ R) (Finset.mem_univ u.val)
-          rwa [H.glueMap_internal e₀ R u] at hmem
-      exists_adj_mem_bag := fun u v huv => by
-        obtain ⟨_, e, hu, hv⟩ := huv
-        obtain ⟨j, hj⟩ := hedge_cov e
-        exact ⟨j, hj u hu, hj v hv⟩
+      exists_mem_bag := fun
+        | .inl x => let ⟨i, hi⟩ := D.exists_mem_bag x; ⟨i.castSucc, (hmem_cast i x).mpr hi⟩
+        | .inr u => ⟨Fin.last (n + 1), by
+            simp only [bag', Fin.lastCases_last]
+            exact H.glueMap_internal e₀ R u ▸
+              Finset.mem_image_of_mem (H.glueMap e₀ R) (Finset.mem_univ u.val)⟩
+      exists_adj_mem_bag := fun u v ⟨_, e, hu, hv⟩ =>
+        let ⟨j, hj⟩ := hedge_cov e; ⟨j, hj u hu, hj v hv⟩
       top_unique := fun v i j hi hit hj hjt => by
         cases v with
         | inr u =>
-          have hlast : ∀ t : Fin (n + 2), Sum.inr u ∈ bag' t → t = Fin.last (n + 1) := by
-            intro t ht
-            refine Fin.lastCases (fun _ => rfl) (fun k hk => ?_) t ht
-            simp only [bag', Fin.lastCases_castSucc, Finset.mem_map,
-              Function.Embedding.inl_apply] at hk
-            obtain ⟨_, _, hne⟩ := hk
-            exact nomatch hne
+          have hlast : ∀ t : Fin (n + 2), Sum.inr u ∈ bag' t → t = Fin.last (n + 1) :=
+            Fin.lastCases (fun _ => rfl) (fun k hk => by simp [bag'] at hk)
           exact (hlast i hi).trans (hlast j hj).symm
         | inl x =>
           have hnotLast : ∀ t : Fin (n + 2),
               Sum.inl x ∈ bag' t → (t = 0 ∨ Sum.inl x ∉ bag' (parent' t)) →
               ∃ k : Fin (n + 1), t = k.castSucc ∧ x ∈ D.bag k ∧
-                (k = 0 ∨ x ∉ D.bag (D.parent k)) := by
-            intro t ht htop
-            refine Fin.lastCases (fun ht' htop' => ?_) (fun k ht' htop' => ?_) t ht htop
-            · exfalso
-              rw [hbag_last] at ht'
-              obtain ⟨r, -, hr⟩ := Finset.mem_image.mp ht'
+                (k = 0 ∨ x ∉ D.bag (D.parent k)) :=
+            Fin.lastCases (fun ht' htop' => by
+              simp only [bag', Fin.lastCases_last, leafBag, Finset.mem_image, Finset.mem_univ,
+                true_and] at ht'
+              obtain ⟨r, hr⟩ := ht'
+              obtain ⟨m, -, rfl⟩ := (H.glueMap_eq_inl_iff e₀ R).mp hr
               rcases htop' with h0 | hnp
               · exact absurd (congrArg Fin.val h0) (by simp)
-              · simp only [parent', Fin.lastCases_last] at hnp
-                exact hnp ((hmem_cast t₀ x).mpr (ht₀ x (mem_att_of_glueMap_eq_inl hr)))
-            · refine ⟨k, rfl, (hmem_cast k x).mp ht', htop'.imp
+              · exact absurd ((hmem_cast t₀ _).mpr (ht₀ _ (H.attAt_mem_att e₀ m)))
+                  (by simpa [parent'] using hnp))
+              (fun k ht' htop' => ⟨k, rfl, (hmem_cast k x).mp ht', htop'.imp
                 (fun h0 => Fin.ext (by simpa using congrArg Fin.val h0))
-                (fun hnp hmem => ?_)⟩
-              simp only [parent', Fin.lastCases_castSucc] at hnp
-              exact hnp ((hmem_cast (D.parent k) x).mpr hmem)
+                (fun hnp hmem => hnp (by simpa [parent', hmem_cast] using hmem))⟩)
           obtain ⟨k₁, rfl, hk₁, hk₁top⟩ := hnotLast i hi hit
           obtain ⟨k₂, rfl, hk₂, hk₂top⟩ := hnotLast j hj hjt
           exact congrArg Fin.castSucc (D.top_unique x k₁ k₂ hk₁ hk₁top hk₂ hk₂top) }
   refine ⟨n + 1, D', ?_, hedge_cov⟩
   rw [SimpleGraph.RootedTreeDecomposition.width_le_iff] at hwidth ⊢
-  intro j
-  refine Fin.lastCases ?_ (fun i => ?_) j
+  refine Fin.lastCases ?_ fun i => ?_
   · dsimp only [D', bag']
     rw [Fin.lastCases_last]
     calc leafBag.card
         ≤ (Finset.univ : Finset R.V).card := Finset.card_image_le
-      _ = Nat.card R.V := by rw [Finset.card_univ, Nat.card_eq_fintype_card]
-      _ ≤ w + 1 := hR
+      _ ≤ w + 1 := by rwa [Finset.card_univ, ← Nat.card_eq_fintype_card]
   · dsimp only [D', bag']
     rw [Fin.lastCases_castSucc]
     exact (Finset.card_map Function.Embedding.inl).le.trans (hwidth i)
@@ -277,27 +251,6 @@ variable {T : Type uT} {termRank : T → ℕ}
 @[expose] noncomputable def treewidthBound (G : HRGrammar termRank) : ℕ :=
   G.maxRhsVerts - 1
 
-theorem card_rhs_V_le_maxRhsVerts {G : HRGrammar termRank}
-    {r : HRRule termRank G.ntRank} (hr : r ∈ G.rules) :
-    Nat.card r.rhs.V ≤ G.maxRhsVerts := by
-  unfold maxRhsVerts
-  revert hr
-  generalize G.rules = rs
-  intro hr
-  induction rs with
-  | nil => exact absurd hr List.not_mem_nil
-  | cons hd tl ih =>
-    rcases List.mem_cons.mp hr with rfl | htl
-    · exact le_max_left _ _
-    · exact (ih htl).trans (le_max_right _ _)
-
-theorem card_rhs_V_le_treewidthBound_add_one {G : HRGrammar termRank}
-    {r : HRRule termRank G.ntRank} (hr : r ∈ G.rules) :
-    Nat.card r.rhs.V ≤ G.treewidthBound + 1 := by
-  have h := card_rhs_V_le_maxRhsVerts hr
-  unfold treewidthBound
-  omega
-
 theorem maxRhsVerts_le_iff {G : HRGrammar termRank} {m : ℕ} :
     G.maxRhsVerts ≤ m ↔ ∀ r ∈ G.rules, Nat.card r.rhs.V ≤ m := by
   unfold maxRhsVerts
@@ -305,6 +258,18 @@ theorem maxRhsVerts_le_iff {G : HRGrammar termRank} {m : ℕ} :
   | nil => simp
   | cons hd tl ih =>
     simp only [List.foldr_cons, max_le_iff, List.mem_cons, forall_eq_or_imp, ih]
+
+theorem card_rhs_V_le_maxRhsVerts {G : HRGrammar termRank}
+    {r : HRRule termRank G.ntRank} (hr : r ∈ G.rules) :
+    Nat.card r.rhs.V ≤ G.maxRhsVerts :=
+  maxRhsVerts_le_iff.mp le_rfl r hr
+
+theorem card_rhs_V_le_treewidthBound_add_one {G : HRGrammar termRank}
+    {r : HRRule termRank G.ntRank} (hr : r ∈ G.rules) :
+    Nat.card r.rhs.V ≤ G.treewidthBound + 1 := by
+  have h := card_rhs_V_le_maxRhsVerts hr
+  unfold treewidthBound
+  omega
 
 theorem treewidthBound_le_iff {G : HRGrammar termRank} {w : ℕ} :
     G.treewidthBound ≤ w ↔ ∀ r ∈ G.rules, Nat.card r.rhs.V ≤ w + 1 := by
@@ -367,8 +332,7 @@ theorem primalGraph_treewidth_le {G : HRGrammar termRank}
     {H : Hypergraph termRank (G.ntRank G.initial)} (h : G.Generates H) :
     H.primalGraph.treewidth ≤ G.treewidthBound := by
   have := h.finiteV
-  obtain ⟨n, D, hwidth, -⟩ := h.hasEdgeTreeDecomp
-  exact SimpleGraph.treewidth_le_iff_exists_rooted.mpr ⟨n, D, hwidth⟩
+  exact h.hasEdgeTreeDecomp.primalGraph_treewidth_le
 
 /-- Every simple graph generated by an HR grammar `G` has a finite vertex set. -/
 theorem GeneratesSimpleGraph.finite {G : HRGrammar termRank} {W : Type*}

@@ -75,47 +75,6 @@ namespace HRGrammar
   initial := ()
   rules := []
 
-private theorem replacedInternal_congr {N : Type} {ntRank : N → ℕ} {k : ℕ}
-    {H : Hypergraph (symbolRank termRank ntRank) k}
-    {f : (e : H.NTEdge) → Hypergraph termRank (ntRank e.sym)}
-    {e₁ e₂ : H.NTEdge} {v₁ : (f e₁).Internal} {v₂ : (f e₂).Internal}
-    (hnt : e₁ = e₂) (hv : hnt ▸ v₁ = v₂) :
-    (⟨e₁, v₁⟩ : ReplacedInternal H f) = ⟨e₂, v₂⟩ := by
-  subst hnt
-  cases hv
-  rfl
-
-private theorem replacedEdge_congr {N : Type} {ntRank : N → ℕ} {k : ℕ}
-    {H : Hypergraph (symbolRank termRank ntRank) k}
-    {f : (e : H.NTEdge) → Hypergraph termRank (ntRank e.sym)}
-    {e₁ e₂ : H.NTEdge} {x₁ : (f e₁).E} {x₂ : (f e₂).E}
-    (hnt : e₁ = e₂) (hx : hnt ▸ x₁ = x₂) :
-    (⟨e₁, x₁⟩ : ReplacedEdge H f) = ⟨e₂, x₂⟩ := by
-  subst hnt
-  cases hx
-  rfl
-
-private theorem castExt_castExt {L : Type*} {rank : L → ℕ} {k₁ k₂ k₃ : ℕ}
-    (H : Hypergraph rank k₁) (h₁ : k₁ = k₂) (h₂ : k₂ = k₃) :
-    (H.castExt h₁).castExt h₂ = H.castExt (h₁.trans h₂) := by
-  subst h₁
-  subst h₂
-  rfl
-
-private def castExt_iso {L : Type*} {rank : L → ℕ} {k₁ k₂ : ℕ} (hk : k₁ = k₂)
-    {H₁ H₂ : Hypergraph rank k₁} (φ : H₁ ≃ₕ H₂) :
-    H₁.castExt hk ≃ₕ H₂.castExt hk := by
-  subst hk
-  exact φ
-
-private theorem replaceNonterminals_castExt {N : Type} {ntRank : N → ℕ} {k₁ k₂ : ℕ}
-    (hk : k₁ = k₂) (R : Hypergraph (symbolRank termRank ntRank) k₁)
-    (f : (e : (R.castExt hk).NTEdge) → Hypergraph termRank (ntRank e.sym)) :
-    (R.castExt hk).replaceNonterminals f =
-      (R.replaceNonterminals fun e => f ⟨e.edge, e.sym, e.label_eq⟩).castExt hk := by
-  subst hk
-  rfl
-
 private def isoOfCastExtLeft {L : Type*} {rank : L → ℕ} {k : ℕ}
     {H₁ H₂ : Hypergraph rank k} (h : k = k) (φ : H₁.castExt h ≃ₕ H₂) : H₁ ≃ₕ H₂ :=
   castExt_rfl H₁ ▸ φ
@@ -277,49 +236,38 @@ private noncomputable def replaceNonterminals_mapLabel {N₁ N₂ : Type}
       (H.mapLabel (mapSymbolNT f) (rank_mapSymbolNT f hf)).replaceNonterminals g₂ :=
   let H' := H.mapLabel (mapSymbolNT f) (rank_mapSymbolNT f hf)
   let eqNT := mapLabelNTEdgeEquiv f hf H
-  let castI₁ {A : N₁} {e : H.NTEdge} (h : A = e.sym) :
-      ((g₁ e).castExt (hf e.sym).symm).Internal ≃ (g₁ e).Internal :=
-    Equiv.subtypeEquivRight fun v => by
-      simp only [Set.mem_range]
-      constructor
-      · rintro h' ⟨i, hi⟩
-        refine h' ⟨i.cast (hf e.sym).symm, ?_⟩
-        rw [castExt_ext]
-        have : (i.cast (hf e.sym).symm).cast (hf e.sym) = i := Fin.ext rfl
-        rw [this]
-        exact hi
-      · rintro h' ⟨i, hi⟩
-        exact h' ⟨i.cast (hf e.sym), hi⟩
+  let castI₁ (e : H.NTEdge) : ((g₁ e).castExt (hf e.sym).symm).Internal ≃ (g₁ e).Internal :=
+    (g₁ e).castExtInternalEquiv (hf e.sym).symm
   let castIntG₂ {e₁ e₂ : H'.NTEdge} (h : e₁ = e₂) (v : (g₂ e₁).Internal) : (g₂ e₂).Internal :=
     h ▸ v
   let castEdgeG₂ {e₁ e₂ : H'.NTEdge} (h : e₁ = e₂) (e' : (g₂ e₁).E) : (g₂ e₂).E :=
     h ▸ e'
   let intEq : ReplacedInternal H g₁ ≃ ReplacedInternal H' g₂ :=
-    { toFun := fun x => ⟨eqNT x.nt, (ψ x.nt).internalEquiv ((castI₁ rfl).symm x.vert)⟩
+    { toFun := fun x => ⟨eqNT x.nt, (ψ x.nt).internalEquiv ((castI₁ x.nt).symm x.vert)⟩
       invFun := fun y =>
         ⟨eqNT.symm y.nt,
-          (castI₁ rfl) ((ψ (eqNT.symm y.nt)).internalEquiv.symm
+          (castI₁ (eqNT.symm y.nt)) ((ψ (eqNT.symm y.nt)).internalEquiv.symm
             (castIntG₂ (eqNT.apply_symm_apply y.nt).symm y.vert))⟩
       left_inv := fun ⟨e, v⟩ => by
         refine replacedInternal_congr (eqNT.symm_apply_apply e) ?_
         have hcomm : ∀ {a b : H.NTEdge} (h₁ : a = b) (h₂ : eqNT a = eqNT b) (x : (g₁ b).Internal),
-            (h₁ ▸ ((castI₁ rfl) ((ψ a).internalEquiv.symm
-              (castIntG₂ h₂.symm ((ψ b).internalEquiv ((castI₁ rfl).symm x))))) :
+            (h₁ ▸ ((castI₁ a) ((ψ a).internalEquiv.symm
+              (castIntG₂ h₂.symm ((ψ b).internalEquiv ((castI₁ b).symm x))))) :
                 (g₁ b).Internal) = x := by
           rintro a _ rfl _ x
-          change (castI₁ rfl)
-            ((ψ a).internalEquiv.symm ((ψ a).internalEquiv ((castI₁ rfl).symm x))) = x
-          rw [(ψ a).internalEquiv.symm_apply_apply, (castI₁ rfl).apply_symm_apply]
+          change (castI₁ a)
+            ((ψ a).internalEquiv.symm ((ψ a).internalEquiv ((castI₁ a).symm x))) = x
+          rw [(ψ a).internalEquiv.symm_apply_apply, (castI₁ a).apply_symm_apply]
         exact hcomm (eqNT.symm_apply_apply e) (eqNT.apply_symm_apply (eqNT e)) v
       right_inv := fun ⟨e, v⟩ => by
         refine replacedInternal_congr (eqNT.apply_symm_apply e) ?_
         have hcomm : ∀ {e₁ : H.NTEdge} {b : H'.NTEdge} (hab : eqNT e₁ = b) (x : (g₂ b).Internal),
-            castIntG₂ hab ((ψ e₁).internalEquiv ((castI₁ rfl).symm
-              ((castI₁ rfl) ((ψ e₁).internalEquiv.symm (castIntG₂ hab.symm x))))) = x := by
+            castIntG₂ hab ((ψ e₁).internalEquiv ((castI₁ e₁).symm
+              ((castI₁ e₁) ((ψ e₁).internalEquiv.symm (castIntG₂ hab.symm x))))) = x := by
           rintro e₁ _ rfl x
           change (ψ e₁).internalEquiv
-            ((castI₁ rfl).symm ((castI₁ rfl) ((ψ e₁).internalEquiv.symm x))) = x
-          rw [(castI₁ rfl).symm_apply_apply]
+            ((castI₁ e₁).symm ((castI₁ e₁) ((ψ e₁).internalEquiv.symm x))) = x
+          rw [(castI₁ e₁).symm_apply_apply]
           exact (ψ e₁).internalEquiv.apply_symm_apply x
         exact hcomm (eqNT.apply_symm_apply e) v }
   let edgeRepEq : ReplacedEdge H g₁ ≃ ReplacedEdge H' g₂ :=
@@ -376,7 +324,7 @@ private noncomputable def replaceNonterminals_mapLabel {N₁ N₂ : Type}
           rfl
         · have h1 := H.ntGlue_internal g₁ x.nt ⟨v, h⟩
           have hw : (ψ x.nt).vertexEquiv v ∉ Set.range (g₂ (eqNT x.nt)).ext :=
-            ((ψ x.nt).internalEquiv ((castI₁ rfl).symm ⟨v, h⟩)).property
+            ((ψ x.nt).internalEquiv ((castI₁ x.nt).symm ⟨v, h⟩)).property
           have h2 := H'.ntGlue_internal g₂ (eqNT x.nt) ⟨(ψ x.nt).vertexEquiv v, hw⟩
           rw [h2, h1]
           rfl
@@ -431,17 +379,12 @@ private theorem liftDerivationTree_eval_iso {G₁ G₂ : HRGrammar termRank}
         (fun e => g₂ ⟨e.edge, e.sym, e.label_eq⟩) =
         (H'.replaceNonterminals g₂).castExt (hf r.lhs).symm :=
       replaceNonterminals_castExt (hf r.lhs).symm H' (fun e => g₂ ⟨e.edge, e.sym, e.label_eq⟩)
-    have hiso : (r.rhs.replaceNonterminals (fun e => (children e).eval)).castExt (hf r.lhs).symm ≃ₕ
-        (H'.replaceNonterminals g₂).castExt (hf r.lhs).symm :=
-      castExt_iso (hf r.lhs).symm hmain
-    have hev₁ : (DerivationTree.node r hr children).eval =
-        r.rhs.replaceNonterminals (fun e => (children e).eval) :=
-      DerivationTree.eval_node r hr children
     have hev₂ : (liftDerivationTree f hf hrules (.node r hr children)).eval =
         (H'.castExt (hf r.lhs).symm).replaceNonterminals
           (fun e => g₂ ⟨e.edge, e.sym, e.label_eq⟩) :=
       DerivationTree.eval_node (liftRule f hf r) (hrules r hr) _
-    exact ⟨hev₁.symm ▸ hev₂.symm ▸ hcastExt.symm ▸ hiso⟩
+    exact ⟨(DerivationTree.eval_node r hr children).symm ▸ hev₂.symm ▸ hcastExt.symm ▸
+      hmain.castExt (hf r.lhs).symm⟩
 
 /-- Unlift a derivation tree in `G₂` rooted at `f A` back to `G₁` when `f` is injective and every
 `G₂`-rule with `lhs = f B` arises as `liftRule f hf r` for some `r ∈ G₁.rules`. -/
@@ -482,13 +425,9 @@ private theorem exists_unliftDerivationTree {G₁ G₂ : HRGrammar termRank}
         (fun e => (children₂ e).eval) =
         (H'.replaceNonterminals g₂).castExt (hf r₁.lhs).symm :=
       replaceNonterminals_castExt (hf r₁.lhs).symm H' (fun e => (children₂ e).eval)
-    have hiso : (r₁.rhs.replaceNonterminals (fun e => (children₁ e).eval)).castExt
-          (hf r₁.lhs).symm ≃ₕ
-        (H'.replaceNonterminals g₂).castExt (hf r₁.lhs).symm :=
-      castExt_iso (hf r₁.lhs).symm hmain
     refine ⟨?_⟩
     rw [DerivationTree.eval_node, DerivationTree.eval_node]
-    exact hcastExt.symm ▸ hiso
+    exact hcastExt.symm ▸ hmain.castExt (hf r₁.lhs).symm
 
 /-- Nonterminal rank function for the union grammar `G₁.union G₂ hk`. -/
 @[expose] def unionNtRank (G₁ G₂ : HRGrammar termRank) : Option (G₁.NT ⊕ G₂.NT) → ℕ
@@ -540,29 +479,13 @@ private theorem exists_branch_derivationTree {G U : HRGrammar termRank}
     ⟨handleEdge U.symRank (Symbol.nonterminal (f G.initial)), f G.initial, rfl⟩
   obtain ⟨t, ⟨ψ⟩⟩ := exists_unliftDerivationTree (G₂ := U) f hf hinj hclosed (children e₀)
   refine ⟨t, ⟨?_⟩⟩
-  have hce : (H₀.castExt hcast).replaceNonterminals (fun e => (children e).eval) =
-      (H₀.replaceNonterminals fun e => (children ⟨e.edge, e.sym, e.label_eq⟩).eval).castExt
-        hcast :=
-    replaceNonterminals_castExt hcast H₀ (fun e => (children e).eval)
+  rw [replaceNonterminals_castExt] at φ
+  have h1 : H₀.replaceNonterminals (fun e => (children ⟨e.edge, e.sym, e.label_eq⟩).eval) ≃ₕ
+      H.castExt hcast.symm := by
+    simpa using φ.castExt hcast.symm
   have hrep := replaceNonterminalsHandleIso (ntRank := U.ntRank) (f G.initial)
     (fun e => (children ⟨e.edge, e.sym, e.label_eq⟩).eval)
-  have h1 : (H₀.replaceNonterminals fun e =>
-      (children ⟨e.edge, e.sym, e.label_eq⟩).eval).castExt hcast ≃ₕ H := hce ▸ φ
-  have h2 : ((H₀.replaceNonterminals fun e =>
-      (children ⟨e.edge, e.sym, e.label_eq⟩).eval).castExt hcast).castExt hcast.symm ≃ₕ
-      H.castExt hcast.symm := castExt_iso hcast.symm h1
-  have hcc : ((H₀.replaceNonterminals fun e =>
-      (children ⟨e.edge, e.sym, e.label_eq⟩).eval).castExt hcast).castExt hcast.symm =
-      H₀.replaceNonterminals fun e => (children ⟨e.edge, e.sym, e.label_eq⟩).eval :=
-    (castExt_castExt _ hcast hcast.symm).trans (castExt_rfl _)
-  have h3 : (t.eval.castExt (hf G.initial).symm).castExt (hf G.initial) ≃ₕ
-      (H.castExt hcast.symm).castExt (hf G.initial) :=
-    castExt_iso (hf G.initial) (ψ.trans (hrep.symm.trans (hcc ▸ h2)))
-  have hL : (t.eval.castExt (hf G.initial).symm).castExt (hf G.initial) = t.eval :=
-    (castExt_castExt _ (hf G.initial).symm (hf G.initial)).trans (castExt_rfl _)
-  have hR : (H.castExt hcast.symm).castExt (hf G.initial) = H.castExt hk :=
-    castExt_castExt H hcast.symm (hf G.initial)
-  exact hL ▸ (hR ▸ h3)
+  simpa using (ψ.trans (hrep.symm.trans h1)).castExt (hf G.initial)
 
 /-- Forward branch lift for a handle start rule `U.initial → (f G.initial)•`: lifts a
 `G`-derivation tree into a `U`-derivation tree rooted at `U.initial`. -/
@@ -579,29 +502,16 @@ private theorem exists_union_derivationTree_of_branch {G U : HRGrammar termRank}
   let H₀ := handle U.symRank (Symbol.nonterminal (f G.initial))
   let hcast : U.ntRank (f G.initial) = U.ntRank U.initial := (hf G.initial).trans hk.symm
   let r₀ : HRRule termRank U.ntRank :=
-    { lhs := U.initial
-      rhs := H₀.castExt hcast
-      finiteV := inferInstanceAs (Finite (Fin _))
-      finiteE := inferInstanceAs (Finite Unit) }
+    { lhs := U.initial, rhs := H₀.castExt hcast,
+      finiteV := inferInstanceAs (Finite (Fin _)), finiteE := inferInstanceAs (Finite Unit) }
   let t' := liftDerivationTree (G₂ := U) f hf hrules t
   obtain ⟨ψ⟩ := liftDerivationTree_eval_iso (G₂ := U) f hf hrules t
-  have hsym : ∀ e : r₀.rhs.NTEdge, f G.initial = e.sym :=
-    fun e => Symbol.nonterminal.inj e.label_eq
-  refine ⟨.node r₀ hstart (fun e => hsym e ▸ t'),
-    ⟨(DerivationTree.eval_node r₀ hstart _).symm ▸ ?_⟩⟩
-  have hce : r₀.rhs.replaceNonterminals (fun e => (hsym e ▸ t').eval) =
-      (H₀.replaceNonterminals fun e =>
-        (hsym ⟨e.edge, e.sym, e.label_eq⟩ ▸ t').eval).castExt hcast :=
-    replaceNonterminals_castExt hcast H₀ _
+  have hsym : ∀ e : r₀.rhs.NTEdge, f G.initial = e.sym := fun e => Symbol.nonterminal.inj e.label_eq
+  refine ⟨.node r₀ hstart (fun e => hsym e ▸ t'), ⟨?_⟩⟩
+  rw [DerivationTree.eval_node, replaceNonterminals_castExt]
   have hrep := replaceNonterminalsHandleIso (ntRank := U.ntRank) (f G.initial)
     (fun e => (hsym ⟨e.edge, e.sym, e.label_eq⟩ ▸ t').eval)
-  have hinner : (H₀.replaceNonterminals fun e =>
-        (hsym ⟨e.edge, e.sym, e.label_eq⟩ ▸ t').eval) ≃ₕ
-      (H.castExt hk).castExt (hf G.initial).symm :=
-    hrep.trans (ψ.symm.trans (castExt_iso (hf G.initial).symm φ))
-  have hcc : ((H.castExt hk).castExt (hf G.initial).symm).castExt hcast = H :=
-    (castExt_castExt _ _ _).trans ((castExt_castExt _ _ _).trans (castExt_rfl H))
-  exact hce.symm ▸ (hcc ▸ castExt_iso hcast hinner)
+  simpa using (hrep.trans (ψ.symm.trans (φ.castExt (hf G.initial).symm))).castExt hcast
 
 /-- **Union theorem for HR grammars:** `G₁.union G₂ hk` generates precisely the union of the
 hypergraph languages generated by `G₁` and `G₂`. -/
@@ -679,10 +589,7 @@ theorem generatesSimpleGraph_union_iff (G₁ G₂ : HRGrammar termRank)
   · rintro (⟨H, hH, ⟨φ⟩⟩ | ⟨H, hH, ⟨φ⟩⟩)
     · exact ⟨H, (generates_union_iff G₁ G₂ hk H).mpr (Or.inl hH), ⟨φ⟩⟩
     · refine ⟨H.castExt hk.symm, (generates_union_iff G₁ G₂ hk (H.castExt hk.symm)).mpr
-        (Or.inr ?_), ⟨φ⟩⟩
-      have hcc : (H.castExt hk.symm).castExt hk = H :=
-        (castExt_castExt H hk.symm hk).trans (castExt_rfl H)
-      exact hcc.symm ▸ hH
+        (Or.inr (by simpa using hH)), ⟨φ⟩⟩
 
 end HRGrammar
 
@@ -721,7 +628,7 @@ theorem union {k : ℕ} {L₁ L₂ : Hypergraph termRank k → Prop}
   refine ⟨G₁.union G₂ hk, hk₁, fun H => ?_⟩
   refine Iff.trans ?_ (HRGrammar.generates_union_iff G₁ G₂ hk (H.castExt hk₁.symm)).symm
   dsimp only
-  rw [hL₁ H, hL₂ H, HRGrammar.castExt_castExt H hk₁.symm hk]
+  rw [hL₁ H, hL₂ H, castExt_castExt]
 
 end IsHRLanguage
 

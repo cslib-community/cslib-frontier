@@ -354,6 +354,14 @@ instance finite_replaceNonterminals_E (H : Hypergraph (symbolRank termRank ntRan
     Finite (H.replaceNonterminals f).E :=
   inferInstanceAs (Finite (H.TermEdge ⊕ ReplacedEdge H f))
 
+theorem replaceNonterminals_castExt {k₁ k₂ : ℕ} (hk : k₁ = k₂)
+    (R : Hypergraph (symbolRank termRank ntRank) k₁)
+    (f : (e : (R.castExt hk).NTEdge) → Hypergraph termRank (ntRank e.sym)) :
+    (R.castExt hk).replaceNonterminals f =
+      (R.replaceNonterminals fun e => f ⟨e.edge, e.sym, e.label_eq⟩).castExt hk := by
+  subst hk
+  rfl
+
 private def castInternal {α : Type*} {r : α → ℕ} {f : (a : α) → Hypergraph termRank (r a)}
     {a b : α} (h : a = b) (v : (f a).Internal) : (f b).Internal :=
   h ▸ v
@@ -362,36 +370,22 @@ private def castEdge {α : Type*} {r : α → ℕ} {f : (a : α) → Hypergraph 
     {a b : α} (h : a = b) (e : (f a).E) : (f b).E :=
   h ▸ e
 
-private theorem replacedInternal_congr {H : Hypergraph (symbolRank termRank ntRank) k}
+theorem replacedInternal_congr {H : Hypergraph (symbolRank termRank ntRank) k}
     {f : (e : H.NTEdge) → Hypergraph termRank (ntRank e.sym)}
     {a b : H.NTEdge} (h : a = b) {u : (f a).Internal} {v : (f b).Internal}
-    (hv : castInternal h u = v) :
+    (hv : h ▸ u = v) :
     (⟨a, u⟩ : ReplacedInternal H f) = ⟨b, v⟩ := by
   subst h
   cases hv
   rfl
 
-private theorem replacedEdge_congr {H : Hypergraph (symbolRank termRank ntRank) k}
+theorem replacedEdge_congr {H : Hypergraph (symbolRank termRank ntRank) k}
     {f : (e : H.NTEdge) → Hypergraph termRank (ntRank e.sym)}
     {a b : H.NTEdge} (h : a = b) {u : (f a).E} {v : (f b).E}
-    (hv : castEdge h u = v) :
+    (hv : h ▸ u = v) :
     (⟨a, u⟩ : ReplacedEdge H f) = ⟨b, v⟩ := by
   subst h
   cases hv
-  rfl
-
-private theorem castInternal_trans {α : Type*} {r : α → ℕ}
-    {f : (a : α) → Hypergraph termRank (r a)} {a b c : α} (h₁ : a = b) (h₂ : b = c)
-    (v : (f a).Internal) : castInternal h₂ (castInternal h₁ v) = castInternal (h₁.trans h₂) v := by
-  subst h₁
-  subst h₂
-  rfl
-
-private theorem castEdge_trans {α : Type*} {r : α → ℕ}
-    {f : (a : α) → Hypergraph termRank (r a)} {a b c : α} (h₁ : a = b) (h₂ : b = c)
-    (e : (f a).E) : castEdge h₂ (castEdge h₁ e) = castEdge (h₁.trans h₂) e := by
-  subst h₁
-  subst h₂
   rfl
 
 private def mapReplacedInternal {H₁ H₂ : Hypergraph (symbolRank termRank ntRank) k}
@@ -616,7 +610,7 @@ noncomputable def replaceNonterminalsHandleIso (A : N)
 
 /-- Internal vertices of `R.replaceNonterminals f_R` decompose canonically as
 `R.Internal ⊕ ReplacedInternal R f_R`. -/
-@[expose] def internalReplaceNonterminalsEquiv
+private def internalReplaceNonterminalsEquiv
     (R : Hypergraph (symbolRank termRank ntRank) k)
     (f : (e : R.NTEdge) → Hypergraph termRank (ntRank e.sym)) :
     R.Internal ⊕ ReplacedInternal R f ≃ (R.replaceNonterminals f).Internal where
@@ -635,7 +629,7 @@ noncomputable def replaceNonterminalsHandleIso (A : N)
 
 /-- Lift an untouched nonterminal edge `e ≠ e₀` of `H` into
 `H.replace e₀.edge (R.castExt e₀.rank_eq)`. -/
-abbrev liftNTEdgeOld (H : Hypergraph (symbolRank termRank ntRank) k)
+private abbrev liftNTEdgeOld (H : Hypergraph (symbolRank termRank ntRank) k)
     (e₀ : H.NTEdge) (R : Hypergraph (symbolRank termRank ntRank) (ntRank e₀.sym))
     (e : H.NTEdge) (hne : e ≠ e₀) :
     (H.replace e₀.edge (R.castExt e₀.rank_eq)).NTEdge where
@@ -645,7 +639,7 @@ abbrev liftNTEdgeOld (H : Hypergraph (symbolRank termRank ntRank) k)
   label_eq := e.label_eq
 
 /-- Lift a nonterminal edge `e'` of `R` into `H.replace e₀.edge (R.castExt e₀.rank_eq)`. -/
-abbrev liftNTEdgeNew (H : Hypergraph (symbolRank termRank ntRank) k)
+private abbrev liftNTEdgeNew (H : Hypergraph (symbolRank termRank ntRank) k)
     (e₀ : H.NTEdge) (R : Hypergraph (symbolRank termRank ntRank) (ntRank e₀.sym))
     (e' : R.NTEdge) :
     (H.replace e₀.edge (R.castExt e₀.rank_eq)).NTEdge where
@@ -656,7 +650,7 @@ abbrev liftNTEdgeNew (H : Hypergraph (symbolRank termRank ntRank) k)
 open scoped Classical in
 /-- Merge a replacement family `f'` on `H[e₀ / R]` into a replacement family on `H` by
 evaluating `R` with the sub-family of `f'` on `R.NTEdge`. -/
-noncomputable def mergeReplaceFun
+private noncomputable def mergeReplaceFun
     (H : Hypergraph (symbolRank termRank ntRank) k) (e₀ : H.NTEdge)
     (R : Hypergraph (symbolRank termRank ntRank) (ntRank e₀.sym))
     (f' : (e : (H.replace e₀.edge (R.castExt e₀.rank_eq)).NTEdge) →
@@ -696,21 +690,6 @@ private theorem glueMap_castExt_ext (H : Hypergraph (symbolRank termRank ntRank)
   have hg := H.glueMap_ext e₀.edge (R.castExt e₀.rank_eq) (i.cast e₀.rank_eq)
   rw [← hcast]
   exact hg
-
-private def castExtInternalEquiv (H : Hypergraph (symbolRank termRank ntRank) k)
-    (e₀ : H.NTEdge) (R : Hypergraph (symbolRank termRank ntRank) (ntRank e₀.sym)) :
-    (R.castExt e₀.rank_eq).Internal ≃ R.Internal :=
-  Equiv.subtypeEquivRight fun v => by
-    simp only [Set.mem_range]
-    constructor
-    · rintro h ⟨i, hi⟩
-      refine h ⟨i.cast e₀.rank_eq, ?_⟩
-      rw [castExt_ext]
-      have hcast : (i.cast e₀.rank_eq).cast e₀.rank_eq.symm = i := Fin.ext rfl
-      rw [hcast]
-      exact hi
-    · rintro h ⟨i, hi⟩
-      exact h ⟨i.cast e₀.rank_eq.symm, hi⟩
 
 private def isoInternalEq {H₁ H₂ : Hypergraph termRank k} (h : H₁ = H₂) :
     H₁.Internal ≃ H₂.Internal :=
@@ -755,9 +734,8 @@ private noncomputable def replaceNonterminalsVertEquiv
     (H.V ⊕ (R.castExt e₀.rank_eq).Internal) ⊕
         ReplacedInternal (H.replace e₀.edge (R.castExt e₀.rank_eq)) f' ≃
       H.V ⊕ ReplacedInternal H (H.mergeReplaceFun e₀ R f') :=
-  let H' := H.replace e₀.edge (R.castExt e₀.rank_eq)
   let fR := fun e' : R.NTEdge => f' (H.liftNTEdgeNew e₀ R e')
-  let cInt := castExtInternalEquiv H e₀ R
+  let cInt := R.castExtInternalEquiv e₀.rank_eq
   let intR := internalReplaceNonterminalsEquiv R fR
   let eqSelf : R.replaceNonterminals fR = H.mergeReplaceFun e₀ R f' e₀ :=
     (mergeReplaceFun_self H e₀ R f').symm
@@ -937,7 +915,7 @@ private theorem replaceNonterminals_glue_inl
     rw [hext, H.ntGlue_ext, h1]
     rfl
   · have hv' : v ∉ Set.range (R.castExt e₀.rank_eq).ext :=
-      ((castExtInternalEquiv H e₀ R).symm ⟨v, h⟩).property
+      ((R.castExtInternalEquiv e₀.rank_eq).symm ⟨v, h⟩).property
     have h1 := H.glueMap_internal e₀.edge (R.castExt e₀.rank_eq) ⟨v, hv'⟩
     have hint := isoInternalEq_val eqSelf (internalReplaceNonterminalsEquiv R _ (.inl ⟨v, h⟩))
     have h2 := H.ntGlue_internal (H.mergeReplaceFun e₀ R f') e₀
@@ -949,7 +927,7 @@ private theorem replaceNonterminals_glue_inl
 of `H` by `R` and then simultaneously replacing all nonterminal edges by `f'` produces the same
 terminal hypergraph (up to isomorphism) as simultaneously replacing every nonterminal edge of `H`
 via `H.mergeReplaceFun e₀ R f'`. -/
-noncomputable def replaceNonterminalsReplaceIso
+private noncomputable def replaceNonterminalsReplaceIso
     (H : Hypergraph (symbolRank termRank ntRank) k) (e₀ : H.NTEdge)
     (R : Hypergraph (symbolRank termRank ntRank) (ntRank e₀.sym))
     (f' : (e : (H.replace e₀.edge (R.castExt e₀.rank_eq)).NTEdge) →
@@ -1117,9 +1095,9 @@ private noncomputable def replaceCastEdge {L : Type*} {rank : L → ℕ} {k : �
     (H : Hypergraph rank k) {e₁ e₂ : H.E} (he : e₁ = e₂)
     {k₀ : ℕ} (R : Hypergraph rank k₀) (h₁ : k₀ = rank (H.label e₁))
     (h₂ : k₀ = rank (H.label e₂)) :
-    H.replace e₁ (R.castExt h₁) ≃ₕ H.replace e₂ (R.castExt h₂) := by
-  subst he
-  exact Iso.refl _
+    H.replace e₁ (R.castExt h₁) ≃ₕ H.replace e₂ (R.castExt h₂) :=
+  match e₂, he, h₂ with
+  | _, rfl, _ => Iso.refl _
 
 theorem DirectStep.iso_left {G : HRGrammar termRank} {k : ℕ}
     {H₁ H₂ H₃ : Hypergraph G.symRank k} (φ : H₁ ≃ₕ H₂) (h : G.DirectStep H₂ H₃) :
@@ -1305,9 +1283,9 @@ theorem Generates.finiteE {G : HRGrammar termRank}
 
 private def handleCastIso {L : Type*} {rank : L → ℕ} {a b : L} (h : a = b)
     (hr : rank b = rank a) :
-    (handle rank a).castExt rfl ≃ₕ (handle rank b).castExt hr := by
-  subst h
-  exact Iso.refl _
+    (handle rank a).castExt rfl ≃ₕ (handle rank b).castExt hr :=
+  match b, h, hr with
+  | _, rfl, _ => Iso.refl _
 
 /-- Substituting a generated terminal hypergraph `R` into a nonterminal edge `e₀` of a derivable
 sentential context `C` (whose label is `Symbol.nonterminal G.initial`) yields a generated terminal
@@ -1370,46 +1348,23 @@ private theorem card_ntEdge_replace_ofTerminal {G : HRGrammar termRank} {k : ℕ
     Nat.card (H.replace e₀.edge ((R.ofTerminal G.ntRank).castExt e₀.rank_eq)).NTEdge =
       Nat.card H.NTEdge - 1 := by
   classical
-  let H' := H.replace e₀.edge ((R.ofTerminal G.ntRank).castExt e₀.rank_eq)
-  have eqNT : H'.NTEdge ≃ { e : H.NTEdge // e ≠ e₀ } :=
+  have eqNT : (H.replace e₀.edge ((R.ofTerminal G.ntRank).castExt e₀.rank_eq)).NTEdge ≃
+      { e : H.NTEdge // e ≠ e₀ } :=
     { toFun := fun
         | ⟨.inl e, A, hA⟩ => ⟨⟨e.val, A, hA⟩, fun h => e.property (congrArg NTEdge.edge h)⟩
         | ⟨.inr _, _, hA⟩ => nomatch hA
       invFun := fun ⟨e, hne⟩ => H.liftNTEdgeOld e₀ (R.ofTerminal G.ntRank) e hne
-      left_inv := fun
-        | ⟨.inl _, _, _⟩ => rfl
-        | ⟨.inr _, _, hA⟩ => nomatch hA
+      left_inv := fun | ⟨.inl _, _, _⟩ => rfl | ⟨.inr _, _, hA⟩ => nomatch hA
       right_inv := fun ⟨_, _⟩ => rfl }
   have := Fintype.ofFinite H.NTEdge
-  have : Finite H'.NTEdge := Finite.of_equiv _ eqNT.symm
-  have := Fintype.ofFinite H'.NTEdge
-  rw [Nat.card_congr eqNT, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
-  have hcompl : Fintype.card { e : H.NTEdge // e ≠ e₀ } =
-      Fintype.card H.NTEdge - Fintype.card { e : H.NTEdge // e = e₀ } :=
-    Fintype.card_subtype_compl (fun e : H.NTEdge => e = e₀)
-  have hone : Fintype.card { e : H.NTEdge // e = e₀ } = 1 := Fintype.card_unique
-  omega
-
-private theorem castExt_castExt {L : Type*} {rank : L → ℕ} {k₁ k₂ k₃ : ℕ}
-    (H : Hypergraph rank k₁) (h₁ : k₁ = k₂) (h₂ : k₂ = k₃) :
-    (H.castExt h₁).castExt h₂ = H.castExt (h₁.trans h₂) := by
-  subst h₁
-  subst h₂
-  rfl
+  rw [Nat.card_congr eqNT, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
+    Fintype.card_subtype_compl (fun e : H.NTEdge => e = e₀),
+    Fintype.card_unique (α := { e : H.NTEdge // e = e₀ })]
 
 private theorem eval_eqRec {G : HRGrammar termRank} {A B : G.NT} (h : A = B)
     (t : G.DerivationTree A) :
     (h ▸ t).eval = t.eval.castExt (congrArg G.ntRank h) := by
   subst h
-  rfl
-
-private theorem replaceNonterminals_castExt {T : Type uT} {N : Type}
-    {termRank : T → ℕ} {ntRank : N → ℕ} {k₁ k₂ : ℕ} (hk : k₁ = k₂)
-    (R : Hypergraph (symbolRank termRank ntRank) k₁)
-    (f : (e : (R.castExt hk).NTEdge) → Hypergraph termRank (ntRank e.sym)) :
-    (R.castExt hk).replaceNonterminals f =
-      (R.replaceNonterminals fun e => f ⟨e.edge, e.sym, e.label_eq⟩).castExt hk := by
-  subst hk
   rfl
 
 /-- Sequentialization of parallel derivations: if each nonterminal occurrence `e` of a finite
@@ -1440,52 +1395,37 @@ theorem derives_of_replaceNonterminals (G : HRGrammar termRank) {k : ℕ}
   | succ m ih =>
     intro K _ hcard g hg
     have := Fintype.ofFinite K.NTEdge
-    have hpos : 0 < Fintype.card K.NTEdge := by
-      rw [← Nat.card_eq_fintype_card, hcard]
-      omega
-    obtain ⟨e₀⟩ := Fintype.card_pos_iff.mp hpos
+    obtain ⟨e₀⟩ : Nonempty K.NTEdge :=
+      Fintype.card_pos_iff.mp (by rw [← Nat.card_eq_fintype_card, hcard]; omega)
     let R₀ := (g e₀).ofTerminal G.ntRank
-    have hstep1 : G.Derives K (K.replace e₀.edge (R₀.castExt e₀.rank_eq)) := by
-      have hd₀ : G.Derives ((handle G.symRank (Symbol.nonterminal e₀.sym)).castExt e₀.rank_eq)
-          (R₀.castExt e₀.rank_eq) := (hg e₀).castExt e₀.rank_eq
-      have hrep := Derives.replace_right K e₀.edge hd₀
-      have hid : K ≃ₕ K.replace e₀.edge
-          ((handle G.symRank (Symbol.nonterminal e₀.sym)).castExt e₀.rank_eq) :=
-        (replaceHandleRightIso K e₀.edge).symm.trans
-          (replaceIsoCongr (Iso.refl K) e₀.edge _ _ (handleCastIso e₀.label_eq e₀.rank_eq))
-      exact hrep.iso_left hid
+    have hstep1 : G.Derives K (K.replace e₀.edge (R₀.castExt e₀.rank_eq)) :=
+      (Derives.replace_right K e₀.edge ((hg e₀).castExt e₀.rank_eq)).iso_left
+        ((replaceHandleRightIso K e₀.edge).symm.trans
+          (replaceIsoCongr (Iso.refl K) e₀.edge _ _ (handleCastIso e₀.label_eq e₀.rank_eq)))
     let K' := K.replace e₀.edge (R₀.castExt e₀.rank_eq)
     have hfinE : Finite K'.E := hstep1.finiteE inferInstance
-    have hcard' : Nat.card K'.NTEdge = m := by
-      have hc := card_ntEdge_replace_ofTerminal K e₀ (g e₀)
-      rw [hcard] at hc
-      exact hc
+    have hcard' : Nat.card K'.NTEdge = m :=
+      (card_ntEdge_replace_ofTerminal K e₀ (g e₀)).trans (by rw [hcard]; rfl)
     let g' : (e' : K'.NTEdge) → Hypergraph termRank (G.ntRank e'.sym) := fun
       | ⟨.inl e, A, hA⟩ => g ⟨e.val, A, hA⟩
       | ⟨.inr _, _, hA⟩ => nomatch hA
-    have hg' : ∀ e' : K'.NTEdge,
-        G.Derives (handle G.symRank (Symbol.nonterminal e'.sym)) ((g' e').ofTerminal G.ntRank) :=
-      fun
-      | ⟨.inl e, A, hA⟩ => hg ⟨e.val, A, hA⟩
-      | ⟨.inr _, _, hA⟩ => nomatch hA
     have hstep2 : G.Derives K' ((K'.replaceNonterminals g').ofTerminal G.ntRank) :=
-      ih K' hcard' g' hg'
-    have hdecomp : K'.replaceNonterminals g' ≃ₕ
-        K.replaceNonterminals (K.mergeReplaceFun e₀ R₀ g') :=
-      replaceNonterminalsReplaceIso K e₀ R₀ g'
+      ih K' hcard' g' fun
+        | ⟨.inl e, A, hA⟩ => hg ⟨e.val, A, hA⟩
+        | ⟨.inr _, _, hA⟩ => nomatch hA
     have hcongr : K.replaceNonterminals (K.mergeReplaceFun e₀ R₀ g') ≃ₕ
         K.replaceNonterminals g := by
       refine replaceNonterminalsIsoCongr (Iso.refl K) _ g fun e => ?_
       by_cases h : e = e₀
       · subst h
-        have hT : R₀.IsTerminal := isTerminal_ofTerminal G.ntRank (g e)
         rw [mergeReplaceFun_self]
-        exact (replaceNonterminalsOfIsTerminalIso R₀ hT _).trans
+        exact (replaceNonterminalsOfIsTerminalIso R₀ (isTerminal_ofTerminal G.ntRank (g e)) _).trans
           (toTerminalOfTerminalIso G.ntRank (g e))
       · rw [mergeReplaceFun_ne K e₀ R₀ g' h]
         exact Iso.refl (g e)
     exact (hstep1.trans hstep2).iso_right
-      ((hdecomp.trans hcongr).mapLabel Symbol.terminal fun _ => rfl)
+      (((replaceNonterminalsReplaceIso K e₀ R₀ g').trans hcongr).mapLabel
+        Symbol.terminal fun _ => rfl)
 
 /-- Soundness of derivation trees: every derivation tree from `A` corresponds to a valid
 derivation from `A•` to its yield. -/
@@ -1533,27 +1473,15 @@ theorem exists_derivationTrees_of_derives (G : HRGrammar termRank) {k : ℕ}
     let R₀ := r.rhs.castExt (congrArg G.ntRank hl.symm)
     let Hrep := A.replace e₀.edge (R₀.castExt e₀.rank_eq)
     have hφ' : Hrep ≃ₕ B := by
-      have heq : R₀.castExt e₀.rank_eq =
-          r.rhs.castExt ((congrArg G.ntRank hl.symm).trans e₀.rank_eq) :=
-        castExt_castExt r.rhs (congrArg G.ntRank hl.symm) e₀.rank_eq
-      have hcast : Hrep ≃ₕ A.replace e₀.edge
-          (r.rhs.castExt ((congrArg G.ntRank hl.symm).trans e₀.rank_eq)) := by
-        change A.replace e₀.edge (R₀.castExt e₀.rank_eq) ≃ₕ _
-        rw [heq]
-        exact Iso.refl _
-      exact hcast.trans φ.symm
+      simpa [Hrep, R₀] using φ.symm
     let tsRep : (e : Hrep.NTEdge) → G.DerivationTree e.sym := fun e => ts' (hφ'.mapNTEdge e)
     have hψRep : Hrep.replaceNonterminals (fun e => (tsRep e).eval) ≃ₕ K :=
       (replaceNonterminalsIsoCongr hφ' _ _ fun _ => Iso.refl _).trans ψ'
     let children : (e' : r.rhs.NTEdge) → G.DerivationTree e'.sym := fun e' =>
-      let eR₀ : R₀.NTEdge := ⟨e'.edge, e'.sym, e'.label_eq⟩
-      tsRep (A.liftNTEdgeNew e₀ R₀ eR₀)
+      tsRep (A.liftNTEdgeNew e₀ R₀ ⟨e'.edge, e'.sym, e'.label_eq⟩)
     let t₀ : G.DerivationTree e₀.sym := hl.symm ▸ DerivationTree.node r hr children
     let ts : (e : A.NTEdge) → G.DerivationTree e.sym := fun e =>
-      if h : e = e₀ then
-        h.symm ▸ t₀
-      else
-        tsRep (A.liftNTEdgeOld e₀ R₀ e h)
+      if h : e = e₀ then h.symm ▸ t₀ else tsRep (A.liftNTEdgeOld e₀ R₀ e h)
     have hcongr : A.replaceNonterminals (fun e => (ts e).eval) ≃ₕ
         A.replaceNonterminals (A.mergeReplaceFun e₀ R₀ fun e => (tsRep e).eval) := by
       refine replaceNonterminalsIsoCongr (Iso.refl A) _ _ fun e => ?_
@@ -1566,8 +1494,7 @@ theorem exists_derivationTrees_of_derives (G : HRGrammar termRank) {k : ℕ}
           simp only [ts, ↓reduceDIte, t₀, eval_eqRec, DerivationTree.eval]
           exact (replaceNonterminals_castExt (congrArg G.ntRank hl.symm) r.rhs
             (fun e' => (tsRep (A.liftNTEdgeNew e R₀ e')).eval)).symm
-        rw [heval]
-        exact Iso.refl _
+        exact heval ▸ Iso.refl _
       · rw [mergeReplaceFun_ne A e₀ R₀ _ h]
         simp only [ts, h, ↓reduceDIte]
         exact Iso.refl _

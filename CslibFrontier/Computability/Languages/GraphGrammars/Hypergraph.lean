@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Multigraph
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Basic
 import Mathlib.Basic.Finite.Sum
 
 /-!
@@ -27,8 +26,9 @@ hyperedge replacement (HR) context-free graph grammars
   vertex type `V`, a hyperedge type `E`, edge labels `label : E → L`, ordered attachment lists
   `att : E → List V` of length `rank (label e)` (so parallel edges, self-loops, and repeated
   attachment nodes are permitted), and an injective external-node tuple `ext : Fin k ↪ V`
-  (pairwise distinct gluing pins, matching the standard distinct-external-node convention of
-  [Engelfriet1997] and [DrewesKreowskiHabel1997]).
+  (this module's pinned non-identifying distinct-external-node convention; see [Engelfriet1997]
+  and [DrewesKreowskiHabel1997] for general HR hypergraphs, which may also allow repeated
+  external nodes).
 * **Comparison with existing graph structures:** Unlike `SimpleGraph V` (unlabeled, loopless,
   binary), `Cslib.Multigraph` (`E → Sym2 V`, unlabeled unordered binary), and
   `Cslib.HypergraphMultiCut.Hypergraph V E` (`E → Finset V`, unlabeled unordered hyperedges
@@ -60,8 +60,6 @@ hyperedge replacement (HR) context-free graph grammars
 
 * `Cslib.GraphGrammars.Hypergraph.toSimpleGraph_toMultigraph`: for binary hypergraphs, the
   multigraph projection has the same underlying simple graph as `primalGraph`.
-* `Cslib.GraphGrammars.Hypergraph.Iso.primalGraph_treewidth_eq`: isomorphic hypergraphs have
-  equal primal-graph treewidth.
 * `Cslib.GraphGrammars.Hypergraph.replaceHandleLeftIso`,
   `Cslib.GraphGrammars.Hypergraph.replaceHandleRightIso`: left and right identity laws for
   handle replacement.
@@ -148,6 +146,20 @@ abbrev Internal (H : Hypergraph rank k) : Type :=
   cases H
   rfl
 
+@[simp] theorem castExt_castExt (H : Hypergraph rank k₁) {k₃ : ℕ}
+    (h₁ : k₁ = k₂) (h₂ : k₂ = k₃) :
+    (H.castExt h₁).castExt h₂ = H.castExt (h₁.trans h₂) := by
+  subst h₁
+  subst h₂
+  rfl
+
+/-- `castExt` preserves internal vertices up to canonical equivalence. -/
+@[expose] def castExtInternalEquiv (H : Hypergraph rank k₁) (hk : k₁ = k₂) :
+    (H.castExt hk).Internal ≃ H.Internal :=
+  Equiv.subtypeEquivRight fun _ => by
+    subst hk
+    rfl
+
 /-- The single-hyperedge handle (`a•`) with label `a`, `rank a` vertices `Fin (rank a)` serving
 both as attachments and as external nodes, and a single edge. -/
 @[expose] def handle (rank : L → ℕ) (a : L) : Hypergraph rank (rank a) where
@@ -217,7 +229,7 @@ co-occur in the attachment list of some hyperedge. -/
   symm := ⟨fun _ _ h => ⟨h.1.symm, let ⟨e, hu, hv⟩ := h.2; ⟨e, hv, hu⟩⟩⟩
   loopless := ⟨fun _ h => h.1 rfl⟩
 
-theorem primalGraph_adj (H : Hypergraph rank k) {u v : H.V} :
+@[simp] theorem primalGraph_adj (H : Hypergraph rank k) {u v : H.V} :
     H.primalGraph.Adj u v ↔ u ≠ v ∧ ∃ e : H.E, u ∈ H.att e ∧ v ∈ H.att e :=
   Iff.rfl
 
@@ -357,11 +369,6 @@ theorem map_attAt {H₁ H₂ : Hypergraph rank k} (φ : H₁ ≃ₕ H₂) (e : H
     · rintro ⟨e, hu, hv⟩
       exact ⟨φ.edgeEquiv e, by rw [φ.map_att]; exact List.mem_map_of_mem hu,
         by rw [φ.map_att]; exact List.mem_map_of_mem hv⟩
-
-/-- Isomorphic hypergraphs have equal primal-graph treewidth. -/
-theorem primalGraph_treewidth_eq {H₁ H₂ : Hypergraph rank k} (φ : H₁ ≃ₕ H₂) :
-    H₁.primalGraph.treewidth = H₂.primalGraph.treewidth :=
-  φ.toPrimalGraphIso.treewidth_eq
 
 /-- Induced bijection on internal vertices. -/
 @[expose] def internalEquiv {H₁ H₂ : Hypergraph rank k} (φ : H₁ ≃ₕ H₂) :
@@ -629,18 +636,7 @@ noncomputable def replaceIsoCongr {H₁ H₂ : Hypergraph rank k} (φ : H₁ ≃
     (ψ : R₁.castExt (congrArg rank (φ.map_label e₀).symm) ≃ₕ R₂) :
     H₁.replace e₀ R₁ ≃ₕ H₂.replace (φ.edgeEquiv e₀) R₂ :=
   let castInt : R₁.Internal ≃ (R₁.castExt (congrArg rank (φ.map_label e₀).symm)).Internal :=
-    Equiv.subtypeEquivRight fun v => by
-      simp only [Set.mem_range]
-      constructor
-      · rintro h ⟨i, hi⟩
-        exact h ⟨i.cast (congrArg rank (φ.map_label e₀)), hi⟩
-      · rintro h ⟨i, hi⟩
-        refine h ⟨i.cast (congrArg rank (φ.map_label e₀)).symm, ?_⟩
-        rw [castExt_ext]
-        have hcast : (i.cast (congrArg rank (φ.map_label e₀)).symm).cast
-            (congrArg rank (φ.map_label e₀)) = i := Fin.ext rfl
-        rw [hcast]
-        exact hi
+    (R₁.castExtInternalEquiv (congrArg rank (φ.map_label e₀).symm)).symm
   let vEq : (H₁.V ⊕ R₁.Internal) ≃ (H₂.V ⊕ R₂.Internal) :=
     Equiv.sumCongr φ.vertexEquiv (castInt.trans ψ.internalEquiv)
   { vertexEquiv := vEq
@@ -885,17 +881,7 @@ noncomputable def replaceMapLabelIso (H : Hypergraph rank k) (e₀ : H.E)
       (H.mapLabel f hf).replace (H.mapLabelEdge f hf e₀)
         ((R.mapLabel f hf).castExt (hf (H.label e₀)).symm) :=
   let iEq : R.Internal ≃ ((R.mapLabel f hf).castExt (hf (H.label e₀)).symm).Internal :=
-    Equiv.subtypeEquivRight fun v => by
-      simp only [Set.mem_range]
-      constructor
-      · rintro h ⟨i, hi⟩
-        exact h ⟨i.cast (hf (H.label e₀)), hi⟩
-      · rintro h ⟨i, hi⟩
-        refine h ⟨i.cast (hf (H.label e₀)).symm, ?_⟩
-        rw [castExt_ext, mapLabel_ext]
-        have hcast : (i.cast (hf (H.label e₀)).symm).cast (hf (H.label e₀)) = i := Fin.ext rfl
-        rw [hcast]
-        exact hi
+    ((R.mapLabel f hf).castExtInternalEquiv (hf (H.label e₀)).symm).symm
   let vEq := Equiv.sumCongr (Equiv.refl H.V) iEq
   { vertexEquiv := vEq
     edgeEquiv := Equiv.refl _
@@ -994,10 +980,11 @@ private example :
     let wedgeR : Hypergraph rank 2 :=
       { V := Fin 3, E := Fin 2, label := fun _ => (),
         att := fun i => if i = 0 then [0, 2] else [2, 1],
-        length_att := fun i => by fin_cases i <;> rfl, ext := extW }
+        length_att := fun i => by split_ifs <;> rfl, ext := extW }
     have h2 : (2 : Fin 3) ∉ Set.range wedgeR.ext := by
       rintro ⟨i, hi⟩
-      fin_cases i <;> exact absurd (congrArg Fin.val hi) (by decide)
+      have hi' : i.val = 2 := congrArg Fin.val hi
+      omega
     Nat.card (loopH.replace () wedgeR).V = 2 ∧
       (loopH.replace () wedgeR).att (.inr 0) = [.inl 0, .inr ⟨2, h2⟩] := by
   intro rank extW loopH wedgeR h2
