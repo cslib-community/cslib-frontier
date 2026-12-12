@@ -12777,6 +12777,7 @@ public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEVerif
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.AlternatingNative
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Ports
 public import CslibFrontier.Crypto.Computational.MLDSA.SecretRowPrediction
+public import CslibFrontier.Computability.SymbolicDynamics.SoficFactors
 public import CslibFrontier.Computability.Complexity.Classes.PH.Oracle
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
