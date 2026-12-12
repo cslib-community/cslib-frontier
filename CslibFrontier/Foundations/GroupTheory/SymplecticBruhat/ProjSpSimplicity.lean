@@ -590,9 +590,9 @@ private lemma sympFormPair_single_zero_m {m : ℕ} (hm : 1 ≤ m) :
   rw [sympFormPair_single_zero hm]
   simp
 
-/-- Given `w ≠ 0` orthogonal to `e₀` and not collinear with `e₀`, find `f` paired with `e₀`
-(`ω(e₀, f) = 1`) and orthogonal to `w` (`ω(w, f) = 0`). -/
-private lemma exists_symp_dual_orth {m : ℕ} (hm : 2 ≤ m) {w : Fin (2 * m) → K} (hw : w ≠ 0)
+/-- Given `w ≠ 0` not collinear with `e₀`, find `f` paired with `e₀` (`ω(e₀, f) = 1`) and
+orthogonal to `w` (`ω(w, f) = 0`). -/
+private lemma exists_symp_dual_orth {m : ℕ} (hm : 1 ≤ m) {w : Fin (2 * m) → K} (hw : w ≠ 0)
     (hwx0 : Projectivization.mk K w hw ≠ projBasisLine m K ⟨0, by omega⟩) :
     ∃ f : Fin (2 * m) → K,
       sympFormPair (Pi.single (⟨0, by omega⟩ : Fin (2 * m)) (1 : K)) f = 1 ∧
@@ -648,13 +648,13 @@ private lemma exists_symp_dual_orth {m : ℕ} (hm : 2 ≤ m) {w : Fin (2 * m) �
 
 /-- The stabilizer of `[e₀]` in `PSp_{2m}(K)` acts transitively on the non-orthogonal suborbit
 `O₂ = {[v] | ω(e₀, v) ≠ 0}`. -/
-private lemma projSp_stabilizer_trans_nonOrth {m : ℕ} (hm : 2 ≤ m)
+private lemma projSp_stabilizer_trans_nonOrth {m : ℕ} (hm : 1 ≤ m)
     {v : Fin (2 * m) → K} (hv : v ≠ 0)
     (hpair : sympFormPair (Pi.single (⟨0, by omega⟩ : Fin (2 * m)) (1 : K)) v ≠ 0) :
-    let _ := projSpMulAction m K (by omega)
+    let _ := projSpMulAction m K hm
     ∃ s ∈ MulAction.stabilizer (ProjSp m K) (projBasisLine m K ⟨0, by omega⟩),
       s • projBasisLine m K ⟨m, by omega⟩ = Projectivization.mk K v hv := by
-  let _ := projSpMulAction m K (by omega)
+  let _ := projSpMulAction m K hm
   let e0 : Fin (2 * m) → K := Pi.single ⟨0, by omega⟩ 1
   have h1 : sympFormPair e0 ((sympFormPair e0 v)⁻¹ • v) = 1 := by
     rw [sympFormPair_smul_right, inv_mul_cancel₀ hpair]
@@ -679,7 +679,7 @@ private lemma projSp_stabilizer_trans_orth {m : ℕ} (hm : 2 ≤ m)
   let e0 : Fin (2 * m) → K := Pi.single ⟨0, by omega⟩ 1
   let e1 : Fin (2 * m) → K := Pi.single ⟨1, by omega⟩ 1
   let f0 : Fin (2 * m) → K := Pi.single ⟨m, by omega⟩ 1
-  obtain ⟨f₁, hf₁e, hf₁v⟩ := exists_symp_dual_orth hm hv hvx0
+  obtain ⟨f₁, hf₁e, hf₁v⟩ := exists_symp_dual_orth (by omega) hv hvx0
   obtain ⟨t, _, hte, htf⟩ :=
     transvec_closure_trans_hyperbolic hf₁e (sympFormPair_single_zero_m (by omega))
   have hte' : t.val.val *ᵥ e0 = e0 := hte
@@ -776,12 +776,9 @@ private lemma projSp_stabilizer_isMaximal {m : ℕ} (hm : 2 ≤ m) (H : Subgroup
   let e0 : Fin (2 * m) → K := Pi.single ⟨0, by omega⟩ 1
   let e1 : Fin (2 * m) → K := Pi.single ⟨1, by omega⟩ 1
   let f0 : Fin (2 * m) → K := Pi.single ⟨m, by omega⟩ 1
-  let x₀ : ℙ K (Fin (2 * m) → K) :=
-    Projectivization.mk K e0 (Pi.single_ne_zero_iff.mpr one_ne_zero)
-  let x₁ : ℙ K (Fin (2 * m) → K) :=
-    Projectivization.mk K e1 (Pi.single_ne_zero_iff.mpr one_ne_zero)
-  let y₀ : ℙ K (Fin (2 * m) → K) :=
-    Projectivization.mk K f0 (Pi.single_ne_zero_iff.mpr one_ne_zero)
+  let x₀ := projBasisLine m K ⟨0, by omega⟩
+  let x₁ := projBasisLine m K ⟨1, by omega⟩
+  let y₀ := projBasisLine m K ⟨m, by omega⟩
   have hef0 : sympFormPair e0 f0 = 1 := sympFormPair_single_zero_m (by omega)
   obtain ⟨h, hhH, hhS⟩ : ∃ h ∈ H, h ∉ MulAction.stabilizer (ProjSp m K) x₀ := by
     by_contra hall
@@ -820,7 +817,7 @@ private lemma projSp_stabilizer_isMaximal {m : ℕ} (hm : 2 ≤ m) (H : Subgroup
     have hB_hit : sympFormPair e0 (e0 + f0) ≠ 0 := by
       rw [sympFormPair_add_right, sympFormPair_self, zero_add, hef0]
       exact one_ne_zero
-    obtain ⟨s, hsS, hs_map⟩ := projSp_stabilizer_trans_nonOrth hm he0f0_ne hB_hit
+    obtain ⟨s, hsS, hs_map⟩ := projSp_stabilizer_trans_nonOrth (by omega) he0f0_ne hB_hit
     refine ⟨s⁻¹ * τf, H.mul_mem (H.inv_mem (hlt.le hsS)) hτf_H, ?_⟩
     rw [mul_smul]
     have hτx0 : τf • x₀ = Projectivization.mk K (e0 + f0) he0f0_ne := by
@@ -896,7 +893,7 @@ private lemma projSp_stabilizer_isMaximal {m : ℕ} (hm : 2 ≤ m) (H : Subgroup
         ⟨s⁻¹ * h, H.mul_mem (H.inv_mem (hlt.le hsS)) hhH, by
           rw [mul_smul, ← hv, ← hs_map, inv_smul_smul]⟩
       exact ⟨h1, hit_O1_to_O2 h1⟩
-    · obtain ⟨s, hsS, hs_map⟩ := projSp_stabilizer_trans_nonOrth hm hv_ne hBv
+    · obtain ⟨s, hsS, hs_map⟩ := projSp_stabilizer_trans_nonOrth (by omega) hv_ne hBv
       have h2 : ∃ h₂ ∈ H, h₂ • x₀ = y₀ :=
         ⟨s⁻¹ * h, H.mul_mem (H.inv_mem (hlt.le hsS)) hhH, by
           rw [mul_smul, ← hv, ← hs_map, inv_smul_smul]⟩
@@ -914,7 +911,7 @@ private lemma projSp_stabilizer_isMaximal {m : ℕ} (hm : 2 ≤ m) (H : Subgroup
         obtain ⟨s, hsS, hs_map⟩ := projSp_stabilizer_trans_orth hm hv_ne (hv.symm ▸ hqx) hBv
         exact ⟨s * h₁, H.mul_mem (hlt.le hsS) hh₁H, by rw [mul_smul, hh₁, hs_map, hv]⟩
       · obtain ⟨h₂, hh₂H, hh₂⟩ := hboth.right
-        obtain ⟨s, hsS, hs_map⟩ := projSp_stabilizer_trans_nonOrth hm hv_ne hBv
+        obtain ⟨s, hsS, hs_map⟩ := projSp_stabilizer_trans_nonOrth (by omega) hv_ne hBv
         exact ⟨s * h₂, H.mul_mem (hlt.le hsS) hh₂H, by rw [mul_smul, hh₂, hs_map, hv]⟩
     obtain ⟨h', hh'H, hh'q⟩ := hexH
     have hrest : h'⁻¹ * q ∈ MulAction.stabilizer (ProjSp m K) x₀ := by

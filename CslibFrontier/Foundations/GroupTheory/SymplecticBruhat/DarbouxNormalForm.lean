@@ -255,7 +255,7 @@ private def liftTrailingBlock {n : ℕ} (M : Matrix (Fin (n - 2)) (Fin (n - 2)) 
       if hb : 2 ≤ b.val then M ⟨a.val - 2, by omega⟩ ⟨b.val - 2, by omega⟩ else 0
     else if a = b then 1 else 0
 
-private lemma liftTrailingBlock_apply_add_two {n : ℕ} (hn : 2 ≤ n)
+private lemma liftTrailingBlock_apply_add_two {n : ℕ}
     (M : Matrix (Fin (n - 2)) (Fin (n - 2)) K) (l : Fin (n - 2)) {a : Fin n} (ha : 2 ≤ a.val) :
     liftTrailingBlock (n := n) M ⟨l.val + 2, by omega⟩ a = M l ⟨a.val - 2, by omega⟩ := by
   have hl2 : 2 ≤ l.val + 2 := by omega
@@ -602,12 +602,12 @@ private lemma liftTrailingBlock_congr_hyperbolic_split {n : ℕ} (hn2 : 2 ≤ n)
               Ω₂ ⟨l.val + 2, by omega⟩ ⟨k.val + 2, by omega⟩ := by
           rw [fin_sum_shift_two hn2]
           · refine Finset.sum_congr rfl fun l _ => ?_
-            rw [liftTrailingBlock_apply_add_two hn2 Q' l ha]
+            rw [liftTrailingBlock_apply_add_two Q' l ha]
           · rw [liftTrailingBlock_apply_hi_col_low_row Q' ha (Nat.not_le.mpr Nat.zero_lt_two),
               zero_mul]
           · rw [liftTrailingBlock_apply_hi_col_low_row Q' ha (Nat.not_le.mpr Nat.one_lt_two),
               zero_mul]
-        rw [hmid, liftTrailingBlock_apply_add_two hn2 Q' k hb]
+        rw [hmid, liftTrailingBlock_apply_add_two Q' k hb]
         rfl
       · rw [liftTrailingBlock_apply_hi_col_low_row Q' hb (Nat.not_le.mpr Nat.zero_lt_two), mul_zero]
       · rw [liftTrailingBlock_apply_hi_col_low_row Q' hb (Nat.not_le.mpr Nat.one_lt_two), mul_zero]

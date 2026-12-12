@@ -600,23 +600,11 @@ theorem glWeylMulEquiv_permUnit {n : ℕ} {K : Type u} [Field K] [DecidableEq K]
 
 /-- Conjugating `I + c E_{i,j}` by `P_π⁻¹` stays in `B_n(K)` whenever `π⁻¹ i < π⁻¹ j`. -/
 theorem glPermUnit_inv_conj_transvec_mem_borel {n : ℕ} {K : Type u} [Field K]
-    (π : Equiv.Perm (Fin n)) {i j : Fin n} (hij : i ≠ j) (hπ : π⁻¹ i < π⁻¹ j) (c : K) :
-    (glPermUnit K π)⁻¹ * glTransvecUnit i j hij c * glPermUnit K π ∈ glBorelSubgroup n K := by
+    (π : Equiv.Perm (Fin n)) {i j : Fin n} (hπ : π⁻¹ i < π⁻¹ j) (c : K) :
+    (glPermUnit K π)⁻¹ * glTransvecUnit i j (fun h => ne_of_lt hπ (congrArg (⇑π⁻¹) h)) c *
+      glPermUnit K π ∈ glBorelSubgroup n K := by
   rw [← glPermUnit_inv, ← inv_inv (glPermUnit K π), ← glPermUnit_inv]
   simpa only [glPermUnit_conj_transvec, inv_inv] using glTransvecUnit_mem_borel hπ c
-
-/-- Every monomial representative of the Weyl coset `[P_π]` factors as `P_π * b` with
-`b ∈ B_n(K)`. -/
-theorem gl_monomial_rep_eq_perm_mul_borel {n : ℕ} {K : Type u} [Field K]
-    {π : Equiv.Perm (Fin n)} {nw : glMonomialSubgroup n K}
-    (hnw : (QuotientGroup.mk nw : TitsWeylGroup (glBorelSubgroup n K) (glMonomialSubgroup n K)) =
-      QuotientGroup.mk ⟨glPermUnit K π, glPermUnit_mem_monomial K π⟩) :
-    ∃ b : glBorelSubgroup n K, nw.val = glPermUnit K π * b.val := by
-  have hrel : (⟨glPermUnit K π, glPermUnit_mem_monomial K π⟩ : glMonomialSubgroup n K)⁻¹ * nw ∈
-      (glBorelSubgroup n K).subgroupOf (glMonomialSubgroup n K) :=
-    QuotientGroup.eq.mp hnw.symm
-  exact ⟨⟨((⟨glPermUnit K π, glPermUnit_mem_monomial K π⟩ : glMonomialSubgroup n K)⁻¹ * nw).val,
-    hrel⟩, by simp only [Subgroup.coe_mul, Subgroup.coe_inv, mul_inv_cancel_left]⟩
 
 end WeylGroup
 

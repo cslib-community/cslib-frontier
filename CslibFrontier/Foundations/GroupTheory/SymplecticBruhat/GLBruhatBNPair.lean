@@ -591,6 +591,19 @@ private lemma gl_tits_weyl_gen (n : ℕ) (K : Type u) [Field K] :
     rw [hi, QuotientGroup.mk_inv]
     exact Subgroup.inv_mem _ h1
 
+/-- Every monomial representative of the Weyl coset `[P_π]` factors as `P_π * b` with
+`b ∈ B_n(K)`. -/
+private lemma gl_monomial_rep_eq_perm_mul_borel
+    {π : Equiv.Perm (Fin n)} {nw : glMonomialSubgroup n K}
+    (hnw : (QuotientGroup.mk nw : TitsWeylGroup (glBorelSubgroup n K) (glMonomialSubgroup n K)) =
+      QuotientGroup.mk ⟨glPermUnit K π, glPermUnit_mem_monomial K π⟩) :
+    ∃ b : glBorelSubgroup n K, nw.val = glPermUnit K π * b.val := by
+  have hrel : (⟨glPermUnit K π, glPermUnit_mem_monomial K π⟩ : glMonomialSubgroup n K)⁻¹ * nw ∈
+      (glBorelSubgroup n K).subgroupOf (glMonomialSubgroup n K) :=
+    QuotientGroup.eq.mp hnw.symm
+  exact ⟨⟨((⟨glPermUnit K π, glPermUnit_mem_monomial K π⟩ : glMonomialSubgroup n K)⁻¹ * nw).val,
+    hrel⟩, by simp only [Subgroup.coe_mul, Subgroup.coe_inv, mul_inv_cancel_left]⟩
+
 /-- Tits axiom (BN4) for `GL_n(K)`: `s B w ⊆ B w B ∪ B (s w) B`. -/
 private lemma gl_tits_bn4 {s w : TitsWeylGroup (glBorelSubgroup n K) (glMonomialSubgroup n K)}
     (hs : s ∈ glSimpleReflSet n K) (ns nw : glMonomialSubgroup n K) (b : glBorelSubgroup n K)
@@ -659,7 +672,7 @@ private lemma gl_tits_bn4 {s w : TitsWeylGroup (glBorelSubgroup n K) (glMonomial
   by_cases hlt_σ : σ⁻¹ idx0 < σ⁻¹ idx1
   · right
     have htr_conj : (glPermUnit K σ)⁻¹ * trPos * glPermUnit K σ ∈ glBorelSubgroup n K :=
-      glPermUnit_inv_conj_transvec_mem_borel σ (ne_of_lt h01) hlt_σ c
+      glPermUnit_inv_conj_transvec_mem_borel σ hlt_σ c
     refine bruhat_mul_B_right ⟨dUnit, hdUnit_B⟩ (bruhat_mul_B_left ⟨_, hconj_b0⟩ ?_)
     have heq : glPermUnit K sPerm * trPos * glPermUnit K σ =
         glPermUnit K (sPerm * σ) * ((glPermUnit K σ)⁻¹ * trPos * glPermUnit K σ) := by
@@ -692,7 +705,7 @@ private lemma gl_tits_bn4 {s w : TitsWeylGroup (glBorelSubgroup n K) (glMonomial
       have h2x2 : glPermUnit K sPerm * trPos = trL * d2 * trR :=
         glPermUnit_swap_mul_transvec h01 hc0 hd2_ne
       have htrR_conj : (glPermUnit K σ)⁻¹ * trR * glPermUnit K σ ∈ glBorelSubgroup n K :=
-        glPermUnit_inv_conj_transvec_mem_borel σ (ne_of_gt h01) hgt_σ c⁻¹
+        glPermUnit_inv_conj_transvec_mem_borel σ hgt_σ c⁻¹
       have heq : glPermUnit K sPerm * trPos * glPermUnit K σ =
           (trL * d2) * glPermUnit K σ * ((glPermUnit K σ)⁻¹ * trR * glPermUnit K σ) := by
         rw [h2x2]

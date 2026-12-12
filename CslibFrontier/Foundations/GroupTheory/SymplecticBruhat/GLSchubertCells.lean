@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.GLBruhatBNPair
+public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.GLBorelWeyl
 
+import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.GLBruhatBNPair
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
 import Mathlib.Tactic.Ring
 
@@ -139,7 +140,8 @@ private lemma gl_schubert_sweep_col (π : Equiv.Perm (Fin n)) {j : ℕ} (hj : j 
       let trInv := glTransvecUnit rowi colj (ne_of_lt hij) α
       have htr_inv : tr * trInv = 1 := by
         simp only [tr, trInv, glTransvecUnit_mul_same, neg_add_cancel, glTransvecUnit_zero]
-      have hconj_B := glPermUnit_inv_conj_transvec_mem_borel π (ne_of_lt hij) hπ α
+      have hconj_B : (glPermUnit K π)⁻¹ * trInv * glPermUnit K π ∈ glBorelSubgroup n K :=
+        glPermUnit_inv_conj_transvec_mem_borel π hπ α
       refine ⟨u₁ * tr, (glPermUnit K π)⁻¹ * trInv * glPermUnit K π * b₁, ⟨?_, ?_, ?_⟩, ?_,
         (glBorelSubgroup n K).mul_mem hconj_B hb₁, ?_⟩
       · intro r
