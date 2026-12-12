@@ -101,13 +101,15 @@ abbrev PublicMatrix (s : Level) := Matrix (Fin s.params.k) (Fin s.params.ℓ) Po
 
 /-! ### Coefficient bit-packing -/
 
-/-- Pack fixed-width nonnegative coefficients in row-major, low-bit-first order. -/
+/-- Pack fixed-width nonnegative coefficients in row-major, low-bit-first order (truncating
+each entry modulo `2 ^ width`). -/
 @[expose] def packCoeffs {rows : ℕ} (width : ℕ) (coeff : Fin rows → Fin 256 → ℕ) : List Byte :=
   let bits := (List.finRange rows).flatMap fun i =>
     (List.finRange 256).flatMap fun j => BitString.lowBits width (coeff i j)
   (bits.toChunks 8).map Keccak.bitsToByteLE
 
-/-- Extract an unsigned `width`-bit little-endian coefficient at flat index `index`. -/
+/-- Extract an unsigned `width`-bit little-endian coefficient at flat index `index`
+(zero-padding high bits when `bits.length < width * (index + 1)`). -/
 @[expose] def unpackCoeff (bits : List Bool) (width index : ℕ) : ℕ :=
   BitString.lsbValue ((bits.drop (width * index)).take width)
 
@@ -373,8 +375,8 @@ bytes. -/
     (packSigned width upper v).length = 32 * width * rows :=
   length_packCoeffs ..
 
-/-- Algorithm 18 reads fixed-width signed offsets from the first field in a byte string.
-Array slices keep each coefficient lookup linear in its own width. -/
+/-- Algorithm 19 (`BitUnpack`) reads fixed-width signed offsets from the first field in a byte
+string. Array slices keep each coefficient lookup linear in its own width. -/
 @[expose] def unpackSigned (rows width upper : ℕ) (bytes : List Byte) :
     Vector (Vector (ZMod 8380417) 256) rows :=
   let bits := (Keccak.bytesToBitsLE (bytes.take (32 * width * rows))).toArray
@@ -539,18 +541,14 @@ theorem Xofs.keyGen_congr_of_reads {H G : Xofs} (s : Level) (seed : FixedBytes 3
       G.secretPoly s ((ex.drop 32).take 64) i = H.secretPoly s ((ex.drop 32).take 64) i :=
     congrArg (rejBoundedPoly s) (nonceRead i hi)
   have hS : G.expandS s ((ex.drop 32).take 64) = H.expandS s ((ex.drop 32).take 64) := by
-    simp only [Xofs.expandS]
-    have h1 : (Vector.ofFnM fun i : Fin s.params.ℓ =>
-        G.secretPoly s ((ex.drop 32).take 64) i.val) =
-        Vector.ofFnM fun i : Fin s.params.ℓ =>
-          H.secretPoly s ((ex.drop 32).take 64) i.val :=
-      congrArg Vector.ofFnM (funext fun i => short (i.isLt.trans_le (Nat.le_add_right _ _)))
-    have h2 : (Vector.ofFnM fun i : Fin s.params.k =>
-        G.secretPoly s ((ex.drop 32).take 64) (s.params.ℓ + i.val)) =
-        Vector.ofFnM fun i : Fin s.params.k =>
-          H.secretPoly s ((ex.drop 32).take 64) (s.params.ℓ + i.val) :=
-      congrArg Vector.ofFnM (funext fun i => short (Nat.add_lt_add_left i.isLt _))
-    rw [h1, h2]
+    unfold Xofs.expandS
+    rw [show (fun i : Fin s.params.ℓ => G.secretPoly s ((ex.drop 32).take 64) i.val) =
+          fun i => H.secretPoly s ((ex.drop 32).take 64) i.val from
+        funext fun i => short (by omega),
+      show (fun i : Fin s.params.k =>
+          G.secretPoly s ((ex.drop 32).take 64) (s.params.ℓ + i.val)) =
+          fun i => H.secretPoly s ((ex.drop 32).take 64) (s.params.ℓ + i.val) from
+        funext fun i => short (by omega)]
   have pk (v : Fin s.params.k → Poly) :
       G.h256.readBytes (encodePublic s (ex.take 32) v) 64 =
         H.h256.readBytes (encodePublic s (ex.take 32) v) 64 :=
@@ -741,7 +739,7 @@ theorem inBall_of_sampleInBall {H : Xofs} {s : Level} {digest : List Byte} {c : 
     (h : H.sampleInBall s digest = some c) : InBall s.params.τ c :=
   inBall_of_sampleInBallBytes h
 
-/-! ### Hints and signature encoding (Algorithms 21, 26, and 27) -/
+/-! ### Hints and signature encoding (Algorithms 20, 21, 26, and 27) -/
 
 /-- The components of a FIPS 204 signature after Algorithm 27 has checked its encoding. -/
 structure Signature (s : Level) where
@@ -752,7 +750,8 @@ structure Signature (s : Level) where
   /-- The decoded hint bits. -/
   h : Fin s.params.k → Fin 256 → Bool
 
-/-- Cumulative byte endpoint for hint row `i` in a packed hint array of weight limit `ω`. -/
+/-- Cumulative byte endpoint after `i` hint rows (so row `i` slices
+`[hintEnd ω bytes i, hintEnd ω bytes (i + 1))`) in a packed hint array of weight limit `ω`. -/
 @[expose] def hintEnd (ω : ℕ) (bytes : List Byte) : ℕ → ℕ
   | 0 => 0
   | i + 1 => ((bytes.drop ω)[i]?.getD 0).val
@@ -761,13 +760,16 @@ structure Signature (s : Level) where
 @[expose] def hintRow (ω : ℕ) (bytes : List Byte) (i : ℕ) : List Byte :=
   (bytes.drop (hintEnd ω bytes i)).take (hintEnd ω bytes (i + 1) - hintEnd ω bytes i)
 
-/-- Algorithm 21 decoding of the packed hint vector, checking monotonicity and zero padding. -/
+/-- Algorithm 21 (`HintBitUnpack`) decoding of a `hintLimit s + s.params.k`-byte packed hint
+vector, checking exact length, monotonicity, and zero padding. -/
 @[expose] def unpackHint (s : Level) (bytes : List Byte) :
     Option (Fin s.params.k → Fin 256 → Bool) :=
   let endAt := hintEnd (hintLimit s) bytes
   let row := hintRow (hintLimit s) bytes
-  if ((List.range s.params.k).all fun i =>
-      decide (endAt i ≤ endAt (i + 1) ∧ endAt (i + 1) ≤ hintLimit s ∧ (row i).Pairwise (· < ·))) &&
+  if bytes.length == hintLimit s + s.params.k &&
+      ((List.range s.params.k).all fun i =>
+        decide (endAt i ≤ endAt (i + 1) ∧ endAt (i + 1) ≤ hintLimit s ∧
+          (row i).Pairwise (· < ·))) &&
       ((bytes.take (hintLimit s)).drop (endAt s.params.k)).all (· == 0) then
     some fun i j => (row i.val).contains j
   else none
@@ -781,7 +783,10 @@ private theorem hintRows_weight {s : Level} (h : Fin s.params.k → Fin 256 → 
   simp only [hintRows, List.length_flatten, List.map_ofFn, Function.comp_def,
     ← List.countP_eq_length_filter, ← Fin.countP_eq_countP_map_finRange, List.sum_ofFn, hintWeight]
 
-/-- Algorithm 21 encoding of a hint vector into `hintLimit s + s.params.k` bytes. -/
+/-- Algorithm 20 (`HintBitPack`) encoding of a hint vector into `hintLimit s + s.params.k`
+bytes when `hintWeight s.params h ≤ hintLimit s`. If `hintWeight s.params h > hintLimit s`,
+zero padding saturates to `0` bytes (giving length `hintWeight s.params h + s.params.k`) and
+row endpoints wrap modulo `256` at weight `≥ 256`. -/
 @[expose] def encodeHint {s : Level} (h : Fin s.params.k → Fin 256 → Bool) : List Byte :=
   let rows := hintRows h
   let ends := List.ofFn fun i : Fin s.params.k =>
@@ -837,8 +842,10 @@ private theorem unpackHint_encodeHint {s : Level} (h : Fin s.params.k → Fin 25
     change (rows.flatten ++ pad).drop (rows.take k).flatten.length = pad
     rw [← lk, List.take_length, List.drop_left]
   unfold unpackHint; dsimp only
-  rw [show ((List.range k).all _) = true by
-    simpa only [List.all_eq_true, List.mem_range, decide_eq_true_eq] using valid,
+  rw [show ((encodeHint h).length == hintLimit s + s.params.k) = true from
+      beq_iff_eq.mpr (length_encodeHint h hw),
+    show ((List.range k).all _) = true by
+      simpa only [List.all_eq_true, List.mem_range, decide_eq_true_eq] using valid,
     padding, show pad.all (· == 0) = true by simp [pad]]
   simp only [Bool.and_self, ↓reduceIte, Option.some.injEq]
   funext i j; rw [rowEq i i.isLt]
@@ -857,7 +864,7 @@ private theorem unpackHint_inj {s : Level} {a b : List Byte} {h : Fin s.params.k
     dsimp only [unpackHint] at hx; split_ifs at hx with ok
     simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range, decide_eq_true_eq,
       beq_iff_eq] at ok
-    exact ⟨ok.1, ok.2, fun i j => congrFun (congrFun (Option.some.inj hx) i) j⟩
+    exact ⟨ok.1.2, ok.2, fun i j => congrFun (congrFun (Option.some.inj hx) i) j⟩
   obtain ⟨va, pa, da⟩ := parsed ha; obtain ⟨vb, pb, db⟩ := parsed hb
   have rowEq (i : ℕ) (hi : i < k) : hintRow ω a i = hintRow ω b i :=
     (va i hi).2.2.eq_of_mem_iff (vb i hi).2.2 fun u => iff_of_eq <| by
@@ -1282,16 +1289,12 @@ expanded challenge. -/
 
 /-! ### Verification (Algorithms 3 and 8) -/
 
-/-- Check response norm shortness and commitment-digest equality for a decoded signature. -/
-abbrev Signature.acceptDigest {s : Level} (σ : Signature s) (digest : Unit → List Byte) :
-    Bool :=
-  decide (ResponseShort s.params σ.z) && decide (digest () = σ.digest)
-
 /-- Algorithm 8 after successful parsing and expansion. The digest from the signature must match
 the full SHAKE output byte for byte. -/
 @[expose] def Xofs.check (H : Xofs) (s : Level) (pk : MLDSA.PublicKey s.params) (μ : List Bool)
     (σ : Signature s) (c : Poly) : Bool :=
-  σ.acceptDigest fun _ => H.commitmentDigest s (hintedCommitment s pk σ c) μ
+  decide (ResponseShort s.params σ.z) &&
+    decide (H.commitmentDigest s (hintedCommitment s pk σ c) μ = σ.digest)
 
 private abbrev check := Xofs.check Xofs.shake
 
@@ -1305,8 +1308,6 @@ private abbrev check := Xofs.check Xofs.shake
   let matrix ← expand (pk.take 32)
   let c ← H.sampleInBall s σ.digest
   return H.check s (publicKey s pk matrix) (H.messageRepresentative pk formatted) σ c
-
-private abbrev verifyInternalWith := Xofs.verifyInternalWith Xofs.shake
 
 /-- The pure-mode prefix in Algorithms 2 and 3, including the context length. -/
 @[expose] def formatMessage (message : List Bool) (ctx : List Byte) : List Bool :=
@@ -1480,9 +1481,9 @@ theorem verifyWithMatrix_eq_some_true_iff (s : Level) (bytes : List Byte) (A : P
     by_cases hlen : bytes.length = 32 + 320 * s.params.k <;>
     cases hσ : sigDecode s f.signature <;>
     simp [verifyWithExpansion, Xofs.verifyWithExpansion, Xofs.verifyInternalWith, guard, hctx,
-      hlen, hσ, Option.bind_eq_some_iff, Xofs.check, Signature.acceptDigest, formattedMessage]
+      hlen, hσ, Option.bind_eq_some_iff, Xofs.check, formattedMessage]
 
-/-- Construct a self-target MSIS candidate from a compressed public key, message representative,
+/-- Construct a self-target MSIS candidate from a public key, message representative,
 decoded signature `(z, h)`, and challenge polynomial `c`. -/
 @[expose] def candidate (s : Level) (pk : MLDSA.PublicKey s.params) (μ : List Bool)
     (σ : Signature s) (c : Poly) : SelfTargetCandidate s.params :=
@@ -1507,7 +1508,7 @@ theorem parsed_of_verifyWithExpansion {H : Xofs} {s : Level} {bytes : List Byte}
     | some σ =>
       simp only [hσ, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hv
       obtain ⟨A, hA, c, hc, hcheck⟩ := hv
-      simp only [Xofs.check, Signature.acceptDigest, Bool.and_eq_true, decide_eq_true_eq] at hcheck
+      simp only [Xofs.check, Bool.and_eq_true, decide_eq_true_eq] at hcheck
       exact ⟨A, σ, c, hA, rfl, hc, hcheck.1, hcheck.2⟩
   · simp only [hk, bne_iff_ne, ne_eq, not_false_eq_true, ↓reduceIte, Option.pure_def,
       Option.some.injEq, Bool.false_eq_true] at hv
@@ -1704,7 +1705,7 @@ theorem solves_extract_of_verify {s : Level} {bytes : List Byte} {f : Forgery}
   obtain ⟨A, σ, c, hA, hσ, hc, hshort, hdig⟩ := parsed_of_verifyWithExpansion hv
   have hcheck : check s (publicKey s bytes A)
       (Xofs.shake.messageRepresentative bytes (formattedMessage f)) σ c = true := by
-    simp only [check, Xofs.check, Signature.acceptDigest, Bool.and_eq_true, decide_eq_true_eq]
+    simp only [check, Xofs.check, Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨hshort, hdig⟩
   have hs := solution_of_compressed (compressedVerify_of_check hc hcheck)
   simpa [solves, hA, extract, hσ, hc] using hs
