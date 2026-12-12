@@ -137,16 +137,15 @@ theorem hasSubgaussianMGF_sum_integral_sub {f : Fin T → (Fin T → Z) → Z �
   simpa [Finset.sum_const, nsmul_eq_mul] using h
 
 /-- **High-probability online-to-batch conversion, sum form.** If `f t S` depends only on the
-examples before round `t` and takes values in `[a, b]`, then for `δ ∈ (0, 1]`, with probability at
-least `1 - δ`, `∑ t, ∫ f t S dD ≤ ∑ t, f t S (S t) + (b - a) √(T ln (1 / δ) / 2)`. -/
-theorem measureReal_sum_integral_gt_le {f : Fin T → (Fin T → Z) → Z → ℝ}
+examples before round `t` and takes values in `[a, b]`, then for `T > 0` and `δ ∈ (0, 1]`, with
+probability at least `1 - δ`, `∑ t, ∫ f t S dD ≤ ∑ t, f t S (S t) + (b - a) √(T ln (1 / δ) / 2)`.
+-/
+theorem measureReal_sum_integral_gt_le (hT : 0 < T) {f : Fin T → (Fin T → Z) → Z → ℝ}
     (hf : ∀ t, Measurable (Function.uncurry (f t)))
     (hfresh : ∀ t s, t ≤ s → ∀ S z, f t (Function.update S s z) = f t S)
     {a b : ℝ} (hab : ∀ t S z, f t S z ∈ Set.Icc a b) {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ ≤ 1) :
     (Measure.pi fun _ => D).real {S | ∑ t, f t S (S t) + (b - a) * √(T * log (1 / δ) / 2) <
       ∑ t, ∫ z, f t S z ∂D} ≤ δ := by
-  rcases Nat.eq_zero_or_pos T with rfl | hT
-  · simp [hδ.le]
   have hle : a ≤ b := by
     obtain ⟨z⟩ := nonempty_of_isProbabilityMeasure D
     obtain ⟨S⟩ := nonempty_of_isProbabilityMeasure (Measure.pi fun _ : Fin T => D)
@@ -165,20 +164,18 @@ theorem measureReal_sum_integral_gt_le {f : Fin T → (Fin T → Z) → Z → �
   linarith
 
 /-- **High-probability online-to-batch conversion.** If `f t S` depends only on the examples
-before round `t` and takes values in `[a, b]`, then for `δ ∈ (0, 1]`, with probability at least
-`1 - δ`, the average expected loss `(1 / T) ∑ t, ∫ f t S dD` is at most the average online loss
-`(1 / T) ∑ t, f t S (S t)` plus `(b - a) √(ln (1 / δ) / (2 T))`. -/
-theorem measureReal_average_integral_gt_le {f : Fin T → (Fin T → Z) → Z → ℝ}
+before round `t` and takes values in `[a, b]`, then for `T > 0` and `δ ∈ (0, 1]`, with probability
+at least `1 - δ`, the average expected loss `(1 / T) ∑ t, ∫ f t S dD` is at most the average
+online loss `(1 / T) ∑ t, f t S (S t)` plus `(b - a) √(ln (1 / δ) / (2 T))`. -/
+theorem measureReal_average_integral_gt_le (hT : 0 < T) {f : Fin T → (Fin T → Z) → Z → ℝ}
     (hf : ∀ t, Measurable (Function.uncurry (f t)))
     (hfresh : ∀ t s, t ≤ s → ∀ S z, f t (Function.update S s z) = f t S)
     {a b : ℝ} (hab : ∀ t S z, f t S z ∈ Set.Icc a b) {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ ≤ 1) :
     (Measure.pi fun _ => D).real {S | (T : ℝ)⁻¹ * ∑ t, f t S (S t) +
       (b - a) * √(log (1 / δ) / (2 * T)) < (T : ℝ)⁻¹ * ∑ t, ∫ z, f t S z ∂D} ≤ δ := by
-  rcases Nat.eq_zero_or_pos T with rfl | hT
-  · simp [hδ.le]
   have hTr : (0 : ℝ) < T := by exact_mod_cast hT
   refine le_trans (measureReal_mono fun S hS => ?_)
-    (measureReal_sum_integral_gt_le hf hfresh hab hδ hδ1)
+    (measureReal_sum_integral_gt_le hT hf hfresh hab hδ hδ1)
   have hsq : (T : ℝ) * √(log (1 / δ) / (2 * T)) = √(T * log (1 / δ) / 2) := by
     rw [show (T : ℝ) * log (1 / δ) / 2 = (T : ℝ) ^ 2 * (log (1 / δ) / (2 * T)) by field_simp,
       sqrt_mul (sq_nonneg _), sqrt_sq hTr.le]
@@ -189,18 +186,18 @@ theorem measureReal_average_integral_gt_le {f : Fin T → (Fin T → Z) → Z �
 
 /-- **High-probability online-to-batch conversion for the iterates of an online learner.** If the
 iterate `w t S` depends only on the examples before round `t` and the loss `ℓ` takes values in
-`[a, b]`, then for `δ ∈ (0, 1]`, with probability at least `1 - δ`, the average true risk
-`(1 / T) ∑ t, L_D (w t S)` is at most the average online loss `(1 / T) ∑ t, ℓ (w t S) (S t)` plus
-`(b - a) √(ln (1 / δ) / (2 T))`. -/
-theorem measureReal_average_trueRisk_gt_le {W : Type*} [MeasurableSpace W] {ℓ : W → Z → ℝ}
-    (hℓ : Measurable (Function.uncurry ℓ)) {w : Fin T → (Fin T → Z) → W}
+`[a, b]`, then for `T > 0` and `δ ∈ (0, 1]`, with probability at least `1 - δ`, the average true
+risk `(1 / T) ∑ t, L_D (w t S)` is at most the average online loss `(1 / T) ∑ t, ℓ (w t S) (S t)`
+plus `(b - a) √(ln (1 / δ) / (2 T))`. -/
+theorem measureReal_average_trueRisk_gt_le (hT : 0 < T) {W : Type*} [MeasurableSpace W]
+    {ℓ : W → Z → ℝ} (hℓ : Measurable (Function.uncurry ℓ)) {w : Fin T → (Fin T → Z) → W}
     (hwm : ∀ t, Measurable (w t))
     (hfresh : ∀ t s, t ≤ s → ∀ S z, w t (Function.update S s z) = w t S)
     {a b : ℝ} (hab : ∀ t S z, ℓ (w t S) z ∈ Set.Icc a b) {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ ≤ 1) :
     (Measure.pi fun _ => D).real {S | (T : ℝ)⁻¹ * ∑ t, ℓ (w t S) (S t) +
       (b - a) * √(log (1 / δ) / (2 * T)) < (T : ℝ)⁻¹ * ∑ t, trueRisk ℓ D (w t S)} ≤ δ := by
   simp only [trueRisk_def]
-  exact measureReal_average_integral_gt_le (f := fun t S z => ℓ (w t S) z)
+  exact measureReal_average_integral_gt_le hT (f := fun t S z => ℓ (w t S) z)
     (fun t => hℓ.comp (((hwm t).comp measurable_fst).prodMk measurable_snd))
     (fun t s hts S z => by simp only [hfresh t s hts]) hab hδ hδ1
 
@@ -262,10 +259,11 @@ theorem measureReal_sum_integral_gt_le_bernstein {f : Fin T → (Fin T → Z) �
 
 /-- **Bernstein online-to-batch conversion, average form**: if `f t S` depends only on examples
 before round `t`, takes values in `[a, b]`, and has conditional variance at most `s2 t ≥ 0`, then
-with probability at least `1 - δ` (`δ ∈ (0, 1]`),
+for `T > 0` and `δ ∈ (0, 1]`, with probability at least `1 - δ`,
 `(1 / T) ∑ t, ∫ f t S dD ≤ (1 / T) ∑ t, f t S (S t) +
   (1 / T) √(2 (∑ t, s2 t) ln (1 / δ)) + 2 (b - a) ln (1 / δ) / (3 T)`. -/
-theorem measureReal_average_integral_gt_le_bernstein {f : Fin T → (Fin T → Z) → Z → ℝ}
+theorem measureReal_average_integral_gt_le_bernstein (hT : 0 < T)
+    {f : Fin T → (Fin T → Z) → Z → ℝ}
     (hf : ∀ t, Measurable (Function.uncurry (f t)))
     (hfresh : ∀ t s, t ≤ s → ∀ S z, f t (Function.update S s z) = f t S)
     {a b : ℝ} (hab : ∀ t S z, f t S z ∈ Set.Icc a b)
@@ -277,8 +275,6 @@ theorem measureReal_average_integral_gt_le_bernstein {f : Fin T → (Fin T → Z
       {S | (T : ℝ)⁻¹ * ∑ t, f t S (S t) + (T : ℝ)⁻¹ * √(2 * (∑ t, s2 t) * L) +
         2 * (b - a) * L / (3 * T) < (T : ℝ)⁻¹ * ∑ t, ∫ z, f t S z ∂D} ≤ δ := by
   intro L
-  rcases Nat.eq_zero_or_pos T with rfl | hT
-  · simp [hδ.le]
   have hTr : (0 : ℝ) < T := by exact_mod_cast hT
   obtain ⟨z⟩ := nonempty_of_isProbabilityMeasure D
   obtain ⟨S₀⟩ := nonempty_of_isProbabilityMeasure (Measure.pi fun _ : Fin T => D)
@@ -292,10 +288,10 @@ theorem measureReal_average_integral_gt_le_bernstein {f : Fin T → (Fin T → Z
 
 /-- **Bernstein online-to-batch conversion for the iterates of an online learner**: if `w t S`
 depends only on examples before round `t`, `ℓ (w t S) z ∈ [a, b]`, and the conditional variance of
-`ℓ (w t S)` under `D` is at most `s2 ≥ 0`, then with probability at least `1 - δ` (`δ ∈ (0, 1]`),
-`(1 / T) ∑ t, L_D (w t S) ≤ (1 / T) ∑ t, ℓ (w t S) (S t) +
+`ℓ (w t S)` under `D` is at most `s2 ≥ 0`, then for `T > 0` and `δ ∈ (0, 1]`, with probability at
+least `1 - δ`, `(1 / T) ∑ t, L_D (w t S) ≤ (1 / T) ∑ t, ℓ (w t S) (S t) +
   √(2 s2 ln (1 / δ) / T) + 2 (b - a) ln (1 / δ) / (3 T)`. -/
-theorem measureReal_average_trueRisk_gt_le_bernstein {W : Type*} [MeasurableSpace W]
+theorem measureReal_average_trueRisk_gt_le_bernstein (hT : 0 < T) {W : Type*} [MeasurableSpace W]
     {ℓ : W → Z → ℝ} (hℓ : Measurable (Function.uncurry ℓ)) {w : Fin T → (Fin T → Z) → W}
     (hwm : ∀ t, Measurable (w t))
     (hfresh : ∀ t s, t ≤ s → ∀ S z, w t (Function.update S s z) = w t S)
@@ -307,11 +303,9 @@ theorem measureReal_average_trueRisk_gt_le_bernstein {W : Type*} [MeasurableSpac
       {S | (T : ℝ)⁻¹ * ∑ t, ℓ (w t S) (S t) + √(2 * s2 * L / T) +
         2 * (b - a) * L / (3 * T) < (T : ℝ)⁻¹ * ∑ t, trueRisk ℓ D (w t S)} ≤ δ := by
   intro L
-  rcases Nat.eq_zero_or_pos T with rfl | hT
-  · simp [hδ.le]
   have hTr : (0 : ℝ) < T := by exact_mod_cast hT
   refine le_trans (measureReal_mono fun S hS => ?_) <|
-    measureReal_average_integral_gt_le_bernstein (D := D)
+    measureReal_average_integral_gt_le_bernstein (D := D) hT
       (f := fun t S z => ℓ (w t S) z) (s2 := fun _ => s2)
       (fun t => hℓ.comp (((hwm t).comp measurable_fst).prodMk measurable_snd))
       (fun t s hts S z => by simp only [hfresh t s hts]) hab (fun _ => hσ)
@@ -379,7 +373,7 @@ theorem measureReal_trueRisk_average_gt_le (hT : 0 < T) {E : Type*} [AddCommGrou
     (Measure.pi fun _ => D).real {S | trueRisk ℓ D u + R / T + c * √(2 * log (1 / δ) / T) <
       trueRisk ℓ D ((T : ℝ)⁻¹ • ∑ t, w t S)} ≤ δ := by
   refine measureReal_trueRisk_average_gt_le_of_average_tail hT hK hℓ hconv hui hc hwK hR ?_
-  have hgen := measureReal_average_trueRisk_gt_le (D := D) (ℓ := fun v z => ℓ v z - ℓ u z)
+  have hgen := measureReal_average_trueRisk_gt_le (D := D) hT (ℓ := fun v z => ℓ v z - ℓ u z)
     (hℓ.sub (hℓ.comp ((measurable_const (a := u)).prodMk measurable_snd)))
     hwm hfresh (a := -c) (b := c) (fun t S z => abs_le.1 (hc _ (hwK t S) z)) hδ hδ1
   have hsqrt : (c - -c) * √(log (1 / δ) / (2 * T)) = c * √(2 * log (1 / δ) / T) := by
@@ -410,7 +404,7 @@ theorem measureReal_trueRisk_average_gt_le_bernstein (hT : 0 < T) {E : Type*} [A
       {S | trueRisk ℓ D u + R / T + √(2 * s2 * L / T) + 4 * c * L / (3 * T) <
         trueRisk ℓ D ((T : ℝ)⁻¹ • ∑ t, w t S)} ≤ δ := by
   dsimp only
-  have htail := measureReal_average_trueRisk_gt_le_bernstein (D := D)
+  have htail := measureReal_average_trueRisk_gt_le_bernstein (D := D) hT
     (ℓ := fun v z => ℓ v z - ℓ u z)
     (hℓ.sub (hℓ.comp ((measurable_const (a := u)).prodMk measurable_snd)))
     hwm hfresh (a := -c) (b := c) (s2 := s2)
