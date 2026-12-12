@@ -14729,6 +14729,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.SequentialDisturbance
 public import CslibFrontier.Foundations.Probability.IndependentSumNorm
 public import CslibFrontier.Computability.WordRAM.Procedure.Dispatch
 public import CslibFrontier.Computability.WordRAM.BoundedExec
+public import CslibFrontier.Foundations.Combinatorics.Design.PaleyDesign
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainCorrect
 public import CslibFrontier.Foundations.Geometry.Polygonal.CircleChord
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
