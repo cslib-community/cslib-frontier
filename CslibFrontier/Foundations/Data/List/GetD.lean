@@ -97,4 +97,10 @@ theorem getD_ofFn_append {α : Type*} {k n : ℕ} (u : Fin k → α) (x : Fin n 
   · rw [getD_append_right _ _ _ _ (by simp; omega), length_ofFn,
       getD_eq_default _ _ (by simp; omega)]
 
+/-- Defaulted lookup on a `Nodup` list is injective on valid indices `< l.length`. -/
+theorem getD_inj_of_nodup {α : Type*} {l : List α} (hl : l.Nodup) (d : α) {i j : ℕ}
+    (hi : i < l.length) (hj : j < l.length) (h : l.getD i d = l.getD j d) : i = j := by
+  rw [getD_eq_getElem _ _ hi, getD_eq_getElem _ _ hj] at h
+  exact (hl.getElem_inj_iff (hi := hi) (hj := hj)).mp h
+
 end List

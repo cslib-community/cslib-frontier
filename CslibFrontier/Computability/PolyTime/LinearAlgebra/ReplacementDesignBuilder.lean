@@ -76,7 +76,7 @@ scopes normalized to `List.replicate Q 0`; auxiliary tables cap at `min D_cap (r
 * [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], §4.6 and §§5.3, 5.5.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.LinearAlgebra
 
@@ -88,7 +88,7 @@ open scoped BigOperators
 
 /-- Executable neutral-padding scope augmentation appending `[0], …, [n_free - 1]` to `scopes`
 ([OpenAI2026ETH], §§5.3, 5.5, pp. 37–38). -/
-def withNeutralScopesList (scopes : List (List ℕ)) (n_free : ℕ) : List (List ℕ) :=
+@[expose] def withNeutralScopesList (scopes : List (List ℕ)) (n_free : ℕ) : List (List ℕ) :=
   scopes ++ (List.range n_free).map fun v => [v]
 
 @[simp] theorem length_withNeutralScopesList (scopes : List (List ℕ)) (n_free : ℕ) :
@@ -96,7 +96,7 @@ def withNeutralScopesList (scopes : List (List ℕ)) (n_free : ℕ) : List (List
   simp only [withNeutralScopesList, List.length_append, List.length_map, List.length_range]
 
 /-- Semantic `Fin`-indexed scope family induced by `scopes : List (List ℕ)`. -/
-def listScopeFamily (n_free : ℕ) (scopes : List (List ℕ)) (f : Fin scopes.length) :
+@[expose] def listScopeFamily (n_free : ℕ) (scopes : List (List ℕ)) (f : Fin scopes.length) :
     Finset (Fin n_free) := univ.filter fun v : Fin n_free => v.val ∈ scopes[f]
 
 @[simp] theorem mem_listScopeFamily {n_free : ℕ} {scopes : List (List ℕ)} {f : Fin scopes.length}
@@ -173,7 +173,7 @@ theorem totalIncidence_listScopeFamily_withNeutralScopesList (scopes : List (Lis
 /-! ### 2. Canonical scope incidences and Lemma 4.5 schedule balance -/
 
 /-- Sorted duplicate-free list of variable indices `< n_free` belonging to `s : List ℕ`. -/
-def canonicalScopeVars (n_free : ℕ) (s : List ℕ) : List ℕ :=
+@[expose] def canonicalScopeVars (n_free : ℕ) (s : List ℕ) : List ℕ :=
   (List.range n_free).filter fun v => decide (v ∈ s)
 
 @[simp] theorem mem_canonicalScopeVars {n_free v : ℕ} {s : List ℕ} :
@@ -193,7 +193,7 @@ theorem canonicalScopeVars_isEmpty_iff (n_free : ℕ) (scopes : List (List ℕ))
   exact ⟨fun h v hv => h v.val ⟨v.isLt, hv⟩, fun h v ⟨hv_lt, hv_mem⟩ => h ⟨v, hv_lt⟩ hv_mem⟩
 
 /-- Canonical ordered list of factor–variable incidences `(f, v)`. -/
-def scopeIncidencesList (n_free : ℕ) (scopes : List (List ℕ)) : List (ℕ × ℕ) :=
+@[expose] def scopeIncidencesList (n_free : ℕ) (scopes : List (List ℕ)) : List (ℕ × ℕ) :=
   (List.range scopes.length).flatMap fun f =>
     (canonicalScopeVars n_free (scopes.getD f [])).map fun v => (f, v)
 
@@ -216,7 +216,7 @@ theorem nodup_scopeIncidencesList (n_free : ℕ) (scopes : List (List ℕ)) :
   exact hne (Prod.mk.inj heq).1.symm
 
 /-- Map an index in `Fin (scopeIncidencesList n_free scopes).length` to `ScopeIncidence`. -/
-def finToScopeIncidence (n_free : ℕ) (scopes : List (List ℕ))
+@[expose] def finToScopeIncidence (n_free : ℕ) (scopes : List (List ℕ))
     (i : Fin (scopeIncidencesList n_free scopes).length) :
     ScopeIncidence (listScopeFamily n_free scopes) :=
   have hm := mem_scopeIncidencesList.mp (List.getElem_mem i.isLt)
@@ -270,14 +270,14 @@ theorem length_scopeIncidencesList (n_free : ℕ) (scopes : List (List ℕ)) :
     Fintype.card_fin]
 
 /-- Normalize a schedule word `w : List ℕ` to length `Q` with entries `< max r 1`. -/
-def normalizeScheduleWord (Q r : ℕ) (w : List ℕ) : List ℕ :=
+@[expose] def normalizeScheduleWord (Q r : ℕ) (w : List ℕ) : List ℕ :=
   (List.range Q).map fun t => w.getD t 0 % max r 1
 @[simp] theorem length_normalizeScheduleWord (Q r : ℕ) (w : List ℕ) :
     (normalizeScheduleWord Q r w).length = Q := by
   simp only [normalizeScheduleWord, List.length_map, List.length_range]
 
 /-- Normalize `schedVar` to `n_free` length-`Q` words over `{0, …, max r 1 - 1}`. -/
-def normalizeVarSchedules (n_free Q r : ℕ) (schedVar : List (List ℕ)) : List (List ℕ) :=
+@[expose] def normalizeVarSchedules (n_free Q r : ℕ) (schedVar : List (List ℕ)) : List (List ℕ) :=
   (List.range n_free).map fun v => normalizeScheduleWord Q r (schedVar.getD v [])
 @[simp] theorem length_normalizeVarSchedules (n_free Q r : ℕ) (schedVar : List (List ℕ)) :
     (normalizeVarSchedules n_free Q r schedVar).length = n_free := by
@@ -285,6 +285,7 @@ def normalizeVarSchedules (n_free Q r : ℕ) (schedVar : List (List ℕ)) : List
 
 /-- Normalize `schedScope` to `scopes.length` length-`Q` words, mapping empty in-range scopes to
 `List.replicate Q 0` ([OpenAI2026ETH], §4.1 & Lemma 4.5, pp. 27, 30–31). -/
+@[expose]
 def normalizeScopeSchedules (n_free Q r : ℕ) (scopes schedScope : List (List ℕ)) : List (List ℕ) :=
   (List.range scopes.length).map fun f =>
     if (canonicalScopeVars n_free (scopes.getD f [])).isEmpty then List.replicate Q 0
@@ -332,6 +333,7 @@ theorem factorAssignOfList_of_empty {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
   rw [List.getD_eq_getElem _ _ ht, List.getElem_replicate]
 
 /-- Executable list of packed auxiliary incidence labels `u_{f,v} < r ^ (2 * Q)`. -/
+@[expose]
 def incidenceLabelsList (n_free Q r : ℕ) (scopes schedVar schedScope : List (List ℕ)) : List ℕ :=
   let varScheds := normalizeVarSchedules n_free Q r schedVar
   let facScheds := normalizeScopeSchedules n_free Q r scopes schedScope
@@ -372,7 +374,7 @@ theorem incidenceLabelsList_eq_ofFn {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
 
 /-- Lemma 4.5 balance predicate on executable schedule lists `(schedVar, schedScope)`
 ([OpenAI2026ETH], Lemma 4.5 & Lemma 4.7, pp. 30–31, 33–34). -/
-def BalancedSchedule {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
+@[expose] def BalancedSchedule {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
     (scopes schedVar schedScope : List (List ℕ)) : Prop :=
   let scope := listScopeFamily n_free scopes
   let a := varAssignOfList hr n_free Q schedVar
@@ -503,7 +505,11 @@ structure ReplacementDesignData where
   denom : ℤ
   /-- Per-incidence `n_free × R` cleared replacement-row coefficient tables `d_den · P⃗_e(T)`. -/
   replacementRows : List (List (List ℤ))
-  deriving DecidableEq, Repr
+  deriving Repr
+
+@[expose] section
+deriving instance DecidableEq for ReplacementDesignData
+end
 
 /-- Underlying nested product representation of `ReplacementDesignData` for tape encoding. -/
 abbrev ReplacementDesignTuple :=
@@ -543,7 +549,7 @@ def encReplacementDesignData : ReplacementDesignData ↪ List Bool :=
 
 /-- Executable Lemma 4.7 replacement-design constructor assembling `ExchangeReplacement` and
 `CopyPlacement` over `(schedVar, schedScope)` ([OpenAI2026ETH], §4.6, Lemma 4.7, pp. 33–34). -/
-def buildReplacementDesignData (n_free D_cap Q r A₀ R : ℕ)
+@[expose] def buildReplacementDesignData (n_free D_cap Q r A₀ R : ℕ)
     (scopes schedVar schedScope : List (List ℕ)) : ReplacementDesignData :=
   let varScheds := normalizeVarSchedules n_free Q r schedVar
   let facScheds := normalizeScopeSchedules n_free Q r scopes schedScope
@@ -563,7 +569,7 @@ def buildReplacementDesignData (n_free D_cap Q r A₀ R : ℕ)
     denom := (commonDenom Q R : ℤ), replacementRows := replRows }
 
 /-- Look up the `n_free × R` cleared replacement-row coefficient table for `(f, v)`. -/
-def ReplacementDesignData.lookupReplacementRow (data : ReplacementDesignData) (f v : ℕ) :
+@[expose] def ReplacementDesignData.lookupReplacementRow (data : ReplacementDesignData) (f v : ℕ) :
     List (List ℤ) := data.replacementRows.getD (data.incidences.idxOf (f, v)) []
 
 /-! ### 4. Plain polynomial-time certificates (`ComputableInPolyTime`) -/
@@ -572,7 +578,7 @@ section PolyTime
 open ComputableInPolyTime
 variable {Input : Type} {encIn : Input ↪ List Bool}
 
-attribute [local fun_prop] computableInPolyTime_commonDenom_int binary_mod' binary_max'
+attribute [local fun_prop] binary_mod' binary_max'
 
 /-- Compositional plain polynomial-time certificate for `withNeutralScopesList`. -/
 @[fun_prop] theorem computableInPolyTime_withNeutralScopesListWithInput
@@ -925,7 +931,7 @@ the off-group replacement forms at `nodePoint t`. It bounds neither the number n
 of the rows of `data.measurementMatrix` and `data.groupMeasurementMatrices` (the bounds
 `ReplacementDesign.total_measurement_rows_le` and `ReplacementDesign.sum_abs_measurement_row_le`
 are about `D`), and does not constrain `data.placements`. -/
-def ReplacementDesignData.Refines {n_free Q r A₀ R : ℕ} {τ : ℚ}
+@[expose] def ReplacementDesignData.Refines {n_free Q r A₀ R : ℕ} {τ : ℚ}
     (scopes : List (List ℕ)) (data : ReplacementDesignData)
     (D : ReplacementDesign (listScopeFamily n_free scopes) Q r A₀ R τ) : Prop :=
   let scope := listScopeFamily n_free scopes
