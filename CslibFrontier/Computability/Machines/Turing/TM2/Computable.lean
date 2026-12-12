@@ -113,29 +113,10 @@ theorem isComputable_of_eval [Fintype K] [Finite Λ] [Finite σ] [∀ k, Finite 
 private lemma eval_dom_of_iterate_label_eq_none (c₀ : Cfg Γ Λ σ) {m : ℕ}
     (hm : ((stepTotal M)^[m] c₀).l = none) :
     (StateTransition.eval (step M) c₀).Dom := by
-  classical
-  have hex : ∃ n, ((stepTotal M)^[n] c₀).l = none := ⟨m, hm⟩
-  let T := Nat.find hex
-  have hT : ((stepTotal M)^[T] c₀).l = none := Nat.find_spec hex
-  have hreaches : ∀ k ≤ T, Relation.ReflTransGen (fun x y => step M x = some y) c₀
-      ((stepTotal M)^[k] c₀) := by
-    intro k hk
-    induction k with
-    | zero => exact .refl
-    | succ k ih =>
-      have hklt : k < T := Nat.lt_of_succ_le hk
-      have hne : ((stepTotal M)^[k] c₀).l ≠ none := Nat.find_min hex hklt
-      have hstep : step M ((stepTotal M)^[k] c₀) = some ((stepTotal M)^[k + 1] c₀) := by
-        rw [Function.iterate_succ_apply', stepTotal_of_step]
-        rcases h : (stepTotal M)^[k] c₀ with ⟨_ | l, v, s⟩
-        · exact absurd (by simp [h]) hne
-        · rfl
-      exact (ih hklt.le).tail hstep
-  refine Part.dom_iff_mem.mpr ⟨(stepTotal M)^[T] c₀, mem_eval.mpr ⟨hreaches T le_rfl, ?_⟩⟩
-  rcases h : (stepTotal M)^[T] c₀ with ⟨_ | l, v, s⟩
-  · rfl
-  · rw [h] at hT
-    exact absurd hT (by simp)
+  obtain ⟨h, -⟩ := (iterate_getD_eq_iff_evalsToInTime (f := step M) (t := m)).mp
+    (congrFun (congrArg (·^[m]) (funext (stepTotal_of_step M)).symm) c₀)
+  refine Part.dom_iff_mem.mpr ⟨_, mem_eval.mpr ⟨reaches_iff_nonempty_evalsTo.mpr ⟨h.toEvalsTo⟩, ?_⟩⟩
+  rcases hb : (stepTotal M)^[m] c₀ with ⟨_ | _, _, _⟩ <;> simp_all [step]
 
 /-- **Stack-machine halting domains are recursively enumerable.** Suppose a stack machine with
 finite labels, state and alphabets starts from a configuration `start a` computed in polynomial

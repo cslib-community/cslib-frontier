@@ -83,7 +83,7 @@ theorem isComputable_of_computable_enc {α β : Type} {f : α → β}
 
 /-- Any set `L : Set α` whose membership on an arbitrary bitstring encoding `enc` is realized by
 a Mathlib-`REPred` predicate `P : List Bool → Prop` is multi-tape Turing-machine `IsRE`. -/
-theorem isRE_of_rePred_enc {α : Type} {L : Set α} {enc : α ↪ List Bool}
+theorem isRE_of_rePred_enc {α : Type*} {L : Set α} {enc : α ↪ List Bool}
     (P : List Bool → Prop) (hP : REPred P) (hLP : ∀ a, a ∈ L ↔ P (enc a)) :
     IsRE L enc := by
   have hQ : REPred fun n : ℕ => P (natToBits n) := hP.comp primrec_natToBits.to_comp

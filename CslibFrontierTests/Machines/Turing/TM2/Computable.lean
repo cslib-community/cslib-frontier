@@ -30,6 +30,12 @@ example : halt [4] ∈ TM2.Cfg.mapLabel Subtype.val <$>
 example : Computable Nat.succ :=
   isComputable_iff_computable.1 computableInTimeAndSpace_succ.isComputable
 
-/-- Native recursive enumerability agrees with Mathlib's `REPred` on `ℕ`. -/
-example (p : ℕ → Prop) : IsRE {n | p n} ((Encodable.encode' ℕ).trans encNat) ↔ REPred p :=
-  isRE_iff_rePred
+/-- A concrete Ackermann-defined set is natively recursively enumerable via `isRE_iff_rePred`,
+and `Set.univ : Set ℕ` has an `REPred` characteristic predicate in the converse direction. -/
+example :
+    IsRE {n : ℕ | ack n n = 7} ((Encodable.encode' ℕ).trans encNat) ∧
+    REPred (fun n : ℕ => n ∈ (Set.univ : Set ℕ)) :=
+  ⟨isRE_iff_rePred.mpr
+      (Primrec.eq.decide.to_comp.comp (computable₂_ack.comp .id .id)
+        (Computable.const 7)).computablePred.to_re,
+    isRE_iff_rePred.mp (IsRE.univ _)⟩

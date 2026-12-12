@@ -311,8 +311,11 @@ example : IsRE {n : ℕ | ∃ t, (t * t == n) = true} encUnary :=
 /-- The halting problem is recursively enumerable, and bitstring `IsRE` agrees with `REPred`. -/
 example :
     IsRE haltingProblem (encProd encBits encBits) ∧
-    REPred (fun w : List Bool => w ∈ (Set.univ : Set (List Bool))) :=
-  ⟨isRE_haltingProblem, isRE_bits_iff_rePred.mp (IsRE.univ encBits)⟩
+    (IsRE (Set.univ : Set (List Bool)) encBits ↔
+      REPred (fun w : List Bool => w ∈ (Set.univ : Set (List Bool)))) ∧
+    IsRE {w : List Bool | w = []} encBits :=
+  ⟨isRE_haltingProblem, isRE_bits_iff_rePred,
+    isRE_bits_iff_rePred.mpr ((Primrec.eq.comp .id (.const [])).computablePred.to_re)⟩
 
 end CslibFrontierTests.Halting
 
