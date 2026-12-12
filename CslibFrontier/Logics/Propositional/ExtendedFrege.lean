@@ -185,6 +185,13 @@ theorem RefutableInSize.not_exists_eval {Γ : List (Formula V)} {s : ℕ} (h : R
   have := hL.eval hbot hσ
   simp at this
 
+private theorem mem_atoms_of_mem_atoms_subst_var_comp {α β : Type*} {f : α → β}
+    (hf : Function.Injective f) {ψ : Formula α} {v : α}
+    (hv : f v ∈ (ψ.subst (var ∘ f)).atoms) : v ∈ ψ.atoms := by
+  obtain ⟨a, ha, hva⟩ := (Frege.mem_atoms_subst_iff _ ψ (f v)).1 hv
+  simp only [Function.comp_apply, Proposition.atoms, List.mem_singleton] at hva
+  exact hf hva ▸ ha
+
 /-- **Injective atom relabelling with hypothesis/target change for Extended Frege**: mapping an
 injective `f : α → β` across proof lines preserves `EF.IsProof` for any new hypotheses `Γ'` and
 target `φ'` containing the mapped hypotheses `Γ` and avoiding `f v` whenever `v` is fresh for `Γ`
@@ -196,12 +203,6 @@ theorem IsProof.mapAtoms_to {α β : Type*} {f : α → β} (hf : Function.Injec
     (hΓ_fresh : ∀ v, (∀ γ ∈ Γ, v ∉ γ.atoms) → v ∉ φ.atoms → ∀ γ' ∈ Γ', f v ∉ γ'.atoms)
     (hφ_fresh : ∀ v, (∀ γ ∈ Γ, v ∉ γ.atoms) → v ∉ φ.atoms → f v ∉ φ'.atoms) :
     IsProof Γ' φ' (L.map (Proposition.subst (var ∘ f))) := by
-  have hmem : ∀ (ψ : Formula α) (v : α),
-      f v ∈ (ψ.subst (var ∘ f)).atoms → v ∈ ψ.atoms := by
-    intro ψ v hv
-    obtain ⟨a, ha, hva⟩ := (Frege.mem_atoms_subst_iff _ ψ (f v)).1 hv
-    simp only [Function.comp_apply, Proposition.atoms, List.mem_singleton] at hva
-    exact hf hva ▸ ha
   induction h with
   | nil => exact .nil
   | hyp _ hψ ih => exact ih.hyp (hΓ_sub _ hψ)
@@ -209,10 +210,11 @@ theorem IsProof.mapAtoms_to {α β : Type*} {f : α → β} (hf : Function.Injec
   | mp _ h₁ h₂ ih => exact ih.mp (List.mem_map_of_mem h₁) (List.mem_map_of_mem h₂)
   | @ext L₀ v ψ _ hvψ hvΓ hvφ hvL ih =>
     simp only [List.map_cons, Frege.subst_iff]
-    refine ih.ext (fun hv => hvψ (hmem ψ v hv)) (hΓ_fresh v hvΓ hvφ) (hφ_fresh v hvΓ hvφ) ?_
+    refine ih.ext (fun hv => hvψ (mem_atoms_of_mem_atoms_subst_var_comp hf hv))
+      (hΓ_fresh v hvΓ hvφ) (hφ_fresh v hvΓ hvφ) ?_
     intro χ' hχ' hv
     obtain ⟨χ, hχ, rfl⟩ := List.mem_map.1 hχ'
-    exact hvL χ hχ (hmem χ v hv)
+    exact hvL χ hχ (mem_atoms_of_mem_atoms_subst_var_comp hf hv)
 
 /-- **Injective atom relabelling for Extended Frege**: mapping an injective `f : α → β` across
 hypotheses, target, and proof lines preserves `EF.IsProof`. -/
@@ -220,15 +222,10 @@ theorem IsProof.mapAtoms {α β : Type*} {f : α → β} (hf : Function.Injectiv
     {Γ L : List (Formula α)} {φ : Formula α} (h : IsProof Γ φ L) :
     IsProof (Γ.map (Proposition.subst (var ∘ f))) (φ.subst (var ∘ f))
       (L.map (Proposition.subst (var ∘ f))) := by
-  have hmem : ∀ (ψ : Formula α) (v : α), f v ∈ (ψ.subst (var ∘ f)).atoms → v ∈ ψ.atoms := by
-    intro ψ v hv
-    obtain ⟨a, ha, hva⟩ := (Frege.mem_atoms_subst_iff _ ψ (f v)).1 hv
-    simp only [Function.comp_apply, Proposition.atoms, List.mem_singleton] at hva
-    exact hf hva ▸ ha
   refine h.mapAtoms_to hf (fun _ hγ => List.mem_map_of_mem hγ) (fun v hvΓ _ γ' hγ' hv => ?_)
-    (fun v _ hvφ hv => hvφ (hmem φ v hv))
+    (fun v _ hvφ hv => hvφ (mem_atoms_of_mem_atoms_subst_var_comp hf hv))
   obtain ⟨γ, hγ, rfl⟩ := List.mem_map.1 hγ'
-  exact hvΓ γ hγ (hmem γ v hv)
+  exact hvΓ γ hγ (mem_atoms_of_mem_atoms_subst_var_comp hf hv)
 
 /-- **Linear-size partial constant substitution for closed `EF` proofs**: in any `EF` proof of a
 target formula `φ` from no hypotheses (`Γ = []`), substituting Boolean constants (`⊤` / `⊥`) on

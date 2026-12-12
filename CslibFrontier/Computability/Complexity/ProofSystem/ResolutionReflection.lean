@@ -79,11 +79,11 @@ open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Cslib.Encoding Frege
 
 /-! ### Forward-order encoding and verifier circuit family -/
 
-private theorem eval_resProofValidFormula_of_isProof {n m : ℕ} {φ : CNF ℕ} {ls' : List (Clause ℕ)}
-    (hlen : φ.length = m) (hvars : ∀ v ∈ φ.vars, v < n) (hpf : φ.IsProof ([] :: ls')) :
+private theorem eval_resProofValidFormula_of_isProof {n m s : ℕ} (hs : 0 < s)
+    {φ : CNF ℕ} {ls' : List (Clause ℕ)} (hlen : φ.length = m)
+    (hs_len : ([] :: ls').reverse.length = s) (hvars : ∀ v ∈ φ.vars, v < n)
+    (hpf : φ.IsProof ([] :: ls')) :
     let fwd := ([] :: ls').reverse
-    let s := fwd.length
-    have hs : 0 < s := by simp [s, fwd]
     let α₀ : ResRFNVar n m s → Bool := fun
       | .posInit j i => decide ((i.val, true) ∈ φ.getD j.val [])
       | .negInit j i => decide ((i.val, false) ∈ φ.getD j.val [])
@@ -91,8 +91,9 @@ private theorem eval_resProofValidFormula_of_isProof {n m : ℕ} {φ : CNF ℕ} 
       | .negLine t i => decide ((i.val, false) ∈ fwd.getD t.val [])
       | _ => false
     (resProofValidFormula n m s hs).eval α₀ = true := by
-  intro fwd s hs α₀
-  have hgetD_fwd : ∀ t : Fin s, fwd.getD t.val [] = fwd[t.val]'t.isLt := fun t => by
+  subst hs_len
+  intro fwd α₀
+  have hgetD_fwd : ∀ t : Fin fwd.length, fwd.getD t.val [] = fwd[t.val]'t.isLt := fun t => by
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem t.isLt]; rfl
   have hgetD_φ : ∀ j : Fin m, φ.getD j.val [] = φ[j.val]'(hlen ▸ j.isLt) := fun j => by
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hlen ▸ j.isLt)]; rfl
@@ -118,18 +119,12 @@ private theorem eval_resProofValidFormula_of_isProof {n m : ℕ} {φ : CNF ℕ} 
         fun l hl hne => hres ▸ Clause.mem_resolvent.2 (Or.inr ⟨hl, hne⟩)
       simp only [α₀, hgetD_fwd, decide_eq_true_eq]
       refine ⟨fun h => hsubA _ h (by simp), fun h => hsubB _ h (by simp), fun i hi => ?_⟩
-      have hne : i.val ≠ v := fun h => hi (Fin.ext h)
-      exact ⟨fun h => hsubA _ h fun he => hne (Prod.mk.inj he).1,
-        fun h => hsubA _ h fun he => hne (Prod.mk.inj he).1,
-        fun h => hsubB _ h fun he => hne (Prod.mk.inj he).1,
-        fun h => hsubB _ h fun he => hne (Prod.mk.inj he).1⟩
+      have hne : ∀ b, (i.val, b) ≠ (v, !b) ∧ (i.val, b) ≠ (v, b) := fun b =>
+        ⟨fun he => hi (Fin.ext (Prod.mk.inj he).1), fun he => hi (Fin.ext (Prod.mk.inj he).1)⟩
+      exact ⟨fun h => hsubA _ h (hne true).2, fun h => hsubA _ h (hne false).1,
+        fun h => hsubB _ h (hne true).1, fun h => hsubB _ h (hne false).2⟩
   · refine (eval_resEmptyLineFormula _ α₀).2 fun i => ?_
-    have hlast : fwd[s - 1]'(Nat.sub_lt hs Nat.one_pos) = [] := by
-      have hlen_eq : s - 1 = ls'.reverse.length := by simp [s, fwd]
-      simp only [fwd, List.reverse_cons, hlen_eq, List.getElem_append_right le_rfl, Nat.sub_self,
-        List.getElem_cons_zero]
-    have hget := hgetD_fwd ⟨s - 1, Nat.sub_lt hs Nat.one_pos⟩
-    simp only [α₀, hget, hlast, List.not_mem_nil, decide_false, and_self]
+    simp [α₀, fwd]
 
 private theorem mul_div_mul_le (n L : ℕ) : 2 * (L / (2 * n)) * n ≤ L := by
   have h1 := Nat.div_mul_le_self L (2 * n)
@@ -295,32 +290,24 @@ private theorem exists_witnessPoly_resVerifierCircuit_complete :
   let qLine : Polynomial ℕ := .C cL * (.X + 1) ^ dL + 1
   refine ⟨2 * .X * qLine, fun n m π hlen hvars => ?_⟩
   let φ : CNF ℕ := Resolution.proofSystem π
-  have hex : ∃ ls : List (Clause ℕ), φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ qLine.eval π.length := by
+  obtain ⟨ls, hpf, hnil, hls_le⟩ :
+      ∃ ls : List (Clause ℕ), φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ qLine.eval π.length := by
     let cert := Resolution.proofCertDecoder.decode π
-    have hφ_eq : φ = Resolution.evalCert cert := Resolution.proofSystem_apply π
-    rw [hφ_eq, Resolution.evalCert]
+    rw [show φ = Resolution.evalCert cert from Resolution.proofSystem_apply π, Resolution.evalCert]
+    simp only [qLine, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
+      Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_one]
     split_ifs with hck
     · obtain ⟨hpf, hnil⟩ := Resolution.isProof_of_checkCert hck
       refine ⟨(cert.lines.map Resolution.ResLine.clause).reverse, hpf, hnil, ?_⟩
-      have hs : ((cert.lines.map Resolution.ResLine.clause).reverse).length ≤
-          (encList Resolution.encResLine cert.lines).length := by
-        simp only [List.length_reverse, List.length_map]
-        exact length_le_length_encList Resolution.encResLine cert.lines
-      have hL' : (encList Resolution.encResLine cert.lines).length ≤ cL * (π.length + 1) ^ dL := by
-        simpa [cert, encBits_apply] using hLlen π
-      simp only [qLine, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
-        Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_one]
-      exact hs.trans (hL'.trans (Nat.le_succ _))
-    · refine ⟨[[]], CNF.IsProof.nil.mem List.mem_cons_self, List.mem_cons_self, ?_⟩
-      simp only [List.length_singleton, qLine, Polynomial.eval_add, Polynomial.eval_mul,
-        Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_one]
-      omega
-  obtain ⟨ls, hpf, hnil, hls_le⟩ := hex
+      exact (by simpa only [List.length_reverse, List.length_map] using
+        length_le_length_encList Resolution.encResLine cert.lines : _ ≤ _).trans
+        ((by simpa [cert, encBits_apply] using hLlen π : _ ≤ _).trans (Nat.le_succ _))
+    · exact ⟨[[]], CNF.IsProof.nil.mem List.mem_cons_self, List.mem_cons_self, by simp⟩
   have hpf_comp : φ.compact.IsProof (ls.map (Clause.relabel φ.vars.idxOf)) :=
     hpf.relabel_of_injOn fun u hu v hv heq => by
-      have h1 := List.getElem_idxOf (List.idxOf_lt_length_of_mem hu)
-      have h2 := List.getElem_idxOf (List.idxOf_lt_length_of_mem hv)
-      rw [← h1, ← h2]; congr 1
+      rw [← List.getElem_idxOf (List.idxOf_lt_length_of_mem hu),
+        ← List.getElem_idxOf (List.idxOf_lt_length_of_mem hv)]
+      congr 1
   obtain ⟨ls', hpf', hlen'⟩ := hpf_comp.exists_cons_of_mem (List.mem_map.2 ⟨[], hnil, rfl⟩)
   rw [List.length_map] at hlen'
   by_cases hn : 0 < n
@@ -331,64 +318,37 @@ private theorem exists_witnessPoly_resVerifierCircuit_complete :
       (show s ≤ ls.length by simpa [s, fwd] using hlen').trans hls_le
     let Lw : ℕ := 2 * s * n
     have hLw_ge : 2 * n ≤ Lw := by
-      simpa using Nat.mul_le_mul_right n (Nat.mul_le_mul_left 2 hs)
+      simpa [Lw] using Nat.mul_le_mul_right n (Nat.mul_le_mul_left 2 hs)
     have hLw_div : Lw / (2 * n) = s := by
-      have heq : Lw = s * (2 * n) := by dsimp only [Lw]; ring
-      rw [heq, Nat.mul_div_cancel _ (by omega)]
-    let w : BitString Lw := cnfMatrixBits n s fwd
-    refine ⟨Lw, w, ?_, ?_⟩
-    · have h1 : 2 * n * s ≤ 2 * (n + m + π.length) * qLine.eval (n + m + π.length) :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left 2 (by omega))
-          (hs_le.trans (qLine.eval_mono (by omega)))
-      have h2 : Lw = 2 * n * s := by dsimp only [Lw]; ring
-      simp only [Polynomial.eval_mul, Polynomial.eval_ofNat, Polynomial.eval_X]; omega
+      rw [show Lw = s * (2 * n) by dsimp only [Lw]; ring, Nat.mul_div_cancel _ (by omega)]
+    refine ⟨Lw, cnfMatrixBits n s fwd, ?_, ?_⟩
+    · have h1 := Nat.mul_le_mul (Nat.mul_le_mul_left 2 (show n ≤ n + m + π.length by omega))
+        (hs_le.trans (qLine.eval_mono (show π.length ≤ n + m + π.length by omega)))
+      simp only [Polynomial.eval_mul, Polynomial.eval_ofNat, Polynomial.eval_X]
+      dsimp only [Lw]; nlinarith
     · simp only [resVerifierCircuit, hn, hLw_ge, ↓reduceDIte, eval_compileFormula,
         Frege.eval_subst_bool]
-      have heval := eval_resProofValidFormula_of_isProof (n := n) (m := m) hlen hvars hpf'
-      dsimp only [fwd, s] at heval ⊢
-      have hstep : ∀ (s' : ℕ) (hs' : 0 < s') (heqs : Lw / (2 * n) = s')
-          (fIn : ResRFNVar n m s' → Fin (2 * m * n + Lw)),
-          (∀ j i, fIn (.posInit j i) = Fin.castAdd Lw ⟨2 * (j.val * n + i.val), matPosIdx_lt j i⟩) →
-          (∀ j i, fIn (.negInit j i) =
-            Fin.castAdd Lw ⟨2 * (j.val * n + i.val) + 1, matNegIdx_lt j i⟩) →
-          (∀ (t : Fin s') (i : Fin n),
-            (fIn (.posLine t i)).val = 2 * m * n + 2 * (t.val * n + i.val)) →
-          (∀ (t : Fin s') (i : Fin n),
-            (fIn (.negLine t i)).val = 2 * m * n + (2 * (t.val * n + i.val) + 1)) →
-          (resProofValidFormula n m s' hs').eval
-            (fun v => (var (fIn v)).eval (Fin.append (cnfMatrixBits n m φ.compact) w)) = true := by
-        intro s' hs' heqs fIn hpi hni hpl hnl
-        have hs_eq : s' = fwd.length := heqs.symm.trans hLw_div
-        subst hs_eq
-        rw [← heval]
-        refine Proposition.eval_congr fun v hv => ?_
-        have hbit := isResBitVar_of_mem_atoms_proofValid hv
-        cases v with
-        | posInit j i | negInit j i =>
-          simpa only [Proposition.eval_atom_bool, hpi, hni, Fin.append_left, φ] using
-            (by first
-              | exact cnfMatrixBits_pos φ.compact j i
-              | exact cnfMatrixBits_neg φ.compact j i)
-        | posLine t i =>
-          have hfi : fIn (.posLine t i) = Fin.natAdd (2 * m * n)
-              ⟨2 * (t.val * n + i.val), matPosIdx_lt t i⟩ := Fin.ext (hpl t i)
-          simpa only [Proposition.eval_atom_bool, hfi, Fin.append_right, w] using
-            cnfMatrixBits_pos (n := n) (m := s) fwd t i
-        | negLine t i =>
-          have hfi : fIn (.negLine t i) = Fin.natAdd (2 * m * n)
-              ⟨2 * (t.val * n + i.val) + 1, matNegIdx_lt t i⟩ := Fin.ext (hnl t i)
-          simpa only [Proposition.eval_atom_bool, hfi, Fin.append_right, w] using
-            cnfMatrixBits_neg (n := n) (m := s) fwd t i
-        | val _ | extValid | extSat | extLine _ => cases hbit
-      exact hstep (Lw / (2 * n)) (Nat.div_pos hLw_ge (by omega)) rfl (resInputIdx n m Lw hn hLw_ge)
-        (fun _ _ => rfl) (fun _ _ => rfl)
-        (fun _ _ => by simp [resInputIdx]) (fun _ _ => by simp [resInputIdx])
-  · have hm_pos : 0 < m := by
-      by_contra h0
-      have hm0 : φ.compact = [] := List.eq_nil_of_length_eq_zero (hlen.trans (by omega))
-      exact (hpf'.derives List.mem_cons_self).not_satisfiable ⟨fun _ => false, by simp [hm0]⟩
-    refine ⟨0, Fin.elim0, Nat.zero_le _, ?_⟩
-    simp [resVerifierCircuit, hn, hm_pos, Circuit.eval_oneGate, Boolean.interpretation]
+      rw [← eval_resProofValidFormula_of_isProof (n := n) (m := m) (s := Lw / (2 * n))
+        (Nat.div_pos hLw_ge (by omega)) hlen hLw_div.symm hvars hpf']
+      refine Proposition.eval_congr fun v hv => ?_
+      simp only [Function.comp_apply, Proposition.eval_atom_bool]
+      cases v with
+      | posInit j i =>
+        simpa only [resInputIdx, Fin.append_left, φ] using cnfMatrixBits_pos φ.compact j i
+      | negInit j i =>
+        simpa only [resInputIdx, Fin.append_left, φ] using cnfMatrixBits_neg φ.compact j i
+      | posLine t i =>
+        simpa only [resInputIdx, Fin.append_right]
+          using cnfMatrixBits_pos (n := n) (m := s) fwd ⟨t.val, hLw_div ▸ t.isLt⟩ i
+      | negLine t i =>
+        simpa only [resInputIdx, Fin.append_right]
+          using cnfMatrixBits_neg (n := n) (m := s) fwd ⟨t.val, hLw_div ▸ t.isLt⟩ i
+      | val _ | extValid | extSat | extLine _ => cases isResBitVar_of_mem_atoms_proofValid hv
+  · have hm_pos : 0 < m := Nat.pos_of_ne_zero fun hm0 =>
+      (hpf'.derives List.mem_cons_self).not_satisfiable
+        ⟨fun _ => false, by simp [φ, List.eq_nil_of_length_eq_zero (hlen.trans hm0)]⟩
+    exact ⟨0, Fin.elim0, Nat.zero_le _, by
+      simp [resVerifierCircuit, hn, hm_pos, Circuit.eval_oneGate, Boolean.interpretation]⟩
 
 /-- **Explicit sound polynomial-size verifier circuit family for `Resolution.proofSystem`**:
 compiles `resProofValidFormula` into a De Morgan circuit family whose witness length is polynomial

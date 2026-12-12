@@ -38,8 +38,7 @@ injection / `andList` elimination, and negated-disjunction projection.
   `Cslib.Logic.PL.Frege.size_le_andList`, `Cslib.Logic.PL.Frege.size_le_orList`,
   `Cslib.Logic.PL.Frege.size_andList_le`, `Cslib.Logic.PL.Frege.size_orList_le`: exact formula
   sizes and lower/upper bounds.
-* `Cslib.Logic.PL.Frege.DerivesIn.dMp3`, `Cslib.Logic.PL.Frege.DerivesIn.dMp4`,
-  `Cslib.Logic.PL.Frege.derivesIn_andList_of_forall`,
+* `Cslib.Logic.PL.Frege.derivesIn_andList_of_forall`,
   `Cslib.Logic.PL.Frege.derivesIn_listConnective_mem`,
   `Cslib.Logic.PL.Frege.derivesIn_orList_elim_of_forall`,
   `Cslib.Logic.PL.Frege.derivesIn_not_orList_imp_not_mem`: `DerivesIn` combinators.
@@ -164,22 +163,6 @@ theorem size_andList_le {V : Type*} {M : ℕ} {xs : List (Formula V)}
   omega
 
 /-! ### `DerivesIn` list-connective combinators -/
-
-/-- Apply modus ponens three times to a curried implication `A → B → C → D`. -/
-theorem DerivesIn.dMp3 {V : Type*} {Γ : List (Formula V)} {A B C D : Formula V}
-    {s₁ s₂ s₃ s₄ : ℕ}
-    (h₁ : DerivesIn Γ (imp A (imp B (imp C D))) s₁) (h₂ : DerivesIn Γ A s₂)
-    (h₃ : DerivesIn Γ B s₃) (h₄ : DerivesIn Γ C s₄) :
-    DerivesIn Γ D (B.size + 2 * C.size + 3 * D.size + 3 + s₁ + s₂ + s₃ + s₄) :=
-  ((h₁.dMp2 h₂ h₃).dMp h₄).mono (by simp only [Proposition.size]; omega)
-
-/-- Apply modus ponens four times to a curried implication `A → B → C → D → E`. -/
-theorem DerivesIn.dMp4 {V : Type*} {Γ : List (Formula V)} {A B C D E : Formula V}
-    {s₁ s₂ s₃ s₄ s₅ : ℕ}
-    (h₁ : DerivesIn Γ (imp A (imp B (imp C (imp D E)))) s₁) (h₂ : DerivesIn Γ A s₂)
-    (h₃ : DerivesIn Γ B s₃) (h₄ : DerivesIn Γ C s₄) (h₅ : DerivesIn Γ D s₅) :
-    DerivesIn Γ E (B.size + 2 * C.size + 3 * D.size + 4 * E.size + 6 + s₁ + s₂ + s₃ + s₄ + s₅) :=
-  ((h₁.dMp3 h₂ h₃ h₄).dMp h₅).mono (by simp only [Proposition.size]; omega)
 
 /-- Derive `⊥ → T` (ex falso quodlibet) in `Frege` of symbol size `≤ 20 * (T.size + 3)`. -/
 private theorem derivesIn_efq {V : Type*} (Γ : List (Formula V)) (T : Formula V) :
