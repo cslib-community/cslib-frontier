@@ -19,14 +19,16 @@ Consolidated concrete finite-dimensional witnesses exercising `GeometricLocality
 1. The `[[4, 2, 2]]` four-qubit CSS code embedded on 2D (`2 × 2`) and 1D (`1 × 4`) lattices and
    as a subsystem code (`toSubsystemCode`, `toLocalSubsystemCode`), with non-trivial correctability.
 2. The parametric 2D `(m + 1) × (m + 1)` toric stabilizer code (`[[2 (m + 1)², 2, m + 1]]`) at
-   `m = 30` (`L = 31`) directly exercising `isCorrectable_toricBox` on a non-degenerate
-   (`logicalDim > 0`, `HasDistance 31`) local stabilizer code with a non-empty `toricBox`, plus
-   the `n > ρ * L ^ D` branch of `tradeoff_nat_of_fixed_scale`.
+   `m = 90` (`L = 91`, `ℓ = 7`, `|qubitsIn (toricBox o 7)| = 98 ≥ 91 = d`) directly exercising
+   `isCorrectable_toricBox` strictly beyond the `card < d` regime (`isCorrectable_of_card_lt`)
+   on a non-degenerate (`logicalDim > 0`, `HasDistance 91`) local stabilizer code, plus the
+   `n > ρ * L ^ D` branch of `tradeoff_nat_of_fixed_scale`.
 3. The parametric 2D `m × m` non-stabilizer Bacon–Shor subsystem code (`gauge ≠ stab`,
    `logicalDim > 0`, `HasDistance m`), instantiated at `m = 2` (`[[4, 1, 1, 2]]`) for the exact
    dimension law, even radical codimension, subsystem quantum Singleton bound, bare cleaning,
-   Bravyi–Terhal and Bravyi (2011) tradeoffs, and at `m = 16` (`[[256, 1, 225, 16]]`) directly
-   exercising `isBareCorrectable_toricBox` on a non-empty `toricBox`.
+   Bravyi–Terhal and Bravyi (2011) tradeoffs, and at `m = 46` (`[[2116, 1, 2025, 46]]`, `ℓ = 7`,
+   `|qubitsIn (toricBox o 7)| = 49 ≥ 46 = d`) directly exercising `isBareCorrectable_toricBox`
+   strictly beyond `isCorrectable_of_card_lt`.
 -/
 
 set_option linter.privateModule false
@@ -46,25 +48,77 @@ example :
       1 ^ (2 - 1) * 5 ^ 1 ≤ (1 * (2 * 2 * 0 + 1)) ^ 1 * (8 ^ 1 * 1) ^ (2 - 1) * 10 ^ (2 - 1) :=
   ⟨by decide, tradeoff_nat_of_fixed_scale (D := 2) (L := 2) (r := 0) (ρ := 1) (n := 10) (k := 1)
     (d := 5) (e := 1) (c0 := 1) (cFix := 1) (by omega) (by omega) (by omega)
-    (fun _ => by omega) (by omega) (fun _ _ hPL _ => by rw [pow_one]; omega)⟩
+    (fun _ => by omega) (by omega) (fun _ _ hPL _ => by
+      rw [pow_one]
+      omega)⟩
 
-/-! ### Shared symplectic and pigeonhole helpers -/
+/-! ### Shared single-qubit Pauli, symplectic, support, and pigeonhole helpers -/
 
-private lemma zmod2_add_self (a : ZMod 2) : a + a = 0 := by
-  revert a; decide
+private def pauliUnit {n : ℕ} (isZ : Bool) (q : Fin n) : PauliVec n :=
+  if isZ then (0, Pi.single q 1) else (Pi.single q 1, 0)
 
-private lemma zmod2_eq_of_add_eq_zero {a b : ZMod 2} (h : a + b = 0) : a = b := by
-  revert a b h; decide
+private lemma pauliSymp_pauliUnit {n : ℕ} (p : PauliVec n) (isZ : Bool) (q : Fin n) :
+    pauliSymp p (pauliUnit isZ q) = if isZ then p.fst q else p.snd q := by
+  cases isZ <;>
+    simp only [pauliSymp, pauliUnit, Bool.false_eq_true, ↓reduceIte, Pi.zero_apply,
+      mul_zero, zero_add, add_zero, Pi.single_apply, mul_ite, mul_one,
+      Finset.sum_ite_eq', Finset.mem_univ]
+
+private lemma pauliSymp_pauliUnit_same {n : ℕ} (isZ : Bool) (q₁ q₂ : Fin n) :
+    pauliSymp (pauliUnit isZ q₁) (pauliUnit isZ q₂) = 0 := by
+  rw [pauliSymp_pauliUnit]
+  cases isZ <;> simp only [pauliUnit, Bool.false_eq_true, ↓reduceIte, Pi.zero_apply]
+
+private lemma pauliVec_eq_sum_units {n : ℕ} (p : PauliVec n) :
+    p = (∑ q : Fin n, p.fst q • pauliUnit false q) + (∑ q : Fin n, p.snd q • pauliUnit true q) := by
+  refine Prod.ext (funext fun q => ?_) (funext fun q => ?_)
+  · simp only [Prod.fst_add, Prod.fst_sum, Prod.smul_fst, Pi.add_apply, Finset.sum_apply,
+      Pi.smul_apply, smul_eq_mul, pauliUnit, Bool.false_eq_true, ↓reduceIte, Pi.zero_apply,
+      mul_zero, Finset.sum_const_zero, add_zero, Pi.single_apply, mul_ite, mul_one,
+      Finset.sum_ite_eq, Finset.mem_univ]
+  · simp only [Prod.snd_add, Prod.snd_sum, Prod.smul_snd, Pi.add_apply, Finset.sum_apply,
+      Pi.smul_apply, smul_eq_mul, pauliUnit, Bool.false_eq_true, ↓reduceIte, Pi.zero_apply,
+      mul_zero, Finset.sum_const_zero, zero_add, Pi.single_apply, mul_ite, mul_one,
+      Finset.sum_ite_eq, Finset.mem_univ]
+
+private lemma eq_of_mem_pauliSupp_unit {n : ℕ} {isZ : Bool} {q u : Fin n}
+    (h : u ∈ pauliSupp (pauliUnit isZ q)) : u = q := by
+  by_contra hne
+  cases isZ <;>
+    simp only [mem_pauliSupp, pauliUnit, Bool.false_eq_true, ↓reduceIte, Pi.single_apply,
+      hne, Pi.zero_apply, ne_eq, not_true_eq_false, or_self] at h
+
+private lemma mem_pauliSupp_add_unit {n : ℕ} {isZ : Bool} {q₁ q₂ u : Fin n}
+    (h : u ∈ pauliSupp (pauliUnit isZ q₁ + pauliUnit isZ q₂)) : u = q₁ ∨ u = q₂ :=
+  (Finset.mem_union.mp (pauliSupp_add_subset _ _ h)).imp
+    eq_of_mem_pauliSupp_unit eq_of_mem_pauliSupp_unit
+
+private lemma mem_pauliSupp_add4_unit {n : ℕ} {isZ : Bool} {q₁ q₂ q₃ q₄ u : Fin n}
+    (h : u ∈ pauliSupp (pauliUnit isZ q₁ + pauliUnit isZ q₂ +
+      (pauliUnit isZ q₃ + pauliUnit isZ q₄))) :
+    u = q₁ ∨ u = q₂ ∨ u = q₃ ∨ u = q₄ :=
+  (Finset.mem_union.mp (pauliSupp_add_subset _ _ h)).elim
+    (fun h12 => (mem_pauliSupp_add_unit h12).imp id Or.inl)
+    (fun h34 => Or.inr (Or.inr (mem_pauliSupp_add_unit h34)))
 
 private lemma mem_sympOrth_span_iff {n : ℕ} (G : Finset (PauliVec n)) (p : PauliVec n) :
     p ∈ sympOrth (Submodule.span (ZMod 2) (G : Set (PauliVec n))) ↔
       ∀ g ∈ G, pauliSymp p g = 0 := by
   refine ⟨fun hp g hg => hp g (Submodule.subset_span hg), fun h q hq => ?_⟩
   refine Submodule.span_induction (p := fun q _ => pauliSymp p q = 0) ?_ ?_ ?_ ?_ hq
-  · intro g hg; exact h g hg
+  · exact fun g hg => h g hg
   · exact pauliSymp_zero_right p
-  · intro u w _ _ hu hw; rw [pauliSymp_add_right, hu, hw, add_zero]
-  · intro c u _ hu; rw [pauliSymp_smul_right, hu, mul_zero]
+  · exact fun _ _ _ _ hu hw => by
+      rw [pauliSymp_add_right, hu, hw, add_zero]
+  · exact fun _ _ _ hu => by
+      rw [pauliSymp_smul_right, hu, mul_zero]
+
+private lemma not_isCorrectable_univ {n : ℕ} (C : StabilizerCode n) (hk : 0 < C.logicalDim) :
+    ¬ C.IsCorrectable Finset.univ := fun hall => by
+  have hk0 := C.logicalDim_le_card_of_correctable_pair (R := ∅) hall C.isCorrectable_empty
+    fun i => Or.inl (Finset.mem_univ i)
+  simp only [Finset.card_empty] at hk0
+  omega
 
 private lemma exists_zero_slice {n m : ℕ} {p : PauliVec n} (hwt : pauliVecWeight p < m)
     (f : Fin m → Fin m → Fin n) (hf : ∀ a a' b b', f a b = f a' b' → a = a')
@@ -171,14 +225,9 @@ example :
     code422Local2D.code.toSubsystemCode_logicalDim
   have hcorr0 : code422Local2D.code.IsCorrectable {0} :=
     code422Local2D.code.isCorrectable_of_card_lt code422_hasDistance_two (by decide)
-  have hnotUniv : ¬ code422Local2D.code.IsCorrectable Finset.univ := fun hall => by
-    have hbare := (code422Local2D.code.toSubsystemCode_isBareCorrectable_iff _).mpr hall
-    have hk0 := sub422.code.logicalDim_le_card_compl_of_isBareCorrectable hbare
-    rw [Finset.compl_univ, Finset.card_empty, hdim] at hk0
-    have hk : 0 < code422Local2D.code.logicalDim := code422_logicalDim_pos
-    omega
   exact ⟨hdim, hdim ▸ code422_logicalDim_pos, hcorr0,
-    (code422Local2D.code.toSubsystemCode_isBareCorrectable_iff _).mpr hcorr0, hnotUniv⟩
+    (code422Local2D.code.toSubsystemCode_isBareCorrectable_iff _).mpr hcorr0,
+    not_isCorrectable_univ code422Local2D.code code422_logicalDim_pos⟩
 
 /-! ### 2. Parametric 2D `(m + 1) × (m + 1)` toric stabilizer code (`isCorrectable_toricBox`)
 
@@ -186,8 +235,9 @@ Any non-degenerate (`logicalDim > 0`) local stabilizer or subsystem code satisfy
 correctability hypothesis `ρ * (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) < d` on a non-empty
 `toricBox` (`ℓ ≥ 1`) must have `D ≥ 2` (by `subsystem_bravyi_terhal_distance_bound`), `r ≥ 1`
 (as `r = 0` decouples single sites of size `≤ ρ < d`, forcing `logicalDim = 0`), and therefore
-`d > ρ * 5 * 3`. The 2D toric code (`ρ = 2`, `r = 1`, `k = 2`, `d = m + 1`) meets this at
-`m = 30` (`L = 31`). -/
+`d > ρ * 5 * (ℓ + 2)`. At `ℓ = 7`, the 2D toric code (`ρ = 2`, `r = 1`, `k = 2`, `d = m + 1`)
+meets `2 * 5 * 9 = 90 < 91 = d` at `m = 90` (`L = 91`), where `|qubitsIn (toricBox o 7)| = 98 ≥ d`
+strictly exceeds the small-region `isCorrectable_of_card_lt` regime. -/
 
 private def zmodToFin {m : ℕ} (a : ZMod (m + 1)) : Fin (m + 1) :=
   ⟨a.val, ZMod.val_lt a⟩
@@ -208,6 +258,17 @@ private lemma toricCoordDist_add_one {m : ℕ} (a : ZMod (m + 1)) :
   · have hs : (a + 1).val = a.val + 1 := by rw [h1, Nat.mod_eq_of_lt (by omega : a.val + 1 < m + 1)]
     split_ifs <;> omega
 
+private lemma toricCoordDist_pair_le_one {m : ℕ} {a x y δ : ZMod (m + 1)}
+    (hd : toricCoordDist (m + 1) (zmodToFin a) (zmodToFin (a + δ)) ≤ 1)
+    (hx : x = a ∨ x = a + δ) (hy : y = a ∨ y = a + δ) :
+    toricCoordDist (m + 1) (zmodToFin x) (zmodToFin y) ≤ 1 := by
+  rcases hx with rfl | rfl <;> rcases hy with rfl | rfl
+  · simp only [toricCoordDist_self, Nat.zero_le]
+  · exact hd
+  · rw [toricCoordDist_comm]
+    exact hd
+  · simp only [toricCoordDist_self, Nat.zero_le]
+
 /-- Any `ZMod 2` 1-cycle `(h, v)` on `(ZMod (m + 1))²` having an empty `h`-column and an empty
 `v`-row is the coboundary of a plaquette potential `p`. -/
 private lemma toric_cycle_eq_boundary {m : ℕ}
@@ -219,147 +280,107 @@ private lemma toric_cycle_eq_boundary {m : ℕ}
       (∀ i j, v i j = p i j + p i (j - 1)) := by
   rcases hj0 with ⟨j₀, hj₀⟩
   rcases hi0 with ⟨i₀, hi₀⟩
-  let p : ZMod (m + 1) → ZMod (m + 1) → ZMod 2 := fun a b =>
-    ∑ s ∈ Finset.range (a - i₀).val, h (i₀ + ((s + 1 : ℕ) : ZMod (m + 1))) b
-  have hcol : ∀ b : ZMod (m + 1), ∑ r : ZMod (m + 1), h r b = 0 := by
-    have hstep : ∀ b, ∑ r, h r b = ∑ r, h r (b - 1) := fun b => by
-      have htot : ∑ r, (h r b + h r (b - 1) + v r b + v (r - 1) b) = 0 :=
-        Finset.sum_eq_zero fun r _ => hcyc r b
-      simp only [Finset.sum_add_distrib] at htot
-      have hv : ∑ r, v (r - 1) b = ∑ r, v r b :=
-        Fintype.sum_equiv (Equiv.subRight 1) _ _ fun _ => rfl
-      rw [hv, add_assoc, zmod2_add_self, add_zero] at htot
-      exact zmod2_eq_of_add_eq_zero htot
-    have hind : ∀ t : ℕ, ∑ r, h r (j₀ + (t : ZMod (m + 1))) = 0 := by
-      intro t
+  let P : ℕ → ZMod (m + 1) → ZMod 2 := fun k b =>
+    ∑ s ∈ Finset.range k, h (i₀ + ((s + 1 : ℕ) : ZMod (m + 1))) b
+  let p : ZMod (m + 1) → ZMod (m + 1) → ZMod 2 := fun a b => P (a - i₀).val b
+  have hcol : ∀ b : ZMod (m + 1), ∑ r : ZMod (m + 1), h r b = 0 := fun b => by
+    have hind : ∀ t : ℕ, ∑ r, h r (j₀ + (t : ZMod (m + 1))) = 0 := fun t => by
       induction t with
-      | zero =>
-        simpa only [Nat.cast_zero, add_zero] using Finset.sum_eq_zero fun r _ => hj₀ r
+      | zero => simpa only [Nat.cast_zero, add_zero] using Finset.sum_eq_zero fun r _ => hj₀ r
       | succ t ih =>
-        rw [Nat.cast_succ, ← add_assoc, hstep, add_sub_cancel_right, ih]
-    intro b
+        let c : ZMod (m + 1) := j₀ + (t : ZMod (m + 1)) + 1
+        have htot : ∑ r, (h r c + h r (c - 1) + v r c + v (r - 1) c) = 0 :=
+          Finset.sum_eq_zero fun r _ => hcyc r c
+        have hv : ∑ r, v (r - 1) c = ∑ r, v r c :=
+          Fintype.sum_equiv (Equiv.subRight 1) _ _ fun _ => rfl
+        simp only [Finset.sum_add_distrib, c, add_sub_cancel_right, ih, add_zero] at htot
+        rw [Nat.cast_succ, ← add_assoc]
+        rwa [hv, add_assoc, CharTwo.add_self_eq_zero, add_zero] at htot
     simpa only [ZMod.natCast_zmod_val, add_sub_cancel] using hind (b - j₀).val
+  have hPfull : ∀ b, P (m + 1) b = 0 := fun b =>
+    (Fin.sum_univ_eq_sum_range
+        (fun s => h (i₀ + ((s + 1 : ℕ) : ZMod (m + 1))) b) (m + 1)).symm.trans
+      ((Fintype.sum_equiv (Equiv.addLeft (i₀ + 1)) _ _ fun s => by
+        change h (i₀ + ((s.val + 1 : ℕ) : ZMod (m + 1))) b = h ((i₀ + 1) + s) b
+        rw [Nat.cast_add, ZMod.natCast_zmod_val, Nat.cast_one, add_comm s 1, ← add_assoc]).trans
+        (hcol b))
   refine ⟨p, fun a b => ?_, fun a b => ?_⟩
-  · by_cases ha : a = i₀
-    · subst a
-      have hm1 : ((i₀ - 1) - i₀).val = m := by
-        have hneg : (i₀ - 1) - i₀ = (m : ZMod (m + 1)) := by
-          have h0 : (m : ZMod (m + 1)) + 1 = 0 := by
-            rw [← Nat.cast_succ, ZMod.natCast_self]
-          calc (i₀ - 1) - i₀ = (m : ZMod (m + 1)) - ((m : ZMod (m + 1)) + 1) := by ring
-            _ = (m : ZMod (m + 1)) := by rw [h0, sub_zero]
-        rw [hneg, ZMod.val_natCast_of_lt (Nat.lt_succ_self m)]
-      have hbij : ∑ s ∈ Finset.range (m + 1), h (i₀ + (s : ZMod (m + 1))) b = 0 := by
-        rw [← Fin.sum_univ_eq_sum_range (fun s => h (i₀ + (s : ZMod (m + 1))) b)]
-        have heq : (∑ s : ZMod (m + 1), h (i₀ + (s.val : ZMod (m + 1))) b) =
-            ∑ r : ZMod (m + 1), h r b :=
-          Fintype.sum_equiv (Equiv.addLeft i₀) _ _ fun s => by
-            change h (i₀ + (s.val : ZMod (m + 1))) b = h (i₀ + s) b
-            rw [ZMod.natCast_zmod_val]
-        change (∑ s : ZMod (m + 1), h (i₀ + (s.val : ZMod (m + 1))) b) = 0
-        rw [heq, hcol]
-      rw [Finset.sum_range_succ', Nat.cast_zero, add_zero] at hbij
-      have hp0 : p i₀ b = 0 := by
-        simp only [p, sub_self, ZMod.val_zero, Finset.range_zero, Finset.sum_empty]
-      have hpm : p (i₀ - 1) b = ∑ s ∈ Finset.range m, h (i₀ + ((s + 1 : ℕ) : ZMod (m + 1))) b := by
-        simp only [p, hm1]
-      rw [hp0, zero_add, hpm]
-      exact (zmod2_eq_of_add_eq_zero hbij).symm
-    · have hpos : 0 < (a - i₀).val := by
-        have hne : (a - i₀).val ≠ 0 := fun hv =>
-          sub_ne_zero.mpr ha (by rw [← ZMod.natCast_zmod_val (a - i₀), hv, Nat.cast_zero])
-        omega
-      have hval : ((a - 1) - i₀).val = (a - i₀).val - 1 := by
-        have hsub : (a - 1) - i₀ = (((a - i₀).val - 1 : ℕ) : ZMod (m + 1)) := by
-          have hcast : (((a - i₀).val - 1 : ℕ) : ZMod (m + 1)) + 1 = a - i₀ := by
-            rw [show (1 : ZMod (m + 1)) = ((1 : ℕ) : ZMod (m + 1)) from Nat.cast_one.symm,
-              ← Nat.cast_add, Nat.sub_add_cancel hpos, ZMod.natCast_zmod_val]
-          calc (a - 1) - i₀ = (a - i₀) - 1 := by ring
-            _ = ((((a - i₀).val - 1 : ℕ) : ZMod (m + 1)) + 1) - 1 := by rw [hcast]
-            _ = (((a - i₀).val - 1 : ℕ) : ZMod (m + 1)) := by ring
-        rw [hsub, ZMod.val_natCast_of_lt (by have := ZMod.val_lt (a - i₀); omega)]
-      have hp_eq : p a b = p (a - 1) b + h a b := by
-        simp only [p]
-        conv_lhs => rw [show (a - i₀).val = ((a - 1) - i₀).val + 1 by omega]
-        rw [Finset.sum_range_succ, hval, Nat.sub_add_cancel hpos, ZMod.natCast_zmod_val,
-          add_sub_cancel]
-      rw [hp_eq, add_comm (p (a - 1) b), add_assoc, zmod2_add_self, add_zero]
-  · have htel : ∀ t : ℕ,
-        ∑ s ∈ Finset.range t,
-          (h (i₀ + ((s + 1 : ℕ) : ZMod (m + 1))) b +
-            h (i₀ + ((s + 1 : ℕ) : ZMod (m + 1))) (b - 1)) =
-          v (i₀ + (t : ZMod (m + 1))) b := by
-      intro t
+  · set k := ((a - 1) - i₀).val
+    have hk : k < m + 1 := ZMod.val_lt _
+    have ha : a - i₀ = ((k + 1 : ℕ) : ZMod (m + 1)) := by
+      rw [Nat.cast_succ, ZMod.natCast_zmod_val]
+      ring
+    have hPa : p a b = P (k + 1) b := by
+      simp only [p, ha, ZMod.val_natCast]
+      by_cases hlt : k + 1 < m + 1
+      · rw [Nat.mod_eq_of_lt hlt]
+      · rw [show k + 1 = m + 1 by omega, Nat.mod_self, hPfull b]
+        rfl
+    rw [hPa, show P (k + 1) b = p (a - 1) b + h a b by
+      simp only [p, P, k, Finset.sum_range_succ, ← ha, add_sub_cancel],
+      add_comm (p (a - 1) b), add_assoc, CharTwo.add_self_eq_zero, add_zero]
+  · have htel : ∀ t : ℕ, P t b + P t (b - 1) = v (i₀ + (t : ZMod (m + 1))) b := fun t => by
       induction t with
-      | zero => simp only [Finset.range_zero, Finset.sum_empty, Nat.cast_zero, add_zero, hi₀]
+      | zero => simp only [P, Finset.range_zero, Finset.sum_empty, add_zero, Nat.cast_zero, hi₀]
       | succ t ih =>
-        rw [Finset.sum_range_succ, ih]
         have hc := hcyc (i₀ + ((t + 1 : ℕ) : ZMod (m + 1))) b
-        have hprev : i₀ + ((t + 1 : ℕ) : ZMod (m + 1)) - 1 = i₀ + (t : ZMod (m + 1)) := by
-          rw [Nat.cast_succ]; ring
-        rw [hprev] at hc
-        have hadd : v (i₀ + (t : ZMod (m + 1))) b +
-            (h (i₀ + ((t + 1 : ℕ) : ZMod (m + 1))) b +
-              h (i₀ + ((t + 1 : ℕ) : ZMod (m + 1))) (b - 1)) +
-            v (i₀ + ((t + 1 : ℕ) : ZMod (m + 1))) b = 0 := by
-          calc _ = h (i₀ + ((t + 1 : ℕ) : ZMod (m + 1))) b +
-                h (i₀ + ((t + 1 : ℕ) : ZMod (m + 1))) (b - 1) +
-                v (i₀ + ((t + 1 : ℕ) : ZMod (m + 1))) b +
-                v (i₀ + (t : ZMod (m + 1))) b := by ring
-            _ = 0 := hc
-        exact zmod2_eq_of_add_eq_zero hadd
-    have hsum := htel (a - i₀).val
-    rw [Finset.sum_add_distrib, ZMod.natCast_zmod_val, add_sub_cancel] at hsum
-    exact hsum.symm
+        rw [show i₀ + ((t + 1 : ℕ) : ZMod (m + 1)) - 1 = i₀ + (t : ZMod (m + 1)) by
+          rw [Nat.cast_succ]
+          ring, ← ih] at hc
+        simp only [P, Finset.sum_range_succ]
+        exact CharTwo.add_eq_zero.mp (by
+          rw [← hc]
+          ring)
+    simpa only [p, ZMod.natCast_zmod_val, add_sub_cancel] using (htel (a - i₀).val).symm
 
 private def tcEquiv (m : ℕ) :
     (ZMod (m + 1) × ZMod (m + 1)) × Fin 2 ≃ Fin ((m + 1) * (m + 1) * 2) :=
   (finProdFinEquiv.prodCongr (Equiv.refl (Fin 2))).trans finProdFinEquiv
 
 private def tcStar (m : ℕ) (i j : ZMod (m + 1)) : PauliVec ((m + 1) * (m + 1) * 2) :=
-  (Pi.single (tcEquiv m ((i, j), 0)) 1 + Pi.single (tcEquiv m ((i, j - 1), 0)) 1 +
-    Pi.single (tcEquiv m ((i, j), 1)) 1 + Pi.single (tcEquiv m ((i - 1, j), 1)) 1, 0)
+  pauliUnit false (tcEquiv m ((i, j), 0)) + pauliUnit false (tcEquiv m ((i, j - 1), 0)) +
+    (pauliUnit false (tcEquiv m ((i, j), 1)) + pauliUnit false (tcEquiv m ((i - 1, j), 1)))
 
 private def tcPlaq (m : ℕ) (i j : ZMod (m + 1)) : PauliVec ((m + 1) * (m + 1) * 2) :=
-  (0, Pi.single (tcEquiv m ((i, j), 0)) 1 + Pi.single (tcEquiv m ((i + 1, j), 0)) 1 +
-    Pi.single (tcEquiv m ((i, j), 1)) 1 + Pi.single (tcEquiv m ((i, j + 1), 1)) 1)
+  pauliUnit true (tcEquiv m ((i, j), 0)) + pauliUnit true (tcEquiv m ((i + 1, j), 0)) +
+    (pauliUnit true (tcEquiv m ((i, j), 1)) + pauliUnit true (tcEquiv m ((i, j + 1), 1)))
 
 private def toricCodeGens (m : ℕ) : Finset (PauliVec ((m + 1) * (m + 1) * 2)) :=
   (Finset.univ.image fun p : ZMod (m + 1) × ZMod (m + 1) => tcStar m p.1 p.2) ∪
     (Finset.univ.image fun p : ZMod (m + 1) × ZMod (m + 1) => tcPlaq m p.1 p.2)
 
-private lemma pauliSymp_tcStar {m : ℕ} (p : PauliVec ((m + 1) * (m + 1) * 2)) (i j : ZMod (m + 1)) :
+private lemma pauliSymp_tcStar {m : ℕ} (p : PauliVec ((m + 1) * (m + 1) * 2))
+    (i j : ZMod (m + 1)) :
     pauliSymp p (tcStar m i j) =
       p.snd (tcEquiv m ((i, j), 0)) + p.snd (tcEquiv m ((i, j - 1), 0)) +
         p.snd (tcEquiv m ((i, j), 1)) + p.snd (tcEquiv m ((i - 1, j), 1)) := by
-  unfold pauliSymp tcStar
-  simp only [Pi.zero_apply, mul_zero, zero_add, Pi.add_apply, mul_add, Finset.sum_add_distrib,
-    Pi.single_apply, mul_ite, mul_one, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  simp only [tcStar, pauliSymp_add_right, pauliSymp_pauliUnit, Bool.false_eq_true, ↓reduceIte,
+    add_assoc]
 
-private lemma pauliSymp_tcPlaq {m : ℕ} (p : PauliVec ((m + 1) * (m + 1) * 2)) (i j : ZMod (m + 1)) :
+private lemma pauliSymp_tcPlaq {m : ℕ} (p : PauliVec ((m + 1) * (m + 1) * 2))
+    (i j : ZMod (m + 1)) :
     pauliSymp p (tcPlaq m i j) =
       p.fst (tcEquiv m ((i, j), 0)) + p.fst (tcEquiv m ((i + 1, j), 0)) +
         p.fst (tcEquiv m ((i, j), 1)) + p.fst (tcEquiv m ((i, j + 1), 1)) := by
-  unfold pauliSymp tcPlaq
-  simp only [Pi.zero_apply, mul_zero, add_zero, Pi.add_apply, mul_add, Finset.sum_add_distrib,
-    Pi.single_apply, mul_ite, mul_one, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  simp only [tcPlaq, pauliSymp_add_right, pauliSymp_pauliUnit, ↓reduceIte, add_assoc]
 
 private lemma pauliSymp_tcStar_tcPlaq {m : ℕ} (i j a b : ZMod (m + 1)) :
     pauliSymp (tcStar m i j) (tcPlaq m a b) = 0 := by
   rw [pauliSymp_tcPlaq]
   have h1 : ∀ x y : ZMod (m + 1), (x + 1 = y) ↔ (x = y - 1) := fun _ _ => eq_sub_iff_add_eq.symm
   have h10 : (1 : Fin 2) ≠ 0 := by decide
-  simp only [tcStar, Pi.add_apply, Pi.single_apply, Equiv.apply_eq_iff_eq, Prod.mk.injEq,
-    Fin.zero_ne_one, h10, and_false, and_true, ↓reduceIte, add_zero, h1]
+  simp only [tcStar, Prod.fst_add, Pi.add_apply, pauliUnit, Bool.false_eq_true, ↓reduceIte,
+    Pi.single_apply, Equiv.apply_eq_iff_eq, Prod.mk.injEq, Fin.zero_ne_one, h10, and_false,
+    and_true, add_zero, zero_add, h1]
   have hcomm : ∀ x y : ZMod (m + 1), (x = y) ↔ (y = x) := fun _ _ => eq_comm
   simp only [hcomm a i, hcomm b j, hcomm a (i - 1), hcomm b (j - 1)]
   set u1 : ZMod 2 := if i = a ∧ j = b then 1 else 0
   set u2 : ZMod 2 := if i = a ∧ j - 1 = b then 1 else 0
   set u3 : ZMod 2 := if i - 1 = a ∧ j = b then 1 else 0
   set u4 : ZMod 2 := if i - 1 = a ∧ j - 1 = b then 1 else 0
-  calc (u1 + u2) + (u3 + u4) + (0 + u1 + u3) + (0 + u2 + u4)
+  calc (u1 + u2) + (u3 + u4) + (u1 + u3) + (u2 + u4)
       = (u1 + u2 + u3 + u4) + (u1 + u2 + u3 + u4) := by ring
-    _ = 0 := zmod2_add_self _
+    _ = 0 := CharTwo.add_self_eq_zero _
 
 private lemma tcStar_mem_gens (m : ℕ) (i j : ZMod (m + 1)) :
     tcStar m i j ∈ toricCodeGens m :=
@@ -382,27 +403,46 @@ private def toricCode (m : ℕ) : StabilizerCode ((m + 1) * (m + 1) * 2) where
           true_and] at hg₁ hg₂
         rcases hg₁ with ⟨⟨i, j⟩, rfl⟩ | ⟨⟨i, j⟩, rfl⟩ <;>
           rcases hg₂ with ⟨⟨a, b⟩, rfl⟩ | ⟨⟨a, b⟩, rfl⟩
-        · simp only [pauliSymp, tcStar, Pi.zero_apply, mul_zero, zero_mul, add_zero,
-            Finset.sum_const_zero]
+        · simp only [tcStar, pauliSymp_add_left, pauliSymp_add_right, pauliSymp_pauliUnit_same,
+            add_zero]
         · exact pauliSymp_tcStar_tcPlaq i j a b
-        · rw [pauliSymp_comm]; exact pauliSymp_tcStar_tcPlaq a b i j
-        · simp only [pauliSymp, tcPlaq, Pi.zero_apply, mul_zero, zero_mul, add_zero,
-            Finset.sum_const_zero]) p hp
+        · rw [pauliSymp_comm]
+          exact pauliSymp_tcStar_tcPlaq a b i j
+        · simp only [tcPlaq, pauliSymp_add_left, pauliSymp_add_right, pauliSymp_pauliUnit_same,
+            add_zero]) p hp
+
+private lemma sum_tc_shift {m : ℕ} (isZ : Bool) (c : ZMod (m + 1) → ZMod (m + 1) → ZMod 2)
+    (δr δs : ZMod (m + 1)) (b : Fin 2) :
+    ∑ r, ∑ s, c r s • pauliUnit isZ (tcEquiv m ((r + δr, s + δs), b)) =
+      ∑ r, ∑ s, c (r - δr) (s - δs) • pauliUnit isZ (tcEquiv m ((r, s), b)) := by
+  refine Fintype.sum_equiv (Equiv.addRight δr) _ _ fun r => ?_
+  refine Fintype.sum_equiv (Equiv.addRight δs) _ _ fun s => ?_
+  change c r s • pauliUnit isZ (tcEquiv m ((r + δr, s + δs), b)) =
+    c ((r + δr) - δr) ((s + δs) - δs) • pauliUnit isZ (tcEquiv m ((r + δr, s + δs), b))
+  rw [add_sub_cancel_right, add_sub_cancel_right]
+
+private lemma sum_tc_coboundary {m : ℕ} (isZ : Bool)
+    (c : ZMod (m + 1) → ZMod (m + 1) → ZMod 2)
+    (δr0 δs0 δr1 δs1 : ZMod (m + 1))
+    (f : Fin ((m + 1) * (m + 1) * 2) → ZMod 2)
+    (h0 : ∀ r s, f (tcEquiv m ((r, s), 0)) = c r s + c (r - δr0) (s - δs0))
+    (h1 : ∀ r s, f (tcEquiv m ((r, s), 1)) = c r s + c (r - δr1) (s - δs1)) :
+    ∑ q, f q • pauliUnit isZ q =
+      ∑ r, ∑ s, c r s •
+        (pauliUnit isZ (tcEquiv m ((r, s), 0)) + pauliUnit isZ (tcEquiv m ((r + δr0, s + δs0), 0)) +
+          (pauliUnit isZ (tcEquiv m ((r, s), 1)) +
+            pauliUnit isZ (tcEquiv m ((r + δr1, s + δs1), 1)))) := by
+  rw [← Equiv.sum_comp (tcEquiv m), Fintype.sum_prod_type_right, Fin.sum_univ_two]
+  simp only [Fintype.sum_prod_type, h0, h1, add_smul, smul_add, Finset.sum_add_distrib,
+    sum_tc_shift]
 
 private lemma toricCode_hasDistance (m : ℕ) : (toricCode m).HasDistance (m + 1) := by
   intro p hpC hpS
   by_contra hlt
   push Not at hlt
-  have hstar : ∀ i j, p.snd (tcEquiv m ((i, j), 0)) + p.snd (tcEquiv m ((i, j - 1), 0)) +
-      p.snd (tcEquiv m ((i, j), 1)) + p.snd (tcEquiv m ((i - 1, j), 1)) = 0 := fun i j => by
-    rw [← pauliSymp_tcStar]
-    exact hpC _ (Submodule.subset_span (tcStar_mem_gens m i j))
-  have hplaq : ∀ i j, p.fst (tcEquiv m ((i, j), 0)) + p.fst (tcEquiv m ((i + 1, j), 0)) +
-      p.fst (tcEquiv m ((i, j), 1)) + p.fst (tcEquiv m ((i, j + 1), 1)) = 0 := fun i j => by
-    rw [← pauliSymp_tcPlaq]
-    exact hpC _ (Submodule.subset_span (tcPlaq_mem_gens m i j))
   obtain ⟨cZ, hcZh, hcZv⟩ := toric_cycle_eq_boundary
-    (fun i j => p.snd (tcEquiv m ((i, j), 0))) (fun i j => p.snd (tcEquiv m ((i, j), 1))) hstar
+    (fun i j => p.snd (tcEquiv m ((i, j), 0))) (fun i j => p.snd (tcEquiv m ((i, j), 1)))
+    (fun i j => pauliSymp_tcStar p i j ▸ hpC _ (Submodule.subset_span (tcStar_mem_gens m i j)))
     (exists_zero_slice hlt (fun j i => tcEquiv m ((i, j), 0))
       (fun _ _ _ _ h => (Prod.mk.inj (Prod.mk.inj (Equiv.injective _ h)).1).2)
       (fun v => v.snd) (fun _ h => mem_pauliSupp.mpr (Or.inr h)))
@@ -412,10 +452,9 @@ private lemma toricCode_hasDistance (m : ℕ) : (toricCode m).HasDistance (m + 1
   obtain ⟨cX', hcXh', hcXv'⟩ := toric_cycle_eq_boundary
     (fun i j => p.fst (tcEquiv m ((-i, -j), 1))) (fun i j => p.fst (tcEquiv m ((-i, -j), 0)))
     (fun i j => by
-      have h := hplaq (-i) (-j)
-      have hi : -(i - 1) = -i + 1 := by ring
-      have hj : -(j - 1) = -j + 1 := by ring
-      rw [hi, hj]
+      have h := pauliSymp_tcPlaq p (-i) (-j) ▸
+        hpC _ (Submodule.subset_span (tcPlaq_mem_gens m (-i) (-j)))
+      rw [show -(i - 1) = -i + 1 by ring, show -(j - 1) = -j + 1 by ring]
       calc _ = p.fst (tcEquiv m ((-i, -j), 0)) + p.fst (tcEquiv m ((-i + 1, -j), 0)) +
             p.fst (tcEquiv m ((-i, -j), 1)) + p.fst (tcEquiv m ((-i, -j + 1), 1)) := by ring
         _ = 0 := h)
@@ -427,45 +466,20 @@ private lemma toricCode_hasDistance (m : ℕ) : (toricCode m).HasDistance (m + 1
       (fun v => v.fst) (fun _ h => mem_pauliSupp.mpr (Or.inl h)))
   let cX : ZMod (m + 1) → ZMod (m + 1) → ZMod 2 := fun i j => cX' (-i) (-j)
   have hpeq : p = (∑ r, ∑ s, cX r s • tcStar m r s) + (∑ r, ∑ s, cZ r s • tcPlaq m r s) := by
-    refine Prod.ext (funext fun q => ?_) (funext fun q => ?_)
-    · rw [← (tcEquiv m).apply_symm_apply q]
-      rcases (tcEquiv m).symm q with ⟨⟨i, j⟩, b⟩
-      simp only [Prod.fst_add, Prod.fst_sum, Prod.smul_fst, Pi.add_apply, Finset.sum_apply,
-        Pi.smul_apply, smul_eq_mul, tcPlaq, Pi.zero_apply, mul_zero, Finset.sum_const_zero,
-        add_zero, tcStar, Pi.single_apply, Equiv.apply_eq_iff_eq, Prod.mk.injEq]
-      have h10 : (1 : Fin 2) ≠ 0 := by decide
-      have hs : ∀ x y : ZMod (m + 1), (x = y - 1) ↔ (y = x + 1) := fun _ _ =>
-        ⟨fun h => by rw [h, sub_add_cancel], fun h => by rw [h, add_sub_cancel_right]⟩
-      fin_cases b
-      · simp only [Fin.zero_eta, Fin.zero_ne_one, and_false, and_true, ↓reduceIte, add_zero,
-          mul_add, Finset.sum_add_distrib, mul_ite, mul_one, mul_zero, hs, ite_and,
-          Finset.sum_ite_irrel, Finset.sum_const_zero, Finset.sum_ite_eq', Finset.sum_ite_eq,
-          Finset.mem_univ]
-        simpa only [cX, neg_neg, show -j - 1 = -(j + 1) by ring] using hcXv' (-i) (-j)
-      · simp only [Fin.mk_one, h10, and_false, and_true, ↓reduceIte, zero_add,
-          mul_add, Finset.sum_add_distrib, mul_ite, mul_one, mul_zero, hs, ite_and,
-          Finset.sum_ite_irrel, Finset.sum_const_zero, Finset.sum_ite_eq', Finset.sum_ite_eq,
-          Finset.mem_univ]
-        simpa only [cX, neg_neg, show -i - 1 = -(i + 1) by ring] using hcXh' (-i) (-j)
-    · rw [← (tcEquiv m).apply_symm_apply q]
-      rcases (tcEquiv m).symm q with ⟨⟨i, j⟩, b⟩
-      simp only [Prod.snd_add, Prod.snd_sum, Prod.smul_snd, Pi.add_apply, Finset.sum_apply,
-        Pi.smul_apply, smul_eq_mul, tcStar, Pi.zero_apply, mul_zero, Finset.sum_const_zero,
-        zero_add, tcPlaq, Pi.single_apply, Equiv.apply_eq_iff_eq, Prod.mk.injEq]
-      have h10 : (1 : Fin 2) ≠ 0 := by decide
-      have hp : ∀ x y : ZMod (m + 1), (x = y + 1) ↔ (y = x - 1) := fun _ _ =>
-        ⟨fun h => by rw [h, add_sub_cancel_right], fun h => by rw [h, sub_add_cancel]⟩
-      fin_cases b
-      · simp only [Fin.zero_eta, Fin.zero_ne_one, and_false, and_true, ↓reduceIte, add_zero,
-          mul_add, Finset.sum_add_distrib, mul_ite, mul_one, mul_zero, hp, ite_and,
-          Finset.sum_ite_irrel, Finset.sum_const_zero, Finset.sum_ite_eq', Finset.sum_ite_eq,
-          Finset.mem_univ]
-        exact hcZh i j
-      · simp only [Fin.mk_one, h10, and_false, and_true, ↓reduceIte, zero_add,
-          mul_add, Finset.sum_add_distrib, mul_ite, mul_one, mul_zero, hp, ite_and,
-          Finset.sum_ite_irrel, Finset.sum_const_zero, Finset.sum_ite_eq', Finset.sum_ite_eq,
-          Finset.mem_univ]
-        exact hcZv i j
+    rw [pauliVec_eq_sum_units p]
+    congr 1
+    · simpa only [tcStar, add_zero, sub_eq_add_neg] using
+        sum_tc_coboundary false cX 0 (-1) (-1) 0 p.fst
+          (fun r s => by
+            simpa only [cX, neg_neg, sub_zero, sub_neg_eq_add, show -s - 1 = -(s + 1) by ring]
+              using hcXv' (-r) (-s))
+          (fun r s => by
+            simpa only [cX, neg_neg, sub_zero, sub_neg_eq_add, show -r - 1 = -(r + 1) by ring]
+              using hcXh' (-r) (-s))
+    · simpa only [tcPlaq, add_zero] using
+        sum_tc_coboundary true cZ 1 0 0 1 p.snd
+          (fun r s => by simpa only [sub_zero] using hcZh r s)
+          (fun r s => by simpa only [sub_zero] using hcZv r s)
   exact hpS (hpeq ▸ (toricCode m).stab.add_mem
     (Submodule.sum_mem _ fun r _ => Submodule.sum_mem _ fun s _ => Submodule.smul_mem _ _
       (Submodule.subset_span (tcStar_mem_gens m r s)))
@@ -475,6 +489,8 @@ private lemma toricCode_hasDistance (m : ℕ) : (toricCode m).HasDistance (m + 1
 private lemma toricCode_logicalDim_pos (m : ℕ) : 0 < (toricCode m).logicalDim := by
   let lZ : PauliVec ((m + 1) * (m + 1) * 2) :=
     (0, fun q => if ((tcEquiv m).symm q).1.1 = 0 ∧ ((tcEquiv m).symm q).2 = 0 then 1 else 0)
+  let lX : PauliVec ((m + 1) * (m + 1) * 2) :=
+    (fun q => if ((tcEquiv m).symm q).1.2 = 0 ∧ ((tcEquiv m).symm q).2 = 0 then 1 else 0, 0)
   have h10 : (1 : Fin 2) ≠ 0 := by decide
   have hlC : lZ ∈ (toricCode m).centralizer :=
     (mem_sympOrth_span_iff _ lZ).mpr fun g hg => by
@@ -482,33 +498,26 @@ private lemma toricCode_logicalDim_pos (m : ℕ) : 0 < (toricCode m).logicalDim 
       rcases hg with ⟨⟨i, j⟩, rfl⟩ | ⟨⟨i, j⟩, rfl⟩
       · rw [pauliSymp_tcStar]
         simp only [lZ, Equiv.symm_apply_apply, h10, and_false, and_true, ↓reduceIte,
-          add_zero, zmod2_add_self]
+          CharTwo.add_self_eq_zero]
       · rw [pauliSymp_tcPlaq]
         simp only [lZ, Pi.zero_apply, add_zero]
+  have hlXC : lX ∈ (toricCode m).centralizer :=
+    (mem_sympOrth_span_iff _ lX).mpr fun g hg => by
+      simp only [toricCodeGens, Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and] at hg
+      rcases hg with ⟨⟨i, j⟩, rfl⟩ | ⟨⟨i, j⟩, rfl⟩
+      · rw [pauliSymp_tcStar]
+        simp only [lX, Pi.zero_apply, add_zero]
+      · rw [pauliSymp_tcPlaq]
+        simp only [lX, Equiv.symm_apply_apply, h10, and_false, and_true, ↓reduceIte,
+          CharTwo.add_self_eq_zero]
   have hlnotS : lZ ∉ (toricCode m).stab := fun hmem => by
-    have hinv : ∀ s ∈ (toricCode m).stab, ∑ i : ZMod (m + 1), s.snd (tcEquiv m ((i, 0), 0)) = 0 :=
-      fun s hs => by
-        refine Submodule.span_induction ?_ ?_ ?_ ?_ hs
-        · intro g hg
-          simp only [Finset.mem_coe, toricCodeGens, Finset.mem_union, Finset.mem_image,
-            Finset.mem_univ, true_and] at hg
-          rcases hg with ⟨⟨a, b⟩, rfl⟩ | ⟨⟨a, b⟩, rfl⟩
-          · simp only [tcStar, Pi.zero_apply, Finset.sum_const_zero]
-          · simp only [tcPlaq, Pi.add_apply, Pi.single_apply, Equiv.apply_eq_iff_eq, Prod.mk.injEq,
-              Fin.zero_ne_one, and_false, and_true, ↓reduceIte, add_zero, Finset.sum_add_distrib]
-            by_cases hb : (0 : ZMod (m + 1)) = b
-            · subst hb
-              simp only [and_true, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, zmod2_add_self]
-            · simp only [hb, and_false, ↓reduceIte, Finset.sum_const_zero, add_zero]
-        · simp only [Prod.snd_zero, Pi.zero_apply, Finset.sum_const_zero]
-        · intro _ _ _ _ hu hw
-          simp only [Prod.snd_add, Pi.add_apply, Finset.sum_add_distrib, hu, hw, add_zero]
-        · intro _ _ _ hu
-          simp only [Prod.smul_snd, Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, hu, mul_zero]
-    have hsum := hinv lZ hmem
-    simp only [lZ, Equiv.symm_apply_apply, and_true, Finset.sum_ite_eq', Finset.mem_univ,
-      ↓reduceIte] at hsum
-    exact one_ne_zero hsum
+    have hcomm : pauliSymp lX lZ = 0 := hlXC lZ hmem
+    have h1 : pauliSymp lX lZ = 1 := by
+      rw [pauliSymp, ← Equiv.sum_comp (tcEquiv m), Fintype.sum_prod_type_right, Fin.sum_univ_two]
+      simp only [lX, lZ, Pi.zero_apply, mul_zero, add_zero, Equiv.symm_apply_apply, h10,
+        and_false, and_true, ↓reduceIte, Finset.sum_const_zero, Fintype.sum_prod_type, mul_ite,
+        mul_one, Finset.sum_ite_irrel, Finset.sum_ite_eq', Finset.mem_univ]
+    exact one_ne_zero (h1.symm.trans hcomm)
   by_contra h0
   set N : ℕ := (m + 1) * (m + 1) * 2
   have hdimC : Module.finrank (ZMod 2) (toricCode m).centralizer +
@@ -537,182 +546,136 @@ private def toricCodeLocal2D (m : ℕ) :
         ZMod.val_injective (m + 1) (congrArg Fin.val (congrFun hpos 0))
       have h1 : ((tcEquiv m).symm q).1.2 = x 1 :=
         ZMod.val_injective (m + 1) (congrArg Fin.val (congrFun hpos 1))
+      have hmk : ∀ b : Fin 2, ((tcEquiv m).symm q).2 = b → q = tcEquiv m ((x 0, x 1), b) :=
+        fun b hb => (tcEquiv m).symm.injective (by
+          rw [Equiv.symm_apply_apply]
+          exact Prod.ext (Prod.ext h0 h1) hb)
       have h2 : ∀ b : Fin 2, b = 0 ∨ b = 1 := by decide
       rw [Finset.mem_insert, Finset.mem_singleton]
-      rcases h2 ((tcEquiv m).symm q).2 with hb | hb
-      · left; exact (tcEquiv m).symm.injective (by
-          rw [Equiv.symm_apply_apply]; exact Prod.ext (Prod.ext h0 h1) hb)
-      · right; exact (tcEquiv m).symm.injective (by
-          rw [Equiv.symm_apply_apply]; exact Prod.ext (Prod.ext h0 h1) hb)
+      exact (h2 ((tcEquiv m).symm q).2).imp (hmk 0) (hmk 1)
     exact (Finset.card_le_card hsub).trans Finset.card_le_two
   local_gens g hg u hu v hv := by
-    have hpair : ∀ (a x y δ : ZMod (m + 1)),
-        toricCoordDist (m + 1) (zmodToFin a) (zmodToFin (a + δ)) ≤ 1 →
-        (x = a ∨ x = a + δ) → (y = a ∨ y = a + δ) →
-        toricCoordDist (m + 1) (zmodToFin x) (zmodToFin y) ≤ 1 := by
-      intro a x y δ hd hx hy
-      rcases hx with rfl | rfl <;> rcases hy with rfl | rfl
-      · simp only [toricCoordDist_self, Nat.zero_le]
-      · exact hd
-      · rw [toricCoordDist_comm]; exact hd
-      · simp only [toricCoordDist_self, Nat.zero_le]
     have hprev : ∀ a : ZMod (m + 1),
         toricCoordDist (m + 1) (zmodToFin a) (zmodToFin (a + (-1))) ≤ 1 := fun a => by
       rw [toricCoordDist_comm]
       have h := toricCoordDist_add_one (a + (-1))
       rwa [show a + (-1) + 1 = a by ring] at h
-    simp only [toricCodeGens, Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and] at hg
     rw [toricLinfDist_le_iff]
+    have hbox : ∀ (a b : ZMod (m + 1)) {δ : ZMod (m + 1)},
+        (∀ c, toricCoordDist (m + 1) (zmodToFin c) (zmodToFin (c + δ)) ≤ 1) →
+        (∀ q ∈ pauliSupp g,
+          (((tcEquiv m).symm q).1.1 = a ∨ ((tcEquiv m).symm q).1.1 = a + δ) ∧
+          (((tcEquiv m).symm q).1.2 = b ∨ ((tcEquiv m).symm q).1.2 = b + δ)) →
+        ∀ k : Fin 2, toricCoordDist (m + 1)
+          (![zmodToFin ((tcEquiv m).symm u).1.1, zmodToFin ((tcEquiv m).symm u).1.2] k)
+          (![zmodToFin ((tcEquiv m).symm v).1.1, zmodToFin ((tcEquiv m).symm v).1.2] k) ≤ 1 := by
+      intro a b δ hδ hsupp k
+      fin_cases k
+      · exact toricCoordDist_pair_le_one (hδ a) (hsupp u hu).1 (hsupp v hv).1
+      · exact toricCoordDist_pair_le_one (hδ b) (hsupp u hu).2 (hsupp v hv).2
+    simp only [toricCodeGens, Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and] at hg
     rcases hg with ⟨⟨a, b⟩, rfl⟩ | ⟨⟨a, b⟩, rfl⟩
-    · have hsupp : ∀ q ∈ pauliSupp (tcStar m a b),
-          (((tcEquiv m).symm q).1.1 = a ∨ ((tcEquiv m).symm q).1.1 = a + (-1)) ∧
-          (((tcEquiv m).symm q).1.2 = b ∨ ((tcEquiv m).symm q).1.2 = b + (-1)) := fun q hq => by
-        rw [mem_pauliSupp] at hq
-        simp only [tcStar, Pi.zero_apply, ne_eq, not_true_eq_false, or_false, Pi.add_apply,
-          Pi.single_apply] at hq
-        by_contra hnot
-        apply hq
-        have hne : ∀ r c d, (r = a ∨ r = a + (-1)) → (c = b ∨ c = b + (-1)) →
-            q ≠ tcEquiv m ((r, c), d) := fun r c d hr hc hqeq =>
-          hnot ⟨by rw [hqeq, Equiv.symm_apply_apply]; exact hr,
-            by rw [hqeq, Equiv.symm_apply_apply]; exact hc⟩
-        simp only [sub_eq_add_neg, hne a b 0 (Or.inl rfl) (Or.inl rfl),
-          hne a (b + (-1)) 0 (Or.inl rfl) (Or.inr rfl),
-          hne a b 1 (Or.inl rfl) (Or.inl rfl),
-          hne (a + (-1)) b 1 (Or.inr rfl) (Or.inl rfl), ↓reduceIte, add_zero]
-      intro k; fin_cases k
-      · exact hpair a _ _ (-1) (hprev a) (hsupp u hu).1 (hsupp v hv).1
-      · exact hpair b _ _ (-1) (hprev b) (hsupp u hu).2 (hsupp v hv).2
-    · have hsupp : ∀ q ∈ pauliSupp (tcPlaq m a b),
-          (((tcEquiv m).symm q).1.1 = a ∨ ((tcEquiv m).symm q).1.1 = a + 1) ∧
-          (((tcEquiv m).symm q).1.2 = b ∨ ((tcEquiv m).symm q).1.2 = b + 1) := fun q hq => by
-        rw [mem_pauliSupp] at hq
-        simp only [tcPlaq, Pi.zero_apply, ne_eq, not_true_eq_false, false_or, Pi.add_apply,
-          Pi.single_apply] at hq
-        by_contra hnot
-        apply hq
-        have hne : ∀ r c d, (r = a ∨ r = a + 1) → (c = b ∨ c = b + 1) →
-            q ≠ tcEquiv m ((r, c), d) := fun r c d hr hc hqeq =>
-          hnot ⟨by rw [hqeq, Equiv.symm_apply_apply]; exact hr,
-            by rw [hqeq, Equiv.symm_apply_apply]; exact hc⟩
-        simp only [hne a b 0 (Or.inl rfl) (Or.inl rfl),
-          hne (a + 1) b 0 (Or.inr rfl) (Or.inl rfl),
-          hne a b 1 (Or.inl rfl) (Or.inl rfl),
-          hne a (b + 1) 1 (Or.inl rfl) (Or.inr rfl), ↓reduceIte, add_zero]
-      intro k; fin_cases k
-      · exact hpair a _ _ 1 (toricCoordDist_add_one a) (hsupp u hu).1 (hsupp v hv).1
-      · exact hpair b _ _ 1 (toricCoordDist_add_one b) (hsupp u hu).2 (hsupp v hv).2
+    · exact hbox a b hprev fun q hq => by
+        rcases mem_pauliSupp_add4_unit hq with rfl | rfl | rfl | rfl <;>
+          simp only [Equiv.symm_apply_apply, sub_eq_add_neg, true_or, or_true, and_self]
+    · exact hbox a b toricCoordDist_add_one fun q hq => by
+        rcases mem_pauliSupp_add4_unit hq with rfl | rfl | rfl | rfl <;>
+          simp only [Equiv.symm_apply_apply, true_or, or_true, and_self]
 
-/-- Non-degenerate `isCorrectable_toricBox` witness on the 2D `31 × 31` toric stabilizer code
-(`logicalDim > 0`, `HasDistance 31`, `ρ = 2`, `r = 1`, `ℓ = 1`, `2 * 5 * 3 = 30 < 31`), with
-non-empty `toricBox` and non-correctable `Finset.univ`. -/
-example :
-    let C := toricCodeLocal2D 30
-    0 < C.code.logicalDim ∧
-      C.code.HasDistance 31 ∧
-      (C.qubitsIn (toricBox (fun _ => (0 : Fin 31)) 1)).Nonempty ∧
-      C.code.IsCorrectable (C.qubitsIn (toricBox (fun _ => (0 : Fin 31)) 1)) ∧
-      ¬ C.code.IsCorrectable Finset.univ := by
-  intro C
-  have hk : 0 < C.code.logicalDim := toricCode_logicalDim_pos 30
-  have hD : C.code.HasDistance 31 := toricCode_hasDistance 30
-  have hne : (C.qubitsIn (toricBox (fun _ => (0 : Fin 31)) 1)).Nonempty := by
-    refine ⟨tcEquiv 30 ((0, 0), 0), ?_⟩
+private lemma card_toricBox_toricCode (m ℓ : ℕ) (hℓ : ℓ ≤ m + 1) :
+    ℓ * ℓ * 2 ≤
+      ((toricCodeLocal2D m).qubitsIn (toricBox (fun _ => (0 : Fin (m + 1))) ℓ)).card := by
+  let f : Fin ℓ × Fin ℓ × Fin 2 → Fin ((m + 1) * (m + 1) * 2) := fun x =>
+    tcEquiv m (((x.1.val : ZMod (m + 1)), (x.2.1.val : ZMod (m + 1))), x.2.2)
+  have hinj : Function.Injective f := fun x y h => by
+    have h1 := Equiv.injective (tcEquiv m) h
+    have hx : x.1.val = y.1.val := by
+      have hv := congrArg ZMod.val (Prod.mk.inj (Prod.mk.inj h1).1).1
+      rwa [ZMod.val_natCast_of_lt (by omega), ZMod.val_natCast_of_lt (by omega)] at hv
+    have hy : x.2.1.val = y.2.1.val := by
+      have hv := congrArg ZMod.val (Prod.mk.inj (Prod.mk.inj h1).1).2
+      rwa [ZMod.val_natCast_of_lt (by omega), ZMod.val_natCast_of_lt (by omega)] at hv
+    exact Prod.ext (Fin.ext hx) (Prod.ext (Fin.ext hy) (Prod.mk.inj h1).2)
+  have hsub : Finset.univ.image f ⊆
+      (toricCodeLocal2D m).qubitsIn (toricBox (fun _ => (0 : Fin (m + 1))) ℓ) := by
+    intro q hq
+    rcases Finset.mem_image.mp hq with ⟨⟨x, y, b⟩, _, rfl⟩
     rw [LocalStabilizerCode.mem_qubitsIn, toricBox, Finset.mem_filter]
     refine ⟨Finset.mem_univ _, fun i => ?_⟩
-    fin_cases i <;> simp [C, toricCodeLocal2D, zmodToFin, ZMod.val_zero]
-  have hnotUniv : ¬ C.code.IsCorrectable Finset.univ := fun hall => by
-    have hbare := (C.code.toSubsystemCode_isBareCorrectable_iff _).mpr hall
-    have hk0 := C.code.toSubsystemCode.logicalDim_le_card_compl_of_isBareCorrectable hbare
-    rw [Finset.compl_univ, Finset.card_empty, C.code.toSubsystemCode_logicalDim] at hk0
-    omega
-  exact ⟨hk, hD, hne, isCorrectable_toricBox C hD (fun _ => 0) 1 (by omega), hnotUniv⟩
+    fin_cases i
+    · simp only [f, toricCodeLocal2D, Equiv.symm_apply_apply, zmodToFin, Fin.zero_eta,
+        Matrix.cons_val_zero, Fin.val_zero, Nat.sub_zero, Nat.add_mod_right,
+        ZMod.val_natCast_of_lt (by omega : x.val < m + 1)]
+      exact (Nat.mod_eq_of_lt (by omega)).trans_lt x.isLt
+    · simp only [f, toricCodeLocal2D, Equiv.symm_apply_apply, zmodToFin, Fin.mk_one,
+        Matrix.cons_val_one, Matrix.cons_val_zero, Fin.val_zero, Nat.sub_zero, Nat.add_mod_right,
+        ZMod.val_natCast_of_lt (by omega : y.val < m + 1)]
+      exact (Nat.mod_eq_of_lt (by omega)).trans_lt y.isLt
+  have hcard : ℓ * ℓ * 2 = (Finset.univ : Finset (Fin ℓ × Fin ℓ × Fin 2)).card := by
+    simp only [Finset.card_univ, Fintype.card_prod, Fintype.card_fin, mul_assoc]
+  rw [hcard, ← Finset.card_image_of_injective _ hinj]
+  exact Finset.card_le_card hsub
+
+/-- Non-degenerate `isCorrectable_toricBox` witness on the 2D `91 × 91` toric stabilizer code
+(`logicalDim > 0`, `HasDistance 91`, `ρ = 2`, `r = 1`, `ℓ = 7`, `2 * 5 * 9 = 90 < 91`), where
+`|qubitsIn (toricBox o 7)| = 98 ≥ 91 = d` strictly exceeds the `isCorrectable_of_card_lt` regime,
+alongside non-correctability of `Finset.univ`. -/
+example :
+    let C := toricCodeLocal2D 90
+    0 < C.code.logicalDim ∧
+      C.code.HasDistance 91 ∧
+      91 ≤ (C.qubitsIn (toricBox (fun _ => (0 : Fin 91)) 7)).card ∧
+      C.code.IsCorrectable (C.qubitsIn (toricBox (fun _ => (0 : Fin 91)) 7)) ∧
+      ¬ C.code.IsCorrectable Finset.univ := by
+  intro C
+  have hk : 0 < C.code.logicalDim := toricCode_logicalDim_pos 90
+  have hD : C.code.HasDistance 91 := toricCode_hasDistance 90
+  have hcard : 91 ≤ (C.qubitsIn (toricBox (fun _ => (0 : Fin 91)) 7)).card :=
+    (by decide : 91 ≤ 7 * 7 * 2).trans (card_toricBox_toricCode 90 7 (by omega))
+  exact ⟨hk, hD, hcard, isCorrectable_toricBox C hD (fun _ => 0) 7 (by omega),
+    not_isCorrectable_univ C.code hk⟩
 
 /-! ### 3. Parametric 2D `m × m` Bacon–Shor subsystem code (`isBareCorrectable_toricBox`) -/
 
-/-- Any zero-sum vector over `ZMod 2` is a linear combination of adjacent pairs. -/
-private lemma zmod2_vec_eq_sum_adj {m : ℕ} (v : Fin m → ZMod 2) (hsum : ∑ j : Fin m, v j = 0) :
-    ∀ j : Fin m,
-      v j = ∑ k : Fin (m - 1),
-        (∑ t ∈ Finset.univ.filter fun t : Fin m => t.val ≤ k.val, v t) *
-          ((if j.val = k.val then (1 : ZMod 2) else 0) +
-            (if j.val = k.val + 1 then (1 : ZMod 2) else 0)) := by
-  intro j
-  simp only [mul_add, Finset.sum_add_distrib, mul_ite, mul_one, mul_zero]
-  let pref : ℕ → ZMod 2 := fun r => ∑ t ∈ Finset.univ.filter fun t : Fin m => t.val ≤ r, v t
-  have hs1 : ∑ k : Fin (m - 1), (if j.val = k.val then pref k.val else 0) =
-      if j.val < m - 1 then pref j.val else 0 := by
-    split_ifs with hlt
-    · rw [Finset.sum_eq_single ⟨j.val, hlt⟩]
-      · simp only [↓reduceIte]
-      · intro k _ hk
-        have hne : j.val ≠ k.val := fun h => hk (Fin.ext h.symm)
-        simp only [hne, ↓reduceIte]
-      · intro hm; exact absurd (Finset.mem_univ _) hm
-    · exact Finset.sum_eq_zero fun k _ => by
-        have hne : j.val ≠ k.val := by omega
-        simp only [hne, ↓reduceIte]
-  have hs2 : ∑ k : Fin (m - 1), (if j.val = k.val + 1 then pref k.val else 0) =
-      if 0 < j.val then pref (j.val - 1) else 0 := by
-    split_ifs with hpos
-    · rw [Finset.sum_eq_single ⟨j.val - 1, by omega⟩]
-      · have htrue : (j.val = (⟨j.val - 1, by omega⟩ : Fin (m - 1)).val + 1) = True :=
-          eq_true (by dsimp only; omega)
-        simp only [htrue, ↓reduceIte]
-      · intro k _ hk
-        have hne : j.val ≠ k.val + 1 := fun h => hk (Fin.ext (by dsimp only; omega))
-        simp only [hne, ↓reduceIte]
-      · intro hm; exact absurd (Finset.mem_univ _) hm
-    · exact Finset.sum_eq_zero fun k _ => by
-        have hne : j.val ≠ k.val + 1 := by omega
-        simp only [hne, ↓reduceIte]
-  rw [hs1, hs2]
-  have hj := j.isLt
-  by_cases h0 : j.val = 0
-  · have hnp : ¬ (0 < j.val) := by omega
-    simp only [hnp, ↓reduceIte, add_zero]
-    by_cases hlt : j.val < m - 1
-    · simp only [hlt, ↓reduceIte]
-      have hf : (Finset.univ.filter fun t : Fin m => t.val ≤ j.val) = {j} := by
-        ext t; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton,
-          Fin.ext_iff]; omega
-      simp only [pref, hf, Finset.sum_singleton]
-    · simp only [hlt, ↓reduceIte]
-      have hfv : (Finset.univ : Finset (Fin m)) = {j} := by
-        ext t
-        have ht := t.isLt
-        simp only [Finset.mem_univ, Finset.mem_singleton, true_iff, Fin.ext_iff]
-        omega
-      rw [hfv, Finset.sum_singleton] at hsum
-      exact hsum
-  · have hpos : 0 < j.val := by omega
-    simp only [hpos, ↓reduceIte]
-    have hsplit : pref j.val = pref (j.val - 1) + v j := by
-      have hf : (Finset.univ.filter fun t : Fin m => t.val ≤ j.val) =
-          insert j (Finset.univ.filter fun t : Fin m => t.val ≤ j.val - 1) := by
-        ext t; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-          Fin.ext_iff]; omega
-      have hnot : j ∉ Finset.univ.filter fun t : Fin m => t.val ≤ j.val - 1 := by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and]; omega
-      simp only [pref, hf, Finset.sum_insert hnot, add_comm]
-    by_cases hlt : j.val < m - 1
-    · simp only [hlt, ↓reduceIte]
-      rw [hsplit, add_comm (pref (j.val - 1)), add_assoc, zmod2_add_self, add_zero]
-    · simp only [hlt, ↓reduceIte, zero_add]
-      have hall : pref j.val = 0 := by
-        have hf : (Finset.univ.filter fun t : Fin m => t.val ≤ j.val) = Finset.univ := by
-          ext t; simp only [Finset.mem_filter, Finset.mem_univ, true_and, iff_true]; omega
-        simp only [pref, hf, hsum]
-      rw [hall] at hsplit
-      exact (zmod2_eq_of_add_eq_zero hsplit.symm).symm
+/-- Any zero-sum linear combination over `ZMod 2` lies in a submodule containing all adjacent
+pairs `emb k + emb (k + 1)`. -/
+private lemma sum_smul_mem_of_adj_mem {N m : ℕ} {S : Submodule (ZMod 2) (PauliVec N)}
+    (emb : Fin m → PauliVec N) (v : Fin m → ZMod 2)
+    (hadj : ∀ k : Fin (m - 1), emb ⟨k.val, by omega⟩ + emb ⟨k.val + 1, by omega⟩ ∈ S)
+    (hsum : ∑ t : Fin m, v t = 0) :
+    ∑ t : Fin m, v t • emb t ∈ S := by
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · simp only [Finset.univ_eq_empty, Finset.sum_empty, S.zero_mem]
+  · let z0 : Fin m := ⟨0, hm⟩
+    have hself : ∀ x : PauliVec N, x + x = 0 := fun x => by
+      have h2 : ((1 : ZMod 2) + 1) • x = 0 := by rw [CharTwo.add_self_eq_zero, zero_smul]
+      rwa [add_smul, one_smul] at h2
+    have hdiff : ∀ t : ℕ, (ht : t < m) → emb ⟨t, ht⟩ + emb z0 ∈ S := by
+      intro t
+      induction t with
+      | zero =>
+        intro _
+        rw [hself]
+        exact S.zero_mem
+      | succ t ih =>
+        intro ht
+        have hadd := S.add_mem (ih (by omega)) (hadj ⟨t, by omega⟩)
+        have heq : emb ⟨t, by omega⟩ + emb z0 + (emb ⟨t, by omega⟩ + emb ⟨t + 1, ht⟩) =
+            emb ⟨t + 1, ht⟩ + emb z0 := by
+          rw [add_assoc, add_left_comm (emb z0), ← add_assoc, hself, zero_add, add_comm]
+        rwa [heq] at hadd
+    have hcomb : ∑ t : Fin m, v t • (emb t + emb z0) ∈ S :=
+      S.sum_mem fun t _ => S.smul_mem (v t) (hdiff t.val t.isLt)
+    simpa only [smul_add, Finset.sum_add_distrib, ← Finset.sum_smul, hsum, zero_smul,
+      add_zero] using hcomb
 
 private def bsXGen (m : ℕ) (i : Fin m) (j : Fin (m - 1)) : PauliVec (m * m) :=
-  (Pi.single (finProdFinEquiv (i, ⟨j.val, by omega⟩)) 1 +
-    Pi.single (finProdFinEquiv (i, ⟨j.val + 1, by omega⟩)) 1, 0)
+  pauliUnit false (finProdFinEquiv (i, ⟨j.val, by omega⟩)) +
+    pauliUnit false (finProdFinEquiv (i, ⟨j.val + 1, by omega⟩))
 
 private def bsZGen (m : ℕ) (i : Fin (m - 1)) (j : Fin m) : PauliVec (m * m) :=
-  (0, Pi.single (finProdFinEquiv (⟨i.val, by omega⟩, j)) 1 +
-    Pi.single (finProdFinEquiv (⟨i.val + 1, by omega⟩, j)) 1)
+  pauliUnit true (finProdFinEquiv (⟨i.val, by omega⟩, j)) +
+    pauliUnit true (finProdFinEquiv (⟨i.val + 1, by omega⟩, j))
 
 private def baconShorGens (m : ℕ) : Finset (PauliVec (m * m)) :=
   (Finset.univ.image fun p : Fin m × Fin (m - 1) => bsXGen m p.1 p.2) ∪
@@ -721,161 +684,133 @@ private def baconShorGens (m : ℕ) : Finset (PauliVec (m * m)) :=
 private def baconShor (m : ℕ) : SubsystemCode (m * m) where
   gauge := Submodule.span (ZMod 2) (baconShorGens m : Set (PauliVec (m * m)))
 
+private lemma bsXGen_mem_gauge (m : ℕ) (i : Fin m) (j : Fin (m - 1)) :
+    bsXGen m i j ∈ (baconShor m).gauge :=
+  Submodule.subset_span (Finset.mem_union_left _
+    (Finset.mem_image_of_mem (fun x : Fin m × Fin (m - 1) => bsXGen m x.1 x.2)
+      (Finset.mem_univ (i, j))))
+
+private lemma bsZGen_mem_gauge (m : ℕ) (i : Fin (m - 1)) (j : Fin m) :
+    bsZGen m i j ∈ (baconShor m).gauge :=
+  Submodule.subset_span (Finset.mem_union_right _
+    (Finset.mem_image_of_mem (fun x : Fin (m - 1) × Fin m => bsZGen m x.1 x.2)
+      (Finset.mem_univ (i, j))))
+
+private def bsRowZ (m : ℕ) (i : Fin m) : PauliVec (m * m) :=
+  (0, fun q => if (finProdFinEquiv.symm q).1 = i then 1 else 0)
+
+private def bsColX (m : ℕ) (j : Fin m) : PauliVec (m * m) :=
+  (fun q => if (finProdFinEquiv.symm q).2 = j then 1 else 0, 0)
+
+private lemma pauliSymp_bsRowZ {m : ℕ} (p : PauliVec (m * m)) (i : Fin m) :
+    pauliSymp p (bsRowZ m i) = ∑ j : Fin m, p.fst (finProdFinEquiv (i, j)) := by
+  rw [pauliSymp, ← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type_right]
+  simp only [bsRowZ, Pi.zero_apply, mul_zero, add_zero, Equiv.symm_apply_apply, mul_ite, mul_one,
+    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+
+private lemma pauliSymp_bsColX {m : ℕ} (p : PauliVec (m * m)) (j : Fin m) :
+    pauliSymp p (bsColX m j) = ∑ i : Fin m, p.snd (finProdFinEquiv (i, j)) := by
+  rw [pauliSymp, ← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type]
+  simp only [bsColX, Pi.zero_apply, mul_zero, zero_add, Equiv.symm_apply_apply, mul_ite, mul_one,
+    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+
+private lemma bsRowZ_mem_sympOrth_gauge (m : ℕ) (i : Fin m) :
+    bsRowZ m i ∈ sympOrth (baconShor m).gauge :=
+  (mem_sympOrth_span_iff _ _).mpr fun g hg => by
+    simp only [baconShorGens, Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and] at hg
+    rcases hg with ⟨⟨a, b⟩, rfl⟩ | ⟨⟨a, b⟩, rfl⟩
+    · simp only [bsXGen, pauliSymp_add_right, pauliSymp_pauliUnit, Bool.false_eq_true, ↓reduceIte,
+        bsRowZ, Equiv.symm_apply_apply, CharTwo.add_self_eq_zero]
+    · simp only [bsZGen, pauliSymp_add_right, pauliSymp_pauliUnit, ↓reduceIte, bsRowZ,
+        Pi.zero_apply, add_zero]
+
+private lemma bsColX_mem_sympOrth_gauge (m : ℕ) (j : Fin m) :
+    bsColX m j ∈ sympOrth (baconShor m).gauge :=
+  (mem_sympOrth_span_iff _ _).mpr fun g hg => by
+    simp only [baconShorGens, Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and] at hg
+    rcases hg with ⟨⟨a, b⟩, rfl⟩ | ⟨⟨a, b⟩, rfl⟩
+    · simp only [bsXGen, pauliSymp_add_right, pauliSymp_pauliUnit, Bool.false_eq_true, ↓reduceIte,
+        bsColX, Pi.zero_apply, add_zero]
+    · simp only [bsZGen, pauliSymp_add_right, pauliSymp_pauliUnit, ↓reduceIte, bsColX,
+        Equiv.symm_apply_apply, CharTwo.add_self_eq_zero]
+
 private lemma mem_baconShor_gauge_iff (m : ℕ) (p : PauliVec (m * m)) :
     p ∈ (baconShor m).gauge ↔
       (∀ i : Fin m, ∑ j : Fin m, p.fst (finProdFinEquiv (i, j)) = 0) ∧
       (∀ j : Fin m, ∑ i : Fin m, p.snd (finProdFinEquiv (i, j)) = 0) := by
   constructor
   · intro hp
-    refine Submodule.span_induction ?_ ?_ ?_ ?_ hp
-    · intro g hg
-      simp only [Finset.mem_coe, baconShorGens, Finset.mem_union, Finset.mem_image, Finset.mem_univ,
-        true_and] at hg
-      rcases hg with ⟨⟨i₀, j₀⟩, rfl⟩ | ⟨⟨i₀, j₀⟩, rfl⟩
-      · refine ⟨fun i => ?_, fun _ => by simp only [bsXGen, Pi.zero_apply, Finset.sum_const_zero]⟩
-        simp only [bsXGen, Pi.add_apply, Pi.single_apply, Equiv.apply_eq_iff_eq, Prod.mk.injEq,
-          Finset.sum_add_distrib]
-        by_cases hi : i = i₀
-        · subst hi
-          simp only [true_and, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, zmod2_add_self]
-        · simp only [hi, false_and, ↓reduceIte, Finset.sum_const_zero, add_zero]
-      · refine ⟨fun _ => by simp only [bsZGen, Pi.zero_apply, Finset.sum_const_zero], fun j => ?_⟩
-        simp only [bsZGen, Pi.add_apply, Pi.single_apply, Equiv.apply_eq_iff_eq, Prod.mk.injEq,
-          Finset.sum_add_distrib]
-        by_cases hj : j = j₀
-        · subst hj
-          simp only [and_true, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, zmod2_add_self]
-        · simp only [hj, and_false, ↓reduceIte, Finset.sum_const_zero, add_zero]
-    · exact ⟨fun _ => by simp only [Prod.fst_zero, Pi.zero_apply, Finset.sum_const_zero],
-        fun _ => by simp only [Prod.snd_zero, Pi.zero_apply, Finset.sum_const_zero]⟩
-    · intro _ _ _ _ hu hw
-      exact ⟨fun _ => by simp only [Prod.fst_add, Pi.add_apply, Finset.sum_add_distrib, hu.1, hw.1,
-          add_zero],
-        fun _ => by simp only [Prod.snd_add, Pi.add_apply, Finset.sum_add_distrib, hu.2, hw.2,
-          add_zero]⟩
-    · intro _ _ _ hu
-      exact ⟨fun _ => by simp only [Prod.smul_fst, Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum,
-          hu.1, mul_zero],
-        fun _ => by simp only [Prod.smul_snd, Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum,
-          hu.2, mul_zero]⟩
+    exact ⟨fun i => by
+        rw [← pauliSymp_bsRowZ, pauliSymp_comm]
+        exact bsRowZ_mem_sympOrth_gauge m i p hp,
+      fun j => by
+        rw [← pauliSymp_bsColX, pauliSymp_comm]
+        exact bsColX_mem_sympOrth_gauge m j p hp⟩
   · rintro ⟨hX, hZ⟩
-    let cX : Fin m → Fin (m - 1) → ZMod 2 := fun i k =>
-      ∑ t ∈ Finset.univ.filter fun t : Fin m => t.val ≤ k.val, p.fst (finProdFinEquiv (i, t))
-    let cZ : Fin m → Fin (m - 1) → ZMod 2 := fun j k =>
-      ∑ t ∈ Finset.univ.filter fun t : Fin m => t.val ≤ k.val, p.snd (finProdFinEquiv (t, j))
-    have hpeq : p = (∑ i, ∑ k, cX i k • bsXGen m i k) + (∑ j, ∑ k, cZ j k • bsZGen m k j) := by
-      refine Prod.ext (funext fun q => ?_) (funext fun q => ?_)
-      · rw [← finProdFinEquiv.apply_symm_apply q]
-        rcases finProdFinEquiv.symm q with ⟨i, j⟩
-        simp only [Prod.fst_add, Prod.fst_sum, Prod.smul_fst, Pi.add_apply, Finset.sum_apply,
-          Pi.smul_apply, smul_eq_mul, bsZGen, Pi.zero_apply, mul_zero, Finset.sum_const_zero,
-          add_zero, bsXGen, Pi.single_apply, Equiv.apply_eq_iff_eq, Prod.mk.injEq]
-        rw [Finset.sum_eq_single i]
-        · simpa only [true_and, Fin.ext_iff] using
-            zmod2_vec_eq_sum_adj (fun t => p.fst (finProdFinEquiv (i, t))) (hX i) j
-        · intro r _ hr
-          exact Finset.sum_eq_zero fun k _ => by
-            simp only [hr.symm, false_and, ↓reduceIte, add_zero, mul_zero]
-        · intro hmem; exact absurd (Finset.mem_univ i) hmem
-      · rw [← finProdFinEquiv.apply_symm_apply q]
-        rcases finProdFinEquiv.symm q with ⟨i, j⟩
-        simp only [Prod.snd_add, Prod.snd_sum, Prod.smul_snd, Pi.add_apply, Finset.sum_apply,
-          Pi.smul_apply, smul_eq_mul, bsXGen, Pi.zero_apply, mul_zero, Finset.sum_const_zero,
-          zero_add, bsZGen, Pi.single_apply, Equiv.apply_eq_iff_eq, Prod.mk.injEq]
-        rw [Finset.sum_eq_single j]
-        · simpa only [and_true, Fin.ext_iff] using
-            zmod2_vec_eq_sum_adj (fun t => p.snd (finProdFinEquiv (t, j))) (hZ j) i
-        · intro c _ hc
-          exact Finset.sum_eq_zero fun k _ => by
-            simp only [hc.symm, and_false, ↓reduceIte, add_zero, mul_zero]
-        · intro hmem; exact absurd (Finset.mem_univ j) hmem
-    exact hpeq ▸ (baconShor m).gauge.add_mem
-      (Submodule.sum_mem _ fun i _ => Submodule.sum_mem _ fun k _ => Submodule.smul_mem _ _
-        (Submodule.subset_span (Finset.mem_union_left _
-          (Finset.mem_image_of_mem (fun x : Fin m × Fin (m - 1) => bsXGen m x.1 x.2)
-            (Finset.mem_univ (i, k))))))
-      (Submodule.sum_mem _ fun j _ => Submodule.sum_mem _ fun k _ => Submodule.smul_mem _ _
-        (Submodule.subset_span (Finset.mem_union_right _
-          (Finset.mem_image_of_mem (fun x : Fin (m - 1) × Fin m => bsZGen m x.1 x.2)
-            (Finset.mem_univ (k, j))))))
+    rw [pauliVec_eq_sum_units p]
+    refine (baconShor m).gauge.add_mem ?_ ?_
+    · rw [← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type]
+      exact Submodule.sum_mem _ fun i _ =>
+        sum_smul_mem_of_adj_mem (fun j => pauliUnit false (finProdFinEquiv (i, j)))
+          (fun j => p.fst (finProdFinEquiv (i, j))) (fun k => bsXGen_mem_gauge m i k) (hX i)
+    · rw [← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type_right]
+      exact Submodule.sum_mem _ fun j _ =>
+        sum_smul_mem_of_adj_mem (fun i => pauliUnit true (finProdFinEquiv (i, j)))
+          (fun i => p.snd (finProdFinEquiv (i, j))) (fun k => bsZGen_mem_gauge m k j) (hZ j)
 
-private lemma baconShor_stab_pairs (m : ℕ) (i₁ i₂ j₁ j₂ : Fin m) :
-    ((0 : Fin (m * m) → ZMod 2),
-      fun q => (if (finProdFinEquiv.symm q).1 = i₁ then 1 else 0) +
-        (if (finProdFinEquiv.symm q).1 = i₂ then 1 else 0)) ∈ (baconShor m).stab ∧
-    ((fun q => (if (finProdFinEquiv.symm q).2 = j₁ then 1 else 0) +
-        (if (finProdFinEquiv.symm q).2 = j₂ then 1 else 0)),
-      (0 : Fin (m * m) → ZMod 2)) ∈ (baconShor m).stab := by
-  refine ⟨⟨(mem_baconShor_gauge_iff m _).mpr ⟨fun _ => Finset.sum_const_zero, fun _ => by
-      simp only [Equiv.symm_apply_apply, Finset.sum_add_distrib, Finset.sum_ite_eq',
-        Finset.mem_univ, ↓reduceIte, zmod2_add_self]⟩,
-    (mem_sympOrth_span_iff _ _).mpr fun g hg => ?_⟩,
-    ⟨(mem_baconShor_gauge_iff m _).mpr ⟨fun _ => by
-      simp only [Equiv.symm_apply_apply, Finset.sum_add_distrib, Finset.sum_ite_eq',
-        Finset.mem_univ, ↓reduceIte, zmod2_add_self],
-      fun _ => Finset.sum_const_zero⟩,
-    (mem_sympOrth_span_iff _ _).mpr fun g hg => ?_⟩⟩
-  · simp only [baconShorGens, Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and] at hg
-    rcases hg with ⟨⟨i, j⟩, rfl⟩ | ⟨⟨i, j⟩, rfl⟩
-    · unfold pauliSymp bsXGen
-      simp only [Pi.zero_apply, zero_add, Pi.add_apply, mul_add, Finset.sum_add_distrib,
-        Pi.single_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ,
-        ↓reduceIte, Equiv.symm_apply_apply, zmod2_add_self]
-    · simp only [pauliSymp, bsZGen, Pi.zero_apply, zero_mul, mul_zero, add_zero,
-        Finset.sum_const_zero]
-  · simp only [baconShorGens, Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and] at hg
-    rcases hg with ⟨⟨i, j⟩, rfl⟩ | ⟨⟨i, j⟩, rfl⟩
-    · simp only [pauliSymp, bsXGen, Pi.zero_apply, zero_mul, mul_zero, add_zero,
-        Finset.sum_const_zero]
-    · unfold pauliSymp bsZGen
-      simp only [Pi.zero_apply, add_zero, Pi.add_apply, mul_add, Finset.sum_add_distrib,
-        Pi.single_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ,
-        ↓reduceIte, Equiv.symm_apply_apply, zmod2_add_self]
+private lemma baconShor_rowZ_pair_mem_stab (m : ℕ) (i₁ i₂ : Fin m) :
+    bsRowZ m i₁ + bsRowZ m i₂ ∈ (baconShor m).stab :=
+  ⟨(mem_baconShor_gauge_iff m _).mpr
+    ⟨fun _ => by simp only [Prod.fst_add, bsRowZ, Pi.add_apply, Pi.zero_apply, add_zero,
+        Finset.sum_const_zero],
+      fun _ => by simp only [Prod.snd_add, bsRowZ, Pi.add_apply, Equiv.symm_apply_apply,
+        Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
+        CharTwo.add_self_eq_zero]⟩,
+    (sympOrth (baconShor m).gauge).add_mem (bsRowZ_mem_sympOrth_gauge m i₁)
+      (bsRowZ_mem_sympOrth_gauge m i₂)⟩
+
+private lemma baconShor_colX_pair_mem_stab (m : ℕ) (j₁ j₂ : Fin m) :
+    bsColX m j₁ + bsColX m j₂ ∈ (baconShor m).stab :=
+  ⟨(mem_baconShor_gauge_iff m _).mpr
+    ⟨fun _ => by simp only [Prod.fst_add, bsColX, Pi.add_apply, Equiv.symm_apply_apply,
+        Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
+        CharTwo.add_self_eq_zero],
+      fun _ => by simp only [Prod.snd_add, bsColX, Pi.add_apply, Pi.zero_apply, add_zero,
+        Finset.sum_const_zero]⟩,
+    (sympOrth (baconShor m).gauge).add_mem (bsColX_mem_sympOrth_gauge m j₁)
+      (bsColX_mem_sympOrth_gauge m j₂)⟩
 
 private lemma baconShor_hasDistance (m : ℕ) : (baconShor m).HasDistance m := by
   intro p hpD hpnotG
   by_contra hlt
   push Not at hlt
-  have hnotBoth : ¬ ((∀ i : Fin m, ∑ j : Fin m, p.fst (finProdFinEquiv (i, j)) = 0) ∧
-      (∀ j : Fin m, ∑ i : Fin m, p.snd (finProdFinEquiv (i, j)) = 0)) :=
-    fun h => hpnotG ((mem_baconShor_gauge_iff m p).mpr h)
-  rw [not_and_or, not_forall, not_forall] at hnotBoth
-  rcases hnotBoth with ⟨i₀, hi₀⟩ | ⟨j₀, hj₀⟩
-  · obtain ⟨i, hi⟩ := exists_zero_slice hlt (fun a b => finProdFinEquiv (a, b))
+  have hzero : ∀ (S : Fin m → PauliVec (m * m)) (f : Fin m → Fin m → Fin (m * m))
+      (proj : PauliVec (m * m) → Fin (m * m) → ZMod 2),
+      (∀ a a' b b', f a b = f a' b' → a = a') → (∀ q, proj p q ≠ 0 → q ∈ pauliSupp p) →
+      (∀ a b, S a + S b ∈ (baconShor m).stab) → (∀ a, pauliSymp p (S a) = ∑ b, proj p (f a b)) →
+      ∀ a₀, ∑ b, proj p (f a₀ b) = 0 := fun S f proj hf hproj hstab hsymp a₀ => by
+    obtain ⟨a, ha⟩ := exists_zero_slice hlt f hf proj hproj
+    simpa only [pauliSymp_add_right, hsymp a₀, hsymp a, Finset.sum_eq_zero fun b _ => ha b,
+      add_zero] using hpD _ (hstab a₀ a)
+  exact hpnotG ((mem_baconShor_gauge_iff m p).mpr
+    ⟨hzero (bsRowZ m) (fun a b => finProdFinEquiv (a, b)) (fun v => v.fst)
       (fun _ _ _ _ h => (Prod.mk.inj (Equiv.injective _ h)).1)
-      (fun v => v.fst) (fun _ h => mem_pauliSupp.mpr (Or.inl h))
-    have hcomm := hpD _ (baconShor_stab_pairs m i₀ i i₀ i).1
-    rw [pauliSymp, ← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type_right] at hcomm
-    simp only [Pi.zero_apply, mul_zero, add_zero, Equiv.symm_apply_apply, mul_add,
-      Finset.sum_add_distrib, mul_ite, mul_one, Finset.sum_ite_eq', Finset.mem_univ,
-      ↓reduceIte] at hcomm
-    have h0 : ∑ j : Fin m, p.fst (finProdFinEquiv (i, j)) = 0 := Finset.sum_eq_zero fun j _ => hi j
-    rw [h0, add_zero] at hcomm
-    exact hi₀ hcomm
-  · obtain ⟨j, hj⟩ := exists_zero_slice hlt (fun b a => finProdFinEquiv (a, b))
+      (fun _ h => mem_pauliSupp.mpr (Or.inl h)) (baconShor_rowZ_pair_mem_stab m)
+      (pauliSymp_bsRowZ p),
+     hzero (bsColX m) (fun b a => finProdFinEquiv (a, b)) (fun v => v.snd)
       (fun _ _ _ _ h => (Prod.mk.inj (Equiv.injective _ h)).2)
-      (fun v => v.snd) (fun _ h => mem_pauliSupp.mpr (Or.inr h))
-    have hcomm := hpD _ (baconShor_stab_pairs m j₀ j j₀ j).2
-    rw [pauliSymp, ← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type] at hcomm
-    simp only [Pi.zero_apply, mul_zero, zero_add, Equiv.symm_apply_apply, mul_add,
-      Finset.sum_add_distrib, mul_ite, mul_one, Finset.sum_ite_eq', Finset.mem_univ,
-      ↓reduceIte] at hcomm
-    have h0 : ∑ i : Fin m, p.snd (finProdFinEquiv (i, j)) = 0 := Finset.sum_eq_zero fun i _ => hj i
-    rw [h0, add_zero] at hcomm
-    exact hj₀ hcomm
+      (fun _ h => mem_pauliSupp.mpr (Or.inr h)) (baconShor_colX_pair_mem_stab m)
+      (pauliSymp_bsColX p)⟩)
 
 private lemma baconShor_logicalDim_pos (m : ℕ) (hm : 0 < m) :
     0 < (baconShor m).logicalDim := by
   let z0 : Fin m := ⟨0, hm⟩
-  let lX : PauliVec (m * m) := (fun q => if (finProdFinEquiv.symm q).2 = z0 then 1 else 0, 0)
-  have hlD : lX ∈ (baconShor m).dressedLogical := fun s hs => by
-    have hcol := ((mem_baconShor_gauge_iff m s).mp hs.1).2 z0
-    rw [pauliSymp, ← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type]
-    simpa only [lX, Pi.zero_apply, zero_mul, add_zero, Equiv.symm_apply_apply, ite_mul, one_mul,
-      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] using hcol
-  have hlnotG : lX ∉ (baconShor m).gauge := fun hmem => by
-    have hrow := ((mem_baconShor_gauge_iff m lX).mp hmem).1 z0
-    simp only [lX, Equiv.symm_apply_apply, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] at hrow
+  have hlD : bsColX m z0 ∈ (baconShor m).dressedLogical := fun s hs =>
+    bsColX_mem_sympOrth_gauge m z0 s hs.1
+  have hlnotG : bsColX m z0 ∉ (baconShor m).gauge := fun hmem => by
+    have hrow := ((mem_baconShor_gauge_iff m (bsColX m z0)).mp hmem).1 z0
+    simp only [bsColX, Equiv.symm_apply_apply, Finset.sum_ite_eq', Finset.mem_univ,
+      ↓reduceIte] at hrow
     exact one_ne_zero hrow
   by_contra h0
   have hdim := (baconShor m).two_mul_logicalDim_add_finrank_gauge_add_finrank_stab
@@ -889,26 +824,27 @@ private lemma baconShor_gauge_ne_stab (m : ℕ) (hm : 2 ≤ m) :
     (baconShor m).gauge ≠ (baconShor m).stab := fun h => by
   let gX := bsXGen m ⟨0, by omega⟩ ⟨0, by omega⟩
   let gZ := bsZGen m ⟨0, by omega⟩ ⟨0, by omega⟩
-  have hX : gX ∈ (baconShor m).gauge := Submodule.subset_span (Finset.mem_union_left _
-    (Finset.mem_image_of_mem (fun x : Fin m × Fin (m - 1) => bsXGen m x.1 x.2)
-      (Finset.mem_univ (⟨0, by omega⟩, ⟨0, by omega⟩))))
-  have hZ : gZ ∈ (baconShor m).gauge := Submodule.subset_span (Finset.mem_union_right _
-    (Finset.mem_image_of_mem (fun x : Fin (m - 1) × Fin m => bsZGen m x.1 x.2)
-      (Finset.mem_univ (⟨0, by omega⟩, ⟨0, by omega⟩))))
-  have hcomm : pauliSymp gX gZ = 0 := (h ▸ hX).2 gZ hZ
+  have hcomm : pauliSymp gX gZ = 0 :=
+    (h ▸ bsXGen_mem_gauge m ⟨0, by omega⟩ ⟨0, by omega⟩).2 gZ
+      (bsZGen_mem_gauge m ⟨0, by omega⟩ ⟨0, by omega⟩)
   have h1 : pauliSymp gX gZ = 1 := by
-    unfold pauliSymp gX gZ bsXGen bsZGen
-    simp only [Pi.zero_apply, add_zero, Pi.add_apply, mul_add, Finset.sum_add_distrib,
-      Pi.single_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ,
-      ↓reduceIte]
-    simp only [Equiv.apply_eq_iff_eq, Prod.mk.injEq, Fin.ext_iff, zero_add, Nat.zero_ne_one,
-      Nat.one_ne_zero, and_false, false_and, ↓reduceIte, add_zero]
+    dsimp only [gX, gZ, bsZGen]
+    rw [pauliSymp_add_right, pauliSymp_pauliUnit, pauliSymp_pauliUnit]
+    simp only [bsXGen, Prod.fst_add, Pi.add_apply, pauliUnit, Bool.false_eq_true, ↓reduceIte,
+      Pi.single_apply, Equiv.apply_eq_iff_eq, Prod.mk.injEq, Fin.ext_iff, zero_add, Nat.zero_ne_one,
+      Nat.one_ne_zero, and_false, false_and, add_zero]
   exact one_ne_zero (h1.symm.trans hcomm)
 
-private lemma openCoordDist_le_one_of_pair {m : ℕ} {a b : Fin m} {k : ℕ}
-    (ha : a.val = k ∨ a.val = k + 1) (hb : b.val = k ∨ b.val = k + 1) :
-    openCoordDist a b ≤ 1 := by
-  unfold openCoordDist; split_ifs <;> omega
+private lemma openLinfDist_of_mem_pair {n m : ℕ} (pos : Fin n → Fin 2 → Fin m)
+    {q₁ q₂ u v : Fin n} (hu : u = q₁ ∨ u = q₂) (hv : v = q₁ ∨ v = q₂)
+    (hd : ∀ k : Fin 2, openCoordDist (pos q₁ k) (pos q₂ k) ≤ 1) :
+    openLinfDist (pos u) (pos v) ≤ 1 := by
+  refine Finset.sup_le fun k _ => ?_
+  have h := hd k
+  rcases hu with rfl | rfl <;> rcases hv with rfl | rfl
+  all_goals
+    unfold openCoordDist at h ⊢
+    split_ifs at h ⊢ <;> omega
 
 private def baconShorLocal2D (m : ℕ) : LocalSubsystemCode 2 m 1 1 (m * m) :=
   LocalSubsystemCode.ofOpenBoundary (baconShor m) (baconShorGens m) rfl
@@ -921,50 +857,28 @@ private def baconShorLocal2D (m : ℕ) : LocalSubsystemCode 2 m 1 1 (m * m) :=
         have hpos := (Finset.mem_filter.mp hq).2
         rw [Finset.mem_singleton]
         exact finProdFinEquiv.symm.injective (by
-          rw [Equiv.symm_apply_apply]; exact Prod.ext (congrFun hpos 0) (congrFun hpos 1))
+          rw [Equiv.symm_apply_apply]
+          exact Prod.ext (congrFun hpos 0) (congrFun hpos 1))
       exact (Finset.card_le_card hsub).trans (by simp only [Finset.card_singleton, le_refl]))
     (fun g hg u hu v hv => by
       simp only [baconShorGens, Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and] at hg
-      refine Finset.sup_le fun k _ => ?_
       rcases hg with ⟨⟨a, b⟩, rfl⟩ | ⟨⟨a, b⟩, rfl⟩
-      · have hsupp : ∀ q ∈ pauliSupp (bsXGen m a b),
-            (finProdFinEquiv.symm q).1 = a ∧
-              ((finProdFinEquiv.symm q).2.val = b.val ∨
-                (finProdFinEquiv.symm q).2.val = b.val + 1) := fun q hq => by
-          rw [mem_pauliSupp] at hq
-          simp only [bsXGen, Pi.zero_apply, ne_eq, not_true_eq_false, or_false, Pi.add_apply,
-            Pi.single_apply] at hq
-          by_contra hnot
-          apply hq
-          have h1 : q ≠ finProdFinEquiv (a, ⟨b.val, by omega⟩) := fun h =>
-            hnot ⟨by rw [h, Equiv.symm_apply_apply], Or.inl (by rw [h, Equiv.symm_apply_apply])⟩
-          have h2 : q ≠ finProdFinEquiv (a, ⟨b.val + 1, by omega⟩) := fun h =>
-            hnot ⟨by rw [h, Equiv.symm_apply_apply], Or.inr (by rw [h, Equiv.symm_apply_apply])⟩
-          simp only [h1, h2, ↓reduceIte, add_zero]
+      · refine openLinfDist_of_mem_pair
+          (fun q => ![(finProdFinEquiv.symm q).1, (finProdFinEquiv.symm q).2])
+          (mem_pauliSupp_add_unit hu) (mem_pauliSupp_add_unit hv) fun k => ?_
         fin_cases k
-        · simp only [Fin.zero_eta, Matrix.cons_val_zero, (hsupp u hu).1, (hsupp v hv).1,
-            openCoordDist, le_refl, ↓reduceIte, Nat.sub_self, Nat.zero_le]
-        · simpa only [Fin.mk_one, Matrix.cons_val_one, Matrix.cons_val_zero] using
-            openCoordDist_le_one_of_pair (hsupp u hu).2 (hsupp v hv).2
-      · have hsupp : ∀ q ∈ pauliSupp (bsZGen m a b),
-            ((finProdFinEquiv.symm q).1.val = a.val ∨
-              (finProdFinEquiv.symm q).1.val = a.val + 1) ∧
-              (finProdFinEquiv.symm q).2 = b := fun q hq => by
-          rw [mem_pauliSupp] at hq
-          simp only [bsZGen, Pi.zero_apply, ne_eq, not_true_eq_false, false_or, Pi.add_apply,
-            Pi.single_apply] at hq
-          by_contra hnot
-          apply hq
-          have h1 : q ≠ finProdFinEquiv (⟨a.val, by omega⟩, b) := fun h =>
-            hnot ⟨Or.inl (by rw [h, Equiv.symm_apply_apply]), by rw [h, Equiv.symm_apply_apply]⟩
-          have h2 : q ≠ finProdFinEquiv (⟨a.val + 1, by omega⟩, b) := fun h =>
-            hnot ⟨Or.inr (by rw [h, Equiv.symm_apply_apply]), by rw [h, Equiv.symm_apply_apply]⟩
-          simp only [h1, h2, ↓reduceIte, add_zero]
+        · simp only [Fin.zero_eta, Matrix.cons_val_zero, Equiv.symm_apply_apply, openCoordDist,
+            le_refl, ↓reduceIte, Nat.sub_self, Nat.zero_le]
+        · simp only [Fin.mk_one, Matrix.cons_val_one, Matrix.cons_val_zero, Equiv.symm_apply_apply,
+            openCoordDist, Nat.le_add_right, ↓reduceIte, add_tsub_cancel_left, le_refl]
+      · refine openLinfDist_of_mem_pair
+          (fun q => ![(finProdFinEquiv.symm q).1, (finProdFinEquiv.symm q).2])
+          (mem_pauliSupp_add_unit hu) (mem_pauliSupp_add_unit hv) fun k => ?_
         fin_cases k
-        · simpa only [Fin.zero_eta, Matrix.cons_val_zero] using
-            openCoordDist_le_one_of_pair (hsupp u hu).1 (hsupp v hv).1
-        · simp only [Fin.mk_one, Matrix.cons_val_one, Matrix.cons_val_zero, (hsupp u hu).2,
-            (hsupp v hv).2, openCoordDist, le_refl, ↓reduceIte, Nat.sub_self, Nat.zero_le])
+        · simp only [Fin.zero_eta, Matrix.cons_val_zero, Equiv.symm_apply_apply, openCoordDist,
+            Nat.le_add_right, ↓reduceIte, add_tsub_cancel_left, le_refl]
+        · simp only [Fin.mk_one, Matrix.cons_val_one, Matrix.cons_val_zero, Equiv.symm_apply_apply,
+            openCoordDist, le_refl, ↓reduceIte, Nat.sub_self, Nat.zero_le])
 
 /-- Genuine non-stabilizer witness for the 2×2 Bacon–Shor `[[4, 1, 1, 2]]` code (`baconShor 2`):
 `gauge ≠ stab`, `logicalDim > 0`, exact dimension law, even radical codimension, `HasDistance 2`,
@@ -1005,36 +919,63 @@ example :
   intro C
   have hk : 0 < C.code.logicalDim := baconShor_logicalDim_pos 2 (by omega)
   have hD : C.code.HasDistance 2 := baconShor_hasDistance 2
-  exact ⟨by dsimp [bravyiSubsystemConst]; omega,
+  exact ⟨by
+      dsimp only [bravyiSubsystemConst]
+      omega,
     subsystem_bravyi_terhal_distance_bound C hk hD,
     bravyi_subsystem_tradeoff_2d C hD,
     bravyi_subsystem_tradeoff C le_rfl hD⟩
 
-/-- Direct non-degenerate `isBareCorrectable_toricBox` witness on the non-stabilizer 2D `16 × 16`
-Bacon–Shor local subsystem code (`gauge ≠ stab`, `logicalDim > 0`, `HasDistance 16`, `ρ = 1`,
-`r = 1`, `ℓ = 1`, `1 * 5 * 3 = 15 < 16`), with non-empty `toricBox` and non-bare-correctable
-`Finset.univ`. -/
-example :
-    let C := baconShorLocal2D 16
-    C.code.gauge ≠ C.code.stab ∧
-      0 < C.code.logicalDim ∧
-      C.code.HasDistance 16 ∧
-      (C.qubitsIn (toricBox (fun _ => (0 : Fin 16)) 1)).Nonempty ∧
-      C.code.IsBareCorrectable (C.qubitsIn (toricBox (fun _ => (0 : Fin 16)) 1)) ∧
-      ¬ C.code.IsBareCorrectable Finset.univ := by
-  intro C
-  have hne_gs : C.code.gauge ≠ C.code.stab := baconShor_gauge_ne_stab 16 (by omega)
-  have hk : 0 < C.code.logicalDim := baconShor_logicalDim_pos 16 (by omega)
-  have hD : C.code.HasDistance 16 := baconShor_hasDistance 16
-  have hne : (C.qubitsIn (toricBox (fun _ => (0 : Fin 16)) 1)).Nonempty := by
-    refine ⟨finProdFinEquiv (0, 0), ?_⟩
+private lemma card_toricBox_baconShor (m ℓ : ℕ) (hm : 0 < m) (hℓ : ℓ ≤ m) :
+    ℓ * ℓ ≤ ((baconShorLocal2D m).qubitsIn (toricBox (fun _ => (⟨0, hm⟩ : Fin m)) ℓ)).card := by
+  let f : Fin ℓ × Fin ℓ → Fin (m * m) := fun x =>
+    finProdFinEquiv (⟨x.1.val, by omega⟩, ⟨x.2.val, by omega⟩)
+  have hinj : Function.Injective f := fun x y h => by
+    have h1 := Equiv.injective finProdFinEquiv h
+    have hx : x.1.val = y.1.val := congrArg (Fin.val (n := m)) (Prod.mk.inj h1).1
+    have hy : x.2.val = y.2.val := congrArg (Fin.val (n := m)) (Prod.mk.inj h1).2
+    exact Prod.ext (Fin.ext hx) (Fin.ext hy)
+  have hsub : Finset.univ.image f ⊆
+      (baconShorLocal2D m).qubitsIn (toricBox (fun _ => (⟨0, hm⟩ : Fin m)) ℓ) := by
+    intro q hq
+    rcases Finset.mem_image.mp hq with ⟨⟨x, y⟩, _, rfl⟩
     rw [LocalSubsystemCode.mem_qubitsIn, toricBox, Finset.mem_filter]
     refine ⟨Finset.mem_univ _, fun i => ?_⟩
-    fin_cases i <;> simp [C, baconShorLocal2D, LocalSubsystemCode.ofOpenBoundary]
+    fin_cases i
+    · simp only [f, baconShorLocal2D, LocalSubsystemCode.ofOpenBoundary, Equiv.symm_apply_apply,
+        Fin.zero_eta, Matrix.cons_val_zero, Nat.sub_zero, Nat.add_mod_right]
+      exact (Nat.mod_eq_of_lt (by omega)).trans_lt x.isLt
+    · simp only [f, baconShorLocal2D, LocalSubsystemCode.ofOpenBoundary, Equiv.symm_apply_apply,
+        Fin.mk_one, Matrix.cons_val_one, Matrix.cons_val_zero, Nat.sub_zero, Nat.add_mod_right]
+      exact (Nat.mod_eq_of_lt (by omega)).trans_lt y.isLt
+  have hcard : ℓ * ℓ = (Finset.univ : Finset (Fin ℓ × Fin ℓ)).card := by
+    simp only [Finset.card_univ, Fintype.card_prod, Fintype.card_fin]
+  rw [hcard, ← Finset.card_image_of_injective _ hinj]
+  exact Finset.card_le_card hsub
+
+/-- Direct non-degenerate `isBareCorrectable_toricBox` witness on the non-stabilizer 2D `46 × 46`
+Bacon–Shor local subsystem code (`gauge ≠ stab`, `logicalDim > 0`, `HasDistance 46`, `ρ = 1`,
+`r = 1`, `ℓ = 7`, `1 * 5 * 9 = 45 < 46`), where `|qubitsIn (toricBox o 7)| = 49 ≥ 46 = d` strictly
+exceeds the small-region `isCorrectable_of_card_lt` regime, alongside non-bare-correctability of
+`Finset.univ`. -/
+example :
+    let C := baconShorLocal2D 46
+    C.code.gauge ≠ C.code.stab ∧
+      0 < C.code.logicalDim ∧
+      C.code.HasDistance 46 ∧
+      46 ≤ (C.qubitsIn (toricBox (fun _ => (0 : Fin 46)) 7)).card ∧
+      C.code.IsBareCorrectable (C.qubitsIn (toricBox (fun _ => (0 : Fin 46)) 7)) ∧
+      ¬ C.code.IsBareCorrectable Finset.univ := by
+  intro C
+  have hne_gs : C.code.gauge ≠ C.code.stab := baconShor_gauge_ne_stab 46 (by omega)
+  have hk : 0 < C.code.logicalDim := baconShor_logicalDim_pos 46 (by omega)
+  have hD : C.code.HasDistance 46 := baconShor_hasDistance 46
+  have hcard : 46 ≤ (C.qubitsIn (toricBox (fun _ => (0 : Fin 46)) 7)).card :=
+    (by decide : 46 ≤ 7 * 7).trans (card_toricBox_baconShor 46 7 (by omega) (by omega))
   have hnotUniv : ¬ C.code.IsBareCorrectable Finset.univ := fun hall => by
     have hk0 := C.code.logicalDim_le_card_compl_of_isBareCorrectable hall
     rw [Finset.compl_univ, Finset.card_empty] at hk0
     omega
-  exact ⟨hne_gs, hk, hD, hne, isBareCorrectable_toricBox C hD (fun _ => 0) 1 (by omega), hnotUniv⟩
+  exact ⟨hne_gs, hk, hD, hcard, isBareCorrectable_toricBox C hD (fun _ => 0) 7 (by omega), hnotUniv⟩
 
 end CslibFrontierTests.Foundations.Quantum.SubsystemLocality
