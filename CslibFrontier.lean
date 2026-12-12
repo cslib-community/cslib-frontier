@@ -1290,6 +1290,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Ba
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.LinearCode
 public import CslibFrontier.Foundations.Combinatorics.Expander.MatchingPaths
 public import CslibFrontier.Computability.Probabilistic.Sampling.SubsetUnranking
+public import CslibFrontier.Probability.KLocality.Blocks
 public import CslibFrontier.Algorithms.Lean.EditDistance.Hirschberg
 public import CslibFrontier.Computability.Complexity.Problems.BipartitePerfectMatching.Membership
 public import CslibFrontier.DataStructure.SplayTree.SplayTrace
