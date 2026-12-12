@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.OptimalStopping.Prophet
 public import Mathlib.GroupTheory.Perm.Basic
-import CslibFrontier.Probability.PMF.SupportTsum
-import Mathlib.Data.Fintype.Perm
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Order.Prod.Lex.Basic
 import CslibFrontier.Probability.PMF.Marginal
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # The single-sample prophet inequality
@@ -246,7 +243,7 @@ private def onlineChoice (Y Z : Fin n → TaggedValue n) (c : Fin n → Bool) (i
 
 private def sampleChoice (Y Z : Fin n → TaggedValue n) (c : Fin n → Bool) (i : Fin n) :
     TaggedValue n :=
-  if c i then Z i else Y i
+  onlineChoice Y Z (fun j => !c j) i
 
 private theorem onlineChoice_le_Y {Y Z : Fin n → TaggedValue n} (hZY : ∀ i, Z i < Y i)
     (c : Fin n → Bool) (i : Fin n) : onlineChoice Y Z c i ≤ Y i := by
@@ -255,16 +252,14 @@ private theorem onlineChoice_le_Y {Y Z : Fin n → TaggedValue n} (hZY : ∀ i, 
   exacts [le_rfl, (hZY i).le]
 
 private theorem sampleChoice_le_Y {Y Z : Fin n → TaggedValue n} (hZY : ∀ i, Z i < Y i)
-    (c : Fin n → Bool) (i : Fin n) : sampleChoice Y Z c i ≤ Y i := by
-  unfold sampleChoice
-  split_ifs
-  exacts [(hZY i).le, le_rfl]
+    (c : Fin n → Bool) (i : Fin n) : sampleChoice Y Z c i ≤ Y i :=
+  onlineChoice_le_Y hZY (fun j => !c j) i
 
 private theorem Z_le_sampleChoice {Y Z : Fin n → TaggedValue n} (hZY : ∀ i, Z i < Y i)
     (c : Fin n → Bool) (i : Fin n) : Z i ≤ sampleChoice Y Z c i := by
-  unfold sampleChoice
+  unfold sampleChoice onlineChoice
   split_ifs
-  exacts [le_rfl, (hZY i).le]
+  exacts [(hZY i).le, le_rfl]
 
 /-- Enumerate a subset `K : Finset (Fin n)` in strictly decreasing order of an injective map `Y`. -/
 private theorem exists_decreasing_enum {α : Type*} [LinearOrder α]
@@ -360,63 +355,55 @@ private theorem prophetCoinVal_le_gamblerCoinVal {Y Z : Fin n → TaggedValue n}
   have hr_false (t : Fin k) (ht : t < r) : c (e t) = false := by
     by_contra h
     have htA : t ∈ A := Finset.mem_filter.mpr ⟨Finset.mem_univ _, Bool.eq_true_of_not_eq_false h⟩
-    have hA : A.Nonempty := ⟨t, htA⟩
-    exact not_le.mpr (by simpa only [r, hA, ↓reduceDIte] using ht) (Finset.min'_le A t htA)
+    exact not_le.mpr (by simpa only [r, show A.Nonempty from ⟨t, htA⟩, ↓reduceDIte] using ht)
+      (Finset.min'_le A t htA)
   have hr_true (h : r.val + 1 < k) : c (e r) = true := by
     by_cases hA : A.Nonempty
     · simpa only [r, hA, ↓reduceDIte] using (Finset.mem_filter.mp (Finset.min'_mem A hA)).2
-    · simp only [r, hA, ↓reduceDIte] at h
-      omega
+    · exact absurd (by simpa [r, hA] using h) (by omega)
   set c' := shiftCoins (candSet Y Z) e c
-  have hc'_true : ∀ t : Fin k, t ≤ r → c' (e t) = true := by
-    rintro ⟨_ | m, hm⟩ ht
-    · exact shiftCoins_zero hk _ e c
-    · simp only [c', shiftCoins_succ,
-        hr_false ⟨m, Nat.lt_of_succ_lt hm⟩
-          (lt_of_lt_of_le (Fin.mk_lt_mk.mpr (Nat.lt_succ_self m)) ht),
-        Bool.not_false]
-  have hprophet : Finset.univ.sup' Finset.univ_nonempty (onlineChoice Y Z c) ≤ Y (e r) := by
-    refine Finset.sup'_le _ _ fun j _ => ?_
-    by_cases hj : j ∈ candSet Y Z
-    · obtain ⟨t, rfl⟩ := hmem j hj
-      rcases lt_or_ge t r with hlt | hge
-      · simp only [onlineChoice, hr_false t hlt, Bool.false_eq_true, ↓reduceIte]
-        exact (hZle _).trans (hKgt r).le
-      · exact (onlineChoice_le_Y hZY c _).trans (hanti.antitone hge)
-    · exact (onlineChoice_le_Y hZY c j).trans ((hnotK j hj).trans (hKgt r).le)
+  have hc'_true : ∀ t : Fin k, t ≤ r → c' (e t) = true := fun ⟨m, hm⟩ ht => match m with
+    | 0 => shiftCoins_zero hk _ e c
+    | m + 1 => by simp only [c', shiftCoins_succ, hr_false ⟨m, Nat.lt_of_succ_lt hm⟩
+        (lt_of_lt_of_le (Fin.mk_lt_mk.mpr (Nat.lt_succ_self m)) ht), Bool.not_false]
+  have hprophet : Finset.univ.sup' Finset.univ_nonempty (onlineChoice Y Z c) ≤ Y (e r) :=
+    Finset.sup'_le _ _ fun j _ => by
+      by_cases hj : j ∈ candSet Y Z
+      · obtain ⟨t, rfl⟩ := hmem j hj
+        rcases lt_or_ge t r with hlt | hge
+        · simpa only [onlineChoice, hr_false t hlt, Bool.false_eq_true, ↓reduceIte] using
+            (hZle _).trans (hKgt r).le
+        · exact (onlineChoice_le_Y hZY c _).trans (hanti.antitone hge)
+      · exact (onlineChoice_le_Y hZY c j).trans ((hnotK j hj).trans (hKgt r).le)
   set smax := Finset.univ.sup' Finset.univ_nonempty (sampleChoice Y Z c')
-  have hsmax_lt : smax < Y (e r) := by
-    refine (Finset.sup'_lt_iff Finset.univ_nonempty).mpr fun j _ => ?_
+  have hsmax_lt : smax < Y (e r) := (Finset.sup'_lt_iff Finset.univ_nonempty).mpr fun j _ => by
     by_cases hj : j ∈ candSet Y Z
     · obtain ⟨t, rfl⟩ := hmem j hj
       rcases le_or_gt t r with hle | hgt
-      · simp only [sampleChoice, hc'_true t hle, ↓reduceIte]
-        exact (hZle _).trans_lt (hKgt r)
+      · simpa only [sampleChoice, onlineChoice, hc'_true t hle, Bool.not_true,
+          Bool.false_eq_true, ↓reduceIte] using (hZle _).trans_lt (hKgt r)
       · exact (sampleChoice_le_Y hZY c' _).trans_lt (hanti hgt)
     · exact (sampleChoice_le_Y hZY c' j).trans_lt ((hnotK j hj).trans_lt (hKgt r))
-  have hz_smax : zmax ≤ smax :=
-    Finset.sup'_le _ _ fun j _ =>
-      (Z_le_sampleChoice hZY c' j).trans (Finset.le_sup' (sampleChoice Y Z c') (Finset.mem_univ j))
+  have hz_smax : zmax ≤ smax := Finset.sup'_le _ _ fun j _ =>
+    (Z_le_sampleChoice hZY c' j).trans (Finset.le_sup' (sampleChoice Y Z c') (Finset.mem_univ j))
   have hge_smax (t : Fin k) (ht : r < t) : Y (e t) ≤ smax := by
     have h : r.val + 1 < k := lt_of_le_of_lt (Nat.succ_le_of_lt (Fin.lt_def.mp ht)) t.isLt
     have hval : sampleChoice Y Z c' (e ⟨r.val + 1, h⟩) = Y (e ⟨r.val + 1, h⟩) := by
-      simp [sampleChoice, c', shiftCoins_succ, hr_true h]
-    exact (hanti.antitone (show (⟨r.val + 1, h⟩ : Fin k) ≤ t from
-      Fin.le_def.mpr (Fin.lt_def.mp ht))).trans
+      simp [sampleChoice, onlineChoice, c', shiftCoins_succ, hr_true h]
+    exact (hanti.antitone (show (⟨r.val + 1, h⟩ : Fin k) ≤ t from Fin.lt_def.mp ht)).trans
       (hval ▸ Finset.le_sup' (sampleChoice Y Z c') (Finset.mem_univ _))
-  have hWne : (coinWinSet Y Z c').Nonempty :=
-    ⟨e r, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
-      simpa only [onlineChoice, hc'_true r le_rfl, ↓reduceIte] using hsmax_lt⟩⟩
+  have hWne : (coinWinSet Y Z c').Nonempty := ⟨e r, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
+    simpa only [onlineChoice, hc'_true r le_rfl, ↓reduceIte] using hsmax_lt⟩⟩
   set w := (coinWinSet Y Z c').min' hWne
   have hwY : smax < Y w :=
     (Finset.mem_filter.mp (Finset.min'_mem _ hWne)).2.trans_le (onlineChoice_le_Y hZY c' w)
   obtain ⟨t, hwt⟩ := hmem w (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hz_smax.trans_lt hwY⟩)
   have htr : t ≤ r := not_lt.mp fun hgt => not_le.mpr (hwt ▸ hwY) (hge_smax t hgt)
-  have hwin : Y (e r) ≤ onlineChoice Y Z c' w := by
+  simp only [prophetCoinVal, gamblerCoinVal, hWne, ↓reduceDIte]
+  exact tagVal_mono <| hprophet.trans <| by
+    change Y (e r) ≤ onlineChoice Y Z c' w
     rw [← hwt]
     simpa only [onlineChoice, hc'_true t htr, ↓reduceIte] using hanti.antitone htr
-  simp only [prophetCoinVal, gamblerCoinVal, hWne, ↓reduceDIte]
-  exact tagVal_mono (hprophet.trans hwin)
 
 /-- Summing over all `2ⁿ` coin configurations: `∑_c prophet ≤ 2 * ∑_c gambler`. -/
 private theorem sum_prophetCoinVal_le_two_mul_sum_gamblerCoinVal {Y Z : Fin n → TaggedValue n}

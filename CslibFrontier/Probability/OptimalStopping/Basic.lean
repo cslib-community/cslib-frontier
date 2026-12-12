@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # Optimal stopping: independent observations and stopping rules
@@ -43,6 +42,8 @@ exactly when stopping is at least as good as continuing, attains it (`valueFrom_
 
 * `Cslib.Probability.OptimalStopping.tsum_jointLaw_cons_mul`: expectations under `jointLaw`
   condition on the first observation.
+* `Cslib.Probability.OptimalStopping.stopIndex_eq_some_iff`: characterization of stopping at
+  index `m`.
 * `Cslib.Probability.OptimalStopping.payoff_eq_stopIndex`: the payoff is the reward at the
   stopping time.
 * `Cslib.Probability.OptimalStopping.tsum_payoff_le_valueFrom`: no rule's expected payoff exceeds
@@ -84,7 +85,8 @@ theorem jointLaw_append (laws₁ laws₂ : List (PMF α)) :
   induction laws₁ with
   | nil => simp only [List.nil_append, jointLaw_nil, PMF.pure_bind]; exact (PMF.map_id _).symm
   | cons μ laws ih =>
-    simp only [List.cons_append, jointLaw_cons, ih, pmf_norm]
+    rw [List.cons_append, jointLaw_cons, ih, jointLaw_cons, PMF.bind_bind]
+    simp only [PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def, List.cons_append]
 
 /-- An expectation under `jointLaw` conditions on the first observation. -/
 theorem tsum_jointLaw_cons_mul (μ : PMF α) (laws : List (PMF α)) (k : List α → ℝ≥0∞) :
@@ -126,6 +128,38 @@ theorem stopIndex_lt (stop : List α → Bool) :
         have := stopIndex_lt stop (x :: past) future hj
         simp only [List.length_cons]
         omega
+
+/-- `stopIndex` stops at index `m` iff the rule rejects all earlier prefixes and accepts prefix
+`m`. -/
+theorem stopIndex_eq_some_iff (stop : List α → Bool) :
+    ∀ (m : ℕ) (p xs : List α), m < xs.length →
+      (stopIndex stop p xs = some m ↔
+        (∀ j < m, stop ((xs.take (j + 1)).reverse ++ p) = false) ∧
+        stop ((xs.take (m + 1)).reverse ++ p) = true)
+  | _, _, [], h => by simp at h
+  | 0, p, a :: tl, _ => by
+      simp only [stopIndex, List.take_succ_cons, List.take_zero, List.reverse_cons,
+        List.reverse_nil, List.nil_append, List.singleton_append]
+      cases stop (a :: p) <;> simp [Option.map_eq_some_iff]
+  | m + 1, p, a :: tl, h => by
+      simp only [List.length_cons, Nat.succ_lt_succ_iff] at h
+      simp only [stopIndex]
+      cases hst : stop (a :: p)
+      · simp only [Bool.false_eq_true, ↓reduceIte, Option.map_eq_some_iff,
+          Nat.add_right_cancel_iff, exists_eq_right, stopIndex_eq_some_iff stop m (a :: p) tl h]
+        refine ⟨fun ⟨hall, htrue⟩ => ⟨fun j hj => ?_, by
+            simpa [List.take_succ_cons, List.reverse_cons] using htrue⟩,
+          fun ⟨hall, htrue⟩ => ⟨fun j hj => by
+            simpa [List.take_succ_cons, List.reverse_cons] using hall (j + 1) (Nat.succ_lt_succ hj),
+            by simpa [List.take_succ_cons, List.reverse_cons] using htrue⟩⟩
+        cases j with
+        | zero => simpa using hst
+        | succ j =>
+          simpa [List.take_succ_cons, List.reverse_cons] using hall j (Nat.lt_of_succ_lt_succ hj)
+      · simp only [↓reduceIte, Option.some.injEq, Nat.zero_ne_add_one, false_iff, not_and]
+        intro hall
+        have h0 := hall 0 (Nat.succ_pos m)
+        simp [hst] at h0
 
 /-- The payoff is the reward at the stopping time, and `0` if the rule never stops. -/
 theorem payoff_eq_stopIndex (stop : List α → Bool) (reward : List α → List α → ℝ≥0∞) :

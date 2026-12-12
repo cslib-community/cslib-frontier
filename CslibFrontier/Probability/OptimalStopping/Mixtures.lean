@@ -15,8 +15,6 @@ import CslibFrontier.Probability.PMF.Option
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product
-import Mathlib.MeasureTheory.Integral.Lebesgue.Basic
-import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
 
 /-!
 # Mixtures theorem for randomized optimal stopping rules
@@ -261,6 +259,10 @@ lies below the cumulative stopping probability `1 - survProb rule h`. -/
 @[expose] noncomputable def quantileRule (rule : BehavioralRule α) (u : ℝ) : List α → Bool :=
   fun h => decide (u < 1 - survProb rule h)
 
+private theorem option_map_succ_eq_some_iff {o : Option ℕ} {k : ℕ} :
+    o.map (· + 1) = some (k + 1) ↔ o = some k := by
+  cases o <;> simp
+
 private theorem stopIndex_quantileRule_iff (rule : BehavioralRule α) :
     ∀ (past xs : List α) (u : ℝ) (o : Option ℕ),
       1 - survProb rule past ≤ u → u < 1 →
@@ -302,14 +304,8 @@ private theorem stopIndex_quantileRule_iff (rule : BehavioralRule α) :
             intro _ hge
             linarith [survProb_append_le rule (future.take k).reverse (x :: past)]
           · have hu' : 1 - survProb rule (x :: past) ≤ u := not_lt.mp hu
-            simp only [hu, decide_false, Bool.false_eq_true, ↓reduceIte, Option.map_eq_some_iff]
-            rw [show (∃ a, stopIndex (quantileRule rule u) (x :: past) future = some a ∧
-                a + 1 = k + 1) ↔
-                stopIndex (quantileRule rule u) (x :: past) future = some k by
-              constructor
-              · rintro ⟨a, ha, heq⟩; have : a = k := by omega
-                rwa [← this]
-              · intro h; exact ⟨k, h, rfl⟩]
+            simp only [hu, decide_false, Bool.false_eq_true, ↓reduceIte]
+            rw [option_map_succ_eq_some_iff]
             exact stopIndex_quantileRule_iff rule (x :: past) future u (some k) hu' hhi
 
 private theorem survProb_mul_randomizedStopIndex (rule : BehavioralRule α) :
@@ -441,16 +437,11 @@ private theorem measurableSet_stopIndex_quantileRule (rule : BehavioralRule α) 
             ext u; simp [Option.map_eq_some_iff]
           rw [this]; exact MeasurableSet.empty
         | succ k =>
-          have : {u : ℝ | (stopIndex (quantileRule rule u) (x :: past) future).map (· + 1) =
+          rw [show {u : ℝ | (stopIndex (quantileRule rule u) (x :: past) future).map (· + 1) =
               some (k + 1)} =
-              {u : ℝ | stopIndex (quantileRule rule u) (x :: past) future = some k} := by
+              {u : ℝ | stopIndex (quantileRule rule u) (x :: past) future = some k} from by
             ext u
-            simp only [Set.mem_ofPred_eq, Option.map_eq_some_iff]
-            constructor
-            · rintro ⟨a, ha, heq⟩; have : a = k := by omega
-              rwa [← this]
-            · intro h; exact ⟨k, h, rfl⟩
-          rw [this]
+            exact option_map_succ_eq_some_iff]
           exact measurableSet_stopIndex_quantileRule rule (x :: past) future (some k)
 
 /-- **Trajectory payoff equivalence under the quantile coupling**: on every observation sequence
@@ -487,20 +478,12 @@ theorem expectedRandomizedPayoff_eq_lintegral_quantileRule (rule : BehavioralRul
     ∑' xs, μ xs * randomizedPayoff rule reward [] xs =
       ∫⁻ u, (∑' xs, μ xs * payoff (quantileRule rule u) reward [] xs) ∂unitUniform := by
   have : Countable μ.support := PMF.support_countable μ
-  have hsupp_lhs :
-      ∑' xs, μ xs * randomizedPayoff rule reward [] xs =
-        ∑' xs : μ.support, μ xs.val * randomizedPayoff rule reward [] xs.val :=
-    (tsum_subtype_eq_of_support_subset
-      (f := fun xs : List α => μ xs * randomizedPayoff rule reward [] xs) fun xs hxs =>
-        Function.mem_support.mpr fun h0 => Function.mem_support.mp hxs (by simp [h0])).symm
-  have hsupp_rhs (u : ℝ) :
-      ∑' xs, μ xs * payoff (quantileRule rule u) reward [] xs =
-        ∑' xs : μ.support, μ xs.val * payoff (quantileRule rule u) reward [] xs.val :=
-    (tsum_subtype_eq_of_support_subset
-      (f := fun xs : List α => μ xs * payoff (quantileRule rule u) reward [] xs) fun xs hxs =>
-        Function.mem_support.mpr fun h0 => Function.mem_support.mp hxs (by simp [h0])).symm
-  rw [hsupp_lhs]
-  simp_rw [hsupp_rhs]
+  have hsupp_eq (f : List α → ℝ≥0∞) :
+      ∑' xs, μ xs * f xs = ∑' xs : μ.support, μ xs.val * f xs.val :=
+    (tsum_subtype_eq_of_support_subset (f := fun xs : List α => μ xs * f xs) fun xs hxs =>
+      Function.mem_support.mpr fun h0 => Function.mem_support.mp hxs (by simp [h0])).symm
+  rw [hsupp_eq]
+  simp_rw [hsupp_eq]
   rw [lintegral_tsum (f := fun (xs : μ.support) u =>
     μ xs.val * payoff (quantileRule rule u) reward [] xs.val) fun xs =>
     (measurable_const.mul (measurable_payoff_quantileRule rule reward [] xs.val)).aemeasurable]
@@ -573,31 +556,24 @@ private theorem pi_map_pair_of_indep {ι β : Type*} [Fintype ι]
   set xT : ι → Bool := fun i => if h : i = i₀ then true else y ⟨i, h⟩
   set xF : ι → Bool := fun i => if h : i = i₀ then false else y ⟨i, h⟩
   have hgx : g xT = g xF := hg xT xF fun i hi => by simp [xT, xF, hi]
-  have hpiT : Cslib.Probability.PMF.pi p xT =
-      p i₀ true * ∏ i ∈ Finset.univ.erase i₀,
-        (if h : i = i₀ then 1 else p i (y ⟨i, h⟩)) := by
+  have hpi (b₀ : Bool) :
+      Cslib.Probability.PMF.pi p (fun i => if h : i = i₀ then b₀ else y ⟨i, h⟩) =
+        p i₀ b₀ * ∏ i ∈ Finset.univ.erase i₀,
+          (if h : i = i₀ then 1 else p i (y ⟨i, h⟩)) := by
     rw [Cslib.Probability.PMF.pi_apply, ← Finset.mul_prod_erase _ _ (Finset.mem_univ i₀)]
-    simp only [xT, ↓reduceDIte]
-    congr 1
-    refine Finset.prod_congr rfl fun i hi => ?_
-    simp [(Finset.mem_erase.mp hi).1]
-  have hpiF : Cslib.Probability.PMF.pi p xF =
-      p i₀ false * ∏ i ∈ Finset.univ.erase i₀,
-        (if h : i = i₀ then 1 else p i (y ⟨i, h⟩)) := by
-    rw [Cslib.Probability.PMF.pi_apply, ← Finset.mul_prod_erase _ _ (Finset.mem_univ i₀)]
-    simp only [xF, ↓reduceDIte]
+    simp only [↓reduceDIte]
     congr 1
     refine Finset.prod_congr rfl fun i hi => ?_
     simp [(Finset.mem_erase.mp hi).1]
   have hxTi : xT i₀ = true := by simp [xT]
   have hxFi : xF i₀ = false := by simp [xF]
-  rw [hxTi, hxFi, hgx, hpiT, hpiF]
+  rw [hxTi, hxFi, hgx, hpi true, hpi false]
   by_cases hb : b = g xF
   · subst hb
-    cases a <;> simp only [Prod.mk.injEq, and_true, ↓reduceIte, Bool.false_eq_true,
-      Bool.true_eq_false, zero_add, add_zero]
-    · rw [← mul_add, ← add_mul, Cslib.Probability.PMF.apply_true_add_apply_false, one_mul]
-    · rw [← mul_add, ← add_mul, Cslib.Probability.PMF.apply_true_add_apply_false, one_mul]
+    cases a <;>
+      simp only [Prod.mk.injEq, and_true, ↓reduceIte, Bool.false_eq_true, Bool.true_eq_false,
+        zero_add, add_zero] <;>
+      rw [← mul_add, ← add_mul, Cslib.Probability.PMF.apply_true_add_apply_false, one_mul]
   · simp [hb]
 
 private theorem stopIndex_ruleOfCoins_congr {n : ℕ} (c₁ c₂ : HistCode α n → Bool) :
@@ -676,6 +652,31 @@ theorem randomizedStopIndex_eq_map_mixedOfBehavioral [Fintype α] (n : ℕ)
   rw [mixedOfBehavioral, PMF.map_comp]
   exact randomizedStopIndex_eq_map_pi n rule [] xs (by simpa using hlen)
 
+private theorem expectedRandomizedPayoff_eq_tsum_of_stopIndex_eq (rule : BehavioralRule α)
+    (ν : PMF (List α → Bool)) (reward : List α → List α → ℝ≥0∞) (μ : PMF (List α))
+    (hstop : ∀ xs ∈ μ.support,
+      randomizedStopIndex rule [] xs = ν.map fun stop => stopIndex stop [] xs) :
+    ∑' xs, μ xs * randomizedPayoff rule reward [] xs =
+      ∑' stop, ν stop * ∑' xs, μ xs * payoff stop reward [] xs := by
+  have htraj (xs : List α) (hxs : xs ∈ μ.support) :
+      randomizedPayoff rule reward [] xs = ∑' stop, ν stop * payoff stop reward [] xs := by
+    rw [randomizedPayoff_eq_tsum_randomizedStopIndex, hstop xs hxs,
+      Cslib.Probability.PMF.tsum_map_mul]
+    exact tsum_congr fun stop => congrArg (ν stop * ·) (payoff_eq_stopIndex stop reward [] xs).symm
+  calc ∑' xs, μ xs * randomizedPayoff rule reward [] xs
+      = ∑' xs, μ xs * ∑' stop, ν stop * payoff stop reward [] xs := by
+          refine tsum_congr fun xs => ?_
+          by_cases h0 : μ xs = 0
+          · simp [h0]
+          · rw [htraj xs (Function.mem_support.mpr h0)]
+    _ = ∑' xs, ∑' stop, ν stop * (μ xs * payoff stop reward [] xs) := by
+          refine tsum_congr fun xs => ?_
+          rw [← ENNReal.tsum_mul_left]
+          exact tsum_congr fun stop => by ring
+    _ = ∑' stop, ∑' xs, ν stop * (μ xs * payoff stop reward [] xs) := tsum_comm
+    _ = ∑' stop, ν stop * ∑' xs, μ xs * payoff stop reward [] xs :=
+          tsum_congr fun stop => ENNReal.tsum_mul_left
+
 /-- **Finite-horizon discrete mixtures theorem (expected payoff)**: under any observation law `μ`
 supported on sequences of length at most `n` over a finite type `α`, the expected payoff of `rule`
 equals the expectation over `stop ~ mixedOfBehavioral n rule` of the deterministic expected payoff
@@ -684,29 +685,9 @@ theorem expectedRandomizedPayoff_eq_tsum_mixedOfBehavioral [Fintype α] (n : ℕ
     (rule : BehavioralRule α) (reward : List α → List α → ℝ≥0∞) (μ : PMF (List α))
     (hsupp : ∀ xs ∈ μ.support, xs.length ≤ n) :
     ∑' xs, μ xs * randomizedPayoff rule reward [] xs =
-      ∑' stop, mixedOfBehavioral n rule stop * ∑' xs, μ xs * payoff stop reward [] xs := by
-  have htraj (xs : List α) (hxs : xs.length ≤ n) :
-      randomizedPayoff rule reward [] xs =
-        ∑' stop, mixedOfBehavioral n rule stop * payoff stop reward [] xs := by
-    rw [randomizedPayoff_eq_tsum_randomizedStopIndex,
-      randomizedStopIndex_eq_map_mixedOfBehavioral n rule hxs,
-      Cslib.Probability.PMF.tsum_map_mul]
-    refine tsum_congr fun stop => ?_
-    rw [payoff_eq_stopIndex]
-  calc ∑' xs, μ xs * randomizedPayoff rule reward [] xs
-      = ∑' xs, μ xs * ∑' stop, mixedOfBehavioral n rule stop * payoff stop reward [] xs := by
-          refine tsum_congr fun xs => ?_
-          by_cases h0 : μ xs = 0
-          · simp [h0]
-          · rw [htraj xs (hsupp xs (Function.mem_support.mpr h0))]
-    _ = ∑' xs, ∑' stop, mixedOfBehavioral n rule stop * (μ xs * payoff stop reward [] xs) := by
-          refine tsum_congr fun xs => ?_
-          rw [← ENNReal.tsum_mul_left]
-          exact tsum_congr fun stop => by ring
-    _ = ∑' stop, ∑' xs, mixedOfBehavioral n rule stop * (μ xs * payoff stop reward [] xs) :=
-          tsum_comm
-    _ = ∑' stop, mixedOfBehavioral n rule stop * ∑' xs, μ xs * payoff stop reward [] xs :=
-          tsum_congr fun stop => ENNReal.tsum_mul_left
+      ∑' stop, mixedOfBehavioral n rule stop * ∑' xs, μ xs * payoff stop reward [] xs :=
+  expectedRandomizedPayoff_eq_tsum_of_stopIndex_eq rule (mixedOfBehavioral n rule) reward μ
+    fun xs hxs => randomizedStopIndex_eq_map_mixedOfBehavioral n rule (hsupp xs hxs)
 
 /-- **Finite-horizon derandomization**: on a finite observation type `α` and any observation law
 `μ` supported on sequences of length at most `n`, some deterministic stopping rule achieves at
@@ -801,13 +782,15 @@ private theorem survMass_mul_randomizedStopIndex_behavioralOfMixed (ν : PMF (Li
         have hfalse : behavioralOfMixed ν (x :: past) false =
             survMass ν (x :: past) / survMass ν past := by
           simp [behavioralOfMixed, h0]
+        have hcong {f g : (List α → Bool) → ℝ≥0∞} (hf : ∀ stop, f stop = g stop) :
+            (∑' stop, ν stop * f stop) = ∑' stop, ν stop * g stop :=
+          tsum_congr fun stop => congrArg (ν stop * ·) (hf stop)
         cases o with
         | none =>
           rw [randomizedStopIndex_cons_none, ← mul_assoc, hfalse,
             ENNReal.mul_div_cancel h0 (survMass_ne_top ν past),
             survMass_mul_randomizedStopIndex_behavioralOfMixed ν (x :: past) future none]
-          refine tsum_congr fun stop => ?_
-          congr 1
+          refine hcong fun stop => ?_
           simp only [survived, stopIndex]
           rcases Bool.eq_false_or_eq_true (stop (x :: past)) with hstop | hstop <;>
             rcases Bool.eq_false_or_eq_true (survived stop past) with hsurv | hsurv <;>
@@ -817,8 +800,7 @@ private theorem survMass_mul_randomizedStopIndex_behavioralOfMixed (ν : PMF (Li
           | zero =>
             rw [randomizedStopIndex_cons_some_zero, htrue,
               ENNReal.mul_div_cancel h0 (survMass_ne_top ν past), stopMass]
-            refine tsum_congr fun stop => ?_
-            congr 1
+            refine hcong fun stop => ?_
             simp only [stopIndex]
             rcases Bool.eq_false_or_eq_true (stop (x :: past)) with hstop | hstop <;>
               rcases Bool.eq_false_or_eq_true (survived stop past) with hsurv | hsurv <;>
@@ -827,8 +809,7 @@ private theorem survMass_mul_randomizedStopIndex_behavioralOfMixed (ν : PMF (Li
             rw [randomizedStopIndex_cons_some_succ, ← mul_assoc, hfalse,
               ENNReal.mul_div_cancel h0 (survMass_ne_top ν past),
               survMass_mul_randomizedStopIndex_behavioralOfMixed ν (x :: past) future (some k)]
-            refine tsum_congr fun stop => ?_
-            congr 1
+            refine hcong fun stop => ?_
             simp only [survived, stopIndex]
             rcases Bool.eq_false_or_eq_true (stop (x :: past)) with hstop | hstop <;>
               rcases Bool.eq_false_or_eq_true (survived stop past) with hsurv | hsurv <;>
@@ -855,18 +836,9 @@ expected payoff as the mixture `ν` under every observation law `μ` and reward 
 theorem expectedRandomizedPayoff_behavioralOfMixed (ν : PMF (List α → Bool))
     (reward : List α → List α → ℝ≥0∞) (μ : PMF (List α)) :
     ∑' xs, μ xs * randomizedPayoff (behavioralOfMixed ν) reward [] xs =
-      ∑' stop, ν stop * ∑' xs, μ xs * payoff stop reward [] xs := by
-  have htraj (xs : List α) :
-      randomizedPayoff (behavioralOfMixed ν) reward [] xs =
-        ∑' stop, ν stop * payoff stop reward [] xs := by
-    rw [randomizedPayoff_eq_tsum_randomizedStopIndex, randomizedStopIndex_behavioralOfMixed,
-      Cslib.Probability.PMF.tsum_map_mul]
-    refine tsum_congr fun stop => ?_
-    rw [payoff_eq_stopIndex]
-  simp_rw [htraj, ← ENNReal.tsum_mul_left]
-  rw [tsum_comm]
-  refine tsum_congr fun stop => ?_
-  exact tsum_congr fun xs => by ring
+      ∑' stop, ν stop * ∑' xs, μ xs * payoff stop reward [] xs :=
+  expectedRandomizedPayoff_eq_tsum_of_stopIndex_eq (behavioralOfMixed ν) ν reward μ
+    fun xs _ => randomizedStopIndex_behavioralOfMixed ν xs
 
 /-! ### Optimality corollaries -/
 

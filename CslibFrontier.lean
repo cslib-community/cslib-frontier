@@ -4182,6 +4182,7 @@ public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapsho
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Bridges
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.SloaneBerlekamp
 public import CslibFrontier.Algorithms.Karger.Graph
+public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary.Asymptotics
 public import CslibFrontier.Crypto.Protocols.Threshold.BLS
 public import CslibFrontier.Computability.Communication.Lifting.DagLifting.Defs
 public import CslibFrontier.Foundations.Quantum.POVM.Optimization
@@ -9950,6 +9951,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undire
 public import CslibFrontier.Foundations.BooleanAnalysis.AffineDegree
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.LowerBound
 public import CslibFrontier.Foundations.Geometry.ComplementLogarithm
+public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary.Core
 public import CslibFrontier.Algorithms.Lean.StableMatching.Blocking
 public import CslibFrontier.Algorithms.WordRAM.PushRelabel.Discharge
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotConflicts
@@ -11131,6 +11133,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SparseCompleteness.
 public import CslibFrontier.Languages.Probabilistic.UnifFinZMod
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.Sampler
 public import CslibFrontier.Tactic.CircuitBound
+public import CslibFrontier.Probability.OptimalStopping.SampleSplit
 public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.BorderConstantDepth
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.GrossSubstitutes
@@ -13236,6 +13239,7 @@ public import CslibFrontier.Crypto.Primitives.UHF.Cascade
 public import CslibFrontier.Computability.PCP.TwoProverGame.Seeded
 public import CslibFrontier.Foundations.Combinatorics.Matroid.MasonLogConcavity
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Probe
+public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary.Monotonicity
 public import CslibFrontier.Computability.WangTile.OfTM0
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.Triples
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.SegmentDecomposition
