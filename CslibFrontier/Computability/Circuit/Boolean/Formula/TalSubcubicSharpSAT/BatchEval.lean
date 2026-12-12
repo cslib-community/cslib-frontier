@@ -12,10 +12,12 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSha
 
 import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
+import CslibFrontier.Foundations.Data.BitString.Agree
 import CslibFrontier.Foundations.Data.Finset.DecodeFinEquiv
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
+import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.LogRpow
@@ -68,56 +70,25 @@ open Cslib.BitString Cslib.Circuits Cslib.Circuits.Formula Cslib.Circuits.Formul
 open Turing.MultiTapeTM Finset Function
 open scoped BigOperators
 
-private theorem card_bitString_update_eq {n : ℕ} (f : BitString n → Bool) (i : Fin n) (b : Bool) :
-    #{x : BitString n | f (Function.update x i b) = true} =
-      2 * #{x : BitString n | f x = true ∧ x i = b} := by
-  let S0 := Finset.univ.filter fun x : BitString n => f x = true ∧ x i = b
-  let S1 := Finset.univ.filter fun x : BitString n => f (Function.update x i b) = true ∧ x i = b
-  let S2 := Finset.univ.filter fun x : BitString n => f (Function.update x i b) = true ∧ x i = !b
-  have hpart : Finset.univ.filter (fun x : BitString n => f (Function.update x i b) = true) =
-      S1 ∪ S2 := by
-    ext x
-    simp only [S1, S2, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
-    cases x i <;> cases b <;> simp
-  have hdisj : Disjoint S1 S2 := Finset.disjoint_filter.2 fun x _ h1 h2 => by
-    rw [h1.2] at h2; cases b <;> cases h2.2
-  have hS1 : S1 = S0 := by
-    ext x
-    simp only [S1, S0, Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor
-    · rintro ⟨h1, h2⟩; exact ⟨by rwa [← h2, Function.update_eq_self] at h1, h2⟩
-    · rintro ⟨h1, h2⟩; exact ⟨by rwa [← h2, Function.update_eq_self], h2⟩
-  have hS2 : S2.card = S0.card := by
-    refine Finset.card_bij (fun x _ => Function.update x i b) (fun x hx => ?_)
-      (fun x₁ hx₁ x₂ hx₂ heq => ?_) (fun y hy => ?_)
-    · simp only [S2, S0, Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
-      exact ⟨hx.1, by simp⟩
-    · simp only [S2, Finset.mem_filter, Finset.mem_univ, true_and] at hx₁ hx₂
-      funext j
-      by_cases hj : j = i
-      · subst hj; rw [hx₁.2, hx₂.2]
-      · have := congrFun heq j; simpa [hj] using this
-    · simp only [S0, S2, Finset.mem_filter, Finset.mem_univ, true_and] at hy ⊢
-      refine ⟨Function.update y i (!b), ⟨?_, by simp⟩, ?_⟩
-      · rw [Function.update_idem, ← hy.2, Function.update_eq_self]; exact hy.1
-      · rw [Function.update_idem, ← hy.2, Function.update_eq_self]
-  rw [hpart, Finset.card_union_of_disjoint hdisj, hS1, hS2, two_mul]
-
 /-- Summing satisfying counts of both single-coordinate `Function.update` restrictions doubles the
 satisfying count of `f : BitString n → Bool`. -/
 private theorem card_bitString_update_add {n : ℕ} (f : BitString n → Bool) (i : Fin n) :
     #{x : BitString n | f (Function.update x i false) = true} +
       #{x : BitString n | f (Function.update x i true) = true} =
       2 * #{x : BitString n | f x = true} := by
-  have hsplit : #{x : BitString n | f x = true} =
-      #{x : BitString n | f x = true ∧ x i = false} +
-      #{x : BitString n | f x = true ∧ x i = true} := by
-    rw [← Finset.card_union_of_disjoint (Finset.disjoint_filter.2 fun x _ h1 h2 => by
-      rw [h1.2] at h2; cases h2.2)]
-    congr 1; ext x
-    simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
-    cases x i <;> simp
-  rw [card_bitString_update_eq f i false, card_bitString_update_eq f i true, hsplit, mul_add]
+  let e := Equiv.piSplitAt i fun _ : Fin n => Bool
+  have hupd : ∀ (b : Bool) (x : BitString n), Function.update x i b = e.symm (b, (e x).2) :=
+    fun b x => e.injective <| Prod.ext (by simp [e]) (funext fun j => by simp [e, j.property])
+  have hcnt : ∀ b : Bool,
+      #{x : BitString n | f (Function.update x i b) = true} =
+        2 * ∑ y, if f (e.symm (b, y)) = true then 1 else 0 := fun b => by
+    rw [Finset.card_filter,
+      Fintype.sum_equiv e _ (fun p => if f (e.symm (b, p.2)) = true then 1 else 0)
+        (fun x => by rw [hupd]),
+      Fintype.sum_prod_type, Fintype.sum_bool, two_mul]
+  rw [hcnt false, hcnt true, ← mul_add, Finset.card_filter,
+    Fintype.sum_equiv e _ (fun p => if f (e.symm p) = true then 1 else 0) (fun x => by simp),
+    Fintype.sum_prod_type, Fintype.sum_bool, add_comm]
 
 private theorem iterate_flatMap_eq {α : Type} (pass : List α → List α) (step : α → List α)
     (hpass : ∀ l, pass l = l.flatMap step) (k : ℕ) (L : List α) :
@@ -202,10 +173,9 @@ private theorem two_pow_mul_satCountOnVars {n : ℕ} :
     rw [List.nodup_cons] at hnd
     have hvlt : v < n := hlt v (List.mem_cons_self ..)
     let vi : Fin n := ⟨v, hvlt⟩
-    have hvlen : (v :: vs).length ≤ n := by
-      rw [← List.toFinset_card_of_nodup (List.nodup_cons.2 hnd)]
-      exact (Finset.card_le_card fun u hu =>
-        Finset.mem_range.2 (hlt u (List.mem_toFinset.1 hu))).trans (by simp)
+    have hvlen : (v :: vs).length ≤ n :=
+      (card_decodeFinEquiv (e := Equiv.refl (Fin n)) (List.nodup_cons.2 hnd) hlt).symm.trans_le
+        ((card_le_univ _).trans_eq (Fintype.card_fin n))
     have hbranch : ∀ b : Bool,
         2 ^ (n - vs.length) * satCountOnVars vs (restrictNnfToks [(v, b)] (nnfToTokens H)) =
           #{x : BitString n | H.eval (Function.update x vi b) = true} := fun b => by
@@ -336,23 +306,20 @@ private theorem splitHeavyNode_spec {n nCur lCur : ℕ}
   have hcand_le : heavyCand.length ≤ hCnt := by
     rcases Nat.eq_zero_or_pos nCur with rfl | hnCur_pos
     · simp [heavyCand, List.eq_nil_of_length_eq_zero hlen]
-    let emb : Fin heavyCand.length ↪ Fin n :=
-      ⟨fun j => ⟨heavyCand[j.val], hlt _ (hcand_sub _ (List.getElem_mem j.isLt))⟩,
-        fun _ _ heq => List.nodup_iff_injective_getElem.1 hcand_nd (congrArg Fin.val heq)⟩
     have hsum_cand : heavyCand.length * (dMax + 1) ≤ lCur :=
       calc heavyCand.length * (dMax + 1)
-          = ∑ _j : Fin heavyCand.length, (dMax + 1) := by simp
-        _ ≤ ∑ j : Fin heavyCand.length, varDegToks (emb j).val node.toks :=
-            Finset.sum_le_sum fun j _ =>
-              of_decide_eq_true (List.mem_filter.1 (List.getElem_mem j.isLt)).2
-        _ = ∑ i ∈ Finset.univ.map emb, varDegToks i.val node.toks :=
-            (Finset.sum_map Finset.univ emb fun i => varDegToks i.val node.toks).symm
+          = ∑ _i ∈ decodeFinEquiv (Equiv.refl (Fin n)) heavyCand, (dMax + 1) := by
+              rw [Finset.sum_const, smul_eq_mul,
+                card_decodeFinEquiv hcand_nd fun u hu => hlt u (hcand_sub u hu)]
+        _ ≤ ∑ i ∈ decodeFinEquiv (Equiv.refl (Fin n)) heavyCand, varDegToks i.val node.toks :=
+              Finset.sum_le_sum fun i hi =>
+                of_decide_eq_true (List.mem_filter.1 (mem_decodeFinEquiv.1 hi)).2
         _ ≤ ∑ i : Fin n, varDegToks i.val node.toks :=
-            Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
+              Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
         _ ≤ lCur := by
-            rw [htok]
-            simp_rw [varDegToks_nnfToTokens]
-            rwa [DMFormula.sum_occ_eq_leafSize]
+              rw [htok]
+              simp_rw [varDegToks_nnfToTokens]
+              rwa [DMFormula.sum_occ_eq_leafSize]
     have h1 : 10 * lCur < (dMax + 1) * nCur := by
       have := Nat.lt_mul_div_succ (10 * lCur) hnCur_pos
       dsimp only [dMax]; nlinarith
@@ -405,32 +372,6 @@ private theorem satCountOnVars_congr_set {n : ℕ} {vars₁ vars₂ : List ℕ} 
   rw [hlen] at h1
   exact Nat.eq_of_mul_eq_mul_left (Nat.two_pow_pos _) (h1.trans h2.symm)
 
-private theorem card_filter_eq_mul_of_fibers {α β : Type*} [DecidableEq β]
-    (S : Finset α) (T : Finset β) (g : α → β) (k : ℕ)
-    (hmaps : ∀ x ∈ S, g x ∈ T) (hfib : ∀ y ∈ T, (S.filter fun x => g x = y).card = k) :
-    S.card = k * T.card := by
-  rw [Finset.card_eq_sum_ones, ← Finset.sum_fiberwise_of_maps_to hmaps]
-  have h1 : ∀ y ∈ T, ∑ _x ∈ S.filter (fun x => g x = y), 1 = k := fun y hy => by
-    rw [Finset.sum_const, smul_eq_mul, mul_one, hfib y hy]
-  rw [Finset.sum_congr rfl h1, Finset.sum_const, smul_eq_mul, Nat.mul_comm]
-
-private theorem card_bitString_agree_off {n : ℕ} (F : Finset (Fin n)) (g : BitString n) :
-    (Finset.univ.filter fun x : BitString n => ∀ i ∉ F, x i = g i).card = 2 ^ F.card := by
-  have heq : (Finset.univ.filter fun x : BitString n => ∀ i ∉ F, x i = g i) =
-      Fintype.piFinset fun i : Fin n => if i ∈ F then Finset.univ else {g i} := by
-    ext x
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fintype.mem_piFinset]
-    refine ⟨fun hx i => ?_, fun hx i hi => ?_⟩
-    · split_ifs with hi
-      · exact Finset.mem_univ _
-      · exact Finset.mem_singleton.2 (hx i hi)
-    · simpa [hi] using hx i
-  rw [heq, Fintype.card_piFinset]
-  have hpt : ∀ i : Fin n,
-      #(if i ∈ F then (Finset.univ : Finset Bool) else {g i}) = if i ∈ F then 2 else 1 :=
-    fun i => by split_ifs <;> simp
-  simp_rw [hpt, Finset.prod_ite_mem, Finset.univ_inter, Finset.prod_const]
-
 /-- Renaming active variables to `0, …, vars.length - 1` preserves `satCountOnVars`. -/
 private theorem satCountOnVars_rename {n : ℕ} {vars : List ℕ} (H : DMFormula n)
     (hnd : vars.Nodup) (hlt : ∀ u ∈ vars, u < n)
@@ -461,41 +402,42 @@ private theorem satCountOnVars_rename {n : ℕ} {vars : List ℕ} (H : DMFormula
     have h2 := two_pow_mul_satCountOnVars vars H hnd hlt hvars
     let proj : BitString n → BitString m := fun x j =>
       x ⟨vars[j.val], hlt _ (List.getElem_mem j.isLt)⟩
+    let varSet := decodeFinEquiv (Equiv.refl (Fin n)) vars
     have heval : ∀ x : BitString n, Hloc.eval (proj x) = H.eval x := fun x => by
       rw [eval_nnfRename]
-      refine dependsOn_nnf_of_occ_zero (S := Finset.univ.filter fun i : Fin n => i.val ∈ vars)
-        (fun i hi => by
-          by_contra h0
-          exact hi (Finset.mem_filter.2 ⟨Finset.mem_univ _, hvars i h0⟩))
+      refine dependsOn_nnf_of_occ_zero (S := varSet)
+        (fun i hi => by_contra fun h0 => hi (mem_decodeFinEquiv.2 (hvars i h0)))
         fun i hi => ?_
-      have him : i.val ∈ vars := (Finset.mem_filter.1 hi).2
+      have him : i.val ∈ vars := mem_decodeFinEquiv.1 hi
       simp only [Function.comp_apply, proj, σ, him, ↓reduceDIte]
       exact congrArg x (Fin.ext (List.getElem_idxOf _))
-    let varSet : Finset (Fin n) := Finset.univ.filter fun i : Fin n => i.val ∈ vars
     have hcard_eq : #{x : BitString n | H.eval x = true} =
         2 ^ (n - m) * #{y : BitString m | Hloc.eval y = true} := by
-      refine card_filter_eq_mul_of_fibers _ _ proj (2 ^ (n - m))
-        (fun x hx => by
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
-          rwa [heval])
-        fun y hy => ?_
-      have hf : (Finset.univ.filter fun x : BitString n => H.eval x = true).filter
-            (fun x => proj x = y) =
-          Finset.univ.filter fun x : BitString n => ∀ i ∉ varSetᶜ, x i = y (σ i) := by
-        ext x
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_compl, not_not, varSet]
-        refine ⟨fun ⟨_, hxy⟩ i him => ?_, fun hx => ?_⟩
-        · rw [← hxy]
-          simp only [proj, σ, him, ↓reduceDIte]
-          exact congrArg x (Fin.ext (List.getElem_idxOf _).symm)
-        · have hp : proj x = y := funext fun j => by
-            have hmem := List.getElem_mem j.isLt
-            simpa only [proj, σ, hmem, ↓reduceDIte, hnd.idxOf_getElem j.val j.isLt] using
-              hx ⟨vars[j.val], hlt _ hmem⟩ hmem
-          exact ⟨(heval x).symm ▸ hp ▸ (Finset.mem_filter.1 hy).2, hp⟩
-      rw [hf, card_bitString_agree_off, Finset.card_compl, Fintype.card_fin,
-        (congrArg Finset.card (Finset.ext fun i => by simp [varSet])).trans
-          (card_decodeFinEquiv (e := Equiv.refl (Fin n)) hnd hlt)]
+      rw [Finset.card_eq_sum_card_fiberwise (f := proj)
+          (t := Finset.univ.filter fun y : BitString m => Hloc.eval y = true) fun x hx => by
+            simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
+            rwa [heval]]
+      have hfib : ∀ y ∈ Finset.univ.filter (fun y : BitString m => Hloc.eval y = true),
+          ((Finset.univ.filter fun x : BitString n => H.eval x = true).filter
+            fun x => proj x = y).card = 2 ^ (n - m) := fun y hy => by
+        have hf : (Finset.univ.filter fun x : BitString n => H.eval x = true).filter
+              (fun x => proj x = y) =
+            Finset.univ.filter fun x : BitString n => ∀ i ∉ varSetᶜ, x i = y (σ i) := by
+          ext x
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_compl, not_not,
+            varSet, mem_decodeFinEquiv, Equiv.refl_apply]
+          refine ⟨fun ⟨_, hxy⟩ i him => ?_, fun hx => ?_⟩
+          · rw [← hxy]
+            simp only [proj, σ, him, ↓reduceDIte]
+            exact congrArg x (Fin.ext (List.getElem_idxOf _).symm)
+          · have hp : proj x = y := funext fun j => by
+              have hmem := List.getElem_mem j.isLt
+              simpa only [proj, σ, hmem, ↓reduceDIte, hnd.idxOf_getElem j.val j.isLt] using
+                hx ⟨vars[j.val], hlt _ hmem⟩ hmem
+            exact ⟨(heval x).symm ▸ hp ▸ (Finset.mem_filter.1 hy).2, hp⟩
+        rw [hf, card_filter_forall_notMem_eq, Finset.card_compl, Fintype.card_fin,
+          card_decodeFinEquiv hnd hlt]
+      rw [Finset.sum_congr rfl hfib, Finset.sum_const, smul_eq_mul, Nat.mul_comm]
     rw [hren, h1]
     exact Nat.eq_of_mul_eq_mul_left (Nat.two_pow_pos (n - m)) (by rw [h2, hcard_eq])
 
@@ -600,19 +542,10 @@ private theorem fixBranchPass_spec (mt : List MacroTok) (J : List ℕ) :
         exact ⟨Fin.cons false w, by rw [hcons_eq]⟩
       · obtain ⟨w, rfl⟩ := hm1 q hq1
         exact ⟨Fin.cons true w, by rw [hcons_eq]⟩
-    · rw [List.map_append, List.sum_append, hs0 F, hs1 F]
-      let e : BitString (vs.length + 1) ≃ Bool × BitString vs.length :=
-        ⟨fun z => (z 0, fun j => z j.succ), fun p => Fin.cons p.1 p.2,
-         fun z => funext (Fin.cases rfl fun _ => rfl), fun ⟨_, _⟩ => rfl⟩
-      rw [Fintype.sum_equiv e _
-        (fun p : Bool × BitString vs.length =>
-          F ((assocOfFixList (v :: vs) (List.ofFn (Fin.cons p.1 p.2))).reverse ++ acc))
-        (fun z => by
-          dsimp only [e]
-          congr 5
-          exact funext (Fin.cases rfl fun _ => rfl)),
+    · rw [List.map_append, List.sum_append, hs0 F, hs1 F,
+        ← (Fin.consEquiv fun _ : Fin (vs.length + 1) => Bool).sum_comp,
         Fintype.sum_prod_type, Fintype.sum_bool, add_comm]
-      simp_rw [hcons_eq]
+      simp_rw [Fin.consEquiv_apply, hcons_eq]
 
 /-- Reversing a duplicate-free assignment association list preserves `reassembleMacroTree`. -/
 private theorem reassembleMacroTree_reverse_assoc {v : ℕ} (table : List MinNnfEntry)
@@ -670,13 +603,12 @@ private theorem sum_satCountOnVars_reassemble {n k cap : ℕ} (hk : 1 ≤ k)
       hdisj a ha (heq ▸ hb)⟩
     simpa [List.length_append] using ((List.perm_ext_iff_of_nodup hnd_app hvL_nd).2 fun u => by
       simp only [List.mem_append, hor]).length_eq
-  have hvL_le_n : vL.length ≤ n := by
-    rw [← List.toFinset_card_of_nodup hvL_nd]
-    exact (Finset.card_le_card fun u hu =>
-      Finset.mem_range.2 (hvL_lt u (List.mem_toFinset.1 hu))).trans (by simp)
+  have hvL_le_n : vL.length ≤ n :=
+    (card_decodeFinEquiv (e := Equiv.refl (Fin n)) hvL_nd hvL_lt).symm.trans_le
+      ((card_le_univ _).trans_eq (Fintype.card_fin n))
   let proj : BitString n → BitString fv.length := fun x j =>
     x ⟨fv[j.val], hfv_lt _ (List.getElem_mem j.isLt)⟩
-  let fvSet : Finset (Fin n) := Finset.univ.filter fun i : Fin n => i.val ∈ fv
+  let fvSet := decodeFinEquiv (Equiv.refl (Fin n)) fv
   have hterm : ∀ z : BitString fv.length,
       2 ^ (n - J.length) *
         satCountOnVars J
@@ -691,33 +623,38 @@ private theorem sum_satCountOnVars_reassemble {n k cap : ℕ} (hk : 1 ≤ k)
     have hHz_eq : ∀ x : BitString n, Hz.eval x = H.eval ((partialOfFixList n fv z).fill x) :=
       fun x => (hHz_ev x).trans (hMev _)
     let fillFn : BitString n → BitString n := (partialOfFixList n fv z).fill
-    refine card_filter_eq_mul_of_fibers _ _ fillFn (2 ^ fv.length) (fun x hx => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, hHz_eq] at hx ⊢
-      refine ⟨hx, funext fun j => ?_⟩
-      simp only [proj, fillFn, PartialAssignment.fill, partialOfFixList, List.getElem_mem j.isLt,
-        ↓reduceDIte, Option.getD_some, hfv_nd.idxOf_getElem j.val j.isLt]) fun y hy => ?_
-    have hy' := (Finset.mem_filter.1 hy).2
-    have hf : (Finset.univ.filter fun x : BitString n => Hz.eval x = true).filter
-          (fun x => fillFn x = y) =
-        Finset.univ.filter fun x : BitString n => ∀ i ∉ fvSet, x i = y i := by
-      ext x
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, hHz_eq, fvSet]
-      refine ⟨fun ⟨_, hxy⟩ i him => ?_, fun hx => ?_⟩
-      · rw [← hxy]
-        simp [fillFn, partialOfFixList, him]
-      · have hfeq : fillFn x = y := funext fun i => by
-          by_cases him : i.val ∈ fv
-          · simp only [fillFn, PartialAssignment.fill, partialOfFixList, him, ↓reduceDIte,
-              Option.getD_some]
-            have hidx := List.idxOf_lt_length_of_mem him
-            simpa only [proj,
-              show (⟨fv[fv.idxOf i.val]'hidx, hfv_lt _ (List.getElem_mem hidx)⟩ : Fin n) = i from
-                Fin.ext (List.getElem_idxOf hidx)] using (congrFun hy'.2 ⟨_, hidx⟩).symm
-          · simp [fillFn, partialOfFixList, him, hx i him]
-        exact ⟨by change H.eval (fillFn x) = true; rw [hfeq]; exact hy'.1, hfeq⟩
-    rw [hf, card_bitString_agree_off,
-      (congrArg Finset.card (Finset.ext fun i => by simp [fvSet])).trans
-        (card_decodeFinEquiv (e := Equiv.refl (Fin n)) hfv_nd hfv_lt)]
+    rw [Finset.card_eq_sum_card_fiberwise (f := fillFn)
+        (t := Finset.univ.filter fun y : BitString n => H.eval y = true ∧ proj y = z) fun x hx => by
+          simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, hHz_eq] at hx ⊢
+          refine ⟨hx, funext fun j => ?_⟩
+          simp only [proj, fillFn, PartialAssignment.fill, partialOfFixList,
+            List.getElem_mem j.isLt, ↓reduceDIte, Option.getD_some,
+            hfv_nd.idxOf_getElem j.val j.isLt]]
+    have hfib : ∀ y ∈ Finset.univ.filter (fun y : BitString n => H.eval y = true ∧ proj y = z),
+        ((Finset.univ.filter fun x : BitString n => Hz.eval x = true).filter
+          fun x => fillFn x = y).card = 2 ^ fv.length := fun y hy => by
+      have hy' := (Finset.mem_filter.1 hy).2
+      have hf : (Finset.univ.filter fun x : BitString n => Hz.eval x = true).filter
+            (fun x => fillFn x = y) =
+          Finset.univ.filter fun x : BitString n => ∀ i ∉ fvSet, x i = y i := by
+        ext x
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, hHz_eq, fvSet, mem_decodeFinEquiv,
+          Equiv.refl_apply]
+        refine ⟨fun ⟨_, hxy⟩ i him => ?_, fun hx => ?_⟩
+        · rw [← hxy]
+          simp [fillFn, partialOfFixList, him]
+        · have hfeq : fillFn x = y := funext fun i => by
+            by_cases him : i.val ∈ fv
+            · simp only [fillFn, PartialAssignment.fill, partialOfFixList, him, ↓reduceDIte,
+                Option.getD_some]
+              have hidx := List.idxOf_lt_length_of_mem him
+              simpa only [proj,
+                show (⟨fv[fv.idxOf i.val]'hidx, hfv_lt _ (List.getElem_mem hidx)⟩ : Fin n) = i from
+                  Fin.ext (List.getElem_idxOf hidx)] using (congrFun hy'.2 ⟨_, hidx⟩).symm
+            · simp [fillFn, partialOfFixList, him, hx i him]
+          exact ⟨by change H.eval (fillFn x) = true; rw [hfeq]; exact hy'.1, hfeq⟩
+      rw [hf, card_filter_forall_notMem_eq, card_decodeFinEquiv hfv_nd hfv_lt]
+    rw [Finset.sum_congr rfl hfib, Finset.sum_const, smul_eq_mul, Nat.mul_comm]
   have hsum_eq :
       2 ^ (n - J.length) *
         ∑ z : BitString fv.length,
@@ -781,6 +718,47 @@ private theorem two_pow_eShrink_bounds {q a : ℕ} (hq : 1 ≤ q) (ha : 1 ≤ a)
   · rw [← Real.rpow_natCast 2, ← Real.rpow_natCast 2 a, ← Real.rpow_mul (by norm_num)]
     exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
 
+private theorem one_le_of_hastad_bound {q C_nat n : ℕ} (hn : 1 ≤ n)
+    (hC : ∀ G : DMFormula n,
+      ∑ ρ : PartialAssignment (Fin n),
+          rpWeight (1 / (2 ^ talA n : ℝ)) ρ * (Boolean.formulaSize (G.eval ∘ ρ.fill) : ℝ) ≤
+        ((C_nat : ℝ) / 2 - 1 / 2) * (1 / (2 ^ talA n : ℝ)) ^ ((2 : ℝ) - 1 / (2 * q : ℝ)) *
+          (G.leafSize : ℝ) + 3) :
+    1 ≤ C_nat := by
+  by_contra h0
+  have hC0 : C_nat = 0 := by omega
+  subst hC0
+  set p : ℝ := 1 / (2 ^ talA n : ℝ)
+  have hp0 : 0 < p := by positivity
+  have hp1 : p ≤ 1 := (div_le_one (by positivity)).2 (by exact_mod_cast Nat.one_le_two_pow)
+  set c : ℝ := p ^ ((2 : ℝ) - 1 / (2 * q : ℝ))
+  have hc_pos : 0 < c := Real.rpow_pos_of_pos hp0 _
+  have hex : ∀ k : ℕ, ∃ G : DMFormula n, G.leafSize = k := fun k => by
+    induction k with
+    | zero => exact ⟨.const false, rfl⟩
+    | succ k ih =>
+      obtain ⟨G, hG⟩ := ih
+      exact ⟨.and (.lit ⟨0, hn⟩ false) G, by simp [hG, Nat.add_comm]⟩
+  obtain ⟨k, hk⟩ := exists_nat_gt (6 / c)
+  obtain ⟨G, hG⟩ := hex k
+  have h1 := hC G
+  have hnn : 0 ≤ ∑ ρ : PartialAssignment (Fin n),
+      rpWeight p ρ * (Boolean.formulaSize (G.eval ∘ ρ.fill) : ℝ) :=
+    Finset.sum_nonneg fun ρ _ => mul_nonneg (rpWeight_nonneg hp0.le hp1 ρ) (Nat.cast_nonneg _)
+  have hck : 6 < c * (k : ℝ) := by rwa [div_lt_iff₀ hc_pos, mul_comm] at hk
+  simp only [Nat.cast_zero, zero_div, zero_sub, hG] at h1
+  linarith
+
+private theorem nnfDecomp_leaves_sum_leafSize_le {n k : ℕ} (hk : 1 ≤ k) (H : DMFormula n) :
+    ((nnfDecomp k H).leaves.map DMFormula.leafSize).sum ≤ 2 * H.leafSize := by
+  calc ((nnfDecomp k H).leaves.map DMFormula.leafSize).sum
+      = ((nnfDecomp k H).leaves.map fun G => ∑ i : Fin n, G.occ i).sum := by
+          simp only [DMFormula.sum_occ_eq_leafSize]
+    _ = ∑ i : Fin n, ((nnfDecomp k H).leaves.map (DMFormula.occ i)).sum :=
+          (Finset.sum_list_sum_comm Finset.univ (nnfDecomp k H).leaves DMFormula.occ).symm
+    _ ≤ ∑ i : Fin n, 2 * H.occ i := Finset.sum_le_sum fun i _ => (nnfDecomp_spec hk H).2.2.2 i
+    _ = 2 * H.leafSize := by rw [← Finset.mul_sum, DMFormula.sum_occ_eq_leafSize]
+
 /-- Expected post-restriction formula size across `nnfDecomp (talK n) H'` is strictly less than
 `bX / 3` under Håstad shrinkage `hC` and the bound `9 / talK n ≤ p ^ (2 - 1 / (2 * q))`. -/
 private theorem nnfDecomp_expect_formulaSize_lt {q C_nat n lCur : ℕ} (hq : 1 ≤ q) (hC1 : 1 ≤ C_nat)
@@ -802,44 +780,36 @@ private theorem nnfDecomp_expect_formulaSize_lt {q C_nat n lCur : ℕ} (hq : 1 �
   intro a eShrink bX
   have hk1 : 1 ≤ talK n := le_max_left _ _
   have ha1 : 1 ≤ a := le_max_left _ _
-  obtain ⟨_, _, hK_le, hvar_le⟩ := nnfDecomp_spec hk1 H'
   set M := nnfDecomp (talK n) H'
   set p_pow : ℝ := (1 / (2 ^ a : ℝ)) ^ ((2 : ℝ) - 1 / (2 * q : ℝ))
-  have hsum_leaf : (M.leaves.map DMFormula.leafSize).sum ≤ 2 * lCur := by
-    calc (M.leaves.map DMFormula.leafSize).sum
-        = (M.leaves.map fun G => ∑ i : Fin n, G.occ i).sum := by
-            simp only [DMFormula.sum_occ_eq_leafSize]
-      _ = ∑ i : Fin n, (M.leaves.map (DMFormula.occ i)).sum :=
-            (Finset.sum_list_sum_comm Finset.univ M.leaves DMFormula.occ).symm
-      _ ≤ ∑ i : Fin n, 2 * H'.occ i := Finset.sum_le_sum fun i _ => hvar_le i
-      _ = 2 * H'.leafSize := by rw [← Finset.mul_sum, DMFormula.sum_occ_eq_leafSize]
-      _ ≤ 2 * lCur := Nat.mul_le_mul_left 2 hH'L
+  have hsum_leaf : (M.leaves.map DMFormula.leafSize).sum ≤ 2 * lCur :=
+    (nnfDecomp_leaves_sum_leafSize_le hk1 H').trans (Nat.mul_le_mul_left 2 hH'L)
   have hsum_le : (M.leaves.map fun G => ∑ ρ : PartialAssignment (Fin n),
         rpWeight (1 / (2 ^ a : ℝ)) ρ * (Boolean.formulaSize (G.eval ∘ ρ.fill) : ℝ)).sum ≤
       ((C_nat : ℝ) / 2 - 1 / 2) * p_pow * (2 * (lCur : ℝ)) + 3 * (M.leaves.length : ℝ) := by
-    have h1 : ∀ l : List (DMFormula n),
-        (l.map fun G => ∑ ρ : PartialAssignment (Fin n),
-          rpWeight (1 / (2 ^ a : ℝ)) ρ * (Boolean.formulaSize (G.eval ∘ ρ.fill) : ℝ)).sum ≤
-        ((C_nat : ℝ) / 2 - 1 / 2) * p_pow * ((l.map DMFormula.leafSize).sum : ℝ) +
-          3 * (l.length : ℝ) := fun l => by
-      induction l with
-      | nil => simp
-      | cons G Gs ih =>
-        simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one]
-        linarith [hC G]
-    have hnn : 0 ≤ ((C_nat : ℝ) / 2 - 1 / 2) * p_pow :=
-      mul_nonneg (by cast_linarith) (Real.rpow_nonneg (by positivity) _)
-    exact (h1 M.leaves).trans <| add_le_add
-      (mul_le_mul_of_nonneg_left
-        (by exact_mod_cast hsum_leaf : ((M.leaves.map DMFormula.leafSize).sum : ℝ) ≤ 2 * (lCur : ℝ))
-        hnn) le_rfl
-  have hK_r : 3 * (M.leaves.length : ℝ) ≤ 9 / (talK n : ℝ) * (lCur : ℝ) + 3 := by
+    calc (M.leaves.map fun G => ∑ ρ : PartialAssignment (Fin n),
+            rpWeight (1 / (2 ^ a : ℝ)) ρ * (Boolean.formulaSize (G.eval ∘ ρ.fill) : ℝ)).sum
+        ≤ (M.leaves.map fun G => ((C_nat : ℝ) / 2 - 1 / 2) * p_pow * (G.leafSize : ℝ) + 3).sum :=
+            List.Forall₂.sum_le_sum (List.forall₂_iff_get.2 ⟨by simp, fun i h1 _ => by
+              simpa using hC (M.leaves[i]'(by simpa using h1))⟩)
+      _ = ((C_nat : ℝ) / 2 - 1 / 2) * p_pow * ((M.leaves.map DMFormula.leafSize).sum : ℝ) +
+            3 * (M.leaves.length : ℝ) := by
+            rw [List.sum_map_add, Nat.cast_list_sum, List.map_map, List.sum_map_mul_left,
+              List.map_const', List.sum_replicate, nsmul_eq_mul]
+            simp only [Function.comp_def]
+            ring
+      _ ≤ ((C_nat : ℝ) / 2 - 1 / 2) * p_pow * (2 * (lCur : ℝ)) + 3 * (M.leaves.length : ℝ) := by
+            gcongr
+            · exact mul_nonneg (by cast_linarith) (Real.rpow_nonneg (by positivity) _)
+            · exact_mod_cast hsum_leaf
+  have hK_r : 3 * (M.leaves.length : ℝ) ≤ p_pow * (lCur : ℝ) + 3 := by
     have hKr : (talK n : ℝ) * (M.leaves.length : ℝ) ≤ 3 * (lCur : ℝ) + (talK n : ℝ) := by
-      exact_mod_cast hK_le.trans (by omega)
-    rw [show 9 / (talK n : ℝ) * (lCur : ℝ) + 3 =
-      (9 * (lCur : ℝ) + 3 * (talK n : ℝ)) / (talK n : ℝ) by field_simp]
-    exact (le_div_iff₀ (by positivity)).2 (by linarith)
-  have h9k_l : 9 / (talK n : ℝ) * (lCur : ℝ) ≤ p_pow * (lCur : ℝ) := by gcongr
+      exact_mod_cast (nnfDecomp_spec hk1 H').2.2.1.trans (by omega)
+    have h9 : 3 * (M.leaves.length : ℝ) ≤ 9 / (talK n : ℝ) * (lCur : ℝ) + 3 := by
+      rw [show 9 / (talK n : ℝ) * (lCur : ℝ) + 3 =
+        (9 * (lCur : ℝ) + 3 * (talK n : ℝ)) / (talK n : ℝ) by field_simp]
+      exact (le_div_iff₀ (by positivity)).2 (by linarith)
+    exact h9.trans (by gcongr)
   have hdiv_lt : (3 * C_nat * lCur : ℝ) / (2 ^ eShrink : ℝ) <
       ((3 * C_nat * lCur) / 2 ^ eShrink : ℕ) + 1 :=
     (div_lt_iff₀ (by positivity)).2 <| by
@@ -848,35 +818,18 @@ private theorem nnfDecomp_expect_formulaSize_lt {q C_nat n lCur : ℕ} (hq : 1 �
     dsimp only [p_pow]
     rw [one_div (2 ^ a : ℝ), Real.inv_rpow (by positivity), one_div (2 ^ eShrink : ℝ)]
     exact inv_anti₀ (by positivity) (two_pow_eShrink_bounds hq ha1).2
-  have hp_mul : 3 * (C_nat : ℝ) * p_pow * (lCur : ℝ) ≤
+  have hp_mul : 2 * ((C_nat : ℝ) * p_pow * (lCur : ℝ)) ≤
       (3 * C_nat * lCur : ℝ) / (2 ^ eShrink : ℝ) :=
-    calc 3 * (C_nat : ℝ) * p_pow * (lCur : ℝ)
-        ≤ 3 * (C_nat : ℝ) * (1 / (2 ^ eShrink : ℝ)) * (lCur : ℝ) := by gcongr
+    calc 2 * ((C_nat : ℝ) * p_pow * (lCur : ℝ))
+        ≤ 3 * (C_nat : ℝ) * (1 / (2 ^ eShrink : ℝ)) * (lCur : ℝ) := by
+          have : 0 ≤ (C_nat : ℝ) * p_pow * (lCur : ℝ) := by positivity
+          calc 2 * ((C_nat : ℝ) * p_pow * (lCur : ℝ))
+              ≤ 3 * (C_nat : ℝ) * p_pow * (lCur : ℝ) := by linarith
+            _ ≤ 3 * (C_nat : ℝ) * (1 / (2 ^ eShrink : ℝ)) * (lCur : ℝ) := by gcongr
       _ = (3 * C_nat * lCur : ℝ) / (2 ^ eShrink : ℝ) := by ring
   have hbX_cast : (bX : ℝ) = ((3 * C_nat * lCur) / 2 ^ eShrink : ℕ) + 16 := by
-    dsimp only [bX]
-    push_cast
-    rfl
-  have hcp_nn : 0 ≤ (C_nat : ℝ) * p_pow * (lCur : ℝ) := by positivity
-  have h2_eq : 2 * (((C_nat : ℝ) / 2 - 1 / 2) * p_pow * (2 * (lCur : ℝ)) + p_pow * (lCur : ℝ) + 3) =
-      2 * ((C_nat : ℝ) * p_pow * (lCur : ℝ)) + 6 := by ring
+    dsimp only [bX]; push_cast; rfl
   linarith
-
-private theorem list_sum_filter_le_add_gt {α : Type} (l : List α) (w v : α → ℕ) (b : ℕ) :
-    ((l.filter fun a => decide (v a ≤ b)).map w).sum +
-    ((l.filter fun a => decide (b < v a)).map w).sum = (l.map w).sum := by
-  induction l with
-  | nil => rfl
-  | cons a xs ih =>
-    by_cases h : v a ≤ b
-    · have hgt : ¬(b < v a) := by omega
-      simp only [List.filter_cons, h, hgt, decide_true, decide_false, Bool.false_eq_true,
-        ↓reduceIte, List.map_cons, List.sum_cons]
-      omega
-    · have hgt : b < v a := by omega
-      simp only [List.filter_cons, h, hgt, decide_true, decide_false, Bool.false_eq_true,
-        ↓reduceIte, List.map_cons, List.sum_cons]
-      omega
 
 private theorem card_bad_zero_of_deg_mul_leaf_zero {n k dMax lCur : ℕ} (hk : 1 ≤ k)
     {H' : DMFormula n} {vL fv : List ℕ}
@@ -903,16 +856,9 @@ private theorem card_bad_zero_of_deg_mul_leaf_zero {n k dMax lCur : ℕ} (hk : 1
       Boolean.formulaSize (G.eval ∘ (partialOfFixList n fv z).fill)).sum = 0 := by
     refine List.sum_eq_zero_iff.2 fun x hx => ?_
     obtain ⟨G, hG, rfl⟩ := List.mem_map.1 hx
-    have hG0 : G.leafSize = 0 := by
-      rw [← DMFormula.sum_occ_eq_leafSize]
-      refine Finset.sum_eq_zero fun i _ => ?_
-      have h1 : G.occ i ≤ ((nnfDecomp k H').leaves.map (DMFormula.occ i)).sum :=
-        List.le_sum_of_mem (List.mem_map.2 ⟨G, hG, rfl⟩)
-      have h2 := (nnfDecomp_spec hk H').2.2.2 i
-      have h4 := Finset.single_le_sum (f := fun j => H'.occ j)
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
-      rw [DMFormula.sum_occ_eq_leafSize, hH'0] at h4
-      omega
+    have hG0 : G.leafSize = 0 := Nat.le_zero.1 <|
+      (List.le_sum_of_mem (List.mem_map.2 ⟨G, hG, rfl⟩)).trans
+        ((nnfDecomp_leaves_sum_leafSize_le hk H').trans (by omega))
     exact Nat.le_zero.1 <|
       (formulaSize_comp_fill_le G.eval _).trans ((formulaSize_eval_le_dm G).trans hG0.le)
   rw [hsum0]
@@ -1000,18 +946,14 @@ private theorem decompAndChoose_fixBranch_reassemble_spec {q C_nat n n' lCur dMa
       hfv_nd hJ_disj hJ_or
   · dsimp only [out]
     rw [hdec_eq, ← hfv_fCnt, List.length_filter_eq_sum, List.map_map,
-      show ((fixBranchPass^[fv.length] [⟨macroTreeToTokens M, J, fv, []⟩]).map
-          ((fun x : FormulaNode => if decide (lNext < leafCountToks x.toks) = true then 1 else 0) ∘
-            fun p : FixNode => (⟨p.freeVars,
-              reassembleMacroTree (2 * talK n) table p.rho p.macroToks⟩ : FormulaNode))).sum =
-        ((fixBranchPass^[fv.length] [⟨macroTreeToTokens M, J, fv, []⟩]).map fun p =>
-          if lNext < leafCountToks
-            (reassembleMacroTree (2 * talK n) table p.rho (macroTreeToTokens M))
-          then 1 else 0).sum from congrArg List.sum <| List.map_congr_left fun p hp => by
-            obtain ⟨z, rfl⟩ := hfb_mem p hp
-            simp only [Function.comp_apply, decide_eq_true_eq],
-      hfb_sum (fun acc => if lNext < leafCountToks
-        (reassembleMacroTree (2 * talK n) table acc (macroTreeToTokens M)) then 1 else 0)]
+      List.map_congr_left (g := fun p : FixNode =>
+        if lNext < leafCountToks
+          (reassembleMacroTree (2 * talK n) table p.rho (macroTreeToTokens M))
+        then 1 else 0) fun p hp => by
+          obtain ⟨z, rfl⟩ := hfb_mem p hp
+          simp only [Function.comp_apply, decide_eq_true_eq],
+      hfb_sum fun acc => if lNext < leafCountToks
+        (reassembleMacroTree (2 * talK n) table acc (macroTreeToTokens M)) then 1 else 0]
     have hrev_bad : ∑ z : BitString fv.length,
         (if lNext < leafCountToks (reassembleMacroTree (2 * talK n) table
           ((assocOfFixList fv (List.ofFn z)).reverse ++ []) (macroTreeToTokens M)) then 1 else 0) ≤
@@ -1034,6 +976,71 @@ private theorem decompAndChoose_fixBranch_reassemble_spec {q C_nat n n' lCur dMa
       rw [show (lNext : ℝ) - (bX : ℝ) = (bX : ℝ) by dsimp only [lNext]; push_cast; ring] at hmc'
       exact hmc'.trans_eq (by rw [hfv_fCnt])
 
+/-- Semantic specification of Stage A (`heavyStage`): branching on `nCur / 10` heavy variables
+multiplies active nodes by `2 ^ (nCur / 10)`, preserves total `#SAT`, and bounds remaining
+variable degrees by `10 * lCur / nCur`. -/
+private theorem heavyStage_spec {n nCur lCur : ℕ} {goodNodes : List FormulaNode}
+    (hgood : ∀ nd ∈ goodNodes, GoodNodeInv n nCur lCur nd) :
+    let hCnt := nCur / 10
+    let n' := nCur - hCnt
+    let dMax := 10 * lCur / nCur
+    let lightNodes := heavyStage ⟨hCnt, dMax, goodNodes⟩
+    lightNodes.length = goodNodes.length * 2 ^ hCnt ∧
+    (∀ ln ∈ lightNodes, ∃ (H' : DMFormula n) (hlt' : ∀ u ∈ ln.vars, u < n),
+      ln.vars.length = n' ∧ ln.vars.Nodup ∧ ln.toks = nnfToTokens H' ∧
+      H'.leafSize ≤ lCur ∧ (∀ i : Fin n, H'.occ i ≠ 0 → i.val ∈ ln.vars) ∧
+      ∀ j : Fin ln.vars.length,
+        H'.occ ⟨ln.vars[j.val], hlt' _ (List.getElem_mem j.isLt)⟩ ≤ dMax) ∧
+    (lightNodes.map fun p => satCountOnVars p.vars p.toks).sum =
+      (goodNodes.map fun p => satCountOnVars p.vars p.toks).sum := by
+  intro hCnt n' dMax lightNodes
+  have hlight_eq : lightNodes = goodNodes.flatMap fun nd =>
+      (heavyBranchPass^[hCnt] [splitHeavyNode hCnt dMax nd]).map fun p =>
+        ⟨p.lightVars, p.toks⟩ := by
+    dsimp only [lightNodes, heavyStage]
+    rw [iterate_flatMap_eq heavyBranchPass heavyBranchStep (fun _ => rfl), List.flatMap_map,
+      List.map_flatMap]
+  have hnode : ∀ nd ∈ goodNodes,
+      let lns := (heavyBranchPass^[hCnt] [splitHeavyNode hCnt dMax nd]).map fun p =>
+        (⟨p.lightVars, p.toks⟩ : FormulaNode)
+      lns.length = 2 ^ hCnt ∧
+      (∀ ln ∈ lns, ∃ (H' : DMFormula n) (hlt' : ∀ u ∈ ln.vars, u < n), ln.vars.length = n' ∧
+        ln.vars.Nodup ∧ ln.toks = nnfToTokens H' ∧ H'.leafSize ≤ lCur ∧
+        (∀ i : Fin n, H'.occ i ≠ 0 → i.val ∈ ln.vars) ∧
+        ∀ j : Fin ln.vars.length,
+          H'.occ ⟨ln.vars[j.val], hlt' _ (List.getElem_mem j.isLt)⟩ ≤ dMax) ∧
+      (lns.map fun p => satCountOnVars p.vars p.toks).sum = satCountOnVars nd.vars nd.toks := by
+    intro nd hnd
+    obtain ⟨hh_len, hvL_len, hh_nd, hvL_nd, hdisj, hor, hdeg_vL⟩ :=
+      splitHeavyNode_spec (hgood nd hnd)
+    obtain ⟨H, htok, hcf, hHL, hlen, hnd_v, hlt, hvars⟩ := hgood nd hnd
+    set sp := splitHeavyNode hCnt dMax nd
+    have hhv_nd := List.nodup_append.2 ⟨hh_nd, hvL_nd, fun u hu w hw h => hdisj u hu (h ▸ hw)⟩
+    have hhv_lt : ∀ u ∈ sp.heavyVars ++ sp.lightVars, u < n :=
+      fun u hu => hlt u ((hor u).1 (List.mem_append.1 hu))
+    have hhv_vars : ∀ i : Fin n, H.occ i ≠ 0 → i.val ∈ sp.heavyVars ++ sp.lightVars :=
+      fun i hi => List.mem_append.2 ((hor i.val).2 (hvars i hi))
+    obtain ⟨hhb_len, hhb_mem, hhb_sum⟩ :=
+      heavyBranchPass_spec sp.heavyVars sp.lightVars H hcf hhv_nd hhv_lt hhv_vars
+    rw [show sp = ⟨sp.heavyVars, sp.lightVars, nnfToTokens H⟩ from htok ▸ rfl,
+      show hCnt = sp.heavyVars.length from hh_len.symm]
+    refine ⟨by rw [List.length_map, hhb_len], fun ln hln => ?_, ?_⟩
+    · obtain ⟨q, hq', rfl⟩ := List.mem_map.1 hln
+      obtain ⟨_, hq2, H', h1, _, h3, h4, h5⟩ := hhb_mem q hq'
+      refine ⟨H', fun u hu => hlt u ((hor u).1 (Or.inr (hq2 ▸ hu))), hq2 ▸ hvL_len, hq2 ▸ hvL_nd,
+        h1, h3.trans hHL, fun i hi => hq2 ▸ h5 i hi, fun j => ?_⟩
+      have hjv : q.lightVars[j.val] ∈ sp.lightVars := hq2 ▸ List.getElem_mem j.isLt
+      exact (h4 ⟨q.lightVars[j.val], hlt _ ((hor _).1 (Or.inr hjv))⟩).trans
+        (varDegToks_nnfToTokens ⟨q.lightVars[j.val], _⟩ H ▸ htok ▸ hdeg_vL _ hjv)
+    · rw [List.map_map]
+      exact hhb_sum.trans (htok ▸ satCountOnVars_congr_set H hhv_nd hnd_v hhv_lt hlt
+        ((List.length_append ..).trans (by omega)) hhv_vars hvars)
+  refine ⟨hlight_eq ▸ List.length_flatMap_of_forall_length_eq fun nd hnd => (hnode nd hnd).1,
+    fun ln hln => ?_, ?_⟩
+  · obtain ⟨nd, hnd, hln'⟩ := List.mem_flatMap.1 (hlight_eq ▸ hln)
+    exact (hnode nd hnd).2.1 ln hln'
+  · rw [hlight_eq, List.sum_map_flatMap, List.map_congr_left fun nd hnd => (hnode nd hnd).2.2]
+
 private theorem roundStopFlag_eq_false_iff {q : ℕ} {h : RoundHdr} :
     roundStopFlag q h = false ↔
       8 * 2 ^ talA h.env.n * talStop q h.env.n ≤ h.nCur ∧ 20 ≤ h.nCur := by
@@ -1041,7 +1048,7 @@ private theorem roundStopFlag_eq_false_iff {q : ℕ} {h : RoundHdr} :
 
 /-- Full single-round correctness, `GoodNodeInv` preservation, and bad-node tail bound for
 `shrinkRound`. -/
-theorem shrinkRound_spec {q C_nat n nCur lCur : ℕ} (hq : 1 ≤ q) (hC1 : 1 ≤ C_nat)
+theorem shrinkRound_spec {q C_nat n nCur lCur : ℕ} (hq : 1 ≤ q)
     (hcap : (2 * (2 * talK n) + 5) ^ (2 * (2 * talK n) + 1) ≤ n + 64)
     (hC : ∀ G : DMFormula n,
       ∑ ρ : PartialAssignment (Fin n),
@@ -1077,48 +1084,26 @@ theorem shrinkRound_spec {q C_nat n nCur lCur : ℕ} (hq : 1 ≤ q) (hC1 : 1 ≤
   set fCnt := n' - mLo
   have hfl : roundStopFlag q (roundHdr st) = false := roundStopFlag_eq_false_iff.2
     ⟨(by omega : 8 * 2 ^ talA n * talStop q n ≤ nCur), (by omega : 20 ≤ nCur)⟩
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · have hnil : goodNodes = [] := List.eq_nil_iff_forall_not_mem.2 fun nd hnd => by
+      obtain ⟨_, _, _, _, hlen, _, hlt, _⟩ := hgood nd hnd
+      cases hv : nd.vars with
+      | nil => simp [hv] at hlen; omega
+      | cons u _ => exact Nat.not_lt_zero u (hlt u (hv ▸ List.mem_cons_self ..))
+    subst hnil
+    have hreass0 : roundReassembled q C_nat st = [] := by
+      dsimp only [roundReassembled, fixStage, heavyStage, st]
+      rw [List.map_nil, iterate_flatMap_eq heavyBranchPass heavyBranchStep (fun _ => rfl),
+        List.flatMap_nil, List.map_nil, List.map_nil,
+        iterate_flatMap_eq fixBranchPass fixBranchStep (fun _ => rfl),
+        List.flatMap_nil, List.map_nil]
+    have hbf0 : bruteForceWeighted mLo [] = 0 := by rw [bruteForceWeighted_eq mLo [] (by simp)]; rfl
+    simp [st', shrinkRound, shrinkRoundElse, badNext, roundBadNext, hfl, hreass0, hbf0,
+      mLo, lNext, bX, st, table]
+  have hC1 : 1 ≤ C_nat := one_le_of_hastad_bound hn hC
   set lightNodes := heavyStage ⟨hCnt, dMax, goodNodes⟩
   set reassembled := roundReassembled q C_nat st
-  have hlight_eq : lightNodes = goodNodes.flatMap fun nd =>
-    (heavyBranchPass^[hCnt] [splitHeavyNode hCnt dMax nd]).map fun p => ⟨p.lightVars, p.toks⟩ := by
-    dsimp only [lightNodes, heavyStage]
-    rw [iterate_flatMap_eq heavyBranchPass heavyBranchStep (fun _ => rfl), List.flatMap_map,
-      List.map_flatMap]
-  have hlight_node : ∀ nd ∈ goodNodes,
-      let lns := (heavyBranchPass^[hCnt] [splitHeavyNode hCnt dMax nd]).map fun p =>
-        (⟨p.lightVars, p.toks⟩ : FormulaNode)
-      lns.length = 2 ^ hCnt ∧
-      (∀ ln ∈ lns, ∃ (H' : DMFormula n) (hlt' : ∀ u ∈ ln.vars, u < n), ln.vars.length = n' ∧
-        ln.vars.Nodup ∧ ln.toks = nnfToTokens H' ∧ H'.leafSize ≤ lCur ∧
-        (∀ i : Fin n, H'.occ i ≠ 0 → i.val ∈ ln.vars) ∧
-        ∀ j : Fin ln.vars.length,
-          H'.occ ⟨ln.vars[j.val], hlt' _ (List.getElem_mem j.isLt)⟩ ≤ dMax) ∧
-      (lns.map fun p => satCountOnVars p.vars p.toks).sum = satCountOnVars nd.vars nd.toks :=
-    fun nd hnd => by
-      obtain ⟨hh_len, hvL_len, hh_nd, hvL_nd, hdisj, hor, hdeg_vL⟩ :=
-        splitHeavyNode_spec (hgood nd hnd)
-      obtain ⟨H, htok, hcf, hHL, hlen, hnd_v, hlt, hvars⟩ := hgood nd hnd
-      set sp := splitHeavyNode hCnt dMax nd
-      have hhv_nd := List.nodup_append.2 ⟨hh_nd, hvL_nd, fun u hu w hw h => hdisj u hu (h ▸ hw)⟩
-      have hhv_lt : ∀ u ∈ sp.heavyVars ++ sp.lightVars, u < n :=
-        fun u hu => hlt u ((hor u).1 (List.mem_append.1 hu))
-      have hhv_vars : ∀ i : Fin n, H.occ i ≠ 0 → i.val ∈ sp.heavyVars ++ sp.lightVars :=
-        fun i hi => List.mem_append.2 ((hor i.val).2 (hvars i hi))
-      obtain ⟨hhb_len, hhb_mem, hhb_sum⟩ :=
-        heavyBranchPass_spec sp.heavyVars sp.lightVars H hcf hhv_nd hhv_lt hhv_vars
-      rw [show sp = ⟨sp.heavyVars, sp.lightVars, nnfToTokens H⟩ from htok ▸ rfl,
-        show hCnt = sp.heavyVars.length from hh_len.symm]
-      refine ⟨by rw [List.length_map, hhb_len], fun ln hln => ?_, ?_⟩
-      · obtain ⟨q, hq', rfl⟩ := List.mem_map.1 hln
-        obtain ⟨_, hq2, H', h1, _, h3, h4, h5⟩ := hhb_mem q hq'
-        refine ⟨H', fun u hu => hlt u ((hor u).1 (Or.inr (hq2 ▸ hu))), hq2 ▸ hvL_len, hq2 ▸ hvL_nd,
-          h1, h3.trans hHL, fun i hi => hq2 ▸ h5 i hi, fun j => ?_⟩
-        have hjv : q.lightVars[j.val] ∈ sp.lightVars := hq2 ▸ List.getElem_mem j.isLt
-        exact (h4 ⟨q.lightVars[j.val], hlt _ ((hor _).1 (Or.inr hjv))⟩).trans
-          (varDegToks_nnfToTokens ⟨q.lightVars[j.val], _⟩ H ▸ htok ▸ hdeg_vL _ hjv)
-      · rw [List.map_map]
-        exact hhb_sum.trans (htok ▸ satCountOnVars_congr_set H hhv_nd hnd_v hhv_lt hlt
-          ((List.length_append ..).trans (by omega)) hhv_vars hvars)
+  obtain ⟨hlight_len, hlight_mem, hlight_sum⟩ := heavyStage_spec hgood
   have hreass_eq : reassembled = lightNodes.flatMap fun ln =>
       (fixBranchPass^[fCnt] [decompAndChoose n table bX mLo ln]).map fun p =>
         ⟨p.freeVars, reassembleMacroTree (2 * talK n) table p.rho p.macroToks⟩ := by
@@ -1127,12 +1112,9 @@ theorem shrinkRound_spec {q C_nat n nCur lCur : ℕ} (hq : 1 ≤ q) (hC1 : 1 ≤
     rw [iterate_flatMap_eq fixBranchPass fixBranchStep (fun _ => rfl), List.flatMap_map,
       List.map_flatMap]
   have hln_spec := fun ln (hln : ln ∈ lightNodes) =>
-    let ⟨nd, hnd, hln'⟩ := List.mem_flatMap.1 (hlight_eq ▸ hln)
-    let ⟨H', hlt', hlen', hnd', htok', hL', hvars', hdeg'⟩ := (hlight_node nd hnd).2.1 ln hln'
+    let ⟨H', hlt', hlen', hnd', htok', hL', hvars', hdeg'⟩ := hlight_mem ln hln
     decompAndChoose_fixBranch_reassemble_spec hq hC1 hcap hC h9k hbinom hlen' hnd' hlt'
       rfl htok' hL' hvars' hdeg'
-  have hlight_len : lightNodes.length = goodNodes.length * 2 ^ hCnt :=
-    hlight_eq ▸ List.length_flatMap_of_forall_length_eq fun nd hnd => (hlight_node nd hnd).1
   have hpow_tot : 2 ^ hCnt * 2 ^ fCnt = 2 ^ (nCur - mLo) := by
     have : mLo ≤ n' := Nat.div_le_self _ _
     rw [← pow_add, show hCnt + fCnt = nCur - mLo by omega]
@@ -1154,12 +1136,18 @@ theorem shrinkRound_spec {q C_nat n nCur lCur : ℕ} (hq : 1 ≤ q) (hC1 : 1 ≤
     have hreass_sum : (reassembled.map fun p => satCountOnVars p.vars p.toks).sum =
         (goodNodes.map fun p => satCountOnVars p.vars p.toks).sum := by
       rw [hreass_eq, List.sum_map_flatMap]
-      trans (lightNodes.map fun ln => satCountOnVars ln.vars ln.toks).sum
-      · exact congrArg List.sum (List.map_congr_left fun ln hln => (hln_spec ln hln).2.2.1)
-      · rw [hlight_eq, List.sum_map_flatMap,
-          List.map_congr_left fun nd hnd => (hlight_node nd hnd).2.2]
-    have := list_sum_filter_le_add_gt reassembled
-      (fun p => satCountOnVars p.vars p.toks) (fun p => leafCountToks p.toks) lNext
+      exact (congrArg List.sum (List.map_congr_left fun ln hln => (hln_spec ln hln).2.2.1)).trans
+        hlight_sum
+    have hsplit : ((reassembled.filter fun p => decide (leafCountToks p.toks ≤ lNext)).map
+          fun p => satCountOnVars p.vars p.toks).sum +
+        ((reassembled.filter fun p => decide (lNext < leafCountToks p.toks)).map
+          fun p => satCountOnVars p.vars p.toks).sum =
+        (reassembled.map fun p => satCountOnVars p.vars p.toks).sum := by
+      rw [List.sum_map_filter, List.sum_map_filter, ← List.sum_map_add]
+      exact congrArg List.sum <| List.map_congr_left fun p _ => by
+        by_cases h : leafCountToks p.toks ≤ lNext
+        · simp [h, show ¬(lNext < leafCountToks p.toks) by omega]
+        · simp [h, show lNext < leafCountToks p.toks by omega]
     omega
   · obtain ⟨ln, hln, hqln⟩ := List.mem_flatMap.1 (hreass_eq ▸ (List.mem_filter.1 hq').1)
     exact (hln_spec ln hln).2.1 q hqln |>.2 (of_decide_eq_true (List.mem_filter.1 hq').2)
@@ -1231,21 +1219,20 @@ private theorem branchWeightedPass_good_inv {n nT lT : ℕ} :
           satCountOnVars q.vars q.toks) fun q hq => (hstep1 q hq).2.2, hsum]
 
 /-- Exact `#SAT` preservation of `talFinalStage`. -/
-theorem talFinalStage_eq {n nT lT m bKey : ℕ} {stT : RoundState}
-    (hnT : stT.nCur = nT) (hm : m ≤ nT)
-    (hgood : ∀ nd ∈ stT.good, GoodNodeInv n nT lT nd) :
+theorem talFinalStage_eq {n lT m bKey : ℕ} {stT : RoundState}
+    (hm : m ≤ stT.nCur)
+    (hgood : ∀ nd ∈ stT.good, GoodNodeInv n stT.nCur lT nd) :
     talFinalStage m bKey stT =
       stT.bad + (stT.good.map fun p => satCountOnVars p.vars p.toks).sum := by
   unfold talFinalStage talFinalUniq
   dsimp only
-  rw [hnT]
-  set leaves := branchWeightedPass^[nT - m] (stT.good.map fun p => ⟨p.vars, p.toks, 1⟩)
+  set leaves := branchWeightedPass^[stT.nCur - m] (stT.good.map fun p => ⟨p.vars, p.toks, 1⟩)
   set keyed := leaves.map fun q =>
     (toksKey (renameNnfToks q.vars q.toks), renameNnfToks q.vars q.toks)
   set sorted := radixSortLSB bKey keyed
   set uniq := dedupSorted sorted
-  obtain ⟨_, hlv_inv, hlv_sum⟩ := branchWeightedPass_good_inv (n := n) (nT := nT) (lT := lT)
-    (nT - m) (Nat.sub_le _ _) (stT.good.map fun p => ⟨p.vars, p.toks, 1⟩) fun q hq => by
+  obtain ⟨_, hlv_inv, hlv_sum⟩ := branchWeightedPass_good_inv (n := n) (nT := stT.nCur) (lT := lT)
+    (stT.nCur - m) (Nat.sub_le _ _) (stT.good.map fun p => ⟨p.vars, p.toks, 1⟩) fun q hq => by
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq; exact ⟨rfl, hgood p hp⟩
   have hbf : bruteForceWeighted m (uniq.map fun p => ⟨List.range m, p.1, p.2⟩) =
       (uniq.map fun p => p.2 * satCountOnVars (List.range m) p.1).sum := by
@@ -1270,24 +1257,33 @@ theorem talFinalStage_eq {n nT lT m bKey : ℕ} {stT : RoundState}
     hren, hlv_sum, List.map_map]
   rfl
 
+private theorem length_encNnfTok_le_of_valid {b : ℕ} {t : NnfTok}
+    (ht : (t.tag = 0 ∧ t.varIdx < b) ∨ (t.tag = 1 ∧ t.varIdx < b) ∨
+      t = ⟨2, 0⟩ ∨ t = ⟨3, 0⟩ ∨ t = ⟨4, 0⟩ ∨ t = ⟨5, 0⟩) :
+    (encNnfTok t).length ≤ b.size + 11 := by
+  rw [length_encNnfTok]
+  rcases ht with ⟨h, hv⟩ | ⟨h, hv⟩ | rfl | rfl | rfl | rfl
+  · have := Nat.size_le_size hv.le; simp only [h]; omega
+  · have := Nat.size_le_size hv.le; simp only [h]; omega
+  all_goals simp [Nat.size_zero]
+
 /-- Cardinality bound on the deduplicated unique formula list `talFinalUniq`: at most
 `(2 * m + 5) ^ (2 * lT + 1)` distinct formulas of leaf size `≤ lT` on `Fin m`. -/
-theorem talFinalUniq_length_le {n nT lT m bKey : ℕ} {stT : RoundState}
-    (hnT : stT.nCur = nT) (hm : m ≤ nT)
-    (hgood : ∀ nd ∈ stT.good, GoodNodeInv n nT lT nd)
+theorem talFinalUniq_length_le {n lT m bKey : ℕ} {stT : RoundState}
+    (hm : m ≤ stT.nCur)
+    (hgood : ∀ nd ∈ stT.good, GoodNodeInv n stT.nCur lT nd)
     (hbKey : (2 * lT + 1) * (2 * (m.size + 11) + 1) < bKey) :
     (talFinalUniq m bKey stT).length ≤ (2 * m + 5) ^ (2 * lT + 1) := by
   classical
   unfold talFinalUniq
   dsimp only
-  rw [hnT]
-  set leaves := branchWeightedPass^[nT - m] (stT.good.map fun p => ⟨p.vars, p.toks, 1⟩)
+  set leaves := branchWeightedPass^[stT.nCur - m] (stT.good.map fun p => ⟨p.vars, p.toks, 1⟩)
   set ts := leaves.map fun q => renameNnfToks q.vars q.toks
   rw [show (leaves.map fun q => (toksKey (renameNnfToks q.vars q.toks),
       renameNnfToks q.vars q.toks)) = ts.map fun t => (toksKey t, t) by
     simp only [ts, List.map_map, Function.comp_def]]
-  obtain ⟨_, hlv_inv, _⟩ := branchWeightedPass_good_inv (n := n) (nT := nT) (lT := lT)
-    (nT - m) (Nat.sub_le _ _) (stT.good.map fun p => ⟨p.vars, p.toks, 1⟩) fun q hq => by
+  obtain ⟨_, hlv_inv, _⟩ := branchWeightedPass_good_inv (n := n) (nT := stT.nCur) (lT := lT)
+    (stT.nCur - m) (Nat.sub_le _ _) (stT.good.map fun p => ⟨p.vars, p.toks, 1⟩) fun q hq => by
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq
       exact ⟨rfl, hgood p hp⟩
   have hts_valid : ∀ rt ∈ ts, rt.length ≤ 2 * lT + 1 ∧
@@ -1314,12 +1310,8 @@ theorem talFinalUniq_length_le {n nT lT m bKey : ℕ} {stT : RoundState}
       all_goals simp [renameTok]
     have henc_le : (encNnfToks (renameNnfToks q.vars q.toks)).length ≤
         (2 * lT + 1) * (2 * (m.size + 11) + 1) :=
-      (length_encList_le encNnfTok _ (b := m.size + 11) fun t ht => by
-        rw [length_encNnfTok]
-        rcases htok_val t ht with ⟨h0, hv⟩ | ⟨h1, hv⟩ | rfl | rfl | rfl | rfl
-        · have := Nat.size_le_size hv.le; simp only [h0]; omega
-        · have := Nat.size_le_size hv.le; simp only [h1]; omega
-        all_goals simp [Nat.size_zero]).trans (Nat.mul_le_mul_right _ hrt_len)
+      (length_encList_le encNnfTok _ (b := m.size + 11) fun t ht =>
+        length_encNnfTok_le_of_valid (htok_val t ht)).trans (Nat.mul_le_mul_right _ hrt_len)
     exact ⟨hrt_len, htok_val, henc_le.trans_lt hbKey⟩
   set U := (dedupSorted (radixSortLSB bKey (ts.map fun t => (toksKey t, t)))).map Prod.fst
   have hnd : U.Nodup := by
@@ -1340,8 +1332,7 @@ theorem talFinalUniq_length_le {n nT lT m bKey : ℕ} {stT : RoundState}
         (hts_valid t₂ ht₂).2.2 (he1.trans he2.symm)
     · obtain ⟨t₁, _, rfl, he1⟩ := hBm hx
       obtain ⟨t₂, _, rfl, he2⟩ := hBm hy
-      have h1 : toksKey t₁ ≠ toksKey t₂ := fun h => hne (by rw [← he1, ← he2, h])
-      exact ⟨h1, fun h => h1 (congrArg toksKey h)⟩
+      exact fun h => hne (by rw [← he1, ← he2, show t₁ = t₂ from h])
   have hsub : ∀ rt ∈ U, rt ∈ ts := fun rt hrt => by
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hrt
     obtain ⟨kt, hkt, hkt_eq⟩ := List.mem_map.1 (dedupSorted_mem_and_cnt _ p hp).1
@@ -1355,8 +1346,6 @@ theorem talFinalUniq_length_le {n nT lT m bKey : ℕ} {stT : RoundState}
 /-- Bundled large-`n` parameter inequalities ensuring every round of `shrinkRound` satisfies
 Håstad shrinkage, McDiarmid concentration, and final radix-sort deduplication bounds. -/
 structure TalParamsOK (q C_nat n : ℕ) : Prop where
-  hn16 : 16 ≤ n
-  hk16 : 16 ≤ talK n
   hcap : (2 * (2 * talK n) + 5) ^ (2 * (2 * talK n) + 1) ≤ n + 64
   h9k : 9 / (talK n : ℝ) ≤ (1 / (2 ^ talA n : ℝ)) ^ ((2 : ℝ) - 1 / (2 * q : ℝ))
   halpha : (6 * (C_nat : ℝ)) / (2 ^ (2 * talA n - (talA n / (2 * q) + 1)) : ℝ) ≤ 1 / 2
@@ -1369,7 +1358,6 @@ structure TalParamsOK (q C_nat n : ℕ) : Prop where
     (Nat.nthRoot q (n ^ (q - 10)) : ℝ)
   hdedup : (2 * talM q n + 5) ^ (2 * Nat.nthRoot q (n ^ (q - 10)) + 1) * 2 ^ talM q n ≤
     2 ^ (n - talM q n)
-  hm_le_half : 2 * talM q n ≤ n
 
 private theorem eventually_talK_ge (K₀ : ℕ) : ∀ᶠ n : ℕ in Filter.atTop, K₀ ≤ talK n := by
   have hlog := Nat.eventually_mul_log_add_pow_le_rpow (b := 2) one_lt_two 2 1 1
@@ -1458,11 +1446,10 @@ private theorem eventually_talK_table_cap_le :
     _ ≤ 2 ^ ℓ := Nat.pow_le_pow_right (by decide) (Nat.mul_comm _ _ ▸ hexp)
     _ ≤ n + 64 := (Nat.pow_log_le_self 2 (by omega)).trans (by omega)
 
-/-- Eventually `2 * talM q n ≤ n` and the final radix-sort deduplication count times `2 ^ talM q n`
+/-- Eventually the final radix-sort deduplication count times `2 ^ talM q n`
 is at most `2 ^ (n - talM q n)`. -/
 private theorem eventually_talM_dedup_le {q : ℕ} (hq : 17 ≤ q) :
     ∀ᶠ n : ℕ in Filter.atTop,
-      2 * talM q n ≤ n ∧
       (2 * talM q n + 5) ^ (2 * Nat.nthRoot q (n ^ (q - 10)) + 1) * 2 ^ talM q n ≤
         2 ^ (n - talM q n) := by
   have hq17 : (17 : ℝ) ≤ (q : ℝ) := by exact_mod_cast hq
@@ -1489,7 +1476,6 @@ private theorem eventually_talM_dedup_le {q : ℕ} (hq : 17 ≤ q) :
   have htalM_rpow : (talM q n : ℝ) ≤ (n : ℝ) ^ ((2 : ℝ) / (q : ℝ)) := talM_cast_le_rpow (by omega)
   have hm_le_half : 2 * talM q n ≤ n := by
     exact_mod_cast (show ((2 * talM q n : ℕ) : ℝ) ≤ (n : ℝ) by cast_linarith)
-  refine ⟨hm_le_half, ?_⟩
   set M := Nat.nthRoot q (n ^ (q - 10))
   have hbase_pow : 2 * talM q n + 5 ≤ 2 ^ (Nat.log 2 n + 1) :=
     (show 2 * talM q n + 5 ≤ n by
@@ -1534,9 +1520,7 @@ theorem exists_talParamsOK {q C_nat : ℕ} (hq : 17 ≤ q) :
       (4 * q * (Nat.log 2 (84 * C_nat + 1) + 1))),
     eventually_talK_table_cap_le, eventually_talM_dedup_le hq,
     ev_log6, ev_rpow_3_4q, eventually_rpow_one_sub_ten_div hq] with
-    n hn64 hk20 ha_big hcap ⟨hm_le_half, hdedup⟩ hlog6 hr34 hr10
-  have hn16 : 16 ≤ n := le_trans (by decide : 16 ≤ 2 ^ 64) hn64
-  have hk16 : 16 ≤ talK n := le_trans (by decide : 16 ≤ 2 ^ 20) hk20
+    n hn64 hk20 ha_big hcap hdedup hlog6 hr34 hr10
   have hlogK20 : 20 ≤ Nat.log 2 (talK n) := Nat.le_log_of_pow_le (by decide) hk20
   have ha_eq : talA n = 3 * Nat.log 2 (talK n) / 8 := max_eq_right (by omega)
   have ha_ge1 : Nat.log 2 (12 * C_nat + 1) + 4 ≤ talA n := (le_max_left _ _).trans ha_big
@@ -1613,18 +1597,18 @@ theorem exists_talParamsOK {q C_nat : ℕ} (hq : 17 ≤ q) :
             congr 1
             ring
     linarith
-  exact ⟨hn16, hk16, hcap, h9k, halpha, h84C, h2a4,
+  exact ⟨hcap, h9k, halpha, h84C, h2a4,
     (Nat.le_nthRoot_iff (by omega)).2 (by simp only [one_pow]; omega),
     (by
       exact_mod_cast hstop_rpow.trans_lt
         ((Real.rpow_lt_rpow_of_exponent_lt (by exact_mod_cast (by omega : 1 < n))
           ((div_lt_one (by positivity)).2 (by linarith))).trans_eq (Real.rpow_one _))),
-    hstop_rpow, hmargin, hdedup, hm_le_half⟩
+    hstop_rpow, hmargin, hdedup⟩
 
 /-- Elementary positivity and threshold lower bounds derived from `TalParamsOK`. -/
 private theorem TalParamsOK.stop_bounds {q C_nat n : ℕ} (hp : TalParamsOK q C_nat n) :
     1 ≤ talK n ∧ 1 ≤ talA n ∧ 1 ≤ talM q n ∧ talM q n ≤ talStop q n ∧ 200 ≤ talStop q n := by
-  have hk1 : 1 ≤ talK n := by have := hp.hk16; omega
+  have hk1 : 1 ≤ talK n := le_max_left _ _
   have ha1 : 1 ≤ talA n := le_max_left _ _
   have hm1' : 1 ≤ talM q n := by unfold talM; exact Nat.one_le_pow _ _ hp.hm1
   have hk5 : 1 ≤ (talK n) ^ 5 := Nat.one_le_pow _ _ (by omega)
@@ -1635,6 +1619,19 @@ private theorem TalParamsOK.stop_bounds {q C_nat n : ℕ} (hp : TalParamsOK q C_
   · unfold talStop
     calc 200 = 200 * 1 * 1 := by ring
       _ ≤ 200 * talM q n * (talK n) ^ 5 := by gcongr
+
+private theorem TalParamsOK.hn16 {q C_nat n : ℕ} (hp : TalParamsOK q C_nat n) : 16 ≤ n := by
+  have h2a : 2 ≤ 2 ^ talA n := Nat.le_self_pow (by have := hp.stop_bounds.2.1; omega) 2
+  have := hp.stop_bounds.2.2.2.2
+  have := hp.hstop_lt_n
+  nlinarith
+
+private theorem TalParamsOK.hm_le_half {q C_nat n : ℕ} (hp : TalParamsOK q C_nat n) :
+    2 * talM q n ≤ n := by
+  have h2a : 2 ≤ 2 ^ talA n := Nat.le_self_pow (by have := hp.stop_bounds.2.1; omega) 2
+  have := hp.stop_bounds.2.2.2.1
+  have := hp.hstop_lt_n
+  nlinarith
 
 private theorem exp_neg_le_inv_two_pow (r : ℕ) :
     Real.exp (-(r : ℝ)) ≤ ((2 ^ r : ℕ) : ℝ)⁻¹ := by
@@ -1832,7 +1829,7 @@ theorem exists_tal_hastad_shrinkage_const {q : ℕ} (hq : 1 ≤ q) :
     dsimp only [C_r]; ring
   linarith
 
-private theorem shrinkRound_active_step {q C_nat n l0 : ℕ} (hq : 1 ≤ q) (hC1 : 1 ≤ C_nat)
+private theorem shrinkRound_active_step {q C_nat n l0 : ℕ} (hq : 1 ≤ q)
     (hC : ∀ (G : DMFormula n),
       ∑ ρ : PartialAssignment (Fin n),
           rpWeight (1 / (2 ^ talA n : ℝ)) ρ * (Boolean.formulaSize (G.eval ∘ ρ.fill) : ℝ) ≤
@@ -1860,6 +1857,7 @@ private theorem shrinkRound_active_step {q C_nat n l0 : ℕ} (hq : 1 ≤ q) (hC1
     roundWork q C_nat ⟨⟨n, table⟩, nCur, lCur, goodNodes, badCount⟩ ≤
       2 * 2 ^ (n - talM q n) := by
   intro table st'
+  have hC1 : 1 ≤ C_nat := one_le_of_hastad_bound (by have := hp.hn16; omega) hC
   set m := talM q n
   obtain ⟨_, _, hm1', hm_le_stop, _⟩ := hp.stop_bounds
   obtain ⟨hnCur_ge, hnCur_20⟩ := roundStopFlag_eq_false_iff.1 hfl
@@ -1882,7 +1880,7 @@ private theorem shrinkRound_active_step {q C_nat n l0 : ℕ} (hq : 1 ≤ q) (hC1
     (Nat.div_le_div_left (by have := Nat.one_le_two_pow (n := a); omega) (by decide)).trans
       (Nat.div_le_div_right (Nat.sub_le _ _))
   obtain ⟨h1, h2a, h2b, h3, h4, h5, h6⟩ :=
-    shrinkRound_spec hq hC1 hp.hcap hC hp.h9k (not_or.2 ⟨not_lt.2 hnCur_ge, not_lt.2 hnCur_20⟩)
+    shrinkRound_spec hq hp.hcap hC hp.h9k (not_or.2 ⟨not_lt.2 hnCur_ge, not_lt.2 hnCur_20⟩)
       (tal_binom_tail_le_quarter hm1' hn'_ge) goodNodes badCount hgd
   have hlNext_le : lNext ≤ l0 + 64 := by
     have hr1 : (((3 * C_nat * lCur) / 2 ^ eShrink : ℕ) : ℝ) ≤
@@ -1939,7 +1937,7 @@ def talSrCost (q C_nat dSR : ℕ) (st : RoundState) : ℕ :=
 
 /-- Uniform invariants preserved across every iteration `t` of `shrinkRound q C_nat` starting from
 `talInitState x`. -/
-private theorem shrinkRound_iterate_inv {q C_nat : ℕ} (hq : 1 ≤ q) (hC1 : 1 ≤ C_nat)
+private theorem shrinkRound_iterate_inv {q C_nat : ℕ} (hq : 1 ≤ q)
     (x : Σ n, Formula signature n)
     (hC : ∀ G : DMFormula x.1,
       ∑ ρ : PartialAssignment (Fin x.1),
@@ -1947,21 +1945,27 @@ private theorem shrinkRound_iterate_inv {q C_nat : ℕ} (hq : 1 ≤ q) (hC1 : 1 
         ((C_nat : ℝ) / 2 - 1 / 2) * (1 / (2 ^ talA x.1 : ℝ)) ^ ((2 : ℝ) - 1 / (2 * q : ℝ)) *
           (G.leafSize : ℝ) + 3)
     (hp : TalParamsOK q C_nat x.1) (t : ℕ) :
-    let n := x.1
-    let initToks := simplifyNnfToks (formulaTokensToNnf x.2.tokens)
-    let l0 := leafCountToks initToks
-    let table := buildMinNnfTable (2 * talK n) (n + 64)
-    let st := (shrinkRound q C_nat)^[t] (talInitState x)
-    st.env = ⟨n, table⟩ ∧
-    talStop q n ≤ st.nCur ∧ st.nCur ≤ n ∧
-    st.lCur ≤ l0 + 64 ∧
-    st.bad + (st.good.map fun p => satCountOnVars p.vars p.toks).sum =
-      satCountOnVars (List.range n) initToks ∧
-    (∀ nd ∈ st.good, GoodNodeInv n st.nCur st.lCur nd) ∧
-    st.good.length ≤ 2 ^ (n - st.nCur) ∧
-    roundWork q C_nat st ≤ 2 * 2 ^ (n - talM q n) := by
-  intro n initToks l0 table
-  change TalParamsOK q C_nat n at hp
+    ((shrinkRound q C_nat)^[t] (talInitState x)).env =
+      ⟨x.1, buildMinNnfTable (2 * talK x.1) (x.1 + 64)⟩ ∧
+    talStop q x.1 ≤ ((shrinkRound q C_nat)^[t] (talInitState x)).nCur ∧
+    ((shrinkRound q C_nat)^[t] (talInitState x)).nCur ≤ x.1 ∧
+    ((shrinkRound q C_nat)^[t] (talInitState x)).lCur ≤
+      leafCountToks (simplifyNnfToks (formulaTokensToNnf x.2.tokens)) + 64 ∧
+    ((shrinkRound q C_nat)^[t] (talInitState x)).bad +
+      (((shrinkRound q C_nat)^[t] (talInitState x)).good.map
+        fun p => satCountOnVars p.vars p.toks).sum =
+      satCountOnVars (List.range x.1) (simplifyNnfToks (formulaTokensToNnf x.2.tokens)) ∧
+    (∀ nd ∈ ((shrinkRound q C_nat)^[t] (talInitState x)).good,
+      GoodNodeInv x.1 ((shrinkRound q C_nat)^[t] (talInitState x)).nCur
+        ((shrinkRound q C_nat)^[t] (talInitState x)).lCur nd) ∧
+    ((shrinkRound q C_nat)^[t] (talInitState x)).good.length ≤
+      2 ^ (x.1 - ((shrinkRound q C_nat)^[t] (talInitState x)).nCur) ∧
+    roundWork q C_nat ((shrinkRound q C_nat)^[t] (talInitState x)) ≤
+      2 * 2 ^ (x.1 - talM q x.1) := by
+  set n := x.1
+  set initToks := simplifyNnfToks (formulaTokensToNnf x.2.tokens)
+  set l0 := leafCountToks initToks
+  set table := buildMinNnfTable (2 * talK n) (n + 64)
   have hinit_tok : initToks = nnfToTokens (nnfSimplify (nnfOfDeMorgan x.2)) := by
     simp only [initToks, formulaTokensToNnf_eq, simplifyNnfToks_eq]
   have hinit_good : GoodNodeInv n n l0 ⟨List.range n, initToks⟩ :=
@@ -1991,7 +1995,7 @@ private theorem shrinkRound_iterate_inv {q C_nat : ℕ} (hq : 1 ≤ q) (hC1 : 1 
       · rcases hst_eq : (shrinkRound q C_nat)^[k] (talInitState x) with ⟨env, nCur, lCur, gds, bc⟩
         rw [hst_eq] at h1 h2 h3 h4 h5 h6 h7 hfl; dsimp only at h1 h2 h3 h4 h5 h6 h7; subst h1
         obtain ⟨a1, _, _, a4, a5, a6, a7, a8, a9, _⟩ :=
-          shrinkRound_active_step hq hC1 hC hp nCur lCur bc gds h3 h4 h6 h7 hfl
+          shrinkRound_active_step hq hC hp nCur lCur bc gds h3 h4 h6 h7 hfl
         exact ⟨a1, a4, a5.trans ((Nat.div_le_self _ _).trans h3), a6, a7.trans h5, a8, a9⟩
       · rw [shrinkRound, ite_eq_left hfl]; exact ⟨h1, h2, h3, h4, h5, h6, h7⟩
   obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hcore t
@@ -1999,12 +2003,12 @@ private theorem shrinkRound_iterate_inv {q C_nat : ℕ} (hq : 1 ≤ q) (hC1 : 1 
   cases hfl : roundStopFlag q (roundHdr ((shrinkRound q C_nat)^[t] (talInitState x)))
   · rcases hst_eq : (shrinkRound q C_nat)^[t] (talInitState x) with ⟨env, nCur, lCur, gds, bc⟩
     rw [hst_eq] at h1 h3 h4 h6 h7 hfl; dsimp only at h1 h3 h4 h6 h7; subst h1
-    exact (shrinkRound_active_step hq hC1 hC hp nCur lCur bc gds h3 h4 h6 h7 hfl).2.2.2.2.2.2.2.2.2
+    exact (shrinkRound_active_step hq hC hp nCur lCur bc gds h3 h4 h6 h7 hfl).2.2.2.2.2.2.2.2.2
   · simp [roundWork, hfl]
 
 /-- Active-round geometric decay of `nCur` and `lCur` across `t` active iterations of
 `shrinkRound q C_nat`. -/
-private theorem shrinkRound_active_decay {q C_nat : ℕ} (hq : 1 ≤ q) (hC1 : 1 ≤ C_nat)
+private theorem shrinkRound_active_decay {q C_nat : ℕ} (hq : 1 ≤ q)
     (x : Σ n, Formula signature n)
     (hC : ∀ G : DMFormula x.1,
       ∑ ρ : PartialAssignment (Fin x.1),
@@ -2031,7 +2035,7 @@ private theorem shrinkRound_active_decay {q C_nat : ℕ} (hq : 1 ≤ q) (hC1 : 1
   | succ t ih =>
     obtain ⟨b1, b2, b3⟩ := ih fun s hs => hall s (by omega)
     have hfl := hall t (Nat.lt_succ_self t)
-    obtain ⟨h1, _, h3, h4, _, h6, h7, _⟩ := shrinkRound_iterate_inv hq hC1 x hC hp t
+    obtain ⟨h1, _, h3, h4, _, h6, h7, _⟩ := shrinkRound_iterate_inv hq x hC hp t
     dsimp only
     rw [Function.iterate_succ_apply']
     rcases hst_eq : (shrinkRound q C_nat)^[t] (talInitState x) with ⟨env, nCur, lCur, gds, bc⟩
@@ -2039,7 +2043,7 @@ private theorem shrinkRound_active_decay {q C_nat : ℕ} (hq : 1 ≤ q) (hC1 : 1
     dsimp only at h1 h3 h4 h6 h7 b1 b2 b3
     subst h1
     obtain ⟨_, hn_eq, hl_eq, _, _, _, _, _, _, _⟩ :=
-      shrinkRound_active_step hq hC1 hC hp nCur lCur bc gds h3 h4 h6 h7 hfl
+      shrinkRound_active_step hq hC hp nCur lCur bc gds h3 h4 h6 h7 hfl
     have hnCur_ge := (roundStopFlag_eq_false_iff.1 hfl).1
     dsimp only [roundHdr] at hnCur_ge
     rw [hn_eq, hl_eq]
@@ -2100,7 +2104,7 @@ private theorem shrinkRound_active_decay {q C_nat : ℕ} (hq : 1 ≤ q) (hC1 : 1
 
 /-- At the first stopping round `T` of `shrinkRound q C_nat`, the surviving leaf-size bound
 `lCur` is at most `Nat.nthRoot q (x.1 ^ (q - 10))`. -/
-private theorem shrinkRound_halting_leaf_bound {q C_nat : ℕ} (hq : 17 ≤ q) (hC1 : 1 ≤ C_nat)
+private theorem shrinkRound_halting_leaf_bound {q C_nat : ℕ} (hq : 17 ≤ q)
     (x : Σ n, Formula signature n)
     (hC : ∀ G : DMFormula x.1,
       ∑ ρ : PartialAssignment (Fin x.1),
@@ -2118,8 +2122,8 @@ private theorem shrinkRound_halting_leaf_bound {q C_nat : ℕ} (hq : 17 ≤ q) (
   set α : ℝ := (6 * (C_nat : ℝ)) / (2 ^ (2 * talA n - (talA n / (2 * q) + 1)) : ℝ)
   set stT := (shrinkRound q C_nat)^[T] (talInitState x)
   obtain ⟨_, ha1, _, _, hstop_ge200⟩ := hp.stop_bounds
-  have hinv := shrinkRound_iterate_inv (by omega) hC1 x hC hp T
-  have hB := shrinkRound_active_decay (by omega) hC1 x hC hp T hT_min
+  have hinv := shrinkRound_iterate_inv (by omega) x hC hp T
+  have hB := shrinkRound_active_decay (by omega) x hC hp T hT_min
   have hinv2 : talStop q n ≤ stT.nCur := hinv.2.1
   have hn_pos : (0 : ℝ) < (n : ℝ) := by cast_linarith [hp.hn16]
   have hnT_lt : stT.nCur < 8 * 2 ^ talA n * talStop q n := by
@@ -2160,49 +2164,40 @@ private theorem shrinkRound_halting_leaf_bound {q C_nat : ℕ} (hq : 17 ≤ q) (
   set γ : ℝ := (2 : ℝ) - 1 / (2 * (q : ℝ))
   have hγ_nn : 0 ≤ γ :=
     sub_nonneg.2 (((div_le_one (by positivity)).2 (by cast_linarith)).trans (by norm_num))
-  have hαT : α ^ T ≤ (84 * (C_nat : ℝ)) ^ T * ((stT.nCur : ℝ) / (n : ℝ)) ^ γ := by
+  have hα_step : α ≤ (84 * (C_nat : ℝ)) * ((2 : ℝ) / (5 * (2 ^ talA n : ℝ))) ^ γ := by
     have h2e_ge := (two_pow_eShrink_bounds (q := q) (a := talA n) (by omega) ha1).1
     have h25 : (4 / 25 : ℝ) ≤ (2 / 5 : ℝ) ^ γ :=
       (by norm_num : (4 / 25 : ℝ) = (2 / 5 : ℝ) ^ (2 : ℝ)) ▸
       Real.rpow_le_rpow_of_exponent_ge (by positivity) (by norm_num) (sub_le_self _ (by positivity))
-    have hα_step : α ≤ (84 * (C_nat : ℝ)) * ((2 : ℝ) / (5 * (2 ^ talA n : ℝ))) ^ γ := by
-      dsimp only [α]
-      rw [← div_div, Real.div_rpow (by positivity) (by positivity), mul_div_assoc',
-        div_le_div_iff₀ (by positivity) (by positivity)]
-      calc 6 * (C_nat : ℝ) * (2 ^ talA n : ℝ) ^ γ
-          ≤ 12 * (C_nat : ℝ) * (2 ^ (2 * talA n - (talA n / (2 * q) + 1)) : ℝ) := by
-            dsimp only [γ]
-            linarith [mul_le_mul_of_nonneg_left h2e_ge (by positivity : (0 : ℝ) ≤ 12 * C_nat)]
-        _ ≤ 84 * (C_nat : ℝ) * (2 / 5 : ℝ) ^ γ *
-              (2 ^ (2 * talA n - (talA n / (2 * q) + 1)) : ℝ) := by
-            have := mul_le_mul_of_nonneg_left h25 (by positivity : (0 : ℝ) ≤ 84 * C_nat)
-            exact mul_le_mul_of_nonneg_right (by linarith) (by positivity)
+    dsimp only [α]
+    rw [← div_div, Real.div_rpow (by positivity) (by positivity), mul_div_assoc',
+      div_le_div_iff₀ (by positivity) (by positivity)]
+    have h1 : 6 * (C_nat : ℝ) * (2 ^ talA n : ℝ) ^ γ ≤
+        12 * (C_nat : ℝ) * (2 ^ (2 * talA n - (talA n / (2 * q) + 1)) : ℝ) := by
+      dsimp only [γ]
+      linarith [mul_le_mul_of_nonneg_left h2e_ge (by positivity : (0 : ℝ) ≤ 12 * C_nat)]
+    have h2 : 12 * (C_nat : ℝ) ≤ 84 * (C_nat : ℝ) * (2 / 5 : ℝ) ^ γ := by
+      linarith [mul_le_mul_of_nonneg_left h25 (by positivity : (0 : ℝ) ≤ 84 * C_nat)]
+    exact h1.trans (mul_le_mul_of_nonneg_right h2 (by positivity))
+  have hαT : α ^ T ≤ (84 * (C_nat : ℝ)) ^ T * ((stT.nCur : ℝ) / (n : ℝ)) ^ γ :=
     calc α ^ T
         ≤ ((84 * (C_nat : ℝ)) * ((2 : ℝ) / (5 * (2 ^ talA n : ℝ))) ^ γ) ^ T := by gcongr
       _ = (84 * (C_nat : ℝ)) ^ T * (((2 : ℝ) / (5 * (2 ^ talA n : ℝ))) ^ T) ^ γ := by
-          rw [mul_pow]
-          congr 1
+          rw [mul_pow]; congr 1
           rw [← Real.rpow_natCast (_ ^ γ), ← Real.rpow_natCast _ T,
-            ← Real.rpow_mul (by positivity), ← Real.rpow_mul (by positivity),
-            mul_comm γ (T : ℝ)]
+            ← Real.rpow_mul (by positivity), ← Real.rpow_mul (by positivity), mul_comm γ (T : ℝ)]
       _ ≤ (84 * (C_nat : ℝ)) ^ T * ((stT.nCur : ℝ) / (n : ℝ)) ^ γ := by
           gcongr
           rw [div_pow, div_le_div_iff₀ (by positivity) hn_pos]
           exact hB.2.1.trans_eq (mul_comm _ _)
-  have hprod_rpow : α ^ T * (l0 : ℝ) ≤ (n : ℝ) ^ ((1 : ℝ) - 10 / (q : ℝ) - 3 / (4 * (q : ℝ))) := by
-    have hquot : (stT.nCur : ℝ) / (n : ℝ) ≤ (n : ℝ) ^ ((9 : ℝ) / (4 * q) - 1) := by
-      rw [div_le_iff₀ hn_pos, ← Real.rpow_add_one hn_pos.ne']
-      exact ((by exact_mod_cast hnT_lt.le : (stT.nCur : ℝ) ≤ _).trans hp.hstop_rpow).trans_eq
-        (congrArg _ (by ring))
-    have hexp_le : (1 : ℝ) / (4 * q) + ((9 : ℝ) / (4 * q) - 1) * γ + ((3 : ℝ) - 16 / q) ≤
-        (1 : ℝ) - 10 / q - 3 / (4 * q) := by
-      have hdiff : (1 : ℝ) - 10 / q - 3 / (4 * q) -
-          ((1 : ℝ) / (4 * q) + ((9 : ℝ) / (4 * q) - 1) * ((2 : ℝ) - 1 / (2 * q)) +
-            (3 - 16 / q)) = 9 / (8 * (q : ℝ) ^ 2) := by
-        field_simp
-        ring
-      dsimp only [γ]
-      linarith [show (0 : ℝ) ≤ 9 / (8 * (q : ℝ) ^ 2) by positivity]
+  have hquot : (stT.nCur : ℝ) / (n : ℝ) ≤ (n : ℝ) ^ ((9 : ℝ) / (4 * q) - 1) := by
+    rw [div_le_iff₀ hn_pos, ← Real.rpow_add_one hn_pos.ne']
+    exact ((by exact_mod_cast hnT_lt.le : (stT.nCur : ℝ) ≤ _).trans hp.hstop_rpow).trans_eq
+      (congrArg _ (by ring))
+  have hexp_le : (1 : ℝ) / (4 * q) + ((9 : ℝ) / (4 * q) - 1) * γ + ((3 : ℝ) - 16 / q) ≤
+      (1 : ℝ) - 10 / q - 3 / (4 * q) := by
+    dsimp only [γ]; field_simp; nlinarith [show (0 : ℝ) < (q : ℝ) by positivity]
+  have hprod_rpow : α ^ T * (l0 : ℝ) ≤ (n : ℝ) ^ ((1 : ℝ) - 10 / (q : ℝ) - 3 / (4 * (q : ℝ))) :=
     calc α ^ T * (l0 : ℝ)
         ≤ ((84 * (C_nat : ℝ)) ^ T * ((stT.nCur : ℝ) / (n : ℝ)) ^ γ) * (l0 : ℝ) := by gcongr
       _ ≤ ((n : ℝ) ^ ((1 : ℝ) / (4 * q)) * ((n : ℝ) ^ ((9 : ℝ) / (4 * q) - 1)) ^ γ) *
@@ -2216,7 +2211,7 @@ private theorem shrinkRound_halting_leaf_bound {q C_nat : ℕ} (hq : 17 ≤ q) (
 
 /-- Full multi-round trajectory theorem for `shrinkRound q C_nat` on any subcubic formula
 `x : Σ n, Formula signature n` with `TalParamsOK q C_nat x.1`. -/
-theorem shrinkRound_trajectory {q C_nat : ℕ} (hq : 17 ≤ q) (hC1 : 1 ≤ C_nat)
+theorem shrinkRound_trajectory {q C_nat : ℕ} (hq : 17 ≤ q)
     (x : Σ n, Formula signature n)
     (hC : ∀ G : DMFormula x.1,
       ∑ ρ : PartialAssignment (Fin x.1),
@@ -2247,10 +2242,10 @@ theorem shrinkRound_trajectory {q C_nat : ℕ} (hq : 17 ≤ q) (hC1 : 1 ≤ C_na
   intro n initToks l0 table st T_max m bKey
   change TalParamsOK q C_nat n at hp
   obtain ⟨_, ha1, _, hm_le_stop, hstop_ge200⟩ := hp.stop_bounds
-  have hpartA := fun t => shrinkRound_iterate_inv (by omega) hC1 x hC hp t
+  have hpartA := fun t => shrinkRound_iterate_inv (by omega) x hC hp t
   have hex_stop : ∃ T ≤ T_max, roundStopFlag q (roundHdr (st T)) = true := by
     by_contra hno; push Not at hno
-    have h1 := (shrinkRound_active_decay (by omega) hC1 x hC hp T_max fun s hs =>
+    have h1 := (shrinkRound_active_decay (by omega) x hC hp T_max fun s hs =>
       Bool.eq_false_iff.2 (hno s hs.le)).1
     have h2 : 1 ≤ (st T_max).nCur := by
       have hstop : talStop q n ≤ (st T_max).nCur := (hpartA T_max).2.1
@@ -2278,7 +2273,7 @@ theorem shrinkRound_trajectory {q C_nat : ℕ} (hq : 17 ≤ q) (hC1 : 1 ≤ C_na
         Function.iterate_succ_apply' .., ih, shrinkRound, ite_eq_left hT_stop]
   have hst_Tmax : st T_max = st T := by rw [← Nat.add_sub_of_le hT_le, hst_frozen]
   have hlT_le : (st T_max).lCur ≤ Nat.nthRoot q (n ^ (q - 10)) :=
-    hst_Tmax ▸ shrinkRound_halting_leaf_bound hq hC1 x hC hguard hp T hT_stop hT_min
+    hst_Tmax ▸ shrinkRound_halting_leaf_bound hq x hC hguard hp T hT_stop hT_min
   refine ⟨hpartA, hlT_le, ?_⟩
   obtain ⟨_, hstopT, _, hlT_64, _, hgoodT, _, _⟩ := hpartA T_max
   have hbKey_gt : (2 * (st T_max).lCur + 1) * (2 * (m.size + 11) + 1) < bKey := by
@@ -2292,7 +2287,7 @@ theorem shrinkRound_trajectory {q C_nat : ℕ} (hq : 17 ≤ q) (hC1 : 1 ≤ C_na
   calc (talFinalUniq m bKey (st T_max)).length * 2 ^ m
       ≤ (2 * m + 5) ^ (2 * (st T_max).lCur + 1) * 2 ^ m :=
         Nat.mul_le_mul_right _
-          (talFinalUniq_length_le rfl (hm_le_stop.trans hstopT) hgoodT hbKey_gt)
+          (talFinalUniq_length_le (hm_le_stop.trans hstopT) hgoodT hbKey_gt)
     _ ≤ (2 * m + 5) ^ (2 * Nat.nthRoot q (n ^ (q - 10)) + 1) * 2 ^ m := by gcongr
     _ ≤ 2 ^ (n - m) := hp.hdedup
 
@@ -2308,7 +2303,7 @@ private theorem satCountOnVars_init_eq (x : Σ n, Formula signature n) :
 
 /-- Exact correctness of `talSharpSAT` on all formulas satisfying
 `x.2.leafSize ^ q ≤ x.1 ^ (3 * q - 16)`. -/
-theorem talSharpSAT_eq_satCount {q C_nat N₀ : ℕ} (hq : 17 ≤ q) (hC1 : 1 ≤ C_nat)
+theorem talSharpSAT_eq_satCount {q C_nat N₀ : ℕ} (hq : 17 ≤ q)
     (x : Σ n, Formula signature n)
     (hC : ∀ G : DMFormula x.1,
       ∑ ρ : PartialAssignment (Fin x.1),
@@ -2329,13 +2324,13 @@ theorem talSharpSAT_eq_satCount {q C_nat N₀ : ℕ} (hq : 17 ≤ q) (hC1 : 1 �
     simpa using satCountOnVars_init_eq x
   · have hp := hN₀ (by omega)
     obtain ⟨_, hstopT, _, _, hsumT, hgoodT, _, _⟩ :=
-      (shrinkRound_trajectory hq hC1 x hC hguard hp).1 (Nat.log 2 (x.1 + 4))
-    rw [talFinalStage_eq rfl (hp.stop_bounds.2.2.2.1.trans hstopT) hgoodT, hsumT,
+      (shrinkRound_trajectory hq x hC hguard hp).1 (Nat.log 2 (x.1 + 4))
+    rw [talFinalStage_eq (hp.stop_bounds.2.2.2.1.trans hstopT) hgoodT, hsumT,
       satCountOnVars_init_eq]
 
 /-- Upper bound `talSharpSAT q C_nat N₀ x ≤ 2 ^ x.1` on every instance `x` (including unguarded
 inputs where `talSharpSAT` returns `0`). -/
-theorem talSharpSAT_le_two_pow {q C_nat N₀ : ℕ} (hq : 17 ≤ q) (hC1 : 1 ≤ C_nat)
+theorem talSharpSAT_le_two_pow {q C_nat N₀ : ℕ}
     (x : Σ n, Formula signature n)
     (hC : ∀ G : DMFormula x.1,
       ∑ ρ : PartialAssignment (Fin x.1),
@@ -2344,14 +2339,13 @@ theorem talSharpSAT_le_two_pow {q C_nat N₀ : ℕ} (hq : 17 ≤ q) (hC1 : 1 ≤
           (G.leafSize : ℝ) + 3)
     (hN₀ : N₀ ≤ x.1 → TalParamsOK q C_nat x.1) :
     talSharpSAT q C_nat N₀ x ≤ 2 ^ x.1 := by
-  by_cases hg : x.2.leafSize ^ q ≤ x.1 ^ (3 * q - 16)
-  · rw [talSharpSAT_eq_satCount hq hC1 x hC hN₀ hg]
-    calc #{a : BitString x.1 | x.2.eval interpretation a = true}
-        ≤ Fintype.card (BitString x.1) := Finset.card_le_univ _
-      _ = 2 ^ x.1 := by simp [BitString]
-  · have hgb : talGuardBool q x = false :=
-      Bool.eq_false_iff.2 fun ht => hg ((talGuardBool_eq_leafSize q x).1 ht).2
-    unfold talSharpSAT; rw [hgb]; simp
+  by_cases hg : talGuardBool q x = true
+  · obtain ⟨hq, hguard⟩ := (talGuardBool_eq_leafSize q x).1 hg
+    rw [talSharpSAT_eq_satCount hq x hC hN₀ hguard]
+    exact (Finset.card_le_univ _).trans_eq (by simp [BitString])
+  · unfold talSharpSAT
+    rw [Bool.eq_false_iff.2 hg]
+    simp
 
 private theorem length_encFormulaNode_of_good {n nCur lCur : ℕ} {nd : FormulaNode}
     (h : GoodNodeInv n nCur lCur nd) :
@@ -2364,21 +2358,16 @@ private theorem length_encFormulaNode_of_good {n nCur lCur : ℕ} {nd : FormulaN
     exact Nat.size_le_size (hlt u hu).le
   have htok_len : nd.toks.length ≤ 2 * lCur + 1 :=
     (htok ▸ length_nnfToTokens_le_two_mul_add_one hcf).trans (by omega)
-  have htok_el : ∀ t ∈ nd.toks, (encNnfTok t).length ≤ 11 + n.size := fun t ht => by
-    rw [htok] at ht
-    rw [length_encNnfTok]
-    rcases mem_nnfToTokens_valid H ht with ⟨i, _, htg, hvi⟩ | rfl | rfl | rfl | rfl
-    · have hi : i.val.size ≤ n.size := Nat.size_le_size i.isLt.le
-      rcases htg with h | h <;> simp only [h, hvi] <;> omega
-    all_goals simp only [Nat.size_zero]; omega
-  have ht_enc : (encNnfToks nd.toks).length ≤ (2 * lCur + 1) * (2 * (11 + n.size) + 1) :=
-    (length_encList_le encNnfTok nd.toks (b := 11 + n.size) htok_el).trans
-      (Nat.mul_le_mul_right _ htok_len)
-  have hnCur_le : nCur ≤ n := by
-    have hsub : nd.vars.toFinset ⊆ Finset.range n := fun u hu =>
-      Finset.mem_range.2 (hlt u (List.mem_toFinset.1 hu))
-    rw [← hlen, ← List.toFinset_card_of_nodup hnd]
-    exact (Finset.card_le_card hsub).trans (by simp)
+  have ht_enc : (encNnfToks nd.toks).length ≤ (2 * lCur + 1) * (2 * (n.size + 11) + 1) :=
+    (length_encList_le encNnfTok nd.toks (b := n.size + 11) fun t ht =>
+      length_encNnfTok_le_of_valid <| by
+        rcases mem_nnfToTokens_valid H (htok ▸ ht) with ⟨i, _, h0 | h1, hvi⟩ | h
+        · exact Or.inl ⟨h0, hvi ▸ i.isLt⟩
+        · exact Or.inr (Or.inl ⟨h1, hvi ▸ i.isLt⟩)
+        · exact Or.inr (Or.inr h)).trans (Nat.mul_le_mul_right _ htok_len)
+  have hnCur_le : nCur ≤ n := hlen ▸
+    (card_decodeFinEquiv (e := Equiv.refl (Fin n)) hnd hlt).symm.trans_le
+      ((card_le_univ _).trans_eq (Fintype.card_fin n))
   have hns : n.size ≤ n := Nat.size_le_self n
   rw [encFormulaNode_apply, encFormulaNodeFields, length_encProd]
   nlinarith only [hv_enc, ht_enc, hnCur_le, hns]
@@ -2388,13 +2377,8 @@ private theorem mul_listMax_le {α : Type} (c : ℕ) (f : α → ℕ) (l : List 
   induction l with
   | nil => simp [listMax]
   | cons a xs ih =>
-    rcases max_choice (f a) (listMax f xs) with hmax | hmax
-    · simp only [listMax, List.map_cons, List.foldr_cons] at hmax ⊢
-      rw [hmax]
-      exact h a (List.mem_cons_self ..)
-    · simp only [listMax, List.map_cons, List.foldr_cons] at hmax ⊢
-      rw [hmax]
-      exact ih fun b hb => h b (List.mem_cons_of_mem _ hb)
+    simpa only [listMax, List.map_cons, List.foldr_cons, Nat.mul_max_mul_left] using
+      max_le (h a (List.mem_cons_self ..)) (ih fun b hb => h b (List.mem_cons_of_mem _ hb))
 
 private theorem leafCountToks_init_le_length_encDeMorganFormula (x : Σ n, Formula signature n) :
     leafCountToks (simplifyNnfToks (formulaTokensToNnf x.2.tokens)) ≤
@@ -2402,12 +2386,6 @@ private theorem leafCountToks_init_le_length_encDeMorganFormula (x : Σ n, Formu
   rw [formulaTokensToNnf_eq, simplifyNnfToks_eq, leafCountToks_nnfToTokens]
   have := (le_length_encDeMorganFormula x).2
   exact ((leafSize_nnfSimplify_le _).trans (leafSize_nnfOfDeMorgan x.2).le).trans (by omega)
-
-private theorem length_encRoundHdr_eq (st : RoundState) :
-    (encRoundHdr (roundHdr st)).length =
-      2 * (encRoundEnv st.env).length + 1 +
-        (2 * (encUnary st.nCur).length + 1 + (encUnary st.lCur).length) := by
-  simp only [encRoundHdr_apply, encRoundHdrFields, roundHdr, length_encProd]
 
 private theorem talPoly_mul_pow_le {L C0 D0 E e X d : ℕ} (he : D0 * E + 1 ≤ e) (hd : d ≤ E)
     (hC0 : 1 ≤ C0) (hX : X ≤ 100 * C0 * (L + 1) ^ D0) :
@@ -2422,6 +2400,13 @@ private theorem talPoly_mul_pow_le {L C0 D0 E e X d : ℕ} (he : D0 * E + 1 ≤ 
     _ = (100 * C0) ^ E * (L + 1) ^ (D0 * E + 1) := by rw [pow_succ]; ring
     _ ≤ (100 * C0) ^ E * (L + 1) ^ e :=
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) he)
+
+private theorem talPoly_mul_pow_le_P {q n L C0 D0 E e K X d : ℕ} (he : D0 * E + 1 ≤ e)
+    (hd : d ≤ E) (hC0 : 1 ≤ C0) (hK : (100 * C0) ^ E ≤ K) (hX : X ≤ 100 * C0 * (L + 1) ^ D0) :
+    (L + 1) * X ^ d ≤ K * (2 ^ (n - Nat.nthRoot q n) * (L + 1) ^ e) :=
+  (talPoly_mul_pow_le he hd hC0 hX).trans <|
+    (Nat.mul_le_mul_right _ hK).trans
+      (Nat.mul_le_mul_left K (Nat.le_mul_of_pos_left _ Nat.one_le_two_pow))
 
 private theorem two_pow_sub_talM_le {q C_nat n : ℕ} (hp : TalParamsOK q C_nat n) :
     2 ^ (n - talM q n) ≤ 2 ^ (n - Nat.nthRoot q n) := by
@@ -2444,7 +2429,7 @@ private theorem talExpPoly_mul_pow_le {q C_nat n L C0 D0 E e K A d : ℕ}
     _ = 2 * ((100 * C0) ^ E * (2 ^ (n - Nat.nthRoot q n) * (L + 1) ^ e)) := by ring
     _ ≤ 2 * (K * (2 ^ (n - Nat.nthRoot q n) * (L + 1) ^ e)) := by gcongr
 
-private theorem talIter_node_bounds {q C_nat : ℕ} (hq : 1 ≤ q) (hC1 : 1 ≤ C_nat)
+private theorem talIter_node_bounds {q C_nat : ℕ} (hq : 1 ≤ q)
     (x : Σ n, Formula signature n)
     (hC : ∀ G : DMFormula x.1,
       ∑ ρ : PartialAssignment (Fin x.1),
@@ -2455,41 +2440,29 @@ private theorem talIter_node_bounds {q C_nat : ℕ} (hq : 1 ≤ q) (hC1 : 1 ≤ 
     {C0 D0 : ℕ} (hC0 : 300000 ≤ C0) (hD0 : 2 ≤ D0)
     (htab : (encList encMinNnfEntry (buildMinNnfTable (2 * talK x.1) (x.1 + 64))).length ≤
       C0 * ((encDeMorganFormula x).length + 1) ^ D0) (k : ℕ) :
-    let L := (encDeMorganFormula x).length
-    let stk := (shrinkRound q C_nat)^[k] (talInitState x)
-    (encRoundHdr (roundHdr stk)).length ≤ 5 * (C0 * (L + 1) ^ D0) ∧
-    listMax (fun r => (encFormulaNode r).length) stk.good ≤ C0 * (L + 1) ^ D0 ∧
-    stk.good.length ≤ 2 ^ (x.1 - talM q x.1) ∧
-    stk.good.length.size ≤ L + 1 ∧
-    (encNat stk.bad).length ≤ L + 1 := by
-  intro L stk
-  have hn_le_L : x.1 ≤ L := (le_length_encDeMorganFormula x).1
+    (encRoundHdr (roundHdr ((shrinkRound q C_nat)^[k] (talInitState x)))).length ≤
+      5 * (C0 * ((encDeMorganFormula x).length + 1) ^ D0) ∧
+    listMax (fun r => (encFormulaNode r).length) ((shrinkRound q C_nat)^[k] (talInitState x)).good ≤
+      C0 * ((encDeMorganFormula x).length + 1) ^ D0 ∧
+    ((shrinkRound q C_nat)^[k] (talInitState x)).good.length ≤ 2 ^ (x.1 - talM q x.1) ∧
+    ((shrinkRound q C_nat)^[k] (talInitState x)).good.length.size ≤
+      (encDeMorganFormula x).length + 1 ∧
+    (encNat ((shrinkRound q C_nat)^[k] (talInitState x)).bad).length ≤
+      (encDeMorganFormula x).length + 1 := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, _⟩ := shrinkRound_iterate_inv hq x hC hp k
+  have hn_le_L : x.1 ≤ (encDeMorganFormula x).length := (le_length_encDeMorganFormula x).1
   have hl0_le_L := leafCountToks_init_le_length_encDeMorganFormula x
+  set L := (encDeMorganFormula x).length
+  set stk := (shrinkRound q C_nat)^[k] (talInitState x)
   have hL1_D0 : L + 1 ≤ (L + 1) ^ D0 := Nat.le_self_pow (by omega) _
   set B := C0 * (L + 1) ^ D0
-  have htab_B : (encList encMinNnfEntry (buildMinNnfTable (2 * talK x.1) (x.1 + 64))).length ≤ B :=
-    htab
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, _⟩ := shrinkRound_iterate_inv hq hC1 x hC hp k
-  change stk.env = ⟨x.1, buildMinNnfTable (2 * talK x.1) (x.1 + 64)⟩ at h1
-  change talStop q x.1 ≤ stk.nCur at h2
-  change stk.nCur ≤ x.1 at h3
-  change stk.lCur ≤ leafCountToks (simplifyNnfToks (formulaTokensToNnf x.2.tokens)) + 64 at h4
-  change stk.bad + (stk.good.map fun p => satCountOnVars p.vars p.toks).sum =
-    satCountOnVars (List.range x.1) (simplifyNnfToks (formulaTokensToNnf x.2.tokens)) at h5
-  change ∀ nd ∈ stk.good, GoodNodeInv x.1 stk.nCur stk.lCur nd at h6
-  change stk.good.length ≤ 2 ^ (x.1 - stk.nCur) at h7
   have hstk_hdr : (encRoundHdr (roundHdr stk)).length ≤ 5 * B := by
-    have hp1 := length_encRoundHdr_eq stk
-    have hp2 : (encRoundEnv stk.env).length =
-        2 * (encUnary stk.env.n).length + 1 + (encList encMinNnfEntry stk.env.table).length := by
-      simp only [encRoundEnv_apply, encRoundEnvFields, length_encProd]
-    rw [congrArg RoundEnv.n h1, congrArg RoundEnv.table h1] at hp2
-    simp only [encUnary_apply, List.length_replicate] at hp1 hp2
     have hbase : 6 * x.1 +
         2 * (leafCountToks (simplifyNnfToks (formulaTokensToNnf x.2.tokens)) + 64) + 10 ≤ B :=
       ((show _ ≤ 200 * (L + 1) by omega).trans (Nat.mul_le_mul_left 200 hL1_D0)).trans
         (Nat.mul_le_mul_right _ (by omega))
-    omega
+    enc_len [encRoundHdr_apply, encRoundHdrFields, encRoundEnv_apply, encRoundEnvFields,
+      roundHdr, h1]
   have hstk_max : listMax (fun r => (encFormulaNode r).length) stk.good ≤ B :=
     listMax_le fun nd hnd => (length_encFormulaNode_of_good (h6 nd hnd)).trans <|
       calc 64 * (x.1 + stk.lCur + 2) ^ 2
@@ -2513,7 +2486,7 @@ private theorem talIter_node_bounds {q C_nat : ℕ} (hq : 1 ≤ q) (hC1 : 1 ≤ 
 
 /-- Per-iteration encoding-length and `talSrCost` domination bounds along
 `(shrinkRound q C_nat)^[k]` starting from `talInitState x`. -/
-private theorem talSrCost_iterate_bounds {q C_nat : ℕ} (hq : 1 ≤ q) (hC1 : 1 ≤ C_nat)
+private theorem talSrCost_iterate_bounds {q C_nat : ℕ} (hq : 1 ≤ q)
     (x : Σ n, Formula signature n)
     (hC : ∀ G : DMFormula x.1,
       ∑ ρ : PartialAssignment (Fin x.1),
@@ -2525,37 +2498,31 @@ private theorem talSrCost_iterate_bounds {q C_nat : ℕ} (hq : 1 ≤ q) (hC1 : 1
     (he : D0 * E + 1 ≤ e) (hK : (100 * C0) ^ E ≤ K)
     (htab : (encList encMinNnfEntry (buildMinNnfTable (2 * talK x.1) (x.1 + 64))).length ≤
       C0 * ((encDeMorganFormula x).length + 1) ^ D0) (k : ℕ) :
-    let L := (encDeMorganFormula x).length
-    let P := K * (2 ^ (x.1 - Nat.nthRoot q x.1) * (L + 1) ^ e)
-    let stk := (shrinkRound q C_nat)^[k] (talInitState x)
-    (L + 1) * (encRoundState stk).length ≤ 16 * P ∧
-    (L + 1) * talSrCost q C_nat dSR stk ≤ 24 * P := by
-  intro L P stk
+    ((encDeMorganFormula x).length + 1) *
+      (encRoundState ((shrinkRound q C_nat)^[k] (talInitState x))).length ≤
+      16 * (K * (2 ^ (x.1 - Nat.nthRoot q x.1) * ((encDeMorganFormula x).length + 1) ^ e)) ∧
+    ((encDeMorganFormula x).length + 1) *
+      talSrCost q C_nat dSR ((shrinkRound q C_nat)^[k] (talInitState x)) ≤
+      24 * (K * (2 ^ (x.1 - Nat.nthRoot q x.1) * ((encDeMorganFormula x).length + 1) ^ e)) := by
+  obtain ⟨hstk_hdr, hstk_max, hstk_len2m, hstk_sz, hstk_bad⟩ :=
+    talIter_node_bounds hq x hC hp hC0 hD0 htab k
+  have h8 : roundWork q C_nat ((shrinkRound q C_nat)^[k] (talInitState x)) ≤
+      2 * 2 ^ (x.1 - talM q x.1) := (shrinkRound_iterate_inv hq x hC hp k).2.2.2.2.2.2.2
+  set L := (encDeMorganFormula x).length
+  set P := K * (2 ^ (x.1 - Nat.nthRoot q x.1) * (L + 1) ^ e)
+  set stk := (shrinkRound q C_nat)^[k] (talInitState x)
   set B := C0 * (L + 1) ^ D0
   have h100B : 100 * C0 * (L + 1) ^ D0 = 100 * B := by dsimp only [B]; ring
   have hL1_D0 : L + 1 ≤ (L + 1) ^ D0 := Nat.le_self_pow (by omega) _
   have h1_D0 : 1 ≤ (L + 1) ^ D0 := Nat.one_le_pow _ _ (Nat.succ_pos _)
   have hpowP_L : ∀ {X : ℕ}, X ≤ 100 * B → (L + 1) * X ≤ P := fun hX => by
-    have h1 := talPoly_mul_pow_le he hE (by omega) (h100B.symm ▸ hX)
-    rw [pow_one] at h1
-    exact h1.trans ((Nat.mul_le_mul_right _ hK).trans
-      (Nat.mul_le_mul_left K (Nat.le_mul_of_pos_left _ Nat.one_le_two_pow)))
-  obtain ⟨hstk_hdr, hstk_max, hstk_len2m, hstk_sz, hstk_bad⟩ :=
-    talIter_node_bounds hq hC1 x hC hp hC0 hD0 htab k
-  change (encRoundHdr (roundHdr stk)).length ≤ 5 * B at hstk_hdr
-  change listMax (fun r => (encFormulaNode r).length) stk.good ≤ B at hstk_max
-  change stk.good.length ≤ 2 ^ (x.1 - talM q x.1) at hstk_len2m
-  change stk.good.length.size ≤ L + 1 at hstk_sz
-  change (encNat stk.bad).length ≤ L + 1 at hstk_bad
-  have h8 : roundWork q C_nat stk ≤ 2 * 2 ^ (x.1 - talM q x.1) :=
-    (shrinkRound_iterate_inv hq hC1 x hC hp k).2.2.2.2.2.2.2
+    simpa only [pow_one] using talPoly_mul_pow_le_P he hE (by omega) hK (h100B.symm ▸ hX)
   have hL_B : 5 * (L + 1) ≤ B :=
     (Nat.mul_le_mul_left 5 hL1_D0).trans (Nat.mul_le_mul_right _ (by omega))
   have hbig_arg : (encRoundHdr (roundHdr stk)).length +
       listMax (fun r => (encFormulaNode r).length) stk.good +
       stk.good.length.size + (encNat stk.bad).length + 1 ≤ 100 * C0 * (L + 1) ^ D0 := by
-    rw [h100B]
-    omega
+    rw [h100B]; omega
   have hstk_enc_L : (L + 1) * (encRoundState stk).length ≤ 16 * P := by
     have hgood_enc : (L + 1) * (encList encFormulaNode stk.good).length ≤ 2 * P := by
       have h1' := (length_encList_le encFormulaNode stk.good (b := B)
@@ -2564,44 +2531,36 @@ private theorem talSrCost_iterate_bounds {q C_nat : ℕ} (hq : 1 ≤ q) (hC1 : 1
         (Nat.mul_le_mul_right _ hstk_len2m)
       have h2B : 2 * B + 1 ≤ 100 * C0 * (L + 1) ^ D0 := by
         have : 1 ≤ B := Nat.mul_pos (by omega) h1_D0
-        rw [h100B]
-        omega
+        rw [h100B]; omega
       have h3' := talExpPoly_mul_pow_le hp (by omega) hE he hK h2B
       rw [pow_one] at h3'
       exact (Nat.mul_le_mul_left (L + 1)
         (h1'.trans (Nat.mul_le_mul_right _ (Nat.le_succ _)))).trans h3'
-    have hp_st : (encRoundState stk).length =
-        2 * (encRoundEnv stk.env).length + 1 +
-          (2 * (encUnary stk.nCur).length + 1 +
-            (2 * (encUnary stk.lCur).length + 1 +
-              (2 * (encList encFormulaNode stk.good).length + 1 + (encNat stk.bad).length))) := by
-      simp only [encRoundState_apply, encRoundStateFields, length_encProd]
-    have hp_hdr := length_encRoundHdr_eq stk
     have hhdr_L : (L + 1) * (encRoundHdr (roundHdr stk)).length ≤ P := hpowP_L (by omega)
     have hbad_L : (L + 1) * ((encNat stk.bad).length + 4) ≤ P := hpowP_L (by omega)
-    have hmul := Nat.mul_le_mul_left (L + 1) (show (encRoundState stk).length ≤
+    have hst_le : (encRoundState stk).length ≤
         4 * (encRoundHdr (roundHdr stk)).length + 2 * (encList encFormulaNode stk.good).length +
-          ((encNat stk.bad).length + 4) by omega)
-    rw [show ∀ a b c d : ℕ, a * (4 * b + 2 * c + d) = 4 * (a * b) + 2 * (a * c) + a * d from
-      fun _ _ _ _ => by ring] at hmul
-    omega
+          ((encNat stk.bad).length + 4) := by
+      enc_len [encRoundState_apply, encRoundStateFields, encRoundHdr_apply, encRoundHdrFields,
+        roundHdr, -encUnary_apply]
+    nlinarith
   refine ⟨hstk_enc_L, ?_⟩
   dsimp only [talSrCost]
-  have hpart := talExpPoly_mul_pow_le hp (by omega) hdSR he hK hbig_arg
+  have hpart : (L + 1) * ((2 ^ (x.1 - talM q x.1) + 1) *
+      ((encRoundHdr (roundHdr stk)).length +
+        listMax (fun r => (encFormulaNode r).length) stk.good +
+        stk.good.length.size + (encNat stk.bad).length + 1) ^ dSR) ≤ 2 * P :=
+    talExpPoly_mul_pow_le hp (by omega) hdSR he hK hbig_arg
   have hmul : (L + 1) * ((roundWork q C_nat stk + 1) *
       ((encRoundHdr (roundHdr stk)).length +
         listMax (fun r => (encFormulaNode r).length) stk.good +
         stk.good.length.size + (encNat stk.bad).length + 1) ^ dSR) ≤ 6 * P :=
-    calc _ ≤ (L + 1) * ((3 * (2 ^ (x.1 - talM q x.1) + 1)) * _) :=
-          Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (by omega))
-      _ = 3 * ((L + 1) * ((2 ^ (x.1 - talM q x.1) + 1) * _)) := by ring
-      _ ≤ 3 * (2 * P) := Nat.mul_le_mul_left 3 hpart
-      _ = 6 * P := by ring
-  rw [Nat.mul_add]
-  omega
+    (Nat.mul_le_mul_left (L + 1) (Nat.mul_le_mul_right _ (by omega :
+      roundWork q C_nat stk + 1 ≤ 3 * (2 ^ (x.1 - talM q x.1) + 1)))).trans (by linarith)
+  rw [Nat.mul_add]; omega
 
 /-- Final-stage work domination bound for `talFinalUniq` at round `T_max = Nat.log 2 (x.1 + 4)`. -/
-private theorem talFinalStage_work_bound {q C_nat : ℕ} (hq : 17 ≤ q) (hC1 : 1 ≤ C_nat)
+private theorem talFinalStage_work_bound {q C_nat : ℕ} (hq : 17 ≤ q)
     (x : Σ n, Formula signature n)
     (hC : ∀ G : DMFormula x.1,
       ∑ ρ : PartialAssignment (Fin x.1),
@@ -2624,37 +2583,35 @@ private theorem talFinalStage_work_bound {q C_nat : ℕ} (hq : 17 ≤ q) (hC1 : 
       (m + bKey + stT.nCur + stT.good.length.size +
         listMax (fun r => (encFormulaNode r).length) stT.good +
         (encNat stT.bad).length + 1) ^ dFin ≤ 10 * P := by
-  intro L P stT m l0 bKey
-  have hn_le_L : x.1 ≤ L := (le_length_encDeMorganFormula x).1
-  have hl0_le_L : l0 ≤ L := leafCountToks_init_le_length_encDeMorganFormula x
+  dsimp only
+  obtain ⟨hA_raw, _, hU_le⟩ := shrinkRound_trajectory hq x hC hguard hp
+  obtain ⟨_, hstopT, hnT_le, _, _, _, hlenT, _⟩ := hA_raw (Nat.log 2 (x.1 + 4))
+  obtain ⟨_, hmaxT, _, hszT, hbadT⟩ :=
+    talIter_node_bounds (by omega) x hC hp hC0 hD0 htab (Nat.log 2 (x.1 + 4))
+  have hn_le_L : x.1 ≤ (encDeMorganFormula x).length := (le_length_encDeMorganFormula x).1
+  have hl0_le_L := leafCountToks_init_le_length_encDeMorganFormula x
+  dsimp only at hstopT hnT_le hlenT hU_le
+  set L := (encDeMorganFormula x).length
+  set P := K * (2 ^ (x.1 - Nat.nthRoot q x.1) * (L + 1) ^ e)
+  set stT := (shrinkRound q C_nat)^[Nat.log 2 (x.1 + 4)] (talInitState x)
+  set m := talM q x.1
+  set l0 := leafCountToks (simplifyNnfToks (formulaTokensToNnf x.2.tokens))
+  set bKey := (2 * (l0 + 64) + 1) * (2 * (x.1.size + 11) + 1) + 2
   set B := C0 * (L + 1) ^ D0
   have h100B : 100 * C0 * (L + 1) ^ D0 = 100 * B := by dsimp only [B]; ring
   have hL1_D0 : L + 1 ≤ (L + 1) ^ D0 := Nat.le_self_pow (by omega) _
-  obtain ⟨hA_raw, _, hU_le⟩ := shrinkRound_trajectory hq hC1 x hC hguard hp
-  obtain ⟨_, hstopT, hnT_le, _, _, _, hlenT, _⟩ := hA_raw (Nat.log 2 (x.1 + 4))
-  obtain ⟨_, hmaxT, _, hszT, hbadT⟩ :=
-    talIter_node_bounds (by omega) hC1 x hC hp hC0 hD0 htab (Nat.log 2 (x.1 + 4))
-  change talStop q x.1 ≤ stT.nCur at hstopT
-  change stT.nCur ≤ x.1 at hnT_le
-  change stT.good.length ≤ 2 ^ (x.1 - stT.nCur) at hlenT
-  change (talFinalUniq m bKey stT).length * 2 ^ m ≤ 2 ^ (x.1 - m) at hU_le
-  change listMax (fun r => (encFormulaNode r).length) stT.good ≤ B at hmaxT
-  change stT.good.length.size ≤ L + 1 at hszT
-  change (encNat stT.bad).length ≤ L + 1 at hbadT
   have hm_le_nT : m ≤ stT.nCur := hp.stop_bounds.2.2.2.1.trans hstopT
   have hL_2m : stT.good.length * 2 ^ (stT.nCur - m) ≤ 2 ^ (x.1 - m) :=
     (Nat.mul_le_mul_right _ hlenT).trans_eq (by rw [← pow_add]; congr 1; omega)
   have hbKey_le : bKey ≤ 4000 * (L + 1) ^ D0 := by
     have := Nat.size_le_self x.1
     have h1 : (2 * (l0 + 64) + 1) * (2 * (x.1.size + 11) + 1) ≤ 3120 * (L + 1) ^ D0 :=
-      calc (2 * (l0 + 64) + 1) * (2 * (x.1.size + 11) + 1)
-          ≤ (130 * (L + 1)) * (24 * (L + 1)) := Nat.mul_le_mul (by omega) (by omega)
-        _ = 3120 * (L + 1) ^ 2 := by ring
-        _ ≤ 3120 * (L + 1) ^ D0 :=
-            Nat.mul_le_mul_left 3120 (Nat.pow_le_pow_right (Nat.succ_pos _) hD0)
-    have h1_D0 : 1 ≤ (L + 1) ^ D0 := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    dsimp only [bKey]
-    omega
+      (Nat.mul_le_mul (show 2 * (l0 + 64) + 1 ≤ 130 * (L + 1) by omega)
+        (show 2 * (x.1.size + 11) + 1 ≤ 24 * (L + 1) by omega)).trans <|
+        (by ring : 130 * (L + 1) * (24 * (L + 1)) = 3120 * (L + 1) ^ 2).trans_le
+          (Nat.mul_le_mul_left 3120 (Nat.pow_le_pow_right (Nat.succ_pos _) hD0))
+    have : 1 ≤ (L + 1) ^ D0 := Nat.one_le_pow _ _ (Nat.succ_pos _)
+    dsimp only [bKey]; omega
   have harg_fin : m + bKey + stT.nCur + stT.good.length.size +
       listMax (fun r => (encFormulaNode r).length) stT.good +
       (encNat stT.bad).length + 1 ≤ 100 * C0 * (L + 1) ^ D0 := by
@@ -2662,20 +2619,17 @@ private theorem talFinalStage_work_bound {q C_nat : ℕ} (hq : 17 ≤ q) (hC1 : 
     have hrest : m + stT.nCur + stT.good.length.size + (encNat stT.bad).length + 1 ≤
         5 * (L + 1) ^ D0 := (show _ ≤ 5 * (L + 1) by omega).trans (Nat.mul_le_mul_left 5 hL1_D0)
     have hsum1 : 4005 * (L + 1) ^ D0 ≤ B := Nat.mul_le_mul_right _ (by omega)
-    rw [h100B]
-    omega
+    rw [h100B]; omega
   have hpart : (2 ^ (x.1 - m) + 1) * (m + bKey + stT.nCur + stT.good.length.size +
       listMax (fun r => (encFormulaNode r).length) stT.good +
       (encNat stT.bad).length + 1) ^ dFin ≤ 2 * P :=
     (Nat.le_mul_of_pos_left _ (Nat.succ_pos L)).trans
       (talExpPoly_mul_pow_le hp (by omega) hdFin he hK harg_fin)
-  calc _ ≤ (2 * (2 ^ (x.1 - m) + 1)) * _ := Nat.mul_le_mul_right _ (by omega)
-    _ = 2 * ((2 ^ (x.1 - m) + 1) * _) := Nat.mul_assoc _ _ _
-    _ ≤ 2 * (2 * P) := Nat.mul_le_mul_left 2 hpart
-    _ ≤ 10 * P := by omega
+  exact (Nat.mul_le_mul_right _ (by omega : _ ≤ 2 * (2 ^ (x.1 - m) + 1))).trans <|
+    (Nat.mul_assoc ..).trans_le ((Nat.mul_le_mul_left 2 hpart).trans (by omega))
 
 /-- Arithmetic domination bounds for every branch of `talSharpSAT q C_nat N₀`. -/
-theorem talSharpSAT_branch_bounds {q C_nat N₀ : ℕ} (hq : 17 ≤ q) (hC1 : 1 ≤ C_nat)
+theorem talSharpSAT_branch_bounds {q C_nat N₀ : ℕ} (hq : 17 ≤ q)
     (x : Σ n, Formula signature n)
     (hC : ∀ G : DMFormula x.1,
       ∑ ρ : PartialAssignment (Fin x.1),
@@ -2752,10 +2706,8 @@ theorem talSharpSAT_branch_bounds {q C_nat N₀ : ℕ} (hq : 17 ≤ q) (hC1 : 1 
   have h100B : 100 * C0 * (L + 1) ^ D0 = 100 * B := by dsimp only [B]; ring
   have hB_of : ∀ {v c d}, v ≤ c * (L + 1) ^ d → c ≤ C0 → d ≤ D0 → v ≤ B := fun hv hc hd =>
     hv.trans (Nat.mul_le_mul hc (Nat.pow_le_pow_right (Nat.succ_pos _) hd))
-  have hpowP_L : ∀ {X d : ℕ}, d ≤ E → X ≤ 100 * B → (L + 1) * X ^ d ≤ P := fun hd hX =>
-    (talPoly_mul_pow_le he_ge hd (by omega) (h100B.symm ▸ hX)).trans
-      ((Nat.mul_le_mul_right _ hK_ge).trans
-        (Nat.mul_le_mul_left K (Nat.le_mul_of_pos_left _ Nat.one_le_two_pow)))
+  have hpowP_L : ∀ {X d : ℕ}, d ≤ E → X ≤ 100 * B → (L + 1) * X ^ d ≤ P :=
+    fun hd hX => talPoly_mul_pow_le_P he_ge hd (by omega) hK_ge (h100B.symm ▸ hX)
   have hpowP0 : ∀ {X d : ℕ}, d ≤ E → X ≤ 100 * B → X ^ d ≤ P :=
     fun hd hX => (Nat.le_mul_of_pos_left _ (Nat.succ_pos L)).trans (hpowP_L hd hX)
   have hL_pow : ∀ d ≤ E, (L + 1) ^ d ≤ P := fun d hd =>
@@ -2798,7 +2750,7 @@ theorem talSharpSAT_branch_bounds {q C_nat N₀ : ℕ} (hq : 17 ≤ q) (hC1 : 1 
     have hp := hN₀ hn_ge
     have htab_le := hB_of hcTab (by dsimp only [C0]; omega)
       (le_trans (le_max_left _ _) (le_max_left _ _))
-    have hstep_k := fun k => talSrCost_iterate_bounds (dSR := dSR) (by omega) hC1 x hC hp hC0 hD0_2
+    have hstep_k := fun k => talSrCost_iterate_bounds (dSR := dSR) (by omega) x hC hp hC0 hD0_2
       (by omega) (by dsimp only [E]; omega) he_ge hK_ge htab_le k
     have hlog_le_L : Nat.log 2 (x.1 + 4) + 1 ≤ L + 1 := by
       have hlt_pow : x.1 + 4 < 2 ^ (x.1 + 1) := by
@@ -2835,7 +2787,7 @@ theorem talSharpSAT_branch_bounds {q C_nat N₀ : ℕ} (hq : 17 ≤ q) (hC1 : 1 
       enc_len [encFinalIn_apply, encFinalInFields, -encUnary_apply] at hfp_P ⊢
     exact ⟨hL_pow dFP (by dsimp only [E]; omega), hL_pow dTmax (by dsimp only [E]; omega),
       hL_pow dSt0 (by dsimp only [E]; omega), hiter_T, hfin_in,
-      talFinalStage_work_bound (dFin := dFin) hq hC1 x hC hguard hp hC0 hD0_2
+      talFinalStage_work_bound (dFin := dFin) hq x hC hguard hp hC0 hD0_2
         (by dsimp only [E]; omega) he_ge hK_ge htab_le⟩
 
 end Cslib.Circuits.Boolean.TalSubcubicSharpSAT

@@ -2306,17 +2306,17 @@ private theorem dedupRun_sameKey (kt0 : KeyTok) (c : ℕ) (blk : List KeyTok)
     rw [ih (c + 1) (fun x hx => hblk x (List.mem_cons_of_mem _ hx)), Nat.add_right_comm,
       Nat.add_assoc]
 
-/-- Deduplicating a bucket-grouped `KeyTok` list whose keys agree within each bucket and whose keys
-and payloads differ across distinct buckets yields duplicate-free output formulas. -/
+/-- Deduplicating a bucket-grouped `KeyTok` list whose keys agree within each bucket and whose
+payloads differ across distinct buckets yields duplicate-free output formulas. -/
 theorem dedupSorted_map_fst_nodup_of_flatMap {α : Type*} (ks : List α) (B : α → List KeyTok)
     (hnd : ks.Nodup)
     (heq : ∀ k ∈ ks, ∀ x ∈ B k, ∀ y ∈ B k, x.1 = y.1)
-    (hdisj : ∀ k₁ ∈ ks, ∀ k₂ ∈ ks, k₁ ≠ k₂ → ∀ x ∈ B k₁, ∀ y ∈ B k₂, x.1 ≠ y.1 ∧ x.2 ≠ y.2) :
+    (hdisj : ∀ k₁ ∈ ks, ∀ k₂ ∈ ks, k₁ ≠ k₂ → ∀ x ∈ B k₁, ∀ y ∈ B k₂, x.2 ≠ y.2) :
     ((dedupSorted (ks.flatMap B)).map Prod.fst).Nodup := by
   have hrun : ∀ (l : List α) (st : DedupSt), l.Nodup →
       (∀ k ∈ l, ∀ x ∈ B k, ∀ y ∈ B k, x.1 = y.1) →
-      (∀ k₁ ∈ l, ∀ k₂ ∈ l, k₁ ≠ k₂ → ∀ x ∈ B k₁, ∀ y ∈ B k₂, x.1 ≠ y.1 ∧ x.2 ≠ y.2) →
-      (∀ kt0 c, st = some (kt0, c) → ∀ k ∈ l, ∀ x ∈ B k, x.1 ≠ kt0.1 ∧ x.2 ≠ kt0.2) →
+      (∀ k₁ ∈ l, ∀ k₂ ∈ l, k₁ ≠ k₂ → ∀ x ∈ B k₁, ∀ y ∈ B k₂, x.2 ≠ y.2) →
+      (∀ kt0 c, st = some (kt0, c) → ∀ k ∈ l, ∀ x ∈ B k, x.2 ≠ kt0.2) →
       ((dedupRun st ((l.flatMap B).map some ++ [none])).map Prod.fst).Nodup := by
     intro l
     induction l with
@@ -2336,7 +2336,7 @@ theorem dedupSorted_map_fst_nodup_of_flatMap {α : Type*} (ks : List α) (B : α
         have ha_mem : a ∈ B k := hBk ▸ List.mem_cons_self ..
         have hblk : ∀ x ∈ blk, x.1 = a.1 := fun x hx =>
           heq' k (List.mem_cons_self ..) x (hBk ▸ List.mem_cons_of_mem _ hx) a ha_mem
-        have ha_rest : ∀ k' ∈ rest, ∀ x ∈ B k', x.1 ≠ a.1 ∧ x.2 ≠ a.2 := fun k' hk' x hx =>
+        have ha_rest : ∀ k' ∈ rest, ∀ x ∈ B k', x.2 ≠ a.2 := fun k' hk' x hx =>
           hdisj' k' (List.mem_cons_of_mem _ hk') k (List.mem_cons_self ..)
             (fun h => hnd'.1 (h ▸ hk')) x hx a ha_mem
         have hih := ih (some (a, 1 + blk.length)) hnd'.2 heq_r hdisj_r fun kt0 c hEq => by
@@ -2348,16 +2348,22 @@ theorem dedupSorted_map_fst_nodup_of_flatMap {α : Type*} (ks : List α) (B : α
           rwa [dedupRun_sameKey a 1 blk hblk]
         | some q =>
           rcases q with ⟨kt0, c⟩
-          have hne_a := hst kt0 c rfl k (List.mem_cons_self ..) a ha_mem
-          simp only [dedupEmit, dedupNext, hne_a.1, ↓reduceIte, List.singleton_append]
-          rw [dedupRun_sameKey a 1 blk hblk, List.map_cons, List.nodup_cons]
-          refine ⟨fun hmem => ?_, hih⟩
-          obtain ⟨p, hp, hpeq⟩ := List.mem_map.1 hmem
-          rcases (dedupRun_mem_and_cnt _ _ p hp).1 with h1 | ⟨_, _, hEq, h2⟩
-          · obtain ⟨x, hx, hp1⟩ := List.mem_map.1 h1
-            obtain ⟨k', hk', hxk'⟩ := List.mem_flatMap.1 hx
-            exact (hst kt0 c rfl k' (List.mem_cons_of_mem _ hk') x hxk').2 (hp1.trans hpeq)
-          · cases Option.some.inj hEq; exact hne_a.2 (h2.symm.trans hpeq)
+          by_cases hka : a.1 = kt0.1
+          · simp only [dedupEmit, dedupNext, hka, ↓reduceIte, List.nil_append]
+            rw [dedupRun_sameKey kt0 (c + 1) blk fun x hx => (hblk x hx).trans hka]
+            exact ih (some (kt0, c + 1 + blk.length)) hnd'.2 heq_r hdisj_r fun _ _ hEq k' hk' => by
+              cases Option.some.inj hEq
+              exact hst kt0 c rfl k' (List.mem_cons_of_mem _ hk')
+          · have hne_a : a.2 ≠ kt0.2 := hst kt0 c rfl k (List.mem_cons_self ..) a ha_mem
+            simp only [dedupEmit, dedupNext, hka, ↓reduceIte, List.singleton_append]
+            rw [dedupRun_sameKey a 1 blk hblk, List.map_cons, List.nodup_cons]
+            refine ⟨fun hmem => ?_, hih⟩
+            obtain ⟨p, hp, hpeq⟩ := List.mem_map.1 hmem
+            rcases (dedupRun_mem_and_cnt _ _ p hp).1 with h1 | ⟨_, _, hEq, h2⟩
+            · obtain ⟨x, hx, hp1⟩ := List.mem_map.1 h1
+              obtain ⟨k', hk', hxk'⟩ := List.mem_flatMap.1 hx
+              exact hst kt0 c rfl k' (List.mem_cons_of_mem _ hk') x hxk' (hp1.trans hpeq)
+            · cases Option.some.inj hEq; exact hne_a (h2.symm.trans hpeq)
   exact hrun ks none hnd heq hdisj fun _ _ h => by cases h
 
 end Cslib.Circuits.Boolean.TalSubcubicSharpSAT
