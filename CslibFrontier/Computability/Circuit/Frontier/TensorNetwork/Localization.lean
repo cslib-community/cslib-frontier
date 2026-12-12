@@ -35,6 +35,7 @@ open Cslib.BitString
 variable {I V E : Type*} [Finite I] [Fintype V] [Fintype E] [DecidableEq E]
   {k : ℕ} {Z : ℝ} {p : PMF (I → Bool)}
 
+omit [DecidableEq E] in
 private theorem scope_bound {S : Set I} {T : Set E} {w : ((I ⊕ E) → Bool) → ℝ}
     (h : T.ncard + S.ncard ≤ k)
     (hw : ∀ x y : (I ⊕ E) → Bool, (∀ i ∈ S, x (Sum.inl i) = y (Sum.inl i)) →
@@ -64,7 +65,8 @@ theorem OpenBitNetwork.localizationComplexity_le (N : OpenBitNetwork ℝ I V E)
     intro x y hi he
     rw [N.tensor_congr v (x ∘ Sum.inr) (y ∘ Sum.inr) (fun e h => he e h)]
     exact N.exterior_congr v _ _ _ hi
-  · simpa only [TensorNetwork.contraction, Finset.sum_apply, Finset.prod_apply] using hp x
+  · simp only [TensorNetwork.contraction, Finset.sum_apply, Finset.prod_apply] at hp
+    exact hp x
 
 /-- For indicator tensors the visible weights are exact counts. In particular the law
 on the accepted set need not be uniform. -/

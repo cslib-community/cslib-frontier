@@ -77,7 +77,8 @@ theorem SameMarginals.sum_eq [Fintype ι] [DecidableEq ι] (h : SameMarginals k 
   classical
   let := Fintype.ofFinite s
   obtain ⟨g, rfl⟩ := dependsOn_iff_exists_comp.mp hf
-  simp only [Function.comp_apply, ← sum_map_mul, h s hs]
+  simp only [Function.comp_apply]
+  rw [← sum_map_mul p s.domRestrict g, ← sum_map_mul q s.domRestrict g, h s hs]
 
 /-- Every supported pattern on at most `k` sites occurs in the other law. -/
 theorem SameMarginals.exists_eqOn (h : SameMarginals k p q) {s : Set ι} (hs : s.encard ≤ k)
@@ -120,7 +121,8 @@ private example : ¬ IsKLocal 0 (PMF.pure (fun _ : Unit => true)) := by
       funext x i
       exact i.property.elim
     rw [hconst, PMF.map_const, PMF.map_const])
-  simp [Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)] at h
+  have h' : (1 : ℝ) ≤ 0 := by simpa using h
+  exact one_pos.not_ge h'
 
 /-- Locality is invariant under renaming coordinates. -/
 theorem IsKLocal.reindex [Finite κ] (hp : IsKLocal k p) (e : κ ≃ ι) :

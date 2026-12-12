@@ -74,7 +74,6 @@ theorem isKLocal_of_prod {p : PMF (I → Bool)} (w : V → (I → Bool) → ℝ)
     obtain ⟨hprod, hZ⟩ := hn x hx
     rw [surprisal, hp, Real.logb_div hprod hZ,
       Real.logb_prod _ _ (Finset.prod_ne_zero_iff.mp hprod), neg_sub]
-    rfl
   refine (entropy_le_sum_mul_surprisal hsub).trans_eq ?_
   rw [entropy_eq_sum_surprisal, sum_toReal_mul_congr_support q (g := score)
     (fun x hx => hs x (hsub hx)), sum_toReal_mul_congr_support p hs]
@@ -113,6 +112,7 @@ theorem localizationComplexity_le_of_sum_prod [Fintype H] [DecidableEq H]
     ext x
     rw [PMF.map_apply, tsum_fintype, ← (Equiv.sumArrowEquivProdArrow I H Bool).symm.sum_comp,
       Fintype.sum_prod_type]
+    let : DecidableEq (I → Bool) := Classical.typeDecidableEq _
     change (∑ y, ∑ a, if x = y then f (Sum.elim y a) else 0) = p x
     simp [Finset.sum_ite_irrel, hrow]
   have hr : IsKLocal k r := isKLocal_of_prod (Z := Z) w hw fun z =>
