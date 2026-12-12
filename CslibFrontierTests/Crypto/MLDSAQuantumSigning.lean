@@ -152,3 +152,35 @@ example : switchMessage.MessagesFit 3 ∧ ¬ switchMessage.MessagesFit 2 := by
     Set.mem_univ, Set.mem_singleton_iff, exists_prop, true_and] at hf
   obtain ⟨_, rfl⟩ := hf
   exact (by decide : 1 ≤ 3)
+
+-- Cross-`module` transparency for `SharedSecretExpansion` (plain `import`, no `import all`):
+example (H : Xofs) (s : Level) (seed : FixedBytes 32) :
+    matrixSeed H s seed = (fun i => ((H.expandKeySeed s seed).take 32)[i.val]!) ∧
+      expansionSeed H s seed = (fun j => ((H.expandKeySeed s seed).drop 32)[j.val]!) :=
+  ⟨rfl, rfl⟩
+
+example (A : PublicMatrix .mlDSA44) (x : Fin Level.mlDSA44.params.ℓ → Poly)
+    (e : Fin Level.mlDSA44.params.k → Poly) :
+    generatedPair (s := .mlDSA44) (some A) (some (x, e)) =
+        some ⟨A, ModuleLWE.sample A x e⟩ ∧
+      generatedPair (s := .mlDSA44) none (some (x, e)) = none :=
+  ⟨rfl, rfl⟩
+
+example (base : Xofs) (s : Level) {a b : ℕ} (ha : 528 ≤ a) (hb : 481 ≤ b) :
+    base.sampleSecretExpansionViews s ha hb =
+      let U := PMF.uniformOfFintype (Xofs.PrefixTable a b)
+      U.bind fun T => U.bind fun M =>
+        (PMF.uniformOfFintype (FixedBytes 32)).bind fun seed =>
+          (PMF.uniformOfFintype (SecretNonce s × Fin 481 → Byte)).map fun rows =>
+            let H : Xofs :=
+              ⟨Xofs.installPrefixTable base.h128 M, Xofs.installPrefixTable base.h256 T⟩
+            let rho := (H.expandKeySeed s seed).take 32
+            let e := secretPoint s (expansionSeed H s seed) ha hb
+            { shared := ⟨H.h128, Xofs.installPrefixTable base.h256 (Function.extend e rows T)⟩
+              background := H
+              keySeed := seed
+              secretSeed := expansionSeed H s seed
+              publicSeed := matrixSeed H s seed
+              pair :=
+                generatedPair (H.expandA s rho) (secretVectors s (secretRowPair s rows)) } :=
+  rfl
