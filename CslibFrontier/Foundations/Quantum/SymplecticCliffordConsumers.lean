@@ -8,13 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Quantum.SymplecticCliffordNormalForm
 public import CslibFrontier.Foundations.Quantum.StabilizerCode
 public import CslibFrontier.Foundations.Quantum.StabilizerProjective3Design
-import CslibFrontier.Foundations.Data.ZMod.Two
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
-import CslibFrontier.Foundations.Quantum.HadamardTransform
+import CslibFrontier.Foundations.Quantum.SymplecticCliffordNormalForm
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.NoncommRing
 import Mathlib.Tactic.NormNum
@@ -216,26 +213,6 @@ theorem isCliffordUnitary_pauliXUnitary {n : ℕ} (a : Fin n → Bool) :
 @[expose] noncomputable def hadamardClifford (n : ℕ) : unitaryGroup (Fin n → Bool) ℂ :=
   ⟨hadamardN n, hadamardN_mem_unitaryGroup n⟩
 
-private lemma hadamardN_conj_pauliXPow {n : ℕ} (a : Fin n → Bool) :
-    hadamardN n * pauliXPow a * hadamardN n = pauliZPow a := by
-  have hcancel (u : Fin n → Bool) : u + a + a = u :=
-    funext fun i => by change ((u i ^^ a i) ^^ a i) = u i; cases u i <;> cases a i <;> rfl
-  have hmul : hadamardN n * pauliXPow a = pauliZPow a * hadamardN n := by
-    ext x y
-    rw [Matrix.mul_apply, Finset.sum_eq_single (y + a)
-      (fun w _ hw => by
-        rw [pauliXPow_apply, ite_eq_right (fun heq => hw (by rw [heq, hcancel])), mul_zero])
-      (fun h => absurd (Finset.mem_univ _) h)]
-    rw [Matrix.mul_apply, Finset.sum_eq_single x
-      (fun w _ hw => by rw [pauliZPow_apply, ite_eq_right hw.symm, zero_mul])
-      (fun h => absurd (Finset.mem_univ _) h)]
-    rw [pauliXPow_apply, ite_eq_left (hcancel y).symm, mul_one, pauliZPow_apply,
-      ite_eq_left rfl, hadamardN_apply, hadamardN_apply, dotProduct_add,
-      show signVal (x ⬝ᵥ y + x ⬝ᵥ a) = signVal (x ⬝ᵥ y) * signVal (x ⬝ᵥ a) from signVal_xor _ _,
-      Complex.ofReal_mul, dotProduct_comm a x]
-    ring
-  rw [hmul, Matrix.mul_assoc, hadamardN_mul_self, Matrix.mul_one]
-
 /-- The `n`-qubit Hadamard matrix `hadamardClifford n` is a Clifford unitary for all `n`. -/
 theorem isCliffordUnitary_hadamardClifford (n : ℕ) :
     IsCliffordUnitary (hadamardClifford n) := by
@@ -339,7 +316,7 @@ theorem magicLocalHamiltonianOn_self (K : ℕ) :
   rfl
 
 /-- Equivalence splitting an `n`-qubit bitstring into the first `K` and remaining `n - K` bits. -/
-def splitAppendEquiv {n K : ℕ} (hKn : K ≤ n) :
+@[expose] def splitAppendEquiv {n K : ℕ} (hKn : K ≤ n) :
     (Fin K → Bool) × (Fin (n - K) → Bool) ≃ (Fin n → Bool) where
   toFun p q := if h : q.val < K then p.1 ⟨q.val, h⟩ else p.2 ⟨q.val - K, by omega⟩
   invFun z := (fun i => z ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩, fun j => z ⟨K + j.val, by omega⟩)
@@ -443,49 +420,7 @@ theorem magicLocalHamiltonianOn_submatrix_append {n K : ℕ} (hKn : K ≤ n) (i 
   simp only [h1', h2']
   ring
 
-/-- Every check of the form `(hermPauliOp (P₁ i) + hermPauliOp (P₂ i)) / √2` squaring to `1`
-forces `pauliSymp (P₁ i) (P₂ i) = 1`. -/
-theorem pauliSymp_pair_eq_one_of_checkHamiltonian {n K : ℕ} (H : CheckHamiltonian n K)
-    (P₁ P₂ : Fin K → PauliVec n)
-    (hchk : ∀ i, H.checks i = (1 / (Real.sqrt 2 : ℂ)) • (hermPauliOp (P₁ i) + hermPauliOp (P₂ i)))
-    (i : Fin K) : pauliSymp (P₁ i) (P₂ i) = 1 := by
-  have hsq := H.sq_eq_one i
-  rw [hchk i, Matrix.smul_mul, Matrix.mul_smul, smul_smul, add_mul, mul_add, mul_add,
-    hermPauliOp_mul_self, hermPauliOp_mul_self] at hsq
-  have hhalf : (1 / (Real.sqrt 2 : ℂ)) * (1 / (Real.sqrt 2 : ℂ)) = (1 / 2 : ℂ) := by
-    rw [one_div, ← mul_inv, ← Complex.ofReal_mul, Real.mul_self_sqrt zero_le_two]; norm_num
-  have hanti : hermPauliOp (P₁ i) * hermPauliOp (P₂ i) +
-      hermPauliOp (P₂ i) * hermPauliOp (P₁ i) = 0 := by
-    have h2 : (1 / 2 : ℂ) • ((2 : ℂ) • (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) +
-        (hermPauliOp (P₁ i) * hermPauliOp (P₂ i) +
-          hermPauliOp (P₂ i) * hermPauliOp (P₁ i))) = 1 := by
-      rw [hhalf] at hsq
-      conv_rhs => rw [← hsq]
-      congr 1
-      rw [two_smul]; abel
-    have hmul2 := congrArg (fun M => (2 : ℂ) • M) h2
-    rw [smul_smul, show (2 : ℂ) * (1 / 2 : ℂ) = 1 by norm_num, one_smul] at hmul2
-    have hsub := congrArg
-      (fun M => M - (2 : ℂ) • (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ)) hmul2
-    simpa only [add_sub_cancel_left, sub_self] using hsub
-  by_contra hne
-  have h0 : pauliSymp (P₂ i) (P₁ i) = 0 := by
-    rw [pauliSymp_comm]; exact ZMod.ne_one_iff_eq_zero.mp hne
-  rw [hermPauliOp_mul_comm_iff (P₂ i) (P₁ i), h0, ite_eq_left rfl, one_smul, ← two_smul ℂ] at hanti
-  have hz : hermPauliOp (P₁ i) * hermPauliOp (P₂ i) = 0 :=
-    (smul_eq_zero.mp hanti).resolve_left (by norm_num)
-  have h1 : (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) = 0 := by
-    calc (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ)
-        = hermPauliOp (P₁ i) * (hermPauliOp (P₁ i) * hermPauliOp (P₂ i)) * hermPauliOp (P₂ i) := by
-          rw [← Matrix.mul_assoc, hermPauliOp_mul_self, Matrix.one_mul, hermPauliOp_mul_self]
-      _ = 0 := by rw [hz, Matrix.mul_zero, Matrix.zero_mul]
-  have h00 := congrFun (congrFun h1 0) 0
-  simp only [Matrix.one_apply_eq, Matrix.zero_apply] at h00
-  exact one_ne_zero h00
-
-/-- For a commuting hyperbolic check Hamiltonian where `P₁ i` commutes with `P₁ j` and `P₂ j`
-for `i ≠ j`, commutativity `H.IsCommuting` forces `pauliSymp (P₂ i) (P₂ j) = 0`. -/
-theorem pauliSymp_snd_eq_zero_of_isCommuting {n K : ℕ} (H : CheckHamiltonian n K)
+private lemma pauliSymp_snd_eq_zero_of_isCommuting {n K : ℕ} (H : CheckHamiltonian n K)
     (hC : H.IsCommuting) (P₁ P₂ : Fin K → PauliVec n)
     (hcomm : ∀ i j, i ≠ j → pauliSymp (P₁ i) (P₁ j) = 0 ∧ pauliSymp (P₁ i) (P₂ j) = 0)
     (hchk : ∀ i, H.checks i = (1 / (Real.sqrt 2 : ℂ)) • (hermPauliOp (P₁ i) + hermPauliOp (P₂ i)))
@@ -539,7 +474,8 @@ theorem checkHamiltonian_hyperbolic_clifford_equiv_magic {n K : ℕ} (H : CheckH
     (hchk : ∀ i, H.checks i = (1 / (Real.sqrt 2 : ℂ)) • (hermPauliOp (P₁ i) + hermPauliOp (P₂ i))) :
     ∃ (hKn : K ≤ n) (U : unitaryGroup (Fin n → Bool) ℂ), IsCliffordUnitary U ∧
       H.conjugate U = magicLocalHamiltonianOn n K hKn := by
-  have hpair := pauliSymp_pair_eq_one_of_checkHamiltonian H P₁ P₂ hchk
+  have hpair (i : Fin K) : pauliSymp (P₁ i) (P₂ i) = 1 :=
+    pauliSymp_eq_one_of_scaled_sum_sq_eq_one (hchk i ▸ H.sq_eq_one i)
   have hcomm' : ∀ i j, i ≠ j →
       pauliSymp (P₁ i) (P₁ j) = 0 ∧ pauliSymp (P₁ i) (P₂ j) = 0 ∧ pauliSymp (P₂ i) (P₂ j) = 0 :=
     fun i j hij => ⟨(hcomm i j hij).1, (hcomm i j hij).2,
@@ -632,6 +568,23 @@ private lemma magicEmbedState_update_ratio {n K : ℕ} (hKn : K ≤ n) (i : Fin 
           rw [zeta8_mul_star, one_mul]
       _ = _ := by ring
 
+private lemma magicEmbedState_coef_eq_one (b : Bool) :
+    (1 / (Real.sqrt 2 : ℂ)) * (1 + Complex.I * (signVal (!b) : ℂ)) *
+      (if b then star zeta8 else zeta8) = 1 := by
+  have h2 : (Real.sqrt 2 : ℂ) ^ 2 = 2 := by
+    rw [sq, ← Complex.ofReal_mul, Real.mul_self_sqrt zero_le_two]
+    norm_num
+  have hne : (Real.sqrt 2 : ℂ) ≠ 0 := by exact_mod_cast (Real.sqrt_pos.mpr two_pos).ne'
+  cases b
+  · simp only [Bool.not_false, signVal_true, Complex.ofReal_neg, Complex.ofReal_one,
+      Bool.false_eq_true, ↓reduceIte, zeta8]
+  · simp only [Bool.not_true, signVal_false, Complex.ofReal_one, ↓reduceIte, zeta8,
+      Complex.star_def, map_div₀, map_add, map_one, Complex.conj_I, Complex.conj_ofReal]
+  all_goals
+    field_simp [hne]
+    rw [h2]
+    linear_combination -Complex.I_sq
+
 private lemma magicLocalHamiltonianOn_fixes_magicEmbedState {n K : ℕ} (hKn : K ≤ n) (i : Fin K) :
     (magicLocalHamiltonianOn n K hKn).checks i *ᵥ (magicEmbedState n K hKn).ofLp =
       (magicEmbedState n K hKn).ofLp := by
@@ -653,7 +606,8 @@ private lemma magicLocalHamiltonianOn_fixes_magicEmbedState {n K : ℕ} (hKn : K
       rw [Pi.single_eq_same, Bool.xor_true]
     · rw [Function.update_of_ne hk]
       change (x k ^^ (Pi.single i' true : Fin n → Bool) k) = x k
-      rw [Pi.single_eq_of_ne hk]; exact Bool.xor_false _
+      rw [Pi.single_eq_of_ne hk]
+      exact Bool.xor_false _
   have hXm : (pauliXPow (Pi.single i' true) *ᵥ (magicEmbedState n K hKn).ofLp) x =
       (magicEmbedState n K hKn).ofLp (Function.update x i' (!x i')) := by
     rw [Matrix.mulVec, dotProduct]
@@ -667,18 +621,6 @@ private lemma magicLocalHamiltonianOn_fixes_magicEmbedState {n K : ℕ} (hKn : K
     simp only [pauliString_apply, hflip_eq, ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ,
       ↓reduceIte, single_dotProduct, Bool.mul_eq_and, Bool.true_and, Function.update_self,
       mul_assoc]
-  have h2 : (Real.sqrt 2 : ℂ) ^ 2 = 2 := by
-    rw [sq, ← Complex.ofReal_mul, Real.mul_self_sqrt zero_le_two]; norm_num
-  have hne : (Real.sqrt 2 : ℂ) ≠ 0 := by exact_mod_cast (Real.sqrt_pos.mpr two_pos).ne'
-  have hcoef : (1 / (Real.sqrt 2 : ℂ)) * (1 + Complex.I * (signVal (!x i') : ℂ)) *
-      (if x i' then star zeta8 else zeta8) = 1 := by
-    cases x i'
-    · simp only [Bool.not_false, signVal_true, Complex.ofReal_neg, Complex.ofReal_one,
-        Bool.false_eq_true, ↓reduceIte, zeta8]
-      field_simp [hne]; rw [h2]; linear_combination -Complex.I_sq
-    · simp only [Bool.not_true, signVal_false, Complex.ofReal_one, ↓reduceIte, zeta8,
-        Complex.star_def, map_div₀, map_add, map_one, Complex.conj_I, Complex.conj_ofReal]
-      field_simp [hne]; rw [h2]; linear_combination -Complex.I_sq
   have hrat := magicEmbedState_update_ratio hKn i x
   dsimp only at hrat
   simp only [Pi.smul_apply, Pi.add_apply, smul_eq_mul, hXm, hYm]
@@ -689,7 +631,7 @@ private lemma magicLocalHamiltonianOn_fixes_magicEmbedState {n K : ℕ} (hKn : K
             ((if x i' then star zeta8 else zeta8) * (magicEmbedState n K hKn).ofLp x))
       = ((1 / (Real.sqrt 2 : ℂ)) * (1 + Complex.I * (signVal (!x i') : ℂ)) *
           (if x i' then star zeta8 else zeta8)) * (magicEmbedState n K hKn).ofLp x := by ring
-    _ = (magicEmbedState n K hKn).ofLp x := by rw [hcoef, one_mul]
+    _ = (magicEmbedState n K hKn).ofLp x := by rw [magicEmbedState_coef_eq_one, one_mul]
 
 private lemma hadamardClifford_ket_zero_apply (n : ℕ) (x : Fin n → Bool) :
     (unitaryEquiv (hadamardClifford n) (ket (fun _ => false))).ofLp x =

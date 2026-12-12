@@ -1542,7 +1542,9 @@ private lemma trace_anticommute_stabilizer_zero {N : ℕ} {ψ : Qubits N} {q p :
   have h2 : (2 : ℂ) * (hermPauliOp p * pureState ψ).trace = 0 := by linear_combination hneg
   exact (mul_eq_zero.mp h2).resolve_left two_ne_zero
 
-private lemma pauliSymp_eq_one_of_scaled_sum_sq_eq_one {n : ℕ} {P Q : PauliVec n}
+/-- If `(hermPauliOp P + hermPauliOp Q) / √2` squares to `1`, then `P` and `Q` anticommute
+(`pauliSymp P Q = 1`). -/
+theorem pauliSymp_eq_one_of_scaled_sum_sq_eq_one {n : ℕ} {P Q : PauliVec n}
     (hsq : ((1 / (Real.sqrt 2 : ℂ)) • (hermPauliOp P + hermPauliOp Q)) *
       ((1 / (Real.sqrt 2 : ℂ)) • (hermPauliOp P + hermPauliOp Q)) = 1) :
     pauliSymp P Q = 1 := by
