@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.Basic
-public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.BareissMMatrix
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.MarkovChain
 import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
@@ -40,9 +39,10 @@ equations (`SimpleStochasticGame.isGameValue_bellmanOp`).
 * The internal `IsDiscSaddlePair` is a `Prop`-valued structure with named fields (`isMax`, `isMin`,
   `le_min`, `max_le`), eliminating nested positional projections across the discounted induction.
 * `discMMatrix_mulVec_apply` serves as the coordinate normal form for discounted M-matrix systems.
-* The discounted determinacy induction on `excessEdges G` is factored into one-step Bellman lemmas
-  (`discVal_bellman_max_of_saddle`, `discVal_bellman_min_of_saddle`), `max`/`min` edge-split
-  merging lemmas, and the outdegree-`1` base case (`discVal_eq_of_outdeg_one`).
+* The discounted determinacy induction on `excessEdges G` is factored via signed player-polarity
+  helpers (`playerDiscVal`, `playerDiscVal_bellman_of_saddle`, `exists_disc_saddle_of_split`)
+  covering both MAX and MIN edge splits uniformly, plus the outdegree-`1` base case
+  (`discVal_eq_of_outdeg_one`).
 
 ## References
 
@@ -322,85 +322,80 @@ private theorem chainVal_sub_discVal_bound (G : SimpleStochasticGame) (σ ρ : F
             (Finset.mem_univ u)
   exact ⟨hlow, hhi⟩
 
-private theorem discVal_le_of_super {G : SimpleStochasticGame} {σ ρ : Fin G.n → Fin G.n}
-    {lam : ℚ} (hlam0 : 0 ≤ lam) (hlam1 : lam < 1) {v : Fin G.n → ℚ}
-    (hv : ∀ u, match G.vtype u with
-      | .sink0 => 0 ≤ v u
-      | .sink1 => 1 ≤ v u
-      | .max => lam * v (σ u) ≤ v u
-      | .min => lam * v (ρ u) ≤ v u
-      | .avg => lam * ((v (G.avgLeft u) + v (G.avgRight u)) / 2) ≤ v u) :
-    ∀ u, G.discVal σ ρ lam u ≤ v u := by
-  by_contra hnot
-  push Not at hnot
-  obtain ⟨u₀, hu₀⟩ := hnot
-  have hne : (Finset.univ : Finset (Fin G.n)).Nonempty := ⟨u₀, Finset.mem_univ u₀⟩
-  set M : ℚ := Finset.univ.sup' hne fun u => G.discVal σ ρ lam u - v u
-  have hMpos : 0 < M := lt_of_lt_of_le (by linarith)
-    (Finset.le_sup' (fun u => G.discVal σ ρ lam u - v u) (Finset.mem_univ u₀))
-  obtain ⟨u, _, hu_eq⟩ := Finset.exists_mem_eq_sup' hne fun u => G.discVal σ ρ lam u - v u
-  have hle : ∀ w, G.discVal σ ρ lam w - v w ≤ M := fun w =>
-    Finset.le_sup' (fun x => G.discVal σ ρ lam x - v x) (Finset.mem_univ w)
-  have hdu := G.discVal_evalStep σ ρ hlam0 hlam1 u
-  have hvu := hv u
-  cases ht : G.vtype u <;> simp only [ht] at hdu hvu
-  · linarith
-  · linarith
-  · have hσ_le := hle (σ u)
-    nlinarith
-  · have hρ_le := hle (ρ u)
-    nlinarith
-  · have hl := hle (G.avgLeft u)
-    have hr := hle (G.avgRight u)
-    have havg : (G.discVal σ ρ lam (G.avgLeft u) + G.discVal σ ρ lam (G.avgRight u)) / 2 -
-        (v (G.avgLeft u) + v (G.avgRight u)) / 2 ≤ M := by linarith
-    have hml := mul_le_mul_of_nonneg_left havg hlam0
-    rw [mul_sub] at hml
-    have hMle : G.discVal σ ρ lam u - v u ≤ lam * M := by
-      rw [hdu]
-      exact (sub_le_sub_left hvu _).trans hml
-    have hltM : lam * M < M := by nlinarith
-    linarith
+private def discStep (G : SimpleStochasticGame) (σ ρ : Fin G.n → Fin G.n) (lam : ℚ)
+    (v : Fin G.n → ℚ) (u : Fin G.n) : ℚ :=
+  match G.vtype u with
+  | .sink0 => 0
+  | .sink1 => 1
+  | .max => lam * v (σ u)
+  | .min => lam * v (ρ u)
+  | .avg => lam * ((v (G.avgLeft u) + v (G.avgRight u)) / 2)
 
-private theorem le_discVal_of_sub {G : SimpleStochasticGame} {σ ρ : Fin G.n → Fin G.n}
-    {lam : ℚ} (hlam0 : 0 ≤ lam) (hlam1 : lam < 1) {v : Fin G.n → ℚ}
-    (hv : ∀ u, match G.vtype u with
-      | .sink0 => v u ≤ 0
-      | .sink1 => v u ≤ 1
-      | .max => v u ≤ lam * v (σ u)
-      | .min => v u ≤ lam * v (ρ u)
-      | .avg => v u ≤ lam * ((v (G.avgLeft u) + v (G.avgRight u)) / 2)) :
-    ∀ u, v u ≤ G.discVal σ ρ lam u := by
+private def polaritySign (isMax : Bool) (x : ℚ) : ℚ :=
+  if isMax then x else -x
+
+private theorem polaritySign_mul (isMax : Bool) (a b : ℚ) :
+    polaritySign isMax (a * b) = a * polaritySign isMax b := by
+  cases isMax <;> simp [polaritySign]
+
+private theorem signed_discVal_le_of_step {G : SimpleStochasticGame} {σ ρ : Fin G.n → Fin G.n}
+    {lam : ℚ} (hlam0 : 0 ≤ lam) (hlam1 : lam < 1) (isMax : Bool) {v : Fin G.n → ℚ}
+    (hv : ∀ u, polaritySign isMax (G.discStep σ ρ lam v u) ≤ polaritySign isMax (v u)) :
+    ∀ u, polaritySign isMax (G.discVal σ ρ lam u) ≤ polaritySign isMax (v u) := by
   by_contra hnot
   push Not at hnot
   obtain ⟨u₀, hu₀⟩ := hnot
   have hne : (Finset.univ : Finset (Fin G.n)).Nonempty := ⟨u₀, Finset.mem_univ u₀⟩
-  set M : ℚ := Finset.univ.sup' hne fun u => v u - G.discVal σ ρ lam u
-  have hMpos : 0 < M := lt_of_lt_of_le (by linarith)
-    (Finset.le_sup' (fun u => v u - G.discVal σ ρ lam u) (Finset.mem_univ u₀))
-  obtain ⟨u, _, hu_eq⟩ := Finset.exists_mem_eq_sup' hne fun u => v u - G.discVal σ ρ lam u
-  have hle : ∀ w, v w - G.discVal σ ρ lam w ≤ M := fun w =>
-    Finset.le_sup' (fun x => v x - G.discVal σ ρ lam x) (Finset.mem_univ w)
+  let diff : Fin G.n → ℚ := fun u =>
+    polaritySign isMax (G.discVal σ ρ lam u) - polaritySign isMax (v u)
+  set M : ℚ := Finset.univ.sup' hne diff
+  have hMpos : 0 < M := lt_of_lt_of_le (by dsimp only [diff]; linarith)
+    (Finset.le_sup' diff (Finset.mem_univ u₀))
+  obtain ⟨u, _, hu_eq⟩ := Finset.exists_mem_eq_sup' hne diff
+  have hle : ∀ w, diff w ≤ M := fun w => Finset.le_sup' diff (Finset.mem_univ w)
   have hdu := G.discVal_evalStep σ ρ hlam0 hlam1 u
   have hvu := hv u
-  cases ht : G.vtype u <;> simp only [ht] at hdu hvu
-  · linarith
-  · linarith
-  · have hσ_le := hle (σ u)
-    nlinarith
-  · have hρ_le := hle (ρ u)
-    nlinarith
-  · have hl := hle (G.avgLeft u)
-    have hr := hle (G.avgRight u)
-    have havg : (v (G.avgLeft u) + v (G.avgRight u)) / 2 -
-        (G.discVal σ ρ lam (G.avgLeft u) + G.discVal σ ρ lam (G.avgRight u)) / 2 ≤ M := by linarith
-    have hml := mul_le_mul_of_nonneg_left havg hlam0
-    rw [mul_sub] at hml
-    have hMle : v u - G.discVal σ ρ lam u ≤ lam * M := by
+  have hstep : diff u ≤ lam * M := by
+    dsimp only [diff]
+    cases ht : G.vtype u with
+    | sink0 =>
+      simp only [ht, discStep] at hdu hvu
       rw [hdu]
-      exact (sub_le_sub_right hvu _).trans hml
-    have hltM : lam * M < M := by nlinarith
-    linarith
+      nlinarith
+    | sink1 =>
+      simp only [ht, discStep] at hdu hvu
+      rw [hdu]
+      nlinarith
+    | max =>
+      have hσ := hle (σ u)
+      dsimp only [diff] at hσ
+      simp only [ht, discStep] at hdu hvu
+      rw [hdu, polaritySign_mul]
+      rw [polaritySign_mul] at hvu
+      nlinarith
+    | min =>
+      have hρ := hle (ρ u)
+      dsimp only [diff] at hρ
+      simp only [ht, discStep] at hdu hvu
+      rw [hdu, polaritySign_mul]
+      rw [polaritySign_mul] at hvu
+      nlinarith
+    | avg =>
+      have hl := hle (G.avgLeft u)
+      have hr := hle (G.avgRight u)
+      dsimp only [diff] at hl hr
+      simp only [ht, discStep] at hdu hvu
+      rw [hdu, polaritySign_mul]
+      rw [polaritySign_mul] at hvu
+      have havg :
+          polaritySign isMax
+              ((G.discVal σ ρ lam (G.avgLeft u) + G.discVal σ ρ lam (G.avgRight u)) / 2) -
+            polaritySign isMax ((v (G.avgLeft u) + v (G.avgRight u)) / 2) ≤ M := by
+        cases isMax <;> simp only [polaritySign, ↓reduceIte, Bool.false_eq_true] at hl hr ⊢ <;>
+          linarith
+      have hml := mul_le_mul_of_nonneg_left havg hlam0
+      linarith
+  nlinarith
 
 /-- A positional saddle-point strategy pair `(σ, ρ)` for the `lam`-discounted SSG. -/
 private structure IsDiscSaddlePair (G : SimpleStochasticGame) (lam : ℚ)
@@ -455,305 +450,325 @@ private theorem replaceAdj_excessEdges_lt (G : SimpleStochasticGame) (u₀ : Fin
     have hpos : 1 ≤ l.length := List.length_pos_of_ne_nil hl
     omega
 
-private theorem discVal_bellman_max_of_saddle {H : SimpleStochasticGame} {lam : ℚ}
-    (hlam0 : 0 ≤ lam) (hlam1 : lam < 1) {σ ρ : Fin H.n → Fin H.n}
-    (hsad : H.IsDiscSaddlePair lam σ ρ) {u : Fin H.n} (htu : H.vtype u = .max)
+private def playerType (isMax : Bool) : SSGVertexType :=
+  if isMax then .max else .min
+
+private def IsPlayerStrategy (G : SimpleStochasticGame) (isMax : Bool)
+    (p : Fin G.n → Fin G.n) : Prop :=
+  ∀ u, G.vtype u = playerType isMax → p u ∈ G.adj u
+
+private noncomputable def playerDiscVal (G : SimpleStochasticGame) (isMax : Bool)
+    (p q : Fin G.n → Fin G.n) (lam : ℚ) (u : Fin G.n) : ℚ :=
+  if isMax then G.discVal p q lam u else -G.discVal q p lam u
+
+private def IsPlayerSaddle (G : SimpleStochasticGame) (isMax : Bool) (lam : ℚ)
+    (p q : Fin G.n → Fin G.n) : Prop :=
+  if isMax then G.IsDiscSaddlePair lam p q else G.IsDiscSaddlePair lam q p
+
+private theorem playerDiscVal_neg_opp (G : SimpleStochasticGame) (isMax : Bool)
+    (p q : Fin G.n → Fin G.n) (lam : ℚ) (u : Fin G.n) :
+    G.playerDiscVal (!isMax) q p lam u = -G.playerDiscVal isMax p q lam u := by
+  cases isMax <;> simp [playerDiscVal]
+
+private theorem isPlayerSaddle_iff_opp (G : SimpleStochasticGame) (isMax : Bool) (lam : ℚ)
+    (p q : Fin G.n → Fin G.n) :
+    G.IsPlayerSaddle (!isMax) lam q p ↔ G.IsPlayerSaddle isMax lam p q := by
+  cases isMax <;> simp [IsPlayerSaddle]
+
+private theorem IsPlayerSaddle.isPlayer {G : SimpleStochasticGame} {isMax : Bool} {lam : ℚ}
+    {p q : Fin G.n → Fin G.n} (h : G.IsPlayerSaddle isMax lam p q) :
+    G.IsPlayerStrategy isMax p := by
+  cases isMax
+  · exact h.isMin
+  · exact h.isMax
+
+private theorem IsPlayerSaddle.isOpp {G : SimpleStochasticGame} {isMax : Bool} {lam : ℚ}
+    {p q : Fin G.n → Fin G.n} (h : G.IsPlayerSaddle isMax lam p q) :
+    G.IsPlayerStrategy (!isMax) q := by
+  cases isMax
+  · exact h.isMax
+  · exact h.isMin
+
+private theorem IsPlayerSaddle.self_le {G : SimpleStochasticGame} {isMax : Bool} {lam : ℚ}
+    {p q : Fin G.n → Fin G.n} (h : G.IsPlayerSaddle isMax lam p q)
+    {p' : Fin G.n → Fin G.n} (hp' : G.IsPlayerStrategy isMax p') (u : Fin G.n) :
+    G.playerDiscVal isMax p' q lam u ≤ G.playerDiscVal isMax p q lam u := by
+  cases isMax
+  · exact neg_le_neg (h.le_min p' hp' u)
+  · exact h.max_le p' hp' u
+
+private theorem IsPlayerSaddle.le_opp {G : SimpleStochasticGame} {isMax : Bool} {lam : ℚ}
+    {p q : Fin G.n → Fin G.n} (h : G.IsPlayerSaddle isMax lam p q)
+    {q' : Fin G.n → Fin G.n} (hq' : G.IsPlayerStrategy (!isMax) q') (u : Fin G.n) :
+    G.playerDiscVal isMax p q lam u ≤ G.playerDiscVal isMax p q' lam u := by
+  cases isMax
+  · exact neg_le_neg (h.max_le q' hq' u)
+  · exact h.le_min q' hq' u
+
+private theorem isPlayerSaddle_mk {G : SimpleStochasticGame} {isMax : Bool} {lam : ℚ}
+    {p q : Fin G.n → Fin G.n}
+    (hp : G.IsPlayerStrategy isMax p) (hq : G.IsPlayerStrategy (!isMax) q)
+    (hle : ∀ q', G.IsPlayerStrategy (!isMax) q' → ∀ u,
+      G.playerDiscVal isMax p q lam u ≤ G.playerDiscVal isMax p q' lam u)
+    (hge : ∀ p', G.IsPlayerStrategy isMax p' → ∀ u,
+      G.playerDiscVal isMax p' q lam u ≤ G.playerDiscVal isMax p q lam u) :
+    G.IsPlayerSaddle isMax lam p q := by
+  cases isMax
+  · refine ⟨hq, hp, fun p' hp' u => ?_, fun q' hq' u => ?_⟩
+    · have := hge p' hp' u
+      simp only [playerDiscVal, Bool.false_eq_true, ↓reduceIte] at this
+      linarith
+    · have := hle q' hq' u
+      simp only [playerDiscVal, Bool.false_eq_true, ↓reduceIte] at this
+      linarith
+  · exact ⟨hp, hq, hle, hge⟩
+
+private def playerDiscStep (G : SimpleStochasticGame) (isMax : Bool) (p q : Fin G.n → Fin G.n)
+    (lam : ℚ) (v : Fin G.n → ℚ) (u : Fin G.n) : ℚ :=
+  match G.vtype u with
+  | .sink0 => 0
+  | .sink1 => polaritySign isMax 1
+  | .max => lam * v ((if isMax then p else q) u)
+  | .min => lam * v ((if isMax then q else p) u)
+  | .avg => lam * ((v (G.avgLeft u) + v (G.avgRight u)) / 2)
+
+private theorem playerDiscVal_evalStep (G : SimpleStochasticGame) (isMax : Bool)
+    (p q : Fin G.n → Fin G.n) {lam : ℚ} (hlam0 : 0 ≤ lam) (hlam1 : lam < 1) (u : Fin G.n) :
+    G.playerDiscVal isMax p q lam u =
+      G.playerDiscStep isMax p q lam (G.playerDiscVal isMax p q lam) u := by
+  cases isMax
+  · have h := G.discVal_evalStep q p hlam0 hlam1 u
+    simp only [playerDiscVal, playerDiscStep, polaritySign, Bool.false_eq_true, ↓reduceIte]
+    cases ht : G.vtype u <;> simp only [ht] at h ⊢ <;> linarith
+  · simpa [playerDiscVal, playerDiscStep, polaritySign] using G.discVal_evalStep p q hlam0 hlam1 u
+
+private theorem playerDiscVal_le_of_super {G : SimpleStochasticGame} {isMax : Bool}
+    {p q : Fin G.n → Fin G.n} {lam : ℚ} (hlam0 : 0 ≤ lam) (hlam1 : lam < 1) {v : Fin G.n → ℚ}
+    (hv : ∀ u, G.playerDiscStep isMax p q lam v u ≤ v u) :
+    ∀ u, G.playerDiscVal isMax p q lam u ≤ v u := by
+  cases isMax
+  · have h := G.signed_discVal_le_of_step (σ := q) (ρ := p) hlam0 hlam1 false
+      (v := fun x => -v x) fun x => by
+        have hvx := hv x
+        cases ht : G.vtype x <;>
+          simp only [discStep, playerDiscStep, polaritySign, ht, Bool.false_eq_true, ↓reduceIte,
+            neg_neg] at hvx ⊢ <;>
+          linarith
+    intro u
+    have hu := h u
+    simp only [playerDiscVal, polaritySign, Bool.false_eq_true, ↓reduceIte, neg_neg] at hu ⊢
+    exact hu
+  · have h := G.signed_discVal_le_of_step (σ := p) (ρ := q) hlam0 hlam1 true (v := v) fun x => by
+      have hvx := hv x
+      cases ht : G.vtype x <;>
+        simp only [discStep, playerDiscStep, polaritySign, ht, ↓reduceIte] at hvx ⊢ <;>
+        exact hvx
+    intro u
+    have hu := h u
+    simp only [playerDiscVal, polaritySign, ↓reduceIte] at hu ⊢
+    exact hu
+
+private theorem le_playerDiscVal_of_sub {G : SimpleStochasticGame} {isMax : Bool}
+    {p q : Fin G.n → Fin G.n} {lam : ℚ} (hlam0 : 0 ≤ lam) (hlam1 : lam < 1) {v : Fin G.n → ℚ}
+    (hv : ∀ u, v u ≤ G.playerDiscStep isMax p q lam v u) :
+    ∀ u, v u ≤ G.playerDiscVal isMax p q lam u := by
+  have h := G.playerDiscVal_le_of_super (isMax := !isMax) (p := q) (q := p) hlam0 hlam1
+    (v := fun u => -v u) fun u => by
+      have hvu := hv u
+      cases isMax <;> cases ht : G.vtype u <;>
+        simp only [Bool.not_false, Bool.not_true, playerDiscStep, polaritySign, ht, ↓reduceIte,
+          Bool.false_eq_true] at hvu ⊢ <;>
+        linarith
+  intro u
+  have hu := h u
+  rw [playerDiscVal_neg_opp] at hu
+  exact neg_le_neg_iff.mp hu
+
+private theorem playerDiscVal_bellman_of_saddle {H : SimpleStochasticGame} {isMax : Bool}
+    {lam : ℚ} (hlam0 : 0 ≤ lam) (hlam1 : lam < 1) {p q : Fin H.n → Fin H.n}
+    (hsad : H.IsPlayerSaddle isMax lam p q) {u : Fin H.n} (htu : H.vtype u = playerType isMax)
     {b : Fin H.n} (hb : b ∈ H.adj u) :
-    lam * H.discVal σ ρ lam b ≤ H.discVal σ ρ lam u := by
-  let σ' := Function.update σ u b
-  have hσ' : H.IsMaxStrategy σ' := fun x htx => by
+    lam * H.playerDiscVal isMax p q lam b ≤ H.playerDiscVal isMax p q lam u := by
+  let p' := Function.update p u b
+  have hp' : H.IsPlayerStrategy isMax p' := fun x htx => by
     by_cases hx : x = u
     · subst hx
-      simpa [σ'] using hb
-    · simpa [σ', hx] using hsad.isMax x htx
+      simpa [p'] using hb
+    · simpa [p', hx] using hsad.isPlayer x htx
   by_contra hlt
   push Not at hlt
-  have hsub : ∀ x, H.discVal σ ρ lam x ≤ H.discVal σ' ρ lam x :=
-    H.le_discVal_of_sub hlam0 hlam1 fun x => by
-      have hx := H.discVal_evalStep σ ρ hlam0 hlam1 x
+  have hsub : ∀ x, H.playerDiscVal isMax p q lam x ≤ H.playerDiscVal isMax p' q lam x :=
+    H.le_playerDiscVal_of_sub hlam0 hlam1 fun x => by
+      have hx := H.playerDiscVal_evalStep isMax p q hlam0 hlam1 x
       by_cases hxu : x = u
       · subst hxu
-        simp only [htu, σ', Function.update_self] at hx ⊢
-        linarith
-      · have hupd : σ' x = σ x := Function.update_of_ne hxu b σ
-        cases htx : H.vtype x with
-        | sink0 | sink1 | min | avg =>
-          simp only [htx] at hx
+        cases isMax <;>
+          simp only [playerDiscStep, playerType, htu, p', Function.update_self, ↓reduceIte,
+            Bool.false_eq_true] at hx ⊢ <;>
+          linarith
+      · have hupd : p' x = p x := Function.update_of_ne hxu b p
+        cases isMax <;> cases htx : H.vtype x <;>
+          simp only [playerDiscStep, htx, hupd, ↓reduceIte, Bool.false_eq_true] at hx ⊢ <;>
           exact hx.le
-        | max =>
-          simp only [htx] at hx
-          rw [hupd]
-          exact hx.le
-  have hstep := H.discVal_evalStep σ' ρ hlam0 hlam1 u
-  simp only [htu, σ', Function.update_self] at hstep
-  have hge : lam * H.discVal σ ρ lam b ≤ lam * H.discVal σ' ρ lam b :=
-    mul_le_mul_of_nonneg_left (hsub b) hlam0
-  have hle := hsad.max_le σ' hσ' u
+  have hstep := H.playerDiscVal_evalStep isMax p' q hlam0 hlam1 u
+  have hstep_u : H.playerDiscVal isMax p' q lam u = lam * H.playerDiscVal isMax p' q lam b := by
+    cases isMax <;>
+      simpa [playerDiscStep, playerType, htu, p', Function.update_self] using hstep
+  have hge := mul_le_mul_of_nonneg_left (hsub b) hlam0
+  have hle := hsad.self_le hp' u
   linarith
 
-private theorem discVal_bellman_min_of_saddle {H : SimpleStochasticGame} {lam : ℚ}
-    (hlam0 : 0 ≤ lam) (hlam1 : lam < 1) {σ ρ : Fin H.n → Fin H.n}
-    (hsad : H.IsDiscSaddlePair lam σ ρ) {u : Fin H.n} (htu : H.vtype u = .min)
-    {b : Fin H.n} (hb : b ∈ H.adj u) :
-    H.discVal σ ρ lam u ≤ lam * H.discVal σ ρ lam b := by
-  let ρ' := Function.update ρ u b
-  have hρ' : H.IsMinStrategy ρ' := fun x htx => by
-    by_cases hx : x = u
-    · subst hx
-      simpa [ρ'] using hb
-    · simpa [ρ', hx] using hsad.isMin x htx
-  by_contra hlt
-  push Not at hlt
-  have hsup : ∀ x, H.discVal σ ρ' lam x ≤ H.discVal σ ρ lam x :=
-    H.discVal_le_of_super hlam0 hlam1 fun x => by
-      have hx := H.discVal_evalStep σ ρ hlam0 hlam1 x
-      by_cases hxu : x = u
-      · subst hxu
-        simp only [htu, ρ', Function.update_self] at hx ⊢
-        linarith
-      · have hupd : ρ' x = ρ x := Function.update_of_ne hxu b ρ
-        cases htx : H.vtype x with
-        | sink0 | sink1 | max | avg =>
-          simp only [htx] at hx
-          exact hx.ge
-        | min =>
-          simp only [htx] at hx
-          rw [hupd]
-          exact hx.ge
-  have hstep := H.discVal_evalStep σ ρ' hlam0 hlam1 u
-  simp only [htu, ρ', Function.update_self] at hstep
-  have hle_b : lam * H.discVal σ ρ' lam b ≤ lam * H.discVal σ ρ lam b :=
-    mul_le_mul_of_nonneg_left (hsup b) hlam0
-  have hle := hsad.le_min ρ' hρ' u
-  linarith
-
-private theorem exists_disc_saddle_of_split_max {G : SimpleStochasticGame} {lam : ℚ}
+private theorem split_dom_edge_le {G : SimpleStochasticGame} (isMax : Bool) {lam : ℚ}
     (hlam0 : 0 ≤ lam) (hlam1 : lam < 1) {u₀ : Fin G.n}
-    (hmax₀ : G.vtype u₀ = .max) (hnotavg : G.vtype u₀ ≠ .avg)
+    (htype₀ : G.vtype u₀ = playerType isMax) (hnotavg : G.vtype u₀ ≠ .avg)
+    {A B : List (Fin G.n)} (hA : A ≠ []) (hB : B ≠ [])
+    {pA qA pB qB : Fin G.n → Fin G.n}
+    (hpAG : G.IsPlayerStrategy isMax pA)
+    (hqBG : G.IsPlayerStrategy (!isMax) qB)
+    (hsadA : (G.replaceAdj u₀ A hA hnotavg).IsPlayerSaddle isMax lam pA qA)
+    (hsadB : (G.replaceAdj u₀ B hB hnotavg).IsPlayerSaddle isMax lam pB qB)
+    (hcmp : G.playerDiscVal isMax pB qB lam u₀ ≤ G.playerDiscVal isMax pA qA lam u₀)
+    {b : Fin G.n} (hb : b ∈ B) :
+    lam * G.playerDiscVal isMax pA qA lam b ≤ G.playerDiscVal isMax pA qA lam u₀ := by
+  let GA := G.replaceAdj u₀ A hA hnotavg
+  let GB := G.replaceAdj u₀ B hB hnotavg
+  have hGA_ne : ∀ {u : Fin G.n}, u ≠ u₀ → GA.adj u = G.adj u := fun h =>
+    G.replaceAdj_adj_ne u₀ A hA hnotavg h
+  have hGB_self : GB.adj u₀ = B := G.replaceAdj_adj_self u₀ B hB hnotavg
+  have hGB_ne : ∀ {u : Fin G.n}, u ≠ u₀ → GB.adj u = G.adj u := fun h =>
+    G.replaceAdj_adj_ne u₀ B hB hnotavg h
+  by_contra hlt
+  push Not at hlt
+  let p' := Function.update pA u₀ b
+  have hp' : GB.IsPlayerStrategy isMax p' := fun (x : Fin G.n) hx => by
+    change p' x ∈ GB.adj x
+    by_cases hxu : x = u₀
+    · rw [hxu, hGB_self]
+      change Function.update pA u₀ b u₀ ∈ B
+      rw [Function.update_self]
+      exact hb
+    · rw [hGB_ne hxu]
+      change Function.update pA u₀ b x ∈ G.adj x
+      rw [Function.update_of_ne hxu]
+      exact hpAG x hx
+  have hsub : ∀ x, G.playerDiscVal isMax pA qA lam x ≤ G.playerDiscVal isMax p' qB lam x :=
+    G.le_playerDiscVal_of_sub hlam0 hlam1 fun x => by
+      have hx := G.playerDiscVal_evalStep isMax pA qA hlam0 hlam1 x
+      by_cases hxu : x = u₀
+      · subst hxu
+        cases isMax <;>
+          simp only [playerDiscStep, playerType, htype₀, p', Function.update_self, ↓reduceIte,
+            Bool.false_eq_true] at hx ⊢ <;>
+          linarith
+      · have hupd : p' x = pA x := Function.update_of_ne hxu b pA
+        by_cases hopp : G.vtype x = playerType (!isMax)
+        · have hmemA : qB x ∈ GA.adj x := by
+            rw [hGA_ne hxu]
+            exact hqBG x hopp
+          have hbell : lam * G.playerDiscVal (!isMax) qA pA lam (qB x) ≤
+              G.playerDiscVal (!isMax) qA pA lam x :=
+            playerDiscVal_bellman_of_saddle hlam0 hlam1
+              ((isPlayerSaddle_iff_opp GA isMax lam pA qA).mpr hsadA) hopp hmemA
+          rw [playerDiscVal_neg_opp, playerDiscVal_neg_opp] at hbell
+          cases isMax <;>
+            simp only [playerDiscStep, playerType, hopp, Bool.not_false, Bool.not_true, ↓reduceIte,
+              Bool.false_eq_true] at hbell ⊢ <;>
+            linarith
+        · cases isMax
+          · cases htx : G.vtype x with
+            | max => exact absurd htx hopp
+            | sink0 | sink1 | min | avg =>
+              simp only [playerDiscStep, htx, hupd, Bool.false_eq_true, ↓reduceIte] at hx ⊢
+              exact hx.le
+          · cases htx : G.vtype x with
+            | min => exact absurd htx hopp
+            | sink0 | sink1 | max | avg =>
+              simp only [playerDiscStep, htx, hupd, ↓reduceIte] at hx ⊢
+              exact hx.le
+  have hstep := G.playerDiscVal_evalStep isMax p' qB hlam0 hlam1 u₀
+  have hstep_u : G.playerDiscVal isMax p' qB lam u₀ =
+      lam * G.playerDiscVal isMax p' qB lam b := by
+    cases isMax <;>
+      simpa [playerDiscStep, playerType, htype₀, p', Function.update_self] using hstep
+  have hmaxB : G.playerDiscVal isMax p' qB lam u₀ ≤ G.playerDiscVal isMax pB qB lam u₀ :=
+    hsadB.self_le hp' u₀
+  linarith [mul_le_mul_of_nonneg_left (hsub b) hlam0, hmaxB]
+
+private theorem exists_disc_saddle_of_split {G : SimpleStochasticGame} (isMax : Bool) {lam : ℚ}
+    (hlam0 : 0 ≤ lam) (hlam1 : lam < 1) {u₀ : Fin G.n}
+    (htype₀ : G.vtype u₀ = playerType isMax) (hnotavg : G.vtype u₀ ≠ .avg)
     {A B : List (Fin G.n)} (hA : A ≠ []) (hB : B ≠ [])
     (hAsub : ∀ x ∈ A, x ∈ G.adj u₀) (hcov : ∀ x ∈ G.adj u₀, x ∈ A ∨ x ∈ B)
-    {σA ρA σB ρB : Fin G.n → Fin G.n}
-    (hsadA : (G.replaceAdj u₀ A hA hnotavg).IsDiscSaddlePair lam σA ρA)
-    (hsadB : (G.replaceAdj u₀ B hB hnotavg).IsDiscSaddlePair lam σB ρB)
-    (hcmp : G.discVal σB ρB lam u₀ ≤ G.discVal σA ρA lam u₀) :
+    {pA qA pB qB : Fin G.n → Fin G.n}
+    (hsadA : (G.replaceAdj u₀ A hA hnotavg).IsPlayerSaddle isMax lam pA qA)
+    (hsadB : (G.replaceAdj u₀ B hB hnotavg).IsPlayerSaddle isMax lam pB qB)
+    (hcmp : G.playerDiscVal isMax pB qB lam u₀ ≤ G.playerDiscVal isMax pA qA lam u₀) :
     ∃ σ ρ, G.IsDiscSaddlePair lam σ ρ := by
   let GA := G.replaceAdj u₀ A hA hnotavg
   let GB := G.replaceAdj u₀ B hB hnotavg
   have hGA_self : GA.adj u₀ = A := G.replaceAdj_adj_self u₀ A hA hnotavg
   have hGA_ne : ∀ {u : Fin G.n}, u ≠ u₀ → GA.adj u = G.adj u := fun h =>
     G.replaceAdj_adj_ne u₀ A hA hnotavg h
-  have hGB_self : GB.adj u₀ = B := G.replaceAdj_adj_self u₀ B hB hnotavg
   have hGB_ne : ∀ {u : Fin G.n}, u ≠ u₀ → GB.adj u = G.adj u := fun h =>
     G.replaceAdj_adj_ne u₀ B hB hnotavg h
-  have hσAG : G.IsMaxStrategy σA := fun u hu => by
-    have h1 := hsadA.isMax u hu
+  have hne_opp : ∀ {x : Fin G.n}, G.vtype x = playerType (!isMax) → x ≠ u₀ := fun hx h => by
+    rw [h, htype₀] at hx
+    cases isMax <;> simp [playerType] at hx
+  have hpAG : G.IsPlayerStrategy isMax pA := fun u hu => by
+    have h1 := hsadA.isPlayer u hu
     by_cases h : u = u₀
     · rw [h] at h1 ⊢
       rw [hGA_self] at h1
       exact hAsub _ h1
-    · change σA u ∈ GA.adj u at h1
+    · change pA u ∈ GA.adj u at h1
       rwa [hGA_ne h] at h1
-  have hρAG : G.IsMinStrategy ρA := fun u hu => by
-    have hne : u ≠ u₀ := fun h => by
-      rw [h, hmax₀] at hu
-      cases hu
-    have h1 := hsadA.isMin u hu
-    rwa [hGA_ne hne] at h1
-  have hρBG : G.IsMinStrategy ρB := fun u hu => by
-    have hne : u ≠ u₀ := fun h => by
-      rw [h, hmax₀] at hu
-      cases hu
-    have h2 := hsadB.isMin u hu
-    rwa [hGB_ne hne] at h2
-  -- Show no edge `b ∈ B` strictly improves MAX's discounted value at `u₀`.
-  have hB_le : ∀ b ∈ B, lam * G.discVal σA ρA lam b ≤ G.discVal σA ρA lam u₀ := by
-    intro b hb
-    by_contra hlt
-    push Not at hlt
-    let σ' := Function.update σA u₀ b
-    have hσ' : GB.IsMaxStrategy σ' := fun (x : Fin G.n) hx => by
-      change σ' x ∈ GB.adj x
-      by_cases hxu : x = u₀
-      · rw [hxu, hGB_self]
-        change Function.update σA u₀ b u₀ ∈ B
-        rw [Function.update_self]
-        exact hb
-      · rw [hGB_ne hxu]
-        change Function.update σA u₀ b x ∈ G.adj x
-        rw [Function.update_of_ne hxu]
-        exact hσAG x hx
-    have hsub : ∀ x, G.discVal σA ρA lam x ≤ G.discVal σ' ρB lam x :=
-      G.le_discVal_of_sub hlam0 hlam1 fun x => by
-        have hx := G.discVal_evalStep σA ρA hlam0 hlam1 x
-        by_cases hxu : x = u₀
-        · rw [hxu] at hx ⊢
-          have hupd : σ' u₀ = b := Function.update_self u₀ b σA
-          simp only [hmax₀, hupd] at hx ⊢
-          linarith
-        · have hupd : σ' x = σA x := Function.update_of_ne hxu b σA
-          cases htx : G.vtype x with
-          | sink0 | sink1 | avg =>
-            simp only [htx] at hx
-            exact hx.le
-          | max =>
-            simp only [htx] at hx
-            rw [hupd]
-            exact hx.le
-          | min =>
-            have hmemA : ρB x ∈ GA.adj x := by
-              rw [hGA_ne hxu]
-              exact hρBG x htx
-            exact discVal_bellman_min_of_saddle hlam0 hlam1 hsadA htx hmemA
-    have hstep := G.discVal_evalStep σ' ρB hlam0 hlam1 u₀
-    have hupd : σ' u₀ = b := Function.update_self u₀ b σA
-    simp only [hmax₀, hupd] at hstep
-    have hmaxB : G.discVal σ' ρB lam u₀ ≤ G.discVal σB ρB lam u₀ := hsadB.max_le σ' hσ' u₀
-    linarith [mul_le_mul_of_nonneg_left (hsub b) hlam0, hmaxB]
-  refine ⟨σA, ρA, { isMax := hσAG, isMin := hρAG, le_min := ?_, max_le := ?_ }⟩
-  · intro ρ' hρ' u
-    exact hsadA.le_min ρ' (fun (x : Fin G.n) hx => by
-      have hne : x ≠ u₀ := fun h => by
-        rw [h] at hx
-        change G.vtype u₀ = .min at hx
-        rw [hmax₀] at hx
-        cases hx
-      change ρ' x ∈ GA.adj x
-      rw [hGA_ne hne]
-      exact hρ' x hx) u
-  · intro σ' hσ'
-    exact G.discVal_le_of_super hlam0 hlam1 fun x => by
-      have hx := G.discVal_evalStep σA ρA hlam0 hlam1 x
-      cases htx : G.vtype x with
-      | sink0 | sink1 | min | avg =>
-        simp only [htx] at hx
-        exact hx.ge
-      | max =>
-        by_cases hxu : x = u₀
-        · rw [hxu] at htx ⊢
-          rcases hcov (σ' u₀) (hσ' u₀ htx) with hA' | hB'
-          · have hmemA : σ' u₀ ∈ GA.adj u₀ := by
-              rw [hGA_self]
-              exact hA'
-            exact discVal_bellman_max_of_saddle hlam0 hlam1 hsadA htx hmemA
-          · exact hB_le (σ' u₀) hB'
-        · have hmemA : σ' x ∈ GA.adj x := by
-            rw [hGA_ne hxu]
-            exact hσ' x htx
-          exact discVal_bellman_max_of_saddle hlam0 hlam1 hsadA htx hmemA
-
-private theorem exists_disc_saddle_of_split_min {G : SimpleStochasticGame} {lam : ℚ}
-    (hlam0 : 0 ≤ lam) (hlam1 : lam < 1) {u₀ : Fin G.n}
-    (hmin₀ : G.vtype u₀ = .min) (hnotavg : G.vtype u₀ ≠ .avg)
-    {A B : List (Fin G.n)} (hA : A ≠ []) (hB : B ≠ [])
-    (hAsub : ∀ x ∈ A, x ∈ G.adj u₀) (hcov : ∀ x ∈ G.adj u₀, x ∈ A ∨ x ∈ B)
-    {σA ρA σB ρB : Fin G.n → Fin G.n}
-    (hsadA : (G.replaceAdj u₀ A hA hnotavg).IsDiscSaddlePair lam σA ρA)
-    (hsadB : (G.replaceAdj u₀ B hB hnotavg).IsDiscSaddlePair lam σB ρB)
-    (hcmp : G.discVal σA ρA lam u₀ ≤ G.discVal σB ρB lam u₀) :
-    ∃ σ ρ, G.IsDiscSaddlePair lam σ ρ := by
-  let GA := G.replaceAdj u₀ A hA hnotavg
-  let GB := G.replaceAdj u₀ B hB hnotavg
-  have hGA_self : GA.adj u₀ = A := G.replaceAdj_adj_self u₀ A hA hnotavg
-  have hGA_ne : ∀ {u : Fin G.n}, u ≠ u₀ → GA.adj u = G.adj u := fun h =>
-    G.replaceAdj_adj_ne u₀ A hA hnotavg h
-  have hGB_self : GB.adj u₀ = B := G.replaceAdj_adj_self u₀ B hB hnotavg
-  have hGB_ne : ∀ {u : Fin G.n}, u ≠ u₀ → GB.adj u = G.adj u := fun h =>
-    G.replaceAdj_adj_ne u₀ B hB hnotavg h
-  have hρAG : G.IsMinStrategy ρA := fun u hu => by
-    have h1 := hsadA.isMin u hu
-    by_cases h : u = u₀
-    · rw [h] at h1 ⊢
-      rw [hGA_self] at h1
-      exact hAsub _ h1
-    · change ρA u ∈ GA.adj u at h1
-      rwa [hGA_ne h] at h1
-  have hσAG : G.IsMaxStrategy σA := fun u hu => by
-    have hne : u ≠ u₀ := fun h => by
-      rw [h, hmin₀] at hu
-      cases hu
-    have h1 := hsadA.isMax u hu
-    rwa [hGA_ne hne] at h1
-  have hσBG : G.IsMaxStrategy σB := fun u hu => by
-    have hne : u ≠ u₀ := fun h => by
-      rw [h, hmin₀] at hu
-      cases hu
-    have h2 := hsadB.isMax u hu
-    rwa [hGB_ne hne] at h2
-  -- Show no edge `b ∈ B` strictly improves MIN's discounted value at `u₀`.
-  have hB_ge : ∀ b ∈ B, G.discVal σA ρA lam u₀ ≤ lam * G.discVal σA ρA lam b := by
-    intro b hb
-    by_contra hlt
-    push Not at hlt
-    let ρ' := Function.update ρA u₀ b
-    have hρ' : GB.IsMinStrategy ρ' := fun (x : Fin G.n) hx => by
-      change ρ' x ∈ GB.adj x
-      by_cases hxu : x = u₀
-      · rw [hxu, hGB_self]
-        change Function.update ρA u₀ b u₀ ∈ B
-        rw [Function.update_self]
-        exact hb
-      · rw [hGB_ne hxu]
-        change Function.update ρA u₀ b x ∈ G.adj x
-        rw [Function.update_of_ne hxu]
-        exact hρAG x hx
-    have hsup : ∀ x, G.discVal σB ρ' lam x ≤ G.discVal σA ρA lam x :=
-      G.discVal_le_of_super hlam0 hlam1 fun x => by
-        have hx := G.discVal_evalStep σA ρA hlam0 hlam1 x
-        by_cases hxu : x = u₀
-        · rw [hxu] at hx ⊢
-          have hupd : ρ' u₀ = b := Function.update_self u₀ b ρA
-          simp only [hmin₀, hupd] at hx ⊢
-          linarith
-        · have hupd : ρ' x = ρA x := Function.update_of_ne hxu b ρA
-          cases htx : G.vtype x with
-          | sink0 | sink1 | avg =>
-            simp only [htx] at hx
-            exact hx.ge
-          | min =>
-            simp only [htx] at hx
-            rw [hupd]
-            exact hx.ge
-          | max =>
-            have hmemA : σB x ∈ GA.adj x := by
-              rw [hGA_ne hxu]
-              exact hσBG x htx
-            exact discVal_bellman_max_of_saddle hlam0 hlam1 hsadA htx hmemA
-    have hstep := G.discVal_evalStep σB ρ' hlam0 hlam1 u₀
-    have hupd : ρ' u₀ = b := Function.update_self u₀ b ρA
-    simp only [hmin₀, hupd] at hstep
-    have hminB : G.discVal σB ρB lam u₀ ≤ G.discVal σB ρ' lam u₀ := hsadB.le_min ρ' hρ' u₀
-    linarith [mul_le_mul_of_nonneg_left (hsup b) hlam0, hminB]
-  refine ⟨σA, ρA, { isMax := hσAG, isMin := hρAG, le_min := ?_, max_le := ?_ }⟩
-  · intro ρ' hρ'
-    exact G.le_discVal_of_sub hlam0 hlam1 fun x => by
-      have hx := G.discVal_evalStep σA ρA hlam0 hlam1 x
-      cases htx : G.vtype x with
-      | sink0 | sink1 | max | avg =>
-        simp only [htx] at hx
-        exact hx.le
-      | min =>
-        by_cases hxu : x = u₀
-        · rw [hxu] at htx ⊢
-          rcases hcov (ρ' u₀) (hρ' u₀ htx) with hA' | hB'
-          · have hmemA : ρ' u₀ ∈ GA.adj u₀ := by
-              rw [hGA_self]
-              exact hA'
-            exact discVal_bellman_min_of_saddle hlam0 hlam1 hsadA htx hmemA
-          · exact hB_ge (ρ' u₀) hB'
-        · have hmemA : ρ' x ∈ GA.adj x := by
-            rw [hGA_ne hxu]
-            exact hρ' x htx
-          exact discVal_bellman_min_of_saddle hlam0 hlam1 hsadA htx hmemA
-  · intro σ' hσ' u
-    exact hsadA.max_le σ' (fun (x : Fin G.n) hx => by
-      have hne : x ≠ u₀ := fun h => by
-        rw [h] at hx
-        change G.vtype u₀ = .max at hx
-        rw [hmin₀] at hx
-        cases hx
-      change σ' x ∈ GA.adj x
-      rw [hGA_ne hne]
-      exact hσ' x hx) u
+  have hqAG : G.IsPlayerStrategy (!isMax) qA := fun u hu => by
+    have h1 := hsadA.isOpp u hu
+    rwa [hGA_ne (hne_opp hu)] at h1
+  have hqBG : G.IsPlayerStrategy (!isMax) qB := fun u hu => by
+    have h2 := hsadB.isOpp u hu
+    rwa [hGB_ne (hne_opp hu)] at h2
+  have hsadG : G.IsPlayerSaddle isMax lam pA qA := by
+    refine isPlayerSaddle_mk hpAG hqAG (fun q' hq' u => ?_) (fun p' hp' => ?_)
+    · exact hsadA.le_opp (fun (x : Fin G.n) hx => by
+        change q' x ∈ GA.adj x
+        rw [hGA_ne (hne_opp hx)]
+        exact hq' x hx) u
+    · exact G.playerDiscVal_le_of_super hlam0 hlam1 fun x => by
+        have hx := G.playerDiscVal_evalStep isMax pA qA hlam0 hlam1 x
+        by_cases hact : G.vtype x = playerType isMax
+        · have hbound : lam * G.playerDiscVal isMax pA qA lam (p' x) ≤
+              G.playerDiscVal isMax pA qA lam x := by
+            by_cases hxu : x = u₀
+            · subst hxu
+              rcases hcov (p' x) (hp' x hact) with hA' | hB'
+              · have hmemA : p' x ∈ GA.adj x := by
+                  rw [hGA_self]
+                  exact hA'
+                exact playerDiscVal_bellman_of_saddle hlam0 hlam1 hsadA hact hmemA
+              · exact split_dom_edge_le isMax hlam0 hlam1 htype₀ hnotavg hA hB hpAG hqBG
+                  hsadA hsadB hcmp hB'
+            · have hmemA : p' x ∈ GA.adj x := by
+                rw [hGA_ne hxu]
+                exact hp' x hact
+              exact playerDiscVal_bellman_of_saddle hlam0 hlam1 hsadA hact hmemA
+          cases isMax <;>
+            simp only [playerDiscStep, playerType, hact, ↓reduceIte, Bool.false_eq_true] <;>
+            exact hbound
+        · cases isMax
+          · cases htx : G.vtype x with
+            | min => exact absurd htx hact
+            | sink0 | sink1 | max | avg =>
+              simp only [playerDiscStep, htx, Bool.false_eq_true, ↓reduceIte] at hx ⊢
+              exact hx.ge
+          · cases htx : G.vtype x with
+            | max => exact absurd htx hact
+            | sink0 | sink1 | min | avg =>
+              simp only [playerDiscStep, htx, ↓reduceIte] at hx ⊢
+              exact hx.ge
+  cases isMax
+  · exact ⟨qA, pA, hsadG⟩
+  · exact ⟨pA, qA, hsadG⟩
 
 private theorem discVal_eq_of_outdeg_one {G : SimpleStochasticGame} {lam : ℚ}
     (hctrl : ∀ u : Fin G.n, G.vtype u = .max ∨ G.vtype u = .min → (G.adj u).length < 2)
@@ -871,15 +886,16 @@ private theorem exists_disc_saddle (G : SimpleStochasticGame) {lam : ℚ}
         have hcov21 : ∀ x ∈ G.adj u₀, x ∈ ws ∨ x ∈ [w] := fun x hx => (hcov12 x hx).symm
         rcases htype₀ with hmax₀ | hmin₀
         · by_cases hcmp : G.discVal σ₂ ρ₂ lam u₀ ≤ G.discVal σ₁ ρ₁ lam u₀
-          · exact exists_disc_saddle_of_split_max hlam0 hlam1 hmax₀ hnotavg
+          · exact exists_disc_saddle_of_split true hlam0 hlam1 hmax₀ hnotavg
               (List.cons_ne_nil _ _) hws_ne hsub1 hcov12 hsad₁ hsad₂ hcmp
-          · exact exists_disc_saddle_of_split_max hlam0 hlam1 hmax₀ hnotavg
+          · exact exists_disc_saddle_of_split true hlam0 hlam1 hmax₀ hnotavg
               hws_ne (List.cons_ne_nil _ _) hsub2 hcov21 hsad₂ hsad₁ (le_of_not_ge hcmp)
         · by_cases hcmp : G.discVal σ₁ ρ₁ lam u₀ ≤ G.discVal σ₂ ρ₂ lam u₀
-          · exact exists_disc_saddle_of_split_min hlam0 hlam1 hmin₀ hnotavg
-              (List.cons_ne_nil _ _) hws_ne hsub1 hcov12 hsad₁ hsad₂ hcmp
-          · exact exists_disc_saddle_of_split_min hlam0 hlam1 hmin₀ hnotavg
-              hws_ne (List.cons_ne_nil _ _) hsub2 hcov21 hsad₂ hsad₁ (le_of_not_ge hcmp)
+          · exact exists_disc_saddle_of_split false hlam0 hlam1 hmin₀ hnotavg
+              (List.cons_ne_nil _ _) hws_ne hsub1 hcov12 hsad₁ hsad₂ (neg_le_neg hcmp)
+          · exact exists_disc_saddle_of_split false hlam0 hlam1 hmin₀ hnotavg
+              hws_ne (List.cons_ne_nil _ _) hsub2 hcov21 hsad₂ hsad₁
+              (neg_le_neg (le_of_not_ge hcmp))
     · push Not at hctrl
       let σ : Fin G.n → Fin G.n := fun u => (G.adj u).head (G.adj_ne_nil u)
       let ρ : Fin G.n → Fin G.n := fun u => (G.adj u).head (G.adj_ne_nil u)

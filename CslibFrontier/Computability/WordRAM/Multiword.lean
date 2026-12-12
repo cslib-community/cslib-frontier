@@ -29,8 +29,7 @@ physical word, and division and remainder recover an exact digit and carry.
   `Cslib.WordRAM.Multiword.LimbUpdate.digit`: register allocation for the schoolbook limb update.
 * `Cslib.WordRAM.Multiword.LimbUpdate.program`: five standard RAM instructions implementing
   one schoolbook multiply-add update.
-* `Cslib.WordRAM.Multiword.LimbUpdate.setup`,
-  `Cslib.WordRAM.Multiword.LimbUpdate.initializedProgram`: compute the half-word radix and
+* `Cslib.WordRAM.Multiword.LimbUpdate.initializedProgram`: compute the half-word radix and
   perform the update in ten instructions, with no preloaded radix.
 
 ## Main results
@@ -46,12 +45,12 @@ schoolbook routine for arbitrary fixed operand lengths.
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword
 
 /-- Radix for digits whose multiply-add updates fit a single physical word. -/
-def radix (w : ℕ) : ℕ := 2 ^ (w / 2)
+@[expose] def radix (w : ℕ) : ℕ := 2 ^ (w / 2)
 
 /-- Widths below two have a degenerate floor-half radix, so nonzero inputs require
 a different representation and routine. The schoolbook routines explicitly assume `2 ≤ w`. -/
@@ -71,6 +70,23 @@ theorem radix_sq_le (w : ℕ) : radix w ^ 2 ≤ 2 ^ w := by
 theorem radix_fits {w : ℕ} (hw : 2 ≤ w) : Fits w (radix w) := by
   have := one_lt_radix hw
   fits [radix_sq_le w]
+
+/-- For word sizes at least two, the literal `2` fits in a `w`-bit word. -/
+theorem fits_two {w : ℕ} (hw : 2 ≤ w) : Fits w 2 :=
+  lt_of_lt_of_le (by decide : 2 < 2 ^ 2) (Nat.pow_le_pow_right (by decide) hw)
+
+/-- Shifting `1` left by `w / 2` computes the half-word radix `radix w`. -/
+theorem one_shiftLeft_half_eq_radix (w : ℕ) : 1 <<< (w / 2) = radix w := by
+  rw [Nat.shiftLeft_eq, one_mul]
+  rfl
+
+/-- Adding a single digit to the half-word radix fits in a `w`-bit word for `w ≥ 2`. -/
+theorem radix_add_digit_fits {w a : ℕ} (hw : 2 ≤ w) (ha : a < radix w) :
+    Fits w (radix w + a) := by
+  have hβ : 2 ≤ radix w := one_lt_radix hw
+  have hsq : radix w ^ 2 ≤ 2 ^ w := radix_sq_le w
+  change radix w + a < 2 ^ w
+  nlinarith
 
 /-- Eighteen half-word digits suffice for a value occupying at most six physical words,
 including odd word sizes. This is a representation bound, not a multiplication algorithm. -/
@@ -111,7 +127,7 @@ abbrev total : Fin 7 := 5
 abbrev digit : Fin 7 := 6
 
 /-- One schoolbook update, using only checked single-word arithmetic. -/
-def program : Code .standard 7 := ram[
+@[expose] def program : Code .standard 7 := ram[
   total ← left * right;
   total ← total + addend;
   total ← total + carry;
@@ -123,7 +139,7 @@ theorem size_program : program.size = 5 := rfl
 
 /-- Compute the radix from the physical word size, using only the two output registers as
 workspace. The four input digits are preserved. -/
-def setup : Code .standard 7 := ram[
+private def setup : Code .standard 7 := ram[
   total ← width%;
   digit ← #2;
   base ← total / digit;
@@ -134,7 +150,7 @@ def setup : Code .standard 7 := ram[
 def initializedProgram : Code .standard 7 := .seq setup program
 
 /-- The initialized limb-update program consists of ten instructions. -/
-theorem size_initializedProgram : initializedProgram.size = 10 := rfl
+theorem size_initializedProgram : initializedProgram.size = 10 := by rfl
 
 /-- In five instructions the elementary update returns an exact low digit and carry, both
 strictly below the radix. Memory and the two operands, addend, and radix are preserved.
@@ -168,14 +184,16 @@ theorem exec_initialized {w : ℕ} (x : Data 7) (hw : 2 ≤ w)
         y.regs digit + radix w * y.regs carry ∧
       y.mem = x.mem ∧ y.regs left = x.regs left ∧ y.regs right = x.regs right ∧
       y.regs addend = x.regs addend ∧ y.regs base = radix w := by
-  have h2 : Fits w 2 :=
-    lt_of_lt_of_le (by decide : 2 < 2 ^ 2) (Nat.pow_le_pow_right (by decide) hw)
-  have hshift : 1 <<< (w / 2) = radix w := by rw [Nat.shiftLeft_eq, one_mul]; rfl
-  wram_exec [initializedProgram, setup, fits_self w, h2, radix_fits hw, hshift]
+  wram_exec [initializedProgram, setup, fits_self w, fits_two hw, radix_fits hw,
+    one_shiftLeft_half_eq_radix w]
   refine WP.name fun z hzx => ?_
   obtain ⟨y, he, hyd, hyc, hyeq, hym, hyl, hyr, hya, hyb⟩ :=
-    exec (w := w) z (by rw [hzx]; wram_simp) (by rw [hzx]; wram_simp [ha])
-      (by rw [hzx]; wram_simp [hb]) (by rw [hzx]; wram_simp [hd]) (by rw [hzx]; wram_simp [hc])
+    exec (w := w) z
+      (by rw [hzx]; wram_simp)
+      (by rw [hzx]; wram_simp [ha])
+      (by rw [hzx]; wram_simp [hb])
+      (by rw [hzx]; wram_simp [hd])
+      (by rw [hzx]; wram_simp [hc])
   rw [hzx] at hyeq hym hyl hyr hya hyb
   wram_simp at hyeq hyl hyr hya hyb
   exact WP.of_execWithin he ⟨by omega, hyd, hyc, hyeq, hym, hyl, hyr, hya, hyb⟩

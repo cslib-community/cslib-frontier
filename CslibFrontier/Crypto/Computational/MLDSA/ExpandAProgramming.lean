@@ -35,7 +35,7 @@ abbrev MatrixCell (s : Level) := Fin s.params.k × Fin s.params.ℓ
   Keccak.bytesToBitsLE (rho ++ [Fin.ofNat 256 p.2.val, Fin.ofNat 256 p.1.val])
 
 /-- Recover the matrix entry addressed by raw SHAKE128 input `x` for public seed `rho`, if any. -/
-def matrixCellAt (s : Level) (rho : List Byte) (x : List Bool) :
+@[expose] def matrixCellAt (s : Level) (rho : List Byte) (x : List Bool) :
     Option (MatrixCell s) := do
   let tail := x.drop (Keccak.bytesToBitsLE rho).length
   let j := Keccak.bitsToByteLE (tail.take 8)
@@ -118,7 +118,7 @@ theorem read_matrixEntry (H : Xofs) (s : Level) (rho : List Byte) (t : MatrixPre
 
 /-- Program all matrix prefixes using an external matrix in coefficient representation.
 At each address, exchange the accepted proposals with the forward NTT of that matrix entry. -/
-def programMatrixPrefixes (s : Level) (t : MatrixPrefixes s) (A : PublicMatrix s) :
+@[expose] def programMatrixPrefixes (s : Level) (t : MatrixPrefixes s) (A : PublicMatrix s) :
     MatrixPrefixes s := fun i j =>
   (exchangeRejNTT 894 (t i j, fromNTTEquiv.symm (A i j))).1
 
