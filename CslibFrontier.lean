@@ -7731,6 +7731,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive.Concrete
 public import CslibFrontier.Algorithms.LinearAlgebra.MarginCertificate
 public import CslibFrontier.Probability.PMF.Variance
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact.ShiftLeft
+public import CslibFrontier.Crypto.Primitives.LanguageTheoretic.MorphismCode
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Morphism
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkCell
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Program
@@ -10043,6 +10044,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Mon
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC.Concrete
 public import CslibFrontier.Logics.FirstOrder.Atom
+public import CslibFrontier.Crypto.Primitives.LanguageTheoretic
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.CounterChart
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.Defs
@@ -13152,6 +13154,7 @@ public import CslibFrontier.Computability.PCP.AffineProximityCheck
 public import CslibFrontier.Computability.Complexity.Classes.BPP.HardnessTradeoffs
 public import CslibFrontier.Languages.Probabilistic.Simulation
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.OuterEmit
+public import CslibFrontier.Foundations.Computability.ThueRewriting
 public import CslibFrontier.Computability.Communication.PaturiSimon
 public import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Extend
