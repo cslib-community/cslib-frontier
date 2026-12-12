@@ -449,10 +449,31 @@ theorem realizes_stepCoordInvGen :
 
 /-! ## Section 2: Forward-then-inverse round-trip correctness -/
 
-private theorem pack_unpack_roundtrip {bits q r : ℕ} (hr : r < 2 ^ bits) :
+/-- Bit-level split identity for `(q <<< bits) + r` when `r < 2 ^ bits`. -/
+theorem pack_unpack_roundtrip {bits q r : ℕ} (hr : r < 2 ^ bits) :
     (q <<< bits + r) &&& (2 ^ bits - 1) = r ∧ (q <<< bits + r) >>> bits = q := by
   rw [Nat.shiftLeft_eq, Nat.and_two_pow_sub_one_eq_mod, Nat.shiftRight_eq_div_pow]
   exact ⟨by stride_omega, by stride_omega⟩
+
+/-- Extracting the ID-compressor seed from a positive-level `extractNodeSeed`. -/
+@[simp] theorem idSeedOfNodeSeed_extractNodeSeed (P : TreeSchedule)
+    {k streamBase off n_clmul w : ℕ} {mem : ℕ → ℕ} :
+    P.idSeedOfNodeSeed (extractNodeSeed P (k + 1) streamBase off n_clmul w mem) =
+      extractIdSeed P (k + 1) streamBase off n_clmul w mem := by
+  dsimp only [extractNodeSeed, TreeSchedule.idSeedOfNodeSeed]
+  split_ifs <;> rfl
+
+/-- Extracting the router seed from a positive-level `extractNodeSeed` below `P.depth`. -/
+@[simp] theorem routerSeedOfNodeSeed_extractNodeSeed (P : TreeSchedule)
+    {m : ℕ} (h1 : m ≠ 0) (hm : m < P.depth) {streamBase off n_clmul w : ℕ} {mem : ℕ → ℕ} :
+    P.routerSeedOfNodeSeed hm (extractNodeSeed P m streamBase off n_clmul w mem) =
+      extractRouterSeed P m streamBase
+        (off + FeistelPerm.idCompressorSeedBits (P.idBits m) (P.idCompRightUniv m))
+        n_clmul w mem := by
+  rcases Nat.exists_eq_succ_of_ne_zero h1 with ⟨k, rfl⟩
+  dsimp only [extractNodeSeed, TreeSchedule.routerSeedOfNodeSeed]
+  rw [dite_eq_left hm]
+  rfl
 
 private theorem setRouterBitOff_eval_congr {t_step U : ℕ} (rp : RouterEvalParams)
     {off₁ off₂ : ℕ} {z₁ z₂ : Fin U} {w : ℕ} {mem : ℕ → ℕ}
@@ -693,17 +714,10 @@ private theorem stepCoord_fwd_coords {P : TreeSchedule} (seeds : P.SeedAssignmen
     c'.quot.val = (c.quot.val <<< P.remBits m) + primR_val := by
   intro c' xR_val primR_val rSeed idSeed
   obtain ⟨hu, hid, rem_m, hrem, hq_eq⟩ := stepCoordEquiv_coords seeds h1 hm c
-  rcases Nat.exists_eq_succ_of_ne_zero (by omega : m ≠ 0) with ⟨k, hk⟩
   have hr_seed : P.routerSeedOfNodeSeed hm (seeds.seed m hm.le c.node) = rSeed := by
-    rw [hm_seed]
-    subst hk
-    dsimp only [extractNodeSeed, TreeSchedule.routerSeedOfNodeSeed]
-    rw [dite_eq_left hm]
-    rfl
+    rw [hm_seed, routerSeedOfNodeSeed_extractNodeSeed P (by omega) hm]
   have hm1' : P.idSeedOfNodeSeed (seeds.seed (m + 1) hm c'.node) = idSeed := by
-    rw [hm1_seed]
-    dsimp only [extractNodeSeed, TreeSchedule.idSeedOfNodeSeed]
-    split_ifs <;> rfl
+    rw [hm1_seed, idSeedOfNodeSeed_extractNodeSeed P]
   have hq : c'.quot.val = (c.quot.val <<< P.remBits m) + primR_val := by
     rw [hq_eq, TreeSchedule.SeedAssignment.val_quotMergeEquiv, hrem]
   exact ⟨hr_seed ▸ hu, hm1' ▸ hid, hq⟩
