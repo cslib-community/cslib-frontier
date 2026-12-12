@@ -7745,6 +7745,24 @@ Lyle A. McGeoch and Daniel D. Sleator.
 Bibliographic metadata comes from secondary indexes and the DOI record; the published *Algorithmica* text was not inspected directly, so no internal theorem or section locators are claimed.
 Cited in [Partition.lean](../CslibFrontier/DataStructure/Paging/Partition.lean) for the Partition randomized online paging algorithm (`partitionStrategy`) and its `(H_k, 0)`-competitiveness against an oblivious adversary (`partitionStrategy_isCompetitive`), matching the `H_k` lower bound of [fiatkarplubymcgeochsleatoryoung91](#fiatkarplubymcgeochsleatoryoung91).
 
+<a id="mcguire2026"></a>
+## mcguire2026
+
+Sam McGuire.
+"Dimension-free log-rank and lifting for AND-functions."
+Electronic Colloquium on Computational Complexity, [TR26-370](https://eccc.weizmann.ac.il/report/2026/370/), 11 December 2026 (bibliography key `McGuire2026`).
+The [original report](https://eccc.weizmann.ac.il/report/2026/370/download/) was checked directly on 2026-12-11.
+Page numbers refer to the ten-page PDF.
+Section 1 (pp. 1–2) gives Theorem 1 on AND-decision tree depth, the rank identity, Corollaries 1–2 on log-rank and lifting, and the monomial `ℓ₁` bound from Theorem 1.
+The stronger bound in footnote 1 is outside this formalization.
+Section 2 (pp. 2–4) gives the fractional monotone block sensitivity (FMBS) formulation and Theorems 2–4.
+In Section 2.1 (p. 3), `diffFamilyLe t` permits up to `t` subtractions as in `𝒟_t`, and `IsDiffSmoothLe` implements Definition 1 for Lemmas 1–2.
+Section 2.2 (p. 4) gives the Kushilevitz lower bound with exponent `log₃ 6` for exact sparsity and the `OR_n` example showing that exponent 2 is optimal for approximate sparsity.
+Section 3 (pp. 4–6) contains Lemma 3, Claim 1, Lemma 4 and the proof of Lemma 1.
+Section 4 (pp. 6–7) proves Theorem 2.
+Section 5 (pp. 7–9) uses the Nisan–Szegedy bound (Claim 2) and its approximate analogue to prove Theorems 3–4.
+Formalized across [MonomialSparsity.lean](../CslibFrontier/Foundations/BooleanAnalysis/MonomialSparsity.lean), [Sparsity.lean](../CslibFrontier/Computability/QueryComplexity/Sparsity.lean), [MonotoneBlockSensitivity.lean](../CslibFrontier/Computability/QueryComplexity/MonotoneBlockSensitivity.lean), [ShortDifferenceSmoothness.lean](../CslibFrontier/Computability/QueryComplexity/ShortDifferenceSmoothness.lean), [FMBSFromSparsity.lean](../CslibFrontier/Computability/QueryComplexity/FMBSFromSparsity.lean), [And.lean](../CslibFrontier/Computability/DecisionTree/And.lean), [AndSparsity.lean](../CslibFrontier/Computability/DecisionTree/AndSparsity.lean), and [ANDLogRank.lean](../CslibFrontier/Computability/Communication/ANDLogRank.lean).
+
 <a id="mckaymurraywilliams2019"></a>
 ## mckaymurraywilliams2019
 
