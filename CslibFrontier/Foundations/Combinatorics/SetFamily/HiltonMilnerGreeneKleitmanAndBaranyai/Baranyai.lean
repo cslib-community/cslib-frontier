@@ -191,37 +191,24 @@ private lemma AlmostFactor.exists_hall_matching (hkm : k * m = n) (hr : r < n)
   let wt (i : Fin M) (y : R) : ℚ :=
     ((af.a i y.fst.val * (k - y.fst.val.card) : ℕ) : ℚ) /
       (((n - r) * baranyaiCloneCard n k r y.fst.val : ℕ) : ℚ)
-  have ha_zero_of_d_zero : ∀ (S : Finset (Fin r)), S.card < k → baranyaiCloneCard n k r S = 0 →
-      ∀ i : Fin M, af.a i S = 0 := by
-    intro S hSk hd0 i
-    have hlt : n - r - 1 < k - S.card - 1 := by
-      by_contra hge
-      have hpos : 0 < baranyaiCloneCard n k r S := Nat.choose_pos (by omega)
+  have ha_zero_of_d_zero (S : Finset (Fin r)) (hSk : S.card < k)
+      (hd0 : baranyaiCloneCard n k r S = 0) (i : Fin M) : af.a i S = 0 := by
+    have hlt : n - r - 1 < k - S.card - 1 := by_contra fun hge => by
+      have : 0 < baranyaiCloneCard n k r S := Nat.choose_pos (by omega)
       omega
-    have hch0 : (n - r).choose (k - S.card) = 0 := Nat.choose_eq_zero_of_lt (by omega)
     have hsum0 := af.hcol_sum S hSk.le
-    rw [hch0] at hsum0
+    rw [Nat.choose_eq_zero_of_lt (by omega)] at hsum0
     exact Finset.sum_eq_zero_iff.mp hsum0 i (Finset.mem_univ i)
   -- Phase 1: Every row sum of `wt` equals `1`.
-  have hwt_row : ∀ i : Fin M, ∑ y : R, wt i y = 1 := by
-    intro i
+  have hwt_row (i : Fin M) : ∑ y : R, wt i y = 1 := by
     rw [Fintype.sum_sigma]
-    have hfiber : ∀ S : Small,
+    have hfiber (S : Small) :
         ∑ _c : Fin (baranyaiCloneCard n k r S.val), wt i ⟨S, _c⟩ =
-          ((af.a i S.val * (k - S.val.card) : ℕ) : ℚ) / ((n - r : ℕ) : ℚ) := fun S => by
+          ((af.a i S.val * (k - S.val.card) : ℕ) : ℚ) / ((n - r : ℕ) : ℚ) := by
       by_cases hd0 : baranyaiCloneCard n k r S.val = 0
-      · have ha0 : af.a i S.val = 0 := ha_zero_of_d_zero S.val S.property hd0 i
-        have hemp : IsEmpty (Fin (baranyaiCloneCard n k r S.val)) := by
-          rw [hd0]
-          infer_instance
-        rw [Fintype.sum_empty, ha0]
-        simp
-      · have hconst : ∀ c : Fin (baranyaiCloneCard n k r S.val), wt i ⟨S, c⟩ =
-            ((af.a i S.val * (k - S.val.card) : ℕ) : ℚ) /
-              (((n - r) * baranyaiCloneCard n k r S.val : ℕ) : ℚ) :=
-          fun _ => rfl
-        simp_rw [hconst]
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+      · have hemp : IsEmpty (Fin (baranyaiCloneCard n k r S.val)) := hd0 ▸ Fin.isEmpty
+        simp [ha_zero_of_d_zero S.val S.property hd0 i]
+      · simp only [wt, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
         have hd_ne : (baranyaiCloneCard n k r S.val : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hd0
         have hnr_ne : ((n - r : ℕ) : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
         push_cast
@@ -231,74 +218,52 @@ private lemma AlmostFactor.exists_hall_matching (hkm : k * m = n) (hr : r < n)
         ((n - r : ℕ) : ℚ) := by
       rw [← Nat.cast_sum]
       congr 1
-      have h1 : ∑ S : Small, af.a i S.val * (k - S.val.card) =
-          ∑ S : Finset (Fin r), af.a i S * (k - S.card) := by
-        let filt := univ.filter fun S : Finset (Fin r) => S.card < k
-        have heq : ∑ S : Small, af.a i S.val * (k - S.val.card) =
-            ∑ S : {S : Finset (Fin r) // S ∈ filt}, af.a i S.val * (k - S.val.card) :=
-          Fintype.sum_equiv
-            { toFun := fun ⟨S, hS⟩ => ⟨S, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hS⟩⟩
-              invFun := fun ⟨S, hS⟩ => ⟨S, (Finset.mem_filter.mp hS).right⟩
-              left_inv := fun _ => rfl
-              right_inv := fun _ => rfl } _ _ (fun _ => rfl)
-        rw [heq, Finset.sum_coe_sort filt (fun S => af.a i S * (k - S.card))]
-        refine Finset.sum_subset (Finset.filter_subset _ _) fun S _ hnot => ?_
-        have hge : k ≤ S.card := by
-          by_contra hlt
-          exact hnot (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega⟩)
-        simp [Nat.sub_eq_zero_of_le hge]
-      rw [h1, af.row_deficit hkm i]
-    rw [hsum_small]
-    exact div_self (Nat.cast_ne_zero.mpr (by omega))
+      let filt := univ.filter fun S : Finset (Fin r) => S.card < k
+      rw [Fintype.sum_equiv (Equiv.subtypeEquivRight fun S => by simp [filt])
+          (fun S : Small => af.a i S.val * (k - S.val.card))
+          (fun S : {S // S ∈ filt} => af.a i S.val * (k - S.val.card)) (fun _ => rfl),
+        Finset.sum_coe_sort filt (fun S => af.a i S * (k - S.card)),
+        Finset.sum_subset (Finset.filter_subset _ _) fun S _ hnot => by
+          have hge : k ≤ S.card := by
+            simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_lt] at hnot
+            exact hnot
+          simp [Nat.sub_eq_zero_of_le hge],
+        af.row_deficit hkm i]
+    rw [hsum_small, div_self (Nat.cast_ne_zero.mpr (by omega))]
   -- Phase 2: Every column sum of `wt` equals `1`, giving `|R| = M` and Hall's condition.
-  have hwt_col : ∀ y : R, ∑ i : Fin M, wt i y = 1 := by
-    intro ⟨S, c⟩
+  have hwt_col (y : R) : ∑ i : Fin M, wt i y = 1 := by
+    rcases y with ⟨S, c⟩
     have hd_pos : 0 < baranyaiCloneCard n k r S.val := Nat.pos_of_ne_zero fun h0 => by
-      have hc := c.isLt
+      have := c.isLt
       omega
     have hnr_pos : 0 < n - r := by omega
     have hks_pos : 0 < k - S.val.card := Nat.sub_pos_of_lt S.property
     dsimp only [wt]
-    rw [← Finset.sum_div, ← Nat.cast_sum, ← Finset.sum_mul, af.hcol_sum S.val S.property.le]
-    have habs : (n - r).choose (k - S.val.card) * (k - S.val.card) =
-        (n - r) * baranyaiCloneCard n k r S.val :=
-      choose_mul_eq_mul_choose_pred hnr_pos hks_pos
-    rw [habs]
+    rw [← Finset.sum_div, ← Nat.cast_sum, ← Finset.sum_mul, af.hcol_sum S.val S.property.le,
+      choose_mul_eq_mul_choose_pred hnr_pos hks_pos]
     exact div_self (Nat.cast_ne_zero.mpr (Nat.ne_of_gt (Nat.mul_pos hnr_pos hd_pos)))
-  have hwt_nn : ∀ i y, 0 ≤ wt i y := fun i y => by
-    dsimp only [wt]
-    positivity
-  have hwt_zero_of_notMem : ∀ i y, y ∉ Nbd i → wt i y = 0 := fun i y hnot => by
-    have ha0 : af.a i y.fst.val = 0 := by
-      by_contra hne
-      exact hnot (Finset.mem_filter.mpr ⟨Finset.mem_univ _, Nat.pos_of_ne_zero hne⟩)
-    simp [wt, ha0]
   have hcard_R : Fintype.card R = M := by
-    have hL : ∑ i : Fin M, ∑ y : R, wt i y = (M : ℚ) := by
-      simp_rw [hwt_row, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
-    have hR : ∑ y : R, ∑ i : Fin M, wt i y = (Fintype.card R : ℚ) := by
-      simp_rw [hwt_col, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one]
     have heq : (M : ℚ) = (Fintype.card R : ℚ) := by
-      rw [← hL, Finset.sum_comm, hR]
+      calc (M : ℚ) = ∑ i : Fin M, ∑ y : R, wt i y := by simp [hwt_row]
+        _ = ∑ y : R, ∑ i : Fin M, wt i y := Finset.sum_comm
+        _ = (Fintype.card R : ℚ) := by simp [hwt_col]
     exact (Nat.cast_injective heq).symm
-  have hHall : ∀ X : Finset (Fin M), X.card ≤ (X.biUnion Nbd).card := by
-    intro X
-    have hQ : (X.card : ℚ) ≤ ((X.biUnion Nbd).card : ℚ) := by
-      calc (X.card : ℚ)
-          = ∑ i ∈ X, ∑ y : R, wt i y := by
-              simp_rw [hwt_row, Finset.sum_const, nsmul_eq_mul, mul_one]
-        _ = ∑ i ∈ X, ∑ y ∈ X.biUnion Nbd, wt i y := Finset.sum_congr rfl fun i hi => by
-              symm
-              refine Finset.sum_subset (Finset.subset_univ _) fun y _ hnot => ?_
-              exact hwt_zero_of_notMem i y (fun h => hnot (Finset.mem_biUnion.mpr ⟨i, hi, h⟩))
-        _ = ∑ y ∈ X.biUnion Nbd, ∑ i ∈ X, wt i y := Finset.sum_comm
-        _ ≤ ∑ y ∈ X.biUnion Nbd, ∑ i : Fin M, wt i y := Finset.sum_le_sum fun y _ =>
-              Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ X) (fun i _ _ => hwt_nn i y)
-        _ = ((X.biUnion Nbd).card : ℚ) := by
-              simp_rw [hwt_col, Finset.sum_const, nsmul_eq_mul, mul_one]
-    exact Nat.cast_le.mp hQ
+  have hHall (X : Finset (Fin M)) : X.card ≤ (X.biUnion Nbd).card := Nat.cast_le.mp <| by
+    calc (X.card : ℚ) = ∑ i ∈ X, ∑ y : R, wt i y := by simp [hwt_row]
+      _ = ∑ i ∈ X, ∑ y ∈ X.biUnion Nbd, wt i y := Finset.sum_congr rfl fun i hi =>
+          (Finset.sum_subset (Finset.subset_univ _) fun y _ hnot => by
+            have ha0 : af.a i y.fst.val = 0 := by_contra fun hne => hnot <|
+              Finset.mem_biUnion.mpr ⟨i, hi, Finset.mem_filter.mpr
+                ⟨Finset.mem_univ _, Nat.pos_of_ne_zero hne⟩⟩
+            simp [wt, ha0]).symm
+      _ = ∑ y ∈ X.biUnion Nbd, ∑ i ∈ X, wt i y := Finset.sum_comm
+      _ ≤ ∑ y ∈ X.biUnion Nbd, ∑ i : Fin M, wt i y := Finset.sum_le_sum fun y _ =>
+          Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ X) fun i _ _ => by
+            dsimp only [wt]
+            positivity
+      _ = ((X.biUnion Nbd).card : ℚ) := by simp [hwt_col]
   obtain ⟨f, hf_inj, hf_mem⟩ := (Finset.all_card_le_biUnion_card_iff_existsInjective' Nbd).mp hHall
-  refine ⟨f, (Fintype.bijective_iff_injective_and_card f).mpr
+  exact ⟨f, (Fintype.bijective_iff_injective_and_card f).mpr
     ⟨hf_inj, by rw [Fintype.card_fin, hcard_R]⟩, fun i => (Finset.mem_filter.mp (hf_mem i)).right⟩
 
 /-- Brouwer–Schrijver `ℚ`-fractional Hall step advancing `AlmostFactor n k m M r` to `r + 1`. -/
@@ -306,56 +271,32 @@ private lemma almostFactor_step (hkm : k * m = n) (hr : r < n) (af : AlmostFacto
     Nonempty (AlmostFactor n k m M (r + 1)) := by
   -- Phase 1: Obtain the Hall bijection `f` and count its fibers over `Finset (Fin r)`.
   obtain ⟨f, hf_bij, hf_ge1⟩ := af.exists_hall_matching hkm hr
-  have hf_inj : Function.Injective f := hf_bij.left
-  have hfiber_f : ∀ S : Finset (Fin r),
+  have hfiber_f (S : Finset (Fin r)) :
       (univ.filter fun i : Fin M => (f i).fst.val = S).card =
         if S.card < k then baranyaiCloneCard n k r S else 0 := by
-    intro S
+    rw [Finset.card_filter,
+      Fintype.sum_equiv (Equiv.ofBijective f hf_bij)
+        (fun i => if (f i).fst.val = S then 1 else 0)
+        (fun y => if y.fst.val = S then 1 else 0) (fun _ => rfl),
+      Fintype.sum_sigma]
+    have hinner (T : BaranyaiSmall r k) :
+        (∑ _c : Fin (baranyaiCloneCard n k r T.val), if T.val = S then 1 else 0) =
+          if T.val = S then baranyaiCloneCard n k r T.val else 0 := by
+      split_ifs <;> simp
+    simp_rw [hinner]
     split_ifs with hSk
-    · rw [← Finset.card_fin (baranyaiCloneCard n k r S)]
-      refine Finset.card_bij (fun i hi =>
-        cast (congrArg (fun T : BaranyaiSmall r k => Fin (baranyaiCloneCard n k r T.val))
-          (show (f i).fst =
-            ⟨S, hSk⟩ from Subtype.ext (Finset.mem_filter.mp hi).right)) (f i).snd) ?_ ?_ ?_
-      · intro _ _
-        exact Finset.mem_univ _
-      · intro i₁ h1 i₂ h2 heq
-        have hs1 : (f i₁).fst = ⟨S, hSk⟩ := Subtype.ext (Finset.mem_filter.mp h1).right
-        have hs2 : (f i₂).fst = ⟨S, hSk⟩ := Subtype.ext (Finset.mem_filter.mp h2).right
-        apply hf_inj
-        refine Sigma.ext (hs1.trans hs2.symm) ?_
-        have h1' : HEq (f i₁).snd
-          (cast (congrArg (fun T : BaranyaiSmall r k => Fin (baranyaiCloneCard n k r T.val)) hs1)
-            (f i₁).snd) :=
-          (cast_heq _ _).symm
-        have h2' : HEq (f i₂).snd
-          (cast (congrArg (fun T : BaranyaiSmall r k => Fin (baranyaiCloneCard n k r T.val)) hs2)
-            (f i₂).snd) :=
-          (cast_heq _ _).symm
-        exact h1'.trans (heq_of_eq heq |>.trans h2'.symm)
-      · intro c _
-        obtain ⟨i, hi⟩ := hf_bij.right ⟨⟨S, hSk⟩, c⟩
-        have hfst : (f i).fst.val = S := congrArg (fun y : BaranyaiClone n k r => y.fst.val) hi
-        refine ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hfst⟩, ?_⟩
-        apply eq_of_heq
-        have h1' : HEq (cast
-            (congrArg (fun T : BaranyaiSmall r k => Fin (baranyaiCloneCard n k r T.val))
-              (show (f i).fst = ⟨S, hSk⟩ from Subtype.ext hfst)) (f i).snd) (f i).snd :=
-          cast_heq _ _
-        have h2' : HEq (f i).snd c := (Sigma.ext_iff.mp hi).right
-        exact h1'.trans h2'
-    · rw [Finset.card_eq_zero]
-      ext i
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false]
-      intro heq
-      exact hSk (heq ▸ (f i).fst.property)
-  -- Phase 2: Define the stage-`(r + 1)` multiplicity table `a'` and verify all four invariants.
-  have hrecomb : ∀ (i : Fin M) (S : Finset (Fin r)),
+    · rw [Finset.sum_eq_single (⟨S, hSk⟩ : BaranyaiSmall r k)
+        (fun T _ hT => ite_eq_right fun h => hT (Subtype.ext h))
+        (fun h => absurd (Finset.mem_univ _) h), ite_eq_left rfl]
+    · exact Finset.sum_eq_zero fun T _ =>
+        ite_eq_right fun (h : T.val = S) => hSk (h ▸ T.property)
+  -- Phase 2: Define the stage-`(r + 1)` multiplicity table `a'` and its `finsetSuccEquiv` values.
+  have hrecomb (i : Fin M) (S : Finset (Fin r)) :
       (if (f i).fst.val = S then 1 else 0) +
-        (af.a i S - if (f i).fst.val = S then 1 else 0) = af.a i S := fun i S => by
+        (af.a i S - if (f i).fst.val = S then 1 else 0) = af.a i S := by
     split_ifs with heq
-    · have hge := hf_ge1 i
-      rw [heq] at hge
+    · have := hf_ge1 i
+      rw [heq] at this
       omega
     · omega
   let proj (T : Finset (Fin (r + 1))) : Finset (Fin r) := restrictCastSucc T
@@ -363,8 +304,8 @@ private lemma almostFactor_step (hkm : k * m = n) (hr : r < n) (af : AlmostFacto
     if Fin.last r ∈ T then (if (f i).fst.val = proj T then 1 else 0)
     else af.a i (proj T) - (if (f i).fst.val = proj T then 1 else 0)
   let eSet := finsetSuccEquiv r
-  have hcard_T : ∀ T : Finset (Fin (r + 1)),
-      T.card = (proj T).card + if Fin.last r ∈ T then 1 else 0 := fun T => by
+  have hcard_T (T : Finset (Fin (r + 1))) :
+      T.card = (proj T).card + if Fin.last r ∈ T then 1 else 0 := by
     by_cases h : Fin.last r ∈ T
     · have heq := congrArg Finset.card (insert_last_map_preimage_of_mem h)
       have hnot : Fin.last r ∉ (proj T).map (Fin.castSuccEmb (n := r)) := by
@@ -374,16 +315,19 @@ private lemma almostFactor_step (hkm : k * m = n) (hr : r < n) (af : AlmostFacto
     · have heq := congrArg Finset.card (map_castSucc_preimage_of_notMem h)
       rw [Finset.card_map] at heq
       rw [ite_eq_right h, add_zero, ← heq]
-  have hlast_true : ∀ S : Finset (Fin r), Fin.last r ∈ eSet.symm (true, S) := fun S => by
+  have hlast_true (S : Finset (Fin r)) : Fin.last r ∈ eSet.symm (true, S) := by
     simp [eSet, finsetSuccEquiv]
-  have hlast_false : ∀ S : Finset (Fin r), Fin.last r ∉ eSet.symm (false, S) := fun S => by
+  have hlast_false (S : Finset (Fin r)) : Fin.last r ∉ eSet.symm (false, S) := by
     simp [eSet, finsetSuccEquiv, Fin.castSucc_ne_last]
-  have hproj_true : ∀ S : Finset (Fin r), proj (eSet.symm (true, S)) = S := fun S => by
+  have hproj_eq (b : Bool) (S : Finset (Fin r)) : proj (eSet.symm (b, S)) = S := by
     ext x
-    simp [eSet, finsetSuccEquiv, proj, restrictCastSucc, Fin.castSucc_ne_last]
-  have hproj_false : ∀ S : Finset (Fin r), proj (eSet.symm (false, S)) = S := fun S => by
-    ext x
-    simp [eSet, finsetSuccEquiv, proj, restrictCastSucc]
+    cases b <;> simp [eSet, finsetSuccEquiv, proj, restrictCastSucc, Fin.castSucc_ne_last]
+  have ha'_true (i : Fin M) (S : Finset (Fin r)) :
+      a' i (eSet.symm (true, S)) = if (f i).fst.val = S then 1 else 0 := by
+    simp [a', hlast_true, hproj_eq]
+  have ha'_false (i : Fin M) (S : Finset (Fin r)) :
+      a' i (eSet.symm (false, S)) = af.a i S - (if (f i).fst.val = S then 1 else 0) := by
+    simp [a', hlast_false, hproj_eq]
   -- Phase 3: Verify the four `AlmostFactor` invariants for `a'`.
   refine ⟨⟨a', ?_, ?_, ?_, ?_⟩⟩
   · -- (1) Support sets have size `≤ k`.
@@ -391,64 +335,33 @@ private lemma almostFactor_step (hkm : k * m = n) (hr : r < n) (af : AlmostFacto
     have hT := hcard_T T
     dsimp only [a'] at hpos
     split_ifs at hpos with hlast hfeq hfeq
-    · have hSk : (proj T).card < k := hfeq ▸ (f i).fst.property
+    · have := hfeq ▸ (f i).fst.property
       rw [hT, ite_eq_left hlast]
       omega
     · omega
-    · have hS : (proj T).card ≤ k := af.hcard_le i (proj T) (by omega)
+    · have := af.hcard_le i (proj T) (by omega)
       rw [hT, ite_eq_right hlast, add_zero]
-      exact hS
-    · have hS : (proj T).card ≤ k := af.hcard_le i (proj T) (by omega)
+      exact this
+    · have := af.hcard_le i (proj T) (by omega)
       rw [hT, ite_eq_right hlast, add_zero]
-      exact hS
+      exact this
   · -- (2) Row sums equal `m`.
     intro i
     rw [← Equiv.sum_comp eSet.symm, Fintype.sum_prod_type, Fintype.sum_bool]
-    have hterm_true : ∀ S : Finset (Fin r),
-        a' i (eSet.symm (true, S)) = if (f i).fst.val = S then 1 else 0 := fun S => by
-      simp [a', hlast_true, hproj_true]
-    have hterm_false : ∀ S : Finset (Fin r),
-        a' i (eSet.symm (false, S)) = af.a i S - (if (f i).fst.val = S then 1 else 0) := fun S => by
-      simp [a', hlast_false, hproj_false]
-    simp_rw [hterm_true, hterm_false]
-    rw [← Finset.sum_add_distrib]
-    calc ∑ S : Finset (Fin r),
-            ((if (f i).fst.val = S then 1 else 0) +
-              (af.a i S - if (f i).fst.val = S then 1 else 0))
-        = ∑ S : Finset (Fin r), af.a i S := Finset.sum_congr rfl fun S _ => hrecomb i S
-      _ = m := af.hrow_sum i
+    simp_rw [ha'_true, ha'_false, ← Finset.sum_add_distrib, hrecomb]
+    exact af.hrow_sum i
   · -- (3) Every vertex `x : Fin (r + 1)` has degree `1` in row `i`.
     intro i x
     rw [Finset.sum_filter, ← Equiv.sum_comp eSet.symm, Fintype.sum_prod_type, Fintype.sum_bool]
     refine Fin.lastCases ?_ (fun y => ?_) x
-    · -- New vertex `Fin.last r`: appears only in the `true` half, summing to `1`.
-      have hT : ∀ S : Finset (Fin r),
-          (if Fin.last r ∈ eSet.symm (true, S) then a' i (eSet.symm (true, S)) else 0) =
-            if (f i).fst.val = S then 1 else 0 := fun S => by
-        simp [a', hlast_true, hproj_true]
-      have hF : ∀ S : Finset (Fin r),
-          (if Fin.last r ∈ eSet.symm (false, S) then a' i (eSet.symm (false, S)) else 0) = 0 :=
-        fun S => by simp [hlast_false]
-      simp only [hT, hF, Finset.sum_const_zero, add_zero, Finset.sum_ite_eq, Finset.mem_univ,
-        ↓reduceIte]
-    · -- Old vertex `y.castSucc`: the `true` and `false` halves recombine to `af.a i S`.
-      have hT : ∀ S : Finset (Fin r),
-          (if y.castSucc ∈ eSet.symm (true, S) then a' i (eSet.symm (true, S)) else 0) =
-            if y ∈ S then (if (f i).fst.val = S then 1 else 0) else 0 := fun S => by
-        have h3 : y.castSucc ∈ eSet.symm (true, S) ↔ y ∈ S := by
-          simp [eSet, finsetSuccEquiv, Fin.castSucc_ne_last]
-        simp [a', hlast_true, hproj_true, h3]
-      have hF : ∀ S : Finset (Fin r),
-          (if y.castSucc ∈ eSet.symm (false, S) then a' i (eSet.symm (false, S)) else 0) =
-            if y ∈ S then af.a i S - (if (f i).fst.val = S then 1 else 0) else 0 := fun S => by
-        have h3 : y.castSucc ∈ eSet.symm (false, S) ↔ y ∈ S := by simp [eSet, finsetSuccEquiv]
-        simp [a', hlast_false, hproj_false, h3]
-      simp_rw [hT, hF]
-      rw [← Finset.sum_add_distrib]
-      have hcomb : ∀ S : Finset (Fin r),
+    · simp [hlast_true, hlast_false, ha'_true]
+    · have hmem_y (b : Bool) (S : Finset (Fin r)) : y.castSucc ∈ eSet.symm (b, S) ↔ y ∈ S := by
+        cases b <;> simp [eSet, finsetSuccEquiv, Fin.castSucc_ne_last]
+      simp_rw [hmem_y, ha'_true, ha'_false, ← Finset.sum_add_distrib]
+      have hcomb (S : Finset (Fin r)) :
           (if y ∈ S then (if (f i).fst.val = S then 1 else 0) else 0) +
           (if y ∈ S then af.a i S - (if (f i).fst.val = S then 1 else 0) else 0) =
-            if y ∈ S then af.a i S else 0 := fun S => by
+            if y ∈ S then af.a i S else 0 := by
         by_cases hy : y ∈ S
         · simp only [hy, ↓reduceIte]
           exact hrecomb i S
@@ -458,47 +371,37 @@ private lemma almostFactor_step (hkm : k * m = n) (hr : r < n) (af : AlmostFacto
   · -- (4) Column sums equal `(n - (r + 1)).choose (k - T.card)`.
     intro T hTk
     set S := proj T
-    have hT := hcard_T T
+    have hT : T.card = S.card + if Fin.last r ∈ T then 1 else 0 := hcard_T T
     by_cases hlast : Fin.last r ∈ T
-    · have hT' : T.card = S.card + 1 := by
-        rw [ite_eq_left hlast] at hT
-        exact hT
+    · rw [ite_eq_left hlast] at hT
       have hSk : S.card < k := by omega
-      have hterm : ∀ i : Fin M, a' i T = if (f i).fst.val = S then 1 else 0 := fun i => by
-        simp [a', hlast, S]
-      simp_rw [hterm, ← Finset.card_filter]
-      rw [hfiber_f S, ite_eq_left hSk]
-      dsimp only [baranyaiCloneCard]
-      have hnr : n - (r + 1) = n - r - 1 := by omega
-      have hkt : k - T.card = k - S.card - 1 := by omega
-      rw [hnr, hkt]
-    · have hTcard : T.card = S.card := by
-        rw [ite_eq_right hlast, add_zero] at hT
-        exact hT
-      have hSk_le : S.card ≤ k := by omega
-      have hterm : ∀ i : Fin M, a' i T = af.a i S - (if (f i).fst.val = S then 1 else 0) :=
-        fun i => by simp [a', hlast, S]
-      simp_rw [hterm]
+      simp_rw [show ∀ i : Fin M, a' i T = if (f i).fst.val = S then 1 else 0 from
+        fun i => by simp [a', hlast, S], ← Finset.card_filter, hfiber_f S, ite_eq_left hSk]
+      simp only [baranyaiCloneCard, show n - (r + 1) = n - r - 1 by omega,
+        show k - T.card = k - S.card - 1 by omega]
+    · rw [ite_eq_right hlast, add_zero] at hT
+      simp_rw [show ∀ i : Fin M, a' i T = af.a i S - (if (f i).fst.val = S then 1 else 0) from
+        fun i => by simp [a', hlast, S]]
       have hadd : (∑ i : Fin M, (af.a i S - if (f i).fst.val = S then 1 else 0)) +
           (∑ i : Fin M, if (f i).fst.val = S then 1 else 0) = ∑ i : Fin M, af.a i S := by
         rw [← Finset.sum_add_distrib]
         exact Finset.sum_congr rfl fun i _ => (add_comm _ _).trans (hrecomb i S)
-      rw [← Finset.card_filter, hfiber_f S, af.hcol_sum S hSk_le] at hadd
-      rw [hTcard]
+      rw [← Finset.card_filter, hfiber_f S, af.hcol_sum S (by omega)] at hadd
+      rw [hT]
       by_cases hSk : S.card < k
       · rw [ite_eq_left hSk] at hadd
-        have hnr : n - r = (n - (r + 1)) + 1 := by omega
-        have hks : k - S.card = (k - S.card - 1) + 1 := by omega
         have hP : (n - r).choose (k - S.card) =
             baranyaiCloneCard n k r S + (n - (r + 1)).choose (k - S.card) := by
           rw [baranyaiCloneCard, Nat.sub_sub]
-          conv_lhs => rw [hnr, hks]
-          rw [Nat.choose_succ_succ, Nat.succ_eq_add_one, ← hks]
+          conv_lhs =>
+            rw [show n - r = (n - (r + 1)) + 1 by omega,
+              show k - S.card = (k - S.card - 1) + 1 by omega]
+          rw [Nat.choose_succ_succ, Nat.succ_eq_add_one,
+            ← show k - S.card = (k - S.card - 1) + 1 by omega]
         omega
       · have hSeq : S.card = k := by omega
-        rw [ite_eq_right hSk, add_zero] at hadd
-        rw [hSeq, Nat.sub_self, Nat.choose_zero_right] at hadd ⊢
-        exact hadd
+        rw [ite_eq_right hSk, add_zero, hSeq, Nat.sub_self, Nat.choose_zero_right] at hadd
+        simpa [hSeq] using hadd
 
 end AlmostFactorStep
 
@@ -517,123 +420,91 @@ theorem baranyai_complete_hypergraph_factorization {n k : ℕ} (hk : 1 ≤ k) (h
   set m : ℕ := n / k
   set M : ℕ := (n - 1).choose (k - 1)
   have hkm : k * m = n := Nat.mul_div_cancel' hdvd
-  have hMm : M * m = n.choose k := by
+  have hMm : M * m = n.choose k := Nat.eq_of_mul_eq_mul_left (by omega : 0 < k) <| by
     have habs : n.choose k * k = n * M := choose_mul_eq_mul_choose_pred (by omega) hk
-    have hmul : k * (M * m) = k * n.choose k := by
-      calc k * (M * m) = (k * m) * M := by ring
-        _ = n * M := by rw [hkm]
-        _ = n.choose k * k := habs.symm
-        _ = k * n.choose k := by ring
-    exact Nat.eq_of_mul_eq_mul_left (by omega : 0 < k) hmul
+    calc k * (M * m) = (k * m) * M := by ring
+      _ = n * M := by rw [hkm]
+      _ = n.choose k * k := habs.symm
+      _ = k * n.choose k := by ring
   -- Phase 1: Induct `r = 0, …, n` to obtain a final stage `AlmostFactor n k m M n`.
-  have hbuild : ∀ r : ℕ, r ≤ n → Nonempty (AlmostFactor n k m M r) := by
-    intro r
+  have hbuild : ∀ r : ℕ, r ≤ n → Nonempty (AlmostFactor n k m M r) := fun r => by
     induction r with
     | zero =>
       intro _
-      refine ⟨⟨fun _ _ => m, fun _ S _ => ?_, fun _ => ?_, fun _ x => x.elim0, fun S hSk => ?_⟩⟩
-      · have hS0 : S = ∅ := Finset.eq_empty_of_isEmpty S
-        rw [hS0, Finset.card_empty]
+      refine ⟨⟨fun _ _ => m, fun _ S _ => ?_, fun _ => ?_, fun _ x => x.elim0, fun S _ => ?_⟩⟩
+      · rw [Finset.eq_empty_of_isEmpty S, Finset.card_empty]
         exact Nat.zero_le k
       · have huniv : (univ : Finset (Finset (Fin 0))) = {∅} := by
           ext S
           simp only [Finset.mem_univ, Finset.mem_singleton, true_iff]
           exact Finset.eq_empty_of_isEmpty S
         rw [huniv, Finset.sum_singleton]
-      · have hS0 : S = ∅ := Finset.eq_empty_of_isEmpty S
-        rw [hS0, Finset.card_empty, Nat.sub_zero, Nat.sub_zero, Finset.sum_const,
-          Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_id, hMm]
+      · rw [Finset.eq_empty_of_isEmpty S, Finset.card_empty, Nat.sub_zero, Nat.sub_zero,
+          Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_id, hMm]
     | succ r ih =>
       intro hr
       obtain ⟨af⟩ := ih (by omega)
       exact almostFactor_step hkm (by omega) af
   obtain ⟨af⟩ := hbuild n le_rfl
   -- Phase 2: Read off the `0`-`1` indicator table on `k`-subsets at `r = n`.
-  have ha_zero_lt : ∀ (S : Finset (Fin n)), S.card < k → ∀ i : Fin M, af.a i S = 0 := by
-    intro S hSk i
-    have hsum := af.hcol_sum S hSk.le
-    rw [Nat.sub_self, Nat.choose_eq_zero_of_lt (by omega)] at hsum
-    exact Finset.sum_eq_zero_iff.mp hsum i (Finset.mem_univ i)
-  have ha_zero_gt : ∀ (S : Finset (Fin n)), k < S.card → ∀ i : Fin M, af.a i S = 0 := by
-    intro S hSk i
-    by_contra hne
-    have hle := af.hcard_le i S (Nat.pos_of_ne_zero hne)
-    omega
-  have ha_uniq : ∀ S : Finset (Fin n), S.card = k →
-      ∃ i : Fin M, af.a i S = 1 ∧ ∀ j : Fin M, j ≠ i → af.a j S = 0 := fun S hSk => by
-    have hsum : ∑ i : Fin M, af.a i S = 1 := by
-      simpa [hSk] using af.hcol_sum S hSk.le
-    obtain ⟨i, _, hi1, hrest⟩ := existsUnique_eq_one_of_sum_eq_one hsum
+  have ha_zero_ne (S : Finset (Fin n)) (hSk : S.card ≠ k) (i : Fin M) : af.a i S = 0 := by
+    rcases lt_or_gt_of_ne hSk with hlt | hgt
+    · have hsum := af.hcol_sum S hlt.le
+      rw [Nat.sub_self, Nat.choose_eq_zero_of_lt (by omega)] at hsum
+      exact Finset.sum_eq_zero_iff.mp hsum i (Finset.mem_univ i)
+    · exact by_contra fun hne => absurd (af.hcard_le i S (Nat.pos_of_ne_zero hne)) (by omega)
+  have ha_uniq (S : Finset (Fin n)) (hSk : S.card = k) :
+      ∃ i : Fin M, af.a i S = 1 ∧ ∀ j : Fin M, j ≠ i → af.a j S = 0 := by
+    obtain ⟨i, _, hi1, hrest⟩ :=
+      existsUnique_eq_one_of_sum_eq_one (by simpa [hSk] using af.hcol_sum S hSk.le)
     exact ⟨i, hi1, fun j hji => hrest j (Finset.mem_univ j) hji⟩
-  have ha_zero_or_one : ∀ (i : Fin M) (S : Finset (Fin n)), af.a i S = 0 ∨ af.a i S = 1 := by
-    intro i S
-    rcases lt_trichotomy S.card k with hlt | heq | hgt
-    · exact Or.inl (ha_zero_lt S hlt i)
-    · obtain ⟨i₀, hi0, hrest⟩ := ha_uniq S heq
-      by_cases hi : i = i₀
-      · exact Or.inr (hi ▸ hi0)
-      · exact Or.inl (hrest i hi)
-    · exact Or.inl (ha_zero_gt S hgt i)
   -- Phase 3: Assemble the `M` pairwise-disjoint perfect `1`-factors covering `univ.powersetCard k`.
   let F : Fin M → Finset (Finset (Fin n)) := fun i =>
     (univ.powersetCard k).filter fun S => af.a i S = 1
-  have hmem_F : ∀ (i : Fin M) (S : Finset (Fin n)), S ∈ F i ↔ af.a i S = 1 := fun i S => by
+  have hmem_F (i : Fin M) (S : Finset (Fin n)) : S ∈ F i ↔ af.a i S = 1 := by
     simp only [F, Finset.mem_filter, Finset.mem_powersetCard, Finset.subset_univ, true_and,
       and_iff_right_iff_imp]
     intro h1
-    rcases lt_trichotomy S.card k with hlt | heq | hgt
-    · rw [ha_zero_lt S hlt i] at h1
-      omega
-    · exact heq
-    · rw [ha_zero_gt S hgt i] at h1
-      omega
+    by_contra hne
+    rw [ha_zero_ne S hne i] at h1
+    cases h1
   refine ⟨F, fun i => ⟨⟨Finset.filter_subset _ _, fun x => ?_⟩, ?_⟩, ?_, ?_⟩
-  · -- Unique edge of `F i` containing `x`.
-    obtain ⟨e, he_mem, he1, hrest⟩ := existsUnique_eq_one_of_sum_eq_one (af.hvert_deg i x)
+  · obtain ⟨e, he_mem, he1, hrest⟩ := existsUnique_eq_one_of_sum_eq_one (af.hvert_deg i x)
     refine ⟨e, ⟨(hmem_F i e).mpr he1, (Finset.mem_filter.mp he_mem).right⟩,
       fun e' ⟨he'F, hxe'⟩ => by_contra fun hne => ?_⟩
     have h0 := hrest e' (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hxe'⟩) hne
     have h1 := (hmem_F i e').mp he'F
     omega
-  · -- `(F i).card = m = n / k`.
-    have hsum := af.hrow_sum i
-    have hterm : ∀ S : Finset (Fin n), af.a i S = if S ∈ F i then 1 else 0 := fun S => by
-      rcases ha_zero_or_one i S with h0 | h1
-      · have hnot : S ∉ F i := fun h => by
-          have hmem := (hmem_F i S).mp h
-          omega
-        simp [h0, hnot]
-      · simp [h1, (hmem_F i S).mpr h1]
-    simp_rw [hterm, ← Finset.card_filter] at hsum
-    have heq : univ.filter (fun S => S ∈ F i) = F i := by
-      ext S
-      simp
-    rwa [heq] at hsum
-  · -- Pairwise disjoint `F i`.
-    intro i j hij
+  · have hsum := af.hrow_sum i
+    have hterm (S : Finset (Fin n)) : af.a i S = if S ∈ F i then 1 else 0 := by
+      by_cases hSk : S.card = k
+      · obtain ⟨i₀, hi0, hrest⟩ := ha_uniq S hSk
+        by_cases hi : i = i₀
+        · subst hi
+          simp [hi0, (hmem_F i S).mpr hi0]
+        · simp [hrest i hi, hmem_F]
+      · simp [ha_zero_ne S hSk i, hmem_F]
+    simp_rw [hterm, ← Finset.card_filter, Finset.filter_mem_eq_inter, Finset.univ_inter] at hsum
+    exact hsum
+  · intro i j hij
     refine Finset.disjoint_left.mpr fun S hiS hjS => ?_
-    have hSk : S.card = k := (Finset.mem_powersetCard.mp (Finset.mem_filter.mp hiS).left).right
-    obtain ⟨i₀, _, hrest⟩ := ha_uniq S hSk
-    have hi1 : af.a i S = 1 := (hmem_F i S).mp hiS
-    have hj1 : af.a j S = 1 := (hmem_F j S).mp hjS
-    have h1 : i = i₀ := by
-      by_contra h
-      have h0 := hrest i h
+    obtain ⟨i₀, _, hrest⟩ :=
+      ha_uniq S (Finset.mem_powersetCard.mp (Finset.mem_filter.mp hiS).left).right
+    have hi1 := (hmem_F i S).mp hiS
+    have hj1 := (hmem_F j S).mp hjS
+    have h1 : i = i₀ := by_contra fun h => by
+      have := hrest i h
       omega
-    have h2 : j = i₀ := by
-      by_contra h
-      have h0 := hrest j h
+    have h2 : j = i₀ := by_contra fun h => by
+      have := hrest j h
       omega
     exact hij (h1.trans h2.symm)
-  · -- `univ.biUnion F = univ.powersetCard k`.
-    ext S
+  · ext S
     simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_powersetCard,
       Finset.subset_univ]
-    constructor
-    · rintro ⟨i, hiS⟩
-      exact (Finset.mem_powersetCard.mp (Finset.mem_filter.mp hiS).left).right
-    · intro hSk
-      obtain ⟨i, hi1, _⟩ := ha_uniq S hSk
-      exact ⟨i, (hmem_F i S).mpr hi1⟩
+    refine ⟨fun ⟨_, hiS⟩ => (Finset.mem_powersetCard.mp (Finset.mem_filter.mp hiS).left).right,
+      fun hSk => ?_⟩
+    obtain ⟨i, hi1, _⟩ := ha_uniq S hSk
+    exact ⟨i, (hmem_F i S).mpr hi1⟩
 
 end Cslib.Combinatorics.ExtremalSetFamily

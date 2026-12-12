@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
@@ -9,12 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.ParityCheck
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dual.Lemmas
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -53,7 +48,9 @@ bounded there by Fourier analysis (`Cslib.Code.OddCircuitFourier`).
 
 ## Main results
 
-* `Cslib.Code.exists_isZeroSumCircuit_odd`: an odd zero-sum set contains an odd circuit.
+* `Cslib.Code.exists_isZeroSumCircuit_of_sum_eq_zero`,
+  `Cslib.Code.exists_isZeroSumCircuit_odd`: nonempty (resp. odd) zero-sum sets contain a
+  (resp. odd) circuit.
 * `Cslib.Code.exists_dotProduct_eq_one_of_even`: without odd dependencies, one linear form is `1`
   on every vector.
 * `Cslib.Code.card_sub_one_le_finrank_span`: the rank of a circuit.
@@ -61,6 +58,8 @@ bounded there by Fourier analysis (`Cslib.Code.OddCircuitFourier`).
 * `Cslib.Code.exists_mulVec_ne_zero_of_sum_lt_one`,
   `Cslib.Code.exists_le_minDist_parityCheckCode_of_sum_lt_one`: the odd-circuit existence
   argument.
+* `Cslib.Code.card_filter_not_linearIndepOn_div_le`: Markov bound on the fraction of matrices
+  whose kernel intersection with `B` is linearly dependent [Saglam2027, Remark 3.2].
 
 ## References
 
@@ -97,6 +96,20 @@ theorem IsZeroSumCircuit.sum_eq_zero {S : Finset G} (hS : IsZeroSumCircuit S) :
 instance [DecidableEq G] : DecidablePred (IsZeroSumCircuit (G := G)) := fun S =>
   decidable_of_iff (S.Nonempty ∧ ∑ x ∈ S, x = 0 ∧ ∀ T ∈ S.ssubsets, T.Nonempty → ∑ x ∈ T, x ≠ 0)
     (by simp [IsZeroSumCircuit])
+
+/-- **Nonempty zero-sum sets contain circuits** [Saglam2027, Section 2 and Remark 3.2]. A smallest
+nonempty zero-sum subset is a circuit. -/
+theorem exists_isZeroSumCircuit_of_sum_eq_zero {T : Finset G} (hTne : T.Nonempty)
+    (hT : ∑ x ∈ T, x = 0) : ∃ S ⊆ T, IsZeroSumCircuit S := by
+  classical
+  induction T using (_root_.measure Finset.card).wf.induction
+  rename_i T ih
+  by_cases hc : ∀ U ⊂ T, U.Nonempty → ∑ x ∈ U, x ≠ 0
+  · exact ⟨T, Subset.rfl, hTne, hT, hc⟩
+  push Not at hc
+  obtain ⟨U, hUT, hU, hU0⟩ := hc
+  obtain ⟨S, hS, hSc⟩ := ih _ (card_lt_card hUT) hU hU0
+  exact ⟨S, hS.trans hUT.subset, hSc⟩
 
 /-- **Odd zero-sum sets contain odd circuits** [Saglam2027, Section 2]. A smallest odd zero-sum
 subset is a circuit: removing a nonempty zero-sum proper subset would leave a smaller odd one. -/
@@ -243,6 +256,25 @@ theorem card_filter_forall_mulVec_eq_zero_mul_le {S : Finset (ι → ZMod 2)} (h
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos hle)
     _ = _ := hker
 
+/-- Double-counting bound for any family `C` of zero-sum circuits: summing over all `m`-row
+matrices the number of circuits in `C` killed by `M` gives at most
+`2 ^ (m * |ι|) * ∑_{S ∈ C} 2 ^ (-m (|S| - 1))`. -/
+private theorem sum_card_filter_circuit_le (C : Finset (Finset (ι → ZMod 2)))
+    (hC : ∀ S ∈ C, IsZeroSumCircuit S) (m : ℕ) :
+    (∑ M : Matrix (Fin m) ι (ZMod 2), (#{S ∈ C | ∀ x ∈ S, M *ᵥ x = 0} : ℝ)) ≤
+      2 ^ (m * Fintype.card ι) * ∑ S ∈ C, ((2 : ℝ) ^ m)⁻¹ ^ (#S - 1) := by
+  classical
+  have hdouble :
+      (∑ M : Matrix (Fin m) ι (ZMod 2), #{S ∈ C | ∀ x ∈ S, M *ᵥ x = 0}) =
+        ∑ S ∈ C, #{M : Matrix (Fin m) ι (ZMod 2) | ∀ x ∈ S, M *ᵥ x = 0} := by
+    simp only [card_filter]
+    exact sum_comm
+  rw [← Nat.cast_sum, hdouble, Nat.cast_sum, mul_sum]
+  refine sum_le_sum fun S hS => ?_
+  have hle := card_filter_forall_mulVec_eq_zero_mul_le (hC S hS) m
+  rw [inv_pow, ← pow_mul, le_mul_inv_iff₀ (by positivity)]
+  exact_mod_cast hle
+
 omit [DecidableEq ι] in
 /-- **The odd-circuit existence argument** [Saglam2027, Sections 1–2]. Let `B` be a finite set of
 vectors over `𝔽₂`. If its odd zero-sum circuits `S` satisfy `∑_S 2 ^ (-m (|S| - 1)) < 1`, then
@@ -259,24 +291,16 @@ theorem exists_mulVec_ne_zero_of_sum_lt_one (B : Finset (ι → ZMod 2)) (m : �
   set C := {S ∈ B.powerset | IsZeroSumCircuit S ∧ Odd #S} with hC
   -- `Z M` counts the odd circuits of `B` in the kernel of `M`.
   let Z : Matrix (Fin m) ι (ZMod 2) → ℕ := fun M => #{S ∈ C | ∀ x ∈ S, M *ᵥ x = 0}
-  have hdouble : ∑ M, Z M = ∑ S ∈ C, #{M : Matrix (Fin m) ι (ZMod 2) | ∀ x ∈ S, M *ᵥ x = 0} := by
-    simp only [Z, card_filter]
-    exact sum_comm
   have hcard : (Fintype.card (Matrix (Fin m) ι (ZMod 2)) : ℝ) = 2 ^ (m * Fintype.card ι) := by
     change ((Fintype.card (Fin m → ι → ZMod 2) : ℕ) : ℝ) = _
     simp [ZMod.card, ← pow_mul, mul_comm]
   obtain ⟨M, -, hM⟩ := exists_lt_of_sum_lt_card_mul (s := Finset.univ)
     (f := fun M : Matrix (Fin m) ι (ZMod 2) => (Z M : ℝ)) (c := 1) <| by
-      rw [card_univ, hcard, ← Nat.cast_sum, hdouble, Nat.cast_sum]
+      rw [card_univ, hcard]
       have hpos : (0 : ℝ) < 2 ^ (m * Fintype.card ι) := by positivity
-      calc ∑ S ∈ C, (#{M : Matrix (Fin m) ι (ZMod 2) | ∀ x ∈ S, M *ᵥ x = 0} : ℝ)
-          ≤ ∑ S ∈ C, (2 : ℝ) ^ (m * Fintype.card ι) * ((2 : ℝ) ^ m)⁻¹ ^ (#S - 1) := by
-            refine sum_le_sum fun S hS => ?_
-            have hS' := (mem_filter.1 hS).2.1
-            have hle := card_filter_forall_mulVec_eq_zero_mul_le hS' m
-            rw [inv_pow, ← pow_mul, le_mul_inv_iff₀ (by positivity)]
-            exact_mod_cast hle
-        _ = 2 ^ (m * Fintype.card ι) * ∑ S ∈ C, ((2 : ℝ) ^ m)⁻¹ ^ (#S - 1) := (mul_sum ..).symm
+      calc ∑ M, (Z M : ℝ)
+          ≤ 2 ^ (m * Fintype.card ι) * ∑ S ∈ C, ((2 : ℝ) ^ m)⁻¹ ^ (#S - 1) :=
+            sum_card_filter_circuit_le C (fun S hS => (mem_filter.1 hS).2.1) m
         _ < 2 ^ (m * Fintype.card ι) * 1 := by gcongr
   have hZ : Z M = 0 := by exact_mod_cast Nat.lt_one_iff.1 (by exact_mod_cast hM)
   -- Inside `K = B ∩ ker M` every zero-sum subset is even.
@@ -299,6 +323,44 @@ theorem exists_mulVec_ne_zero_of_sum_lt_one (B : Finset (ι → ZMod 2)) (m : �
   have hvx : v ⬝ᵥ x = 0 := by simpa [mulVec] using congr_fun h0 0
   rw [hv x (mem_filter.2 ⟨hx, by simpa using hMx⟩)] at hvx
   exact one_ne_zero hvx
+
+open Classical in
+/-- **Linear independence failure bound** [Saglam2027, Remark 3.2]. For any finite set `B` of
+vectors over `𝔽₂`, the fraction of `m`-row matrices `M` for which `K = {x ∈ B | M *ᵥ x = 0}` is
+not linearly independent over `𝔽₂` is at most `∑_{S ⊆ B circuit} 2 ^ (-m (|S| - 1))`. -/
+theorem card_filter_not_linearIndepOn_div_le (B : Finset (ι → ZMod 2)) (m : ℕ) :
+    (#{M : Matrix (Fin m) ι (ZMod 2) |
+        ¬ LinearIndepOn (ZMod 2) id
+          (({x ∈ B | M *ᵥ x = 0} : Finset (ι → ZMod 2)) : Set (ι → ZMod 2))} : ℝ) /
+      2 ^ (m * Fintype.card ι) ≤
+    ∑ S ∈ B.powerset with IsZeroSumCircuit S, ((2 : ℝ) ^ m)⁻¹ ^ (#S - 1) := by
+  set C := {S ∈ B.powerset | IsZeroSumCircuit S}
+  have hpos : (0 : ℝ) < 2 ^ (m * Fintype.card ι) := by positivity
+  rw [div_le_iff₀ hpos, mul_comm]
+  have hcard_le :
+      (#{M : Matrix (Fin m) ι (ZMod 2) |
+          ¬ LinearIndepOn (ZMod 2) id
+            (({x ∈ B | M *ᵥ x = 0} : Finset (ι → ZMod 2)) : Set (ι → ZMod 2))} : ℝ) ≤
+        ∑ M : Matrix (Fin m) ι (ZMod 2), (#{S ∈ C | ∀ x ∈ S, M *ᵥ x = 0} : ℝ) := by
+    rw [card_filter, Nat.cast_sum]
+    refine sum_le_sum fun M _ => ?_
+    by_cases hdep : LinearIndepOn (ZMod 2) id
+        (({x ∈ B | M *ᵥ x = 0} : Finset (ι → ZMod 2)) : Set (ι → ZMod 2))
+    · simp only [hdep, not_true_eq_false, ↓reduceIte, Nat.cast_zero]
+      positivity
+    · simp only [hdep, not_false_eq_true, ↓reduceIte, Nat.cast_one]
+      have hex : ∃ T ⊆ {x ∈ B | M *ᵥ x = 0}, T.Nonempty ∧ ∑ x ∈ T, x = 0 := by
+        by_contra hno
+        push Not at hno
+        exact hdep (linearIndepOn_of_forall_sum_ne_zero hno)
+      obtain ⟨T, hTK, hTne, hT0⟩ := hex
+      obtain ⟨S, hST, hSc⟩ := exists_isZeroSumCircuit_of_sum_eq_zero hTne hT0
+      have hmem : S ∈ {S ∈ C | ∀ x ∈ S, M *ᵥ x = 0} := by
+        refine mem_filter.2 ⟨mem_filter.2 ⟨mem_powerset.2 fun x hx => ?_, hSc⟩, fun x hx => ?_⟩
+        · exact (mem_filter.1 (hTK (hST hx))).1
+        · exact (mem_filter.1 (hTK (hST hx))).2
+      exact_mod_cast card_pos.2 ⟨S, hmem⟩
+  exact hcard_le.trans (sum_card_filter_circuit_le C (fun S hS => (mem_filter.1 hS).2) m)
 
 /-- **Codes from the odd-circuit argument** [Saglam2027, Sections 1–2]. If the odd zero-sum
 circuits `S` among the nonzero words of weight less than `d` satisfy

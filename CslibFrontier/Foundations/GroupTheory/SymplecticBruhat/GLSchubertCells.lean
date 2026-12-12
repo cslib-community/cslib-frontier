@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.GLBruhatBNPair
+public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.GLBorelWeyl
 
+import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.GLBruhatBNPair
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
 import Mathlib.Tactic.Ring
 
@@ -50,6 +51,9 @@ namespace Cslib.GroupTheory.SymplecticPSLAndBruhat
 
 public section
 
+assert_not_exists Real
+assert_not_exists Complex
+
 universe u
 
 open scoped Matrix
@@ -86,154 +90,165 @@ structure GlSchubertFactor (n : ℕ) (K : Type u) [Field K] where
   /-- The right Borel factor `b ∈ B_n(K)`. -/
   borel : Matrix.GeneralLinearGroup (Fin n) K
 
-/-- Unique Schubert normal form `g = u * P_π * b` on `GL_n(K)` over any field `K`. -/
-theorem gl_schubert_normal_form_existsUnique (g : Matrix.GeneralLinearGroup (Fin n) K) :
-    ∃! f : GlSchubertFactor n K,
+/-- Unit upper-triangular matrix whose strictly upper entries in columns `< j` are already
+Schubert-reduced relative to `π`. -/
+private def IsSchubertColsCleaned (π : Equiv.Perm (Fin n)) (j : ℕ)
+    (u : Matrix.GeneralLinearGroup (Fin n) K) : Prop :=
+  (∀ i : Fin n, u.val i i = 1) ∧
+  (∀ i r : Fin n, r < i → u.val i r = 0) ∧
+  (∀ (r c : Fin n), c.val < j → r < c → π⁻¹ r < π⁻¹ c → u.val r c = 0)
+
+/-- Sweep non-inverted entries above the diagonal in column `j` bottom-to-top by pushing
+transvections across `P_π` into the right Borel factor. -/
+private lemma gl_schubert_sweep_col (π : Equiv.Perm (Fin n)) {j : ℕ} (hj : j < n)
+    (u b : Matrix.GeneralLinearGroup (Fin n) K) (hu : IsSchubertColsCleaned π j u)
+    (hb : b ∈ glBorelSubgroup n K) :
+    ∃ (u' b' : Matrix.GeneralLinearGroup (Fin n) K),
+      IsSchubertColsCleaned π (j + 1) u' ∧ b' ∈ glBorelSubgroup n K ∧
+      u * glPermUnit K π * b = u' * glPermUnit K π * b' := by
+  let colj : Fin n := ⟨j, hj⟩
+  suffices hcol : ∀ (d : ℕ), d ≤ j →
+      ∃ (u' b' : Matrix.GeneralLinearGroup (Fin n) K),
+        IsSchubertColsCleaned π j u' ∧
+        (∀ r : Fin n, j - d ≤ r.val → r < colj → π⁻¹ r < π⁻¹ colj → u'.val r colj = 0) ∧
+        b' ∈ glBorelSubgroup n K ∧
+        u * glPermUnit K π * b = u' * glPermUnit K π * b' by
+    obtain ⟨u', b', ⟨hd', ht', hs'⟩, hcj, hb', heq'⟩ := hcol j le_rfl
+    refine ⟨u', b', ⟨hd', ht', fun r c hc hrc hπrc => ?_⟩, hb', heq'⟩
+    by_cases hcj' : c.val < j
+    · exact hs' r c hcj' hrc hπrc
+    · have hceq : c = colj := Fin.ext (show c.val = j by omega)
+      rw [hceq] at hrc hπrc ⊢
+      exact hcj r (by omega) hrc hπrc
+  intro d
+  induction d with
+  | zero =>
+    intro _
+    exact ⟨u, b, hu, fun r hr hlt => by
+      have : r.val < j := hlt
+      omega, hb, rfl⟩
+  | succ d ihd =>
+    intro hdj
+    obtain ⟨u₁, b₁, ⟨hd₁, ht₁, hs₁⟩, hcj₁, hb₁, heq₁⟩ := ihd (Nat.le_of_succ_le hdj)
+    let rowi : Fin n := ⟨j - (d + 1), by omega⟩
+    have hij : rowi < colj := by
+      simp only [Fin.lt_def, rowi, colj]
+      omega
+    by_cases hπ : π⁻¹ rowi < π⁻¹ colj
+    · let α : K := u₁.val rowi colj
+      let tr := glTransvecUnit rowi colj (ne_of_lt hij) (-α)
+      let trInv := glTransvecUnit rowi colj (ne_of_lt hij) α
+      have htr_inv : tr * trInv = 1 := by
+        simp only [tr, trInv, glTransvecUnit_mul_same, neg_add_cancel, glTransvecUnit_zero]
+      have hconj_B : (glPermUnit K π)⁻¹ * trInv * glPermUnit K π ∈ glBorelSubgroup n K :=
+        glPermUnit_inv_conj_transvec_mem_borel π hπ α
+      refine ⟨u₁ * tr, (glPermUnit K π)⁻¹ * trInv * glPermUnit K π * b₁, ⟨?_, ?_, ?_⟩, ?_,
+        (glBorelSubgroup n K).mul_mem hconj_B hb₁, ?_⟩
+      · intro r
+        simp only [tr, Units.val_mul, glTransvecUnit_val]
+        by_cases hr : r = colj
+        · subst hr
+          rw [Matrix.mul_transvection_apply_same, ht₁ colj rowi hij, mul_zero, add_zero, hd₁]
+        · rw [Matrix.mul_transvection_apply_of_ne _ _ _ _ hr, hd₁]
+      · intro r c hcr
+        simp only [tr, Units.val_mul, glTransvecUnit_val]
+        by_cases hc : c = colj
+        · subst hc
+          rw [Matrix.mul_transvection_apply_same, ht₁ r colj hcr,
+            ht₁ r rowi (lt_trans hij hcr), mul_zero, add_zero]
+        · rw [Matrix.mul_transvection_apply_of_ne _ _ _ _ hc, ht₁ r c hcr]
+      · intro r c hc hrc hπrc
+        have hne : c ≠ colj := Fin.ne_of_val_ne (show c.val ≠ j by omega)
+        simp only [tr, Units.val_mul, glTransvecUnit_val]
+        rw [Matrix.mul_transvection_apply_of_ne _ _ _ _ hne, hs₁ r c hc hrc hπrc]
+      · intro r hr hrc hπrc
+        simp only [tr, Units.val_mul, glTransvecUnit_val, Matrix.mul_transvection_apply_same]
+        by_cases hreq : r = rowi
+        · subst hreq
+          rw [hd₁ rowi, mul_one]
+          exact add_neg_cancel α
+        · have hgt : rowi < r := by
+            have hne : r.val ≠ j - (d + 1) := fun h => hreq (Fin.ext h)
+            simp only [Fin.lt_def, rowi]
+            omega
+          rw [ht₁ r rowi hgt, mul_zero, add_zero]
+          have hge : j - d ≤ r.val := by
+            have hlt_v : j - (d + 1) < r.val := hgt
+            omega
+          exact hcj₁ r hge hrc hπrc
+      · rw [heq₁]
+        calc
+          u₁ * glPermUnit K π * b₁
+              = u₁ * (tr * trInv) * glPermUnit K π * b₁ := by rw [htr_inv, mul_one]
+          _ = (u₁ * tr) * glPermUnit K π *
+                ((glPermUnit K π)⁻¹ * trInv * glPermUnit K π * b₁) := by
+              simp only [mul_assoc, mul_inv_cancel_left]
+    · refine ⟨u₁, b₁, ⟨hd₁, ht₁, hs₁⟩, fun r hr hrc hπrc => ?_, hb₁, heq₁⟩
+      have hne : r ≠ rowi := fun h => hπ (h ▸ hπrc)
+      have hgt : j - d ≤ r.val := by
+        have : r.val ≠ j - (d + 1) := fun h => hne (Fin.ext h)
+        omega
+      exact hcj₁ r hgt hrc hπrc
+
+/-- Existence of a Schubert normal form `g = u * P_π * b` on `GL_n(K)`. -/
+private lemma gl_schubert_normal_form_exists (g : Matrix.GeneralLinearGroup (Fin n) K) :
+    ∃ f : GlSchubertFactor n K,
       IsSchubertUnitUpper f.perm f.unitUpper ∧
       f.borel ∈ glBorelSubgroup n K ∧
       g = f.unitUpper * glPermUnit K f.perm * f.borel := by
-  -- Existence: start from a Bruhat decomposition and sweep out non-inverted upper entries.
-  have hex : ∃ (π : Equiv.Perm (Fin n)) (u b : Matrix.GeneralLinearGroup (Fin n) K),
-      IsSchubertUnitUpper π u ∧ b ∈ glBorelSubgroup n K ∧ g = u * glPermUnit K π * b := by
-    obtain ⟨π, b₁, b₂, hb₁, hb₂, rfl⟩ := gl_exists_bruhat g
-    let D : Matrix.GeneralLinearGroup (Fin n) K :=
-      glDiagUnit (fun i => b₁.val i i) (glBorel_diag_ne_zero hb₁)
-    have hD_B : D ∈ glBorelSubgroup n K := glDiagUnit_mem_borel _ _
-    have hDinv_B : D⁻¹ ∈ glBorelSubgroup n K := (glBorelSubgroup n K).inv_mem hD_B
-    let u₀ : Matrix.GeneralLinearGroup (Fin n) K := b₁ * D⁻¹
-    have hu₀_B : u₀ ∈ glBorelSubgroup n K := (glBorelSubgroup n K).mul_mem hb₁ hDinv_B
-    have hu₀_diag : ∀ i : Fin n, u₀.val i i = 1 := by
-      intro i
-      simp only [u₀, D, Units.val_mul, glDiagUnit_inv_val, Matrix.mul_diagonal]
-      exact mul_inv_cancel₀ (glBorel_diag_ne_zero hb₁ i)
-    let b' : Matrix.GeneralLinearGroup (Fin n) K :=
-      (glPermUnit K π)⁻¹ * D * glPermUnit K π * b₂
-    have hb'_B : b' ∈ glBorelSubgroup n K := by
-      have hconjD : (glPermUnit K π)⁻¹ * D * glPermUnit K π ∈ glBorelSubgroup n K := by
-        rw [mem_glBorelSubgroup_iff]
-        intro a b hba
-        simp only [Units.val_mul]
-        rw [← glPermUnit_inv, ← inv_inv (glPermUnit K π), ← glPermUnit_inv,
-          glPermUnit_conj_apply, inv_inv, glDiagUnit_val]
-        exact Matrix.diagonal_apply_ne _ (fun h => ne_of_gt hba (π.injective h))
-      exact (glBorelSubgroup n K).mul_mem hconjD hb₂
-    have hstep0 : b₁ * glPermUnit K π * b₂ = u₀ * glPermUnit K π * b' := by
-      simp only [u₀, b', mul_assoc, inv_mul_cancel_left, mul_inv_cancel_left]
-    -- Sweep columns `0, 1, ..., n - 1` from left to right, pushing non-inverted transvections
-    -- across `P_π` into the right Borel factor.
-    let ColCleaned (j : ℕ) (u : Matrix.GeneralLinearGroup (Fin n) K) : Prop :=
-      (∀ i : Fin n, u.val i i = 1) ∧
-      (∀ i r : Fin n, r < i → u.val i r = 0) ∧
-      (∀ (r c : Fin n), c.val < j → r < c → π⁻¹ r < π⁻¹ c → u.val r c = 0)
-    suffices hclean : ∀ (j : ℕ), j ≤ n →
-        ∃ (u b : Matrix.GeneralLinearGroup (Fin n) K),
-          ColCleaned j u ∧ b ∈ glBorelSubgroup n K ∧
-          u₀ * glPermUnit K π * b' = u * glPermUnit K π * b by
-      obtain ⟨u, b, ⟨hdiag, htri, hsch⟩, hbB, heq⟩ := hclean n le_rfl
-      refine ⟨π, u, b, ⟨hdiag, htri, fun r c hrc hπrc => hsch r c c.isLt hrc hπrc⟩, hbB,
-        hstep0.trans heq⟩
-    intro j
-    induction j with
-    | zero =>
-      intro _
-      exact ⟨u₀, b', ⟨hu₀_diag, (mem_glBorelSubgroup_iff u₀).mp hu₀_B,
-        fun _ _ hc => absurd hc (Nat.not_lt_zero _)⟩, hb'_B, rfl⟩
-    | succ j ih =>
-      intro hjn
-      obtain ⟨u, b, ⟨hdiag, htri, hsch⟩, hbB, heq⟩ := ih (Nat.le_of_succ_le hjn)
-      let colj : Fin n := ⟨j, by omega⟩
-      -- Within column `j`, eliminate non-inverted entries bottom-to-top (`rowi = j - 1, ..., 0`).
-      suffices hcol : ∀ (d : ℕ), d ≤ j →
-          ∃ (u' b' : Matrix.GeneralLinearGroup (Fin n) K),
-            ColCleaned j u' ∧
-            (∀ r : Fin n, j - d ≤ r.val → r < colj → π⁻¹ r < π⁻¹ colj → u'.val r colj = 0) ∧
-            b' ∈ glBorelSubgroup n K ∧
-            u * glPermUnit K π * b = u' * glPermUnit K π * b' by
-        obtain ⟨u', b', ⟨hd', ht', hs'⟩, hcj, hb', heq'⟩ := hcol j le_rfl
-        refine ⟨u', b', ⟨hd', ht', fun r c hc hrc hπrc => ?_⟩, hb', heq.trans heq'⟩
-        by_cases hcj' : c.val < j
-        · exact hs' r c hcj' hrc hπrc
-        · have hceq : c = colj := Fin.ext (show c.val = j by omega)
-          rw [hceq] at hrc hπrc ⊢
-          exact hcj r (by omega) hrc hπrc
-      intro d
-      induction d with
-      | zero =>
-        intro _
-        exact ⟨u, b, ⟨hdiag, htri, hsch⟩, fun r hr hlt => by
-          have : r.val < j := hlt
-          omega, hbB, rfl⟩
-      | succ d ihd =>
-        intro hdj
-        obtain ⟨u₁, b₁, ⟨hd₁, ht₁, hs₁⟩, hcj₁, hb₁, heq₁⟩ := ihd (Nat.le_of_succ_le hdj)
-        let rowi : Fin n := ⟨j - (d + 1), by omega⟩
-        have hij : rowi < colj := by
-          simp only [Fin.lt_def, rowi, colj]
-          omega
-        by_cases hπ : π⁻¹ rowi < π⁻¹ colj
-        · let α : K := u₁.val rowi colj
-          let tr : Matrix.GeneralLinearGroup (Fin n) K :=
-            glTransvecUnit rowi colj (ne_of_lt hij) (-α)
-          let trInv : Matrix.GeneralLinearGroup (Fin n) K :=
-            glTransvecUnit rowi colj (ne_of_lt hij) α
-          have htr_inv : tr * trInv = 1 := by
-            simp only [tr, trInv, glTransvecUnit_mul_same, neg_add_cancel, glTransvecUnit_zero]
-          have hconj_B : (glPermUnit K π)⁻¹ * trInv * glPermUnit K π ∈ glBorelSubgroup n K := by
-            rw [← glPermUnit_inv, ← inv_inv (glPermUnit K π), ← glPermUnit_inv]
-            simpa only [trInv, glPermUnit_conj_transvec, inv_inv] using
-              glTransvecUnit_mem_borel hπ α
-          refine ⟨u₁ * tr, (glPermUnit K π)⁻¹ * trInv * glPermUnit K π * b₁, ⟨?_, ?_, ?_⟩, ?_,
-            (glBorelSubgroup n K).mul_mem hconj_B hb₁, ?_⟩
-          · intro r
-            simp only [tr, Units.val_mul, glTransvecUnit_val]
-            by_cases hr : r = colj
-            · subst hr
-              rw [Matrix.mul_transvection_apply_same, ht₁ colj rowi hij, mul_zero, add_zero, hd₁]
-            · rw [Matrix.mul_transvection_apply_of_ne _ _ _ _ hr, hd₁]
-          · intro r c hcr
-            simp only [tr, Units.val_mul, glTransvecUnit_val]
-            by_cases hc : c = colj
-            · subst hc
-              rw [Matrix.mul_transvection_apply_same, ht₁ r colj hcr,
-                ht₁ r rowi (lt_trans hij hcr), mul_zero, add_zero]
-            · rw [Matrix.mul_transvection_apply_of_ne _ _ _ _ hc, ht₁ r c hcr]
-          · intro r c hc hrc hπrc
-            have hne : c ≠ colj := Fin.ne_of_val_ne (show c.val ≠ j by omega)
-            simp only [tr, Units.val_mul, glTransvecUnit_val]
-            rw [Matrix.mul_transvection_apply_of_ne _ _ _ _ hne, hs₁ r c hc hrc hπrc]
-          · intro r hr hrc hπrc
-            simp only [tr, Units.val_mul, glTransvecUnit_val, Matrix.mul_transvection_apply_same]
-            by_cases hreq : r = rowi
-            · subst hreq
-              rw [hd₁ rowi, mul_one]
-              exact add_neg_cancel α
-            · have hgt : rowi < r := by
-                have hne : r.val ≠ j - (d + 1) := fun h => hreq (Fin.ext h)
-                simp only [Fin.lt_def, rowi]
-                omega
-              rw [ht₁ r rowi hgt, mul_zero, add_zero]
-              have hge : j - d ≤ r.val := by
-                have hlt_v : j - (d + 1) < r.val := hgt
-                omega
-              exact hcj₁ r hge hrc hπrc
-          · rw [heq₁]
-            calc
-              u₁ * glPermUnit K π * b₁
-                  = u₁ * (tr * trInv) * glPermUnit K π * b₁ := by rw [htr_inv, mul_one]
-              _ = (u₁ * tr) * glPermUnit K π *
-                    ((glPermUnit K π)⁻¹ * trInv * glPermUnit K π * b₁) := by
-                  simp only [mul_assoc, mul_inv_cancel_left]
-        · refine ⟨u₁, b₁, ⟨hd₁, ht₁, hs₁⟩, fun r hr hrc hπrc => ?_, hb₁, heq₁⟩
-          have hne : r ≠ rowi := fun h => hπ (h ▸ hπrc)
-          have hgt : j - d ≤ r.val := by
-            have : r.val ≠ j - (d + 1) := fun h => hne (Fin.ext h)
-            omega
-          exact hcj₁ r hgt hrc hπrc
-  -- Uniqueness: match the Bruhat cell permutation first, then force `u₂⁻¹ * u = 1` by induction
-  -- on superdiagonal offset `j - i`.
-  obtain ⟨π, u, b, hu, hb, hg⟩ := hex
-  refine ⟨⟨π, u, b⟩, ⟨hu, hb, hg⟩, ?_⟩
-  rintro ⟨π₂, u₂, b₂⟩ ⟨hu₂, hb₂, hg₂⟩
+  obtain ⟨π, b₁, b₂, hb₁, hb₂, rfl⟩ := gl_exists_bruhat g
+  -- Normalize `b₁` to unit upper-triangular `u₀` by pushing its diagonal across `P_π`.
+  let D := glDiagUnit (fun i => b₁.val i i) (glBorel_diag_ne_zero hb₁)
+  have hD_B : D ∈ glBorelSubgroup n K := glDiagUnit_mem_borel _ _
+  let u₀ := b₁ * D⁻¹
+  have hu₀_B : u₀ ∈ glBorelSubgroup n K :=
+    (glBorelSubgroup n K).mul_mem hb₁ ((glBorelSubgroup n K).inv_mem hD_B)
+  have hu₀_diag : ∀ i : Fin n, u₀.val i i = 1 := fun i => by
+    simp only [u₀, D, Units.val_mul, glDiagUnit_inv_val, Matrix.mul_diagonal]
+    exact mul_inv_cancel₀ (glBorel_diag_ne_zero hb₁ i)
+  let b' := (glPermUnit K π)⁻¹ * D * glPermUnit K π * b₂
+  have hb'_B : b' ∈ glBorelSubgroup n K := by
+    have hconjD : (glPermUnit K π)⁻¹ * D * glPermUnit K π ∈ glBorelSubgroup n K := by
+      rw [mem_glBorelSubgroup_iff]
+      intro a b hba
+      simp only [Units.val_mul]
+      rw [← glPermUnit_inv, ← inv_inv (glPermUnit K π), ← glPermUnit_inv,
+        glPermUnit_conj_apply, inv_inv, glDiagUnit_val]
+      exact Matrix.diagonal_apply_ne _ (fun h => ne_of_gt hba (π.injective h))
+    exact (glBorelSubgroup n K).mul_mem hconjD hb₂
+  have hstep0 : b₁ * glPermUnit K π * b₂ = u₀ * glPermUnit K π * b' := by
+    simp only [u₀, b', mul_assoc, inv_mul_cancel_left, mul_inv_cancel_left]
+  suffices hclean : ∀ (j : ℕ), j ≤ n →
+      ∃ (u b : Matrix.GeneralLinearGroup (Fin n) K),
+        IsSchubertColsCleaned π j u ∧ b ∈ glBorelSubgroup n K ∧
+        u₀ * glPermUnit K π * b' = u * glPermUnit K π * b by
+    obtain ⟨u, b, ⟨hdiag, htri, hsch⟩, hbB, heq⟩ := hclean n le_rfl
+    exact ⟨⟨π, u, b⟩, ⟨hdiag, htri, fun r c hrc hπrc => hsch r c c.isLt hrc hπrc⟩, hbB,
+      hstep0.trans heq⟩
+  intro j
+  induction j with
+  | zero =>
+    intro _
+    exact ⟨u₀, b', ⟨hu₀_diag, (mem_glBorelSubgroup_iff u₀).mp hu₀_B,
+      fun _ _ hc => absurd hc (Nat.not_lt_zero _)⟩, hb'_B, rfl⟩
+  | succ j ih =>
+    intro hjn
+    obtain ⟨u, b, hu, hbB, heq⟩ := ih (Nat.le_of_succ_le hjn)
+    obtain ⟨u', b', hu', hb', heq'⟩ := gl_schubert_sweep_col π hjn u b hu hbB
+    exact ⟨u', b', hu', hb', heq.trans heq'⟩
+
+/-- Uniqueness of a Schubert normal form `g = u * P_π * b` on `GL_n(K)`. -/
+private lemma gl_schubert_normal_form_unique {g : Matrix.GeneralLinearGroup (Fin n) K}
+    {f₁ f₂ : GlSchubertFactor n K}
+    (hf₁ : IsSchubertUnitUpper f₁.perm f₁.unitUpper ∧ f₁.borel ∈ glBorelSubgroup n K ∧
+      g = f₁.unitUpper * glPermUnit K f₁.perm * f₁.borel)
+    (hf₂ : IsSchubertUnitUpper f₂.perm f₂.unitUpper ∧ f₂.borel ∈ glBorelSubgroup n K ∧
+      g = f₂.unitUpper * glPermUnit K f₂.perm * f₂.borel) :
+    f₂ = f₁ := by
+  rcases f₁ with ⟨π, u, b⟩
+  rcases f₂ with ⟨π₂, u₂, b₂⟩
+  rcases hf₁ with ⟨hu, hb, hg⟩
+  rcases hf₂ with ⟨hu₂, hb₂, hg₂⟩
   have hπ_eq : π₂ = π :=
     (gl_bruhatCell_existsUnique g).unique ⟨u₂, hu₂.mem_borel, b₂, hb₂, hg₂⟩
       ⟨u, hu.mem_borel, b, hb, hg⟩
@@ -315,6 +330,15 @@ theorem gl_schubert_normal_form_existsUnique (g : Matrix.GeneralLinearGroup (Fin
       simpa only [one_mul, mul_assoc, inv_mul_cancel, mul_one] using hmul
     exact mul_inv_eq_one.mp (mul_left_cancel (h1.trans (mul_one _).symm))
   exact GlSchubertFactor.ext rfl hu_eq hb_eq
+
+/-- Unique Schubert normal form `g = u * P_π * b` on `GL_n(K)` over any field `K`. -/
+theorem gl_schubert_normal_form_existsUnique (g : Matrix.GeneralLinearGroup (Fin n) K) :
+    ∃! f : GlSchubertFactor n K,
+      IsSchubertUnitUpper f.perm f.unitUpper ∧
+      f.borel ∈ glBorelSubgroup n K ∧
+      g = f.unitUpper * glPermUnit K f.perm * f.borel := by
+  obtain ⟨f, hf⟩ := gl_schubert_normal_form_exists g
+  exact ⟨f, hf, fun _ hf₂ => gl_schubert_normal_form_unique hf hf₂⟩
 
 end SchubertNormalForm
 
@@ -697,29 +721,30 @@ theorem flag_poincare_factorization (n : ℕ) (F : Type u) [Field F] [Fintype F]
   have hGL_prod : Nat.card (Matrix.GeneralLinearGroup (Fin n) F) =
       Fintype.card (glBorelSubgroup n F) *
         ∏ k ∈ Finset.range n, ∑ j ∈ Finset.range (k + 1), q ^ j := by
-    have hGL_eq : Nat.card (Matrix.GeneralLinearGroup (Fin n) F) =
-        ∏ i : Fin n, (q ^ n - q ^ i.val) := Matrix.card_GL_field n
-    rw [hGL_eq, card_glBorelSubgroup n F]
-    have hfac : ∀ i : Fin n, q ^ n - q ^ i.val = q ^ i.val * (q ^ (n - i.val) - 1) := by
-      intro i
-      rw [Nat.mul_sub, mul_one, ← pow_add, Nat.add_sub_of_le i.isLt.le]
-    simp_rw [hfac]
-    rw [Finset.prod_mul_distrib, Finset.prod_pow_eq_pow_sum]
-    have hsum : ∑ i : Fin n, i.val = n * (n - 1) / 2 := by
-      rw [Fin.sum_univ_eq_sum_range (fun x => x) n, Finset.sum_range_id]
-    rw [hsum]
-    have hrev : ∏ i : Fin n, (q ^ (n - i.val) - 1) =
-        ∏ k ∈ Finset.range n, (q ^ (k + 1) - 1) := by
-      rw [Fin.prod_univ_eq_prod_range (fun i => q ^ (n - i) - 1) n,
-        ← Finset.prod_range_reflect (fun k => q ^ (k + 1) - 1) n]
-      refine Finset.prod_congr rfl fun i hi => ?_
-      have hi' : i < n := Finset.mem_range.mp hi
-      congr 2
-      omega
-    rw [hrev]
-    simp_rw [← hgeom]
-    rw [Finset.prod_mul_distrib, Finset.prod_const, Finset.card_range]
-    ring
+    rw [Matrix.card_GL_field n, card_glBorelSubgroup n F]
+    have hrec : ∀ m : ℕ, ∏ i : Fin m, (q ^ m - q ^ i.val) =
+        (q - 1) ^ m * q ^ (m * (m - 1) / 2) *
+          ∏ k ∈ Finset.range m, ∑ j ∈ Finset.range (k + 1), q ^ j := by
+      intro m
+      induction m with
+      | zero => simp
+      | succ m ih =>
+        rw [Fin.prod_univ_succ, Fin.val_zero, pow_zero]
+        have hshift : ∏ i : Fin m, (q ^ (m + 1) - q ^ i.succ.val) =
+            q ^ m * ∏ i : Fin m, (q ^ m - q ^ i.val) := by
+          have hterm : ∀ i : Fin m, q ^ (m + 1) - q ^ i.succ.val = q * (q ^ m - q ^ i.val) :=
+            fun i => by rw [Fin.val_succ, pow_succ', pow_succ', Nat.mul_sub]
+          simp_rw [hterm, Finset.prod_mul_distrib, Finset.prod_const, Finset.card_univ,
+            Fintype.card_fin]
+        have htri : (m + 1) * m / 2 = m + m * (m - 1) / 2 := by
+          rcases m with _ | m
+          · simp
+          · have : (m + 2) * (m + 1) = 2 * (m + 1) + (m + 1) * m := by ring
+            rw [Nat.add_sub_cancel, this, Nat.mul_add_div (by omega)]
+        rw [hshift, ih, Finset.prod_range_succ, ← hgeom m, Nat.add_sub_cancel, htri, pow_add,
+          pow_succ]
+        ring
+    exact hrec n
   have hB_pos : 0 < Fintype.card (glBorelSubgroup n F) := by
     rw [card_glBorelSubgroup n F]
     exact Nat.mul_pos (Nat.pow_pos (by omega)) (Nat.pow_pos (by omega))

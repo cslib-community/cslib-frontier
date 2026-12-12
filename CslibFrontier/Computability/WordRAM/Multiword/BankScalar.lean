@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Multiword.Bank
-public import CslibFrontier.Computability.WordRAM.Multiword.Transfer
-public import CslibFrontier.Computability.WordRAM.Multiword.Shift
-import CslibFrontier.Tactic.WramOmega
+import CslibFrontier.Computability.WordRAM.Multiword.Transfer
+import CslibFrontier.Computability.WordRAM.Multiword.Shift
 
 /-!
 # Scalar operations and variable shifts on multiword banks
@@ -36,7 +35,7 @@ Variable right shifts assemble only the shift amount; the shifted input remains 
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Bank
 
@@ -105,8 +104,12 @@ theorem exec_scalar {w : ℕ} (hw : 2 ≤ w) (f : BinOp) (a b d : Fin n)
   refine ⟨y, heu.seq (het.seq (hez.seq hey)), encodes_update hx d _ hyb (hyv.trans hzv) ?_,
     hyf.1.trans (htm.trans hum)⟩
   intro i hi hid
-  have hs : i ≠ scalarResult := fun h => by have := congrArg Fin.val h; dsimp at this; omega
-  rw [hyp i (by wram_omega) hid, show z.regs i = t.regs i from Function.update_of_ne hs _ _,
+  have hs : i ≠ scalarResult := fun h => by
+    have := congrArg Fin.val h
+    dsimp at this
+    omega
+  rw [hyp i (by dsimp [IsDigit]; omega) hid,
+    show z.regs i = t.regs i from Function.update_of_ne hs _ _,
     htp i hi, hup i hi]
 
 /-- Assemble the scalar shift amount in physical register four, then shift the multiword input.
@@ -129,14 +132,17 @@ theorem exec_shift {w : ℕ} (hw : 2 ≤ w) (a b d : Fin n) (hda : d ≠ a)
     (hx b).2 hfb
   have hua : Bounded (radix w) u (regs a) := fun i hi =>
     hup i (by have := mem_regs hi; omega) ▸ (hx a).1 i hi
-  have hnot : scalarLeft ∉ regs d := fun h => by have := mem_regs h; dsimp at this; omega
+  have hnot : scalarLeft ∉ regs d := fun h => by
+    have := mem_regs h
+    dsimp at this
+    omega
   obtain ⟨y, hey, hyb, hyv, hyf, hyp⟩ := Shift.exec_eighteen hw (regs a) (regs d)
     scalarLeft (length_regs a) (length_regs d) (digit_regs a) (digit_regs d)
     (by simp [IsDigit]) (nodup_regs d) (disjoint_regs hda) hnot u hua (hub ▸ hfb)
   rw [value_preserved a hup, (hx a).2, hub] at hyv
   refine ⟨y, heu.within.seq hey, encodes_update hx d _ hyb hyv fun i hi hid => ?_,
     hyf.1.trans hum⟩
-  rw [hyp i (by wram_omega) hid, hup i hi]
+  rw [hyp i (by dsimp [IsDigit]; omega) hid, hup i hi]
 
 end Cslib.WordRAM.Multiword.Bank
 
