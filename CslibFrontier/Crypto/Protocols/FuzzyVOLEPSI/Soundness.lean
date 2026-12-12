@@ -88,7 +88,7 @@ variable {F : Type} [Field F] [Fintype F] {d mP mQ nX nY : ℕ}
   {X : Fin nX → Fin d → ℤ} {Y G : Fin nY → Fin d → ℤ} {targets : Fin nY → F}
 
 /-- A non-matching pair has a coordinate whose sender key misses every receiver window key. -/
-private theorem exists_cellKey_ne_of_not_mem [NeZero d] {a : Fin nX} {k : Fin nY}
+private theorem exists_cellKey_ne_of_not_mem {a : Fin nX} {k : Fin nY}
     (h : (a, k) ∉ cellMatches δ X Y G) :
     ∃ j, ∀ i, cellKey δ (X a) j ≠ ⟨G k, coordWindow δ (Y k j) i⟩ := by
   simp only [cellMatches, Finset.mem_filter, Finset.mem_univ, true_and, not_and] at h
@@ -96,7 +96,8 @@ private theorem exists_cellKey_ne_of_not_mem [NeZero d] {a : Fin nX} {k : Fin nY
   · obtain ⟨j, hj⟩ := not_forall.1 (mt distLinf_le_iff.2 (h hcell))
     refine ⟨j, fun i hi ↦ hj ?_⟩
     exact (exists_coordWindow_eq_iff δ (Y k j) (X a j)).1 ⟨i, (congrArg CellKey.coord hi).symm⟩
-  · exact ⟨0, fun _ hi ↦ hcell (congrArg CellKey.cell hi)⟩
+  · obtain ⟨j, _⟩ := Function.ne_iff.1 hcell
+    exact ⟨j, fun _ hi ↦ hcell (congrArg CellKey.cell hi)⟩
 
 /-- Over round 1, the sender's OPRF key at `x` collides with the receiver's `i`-th key at a key
 with a different row with probability at most `1 / |F|`. -/
@@ -165,7 +166,7 @@ private theorem execDist_map_senderEval (x : Fin d → ℤ) (k : Fin nY) :
 the sender's evaluation of query `k` at `X a` is within `(2 * δ + 1) / |F|` of uniform, whatever
 the targets, provided the first-layer rows separate the active keys and the second-layer OKVS has
 slack at load `2 * δ + 1`. -/
-theorem dist_senderEval_uniform_le [NeZero d] (hOP : ActiveRowsInjective O_P δ X Y G)
+theorem dist_senderEval_uniform_le (hOP : ActiveRowsInjective O_P δ X Y G)
     (hOQ : O_Q.HasSlack (2 * δ + 1)) {a : Fin nX} {k : Fin nY}
     (hnot : (a, k) ∉ cellMatches δ X Y G) :
     dist ((execDist O_P H O_Q δ X Y G targets).map fun e ↦ senderEval O_P O_Q δ e (X a) k)
@@ -193,7 +194,7 @@ theorem dist_senderEval_uniform_le [NeZero d] (hOP : ActiveRowsInjective O_P δ 
 /-- **Single-pair false positives in the ideal-VOLE hybrid.** If `(a, k)` is not a cell-aligned
 match, the sender's evaluation of query `k` at `X a` equals any fixed `t` with probability at most
 `(2 * δ + 2) / |F|`. -/
-theorem prob_senderEval_eq_le [NeZero d] (hOP : ActiveRowsInjective O_P δ X Y G)
+theorem prob_senderEval_eq_le (hOP : ActiveRowsInjective O_P δ X Y G)
     (hOQ : O_Q.HasSlack (2 * δ + 1)) {a : Fin nX} {k : Fin nY}
     (hnot : (a, k) ∉ cellMatches δ X Y G) (t : F) :
     ((execDist O_P H O_Q δ X Y G targets).toOuterMeasure
@@ -214,7 +215,7 @@ theorem prob_senderEval_eq_le [NeZero d] (hOP : ActiveRowsInjective O_P δ X Y G
 
 /-- **False positives in the ideal-VOLE hybrid.** Some pair that is not a cell-aligned match
 enters `matchOutput` with probability at most `#(non-matching pairs) * (2 * δ + 2) / |F|`. -/
-theorem prob_matchOutput_falsePositive_le [DecidableEq F] [NeZero d]
+theorem prob_matchOutput_falsePositive_le [DecidableEq F]
     (hOP : ActiveRowsInjective O_P δ X Y G) (hOQ : O_Q.HasSlack (2 * δ + 1)) :
     ((execDist O_P H O_Q δ X Y G targets).toOuterMeasure
         {e | ∃ p ∈ matchOutput O_P O_Q δ e X targets, p ∉ cellMatches δ X Y G}).toReal ≤
