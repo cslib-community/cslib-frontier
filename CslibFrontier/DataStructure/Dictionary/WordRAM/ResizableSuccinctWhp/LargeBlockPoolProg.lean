@@ -919,7 +919,7 @@ theorem realizesBounded_bpAppend :
     obtain ⟨hns_res, hns_st, _, hfr₁, hrep₁, _⟩ :=
       bpAppend_io_post hmem hv hfr hinv hcap_io hq hv_lt
     rw [hns_res, hns_st]
-    exact ⟨bp, hv.mp_valid, hfr₁.1, hrep₁, hinv.2.1, hb, hcap_bkt, hn_max, hn_fit⟩
+    exact ⟨bp, hv.mp_valid, hfr₁.1, hrep₁, hinv.2.1, hb, hn_max, hn_fit⟩
   · rcases d with ⟨L, b, q, v⟩
     obtain ⟨bp, hv, hfr, hinv, hcap_io, hb, hcap_bkt, hn_max, hn_fit, hq, hv_lt⟩ := h
     obtain ⟨hns_res, hns_st, hap_wf, hfr₁, hrep₁, hap_io⟩ :=

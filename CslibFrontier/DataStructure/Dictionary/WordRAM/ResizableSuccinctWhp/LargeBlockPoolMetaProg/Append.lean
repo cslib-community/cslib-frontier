@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Layout
 public import CslibFrontier.DataStructure.Memory.TripleFrame
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
@@ -756,8 +755,7 @@ theorem rawPostAppendMetaProg_eq (L : BlockPoolLayout) (b : ℕ) :
 @[expose] def RawPostAppendMetaPre (w : ℕ) : BlockPoolLayout × ℕ → Memory.State → Prop
   | (L, b), s =>
     ∃ bp : BlockPoolState, L.Valid w ∧ L.inFrontier s.frontier ∧ BlockPoolRep L bp s.mem ∧
-      bp.Balanced ∧ b < L.M ∧ bp.bktCount b < L.maxSlabs * L.K ∧
-      bp.nSide + 1 < L.maxBlks * L.K ∧ Fits w (bp.nSide + 1)
+      bp.Balanced ∧ b < L.M ∧ bp.nSide + 1 < L.maxBlks * L.K ∧ Fits w (bp.nSide + 1)
 
 private theorem rawPostAppend_s1_hdr1 {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s₀ s₁ : Memory.State} (hval : L.Valid w) (hwf₀ : Memory.WellFormed w s₀)
@@ -1042,7 +1040,7 @@ private theorem realizesBounded_rawPostAppendRead :
   all_goals
     rcases d with ⟨L, b⟩
     dsimp only at *
-    obtain ⟨bp, hval, hfr, hrep, hbal, hb, hcap, hn_max, hn_fit⟩ := h
+    obtain ⟨bp, hval, hfr, hrep, hbal, hb, hn_max, hn_fit⟩ := h
     have hp := rawPostAppend_realize_pre hval hrep hbal hb
     have := hval.bounds_for_omega
     have hK := hrep.K_eq
@@ -1091,7 +1089,7 @@ theorem realizesBounded_rawPostAppendMeta :
   all_goals
     rcases d with ⟨L, b⟩
     dsimp only at *
-    obtain ⟨bp, hval, hfr, hrep, hbal, hb, hcap, hn_max, hn_fit⟩ := h
+    obtain ⟨bp, hval, hfr, hrep, hbal, hb, hn_max, hn_fit⟩ := h
     first
       | exact hval | exact hb
       | exact hval.K_pos.ne' | exact (Nat.mul_ne_zero (by decide) hval.K_pos.ne')

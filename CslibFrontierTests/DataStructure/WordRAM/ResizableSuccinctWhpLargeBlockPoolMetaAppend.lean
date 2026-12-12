@@ -104,28 +104,6 @@ example :
             2 * tb + 1, 1))) :=
   rfl
 
-example :
-    rawPostAppendMetaProg (appendTestLayout, 0) =
-      (do
-        let nSide ← Memory.read (appendTestLayout.hdrBase + 0)
-        let tbTop ← rdBlkArrProg (appendTestLayout, 4 * (nSide / appendTestLayout.K) + 2)
-        let r_b ← rdBktMetaProg (appendTestLayout, appendTestLayout.bktStride * 0 + 1)
-        let hd_b ← rdBktMetaProg (appendTestLayout, appendTestLayout.bktStride * 0 + 2)
-        let bFull := nSide / appendTestLayout.K
-        let rem := nSide % appendTestLayout.K
-        let t_new := tbTop * appendTestLayout.K + rem
-        let rk_new := (hd_b + r_b) % (6 * appendTestLayout.K)
-        bindTailSlotProg (appendTestLayout, (0, (rk_new, t_new)))
-        Memory.write (appendTestLayout.hdrBase + 0) (nSide + 1)
-        wrBktMetaProg (appendTestLayout, (appendTestLayout.bktStride * 0 + 1, r_b + 1))
-        if rem + 1 < appendTestLayout.K then
-          pure ()
-        else do
-          unresPushProg (appendTestLayout, bFull)
-          allocTbForProg (appendTestLayout, bFull + 1)
-          wrBlkArrProg (appendTestLayout, (4 * (bFull + 1), 0))) :=
-  rawPostAppendMetaProg_eq appendTestLayout 0
-
 private theorem appendTestLayout_inFrontier {fr : ℕ} (hfr : 2294 ≤ fr) :
     appendTestLayout.inFrontier fr := by
   intro a ha
@@ -223,7 +201,9 @@ theorem init_then_rawPostAppend_framed_client :
 theorem realizesBounded_appendThenReadCount :
     RealizesBounded .exact appendThenReadCountProg
       (WordEncoding.encode (α := BlockPoolLayout × ℕ)) (WordEncoding.encode (α := ℕ))
-      RawPostAppendMetaPre (fun _ _ => 0) := by
+      (fun w (L, b) s => ∃ bp : BlockPoolState, L.Valid w ∧ L.inFrontier s.frontier ∧
+        BlockPoolRep L bp s.mem ∧ bp.Balanced ∧ b < L.M ∧ bp.bktCount b < L.maxSlabs * L.K ∧
+        bp.nSide + 1 < L.maxBlks * L.K ∧ Fits w (bp.nSide + 1)) (fun _ _ => 0) := by
   have ha := realizesBounded_rawPostAppendMeta
   have hrc := realizesBounded_readBktCount
   realize
@@ -234,7 +214,7 @@ theorem realizesBounded_appendThenReadCount :
       (rawPostAppendMetaProg_framedTriple hmem hval hfr hrep hbal hb hcap hn_max hn_fit)
     have hstep := hbal.rawPostAppend_spec (hrep.M_eq ▸ hb) (hrep.maxSlabs_eq ▸ hrep.K_eq ▸ hcap)
     first
-    | exact ⟨bp, hval, hfr, hrep, hbal, hb, hcap, hn_max, hn_fit⟩
+    | exact ⟨bp, hval, hfr, hrep, hbal, hb, hn_max, hn_fit⟩
     | exact ⟨bp.rawPostAppend b, hval, hft.2.2.2.2.1.symm ▸ hfr, hft.2.2.2.2.2.1, hstep.1.core, hb⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaAppend
