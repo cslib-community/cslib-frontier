@@ -10,11 +10,6 @@ module
 public import CslibFrontier.GameTheory.Extensive.SequenceForm
 public import Mathlib.Data.Fin.Tuple.Basic
 import CslibFrontier.Foundations.Data.Nat.BigOperators
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.Ring
 
 /-!
