@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Coarsen
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
 public import Mathlib.Algebra.Order.Floor.Div
 import Mathlib.Data.Fintype.EquivFin
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 import Mathlib.Data.Fintype.BigOperators
 
@@ -142,10 +144,10 @@ theorem exists_replace_call_batches {I O C G E L U H T : Type} [Finite I] [Finty
       · exact h c α x)
   exact ⟨W, F, iW, iF, dF, M, hM, hsize, fun x => (heval x).trans (N.contraction_group g x)⟩
 
-/-- Use the fewest batches of this verifier that cover the calls. If its volume per argument is
-`p`, then the replacement costs at most `p` times three host volumes plus one batch of arguments.
-The latter term accounts for a partially occupied final batch. -/
-theorem exists_replace_call_batches_le {I O C E L U H T : Type} [Finite I] [Fintype O] [Fintype C]
+/-- The verifier's external arguments are already wired in the host. Charging only its
+internal part gives a bound of two host volumes plus the final batch, at the verifier's
+price per argument. The incidence estimate counts both ends of a self-loop. -/
+theorem exists_replace_call_batches_le_two_mul {I O C E L U H T : Type} [Finite I] [Fintype O] [Fintype C]
     [Fintype E] [DecidableEq E] [Finite L] [Nonempty L] [Fintype U] [Fintype H] [DecidableEq H]
     [Fintype T] [Nonempty T] (N : OpenBitNetwork R I (O ⊕ C) E)
     (D : OpenBitNetwork R (T × L) U H) (ports : ∀ c, N.Port (.inr c) ≃ L)
@@ -158,7 +160,7 @@ theorem exists_replace_call_batches_le {I O C E L U H T : Type} [Finite I] [Fint
       (M : OpenBitNetwork R I W F), M.Trivalent ∧
       M.volume ≤ N.volume + (Nat.card C ⌈/⌉ Nat.card T) * D.volume ∧
       (M.volume : ℝ) ≤ D.volume / (Nat.card T * Nat.card L : ℕ) *
-        (3 * N.volume + (Nat.card T * Nat.card L : ℕ)) ∧
+        (2 * N.volume + (Nat.card T * Nat.card L : ℕ)) ∧
       ∀ x, M.contraction x = N.contraction x := by
   classical
   let b := Nat.card C ⌈/⌉ Nat.card T
@@ -193,12 +195,41 @@ theorem exists_replace_call_batches_le {I O C E L U H T : Type} [Finite I] [Fint
          _ ≤ (Nat.card C + Nat.card T) * Nat.card L := Nat.mul_le_mul_right _ hround
          _ ≤ _ := by rw [Nat.add_mul]; exact Nat.add_le_add_right hwires _
   have hr : (b : ℝ) * k ≤ 2 * N.volume + k := by exact_mod_cast hbound
-  calc (M.volume : ℝ) ≤ N.volume + b * (D.volume : ℝ) := by exact_mod_cast hhost
-       _ = N.volume + p * (b * (k : ℝ)) := by rw [← hp]; ring
-       _ ≤ p * N.volume + p * (2 * N.volume + k) := add_le_add
-         (le_mul_of_one_le_left (Nat.cast_nonneg _) hone) (mul_le_mul_of_nonneg_left hr (by
-           exact zero_le_one.trans hone))
-       _ = _ := by change _ = p * (3 * N.volume + k); ring
+  have hsave : M.volume + b * k ≤ N.volume + b * D.volume := by
+    rw [hsize, Nat.card_fin]
+    simp only [volume, Nat.card_sum, Nat.card_prod, k, Nat.mul_add]
+    omega
+  have hsave' : (M.volume : ℝ) + b * (k : ℝ) ≤ N.volume + b * (D.volume : ℝ) := by
+    exact_mod_cast hsave
+  rw [← hp] at hsave'
+  change (M.volume : ℝ) ≤ p * (2 * N.volume + k)
+  linarith only [hsave', mul_le_mul_of_nonneg_left hr (sub_nonneg.mpr hone),
+    (Nat.cast_nonneg N.volume : (0 : ℝ) ≤ _), hk]
+
+/-- Use the fewest batches of this verifier that cover the calls. If its volume per argument is
+`p`, then the replacement costs at most `p` times three host volumes plus one batch of arguments.
+The latter term accounts for a partially occupied final batch. -/
+theorem exists_replace_call_batches_le {I O C E L U H T : Type} [Finite I] [Fintype O] [Fintype C]
+    [Fintype E] [DecidableEq E] [Finite L] [Nonempty L] [Fintype U] [Fintype H] [DecidableEq H]
+    [Fintype T] [Nonempty T] (N : OpenBitNetwork R I (O ⊕ C) E)
+    (D : OpenBitNetwork R (T × L) U H) (ports : ∀ c, N.Port (.inr c) ≃ L)
+    (table : (L → Bool) → R) (accepted : L → Bool) (ha : table accepted = 1)
+    (ho : ∀ o, Nat.card (N.Port (.inl o)) ≤ 3) (hd : D.Trivalent)
+    (hD : ∀ x, D.contraction x = ∏ t, table (fun l => x (t, l)))
+    (h : ∀ c (α : E → Bool) (x : I → Bool), N.tensor (.inr c) α x =
+      table (fun j => Sum.elim (Sum.elim α α) x ((ports c).symm j).val)) :
+    ∃ (W F : Type) (_ : Fintype W) (_ : Fintype F) (_ : DecidableEq F)
+      (M : OpenBitNetwork R I W F), M.Trivalent ∧
+      M.volume ≤ N.volume + (Nat.card C ⌈/⌉ Nat.card T) * D.volume ∧
+      (M.volume : ℝ) ≤ D.volume / (Nat.card T * Nat.card L : ℕ) *
+        (3 * N.volume + (Nat.card T * Nat.card L : ℕ)) ∧
+      ∀ x, M.contraction x = N.contraction x := by
+  obtain ⟨W, F, iW, iF, dF, M, ht, hv, hb, he⟩ :=
+    exists_replace_call_batches_le_two_mul N D ports table accepted ha ho hd hD h
+  refine ⟨W, F, iW, iF, dF, M, ht, hv, hb.trans ?_, he⟩
+  exact mul_le_mul_of_nonneg_left
+    (add_le_add (mul_le_mul_of_nonneg_right (by norm_num) (Nat.cast_nonneg _)) le_rfl)
+    (div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _))
 
 end Batch
 
