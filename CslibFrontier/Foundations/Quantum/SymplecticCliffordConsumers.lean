@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.HadamardTransform
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NoncommRing
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
