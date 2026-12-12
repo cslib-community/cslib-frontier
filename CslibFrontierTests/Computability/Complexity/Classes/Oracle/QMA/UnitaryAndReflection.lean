@@ -70,12 +70,12 @@ example :
 
 example :
     UnitaryOracleCircuit.queryCount
-      [.gate (false, (false, 0, [])), .query ⟨false, none, [0, 1]⟩] = 1 := by
+      [.gate (false, ⟨false, 0, []⟩), .query ⟨false, none, [0, 1]⟩] = 1 := by
   decide
 
 example :
     UnitaryOracleCircuit.maxQueryArity
-      [.gate (false, (false, 0, [])), .query ⟨true, some 2, [0, 1]⟩] = 2 := by
+      [.gate (false, ⟨false, 0, []⟩), .query ⟨true, some 2, [0, 1]⟩] = 2 := by
   decide
 
 /-- Minimal witness-free unitary-oracle verifier that measures qubit `0` directly. -/
@@ -194,15 +194,15 @@ example :
     (markedStateVerifier.description 2).instructions = markedVerifierInstructions 2 ∧
     witnessWireList 2 = [2, 3] ∧
     finishCheckCodes 2 =
-      (false, 8, [6, 7]) :: GateCode.swapWireCodes 0 8 := by
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      ⟨false, 8, [6, 7]⟩ :: GateCode.swapWireCodes 0 8 :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 example :
-    (markedStateVerifier.description 2).instructions.length =
-      ((GateCode.checkAllTrueCodes 4 2).map (fun g => UnitaryOracleGateCode.gate (false, g)) ++
+    (markedStateVerifier.description 2).instructions =
+      (GateCode.checkAllTrueCodes 4 2).map (fun g => UnitaryOracleGateCode.gate (false, g)) ++
         hadamardTestCodes 7 [2, 3] ++
-        ((false, 8, [6, 7]) :: GateCode.swapWireCodes 0 8).map
-          (fun g => UnitaryOracleGateCode.gate (false, g))).length ∧
+        (⟨false, 8, [6, 7]⟩ :: GateCode.swapWireCodes 0 8).map
+          (fun g => UnitaryOracleGateCode.gate (false, g)) ∧
     (markedStateVerifier.description 2).instructions.queryCountAt 2 = 1 ∧
     (markedStateVerifier.description 2).instructions.queryCountAt 1 = 0 ∧
     (markedStateVerifier.description 0).instructions.queryCountAt 0 = 0 := by
@@ -250,6 +250,9 @@ example (U : UnitaryOracle) (x : List Bool) (hx : 1 ≤ x.length)
   dsimp only
   rw [← markedStateVerifier_acceptProb_eq_of_pos U x hx w,
     markedStateVerifier_acceptProb_pos_eq U x hx w]
+
+example (ℓ : ℕ) : (markedVerifierDesc ℓ).WellFormed ℓ :=
+  markedVerifierDesc_wellFormed ℓ
 
 end CslibFrontierTests.OracleQMAMarkedVerifier
 
@@ -336,8 +339,8 @@ example : realHadamardCount [] = 0 := rfl
 
 example :
     realHadamardCount
-      [.gate (true, (false, 0, [])), .gate (false, (true, 0, [])),
-       .gate (false, (false, 0, [])), .query ⟨false, none, [0]⟩] = 3 := by
+      [.gate (true, ⟨false, 0, []⟩), .gate (false, ⟨true, 0, []⟩),
+       .gate (false, ⟨false, 0, []⟩), .query ⟨false, none, [0]⟩] = 3 := by
   decide
 
 /-- Minimal witness-free unitary-oracle verifier that measures qubit `0` directly. -/
@@ -404,7 +407,7 @@ example (x : List Bool) (d : ℕ) :
     (fun _ s => (s, false)) (fun _ _ => rfl) idOracle_eval x d
 
 example :
-    realHadamardCount [.query ⟨true, some 1, [0]⟩, .gate (true, (true, 0, [1]))] = 2 := by
+    realHadamardCount [.query ⟨true, some 1, [0]⟩, .gate (true, ⟨true, 0, [1]⟩)] = 2 := by
   decide
 
 example (A : Set (List Bool)) (enc : ℕ ↪ List Bool) :

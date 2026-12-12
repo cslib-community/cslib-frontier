@@ -52,8 +52,8 @@ unit witness state.
   specifications for `markedStateVerifier`.
 * `Cslib.Quantum.markedStateVerifier_query_inv`,
   `Cslib.Quantum.markedStateVerifier_queryCount`,
-  `Cslib.Quantum.markedStateVerifier_queryCountAt`: forward-only (`q.inv = false`) `1`-query arity
-  specification.
+  `Cslib.Quantum.markedStateVerifier_queryCountAt`: forward-only (`q.inv = false`) query-arity
+  specification (`1` query for `ℓ ≥ 1`, `0` queries for `ℓ = 0`).
 * `Cslib.Quantum.markedStateVerifier_acceptProb_eq_of_pos`,
   `Cslib.Quantum.markedStateVerifier_acceptProb_pos_eq`,
   `Cslib.Quantum.markedStateVerifier_acceptProb_yes`,
@@ -81,9 +81,9 @@ open Finset Matrix Turing.MultiTapeTM
 /-- Classical suffix gates XORing `qubit (3 * n) ∧ qubit (3 * n + 1)` into ancilla `3 * n + 2`
 (computing AND when `3 * n + 2` starts in `false`) and swapping into output qubit `0`. -/
 @[expose] def finishCheckCodes (n : ℕ) : List GateCode :=
-  (false, 3 * n + 2, [3 * n, 3 * n + 1]) :: GateCode.swapWireCodes 0 (3 * n + 2)
+  ⟨false, 3 * n + 2, [3 * n, 3 * n + 1]⟩ :: GateCode.swapWireCodes 0 (3 * n + 2)
 
-/-- Ordered list of `n` witness qubit indices `[n, …, 2 * n - 1]`. -/
+/-- Ordered list of `n` witness qubit indices `[n, …, 2 * n - 1]` (or `[]` when `n = 0`). -/
 @[expose] def witnessWireList (n : ℕ) : List ℕ :=
   (List.range n).map (· + n)
 
@@ -207,8 +207,8 @@ theorem markedStateVerifier_witnessLength (ℓ : ℕ) :
   · exact h0.symm
   · rfl
 
-/-- `markedStateVerifier` makes only forward oracle queries (`inv = false`; definitionally
-matching `UniformUnitaryOracleVerifierFamily.IsForwardOnly` without widening imports). -/
+/-- `markedStateVerifier` makes only forward oracle queries (`inv = false`; matching
+`UniformUnitaryOracleVerifierFamily.IsForwardOnly` without widening imports). -/
 theorem markedStateVerifier_query_inv {ℓ : ℕ} {q : UnitaryOracleQueryCode}
     (hq : UnitaryOracleGateCode.query q ∈ (markedStateVerifier.description ℓ).instructions) :
     q.inv = false := by
@@ -275,10 +275,10 @@ private theorem readBit_finishCheckCodes_zero (n : ℕ) (z : Fin (3 * n + 3) →
     (GateCode.classicalRun (finishCheckCodes n) z) ⟨0, by omega⟩ =
       (readBit z (3 * n) && readBit z (3 * n + 1)) := by
   rw [finishCheckCodes, GateCode.classicalRun_cons]
-  set y := GateCode.classicalStep (false, 3 * n + 2, [3 * n, 3 * n + 1]) z
+  set y := GateCode.classicalStep ⟨false, 3 * n + 2, [3 * n, 3 * n + 1]⟩ z
   have hy : readBit y (3 * n + 2) = (readBit z (3 * n) && readBit z (3 * n + 1)) := by
     rw [GateCode.readBit_classicalStep]
-    simp only [GateCode.target_mk, GateCode.controls_mk, show 3 * n + 2 < 3 * n + 3 by omega,
+    simp only [show 3 * n + 2 < 3 * n + 3 by omega,
       and_true, decide_true, Bool.true_and, List.all_cons, List.all_nil, Bool.and_true, hz2,
       Bool.false_xor]
   have hswap := GateCode.readBit_classicalRun_swapWireCodes (by omega : 0 ≠ 3 * n + 2)

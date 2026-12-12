@@ -36,7 +36,7 @@ expanders (`WeightedRichardson.CayleyTower`):
    norm and acceptance probability, `L₁`-weight at most `(2 * (L + 1)) ^ k * (2 ^ bW) ^ k`, and
    additive seed overhead `O((t + k * bW + log(L w) + log(s₀ + 1)) * log(k + 1))`.
 2. **Algebraic/non-uniform Nisan + Richardson–INW WPRG core (`nisanBaseWPRG`,
-   `exists_nisanRichardson_wprg`):**
+   `foolsWidth_nisanBaseWPRG`, `exists_nisanRichardson_wprg`):**
    This module formalizes only the algebraic/non-uniform finite-function core (not the full
    logspace-uniform `MultiTapeTM` evaluation theorems of `[CohenDoronRenardSberloTaShma2021]`
    Theorem 2 / Corollaries 15–16; deterministic space-bounded evaluation of the AGHP expander tower
@@ -59,6 +59,8 @@ expanders (`WeightedRichardson.CayleyTower`):
 
 * `Cslib.Crypto.PRG.exists_richardsonINW_error_reduction`: algebraic/non-uniform black-box
   Richardson–INW WPRG error-reduction step (logspace-uniform evaluation tracked in `#13351`).
+* `Cslib.Crypto.PRG.foolsWidth_nisanBaseWPRG`: `(8 * L * (L + 1))⁻¹` width-`w` ROBP fooling bound
+  for the truncated unit-weight Nisan base generator `nisanBaseWPRG L w` (`L ≥ 1`).
 * `Cslib.Crypto.PRG.exists_nisanRichardson_wprg`: algebraic/non-uniform Nisan + Richardson–INW
   WPRG core (logspace-uniform evaluation tracked in `#13351`).
 
@@ -367,6 +369,50 @@ def nisanBaseWPRG (L w : ℕ) : WeightedPRG (BitString (nisanBaseSeedLen L w)) B
               (Equiv.refl Bool)).trans (bitSplitEquiv (n₀ + n₀ - 1) n₀)
   (WeightedPRG.ofGenerator fun z i => Nisan.bitGenerator n₀ r z (Fin.castLE hLL' i)).reindex eSeed
 
+/-- The truncated unit-weight Nisan base generator `nisanBaseWPRG L w` (`L ≥ 1`) fools every
+width-`w` length-`L` Boolean ROBP with error at most `(8 * L * (L + 1))⁻¹`. -/
+theorem foolsWidth_nisanBaseWPRG {L w : ℕ} (hL : 1 ≤ L) :
+    (nisanBaseWPRG L w).FoolsWidth w ((8 * L * (L + 1) : ℕ) : ℝ)⁻¹ := by
+  let r := Nat.clog 2 L
+  let a := Nat.clog 2 w
+  let n₀ := nisanBaseBlockLen L w
+  have hn₀_pos : 1 ≤ n₀ := by
+    dsimp only [n₀, nisanBaseBlockLen]
+    omega
+  have hLL' : L ≤ 2 ^ r * n₀ :=
+    (nat_le_two_pow_clog L).trans (Nat.le_mul_of_pos_right _ hn₀_pos)
+  intro S _ hSw P
+  change ((WeightedPRG.ofGenerator fun z i =>
+      Nisan.bitGenerator n₀ r z (Fin.castLE hLL' i)).reindex _).FoolsProgram P _
+  rw [WeightedPRG.foolsProgram_reindex]
+  refine foolsProgram_truncate hLL' (Nisan.bitGenerator n₀ r) P ?_
+  rw [WeightedPRG.FoolsProgram, WeightedPRG.evalExpect_ofGenerator, Fintype.expect_boole]
+  refine (Nisan.abs_dens_eval_bitGenerator_sub_le n₀ r (padProgram (2 ^ r * n₀) P)).trans ?_
+  have hsqrt : √((2 : ℝ) ^ n₀) = (2 : ℝ) ^ (3 * r + a + 4) := by
+    have hsq : (2 : ℝ) ^ n₀ = ((2 : ℝ) ^ (3 * r + a + 4)) ^ 2 := by
+      dsimp only [n₀, nisanBaseBlockLen]
+      rw [mul_comm, pow_mul]
+    rw [hsq]
+    exact Real.sqrt_sq (by positivity)
+  rw [hsqrt, div_le_iff₀ (by positivity), ← div_eq_inv_mul, le_div_iff₀ (by positivity)]
+  have hLr : (L : ℝ) ≤ (2 : ℝ) ^ r := by exact_mod_cast nat_le_two_pow_clog L
+  have hL1 : (L + 1 : ℝ) ≤ 2 * (2 : ℝ) ^ r := by
+    rw [two_mul]
+    exact add_le_add hLr (one_le_pow₀ one_le_two)
+  have hSw' : (Fintype.card S : ℝ) ≤ (2 : ℝ) ^ a := by
+    exact_mod_cast hSw.trans (nat_le_two_pow_clog w)
+  have h2r_sub : (2 : ℝ) ^ r - 1 ≤ (2 : ℝ) ^ r := sub_le_self _ zero_le_one
+  have h2r_nn : (0 : ℝ) ≤ (2 : ℝ) ^ r - 1 := sub_nonneg.mpr (one_le_pow₀ one_le_two)
+  calc ((2 : ℝ) ^ r - 1) * (Fintype.card S : ℝ) * ((8 * L * (L + 1) : ℕ) : ℝ)
+      = ((2 : ℝ) ^ r - 1) * (Fintype.card S : ℝ) * (8 * (L : ℝ) * (L + 1 : ℝ)) := by
+        push_cast
+        ring
+    _ ≤ (2 : ℝ) ^ r * (2 : ℝ) ^ a * (8 * (2 : ℝ) ^ r * (2 * (2 : ℝ) ^ r)) := by gcongr
+    _ = (2 : ℝ) ^ (3 * r + a + 4) := by
+        rw [pow_add, pow_add, mul_comm 3 r, pow_mul]
+        ring
+    _ ≤ 2 * (2 : ℝ) ^ (3 * r + a + 4) := le_mul_of_one_le_left (by positivity) one_le_two
+
 /-- Algebraic / non-uniform finite-function core of the Nisan + Richardson–INW WPRG for Boolean
 ROBPs (this does not formalize logspace-uniform `MultiTapeTM` evaluation as in
 `[CohenDoronRenardSberloTaShma2021]` Corollaries 15–16; uniform evaluation is tracked in `#13351`):
@@ -399,51 +445,9 @@ theorem exists_nisanRichardson_wprg {L w t : ℕ} (hL : 1 ≤ L) (ht : 1 ≤ t) 
         (richardsonTowerDepth L t),
       IsRichardsonINWReduction (Nat.le_pow_clog (by decide : 1 < 2) (richardsonOrder L t))
         (nisanBaseWPRG L w) w t (((2 * (L + 1) : ℕ) : ℝ) ^ richardsonOrder L t) τ := by
-  let r := Nat.clog 2 L
-  let a := Nat.clog 2 w
-  let n₀ := nisanBaseBlockLen L w
-  have hn₀_pos : 1 ≤ n₀ := by
-    dsimp only [n₀, nisanBaseBlockLen]
-    omega
-  have hLL' : L ≤ 2 ^ r * n₀ :=
-    (nat_le_two_pow_clog L).trans (Nat.le_mul_of_pos_right _ hn₀_pos)
-  -- Step 1: Verify unit weights and `((8 * L * (L + 1))⁻¹)` width-`w` fooling of `nisanBaseWPRG`.
   have hbaseW : ∀ y, |(nisanBaseWPRG L w).weight y| ≤ (2 : ℝ) ^ 0 := fun y => by
     simp only [nisanBaseWPRG, WeightedPRG.reindex, WeightedPRG.ofGenerator, abs_one, pow_zero,
       le_refl]
-  have hbaseFool : (nisanBaseWPRG L w).FoolsWidth w ((8 * L * (L + 1) : ℕ) : ℝ)⁻¹ := by
-    intro S _ hSw P
-    change ((WeightedPRG.ofGenerator fun z i =>
-        Nisan.bitGenerator n₀ r z (Fin.castLE hLL' i)).reindex _).FoolsProgram P _
-    rw [WeightedPRG.foolsProgram_reindex]
-    refine foolsProgram_truncate hLL' (Nisan.bitGenerator n₀ r) P ?_
-    rw [WeightedPRG.FoolsProgram, WeightedPRG.evalExpect_ofGenerator, Fintype.expect_boole]
-    refine (Nisan.abs_dens_eval_bitGenerator_sub_le n₀ r (padProgram (2 ^ r * n₀) P)).trans ?_
-    have hsqrt : √((2 : ℝ) ^ n₀) = (2 : ℝ) ^ (3 * r + a + 4) := by
-      have hsq : (2 : ℝ) ^ n₀ = ((2 : ℝ) ^ (3 * r + a + 4)) ^ 2 := by
-        dsimp only [n₀, nisanBaseBlockLen]
-        rw [mul_comm, pow_mul]
-      rw [hsq]
-      exact Real.sqrt_sq (by positivity)
-    rw [hsqrt, div_le_iff₀ (by positivity), ← div_eq_inv_mul, le_div_iff₀ (by positivity)]
-    have hLr : (L : ℝ) ≤ (2 : ℝ) ^ r := by exact_mod_cast nat_le_two_pow_clog L
-    have hL1 : (L + 1 : ℝ) ≤ 2 * (2 : ℝ) ^ r := by
-      rw [two_mul]
-      exact add_le_add hLr (one_le_pow₀ one_le_two)
-    have hSw' : (Fintype.card S : ℝ) ≤ (2 : ℝ) ^ a := by
-      exact_mod_cast hSw.trans (nat_le_two_pow_clog w)
-    have h2r_sub : (2 : ℝ) ^ r - 1 ≤ (2 : ℝ) ^ r := sub_le_self _ zero_le_one
-    have h2r_nn : (0 : ℝ) ≤ (2 : ℝ) ^ r - 1 := sub_nonneg.mpr (one_le_pow₀ one_le_two)
-    calc ((2 : ℝ) ^ r - 1) * (Fintype.card S : ℝ) * ((8 * L * (L + 1) : ℕ) : ℝ)
-        = ((2 : ℝ) ^ r - 1) * (Fintype.card S : ℝ) * (8 * (L : ℝ) * (L + 1 : ℝ)) := by
-          push_cast
-          ring
-      _ ≤ (2 : ℝ) ^ r * (2 : ℝ) ^ a * (8 * (2 : ℝ) ^ r * (2 * (2 : ℝ) ^ r)) := by gcongr
-      _ = (2 : ℝ) ^ (3 * r + a + 4) := by
-          rw [pow_add, pow_add, mul_comm 3 r, pow_mul]
-          ring
-      _ ≤ 2 * (2 : ℝ) ^ (3 * r + a + 4) := le_mul_of_one_le_left (by positivity) one_le_two
-  -- Step 2: Apply black-box Richardson–INW error reduction at `bW = 0`.
   have hsmall :
       4 * (L : ℝ) * ((8 * L * (L + 1) : ℕ) : ℝ)⁻¹ ≤ ((2 * (L + 1) : ℕ) : ℝ)⁻¹ := by
     have hLpos : (0 : ℝ) < L := by exact_mod_cast hL
@@ -452,7 +456,7 @@ theorem exists_nisanRichardson_wprg {L w t : ℕ} (hL : 1 ≤ L) (ht : 1 ≤ t) 
     field_simp
     nlinarith
   obtain ⟨τ, hτ⟩ := exists_richardsonINW_error_reduction (bW := 0) hL ht (nisanBaseWPRG L w)
-    hbaseW hbaseFool hsmall
+    hbaseW (foolsWidth_nisanBaseWPRG hL) hsmall
   exact ⟨τ, {
     spectralExpansion_le := hτ.spectralExpansion_le
     card_seed_le := hτ.card_seed_le

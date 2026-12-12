@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Distributed.VectorClock.Clocks
 import CslibFrontier.Computability.Distributed.VectorClock.LowerBound
 import Mathlib.Data.Fin.VecNotation
 
