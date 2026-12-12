@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Descend
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 
 /-!
@@ -483,31 +484,26 @@ private example {w q cur fuel : ℕ} {cp : WhpCoreParams} {base sIdx : ℕ} {s :
   let hgen : DescendLoopGenPre w (((((cp, base), sIdx), q), cur), fuel) s := ⟨h1, h2, h3⟩
   ⟨hgen, hgen.1, hgen.2.1⟩
 
-section Regression14497
-
-example :
-    RealizesBounded .exact btreeUpdateGenProg
+private example :
+    (∀ (cp : WhpCoreParams) (base sIdx q newVal : ℕ),
+      (do
+        btreeUpdateGenProg ((((cp, base), sIdx), q), newVal)
+        pure ()) =
+      (do
+        let r ← whpBTreeSliceRefProg ((cp, base), sIdx)
+        btreeUpdateLayoutProg ((r, q), newVal)
+        pure ())) ∧
+    RealizesBounded .exact
+      (fun d : (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ => do
+        btreeUpdateGenProg d
+        pure ())
       (encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ))
       (encode (α := Unit))
       BTreeModGenPre
-      (fun _ _ => 0) :=
-  realizesBounded_btreeUpdateGen
-
-example (cp : WhpCoreParams) (base sIdx q newVal : ℕ) :
-    btreeUpdateGenProg ((((cp, base), sIdx), q), newVal) =
-      (do
-        let r ← whpBTreeSliceRefProg ((cp, base), sIdx)
-        btreeUpdateLayoutProg ((r, q), newVal)) :=
-  btreeUpdateGenProg_eq cp base sIdx q newVal
-
-example (cp : WhpCoreParams) (base sIdx q newVal : ℕ) :
-    btreeUpdateGenProg ((((cp, base), sIdx), q), newVal) =
-      (do
-        let r ← whpBTreeSliceRefProg ((cp, base), sIdx)
-        btreeUpdateLayoutProg ((r, q), newVal)) := by
-  unfold btreeUpdateGenProg
-  rfl
-
-end Regression14497
+      (fun _ _ => 0) := by
+  refine ⟨fun cp base sIdx q newVal => ?_, ?_⟩
+  · rw [btreeUpdateGenProg_eq, bind_assoc]
+  · realize [realizesBounded_btreeUpdateGen]
+    exact h
 
 end CslibFrontierTests.DataStructure.WordRAM.SuccinctWhpBTreeProg
