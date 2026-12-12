@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.CleveLowerBound
 public import CslibFrontier.Crypto.Protocols.MPC.NoOracle
 
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -28,14 +30,18 @@ partition reduction to the two-party approximate-agreement bound in
 
 Compared to [Cleve1986], this module proves the unconditional multiparty fail-stop reduction with
 approximate honest agreement (without `IsPPT` running-time certification; tracked in `#12939`).
-Given canonical quit messages `q : QuitMsgs sc`, coalition `corrupt` quits from round `k` by
-sending `qMsg` in every round `j ≥ k` with `corrupt sender = true` (`stepsExecQuit`). Its causal
-default output `stepsLocalDefaultOut` simulates remaining rounds against a quitting complement
-using only `corrupt`'s local states. Interactive conditional abort (`stepsExecCondAbort`) compares
-that bit to `trigger` and either quits at round `k` or delivers message `k` and quits at `k + 1`.
+`Schedule m noOracleSpec` serializes communication into sequential point-to-point rounds (yielding
+denominator `2 * sc.length + 1`), whereas [Cleve1986] (Sections 3.1–3.2, pp. 367–368) counts `r`
+simultaneous rounds over `c` subset-shared channels among `s` parties (serializing to `r * s * c`
+messages and denominator `4 * r * s * c + 1`). Given canonical quit messages `q : QuitMsgs sc`,
+coalition `corrupt` quits from round `k` by sending `qMsg` in every round `j ≥ k` with
+`corrupt sender = true` (`stepsExecQuit`). Its causal default output `stepsLocalDefaultOut`
+simulates remaining rounds against a quitting complement using only `corrupt`'s local states.
+Interactive conditional abort (`stepsExecCondAbort`) compares that bit to `trigger` and either quits
+at round `k` or delivers message `k` and quits at `k + 1`.
 
-Partitioning `Fin m` via `side : Fin m → Fin 2` with representatives `rep₀`, `rep₁` yields
-`twoPartyCoinFlipOfPartition` directly on `proto.sampleCoins` (no `PrefixBackup`, no self-message
+Partitioning `Fin m` via `side : Fin m → Fin 2` with representatives `rep₀`, `rep₁` reduces
+directly on `proto.sampleCoins` to `TwoPartyCoinFlip sc.length` (no `PrefixBackup`, no self-message
 guard, no `[Finite]` coins). The balanced partition `halfSide m` gives coalitions of size
 `≤ ⌈m / 2⌉` (`mpc_cleve_half_corrupt_bias`) and exact size `t` for `m = 2 * t`
 (`mpc_cleve_two_t_bias`).
@@ -49,16 +55,12 @@ guard, no `[Finite]` coins). The balanced partition `halfSide m` gives coalition
   outputs under quit and fail-stop runs.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.AbortStrategy.corruptCoalition`, `.honestRep`,
   `halfSide`: partition coalition, honest representative, and balanced `(⌈m/2⌉, ⌊m/2⌋)` split.
-* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.twoPartyCoinFlipOfPartition`: reduction from an
-  `m`-party `MPC.Protocol m noOracleSpec` to `TwoPartyCoinFlip sc.length`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.protocolOutQuit_length`, `.protocolOutFailStop_eq`:
   equivalence of quit-at-`sc.length` to honest execution and operational fail-stop to pre- and
   post-round quit outputs.
-* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.disagreeProb_twoPartyCoinFlipOfPartition`,
-  `.abortProb_twoPartyCoinFlipOfPartition`: probability transport to `twoPartyCoinFlipOfPartition`.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.mpc_cleve_partition_bias`,
   `.mpc_cleve_partition_half_bias`: approximate-agreement bias bounds for any partition `side`.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.mpc_cleve_half_corrupt_bias`,
@@ -307,17 +309,11 @@ the two-coalition partition `side` with representatives `rep₀` (`side rep₀ =
         (stepsExecCondAbort q (fun i => side i == 1) rep₁ (by simp [hrep₁])
           t.val trigger proto.steps (fun j => ((), coins j)) rep₀)
 
-private theorem not_beq_zero_eq_beq_one {m : ℕ} (side : Fin m → Fin 2) :
-    (fun i => !(side i == 0)) = fun i => side i == 1 := by
+private theorem not_beq_fin2 {m : ℕ} (side : Fin m → Fin 2) {c c' : Fin 2} (h : c ≠ c') :
+    (fun i => !(side i == c)) = fun i => side i == c' := by
   funext i
   generalize side i = x
-  fin_cases x <;> decide
-
-private theorem not_beq_one_eq_beq_zero {m : ℕ} (side : Fin m → Fin 2) :
-    (fun i => !(side i == 1)) = fun i => side i == 0 := by
-  funext i
-  generalize side i = x
-  fin_cases x <;> decide
+  fin_cases c <;> fin_cases c' <;> fin_cases x <;> simp_all
 
 /-- Exact operational equivalence between interactive conditional-abort execution
 `protocolOutFailStop` and Cleve's pre- and post-round quit-output selection rule. -/
@@ -339,10 +335,12 @@ theorem protocolOutFailStop_eq {m : ℕ} {sc : Schedule m noOracleSpec} {Coins :
           protocolOutQuit proto q (fun i => side i == 1) (t.val + 1) coins rep₀ := by
   by_cases hs : side (roundSender (sc.get t)) = 0
   · simp only [protocolOutFailStop, hs, ↓reduceIte]
-    rw [outputAt_stepsExecCondAbort (st := fun j => ((), coins j)), not_beq_zero_eq_beq_one]
+    rw [outputAt_stepsExecCondAbort (st := fun j => ((), coins j)),
+      not_beq_fin2 side (c' := 1) (by decide)]
     rfl
   · simp only [protocolOutFailStop, hs, ↓reduceIte]
-    rw [outputAt_stepsExecCondAbort (st := fun j => ((), coins j)), not_beq_one_eq_beq_zero]
+    rw [outputAt_stepsExecCondAbort (st := fun j => ((), coins j)),
+      not_beq_fin2 side (c' := 0) (by decide)]
     rfl
 
 /-! ### Independent coalition coin factorization -/
@@ -410,10 +408,7 @@ private theorem protocol_evalWith_noOracle_eq {m : ℕ} {sc : Schedule m noOracl
 
 /-! ### Partition reduction to `TwoPartyCoinFlip sc.length` -/
 
-/-- Reduce an `m`-party plain point-to-point protocol `proto` (with quit messages `q`, two-coalition
-partition `side`, and representatives `rep₀`, `rep₁`) to an `sc.length`-message two-party backup
-table `TwoPartyCoinFlip sc.length`. -/
-noncomputable def twoPartyCoinFlipOfPartition {m : ℕ} {sc : Schedule m noOracleSpec}
+private noncomputable def twoPartyCoinFlipOfPartition {m : ℕ} {sc : Schedule m noOracleSpec}
     {Coins : Fin m → Type}
     (proto : Protocol m noOracleSpec sc (fun _ => Unit) Coins (fun _ => Bool))
     (q : QuitMsgs sc) (side : Fin m → Fin 2)
@@ -430,7 +425,7 @@ noncomputable def twoPartyCoinFlipOfPartition {m : ℕ} {sc : Schedule m noOracl
         (fun j hj => ((), c₀ j (by simpa using hj))) rep₀ (by simp [hrep₀]),
       fun c₀ c₁ => by
         simp only [Fin.val_zero, protocolOutQuit]
-        rw [← not_beq_zero_eq_beq_one,
+        rw [← not_beq_fin2 side (c := 0) (by decide),
           outputAt_stepsExecQuit_zero proto.steps q (fun i => side i == 0)
             (fun j => ((), mergeCoins side (c₀, c₁) j)) rep₀ (by simp [hrep₀])]
         congr 1
@@ -442,7 +437,7 @@ noncomputable def twoPartyCoinFlipOfPartition {m : ℕ} {sc : Schedule m noOracl
         (fun j hj => ((), c₁ j (by simpa using hj))) rep₁ (by simp [hrep₁]),
       fun c₀ c₁ => by
         simp only [Fin.val_zero, protocolOutQuit]
-        rw [← not_beq_one_eq_beq_zero,
+        rw [← not_beq_fin2 side (c := 1) (by decide),
           outputAt_stepsExecQuit_zero proto.steps q (fun i => side i == 1)
             (fun j => ((), mergeCoins side (c₀, c₁) j)) rep₁ (by simp [hrep₁])]
         congr 1
@@ -457,9 +452,7 @@ noncomputable def twoPartyCoinFlipOfPartition {m : ℕ} {sc : Schedule m noOracl
       simp only [protocolOutQuit, Fin.val_succ, Fin.val_castSucc]
       rw [stepsExecQuit_succ_of_honest_sender proto.steps q (fun i => side i == 0) t (hs ▸ rfl)])
 
-/-- `disagreeProb` of `twoPartyCoinFlipOfPartition` equals `Pr[out_{rep₀} ≠ out_{rep₁}]` under
-`proto.evalWith noOracleWorld (fun _ => ())`. -/
-theorem disagreeProb_twoPartyCoinFlipOfPartition {m : ℕ} {sc : Schedule m noOracleSpec}
+private theorem disagreeProb_twoPartyCoinFlipOfPartition {m : ℕ} {sc : Schedule m noOracleSpec}
     {Coins : Fin m → Type}
     (proto : Protocol m noOracleSpec sc (fun _ => Unit) Coins (fun _ => Bool))
     (q : QuitMsgs sc) (side : Fin m → Fin 2)
@@ -474,9 +467,7 @@ theorem disagreeProb_twoPartyCoinFlipOfPartition {m : ℕ} {sc : Schedule m noOr
   refine congrArg (fun f => PMF.map f _) (funext fun pair => ?_)
   simp only [Fin.val_last, Function.comp_def, protocolOutQuit_length]
 
-/-- `abortProb` of `twoPartyCoinFlipOfPartition` equals the probability that the honest
-representative outputs `true` under interactive fail-stop execution `protocolOutFailStop`. -/
-theorem abortProb_twoPartyCoinFlipOfPartition {m : ℕ} {sc : Schedule m noOracleSpec}
+private theorem abortProb_twoPartyCoinFlipOfPartition {m : ℕ} {sc : Schedule m noOracleSpec}
     {Coins : Fin m → Type}
     (proto : Protocol m noOracleSpec sc (fun _ => Unit) Coins (fun _ => Bool))
     (q : QuitMsgs sc) (side : Fin m → Fin 2)
@@ -544,89 +535,43 @@ theorem mpc_cleve_partition_half_bias {m : ℕ} {sc : Schedule m noOracleSpec} {
   let P := twoPartyCoinFlipOfPartition proto q side rep₀ hrep₀ rep₁ hrep₁
   rcases cleve_exists_half_biasing_abort P with ⟨strat, hstrat⟩
   refine ⟨strat, ?_⟩
-  have hagree : 1 - P.disagreeProb =
-      (((proto.evalWith noOracleWorld (fun _ => ())).map
-        fun res => decide (res.2 rep₀ = res.2 rep₁)) true).toReal := by
-    rw [disagreeProb_twoPartyCoinFlipOfPartition]
-    have h : ((proto.evalWith noOracleWorld (fun _ => ())).map
-        fun res => decide (res.2 rep₀ = res.2 rep₁)) true =
-      ((proto.evalWith noOracleWorld (fun _ => ())).map
-        fun res => decide (res.2 rep₀ ≠ res.2 rep₁)) false := by
-      rw [PMF.map_apply, PMF.map_apply]
-      exact tsum_congr fun res => by cases res.2 rep₀ <;> cases res.2 rep₁ <;> simp
-    rw [h, toReal_false_eq_one_sub]
-  rw [abortProb_twoPartyCoinFlipOfPartition] at hstrat
-  have hnum : (((proto.evalWith noOracleWorld (fun _ => ())).map
-      fun res => decide (res.2 rep₀ = res.2 rep₁)) true).toReal - 1 / 2 =
-      1 / 2 - P.disagreeProb := by
-    linarith
-  rwa [hnum]
+  rw [abortProb_twoPartyCoinFlipOfPartition, disagreeProb_twoPartyCoinFlipOfPartition] at hstrat
+  simp only [ne_eq, decide_not, map_not_true] at hstrat
+  ennreal_to_real at hstrat
+  convert hstrat using 2
+  linarith
 
 /-- Balanced two-coalition partition of `Fin m` into `⌈m / 2⌉ = (m + 1) / 2` parties (side `0`)
 and `⌊m / 2⌋ = m / 2` parties (side `1`). -/
 @[expose] def halfSide (m : ℕ) (i : Fin m) : Fin 2 :=
   if i.val < (m + 1) / 2 then 0 else 1
 
-private theorem card_filter_lt_fin (m k : ℕ) (hk : k ≤ m) :
-    (Finset.univ.filter fun i : Fin m => i.val < k).card = k := by
-  let f : Fin k ↪ Fin m := ⟨fun x => ⟨x.val, by omega⟩, fun a b h => Fin.ext (by simpa using h)⟩
-  have hset : Finset.univ.filter (fun i : Fin m => i.val < k) = Finset.univ.map f := by
-    ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map, f]
-    constructor
-    · intro hi
-      exact ⟨⟨i.val, hi⟩, rfl⟩
-    · rintro ⟨x, rfl⟩
-      exact x.isLt
-  rw [hset, Finset.card_map, Finset.card_univ, Fintype.card_fin]
-
 private theorem card_halfSide_filter (m : ℕ) (c : Fin 2) :
     (Finset.univ.filter fun i : Fin m => halfSide m i = c).card =
       if c = 0 then (m + 1) / 2 else m - (m + 1) / 2 := by
-  have h0 : (Finset.univ.filter fun i : Fin m => halfSide m i = 0).card = (m + 1) / 2 := by
-    have heq : (Finset.univ.filter fun i : Fin m => halfSide m i = 0) =
-        Finset.univ.filter fun i : Fin m => i.val < (m + 1) / 2 := by
+  fin_cases c
+  · have heq : (Finset.univ.filter fun i : Fin m => halfSide m i = 0) =
+        Finset.univ.filter fun i : Fin m => (i : ℕ) < (m + 1) / 2 := by
       ext i
       simp [halfSide]
-    rw [heq]
-    exact card_filter_lt_fin m ((m + 1) / 2) (by omega)
-  fin_cases c
-  · simpa using h0
-  · have hsum := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin m)))
-      (fun i => halfSide m i = 0)
-    have hnot : (Finset.univ.filter fun i : Fin m => ¬halfSide m i = 0) =
-        Finset.univ.filter fun i : Fin m => halfSide m i = 1 := by
+    simpa [heq] using Fin.card_filter_val_lt_of_le (n := m) (m := (m + 1) / 2) (by omega)
+  · have heq : (Finset.univ.filter fun i : Fin m => halfSide m i = 1) =
+        Finset.univ.filter fun i : Fin m => (m + 1) / 2 ≤ (i : ℕ) := by
       ext i
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      generalize halfSide m i = x
-      fin_cases x <;> decide
-    rw [h0, hnot, Finset.card_univ, Fintype.card_fin] at hsum
-    change (Finset.univ.filter fun i : Fin m => halfSide m i = 1).card =
-      if (1 : Fin 2) = 0 then (m + 1) / 2 else m - (m + 1) / 2
-    simp only [show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte]
-    omega
+      simp [halfSide, not_lt]
+    simpa [heq] using Cslib.ForMathlib.Fin.card_filter_le_val (n := m) ((m + 1) / 2)
 
 private theorem card_corruptCoalition_halfSide_le {m : ℕ} {sc : Schedule m noOracleSpec}
     (strat : AbortStrategy sc.length) :
     (strat.corruptCoalition (halfSide m)).card ≤ (m + 1) / 2 := by
-  cases strat with
-  | abortInitial c =>
-    rw [AbortStrategy.corruptCoalition, card_halfSide_filter]
-    split_ifs <;> omega
-  | condAbort t _ =>
-    rw [AbortStrategy.corruptCoalition, card_halfSide_filter]
-    split_ifs <;> omega
+  cases strat <;>
+    rw [AbortStrategy.corruptCoalition, card_halfSide_filter] <;> split_ifs <;> omega
 
 private theorem card_corruptCoalition_halfSide_two_mul {t : ℕ}
     {sc : Schedule (2 * t) noOracleSpec} (strat : AbortStrategy sc.length) :
     (strat.corruptCoalition (halfSide (2 * t))).card = t := by
-  cases strat with
-  | abortInitial c =>
-    rw [AbortStrategy.corruptCoalition, card_halfSide_filter]
-    split_ifs <;> omega
-  | condAbort k _ =>
-    rw [AbortStrategy.corruptCoalition, card_halfSide_filter]
-    split_ifs <;> omega
+  cases strat <;>
+    rw [AbortStrategy.corruptCoalition, card_halfSide_filter] <;> split_ifs <;> omega
 
 /-- Multiparty `⌈m / 2⌉`-corruption fail-stop bias lower bound for every `m ≥ 2` after
 [Cleve1986] (Section 3.2, p. 368; unconditional step without `IsPPT` certification): partitioning
