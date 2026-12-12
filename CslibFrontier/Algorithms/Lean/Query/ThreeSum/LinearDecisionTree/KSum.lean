@@ -43,8 +43,8 @@ This module constructs deterministic linear decision trees for `k`-array Real `k
 * `Cslib.Query.ThreeSum.eval_realEvenKSum`, `Cslib.Query.ThreeSum.countQueries_realEvenKSum_le`:
   correctness (all `r`) and `((2 * r) ^ 2 + 4 * r + 6) * n ^ r` query bound (`r ≥ 2`).
 * `Cslib.Query.ThreeSum.eval_realOddKSum`, `Cslib.Query.ThreeSum.countQueries_realOddKSum_le`:
-  correctness and `(32 * r ^ 2 + 24) * n ^ ((2 * r + 1) / 2) * √(log₂ (n + 2))` query bound
-  (`r ≥ 1`).
+  correctness (`r ≥ 1`) and `(32 * r ^ 2 + 24) * n ^ ((2 * r + 1) / 2) * √(log₂ (n + 2))` query
+  bound for all `r` (`0` queries at `r = 0`).
 
 ## Implementation notes
 
@@ -831,40 +831,44 @@ private lemma oddKSum_real_bound_core {r n q : ℕ} (hr : 1 ≤ r) (hn : 2 ≤ n
   have hmul_c := mul_le_mul_of_nonneg_left hX_logb (by positivity : 0 ≤ 20 * (r : ℝ) ^ 2 + 16)
   nlinarith only [hq_X, hmul_c, hnn, hr2_nn]
 
-/-- Sub-`n^{⌈k/2⌉}` query bound for odd Real `k`-SUM (`k = 2 * r + 1 ≥ 3`, `r ≥ 1`):
+/-- Sub-`n^{⌈k/2⌉}` query bound for odd Real `k`-SUM (`k = 2 * r + 1`):
 at most `(32 * r ^ 2 + 24) * n ^ ((2 * r + 1) / 2) * √(log₂ (n + 2))` ternary `(2 * k - 2)`-linear
-queries for all `r ≥ 1` and all `n` (beating the `Ω(n^{(k + 1) / 2})` `k`-linear barrier by
-`Ω(√(n / log n))` for every odd `k ≥ 3`). -/
-theorem countQueries_realOddKSum_le {r n : ℕ} (hr : 1 ≤ r) (A : Fin (2 * r + 1) → Fin n → ℝ) :
+queries for all `r` and `n` (beating the `Ω(n^{(k + 1) / 2})` `k`-linear barrier by
+`Ω(√(n / log n))` for every odd `k ≥ 3`, and `0` queries at `r = 0`). -/
+theorem countQueries_realOddKSum_le {r n : ℕ} (A : Fin (2 * r + 1) → Fin n → ℝ) :
     ((realOddKSum r n).countQueries (honestLinearOracle (concatK A)) : ℝ) ≤
       (32 * (r : ℝ) ^ 2 + 24) * (n : ℝ) ^ ((2 * r + 1 : ℝ) / 2) *
         Real.sqrt (Real.logb 2 ((n : ℝ) + 2)) := by
-  match n with
-  | 0 =>
-    have hnot : ¬ (1 ≤ r ∧ 0 < 0) := by omega
-    simp only [realOddKSum, hnot, ↓reduceDIte, FreeM.countQueries_pure, Nat.cast_zero]
-    rw [Real.zero_rpow (by positivity)]
-    simp only [mul_zero, zero_mul, le_refl]
-  | 1 =>
-    have hq := (realOddKSum_pos_spec hr (by omega : 0 < 1) A).2
-    have h1 : (realOddKSum r 1).countQueries (honestLinearOracle (concatK A)) ≤ 4 * r + 2 := by
-      have hs : oddKSumBlockSize r 1 = 1 := by
-        unfold oddKSumBlockSize
-        simp only [one_pow]
-        exact min_eq_left (le_max_left 1 _)
-      have hc2 : Nat.clog 2 2 = 1 := by decide
-      have hc1 : Nat.clog 2 1 = 0 := by decide
-      have hl1 : Nat.log 2 1 = 0 := by decide
-      unfold gpDiffCount gpGridSize at hq
-      rw [hs] at hq
-      simp only [one_pow, mul_one, Nat.add_sub_cancel, Nat.div_one, Nat.sub_self, mul_zero,
-        zero_add, hc2, hc1, hl1] at hq
-      omega
-    have hsqrt := one_le_sqrt_logb_add_two 1
-    simp only [Nat.cast_one, Real.one_rpow, mul_one] at hsqrt ⊢
-    cast_nlinarith [sq_nonneg ((r : ℝ) - 1)]
-  | n + 2 =>
-    exact oddKSum_real_bound_core hr (by omega) (realOddKSum_pos_spec hr (by omega) A).2
+  by_cases h : 1 ≤ r ∧ 0 < n
+  · obtain ⟨hr, hn⟩ := h
+    match n with
+    | 0 => exact absurd hn (Nat.lt_irrefl 0)
+    | 1 =>
+      have hq := (realOddKSum_pos_spec hr (by omega : 0 < 1) A).2
+      have h1 : (realOddKSum r 1).countQueries (honestLinearOracle (concatK A)) ≤ 4 * r + 2 := by
+        have hs : oddKSumBlockSize r 1 = 1 := by
+          unfold oddKSumBlockSize
+          simp only [one_pow]
+          exact min_eq_left (le_max_left 1 _)
+        have hc2 : Nat.clog 2 2 = 1 := by decide
+        have hc1 : Nat.clog 2 1 = 0 := by decide
+        have hl1 : Nat.log 2 1 = 0 := by decide
+        unfold gpDiffCount gpGridSize at hq
+        rw [hs] at hq
+        simp only [one_pow, mul_one, Nat.add_sub_cancel, Nat.div_one, Nat.sub_self, mul_zero,
+          zero_add, hc2, hc1, hl1] at hq
+        omega
+      have hsqrt := one_le_sqrt_logb_add_two 1
+      simp only [Nat.cast_one, Real.one_rpow, mul_one] at hsqrt ⊢
+      cast_nlinarith [sq_nonneg ((r : ℝ) - 1)]
+    | n + 2 =>
+      exact oddKSum_real_bound_core hr (by omega) (realOddKSum_pos_spec hr (by omega) A).2
+  · have hz : realOddKSum r n = pure false := by
+      unfold realOddKSum
+      rw [dite_eq_right h]
+    rw [hz]
+    simp only [FreeM.countQueries_pure, Nat.cast_zero]
+    positivity
 
 end OddKSum
 

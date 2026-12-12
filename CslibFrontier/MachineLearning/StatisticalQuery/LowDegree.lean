@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.SignApproximation
+public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.MachineLearning.StatisticalQuery.Basic
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
+import CslibFrontier.Foundations.BooleanAnalysis.SignApproximation
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.SuppCases
 
@@ -75,7 +76,7 @@ over a fixed level-wise energy bound.
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.MachineLearning.StatisticalQuery
 
@@ -90,7 +91,7 @@ variable {X κ : Type} [DecidableEq κ]
 
 /-- Ask the queries `Q k` for the indices `k` of the list `ks`, in order, and return the answers as
 a function of the index; the indices not in the list get `0`. -/
-def askAll (Q : κ → Query X) : List κ → OracleComp (spec X) (κ → ℝ)
+@[expose] def askAll (Q : κ → Query X) : List κ → OracleComp (spec X) (κ → ℝ)
   | [] => pure fun _ => 0
   | k :: ks => do
     let a ← OracleComp.query (Q k)
@@ -136,7 +137,7 @@ noncomputable def charQuery (S : Finset ι) : Query (ι → Bool) where
   abs_le_one' x y := by rw [abs_mul, abs_signVal, abs_chi, one_mul]
 
 @[simp] theorem charQuery_apply (S : Finset ι) (x : ι → Bool) (y : Bool) :
-    charQuery S x y = signVal y * chi ℝ S x :=
+    charQuery S x y = signVal y * chi ℝ S x := by
   rfl
 
 section

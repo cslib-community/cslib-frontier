@@ -813,7 +813,7 @@ theorem fits_mkDictParams {U V w n_max base : ℕ}
   dsimp only [space, totalSpace, offGM, offLM, offVal, offQuot, valBits] at hfit_sp
   have hw_fit : Fits w w := Nat.lt_two_pow_self
   have hmax_fit : Fits w (max n_max 1) := max_n_one_lt_two_pow_w hw hnU hU
-  obtain ⟨hbm1, hbm2⟩ := fits_bucketBits_and_mask henv hw hnU hU
+  obtain ⟨hbm1, hbm2⟩ := fits_bucketBits_and_mask henv
   have hslab_fit : Fits w (slabSize n_max) := by fits [slabSize_le_max_n_one n_max]
   obtain ⟨h2s, hdir, htail, hgd, hgp, hgo, hgm⟩ :
       Fits w (2 * slabSize n_max) ∧ Fits w (dirSlabsPerBucket n_max) ∧
@@ -828,7 +828,7 @@ theorem fits_mkDictParams {U V w n_max base : ℕ}
         Nat.pow_zero, Nat.mul_zero, Nat.add_zero]
       exact ⟨fits_const_of_dictEnv henv (by decide), fits_zero w, fits_zero w, h7, h7, h7, h7⟩
     · have hgm {x : ℕ} (hx : x ≤ globalMetaLen n_max) : Fits w x :=
-        fits_of_le_globalMetaLen henv hb_pos hw hnU hU hx
+        fits_of_le_globalMetaLen henv hb_pos hx
       have h2slab : 2 * slabSize n_max ≤ numBuckets n_max * (slabScale n_max) ^ 3 := by
         rw [(slabSize_eq_sq_of_pos hb_pos).1]
         have := Nat.mul_le_mul (numBuckets_pos n_max)
@@ -924,7 +924,7 @@ private theorem exec_extCode {U V w n_max base : ℕ}
     regs_comp_append_paramReg (WordEncoding.encode (α := ℕ)) u.val srcExtD hparam
       (fun i => by fin_cases i; exact hu_reg)
   have hsafe : ExtractQuotGenPre w (dp, u.val) (memoryState frontierReg x) :=
-    ⟨u.isLt.trans hwf.2.2.1, (fits_bucketBits_and_mask henv hwf.1 hwf.2.1 hwf.2.2.1).1⟩
+    ⟨u.isLt.trans hwf.2.2.1, (fits_bucketBits_and_mask henv).1⟩
   obtain ⟨x₁, hex, hm, hout, hframe⟩ :=
     (realizes_extractQuotGen.code_spec frontierReg srcExt tmpExt
       tmpExt_injective srcExt_ne_tmpExt tmpExt_ne_frontier srcExt_ne_frontier).2

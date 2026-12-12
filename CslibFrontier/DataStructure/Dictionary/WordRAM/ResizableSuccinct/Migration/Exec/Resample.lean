@@ -314,7 +314,7 @@ theorem exec_setup_resample_finish
   choose zOf stepsClean hfin_res using hfin_rep
   set μ_u := PMF.uniformOfFintype (QuotHashSeed U N_new)
   obtain ⟨hex_rs', hy_rs_bdd⟩ := execRCodeDist_to_codeExecDist (ofRData_bounded hy_set_b) hex_rs
-    (.of_growFree (isGrowFree_resampleHashCode ..) hex_rs)
+    (Or.inl (isGrowFree_resampleHashCode ..))
   have hex_tail := codeExecDist_seq_of_extractSeed (c₂ := .seq zeroResampleRegsCode finishCleanCode)
     extSeed zOf (fun θ => ((5 + stepsClean θ : ℕ) : ℝ≥0∞)) hex_rs' hmap_unif fun y_rs hy_rs => by
       obtain ⟨hfr_y, hseed_y, hmem_y, hreg_y⟩ := hrs_supp y_rs hy_rs

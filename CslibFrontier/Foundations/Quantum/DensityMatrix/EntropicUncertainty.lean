@@ -19,7 +19,6 @@ import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDomination
 import CslibFrontier.Foundations.Quantum.Naimark
 import Mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Commute
-import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -168,8 +167,8 @@ private theorem relativeEntropyReal_blockDiagonal_unitMat {α : Type*} [Fintype 
         (Matrix.blockDiagonal fun a => unitMat (q a)) =
       ∑ a, p a * (Real.log (p a) - Real.log (q a)) := by
   unfold relativeEntropyReal
-  rw [Matrix.cfc_blockDiagonal Real.log _ (fun a => unitMat_isHermitian (p a)),
-    Matrix.cfc_blockDiagonal Real.log _ (fun a => unitMat_isHermitian (q a))]
+  rw [Cslib.ForMathlib.Matrix.cfc_blockDiagonal Real.log _ (fun a => unitMat_isHermitian (p a)),
+    Cslib.ForMathlib.Matrix.cfc_blockDiagonal Real.log _ (fun a => unitMat_isHermitian (q a))]
   have hsub :
       Matrix.blockDiagonal (fun a => cfc Real.log (unitMat (p a))) -
         Matrix.blockDiagonal (fun a => cfc Real.log (unitMat (q a))) =
@@ -204,7 +203,7 @@ private theorem vonNeumannEntropy_blockDiagonal {ι X : Type*} [Fintype ι] [Dec
     [Fintype X] [DecidableEq X] (A : X → Matrix ι ι ℂ) (hA : ∀ x, (A x).IsHermitian) :
     vonNeumannEntropy (Matrix.blockDiagonal A) = ∑ x, vonNeumannEntropy (A x) := by
   unfold vonNeumannEntropy
-  rw [Matrix.cfc_blockDiagonal Real.log A hA, ← Matrix.blockDiagonal_mul,
+  rw [Cslib.ForMathlib.Matrix.cfc_blockDiagonal Real.log A hA, ← Matrix.blockDiagonal_mul,
     Matrix.trace_blockDiagonal, Complex.re_sum, ← Finset.sum_neg_distrib, Finset.sum_div]
 
 private theorem vonNeumannEntropy_smul_pureState {ι : Type*} [Fintype ι] [DecidableEq ι]

@@ -620,22 +620,20 @@ theorem and_mask_xor_eq_feistelBucket (b u h_q : ℕ) :
 /-- Helper lemma: `Fits w (bucketBits n_max)` and `Fits w (2 ^ bucketBits n_max - 1)` from
 `DictEnvGen`. -/
 theorem fits_bucketBits_and_mask {U V w₀ n_max h_space w base : ℕ}
-    (henv : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base) (hw : 0 < w₀) (hnU : n_max ≤ U)
-    (hU : U < 2 ^ w₀) :
+    (henv : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base) :
     Fits w (bucketBits n_max) ∧ Fits w (2 ^ bucketBits n_max - 1) := by
   have h2b_le : 2 ^ bucketBits n_max ≤ max n_max 1 :=
     (Nat.pow_le_pow_right two_pos (bucketBits_le_totalMicroBits n_max)).trans
       (totalMicroBuckets_le n_max)
   have hfit_2b : Fits w (2 ^ bucketBits n_max) :=
-    fits_of_le_max_n_one henv hw hnU hU h2b_le
+    fits_of_le_max_n_one henv h2b_le
   exact ⟨hfit_2b.of_le (le_of_lt Nat.lt_two_pow_self), hfit_2b.of_le (Nat.sub_le _ _)⟩
 
 private theorem fits_and_mask_xor {U V w₀ n_max h_space w base : ℕ}
-    (henv : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base) (hw : 0 < w₀) (hnU : n_max ≤ U)
-    (hU : U < 2 ^ w₀) (h_q u : ℕ) :
+    (henv : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base) (h_q u : ℕ) :
     Fits w ((h_q &&& (2 ^ bucketBits n_max - 1)) ^^^ (u &&& (2 ^ bucketBits n_max - 1))) := by
   rw [and_mask_xor_eq_feistelBucket]
-  exact (fits_bucketBits_and_mask henv hw hnU hU).2.of_le
+  exact (fits_bucketBits_and_mask henv).2.of_le
     (Nat.le_sub_one_of_lt (feistelBucket_lt (bucketBits n_max) (fun _ => h_q) u))
 
 /-- Input arguments `(base, key, hashVal)` for Feistel-dispatched query and delete preparation. -/
@@ -768,7 +766,7 @@ theorem realizes_queryWithHashGen :
     simpDictParamsWith [queryWithHashGenPre_mk, QueryWithHashPre,
       searchMicroChainGenPre_mk, SearchMicroChainPre, queryBodyGenProg_mk]
   )
-  · exact fits_and_mask_xor h.2.2.2.1 hw hnU hU d.hashVal d.key
+  · exact fits_and_mask_xor h.2.2.2.1 d.hashVal d.key
   · exact h.2.2.2
 
 section
@@ -850,7 +848,7 @@ theorem realizes_insertWithHashGen :
     simpDictParamsWith [insertWithHashGenPre_mk, InsertWithHashPre,
       insertBodyGenPre_mk, InsertBodyPre, SearchMicroChainPre, insertBodyGenProg_mk]
   )
-  · exact fits_and_mask_xor h.2.2.2.1.1 hw hnU hU d.hashVal d.key
+  · exact fits_and_mask_xor h.2.2.2.1.1 d.hashVal d.key
   · exact h.2.2.2
 
 section
@@ -908,7 +906,7 @@ theorem realizes_deletePrepWithHashGen :
     simpDictParamsWith [queryWithHashGenPre_mk, QueryWithHashPre,
       searchMicroChainGenPre_mk, SearchMicroChainPre, deletePrepGenProg_mk]
   )
-  · exact fits_and_mask_xor h.2.2.2.1 hw hnU hU d.hashVal d.key
+  · exact fits_and_mask_xor h.2.2.2.1 d.hashVal d.key
   · exact h.2.2.2
 
 section
@@ -1006,7 +1004,7 @@ theorem realizes_deleteFinishWithHashGen :
     simpDictParamsWith [deleteFinishWithHashGenPre_mk, DeleteFinishWithHashPre,
       deleteFinishGenPre_mk, DeleteFinishPre, DeleteFoundPre, deleteFinishGenProg_mk]
   )
-  · exact fits_and_mask_xor h.2.2.2.1 hw hnU hU d.hashVal d.key
+  · exact fits_and_mask_xor h.2.2.2.1 d.hashVal d.key
   · exact h.2.2.2
 
 section

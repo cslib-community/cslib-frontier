@@ -17,8 +17,9 @@ import Mathlib.MeasureTheory.VectorMeasure.Variation.Basic
 
 ## Main results
 
-* `MeasureTheory.etvDist_map_le`: a measurable map contracts extended total variation.
-* `MeasureTheory.tvDist_map_le`: the corresponding real-valued inequality.
+* `Cslib.ForMathlib.MeasureTheory.etvDist_map_le`: a measurable map contracts extended total
+  variation.
+* `Cslib.ForMathlib.MeasureTheory.tvDist_map_le`: the corresponding real-valued inequality.
 
 The finite measures may have different total masses. The existing full-L1 convention is
 preserved: the distance between probability measures lies in `[0, 2]`.
@@ -31,7 +32,9 @@ existing signed-measure definition of total variation. No new distance is define
 
 public section
 
-namespace MeasureTheory
+open MeasureTheory
+
+namespace Cslib.ForMathlib.MeasureTheory
 
 variable {X Y : Type*} [MeasurableSpace X] [MeasurableSpace Y]
 variable (μ ν : Measure X) [IsFiniteMeasure μ] [IsFiniteMeasure ν]
@@ -57,4 +60,4 @@ theorem tvDist_map_le {f : X → Y} (hf : Measurable f) :
     tvDist (μ.map f) (ν.map f) ≤ tvDist μ ν :=
   ENNReal.toReal_mono (etvDist_ne_top μ ν) (etvDist_map_le μ ν hf)
 
-end MeasureTheory
+end Cslib.ForMathlib.MeasureTheory

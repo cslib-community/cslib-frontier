@@ -29,9 +29,11 @@ Plain-import (`public import`, no `import all`) tests exercising
 4. Saturation-regime (`hcase3`) witness at `n = testN` exercising the high-load branch of
    `sum_cubbySpillover_le_zone2Slots` and attaining exact total-spillover equality
    `∑ f, ∑ cl, (loadC f cl - cubbySize testN) = zone2Slots testN > 0`.
-5. Concrete large-regime tail bounds instantiating `toOuterMeasure_not_facConc_le` and
-   `toOuterMeasure_facConc_and_not_cubbyConc_le` (the joint event `FacConc ∧ ¬ CubbyConc`) on the
-   concrete 2-key set `{0, 1}`.
+5. Concrete large-regime tail bounds instantiating `toOuterMeasure_not_facConc_le` (on a
+   `(deltaFac testN + 2)`-key facility collision set) and
+   `toOuterMeasure_facConc_and_not_cubbyConc_le` (the joint event `FacConc ∧ ¬ CubbyConc` on a
+   `(deltaCub testN + 2)`-key cubby collision set), certifying via `zeroTheta` that both tail
+   events have strictly positive measure and upper bound strictly below `1`.
 -/
 
 public section
@@ -60,13 +62,19 @@ open scoped BigOperators ENNReal
 @[expose] def zeroTheta : KickSeedPrefix 0 testU testN 32 :=
   fun _ => zeroSeed
 
-/-- The concrete universe `testU` contains at least two keys (`0` and `1`). -/
-theorem one_lt_testU : 1 < testU := by
+private theorem two_le_testN : 2 ≤ testN := by
   have hbm := le_bMinKick 0
-  have h2 : 2 ≤ testN := (by decide : 2 ≤ 2 ^ 1).trans
+  exact (by decide : 2 ≤ 2 ^ 1).trans
     (Nat.pow_le_pow_right two_pos (by omega : 1 ≤ bMinKick 0))
+
+private theorem testN_lt_testU : testN < testU := by
+  have h2 := two_le_testN
   unfold testU
   omega
+
+/-- The concrete universe `testU` contains at least two keys (`0` and `1`). -/
+theorem one_lt_testU : 1 < testU :=
+  (Nat.one_lt_two.trans_le two_le_testN).trans testN_lt_testU
 
 /-- At `testN = kickThreshold 0`, every facility allocates at least one Zone-1 cubby. -/
 theorem cubbiesPerFac_testN_pos : 0 < cubbiesPerFac testN :=
@@ -77,8 +85,7 @@ private theorem slabScale_pow6_le_deltaFac_testN :
   have hFL12 := numFac_mul_scale_pow12_le (c := 0) (n_max := testN) le_rfl
   have hF_pos : 0 < SuccinctWhp.numBucketsWhp testN := Nat.two_pow_pos _
   have hL_pos : 0 < slabScale testN := slabScale_pos testN
-  have hL : 26224640 ≤ slabScale testN :=
-    (log_ge_of_kickThreshold (c := 0) le_rfl).trans (SuccinctWhp.log_le_scaleWhp testN)
+  have hL := le_slabScale_of_kickThreshold (c := 0) (n_max := testN) le_rfl
   have h8 : 8 ≤ (slabScale testN) ^ 4 :=
     (by omega : 8 ≤ slabScale testN).trans (Nat.le_self_pow (by decide) _)
   unfold deltaFac
@@ -90,6 +97,9 @@ private theorem slabScale_pow6_le_deltaFac_testN :
     _ = SuccinctWhp.numBucketsWhp testN * (slabScale testN) ^ 12 := by ring
     _ ≤ testN := hFL12
 
+private theorem one_le_deltaFac_testN : 1 ≤ deltaFac testN :=
+  (Nat.one_le_pow 6 _ (slabScale_pos testN)).trans slabScale_pow6_le_deltaFac_testN
+
 private theorem four_mul_deltaFac_testN_le :
     4 * deltaFac testN ≤ testN / SuccinctWhp.numBucketsWhp testN := by
   have hF_pos : 0 < SuccinctWhp.numBucketsWhp testN := Nat.two_pow_pos _
@@ -97,6 +107,88 @@ private theorem four_mul_deltaFac_testN_le :
       testN := Nat.mul_div_le testN _
   have hL2 : 1 ≤ (slabScale testN) ^ 2 := one_le_pow₀ (slabScale_pos testN)
   exact (Nat.le_div_iff_mul_le hF_pos).mpr (by nlinarith)
+
+private theorem deltaFac_add_two_mul_le_testN :
+    (deltaFac testN + 2) * SuccinctWhp.numBucketsWhp testN ≤ testN := by
+  have hδ := one_le_deltaFac_testN
+  calc (deltaFac testN + 2) * SuccinctWhp.numBucketsWhp testN
+      ≤ (4 * deltaFac testN) * SuccinctWhp.numBucketsWhp testN :=
+        Nat.mul_le_mul_right _ (by omega)
+    _ ≤ (testN / SuccinctWhp.numBucketsWhp testN) * SuccinctWhp.numBucketsWhp testN :=
+        Nat.mul_le_mul_right _ four_mul_deltaFac_testN_le
+    _ ≤ testN := Nat.div_mul_le_self _ _
+
+private theorem deltaCub_add_two_le_half :
+    deltaCub testN + 2 ≤ (slabScale testN) ^ 6 / 2 := by
+  have hL := le_slabScale_of_kickThreshold (c := 0) (n_max := testN) le_rfl
+  have h4_ge : 64 ≤ (slabScale testN) ^ 4 :=
+    (by omega : 64 ≤ slabScale testN).trans (Nat.le_self_pow (by decide) _)
+  have h2_le : 2 ≤ (slabScale testN) ^ 2 :=
+    (by omega : 2 ≤ slabScale testN).trans (Nat.le_self_pow (by decide) _)
+  have h4_mul : (slabScale testN) ^ 4 * 2 ≤ (slabScale testN) ^ 6 := by
+    calc (slabScale testN) ^ 4 * 2 ≤ (slabScale testN) ^ 4 * (slabScale testN) ^ 2 :=
+          Nat.mul_le_mul_left _ h2_le
+      _ = (slabScale testN) ^ 6 := by ring
+  unfold deltaCub
+  omega
+
+private theorem ten_mul_logLog_add_two_le_bWhp :
+    10 * Dynamic.logLogFactor testN + 2 ≤ SuccinctWhp.bWhp testN := by
+  have h640 := bCharWhp_ge_mul_ell (c := 0) (n_max := testN) le_rfl
+  have hlogN : Nat.log 2 testN = bMinKick 0 := by
+    unfold testN kickThreshold
+    exact Nat.log_pow Nat.one_lt_two (bMinKick 0)
+  have h1 := Dynamic.one_le_logLogFactor testN
+  unfold SuccinctWhp.bWhp SuccinctWhp.bCharWhp at *
+  omega
+
+private theorem deltaFac_add_two_lt_numBuckets :
+    deltaFac testN + 2 < SuccinctWhp.numBucketsWhp testN := by
+  have hlt := Nat.lt_pow_succ_log_self Nat.one_lt_two testN
+  rw [Nat.pow_succ, Nat.mul_comm _ 2,
+    ← numFac_mul_scale_pow12_eq (c := 0) (n_max := testN) le_rfl, ← mul_assoc] at hlt
+  have hpos : 0 < SuccinctWhp.numBucketsWhp testN * (slabScale testN) ^ 2 :=
+    Nat.mul_pos (Nat.two_pow_pos _) (pow_pos (slabScale_pos testN) 2)
+  have hdiv : deltaFac testN * (SuccinctWhp.numBucketsWhp testN * (8 * (slabScale testN) ^ 2)) ≤
+      testN := Nat.div_mul_le_self _ _
+  have h4δ_lt : 4 * deltaFac testN < (slabScale testN) ^ 10 := by
+    nlinarith
+  have hexp : Dynamic.logLogFactor testN * 10 ≤ SuccinctWhp.bWhp testN := by
+    have := ten_mul_logLog_add_two_le_bWhp
+    omega
+  have hpow : (slabScale testN) ^ 10 ≤ SuccinctWhp.numBucketsWhp testN := by
+    calc (slabScale testN) ^ 10 = 2 ^ (Dynamic.logLogFactor testN * 10) := (Nat.pow_mul _ _ _).symm
+      _ ≤ 2 ^ SuccinctWhp.bWhp testN := Nat.pow_le_pow_right two_pos hexp
+  have hδ := one_le_deltaFac_testN
+  omega
+
+/-- Every facility-collision index `k < deltaFac testN + 2` yields a universe key
+`k * SuccinctWhp.numBucketsWhp testN < testU`. -/
+theorem mul_numFac_lt_testU {k : ℕ} (hk : k < deltaFac testN + 2) :
+    k * SuccinctWhp.numBucketsWhp testN < testU := by
+  calc k * SuccinctWhp.numBucketsWhp testN
+      < (deltaFac testN + 2) * SuccinctWhp.numBucketsWhp testN :=
+        Nat.mul_lt_mul_of_pos_right hk (Nat.two_pow_pos _)
+    _ ≤ testN := deltaFac_add_two_mul_le_testN
+    _ < testU := testN_lt_testU
+
+/-- Every cubby-collision index `k < deltaCub testN + 2` yields a universe key
+`k * (SuccinctWhp.numBucketsWhp testN * cubbySize testN) < testU`. -/
+theorem mul_numFac_cubbySize_lt_testU {k : ℕ} (hk : k < deltaCub testN + 2) :
+    k * (SuccinctWhp.numBucketsWhp testN * cubbySize testN) < testU := by
+  have hdc_le_K : deltaCub testN + 2 ≤ cubbySize testN := by
+    rw [cubbySize_eq_slabScale_pow]
+    exact deltaCub_add_two_le_half.trans (Nat.div_le_self _ _)
+  calc k * (SuccinctWhp.numBucketsWhp testN * cubbySize testN)
+      < (deltaCub testN + 2) * (SuccinctWhp.numBucketsWhp testN * cubbySize testN) :=
+        Nat.mul_lt_mul_of_pos_right hk (Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _))
+    _ ≤ cubbySize testN * (SuccinctWhp.numBucketsWhp testN * cubbySize testN) :=
+        Nat.mul_le_mul_right _ hdc_le_K
+    _ = SuccinctWhp.numBucketsWhp testN * (slabScale testN) ^ 12 := by
+        rw [cubbySize_eq_slabScale_pow]
+        ring
+    _ ≤ testN := numFac_mul_scale_pow12_le (c := 0) (n_max := testN) le_rfl
+    _ < testU := testN_lt_testU
 
 /-- Non-vacuity and restrictiveness of `FacConc` and `CubbyConc`: balanced loads satisfy both
 predicates while overloaded functions falsify them. -/
@@ -172,6 +264,60 @@ private theorem evalFacSeed_zeroTheta (xWord : ℕ) :
           (Nat.pow_le_pow_right two_pos (not_lt.mp hk)))
   · rfl
 
+private theorem evalSingleSeed_zeroTheta (idx : Fin 32) (salt xWord sOut : ℕ) :
+    evalSingleSeed 0 testU testN idx zeroTheta salt xWord sOut = 0 := by
+  unfold evalSingleSeed
+  dsimp only [zeroTheta]
+  rw [evalSalted_zeroSeed, Nat.zero_and]
+
+private theorem encodeKey_fac_zeroTheta_of_dvd {u : Fin testU}
+    (hdvd : SuccinctWhp.numBucketsWhp testN ∣ u.val) :
+    (encodeKey 0 testU testN zeroTheta u).fac = 0 := by
+  obtain ⟨q, hq⟩ := hdvd
+  unfold encodeKey
+  dsimp only
+  rw [evalFacSeed_zeroTheta, Nat.xor_zero, Nat.and_two_pow_sub_one_eq_mod, hq,
+    show SuccinctWhp.numBucketsWhp testN = 2 ^ SuccinctWhp.bWhp testN from rfl,
+    Nat.mul_mod_right]
+
+private theorem encodeKey_cLocal_zeroTheta_of_dvd {u : Fin testU}
+    (hdvd : SuccinctWhp.numBucketsWhp testN * cubbySize testN ∣ u.val) :
+    (encodeKey 0 testU testN zeroTheta u).cLocal = 0 := by
+  obtain ⟨q, hq⟩ := hdvd
+  unfold encodeKey
+  dsimp only
+  have hrest : u.val >>> SuccinctWhp.bWhp testN = cubbySize testN * q := by
+    rw [hq, Nat.shiftRight_eq_div_pow,
+      show SuccinctWhp.numBucketsWhp testN = 2 ^ SuccinctWhp.bWhp testN from rfl,
+      Nat.mul_assoc, Nat.mul_div_cancel_left _ (Nat.two_pow_pos _)]
+  have hcub0 : (cubbySize testN * q) &&& (cubbySize testN - 1) = 0 := by
+    rw [show cubbySize testN = 2 ^ cubbyExp testN from rfl,
+      Nat.and_two_pow_sub_one_eq_mod, Nat.mul_mod_right]
+  rw [hrest, hcub0, evalSingleSeed_zeroTheta, Nat.zero_mod, Nat.zero_add, Nat.zero_mod]
+
+private theorem card_attach_image_mul {n m : ℕ} (hm : 0 < m)
+    (f : {x : ℕ // x ∈ Finset.range n} → Fin testU) (hf : ∀ k, (f k).val = k.val * m) :
+    #((Finset.range n).attach.image f) = n := by
+  rw [Finset.card_image_of_injective _ fun a b hab => by
+    have hv := congrArg Fin.val hab
+    rw [hf a, hf b] at hv
+    exact Subtype.ext (Nat.mul_right_cancel hm hv),
+    Finset.card_attach, Finset.card_range]
+
+private theorem facLoad_zeroTheta_eq_card {S : Finset (Fin testU)}
+    (hfac : ∀ u ∈ S, (encodeKey 0 testU testN zeroTheta u).fac = 0) :
+    facLoad 0 testU testN zeroTheta S ⟨0, Nat.two_pow_pos _⟩ = #S := by
+  unfold facLoad
+  rw [Finset.filter_true_of_mem fun u hu => hfac u hu]
+
+private theorem pos_toOuterMeasure_of_zeroTheta_mem
+    {E : Set (KickSeedPrefix 0 testU testN 32)} (hmem : zeroTheta ∈ E) :
+    0 < (PMF.uniformOfFintype (KickSeedPrefix 0 testU testN 32)).toOuterMeasure E := by
+  rw [PMF.toOuterMeasure_apply_fintype]
+  refine lt_of_lt_of_le ?_
+    (Finset.single_le_sum (fun _ _ => by positivity) (Finset.mem_univ zeroTheta))
+  simp [hmem, PMF.uniformOfFintype_apply, ENNReal.inv_pos]
+
 /-- Concrete evaluations of `facLoad`, `cubbyLoad`, `sum_facLoad`, and `sum_cubbyLoad` on `{0, 1}`
 under `zeroTheta`. -/
 theorem test_facLoad_and_cubbyLoad_concrete :
@@ -190,27 +336,17 @@ theorem test_facLoad_and_cubbyLoad_concrete :
     dsimp only [u0, u1] at hv
     omega
   have hb_pos : 1 ≤ SuccinctWhp.bWhp testN := by
-    have h640 := bCharWhp_ge_mul_ell (c := 0) (n_max := testN) le_rfl
-    have hbm := le_bMinKick 0
-    have hlogN : Nat.log 2 testN = bMinKick 0 := by
-      unfold testN kickThreshold
-      exact Nat.log_pow Nat.one_lt_two (bMinKick 0)
-    unfold SuccinctWhp.bWhp SuccinctWhp.bCharWhp at *
+    have := ten_mul_logLog_add_two_le_bWhp
     omega
-  have hfac0 : (encodeKey 0 testU testN zeroTheta u0).fac = 0 := by
-    unfold encodeKey
-    dsimp only [u0]
-    rw [evalFacSeed_zeroTheta, Nat.zero_and, Nat.xor_zero]
+  have hfac0 : (encodeKey 0 testU testN zeroTheta u0).fac = 0 :=
+    encodeKey_fac_zeroTheta_of_dvd (Nat.dvd_zero _)
   have hfac1 : (encodeKey 0 testU testN zeroTheta u1).fac = 1 := by
     unfold encodeKey
     dsimp only [u1]
     rw [evalFacSeed_zeroTheta, Nat.xor_zero, Nat.and_two_pow_sub_one_eq_mod,
       Nat.mod_eq_of_lt ((by decide : 1 < 2 ^ 1).trans_le (Nat.pow_le_pow_right two_pos hb_pos))]
-  have hcl0 : (encodeKey 0 testU testN zeroTheta u0).cLocal = 0 := by
-    unfold encodeKey evalSingleSeed
-    dsimp only [u0, zeroTheta]
-    rw [evalSalted_zeroSeed, Nat.zero_and, Nat.zero_mod, Nat.zero_shiftRight, Nat.zero_and,
-      Nat.add_zero, Nat.zero_mod]
+  have hcl0 : (encodeKey 0 testU testN zeroTheta u0).cLocal = 0 :=
+    encodeKey_cLocal_zeroTheta_of_dvd (Nat.dvd_zero _)
   have hcardS : #S = 2 := Finset.card_pair hne
   have hfacLoad0 : facLoad 0 testU testN zeroTheta S f0 = 1 := by
     unfold facLoad
@@ -370,38 +506,83 @@ theorem test_sum_cubbySpillover_high_load_witness :
   exact ⟨hcase3, hz2_pos, hspill_eq, hspill_tot, hspill_fac⟩
 
 /-- Concrete large-regime non-vacuity and nontrivial-bound checks for
-`toOuterMeasure_not_facConc_le` and `toOuterMeasure_facConc_and_not_cubbyConc_le` (the joint event
-`FacConc ∧ ¬ CubbyConc`) on `{0, 1}`, verifying that the shared upper bound is strictly below `1`.
--/
+`toOuterMeasure_not_facConc_le` (on a `(deltaFac testN + 2)`-key single-facility collision set)
+and `toOuterMeasure_facConc_and_not_cubbyConc_le` (the joint event `FacConc ∧ ¬ CubbyConc` on a
+`(deltaCub testN + 2)`-key single-cubby collision set), certifying via `zeroTheta` that both
+failure events have strictly positive probability and shared upper bound strictly below `1`. -/
 theorem test_tail_bounds_concrete :
-    let u0 : Fin testU := ⟨0, lt_trans Nat.zero_lt_one one_lt_testU⟩
-    let u1 : Fin testU := ⟨1, one_lt_testU⟩
-    let S : Finset (Fin testU) := {u0, u1}
+    let F := SuccinctWhp.numBucketsWhp testN
+    let K := cubbySize testN
+    let S_fac : Finset (Fin testU) := (Finset.range (deltaFac testN + 2)).attach.image
+      fun k => ⟨k.val * F, mul_numFac_lt_testU (Finset.mem_range.mp k.property)⟩
+    let S_cub : Finset (Fin testU) := (Finset.range (deltaCub testN + 2)).attach.image
+      fun k => ⟨k.val * (F * K), mul_numFac_cubbySize_lt_testU (Finset.mem_range.mp k.property)⟩
+    0 < (PMF.uniformOfFintype (KickSeedPrefix 0 testU testN 32)).toOuterMeasure
+      {θ | ¬ FacConc testN #S_fac (facLoad 0 testU testN θ S_fac)} ∧
     (PMF.uniformOfFintype (KickSeedPrefix 0 testU testN 32)).toOuterMeasure
-      {θ | ¬ FacConc testN #S (facLoad 0 testU testN θ S)} ≤
+      {θ | ¬ FacConc testN #S_fac (facLoad 0 testU testN θ S_fac)} ≤
       1 / (64 * (testN : ℝ≥0∞) ^ (SuccinctWhp.cEff 0 + 3)) ∧
+    0 < (PMF.uniformOfFintype (KickSeedPrefix 0 testU testN 32)).toOuterMeasure
+      {θ | FacConc testN #S_cub (facLoad 0 testU testN θ S_cub) ∧
+        ¬ CubbyConc testN (facLoad 0 testU testN θ S_cub) (cubbyLoad 0 testU testN θ S_cub)} ∧
     (PMF.uniformOfFintype (KickSeedPrefix 0 testU testN 32)).toOuterMeasure
-      {θ | FacConc testN #S (facLoad 0 testU testN θ S) ∧
-        ¬ CubbyConc testN (facLoad 0 testU testN θ S) (cubbyLoad 0 testU testN θ S)} ≤
+      {θ | FacConc testN #S_cub (facLoad 0 testU testN θ S_cub) ∧
+        ¬ CubbyConc testN (facLoad 0 testU testN θ S_cub) (cubbyLoad 0 testU testN θ S_cub)} ≤
       1 / (64 * (testN : ℝ≥0∞) ^ (SuccinctWhp.cEff 0 + 3)) ∧
     1 / (64 * (testN : ℝ≥0∞) ^ (SuccinctWhp.cEff 0 + 3)) < 1 := by
-  intro u0 u1 S
-  have hbm := le_bMinKick 0
-  have h2 : 2 ≤ testN := (by decide : 2 ≤ 2 ^ 1).trans
-    (Nat.pow_le_pow_right two_pos (by omega : 1 ≤ bMinKick 0))
-  have hS : #S ≤ testN := by
-    have hcard : #S ≤ 2 := Finset.card_le_two
+  intro F K S_fac S_cub
+  have hF_pos : 0 < F := Nat.two_pow_pos _
+  have hSfac_card : #S_fac = deltaFac testN + 2 :=
+    card_attach_image_mul hF_pos _ fun _ => rfl
+  have hSfac_le : #S_fac ≤ testN :=
+    hSfac_card ▸ (Nat.le_mul_of_pos_right _ hF_pos).trans deltaFac_add_two_mul_le_testN
+  have hScub_card : #S_cub = deltaCub testN + 2 :=
+    card_attach_image_mul (Nat.mul_pos hF_pos (Nat.two_pow_pos _)) _ fun _ => rfl
+  have hScub_le_df : #S_cub ≤ deltaFac testN :=
+    hScub_card ▸ deltaCub_add_two_le_half.trans
+      ((Nat.div_le_self _ _).trans slabScale_pow6_le_deltaFac_testN)
+  have hScub_le : #S_cub ≤ testN := by
+    omega
+  have hmem_fac : zeroTheta ∈ {θ | ¬ FacConc testN #S_fac (facLoad 0 testU testN θ S_fac)} := by
+    intro hconc
+    have hload0 := facLoad_zeroTheta_eq_card (S := S_fac) fun u hu => by
+      obtain ⟨k, _, rfl⟩ := Finset.mem_image.mp hu
+      exact encodeKey_fac_zeroTheta_of_dvd (Nat.dvd_mul_left F k.val)
+    have hup := (hconc ⟨0, hF_pos⟩).1
+    rw [hload0, Nat.div_eq_of_lt (hSfac_card.symm ▸ deltaFac_add_two_lt_numBuckets),
+      zero_add, hSfac_card] at hup
+    omega
+  have hmem_cub : zeroTheta ∈ {θ | FacConc testN #S_cub (facLoad 0 testU testN θ S_cub) ∧
+      ¬ CubbyConc testN (facLoad 0 testU testN θ S_cub) (cubbyLoad 0 testU testN θ S_cub)} := by
+    have hzero_coords : ∀ u ∈ S_cub, (encodeKey 0 testU testN zeroTheta u).fac = 0 ∧
+        (encodeKey 0 testU testN zeroTheta u).cLocal = 0 := by
+      intro u hu
+      obtain ⟨k, _, rfl⟩ := Finset.mem_image.mp hu
+      exact ⟨encodeKey_fac_zeroTheta_of_dvd ⟨k.val * K, by ring⟩,
+        encodeKey_cLocal_zeroTheta_of_dvd (Nat.dvd_mul_left (F * K) k.val)⟩
+    refine ⟨fun f => ?_, fun hcub => ?_⟩
+    · have hdf {x : ℕ} : #S_cub ≤ x + deltaFac testN + 1 :=
+        hScub_le_df.trans ((Nat.le_add_left _ x).trans (Nat.le_succ _))
+      exact ⟨(Finset.card_filter_le _ _).trans hdf, (Nat.div_le_self _ _).trans hdf⟩
+    let cl0 : Fin (cubbiesPerFac testN) := ⟨0, cubbiesPerFac_testN_pos⟩
+    have hfac0 := facLoad_zeroTheta_eq_card fun u hu => (hzero_coords u hu).1
+    have hcub0 : cubbyLoad 0 testU testN zeroTheta S_cub ⟨0, hF_pos⟩ cl0 = #S_cub := by
+      unfold cubbyLoad
+      rw [Finset.filter_true_of_mem hzero_coords]
+    have hcub_lt_cf : #S_cub < cubbiesPerFac testN := hScub_card ▸
+      lt_of_le_of_lt deltaCub_add_two_le_half
+        (cubbiesPerFac_bounds (c := 0) (n_max := testN) le_rfl)
+    have hup := (hcub ⟨0, hF_pos⟩ cl0).1
+    rw [hcub0, hfac0, Nat.div_eq_of_lt hcub_lt_cf, zero_add, hScub_card] at hup
     omega
   have hlt1 : 1 / (64 * (testN : ℝ≥0∞) ^ (SuccinctWhp.cEff 0 + 3)) < 1 := by
-    have hden_gt : (1 : ℝ≥0∞) < 64 * (testN : ℝ≥0∞) ^ (SuccinctWhp.cEff 0 + 3) := by
-      have h1 : 1 < 64 * testN ^ (SuccinctWhp.cEff 0 + 3) := by
-        have hp : 1 ≤ testN ^ (SuccinctWhp.cEff 0 + 3) := one_le_pow₀ (by omega)
-        omega
-      exact_mod_cast h1
+    have := one_le_pow₀ (n := SuccinctWhp.cEff 0 + 3) ((by omega : 1 ≤ 2).trans two_le_testN)
     rw [one_div, ENNReal.inv_lt_one]
-    exact hden_gt
-  exact ⟨toOuterMeasure_not_facConc_le (c := 0) le_rfl S hS,
-    toOuterMeasure_facConc_and_not_cubbyConc_le (c := 0) le_rfl S hS, hlt1⟩
+    exact_mod_cast (by omega : 1 < 64 * testN ^ (SuccinctWhp.cEff 0 + 3))
+  exact ⟨pos_toOuterMeasure_of_zeroTheta_mem hmem_fac,
+    toOuterMeasure_not_facConc_le (c := 0) le_rfl S_fac hSfac_le,
+    pos_toOuterMeasure_of_zeroTheta_mem hmem_cub,
+    toOuterMeasure_facConc_and_not_cubbyConc_le (c := 0) le_rfl S_cub hScub_le, hlt1⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.KickTreeSeedConc
 
