@@ -124,6 +124,14 @@ example (f : ι → PMF α) (s t : Finset ι) (a : α) (x : ℝ≥0∞) (hx : x 
       x.toNNReal := by
   ennreal_to_nnreal using h
 
+-- A local `Membership` instance on `Finset` must not break `Finset.sum` or `Finset.prod` proofs.
+example [Membership Nat (Finset Nat)] (s : Finset Nat) (f : Nat → PMF Bool)
+    (hsum : ∑ i ∈ s, (f i true).toNNReal ≤ 1)
+    (hprod : (@Finset.prod Nat ℝ≥0∞ _ s (fun i => f i true)).toNNReal ≤ 1) :
+    @Finset.sum Nat ℝ≥0∞ ENNReal.instAddCommMonoid s (fun i => f i true) ≤ 1 ∧
+      @Finset.prod Nat ℝ≥0∞ _ s (fun i => f i true) ≤ 1 :=
+  ⟨by ennreal_to_nnreal; exact hsum, by ennreal_to_nnreal; exact hprod⟩
+
 end CslibFrontierTests.ENNRealToNNReal
 end Section_ENNRealToNNReal
 

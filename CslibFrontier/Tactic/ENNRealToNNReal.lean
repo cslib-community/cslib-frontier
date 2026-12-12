@@ -413,26 +413,14 @@ private partial def proveNeTopFastCore? (e : Expr) : FastM (Option Expr) := do
           (mkConst ``ENNReal.instPartialOrder) (mkConst ``ENNReal.instOrderTop) e b hb hle)
   | Finset.sum ι β inst s f =>
     if (← isENNReal β) && (← isCanonInst inst ennrealAddCommMonoidInst) then
-      if let .const _ (u :: _) := e.getAppFn.cleanupAnnotations then
-        let f := f.cleanupAnnotations
-        let res ← withLocalDeclD `i ι fun i => do
-          let memTy ← mkAppM ``Membership.mem #[s, i]
-          withLocalDeclD `hi memTy fun hi => do
-            let some hfi ← proveNeTopFast? (f.beta #[i]) | return none
-            let hfun ← mkLambdaFVars #[i, hi] hfi
-            return some (mkApp4 (mkConst ``ENNReal.Finiteness.sum_ne_top [u]) ι s f hfun)
-        if res.isSome then return res
+      if let .const _ (u :: _) := e.getAppFn'.cleanupAnnotations then
+        if let some res ← proveFinsetBigOpNeTop? ``ENNReal.Finiteness.sum_ne_top u ι s f then
+          return some res
   | Finset.prod ι β inst s f =>
     if (← isENNReal β) && (← isCanonInst inst ennrealCommMonoidInst) then
-      if let .const _ (u :: _) := e.getAppFn.cleanupAnnotations then
-        let f := f.cleanupAnnotations
-        let res ← withLocalDeclD `i ι fun i => do
-          let memTy ← mkAppM ``Membership.mem #[s, i]
-          withLocalDeclD `hi memTy fun hi => do
-            let some hfi ← proveNeTopFast? (f.beta #[i]) | return none
-            let hfun ← mkLambdaFVars #[i, hi] hfi
-            return some (mkApp4 (mkConst ``ENNReal.prod_ne_top [u]) ι s f hfun)
-        if res.isSome then return res
+      if let .const _ (u :: _) := e.getAppFn'.cleanupAnnotations then
+        if let some res ← proveFinsetBigOpNeTop? ``ENNReal.prod_ne_top u ι s f then
+          return some res
   | _ => pure ()
   -- Check local context for `e ≠ ⊤` or `e < _`
   for decl in ← getLCtx do
@@ -450,6 +438,21 @@ private partial def proveNeTopFastCore? (e : Expr) : FastM (Option Expr) := do
             (mkConst ``ENNReal.instOrderTop) a b decl.toExpr)
     | _ => pure ()
   return none
+
+/-- Proves `∑ i ∈ s, f i ≠ ⊤` or `∏ i ∈ s, f i ≠ ⊤` via `lemmaName` using the canonical
+`Finset` membership instance (never synthesizing a local `Membership` instance). -/
+private partial def proveFinsetBigOpNeTop? (lemmaName : Name) (u : Level) (ι s f : Expr) :
+    FastM (Option Expr) := do
+  let f := f.cleanupAnnotations
+  let finsetι := mkApp (mkConst ``Finset [u]) ι
+  let memInst := mkApp3 (mkConst ``SetLike.instMembership [u, u])
+    finsetι ι (mkApp (mkConst ``Finset.instSetLike [u]) ι)
+  withLocalDeclD `i ι fun i => do
+    let memTy := mkApp5 (mkConst ``Membership.mem [u, u]) ι finsetι memInst s i
+    withLocalDeclD `hi memTy fun hi => do
+      let some hfi ← proveNeTopFast? (f.beta #[i]) | return none
+      let hfun ← mkLambdaFVars #[i, hi] hfi
+      return some (mkApp4 (mkConst lemmaName [u]) ι s f hfun)
 end
 
 /-- Runs `proveNeTopFast?` with root-LCtx-safe DAG memoization, validating the resulting proof
