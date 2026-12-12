@@ -212,14 +212,15 @@ theorem abs_detectorBucketRankPrefix_sub_lt (B : HierarchyBase HP) (p : Estimato
     let sources : Finset (ZMod P) := {x | v.scoreFrame.X (copyBase P HP) σ x}
     (∀ t ≤ T, ∀ bucket, 0 < bucket → bucket ≤ 2 ^ t →
       count t bucket = min HP.J #{x ∈ sources | scoreWord (read x) t = bucket}) →
-    (∀ x, (streamVal fun t => (read x t).val) = score x) →
+    (∀ x ∈ sources, (streamVal fun t => (read x t).val) = score x) →
     |streamPrefix (fun t => (scoreBucketRankDigit count HP.J t).val) T -
       v.line (rowEst p B R M) (R M).vec (v.weights (R M).vec) q σ y| < 2 / (2 : ℝ) ^ T := by
   intro score sources hcount hread
   rw [VecTask.line, hkind]
-  have h := abs_scoreBucketRankPrefix_sub_lt sources read HP.J_pos count T hcount
-    (fun x _ => (hread x).trans_le (rowEst_score_mem p B R M i v σ x y).2)
-  simpa only [hread] using h
+  change |_ - kthLargest HP.J sources score| < _
+  rw [← kthLargest_congr (k := HP.J) hread]
+  exact abs_scoreBucketRankPrefix_sub_lt sources read HP.J_pos count T hcount
+    (fun x hx => (hread x hx).trans_le (rowEst_score_mem p B R M i v σ x y).2)
 
 open Classical in
 /-- The tour of the detector's score column gives the detector line when its eligible starts

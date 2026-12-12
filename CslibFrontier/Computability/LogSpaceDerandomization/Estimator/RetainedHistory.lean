@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ColumnGateDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorDigits
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DetectorLineDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RetainedScoreProc
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputDigits
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputStack
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
 
 /-!
@@ -27,7 +28,7 @@ public section
 namespace Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal
 
 open Cslib Cslib.Complexity Cslib.Probability Cslib.RowCompression NormalizedMoments
-open Turing.MultiTapeTM Matrix.FourthRootHierarchyParams
+open Turing.MultiTapeTM Matrix.FourthRootHierarchyParams ContributionStack
 open Cslib.SignedDigitStream Cslib.StreamArithmetic Finset
 
 noncomputable section
@@ -260,20 +261,26 @@ theorem retainedLookup_eq_of_complete_mark
 
 open Classical in
 /-- The guarded column tour counts distinct sources in a positive score bucket.
-The exposure uses the clamped row and padded rank. Retained-list agreement covers both
-present and absent ordinals. Accepted marks supply the recovered ordinal and endpoint
-for comparing the source digits through `t + 4`.
-At a target-reaching mark, the recovered ordinal identifies the endpoint used by
-the finite exposure test.
+The source stream is the detector score of the final clamped row. Exposure uses the
+first signal and padded rank of that row. At a target-reaching mark the retained
+ordinal identifies the target and selects the same digit stream. Reads through
+`T + 4` determine every bucket through precision `T`.
 With `bound = M`, the coverage premise concerns only earlier budgets. -/
-theorem nativeRetainedBucketCount_eq_card
+theorem nativeDetectorBucketCount_eq_card
     (back : RowCallData concreteParams.m → Fin K → ℕ → Option ℕ)
     (inverse : ∀ row x y i, left row x = some (i, y) ↔ back row i y = some x)
-    (τ : RowTask P concreteParams) (σ : Environment P 3) (M : ℕ) (hM : M ≤ bound) (y : ZMod P)
-    (streams : ZMod P → RetentionInputDigits (ZMod P)) (precision : ℕ)
-    (read : ZMod P → ℕ → Dig) (readPort : SourceTour.Node K → ℕ → ℕ → Dig)
-    (t : ℕ) {word : ℕ} (hword : 0 < word) (classify : RowAccessClass)
+    (v : VecTask P) (detector M : ℕ) (hM : M ≤ bound) (σ : Environment P 3) (y : ZMod P)
+    (hopen : Open p.A M (v.score (HP := concreteParams) detector).rank
+      v.scoreFrame.a v.scoreFrame.u)
+    (hb : concreteParams.θ + 64 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+      (2 : ℝ) ^ b) (hζ0 : 0 ≤ p.ζ) (hζ1 : p.ζ ≤ 1) (hE : ∀ j, (E j).Shaped)
+    (streams : ZMod P → RetentionInputDigits (ZMod P)) (precision c ζBits T : ℕ)
+    (readPort : SourceTour.Node K → ℕ → ℕ → Dig)
     (exposed : ℕ × SourceTour.Node K → Bool) :
+    let τ := v.score (HP := concreteParams) detector
+    let task := RowTaskData.ofTask τ
+    let expr := task.outputExpr (b + 3) c ζBits concreteParams.k
+    let unit := task.unitScoreNode (b + 3) c ζBits concreteParams.k detector rfl
     let call (i : ℕ) : RowCallData concreteParams.m := ⟨.ofTask τ, M, ofEnv σ, i⟩
     let owner (i : ℕ) : Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall (call i))⟩
     let root := owner 0
@@ -282,11 +289,10 @@ theorem nativeRetainedBucketCount_eq_card
     let X (x : ZMod P) := descriptorCandidateRow Q p τ M
       (fun {j} hj => hcover j (hj.trans_le hM)) σ x (keep root x.val)
     let pos (x : ZMod P) := (X x).pos n (groups M)
+    let read (x : ZMod P) := (streams x).rowOutputDigits (unitRowExpr (b + 3) .score)
+      (pos x) concreteParams.K cap (some y)
     let sources : Finset (ZMod P) := {x | τ.frame.X (copyBase P concreteParams) σ x}
     let U : ℝ := 2 ^ (b + 3)
-    let entry (x z : ZMod P) := U * streamPrefix (fun j => ((streams x).entry z 0 j).val) precision
-    let rank (x : ZMod P) := U * streamPrefix
-      (fun j => ((streams x).finalRankDigits (pos x) concreteParams.K cap j).val) precision
     let ordinal := SourceTour.scopedKeptOrdinal p.walk concreteParams.K N keep
     let g := SourceTour.retainedGraph p concreteParams.k N root left back F a ordinal
     let height := 2 * TerminalFrame.stackClock p concreteParams.k N root [] + 3
@@ -302,24 +308,28 @@ theorem nativeRetainedBucketCount_eq_card
       (state x).row z ν) →
     (∀ x ∈ sources, U * streamVal (fun j => ((streams x).oldDefault j).val) =
       (state x).defaultValue) →
-    (∀ x ∈ sources, streamVal (fun j => (read x j).val) ≠ 0 →
-      classify.Admits concreteParams.θ (entry x y) (rank x)) →
     (∀ s k, (s, k) ∈ g.marks true height (y.val, .motion (.complete [])) →
       (exposed (s, k) = true ↔ ∃ x ∈ sources, s = x.val ∧
         SourceTour.retainedExposure concreteParams.m p.walk concreteParams.K N
-          (Row.ofCall (call 0)).query k classify concreteParams.θ b precision
+          (Row.ofCall (call 0)).query k .score concreteParams.θ b precision
           (keep root x.val) (streams x) (pos x) = true)) →
-    (∀ x ∈ sources, ∀ k (i : Fin cap),
+    (∀ x ∈ sources, ∀ k,
       (x.val, k) ∈ g.marks true height (y.val, .motion (.complete [])) →
-      exposed (x.val, k) = true →
-      SourceTour.retainedOrdinal concreteParams.m p.walk concreteParams.K N
-        (Row.ofCall (call 0)).query k (keep root x.val) = some i.val →
-      pos x i.val = some y → ∀ j ≤ t + 4, readPort k x.val j = read x j) →
-    SourceTour.nativeRetainedBucketCount F a p concreteParams.k N root left back readPort
-      ordinal exposed y.val t word =
-      (sources.filter fun x => scoreWord (read x) t = word).card := by
-  intro call owner root n cap X pos sources U entry rank ordinal g height
-    state hstable htests hpositions hprecision hrow hdefault hread hexposed hdigit
+      exposed (x.val, k) = true → ∀ j ≤ T + 4,
+      readPort k x.val j = RowOutputStack.scoreRowDigit expr concreteParams.m p.walk
+        concreteParams.K N K .score concreteParams.θ b precision (Row.ofCall (call 0)).query
+        k j (keep root x.val) (streams x) (pos x) (some unit)) →
+    (∀ x ∈ sources, streamVal (fun j => (read x j).val) =
+      rowEst p (F.hierarchyBase concreteParams a) E M τ σ x y) ∧
+    ∀ t ≤ T, ∀ word, 0 < word →
+      SourceTour.nativeRetainedBucketCount F a p concreteParams.k N root left back readPort
+        ordinal exposed y.val t word =
+        (sources.filter fun x => scoreWord (read x) t = word).card := by
+  intro τ task expr unit call owner root n cap X pos read sources U ordinal g height
+    state hstable htests hpositions hprecision hrow hdefault hexposed hdigit
+  let entry (x z : ZMod P) := U * streamPrefix (fun j => ((streams x).entry z 0 j).val) precision
+  let rank (x : ZMod P) := U * streamPrefix
+    (fun j => ((streams x).finalRankDigits (pos x) concreteParams.K cap j).val) precision
   let terminals : Finset (ZMod P) := {z | τ.frame.Y (copyBase P concreteParams) τ.frame.a σ z}
   have scalePos : 0 < U := by dsimp [U]; positivity
   have rangeNonneg (j : ℕ) : 0 ≤ clampRange b M j := by unfold clampRange; positivity
@@ -330,9 +340,11 @@ theorem nativeRetainedBucketCount_eq_card
       |(state x).row y 0 - entry x y| ≤ concreteParams.θ / 10000 := by
     rw [← hrow x hx y 0]
     exact hprecision _
-  have rankNear (x : ZMod P) (hx : x ∈ sources) :
-      |firstRank terminals concreteParams.K (state x).defaultValue (state x).row - rank x|
-        ≤ concreteParams.θ / 10000 := by
+  have clamped (x : ZMod P) (hx : x ∈ sources) :
+      PosList terminals (state x).defaultValue (state x).row cap (pos x) ∧
+      0 ≤ (state x).defaultValue ∧
+      (∀ z ν, |streamVal (fun j => ((streams x).entry z ν j).val)| ≤ 1) ∧
+      |streamVal (fun j => ((streams x).oldDefault j).val)| ≤ 1 := by
     have listed : PosList terminals (state x).defaultValue (state x).row cap (pos x) :=
       descriptorCandidateRow_final_posList Q p τ (fun {j} hj => hcover j (hj.trans_le hM))
         σ x (keep root x.val) b (htests x hx)
@@ -355,11 +367,31 @@ theorem nativeRetainedBucketCount_eq_card
       norm_of_value _ _ (hrow x hx z ν) (coordinateBound z ν)
     have normDefault := norm_of_value _ _ (hdefault x hx)
       ((abs_of_nonneg dz).trans_le defaultBound)
+    exact ⟨listed, dz, normEntry, normDefault⟩
+  have rankNear (x : ZMod P) (hx : x ∈ sources) :
+      |firstRank terminals concreteParams.K (state x).defaultValue (state x).row - rank x|
+        ≤ concreteParams.θ / 10000 := by
+    obtain ⟨listed, dz, normEntry, normDefault⟩ := clamped x hx
     have rankValue := ((streams x).finalRankDigits_spec (K := concreteParams.K)
       listed (NormalizedRow.rank_pos concreteParams) scalePos dz normEntry (hrow x hx)
       normDefault (hdefault x hx)).2
     rw [← rankValue]
     exact hprecision _
+  have readValue (x : ZMod P) (hx : x ∈ sources) :
+      streamVal (fun j => (read x j).val) =
+        rowEst p (F.hierarchyBase concreteParams a) E M τ σ x y := by
+    obtain ⟨listed, dz, normEntry, normDefault⟩ := clamped x hx
+    rw [rowEst_score_eq_clamped p _ E M b detector v σ x y hopen hb hζ0 hζ1 hE]
+    exact (streams x).unitRowDigits_value b .score listed
+      (NormalizedRow.rank_pos concreteParams) dz normEntry (hrow x hx)
+      normDefault (hdefault x hx) y
+  have admits (x : ZMod P) (hx : x ∈ sources)
+      (nonzero : streamVal (fun j => (read x j).val) ≠ 0) :
+      RowAccessClass.score.Admits concreteParams.θ (entry x y) (rank x) :=
+    detectorScore_admits _ p E M detector b v σ x y (entry x y) (rank x)
+      hb hζ0 hζ1 hE (entryNear x hx) (rankNear x hx) (readValue x hx ▸ nonzero)
+  refine ⟨readValue, ?_⟩
+  intro t ht word hword
   let address (x : ZMod P) (i : Fin cap) :=
     TerminalFrame.resolveKept concreteParams.m p.walk concreteParams.K N M
       (keep root x.val) (groups M - 1) i.val
@@ -425,8 +457,8 @@ theorem nativeRetainedBucketCount_eq_card
       exact ⟨f, (SourceTour.retainedOrdinal_eq_some_iff concreteParams.m p.walk
         concreteParams.K N _ k _ i.val group named).mp chosen, named⟩
   let eligible (s : ℕ) (k : SourceTour.Node K) :=
-    ∃ x ∈ sources, s = x.val ∧ classify.Admits concreteParams.θ (entry x y) (rank x) ∧
-      ∃ i, selects x i k
+    ∃ x ∈ sources, s = x.val ∧
+      RowAccessClass.score.Admits concreteParams.θ (entry x y) (rank x) ∧ ∃ i, selects x i k
   have exposed_iff (s : ℕ) (k : SourceTour.Node K)
       (hm : (s, k) ∈ g.marks true height (y.val, sink)) :
       exposed (s, k) = true ↔ eligible s k := by
@@ -435,14 +467,14 @@ theorem nativeRetainedBucketCount_eq_card
     · rintro ⟨x, hx, rfl, exposedAt⟩
       obtain ⟨i, z, chosen, endpoint, admits⟩ :=
         (SourceTour.retainedExposure_eq_true_iff concreteParams.m p.walk concreteParams.K N
-          _ k classify concreteParams.θ_pos.le b precision _ _ _).mp exposedAt
+          _ k .score concreteParams.θ_pos.le b precision _ _ _).mp exposedAt
       have selection := (selected_iff x i k).mpr chosen
       have same := Option.some.inj (endpoint.symm.trans (target_of_selected x hx i k hm selection))
       subst z
       exact ⟨x, hx, rfl, admits, i, selection⟩
     · rintro ⟨x, hx, rfl, admits, i, selection⟩
       refine ⟨x, hx, rfl, (SourceTour.retainedExposure_eq_true_iff concreteParams.m p.walk
-        concreteParams.K N _ k classify concreteParams.θ_pos.le b precision _ _ _).mpr ?_⟩
+        concreteParams.K N _ k .score concreteParams.θ_pos.le b precision _ _ _).mpr ?_⟩
       exact ⟨i, y, (selected_iff x i k).mp selection,
         target_of_selected x hx i k hm selection, admits⟩
   have filtered (s : ℕ) (k : SourceTour.Node K) :
@@ -456,7 +488,7 @@ theorem nativeRetainedBucketCount_eq_card
   refine marks_taskClamped_scoreBucket Q p τ (fun {m} hm => hcover m (hm.trans_le hM)) σ y
     (fun x => keep root x.val) b (fun x hx => htests x (mem_filter.mpr ⟨mem_univ _, hx⟩))
     guarded guardSound cursor start sink htarget trivial guardBelow read readPort
-    t hword classify entry rank entryNear rankNear hread ?_ ?_ ?_
+    t hword .score entry rank entryNear rankNear admits ?_ ?_ ?_
   · intro s k
     constructor
     · rintro ⟨hlegal, _, hmark, hreach⟩
@@ -493,8 +525,21 @@ theorem nativeRetainedBucketCount_eq_card
   · rintro x i k hx hport ⟨hg, f, selected, haddress⟩
     obtain ⟨hm, accepted⟩ := (filtered x.val k).mp hg
     have chosen := (selected_iff x i k).mp ⟨f, selected, haddress⟩
-    exact scoreWord_congr (hdigit x hx k i hm ((exposed_iff x.val k hm).mpr accepted)
-      chosen (RowAccessClass.position_eq_some_iff.mp hport).1)
+    have isExposed := (exposed_iff x.val k hm).mpr accepted
+    have native : SourceTour.retainedExposure concreteParams.m p.walk concreteParams.K N
+        (Row.ofCall (call 0)).query k .score concreteParams.θ b precision
+        (keep root x.val) (streams x) (pos x) = true := by
+      obtain ⟨z, _, same, passes⟩ := (hexposed x.val k hm).mp isExposed
+      obtain rfl := ZMod.val_injective P same
+      exact passes
+    have endpoint := (RowAccessClass.position_eq_some_iff.mp hport).1
+    apply scoreWord_congr
+    intro j hj
+    change readPort k x.val j = read x j
+    rw [hdigit x hx k hm isExposed j (hj.trans (Nat.add_le_add_right ht 4))]
+    exact RowOutputStack.scoreRowDigit_eq_unitScoreDigit task rfl p.walk concreteParams.K N
+      b c ζBits concreteParams.k precision (Row.ofCall (call 0)).query k
+      (keep root x.val) (streams x) native chosen endpoint j
 
 end RetainedLookup
 

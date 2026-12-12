@@ -1616,7 +1616,8 @@ theorem abs_retainedRankPrefix_sub_lt {P : ℕ} [Fact P.Prime]
     let sources : Finset (ZMod P) := {x | v.scoreFrame.X (copyBase P HP) σ x}
     (∀ t ≤ T, ∀ bucket, 0 < bucket → bucket ≤ 2 ^ t →
       count t bucket = (sources.filter fun x => scoreWord (source x) t = bucket).card) →
-    (∀ x, (streamVal fun t => (source x t).val) = rowEst p B R M (v.score i) σ x y) →
+    (∀ x ∈ sources, (streamVal fun t => (source x t).val) =
+      rowEst p B R M (v.score i) σ x y) →
     |streamPrefix (fun t => (retainedRankDigit F p rounds N HP.J cap a (some params)
       moves read ordinal exposed y.val t).val) T -
       v.line (rowEst p B R M) (R M).vec (v.weights (R M).vec) q σ y| < 2 / (2 : ℝ) ^ T := by
