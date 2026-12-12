@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
-import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+public import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
+public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 
@@ -68,7 +68,8 @@ open Finset
 
 /-! ### 1. Pure 2-phase relocation compiler -/
 
-private def hasRefStepPure (arr : ℕ → ℕ) (dst : ℕ) (st : ℕ × ℕ) : ℕ × ℕ :=
+/-- Pure single-step scan testing whether any `j` satisfies `arr j = 1 + dst`. -/
+@[expose] def hasRefStepPure (arr : ℕ → ℕ) (dst : ℕ) (st : ℕ × ℕ) : ℕ × ℕ :=
   (st.1 + 1, if arr st.1 = 1 + dst then 1 else st.2)
 
 private theorem hasRefStepPure_inv (arr : ℕ → ℕ) (dst : ℕ) :
@@ -93,14 +94,16 @@ private theorem hasRefStepPure_inv (arr : ℕ → ℕ) (dst : ℕ) :
             · exact h j hlt,
           fun h j hj => h j (Nat.lt_succ_of_lt hj)⟩
 
-private def hasRefPure (n' : ℕ) (arr : ℕ → ℕ) (dst : ℕ) : ℕ :=
+/-- Pure bounded scan returning `0` iff no `j < n'` satisfies `arr j = 1 + dst`. -/
+@[expose] def hasRefPure (n' : ℕ) (arr : ℕ → ℕ) (dst : ℕ) : ℕ :=
   ((hasRefStepPure arr dst)^[n'] (0, 0)).2
 
 private theorem hasRefPure_spec (n' : ℕ) (arr : ℕ → ℕ) (dst : ℕ) :
     hasRefPure n' arr dst = 0 ↔ ∀ j < n', arr j ≠ 1 + dst :=
   (hasRefStepPure_inv arr dst n').2.2
 
-private def findLeafDstStepPure (n' : ℕ) (arr : ℕ → ℕ)
+/-- Pure scan step locating an active coordinate `dst` with no incoming edge `1 + dst`. -/
+@[expose] def findLeafDstStepPure (n' : ℕ) (arr : ℕ → ℕ)
     (st : ℕ × ℕ × ℕ × ℕ) : ℕ × ℕ × ℕ × ℕ :=
   let (dst, found, bestDst, bestSrc) := st
   if found = 1 then (dst + 1, 1, bestDst, bestSrc)
@@ -154,7 +157,8 @@ private theorem findLeafDstPure_spec (n' : ℕ) (arr : ℕ → ℕ) :
     (out.1 = 1 ∧ out.2.1 < n' ∧ arr out.2.1 = 1 + out.2.2 ∧ ∀ d < n', arr d ≠ 1 + out.2.1) :=
   (findLeafDstStepPure_inv n' arr n').2
 
-private def relocPhase1StepPure (n' : ℕ) (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)) :
+/-- One Phase 1 leaf-peeling step emitting a direct move `encodeRelocOp n' 0 src dst`. -/
+@[expose] def relocPhase1StepPure (n' : ℕ) (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)) :
     (ℕ → ℕ) × ℕ × (ℕ → ℕ) :=
   let (arr, numOps, code) := st
   let res := ((findLeafDstStepPure n' arr)^[n'] (0, 0, 0, 0)).2
@@ -166,7 +170,8 @@ private def relocPhase1StepPure (n' : ℕ) (st : (ℕ → ℕ) × ℕ × (ℕ �
   else
     st
 
-private def findFirstNzStepPure (arr : ℕ → ℕ) (st : ℕ × ℕ × ℕ) : ℕ × ℕ × ℕ :=
+/-- Pure scan step locating the first active slot `b` with `arr b ≠ 0`. -/
+@[expose] def findFirstNzStepPure (arr : ℕ → ℕ) (st : ℕ × ℕ × ℕ) : ℕ × ℕ × ℕ :=
   let (b, found, bestB) := st
   if found = 1 then (b + 1, 1, bestB)
   else if arr b = 0 then (b + 1, 0, bestB)
@@ -201,7 +206,8 @@ private theorem findFirstNzPure_spec (n' : ℕ) (arr : ℕ → ℕ) :
     (out.1 = 0 ∧ ∀ b < n', arr b = 0) ∨ (out.1 = 1 ∧ out.2 < n' ∧ arr out.2 ≠ 0) :=
   (findFirstNzStepPure_inv arr n').2
 
-private def traceCycleStepPure (n' start : ℕ)
+/-- One cycle-tracing step emitting moves along the cycle starting at `start`. -/
+@[expose] def traceCycleStepPure (n' start : ℕ)
     (st : ((ℕ × ℕ) × (ℕ → ℕ)) × ℕ × (ℕ → ℕ)) : ((ℕ × ℕ) × (ℕ → ℕ)) × ℕ × (ℕ → ℕ) :=
   let (((done, cur), arr), curOps, code) := st
   if done = 1 then
@@ -215,7 +221,8 @@ private def traceCycleStepPure (n' start : ℕ)
     else
       (((0, s), arr'), curOps + 1, Function.update code curOps (encodeRelocOp n' 0 s cur))
 
-private def relocPhase2StepPure (n' : ℕ) (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)) :
+/-- One Phase 2 cycle-decomposition step emitting save-to-register and cycle moves. -/
+@[expose] def relocPhase2StepPure (n' : ℕ) (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)) :
     (ℕ → ℕ) × ℕ × (ℕ → ℕ) :=
   let (arr, numOps, code) := st
   let res := ((findFirstNzStepPure arr)^[n'] (0, 0, 0)).2
@@ -231,7 +238,7 @@ private def relocPhase2StepPure (n' : ℕ) (st : (ℕ → ℕ) × ℕ × (ℕ �
 `some src ↦ src + 1` on `dst < n'`) into `(numOps, code)` with `numOps ≤ 2 * n'` such that whenever
 `∀ dst < n', target dst ≤ n'`, `evalRelocOps n' code numOps 0 (slots, initReg)` writes
 `slots src` to every `dst` with `target dst = src + 1`. -/
-def emitRelocPure (n' : ℕ) (target : ℕ → ℕ) : ℕ × (ℕ → ℕ) :=
+@[expose] def emitRelocPure (n' : ℕ) (target : ℕ → ℕ) : ℕ × (ℕ → ℕ) :=
   let res := (relocPhase2StepPure n')^[n'] ((relocPhase1StepPure n')^[n'] (target, 0, fun _ => 0))
   res.2
 
@@ -1080,20 +1087,55 @@ theorem emitRelocPure_spec {α : Type*} {n' : ℕ} {target : ℕ → ℕ}
   obtain ⟨⟨_, _, _, heval⟩, _, hz⟩ := emitRelocPure_inv (α := α) hdom
   exact (heval slots initReg).1 dst hdst (Nat.ne_of_gt hpos) (hz dst hdst)
 
-/-- Inactive coordinates `dst < n'` with `target dst = 0` are left untouched by `emitRelocPure`. -/
-theorem emitRelocPure_spec_zero {α : Type*} {n' : ℕ} {target : ℕ → ℕ}
-    (hdom : ∀ dst < n', target dst ≤ n')
-    (slots : ℕ → α) (initReg : α) (dst : ℕ) (hdst : dst < n') (hz0 : target dst = 0) :
-    (evalRelocOps n' (emitRelocPure n' target).2 (emitRelocPure n' target).1 0
-      (slots, initReg)).1 dst = slots dst :=
-  ((emitRelocPure_inv (α := α) hdom).1.2.2.2 slots initReg).2.2 dst hdst hz0
-
 /-- Every instruction emitted by `emitRelocPure` lies strictly below `4 * n' * n'`. -/
 theorem emitRelocPure_code_lt {n' : ℕ} {target : ℕ → ℕ}
     (hdom : ∀ dst < n', target dst ≤ n')
     {t : ℕ} (ht : t < (emitRelocPure n' target).1) :
     (emitRelocPure n' target).2 t < 4 * n' * n' :=
   (emitRelocPure_inv (α := ℕ) hdom).1.2.2.1 t ht
+
+private theorem evalRelocOps_frame {α : Type*} (n' : ℕ) (code : ℕ → ℕ) {dst : ℕ}
+    (hdst : n' ≤ dst) :
+    ∀ (fuel idx : ℕ) (st : (ℕ → α) × α),
+      (∀ t, idx ≤ t → t < idx + fuel → code t < 4 * n' * n') →
+      (evalRelocOps n' code fuel idx st).1 dst = st.1 dst
+  | 0, _, _, _ => rfl
+  | fuel + 1, idx, st, hcode => by
+    have hlt : code idx < 4 * n' * n' := hcode idx le_rfl (by omega)
+    have hn_pos : 0 < n' := Nat.pos_of_ne_zero fun h => by simp [h] at hlt
+    have hd_lt : (code idx / 4) / n' < n' := by
+      rw [Nat.div_lt_iff_lt_mul hn_pos, Nat.div_lt_iff_lt_mul (by decide : 0 < 4),
+        Nat.mul_comm (n' * n') 4, ← Nat.mul_assoc]
+      exact hlt
+    have hstep : (evalRelocStep (code idx % 4) ((code idx / 4) % n')
+        ((code idx / 4) / n') st).1 dst = st.1 dst := by
+      dsimp only [evalRelocStep]
+      split_ifs <;> simp [Function.update_of_ne (by omega : dst ≠ (code idx / 4) / n')]
+    simpa only [evalRelocOps, decodeRelocOp] using
+      (evalRelocOps_frame n' code hdst fuel (idx + 1) _ fun t ht₁ ht₂ =>
+        hcode t (by omega) (by omega)).trans hstep
+
+/-- Every coordinate `dst ≥ n'` is left untouched by `emitRelocPure`, unconditionally on
+`target dst`. -/
+theorem emitRelocPure_frame {α : Type*} {n' : ℕ} {target : ℕ → ℕ}
+    (hdom : ∀ dst < n', target dst ≤ n')
+    (slots : ℕ → α) (initReg : α) {dst : ℕ} (hdst : n' ≤ dst) :
+    (evalRelocOps n' (emitRelocPure n' target).2 (emitRelocPure n' target).1 0
+      (slots, initReg)).1 dst = slots dst :=
+  evalRelocOps_frame n' (emitRelocPure n' target).2 hdst (emitRelocPure n' target).1 0
+    (slots, initReg) fun _ _ ht =>
+      emitRelocPure_code_lt hdom (by simpa only [Nat.zero_add] using ht)
+
+/-- Inactive coordinates with `target dst = 0` (and all `dst ≥ n'`) are left untouched by
+`emitRelocPure`. -/
+theorem emitRelocPure_spec_zero {α : Type*} {n' : ℕ} {target : ℕ → ℕ}
+    (hdom : ∀ dst < n', target dst ≤ n')
+    (slots : ℕ → α) (initReg : α) (dst : ℕ) (hz0 : target dst = 0) :
+    (evalRelocOps n' (emitRelocPure n' target).2 (emitRelocPure n' target).1 0
+      (slots, initReg)).1 dst = slots dst := by
+  by_cases hdst : dst < n'
+  · exact ((emitRelocPure_inv (α := α) hdom).1.2.2.2 slots initReg).2.2 dst hdst hz0
+  · exact emitRelocPure_frame hdom slots initReg (Nat.le_of_not_lt hdst)
 
 /-! ### 2. Bitstream-backed Word-RAM `emitRelocGenProg` -/
 
@@ -1237,7 +1279,8 @@ private theorem four_nLeaf_sq_le {tb : ℕ} {e : RelocEmitEnv} {fr : ℕ}
 @[expose] def emitRelocCost (nLeaf : ℕ) : ℕ :=
   ((2 + 2 * nLeaf) * nLeaf + 10) * nLeaf + (14 * nLeaf + 6) * nLeaf
 
-private def hasRefBodyProg : ((RelocEmitEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
+/-- Word-RAM loop body testing whether slot `j` in `e.bufOff` holds `1 + dst`. -/
+@[expose] def hasRefBodyProg : ((RelocEmitEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
   | (((e, dst), j), found) => do
     let val ← readBitsAtGenProg ⟨e.streamBase, e.bufOff + j * e.slotBits, e.slotBits, e.w⟩
     if val = 1 + dst then pure 1 else pure found
@@ -1260,7 +1303,8 @@ private theorem realizes_hasRefBody :
     dsimp only [BitAccessPre, Fits] at *
     first | exact ⟨tb, rfl, hv.w_pos, hv.slotBits_le_w, hv.buf_bit_lt hj, hfr⟩ | omega
 
-private def hasRefProg : RelocEmitEnv × ℕ → Memory.Prog ℕ
+/-- Word-RAM program returning `0` iff no `j < e.nLeaf` in `e.bufOff` holds `1 + dst`. -/
+@[expose] def hasRefProg : RelocEmitEnv × ℕ → Memory.Prog ℕ
   | (e, dst) => forRangeFoldProg hasRefBodyProg (e, dst) e.nLeaf 0
 
 private theorem hasRefProg_framedTriple {tb dst : ℕ} {e : RelocEmitEnv} {s : Memory.State}
@@ -1316,7 +1360,8 @@ private theorem realizes_hasRefProg :
   subst hew
   exact (hasRefProg_framedTriple hv hdst).1
 
-private def findLeafDstBodyProg :
+/-- Word-RAM loop body scanning `e.bufOff` for an active slot `dst` with no incoming edge. -/
+@[expose] def findLeafDstBodyProg :
     (RelocEmitEnv × ℕ) × (ℕ × ℕ × ℕ) → Memory.Prog (ℕ × ℕ × ℕ)
   | ((e, dst), found, bestDst, bestSrc) => do
     let val ← readBitsAtGenProg ⟨e.streamBase, e.bufOff + dst * e.slotBits, e.slotBits, e.w⟩
@@ -1356,7 +1401,8 @@ private theorem realizes_findLeafDstBody :
     try rw [clientResult_readBitsAtGenProg] at *
     dsimp only [Fits] at *; first | exact hba | exact hhr | omega)
 
-private def findLeafDstProg (e : RelocEmitEnv) : Memory.Prog (ℕ × ℕ × ℕ) :=
+/-- Word-RAM program searching `e.bufOff` for a leaf slot `dst` to peel in Phase 1. -/
+@[expose] def findLeafDstProg (e : RelocEmitEnv) : Memory.Prog (ℕ × ℕ × ℕ) :=
   forRangeFoldProg findLeafDstBodyProg e e.nLeaf (0, 0, 0)
 
 private theorem findLeafDstBody_framedTriple {tb k : ℕ} {e : RelocEmitEnv} {s : Memory.State}
@@ -1441,7 +1487,8 @@ private theorem realizes_findLeafDstProg :
   subst hew
   exact (findLeafDstProg_framedTriple hv).1
 
-private def relocPhase1StepProg : RelocEmitEnv × ℕ → Memory.Prog ℕ
+/-- Word-RAM program executing one Phase 1 leaf-peeling step on `e.bufOff` and `e.outOff`. -/
+@[expose] def relocPhase1StepProg : RelocEmitEnv × ℕ → Memory.Prog ℕ
   | (e, numOps) => do
     let _ ← readBitsAtGenProg ⟨e.streamBase, e.bufOff, 1, e.w⟩
     let res ← findLeafDstProg e
@@ -1521,7 +1568,8 @@ private theorem realizes_relocPhase1Step :
     | (obtain ⟨hbab, hbao, hfb, hfo, hfv, hf2, hfn, hf4⟩ := hact hc
        dsimp only [Fits] at hfb hfo hfv hf2 hfn hf4 ⊢; first | exact hbab | exact hbao | omega))
 
-private def relocPhase1LoopProg : (RelocEmitEnv × ℕ) × ℕ → Memory.Prog ℕ
+/-- Word-RAM loop iterating `relocPhase1StepProg` up to `fuel` times. -/
+@[expose] def relocPhase1LoopProg : (RelocEmitEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((e, numOps), fuel) => iterate relocPhase1StepProg e fuel numOps
 
 private theorem realizes_relocPhase1Loop :
@@ -1737,7 +1785,8 @@ private theorem relocPhase1StepProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {
   · rw [ite_eq_right hne]
     exact Memory.FramedTriple.pure ⟨rfl, hm, hrinv, hpot⟩
 
-private def findFirstNzBodyProg : (RelocEmitEnv × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
+/-- Word-RAM loop body checking whether slot `b` in `e.bufOff` is nonzero. -/
+@[expose] def findFirstNzBodyProg : (RelocEmitEnv × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | ((e, b), found, bestB) => do
     let val ← readBitsAtGenProg ⟨e.streamBase, e.bufOff + b * e.slotBits, e.slotBits, e.w⟩
     if found = 1 then pure (1, bestB)
@@ -1761,7 +1810,8 @@ private theorem realizes_findFirstNzBody :
     dsimp only [BitAccessPre, Fits] at *
     first | exact ⟨tb, rfl, hv.w_pos, hv.slotBits_le_w, hv.buf_bit_lt hb, hfr⟩ | omega
 
-private def findFirstNzProg (e : RelocEmitEnv) : Memory.Prog (ℕ × ℕ) :=
+/-- Word-RAM program finding the first nonzero slot in `e.bufOff`. -/
+@[expose] def findFirstNzProg (e : RelocEmitEnv) : Memory.Prog (ℕ × ℕ) :=
   forRangeFoldProg findFirstNzBodyProg e e.nLeaf (0, 0)
 
 private theorem findFirstNzProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {s : Memory.State}
@@ -1821,7 +1871,8 @@ private theorem realizes_findFirstNzProg :
   subst hew
   exact (findFirstNzProg_framedTriple hv).1
 
-private def traceCycleStepProg :
+/-- Word-RAM program executing one step of cycle tracing from `start` in Phase 2. -/
+@[expose] def traceCycleStepProg :
     (RelocEmitEnv × ℕ) × ((ℕ × ℕ) × ℕ) → Memory.Prog ((ℕ × ℕ) × ℕ)
   | ((e, start), (done, cur), curOps) => do
     let _ ← readBitsAtGenProg ⟨e.streamBase, e.bufOff, 1, e.w⟩
@@ -1898,7 +1949,8 @@ private theorem realizes_traceCycleStep :
        dsimp only [Fits] at hfb hfo hfv2 hfv0 hf2 hfn hf4 ⊢
        first | exact hbab | exact hbao | omega))
 
-private def traceCycleLoopProg :
+/-- Word-RAM loop iterating `traceCycleStepProg` up to `fuel` times. -/
+@[expose] def traceCycleLoopProg :
     ((RelocEmitEnv × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ → Memory.Prog ((ℕ × ℕ) × ℕ)
   | ((ed, st), fuel) => iterate traceCycleStepProg ed fuel st
 
@@ -1912,7 +1964,8 @@ private theorem realizes_traceCycleLoop :
     rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
     omega
 
-private def relocPhase2StepProg : RelocEmitEnv × ℕ → Memory.Prog ℕ
+/-- Word-RAM program executing one Phase 2 cycle-decomposition step on `e`. -/
+@[expose] def relocPhase2StepProg : RelocEmitEnv × ℕ → Memory.Prog ℕ
   | (e, numOps) => do
     let _ ← readBitsAtGenProg ⟨e.streamBase, e.bufOff, 1, e.w⟩
     let res ← findFirstNzProg e
@@ -1925,12 +1978,13 @@ private def relocPhase2StepProg : RelocEmitEnv × ℕ → Memory.Prog ℕ
       pure out.2
     else pure numOps
 
-private def relocPhase2LoopProg : (RelocEmitEnv × ℕ) × ℕ → Memory.Prog ℕ
+/-- Word-RAM loop iterating `relocPhase2StepProg` up to `fuel` times. -/
+@[expose] def relocPhase2LoopProg : (RelocEmitEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((e, n0), fuel) => iterate relocPhase2StepProg e fuel n0
 
 /-- Width-free Word-RAM program compiling `target` stored at `e.bufOff` into relocation
 micro-instructions at `e.outOff`, returning `numOps ≤ 2 * e.nLeaf`. -/
-def emitRelocGenProg (e : RelocEmitEnv) : Memory.Prog ℕ := do
+@[expose] def emitRelocGenProg (e : RelocEmitEnv) : Memory.Prog ℕ := do
   let n1 ← relocPhase1LoopProg ((e, 0), e.nLeaf)
   relocPhase2LoopProg ((e, n1), e.nLeaf)
 

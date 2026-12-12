@@ -180,7 +180,7 @@ theorem test_native_relocCompile :
       exact ⟨emitRelocPure_spec relocTarget4_dom slots₀ reg₀ 0 (by decide) (by decide),
         emitRelocPure_spec relocTarget4_dom slots₀ reg₀ 1 (by decide) (by decide),
         emitRelocPure_spec relocTarget4_dom slots₀ reg₀ 2 (by decide) (by decide),
-        emitRelocPure_spec_zero relocTarget4_dom slots₀ reg₀ 3 (by decide) rfl⟩⟩,
+        emitRelocPure_spec_zero relocTarget4_dom slots₀ reg₀ 3 rfl⟩⟩,
     (congrFun hmy 50).trans ((hft.modifies.2 50 (by decide) not_mem_reloc_slice_50).trans
       relocMem0_50),
     hmn, fun heq => hmn (congrArg Data.mem heq)⟩
@@ -201,13 +201,15 @@ theorem test_emitRelocPure_nonInj (slots : ℕ → ℕ) (initReg : ℕ) :
     (evalRelocOps 4 out.2 out.1 0 (slots, initReg)).1 1 = slots 0 ∧
     (evalRelocOps 4 out.2 out.1 0 (slots, initReg)).1 2 = slots 0 ∧
     (evalRelocOps 4 out.2 out.1 0 (slots, initReg)).1 3 = slots 3 ∧
+    (evalRelocOps 4 out.2 out.1 0 (slots, initReg)).1 5 = slots 5 ∧
     relocFanout4 1 = relocFanout4 2 := by
   have hdom : ∀ dst < 4, relocFanout4 dst ≤ 4 := fun dst hdst => by interval_cases dst <;> decide
   exact ⟨emitRelocPure_len_le,
     emitRelocPure_spec hdom slots initReg 0 (by decide) (by decide),
     emitRelocPure_spec hdom slots initReg 1 (by decide) (by decide),
     emitRelocPure_spec hdom slots initReg 2 (by decide) (by decide),
-    emitRelocPure_spec_zero hdom slots initReg 3 (by decide) rfl, rfl⟩
+    emitRelocPure_spec_zero hdom slots initReg 3 rfl,
+    emitRelocPure_frame hdom slots initReg (by decide : 4 ≤ 5), rfl⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.SubconstantRelocCompile
 

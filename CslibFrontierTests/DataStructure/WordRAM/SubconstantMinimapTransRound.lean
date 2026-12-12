@@ -545,23 +545,33 @@ example :
   have hmy : y.mem = ((Memory.spec 64).clientState ⟨emitMem0, 90⟩ (transEmitRowProg inp)).mem :=
     congrArg Memory.State.mem hm
   obtain ⟨_, _, hts_p, htm_p, hcd_p, _⟩ := hft.post
+  rw [← hmy] at hts_p htm_p hcd_p
   dsimp only [testBaseEnv, testScanEnv, testElemEnv, testInitEnv, testInitMm, testInitRep,
     MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at hts_p htm_p hcd_p
   rw [hrow_eq] at hts_p htm_p hcd_p
-  have hts : readBitsAt 5 460 4 64 y.mem = newSub :=
-    (congrArg (readBitsAt 5 460 4 64 ·) hmy).trans hts_p
-  have htm : readBitsAt 5 692 12 64 y.mem = newRankX + 5 * (sx.val + 5 * out.1) :=
-    (congrArg (readBitsAt 5 692 12 64 ·) hmy).trans htm_p
+  have hout_eq : ∀ {S : { S : Finset (Fin 4) // S.card = 2 }} {rOld' : Fin 2} {xNew' : Fin 4}
+      {hxn' : xNew' ∉ S.val.erase (S.val.orderEmbOfFin S.property rOld')}
+      (_ : S = S₀) (_ : rOld' = ⟨1, by decide⟩) (_ : xNew' = ⟨1, by decide⟩),
+      emitRelocPure 2 (relocTargetPure testScheme S rOld' hxn') = out := by
+    intro S rOld' xNew' hxn' hS hr hx
+    subst hS hr hx
+    rfl
+  rw [hout_eq (congrArg (Cslib.BitString.subsetEquiv 4 2).symm (Fin.ext rfl)) (Fin.ext rfl)
+    (Fin.ext rfl)] at htm_p hcd_p
+  have hts : readBitsAt 5 460 4 64 y.mem = newSub := hts_p
+  have htm : readBitsAt 5 692 12 64 y.mem = newRankX + 5 * (sx.val + 5 * out.1) := htm_p
   have hcd : ∀ t < out.1, readBitsAt 5 (1408 + t * 10) 10 64 y.mem = out.2 t := fun t ht => by
     have h1 := hcd_p t ht
     rw [show 1208 + (5 * (2 * 2) + t) * (2 + 2 * 4) = 1408 + t * 10 from by omega] at h1
-    exact (congrArg (readBitsAt 5 (1408 + t * 10) 10 64 ·) hmy).trans h1
+    exact h1
   have hout_pos : 0 < out.1 := emit_out_pos
   have hrep : RowTransRep testBaseEnv testScheme ⟨0, by decide⟩ ⟨1, by decide⟩ ⟨1, by decide⟩
       hxn y.mem := by
     refine rowTransRep_of_emit hxn hts htm fun t ht => ?_
     dsimp only [testBaseEnv, testScanEnv, testElemEnv, testInitEnv, testInitMm, testInitRep,
       MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep, transRow]
+    rw [hout_eq (congrArg (Cslib.BitString.subsetEquiv 4 2).symm (Fin.ext rfl)) (Fin.ext rfl)
+      (Fin.ext rfl)] at ht ⊢
     rw [show 1208 + (((0 * 2 + 1) * 4 + 1) * (2 * 2) + t) * (2 + 2 * 4) = 1408 + t * 10
       from by omega]
     exact hcd t ht
