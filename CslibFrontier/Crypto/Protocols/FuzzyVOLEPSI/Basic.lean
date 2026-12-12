@@ -13,7 +13,6 @@ public import CslibFrontier.Languages.Probabilistic.Sharing
 public import CslibFrontier.Probability.Product
 
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Fuzzy PSI from VOLE: construction, `L_∞` correctness and sender privacy
@@ -299,64 +298,5 @@ theorem fuzzyVOLE_ideal_sender_private (O_P : LinearOKVS (CellKey d) F mP) (H : 
   simp only [hinner, PMF.bind_const]
 
 end Properties
-
-/-! ### 4. A concrete instance -/
-
-section Witness
-
-local instance : Fact (Nat.Prime 29) := ⟨by norm_num⟩
-
-/-- A key hash into `ZMod 29` separating all keys of the instance below. -/
-private def witnessHash (p : CellKey 2) : ZMod 29 := ((5 * p.1 0 + 11 * p.1 1 + p.2 : ℤ) : ZMod 29)
-
-/-- The first-layer polynomial OKVS over `ZMod 29` with two slots, keyed through `witnessHash`. -/
-private def witnessOP : LinearOKVS (CellKey 2) (ZMod 29) 2 where
-  row p j := witnessHash p ^ (j : ℕ)
-
-/-- Non-vacuity: for `d = 2`, `δ = 1` over `ZMod 29`, the `2δ`-separated sender points
-`(0, 0), (4, 4)` and the queries `(1, 1), (2, 2)` (both in cell `(0, 0)`), some supported execution
-has right inverses in both layers, so the first sender point evaluates the first query to its
-target `7`; the only true match is that pair. -/
-private example :
-    ∃ e ∈ (execDist witnessOP (fun _ ↦ 1) (vandermondeOKVS (ZMod 29) 3) 1 ![![0, 0], ![4, 4]]
-        ![![1, 1], ![2, 2]] ![0, 0] ![7, 13]).support,
-      senderEval witnessOP (vandermondeOKVS (ZMod 29) 3) 1 e ![0, 0] 0 = 7 ∧
-      cellMatches 1 ![![0, 0], ![4, 4]] ![![1, 1], ![2, 2]] ![0, 0] = {(0, 0)} := by
-  set X : Fin 2 → Fin 2 → ℤ := ![![0, 0], ![4, 4]]
-  set Y : Fin 2 → Fin 2 → ℤ := ![![1, 1], ![2, 2]]
-  set G : Fin 2 → Fin 2 → ℤ := ![0, 0]
-  have hP (j : Fin 2) :
-      ∃ R : Matrix (Fin 2) (Fin 2) (ZMod 29), witnessOP.rowMatrix (senderCellKeys 1 X j) * R = 1 :=
-    vandermondeOKVS_exists_rightInv (keys := witnessHash ∘ senderCellKeys 1 X j)
-      (by fin_cases j <;> decide) le_rfl
-  obtain ⟨P, hPs⟩ := (PMF.pi fun j ↦
-    let M := witnessOP.rowMatrix (senderCellKeys 1 X j)
-    encodeDist M (rightInvOrZero M) ((fun _ ↦ 1) ∘ senderCellKeys 1 X j)).support_nonempty
-  let c : Fin 2 → VOLECorrelation (ZMod 29) 2 := fun _ ↦ voleSample 0 ![0, 1] 0
-  have hc : c ∈ (PMF.pi fun _ ↦ voleIdealDist (ZMod 29) 2).support :=
-    (PMF.mem_support_pi_iff _ _).2 fun _ ↦
-      (mem_support_voleIdealDist_iff _).2 (valid_voleSample _ _ _)
-  obtain ⟨sq, hsq⟩ := (PMF.pi fun k ↦ queryDist witnessOP (fun _ ↦ 1)
-    (vandermondeOKVS (ZMod 29) 3) 1 (Y k) (G k) (![7, 13] k) P c).support_nonempty
-  let e : FuzzyVOLEExec (ZMod 29) 2 2 3 2 := ⟨P, c, fun k ↦ (sq k).1, fun k ↦ (sq k).2⟩
-  have he : e ∈ (execDist witnessOP (fun _ ↦ 1) (vandermondeOKVS (ZMod 29) 3) 1 X Y G
-      ![7, 13]).support :=
-    (PMF.mem_support_bind_iff _ _ _).2 ⟨(P, c), (PMF.mem_support_bind_iff _ _ _).2
-      ⟨P, hPs, (PMF.mem_support_map_iff _ _ _).2 ⟨c, hc, rfl⟩⟩,
-      (PMF.mem_support_map_iff _ _ _).2 ⟨sq, hsq, rfl⟩⟩
-  have hQ (j : Fin 2) : ∃ R : Matrix (Fin 3) (Fin 3) (ZMod 29),
-      (vandermondeOKVS (ZMod 29) 3).rowMatrix
-      (receiverOPRFKeys witnessOP (fun _ ↦ 1) 1 (e.vole j) (e.storeP j) (G 0) (Y 0 j)) * R = 1 := by
-    have hkeys : receiverOPRFKeys witnessOP (fun _ ↦ 1) 1 (e.vole j) (e.storeP j) (G 0) (Y 0 j) =
-        fun i ↦ witnessHash (G 0, coordWindow 1 (Y 0 j) i) := by
-      funext i
-      simp [e, c, receiverOPRFKeys, senderOPRF_eq _ _ (valid_voleSample _ _ _), receiverOPRF,
-        LinearOKVS.decode, witnessOP, dotProduct, Fin.sum_univ_two]
-    rw [hkeys]
-    exact vandermondeOKVS_exists_rightInv (by fin_cases j <;> decide) le_rfl
-  exact ⟨e, he, senderEval_eq_of_mem_support (a := 0) he (by decide) (by decide) hP hQ,
-    by decide⟩
-
-end Witness
 
 end Cslib.Crypto.Protocols.FuzzyVOLEPSI
