@@ -13,6 +13,7 @@ public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Foundations.Data.MvPolynomial.LowDegreeRoot
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
+import CslibFrontier.Foundations.Data.MvPolynomial.Units
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
@@ -286,14 +287,6 @@ end Preprocessing
 /-! ### Positive-degree irreducible factorizations and nonvanishing derivatives -/
 
 section IrreducibleDecomposition
-
-private theorem isUnit_iff_totalDegree_eq_zero_of_ne_zero {σ F : Type*} [Field F]
-    {p : MvPolynomial σ F} (hp0 : p ≠ 0) : IsUnit p ↔ p.totalDegree = 0 := by
-  rw [MvPolynomial.isUnit_iff_totalDegree_of_isReduced]
-  refine ⟨And.right, fun hd => ⟨?_, hd⟩⟩
-  have hc : p.coeff 0 ≠ 0 := fun hc0 =>
-    hp0 ((MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp hd).trans (by rw [hc0, map_zero]))
-  exact hc.isUnit
 
 /-- Exact multiplicity extraction for an irreducible factor `h` of `f ≠ 0`. -/
 theorem exists_pow_mul_not_dvd_of_irreducible {F : Type*} [Field F] {n : ℕ}

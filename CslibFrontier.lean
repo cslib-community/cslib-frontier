@@ -7505,6 +7505,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.SpectralCut
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteSlab
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Program
 public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorSchedule
+public import CslibFrontier.Foundations.Data.MvPolynomial.Units
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalCount
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Efficient
