@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism
+public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism.Basic
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Function
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
@@ -24,7 +25,6 @@ import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import Mathlib.Topology.Algebra.Monoid
 import Mathlib.Topology.Compactness.Compact
@@ -220,14 +220,9 @@ theorem payment_nonneg [DecidableEq ι] {M : SSVCGMechanism ι} (hC : 0 ≤ M.ca
     (hfam : IsSSVCGSurrogateFamily M.surrogate) {θ : ι → ℝ} (hθ : ∀ i, 0 < θ i) (i : ι) :
     0 ≤ M.payment θ i := by
   rw [payment, clarkePivot, sub_nonneg]
-  have hcont : ContinuousOn
-      (fun x : ι → ℝ => ∑ j ∈ Finset.univ.erase i, M.surrogate (θ j) (x j))
-      {x | (M.reportedGame θ).IsFeasibleAllocation x} :=
-    continuousOn_finsetSum _ fun j _ =>
-      ((hfam.admissible (θ j) (hθ j)).continuousOn.mono Icc_subset_Ici_self).comp
-        (continuous_apply j).continuousOn fun x hx =>
-        ⟨hx.1 j, (M.reportedGame θ).isFeasibleAllocation_le_capacity hx j⟩
-  exact le_csSup (KellyGame.isCompact_isFeasibleAllocation.image_of_continuousOn hcont).bddAbove
+  exact le_csSup
+    (KellyGame.bddAbove_erase_welfare (G := M.reportedGame θ)
+      (fun j => (hfam.admissible (θ j) (hθ j)).continuousOn.mono Icc_subset_Ici_self) i)
     ⟨M.allocation θ, (allocation_isSocialOptimum hC hfam hθ).1, rfl⟩
 
 end Basic
@@ -255,7 +250,8 @@ private theorem hybridGame_welfare_eq (M : SSVCGMechanism ι) (U : ι → ℝ �
 private theorem payoff_eq_hybridWelfare_sub_pivot (M : SSVCGMechanism ι) (U : ι → ℝ → ℝ)
     (θ : ι → ℝ) (i : ι) :
     M.payoff U θ i = (M.hybridGame U θ i).welfare (M.allocation θ) - M.clarkePivot θ i := by
-  rw [payoff, payment, hybridGame_welfare_eq]; ring
+  rw [payoff, payment, hybridGame_welfare_eq]
+  ring
 
 omit [Fintype ι] in
 private theorem update_pos {θ : ι → ℝ} (hθ : ∀ j, 0 < θ j) {i : ι} {t : ℝ} (ht : 0 < t)
@@ -545,18 +541,33 @@ theorem isSSVCGSurrogateFamily_mul_log_one_add :
     have h1d : (1 : ℝ) + d ≠ 0 := by linarith
     field_simp
 
-private theorem isSocialOptimum_finTwo_one_zero {u : Fin 2 → ℝ → ℝ}
-    (hadm : ∀ j, IsAdmissibleUtility (u j)) {μ : ℝ} (hμ : 0 < μ)
-    (h0 : derivWithin (u 0) (Ici 0) 1 = μ) (h1 : derivWithin (u 1) (Ici 0) 0 ≤ μ) :
-    (⟨1, u⟩ : KellyGame (Fin 2)).IsSocialOptimum ![1, 0] := by
+/-- Derivative within `[0, ∞)` of the scaled logarithmic utility `t ↦ c * log (1 + t)`. -/
+theorem derivWithin_mul_log_one_add (c : ℝ) {x : ℝ} (hx : 0 ≤ x) :
+    derivWithin (fun t => c * Real.log (1 + t)) (Ici 0) x = c / (1 + x) := by
+  rw [((hasDerivAt_log_one_add hx).const_mul c).hasDerivWithinAt.derivWithin
+    (uniqueDiffOn_Ici 0 x hx)]
+  ring
+
+/-- Two-user corner social-optimality criterion: allocating the full unit capacity to user `k`
+(`Pi.single k 1`) solves `SYSTEM` whenever user `k`'s marginal utility at `1` equals `μ > 0` and
+the other user's marginal utility at `0` is at most `μ`. -/
+theorem isSocialOptimum_finTwo_single {u : Fin 2 → ℝ → ℝ}
+    (hadm : ∀ j, IsAdmissibleUtility (u j)) (k : Fin 2) {μ : ℝ} (hμ : 0 < μ)
+    (hk : derivWithin (u k) (Ici 0) 1 = μ)
+    (hother : ∀ j, j ≠ k → derivWithin (u j) (Ici 0) 0 ≤ μ) :
+    (⟨1, u⟩ : KellyGame (Fin 2)).IsSocialOptimum (Pi.single k 1) := by
   rw [KellyGame.isSocialOptimum_iff_kkt one_pos hadm]
-  refine ⟨⟨fun j => by fin_cases j <;> norm_num,
-      by simp⟩,
+  refine ⟨⟨fun j => by by_cases hjk : j = k <;> simp [hjk], by simp⟩,
     by simp, μ, hμ, fun j => ?_, fun j hj => ?_⟩
-  · fin_cases j
-    exacts [h0.le, h1]
-  · fin_cases j
-    exacts [h0, absurd hj (lt_irrefl 0)]
+  · by_cases hjk : j = k
+    · subst hjk
+      simpa only [Pi.single_eq_same] using hk.le
+    · simpa only [Pi.single_eq_of_ne hjk] using hother j hjk
+  · by_cases hjk : j = k
+    · subst hjk
+      simpa only [Pi.single_eq_same] using hk
+    · rw [Pi.single_eq_of_ne hjk] at hj
+      exact absurd hj (lt_irrefl 0)
 
 /-- **Bluff equilibrium in SSVCG** ([Johari2007], §21.4, Example 21.13): with two identical users
 having finite-initial-slope utility `U(x) = log (1 + x)` and capacity `1`, the logarithmic SSVCG
@@ -574,31 +585,51 @@ theorem exists_bluff_isNashEquilibrium :
   have hfam := isSSVCGSurrogateFamily_mul_log_one_add
   obtain ⟨hadm, _, hderiv⟩ := isAdmissibleUtility_log_one_add
   have hθ : ∀ i, 0 < θ i := fun i => by fin_cases i <;> norm_num [θ]
-  have hderiv_scaled (c x : ℝ) (hx : 0 ≤ x) :
-      derivWithin (fun t => c * Real.log (1 + t)) (Ici 0) x = c / (1 + x) := by
-    rw [((hasDerivAt_log_one_add hx).const_mul c).hasDerivWithinAt.derivWithin
-      (uniqueDiffOn_Ici 0 x hx)]
-    ring
-  have hrep_opt : (M.reportedGame θ).IsSocialOptimum ![1, 0] :=
-    isSocialOptimum_finTwo_one_zero (fun i => hfam.admissible (θ i) (hθ i))
+  have hsingle0 : (Pi.single (0 : Fin 2) (1 : ℝ)) = ![1, 0] := by
+    funext j
+    fin_cases j <;> simp
+  have hrep_opt : (M.reportedGame θ).IsSocialOptimum ![1, 0] := hsingle0 ▸
+    isSocialOptimum_finTwo_single (fun i => hfam.admissible (θ i) (hθ i)) 0
       (by norm_num : (0 : ℝ) < 3 / 2)
-      (by rw [hderiv_scaled _ 1 zero_le_one]; norm_num [θ])
-      (by rw [hderiv_scaled _ 0 le_rfl]; norm_num [θ])
+      (by
+        rw [derivWithin_mul_log_one_add _ zero_le_one]
+        norm_num [θ])
+      (fun j hj => by
+        fin_cases j
+        · exact absurd rfl hj
+        · rw [derivWithin_mul_log_one_add _ le_rfl]
+          norm_num [θ])
   have halloc : M.allocation θ = ![1, 0] :=
     SSVCGMechanism.allocation_eq_of_isSocialOptimum (by simp [M]) hfam hθ hrep_opt
   have hne : M.IsNashEquilibrium U θ := by
     rw [SSVCGMechanism.isNashEquilibrium_iff (by simp [M]) hfam (fun _ => hadm) hθ]
     intro i
-    rw [halloc]
+    rw [halloc, ← hsingle0]
     have hadm_h := SSVCGMechanism.hybridGame_admissible (M := M) hfam hθ (U := U) (i := i) hadm
     have h10 : (1 : Fin 2) ≠ 0 := by decide
     fin_cases i <;> simp only [Fin.zero_eta, Fin.mk_one] at hadm_h ⊢
-    · exact isSocialOptimum_finTwo_one_zero hadm_h (by norm_num : (0 : ℝ) < 1 / 2)
-        (by rw [Function.update_self, hderiv 1 zero_le_one]; norm_num)
-        (by rw [Function.update_of_ne h10, hderiv_scaled _ 0 le_rfl]; norm_num [θ])
-    · exact isSocialOptimum_finTwo_one_zero hadm_h (by norm_num : (0 : ℝ) < 3 / 2)
-        (by rw [Function.update_of_ne h10.symm, hderiv_scaled _ 1 zero_le_one]; norm_num [θ])
-        (by rw [Function.update_self, hderiv 0 le_rfl]; norm_num)
+    · exact isSocialOptimum_finTwo_single hadm_h 0 (by norm_num : (0 : ℝ) < 1 / 2)
+        (by
+          dsimp only [SSVCGMechanism.hybridGame]
+          rw [Function.update_self, hderiv 1 zero_le_one]
+          norm_num)
+        (fun j hj => by
+          fin_cases j
+          · exact absurd rfl hj
+          · simp only [SSVCGMechanism.hybridGame, Fin.mk_one]
+            rw [Function.update_of_ne h10, derivWithin_mul_log_one_add _ le_rfl]
+            norm_num [θ])
+    · exact isSocialOptimum_finTwo_single hadm_h 0 (by norm_num : (0 : ℝ) < 3 / 2)
+        (by
+          dsimp only [SSVCGMechanism.hybridGame]
+          rw [Function.update_of_ne h10.symm, derivWithin_mul_log_one_add _ zero_le_one]
+          norm_num [θ])
+        (fun j hj => by
+          fin_cases j
+          · exact absurd rfl hj
+          · simp only [SSVCGMechanism.hybridGame, Fin.mk_one]
+            rw [Function.update_self, hderiv 0 le_rfl]
+            norm_num)
   refine ⟨hne, halloc, ?_⟩
   rw [halloc]
   simp only [KellyGame.welfare, U, Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one,
