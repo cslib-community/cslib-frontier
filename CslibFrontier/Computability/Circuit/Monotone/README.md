@@ -1,15 +1,50 @@
 # Constant-size lifting to real communication and optimal bounds for monotone formulas and proof depth
 
-How much can a circuit save by reusing a gate? How much depth can a short proof
-require? Both questions lead to the same communication problem. Alice and Bob must
-find a violated clause, and each variable is a lookup into Bob's table at Alice's
-address. The key is that **the table size stays fixed as the problem grows**.
+## Three main theorems
 
-| Result | Bound | Where optimality holds |
-| --- | --- | --- |
-| [Real communication lifting](#constant-size-lifting-to-real-communication) | $\Omega(d)$ comparisons for degree $d$ over any field | Linear dependence on $d$ is sharp even for Boolean functions. |
-| [Monotone formulas](#optimal-monotone-formula-size) | $2^{\Theta(n/\log n)}$ input leaves, even with real gates | Worst case for $n$-bit functions with linear-size monotone Boolean circuits. |
-| [Proof complexity](#optimal-proof-depth-with-short-resolution-refutations) | $\Theta(N/\log N)$ Stabbing Planes depth and real clause-search cost | Worst case for $N$-variable CNFs with linear-length Resolution refutations. |
+### 1. Constant-size lifting to real communication
+
+Let $R$ be any search relation on $m$ bits with a finite answer set. Allow every
+answer off the promise. Alice holds $a_i\in[256]$ and Bob holds arbitrary tables
+$Y_i\in\{0,1\}^{256}$. Suppose a protocol always finds a valid answer for
+$z_i=Y_i[a_i]$ using at most $r$ adaptive comparisons of private real values.
+Then **over every field** there are multilinear polynomials $p_j$, one per answer,
+such that for every Boolean $z$,
+
+$$
+\deg p_j\le 3072r,\qquad \sum_j p_j(z)=1,\qquad
+p_j(z)=0\quad\text{if }j\text{ is invalid at }z.
+$$
+
+For clause search this bounds Boolean-cube Nullstellensatz degree.
+[The linear dependence on degree is sharp](#constant-size-lifting-to-real-communication).
+
+### 2. Optimal monotone formula lower bounds for linear-size circuits
+
+For every integer $n\ge 2^{70}$, put $b=\lfloor n/(2^{56}\lfloor\log_2 n\rfloor)\rfloor$.
+There exists a monotone Boolean function on $n$ bits with a binary monotone Boolean
+circuit of **at most $4n$ gates**. For this same function, every monotone real
+formula has **more than $2^b$ input leaves**, every monotone real circuit has
+depth greater than $b$, and every monotone span program over any field has more
+than $2^b$ rows. Real gates may be arbitrary coordinatewise nondecreasing
+functions of arity at most two. Correctness is required on all Boolean inputs.
+[The optimal formula size is $2^{\Theta(n/\log n)}$ in the worst case](#optimal-monotone-formula-size).
+
+### 3. Optimal Stabbing Planes depth with linear-length Resolution
+
+For every integer $k\ge32$, let $m$ be the vertex count of the Paul–Tarjan–Celoni
+graph at parameter $k$ and put $N=264m$. The lifted pebbling CNF is unsatisfiable,
+has width at most 27 and at most $(m+1)2^{24}$ clauses, and admits a Resolution
+refutation of at most $(m+1)2^{793}$ lines. On this same CNF,
+
+$$
+N\le 2^{37}\lfloor\log_2 N\rfloor\,h
+$$
+
+for the depth $h$ of **every** Stabbing Planes refutation, every binary semantic
+Cutting Planes refutation with arbitrary integer coefficients, and every real
+protocol finding a false clause with Alice holding the addresses and Bob the tables.
+[Stabbing Planes depth and real search cost are optimal at $\Theta(N/\log N)$](#optimal-proof-depth-with-short-resolution-refutations).
 
 Lean proves the lifting theorem, the lower bounds, the small circuits and the short
 Resolution refutations. The matching upper bounds below are mathematical arguments
