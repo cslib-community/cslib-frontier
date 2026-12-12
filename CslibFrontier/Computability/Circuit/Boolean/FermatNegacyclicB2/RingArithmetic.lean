@@ -517,7 +517,7 @@ theorem synthesis_b2_fermatCanonRed {W : ℕ} (hW : 1 ≤ W)
 
 end SynthesisGadgets
 
-/-! ### 3. Standalone `B₂` circuits on canonical `[0, 2 ^ m]` inputs -/
+/-! ### 3. Standalone `B₂` circuit-size bounds on canonical `[0, 2 ^ m]` inputs -/
 
 /-- Non-uniform existential `B₂` circuit-size bound (via `Synthesis`) for computing
 `fermatAddBits m` on canonical `[0, 2 ^ m]` inputs in at most `13 * m + 21` gates. -/
