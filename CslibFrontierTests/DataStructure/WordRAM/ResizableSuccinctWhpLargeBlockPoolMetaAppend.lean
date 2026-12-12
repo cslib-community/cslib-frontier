@@ -75,6 +75,57 @@ theorem appendTestLayout_valid : appendTestLayout.Valid 14 := by
   · dsimp only [appendTestLayout, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
     exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
 
+example :
+    unresPushProg (appendTestLayout, 0) =
+      (do
+        let ulen ← Memory.read (appendTestLayout.hdrBase + 1)
+        wrBlkArrProg (appendTestLayout, (4 * 0, 0))
+        wrBlkArrProg (appendTestLayout, (4 * 0 + 1, ulen))
+        wrBlkArrProg (appendTestLayout, (4 * ulen + 3, 0))
+        Memory.write (appendTestLayout.hdrBase + 1) (ulen + 1)) :=
+  rfl
+
+example :
+    allocTbForProg (appendTestLayout, 1) =
+      (do
+        let ft ← Memory.read (appendTestLayout.hdrBase + 3)
+        if 0 < ft then
+          let tb ← rdTailRingIdxProg
+            (appendTestLayout, 6 * appendTestLayout.M * appendTestLayout.K + 2 * (ft - 1))
+          Memory.write (appendTestLayout.hdrBase + 3) (ft - 1)
+          wrBlkArrProg (appendTestLayout, (4 * 1 + 2, tb))
+          wrTailRingIdxProg (appendTestLayout, (6 * appendTestLayout.M * appendTestLayout.K +
+            2 * tb + 1, 1))
+        else
+          let tb ← Memory.read (appendTestLayout.hdrBase + 2)
+          Memory.write (appendTestLayout.hdrBase + 2) (tb + 1)
+          wrBlkArrProg (appendTestLayout, (4 * 1 + 2, tb))
+          wrTailRingIdxProg (appendTestLayout, (6 * appendTestLayout.M * appendTestLayout.K +
+            2 * tb + 1, 1))) :=
+  rfl
+
+example :
+    rawPostAppendMetaProg (appendTestLayout, 0) =
+      (do
+        let nSide ← Memory.read (appendTestLayout.hdrBase + 0)
+        let tbTop ← rdBlkArrProg (appendTestLayout, 4 * (nSide / appendTestLayout.K) + 2)
+        let r_b ← rdBktMetaProg (appendTestLayout, appendTestLayout.bktStride * 0 + 1)
+        let hd_b ← rdBktMetaProg (appendTestLayout, appendTestLayout.bktStride * 0 + 2)
+        let bFull := nSide / appendTestLayout.K
+        let rem := nSide % appendTestLayout.K
+        let t_new := tbTop * appendTestLayout.K + rem
+        let rk_new := (hd_b + r_b) % (6 * appendTestLayout.K)
+        bindTailSlotProg (appendTestLayout, (0, (rk_new, t_new)))
+        Memory.write (appendTestLayout.hdrBase + 0) (nSide + 1)
+        wrBktMetaProg (appendTestLayout, (appendTestLayout.bktStride * 0 + 1, r_b + 1))
+        if rem + 1 < appendTestLayout.K then
+          pure ()
+        else do
+          unresPushProg (appendTestLayout, bFull)
+          allocTbForProg (appendTestLayout, bFull + 1)
+          wrBlkArrProg (appendTestLayout, (4 * (bFull + 1), 0))) :=
+  rawPostAppendMetaProg_eq appendTestLayout 0
+
 private theorem appendTestLayout_inFrontier {fr : ℕ} (hfr : 2294 ≤ fr) :
     appendTestLayout.inFrontier fr := by
   intro a ha

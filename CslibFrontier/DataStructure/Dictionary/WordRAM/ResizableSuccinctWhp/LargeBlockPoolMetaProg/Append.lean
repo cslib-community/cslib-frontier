@@ -112,7 +112,7 @@ theorem realizesBounded_bindTailSlot :
     first | fits | omega
 
 /-- Push physical block `P` onto the unreserved-block stack in `blkReg` / `hdrReg`. -/
-def unresPushProg : BlockPoolLayout × ℕ → Memory.Prog Unit
+@[expose] def unresPushProg : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, P) => do
     let ulen ← Memory.read (L.hdrBase + 1)
     wrBlkArrProg (L, (4 * P, 0))
@@ -167,7 +167,7 @@ theorem realizesBounded_unresPush :
 
 /-- Allocate a tail-block ID (popping `freeTbStack` or advancing `tbHighWater`) for `P`
 (`cost ≤ 12`). -/
-def allocTbForProg : BlockPoolLayout × ℕ → Memory.Prog Unit
+@[expose] def allocTbForProg : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, P) => do
     let ft ← Memory.read (L.hdrBase + 3)
     if 0 < ft then
@@ -727,6 +727,30 @@ def rawPostAppendMetaProg : BlockPoolLayout × ℕ → Memory.Prog Unit
       pure ()
     else
       rawPostAppendRollProg (L, bFull)
+
+/-- Defining equation for `rawPostAppendMetaProg` in terms of public layout primitives. -/
+theorem rawPostAppendMetaProg_eq (L : BlockPoolLayout) (b : ℕ) :
+    rawPostAppendMetaProg (L, b) =
+      (do
+        let nSide ← Memory.read (L.hdrBase + 0)
+        let tbTop ← rdBlkArrProg (L, 4 * (nSide / L.K) + 2)
+        let r_b ← rdBktMetaProg (L, L.bktStride * b + 1)
+        let hd_b ← rdBktMetaProg (L, L.bktStride * b + 2)
+        let bFull := nSide / L.K
+        let rem := nSide % L.K
+        let t_new := tbTop * L.K + rem
+        let rk_new := (hd_b + r_b) % (6 * L.K)
+        bindTailSlotProg (L, (b, (rk_new, t_new)))
+        Memory.write (L.hdrBase + 0) (nSide + 1)
+        wrBktMetaProg (L, (L.bktStride * b + 1, r_b + 1))
+        if rem + 1 < L.K then
+          pure ()
+        else do
+          unresPushProg (L, bFull)
+          allocTbForProg (L, bFull + 1)
+          wrBlkArrProg (L, (4 * (bFull + 1), 0))) := by
+  simp only [rawPostAppendMetaProg, rawPostAppendReadProg, rawPostAppendRollProg,
+    bind_assoc, pure_bind]
 
 /-- Safety precondition for `rawPostAppendMetaProg` realization. -/
 @[expose] def RawPostAppendMetaPre (w : ℕ) : BlockPoolLayout × ℕ → Memory.State → Prop
