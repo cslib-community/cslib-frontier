@@ -10481,6 +10481,7 @@ public import CslibFrontier.DataStructure.Paging.RandomizedLowerBound
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Query.Node
 public import CslibFrontier.Foundations.Data.Fin.AddFlip
 public import CslibFrontier.Foundations.Quantum.POVM
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.PartitionRank.LargeField
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.Amplification
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.WaitFree
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.FrobeniusRCF
