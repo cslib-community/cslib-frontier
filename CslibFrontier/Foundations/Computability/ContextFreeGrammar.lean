@@ -36,9 +36,9 @@ open leanprover-community/mathlib4#33601.
 * `ContextFreeGrammar.produces_nonterminal_iff`, `ContextFreeGrammar.derives_nonterminal_iff`:
   one-step rewrites and derivations from a single nonterminal.
 * `Symbol.map`, `ContextFreeRule.map`, `ContextFreeGrammar.produces_map_iff`,
-  `ContextFreeGrammar.derives_map_iff`, `ContextFreeGrammar.language_eq_map_of_injective`:
-  invariance of derivations and generated languages under injective renaming of terminals and
-  nonterminals.
+  `ContextFreeGrammar.derives_map_iff`, `ContextFreeGrammar.language_eq_map`:
+  invariance of derivations and generated languages under an arbitrary terminal map and an
+  injective nonterminal map.
 * `ContextFreeGrammar.Derives.terminal_mem`: terminals are never erased during a derivation.
 * `Language.IsContextFree.of_finite`: every finite language is context-free.
 * `Language.IsContextFree.exists_restrict_terminals`: restricting a context-free language whose
@@ -152,16 +152,6 @@ namespace Symbol
   | .terminal t => .terminal (f t)
   | .nonterminal A => .nonterminal (h A)
 
-/-- `Symbol.map f h` is injective whenever both `f` and `h` are injective. -/
-theorem map_injective {T₁ T₂ N₁ N₂ : Type*} {f : T₁ → T₂} {h : N₁ → N₂}
-    (hf : Function.Injective f) (hh : Function.Injective h) :
-    Function.Injective (Symbol.map f h) := by
-  rintro (t₁ | A₁) (t₂ | A₂) heq <;> simp only [map] at heq
-  · exact congrArg terminal (hf (terminal.inj heq))
-  · cases heq
-  · cases heq
-  · exact congrArg nonterminal (hh (nonterminal.inj heq))
-
 end Symbol
 
 namespace ContextFreeRule
@@ -190,10 +180,11 @@ theorem Derives.terminal_mem {T : Type*} {g : ContextFreeGrammar T}
     · exact .inl (.inl hp_mem)
     · exact .inr hq_mem
 
-/-- Under injective terminal and nonterminal maps matching the rule sets, one-step production on a
-mapped sentential form corresponds bijectively to one-step production in the source grammar. -/
+/-- Under an arbitrary terminal map `f` and an injective nonterminal map `h` matching the rule
+sets, one-step production on a mapped sentential form corresponds bijectively to one-step
+production in the source grammar. -/
 theorem produces_map_iff {T₁ T₂ : Type*} {g₁ : ContextFreeGrammar T₁} {g₂ : ContextFreeGrammar T₂}
-    {f : T₁ → T₂} {h : g₁.NT → g₂.NT} (hf : Function.Injective f) (hh : Function.Injective h)
+    {f : T₁ → T₂} {h : g₁.NT → g₂.NT} (hh : Function.Injective h)
     (hrules : ∀ r₂, r₂ ∈ g₂.rules ↔ ∃ r₁ ∈ g₁.rules, r₁.map f h = r₂)
     {u : List (Symbol T₁ g₁.NT)} {v' : List (Symbol T₂ g₂.NT)} :
     g₂.Produces (u.map (Symbol.map f h)) v' ↔
@@ -206,8 +197,11 @@ theorem produces_map_iff {T₁ T₂ : Type*} {g₁ : ContextFreeGrammar T₁} {g
     obtain ⟨p, rest, rfl, rfl, hrest⟩ := List.map_eq_append_iff.mp hpq
     obtain ⟨mid, q, rfl, hmid, rfl⟩ := List.map_eq_append_iff.mp hrest
     obtain ⟨s, rfl, hs⟩ := List.map_eq_singleton_iff.mp hmid
-    obtain rfl : s = .nonterminal r₁.input :=
-      Symbol.map_injective hf hh (by simpa [ContextFreeRule.map, Symbol.map] using hs)
+    obtain rfl : s = .nonterminal r₁.input := by
+      cases s with
+      | terminal t => cases hs
+      | nonterminal A =>
+        exact congrArg Symbol.nonterminal (hh (Symbol.nonterminal.inj hs))
     exact ⟨p ++ r₁.output ++ q, by simp [ContextFreeRule.map], r₁, hr₁,
       by rw [← List.append_assoc]; exact ContextFreeRule.rewrites_of_exists_parts r₁ p q⟩
   · rintro ⟨v, rfl, r₁, hr₁, hrw⟩
@@ -217,10 +211,11 @@ theorem produces_map_iff {T₁ T₂ : Type*} {g₁ : ContextFreeGrammar T₁} {g
         ContextFreeRule.rewrites_of_exists_parts (r₁.map f h)
           (p.map (Symbol.map f h)) (q.map (Symbol.map f h))⟩
 
-/-- Under injective terminal and nonterminal maps matching the rule sets, derivations from a mapped
-sentential form correspond bijectively to derivations in the source grammar. -/
+/-- Under an arbitrary terminal map `f` and an injective nonterminal map `h` matching the rule
+sets, derivations from a mapped sentential form correspond bijectively to derivations in the source
+grammar. -/
 theorem derives_map_iff {T₁ T₂ : Type*} {g₁ : ContextFreeGrammar T₁} {g₂ : ContextFreeGrammar T₂}
-    {f : T₁ → T₂} {h : g₁.NT → g₂.NT} (hf : Function.Injective f) (hh : Function.Injective h)
+    {f : T₁ → T₂} {h : g₁.NT → g₂.NT} (hh : Function.Injective h)
     (hrules : ∀ r₂, r₂ ∈ g₂.rules ↔ ∃ r₁ ∈ g₁.rules, r₁.map f h = r₂)
     {u : List (Symbol T₁ g₁.NT)} {v' : List (Symbol T₂ g₂.NT)} :
     g₂.Derives (u.map (Symbol.map f h)) v' ↔
@@ -234,24 +229,25 @@ theorem derives_map_iff {T₁ T₂ : Type*} {g₁ : ContextFreeGrammar T₁} {g�
       | refl => exact fun u hu => ⟨u, hu, .refl u⟩
       | head hp _ ih =>
         intro u hu
-        obtain ⟨u₁, rfl, hp₁⟩ := (produces_map_iff hf hh hrules).mp (hu ▸ hp)
+        obtain ⟨u₁, rfl, hp₁⟩ := (produces_map_iff hh hrules).mp (hu ▸ hp)
         obtain ⟨v, hv, hrest⟩ := ih u₁ rfl
         exact ⟨v, hv, hp₁.trans_derives hrest⟩
     exact key hd u rfl
   · rintro ⟨v, rfl, hd⟩
     exact Relation.ReflTransGen.lift (List.map (Symbol.map f h))
-      (fun _ _ hp => (produces_map_iff hf hh hrules).mpr ⟨_, rfl, hp⟩) _ _ hd
+      (fun _ _ hp => (produces_map_iff hh hrules).mpr ⟨_, rfl, hp⟩) _ _ hd
 
-/-- Injective terminal and nonterminal renaming maps the generated language along `f`. -/
-theorem language_eq_map_of_injective {T₁ T₂ : Type*} {g₁ : ContextFreeGrammar T₁}
+/-- Mapping terminals by an arbitrary function `f` and nonterminals by an injective function `h`
+maps the generated language along `f`. -/
+theorem language_eq_map {T₁ T₂ : Type*} {g₁ : ContextFreeGrammar T₁}
     {g₂ : ContextFreeGrammar T₂} {f : T₁ → T₂} {h : g₁.NT → g₂.NT}
-    (hf : Function.Injective f) (hh : Function.Injective h) (hinit : h g₁.initial = g₂.initial)
+    (hh : Function.Injective h) (hinit : h g₁.initial = g₂.initial)
     (hrules : ∀ r₂, r₂ ∈ g₂.rules ↔ ∃ r₁ ∈ g₁.rules, r₁.map f h = r₂) :
     g₂.language = Language.map f g₁.language := by
   ext w₂
   rw [mem_language_iff, show [Symbol.nonterminal g₂.initial] =
       ([Symbol.nonterminal g₁.initial]).map (Symbol.map f h) by simp [Symbol.map, hinit],
-    derives_map_iff hf hh hrules]
+    derives_map_iff hh hrules]
   constructor
   · rintro ⟨v, hv, hder⟩
     have hterm : ∀ s ∈ v, ∃ t, s = Symbol.terminal t := fun s hs => by
@@ -324,8 +320,8 @@ theorem Language.IsContextFree.exists_restrict_terminals {T : Type*} {S : Set T}
     exact List.map_congr_left fun ⟨s, _⟩ _ => by cases s <;> rfl
   refine ⟨gSub.language, ⟨gSub, rfl⟩, ?_⟩
   rw [← hFilt_eq]
-  refine (ContextFreeGrammar.language_eq_map_of_injective
-    Subtype.val_injective Function.injective_id rfl fun r₂ => ?_).symm
+  refine (ContextFreeGrammar.language_eq_map (g₁ := gSub) (g₂ := gFilt) (f := Subtype.val)
+    Function.injective_id rfl fun r₂ => ?_).symm
   constructor
   · intro hr₂
     exact ⟨toSubRule ⟨r₂, hr₂⟩,
@@ -377,8 +373,8 @@ theorem Language.countable_isContextFree {T : Type*} [Countable T] :
   let gFin : ContextFreeGrammar T :=
     ⟨Fin used.card, e ⟨g.initial, Finset.mem_insert_self _ _⟩, g.rules.attach.image toFinRule⟩
   refine ⟨⟨used.card, gFin.initial, gFin.rules⟩, ?_⟩
-  have heq := ContextFreeGrammar.language_eq_map_of_injective (g₁ := gFin) (g₂ := g)
-    Function.injective_id hh (by simp [gFin, h]) fun r₂ => ⟨
+  have heq := ContextFreeGrammar.language_eq_map (g₁ := gFin) (g₂ := g)
+    hh (by simp [gFin, h]) fun r₂ => ⟨
       fun hr₂ => ⟨toFinRule ⟨r₂, hr₂⟩,
         Finset.mem_image_of_mem _ (Finset.mem_attach _ _), hround ⟨r₂, hr₂⟩⟩,
       fun ⟨r₁, hr₁, hEq⟩ => by
