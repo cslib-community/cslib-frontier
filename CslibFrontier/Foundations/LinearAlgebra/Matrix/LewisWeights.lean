@@ -8,11 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KieferWolfowitz
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GramLeverage
+public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 import CslibFrontier.Foundations.Data.Finset.Holder
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.KieferWolfowitz
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDefCalculus
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Tactic.RealLog

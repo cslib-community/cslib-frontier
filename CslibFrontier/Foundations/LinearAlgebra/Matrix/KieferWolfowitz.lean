@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Convex.Ellipsoid
-public import CslibFrontier.Foundations.Analysis.Convex.JohnEllipsoid
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GramLeverage
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.LinearAlgebra.Matrix.PosDef
+import CslibFrontier.Foundations.Analysis.Convex.JohnEllipsoid
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDefCalculus
