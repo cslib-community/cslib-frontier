@@ -162,9 +162,25 @@ example :
     rintro (_ | _)
     · exact ⟨![false, false], by decide⟩
     · exact ⟨![true, false], by decide⟩
-  exact ⟨formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (by decide)
-      (by decide) (parity 2),
-    pz_depth_le_blockCompose_parity_two_pow (by decide) (by decide) hsurj⟩
+  exact ⟨formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (by decide) (parity 2),
+    pz_depth_le_blockCompose_parity_two_pow (by decide) hsurj⟩
+
+/-- Boundary witnesses for `k < r` (`k = 0 < 2` and `k = 1 < 2`) and `2 ^ s < r` (`s = 0, r = 2`),
+which previously required extra `r ≤ k` / `r ≤ 2 ^ s` assumptions. -/
+example :
+    (175 * formulaSize (parity 2) - 126) ^ 16 * 0 ^ 25 ≤
+        (400 * formulaSize (parity 2 ⋄ parity 0)) ^ 16 * 2 ^ 25 ∧
+      (175 * formulaSize (parity 2) - 126) ^ 16 * 1 ^ 25 ≤
+        (400 * formulaSize (parity 2 ⋄ parity 1)) ^ 16 * 2 ^ 25 ∧
+      32 * Nat.clog 2 (formulaSize (parity 2)) + 25 * formulaDepth (parity (2 ^ 0)) ≤
+        32 * formulaDepth (parity 2 ⋄ parity (2 ^ 0)) + 50 * Nat.clog 2 2 + 130 := by
+  have hsurj : Function.Surjective (parity 2) := by
+    rintro (_ | _)
+    · exact ⟨![false, false], by decide⟩
+    · exact ⟨![true, false], by decide⟩
+  exact ⟨formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (k := 0) (by decide) (parity 2),
+    formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (k := 1) (by decide) (parity 2),
+    pz_depth_le_blockCompose_parity_two_pow (by decide) hsurj⟩
 
 end ParityComposition
 

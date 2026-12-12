@@ -68,7 +68,7 @@ quadratic `m²` (`2 log₂ m` depth) Khrapchenko and spectral-adversary ceiling 
 
 **Scope note.** These results are original clean-room compositions of existing shrinkage engines
 for inner `parity k` in the block-size regime `k ≥ 2 * log (2 * m)` (Håstad) / `2 * m ≤ 2 ^ r`
-with `r ≤ k` (Paterson–Zwick). The full Karchmer–Raz–Wigderson conjecture (`KRWConjecture`,
+(Paterson–Zwick). The full Karchmer–Raz–Wigderson conjecture (`KRWConjecture`,
 `WeakKRWConjecture`) for arbitrary inner functions `g` or `o(1)` slack remains open.
 
 ## Main results
@@ -234,10 +234,10 @@ private theorem one_le_formulaSize_of_surjective {m : ℕ} {f : BooleanFunction 
   exact Bool.noConfusion heq
 
 /-- **Pure-`ℕ` Paterson–Zwick parity-block leaf-size composition (`Γ = 25 / 16`)**: for any
-Boolean function `f : BooleanFunction m` and any block size `k ≥ r` with `2 * m ≤ 2 ^ r`,
+Boolean function `f : BooleanFunction m` and any `k, r : ℕ` with `2 * m ≤ 2 ^ r`,
 `(175 * L(f) - 126) ^ 16 * k ^ 25 ≤ (400 * L(f ⋄ parity k)) ^ 16 * r ^ 25`. -/
 theorem formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity
-    {m k r : ℕ} (hrk : r ≤ k) (hmr : 2 * m ≤ 2 ^ r)
+    {m k r : ℕ} (hmr : 2 * m ≤ 2 ^ r)
     (f : BooleanFunction m) :
     (175 * formulaSize f - 126) ^ 16 * k ^ 25 ≤
       (400 * formulaSize (f ⋄ parity k)) ^ 16 * r ^ 25 := by
@@ -252,6 +252,25 @@ theorem formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity
     have hrz : r = 0 := by omega
     rw [hrz] at hmr
     omega
+  by_cases hrk : r ≤ k
+  swap
+  · have hkr : k ≤ r := by omega
+    rcases Nat.eq_zero_or_pos k with rfl | hk
+    · simp
+    let ρ₀ : PartialAssignment (Fin (m * k)) := PartialAssignment.empty
+    have hfree_empty : ∀ j : Fin m, (ρ₀.free ∩ BitString.blockBits k j).Nonempty := by
+      intro j
+      refine ⟨finProdFinEquiv (j, ⟨0, hk⟩), mem_inter.mpr ⟨?_, ?_⟩⟩
+      · rw [PartialAssignment.free_empty]
+        exact mem_univ _
+      · exact BitString.mem_blockBits.mpr (by simp)
+    have hfe : (f ⋄ parity k) ∘ ρ₀.fill = f ⋄ parity k := funext fun x => by
+      simp only [comp_apply, ρ₀, PartialAssignment.fill_empty]
+    have hproj : formulaSize f ≤ formulaSize (f ⋄ parity k) := by
+      have h := formulaSize_le_of_parityBlock_nonempty (f := f) hfree_empty
+      rwa [hfe] at h
+    have hL_le : 175 * formulaSize f - 126 ≤ 400 * formulaSize (f ⋄ parity k) := by omega
+    exact Nat.mul_le_mul (Nat.pow_le_pow_left hL_le 16) (Nat.pow_le_pow_left hkr 25)
   let ρ₀ : PartialAssignment (Fin (m * k)) := PartialAssignment.empty
   have hfree₀ : #ρ₀.free = m * k := by
     rw [PartialAssignment.free_empty, card_univ, Fintype.card_fin]
@@ -284,18 +303,18 @@ theorem formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity
     _ = (400 * formulaSize (f ⋄ parity k)) ^ 16 * r ^ 25 * m ^ 25 := by ring
 
 /-- **Pure-`ℕ` Paterson–Zwick depth composition (`Γ = 25 / 16`)**: for any surjective
-(non-constant) `f : BooleanFunction m` and any `r, s` with `r ≤ 2 ^ s` and `2 * m ≤ 2 ^ r`,
+(non-constant) `f : BooleanFunction m` and any `r, s` with `2 * m ≤ 2 ^ r`,
 `32 * ⌈log₂ L(f)⌉ + 25 * D(parity (2 ^ s)) ≤ 32 * D(f ⋄ parity (2 ^ s)) + 50 * ⌈log₂ r⌉ + 130`.
 The surjectivity hypothesis is necessary since constant `f` collapses `D(f ⋄ parity (2 ^ s))`
 to `0`. -/
 theorem pz_depth_le_blockCompose_parity_two_pow
-    {m s r : ℕ} (hrs : r ≤ 2 ^ s) (hmr : 2 * m ≤ 2 ^ r)
+    {m s r : ℕ} (hmr : 2 * m ≤ 2 ^ r)
     {f : BooleanFunction m} (hf : Surjective f) :
     32 * Nat.clog 2 (formulaSize f) + 25 * formulaDepth (parity (2 ^ s)) ≤
       32 * formulaDepth (f ⋄ parity (2 ^ s)) + 50 * Nat.clog 2 r + 130 := by
   have hL1 : 1 ≤ formulaSize f := one_le_formulaSize_of_surjective hf
   have h49 : 49 * formulaSize f ≤ 175 * formulaSize f - 126 := by omega
-  have hpz := formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity hrs hmr f
+  have hpz := formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (k := 2 ^ s) hmr f
   have h400 : (400 : ℕ) ^ 16 ≤ 2 ^ 49 * 49 ^ 16 := by decide
   have hclean : (formulaSize f) ^ 16 * (2 ^ s) ^ 25 ≤
       2 ^ 49 * (formulaSize (f ⋄ parity (2 ^ s))) ^ 16 * r ^ 25 := by
