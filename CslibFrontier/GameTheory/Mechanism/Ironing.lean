@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.OptimalAuction
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Analysis.Convex.SecantSlope
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
@@ -70,7 +71,9 @@ irregular optimal auction theorems):
    single-item `EM`** (`DiscretePrior`, `DiscretePrior.virtualValue`,
    `IsDiscreteIronedVirtualValue`, `DiscretePrior.ironedVirtualValue`,
    `DiscretePrior.ironedVirtualBid`, `empiricalMonopolyPrice`, `dopMechanism`, `dopBadBids`,
-   `empiricalDiscretePrior`, `empiricalSingleItemAlloc`, `empiricalSingleItemMechanism`):
+   `empiricalDiscretePrior`, `empiricalDiscretePrior_val`, `empiricalDiscretePrior_prob`,
+   `empiricalDiscretePrior_val_last_eq`, `empiricalSingleItemAlloc`,
+   `empiricalSingleItemMechanism`):
    [HartlineKarlin2007], Exercise 13.3 (p. 360) via summation by parts, constructive discrete
    ironing via the upper concave envelope of the discrete quantile revenue curve, top-point
    invariance (`IsDiscreteIronedVirtualValue.last_eq_and_lt`), Definitions 13.19–13.21 and the
@@ -145,27 +148,6 @@ open MeasureTheory Set
 public section
 
 namespace Cslib.GameTheory.SingleParameter
-
-/-- For any function `E` whose secant slopes against a strictly increasing `x` are antitone on `s`,
-`E r` lies below the secant line through `(x a, E a)` and `(x b, E b)` whenever `r ∉ (a, b)`. -/
-theorem le_secant_outside_of_slope_anti {α : Type*} [LinearOrder α] {s : Set α}
-    {x E : α → ℝ} (hx : StrictMonoOn x s)
-    (hanti : ∀ ⦃u v w : α⦄, u ∈ s → w ∈ s → u < v → v < w →
-      (E w - E v) / (x w - x v) ≤ (E v - E u) / (x v - x u))
-    {a b r : α} (ha : a ∈ s) (hb : b ∈ s) (hr : r ∈ s) (hab : a < b) (hout : r ≤ a ∨ b ≤ r) :
-    E r ≤ E a + ((E b - E a) / (x b - x a)) * (x r - x a) := by
-  set m : ℝ := (E b - E a) / (x b - x a)
-  have hba : 0 < x b - x a := sub_pos.2 (hx ha hb hab)
-  rcases hout with hra | hbr
-  · rcases hra.eq_or_lt with rfl | hra
-    · simp
-    · have hs := (le_div_iff₀ (sub_pos.2 (hx hr ha hra))).1 (hanti hr hb hra hab)
-      linarith [show m * (x r - x a) = -(m * (x a - x r)) by ring]
-  · have hba_eq : m * (x b - x a) = E b - E a := div_mul_cancel₀ _ hba.ne'
-    rcases hbr.eq_or_lt with rfl | hbr
-    · linarith
-    · have hs := (div_le_iff₀ (sub_pos.2 (hx hb hr hbr))).1 (hanti ha hr hab hbr)
-      linarith [show m * (x r - x a) = m * (x r - x b) + m * (x b - x a) by ring]
 
 /-! ### Bulow–Roberts tail identity and continuous Myerson ironing -/
 
@@ -1519,18 +1501,18 @@ private theorem envelopePayment_indicator_ge (t j : Fin (m + 1)) :
     · simp [ht]
   | succ i ih =>
     have hsub := D.envelopePayment_succ_sub (fun r => if t ≤ r then 1 else 0) i
-    by_cases h1 : t ≤ i.castSucc
-    · have h2 : t ≤ i.succ := h1.trans i.castSucc_le_succ
-      simp only [h1, h2, ↓reduceIte] at ih hsub ⊢
-      linarith
-    · by_cases h2 : t ≤ i.succ
+    by_cases h2 : t ≤ i.succ
+    · by_cases h1 : t ≤ i.castSucc
+      · simp only [h1, h2, ↓reduceIte] at ih hsub ⊢
+        linarith
       · have ht_eq : t = i.succ := le_antisymm h2 (by fin_index)
         subst ht_eq
         simp only [h1, ↓reduceIte, le_refl, sub_zero, mul_one] at ih hsub
         simp only [le_refl, ↓reduceIte]
         linarith
-      · simp only [h1, h2, ↓reduceIte, sub_self, mul_zero] at ih hsub ⊢
-        linarith
+    · have h1 : ¬ t ≤ i.castSucc := fun h => h2 (h.trans i.castSucc_le_succ)
+      simp only [h1, h2, ↓reduceIte, sub_self, mul_zero] at ih hsub ⊢
+      linarith
 
 private theorem sum_virtualValue_Ici (t : Fin (m + 1)) :
     (∑ j with t ≤ j, D.prob j * D.virtualValue j) =
@@ -1545,11 +1527,11 @@ private theorem sum_virtualValue_Ici (t : Fin (m + 1)) :
   rw [hL, ← D.expectedEnvelopePayment_eq_expectedVirtualSurplus, hR]
 
 /-- Cumulative upper-tail probability `q(s)` of the top `s` discrete types (`0 ≤ s ≤ m + 1`). -/
-def upperTailProb (s : Fin (m + 2)) : ℝ :=
+private def upperTailProb (s : Fin (m + 2)) : ℝ :=
   ∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j
 
 /-- Cumulative upper-tail virtual surplus `R(s)` of the top `s` discrete types. -/
-noncomputable def upperTailVirtualSurplus (s : Fin (m + 2)) : ℝ :=
+private noncomputable def upperTailVirtualSurplus (s : Fin (m + 2)) : ℝ :=
   ∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * D.virtualValue j
 
 private theorem sum_upperTail_zero {m : ℕ} (g : Fin (m + 1) → ℝ) :
@@ -1616,7 +1598,7 @@ private structure DiscreteAffineMajorant (D : DiscretePrior m) where
   le : ∀ s : Fin (m + 2), D.upperTailVirtualSurplus s ≤ slope * D.upperTailProb s + intercept
 
 /-- Upper concave envelope of the discrete quantile revenue curve on `Fin (m + 2)`. -/
-noncomputable def discreteRevenueEnvelope (s : Fin (m + 2)) : ℝ :=
+private noncomputable def discreteRevenueEnvelope (s : Fin (m + 2)) : ℝ :=
   ⨅ p : DiscreteAffineMajorant D, p.slope * D.upperTailProb s + p.intercept
 
 private theorem discreteAffineMajorant_nonempty : Nonempty (DiscreteAffineMajorant D) :=
@@ -1740,7 +1722,7 @@ private theorem discreteRevenueEnvelope_eq_chord_of_lt (s : Fin m)
       linarith [le_max_right 0 (D.upperTailVirtualSurplus mid - (sl * D.upperTailProb mid + ic))]
     · have hout : r ≤ a ∨ b ≤ r := by fin_index [a, mid, b]
       have hsec := le_secant_outside_of_slope_anti (D.upperTailProb_strictMono.strictMonoOn univ)
-        (fun _ _ _ _ _ huv hvw => D.discreteRevenueEnvelope_slope_anti huv hvw)
+        (fun _ _ _ _ _ _ huv hvw => D.discreteRevenueEnvelope_slope_anti huv hvw)
         trivial trivial trivial hab hout
       have hle_d : 0 ≤ d := le_max_left _ _
       have hlin : D.discreteRevenueEnvelope a + sl * (D.upperTailProb r - D.upperTailProb a) =
@@ -1770,8 +1752,8 @@ private theorem discreteRevenueEnvelope_eq_chord_of_lt (s : Fin m)
 
 /-- **Constructive discrete Myerson ironed virtual valuation** ([Myerson1981];
 [HartlineKarlin2007], Exercise 13.3, p. 360): the incremental slope of the discrete upper concave
-envelope `discreteRevenueEnvelope` across type `k`. -/
-@[expose] noncomputable def ironedVirtualValue (k : Fin (m + 1)) : ℝ :=
+envelope of the quantile revenue curve across type `k`. -/
+noncomputable def ironedVirtualValue (k : Fin (m + 1)) : ℝ :=
   (D.discreteRevenueEnvelope (Fin.rev k).succ -
     D.discreteRevenueEnvelope (Fin.rev k).castSucc) / D.prob k
 
@@ -1913,74 +1895,28 @@ end DiscretePrior
 theorem IsDiscreteIronedVirtualValue.eq_ironedVirtualValue {m : ℕ} {D : DiscretePrior m}
     {φBar : Fin (m + 1) → ℝ} (hφ : IsDiscreteIronedVirtualValue D φBar) :
     φBar = D.ironedVirtualValue := by
-  have htail_le : ∀ {φ₁ φ₂ : Fin (m + 1) → ℝ}, IsDiscreteIronedVirtualValue D φ₁ →
-      IsDiscreteIronedVirtualValue D φ₂ → ∀ s : Fin (m + 2),
-        (∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * φ₁ j) ≤
-          ∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * φ₂ j := by
-    intro φ₁ φ₂ h₁ h₂
-    set Δ : Fin (m + 2) → ℝ := fun s =>
-      (∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * φ₁ j) -
-        ∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * φ₂ j
-    have hΔ0 : Δ 0 = 0 := by simp only [Δ, DiscretePrior.sum_upperTail_zero, sub_self]
-    have hΔlast : Δ (Fin.last (m + 1)) = 0 := by
-      simp only [Δ, DiscretePrior.sum_upperTail_last, ← h₁.sum_eq, ← h₂.sum_eq, sub_self]
-    have hΔsucc : ∀ s : Fin (m + 1),
-        Δ s.succ - Δ s.castSucc = D.prob (Fin.rev s) * (φ₁ (Fin.rev s) - φ₂ (Fin.rev s)) :=
-      fun s => by simp only [Δ, DiscretePrior.sum_upperTail_succ]; ring
-    intro s₀
-    by_contra hlt
-    have hpos : 0 < Δ s₀ := sub_pos.2 (lt_of_not_ge hlt)
-    set M : ℝ := Finset.univ.sup' ⟨0, Finset.mem_univ _⟩ Δ
-    have hM_pos : 0 < M := hpos.trans_le (Finset.le_sup' Δ (Finset.mem_univ s₀))
-    set Smax : Finset (Fin (m + 2)) := Finset.univ.filter fun s => Δ s = M
-    have hSmax_ne : Smax.Nonempty := by
-      obtain ⟨s, _, hs⟩ := Finset.exists_mem_eq_sup' ⟨0, Finset.mem_univ _⟩ Δ
-      exact ⟨s, Finset.mem_filter.2 ⟨Finset.mem_univ s, hs.symm⟩⟩
-    set sStar : Fin (m + 2) := Smax.min' hSmax_ne
-    have hsStar_eq : Δ sStar = M := (Finset.mem_filter.1 (Finset.min'_mem Smax hSmax_ne)).2
-    have hs_pos : 0 < sStar.val := Nat.pos_of_ne_zero fun h => by
-      have : sStar = 0 := Fin.ext h; rw [this, hΔ0] at hsStar_eq; linarith
-    have hs_lt : sStar.val < m + 1 := lt_of_le_of_ne (Nat.lt_succ_iff.1 sStar.isLt) fun h => by
-      have : sStar = Fin.last (m + 1) := Fin.ext h; rw [this, hΔlast] at hsStar_eq; linarith
-    set t : Fin m := ⟨sStar.val - 1, by omega⟩
-    have ht_mid : sStar = t.succ.castSucc := by ext; simp [t]; omega
-    have ht_step : t.castSucc.succ = t.succ.castSucc := by ext; simp
-    set i : Fin m := Fin.rev t
-    have hrev_succ : Fin.rev i.succ = t.castSucc := by rw [Fin.rev_succ, Fin.rev_rev]
-    have hrev_cast : Fin.rev i.castSucc = t.succ := by rw [Fin.rev_castSucc, Fin.rev_rev]
-    have hlt_tail : ∑ j with i.succ ≤ j, D.prob j * D.virtualValue j <
-        ∑ j with i.succ ≤ j, D.prob j * φ₁ j := by
-      have hΔs : Δ sStar = (∑ j with i.succ ≤ j, D.prob j * φ₁ j) -
-          ∑ j with i.succ ≤ j, D.prob j * φ₂ j := by
-        rw [ht_mid, ← ht_step, ← hrev_succ]
-        simp only [Δ, DiscretePrior.sum_upperTail_rev_succ]
-      linarith [h₂.tail_le i.succ]
-    have hpool : φ₁ i.castSucc = φ₁ i.succ := h₁.eq_of_lt i hlt_tail
-    have hprev_lt : Δ t.castSucc.castSucc < M := by
-      refine lt_of_le_of_ne (Finset.le_sup' Δ (Finset.mem_univ _)) fun heq => ?_
-      have hmin : sStar ≤ t.castSucc.castSucc :=
-        Finset.min'_le Smax _ (Finset.mem_filter.2 ⟨Finset.mem_univ _, heq⟩)
-      exact not_lt.2 hmin (by fin_index [ht_mid])
-    have hnext_le : Δ t.succ.succ ≤ M := Finset.le_sup' Δ (Finset.mem_univ _)
-    have h1 := hΔsucc (Fin.rev i.succ)
-    have h2 := hΔsucc (Fin.rev i.castSucc)
-    rw [Fin.rev_rev, hrev_succ, ht_step, ← ht_mid] at h1
-    rw [Fin.rev_rev, hrev_cast, ← ht_mid, hpool] at h2
-    have hgt : φ₂ i.succ < φ₁ i.succ := sub_pos.1 (pos_of_mul_pos_right
-      (by linarith : 0 < D.prob i.succ * (φ₁ i.succ - φ₂ i.succ)) (D.prob_pos _).le)
-    have hle : φ₁ i.succ ≤ φ₂ i.castSucc := sub_nonpos.1 (nonpos_of_mul_nonpos_right
-      (by linarith : D.prob i.castSucc * (φ₁ i.succ - φ₂ i.castSucc) ≤ 0) (D.prob_pos _))
-    linarith [h₂.monotone i.castSucc_le_succ]
-  have htail_eq : ∀ s : Fin (m + 2),
-      (∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * φBar j) =
-        ∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * D.ironedVirtualValue j :=
-    fun s => le_antisymm (htail_le hφ D.isDiscreteIronedVirtualValue_ironedVirtualValue s)
-      (htail_le D.isDiscreteIronedVirtualValue_ironedVirtualValue hφ s)
+  set φ₀ : Fin (m + 1) → ℝ := D.ironedVirtualValue
+  have h₀ : IsDiscreteIronedVirtualValue D φ₀ := D.isDiscreteIronedVirtualValue_ironedVirtualValue
+  have h1 : ∑ j, D.prob j * φBar j * φBar j ≤ ∑ j, D.prob j * φ₀ j * φBar j := by
+    rw [← hφ.sum_virtualValue_mul_eq fun _ h => h]
+    exact h₀.sum_virtualValue_mul_le hφ.monotone
+  have h2 : ∑ j, D.prob j * φ₀ j * φ₀ j ≤ ∑ j, D.prob j * φBar j * φ₀ j := by
+    rw [← h₀.sum_virtualValue_mul_eq fun _ h => h]
+    exact hφ.sum_virtualValue_mul_le h₀.monotone
+  have hsum0 : ∑ j, D.prob j * (φBar j - φ₀ j) ^ 2 = 0 := by
+    have hle : ∑ j, D.prob j * (φBar j - φ₀ j) ^ 2 ≤ 0 := by
+      have hid : ∑ j, D.prob j * (φBar j - φ₀ j) ^ 2 =
+          (∑ j, D.prob j * φBar j * φBar j - ∑ j, D.prob j * φ₀ j * φBar j) +
+            (∑ j, D.prob j * φ₀ j * φ₀ j - ∑ j, D.prob j * φBar j * φ₀ j) := by
+        sum_ring
+      linarith
+    exact le_antisymm hle
+      (Finset.sum_nonneg fun j _ => mul_nonneg (D.prob_pos j).le (sq_nonneg _))
+  have hterm := (Finset.sum_eq_zero_iff_of_nonneg fun j _ =>
+    mul_nonneg (D.prob_pos j).le (sq_nonneg (φBar j - φ₀ j))).1 hsum0
   ext k
-  have h1 := htail_eq (Fin.rev k).succ
-  have h2 := htail_eq (Fin.rev k).castSucc
-  rw [DiscretePrior.sum_upperTail_succ, DiscretePrior.sum_upperTail_succ, Fin.rev_rev, h2] at h1
-  exact mul_left_cancel₀ (D.prob_pos k).ne' (add_left_cancel h1)
+  have hk := mul_eq_zero.1 (hterm k (Finset.mem_univ k))
+  exact sub_eq_zero.1 (sq_eq_zero_iff.1 (hk.resolve_left (D.prob_pos k).ne'))
 
 /-- **Top support point invariance under discrete ironing** ([HartlineKarlin2007],
 Exercise 13.4, p. 360): in any discrete prior `D`, any `IsDiscreteIronedVirtualValue D φBar`
@@ -1990,75 +1926,55 @@ leaves the top support point `Fin.last m` unpooled with ironed virtual valuation
 theorem IsDiscreteIronedVirtualValue.last_eq_and_lt {m : ℕ} {D : DiscretePrior m}
     {φBar : Fin (m + 1) → ℝ} (hφ : IsDiscreteIronedVirtualValue D φBar) :
     φBar (Fin.last m) = D.val (Fin.last m) ∧ ∀ k < Fin.last m, φBar k < D.val (Fin.last m) := by
+  have hfilt_last : (Finset.univ.filter fun j : Fin (m + 1) => Fin.last m ≤ j) =
+      {Fin.last m} := by
+    ext j
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
+    exact ⟨fun h => le_antisymm (Fin.le_last j) h, fun h => h ▸ le_rfl⟩
   have hlast_ge : D.val (Fin.last m) ≤ φBar (Fin.last m) := by
     have htail := hφ.tail_le (Fin.last m)
-    have hfilt : (Finset.univ.filter fun j : Fin (m + 1) => Fin.last m ≤ j) =
-        {Fin.last m} := by
-      ext j
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-      exact ⟨fun h => le_antisymm (Fin.le_last j) h, fun h => h ▸ le_rfl⟩
-    rw [hfilt, Finset.sum_singleton, Finset.sum_singleton, D.virtualValue_last] at htail
+    rw [hfilt_last, Finset.sum_singleton, Finset.sum_singleton, D.virtualValue_last] at htail
     exact le_of_mul_le_mul_left htail (D.prob_pos (Fin.last m))
-  set S : Finset (Fin (m + 1)) := Finset.univ.filter fun k => D.val (Fin.last m) ≤ φBar k
-  have hSne : S.Nonempty := ⟨Fin.last m, Finset.mem_filter.2 ⟨Finset.mem_univ _, hlast_ge⟩⟩
+  set S : Finset (Fin (m + 1)) := Finset.univ.filter fun k => φBar k = φBar (Fin.last m)
+  have hSne : S.Nonempty := ⟨Fin.last m, Finset.mem_filter.2 ⟨Finset.mem_univ _, rfl⟩⟩
   set t : Fin (m + 1) := S.min' hSne
-  have ht_mem : t ∈ S := Finset.min'_mem S hSne
-  have ht_ge : D.val (Fin.last m) ≤ φBar t := (Finset.mem_filter.1 ht_mem).2
-  have ht_le_last : t ≤ Fin.last m := Fin.le_last t
-  have hno_strict_tail :
-      ¬ (∑ j with t ≤ j, D.prob j * D.virtualValue j <
-          ∑ j with t ≤ j, D.prob j * φBar j) := by
-    intro hlt
+  have ht_eq : φBar t = φBar (Fin.last m) := (Finset.mem_filter.1 (S.min'_mem hSne)).2
+  have htail_ge : ∑ j with t ≤ j, D.prob j * φBar j ≤
+      ∑ j with t ≤ j, D.prob j * D.virtualValue j := by
+    by_contra hlt
+    have hlt' := not_le.1 hlt
     by_cases ht0 : t = 0
-    · rw [ht0] at hlt
-      have hfilt_all : (Finset.univ.filter fun j : Fin (m + 1) => (0 : Fin (m + 1)) ≤ j) =
-          Finset.univ := by
-        ext j
-        simp
-      rw [hfilt_all] at hlt
+    · rw [ht0] at hlt'
+      have hfilt0 : (Finset.univ.filter fun j : Fin (m + 1) => (0 : Fin (m + 1)) ≤ j) =
+          Finset.univ := Finset.filter_true_of_mem fun j _ => Fin.zero_le j
+      rw [hfilt0] at hlt'
       linarith [hφ.sum_eq]
-    · have ht_pos : 0 < t.val := Nat.pos_of_ne_zero fun h => ht0 (Fin.ext h)
-      let i : Fin m := ⟨t.val - 1, by omega⟩
-      have hi_succ : i.succ = t := Fin.ext (by simp [i]; omega)
-      rw [← hi_succ] at hlt
-      have hpool := hφ.eq_of_lt i hlt
-      have hi_mem : i.castSucc ∈ S := by
-        refine Finset.mem_filter.2 ⟨Finset.mem_univ _, ?_⟩
-        rw [hpool, hi_succ]
-        exact ht_ge
-      exact not_lt.2 (Finset.min'_le S i.castSucc hi_mem) (by fin_index [i, hi_succ])
-  have htail_eq_last : t = Fin.last m ∧ φBar (Fin.last m) ≤ D.val (Fin.last m) := by
-    by_contra hbad
-    apply hno_strict_tail
-    rw [D.sum_virtualValue_Ici]
-    have hprob_tail_pos : 0 < ∑ j with t ≤ j, D.prob j :=
-      Finset.sum_pos (fun j _ => D.prob_pos j)
-        ⟨t, Finset.mem_filter.2 ⟨Finset.mem_univ _, le_rfl⟩⟩
-    rcases ht_le_last.eq_or_lt with ht_eq | ht_lt
-    · have hstrict : D.val (Fin.last m) < φBar (Fin.last m) := by
-        by_contra hle
-        exact hbad ⟨ht_eq, not_lt.1 hle⟩
-      rw [ht_eq]
-      have hfilt : (Finset.univ.filter fun j : Fin (m + 1) => Fin.last m ≤ j) =
-          {Fin.last m} := by
-        ext j
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-        exact ⟨fun h => le_antisymm (Fin.le_last j) h, fun h => h ▸ le_rfl⟩
-      rw [hfilt, Finset.sum_singleton, Finset.sum_singleton]
-      exact mul_lt_mul_of_pos_left hstrict (D.prob_pos _)
-    · have hval_lt : D.val t < D.val (Fin.last m) := D.strictMono ht_lt
-      calc (∑ j with t ≤ j, D.prob j) * D.val t
-          < (∑ j with t ≤ j, D.prob j) * D.val (Fin.last m) :=
-            mul_lt_mul_of_pos_left hval_lt hprob_tail_pos
-        _ = ∑ j with t ≤ j, D.prob j * D.val (Fin.last m) := by rw [Finset.sum_mul]
-        _ ≤ ∑ j with t ≤ j, D.prob j * φBar j := by
-            refine Finset.sum_le_sum fun j hj => ?_
-            have htj : t ≤ j := (Finset.mem_filter.1 hj).2
-            exact mul_le_mul_of_nonneg_left (ht_ge.trans (hφ.monotone htj)) (D.prob_pos j).le
-  refine ⟨le_antisymm htail_eq_last.2 hlast_ge, fun k hk => ?_⟩
-  rw [← htail_eq_last.1] at hk
-  by_contra hle
-  exact not_lt.2 (Finset.min'_le S k (Finset.mem_filter.2 ⟨Finset.mem_univ _, not_lt.1 hle⟩)) hk
+    · set i : Fin m := t.pred ht0
+      have hi_succ : i.succ = t := Fin.succ_pred t ht0
+      have hpool : φBar i.castSucc = φBar (Fin.last m) :=
+        (hφ.eq_of_lt i (hi_succ ▸ hlt')).trans (hi_succ ▸ ht_eq)
+      exact not_lt.2 (S.min'_le i.castSucc (Finset.mem_filter.2 ⟨Finset.mem_univ _, hpool⟩))
+        (by change i.castSucc < t; rw [← hi_succ]; exact i.castSucc_lt_succ)
+  have htail_eq : ∑ j with t ≤ j, D.prob j * D.virtualValue j =
+      ∑ j with t ≤ j, D.prob j * φBar j := le_antisymm (hφ.tail_le t) htail_ge
+  have hsum_phi : ∑ j with t ≤ j, D.prob j * φBar j =
+      (∑ j with t ≤ j, D.prob j) * φBar (Fin.last m) := by
+    rw [Finset.sum_mul]
+    exact Finset.sum_congr rfl fun j hj => by
+      have htj : t ≤ j := (Finset.mem_filter.1 hj).2
+      rw [le_antisymm (hφ.monotone (Fin.le_last j)) (ht_eq ▸ hφ.monotone htj)]
+  have hprob_pos : 0 < ∑ j with t ≤ j, D.prob j :=
+    Finset.sum_pos (fun j _ => D.prob_pos j) ⟨t, Finset.mem_filter.2 ⟨Finset.mem_univ _, le_rfl⟩⟩
+  rw [D.sum_virtualValue_Ici, hsum_phi] at htail_eq
+  have hphi_val_t : φBar (Fin.last m) = D.val t :=
+    (mul_left_cancel₀ hprob_pos.ne' htail_eq).symm
+  have ht_last : t = Fin.last m :=
+    le_antisymm (Fin.le_last t) (D.strictMono.le_iff_le.1 (hlast_ge.trans_eq hphi_val_t))
+  refine ⟨hphi_val_t.trans (congrArg D.val ht_last), fun k hk => ?_⟩
+  rw [← ht_last, ← hphi_val_t]
+  refine lt_of_le_of_ne (hφ.monotone hk.le) fun heq => ?_
+  exact not_lt.2 (S.min'_le k (Finset.mem_filter.2 ⟨Finset.mem_univ _, heq⟩))
+    (by change k < t; rw [ht_last]; exact hk)
 
 /-- Extension of `D.ironedVirtualValue` to arbitrary real bids `z`: equal to `z` on
 `(D.val (Fin.last m), ∞)`, stepwise `D.ironedVirtualValue` on `[D.val 0, D.val (Fin.last m)]`,
@@ -2071,6 +1987,8 @@ and strictly below `D.ironedVirtualValue 0` for `z < D.val 0`. -/
     D.ironedVirtualValue (idx.max' ⟨0, Finset.mem_filter.2 ⟨Finset.mem_univ _, h0⟩⟩)
   else min (D.ironedVirtualValue 0 - 1) (z - 1)
 
+/-- At each discrete support value `D.val k`, `D.ironedVirtualBid` agrees with
+`D.ironedVirtualValue k`. -/
 theorem DiscretePrior.ironedVirtualBid_val {m : ℕ} (D : DiscretePrior m) (k : Fin (m + 1)) :
     D.ironedVirtualBid (D.val k) = D.ironedVirtualValue k := by
   have hnot_gt : ¬ D.val (Fin.last m) < D.val k :=
@@ -2085,6 +2003,8 @@ theorem DiscretePrior.ironedVirtualBid_val {m : ℕ} (D : DiscretePrior m) (k : 
     exact D.strictMono.le_iff_le.1 (Finset.mem_filter.1 hj).2
   exact congrArg D.ironedVirtualValue hmax
 
+/-- Any bid `z` strictly below the top support value `D.val (Fin.last m)` has ironed virtual
+bid strictly below `D.val (Fin.last m)`. -/
 theorem DiscretePrior.ironedVirtualBid_lt_last_of_lt {m : ℕ} (D : DiscretePrior m) {z : ℝ}
     (hz : z < D.val (Fin.last m)) :
     D.ironedVirtualBid z < D.val (Fin.last m) := by
@@ -2107,6 +2027,8 @@ theorem DiscretePrior.ironedVirtualBid_lt_last_of_lt {m : ℕ} (D : DiscretePrio
       exact his.monotone (Fin.zero_le _)
     linarith
 
+/-- A bid reaches the top support value `D.val (Fin.last m)` iff its ironed virtual bid reaches
+`D.val (Fin.last m)`. -/
 theorem DiscretePrior.ironedVirtualBid_ge_last_iff {m : ℕ} (D : DiscretePrior m) {z : ℝ} :
     D.val (Fin.last m) ≤ D.ironedVirtualBid z ↔ D.val (Fin.last m) ≤ z := by
   constructor
@@ -2120,6 +2042,8 @@ theorem DiscretePrior.ironedVirtualBid_ge_last_iff {m : ℕ} (D : DiscretePrior 
     · simp only [DiscretePrior.ironedVirtualBid, hlt, ↓reduceIte]
       exact hlt.le
 
+/-- A bid strictly exceeds the top support value `D.val (Fin.last m)` iff its ironed virtual bid
+strictly exceeds `D.val (Fin.last m)`. -/
 theorem DiscretePrior.ironedVirtualBid_gt_last_iff {m : ℕ} (D : DiscretePrior m) {z : ℝ} :
     D.val (Fin.last m) < D.ironedVirtualBid z ↔ D.val (Fin.last m) < z := by
   constructor
@@ -2259,9 +2183,8 @@ theorem empiricalMonopolyPrice_update {ι : Type*} [Fintype ι] [DecidableEq ι]
   unfold empiricalMonopolyPrice empiricalMonopolyPriceOn
   simp_rw [hcand, hrev]
 
-/-- Key observation for Exercise 13.4: the empirical monopoly price `opt(F_{b₋ᵢ})` never exceeds
-the highest other bid `maxⱼ≠ᵢ bⱼ` (since every candidate price is either `0` or `bⱼ` for some
-`j ≠ i`). -/
+/-- The empirical monopoly price `opt(F_{b₋ᵢ})` never exceeds the highest other bid `maxⱼ≠ᵢ bⱼ`,
+since every candidate price is either `0` or `bⱼ` for some `j ≠ i`. -/
 theorem empiricalMonopolyPrice_le_highestOtherBid {ι : Type*} [Fintype ι] [LinearOrder ι]
     (b : ι → ℝ) (i : ι) :
     empiricalMonopolyPrice b i ≤ Vickrey.highestOtherBid b i := by
@@ -2479,7 +2402,32 @@ noncomputable def empiricalDiscretePrior {ι : Type*} [Fintype ι] [DecidableEq 
             congr 1; exact_mod_cast hcard_sum
         _ = 1 := div_self hden_ne }
 
-private theorem empiricalDiscretePrior_val_last_eq {ι : Type*} [Fintype ι] [LinearOrder ι]
+/-- Strict order-embedding value of support point `k` in `empiricalDiscretePrior b i hne hb`. -/
+theorem empiricalDiscretePrior_val {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (b : ι → ℝ) (i : ι) (hne : (Finset.univ.erase i).Nonempty)
+    (hb : ∀ j ∈ Finset.univ.erase i, 0 ≤ b j)
+    (k : Fin (((Finset.univ.erase i).image b).card - 1 + 1)) :
+    (empiricalDiscretePrior b i hne hb).val k =
+      ((Finset.univ.erase i).image b).orderEmbOfFin
+        (Nat.succ_pred_eq_of_pos (hne.image b).card_pos).symm k := by
+  classical
+  rfl
+
+/-- Empirical probability mass of support point `k` in `empiricalDiscretePrior b i hne hb`. -/
+theorem empiricalDiscretePrior_prob {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (b : ι → ℝ) (i : ι) (hne : (Finset.univ.erase i).Nonempty)
+    (hb : ∀ j ∈ Finset.univ.erase i, 0 ≤ b j)
+    (k : Fin (((Finset.univ.erase i).image b).card - 1 + 1)) :
+    (empiricalDiscretePrior b i hne hb).prob k =
+      (((Finset.univ.erase i).filter fun j =>
+          b j = (empiricalDiscretePrior b i hne hb).val k).card : ℝ) /
+        ((Finset.univ.erase i).card : ℝ) := by
+  classical
+  rfl
+
+/-- The top support value of `empiricalDiscretePrior b i hne hb` equals
+`Vickrey.highestOtherBid b i`. -/
+theorem empiricalDiscretePrior_val_last_eq {ι : Type*} [Fintype ι] [LinearOrder ι]
     (b : ι → ℝ) (i : ι) (hne : (Finset.univ.erase i).Nonempty)
     (hb : ∀ j ∈ Finset.univ.erase i, 0 ≤ b j) :
     (empiricalDiscretePrior b i hne hb).val
@@ -2562,65 +2510,52 @@ theorem empiricalSingleItemMechanism_allocation {ι : Type*} [Fintype ι] [Linea
     rw [dite_eq_left hne, dite_eq_left hb', Vickrey.allocation]
     dsimp only
     let D := empiricalDiscretePrior b i hne hb'
-    have htop := empiricalDiscretePrior_val_last_eq b i hne hb'
-    have hlast_phi : D.ironedVirtualBid (D.val (Fin.last _)) = D.val (Fin.last _) :=
-      (D.ironedVirtualBid_val (Fin.last _)).trans
-        (D.isDiscreteIronedVirtualValue_ironedVirtualValue).last_eq_and_lt.1
+    set M : ℝ := Vickrey.highestOtherBid b i
+    have htop : D.val (Fin.last _) = M := empiricalDiscretePrior_val_last_eq b i hne hb'
+    have hge : ∀ {z : ℝ}, M ≤ D.ironedVirtualBid z ↔ M ≤ z :=
+      htop ▸ D.ironedVirtualBid_ge_last_iff
+    have hgt : ∀ {z : ℝ}, M < D.ironedVirtualBid z ↔ M < z :=
+      htop ▸ D.ironedVirtualBid_gt_last_iff
+    have hlt : ∀ {z : ℝ}, z < M → D.ironedVirtualBid z < M :=
+      fun hz => htop ▸ D.ironedVirtualBid_lt_last_of_lt (htop.symm ▸ hz)
+    have hlast_phi : D.ironedVirtualBid M = M := by
+      rw [← htop, D.ironedVirtualBid_val,
+        (D.isDiscreteIronedVirtualValue_ironedVirtualValue).last_eq_and_lt.1]
     obtain ⟨j₀, hj₀, hbj₀⟩ := exists_eq_highestOtherBid b i hne hb'
     have hj₀_ne : j₀ ≠ i := Finset.ne_of_mem_erase hj₀
-    have hbj₀_phi : D.ironedVirtualBid (b j₀) = Vickrey.highestOtherBid b i := by
-      rw [hbj₀, ← htop, hlast_phi]
+    have hbj₀M : b j₀ = M := hbj₀
     have hiff : (0 ≤ D.ironedVirtualBid (b i) ∧
         ∀ j, j ≠ i → D.ironedVirtualBid (b j) ≤ D.ironedVirtualBid (b i) ∧
           (j < i → D.ironedVirtualBid (b j) < D.ironedVirtualBid (b i))) ↔
         Vickrey.Wins b i := by
       constructor
-      · rintro ⟨_, hall⟩ j hj
-        have htop_le : Vickrey.highestOtherBid b i ≤ D.ironedVirtualBid (b i) := by
-          rw [← hbj₀_phi]
-          exact (hall j₀ hj₀_ne).1
-        have hhigh_le : Vickrey.highestOtherBid b i ≤ b i := by
-          rw [← htop]
-          exact D.ironedVirtualBid_ge_last_iff.1 (htop ▸ htop_le)
-        refine ⟨(Vickrey.le_highestOtherBid (b := b) hj).trans hhigh_le, fun hlt => ?_⟩
-        rcases (Vickrey.le_highestOtherBid (b := b) hj).eq_or_lt with heq | hlt_top
-        · have hj_phi : D.ironedVirtualBid (b j) = Vickrey.highestOtherBid b i := by
-            rw [heq, ← htop, hlast_phi]
-          have hphi_lt : D.val (Fin.last _) < D.ironedVirtualBid (b i) := by
-            rw [htop, ← hj_phi]
-            exact (hall j hj).2 hlt
-          have htop_lt : Vickrey.highestOtherBid b i < b i := by
-            rw [← empiricalDiscretePrior_val_last_eq b i hne hb']
-            exact D.ironedVirtualBid_gt_last_iff.1 hphi_lt
-          exact heq.symm ▸ htop_lt
-        · exact hlt_top.trans_le hhigh_le
+      · rintro ⟨_, hall⟩
+        have hbi_ge : M ≤ b i := hge.1 (by
+          rw [← hlast_phi, ← hbj₀M]
+          exact (hall j₀ hj₀_ne).1)
+        intro j hj
+        refine ⟨(Vickrey.le_highestOtherBid (b := b) hj).trans hbi_ge, fun hji => ?_⟩
+        rcases (Vickrey.le_highestOtherBid (b := b) hj).eq_or_lt with hjeq | hjlt
+        · have hjeqM : b j = M := hjeq
+          have hlt_phi : M < D.ironedVirtualBid (b i) := by
+            rw [← hlast_phi, ← hjeqM]
+            exact (hall j hj).2 hji
+          exact hjeqM.symm ▸ hgt.1 hlt_phi
+        · exact hjlt.trans_le hbi_ge
       · intro hwin
-        have hhigh_le : Vickrey.highestOtherBid b i ≤ b i := by
-          rw [← hbj₀]
-          exact (hwin j₀ hj₀_ne).1
-        have hphi_ge : Vickrey.highestOtherBid b i ≤ D.ironedVirtualBid (b i) := by
-          rw [← htop]
-          exact D.ironedVirtualBid_ge_last_iff.2 (htop.symm ▸ hhigh_le)
+        have hphi_ge : M ≤ D.ironedVirtualBid (b i) :=
+          hge.2 (hbj₀M ▸ (hwin j₀ hj₀_ne).1)
         refine ⟨(Vickrey.highestOtherBid_nonneg b i).trans hphi_ge, fun j hj => ?_⟩
         rcases (Vickrey.le_highestOtherBid (b := b) hj).eq_or_lt with hjeq | hjlt
-        · have hj_phi : D.ironedVirtualBid (b j) = Vickrey.highestOtherBid b i := by
-            rw [hjeq, ← htop, hlast_phi]
-          refine ⟨hj_phi ▸ hphi_ge, fun hji => ?_⟩
-          have htop_lt : Vickrey.highestOtherBid b i < b i := by
-            rw [← hjeq]
-            exact (hwin j hj).2 hji
-          rw [hj_phi, ← htop]
-          exact D.ironedVirtualBid_gt_last_iff.2 (htop.symm ▸ htop_lt)
-        · have hj_lt_phi : D.ironedVirtualBid (b j) < Vickrey.highestOtherBid b i := by
-            rw [← htop]
-            exact D.ironedVirtualBid_lt_last_of_lt (htop.symm ▸ hjlt)
-          exact ⟨hj_lt_phi.le.trans hphi_ge, fun _ => hj_lt_phi.trans_le hphi_ge⟩
-    rw [ite_congr (propext hiff) (fun _ => rfl) (fun _ => rfl)]
+        · have hjeqM : b j = M := hjeq
+          rw [hjeqM, hlast_phi]
+          exact ⟨hphi_ge, fun hji => hgt.2 (hjeqM ▸ (hwin j hj).2 hji)⟩
+        · exact ⟨(hlt hjlt).le.trans hphi_ge, fun _ => (hlt hjlt).trans_le hphi_ge⟩
+    exact ite_congr (propext hiff) (fun _ => rfl) (fun _ => rfl)
   · have hbi : (0 : ℝ) ≤ b i := hb i
     rw [dite_eq_right hne, ite_eq_left hbi, Vickrey.allocation]
-    have hsub : ∀ j, j ≠ i → False := fun j hj =>
-      hne ⟨j, Finset.mem_erase.2 ⟨hj, Finset.mem_univ j⟩⟩
-    have hwin : Vickrey.Wins b i := fun j hj => False.elim (hsub j hj)
+    have hwin : Vickrey.Wins b i := fun j hj =>
+      False.elim (hne ⟨j, Finset.mem_erase.2 ⟨hj, Finset.mem_univ j⟩⟩)
     rw [ite_eq_left hwin]
 
 /-- **Single-item `EM` has the exact Vickrey payment** on every nonnegative bid profile `b ≥ 0`

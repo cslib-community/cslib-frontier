@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.Bayesian
 public import CslibFrontier.GameTheory.Mechanism.Ironing
+import CslibFrontier.Foundations.Analysis.Convex.SecantSlope
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import CslibFrontier.GameTheory.Mechanism.FirstPrice
-import CslibFrontier.Tactic.FinIndex
 import Mathlib.Analysis.Convex.Continuous
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Convex.Slope
@@ -315,7 +315,7 @@ private theorem upperConcaveEnvelope_locally_affine {R : ℝ → ℝ} {M B q₀ 
         simp only [mem_Icc, not_and_or, not_le] at htab
         exact htab.imp le_of_lt le_of_lt
       have hsec := le_secant_outside_of_slope_anti (x := fun q => q) strictMonoOn_id
-        (fun _ _ _ hu hw huv hvw => hconc.slope_anti_adjacent hu hw huv hvw) haM hbM ht hab hout
+        (fun _ _ _ hu _ hw huv hvw => hconc.slope_anti_adjacent hu hw huv hvw) haM hbM ht hab hout
       rw [← hlin_eq] at hsec
       linarith [le_upperConcaveEnvelope hRB ht]
   have hqStar_eq : Rhat qStar = R qStar := by
