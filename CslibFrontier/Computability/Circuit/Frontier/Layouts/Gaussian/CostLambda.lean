@@ -151,7 +151,7 @@ private theorem inner_nonneg_of_two_caps {F : Type*} [NormedAddCommGroup F] [Inn
     linarith [(abs_le.mp hb).2]
   have hang_le {a b : F} (ha : ‖a‖ = 1) (hb : ‖b‖ = 1) (hab : 9 / 10 ≤ ⟪a, b⟫) :
       InnerProductGeometry.angle a b ≤ 1 / 2 := by
-    rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one ha hb]
+    rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one ha hb]
     exact (arccos_le_arccos (hcos_half.trans hab)).trans_eq
       (arccos_cos (by norm_num) (by linarith [pi_gt_three]))
   have h1 := hang_le hy₁ hu hy₁u
@@ -256,7 +256,7 @@ private theorem two_cap_angle_bound {F : Type*} [NormedAddCommGroup F] [InnerPro
       (hc₁ : √((1 + ρ₀) / 2) ≤ ⟪z₁, z⟫) (hc₂ : √((1 + ρ₀) / 2) ≤ ⟪z₂, z⟫)
       (hmaj : ∀ x ∈ Icc (0 : ℝ) 1, arccos x ≤ p' - a' * x) :
       InnerProductGeometry.angle z₁ z₂ ≤ p' - a' * ⟪z₁, z₂⟫ := by
-    rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hz₁ hz₂]
+    rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hz₁ hz₂]
     refine hmaj _ ⟨?_, (real_inner_le_norm _ _).trans_eq (by rw [hz₁, hz₂, one_mul])⟩
     have h := InnerProductGeometry.two_mul_sq_sub_one_le_inner hz hz₁ hz₂ (sqrt_nonneg _) hc₁ hc₂
     rw [sq_sqrt (by linarith)] at h
@@ -264,7 +264,7 @@ private theorem two_cap_angle_bound {F : Type*} [NormedAddCommGroup F] [InnerPro
   have hang_opp {z₁ z₂ : F} (hz₁ : ‖z₁‖ = 1) (hz₂ : ‖z₂‖ = 1)
       (hc₁ : √((1 + ρ₀) / 2) ≤ ⟪z₁, u⟫) (hc₂ : √((1 + ρ₀) / 2) ≤ ⟪z₂, v⟫) :
       InnerProductGeometry.angle z₁ z₂ ≤ q - b * ⟪z₁, z₂⟫ := by
-    rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hz₁ hz₂]
+    rw [Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hz₁ hz₂]
     exact hcross _ ⟨inner_nonneg_of_two_caps hu hv hz₁ hz₂ h910_uv (h910_κ.trans hc₁)
       (h910_κ.trans hc₂), (real_inner_le_norm _ _).trans_eq (by rw [hz₁, hz₂, one_mul])⟩
   have hcap : 4 * κ ≤ ⟪ya + yb, u⟫ + ⟪yc + yd, v⟫ := by

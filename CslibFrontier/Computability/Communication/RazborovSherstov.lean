@@ -72,8 +72,8 @@ circuit lower bounds for an explicit depth-3 `AC⁰` Boolean function.
 * `Cslib.Communication.rsSlice`, `Cslib.Communication.rsLang`: the bit-encoded depth-3 `AC⁰`
   language.
 * `Cslib.Communication.HasSigma2Protocol`, `Cslib.Communication.sigma2ComplexityFun`,
-  `Cslib.Communication.Sigma2CC`, `Cslib.Communication.UPPCC`,
-  `Cslib.Communication.rsCommFamily`: `Σ₂^{cc}` and `UPP^{cc}` communication classes.
+  `Cslib.Communication.Sigma2CC`, `Cslib.Communication.rsCommFamily`: `Σ₂^{cc}` communication
+  class and explicit separating family.
 
 ## Main results
 
@@ -1373,12 +1373,6 @@ computable with `Σ₂` communication cost polylogarithmic in the input length `
 @[expose] def Sigma2CC : Set (∀ n, BitString n → BitString n → Bool) :=
   {F | ∃ p : ℕ → ℕ, PolynomiallyBounded p ∧
     ∀ n, sigma2ComplexityFun (F n) ≤ (p (Nat.clog 2 n + 1) : ℕ∞)}
-
-/-- The communication complexity class `UPP^{cc}` of families of two-party Boolean functions
-computable with unbounded-error private-coin communication cost polylogarithmic in `n`. -/
-@[expose] def UPPCC : Set (∀ n, BitString n → BitString n → Bool) :=
-  {F | ∃ p : ℕ → ℕ, PolynomiallyBounded p ∧
-    ∀ n, PrivateCoin.uppComplexityFun (F n) ≤ (p (Nat.clog 2 n + 1) : ℕ∞)}
 
 /-- Checked non-vacuity witness for `UPPCC`: two-party equality on `n`-bit strings has
 unbounded-error communication complexity at most `3` for every `n`. -/

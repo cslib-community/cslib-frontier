@@ -98,7 +98,7 @@ private theorem isHermitian_obsSharp2 : obsSharp2.IsHermitian := by
     (isHermitian_pauliWordMatrix wZI).eq, (isHermitian_pauliWordMatrix wZZ).eq]
   simp only [star_ofNat]
 
-private theorem isKLocal_obsSharp2 : IsKLocal 2 obsSharp2 := by
+private theorem isKLocal_fin2 (A : Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ) : IsKLocal 2 A := by
   rw [isKLocal_iff]
   refine ⟨Finset.univ, by rw [Finset.card_univ, Fintype.card_fin], ?_⟩
   rw [isSupportedOn_iff]
@@ -343,12 +343,78 @@ private theorem test_obsSharp2_ket00_sharpness_witness :
     norm_num
   refine ⟨expect_obsSharp2_ket00, hsq, hvar, ?_,
     localShadow_var_le_hs ket00Density isDensityMatrix_ket00Density obsSharp2
-      isHermitian_obsSharp2 isKLocal_obsSharp2, ?_,
+      isHermitian_obsSharp2 (isKLocal_fin2 obsSharp2), ?_,
     localShadow_var_le_min_opNorm_sq ket00Density isDensityMatrix_ket00Density obsSharp2
-      isHermitian_obsSharp2 isKLocal_obsSharp2⟩
+      isHermitian_obsSharp2 (isKLocal_fin2 obsSharp2)⟩
   · rw [hvar, trace_sq_obsSharp2]
     norm_num
   · rw [tracelessPart_obsSharp2, trace_sq_obsSharp2, Fintype.card_fin]
     norm_num
+
+/-- Same oblivious `(r, K)` / `(r, Kloc)` schedules (`shadowMedianRounds` and `shadowBatchSize`)
+apply simultaneously across distinct quantum states (`ket00Density` and `ket11`) and distinct
+observable lists for both `pauliShadow_sampleComplexity` and `localShadow_sampleComplexity`. -/
+private theorem test_oblivious_shadow_schedule :
+    let r := shadowMedianRounds 2 (1 / 10)
+    let K := shadowBatchSize ((3 : ℝ) ^ 2) (1 / 2)
+    let ket11 := pureState (ket (fun _ : Fin 2 => true))
+    let hket11 : IsDensityMatrix ket11 := isDensityMatrix_pureState (norm_ket _)
+    let w1 : Fin 2 → (Fin 2 → Option PauliBasis) := ![wIZ, wZI]
+    let w2 : Fin 2 → (Fin 2 → Option PauliBasis) := ![wZZ, wIZ]
+    let o1 : Fin 2 → Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ := ![obsSharp2, obsSharp2]
+    let o2 : Fin 2 → Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ := ![pauliWordMatrix wZZ, obsSharp2]
+    let B := max 1 (max ‖Matrix.toEuclideanCLM (𝕜 := ℂ) obsSharp2‖
+      ‖Matrix.toEuclideanCLM (𝕜 := ℂ) (pauliWordMatrix wZZ)‖)
+    let Kloc := shadowBatchSize ((4 : ℝ) ^ 2 * B ^ 2) (1 / 2)
+    1 ≤ r ∧ 1 ≤ K ∧ 1 ≤ Kloc ∧
+      ((medianOfMeansPMF (shadowPMF ket00Density isDensityMatrix_ket00Density) r K).toOuterMeasure
+        {ω | ∃ m : Fin 2,
+          (1 / 2 : ℝ) < |medianOfMeans (pauliShadowEstimator (w1 m)) ω -
+            (pauliWordMatrix (w1 m) * ket00Density).trace.re|}).toReal ≤ 1 / 10 ∧
+      ((medianOfMeansPMF (shadowPMF ket11 hket11) r K).toOuterMeasure
+        {ω | ∃ m : Fin 2,
+          (1 / 2 : ℝ) < |medianOfMeans (pauliShadowEstimator (w2 m)) ω -
+            (pauliWordMatrix (w2 m) * ket11).trace.re|}).toReal ≤ 1 / 10 ∧
+      (2 * r * K : ℝ) ≤ 84 * (3 : ℝ) ^ 2 * Real.log ((2 : ℝ) / (1 / 10)) / (1 / 2) ^ 2 ∧
+      ((medianOfMeansPMF (shadowPMF ket00Density isDensityMatrix_ket00Density) r
+          Kloc).toOuterMeasure
+        {ω | ∃ m : Fin 2,
+          (1 / 2 : ℝ) < |medianOfMeans (shadowEstimator (o1 m)) ω -
+            (o1 m * ket00Density).trace.re|}).toReal ≤ 1 / 10 ∧
+      ((medianOfMeansPMF (shadowPMF ket11 hket11) r Kloc).toOuterMeasure
+        {ω | ∃ m : Fin 2,
+          (1 / 2 : ℝ) < |medianOfMeans (shadowEstimator (o2 m)) ω -
+            (o2 m * ket11).trace.re|}).toReal ≤ 1 / 10 ∧
+      (2 * r * Kloc : ℝ) ≤
+        84 * ((4 : ℝ) ^ 2 * B ^ 2) * Real.log ((2 : ℝ) / (1 / 10)) / (1 / 2) ^ 2 := by
+  intro r K ket11 hket11 w1 w2 o1 o2 B Kloc
+  have hw1 : ∀ m : Fin 2, pauliWeight (w1 m) ≤ 2 := fun m => by
+    fin_cases m <;> simp [w1, wIZ, wZI, pauliWeight_fin2]
+  have hw2 : ∀ m : Fin 2, pauliWeight (w2 m) ≤ 2 := fun m => by
+    fin_cases m <;> simp [w2, wZZ, wIZ, pauliWeight_fin2]
+  have hp1 := pauliShadow_sampleComplexity ket00Density isDensityMatrix_ket00Density w1 hw1
+    (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num) (by norm_num : (0 : ℝ) < 1 / 10) (by norm_num)
+  have hp2 := pauliShadow_sampleComplexity ket11 hket11 w2 hw2
+    (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num) (by norm_num : (0 : ℝ) < 1 / 10) (by norm_num)
+  have hB1 : ∀ m : Fin 2, ‖Matrix.toEuclideanCLM (𝕜 := ℂ) (o1 m)‖ ≤ B := fun m => by
+    fin_cases m <;> exact (le_max_left _ _).trans (le_max_right _ _)
+  have hB2 : ∀ m : Fin 2, ‖Matrix.toEuclideanCLM (𝕜 := ℂ) (o2 m)‖ ≤ B := fun m => by
+    fin_cases m
+    · exact (le_max_right _ _).trans (le_max_right _ _)
+    · exact (le_max_left _ _).trans (le_max_right _ _)
+  have hl1 := localShadow_sampleComplexity ket00Density isDensityMatrix_ket00Density o1
+    (fun m => by fin_cases m <;> exact isHermitian_obsSharp2) (fun m => isKLocal_fin2 _)
+    hB1 (by norm_num : (0 : ℝ) < 1 / 2) (le_trans (by norm_num) (le_max_left _ _))
+    (by norm_num : (0 : ℝ) < 1 / 10) (by norm_num)
+  have hl2 := localShadow_sampleComplexity ket11 hket11 o2
+    (fun m => by
+      fin_cases m
+      · exact isHermitian_pauliWordMatrix wZZ
+      · exact isHermitian_obsSharp2)
+    (fun m => isKLocal_fin2 _)
+    hB2 (by norm_num : (0 : ℝ) < 1 / 2) (le_trans (by norm_num) (le_max_left _ _))
+    (by norm_num : (0 : ℝ) < 1 / 10) (by norm_num)
+  exact ⟨one_le_shadowMedianRounds _ _, one_le_shadowBatchSize _ _, one_le_shadowBatchSize _ _,
+    hp1.1, hp2.1, hp1.2, hl1.1, hl2.1, hl1.2⟩
 
 end Cslib.Quantum.ClassicalShadowsTest

@@ -95,8 +95,8 @@ private def simonLoadCodes (ℓ xsBase r j : ℕ) : List GateCode :=
   let storeG : List GateCode :=
     [⟨false, ysBase + (r * ℓ + j), [2 * ℓ + 1]⟩,
      ⟨false, 2 * ℓ + 1, [ysBase + (r * ℓ + j)]⟩]
-  (loadG.map fun g => OracleGateCode.gate (false, g)) ++ [.query] ++
-    ((loadG.reverse ++ storeG).map fun g => OracleGateCode.gate (false, g))
+  (loadG.map fun g => OracleGateCode.gate ⟨false, g⟩) ++ [.query] ++
+    ((loadG.reverse ++ storeG).map fun g => OracleGateCode.gate ⟨false, g⟩)
 
 theorem computableInPolyTime_simonStepCodes {γ : Type} {enc : γ ↪ List Bool}
     {ℓ xsB ysB r j : γ → ℕ}
@@ -293,8 +293,8 @@ theorem eval_simonStepCodes_ket (B : Set (List Bool))
       IsClassical W loadG ∧ IsClassical W (loadG.reverse ++ storeG) :=
     isClassical_simonStepCodes hr hj hxs hys_lo hys_hi
   have hcodes_eq : simonStepCodes ℓ xsBase ysBase r j =
-      (loadG.map fun g => OracleGateCode.gate (false, g)) ++ [.query] ++
-        ((loadG.reverse ++ storeG).map fun g => OracleGateCode.gate (false, g)) := rfl
+      (loadG.map fun g => OracleGateCode.gate ⟨false, g⟩) ++ [.query] ++
+        ((loadG.reverse ++ storeG).map fun g => OracleGateCode.gate ⟨false, g⟩) := rfl
   obtain ⟨hY₁_resp, hofFn_eq⟩ := readBit_classicalRun_simonLoadCodes (r := r) hj hxs hQW hlow
   rw [hcodes_eq, OracleCircuit.toCircuit_append, OracleCircuit.toCircuit_append,
     Circuit.eval_append, Circuit.eval_append,

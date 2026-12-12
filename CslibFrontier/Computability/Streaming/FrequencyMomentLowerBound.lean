@@ -123,76 +123,38 @@ private theorem count_disjStream {t n : ℕ} (x : Fin t → BitString n) (i : Fi
     refine Finset.sum_congr rfl fun j _ => count_positions (x j) i
   rw [hmap, Finset.sum_boole, Nat.cast_id]
 
+private theorem count_disjStream_le_one {t n : ℕ} {x : Fin t → BitString n}
+    (hx : x ∈ NIH.UniqueDisjointDomain t n) {i : Fin n} (hne : ¬ ∀ j : Fin t, x j i = true) :
+    (disjStream x).count i ≤ 1 := by
+  rw [count_disjStream]
+  rcases hx.1 i with huniq | hall
+  · exact Finset.card_le_one.2 fun j₁ hj₁ j₂ hj₂ =>
+      huniq j₁ j₂ (Finset.mem_filter.1 hj₁).2 (Finset.mem_filter.1 hj₂).2
+  · exact absurd hall hne
+
 /-- On any input in `UniqueDisjointDomain t n` (`1 ≤ t`), the concatenated stream `disjStream x`
 has length at most `n + t - 1`. -/
 theorem length_disjStream_le_of_mem_uniqueDisjoint {t n : ℕ} (ht : 1 ≤ t)
     {x : Fin t → BitString n} (hx : x ∈ NIH.UniqueDisjointDomain t n) :
     (disjStream x).length ≤ n + t - 1 := by
-  have hlen : (disjStream x).length = ∑ i : Fin n, (disjStream x).count i := by
-    have hsub : (disjStream x).toFinset ⊆ Finset.univ := Finset.subset_univ _
-    have hsum := freqMoment_eq_sum_of_subset (k := 1) one_ne_zero hsub
-    have hf1 : freqMoment 1 (disjStream x) = (disjStream x).length := by
-      unfold freqMoment
-      simp only [pow_one]
-      induction disjStream x with
-      | nil => simp
-      | cons a l ih =>
-        by_cases ha : a ∈ l
-        · have hmem : a ∈ l.toFinset := List.mem_toFinset.2 ha
-          rw [List.toFinset_cons, Finset.insert_eq_of_mem hmem, List.length_cons, ← ih,
-            ← Finset.add_sum_erase _ _ hmem, ← Finset.add_sum_erase _ (fun b => l.count b) hmem,
-            List.count_cons_self]
-          have hcongr : ∑ b ∈ l.toFinset.erase a, (a :: l).count b =
-              ∑ b ∈ l.toFinset.erase a, l.count b :=
-            Finset.sum_congr rfl fun b hb => List.count_cons_of_ne (Finset.ne_of_mem_erase hb).symm
-          rw [hcongr]
-          omega
-        · have hnot : a ∉ l.toFinset := fun h => ha (List.mem_toFinset.1 h)
-          rw [List.toFinset_cons, Finset.sum_insert hnot, List.count_cons_self,
-            List.count_eq_zero.2 ha, List.length_cons, ← ih]
-          have hcongr : ∑ b ∈ l.toFinset, (a :: l).count b = ∑ b ∈ l.toFinset, l.count b :=
-            Finset.sum_congr rfl fun b hb =>
-              List.count_cons_of_ne fun hba => hnot (by rwa [hba])
-          rw [hcongr]
-          omega
-    rw [← hf1, hsum]
-    exact Finset.sum_congr rfl fun _ _ => pow_one _
+  have hlen : (disjStream x).length = ∑ i : Fin n, (disjStream x).count i :=
+    (List.sum_toFinset_count_eq_length (disjStream x)).symm.trans
+      (Finset.sum_subset (Finset.subset_univ _) fun _ _ hi =>
+        List.count_eq_zero.2 (mt List.mem_toFinset.2 hi))
   rw [hlen]
   by_cases hall : ∃ i₀ : Fin n, ∀ j : Fin t, x j i₀ = true
   · obtain ⟨i₀, hi₀⟩ := hall
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)]
-    have hc0 : (disjStream x).count i₀ = t := by
-      rw [count_disjStream]
-      have : (Finset.univ.filter fun j : Fin t => x j i₀ = true) = Finset.univ := by
-        ext j; simp [hi₀ j]
-      rw [this, Finset.card_univ, Fintype.card_fin]
+    have hc0 : (disjStream x).count i₀ = t := by simp [count_disjStream, hi₀]
     have hrest : ∑ i ∈ Finset.univ.erase i₀, (disjStream x).count i ≤ n - 1 := by
-      calc ∑ i ∈ Finset.univ.erase i₀, (disjStream x).count i
-          ≤ ∑ _i ∈ Finset.univ.erase i₀, 1 := by
-            refine Finset.sum_le_sum fun i hi => ?_
-            have hne : i ≠ i₀ := (Finset.mem_erase.1 hi).1
-            rw [count_disjStream]
-            rcases hx.1 i with huniq | hall_i
-            · exact Finset.card_le_one.2 fun j₁ hj₁ j₂ hj₂ =>
-                huniq j₁ j₂ (Finset.mem_filter.1 hj₁).2 (Finset.mem_filter.1 hj₂).2
-            · exact absurd (hx.2 i i₀ hall_i hi₀) hne
-        _ = (Finset.univ.erase i₀).card := by simp
-        _ = n - 1 := by rw [Finset.card_erase_of_mem (Finset.mem_univ i₀), Finset.card_univ,
-            Fintype.card_fin]
+      refine (Finset.sum_le_sum fun i hi => count_disjStream_le_one hx fun hall_i =>
+        (Finset.mem_erase.1 hi).1 (hx.2 i i₀ hall_i hi₀)).trans_eq ?_
+      simp [Finset.card_erase_of_mem]
     have hn : 1 ≤ n := Nat.pos_of_ne_zero fun h0 => by subst h0; exact i₀.elim0
     omega
-  · push Not at hall
-    have hle : ∑ i : Fin n, (disjStream x).count i ≤ n := by
-      calc ∑ i : Fin n, (disjStream x).count i
-          ≤ ∑ _i : Fin n, 1 := by
-            refine Finset.sum_le_sum fun i _ => ?_
-            rw [count_disjStream]
-            rcases hx.1 i with huniq | hall_i
-            · exact Finset.card_le_one.2 fun j₁ hj₁ j₂ hj₂ =>
-                huniq j₁ j₂ (Finset.mem_filter.1 hj₁).2 (Finset.mem_filter.1 hj₂).2
-            · obtain ⟨j, hj⟩ := hall i
-              exact absurd (hall_i j) hj
-        _ = n := by simp
+  · have hle : ∑ i : Fin n, (disjStream x).count i ≤ n :=
+      (Finset.sum_le_sum fun i _ => count_disjStream_le_one hx (not_exists.1 hall i)).trans_eq
+        (by simp)
     omega
 
 /-- On any disjoint instance (`disjointness t n x = true`) in `UniqueDisjointDomain t n`, every
@@ -204,19 +166,11 @@ theorem freqMoment_disjStream_le_of_disjoint {t n k : ℕ} (hk : 1 ≤ k)
   rw [freqMoment_eq_sum_of_subset (by omega : k ≠ 0) (Finset.subset_univ _)]
   have hfa : ∀ i : Fin n, ∃ j : Fin t, x j i = false := by
     simpa [NIH.disjointness] using hdisj
-  calc ∑ i : Fin n, (disjStream x).count i ^ k
-      ≤ ∑ _i : Fin n, 1 := by
-        refine Finset.sum_le_sum fun i _ => ?_
-        have hc1 : (disjStream x).count i ≤ 1 := by
-          rw [count_disjStream]
-          rcases hx.1 i with huniq | hall_i
-          · exact Finset.card_le_one.2 fun j₁ hj₁ j₂ hj₂ =>
-              huniq j₁ j₂ (Finset.mem_filter.1 hj₁).2 (Finset.mem_filter.1 hj₂).2
-          · obtain ⟨j, hj⟩ := hfa i
-            exact Bool.noConfusion (hj.symm.trans (hall_i j))
-        calc (disjStream x).count i ^ k ≤ 1 ^ k := Nat.pow_le_pow_left hc1 k
-          _ = 1 := one_pow k
-    _ = n := by simp
+  refine (Finset.sum_le_sum fun i _ =>
+    show (disjStream x).count i ^ k ≤ 1 from ?_).trans_eq (by simp)
+  have hc1 := count_disjStream_le_one hx fun hall =>
+    let ⟨j, hj⟩ := hfa i; Bool.noConfusion (hj.symm.trans (hall j))
+  simpa only [one_pow] using Nat.pow_le_pow_left hc1 k
 
 /-- On any intersecting instance (`disjointness t n x = false`), some coordinate occurs `t` times,
 so `t ^ k ≤ freqMoment k (disjStream x)` for every `k ≥ 1`. -/

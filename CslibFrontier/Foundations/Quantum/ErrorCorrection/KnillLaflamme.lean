@@ -331,7 +331,8 @@ theorem isCodeState_pureState [Fintype ι] {P : Matrix ι ι ℂ} (hP : IsCodePr
 /-- For a unit vector `ψ` in `EuclideanSpace ℂ ι`, `star ψ.ofLp ⬝ᵥ ψ.ofLp = 1`. -/
 theorem star_dotProduct_self_eq_one [Fintype ι] {ψ : EuclideanSpace ℂ ι} (hψ : ‖ψ‖ = 1) :
     star ψ.ofLp ⬝ᵥ ψ.ofLp = 1 := by
-  rw [EuclideanSpace.star_dotProduct_self_eq_norm_sq, hψ, Complex.ofReal_one, one_pow]
+  rw [Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq, hψ, Complex.ofReal_one,
+    one_pow]
 
 /-- Entries of the Gram matrix of an orthonormal family `v : α → EuclideanSpace ℂ ι` in
 `star`-`dotProduct` form: `star (v i).ofLp ⬝ᵥ (v j).ofLp = if i = j then 1 else 0`. -/

@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security.Simulation
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -40,8 +40,8 @@ indistinguishability `PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure`.
 - **Dyadic guessing scaling:** Conditioning on a uniformly drawn `xGuess ← sampleDyadicIndex
   (B n - 1)` scales the acceptance probability of `dyVrfCoreUnifDesc` by `(dyadicSize (B n - 1))⁻¹`
   identically in both the real and ideal worlds (`dyVrfCoreUnif_advantage_le_scaled`), after which
-  each valid guess slice is `1 / 2 ^ n + q⁻¹`-close to `qDbdhiAtDesc` via
-  `qDbdhiSlice_advantage_le`.
+  each valid guess slice is `1 / 2 ^ n + q⁻¹`-close to the exposed conditioned game `qDbdhiAtDesc`
+  (with public bind decomposition `qDbdhiGame_eq_bind_qDbdhiAtDesc`) via `qDbdhiSlice_advantage_le`.
 - **Negligibility:** `PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure` derives negligibility of
   the expected inverse group order directly from `QDBDHI.negligible_expected_inv_order` and closes
   the asymptotic bound via `negligible`.
@@ -54,7 +54,7 @@ open scoped ENNReal NNReal
 
 namespace Cslib.Crypto.DodisYampolskiyVRF
 
-open PairingGroupFamily
+open PairingGroupFamily Detail
 
 /-! ### Exponent-sampling and bad-key game hops -/
 
@@ -237,7 +237,9 @@ private lemma dyVrfInner_coreUnif_per_desc (P : PairingGroupFamily) (B : ℕ →
 
 /-! ### Dyadic challenge guessing and concrete `q`-DBDHI advantage bound -/
 
-private noncomputable def qDbdhiAtDesc (P : PairingGroupFamily) (degree B : ℕ → ℕ)
+/-- Conditioned `q`-DBDHI game for `dyVrfToQDBDHIDistinguisher P B A` at fixed group
+descriptor `d`. -/
+@[expose] noncomputable def qDbdhiAtDesc (P : PairingGroupFamily) (degree B : ℕ → ℕ)
     (A : VRFAdversary P) (n : ℕ) (d : P.G₀.Desc) (isReal : Bool) : Game :=
   let q := P.G₀.order d
   (PMF.uniformOfFintype (ZMod q)).bind fun α =>
@@ -466,7 +468,9 @@ private lemma dyVrfGuessDesc_apply_true_eq (P : PairingGroupFamily) (B : ℕ →
     dsimp only [dyVrfGuessDesc]
     simp [hcond]
 
-private lemma qDbdhiGame_eq_bind_qDbdhiAtDesc (P : PairingGroupFamily) (degree B : ℕ → ℕ)
+/-- Decompose `P.qDbdhiRealGame` or `P.qDbdhiRandomGame` for `dyVrfToQDBDHIDistinguisher` as
+`setup n` bound to `qDbdhiAtDesc P degree B A n · isReal`. -/
+theorem qDbdhiGame_eq_bind_qDbdhiAtDesc (P : PairingGroupFamily) (degree B : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : VRFAdversary P) (n : ℕ) (isReal : Bool) :
     (if isReal then P.qDbdhiRealGame degree setup (dyVrfToQDBDHIDistinguisher P B A) n
      else P.qDbdhiRandomGame degree setup (dyVrfToQDBDHIDistinguisher P B A) n) =
@@ -524,28 +528,6 @@ private lemma dyVrfGame_eq_pure_false_of_zero (P : PairingGroupFamily) (B : ℕ 
       drop_uniform with d
       exact hexp d
 
-private lemma advantage_bind_le_add_mul_expected_inv_order (P : PairingGroupFamily)
-    (setup : PMF P.G₀.Desc) (f g : P.G₀.Desc → Game) (a b : ℝ≥0)
-    (h : ∀ d, Game.advantage (f d) (g d) ≤ a + b * (P.G₀.order d : ℝ≥0)⁻¹) :
-    Game.advantage (setup.bind f) (setup.bind g) ≤
-      a + b * (∑' d, setup d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal := by
-  set E := ∑' d, setup d * (P.G₀.order d : ℝ≥0∞)⁻¹ with hE
-  have hinv_le (d : P.G₀.Desc) : setup d * (P.G₀.order d : ℝ≥0∞)⁻¹ ≤ setup d := by
-    have hq1 : (1 : ℝ≥0∞) ≤ P.G₀.order d := by
-      exact_mod_cast (P.G₀.prime_order d).one_lt.le
-    calc setup d * (P.G₀.order d : ℝ≥0∞)⁻¹ ≤ setup d * 1 := by
-          gcongr
-          exact ENNReal.inv_le_one.mpr hq1
-      _ = setup d := mul_one _
-  have hE_top : E ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top ((tsum_le_tsum hinv_le).trans_eq setup.tsum_coe)
-  have hstep : (Game.advantage (setup.bind f) (setup.bind g) : ℝ≥0∞) ≤
-      (a : ℝ≥0∞) + (b : ℝ≥0∞) * E :=
-    Game.coe_advantage_bind_le_affine_tsum setup f g fun d _ => by
-      have := (P.G₀.prime_order d).ne_zero
-      ennreal_to_nnreal using h d
-  ennreal_to_nnreal using hstep
-
 private lemma dyVrfGame_coreUnif_advantage_le (P : PairingGroupFamily) (B : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : VRFAdversary P) (n : ℕ) (hpos : 0 < B n) (isReal : Bool) :
     Game.advantage
@@ -558,8 +540,8 @@ private lemma dyVrfGame_coreUnif_advantage_le (P : PairingGroupFamily) (B : ℕ 
         (setup n).bind fun d => ProbComp.eval (dyVrfExperimentAt P (B n) n A isReal d) := by
     cases isReal <;> rfl
   rw [hgame]
-  exact advantage_bind_le_add_mul_expected_inv_order P (setup n) _ _
-    (2 / 2 ^ n) (2 * B n) fun d => dyVrfInner_coreUnif_per_desc P B A n d hpos isReal
+  exact P.G₀.advantage_bind_le_add_mul_expected_inv_order (setup n)
+    (2 / 2 ^ n) (2 * B n) _ _ fun d _ => dyVrfInner_coreUnif_per_desc P B A n d hpos isReal
 
 private lemma dyVrfGuess_advantage_le (P : PairingGroupFamily) {B degree : ℕ → ℕ}
     (setup : ℕ → PMF P.G₀.Desc) (A : VRFAdversary P) (n : ℕ)
@@ -576,7 +558,7 @@ private lemma dyVrfGuess_advantage_le (P : PairingGroupFamily) {B degree : ℕ �
         ((setup n).bind fun d => dyVrfGuessDesc P B A n d isReal)
         ((setup n).bind fun d => qDbdhiAtDesc P degree B A n d isReal) ≤
         1 / 2 ^ n + 1 * (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal :=
-    advantage_bind_le_add_mul_expected_inv_order P (setup n) _ _ (1 / 2 ^ n) 1 fun d => by
+    P.G₀.advantage_bind_le_add_mul_expected_inv_order (setup n) (1 / 2 ^ n) 1 _ _ fun d _ => by
       simpa only [one_mul] using
         dyVrfGuessDesc_qDbdhiAtDesc_advantage_le P degree B A n d isReal hdeg
   have hR := qDbdhiGame_eq_bind_qDbdhiAtDesc P degree B setup A n true
