@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.Network
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Open
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Constraint
 public import CslibFrontier.Probability.KLocality
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Constraint
 import CslibFrontier.Probability.KLocality.Factorization
 
 /-!
@@ -45,24 +46,23 @@ private theorem scope_bound [Finite E] {S : Set I} {T : Set E} {w : ((I ⊕ E) �
   exact Nat.cast_le.mpr ((Set.ncard_union_le _ _).trans
     ((Nat.add_le_add (Set.ncard_image_le T.toFinite) (Set.ncard_image_le S.toFinite)).trans h))
 
-/-- At most `k` ports per vertex and one latent bit per internal edge suffice.
-The port count charges a loop twice, as in `OpenBitNetwork.Trivalent`. It is the weight of
-each full assignment that must be nonnegative after normalization. -/
+/-- At most `k` incident internal edges and exterior bits per vertex and one latent bit per
+internal edge suffice. Because `N.incidenceSet v` counts a self-loop once, this is strictly
+weaker than counting source and target ports separately (as in `OpenBitNetwork.Trivalent`,
+which implies the `k = 3` case via `Set.ncard_union_le`). It is the weight of each full
+assignment that must be nonnegative after normalization. -/
 theorem OpenBitNetwork.localizationComplexity_le [Fintype V] [Fintype E] [DecidableEq E]
     (N : OpenBitNetwork ℝ I V E)
-    (hk : ∀ v, {e | N.src e = v}.ncard + {e | N.tgt e = v}.ncard +
-      {i | N.site i = v}.ncard ≤ k)
+    (hk : ∀ v, (N.incidenceSet v).ncard + {i | N.site i = v}.ncard ≤ k)
     (hn : ∀ a x, 0 ≤ (∏ v, N.tensor v a x) / Z)
     (hp : ∀ x, (p x).toReal = N.contraction x / Z) :
     localizationComplexity k p ≤ (Nat.card E : ℕ∞) := by
   refine localizationComplexity_le_of_sum_prod (H := E) (Z := Z)
     (fun v z => N.tensor v (z ∘ Sum.inr) (z ∘ Sum.inl)) (fun v => ?_)
     (fun z => hn _ _) (fun x => ?_)
-  · refine scope_bound (S := {i | N.site i = v})
-      (T := {e | N.src e = v} ∪ {e | N.tgt e = v})
-      ((Nat.add_le_add_right (Set.ncard_union_le _ _) _).trans (hk v)) ?_
+  · refine scope_bound (S := {i | N.site i = v}) (T := N.incidenceSet v) (hk v) ?_
     intro x y hi he
-    rw [N.tensor_congr v (x ∘ Sum.inr) (y ∘ Sum.inr) (fun e h => he e h)]
+    rw [N.tensor_congr v (x ∘ Sum.inr) (y ∘ Sum.inr) he]
     exact N.exterior_congr v _ _ _ hi
   · simp only [TensorNetwork.contraction, Finset.sum_apply, Finset.prod_apply] at hp
     exact hp x
@@ -71,12 +71,17 @@ theorem OpenBitNetwork.localizationComplexity_le [Fintype V] [Fintype E] [Decida
 on the accepted set need not be uniform. -/
 theorem Network.localizationComplexity_le_of_counts [Finite V] [Finite E] (N : Network Bool I V E)
     (hk : ∀ v, (N.incidenceSet v).ncard + (N.readAt v).ncard ≤ k)
-    (hZ : 0 < Z)
     (hp : ∀ x, (p x).toReal = ({a | N.Satisfies x a} : Set (E → Bool)).ncard / Z) :
     localizationComplexity k p ≤ (Nat.card E : ℕ∞) := by
   classical
   let := Fintype.ofFinite V
   let := Fintype.ofFinite E
+  have hZ : 0 ≤ Z := by
+    obtain ⟨x, hx⟩ := p.support_nonempty
+    have hpos := ENNReal.toReal_pos ((PMF.mem_support_iff p x).mp hx) (p.apply_ne_top x)
+    rw [hp] at hpos
+    by_contra hlt
+    exact hpos.not_ge (div_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg _) (le_of_not_ge hlt))
   refine localizationComplexity_le_of_sum_prod (H := E) (Z := Z)
     (fun v z => (N.toTensorNetwork ℝ (z ∘ Sum.inl)).tensor v (z ∘ Sum.inr))
     (fun v => scope_bound (hk v) ?_) (fun z => ?_) (fun x => ?_)
@@ -86,7 +91,7 @@ theorem Network.localizationComplexity_le_of_counts [Finite V] [Finite E] (N : N
       ⟨N.constraint_congr v _ _ _ _ hi (fun e h => he e h),
         N.constraint_congr v _ _ _ _ (fun i h => (hi i h).symm) (fun e h => (he e h).symm)⟩
     simp only [Network.toTensorNetwork, heq]
-  · refine div_nonneg (Finset.prod_nonneg fun v _ => ?_) hZ.le
+  · refine div_nonneg (Finset.prod_nonneg fun v _ => ?_) hZ
     simp only [Network.toTensorNetwork]
     split <;> simp
   · rw [hp, ← N.contraction_toTensorNetwork ℝ]

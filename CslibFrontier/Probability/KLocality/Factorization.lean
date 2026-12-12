@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Probability.KLocality
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.SupportTsum
-import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Local products and hidden bit bounds
@@ -47,16 +45,9 @@ theorem isKLocal_of_prod {p : PMF (I → Bool)} (w : V → (I → Bool) → ℝ)
   classical
   let := Fintype.ofFinite I
   intro q h
-  have hn (x) (hx : x ∈ p.support) : (∏ v, w v x) ≠ 0 ∧ Z ≠ 0 := by
-    have hpos := ENNReal.toReal_pos ((PMF.mem_support_iff p x).mp hx) (p.apply_ne_top x)
-    rw [hp] at hpos
-    constructor
-    · intro he
-      rw [he, zero_div] at hpos
-      exact lt_irrefl _ hpos
-    · intro he
-      rw [he, div_zero] at hpos
-      exact lt_irrefl _ hpos
+  have hn (x) (hx : x ∈ p.support) : (∏ v, w v x) ≠ 0 ∧ Z ≠ 0 :=
+    div_ne_zero_iff.mp <|
+      hp x ▸ (ENNReal.toReal_pos ((PMF.mem_support_iff p x).mp hx) (p.apply_ne_top x)).ne'
   have hsub : q.support ⊆ p.support := by
     intro x hx
     have hnz : ∏ v, w v x ≠ 0 := by
