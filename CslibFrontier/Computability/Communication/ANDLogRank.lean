@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Communication.Rank
 public import CslibFrontier.Computability.DecisionTree.AndSparsity
 public import CslibFrontier.Computability.QueryComplexity.MonotoneBlockSensitivity
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Computability.Communication.Protocol.Depth
 import CslibFrontier.Computability.QueryComplexity.FMBSFromSparsity
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -236,19 +237,11 @@ theorem andDecisionTree_complexity_le_ecomplexityFun_and_pow_seven {ι : Type*} 
     rw [← hp_eq]
     have hd1 : 1 ≤ p.depth := by
       by_contra h0
-      have hd0 : p.depth = 0 := by omega
-      cases p with
-      | output b =>
-        obtain ⟨x, y, hxy⟩ := hconst
-        have hx : b = f x := by
-          have := congrFun (congrFun hp_run x) x
-          simpa [F] using this
-        have hy : b = f y := by
-          have := congrFun (congrFun hp_run y) y
-          simpa [F] using this
-        exact hxy (hx.symm.trans hy)
-      | alice _ _ _ => simp at hd0
-      | bob _ _ _ => simp at hd0
+      obtain ⟨b, rfl⟩ := Protocol.depth_eq_zero_iff_exists_output.mp (show p.depth = 0 by omega)
+      obtain ⟨x, y, hxy⟩ := hconst
+      have hx : b = f x := by simpa [F] using congrFun (congrFun hp_run x) x
+      have hy : b = f y := by simpa [F] using congrFun (congrFun hp_run y) y
+      exact hxy (hx.symm.trans hy)
     have hr_le : (communicationMatrix ℝ F).rank ≤ 2 ^ p.depth :=
       Protocol.rank_communicationMatrix_le_two_pow hp_run
     have hr_eq := rank_communicationMatrix_and_eq ℝ f

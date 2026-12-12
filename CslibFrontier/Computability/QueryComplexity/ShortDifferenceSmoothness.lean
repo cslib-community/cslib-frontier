@@ -362,14 +362,10 @@ theorem prob_subset_highMultiplicitySet_le_binomial {n k : ℕ} {p : unitInterva
     · exfalso
       have hσj := hrem_anti (Nat.succ_le_of_lt j.isLt) A hσ
       dsimp only [remD] at hσj
-      have hnot : ¬ remD D j.val (Fin.init fun l : Fin (j.val + 1) =>
-          A ⟨l.val, lt_of_lt_of_le l.isLt (Nat.succ_le_of_lt j.isLt)⟩) ⊆ A j := hhit
-      change σ ∈ if remD D j.val (Fin.init fun l : Fin (j.val + 1) =>
-          A ⟨l.val, lt_of_lt_of_le l.isLt (Nat.succ_le_of_lt j.isLt)⟩) ⊆ A j then
-        remD D j.val (Fin.init fun l : Fin (j.val + 1) =>
-          A ⟨l.val, lt_of_lt_of_le l.isLt (Nat.succ_le_of_lt j.isLt)⟩)
-        else remD D j.val (Fin.init fun l : Fin (j.val + 1) =>
-          A ⟨l.val, lt_of_lt_of_le l.isLt (Nat.succ_le_of_lt j.isLt)⟩) \ A j at hσj
+      set prev := remD D j.val (Fin.init fun l : Fin (j.val + 1) =>
+        A ⟨l.val, lt_of_lt_of_le l.isLt (Nat.succ_le_of_lt j.isLt)⟩)
+      have hnot : ¬ prev ⊆ A j := hhit
+      change σ ∈ if prev ⊆ A j then prev else prev \ A j at hσj
       rw [ite_eq_right hnot] at hσj
       exact (Finset.mem_sdiff.mp hσj).2 hσA
     · omega

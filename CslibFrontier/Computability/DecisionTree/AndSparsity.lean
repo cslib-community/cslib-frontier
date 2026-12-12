@@ -14,7 +14,9 @@ public import CslibFrontier.Computability.QueryComplexity.Sparsity
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.QueryComplexity.FMBSFromSparsity
 import CslibFrontier.Computability.QueryComplexity.ShortDifferenceSmoothness
+import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Foundations.Data.BitString.Support.Equiv
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
@@ -107,15 +109,6 @@ private theorem andOn_eq_true_iff_subset_supportEquiv (S : Block n) (x : BitStri
   refine forall₂_congr fun i _ => ?_
   rw [mem_supportEquiv]
 
-private theorem clog_succ_le_of_le_half {k N : ℕ} (hN : 2 ≤ N) (hk : k ≤ (N + 1) / 2) :
-    Nat.clog 2 k + 1 ≤ Nat.clog 2 N := by
-  have hd : 1 ≤ Nat.clog 2 N := Nat.clog_pos (by norm_num) (by omega)
-  have hpow : N ≤ 2 ^ Nat.clog 2 N := Nat.le_pow_clog (by norm_num) N
-  have hsplit : 2 ^ Nat.clog 2 N = 2 * 2 ^ (Nat.clog 2 N - 1) := by
-    conv_lhs => rw [← Nat.sub_add_cancel hd, pow_succ']
-  have hle : Nat.clog 2 k ≤ Nat.clog 2 N - 1 := Nat.clog_le_of_le_pow (by omega)
-  omega
-
 /-- Binary-search AND-decision tree locating the first block in `Bs` not contained in `x`, given
 that `acc ⊆ supp(x)` and `¬ (acc ∪ listUnion Bs) ⊆ supp(x)` ([McGuire2026], Section 4). -/
 private def binarySearchPrefix (acc : Block n) (Bs : List (Block n))
@@ -174,8 +167,10 @@ private theorem depth_binarySearchPrefix_le (D : ℕ)
           (binarySearchPrefix (acc ∪ listUnion L) R onFail) := by
       rw [binarySearchPrefix]
     rw [hnode, depth_node]
-    have hcL := clog_succ_le_of_le_half hN2 (k := L.length) (by omega)
-    have hcR := clog_succ_le_of_le_half hN2 (k := R.length) (by omega)
+    have hcL : Nat.clog 2 L.length + 1 ≤ Nat.clog 2 Bs'.length :=
+      Nat.clog_add_one_le_of_le_div Nat.one_lt_two (by omega) (by omega)
+    have hcR : Nat.clog 2 R.length + 1 ≤ Nat.clog 2 Bs'.length :=
+      Nat.clog_add_one_le_of_le_div Nat.one_lt_two (by omega) (by omega)
     omega
 termination_by Bs.length
 decreasing_by
@@ -598,22 +593,6 @@ end RoundConstruction
 
 section MainTheorems
 
-private theorem clog_two_le_logb_add_one {M : ℕ} (hM : 1 ≤ M) :
-    (Nat.clog 2 M : ℝ) ≤ Real.logb 2 (M : ℝ) + 1 := by
-  rcases Nat.eq_or_lt_of_le hM with rfl | hM2
-  · simp
-  · have hpos : 1 ≤ Nat.clog 2 M := Nat.clog_pos (by norm_num) hM2
-    have hlt : 2 ^ (Nat.clog 2 M - 1) < M := by
-      by_contra hle
-      have hc := Nat.clog_le_of_le_pow (not_lt.mp hle)
-      omega
-    have hlog : ((Nat.clog 2 M - 1 : ℕ) : ℝ) < Real.logb 2 (M : ℝ) := by
-      rw [Real.lt_logb_iff_rpow_lt (by norm_num : (1 : ℝ) < 2) (by exact_mod_cast hM),
-        Real.rpow_natCast]
-      exact_mod_cast hlt
-    rw [Nat.cast_sub hpos, Nat.cast_one] at hlog
-    linarith
-
 /-- **McGuire Theorem 2** ([McGuire2026], Section 4): for every Boolean function
 `f : BooleanFunction n`, its deterministic AND-decision tree complexity satisfies the
 dimension-free bound
@@ -668,10 +647,9 @@ theorem complexity_le_of_fmbs_sparsity {n : ℕ} (f : BooleanFunction n) :
         exact_mod_cast (show s * (s + 1) ^ t ≤ (s + 2) ^ (t + 1) by
           rw [pow_succ']
           exact Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by omega) t))
-      have hlogM : Real.logb 2 ((s * (s + 1) ^ t : ℕ) : ℝ) ≤ ((t : ℝ) + 1) * L := by
-        refine (Real.logb_le_logb_of_le (by norm_num) (by exact_mod_cast hM_pos) hM_le).trans_eq ?_
-        rw [Real.logb_pow, Nat.cast_add, Nat.cast_one]
-      have hclog := clog_two_le_logb_add_one hM_pos
+      have hclog : (Nat.clog 2 (s * (s + 1) ^ t) : ℝ) < ((t : ℝ) + 1) * L + 1 := by
+        simpa [Real.logb_pow, Nat.cast_add, Nat.cast_one] using
+          clog_two_lt_logb_add_one_of_le hM_pos hM_le
       have hCeq : (C : ℝ) = 1 + (Nat.clog 2 (s * (s + 1) ^ t) : ℝ) := by simp [C]
       nlinarith
     have hrounds_le : 1 + 2 * b * Real.log (s : ℝ) ≤ 3 * b * L := by
