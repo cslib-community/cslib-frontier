@@ -594,23 +594,6 @@ private theorem bertrandPrime_bound (n : ℕ) :
   subst hd
   exact (exists_bertrandPrime n).choose_spec.2.1
 
--- Asymptotic soundness and extraction over any genuine `PrimeOrderGroupFamily` and setup
--- satisfying `F.DiscreteLog setup` (note `primeFields` has trivial additive DL in `ZMod p`, so
--- `primeFields.DiscreteLog` is uninhabited and is not assumed here).
-example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDL : F.DiscreteLog setup)
-    {A : F.IPAStepAdversary} (hA : A.IsPPT)
-    {P : F.IPARound1Prover} (hP : P.IsPPT) :
-    Negligible (fun n =>
-        Game.succProbability (F.ipaStepSoundGame setup (fun _ => 0) A n)) ∧
-      Negligible (fun n =>
-        Game.succProbability (F.ipaTreeExtractFailGame setup P n)) ∧
-      ∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ n,
-        (Game.succProbability (F.ipaRound1AcceptGame setup P n) : ℝ) ^ 4 ≤
-          Game.succProbability (F.ipaTreeExtractSuccGame setup P n) + ν n :=
-  ⟨hDL.negligible_ipaStepSoundGame (.const 1) hA,
-    hDL.negligible_ipaTreeExtractFailGame hP,
-    hDL.succProbability_ipaRound1AcceptGame_pow_four_le hP⟩
-
 /-! ### Unconditional completeness and positive-probability extraction witness -/
 
 private theorem testWitnessWord_valid (q : ℕ) [Fact q.Prime] :
