@@ -151,24 +151,6 @@ theorem eulerTourCode_isRandFree : eulerTourCode.IsRandFree := by decide
 
 /-! ### DFS Stack Invariants and Shared Helpers -/
 
-/-- Pure lemma: if `c` occurs at index `t` of `l` and at no earlier index, then `l.idxOf c = t`. -/
-private theorem idxOf_eq_of_first {α : Type*} [DecidableEq α] {l : List α} {t : ℕ} {c : α}
-    (ht : t < l.length) (hget : l[t] = c) (hprev : ∀ i (hi : i < t), l[i]'(lt_trans hi ht) ≠ c) :
-    l.idxOf c = t := by
-  induction l generalizing t with
-  | nil => simp at ht
-  | cons a tl ih =>
-    cases t with
-    | zero =>
-      simp only [List.getElem_cons_zero] at hget
-      subst hget
-      simp
-    | succ t =>
-      have hne : a ≠ c := hprev 0 (Nat.zero_lt_succ t)
-      rw [List.idxOf_cons_ne tl hne]
-      exact congrArg (· + 1) (ih (by simpa using ht) hget fun i hi =>
-        hprev (i + 1) (Nat.succ_lt_succ hi))
-
 /-- Loop-constant register invariant for the iterative Euler tour DFS (all 12 registers `< 15`). -/
 private structure EulerDFSRegs (n offBase childBase etBase : ℕ) (regs : Fin 28 → ℕ) : Prop where
   h0 : regs zero = 0
@@ -558,7 +540,8 @@ private theorem eulerTourDescendCode_spec {w n offBase childBase etBase : ℕ}
           exact (hm.other _ (by omega) (by omega) (by omega) (by omega) (by omega)
             (fun h => hne_vc (Fin.ext (by omega)))).trans (hinv.hfirst_mem v hv_old)
         · exact (List.mem_singleton.mp hv_c).symm ▸ hm.first_new.trans
-            (idxOf_eq_of_first (T.length_eulerTour.symm ▸ ht_lt) htour_t hnot_c).symm,
+            ((List.findIdx_eq (T.length_eulerTour.symm ▸ ht_lt)).mpr
+              ⟨by simp [htour_t], fun i hi => by simp [hnot_c i hi]⟩).symm,
       fun j hj c' hc' i hi => eulerDFS_hunvis_descend T hidx_lt ht_lt htour_t
         hinv.hstk_link hinv.hunvis j hj c' hc' i (hw1' ▸ hi),
       fun f hf => (hw1'.symm ▸ htake_succ.symm ▸ List.mem_append).mpr (by
@@ -570,9 +553,8 @@ private theorem eulerTourDescendCode_spec {w n offBase childBase etBase : ℕ}
       fun a ha => (hm.other a (by omega) (by omega) (by omega) (by omega) (by omega)
         (by omega)).trans (hinv.hframe a ha)⟩,
     fun r _ hr18 => hr_eq r hr18, by
-      have ht_lt' : z.regs w1 < 2 * n - 1 := ht_lt
       simpa [hw0', hw1', hsp_eq, show sp + 1 ≠ 0 by omega, show sp ≠ 0 by omega, t] using
-        show 2 * n - 1 - (z.regs w1 + 1) < 2 * n - 1 - z.regs w1 by omega⟩
+        show 2 * n - 1 - (t + 1) < 2 * n - 1 - t by omega⟩
 
 private theorem eulerTourAscendCode_spec {w n offBase childBase etBase : ℕ}
     (T : RootedTree n) (hn : 1 ≤ n) (hfit : Fits w (etBase + 7 * n)) {m0 : ℕ → ℕ}

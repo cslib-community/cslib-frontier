@@ -244,7 +244,8 @@ theorem isAncestor_of_mem_children {u c : Fin n} (hc : c ∈ T.children u) :
   exact (T.isAncestor_iff_eq_or_parent u c).mpr (Or.inr ⟨hc_ne, hc_par ▸ T.isAncestor_refl u⟩)
 
 /-- Every strict descendant `x` of `u` lies in the subtree of some child `c ∈ T.children u`. -/
-theorem exists_child_isAncestor_of_ne {u x : Fin n} (hanc : T.IsAncestor u x) (hne : u ≠ x) :
+private theorem exists_child_isAncestor_of_ne {u x : Fin n}
+    (hanc : T.IsAncestor u x) (hne : u ≠ x) :
     ∃ c ∈ T.children u, T.IsAncestor c x := by
   have hgt := T.depth_lt_of_isAncestor_of_ne hanc hne
   set c := T.ancestorUp (T.depth x - (T.depth u + 1)) x with hc_def

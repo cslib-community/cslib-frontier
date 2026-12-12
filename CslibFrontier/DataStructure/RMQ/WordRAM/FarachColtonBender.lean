@@ -8,10 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.RMQ.CartesianTree
-public import CslibFrontier.DataStructure.RMQ.WordRAM.LCA
+public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1MicroTable
 
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.DataStructure.RMQ.WordRAM.EulerTour
+import CslibFrontier.DataStructure.RMQ.WordRAM.LCA
+import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
 
@@ -51,8 +54,8 @@ end-to-end Farach-Colton–Bender `⟨O(n), O(1)⟩` general-array RMQ program (
   instructions) directly with `lcaIndexAndQueryCode` (`494 * n + 87 * q + 72` instructions).
 * `cartesianToCSRStepCode` factors its left- and right-child emission into the shared
   `emitOptChildCode` subprogram, avoiding a 4-way case split in `cartesianToCSRCode_spec`.
-* Tape readback in `init_rmq_mem` uses `init_mem_of_pos` and the shared `getD_flatMap_pair`
-  helper from `PM1MicroTable`.
+* Tape readback in `init_rmq_mem` uses `init_mem_of_pos` and `List.getElem?_flatMap_mul_add`
+  from `CslibFrontier.Foundations.Data.List.RowMajor`.
 -/
 
 public section
@@ -723,13 +726,17 @@ private theorem init_rmq_mem (inp : RMQInput) :
       rw [hsub, encodeRMQInput, List.append_assoc, List.cons_append, List.cons_append,
         List.nil_append, hget2, List.getD_append_right _ _ _ _ (by simp)]
       simp only [List.length_map, List.length_finRange, Nat.add_sub_cancel_left]
-      exact (getD_flatMap_pair (fun p => p.1.val) (fun p => p.2.val) inp.queries hj).1
+      rw [List.getD_eq_getElem?_getD, show 2 * j = j * 2 + 0 by omega,
+        List.getElem?_flatMap_mul_add _ _ 2 (fun _ _ => rfl) hj (by omega)]
+      simp
     · rw [init_mem_of_pos _ (by omega)]
       have hsub : 3 + inp.n + 2 * j + 1 - 1 = 2 + (inp.n + (2 * j + 1)) := by omega
       rw [hsub, encodeRMQInput, List.append_assoc, List.cons_append, List.cons_append,
         List.nil_append, hget2, List.getD_append_right _ _ _ _ (by simp)]
       simp only [List.length_map, List.length_finRange, Nat.add_sub_cancel_left]
-      exact (getD_flatMap_pair (fun p => p.1.val) (fun p => p.2.val) inp.queries hj).2
+      rw [List.getD_eq_getElem?_getD, show 2 * j + 1 = j * 2 + 1 by omega,
+        List.getElem?_flatMap_mul_add _ _ 2 (fun _ _ => rfl) hj (by omega)]
+      simp
 
 /-- First half of `rmqCode`: reads header, builds the Cartesian tree, converts to CSR, and
 computes its Euler tour in `O(n)` time. -/

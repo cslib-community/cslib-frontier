@@ -7,12 +7,17 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.RMQ.WordRAM.EulerTour
-public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1Query
+public import CslibFrontier.DataStructure.RMQ.EulerTourLCA
+public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1MicroTable
 
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.DataStructure.RMQ.WordRAM.EulerTour
+import CslibFrontier.DataStructure.RMQ.WordRAM.PM1Preproc
+import CslibFrontier.DataStructure.RMQ.WordRAM.PM1Query
+import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
 
@@ -49,8 +54,8 @@ rooted-tree LCA program (`lcaCode` / `lcaProgram`) running from `State.init` in
 * `lcaIndexAndQueryCode` and `lcaIndexAndQueryCode_spec` are exported because the general
   array RMQ program (`rmqCode`) composes its Cartesian-tree Euler tour directly with this
   exact same index-and-query tail.
-* Tape readback in `init_lca_mem` uses `init_mem_of_pos` and the shared `getD_flatMap_pair`
-  helper from `PM1MicroTable`.
+* Tape readback in `init_lca_mem` uses `init_mem_of_pos` and `List.getElem?_flatMap_mul_add`
+  from `CslibFrontier.Foundations.Data.List.RowMajor`.
 -/
 
 public section
@@ -88,12 +93,8 @@ theorem length_encodeLCAInput (inp : LCAInput) :
     (encodeLCAInput inp).length = 3 + 2 * inp.n + 2 * inp.queries.length := by
   have hn : 1 ≤ inp.n := Nat.lt_of_le_of_lt (Nat.zero_le _) inp.tree.root.isLt
   have hflat : (inp.queries.flatMap fun p : Fin inp.n × Fin inp.n => [p.1.val, p.2.val]).length =
-      2 * inp.queries.length := by
-    induction inp.queries with
-    | nil => simp
-    | cons _ qs ih =>
-      simp [ih]
-      omega
+      inp.queries.length * 2 :=
+    List.length_flatMap_of_forall_length_eq fun _ _ => rfl
   rw [encodeLCAInput]
   simp only [List.length_cons, List.length_append, List.length_map, List.length_range,
     inp.tree.length_flatChildren, hflat]
@@ -529,9 +530,10 @@ private theorem init_lca_mem (inp : LCAInput) :
           omega)]
       simp only [List.length_append, List.length_map, List.length_range,
         inp.tree.length_flatChildren]
-      have hidx : 2 * inp.n + 2 * j - (inp.n + 1 + (inp.n - 1)) = 2 * j := by omega
-      rw [hidx]
-      exact (getD_flatMap_pair (fun p => p.1.val) (fun p => p.2.val) inp.queries hj).1
+      have hidx : 2 * inp.n + 2 * j - (inp.n + 1 + (inp.n - 1)) = j * 2 + 0 := by omega
+      rw [hidx, List.getD_eq_getElem?_getD,
+        List.getElem?_flatMap_mul_add _ _ 2 (fun _ _ => rfl) hj (by omega)]
+      simp
     · rw [init_mem_of_pos _ (by omega)]
       have hsub : 4 + 2 * inp.n + 2 * j + 1 - 1 = 3 + (2 * inp.n + (2 * j + 1)) := by omega
       rw [hsub, encodeLCAInput, hget3,
@@ -540,9 +542,10 @@ private theorem init_lca_mem (inp : LCAInput) :
           omega)]
       simp only [List.length_append, List.length_map, List.length_range,
         inp.tree.length_flatChildren]
-      have hidx : 2 * inp.n + (2 * j + 1) - (inp.n + 1 + (inp.n - 1)) = 2 * j + 1 := by omega
-      rw [hidx]
-      exact (getD_flatMap_pair (fun p => p.1.val) (fun p => p.2.val) inp.queries hj).2
+      have hidx : 2 * inp.n + (2 * j + 1) - (inp.n + 1 + (inp.n - 1)) = j * 2 + 1 := by omega
+      rw [hidx, List.getD_eq_getElem?_getD,
+        List.getElem?_flatMap_mul_add _ _ 2 (fun _ _ => rfl) hj (by omega)]
+      simp
 
 /-- **Structured batch LCA execution certificate:** runs in `558 * n + 87 * q + 110` Word-RAM
 instructions (`O(n + q)` time, `O(n + q)` space), writing `lcaBatchAnswers inp` at `y.regs out`. -/

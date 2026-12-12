@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.RMQ.PM1FourRussians
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -31,8 +32,7 @@ micro-block lookup table.
 
 * `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.Reg.zero`, `Reg.out`, `Reg.w0`: named
   register layout on `Fin 28` (`Reg` namespace).
-* `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.decodeAnswers`, `decodeAnswer`: output
-  answer decoders.
+* `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.decodeAnswer`: output answer decoder.
 * `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.PM1RMQInput`, `encodePM1Input`,
   `pm1BatchAnswers`: canonical batch `±1` RMQ input/output specification.
 * `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.PM1IndexMem`, `pm1IndexSpace`, `pm1StBase`,
@@ -52,10 +52,9 @@ micro-block lookup table.
 * All Word-RAM modules in this hierarchy share the same 28-register ABI (`0..17` persistent
   constants, base pointers, and metadata; `18..27` scratch/argument registers `w0..w9`).
 * Shared arithmetic bounds (`microIdx_lt`, `microEntry_lt`, `macroTable_lt_paddedLen`,
-  `pm1StBase_add_table_eq`), pair-tape readback (`getD_flatMap_pair`), and register-frame
-  helpers (`init_mem_of_pos`, `regs_set_of_lt18`, `regs_set_of_ge15`, `PM1Regs.of_eq_lt12`)
-  are factored here to eliminate duplicated inline arithmetic across preprocessing, query, LCA,
-  and RMQ proofs.
+  `pm1StBase_add_table_eq`) and register-frame helpers (`init_mem_of_pos`, `regs_set_of_lt18`,
+  `regs_set_of_ge15`, `PM1Regs.of_eq_lt12`) are factored here to eliminate duplicated inline
+  arithmetic across preprocessing, query, LCA, and RMQ proofs.
 -/
 
 public section
@@ -131,9 +130,6 @@ open Reg
 
 /-! ### Shared I/O, Bounds, and Register-Frame Helpers -/
 
-/-- Output decoder for batch RMQ / LCA answers: returns the decoded answer list unchanged. -/
-@[expose] def decodeAnswers (out : List ℕ) : List ℕ := out
-
 /-- Output decoder for the `i`-th answer in a returned answer list. -/
 @[expose] def decodeAnswer (out : List ℕ) (i : ℕ) : Option ℕ := out[i]?
 
@@ -171,18 +167,6 @@ theorem init_mem_of_pos {k : ℕ} (xs : List ℕ) {a : ℕ} (ha : 1 ≤ a) :
   cases a with
   | zero => omega
   | succ n => exact Data.init_mem_succ xs n
-
-/-- Readback of paired query encodings `qs.flatMap fun p => [f p, g p]` at indices `2 * j` and
-`2 * j + 1`. -/
-theorem getD_flatMap_pair {α : Type*} (f g : α → ℕ) (qs : List α) {j : ℕ} (hj : j < qs.length) :
-    (qs.flatMap fun p => [f p, g p]).getD (2 * j) 0 = f qs[j] ∧
-    (qs.flatMap fun p => [f p, g p]).getD (2 * j + 1) 0 = g qs[j] := by
-  induction qs generalizing j with
-  | nil => simp at hj
-  | cons p qs ih =>
-    cases j with
-    | zero => simp
-    | succ j => simpa [Nat.mul_add, Nat.add_assoc] using ih (by simpa using hj)
 
 /-- Any persistent register (`r.val < 18`) is distinct from any working register (`18 ≤ s.val`). -/
 private theorem reg_ne_work {r s : Fin 28} (hr : r.val < 18) (hs : 18 ≤ s.val) : r ≠ s := by
@@ -246,12 +230,8 @@ theorem PM1RMQInput.isPM1_depthFn (inp : PM1RMQInput) : IsPM1 inp.depthFn inp.le
 theorem length_encodePM1Input (inp : PM1RMQInput) :
     (encodePM1Input inp).length = 2 + inp.len + 2 * inp.queries.length := by
   have hflat : (inp.queries.flatMap fun p : ℕ × ℕ => [p.1, p.2]).length =
-      2 * inp.queries.length := by
-    induction inp.queries with
-    | nil => simp
-    | cons _ qs ih =>
-      simp [ih]
-      omega
+      inp.queries.length * 2 :=
+    List.length_flatMap_of_forall_length_eq fun _ _ => rfl
   simp only [encodePM1Input, List.length_cons, List.length_append, List.length_ofFn, hflat]
   omega
 

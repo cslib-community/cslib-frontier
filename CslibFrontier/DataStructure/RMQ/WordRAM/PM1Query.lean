@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1Preproc
+public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1MicroTable
 
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.DataStructure.RMQ.WordRAM.PM1Preproc
+import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -584,11 +586,17 @@ private theorem init_pm1_mem (inp : PM1RMQInput) :
     · rw [init_mem_of_pos _ (by omega)]
       have hsub : 3 + inp.len + 2 * j - 1 = 2 + (inp.len + 2 * j) := by omega
       rw [hsub, encodePM1Input, hget2, List.getD_append_right _ _ _ _ (by simp)]
-      simpa using (getD_flatMap_pair Prod.fst Prod.snd inp.queries hj).1
+      simp only [List.length_ofFn, Nat.add_sub_cancel_left]
+      rw [List.getD_eq_getElem?_getD, show 2 * j = j * 2 + 0 by omega,
+        List.getElem?_flatMap_mul_add _ _ 2 (fun _ _ => rfl) hj (by omega)]
+      simp
     · rw [init_mem_of_pos _ (by omega)]
       have hsub : 3 + inp.len + 2 * j + 1 - 1 = 2 + (inp.len + (2 * j + 1)) := by omega
       rw [hsub, encodePM1Input, hget2, List.getD_append_right _ _ _ _ (by simp)]
-      simpa using (getD_flatMap_pair Prod.fst Prod.snd inp.queries hj).2
+      simp only [List.length_ofFn, Nat.add_sub_cancel_left]
+      rw [List.getD_eq_getElem?_getD, show 2 * j + 1 = j * 2 + 1 by omega,
+        List.getElem?_flatMap_mul_add _ _ 2 (fun _ _ => rfl) hj (by omega)]
+      simp
 
 /-- **Structured batch `±1` RMQ execution certificate:** runs in `247 * m + 75 * q + 80`
 Word-RAM instructions (`O(m + q)`), writing `pm1BatchAnswers inp` at `y.regs out`. -/
