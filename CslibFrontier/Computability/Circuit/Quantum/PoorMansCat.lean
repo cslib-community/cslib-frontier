@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
-public import CslibFrontier.Computability.Circuit.Quantum.BGKShallowAdvantage
+public import CslibFrontier.Computability.Circuit.Quantum.Input
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.Weight
@@ -46,9 +46,9 @@ and applying an input-independent coherent phase + QFT readout in Round 2).
   `Cslib.Quantum.prefixSum`, `Cslib.Quantum.catBasis`, `Cslib.Quantum.postMeasureDataState`,
   `Cslib.Quantum.postDataState`: Round-1 depth-3 1D poor man's `p`-cat preparation circuit on
   `(2 * n - 1) * Nat.clog 2 p` qubits.
-* `Cslib.Quantum.catPhaseQftLayeredCircuit`, `Cslib.Quantum.catPhaseQftCircuit`,
-  `Cslib.Quantum.tensorInputState`: Round-2 depth-2 input-independent coherent controlled-phase
-  and QFT readout circuit on `n + n * Nat.clog 2 p` qubits.
+* `Cslib.Quantum.catPhaseQftLayeredCircuit`, `Cslib.Quantum.catPhaseQftCircuit`:
+  Round-2 depth-2 input-independent coherent controlled-phase and QFT readout circuit on
+  `n + n * Nat.clog 2 p` qubits.
 
 ## Main results
 
@@ -1891,15 +1891,6 @@ theorem catPhaseQftLayeredCircuit_disjoint (p n : ℕ) (hp : 2 ≤ p)
     refine (List.nodup_finRange n).imp fun hne t₁ t₂ h => ?_
     exact regEmb_disjoint hne t₁ t₂ ((round2DataEmb p n).injective h)
 
-/-- Tensor-product state `|x⟩ ⊗ |ψ⟩` on `n + m` qubits (input register `0 .. n - 1` in basis
-state `|x⟩`, data register `n .. n + m - 1` in state `ψ`). -/
-@[expose] noncomputable def tensorInputState {n m : ℕ} (x : BitString n) (ψ : Qubits m) :
-    Qubits (n + m) :=
-  WithLp.toLp 2 fun u =>
-    if u ∘ blockEmb 0 (by omega) = x then
-      ψ.ofLp (u ∘ blockEmb n le_rfl)
-    else 0
-
 /-- Concatenate an input string `x : BitString n` and a data string `d : Fin m → Bool`. -/
 private def concatInData {n m : ℕ} (x : BitString n) (d : Fin m → Bool) : Fin (n + m) → Bool :=
   fun q => if hq : q.val < n then x ⟨q.val, hq⟩ else d ⟨q.val - n, by have := q.isLt; omega⟩
@@ -1930,42 +1921,6 @@ private theorem concatInData_eta {n m : ℕ} (u : Fin (n + m) → Bool) :
     rw [blockEmb_apply_val]
     dsimp only
     omega
-
-theorem norm_tensorInputState {n m : ℕ} (x : BitString n) (ψ : Qubits m) :
-    ‖tensorInputState x ψ‖ = ‖ψ‖ := by
-  have hsq : ‖tensorInputState x ψ‖ ^ 2 = ‖ψ‖ ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-    rw [← sum_filter_add_sum_filter_not univ (fun u : Fin (n + m) → Bool =>
-      u ∘ blockEmb 0 (by omega) = x)]
-    have hzero : ∑ u ∈ univ.filter (fun u : Fin (n + m) → Bool =>
-        ¬ u ∘ blockEmb 0 (by omega) = x),
-        ‖(tensorInputState x ψ).ofLp u‖ ^ 2 = 0 := by
-      refine sum_eq_zero fun u hu => ?_
-      simp only [tensorInputState, ite_eq_right (mem_filter.mp hu).2, norm_zero,
-        zero_pow two_ne_zero]
-    rw [hzero, add_zero]
-    refine sum_nbij' (fun u => u ∘ blockEmb n le_rfl) (concatInData x)
-      (fun _ _ => mem_univ _)
-      (fun d _ => mem_filter.mpr ⟨mem_univ _, concatInData_comp_inEmb x d⟩)
-      (fun u hu => by rw [← (mem_filter.mp hu).2, concatInData_eta])
-      (fun d _ => concatInData_comp_dataEmb x d)
-      (fun u hu => by simp only [tensorInputState, ite_eq_left (mem_filter.mp hu).2])
-  nlinarith [norm_nonneg (tensorInputState x ψ), norm_nonneg ψ]
-
-theorem tensorInputState_smul {n m : ℕ} (x : BitString n) (c : ℂ) (ψ : Qubits m) :
-    tensorInputState x (c • ψ) = c • tensorInputState x ψ := by
-  ext u
-  simp only [tensorInputState, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul]
-  split_ifs <;> simp only [mul_zero]
-
-theorem tensorInputState_sum {n m : ℕ} {κ : Type*} (s : Finset κ) (x : BitString n)
-    (f : κ → Qubits m) :
-    tensorInputState x (∑ k ∈ s, f k) = ∑ k ∈ s, tensorInputState x (f k) := by
-  ext u
-  simp only [tensorInputState, WithLp.ofLp_sum, Finset.sum_apply]
-  split_ifs
-  · rfl
-  · simp only [sum_const_zero]
 
 private theorem tensorInputState_ket {n m : ℕ} (x : BitString n) (d : Fin m → Bool) :
     tensorInputState x (ket d) = ket (concatInData x d) := by

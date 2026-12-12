@@ -402,24 +402,6 @@ attribute [local irreducible] kmpsParams
 
 /-! ### Ripple-carry / ripple-borrow arithmetic (`modes 25..26`) -/
 
-private theorem rippleAddBit_unfold (m p : ℕ) (bits : Fin m → Bool) :
-    rippleAddBit m p bits =
-      if hp : p < m then
-        let b := bits ⟨p, hp⟩
-        let bits' := Function.update bits ⟨p, hp⟩ (!b)
-        if b then rippleAddBit m (p + 1) bits' else bits'
-      else bits := by
-  rw [rippleAddBit]
-
-private theorem rippleSubBit_unfold (m p : ℕ) (bits : Fin m → Bool) :
-    rippleSubBit m p bits =
-      if hp : p < m then
-        let b := bits ⟨p, hp⟩
-        let bits' := Function.update bits ⟨p, hp⟩ (!b)
-        if b then bits' else rippleSubBit m (p + 1) bits'
-      else bits := by
-  rw [rippleSubBit]
-
 private theorem ripple_step_eq {m p : ℕ} (hp : p < m) (sign : Bool) (bits : Fin m → Bool) :
     let b := bits ⟨p, hp⟩
     let bits' := Function.update bits ⟨p, hp⟩ (!b)
@@ -429,13 +411,13 @@ private theorem ripple_step_eq {m p : ℕ} (hp : p < m) (sign : Bool) (bits : Fi
       else bits' := by
   cases sign <;> cases hb : bits ⟨p, hp⟩
   · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false]
-    rw [rippleSubBit_unfold, dite_eq_left hp]; simp [hb]
+    rw [rippleSubBit_eq, dite_eq_left hp]; simp [hb]
   · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_true]
-    rw [rippleSubBit_unfold, dite_eq_left hp]; simp [hb]
+    rw [rippleSubBit_eq, dite_eq_left hp]; simp [hb]
   · simp only [↓reduceIte, Bool.false_eq_true]
-    rw [rippleAddBit_unfold, dite_eq_left hp]; simp [hb]
+    rw [rippleAddBit_eq, dite_eq_left hp]; simp [hb]
   · simp only [↓reduceIte]
-    rw [rippleAddBit_unfold, dite_eq_left hp]; simp [hb]
+    rw [rippleAddBit_eq, dite_eq_left hp]; simp [hb]
 
 private theorem reaches_ripple_step {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -540,8 +522,8 @@ private theorem reaches_ripple {k : ℕ} {State : Type} [Fintype State]
       hal.trans (KMPSReaches.kmpsSingle hstep25 hB.with_head_align htgtCat htgtCat),
       hB.with_head_align.with_head_mode hB.rip_le.2.2⟩
     cases st.rip.sign
-    · simp only [Bool.false_eq_true, ↓reduceIte]; rw [rippleSubBit_unfold, dite_eq_right hge]
-    · simp only [↓reduceIte]; rw [rippleAddBit_unfold, dite_eq_right hge]
+    · simp only [Bool.false_eq_true, ↓reduceIte]; rw [rippleSubBit_eq, dite_eq_right hge]
+    · simp only [↓reduceIte]; rw [rippleAddBit_eq, dite_eq_right hge]
   | succ r ih =>
     have hlt : st.rip.pos < bitW := by omega
     obtain ⟨hreach1, hB1⟩ := reaches_ripple_step M eS dM pM st cat hlenCat hmode hbw hlt hbase

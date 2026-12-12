@@ -10,17 +10,14 @@ module
 public import CslibFrontier.Computability.Communication.Nondeterministic.PartitionCover
 public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointness
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Order.Interval.Finset.Fin
-import CslibFrontier.Foundations.Combinatorics.CentralBinomial
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Combinatorics.LovaszSteinCover
 import CslibFrontier.Foundations.Data.Code.HammingCode
+import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
@@ -43,7 +40,9 @@ disjointness relation `uniqueDisjointnessRel` [Sergeev2026UniqueDisjointness]:
    `4 ^ n C(n, ⌊n / 3⌋) ^ 3 ≤ 27 ^ n`, this yields `(n + 1) ^ 3 (3 / 4 ^ (1 / 3)) ^ n` for every
    `n` (`exists_partitionCoverNumber_uniqueDisjointnessRel_le_rpow`) and strictly less than
    `(189 / 100) ^ n` (`1.89 ^ n`) for all sufficiently large `n`
-   (`eventually_partitionCoverNumber_uniqueDisjointnessRel_lt`).
+   (`eventually_partitionCoverNumber_uniqueDisjointnessRel_lt`). An original refinement sums by
+   the least of three shifted weights and reduces the polynomial prefactor on `C(n, ⌊n/3⌋)` to
+   `O(n^(1/3))`, keeping the same partition constructions.
 2. **OR-rank / covering number ([Sergeev2026UniqueDisjointness, §3, Theorem 2, pp. 4–6])**:
    Combining the Sapozhenko–Lovász–Stein greedy covering bound
    (`Cslib.exists_cover_card_le_of_const_hit`) with variable separation and Hamming `3`-code
@@ -56,6 +55,10 @@ disjointness relation `uniqueDisjointnessRel` [Sergeev2026UniqueDisjointness]:
 
 ## Main results
 
+* `Cslib.Communication.Nondeterministic.partitionCoverNumber_uniqueDisjointnessRel_le_shifted`:
+  `30 · 2^h · C(n, ⌊n/3⌋)` with `h = ⌊(n + ⌈log₂(n+1)⌉)/3⌋ − ⌊n/3⌋`.
+* `Cslib.Communication.Nondeterministic.partitionCoverNumber_uniqueDisjointnessRel_cube_le`:
+  the cubed partition bound with a linear prefactor on `C(n, ⌊n/3⌋)^3`.
 * `Cslib.Communication.Nondeterministic.partitionCoverNumber_uniqueDisjointnessRel_le`:
   `partitionCoverNumber true (uniqueDisjointnessRel α) Set.univ Set.univ ≤
     (Fintype.card α + 1) ^ 3 * (Fintype.card α).choose (Fintype.card α / 3)`.
@@ -218,7 +221,7 @@ private theorem partitionCoverNumber_weightSlice_le_choose_right {α : Type*} [F
 private theorem partitionCoverNumber_weightSlice_le_code {α : Type*} [Fintype α] [DecidableEq α]
     {p q : ℕ} (hpq : p + q ≤ Fintype.card α) :
     partitionCoverNumber true (uniqueDisjointnessRel α) (weightSlice α p) (weightSlice α q) ≤
-      (max 1 (2 * Fintype.card α) * (Fintype.card α).choose (p + q) : ℕ) := by
+      (2 ^ Nat.clog 2 (Fintype.card α + 1) * (Fintype.card α).choose (p + q) : ℕ) := by
   set k := Nat.clog 2 (p + q + 1)
   let κ := (univ : Finset α).powersetCard (p + q) × BitString k
   let Y (S : Finset α) (syn : BitString k) : Set (Finset α) :=
@@ -251,74 +254,180 @@ private theorem partitionCoverNumber_weightSlice_le_code {α : Type*} [Fintype �
       have hS_sub_eq : S' = S₀ := Subtype.ext hS'_eq
       subst hS_sub_eq
       exact Prod.ext rfl haY'.2.2.symm
-  have hcard : Fintype.card κ ≤ max 1 (2 * Fintype.card α) * (Fintype.card α).choose (p + q) := by
-    have h1 : Fintype.card κ = (Fintype.card α).choose (p + q) * 2 ^ k := by
-      rw [Fintype.card_prod, BitString.card]
-      simp only [Fintype.card_coe, card_powersetCard, card_univ]
-    have h2 : 2 ^ k ≤ max 1 (2 * Fintype.card α) :=
-      (Code.two_pow_clog_succ_le_max (p + q)).trans (max_le_max le_rfl (by omega))
-    rw [h1, mul_comm]
-    exact Nat.mul_le_mul_right _ h2
-  exact hcov.partitionCoverNumber_le.trans (by exact_mod_cast hcard)
+  have hcard : Fintype.card κ = (Fintype.card α).choose (p + q) * 2 ^ k := by
+    rw [Fintype.card_prod, BitString.card]
+    simp only [Fintype.card_coe, card_powersetCard, card_univ]
+  refine hcov.partitionCoverNumber_le.trans ?_
+  rw [hcard, mul_comm]
+  exact ENat.natCast_le_natCast.mpr (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide)
+    (Nat.clog_mono_right 2 (Nat.add_le_add_right hpq 1))))
 
-private theorem partitionCoverNumber_weightSlice_le_third {α : Type*} [Fintype α] [DecidableEq α]
-    {p q : ℕ} (hpq : p + q ≤ Fintype.card α) :
-    partitionCoverNumber true (uniqueDisjointnessRel α) (weightSlice α p) (weightSlice α q) ≤
-      (max 1 (2 * Fintype.card α) * (Fintype.card α).choose (Fintype.card α / 3) : ℕ) := by
-  set n := Fintype.card α
-  have hmax_pos : 1 ≤ max 1 (2 * n) := le_max_left 1 (2 * n)
-  have h3 : p ≤ n / 3 ∨ q ≤ n / 3 ∨ n - (p + q) ≤ n / 3 := by omega
-  rcases h3 with hp | hq | hr
-  · have hch : n.choose p ≤ max 1 (2 * n) * n.choose (n / 3) :=
-      (Cslib.choose_le_choose_of_le_of_le_half hp (by omega)).trans
-        (Nat.le_mul_of_pos_left _ hmax_pos)
-    exact (partitionCoverNumber_weightSlice_le_choose_left p q).trans (by exact_mod_cast hch)
-  · have hch : n.choose q ≤ max 1 (2 * n) * n.choose (n / 3) :=
-      (Cslib.choose_le_choose_of_le_of_le_half hq (by omega)).trans
-        (Nat.le_mul_of_pos_left _ hmax_pos)
-    exact (partitionCoverNumber_weightSlice_le_choose_right p q).trans (by exact_mod_cast hch)
-  · have hch : n.choose (p + q) ≤ n.choose (n / 3) := by
-      rw [← Nat.choose_symm hpq]
-      exact Cslib.choose_le_choose_of_le_of_le_half hr (by omega)
-    exact (partitionCoverNumber_weightSlice_le_code hpq).trans
-      (by exact_mod_cast Nat.mul_le_mul_left _ hch)
+/-- Minimum of the three available partition sizes for a feasible pair of weights. -/
+private def sliceCost (n p q : ℕ) : ℕ :=
+  min (n.choose p) (min (n.choose q) (2 ^ Nat.clog 2 (n + 1) * n.choose (n - (p + q))))
 
-private theorem sum_pairs_le_mul_max_le_cube (n : ℕ) :
-    (∑ p : Fin (n + 1), ∑ q : Fin (n + 1),
-      if p.val + q.val ≤ n then max 1 (2 * n) else 0) ≤ (n + 1) ^ 3 := by
-  have hrow : ∀ p : Fin (n + 1),
-      (∑ q : Fin (n + 1), if p.val + q.val ≤ n then max 1 (2 * n) else 0) =
-        (n + 1 - p.val) * max 1 (2 * n) := by
-    intro p
-    rw [← sum_filter]
-    have hfilt : (univ.filter fun q : Fin (n + 1) => p.val + q.val ≤ n).card = n + 1 - p.val := by
-      let b : Fin (n + 1) := ⟨n - p.val, by omega⟩
-      have h : univ.filter (fun q : Fin (n + 1) => p.val + q.val ≤ n) = Iic b := by
-        ext q
-        simp only [mem_filter, mem_univ, true_and, mem_Iic, Fin.le_iff_val_le_val, b]
-        omega
-      rw [h, Fin.card_Iic]
-      dsimp only [b]
+private theorem partitionCoverNumber_uniqueDisjointnessRel_le_sum {α : Type*} [Fintype α]
+    [DecidableEq α] :
+    let n := Fintype.card α
+    partitionCoverNumber true (uniqueDisjointnessRel α) Set.univ Set.univ ≤
+      ((∑ x : Fin (n + 1) × Fin (n + 1) with x.1.val + x.2.val ≤ n,
+        sliceCost n x.1.val x.2.val : ℕ) : ℕ∞) := by
+  intro n
+  refine (partitionCoverNumber_le_sum_fibers (cardFin α) (cardFin α)).trans ?_
+  rw [← Fintype.sum_prod_type', Nat.cast_sum, sum_filter]
+  refine sum_le_sum fun ⟨p, q⟩ _ => ?_
+  rw [weightSlice_eq_univ_inter_preimage, weightSlice_eq_univ_inter_preimage]
+  split_ifs with h
+  · rw [sliceCost, Nat.mono_cast.map_min, Nat.mono_cast.map_min, Nat.choose_symm h]
+    exact le_min (partitionCoverNumber_weightSlice_le_choose_left p.val q.val)
+      (le_min (partitionCoverNumber_weightSlice_le_choose_right p.val q.val)
+        (partitionCoverNumber_weightSlice_le_code h))
+  · exact le_of_eq (partitionCoverNumber_weightSlice_eq_zero_of_lt (lt_of_not_ge h))
+
+/-- The ratios of consecutive binomial coefficients cross 2 at `⌊n/3⌋`. -/
+private theorem choose_mul_two_pow_third_le (n j : ℕ) :
+    n.choose j * 2 ^ (n / 3) ≤ n.choose (n / 3) * 2 ^ j := by
+  rcases le_total j (n / 3) with hj | hj
+  · have h := Nat.pow_mul_choose_sub_le_choose_of_mul_le
+      (m := n) (ℓ := n / 3) (s := n / 3 - j) (q := 2) (by omega) (by omega)
+    rw [show n / 3 - (n / 3 - j) = j by omega] at h
+    calc n.choose j * 2 ^ (n / 3) = (2 ^ (n / 3 - j) * n.choose j) * 2 ^ j := by
+           rw [mul_comm (2 ^ (n / 3 - j)), mul_assoc, ← pow_add, Nat.sub_add_cancel hj]
+      _ ≤ _ := Nat.mul_le_mul_right _ h
+  · induction j, hj using Nat.le_induction with
+    | base => exact le_rfl
+    | succ i hi ih =>
+      have hstep : n.choose (i + 1) ≤ n.choose i * 2 := by
+        refine Nat.le_of_mul_le_mul_right (c := i + 1) ?_ (Nat.succ_pos _)
+        rw [Nat.choose_succ_right_eq, mul_assoc]
+        exact Nat.mul_le_mul_left _ (by omega)
+      calc n.choose (i + 1) * 2 ^ (n / 3)
+          ≤ n.choose i * 2 * 2 ^ (n / 3) := Nat.mul_le_mul_right _ hstep
+        _ = n.choose i * 2 ^ (n / 3) * 2 := mul_right_comm ..
+        _ ≤ n.choose (n / 3) * 2 ^ i * 2 := Nat.mul_le_mul_right _ ih
+        _ = _ := by rw [pow_succ, mul_assoc]
+
+/-- Shift the third weight by the number of syndrome bits before taking the minimum. -/
+private def leastWeight (N p q : ℕ) : ℕ := min p (min q (N - (p + q)))
+
+private theorem sliceCost_mul_two_pow_third_le {n p q : ℕ} (h : p + q ≤ n) :
+    sliceCost n p q * 2 ^ (n / 3) ≤
+      n.choose (n / 3) * 2 ^ leastWeight (n + Nat.clog 2 (n + 1)) p q := by
+  have hmono : Monotone fun k => n.choose (n / 3) * 2 ^ k := fun _ _ hab =>
+    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) hab)
+  rw [leastWeight, hmono.map_min, hmono.map_min]
+  refine le_min
+    ((Nat.mul_le_mul_right _ (min_le_left _ _)).trans (choose_mul_two_pow_third_le n p))
+    (le_min
+      ((Nat.mul_le_mul_right _ ((min_le_right _ _).trans (min_le_left _ _))).trans
+        (choose_mul_two_pow_third_le n q)) ?_)
+  calc sliceCost n p q * 2 ^ (n / 3)
+      ≤ 2 ^ Nat.clog 2 (n + 1) * n.choose (n - (p + q)) * 2 ^ (n / 3) :=
+        Nat.mul_le_mul_right _ ((min_le_right _ _).trans (min_le_right _ _))
+    _ ≤ 2 ^ Nat.clog 2 (n + 1) * (n.choose (n / 3) * 2 ^ (n - (p + q))) := by
+        rw [mul_assoc]
+        exact Nat.mul_le_mul_left _ (choose_mul_two_pow_third_le _ _)
+    _ = _ := by
+        rw [show n + Nat.clog 2 (n + 1) - (p + q) = Nat.clog 2 (n + 1) + (n - (p + q)) by omega,
+          pow_add, mul_left_comm]
+
+/-- A triple with sum `N` and minimum `k` lies on the boundary of a triangle with
+side length `s = N - 3k`. Number the three sides consecutively, assigning ties to the
+first eligible side. This counts `3s` points for `s > 0` and one for `s = 0`. -/
+private theorem card_leastWeight_fiber_le {m N k : ℕ} (S : Finset (Fin m × Fin m))
+    (hS : ∀ x ∈ S, x.1.val + x.2.val ≤ N) :
+    #{x ∈ S | leastWeight N x.1.val x.2.val = k} ≤ 9 * (N / 3 - k) + 6 := by
+  let s := N - 3 * k
+  let idx (x : Fin m × Fin m) :=
+    if x.1.val = k then x.2.val - k
+    else if x.2.val = k then s + (x.1.val - k) else 2 * s + (x.1.val - k)
+  refine (card_le_card_of_injOn (t := range (9 * (N / 3 - k) + 6)) idx ?_ ?_).trans_eq
+    (card_range _)
+  · intro x hx
+    obtain ⟨hxS, he⟩ := mem_filter.mp hx
+    have := hS x hxS
+    simp only [mem_coe, mem_range, idx, s, leastWeight] at he ⊢
+    split_ifs <;> omega
+  · intro x hx y hy he
+    obtain ⟨hxS, hx'⟩ := mem_filter.mp hx
+    obtain ⟨hyS, hy'⟩ := mem_filter.mp hy
+    have := hS x hxS
+    have := hS y hyS
+    simp only [idx, s, leastWeight] at he hx' hy'
+    have hxy : x.1.val = y.1.val ∧ x.2.val = y.2.val := by split_ifs at he <;> omega
+    exact Prod.ext (Fin.ext hxy.1) (Fin.ext hxy.2)
+
+private theorem sum_leastWeight_le {m N : ℕ} (S : Finset (Fin m × Fin m))
+    (hS : ∀ x ∈ S, x.1.val + x.2.val ≤ N) :
+    ∑ x ∈ S, 2 ^ leastWeight N x.1.val x.2.val ≤ 30 * 2 ^ (N / 3) := by
+  have hsum (t : ℕ) :
+      (∑ k ∈ range (t + 1), (9 * (t - k) + 6) * 2 ^ k) + (9 * t + 24) = 30 * 2 ^ t := by
+    induction t with
+    | zero => simp
+    | succ t ih =>
+      rw [sum_range_succ']
+      simp only [Nat.succ_sub_succ_eq_sub, pow_succ, Nat.sub_zero, pow_zero, mul_one,
+        ← mul_assoc, ← sum_mul]
       omega
-    rw [sum_const, hfilt, smul_eq_mul]
-  simp_rw [hrow, ← sum_mul, Fin.sum_univ_eq_sum_range (fun i => n + 1 - i)]
-  have hrev : ∑ i ∈ range (n + 1), (n + 1 - i) = ∑ i ∈ range (n + 1), (i + 1) := by
-    have hr := sum_range_reflect (fun i => i + 1) (n + 1)
-    refine (sum_congr rfl fun j hj => ?_).trans hr
-    rw [mem_range] at hj
+  have hmem (x) (hx : x ∈ S) : leastWeight N x.1.val x.2.val ∈ range (N / 3 + 1) := by
+    have := hS x hx
+    rw [mem_range, leastWeight]
     omega
-  have htri : 2 * ∑ i ∈ range (n + 1), (n + 1 - i) = (n + 1) * (n + 2) := by
-    have hshift := sum_range_succ' (fun i : ℕ => i) (n + 1)
-    simp only [Nat.add_zero] at hshift
-    rw [hrev, ← hshift, Nat.mul_comm 2, sum_range_id_mul_two, Nat.mul_comm, Nat.add_sub_cancel]
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp
-  · have hmax : max 1 (2 * n) = 2 * n := max_eq_right (by omega)
-    rw [hmax]
-    calc (∑ i ∈ range (n + 1), (n + 1 - i)) * (2 * n)
-        = (2 * ∑ i ∈ range (n + 1), (n + 1 - i)) * n := by ring
-      _ = (n + 1) * (n + 2) * n := by rw [htri]
-      _ ≤ (n + 1) ^ 3 := by nlinarith
+  rw [← sum_fiberwise_of_maps_to' hmem (fun k => (2 : ℕ) ^ k)]
+  refine (sum_le_sum fun k _ => ?_).trans (Nat.le_of_add_right_le (hsum (N / 3)).le)
+  rw [sum_const, smul_eq_mul]
+  exact Nat.mul_le_mul_right _ (card_leastWeight_fiber_le S hS)
+
+/-- Original refinement of the SUM-rank bound for unique disjointness. With `L = ⌈log₂(n+1)⌉`
+syndrome bits, summing by the minimum of `p, q, n + L - p - q` gives a prefactor `30 · 2^h`.
+It grows as `O(n^(1/3))` since `3h ≤ L+2` and `2^L ≤ 2n` for `n > 0`. -/
+theorem partitionCoverNumber_uniqueDisjointnessRel_le_shifted {α : Type*} [Fintype α]
+    [DecidableEq α] :
+    partitionCoverNumber true (uniqueDisjointnessRel α) Set.univ Set.univ ≤
+      ((30 * 2 ^ ((Fintype.card α + Nat.clog 2 (Fintype.card α + 1)) / 3 - Fintype.card α / 3) *
+        (Fintype.card α).choose (Fintype.card α / 3) : ℕ) : ℕ∞) := by
+  set n := Fintype.card α
+  set N := n + Nat.clog 2 (n + 1)
+  set h := N / 3 - n / 3
+  refine (partitionCoverNumber_uniqueDisjointnessRel_le_sum (α := α)).trans
+    (ENat.natCast_le_natCast.mpr (Nat.le_of_mul_le_mul_right (c := 2 ^ (n / 3)) ?_ (by positivity)))
+  calc (∑ x : Fin (n + 1) × Fin (n + 1) with x.1.val + x.2.val ≤ n,
+          sliceCost n x.1.val x.2.val) * 2 ^ (n / 3)
+      ≤ ∑ x : Fin (n + 1) × Fin (n + 1) with x.1.val + x.2.val ≤ n,
+          n.choose (n / 3) * 2 ^ leastWeight N x.1.val x.2.val := by
+        rw [sum_mul]
+        exact sum_le_sum fun x hx => sliceCost_mul_two_pow_third_le (mem_filter.mp hx).2
+    _ ≤ n.choose (n / 3) * (30 * 2 ^ (N / 3)) := by
+        rw [← mul_sum]
+        exact Nat.mul_le_mul_left _ (sum_leastWeight_le _ fun x hx =>
+          (mem_filter.mp hx).2.trans (Nat.le_add_right _ _))
+    _ = 30 * 2 ^ h * n.choose (n / 3) * 2 ^ (n / 3) := by
+        rw [show N / 3 = h + n / 3 by omega, pow_add]
+        ring
+
+/-- Cubing the refined partition bound leaves only a linear factor in the dimension
+in front of the cubed binomial coefficient. -/
+theorem partitionCoverNumber_uniqueDisjointnessRel_cube_le {α : Type*} [Fintype α]
+    [DecidableEq α] :
+    partitionCoverNumber true (uniqueDisjointnessRel α) Set.univ Set.univ ^ 3 ≤
+      ((30 ^ 3 * max 1 (8 * Fintype.card α) *
+        (Fintype.card α).choose (Fintype.card α / 3) ^ 3 : ℕ) : ℕ∞) := by
+  set n := Fintype.card α
+  have hcube (m : ℕ) :
+      (2 ^ ((m + Nat.clog 2 (m + 1)) / 3 - m / 3)) ^ 3 ≤ max 1 (8 * m) := by
+    rcases Nat.eq_zero_or_pos m with rfl | hm
+    · simp
+    rw [← pow_mul]
+    refine le_trans (b := 2 ^ (Nat.clog 2 (m + 1) + 2))
+      (Nat.pow_le_pow_right (by decide) (by omega)) ?_
+    rw [pow_add]
+    have := Code.two_pow_clog_succ_le_max m
+    omega
+  refine (pow_le_pow_left₀ bot_le
+    (partitionCoverNumber_uniqueDisjointnessRel_le_shifted (α := α)) 3).trans ?_
+  rw [← Nat.cast_pow, mul_pow, mul_pow]
+  exact ENat.natCast_le_natCast.mpr
+    (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (hcube n)))
 
 /-- **SUM-rank (partition cover number) upper bound for unique disjointness**
 ([Sergeev2026UniqueDisjointness, §2, Theorem 1, pp. 3–4]): on any finite ground type `α` of size
@@ -328,25 +437,27 @@ theorem partitionCoverNumber_uniqueDisjointnessRel_le {α : Type*} [Fintype α] 
     partitionCoverNumber true (uniqueDisjointnessRel α) Set.univ Set.univ ≤
       (((Fintype.card α + 1) ^ 3 * (Fintype.card α).choose (Fintype.card α / 3) : ℕ) : ℕ∞) := by
   set n := Fintype.card α
-  calc partitionCoverNumber true (uniqueDisjointnessRel α) Set.univ Set.univ
-      ≤ ∑ p : Fin (n + 1), ∑ q : Fin (n + 1),
-          partitionCoverNumber true (uniqueDisjointnessRel α)
-            (Set.univ ∩ cardFin α ⁻¹' {p}) (Set.univ ∩ cardFin α ⁻¹' {q}) :=
-        partitionCoverNumber_le_sum_fibers (cardFin α) (cardFin α)
-    _ ≤ ∑ p : Fin (n + 1), ∑ q : Fin (n + 1),
-          (((if p.val + q.val ≤ n then max 1 (2 * n) else 0) * n.choose (n / 3) : ℕ) : ℕ∞) := by
-        refine sum_le_sum fun p _ => sum_le_sum fun q _ => ?_
-        rw [weightSlice_eq_univ_inter_preimage, weightSlice_eq_univ_inter_preimage]
-        split_ifs with hpq
-        · exact partitionCoverNumber_weightSlice_le_third hpq
-        · rw [partitionCoverNumber_weightSlice_eq_zero_of_lt (by omega)]
-          simp
-    _ = (((∑ p : Fin (n + 1), ∑ q : Fin (n + 1),
-          if p.val + q.val ≤ n then max 1 (2 * n) else 0) * n.choose (n / 3) : ℕ) : ℕ∞) := by
-        push_cast
-        simp_rw [← sum_mul]
-    _ ≤ (((n + 1) ^ 3 * n.choose (n / 3) : ℕ) : ℕ∞) := by
-        exact_mod_cast Nat.mul_le_mul_right _ (sum_pairs_le_mul_max_le_cube n)
+  by_cases hn : n ≤ 3
+  · refine (partitionCoverNumber_uniqueDisjointnessRel_le_sum (α := α)).trans
+      (ENat.natCast_le_natCast.mpr ?_)
+    have hsmall : n.choose (n / 2) ≤ n + 1 := by
+      have h : n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 := by omega
+      rcases h with h | h | h | h <;> rw [h] <;> decide
+    have hcost (p q : ℕ) : sliceCost n p q ≤ n + 1 :=
+      ((min_le_left _ _).trans (Nat.choose_le_middle p n)).trans hsmall
+    refine le_trans (sum_le_card_nsmul _ _ (n + 1) (fun x _ => hcost x.1.val x.2.val)) ?_
+    rw [smul_eq_mul]
+    refine le_trans (Nat.mul_le_mul_right _ (card_filter_le _ _)) ?_
+    rw [card_univ, Fintype.card_prod, Fintype.card_fin, ← pow_two, ← pow_succ]
+    exact Nat.le_mul_of_pos_right _ (Nat.choose_pos (by omega))
+  have hL : 1 < Nat.clog 2 (n + 1) :=
+    (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by omega)
+  have hp : 2 ^ ((n + Nat.clog 2 (n + 1)) / 3 - n / 3) ≤ n :=
+    Nat.lt_add_one_iff.mp (Nat.pow_lt_of_lt_clog (by omega))
+  refine (partitionCoverNumber_uniqueDisjointnessRel_le_shifted (α := α)).trans
+    (ENat.natCast_le_natCast.mpr (Nat.mul_le_mul_right _ ((Nat.mul_le_mul_left 30 hp).trans ?_)))
+  have h4 : 4 * n ≤ n * n := by nlinarith
+  nlinarith
 
 private theorem exists_eq_natCast_of_le {x : ℕ∞} {m : ℕ} (h : x ≤ m) :
     ∃ r : ℕ, x = r ∧ r ≤ m := by

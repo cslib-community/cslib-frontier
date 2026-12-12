@@ -84,7 +84,7 @@ private theorem nonlinearCost_full_mul :
 private theorem nonlinearCost_full_con (b : Bool) :
     nonlinearCost (fullInterpretation (k := 2) (Carrier := Bool)) (.con b) = 0 := by
   change (if IsAffine (fun _ : Fin 0 → Bool => b) then 0 else 1) = 0
-  rw [ite_eq_left (isAffine_const (by decide) b)]
+  rw [ite_eq_left (isAffine_const (BooleanRing.add_self b))]
 
 private theorem exists_circuit_innerProduct_sum {n : ℕ} (S : Finset (Fin n)) :
     ∃ c : Circuit (fullSignature 2 Bool) (n + n) 1,

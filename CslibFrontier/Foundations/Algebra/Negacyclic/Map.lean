@@ -20,6 +20,10 @@ Lifts a ring homomorphism `f : R →+* S` coefficientwise to a ring homomorphism
 ## Main definitions
 
 * `Cslib.Negacyclic.mapPoly`: coefficientwise ring homomorphism `Negacyclic R d →+* Negacyclic S d`.
+* `Cslib.Negacyclic.mapPolyEquiv`: coefficientwise ring isomorphism
+  `Negacyclic R d ≃+* Negacyclic S d` induced by `R ≃+* S`.
+* `Cslib.Negacyclic.prodRingEquiv`: distribution of `Negacyclic` over a product ring `A × B`,
+  `Negacyclic (A × B) d ≃+* Negacyclic A d × Negacyclic B d`.
 * `Cslib.Negacyclic.castPoly`: coefficientwise reduction modulo `q`,
   `Negacyclic ℤ d →+* Negacyclic (ZMod q) d`.
 
@@ -67,5 +71,31 @@ theorem mapPoly_smul {R S : Type*} [CommRing R] [CommRing S] {d : ℕ}
     mapPoly f (r • p) = f r • mapPoly f p := by
   ext i
   simp
+
+/-- Functoriality of `Cslib.Negacyclic` along any ring isomorphism `R ≃+* S`. -/
+def mapPolyEquiv {R S : Type*} [CommRing R] [CommRing S] {d : ℕ} (e : R ≃+* S) :
+    Negacyclic R d ≃+* Negacyclic S d :=
+  { mapPoly e.toRingHom with
+    invFun := mapPoly e.symm.toRingHom
+    left_inv := fun a => by
+      ext i
+      exact e.symm_apply_apply (a.coeffs i)
+    right_inv := fun b => by
+      ext i
+      exact e.apply_symm_apply (b.coeffs i) }
+
+/-- Distribution of `Cslib.Negacyclic` over a product ring `A × B`. -/
+def prodRingEquiv (A B : Type*) [CommRing A] [CommRing B] (d : ℕ) :
+    Negacyclic (A × B) d ≃+* Negacyclic A d × Negacyclic B d :=
+  { RingHom.prod (mapPoly (RingHom.fst A B)) (mapPoly (RingHom.snd A B)) with
+    invFun := fun p => Negacyclic.ofCoeffs (fun i => (p.1.coeffs i, p.2.coeffs i))
+    left_inv := fun x => by
+      ext i
+      · rfl
+      · rfl
+    right_inv := fun p => by
+      ext i
+      · rfl
+      · rfl }
 
 end Cslib.Negacyclic

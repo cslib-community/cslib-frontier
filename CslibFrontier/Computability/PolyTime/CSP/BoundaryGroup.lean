@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryGroup
-public import CslibFrontier.Computability.PolyTime.CSP.BoundaryFusion
-public import CslibFrontier.Computability.PolyTime.CSP.BoundaryHiding
+import CslibFrontier.Computability.PolyTime.CSP.BoundaryFusion
+import CslibFrontier.Computability.PolyTime.CSP.BoundaryHiding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Computability.PolyTime.CSP.StateSize
-import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Tactic.Linarith
 import CslibFrontier.Tactic.EncLen
@@ -117,11 +116,8 @@ private theorem scale_poly (encRel : Rel ↪ List Bool) :
       (encStateMetadata encRel) (encList encNat) := by polytime
   have hQ : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.body.length)
       (encStateMetadata encRel) encUnary := by polytime
-  have hM : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.body.occurrences.length)
-      (encStateMetadata encRel) encUnary := by
-    simpa only [Function.comp_def, CSP.vars_length_eq_occurrences] using
-      (computableInPolyTime_length_vars encRel encNat).comp
-        (encState_body_polyTime encRel (.fst _ _))
+  have hM := encState_body_occurrences_length_polyTime encRel
+    (ComputableInPolyTime.fst (encState encRel) (encList encNat))
   have hP : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.ports.length)
       (encStateMetadata encRel) encUnary := by polytime
   unfold scale
