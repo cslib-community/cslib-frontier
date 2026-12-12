@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.KLocality.Exposure
+public import Cslib.Foundations.Data.BitString
+public import CslibFrontier.Probability.KLocality
 public import Mathlib.Combinatorics.HalesJewett
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Probability.KLocality.Energy
+import CslibFrontier.Probability.KLocality.Exposure
 
 /-!
 # Unbounded cost under repetition of a support
@@ -42,7 +44,7 @@ namespace Cslib.BitString
 
 open Cslib.Probability.PMF Combinatorics
 
-variable {ι J : Type*} [Finite ι] [Finite J] {k m : ℕ}
+variable {ι J : Type*} [Finite ι] [Finite J] {k : ℕ}
   {S : Finset (ι → Bool)} {hs : S.Nonempty}
 
 /-- A local uniform law stays local on every Cartesian power, including the empty power. -/
@@ -99,7 +101,7 @@ private theorem local_of_supported_line {l : ℕ} {q : PMF (((J × ι) ⊕ Fin l
 
 /-- The hidden strings color the supported words. Even when there are multiple possible
 extensions of each word, choosing any one gives a coloring with no monochromatic line. -/
-theorem exists_coloring_of_localizationComplexity_le
+theorem exists_coloring_of_localizationComplexity_le {m : ℕ}
     (h : ¬IsKLocal k (uniformOfFinset S hs)) {p : PMF (J × ι → Bool)}
     (hp : ∀ x, x ∈ p.support ↔ ∀ j, (fun i => x (j, i)) ∈ S)
     (hm : localizationComplexity k p ≤ m) :
@@ -123,10 +125,8 @@ theorem exists_coloring_of_localizationComplexity_le
   intro b
   have eq : F (L b) ∘ Sum.inr = F (L a) ∘ Sum.inr :=
     e.injective ((hc b).trans (hc a).symm)
-  rw [← eF, ← eq]
-  convert hF (L b) using 1
-  funext i
-  cases i <;> rfl
+  rw [← eF, ← eq, Sum.elim_comp_inl_inr]
+  exact hF (L b)
 
 /-- **Unbounded direct product.** If the uniform law on a support fails order-`k`
 locality, then for every fixed budget all sufficiently large powers of the support
