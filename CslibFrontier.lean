@@ -4179,6 +4179,7 @@ public import CslibFrontier.Algorithms.Lean.BinPacking.NextFit
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.FibonacciPalindromesAndBalance
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.RootLabelPrecision
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Agreement
+public import CslibFrontier.Computability.Automata.DA.CoBuchi
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Accel
 public import CslibFrontier.Foundations.Data.Fintype.OrderStatistic
 public import CslibFrontier.Probability.PairwiseIndependentHash.Shift
@@ -5220,6 +5221,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpre
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 public import CslibFrontier.Probability.TupleSampler
 public import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
+public import CslibFrontier.Computability.Languages.OmegaRegularLanguage
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankCutoffs
 public import CslibFrontier.Foundations.Data.BiTape.OfCells
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Init
@@ -14982,6 +14984,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Probability.LampChart.ChainLaw
 public import CslibFrontier.Foundations.Quantum.Algebra.SequentialDisturbance
 public import CslibFrontier.Foundations.Probability.IndependentSumNorm
+public import CslibFrontier.Computability.Languages.OmegaLanguage
 public import CslibFrontier.Computability.WordRAM.Procedure.Dispatch
 public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainCorrect
