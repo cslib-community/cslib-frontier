@@ -6218,6 +6218,7 @@ public import CslibFrontier.Computability.Circuit.Rational.Eval
 public import CslibFrontier.Foundations.BooleanAnalysis.LongCode
 public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.DualComposition
 public import CslibFrontier.Foundations.Data.Code.FlipDecoding
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.QueryTransfer
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.AffineSubspace
 public import CslibFrontier.Computability.Circuit.Boolean.GateElimination
 public import CslibFrontier.Computability.Circuit.Quantum.IQP.NoisyFourierCeiling
