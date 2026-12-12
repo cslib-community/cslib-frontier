@@ -49,7 +49,7 @@ parameter registers. -/
 theorem sReg_injective : Function.Injective sReg :=
   Fin.castLE_injective _
 
-@[simp] theorem sReg_inj {i j : Fin 132} : sReg i = sReg j ↔ i = j :=
+private theorem sReg_inj {i j : Fin 132} : sReg i = sReg j ↔ i = j :=
   sReg_injective.eq_iff
 
 theorem sReg_ne {i j : Fin 132} (h : i ≠ j) : sReg i ≠ sReg j :=

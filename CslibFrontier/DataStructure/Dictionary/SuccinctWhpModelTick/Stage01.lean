@@ -219,43 +219,6 @@ private theorem epochTickStage1Finish_spec {c U V n_max : ℕ} {θ : SeedWhp c U
     simpa only [rIdx0, b0, FastState.rebSliceIdx, FastState.rebRole, Function.update_self,
       resetBTreeSlice] using validWhpSlice_zero n_max 0 _
 
-private theorem epochTickStage1_cont_or_finish {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
-    {fs fs' : FastState} {dict : State U}
-    (hc' : CoreFastInv c U V n_max θ fs' dict)
-    (hom' : ∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs' b)
-    (hs1' : fs'.rebStage = 1) (hclk' : fs'.epochClock = fs.epochClock)
-    (hbuf' : fs'.buf fs'.oldEp = fs.buf fs.oldEp)
-    (hsc' : fs'.stageCursor = fs.stageCursor + 1)
-    (hlt : fs.stageCursor < (fs.buf fs.oldEp).itemAlloc)
-    (hdc' : fs'.dirtyCount ≤ fs.stageCursor + 1)
-    (hd_p' : ∀ j < fs'.dirtyCount, fs'.dirtyBuckets j < numBucketsWhp n_max ∧
-      fs'.rebQueued (fs'.dirtyBuckets j) = 1 ∧ fs'.rebDoneFlag (fs'.dirtyBuckets j) = 0)
-    (hd_i' : ∀ j₁ < fs'.dirtyCount, ∀ j₂ < fs'.dirtyCount,
-      fs'.dirtyBuckets j₁ = fs'.dirtyBuckets j₂ → j₁ = j₂)
-    (hall_o' : ∀ id < (fs.buf fs.oldEp).itemAlloc, ∀ b loc,
-      bufCheckSlot (fs.buf fs.oldEp) id = some (b, loc) →
-        (fs'.rebQueued b = 0 ∧ fs'.rebDoneFlag b = 0) ∨
-        ∃ j < fs'.dirtyCount, fs'.dirtyBuckets j = b)
-    (hlt_s' : ∀ id < fs.stageCursor + 1, ∀ b loc,
-      bufCheckSlot (fs.buf fs.oldEp) id = some (b, loc) →
-        ∃ j < fs'.dirtyCount, fs'.dirtyBuckets j = b) :
-    let fs1 := if (fs.buf fs.oldEp).itemAlloc ≤ fs.stageCursor + 1 then epochTickStage1Finish fs'
-      else fs'
-    CoreFastInv c U V n_max θ fs1 dict ∧
-    (∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs1 b) ∧
-    ValidEpochStage c U n_max θ fs1 ∧
-    fs1.epochClock = fs.epochClock := by
-  by_cases hdone : (fs.buf fs.oldEp).itemAlloc ≤ fs.stageCursor + 1
-  · rw [ite_eq_left hdone]
-    obtain ⟨hcF, homF, hstF, hclkF⟩ := epochTickStage1Finish_spec hc' hom' hs1'
-      (hbuf'.symm ▸ hdc'.trans (by omega)) hd_p' hd_i'
-      (fun id hid b loc hchk => hlt_s' id ((hbuf' ▸ hid).trans_le hdone) b loc (hbuf' ▸ hchk))
-    exact ⟨hcF, homF, hstF, hclkF.trans hclk'⟩
-  · rw [ite_eq_right hdone]
-    refine ⟨hc', hom', ?_, hclk'⟩
-    simp only [ValidEpochStage, hs1', Nat.reduceEqDiff, ↓reduceIte, hbuf', hsc']
-    exact ⟨by omega, hdc', hd_p', hd_i', hall_o', hlt_s'⟩
-
 /-- Stage-1 tick collects distinct dirty buckets from `buf oldEp` into `dirtyBuckets`. -/
 theorem epochTickStage1_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {dict : State U}
@@ -270,88 +233,88 @@ theorem epochTickStage1_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     fs1.epochClock = fs.epochClock := by
   simp only [ValidEpochStagePreTick, hs1, Nat.reduceEqDiff, ↓reduceIte] at hpre
   rcases hpre with ⟨hsc_le, hdc_sc, hd_props, hd_inj, hall_or, hlt_sc⟩
-  have hbo := hc.bufOld_valid
-  simp only [hs1, Nat.reduceLeDiff, ↓reduceIte] at hbo
-  obtain ⟨_, _, _, hv_o, hrel_o⟩ := hbo
+  obtain ⟨_, _, _, hv_o, hrel_o⟩ := ite_eq_left (by omega : fs.rebStage ≤ 3) ▸ hc.bufOld_valid
   let oldTr := fs.buf fs.oldEp
   dsimp only [epochTickStage1]
   by_cases hlt : fs.stageCursor < oldTr.itemAlloc
   · rw [ite_eq_left hlt]
     let nextCur := fs.stageCursor + 1
-    have hcore_step (rq db : ℕ → ℕ) (dc : ℕ) :
+    have hstep (rq db : ℕ → ℕ) (dc : ℕ)
+        (hves' : ValidEpochStage c U n_max θ
+          { fs with
+            rebQueued := rq, dirtyBuckets := db, dirtyCount := dc, stageCursor := nextCur }) :
         let s : FastState :=
           { fs with rebQueued := rq, dirtyBuckets := db, dirtyCount := dc, stageCursor := nextCur }
-        CoreFastInv c U V n_max θ s dict ∧
-        (∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ s b) :=
-      core_and_om_of_inLiveTree_eq _ hc hom hc.epochClock_lt hc.rebStage_le
+        let fs1 := if oldTr.itemAlloc ≤ nextCur then epochTickStage1Finish s else s
+        CoreFastInv c U V n_max θ fs1 dict ∧
+        (∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs1 b) ∧
+        ValidEpochStage c U n_max θ fs1 ∧
+        fs1.epochClock = fs.epochClock := by
+      obtain ⟨hc', hom'⟩ := core_and_om_of_inLiveTree_eq
+        { fs with rebQueued := rq, dirtyBuckets := db, dirtyCount := dc, stageCursor := nextCur }
+        hc hom hc.epochClock_lt hc.rebStage_le
         hc.rebCollision_zero rfl
         (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ _ => rfl) hc.bufOld_valid
+      by_cases hdone : oldTr.itemAlloc ≤ nextCur
+      · simp only [hdone, ↓reduceIte]
+        simp only [ValidEpochStage, FastState.oldEp, hs1, Nat.reduceEqDiff, ↓reduceIte] at hves'
+        obtain ⟨_, hdc', hd_p', hd_i', _, hlt_s'⟩ := hves'
+        exact epochTickStage1Finish_spec hc' hom' hs1 (hdc'.trans hlt) hd_p' hd_i'
+          fun id hid b loc hchk => hlt_s' id (hid.trans_le hdone) b loc hchk
+      · simp only [hdone, ↓reduceIte]
+        exact ⟨hc', hom', hves', trivial⟩
     by_cases hnew : ∃ b₀ loc₀, bufCheckSlot oldTr fs.stageCursor = some (b₀, loc₀) ∧
         fs.rebQueued b₀ = 0
     · obtain ⟨b₀, loc₀, hchk, hq0⟩ := hnew
       obtain ⟨_, k, _, _, hmk⟩ := hv_o.checkSlot_some hchk
       have hb₀ : b₀ < numBucketsWhp n_max := ((hrel_o.2 k b₀ loc₀).mp hmk).1
-      have hne_prev : ∀ j < fs.dirtyCount, fs.dirtyBuckets j ≠ b₀ := fun j hj heq => by
-        have h1 := (hd_props j hj).2.1
-        rw [heq, hq0] at h1
-        omega
+      have hne_prev : ∀ j < fs.dirtyCount, fs.dirtyBuckets j ≠ b₀ := fun j hj heq =>
+        absurd ((heq ▸ (hd_props j hj).2.1).symm.trans hq0) (by decide)
       have hdf₀ : fs.rebDoneFlag b₀ = 0 :=
         (hall_or fs.stageCursor hlt b₀ loc₀ hchk).elim And.right fun ⟨j, hj, hdb⟩ =>
           absurd hdb (hne_prev j hj)
       rw [show bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor = some (b₀, loc₀) from hchk]
       simp only [hq0, ↓reduceIte]
-      obtain ⟨hc', hom'⟩ := hcore_step _ _ _
-      refine epochTickStage1_cont_or_finish hc' hom' hs1 rfl rfl rfl hlt
-        (by dsimp only; omega)
-        (fun j hj => (Nat.lt_succ_iff_lt_or_eq.mp hj).elim
+      apply hstep
+      simp only [ValidEpochStage, FastState.oldEp, hs1, Nat.reduceEqDiff, ↓reduceIte]
+      refine ⟨hlt, Nat.succ_le_succ hdc_sc,
+        fun j hj => (Nat.lt_succ_iff_lt_or_eq.mp hj).elim
           (fun hj' => by update_simp [hne_prev j hj'] using hd_props j hj')
-          (fun h => h ▸ by simp [hb₀, hdf₀]))
-        (fun j₁ hj₁ j₂ hj₂ heq => by
-          dsimp only at hj₁ hj₂ heq
-          rcases Nat.lt_succ_iff_lt_or_eq.mp hj₁ with hj₁' | rfl <;>
-            rcases Nat.lt_succ_iff_lt_or_eq.mp hj₂ with hj₂' | rfl
-          · rw [Function.update_of_ne hj₁'.ne, Function.update_of_ne hj₂'.ne] at heq
-            exact hd_inj j₁ hj₁' j₂ hj₂' heq
-          · rw [Function.update_of_ne hj₁'.ne, Function.update_self] at heq
-            exact absurd heq (hne_prev j₁ hj₁')
-          · rw [Function.update_self, Function.update_of_ne hj₂'.ne] at heq
-            exact absurd heq.symm (hne_prev j₂ hj₂')
-          · rfl)
-        (fun id hid b' loc' hc' => (eq_or_ne b' b₀).elim
+          (fun h => h ▸ by simp [hb₀, hdf₀]),
+        fun j₁ hj₁ j₂ hj₂ heq => ?_,
+        fun id hid b' loc' hc' => (eq_or_ne b' b₀).elim
           (fun h => h ▸ Or.inr ⟨fs.dirtyCount, Nat.lt_succ_self _, by simp⟩)
           (fun hbb => by
             update_simp using (hall_or id hid b' loc' hc').imp_right fun ⟨j, hj, hdb⟩ =>
-              ⟨j, Nat.lt_succ_of_lt hj, Function.update_of_ne hj.ne _ _ ▸ hdb⟩))
-        (fun id hid b' loc' hc' => (Nat.lt_succ_iff_lt_or_eq.mp hid).elim
+              ⟨j, Nat.lt_succ_of_lt hj, Function.update_of_ne hj.ne _ _ ▸ hdb⟩),
+        fun id hid b' loc' hc' => (Nat.lt_succ_iff_lt_or_eq.mp hid).elim
           (fun hid' => let ⟨j, hj, hdb⟩ := hlt_sc id hid' b' loc' hc'
             ⟨j, Nat.lt_succ_of_lt hj, (Function.update_of_ne hj.ne _ _).trans hdb⟩)
           (fun h => by
-            subst h
-            rw [hchk] at hc'
-            injection hc' with hp
-            injection hp with hbb _
-            exact ⟨fs.dirtyCount, Nat.lt_succ_self _, by simp [hbb]⟩))
-    · have hbody : ∀ fs_m : FastState, fs_m = { fs with stageCursor := nextCur } →
-          let fs1 := if (fs.buf fs.oldEp).itemAlloc ≤ nextCur then epochTickStage1Finish fs_m
-            else fs_m
-          CoreFastInv c U V n_max θ fs1 dict ∧
-          (∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs1 b) ∧
-          ValidEpochStage c U n_max θ fs1 ∧
-          fs1.epochClock = fs.epochClock := by
-        rintro _ rfl
-        obtain ⟨hc', hom'⟩ := hcore_step fs.rebQueued fs.dirtyBuckets fs.dirtyCount
-        exact epochTickStage1_cont_or_finish hc' hom' hs1 rfl rfl rfl hlt (by dsimp only; omega)
-          hd_props hd_inj hall_or fun id hid b' loc' hc' =>
-            (Nat.lt_succ_iff_lt_or_eq.mp hid).elim (fun hid' => hlt_sc id hid' b' loc' hc')
-              fun h => by
-                subst h
-                exact (hall_or _ hlt b' loc' hc').resolve_left fun ⟨hq, _⟩ =>
-                  hnew ⟨b', loc', hc', hq⟩
+            have hbb : b' = b₀ := congrArg Prod.fst (Option.some.inj ((h ▸ hc').symm.trans hchk))
+            exact ⟨fs.dirtyCount, Nat.lt_succ_self _, by simp [hbb]⟩)⟩
+      rcases Nat.lt_succ_iff_lt_or_eq.mp hj₁ with hj₁' | rfl <;>
+        rcases Nat.lt_succ_iff_lt_or_eq.mp hj₂ with hj₂' | rfl
+      · rw [Function.update_of_ne hj₁'.ne, Function.update_of_ne hj₂'.ne] at heq
+        exact hd_inj j₁ hj₁' j₂ hj₂' heq
+      · exact absurd (by simpa [Function.update_of_ne hj₁'.ne] using heq) (hne_prev j₁ hj₁')
+      · exact absurd (by simpa [Function.update_of_ne hj₂'.ne] using heq.symm) (hne_prev j₂ hj₂')
+      · rfl
+    · have hsame := hstep fs.rebQueued fs.dirtyBuckets fs.dirtyCount (by
+        simp only [ValidEpochStage, FastState.oldEp, hs1, Nat.reduceEqDiff, ↓reduceIte]
+        exact ⟨hlt, hdc_sc.trans (Nat.le_succ _), hd_props, hd_inj, hall_or,
+          fun id hid b' loc' hc' => (Nat.lt_succ_iff_lt_or_eq.mp hid).elim
+            (fun hid' => hlt_sc id hid' b' loc' hc')
+            fun h => by
+              subst h
+              exact (hall_or _ hlt b' loc' hc').resolve_left fun ⟨hq, _⟩ =>
+                hnew ⟨b', loc', hc', hq⟩⟩)
       cases hchk : bufCheckSlot (fs.buf fs.oldEp) fs.stageCursor with
-      | none => exact hbody _ rfl
+      | none => exact hsame
       | some p =>
         rcases p with ⟨b₀, loc₀⟩
-        exact hbody _ (ite_eq_right fun hq => hnew ⟨b₀, loc₀, hchk, hq⟩)
+        simp only [ite_eq_right fun hq => hnew ⟨b₀, loc₀, hchk, hq⟩]
+        exact hsame
   · rw [ite_eq_right hlt]
     exact epochTickStage1Finish_spec hc hom hs1 (hdc_sc.trans hsc_le) hd_props hd_inj
       (fun id hid b loc hchk => hlt_sc id (hid.trans_le (Nat.le_of_not_lt hlt)) b loc hchk)

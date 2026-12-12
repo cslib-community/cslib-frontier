@@ -536,21 +536,28 @@ slice. -/
   else if fs.rebStage = 4 then epochTickStage4 fs
   else fs
 
-/-- `rebScanSteps` leaves `curEp`, `epochClock`, and `rebStage` unchanged. -/
-private theorem rebScanSteps_epoch_fields (c U n_max b : ℕ) (θ : SeedWhp c U n_max) :
-    ∀ k (fs : FastState),
-      (rebScanSteps c U n_max θ b k fs).curEp = fs.curEp ∧
-      (rebScanSteps c U n_max θ b k fs).epochClock = fs.epochClock ∧
-      (rebScanSteps c U n_max θ b k fs).rebStage = fs.rebStage
-  | 0, _ => ⟨rfl, rfl, rfl⟩
-  | k + 1, fs => by
+/-- `rebScanSteps` preserves `epochClock`, `curEp`, `buf`, `rebStage`, dirty-queue metadata,
+`rebCandSalt`, and `bktCount`. -/
+theorem rebScanSteps_meta (c U n_max b : ℕ) (θ : SeedWhp c U n_max) :
+    ∀ (k : ℕ) (s : FastState),
+      (rebScanSteps c U n_max θ b k s).epochClock = s.epochClock ∧
+      (rebScanSteps c U n_max θ b k s).curEp = s.curEp ∧
+      (rebScanSteps c U n_max θ b k s).buf = s.buf ∧
+      (rebScanSteps c U n_max θ b k s).rebStage = s.rebStage ∧
+      (rebScanSteps c U n_max θ b k s).dirtyCount = s.dirtyCount ∧
+      (rebScanSteps c U n_max θ b k s).dirtyIdx = s.dirtyIdx ∧
+      (rebScanSteps c U n_max θ b k s).dirtyBuckets = s.dirtyBuckets ∧
+      (rebScanSteps c U n_max θ b k s).rebCandSalt = s.rebCandSalt ∧
+      (rebScanSteps c U n_max θ b k s).bktCount = s.bktCount
+  | 0, _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | k + 1, s => by
     dsimp only [rebScanSteps]
     split_ifs
-    · exact ⟨rfl, rfl, rfl⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · cases btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-          (fs.slices (fs.rebSliceIdx b)) (fs.fpAt c U n_max θ fs.rebCandSalt b fs.rebScanCursor) <;>
-        exact rebScanSteps_epoch_fields c U n_max b θ k _
-    · exact rebScanSteps_epoch_fields c U n_max b θ k _
+          (s.slices (s.rebSliceIdx b)) (s.fpAt c U n_max θ s.rebCandSalt b s.rebScanCursor) <;>
+        exact rebScanSteps_meta c U n_max b θ k _
+    · exact rebScanSteps_meta c U n_max b θ k _
 
 /-- `epochTickStage` preserves `curEp` and `epochClock`, and reaches `rebStage = 5` iff `fs` was
 already in Stage 5 or in Stage 4 with `≤ 8` trie nodes left to clear. -/
@@ -584,7 +591,7 @@ theorem epochTickStage_clk_and_stage5 (c U n_max : ℕ) (θ : SeedWhp c U n_max)
       exact hfin fs rfl rfl
   · dsimp only [epochTickStage2]
     split_ifs
-    · have ⟨h1, h2, h3⟩ := rebScanSteps_epoch_fields c U n_max (fs.dirtyBuckets fs.dirtyIdx) θ 16 fs
+    · have ⟨h2, h1, _, h3, _⟩ := rebScanSteps_meta c U n_max (fs.dirtyBuckets fs.dirtyIdx) θ 16 fs
       unfold epochTickStage2PostScan epochTickStage2AfterSwap epochTickStage2Swap
       split_ifs <;> simp [h1, h2, h3, hs2]
     · simp [hs2]

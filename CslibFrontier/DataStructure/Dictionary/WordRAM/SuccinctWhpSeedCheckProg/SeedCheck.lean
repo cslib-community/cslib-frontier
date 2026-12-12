@@ -788,13 +788,11 @@ theorem realizes_checkGoodSeedOnStateGen :
     obtain ⟨c, U, V, w₀, n_max, θ, henv, rfl, hseed⟩ := h
     have hw_eq := henv.2.2.1; subst hw_eq
     have hth := henv.2.2.2.1
-    have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-      unfold mkWhpParams; rw [ite_eq_right (Nat.not_lt.mpr hth)]
     obtain ⟨hmc_st, hmc_res, _, _⟩ := mkChkRtGenProg_spec (c := c) (U := U) (V := V)
       (w := w) (n_max := n_max) (base := base) hth s
     obtain ⟨hmh_st, hmh_res, _, _⟩ := mkHashRtGenProg_spec (c := c) (U := U) (V := V)
       (w := w) (n_max := n_max) (base := base) hth s
-    simp only [hwp1, hmc_st, hmc_res, hmh_st, hmh_res] at *
+    simp only [mkWhpParams_fst, hmc_st, hmc_res, hmh_st, hmh_res] at *
     first
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
     | exact ⟨c, U, V, w, n_max, θ, henv, rfl, rfl, hseed⟩
@@ -829,8 +827,6 @@ theorem checkGoodSeedOnStateGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWh
   set N := csr.fbStart M
   have hN_le : N ≤ n_max := hv.2.2.1
   have hmono := fbStart_mono_of_adj hv.2.1
-  have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-    simp [mkWhpParams, Nat.not_lt.mpr hth]
   set crt := mkChkRt c U V w n_max base
   set hrt := mkHashRt c U w n_max base
   set fbMem := fun b => readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s.mem b
@@ -886,7 +882,7 @@ theorem checkGoodSeedOnStateGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWh
       (base + largeSpaceWhp c U V w n_max) s
       (checkGoodSeedOnStateGenProg (mkWhpParams c U V w n_max, base)) s_sl r C ∧
       r = if (checkGoodSeedOnState c U n_max θ csr).1 then 1 else 0 := by
-    simp only [checkGoodSeedOnStateGenProg, checkGoodSeedBodyProg, hwp1, pure_bind]
+    simp only [checkGoodSeedOnStateGenProg, checkGoodSeedBodyProg, mkWhpParams_fst, pure_bind]
     refine ⟨_, _,
       (CostBoundedStep.of (mkChkRtGenProg_spec (c := c) (U := U) (V := V) (w := w) (n_max := n_max)
         (base := base) hth s)).bind <|

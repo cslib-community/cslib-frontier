@@ -23,7 +23,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBase
 # Fast-Mode Frame Primitives, Lookup, and Overmars Rebuild `Memory.Prog` Subroutines
 
 This umbrella module re-exports the foundational parameter-free `Memory.Prog` subroutines and
-`Realizes .exact` certificates for `FastMemRep` in `SuccinctWhpModel`, organized into seven
+`Realizes .exact` certificates for `FastMemRep` over `SuccinctWhpModel.State`, organized into seven
 parallelizable public topic sub-modules (plus privately imported `Internal` proof helpers):
 
 1. `SuccinctWhpFastBaseProg.Frame`: `FastStateStep`, large-regime index bounds, and `FastMemRep`

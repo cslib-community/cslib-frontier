@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModel.Valid
+import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Tactic.Ring
 
 /-!
@@ -268,12 +269,6 @@ private theorem mul_add_divmod {b l c : ℕ} (hl : l < c) :
     (b * c + l) / c = b ∧ (b * c + l) % c = l :=
   (Nat.div_mod_unique (by omega)).mpr ⟨by ring, hl⟩
 
-/-- Mixed-radix injectivity: `b * c + l` with `l < c` determines `b` and `l`. -/
-private theorem eq_of_mul_add_eq {b₁ b₂ l₁ l₂ c : ℕ} (h₁ : l₁ < c) (h₂ : l₂ < c)
-    (h : b₁ * c + l₁ = b₂ * c + l₂) : b₁ = b₂ ∧ l₁ = l₂ := by
-  obtain rfl : b₁ = b₂ := by rw [← (mul_add_divmod (b := b₁) h₁).1, h, (mul_add_divmod h₂).1]
-  exact ⟨rfl, by omega⟩
-
 private theorem fb_offset_inj {M : ℕ} {fb cnt : ℕ → ℕ}
     (hadj : ∀ b < M, fb (b + 1) = fb b + cnt b)
     {b₁ l₁ b₂ l₂ : ℕ} (hb₁ : b₁ < M) (hl₁ : l₁ < cnt b₁)
@@ -304,7 +299,7 @@ private theorem FastState.physSlot_inj {n_max : ℕ} {fs : FastState}
   dsimp only [FastState.physSlot] at heq
   by_cases h1 : l₁ < capFrontWhp n_max <;> by_cases h2 : l₂ < capFrontWhp n_max <;>
     simp only [h1, h2, ↓reduceIte] at heq
-  · exact eq_of_mul_add_eq h1 h2 heq
+  · exact Nat.mul_add_inj_right h1 h2 heq
   · have hlt := mul_add_lt_mul_of_lt hb₁ h1
     omega
   · have hlt := mul_add_lt_mul_of_lt hb₂ h2

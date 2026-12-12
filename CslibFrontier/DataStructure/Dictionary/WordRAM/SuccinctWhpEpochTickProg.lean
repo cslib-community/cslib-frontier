@@ -19,7 +19,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.I
 
 This module exports the parameter-free combined fast-mode operation dispatcher
 `fastStepPureGenProg`, its `Realizes .exact` certificate `realizes_fastStepPureGen`, and the
-`c`-only cost and `FastStateStep` bound `fastStepPureGenProg_spec` for `SuccinctWhpModel`.
+`c`-only cost and `FastStateStep` bound `fastStepPureGenProg_spec` for `SuccinctWhpModel.State`.
 
 The underlying global deamortized epoch-rebuild subroutines and proofs live under
 `CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal` (built on

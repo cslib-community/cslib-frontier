@@ -12,7 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModel.SelfHeal
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.MapRel
 
 /-!
-# Core and Pre-Tick Fast-Mode Invariants for `SuccinctWhpModel`
+# Core and Pre-Tick Fast-Mode Invariants for `SuccinctWhpModel.State`
 
 This module defines the intermediate fast-mode invariants (`CoreFastInv`, `PreOvermarsBucketInv`,
 `ValidEpochStagePreTick`) shared across `overmarsStep`, `fastDelete`, `fastInsert`, and
