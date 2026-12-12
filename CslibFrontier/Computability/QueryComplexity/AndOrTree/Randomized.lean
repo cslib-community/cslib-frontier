@@ -189,6 +189,11 @@ theorem cost_directionalTree_succ (d : ℕ) (b : Bool) (ω₀ ω₁ : Directiona
 noncomputable def directional (d : ℕ) : RandomizedDecisionTree (Fin d → Bool) Bool :=
   uniformMixture (directionalTree d)
 
+/-- Unfolding equation for `directional`. -/
+theorem directional_eq (d : ℕ) :
+    directional d = uniformMixture (directionalTree d) := by
+  rw [directional]
+
 /-- The directional algorithm is always correct. -/
 theorem directional_computes (d : ℕ) : (directional d).Computes 0 (nandTree d) :=
   computes_uniformMixture (directionalTree_computes d)
@@ -270,6 +275,10 @@ theorem expectedCost_directional_le (k : ℕ) :
 /-- The growth rate `α = (1 + √33) / 4 ≈ 1.6861` per level of the directional algorithm on the
 NAND tree: the positive root of `2 α² = α + 4`. -/
 noncomputable def directionalRate : ℝ := (1 + √33) / 4
+
+/-- Unfolding equation for `directionalRate`. -/
+theorem directionalRate_eq : directionalRate = (1 + √33) / 4 := by
+  rw [directionalRate]
 
 private theorem five_lt_sqrt_33 : 5 < √(33 : ℝ) :=
   (Real.lt_sqrt (by norm_num)).2 (by norm_num)
@@ -391,7 +400,8 @@ theorem zeroErrorComplexity_andOrTree_le (k : ℕ) : zeroErrorComplexity (andOrT
   let ⟨_, hμ, hc⟩ := exists_computes_zero_expectedCost_andOrTree_le k
   zeroErrorComplexity_le hμ hc
 
-private theorem pow_rpow_logb_eq {a b : ℝ} (ha : 0 < a) (ha1 : a ≠ 1) (hb : 0 < b) (k : ℕ) :
+/-- Real base-change identity `(a ^ k) ^ (log_a b) = b ^ k` for `0 < a`, `a ≠ 1`, `0 < b`. -/
+theorem pow_rpow_logb_eq {a b : ℝ} (ha : 0 < a) (ha1 : a ≠ 1) (hb : 0 < b) (k : ℕ) :
     (a ^ k) ^ Real.logb a b = b ^ k := by
   rw [← Real.rpow_natCast, ← Real.rpow_mul ha.le, mul_comm, Real.rpow_mul ha.le,
     Real.rpow_logb ha ha1 hb, Real.rpow_natCast]

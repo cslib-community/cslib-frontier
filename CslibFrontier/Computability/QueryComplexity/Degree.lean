@@ -55,7 +55,7 @@ The general theory of `BitString.totalDegree` and the equivalence between
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
@@ -102,7 +102,7 @@ variable {n : ℕ}
 
 /-- The degree `deg(f)` of a Boolean function: the degree of the unique multilinear real
 polynomial that agrees with `f` on `{0,1}ⁿ`, reading the values of `f` as `0` and `1`. -/
-noncomputable def degree (f : BooleanFunction n) : ℕ :=
+@[expose] noncomputable def degree (f : BooleanFunction n) : ℕ :=
   BitString.totalDegree fun x => bitVal ℝ (f x)
 
 /-- `deg(f) ≤ D` exactly when `f`, read with values `0` and `1`, is a real combination of monomials

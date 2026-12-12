@@ -167,8 +167,6 @@
   "CslibFrontier/Computability/PolyTime/Graph/RotationSystem/Recognition/Recovery.lean": ["import:CslibFrontier.Tactic.EncLen"],
   "CslibFrontier/Computability/PolyTime/ParityFactorEval.lean": ["import:Mathlib.Tactic.Linarith"],
   "CslibFrontier/Computability/PropertyTesting/Monotonicity/Basic.lean": ["import:Mathlib.Tactic.Linarith"],
-  "CslibFrontier/Computability/QueryComplexity/AdjacentPair/Balanced.lean": ["import:Mathlib.Tactic.Linarith"],
-  "CslibFrontier/Computability/QueryComplexity/AndOrTree/Reluctant.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Computability/QueryComplexity/Randomized.lean": ["private:Cslib.RandomizedDecisionTree.errorProb_single_of_ne"],
   "CslibFrontier/Computability/QueryComplexity/SensitivitySeparation/Internal/ProfileArithmetic.lean": ["import:Mathlib.Tactic.NormNum"],
   "CslibFrontier/Computability/Streaming/Frequency.lean": ["import:Mathlib.Tactic.Push"],

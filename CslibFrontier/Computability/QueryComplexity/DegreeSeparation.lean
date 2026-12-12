@@ -83,7 +83,7 @@ open Cslib.BitString Cslib.DecisionTree Finset
 
 /-- The degree-`3` polynomial `p₆` of the 6-vertex, 15-edge, 10-triangle triangulation of `ℝℙ²`,
 over any ring `R`. -/
-private def kushilevitz6Poly {R : Type*} [Ring R] (b : Fin 6 → R) : R :=
+@[expose] def kushilevitz6Poly {R : Type*} [Ring R] (b : Fin 6 → R) : R :=
   (b 0 + b 1 + b 2 + b 3 + b 4 + b 5)
     - (b 0 * b 1 + b 0 * b 2 + b 0 * b 3 + b 0 * b 4 + b 0 * b 5
       + b 1 * b 2 + b 1 * b 3 + b 1 * b 4 + b 1 * b 5
@@ -94,7 +94,7 @@ private def kushilevitz6Poly {R : Type*} [Ring R] (b : Fin 6 → R) : R :=
 /-- Kushilevitz's 6-variable Boolean function ([NisanWigderson1995]; [KushilevitzNisan1997];
 [BuhrmanDeWolf2002], Section 4.3, Example 3 (p. 11)): `true` iff the degree-`3` hemi-icosahedron
 polynomial of the 6-vertex, 15-edge, 10-triangle triangulation of `ℝℙ²` evaluates to `1`. -/
-def kushilevitz6 (x : BitString 6) : Bool :=
+@[expose] def kushilevitz6 (x : BitString 6) : Bool :=
   decide (kushilevitz6Poly (R := ℤ) (fun j => (x j).toNat) = 1)
 
 private theorem kushilevitz6Poly_int_eq_toNat (b0 b1 b2 b3 b4 b5 : Bool) :
@@ -181,7 +181,7 @@ private theorem kushilevitz6_mem_lowDegree :
 /-- The `t`-fold iterated composition of `kushilevitz6` on `6 ^ t` variables
 ([NisanWigderson1995]; [KushilevitzNisan1997];
 [BuhrmanDeWolf2002], Section 4.3, Example 3 (p. 11)). -/
-def kushilevitzIter : (t : ℕ) → BitString (6 ^ t) → Bool
+@[expose] def kushilevitzIter : (t : ℕ) → BitString (6 ^ t) → Bool
   | 0, x => x ⟨0, Nat.one_pos⟩
   | t + 1, x =>
     kushilevitz6 fun j : Fin 6 =>
