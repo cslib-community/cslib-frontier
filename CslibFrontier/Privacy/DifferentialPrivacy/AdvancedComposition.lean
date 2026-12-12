@@ -50,6 +50,9 @@ Lean's `Real.log` has `Real.log (1 / 0) = 0` and `Real.sqrt` returns `0` on nega
 
 ## Main results
 
+* `prod_le_tsum_transcriptWeight` and `hockeyStick_adaptiveComposition_le_prod` keep the
+  product of conditional mass guarantees for deterministic round-dependent budgets.
+
 * `Cslib.Privacy.DifferentiallyPrivate.advancedComposition`: [DworkRoth2014, Theorem 3.20].
 * `Cslib.Privacy.DifferentiallyPrivate.advancedComposition_sqrt`: the `tanh` refinement
   [KairouzOhViswanath2017, Theorem 3.4].
@@ -203,6 +206,34 @@ theorem tsum_transcriptWeight_le_one {K : List R → R → ℝ≥0∞} (hK : ∀
           tsum_le_tsum fun h => mul_le_mul' le_rfl (hK h)
       _ ≤ 1 := by simpa only [mul_one] using tsum_transcriptWeight_le_one hK k
 
+/-- Transcript weights vanish outside the prescribed round. -/
+private theorem transcriptWeight_eq_zero_of_length_ne (K : List R → R → ℝ≥0∞) :
+    ∀ k (l : List R), l.length ≠ k → transcriptWeight K k l = 0
+  | 0, [], h => (h rfl).elim
+  | 0, _ :: _, _ => rfl
+  | _ + 1, [], _ => rfl
+  | k + 1, r :: h, hne => by
+    rw [transcriptWeight, transcriptWeight_eq_zero_of_length_ne K k h
+      (fun he => hne (congrArg Nat.succ he)), zero_mul]
+
+/-- Original conditional mass bound. A round budget is indexed by the length of the
+history, while the kernel itself may depend on the entire history. Truncated subtraction
+makes a budget of one or more give the trivial lower bound zero. -/
+theorem prod_le_tsum_transcriptWeight {K : List R → R → ℝ≥0∞} {δ : ℕ → ℝ≥0∞}
+    (hδ : ∀ h, 1 ≤ ∑' r, K h r + δ h.length) (k : ℕ) :
+    ∏ i ∈ Finset.range k, (1 - δ i) ≤ ∑' l, transcriptWeight K k l := by
+  induction k with
+  | zero => rw [tsum_transcriptWeight_zero, Finset.range_zero, Finset.prod_empty]
+  | succ k ih =>
+    rw [Finset.prod_range_succ, tsum_transcriptWeight_succ]
+    refine (mul_le_mul' ih le_rfl).trans ?_
+    rw [← ENNReal.tsum_mul_right]
+    refine tsum_le_tsum fun h => ?_
+    by_cases he : h.length = k
+    · refine mul_le_mul' le_rfl (tsub_le_iff_right.mpr ?_)
+      simpa only [he] using hδ h
+    · rw [transcriptWeight_eq_zero_of_length_ne K k h he, zero_mul, zero_mul]
+
 /-- Mass deficit: if every round of a sub-probability kernel keeps all but `δ` of the mass, then
 `k` rounds keep all but `k δ`. -/
 theorem one_le_tsum_transcriptWeight_add {K : List R → R → ℝ≥0∞} {δ : ℝ≥0∞}
@@ -279,19 +310,21 @@ theorem tsum_tsub_transcriptWeight_le {K L : List R → R → ℝ≥0∞} {ε : 
   field_simp
   ring
 
-/-- Hockey-stick form of advanced composition for one pair of inputs: if in every round `M h x`
-and `M h y` have hockey-stick divergence at most `δ` at factor `e^ε` in both directions, then for
-`k > 0` and `a ≥ 0` the `k`-round transcripts have hockey-stick divergence at most
-`exp (-a² / (2k)) + k δ` at factor `exp (k ε tanh (ε / 2) + a ε)`. -/
-theorem hockeyStick_adaptiveComposition_le {M : List R → D → PMF R} {x y : D} {ε : ℝ}
-    {δ : ℝ≥0∞} (hε : 0 ≤ ε)
-    (hxy : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h x) (M h y) ≤ δ)
-    (hyx : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h y) (M h x) ≤ δ)
-    (k : ℕ) (hk : 0 < k) {a : ℝ} (ha : 0 ≤ a) :
+/-- Separate the accounting for discarded transcript mass from the moment bound. -/
+private theorem hockeyStick_adaptiveComposition_le_of_deficit {M : List R → D → PMF R}
+    {x y : D} {ε : ℝ}
+    {δ : ℕ → ℝ≥0∞} (hε : 0 ≤ ε)
+    (hxy : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h x) (M h y) ≤
+      δ h.length)
+    (hyx : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h y) (M h x) ≤
+      δ h.length)
+    (k : ℕ) (hk : 0 < k) {a : ℝ} (ha : 0 ≤ a) {B : ℝ≥0∞}
+    (hB : ∀ K : List R → R → ℝ≥0∞, (∀ h, ∑' r, K h r ≤ 1) →
+      (∀ h, 1 ≤ ∑' r, K h r + δ h.length) → 1 ≤ ∑' l, transcriptWeight K k l + B) :
     Probability.PMF.hockeyStick
       (ENNReal.ofReal (Real.exp (k * ε * Real.tanh (ε / 2) + a * ε)))
       (adaptiveComposition M k x) (adaptiveComposition M k y) ≤
-      ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) + k * δ := by
+      ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) + B := by
   have hc : 1 ≤ ENNReal.ofReal (Real.exp ε) := ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε)
   choose K L hKP hLQ hKL hLK hsum hmass using
     fun h => Probability.PMF.exists_subprob_of_hockeyStick_le (M h x) (M h y) hc (hxy h) (hyx h)
@@ -302,13 +335,13 @@ theorem hockeyStick_adaptiveComposition_le {M : List R → D → PMF R} {x y : D
     (transcriptWeight_mono hKP k l).trans_eq (adaptiveComposition_apply M k x l).symm
   have hWL : ∀ l, transcriptWeight L k l ≤ adaptiveComposition M k y l := fun l =>
     (transcriptWeight_mono hLQ k l).trans_eq (adaptiveComposition_apply M k y l).symm
-  have hdef : ∑' l, (adaptiveComposition M k x l - transcriptWeight K k l) ≤ k * δ := by
-    have h1 := one_le_tsum_transcriptWeight_add hK1 hmass k
+  have hdef : ∑' l, (adaptiveComposition M k x l - transcriptWeight K k l) ≤ B := by
+    have h1 := hB K hK1 hmass
     have h2 : ∑' l, (adaptiveComposition M k x l - transcriptWeight K k l) +
         ∑' l, transcriptWeight K k l = 1 := by
       rw [← tsum_add, ← (adaptiveComposition M k x).tsum_coe]
       exact tsum_congr fun l => tsub_add_cancel_of_le (hWK l)
-    rw [← h2, add_comm (∑' l, transcriptWeight K k l) (k * δ)] at h1
+    rw [← h2, add_comm (∑' l, transcriptWeight K k l) B] at h1
     exact (ENNReal.add_le_add_iff_right
       (ne_top_of_le_ne_top ENNReal.one_ne_top (tsum_transcriptWeight_le_one hK1 k))).mp h1
   set E := ENNReal.ofReal (Real.exp (k * ε * Real.tanh (ε / 2) + a * ε))
@@ -329,8 +362,43 @@ theorem hockeyStick_adaptiveComposition_le {M : List R → D → PMF R} {x y : D
               rw [add_assoc]; gcongr; exact hWL l
     _ = ∑' l, (transcriptWeight K k l - E * transcriptWeight L k l) +
           ∑' l, (adaptiveComposition M k x l - transcriptWeight K k l) := tsum_add
-    _ ≤ ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) + k * δ :=
+    _ ≤ ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) + B :=
         add_le_add (tsum_tsub_transcriptWeight_le hε hKL hLK hsum hL1 k hk ha) hdef
+
+/-- Original product refinement of the hockey-stick composition bound. Both directions
+of the one-round hypothesis hold after every history. No independence between rounds is
+required. Interchanging the inputs gives the reverse transcript inequality. -/
+theorem hockeyStick_adaptiveComposition_le_prod {M : List R → D → PMF R} {x y : D} {ε : ℝ}
+    {δ : ℕ → ℝ≥0∞} (hε : 0 ≤ ε)
+    (hxy : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h x) (M h y) ≤
+      δ h.length)
+    (hyx : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h y) (M h x) ≤
+      δ h.length)
+    (k : ℕ) (hk : 0 < k) {a : ℝ} (ha : 0 ≤ a) :
+    Probability.PMF.hockeyStick
+      (ENNReal.ofReal (Real.exp (k * ε * Real.tanh (ε / 2) + a * ε)))
+      (adaptiveComposition M k x) (adaptiveComposition M k y) ≤
+      ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) +
+        (1 - ∏ i ∈ Finset.range k, (1 - δ i)) := by
+  refine hockeyStick_adaptiveComposition_le_of_deficit (δ := δ) hε hxy hyx k hk ha ?_
+  intro K _ hmass
+  exact le_add_tsub.trans (add_le_add (prod_le_tsum_transcriptWeight hmass k) le_rfl)
+
+/-- Hockey-stick form of advanced composition for one pair of inputs: if in every round `M h x`
+and `M h y` have hockey-stick divergence at most `δ` at factor `e^ε` in both directions, then for
+`k > 0` and `a ≥ 0` the `k`-round transcripts have hockey-stick divergence at most
+`exp (-a² / (2k)) + k δ` at factor `exp (k ε tanh (ε / 2) + a ε)`. -/
+theorem hockeyStick_adaptiveComposition_le {M : List R → D → PMF R} {x y : D} {ε : ℝ}
+    {δ : ℝ≥0∞} (hε : 0 ≤ ε)
+    (hxy : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h x) (M h y) ≤ δ)
+    (hyx : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h y) (M h x) ≤ δ)
+    (k : ℕ) (hk : 0 < k) {a : ℝ} (ha : 0 ≤ a) :
+    Probability.PMF.hockeyStick
+      (ENNReal.ofReal (Real.exp (k * ε * Real.tanh (ε / 2) + a * ε)))
+      (adaptiveComposition M k x) (adaptiveComposition M k y) ≤
+      ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) + k * δ :=
+  hockeyStick_adaptiveComposition_le_of_deficit (δ := fun _ => δ) hε hxy hyx k hk ha
+    fun _ hK hmass => one_le_tsum_transcriptWeight_add hK hmass k
 
 /-- Advanced composition for one pair of inputs. If, after every history, the round
 distributions on `x` and on `y` have hockey-stick divergence at most `δ` at factor `e^ε` in both
