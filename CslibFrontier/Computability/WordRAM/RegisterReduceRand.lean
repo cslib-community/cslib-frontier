@@ -482,14 +482,16 @@ theorem compileCode_execCodeDistBounded (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
       ExecCodeDistBounded w L c x μ T →
       ExecCodeDistBounded w' L' (compileCode φ subWidth off slots c) (E x) (μ.map E)
         ((dilation : ℝ≥0∞) * T) ∧
-      ∀ t b, c = .loop t b → ∃ T', T' + 8 ≤ (dilation : ℝ≥0∞) * T ∧
-        ExecCodeDistBounded w' L'
-          (.loop (condOp t) (compiledLoopBody φ off t
-            (compileCode φ subWidth off slots b))) (EC t x) (μ.map (EC t)) T' from (H h).1
+      ∀ (isU : Bool) t b, c = (if isU then .loopUntil t b else .loop t b) →
+        ∃ T', T' + 8 ≤ (dilation : ℝ≥0∞) * T ∧
+          ExecCodeDistBounded w' L'
+            (let lb := compiledLoopBody φ off t (compileCode φ subWidth off slots b)
+              if isU then .loopUntil (condOp t) lb else .loop (condOp t) lb)
+            (EC t x) (μ.map (EC t)) T' from (H h).1
   intro c x μ T h
   induction h with
   | @of_execRand _ _ m hmb =>
-    obtain ⟨⟨m', hm', hfst, hexp⟩, hmloop, _⟩ :=
+    obtain ⟨⟨m', hm', hfst, hexp⟩, hmloop, hmloopU⟩ :=
       compileCode_execRandBounded_full φ hArity hw hlay (door := door) hmb
     have mapEq {A : Data r → Data 3} {q : ProbComp (Data 3 × ℕ)}
         (hf : Prod.fst <$> q = (A ∘ Prod.fst) <$> m) :
@@ -497,11 +499,15 @@ theorem compileCode_execCodeDistBounded (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
       rw [hf, ← ProbComp.eval_map]
       simp [map_eq_bind_pure_comp, bind_assoc]
     refine ⟨(ExecCodeDistBounded.of_execRandBounded hm').congr_dist (mapEq hfst) hexp,
-      fun t b hc => let ⟨ml', hml', hfl, hel⟩ := hmloop t b hc
-        ⟨_, hel, (mapEq hfl) ▸ .of_execRandBounded hml'⟩⟩
+      fun isU t b hc => by
+        cases isU
+        · let ⟨ml', hml', hfl, hel⟩ := hmloop t b hc
+          exact ⟨_, hel, (mapEq hfl) ▸ .of_execRandBounded hml'⟩
+        · let ⟨ml', hml', hfl, hel⟩ := hmloopU t b hc
+          exact ⟨_, hel, (mapEq hfl) ▸ .of_execRandBounded hml'⟩⟩
   | mono _ hle ih =>
-    exact ⟨ih.1.mono (mul_le_mul_right hle _), fun t b hc =>
-      let ⟨T', hT', hd'⟩ := ih.2 t b hc
+    exact ⟨ih.1.mono (mul_le_mul_right hle _), fun isU t b hc =>
+      let ⟨T', hT', hd'⟩ := ih.2 isU t b hc
       ⟨T', hT'.trans (mul_le_mul_right hle _), hd'⟩⟩
   | @seq _ _ _ μ₁ μ₂ _ T₂ _ _ ih1 ih2 =>
     have hE := emb_injective (r := r) (base := base) (off := off) (slots := slots) (door := door)
@@ -513,27 +519,22 @@ theorem compileCode_execCodeDistBounded (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
       dsimp only [T₂', E]
       rw [hE.extend_apply, hE.extend_apply]
       exact (ih2 y hy).1).congr_dist hm
-        (by rw [ht, mul_add]), by simp⟩
+        (by rw [ht, mul_add]), fun isU _ _ hc => by cases isU <;> cases hc⟩
   | @branch_pos t p q a μ0 T0 ht _ ih =>
     exact ⟨distBounded_branch_lift φ hlay t (compileCode φ subWidth off slots p)
       (compileCode φ subWidth off slots q) _ a μ0 T0 (by norm_num [dilation]) ih.1
-      (.branch_pos ((condOp_holds base off slots door t a).mpr ht)), by simp⟩
+      (.branch_pos ((condOp_holds base off slots door t a).mpr ht)),
+      fun isU _ _ hc => by cases isU <;> cases hc⟩
   | @branch_neg t p q a μ0 T0 ht _ ih =>
     exact ⟨distBounded_branch_lift φ hlay t (compileCode φ subWidth off slots p)
       (compileCode φ subWidth off slots q) _ a μ0 T0 (by norm_num [dilation]) ih.1
-      (.branch_neg (mt (condOp_holds base off slots door t a).mp ht)), by simp⟩
-  | @loop_iter t b a μb μl Tb Tl ht _ _ ihb ihl =>
+      (.branch_neg (mt (condOp_holds base off slots door t a).mp ht)),
+      fun isU _ _ hc => by cases isU <;> cases hc⟩
+  | @loop_iter t b a μb μl Tb Tl ht _ _ ihb ihl
+  | @loopUntil_iter t b a μb μl Tb Tl ht _ _ ihb ihl =>
     have hEC : Function.Injective (EC t) := embWith_injective hlay.off_add_le _ _
     let Tl' := Function.extend (EC t) (fun y => (dilation : ℝ≥0∞) * Tl y) (fun _ => 0)
     obtain ⟨hm, ht_sum⟩ := distBounded_extend hEC μb μl Tl
-    have hinner := (ExecCodeDistBounded.loop_iter (Tl := Tl')
-      ((condOp_holds base off slots door t a).mpr ht)
-      (distBounded_loopBody φ hlay t _ ihb.1) fun z hz => by
-        obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
-        obtain ⟨Ty, hTy, hdy⟩ := (ihl y hy).2 t b rfl
-        dsimp only [Tl', EC]
-        rw [hEC.extend_apply, hEC.extend_apply]
-        exact hdy.mono (le_trans le_self_add hTy)).congr_dist hm le_rfl
     have hbd : (dilation : ℝ≥0∞) * Tb + 8 + 2 +
         ∑' z, (PMF.map (EC t) μb) z * Tl' z + 8 ≤
         (dilation : ℝ≥0∞) * (Tb + 2 + ∑' y, μb y * Tl y) := by
@@ -544,7 +545,29 @@ theorem compileCode_execCodeDistBounded (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
             gcongr
             norm_num [dilation]
         _ = _ := by ring
-    exact ⟨wrapLoopD hinner hbd, fun _ _ hc => by cases hc; exact ⟨_, hbd, hinner⟩⟩
+    first
+      | (have hinner := (ExecCodeDistBounded.loop_iter (Tl := Tl')
+            ((condOp_holds base off slots door t a).mpr ht)
+            (distBounded_loopBody φ hlay t _ ihb.1) fun z hz => by
+              obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
+              obtain ⟨Ty, hTy, hdy⟩ := (ihl y hy).2 false t b rfl
+              dsimp only [Tl', EC]
+              rw [hEC.extend_apply, hEC.extend_apply]
+              exact hdy.mono (le_trans le_self_add hTy)).congr_dist hm le_rfl
+         exact ⟨wrapLoopD hinner hbd, fun isU _ _ hc => by
+           cases isU <;> cases hc
+           exact ⟨_, hbd, hinner⟩⟩)
+      | (have hinner := (ExecCodeDistBounded.loopUntil_iter (Tl := Tl')
+            (mt (condOp_holds base off slots door t a).mp ht)
+            (distBounded_loopBody φ hlay t _ ihb.1) fun z hz => by
+              obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
+              obtain ⟨Ty, hTy, hdy⟩ := (ihl y hy).2 true t b rfl
+              dsimp only [Tl', EC]
+              rw [hEC.extend_apply, hEC.extend_apply]
+              exact hdy.mono (le_trans le_self_add hTy)).congr_dist hm le_rfl
+         exact ⟨wrapLoopD hinner hbd, fun isU _ _ hc => by
+           cases isU <;> cases hc
+           exact ⟨_, hbd, hinner⟩⟩)
   | @loop_geometric t b _ _ _ _ B_body p_exit _ hp hpt _ hB hinv hpx ha ihb =>
     have hinner := ExecCodeDist.loop_geometric_map (leaf' := ExecRandBounded w' L')
       (embWith_injective hlay.off_add_le _ _) (condOp_holds base off slots door t)
@@ -555,7 +578,9 @@ theorem compileCode_execCodeDistBounded (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
         (dilation : ℝ≥0∞) * ((B_body + 2) / p_exit + 2) := by
       rw [mul_add, ← mul_div_assoc, mul_add, add_assoc _ 8 2, add_assoc _ 2 8]
       gcongr <;> norm_num [dilation]
-    exact ⟨wrapLoopD hinner hbd, fun _ _ hc => by cases hc; exact ⟨_, hbd, hinner⟩⟩
+    exact ⟨wrapLoopD hinner hbd, fun isU _ _ hc => by
+      cases isU <;> cases hc
+      exact ⟨_, hbd, hinner⟩⟩
 
 /-- Lift a compositional distributional execution `ExecCodeDist` preserved by `Inv` to `Code B 3`
 with expected-time dilation at most `dilation = 14`. For same-width bounds with `L < 2 ^ w` or to

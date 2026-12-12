@@ -834,6 +834,12 @@ inductive ExecCodeDistBy {B : Basis} {r : ℕ}
       ExecCodeDistBy leaf body x μb Tb →
       (∀ y ∈ μb.support, ExecCodeDistBy leaf (.loop cond body) y (μl y) (Tl y)) →
       ExecCodeDistBy leaf (.loop cond body) x (μb.bind μl) (Tb + 2 + ∑' y, μb y * Tl y)
+  | loopUntil_iter {cond : Cond r} {body : Code B r} {x : Data r} {μb : PMF (Data r)}
+      {μl : Data r → PMF (Data r)} {Tb : ℝ≥0∞} {Tl : Data r → ℝ≥0∞} :
+      ¬cond.Holds x →
+      ExecCodeDistBy leaf body x μb Tb →
+      (∀ y ∈ μb.support, ExecCodeDistBy leaf (.loopUntil cond body) y (μl y) (Tl y)) →
+      ExecCodeDistBy leaf (.loopUntil cond body) x (μb.bind μl) (Tb + 2 + ∑' y, μb y * Tl y)
   | loop_geometric {cond : Cond r} {body : Code B r}
       (I Q : Data r → Prop) {μ_body : Data r → PMF (Data r)} {T_body : Data r → ℝ≥0∞}
       {B_body p_exit : ℝ≥0∞} {x : Data r} :
@@ -868,6 +874,7 @@ theorem mono_leaf (himp : ∀ {c x m}, leaf c x m → leaf' c x m)
   | branch_pos hc _ ih => exact .branch_pos hc ih
   | branch_neg hc _ ih => exact .branch_neg hc ih
   | loop_iter hc _ _ ihb ihl => exact .loop_iter hc ihb ihl
+  | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc ihb ihl
   | loop_geometric I Q hp hpt _ hB hinv hpx hx ihb =>
     exact .loop_geometric I Q hp hpt ihb hB hinv hpx hx
 
@@ -928,6 +935,13 @@ theorem loop_iter {μb : PMF (Data r)} {μl : Data r → PMF (Data r)} {Tb : ℝ
     ExecCodeDist w (.loop cond body) x (μb.bind μl) (Tb + 2 + ∑' y, μb y * Tl y) :=
   ExecCodeDistBy.loop_iter hc hb hl
 
+/-- Alias for `ExecCodeDistBy.loopUntil_iter` specialized to `ExecCodeDist w`. -/
+theorem loopUntil_iter {μb : PMF (Data r)} {μl : Data r → PMF (Data r)} {Tb : ℝ≥0∞}
+    {Tl : Data r → ℝ≥0∞} (hc : ¬cond.Holds x) (hb : ExecCodeDist w body x μb Tb)
+    (hl : ∀ y ∈ μb.support, ExecCodeDist w (.loopUntil cond body) y (μl y) (Tl y)) :
+    ExecCodeDist w (.loopUntil cond body) x (μb.bind μl) (Tb + 2 + ∑' y, μb y * Tl y) :=
+  ExecCodeDistBy.loopUntil_iter hc hb hl
+
 /-- Alias for `ExecCodeDistBy.loop_geometric` specialized to `ExecCodeDist w`. -/
 theorem loop_geometric (I Q : Data r → Prop) {μ_body : Data r → PMF (Data r)}
     {T_body : Data r → ℝ≥0∞} {B_body p_exit : ℝ≥0∞}
@@ -977,6 +991,12 @@ theorem rand {dst src : Fin r} (hfit : Fits w (x.regs src)) :
 theorem loop_exit (hc : ¬cond.Holds x) :
     ExecCodeDist w (.loop cond body) x (PMF.pure x) 2 := by
   simpa using of_exec (Exec.loop_exit hc)
+
+/-- Exiting an until-loop immediately when `cond.Holds x` takes `1` step and leaves `x` unchanged.
+-/
+theorem loopUntil_exit (hc : cond.Holds x) :
+    ExecCodeDist w (.loopUntil cond body) x (PMF.pure x) 1 := by
+  simpa using of_exec (Cslib.Program.Exec.loopUntil_exit (I := instructionSet w B r) hc)
 
 /-- **Potential-based randomized loop rule**: if every active state `z` satisfying `I z` runs
 `body` into `μb` in expected time `Tb` while strictly decreasing `rank : Data r → ℕ` and paying
@@ -1135,6 +1155,7 @@ private theorem elim_prim {P : Code B r → Data r → PMF (Data r) → ℝ≥0�
   | branch_pos hc _ ih => exact h_branch_pos hc ih
   | branch_neg hc _ ih => exact h_branch_neg hc ih
   | loop_iter hc _ _ ihb ihl => exact h_loop_iter (RandLoopIteration.ofLoop hc) ihb ihl
+  | loopUntil_iter hc _ _ ihb ihl => exact h_loop_iter (RandLoopIteration.ofLoopUntil hc) ihb ihl
   | loop_geometric I Q hp_pos hp_top _ hB hinv hp_exit hx ih_body =>
     exact h_loop_geom I Q hp_pos hp_top ih_body hB hinv hp_exit hx
 
@@ -1145,6 +1166,7 @@ private theorem support_of_execRand_preserves {R : Code B r → Prop} {S : Data 
     (h_bpos : ∀ {cond pos neg}, R (.branch cond pos neg) → R pos)
     (h_bneg : ∀ {cond pos neg}, R (.branch cond pos neg) → R neg)
     (h_loop : ∀ {cond body}, R (.loop cond body) → R body)
+    (h_loopUntil : ∀ {cond body}, R (.loopUntil cond body) → R body)
     (h : ExecCodeDist w c x μ T) (hR : R c) (hS : S x) :
     ∀ y ∈ μ.support, S y := by
   induction h with
@@ -1159,6 +1181,10 @@ private theorem support_of_execRand_preserves {R : Code B r → Prop} {S : Data 
   | loop_iter _ _ _ ihb ihl =>
     intro y hy; supp_cases hy with ⟨z, hz, hyz⟩
     exact ihl z hz hR (ihb (h_loop hR) hS z hz) y hyz
+  | loopUntil_iter _ _ _ ihb ihl =>
+    intro y hy
+    supp_cases hy with ⟨z, hz, hyz⟩
+    exact ihl z hz hR (ihb (h_loopUntil hR) hS z hz) y hyz
   | loop_geometric _ _ hp_pos _ _ _ hinv hp_exit hx_inv ih_body =>
     intro y hy
     obtain ⟨_, K, hK⟩ := Probability.PMF.mem_support_loopExit hp_pos hinv hp_exit hx_inv hy
@@ -1170,13 +1196,13 @@ theorem bounded (h : ExecCodeDist w c x μ T) (hx : x.Bounded w) :
     ∀ y ∈ μ.support, y.Bounded w :=
   h.support_of_execRand_preserves (R := fun _ => True)
     (fun hm _ hu _ hz => hm.bounded hu hz) (fun _ => ⟨trivial, trivial⟩)
-    (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) trivial hx
+    (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) trivial hx
 
 /-- Any register `i` not written by `c` (`c.Preserves i`) is preserved across the support of `μ`. -/
 theorem regs_eq {i : Fin r} (h : ExecCodeDist w c x μ T) (hi : c.Preserves i) :
     ∀ y ∈ μ.support, y.regs i = x.regs i :=
   h.support_of_execRand_preserves (R := (·.Preserves i))
-    (fun hm hR hu _ hz => (hm.regs_eq hR hz).trans hu) id And.left And.right id hi rfl
+    (fun hm hR hu _ hz => (hm.regs_eq hR hz).trans hu) id And.left And.right id id hi rfl
 
 /-- Distributional executions transfer along any defined-evaluation basis simulation
 `ψ : B.Simulates B'`. -/
@@ -1189,6 +1215,7 @@ theorem mapSimulates {B' : Basis} (ψ : B.Simulates B') (h : ExecCodeDist w c x 
   | branch_pos hc _ ih => exact branch_pos hc ih
   | branch_neg hc _ ih => exact branch_neg hc ih
   | loop_iter hc _ _ ihb ihl => exact loop_iter hc ihb ihl
+  | loopUntil_iter hc _ _ ihb ihl => exact loopUntil_iter hc ihb ihl
   | loop_geometric I Q hp_pos hp_top _ hB hinv hp_exit hx ih_body =>
     exact loop_geometric I Q hp_pos hp_top ih_body hB hinv hp_exit hx
 
@@ -1294,7 +1321,8 @@ theorem rename {r' : ℕ} {f : Fin r → Fin r'} (hf : f.Injective) {x : Data r'
     refine hseq.congr_dist ?_ ?_
     · rw [PMF.map_bind, PMF.bind_map]
       exact congrArg (μ₁.bind ·) (funext fun _ => by simp [Data.comap_extend hf])
-    · rw [Cslib.Probability.PMF.tsum_map_mul]; simp [Data.comap_extend hf]
+    · rw [Cslib.Probability.PMF.tsum_map_mul]
+      simp [Data.comap_extend hf]
   | branch_pos hc _ ih =>
     subst hx₀; exact branch_pos ((Cond.holds_rename _ _).2 hc) (ih rfl)
   | branch_neg hc _ ih =>
@@ -1311,7 +1339,22 @@ theorem rename {r' : ℕ} {f : Fin r → Fin r'} (hf : f.Injective) {x : Data r'
     refine hloop.congr_dist ?_ ?_
     · rw [PMF.map_bind, PMF.bind_map]
       exact congrArg (μb.bind ·) (funext fun _ => by simp [Data.comap_extend hf])
-    · rw [Cslib.Probability.PMF.tsum_map_mul]; simp [Data.comap_extend hf]
+    · rw [Cslib.Probability.PMF.tsum_map_mul]
+      simp [Data.comap_extend hf]
+  | @loopUntil_iter cond body _ μb μl Tb Tl hc _ _ ihb ihl =>
+    subst hx₀
+    have hloop := (loopUntil_iter (mt (Cond.holds_rename _ _).1 hc) (ihb rfl)
+      (μl := fun y' => (μl (y'.comap f)).map fun z => z.extend f x)
+      (Tl := fun y' => Tl (y'.comap f)) fun y' hy' => by
+        supp_cases hy' with ⟨y₁, hy₁, rfl⟩
+        simpa only [Code.rename, Code.loopUntil, Cslib.Program.Code.map, Data.comap_extend hf,
+          Data.extend_extend hf] using
+          ihl y₁ hy₁ (x := y₁.extend f x) (Data.comap_extend hf y₁ x))
+    refine hloop.congr_dist ?_ ?_
+    · rw [PMF.map_bind, PMF.bind_map]
+      exact congrArg (μb.bind ·) (funext fun _ => by simp [Data.comap_extend hf])
+    · rw [Cslib.Probability.PMF.tsum_map_mul]
+      simp [Data.comap_extend hf]
   | loop_geometric _ _ hp_pos hp_top _ hB hinv hp_exit hx_inv ih_body =>
     subst hx₀; exact rename_loop_geometric hf hp_pos hp_top hB hinv hp_exit ih_body hx_inv
 
