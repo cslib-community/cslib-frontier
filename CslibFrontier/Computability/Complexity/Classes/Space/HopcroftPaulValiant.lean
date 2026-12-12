@@ -1589,6 +1589,7 @@ private theorem hpvResume_inSpace {k s : ℕ} {Q : Type} [Finite Q] (M : MultiTa
   have _ := QueryReplay.CheckedGate.machine_finish_inSpace M e
   space [hpvResume]
 
+open scoped RootDecision in
 /-- Hopcroft–Paul–Valiant `ScheduleSearch.Evaluator` replaying block intervals along a Savitch
 pebbling walk over checked replay gates on the read-only input. -/
 noncomputable def hpvEvaluator {k s : ℕ} {Q : Type} [Finite Q]
@@ -1600,7 +1601,7 @@ noncomputable def hpvEvaluator {k s : ℕ} {Q : Type} [Finite Q]
   start := fun a => .inl (hpvStartState a)
   outcome := fun (a, st) =>
     Sum.elim
-      (fun st0 => RootDecision.classify k e (a.blockWidth, (st0.mem.tbl.lookup a.horizon).getD []))
+      (fun st0 => RootDecision.classify k e ⟨a.blockWidth, (st0.mem.tbl.lookup a.horizon).getD []⟩)
       (fun _ => none) st
   machine_query_inSpace := QueryMachine.withCalls_query_inSpace (hpvCaller M e)
     (QueryReplay.CheckedGate.machine M e) (hpvRequest e) (hpvResume M e) encHpv

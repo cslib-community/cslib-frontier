@@ -66,12 +66,14 @@ register_result "segerlind-buss-impagliazzo-resk-lower-bound" where
       locator := "§1, p. 125 (Fundamenta Mathematicae 170, open-access IMPAN PDF p. 3)" }
   ]
   theorems := [
-    Cslib.Logic.PL.SBI.sbiSwitching_prob_le,
-    Cslib.Logic.PL.SBI.exists_unsat_expanding_wcnf,
-    Cslib.Logic.PL.SBI.not_refutableInWidth_restrictBy_of_goodRestrict,
     Cslib.Logic.PL.SBI.sbi_resK_size_lower_bound_of_expanding,
     Cslib.Logic.PL.SBI.exists_unsat_wcnf_resK_size_ge,
     Cslib.Logic.PL.SBI.exists_unsat_wcnf_resK_superpolynomial
+  ]
+  corollaries := [
+    Cslib.Logic.PL.SBI.sbiSwitching_prob_le,
+    Cslib.Logic.PL.SBI.exists_unsat_expanding_wcnf,
+    Cslib.Logic.PL.SBI.not_refutableInWidth_restrictBy_of_goodRestrict
   ]
   review := .recorded
   reviewNote := "Awaiting independent non-author PR review against Segerlind–Buss–Impagliazzo \

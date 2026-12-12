@@ -36,9 +36,9 @@ the bipartite graph whose edges are the one-entries of `A`.
 Boolean permutation matrices supported in an arbitrary relation are counted by the permutations
 respecting that relation (`Matrix.card_filter_isPermMatrix`).
 
-`Matrix.permanent_succ_row` and `Matrix.permanent_succ_column` expand the permanent of an
-`(n + 1) × (n + 1)` matrix along an arbitrary row or column, generalizing the expansions along
-row and column `0` above. As a consequence, the
+`Matrix.permanent_succ_row` and `Cslib.ForMathlib.Matrix.permanent_succ_column` expand the
+permanent of an `(n + 1) × (n + 1)` matrix along an arbitrary row or column, generalizing the
+expansions along row and column `0` above. As a consequence, the
 permanent is affine in each single entry (`Matrix.permanent_add_single`).
 
 Read a square matrix `M` as the weighted adjacency matrix of a digraph, so that its permanent is
@@ -85,7 +85,7 @@ The minors of a placed gadget are read off in the gadget's own indices by
 * `Matrix.permanent_ne_zero_iff_of_nonneg`: a matrix with nonnegative entries has a nonzero
   permanent exactly when some permutation runs along nonzero entries, that is, when the bipartite
   graph of its support has a perfect matching.
-* `Matrix.permanent_succ_row`, `Matrix.permanent_succ_column`: Laplace expansions.
+* `Matrix.permanent_succ_row`, `Cslib.ForMathlib.Matrix.permanent_succ_column`: Laplace expansions.
 * `Matrix.permanent_add_single`: adding `c` to entry `(s, t)` adds `c` times its minor.
 * `Matrix.permanent_eq_of_relay`: removing a relay vertex.
 * `Matrix.permanent_updateRow_update_zero_add_one`: eliminate a selector in one entry.
@@ -268,6 +268,14 @@ theorem permanent_succ_row {n : ℕ} (A : Matrix (Fin (n + 1)) (Fin (n + 1)) R) 
   simp only [submatrix_apply, rowFront_zero, Equiv.refl_apply]
   congr 2
 
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
+
+variable {R : Type*} [CommSemiring R]
+
 /-- **Laplace expansion of the permanent along column `t`.** -/
 theorem permanent_succ_column {n : ℕ} (A : Matrix (Fin (n + 1)) (Fin (n + 1)) R)
     (t : Fin (n + 1)) :
@@ -276,6 +284,14 @@ theorem permanent_succ_column {n : ℕ} (A : Matrix (Fin (n + 1)) (Fin (n + 1)) 
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [← permanent_transpose]
   simp only [transpose_apply, transpose_submatrix, transpose_transpose]
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+open Finset
+
+variable {R : Type*} [CommSemiring R]
 
 /-- **The permanent is affine in each entry**: adding `c` to entry `(s, t)` adds `c` times the
 `(s, t)` minor. -/
@@ -306,7 +322,7 @@ theorem permanent_eq_of_relay {n : ℕ} (M : Matrix (Fin (n + 2)) (Fin (n + 2)) 
     Finset.mem_univ, ite_true]
   rw [add_comm]
   congr 1
-  rw [permanent_succ_column _ (Fin.last n)]
+  rw [Cslib.ForMathlib.Matrix.permanent_succ_column _ (Fin.last n)]
   have hlast : (t.castSucc).succAbove (Fin.last n) = Fin.last (n + 1) := by
     rw [Fin.succAbove_of_le_castSucc _ _ (by simpa using Fin.le_last t), Fin.succ_last]
   simp only [submatrix_apply, hlast, hcol, ite_mul, zero_mul, Finset.sum_ite_eq',
