@@ -29,6 +29,9 @@ Theorem 4.2][AutebertBerstelBoasson1997].
   `Language.Hom` (including erasing and lengthening homomorphisms) is context-free.
 * `Cslib.Language.IsContextFree.inf_isRegular`: the intersection of a context-free language with a
   regular language is context-free.
+* `Cslib.Language.IsContextFree.top`: the universal language over a finite alphabet is context-free.
+* `Cslib.Language.IsRegular.isContextFree`: every regular language over a finite alphabet is
+  context-free.
 
 ## References
 
@@ -400,5 +403,32 @@ theorem IsContextFree.inf_isRegular {α : Type*} {L R : _root_.Language α}
     · simp at hmap
 
 end InterRegular
+
+/-! ### Universal language and inclusion of regular languages -/
+
+/-- The universal language over a finite alphabet is context-free. -/
+theorem IsContextFree.top {α : Type*} [Finite α] : (⊤ : _root_.Language α).IsContextFree := by
+  have : Fintype α := Fintype.ofFinite α
+  classical
+  let g : ContextFreeGrammar α :=
+    ⟨Unit, (), insert ⟨(), []⟩ (Finset.univ.image fun a => ⟨(), [.terminal a, .nonterminal ()]⟩)⟩
+  refine ⟨g, _root_.Language.ext fun w => ⟨fun _ => trivial, fun _ => ?_⟩⟩
+  rw [ContextFreeGrammar.mem_language_iff]
+  clear ‹_›
+  induction w with
+  | nil =>
+    exact ContextFreeGrammar.Produces.single
+      (ContextFreeGrammar.produces_nonterminal_iff.mpr ⟨_, Finset.mem_insert_self _ _, rfl, rfl⟩)
+  | cons a u ih =>
+    refine (ContextFreeGrammar.Produces.single
+      (ContextFreeGrammar.produces_nonterminal_iff.mpr
+        ⟨_, Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (Finset.mem_univ a)),
+          rfl, rfl⟩)).trans ?_
+    exact ih.append_left [.terminal a]
+
+/-- Every regular language over a finite alphabet is context-free. -/
+theorem IsRegular.isContextFree {α : Type*} [Finite α] {L : _root_.Language α}
+    (h : L.IsRegular) : L.IsContextFree := by
+  simpa only [top_inf_eq] using IsContextFree.inf_isRegular IsContextFree.top h
 
 end Cslib.Language

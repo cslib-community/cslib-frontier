@@ -754,7 +754,7 @@ private theorem exists_simulations_of_mem {L : Set (CNF ℕ)}
     symbolAt_locate (hform x).2.2.1 j
   rw [hAeq]
   exact ⟨mem_SigmaTwoTIME_succ_pow_of_virtualRun (M := M) (ι := fun x => encCNF (Φ x)) hMΦ hlook
-      hsym (by omega) hcost' hpoly hT hS,
+      hsym hcost' hpoly hT hS,
     hrunDet (M := M) (ι := fun x => encCNF (Φ x)) hMΦ hlook hsym (by omega) hcost' hpoly hT hS⟩
 
 /-! ### The lower bounds -/
