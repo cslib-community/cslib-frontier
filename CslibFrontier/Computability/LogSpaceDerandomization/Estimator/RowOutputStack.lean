@@ -2159,6 +2159,190 @@ theorem system_scoreIdle_calls (e : NumExpr RowOutputInput)
   rw [hr] at run
   exact run
 
+open Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
+/-- The callbacks of a retained score read use one native row meaning
+and restore its shared state. The exposure precision is charged independently of
+the requested score digit. Retention uses its own budget because it can replay an
+earlier producing group. The caller supplies operand values in the final row and
+retention-test values in each selected group. -/
+theorem system_scoreRow_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputInput)
+    (node : Option e.ScheduledNode := none) :
+    let rowContext := Parameters.context (m := m) (K := K)
+    let hcontext := Parameters.context_inSpace m K
+    let ord := OrdinalStack.sharedSystem (m := m) (walk := l) (K := K) (N := N)
+      start hstart (base) rowContext hcontext
+    let out := RowOutputStack.system (e := e) ord cap hcap
+    let count := compatibleCapacity K 1 0
+    let meaning := ContributionStack.systemMeaning F m l K N b ηBits rounds p widths hw
+      hwidth init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
+    ∃ exposureFactor entryFactor placeCharge groupCharge ordinalFactor : ℕ,
+    ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (capacity live : ℕ)
+      (hlive : ∀ s, Inv s → (encState s).length ≤ live)
+      (hforward : ∀ (i : Invocation m K) s, i.base.ValidGroup → (P).kind i.request = none →
+        Inv s → Inv ((P).leaf (((i.request, i.waiting.map fun q => (q, none)), s), a)).2)
+      (hoperandInv : ∀ (i : Parameters m K) s, i.forward.base.ValidGroup → Inv s →
+        Inv (readOperand ((i, s), a)).2)
+      (waiting : List out.Frame) (row : Row m) (digits : ClampedRowDigits ι)
+      (source : SourceTour.Node K) (keep : ℕ → ℕ → Bool) (state : ℕ × VertexMemory)
+      (place precision W : ℕ) (retentionBudget : OrdinalRequest → ℕ)
+      {AnswerOk : OrdinalStack.Reply K → Prop},
+      let X := (meaning.2 a Inv capacity live hlive hforward hoperandInv).val
+      let rowFrames := OrdinalStack.sharedWaiting m l K N start hstart (base) rowContext hcontext
+        (baseWaiting ord cap hcap waiting)
+      let root := (base).par ((finalRankRoute false 0, rowFrames), a)
+      let limit := place + e.height * e.gapBound
+      let exposureFuel := rowOutputLeafBudget count precision root.rank meaning.1
+      let entryFuel := rowOutputLeafBudget count limit root.rank meaning.1
+      let factor := 2 * Nat.card out.κ + 3
+      let arithmeticFuel := max (factor * (exposureFactor * exposureFuel))
+        ((factor * entryFactor * meaning.1) * root.rank + placeCharge * (place + 1))
+      let ordinalFuel (address : Option OrdinalRequest) :=
+        address.elim 0 fun addr =>
+          2 * (OrdinalStack.encRequest K (.inr (.inl address))).length +
+            groupCharge * (addr.replay row.query).slack + ordinalFactor * retentionBudget addr
+      let need : Request e K → ℕ
+        | .inl (.inr (.inl address)) => factor * ordinalFuel address
+        | _ => arithmeticFuel
+      let stream : RetentionInputDigits ι := ⟨digits.coordinate, digits.defaultDigit⟩
+      let native (r : Request e K) :=
+        Calls out.body out.encFrame encState a W waiting (((r, none), none), state) (need r)
+          (scoreRowReply e m l K N row.query keep stream digits.position r state) AnswerOk
+      let numeric := entryNode ⟨node, ⟨0, place⟩⟩
+      (∀ i, X.Occurs i → ∀ s, X.Inv s → AnswerOk (.inr (.inr (X.value i s).1))) →
+      (∀ d : Dig, AnswerOk (.inr (.inr (.inr d)))) →
+      limit ≤ cap a → numeric.val.clock place 0 + numeric.val.depth * e.gapBound ≤ limit →
+      numeric.val.leaf? = none → Inv state → (encState state).length ≤ W →
+      (out.encFrame (.inl (.inr (.inr (.inl (.inr none)))), none)).length ≤ W →
+      arithmeticFuel ≤ W →
+      factor * (max (max exposureFactor entryFactor) ordinalFactor *
+        (max (capacity + 1) live + 1) + 1) ≤ W →
+      factor * ((ord.encFrame (.inr (.inl none), none)).length +
+        (encState state).length + 1) ≤ W →
+      row.query.producingGroup < groups row.query.budget →
+      exposureFuel ≤ capacity → entryFuel ≤ capacity →
+      root.forward.context.row = some row →
+      ((base).par ((.inl (.inl (.row .enter)), rowFrames), a)).context.row = some row →
+      (∀ ordinal input j, ordinal < count → j ≤ max precision limit →
+        let i := (base).par ((rowOutputLeafRoute ordinal input j, rowFrames), a)
+        X.Occurs i →
+        let digit := stream.rowOutputOperand digits.position K count (digits.position ordinal)
+          input j
+        X.value i state = (.inr digit, state)) →
+      (∀ address : Option OrdinalRequest, AnswerOk
+        (scoreRowReply e m l K N row.query keep stream digits.position
+          (.inl (.inr (.inl address))) state).1) →
+      (∀ addr : OrdinalRequest, ∀ f, SourceTour.retainedAddress source = some f →
+        addr.lag ≤ f.groupLag → (addr.replay row.query).validCandidate m l K N = true →
+        let group := addr.replay row.query
+        let projected := (.inl (.inl (.ordinalGroup addr)), none) :: rowFrames
+        addr.lag ≤ row.query.producingGroup ∧
+        ordinalFuel (some addr) + 1 ≤ ordinalFactor * (X.W + 1) ∧
+        ∀ i : Option ℕ, (i.elim True fun i =>
+          i < descriptorCandidateCount m l K N (groups group.budget) group.producingGroup) →
+          let child := (base).par ((keepProbe i, projected), a)
+          X.Legal child ∧ X.need child ≤ retentionBudget addr ∧
+            X.value child state =
+              (.inl (.inr (.inr (i.elim false (keep group.producingGroup)))), state)) →
+      ScoreRowCalls m l K N K row.query source place precision native node := by
+  intro rowContext hcontext ord out count meaning
+  obtain ⟨E, exposure⟩ :=
+    system_exposure_calls_of_rowOperands (ι := ι) F m l K N b ηBits rounds p widths hw
+      hwidth init hinit depth hN hdepth henv hgroup hkind read hread readOperand hoperand rate
+      start hstart cap hcap
+      e rowContext hcontext
+  obtain ⟨D, B, entry⟩ :=
+    system_entry_calls_of_rowOperands (ι := ι) F m l K N b ηBits rounds p widths hw
+      hwidth init hinit depth hN hdepth henv hgroup hkind read hread readOperand hoperand rate
+      start hstart cap hcap
+      e rowContext hcontext node
+  obtain ⟨G, R, ordinal⟩ :=
+    system_scoreRetention_calls (e := e) (m := m) (walk := l) (K := K) (N := N)
+      start hstart (base) rowContext hcontext cap hcap
+  refine ⟨E, D, B, G, R, ?_⟩
+  intro a Inv capacity live hlive hforward hoperandInv waiting row digits source keep state
+    place precision W retentionBudget AnswerOk X rowFrames root limit exposureFuel entryFuel
+    factor arithmeticFuel ordinalFuel need stream native numeric admit digitOk
+    hcapLimit clock nonleaf inv stateSize idleSize hW workspace ordinalIdleSpace group
+    exposureSpace entrySpace replay owner operand ordinalOk probes
+  have room (A : ℕ) (hA : A ≤ max (max E D) R) :
+      factor * (A * (max (capacity + 1) live + 1) + 1) ≤ W := by
+    exact (Nat.mul_le_mul_left factor
+      (Nat.add_le_add_right (Nat.mul_le_mul_right _ hA) 1)).trans workspace
+  have leafFuel (i : ℕ) (hi : i < count) (t : ℕ) :
+      rowOutputLeafBudget i t root.rank meaning.1 ≤
+        rowOutputLeafBudget count t root.rank meaning.1 := by
+    have length_le := Turing.MultiTapeTM.length_encNat_mono hi.le
+    simp only [rowOutputLeafBudget]
+    omega
+  have exposureCall (i : ℕ) (hi : i < count) (input : RowOutputInput) (j : ℕ)
+      (hj : j ≤ precision) :=
+    exposure a Inv capacity live hlive hforward hoperandInv waiting row digits state precision W
+      admit inv (room E ((Nat.le_max_left ..).trans (Nat.le_max_left ..))) group replay
+      (fun o r t ho ht => operand o r t ho (ht.trans (Nat.le_max_left ..))) i input j hi hj
+      ((leafFuel i hi precision).trans exposureSpace)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro address legal
+    obtain ⟨_, _, invEq, workspaceEq, _⟩ :=
+      (meaning.2 a Inv capacity live hlive hforward hoperandInv).property
+    have ran := ContributionStack.system_controller_runsTo F m l K N b ηBits rounds p
+      widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread rate a X
+    have room' : factor * (R * (X.W + 1) + 1) ≤ W := by
+      rw [workspaceEq]
+      exact room R (Nat.le_max_right ..)
+    have run := ordinal a X ran admit row.query address keep waiting state W
+      (address.elim 0 retentionBudget) ?_ ?_ (ordinalOk address)
+    · let q : Request e K := .inl (.inr (.inl address))
+      let reply := scoreRowReply e m l K N row.query keep stream digits.position q state
+      have restored : reply = (reply.1, state) :=
+        Prod.ext rfl (scoreRowReply_state e m l K N row.query keep stream digits.position q state)
+      change Calls out.body out.encFrame encState a W waiting (((q, none), none), state)
+        (factor * ordinalFuel address) reply AnswerOk
+      rw [restored]
+      cases address <;> exact run
+    · intro addr ha
+      subst address
+      obtain ⟨f, origin, lag, valid⟩ := legal addr rfl
+      obtain ⟨owned, cost, probe⟩ := probes addr f origin lag valid
+      refine ⟨?_, cost, invEq ▸ inv, probe⟩
+      change (ord.par ((.inr (.inl (some addr)), baseWaiting ord cap hcap waiting), a)).1.2 =
+        some (addr.replay row.query)
+      have query := OrdinalStack.sharedSystem_group_query (m := m) (walk := l) (K := K) (N := N)
+        start hstart (base) rowContext hcontext a addr (baseWaiting ord cap hcap waiting)
+      change _ = (rowContext ((base).par ((.inl (.inl (.ordinalGroup addr)), rowFrames), a))).query
+        at query
+      have scope :=
+        ContributionStack.system_ordinalGroup_context F m l K N b ηBits rounds p widths
+          hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+          (hoperand := hoperand) rate a addr rowFrames
+      rw [query]
+      change ((base).par ((.inl (.inl (.ordinalGroup addr)), rowFrames), a)).context.query = _
+      rw [scope]
+      exact Context.query_of_row (OrdinalRequest.groupContext_row owner owned)
+    · cases address
+      · exact ordinalIdleSpace
+      · exact room'
+  · have run := system_scoreIdle_calls F m l K N b ηBits rounds p widths hw hwidth init hinit
+      depth hN hdepth henv hgroup hkind read hread readOperand hoperand rate
+      start hstart cap hcap
+      e rowContext hcontext a waiting state W idleSize stateSize (digitOk zeroDig)
+    exact run.weaken_budget (Nat.zero_le arithmeticFuel)
+  · intro i hi j hj
+    exact (exposureCall i hi .first j hj).weaken_budget
+      ((Nat.mul_le_mul_left factor (Nat.mul_le_mul_left E (leafFuel i hi precision))).trans
+        (Nat.le_max_left ..))
+  · intro j hj
+    have pos : 0 < count := Nat.mul_pos (Nat.succ_pos _) (Nat.pow_pos (by decide))
+    exact (exposureCall 0 pos .rank j hj).weaken_budget
+      ((Nat.mul_le_mul_left factor (Nat.mul_le_mul_left E (leafFuel 0 pos precision))).trans
+        (Nat.le_max_left ..))
+  · intro i hi
+    have run := entry a Inv capacity live hlive hforward hoperandInv ⟨i, place⟩ waiting row
+      digits state W admit digitOk hi hcapLimit clock nonleaf inv stateSize
+      ((Nat.le_max_right ..).trans hW) (room D ((Nat.le_max_right ..).trans (Nat.le_max_left ..)))
+      group ((leafFuel i hi limit).trans entrySpace) replay
+      (fun input j hj => operand i input j hi (hj.trans (Nat.le_max_right ..)))
+    exact run.weaken_budget (Nat.le_max_right ..)
+
 end ClampedRowEntry
 
 namespace ValueOperand
