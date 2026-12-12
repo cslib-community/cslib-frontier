@@ -3583,12 +3583,16 @@ example :
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace in
 -- An ordinary host controller can call a copy entry. The entry suspends
--- on its host action without changing the live cursor.
+-- on its host action without changing the live cursor. The charged run
+-- then executes all three actions, each advancing the test state once.
 example :
     let request := encSum encBool (encFinite CopyParentRead.Request)
     let reply := encFinite (CopyParentRead.Answer Bool)
     let startKind : (Bool ⊕ CopyParentRead.Request) → Option Unit :=
       Sum.elim (fun b => if b then none else some ()) (fun _ => none)
+    let leafReply : (Bool ⊕ CopyParentRead.Request) → CopyParentRead.Answer Bool
+      | .inr .read => .inr true
+      | _ => .inl true
     let host : ProcSystem encUnit encUnit request reply encNat :=
       { κ := Unit
         finite := inferInstance
@@ -3596,11 +3600,15 @@ example :
         proc _ := (Proc.ask (fun _ => .inl true) Prod.snd
           (budget_const _) (snd encUnit reply)).raw
         par _ := ()
-        leaf x := (.inl true, x.1.2 + 1)
+        leaf x := (leafReply x.1.1.1, min (x.1.2 + 1) 8)
         kind_space := budget_finite startKind (budget_id (.refl _))
         par_space := budget_const ()
-        leaf_space := budget_prod (budget_const _) (budget_natAdd
-          (budget_registers (.refl _ : CoversContext _ _ _)).snd' (budget_const 1)) }
+        leaf_space := budget_prod (budget_comp_linear
+          (budget_finite leafReply (budget_id (.refl _)))
+          (budget_registers (.refl _ : CoversContext _ _ _)).fst'.fst')
+          (budget_natMin (budget_natAdd
+            (budget_registers (.refl _ : CoversContext _ _ _)).snd' (budget_const 1))
+            (budget_const 8)) }
     let isEntry : (Bool ⊕ CopyParentRead.Request) → Bool := Sum.elim id fun _ => false
     let sys := CopyParentRead.withHostStack host isEntry
       (budget_finite isEntry (budget_id (.refl _))) false Sum.inr id
@@ -3611,8 +3619,44 @@ example :
     let moved := sys.body (((((.inr .enter, none), none), [(.inl true, none)]), 5), ())
     hostStep.1.elim (fun next => some next.2.1) (fun _ => none) = some (.inl true) ∧
       copyStep.1.elim (fun next => some next.2.1) (fun _ => none) = some (.inr .enter) ∧
-      copyStep.2 = 5 ∧ moved.2 = 6 := by
-  exact ⟨rfl, rfl, rfl, rfl⟩
+      copyStep.2 = 5 ∧ moved.2 = 6 ∧
+      ∃ W budget, Calls sys.body sys.encFrame encNat () W [] (((.inl true, none), none), 5)
+        budget (.inr true, 8) (fun _ => True) := by
+  intro request reply startKind leafReply host isEntry sys hostStep copyStep moved
+  refine ⟨rfl, rfl, rfl, rfl, ?_⟩
+  let cert := CopyParentRead.withHostStack_entryRun host isEntry
+    (budget_finite isEntry (budget_id (.refl _))) false Sum.inr id
+    (budget_id (.refl _)) Sum.inr (budget_finite Sum.inr (budget_id (.refl _))) (.inl true) rfl
+  let entrySize (q : Bool ⊕ CopyParentRead.Request) := (sys.encFrame (q, none)).length
+  let charge := 2 * (request (.inl true)).length + cert.overhead
+  let W := charge + entrySize (.inl true) + entrySize (.inr .enter) +
+    entrySize (.inr .read) + entrySize (.inr .restore) + (encNat 8).length
+  let wide (q : Bool ⊕ CopyParentRead.Request) (s : ℕ) :
+      CopyParentRead.Answer Bool × ℕ := (leafReply q, min (s + 1) 8)
+  refine ⟨W, charge, ?_⟩
+  apply cert.calls () [] 5 (true, 8) wide (· ≤ 8) (fun _ => True) W charge (fun _ => 0)
+  · exact (CopyParentRead.proc false).runsTo_raw () (fun action s => wide (.inr action) s) 5
+  · change entrySize (.inl true) ≤ W
+    dsimp only [W]
+    omega
+  · dsimp only [W]; omega
+  · intro state hstate
+    have bound := Turing.MultiTapeTM.length_encNat_mono hstate
+    dsimp only [W]
+    omega
+  · decide
+  · trivial
+  · intro _
+    exact Nat.le_refl _
+  · intro action saved state _ _ hstate
+    refine ⟨Nat.min_le_right .., .ret ?_ ?_ ?_ trivial⟩
+    · cases action <;> rfl
+    · change entrySize (.inr action) ≤ W
+      cases action <;> dsimp only [W] <;> omega
+    · have bounded := Turing.MultiTapeTM.length_encNat_mono hstate
+      change (encNat state).length ≤ W
+      dsimp only [W]
+      omega
 
 open ForwardTerminal ForwardTerminal.ContributionStack in
 -- A numbered copy read recovers its symbol and digit through the waiting contribution.

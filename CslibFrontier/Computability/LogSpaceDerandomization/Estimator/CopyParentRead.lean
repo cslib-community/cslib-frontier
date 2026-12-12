@@ -196,6 +196,36 @@ variable {α Par Q B R S : Type} [Finite R]
   {ea : α ↪ List Bool} {ep : Par ↪ List Bool} {eq : Q ↪ List Bool}
   {eb : B ↪ List Bool} {es : S ↪ List Bool}
 
+/-- The reserved copy entry runs on the installed stack. The three
+callbacks use the original entry in their waiting history and run with the
+space left after its suspended frame. -/
+structure EntryRun (T : ProcSystem ea ep eq eb es) (q : Q) (route : Request → Q)
+    (fallback : R) where
+  /-- Read the guard result or parent digit from a host reply. -/
+  decode : B → Answer R
+  /-- Return the copy digit as a host reply. -/
+  encode : R → B
+  /-- The uniform overhead for the finite tag, phase, and framing. -/
+  overhead : ℕ
+  /-- Run the reserved entry with certified enter, read, and restore callbacks. -/
+  calls : ∀ (a : α) (waiting : List T.Frame) (s : S) (out : R × S)
+      (wide : Q → S → B × S) (Inv : S → Prop) (AnswerOk : B → Prop)
+      (W budget : ℕ) (need : Request → ℕ),
+      let narrow : Request → S → Answer R × S := fun action state =>
+        (wide (route action) state).map decode id
+      let charge := 2 * (eq q).length + overhead
+      (proc fallback).raw.RunsTo () narrow ((proc fallback).start (), none) s out →
+      (T.encFrame (q, none)).length ≤ W → charge ≤ W →
+      (∀ state, Inv state → (es state).length ≤ W) → Inv s → AnswerOk (encode out.1) →
+      (∀ action, charge + need action ≤ budget) →
+      (∀ (action : Request) (saved : T.Frame) (state : S), saved.1 = q →
+        (T.encFrame saved).length + 1 ≤ charge → Inv state →
+        Inv (wide (route action) state).2 ∧
+          Calls T.body T.encFrame es a W (saved :: waiting) (((route action, none), none), state)
+            (need action) (wide (route action) state) AnswerOk) →
+      Calls T.body T.encFrame es a W waiting (((q, none), none), s)
+        budget (out.map encode id) AnswerOk
+
 private def hostTrace (P : ProcSystem ea ep eq eb es)
     {Z : Type} (x : Q × List (Q × Z)) : Q × List P.Frame :=
   (x.1, x.2.map fun f => (f.1, none))
@@ -270,6 +300,55 @@ theorem withHostStack_entry (q : Q) (h : entry q = true) :
 local notation "installed" =>
   withHostStack P entry entrySpace fallback route decode decodeSpace encode encodeSpace
 
+/-- Give the reserved entry a run on the installed evaluator using the
+script's finite phases. The frame charge includes the actual encoded entry
+request, both tags, and the stack delimiter. -/
+noncomputable def withHostStack_entryRun (q : Q) (selected : entry q = true) :
+    EntryRun (installed) q route fallback := by
+  let tag : (installed).κ := by
+    change P.κ ⊕ Unit
+    exact Sum.inr ()
+  have kind : (installed).kind q = some tag := by
+    change (if entry q then some (Sum.inr ()) else (P.kind q).map Sum.inl) = some (Sum.inr ())
+    exact ite_eq_left selected
+  let host := hostProc (ep := ep) (eq := eq) fallback route decode decodeSpace encode encodeSpace
+  let bounded := hostProc_saves (ep := ep) (eq := eq) fallback route decode decodeSpace
+    encode encodeSpace
+  let C := bounded.choose
+  let overhead := 2 * Nat.card (installed).κ + C + 4
+  refine ⟨decode, encode, overhead, ?_⟩
+  intro a waiting s out wide Inv AnswerOk W budget need narrow charge run entryRoom room stateRoom
+    live accepted affordable subcall
+  let args := (installed).par ((q, waiting), a)
+  have execution := hostProc_runsTo (ep := ep) (eq := eq) fallback route decode decodeSpace
+    encode encodeSpace args s out narrow wide (fun _ _ => rfl) run
+  have ran : ((installed).proc tag).RunsTo args wide
+      (((installed).proc tag).start args, none) s (out.map encode id) := by
+    change host.raw.RunsTo args wide (host.start args, none) s (out.map encode id)
+    exact execution
+  have frame {z child} (saved : ((installed).proc tag).Saves args z child) :
+      ((installed).encFrame (q, some ⟨tag, z⟩)).length + 1 ≤ charge ∧
+        ∃ action : Request, child = route action := by
+    have save : host.Saves args z child := saved
+    obtain ⟨localRoom, action, outRoute⟩ := bounded.choose_spec save
+    refine ⟨?_, action, outRoute⟩
+    let _ := (installed).finite
+    rw [ProcSystem.length_encFrame_some]
+    have tagRoom := (length_encFinite_lt tag).le
+    change (host.enc z).length ≤ C at localRoom
+    change 2 * (eq q).length + 2 * (encFinite (installed).κ tag).length +
+      (host.enc z).length + 3 + 1 ≤ 2 * (eq q).length + (2 * Nat.card (installed).κ + C + 4)
+    omega
+  refine (installed).calls_raw (Inv := Inv) kind rfl ran entryRoom ?_ stateRoom ?_ live accepted
+  · intro z child saved
+    have paid := (frame saved).1
+    omega
+  · intro z child state saved ready
+    obtain ⟨paid, action, rfl⟩ := frame saved
+    obtain ⟨preserves, childRun⟩ := subcall action (q, some ⟨tag, z⟩) state rfl paid ready
+    exact ⟨preserves, need action, (Nat.add_le_add_right paid _).trans (affordable action),
+      childRun⟩
+
 /-- The parent controller forwards all requests except its reserved entry,
 with the same parameters and one additional finite kind tag. -/
 noncomputable def withHostStack_forwarding : P.Forwarding (installed) := by
@@ -310,6 +389,13 @@ noncomputable def withHostStack_forwarding : P.Forwarding (installed) := by
       change (P.proc k).again (P.par ((q, projection waiting), a)) (state.map id) answer = _
       rw [show state.map id = state by cases state <;> rfl]
       cases (P.proc k).again (P.par ((q, projection waiting), a)) state answer <;> rfl
+
+/-- Installing the reserved entry leaves the host request alphabet unchanged. -/
+theorem withHostStack_forwarding_request (q : Q) :
+    (withHostStack_forwarding P entry entrySpace fallback route
+      decode decodeSpace encode encodeSpace).request q = q := by
+  unfold withHostStack_forwarding
+  rfl
 
 /-- The reserved entry is the only request consumed by the parent controller. -/
 theorem withHostStack_forwarding_admits (q : Q) :

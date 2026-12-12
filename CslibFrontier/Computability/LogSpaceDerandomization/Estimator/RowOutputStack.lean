@@ -3906,7 +3906,8 @@ theorem withCopySchedule_leaf_runsTo (primary : Bool) (cap : α → ℕ)
     Option.bind_some, Option.getD_some, Sum.elim_inl, Sum.elim_inr] using ran
 
 /-- The two forwarding paths into the copy stack. The native path excludes
-replaced leaves. The dispatcher path reaches the controllers replacing them. -/
+replaced leaves. The dispatcher path reaches the controllers replacing them.
+The reserved copy parent entry has a separate run certificate. -/
 structure CopyForwarding {Par' Req' : Type} {ep' : Par' ↪ List Bool} {eq' : Req' ↪ List Bool}
     (T : ProcSystem ea ep' eq' eb es) where
   /-- The motion operations installed in the dispatcher. -/
@@ -3922,6 +3923,9 @@ structure CopyForwarding {Par' Req' : Type} {ep' : Par' ↪ List Bool} {eq' : Re
   outerAdmits : ∀ q : Q, outer.admits (.inl q)
   /-- Scoped row and detector children also execute through the dispatcher. -/
   outerScoped : ∀ child : ScopedPort, outer.admits (.inr (.inr child))
+  /-- Run the reserved copy parent entry and certify its three callbacks. -/
+  parent : CopyParentRead.EntryRun T (outer.request (.inr (.inl (.inl true))))
+    (outer.request ∘ copyAction) zeroDig
   /-- Both embeddings translate an original frame to the same target frame. -/
   nativeFrame : ∀ f, native.frame f = outer.frame
     (hostFrame P layout p rounds l N rate arithmetic hArithmetic true (some motion) f)
@@ -4032,8 +4036,19 @@ noncomputable def withCopySchedules (cap : α → ℕ)
   have admits (q : Q) : forward.admits q ↔ P.kind q ≠ none ∨ layout.intercept q = false := by
     change (P.kind q ≠ none ∨ layout.intercept q = false) ∧ outer.admits (.inl q) ↔ _
     simp [outerAdmits]
+  have tagged (q : Call Q) : outer.request q = .inl (.inl q) := by
+    change parentForward.request _ = _
+    rw [CopyParentRead.withHostStack_forwarding_request]
+    rfl
+  let parent : CopyParentRead.EntryRun full (outer.request (.inr (.inl (.inl true))))
+      (outer.request ∘ copyAction) zeroDig := by
+    have actions : outer.request ∘ copyAction = parentRoute := funext fun action =>
+      tagged (copyAction action)
+    rw [tagged, actions]
+    exact CopyParentRead.withHostStack_entryRun both entry entrySpace zeroDig parentRoute
+      decodeParent parentSpace encode encodeSpace (.inl (.inl (.inr (.inl (.inl true))))) rfl
   exact (⟨full,
-    ⟨copyMotion, forward, admits, outer, outerAdmits, scopedAdmits, fun _ => rfl⟩⟩ :
+    ⟨copyMotion, forward, admits, outer, outerAdmits, scopedAdmits, parent, fun _ => rfl⟩⟩ :
     Σ S : ProcSystem ea (CopySchedule.encArgs firstArgs m false rounds) eu eb es,
       CopyForwarding P layout p rounds l N rate arithmetic hArithmetic S)
 
