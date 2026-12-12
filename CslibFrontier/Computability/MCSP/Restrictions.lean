@@ -47,8 +47,9 @@ the unconditional De Morgan circuit lower bound
 * `Cslib.MCSP.Restrictions.CornerCertificates.selectedPins`,
   `Cslib.MCSP.Restrictions.CornerCertificates.cornerValue`,
   `Cslib.MCSP.Restrictions.CornerCertificates.NeededFor`,
-  `Cslib.MCSP.Restrictions.CornerCertificates.cornerInputs`: two-corner backward certificate
-  demands for the constant inputs `0^N` and `1^N`.
+  `Cslib.MCSP.Restrictions.CornerCertificates.cornerInputs`,
+  `Cslib.MCSP.Restrictions.CornerCertificates.requestedArgumentsFor`: two-corner backward
+  certificate demands and per-gate active argument requests for the constant inputs `0^N` and `1^N`.
 
 ## Main results
 
@@ -65,9 +66,10 @@ the unconditional De Morgan circuit lower bound
 * `Cslib.MCSP.Restrictions.mcspSquare_two_certificate_lower_bound`: unconditional two-corner
   lower bound `2 * N - 2 * B(m) - 1`.
 * `Cslib.MCSP.Restrictions.mcspSquare_sixteen_lower_bound`: finite bound at `m = 16` (`120277`).
-
 * `Cslib.MCSP.Restrictions.CornerCertificates.card_cornerInputsFor_le_of_cover`: restrict
   gate charges to any family covering the active `requestedArgumentsFor`.
+* `Cslib.MCSP.Restrictions.CornerCertificates.le_card_cornerInputsFor_add_of_sparse`: sparse
+  single-corner input-demand lower bound for any `CornerPinSpec`.
 
 ## References
 
@@ -457,17 +459,18 @@ theorem card_stateSet {n g : ℕ} (marked : Wire n g × Bool → Prop) :
     exact Nat.add_comm ..
   exact hCard.symm.trans (hSplit.trans (congrArg (· + ∑ k : Fin g, counts (.gate k)) hInputs))
 
-/-- Charge only gates from `S` if their active argument requests cover all requests.
-The other gates need no extra credit, even when their own outputs are requested. -/
+/-- Charge only gates from `S` if their active argument requests cover all requests outside `S`.
+The other gates need no extra credit or per-gate request bounds, even when their own outputs are
+requested. -/
 theorem card_cornerInputsFor_le_of_cover {σ : Signature.{u}} {I : Interpretation σ Bool}
     (spec : CornerPinSpec I) {n g : ℕ} (p : Program σ n g) (root : Wire n g)
-    (gateExtra : σ.Op → ℕ)
-    (hOne : ∀ k b, (cornerArgumentsFor spec p k b).card ≤ 1 + gateExtra (p.lines k).op)
-    (hUnion : ∀ k, (cornerArgumentsFor spec p k false ∪ cornerArgumentsFor spec p k true).card ≤
-      (if cornerValueFor I p false (.gate k) = cornerValueFor I p true (.gate k) then 1 else 2) +
-        gateExtra (p.lines k).op)
-    (S : Finset (Fin g))
-    (hcover : ∀ k, requestedArgumentsFor spec p root k ⊆
+    (gateExtra : σ.Op → ℕ) (S : Finset (Fin g))
+    (hOne : ∀ k ∈ S, ∀ b, (cornerArgumentsFor spec p k b).card ≤ 1 + gateExtra (p.lines k).op)
+    (hUnion : ∀ k ∈ S,
+      (cornerArgumentsFor spec p k false ∪ cornerArgumentsFor spec p k true).card ≤
+        (if cornerValueFor I p false (.gate k) = cornerValueFor I p true (.gate k) then 1 else 2) +
+          gateExtra (p.lines k).op)
+    (hcover : ∀ k ∉ S, requestedArgumentsFor spec p root k ⊆
       S.biUnion (requestedArgumentsFor spec p root)) :
     (cornerInputsFor spec p root false).card + (cornerInputsFor spec p root true).card ≤
       (∑ k ∈ S, gateExtra (p.lines k).op) + 1 := by
@@ -480,17 +483,21 @@ theorem card_cornerInputsFor_le_of_cover {σ : Signature.{u}} {I : Interpretatio
     | output => exact Finset.mem_insert_self ..
     | @argument k b h a ha =>
       apply Finset.mem_insert_of_mem
-      apply hcover k
       have hArg : ((p.lines k).wires a, cornerValueFor I p b ((p.lines k).wires a)) ∈
           cornerArgumentsFor spec p k b :=
         Finset.mem_image.mpr ⟨a, ha, rfl⟩
-      cases b
-      · simpa [requestedArgumentsFor, h] using Finset.mem_union_left _ hArg
-      · simpa [requestedArgumentsFor, h] using Finset.mem_union_right _ hArg
-  have hReq (k : Fin g) : (requestedArgumentsFor spec p root k).card ≤
+      have hMem : ((p.lines k).wires a, cornerValueFor I p b ((p.lines k).wires a)) ∈
+          requestedArgumentsFor spec p root k := by
+        cases b
+        · simpa [requestedArgumentsFor, h] using Finset.mem_union_left _ hArg
+        · simpa [requestedArgumentsFor, h] using Finset.mem_union_right _ hArg
+      by_cases hk : k ∈ S
+      · exact Finset.mem_biUnion.mpr ⟨k, hk, hMem⟩
+      · exact hcover k hk hMem
+  have hReq (k : Fin g) (hk : k ∈ S) : (requestedArgumentsFor spec p root k).card ≤
       (neededValuesFor spec p root (.gate k)).card + gateExtra (p.lines k).op := by
     simpa only [requestedArgumentsFor] using
-      card_cornerArgumentsFor_union_le spec p k gateExtra (hOne k) (hUnion k)
+      card_cornerArgumentsFor_union_le spec p k gateExtra (hOne k hk) (hUnion k hk)
         (fun b => NeededFor spec p root (.gate k, cornerValueFor I p b (.gate k)))
         (neededValuesFor spec p root (.gate k))
         (fun _ hb => Finset.mem_filter.mpr ⟨Finset.mem_univ _, hb⟩)
@@ -500,7 +507,7 @@ theorem card_cornerInputsFor_le_of_cover {σ : Signature.{u}} {I : Interpretatio
   have hSum : (∑ k ∈ S, (requestedArgumentsFor spec p root k).card) ≤
       (∑ k : Fin g, (neededValuesFor spec p root (.gate k)).card) +
         ∑ k ∈ S, gateExtra (p.lines k).op := by
-    refine (Finset.sum_le_sum fun k _ => hReq k).trans ?_
+    refine (Finset.sum_le_sum fun k hk => hReq k hk).trans ?_
     rw [Finset.sum_add_distrib]
     exact Nat.add_le_add_right (Finset.sum_le_sum_of_subset (Finset.subset_univ S)) _
   have hInsert := Finset.card_insert_le (root, true) allArgs
@@ -521,8 +528,8 @@ theorem card_cornerInputsFor_le {σ : Signature.{u}} {I : Interpretation σ Bool
         gateExtra (p.lines k).op) :
     (cornerInputsFor spec p root false).card + (cornerInputsFor spec p root true).card ≤
       (∑ k : Fin g, gateExtra (p.lines k).op) + 1 :=
-  card_cornerInputsFor_le_of_cover spec p root gateExtra hOne hUnion Finset.univ
-    (fun k _ h => Finset.mem_biUnion.mpr ⟨k, Finset.mem_univ _, h⟩)
+  card_cornerInputsFor_le_of_cover spec p root gateExtra Finset.univ
+    (fun k _ => hOne k) (fun k _ => hUnion k) (fun _ hk => (hk (Finset.mem_univ _)).elim)
 
 /-- Generic soundness: agreeing on `cornerInputsFor` forces the circuit output to `true`. -/
 theorem agrees_on_cornerInputsFor {σ : Signature.{u}} {I : Interpretation σ Bool}
@@ -543,6 +550,21 @@ theorem agrees_on_cornerInputsFor {σ : Signature.{u}} {I : Interpretation σ Bo
       intro a ha
       exact ih a (NeededFor.argument hk ha)
   exact (hTrace root (hRoot.symm ▸ NeededFor.output)).trans hRoot
+
+/-- If a program computes a sparse function `f` at `root` accepting the constant `b` input,
+the `b`-corner certificate under `spec` queries at least `n - B` inputs. -/
+theorem le_card_cornerInputsFor_add_of_sparse {σ : Signature.{u}} {I : Interpretation σ Bool}
+    (spec : CornerPinSpec I) {n g B : ℕ} (p : Program σ n g) (root : Wire n g)
+    {f : BitString n → Bool} (hEval : ∀ x, p.trace I x root = f x)
+    (hSparse : (acceptingTables f).card ≤ 2 ^ B) (b : Bool) (hb : f (fun _ => b) = true) :
+    n ≤ (cornerInputsFor spec p root b).card + B := by
+  have hRoot : cornerValueFor I p b root = true := (hEval _).trans hb
+  have hFree := card_univ_sdiff_le_of_accepts_agreeing hSparse (fun _ => b)
+    (cornerInputsFor spec p root b) fun x hx =>
+    (hEval x).symm.trans (agrees_on_cornerInputsFor spec p root b hRoot x hx)
+  rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ,
+    Fintype.card_fin] at hFree
+  omega
 
 end Generic
 
@@ -695,29 +717,20 @@ end CornerCertificates
 
 open CornerCertificates
 
-private theorem mcspSquare_cornerInputs_bound (m : ℕ) (hm : 1 ≤ m)
-    (c : Circuit signature (2 ^ m) 1) (hc : c.Computes interpretation (single (mcspSquare m)))
-    (b : Bool) : 2 ^ m ≤ (cornerInputs c.program (c.outputs 0) b).card + descriptionBitBound m := by
-  have hRoot : cornerValue c.program b (c.outputs 0) = true :=
-    (congrFun (hc (fun _ => b)) 0).trans (mcspSquare_constant_table m hm b)
-  have hFree := card_univ_sdiff_le_of_accepts_agreeing (card_accepting_mcspSquare_le m)
-    (fun _ => b) (cornerInputs c.program (c.outputs 0) b) (fun x hx => by
-      have hTrace := agrees_on_cornerInputs c.program (c.outputs 0) b hRoot x hx
-      change c.eval interpretation x 0 = true at hTrace
-      rwa [hc] at hTrace)
-  rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ,
-    Fintype.card_fin] at hFree
-  omega
-
 /-- Near twice the truth-table length, with an explicit loss of order `m^2 log m`. -/
 theorem mcspSquare_two_certificate_lower_bound (m : ℕ) (hm : 1 ≤ m) :
     2 * 2 ^ m ≤ complexity interpretation (single (mcspSquare m)) +
       1 + 2 * descriptionBitBound m := by
   obtain ⟨c, hc, hSize⟩ := exists_computes_size_eq_complexity
     (I := interpretation) (f := single (mcspSquare m))
-  have h0 := mcspSquare_cornerInputs_bound m hm c hc false
-  have h1 := mcspSquare_cornerInputs_bound m hm c hc true
+  have hEval : ∀ x, c.program.trace interpretation x (c.outputs 0) = mcspSquare m x :=
+    fun x => congrFun (hc x) 0
+  have h0 := le_card_cornerInputsFor_add_of_sparse deMorganPinSpec c.program (c.outputs 0)
+    hEval (card_accepting_mcspSquare_le m) false (mcspSquare_constant_table m hm false)
+  have h1 := le_card_cornerInputsFor_add_of_sparse deMorganPinSpec c.program (c.outputs 0)
+    hEval (card_accepting_mcspSquare_le m) true (mcspSquare_constant_table m hm true)
   have hSum := card_cornerInputs_le c.program (c.outputs 0)
+  dsimp only [cornerInputs] at hSum
   omega
 
 /-- Finite circuit size lower bound for `mcspSquare 16` (`N = 65536`, cutoff `256`). -/
