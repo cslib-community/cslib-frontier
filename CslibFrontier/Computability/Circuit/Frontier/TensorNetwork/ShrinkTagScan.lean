@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Basic
 public import Mathlib.Data.Finset.Max
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Tactic.Abel
 
 /-!
