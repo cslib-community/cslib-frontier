@@ -515,6 +515,92 @@ theorem mul_mem_cone [IsOrderedRing R] {d₁ d₂ : ℕ} {p q : MvPolynomial σ 
     rw [← mul_right_comm]
     exact (totalDegree_mul _ _).trans (Nat.add_le_add (heD r hr) (totalDegree_le_of_mem_cone hq))
 
+/-- If every monomial `m` in `p.support` admits a two-sided cone bound
+`C M₀ ± monomial m 1 ∈ cone I E d`, then `p` is bounded above in `cone I E d` by some nonnegative
+constant `C M`. -/
+theorem exists_nonneg_const_sub_mem_cone_of_monomial_two_sided [IsOrderedRing R]
+    {p : MvPolynomial σ R}
+    (hmon : ∀ m ∈ p.support,
+      ∃ M₀ : R, C M₀ + monomial m 1 ∈ cone I E d ∧ C M₀ - monomial m 1 ∈ cone I E d) :
+    ∃ M : R, 0 ≤ M ∧ C M - p ∈ cone I E d := by
+  classical
+  have hterm (m : σ →₀ ℕ) (hm : m ∈ p.support) :
+      ∃ M : R, C M - p.coeff m • monomial m 1 ∈ cone I E d := by
+    obtain ⟨M₀, hpos, hneg⟩ := hmon m hm
+    rcases le_total 0 (p.coeff m) with hc | hc
+    · refine ⟨p.coeff m * M₀, ?_⟩
+      rw [show C (p.coeff m * M₀) - p.coeff m • monomial m 1 =
+          p.coeff m • (C M₀ - monomial m 1) by simp only [smul_sub, smul_eq_C_mul, map_mul]]
+      exact smul_mem_cone hc hneg
+    · refine ⟨-p.coeff m * M₀, ?_⟩
+      rw [show C (-p.coeff m * M₀) - p.coeff m • monomial m 1 =
+          (-p.coeff m) • (C M₀ + monomial m 1) by
+        simp only [smul_add, smul_eq_C_mul, map_mul, map_neg]; ring]
+      exact smul_mem_cone (neg_nonneg.2 hc) hpos
+  choose Mf hMf_cone using fun m : p.support => hterm m.val m.property
+  let M := ∑ m ∈ p.support.attach, Mf m
+  have hM_cone : C M - p ∈ cone I E d := by
+    have hdiff : C M - p =
+        ∑ m ∈ p.support.attach, (C (Mf m) - p.coeff m.val • monomial m.val 1) := by
+      rw [Finset.sum_sub_distrib, map_sum]
+      congr 1
+      conv_lhs => rw [p.as_sum, ← Finset.sum_attach p.support fun m => monomial m (p.coeff m)]
+      exact Finset.sum_congr rfl fun m _ => by rw [smul_monomial, smul_eq_mul, mul_one]
+    rw [hdiff]
+    exact sum_mem_cone _ fun m _ => hMf_cone m
+  refine ⟨max M 0, le_max_right M 0, ?_⟩
+  rw [show C (max M 0) - p = C (max M 0 - M) + (C M - p) by rw [map_sub]; ring]
+  exact add_mem_cone (C_nonneg_mem_cone (sub_nonneg.2 (le_max_left M 0))) hM_cone
+
+private theorem box_monomial_mem_cone [IsOrderedRing R] {m : σ →₀ ℕ}
+    (hbox : ∀ v ∈ m.support, X v ∈ I ∧ 1 - X v ∈ I) :
+    monomial m (1 : R) ∈ cone I E m.degree ∧ 1 - monomial m (1 : R) ∈ cone I E m.degree := by
+  suffices ∀ n (m : σ →₀ ℕ), m.degree = n → (∀ v ∈ m.support, X v ∈ I ∧ 1 - X v ∈ I) →
+      monomial m (1 : R) ∈ cone I E n ∧ 1 - monomial m (1 : R) ∈ cone I E n from
+    this m.degree m rfl hbox
+  intro n
+  induction n with
+  | zero =>
+    intro m hm _
+    obtain rfl := (Finsupp.degree_eq_zero_iff m).1 hm
+    exact ⟨by simpa using one_mem_cone, by simpa using zero_mem_cone⟩
+  | succ n ih =>
+    intro m hm hbox
+    have hne : m.support.Nonempty := Finset.ne_empty_iff_nonempty.1 fun h => by
+      simp [Finsupp.support_eq_empty.1 h] at hm
+    obtain ⟨v, hv⟩ := hne
+    have h1 : Finsupp.single v 1 ≤ m :=
+      Finsupp.single_le_iff.2 (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.1 hv))
+    let m' := m - Finsupp.single v 1
+    have hm_eq : Finsupp.single v 1 + m' = m := add_tsub_cancel_of_le h1
+    have hm'_deg : m'.degree = n := by
+      have := congrArg Finsupp.degree hm_eq
+      rw [map_add, Finsupp.degree_single, hm] at this; omega
+    obtain ⟨hpos, hneg⟩ := ih m' hm'_deg fun u hu => hbox u (Finsupp.support_mono tsub_le_self hu)
+    have hmon : monomial m (1 : R) = X v * monomial m' 1 := by
+      rw [← hm_eq, X, monomial_mul_monomial, one_mul]
+    have hXdeg : (X v : MvPolynomial σ R).totalDegree + n ≤ n + 1 :=
+      (Nat.add_le_add_right (totalDegree_X_le v) n).trans_eq (Nat.add_comm 1 n)
+    rw [hmon]
+    refine ⟨cone_mono le_rfl le_rfl hXdeg (mul_mem_cone_of_mem_I (hbox v hv).1 hpos), ?_⟩
+    rw [show (1 : MvPolynomial σ R) - X v * monomial m' 1 =
+        (1 - X v) + X v * (1 - monomial m' 1) by ring]
+    exact add_mem_cone (mem_cone_of_mem_I (hbox v hv).2 (by total_degree))
+      (cone_mono le_rfl le_rfl hXdeg (mul_mem_cone_of_mem_I (hbox v hv).1 hneg))
+
+/-- If every variable appearing in `p` satisfies the `0/1` box inequalities `X v ∈ I` and
+`1 - X v ∈ I`, then `p` is bounded above in `cone I E p.totalDegree` by some nonnegative
+constant `C M`. -/
+theorem exists_nonneg_const_sub_mem_cone_of_box [IsOrderedRing R] {p : MvPolynomial σ R}
+    (hbox : ∀ m ∈ p.support, ∀ v ∈ m.support, X v ∈ I ∧ 1 - X v ∈ I) :
+    ∃ M : R, 0 ≤ M ∧ C M - p ∈ cone I E p.totalDegree := by
+  refine exists_nonneg_const_sub_mem_cone_of_monomial_two_sided fun m hm => ?_
+  obtain ⟨hpos, hneg⟩ := box_monomial_mem_cone (E := E) (hbox m hm)
+  have hdeg : m.degree ≤ p.totalDegree := le_totalDegree hm
+  exact ⟨1,
+    by simpa only [map_one] using add_mem_cone one_mem_cone (cone_mono le_rfl le_rfl hdeg hpos),
+    by simpa only [map_one] using cone_mono le_rfl le_rfl hdeg hneg⟩
+
 end Cone
 
 /-- A **pseudo-expectation of degree `d`** for the constraints `f ≥ 0`, `f ∈ I`, and `g = 0`,

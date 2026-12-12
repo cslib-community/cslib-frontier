@@ -279,7 +279,7 @@ theorem isCostBounded_affineProximityRandomCheck {k : ℕ}
         checkLabeling checkQuotient)
       (max rLabel (max rQuotient l) * coinPrice 1 + (qLabel + qQuotient + k + 3) * queryPrice) :=
   ProbOracleComp.isCostBounded_sampleList_bind_liftRight (max rLabel (max rQuotient l))
-    (fun tape => isQueryBounded_affineProximityOracleCheck constraint scale offset H
+    (fun tape _ => isQueryBounded_affineProximityOracleCheck constraint scale offset H
       (point ∘ List.take l) (checkLabeling ∘ List.take rLabel) (checkQuotient ∘ List.take rQuotient)
       tape (hlabel (tape.take rLabel)) (hquotient (tape.take rQuotient))) coinPrice queryPrice
 

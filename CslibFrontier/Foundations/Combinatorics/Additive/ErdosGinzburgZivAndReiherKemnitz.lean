@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
 
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Group.ForwardDiff
@@ -277,25 +278,6 @@ private theorem zmod_prod_sum_biUnion_eq_zero {p m' n' : ℕ} (hp1 : 1 ≤ p) (h
     rw [Prod.snd_sum, Prod.snd_zero] at h0
     exact dvd_sum_val_of_castHom_eq_zero hp1 hn'1 I (fun i => (s i).snd) h0
 
-/-- Cardinality of the interval `{i : Fin N | lo ≤ i.val ∧ i.val < hi}` whenever `hi ≤ N`. -/
-private theorem card_fin_filter_Ico {N lo hi : ℕ} (h : hi ≤ N) :
-    #(univ.filter fun i : Fin N => lo ≤ i.val ∧ i.val < hi) = hi - lo := by
-  have hbij : #(univ.filter fun i : Fin N => lo ≤ i.val ∧ i.val < hi) =
-      Fintype.card (Fin (hi - lo)) :=
-    card_bij
-      (fun i hi' => (⟨i.val - lo, by have := (mem_filter.mp hi').right; omega⟩ : Fin (hi - lo)))
-      (fun _ _ => mem_univ _)
-      (fun i₁ h1 i₂ h2 heq => by
-        have hv : i₁.val - lo = i₂.val - lo := congrArg (Fin.val (n := hi - lo)) heq
-        have h1' := (mem_filter.mp h1).right
-        have h2' := (mem_filter.mp h2).right
-        exact Fin.ext (by omega))
-      (fun j _ => ⟨⟨lo + j.val, by have := j.isLt; omega⟩,
-        mem_filter.mpr ⟨mem_univ _, show lo ≤ lo + j.val ∧ lo + j.val < hi by
-          have := j.isLt; omega⟩,
-        Fin.ext (Nat.add_sub_cancel_left lo j.val)⟩)
-  rw [hbij, Fintype.card_fin]
-
 /-- Two fibers of size `n - 1` with unit difference in a set of size `2 * n - 2` cover it. -/
 private theorem cover_of_two_fibers {n : ℕ} (hn : 2 ≤ n) {α : Type*}
     {S : Finset α} (hS : #S = 2 * n - 2) {f : α → ZMod n} {a b : ZMod n}
@@ -370,7 +352,7 @@ private theorem card_filter_val_lt_le {N k : ℕ} (hk : k ≤ N) (I : Finset (Fi
 
 private theorem card_filter_val_Ico_le {N lo hi : ℕ} (hhi : hi ≤ N) (I : Finset (Fin N)) :
     #(I.filter fun i => lo ≤ i.val ∧ i.val < hi) ≤ hi - lo :=
-  (card_le_card (filter_subset_filter _ (subset_univ I))).trans_eq (card_fin_filter_Ico hhi)
+  (card_le_card (filter_subset_filter _ (subset_univ I))).trans_eq (Fin.card_filter_val_Ico hhi)
 
 private theorem card_filter_val_ge_le {N k : ℕ} (hk : k ≤ N) (I : Finset (Fin N)) :
     #(I.filter fun i => k ≤ i.val) ≤ N - k := by

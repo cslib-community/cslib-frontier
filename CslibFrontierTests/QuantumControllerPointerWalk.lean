@@ -62,8 +62,8 @@ theorem run_service (H : (Fin 2 → Bool) → Fin 1 → Bool) (next : Bool → B
 private theorem instruction_phase (H : (Fin 2 → Bool) → Fin 1 → Bool)
     (parity address : Bool) :
     (((phaseDevice parity).instruction H
-      (.gate (false, ⟨false, if address then 1 else 2, []⟩))).instruction H .query).instruction H
-        (.gate (false, ⟨false, if address then 1 else 2, []⟩)) =
+      (.gate ⟨false, ⟨false, if address then 1 else 2, []⟩⟩)).instruction H .query).instruction H
+        (.gate ⟨false, ⟨false, if address then 1 else 2, []⟩⟩) =
       phaseDevice (parity ^^ H ![false, address] 0 ^^ H ![true, address] 0) := by
   unfold phaseDevice
   rw [pureDevice_instruction H _ _ (decode_flip H address),
@@ -118,7 +118,7 @@ theorem run_walk (H : (Fin 2 → Bool) → Fin 1 → Bool) (next : Bool → Bool
   run_iterate H next count false parity
 
 private theorem instruction_readout (H : (Fin 2 → Bool) → Fin 1 → Bool) (parity : Bool) :
-    (phaseDevice parity).instruction H (.gate (false, ⟨true, 0, []⟩)) = readoutDevice parity := by
+    (phaseDevice parity).instruction H (.gate ⟨false, ⟨true, 0, []⟩⟩) = readoutDevice parity := by
   unfold phaseDevice readoutDevice
   rw [pureDevice_instruction H _ hMemory (by rfl)]
   simp only [readout_state]

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Randomized
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Computability.Communication.GapHamming.GapOrth
+import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.LinarithCast

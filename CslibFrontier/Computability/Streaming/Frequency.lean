@@ -16,7 +16,6 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.List.Nodup
 import Mathlib.Data.List.ProdSigma
-import Mathlib.Tactic.Push
 
 /-!
 # Frequency statistics of streams

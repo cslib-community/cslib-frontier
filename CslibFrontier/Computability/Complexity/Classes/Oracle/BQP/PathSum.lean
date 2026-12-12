@@ -62,9 +62,9 @@ open Finset Matrix Turing.MultiTapeTM
 /-! ### Real simulation of oracle circuits -/
 
 /-- Interpret `Option GateCode` as an `OracleGateCode`: `some g` is the real elementary gate
-`(false, g)` and `none` is `.query`. -/
+`⟨false, g⟩` and `none` is `.query`. -/
 @[expose] def realInstToOracleGate : Option GateCode → OracleGateCode
-  | some g => .gate (false, g)
+  | some g => .gate ⟨false, g⟩
   | none => .query
 
 /-- Realify an `OracleCircuit` on `m` qubits using encoding qubit `r = m`: each phase gate becomes

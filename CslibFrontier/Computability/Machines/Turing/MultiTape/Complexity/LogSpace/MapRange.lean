@@ -340,10 +340,6 @@ theorem computableInLogSpace_mapRangeBool {α : Type} {encA : α ↪ List Bool}
     (fun a => by
       rw [(hspec a).1 (count a) le_rfl]
       simp [srMachine, srStageState])
-    (fun a u hu => by
-      obtain ⟨i, hi, t, ht, rfl⟩ := (hspec a).2.1 u hu
-      rw [(hspec a).2.2 i hi t ht]
-      exact Bool.eq_false_iff.mpr (srMachine_halted_false d (encA a) hi t))
     (fun a => (srMachine_output_eq d (encA a) (count a) (fun i => f (i, a)) (τ a)
       (hrun_f a) (hhalt_f a) (hout_f a) (hspec a).2.2).symm)
     (fun _ => le_rfl)

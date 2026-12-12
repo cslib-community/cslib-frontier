@@ -97,8 +97,10 @@ below are presented as self-contained formalizations in this library's exact mod
 
 * `Cslib.Circuits.Boolean.WeightedThreshold.rank_communicationMatrix_symLitGate_le`,
   `Cslib.Circuits.Boolean.WeightedThreshold.rank_communicationMatrix_symLitGate_le_of_injective`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.signRank_le_one_add_mul_thrOfSym`: communication-matrix
-  rank and sign-rank bounds for symmetric literal gates and `THR_∞ ∘ SYM`.
+  `Cslib.Circuits.Boolean.WeightedThreshold.signRank_le_one_add_mul_thrOfSym`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.signRank_le_one_add_mul_thrOfPolyThr`:
+  communication-matrix rank and sign-rank bounds for symmetric literal gates, `THR_∞ ∘ SYM`, and
+  `THR_∞ ∘ THR_W`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.two_pow_le_thrOfSym_dotProduct_sq`,
   `Cslib.Circuits.Boolean.WeightedThreshold.two_pow_half_le_thrOfSym_dotProduct_of_injective_lit`,
   `Cslib.Circuits.Boolean.WeightedThreshold.two_pow_half_le_thrOfPolyThr_dotProduct`:
@@ -508,6 +510,18 @@ theorem signRank_le_one_add_mul_thrOfSym {m₁ m₂ : ℕ} (C : ThrOfSymGate (m�
     omega
   exact (sum_le_sum fun j _ => hrank j).trans_eq
     (by simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul])
+
+/-- **Generic sign-rank upper bound for `THR_∞ ∘ THR_W`**: for any bipartite split `m₁ + m₂`,
+every `C : ThrOfPolyThrGate (m₁ + m₂)` has sign-rank at most
+`1 + C.gateCount * (C.maxBottomWeightL1 / 2 + 1)`. -/
+theorem signRank_le_one_add_mul_thrOfPolyThr {m₁ m₂ : ℕ} (C : ThrOfPolyThrGate (m₁ + m₂)) :
+    Communication.signRank (fun (x : BitString m₁) (y : BitString m₂) =>
+        C.eval (Fin.append x y)) ≤
+      1 + C.gateCount * (C.maxBottomWeightL1 / 2 + 1) := by
+  have heq : (fun (x : BitString m₁) (y : BitString m₂) => C.eval (Fin.append x y)) =
+      fun x y => (toThrOfSymGate C).eval (Fin.append x y) :=
+    funext fun x => funext fun y => (eval_toThrOfSymGate C (Fin.append x y)).symm
+  exact heq ▸ signRank_le_one_add_mul_thrOfSym (toThrOfSymGate C)
 
 /-! ### 3. Sign-rank exponential lower bounds on `IP₂` -/
 

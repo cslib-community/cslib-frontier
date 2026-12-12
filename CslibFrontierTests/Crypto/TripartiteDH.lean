@@ -7,14 +7,11 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiffieHellman.Static
 import CslibFrontier.Crypto.Computational.Pairing.SOK
 import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE
-import CslibFrontier.Crypto.Protocols.Signcryption
 import CslibFrontier.Crypto.Protocols.Signcryption.Security
 import CslibFrontier.Crypto.Protocols.TripartiteDH
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
@@ -22,7 +19,6 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontierTests.Crypto.BLSSignature
 import CslibFrontierTests.Crypto.PrimeFieldGroups
-import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Pairing, Diffie-Hellman, IBE, and signcryption tests
@@ -463,6 +459,26 @@ example :
   refine ⟨hAeq, ?_⟩
   rw [hAeq]
   norm_num
+
+/-- External `module` clients can unfold all three explicit static-DH / ElGamal key-recovery
+reductions in `DiffieHellman/Static.lean` by definitional equality. -/
+example {G : Type} [AddCommGroup G] {q : ℕ} (g : G) (A : G → ProbComp (ZMod q))
+    (S : SDHAdversary G q) (B : ElGamalKeyRecoveryAdversary G q) (u : G) :
+    (dlToSDH g A =
+        (do
+          let v ← ProbOracleComp.query (spec := SDHSpec G) g
+          ProbOracleComp.sample (A v))) ∧
+      (sdhToElGamalKeyRecovery S u =
+        ProbOracleComp.simulate (fun v => ProbOracleComp.query (-v, 0)) S) ∧
+      (elGamalKeyRecoveryToSDH g B =
+        (do
+          let v ← ProbOracleComp.query (spec := SDHSpec G) g
+          ProbOracleComp.simulate
+            (fun ct : G × G => do
+              let w ← ProbOracleComp.query (spec := SDHSpec G) ct.1
+              return ct.2 - w)
+            (B v))) :=
+  ⟨rfl, rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.StaticDH
 

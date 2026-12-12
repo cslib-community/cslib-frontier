@@ -14,7 +14,6 @@ public import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Foundations.Data.BitString.BitVec
 import CslibFrontier.Foundations.NumberTheory.PrimeCounting
-import Mathlib.Data.Nat.ModEq
 import Mathlib.Data.Nat.Size
 import Mathlib.Data.ZMod.Units
 import Mathlib.FieldTheory.Finite.Basic
@@ -36,13 +35,15 @@ threshold circuits (over `Threshold.signature`, matching both `TC0` and `TC0Wire
    reconstruction via `iteratedAddCircuit`, and constant-depth quotient subtraction
    [BeameCookHoover1986; ReifTate1992].
 3. **Fixed-modulus Barrett reduction (`modConstCircuit`, `exists_modConst_circuit`)**:
-   computing `P % M` for a `B`-bit input `P` and fixed modulus `M ≥ 1` in fixed depth `≤ 48` and
+   computing `P % M` for a `B`-bit input `P` and fixed modulus `M : ℕ` (vacuously on
+   `Fin (Nat.size 0)` when `M = 0`) in fixed depth `≤ 48` and
    `poly(B, Nat.size M)` gates and wires using the precomputed reciprocal
    `I = ⌈2 ^ B / M⌉` [BeameCookHoover1986; ReifTate1992].
 4. **Fixed-modulus subset products (`modSubsetProdCircuit`, `exists_modSubsetProd_circuit`)**:
-   computing `x ↦ (α₀ * ∏_{i, x i} α_i) % M` in fixed constant depth `≤ 97` and
-   `poly(n, Nat.size M)` gates and wires, the exact arithmetic core of the Naor–Reingold
-   pseudorandom function in `TC⁰` [NaorReingold2004].
+   computing `x ↦ (α₀ * ∏_{i, x i} α_i) % M` for any modulus `M : ℕ` (vacuously on
+   `Fin (Nat.size 0)` when `M = 0`) in fixed constant depth `≤ 97` and `poly(n, Nat.size M)`
+   gates and wires, the exact arithmetic core of the Naor–Reingold pseudorandom function in
+   `TC⁰` [NaorReingold2004].
 5. **Iterated multiplication language (`iteratedMulLanguage`, `iteratedMulLanguage_mem_TC0Wires`,
    `iteratedMulLanguage_mem_TC0`)**: deciding the `i`-th bit of the product of `k` `k`-bit integers
    belongs to `TC0Wires` and `TC0`.
@@ -1558,25 +1559,21 @@ theorem exists_iteratedAdd_circuit (m w outW : ℕ) :
 @[expose] def iteratedMulVal (m w : ℕ) (x : BitString (m * w)) : ℕ :=
   ∏ a : Fin m, (BitString.equivFin w (BitString.block x a) : ℕ)
 
-/-- Explicit upper bound on the `s`-th prime from `Nat.le_card_primesLE_mul_log`. -/
-private def crtPrimeBound (s : ℕ) : ℕ :=
-  (s + 1) * (2 * Nat.log 2 (s + 1) + 4)
-
-private theorem crtPrimeBound_le (s : ℕ) : crtPrimeBound s ≤ 6 * (s + 1) ^ 2 := by
-  dsimp only [crtPrimeBound]
+private theorem crtPrimeBound_le (s : ℕ) : Nat.chebyshevPrimeBound s ≤ 6 * (s + 1) ^ 2 := by
+  dsimp only [Nat.chebyshevPrimeBound]
   have hlog : Nat.log 2 (s + 1) ≤ s + 1 := Nat.log_le_self 2 (s + 1)
   nlinarith
 
-private theorem crtPrimeBound_pos (s : ℕ) : 0 < crtPrimeBound s := by
-  dsimp only [crtPrimeBound]; positivity
+private theorem crtPrimeBound_pos (s : ℕ) : 0 < Nat.chebyshevPrimeBound s := by
+  dsimp only [Nat.chebyshevPrimeBound]; positivity
 
-/-- The `ν`-th small prime (`ν < s`) chosen from `Nat.primesLE (crtPrimeBound s)`. -/
+/-- The `ν`-th small prime (`ν < s`) chosen from `Nat.primesLE (Nat.chebyshevPrimeBound s)`. -/
 private noncomputable def crtPrime (s : ℕ) (ν : Fin s) : ℕ :=
-  ((Nat.primesLE (crtPrimeBound s)).orderEmbOfFin rfl)
+  ((Nat.primesLE (Nat.chebyshevPrimeBound s)).orderEmbOfFin rfl)
     ⟨ν.val, lt_of_lt_of_le ν.isLt (Nat.le_card_primesLE_mul_log s)⟩
 
 private theorem crtPrime_mem (s : ℕ) (ν : Fin s) :
-    crtPrime s ν ∈ Nat.primesLE (crtPrimeBound s) :=
+    crtPrime s ν ∈ Nat.primesLE (Nat.chebyshevPrimeBound s) :=
   Finset.orderEmbOfFin_mem _ rfl _
 
 private theorem crtPrime_prime (s : ℕ) (ν : Fin s) : (crtPrime s ν).Prime := by
@@ -1584,14 +1581,14 @@ private theorem crtPrime_prime (s : ℕ) (ν : Fin s) : (crtPrime s ν).Prime :=
   rw [Nat.primesLE_eq_filter_Icc_one, mem_filter] at h
   exact h.2
 
-private theorem crtPrime_le (s : ℕ) (ν : Fin s) : crtPrime s ν ≤ crtPrimeBound s := by
+private theorem crtPrime_le (s : ℕ) (ν : Fin s) : crtPrime s ν ≤ Nat.chebyshevPrimeBound s := by
   have h := crtPrime_mem s ν
   rw [Nat.primesLE_eq_filter_Icc_one, mem_filter, mem_Icc] at h
   exact h.1.2
 
 private theorem crtPrime_injective (s : ℕ) : Function.Injective (crtPrime s) := by
   intro ν₁ ν₂ h
-  have hinj := ((Nat.primesLE (crtPrimeBound s)).orderEmbOfFin rfl).injective h
+  have hinj := ((Nat.primesLE (Nat.chebyshevPrimeBound s)).orderEmbOfFin rfl).injective h
   exact Fin.ext (Fin.mk.inj hinj)
 
 private theorem crtPrime_coprime (s : ℕ) {ν μ : Fin s} (h : ν ≠ μ) :
@@ -1624,15 +1621,15 @@ private theorem iteratedMulVal_lt_crtMod (m w : ℕ) (x : BitString (m * w)) :
   exact lt_of_le_of_lt hprod (hlt.trans_le (two_pow_le_crtMod (m * w + 1)))
 
 private theorem size_crtMod_le {s : ℕ} (hs : 1 ≤ s) :
-    Nat.size (crtMod s) ≤ s * crtPrimeBound s := by
+    Nat.size (crtMod s) ≤ s * Nat.chebyshevPrimeBound s := by
   rw [Nat.size_le]
-  have h1 : crtMod s ≤ crtPrimeBound s ^ s := by
+  have h1 : crtMod s ≤ Nat.chebyshevPrimeBound s ^ s := by
     calc crtMod s = ∏ ν : Fin s, crtPrime s ν := rfl
-      _ ≤ ∏ _ν : Fin s, crtPrimeBound s := Finset.prod_le_prod fun ν _ => crtPrime_le s ν
-      _ = crtPrimeBound s ^ s := by rw [prod_const, card_univ, Fintype.card_fin]
-  have h2 : crtPrimeBound s ^ s < (2 ^ crtPrimeBound s) ^ s :=
+      _ ≤ ∏ _ν : Fin s, Nat.chebyshevPrimeBound s := Finset.prod_le_prod fun ν _ => crtPrime_le s ν
+      _ = Nat.chebyshevPrimeBound s ^ s := by rw [prod_const, card_univ, Fintype.card_fin]
+  have h2 : Nat.chebyshevPrimeBound s ^ s < (2 ^ Nat.chebyshevPrimeBound s) ^ s :=
     Nat.pow_lt_pow_left Nat.lt_two_pow_self (by omega)
-  have h3 : crtMod s < (2 ^ crtPrimeBound s) ^ s := lt_of_le_of_lt h1 h2
+  have h3 : crtMod s < (2 ^ Nat.chebyshevPrimeBound s) ^ s := lt_of_le_of_lt h1 h2
   rwa [← pow_mul, Nat.mul_comm] at h3
 
 /-- Generator of `(ZMod p)ˣ` for a prime `p`. -/
@@ -1775,12 +1772,12 @@ private noncomputable def mulModWeight (m w s : ℕ) (ν : Fin s) (a : Fin m) : 
     if pair.1 = a then 2 ^ pair.2.val % crtPrime s ν else 0
 
 private theorem sum_mulModWeight_le (m w s : ℕ) (ν : Fin s) (a : Fin m) :
-    ∑ p : Fin (m * w), mulModWeight m w s ν a p ≤ w * crtPrimeBound s := by
+    ∑ p : Fin (m * w), mulModWeight m w s ν a p ≤ w * Nat.chebyshevPrimeBound s := by
   rw [← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type]
   simp only [mulModWeight, Equiv.symm_apply_apply]
   rw [Finset.sum_eq_single a]
   · simp only [↓reduceIte]
-    refine (sum_le_sum (g := fun _ => crtPrimeBound s) fun j _ =>
+    refine (sum_le_sum (g := fun _ => Nat.chebyshevPrimeBound s) fun j _ =>
       (Nat.mod_lt _ (crtPrime_prime s ν).pos).le.trans (crtPrime_le s ν)).trans_eq ?_
     rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
   · intro a' _ hne; simp [hne]
@@ -1804,21 +1801,21 @@ private theorem weightedSum_mulModWeight_mod (m w s : ℕ) (ν : Fin s) (a : Fin
   · intro a' _ hne; simp [hne]
   · intro h; exact absurd (mem_univ a) h
 
-/-- Uniform discrete-log bit width `dW = Nat.size (crtPrimeBound s)`. -/
-private def crtDlogBits (s : ℕ) : ℕ := Nat.size (crtPrimeBound s)
+/-- Uniform discrete-log bit width `dW = Nat.size (Nat.chebyshevPrimeBound s)`. -/
+private def crtDlogBits (s : ℕ) : ℕ := Nat.size (Nat.chebyshevPrimeBound s)
 
 private theorem two_pow_crtDlogBits_le (s : ℕ) :
-    2 ^ crtDlogBits s ≤ 2 * crtPrimeBound s := by
+    2 ^ crtDlogBits s ≤ 2 * Nat.chebyshevPrimeBound s := by
   have hpos := crtPrimeBound_pos s
   dsimp only [crtDlogBits]
-  have hne : Nat.size (crtPrimeBound s) ≠ 0 := by
+  have hne : Nat.size (Nat.chebyshevPrimeBound s) ≠ 0 := by
     intro h0
     have := Nat.size_eq_zero.1 h0
     omega
   obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero hne
   rw [hk, pow_succ']
-  have hle : 2 ^ k ≤ crtPrimeBound s := by
-    have hlt := Nat.size_le.1 (show Nat.size (crtPrimeBound s) ≤ k + 1 by omega)
+  have hle : 2 ^ k ≤ Nat.chebyshevPrimeBound s := by
+    have hlt := Nat.size_le.1 (show Nat.size (Nat.chebyshevPrimeBound s) ≤ k + 1 by omega)
     by_contra hgt
     push Not at hgt
     have := Nat.size_le.2 hgt
@@ -1852,7 +1849,7 @@ private noncomputable def mulDlogWeight (m w : ℕ) (ν : Fin (m * w + 1)) :
       if p.1 = ν then 2 ^ q.2.val else 0
 
 private theorem sum_mulDlogWeight_le (m w : ℕ) (ν : Fin (m * w + 1)) :
-    ∑ idx, mulDlogWeight m w ν idx ≤ 2 * m * crtPrimeBound (m * w + 1) := by
+    ∑ idx, mulDlogWeight m w ν idx ≤ 2 * m * Nat.chebyshevPrimeBound (m * w + 1) := by
   rw [← Equiv.sum_comp finSumFinEquiv, Fintype.sum_sum_type]
   have hL : ∑ i : Fin ((m * w + 1) * m), mulDlogWeight m w ν (finSumFinEquiv (.inl i)) = 0 := by
     refine sum_eq_zero fun i _ => ?_
@@ -1863,11 +1860,12 @@ private theorem sum_mulDlogWeight_le (m w : ℕ) (ν : Fin (m * w + 1)) :
   · simp only [↓reduceIte]
     rw [← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type]
     have hrow : ∀ a : Fin m,
-        ∑ k : Fin (crtDlogBits (m * w + 1)), 2 ^ k.val ≤ 2 * crtPrimeBound (m * w + 1) :=
+        ∑ k : Fin (crtDlogBits (m * w + 1)), 2 ^ k.val ≤ 2 * Nat.chebyshevPrimeBound (m * w + 1) :=
       fun _ => by
         rw [Fin.sum_univ_eq_sum_range (fun k => 2 ^ k), sum_range_two_pow]
         exact (Nat.sub_le _ 1).trans (two_pow_crtDlogBits_le (m * w + 1))
-    refine (sum_le_sum (g := fun _ => 2 * crtPrimeBound (m * w + 1)) fun a _ => ?_).trans_eq
+    refine (sum_le_sum (g := fun _ => 2 * Nat.chebyshevPrimeBound (m * w + 1)) fun a _ =>
+        ?_).trans_eq
       (by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]; ring)
     simpa only [Equiv.symm_apply_apply] using hrow a
   · intro ν' _ hne; simp [hne]
@@ -1875,7 +1873,7 @@ private theorem sum_mulDlogWeight_le (m w : ℕ) (ν : Fin (m * w + 1)) :
 
 /-- Single output bit `(ν, c)` of Stage 2 of `iteratedMulCircuit`. -/
 private noncomputable def mulStage2Bit (m w : ℕ) (ν : Fin (m * w + 1))
-    (c : Fin (crtPrimeBound (m * w + 1))) :
+    (c : Fin (Nat.chebyshevPrimeBound (m * w + 1))) :
     Circuit signature
       ((m * w + 1) * m + (m * w + 1) * (m * crtDlogBits (m * w + 1))) 1 :=
   let s := m * w + 1
@@ -1892,22 +1890,22 @@ private noncomputable def mulStage2Bit (m w : ℕ) (ν : Fin (m * w + 1))
     constGate _ false
 
 /-- Stage 2 of `iteratedMulCircuit`: compute one-hot residue indicators `oneHot_{ν, c}`
-(`c < crtPrimeBound s`) in depth `≤ 5`. -/
+(`c < Nat.chebyshevPrimeBound s`) in depth `≤ 5`. -/
 private noncomputable def mulStage2 (m w : ℕ) :
     Circuit signature
       ((m * w + 1) * m + (m * w + 1) * (m * crtDlogBits (m * w + 1)))
-      ((m * w + 1) * crtPrimeBound (m * w + 1)) :=
-  Circuit.pi fun idx : Fin ((m * w + 1) * crtPrimeBound (m * w + 1)) =>
+      ((m * w + 1) * Nat.chebyshevPrimeBound (m * w + 1)) :=
+  Circuit.pi fun idx : Fin ((m * w + 1) * Nat.chebyshevPrimeBound (m * w + 1)) =>
     mulStage2Bit m w (finProdFinEquiv.symm idx).1 (finProdFinEquiv.symm idx).2
 
 /-- Stage 3 of `iteratedMulCircuit`: emit the `s` CRT summands `(y_ν * M_ν) % R` in `W_R` bits
 each, in depth `≤ 2`. -/
 private noncomputable def mulStage3 (m w : ℕ) :
     Circuit signature
-      ((m * w + 1) * crtPrimeBound (m * w + 1))
+      ((m * w + 1) * Nat.chebyshevPrimeBound (m * w + 1))
       ((m * w + 1) * Nat.size (crtMod (m * w + 1))) :=
   let s := m * w + 1
-  let Pmax := crtPrimeBound s
+  let Pmax := Nat.chebyshevPrimeBound s
   let R := crtMod s
   let WR := Nat.size R
   Circuit.pi fun idx : Fin (s * WR) =>
@@ -1986,7 +1984,7 @@ private theorem prime_dvd_finset_prod_iff {ι : Type*} {p : ℕ} (hp : p.Prime)
     simp
 
 private theorem eval_mulStage1_stage2 (m w : ℕ) (x : BitString (m * w))
-    (ν : Fin (m * w + 1)) (c : Fin (crtPrimeBound (m * w + 1))) :
+    (ν : Fin (m * w + 1)) (c : Fin (Nat.chebyshevPrimeBound (m * w + 1))) :
     ((mulStage2 m w).comp (mulStage1 m w)).eval interpretation x (finProdFinEquiv (ν, c)) =
       decide (iteratedMulVal m w x % crtPrime (m * w + 1) ν = c.val) := by
   let u : Fin m → ℕ := fun a => (BitString.equivFin w (BitString.block x a) : ℕ)
@@ -2030,7 +2028,7 @@ private theorem eval_mulStage1_stage2 (m w : ℕ) (x : BitString (m * w))
       have hlt : primeDlog (crtPrime (m * w + 1) ν) (crtPrime_prime (m * w + 1) ν) (u a) <
           2 ^ crtDlogBits (m * w + 1) :=
         ((primeDlog_lt _ _ _).trans_le (crtPrime_le _ ν)).trans
-          (Nat.lt_size_self (crtPrimeBound (m * w + 1)))
+          (Nat.lt_size_self (Nat.chebyshevPrimeBound (m * w + 1)))
       have hbit := BitString.val_equivFin_eq_sum
         ((BitString.equivFin (crtDlogBits (m * w + 1))).symm ⟨_, hlt⟩)
       simp only [Equiv.apply_symm_apply, BitString.equivFin_symm_apply] at hbit
@@ -2113,7 +2111,8 @@ private theorem eval_mulStage3_stage4 (m w : ℕ) (x : BitString (m * w)) :
       · rw [eval_constGate] at hc
         cases hc
     · intro hbit
-      have hclt : iteratedMulVal m w x % crtPrime (m * w + 1) ν < crtPrimeBound (m * w + 1) :=
+      have hclt : iteratedMulVal m w x % crtPrime (m * w + 1) ν <
+          Nat.chebyshevPrimeBound (m * w + 1) :=
         (Nat.mod_lt _ (crtPrime_prime (m * w + 1) ν).pos).trans_le (crtPrime_le _ ν)
       refine ⟨⟨_, hclt⟩, ?_⟩
       rw [ite_eq_left hbit, eval_bitWire, show y2 (finProdFinEquiv (ν, _)) = _ from
@@ -2284,8 +2283,9 @@ private theorem crtSumBits_le (s : ℕ) (hs : 1 ≤ s) :
   have h1 := size_crtMod_le hs
   have h2 := crtPrimeBound_le s
   have h3 : Nat.log 2 s ≤ s := Nat.log_le_self 2 s
-  have h4 : s * crtPrimeBound s ≤ 6 * (s + 1) ^ 3 := by
-    calc s * crtPrimeBound s ≤ (s + 1) * (6 * (s + 1) ^ 2) := Nat.mul_le_mul (Nat.le_succ s) h2
+  have h4 : s * Nat.chebyshevPrimeBound s ≤ 6 * (s + 1) ^ 3 := by
+    calc s * Nat.chebyshevPrimeBound s ≤ (s + 1) * (6 * (s + 1) ^ 2) :=
+          Nat.mul_le_mul (Nat.le_succ s) h2
       _ = 6 * (s + 1) ^ 3 := by ring
   have hs1 : 1 ≤ (s + 1) ^ 3 := Nat.one_le_pow 3 (s + 1) (Nat.succ_pos s)
   have hs2 : s + 1 ≤ (s + 1) ^ 3 := by
@@ -2294,7 +2294,7 @@ private theorem crtSumBits_le (s : ℕ) (hs : 1 ≤ s) :
   omega
 
 private theorem crtDlogBits_le (s : ℕ) : crtDlogBits s ≤ 6 * (s + 1) ^ 2 := by
-  have h1 : Nat.size (crtPrimeBound s) ≤ crtPrimeBound s :=
+  have h1 : Nat.size (Nat.chebyshevPrimeBound s) ≤ Nat.chebyshevPrimeBound s :=
     Nat.size_le.2 Nat.lt_two_pow_self
   exact h1.trans (crtPrimeBound_le s)
 
@@ -2310,7 +2310,7 @@ private theorem mulUnitBudget_ge (m w a b c : ℕ) (ha : a ≤ 4) (hb : b ≤ 4)
 
 private theorem size_crtMod_le_cube (s : ℕ) (hs : 1 ≤ s) :
     Nat.size (crtMod s) ≤ 6 * (s + 1) ^ 3 :=
-  calc Nat.size (crtMod s) ≤ s * crtPrimeBound s := size_crtMod_le hs
+  calc Nat.size (crtMod s) ≤ s * Nat.chebyshevPrimeBound s := size_crtMod_le hs
     _ ≤ (s + 1) * (6 * (s + 1) ^ 2) := Nat.mul_le_mul (Nat.le_succ _) (crtPrimeBound_le s)
     _ = 6 * (s + 1) ^ 3 := by ring
 
@@ -2384,7 +2384,7 @@ private theorem mulStage1_bounds (m w : ℕ) :
 private theorem mulStage2_bounds (m w : ℕ) :
     (mulStage2 m w).size ≤ 20000 * mulUnitBudget m w ∧
     (mulStage2 m w).totalFanIn ≤ 20000 * mulUnitBudget m w := by
-  have hcount : (m * w + 1) * crtPrimeBound (m * w + 1) ≤ 6 * ((m * w + 1) + 1) ^ 3 :=
+  have hcount : (m * w + 1) * Nat.chebyshevPrimeBound (m * w + 1) ≤ 6 * ((m * w + 1) + 1) ^ 3 :=
     (Nat.mul_le_mul (Nat.le_add_right _ 1) (crtPrimeBound_le _)).trans_eq (by ring)
   have hM2 (ν : Fin (m * w + 1)) :
       ∑ idx, mulDlogWeight m w ν idx ≤ 12 * (m + 1) * ((m * w + 1) + 1) ^ 2 :=
@@ -2395,7 +2395,7 @@ private theorem mulStage2_bounds (m w : ℕ) :
     Nat.mul_pos (Nat.succ_pos m) (pow_pos (Nat.succ_pos _) 2)
   refine ⟨?_, ?_⟩
   · unfold mulStage2; rw [Circuit.size_pi]
-    have hper : ∀ idx : Fin ((m * w + 1) * crtPrimeBound (m * w + 1)),
+    have hper : ∀ idx : Fin ((m * w + 1) * Nat.chebyshevPrimeBound (m * w + 1)),
         (mulStage2Bit m w (finProdFinEquiv.symm idx).1 (finProdFinEquiv.symm idx).2).size ≤
           60 * (m + 1) * ((m * w + 1) + 1) ^ 2 := fun idx => by
       dsimp only [mulStage2Bit]
@@ -2416,7 +2416,8 @@ private theorem mulStage2_bounds (m w : ℕ) :
         have := hM2 (finProdFinEquiv.symm idx).1
         nlinarith
       · rw [size_constGate]; nlinarith
-    calc _ ≤ ((m * w + 1) * crtPrimeBound (m * w + 1)) * (60 * (m + 1) * ((m * w + 1) + 1) ^ 2) :=
+    calc _ ≤ ((m * w + 1) * Nat.chebyshevPrimeBound (m * w + 1)) *
+          (60 * (m + 1) * ((m * w + 1) + 1) ^ 2) :=
           sum_fin_le hper
       _ ≤ (6 * ((m * w + 1) + 1) ^ 3) * (60 * (m + 1) * ((m * w + 1) + 1) ^ 2) :=
           Nat.mul_le_mul_right _ hcount
@@ -2425,7 +2426,7 @@ private theorem mulStage2_bounds (m w : ℕ) :
           Nat.mul_le_mul (by decide)
             (mulUnitBudget_ge m w 1 0 5 (by decide) (by decide) (by decide))
   · unfold mulStage2; rw [Circuit.totalFanIn_pi]
-    have hper : ∀ idx : Fin ((m * w + 1) * crtPrimeBound (m * w + 1)),
+    have hper : ∀ idx : Fin ((m * w + 1) * Nat.chebyshevPrimeBound (m * w + 1)),
         (mulStage2Bit m w (finProdFinEquiv.symm idx).1 (finProdFinEquiv.symm idx).2).totalFanIn ≤
           2600 * (m + 1) ^ 2 * ((m * w + 1) + 1) ^ 4 := fun idx => by
       dsimp only [mulStage2Bit]
@@ -2453,7 +2454,7 @@ private theorem mulStage2_bounds (m w : ℕ) :
               have := Nat.mul_pos (show 0 < 12 by decide) hpos; linarith)).trans_eq (by ring)
         nlinarith
       · rw [totalFanIn_constGate]; exact Nat.zero_le _
-    calc _ ≤ ((m * w + 1) * crtPrimeBound (m * w + 1)) *
+    calc _ ≤ ((m * w + 1) * Nat.chebyshevPrimeBound (m * w + 1)) *
             (2600 * (m + 1) ^ 2 * ((m * w + 1) + 1) ^ 4) := sum_fin_le hper
       _ ≤ (6 * ((m * w + 1) + 1) ^ 3) * (2600 * (m + 1) ^ 2 * ((m * w + 1) + 1) ^ 4) :=
           Nat.mul_le_mul_right _ hcount
@@ -2473,9 +2474,10 @@ private theorem mulStage3_bounds (m w : ℕ) :
     Nat.pow_le_pow_right (Nat.succ_pos _) (by decide)
   refine ⟨?_, ?_⟩
   · unfold mulStage3; rw [Circuit.size_pi]
-    have h2 : crtPrimeBound (m * w + 1) + 1 ≤ 7 * ((m * w + 1) + 1) ^ 2 := by
+    have h2 : Nat.chebyshevPrimeBound (m * w + 1) + 1 ≤ 7 * ((m * w + 1) + 1) ^ 2 := by
       have : 1 ≤ ((m * w + 1) + 1) ^ 2 := Nat.one_le_pow 2 _ (Nat.succ_pos _); omega
-    calc _ ≤ ((m * w + 1) * Nat.size (crtMod (m * w + 1))) * (crtPrimeBound (m * w + 1) + 1) :=
+    calc _ ≤ ((m * w + 1) * Nat.size (crtMod (m * w + 1))) *
+          (Nat.chebyshevPrimeBound (m * w + 1) + 1) :=
           sum_fin_le fun _ => by
             rw [size_orGate]
             exact Nat.add_le_add_right ((sum_fin_le (c := 1) fun _ => by
@@ -2484,7 +2486,7 @@ private theorem mulStage3_bounds (m w : ℕ) :
       _ = 42 * ((m * w + 1) + 1) ^ 6 := by ring
       _ ≤ 100 * ((m * w + 1) + 1) ^ 10 := Nat.mul_le_mul (by decide) hpow6
   · unfold mulStage3; rw [Circuit.totalFanIn_pi]
-    calc _ ≤ ((m * w + 1) * Nat.size (crtMod (m * w + 1))) * crtPrimeBound (m * w + 1) :=
+    calc _ ≤ ((m * w + 1) * Nat.size (crtMod (m * w + 1))) * Nat.chebyshevPrimeBound (m * w + 1) :=
           sum_fin_le fun _ => by
             rw [totalFanIn_orGate, sum_eq_zero fun _ _ => by
               split_ifs <;> simp [totalFanIn_bitWire, totalFanIn_constGate], zero_add]
@@ -3061,9 +3063,10 @@ private theorem eval_modConstFeeds {B M : ℕ} (hM : 1 ≤ M) (x : BitString B) 
           ↓reduceIte, eval_constGate, f1],
       hP_word, hM_word, hnot_val, hone_word]
 
-theorem eval_modConstCircuit {B M : ℕ} (hM : 1 ≤ M) (x : BitString B) (j : Fin (Nat.size M)) :
+theorem eval_modConstCircuit {B M : ℕ} (x : BitString B) (j : Fin (Nat.size M)) :
     (modConstCircuit B M).eval interpretation x j =
       ((BitString.equivFin B x : ℕ) % M).testBit j.val := by
+  have hM : 1 ≤ M := Nat.one_le_iff_ne_zero.mpr fun h0 => Fin.elim0 (Nat.size_zero ▸ (h0 ▸ j))
   set P : ℕ := (BitString.equivFin B x : ℕ)
   have hP : P < 2 ^ B := (BitString.equivFin B x).isLt
   have ⟨_, _, hQ'M_lt, hcase_le, hcase_lt⟩ := barrett_quotient_spec hM hP
@@ -3077,15 +3080,13 @@ theorem eval_modConstCircuit {B M : ℕ} (hM : 1 ≤ M) (x : BitString B) (j : F
   obtain ⟨hS1_val, hS2_val⟩ := eval_modConstFeeds hM x
   set y2 := ((modConstStep2 B M).comp (modConstStep1 B M)).eval interpretation x
   have htb_mod : ((P % M) + 2 ^ modConstWorkBits B M).testBit j.val = (P % M).testBit j.val := by
-    have htb := Nat.testBit_mod_two_pow ((P % M) + 2 ^ modConstWorkBits B M)
-      (modConstWorkBits B M) j.val
-    rw [Nat.add_mod_right, Nat.mod_eq_of_lt hPM_ltW, decide_eq_true hjW, Bool.true_and] at htb
-    exact htb.symm
-  dsimp only [modConstCircuit]
-  rw [Circuit.eval_comp, Circuit.eval_comp]
-  change (modConstStep4 B M).eval interpretation ((modConstStep3 B M).eval interpretation y2) j = _
-  dsimp only [modConstStep4]
-  rw [Circuit.eval_pi]
+    have htb :=
+      Nat.testBit_mod_two_pow (P % M + 2 ^ modConstWorkBits B M) (modConstWorkBits B M) j.val
+    simpa [Nat.add_mod_right, Nat.mod_eq_of_lt hPM_ltW, hjW] using htb.symm
+  rw [modConstCircuit, Circuit.eval_comp, Circuit.eval_comp]
+  change (modConstStep4 B M).eval interpretation
+    ((modConstStep3 B M).eval interpretation y2) j = _
+  rw [modConstStep4, Circuit.eval_pi]
   dsimp only
   rw [eval_muxGate, eval_bitWire, eval_bitWire, eval_bitWire]
   have hs3_sel : ((modConstStep3 B M).eval interpretation y2)
@@ -3274,16 +3275,16 @@ theorem size_and_totalFanIn_modConstCircuit_le (B M : ℕ) :
     omega
 
 /-- **Fixed-modulus Barrett reduction in fixed-depth `TC⁰`** [BeameCookHoover1986; ReifTate1992]:
-for any `M ≥ 1` and bit-width `B`, computing `P % M` (in `Nat.size M` bits) from a `B`-bit input
-`P` has a threshold circuit of fixed depth `≤ 48` and gate/wire count at most
-`modConstWireBound B (Nat.size M) = poly(B, Nat.size M)`. -/
-theorem exists_modConst_circuit {B M : ℕ} (hM : 1 ≤ M) :
+for any `M : ℕ` and bit-width `B`, computing `P % M` (in `Nat.size M` bits; vacuous when
+`M = 0`, where `Nat.size 0 = 0`) from a `B`-bit input `P` has a threshold circuit of fixed depth
+`≤ 48` and gate/wire count at most `modConstWireBound B (Nat.size M) = poly(B, Nat.size M)`. -/
+theorem exists_modConst_circuit {B M : ℕ} :
     ∃ C : Circuit signature B (Nat.size M),
       (∀ x j, C.eval interpretation x j = ((BitString.equivFin B x : ℕ) % M).testBit j.val) ∧
       C.depth ≤ 48 ∧
       C.size ≤ modConstWireBound B (Nat.size M) ∧
       C.totalFanIn ≤ modConstWireBound B (Nat.size M) :=
-  ⟨modConstCircuit B M, eval_modConstCircuit hM, depth_modConstCircuit_le B M,
+  ⟨modConstCircuit B M, eval_modConstCircuit, depth_modConstCircuit_le B M,
     (size_and_totalFanIn_modConstCircuit_le B M).1,
     (size_and_totalFanIn_modConstCircuit_le B M).2⟩
 
@@ -3325,10 +3326,11 @@ noncomputable def modSubsetProdCircuit (n M : ℕ) (α₀ : ℕ) (α : Fin n →
   (n + 1) * ℓ + iteratedMulWireBound (n + 1) ℓ ((n + 1) * ℓ) +
     modConstWireBound ((n + 1) * ℓ) ℓ
 
-theorem eval_modSubsetProdCircuit {n M : ℕ} (hM : 1 ≤ M) (α₀ : ℕ) (α : Fin n → ℕ)
+theorem eval_modSubsetProdCircuit {n M : ℕ} (α₀ : ℕ) (α : Fin n → ℕ)
     (x : BitString n) (j : Fin (Nat.size M)) :
     (modSubsetProdCircuit n M α₀ α).eval interpretation x j =
       (modSubsetProdVal M α₀ α x).testBit j.val := by
+  have hM : 1 ≤ M := Nat.one_le_iff_ne_zero.mpr fun h0 => Fin.elim0 (Nat.size_zero ▸ (h0 ▸ j))
   set y1 := (subsetProdInputs n M α₀ α).eval interpretation x
   have hMlt : M < 2 ^ Nat.size M := Nat.lt_size_self M
   have hblk0 : (BitString.equivFin (Nat.size M) (BitString.block y1 0) : ℕ) = α₀ % M := by
@@ -3361,29 +3363,11 @@ theorem eval_modSubsetProdCircuit {n M : ℕ} (hM : 1 ≤ M) (α₀ : ℕ) (α :
     congr 1
     exact prod_congr rfl fun i _ => hblks i
   have hprod_lt : iteratedMulVal (n + 1) (Nat.size M) y1 < 2 ^ ((n + 1) * Nat.size M) := by
-    have h1 : iteratedMulVal (n + 1) (Nat.size M) y1 <
-        ∏ _a : Fin (n + 1), 2 ^ Nat.size M := by
-      have hne : (univ : Finset (Fin (n + 1))).Nonempty := ⟨0, mem_univ 0⟩
-      -- Every factor is strictly less than `2 ^ Nat.size M`
-      have hstep : ∀ a : Fin (n + 1),
-          (BitString.equivFin (Nat.size M) (BitString.block y1 a) : ℕ) < 2 ^ Nat.size M :=
-        fun a => (BitString.equivFin (Nat.size M) (BitString.block y1 a)).isLt
-      have hprod_lt_aux : ∀ {k : ℕ} (f : Fin (k + 1) → ℕ) (B : ℕ), (∀ a, f a < B) →
-          ∏ a : Fin (k + 1), f a < B ^ (k + 1) := by
-        intro k f B hf
-        induction k with
-        | zero => simp [hf 0]
-        | succ k ih =>
-          rw [Fin.prod_univ_succ, pow_succ']
-          have h1 := ih (fun a => f a.succ) (fun a => hf a.succ)
-          have h2 := hf 0
-          have hBpos : 0 < B := lt_of_le_of_lt (Nat.zero_le _) h2
-          rcases Nat.eq_zero_or_pos (∏ a : Fin (k + 1), f a.succ) with hz | hpos
-          · rw [hz, mul_zero]; exact mul_pos hBpos (pow_pos hBpos (k + 1))
-          · exact Nat.mul_lt_mul'' h2 h1
-      unfold iteratedMulVal
-      simpa only [prod_const, card_univ, Fintype.card_fin] using hprod_lt_aux _ _ hstep
-    simpa only [prod_const, card_univ, Fintype.card_fin, ← pow_mul, Nat.mul_comm] using h1
+    unfold iteratedMulVal
+    refine lt_of_le_of_lt (prod_le_prod fun a _ =>
+      Nat.le_sub_one_of_lt (BitString.equivFin (Nat.size M) (BitString.block y1 a)).isLt) ?_
+    simpa only [prod_const, card_univ, Fintype.card_fin, ← pow_mul, Nat.mul_comm] using
+      Nat.pow_lt_pow_left (Nat.sub_one_lt (Nat.two_pow_pos _).ne') (Nat.succ_ne_zero n)
   have hprod_mod : iteratedMulVal (n + 1) (Nat.size M) y1 % M = modSubsetProdVal M α₀ α x := by
     rw [hprod, modSubsetProdVal, Nat.mul_mod, Nat.mul_mod α₀, Nat.mod_mod]
     congr 2
@@ -3392,8 +3376,9 @@ theorem eval_modSubsetProdCircuit {n M : ℕ} (hM : 1 ≤ M) (α₀ : ℕ) (α :
     refine prod_congr rfl fun i _ => ?_
     cases x i <;> simp
   dsimp only [modSubsetProdCircuit]
-  rw [Circuit.eval_comp, Circuit.eval_comp, eval_modConstCircuit hM]
-  set y2 := (iteratedMulCircuit (n + 1) (Nat.size M) ((n + 1) * Nat.size M)).eval interpretation y1
+  rw [Circuit.eval_comp, Circuit.eval_comp, eval_modConstCircuit]
+  set y2 :=
+    (iteratedMulCircuit (n + 1) (Nat.size M) ((n + 1) * Nat.size M)).eval interpretation y1
   have hy2_val : (BitString.equivFin ((n + 1) * Nat.size M) y2 : ℕ) =
       iteratedMulVal (n + 1) (Nat.size M) y1 := by
     have heq : y2 = (BitString.equivFin ((n + 1) * Nat.size M)).symm ⟨_, hprod_lt⟩ := by
@@ -3428,16 +3413,17 @@ theorem size_and_totalFanIn_modSubsetProdCircuit_le (n M : ℕ) (α₀ : ℕ) (�
   · simp only [modSubsetProdCircuit, Circuit.totalFanIn_comp, modSubsetProdWireBound]; omega
 
 /-- **Fixed-modulus subset products in fixed-depth `TC⁰`** [NaorReingold2004]:
-`x ↦ (α₀ * ∏_{i, x i} α_i) % M` has a threshold circuit of fixed depth `≤ 97` (independent of
-`n`, `M`, `α₀`, `α`) and gate and wire counts bounded by
+for any modulus `M : ℕ`, `x ↦ (α₀ * ∏_{i, x i} α_i) % M` (in `Nat.size M` bits; vacuous on
+`Fin (Nat.size 0)` when `M = 0`, where `Nat.size 0 = 0`) has a threshold circuit of fixed depth
+`≤ 97` (independent of `n`, `M`, `α₀`, `α`) and gate and wire counts bounded by
 `modSubsetProdWireBound n (Nat.size M) = poly(n, Nat.size M)`. -/
-theorem exists_modSubsetProd_circuit {n M : ℕ} (hM : 1 ≤ M) (α₀ : ℕ) (α : Fin n → ℕ) :
+theorem exists_modSubsetProd_circuit {n M : ℕ} (α₀ : ℕ) (α : Fin n → ℕ) :
     ∃ C : Circuit signature n (Nat.size M),
       (∀ x j, C.eval interpretation x j = (modSubsetProdVal M α₀ α x).testBit j.val) ∧
       C.depth ≤ 97 ∧
       C.size ≤ modSubsetProdWireBound n (Nat.size M) ∧
       C.totalFanIn ≤ modSubsetProdWireBound n (Nat.size M) :=
-  ⟨modSubsetProdCircuit n M α₀ α, eval_modSubsetProdCircuit hM α₀ α,
+  ⟨modSubsetProdCircuit n M α₀ α, eval_modSubsetProdCircuit α₀ α,
     depth_modSubsetProdCircuit_le n M α₀ α,
     (size_and_totalFanIn_modSubsetProdCircuit_le n M α₀ α).1,
     (size_and_totalFanIn_modSubsetProdCircuit_le n M α₀ α).2⟩

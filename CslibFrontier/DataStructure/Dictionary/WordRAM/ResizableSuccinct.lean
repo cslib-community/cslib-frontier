@@ -492,19 +492,20 @@ private theorem obliviousImpl_init_exec {U V w : ℕ}
     (rDemonicExec_to_codeExecDist (Or.inr (isRandFree_initCode U V w))
       (ofRData_bounded hx₀) hex_init fun _ h => h).1
   have hdist := hdist1.mapPort (σ₂ := AddressSpace.ThreeAddressSpaceSig (.readWrite .full))
-    (fun () => ThreeAddressSpacePort.state) statePort_inj (fun () => le_rfl) initSt
+    (fun () => ThreeAddressSpacePort.state) (Function.injective_of_subsingleton _)
+    (fun () => le_rfl) initSt
   have hinit_eq : (ofRData w x₀).embedPort (fun () => .state) initSt = .init initSt :=
-    AddressSpace.Data.ext rfl (embedStore_state_eq rfl)
+    AddressSpace.Data.ext rfl (embedStore_callStore ..)
   have hpeak_eq := embedPeak_state (zeroAddressSpace w 0) (WordRAM.AddressSpace.empty w) w 8 0
   let yEmb := (ofRData w y).embedPort (fun () => .state) initSt
   refine ⟨PMF.pure ⟨LatentSeed.empty U, yEmb.addressSpaces⟩,
     ⟨PMF.pure yEmb, by rwa [hinit_eq, hpeak_eq, PMF.pure_map] at hdist, by simp⟩, fun t ht => ?_⟩
   supp_cases ht
   have hst : yEmb.addressSpaces .state = ⟨w, y.frontier, y.mem⟩ :=
-    statePort_inj.extend_apply _ initSt ()
+    (Function.injective_of_subsingleton _).extend_apply _ initSt ()
   refine ⟨by simp [latentStatePort, hst], ?_⟩
   simpa only [latentStatePort, hst, zeroRegsRData] using
-    hrep_y.withRegs (zeroRegsRData_bounded hrep_y.compacted_rep.bounded) rfl
+    hrep_y.withRegs (fun _ => fits_zero w) rfl
 
 private theorem obliviousImpl_steps_exec {U V w : ℕ}
     (ops : List (Dynamic.Op U))
