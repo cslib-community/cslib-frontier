@@ -233,7 +233,7 @@ noncomputable def plonkKZGPolys {F : Type*} [Field F] {n : ℕ}
 
 /-- Scalar PLONK identity check at `ζ` using only the 14 claimed evaluations in `pf` and `L₀(ζ)`. -/
 @[expose] def plonkKZGEvalCheck {F G₀ : Type*} [CommRing F] [DecidableEq F] (n : ℕ)
-    (k : Fin 3 → F) (L₀ζ : F) (pf : PlonkKZGProof F G₀) (ch : PlonkChallenges F) : Bool :=
+    (k : Fin 3 → F) (L₀ζ : F) (pf : PlonkKZGProof F G₀) (ch : GrandProdChallenges F) : Bool :=
   let gateVal :=
     pf.evalQL * pf.evalA + pf.evalQR * pf.evalB + pf.evalQM * pf.evalA * pf.evalB +
       pf.evalQO * pf.evalC + pf.evalQC
@@ -254,7 +254,7 @@ noncomputable def plonkKZGVerify (n : ℕ) [NeZero n] (srs : KZGSRS P desc tSrs)
     (k : Fin 3 → ZMod (P.G₀.order desc)) (ω : ZMod (P.G₀.order desc))
     (vk : PlonkKZGVK (P.G₀.Carrier desc))
     (pf : PlonkKZGProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))
-    (ch : PlonkChallenges (ZMod (P.G₀.order desc)))
+    (ch : GrandProdChallenges (ZMod (P.G₀.order desc)))
     (r : Fin 13 → ZMod (P.G₀.order desc)) : Bool :=
   plonkKZGEvalCheck n k ((lagrangeZero (n := n) ω).eval ch.ζ) pf ch &&
     kzgVerifySingle srs (∑ i : Fin 13, r i • plonkKZGComms vk pf i) ch.ζ
@@ -265,7 +265,7 @@ theorem plonkKZGVerify_eq_true_iff (n : ℕ) [NeZero n] (srs : KZGSRS P desc tSr
     (k : Fin 3 → ZMod (P.G₀.order desc)) (ω : ZMod (P.G₀.order desc))
     (vk : PlonkKZGVK (P.G₀.Carrier desc))
     (pf : PlonkKZGProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))
-    (ch : PlonkChallenges (ZMod (P.G₀.order desc)))
+    (ch : GrandProdChallenges (ZMod (P.G₀.order desc)))
     (r : Fin 13 → ZMod (P.G₀.order desc)) :
     plonkKZGVerify n srs k ω vk pf ch r = true ↔
       plonkKZGEvalCheck n k ((lagrangeZero (n := n) ω).eval ch.ζ) pf ch = true ∧
@@ -278,7 +278,7 @@ theorem plonkKZGVerify_eq_true_iff (n : ℕ) [NeZero n] (srs : KZGSRS P desc tSr
 noncomputable def plonkKZGProve {n : ℕ} [NeZero n] (srs : KZGSRS P desc tSrs)
     (C : PlonkCircuit (ZMod (P.G₀.order desc)) n) (k : Fin 3 → ZMod (P.G₀.order desc))
     (ω : ZMod (P.G₀.order desc)) (w : PlonkWitness (ZMod (P.G₀.order desc)) n)
-    (ch : PlonkChallenges (ZMod (P.G₀.order desc)))
+    (ch : GrandProdChallenges (ZMod (P.G₀.order desc)))
     (r : Fin 13 → ZMod (P.G₀.order desc)) :
     PlonkKZGProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc) :=
   let a := subgroupInterp n ω w.a
@@ -348,7 +348,7 @@ theorem plonkKZG_complete {n : ℕ} [NeZero n] (htSrs : 3 * n - 1 ≤ tSrs)
     (k : Fin 3 → ZMod (P.G₀.order desc)) {ω : ZMod (P.G₀.order desc)} (hω : IsPrimitiveRoot ω n)
     (w : PlonkWitness (ZMod (P.G₀.order desc)) n)
     (hgate : PlonkGateSat C w) (hcopy : PlonkCopySat C w)
-    (ch : PlonkChallenges (ZMod (P.G₀.order desc))) (r : Fin 13 → ZMod (P.G₀.order desc))
+    (ch : GrandProdChallenges (ZMod (P.G₀.order desc))) (r : Fin 13 → ZMod (P.G₀.order desc))
     (hden : ∀ p : Fin 3 × Fin n, wireVal w p + ch.β * tag k ω (C.σ p) + ch.γ ≠ 0) :
     let srs := KZGSRS.setup P desc tSrs τ
     let vk := plonkKZGPreprocess srs C k ω
@@ -429,7 +429,7 @@ theorem plonkKZGVerify_piop_or_extractTrapdoor_or_batchColl {n : ℕ} [NeZero n]
     (hcomC : pf.comC = kzgCommit (KZGSRS.setup P desc tSrs τ) c)
     (hcomZ : pf.comZ = kzgCommit (KZGSRS.setup P desc tSrs τ) Z)
     (hcomT : pf.comT = kzgCommit (KZGSRS.setup P desc tSrs τ) tPoly)
-    (ch : PlonkChallenges (ZMod (P.G₀.order desc))) (r : Fin 13 → ZMod (P.G₀.order desc))
+    (ch : GrandProdChallenges (ZMod (P.G₀.order desc))) (r : Fin 13 → ZMod (P.G₀.order desc))
     (hver : plonkKZGVerify n (KZGSRS.setup P desc tSrs τ) k ω
       (plonkKZGPreprocess (KZGSRS.setup P desc tSrs τ) C k ω) pf ch r = true) :
     let srs := KZGSRS.setup P desc tSrs τ
@@ -507,11 +507,11 @@ extractor `plonkKZGExtract` does not return a valid shifted-trapdoor witness `(z
       Polynomial (ZMod (P.G₀.order desc)))
     (t_strat : ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc) →
       Polynomial (ZMod (P.G₀.order desc)))
-    (pf_base : PlonkChallenges (ZMod (P.G₀.order desc)) →
+    (pf_base : GrandProdChallenges (ZMod (P.G₀.order desc)) →
       PlonkKZGProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))
-    (πζ_strat : PlonkChallenges (ZMod (P.G₀.order desc)) →
+    (πζ_strat : GrandProdChallenges (ZMod (P.G₀.order desc)) →
       (Fin 13 → ZMod (P.G₀.order desc)) → P.G₀.Carrier desc)
-    (x : PlonkChallenges (ZMod (P.G₀.order desc)) × (Fin 13 → ZMod (P.G₀.order desc))) : Prop :=
+    (x : GrandProdChallenges (ZMod (P.G₀.order desc)) × (Fin 13 → ZMod (P.G₀.order desc))) : Prop :=
   let ch := x.1
   let r := x.2
   let srs := KZGSRS.setup P desc tSrs τ
@@ -541,9 +541,9 @@ theorem plonkKZG_escape_prob_le {n : ℕ} [NeZero n] (htSrs : 3 * n ≤ tSrs)
     (t_strat : ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc) →
       Polynomial (ZMod (P.G₀.order desc)))
     (htp : ∀ β γ α, (t_strat β γ α).natDegree ≤ 3 * n)
-    (pf_base : PlonkChallenges (ZMod (P.G₀.order desc)) →
+    (pf_base : GrandProdChallenges (ZMod (P.G₀.order desc)) →
       PlonkKZGProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))
-    (πζ_strat : PlonkChallenges (ZMod (P.G₀.order desc)) →
+    (πζ_strat : GrandProdChallenges (ZMod (P.G₀.order desc)) →
       (Fin 13 → ZMod (P.G₀.order desc)) → P.G₀.Carrier desc)
     (hcomA : ∀ ch, (pf_base ch).comA = kzgCommit (KZGSRS.setup P desc tSrs τ) a)
     (hcomB : ∀ ch, (pf_base ch).comB = kzgCommit (KZGSRS.setup P desc tSrs τ) b)
@@ -554,7 +554,7 @@ theorem plonkKZG_escape_prob_le {n : ℕ} [NeZero n] (htSrs : 3 * n ≤ tSrs)
     (hunsat : ¬ PlonkSat C
       ⟨fun i => a.eval (subgroupNodes n ω i), fun i => b.eval (subgroupNodes n ω i),
         fun i => c.eval (subgroupNodes n ω i)⟩) :
-    (PMF.uniformOfFintype (PlonkChallenges (ZMod (P.G₀.order desc)) ×
+    (PMF.uniformOfFintype (GrandProdChallenges (ZMod (P.G₀.order desc)) ×
         (Fin 13 → ZMod (P.G₀.order desc)))).toOuterMeasure
       {x | plonkKZGEscape (P := P) (desc := desc) (tSrs := tSrs) τ C k ω a b c Z_strat t_strat
         pf_base πζ_strat x} ≤

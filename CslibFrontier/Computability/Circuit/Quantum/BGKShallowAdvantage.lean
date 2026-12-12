@@ -115,7 +115,7 @@ unbounded-fan-in `AC⁰` circuits, or the noisy 3D fault-tolerant extension of
 * `Cslib.Quantum.BGKPauliFrame`, `Cslib.Quantum.bgkSymp`, `Cslib.Quantum.bgkSympInner`,
   `Cslib.Quantum.bgkPauliFrame`, `Cslib.Quantum.bgkAccepts`: magic-square symplectic Pauli frame,
   inner product, and relation verifier.
-* `Cslib.Quantum.IsDisjointLayer`, `Cslib.Quantum.bgkLayeredCircuit`, `Cslib.Quantum.bgkCircuit`,
+* `Cslib.Quantum.bgkLayeredCircuit`, `Cslib.Quantum.bgkCircuit`,
   `Cslib.Quantum.bgkCoherentLayeredCircuit`, `Cslib.Quantum.bgkCoherentCircuit`: depth-4
   site-local and depth-6 input-independent coherent `QNC⁰` circuits.
 * `Cslib.Quantum.HasLightCone`, `Cslib.Quantum.bgkAvgWin`: bounded light-cone model and uniform
@@ -288,11 +288,6 @@ def bgkAccepts (N : ℕ) (i₁ i₂ : Fin N) (r c : Fin 3)
     bgkSympInner r c (bgkPauliFrame N i₁ i₂ z))
 
 /-! ### Elementary 1- and 2-qubit Clifford gates and depth-4 `QNC⁰` circuit -/
-
-/-- A list of placed gates forms a **disjoint layer** (depth 1) when every two distinct gates in
-the list act on pairwise disjoint sets of wires. -/
-@[expose] def IsDisjointLayer {m : ℕ} (L : List (PlacedGate m)) : Prop :=
-  L.Pairwise fun g₁ g₂ => ∀ (i : Fin g₁.arity) (j : Fin g₂.arity), g₁.wires i ≠ g₂.wires j
 
 /-- Two-qubit `SWAP` gate exchanging wire `0` and wire `1`. -/
 private noncomputable def swapGate : Gate 2 :=
