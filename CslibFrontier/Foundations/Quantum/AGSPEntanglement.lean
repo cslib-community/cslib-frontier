@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.Bipartite
 public import CslibFrontier.Foundations.Quantum.DetectabilityLemma
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
 import CslibFrontier.Tactic.SumRing
@@ -140,12 +141,6 @@ private theorem sum_fin_dite_lt_eq_filter {M : Type*} [AddCommMonoid M] {r₁ r�
   · intro m hm
     simp only [(Finset.mem_filter.mp hm).2, ↓reduceDIte]
 
-private theorem sum_fin_dite_lt {M : Type*} [AddCommMonoid M] {r₁ r₂ : ℕ} (h : r₁ ≤ r₂)
-    (f : Fin r₁ → M) :
-    (∑ m : Fin r₂, if hm : m.val < r₁ then f ⟨m.val, hm⟩ else 0) = ∑ k : Fin r₁, f k := by
-  rw [sum_fin_dite_lt_eq_filter (fun m hm => f ⟨m, hm⟩),
-    Finset.filter_true_of_mem fun k _ => lt_of_lt_of_le k.isLt h]
-
 /-- Algebraic Schmidt-rank bound: `ψ` can be written as a sum of `r` product terms. -/
 @[expose] def HasSchmidtRankLe (ψ : EuclideanSpace ℂ (α × β)) (r : ℕ) : Prop :=
   ∃ (u : Fin r → EuclideanSpace ℂ α) (v : Fin r → EuclideanSpace ℂ β),
@@ -169,7 +164,7 @@ theorem HasSchmidtRankLe.mono {ψ : EuclideanSpace ℂ (α × β)}
     intro m
     by_cases hm : m.val < r₁ <;> simp only [hm, ↓reduceDIte, PiLp.zero_apply, zero_mul]
   simp_rw [hterm]
-  exact (sum_fin_dite_lt h (fun t : Fin r₁ => (u t).ofLp i * (v t).ofLp j)).symm
+  exact (Fin.sum_pad_zero h (fun t : Fin r₁ => (u t).ofLp i * (v t).ofLp j)).symm
 
 /-- `HasSchmidtRankLe ψ r` is equivalent to `schmidtRank ψ ≤ r`. -/
 theorem hasSchmidtRankLe_iff_schmidtRank_le [Fintype β]
@@ -218,7 +213,7 @@ theorem HasOpSchmidtRankLe.mono {K : Matrix (α × β) (α × β) ℂ} {D₁ D�
     intro m
     by_cases hm : m.val < D₁ <;> simp only [hm, ↓reduceDIte, Matrix.zero_kronecker]
   simp_rw [hterm]
-  exact (sum_fin_dite_lt h (fun t : Fin D₁ => A t ⊗ₖ B t)).symm
+  exact (Fin.sum_pad_zero h (fun t : Fin D₁ => A t ⊗ₖ B t)).symm
 
 private theorem hasOpSchmidtRankLe_reindex_prod {α' β' : Type*}
     (e₁ : α ≃ α') (e₂ : β ≃ β') {K : Matrix (α × β) (α × β) ℂ} {D : ℕ}

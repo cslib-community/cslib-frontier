@@ -12,6 +12,7 @@ public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 
 import CslibFrontier.Foundations.Data.ENat.IInf
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Finsupp.Weight
 import Mathlib.LinearAlgebra.Basis.VectorSpace
@@ -543,19 +544,6 @@ theorem oneCutComplexity_one_le_card [Fintype σ] {d : ℕ} {f : MvPolynomial σ
     oneCutComplexity 1 d f ≤ Fintype.card σ :=
   oneCutComplexity_le (hasOneCutWidth_one_card hf hd)
 
-private lemma sum_fin_pad {M : Type*} [AddCommMonoid M] {r R : ℕ} (h : r ≤ R)
-    (g : Fin r → M) :
-    ∑ i : Fin R, (if hi : i.val < r then g ⟨i.val, hi⟩ else 0) = ∑ i : Fin r, g i := by
-  obtain ⟨c, rfl⟩ := Nat.exists_eq_add_of_le h
-  rw [Fin.sum_univ_add]
-  have h1 : ∑ i : Fin r,
-      (if hi : (Fin.castAdd c i).val < r then g ⟨(Fin.castAdd c i).val, hi⟩ else 0) =
-      ∑ i : Fin r, g i := Finset.sum_congr rfl fun i _ ↦ by simp
-  have h2 : ∑ j : Fin c,
-      (if hj : (Fin.natAdd r j).val < r then g ⟨(Fin.natAdd r j).val, hj⟩ else 0) = 0 :=
-    Finset.sum_eq_zero fun j _ ↦ by simp
-  rw [h1, h2, add_zero]
-
 /-- Any rectangular three-block factorization of left width `rL` and right width `rR` yields a
 square two-cut representation of width `max rL rR` when `k ≤ l ≤ d`. -/
 theorem hasTwoCutWidth_of_rect {k l d rL rR : ℕ} (hkl : k ≤ l) (hld : l ≤ d)
@@ -595,12 +583,12 @@ theorem hasTwoCutWidth_of_rect {k l d rL rR : ℕ} (hkl : k ≤ l) (hld : l ≤ 
           simp only [p', m', q', hi, ↓reduceDIte]
           split_ifs <;> simp
         simp_rw [hterm]
-        exact sum_fin_pad (le_max_right rL rR) (fun j ↦ p ⟨i.val, hi⟩ * m ⟨i.val, hi⟩ j * q j)
+        exact Fin.sum_pad_zero (le_max_right rL rR) (fun j ↦ p ⟨i.val, hi⟩ * m ⟨i.val, hi⟩ j * q j)
       · simp only [hi, ↓reduceDIte]
         refine Finset.sum_eq_zero fun j _ ↦ ?_
         simp [p', hi]
     simp_rw [hinner]
-    exact sum_fin_pad (le_max_left rL rR) (fun i ↦ ∑ j : Fin rR, p i * m i j * q j)
+    exact Fin.sum_pad_zero (le_max_left rL rR) (fun i ↦ ∑ j : Fin rR, p i * m i j * q j)
 
 /-- Local lower bound: `max(C_k(f), C_ℓ(f)) ≤ C_{k,ℓ}(f)`. -/
 theorem max_oneCutComplexity_le_twoCutComplexity (k l d : ℕ) (f : MvPolynomial σ F) :

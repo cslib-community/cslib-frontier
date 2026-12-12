@@ -278,7 +278,6 @@ import CslibFrontierResults.Entries.QuantumCollisionLowerBound
 import CslibFrontierResults.Entries.SingleMinded
 import CslibFrontierResults.Entries.GraphicalGames
 import CslibFrontierResults.Entries.HashThenPRF
-import CslibFrontierResults.Entries.AGSPEntanglement
 import CslibFrontierResults.Entries.ODonnellNearlyConstantNoise
 import CslibFrontierResults.Entries.Sazonov
 import CslibFrontierResults.Entries.StieltjesConcentration
