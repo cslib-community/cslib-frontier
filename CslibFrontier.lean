@@ -3268,6 +3268,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Foundations.LinearAlgebra.UnitarySpectrum
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Bounded
 public import CslibFrontier.Crypto.Protocols.MPC.IKNP.Family
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.Compiler
 public import CslibFrontier.Foundations.Combinatorics.InclusionMatrix
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Invariant
@@ -3322,6 +3323,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ind
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.RewriteTable
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Restriction
 public import CslibFrontier.Crypto.Protocols.UC.Adaptive
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.Encoding
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.PolyTime
 public import CslibFrontier.Computability.Circuit.Replication
@@ -11535,6 +11537,7 @@ public import CslibFrontier.Computability.Circuit.NNF.DeterministicPartition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Fold
 public import CslibFrontier.Probability.Spread.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.MachineSimulation
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.SinglePrime
 public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy
 public import CslibFrontier.Computability.Complexity.Problems.SharpDNF
 public import CslibFrontier.Computability.Circuit.Boolean.SymmetricCircuit.SupportTheorem
@@ -12347,6 +12350,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.ReedMullerBias
 public import CslibFrontier.Computability.Circuit.Boolean.BitBlast
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceRouteMoves
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.HofmeisterCompiler
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
 public import CslibFrontier.DataStructure.Memory.Spec
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama
