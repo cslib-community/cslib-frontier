@@ -237,6 +237,7 @@ import CslibFrontierResults.Entries.BoostingMargin
 import CslibFrontierResults.Entries.MacWilliamsGleasonAndMDS
 import CslibFrontierResults.Entries.EntropicConeNonClosure
 import CslibFrontierResults.Entries.MissingStringAdviceHierarchy
+import CslibFrontierResults.Entries.OmegaLARAndInfiniteTrees
 import CslibFrontierResults.Entries.MurtyLemkeTrap
 import CslibFrontierResults.Entries.ODonnellChow
 import CslibFrontierResults.Entries.ODonnellTribes
