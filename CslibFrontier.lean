@@ -2947,6 +2947,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingInte
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.Basic
 public import CslibFrontier.Computability.Complexity.Classes.BPP.ExpanderAmplification
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.TotalWitnesses
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration
 public import CslibFrontier.Logics.FirstOrder.Ordered.LeastFixedPoint
 public import CslibFrontier.Computability.Complexity.Parameterized.VertexCoverPacking

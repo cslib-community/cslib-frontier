@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
-import CslibFrontier.Computability.Circuit.Frontier.Correlation.CutMultiplicity
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.CutMultiplicity
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import Mathlib.Data.Nat.Choose.Bounds
@@ -51,7 +51,7 @@ variable {σ : Signature.{v}} {n k d : ℕ}
 
 /-- Every feasible assignment on the cut is induced by some accepting witness, even when
 different witnesses give the same assignment. -/
-private theorem ncard_feasibleCutStates_le_witnesses (c : Circuit σ (n + k) 1)
+theorem ncard_feasibleCutStates_le_witnesses (c : Circuit σ (n + k) 1)
     (I : Interpretation σ Bool) (Acc : Set Bool) (L : Set (Compiler.Vertex c))
     (x : Fin n → Bool) :
     ((Compiler.hiddenNetwork c I fun _ => Acc).feasibleCutStates L x).ncard ≤
