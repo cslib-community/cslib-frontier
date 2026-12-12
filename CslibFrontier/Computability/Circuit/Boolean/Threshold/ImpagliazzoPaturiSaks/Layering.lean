@@ -15,7 +15,7 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 /-!
 # Making threshold circuits layered
 
-This module removes the hypothesis "layered" from the weaker Corollary 4 of
+This module removes the hypothesis "layered" from the variant of Corollary 4 of
 [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997] (`parity_wire_bound_of_isLayered`), at
 the cost of a factor `d + 2` on the wires. A leveled circuit of depth `d` becomes
 a layered one (`LeveledCircuit.layer`) on the slots `(gate j or variable x) × level ℓ ≤ d`
@@ -41,8 +41,8 @@ it out.
   `Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.LeveledCircuit.eval_layer`,
   `Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.LeveledCircuit.wires_layer_le`: the construction
   is layered, keeps the gate values and multiplies the wires by at most `d + 2`.
-* `Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.parity_wire_bound_general`: the weaker
-  Corollary 4 for leveled circuits that need not be layered.
+* `Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.parity_wire_bound_general`: the variant of
+  Corollary 4 for leveled circuits that need not be layered, not the cited result.
 
 ## References
 
@@ -480,12 +480,13 @@ theorem wires_layer_le (hd : ∀ j, C.level j ≤ d) :
 
 end LeveledCircuit
 
-/-- Corollary 4 of [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997] with weaker
-constants, not the cited result, for leveled circuits that need not be layered: a leveled
-threshold circuit of depth `d ≥ 1` with at most `n K` wires (`K ≥ 1`) computing parity has
-`n ≤ c_d · ((d + 2) K)^(ν_d - 1)`. The original states `(n / 11)^(1 + 1/(ν_d - 1))` wires for
-`d ≥ 2`; here the constant `c_d` depends on `d`, and layering costs the factor `d + 2`. The faithful
-Corollary 4 remains open, tracked in
+/-- A variant of Corollary 4 of [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997], not the
+cited result, for leveled circuits that need not be layered: a leveled threshold circuit of depth
+`d ≥ 1` with at most `n K` wires (`K ≥ 1` an integer) computing parity has
+`n ≤ c_d · ((d + 2) K)^(ν_d - 1)`. The original states at least `(n / 11)^(1 + 1/(ν_d - 1))`
+edges for `d ≥ 2` and asserts without proof that layering costs a factor `d`; here layering costs
+the factor `(d + 2)^(ν_d - 1)`, the constant `c_d` is not compared with the original's, and `K`
+is an integer. The faithful Corollary 4 remains open, tracked in
 [#16265](https://github.com/cslib-community/cslib-frontier/issues/16265). -/
 theorem parity_wire_bound_general (C : LeveledCircuit n R) (out : Fin C.N) (d : ℕ) (hd1 : 1 ≤ d)
     (hd : ∀ j, C.level j ≤ d) (K : ℕ) (hK : 1 ≤ K)

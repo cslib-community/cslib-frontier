@@ -24,7 +24,7 @@ When the first level of a layered circuit is absorbed into the second, as in
 (`LeveledCircuit.collapseLayered`). The result is layered again, the gate values above level one
 are unchanged on the subcube, and the only new input wires are the output wires of the level-one
 gates that still depend on a free variable (`LeveledCircuit.inputWires_collapseLayered_le`).
-Lemma 6.1 keeps their number small.
+The variant of Lemma 6.1 (`main_lemma_weighted_rel`) keeps their number small.
 
 ## Main definitions
 

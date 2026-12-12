@@ -44,7 +44,7 @@ the level-one gates are absorbed into the weights and thresholds of the higher g
 ## References
 
 * [R. Impagliazzo, R. Paturi, M. E. Saks, *Size--Depth Tradeoffs for Threshold Circuits*,
-  Section 4][ImpagliazzoPaturiSaks1997]
+  Section 3][ImpagliazzoPaturiSaks1997]
 -/
 
 public section

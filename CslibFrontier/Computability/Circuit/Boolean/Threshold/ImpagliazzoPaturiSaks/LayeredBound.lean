@@ -17,22 +17,25 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Theorem 3 and a weaker Corollary 4 of Impagliazzo, Paturi and Saks
+# The recursion of Theorem 3 and a variant of Corollary 4 of Impagliazzo, Paturi and Saks
 
-This module proves Theorem 3 of [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997] for
-layered threshold circuits (`LeveledCircuit.IsLayered`), and Corollary 4 with weaker constants.
+This module proves the recursion behind Theorem 3 of
+[Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997] for layered threshold circuits
+(`LeveledCircuit.IsLayered`), and a variant of Corollary 4, not the cited result.
 
-* **Theorem 3** (`LeveledCircuit.exists_constOn_output_of_isLayered`). The proof applies the
-  weighted Lemma 6.1 (`main_lemma_weighted_rel`) to the gates of level one, with the fan-outs as
+* **The recursion of Theorem 3** (`LeveledCircuit.exists_constOn_output_of_isLayered`), a step of
+  Theorem 3; its closed form `⌊n / 4 (11k)^(ν_d - 1)⌋` is not stated. The proof applies the
+  variant of Lemma 6.1 (`main_lemma_weighted_rel`) to the gates of level one, with the fan-outs as
   weights, and absorbs them (`LeveledCircuit.collapseLayered`). With at most `|F| k` input wires,
   at most `n K` gate-to-gate wires and `n ≤ X |F|`, one step leads to the pair
   `(6 K k X, 2 (4k² + 2) X)` (`layerStep`).
-* **Corollary 4 with weaker constants** (`parity_wire_bound_of_isLayered`). A layered circuit of
-  depth `d ≥ 1` with at most `n K` wires computing parity has `n ≤ c_d · K^(ν_d - 1)`, with
-  `ν₁ = 1`, `ν₂ = 3` and `ν (i + 2) = 2 ν (i + 1) + ν i` (`depthExponent`), so it needs at least
-  `n (n / c_d)^(1 / (ν_d - 1))` wires. The exponent `ν_d - 1` is the original's, but the constant
-  `c_d` (`layerConst`) depends on `d`, while the original states `(n / 11)^(1 + 1/(ν_d - 1))`
-  wires for `d ≥ 2`; this is not Corollary 4 as stated.
+* **A variant of Corollary 4** (`parity_wire_bound_of_isLayered`). A layered circuit of depth
+  `d ≥ 1` with at most `n K` wires (`K` an integer) computing parity has `n ≤ c_d · K^(ν_d - 1)`,
+  with `ν₁ = 1`, `ν₂ = 3` and `ν (i + 2) = 2 ν (i + 1) + ν i` (`depthExponent`). The exponent
+  `ν_d - 1` is the original's. The original states at least `(n / 11)^(1 + 1/(ν_d - 1))` edges for
+  `d ≥ 2`; here the explicit constant `c_d` (`layerConst`) is not compared with the original's,
+  and since `K` is an integer the bound gives only `E > n (n / c_d)^(1 / (ν_d - 1)) - n` for `E`
+  wires. This is not Corollary 4 as stated.
 
 ## Main definitions
 
@@ -42,9 +45,9 @@ layered threshold circuits (`LeveledCircuit.IsLayered`), and Corollary 4 with we
 ## Main results
 
 * `Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.LeveledCircuit.exists_constOn_output_of_isLayered`:
-  Theorem 3.
-* `Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.parity_wire_bound_of_isLayered`: Corollary 4 with
-  the constant `c_d` in place of `11`.
+  the recursion of Theorem 3.
+* `Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.parity_wire_bound_of_isLayered`: a variant of
+  Corollary 4, not the cited result.
 
 ## References
 
@@ -87,10 +90,11 @@ theorem le_layerIter_snd (K : ℕ) : ∀ i (p : ℕ × ℕ), p.2 ≤ (layerIter 
 
 namespace LeveledCircuit
 
-/-- **Theorem 3** [Impagliazzo, Paturi and Saks, Theorem 3], relative to a subcube and as a
-recursion: a layered circuit of depth `i + 1` with at most `|F| k` input wires, at most `n K`
-gate-to-gate wires and `n ≤ X |F|` becomes constant on a refinement `(ρ', F')` with
-`n ≤ X' (2 |F'| + 1)`, where `X'` is the second component of `layerIter K i (k, X)`. -/
+/-- A step of Theorem 3 of [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997], not its
+closed form: the recursion relative to a subcube. A layered circuit of depth `i + 1` with at
+most `|F| k` input wires, at most `n K` gate-to-gate wires and `n ≤ X |F|` becomes constant on a
+refinement `(ρ', F')` with `n ≤ X' (2 |F'| + 1)`, where `X'` is the second component of
+`layerIter K i (k, X)`. -/
 theorem exists_constOn_output_of_isLayered (K : ℕ) (hK : 1 ≤ K) :
     ∀ i (C : LeveledCircuit n R) (out : Fin C.N), C.IsLayered →
     C.level out ≤ i + 1 → ∀ (ρ : BitString n) (F : Finset (Fin n)) (k X : ℕ), 1 ≤ k → 1 ≤ X →
@@ -264,13 +268,14 @@ private theorem layerSeqBound (K : ℕ) (hK : 1 ≤ K) : ∀ i, LayerSeqBound K 
         _ ≤ 12 * (c * K ^ a) * (c * K ^ a) * (c' * K ^ b) := by gcongr
         _ = _ := by ring
 
-/-- Corollary 4 of [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997] with weaker
-constants, not the cited result: a layered threshold circuit of depth `d ≥ 1` with at most `n K`
-wires (`K ≥ 1`) computing parity has `n ≤ c_d · K^(ν_d - 1)`, so it needs at least
-`n (n / c_d)^(1 / (ν_d - 1))` wires. The exponent is the original's; the constant
-`c_d = (layerConst (d - 1)).2` depends on `d`, while the original states
-`(n / 11)^(1 + 1/(ν_d - 1))` wires for `d ≥ 2`. The faithful Corollary 4 remains open,
-tracked in [#16265](https://github.com/cslib-community/cslib-frontier/issues/16265). -/
+/-- A variant of Corollary 4 of [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997], not the
+cited result: a layered threshold circuit of depth `d ≥ 1` with at most `n K` wires (`K ≥ 1` an
+integer) computing parity has `n ≤ c_d · K^(ν_d - 1)` with `c_d = (layerConst (d - 1)).2`. The
+exponent is the original's. The original states at least `(n / 11)^(1 + 1/(ν_d - 1))` edges for
+`d ≥ 2`; the constant `c_d` is not compared with the original's in Lean, and since `K` is an
+integer the bound gives only `E > n (n / c_d)^(1 / (ν_d - 1)) - n` for `E` wires. The faithful
+Corollary 4 remains open, tracked in
+[#16265](https://github.com/cslib-community/cslib-frontier/issues/16265). -/
 theorem parity_wire_bound_of_isLayered (C : LeveledCircuit n R) (out : Fin C.N) (d : ℕ)
     (hd1 : 1 ≤ d) (hd : ∀ j, C.level j ≤ d) (hC : C.IsLayered) (K : ℕ) (hK : 1 ≤ K)
     (hw : C.wires univ ≤ n * K) (hpar : ∀ α, C.eval α out = parity n α) :

@@ -15,10 +15,11 @@ import Mathlib.Tactic.Ring
 /-!
 # The weighted main lemma of Impagliazzo, Paturi and Saks
 
-This module proves Lemma 6.1 of [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997] as a
-count. Besides making every function depend on at most one free variable, as in Lemma 3.1
-(`main_lemma`), the restriction keeps the total weight `X` of the functions that stay nonconstant
-small: for weights `g i` with total `W`,
+This module proves a variant of Lemma 6.1 of
+[Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997] as a count. Besides making every
+function depend on at most one free variable, as in Lemma 3.1 (`main_lemma`), the restriction
+keeps the total weight `X` of the functions that stay nonconstant small: for weights `g i` with
+total `W`,
 
 `n ≤ 2 (4k² + 2) |F|` and `k n X ≤ (4k² + 2) W |F|`.
 
@@ -26,12 +27,13 @@ The original combines Markov's inequality with a Chernoff bound. Here a single a
 over the weighted outcomes of the process `A(2k)` suffices: Lemma 5.2 (`lemma_5_2`) gives
 `2k · E[X] ≤ W`, and together with `expected_finalFree` some outcome satisfies
 `2k n X + n W ≤ 2 (4k² + 2) W |F|`. Only the ratio `X / |F|` matters later, and it is as small as
-in the original up to constants.
+in the original up to constants. The original's bounds `X ≤ W / (8δ)` and `|F| ≥ n / (9δ)²` (under
+`n / (9δ)² ≥ 4`) are not stated; neither form implies the other.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.main_lemma_weighted`: Lemma 6.1.
-* `Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.main_lemma_weighted_rel`: Lemma 6.1 relative to a
+* `Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.main_lemma_weighted`: a variant of Lemma 6.1.
+* `Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.main_lemma_weighted_rel`: the variant relative to a
   subcube.
 
 ## References
@@ -58,7 +60,9 @@ variable (S : Fin m → Finset (Fin n)) (f : Fin m → BitString n → Bool) (β
 include hm hf hS
 
 open scoped Classical in
-/-- **Lemma 6.1** [Impagliazzo, Paturi and Saks, Lemma 6.1] as a count: under the hypotheses of
+/-- A variant of Lemma 6.1 of [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997], not the
+cited statement: it bounds the ratio `X / |F|` that the proof of Theorem 3 uses instead of the
+original's separate bounds on `X` and `|F|`. Under the hypotheses of
 `main_lemma`, for weights `g`, some restriction leaves at least `n / (2 (4k² + 2))` variables free,
 makes every function depend on at most one of them, and the functions that stay nonconstant have
 total weight `X` with `k n X ≤ (4k² + 2) (Σ g) |F|`. -/
@@ -168,7 +172,8 @@ section Relative
 variable (z : BitString n) (F : Finset (Fin n))
 
 open scoped Classical in
-/-- **Lemma 6.1 relative to a subcube**: only the support variables inside `F` are counted. -/
+/-- The variant of Lemma 6.1 relative to a subcube, not the cited statement: only the support
+variables inside `F` are counted. -/
 theorem main_lemma_weighted_rel (f : Fin m → BitString n → Bool) (β : Fin m → BitString n)
     (hf : ∀ i, Monotone fun x => f i (x + β i)) (S : Fin m → Finset (Fin n))
     (hS : ∀ i x y, (∀ j ∈ S i, x j = y j) → f i x = f i y)

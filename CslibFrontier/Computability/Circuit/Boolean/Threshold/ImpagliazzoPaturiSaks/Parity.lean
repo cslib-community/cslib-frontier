@@ -16,7 +16,7 @@ public import CslibFrontier.Computability.Circuit.FanIn
 /-!
 # Wire lower bound for parity in bounded-depth threshold circuits
 
-This module transfers Corollary 2 and a weaker Corollary 4 of
+This module transfers Corollary 2 and a variant of Corollary 4 of
 [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997] to CSLib's weighted threshold circuits
 (`Circuit` over `WeightedThreshold.signature`). A program truncated at depth `d` becomes a
 leveled circuit (`toLeveled`): a gate keeps its depth as level, its input weights `inputWeight`,
@@ -40,9 +40,9 @@ at most the total fan-in (`Circuit.wireCount_le_cost_arity`); the depth-two case
   `n² ≤ (6K²)^(3^(d-1) - 1)`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.le_of_computes_parity_of_depth_le_two`: in depth two,
   total fan-in at most `n K` forces `n ≤ 6K²`.
-* `Cslib.Circuits.Boolean.WeightedThreshold.le_of_computes_parity_explicit`: Corollary 4 with
-  weaker constants, `n ≤ c_d · ((d + 2) K)^(ν_d - 1)`. The exponent is the original's and grows
-  like `(1 + √2)^d`; for `d ≥ 3` it is better than the one with `3^(d-1)`.
+* `Cslib.Circuits.Boolean.WeightedThreshold.le_of_computes_parity_explicit`: a variant of
+  Corollary 4, not the cited result, `n ≤ c_d · ((d + 2) K)^(ν_d - 1)`. The exponent is the
+  original's and grows like `(1 + √2)^d`; for `d ≥ 3` it is better than the one with `3^(d-1)`.
 
 ## References
 
@@ -180,7 +180,9 @@ private theorem leveled_of_computes_parity {d : ℕ} (c : Circuit signature n 1)
 
 /-- **Corollary 2 of Impagliazzo, Paturi and Saks**: a weighted threshold circuit of depth at most
 `d` computing parity on `n` bits with at most `n * K` active wires (`K ≥ 1`) satisfies
-`n² ≤ (6K²)^(3^(d-1) - 1)`; that is, it needs at least `n^(1 + 1/(3^(d-1) - 1)) / √6` wires. -/
+`n² ≤ (6K²)^(3^(d-1) - 1)`. Since `K` is an integer, a circuit with `E` active wires gives only
+`E > n^(1 + 1/(3^(d-1) - 1)) / √6 - n` (take `K = ⌈E / n⌉`); the original states at least
+`n^(1 + 1/(3^(d-1) - 1)) / (3√2)` edges, and active wires are at most the edges. -/
 theorem sq_le_of_computes_parity {d K : ℕ} (c : Circuit signature n 1)
     (hc : c.Computes interpretation (single (parity n))) (hd : c.depth ≤ d) (hK : 1 ≤ K)
     (hw : c.wireCount ≤ n * K) : n ^ 2 ≤ (6 * K ^ 2) ^ (3 ^ (d - 1) - 1) := by
@@ -206,17 +208,18 @@ theorem le_of_computes_parity_of_depth_le_two {K : ℕ} (c : Circuit signature n
   norm_num at h
   exact (Nat.pow_le_pow_iff_left (by norm_num)).1 h
 
-/-- Corollary 4 of [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997] with weaker
-constants, not the cited result, for arbitrary weighted threshold circuits: a circuit of depth at
-most `d` computing parity on `n` bits with at most `n * K` active wires (`K ≥ 1`) satisfies
+/-- A variant of Corollary 4 of [Impagliazzo, Paturi and Saks][ImpagliazzoPaturiSaks1997], not the
+cited result, for arbitrary weighted threshold circuits: a circuit of depth at most `d` computing
+parity on `n` bits with at most `n * K` active wires (`K ≥ 1` an integer) satisfies
 `n ≤ c_d · ((d + 2) K)^(ν_d - 1)`, where `ν_d = depthExponent d` grows like `(1 + √2)^d` and
-`c_d = (layerConst (d - 1)).2`. So it needs at least `n (n / c_d)^(1 / (ν_d - 1)) / (d + 2)` wires.
+`c_d = (layerConst (d - 1)).2` (`c_2 = 12`, `c_3 = 5184`).
 
-The exponent `ν_d - 1` is the original's. The original states `(n / 11)^(1 + 1/(ν_d - 1))` wires
-for `d ≥ 2`, with the absolute constant `11`; here `c_d` depends on `d`, and making the circuit
-layered costs the factor `d + 2`. Active wires are at most the total fan-in
-(`Circuit.wireCount_le_cost_arity`), so the bound also holds for `Circuit.totalFanIn`. The
-faithful Corollary 4 remains open, tracked in
+The exponent `ν_d - 1` is the original's. The original states at least
+`(n / 11)^(1 + 1/(ν_d - 1))` edges for `d ≥ 2`. Here making the circuit layered costs the factor
+`(d + 2)^(ν_d - 1)`, the constant `c_d` is not compared with the original's in Lean, and since `K`
+is an integer the bound gives only `E > n (n / c_d)^(1 / (ν_d - 1)) / (d + 2) - n` for `E` active
+wires. Active wires are at most the total fan-in (`Circuit.wireCount_le_cost_arity`), so the bound
+also holds for `Circuit.totalFanIn`. The faithful Corollary 4 remains open, tracked in
 [#16265](https://github.com/cslib-community/cslib-frontier/issues/16265). -/
 theorem le_of_computes_parity_explicit {d K : ℕ} (c : Circuit signature n 1)
     (hc : c.Computes interpretation (single (parity n))) (hd : c.depth ≤ d) (hK : 1 ≤ K)

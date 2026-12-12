@@ -26,8 +26,9 @@ This module proves Theorem 1 and Corollary 2 of
   (`main_lemma_rel`) to the gates of level one, absorbs them (`LeveledCircuit.collapse`) and
   recurses with `k' = (4k² + 2) k`.
 * **Corollary 2** (`parity_wire_bound`). If the circuit computes parity, then
-  `n² ≤ (6k²)^(3^(d-1) - 1)`, so it needs at least `n · n^(1/(3^(d-1) - 1)) / √6` wires (the
-  original states `n^(1 + 1/(3^(d-1) - 1)) / (3√2)`).
+  `n² ≤ (6k²)^(3^(d-1) - 1)`. Since `k` is an integer, a circuit with `E` wires gives only
+  `E > n^(1 + 1/(3^(d-1) - 1)) / √6 - n` (take `k = ⌈E / n⌉`); the original states at least
+  `n^(1 + 1/(3^(d-1) - 1)) / (3√2)` edges.
 
 ## Main definitions
 
@@ -41,7 +42,7 @@ This module proves Theorem 1 and Corollary 2 of
 ## References
 
 * [R. Impagliazzo, R. Paturi, M. E. Saks, *Size--Depth Tradeoffs for Threshold Circuits*,
-  Section 4, Theorem 1 and Corollary 2][ImpagliazzoPaturiSaks1997]
+  Section 3, Theorem 1 and Corollary 2][ImpagliazzoPaturiSaks1997]
 -/
 
 public section
