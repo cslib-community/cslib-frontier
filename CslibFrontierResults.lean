@@ -125,6 +125,7 @@ import CslibFrontierResults.Entries.ODonnellBribery
 import CslibFrontierResults.Entries.NoncommutativeFormula
 import CslibFrontierResults.Entries.NetworkFormation
 import CslibFrontierResults.Entries.SaksZhouLogSpace
+import CslibFrontierResults.Entries.BranchingProgramBNS
 import CslibFrontierResults.Entries.SubmodularOptimization
 import CslibFrontierResults.Entries.PolynomialCalculusFunctionalPigeonhole
 import CslibFrontierResults.Entries.TreePartition
@@ -421,6 +422,7 @@ import CslibFrontierResults.Entries.ParetoInefficiencyEFX
 import CslibFrontierResults.Entries.USTCONAdviceLogSpace
 import CslibFrontierResults.Entries.ODonnellCondorcet
 import CslibFrontierResults.Entries.InformationTransfer
+import CslibFrontierResults.Entries.ParallelPPRF
 import CslibFrontierResults.Entries.TagCHK
 import CslibFrontierResults.Entries.LeximinCommonOrderEFX
 import CslibFrontierResults.Entries.EvolutionaryStability
@@ -475,6 +477,7 @@ import CslibFrontierResults.Entries.PrefixFreePRF
 import CslibFrontierResults.Entries.BulletproofRange
 import CslibFrontierResults.Entries.SergeevPrefixDepth
 import CslibFrontierResults.Entries.BPPDerandomizationTradeoffs
+import CslibFrontierResults.Entries.ClassicalShadows
 import CslibFrontierResults.Entries.NOFDisjointness
 import CslibFrontierResults.Entries.BalancedFlow
 import CslibFrontierResults.Entries.PRFPrecomposition

@@ -442,5 +442,20 @@ error: game_trans: expected a `Game.advantage`, `Encryption.advantage`, `Game.su
 example (n : ℕ) : n ≤ n := by
   game_trans [n]
 
+section UniversePoly
+universe u v
+
+-- Universe-polymorphic `peel_binds` across distinct universes `u ≠ v`.
+example {A : Type u} {B : Type v} (μ : PMF A) (ν : PMF B)
+    (f g : A → B → Game) (ε : ℝ≥0)
+    (h : ∀ a ∈ μ.support, ∀ b ∈ ν.support, Game.advantage (f a b) (g a b) ≤ ε) :
+    Game.advantage
+      (μ.bind fun a => ν.bind fun b => f a b)
+      (ν.bind fun b => μ.bind fun a => g a b) ≤ ε := by
+  peel_binds a b
+  exact h a a_mem b b_mem
+
+end UniversePoly
+
 end CslibFrontierTests.GameHopTactic
 end

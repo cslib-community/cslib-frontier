@@ -8,25 +8,35 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.BitGate
+public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import CslibFrontier.Foundations.GroupTheory.Perm.Table
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.PolyTime.PermutationTable
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.List.GetD
 
 /-!
 # Executable looping colors for single-target gates
 
 The looping split of a word permutation uses two matchings on the words. One flips the target
-bit. The other pulls that flip back through the permutation. Two successive flips stay in one
-color class. Given their composite permutation as a table, use bounded orbit scans to choose
-the least indexed member of the two classes. Color a word by whether its class contains that
-member. This deterministic choice changes color across either matching.
+bit. The other pulls that flip back through the permutation. `bitGateFlipTable` generates the
+target-bit flip in little-endian index order. `bitGateLoopingTable` constructs the two matchings'
+composite from the permutation and flip tables, using a list search for the inverse lookup.
+Two successive flips stay in one color class. Bounded orbit scans choose the least indexed
+member of the two classes. A word's color records whether its class contains that member.
 
-This is the coloring step of a switch constructor for #8457. The table is supplied explicitly.
+This is the coloring step of a switch constructor for #8457.
 
 ## Main results
 
+* `Cslib.bitGateFlipTable_spec`: the table entries agree with the indexed target-bit flip.
+* `Cslib.computableInPolyTime_bitGateFlipTable`: native construction of the flip table.
+* `Cslib.bitGateLoopingTable_spec`: the constructed table encodes the two successive flips.
+* `Cslib.computableInPolyTime_bitGateLoopingTable`: native construction of the even-step table.
 * `Cslib.bitGateLoopingColor_ne`: the computed colors differ across both matchings.
 * `Cslib.computableInPolyTime_bitGateLoopingColor`: the bounded table scans take native
   polynomial time in the binary entries and query indices, including malformed inputs.
@@ -43,6 +53,106 @@ namespace Cslib
 
 open Cslib.PermutationTable
 open Turing.MultiTapeTM
+
+/-- Tabulate exclusive-or with the target-bit mask on the first `count` indices. The least
+significant bit has index zero. -/
+@[expose] def bitGateFlipTable (count target : ℕ) : List ℕ :=
+  let mask := 2 ^ target
+  (List.range count).map (· ^^^ mask)
+
+/-- The XOR table has the requested length and sends each covered little-endian word index
+to the index of the word after the target-bit flip. -/
+theorem bitGateFlipTable_spec {n : ℕ} (i : Fin n) (count : ℕ) :
+    let index (w : Fin n → ZMod 2) := BitString.equivFin n (fun j => BitString.bitEquiv (w j))
+    (bitGateFlipTable count i.val).length = count ∧
+      ∀ w, (index w).val < count →
+        (bitGateFlipTable count i.val).getD (index w).val 0 = (index (flipBit i w)).val := by
+  dsimp only
+  refine ⟨by simp [bitGateFlipTable], fun w hw => ?_⟩
+  let x := BitString.equivFin n (fun j => BitString.bitEquiv (w j))
+  let z : Fin (2 ^ n) :=
+    ⟨x.val ^^^ 2 ^ i.val, Nat.xor_lt_two_pow x.isLt (Nat.pow_lt_pow_right one_lt_two i.isLt)⟩
+  rw [bitGateFlipTable, List.getD_eq_getElem _ _ (by simpa using hw)]
+  simp only [List.getElem_map, List.getElem_range]
+  change z.val = (BitString.equivFin n (fun j => BitString.bitEquiv (flipBit i w j))).val
+  apply congrArg Fin.val
+  apply (BitString.equivFin n).symm.injective
+  rw [Equiv.symm_apply_apply]
+  funext j
+  rw [BitString.equivFin_symm_apply]
+  change ((BitString.equivFin n (fun k => BitString.bitEquiv (w k))).val ^^^
+    2 ^ i.val).testBit j.val = BitString.bitEquiv (flipBit i w j)
+  rw [Nat.testBit_xor, Nat.testBit_two_pow, BitString.testBit_equivFin]
+  by_cases hji : j = i
+  · subst j
+    rw [flipBit_apply_self, map_add, show BitString.bitEquiv (1 : ZMod 2) = true from rfl]
+    simp only [Bool.add_eq_xor, decide_true]
+  · have hval : i.val ≠ j.val := fun h => hji (Fin.ext h.symm)
+    simp [hval, flipBit_apply_of_ne hji]
+
+/-- A unary count followed by a unary bit index suffices to construct the binary flip table
+in native polynomial time. The binary mask is computed once and captured by the map. -/
+theorem computableInPolyTime_bitGateFlipTable :
+    ComputableInPolyTime (fun p : ℕ × ℕ => bitGateFlipTable p.1 p.2)
+      (encProd encUnary encUnary) (encList encNat) := by
+  open ComputableInPolyTime in
+  have hmap : ComputableInPolyTime (fun p : ℕ × ℕ => (List.range p.1).map (· ^^^ p.2))
+      (encProd encUnary encNat) (encList encNat) :=
+    mapWithInput (encA := encNat) (f := fun (p : ℕ × ℕ) j => j ^^^ p.2)
+      (range_binary.comp (by polytime))
+      (binary_xor' (by polytime) (by polytime))
+  exact hmap.comp (encIn := encProd encUnary encUnary)
+    (g := fun p : ℕ × ℕ => (p.1, 2 ^ p.2)) (by polytime)
+
+/-- Tabulate the flip followed by its pullback along the given permutation. Forward lookups
+default to zero and the inverse search returns the permutation table length on a miss. -/
+@[expose] def bitGateLoopingTable (perm flip : List ℕ) : List ℕ :=
+  (List.range perm.length).map fun j => perm.idxOf (flip.getD (perm.getD (flip.getD j 0) 0) 0)
+
+/-- If the supplied tables implement the indexed permutation and target-bit flip, the generated
+table implements the flip followed by the pulled-back flip. Its length is the number of words. -/
+theorem bitGateLoopingTable_spec {n N : ℕ} (π : Equiv.Perm (Fin n → ZMod 2)) (i : Fin n)
+    (idx : (Fin n → ZMod 2) ≃ Fin N) (perm flip : List ℕ) (hlen : perm.length = N)
+    (hperm : ∀ w, perm.getD (idx w).val 0 = (idx (π w)).val)
+    (hflip : ∀ w, flip.getD (idx w).val 0 = (idx (flipBit i w)).val) :
+    (bitGateLoopingTable perm flip).length = N ∧
+      ∀ w, (bitGateLoopingTable perm flip).getD (idx w).val 0 =
+        (idx (π.symm (flipBit i (π (flipBit i w))))).val := by
+  let word : Fin perm.length ≃ (Fin n → ZMod 2) := (finCongr hlen).trans idx.symm
+  have hget (j : Fin perm.length) : perm[j.val] = (idx (π (word j))).val := by
+    have hindex : (idx (word j)).val = j.val := by
+      simp [word]
+    simpa only [hindex, List.getD_eq_getElem _ _ j.isLt] using hperm (word j)
+  have hnodup : perm.Nodup := List.nodup_iff_injective_getElem.mpr fun j k h =>
+    word.injective (π.injective (idx.injective (Fin.ext ((hget j).symm.trans (h.trans (hget k))))))
+  have hinv (w) : perm.idxOf (idx w).val = (idx (π.symm w)).val := by
+    have hj : (idx (π.symm w)).val < perm.length := hlen.symm ▸ (idx (π.symm w)).isLt
+    have he := hperm (π.symm w)
+    rw [π.apply_symm_apply, List.getD_eq_getElem _ _ hj] at he
+    rw [← he, hnodup.idxOf_getElem _ hj]
+  unfold bitGateLoopingTable
+  refine ⟨by simpa using hlen, fun w => ?_⟩
+  rw [List.getD_eq_getElem _ _ (by simp [hlen])]
+  simp only [List.getElem_map, List.getElem_range, hflip, hperm, hinv]
+
+/-- Building the even-step table is native polynomial-time in the two framed lists of binary
+entries. The map's clock is the permutation table's length, including on malformed tables. -/
+theorem computableInPolyTime_bitGateLoopingTable :
+    ComputableInPolyTime (fun p : List ℕ × List ℕ => bitGateLoopingTable p.1 p.2)
+      (encProd (encList encNat) (encList encNat)) (encList encNat) := by
+  let enc := encProd (encList encNat) (encList encNat)
+  have hindices : ComputableInPolyTime (fun p : List ℕ × List ℕ => List.range p.1.length)
+      enc (encList encNat) := ComputableInPolyTime.range_binary.comp (by polytime [enc])
+  have hp : ComputableInPolyTime (fun p : (List ℕ × List ℕ) × ℕ => p.1.1)
+      (encProd enc encNat) (encList encNat) := by polytime [enc]
+  have hf : ComputableInPolyTime (fun p : (List ℕ × List ℕ) × ℕ => p.1.2)
+      (encProd enc encNat) (encList encNat) := by polytime [enc]
+  have hstart : ComputableInPolyTime (fun p : (List ℕ × List ℕ) × ℕ => p.2)
+      (encProd enc encNat) encNat := by polytime [enc]
+  open ComputableInPolyTime in
+  exact mapWithInput (f := fun p j => p.1.idxOf (p.2.getD (p.1.getD (p.2.getD j 0) 0) 0))
+    hindices (unary_to_binary.comp (idxOfWithInput hp
+      (listGetD_binary 0 hf (listGetD_binary 0 hp (listGetD_binary 0 hf hstart)))))
 
 /-- Given an even-step table and two start indices, return whether the first start reaches the
 least table index reached from either start. Both scans use the length of the table as their clock.
