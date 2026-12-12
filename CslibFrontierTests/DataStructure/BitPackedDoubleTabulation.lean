@@ -164,16 +164,23 @@ example (w w₀ R c_tab d b_char M_out : ℕ) :
   · exact hpCTab_mk ..
   · exact hpD_mk ..
 
+-- `Seed.equivTopBot` preserves all three fields and `DecidableEq` synthesizes from a plain import.
+example (θ : Seed 4 1 8 25 4) :
+    Seed.equivTopBot θ = ((θ.alpha, θ.top), θ.bot) ∧
+    Seed.equivTopBot.symm ((θ.alpha, θ.top), θ.bot) = θ := ⟨rfl, rfl⟩
+
+example : DecidableEq (Seed 4 1 8 25 4) := inferInstance
+
 /-- Non-trivial (`≤ 1 / 4 < 1`) failure bound on `¬ GoodTop` and conditional `2`-wise
 independence on `Fin 2 × W_set`. -/
 theorem sample_goodTop_and_kWise :
     let W_set : Finset (Fin 16) := {0, 1}
     (PMF.uniformOfFintype (Seed 4 1 8 25 4)).toOuterMeasure
-      {θ | ¬ GoodTop 16 4 4 1 8 25 2 W_set θ.1 θ.top} ≤ (1 : ℝ≥0∞) / 4 ∧
-    ∀ θ : Seed 4 1 8 25 4, GoodTop 16 4 4 1 8 25 2 W_set θ.1 θ.top →
+      {θ | ¬ GoodTop 16 4 4 1 8 25 2 W_set θ.alpha θ.top} ≤ (1 : ℝ≥0∞) / 4 ∧
+    ∀ θ : Seed 4 1 8 25 4, GoodTop 16 4 4 1 8 25 2 W_set θ.alpha θ.top →
       IsKWiseIndependentHash 2
         (fun T₂ : DoubleTabBotSeed 8 25 4 => fun su : Fin 2 × W_set =>
-          evalSalted 16 4 4 1 8 25 4 2 (θ.1, θ.top, T₂) (su.1, su.2.val)) := by
+          evalSalted 16 4 4 1 8 25 4 2 ⟨θ.alpha, θ.top, T₂⟩ (su.1, su.2.val)) := by
   intro W_set
   refine ⟨?_, fun θ hgood => isKWiseIndependentHash_evalSalted_of_goodTop
     (by norm_num : 2 ≤ 2 ^ 25) (by decide : min 4 4 ≤ 1 * 25) hgood⟩
@@ -310,7 +317,7 @@ theorem realizesBounded_evalGen_concrete_nonzero :
       change mem' 4 ≤ hpMaskM hp
       rw [hrep'.1]
       exact Nat.le_of_lt_succ (by
-        have := θ.1.isLt
+        have := θ.alpha.isLt
         dsimp only [hp, hpMaskM_mk]
         omega),
       by decide, by decide⟩

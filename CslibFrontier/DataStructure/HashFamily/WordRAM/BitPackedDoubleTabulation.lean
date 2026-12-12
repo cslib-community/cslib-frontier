@@ -134,21 +134,33 @@ theorem space_le (w c_tab d b_char M_out : ℕ) :
       (topEntries c_tab d b_char * b_char + botEntries d b_char * M_out + w - 1) / w + 6 := by
   wram_omega [packedWords_add_le (topEntries c_tab d b_char) b_char (botEntries d b_char) M_out w]
 
-/-- Combined seed type `(α, T₁, T₂)` for universe-reduced salted double tabulation. -/
-abbrev Seed (w₀ c_tab d b_char M_out : ℕ) : Type :=
-  Fin (2 ^ (w₀ - 1)) × DoubleTabTopSeed (c_tab + 1) d b_char × DoubleTabBotSeed d b_char M_out
+/-- Combined seed for universe-reduced salted double tabulation: Stage 1 odd-multiplier index `α`,
+Stage 2 top-level tabulation table `T₁`, and Stage 2 bottom-level tabulation table `T₂`. -/
+@[ext]
+structure Seed (w₀ c_tab d b_char M_out : ℕ) where
+  /-- Stage 1 universe-reduction odd-multiplier index `α`. -/
+  alpha : Fin (2 ^ (w₀ - 1))
+  /-- Stage 2 top-level tabulation table `T₁`. -/
+  top : DoubleTabTopSeed (c_tab + 1) d b_char
+  /-- Stage 2 bottom-level tabulation table `T₂`. -/
+  bot : DoubleTabBotSeed d b_char M_out
+  deriving DecidableEq
 
-/-- Extract Stage 1 multiplier `α` from seed. -/
-abbrev Seed.alpha {w₀ c_tab d b_char M_out : ℕ}
-    (θ : Seed w₀ c_tab d b_char M_out) : Fin (2 ^ (w₀ - 1)) := θ.1
+/-- Equivalence splitting `Seed` into its Stage-1/top-table pair `(α, T₁)` and bottom table `T₂`. -/
+@[expose] def Seed.equivTopBot {w₀ c_tab d b_char M_out : ℕ} :
+    Seed w₀ c_tab d b_char M_out ≃
+      (Fin (2 ^ (w₀ - 1)) × DoubleTabTopSeed (c_tab + 1) d b_char) ×
+        DoubleTabBotSeed d b_char M_out where
+  toFun θ := ((θ.alpha, θ.top), θ.bot)
+  invFun := fun ⟨top, bot⟩ => ⟨top.1, top.2, bot⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
 
-/-- Extract Stage 2 top table `T₁` from seed. -/
-abbrev Seed.top {w₀ c_tab d b_char M_out : ℕ}
-    (θ : Seed w₀ c_tab d b_char M_out) : DoubleTabTopSeed (c_tab + 1) d b_char := θ.2.1
+instance {w₀ c_tab d b_char M_out : ℕ} : Fintype (Seed w₀ c_tab d b_char M_out) :=
+  Fintype.ofEquiv _ Seed.equivTopBot.symm
 
-/-- Extract Stage 2 bottom table `T₂` from seed. -/
-abbrev Seed.bot {w₀ c_tab d b_char M_out : ℕ}
-    (θ : Seed w₀ c_tab d b_char M_out) : DoubleTabBotSeed d b_char M_out := θ.2.2
+instance {w₀ c_tab d b_char M_out : ℕ} : Nonempty (Seed w₀ c_tab d b_char M_out) :=
+  ⟨⟨0, fun _ _ _ => 0, fun _ _ => 0⟩⟩
 
 /-- Salted `(c_tab + 1)`-character tuple: the first `c_tab` characters extract base-`2 ^ b_char`
 digits of the reduced key `rKey`, and the final character at index `c_tab` encodes the salt `s`. -/
@@ -193,7 +205,7 @@ injective on `W_set` and Stage 2 `simpleTabTuple T₁` is `k`-unique. -/
 
 /-- **Conditional exact `k`-wise independence on `Fin s_max × W_set`**:
 whenever `s_max ≤ 2 ^ b_char`, `min w₀ R ≤ c_tab * b_char`, and `GoodTop` holds for `(α, T₁)`,
-the bottom-table family `T₂ ↦ evalSalted ... (α, T₁, T₂)` restricted to `Fin s_max × W_set` is
+the bottom-table family `T₂ ↦ evalSalted ... ⟨α, T₁, T₂⟩` restricted to `Fin s_max × W_set` is
 exact `k`-wise independent. -/
 theorem isKWiseIndependentHash_evalSalted_of_goodTop
     {U w₀ R c_tab d b_char M_out s_max k : ℕ} {W_set : Finset (Fin U)}
@@ -201,7 +213,7 @@ theorem isKWiseIndependentHash_evalSalted_of_goodTop
     (hs : s_max ≤ 2 ^ b_char) (hcov : min w₀ R ≤ c_tab * b_char)
     (hgood : GoodTop U w₀ R c_tab d b_char k W_set α T₁) :
     IsKWiseIndependentHash k (fun (T₂ : DoubleTabBotSeed d b_char M_out) (p : Fin s_max × W_set) =>
-      evalSalted U w₀ R c_tab d b_char M_out s_max (α, T₁, T₂) (p.1, p.2.val)) := by
+      evalSalted U w₀ R c_tab d b_char M_out s_max ⟨α, T₁, T₂⟩ (p.1, p.2.val)) := by
   refine isKWiseIndependentHash_of_isKUnique
     (f := fun p : Fin s_max × W_set =>
       simpleTabTuple T₁ (saltedChars c_tab b_char p.1 (multiplyShiftReduced U w₀ R α p.2.val)))
@@ -233,7 +245,7 @@ theorem toOuterMeasure_not_isKUnique_le {c d b q k : ℕ} (hc : 1 ≤ c) (hq : 1
 /-- **Explicit failure-probability bound on `¬ GoodTop`**:
 for a uniform seed `θ : Seed w₀ c_tab d b_char M_out`, when `0 < w₀`, `U ≤ 2 ^ w₀`, `1 ≤ q`,
 `d = 2 * q * (c_tab + 1)`, and `2 * doubleTabCodeBound (c_tab + 1) d q k ≤ 2 ^ ((q - 1) * b_char)`,
-the probability that `GoodTop U w₀ R c_tab d b_char k W_set θ.1 θ.2.1` fails is at most
+the probability that `GoodTop U w₀ R c_tab d b_char k W_set θ.alpha θ.top` fails is at most
 `(#W_set * (#W_set - 1)) / 2 ^ R + 2 * (doubleTabCodeBound (c_tab + 1) d q k) ^ 2 /
 (2 ^ ((q - 1) * b_char)) ^ 2`. -/
 theorem toOuterMeasure_not_goodTop_le
@@ -242,7 +254,7 @@ theorem toOuterMeasure_not_goodTop_le
     (hbound : 2 * doubleTabCodeBound (c_tab + 1) d q k ≤ 2 ^ ((q - 1) * b_char))
     (W_set : Finset (Fin U)) :
     (PMF.uniformOfFintype (Seed w₀ c_tab d b_char M_out)).toOuterMeasure
-      {θ | ¬ GoodTop U w₀ R c_tab d b_char k W_set θ.1 θ.top} ≤
+      {θ | ¬ GoodTop U w₀ R c_tab d b_char k W_set θ.alpha θ.top} ≤
       ((#W_set * (#W_set - 1) : ℕ) : ℝ≥0∞) / (2 : ℝ≥0∞) ^ R +
         (2 * (doubleTabCodeBound (c_tab + 1) d q k : ℝ≥0∞) ^ 2) /
           ((2 : ℝ≥0∞) ^ ((q - 1) * b_char)) ^ 2 := by
@@ -251,19 +263,23 @@ theorem toOuterMeasure_not_goodTop_le
     {α | ¬ Set.InjOn (multiplyShiftReduced U w₀ R α) (W_set : Set (Fin U))}
   let B : Set (DoubleTabTopSeed (c_tab + 1) d b_char) :=
     {T₁ | ¬ IsKUnique k (simpleTabTuple T₁)}
-  have hm₁ : μ (Prod.fst ⁻¹' A) = (PMF.uniformOfFintype _).toOuterMeasure A := by
-    rw [← uniformOfFintype_prod_map_fst (α := Fin (2 ^ (w₀ - 1)))
-      (β := DoubleTabTopSeed (c_tab + 1) d b_char × DoubleTabBotSeed d b_char M_out),
-      PMF.toOuterMeasure_map_apply]
-  have hm₂ : μ ((Prod.fst ∘ Prod.snd) ⁻¹' B) = (PMF.uniformOfFintype _).toOuterMeasure B := by
-    rw [← uniformOfFintype_prod_map_fst (α := DoubleTabTopSeed (c_tab + 1) d b_char)
-        (β := DoubleTabBotSeed d b_char M_out),
-      ← uniformOfFintype_prod_map_snd (α := Fin (2 ^ (w₀ - 1))),
+  have htop : (PMF.uniformOfFintype (Seed w₀ c_tab d b_char M_out)).map
+      (Prod.fst ∘ Seed.equivTopBot) =
+      PMF.uniformOfFintype (Fin (2 ^ (w₀ - 1)) × DoubleTabTopSeed (c_tab + 1) d b_char) := by
+    rw [← PMF.map_comp, PMF.uniformOfFintype_map_equiv Seed.equivTopBot,
+      uniformOfFintype_prod_map_fst]
+  have hm₁ : μ (Seed.alpha ⁻¹' A) = (PMF.uniformOfFintype _).toOuterMeasure A := by
+    rw [← uniformOfFintype_prod_map_fst (β := DoubleTabTopSeed (c_tab + 1) d b_char), ← htop,
       PMF.map_comp, PMF.toOuterMeasure_map_apply]
-  calc μ {θ | ¬ GoodTop U w₀ R c_tab d b_char k W_set θ.1 θ.top}
-      ≤ μ (Prod.fst ⁻¹' A ∪ (Prod.fst ∘ Prod.snd) ⁻¹' B) :=
+    rfl
+  have hm₂ : μ (Seed.top ⁻¹' B) = (PMF.uniformOfFintype _).toOuterMeasure B := by
+    rw [← uniformOfFintype_prod_map_snd (α := Fin (2 ^ (w₀ - 1))), ← htop,
+      PMF.map_comp, PMF.toOuterMeasure_map_apply]
+    rfl
+  calc μ {θ | ¬ GoodTop U w₀ R c_tab d b_char k W_set θ.alpha θ.top}
+      ≤ μ (Seed.alpha ⁻¹' A ∪ Seed.top ⁻¹' B) :=
         μ.mono fun _ h => not_and_or.mp h
-    _ ≤ μ (Prod.fst ⁻¹' A) + μ ((Prod.fst ∘ Prod.snd) ⁻¹' B) :=
+    _ ≤ μ (Seed.alpha ⁻¹' A) + μ (Seed.top ⁻¹' B) :=
         MeasureTheory.measure_union_le _ _
     _ ≤ _ := by
         rw [hm₁, hm₂]
@@ -386,19 +402,19 @@ theorem uniformOfFintype_map_packedSliceOfWords (N k w : ℕ) (hw : 0 < w) :
     PMF.uniformOfFintype_map_addHom (bitPackedProjHom N k w hw) (surjective_bitPackedProjHom hw),
     PMF.uniformOfFintype_map_equiv e_out]
 
-/-- Extract the full seed `(α, T₁, T₂)` from `[base, base + space w c_tab d b_char M_out)`. -/
+/-- Extract the full seed `⟨α, T₁, T₂⟩` from `[base, base + space w c_tab d b_char M_out)`. -/
 @[expose] def extractSeed (base w w₀ c_tab d b_char M_out : ℕ) (mem : ℕ → ℕ) :
     Seed w₀ c_tab d b_char M_out :=
-  (wordOfNat (w₀ - 1) (mem base),
-    DoubleTabulation.topSliceEquiv (c_tab + 1) d b_char
-      (extractPackedSlice (base + 1) (topEntries c_tab d b_char) b_char w mem),
-    DoubleTabulation.botSliceEquiv d b_char M_out
-      (extractPackedSlice (base + offBot w c_tab d b_char) (botEntries d b_char) M_out w mem))
+  { alpha := wordOfNat (w₀ - 1) (mem base)
+    top := DoubleTabulation.topSliceEquiv (c_tab + 1) d b_char
+      (extractPackedSlice (base + 1) (topEntries c_tab d b_char) b_char w mem)
+    bot := DoubleTabulation.botSliceEquiv d b_char M_out
+      (extractPackedSlice (base + offBot w c_tab d b_char) (botEntries d b_char) M_out w mem) }
 
-/-- Representation predicate for `(α, T₁, T₂)` in `[base, base + space w c_tab d b_char M_out)`. -/
+/-- Representation predicate for `Seed` in `[base, base + space w c_tab d b_char M_out)`. -/
 @[expose] def SeedRep (base w w₀ c_tab d b_char M_out : ℕ)
     (θ : Seed w₀ c_tab d b_char M_out) (mem : ℕ → ℕ) : Prop :=
-  mem base = θ.1.val ∧
+  mem base = θ.alpha.val ∧
   (∀ (i : Fin (c_tab + 1)) (j : Fin d) (ch : Fin (2 ^ b_char)),
     readPacked (base + 1) b_char w mem ((j.val * (c_tab + 1) + i.val) * 2 ^ b_char + ch.val) =
       (θ.top i j ch).val) ∧
@@ -426,9 +442,9 @@ theorem extractSeed_eq_of_seedRep {base w w₀ c_tab d b_char M_out : ℕ}
     extractSeed base w w₀ c_tab d b_char M_out mem = θ := by
   rcases θ with ⟨α, T₁, T₂⟩
   rcases hrep with ⟨hα, hT₁, hT₂⟩
-  refine Prod.ext (Fin.ext (by dsimp only [extractSeed]; rw [hα, wordOfNat_val_of_lt α.isLt]))
-    (Prod.ext (funext fun i => funext fun j => funext fun ch => Fin.ext ?_)
-      (funext fun j => funext fun y => Fin.ext ?_))
+  refine Seed.ext (Fin.ext (by dsimp only [extractSeed]; rw [hα, wordOfNat_val_of_lt α.isLt]))
+    (funext fun i => funext fun j => funext fun ch => Fin.ext ?_)
+    (funext fun j => funext fun y => Fin.ext ?_)
   · change readPacked _ _ _ _ (DoubleTabulation.topIndexEquiv _ _ _ (i, j, ch)).val = _
     rw [DoubleTabulation.val_topIndexEquiv]; exact hT₁ i j ch
   · change readPacked _ _ _ _ (finProdFinEquiv (j, y)).val = _
@@ -634,10 +650,10 @@ private theorem extractSeed_eq_tablesOfWords {base w w₀ c_tab d b_char M_out :
     (hlt : ∀ q < topWords w c_tab d b_char + botWords w d b_char M_out,
       mem (base + 1 + q) < 2 ^ w) :
     extractSeed base w w₀ c_tab d b_char M_out mem =
-      (wordOfNat (w₀ - 1) (mem base),
-        tablesOfWords w c_tab d b_char M_out hw
-          (Tabulation.extractSlice (base + 1) w
-            (topWords w c_tab d b_char + botWords w d b_char M_out) mem)) := by
+      let T := tablesOfWords w c_tab d b_char M_out hw
+        (Tabulation.extractSlice (base + 1) w
+          (topWords w c_tab d b_char + botWords w d b_char M_out) mem)
+      ⟨wordOfNat (w₀ - 1) (mem base), T.1, T.2⟩ := by
   have htop := extractPackedSlice_eq_packedSliceOfWords (arrBase := base + 1)
     (N := topEntries c_tab d b_char) (k := b_char) hw hb_le
     fun q hq => hlt q (by wram_omega)
@@ -647,7 +663,7 @@ private theorem extractSeed_eq_tablesOfWords {base w w₀ c_tab d b_char M_out :
       have := hlt (topWords w c_tab d b_char + q) (by wram_omega)
       rwa [show base + 1 + (topWords w c_tab d b_char + q) =
         base + offBot w c_tab d b_char + q by wram_omega] at this
-  refine Prod.ext rfl (Prod.ext ?_ ?_)
+  refine Seed.ext rfl ?_ ?_
   · dsimp only [extractSeed, tablesOfWords]; rw [htop]; rfl
   · dsimp only [extractSeed, tablesOfWords]; rw [hbot]
     dsimp only [packedSliceOfWords, bothPackedProjHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk]
@@ -667,6 +683,8 @@ theorem map_extractSeed_eval_resampleComp {base w w₀ c_tab d b_char M_out : �
       PMF.uniformOfFintype (Seed w₀ c_tab d b_char M_out) := by
   let eα : Fin (2 ^ (w₀ - 1) - 1 + 1) ≃ Fin (2 ^ (w₀ - 1)) :=
     finCongr (Nat.sub_add_cancel Nat.one_le_two_pow)
+  let eSeed := (Equiv.prodAssoc _ _ _).symm.trans
+    (Seed.equivTopBot (w₀ := w₀) (c_tab := c_tab) (d := d) (b_char := b_char) (M_out := M_out)).symm
   let W_tot := topWords w c_tab d b_char + botWords w d b_char M_out
   dsimp only [resampleComp]
   rw [ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.map_bind]
@@ -678,14 +696,14 @@ theorem map_extractSeed_eval_resampleComp {base w w₀ c_tab d b_char M_out : �
         (fun z : Data 12 × ℕ => extractSeed base w w₀ c_tab d b_char M_out z.1.mem) =
       (PMF.uniformOfFintype
         (DoubleTabTopSeed (c_tab + 1) d b_char × DoubleTabBotSeed d b_char M_out)).map
-          (fun T => (eα kα, T)) := by
+          (fun T => eSeed (eα kα, T)) := by
     dsimp only
     set x1 := (((((((x.set 5 (2 ^ (w₀ - 1) - 1)).set 7 kα.val).write base kα.val).set 6 1).set 3
       (base + 1)).set 4 (base + space w c_tab d b_char M_out)).set 5 (2 ^ w - 1))
     rw [bind_pure_comp, ProbComp.eval_map, PMF.map_comp]
     trans ((Tabulation.randFillComp w (base + 1) W_tot
         (x1.comap DoubleTabulation.fillMap12)).eval.map
-      ((fun T => (eα kα, T)) ∘ tablesOfWords w c_tab d b_char M_out hw ∘
+      ((fun T => eSeed (eα kα, T)) ∘ tablesOfWords w c_tab d b_char M_out hw ∘
         fun zf : Data 6 × ℕ => Tabulation.extractSlice (base + 1) w W_tot zf.1.mem))
     · refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun zf hzf => ?_
       rw [ProbComp.support_eval] at hzf
@@ -694,16 +712,19 @@ theorem map_extractSeed_eval_resampleComp {base w w₀ c_tab d b_char M_out : �
         rw [hframe base (Or.inl (by omega))]; simp [x1, Data.write]
       dsimp only [Function.comp_apply, Data.extend]
       rw [extractSeed_eq_tablesOfWords hw hb_le hM_le hlt, hbase, wordOfNat_unifFin]
+      rfl
     · rw [← PMF.map_comp, ← PMF.map_comp, Tabulation.map_extractSlice_eval_randFillComp,
         uniformOfFintype_map_tablesOfWords]
   have hbind : _ = (PMF.uniformOfFintype _).bind
-      (fun kα => (PMF.uniformOfFintype _).map fun T => (eα kα, T)) :=
+      (fun kα => (PMF.uniformOfFintype _).map fun T => eSeed (eα kα, T)) :=
     congrArg (PMF.uniformOfFintype _).bind (funext hinner)
   rw [hbind]
   have hprod : ((PMF.uniformOfFintype (Fin (2 ^ (w₀ - 1) - 1 + 1))).map eα).bind
-      (fun α => (PMF.uniformOfFintype _).map fun T => (α, T)) =
+      (fun α => (PMF.uniformOfFintype _).map fun T => eSeed (α, T)) =
       PMF.uniformOfFintype (Seed w₀ c_tab d b_char M_out) := by
-    rw [PMF.uniformOfFintype_map_equiv eα]; exact uniformOfFintype_prod _ _
+    rw [PMF.uniformOfFintype_map_equiv eα, ← PMF.uniformOfFintype_map_equiv eSeed,
+      ← uniformOfFintype_prod (Fin (2 ^ (w₀ - 1))), PMF.map_bind]
+    simp only [PMF.map_comp, Function.comp_def]
   rwa [PMF.bind_map] at hprod
 
 
@@ -1389,7 +1410,7 @@ theorem evalProg_spec {U w w₀ R c_tab d b_char M_out s_max base : ℕ}
     (Memory.spec 0).clientState s
       (evalProg w w₀ R c_tab d b_char M_out ((base, salt.val), u.val)) = s := by
   refine ⟨?_, clientState_evalGenProg _ s⟩
-  have hout := iterate_outerStep_eq hs_max hrep salt (multiplyShiftReduced U w₀ R θ.1 u) d 0
+  have hout := iterate_outerStep_eq hs_max hrep salt (multiplyShiftReduced U w₀ R θ.alpha u) d 0
     (by omega)
   simp only [zero_add, val_finXorPrefix_zero] at hout
   simp only [evalProg, evalGenProg, outerLoopGenProg, pure_bind, hpD_mk]
