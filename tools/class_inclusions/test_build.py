@@ -120,7 +120,7 @@ class LiteratureTests(unittest.TestCase):
         # Confirmed inclusions and equalities (including NIPZK ⊆ coSBP ⊆ PP = PostBQP).
         for pair in [
             ("NP", "EXPSPACE"), ("SL", "L"), ("L", "SL"), ("RL", "BPL"), ("RL", "NL"),
-            ("BPL", "P"), ("NP", "PCP[log,1]"), ("PCP[log,1]", "NP"), ("PCP[log,1]", "Π₂ᵖ"),
+            ("BPL", "P"), ("BPL", "L"), ("RL", "L"), ("BPL", "NL"), ("NP", "PCP[log,1]"), ("PCP[log,1]", "NP"), ("PCP[log,1]", "Π₂ᵖ"),
             ("NIPZK", "PP"), ("NIPZK", "PostBQP"),
             ("NISZK", "AM"), ("NISZK", "Σ₂ᵖ"), ("NISZK", "Π₂ᵖ"), ("MA", "Σ₂ᵖ"), ("AM", "Π₂ᵖ"),
             ("UP", "⊕P"), ("⊕P", "P^#P"), ("PP", "PostBQP"), ("PostBQP", "PP"),
@@ -136,7 +136,7 @@ class LiteratureTests(unittest.TestCase):
         # Famous open problems must remain undecided (including NISZK ⊆ PP and NISZK ⊆ PostBQP).
         for pair in [
             ("EXPSPACE", "EXP"), ("EXPSPACE", "NEXP"), ("EXPSPACE", "MIP"),
-            ("NP", "P"), ("BPP", "P"), ("BPL", "NL"), ("NL", "BPL"),
+            ("NP", "P"), ("BPP", "P"), ("NL", "BPL"), ("NL", "L"),
             ("AM", "Σ₂ᵖ"), ("BQP", "PH"), ("PH", "BQP"), ("⊕P", "PP"), ("PP", "⊕P"),
             ("NEXP", "BPP"), ("NEXP", "⊕P"), ("NISZK", "PP"), ("NISZK", "PostBQP"),
             ("NISZK", "NIPZK"), ("ZPP", "⊕P"),
