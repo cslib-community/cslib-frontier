@@ -9990,7 +9990,7 @@ The iteration is formalized from the presentation of Chattopadhyay and Liao (202
 Hans Samelson, Robert M. Thrall and Oscar Wesler.
 "A Partition Theorem for Euclidean n-Space."
 *Proceedings of the American Mathematical Society* 9(5), 805–807, 1958 (bibliography key `SamelsonThrallWesler1958`). https://doi.org/10.2307/2033091 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
-Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for unique solvability of P-matrix LCPs (the module proves uniqueness directly for unit upper-triangular matrices over any ordered ring in `lcp_unique_of_unitUpperTriangular`).
+Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for unique solvability of P-matrix LCPs (the module proves uniqueness directly for unit upper-triangular matrices over any linearly strictly ordered ring in `lcp_unique_of_unitUpperTriangular`).
 
 <a id="santha1995"></a>
 ## santha1995
