@@ -12001,6 +12001,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryId
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PermutationSeparation
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNPFormula.Slice
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Preprocessing
+public import CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical.Polya
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChaikenMatrixTreeAndPrufer.Scoins
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.BoxStage1
 public import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
