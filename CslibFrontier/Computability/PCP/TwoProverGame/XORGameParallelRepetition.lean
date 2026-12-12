@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.POVM.Postprocessing
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Topology.Instances.Matrix
 
 /-!
 # Perfect parallel repetition for entangled XOR games (CSUU)
@@ -1208,9 +1207,7 @@ section ParallelRepetition
 ([Cleve, Slofstra, Unger, Upadhyay, Theorem 1][CleveSlofstraUngerUpadhyay2008]):
 the entangled XOR bias multiplies **exactly** under XOR composition:
 `β*(G₁ ⊕ G₂) = β*(G₁) · β*(G₂)`. -/
-theorem xorBias_xorProd {X₁ Y₁ X₂ Y₂ : Type*}
-    [Finite X₁] [Finite Y₁] [Nonempty X₁] [Nonempty Y₁]
-    [Finite X₂] [Finite Y₂] [Nonempty X₂] [Nonempty Y₂]
+theorem xorBias_xorProd {X₁ Y₁ X₂ Y₂ : Type*} [Finite X₁] [Finite Y₁] [Finite X₂] [Finite Y₂]
     {G₁ : TwoProverGame X₁ Y₁ Bool Bool} {G₂ : TwoProverGame X₂ Y₂ Bool Bool}
     (h₁ : G₁.IsStrictXORGame) (h₂ : G₂.IsStrictXORGame) :
     (G₁.xorProd G₂).xorBias = G₁.xorBias * G₂.xorBias := by
@@ -1225,9 +1222,7 @@ theorem xorBias_xorProd {X₁ Y₁ X₂ Y₂ : Type*}
 
 /-- Winning-probability form of `xorBias_xorProd`:
 `ω*(G₁ ⊕ G₂) = (1 + (2 · ω*(G₁) - 1) · (2 · ω*(G₂) - 1)) / 2`. -/
-theorem quantumValue_xorProd {X₁ Y₁ X₂ Y₂ : Type*}
-    [Finite X₁] [Finite Y₁] [Nonempty X₁] [Nonempty Y₁]
-    [Finite X₂] [Finite Y₂] [Nonempty X₂] [Nonempty Y₂]
+theorem quantumValue_xorProd {X₁ Y₁ X₂ Y₂ : Type*} [Finite X₁] [Finite Y₁] [Finite X₂] [Finite Y₂]
     {G₁ : TwoProverGame X₁ Y₁ Bool Bool} {G₂ : TwoProverGame X₂ Y₂ Bool Bool}
     (h₁ : G₁.IsStrictXORGame) (h₂ : G₂.IsStrictXORGame) :
     (G₁.xorProd G₂).quantumValue =
@@ -1304,7 +1299,7 @@ private theorem xorWeightMatrix_xorPow_succ {X Y : Type*} [Finite X] [Finite Y]
 /-- **CSUU Theorem 1 (`k`-fold XOR composition)**
 ([Cleve, Slofstra, Unger, Upadhyay, Theorem 1][CleveSlofstraUngerUpadhyay2008]):
 `β*(G^{⊕k}) = β*(G)^k` for all `k : ℕ`. -/
-theorem xorBias_xorPow {X Y : Type*} [Finite X] [Finite Y] [Nonempty X] [Nonempty Y]
+theorem xorBias_xorPow {X Y : Type*} [Finite X] [Finite Y]
     {G : TwoProverGame X Y Bool Bool} (hG : G.IsStrictXORGame) (k : ℕ) :
     (G.xorPow k).xorBias = G.xorBias ^ k := by
   classical
@@ -1350,7 +1345,7 @@ theorem xorBias_xorPow {X Y : Type*} [Finite X] [Finite Y] [Nonempty X] [Nonempt
 
 /-- Winning-probability form of CSUU Theorem 1:
 `ω*(G^{⊕k}) = (1 + (2 · ω*(G) - 1)^k) / 2`. -/
-theorem quantumValue_xorPow {X Y : Type*} [Finite X] [Finite Y] [Nonempty X] [Nonempty Y]
+theorem quantumValue_xorPow {X Y : Type*} [Finite X] [Finite Y]
     {G : TwoProverGame X Y Bool Bool} (hG : G.IsStrictXORGame) (k : ℕ) :
     (G.xorPow k).quantumValue = (1 + (2 * G.quantumValue - 1) ^ k) / 2 := by
   rw [(isStrictXORGame_xorPow G k).quantumValue_eq_half_add_half_bias, xorBias_xorPow hG k,
@@ -1599,7 +1594,7 @@ theorem quantumValue_xorParityPow {X Y : Type*} [Finite X] [Finite Y]
 
 /-- Explicit entangled value of the `k`-fold `(Fin k → Bool)`-answer XOR composition:
 `ω*(xorParityPow G k) = (1 + (2 · ω*(G) - 1)^k) / 2`. -/
-theorem quantumValue_xorParityPow_eq {X Y : Type*} [Finite X] [Finite Y] [Nonempty X] [Nonempty Y]
+theorem quantumValue_xorParityPow_eq {X Y : Type*} [Finite X] [Finite Y]
     {G : TwoProverGame X Y Bool Bool} (hG : G.IsStrictXORGame) (k : ℕ) :
     (G.xorParityPow k).quantumValue = (1 + (2 * G.quantumValue - 1) ^ k) / 2 := by
   rw [quantumValue_xorParityPow G k, quantumValue_xorPow hG k]
@@ -1669,8 +1664,7 @@ private def subsetSplit {k : ℕ} (M : Finset (Fin k)) (eM : Fin M.card ≃ {i :
     · simp only [h, ↓reduceDIte, Equiv.apply_symm_apply]
     · simp only [h, ↓reduceDIte]
 
-private theorem subset_term_le_xorBias_pow {X Y ι κ : Type*}
-    [Fintype X] [Fintype Y] [Nonempty X] [Nonempty Y]
+private theorem subset_term_le_xorBias_pow {X Y ι κ : Type*} [Fintype X] [Fintype Y]
     [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
     {G : TwoProverGame X Y Bool Bool} [∀ x y a b, Decidable (G.accepts x y a b)]
     (hG : G.IsStrictXORGame) (k : ℕ) (M : Finset (Fin k))
