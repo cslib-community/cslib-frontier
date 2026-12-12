@@ -1643,6 +1643,7 @@ public import CslibFrontier.Computability.Complexity.Problems.GraphIsomorphism
 public import CslibFrontier.Algorithms.WordRAM.MaxCut
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.Amplification
 public import CslibFrontier.Computability.WordRAM.OutputLowerBound
+public import CslibFrontier.Foundations.Algebra.Homological.ReesEquations
 public import CslibFrontier.Foundations.Data.BitString.Circulant
 public import CslibFrontier.Computability.Complexity.Classes.EXPSPACE.CircuitLowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.PermutationWires
@@ -9892,6 +9893,7 @@ public import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.Trinom
 public import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 public import CslibFrontier.Computability.PCP.TwoProverGame.Naimark
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Conservation
+public import CslibFrontier.Foundations.Algebra.Homological.PowerSyzygies
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Concrete
 public import CslibFrontier.Crypto.Computational.Commitment.PublicOperations
 public import CslibFrontier.Computability.Circuit.Arithmetic.BorderROABP
