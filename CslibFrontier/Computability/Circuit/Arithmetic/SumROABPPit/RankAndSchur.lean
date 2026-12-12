@@ -40,6 +40,9 @@ building on `Matrix.exists_submatrix_det_ne_zero` and `rank_list_prod_eq_of_adja
 
 ## Main results
 
+* `rank_prod_eq_pred_iff_adjugate_chain`: original criterion for corank-one intervals, including
+  rank-two blocks at width three, via consecutive rank-one adjugates.
+
 * `exists_sequential_block_normalization`: sequential `GL_w(K)` basis normalization transforming
   an equal-rank chain into constant `diagBlock w r` at every factor.
 * `schur_poly_identity`: division-free polynomial Schur-complement vanishing
@@ -305,6 +308,35 @@ theorem exists_outer_of_rank_one {K : Type*} [Field K] {m n : ℕ}
   simp only [Fin.sum_univ_one, Submodule.coe_smul_of_tower, Pi.smul_apply, smul_eq_mul,
     Matrix.col_apply] at hi
   rw [mul_comm]; exact hi.symm
+/-- Original corank-one interval criterion. For a nonempty chain of blocks of rank `w - 1`,
+the product retains this rank exactly when every two consecutive adjugates have nonzero
+product in reverse order. At width three these are the rank-one maps of complementary minors
+that record the image planes of the rank-two blocks. -/
+theorem rank_prod_eq_pred_iff_adjugate_chain {K : Type*} [Field K] {w : ℕ} (hw : 1 ≤ w)
+    (L : List (Matrix (Fin w) (Fin w) K)) (hne : L ≠ [])
+    (hsingle : ∀ A ∈ L, A.rank = w - 1) :
+    L.prod.rank = w - 1 ↔ L.IsChain (fun A B => B.adjugate * A.adjugate ≠ 0) := by
+  constructor
+  · intro hr
+    apply List.isChain_iff_forall_rel_of_append_cons_cons.mpr
+    intro A B P S heq
+    subst L
+    have hlow : w - 1 ≤ (A * B).rank := by
+      rw [← hr, List.prod_append, List.prod_cons, List.prod_cons, ← Matrix.mul_assoc A B]
+      exact (Matrix.rank_mul_le_right _ _).trans (Matrix.rank_mul_le_left _ _)
+    have hpair : (A * B).rank = w - 1 :=
+      le_antisymm ((Matrix.rank_mul_le_left _ _).trans_eq (hsingle A (by simp))) hlow
+    rw [← Matrix.adjugate_mul_distrib]
+    exact (adjugate_ne_zero_and_rank_one hw hpair).1
+  · intro h
+    refine (rank_list_prod_eq_of_adjacent L hne hsingle ?_).1
+    intro j hj
+    have hadj := List.isChain_iff_getElem.mp h j hj
+    rw [← Matrix.adjugate_mul_distrib] at hadj
+    exact le_antisymm
+      ((Matrix.rank_mul_le_left _ _).trans_eq (hsingle L[j] (List.getElem_mem (by omega))))
+      (pred_le_rank_of_adjugate_ne_zero hadj)
+
 /-- Trailing-factor extension of the equal-rank Markov lemma (`rank_list_prod_eq_of_adjacent`):
 if `L` is nonempty with every entry and adjacent pair of rank `r`, and `(L.getLast * R).rank = r`,
 then `(L.prod * R).rank = r`. -/
