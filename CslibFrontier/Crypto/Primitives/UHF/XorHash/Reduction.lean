@@ -35,7 +35,7 @@ import Mathlib.Data.Nat.Choose.Bounds
 The collision adversary sees the unary security parameter, also used as deterministic
 public setup so the key and digest types can depend on it.
 The wrapper checks the two messages' block counts and block widths before hashing them
-through the same word oracle. The ideal random function restricts to a uniform table on
+through the same function oracle. The ideal random function restricts to a uniform table on
 tagged blocks, giving the statistical collision bound. The resulting uniform strict PPT
 reduction proves the single-pair guarantee in Boneh–Shoup v0.6, §7.2.3, Theorem 7.6
 (printed pp. 261–262), including equation (7.12).
@@ -87,7 +87,7 @@ private theorem decodeXorHashWord_map_ofFn {ℓ blockWidth : ℕ}
     _ = m.take ℓ := List.map_id _
 
 /-- Hash the bounded prefix, interpreting each block at `blockWidth` and encoding the
-position as in the word-oracle evaluator. On valid messages no truncation or padding occurs. -/
+position as in the function-oracle evaluator. On valid messages no truncation or padding occurs. -/
 @[expose] def xorHashWordFromTable {width : ℕ} (ℓ blockWidth : ℕ)
     (table : List Bool → BitString width) (m : List (List Bool)) : BitString width :=
   xorHash (ℓ := ℓ) (Y := BitString width)
@@ -146,7 +146,7 @@ The auxiliary input of the PRF game is unused. -/
       return false
 
 /-- Evaluate the valid messages in the first `Q n` entries of the adversary's list,
-using one shared word oracle. Accept exactly when distinct retained messages have the
+using one shared function oracle. Accept exactly when distinct retained messages have the
 same digest. Repeated messages alone cannot give a collision. -/
 @[expose] def xorHashWordMultiQueryReduction (ℓ blockWidth width Q : ℕ → ℕ)
     (A : ℕ × ℕ → ProbComp (List (List (List Bool)))) : OracleDistinguisher :=
@@ -188,7 +188,7 @@ theorem isOraclePPT_xorHashWordMultiQueryReduction {ℓ blockWidth width Q : ℕ
       (fun _ _ _ hout => length_le_of_mem_support_xorHashWordQueries hout)
   realize_ppt [xorHashWordMultiQueryReduction, xorHashWordValid]
 
-/-- A strict PPT collision adversary gives a uniform strict PPT word-oracle
+/-- A strict PPT collision adversary gives a uniform strict PPT function-oracle
 distinguisher. The cap and both widths are computed from the unary parameter. -/
 theorem isOraclePPT_xorHashWordCollisionReduction {ℓ blockWidth width : ℕ → ℕ}
     {A : ℕ × ℕ → ProbComp (CollisionGuess (List (List Bool)))}
@@ -309,7 +309,7 @@ private theorem taggedRequest_length {ℓ blockWidth : ℕ} (p : BitString block
     (xorHashTaggedWord ℓ (List.ofFn p.1) p.2.val).length = ℓ + blockWidth := by
   rw [length_xorHashTaggedWord p.2.isLt.le, List.length_ofFn]
 
-/-- A position-tagged block has the table's input width, so the word oracle returns
+/-- A position-tagged block has the table's input width, so the function oracle returns
 the encoded table entry for that block. -/
 theorem randomFunctionOracle_xorHashTaggedWord {ℓ blockWidth width : ℕ}
     (table : BitString (ℓ + blockWidth) → BitString width)

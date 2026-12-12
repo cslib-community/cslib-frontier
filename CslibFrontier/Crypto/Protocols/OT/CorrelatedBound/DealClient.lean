@@ -10,12 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.Protocol
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.MutualInformation.DataProcessing
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Product
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -110,7 +105,7 @@ private theorem uniformPermFin4_map_eval2_eq_uniform :
 
 /-- Support characterization for `deal211`: `(a, b)` occurs iff `a.1`, `a.2`, and `b` are
 pairwise distinct cards in `Fin 4`. -/
-theorem mem_support_deal211 {a : Fin 4 × Fin 4} {b : Fin 4} :
+private theorem mem_support_deal211 {a : Fin 4 × Fin 4} {b : Fin 4} :
     (a, b) ∈ deal211.support ↔ a.1 ≠ a.2 ∧ b ≠ a.1 ∧ b ≠ a.2 := by
   rw [deal211, PMF.mem_support_map_iff]
   constructor
@@ -140,7 +135,7 @@ theorem mem_support_deal211 {a : Fin 4 × Fin 4} {b : Fin 4} :
     exact ⟨ρ, hρsupp, rfl⟩
 
 /-- Bob's marginal in `deal211` is uniform over `Fin 4`. -/
-theorem deal211_map_snd : deal211.map Prod.snd = PMF.uniformOfFintype (Fin 4) := by
+private theorem deal211_map_snd : deal211.map Prod.snd = PMF.uniformOfFintype (Fin 4) := by
   dsimp only [deal211]
   rw [PMF.map_comp]
   exact uniformPermFin4_map_eval2_eq_uniform
@@ -293,7 +288,7 @@ subset `{ρ 0, ρ 1}` and Bob receives `ρ 2`. -/
     (⟨{ρ 0, ρ 1}, Finset.card_pair (ρ.injective.ne (by decide : (0 : Fin 4) ≠ 1))⟩, ρ 2)
 
 /-- Support characterization for `deal211Unordered`: `(s, b)` occurs iff `b ∉ s.1`. -/
-theorem mem_support_deal211Unordered {s : {s : Finset (Fin 4) // s.card = 2}} {b : Fin 4} :
+private theorem mem_support_deal211Unordered {s : {s : Finset (Fin 4) // s.card = 2}} {b : Fin 4} :
     (s, b) ∈ deal211Unordered.support ↔ b ∉ s.val := by
   rw [deal211Unordered, PMF.mem_support_map_iff]
   constructor
@@ -315,7 +310,7 @@ theorem mem_support_deal211Unordered {s : {s : Finset (Fin 4) // s.card = 2}} {b
     exact ⟨ρ, hρsupp, Prod.ext (Subtype.ext hs_eq.symm) rfl⟩
 
 /-- Bob's marginal in `deal211Unordered` is uniform over `Fin 4`. -/
-theorem deal211Unordered_map_snd :
+private theorem deal211Unordered_map_snd :
     deal211Unordered.map Prod.snd = PMF.uniformOfFintype (Fin 4) := by
   dsimp only [deal211Unordered]
   rw [PMF.map_comp]

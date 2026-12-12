@@ -119,7 +119,7 @@ def decPKESavedState : Decoder encPKESavedState :=
 @[expose] noncomputable def p1StepBody (E : WordPKEScheme) (C : Finset (Fin 2))
     (decBound : ℕ → List Bool → ℕ) (κ : ℕ) (pk : List Bool) (split : ℕ)
     (req : pkeExecWire.Channel × List Bool) (st : PKEP1State) :
-    WordOracleComp Unit (List Bool × PKEP1State) :=
+    FunctionOracleComp Unit (List Bool × PKEP1State) :=
   match st.challenge with
   | some _ => pure ([], st)
   | none => match coreTrigger pk split req st.core with
@@ -133,7 +133,7 @@ post-injection steps without dummy substitution. -/
 @[expose] noncomputable def p2StepBody (E : WordPKEScheme) (C : Finset (Fin 2))
     (decBound : ℕ → List Bool → ℕ) (κ : ℕ) (pk ct : List Bool)
     (req : pkeExecWire.Channel × List Bool) (st : PKEP2State) :
-    WordOracleComp Unit (List Bool × PKEP2State) :=
+    FunctionOracleComp Unit (List Bool × PKEP2State) :=
   match st.replay with
   | r :: rest => pure (r, { st with replay := rest })
   | [] => if st.injected then
@@ -151,7 +151,7 @@ post-injection steps without dummy substitution. -/
     (decBound : ℕ → List Bool → ℕ)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control pkeExecWire.Channel)
     (κ : ℕ) (pk : List Bool) (split : ℕ) :
-    WordOracleComp Unit ((List Bool × List Bool) × List Bool) := do
+    FunctionOracleComp Unit ((List Bool × List Bool) × List Bool) := do
   let aux ← ProbOracleComp.sample (draw κ)
   let coins ← ProbOracleComp.sample (BitString.sampleList (clk κ aux))
   let inp := encProd encUnary encBits (κ, aux)
@@ -168,7 +168,7 @@ post-injection steps without dummy substitution. -/
 @[expose] noncomputable def p2Guess (E : WordPKEScheme) (C : Finset (Fin 2))
     (decBound : ℕ → List Bool → ℕ)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control pkeExecWire.Channel)
-    (κ : ℕ) (savedWord ct : List Bool) : WordOracleComp Unit Bool :=
+    (κ : ℕ) (savedWord ct : List Bool) : FunctionOracleComp Unit Bool :=
   match decPKESavedState.decode savedWord with
   | none => pure false
   | some saved => do
@@ -268,7 +268,7 @@ private enc_structure encP2Caller : P2Caller where
   secParam : encUnary, saved : encPKESavedActive, ciphertext : encBits
 
 private theorem query_budget_of_prep {A Op : Type} [DecidableEq Op] {eA : A ↪ List Bool}
-    {m : List Bool × List Bool → WordOracleComp Op (List Bool)}
+    {m : List Bool × List Bool → FunctionOracleComp Op (List Bool)}
     (hm : IsOraclePPTOn (encProd encBits encBits) encBits m) {prep : A → List Bool × List Bool}
     (hprep : ComputableInPolyTime prep eA (encProd encBits encBits)) :
     ∃ budget : A → ℕ, ComputableInPolyTime budget eA encUnary ∧

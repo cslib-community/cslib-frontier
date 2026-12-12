@@ -13,13 +13,10 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Finset.Sort
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Data.Finset.Powerset
 
 /-!
 # The Plinko client-preprocessing single-server PIR scheme
@@ -190,15 +187,12 @@ structure PlinkoQuery (c w : ℕ) where
   offsets : Fin c → Fin w
   deriving DecidableEq
 
-/-- Equivalence between `PlinkoQuery c w` and `Finset (Fin c) × (Fin c → Fin w)`. -/
-@[expose] def plinkoQueryEquiv (c w : ℕ) : PlinkoQuery c w ≃ Finset (Fin c) × (Fin c → Fin w) where
-  toFun q := (q.blocks, q.offsets)
-  invFun p := ⟨p.1, p.2⟩
-  left_inv := fun ⟨_, _⟩ => rfl
-  right_inv := fun ⟨_, _⟩ => rfl
-
 instance (c w : ℕ) : Fintype (PlinkoQuery c w) :=
-  Fintype.ofEquiv (Finset (Fin c) × (Fin c → Fin w)) (plinkoQueryEquiv c w).symm
+  Fintype.ofEquiv (Finset (Fin c) × (Fin c → Fin w))
+    { toFun := fun p => ⟨p.1, p.2⟩
+      invFun := fun q => (q.blocks, q.offsets)
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
 
 instance (c w : ℕ) [NeZero w] : Nonempty (PlinkoQuery c w) :=
   ⟨⟨∅, fun _ => 0⟩⟩
@@ -379,7 +373,8 @@ theorem findHintSlot_eq_findHintSlotScan
     (hcorr : iF.IsCorrectKey (st.keys x.1)) :
     findHintSlot iF st x = findHintSlotScan iF st x := by
   rw [findHintSlot, findHintSlotScan, Finset.sort_eq_filter_finRange, List.find?_filter]
-  congr 1; funext j
+  congr 1
+  funext j
   simp [hcorr j x.2]
 
 /-- When `iF.IsCorrectKey (st.keys x.1)` holds, `getHint` via `iF.inv` returns the exact same
@@ -713,9 +708,11 @@ theorem Valid.getHint_spec {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w
         blockParity_update_of_notMem db hyP₀, hp₀]
     rcases hcond with ⟨hx1, hx2⟩ | ⟨hne, hxP₀⟩
     · refine ⟨by simp [hH], by simp [hx1], ?_, hpar⟩
-      dsimp only; rw [hx1, Function.update_self, hx2]
+      dsimp only
+      rw [hx1, Function.update_self, hx2]
     · refine ⟨by simp [hH], Finset.mem_insert_of_mem hxP₀, ?_, hpar⟩
-      dsimp only; rw [Function.update_of_ne hne, hj₀_eval]
+      dsimp only
+      rw [Function.update_of_ne hne, hj₀_eval]
 
 /-- Precondition for answering query `x` from state `st`: either `x` is already in `st.cache`, or
 `getHint iF st x` finds a matching active hint and `st.T` has an unconsumed backup hint. -/
@@ -744,7 +741,9 @@ theorem refreshPlinkoState_keys (st : PlinkoState c w nReg nBackup Key) (x : Fin
     · rfl
     · cases findBackupSlot st.T with
       | none => rfl
-      | some j' => dsimp only; cases st.T j' <;> rfl
+      | some j' =>
+        dsimp only
+        cases st.T j' <;> rfl
   · rfl
 
 @[simp]
@@ -784,8 +783,8 @@ theorem valid_nextState {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w)}
         hget, Option.map_some, hbak, hbk]
       refine ⟨?_, ?_, ?_, ?_⟩
       · intro k P_k p_k hHk
-        have hne1 : k ≠ j' := by rintro rfl; simp at hHk
-        have hne2 : k ≠ j := by rintro rfl; simp [hne1] at hHk
+        have hne1 : k ≠ j' := fun h => by simp [h] at hHk
+        have hne2 : k ≠ j := fun h => by simp [h, h ▸ hne1] at hHk
         exact hvalid.valid_regular k P_k p_k (by update_simp using hHk)
       · intro k P_k y p_k hHk
         by_cases hkj' : k = j'
@@ -795,19 +794,19 @@ theorem valid_nextState {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w)}
           refine ⟨by by_cases hxB : x.1 ∈ bk.blocks <;> simp [hxB], ?_,
             by simp [Function.update_self]⟩
           by_cases hxB : x.1 ∈ bk.blocks <;> simp [hxB, hbk_out, hbk_in, add_comm]
-        · have hkj : k ≠ j := by rintro rfl; simp [hkj'] at hHk
+        · have hkj : k ≠ j := fun h => by simp [h, h ▸ hkj'] at hHk
           simp only [Function.update_of_ne hkj', Function.update_of_ne hkj] at hHk
           obtain ⟨hyP, hp_k, hcy⟩ := hvalid.valid_promoted k P_k y p_k hHk
-          have hyx : y ≠ x := fun h => by rw [h, hcache] at hcy; cases hcy
+          have hyx : y ≠ x := fun h => by simp [h, hcache] at hcy
           exact ⟨hyP, hp_k, by simp [Function.update_of_ne hyx, hcy]⟩
       · intro k bk_k hTk
-        have hkj' : k ≠ j' := by rintro rfl; simp at hTk
+        have hkj' : k ≠ j' := fun h => by simp [h] at hTk
         simp only [Function.update_of_ne hkj'] at hTk
         obtain ⟨hin, hout, hHk_none, hck⟩ := hvalid.valid_backup k bk_k hTk
         have hkj : k ≠ j := fun heq => hHj_ne (heq ▸ hHk_none)
         refine ⟨hin, hout, by update_simp using hHk_none, fun y => ?_⟩
         by_cases hyx : y = x
-        · subst hyx; simp [Function.update_self, Ne.symm hkj']
+        · simp [hyx, Ne.symm hkj']
         · simp [Function.update_of_ne hyx, hck y]
       · intro y a_y k hcy
         by_cases hyx : y = x
@@ -821,12 +820,20 @@ theorem valid_nextState {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w)}
           obtain ⟨rfl, hprom⟩ := hvalid.valid_cache y a_y k hcy
           have hkj' : k ≠ j' := fun heq => hcache_j' y (by simp [heq, hcy])
           refine ⟨rfl, fun h hh => ?_⟩
-          have hkj : k ≠ j := by rintro rfl; simp [hkj'] at hh
+          have hkj : k ≠ j := fun h => by simp [h, h ▸ hkj'] at hh
           exact hprom h (by update_simp using hh)
 
 end PlinkoState
 
 /-! ### Block-set subtypes, simulator, and `plinkoScheme` -/
+
+private theorem finset_card_nonempty {c k : ℕ} (hk : k ≤ c) :
+    Nonempty { S : Finset (Fin c) // S.card = k } := by
+  have hle : k ≤ (Finset.univ : Finset (Fin c)).card := by
+    rw [Finset.card_univ, Fintype.card_fin]
+    exact hk
+  obtain ⟨S, hS⟩ := Finset.powersetCard_nonempty.mpr hle
+  exact ⟨⟨S, (Finset.mem_powersetCard.mp hS).2⟩⟩
 
 /-- The subtype of `(c / 2)`-element block subsets of `Fin c`. -/
 @[expose] def HalfBlocks (c : ℕ) : Type :=
@@ -838,12 +845,8 @@ instance (c : ℕ) : Fintype (HalfBlocks c) :=
 instance (c : ℕ) : DecidableEq (HalfBlocks c) :=
   inferInstanceAs (DecidableEq { S : Finset (Fin c) // S.card = c / 2 })
 
-instance (c : ℕ) : Nonempty (HalfBlocks c) := by
-  have hle : c / 2 ≤ (Finset.univ : Finset (Fin c)).card := by
-    rw [Finset.card_univ, Fintype.card_fin]
-    exact Nat.div_le_self c 2
-  obtain ⟨S, hS⟩ := Finset.powersetCard_nonempty.mpr hle
-  exact ⟨⟨S, (Finset.mem_powersetCard.mp hS).2⟩⟩
+instance (c : ℕ) : Nonempty (HalfBlocks c) :=
+  finset_card_nonempty (Nat.div_le_self c 2)
 
 /-- The subtype of `(min (c / 2 + 1) c)`-element regular block subsets of `Fin c`. -/
 @[expose] def RegBlocks (c : ℕ) : Type :=
@@ -855,12 +858,8 @@ instance (c : ℕ) : Fintype (RegBlocks c) :=
 instance (c : ℕ) : DecidableEq (RegBlocks c) :=
   inferInstanceAs (DecidableEq { P : Finset (Fin c) // P.card = min (c / 2 + 1) c })
 
-instance (c : ℕ) : Nonempty (RegBlocks c) := by
-  have hle : min (c / 2 + 1) c ≤ (Finset.univ : Finset (Fin c)).card := by
-    rw [Finset.card_univ, Fintype.card_fin]
-    exact Nat.min_le_right _ _
-  obtain ⟨P, hP⟩ := Finset.powersetCard_nonempty.mpr hle
-  exact ⟨⟨P, (Finset.mem_powersetCard.mp hP).2⟩⟩
+instance (c : ℕ) : Nonempty (RegBlocks c) :=
+  finset_card_nonempty (Nat.min_le_right _ _)
 
 /-- The subtype of `(c / 2 + 1)`-element block subsets of `Fin c` that contain block `α`. -/
 @[expose] def RegBlocksContaining (c : ℕ) (α : Fin c) : Type :=
@@ -1069,7 +1068,7 @@ replacement offset `r : Fin w` and arbitrary offset vectors `Fin c → Fin w`. -
     rintro ⟨⟨o, ho⟩, r⟩
     refine Prod.ext (Subtype.ext ?_) (by simp)
     simp only [Function.update_idem, ← ho, Function.update_eq_self]
-  right_inv q := by ext a; simp
+  right_inv q := funext fun a => by simp
 
 private theorem uniformOfFintype_bind_buildQuery {c w : ℕ} [Fact (Even c)] [NeZero w]
     {ε : Type*} (x : Fin c × Fin w) (k : PlinkoQuery c w → PMF ε) :
@@ -1145,11 +1144,13 @@ theorem isPerfectlyPrivateWith_plinkoHybridScheme :
       (ProbComp.eval (adv.chooseQuery st)).bind fun p =>
         (ProbComp.eval (plinkoSim c w)).bind fun q =>
           (ProbComp.eval (adv.onQuery p.1 q)).map fun sa => ((), sa.1))
-  · intro db; simp [plinkoHybridScheme]
+  · intro db
+    simp [plinkoHybridScheme]
   · intro St adv db st
     simp only [Scheme.realAdaptiveStep, plinkoHybridScheme, ProbComp.eval_bind,
       ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map]
-    congr 1; funext ⟨st₁, i⟩
+    congr 1
+    funext ⟨st₁, i⟩
     exact uniformOfFintype_bind_buildQuery i
       (fun q => (ProbComp.eval (adv.onQuery st₁ q)).bind fun sa => PMF.pure ((), sa.1))
   · intro St adv st kCont
@@ -1344,7 +1345,8 @@ theorem valid_updateHint_delta {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (F
         by_cases hc : j ∈ iF.inv (st.keys u.1) u.2 ∧ u.1 ∈ P₀ <;>
         simp [hyu, hc, add_assoc, add_left_comm]
     · by_cases hyu : y₀ = u
-      · subst hyu; simp [hcache]
+      · subst hyu
+        simp [hcache]
       · simp [Function.update_of_ne hyu, hcache]
   valid_backup j bk' hT := by
     dsimp only [updateHint] at hT ⊢
@@ -1365,7 +1367,7 @@ theorem valid_updateHint_delta {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (F
       · subst hxu
         have hmap : ((updateHint iF ⟨x, d⟩ st).cache x).map Prod.snd =
             (st.cache x).map Prod.snd := by
-          dsimp only [updateHint]; rw [Function.update_self]; cases st.cache x <;> rfl
+          simp [updateHint, Option.map_map, Function.comp_def]
         exact hmap ▸ hcache x
       · simpa [Function.update_of_ne hxu] using hcache x
   valid_cache x a' j hC := by
@@ -1423,8 +1425,9 @@ private theorem findBackupSlot_updateHint (iF : InvertiblePRF Key (Fin (nReg + n
     (δ : UpdateSummary c w) (st : PlinkoState c w nReg nBackup Key) :
     findBackupSlot (updateHint iF δ st).T = findBackupSlot st.T := by
   have hpred : (fun j : Fin (nReg + nBackup) => ((updateHint iF δ st).T j).isSome) =
-      (fun j : Fin (nReg + nBackup) => (st.T j).isSome) := by
-    funext j; dsimp only [updateHint]; cases st.T j <;> rfl
+      (fun j : Fin (nReg + nBackup) => (st.T j).isSome) := funext fun j => by
+    dsimp only [updateHint]
+    cases st.T j <;> rfl
   simp [findBackupSlot, hpred]
 
 /-- `updateHint` preserves `CanAnswer` for every query `x`. -/
@@ -1433,19 +1436,19 @@ theorem canAnswer_updateHint_iff (iF : InvertiblePRF Key (Fin (nReg + nBackup)) 
     (δ : UpdateSummary c w) (st : PlinkoState c w nReg nBackup Key) (x : Fin c × Fin w) :
     (updateHint iF δ st).CanAnswer iF x ↔ st.CanAnswer iF x := by
   have hcache : ((updateHint iF δ st).cache x).isSome = (st.cache x).isSome := by
-    dsimp only [updateHint]
-    by_cases hxu : x = δ.entry <;> simp [hxu]
-  have hget : (getHint iF (updateHint iF δ st) x).isSome = (getHint iF st x).isSome := by
-    simp only [getHint, Option.bind_eq_bind, findHintSlot_updateHint]
-    cases findHintSlot iF st x with
-    | none => rfl
+    by_cases hxu : x = δ.entry <;> simp [updateHint, hxu]
+  have hget (s : PlinkoState c w nReg nBackup Key) :
+      (getHint iF s x).isSome = (findHintSlot iF s x).isSome := by
+    cases hfind : findHintSlot iF s x with
+    | none => simp [getHint, hfind]
     | some j =>
-      dsimp only [Option.bind, updateHint]
-      cases st.H j with
-      | none => rfl
+      have hm := List.find?_some hfind
+      cases hH : s.H j with
+      | none => simp [slotMatchesBlock, hH] at hm
       | some h =>
-        cases h <;> dsimp only [Option.bind, extractActiveHint] <;> split_ifs <;> rfl
-  simp [CanAnswer, hcache, hget, findBackupSlot_updateHint]
+        cases hE : extractActiveHint iF s.keys j h x <;>
+          simp [getHint, hfind, slotMatchesBlock, hH, hE] at hm ⊢
+  simp [CanAnswer, hcache, hget, findHintSlot_updateHint, findBackupSlot_updateHint]
 
 /-- Batch database update (`UpdateHint`, Figure 7 of
 [Hoover, Patel, Persiano and Yeo][HooverPatelPersianoYeo2025]) preserves `PlinkoState.Valid`: if

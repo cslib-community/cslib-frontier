@@ -427,7 +427,7 @@ receives `(n, d, pk)`, adaptively queries a VRF evaluation oracle on binary word
 decision bit. -/
 structure VRFAdversary (P : PairingGroupFamily) where
   /-- Adaptive query phase outputting `⟨xStar, stateWord⟩`. -/
-  choose : ℕ → P.G₀.Desc → WordPublicKey → WordOracleComp Unit WordChoice
+  choose : ℕ → P.G₀.Desc → WordPublicKey → FunctionOracleComp Unit WordChoice
   /-- Distinguishing phase given `yStarWord` and `stateWord` with no evaluation oracle. -/
   guess : ℕ → List Bool → List Bool → ProbComp Bool
 
@@ -804,7 +804,7 @@ private lemma runState_dyVrfOracle_bisim {α : Type} (P : PairingGroupFamily) (B
       | some out => encWordEvalOutput out
       | none => []) = dyVrfSimReply P B d xGuess r powersWords xq)
     (f : α × Bool → Game) (hf : ∀ a, f (a, true) = PMF.pure false)
-    (prog : WordOracleComp Unit α) :
+    (prog : FunctionOracleComp Unit α) :
     (ProbComp.eval ((prog.runState (dyVrfOracle P B d sk pk)).run [])).bind
       (fun res => f (res.1, decide (xGuess ∈ res.2))) =
     (ProbComp.eval

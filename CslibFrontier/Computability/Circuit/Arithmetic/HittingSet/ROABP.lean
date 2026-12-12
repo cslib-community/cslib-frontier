@@ -499,7 +499,7 @@ theorem isHittingSet_roabpHittingSet [CharZero F] :
     ((range (n * δ * (B + p) ^ Nat.clog 2 n + 1)).image fun k : ℕ => (k : F)) (fun x hx => ?_)
     (by rwa [card_image_of_injective _ Nat.cast_injective, card_range]))
   obtain ⟨k, hk, rfl⟩ := mem_image.1 hx
-  rw [eval_polynomial_aeval]
+  rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
   exact not_ne_iff.1 fun hne' => hall ⟨fun i => (k : F) ^ c i,
     mem_image.2 ⟨(a, k), mem_product.2 ⟨mem_levelLists hlen hap, hk⟩, rfl⟩, by simpa using hne'⟩
 

@@ -238,7 +238,7 @@ theorem totalDegree_le_of_hasBorderDeterminantalRepresentation {f : MvPolynomial
     (h : HasBorderDeterminantalRepresentation f m) : f.totalDegree ≤ m := by
   obtain ⟨A, hA, hQ⟩ := hasBorderDeterminantalRepresentation_iff_exists_matrix.1 h
   exact (totalDegree_le_of_approximates hQ).trans
-    ((totalDegree_det_le A 1 hA).trans_eq (by simp))
+    ((Cslib.ForMathlib.MvPolynomial.totalDegree_det_le A 1 hA).trans_eq (by simp))
 
 /-- **Degree lower bound**: `f.totalDegree ≤ borderDeterminantalComplexity f`. -/
 theorem totalDegree_le_borderDeterminantalComplexity (f : MvPolynomial σ K) :

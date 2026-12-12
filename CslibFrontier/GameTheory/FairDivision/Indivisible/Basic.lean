@@ -1,13 +1,13 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
+public import CslibFrontier.GameTheory.FairDivision.Indivisible.Assignment
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Algebra.Order.Group.Defs
@@ -132,10 +132,10 @@ theorem isComplete_iff_allocatedGoods_eq_univ {A : BundleAllocation n m} :
 
 /-- Complete bundle allocation induced by an item-to-agent assignment `f : Fin m → Fin n`. -/
 @[expose] def ofAssignment (f : Fin m → Fin n) : BundleAllocation n m where
-  bundle i := Finset.univ.filter fun g => f g = i
+  bundle := assignmentFiber f
   pairwiseDisjoint i j hij := Finset.disjoint_left.2 fun g hgi hgj => by
-    have hi : f g = i := (Finset.mem_filter.1 hgi).2
-    have hj : f g = j := (Finset.mem_filter.1 hgj).2
+    have hi : f g = i := mem_assignmentFiber.mp hgi
+    have hj : f g = j := mem_assignmentFiber.mp hgj
     exact hij (hi.symm.trans hj)
 
 @[simp] theorem mem_ofAssignment {f : Fin m → Fin n} {i : Fin n} {g : Fin m} :

@@ -94,8 +94,8 @@ register_result "symmetric-algebra-absorption-theorem" where
   scope := "Specialized to finite idempotent totally-symmetric algebras SymAlg (width-1 / \
     basic-LP polymorphism algebras rather than arbitrary locally finite Taylor varieties as in \
     full Barto–Kozik Theorem 2.3 / Theorem 2.11; the converse direction of Theorem 2.3 is not \
-    formalized). Proves the SymAlg-specific sharpening that every proper nonempty left center of \
-    a left-total subalgebra relation into a binary-absorption-free algebra is ternary absorbing \
+    formalized). Proves the SymAlg-specific sharpening that every left center of a left-total \
+    subalgebra relation into a binary-absorption-free algebra is ternary absorbing \
     (left_center_ternary_absorbing_of_no_binabs, sharpening general-arity absorption to arities \
     2 and 3 via the symmetric binary operation), whence every linked subdirect subalgebra \
     relation between finite (2, 3)-absorption-free SymAlgs is full (subdirect_linked_eq_univ), \

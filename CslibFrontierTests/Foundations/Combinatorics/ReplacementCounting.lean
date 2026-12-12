@@ -213,8 +213,10 @@ example :
 /-- **End-to-end Hermite jet recovery**: `targetSum = 1` is recovered from the canonical order-`2`
 Taylor jets (`jetOrder (2 * 1) 2 = 2`) at `nodes = ![1, 2]`. -/
 example :
-    ((Polynomial.hermiteMatrix twoGroupDesign.nodes (jetOrder (2 * 1) 2)).det : ℚ)⁻¹ •
-      (((Polynomial.hermiteMatrix twoGroupDesign.nodes (jetOrder (2 * 1) 2)).map
+    ((Cslib.ForMathlib.Polynomial.hermiteMatrix twoGroupDesign.nodes
+        (jetOrder (2 * 1) 2)).det : ℚ)⁻¹ •
+      (((Cslib.ForMathlib.Polynomial.hermiteMatrix twoGroupDesign.nodes
+          (jetOrder (2 * 1) 2)).map
           (Int.cast : ℤ → ℚ)).updateCol
         (⟨0, twoGroupDesign.Q_pos⟩, ⟨0, jetOrder_pos _ _⟩)
         (Polynomial.taylorJet (fun i => (twoGroupDesign.nodes i : ℚ)) (jetOrder (2 * 1) 2)

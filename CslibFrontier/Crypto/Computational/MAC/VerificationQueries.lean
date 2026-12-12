@@ -110,17 +110,18 @@ open scoped ENNReal NNReal
 /-- Word-level adversary for Attack Game 6.2: given unary security parameter `n` and auxiliary
 input, interacts with a `Bool`-tagged word channel (`false` for signing, `true` for verification)
 and returns `Unit`. -/
-abbrev VqForger : Type := ℕ → List Bool → WordOracleComp Bool Unit
+abbrev VqForger : Type := ℕ → List Bool → FunctionOracleComp Bool Unit
 
 /-- Pathwise budget of at most `Q_s` signing queries (`(false, msg)`) on a `Bool`-tagged word
 channel. -/
-abbrev IsWordSigningQueryBounded {α : Type} (program : WordOracleComp Bool α) (Q_s : ℕ) : Prop :=
+abbrev IsWordSigningQueryBounded {α : Type} (program : FunctionOracleComp Bool α) (Q_s : ℕ) :
+    Prop :=
   OracleComp.IsCostBounded
     (Sum.elim (fun _ => 0) (fun req => if req.1 then 0 else 1)) program Q_s
 
 /-- Pathwise budget of at most `Q_v` verification queries (`(true, raw)`) on a `Bool`-tagged word
 channel. -/
-abbrev IsWordVerificationQueryBounded {α : Type} (program : WordOracleComp Bool α)
+abbrev IsWordVerificationQueryBounded {α : Type} (program : FunctionOracleComp Bool α)
     (Q_v : ℕ) : Prop :=
   OracleComp.IsCostBounded
     (Sum.elim (fun _ => 0) (fun req => if req.1 then 1 else 0)) program Q_v
@@ -150,20 +151,20 @@ theorem IsWordVerificationQueryBounded.query_verify (raw : List Bool) :
   ProbOracleComp.isCostBounded_query _ (true, raw)
 
 /-- A total external query budget bounds the number of signing queries. -/
-theorem IsWordSigningQueryBounded.of_isQueryBounded {α : Type} {program : WordOracleComp Bool α}
+theorem IsWordSigningQueryBounded.of_isQueryBounded {α : Type} {program : FunctionOracleComp Bool α}
     {Q : ℕ} (h : program.IsQueryBounded Q) : IsWordSigningQueryBounded program Q :=
   h.of_le fun q => by rcases q with k | ⟨⟨⟩, raw⟩ <;> simp
 
 /-- A total external query budget bounds the number of verification queries. -/
 theorem IsWordVerificationQueryBounded.of_isQueryBounded {α : Type}
-    {program : WordOracleComp Bool α} {Q : ℕ} (h : program.IsQueryBounded Q) :
+    {program : FunctionOracleComp Bool α} {Q : ℕ} (h : program.IsQueryBounded Q) :
     IsWordVerificationQueryBounded program Q :=
   h.of_le fun q => by rcases q with k | ⟨⟨⟩, raw⟩ <;> simp
 
 /-- Separate word signing and verification query budgets yield a total external query budget of
 `Q_s + Q_v`. -/
 theorem IsQueryBounded.of_word_signing_and_verification {α : Type}
-    {program : WordOracleComp Bool α} {Q_s Q_v : ℕ}
+    {program : FunctionOracleComp Bool α} {Q_s Q_v : ℕ}
     (hs : IsWordSigningQueryBounded program Q_s)
     (hv : IsWordVerificationQueryBounded program Q_v) :
     program.IsQueryBounded (Q_s + Q_v) :=
@@ -434,7 +435,7 @@ end MACScheme
 /-! ### Direction 1: `SUFCMAVq` implies `SUFCMA` (`sufToVqForger`) -/
 
 private def sufToVqStep (tagCap : ℕ) (request : Unit × List Bool) :
-    StateT Unit (WordOracleComp Bool) (List Bool) :=
+    StateT Unit (FunctionOracleComp Bool) (List Bool) :=
   fun u => (·, u) <$> (List.take tagCap <$> ProbOracleComp.query (false, request.2))
 
 /-- Embed a standard Attack Game 6.1 `Forger` into Attack Game 6.2 (`VqForger`): forward every
@@ -590,7 +591,7 @@ theorem SUFCMAVq.sufCma {M : MACScheme} (h : M.SUFCMAVq) : M.SUFCMA := by
 private def vqToSufHandler (M : MACScheme) (n tagBound : ℕ) (request : Bool × List Bool) :
     StateT
       (ProbOracleComp.PlantedOracleState (List Bool × List Bool) (List (List Bool × List Bool)))
-      (WordOracleComp Unit) (List Bool) :=
+      (FunctionOracleComp Unit) (List Bool) :=
   fun st =>
     if st.planted.hasCaptured then
       if request.1 then
@@ -915,7 +916,7 @@ end MACScheme
 /-! ### Exercise 6.2: `prfMAC` security with verification queries (`vqMacToPrfDistinguisher`) -/
 
 private def vqMacToPrfStep (n : ℕ) (request : Bool × List Bool) :
-    StateT (VqOracleState (List Bool) (List Bool)) (WordOracleComp Unit) (List Bool) :=
+    StateT (VqOracleState (List Bool) (List Bool)) (FunctionOracleComp Unit) (List Bool) :=
   fun st =>
     if request.1 then
       let msg := undelimit request.2
@@ -1029,7 +1030,7 @@ theorem isQueryBounded_vqMacToPrfDistinguisher {adversary : VqForger} {n Q_s Q_v
       | .inl _ => by simp
       | .inr ⟨b, _⟩ => by cases b <;> dsimp only [Sum.elim_inr] <;> split_ifs <;> omega)
 
-private def toBitStringVq (n : ℕ) (prog : WordOracleComp Bool Unit) :
+private def toBitStringVq (n : ℕ) (prog : FunctionOracleComp Bool Unit) :
     ProbOracleComp (forgeVqSpec (BitString n) (BitString n)) Unit :=
   OracleComp.interpret
     (OracleComp.sumHandler
@@ -1054,7 +1055,7 @@ private def toBitStringVq (n : ℕ) (prog : WordOracleComp Bool Unit) :
     prog
 
 private theorem isVerificationQueryBounded_toBitStringVq {n Q_v : ℕ}
-    {prog : WordOracleComp Bool Unit} (h : IsWordVerificationQueryBounded prog Q_v) :
+    {prog : FunctionOracleComp Bool Unit} (h : IsWordVerificationQueryBounded prog Q_v) :
     IsVerificationQueryBounded (toBitStringVq n prog) Q_v := by
   unfold IsVerificationQueryBounded toBitStringVq
   refine h.interpret fun q => ?_
@@ -1085,7 +1086,7 @@ private theorem eval_adapt_vqMacToPrfDistinguisher_run_pure (adversary : VqForge
       ProbComp.eval
         ((vqMacToPrfAdversary (fun _ => toBitStringVq n (adversary n []))).run
           fun x => pure (table x)) := by
-  rw [OracleCodec.run_adapt, wordOracle_bitString]
+  rw [OracleCodec.run_adapt, functionOracle_bitString]
   let handler : Bool × List Bool →
       ProbOracleComp (forgeVqSpec (BitString n) (BitString n)) (List Bool) := fun req =>
     if req.1 then

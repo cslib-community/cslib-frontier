@@ -785,7 +785,8 @@ private theorem exists_poly_mul_eq_deriv_rotU {n m d : ℕ} (hd : 1 ≤ d)
   classical
   have hQ (j : Fin m) (i : Fin n) :=
     exists_poly_mul_eq_eval_rotU x y (MvPolynomial.pderiv i (P j))
-      ((MvPolynomial.totalDegree_pderiv_le (P j) i).trans (Nat.sub_le_sub_right (hdeg j) 1))
+      ((Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le (P j) i).trans
+        (Nat.sub_le_sub_right (hdeg j) 1))
   choose Q hQdeg hQeval using hQ
   let vPoly : Fin n → Polynomial ℂ := fun i => rotTrigPoly (y i) (-x i)
   have hv_eval (i : Fin n) (θ : ℝ) :
@@ -3037,7 +3038,8 @@ private theorem vec_norm_le_of_pos_deg_one {n m : ℕ} (P : Fin m → MvPolynomi
       set q := MvPolynomial.pderiv i (P' j)
       have hC : q = MvPolynomial.C (q.coeff 0) :=
         MvPolynomial.totalDegree_eq_zero_iff_eq_C.1 (Nat.le_zero.1
-          ((MvPolynomial.totalDegree_pderiv_le (P' j) i).trans (Nat.sub_le_sub_right (hdeg' j) 1)))
+          ((Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le (P' j) i).trans
+            (Nat.sub_le_sub_right (hdeg' j) 1)))
       conv_lhs => rw [hC]
       conv_rhs => rw [hC]
       rw [MvPolynomial.eval_C, MvPolynomial.eval_C]
@@ -3142,7 +3144,8 @@ private theorem vec_norm_le_of_pos {n : ℕ} :
         MvPolynomial.eval x (MvPolynomial.pderiv p.2 (P' p.1)) ^ 2)]
       exact Fintype.sum_equiv finProdFinEquiv _ _ fun p => by simp
     have hDP_deg (r : Fin (m * n)) : (DP' r).totalDegree ≤ k + 1 :=
-      ((MvPolynomial.totalDegree_pderiv_le _ _).trans (Nat.sub_le_sub_right (hdeg' _) 1)).trans
+      ((Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le _ _).trans
+        (Nat.sub_le_sub_right (hdeg' _) 1)).trans
         (by omega)
     let sM := √M'
     have hsM : 0 < sM := Real.sqrt_pos.2 hM'pos

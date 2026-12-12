@@ -493,7 +493,7 @@ private theorem lhsSimGenStep_toObs (P : DecodablePairingGroupFamily) (tagDim : 
 
 private theorem runWith_lhsSimGenExact_obs (P : DecodablePairingGroupFamily)
     (tagDim idLen : ℕ → ℕ) (c : LHSSimCaller P) (rev : Bool)
-    (prog : WordOracleComp Bool LHSWordForgery) :
+    (prog : FunctionOracleComp Bool LHSWordForgery) :
     (ProbOracleComp.runWith (fun req st => (lhsSimExactSample P tagDim idLen c).map fun r =>
         lhsSimGenStep tagDim P c rev req st r.r1 r.r2 r.fid r.mus)
         prog ⟨[], [], [], false⟩).map (fun x => (x.1, lhsSimToObs x.2)) =
@@ -524,7 +524,7 @@ private theorem runWith_lhsSimGenExact_obs (P : DecodablePairingGroupFamily)
 /-- Reversing `Sign`-query hash insertions does not change the observable output distribution of
 running `prog` against the exact simulator oracle. -/
 theorem runWith_lhsSimRevExact_obs_eq (P : DecodablePairingGroupFamily) (tagDim idLen : ℕ → ℕ)
-    (c : LHSSimCaller P) (prog : WordOracleComp Bool LHSWordForgery) :
+    (c : LHSSimCaller P) (prog : FunctionOracleComp Bool LHSWordForgery) :
     (ProbOracleComp.runWith (lhsSimRevExactOracle P tagDim idLen c) prog ⟨[], [], [], false⟩).map
         (fun x => (x.1, lhsSimToObs x.2)) =
       (ProbOracleComp.runWith (lhsSimExactOracle P tagDim idLen c) prog ⟨[], [], [], false⟩).map
@@ -1215,7 +1215,7 @@ against `lhsSimRevExactOracle`. -/
 theorem runWith_lhsNoColl_simRev (P : DecodablePairingGroupFamily) (tagDim idLen : ℕ → ℕ)
     (d m : ℕ) (c : LHSSimCaller P)
     (α β : ZMod (P.G₀.order c.desc)) (gs : Fin d → P.G₀.Carrier c.desc)
-    (hcSpec : LHSCallerSpec P d m tagDim c α β gs) (prog : WordOracleComp Bool LHSWordForgery) :
+    (hcSpec : LHSCallerSpec P d m tagDim c α β gs) (prog : FunctionOracleComp Bool LHSWordForgery) :
     (ProbOracleComp.runWith (lhsNoCollOracle P c.desc d m (idLen c.secParam) gs α)
         prog (lhsRealInit P c.desc)).bind (fun (a, st') =>
           (lhsRealRelate P c.desc d m gs α β st').map (a, ·)) =

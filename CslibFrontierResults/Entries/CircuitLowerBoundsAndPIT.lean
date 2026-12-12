@@ -268,24 +268,34 @@ register_result "harnik-raz-triangle-dag-lower-bound" where
   topic := "circuit complexity"
   sources := [
     { paper := HrubesPudlak2018,
-      theorem := "Section 3 Definition and Theorem 5",
-      locator := "ECCC TR17-048 (SHA-256 37984830), §3 pp. 4–6" },
-    { paper := HrubesPudlak2017,
-      theorem := "Section 3.2 Theorems 7–8",
-      locator := "ECCC TR17-042 (SHA-256 2abc8194), §3.2 pp. 8–9" },
+      theorem := "Section 3 Definition (real protocol of degree 2 / Triangle-DAG) and Theorem 5 \
+        (graph-preserving equivalence with monotone real circuits)",
+      locator := "Author preprint mr3.pdf (March 14, 2017), Section 3, pp. 4–6" },
     { paper := CavalarKumarRossman2022,
-      theorem := "Section 2, Theorem 2.19",
-      locator := "arXiv:2012.03883 (SHA-256 6fef00db), §2.7 p. 12" }
+      theorem := "Section 2, Theorem 2.19 (2^{Ω(√n / log n)} monotone circuit lower bound for \
+        the Harnik–Raz function)",
+      locator := "arXiv:2012.03883, Section 2.2 pp. 5–6 and Section 2.7 Theorem 2.19 p. 12" }
   ]
   theorems := [
     Cslib.Circuits.Monotone.RealWPluck.harnikRaz_triangleDAG_size_lb,
     Cslib.Circuits.Monotone.RealWPluck.harnikRaz_triangleDAG_asymptotic_lb
   ]
   review := .recorded
+  reviewNote := "Repaired attribution (removed misattributed HrubesPudlak2017) and migrated \
+    minTriangleDAGSize to ENat; primary open-access PDFs inspected by author: HrubesPudlak2018 \
+    author preprint mr3.pdf (https://users.math.cas.cz/~pudlak/mr3.pdf, March 14, 2017, SHA-256 \
+    15bf4e72, §3 Definition pp. 4–5 & Theorem 5 pp. 5–6) and CavalarKumarRossman2022 \
+    arXiv:2012.03883 (https://arxiv.org/pdf/2012.03883.pdf, SHA-256 6fef00db, §2.2 pp. 5–6 & \
+    §2.7 Theorem 2.19 p. 12). IPL 2018 and Algorithmica 2022 journal paginations were not \
+    inspected; awaits independent non-author PR review of the updated ENat statement and pinned \
+    PDF locators."
   scope := "Combines the fan-in-2 Harnik–Raz monotone real circuit lower bound with the \
-    Hrubeš–Pudlák monotone real circuit ↔ Triangle-DAG equivalence (TriangleDAG.lean) and a \
-    self-contained monotone DNF witness to prove that every Triangle-DAG separating \
-    (hrYesSet ℓ, hrNoSet ℓ) at ℓ = hrEll 2 N has size ≥ (1 - q_2(ℓ)^{-2ℓ}) · 4^ℓ and \
-    asymptotically log₂(minTriangleDAGSize) ≥ (1 / (4√3) - ε) √N / log₂ N. Historical original \
-    HarnikRaz2000 (STOC 2000, pp. 378–387) is paywalled and uninspected locally; awaits \
-    independent statement-to-source check."
+    Hrubeš–Pudlák monotone real circuit ↔ Triangle-DAG equivalence (TriangleDAG.lean, counting \
+    internal binary nodes S rather than total vertices including input sinks as in \
+    HrubesPudlak2018 §3) and finiteness witness minTriangleDAGSize_ne_top_of_not_subset to prove \
+    that every Triangle-DAG separating (hrYesSet ℓ, hrNoSet ℓ) at ℓ = hrEll 2 N has size \
+    ≥ (1 - q_2(ℓ)^{-2ℓ}) · 4^ℓ and asymptotically minTriangleDAGSize ≠ ⊤ in ℕ∞ with \
+    log₂((minTriangleDAGSize ...).toNat) ≥ (1 / (4√3) - ε) √N / log₂ N. Uses padded bipartite \
+    polynomial graphs (hrGraph 2 ℓ P, uniform size hrCol 2 ℓ) for monotone real circuits rather \
+    than the monotone Boolean circuit f_HR minterm truncation of CavalarKumarRossman2022 §2.2. \
+    Historical original HarnikRaz2000 (STOC 2000, pp. 378–387) is paywalled."
