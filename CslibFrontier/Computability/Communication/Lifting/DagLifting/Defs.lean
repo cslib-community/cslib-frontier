@@ -517,19 +517,22 @@ private inductive DagExpandV (P : DagProtocol X Y O k) (j₀ : Fin k) : Type _
   | edgeNode (j : Fin k) (ℓ : Fin (P.step j).leafCount)
       (u : ProtoPos (P.step (dagTarget P j ℓ)))
 
+private def dagExpandVEquiv (P : DagProtocol X Y O k) (j₀ : Fin k) :
+    DagExpandV P j₀ ≃
+      ProtoPos (P.step j₀) ⊕
+        Σ (j : Fin k) (ℓ : Fin (P.step j).leafCount), ProtoPos (P.step (dagTarget P j ℓ)) where
+  toFun
+    | .rootNode u => .inl u
+    | .edgeNode j ℓ u => .inr ⟨j, ℓ, u⟩
+  invFun
+    | .inl u => .rootNode u
+    | .inr ⟨j, ℓ, u⟩ => .edgeNode j ℓ u
+  left_inv v := by cases v <;> rfl
+  right_inv v := by rcases v with u | ⟨j, ℓ, u⟩ <;> rfl
+
 private noncomputable instance instFintypeDagExpandV
     (P : DagProtocol X Y O k) (j₀ : Fin k) : Fintype (DagExpandV P j₀) :=
-  Fintype.ofEquiv
-    (ProtoPos (P.step j₀) ⊕
-      Σ (j : Fin k) (ℓ : Fin (P.step j).leafCount), ProtoPos (P.step (dagTarget P j ℓ)))
-    { toFun := fun
-        | .inl u => .rootNode u
-        | .inr ⟨j, ℓ, u⟩ => .edgeNode j ℓ u
-      invFun := fun
-        | .rootNode u => .inl u
-        | .edgeNode j ℓ u => .inr ⟨j, ℓ, u⟩
-      left_inv := fun v => by rcases v with u | ⟨j, ℓ, u⟩ <;> rfl
-      right_inv := fun v => by cases v <;> rfl }
+  Fintype.ofEquiv _ (dagExpandVEquiv P j₀).symm
 
 private def dagExpandRank (P : DagProtocol X Y O k) (j₀ : Fin k) (M : ℕ) :
     DagExpandV P j₀ → ℕ
@@ -755,18 +758,7 @@ private theorem dagExpand_step_edgeNode [Nonempty O] {t : ℕ}
 private theorem card_dagExpandV_le {t : ℕ}
     (P : DagProtocol X Y O k) (j₀ : Fin k) (ht : P.depth ≤ t) :
     Fintype.card (DagExpandV P j₀) ≤ (k * 2 ^ t + 1) * 2 ^ (t + 1) := by
-  let eqv : DagExpandV P j₀ ≃ ProtoPos (P.step j₀) ⊕
-      Σ (j : Fin k) (ℓ : Fin (P.step j).leafCount),
-        ProtoPos (P.step (dagTarget P j ℓ)) :=
-    { toFun := fun
-        | .rootNode u => .inl u
-        | .edgeNode j ℓ u => .inr ⟨j, ℓ, u⟩
-      invFun := fun
-        | .inl u => .rootNode u
-        | .inr ⟨j, ℓ, u⟩ => .edgeNode j ℓ u
-      left_inv := fun v => by cases v <;> rfl
-      right_inv := fun v => by rcases v with u | ⟨j, ℓ, u⟩ <;> rfl }
-  rw [Fintype.card_congr eqv, Fintype.card_sum, Fintype.card_sigma]
+  rw [Fintype.card_congr (dagExpandVEquiv P j₀), Fintype.card_sum, Fintype.card_sigma]
   have hcard_l : ∀ j : Fin k, (P.step j).leafCount ≤ 2 ^ t := fun j =>
     (P.step j).leafCount_le_two_pow_depth.trans
       (Nat.pow_le_pow_right (by decide) ((P.depth_step_le j).trans ht))

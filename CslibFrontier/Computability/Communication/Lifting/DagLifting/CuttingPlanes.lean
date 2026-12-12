@@ -14,6 +14,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 import CslibFrontier.Computability.Communication.Lifting.DagLifting.Lifting
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -57,9 +58,9 @@ theorem yields exponential size lower bounds for both unrestricted-weight semant
 
 Any integer linear inequality `J : Ineq (X ⊕ Y)` splits additively across `X` and `Y`
 (`exists_weights_not_holds_iff`), so `¬ J.Holds (Sum.elim x y)` is literally a triangle condition
-`lhsX x < rhsY y`. Syntactic `CuttingPlanes.IsProof` lists store derivations in reverse order
-(head is last derived); we index them chronologically via the term-mode helper `revLine` to build
-an `IsSemanticDerivation` without repeated index-bound proof terms.
+`lhsX x < rhsY y`. Syntactic `CuttingPlanes.IsProof` derivations are converted into
+`IsSemanticRefutation`s via `LineProof.toSemanticRefutation` and
+`CuttingPlanes.isProof_iff_lineProof`.
 
 ## References
 
@@ -495,106 +496,6 @@ theorem two_pow_lt_of_isSemanticRefutation_liftedCNF {n w₀ d cWidth k : ℕ}
   obtain ⟨TD⟩ := exists_triangleDag_of_isSemanticRefutation_ineq hD hI
   exact two_pow_lt_triangleDag_of_duplicatorStrategy S hn2 hd1 hd hdc hcw TD
 
-/-- Index a reverse-chronological Cutting Planes proof list in forward derivation order. -/
-private def revLine {V : Type*} (ls : List (Ineq V)) (j : Fin ls.length) : Ineq V :=
-  ls.reverse[j.val]'(ls.length_reverse.symm ▸ j.isLt)
-
-private theorem revLine_cons_lt {V : Type*} (head : Ineq V) (ls : List (Ineq V))
-    (j : Fin ls.length) :
-    revLine (head :: ls) ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ = revLine ls j := by
-  simp only [revLine, List.reverse_cons]
-  exact List.getElem_append_left (ls.length_reverse.symm ▸ j.isLt)
-
-private theorem revLine_cons_last {V : Type*} (head : Ineq V) (ls : List (Ineq V))
-    (j : Fin (head :: ls).length) (hj : j.val = ls.length) :
-    revLine (head :: ls) j = head := by
-  have hj' : j.val = ls.reverse.length := by rw [hj, List.length_reverse]
-  simp [revLine, List.reverse_cons, hj']
-
-private theorem cuttingPlanes_step_derivation {V : Type*} {Γ : Set (Ineq V)}
-    {ls : List (Ineq V)} {head : Ineq V}
-    (ih : IsSemanticDerivation ((fun J : Ineq V => {σ | J.Holds σ}) '' Γ)
-      (fun j : Fin ls.length => {σ | (revLine ls j).Holds σ}))
-    (hhead :
-      ({σ | head.Holds σ} ∈ (fun J : Ineq V => {σ | J.Holds σ}) '' Γ) ∨
-      ({σ | head.Holds σ} = Set.univ) ∨
-      ∃ i₁ i₂ : Fin ls.length,
-        {σ | (revLine ls i₁).Holds σ} ∩ {σ | (revLine ls i₂).Holds σ} ⊆
-          {σ | head.Holds σ}) :
-    IsSemanticDerivation ((fun J : Ineq V => {σ | J.Holds σ}) '' Γ)
-      (fun j : Fin (head :: ls).length => {σ | (revLine (head :: ls) j).Holds σ}) := by
-  intro j
-  dsimp only
-  rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.1 j.isLt) with hj | hj
-  · have hlen : ls.length < (head :: ls).length := by simp
-    have hgetj : revLine (head :: ls) j = revLine ls ⟨j.val, hj⟩ :=
-      revLine_cons_lt head ls ⟨j.val, hj⟩
-    rcases ih ⟨j.val, hj⟩ with hinit | huniv | ⟨i₁, i₂, hi₁, hi₂, hsub⟩
-    · left
-      dsimp only at hinit
-      rwa [hgetj]
-    · right
-      left
-      dsimp only at huniv
-      rwa [hgetj]
-    · refine .inr (.inr ⟨⟨i₁.val, i₁.isLt.trans hlen⟩, ⟨i₂.val, i₂.isLt.trans hlen⟩, hi₁, hi₂, ?_⟩)
-      dsimp only at hsub
-      rw [hgetj, revLine_cons_lt head ls i₁, revLine_cons_lt head ls i₂]
-      exact hsub
-  · have hlast : revLine (head :: ls) j = head := revLine_cons_last head ls j hj
-    rcases hhead with hinit | huniv | ⟨i₁, i₂, hsub⟩
-    · left
-      rwa [hlast]
-    · right
-      left
-      rwa [hlast]
-    · have hlen : ls.length < (head :: ls).length := by simp
-      refine .inr (.inr ⟨⟨i₁.val, i₁.isLt.trans hlen⟩, ⟨i₂.val, i₂.isLt.trans hlen⟩,
-        Fin.mk_lt_mk.2 (Nat.lt_of_lt_of_eq i₁.isLt hj.symm),
-        Fin.mk_lt_mk.2 (Nat.lt_of_lt_of_eq i₂.isLt hj.symm), ?_⟩)
-      rw [hlast, revLine_cons_lt head ls i₁, revLine_cons_lt head ls i₂]
-      exact hsub
-
-private theorem cuttingPlanes_isProof_derivation {V : Type*} {Γ : Set (Ineq V)}
-    {ls : List (Ineq V)} (h : CuttingPlanes.IsProof Γ ls) :
-    IsSemanticDerivation ((fun J : Ineq V => {σ | J.Holds σ}) '' Γ)
-      (fun j : Fin ls.length => {σ | (revLine ls j).Holds σ}) := by
-  induction h with
-  | nil =>
-    intro j
-    exact j.elim0
-  | hyp _ hΓ ih => exact cuttingPlanes_step_derivation ih (.inl ⟨_, hΓ, rfl⟩)
-  | nonneg _ v ih =>
-    exact cuttingPlanes_step_derivation ih
-      (.inr (.inl (Set.eq_univ_of_forall fun σ => Ineq.holds_nonneg σ v)))
-  | leOne _ v ih =>
-    exact cuttingPlanes_step_derivation ih
-      (.inr (.inl (Set.eq_univ_of_forall fun σ => Ineq.holds_leOne σ v)))
-  | @add ls I J _ hI hJ ih =>
-    obtain ⟨i₁, hi₁, hi₁_eq⟩ := List.mem_iff_getElem.1 (List.mem_reverse.2 hI)
-    obtain ⟨i₂, hi₂, hi₂_eq⟩ := List.mem_iff_getElem.1 (List.mem_reverse.2 hJ)
-    have hi₁' : i₁ < ls.length := ls.length_reverse ▸ hi₁
-    have hi₂' : i₂ < ls.length := ls.length_reverse ▸ hi₂
-    refine cuttingPlanes_step_derivation ih
-      (.inr (.inr ⟨⟨i₁, hi₁'⟩, ⟨i₂, hi₂'⟩, fun σ ⟨h1, h2⟩ => ?_⟩))
-    change (ls.reverse[i₁]).Holds σ at h1
-    change (ls.reverse[i₂]).Holds σ at h2
-    rw [hi₁_eq] at h1
-    rw [hi₂_eq] at h2
-    exact Ineq.Holds.add h1 h2
-  | @smul ls I _ c _ hI ih =>
-    obtain ⟨i₁, hi₁, hi₁_eq⟩ := List.mem_iff_getElem.1 (List.mem_reverse.2 hI)
-    have hi₁' : i₁ < ls.length := ls.length_reverse ▸ hi₁
-    refine cuttingPlanes_step_derivation ih
-      (.inr (.inr ⟨⟨i₁, hi₁'⟩, ⟨i₁, hi₁'⟩, fun σ ⟨h1, _⟩ => ?_⟩))
-    exact Ineq.Holds.nsmul c (hi₁_eq ▸ h1)
-  | @div ls I _ c _ hdvd hI ih =>
-    obtain ⟨i₁, hi₁, hi₁_eq⟩ := List.mem_iff_getElem.1 (List.mem_reverse.2 hI)
-    have hi₁' : i₁ < ls.length := ls.length_reverse ▸ hi₁
-    refine cuttingPlanes_step_derivation ih
-      (.inr (.inr ⟨⟨i₁, hi₁'⟩, ⟨i₁, hi₁'⟩, fun σ ⟨h1, _⟩ => ?_⟩))
-    exact Ineq.Holds.div hdvd (hi₁_eq ▸ h1)
-
 /-- Exponential size lower bound for syntactic Cutting Planes refutations
 (`CuttingPlanes.RefutableInSize`) of `liftedCNF φ (1000 * ⌈log₂ n⌉)`. -/
 theorem two_pow_lt_of_cuttingPlanes_refutableInSize_liftedCNF {n w₀ d cWidth s : ℕ}
@@ -604,20 +505,18 @@ theorem two_pow_lt_of_cuttingPlanes_refutableInSize_liftedCNF {n w₀ d cWidth s
     (href : CuttingPlanes.RefutableInSize (liftedCNF φ (1000 * Nat.clog 2 n)).toIneqs s) :
     2 ^ (Nat.clog 2 n * d) < s := by
   obtain ⟨ls, hproof, hcontra, hlen⟩ := href
-  obtain ⟨r, hr, hr_eq⟩ := List.mem_iff_getElem.1 (List.mem_reverse.2 hcontra)
-  let root : Fin ls.length := ⟨r, ls.length_reverse ▸ hr⟩
-  have hroot_empty : ({σ | (revLine ls root).Holds σ} :
-      Set (liftedVar n (1000 * Nat.clog 2 n) → Bool)) = ∅ := by
-    refine Set.eq_empty_of_forall_notMem fun σ => ?_
-    change ¬ (ls.reverse[r]).Holds σ
-    rw [hr_eq]
-    exact Ineq.not_holds_contra σ
-  have hlt := two_pow_lt_of_isSemanticRefutation_liftedCNF S hn2 hd1 hd hdc hcw
-    (D := fun j : Fin ls.length => {σ | (revLine ls j).Holds σ})
-    (I := revLine ls)
-    ⟨cuttingPlanes_isProof_derivation hproof, root, hroot_empty⟩
-    (fun _ => rfl)
-  exact lt_of_lt_of_le hlt hlen
+  have hsem : IsSemanticRefutation
+      ((fun J : Ineq _ => {σ | J.Holds σ}) '' (liftedCNF φ (1000 * Nat.clog 2 n)).toIneqs)
+      (fun j : Fin ls.reverse.length => {σ | ls.reverse[j].Holds σ}) :=
+    (CuttingPlanes.isProof_iff_lineProof.1 hproof).toSemanticRefutation
+      (models := fun I => {σ | I.Holds σ})
+      (fun _ hI => Set.mem_image_of_mem (fun J : Ineq _ => {σ | J.Holds σ}) hI)
+      (fun _ hr => CuttingPlanes.rules_premises_length_le hr)
+      (fun _ hr _ hp => CuttingPlanes.rules_sound hr hp)
+      hcontra Ineq.not_holds_contra
+  have hlt := two_pow_lt_of_isSemanticRefutation_liftedCNF S hn2 hd1 hd hdc hcw hsem
+    (I := fun j : Fin ls.reverse.length => ls.reverse[j]) (fun _ => rfl)
+  exact lt_of_lt_of_le hlt (by rwa [List.length_reverse])
 
 end CuttingPlanesRefutations
 

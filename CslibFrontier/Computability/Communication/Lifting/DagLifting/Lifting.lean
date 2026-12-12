@@ -384,20 +384,16 @@ private noncomputable def chooseDenseAgreePiece {n m : ℕ} {τ : ℝ} (hτ : 0 
 private structure OuterPieceSpec {n m : ℕ} (K thresh : ℕ) (W : Finset (Fin n → Fin m))
     (q : Piece n m) : Prop where
   subset : q.P ⊆ W
-  nonempty : q.P.Nonempty
   fixed : ∀ x ∈ q.P, ∀ i ∈ q.I, x i = q.α i
-  dense : IsDense ((2 : ℝ) ^ (20 * K)) q.Iᶜ q.P
   card_bound : ((thresh + 1 : ℕ) : ℝ) ≤ q.P.card * ((2 : ℝ) ^ (20 * K)) ^ q.I.card
 
-/-- Output of `outerDecomp`: disjoint dense pieces covering all of `W` outside a small error set. -/
+/-- Output of `outerDecomp`: pieces covering all of `W` outside a small error set. -/
 private structure OuterDecompResult {n m : ℕ} (K thresh : ℕ) (W : Finset (Fin n → Fin m)) where
   pieces : List (Piece n m)
   err : Finset (Fin n → Fin m)
-  err_subset : err ⊆ W
   err_card_le : err.card ≤ thresh
   piece_spec : ∀ q ∈ pieces, OuterPieceSpec K thresh W q
   mem_or_exists : ∀ x ∈ W, x ∈ err ∨ ∃ q ∈ pieces, x ∈ q.P
-  pairwise_disjoint : pieces.Pairwise (fun q₁ q₂ => Disjoint q₁.P q₂.P)
   sum_card_le : (pieces.map fun q => q.P.card).sum ≤ W.card
 
 private theorem outerDecomp_piece_spec_cons {n m K thresh : ℕ} {W : Finset (Fin n → Fin m)}
@@ -408,13 +404,12 @@ private theorem outerDecomp_piece_spec_cons {n m K thresh : ℕ} {W : Finset (Fi
   intro q hq
   simp only [List.mem_cons] at hq
   rcases hq with rfl | hq'
-  · refine ⟨dp.subset_dom, dp.nonempty, dp.fixed, ?_, ?_⟩
-    · simpa only [compl_eq_univ_sdiff] using dp.dense
-    · have hth : ((thresh + 1 : ℕ) : ℝ) ≤ W.card := by
-        exact_mod_cast (by omega : thresh + 1 ≤ W.card)
-      exact hth.trans dp.card_le
+  · refine ⟨dp.subset_dom, dp.fixed, ?_⟩
+    have hth : ((thresh + 1 : ℕ) : ℝ) ≤ W.card := by
+      exact_mod_cast (by omega : thresh + 1 ≤ W.card)
+    exact hth.trans dp.card_le
   · have hs := rest.piece_spec q hq'
-    exact ⟨hs.subset.trans sdiff_subset, hs.nonempty, hs.fixed, hs.dense, hs.card_bound⟩
+    exact ⟨hs.subset.trans sdiff_subset, hs.fixed, hs.card_bound⟩
 
 private theorem outerDecomp_mem_cons {n m K thresh : ℕ} {W : Finset (Fin n → Fin m)}
     (dp : DenseAgreePiece ((2 : ℝ) ^ (20 * K)) univ W)
@@ -443,11 +438,9 @@ private noncomputable def outerDecomp {n m : ℕ} (K thresh : ℕ)
   if hW : W.card ≤ thresh then
     { pieces := []
       err := W
-      err_subset := Subset.rfl
       err_card_le := hW
       piece_spec := by simp
       mem_or_exists := fun x hx => .inl hx
-      pairwise_disjoint := List.Pairwise.nil
       sum_card_le := by simp }
   else
     let hWne : W.Nonempty := Finset.card_pos.1 (by omega)
@@ -455,13 +448,9 @@ private noncomputable def outerDecomp {n m : ℕ} (K thresh : ℕ)
     let rest := outerDecomp K thresh (W \ agreeOn W dp.I dp.α)
     { pieces := ⟨dp.I, dp.α, agreeOn W dp.I dp.α⟩ :: rest.pieces
       err := rest.err
-      err_subset := rest.err_subset.trans sdiff_subset
       err_card_le := rest.err_card_le
       piece_spec := outerDecomp_piece_spec_cons hW dp rest
       mem_or_exists := outerDecomp_mem_cons dp rest
-      pairwise_disjoint := List.pairwise_cons.2
-        ⟨fun q hq => disjoint_sdiff_self_right.mono_right (rest.piece_spec q hq).subset,
-          rest.pairwise_disjoint⟩
       sum_card_le := outerDecomp_sum_card_cons dp rest }
 termination_by W.card
 decreasing_by exact card_lt_card (sdiff_ssubset dp.subset_dom dp.nonempty)
@@ -477,12 +466,11 @@ private structure AlicePieceWitness {n m : ℕ} (K d : ℕ) (a_u : (Fin n → Fi
   dense : IsDense ((2 : ℝ) ^ (20 * K)) p.Iᶜ p.P
   max_weight : ∀ z ∈ p.P, a_u z ≤ a_u x
 
-/-- Output of `innerPeel`: a small error subset `err ⊆ W` outside which every element `x` admits
-an `a_u`-maximal dense subpiece inside `q.P`. -/
+/-- Output of `innerPeel`: a small error set `err` outside which every element `x ∈ W \ err`
+admits an `a_u`-maximal dense subpiece inside `q.P`. -/
 private structure InnerPeelResult {n m : ℕ} (K d thresh : ℕ) (a_u : (Fin n → Fin m) → ℤ)
     (q : Piece n m) (W : Finset (Fin n → Fin m)) where
   err : Finset (Fin n → Fin m)
-  err_subset : err ⊆ W
   err_card_le : err.card ≤ thresh
   mem_witness : ∀ x ∈ W \ err, ∃ p : Piece n m, AlicePieceWitness K d a_u q.P x p
 
@@ -561,7 +549,6 @@ private noncomputable def innerPeel {n m K : ℕ} (d : ℕ) (hK : 1 ≤ K) (hm :
     InnerPeelResult K d thresh a_u q W :=
   if hW : W.card ≤ thresh then
     { err := W
-      err_subset := Subset.rfl
       err_card_le := hW
       mem_witness := fun x hx => absurd (mem_sdiff.1 hx).1 (mem_sdiff.1 hx).2 }
   else
@@ -572,7 +559,6 @@ private noncomputable def innerPeel {n m K : ℕ} (d : ℕ) (hK : 1 ≤ K) (hm :
     let rest := innerPeel d hK hm a_u q hq_card hq_fix thresh hthresh (W.erase zStar)
       ((erase_subset _ _).trans hWsub)
     { err := rest.err
-      err_subset := rest.err_subset.trans (erase_subset _ _)
       err_card_le := rest.err_card_le
       mem_witness := fun x hx =>
         if hxz : x = zStar then
@@ -1093,8 +1079,12 @@ private theorem goodState_choose_child {n K s w₀ d : ℕ} {φ : CNF (Fin n)}
     refine card_pos.1 ?_
     have := hv.hPne.card_pos
     omega
-  refine ⟨u, A', B', by dsimp only [u]; split_ifs <;> [exact i₁.isLt; exact i₂.isLt],
-    hA'P, hB'Q, hA'ne, ?_, ?_, ?_⟩
+  have huv : u.val < v.val := by
+    dsimp only [u]
+    split_ifs
+    · exact i₁.isLt
+    · exact i₂.isLt
+  refine ⟨u, A', B', huv, hA'P, hB'Q, hA'ne, ?_, ?_, ?_⟩
   · have hsub := hv.hPdense.of_subset (τ := (3 : ℝ) / 4 * (2 : ℝ) ^ (20 * K))
       (c := 2) (by positivity) (by norm_num) hA'P (by exact_mod_cast hPA')
     have hrate : ((3 : ℝ) / 4 * (2 : ℝ) ^ (20 * K)) / 2 = (3 : ℝ) / 8 * (2 : ℝ) ^ (20 * K) := by
