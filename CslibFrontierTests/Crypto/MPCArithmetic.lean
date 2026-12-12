@@ -216,6 +216,8 @@ example :
     let cE : (k : (Finset.univ.erase hIc.choose : Finset (Fin 3))) → ZMod 2 :=
       (Finset.univ.erase hIc.choose).restrict ![0, 1, 1]
     rw [eval_b2aSim _ hIc]
+    have hmsgs : ProbComp.completeSharesErase hIc.choose (bitEquiv.symm false) cE = ![0, 1, 1] :=
+      ProbComp.completeSharesErase_restrict_erase hIc.choose (by decide)
     refine ⟨fun i => oracleBroadcastView (spec := daBitSpec 17 3) () i.val
         (if i.val = 0 then 1 else 0)
         (b2aLocalShare false i.val (d17.arithShares i.val),
@@ -225,14 +227,10 @@ example :
     · simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff]
       exact ⟨false, Cslib.Probability.PMF.mem_support_uniformOfFintype false,
         ⟨cE, Cslib.Probability.PMF.mem_support_uniformOfFintype cE, rfl⟩⟩
-    · have hmsgs : ProbComp.completeSharesErase hIc.choose (bitEquiv.symm false) cE = ![0, 1, 1] :=
-        ProbComp.completeSharesErase_restrict_erase hIc.choose (by decide)
-      dsimp only
+    · dsimp only
       rw [hmsgs]
       simp [b2aLocalShare, d17]
-    · have hmsgs : ProbComp.completeSharesErase hIc.choose (bitEquiv.symm false) cE = ![0, 1, 1] :=
-        ProbComp.completeSharesErase_restrict_erase hIc.choose (by decide)
-      dsimp only
+    · dsimp only
       rw [hmsgs]
       simp [b2aLocalShare, d17]
 

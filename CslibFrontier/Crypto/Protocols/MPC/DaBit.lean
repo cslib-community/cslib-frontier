@@ -269,12 +269,12 @@ theorem eval_bit_restrict_sampleDaBit {q m : ℕ} [NeZero q]
 /-- For any proper coalition `I ≠ Finset.univ`, the corrupted parties' `daBit` shares
 `(I.restrict d.arithShares, I.restrict d.boolShares)` are marginally uniformly distributed on
 `(I → ZMod q) × (I → ZMod 2)`. Corollary of `eval_bit_restrict_sampleDaBit`. -/
-theorem eval_restrict_sampleDaBit {q m : ℕ} [NeZero m] [NeZero q]
+theorem eval_restrict_sampleDaBit {q m : ℕ} [NeZero q]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) :
     (ProbComp.eval (sampleDaBit q m)).map (fun d => (I.restrict d.arithShares,
         I.restrict d.boolShares)) =
       PMF.uniformOfFintype (((i : I) → ZMod q) × ((i : I) → ZMod 2)) := by
-  simpa [PMF.map_comp, Function.comp_def,
+  simpa only [PMF.map_comp, Function.comp_def,
     Cslib.Probability.PMF.uniformOfFintype_prod_map_snd] using
     congrArg (·.map Prod.snd) (eval_bit_restrict_sampleDaBit (q := q) I hI)
 
@@ -678,12 +678,12 @@ theorem eval_bits_restrict_sampleEdaBit {q k m : ℕ} [NeZero q]
 `(I.restrict e.arithShares, fun j => I.restrict (e.bitShares j))` are marginally uniformly
 distributed on `(I → ZMod q) × (Fin k → I → ZMod 2)`. Corollary of
 `eval_bits_restrict_sampleEdaBit`. -/
-theorem eval_restrict_sampleEdaBit {q k m : ℕ} [NeZero m] [NeZero q]
+theorem eval_restrict_sampleEdaBit {q k m : ℕ} [NeZero q]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) :
     (ProbComp.eval (sampleEdaBit q k m)).map (fun e =>
         (I.restrict e.arithShares, fun j => I.restrict (e.bitShares j))) =
       PMF.uniformOfFintype (((i : I) → ZMod q) × (Fin k → (i : I) → ZMod 2)) := by
-  simpa [PMF.map_comp, Function.comp_def,
+  simpa only [PMF.map_comp, Function.comp_def,
     Cslib.Probability.PMF.uniformOfFintype_prod_map_snd] using
     congrArg (·.map Prod.snd) (eval_bits_restrict_sampleEdaBit (q := q) (k := k) I hI)
 
