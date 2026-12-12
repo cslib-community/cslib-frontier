@@ -356,7 +356,9 @@ theorem exists_reduction_GapKSAT_to_MaxKSATThreshold (P : GapKSATSpec) :
       (∀ φ ∈ (GapKSAT P).yes, f φ ∈ MaxKSATThreshold P.width) ∧
       (∀ φ ∈ (GapKSAT P).no, f φ ∉ MaxKSATThreshold P.width) := by
   obtain ⟨num, den, hden_pos, hsq, hqc⟩ :=
-    exists_nat_div_nat_btwn P.soundness_nonneg P.soundness_lt_completeness
+    exists_nat_div_nat_btwn
+      (lt_of_le_of_lt P.soundness_nonneg P.soundness_lt_completeness)
+      P.soundness_lt_completeness
   have hdenR_pos : (0 : ℝ) < den := Nat.cast_pos.mpr hden_pos
   have hs_lt_num : P.soundness * (den : ℝ) < num := (lt_div_iff₀ hdenR_pos).mp hsq
   have hnum_lt_c : (num : ℝ) < P.completeness * den := (div_lt_iff₀ hdenR_pos).mp hqc
