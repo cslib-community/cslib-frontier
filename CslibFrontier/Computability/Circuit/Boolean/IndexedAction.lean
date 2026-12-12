@@ -96,9 +96,10 @@ private theorem exists_matcher (d p q : ℕ) (hp : p = w / 2) (hq : q = w - p) :
   let hit := fun (i : ι) (x : BitString (p + q + m)) =>
     eqBits left (code i ∘ left) x && eqBits right (code i ∘ right) x
   refine ⟨_, _, 1, hit, (table left).union (table right), fun i => ?_, fun i j z => ?_, rfl⟩
-  · exact (Synthesis.of_mem (Set.mem_union_right _ (Set.mem_union_left _
-      ⟨code i ∘ left, rfl⟩))).and (Synthesis.of_mem (Set.mem_union_right _
-        (Set.mem_union_right _ ⟨code i ∘ right, rfl⟩)))
+  · refine Synthesis.and (f := eqBits left (code i ∘ left)) (g := eqBits right (code i ∘ right))
+      (a := 0) (b := 0) (.of_mem ?_) (.of_mem ?_)
+    · exact Or.inr (Or.inl ⟨code i ∘ left, rfl⟩)
+    · exact Or.inr (Or.inr ⟨code i ∘ right, rfl⟩)
   · simp only [hit, eqBits, Fin.append_left, Bool.and_eq_true, decide_eq_true_eq]
     refine ⟨fun ⟨hl, hr⟩ => code.injective ?_, ?_⟩
     · exact funext fun k => Fin.addCases (fun a => congrFun hl a) (fun a => congrFun hr a) k

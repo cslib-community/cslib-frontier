@@ -111,7 +111,9 @@ private theorem choosePairedBits {I : Type} [Fintype I] (u d : I → Bool)
   have hc (i : I) : y (some (.inr i)) = c i := rfl
   by_cases hp : (∑ k, (d k ^^ c k)) = y none
   · refine ⟨c, ?_⟩
-    rintro (_ | (i | i)) (_ | (j | j)) <;> simp [hp, hc]
+    rintro (_ | (i | i)) (_ | (j | j)) <;>
+      simp only [Option.elim_none, Option.elim_some, Sum.elim_inl, Sum.elim_inr, hp, hc,
+        ne_eq, not_true_eq_false, false_implies, implies_true, Option.some.injEq, Sum.inl.injEq]
     exact h i j
   by_cases he : ∀ i, (u i ^^ c i) = y (some (.inl i))
   · refine ⟨c, ?_⟩
@@ -134,7 +136,9 @@ private theorem choosePairedBits {I : Type} [Fintype I] (u d : I → Bool)
     (Bool.eq_not_of_ne hne.symm).trans (Bool.eq_not_of_ne (Ne.symm hp)).symm
   have hz (j : I) : (u j ^^ z j) = y (some (.inl j)) := by simp [z]
   refine ⟨z, ?_⟩
-  rintro (_ | (j | j)) (_ | (k | k)) <;> simp [hp', hz]
+  rintro (_ | (j | j)) (_ | (k | k)) <;>
+    simp only [Option.elim_none, Option.elim_some, Sum.elim_inl, Sum.elim_inr, hp', hz,
+      ne_eq, not_true_eq_false, false_implies, implies_true, Option.some.injEq, Sum.inr.injEq]
   exact fun hj hk => (show j = i from Classical.byContradiction fun hji => hj (same j hji)).trans
     (show k = i from Classical.byContradiction fun hki => hk (same k hki)).symm
 
@@ -234,7 +238,9 @@ private theorem oneBlock (b : ℕ) :
       exact ⟨p, q, none, fun x => by simp [hp]⟩
   · obtain ⟨x, hx, hy⟩ := h (y ∘ Sum.inl) (y ∘ Sum.inr)
     refine ⟨x, ?_⟩
-    rintro (i | i) (j | j) <;> simp [hx]
+    rintro (i | i) (j | j) <;>
+      simp only [Sum.elim_inl, Sum.elim_inr, hx, Function.comp_apply, ne_eq, not_true_eq_false,
+        false_implies, implies_true, Sum.inr.injEq]
     exact hy i j
 
 /-- Independent blocks with identity coordinates for any surplus seed. Disagreements
