@@ -11,8 +11,8 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Gadget
 public import CslibFrontier.Crypto.Computational.Lattice.QaryKernel
 public import CslibFrontier.Crypto.Computational.LWE.Decoding
 public import Mathlib.LinearAlgebra.Matrix.Block
+import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Nat.Bitwise
 
 /-!
 # Micciancio–Peikert primitive gadget matrices, short bases, and gadget inversion
@@ -512,13 +512,9 @@ def invertScalar (w : ℕ) (b : Fin w → ZMod (2 ^ w)) : ZMod (2 ^ w) :=
 def invertGadget (w : ℕ) (b : ι × Fin w → ZMod (2 ^ w)) : ι → ZMod (2 ^ w) :=
   fun i => invertScalar w (fun j => b (i, j))
 
-private theorem mod_two_pow_succ (n l : ℕ) :
-    n % 2 ^ l + (n.testBit l).toNat * 2 ^ l = n % 2 ^ (l + 1) := by
-  rw [pow_succ, Nat.mod_mul, ← Nat.toNat_testBit, mul_comm]
-
 private theorem nat_decomp_step (n l : ℕ) :
     n = n % 2 ^ l + (n.testBit l).toNat * 2 ^ l + 2 ^ (l + 1) * (n / 2 ^ (l + 1)) := by
-  rw [mod_two_pow_succ]
+  rw [← Nat.mod_two_pow_succ_testBit]
   exact (Nat.mod_add_div n (2 ^ (l + 1))).symm
 
 private theorem shifted_sub_mod_eq (w l : ℕ) (hl : l < w) (s : ZMod (2 ^ w)) :
@@ -568,7 +564,8 @@ private theorem invertScalarAux_eq_mod (w : ℕ) (s : ZMod (2 ^ w)) (e : Fin w �
     change s.val % 2 ^ l + (LWE.decode w ((2 : ZMod (2 ^ w)) ^ idx.val * s +
       (e idx : ZMod (2 ^ w)) - 2 ^ idx.val * ((s.val % 2 ^ l : ℕ) : ZMod (2 ^ w)))).toNat *
         2 ^ l = s.val % 2 ^ (l + 1)
-    rw [hres, LWE.decode_eq_of_error (Nat.zero_lt_of_lt hlw) _ _ (he idx), mod_two_pow_succ]
+    rw [hres, LWE.decode_eq_of_error (Nat.zero_lt_of_lt hlw) _ _ (he idx),
+      ← Nat.mod_two_pow_succ_testBit]
 
 /-- Iterative scalar gadget inversion recovers `s` whenever `4 * (e j).natAbs < 2 ^ w` for every
 coordinate `j` ([MicciancioPeikert2012], Section 4.1, "Inversion"; the paper's condition

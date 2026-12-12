@@ -75,8 +75,6 @@ self-loops or logspace serialization), `reachCircuit` provides a closed-form fan
   `Cslib.Circuits.Boolean.MatrixSquaring.leafCount_inSpace`,
   `Cslib.Circuits.Boolean.MatrixSquaring.numGates_inSpace`,
   `Cslib.Circuits.Boolean.MatrixSquaring.matWire_inSpace`,
-  `Cslib.Circuits.Boolean.MatrixSquaring.unaryGate_inSpace`,
-  `Cslib.Circuits.Boolean.MatrixSquaring.binaryGate_inSpace`,
   `Cslib.Circuits.Boolean.MatrixSquaring.gateCode_inSpace`: linear-workspace certificates.
 * `Cslib.Circuits.Boolean.MatrixSquaring.inputQueryGate_wf`,
   `Cslib.Circuits.Boolean.MatrixSquaring.baseGateEval_inputQueryGate`,
@@ -890,19 +888,6 @@ theorem matWire_inSpace {n V t u v : α → ℕ}
     (hv : ComputableInSpace v encIn encNat Bs) :
     ComputableInSpace (fun x => matWire (n x) (V x) (t x) (u x) (v x)) encIn encNat Bs := by
   space [matWire, matGateIdx, baseGateIdx, treeGateIdx]
-
-/-- Computing a one-argument gate `(op, [a])` in `encGate` preserves a space budget. -/
-theorem unaryGate_inSpace (op : Op) {a : α → ℕ}
-    (ha : ComputableInSpace a encIn encNat Bs) :
-    ComputableInSpace (fun x => (op, [a x])) encIn encGate Bs := by
-  space
-
-/-- Computing a two-argument gate `(op, [a, b])` in `encGate` preserves a space budget. -/
-theorem binaryGate_inSpace (op : Op) {a b : α → ℕ}
-    (ha : ComputableInSpace a encIn encNat Bs)
-    (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => (op, [a x, b x])) encIn encGate Bs := by
-  space
 
 /-- Computing `inputQueryGate` in `encGate` preserves a space budget. -/
 theorem inputQueryGate_inSpace {n q : α → ℕ} {e0 e1 eNone : α → Bool}

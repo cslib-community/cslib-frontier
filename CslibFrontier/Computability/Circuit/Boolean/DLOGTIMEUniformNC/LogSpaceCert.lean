@@ -109,33 +109,22 @@ private theorem fanInAtMost_two_pow_logSpaceParam
     (C : ∀ n, Circuit Unbounded.extSignature n 1) (n : ℕ) :
     (C n).FanInAtMost (2 ^ logSpaceParam C n) := by
   refine Program.fanInAtMost_iff.mpr fun g => ?_
-  have hwf : Program.IsCodeFrom Unbounded.extSignature n 0 (C n).code.1 :=
-    Program.isSome_ofCode_iff.mp (by rw [Circuit.code, Program.ofCode_code]; rfl)
-  have hg_len : g.val < (C n).code.1.length := by
-    rw [Circuit.length_code_fst]
-    exact g.isLt
-  have har : (C n).code.1[g.val].2.length = ((C n).program.lines g).op.arity := by
-    have h1 := (hwf.getElem g.val hg_len).1
-    have h2 : (C n).code.1[g.val] = ((C n).program.lines g).code := by
-      simp only [Circuit.code, Program.code_eq_ofFn_lines, List.getElem_ofFn]
-    have hop : (C n).code.1[g.val].1 = ((C n).program.lines g).op := congrArg Prod.fst h2
-    rwa [hop] at h1
-  have hlist_le : (C n).code.1[g.val].2.length ≤ (encList encNat (C n).code.1[g.val].2).length :=
-    SizedListEncoding.length_le (encA := encNat) (encL := encList encNat) _
-  have hgate_le : (encList encNat (C n).code.1[g.val].2).length ≤
-      (Circuit.encGate Unbounded.encExtOp (C n).code.1[g.val]).length := by
+  have hmem : ((C n).program.lines g).code ∈ (C n).code.1 := by
+    change ((C n).program.lines g).code ∈ (C n).program.code
+    rw [Program.code_eq_ofFn_lines]
+    exact List.mem_ofFn.mpr ⟨g, rfl⟩
+  have hrow := length_le_encList_of_mem (Circuit.encGate Unbounded.encExtOp) hmem
+  have hgate : ((C n).program.lines g).code.2.length ≤
+      (Circuit.encGate Unbounded.encExtOp ((C n).program.lines g).code).length := by
+    have hwires := length_le_length_encList encNat ((C n).program.lines g).code.2
     enc_len [Circuit.encGate]
-  have hall_le : (Circuit.encGate Unbounded.encExtOp (C n).code.1[g.val]).length ≤
+  have hraw : (encList (Circuit.encGate Unbounded.encExtOp) (C n).code.1).length ≤
       (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length := by
-    have hmem := length_le_encList_of_mem (Circuit.encGate Unbounded.encExtOp)
-      (List.getElem_mem hg_len)
-    refine hmem.trans ?_
     change _ ≤ (encProd encUnary (Circuit.encCode Unbounded.encExtOp) (n, (C n).code)).length
-    rw [length_encProd, Circuit.encCode, length_encProd]
-    dsimp only
-    omega
+    enc_len [Circuit.encCode]
   have hlt := rawLen_add_one_lt_two_pow_logSpaceParam C n
-  change ((C n).program.lines g).op.arity ≤ _
+  change Unbounded.extSignature.Arity ((C n).program.lines g).op ≤ _
+  rw [← Line.length_code_snd]
   omega
 
 /-! ### Part 2: Logspace uniformity of `compiledCircuit` via `blockGatePow_inSpace` -/
@@ -178,25 +167,41 @@ private theorem opToKind_eq (op : Unbounded.ExtOp) :
     | or m => simp [Unbounded.ExtOp.toNat, TC0GateKind.ofExtOp, TC0GateKind.toNat]
   | gate m => simp [Unbounded.ExtOp.toNat, TC0GateKind.ofExtOp, TC0GateKind.toNat]
 
+private theorem getD_code_fst {n : ℕ} (C : Circuit Unbounded.extSignature n 1) (g : ℕ) :
+    C.code.1[g]?.getD (.ac .not, []) =
+      if hg : g < C.size then (C.program.lines ⟨g, hg⟩).code else (.ac .not, []) := by
+  split_ifs with hg
+  · have hg' : g < C.code.1.length := Circuit.length_code_fst C ▸ hg
+    rw [List.getElem?_eq_getElem hg', Option.getD_some]
+    simp only [Circuit.code, Program.code_eq_ofFn_lines, List.getElem_ofFn]
+  · rw [List.getElem?_eq_none (by rw [Circuit.length_code_fst]; omega), Option.getD_none]
+
+private theorem getElem?_code_wires {n : ℕ} (C : Circuit Unbounded.extSignature n 1) (g j : ℕ) :
+    (C.code.1[g]?.getD (.ac .not, [])).2[j]? =
+      if hg : g < C.size then
+        if hj : j < (C.program.lines ⟨g, hg⟩).op.arity then
+          some ((C.program.lines ⟨g, hg⟩).wires ⟨j, hj⟩).toNat
+        else none
+      else none := by
+  rw [getD_code_fst]
+  split_ifs with hg hj
+  · have hj' : j < (List.ofFn fun i => ((C.program.lines ⟨g, hg⟩).wires i).toNat).length := by
+      simpa only [List.length_ofFn] using hj
+    simp only [Line.code, List.getElem?_eq_getElem hj', List.getElem_ofFn]
+  · have hj' : (List.ofFn fun i => ((C.program.lines ⟨g, hg⟩).wires i).toNat).length ≤ j := by
+      simpa only [List.length_ofFn] using Nat.le_of_not_lt hj
+    simp only [Line.code, List.getElem?_eq_none hj']
+  · rfl
+
 private theorem sourceKind_eq_code {n : ℕ} (C : Circuit Unbounded.extSignature n 1) (g : ℕ) :
     sourceKind C g =
       let k := (C.code.1[g]?.getD (.ac .not, [])).1.toNat
       if k = 0 then 0 else (k - 1) % 3 + 1 := by
   dsimp only [sourceKind]
+  rw [getD_code_fst]
   by_cases hg : g < C.size
-  · rw [dite_eq_left hg]
-    have hg' : g < C.code.1.length := by
-      rw [Circuit.length_code_fst]
-      exact hg
-    rw [List.getElem?_eq_getElem hg', Option.getD_some]
-    have hline : C.code.1[g]'hg' = (C.program.lines ⟨g, hg⟩).code := by
-      simp only [Circuit.code, Program.code_eq_ofFn_lines, List.getElem_ofFn]
-    rw [hline, Line.code, opToKind_eq]
-  · rw [dite_eq_right hg]
-    have hg' : C.code.1.length ≤ g := by
-      rw [Circuit.length_code_fst]
-      omega
-    rw [List.getElem?_eq_none hg', Option.getD_none]
+  · rw [dite_eq_left hg, dite_eq_left hg, Line.code, opToKind_eq]
+  · rw [dite_eq_right hg, dite_eq_right hg]
     rfl
 
 private theorem sourceHasEdge_eq_code {n : ℕ} (C : Circuit Unbounded.extSignature n 1)
@@ -205,32 +210,8 @@ private theorem sourceHasEdge_eq_code {n : ℕ} (C : Circuit Unbounded.extSignat
       let wOpt := (C.code.1[g]?.getD (.ac .not, [])).2[j]?
       wOpt.isSome && decide (wOpt.getD 0 = v) := by
   dsimp only [sourceHasEdge]
-  by_cases hg : g < C.size
-  · rw [dite_eq_left hg]
-    have hg' : g < C.code.1.length := by
-      rw [Circuit.length_code_fst]
-      exact hg
-    rw [List.getElem?_eq_getElem hg', Option.getD_some]
-    have hline : C.code.1[g]'hg' = (C.program.lines ⟨g, hg⟩).code := by
-      simp only [Circuit.code, Program.code_eq_ofFn_lines, List.getElem_ofFn]
-    rw [hline, Line.code]
-    by_cases hj : j < (C.program.lines ⟨g, hg⟩).op.arity
-    · rw [dite_eq_left hj]
-      have hj' : j < (List.ofFn fun i => ((C.program.lines ⟨g, hg⟩).wires i).toNat).length := by
-        simpa only [List.length_ofFn] using hj
-      rw [List.getElem?_eq_getElem hj', List.getElem_ofFn]
-      rfl
-    · rw [dite_eq_right hj]
-      have hj' : (List.ofFn fun i => ((C.program.lines ⟨g, hg⟩).wires i).toNat).length ≤ j := by
-        simpa only [List.length_ofFn] using Nat.le_of_not_lt hj
-      rw [List.getElem?_eq_none hj']
-      rfl
-  · rw [dite_eq_right hg]
-    have hg' : C.code.1.length ≤ g := by
-      rw [Circuit.length_code_fst]
-      omega
-    rw [List.getElem?_eq_none hg', Option.getD_none]
-    rfl
+  rw [getElem?_code_wires]
+  split_ifs <;> rfl
 
 private theorem rAndPow_inSpace :
     ComputableInSpace (fun m : ℕ => (max 3 m.size, 2 ^ max 3 m.size))
@@ -437,38 +418,19 @@ private theorem wireOpt_length_log (C : ∀ n, Circuit Unbounded.extSignature n 
   refine ⟨Kw + 2, fun p => ?_⟩
   have hlog1 : Nat.log2 (encUnary p.1).length ≤ Nat.log2 (encP p).length :=
     Nat.log2_mono_le (length_le_encProd_left encUnary encUnary p)
-  by_cases hg : gFn p < (C p.1).size
-  · have hg' : gFn p < (C p.1).code.1.length := by
-      rw [Circuit.length_code_fst]
-      exact hg
-    rw [List.getElem?_eq_getElem hg', Option.getD_some]
-    let line := (C p.1).program.lines ⟨gFn p, hg⟩
-    have hline : (C p.1).code.1[gFn p]'hg' = line.code := by
-      simp only [Circuit.code, Program.code_eq_ofFn_lines, List.getElem_ofFn, line]
-    rw [hline, Line.code]
-    by_cases hj : jFn p < line.op.arity
-    · have hj' : jFn p < (List.ofFn fun i => (line.wires i).toNat).length := by
-        simpa only [List.length_ofFn] using hj
-      rw [List.getElem?_eq_getElem hj', List.getElem_ofFn]
-      have hw_le : (line.wires ⟨jFn p, hj⟩).toNat ≤
-          (Unbounded.encExtCircuit 1 ⟨p.1, C p.1⟩).length + 1 := by
-        have h1 := (line.wires ⟨jFn p, hj⟩).toNat_lt
-        have h2 := inputs_add_size_le_rawLen C p.1
-        omega
-      have hsz := (length_encNat_le_of_le_raw1 C (hraw1_poly p.1) hw_le).trans
-        (Nat.mul_le_mul_left Kw (Nat.succ_le_succ hlog1))
-      simp only [encOption_some, List.length_cons]
-      nlinarith
-    · have hj' : (List.ofFn fun i => (line.wires i).toNat).length ≤ jFn p := by
-        simpa only [List.length_ofFn] using Nat.le_of_not_lt hj
-      rw [List.getElem?_eq_none hj']
-      simp only [encOption_none, List.length_nil]
-      exact Nat.zero_le _
-  · have hg' : (C p.1).code.1.length ≤ gFn p := by
-      rw [Circuit.length_code_fst]
+  rw [getElem?_code_wires]
+  split_ifs with hg hj
+  · have hw_le : (((C p.1).program.lines ⟨gFn p, hg⟩).wires ⟨jFn p, hj⟩).toNat ≤
+        (Unbounded.encExtCircuit 1 ⟨p.1, C p.1⟩).length + 1 := by
+      have h1 := (((C p.1).program.lines ⟨gFn p, hg⟩).wires ⟨jFn p, hj⟩).toNat_lt
+      have h2 := inputs_add_size_le_rawLen C p.1
       omega
-    rw [List.getElem?_eq_none hg', Option.getD_none]
-    simp only [List.getElem?_nil, encOption_none, List.length_nil]
+    have hsz := (length_encNat_le_of_le_raw1 C (hraw1_poly p.1) hw_le).trans
+      (Nat.mul_le_mul_left Kw (Nat.succ_le_succ hlog1))
+    simp only [encOption_some, List.length_cons]
+    nlinarith
+  all_goals
+    simp only [encOption_none, List.length_nil]
     exact Nat.zero_le _
 
 private theorem gateFn_parts_length_log (mode : ExtGateMode)
@@ -595,10 +557,9 @@ private theorem gateFn_logSpace (mode : ExtGateMode)
     have htoNat : ComputableInLogSpace Unbounded.ExtOp.toNat Unbounded.encExtOp encUnary :=
       ComputableInLogSpace.of_eq fun _ => rfl
     logspace
+  obtain ⟨_, Kk, _, hKk⟩ := hopNat_un.unaryToBinary_inSpace
   have hkind_p : ComputableInLogSpace (fun p => sourceKind (C p.1) (geomFn p).g) encP encNat :=
-    (comp_logSpace_of_length_log hopNat_un.unaryToBinary
-      ⟨hopNat_un.unaryToBinary_inSpace.choose_spec.choose,
-        hopNat_un.unaryToBinary_inSpace.choose_spec.choose_spec.2⟩
+    (comp_logSpace_of_length_log hopNat_un.unaryToBinary ⟨Kk, hKk⟩
       opNatToKind_inSpace).congr_fun fun p => sourceKind_eq_code (C p.1) (geomFn p).g
   have hwires_p : ComputableInLogSpace
       (fun p => ((C p.1).code.1[(geomFn p).g]?.getD (.ac .not, [])).2) encP (encList encNat) := by
@@ -741,27 +702,7 @@ theorem LogspaceUniformDepthClass_ext_subset_LogspaceUniformNC_succ (mode : ExtG
   have hD_blk (n : ℕ) : blockDepth mode (logSpaceParam C n) ≤ D_blk * (Nat.log 2 n + 1) := by
     have hL : 1 ≤ Nat.log 2 n + 1 := Nat.succ_pos _
     have hr := hr_le n
-    cases mode with
-    | maj =>
-      unfold blockDepth
-      dsimp only [D_blk]
-      nlinarith
-    | mod q =>
-      cases q with
-      | zero =>
-        unfold blockDepth
-        dsimp only [D_blk]
-        nlinarith
-      | succ q1 =>
-        cases q1 with
-        | zero =>
-          unfold blockDepth
-          dsimp only [D_blk]
-          nlinarith
-        | succ q' =>
-          unfold blockDepth
-          dsimp only [D_blk]
-          nlinarith
+    rcases mode with _ | _ | _ | q' <;> dsimp only [blockDepth, D_blk] <;> nlinarith
   refine ⟨D, computableInLogSpace_compiledCircuit mode C hgen, D_blk * d,
     fun n => ⟨fun x => ?_, ?_⟩⟩
   · exact (eval_compiledCircuit mode (C n) (three_le_logSpaceParam C n)
