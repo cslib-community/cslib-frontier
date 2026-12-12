@@ -14,6 +14,8 @@ public import Mathlib.Algebra.Module.Submodule.Defs
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.BigOperators
+public import Mathlib.LinearAlgebra.Dimension.Finrank
+public import Mathlib.LinearAlgebra.LinearIndependent.Defs
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 public import Mathlib.Order.Interval.Finset.Nat
 
@@ -22,6 +24,8 @@ import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Nat.Factorization.Basic
+import Mathlib.FieldTheory.Finiteness
+import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -37,8 +41,11 @@ This module establishes the shared zero-`Real` algebraic foundations for quadrat
 * Hamming weight `boolHammingWeight` and unnormalized integer Walsh–Hadamard transform
   `boolWalshSum`;
 * affine equivalence `IsAffineEquiv`, bentness `IsBent` (with computable `Decidable` instance),
-  the quadratic polar form `quadPolarForm`, and its symplectic radical `polarRadical`;
-* admissible Dickson triples `ValidDicksonTriple` and canonical normal forms `dicksonNormalForm`.
+  the quadratic polar form `quadPolarForm`, alternating symmetric `𝔽₂`-bilinear forms
+  `IsAltSymBilin`, and the symplectic radical `polarRadical`;
+* admissible Dickson triples `ValidDicksonTriple`, canonical normal forms `dicksonNormalForm`, and
+  shared `𝔽₂` coordinate-, direct-sum-, and hyperbolic-pair splitting linear equivalences
+  (`finSplitLinearEquiv`, `directSumSplitEquiv`, `kerSplitEquiv`, `sympSplitEquiv`).
 
 ## Main definitions
 
@@ -159,6 +166,14 @@ theorem boolWalshSum_zero_eq {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
     Nat.cast_pow, Nat.cast_ofNat]
   rfl
 
+theorem boolWalshSum_add_affine_zero {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
+    (α : Fin n → ZMod 2) (c : ZMod 2) :
+    boolWalshSum (fun x => f x + dotProduct x α + c) 0 = zmod2Sign c * boolWalshSum f α := by
+  rw [boolWalshSum_eq_sum_sign, boolWalshSum_eq_sum_sign, Finset.mul_sum]
+  refine sum_congr rfl fun x _ => ?_
+  simp only [dotProduct_zero, add_zero]
+  rw [← zmod2Sign_add, add_comm c]
+
 theorem boolHammingWeight_eq_sub_iff_walsh_zero {n d : ℕ} (hn : 1 ≤ n) (hd : 1 ≤ d)
     (hdn : d ≤ n) (f : (Fin n → ZMod 2) → ZMod 2) :
     boolHammingWeight f = 2 ^ (n - 1) - 2 ^ (d - 1) ↔
@@ -220,29 +235,109 @@ theorem fin_fun_ext_shift {n : ℕ} {α : Type*} {k : ℕ} (hk : k ≤ n) {f g :
       Fin.ext (show i.val - k + k = i.val by omega)
     simpa [hidx] using congrFun htail ⟨i.val - k, by omega⟩
 
+/-- Support `{i | x i ≠ 0}` of a binary vector `x : Fin n → ZMod 2`. -/
+@[expose] def vecSupp {n : ℕ} (x : Fin n → ZMod 2) : Finset (Fin n) :=
+  univ.filter fun i => x i ≠ 0
+
+/-- Indicator vector in `Fin n → ZMod 2` of a coordinate subset `S : Finset (Fin n)`. -/
+@[expose] def indVec {n : ℕ} (S : Finset (Fin n)) : Fin n → ZMod 2 :=
+  fun i => if i ∈ S then 1 else 0
+
+theorem vecSupp_indVec {n : ℕ} (S : Finset (Fin n)) :
+    vecSupp (indVec S) = S := by
+  ext i
+  simp [vecSupp, indVec]
+
+private theorem indVec_vecSupp {n : ℕ} (x : Fin n → ZMod 2) :
+    indVec (vecSupp x) = x := by
+  ext i
+  simp only [indVec, vecSupp, mem_filter, mem_univ, true_and]
+  rcases ZMod.eq_zero_or_one (x i) with h | h <;> simp [h]
+
+theorem vecSupp_injective {n : ℕ} : Function.Injective (@vecSupp n) :=
+  Function.LeftInverse.injective indVec_vecSupp
+
+private theorem card_filter_subset_between {n : ℕ} {A B : Finset (Fin n)} (hAB : A ⊆ B) :
+    (univ.filter fun S : Finset (Fin n) => A ⊆ S ∧ S ⊆ B).card = 2 ^ (B \ A).card := by
+  have hbij : (univ.filter fun S : Finset (Fin n) => A ⊆ S ∧ S ⊆ B).card =
+      (B \ A).powerset.card := by
+    refine Finset.card_bij (fun S _ => S \ A)
+      (fun S hS => mem_powerset.mpr (Finset.sdiff_subset_sdiff (mem_filter.mp hS).2.2 Subset.rfl))
+      (fun S₁ hS₁ S₂ hS₂ h => by
+        rw [← Finset.union_sdiff_of_subset (mem_filter.mp hS₁).2.1,
+          ← Finset.union_sdiff_of_subset (mem_filter.mp hS₂).2.1, h])
+      fun T hT => ?_
+    have hTB : T ⊆ B \ A := mem_powerset.mp hT
+    refine ⟨A ∪ T, mem_filter.mpr ⟨mem_univ _, Finset.subset_union_left,
+      Finset.union_subset hAB (hTB.trans Finset.sdiff_subset)⟩, ?_⟩
+    ext i
+    simp only [mem_sdiff, mem_union]
+    exact ⟨fun ⟨h1, hna⟩ => h1.resolve_left hna,
+      fun hiT => ⟨Or.inr hiT, (mem_sdiff.mp (hTB hiT)).2⟩⟩
+  rw [hbij, Finset.card_powerset]
+
+theorem card_filter_vecSupp_between {n : ℕ} {A B : Finset (Fin n)} (hAB : A ⊆ B) :
+    (univ.filter fun x : Fin n → ZMod 2 => A ⊆ vecSupp x ∧ vecSupp x ⊆ B).card =
+      2 ^ (B \ A).card := by
+  rw [← card_filter_subset_between hAB]
+  refine Finset.card_bij (fun x _ => vecSupp x)
+    (fun x hx => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hx).2⟩)
+    (fun _ _ _ _ h => vecSupp_injective h)
+    fun S hS => ⟨indVec S, mem_filter.mpr ⟨mem_univ _, by
+      simpa [vecSupp_indVec] using (mem_filter.mp hS).2⟩, vecSupp_indVec S⟩
+
+theorem sum_zmod2Sign_dotProduct_on_sub {n : ℕ} (S : Finset (Fin n))
+    (x : Fin n → ZMod 2) :
+    (∑ α ∈ univ.filter (fun α : Fin n → ZMod 2 => vecSupp α ⊆ S), zmod2Sign (dotProduct x α)) =
+      if ∀ i ∈ S, x i = 0 then (2 : ℤ) ^ S.card else 0 := by
+  let subS := univ.filter fun α : Fin n → ZMod 2 => vecSupp α ⊆ S
+  have hcard : subS.card = 2 ^ S.card := by
+    simpa [subS] using card_filter_vecSupp_between (Finset.empty_subset S)
+  by_cases hx0 : ∀ i ∈ S, x i = 0
+  · rw [ite_eq_left hx0]
+    have hdot0 : ∀ α ∈ subS, zmod2Sign (dotProduct x α) = 1 := fun α hα => by
+      have hd0 : dotProduct x α = 0 := Finset.sum_eq_zero fun i _ => by
+        by_cases hiS : i ∈ S
+        · rw [hx0 i hiS, zero_mul]
+        · have hα0 : α i = 0 := by
+            by_contra hne
+            exact hiS ((mem_filter.mp hα).2 (mem_filter.mpr ⟨mem_univ _, hne⟩))
+          rw [hα0, mul_zero]
+      rw [hd0, zmod2Sign_zero]
+    rw [Finset.sum_congr rfl hdot0, Finset.sum_const, hcard, nsmul_eq_mul, mul_one,
+      Nat.cast_pow, Nat.cast_ofNat]
+  · rw [ite_eq_right hx0]
+    push Not at hx0
+    obtain ⟨i, hiS, hxi⟩ := hx0
+    have hxi1 : x i = 1 := ZMod.eq_one_of_ne_zero hxi
+    let e : Fin n → ZMod 2 := Pi.single i 1
+    have he_sub : ∀ α ∈ subS, α + e ∈ subS := fun α hα => by
+      rw [mem_filter]
+      refine ⟨mem_univ _, fun j hj => ?_⟩
+      by_cases hji : j = i
+      · exact hji ▸ hiS
+      · have hαj : α j ≠ 0 := by simpa [e, Pi.single_apply, hji] using (mem_filter.mp hj).2
+        exact (mem_filter.mp hα).2 (mem_filter.mpr ⟨mem_univ _, hαj⟩)
+    have hshift : (∑ α ∈ subS, zmod2Sign (dotProduct x (α + e))) =
+        ∑ α ∈ subS, zmod2Sign (dotProduct x α) :=
+      Finset.sum_nbij (fun α => α + e) he_sub
+        (fun _ _ _ _ h => funext fun j => by
+          simpa [CharTwo.add_cancel_right] using congrArg (· + e j) (congrFun h j))
+        (fun β hβ => ⟨β + e, Finset.mem_coe.mpr (he_sub β (Finset.mem_coe.mp hβ)),
+          funext fun j => CharTwo.add_cancel_right (β j) (e j)⟩)
+        (fun _ _ => rfl)
+    have hneg : ∀ α ∈ subS,
+        zmod2Sign (dotProduct x (α + e)) = -zmod2Sign (dotProduct x α) := fun α _ => by
+      have hxe : dotProduct x e = 1 := by simp [e, dotProduct, Pi.single_apply, hxi1]
+      rw [dotProduct_add, hxe, zmod2Sign_add, zmod2Sign_one, mul_neg_one]
+    rw [Finset.sum_congr rfl hneg, Finset.sum_neg_distrib] at hshift
+    linarith only [hshift]
+
 theorem sum_zmod2Sign_dotProduct {n : ℕ} (v : Fin n → ZMod 2) :
     (∑ x : Fin n → ZMod 2, zmod2Sign (dotProduct x v)) = if v = 0 then (2 : ℤ) ^ n else 0 := by
-  by_cases hv : v = 0
-  · subst hv
-    simp [zmod2Sign_zero, Fintype.card_pi]
-  · rw [ite_eq_right hv]
-    -- Pick a nonzero coordinate of `v`; shifting by its basis vector negates every summand.
-    have hex : ∃ i : Fin n, v i ≠ 0 := by
-      by_contra hall
-      push Not at hall
-      exact hv (funext hall)
-    obtain ⟨i, hi⟩ := hex
-    have hvi : v i = 1 := ZMod.eq_one_of_ne_zero hi
-    let e : Fin n → ZMod 2 := fun j => if j = i then 1 else 0
-    have hev : dotProduct e v = 1 := by simp [dotProduct, e, hvi]
-    have hneg : ∀ x : Fin n → ZMod 2,
-        zmod2Sign (dotProduct (x + e) v) = -zmod2Sign (dotProduct x v) := fun x => by
-      rw [add_dotProduct, hev, zmod2Sign_add, zmod2Sign_one, mul_neg_one]
-    have hshift : (∑ x : Fin n → ZMod 2, zmod2Sign (dotProduct (x + e) v)) =
-        ∑ x : Fin n → ZMod 2, zmod2Sign (dotProduct x v) :=
-      Equiv.sum_comp (Equiv.addRight e) fun x => zmod2Sign (dotProduct x v)
-    simp_rw [hneg, Finset.sum_neg_distrib] at hshift
-    linarith only [hshift]
+  have h := sum_zmod2Sign_dotProduct_on_sub (univ : Finset (Fin n)) v
+  simp_rw [dotProduct_comm v] at h
+  simpa [funext_iff] using h
 
 theorem sum_boolWalshSum_sq {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
     (∑ α : Fin n → ZMod 2, boolWalshSum f α ^ 2) = (2 : ℤ) ^ (2 * n) := by
@@ -306,28 +401,6 @@ theorem walsh_inversion {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
 
 /-! ### ANF Möbius inversion and algebraic degree bounds -/
 
-/-- Support `{i | x i ≠ 0}` of a binary vector `x : Fin n → ZMod 2`. -/
-@[expose] def vecSupp {n : ℕ} (x : Fin n → ZMod 2) : Finset (Fin n) :=
-  univ.filter fun i => x i ≠ 0
-
-/-- Indicator vector in `Fin n → ZMod 2` of a coordinate subset `S : Finset (Fin n)`. -/
-@[expose] def indVec {n : ℕ} (S : Finset (Fin n)) : Fin n → ZMod 2 :=
-  fun i => if i ∈ S then 1 else 0
-
-theorem vecSupp_indVec {n : ℕ} (S : Finset (Fin n)) :
-    vecSupp (indVec S) = S := by
-  ext i
-  simp [vecSupp, indVec]
-
-private theorem indVec_vecSupp {n : ℕ} (x : Fin n → ZMod 2) :
-    indVec (vecSupp x) = x := by
-  ext i
-  simp only [indVec, vecSupp, mem_filter, mem_univ, true_and]
-  rcases ZMod.eq_zero_or_one (x i) with h | h <;> simp [h]
-
-theorem vecSupp_injective {n : ℕ} : Function.Injective (@vecSupp n) :=
-  Function.LeftInverse.injective indVec_vecSupp
-
 theorem prod_eq_ite_subset {n : ℕ} (S : Finset (Fin n)) (x : Fin n → ZMod 2) :
     (∏ i ∈ S, x i) = if S ⊆ vecSupp x then (1 : ZMod 2) else 0 := by
   by_cases hS : S ⊆ vecSupp x
@@ -374,33 +447,9 @@ private theorem sum_one_between_zmod2 {n : ℕ} (A B : Finset (Fin n)) :
     rw [ite_eq_left rfl, hsing, Finset.sum_singleton]
   · rw [ite_eq_right hAB]
     by_cases hsub : A ⊆ B
-    · -- Intervals `[A, B]` biject with `(B \ A).powerset`, giving even cardinality `2 ^ |B \ A|`.
-      have hbij : (univ.filter (fun S : Finset (Fin n) => A ⊆ S ∧ S ⊆ B)).card =
-          (B \ A).powerset.card := by
-        refine Finset.card_bij (fun S _ => S \ A) ?_ ?_ ?_
-        · intro S hS
-          rw [mem_powerset]
-          exact Finset.sdiff_subset_sdiff (mem_filter.mp hS).2.2 Subset.rfl
-        · intro S₁ hS₁ S₂ hS₂ h
-          rw [← Finset.union_sdiff_of_subset (mem_filter.mp hS₁).2.1,
-            ← Finset.union_sdiff_of_subset (mem_filter.mp hS₂).2.1, h]
-        · intro T hT
-          have hTB : T ⊆ B \ A := mem_powerset.mp hT
-          refine ⟨A ∪ T, ?_, ?_⟩
-          · rw [mem_filter]
-            exact ⟨mem_univ _, Finset.subset_union_left,
-              Finset.union_subset hsub (hTB.trans Finset.sdiff_subset)⟩
-          · ext i
-            simp only [mem_sdiff, mem_union]
-            constructor
-            · rintro ⟨h1 | h2, hna⟩
-              · exact absurd h1 hna
-              · exact h2
-            · intro hiT
-              exact ⟨Or.inr hiT, (mem_sdiff.mp (hTB hiT)).2⟩
-      have hne : (B \ A).Nonempty := Finset.sdiff_nonempty.mpr fun h => hAB (Subset.antisymm hsub h)
+    · have hne : (B \ A).Nonempty := Finset.sdiff_nonempty.mpr fun h => hAB (Subset.antisymm hsub h)
       have hpos : 0 < (B \ A).card := Finset.card_pos.mpr hne
-      rw [Finset.sum_const, nsmul_eq_mul, mul_one, hbij, Finset.card_powerset,
+      rw [Finset.sum_const, nsmul_eq_mul, mul_one, card_filter_subset_between hsub,
         Nat.cast_pow, Nat.cast_ofNat]
       have h2 : (2 : ZMod 2) = 0 := rfl
       rw [h2, zero_pow (Nat.ne_of_gt hpos)]
@@ -587,56 +636,48 @@ theorem boolAlgDeg_mul_le {n : ℕ} (f g : (Fin n → ZMod 2) → ZMod 2) :
           refine sum_congr rfl fun U _ => ?_
           rw [Finset.sum_mul]
 
+theorem boolAlgDeg_sum_le {n d : ℕ} {ι : Type*} (s : Finset ι)
+    (g : ι → (Fin n → ZMod 2) → ZMod 2) (hg : ∀ i ∈ s, boolAlgDeg (g i) ≤ d) :
+    boolAlgDeg (fun x => ∑ i ∈ s, g i x) ≤ d := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    simp only [Finset.sum_empty]
+    rw [boolAlgDeg_const]
+    exact Nat.zero_le d
+  | @insert a s ha ih =>
+    have heq : (fun x : Fin n → ZMod 2 => ∑ i ∈ insert a s, g i x) =
+        g a + fun x => ∑ i ∈ s, g i x := funext fun _ => Finset.sum_insert ha
+    rw [heq]
+    exact (boolAlgDeg_add_le _ _).trans
+      (max_le (hg a (mem_insert_self a s)) (ih fun i hi => hg i (mem_insert_of_mem hi)))
+
+theorem boolAlgDeg_const_mul_le {n : ℕ} (c : ZMod 2) (f : (Fin n → ZMod 2) → ZMod 2) :
+    boolAlgDeg (fun x => c * f x) ≤ boolAlgDeg f := by
+  simpa [boolAlgDeg_const] using boolAlgDeg_mul_le (fun _ => c) f
+
+theorem boolAlgDeg_dotProduct_le_one {n : ℕ} (α : Fin n → ZMod 2) :
+    boolAlgDeg (fun x : Fin n → ZMod 2 => dotProduct x α) ≤ 1 := by
+  refine boolAlgDeg_sum_le univ (fun i x => x i * α i) fun i _ => ?_
+  simpa [mul_comm] using (boolAlgDeg_const_mul_le (α i) (fun x => x i)).trans
+    (boolAlgDeg_coord_le_one i)
+
 theorem boolAlgDeg_affine_le {n m : ℕ} (f : (Fin m → ZMod 2) → ZMod 2)
     (L : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin m → ZMod 2)) (b : Fin m → ZMod 2) :
     boolAlgDeg (fun x => f (L x + b)) ≤ boolAlgDeg f := by
-  -- Step 1: Each affine coordinate `x ↦ L x j + b j` has algebraic degree at most `1`.
   have hcoord : ∀ j : Fin m, boolAlgDeg (fun x : Fin n → ZMod 2 => L x j + b j) ≤ 1 := fun j => by
     let a : Fin n → ZMod 2 := fun i => L (Pi.single i 1) j
-    have hlin : ∀ x : Fin n → ZMod 2,
-        L x j + b j = b j + ∑ i : Fin n, a i * x i := fun x => by
+    have hlin : (fun x : Fin n → ZMod 2 => L x j + b j) =
+        (fun x => dotProduct x a) + (fun _ => b j) := funext fun x => by
       have hx : x = ∑ i : Fin n, x i • Pi.single i (1 : ZMod 2) := by
         ext k
         simp [Pi.single_apply]
       conv_lhs => rw [hx, map_sum]
-      simp only [Finset.sum_apply, map_smul, Pi.smul_apply, smul_eq_mul, a]
-      rw [add_comm]
-      congr 1
-      exact sum_congr rfl fun i _ => mul_comm _ _
-    refine boolAlgDeg_le_of_sum_monomials _
-      (fun S => if S = ∅ then b j else ∑ i : Fin n, if S = {i} then a i else 0) ?_ ?_
-    · intro S hS
-      have hne : S ≠ ∅ := by
-        rintro rfl
-        simp at hS
-      rw [ite_eq_right hne]
-      refine Finset.sum_eq_zero fun i _ => ?_
-      rw [ite_eq_right]
-      rintro rfl
-      simp at hS
-    · intro x
-      rw [hlin x]
-      have hsplit : (∑ S : Finset (Fin n),
-          (if S = ∅ then b j else ∑ i : Fin n, if S = {i} then a i else 0) * ∏ k ∈ S, x k) =
-          b j + ∑ S : Finset (Fin n),
-            (∑ i : Fin n, if S = {i} then a i else 0) * ∏ k ∈ S, x k := by
-        have h0 : (∑ S : Finset (Fin n),
-            (if S = ∅ then b j else (0 : ZMod 2)) * ∏ k ∈ S, x k) = b j := by simp
-        rw [← h0, ← Finset.sum_add_distrib]
-        refine sum_congr rfl fun S _ => ?_
-        by_cases hS : S = ∅
-        · subst hS
-          have hsing : ∀ i : Fin n, (∅ : Finset (Fin n)) ≠ {i} := fun i h =>
-            (Finset.singleton_nonempty i).ne_empty h.symm
-          simp [hsing]
-        · simp [hS]
-      rw [hsplit]
-      congr 1
-      simp_rw [Finset.sum_mul]
-      rw [Finset.sum_comm]
-      refine sum_congr rfl fun i _ => ?_
-      simp
-  -- Step 2: Pull back each monomial of degree `|S|` and sum over monomials of degree `≤ deg f`.
+      simp [dotProduct, a]
+    rw [hlin]
+    refine (boolAlgDeg_add_le _ _).trans (max_le (boolAlgDeg_dotProduct_le_one a) ?_)
+    rw [boolAlgDeg_const]
+    exact Nat.zero_le 1
   have hprod : ∀ S : Finset (Fin m),
       boolAlgDeg (fun x : Fin n → ZMod 2 => ∏ j ∈ S, (L x + b) j) ≤ S.card := fun S => by
     induction S using Finset.induction_on with
@@ -648,29 +689,6 @@ theorem boolAlgDeg_affine_le {n m : ℕ} (f : (Fin m → ZMod 2) → ZMod 2)
             boolAlgDeg_mul_le _ _
         _ ≤ 1 + S.card := Nat.add_le_add (hcoord j) ih
         _ = (insert j S).card := by rw [Finset.card_insert_of_notMem hj, add_comm]
-  have hsum : ∀ (𝒜 : Finset (Finset (Fin m))),
-      (∀ S ∈ 𝒜, S.card ≤ boolAlgDeg f) →
-      boolAlgDeg (fun x : Fin n → ZMod 2 =>
-        ∑ S ∈ 𝒜, boolAnfCoeff f S * ∏ j ∈ S, (L x + b) j) ≤ boolAlgDeg f := fun 𝒜 h𝒜 => by
-    induction 𝒜 using Finset.induction_on with
-    | empty => simp [boolAlgDeg_const]
-    | @insert S 𝒜 hS ih =>
-      have hterm : boolAlgDeg (fun x : Fin n → ZMod 2 =>
-          boolAnfCoeff f S * ∏ j ∈ S, (L x + b) j) ≤ boolAlgDeg f := by
-        calc boolAlgDeg (fun x => boolAnfCoeff f S * ∏ j ∈ S, (L x + b) j)
-            ≤ boolAlgDeg (fun _ : Fin n → ZMod 2 => boolAnfCoeff f S) +
-                boolAlgDeg (fun x => ∏ j ∈ S, (L x + b) j) := boolAlgDeg_mul_le _ _
-          _ ≤ 0 + S.card := Nat.add_le_add (le_of_eq (boolAlgDeg_const _)) (hprod S)
-          _ ≤ boolAlgDeg f := by simpa using h𝒜 S (mem_insert_self S 𝒜)
-      have hrest : boolAlgDeg (fun x => ∑ T ∈ 𝒜, boolAnfCoeff f T * ∏ j ∈ T, (L x + b) j) ≤
-          boolAlgDeg f := ih fun T hT => h𝒜 T (mem_insert_of_mem hT)
-      have heq : (fun x : Fin n → ZMod 2 =>
-          ∑ T ∈ insert S 𝒜, boolAnfCoeff f T * ∏ j ∈ T, (L x + b) j) =
-          (fun x => boolAnfCoeff f S * ∏ j ∈ S, (L x + b) j) +
-          (fun x => ∑ T ∈ 𝒜, boolAnfCoeff f T * ∏ j ∈ T, (L x + b) j) :=
-        funext fun _ => Finset.sum_insert hS
-      rw [heq]
-      exact (boolAlgDeg_add_le _ _).trans (max_le hterm hrest)
   have hf_eq : (fun x : Fin n → ZMod 2 => f (L x + b)) =
       fun x => ∑ S ∈ univ.filter (fun S : Finset (Fin m) => S.card ≤ boolAlgDeg f),
         boolAnfCoeff f S * ∏ j ∈ S, (L x + b) j := by
@@ -681,7 +699,8 @@ theorem boolAlgDeg_affine_le {n m : ℕ} (f : (Fin m → ZMod 2) → ZMod 2)
     simp only [mem_filter, mem_univ, true_and, not_le] at hS
     rw [(boolAlgDeg_le_iff f _).mp le_rfl S hS, zero_mul]
   rw [hf_eq]
-  exact hsum _ fun S hS => (mem_filter.mp hS).2
+  exact boolAlgDeg_sum_le _ _ fun S hS =>
+    (boolAlgDeg_const_mul_le _ _).trans ((hprod S).trans (mem_filter.mp hS).2)
 
 theorem boolAlgDeg_eq_of_isAffineEquiv {n : ℕ} {f g : (Fin n → ZMod 2) → ZMod 2}
     (h : IsAffineEquiv f g) : boolAlgDeg f = boolAlgDeg g := by
@@ -799,6 +818,99 @@ theorem quadPolarForm_smul_left {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)
   · simp [quadPolarForm_zero_left]
   · simp
 
+theorem quadPolarForm_add {n : ℕ} (f g : (Fin n → ZMod 2) → ZMod 2)
+    (u v : Fin n → ZMod 2) :
+    quadPolarForm (fun x => f x + g x) u v = quadPolarForm f u v + quadPolarForm g u v := by
+  unfold quadPolarForm
+  ring
+
+theorem quadPolarForm_const {n : ℕ} (c : ZMod 2) (u v : Fin n → ZMod 2) :
+    quadPolarForm (fun _ => c) u v = 0 := by
+  unfold quadPolarForm
+  calc c + c + c + c = (c + c) + (c + c) := by ring
+    _ = 0 := CharTwo.add_self_eq_zero (c + c)
+
+theorem quadPolarForm_dotProduct {n : ℕ} (α : Fin n → ZMod 2)
+    (u v : Fin n → ZMod 2) :
+    quadPolarForm (fun x => dotProduct x α) u v = 0 := by
+  unfold quadPolarForm
+  dsimp only
+  rw [add_dotProduct, zero_dotProduct]
+  calc dotProduct u α + dotProduct v α + dotProduct u α + dotProduct v α + 0
+      = (dotProduct u α + dotProduct u α) + (dotProduct v α + dotProduct v α) := by ring
+    _ = 0 := by rw [CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero]
+
+/-- Predicate characterizing an alternating symmetric `𝔽₂`-bilinear form on `𝔽₂ⁿ`. -/
+structure IsAltSymBilin {n : ℕ}
+    (B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2) : Prop where
+  /-- Additivity in the second argument. -/
+  add_right : ∀ u v₁ v₂, B u (v₁ + v₂) = B u v₁ + B u v₂
+  /-- Symmetry. -/
+  symm : ∀ u v, B u v = B v u
+  /-- Vanishing on the diagonal. -/
+  self_zero : ∀ u, B u u = 0
+
+instance instDecidableIsAltSymBilin {n : ℕ}
+    (B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2) : Decidable (IsAltSymBilin B) :=
+  decidable_of_iff
+    ((∀ u v₁ v₂, B u (v₁ + v₂) = B u v₁ + B u v₂) ∧
+     (∀ u v, B u v = B v u) ∧
+     (∀ u, B u u = 0))
+    ⟨fun ⟨h1, h2, h3⟩ => ⟨h1, h2, h3⟩, fun ⟨h1, h2, h3⟩ => ⟨h1, h2, h3⟩⟩
+
+theorem quadPolarForm_isAltSymBilin {n : ℕ} {f : (Fin n → ZMod 2) → ZMod 2}
+    (hf : boolAlgDeg f ≤ 2) : IsAltSymBilin (quadPolarForm f) :=
+  ⟨quadPolarForm_add_right hf, quadPolarForm_symm f, quadPolarForm_self f⟩
+
+theorem isAltSymBilin_add_left {n : ℕ}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    (u₁ u₂ v : Fin n → ZMod 2) : B (u₁ + u₂) v = B u₁ v + B u₂ v := by
+  rw [hB.symm, hB.add_right, hB.symm v u₁, hB.symm v u₂]
+
+private theorem isAltSymBilin_zero_right {n : ℕ}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    (u : Fin n → ZMod 2) : B u 0 = 0 := by
+  have h := hB.add_right u 0 0
+  rw [add_zero] at h
+  have h' := congrArg (· + B u 0) h
+  simp only [CharTwo.add_self_eq_zero, zero_add] at h'
+  exact h'.symm
+
+theorem isAltSymBilin_zero_left {n : ℕ}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    (v : Fin n → ZMod 2) : B 0 v = 0 := by
+  rw [hB.symm]
+  exact isAltSymBilin_zero_right hB v
+
+theorem isAltSymBilin_smul_left {n : ℕ}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    (c : ZMod 2) (u v : Fin n → ZMod 2) : B (c • u) v = c * B u v := by
+  rcases ZMod.eq_zero_or_one c with rfl | rfl
+  · simp [isAltSymBilin_zero_left hB]
+  · simp
+
+theorem isAltSymBilin_smul_right {n : ℕ}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    (c : ZMod 2) (u v : Fin n → ZMod 2) : B u (c • v) = c * B u v := by
+  rw [hB.symm, isAltSymBilin_smul_left hB, hB.symm]
+
+theorem isAltSymBilin_sum_left {n : ℕ} {ι : Type*}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    (s : Finset ι) (g : ι → Fin n → ZMod 2) (v : Fin n → ZMod 2) :
+    B (∑ i ∈ s, g i) v = ∑ i ∈ s, B (g i) v := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp [isAltSymBilin_zero_left hB]
+  | @insert a s ha ih =>
+    rw [Finset.sum_insert ha, Finset.sum_insert ha, isAltSymBilin_add_left hB, ih]
+
+theorem isAltSymBilin_sum_right {n : ℕ} {ι : Type*}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    (u : Fin n → ZMod 2) (s : Finset ι) (g : ι → Fin n → ZMod 2) :
+    B u (∑ i ∈ s, g i) = ∑ i ∈ s, B u (g i) := by
+  rw [hB.symm, isAltSymBilin_sum_left hB]
+  exact sum_congr rfl fun i _ => hB.symm _ _
+
 /-- The symplectic radical `{u | ∀ v, quadPolarForm f u v = 0}` of a quadratic Boolean function
 `f`. -/
 @[expose] def polarRadical {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) (hf : boolAlgDeg f ≤ 2) :
@@ -838,6 +950,322 @@ theorem ValidDicksonTriple.two_mul_lt {n h : ℕ} {c : ZMod 2}
       x ⟨2 * i, Nat.lt_trans (Nat.lt_succ_self (2 * i)) hi⟩ * x ⟨2 * i + 1, hi⟩
     else 0) +
     (if ε then (if hε : 2 * h < n then x ⟨2 * h, hε⟩ else 0) else 0) + c
+
+/-! ### Shared `𝔽₂` linear-splitting, coordinate-splitting, and subspace-counting helpers -/
+
+theorem eq_dotProduct_add_of_quadPolarForm_eq_zero {n : ℕ}
+    {g : (Fin n → ZMod 2) → ZMod 2} (hg : ∀ u v, quadPolarForm g u v = 0) :
+    ∃ α : Fin n → ZMod 2, ∀ x, g x = dotProduct x α + g 0 := by
+  let α : Fin n → ZMod 2 := fun i => g (Pi.single i 1) + g 0
+  have hlin : ∀ u v, g (u + v) + g 0 = (g u + g 0) + (g v + g 0) := fun u v => by
+    have h := hg u v
+    unfold quadPolarForm at h
+    apply CharTwo.add_eq_zero.mp
+    calc g (u + v) + g 0 + ((g u + g 0) + (g v + g 0))
+        = (g (u + v) + g u + g v + g 0) + (g 0 + g 0) := by ring
+      _ = 0 := by rw [h, CharTwo.add_self_eq_zero, add_zero]
+  have hsum : ∀ (x : Fin n → ZMod 2) (s : Finset (Fin n)),
+      g (∑ i ∈ s, x i • Pi.single i (1 : ZMod 2)) + g 0 = ∑ i ∈ s, x i * α i := fun x s => by
+    induction s using Finset.induction_on with
+    | empty => simp [CharTwo.add_self_eq_zero]
+    | @insert i s hi ih =>
+      rw [Finset.sum_insert hi, Finset.sum_insert hi, hlin, ih]
+      congr 1
+      rcases ZMod.eq_zero_or_one (x i) with h0 | h1
+      · simp [h0, CharTwo.add_self_eq_zero]
+      · simp [h1, α]
+  refine ⟨α, fun x => ?_⟩
+  have hx : x = ∑ i : Fin n, x i • Pi.single i (1 : ZMod 2) := by
+    ext k
+    simp [Pi.single_apply]
+  have hgx : g x + g 0 = dotProduct x α := by
+    conv_lhs => rw [hx]
+    exact hsum x univ
+  apply CharTwo.add_eq_zero.mp
+  calc g x + (dotProduct x α + g 0) = (g x + g 0) + dotProduct x α := by ring
+    _ = 0 := by rw [hgx, CharTwo.add_self_eq_zero]
+
+theorem card_submodule_eq_pow_finrank {n : ℕ}
+    (S : Submodule (ZMod 2) (Fin n → ZMod 2)) [DecidablePred (· ∈ S)] :
+    (univ.filter fun u : Fin n → ZMod 2 => u ∈ S).card =
+      2 ^ Module.finrank (ZMod 2) S := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  rw [← Fintype.card_subtype, Module.card_eq_pow_finrank (K := ZMod 2) (V := S), ZMod.card]
+
+theorem finrank_eq_of_card_submodule {n d : ℕ}
+    (S : Submodule (ZMod 2) (Fin n → ZMod 2)) [DecidablePred (· ∈ S)]
+    (hcard : (univ.filter fun u : Fin n → ZMod 2 => u ∈ S).card = 2 ^ d) :
+    Module.finrank (ZMod 2) S = d := by
+  have h := card_submodule_eq_pow_finrank S
+  rw [hcard] at h
+  exact Nat.pow_right_injective (by omega : 1 < 2) h.symm
+
+private theorem finrank_ker_of_surjective {n : ℕ} {W : Type*} [AddCommGroup W]
+    [Module (ZMod 2) W]
+    (f : (Fin n → ZMod 2) →ₗ[ZMod 2] W) (hsurj : Function.Surjective f) :
+    Module.finrank (ZMod 2) (LinearMap.ker f) + Module.finrank (ZMod 2) W = n := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  have hrn := LinearMap.finrank_range_add_finrank_ker f
+  rw [LinearMap.range_eq_top.mpr hsurj, finrank_top, Module.finrank_fintype_fun_eq_card,
+    Fintype.card_fin] at hrn
+  omega
+
+private noncomputable def kerEquivOfSurj {n d : ℕ} {W : Type*} [AddCommGroup W]
+    [Module (ZMod 2) W]
+    (f : (Fin n → ZMod 2) →ₗ[ZMod 2] W) (hsurj : Function.Surjective f)
+    (hd : Module.finrank (ZMod 2) W = d) :
+    (Fin (n - d) → ZMod 2) ≃ₗ[ZMod 2] LinearMap.ker f :=
+  letI : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  LinearEquiv.ofFinrankEq _ _ (by
+    have hker := finrank_ker_of_surjective f hsurj
+    rw [Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
+    omega)
+
+/-- Coordinate splitting `𝔽₂ⁿ ≃ₗ 𝔽₂ᵏ × 𝔽₂^(n - k)` separating the first `k` coordinates from the
+remaining `n - k` coordinates. -/
+@[expose] def finSplitLinearEquiv {n k : ℕ} (hk : k ≤ n) :
+    (Fin n → ZMod 2) ≃ₗ[ZMod 2] (Fin k → ZMod 2) × (Fin (n - k) → ZMod 2) where
+  toFun y := (fun i => y ⟨i.val, by omega⟩, fun j => y ⟨k + j.val, by omega⟩)
+  invFun p i := if hi : i.val < k then p.fst ⟨i.val, hi⟩ else p.snd ⟨i.val - k, by omega⟩
+  map_add' _ _ := Prod.ext rfl rfl
+  map_smul' _ _ := Prod.ext rfl rfl
+  left_inv y := by
+    ext i
+    by_cases hi : i.val < k
+    · simp only [hi, ↓reduceDIte]
+    · simp only [hi, ↓reduceDIte]
+      exact congrArg y (Fin.ext (show k + (i.val - k) = i.val by omega))
+  right_inv p := by
+    rcases p with ⟨a, r⟩
+    refine Prod.ext (funext fun i => by simp [i.isLt]) (funext fun j => ?_)
+    have hnot : ¬ (k + j.val < k) := by omega
+    simp only [hnot, ↓reduceDIte]
+    exact congrArg r (Fin.ext (show k + j.val - k = j.val by omega))
+
+theorem finSplitLinearEquiv_symm_fst {n k : ℕ} (hk : k ≤ n)
+    (a : Fin k → ZMod 2) (r : Fin (n - k) → ZMod 2) (i : Fin k) :
+    (finSplitLinearEquiv hk).symm (a, r) ⟨i.val, by omega⟩ = a i :=
+  congrFun (congrArg Prod.fst ((finSplitLinearEquiv hk).apply_symm_apply (a, r))) i
+
+theorem finSplitLinearEquiv_symm_snd {n k : ℕ} (hk : k ≤ n)
+    (a : Fin k → ZMod 2) (r : Fin (n - k) → ZMod 2) (j : Fin (n - k)) :
+    (finSplitLinearEquiv hk).symm (a, r) ⟨k + j.val, by omega⟩ = r j :=
+  congrFun (congrArg Prod.snd ((finSplitLinearEquiv hk).apply_symm_apply (a, r))) j
+
+/-- Direct-sum linear equivalence `𝔽₂ᵏ × 𝔽₂^(n - k) ≃ₗ 𝔽₂ⁿ` induced by a linearly independent
+`k`-tuple `v` and a disjoint complementary subspace `W ≃ₗ 𝔽₂^(n - k)`. -/
+noncomputable def directSumSplitEquiv {n k : ℕ}
+    (v : Fin k → Fin n → ZMod 2) (W : Submodule (ZMod 2) (Fin n → ZMod 2))
+    (eW : (Fin (n - k) → ZMod 2) ≃ₗ[ZMod 2] W)
+    (hli : LinearIndependent (ZMod 2) v)
+    (hdisj : Disjoint (Submodule.span (ZMod 2) (Set.range v)) W) :
+    ((Fin k → ZMod 2) × (Fin (n - k) → ZMod 2)) ≃ₗ[ZMod 2] (Fin n → ZMod 2) :=
+  let M : ((Fin k → ZMod 2) × (Fin (n - k) → ZMod 2)) →ₗ[ZMod 2] (Fin n → ZMod 2) :=
+    { toFun := fun p => (∑ i : Fin k, p.fst i • v i) + (eW p.snd).val
+      map_add' := fun p₁ p₂ => by
+        simp only [Prod.fst_add, Prod.snd_add, Pi.add_apply, add_smul, Finset.sum_add_distrib,
+          map_add, Submodule.coe_add]
+        abel
+      map_smul' := fun c p => by simp [smul_add, Finset.smul_sum, smul_smul] }
+  have hMinj : Function.Injective M := by
+    rw [injective_iff_map_eq_zero]
+    rintro ⟨a, r⟩ h0
+    have hsumU : (∑ i : Fin k, a i • v i) ∈ Submodule.span (ZMod 2) (Set.range v) :=
+      Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)
+    have hEq : (∑ i : Fin k, a i • v i) = (eW r).val :=
+      funext fun j => CharTwo.add_eq_zero.mp (congrFun h0 j)
+    have hmem : (eW r).val ∈ Submodule.span (ZMod 2) (Set.range v) ⊓ W :=
+      ⟨hEq ▸ hsumU, (eW r).property⟩
+    rw [disjoint_iff.mp hdisj, Submodule.mem_bot] at hmem
+    have hr : r = 0 := eW.injective ((Subtype.ext hmem).trans (map_zero eW).symm)
+    rw [hmem] at hEq
+    exact Prod.ext (funext ((Fintype.linearIndependent_iff.mp hli) a hEq)) hr
+  LinearEquiv.ofBijective M <| (Fintype.bijective_iff_injective_and_card M).mpr ⟨hMinj, by
+    have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+    have hk : k ≤ n := by
+      simpa [Module.finrank_fintype_fun_eq_card, Fintype.card_fin] using
+        hli.fintype_card_le_finrank
+    simp [Fintype.card_prod, Fintype.card_pi, ← pow_add, Nat.add_sub_of_le hk]⟩
+
+theorem directSumSplitEquiv_apply {n k : ℕ}
+    (v : Fin k → Fin n → ZMod 2) (W : Submodule (ZMod 2) (Fin n → ZMod 2))
+    (eW : (Fin (n - k) → ZMod 2) ≃ₗ[ZMod 2] W)
+    (hli : LinearIndependent (ZMod 2) v)
+    (hdisj : Disjoint (Submodule.span (ZMod 2) (Set.range v)) W)
+    (p : (Fin k → ZMod 2) × (Fin (n - k) → ZMod 2)) :
+    directSumSplitEquiv v W eW hli hdisj p = (∑ i : Fin k, p.fst i • v i) + (eW p.snd).val := by
+  rfl
+
+theorem directSumSplitEquiv_single_zero {n k : ℕ}
+    (v : Fin k → Fin n → ZMod 2) (W : Submodule (ZMod 2) (Fin n → ZMod 2))
+    (eW : (Fin (n - k) → ZMod 2) ≃ₗ[ZMod 2] W)
+    (hli : LinearIndependent (ZMod 2) v)
+    (hdisj : Disjoint (Submodule.span (ZMod 2) (Set.range v)) W) (i : Fin k) :
+    directSumSplitEquiv v W eW hli hdisj (Pi.single i 1, 0) = v i := by
+  rw [directSumSplitEquiv_apply, map_zero, Submodule.coe_zero, add_zero, Finset.sum_eq_single i]
+  · simp
+  · intro j _ hji
+    simp [hji]
+  · intro hnot
+    exact absurd (mem_univ i) hnot
+
+theorem directSumSplitEquiv_zero_snd {n k : ℕ}
+    (v : Fin k → Fin n → ZMod 2) (W : Submodule (ZMod 2) (Fin n → ZMod 2))
+    (eW : (Fin (n - k) → ZMod 2) ≃ₗ[ZMod 2] W)
+    (hli : LinearIndependent (ZMod 2) v)
+    (hdisj : Disjoint (Submodule.span (ZMod 2) (Set.range v)) W) (r : Fin (n - k) → ZMod 2) :
+    directSumSplitEquiv v W eW hli hdisj (0, r) = (eW r).val := by
+  simp [directSumSplitEquiv_apply]
+
+private theorem surjective_of_section {n k : ℕ}
+    (φ : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin k → ZMod 2))
+    (v : Fin k → Fin n → ZMod 2) (hφv : ∀ i : Fin k, φ (v i) = Pi.single i 1) :
+    Function.Surjective φ := fun y =>
+  ⟨∑ i : Fin k, y i • v i, by
+    rw [map_sum]
+    ext j
+    simp [hφv, Pi.single_apply]⟩
+
+theorem le_of_section {n k : ℕ}
+    (φ : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin k → ZMod 2))
+    (v : Fin k → Fin n → ZMod 2) (hφv : ∀ i : Fin k, φ (v i) = Pi.single i 1) :
+    k ≤ n := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  have hker := finrank_ker_of_surjective φ (surjective_of_section φ v hφv)
+  rw [Module.finrank_fintype_fun_eq_card, Fintype.card_fin] at hker
+  omega
+
+private theorem linearIndependent_of_section {n k : ℕ}
+    (φ : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin k → ZMod 2))
+    (v : Fin k → Fin n → ZMod 2) (hφv : ∀ i : Fin k, φ (v i) = Pi.single i 1) :
+    LinearIndependent (ZMod 2) v := by
+  rw [Fintype.linearIndependent_iff]
+  intro c hc i
+  have h0 : φ (∑ j : Fin k, c j • v j) i = 0 := by rw [hc, map_zero, Pi.zero_apply]
+  simpa [map_sum, hφv, Pi.single_apply] using h0
+
+private theorem disjoint_span_ker_of_section {n k : ℕ}
+    (φ : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin k → ZMod 2))
+    (v : Fin k → Fin n → ZMod 2) (hφv : ∀ i : Fin k, φ (v i) = Pi.single i 1) :
+    Disjoint (Submodule.span (ZMod 2) (Set.range v)) (LinearMap.ker φ) := by
+  rw [Submodule.disjoint_def]
+  intro x hxU hxK
+  rw [Submodule.mem_span_range_iff_exists_fun] at hxU
+  obtain ⟨c, rfl⟩ := hxU
+  have hc0 : ∀ i : Fin k, c i = 0 := fun i => by
+    have h0 : φ (∑ j : Fin k, c j • v j) i = 0 := by
+      rw [LinearMap.mem_ker.mp hxK, Pi.zero_apply]
+    simpa [map_sum, hφv, Pi.single_apply] using h0
+  simp [hc0]
+
+private noncomputable def kerEquivOfSection {n k : ℕ}
+    (φ : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin k → ZMod 2))
+    (v : Fin k → Fin n → ZMod 2) (hφv : ∀ i : Fin k, φ (v i) = Pi.single i 1) :
+    (Fin (n - k) → ZMod 2) ≃ₗ[ZMod 2] LinearMap.ker φ :=
+  letI : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  kerEquivOfSurj φ (surjective_of_section φ v hφv)
+    (by rw [Module.finrank_fintype_fun_eq_card, Fintype.card_fin])
+
+/-- Direct-sum splitting `𝔽₂ᵏ × 𝔽₂^(n - k) ≃ₗ 𝔽₂ⁿ` separating the section `v` from `ker φ`. -/
+noncomputable def kerSplitEquiv {n k : ℕ}
+    (φ : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin k → ZMod 2))
+    (v : Fin k → Fin n → ZMod 2) (hφv : ∀ i : Fin k, φ (v i) = Pi.single i 1) :
+    ((Fin k → ZMod 2) × (Fin (n - k) → ZMod 2)) ≃ₗ[ZMod 2] (Fin n → ZMod 2) :=
+  directSumSplitEquiv v (LinearMap.ker φ)
+    (kerEquivOfSection φ v hφv) (linearIndependent_of_section φ v hφv)
+    (disjoint_span_ker_of_section φ v hφv)
+
+private theorem map_kerSplitEquiv {n k : ℕ}
+    (φ : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin k → ZMod 2))
+    (v : Fin k → Fin n → ZMod 2) (hφv : ∀ i : Fin k, φ (v i) = Pi.single i 1)
+    (p : (Fin k → ZMod 2) × (Fin (n - k) → ZMod 2)) :
+    φ (kerSplitEquiv φ v hφv p) = p.fst := by
+  ext j
+  simp [kerSplitEquiv, directSumSplitEquiv_apply, map_sum, hφv,
+    LinearMap.mem_ker.mp (kerEquivOfSection φ v hφv p.snd).property, Pi.single_apply]
+
+theorem kerSplitEquiv_symm_fst {n k : ℕ}
+    (φ : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin k → ZMod 2))
+    (v : Fin k → Fin n → ZMod 2) (hφv : ∀ i : Fin k, φ (v i) = Pi.single i 1)
+    (x : Fin n → ZMod 2) :
+    ((kerSplitEquiv φ v hφv).symm x).fst = φ x := by
+  rw [← map_kerSplitEquiv φ v hφv ((kerSplitEquiv φ v hφv).symm x),
+    (kerSplitEquiv φ v hφv).apply_symm_apply]
+
+/-- Linear map `w ↦ (B w v, B w u)` extracting the symplectic coordinates of `w` relative to a
+hyperbolic pair `(u, v)`. -/
+def sympPairMap {n : ℕ}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    (u v : Fin n → ZMod 2) : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin 2 → ZMod 2) where
+  toFun w i := if i = 0 then B w v else B w u
+  map_add' _ _ := funext fun i => by
+    simp only [Pi.add_apply]
+    split_ifs <;> exact isAltSymBilin_add_left hB ..
+  map_smul' _ _ := funext fun i => by
+    simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
+    split_ifs <;> exact isAltSymBilin_smul_left hB ..
+
+private def sympPairVec {n : ℕ} (u v : Fin n → ZMod 2) : Fin 2 → Fin n → ZMod 2 :=
+  fun i => if i = 0 then u else v
+
+private theorem sympPairMap_section {n : ℕ}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    {u v : Fin n → ZMod 2} (huv : B u v = 1) (i : Fin 2) :
+    sympPairMap hB u v (sympPairVec u v i) = Pi.single i 1 := by
+  fin_cases i <;> ext j <;> fin_cases j <;>
+    simp [sympPairMap, sympPairVec, huv, hB.self_zero, hB.symm v u]
+
+theorem two_le_of_sympPair {n : ℕ}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    {u v : Fin n → ZMod 2} (huv : B u v = 1) : 2 ≤ n :=
+  le_of_section (sympPairMap hB u v) (sympPairVec u v) (sympPairMap_section hB huv)
+
+/-- Coordinate equivalence `(Fin (n - 2) → ZMod 2) ≃ₗ ker (sympPairMap hB u v)` onto the
+symplectic orthogonal complement of a hyperbolic pair `(u, v)`. -/
+noncomputable def sympOrthoEquiv {n : ℕ}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    {u v : Fin n → ZMod 2} (huv : B u v = 1) :
+    (Fin (n - 2) → ZMod 2) ≃ₗ[ZMod 2] LinearMap.ker (sympPairMap hB u v) :=
+  kerEquivOfSection (sympPairMap hB u v) (sympPairVec u v) (sympPairMap_section hB huv)
+
+/-- Direct-sum splitting `𝔽₂² × 𝔽₂^(n - 2) ≃ₗ 𝔽₂ⁿ` separating the hyperbolic plane `⟨u, v⟩` from
+its symplectic orthogonal complement. -/
+noncomputable def sympSplitEquiv {n : ℕ}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    {u v : Fin n → ZMod 2} (huv : B u v = 1) :
+    ((Fin 2 → ZMod 2) × (Fin (n - 2) → ZMod 2)) ≃ₗ[ZMod 2] (Fin n → ZMod 2) :=
+  kerSplitEquiv (sympPairMap hB u v) (sympPairVec u v) (sympPairMap_section hB huv)
+
+theorem sympSplitEquiv_decomp {n : ℕ}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    {u v : Fin n → ZMod 2} (huv : B u v = 1) (x : Fin n → ZMod 2) :
+    ((sympSplitEquiv hB huv).symm x).fst 0 • u + ((sympSplitEquiv hB huv).symm x).fst 1 • v +
+      (sympOrthoEquiv hB huv ((sympSplitEquiv hB huv).symm x).snd).val = x := by
+  have hK := (sympSplitEquiv hB huv).apply_symm_apply x
+  change (∑ i : Fin 2, ((sympSplitEquiv hB huv).symm x).fst i • sympPairVec u v i) +
+    (sympOrthoEquiv hB huv ((sympSplitEquiv hB huv).symm x).snd).val = x at hK
+  rwa [Fin.sum_univ_two] at hK
+
+theorem sympOrthoEquiv_orth {n : ℕ}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    {u v : Fin n → ZMod 2} (huv : B u v = 1) (z : Fin (n - 2) → ZMod 2) :
+    B (sympOrthoEquiv hB huv z).val u = 0 ∧ B (sympOrthoEquiv hB huv z).val v = 0 := by
+  have hker : sympPairMap hB u v (sympOrthoEquiv hB huv z).val = 0 :=
+    LinearMap.mem_ker.mp (sympOrthoEquiv hB huv z).property
+  exact ⟨congrFun hker 1, congrFun hker 0⟩
+
+theorem mem_ker_sympPairMap_iff {n : ℕ}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    {u v w : Fin n → ZMod 2} :
+    w ∈ LinearMap.ker (sympPairMap hB u v) ↔ B w u = 0 ∧ B w v = 0 := by
+  rw [LinearMap.mem_ker, funext_iff]
+  constructor
+  · intro h
+    exact ⟨h 1, h 0⟩
+  · rintro ⟨hu, hv⟩ i
+    fin_cases i
+    · exact hv
+    · exact hu
 
 end
 

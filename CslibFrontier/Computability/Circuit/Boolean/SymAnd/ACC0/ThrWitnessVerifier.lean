@@ -18,9 +18,9 @@ public import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CNFCheck
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
-import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compile
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
 import CslibFrontier.Computability.Circuit.Encoding.Check
+import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 import CslibFrontier.Computability.Complexity.CookLevin.IndexBound
@@ -599,7 +599,8 @@ private theorem computableInPolyTime_decodeAccThrWitness {α : Type} {enc : α �
       fun c => by simp [Unbounded.encExtCircuit, Circuit.encCircuit_apply, AccThrCircuit.code]
   have hdepth : ComputableInPolyTime (fun c : Σ k, AccThrCircuit k 1 => c.2.topDepth)
       (encAccThrCircuit 1) encUnary :=
-    computableInPolyTime_extCircuit_depth.comp htopCirc
+    (Circuit.computableInPolyTime_circuitDepth (σ := Unbounded.extSignature)
+      Unbounded.encExtOp 1).comp htopCirc
   have helim : ComputableInPolyTime
       (fun a : α => (rawOpt a).elim none fun c =>
         if decide (c.2.topDepth ≤ d) then some c else none)
