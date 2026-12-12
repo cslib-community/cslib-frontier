@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.LoadBalancing.MixedPoA
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.GameTheory.LoadBalancing.PurePoA
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
@@ -434,16 +435,10 @@ theorem expectedMakespan_le_log_div_log_log_log (G : LoadBalancingGame ι M)
   set m : ℕ := Fintype.card M
   have hm16 : (16 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
   have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (by omega)
-  -- Establish `e < log m`, hence `1 < log (log m)` and `0 < log (log (log m))`.
-  have hexp1_lt_log16 : Real.exp 1 < Real.log (16 : ℝ) := by
-    real_log [Real.log_two_gt_d9, Real.exp_one_lt_d9]
   set x : ℝ := Real.log (m : ℝ)
-  have hx_gt_e : Real.exp 1 < x :=
-    hexp1_lt_log16.trans_le (Real.log_le_log (by norm_num) hm16)
-  have he_gt2 : (2 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
-  have hx_pos : 0 < x := by linarith
+  obtain ⟨hx_gt_e, hy_gt1⟩ := Cslib.ForMathlib.Real.exp_one_lt_log_of_sixteen_le hm16
+  have hx_pos : 0 < x := (Real.exp_pos 1).trans hx_gt_e
   set y : ℝ := Real.log x
-  have hy_gt1 : 1 < y := (Real.lt_log_iff_exp_lt hx_pos).mpr hx_gt_e
   have hy_pos : 0 < y := by linarith
   set z : ℝ := Real.log y
   have hz_pos : 0 < z := Real.log_pos hy_gt1
@@ -452,13 +447,10 @@ theorem expectedMakespan_le_log_div_log_log_log (G : LoadBalancingGame ι M)
   · -- Step 1: Bound `E[ℓ_j] ≤ M_0 * OPT` with `M_0 = 6 * x / y`.
     set M₀ : ℝ := 6 * x / y
     have hM₀_pos : 0 < M₀ := by positivity
-    -- `log x - 1 ≤ x / e - 1` gives `y ≤ x / e ≤ x / 2`, hence `4 * x / y + 3 ≤ 6 * x / y`.
+    -- `log x ≤ x / 2` gives `4 * x / y + 3 ≤ 6 * x / y`.
     have hcoef : 4 * x / y + 3 ≤ M₀ := by
-      have h := Real.log_le_sub_one_of_pos (div_pos hx_pos (Real.exp_pos 1))
-      rw [Real.log_div hx_pos.ne' (Real.exp_pos 1).ne', Real.log_exp] at h
-      have hxe : x / Real.exp 1 ≤ x / 2 :=
-        div_le_div_of_nonneg_left hx_pos.le (by norm_num) he_gt2.le
-      have h3 : (3 : ℝ) ≤ 2 * x / y := by rw [le_div_iff₀ hy_pos]; linarith
+      have h3 : (3 : ℝ) ≤ 2 * x / y :=
+        (le_div_iff₀ hy_pos).mpr (by linarith [Cslib.ForMathlib.Real.log_le_half_of_pos hx_pos])
       linarith [show M₀ = 4 * x / y + 2 * x / y by simp only [M₀]; ring]
     have hE_le : ∀ j : M, G.expectedLoad p j ≤ M₀ * G.optMakespan := fun j =>
       (G.expectedLoad_le_log_div_log_log (by omega) hp j).trans

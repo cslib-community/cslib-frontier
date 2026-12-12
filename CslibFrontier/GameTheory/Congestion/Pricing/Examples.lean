@@ -702,10 +702,10 @@ zero-latency links on path `0` and `1` link on path `1`. -/
 abbrev SerialPosBaseLink (m : ℕ) (i : Fin 2) : Type :=
   Fin (if i = 0 then (m + 4) ^ 2 else 1)
 
-instance (m : ℕ) (i : Fin 2) : Nonempty (SerialPosBaseLink m i) := by
-  rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
-  · exact ⟨⟨0, by positivity⟩⟩
-  · exact inferInstance
+instance (m : ℕ) (i : Fin 2) : Nonempty (SerialPosBaseLink m i) :=
+  match i with
+  | 0 => ⟨⟨0, Nat.pow_pos (Nat.succ_pos _)⟩⟩
+  | 1 => ⟨0⟩
 
 /-- Latency functions with positive zero-flow latency `l₁(0) = 1 - 3 / (m + 4) > 0` on path `1`
 and identically zero latency on path `0` ([OzdaglarSrikant2007], §22.2.6, p. 586). -/

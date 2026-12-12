@@ -53,6 +53,8 @@ game with finitely many strategies has a pure Nash equilibrium and the finite im
   `∑ e, load s e * latency e (load s e)`.
 * `Cslib.GameTheory.CongestionGame.load_update_le`: a unilateral deviation raises a load by at
   most one.
+* `Cslib.GameTheory.CongestionGame.sum_cost_update_le`: deviation-sum bound under monotone
+  latencies.
 
 ## References
 
@@ -137,6 +139,20 @@ theorem load_update_le (s : ∀ i, S i) (i : ι) (a : S i) (e : E) :
     C.load (Function.update s i a) e ≤ C.load s e + 1 := by
   rw [C.load_eq (Function.update s i a) i e, loadExcept_update, C.load_eq s i e]
   split_ifs <;> omega
+
+/-- With nondecreasing latencies, the sum of unilateral-deviation costs from `s` toward `s'`
+is at most `∑ e, load s' e * latency e (load s e + 1)`. -/
+theorem sum_cost_update_le [Fintype E] (hmono : ∀ e, Monotone (C.latency e))
+    (s s' : ∀ i, S i) :
+    ∑ i, C.toCostGame.cost i (Function.update s i (s' i)) ≤
+      ∑ e, (C.load s' e : ℝ) * C.latency e (C.load s e + 1) := by
+  calc ∑ i, C.toCostGame.cost i (Function.update s i (s' i))
+      ≤ ∑ i, ∑ e ∈ C.resources i (s' i), C.latency e (C.load s e + 1) :=
+        Finset.sum_le_sum fun i _ => by
+          rw [toCostGame_cost, Function.update_self]
+          exact Finset.sum_le_sum fun e _ => hmono e (C.load_update_le s i (s' i) e)
+    _ = ∑ e, (C.load s' e : ℝ) * C.latency e (C.load s e + 1) :=
+        C.sum_sum_resources_eq_sum_load_mul s' _
 
 private theorem rosenthalPotential_sub_cost [Fintype E] (s : ∀ i, S i) (i : ι) :
     C.rosenthalPotential s - C.toCostGame.cost i s

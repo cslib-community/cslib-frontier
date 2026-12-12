@@ -520,13 +520,6 @@ private theorem expectedMakespan_relatedMixedLowerNE_ge_quarter_of_ballsIntoBins
         exact sum_le_univ_sum_of_nonneg fun A =>
           mul_nonneg (productWeight_nonneg hp_nn A) ((relatedMixedLower k B).makespan_nonneg A)
 
-/-- Shared threshold bound for `k ≥ 16`: `e < log k` and `1 < log (log k)`. -/
-private theorem exp_one_lt_log_of_sixteen_le {k : ℕ} (hk : 16 ≤ k) :
-    Real.exp 1 < Real.log (k : ℝ) ∧ 1 < Real.log (Real.log (k : ℝ)) := by
-  have hx : Real.exp 1 < Real.log (k : ℝ) := by
-    real_log [show (16 : ℝ) ≤ k by exact_mod_cast hk, Real.log_two_gt_d9, Real.exp_one_lt_d9]
-  exact ⟨hx, by real_log [hx]⟩
-
 /-- Shared threshold verification for `B = k ^ (18 * k)` and `d = ⌊4 * k * log k / log (log k)⌋₊`
 when `k ≥ 16`. -/
 private theorem ballsIntoBins_params_of_ge_sixteen {k : ℕ} (hk : 16 ≤ k) :
@@ -539,17 +532,12 @@ private theorem ballsIntoBins_params_of_ge_sixteen {k : ℕ} (hk : 16 ≤ k) :
     3 * (k : ℝ) * Real.log (k : ℝ) / Real.log (Real.log (k : ℝ)) ≤ (d : ℝ) := by
   intro B d
   have hk_real : (16 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-  obtain ⟨hx_gt_e, hy_gt1⟩ := exp_one_lt_log_of_sixteen_le hk
+  obtain ⟨hx_gt_e, hy_gt1⟩ := Cslib.ForMathlib.Real.exp_one_lt_log_of_sixteen_le hk_real
   set x : ℝ := Real.log (k : ℝ)
-  have he_gt2 : (2 : ℝ) < Real.exp 1 := by
-    linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)]
-  have hx_pos : 0 < x := by linarith
+  have hx_pos : 0 < x := (Real.exp_pos 1).trans hx_gt_e
   set y : ℝ := Real.log x
   have hy_pos : 0 < y := by linarith
-  have hy_le_x_div2 : y ≤ x / 2 := by
-    have h1 := Real.log_le_sub_one_of_pos (div_pos hx_pos (Real.exp_pos 1))
-    rw [Real.log_div hx_pos.ne' (Real.exp_pos 1).ne', Real.log_exp] at h1
-    linarith [div_le_div_of_nonneg_left hx_pos.le (by norm_num : (0 : ℝ) < 2) he_gt2.le]
+  have hy_le_x_div2 : y ≤ x / 2 := Cslib.ForMathlib.Real.log_le_half_of_pos hx_pos
   have hxy_ge2 : 2 ≤ x / y := (le_div_iff₀ hy_pos).mpr (by linarith)
   have hd_le_real : (d : ℝ) ≤ 4 * (k : ℝ) * x / y := Nat.floor_le (by positivity)
   have hd_ge_3 : 3 * (k : ℝ) * x / y ≤ (d : ℝ) := by
@@ -648,7 +636,7 @@ private theorem mul_log_div_log_log_log_mul_le {k B X : ℕ} [NeZero B] {c C opt
   have hdEM := (expectedMakespan_relatedMixedLowerNE_ge_quarter_of_ballsIntoBins
     (by omega) hB2 hd_ge_2a h2d_le_aB hcond).trans hEM
   have hk_real : (16 : ℝ) ≤ k := by exact_mod_cast hk
-  obtain ⟨hx_gt_e, hy_gt1⟩ := exp_one_lt_log_of_sixteen_le hk
+  obtain ⟨hx_gt_e, hy_gt1⟩ := Cslib.ForMathlib.Real.exp_one_lt_log_of_sixteen_le hk_real
   set x : ℝ := Real.log k
   set y : ℝ := Real.log x
   have hx_gt1 : 1 < x := by linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)]

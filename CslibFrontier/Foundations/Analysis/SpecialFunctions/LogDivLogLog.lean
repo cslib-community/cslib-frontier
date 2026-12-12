@@ -25,6 +25,9 @@ lower bounds (such as Czumaj–Vöcking related-machine and balls-into-bins pric
 
 * `Nat.four_pow_le_two_mul_two_pow_mul_factorial`: `4 ^ k ≤ 2 * (2 ^ k * k!)` for `k ≥ 1`.
 * `Cslib.ForMathlib.Real.one_lt_log_of_three_le`: `1 < log x` for `x ≥ 3`.
+* `Cslib.ForMathlib.Real.exp_one_lt_log_of_sixteen_le`: `exp 1 < log x` and `1 < log (log x)`
+  for `x ≥ 16`.
+* `Cslib.ForMathlib.Real.log_le_half_of_pos`: `log x ≤ x / 2` for `x > 0`.
 * `Real.add_mul_log_two_le`: `(x + d) * log 2 ≤ (1 + d / 2) * x * log x` for `x ≥ 2`, `d ≥ 0`.
 * `Real.add_one_mul_log_add_one_le`: `(x + 1) * log (x + 1) ≤ 3 * x * log x` for `x ≥ 2`.
 * `Real.inv_mul_log_div_log_log_le`: if `2 ≤ x`, `0 < c`, `exp x < y`, and
@@ -58,6 +61,24 @@ namespace Cslib.ForMathlib.Real
 theorem one_lt_log_of_three_le {x : ℝ} (hx : 3 ≤ x) : 1 < log x := by
   rw [← log_exp 1]
   exact log_lt_log (exp_pos 1) ((exp_one_lt_d9.trans (by norm_num)).trans_le hx)
+
+/-- `exp 1 < log x` and `1 < log (log x)` for `x ≥ 16`. -/
+theorem exp_one_lt_log_of_sixteen_le {x : ℝ} (hx : 16 ≤ x) :
+    exp 1 < log x ∧ 1 < log (log x) := by
+  have h16 : exp 1 < log 16 := by
+    rw [show (16 : ℝ) = 2 ^ (4 : ℕ) by norm_num, log_pow]
+    norm_num
+    linarith [log_two_gt_d9, exp_one_lt_d9]
+  have hx_lt : exp 1 < log x := h16.trans_le (log_le_log (by norm_num) hx)
+  exact ⟨hx_lt, (lt_log_iff_exp_lt ((exp_pos 1).trans hx_lt)).mpr hx_lt⟩
+
+/-- `log x ≤ x / 2` for `0 < x`, from `log (x / exp 1) ≤ x / exp 1 - 1` and `2 < exp 1`. -/
+theorem log_le_half_of_pos {x : ℝ} (hx : 0 < x) : log x ≤ x / 2 := by
+  have h1 := log_le_sub_one_of_pos (div_pos hx (exp_pos 1))
+  rw [log_div hx.ne' (exp_pos 1).ne', log_exp] at h1
+  have h2 : x / exp 1 ≤ x / 2 :=
+    div_le_div_of_nonneg_left hx.le (by norm_num) (by linarith [exp_one_gt_d9])
+  linarith
 
 end Cslib.ForMathlib.Real
 

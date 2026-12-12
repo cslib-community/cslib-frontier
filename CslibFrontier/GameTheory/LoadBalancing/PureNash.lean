@@ -16,7 +16,6 @@ import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Order.WellFounded
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Existence, convergence, and price of stability of pure Nash equilibria

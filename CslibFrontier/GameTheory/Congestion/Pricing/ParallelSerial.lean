@@ -424,8 +424,10 @@ surplus is `1 - ((n + 2) / (n + 4)) ^ 2 / 2 → 1 / 2` while optimal social surp
 abbrev SerialTightnessLink (n : ℕ) (i : Fin 2) : Type :=
   Fin (if i = 0 then n + 2 else 1)
 
-instance (n : ℕ) (i : Fin 2) : Nonempty (SerialTightnessLink n i) := by
-  rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;> exact inferInstance
+instance (n : ℕ) (i : Fin 2) : Nonempty (SerialTightnessLink n i) :=
+  match i with
+  | 0 => ⟨0⟩
+  | 1 => ⟨0⟩
 
 /-- Latency functions of the parallel-serial tightness family: `0` on path `0` and `u / 2` on path
 `1` ([Acemoglu and Ozdaglar, Example 4, p. 1185][AcemogluOzdaglar2007JSAC]). -/

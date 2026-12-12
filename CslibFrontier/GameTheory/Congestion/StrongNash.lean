@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Congestion.CostSharing
 public import CslibFrontier.GameTheory.Strategic.StrongNash
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -513,55 +514,48 @@ Figure 4, p. 10): `(false, false)` (each player taking its two-arc path through 
 is the unique pure Nash equilibrium of `noStrongNashGame`. -/
 theorem isPureNash_noStrongNashGame_iff (s : Fin 2 → Bool) :
     noStrongNashGame.toCostGame.IsPureNash s ↔ s = fun _ => false := by
-  have hcost_upd0 : ∀ (a b c : Bool), s 0 = a → s 1 = b →
-      noStrongNashGame.toCostGame.cost 0 (Function.update s 0 c) =
-        match c, b with
-        | false, false => 5 | false, true => 7 / 2 | true, false => 11 / 2 | true, true => 4 := by
-    intro a b c _ hb
-    have h := (noStrongNashGame_cost (Function.update s 0 c)).1
-    have hu0 : Function.update s 0 c 0 = c := by simp
-    have hu1 : Function.update s 0 c 1 = b := by simp [hb]
-    rwa [hu0, hu1] at h
-  have hcost_upd1 : ∀ (a b c : Bool), s 0 = a → s 1 = b →
-      noStrongNashGame.toCostGame.cost 1 (Function.update s 1 c) =
-        match a, c with
-        | false, false => 5 | false, true => 11 / 2 | true, false => 7 / 2 | true, true => 4 := by
-    intro a b c ha _
-    have h := (noStrongNashGame_cost (Function.update s 1 c)).2
-    have hu0 : Function.update s 1 c 0 = a := by simp [ha]
-    have hu1 : Function.update s 1 c 1 = c := by simp
-    rwa [hu0, hu1] at h
   constructor
   · intro hs
-    have h0 : s 0 = false ∧ s 1 = false := by
-      cases ha : s 0 <;> cases hb : s 1
-      · exact ⟨rfl, rfl⟩
-      · have hdev := hs 1 false
-        have h1 := (noStrongNashGame_cost s).2
-        have h2 := hcost_upd1 false true false ha hb
-        rw [ha, hb] at h1; dsimp only at h1 h2; linarith
-      · have hdev := hs 0 false
-        have h1 := (noStrongNashGame_cost s).1
-        have h2 := hcost_upd0 true false false ha hb
-        rw [ha, hb] at h1; dsimp only at h1 h2; linarith
-      · have hdev := hs 0 false
-        have h1 := (noStrongNashGame_cost s).1
-        have h2 := hcost_upd0 true true false ha hb
-        rw [ha, hb] at h1; dsimp only at h1 h2; linarith
+    have h0 : s 0 = false := by
+      cases ha : s 0
+      · rfl
+      · have h := hs 0 false
+        have hc1 := (noStrongNashGame_cost s).1
+        have hc2 := (noStrongNashGame_cost (Function.update s 0 false)).1
+        rw [ha] at hc1
+        update_simp at hc2
+        cases hb : s 1
+        · rw [hb] at hc1 hc2
+          linarith
+        · rw [hb] at hc1 hc2
+          linarith
+    have h1 : s 1 = false := by
+      cases hb : s 1
+      · rfl
+      · have h := hs 1 false
+        have hc1 := (noStrongNashGame_cost s).2
+        have hc2 := (noStrongNashGame_cost (Function.update s 1 false)).2
+        rw [h0, hb] at hc1
+        update_simp at hc2
+        rw [h0] at hc2
+        linarith
     ext i
     fin_cases i
-    · exact h0.1
-    · exact h0.2
+    · exact h0
+    · exact h1
   · rintro rfl i a
     cases a
     · rw [Function.update_eq_self]
     · have h1 := noStrongNashGame_cost (fun _ => false)
-      dsimp only at h1
       match i with
       | 0 =>
-        have h2 := hcost_upd0 false false true rfl rfl; dsimp only at h2; linarith [h1.1, h2]
+        have h2 := (noStrongNashGame_cost (Function.update (fun _ => false) 0 true)).1
+        update_simp at h2
+        linarith [h1.1, h2]
       | 1 =>
-        have h2 := hcost_upd1 false false true rfl rfl; dsimp only at h2; linarith [h1.2, h2]
+        have h2 := (noStrongNashGame_cost (Function.update (fun _ => false) 1 true)).2
+        update_simp at h2
+        linarith [h1.2, h2]
 
 /-- **Non-existence of strong equilibria in fair cost-sharing games** ([Roughgarden2013CS364A],
 Lecture #15, Section 4, Figure 4, p. 10): `noStrongNashGame` admits no strong equilibrium
@@ -798,51 +792,32 @@ link, keeping player `1`'s cost at `1` while dropping the other player's cost fr
 theorem not_isStrongNash_parallelNoStrongNashGame (s : Fin 3 → Bool) :
     ¬ parallelNoStrongNashGame.toCostGame.IsStrongNash s := by
   intro hs
+  have hc1 := parallelNoStrongNashGame_cost s
+  have hdev (A : Finset (Fin 3)) (b : Bool) (w : Fin 3) (hwA : w ∈ A)
+      (hA_sub : ∀ i ∈ A, i = 1 ∨ i = w)
+      (hc2 : parallelNoStrongNashGame.toCostGame.cost w (A.piecewise (fun _ => b) s) = 1)
+      (hcs : parallelNoStrongNashGame.toCostGame.cost w s = 2) : False := by
+    have hlt : parallelNoStrongNashGame.toCostGame.cost w (A.piecewise (fun _ => b) s) <
+        parallelNoStrongNashGame.toCostGame.cost w s := by linarith
+    refine hs A (fun _ => b) ⟨fun i hi => ?_, w, hwA, hlt⟩
+    rcases hA_sub i hi with rfl | rfl
+    · exact le_of_eq ((parallelNoStrongNashGame_cost _).2.1.trans hc1.2.1.symm)
+    · exact hlt.le
   cases h1 : s 1
-  · refine hs {1, 2} (fun _ => true) ⟨fun i hi => ?_, 2, by decide, ?_⟩
-    · have hp1 : ({1, 2} : Finset (Fin 3)).piecewise (fun _ => true) s 1 = true := by
-        rw [Finset.piecewise_eq_of_mem _ _ _ (by decide)]
-      have hc1 := parallelNoStrongNashGame_cost s
-      have hc2 :=
-        parallelNoStrongNashGame_cost (({1, 2} : Finset (Fin 3)).piecewise (fun _ => true) s)
-      fin_cases i
-      · exact absurd hi (by decide)
-      · change parallelNoStrongNashGame.toCostGame.cost 1 _ ≤
-          parallelNoStrongNashGame.toCostGame.cost 1 s
-        exact le_of_eq (hc2.2.1.trans hc1.2.1.symm)
-      · change parallelNoStrongNashGame.toCostGame.cost 2 _ ≤
-          parallelNoStrongNashGame.toCostGame.cost 2 s
-        simp only [h1, hp1, Bool.false_eq_true, ↓reduceIte] at hc1 hc2
-        linarith [hc1.2.2, hc2.2.2]
-    · have hp1 : ({1, 2} : Finset (Fin 3)).piecewise (fun _ => true) s 1 = true := by
-        rw [Finset.piecewise_eq_of_mem _ _ _ (by decide)]
-      have hc1 := (parallelNoStrongNashGame_cost s).2.2
-      have hc2 :=
-        (parallelNoStrongNashGame_cost (({1, 2} : Finset (Fin 3)).piecewise (fun _ => true) s)).2.2
-      simp only [h1, hp1, Bool.false_eq_true, ↓reduceIte] at hc1 hc2
-      linarith
-  · refine hs {0, 1} (fun _ => false) ⟨fun i hi => ?_, 0, by decide, ?_⟩
-    · have hp1 : ({0, 1} : Finset (Fin 3)).piecewise (fun _ => false) s 1 = false := by
-        rw [Finset.piecewise_eq_of_mem _ _ _ (by decide)]
-      have hc1 := parallelNoStrongNashGame_cost s
-      have hc2 :=
-        parallelNoStrongNashGame_cost (({0, 1} : Finset (Fin 3)).piecewise (fun _ => false) s)
-      fin_cases i
-      · change parallelNoStrongNashGame.toCostGame.cost 0 _ ≤
-          parallelNoStrongNashGame.toCostGame.cost 0 s
-        simp only [h1, hp1, Bool.false_eq_true, ↓reduceIte] at hc1 hc2
-        linarith [hc1.1, hc2.1]
-      · change parallelNoStrongNashGame.toCostGame.cost 1 _ ≤
-          parallelNoStrongNashGame.toCostGame.cost 1 s
-        exact le_of_eq (hc2.2.1.trans hc1.2.1.symm)
-      · exact absurd hi (by decide)
-    · have hp1 : ({0, 1} : Finset (Fin 3)).piecewise (fun _ => false) s 1 = false := by
-        rw [Finset.piecewise_eq_of_mem _ _ _ (by decide)]
-      have hc1 := (parallelNoStrongNashGame_cost s).1
-      have hc2 :=
-        (parallelNoStrongNashGame_cost (({0, 1} : Finset (Fin 3)).piecewise (fun _ => false) s)).1
-      simp only [h1, hp1, Bool.false_eq_true, ↓reduceIte] at hc1 hc2
-      linarith
+  · exact hdev {1, 2} true 2 (by decide) (fun i _ => by fin_cases i <;> simp_all)
+      (by
+        have hp : ({1, 2} : Finset (Fin 3)).piecewise (fun _ => true) s 1 = true :=
+          Finset.piecewise_eq_of_mem _ _ _ (by decide)
+        simpa [hp] using (parallelNoStrongNashGame_cost
+          (({1, 2} : Finset (Fin 3)).piecewise (fun _ => true) s)).2.2)
+      (by simpa [h1] using hc1.2.2)
+  · exact hdev {0, 1} false 0 (by decide) (fun i _ => by fin_cases i <;> simp_all)
+      (by
+        have hp : ({0, 1} : Finset (Fin 3)).piecewise (fun _ => false) s 1 = false :=
+          Finset.piecewise_eq_of_mem _ _ _ (by decide)
+        simpa [hp] using (parallelNoStrongNashGame_cost
+          (({0, 1} : Finset (Fin 3)).piecewise (fun _ => false) s)).1)
+      (by simpa [h1] using hc1.1)
 
 /-- Every profile of `parallelNoStrongNashGame` is a strong equilibrium (`IsStrongEquilibrium`):
 player `1` always pays `1` (and can never strictly gain), and without player `1` switching,
