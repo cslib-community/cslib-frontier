@@ -30,8 +30,14 @@ Adapted from [PrimeCounting.lean](https://github.com/anthropics/formal-math/blob
 in [S. Schlesinger,
 *Square-root circuit bounds for iterated functions*][Schlesinger2026IteratedFunctions].
 
+## Main definitions
+
+* `Nat.chebyshevPrimeBound`: explicit Chebyshev upper bound `(m + 1) * (2 * Nat.log 2 (m + 1) + 4)`
+  guaranteeing at least `m` primes up to `Nat.chebyshevPrimeBound m`.
+
 ## Main results
 
+* `Nat.chebyshevPrimeBound_mono`: monotonicity of `Nat.chebyshevPrimeBound`.
 * `Nat.le_card_primesLE_mul_log`: an explicit prime-counting lower bound.
 * `Nat.lcmUpto_add_dvd`, `Nat.lcmUpto_add_le`: binomial divisibility and upper bound on
   `Nat.lcmUpto (m + n)`.
@@ -63,6 +69,18 @@ theorem le_log_mul_card_primesLE (m : ℕ) : m ≤ (Nat.log 2 m + 1) * (#(Nat.pr
     _ ≤ 2 ^ (l + 1) * (2 ^ (l + 1)) ^ #(Nat.primesLE m) := Nat.mul_le_mul hlt
         (prod_le_pow_card _ _ _ fun p _ => (Nat.pow_log_le_self p hm.ne').trans hlt.le)
     _ = 2 ^ ((l + 1) * (#(Nat.primesLE m) + 1)) := by rw [← pow_succ', ← pow_mul]
+
+/-- Explicit Chebyshev upper bound `(m + 1) * (2 * Nat.log 2 (m + 1) + 4)` guaranteeing at least
+`m` primes `≤ chebyshevPrimeBound m` (see `Nat.le_card_primesLE_mul_log`). -/
+@[expose] def chebyshevPrimeBound (m : ℕ) : ℕ :=
+  (m + 1) * (2 * Nat.log 2 (m + 1) + 4)
+
+/-- `Nat.chebyshevPrimeBound` is monotone. -/
+theorem chebyshevPrimeBound_mono {m₁ m₂ : ℕ} (h : m₁ ≤ m₂) :
+    chebyshevPrimeBound m₁ ≤ chebyshevPrimeBound m₂ := by
+  unfold chebyshevPrimeBound
+  exact Nat.mul_le_mul (Nat.add_le_add_right h 1)
+    (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.log_mono_right (Nat.add_le_add_right h 1))) 4)
 
 /-- There are at least `w` primes up to `(w + 1)(2⌊log₂(w + 1)⌋ + 4)`. -/
 theorem le_card_primesLE_mul_log (w : ℕ) :

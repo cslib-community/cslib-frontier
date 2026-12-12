@@ -40,8 +40,8 @@ indistinguishability `PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure`.
 - **Dyadic guessing scaling:** Conditioning on a uniformly drawn `xGuess ← sampleDyadicIndex
   (B n - 1)` scales the acceptance probability of `dyVrfCoreUnifDesc` by `(dyadicSize (B n - 1))⁻¹`
   identically in both the real and ideal worlds (`dyVrfCoreUnif_advantage_le_scaled`), after which
-  each valid guess slice is `1 / 2 ^ n + q⁻¹`-close to `qDbdhiAtDesc` via
-  `qDbdhiSlice_advantage_le`.
+  each valid guess slice is `1 / 2 ^ n + q⁻¹`-close to the exposed conditioned game `qDbdhiAtDesc`
+  (with public bind decomposition `qDbdhiGame_eq_bind_qDbdhiAtDesc`) via `qDbdhiSlice_advantage_le`.
 - **Negligibility:** `PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure` derives negligibility of
   the expected inverse group order directly from `QDBDHI.negligible_expected_inv_order` and closes
   the asymptotic bound via `negligible`.
@@ -54,7 +54,7 @@ open scoped ENNReal NNReal
 
 namespace Cslib.Crypto.DodisYampolskiyVRF
 
-open PairingGroupFamily
+open PairingGroupFamily Detail
 
 /-! ### Exponent-sampling and bad-key game hops -/
 
@@ -237,7 +237,9 @@ private lemma dyVrfInner_coreUnif_per_desc (P : PairingGroupFamily) (B : ℕ →
 
 /-! ### Dyadic challenge guessing and concrete `q`-DBDHI advantage bound -/
 
-private noncomputable def qDbdhiAtDesc (P : PairingGroupFamily) (degree B : ℕ → ℕ)
+/-- Conditioned `q`-DBDHI game for `dyVrfToQDBDHIDistinguisher P B A` at fixed group
+descriptor `d`. -/
+@[expose] noncomputable def qDbdhiAtDesc (P : PairingGroupFamily) (degree B : ℕ → ℕ)
     (A : VRFAdversary P) (n : ℕ) (d : P.G₀.Desc) (isReal : Bool) : Game :=
   let q := P.G₀.order d
   (PMF.uniformOfFintype (ZMod q)).bind fun α =>
@@ -466,7 +468,9 @@ private lemma dyVrfGuessDesc_apply_true_eq (P : PairingGroupFamily) (B : ℕ →
     dsimp only [dyVrfGuessDesc]
     simp [hcond]
 
-private lemma qDbdhiGame_eq_bind_qDbdhiAtDesc (P : PairingGroupFamily) (degree B : ℕ → ℕ)
+/-- Decompose `P.qDbdhiRealGame` or `P.qDbdhiRandomGame` for `dyVrfToQDBDHIDistinguisher` as
+`setup n` bound to `qDbdhiAtDesc P degree B A n · isReal`. -/
+theorem qDbdhiGame_eq_bind_qDbdhiAtDesc (P : PairingGroupFamily) (degree B : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : VRFAdversary P) (n : ℕ) (isReal : Bool) :
     (if isReal then P.qDbdhiRealGame degree setup (dyVrfToQDBDHIDistinguisher P B A) n
      else P.qDbdhiRandomGame degree setup (dyVrfToQDBDHIDistinguisher P B A) n) =

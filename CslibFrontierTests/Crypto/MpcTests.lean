@@ -362,6 +362,21 @@ example (x : ZMod 5) :
     ProbComp.eval (tamperedOpeningReal 5 x) = PMF.pure x :=
   eval_tamperedOpeningReal 5 x
 
+-- Non-vacuous `m = 0` check exercising all four `[NeZero m]`-free Beaver theorems.
+example (t : Fin 0 → TripleShare (ZMod 5)) (xy : Fin 0 → ZMod 5 × ZMod 5) :
+    t ∈ (ProbComp.eval (beaverTripleFunctionality 5 0 (fun _ => ()))).support ∧
+    (∑ i : Fin 0, (t i).c) = (∑ i : Fin 0, (t i).a) * (∑ i : Fin 0, (t i).b) ∧
+    (∑ i : Fin 0, beaverMulShare i (∑ j : Fin 0, localMaskedOpening (xy j) (t j)) (t i)) =
+      (∑ i : Fin 0, (xy i).1) * (∑ i : Fin 0, (xy i).2) ∧
+    ∀ res ∈ ((beaverMulProtocol 5 0).evalWith (beaverTripleWorld 5 0) xy).support,
+      (∑ i : Fin 0, res.2 i) = (∑ i : Fin 0, (xy i).1) * (∑ i : Fin 0, (xy i).2) :=
+  ⟨(mem_support_beaverTripleFunctionality_iff (p := 5) (m := 0) (fun _ => ()) t).mpr (by simp),
+   sum_c_of_mem_support_beaverTripleFunctionality
+     ((mem_support_beaverTripleFunctionality_iff (p := 5) (m := 0) (fun _ => ()) t).mpr
+       (by simp)),
+   sum_beaverMulShare_eq_mul xy t (by simp),
+   fun _ hres => sum_output_beaverMulProtocol xy hres⟩
+
 example :
     (1 : ℝ≥0) ≤
       Game.advantage (tamperedOpeningTestOne 5 (tamperedOpeningReal 5 0))

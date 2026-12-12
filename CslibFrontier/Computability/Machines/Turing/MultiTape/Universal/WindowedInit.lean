@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Reverse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
@@ -40,6 +42,10 @@ input cells `x' = x.map fun a => some (a + 1)`:
 ## Main results
 
 * `Turing.MultiTapeTM.Universal.Windowed.initProb_inO`: the first problem.
+* `Turing.MultiTapeTM.Universal.Windowed.codeBits_inO`: linear-time recoding of binary words to
+  `eSym`-encoded input cells `some (eBit b + 1)`.
+* `Turing.MultiTapeTM.Universal.Windowed.repNone_inO`: linear-time blank cell replication
+  `n ↦ List.replicate n none` in `encList eSym`.
 -/
 
 public section
@@ -297,5 +303,33 @@ theorem initProb_inO :
     have h₂ := length_le_length_encList encUnary i.2.1
     have h₃ : i.2.2 ≤ (i.2.2 + 1) * ((encNat i.2.2).length + 1) := by nlinarith
     enc_len [eMid_apply] at *
+
+/-! ### Binary-word input cell recoding and blank padding -/
+
+/-- Map each bit `b` to `some (eBit b + 1)` in linear time via `computableInDegree_map_eBit` and
+`recode_inO`. -/
+theorem codeBits_inO :
+    ComputableInO (fun x : List Bool => x.map fun b => some (eBit b + 1)) encBits (encList eSym)
+      (fun x => x.length) (fun x => x.length) :=
+  (recode_inO.comp_linear computableInDegree_map_eBit.inO_one).of_enc_eq fun x => by
+    simp [Function.comp_apply, List.map_map]
+
+/-- `n ↦ List.replicate n none` in linear time (since `delimit (eSym none) = [false]`). -/
+theorem repNone_inO :
+    ComputableInO (fun n : ℕ => List.replicate n (none : Option ℕ)) encUnary (encList eSym)
+      (fun n => n) (fun n => n) := by
+  let t : Transducer Bool Unit :=
+    { q₀ := (), step := fun _ b => ((), if b then [false] else []), final := fun _ => [],
+      length_step_le := fun _ b => by cases b <;> simp, length_final_le := fun _ => by simp }
+  have ht_run (n : ℕ) : t.run () (encUnary n) = encList eSym (List.replicate n none) := by
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      have hfn : delimit (eSym none) = [false] := by decide
+      simp only [encUnary_apply, List.replicate_succ, Transducer.run_cons, t, ↓reduceIte,
+        List.cons_append, List.nil_append, encList_cons, hfn]
+      exact congrArg (false :: ·) ih
+  exact ((ComputableInDegree.of_transducer t fun n => (ht_run n).symm).inO_one).mono 1
+    (fun n => by simp [encUnary_apply]) (fun n => by simp [encUnary_apply])
 
 end Turing.MultiTapeTM.Universal.Windowed
