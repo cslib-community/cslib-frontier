@@ -10,7 +10,6 @@ module
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Basic.Real.Sign
 public import Mathlib.LinearAlgebra.Span.Defs
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -27,6 +26,13 @@ The proof expands the square. Reversing an edge bounds each off-diagonal term
 by the variation of the sign of one difference along a second edge. Summing
 and applying Cauchy-Schwarz reduces the degree by one. This argument also
 handles fixed points and ties, which occur on restrictions to larger alphabets.
+
+## Main definitions
+
+* `Cslib.LocalExtrema.interactions`: real linear span of functions invariant under all but at
+  most `k` directions in `A`.
+* `Cslib.LocalExtrema.score`: strictly lower minus strictly higher neighbors over `A`.
+* `Cslib.LocalExtrema.rmsBound`: recursive upper bound on the root mean square score.
 
 ## Main results
 
@@ -54,7 +60,7 @@ directions in `A`. Directions outside `A` are unrestricted. -/
 @[expose] noncomputable def score (f : Ω → ℝ) (x : Ω) : ℝ :=
   ∑ i ∈ A, Real.sign (f x - f (T i x))
 
-/-- Upper bound on the root mean square score for degree `k` and at most `r` directions. -/
+/-- Upper bound on the root mean square score for degree `k` and `r` directions. -/
 @[expose] noncomputable def rmsBound (r : ℕ) : ℕ → ℝ
   | 0 => 0
   | k + 1 => Real.sqrt (r * (1 + rmsBound r k))
@@ -65,6 +71,14 @@ private theorem rmsBound_nonneg (r k : ℕ) : 0 ≤ rmsBound r k := by
   cases k
   · exact le_rfl
   exact Real.sqrt_nonneg _
+
+private theorem rmsBound_mono {r₁ r₂ : ℕ} (h : r₁ ≤ r₂) (k : ℕ) :
+    rmsBound r₁ k ≤ rmsBound r₂ k := by
+  induction k with
+  | zero => exact le_rfl
+  | succ k ih =>
+    exact Real.sqrt_le_sqrt (mul_le_mul (Nat.cast_le.mpr h) (by linarith)
+      (by linarith [rmsBound_nonneg r₁ k]) (Nat.cast_nonneg r₂))
 
 private theorem invariant (hf : f ∈ interactions T A 0) {i : J} (hi : i ∈ A) (x : Ω) :
     f (T i x) = f x := by
@@ -77,7 +91,7 @@ private theorem invariant (hf : f ∈ interactions T A 0) {i : J} (hi : i ∈ A)
   | smul a g _ hg => rw [Pi.smul_apply, Pi.smul_apply, hg]
 
 private theorem difference_mem [DecidableEq J]
-    (hc : ∀ i j, Function.Commute (T i) (T j))
+    (hc : ∀ i ∈ A, ∀ j ∈ A, Function.Commute (T i) (T j))
     (hf : f ∈ interactions T A (k + 1)) {i : J} (hi : i ∈ A) :
     (fun x => f x - f (T i x)) ∈ interactions T (A.erase i) k := by
   induction hf using Submodule.span_induction with
@@ -91,7 +105,7 @@ private theorem difference_mem [DecidableEq J]
       intro j hj hjs x
       obtain ⟨hne, hj'⟩ := mem_erase.mp hj
       have h := he j hj' (fun h => hjs (mem_erase.mpr ⟨hne, h⟩))
-      simp only [hc i j x, h]
+      simp only [hc i hi j hj' x, h]
     simpa only [he i hi his, sub_self] using! (interactions T (A.erase i) k).zero_mem
   | zero => simpa only [Pi.zero_apply, sub_self] using! (interactions T (A.erase i) k).zero_mem
   | add g h _ _ hg hh =>
@@ -159,7 +173,7 @@ private theorem score_inner_le {B : ℝ} (hB : 0 ≤ B)
       mul_le_mul hs h (sum_nonneg fun _ _ => sq_nonneg _) (by positivity)
     _ = _ := by ring
 
-private theorem row_le [DecidableEq J] (ht : ∀ i, Function.Involutive (T i))
+private theorem row_le [DecidableEq J] (ht : ∀ i ∈ A, Function.Involutive (T i))
     {i : J} (hi : i ∈ A) {B : ℝ} (hB : 0 ≤ B)
     (h : ∑ x, score T (A.erase i) (fun z => f z - f (T i z)) x ^ 2 ≤
       Fintype.card Ω * B ^ 2) :
@@ -174,14 +188,14 @@ private theorem row_le [DecidableEq J] (ht : ∀ i, Function.Involutive (T i))
   rw [sum_comm] at hoff
   rw [sum_comm, ← add_sum_erase _ _ hi, mul_add, mul_one]
   refine add_le_add hdiag (le_trans ?_ hoff)
-  exact sum_le_sum fun j _ => correlation_le (ht j) g f
+  exact sum_le_sum fun j hj => correlation_le (ht j (mem_of_mem_erase hj)) g f
 
-/-- The squared excess of descending over ascending directions has mean at most
-`rmsBound r k ^ 2`. This applies even if some involutions coincide or fix points. -/
-theorem sum_score_sq_le (ht : ∀ i, Function.Involutive (T i))
-    (hc : ∀ i j, Function.Commute (T i) (T j))
-    (hf : f ∈ interactions T A k) (hr : A.card ≤ r) :
-    ∑ x, score T A f x ^ 2 ≤ Fintype.card Ω * rmsBound r k ^ 2 := by
+/-- The squared excess of descending over ascending directions in `A` has mean at most
+`rmsBound A.card k ^ 2`. This applies even if some involutions coincide or fix points. -/
+theorem sum_score_sq_le (ht : ∀ i ∈ A, Function.Involutive (T i))
+    (hc : ∀ i ∈ A, ∀ j ∈ A, Function.Commute (T i) (T j))
+    (hf : f ∈ interactions T A k) :
+    ∑ x, score T A f x ^ 2 ≤ Fintype.card Ω * rmsBound A.card k ^ 2 := by
   classical
   induction k generalizing A f with
   | zero =>
@@ -189,10 +203,16 @@ theorem sum_score_sq_le (ht : ∀ i, Function.Involutive (T i))
       sum_eq_zero fun i hi => by rw [invariant hf hi x, sub_self, Real.sign_zero]
     simp [h, rmsBound]
   | succ k ih =>
-    have hB := rmsBound_nonneg r k
-    have row (i) (hi : i ∈ A) :=
-      row_le (f := f) ht hi hB
-        (ih (difference_mem hc hf hi) (card_erase_le.trans hr))
+    have hB := rmsBound_nonneg A.card k
+    have row (i) (hi : i ∈ A) :
+        ∑ x, Real.sign (f x - f (T i x)) * score T A f x ≤
+          Fintype.card Ω * (1 + rmsBound A.card k) := by
+      refine row_le (f := f) ht hi hB ((ih (fun j hj => ht j (mem_of_mem_erase hj))
+        (fun j hj l hl => hc j (mem_of_mem_erase hj) l (mem_of_mem_erase hl))
+        (difference_mem hc hf hi)).trans ?_)
+      have hm := rmsBound_mono (card_erase_le (s := A) (a := i)) k
+      have hnn := rmsBound_nonneg (A.erase i).card k
+      gcongr
     have he (x) : score T A f x ^ 2 =
         ∑ i ∈ A, Real.sign (f x - f (T i x)) * score T A f x := by
       rw [← sum_mul, sq]
@@ -201,8 +221,6 @@ theorem sum_score_sq_le (ht : ∀ i, Function.Involutive (T i))
     rw [sum_comm, rmsBound, Real.sq_sqrt (by positivity)]
     refine (sum_le_card_nsmul A _ _ row).trans ?_
     rw [nsmul_eq_mul, mul_left_comm]
-    gcongr
-
 
 variable {D Y : Type*} [Fintype D] [Fintype Y] [Fintype J]
 
@@ -220,24 +238,20 @@ private theorem score_sq_le_sum (T : D → J → Ω → Ω) (F : Y → Ω → �
   exact single_le_sum (f := fun z => score (T d) univ (F z) x ^ 2)
     (fun _ _ => sq_nonneg _) (mem_univ y)
 
-/-- If each point of `X` attains total score at least `t` for some function in
-the family, the number of such points is bounded by the sum of second moments.
-The witness can depend arbitrarily on the point. Only directions within a
-single system `T d` need commute. -/
-theorem card_mul_sq_le (T : D → J → Ω → Ω) (F : Y → Ω → ℝ)
+private theorem univ_mul_sq_le (T : D → J → Ω → Ω) (F : Y → Ω → ℝ)
     (ht : ∀ d i, Function.Involutive (T d i))
     (hc : ∀ d i j, Function.Commute (T d i) (T d j))
     (hf : ∀ d y, F y ∈ interactions (T d) univ k)
-    (X : Finset Ω) {t : ℝ} (hn : 0 ≤ t)
-    (hx : ∀ x ∈ X, ∃ y, t ≤ ∑ d, score (T d) univ (F y) x) :
-    X.card * t ^ 2 ≤ (Fintype.card D : ℝ) ^ 2 * Fintype.card Y *
+    {t : ℝ} (hn : 0 ≤ t)
+    (hx : ∀ x, ∃ y, t ≤ ∑ d, score (T d) univ (F y) x) :
+    Fintype.card Ω * t ^ 2 ≤ (Fintype.card D : ℝ) ^ 2 * Fintype.card Y *
       (Fintype.card Ω * rmsBound (Fintype.card J) k ^ 2) := by
-  have h (d) (y) := sum_score_sq_le (ht d) (hc d) (hf d y) (card_univ.le)
-  rw [← nsmul_eq_mul, ← sum_const]
-  refine (sum_le_sum fun x hmem => score_sq_le_sum T F hn x (hx x hmem)).trans ?_
-  refine (sum_le_sum_of_subset_of_nonneg (subset_univ X) fun _ _ _ =>
-    mul_nonneg (Nat.cast_nonneg _) (sum_nonneg fun _ _ =>
-      sum_nonneg fun _ _ => sq_nonneg _)).trans ?_
+  have h (d) (y) : ∑ x, score (T d) univ (F y) x ^ 2 ≤
+      Fintype.card Ω * rmsBound (Fintype.card J) k ^ 2 := by
+    simpa only [card_univ] using
+      sum_score_sq_le (fun i _ => ht d i) (fun i _ j _ => hc d i j) (hf d y)
+  rw [← card_univ, ← nsmul_eq_mul, ← sum_const]
+  refine (sum_le_sum fun x _ => score_sq_le_sum T F hn x (hx x)).trans ?_
   rw [← mul_sum, sum_comm]
   simp_rw [sum_comm (s := (univ : Finset Ω)) (t := (univ : Finset Y))]
   have hs := sum_le_sum (s := univ) fun d _ => sum_le_sum (s := univ) fun y _ => h d y
@@ -305,9 +319,9 @@ theorem card_le_of_cover [Finite Ω] [Nonempty Ω] (T : D → J → Ω → Ω) (
   let := Fintype.ofFinite Ω
   by_cases hr : Fintype.card J = 0
   · exact hr ▸ Nat.zero_le _
-  have h := card_mul_sq_le T F ht hc hf univ (Nat.cast_nonneg _) (fun x _ => hx x)
+  have h := univ_mul_sq_le T F ht hc hf (Nat.cast_nonneg _) hx
   have hB := rmsBound_nonneg (Fintype.card J) k
-  rw [card_univ, rmsBound, Real.sq_sqrt (by positivity)] at h
+  rw [rmsBound, Real.sq_sqrt (by positivity)] at h
   apply dimension_le hr
   apply le_of_mul_le_mul_left _ (show 0 < (Fintype.card Ω : ℝ) * Fintype.card J by positivity)
   push_cast
