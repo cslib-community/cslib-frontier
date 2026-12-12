@@ -303,7 +303,9 @@ private theorem laneGet_ltMask_le_one (fpBits m q keysWord j : ℕ) :
   rw [Nat.shiftRight_eq_div_pow, pow_one] at hdiv0
   omega
 
-private theorem ltMask_eq_sum (fpBits m q keysWord : ℕ)
+/-- Borrow-free bitwise characterization of `ltMask`: sums `2 ^ (j * (fpBits + 2))` over lanes
+satisfying `laneGet (fpBits + 2) keysWord j < q`. -/
+theorem ltMask_eq_sum (fpBits m q keysWord : ℕ)
     (hq : q < 2 ^ fpBits) (hkw : keysWord < 2 ^ (m * (fpBits + 2)))
     (hlanes : ∀ j < m, laneGet (fpBits + 2) keysWord j < 2 ^ fpBits) :
     ltMask fpBits m q keysWord =

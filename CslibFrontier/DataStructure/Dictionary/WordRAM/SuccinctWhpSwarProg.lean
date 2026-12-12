@@ -677,6 +677,12 @@ theorem realizesBounded_wordInsertAtGen :
     let low ← pure (word &&& ((1 <<< sh) - 1))
     pure (low + ((word >>> sh1) <<< sh))
 
+/-- Pure reduction of `wordDeleteAtGenProg` to `pure (wordDeleteAt W j word)`. -/
+theorem wordDeleteAtGenProg_eq_pure (W j word : ℕ) :
+    wordDeleteAtGenProg ((W, j), word) = pure (wordDeleteAt W j word) := by
+  simp only [wordDeleteAtGenProg, pure_bind, Nat.one_shiftLeft]
+  rfl
+
 @[simp]
 theorem clientResult_wordDeleteAtGenProg (W j word : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (wordDeleteAtGenProg ((W, j), word)) =
@@ -769,7 +775,7 @@ theorem realizesBounded_wordUpdateAtGen :
        exact (wordUpdateAt_lt hj hv hword).trans (Nat.pow_lt_pow_right (by decide) hmW))
 
 /-- Borrow-free subtraction definedness and upper bound for `swarRank`. -/
-private theorem swarRank_lhs_bounds {fpBits m q keysWord : ℕ}
+theorem swarRank_lhs_bounds {fpBits m q keysWord : ℕ}
     (hq : q < 2 ^ fpBits) (hkw : keysWord < 2 ^ (m * (fpBits + 2)))
     (hlanes : ∀ j < m, laneGet (fpBits + 2) keysWord j < 2 ^ fpBits) :
     let W := fpBits + 2
