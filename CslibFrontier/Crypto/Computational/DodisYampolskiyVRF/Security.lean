@@ -514,7 +514,7 @@ namespace Detail
   let yWord := P.pairEncoded (d, piWord, P.G₁.encode d (P.G₁.generator d))
   encWordEvalOutput ⟨yWord, piWord⟩
 
-/-- Simulated VRF signing oracle handling domain bounds and abort on `xGuess`. -/
+/-- Simulated VRF evaluation oracle handling domain bounds and abort on `xGuess`. -/
 @[expose] noncomputable def dyVrfSimOracle (P : PairingGroupFamily) (B : ℕ) (d : P.G₀.Desc)
     (xGuess r : ℕ) (powersWords : List (List Bool)) :
     Unit × List Bool → StateT Bool ProbComp (List Bool)
@@ -1210,7 +1210,8 @@ private lemma dyVrfSimReply_eq_wordEval (P : PairingGroupFamily) {B degree : ℕ
 
 namespace Detail
 
-/-- Core fixed-`r` evaluation of `dyVrfToQDBDHIDistinguisher` on a `q`-DBDHI challenge tuple. -/
+/-- Core fixed-`(xGuess, r)` evaluation of `dyVrfSimRunWithR` on a real or random `q`-DBDHI
+challenge tuple. -/
 @[expose] noncomputable def qDbdhiCore (P : PairingGroupFamily) (degree B : ℕ → ℕ)
     (A : VRFAdversary P) (n : ℕ) (d : P.G₀.Desc) (isReal : Bool) (xGuess r : ℕ)
     (α β : ZMod (P.G₀.order d)) : Game :=
