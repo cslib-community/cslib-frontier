@@ -144,18 +144,19 @@ private theorem not_cube_falsifies_clause {k : ℕ} (S : DuplicatorStrategy φ k
   have htrue : c.eval z = true := (Clause.eval_eq_true_iff z c).2 ⟨l, hl, hlit⟩
   exact absurd (htrue.symm.trans (hfal z hz)) (by decide)
 
-/-- **Semantic decision-tree refutation width obstruction from Atserias–Dalmau `3w`-consistency:**
-if `φ` admits a `3 * w`-pebble `DuplicatorStrategy`, then no finite 2-premise semantic refutation
-(`Cslib.Logic.PL.IsSemanticRefutation`) from initial sets implied by clauses of `φ` can have every
-line decided by a deterministic `Cslib.DecisionTree` of depth at most `w`. -/
-theorem not_isSemanticRefutation_of_depth_le {w s : ℕ} (S : DuplicatorStrategy φ (3 * w))
+/-- Original nonuniform obstruction. It suffices to cover the sum of any three distinct
+line budgets, or two for a repeated premise. A premise used twice needs only one walk. -/
+theorem not_isSemanticRefutation_of_depth_profile {k s : ℕ} (S : DuplicatorStrategy φ k)
+    (w : Fin s → ℕ)
+    (hpair : ∀ i j, i < j → w j + w i ≤ k)
+    (htriple : ∀ i l j, i < j → l < j → i ≠ l → w j + w i + w l ≤ k)
     {init : Set (Set (V → Bool))} {D : Fin s → Set (V → Bool)}
     (hinit : ∀ A ∈ init, ∃ c ∈ φ, ∀ z : V → Bool, c.eval z = true → z ∈ A)
     (hD : IsSemanticRefutation init D)
-    (hcomp : ∀ v : Fin s, ∃ t : DecisionTree V Bool, t.depth ≤ w ∧
+    (hcomp : ∀ v : Fin s, ∃ t : DecisionTree V Bool, t.depth ≤ w v ∧
       ∀ z : V → Bool, z ∈ D v ↔ t.eval z = true) : False := by
   have hno : ∀ n (hn : n < s),
-      ¬ ∃ (σ : V → Bool) (d : Finset V), S.Mem σ d ∧ #d ≤ w ∧
+      ¬ ∃ (σ : V → Bool) (d : Finset V), S.Mem σ d ∧ #d ≤ w ⟨n, hn⟩ ∧
         ∀ z : V → Bool, (∀ x ∈ d, z x = σ x) → z ∉ D ⟨n, hn⟩ := by
     intro n
     induction n using Nat.strongRecOn with
@@ -167,7 +168,9 @@ theorem not_isSemanticRefutation_of_depth_le {w s : ℕ} (S : DuplicatorStrategy
           Bool.eq_false_iff.2 fun hct => hfalse z hz (hcs z hct)
       · exact hfalse σ (fun _ _ => rfl) (huniv.symm ▸ Set.mem_univ σ)
       · obtain ⟨t₁, ht₁d, ht₁c⟩ := hcomp i₁
-        obtain ⟨σ₁, d₁, hd₁sub, hd₁ag, hσ₁, hd₁c, hq₁sub⟩ := S.walk_decisionTree t₁ hσ (by omega)
+        have hp := hpair i₁ ⟨n, hn⟩ hi₁
+        obtain ⟨σ₁, d₁, hd₁sub, hd₁ag, hσ₁, hd₁c, hq₁sub⟩ := S.walk_decisionTree t₁ hσ
+          ((Nat.add_le_add hdc ht₁d).trans hp)
         cases hval₁ : t₁.eval σ₁ with
         | false =>
           exact ih i₁.val hi₁ i₁.isLt
@@ -176,8 +179,13 @@ theorem not_isSemanticRefutation_of_depth_le {w s : ℕ} (S : DuplicatorStrategy
                 (hval₁.symm.trans ((t₁.eval_eq_of_forall_mem_queries hz).symm.trans
                   ((ht₁c z).1 hzm)))⟩
         | true =>
+          by_cases heq : i₁ = i₂
+          · have hm := (ht₁c σ₁).2 hval₁
+            exact hfalse σ₁ hd₁ag (hsub ⟨hm, heq ▸ hm⟩)
+          have ht := htriple i₁ i₂ ⟨n, hn⟩ hi₁ hi₂ heq
           obtain ⟨t₂, ht₂d, ht₂c⟩ := hcomp i₂
-          obtain ⟨σ₂, _, _, hd₂ag, hσ₂, _, hq₂sub⟩ := S.walk_decisionTree t₂ hσ₁ (by omega)
+          obtain ⟨σ₂, _, _, hd₂ag, hσ₂, _, hq₂sub⟩ := S.walk_decisionTree t₂ hσ₁
+            ((Nat.add_le_add (hd₁c.trans (Nat.add_le_add hdc ht₁d)) ht₂d).trans ht)
           have hval₂ : t₂.eval σ₂ = false := by
             have hn2 : σ₂ ∉ D ⟨n, hn⟩ :=
               hfalse σ₂ fun x hx => (hd₂ag x (hd₁sub hx)).trans (hd₁ag x hx)
@@ -193,6 +201,35 @@ theorem not_isSemanticRefutation_of_depth_le {w s : ℕ} (S : DuplicatorStrategy
   obtain ⟨σ₀, d₀, hσ₀⟩ := S.nonempty
   exact hno r.val r.isLt
     ⟨σ₀, ∅, S.restrict hσ₀ (empty_subset d₀), by simp, fun z _ => by simp [hr]⟩
+
+/-- One line may use depth `b ≥ w` at a total pebble cost of `b + 2w`. In particular, a
+single exceptional line need not be charged three times. -/
+theorem not_isSemanticRefutation_of_one_deep_line {w b s : ℕ}
+    (S : DuplicatorStrategy φ (b + 2 * w)) (hw : w ≤ b) (r : Fin s)
+    {init : Set (Set (V → Bool))} {D : Fin s → Set (V → Bool)}
+    (hinit : ∀ A ∈ init, ∃ c ∈ φ, ∀ z : V → Bool, c.eval z = true → z ∈ A)
+    (hD : IsSemanticRefutation init D)
+    (hcomp : ∀ v : Fin s, ∃ t : DecisionTree V Bool, t.depth ≤ (if v = r then b else w) ∧
+      ∀ z : V → Bool, z ∈ D v ↔ t.eval z = true) : False := by
+  refine S.not_isSemanticRefutation_of_depth_profile (fun v => if v = r then b else w)
+    ?_ ?_ hinit hD hcomp
+  · intro i j hij
+    split_ifs <;> omega
+  · intro i l j hij hlj hil
+    split_ifs <;> omega
+
+/-- **Semantic decision-tree refutation width obstruction from Atserias–Dalmau `3w`-consistency:**
+if `φ` admits a `3 * w`-pebble `DuplicatorStrategy`, then no finite 2-premise semantic refutation
+(`Cslib.Logic.PL.IsSemanticRefutation`) from initial sets implied by clauses of `φ` can have every
+line decided by a deterministic `Cslib.DecisionTree` of depth at most `w`. -/
+theorem not_isSemanticRefutation_of_depth_le {w s : ℕ} (S : DuplicatorStrategy φ (3 * w))
+    {init : Set (Set (V → Bool))} {D : Fin s → Set (V → Bool)}
+    (hinit : ∀ A ∈ init, ∃ c ∈ φ, ∀ z : V → Bool, c.eval z = true → z ∈ A)
+    (hD : IsSemanticRefutation init D)
+    (hcomp : ∀ v : Fin s, ∃ t : DecisionTree V Bool, t.depth ≤ w ∧
+      ∀ z : V → Bool, z ∈ D v ↔ t.eval z = true) : False := by
+  exact S.not_isSemanticRefutation_of_depth_profile (fun _ => w)
+    (by intros; omega) (by intros; omega) hinit hD hcomp
 
 end CNF.DuplicatorStrategy
 
