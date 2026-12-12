@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Bind
+public import CslibFrontier.Languages.Probabilistic.Vector
 
 /-!
 # Abstract syntax and game-based security for Issuer-Hiding Anonymous Tokens (IHAT)
@@ -31,8 +30,8 @@ predicates and three game-based security and privacy experiments built on
   show limit `M* ≥ 1` such that `m > M* * ∑_{k ∈ A*} q_iss[k, ctxIss*]`.
 * **Redemption challenge binding (`chalBindExperiment`, `ChallengeBinding`)**: even with access to
   its own Anchor issuance oracle (colluding Clients), a network adversary cannot produce an
-  accepting redemption reusing an honest Client's nullifier under any `RedeemParams` tuple that the
-  honest Client never redeemed.
+  accepting redemption reusing an honest Client's nullifier under any `RedeemParams` configuration
+  (comparing `anchors` up to `List.Perm`) that the honest Client never redeemed.
 * **Unified unlinkability and issuer-hiding (`unlinkExperiment`, `Unlinkable`)**: a malicious
   Anchor/Moderator adversary chooses all Anchor keys, answers all issuance requests, and adaptively
   queries normal and left-or-right challenge redemptions across arbitrary Clients, Anchor Sets,
@@ -137,7 +136,8 @@ def validAnchorSet {PK : Type} [DecidableEq PK] (anchors : List PK) : Bool :=
 
 /-- Public redemption parameters shared between `redeemReq` and `verifyRedeem`. -/
 structure RedeemParams (T : Types) where
-  /-- Moderator Anchor Set against which the token is redeemed. -/
+  /-- Moderator Anchor Set against which the token is redeemed (represented as a duplicate-free
+  list; `chalBindAccept` compares Anchor Sets up to `List.Perm`). -/
   anchors : List T.PK
   /-- Issuance context under which the token was issued. -/
   ctxIss : T.Context
@@ -354,15 +354,6 @@ def omufOracle (S : Scheme T) {N : ℕ} (keys : Fin N → KeyPair T.PK T.SK)
   | none => return (none, st)
   | some resp => return (some resp, { st with issuedLog := (q.anchor, q.ctxIss) :: st.issuedLog })
 
-/-- Sample `N` independent honest Anchor key pairs. -/
-def sampleKeyPairs {PK SK : Type} (keyGen : ProbComp (KeyPair PK SK)) :
-    (N : ℕ) → ProbComp (Fin N → KeyPair PK SK)
-  | 0 => pure Fin.elim0
-  | N + 1 => do
-    let kp ← keyGen
-    let rest ← sampleKeyPairs keyGen N
-    return Fin.cons kp rest
-
 /-- Whether every public key in `anchors` belongs to one of the `N` honest Anchors `pks`. -/
 def allHonestAnchors {PK : Type} [DecidableEq PK] {N : ℕ}
     (pks : Fin N → PK) (anchors : List PK) : Bool :=
@@ -387,7 +378,7 @@ def omufAccept [DecidableEq T.PK] [DecidableEq T.Context] [DecidableEq T.Nullifi
 /-- The `IHAT-OMUF` security experiment against `N` honest Anchors. -/
 def omufExperiment [DecidableEq T.PK] [DecidableEq T.Context] [DecidableEq T.Nullifier]
     (S : Scheme T) (N : ℕ) (A : OmufAdversary T N) : Experiment := do
-  let keys ← sampleKeyPairs S.keyGen N
+  let keys ← OracleComp.replicateFin N S.keyGen
   let pks : Fin N → T.PK := fun k => (keys k).pk
   let (out, st) ← ((A pks).runState (omufOracle S keys)).run ⟨[]⟩
   return omufAccept S pks st out
@@ -507,10 +498,20 @@ inductive ChalBindQuery (T : Types) (N : ℕ) where
   | clientRedeem (tid : ℕ) (anchors : List T.PK) (ctxRed : T.Context) (chal : T.Challenge)
       (showIndex maxShows : ℕ)
 
+/-- Reply to `ChalBindQuery.clientIssue`, returning the newly issued honest client token handle
+and issuance transcript `(req, resp)`. -/
+structure ClientIssueReply (T : Types) where
+  /-- Handle (`tid`) assigned to the newly issued honest client token. -/
+  tid : ℕ
+  /-- Blinded issuance request sent by the honest client. -/
+  req : T.IssueRequest
+  /-- Issuance response returned by the honest Anchor. -/
+  resp : T.IssueResponse
+
 /-- Oracle reply type for `ChalBindQuery`. -/
 abbrev chalBindReply (T : Types) {N : ℕ} : ChalBindQuery T N → Type
   | .issue _ _ _ => Option T.IssueResponse
-  | .clientIssue _ _ => Option (ℕ × T.IssueRequest × T.IssueResponse)
+  | .clientIssue _ _ => Option (ClientIssueReply T)
   | .clientRedeem _ _ _ _ _ _ => Option T.RedeemRequest
 
 /-- Final output of an `IHAT-ChalBind` adversary attempting to hijack an honest nullifier under a
@@ -531,7 +532,8 @@ structure ChalBindState (T : Types) where
   tokens : List (HonestToken T)
   /-- Nullifiers observed from honest client redemptions. -/
   honestNullifiers : List T.Nullifier
-  /-- Exact `(nf, params)` tuples honestly redeemed by honest clients. -/
+  /-- Honest client redemption entries `(nf, params)` (matched up to `List.Perm` on `anchors` in
+  `chalBindAccept`). -/
   logged : List (ChalBindEntry T)
 
 /-- Stateful challenger oracle for `IHAT-ChalBind`. -/
@@ -549,7 +551,7 @@ def chalBindOracle (S : Scheme T) {N : ℕ} (keys : Fin N → KeyPair T.PK T.SK)
     let st ← get
     let tid := st.tokens.length
     set { st with tokens := st.tokens ++ [HonestToken.mk kp.pk ctxIss tok] }
-    return some (tid, req, resp)
+    return some ⟨tid, req, resp⟩
   | .clientRedeem tid anchors ctxRed chal showIndex maxShows => do
     let st ← get
     let some ht := st.tokens[tid]? | return none
@@ -564,8 +566,10 @@ def chalBindOracle (S : Scheme T) {N : ℕ} (keys : Fin N → KeyPair T.PK T.SK)
       return some rreq
 
 /-- Winning predicate for `IHAT-ChalBind`: the candidate verifies under honest Anchors and
-`maxShows ≥ 1`, its nullifier belongs to an honest client redemption, and the exact `(nf, params)`
-tuple was never emitted by `clientRedeem`. -/
+`maxShows ≥ 1`, its nullifier belongs to an honest client redemption, and no logged honest
+redemption matches `(nf, out.params)` up to reordering of the Anchor Set `anchors` (`List.Perm`).
+Comparing `anchors` up to `List.Perm` treats the Anchor Set as an unordered set so
+set-canonicalizing verifiers are not falsely broken by list permutations. -/
 def chalBindAccept [DecidableEq T.PK] [DecidableEq T.Context] [DecidableEq T.Challenge]
     [DecidableEq T.Nullifier] (S : Scheme T) {N : ℕ} (pks : Fin N → T.PK)
     (st : ChalBindState T) (out : ChalBindOutput T) : Bool :=
@@ -576,13 +580,17 @@ def chalBindAccept [DecidableEq T.PK] [DecidableEq T.Context] [DecidableEq T.Cha
     match S.verifyRedeem out.params out.req with
     | none => false
     | some nf =>
-      decide (nf ∈ st.honestNullifiers ∧ (⟨nf, out.params⟩ : ChalBindEntry T) ∉ st.logged)
+      decide (nf ∈ st.honestNullifiers) &&
+        !(st.logged.any fun e =>
+          decide (e.nf = nf ∧ e.params.anchors.Perm out.params.anchors ∧
+            e.params.ctxIss = out.params.ctxIss ∧ e.params.ctxRed = out.params.ctxRed ∧
+            e.params.chal = out.params.chal ∧ e.params.maxShows = out.params.maxShows))
 
 /-- The `IHAT-ChalBind` experiment against `N` honest Anchors. -/
 def chalBindExperiment [DecidableEq T.PK] [DecidableEq T.Context] [DecidableEq T.Challenge]
     [DecidableEq T.Nullifier] (S : Scheme T) (N : ℕ) (A : ChalBindAdversary T N) :
     Experiment := do
-  let keys ← sampleKeyPairs S.keyGen N
+  let keys ← OracleComp.replicateFin N S.keyGen
   let pks : Fin N → T.PK := fun k => (keys k).pk
   let (out, st) ← ((A pks).runState (chalBindOracle S keys)).run ⟨[], [], []⟩
   return chalBindAccept S pks st out
@@ -631,14 +639,32 @@ structure UnlinkChalRecord (T : Types) where
   /-- Right-world show index. -/
   showIndex1 : ℕ
 
+/-- Record of a normal `redeem` query `(tid, ctxRed, showIndex)`, tracked so later challenge
+queries cannot collide with a previously observed normal nullifier. -/
+structure UnlinkNormRecord (T : Types) where
+  /-- Token handle redeemed. -/
+  tid : ℕ
+  /-- Redemption context of the normal redemption. -/
+  ctxRed : T.Context
+  /-- Show index used in the normal redemption. -/
+  showIndex : ℕ
+
+instance [DecidableEq T.Context] : DecidableEq (UnlinkNormRecord T) := fun r₁ r₂ =>
+  match r₁, r₂ with
+  | ⟨t₁, c₁, i₁⟩, ⟨t₂, c₂, i₂⟩ =>
+    if h : t₁ = t₂ ∧ c₁ = c₂ ∧ i₁ = i₂ then
+      isTrue (by rcases h with ⟨rfl, rfl, rfl⟩; rfl)
+    else
+      isFalse (by rintro ⟨⟩; exact h ⟨rfl, rfl, rfl⟩)
+
 /-- Challenger state for `IHAT-UNLINK`. -/
 structure UnlinkState (T : Types) where
   /-- Pending one-shot issuance handles (`none` once consumed by `issueFinish`). -/
   pending : List (Option (UnlinkPending T))
   /-- Finalized honest client tokens indexed by `tid`. -/
   tokens : List (HonestToken T)
-  /-- Tuples `(tid, ctxRed, showIndex)` already redeemed via the normal `redeem` oracle. -/
-  normQueries : List (ℕ × T.Context × ℕ)
+  /-- Normal `redeem` queries `(tid, ctxRed, showIndex)` already executed. -/
+  normQueries : List (UnlinkNormRecord T)
   /-- Admitted challenge queries in order. -/
   chalQueries : List (UnlinkChalRecord T)
 
@@ -695,8 +721,8 @@ def challengeAdmissible [DecidableEq T.PK] [DecidableEq T.Context]
   decide (ht0.pk ∈ anchors ∧ ht1.pk ∈ anchors) &&
   decide (showIndex0 < maxShows) &&
   decide (showIndex1 < maxShows) &&
-  decide ((tid0, ctxRed, showIndex0) ∉ st.normQueries) &&
-  decide ((tid1, ctxRed, showIndex1) ∉ st.normQueries) &&
+  decide (⟨tid0, ctxRed, showIndex0⟩ ∉ st.normQueries) &&
+  decide (⟨tid1, ctxRed, showIndex1⟩ ∉ st.normQueries) &&
   preservesChallengePattern st.chalQueries tid0 tid1 ctxRed showIndex0 showIndex1
 
 /-- Stateful oracle for `IHAT-UNLINK` parameterized by challenge bit `b`. -/
@@ -731,7 +757,8 @@ def unlinkOracle [DecidableEq T.PK] [DecidableEq T.Context]
         match ← S.redeemReq ht.token params showIndex with
         | none => return (none, st)
         | some rreq =>
-          return (some rreq, { st with normQueries := (tid, ctxRed, showIndex) :: st.normQueries })
+          return (some rreq,
+            { st with normQueries := ⟨tid, ctxRed, showIndex⟩ :: st.normQueries })
   | .challenge tid0 tid1 anchors ctxRed chal showIndex0 showIndex1 maxShows =>
     match st.tokens[tid0]?, st.tokens[tid1]? with
     | some ht0, some ht1 =>
@@ -774,24 +801,12 @@ def RedeemDistIndep (S : Scheme T) : Prop :=
     i₁ < params.maxShows →
     ProbComp.eval (S.redeemReq tok₀ params i₀) = ProbComp.eval (S.redeemReq tok₁ params i₁)
 
-private theorem showIndex_lt_of_challengeAdmissible [DecidableEq T.PK] [DecidableEq T.Context]
-    {st : UnlinkState T} {ht0 ht1 : HonestToken T} {tid0 tid1 : ℕ}
-    {anchors : List T.PK} {ctxRed : T.Context} {showIndex0 showIndex1 maxShows : ℕ}
-    (hadm : challengeAdmissible st ht0 ht1 tid0 tid1 anchors ctxRed
-      showIndex0 showIndex1 maxShows = true) :
-    showIndex0 < maxShows ∧ showIndex1 < maxShows := by
-  simp only [challengeAdmissible, Bool.and_eq_true, decide_eq_true_eq] at hadm
-  rcases hadm with ⟨⟨⟨⟨⟨_, hi₀⟩, hi₁⟩, _⟩, _⟩, _⟩
-  exact ⟨hi₀, hi₁⟩
-
 private theorem eval_unlinkOracle_eq_of_redeemDistIndep [DecidableEq T.PK] [DecidableEq T.Context]
     (S : Scheme T) (hind : RedeemDistIndep S) (q : UnlinkQuery T) (st : UnlinkState T) :
-    ProbComp.eval ((unlinkOracle S false q).run st) =
-      ProbComp.eval ((unlinkOracle S true q).run st) := by
+    ProbComp.eval (unlinkOracle S false q st) = ProbComp.eval (unlinkOracle S true q st) := by
   cases q with
   | issueStart _ _ | issueFinish _ _ | redeem _ _ _ _ _ _ => rfl
   | challenge tid0 tid1 anchors ctxRed chal showIndex0 showIndex1 maxShows =>
-    change ProbComp.eval (unlinkOracle S false _ st) = ProbComp.eval (unlinkOracle S true _ st)
     simp only [unlinkOracle]
     cases st.tokens[tid0]? with
     | none => rfl
@@ -806,7 +821,8 @@ private theorem eval_unlinkOracle_eq_of_redeemDistIndep [DecidableEq T.PK] [Deci
         · have hadm : challengeAdmissible st ht0 ht1 tid0 tid1 anchors ctxRed
               showIndex0 showIndex1 maxShows = true := by
             simpa using hnot
-          obtain ⟨hi₀, hi₁⟩ := showIndex_lt_of_challengeAdmissible hadm
+          simp only [challengeAdmissible, Bool.and_eq_true, decide_eq_true_eq] at hadm
+          rcases hadm with ⟨⟨⟨⟨⟨_, hi₀⟩, hi₁⟩, _⟩, _⟩, _⟩
           simp only [ProbComp.eval_bind]
           rw [hind ht0.token ht1.token ⟨anchors, ht0.ctxIss, ctxRed, chal, maxShows⟩
             showIndex0 showIndex1 hi₀ hi₁]
@@ -817,48 +833,12 @@ theorem advantage_unlinkExperiment_eq_zero_of_redeemDistIndep
     [DecidableEq T.PK] [DecidableEq T.Context]
     (S : Scheme T) (hind : RedeemDistIndep S) (A : UnlinkAdversary T) :
     Experiment.advantage (unlinkExperiment S A false) (unlinkExperiment S A true) = 0 := by
-  -- Prove by induction on the adversary's oracle program that both worlds have equal final state
-  -- and output distributions.
-  have heq :
-      ∀ {α : Type} (p : ProbOracleComp (unlinkReply T) α) (st : UnlinkState T),
-        ProbComp.eval ((p.runState (unlinkOracle S false)).run st) =
-          ProbComp.eval ((p.runState (unlinkOracle S true)).run st) := by
-    intro α p
-    induction p with
-    | pure a =>
-      intro st
-      rfl
-    | liftBind op k ih =>
-      intro st
-      cases op with
-      | inl n =>
-        change ProbComp.eval
-            (((StateT.lift (ProbComp.unifFin n) >>=
-                fun x => ProbOracleComp.runState (k x) (unlinkOracle S false)).run st)) =
-          ProbComp.eval
-            (((StateT.lift (ProbComp.unifFin n) >>=
-                fun x => ProbOracleComp.runState (k x) (unlinkOracle S true)).run st))
-        simp only [StateT.run_bind, StateT.run_lift, ProbComp.eval_bind]
-        congr 1
-        funext ⟨x, st'⟩
-        exact ih x st'
-      | inr q =>
-        change ProbComp.eval
-            (((unlinkOracle S false q >>=
-                fun x => ProbOracleComp.runState (k x) (unlinkOracle S false)).run st)) =
-          ProbComp.eval
-            (((unlinkOracle S true q >>=
-                fun x => ProbOracleComp.runState (k x) (unlinkOracle S true)).run st))
-        simp only [StateT.run_bind, ProbComp.eval_bind]
-        rw [eval_unlinkOracle_eq_of_redeemDistIndep S hind q st]
-        congr 1
-        funext ⟨x, st'⟩
-        exact ih x st'
-  -- Projecting to the adversary's output bit preserves distributional equality.
   have hexp :
       ProbComp.eval (unlinkExperiment S A false) = ProbComp.eval (unlinkExperiment S A true) := by
-    simp only [unlinkExperiment, ProbComp.eval_map]
-    rw [heq A ⟨[], [], [], []⟩]
+    simp only [unlinkExperiment, ProbComp.eval_map, ProbOracleComp.eval_runState]
+    congr 2
+    funext q st
+    exact eval_unlinkOracle_eq_of_redeemDistIndep S hind q st
   simp [Experiment.advantage, hexp]
 
 end Unlink

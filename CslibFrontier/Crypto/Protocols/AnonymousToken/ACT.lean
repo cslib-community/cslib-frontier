@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Abstract syntax and game-based security for Anonymous Credit Tokens (ACT)
@@ -182,6 +181,16 @@ structure VerifiedSpend (T : Types) where
   `ACCEPTED_NO_UPDATE`). -/
   refundState : T.RefundState
 
+/-- Public oracle reply to an accepted `.spend` query in `ACT-CONS` and `ACT-ChalBind`, pairing
+the revealed nullifier and debited amount with the one-shot server-side refund handle index. -/
+structure SpendReply (T : Types) where
+  /-- Revealed nullifier accepted by `verifySpend`. -/
+  nf : T.Nullifier
+  /-- Positive credit amount debited by the spend request. -/
+  spent : ℕ
+  /-- One-shot server-side handle index (`rid`) for a subsequent `.refund` query. -/
+  rid : ℕ
+
 /-- Abstract Anonymous Credit Token (ACT) scheme over carrier types `T`, supporting optional public
 verifiability, per-spend challenge binding, and split spend verification / refund issuance. -/
 structure Scheme (T : Types) where
@@ -205,7 +214,9 @@ structure Scheme (T : Types) where
   /-- Verify a spend proof under `(vk, ctxIss, chal)`. -/
   verifySpend : T.VK → T.SpendRequest → T.Context → T.Challenge → Option (VerifiedSpend T)
   /-- Optionally sign refund `refund` onto the client's next-token commitment stored in
-  `refundState`. -/
+  `refundState`. Concrete schemes are responsible for rejecting out-of-range refund amounts (such
+  as `refund > maxCredit`) by returning `none`; `RefundCorrect` only requires acceptance when
+  `remBal + refund ≤ maxCredit`. -/
   issueRefund : T.SK → T.RefundState → ℕ → ProbComp (Option T.SpendResponse)
   /-- Extract the public refund amount encoded in `SpendResponse`. -/
   parseRefund : T.SpendResponse → Option ℕ
@@ -376,7 +387,7 @@ inductive ConsQuery (T : Types) where
 /-- Oracle reply type for `ConsQuery`. -/
 abbrev consReply (T : Types) : ConsQuery T → Type
   | .issue _ _ _ => Option T.IssueResponse
-  | .spend _ _ _ => Option (T.Nullifier × ℕ × ℕ)
+  | .spend _ _ _ => Option (SpendReply T)
   | .refund _ _ => Option T.SpendResponse
 
 /-- An adaptive `ACT-CONS` adversary receiving `(pk, some vk)` in `pub` mode and `(pk, none)` in
@@ -437,7 +448,7 @@ def consOracle [DecidableEq T.Context] [DecidableEq T.Nullifier]
           spent := (ctxIss, vs.spent) :: st.spent
           spentNfs := (ctxIss, vs.nf) :: st.spentNfs
           pendingRef := st.pendingRef ++ [some (ctxIss, vs.refundState)] }
-        pure (some (vs.nf, vs.spent, rid), st')
+        pure (some ⟨vs.nf, vs.spent, rid⟩, st')
   | .refund rid amount =>
     match st.pendingRef[rid]? with
     | some (some (ctxIss, refSt)) => do
@@ -469,7 +480,7 @@ adversaries), so it neither follows from nor implies a standard hardness assumpt
 protocol reductions remain open under #7068), while `.pub` implies `.priv` via
 `creditConserving_priv_of_pub`. Plausible: trivially satisfied by an always-rejecting scheme
 (`verifySpend := fun _ _ _ _ => none`) and falsified on insecure schemes (`toyActScheme` in
-`CslibFrontierTests.Crypto.AnonymousTokenACT`). -/
+`CslibFrontierTests.Crypto.AnonymousTokenGames`). -/
 def CreditConserving {T : ℕ → Types}
     [∀ n, DecidableEq (T n).Context] [∀ n, DecidableEq (T n).Nullifier]
     (F : ∀ n, Scheme (T n)) (mode : VerifiabilityMode)
@@ -604,12 +615,22 @@ inductive ChalBindQuery (T : Types) where
   /-- Deliver `resp` to honest client pending spend `psid`. -/
   | clientFinalize (psid : ℕ) (resp : T.SpendResponse)
 
+/-- Reply to `ChalBindQuery.clientIssue`, returning the newly issued honest client token handle
+and issuance transcript `(req, resp)`. -/
+structure ClientIssueReply (T : Types) where
+  /-- Handle (`tid`) assigned to the newly issued honest client token. -/
+  tid : ℕ
+  /-- Blinded issuance request sent by the honest client. -/
+  req : T.IssueRequest
+  /-- Issuance response returned by the issuer. -/
+  resp : T.IssueResponse
+
 /-- Oracle reply type for `ACT.ChalBindQuery`. -/
 abbrev chalBindReply (T : Types) : ChalBindQuery T → Type
   | .issue _ _ _ => Option T.IssueResponse
-  | .spend _ _ _ => Option (T.Nullifier × ℕ × ℕ)
+  | .spend _ _ _ => Option (SpendReply T)
   | .refund _ _ => Option T.SpendResponse
-  | .clientIssue _ _ => Option (ℕ × T.IssueRequest × T.IssueResponse)
+  | .clientIssue _ _ => Option (ClientIssueReply T)
   | .clientSpend _ _ _ => Option (ℕ × T.SpendRequest)
   | .clientFinalize _ _ => Option ℕ
 
@@ -654,7 +675,7 @@ def chalBindOracle (S : Scheme T) (kt : KeyTriple T.PK T.VK T.SK) (q : ChalBindQ
     let st ← get
     let rid := st.pendingRef.length
     set { st with pendingRef := st.pendingRef ++ [some vs.refundState] }
-    return some (vs.nf, vs.spent, rid)
+    return some ⟨vs.nf, vs.spent, rid⟩
   | .refund rid amount => do
     let st ← get
     let some (some refSt) := st.pendingRef[rid]? | return none
@@ -668,7 +689,7 @@ def chalBindOracle (S : Scheme T) (kt : KeyTriple T.PK T.VK T.SK) (q : ChalBindQ
     let st ← get
     let tid := st.tokens.length
     set { st with tokens := st.tokens ++ [some (HonestToken.mk ctxIss tok)] }
-    return some (tid, req, resp)
+    return some ⟨tid, req, resp⟩
   | .clientSpend tid chal debit => do
     let st ← get
     let some (some ht) := st.tokens[tid]? | return none
@@ -723,7 +744,7 @@ captures efficient adversaries), so it neither follows from nor implies a standa
 assumption here (concrete protocol reductions remain open under #7068), while `.pub` implies
 `.priv` via `challengeBinding_priv_of_pub`. Plausible: trivially satisfied by an always-rejecting
 scheme (`verifySpend := fun _ _ _ _ => none`) and falsified on challenge-ignoring schemes
-(`malleableActScheme` in `CslibFrontierTests.Crypto.AnonymousTokenACT`). -/
+(`malleableActScheme` in `CslibFrontierTests.Crypto.AnonymousTokenGames`). -/
 def ChallengeBinding {T : ℕ → Types}
     [∀ n, DecidableEq (T n).Context] [∀ n, DecidableEq (T n).Challenge]
     [∀ n, DecidableEq (T n).Nullifier]
@@ -779,7 +800,7 @@ inductive SlotStatus (T : Types) where
   /-- Token is live and available to spend. -/
   | live (tok : T.Token)
   /-- Token has been consumed in a spend and awaits an optional refund (`HeldForUpdate`). -/
-  | held (pending : T.PendingSpend) (spent : ℕ)
+  | held (pending : T.PendingSpend)
 
 /-- State of one slot in a challenge pair, tracking the real-world object alongside the exact
 deterministic balances of both worlds `(bal0, bal1)`. -/
@@ -966,14 +987,14 @@ def unlinkOracle [DecidableEq T.PK] [DecidableEq T.Context]
     let .live tok := ss.status | return none
     if !(decide (0 < debit ∧ debit ≤ ss.bal0 ∧ debit ≤ ss.bal1)) then return none
     let some (psp, sreq) ← StateT.lift (S.spendReq tok cp.pk cp.ctxIss chal debit) | return none
-    let ss' : PairSlotState T := ⟨.held psp debit, ss.bal0 - debit, ss.bal1 - debit⟩
+    let ss' : PairSlotState T := ⟨.held psp, ss.bal0 - debit, ss.bal1 - debit⟩
     set { st with pairs := st.pairs.set pid (cp.setSlot slot ss') }
     return some sreq
   | .pairFinalize pid slot resp => do
     let st ← get
     let some cp := st.pairs[pid]? | return false
     let ss := cp.getSlot slot
-    let .held psp _ := ss.status | return false
+    let .held psp := ss.status | return false
     let some r := S.parseRefund resp | return false
     if !(decide (ss.bal0 + r ≤ S.maxCredit ∧ ss.bal1 + r ≤ S.maxCredit)) then return false
     let some tok' := S.finalizeSpend psp cp.pk cp.ctxIss resp | return false
