@@ -131,7 +131,7 @@ not part of this semantic surface. -/
 
 /-- The low component `u' = u + c t₀` from equation (10), where `u` is the arbitrary-hint
 residual of equation (9). -/
-def compressedForgeryLowPart (d : ℕ) (pk : PublicKey P) (σ : CompressedSignature P) :
+@[expose] def compressedForgeryLowPart (d : ℕ) (pk : PublicKey P) (σ : CompressedSignature P) :
     Fin P.k → Fin P.n → ZMod P.q :=
   fun i j =>
     hintResidual P.q P.γ₂ (σ.h i j) (compressedVerifierCommitment P d pk σ.z σ.c i j) +
