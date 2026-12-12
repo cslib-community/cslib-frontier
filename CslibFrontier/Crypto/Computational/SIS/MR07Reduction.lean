@@ -125,7 +125,7 @@ def mr07AmpTrials (m β κ c R : ℕ) : ℕ :=
   1 / (400 * (β : ℝ) * (m : ℝ) ^ 2 * ((κ + 1 : ℝ) ^ c))
 
 /-- `mr07Eps m β κ c` is strictly positive whenever `1 ≤ m` and `1 ≤ β`. -/
-private theorem mr07Eps_pos {m β : ℕ} (κ c : ℕ) (hm : 1 ≤ m) (hβ : 1 ≤ β) :
+theorem mr07Eps_pos {m β : ℕ} (κ c : ℕ) (hm : 1 ≤ m) (hβ : 1 ≤ β) :
     0 < mr07Eps m β κ c := by
   unfold mr07Eps
   have hmR : (0 : ℝ) < m := Nat.cast_pos.mpr hm
@@ -241,7 +241,7 @@ theorem mr07_singleCall_eta_le {n m β : ℕ} (κ c : ℕ)
   have ht4 : (m : ℝ) * (n : ℝ) * ((8 * (L : ℝ) + 24) / (2 : ℝ) ^ prec) ≤ 1 / (96 * K) := by
     simpa only [prec, mr07Prec, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] using
       mr07_clog_term_le κ c 4 (8 * L + 24) (8 * (L : ℝ) + 24) hm hβ (by positivity)
-        (by push_cast; rfl) (by norm_num)
+        (by exact_mod_cast le_rfl) (by norm_num)
   have ht5 : (m : ℝ) * (n : ℝ) *
       ((1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (L : ℝ) ^ 2))) ≤ 1 / (96 * K) := by
     have hε_le : ε ≤ 1 / 400 :=
