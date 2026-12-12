@@ -17,11 +17,13 @@ or [browse the guide](https://www.cslib.io/cslib-frontier/guide/). From the
 [codebase and results views](https://www.cslib.io/cslib-frontier/viz/), and
 [API declaration search](https://www.cslib.io/cslib-frontier/search.html).
 
-How much can a circuit save by reusing a gate's output? Some functions on $n$ bits
-have monotone Boolean circuits with at most $4n$ gates, yet every monotone formula needs
-$2^{\Omega(n/\log n)}$ input leaves, even with arbitrary monotone real gates of fan-in two.
-[See how constant-size lifting gives this separation and why the exponent is optimal for
-linear-size circuits](CslibFrontier/Computability/Circuit/Monotone/README.md).
+**[Constant-size lifting to real communication and optimal bounds for monotone formulas
+and proof depth](CslibFrontier/Computability/Circuit/Monotone/README.md).**
+A fixed lookup table turns polynomial degree over any field into a lower bound on
+real comparisons. This gives two sharp separations. Linear-size monotone Boolean
+circuits can require $2^{\Theta(n/\log n)}$ leaves even in monotone real formulas
+of fan-in two. CNFs with linear-length Resolution refutations can require
+$\Theta(N/\log N)$ depth in Stabbing Planes.
 
 ## Get involved
 

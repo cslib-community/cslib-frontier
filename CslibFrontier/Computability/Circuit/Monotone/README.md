@@ -1,15 +1,123 @@
-# How much does sharing save in a monotone circuit?
+# Constant-size lifting to real communication and optimal bounds for monotone formulas and proof depth
 
-A circuit can compute an intermediate value once and feed it to many gates. A formula
-is a tree, so it must either repeat that computation or find a different way to compute
-the function. How large can the **smallest** equivalent formula be?
+How much can a circuit save by reusing a gate? How much depth can a short proof
+require? Both questions lead to the same communication problem. Alice and Bob must
+find a violated clause, and each variable is a lookup into Bob's table at Alice's
+address. The key is that **the table size stays fixed as the problem grows**.
 
-For a budget of $s$ binary AND and OR gates, the worst-case answer is
-**$2^{\Theta(s/\log s)}$ input leaves** for monotone formulas. Allowing arbitrary monotone
-real gates of fan-in at most two preserves the order of the exponent. Lean proves the
-lower bound. The matching upper bound follows from a pebbling theorem, as explained below.
+| Result | Bound | Where optimality holds |
+| --- | --- | --- |
+| [Real communication lifting](#constant-size-lifting-to-real-communication) | $\Omega(d)$ comparisons for degree $d$ over any field | Linear dependence on $d$ is sharp even for Boolean functions. |
+| [Monotone formulas](#optimal-monotone-formula-size) | $2^{\Theta(n/\log n)}$ input leaves, even with real gates | Worst case for $n$-bit functions with linear-size monotone Boolean circuits. |
+| [Proof complexity](#optimal-proof-depth-with-short-resolution-refutations) | $\Theta(N/\log N)$ Stabbing Planes depth and real clause-search cost | Worst case for $N$-variable CNFs with linear-length Resolution refutations. |
 
-## One function, three lower bounds
+Lean proves the lifting theorem, the lower bounds, the small circuits and the short
+Resolution refutations. The matching upper bounds below are mathematical arguments
+outside this formalization. Optimality for exponential size bounds is up to constants
+in the exponent.
+
+## Constant-size lifting to real communication
+
+In one step, each player evaluates an arbitrary real-valued function of their
+own input and the transcript so far. Both learn whether Alice's value is less
+than Bob's. The values have unrestricted precision. One comparison can test a
+linear inequality involving **every input bit**, by putting the two players'
+contributions on opposite sides. This is why the model captures proof lines
+with arbitrarily large coefficients.
+
+Let $R$ be any search relation on $m$ bits with finitely many answers. In $R_q$,
+Alice holds addresses $a_i\in[q]$ and Bob holds unrestricted $q$-bit tables $Y_i$.
+They must give a valid answer for $z_i=Y_i[a_i]$. For a promise problem, allow
+every answer outside the promise. Write $D_{\mathbb R}$ for the minimum worst-case
+number of comparisons and $D$ for deterministic bit complexity.
+
+Over a field $\mathbb F$, let $d_{\mathbb F}(R)$ be the least $d$ for which there
+is one multilinear polynomial $p_j$ of degree at most $d$ per answer, satisfying
+on the Boolean cube
+
+$$
+\sum_j p_j(z)=1,\qquad p_j(z)=0\ \text{whenever answer }j\text{ is invalid at }z.
+$$
+
+**Real lifting theorem.** For every such relation and every field,
+[`exists_partition_of_real_protocol`](../../Communication/Lifting/RealDegree.lean)
+gives
+
+$$
+d_{\mathbb F}(R)\ \le\ 3072\,D_{\mathbb R}(R_{256}).
+$$
+
+Thus even a degree lower bound over a finite field rules out shallow protocols
+comparing real numbers. For the search problem of finding a false clause in an
+unsatisfiable CNF, this degree is Boolean-cube Nullstellensatz degree. Each summand
+is supported on assignments falsifying its clause. There is no width restriction.
+
+### Why the linear dependence on degree is sharp
+
+Take $R=\mathrm{OR}_m$. The polynomial for answer zero must be
+$\prod_i(1-z_i)$, of degree $m$ over every field. Reading all the lookups takes at
+most $9m$ comparisons, eight address bits and one reply per lookup. Thus the cost is
+$\Theta(m)$.
+
+The reduction in [Beame et al., §6.2.2][sp] now gives a sharp corollary outside
+the Lean proof. On a universe of $256m$ elements, let Alice take the elements
+$(i,a_i)$ and Bob take all $(i,j)$ with $Y_i[j]=1$. Their sets intersect exactly
+when the lifted OR is true. Thus **set disjointness requires linear depth even
+for real comparisons**. It also has a linear-size protocol. Test the elements
+one at a time, testing $1-x_i<y_i$ to detect an intersection. This recovers
+a bound that also follows from [Chattopadhyay, Lovett and Vinyals][clv] by
+applying their greater-than estimate after Lemma 3.7 in the proof of Lemma 4.9.
+
+### What constant size changes
+
+[De Rezende, Nordström and Vinyals, Theorem 2.5][dnv] and
+[Lovett, Meka, Mertz, Pitassi and Zhang, Theorem 22][sunflowers] lift decision-tree
+complexity to real communication with growing tables. Here the lifted measure is
+polynomial degree. It can be much smaller than decision-tree depth. For instance,
+allow answer $i$ if $z_i=1$ and answer $*$ if the Hamming weight differs from one.
+The polynomials $z_i$ and $1-\sum_i z_i$ suffice, but on the zero input a decision
+tree must inspect all $m$ bits to rule out a unique one.
+
+For pebbling contradictions the two measures coincide
+([de Rezende et al., Corollary 1.5][degree]). A query to one vertex costs at most
+nine comparisons, so the real communication cost of the lift is **within a constant
+factor of decision-tree depth** for these problems. In particular the hard graphs
+below retain their $m/\log m$ lower bound with only $O(m)$ input bits.
+
+### From comparisons to bits
+
+A real comparison reveals one bit, but neither player alone may know that bit.
+The [simulation](../../Communication/Lifting/ComparisonSimulation.lean) encodes each
+four-bit address by several eight-bit representatives. Alice can discard some
+representatives to settle a comparison while Bob's translated tables preserve the
+lookup answers. A depth-$r$ real protocol on 256-entry tables gives a bit protocol
+on 16-entry tables of cost at most $768r+\lceil\log_2(4m+1)\rceil$.
+The [bit lifting theorem](../../Communication/Lifting/ConstantIndex.lean) bounds
+$d_{\mathbb F}(R)$ by $4D(R_{16})+11$.
+
+For [clause search](../../../Logics/Propositional/CNF/IndexLifting.lean), each
+nonempty answer set fixes some bits and leaves the rest free. This
+[subcube structure](../../Communication/Lifting/SubcubeSimulation.lean) gives the
+stronger protocol simulation $D(R_{16})\le 775\,D_{\mathbb R}(R_{256})$.
+For general relations the proof removes the additive term **in the degree bound**.
+It runs many independent copies of the protocol and tensors their
+[degree witnesses](../../Communication/Lifting/DegreePower.lean). The degree gap
+grows linearly in the number of copies while the extra communication grows only
+logarithmically.
+
+**Beyond the Lean results.** The working manuscript also treats the protocol
+simulation for arbitrary promise relations with balanced tables, where exactly
+half the entries are one. Writing $R_q^{\mathrm{bal}}$ for that lift, it states
+$D(R_8^{\mathrm{bal}})\le O(D_{\mathbb R}(R_{16}^{\mathrm{bal}}))$.
+That general constant-overhead simulation remains outside the formalization.
+
+## Optimal monotone formula size
+
+A circuit can feed a gate's output to many other gates. A formula is a tree, so it
+must repeat the computation or find a different way to compute the function.
+For a budget of $s$ binary AND and OR gates, the largest possible **minimum**
+monotone formula size is $2^{\Theta(s/\log s)}$, even allowing monotone real gates
+of fan-in at most two.
 
 For every sufficiently large $n$, there is a monotone Boolean function on $n$ bits with
 a monotone Boolean circuit of at most $4n$ gates. The following bounds hold for that
@@ -34,7 +142,7 @@ respectively. This is an existence theorem. Lean chooses the graphs noncomputabl
 and padding can leave some inputs unused. The [Boolean-only theorem](GenerationPadding.lean)
 has better constants.
 
-## What improves on earlier work?
+### What improves on earlier work?
 
 Karchmer and Wigderson proved a superpolynomial monotone formula lower bound for
 connectivity. Raz and McKenzie obtained an exponential separation using **generation**
@@ -55,7 +163,7 @@ The circuit budget matters. [Pitassi and Robere, STOC 2017, Theorem 1][strong] o
 $2^{\Omega(n)}$ monotone Boolean formula size for an explicit monotone function in NP.
 Requiring a linear-size monotone circuit rules out such a bound.
 
-## Why a logarithm is unavoidable
+### Why a logarithm is unavoidable
 
 Here is the upper-bound argument, outside the Lean proof. For a nonconstant function,
 trim an $s$-gate circuit to the ancestors of its output. If the output is a gate, at most
@@ -76,10 +184,12 @@ most $2^{O(s/\log s)}$ leaves. Taking $n=\lfloor s/4\rfloor$ in the lower bound 
 this up to constants in the exponent. The same upper bound on rows follows for
 nonconstant functions by [compiling the formula into a span program](../SpanProgram/RankLowerBound.lean).
 
-## How the lower bound works
+### How the lower bound works
 
-**Keep the circuit small.** Start with a DAG on $m$ vertices of indegree at most two
-and a designated target $t$. Give each vertex 256 copies. For a vertex $v$ with parents $u,w$,
+**Keep the circuit small.** Use a variant of the graph-based generation problem of
+[de Rezende, Nordström and Vinyals, Definition 9.3 and Lemmas 9.4–9.5][dnv].
+Start with a DAG on $m$ vertices of indegree at most two and a designated target
+$t$. Give each vertex 256 copies. For a vertex $v$ with parents $u,w$,
 each rule $(u,i),(w,j)\to(v,k)$ has its own enable bit. A source needs no parents.
 Accept if a generated target copy has its exit bit set. The [generation circuit](Generation.lean)
 computes availability once per copy in topological order. There are at most $256^3$
@@ -117,33 +227,116 @@ in a bit protocol and $2^{\Omega(d)}$ rows in a [span program](GenerationSpan.le
 
 **Allow real comparisons.** A [balanced search](RealFormula.lean) in a formula with
 $L$ input leaves solves the game in $O(\log L)$ comparisons of private real values.
-Each clause violation fixes a set of bits and leaves the rest free. For such answers,
-the [simulation](../../Communication/Lifting/SubcubeSimulation.lean) turns a protocol
-using $r$ comparisons on 256-entry tables into one using at most $775r$ bits on
-16-entry tables. The bit lower bound therefore gives $\log L=\Omega(d)$.
+The real lifting theorem forces $\Omega(d)$ comparisons, so $\log L=\Omega(d)$.
+The [direct proof](../../Pebbling/RealLifting.lean) uses the subcube simulation
+and the bit lower bound to obtain the same conclusion.
 
-## Related results in Lean
+## Optimal proof depth with short Resolution refutations
 
-For general finite search relations, [repetition](../../Communication/Lifting/RealDegree.lean)
-removes the simulation's additive overhead in the degree bound. A depth-$r$ real
-protocol on the 256-entry lift yields one polynomial per answer over any field.
-They sum to one, vanish wherever their answer is invalid, and have degree at most
-$3072r$. For [clause search](../../../Logics/Propositional/CNF/IndexLifting.lean)
-this bounds Boolean-cube Nullstellensatz degree.
+How deep can a proof be forced to go if Resolution already has a linear-length
+refutation? For Stabbing Planes, even allowing proofs of unlimited size, the
+worst-case minimum depth is **$\Theta(N/\log N)$** on $N$ variables. The same
+bound holds for real clause search, maximizing over variable partitions.
 
-The [proof-complexity application](../../Pebbling/PTCProofDepth.lean) gives CNFs on
-$N$ variables of width at most 27 with linear-length Resolution refutations. On the
-same formulas, Stabbing Planes and binary semantic Cutting Planes require depth
-$\Omega(N/\log N)$. Finding a false clause takes that many real comparisons under
-the address/table partition. The point is the coexistence of short proofs and large
-depth. [Fleming et al., Theorem 1.6][fg] already proved linear semantic Cutting
-Planes depth for Tseitin formulas.
+Start from the same $m$-vertex pebbling graph. The
+[Lean family](../../Pebbling/PTCProofDepth.lean) has one block of eight address
+bits and 256 table bits per vertex, so $N=264m$. Each clause forbids a choice of
+addresses and selected entries witnessing a pebbling violation. A rule mentions
+at most three vertices, giving width at most $3(8+1)=27$. The number of clauses
+is linear. A false clause identifies a violated pebbling rule or the violated
+target clause, so the real communication lower bound transfers directly.
+
+| On the same CNFs | What Lean proves |
+| --- | --- |
+| [Resolution](../../Pebbling/Resolution.lean) | $O(N)$ lines |
+| Real communication for finding a false clause | $\Omega(N/\log N)$ comparisons with addresses on one side and tables on the other |
+| [Stabbing Planes](../../../Logics/Propositional/StabbingPlanes/LowerBounds.lean) | $\Omega(N/\log N)$ depth |
+| [Binary semantic Cutting Planes](../../../Logics/Propositional/CuttingPlanes/SemanticDepth.lean) | $\Omega(N/\log N)$ depth with arbitrary integer coefficients |
+
+**Why short proofs coexist with large depth.** Resolution derives that each vertex
+reads true, proceeding in topological order. Each step uses only the vertex and its
+parents, and later steps can reuse the result. Conversely, a shallow proof would
+give a fast [real search protocol](../../Pebbling/LiftedCNF.lean). In binary semantic
+Cutting Planes, start at the false conclusion. At least one premise is false, and
+one comparison tells the players which premise to follow. In Stabbing Planes, one
+comparison follows a branch. At the leaf, binary search in the infeasibility
+certificate finds a false input clause in $O(\log N)$ more comparisons.
+
+For arbitrary sufficiently large $N$, take the largest $k$ with
+$264\cdot488\,k2^k\le N$ and pad with unused variables. The
+[graph size bound](../../Pebbling/PaulTarjanCeloni.lean) ensures the blocks fit,
+and the pebbling lower bound is still $\Omega(2^k)=\Omega(N/\log N)$.
+The Lean statements use the family's own input lengths.
+
+### Why the proof bounds are sharp
+
+The same [pebbling bound of Chan][chan] used for circuits applies to the DAG of any
+$T$-line Resolution refutation. Color false clauses red and true clauses blue.
+Starting at the empty clause, $O(T/\log(2+T))$ queries find a false line with all
+parents true. On a Boolean assignment this must be a false axiom. Testing one
+clause takes one real comparison under any partition.
+
+For Stabbing Planes, query whether the sum of the distinct literals of the clause
+is at least one or at most zero. Even paths inconsistent with every Boolean input
+must close over the reals. A false axiom contradicts an input inequality. A false
+resolvent forces every nonpivot literal to vanish on the unit cube, so its two true
+parents force the pivot to be both zero and one. A false weakening likewise forces
+its premise false. Thus the same query bound gives Stabbing Planes depth
+$O(T/\log(2+T))$. In particular, linear Stabbing Planes depth forces
+$\Omega(N\log N)$ Resolution length.
+
+For **binary semantic Cutting Planes**, the matching argument also uses bounded
+width of the Resolution *proof lines*. This holds here because the local
+derivations use at most three constant-size blocks. If every line has width at
+most $w$, read its variables in at most $w$ queries. The resulting decision tree
+has depth $O(wT/\log(2+T))$. At each leaf weaken the false axiom to exclude the
+path, then resolve upwards. This gives a tree-like Resolution refutation, hence a
+binary semantic Cutting Planes refutation of the same order of depth.
+
+On this family even **tree-like binary semantic Cutting Planes size** is
+$2^{\Theta(N/\log N)}$. The decision tree gives the upper bound. For the lower
+bound, a proof tree of size $S$ can be searched in $O(\log S)$ comparisons.
+For $S\ge 8$, follow larger children until the subtree first has at most $3S/4$
+nodes. It still has at least $S/4$. Test its root. If false, search that subtree.
+If true, collapse the subtree to a true leaf and search the rest. Either way the
+tree shrinks by a constant factor, and only a false input axiom can be returned.
+This tree-size argument and the matching depth upper bounds are outside the Lean proof.
+
+### Comparison with earlier proof bounds
+
+[Ben-Sasson, Impagliazzo and Wigderson, Theorem 1.1][biw] achieved linear Resolution
+length versus $2^{\Omega(N/\log N)}$ tree-like Resolution size. Here that exponent
+survives even for tree-like binary semantic Cutting Planes.
+
+[Beame et al., Corollary 19][sp] exhibited CNFs with polynomial-size Stabbing
+Planes refutations for which every Stabbing Planes refutation has depth
+$\Omega(N^{1/8}/\log N)$. Here a linear-size Stabbing Planes tree follows by
+testing the short Resolution proof in order and continuing only on true branches.
+The tree minimizing depth can be different.
+
+[Fleming et al., Theorem 1.6][fg]
+proved linear semantic Cutting Planes depth for Tseitin formulas. The simultaneous
+short Resolution refutations are essential to the comparison here.
+
+**Scope of the formalization.** The working manuscript also gives a separate
+parity-substituted family with $N^{1+o(1)}$ Resolution length and $\Theta(N)$
+depth in both proof systems. That family remains outside this development.
+The bounds proved here concern the direct, constant-width lift.
+
+## Weighted Möbius rectangle lemma
 
 The [weighted Möbius rectangle lemma](../../Communication/Lifting/WeightedRectangle.lean)
-is a separate analytic result for balanced tables with $k\ge 4$ address bits. It
-bounds the weighted sum of absolute multilinear coefficients of a rectangle's
-conditional density given the lookup bits, with a row-density exponent strictly
-greater than $1/2$.
+gives a separate analytic estimate for balanced tables with $k\ge 4$ address bits.
+Condition on the lookup string $z$ and expand the probability of a rectangle
+$A\times B$ as a multilinear polynomial in $z$ with coefficients $c_S$. For
+uniform independent inputs and some absolute $\eta>1/2$, Lean proves
+
+$$
+\sum_S |c_S|\,(5/4)^{k|S|/4}\ \le\ \Pr[A]^\eta\,\Pr[B]^{1/2}.
+$$
+
+The weight penalizes high degrees, and the gain over $1/2$ on Alice's side is
+independent of the number of coordinates.
 
 The separation and lifting arguments are from Sam McGuire's working manuscript
 *Optimal monotone formula lower bounds for linear-size monotone circuits*.
@@ -154,3 +347,9 @@ The separation and lifting arguments are from Sam McGuire's working manuscript
 [chan]: https://eccc.weizmann.ac.il/report/2013/042/download/
 [pr]: https://www.cs.toronto.edu/~toni/Papers/pr-stoc18.pdf
 [fg]: https://www.cs.mun.ca/~nfleming/papers/StabbingPlanes2.pdf
+[dnv]: https://eccc.weizmann.ac.il/report/2021/006/download/
+[sunflowers]: https://drops.dagstuhl.de/storage/00lipics/lipics-vol215-itcs2022/LIPIcs.ITCS.2022.104/LIPIcs.ITCS.2022.104.pdf
+[degree]: https://arxiv.org/pdf/2001.02144
+[sp]: https://eccc.weizmann.ac.il/report/2017/151/revision/3/download/
+[biw]: https://www.math.ias.edu/~avi/PUBLICATIONS/MYPAPERS/BIW03/biw03.pdf
+[clv]: https://drops.dagstuhl.de/storage/00lipics/lipics-vol137-ccc2019/LIPIcs.CCC.2019.14/LIPIcs.CCC.2019.14.pdf
