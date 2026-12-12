@@ -48,7 +48,7 @@ theorem exists_wrappedDeBruijnCNF_of_SAT (φ : CNF ℕ) :
   have hrequest : 2 ≤ layers := by
     dsimp only [layers]
     omega
-  obtain ⟨_, _, g, _, _, horder, hlo, hhi⟩ := wrappedDeBruijnClockTail_spec layers
+  obtain ⟨_, _, g, _, _, horder, hlo, hhi, _⟩ := wrappedDeBruijnClockTail_spec layers
   rw [horder, max_eq_left hrequest] at hlo hhi
   have hroute : (w + 2) ^ 2 + 1 ≤ wrappedDeBruijnClockOrder layers := Nat.le_of_succ_le_succ hlo
   obtain ⟨gate, supply, output, hports⟩ := Cslib.Complexity.SAT.exists_wordGatePorts φ
