@@ -23,8 +23,6 @@ pair projections read either part.
 
 * `Cslib.Circuits.Circuit.computableInPolyTime_arity_code`: an encoded circuit as the pair of its
   number of inputs and its code.
-* `Cslib.Circuits.Circuit.computableInPolyTime_encCircuit_arity`: the number of inputs in unary.
-* `Cslib.Circuits.Circuit.computableInPolyTime_encCircuit_code`: the raw circuit code.
 -/
 
 public section
@@ -43,18 +41,5 @@ theorem computableInPolyTime_arity_code (encOp : σ.Op ↪ List Bool) (m : ℕ) 
   unfold encCircuit
   exact ComputableInPolyTime.sigmaView encUnary (encCode encOp)
     (fun n (c : Circuit σ n m) => c.code) fun _ _ => rfl
-
-/-- Read the number of inputs of an encoded circuit in unary. -/
-@[fun_prop]
-theorem computableInPolyTime_encCircuit_arity (encOp : σ.Op ↪ List Bool) (m : ℕ) :
-    ComputableInPolyTime (fun c : Σ n, Circuit σ n m => c.1) (encCircuit encOp m) encUnary :=
-  (computableInPolyTime_arity_code encOp m).fst'
-
-/-- Read the raw code of an encoded circuit. -/
-@[fun_prop]
-theorem computableInPolyTime_encCircuit_code (encOp : σ.Op ↪ List Bool) (m : ℕ) :
-    ComputableInPolyTime (fun c : Σ n, Circuit σ n m => c.2.code) (encCircuit encOp m)
-      (encCode encOp) :=
-  (computableInPolyTime_arity_code encOp m).snd'
 
 end Cslib.Circuits.Circuit

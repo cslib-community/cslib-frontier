@@ -10,17 +10,24 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compile
 public import CslibFrontier.Computability.Complexity.FineGrained
 public import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
+import Cslib.Computability.Circuit.Composition
+import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
-import CslibFrontier.Computability.Circuit.Encoding.Depth
+import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
+import CslibFrontier.Foundations.Data.Nat.Log2
+import Mathlib.Analysis.Complex.Exponential
+import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -513,8 +520,8 @@ theorem computableInO_orExpand :
   let encIn := encProd encC encUnary
   have hkP : ComputableInPolyTime
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => min p.2 p.1.1) encIn encUnary := by
-    have _ := Circuit.computableInPolyTime_encCircuit_arity (σ := Unbounded.extSignature)
-      Unbounded.encExtOp 1
+    have _ := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
+      Unbounded.encExtOp 1).fst'
     polytime
   have hkBinP : ComputableInPolyTime
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => min p.2 p.1.1) encIn encNat :=
@@ -832,13 +839,6 @@ size bound. -/
     c.2.depth ≤ d ∧
     (Unbounded.encExtCircuit 1 c).length ≤ 2 ^ (Nat.nthRoot q c.1 + 1)}
 
-private theorem size_sub_one_le_iff (L B : ℕ) : (L - 1).size ≤ B ↔ L ≤ 2 ^ B := by
-  cases L with
-  | zero => simp
-  | succ L =>
-    simp only [Nat.add_sub_cancel, Nat.size_le]
-    omega
-
 private def acc0GuardRaw (d q : ℕ) (p : (ℕ × ℕ) × ℕ) : Bool :=
   decide (p.1.1 ≤ d) && decide ((p.1.2 - 1).size ≤ Nat.nthRoot q p.2 + 1)
 
@@ -848,7 +848,7 @@ private def acc0Guard (d q : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1)
 private theorem acc0Guard_eq_true_iff (d q : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1) :
     acc0Guard d q c = true ↔
       c.2.depth ≤ d ∧ (Unbounded.encExtCircuit 1 c).length ≤ 2 ^ (Nat.nthRoot q c.1 + 1) := by
-  simp only [acc0Guard, acc0GuardRaw, Bool.and_eq_true, decide_eq_true_eq, size_sub_one_le_iff]
+  simp only [acc0Guard, acc0GuardRaw, Bool.and_eq_true, decide_eq_true_eq, Nat.size_sub_one_le_iff]
 
 private theorem acc0Guard_of_rpow {d q : ℕ} (hq : q ≠ 0)
     (c : Σ n, Circuit Unbounded.extSignature n 1) (hd : c.2.depth ≤ d)
@@ -871,10 +871,11 @@ private theorem computableInPolyTime_acc0GuardRaw (d q : ℕ) :
 private theorem computableInPolyTime_acc0Guard (d q : ℕ) :
     ComputableInPolyTime (acc0Guard d q) (Unbounded.encExtCircuit 1) encBool := by
   have := computableInPolyTime_acc0GuardRaw d q
-  have := Circuit.computableInPolyTime_depth (σ := Unbounded.extSignature) Unbounded.encExtOp 1
-  have := ComputableInPolyTime.encoding_length (Unbounded.encExtCircuit 1)
-  have := Circuit.computableInPolyTime_encCircuit_arity (σ := Unbounded.extSignature)
+  have := Circuit.computableInPolyTime_circuitDepth (σ := Unbounded.extSignature)
     Unbounded.encExtOp 1
+  have := ComputableInPolyTime.encoding_length (Unbounded.encExtCircuit 1)
+  have := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
+    Unbounded.encExtOp 1).fst'
   realize_ppt [acc0Guard]
 
 private theorem computableInPolyTime_nthRoot_unary (p_root : ℕ) :
@@ -882,8 +883,8 @@ private theorem computableInPolyTime_nthRoot_unary (p_root : ℕ) :
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 => Nat.nthRoot p_root c.1)
       (Unbounded.encExtCircuit 1) encUnary :=
   .unary_nthRoot' (.const p_root)
-    (Circuit.computableInPolyTime_encCircuit_arity (σ := Unbounded.extSignature)
-      Unbounded.encExtOp 1)
+    (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
+      Unbounded.encExtOp 1).fst'
 
 end GuardPolyTime
 

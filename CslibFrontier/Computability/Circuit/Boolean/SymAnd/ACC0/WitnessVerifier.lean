@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.FastSATSimulation
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
 import CslibFrontier.Computability.Circuit.Encoding.Check
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
-import CslibFrontier.Computability.Circuit.Encoding.Depth
+import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
@@ -487,7 +487,8 @@ theorem computableInPolyTime_decodeExtWitness {α : Type} {enc : α ↪ List Boo
   have helim : ComputableInPolyTime
       (fun a : α => (rawOpt a).elim none fun c => if decide (c.2.depth ≤ d) then some c else none)
       enc (encSilentOption (Unbounded.encExtCircuit 1)) := by
-    have := Circuit.computableInPolyTime_depth (σ := Unbounded.extSignature) Unbounded.encExtOp 1
+    have := Circuit.computableInPolyTime_circuitDepth (σ := Unbounded.extSignature)
+      Unbounded.encExtOp 1
     realize_ppt
   refine helim.of_enc_eq fun a => congrArg (encSilentOption (Unbounded.encExtCircuit 1)) ?_
   dsimp only [rawOpt, decodeExtWitness, dec]
@@ -523,8 +524,8 @@ private theorem computableInPolyTime_badClauseExt_raw {α : Type} {enc : α ↪ 
       (encProd enc (Unbounded.encExtCircuit 1))
       (encProd encUnary (Circuit.encCode Unbounded.encExtOp)) := by
   have := computableInPolyTime_badClauseExtCode
-  have := Circuit.computableInPolyTime_encCircuit_code (σ := Unbounded.extSignature)
-    Unbounded.encExtOp 1
+  have := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
+    Unbounded.encExtOp 1).snd'
   realize_ppt
 
 /-- Compiling `a ↦ ⟨q a, certificateCircuitExt (D a) d (w a)⟩` is computable in polynomial time
@@ -732,8 +733,8 @@ private theorem computableInPolyTime_checkedPad {q₁ q r ℓ : List Bool → �
       (fun p : List Bool × List Bool =>
         (certificateCircuitExt (D (p.1, p.2.take (ℓ p.1))) dW (p.2.drop (ℓ p.1))).code)
       encP (Circuit.encCode Unbounded.encExtOp) :=
-    (Circuit.computableInPolyTime_encCircuit_code (σ := Unbounded.extSignature)
-      Unbounded.encExtOp 1).comp hcert
+    (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
+      Unbounded.encExtOp 1).snd'.comp hcert
   have hC₁c : ComputableInPolyTime
       (fun p : List Bool × List Bool => (C₁ (p.1, p.2.take (ℓ p.1))).code) encP
       (Circuit.encCode Unbounded.encExtOp) := by realize_ppt

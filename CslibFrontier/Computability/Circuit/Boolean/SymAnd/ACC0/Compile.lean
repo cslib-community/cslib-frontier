@@ -12,14 +12,19 @@ public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Evaluate
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Circuit.Encoding.Depth
+import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.BinaryField
@@ -34,6 +39,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.ModEq
 import Mathlib.Data.List.GetD
+import Mathlib.Data.List.Sort
 import Mathlib.Tactic.Ring
 
 /-!
@@ -199,7 +205,7 @@ theorem computableInO_pow2_unary :
     h2.trans ((Nat.le_add_left _ _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)))
   omega
 
-/-! ### 3. Polynomial-time arithmetic and circuit-code helpers -/
+/-! ### 3. Polynomial-time circuit depth over `Unbounded.extSignature` -/
 
 /-- `min` of a computed binary natural (left) and a computed unary natural (right), output in unary.
 Kept explicit so `Min.min` search on `encUnary` does not branch against `binary_min_unary'`. -/
@@ -237,18 +243,25 @@ private theorem computableInPolyTime_subMod {α : Type} {encIn : α ↪ List Boo
     hfM
 
 @[local fun_prop]
+private theorem computableInPolyTime_extCircuit_arity :
+    ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 => c.1)
+      (Unbounded.encExtCircuit 1) encUnary :=
+  (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
+    Unbounded.encExtOp 1).fst'
+
+@[local fun_prop]
 private theorem computableInPolyTime_extCircuit_gates :
     ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 => c.2.code.1)
       (Unbounded.encExtCircuit 1) (encList (Circuit.encGate Unbounded.encExtOp)) :=
-  (Circuit.computableInPolyTime_encCircuit_code (σ := Unbounded.extSignature)
-    Unbounded.encExtOp 1).fst'
+  (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
+    Unbounded.encExtOp 1).snd'.fst'
 
 @[local fun_prop]
 private theorem computableInPolyTime_extCircuit_outputs :
     ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 => c.2.code.2)
       (Unbounded.encExtCircuit 1) (encList encNat) :=
-  (Circuit.computableInPolyTime_encCircuit_code (σ := Unbounded.extSignature)
-    Unbounded.encExtOp 1).snd'
+  (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
+    Unbounded.encExtOp 1).snd'.snd'
 
 /-! ### 4. Budget-capped polynomial-time compiler internals -/
 
@@ -2572,7 +2585,8 @@ theorem computableInO_compileToSymAnd (d m : ℕ) :
     obtain ⟨C₂, h₂⟩ := computableInO_compileSymAndFixed (d + 1) m
     obtain ⟨dc, _, hcondDeg⟩ :=
       (ComputableInPolyTime.unary_le'
-        (Circuit.computableInPolyTime_depth (σ := Unbounded.extSignature) Unbounded.encExtOp 1)
+        (Circuit.computableInPolyTime_circuitDepth (σ := Unbounded.extSignature)
+          Unbounded.encExtOp 1)
         (ComputableInPolyTime.const d)).exists_degree
     have hite := hcondDeg.inO.ite h₁ h₂
     have heq : (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
