@@ -180,7 +180,7 @@ private example :
   let swap : ((Fin 1 → ZMod 2) × ZMod 2) ↪ ((Fin 1 → ZMod 2) × ZMod 2) :=
     ((Equiv.addRight (1 : Fin 1 → ZMod 2)).prodCongr (.refl _)).toEmbedding
   obtain ⟨dir, hroute, _⟩ := exists_wrappedDeBruijnRoute_gatePorts
-    (Function.Embedding.refl _) swap
+    (m := 10) (Function.Embedding.refl _) swap (by decide)
   refine ⟨dir, fun p => ?_⟩
   have hin : wrappedDeBruijnSuccessor p.2 (wrappedDeBruijnGateWord 1 p.1, (10 : Fin 11)) =
       (wrappedDeBruijnGateInputWord 1 p, 0) :=
@@ -190,18 +190,19 @@ private example :
   rw [hin, hend]
   exact Prod.ext (wrappedDeBruijnWordStep_gateOutputWord (swap p)) rfl
 
-/-- One gate computes `a && !b` from two free labels. The same CNF admits the assignment with
-inputs `true, false` and output `true`, rejects output `true` on two false inputs, and rejects the
-gate-consistent all-false assignment at the designated output. -/
+/-- One gate computes `a && !b` from two free labels on the verifier's padded clock. The same
+CNF admits `true, false` with output `true`, rejects two false inputs with output `true`, and
+rejects the gate-consistent all-false assignment at the designated output. -/
 private example :
+    let m := wrappedDeBruijnClockOrder 18
     let good : (Fin 2 → ZMod 2) → Bool := fun w => decide (w = ![0, 0] ∨ w = ![1, 1])
     let bad : (Fin 2 → ZMod 2) → Bool := fun w => decide (w = ![1, 1])
-    ∃ clauses : List (WrappedDeBruijnClause 3 17),
-      (∃ color, (∀ w, color (wrappedDeBruijnGateWord 2 w, 17) = good w) ∧
+    ∃ clauses : List (WrappedDeBruijnClause 3 m),
+      (∃ color, (∀ w, color (wrappedDeBruijnGateWord 2 w, Fin.last m) = good w) ∧
         (wrappedDeBruijnCNFOfClauses clauses).eval color = true) ∧
-      ¬ (∃ color, (∀ w, color (wrappedDeBruijnGateWord 2 w, 17) = bad w) ∧
+      ¬ (∃ color, (∀ w, color (wrappedDeBruijnGateWord 2 w, Fin.last m) = bad w) ∧
         (wrappedDeBruijnCNFOfClauses clauses).eval color = true) ∧
-      ¬ (∃ color, (∀ w, color (wrappedDeBruijnGateWord 2 w, 17) = false) ∧
+      ¬ (∃ color, (∀ w, color (wrappedDeBruijnGateWord 2 w, Fin.last m) = false) ∧
         (wrappedDeBruijnCNFOfClauses clauses).eval color = true) := by
   let gate : (Fin 2 → ZMod 2) → Option (Bool → Bool → Bool) := fun w =>
     if w = ![1, 1] then some (fun a b => a && !b) else none
@@ -213,8 +214,13 @@ private example :
     ⟨fun p => (![0, p.2], p.2), fun p q h =>
       Prod.ext (Subtype.ext ((hlabel p.1).trans (hlabel q.1).symm))
         (congrArg (fun z : (Fin 2 → ZMod 2) × ZMod 2 => z.2) h)⟩
-  obtain ⟨clauses, _, hcolor⟩ := exists_wrappedDeBruijnCNF_gatePorts gate supply ![1, 1]
-  dsimp only
+  intro m good bad
+  have hm : 17 ≤ m := by
+    obtain ⟨_, _, _, _, _, horder, hlo, _⟩ := wrappedDeBruijnClockTail_spec 18
+    rw [horder] at hlo
+    change 18 ≤ m + 1 at hlo
+    omega
+  obtain ⟨clauses, _, hcolor⟩ := exists_wrappedDeBruijnCNF_gatePorts gate supply ![1, 1] hm
   refine ⟨clauses, (hcolor _).mpr ⟨?_, by decide⟩, ?_, fun hoff => Bool.false_ne_true
     ((hcolor (fun _ => false)).mp hoff).2⟩
   · intro g f hf
