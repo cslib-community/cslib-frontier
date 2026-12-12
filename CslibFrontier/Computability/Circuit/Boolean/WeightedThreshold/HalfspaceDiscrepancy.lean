@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Swarat Chaudhuri. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Swarat Chaudhuri
 -/
 
 module
@@ -9,36 +9,27 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.MajorityInnerProduct
-public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Two-party `MAJ ∘ GT`, `THR_∞ ∘ GT`, and `DL ∘ GT` lower bounds on `IP₂`
+# Two-party `THR_∞ ∘ GT` and `DL ∘ GT` lower bounds on `IP₂`
 
-Exponential and super-constant lower bounds on the inner product modulo 2 (`IP₂`) built on the
-dyadic-prefix Lindsey lemma (`abs_sum_mul_halfspace_le`, `abs_sum_signVal_dotProduct_mul_gt_le`,
-`abs_sum_signVal_dotProduct_mul_signVal_gt_le`, and `sqrt_two_pow_le_intLtf_gt_dotProduct{,_approx}`
-imported from `MajorityInnerProduct`; lower bounds only, with no matching upper bounds formalized in
-this module):
+Super-constant and exponential lower bounds on the inner product modulo 2 (`IP₂`) built on the
+dyadic-prefix Lindsey lemma (`sqrt_two_pow_le_intLtf_gt_dotProduct` imported from
+`MajorityInnerProduct`; lower bounds only, with no matching upper bounds formalized in this
+module):
 
-1. **Exponential `√(2 ^ m) / (4 * (m + 2))` and `√(2 ^ m) / (2 * (m + 2))` lower bounds for
-   `MAJ ∘ GT`:**
-   For arbitrary two-party communication `MAJ ∘ GT` circuits (`MajOfGtGate`) agreeing with
-   `x ⬝ᵥ y` on at least a `1 - 1 / (4 * (W_top + 1))` fraction of inputs (`m ≥ 2`, sharp) or
-   exactly (`m ≥ 1`, sharp), `√(2 ^ m) / (4 * (m + 2)) ≤ W_top` and
-   `√(2 ^ m) / (2 * (m + 2)) ≤ W_top` (`sqrt_two_pow_le_majOfGt_dotProduct_approx`,
-   `sqrt_two_pow_le_majOfGt_dotProduct`).
-
-2. **`Ω(m / log m)` gate lower bound for unrestricted `THR_∞ ∘ GT` and `THR ∘ THR` on `IP₂`:**
+1. **`Ω(m / log m)` gate lower bound for unrestricted `THR_∞ ∘ GT` and `THR ∘ THR` on `IP₂`:**
    Applying Muroga's integer-weight bound to the top threshold gate of an `s`-gate `ThrOfGtGate`
    (in particular arbitrary real-weight `THR ∘ THR`) gives
    `√(2 ^ m) / (2 * (m + 2)) ≤ s * (s + 1)!` for every `m ≥ 1` (sharp,
    `sqrt_two_pow_le_thrOfGt_dotProduct`).
 
-3. **Exponential `2 ^ (m / 2) - 2` bound for `DL ∘ GT`, `DL ∘ THR`, and superincreasing
+2. **Exponential `2 ^ (m / 2) - 2` bound for `DL ∘ GT`, `DL ∘ THR`, and superincreasing
    `THR ∘ GT`:**
    Sequential top-`k` trimming (`k = ⌊√R⌋ + 1`) proves `(L + 1) * (Nat.sqrt R + 1) > min |X| |Y|`
    for every halfspace decision list computing a function whose monochromatic rectangles have area
@@ -48,17 +39,12 @@ this module):
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.WeightedThreshold.MajOfGtGate`: two-party `MAJ ∘ GT` circuit.
 * `Cslib.Circuits.Boolean.WeightedThreshold.ThrOfGtGate`: unrestricted real-weight `THR_∞ ∘ GT`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.HalfspaceDecisionList`: decision list over two-party
   comparison tests (`DL ∘ GT`), with rule-prepending constructor `HalfspaceDecisionList.cons`.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.WeightedThreshold.sqrt_two_pow_le_majOfGt_dotProduct_approx`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.sqrt_two_pow_le_majOfGt_dotProduct`:
-  `√(2 ^ m) / (4 * (m + 2))` (`m ≥ 2`) and `√(2 ^ m) / (2 * (m + 2))` (`m ≥ 1`) lower bounds for
-  two-party `MAJ ∘ GT` on `IP₂`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.sqrt_two_pow_le_thrOfGt_dotProduct`: `Ω(m / log m)`
   gate lower bound for unrestricted `THR_∞ ∘ GT` (and `THR ∘ THR`) on `IP₂` for every `m ≥ 1`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.min_card_lt_of_halfspaceDecisionList_rect_bound`,
@@ -82,57 +68,7 @@ namespace Cslib.Circuits.Boolean.WeightedThreshold
 
 open Finset BitString Matrix
 
-/-! ### 1. Circuit models: `MAJ ∘ GT`, `THR_∞ ∘ GT`, and `DL ∘ GT` -/
-
-/-- A two-party communication `MAJ ∘ GT` circuit on `X × Y`: a signed integer-weight top threshold
-gate over arbitrary comparison gates `decide (0 ≤ u_j x + v_j y)`. -/
-structure MajOfGtGate (X Y : Type*) where
-  /-- Number of bottom comparison gates. -/
-  gateCount : ℕ
-  /-- Signed integer weights of the top threshold gate. -/
-  topWeight : Fin gateCount → ℤ
-  /-- Integer threshold of the top gate (ties accepted). -/
-  topThreshold : ℤ
-  /-- Left player's real score for each comparison gate. -/
-  leftScore : Fin gateCount → X → ℝ
-  /-- Right player's real score for each comparison gate. -/
-  rightScore : Fin gateCount → Y → ℝ
-
-/-- Evaluate a `MajOfGtGate` on `(x, y)`. -/
-@[expose]
-noncomputable def MajOfGtGate.eval {X Y : Type*} (C : MajOfGtGate X Y) (x : X) (y : Y) : Bool :=
-  intLtfEval C.topWeight C.topThreshold fun j => decide (0 ≤ C.leftScore j x + C.rightScore j y)
-
-/-- Signed `ℓ₁`-weight `∑ j, |c_j|` of the top threshold gate. -/
-@[expose]
-def MajOfGtGate.topWeightL1 {X Y : Type*} (C : MajOfGtGate X Y) : ℕ :=
-  ∑ j : Fin C.gateCount, (C.topWeight j).natAbs
-
-/-- Embed a `MajOfThrGate (m + m)` into `MajOfGtGate (BitString m) (BitString m)`. -/
-@[expose]
-def MajOfThrGate.toMajOfGtGate {m : ℕ} (C : MajOfThrGate (m + m)) :
-    MajOfGtGate (BitString m) (BitString m) where
-  gateCount := C.gateCount
-  topWeight := C.topWeight
-  topThreshold := C.topThreshold
-  leftScore j x := ∑ a : Fin m, C.bottomWeight j (Fin.castAdd m a) * ((x a).toNat : ℝ)
-  rightScore j y :=
-    (∑ b : Fin m, C.bottomWeight j (Fin.natAdd m b) * ((y b).toNat : ℝ)) - C.bottomThreshold j
-
-@[simp]
-theorem MajOfThrGate.eval_toMajOfGtGate {m : ℕ} (C : MajOfThrGate (m + m))
-    (x y : BitString m) : C.toMajOfGtGate.eval x y = C.eval (Fin.append x y) := by
-  unfold MajOfGtGate.eval MajOfThrGate.eval MajOfThrGate.toMajOfGtGate
-  dsimp only
-  congr 1; funext j
-  rw [ltfEval, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff, Fin.sum_univ_add]
-  simp only [Fin.append_left, Fin.append_right]
-  constructor <;> intro h <;> linarith
-
-@[simp]
-theorem MajOfThrGate.topWeightL1_toMajOfGtGate {m : ℕ} (C : MajOfThrGate (m + m)) :
-    C.toMajOfGtGate.topWeightL1 = C.topWeightL1 :=
-  rfl
+/-! ### 1. Circuit models: `THR_∞ ∘ GT` and `DL ∘ GT` -/
 
 /-- An unrestricted real-weight two-party `THR_∞ ∘ GT` circuit on `X × Y`. -/
 structure ThrOfGtGate (X Y : Type*) where
@@ -238,27 +174,7 @@ theorem HalfspaceDecisionList.eval_cons {X Y : Type*} (u : X → ℝ) (v : Y →
     if 0 ≤ u x + v y then out else D.evalFrom x y 0
   rw [hshift 0]
 
-/-! ### 2. `√(2 ^ m) / (4 * (m + 2))` lower bounds for `MAJ ∘ GT` and `THR_∞ ∘ GT` -/
-
-/-- **High-agreement `MAJ ∘ GT` lower bound on `IP₂(m)`** (sharp `m ≥ 2`):
-any two-party `MajOfGtGate (BitString m) (BitString m)` with top `ℓ₁`-weight `W_top` disagreeing
-with `x ⬝ᵥ y` on at most a `1 / (4 * (W_top + 1))` fraction of inputs satisfies
-`√(2 ^ m) / (4 * (m + 2)) ≤ W_top`. -/
-theorem sqrt_two_pow_le_majOfGt_dotProduct_approx {m : ℕ} (hm : 2 ≤ m)
-    (C : MajOfGtGate (BitString m) (BitString m))
-    (hE : #(univ.filter fun p : BitString m × BitString m => C.eval p.1 p.2 ≠ p.1 ⬝ᵥ p.2) *
-        (4 * (C.topWeightL1 + 1)) ≤ 2 ^ (2 * m)) :
-    √((2 : ℝ) ^ m) / (4 * ((m : ℝ) + 2)) ≤ (C.topWeightL1 : ℝ) :=
-  sqrt_two_pow_le_intLtf_gt_dotProduct_approx hm C.topWeight C.topThreshold
-    C.leftScore C.rightScore hE
-
-/-- **Exact `MAJ ∘ GT` lower bound on `IP₂(m)`** for every `m ≥ 1` (sharp):
-`√(2 ^ m) / (2 * (m + 2)) ≤ C.topWeightL1`. -/
-theorem sqrt_two_pow_le_majOfGt_dotProduct {m : ℕ} (hm : 1 ≤ m)
-    (C : MajOfGtGate (BitString m) (BitString m))
-    (h : ∀ x y : BitString m, C.eval x y = x ⬝ᵥ y) :
-    √((2 : ℝ) ^ m) / (2 * ((m : ℝ) + 2)) ≤ (C.topWeightL1 : ℝ) :=
-  sqrt_two_pow_le_intLtf_gt_dotProduct hm C.topWeight C.topThreshold C.leftScore C.rightScore h
+/-! ### 2. `Ω(m / log m)` gate lower bound for unrestricted `THR_∞ ∘ GT` -/
 
 /-- **`Ω(m / log m)` gate lower bound for unrestricted `THR_∞ ∘ GT` (and `THR ∘ THR`) on `IP₂(m)`**:
 applying Muroga's integer-weight bound to the top threshold gate gives
@@ -268,24 +184,10 @@ theorem sqrt_two_pow_le_thrOfGt_dotProduct {m : ℕ} (hm : 1 ≤ m)
     (h : ∀ x y : BitString m, C.eval x y = x ⬝ᵥ y) :
     √((2 : ℝ) ^ m) / (2 * ((m : ℝ) + 2)) ≤
       ((C.gateCount * (C.gateCount + 1).factorial : ℕ) : ℝ) := by
-  obtain ⟨w_int, θ_int, heq, _, hw_le, _⟩ :=
+  obtain ⟨w_int, θ_int, heq, _, _, _, _, hW_le⟩ :=
     exists_intLtfEval_eq_ltfEval C.topWeight C.topThreshold
-  let C' : MajOfGtGate (BitString m) (BitString m) := {
-    gateCount := C.gateCount
-    topWeight := w_int
-    topThreshold := θ_int
-    leftScore := C.leftScore
-    rightScore := C.rightScore
-  }
-  have hlb := sqrt_two_pow_le_majOfGt_dotProduct hm C' fun x y => by
-    simp only [C', MajOfGtGate.eval, heq]
-    exact h x y
-  have hW_le : C'.topWeightL1 ≤ C.gateCount * (C.gateCount + 1).factorial := by
-    calc C'.topWeightL1 = ∑ j : Fin C.gateCount, (w_int j).natAbs := rfl
-      _ ≤ ∑ _j : Fin C.gateCount, (C.gateCount + 1).factorial :=
-          sum_le_sum fun j _ => hw_le j
-      _ = C.gateCount * (C.gateCount + 1).factorial := by
-          simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+  have hlb := sqrt_two_pow_le_intLtf_gt_dotProduct hm w_int θ_int C.leftScore C.rightScore
+    fun x y => (heq _).trans (h x y)
   exact hlb.trans (by exact_mod_cast hW_le)
 
 /-! ### 3. Exponential `2 ^ (m / 2) - 2` bound for `DL ∘ GT` and superincreasing `THR ∘ GT` -/

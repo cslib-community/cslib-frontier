@@ -158,28 +158,29 @@ theorem sub_le_sum_sum_signVal_mul_of_threshold_eq {U : Type*} [Fintype U] {t θ
 replaces negative weights `c j < 0` by negated inputs `!g j u` and replicates each voter
 `(c j).natAbs` times, yielding an unconditional correlation bound in terms of the top `ℓ₁`-weight
 `W = ∑ j, (c j).natAbs`. -/
-theorem sub_le_sum_sum_natAbs_mul_of_intThreshold_disagree {U : Type*} [Fintype U] {S : ℕ}
-    (c : Fin S → ℤ) (θ : ℤ) (g : Fin S → U → Bool) (F : U → Bool) :
-    let W : ℕ := ∑ j : Fin S, (c j).natAbs
+theorem sub_le_sum_sum_natAbs_mul_of_intThreshold_disagree {U ι : Type*} [Fintype U] [Fintype ι]
+    (c : ι → ℤ) (θ : ℤ) (g : ι → U → Bool) (F : U → Bool) :
+    let W : ℕ := ∑ j : ι, (c j).natAbs
     (Fintype.card U : ℝ) -
         2 * ((W : ℝ) + 1) *
           (#(univ.filter fun u =>
-            decide (θ ≤ ∑ j : Fin S, c j * ((g j u).toNat : ℤ)) ≠ F u) : ℝ) -
+            decide (θ ≤ ∑ j : ι, c j * ((g j u).toNat : ℤ)) ≠ F u) : ℝ) -
         ((W : ℝ) + 1) * |∑ u : U, signVal (F u)| ≤
-      ∑ j : Fin S, ((c j).natAbs : ℝ) * |∑ u : U, signVal (g j u) * signVal (F u)| := by
+      ∑ j : ι, ((c j).natAbs : ℝ) * |∑ u : U, signVal (g j u) * signVal (F u)| := by
+  classical
   intro W
-  let e : ((j : Fin S) × Fin (c j).natAbs) ≃ Fin W :=
+  let e : ((j : ι) × Fin (c j).natAbs) ≃ Fin W :=
     (Fintype.equivFin _).trans (finCongr (by simp only [W, Fintype.card_sigma, Fintype.card_fin]))
-  let g' (j : Fin S) (u : U) : Bool := if c j < 0 then !(g j u) else g j u
+  let g' (j : ι) (u : U) : Bool := if c j < 0 then !(g j u) else g j u
   let v (u : U) (i : Fin W) : Bool := g' (e.symm i).1 u
-  let shift : ℤ := ∑ j : Fin S, if c j < 0 then ((c j).natAbs : ℤ) else 0
+  let shift : ℤ := ∑ j : ι, if c j < 0 then ((c j).natAbs : ℤ) else 0
   let θN : ℕ := (θ + shift).toNat
-  have hwt (u : U) : weight (v u) = ∑ j : Fin S, (c j).natAbs * (g' j u).toNat := by
+  have hwt (u : U) : weight (v u) = ∑ j : ι, (c j).natAbs * (g' j u).toNat := by
     rw [weight_eq_sum_toNat]
     simpa only [smul_eq_mul] using
       sum_replicated (fun j => (c j).natAbs) e (fun j => (g' j u).toNat)
   have heval (u : U) :
-      decide (θ ≤ ∑ j : Fin S, c j * ((g j u).toNat : ℤ)) = threshold W θN (v u) := by
+      decide (θ ≤ ∑ j : ι, c j * ((g j u).toNat : ℤ)) = threshold W θN (v u) := by
     rw [threshold_apply, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
     have hsumZ := sum_int_mul_toNat_add_negWeightShift c (fun j => g j u)
     rw [← hwt u] at hsumZ
@@ -188,7 +189,7 @@ theorem sub_le_sum_sum_natAbs_mul_of_intThreshold_disagree {U : Type*} [Fintype 
     omega
   have hfilt :
       (univ.filter fun u => threshold W θN (v u) ≠ F u) =
-        univ.filter fun u => decide (θ ≤ ∑ j : Fin S, c j * ((g j u).toNat : ℤ)) ≠ F u := by
+        univ.filter fun u => decide (θ ≤ ∑ j : ι, c j * ((g j u).toNat : ℤ)) ≠ F u := by
     ext u; simp only [mem_filter, mem_univ, true_and, heval u]
   have hdisc := sub_le_sum_sum_signVal_mul_of_threshold_disagree θN v F
   rw [hfilt] at hdisc
@@ -197,7 +198,7 @@ theorem sub_le_sum_sum_natAbs_mul_of_intThreshold_disagree {U : Type*} [Fintype 
     (fun j => ∑ u : U, signVal (g' j u) * signVal (F u))
   simp only [nsmul_eq_mul] at hrep
   rw [show (∑ i : Fin W, ∑ u : U, signVal (v u i) * signVal (F u)) =
-      ∑ j : Fin S, ((c j).natAbs : ℝ) * ∑ u : U, signVal (g' j u) * signVal (F u) from hrep]
+      ∑ j : ι, ((c j).natAbs : ℝ) * ∑ u : U, signVal (g' j u) * signVal (F u) from hrep]
   refine sum_le_sum fun j _ => mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _)
   have habs :
       |∑ u : U, signVal (g' j u) * signVal (F u)| = |∑ u : U, signVal (g j u) * signVal (F u)| := by
