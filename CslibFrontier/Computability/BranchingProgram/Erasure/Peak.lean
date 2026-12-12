@@ -38,6 +38,7 @@ all sufficiently large batches at that same horizon still save states.
 * `trailingOnes.space_eq_four_pow` gives an upper bound on the time to reach full width.
 * `trailingOnes.delayed_savings` gives a logarithmic window between full width and savings.
 * `trailingOnes.card_small_gains` bounds the time spent making small two-step gains.
+* `trailingOnes.card_small_gains_below` scales this estimate to a given width budget.
 * `trailingOnes.space_eq_four_pow_of_long` removes the linear factor in the time bound.
 * `trailingOnes.constant_window` makes the window independent of the cutoff.
 
@@ -66,6 +67,9 @@ Keeping the threshold in the counting argument controls slow progress separately
 Among even layers before saturation, the number at which the next two steps add
 fewer than `2^b` states is at most a constant times
 `(4/3)^k * (2^b / 3^k + b / 2^m)` whenever `9 * m^2 ≤ k`.
+If `256 * 2^b ≤ 3^k`, each selected destination has rounding error at most half
+a copy. Since its count is positive, it needs at most twice its proportional
+share. Up to width `w`, this replaces the factor `4^k` by `2 * w`.
 -/
 
 public section
@@ -530,14 +534,13 @@ private theorem ordered (i j : ℕ) (hij : i < j) :
   rw [jump, Nat.add_sub_of_le (total_mono k (show 2 * i ≤ 2 * i + 2 by omega))]
   exact total_mono k (by omega)
 
-/-- Count even layers before saturation with two-step gain below `2^b`.
-The bound is uniform in the horizon. Taking `m` of order the square root of
-the batch size makes the second term small even across linearly many scales. -/
-theorem card_small_gains {m b : ℕ} (hm : 9 * m ^ 2 ≤ k) (s : Finset ℕ)
+private theorem count_below {m b H : ℕ} (hm : 9 * m ^ 2 ≤ k) (s : Finset ℕ)
     (hs : ∀ i ∈ s, space k (2 * i) < 4 ^ k ∧
-      space k (2 * i + 2) - space k (2 * i) < 2 ^ b) :
+      space k (2 * i + 2) - space k (2 * i) < 2 ^ b)
+    (hcap : ∀ i ∈ s, ∀ y, 3 ^ k * slack k i y ≤ 128 * 4 ^ k * jump k i →
+      4 ^ k * mass k (2 * i + 2) y ≤ H * 2 ^ zeros y) :
     2 ^ m * 3 ^ k * 3 ^ k * s.card ≤
-      3096 * (256 * 2 ^ m * 2 ^ b + 3 ^ k * b) * 4 ^ k := by
+      3096 * (256 * 2 ^ m * 2 ^ b + 3 ^ k * b) * H := by
   by_cases hk : k = 0
   · have he : s = ∅ := eq_empty_of_forall_notMem fun i hi =>
       (hs i hi).1.ne (space_eq_four_pow k (by simp [hk]))
@@ -549,19 +552,56 @@ theorem card_small_gains {m b : ℕ} (hm : 9 * m ^ 2 ≤ k) (s : Finset ℕ)
     exact Nat.mul_le_mul_left 18 (Nat.pow_le_pow_right (by decide) h)
   have bound := card_le_of_gain_bound (k := k)
     (fun i => total k (2 * i)) (jump k) (fun i => mass k (2 * i + 2)) (slack k)
-    (pair_counts k) (pair_slack k) (slack_sum k) (ordered k) ratio
+    (pair_slack k) (slack_sum k) (ordered k) ratio
     (by simp_rw [← weight_pow]; exact weight_sum k)
     (Nat.pos_of_ne_zero hk) b s (by
       intro i hi
       have h := hs i hi
       rw [space_eq, space_eq] at h
       exact ⟨Nat.sub_pos_of_lt (strict k _ h.1), h.2⟩)
+    (fun i hi y h => ⟨(pair_counts k i y).1, hcap i hi y h⟩)
   apply Nat.le_of_mul_le_mul_left _ (show 0 < 18 by decide)
   rw [show 256 * (18 * 2 ^ m) * 2 ^ b + 18 * 3 ^ k * b =
       18 * (256 * 2 ^ m * 2 ^ b + 3 ^ k * b) by
         rw [mul_add]
         congr 1 <;> ac_rfl] at bound
   convert bound using 1 <;> ac_rfl
+
+/-- Count even layers before saturation with two-step gain below `2^b`.
+The bound is uniform in the horizon. Taking `m` of order the square root of
+the batch size makes the second term small even across linearly many scales. -/
+theorem card_small_gains {m b : ℕ} (hm : 9 * m ^ 2 ≤ k) (s : Finset ℕ)
+    (hs : ∀ i ∈ s, space k (2 * i) < 4 ^ k ∧
+      space k (2 * i + 2) - space k (2 * i) < 2 ^ b) :
+    2 ^ m * 3 ^ k * 3 ^ k * s.card ≤
+      3096 * (256 * 2 ^ m * 2 ^ b + 3 ^ k * b) * 4 ^ k := by
+  exact count_below k hm s hs fun i _ y _ => Nat.mul_le_mul_left _ (pair_counts k i y).2
+
+/-- Local bound on slow progress. For a sufficiently small gain threshold,
+count only the even layers starting at width at most `w`. The estimate scales
+with `w`, even when this is a tiny fraction of the final width. -/
+theorem card_small_gains_below {m b w : ℕ} (hm : 9 * m ^ 2 ≤ k) (hb : 256 * 2 ^ b ≤ 3 ^ k)
+    (s : Finset ℕ) (hs : ∀ i ∈ s, space k (2 * i) ≤ w ∧ space k (2 * i) < 4 ^ k ∧
+      space k (2 * i + 2) - space k (2 * i) < 2 ^ b) :
+    2 ^ m * 3 ^ k * 3 ^ k * s.card ≤
+      3096 * (256 * 2 ^ m * 2 ^ b + 3 ^ k * b) * (2 * w) := by
+  refine count_below k hm s (fun i hi => (hs i hi).2) ?_
+  intro i hi y hy
+  obtain ⟨hw, _, hj⟩ := hs i hi
+  rw [space_eq] at hw
+  rw [space_eq, space_eq] at hj
+  have small : 2 * slack k i y ≤ 4 ^ k := by
+    apply Nat.le_of_mul_le_mul_left _ (show 0 < 3 ^ k from Nat.pow_pos (by decide))
+    calc
+      _ = 2 * (3 ^ k * slack k i y) := by ac_rfl
+      _ ≤ 2 * (128 * 4 ^ k * jump k i) := Nat.mul_le_mul_left _ hy
+      _ = 256 * jump k i * 4 ^ k := by rw [show 256 = 2 * 128 by rfl]; ac_rfl
+      _ ≤ _ := Nat.mul_le_mul_right _ ((Nat.mul_le_mul_left 256 hj.le).trans hb)
+  have pos := Nat.le_mul_of_pos_right (4 ^ k) (pair_counts k i y).1
+  rw [pair_slack] at pos ⊢
+  have le := Nat.mul_le_mul_right (2 ^ zeros y) hw
+  rw [mul_assoc 2 w]
+  omega
 
 /-- The first time at full width is within a constant factor of `(4/3)^k`.
 This removes the factor of `k` from `space_eq_four_pow` at the cost of a larger

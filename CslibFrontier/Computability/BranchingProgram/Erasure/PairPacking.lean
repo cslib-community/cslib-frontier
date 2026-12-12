@@ -223,14 +223,14 @@ private theorem code_bound {n d k u v h a c l : ℕ} (hv : v = h * u) (hv' : 0 <
   apply Nat.le_of_mul_le_mul_right _ hv'
   convert Nat.mul_le_mul left right using 1 <;> ring
 
-private theorem count_pair {n d k u v h a : ℕ} (hn : 0 < n) (hd : 0 < d)
+private theorem count_pair {n d k u v h a H : ℕ} (hn : 0 < n) (hd : 0 < d)
     (ha : 0 < a) (hh : 0 < h) (hv : v = h * u) (hv' : 0 < v) (hk : k * u ≤ 18 * v)
     (s : Finset ℕ) (x p q e r : ℕ → ℕ)
-    (hp : ∀ i ∈ s, 0 < p i ∧ p i ≤ u)
+    (hp : ∀ i ∈ s, 0 < p i ∧ d * p i ≤ H * u)
     (he : ∀ i ∈ s, d * p i = x i * u + e i ∧ n * e i ≤ 128 * d * a)
     (hr : ∀ i ∈ s, d * q i = x i * v + r i ∧ n * r i ≤ 128 * d * a)
     (sep : ∀ i ∈ s, ∀ j ∈ s, i < j → q i = q j → r j + a * v ≤ r i) :
-    k * n * n * s.card ≤ (256 * k * a + 18 * n) * (n * v + 128 * d) := by
+    d * (k * n * n * s.card) ≤ H * ((256 * k * a + 18 * n) * (n * v + 128 * d)) := by
   let c := 128 * a * h / n
   let l := 128 * d / (n * v)
   have small {i j : ℕ} (hij : n * i ≤ n * j + 128 * a * h) : i ≤ j + c := by
@@ -249,8 +249,18 @@ private theorem count_pair {n d k u v h a : ℕ} (hn : 0 < n) (hd : 0 < d)
       _ = n * (r i / (a * v) * (a * v)) := by ring
       _ ≤ n * r i := Nat.mul_le_mul_left n (Nat.div_mul_le_self _ _)
       _ ≤ _ := (hr i hi).2
-  exact (Nat.mul_le_mul_left _ (count_codes s p q r (Nat.mul_pos ha hv') hp hc hl sep)).trans
-    (code_bound hv hv' hk (Nat.mul_div_le _ _) (Nat.mul_div_le _ _))
+  have cap (i : ℕ) (hi : i ∈ s) : 0 < p i ∧ p i ≤ H * u / d :=
+    ⟨(hp i hi).1, (Nat.le_div_iff_mul_le hd).mpr (by rw [mul_comm]; exact (hp i hi).2)⟩
+  have codes := count_codes s p q r (Nat.mul_pos ha hv') cap hc hl sep
+  have slots := Nat.div_mul_le_self (H * u) d
+  calc
+    _ ≤ d * (k * n * n * (H * u / d * ((2 * c + 1) * (l + 1)))) :=
+      Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ codes)
+    _ = k * n * n * ((H * u / d * d) * ((2 * c + 1) * (l + 1))) := by ac_rfl
+    _ ≤ k * n * n * (H * u * ((2 * c + 1) * (l + 1))) :=
+      Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ slots)
+    _ = H * (k * n * n * (u * ((2 * c + 1) * (l + 1)))) := by ac_rfl
+    _ ≤ _ := Nat.mul_le_mul_left _ (code_bound hv hv' hk (Nat.mul_div_le _ _) (Nat.mul_div_le _ _))
 
 private def mark (k a u v r s : ℕ) : ℕ :=
   if far k u v = 1 ∧ 3 ^ k * r ≤ 128 * 4 ^ k * a ∧ 3 ^ k * s ≤ 128 * 4 ^ k * a
@@ -287,11 +297,15 @@ variable (w g : ℕ → ℕ) (p r : ℕ → (Fin k → Fin 3) → ℕ)
 
 variable {R : ℕ} (hR : ∀ n : ℕ, k ≤ 9 * n ^ 2 → R ≤ 18 * 2 ^ n)
 
-include hp hr hsep hR in
+variable {H : ℕ}
+
+include hr hsep hR in
 private theorem few_marked {a : ℕ} (ha : 0 < a) (s : Finset ℕ)
-    (hs : ∀ i ∈ s, a ≤ g i) (x y : Dest k) :
-    R * 3 ^ k * 3 ^ k * (∑ i ∈ s, mark k a (zeros x) (zeros y) (r i x) (r i y)) ≤
-      (256 * R * a + 18 * 3 ^ k) * (3 ^ k * 2 ^ zeros y + 128 * 4 ^ k) := by
+    (hs : ∀ i ∈ s, a ≤ g i)
+    (hcap : ∀ i ∈ s, ∀ y, 3 ^ k * r i y ≤ 128 * 4 ^ k * g i →
+      0 < p i y ∧ 4 ^ k * p i y ≤ H * 2 ^ zeros y) (x y : Dest k) :
+    4 ^ k * (R * 3 ^ k * 3 ^ k * (∑ i ∈ s, mark k a (zeros x) (zeros y) (r i x) (r i y))) ≤
+      H * ((256 * R * a + 18 * 3 ^ k) * (3 ^ k * 2 ^ zeros y + 128 * 4 ^ k)) := by
   by_cases hf : far k (zeros x) (zeros y) = 1
   · have h : zeros x ≤ zeros y ∧ k ≤ 9 * (zeros y - zeros x) ^ 2 := by
       simpa [far] using hf
@@ -303,7 +317,9 @@ private theorem few_marked {a : ℕ} (ha : 0 < a) (s : Finset ℕ)
     refine count_pair (by positivity) (by positivity) ha (Nat.two_pow_pos (zeros y - zeros x))
       (Nat.pow_sub_mul_pow 2 h.1).symm (Nat.two_pow_pos _) ratio _ w (fun i => p i x)
       (fun i => p i y) (fun i => r i x) (fun i => r i y)
-      (fun i _ => hp i x) (fun i hi => ⟨hr i x, (mem_filter.mp hi).2.2.1⟩)
+      (fun i hi => hcap i (mem_filter.mp hi).1 x ((mem_filter.mp hi).2.2.1.trans
+        (Nat.mul_le_mul_left _ (hs i (mem_filter.mp hi).1))))
+      (fun i hi => ⟨hr i x, (mem_filter.mp hi).2.2.1⟩)
       (fun i hi => ⟨hr i y, (mem_filter.mp hi).2.2.2⟩) ?_
     intro i hi j _ hij he
     have le := Nat.mul_le_mul_right (2 ^ zeros y)
@@ -316,27 +332,30 @@ private theorem few_marked {a : ℕ} (ha : 0 < a) (s : Finset ℕ)
 
 variable (hw : ∑ y : Fin k → Fin 3, 2 ^ zeros y = 4 ^ k) (hk : 0 < k)
 
-include hp hr hsum hsep hw hk
+include hr hsum hsep hw hk
 
 include hR in
 private theorem bound_scale {a : ℕ} (ha : 0 < a) (s : Finset ℕ)
-    (hs : ∀ i ∈ s, a ≤ g i ∧ g i < 2 * a) :
-    R * 3 ^ k * 3 ^ k * s.card ≤ 3096 * (256 * R * a + 18 * 3 ^ k) * 4 ^ k := by
+    (hs : ∀ i ∈ s, a ≤ g i ∧ g i < 2 * a)
+    (hcap : ∀ i ∈ s, ∀ y, 3 ^ k * r i y ≤ 128 * 4 ^ k * g i →
+      0 < p i y ∧ 4 ^ k * p i y ≤ H * 2 ^ zeros y) :
+    R * 3 ^ k * 3 ^ k * s.card ≤ 3096 * (256 * R * a + 18 * 3 ^ k) * H := by
   have lo := sum_le_sum (s := s) fun i hi => many_marked hk ha (r i) (by
     rw [hsum]
     exact (Nat.mul_le_mul_left _ (hs i hi).2.le).trans_eq (by ring))
   rw [sum_const, smul_eq_mul, ← mul_sum, sum_comm] at lo
   have hi := sum_le_sum (s := univ) fun x => fun _ =>
     sum_le_sum (s := univ) fun y => fun _ =>
-      few_marked w g p r hp hr hsep hR ha s (fun i hi => (hs i hi).1) x y
+      few_marked w g p r hr hsep hR ha s (fun i hi => (hs i hi).1) hcap x y
   simp only [← mul_sum, sum_add_distrib, hw, sum_const, card_univ, smul_eq_mul] at hi
   simp only [Dest, Fintype.card_fun, Fintype.card_fin] at hi
-  let c := R * 3 ^ k * 3 ^ k
+  let c := 4 ^ k * (R * 3 ^ k * 3 ^ k)
+  simp_rw [← mul_assoc (4 ^ k) (R * 3 ^ k * 3 ^ k)] at hi
   have rearr : ∀ x : Dest k,
       (∑ i ∈ s, ∑ y, mark k a (zeros x) (zeros y) (r i x) (r i y)) =
       ∑ y, ∑ i ∈ s, mark k a (zeros x) (zeros y) (r i x) (r i y) := fun _ => sum_comm
   simp_rw [rearr] at lo
-  apply Nat.le_of_mul_le_mul_right _ (show 0 < 3 ^ k * 3 ^ k by positivity)
+  apply Nat.le_of_mul_le_mul_right _ (show 0 < 4 ^ k * (3 ^ k * 3 ^ k) by positivity)
   calc
     _ = c * (s.card * (3 ^ k * 3 ^ k)) := by unfold c; ring
     _ ≤ _ := Nat.mul_le_mul_left c lo
@@ -348,10 +367,13 @@ include hR in
 /-- Count disjoint positive increases below `2^b`. The parameter `R/18` is a lower
 bound on the ratio of weights when the squared difference of zero counts is at
 least `k/9`. Choosing `R = 18 * 2^m` for `9 * m^2 ≤ k` keeps the accumulated
-cost of the `b` scales small even when the gains are tiny. -/
+cost of the `b` scales small even when the gains are tiny. The cap `H` only needs
+to control copy counts at destinations whose slack is at most 128 times the mean. -/
 theorem card_le_of_gain_bound (b : ℕ) (s : Finset ℕ)
-    (hs : ∀ i ∈ s, 0 < g i ∧ g i < 2 ^ b) :
-    R * 3 ^ k * 3 ^ k * s.card ≤ 3096 * (256 * R * 2 ^ b + 18 * 3 ^ k * b) * 4 ^ k := by
+    (hs : ∀ i ∈ s, 0 < g i ∧ g i < 2 ^ b)
+    (hcap : ∀ i ∈ s, ∀ y, 3 ^ k * r i y ≤ 128 * 4 ^ k * g i →
+      0 < p i y ∧ 4 ^ k * p i y ≤ H * 2 ^ zeros y) :
+    R * 3 ^ k * 3 ^ k * s.card ≤ 3096 * (256 * R * 2 ^ b + 18 * 3 ^ k * b) * H := by
   induction b generalizing s with
   | zero =>
     have he : s = ∅ := eq_empty_of_forall_notMem fun i hi =>
@@ -360,15 +382,17 @@ theorem card_le_of_gain_bound (b : ℕ) (s : Finset ℕ)
   | succ b ih =>
     let test := fun i => g i < 2 ^ b
     rw [← card_filter_add_card_filter_not (s := s) test, mul_add]
-    have lo := ih (s.filter test) fun i hi =>
-      ⟨(hs i (mem_filter.mp hi).1).1, (mem_filter.mp hi).2⟩
-    have hi := bound_scale w g p r hp hr hsum hsep hR hw hk (Nat.two_pow_pos b)
-      (s.filter fun i => ¬test i) fun i hi => by
+    have lo := ih (s.filter test)
+      (fun i hi => ⟨(hs i (mem_filter.mp hi).1).1, (mem_filter.mp hi).2⟩)
+      (fun i hi => hcap i (mem_filter.mp hi).1)
+    have hi := bound_scale w g p r hr hsum hsep hR hw hk (Nat.two_pow_pos b)
+      (s.filter fun i => ¬test i) (fun i hi => by
         obtain ⟨hi, ht⟩ := mem_filter.mp hi
         rw [← pow_succ']
-        exact ⟨not_lt.mp ht, (hs i hi).2⟩
+        exact ⟨not_lt.mp ht, (hs i hi).2⟩) (fun i hi => hcap i (mem_filter.mp hi).1)
     exact (Nat.add_le_add lo hi).trans_eq (by rw [pow_succ 2 b]; ring)
 
+include hp in
 /-- Bound the number of disjoint increases in total width. Each increase `g i`
 starts at `w i`. Counts `p i` are bounded by the two-letter history counts and
 overshoot the ideal proportional allocation by `r i / 4^k` in each coordinate.
@@ -399,8 +423,9 @@ theorem card_le_of_history_bounds (s : Finset ℕ)
   have ratio (n : ℕ) (hn : k ≤ 9 * n ^ 2) : k ≤ 18 * 2 ^ n := by
     have := sq_le_pow n
     omega
-  have bound := card_le_of_gain_bound w g p r hp hr hsum hsep ratio hw hk b s fun i hi =>
-    ⟨(hs i hi).1, (hs i hi).2.trans_lt ht⟩
+  have bound := card_le_of_gain_bound w g p r hr hsum hsep ratio hw hk b s
+    (fun i hi => ⟨(hs i hi).1, (hs i hi).2.trans_lt ht⟩)
+    (fun i _ y _ => ⟨(hp i y).1, Nat.mul_le_mul_left (4 ^ k) (hp i y).2⟩)
   apply Nat.le_of_mul_le_mul_left _ (show 0 < k * 3 ^ k by positivity)
   have l := Nat.mul_le_mul_right (k * 4 ^ k) hb'
   have u := Nat.mul_le_mul_right (3 ^ k * 4 ^ k) hb
