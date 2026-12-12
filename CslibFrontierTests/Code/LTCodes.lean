@@ -43,7 +43,7 @@ private def ltWitnessGraphK3Bad : Fin 2 → Finset (Fin 3)
   | 0 => {0, 1}
   | 1 => {1, 2}
 
--- 3-symbol peeling recovery and encoding injectivity verified on `![1, 0, 1]` over `ZMod 2`,
+-- 3-symbol peeling recovery and encoding injectivity verified on `x = ![1, 0, 1]` over `ZMod 2`,
 -- paired with a 2-symbol stopping-set failure example (`¬ ltPeelComplete` and
 -- `IsStoppingSet Finset.univ`) and a non-stopping subset witness (`¬ IsStoppingSet ... {0, 2}`).
 private example :

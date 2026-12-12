@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Table
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
-import CslibFrontier.Computability.PolyTime.CSP.Gadget.Size
+import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Size
 
 /-!
 # Literal occurrence positions in fixed-gadget replacement

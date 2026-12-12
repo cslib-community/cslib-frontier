@@ -671,7 +671,7 @@ private theorem not_selfTarget_oneQuery_succWithin_zeroMat {d k n q : ℕ} [NeZe
         (fun (_ Q : ℕ) adv => ∀ A s, (adv A s).IsQueryBounded Q) (fun _ _ => ε) := by
   intro h
   classical
-  let pt0 : Point d n q := ([], 0)
+  let pt0 : Point d n q := ⟨[], 0⟩
   let y : C → Fin (k + 1) → Fin n → ℤ := fun c i j =>
     if i = Fin.last k then (encode c j).valMinAbs else 0
   let adv : Adversary d k n q C Coins := fun _ _ => do
@@ -694,8 +694,8 @@ private theorem not_selfTarget_oneQuery_succWithin_zeroMat {d k n q : ℕ} [NeZe
       (PMF.uniformOfFintype C).bind fun c => PMF.pure (c, [(pt0, c)]) :=
     Protocols.ROMSignature.run_oracle_of_lookup_eq_none rfl
   have hconst (c : C) :
-      (Protocols.ROMSignature.oracle C ([], product (0 : Matrix (Fin d) (Fin (k + 1))
-        (Fin n → ZMod q)) (y c)) [(pt0, c)]).bind
+      (Protocols.ROMSignature.oracle C ⟨[], product (0 : Matrix (Fin d) (Fin (k + 1))
+        (Fin n → ZMod q)) (y c)⟩ [(pt0, c)]).bind
           (fun r => PMF.pure (accepts (some ∘ encode) radius (y c) r.1)) = PMF.pure true := by
     rw [hzero_prod]
     have hrun_some : Protocols.ROMSignature.oracle C pt0 [(pt0, c)] =
@@ -709,8 +709,8 @@ private theorem not_selfTarget_oneQuery_succWithin_zeroMat {d k n q : ℕ} [NeZe
       OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_pure,
       StateT.run_bind, StateT.run_pure, PMF.bind_bind, PMF.pure_bind]
     change (coins.bind fun _ => (Protocols.ROMSignature.oracle C pt0 []).bind fun p =>
-      (Protocols.ROMSignature.oracle C ([], product (0 : Matrix (Fin d) (Fin (k + 1))
-        (Fin n → ZMod q)) (y p.1)) p.2).bind
+      (Protocols.ROMSignature.oracle C ⟨[], product (0 : Matrix (Fin d) (Fin (k + 1))
+        (Fin n → ZMod q)) (y p.1)⟩ p.2).bind
         fun r => PMF.pure (accepts (some ∘ encode) radius (y p.1) r.1)) = PMF.pure true
     rw [hfresh]
     simp only [PMF.bind_bind, PMF.pure_bind, hconst, PMF.bind_const]
@@ -728,6 +728,15 @@ example : ¬ Game.SuccWithin
     (fun (_ Q : ℕ) adv => ∀ A s, (adv A s).IsQueryBounded Q) (fun _ _ => (1 / 2 : ℝ≥0)) :=
   not_selfTarget_oneQuery_succWithin_zeroMat toyChallengeEncode 2
     (by decide) (PMF.pure ()) (by norm_num)
+
+/-- Computable `DecidableEq` on `ModuleSIS.SelfTarget.Point` across strict `module` boundaries:
+identifies equal points and distinguishes points differing in `msg` or `product`. -/
+example :
+    let p : ModuleSIS.SelfTarget.Point 1 1 2 := { msg := [true], product := fun _ _ => 0 }
+    (p = ⟨[true], 0⟩) ∧
+      (p ≠ { p with msg := [false] }) ∧
+      (p ≠ { p with product := fun _ _ => 1 }) := by
+  decide
 
 end CslibFrontierTests.Crypto.ConcreteSIS
 

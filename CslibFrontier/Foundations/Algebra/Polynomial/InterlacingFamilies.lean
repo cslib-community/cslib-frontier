@@ -772,7 +772,8 @@ private theorem isRealRooted_and_interlaces_of_sign_alternation {P q : Polynomia
           _ = -(P.eval (pts j.castSucc) * P.eval (pts j.succ)) := by rw [hsq, one_mul]
       rw [hsimp] at hmul
       linarith
-    exact Polynomial.exists_root_Ioo_of_mul_neg (hpts_strict Fin.castSucc_lt_succ) hprod_neg
+    exact Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg
+      (hpts_strict Fin.castSucc_lt_succ) hprod_neg
   choose ξ hξ_mem hξ_zero using hex_root
   have hξ_strict : StrictMono ξ := fun i j hij =>
     (hξ_mem i).right.trans

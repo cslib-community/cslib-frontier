@@ -8,13 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Order.Floor.Semiring
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Algebra.Order.Archimedean.Real.Basic
 
 /-!
 # Explicit parameters for the dangerous-values argument

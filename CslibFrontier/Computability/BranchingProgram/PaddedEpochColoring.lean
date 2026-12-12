@@ -43,7 +43,7 @@ and extracts the exact base `2^{-d_max}`.
 ## Main results
 
 * `Cslib.BranchingPrograms.exists_padded_twoColoring_min_ge`: original padded-product hypergraph
-  two-coloring lemma establishing
+  two-coloring lemma for a nonempty vertex set, establishing
   `⌈|DisjPairs(V)| / (2 * |V| * 2 ^ d_max)⌉ ≤ min |A_U| |B_U|` with `Disjoint A_U B_U`.
 * `Cslib.BranchingPrograms.exists_balanced_disjoint_sets_of_bounded_freq_two_pow` and
   `Cslib.BranchingPrograms.NBP.exists_balancedRectangle_cover_of_isReadK_two_pow`: original
@@ -335,14 +335,14 @@ private theorem exists_padded_twoColoring_mul_le {ι : Type*} {L d_max : ℕ}
     le_min (le_trans (min_le_left _ _) hA_le) (le_trans (min_le_right _ _) hB_le)
   exact ⟨U, hAB_disj U, hM_bound.trans (Nat.mul_le_mul_left _ hmin_le)⟩
 
-/-- **Padded-product hypergraph two-coloring lemma** (original): given a finite vertex set `V`
-whose epoch sets `E i ⊆ Fin L` satisfy `1 ≤ #(E i) ≤ d_max` for all `i ∈ V`, there exists a
+/-- **Padded-product hypergraph two-coloring lemma** (original): given a nonempty finite vertex
+set `V` whose epoch sets `E i ⊆ Fin L` satisfy `1 ≤ #(E i) ≤ d_max` for all `i ∈ V`, there exists a
 two-coloring `U : Finset (Fin L)` whose monochromatic classes `A = {i ∈ V | E i ⊆ U}` and
 `B = {i ∈ V | Disjoint (E i) U}` are disjoint and satisfy
 `⌈#(DisjPairs(V)) / (2 * #V * 2 ^ d_max)⌉ ≤ min #A #B`
 (written in exact `ℕ` ceiling division `(a + d - 1) / d`). -/
 theorem exists_padded_twoColoring_min_ge {ι : Type*} {L d_max : ℕ}
-    (V : Finset ι) (E : ι → Finset (Fin L))
+    (V : Finset ι) (E : ι → Finset (Fin L)) (hV : V.Nonempty)
     (hpos : ∀ i ∈ V, 1 ≤ (E i).card) (hle : ∀ i ∈ V, (E i).card ≤ d_max) :
     ∃ U : Finset (Fin L),
       let A := V.filter fun i => E i ⊆ U
@@ -354,22 +354,10 @@ theorem exists_padded_twoColoring_min_ge {ι : Type*} {L d_max : ℕ}
   obtain ⟨U, hdisj, hmul⟩ := exists_padded_twoColoring_mul_le V E hpos hle
   refine ⟨U, hdisj, ?_⟩
   set D : ℕ := 2 * V.card * 2 ^ d_max
-  by_cases hD0 : D = 0
-  · simp [hD0]
-  · have hDpos : 0 < D := Nat.pos_of_ne_zero hD0
-    have hlt : ((V ×ˢ V).filter fun p => Disjoint (E p.1) (E p.2)).card + D - 1 <
-        D * (min (V.filter fun i => E i ⊆ U).card
-          (V.filter fun i => Disjoint (E i) U).card + 1) := by
-      have hmul' : D * (min (V.filter fun i => E i ⊆ U).card
-            (V.filter fun i => Disjoint (E i) U).card + 1) =
-          D * min (V.filter fun i => E i ⊆ U).card
-            (V.filter fun i => Disjoint (E i) U).card + D := by ring
-      omega
-    have hdiv_lt :
-        (((V ×ˢ V).filter fun p => Disjoint (E p.1) (E p.2)).card + D - 1) / D <
-          min (V.filter fun i => E i ⊆ U).card (V.filter fun i => Disjoint (E i) U).card + 1 :=
-      (Nat.div_lt_iff_lt_mul hDpos).mpr (by rw [mul_comm]; exact hlt)
-    omega
+  have hDpos : 0 < D :=
+    Nat.mul_pos (Nat.mul_pos (by decide) hV.card_pos) (pow_pos (by decide) _)
+  rw [Nat.div_le_iff_le_mul_add_pred hDpos, Nat.add_sub_assoc (Nat.succ_le_of_lt hDpos)]
+  exact Nat.add_le_add_right hmul _
 
 /-! ### Section 2: Base-optimal `4 ^ k → 2 ^ k` syntactic read-`k` rectangle cover and `K_L^{(k)}`
 optimality -/
@@ -1443,93 +1431,14 @@ end BranchingProgram
 
 /-! ### Section 4: Sharpened Cauchy quadratic-form time–space lower bounds -/
 
-/-- Shared reduction from a binomial-pair balanced-rectangle bound on
-`W = {x | quadFormZMod (cauchyMatrix p m) x = true}` to
-`p ^ (s' - 1) ≤ 8 * C(m, s') * C(m - s', s') * (P.size ^ (L + 1) * 2 ^ L)`. -/
-private theorem cauchyQuadForm_lower_bound_of_balancedRectangle {p m s' L : ℕ} [Fact p.Prime]
-    (hp_odd : p ≠ 2) (hmp : 2 * m ≤ p) (hm8 : 8 ≤ m)
-    (P : BranchingProgram (Fin m) (ZMod p))
-    (hP : ∀ x, P.eval x = quadFormZMod (cauchyMatrix p m) x)
-    (hrect : ∃ R : BalancedRectangle m (ZMod p) s',
-      R.toSet ⊆ {x | P.eval x = true} ∧
-      (univ.filter fun x : Fin m → ZMod p => quadFormZMod (cauchyMatrix p m) x = true).card ≤
-        R.toSet.ncard * (m.choose s' * (m - s').choose s') * (P.size ^ (L + 1) * 2 ^ L)) :
-    p ^ (s' - 1) ≤
-      8 * (m.choose s' * (m - s').choose s') * (P.size ^ (L + 1) * 2 ^ L) := by
-  classical
-  by_cases hs'0 : s' = 0
-  · simp only [hs'0, Nat.zero_sub, pow_zero, Nat.choose_zero_right, mul_one]
-    have hpos : 0 < P.size := Nat.pos_of_ne_zero fun h0 => by
-      have := P.start.isLt; omega
-    have h1 : 1 ≤ P.size ^ (L + 1) * 2 ^ L :=
-      Nat.mul_pos (Nat.one_le_pow _ _ hpos) (Nat.one_le_pow _ _ (by omega))
-    omega
-  · have hs'_pos : 1 ≤ s' := Nat.pos_of_ne_zero hs'0
-    let A4 : Finset (Fin m) :=
-      (univ : Finset (Fin 4)).map
-        ⟨fun i => ⟨i.val, by omega⟩, fun _ _ h => Fin.ext (by simpa using congrArg Fin.val h)⟩
-    let B4 : Finset (Fin m) :=
-      (univ : Finset (Fin 4)).map
-        ⟨fun i => ⟨i.val + 4, by omega⟩, fun _ _ h => Fin.ext (by
-          have hv := congrArg Fin.val h; dsimp only at hv; omega)⟩
-    have hA4 : A4.card = 4 := by simp [A4]
-    have hB4 : B4.card = 4 := by simp [B4]
-    have hAB4 : Disjoint A4 B4 := disjoint_left.mpr fun x hxA hxB => by
-      rcases mem_map.mp hxA with ⟨a, _, rfl⟩
-      rcases mem_map.mp hxB with ⟨b, _, hEq⟩
-      have hv : b.val + 4 = a.val := congrArg Fin.val hEq
-      omega
-    have hrank4 : 4 ≤ (cauchyMatrix p m + (cauchyMatrix p m)ᵀ).blockRank
-        (↑A4 : Set (Fin m)) (↑B4 : Set (Fin m)) := by
-      rw [cauchyMatrix_blockRank_eq hp_odd hmp A4 B4 hA4 hB4]
-    have hW_ge : p ^ (m - 1) ≤
-        2 * (univ.filter fun x : Fin m → ZMod p => quadFormZMod (cauchyMatrix p m) x = true).card :=
-      card_quadFormZMod_true_ge (by omega) (cauchyMatrix p m) A4 B4 hAB4 hrank4
-    obtain ⟨R, hRsub, hRcard⟩ := hrect
-    have hRsub_q : R.toSet ⊆ {x | quadFormZMod (cauchyMatrix p m) x = true} := fun x hx => by
-      change quadFormZMod (cauchyMatrix p m) x = true
-      rw [← hP x]
-      exact hRsub hx
-    obtain ⟨A', hA'sub, hA'card⟩ := exists_subset_card_eq R.card_left
-    obtain ⟨B', hB'sub, hB'card⟩ := exists_subset_card_eq R.card_right
-    have hR_rank : s' ≤ (cauchyMatrix p m + (cauchyMatrix p m)ᵀ).blockRank
-        (↑R.left : Set (Fin m)) (↑R.right : Set (Fin m)) := by
-      have hmono := Matrix.blockRank_mono (cauchyMatrix p m + (cauchyMatrix p m)ᵀ)
-        (Finset.coe_subset.mpr hA'sub) (Finset.coe_subset.mpr hB'sub)
-      rwa [cauchyMatrix_blockRank_eq hp_odd hmp A' B' hA'card hB'card] at hmono
-    have hR_le : R.toSet.ncard * p ^ s' ≤ 4 * p ^ m :=
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Fact.out : p.Prime).one_le hR_rank)).trans
-        (R.card_mul_pow_blockRank_le_of_subset_quadFormZMod (cauchyMatrix p m) hRsub_q)
-    have hpm : p ^ (m - 1) * p ^ s' = p ^ m * p ^ (s' - 1) := by
-      rw [← pow_add, ← pow_add]; congr 1; omega
-    have hineq :
-        p ^ m * p ^ (s' - 1) ≤
-          p ^ m * (8 * (m.choose s' * (m - s').choose s') * (P.size ^ (L + 1) * 2 ^ L)) := by
-      calc p ^ m * p ^ (s' - 1)
-          = p ^ (m - 1) * p ^ s' := hpm.symm
-        _ ≤ (2 * (univ.filter fun x : Fin m → ZMod p =>
-              quadFormZMod (cauchyMatrix p m) x = true).card) * p ^ s' :=
-            Nat.mul_le_mul_right _ hW_ge
-        _ ≤ 2 * (R.toSet.ncard * (m.choose s' * (m - s').choose s') *
-              (P.size ^ (L + 1) * 2 ^ L)) * p ^ s' :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hRcard)
-        _ = 2 * (R.toSet.ncard * p ^ s') * (m.choose s' * (m - s').choose s') *
-              (P.size ^ (L + 1) * 2 ^ L) := by ring
-        _ ≤ 2 * (4 * p ^ m) * (m.choose s' * (m - s').choose s') *
-              (P.size ^ (L + 1) * 2 ^ L) :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hR_le))
-        _ = p ^ m * (8 * (m.choose s' * (m - s').choose s') * (P.size ^ (L + 1) * 2 ^ L)) := by
-            ring
-    exact Nat.le_of_mul_le_mul_left hineq (pow_pos (Fact.out : p.Prime).pos m)
-
 /-- **Quadratic-epoch (`256 ^ k → 4 ^ k`) Cauchy quadratic-form time–space lower bound** (original
-upgrade of `cauchyQuadForm_timeSpace_lower_bound`): for any odd prime `p` with `2 * m ≤ p`,
-`1 ≤ k`, `64 * k ≤ m`, and `s' = m / (10 * 4 ^ k)`, every unrestricted deterministic `p`-way
-branching program computing `quadFormZMod (cauchyMatrix p m)` in time `T ≤ k * m` satisfies
+upgrade of `cauchyQuadForm_timeSpace_lower_bound`): for any prime `p` with `2 * m ≤ p`,
+`64 * k ≤ m`, `10 * 4 ^ k ≤ m`, and `s' = m / (10 * 4 ^ k) ≥ 1`, every unrestricted deterministic
+`p`-way branching program computing `quadFormZMod (cauchyMatrix p m)` in time `T ≤ k * m` satisfies
 `p ^ (s' - 1) ≤`
 `8 * (m.choose s' * (m - s').choose s') * (P.size ^ (32 * k ^ 2 + 1) * 2 ^ (32 * k ^ 2))`. -/
 theorem cauchyQuadForm_timeSpace_lower_bound_four_pow {p m T k : ℕ} [Fact p.Prime]
-    (hp_odd : p ≠ 2) (hmp : 2 * m ≤ p) (hk : 1 ≤ k) (hm : 64 * k ≤ m)
+    (hmp : 2 * m ≤ p) (hm_k : 64 * k ≤ m) (hm_s : 10 * 4 ^ k ≤ m)
     (P : BranchingProgram (Fin m) (ZMod p)) (hrun : P.RunsInTime T) (hT : T ≤ k * m)
     (hP : ∀ x, P.eval x = quadFormZMod (cauchyMatrix p m) x) :
     let s' := m / (10 * 4 ^ k)
@@ -1538,20 +1447,33 @@ theorem cauchyQuadForm_timeSpace_lower_bound_four_pow {p m T k : ℕ} [Fact p.Pr
         (P.size ^ (32 * k ^ 2 + 1) * 2 ^ (32 * k ^ 2)) := by
   classical
   dsimp only
-  let W : Finset (Fin m → ZMod p) := univ.filter fun x => quadFormZMod (cauchyMatrix p m) x = true
-  have hW_acc : ∀ x ∈ W, P.eval x = true := fun x hx => by
-    rw [hP x]; exact (mem_filter.mp hx).2
-  exact cauchyQuadForm_lower_bound_of_balancedRectangle hp_odd hmp (by omega) P hP
-    (P.exists_balancedRectangle_of_runsInTime_four_pow hrun hT hk hm W hW_acc)
+  have hm8 : 8 ≤ m := by
+    have : 1 ≤ 4 ^ k := Nat.one_le_pow k 4 (by decide)
+    omega
+  by_cases hk0 : k = 0
+  · subst hk0
+    exact absurd (fun x => (hrun x).trans (by omega : T ≤ 0))
+      (cauchyQuadForm_not_runsInTime_zero (by omega) P hP)
+  have hk : 1 ≤ k := Nat.pos_of_ne_zero hk0
+  have hs'_pos : 1 ≤ m / (10 * 4 ^ k) :=
+    Nat.div_pos hm_s (Nat.mul_pos (by decide) (Nat.pow_pos (by decide)))
+  obtain ⟨R, hRsub, hRcard⟩ :=
+    P.exists_balancedRectangle_of_runsInTime_four_pow hrun hT hk hm_k
+      (univ.filter fun x => quadFormZMod (cauchyMatrix p m) x = true)
+      (fun x hx => (hP x).trans (mem_filter.mp hx).2)
+  have hbd := cauchyQuadForm_pow_le_of_balancedRectangle (a := 1) hmp hm8 hs'_pos R
+    (fun x hx => (hP x).symm.trans (hRsub hx))
+    (by simpa only [one_mul, mul_assoc] using hRcard)
+  simpa only [mul_one, mul_assoc] using hbd
 
 /-- **Per-`k` base-optimal (`256 ^ k → 2 ^ k`) space lower bound for explicit Cauchy quadratic
-forms** (original): under the `k`-independent alphabet bound `4 * m ^ 4 ≤ p`, `1 ≤ k`,
+forms** (original): under the `k`-independent alphabet bound `4 * m ^ 4 ≤ p`,
 `8 * k * (k + 3) ^ 2 ≤ m`, and `10 * (k + 3) * 2 ^ k ≤ m`, every unrestricted `p`-way branching
 program computing `quadFormZMod (cauchyMatrix p m)` in time `T ≤ k * m` and size `P.size ≤ 2 ^ S`
 satisfies
 `m / (5 * (k + 3) * 2 ^ k) ≤ (8 * k ^ 2 * (k + 3) ^ 2 + 1) * S + 8 * k ^ 2 * (k + 3) ^ 2 + 3`. -/
 theorem cauchyQuadForm_timeSpace_space_lower_bound_two_pow {p m T k S : ℕ} [Fact p.Prime]
-    (hp_odd : p ≠ 2) (hmp : 4 * m ^ 4 ≤ p) (hk : 1 ≤ k)
+    (hmp : 4 * m ^ 4 ≤ p)
     (hm_k : 8 * k * (k + 3) ^ 2 ≤ m) (hm_s : 10 * (k + 3) * 2 ^ k ≤ m)
     (P : BranchingProgram (Fin m) (ZMod p)) (hrun : P.RunsInTime T) (hT : T ≤ k * m)
     (hS : P.size ≤ 2 ^ S)
@@ -1560,11 +1482,18 @@ theorem cauchyQuadForm_timeSpace_space_lower_bound_two_pow {p m T k S : ℕ} [Fa
     m / (5 * (k + 3) * 2 ^ k) ≤ (L + 1) * S + L + 3 := by
   classical
   dsimp only
+  have hm8 : 8 ≤ m := by
+    have h1 : 10 * 3 * 1 ≤ 10 * (k + 3) * 2 ^ k :=
+      Nat.mul_le_mul (Nat.mul_le_mul_left 10 (by omega)) (Nat.one_le_pow k 2 (by decide))
+    omega
+  by_cases hk0 : k = 0
+  · subst hk0
+    exact absurd (fun x => (hrun x).trans (by omega : T ≤ 0))
+      (cauchyQuadForm_not_runsInTime_zero (by omega) P hP)
+  have hk : 1 ≤ k := Nat.pos_of_ne_zero hk0
   set L : ℕ := 8 * k ^ 2 * (k + 3) ^ 2
   set s' : ℕ := m / (5 * (k + 3) * 2 ^ k)
-  have h2k_ge : 2 ≤ 2 ^ k := by
-    have := Nat.pow_le_pow_right (by omega : 1 ≤ 2) hk
-    simpa using this
+  have h2k_ge : 2 ≤ 2 ^ k := by simpa using Nat.pow_le_pow_right (by omega : 1 ≤ 2) hk
   have hs'_ge2 : 2 ≤ s' :=
     (Nat.le_div_iff_mul_le
       (Nat.mul_pos (Nat.mul_pos (by decide) (by omega)) (Nat.pow_pos (by decide)))).mpr
@@ -1574,21 +1503,20 @@ theorem cauchyQuadForm_timeSpace_space_lower_bound_two_pow {p m T k S : ℕ} [Fa
       Nat.mul_le_mul (Nat.mul_le_mul_left 5 (by omega : 4 ≤ k + 3)) h2k_ge
     have : s' ≤ m / 40 := Nat.div_le_div_left hden (by omega)
     omega
-  have hm8 : 8 ≤ m := by
-    have h1 : 8 ≤ 8 * k * (k + 3) ^ 2 := by
-      have : 1 ≤ k * (k + 3) ^ 2 := Nat.mul_pos hk (Nat.pow_pos (by omega))
-      calc 8 = 8 * 1 := by ring
-        _ ≤ 8 * (k * (k + 3) ^ 2) := Nat.mul_le_mul_left 8 this
-        _ = 8 * k * (k + 3) ^ 2 := by ring
-    exact h1.trans hm_k
   have hmp2 : 2 * m ≤ p := by
     have hm4 : m ≤ m ^ 4 := le_self_pow₀ (by omega) (by omega : 4 ≠ 0)
     omega
-  let W : Finset (Fin m → ZMod p) := univ.filter fun x => quadFormZMod (cauchyMatrix p m) x = true
-  have hW_acc : ∀ x ∈ W, P.eval x = true := fun x hx => by
-    rw [hP x]; exact (mem_filter.mp hx).2
-  have hmain := cauchyQuadForm_lower_bound_of_balancedRectangle hp_odd hmp2 hm8 P hP
-    (P.exists_balancedRectangle_of_runsInTime_two_pow hrun hT hk hm_k W hW_acc)
+  obtain ⟨R, hRsub, hRcard⟩ :=
+    P.exists_balancedRectangle_of_runsInTime_two_pow hrun hT hk hm_k
+      (univ.filter fun x => quadFormZMod (cauchyMatrix p m) x = true)
+      (fun x hx => (hP x).trans (mem_filter.mp hx).2)
+  have hmain : p ^ (s' - 1) ≤
+      8 * (m.choose s' * (m - s').choose s') * (P.size ^ (L + 1) * 2 ^ L) := by
+    have hbd := cauchyQuadForm_pow_le_of_balancedRectangle (a := 1)
+      (b := (m.choose s' * (m - s').choose s') * (P.size ^ (L + 1) * 2 ^ L))
+      hmp2 hm8 (by omega : 1 ≤ s') R (fun x hx => (hP x).symm.trans (hRsub hx))
+      ((Nat.one_mul _).symm ▸ hRcard.trans_eq (Nat.mul_assoc _ _ _))
+    exact (Nat.mul_one _ ▸ hbd).trans_eq (Nat.mul_assoc _ _ _).symm
   set B : ℕ := m.choose s' * (m - s').choose s'
   have hB_pos : 0 < B :=
     Nat.mul_pos (Nat.choose_pos (by omega)) (Nat.choose_pos (by omega))
@@ -1631,13 +1559,13 @@ theorem cauchyQuadForm_timeSpace_space_lower_bound_two_pow {p m T k S : ℕ} [Fa
   exact (Nat.pow_le_pow_iff_right (by omega : 1 < 2)).mp h2pow
 
 /-- **Fixed-problem sharp logarithmic time–space tradeoff (`1 / 11 → 1 - o(1)` slope)** (original
-upgrade of `cauchyQuadForm_timeSpace_log_lower_bound`): for any odd prime `p` with `4 * m ^ 4 ≤ p`,
+upgrade of `cauchyQuadForm_timeSpace_log_lower_bound`): for any prime `p` with `4 * m ^ 4 ≤ p`,
 every unrestricted non-oblivious deterministic `p`-way branching program computing the fixed
 (`k`-independent) explicit Cauchy quadratic form `quadFormZMod (cauchyMatrix p m)` in time `T` and
 size `P.size ≤ 2 ^ S` satisfies
 `m * Nat.log 2 (m / (S + 1)) ≤ T + m * (5 * Nat.log 2 (T / m + 4) + 12)`. -/
 theorem cauchyQuadForm_timeSpace_sharp_log_lower_bound {p m T S : ℕ} [Fact p.Prime]
-    (hp_odd : p ≠ 2) (hmp : 4 * m ^ 4 ≤ p)
+    (hmp : 4 * m ^ 4 ≤ p)
     (P : BranchingProgram (Fin m) (ZMod p)) (hrun : P.RunsInTime T)
     (hS : P.size ≤ 2 ^ S)
     (hP : ∀ x, P.eval x = quadFormZMod (cauchyMatrix p m) x) :
@@ -1664,7 +1592,7 @@ theorem cauchyQuadForm_timeSpace_sharp_log_lower_bound {p m T S : ℕ} [Fact p.P
   have hq : m / (S + 1) ≤ 2 ^ (k + 5 * Nat.log 2 (k + 3) + 11) := by
     by_cases hregime : 8 * k * (k + 3) ^ 2 ≤ m ∧ 10 * (k + 3) * 2 ^ k ≤ m
     · set L : ℕ := 8 * k ^ 2 * (k + 3) ^ 2
-      have hsp := cauchyQuadForm_timeSpace_space_lower_bound_two_pow hp_odd hmp hk
+      have hsp := cauchyQuadForm_timeSpace_space_lower_bound_two_pow hmp
         hregime.1 hregime.2 P hrun hT hS hP
       dsimp only at hsp
       have hdiv_le : m ≤ 5 * (k + 3) * 2 ^ k * ((L + 1) * S + L + 4) := by
