@@ -189,6 +189,7 @@ import CslibFrontierResults.Entries.PaturiSymmetricApproxDegree
 import CslibFrontierResults.Entries.SequentialShattering
 import CslibFrontierResults.Entries.Nepomnjascii
 import CslibFrontierResults.Entries.OracleQMAAdvice
+import CslibFrontierResults.Entries.ExtendedFormulationFacet
 import CslibFrontierResults.Entries.AsymmetricCommunication
 import CslibFrontierResults.Entries.HalfBlockPRPCCA
 import CslibFrontierResults.Entries.NoncommutativeDeterminant
