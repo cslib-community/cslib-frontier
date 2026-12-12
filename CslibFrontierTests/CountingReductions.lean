@@ -304,11 +304,7 @@ example :
       ⟨fun v => decide (v.val = 0 ∨ v.val = 2), by decide⟩
     let S₁ : {S : Finset {v : ℕ // v ∈ path3.vertices} //
         path3.induced.IsIndepSet (S : Set {v : ℕ // v ∈ path3.vertices})} :=
-      ⟨{⟨1, by decide⟩}, by
-        intro u hu v hv _
-        simp only [Finset.coe_singleton, Set.mem_singleton_iff] at hu hv
-        subst hu; subst hv
-        exact path3.induced.loopless.irrefl _⟩
+      ⟨{⟨1, by decide⟩}, by simp⟩
     (⟨0, by decide⟩ ∈ (path3.indepSetCNFEquiv σ).val ∧
       ⟨1, by decide⟩ ∉ (path3.indepSetCNFEquiv σ).val ∧
       ⟨2, by decide⟩ ∈ (path3.indepSetCNFEquiv σ).val) ∧
@@ -344,67 +340,104 @@ example :
       ((edgeGraph.coloringCNFEquiv 3).symm C).val ⟨0, by decide⟩ = false ∧
       ((edgeGraph.coloringCNFEquiv 3).symm C).val ⟨5, by decide⟩ = true) := by
   intro σ C
+  have hdv : edgeGraph.distinctVertices = [0, 1] := by decide
   refine ⟨⟨?_, ?_⟩, ?_, ?_, ?_⟩
-  · rw [Graph.coloringCNFEquiv_apply_eq_iff]
-    change decide
-      (Graph.coloringVar 3 edgeGraph (0, 1) = 1 ∨ Graph.coloringVar 3 edgeGraph (0, 1) = 5) = true
+  · simp only [Graph.coloringCNFEquiv_apply_eq_iff, σ]
     decide
-  · rw [Graph.coloringCNFEquiv_apply_eq_iff]
-    change decide
-      (Graph.coloringVar 3 edgeGraph (1, 2) = 1 ∨ Graph.coloringVar 3 edgeGraph (1, 2) = 5) = true
+  · simp only [Graph.coloringCNFEquiv_apply_eq_iff, σ]
     decide
-  · rw [Graph.coloringCNFEquiv_symm_apply_val]
+  · simp [C, hdv]
+    rfl
+  · simp only [Graph.coloringCNFEquiv_symm_apply_val]
     decide
-  · rw [Graph.coloringCNFEquiv_symm_apply_val]
+  · simp [C, hdv]
+    rfl
+
+/-- External `module` `@[expose]` unfolding check for `Graph.coloringDomainEquiv` and
+`Graph.indepSetCNFEquiv`. -/
+example :
+    (Graph.coloringDomainEquiv 3 edgeGraph ⟨(0, 1), by decide⟩).val = 1 ∧
+    ((Graph.coloringDomainEquiv 3 edgeGraph).symm ⟨4, by decide⟩).val = (1, 1) ∧
+    Graph.indepSetCNFEquiv path3 =
+      CNF.indepSetCNFEquiv (G := path3.induced)
+        (fun _ _ => Graph.induced_adj.trans Graph.toSimpleGraph_adj) := by
+  refine ⟨?_, ?_, rfl⟩
+  · dsimp only [Graph.coloringDomainEquiv]
     decide
-  · rw [Graph.coloringCNFEquiv_symm_apply_val]
+  · dsimp only [Graph.coloringDomainEquiv]
     decide
 
-/-- External `module` checks for `Graph.perfectMatchingCNFEquiv`: edge-variable recovery
-(`perfectMatchingCNFEquiv_symm_apply_lt`) and forward adjacency characterization
-(`perfectMatchingCNFEquiv_apply_adj`) on `edgeGraph`. -/
+/-- Non-tautological external `module` checks for `Graph.perfectMatchingCNFEquiv` on `cycle4`:
+an explicit standalone CNF model `σ` from `[true, false, true, false]` decodes to matching
+`{(0, 1), (2, 3)}` (positive and negative adjacency), and an independent matching
+`M = {(1, 2), (3, 0)}` encodes both selected (`true`) and unselected (`false`) edge wires. -/
 example :
-    let h01 : edgeGraph.induced.Adj ⟨0, by decide⟩ ⟨1, by decide⟩ :=
-      (Graph.induced_adj.trans Graph.toSimpleGraph_adj).mpr (by decide)
-    let hM : (⊤ : edgeGraph.induced.Subgraph).IsPerfectMatching := by
+    let σ : {σ : Finset.range
+        (cycle4.edgeList.length + cycle4.perfectMatchingCircuit.gates.length) → Bool //
+        cycle4.toPerfectMatchingCNF.eval
+          (fun w =>
+            if hw : w ∈ Finset.range
+                (cycle4.edgeList.length + cycle4.perfectMatchingCircuit.gates.length) then
+              σ ⟨w, hw⟩
+            else false) = true} :=
+      ⟨fun w => (Circuits.evalCode Circuits.Boolean.interpretation false
+          [true, false, true, false] cycle4.perfectMatchingCircuit.gates).getD w.val false,
+        by decide⟩
+    let Msub : cycle4.induced.Subgraph :=
+      { verts := Set.univ
+        Adj := fun u v =>
+          (u.val = 1 ∧ v.val = 2) ∨ (u.val = 2 ∧ v.val = 1) ∨
+          (u.val = 3 ∧ v.val = 0) ∨ (u.val = 0 ∧ v.val = 3)
+        adj_sub := by
+          intro u v h
+          refine (Graph.induced_adj.trans Graph.toSimpleGraph_adj).mpr ⟨?_, ?_⟩
+          · intro heq
+            rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> omega
+          · rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;>
+              simp [cycle4, h1, h2]
+        edge_vert := fun {_ _} _ => Set.mem_univ _
+        symm := ⟨fun u v h => by
+          rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> simp [h1, h2]⟩ }
+    let hM : Msub.IsPerfectMatching := by
       refine SimpleGraph.Subgraph.isPerfectMatching_iff.mpr fun u => ?_
       rcases u with ⟨u, hu⟩
-      have hu' : u = 0 ∨ u = 1 := by
-        simpa [edgeGraph] using hu
-      rcases hu' with rfl | rfl
-      · refine ⟨⟨1, by decide⟩, h01, fun w hwAdj => Subtype.ext ?_⟩
-        rcases w with ⟨w, hw⟩
-        have hw' : w = 0 ∨ w = 1 := by
-          simpa [edgeGraph] using hw
-        rcases hw' with rfl | rfl
-        · exact False.elim ((edgeGraph.induced.loopless.irrefl ⟨0, hu⟩) hwAdj)
-        · rfl
-      · refine ⟨⟨0, by decide⟩, h01.symm, fun w hwAdj => Subtype.ext ?_⟩
-        rcases w with ⟨w, hw⟩
-        have hw' : w = 0 ∨ w = 1 := by
-          simpa [edgeGraph] using hw
-        rcases hw' with rfl | rfl
-        · rfl
-        · exact False.elim ((edgeGraph.induced.loopless.irrefl ⟨1, hu⟩) hwAdj)
-    let M : {M : edgeGraph.induced.Subgraph // M.IsPerfectMatching} := ⟨⊤, hM⟩
-    have h0 : 0 < edgeGraph.edgeList.length := by decide
-    (((edgeGraph.perfectMatchingCNFEquiv).symm M).val
-        ⟨0, Finset.mem_range.mpr (Nat.lt_of_lt_of_le h0 (Nat.le_add_right _ _))⟩ = true) ∧
-    (edgeGraph.perfectMatchingCNFEquiv ((edgeGraph.perfectMatchingCNFEquiv).symm M)).val.Adj
-        ⟨0, by decide⟩ ⟨1, by decide⟩ := by
-  intro h01 hM M h0
-  have h01M : Graph.AdjNat M.val
-      (edgeGraph.edgeList.getD 0 (0, 0)).1 (edgeGraph.edgeList.getD 0 (0, 0)).2 := by
-    have hed : edgeGraph.edgeList.getD 0 (0, 0) = (0, 1) := by decide
-    rw [hed]
-    exact ⟨by decide, by decide, by simpa [M] using h01⟩
-  refine ⟨?_, ?_⟩
-  · rw [Graph.perfectMatchingCNFEquiv_symm_apply_lt edgeGraph M h0]
-    exact h01M
-  · rw [Graph.perfectMatchingCNFEquiv_apply_adj]
-    refine ⟨h01, 0, h0, Or.inl (by decide), ?_⟩
-    rw [Graph.perfectMatchingCNFEquiv_symm_apply_lt edgeGraph M h0]
-    exact h01M
+      have hu' : u = 0 ∨ u = 1 ∨ u = 2 ∨ u = 3 := by simpa [cycle4] using hu
+      rcases hu' with rfl | rfl | rfl | rfl
+      · refine ⟨⟨3, by decide⟩, by simp [Msub], fun w hw => Subtype.ext ?_⟩
+        rcases w with ⟨w, _⟩; dsimp only [Msub] at hw; simp only at hw ⊢; omega
+      · refine ⟨⟨2, by decide⟩, by simp [Msub], fun w hw => Subtype.ext ?_⟩
+        rcases w with ⟨w, _⟩; dsimp only [Msub] at hw; simp only at hw ⊢; omega
+      · refine ⟨⟨1, by decide⟩, by simp [Msub], fun w hw => Subtype.ext ?_⟩
+        rcases w with ⟨w, _⟩; dsimp only [Msub] at hw; simp only at hw ⊢; omega
+      · refine ⟨⟨0, by decide⟩, by simp [Msub], fun w hw => Subtype.ext ?_⟩
+        rcases w with ⟨w, _⟩; dsimp only [Msub] at hw; simp only at hw ⊢; omega
+    let M : {M : cycle4.induced.Subgraph // M.IsPerfectMatching} := ⟨Msub, hM⟩
+    have h0 : 0 < cycle4.edgeList.length := by decide
+    have h1 : 1 < cycle4.edgeList.length := by decide
+    ((cycle4.perfectMatchingCNFEquiv σ).val.Adj ⟨0, by decide⟩ ⟨1, by decide⟩ ∧
+      ¬ (cycle4.perfectMatchingCNFEquiv σ).val.Adj ⟨1, by decide⟩ ⟨2, by decide⟩) ∧
+    (((cycle4.perfectMatchingCNFEquiv).symm M).val
+        ⟨1, Finset.mem_range.mpr (Nat.lt_of_lt_of_le h1 (Nat.le_add_right _ _))⟩ = true ∧
+      ((cycle4.perfectMatchingCNFEquiv).symm M).val
+        ⟨0, Finset.mem_range.mpr (Nat.lt_of_lt_of_le h0 (Nat.le_add_right _ _))⟩ = false) := by
+  intro σ Msub hM M h0 h1
+  refine ⟨⟨?_, ?_⟩, ?_, ?_⟩
+  · simp only [σ, Graph.perfectMatchingCNFEquiv_apply_adj]
+    refine ⟨(Graph.induced_adj.trans Graph.toSimpleGraph_adj).mpr (by decide),
+      0, by decide, Or.inl (by decide), by decide⟩
+  · simp only [σ, Graph.perfectMatchingCNFEquiv_apply_adj, not_and, not_exists]
+    intro _ i hi hpair hbit
+    have hil : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by
+      have : i < 4 := hi
+      omega
+    rcases hil with rfl | rfl | rfl | rfl <;> revert hpair hbit <;> decide
+  · rw [Graph.perfectMatchingCNFEquiv_symm_apply_lt cycle4 M h1,
+      show cycle4.edgeList.getD 1 (0, 0) = (1, 2) by decide]
+    exact ⟨by decide, by decide, by simp [M, Msub]⟩
+  · rw [Bool.eq_false_iff, ne_eq, Graph.perfectMatchingCNFEquiv_symm_apply_lt cycle4 M h0,
+      show cycle4.edgeList.getD 0 (0, 0) = (0, 1) by decide]
+    rintro ⟨_, _, h⟩
+    simp [M, Msub] at h
 
 end GraphCountingEquivChecks
 

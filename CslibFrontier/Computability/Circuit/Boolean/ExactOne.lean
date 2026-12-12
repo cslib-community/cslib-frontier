@@ -180,8 +180,8 @@ theorem tseitinSatAssignmentEquiv_apply_input {n : ℕ} {gates : List (Op × Lis
     (x : {x : Fin n → Bool // evalOutput (List.ofFn x) gates o = true}) (i : Fin n) :
     (tseitinSatAssignmentEquiv hcode ho x).val
         ⟨i.val, Finset.mem_range.mpr (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _))⟩ =
-      x.val i := by
-  exact congrArg (fun f => f i) (tseitinSatAssignmentEquiv_left_inv x.val)
+      x.val i :=
+  congrArg (fun f => f i) (tseitinSatAssignmentEquiv_left_inv x.val)
 
 /-- The inverse map of `tseitinSatAssignmentEquiv` restricts `σ` to the `n` input wires. -/
 @[simp]
