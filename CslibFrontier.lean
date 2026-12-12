@@ -3555,6 +3555,7 @@ public import CslibFrontier.Computability.Circuit.Linear.Morgenstern
 public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Conjecture
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.Ports
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Problem
+public import CslibFrontier.Foundations.NumberTheory.FiniteField.QuadraticChar
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.MarkerParity
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Concrete
 public import CslibFrontier.Algorithms.Lean.HousingMarket.SequentialCycles
@@ -14789,6 +14790,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.SequentialDisturbance
 public import CslibFrontier.Foundations.Probability.IndependentSumNorm
 public import CslibFrontier.Computability.WordRAM.Procedure.Dispatch
 public import CslibFrontier.Computability.WordRAM.BoundedExec
+public import CslibFrontier.Foundations.Combinatorics.Design.PaleyDesign
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainCorrect
 public import CslibFrontier.Foundations.Geometry.Polygonal.CircleChord
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
