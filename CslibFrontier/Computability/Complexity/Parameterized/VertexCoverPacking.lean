@@ -105,7 +105,7 @@ open Turing.MultiTapeTM ComputableInPolyTime
 /-! ### Ceiling `d`-th root in unary -/
 
 /-- The smallest natural number `r ≤ L` with `L ≤ r ^ d` (defaulting to `L`). -/
-private def ceilRoot (d L : ℕ) : ℕ :=
+@[expose] def ceilRoot (d L : ℕ) : ℕ :=
   ((List.range (L + 1)).find? fun r => decide (L ≤ r ^ d)).getD L
 
 /-- Computing `ceilRoot d` in unary is polynomial-time for any fixed degree `d`. -/
@@ -175,7 +175,7 @@ private theorem ceilRoot_pow_eq {d s : ℕ} (hd : 1 ≤ d) : ceilRoot d (s ^ d) 
 /-! ### Polynomial equivalence relation and indexed characterization of `IndependentSet` -/
 
 /-- Capped target `min (|V| + 1) m` of an `IndependentSet` instance, in unary. -/
-private def indepSetCap (x : IndependentSetInstance) : ℕ :=
+@[expose] def indepSetCap (x : IndependentSetInstance) : ℕ :=
   min (x.graph.distinctVertices.length + 1) x.m
 
 attribute [local fun_prop] Graph.computableInPolyTime_distinctVertices
@@ -187,7 +187,7 @@ private theorem computableInPolyTime_indepSetCap :
   polytime [indepSetCap]
 
 /-- Polynomial-time unary key encoding `(distinctVertices.length, indepSetCap x)` injectively. -/
-private def indepSetEquivKey (x : IndependentSetInstance) : ℕ :=
+@[expose] def indepSetEquivKey (x : IndependentSetInstance) : ℕ :=
   x.graph.distinctVertices.length * (x.graph.distinctVertices.length + 2) + indepSetCap x
 
 private theorem computableInPolyTime_indepSetEquivKey :
@@ -195,7 +195,7 @@ private theorem computableInPolyTime_indepSetEquivKey :
   polytime [indepSetEquivKey]
 
 /-- Equivalence relation on `IndependentSet` instances equating vertex count and capped target. -/
-def indepSetEquiv (p : IndependentSetInstance × IndependentSetInstance) : Bool :=
+@[expose] def indepSetEquiv (p : IndependentSetInstance × IndependentSetInstance) : Bool :=
   decide (indepSetEquivKey p.1 = indepSetEquivKey p.2)
 
 theorem isPolyEquivalence_indepSetEquiv :
@@ -282,10 +282,10 @@ private theorem mem_IndependentSet_iff_exists_fin (x : IndependentSetInstance) :
 namespace QuadraticPack
 
 /-- Left vertex identifier `(a, i, u) ∈ [0, q) × [0, r) × [0, m)`. -/
-private def leftV (r m a i u : ℕ) : ℕ := (a * r + i) * m + u
+@[expose] def leftV (r m a i u : ℕ) : ℕ := (a * r + i) * m + u
 
 /-- Right vertex identifier `(b, j, v) ∈ [0, q) × [0, r) × [0, m)`. -/
-private def rightV (q r m b j v : ℕ) : ℕ := q * r * m + (b * r + j) * m + v
+@[expose] def rightV (q r m b j v : ℕ) : ℕ := q * r * m + (b * r + j) * m + v
 
 private theorem leftV_lt {q r m a i u : ℕ} (ha : a < q) (hi : i < r) (hu : u < m) :
     leftV r m a i u < q * r * m := by
@@ -328,7 +328,7 @@ private theorem rightV_inj {q r m b₁ j₁ v₁ b₂ j₂ v₂ : ℕ}
   exact leftV_inj hj₁ hv₁ hj₂ hv₂ (by unfold leftV; omega)
 
 /-- Enumerate all triples `(a, (i, u))` with `a < q`, `i < r`, `u < m`. -/
-private def triples (q r m : ℕ) : List (ℕ × (ℕ × ℕ)) :=
+@[expose] def triples (q r m : ℕ) : List (ℕ × (ℕ × ℕ)) :=
   (List.range q).flatMap fun a =>
     (List.range r).flatMap fun i =>
       (List.range m).map fun u => (a, (i, u))
@@ -345,14 +345,14 @@ private theorem mem_triples_iff {q r m a i u : ℕ} :
 
 /-- Edges among left vertices enforcing a single choice per clique, common row `i`, and distinct
 vertices `u`. -/
-private def leftEdges (q r m : ℕ) : List (ℕ × ℕ) :=
+@[expose] def leftEdges (q r m : ℕ) : List (ℕ × ℕ) :=
   (triples q r m).flatMap fun ⟨a₁, i₁, u₁⟩ =>
     ((triples q r m).filter fun ⟨a₂, i₂, u₂⟩ =>
       decide (a₁ = a₂) || decide (i₁ ≠ i₂) || decide (u₁ = u₂)).map fun ⟨a₂, i₂, u₂⟩ =>
       (leftV r m a₁ i₁ u₁, leftV r m a₂ i₂ u₂)
 
 /-- Edges among right vertices enforcing a single choice per clique and common column `j`. -/
-private def rightEdges (q r m : ℕ) : List (ℕ × ℕ) :=
+@[expose] def rightEdges (q r m : ℕ) : List (ℕ × ℕ) :=
   (triples q r m).flatMap fun ⟨b₁, j₁, v₁⟩ =>
     ((triples q r m).filter fun ⟨b₂, j₂, _⟩ =>
       decide (b₁ = b₂) || decide (j₁ ≠ j₂)).map fun ⟨b₂, j₂, v₂⟩ =>
@@ -360,7 +360,7 @@ private def rightEdges (q r m : ℕ) : List (ℕ × ℕ) :=
 
 /-- Cross edges between left and right vertices enforcing `u_a = v_a` on matching slots and
 non-adjacency in grid instance `(i, j)` across distinct slots. -/
-private def crossEdges (l : List IndependentSetInstance) (q r m : ℕ) : List (ℕ × ℕ) :=
+@[expose] def crossEdges (l : List IndependentSetInstance) (q r m : ℕ) : List (ℕ × ℕ) :=
   let x₀ := l.headD default
   (triples q r m).flatMap fun ⟨a, i, u⟩ =>
     ((triples q r m).filter fun ⟨b, j, v⟩ =>
@@ -373,7 +373,7 @@ private def crossEdges (l : List IndependentSetInstance) (q r m : ℕ) : List (�
       (leftV r m a i u, rightV q r m b j v)
 
 /-- The packed `IndependentSet` graph for `l` with parameters `(q, r, m)`. -/
-private def packedGraph (l : List IndependentSetInstance) (q r m : ℕ) : Graph :=
+@[expose] def packedGraph (l : List IndependentSetInstance) (q r m : ℕ) : Graph :=
   ⟨List.range (2 * (q * r * m)), leftEdges q r m ++ rightEdges q r m ++ crossEdges l q r m⟩
 
 private theorem mem_leftEdges_iff {q r m : ℕ} {e : ℕ × ℕ} :
@@ -762,7 +762,7 @@ On a nonempty list of equivalent instances with common `(m, q)`:
 - if `q = 0`, outputs the trivial yes-instance `(⟨[], []⟩, 0)`;
 - if `q > m`, outputs the trivial no-instance `(⟨[], []⟩, 1)`;
 - if `1 ≤ q ≤ m`, outputs `(packedGraph l q (ceilRoot 2 l.length) m, 2 * q)`. -/
-def packIndependentSet (l : List IndependentSetInstance) : IndependentSetInstance :=
+@[expose] def packIndependentSet (l : List IndependentSetInstance) : IndependentSetInstance :=
   let x₀ := l.headD default
   let m := x₀.graph.distinctVertices.length
   let q := indepSetCap x₀
@@ -771,7 +771,7 @@ def packIndependentSet (l : List IndependentSetInstance) : IndependentSetInstanc
   else ⟨QuadraticPack.packedGraph l q (ceilRoot 2 l.length) m, 2 * q⟩
 
 /-- **Quadratic OR-packing of `IndependentSet` into `VertexCover`.** -/
-def packVertexCover (l : List IndependentSetInstance) : VertexCoverInstance :=
+@[expose] def packVertexCover (l : List IndependentSetInstance) : VertexCoverInstance :=
   IndependentSet.toVertexCover (packIndependentSet l)
 
 /-- An instance requesting strictly more vertices than `distinctVertices.length` is not in

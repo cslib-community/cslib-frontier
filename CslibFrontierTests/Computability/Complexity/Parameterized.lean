@@ -149,4 +149,12 @@ example (hsep : ¬ coNP encBits ⊆ NPPoly encBits) :
     fun h => hsep (coNP_subset_NPPoly_of_expOracleProtocol_VertexCover_param (by norm_num) h _),
     fun h => hsep (coNP_subset_NPPoly_of_expKernel_VertexCover_param (by norm_num) h _)⟩
 
+/-- Cross-module definitional unfolding checks for `indepSetEquiv`, `packIndependentSet`, and
+`packVertexCover` without `import all`. -/
+example :
+    indepSetEquiv (k3No, p3Yes) = true ∧
+    (packVertexCover [k3No, p3Yes]).graph = (packIndependentSet [k3No, p3Yes]).graph ∧
+    1 ≤ (packVertexCover [k3No, p3Yes]).k :=
+  ⟨rfl, rfl, by decide⟩
+
 end CslibFrontierTests.Computability.Complexity.Parameterized.VertexCoverPacking
