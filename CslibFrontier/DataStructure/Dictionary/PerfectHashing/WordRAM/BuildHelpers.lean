@@ -13,7 +13,6 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.Perm
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -27,8 +26,9 @@ Word-RAM Fredman–Komlós–Szemerédi (FKS) table builder ([FredmanKomlosSzeme
 * `clog2CapCode`: computes `M = min w₀ ⌈log₂ target⌉` and `2 ^ M` in `≤ 8 * M + 13` instructions.
 * `countAndCheckCode`: counts top-level bucket sizes and checks `∑ b_j² ≤ 4 * n` in `O(m₀ + n)`
   instructions without overflowing `w` bits on large buckets (guarding `b_j² ≤ rem` via exact
-  division `b_j ≤ rem / b_j`), using private multiply-shift, zero-fill, counting, and sum-of-squares
-  helpers.
+  division `b_j ≤ rem / b_j`), using exposed multiply-shift, zero-fill, counting, and
+  sum-of-squares subprograms (`mulShiftBuild`, `zeroRangeCode`, `countBucketsCode`,
+  `checkSumSqCode`).
 * `prefixSumsCode`, `scatterKeysCode`: computes bucket start offsets and scatters keys into
   contiguous bucket slices `scattered[starts[j] .. starts[j] + counts[j] - 1]` in `O(m₀ + n)`
   instructions.
@@ -45,7 +45,9 @@ words) and leave memory outside their target slice untouched.
   table-plus-workspace footprint (`41 * n + 9`) and builder register count (`26`).
 * `Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM.clog2CapCode`, `countAndCheckCode`,
   `prefixSumsCode`, `scatterKeysCode`, `secTryInsertCode`: fixed exact-basis deterministic
-  construction subroutines.
+  construction subroutines (marked `@[expose]`, along with their subprograms `mulShiftBuild`,
+  `zeroRangeCode`, `countBucketsCode`, and `checkSumSqCode`, so external `module` callers can
+  establish `Code.Preserves` and framing properties without `import all`).
 
 ## Main results
 
@@ -158,7 +160,7 @@ private theorem take_succ_filter_eq {α : Type*} (L : List α) (p : α → Bool)
 
 /-- Exact-basis 5-instruction multiply-shift hash in `Fin rBuild`, reusing `mulShiftInline` via
 `Fin.castLE`. -/
-private def mulShiftBuild : Code .exact rBuild :=
+@[expose] def mulShiftBuild : Code .exact rBuild :=
   mulShiftInline.rename (Fin.castLE (by decide : rLookup ≤ rBuild))
 
 /-- Exact 5-instruction execution of `mulShiftBuild`, placing `multiplyShift w₀ M b x` in `bTmp`
@@ -185,7 +187,7 @@ private theorem mulShiftBuild_preserves {r : Fin rBuild} (h : r ≠ bTmp) :
 
 /-- Zero `d.regs bTmp` consecutive words starting at `d.regs bKey` in `≤ 5 * len + 3` instructions.
 Writes only `bI`, `bAddr`, and memory in `[dst, dst + len)`. -/
-private def zeroRangeCode : Code .exact rBuild :=
+@[expose] def zeroRangeCode : Code .exact rBuild :=
   ram_exact[
     bI ← #0;
     while bI < bTmp do [
@@ -228,7 +230,7 @@ private theorem zeroRangeCode_execWithin {w dst len : ℕ} (hfit : Fits w (dst +
 /-- Compute `M = min w₀ (Nat.clog 2 target)` in `bSecBits` and `2 ^ M` in `bWidth`, using `bOk`
 as termination flag, in `≤ 8 * M + 13` instructions. Preserves all memory and all registers other
 than `bSecBits`, `bWidth`, `bOk`. -/
-def clog2CapCode : Code .exact rBuild :=
+@[expose] def clog2CapCode : Code .exact rBuild :=
   .seq (ram_exact[bSecBits ← #0; bWidth ← #1; bOk ← #0])
     (ram_exact[
       while bOk = bZero do [
@@ -242,8 +244,7 @@ def clog2CapCode : Code .exact rBuild :=
 
 /-- Exact execution of `clog2CapCode`, returning `M = min w₀ (Nat.clog 2 target)` in `bSecBits`
 and `2 ^ M` in `bWidth` in `≤ 8 * M + 13` instructions. -/
-theorem clog2CapCode_execWithin {w w₀ target : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
-    (htarg : target = 0 ∨ Fits w (2 * target))
+theorem clog2CapCode_execWithin {w w₀ target : ℕ} (hw : w₀ < w)
     {d : Data rBuild} (hw0 : d.regs bW0 = w₀) (ht : d.regs bTmp = target)
     (h0 : d.regs bZero = 0) (h1 : d.regs bOne = 1) :
     let M := min w₀ (Nat.clog 2 target)
@@ -255,6 +256,7 @@ theorem clog2CapCode_execWithin {w w₀ target : ℕ} (hw₀ : 0 < w₀) (hw : 2
   intro M
   have hlt_iff : ∀ k, k < M ↔ k < w₀ ∧ 2 ^ k < target := fun k => by
     simp only [M, lt_min_iff, Nat.lt_clog_iff_pow_lt Nat.one_lt_two]
+  have hfit1 : Fits w 1 := Nat.one_lt_two_pow (by omega)
   let I (u : Data rBuild) : Prop :=
     u.regs bSecBits ≤ M ∧ u.regs bWidth = 2 ^ u.regs bSecBits ∧
     (u.regs bOk = 0 ∨ (u.regs bOk = 1 ∧ u.regs bSecBits = M))
@@ -264,8 +266,11 @@ theorem clog2CapCode_execWithin {w w₀ target : ℕ} (hw₀ : 0 < w₀) (hw : 2
     wram_loop_invariant I measure
       (fun u => (M - u.regs bSecBits) + if u.regs bOk = 0 then 1 else 0) cost 6 [h0]
     · intro v m ⟨hle, hpow, _⟩ hok0
-      have hfit_dbl : 2 ^ v bSecBits < target → Fits w (2 ^ v bSecBits + 2 ^ v bSecBits) :=
-        fun hlt => htarg.elim (by omega) fun hf => by fits
+      have hfit_dbl : v bSecBits < w₀ → Fits w (2 ^ v bSecBits + 2 ^ v bSecBits) := fun hlt =>
+        lt_of_le_of_lt (((two_mul _).symm.trans (pow_succ' 2 _).symm).trans_le
+          (Nat.pow_le_pow_right Nat.zero_lt_two hlt)) (Nat.pow_lt_pow_right Nat.one_lt_two hw)
+      have hfit_inc : v bSecBits < w₀ → Fits w (v bSecBits + 1) := fun hlt =>
+        lt_of_le_of_lt hlt (Nat.lt_two_pow_self.trans (Nat.pow_lt_pow_right Nat.one_lt_two hw))
       wram_exec * [hpow]
       · have hltM : v bSecBits < M := (hlt_iff _).mpr ⟨‹_›, ‹_›⟩
         refine ⟨⟨?_, ?_, Or.inl (by wram_simp [hok0])⟩, ?_⟩
@@ -299,7 +304,7 @@ theorem clog2CapCode_execWithin {w w₀ target : ℕ} (hw₀ : 0 < w₀) (hw : 2
 
 /-- Zero `counts[0..m₀-1]` at `workBase` and tally bucket sizes of `keys[0..n-1]` under
 `multiplyShift w₀ M₀ seed`. Runs in `≤ 5 * m₀ + 14 * n + 8` instructions. -/
-private def countBucketsCode : Code .exact rBuild :=
+@[expose] def countBucketsCode : Code .exact rBuild :=
   .seq (ram_exact[bKey ← bWork; bTmp ← bM0])
     (.seq zeroRangeCode
       (.seq (ram_exact[bI ← #0])
@@ -371,7 +376,7 @@ private theorem countBucketsCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
 /-- Check whether `∑_{j < m₀} counts[j]^2 ≤ 4 * n` without overflowing `w` bits on large buckets
 (guarding `b_j² ≤ rem` via exact division `b_j ≤ rem / b_j`), setting `bOk = 1` iff the bound
 holds. Runs in `≤ 12 * m₀ + 6` instructions and preserves all memory. -/
-private def checkSumSqCode : Code .exact rBuild :=
+@[expose] def checkSumSqCode : Code .exact rBuild :=
   .seq (ram_exact[bTarget ← bN + bN; bTarget ← bTarget + bTarget; bOk ← #1; bJ ← #0])
     (ram_exact[
       while bJ < bM0 do [
@@ -473,7 +478,7 @@ private example :
 
 /-- Combined Phase-1 deterministic trial: counts top-level bucket sizes and checks `∑ b_j² ≤ 4 n`.
 Runs in `≤ 17 * m₀ + 14 * n + 14` instructions. -/
-def countAndCheckCode : Code .exact rBuild :=
+@[expose] def countAndCheckCode : Code .exact rBuild :=
   .seq countBucketsCode checkSumSqCode
 
 /-- Exact execution of `countAndCheckCode` on a duplicate-free key list `keys`. -/
@@ -540,7 +545,7 @@ theorem countAndCheckCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
 /-- Compute prefix sums `starts[j] = ∑_{k < j} counts[k]` at `workBase + m₀ + j` and matching
 cursors `cursor[j] = starts[j]` at `workBase + 2 * m₀ + j` for `j < m₀` in `≤ 11 * m₀ + 4`
 instructions. -/
-def prefixSumsCode : Code .exact rBuild :=
+@[expose] def prefixSumsCode : Code .exact rBuild :=
   .seq (ram_exact[bStart ← #0; bJ ← #0])
     (ram_exact[
       while bJ < bM0 do [
@@ -614,7 +619,7 @@ theorem prefixSumsCode_execWithin {w m₀ workBase n : ℕ}
 
 /-- Scatter `keys[0..n-1]` into contiguous bucket slices at `workBase + 3 * m₀` using the running
 cursors at `workBase + 2 * m₀` in `≤ 16 * n + 6` instructions. -/
-def scatterKeysCode : Code .exact rBuild :=
+@[expose] def scatterKeysCode : Code .exact rBuild :=
   .seq (ram_exact[
     bSecBits ← bWork + bM0; bSecBits ← bSecBits + bM0; bWidth ← bSecBits + bM0; bI ← #0])
     (ram_exact[
@@ -779,7 +784,7 @@ theorem scatterKeysCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
 `bTarget` scattered keys at `[bStart, bStart + bTarget)` using `multiplyShift w₀ M seed` into slots
 `x + 1`. Sets `bOk = 1` iff no collision occurs (equivalently, the hash is injective on the bucket).
 Runs in `≤ 5 * width + 16 * b_j + 9` instructions. -/
-def secTryInsertCode : Code .exact rBuild :=
+@[expose] def secTryInsertCode : Code .exact rBuild :=
   .seq (ram_exact[bKey ← bBase + bRelOff; bTmp ← bWidth])
     (.seq zeroRangeCode
       (.seq (ram_exact[bOk ← #1; bI ← #0])
