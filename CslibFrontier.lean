@@ -12514,6 +12514,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OLo
 public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceRelabel
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainSecurity
 public import CslibFrontier.Crypto.Primitives.AllOrNothing
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitCount
 public import CslibFrontier.Computability.Complexity.HigherType.Type2PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 public import CslibFrontier.Foundations.Analysis.Normed.PiLpDist
@@ -15215,6 +15216,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Spec
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStaticSeparation
 public import CslibFrontier.DataStructure.Rope.WordRAM.Map
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP
+public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.Transfer
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Equivalent
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Basic
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
