@@ -110,6 +110,7 @@ import CslibFrontierResults.Entries.Crown
 import CslibFrontierResults.Entries.HadamardRigidity
 import CslibFrontierResults.Entries.ODonnellLargeCoefficient
 import CslibFrontierResults.Entries.HasseBound
+import CslibFrontierResults.Entries.TopologicalDepthLB
 import CslibFrontierResults.Entries.SardinasPatterson
 import CslibFrontierResults.Entries.ResKLowerBounds
 import CslibFrontierResults.Entries.ParityPCircuitLowerBound
@@ -171,6 +172,7 @@ import CslibFrontierResults.Entries.StatisticalDifferenceHierarchyCollapse
 import CslibFrontierResults.Entries.ReedMullerBoosting
 import CslibFrontierResults.Entries.PolynomialFoolingHSG
 import CslibFrontierResults.Entries.ConstantDepthAllFields
+import CslibFrontierResults.Entries.BrzozowskiDerivatives
 import CslibFrontierResults.Entries.NonShannonInformation
 import CslibFrontierResults.Entries.QuantumNayak
 import CslibFrontierResults.Entries.MatchingCut
@@ -183,12 +185,14 @@ import CslibFrontierResults.Entries.SinglePeaked
 import CslibFrontierResults.Entries.ODonnellSpectralConcentration
 import CslibFrontierResults.Entries.TensorFlattening
 import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
+import CslibFrontierResults.Entries.RecognizableTreeYield
 import CslibFrontierResults.Entries.PaturiSaksParity
 import CslibFrontierResults.Entries.WordRAMQuantumTimeSpace
 import CslibFrontierResults.Entries.PMAC0
 import CslibFrontierResults.Entries.TilesUPB
 import CslibFrontierResults.Entries.BlockPebblingTimeSpaceUB
 import CslibFrontierResults.Entries.PaturiSymmetricApproxDegree
+import CslibFrontierResults.Entries.EzraGarbuzMaximinShare
 import CslibFrontierResults.Entries.SequentialShattering
 import CslibFrontierResults.Entries.Nepomnjascii
 import CslibFrontierResults.Entries.OracleQMAAdvice
@@ -283,6 +287,7 @@ import CslibFrontierResults.Entries.FregeResLinStabbingPlanes
 import CslibFrontierResults.Entries.LSHNoiseStability
 import CslibFrontierResults.Entries.MinCCHardness
 import CslibFrontierResults.Entries.PaturiPudlakZaneIsolation
+import CslibFrontierResults.Entries.WilliamsNaturalProofs
 import CslibFrontierResults.Entries.Schutzenberger
 import CslibFrontierResults.Entries.Cooperative
 import CslibFrontierResults.Entries.LexBFS
@@ -343,6 +348,7 @@ import CslibFrontierResults.Entries.LoRCPAFromSingle
 import CslibFrontierResults.Entries.KoiranSequence
 import CslibFrontierResults.Entries.PGV64
 import CslibFrontierResults.Entries.MonotoneMatrixMult
+import CslibFrontierResults.Entries.EarleyParsing
 import CslibFrontierResults.Entries.NoncommutativeABP
 import CslibFrontierResults.Entries.WrapperMechanisms
 import CslibFrontierResults.Entries.ExplicitPolynomialNWDesign
@@ -399,6 +405,7 @@ import CslibFrontierResults.Entries.MasonLogConcavity
 import CslibFrontierResults.Entries.PureReductionMagnification
 import CslibFrontierResults.Entries.PotentialPolymatrix
 import CslibFrontierResults.Entries.DualComposition
+import CslibFrontierResults.Entries.ImperfectRandomnessSharing
 import CslibFrontierResults.Entries.SatTimeSpace
 import CslibFrontierResults.Entries.PolyLogSpaceSeparation
 import CslibFrontierResults.Entries.SemanticSetMultilinearIMM
