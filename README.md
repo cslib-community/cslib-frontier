@@ -17,6 +17,12 @@ or [browse the guide](https://www.cslib.io/cslib-frontier/guide/). From the
 [codebase and results views](https://www.cslib.io/cslib-frontier/viz/), and
 [API declaration search](https://www.cslib.io/cslib-frontier/search.html).
 
+How much can a circuit save by reusing a gate's output? Some functions on $n$ bits
+have monotone Boolean circuits with at most $4n$ gates, yet every monotone formula needs
+$2^{\Omega(n/\log n)}$ input leaves, even with arbitrary monotone real gates of fan-in two.
+[See how constant-size lifting gives this separation and why the exponent is optimal for
+linear-size circuits](CslibFrontier/Computability/Circuit/Monotone/README.md).
+
 ## Get involved
 
 **Share an idea.** What result do you wish you could look up here? Describe it in your own
