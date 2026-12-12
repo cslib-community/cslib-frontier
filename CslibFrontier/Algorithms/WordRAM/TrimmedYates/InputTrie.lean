@@ -59,7 +59,7 @@ private theorem exec_trieAdd {w lo d root key free B : ℕ} {delta : ℤ}
     (hr : x.regs rTrieRoot = root) (hk : x.regs rTrieKey = key)
     (hdelta : x.regs (Signed.right (r := 47)) = Signed.encode delta)
     (hfree : x.regs Reg.free = free)
-    (hlo : 1 ≤ lo) (hfree_lo : lo ≤ free) (hroot : 0 < root) (hS : S ⊆ Set.Ico lo free)
+    (hlo : 1 ≤ lo) (hroot : 0 < root) (hS : S ⊆ Set.Ico lo free)
     (hrep : TrieRep x.mem d root S (fun m => Signed.encode (fnZ m)))
     (hkey_lt : key < 2 ^ d)
     (hfn_le : ∀ m, (fnZ m).natAbs ≤ B) (hdelta_le : delta.natAbs ≤ B)
@@ -87,8 +87,8 @@ private theorem exec_trieAdd {w lo d root key free B : ℕ} {delta : ℤ}
     exec_trieSet (free := free) (val := Signed.encode (fnZ key + delta))
       (u₃.set rTrieVal (Signed.encode (fnZ key + delta)))
       (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      (by wram_simp) (by regs_frame) hlo hfree_lo hroot hS
-      (by simpa only [Data.set_mem, hu₃_mem, hu₁_mem] using hrep) hkey_lt hfit_free hfit_d hfit_key
+      (by wram_simp) (by regs_frame) hroot hS
+      (by simpa only [Data.set_mem, hu₃_mem, hu₁_mem] using hrep) hkey_lt hfit_free hfit_key
   wram_call he₅
   refine ⟨by omega, fun hf => ⟨hf, S', free', hyfree, hle1, hle2, hS', fun a ha => ?_,
     by simpa only [apply_ite Signed.encode] using hyrep⟩⟩

@@ -1216,6 +1216,7 @@ unary). -/
       encIn encIntTable := by
   unfold pullbackReplacementRow
   refine Cslib.computableInPolyTime_tabulateTable hn hR ?_
+  have _ := unary_to_binary.comp (Cslib.encTableIndex_row_polyTime encIn .id')
   polytime [Cslib.rowEntry]
 
 /-- `pullbackReplacementRow` is computable in polynomial time with `(n, R)` in `encUnary`. -/

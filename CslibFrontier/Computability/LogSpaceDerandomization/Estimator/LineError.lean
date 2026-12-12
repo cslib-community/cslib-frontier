@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionMean
-public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.RelativeMean
+public import CslibFrontier.Computability.LogSpaceDerandomization.ConditionalProductMean
+public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorSchedule
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanTail
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.RelativeMean
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 import CslibFrontier.Tactic.LinarithCast
@@ -401,5 +403,20 @@ theorem Pays.sub_le {M : ℕ} {h : ℤ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays 
   have h₁ := hone m (.inr (by omega)) (by rw [hM]; linarith)
   have h₂ := hone (m + 1) (.inr hm) (by rw [hM]; cast_linarith)
   linarith
+
+@[simp] theorem binNormCost_zero (s : ℝ) : binNormCost s 0 = 1 := by simp [binNormCost]
+
+@[simp] theorem scaleMajorant_zero : scaleMajorant 0 = 1 := by simp [scaleMajorant]
+
+/-- Zero-offset specialization of `Pays.mean_le`. -/
+theorem Pays.mean_le_zero {M : ℕ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays M 0 δ E) (hδ : 0 ≤ δ) (d : ℕ) :
+    E (lastBudget M d 2 0) ≤ 2 * δ * (3 / 2) ^ d := by
+  simpa using hE.mean_le hδ d
+
+/-- Zero-offset specialization of `Pays.sub_le`. -/
+theorem Pays.sub_le_zero {M : ℕ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays M 0 δ E) (hδ : 0 ≤ δ) {m : ℕ}
+    (hm : m + 1 + scaleCutoff 2 0 ≤ M) :
+    E m + E (m + 1) ≤ 4 * δ * 2 ^ (M - (m + 1)) := by
+  simpa using hE.sub_le hδ hm
 
 end Matrix.HierarchyParams.H4RankEnvironment

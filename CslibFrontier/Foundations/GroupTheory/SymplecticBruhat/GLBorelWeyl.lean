@@ -51,6 +51,9 @@ namespace Cslib.GroupTheory.SymplecticPSLAndBruhat
 
 public section
 
+assert_not_exists Real
+assert_not_exists Complex
+
 universe u
 
 open scoped Matrix
@@ -594,6 +597,14 @@ theorem glWeylMulEquiv_permUnit {n : ℕ} {K : Type u} [Field K] [DecidableEq K]
     Set (Matrix.GeneralLinearGroup (Fin n) K) :=
   {g | ∃ b₁ ∈ glBorelSubgroup n K, ∃ b₂ ∈ glBorelSubgroup n K,
     g = b₁ * glPermUnit K π * b₂}
+
+/-- Conjugating `I + c E_{i,j}` by `P_π⁻¹` stays in `B_n(K)` whenever `π⁻¹ i < π⁻¹ j`. -/
+theorem glPermUnit_inv_conj_transvec_mem_borel {n : ℕ} {K : Type u} [Field K]
+    (π : Equiv.Perm (Fin n)) {i j : Fin n} (hπ : π⁻¹ i < π⁻¹ j) (c : K) :
+    (glPermUnit K π)⁻¹ * glTransvecUnit i j (fun h => ne_of_lt hπ (congrArg (⇑π⁻¹) h)) c *
+      glPermUnit K π ∈ glBorelSubgroup n K := by
+  rw [← glPermUnit_inv, ← inv_inv (glPermUnit K π), ← glPermUnit_inv]
+  simpa only [glPermUnit_conj_transvec, inv_inv] using glTransvecUnit_mem_borel hπ c
 
 end WeylGroup
 

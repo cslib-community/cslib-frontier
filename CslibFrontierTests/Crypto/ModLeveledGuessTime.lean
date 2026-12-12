@@ -4,8 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Calls
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ParticipatingGame
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Runtime
 
 /-!
 # Resource witnesses, framing guards, and participating-law checks for modular leveled games

@@ -305,7 +305,7 @@ theorem extractSeed_remInitData (base w w₀ n : ℕ) (x : Data rQF) (γ : ℕ) 
     have : a + idx.val ≠ remSeedAddr base w w₀ n := by have := idx.isLt; omega
     simp only [Tabulation.extractSlice, remInitData]
     update_simp
-  refine Prod.ext
+  refine ReducedPolySeed.ext
     (congrArg (ReducedKWise.topSliceEquiv w₀) (hslice base (w₀ - 1) 1 (by wram_omega)))
     (congrArg (ReducedKWise.botSliceEquiv w₀ (quotBits w₀ n) (quotBits w₀ n) 5)
       (hslice (base + 1) _ _ (by wram_omega)))

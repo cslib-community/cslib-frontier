@@ -7,26 +7,18 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann, Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Crypto.Computational.TwoStage
-import CslibFrontier.Crypto.Computational.Encryption.Basic
 import CslibFrontier.Crypto.Computational.Encryption.Deterministic
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Crypto.Computational.Encryption.Functional
 import CslibFrontier.Crypto.Computational.EqualPlaintextsProtocol
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.PMF.UniformPoint
 import Mathlib.Tactic.NormNum.Prime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Finite
 import CslibFrontier.Crypto.Computational.Encryption.LinearChecksum
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Support
-import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.Algebra.Ring.BooleanRing
 
 /-!
 # Encryption Experiment, Deterministic PKE, Functional Encryption, and Linear Checksum Tests
@@ -519,6 +511,41 @@ private theorem not_equalPlaintextsReencrypt_d23 :
           (schnorrDecodableGroups.equalPlaintextsReencryptRealGame (fun _ => PMF.pure d23) A n)
           (schnorrDecodableGroups.equalPlaintextsReencryptSimGame (fun _ => PMF.pure d23) A n) :=
   not_equalPlaintextsReencrypt_const schnorrDecodableGroups d23
+
+/-- External `module` clients can unfold all six word-level protocol algorithms, the simulator,
+and the explicit DDH reduction in `EqualPlaintextsProtocol.lean` by definitional equality. -/
+example (F : DecodablePrimeOrderGroupFamily) (i : ℕ × F.Desc) (y stmtW cW : List Bool)
+    (rest : List Bool × List Bool × List Bool)
+    (stmt : F.Carrier i.2 × (F.Carrier i.2 × F.Carrier i.2) × (F.Carrier i.2 × F.Carrier i.2))
+    (c : ZMod (F.order i.2)) (A : WordEqualPlaintextsReencryptAdversary F)
+    (n : ℕ) (d : F.Desc) (pk u₁ u₂ : F.Carrier d) :
+    (F.equalPlaintextsTripleWord (i, y) =
+        let pkW := undelimit y
+        let ct₀W := undelimit (dropDelimited y)
+        let ct₁W := dropDelimited (dropDelimited y)
+        encProd encBits (encProd encBits encBits)
+          (pkW, F.wordSub i.2 (undelimit ct₀W) (undelimit ct₁W),
+            F.wordSub i.2 (dropDelimited ct₀W) (dropDelimited ct₁W))) ∧
+      (F.equalPlaintextsCommitWord (i, y) =
+        F.chaumPedersenCommitWord (i, F.equalPlaintextsTripleWord (i, y))) ∧
+      (F.equalPlaintextsVerifyWord (i, stmtW, rest) =
+        F.chaumPedersenVerifyWord (i, F.equalPlaintextsTripleWord (i, stmtW), rest)) ∧
+      (F.equalPlaintextsSimulator i stmt c =
+        F.chaumPedersenSimulator i (Protocols.SigmaProtocol.equalPlaintextsTriple stmt) c) ∧
+      (F.equalPlaintextsSimulateWord (i, stmtW, cW) =
+        F.chaumPedersenSimulateWord (i, F.equalPlaintextsTripleWord (i, stmtW), cW)) ∧
+      (F.equalPlaintextsReencryptToDDH A n d pk u₁ u₂ =
+        (do
+          let pkW := F.encode d pk
+          let (ct₀, state) ← A.choose n (d, pkW)
+          if F.isElem (d, ct₀.v) && F.isElem (d, ct₀.e) then
+            let ct₁ : WordElGamalCiphertext :=
+              ⟨F.add (d, ct₀.v, F.encode d u₁), F.add (d, ct₀.e, F.encode d u₂)⟩
+            let proof ← reencryptSimProof F n d ⟨pkW, ct₀, ct₁⟩
+            A.guess n ⟨state, d, pkW, ct₀, ct₁, proof⟩
+          else
+            return false)) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.EqualPlaintextsSecurity
 

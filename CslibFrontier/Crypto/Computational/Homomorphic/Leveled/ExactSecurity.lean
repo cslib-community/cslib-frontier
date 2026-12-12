@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Security
-public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Size
-public import CslibFrontier.Crypto.Game.Statistical
 public import CslibFrontier.Languages.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Computability.Probabilistic.CoinTape.Bounds
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
@@ -959,7 +957,9 @@ theorem advantage_exactLeveledAdversary_modLeveledAdversary_le (E : Scheme)
     · exact (Game.advantage_comm _ _).trans_le
         (Game.advantage_bind_sampleModNat_fin_le (coins n) 3
           (modLeveledBranch E coins depth capacity adversary bit n))
-    · push_cast; ring_nf; exact le_rfl
+    · push_cast
+      ring_nf
+      exact le_rfl
   · simp only [Encryption.game, Encryption.gameOn, exactLeveledAdversary, modLeveledAdversary,
       hpos, ↓reduceDIte, ↓reduceIte, Game.advantage_self, zero_le]
 
@@ -1089,7 +1089,7 @@ def leveledChooseCoinBudget
 /-- Coin-count formula for the guessing stage of `leveledAdversary` in terms of `depth`,
 `capacity`, and the per-call coin budgets of `E.encrypt`, `adversary.choose`, and
 `adversary.guess`. No replay law for `leveledAdversary`'s guess on this many coins is proved here;
-`Scheme.eval_modLinkAdversary_guess_eq_map_coins` (in `Leveled.GuessCoinTape`) proves one for the
+`Scheme.eval_modLinkAdversary_guess_eq_map_coins` (in `Leveled.CoinTape`) proves one for the
 guess of `modLinkAdversary`. It counts:
 * at most `depth * capacity` calls to `E.encrypt` (splicing the `depth - 1` surrounding links,
   the `width - 1` non-challenge bits of the active link, and the `1` tagged challenge ciphertext
@@ -1239,10 +1239,21 @@ theorem exists_leveledAdversary_overhead {E : Scheme}
   have hdepth : ComputableInPolyTime (fun n => 2 * budget n) encUnary encUnary := by fun_prop
   have hd : PolynomiallyBounded (fun n => 2 * budget n) := hdepth.polynomiallyBounded
   have hc : PolynomiallyBounded capacity := hcapacity.polynomiallyBounded
-  have hpk : PolynomiallyBounded pkBound := by dsimp only [pkBound]; fun_prop
-  have hct : PolynomiallyBounded ctBound := by dsimp only [ctBound]; fun_prop
-  have hpub : PolynomiallyBounded pubLen := by dsimp only [pubLen, publicKeyLengthBound]; fun_prop
-  have hch : PolynomiallyBounded advChooseBudget := by dsimp only [advChooseBudget]; fun_prop
+  have hpk : PolynomiallyBounded pkBound := by
+    dsimp only [pkBound]
+    fun_prop
+  have hct : PolynomiallyBounded ctBound := by
+    dsimp only [ctBound]
+    fun_prop
+  have hpub : PolynomiallyBounded pubLen := by
+    dsimp only [pubLen, publicKeyLengthBound]
+    fun_prop
+  have hch : PolynomiallyBounded advChooseBudget := by
+    dsimp only [advChooseBudget]
+    fun_prop
+  have hgu : PolynomiallyBounded advGuessBudget := by
+    dsimp only [advGuessBudget, advChooseBudget, pubLen, publicKeyLengthBound]
+    fun_prop
   have hkey_bound (n : ℕ) (keys : List Bool × List Bool)
       (hkeys : keys ∈ (ProbComp.eval (E.keyGen n)).support) :
       keys.1.length ≤ pkBound n ∧ keys.2.length ≤ capacity n :=
@@ -1258,8 +1269,7 @@ theorem exists_leveledAdversary_overhead {E : Scheme}
     evalGuess, hevalKey, hevalEncrypt, hevalChoose, hevalGuess,
     fun n => hkey_law n (pkBound n) (by simp [pkBound, encUnary_apply]), hkey_bound, ?_, ?_, ?_,
     ?_, polynomiallyBounded_leveledChooseCoinBudget hd hc hpk hct hch,
-    polynomiallyBounded_leveledGuessCoinBudget hd hc hct hch
-      (by dsimp only [advGuessBudget, advChooseBudget, pubLen, publicKeyLengthBound]; fun_prop),
+    polynomiallyBounded_leveledGuessCoinBudget hd hc hct hch hgu,
     isPPT_leveledAdversary hencrypt hadversary hkeyGen hdepth hcapacity,
     isPPT_modLeveledAdversary_two_mul hkeyGen hencrypt hadversary hdepth hcapacity⟩
   · exact fun n pk bit hpk => ⟨henc_law (n, pk, bit) (ctBound n) (henc_bound n pk bit hpk),

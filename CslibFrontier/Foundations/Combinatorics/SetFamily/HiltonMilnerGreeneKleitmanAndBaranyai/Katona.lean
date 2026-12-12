@@ -273,40 +273,23 @@ theorem katona_shadow_binomial_ratio_le {n k t ℓ : ℕ} (ht : 1 ≤ t) (htk : 
     -- Base `k = t`: `𝒢` has at most `1` element; if `A ∈ 𝒢`, `A.powersetCard ℓ ⊆ layerShadow ℓ 𝒢`.
     by_cases hkt : k = t
     · subst hkt
-      have h2k : 2 * k - k = k := by omega
-      rw [h2k, Nat.choose_self, mul_one]
+      rw [show 2 * k - k = k by omega, Nat.choose_self, mul_one]
       have hsub1 : 𝒢.card ≤ 1 := Finset.card_le_one.mpr fun A hA B hB => by
-        have hAk : A.card = k := (Finset.mem_powersetCard.mp (hu hA)).right
-        have hBk : B.card = k := (Finset.mem_powersetCard.mp (hu hB)).right
-        have hcap : k ≤ (A ∩ B).card := hi A hA B hB
-        have h1 := Finset.eq_of_subset_of_card_le (Finset.inter_subset_left (s₁ := A) (s₂ := B))
-          (by omega)
-        have h2 := Finset.eq_of_subset_of_card_le (Finset.inter_subset_right (s₁ := A) (s₂ := B))
-          (by omega)
-        exact h1.symm.trans h2
-      by_cases hemp : 𝒢 = ∅
-      · rw [hemp, Finset.card_empty, zero_mul]
-        exact Nat.zero_le _
-      · obtain ⟨A, hA⟩ := Finset.ne_empty_iff_nonempty.mp hemp
-        have hAk : A.card = k := (Finset.mem_powersetCard.mp (hu hA)).right
-        have hpow_sub : A.powersetCard ℓ ⊆ layerShadow ℓ 𝒢 := fun E hE =>
-          Finset.mem_biUnion.mpr ⟨A, hA, hE⟩
-        -- Every `ℓ`-subset of the unique set `A ∈ 𝒢` lies in the `ℓ`-shadow.
-        have hsh_ge : k.choose ℓ ≤ (layerShadow ℓ 𝒢).card := by
-          simpa [Finset.card_powersetCard, hAk] using Finset.card_le_card hpow_sub
-        calc 𝒢.card * k.choose ℓ ≤ 1 * k.choose ℓ := Nat.mul_le_mul_right _ hsub1
-          _ = k.choose ℓ := one_mul _
-          _ ≤ (layerShadow ℓ 𝒢).card := hsh_ge
+        have hAk := (Finset.mem_powersetCard.mp (hu hA)).right
+        have hBk := (Finset.mem_powersetCard.mp (hu hB)).right
+        have hcap := hi A hA B hB
+        exact (Finset.eq_of_subset_of_card_le Finset.inter_subset_left (by omega)).symm.trans
+          (Finset.eq_of_subset_of_card_le Finset.inter_subset_right (by omega))
+      rcases 𝒢.eq_empty_or_nonempty with rfl | ⟨A, hA⟩
+      · simp
+      · have hsh_ge : k.choose ℓ ≤ (layerShadow ℓ 𝒢).card := by
+          simpa [Finset.card_powersetCard, (Finset.mem_powersetCard.mp (hu hA)).right] using
+            Finset.card_le_card (s := A.powersetCard ℓ) (t := layerShadow ℓ 𝒢)
+              (fun E hE => Finset.mem_biUnion.mpr ⟨A, hA, hE⟩)
+        exact (Nat.mul_le_mul_right _ hsub1).trans ((one_mul _).le.trans hsh_ge)
     · -- Case `n ≤ 2 * k - t`: direct double counting.
       by_cases hn_small : n ≤ 2 * k - t
-      · by_cases hnk : n < k
-        · have hemp : 𝒢 = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun A hA => by
-            have hAk : A.card = k := (Finset.mem_powersetCard.mp (hu hA)).right
-            have hle : A.card ≤ n := by simpa using Finset.card_le_univ A
-            omega
-          rw [hemp, Finset.card_empty, zero_mul]
-          exact Nat.zero_le _
-        · exact katona_shadow_small_n htk' hℓ2' hn_small hu
+      · exact katona_shadow_small_n htk' hℓ2' hn_small hu
       · -- Inductive step: `1 ≤ t < k`, `1 ≤ ℓ`, and `n = m + 1 ≥ 2 * k - t + 1`.
         obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
         obtain ⟨𝒢', hc', hu', hi', hsh_le, hsh⟩ := exists_shifted_family hu hi ℓ
@@ -314,84 +297,66 @@ theorem katona_shadow_binomial_ratio_le {n k t ℓ : ℕ} (ht : 1 ≤ t) (htk : 
         refine le_trans ?_ (Nat.mul_le_mul_right _ hsh_le)
         let 𝒢0 := splitZero 𝒢'
         let 𝒢1 := splitOne 𝒢'
-        have hIH0 : 𝒢0.card * (2 * k - t).choose ℓ ≤
-            (layerShadow ℓ 𝒢0).card * (2 * k - t).choose k :=
-          ih m k ℓ (by omega) htk' hℓ1' hℓ2' (splitZero_subset_powersetCard hu')
-            (splitZero_isTIntersecting hi')
-        have hIH1_raw : 𝒢1.card * (2 * (k - 1) - t).choose (ℓ - 1) ≤
-            (layerShadow (ℓ - 1) 𝒢1).card * (2 * (k - 1) - t).choose (k - 1) :=
-          ih m (k - 1) (ℓ - 1) (by omega) (by omega) (by omega) (by omega)
-            (splitOne_subset_powersetCard hu')
-            (splitOne_isTIntersecting_of_shifted (by omega) hu' hi' hsh)
+        have hIH0 := ih m k ℓ (by omega) htk' hℓ1' hℓ2' (splitZero_subset_powersetCard hu')
+          (splitZero_isTIntersecting hi')
+        have hIH1_raw := ih m (k - 1) (ℓ - 1) (by omega) (by omega) (by omega) (by omega)
+          (splitOne_subset_powersetCard hu')
+          (splitOne_isTIntersecting_of_shifted (by omega) hu' hi' hsh)
         have hIH1 : 𝒢1.card * (2 * k - t).choose ℓ ≤
             (layerShadow (ℓ - 1) 𝒢1).card * (2 * k - t).choose k := by
           have hmono := choose_katona_ratio_mono ht (by omega) hℓ1' hℓ2'
-          have hpos : 0 < (2 * (k - 1) - t).choose (ℓ - 1) := Nat.choose_pos (by omega)
-          have hmul : (𝒢1.card * (2 * k - t).choose ℓ) * (2 * (k - 1) - t).choose (ℓ - 1) ≤
-              ((layerShadow (ℓ - 1) 𝒢1).card * (2 * k - t).choose k) *
-                (2 * (k - 1) - t).choose (ℓ - 1) := by
-            calc (𝒢1.card * (2 * k - t).choose ℓ) * (2 * (k - 1) - t).choose (ℓ - 1)
-                = (𝒢1.card * (2 * (k - 1) - t).choose (ℓ - 1)) * (2 * k - t).choose ℓ := by ring
-              _ ≤ ((layerShadow (ℓ - 1) 𝒢1).card * (2 * (k - 1) - t).choose (k - 1)) *
-                    (2 * k - t).choose ℓ := Nat.mul_le_mul_right _ hIH1_raw
-              _ = (layerShadow (ℓ - 1) 𝒢1).card *
-                    ((2 * k - t).choose ℓ * (2 * (k - 1) - t).choose (k - 1)) := by ring
-              _ ≤ (layerShadow (ℓ - 1) 𝒢1).card *
-                    ((2 * k - t).choose k * (2 * (k - 1) - t).choose (ℓ - 1)) :=
-                  Nat.mul_le_mul_left _ hmono
-              _ = ((layerShadow (ℓ - 1) 𝒢1).card * (2 * k - t).choose k) *
-                    (2 * (k - 1) - t).choose (ℓ - 1) := by ring
-          exact Nat.le_of_mul_le_mul_right hmul hpos
+          refine Nat.le_of_mul_le_mul_right (c := (2 * (k - 1) - t).choose (ℓ - 1)) ?_
+            (Nat.choose_pos (by omega))
+          calc (𝒢1.card * (2 * k - t).choose ℓ) * (2 * (k - 1) - t).choose (ℓ - 1)
+              = (𝒢1.card * (2 * (k - 1) - t).choose (ℓ - 1)) * (2 * k - t).choose ℓ := by ring
+            _ ≤ ((layerShadow (ℓ - 1) 𝒢1).card * (2 * (k - 1) - t).choose (k - 1)) *
+                  (2 * k - t).choose ℓ := Nat.mul_le_mul_right _ hIH1_raw
+            _ = (layerShadow (ℓ - 1) 𝒢1).card *
+                  ((2 * k - t).choose ℓ * (2 * (k - 1) - t).choose (k - 1)) := by ring
+            _ ≤ (layerShadow (ℓ - 1) 𝒢1).card *
+                  ((2 * k - t).choose k * (2 * (k - 1) - t).choose (ℓ - 1)) :=
+                Nat.mul_le_mul_left _ hmono
+            _ = ((layerShadow (ℓ - 1) 𝒢1).card * (2 * k - t).choose k) *
+                  (2 * (k - 1) - t).choose (ℓ - 1) := by ring
         -- Partition `layerShadow ℓ 𝒢'` into sets avoiding and containing `Fin.last m`.
         let Sh0 := (layerShadow ℓ 𝒢0).image fun E => E.map (Fin.castSuccEmb (n := m))
         let Sh1 := (layerShadow (ℓ - 1) 𝒢1).image fun E =>
           insert (Fin.last m) (E.map (Fin.castSuccEmb (n := m)))
-        have hdisj : Disjoint Sh0 Sh1 := by
-          refine Finset.disjoint_left.mpr fun S h0 h1 => ?_
+        have hdisj : Disjoint Sh0 Sh1 := Finset.disjoint_left.mpr fun _ h0 h1 => by
           obtain ⟨E, _, rfl⟩ := Finset.mem_image.mp h0
-          obtain ⟨F, _, hEq⟩ := Finset.mem_image.mp h1
-          have hlast : Fin.last m ∈ E.map (Fin.castSuccEmb (n := m)) :=
-            hEq ▸ Finset.mem_insert_self _ _
-          simp [Fin.castSucc_ne_last] at hlast
-        have hsub : Sh0 ∪ Sh1 ⊆ layerShadow ℓ 𝒢' := by
-          refine Finset.union_subset ?_ ?_
-          · intro S hS
+          obtain ⟨_, _, hEq⟩ := Finset.mem_image.mp h1
+          exact absurd (hEq ▸ Finset.mem_insert_self _ _) (by simp [Fin.castSucc_ne_last])
+        have hsub : Sh0 ∪ Sh1 ⊆ layerShadow ℓ 𝒢' := Finset.union_subset
+          (fun _ hS => by
             obtain ⟨E, hE, rfl⟩ := Finset.mem_image.mp hS
             obtain ⟨A₀, hA₀, hEA₀⟩ := Finset.mem_biUnion.mp hE
             obtain ⟨hsubE, hcardE⟩ := Finset.mem_powersetCard.mp hEA₀
-            refine Finset.mem_biUnion.mpr ⟨A₀.map (Fin.castSuccEmb (n := m)),
+            exact Finset.mem_biUnion.mpr ⟨A₀.map (Fin.castSuccEmb (n := m)),
               mem_splitZero_iff.mp hA₀, Finset.mem_powersetCard.mpr
-                ⟨Finset.map_subset_map.mpr hsubE, by rw [Finset.card_map, hcardE]⟩⟩
-          · intro S hS
+                ⟨Finset.map_subset_map.mpr hsubE, by rw [Finset.card_map, hcardE]⟩⟩)
+          (fun _ hS => by
             obtain ⟨E, hE, rfl⟩ := Finset.mem_image.mp hS
             obtain ⟨A₁, hA₁, hEA₁⟩ := Finset.mem_biUnion.mp hE
             obtain ⟨hsubE, hcardE⟩ := Finset.mem_powersetCard.mp hEA₁
-            have hnot_last : Fin.last m ∉ E.map (Fin.castSuccEmb (n := m)) := by
-              simp [Fin.castSucc_ne_last]
-            have hcard_ins : (insert (Fin.last m) (E.map (Fin.castSuccEmb (n := m)))).card = ℓ := by
-              rw [Finset.card_insert_of_notMem hnot_last, Finset.card_map, hcardE]
-              omega
-            refine Finset.mem_biUnion.mpr
+            exact Finset.mem_biUnion.mpr
               ⟨insert (Fin.last m) (A₁.map (Fin.castSuccEmb (n := m))),
               mem_splitOne_iff.mp hA₁, Finset.mem_powersetCard.mpr
-                ⟨Finset.insert_subset_insert _ (Finset.map_subset_map.mpr hsubE), hcard_ins⟩⟩
+                ⟨Finset.insert_subset_insert _ (Finset.map_subset_map.mpr hsubE), by
+                  rw [Finset.card_insert_of_notMem (by simp [Fin.castSucc_ne_last]),
+                    Finset.card_map, hcardE]
+                  omega⟩⟩)
         have hc0 : Sh0.card = (layerShadow ℓ 𝒢0).card :=
           Finset.card_image_of_injective _ (Finset.map_injective _)
-        have hc1 : Sh1.card = (layerShadow (ℓ - 1) 𝒢1).card := by
-          refine Finset.card_image_of_injective _ fun E₁ E₂ heq => ?_
-          ext i
-          have h := Finset.ext_iff.mp heq i.castSucc
-          simpa [Fin.castSucc_ne_last] using h
+        have hc1 : Sh1.card = (layerShadow (ℓ - 1) 𝒢1).card :=
+          Finset.card_image_of_injective _ fun _ _ heq => Finset.ext fun i => by
+            simpa [Fin.castSucc_ne_last] using Finset.ext_iff.mp heq i.castSucc
         calc 𝒢'.card * (2 * k - t).choose ℓ
-            = (𝒢0.card + 𝒢1.card) * (2 * k - t).choose ℓ := by
-                rw [card_splitZero_add_splitOne]
-          _ = 𝒢0.card * (2 * k - t).choose ℓ + 𝒢1.card * (2 * k - t).choose ℓ :=
-                Nat.add_mul _ _ _
-          _ ≤ (layerShadow ℓ 𝒢0).card * (2 * k - t).choose k +
-                (layerShadow (ℓ - 1) 𝒢1).card * (2 * k - t).choose k :=
-                Nat.add_le_add hIH0 hIH1
-          _ = ((layerShadow ℓ 𝒢0).card + (layerShadow (ℓ - 1) 𝒢1).card) *
-                (2 * k - t).choose k := (Nat.add_mul _ _ _).symm
+            = 𝒢0.card * (2 * k - t).choose ℓ + 𝒢1.card * (2 * k - t).choose ℓ := by
+                rw [← card_splitZero_add_splitOne, Nat.add_mul]
+          _ ≤ ((layerShadow ℓ 𝒢0).card + (layerShadow (ℓ - 1) 𝒢1).card) *
+                (2 * k - t).choose k := by
+                rw [Nat.add_mul]
+                exact Nat.add_le_add hIH0 hIH1
           _ = (Sh0 ∪ Sh1).card * (2 * k - t).choose k := by
                 rw [Finset.card_union_of_disjoint hdisj, hc0, hc1]
           _ ≤ (layerShadow ℓ 𝒢').card * (2 * k - t).choose k :=
@@ -433,9 +398,9 @@ private lemma katona_push_bottom_layers {n t : ℕ} (ht : 1 ≤ t) :
   induction d with
   | zero =>
     intro ℱ hi hd
-    refine ⟨ℱ, le_rfl, hi, fun A hA => ?_⟩
-    have h := hd A hA
-    omega
+    exact ⟨ℱ, le_rfl, hi, fun A hA => by
+      have h0 := hd A hA
+      omega⟩
   | succ d ih =>
     intro ℱ hi hd
     by_cases hdone : ∀ A ∈ ℱ, n + t - 1 ≤ 2 * A.card
@@ -446,34 +411,27 @@ private lemma katona_push_bottom_layers {n t : ℕ} (ht : 1 ≤ t) :
       obtain ⟨A_min, hA_min, hmin⟩ := ℱ.exists_min_image Finset.card ⟨A₀, hA₀⟩
       set k := A_min.card
       have hk_small : 2 * k < n + t - 1 := by
-        have hle := hmin A₀ hA₀
+        have := hmin A₀ hA₀
         omega
       have htk : t ≤ k := by simpa only [Finset.inter_self] using hi A_min hA_min A_min hA_min
       let ℱ_k := ℱ.filter fun A => A.card = k
       let Sh := layerShadow (k - t + 1) ℱ_k
       let 𝒞_k := Sh.image fun E => univ \ E
-      have hℱ_k_unif : ℱ_k ⊆ univ.powersetCard k := fun A hA =>
+      have hℱ_k_unif : ℱ_k ⊆ univ.powersetCard k := fun _ hA =>
         Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, (Finset.mem_filter.mp hA).right⟩
       have hℱ_k_inter : IsTIntersecting t ℱ_k := fun A hA B hB =>
         hi A (Finset.mem_filter.mp hA).left B (Finset.mem_filter.mp hB).left
       -- Katona's shadow inequality guarantees `|ℱ_k| ≤ |𝒞_k|`.
       have h𝒞_card : ℱ_k.card ≤ 𝒞_k.card := by
-        have hinj : Function.Injective (fun E : Finset (Fin n) => univ \ E) := fun E₁ E₂ h => by
-          ext x
-          have hx := Finset.ext_iff.mp h x
-          simpa [not_iff_not] using hx
-        rw [Finset.card_image_of_injective _ hinj]
+        rw [show 𝒞_k = Sh.image compl from rfl, Finset.card_image_of_injective _ compl_injective]
         exact katona_shadow_card_le ht htk (by omega) (by omega) hℱ_k_unif hℱ_k_inter
       -- Complementing `(k - t + 1)`-shadow sets makes `𝒞_k` disjoint from `ℱ \ ℱ_k`.
-      have hdisj : Disjoint (ℱ \ ℱ_k) 𝒞_k := by
-        refine Finset.disjoint_right.mpr fun B hB hBℱ => ?_
+      have hdisj : Disjoint (ℱ \ ℱ_k) 𝒞_k := Finset.disjoint_right.mpr fun _ hB hBℱ => by
         obtain ⟨E, hE, rfl⟩ := Finset.mem_image.mp hB
         obtain ⟨A, hA, hEA⟩ := Finset.mem_biUnion.mp hE
         obtain ⟨hEAsub, hEcard⟩ := Finset.mem_powersetCard.mp hEA
-        have hAℱ : A ∈ ℱ := (Finset.mem_filter.mp hA).left
-        have hAk : A.card = k := (Finset.mem_filter.mp hA).right
-        have hBℱ' : univ \ E ∈ ℱ := (Finset.mem_sdiff.mp hBℱ).left
-        have hcap := hi A hAℱ (univ \ E) hBℱ'
+        have hAk := (Finset.mem_filter.mp hA).right
+        have hcap := hi A (Finset.mem_filter.mp hA).left (univ \ E) (Finset.mem_sdiff.mp hBℱ).left
         have hcap_eq : A ∩ (univ \ E) = A \ E := by
           ext x
           simp
@@ -484,52 +442,44 @@ private lemma katona_push_bottom_layers {n t : ℕ} (ht : 1 ≤ t) :
         have hsub : ℱ_k ⊆ ℱ := Finset.filter_subset _ _
         dsimp only [ℱ₁]
         finset_card
-      have h𝒞_size : ∀ C ∈ 𝒞_k, C.card = n - (k - t + 1) := fun C hC => by
+      have h𝒞_size {C : Finset (Fin n)} (hC : C ∈ 𝒞_k) : C.card = n - (k - t + 1) := by
         obtain ⟨E, hE, rfl⟩ := Finset.mem_image.mp hC
         obtain ⟨_, _, hEA⟩ := Finset.mem_biUnion.mp hE
         rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_univ, Fintype.card_fin,
           (Finset.mem_powersetCard.mp hEA).right]
+      have hrem_ge {A : Finset (Fin n)} (hA : A ∈ ℱ \ ℱ_k) : k + 1 ≤ A.card := by
+        have hAℱ := (Finset.mem_sdiff.mp hA).left
+        have hA_ne : A.card ≠ k := fun h =>
+          (Finset.mem_sdiff.mp hA).right (Finset.mem_filter.mpr ⟨hAℱ, h⟩)
+        exact Nat.succ_le_of_lt (lt_of_le_of_ne (hmin A hAℱ) hA_ne.symm)
+      have hinter_sum {A B : Finset (Fin n)} (hsum : n + t ≤ A.card + B.card) :
+          t ≤ (A ∩ B).card := by
+        have hu := Finset.card_union_add_card_inter A B
+        have hle : (A ∪ B).card ≤ n := by simpa using Finset.card_le_univ (A ∪ B)
+        omega
       -- Verify `ℱ₁` stays `t`-intersecting and decreases the max deficit `n + t - 1 - 2|A|`.
-      have hℱ₁_inter : IsTIntersecting t ℱ₁ := by
-        intro A hA B hB
+      have hℱ₁_inter : IsTIntersecting t ℱ₁ := fun A hA B hB => by
         rcases Finset.mem_union.mp hA with hA1 | hA2 <;>
           rcases Finset.mem_union.mp hB with hB1 | hB2
         · exact hi A (Finset.mem_sdiff.mp hA1).left B (Finset.mem_sdiff.mp hB1).left
-        · have hAℱ : A ∈ ℱ := (Finset.mem_sdiff.mp hA1).left
-          have hA_ne : A.card ≠ k := fun h =>
-            (Finset.mem_sdiff.mp hA1).right (Finset.mem_filter.mpr ⟨hAℱ, h⟩)
-          have hA_ge : k + 1 ≤ A.card :=
-            Nat.succ_le_of_lt (lt_of_le_of_ne (hmin A hAℱ) hA_ne.symm)
-          have hBc := h𝒞_size B hB2
-          have hu := Finset.card_union_add_card_inter A B
-          have hle : (A ∪ B).card ≤ n := by simpa using Finset.card_le_univ (A ∪ B)
-          omega
-        · have hBℱ : B ∈ ℱ := (Finset.mem_sdiff.mp hB1).left
-          have hB_ne : B.card ≠ k := fun h =>
-            (Finset.mem_sdiff.mp hB1).right (Finset.mem_filter.mpr ⟨hBℱ, h⟩)
-          have hB_ge : k + 1 ≤ B.card :=
-            Nat.succ_le_of_lt (lt_of_le_of_ne (hmin B hBℱ) hB_ne.symm)
-          have hAc := h𝒞_size A hA2
-          have hu := Finset.card_union_add_card_inter A B
-          have hle : (A ∪ B).card ≤ n := by simpa using Finset.card_le_univ (A ∪ B)
-          omega
-        · have hAc := h𝒞_size A hA2
-          have hBc := h𝒞_size B hB2
-          have hu := Finset.card_union_add_card_inter A B
-          have hle : (A ∪ B).card ≤ n := by simpa using Finset.card_le_univ (A ∪ B)
-          omega
-      have hℱ₁_d : ∀ A ∈ ℱ₁, n + t - 1 - 2 * A.card ≤ d := by
-        intro A hA
+        · exact hinter_sum (by
+            have h1 := hrem_ge hA1
+            have h2 := h𝒞_size hB2
+            omega)
+        · exact hinter_sum (by
+            have h1 := h𝒞_size hA2
+            have h2 := hrem_ge hB1
+            omega)
+        · exact hinter_sum (by
+            have h1 := h𝒞_size hA2
+            have h2 := h𝒞_size hB2
+            omega)
+      have hℱ₁_d : ∀ A ∈ ℱ₁, n + t - 1 - 2 * A.card ≤ d := fun A hA => by
         rcases Finset.mem_union.mp hA with hA1 | hA2
-        · have hAℱ : A ∈ ℱ := (Finset.mem_sdiff.mp hA1).left
-          have hA_ne : A.card ≠ k := fun h =>
-            (Finset.mem_sdiff.mp hA1).right (Finset.mem_filter.mpr ⟨hAℱ, h⟩)
-          have hA_ge : k + 1 ≤ A.card :=
-            Nat.succ_le_of_lt (lt_of_le_of_ne (hmin A hAℱ) hA_ne.symm)
-          have hmin_d := hd A_min hA_min
+        · have h1 := hrem_ge hA1
+          have h2 := hd A_min hA_min
           omega
-        · have hCc := h𝒞_size A hA2
-          rw [hCc]
+        · rw [h𝒞_size hA2]
           omega
       obtain ⟨ℱ', hle', hi', hge'⟩ := ih ℱ₁ hℱ₁_inter hℱ₁_d
       exact ⟨ℱ', hℱ₁_card.trans hle', hi', hge'⟩
@@ -604,103 +554,41 @@ private lemma card_katonaExtremalFamily {n t : ℕ} (ht : 1 ≤ t) (htn : t ≤ 
   dsimp only [katonaExtremalFamily, katonaBound]
   split_ifs with heven
   · exact card_filter_card_ge n ((n + t) / 2)
-  · set r := (n + t - 1) / 2
-    let emb : Fin (n - 1) ↪ Fin n :=
-      ⟨fun y => ⟨y.val + 1, Nat.add_lt_of_lt_sub y.isLt⟩,
-       fun a b h => Fin.ext (Nat.succ.inj (congrArg Fin.val h))⟩
-    have hemb_val : ∀ y : Fin (n - 1), (emb y).val = y.val + 1 := fun _ => rfl
-    let tail (A : Finset (Fin n)) : Finset (Fin (n - 1)) := univ.filter fun y => emb y ∈ A
-    let S_tail := univ.filter fun T : Finset (Fin (n - 1)) => r ≤ T.card
-    have hbij : (univ.filter fun A : Finset (Fin n) =>
-        r ≤ (A.filter fun x : Fin n => 1 ≤ x.val).card).card =
-        ((univ : Finset Bool) ×ˢ S_tail).card := by
-      refine Finset.card_bij (fun A _ =>
-          (decide ((⟨0, by omega⟩ : Fin n) ∈ A), tail A)) ?_ ?_ ?_
-      · intro A hA
-        have hcard_eq : (tail A).card =
-            (A.filter fun x : Fin n => 1 ≤ x.val).card := by
-          refine Finset.card_bij (fun y _ => emb y) ?_ ?_ ?_
-          · intro y hy
-            have hy1 : 1 ≤ (emb y).val := by
-              rw [hemb_val]
-              omega
-            exact Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hy).right, hy1⟩
-          · intro a _ b _ h
-            exact emb.injective h
-          · intro x hx
-            obtain ⟨hxA, hx1⟩ := Finset.mem_filter.mp hx
-            have hlt : x.val - 1 < n - 1 := Nat.sub_lt_sub_right hx1 x.isLt
-            have heq : emb ⟨x.val - 1, hlt⟩ = x := Fin.ext (Nat.sub_add_cancel hx1)
-            exact ⟨⟨x.val - 1, hlt⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rwa [heq]⟩, heq⟩
-        exact Finset.mem_product.mpr ⟨Finset.mem_univ _, Finset.mem_filter.mpr
-          ⟨Finset.mem_univ _, hcard_eq ▸ (Finset.mem_filter.mp hA).right⟩⟩
-      · intro A₁ _ A₂ _ heq
-        have hb : decide ((⟨0, by omega⟩ : Fin n) ∈ A₁) = decide ((⟨0, by omega⟩ : Fin n) ∈ A₂) :=
-          congrArg Prod.fst heq
-        have hp : tail A₁ = tail A₂ := congrArg Prod.snd heq
+  · obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+    set r := (m + 1 + t - 1) / 2
+    let tail (A : Finset (Fin (m + 1))) : Finset (Fin m) := univ.filter fun y => y.succ ∈ A
+    let e0 : Finset (Fin (m + 1)) ≃ Bool × Finset (Fin m) :=
+      { toFun := fun A => (decide ((0 : Fin (m + 1)) ∈ A), tail A)
+        invFun := fun p =>
+          if p.fst then insert 0 (p.snd.map (Fin.succEmb m)) else p.snd.map (Fin.succEmb m)
+        left_inv := fun A => Finset.ext fun x => Fin.cases
+          (by by_cases h : (0 : Fin (m + 1)) ∈ A <;> simp [h])
+          (fun y => by by_cases h : (0 : Fin (m + 1)) ∈ A <;> simp [tail, h]) x
+        right_inv := fun ⟨b, T⟩ => Prod.ext
+          (by cases b <;> simp)
+          (Finset.ext fun y => by cases b <;> simp [tail]) }
+    have htail_card (A : Finset (Fin (m + 1))) :
+        (tail A).card = (A.filter fun x : Fin (m + 1) => 1 ≤ x.val).card := by
+      have heq : (tail A).map (Fin.succEmb m) = A.filter fun x : Fin (m + 1) => 1 ≤ x.val := by
         ext x
-        by_cases hx0 : x.val = 0
-        · have hx_eq : x = ⟨0, by omega⟩ := Fin.ext hx0
-          rw [hx_eq]
-          simpa using hb
-        · have hx1 : 1 ≤ x.val := Nat.pos_of_ne_zero hx0
-          have hlt : x.val - 1 < n - 1 := Nat.sub_lt_sub_right hx1 x.isLt
-          have h := Finset.ext_iff.mp hp ⟨x.val - 1, hlt⟩
-          have heqx : emb ⟨x.val - 1, hlt⟩ = x := Fin.ext (Nat.sub_add_cancel hx1)
-          simpa [tail, heqx] using h
-      · intro ⟨b, T⟩ hbt
-        have hT : r ≤ T.card := (Finset.mem_filter.mp (Finset.mem_product.mp hbt).right).right
-        let A := if b then insert (⟨0, by omega⟩ : Fin n) (T.map emb) else T.map emb
-        have hpre : tail A = T := by
-          ext y
-          dsimp only [tail, A]
-          cases b
-          · simp
-          · rw [ite_eq_left rfl, Finset.mem_filter, Finset.mem_insert, Finset.mem_map]
-            simp only [Finset.mem_univ, true_and, Fin.ext_iff, hemb_val]
-            constructor
-            · rintro (h0 | ⟨u, hu, huEq⟩)
-              · omega
-              · have huy : u = y := Fin.ext (by omega)
-                exact huy ▸ hu
-            · intro hy
-              exact Or.inr ⟨y, hy, rfl⟩
-        have hfilt_card : (A.filter fun x : Fin n => 1 ≤ x.val).card = T.card := by
-          have heq : A.filter (fun x : Fin n => 1 ≤ x.val) = T.map emb := by
-            ext x
-            dsimp only [A]
-            cases b
-            · simp only [Bool.false_eq_true, ↓reduceIte, Finset.mem_filter, Finset.mem_map,
-                and_iff_left_iff_imp]
-              rintro ⟨y, _, rfl⟩
-              rw [hemb_val]
-              omega
-            · simp only [↓reduceIte, Finset.mem_filter, Finset.mem_insert, Finset.mem_map]
-              constructor
-              · rintro ⟨rfl | h, h1⟩
-                · simp at h1
-                · exact h
-              · rintro ⟨y, hy, rfl⟩
-                have hy1 : 1 ≤ (emb y).val := by
-                  rw [hemb_val]
-                  omega
-                exact ⟨Or.inr ⟨y, hy, rfl⟩, hy1⟩
-          rw [heq, Finset.card_map]
-        have h0_mem : decide ((⟨0, by omega⟩ : Fin n) ∈ A) = b := by
-          dsimp only [A]
-          cases b
-          · simp only [Bool.false_eq_true, ↓reduceIte, decide_eq_false_iff_not]
-            intro h
-            obtain ⟨y, _, hyEq⟩ := Finset.mem_map.mp h
-            have hv := congrArg Fin.val hyEq
-            rw [hemb_val] at hv
-            dsimp at hv
-            omega
-          · simp
-        exact ⟨A, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hfilt_card ▸ hT⟩,
-          Prod.ext h0_mem hpre⟩
-    rw [hbij, Finset.card_product, Finset.card_univ, Fintype.card_bool,
-      card_filter_card_ge (n - 1) r]
+        refine Fin.cases (by simp) (fun y => ?_) x
+        simp [tail]
+      rw [← heq, Finset.card_map]
+    let S_tail := univ.filter fun T : Finset (Fin m) => r ≤ T.card
+    have hbij : (univ.filter fun A : Finset (Fin (m + 1)) =>
+        r ≤ (A.filter fun x : Fin (m + 1) => 1 ≤ x.val).card).card =
+        ((univ : Finset Bool) ×ˢ S_tail).card := by
+      refine Finset.card_bij (fun A _ => e0 A) ?_ (fun _ _ _ _ h => e0.injective h) ?_
+      · intro A hA
+        exact Finset.mem_product.mpr ⟨Finset.mem_univ _, Finset.mem_filter.mpr
+          ⟨Finset.mem_univ _, (htail_card A).symm ▸ (Finset.mem_filter.mp hA).right⟩⟩
+      · intro p hp
+        refine ⟨e0.symm p, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, e0.apply_symm_apply p⟩
+        have hT : r ≤ p.snd.card := (Finset.mem_filter.mp (Finset.mem_product.mp hp).right).right
+        have htail_symm : tail (e0.symm p) = p.snd := congrArg Prod.snd (e0.apply_symm_apply p)
+        rwa [← htail_card, htail_symm]
+    rw [hbij, Finset.card_product, Finset.card_univ, Fintype.card_bool, Nat.add_sub_cancel,
+      card_filter_card_ge m r]
 
 end KatonaTheoremHelpers
 

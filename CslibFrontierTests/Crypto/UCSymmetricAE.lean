@@ -8,11 +8,9 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthenticatedEncryptionConcrete
 
 /-!
 # Tests for Ideal Symmetric AE (`fae`) and UC Realization (`aeProtocol`)
@@ -448,5 +446,33 @@ example (E : SymmetricCipher) (hAE : E.RealIdealAE)
   obtain ⟨S, hW⟩ := emulatesOn_aeProtocol E unitNetControlPort hAE keyProbeAdv
     ⟨keyProbeAdv_isPPT, trivial⟩
   exact ⟨S, hW.close C Z ⟨hZ, fun _ => keyProbeAdv_cap C Z⟩⟩
+
+/-- External-`module` unfolding witness for `@[expose]` on `aeConfAttack` and `aeForgeAttack` in
+`AuthenticatedEncryptionConcrete.lean`: under plain `import`, both two-query attack environments
+unfold definitionally to their exact `do` blocks. -/
+example (κ : ℕ) (z : List Bool) :
+    aeConfAttack κ z =
+      (do
+        let _ ← queryParty (n := 2) (In := AEChallengeInput) (Out := AEOutput)
+          (AdvQ := RoutedNetQ 2 AEChallengeInput AEBackQ)
+          (AdvR := RoutedNetR AEOutput AEBackR)
+          0 (.sendPair (List.replicate κ false) (List.replicate κ true))
+        let r ← queryAdv (n := 2) (In := AEChallengeInput) (Out := AEOutput)
+          (AdvQ := RoutedNetQ 2 AEChallengeInput AEBackQ)
+          (AdvR := RoutedNetR AEOutput AEBackR)
+          (.inr .readPendingSend)
+        pure <| decide (r = .inr (.pendingSend (some (.plaintext (List.replicate κ false)))))) ∧
+    aeForgeAttack κ z =
+      (do
+        let _ ← queryAdv (n := 2) (In := AEInput) (Out := AEOutput)
+          (AdvQ := RoutedNetQ 2 AEInput AEBackQ)
+          (AdvR := RoutedNetR AEOutput AEBackR)
+          (.inr (.deliverRecv [] (some [true])))
+        let _ ← queryParty (n := 2) (In := AEInput) (Out := AEOutput)
+          (AdvQ := RoutedNetQ 2 AEInput AEBackQ)
+          (AdvR := RoutedNetR AEOutput AEBackR)
+          1 .poll
+        pure true) :=
+  ⟨rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.UCSymmetricAE
