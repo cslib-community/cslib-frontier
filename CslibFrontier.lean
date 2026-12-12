@@ -8676,6 +8676,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.AdaptiveCircuit
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy
 public import CslibFrontier.Foundations.Data.BitString.List.RankCode
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNP
+public import CslibFrontier.Foundations.BooleanAnalysis.OddParityModThreeDegree
 public import CslibFrontier.Computability.PCP.LocalTest
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Runner
 public import CslibFrontier.Foundations.Combinatorics.Expander.Chernoff
