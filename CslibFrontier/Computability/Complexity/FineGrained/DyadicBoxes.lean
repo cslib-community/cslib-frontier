@@ -7,9 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.ObliviousRoutingPSI.DyadicCover
+public import CslibFrontier.Foundations.Combinatorics.DyadicCover
 public import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
@@ -20,12 +19,19 @@ fixed, a conjunction of comparisons asks for the labels in a box. Records with e
 labels can have different roles in the remaining comparisons, so each record keeps its
 own weight.
 
-## Main result
+## Main definitions
 
-* `Cslib.Complexity.dyadic_bucket_bounds` is a finite storage and query bound. Index a
-  record by its dyadic ancestors up to scale `w i` in each coordinate. Retain only buckets
-  of size greater than `t`. The same index gives exact weighted sums for every box with
-  coordinate lengths less than `2 ^ (w i + 1)`, independent of the ambient label universe.
+* `Cslib.Complexity.ancestorBoxes`: all coordinatewise dyadic ancestor boxes containing a point up
+  to scale `w i` in each coordinate.
+* `Cslib.Complexity.queryBoxes`: Cartesian product of canonical 1D dyadic covers for a closed box.
+
+## Main results
+
+* `Cslib.Complexity.dyadic_bucket_bounds`: finite storage, discarded-bucket direct-work, and exact
+  weighted-sum decomposition. Index a record by its dyadic ancestors up to scale `w i` in each
+  coordinate and retain only buckets of size greater than `t`. The same index gives exact weighted
+  sums for every box with coordinate lengths less than `2 ^ (w i + 1)`, independent of the ambient
+  label universe.
 
 In `d` dimensions with a common scale `w`, at most `n * (w + 1)^d` record occurrences
 are stored. At most `t * (2 * (w + 1))^d` occurrences per query require direct inspection
@@ -37,7 +43,7 @@ public section
 
 namespace Cslib.Complexity
 
-open Finset Cslib.Crypto.Protocols.ObliviousRoutingPSI
+open Finset Cslib.DyadicCover
 
 variable {ι X : Type*} [Fintype ι] [DecidableEq ι]
 

@@ -18,38 +18,36 @@ import Mathlib.Tactic.Ring
 /-!
 # Canonical Dyadic Interval Cover
 
-Standalone canonical maximal dyadic interval decomposition (`DyadicBlock`, `dyadicCover`) built
-as infrastructure toward `#14000` (fuzzy PSI), motivated by oblivious-protocol-routing and
-prefix-decomposition constructions ([RichardsonRosulekXu2024]; Sections 4.1 and 4.4 of ePrint
+Standalone canonical maximal dyadic interval decomposition (`DyadicBlock`, `dyadicCover`) shared by
+multidimensional dyadic box queries and `#14000` (fuzzy PSI, motivated by oblivious-protocol-routing
+and prefix-decomposition constructions in [RichardsonRosulekXu2024]; Sections 4.1 and 4.4 of ePrint
 2024/1642 describe bucket hashing and garbled distance comparisons rather than defining this
 maximal dyadic cover verbatim). Maximal aligned dyadic blocks
 `B = ⟨step, idx⟩ ↦ [idx * 2 ^ step, (idx + 1) * 2 ^ step - 1]` contained in `[lo, hi]` partition
 `[lo, hi]`, and `dyadicCover` constructs them directly from the `2 * (Nat.log 2 (hi - lo + 1) + 1)`
-canonical endpoint candidates (`canonical_idx_cases`, `card_dyadicCover_le_log`).
+canonical endpoint candidates (`card_dyadicCover_le_log`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.ObliviousRoutingPSI.DyadicBlock`: named `(step, idx)` record for an
-  aligned dyadic block `[idx * 2 ^ step, (idx + 1) * 2 ^ step - 1]`.
-* `Cslib.Crypto.Protocols.ObliviousRoutingPSI.InBlock`: membership `x / 2 ^ B.step = B.idx` of
-  `x` in dyadic block `B`.
-* `Cslib.Crypto.Protocols.ObliviousRoutingPSI.BlockSub`: inclusion of `B` in `[lo, hi]`.
-* `Cslib.Crypto.Protocols.ObliviousRoutingPSI.IsCanonicalBlock`: maximal dyadic blocks of
+* `Cslib.DyadicCover.DyadicBlock`: named `(step, idx)` record for an aligned dyadic block
+  `[idx * 2 ^ step, (idx + 1) * 2 ^ step - 1]`.
+* `Cslib.DyadicCover.InBlock`: membership `x / 2 ^ B.step = B.idx` of `x` in dyadic block `B`.
+* `Cslib.DyadicCover.BlockSub`: inclusion of `B` in `[lo, hi]`.
+* `Cslib.DyadicCover.IsCanonicalBlock`: maximal dyadic blocks of `[lo, hi]`.
+* `Cslib.DyadicCover.dyadicCover`: computable finset of canonical dyadic blocks covering
   `[lo, hi]`.
-* `Cslib.Crypto.Protocols.ObliviousRoutingPSI.dyadicCover`: computable finset of canonical dyadic
-  blocks covering `[lo, hi]`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.ObliviousRoutingPSI.dyadicCover_partition`: `lo ≤ x ∧ x ≤ hi` holds iff
-  `x` lies in a unique block of `dyadicCover lo hi`.
-* `Cslib.Crypto.Protocols.ObliviousRoutingPSI.card_dyadicCover_le_log`: `(dyadicCover lo hi).card`
-  is at most `2 * (Nat.log 2 (hi - lo + 1) + 1)`.
+* `Cslib.DyadicCover.dyadicCover_partition`: `lo ≤ x ∧ x ≤ hi` holds iff `x` lies in a unique
+  block of `dyadicCover lo hi`.
+* `Cslib.DyadicCover.card_dyadicCover_le_log`: `(dyadicCover lo hi).card` is at most
+  `2 * (Nat.log 2 (hi - lo + 1) + 1)`.
 -/
 
 public section
 
-namespace Cslib.Crypto.Protocols.ObliviousRoutingPSI
+namespace Cslib.DyadicCover
 
 /-- An aligned dyadic block `[idx * 2 ^ step, (idx + 1) * 2 ^ step - 1]`. -/
 @[ext]
@@ -243,4 +241,4 @@ theorem card_dyadicCover_le_log (lo hi : ℕ) :
 private example : dyadicCover 7 8 = {⟨0, 7⟩, ⟨0, 8⟩} := by
   decide
 
-end Cslib.Crypto.Protocols.ObliviousRoutingPSI
+end Cslib.DyadicCover

@@ -6344,7 +6344,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.M
 public import CslibFrontier.Logics.Propositional.CNF.PolyTime
 public import CslibFrontier.Computability.Circuit.SpanProgram.EliminationSynthesis
 public import CslibFrontier.GameTheory.PredictionMarket.LMSR
-public import CslibFrontier.Crypto.Protocols.ObliviousRoutingPSI.DyadicCover
 public import CslibFrontier.Crypto.Protocols.MAC.PolynomialEvaluation
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.ClippedError
 public import CslibFrontier.Probability.IID.CollisionCount
@@ -6472,6 +6471,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimB
 public import CslibFrontier.Foundations.Combinatorics.Subsets.Geometric
 public import CslibFrontier.Foundations.Geometry.CAT0.Cone
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.FourPath
+public import CslibFrontier.Foundations.Combinatorics.DyadicCover
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DescribedLift
 public import CslibFrontier.Computability.Automata.NA.Map
