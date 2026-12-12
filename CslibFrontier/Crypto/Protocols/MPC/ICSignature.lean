@@ -14,7 +14,6 @@ import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Information-Checking Signature Games: standalone intermediate building block

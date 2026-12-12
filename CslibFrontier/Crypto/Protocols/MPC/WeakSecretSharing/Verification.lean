@@ -42,13 +42,13 @@ of [RabinBenOr1989] (#10426), not that theorem.
   including those of pairs that the protocol handles later; this only strengthens the dealer.
 * For an honest receiver the broadcast check vectors of step 2 are the ones it holds, so they are
   read off the Phase 1 data. The guarantee concerns pairs of honest parties only, and
-  `IsCoalition` quantifies over a set `H` of honest parties; the behaviour of the other parties
-  does not enter.
+  `PrivateVerificationConsistent` quantifies over a set `H` of honest parties; the behaviour of the
+  other parties does not enter.
 * The source states Lemma 4 without an error term: its proof takes an intermediary's conclusion in
   step 4 to be correct, which by Lemma 2 (p. 76) fails with probability at most
-  `1 / (2 * k).choose k` for each pair. `toOuterMeasure_not_isCoalition_le` makes the error
-  explicit by a union bound over the ordered pairs of distinct honest parties; that bound is our
-  analysis.
+  `1 / (2 * k).choose k` for each pair. `toOuterMeasure_not_privateVerificationConsistent_le` makes
+  the error explicit by a union bound over the ordered pairs of distinct honest parties; that bound
+  is our analysis.
 
 ## Scope
 
@@ -66,14 +66,17 @@ formalized in this module (#10426).
   intermediary's piece in the reveal phase.
 * `Cslib.Crypto.Protocols.MPC.WeakSecretSharing.Challenges`,
   `Cslib.Crypto.Protocols.MPC.WeakSecretSharing.DealerStrategy`,
-  `Cslib.Crypto.Protocols.MPC.WeakSecretSharing.IsCoalition`: the challenges of all pairs, a
-  possibly corrupt dealer, and the coalition property of a set of honest parties.
+  `Cslib.Crypto.Protocols.MPC.WeakSecretSharing.PrivateVerificationConsistent`: the challenges of
+  all pairs, a possibly corrupt dealer, and the private-verification consistency half of Definition
+  2 for a set of honest parties (whenever an honest intermediary is satisfied, the honest receiver
+  accepts; broadcast fallback and dealer disqualification stay open under `#10426`).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.WeakSecretSharing.toOuterMeasure_not_isCoalition_le`: against every
-  dealer, a set `H` of honest parties fails to be a coalition with probability at most
-  `|H| * (|H| - 1) / (2 * k).choose k`.
+* `Cslib.Crypto.Protocols.MPC.WeakSecretSharing.toOuterMeasure_not_privateVerificationConsistent_le`
+  bounds the failure probability of private-verification consistency over a set `H` of honest
+  parties (some honest intermediary is falsely satisfied) against every dealer by at most
+  `|H| * (|H| - 1) / (2 * k).choose k` (an intermediate step toward `#10426`).
 
 ## References
 
@@ -167,8 +170,8 @@ party `P j` in `H` will accept its piece, `P j` does accept it. A dealer whose c
 fail satisfies this vacuously because every honest intermediary is unsatisfied; the broadcast
 fallback (making an unsatisfied party's piece public or disqualifying a refusing dealer) is left
 to #10426. -/
-@[expose] def IsCoalition (d : DealerStrategy F n k) (D : Challenges n k) (H : Finset (Fin n)) :
-    Prop :=
+@[expose] def PrivateVerificationConsistent (d : DealerStrategy F n k) (D : Challenges n k)
+    (H : Finset (Fin n)) : Prop :=
   ∀ i ∈ H, ∀ j ∈ H, i ≠ j →
     (d.reply D i j).IntSatisfied ⟨d.piece i, d.masks i j⟩ (d.checks i j) (D (i, j)).val →
       (d.reply D i j).RecvAccepts ⟨d.piece i, d.masks i j⟩ (d.checks i j) (D (i, j)).val
@@ -176,12 +179,15 @@ to #10426. -/
 /-- Intermediate step toward the weak secret-sharing theorem of [RabinBenOr1989] (#10426), not that
 theorem: the private-verification consistency half of Lemma 4 (p. 78), with the error term that the
 source leaves implicit (leaving the broadcast fallback and disqualification to #10426). Against
-every dealer, over uniformly random challenges, `IsCoalition d D H` fails (some honest intermediary
-is falsely satisfied) with probability at most `|H| * (|H| - 1) / (2 * k).choose k`: for each
-ordered pair of distinct parties in `H` the intermediary is wrongly satisfied only if its challenge
-set is the set of consistent check vectors (`CutChoose.toOuterMeasure_fooled_le`). -/
-theorem toOuterMeasure_not_isCoalition_le (d : DealerStrategy F n k) (H : Finset (Fin n)) :
-    (PMF.uniformOfFintype (Challenges n k)).toOuterMeasure {D | ¬ IsCoalition d D H} ≤
+every dealer, over uniformly random challenges, `PrivateVerificationConsistent d D H` fails (some
+honest intermediary is falsely satisfied) with probability at most
+`|H| * (|H| - 1) / (2 * k).choose k`: for each ordered pair of distinct parties in `H` the
+intermediary is wrongly satisfied only if its challenge set is the set of consistent check vectors
+(`CutChoose.toOuterMeasure_fooled_le`). -/
+theorem toOuterMeasure_not_privateVerificationConsistent_le (d : DealerStrategy F n k)
+    (H : Finset (Fin n)) :
+    (PMF.uniformOfFintype (Challenges n k)).toOuterMeasure
+        {D | ¬ PrivateVerificationConsistent d D H} ≤
       ((H.card * (H.card - 1) : ℕ) : ℝ≥0∞) * ((2 * k).choose k : ℝ≥0∞)⁻¹ := by
   let fooled (p : Fin n × Fin n) : Set (Challenges n k) :=
     {D | CutChoose.IntAccepts ⟨d.piece p.1, d.masks p.1 p.2⟩ (d.checks p.1 p.2) (D p).val ∧
@@ -190,7 +196,7 @@ theorem toOuterMeasure_not_isCoalition_le (d : DealerStrategy F n k) (H : Finset
     ((MeasureTheory.measure_biUnion_finset_le
       (μ := (PMF.uniformOfFintype (Challenges n k)).toOuterMeasure) H.offDiag fooled).trans
       ((Finset.sum_le_card_nsmul _ _ (((2 * k).choose k : ℝ≥0∞)⁻¹) fun p _ => ?_).trans ?_))
-  · simp only [Set.mem_ofPred_eq, IsCoalition, not_forall] at hD
+  · simp only [Set.mem_ofPred_eq, PrivateVerificationConsistent, not_forall] at hD
     obtain ⟨i, hi, j, hj, hij, hint, hrecv⟩ := hD
     exact Set.mem_biUnion (x := (i, j)) (Finset.mem_offDiag.mpr ⟨hi, hj, hij⟩)
       (DealerReply.intAccepts_and_not_recvAccepts hint hrecv)
@@ -200,10 +206,11 @@ theorem toOuterMeasure_not_isCoalition_le (d : DealerStrategy F n k) (H : Finset
   · rw [nsmul_eq_mul, Finset.offDiag_card, Nat.mul_sub_one]
 
 /-- Non-vacuity witness at `n = 3`, `k = 2` with two honest parties `H = {0, 1}`: a dealer that
-approves half-consistent check vectors violates `IsCoalition` on the challenge `{0, 1}` while
-`toOuterMeasure_not_isCoalition_le` bounds the failure probability by `2 / 6 < 1`, whereas
-replacing the check vectors with a valid pair satisfies both `IntSatisfied` and `RecvAccepts`
-non-vacuously and makes `IsCoalition` hold for every challenge. -/
+approves half-consistent check vectors violates `PrivateVerificationConsistent` on the challenge
+`{0, 1}` while `toOuterMeasure_not_privateVerificationConsistent_le` bounds the failure probability
+by `2 / 6 < 1`, whereas replacing the check vectors with a valid pair satisfies both `IntSatisfied`
+and `RecvAccepts` non-vacuously and makes `PrivateVerificationConsistent` hold for every
+challenge. -/
 private example :
     let checks : Fin 3 → Fin 3 → Fin 4 → CheckVec ℕ :=
       fun _ _ r => ⟨0, if r.val < 2 then 0 else 1⟩
@@ -213,23 +220,24 @@ private example :
       ⟨fun _ => 0, fun _ _ _ => 0, checks, fun _ _ _ => .replace 0 ⟨0, 0⟩⟩
     let H : Finset (Fin 3) := {0, 1}
     let D₀ : Challenges 3 2 := fun _ => ⟨{0, 1}, by decide⟩
-    ¬ IsCoalition dApprove D₀ H ∧
-      (PMF.uniformOfFintype (Challenges 3 2)).toOuterMeasure {D | ¬ IsCoalition dApprove D H} ≤
+    ¬ PrivateVerificationConsistent dApprove D₀ H ∧
+      (PMF.uniformOfFintype (Challenges 3 2)).toOuterMeasure
+          {D | ¬ PrivateVerificationConsistent dApprove D H} ≤
         (2 : ℝ≥0∞) * (6 : ℝ≥0∞)⁻¹ ∧
       (2 : ℝ≥0∞) * (6 : ℝ≥0∞)⁻¹ < 1 ∧
       (dReplace.reply D₀ 0 1).IntSatisfied ⟨dReplace.piece 0, dReplace.masks 0 1⟩
         (dReplace.checks 0 1) (D₀ (0, 1)).val ∧
       (dReplace.reply D₀ 0 1).RecvAccepts ⟨dReplace.piece 0, dReplace.masks 0 1⟩
         (dReplace.checks 0 1) (D₀ (0, 1)).val ∧
-      ∀ D, IsCoalition dReplace D H := by
+      ∀ D, PrivateVerificationConsistent dReplace D H := by
   intro checks dApprove dReplace H D₀
   refine ⟨?_, ?_, ?_, by decide, by decide, ?_⟩
-  · intro hcoal
-    have hrecv := hcoal 0 (by decide) 1 (by decide) (by decide) (by decide)
+  · intro hcons
+    have hrecv := hcons 0 (by decide) 1 (by decide) (by decide) (by decide)
     exact (by decide : ¬ CutChoose.RecvAccepts ⟨dApprove.piece 0, dApprove.masks 0 1⟩
       (dApprove.checks 0 1) (D₀ (0, 1)).val) hrecv
   · simpa [H, show (2 * 2).choose 2 = 6 by decide] using
-      toOuterMeasure_not_isCoalition_le dApprove H
+      toOuterMeasure_not_privateVerificationConsistent_le dApprove H
   · rw [← div_eq_mul_inv, ENNReal.div_lt_iff (Or.inl (by simp)) (Or.inl (by simp)), one_mul]
     exact_mod_cast (by decide : 2 < 6)
   · intro D i _ j _ _ hint
