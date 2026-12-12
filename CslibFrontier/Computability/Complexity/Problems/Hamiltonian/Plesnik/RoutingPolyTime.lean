@@ -8,16 +8,26 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Routing
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Swap
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Swap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Polynomial-time execution of a Plesník routing schedule
+# Polynomial-time generation and execution of Plesník routing schedules
 
-The input stores a framed list of rows and a framed list of binary lane indices.
-The certificate runs the requested swaps on arbitrary inputs, with the same
-out-of-range behavior as the routing definition.
+The generation certificate uses framed lists of lane labels. Execution uses a framed
+list of binary lane indices and preserves the routing definition's behavior at out-of-range
+indices.
+
+## Main results
+
+* `computableInPolyTime_layers` certifies generation of the parallel schedule.
+* `computableInPolyTime_route` certifies execution of a swap schedule.
+* `computableInPolyTime_route_prefix` certifies execution up to a binary column index.
 -/
 
 public section
@@ -25,17 +35,6 @@ public section
 namespace Cslib.Complexity.Plesnik.Layout
 
 open Turing.MultiTapeTM
-
-/-- Renaming the lane labels commutes with executing a schedule. This allows the compiler
-to run on numeric occurrence labels. -/
-theorem map_route {α β : Type*} (f : α → β) (steps : List ℕ) (row : List α) :
-    (route steps row).map f = route steps (row.map f) := by
-  induction steps generalizing row with
-  | nil => rfl
-  | cons k steps ih =>
-    change (route steps (row.swap k (k + 1))).map f =
-      route steps ((row.map f).swap k (k + 1))
-    rw [ih, List.map_swap]
 
 /-- Execute a given routing schedule in polynomial time on the native framed encodings. -/
 theorem computableInPolyTime_route {α : Type} (enc : α ↪ List Bool) :
@@ -59,14 +58,69 @@ theorem computableInPolyTime_route_prefix {α : Type} (enc : α ↪ List Bool) :
       (p.1.2.take p.2).flatten) input (encList encNat) := by
     apply h.of_enc_eq
     intro p
-    by_cases hs : p.2 ≤ p.1.2.length
-    · simp [Nat.min_eq_right hs]
-    · simp [Nat.min_eq_left (by omega : p.1.2.length ≤ p.2),
-        List.take_of_length_le (by omega : p.1.2.length ≤ p.2)]
+    rw [Nat.min_comm, ← List.take_eq_take_min]
   have hrows : ComputableInPolyTime (fun p : (List α × List (List ℕ)) × ℕ => p.1.1)
       input (encList enc) := by
     dsimp only [input]
     polytime
   exact (computableInPolyTime_route enc).comp (hrows.prod hprefix)
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+private theorem foldl_erase_polyTime {α : Type} [DecidableEq α] (enc : α ↪ List Bool) :
+    ComputableInPolyTime (fun p : List α × List α => p.2.foldl (fun rest y => rest.erase y) p.1)
+      (encProd (encList enc) (encList enc)) (encList enc) := by
+  have step : ComputableInPolyTime (fun p : List α × α => p.1.erase p.2)
+      (encProd (encList enc) enc) (encList enc) := by
+    have h : ComputableInPolyTime (fun p : List α × α =>
+        p.1.take (p.1.idxOf p.2) ++ p.1.drop (p.1.idxOf p.2 + 1))
+        (encProd (encList enc) enc) (encList enc) := by polytime
+    exact h.of_enc_eq fun p => congrArg (encList enc) (by
+      rw [← List.eraseIdx_eq_take_drop_succ, List.eraseIdx_idxOf_eq_erase])
+  exact foldl_inv (snd _ _) (fst _ _) step (fun p acc => List.Sublist acc p.1)
+    (fun _ => List.Sublist.refl _) (fun _ acc y _ h =>
+      (show List.Sublist (acc.erase y) acc from List.erase_sublist).trans h)
+    (fst (encList enc) (encList enc)).polyBounded_length
+    (fun _ _ h => length_encList_sublist enc h)
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+private theorem rankedSwaps_polyTime {α : Type} [DecidableEq α] (enc : α ↪ List Bool) :
+    ComputableInPolyTime (fun p : List α × List α => rankedSwaps p.1 p.2)
+      (encProd (encList enc) (encList enc)) (encList (encProd encNat encNat)) := by
+  have _ := foldl_erase_polyTime enc
+  have _ := range_binary
+  polytime [rankedSwaps]
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- Construct all layers of the parallel adjacent-swap schedule in polynomial time.
+Lane requests use binary natural numbers. This certificate covers any pair of input lists. -/
+theorem computableInPolyTime_layers {α : Type} [DecidableEq α] (enc : α ↪ List Bool) :
+    ComputableInPolyTime (fun p : List α × List α => layers p.1 p.2)
+      (encProd (encList enc) (encList enc)) (encList (encList encNat)) := by
+  let input := encProd (encList enc) (encList enc)
+  have swapsTime := rankedSwaps_polyTime enc
+  have times : ComputableInPolyTime (fun p : List α × List α =>
+      List.range (2 * p.1.length + 1)) input (encList encNat) := by
+    dsimp only [input]
+    exact range_binary.comp (by polytime)
+  let swapEncoding := encProd encNat encNat
+  let testInput := encProd (encProd input encNat) swapEncoding
+  have width : ComputableInPolyTime
+      (fun p : ((List α × List α) × ℕ) × (ℕ × ℕ) => p.1.1.1.length) testInput encNat := by
+    dsimp only [testInput, input, swapEncoding]
+    exact unary_to_binary.comp (by polytime)
+  have rank := (fst encNat encNat).comp (snd (encProd input encNat) swapEncoding)
+  have lane := (snd encNat encNat).comp (snd (encProd input encNat) swapEncoding)
+  have time := (snd input encNat).comp (fst (encProd input encNat) swapEncoding)
+  let test (p : (List α × List α) × ℕ) (a : ℕ × ℕ) :=
+    2 * a.1 + (p.1.1.length - a.2) == p.2
+  have matchesTime : ComputableInPolyTime (fun p => test p.1 p.2) testInput encBool :=
+    (binary_add' (binary_mul' (const 2) rank) (binary_sub' width lane)).beq time
+  have bucketTime := (map (snd encNat encNat)).comp
+    (filterWithInput (test := test) (swapsTime.comp (fst input encNat)) matchesTime)
+  have h := mapWith bucketTime id' times
+  apply h.of_enc_eq
+  rintro ⟨xs, ys⟩
+  apply congrArg (encList (encList encNat))
+  exact layers_eq_rankedSwaps xs ys
 
 end Cslib.Complexity.Plesnik.Layout

@@ -9,13 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Batteries.Data.List.Perm
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.List.IdxOf
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Foundations.Data.List.Swap
 import Mathlib.Data.List.Basic
 
 /-!
@@ -37,8 +32,6 @@ This gives `2*w+1` columns, each consisting of disjoint crossings.
 * `Cslib.Complexity.Plesnik.Layout.route_layers` proves that the layers realize a permutation.
 * `Cslib.Complexity.Plesnik.Layout.layer_valid` checks the range and disjointness of each layer.
 * `Cslib.Complexity.Plesnik.Layout.length_layers` gives the number of columns.
-* `Cslib.Complexity.Plesnik.Layout.computableInPolyTime_layers` certifies schedule generation
-  under the native framed list encodings.
 -/
 
 public section
@@ -50,6 +43,12 @@ variable {A : Type*}
 /-- Execute the adjacent swaps listed by their lower lane, in order. -/
 @[expose] def route (word : List Nat) (xs : List A) : List A :=
   word.foldl (fun row k => row.swap k (k + 1)) xs
+
+/-- Renaming the lane labels commutes with executing a schedule. -/
+theorem map_route {α β : Type*} (f : α → β) (steps : List ℕ) (row : List α) :
+    (route steps row).map f = route steps (row.map f) :=
+  (show route steps (row.map f) = (route steps row).map f from
+    List.foldl_hom (List.map f) fun xs k => (List.map_swap f xs k (k + 1)).symm).symm
 
 /-- Executing adjacent swaps preserves the multiset of lanes. -/
 theorem route_perm (word : List Nat) (xs : List A) : (route word xs).Perm xs := by
@@ -153,12 +152,13 @@ private def swaps [DecidableEq A] (r : Nat) (xs : List A) : List A → List Swap
   | y :: ys =>
     (bubble (xs.idxOf y)).map (fun k => ⟨r, r + k⟩) ++ swaps (r + 1) (xs.erase y) ys
 
-private def erased [DecidableEq A] (xs ys : List A) : List A :=
-  ys.foldl (fun rest y => rest.erase y) xs
-
-private def rankedSwaps [DecidableEq A] (xs ys : List A) : List (ℕ × ℕ) :=
+/-- Enumerate the insertion swaps as pairs of an item's target rank and the lower
+lane of its swap. Before processing a target item, erase the earlier target items
+from the source list to calculate its relative position. -/
+@[expose] def rankedSwaps [DecidableEq A] (xs ys : List A) : List (ℕ × ℕ) :=
   ys.zipIdx.flatMap fun (y, i) =>
-    ((List.range ((erased xs (ys.take i)).idxOf y)).reverse).map fun k => (i, i + k)
+    let remaining := (ys.take i).foldl (fun rest z => rest.erase z) xs
+    (List.range (remaining.idxOf y)).reverse.map fun k => (i, i + k)
 
 private theorem swaps_eq_ranked [DecidableEq A] (r : ℕ) (xs ys : List A) :
     swaps r xs ys = (rankedSwaps xs ys).map (fun s => ⟨r + s.1, r + s.2⟩) := by
@@ -166,12 +166,12 @@ private theorem swaps_eq_ranked [DecidableEq A] (r : ℕ) (xs ys : List A) :
   | nil => rfl
   | cons y ys ih =>
     simp only [swaps, rankedSwaps, List.zipIdx_cons, List.flatMap_cons, List.map_append,
-      List.map_map, List.take_zero, erased, List.foldl_nil, Nat.zero_add, Nat.add_zero,
+      List.map_map, List.take_zero, List.foldl_nil, Nat.zero_add, Nat.add_zero,
       bubble_eq_range, Function.comp_def]
     congr 1
     rw [ih]
     simp only [rankedSwaps, List.zipIdx_succ, List.flatMap_map, List.map_flatMap,
-      List.map_map, Function.comp_def, List.take_succ_cons, erased, List.foldl_cons]
+      List.map_map, Function.comp_def, List.take_succ_cons, List.foldl_cons]
     congr 1
     funext p
     simp only [Nat.add_assoc, Nat.add_left_comm, Nat.add_comm]
@@ -341,6 +341,16 @@ lower lane indices in increasing order, and successive indices are at least two 
 def layers [DecidableEq A] (xs ys : List A) : List (List Nat) :=
   (List.range (2 * xs.length + 1)).map fun t => bucket xs.length t (swaps 0 xs ys)
 
+/-- Bucket the ranked swaps by time and retain each swap's lower lane. -/
+theorem layers_eq_rankedSwaps [DecidableEq A] (xs ys : List A) :
+    layers xs ys = (List.range (2 * xs.length + 1)).map fun t =>
+      ((rankedSwaps xs ys).filter
+        (fun a => 2 * a.1 + (xs.length - a.2) == t)).map Prod.snd := by
+  simp only [layers, swaps_eq_ranked, Nat.zero_add]
+  apply List.map_congr_left
+  intro t _
+  simp [bucket, Swap.time, List.filter_map, List.map_map, Function.comp_def]
+
 /-- Injectively renaming the lane labels preserves the schedule. -/
 theorem layers_map {A B : Type*} [DecidableEq A] [DecidableEq B]
     (f : A → B) (hf : Function.Injective f) (xs ys : List A) :
@@ -381,58 +391,6 @@ theorem layer_valid [DecidableEq A] {xs ys : List A} (h : xs.Perm ys)
 theorem length_layers [DecidableEq A] (xs ys : List A) :
     (layers xs ys).length = 2 * xs.length + 1 := by
   simp [layers]
-
-open Turing.MultiTapeTM ComputableInPolyTime in
-private theorem erased_polyTime {α : Type} [DecidableEq α] (enc : α ↪ List Bool) :
-    ComputableInPolyTime (fun p : List α × List α => erased p.1 p.2)
-      (encProd (encList enc) (encList enc)) (encList enc) := by
-  have step : ComputableInPolyTime (fun p : List α × α => p.1.erase p.2)
-      (encProd (encList enc) enc) (encList enc) := by
-    have h : ComputableInPolyTime (fun p : List α × α =>
-        p.1.take (p.1.idxOf p.2) ++ p.1.drop (p.1.idxOf p.2 + 1))
-        (encProd (encList enc) enc) (encList enc) := by polytime
-    exact h.of_enc_eq fun p => congrArg (encList enc) (by
-      rw [← List.eraseIdx_eq_take_drop_succ, List.eraseIdx_idxOf_eq_erase])
-  exact foldl_inv (snd _ _) (fst _ _) step (fun p acc => List.Sublist acc p.1)
-    (fun _ => List.Sublist.refl _) (fun _ acc y _ h =>
-      (show List.Sublist (acc.erase y) acc from List.erase_sublist).trans h)
-    (fst (encList enc) (encList enc)).polyBounded_length
-    (fun _ _ h => length_encList_sublist enc h)
-
-open Turing.MultiTapeTM ComputableInPolyTime in
-private theorem rankedSwaps_polyTime {α : Type} [DecidableEq α] (enc : α ↪ List Bool) :
-    ComputableInPolyTime (fun p : List α × List α => rankedSwaps p.1 p.2)
-      (encProd (encList enc) (encList enc)) (encList (encProd encNat encNat)) := by
-  have _ := erased_polyTime enc
-  have _ := range_binary
-  polytime [rankedSwaps]
-
-open Turing.MultiTapeTM ComputableInPolyTime in
-/-- Construct all layers of the parallel adjacent-swap schedule in polynomial time.
-Lane requests use binary natural numbers. This certificate covers any pair of input lists. -/
-theorem computableInPolyTime_layers {α : Type} [DecidableEq α] (enc : α ↪ List Bool) :
-    ComputableInPolyTime (fun p : List α × List α => layers p.1 p.2)
-      (encProd (encList enc) (encList enc)) (encList (encList encNat)) := by
-  let input := encProd (encList enc) (encList enc)
-  have swapsTime := rankedSwaps_polyTime enc
-  have times : ComputableInPolyTime (fun p : List α × List α =>
-      List.range (2 * p.1.length + 1)) input (encList encNat) := by
-    dsimp only [input]
-    exact range_binary.comp (by polytime)
-  have bucketTime : ComputableInPolyTime (fun p : (List α × List α) × ℕ =>
-        ((rankedSwaps p.1.1 p.1.2).filter
-          (fun a => 2 * a.1 + (p.1.1.length - a.2) == p.2)).map (fun a => a.2))
-      (encProd input encNat) (encList encNat) := by
-    dsimp only [input]
-    polytime
-  have h := mapWith bucketTime id' times
-  apply h.of_enc_eq
-  rintro ⟨xs, ys⟩
-  apply congrArg (encList (encList encNat))
-  simp only [layers, swaps_eq_ranked, Nat.zero_add]
-  apply List.map_congr_left
-  intro t _
-  simp [bucket, Swap.time, List.filter_map, List.map_map, Function.comp_def]
 
 private example : [0, 2] ∈ layers ([0, 1, 2, 3] : List Nat) [3, 2, 1, 0] := by
   decide

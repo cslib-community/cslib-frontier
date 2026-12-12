@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-public import CslibFrontier.Foundations.Data.List.Swap
+import CslibFrontier.Foundations.Data.List.Swap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.TakeDrop
@@ -19,6 +19,11 @@ import Mathlib.Data.List.TakeDrop
 An adjacent swap caps its binary index by the unary length of the list before
 accessing it. Executing a supplied list of swaps preserves the list's encoded
 length at every prefix, independent of the magnitudes of the binary requests.
+
+## Main results
+
+* `swapAdjacent_binary` certifies one swap.
+* `foldl_swapAdjacent_binary` certifies a list of swaps.
 -/
 
 public section
