@@ -17,6 +17,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolarDecomposition
 import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
 import CslibFrontier.Computability.QueryComplexity.Threshold
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
