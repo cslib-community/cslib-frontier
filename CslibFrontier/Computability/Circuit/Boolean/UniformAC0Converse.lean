@@ -5127,11 +5127,11 @@ private theorem simInv_iDir_eq {n : ℕ} (pos : Fin (n + 2)) (m : SignType) :
       simp only [hsb, ↓reduceIte, SignType.coe_zero]
       omega
     · have hsb : simTapeBnd n (pos.val : ℤ) ≠ some false := by
+        have h0Z : (pos.val : ℤ) ≠ 0 := by omega
         by_cases h1 : (pos.val : ℤ) = (n : ℤ) + 1
-        · simp [simTapeBnd, h1]
-          omega
-        · simp [simTapeBnd, h1]
-          exact fun h => h0 (by simp [h])
+        · simp only [simTapeBnd, h0Z, h1, ↓reduceIte, ne_eq, Option.some.injEq,
+            Bool.true_eq_false, not_false_eq_true]
+        · simp only [simTapeBnd, h0Z, h1, ↓reduceIte, ne_eq, reduceCtorEq, not_false_eq_true]
       simp only [hsb, ↓reduceIte, hcn]
       omega
 
