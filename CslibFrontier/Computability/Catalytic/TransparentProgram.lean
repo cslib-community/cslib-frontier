@@ -421,12 +421,15 @@ structure MatPowFrame where
   /-- Next phase (`0..8`) of the 8-step commutator plus pop (`8`). -/
   phase : Fin 9
 
-instance : DecidableEq MatPowFrame
+/-- Explicit exposed `DecidableEq` decision procedure for `MatPowFrame`. -/
+@[expose] def MatPowFrame.decEq : DecidableEq MatPowFrame
   | ⟨w₁, s₁, p₁⟩, ⟨w₂, s₂, p₂⟩ =>
     decidable_of_iff (w₁ = w₂ ∧ s₁ = s₂ ∧ p₁ = p₂) (by
       constructor
       · rintro ⟨rfl, rfl, rfl⟩; rfl
       · intro h; cases h; exact ⟨rfl, rfl, rfl⟩)
+
+instance : DecidableEq MatPowFrame := MatPowFrame.decEq
 
 /-- Target register index for a frame at level `d - restLen` with enclosing stack `rest`. -/
 @[expose] def matPowTarget (d : ℕ) (restLen : ℕ) (whichTarget : Bool) : Fin (2 * d + 1) :=
