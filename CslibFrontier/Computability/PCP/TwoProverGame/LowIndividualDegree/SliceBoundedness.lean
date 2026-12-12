@@ -168,9 +168,10 @@ theorem abs_average_evaluated_failure_rightPoint_le {β : Type*} [Fintype β]
       (P.nonneg none).isSelfAdjoint (hp none) hK hZ (fun p => hbound p.2)
       (fun p => (hpZ _).mul_left (hnZ _)) (hpZ none))
   simp only [hsum]
-  exact (Fintype.abs_expect_le_sqrt_of_expect_le _ _
-    (fun u => sum_nonneg fun p _ => sq_nonneg _)
-    (fun u => φ.abs_sum_re_star_mul_le_of_normalized L (Y u) hL) hv)
+  exact ((abs_expect_le _ _).trans (expect_le_expect fun u _ =>
+    φ.abs_sum_re_star_mul_le_of_normalized L (Y u) hL)).trans
+    ((Fintype.expect_sqrt_le_sqrt_expect _ fun _ => sum_nonneg fun _ _ => sq_nonneg _).trans
+      (Real.sqrt_le_sqrt hv))
 
 /-- Swapping two decoded point effects inside the evaluated-slice failure term is
 controlled by the diagonal verifier's loss. The preceding projective effects may
@@ -198,9 +199,11 @@ theorem abs_average_failure_pointOrder_sub_le_atDegrees {n : ℕ}
       refine (abs_expect_le _ _).trans (expect_le_expect fun v _ => ?_)
       exact Measurement.abs_sum_failure_pointOrder_sub_le S.state (P u) (P v)
         (hP u) (hP v) (decodedPoint S.alice u) (decodedPoint S.alice v)
-    _ ≤ √(𝔼 u : Point F (n + 1), 𝔼 v : Point F (n + 1), f u v) :=
-      Fintype.expect_expect_sqrt_le_sqrt_expect f fun _ _ =>
-        sum_nonneg fun _ _ => sum_nonneg fun _ _ => sq_nonneg _
+    _ ≤ √(𝔼 u : Point F (n + 1), 𝔼 v : Point F (n + 1), f u v) := by
+      simpa only [Fintype.expect_prod_type] using
+        Fintype.expect_sqrt_le_sqrt_expect
+          (fun p : Point F (n + 1) × Point F (n + 1) => f p.1 p.2)
+          fun _ => sum_nonneg fun _ _ => sum_nonneg fun _ _ => sq_nonneg _
     _ ≤ _ := Real.sqrt_le_sqrt
       (decodedPoint_pairCommutatorDefect_le_atDegrees S hPoint hLine degree D)
 
@@ -282,10 +285,10 @@ theorem abs_average_evaluated_failure_pointProduct_le_atDegrees
     rw [expect_comm univ univ]
     simp_rw [Fintype.expect_eq_expect_snoc (fun u => reordered u _)]
     refine (abs_expect_le _ _).trans <| (expect_le_expect fun v _ =>
-      Fintype.abs_expect_le_sqrt_of_expect_le _ _
-        (fun x => S.state.re_apply_nonneg
-          (Commute.mul_nonneg ((M x).nonneg none) (hZ x) (hMZ x x none)))
-        (fun x => hfixed x v) hfail).trans ?_
+      ((abs_expect_le _ _).trans (expect_le_expect fun x _ => hfixed x v)).trans
+        ((Fintype.expect_sqrt_le_sqrt_expect _ fun x => S.state.re_apply_nonneg
+          (Commute.mul_nonneg ((M x).nonneg none) (hZ x) (hMZ x x none))).trans
+          (Real.sqrt_le_sqrt hfail))).trans ?_
     rw [Fintype.expect_const]
   change |𝔼 u, 𝔼 v, ordered u v| ≤ _
   linarith [abs_sub_abs_le_abs_sub (𝔼 u, 𝔼 v, ordered u v) (𝔼 u, 𝔼 v, reordered u v)]

@@ -226,8 +226,10 @@ theorem successfulMismatch_vertical_abs_sub_le (S : CommutingStrategy Q Q Ans An
     ∑ a, S.state.norm ((decodedPoint S.bob (Fin.snoc u t)).effect a -
       ((decodedVertical S.bob d u).map (fun f => f.value t)).effect a) ^ 2
   have herr (u : Point F n) (t : F) : 0 ≤ err u t := sum_nonneg fun _ _ => sq_nonneg _
-  have hj : (𝔼 u : Point F n, 𝔼 t : F, √(err u t)) ≤ √(𝔼 u : Point F n, 𝔼 t : F, err u t) :=
-    Fintype.expect_expect_sqrt_le_sqrt_expect err herr
+  have hj : (𝔼 u : Point F n, 𝔼 t : F, √(err u t)) ≤ √(𝔼 u : Point F n, 𝔼 t : F, err u t) := by
+    simpa only [Fintype.expect_prod_type] using
+      Fintype.expect_sqrt_le_sqrt_expect
+        (fun p : Point F n × F => err p.1 p.2) fun p => herr p.1 p.2
   have transfer {Q₁ Q₂ : Point F n → F → Measurement F A}
       (h : ∀ u t, (∑ a, S.state.norm ((Q₁ u t).effect a - (Q₂ u t).effect a) ^ 2) = err u t) :
       (𝔼 u : Point F n, 𝔼 t : F, Measurement.successfulMismatch S.state (P u t) (Q₂ u t)) ≤

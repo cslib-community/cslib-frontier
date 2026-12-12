@@ -223,8 +223,9 @@ theorem exists_paste_of_slice_agreement
     simpa only [hstate, hpt] using hpoint₀ x
   have hcopy : (𝔼 x : F, Measurement.successfulCopyDefect C.state (M x) (R x)) ≤ ζ := by
     refine (expect_le_expect fun x _ => ?_).trans hbudget
-    rw [Measurement.successfulCopyDefect_comm]
-    simpa only [hstate] using hcopy₀ x
+    dsimp only [Measurement.successfulCopyDefect]
+    refine (sum_congr rfl fun g _ => congrArg (· ^ 2) (C.state.norm_sub_comm _ _)).trans_le ?_
+    simpa only [Measurement.successfulCopyDefect, hstate] using hcopy₀ x
   have hgap : (𝔼 x : F, (C.state ((M x).effect none * W x)).re) ≤ ζ := by
     refine (expect_le_expect fun x _ => ?_).trans hbudget
     simpa only [(hMW x x none).eq, hstate] using hgap₀ x

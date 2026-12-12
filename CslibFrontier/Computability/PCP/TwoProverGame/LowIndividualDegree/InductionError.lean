@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SliceSelfImprovement
-import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ProjectiveSelfImprovement
 import CslibFrontier.Foundations.Data.Finset.Holder
 import Mathlib.Data.Nat.Choose.Bounds
 
@@ -43,14 +42,13 @@ private theorem rpow_le_fourth_power {x t : ℝ} (hx : 0 ≤ x)
     Real.rpow_natCast _ 4]
   exact Real.rpow_le_rpow (Real.rpow_nonneg hx _) h (by norm_num)
 
-private theorem sqrt_le_scaled_power {x m t : ℝ} {j : ℕ} {a b : ℝ}
-    (hm : 1 ≤ m) (ht : 0 ≤ t) (hb : 0 ≤ b) (hab : a ≤ b ^ 2)
-    (hx : x ≤ a * m * t ^ (2 * j)) :
+private theorem sqrt_le_scaled_power {x m t b : ℝ} {j : ℕ}
+    (hm : 1 ≤ m) (ht : 0 ≤ t) (hb : 0 ≤ b) (hx : x ≤ b ^ 2 * m * t ^ (2 * j)) :
     √x ≤ b * m * t ^ j := by
-  have hm₀ : 0 ≤ m := by linarith
+  have hm₀ : 0 ≤ m := zero_le_one.trans hm
   rw [Real.sqrt_le_left (by positivity)]
   calc
-    x ≤ a * m * t ^ (2 * j) := hx
+    x ≤ b ^ 2 * m * t ^ (2 * j) := hx
     _ ≤ b ^ 2 * m ^ 2 * t ^ (2 * j) := by
       gcongr
       nlinarith only [mul_nonneg hm₀ (sub_nonneg.mpr hm)]
@@ -66,89 +64,82 @@ theorem slicePastingError_le (m : ℝ) (k : ℕ) (q ε δ γ r σ θ : ℝ)
       σ / (1 - θ) + Real.exp (-(θ ^ 2 * k) / 2) +
         100000 * (k : ℝ) ^ 2 * m * inductionLossTerm ε δ γ r := by
   let s := max (max ε δ) (max γ r)
-  have hs : s ∈ Set.Icc (0 : ℝ) 1 :=
-    ⟨hε.1.trans ((le_max_left ε δ).trans (le_max_left _ _)),
-      max_le (max_le hε.2 hδ.2) (max_le hγ.2 hr.2)⟩
+  have hs : s ∈ Set.Icc (0 : ℝ) 1 := ⟨hε.1.trans ((le_max_left ε δ).trans (le_max_left _ _)),
+    max_le (max_le hε.2 hδ.2) (max_le hγ.2 hr.2)⟩
   let t := s ^ (1 / 128 : ℝ)
   have ht₀ : 0 ≤ t := Real.rpow_nonneg hs.1 _
   have ht₁ : t ≤ 1 := Real.rpow_le_one hs.1 hs.2 (by norm_num)
-  have hεs : ε ≤ s := (le_max_left _ _).trans (le_max_left _ _)
-  have hδs : δ ≤ s := (le_max_right _ _).trans (le_max_left _ _)
-  have hγs : γ ≤ s := (le_max_left _ _).trans (le_max_right _ _)
-  have hrs : r ≤ s := (le_max_right _ _).trans (le_max_right _ _)
-  have hs_pow : s = t ^ 128 := by rw [← Real.rpow_natCast t 128, ← Real.rpow_mul hs.1]; norm_num
   have hpow {a b : ℕ} (h : a ≤ b) : t ^ b ≤ t ^ a := pow_le_pow_of_le_one ht₀ ht₁ h
+  have hsle {a : ℕ} (ha : a ≤ 128) : s ≤ t ^ a :=
+    (by rw [← Real.rpow_natCast t 128, ← Real.rpow_mul hs.1]; norm_num : s = t ^ 128).trans_le
+      (hpow ha)
   have hsum : t ≤ inductionLossTerm ε δ γ r := by
-    have h1 := rpow_max_le_add
-      (hε.1.trans (le_max_left ε δ)) (hγ.1.trans (le_max_left γ r)) (p := 1 / 128)
-    have h2 := rpow_max_le_add hε.1 hδ.1 (p := 1 / 128)
-    have h3 := rpow_max_le_add hγ.1 hr.1 (p := 1 / 128)
-    dsimp only [t, s, inductionLossTerm]
-    linarith only [h1, h2, h3]
+    have hnn (x : ℝ) (hx : 0 ≤ x) := Real.rpow_nonneg hx (1 / 128 : ℝ)
+    rcases max_choice (max ε δ) (max γ r) with hm' | hm' <;>
+      [rcases max_choice ε δ with h' | h'; rcases max_choice γ r with h' | h'] <;>
+      simpa only [t, s, hm', h', inductionLossTerm] using by
+        linarith only [hnn ε hε.1, hnn δ hδ.1, hnn γ hγ.1, hnn r hr.1]
   let ζ := 3000 * m * (ε ^ (1 / 32 : ℝ) + δ ^ (1 / 32 : ℝ) + r ^ (1 / 32 : ℝ))
   let v := √(8 * m * ε + 4 * δ)
-  let c := 32 * (4 * √(2 * ζ) + 2 * √(64 * m * γ) + 2 * √ζ + 2 * √ζ) +
-    30 * ζ + 20 * ((m - 1) * r)
+  let c := 32 * (4 * √(2 * ζ) + 2 * √(64 * m * γ) + 2 * √ζ + 2 * √ζ) + 30 * ζ + 20 * ((m - 1) * r)
   let e := √(162 * c + 176 * ζ)
-  have hm₀ : 0 ≤ m := by linarith
+  have hm₀ : 0 ≤ m := zero_le_one.trans hm
+  have h₄ {x : ℝ} (hx₀ : 0 ≤ x) (hxs : x ≤ s) : x ^ (1 / 32 : ℝ) ≤ t ^ 4 :=
+    rpow_le_fourth_power hx₀ (Real.rpow_le_rpow hx₀ hxs (by norm_num))
   have hz4 : ζ ≤ 9000 * m * t ^ 4 := by
-    have h₁ := rpow_le_fourth_power hε.1 (Real.rpow_le_rpow hε.1 hεs (by norm_num))
-    have h₂ := rpow_le_fourth_power hδ.1 (Real.rpow_le_rpow hδ.1 hδs (by norm_num))
-    have h₃ := rpow_le_fourth_power hr.1 (Real.rpow_le_rpow hr.1 hrs (by norm_num))
     dsimp only [ζ]
-    linarith only [mul_le_mul_of_nonneg_left (add_le_add (add_le_add h₁ h₂) h₃) hm₀]
-  have hs4 : s ≤ t ^ 4 := hs_pow.trans_le (hpow (by norm_num : 4 ≤ 128))
-  have hs2 : s ≤ t ^ 2 := hs4.trans (hpow (by norm_num : 2 ≤ 4))
-  have hs1 : s ≤ t := (hs2.trans (hpow (by norm_num : 1 ≤ 2))).trans_eq (pow_one t)
+    linarith only [mul_le_mul_of_nonneg_left (add_le_add
+      (add_le_add (h₄ hε.1 ((le_max_left _ _).trans (le_max_left _ _)))
+        (h₄ hδ.1 ((le_max_right _ _).trans (le_max_left _ _))))
+      (h₄ hr.1 ((le_max_right _ _).trans (le_max_right _ _)))) hm₀]
+  have hrs : r ≤ s := (le_max_right _ _).trans (le_max_right _ _)
   have hqterm : (m - 1) * r ≤ m * t ^ 4 :=
-    mul_le_mul (by linarith : m - 1 ≤ m) (hrs.trans hs4) hr.1 hm₀
-  have hsqrtZ : √ζ ≤ 100 * m * t ^ 2 :=
-    sqrt_le_scaled_power hm ht₀ (by norm_num) (by norm_num) hz4
-  have hsqrt2Z : √(2 * ζ) ≤ 140 * m * t ^ 2 :=
-    sqrt_le_scaled_power (a := 18000) hm ht₀ (by norm_num) (by norm_num) (by
-      norm_num; linarith only [hz4])
-  have hγsqrt : √(64 * m * γ) ≤ 8 * m * t ^ 2 :=
-    sqrt_le_scaled_power (a := 64) hm ht₀ (by norm_num) (by norm_num)
-      (mul_le_mul_of_nonneg_left (hγs.trans hs4) (by positivity))
-  have hv' : v ≤ 4 * m * t := by
-    rw [← pow_one t]
-    exact sqrt_le_scaled_power (a := 12) (j := 1) hm ht₀ (by norm_num) (by norm_num) (by
+    mul_le_mul (by linarith) (hrs.trans (hsle (by norm_num))) hr.1 hm₀
+  have hsqrtZ : √ζ ≤ 100 * m * t ^ 2 := sqrt_le_scaled_power hm ht₀ (by norm_num) (by
+    norm_num
+    linarith only [hz4, show 0 ≤ m * t ^ 4 by positivity])
+  have hsqrt2Z : √(2 * ζ) ≤ 140 * m * t ^ 2 := sqrt_le_scaled_power hm ht₀ (by norm_num) (by
+    norm_num
+    linarith only [hz4, show 0 ≤ m * t ^ 4 by positivity])
+  have hγsqrt : √(64 * m * γ) ≤ 8 * m * t ^ 2 := sqrt_le_scaled_power hm ht₀ (by norm_num)
+    (by
       norm_num
-      linarith only [mul_le_mul_of_nonneg_left (hεs.trans hs2) hm₀,
-        (hδs.trans hs2).trans (le_mul_of_one_le_left (pow_nonneg ht₀ 2) hm)])
-  have hmt {a b : ℕ} (h : a ≤ b) : m * t ^ b ≤ m * t ^ a :=
-    mul_le_mul_of_nonneg_left (hpow h) hm₀
-  have hc : c ≤ 310000 * m * t ^ 2 := by
-    dsimp only [c]
-    linarith only [hsqrt2Z, hγsqrt, hsqrtZ, hz4, hqterm, hmt (by norm_num : 2 ≤ 4),
-      show 0 ≤ m * t ^ 2 by positivity]
-  have he : e ≤ 8000 * m * t := by
-    dsimp only [e]
-    rw [← pow_one t]
-    exact sqrt_le_scaled_power (a := 52000000) (j := 1) hm ht₀ (by norm_num) (by norm_num) (by
-      norm_num
-      linarith only [hc, hz4, hmt (by norm_num : 2 ≤ 4), show 0 ≤ m * t ^ 2 by positivity])
-  have hk₁ : (1 : ℝ) ≤ k := by exact_mod_cast hk
+      exact mul_le_mul_of_nonneg_left (((le_max_left _ _).trans (le_max_right _ _)).trans
+        (hsle (by norm_num : 4 ≤ 128))) (by positivity))
+  have hv' : v ≤ 4 * m * t := (sqrt_le_scaled_power (b := 4) (j := 1) hm ht₀ (by norm_num) (by
+    have hs2 := hsle (by norm_num : 2 ≤ 128)
+    norm_num
+    linarith only [mul_le_mul_of_nonneg_left
+      (((le_max_left _ _).trans (le_max_left _ _)).trans hs2) hm₀,
+      (((le_max_right _ _).trans (le_max_left _ _)).trans hs2).trans
+        (le_mul_of_one_le_left (pow_nonneg ht₀ 2) hm),
+      show 0 ≤ m * t ^ 2 by positivity])).trans_eq (by rw [pow_one])
+  have hmt₁ {j : ℕ} (hj : 1 ≤ j) : m * t ^ j ≤ m * t :=
+    (mul_le_mul_of_nonneg_left (hpow hj) hm₀).trans_eq (by rw [pow_one])
+  have hmt24 : m * t ^ 4 ≤ m * t ^ 2 := mul_le_mul_of_nonneg_left (hpow (by norm_num : 2 ≤ 4)) hm₀
+  have he : e ≤ 8000 * m * t := (sqrt_le_scaled_power (b := 8000) (j := 1) hm ht₀ (by norm_num) (by
+    have hc : c ≤ 310000 * m * t ^ 2 := by
+      dsimp only [c]
+      linarith only [hsqrt2Z, hγsqrt, hsqrtZ, hz4, hqterm, hmt24, show 0 ≤ m * t ^ 2 by positivity]
+    norm_num
+    linarith only [hc, hz4, hmt24, show 0 ≤ m * t ^ 2 by positivity])).trans_eq (by rw [pow_one])
+  have hk₁ : (1 : ℝ) ≤ k := Nat.one_le_cast.mpr hk
   have hk₂ : (k : ℝ) ≤ (k : ℝ) ^ 2 := le_self_pow₀ hk₁ two_ne_zero
   have hk₂₁ : (1 : ℝ) ≤ (k : ℝ) ^ 2 := hk₁.trans hk₂
-  have hk₃ : ((k - 1 : ℕ) : ℝ) ≤ k := by exact_mod_cast Nat.sub_le k 1
+  have hk₃ : ((k - 1 : ℕ) : ℝ) ≤ k := Nat.cast_le.mpr (Nat.sub_le k 1)
   have hzθ : ζ / (1 - θ) ≤ 18000 * m * t := by
     rw [div_le_iff₀ (by linarith)]
-    have h := mul_le_mul_of_nonneg_left (show (1 : ℝ) / 2 ≤ 1 - θ by linarith)
-      (show 0 ≤ 18000 * m * t by positivity)
-    linarith only [h, hz4, (hmt (by norm_num : 1 ≤ 4)).trans_eq (by rw [pow_one])]
+    linarith only [mul_le_mul_of_nonneg_left (show (1 : ℝ) / 2 ≤ 1 - θ by linarith)
+      (show 0 ≤ 18000 * m * t by positivity), hz4, hmt₁ (by norm_num : 1 ≤ 4)]
   have hchoose : ((k.choose 2 : ℝ) / q) ≤ (k : ℝ) ^ 2 * m * t := by
     have h : (k.choose 2 : ℝ) ≤ (k : ℝ) ^ 2 := by exact_mod_cast Nat.choose_le_pow k 2
-    have hqt : 1 / q ≤ m * t := hrq.trans ((hrs.trans hs1).trans (le_mul_of_one_le_left ht₀ hm))
+    have hqt : 1 / q ≤ m * t := hrq.trans ((hrs.trans ((hsle (by norm_num : 1 ≤ 128)).trans_eq
+      (pow_one t))).trans (le_mul_of_one_le_left ht₀ hm))
     rw [mul_assoc, div_eq_mul_one_div]
     gcongr
-  have hsqrt2 : √(2 : ℝ) ≤ 2 := by rw [Real.sqrt_le_left (by norm_num)]; norm_num
-  have hz' : ζ ≤ 9000 * m * t := by
-    linarith only [hz4, (hmt (by norm_num : 1 ≤ 4)).trans_eq (by rw [pow_one])]
-  have hq' : (m - 1) * r ≤ m * t := by
-    linarith only [hqterm, (hmt (by norm_num : 1 ≤ 4)).trans_eq (by rw [pow_one])]
-  have hsz' : √(2 * ζ) ≤ 140 * m * t := by
-    linarith only [hsqrt2Z, (hmt (by norm_num : 1 ≤ 2)).trans_eq (by rw [pow_one])]
+  have hz' : ζ ≤ 9000 * m * t := by linarith only [hz4, hmt₁ (by norm_num : 1 ≤ 4)]
+  have hq' : (m - 1) * r ≤ m * t := by linarith only [hqterm, hmt₁ (by norm_num : 1 ≤ 4)]
+  have hsz' : √(2 * ζ) ≤ 140 * m * t := by linarith only [hsqrt2Z, hmt₁ (by norm_num : 1 ≤ 2)]
   suffices h :
       slicePastingError m k q ε δ γ r σ θ ≤
         σ / (1 - θ) + Real.exp (-(θ ^ 2 * k) / 2) + 100000 * (k : ℝ) ^ 2 * m * t from
@@ -163,7 +154,7 @@ theorem slicePastingError_le (m : ℝ) (k : ℕ) (q ε δ γ r σ θ : ℝ)
         3 * ((k : ℝ) ^ 2 * m * t) + m * t + 2 * (k : ℝ) ^ 2 * (9000 * m * t) +
         (3 * (k : ℝ) ^ 2) * (4 * m * t) + 2 * k * k * (8000 * m * t) := by
       gcongr
-      · linarith only [hsqrt2]
+      · linarith only [show √(2 : ℝ) ≤ 2 by rw [Real.sqrt_le_left (by norm_num)]; norm_num]
       · linarith only [hk₂₁, hk₂]
     _ ≤ _ := by
       have h := mul_le_mul_of_nonneg_right (show (1 : ℝ) ≤ (k : ℝ) ^ 2 by linarith)
