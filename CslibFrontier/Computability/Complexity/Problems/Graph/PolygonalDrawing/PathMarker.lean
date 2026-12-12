@@ -52,22 +52,22 @@ private theorem prependRoute_hasRegularContacts {G H : Graph} {D : PolygonalDraw
     (hKroute : ∀ e, (D.route (edges e)).support ⊆ K)
     (hpath_vertex : ∀ w ∈ H.vertices, D.vertex w ∈ p.support → w = u ∨ w = v)
     (label : Fin p.segments ↪ D.SegmentIndex)
-    (hlabel : ∀ k e, (label k).1 ≠ edges e)
+    (hlabel : ∀ k e, (label k).edge ≠ edges e)
     (hends : ∀ k, (p.point k.castSucc = D.segmentStart (label k) ∧
         p.point k.succ = D.segmentFinish (label k)) ∨
       (p.point k.castSucc = D.segmentFinish (label k) ∧
         p.point k.succ = D.segmentStart (label k))) :
     (prependRoute D edges hEnds u v q hfirst hlast).HasRegularContacts := by
   let A := prependRoute D edges hEnds u v q hfirst hlast
-  let old : ((e : Fin H.edges.length) × Fin (D.route (edges e)).segments) ↪ D.SegmentIndex :=
-    edges.sigmaMap (fun _ => Function.Embedding.refl _)
+  let old := (edges.sigmaMap (fun _ => Function.Embedding.refl _)).trans
+    D.segmentIndexEquiv.symm.toEmbedding
   let marker (k : Fin q.segments) : A.SegmentIndex := ⟨0, k⟩
   have hold {z : ℂ} (e : Fin H.edges.length) (i : Fin (D.route (edges e)).segments)
       (hi : z ∈ A.segmentInterior ⟨e.succ, i⟩) : z ∈ K :=
     hKroute e (Set.mem_iUnion.mpr ⟨i, openSegment_subset_segment ℝ _ _ hi⟩)
   have hseg (k : Fin q.segments) {s : ℝ} (hs : s ∈ Set.Icc 0 1) (hk : q.eval k s ∈ K) :
       ∃ j : Fin p.segments, ∃ t ∈ Set.Icc (0 : ℝ) 1,
-        (D.route (label j).1).eval (label j).2 t = q.eval k s ∧
+        (D.route (label j).edge).eval (label j).segment t = q.eval k s ∧
           (s ∈ Set.Ioo 0 1 ↔ t ∈ Set.Ioo 0 1) := by
     obtain ⟨j, r, hr, he, ho⟩ := hcontacts.visits k hs hk
     rcases hends j with ⟨ha, hb⟩ | ⟨ha, hb⟩
@@ -85,15 +85,15 @@ private theorem prependRoute_hasRegularContacts {G H : Graph} {D : PolygonalDraw
     let lift (e : Fin (H.edges.length + 1)) :
         (k : Fin (A.route e).segments) → z ∈ A.segmentInterior ⟨e, k⟩ → D.SegmentIndex :=
       Fin.cases (fun k hk => label (f ⟨k, hk⟩).val) (fun e k _ => old ⟨e, k⟩) e
-    refine ⟨⟨fun i => lift i.val.1 i.val.2 i.property, ?_⟩, ?_⟩
+    refine ⟨⟨fun i => lift i.val.edge i.val.segment i.property, ?_⟩, ?_⟩
     · rintro ⟨⟨e, i⟩, hi⟩ ⟨⟨g, j⟩, hj⟩ he
       apply Subtype.ext
       rcases Fin.eq_zero_or_eq_succ e with rfl | ⟨e, rfl⟩ <;>
         rcases Fin.eq_zero_or_eq_succ g with rfl | ⟨g, rfl⟩
       · have he' : (f ⟨i, hi⟩).val = (f ⟨j, hj⟩).val := label.injective he
         exact congrArg marker (congrArg Subtype.val (f.injective (Subtype.ext he')))
-      · exact (hlabel (f ⟨i, hi⟩).val g (congrArg Sigma.fst he)).elim
-      · exact (hlabel (f ⟨j, hj⟩).val e (congrArg Sigma.fst he.symm)).elim
+      · exact (hlabel (f ⟨i, hi⟩).val g (congrArg SegmentIndex.edge he)).elim
+      · exact (hlabel (f ⟨j, hj⟩).val e (congrArg SegmentIndex.edge he.symm)).elim
       · exact congrArg (fun k : (e : Fin H.edges.length) ×
             Fin (D.route (edges e)).segments => (⟨k.1.succ, k.2⟩ : A.SegmentIndex))
           (old.injective he)
@@ -131,7 +131,7 @@ private theorem prependRoute_hasRegularContacts {G H : Graph} {D : PolygonalDraw
         with ⟨hr', hb'⟩ | ⟨_, tag, hp, heEnd, _⟩
       · exact .inl ⟨hopen.mpr hr', hb'⟩
       · refine .inr ⟨fun h => ?_, fun h => ?_, ?_⟩
-        · exact (D.route (label j).1).not_atEnd_of_mem_Ioo _ (hopen.mp h) _ hp
+        · exact (D.route (label j).edge).not_atEnd_of_mem_Ioo _ (hopen.mp h) _ hp
         · exact (D.route (edges e)).not_atEnd_of_mem_Ioo _ h _ heEnd
         · refine ⟨Dart.vertex (e, tag), RotationSystem.vertex_mem hdecl (e, tag), ?_⟩
           rw [← hEnds e tag, ← D.endpoint_eq, ← (D.route (edges e)).at_eq_endpoint l hb tag heEnd]

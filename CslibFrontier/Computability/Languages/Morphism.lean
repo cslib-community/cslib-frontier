@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Languages.LanguageHom
 public import Cslib.Computability.Automata.DA.Transducer
 
 import CslibFrontier.Computability.PostCorrespondence.Substitution
-import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.FineWilf
 import CslibFrontier.Foundations.Data.List.Flatten
+import Mathlib.Data.List.PeriodicityLemma
 
 /-!
 # Free-monoid morphisms and equality sets
@@ -676,17 +676,13 @@ private theorem getElem_replicate_flatten {δ : Type*} (x : List δ) (hx : 0 < x
   simp only [← List.getElem?_eq_getElem hm, List.getElem?_flatten_replicate, hlt, ↓reduceIte,
     List.getElem?_eq_getElem (Nat.mod_lt _ hx)]
 
-private theorem isWordPeriod_replicate_flatten {δ : Type*} (x : List δ) (k : ℕ) :
-    Cslib.Combinatorics.Words.IsWordPeriod (List.replicate k x).flatten x.length := by
-  intro i j hi hj hji
-  have hlen : (List.replicate k x).flatten.length = k * x.length := by simp
-  have hxpos : 0 < x.length := by
-    rcases Nat.eq_zero_or_pos x.length with h0 | hpos
-    · rw [hlen, h0, Nat.mul_zero] at hi; omega
-    · exact hpos
-  rw [getElem_replicate_flatten x hxpos k i hi, getElem_replicate_flatten x hxpos k j hj]
-  congr 1
-  rw [hji, Nat.add_mod_right]
+private theorem hasPeriod_replicate_flatten {δ : Type*} (x : List δ) (k : ℕ) :
+    (List.replicate k x).flatten.HasPeriod x.length := by
+  rw [List.hasPeriod_iff_getElem?]
+  intro i hi
+  simp only [List.length_flatten, List.map_replicate, List.sum_replicate, smul_eq_mul] at hi
+  simp only [List.getElem?_flatten_replicate, show i < k * x.length by omega,
+    show i + x.length < k * x.length by omega, ↓reduceIte, Nat.add_mod_right]
 
 private theorem commute_of_forall_replicate_prefix {δ : Type*} {x y : List δ}
     (hpref : ∀ k : ℕ, (List.replicate k x).flatten <+: (List.replicate k y).flatten) :
@@ -703,29 +699,18 @@ private theorem commute_of_forall_replicate_prefix {δ : Type*} {x y : List δ}
   have hxy_le_w : x.length + y.length ≤ w.length :=
     hw_len ▸ Nat.le_mul_of_pos_right m hxpos
   have hw_pref : w <+: (List.replicate m y).flatten := hpref m
-  have hp_x : Cslib.Combinatorics.Words.IsWordPeriod w x.length :=
-    isWordPeriod_replicate_flatten x m
-  have hp_y : Cslib.Combinatorics.Words.IsWordPeriod w y.length := fun i j hi hj hji => by
-    have hpy := isWordPeriod_replicate_flatten y m i j (lt_of_lt_of_le hi hw_pref.length_le)
-      (lt_of_lt_of_le hj hw_pref.length_le) hji
-    rwa [← hw_pref.getElem hi, ← hw_pref.getElem hj] at hpy
+  have hp_x : w.HasPeriod x.length := hasPeriod_replicate_flatten x m
+  have hp_y : w.HasPeriod y.length := (hasPeriod_replicate_flatten y m).infix hw_pref.isInfix
   set d := Nat.gcd x.length y.length
   have hd_pos : 0 < d := Nat.gcd_pos_of_pos_left _ hxpos
   have hd_le_w : d ≤ w.length := le_trans (Nat.gcd_le_left _ hxpos) (by omega)
-  have hfw : Cslib.Combinatorics.Words.IsWordPeriod w d :=
-    Cslib.Combinatorics.Words.fine_wilf_isWordPeriod hxpos hypos hp_x hp_y (by omega)
+  have hfw : w.HasPeriod d := hp_x.gcd hp_y (by omega)
   have hmod : ∀ i (hi : i < w.length),
-      w[i] = w[i % d]'(by have := Nat.mod_lt i hd_pos; omega) := by
-    intro i
-    induction i using Nat.strong_induction_on with
-    | ind i ih =>
-      intro hi
-      by_cases hlt : i < d
-      · simp [Nat.mod_eq_of_lt hlt]
-      · rw [← hfw (i - d) i (by omega) hi (by omega), ih (i - d) (by omega) (by omega)]
-        congr 1
-        have hadd : i = (i - d) + d := by omega
-        conv_rhs => rw [hadd, Nat.add_mod_right]
+      w[i] = w[i % d]'(by have := Nat.mod_lt i hd_pos; omega) := fun i hi => by
+    have hlt : i % d < w.length := lt_of_lt_of_le (Nat.mod_lt i hd_pos) hd_le_w
+    have h := (hfw.getElem?_mod d i w hi).symm
+    rw [List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hlt] at h
+    exact Option.some.inj h
   let u := w.take d
   have hu_len : u.length = d := by simp [u, min_eq_left hd_le_w]
   have hpow : ∀ z : List δ, z <+: w → d ∣ z.length →
