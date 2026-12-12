@@ -3732,6 +3732,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Drawi
 public import CslibFrontier.Tactic.Negligible
 public import CslibFrontier.Computability.DecisionTree.MonotoneAddress
 public import CslibFrontier.Crypto.Computational.Encryption.Roulette
+public import CslibFrontier.Crypto.Quantum.QROM.CompressedOracle
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Preloss
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomRestriction
@@ -14363,6 +14364,7 @@ public import CslibFrontier.Foundations.Data.Nat.InverseAckermann
 public import CslibFrontier.Foundations.Analysis.Kakutani
 public import CslibFrontier.Computability.BlumComplexity.Speedup
 public import CslibFrontier.Computability.Complexity.Classes.PolyBalanced
+public import CslibFrontier.Crypto.Quantum.QROM.CompressedOracleMulti
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.HastadGoldmann
 public import CslibFrontier.MachineLearning.OnlineLearning.SwapReduction
 public import CslibFrontier.Computability.Circuit.Quantum.SingleQubitLayer
