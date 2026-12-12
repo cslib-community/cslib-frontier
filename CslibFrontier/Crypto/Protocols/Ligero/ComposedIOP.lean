@@ -33,8 +33,6 @@ Merkle padding-leaf rejection, and discharges `bcsVerifyROM` Merkle query cost d
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Ligero.polyOfCoeffs`, `coeffsOfPoly`: finite `Fin (dSc + 1) → F`
-  representation of degree-`≤ dSc` univariate Sumcheck round polynomials.
 * `Cslib.Crypto.Protocols.Ligero.ComposedStmt`, `composedRel`: composed Sumcheck + full Ligero
   statement and challenge-independent witness satisfaction relation.
 * `Cslib.Crypto.Protocols.Ligero.ComposedOracleSym`, `ComposedChal`: finite oracle alphabet and
@@ -46,8 +44,6 @@ Merkle padding-leaf rejection, and discharges `bcsVerifyROM` Merkle query cost d
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Ligero.natDegree_polyOfCoeffs_le`, `polyOfCoeffs_coeffsOfPoly`:
-  degree preservation and round-trip for finite polynomial coefficients.
 * `Cslib.Crypto.Protocols.Ligero.composedSumcheckLigeroIOP_queries_no_padding`: Merkle padding-leaf
   rejection for all Round-0 queries.
 * `Cslib.Crypto.Protocols.Ligero.composedSumcheckLigeroIOP_verify_cost`: concrete verifier Merkle
@@ -73,39 +69,8 @@ public section
 namespace Cslib.Crypto.Protocols.Ligero
 
 open Finset Cslib.Code Cslib.Crypto.Protocols.BCS Cslib.Probability.PMF
-open scoped ENNReal
 
-/-! ### 1. Finite Coefficient Representation -/
-
-section PolyCoeffs
-
-/-- Evaluate a coefficient vector `g : Fin (dSc + 1) → F` as a univariate polynomial of
-`natDegree ≤ dSc`. -/
-@[expose] noncomputable def polyOfCoeffs {F : Type} [Semiring F] {dSc : ℕ}
-    (g : Fin (dSc + 1) → F) : Polynomial F :=
-  ∑ j : Fin (dSc + 1), Polynomial.C (g j) * Polynomial.X ^ j.val
-
-/-- Extract the coefficient vector `Fin (dSc + 1) → F` of a polynomial `p`. -/
-@[expose] noncomputable def coeffsOfPoly {F : Type} [Semiring F] (dSc : ℕ)
-    (p : Polynomial F) : Fin (dSc + 1) → F :=
-  fun j => p.coeff j.val
-
-/-- `polyOfCoeffs g` always has `natDegree ≤ dSc`. -/
-theorem natDegree_polyOfCoeffs_le {F : Type} [Semiring F] {dSc : ℕ} (g : Fin (dSc + 1) → F) :
-    (polyOfCoeffs g).natDegree ≤ dSc :=
-  Polynomial.natDegree_sum_le_of_forall_le _ _ fun j _ =>
-    (Polynomial.natDegree_C_mul_X_pow_le (g j) j.val).trans (Nat.lt_succ_iff.mp j.isLt)
-
-/-- Round-trip: `polyOfCoeffs (coeffsOfPoly dSc p) = p` whenever `p.natDegree ≤ dSc`. -/
-theorem polyOfCoeffs_coeffsOfPoly {F : Type} [Semiring F] {dSc : ℕ} {p : Polynomial F}
-    (hp : p.natDegree ≤ dSc) : polyOfCoeffs (coeffsOfPoly dSc p) = p := by
-  dsimp only [polyOfCoeffs, coeffsOfPoly]
-  rw [Fin.sum_univ_eq_sum_range (fun j => Polynomial.C (p.coeff j) * Polynomial.X ^ j)]
-  exact (Polynomial.as_sum_range_C_mul_X_pow' p (Nat.lt_succ_of_le hp)).symm
-
-end PolyCoeffs
-
-/-! ### 2. Composed `(μ + 3)`-Round Sumcheck + Full Ligero IOP -/
+/-! ### Composed `(μ + 3)`-Round Sumcheck + Full Ligero IOP -/
 
 section ComposedDef
 
@@ -268,12 +233,12 @@ in the UDR without rewinding. -/
   ligeroExtractFromTable α k hnd e (projLigeroTable (oracles ⟨0, by omega⟩))
 
 /-- Fold Sumcheck round polynomials and challenges to obtain `(allChecksOk, currentClaim)`. -/
-@[expose] noncomputable def scTraceFold {F : Type} [Semiring F] [DecidableEq F] {dSc : ℕ}
+@[expose] def scTraceFold {F : Type} [Semiring F] [DecidableEq F] {dSc : ℕ}
     (curClaim : F) : List (Option (Fin (dSc + 1) → F) × F) → Bool × F
   | [] => (true, curClaim)
   | (none, _) :: _ => (false, 0)
   | (some g, ρ) :: rest =>
-      let p := polyOfCoeffs g
+      let p := Polynomial.ofFn (dSc + 1) g
       if p.eval 0 + p.eval 1 = curClaim then scTraceFold (p.eval ρ) rest else (false, 0)
 
 /-- Appending one Sumcheck round `(g?, ρ)` to `scTraceFold`. -/
@@ -287,14 +252,15 @@ theorem scTraceFold_append {F : Type} [Semiring F] [DecidableEq F] {dSc : ℕ} :
             match step with
             | (none, _) => (false, 0)
             | (some g, ρ) =>
-                let p := polyOfCoeffs g
+                let p := Polynomial.ofFn (dSc + 1) g
                 if p.eval 0 + p.eval 1 = cur then (true, p.eval ρ) else (false, 0)
   | [], init, (none, _) => rfl
   | [], init, (some g, ρ) => rfl
   | (none, _) :: _, _, _ => rfl
   | (some g, ρ) :: rest, init, step => by
       dsimp only [List.cons_append, scTraceFold]
-      by_cases h : (polyOfCoeffs g).eval 0 + (polyOfCoeffs g).eval 1 = init
+      by_cases h : (Polynomial.ofFn (dSc + 1) g).eval 0 +
+          (Polynomial.ofFn (dSc + 1) g).eval 1 = init
       · simp only [h, ↓reduceIte]
         exact scTraceFold_append rest _ step
       · simp only [h, ↓reduceIte]
@@ -328,7 +294,7 @@ Round `μ + 2` sends `(pLdt, pDot, pQuad)` checked at `t` columns strictly in `[
     else if hsc : j.val ≤ μ then
       let rVec : Fin (j.val - 1) → F := fun idx =>
         (prev ⟨idx.val + 1, by omega⟩).scChal
-      let g := coeffsOfPoly dSc (Cslib.Interactive.Sumcheck.roundPoly (x.scPoly wit) rVec)
+      let g := Polynomial.toFn (dSc + 1) (Cslib.Interactive.Sumcheck.roundPoly (x.scPoly wit) rVec)
       fun _ => .scPolySym g
     else if hsync : j.val = μ + 1 then
       fun _ => .syncSym
@@ -424,7 +390,7 @@ private theorem scTraceFold_honest {F : Type} [Field F] [DecidableEq F] {μ dSc 
     ∀ (m : ℕ) (hm : m ≤ μ),
       scTraceFold (Cslib.Interactive.Sumcheck.partialSum P Fin.elim0)
         (List.ofFn fun i : Fin m =>
-          (some (coeffsOfPoly dSc (Cslib.Interactive.Sumcheck.roundPoly P
+          (some (Polynomial.toFn (dSc + 1) (Cslib.Interactive.Sumcheck.roundPoly P
             (fun j : Fin i.val => ρ ⟨j.val, by omega⟩))), ρ ⟨i.val, by omega⟩)) =
         (true, Cslib.Interactive.Sumcheck.partialSum P (fun j : Fin m => ρ ⟨j.val, by omega⟩))
   | 0, _ => by
@@ -438,7 +404,7 @@ private theorem scTraceFold_honest {F : Type} [Field F] [DecidableEq F] {μ dSc 
       have hndeg : (Cslib.Interactive.Sumcheck.roundPoly P rPref).natDegree ≤ dSc :=
         Cslib.Interactive.Sumcheck.natDegree_roundPoly_le dSc P hdeg (by omega) rPref
       dsimp only
-      rw [polyOfCoeffs_coeffsOfPoly hndeg,
+      rw [Polynomial.ofFn_comp_toFn_eq_id_of_natDegree_lt (Nat.lt_succ_of_le hndeg),
         Cslib.Interactive.Sumcheck.roundPoly_eval_zero_add_one P (by omega) rPref]
       simp only [↓reduceIte, Cslib.Interactive.Sumcheck.eval_roundPoly_eq]
       congr 2
@@ -474,7 +440,7 @@ theorem composedSumcheckLigeroIOP_complete_of_masks {F : Type} [Field F] [Decida
   set cRep := (chals ⟨μ + 1, by omega⟩).ligRep
   set qIdx := (chals ⟨μ + 2, by omega⟩).colQuery
   let scAns : List (ComposedOracleSym F dSc m n rRep) := List.ofFn fun i : Fin μ =>
-    .scPolySym (coeffsOfPoly dSc (Cslib.Interactive.Sumcheck.roundPoly (x.scPoly V)
+    .scPolySym (Polynomial.toFn (dSc + 1) (Cslib.Interactive.Sumcheck.roundPoly (x.scPoly V)
       (fun j : Fin i.val => ρ ⟨j.val, by omega⟩)))
   let respAns : ComposedOracleSym F dSc m n rRep := .respSym (ligeroHonestResp xLig V masks cRep)
   let colAns : List (ComposedOracleSym F dSc m n rRep) := List.ofFn fun q : Fin t => .colSym
