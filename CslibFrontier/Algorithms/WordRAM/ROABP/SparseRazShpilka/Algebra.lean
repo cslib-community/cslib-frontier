@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka.Defs
+import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -204,54 +205,6 @@ private theorem roabpProd_boolReduceLayers_multilinear
       exact coeff_roabpProd_eq_zero (boolReduceLayers M) l hj hmj s t
   · exact coeff_roabpProd_eq_zero (boolReduceLayers M) l hi (by omega) s t
 
-private theorem eq_zero_of_multilinear_forall_boolEval_eq_zero
-    {f : MvPolynomial (Fin n) F} (hml : ∀ m, f.coeff m ≠ 0 → ∀ i, m i ≤ 1)
-    (heval : ∀ b : Fin n → Bool, eval (fun i => if b i then (1 : F) else 0) f = 0) :
-    f = 0 := by
-  classical
-  by_contra hne
-  -- Choose a support monomial `m` of minimal support cardinality and evaluate at its indicator `b`.
-  have hsupp : f.support.Nonempty := MvPolynomial.support_nonempty.mpr hne
-  obtain ⟨m, hm_mem, hm_min⟩ :=
-    Finset.exists_min_image f.support (fun d => d.support.card) hsupp
-  let b : Fin n → Bool := fun i => decide (m i = 1)
-  have hval := heval b
-  rw [MvPolynomial.eval_eq'] at hval
-  have hterm : ∀ d ∈ f.support, d ≠ m →
-      f.coeff d * ∏ i : Fin n, (if b i then (1 : F) else 0) ^ d i = 0 := by
-    intro d hd hdm
-    have hns : ¬ (d.support ⊆ m.support) := by
-      intro hsub
-      have heq_supp : d.support = m.support :=
-        Finset.eq_of_subset_of_card_le hsub (hm_min d hd)
-      apply hdm
-      ext i
-      by_cases hi : i ∈ d.support
-      · have hi' : i ∈ m.support := heq_supp ▸ hi
-        have hd1 : d i ≤ 1 := hml d (mem_support_iff.mp hd) i
-        have hm1 : m i ≤ 1 := hml m (mem_support_iff.mp hm_mem) i
-        have hdpos : d i ≠ 0 := Finsupp.mem_support_iff.mp hi
-        have hmpos : m i ≠ 0 := Finsupp.mem_support_iff.mp hi'
-        omega
-      · have hi' : i ∉ m.support := heq_supp ▸ hi
-        rw [Finsupp.notMem_support_iff.mp hi, Finsupp.notMem_support_iff.mp hi']
-    obtain ⟨i, hid, him⟩ := Finset.not_subset.mp hns
-    have hmi0 : m i = 0 := Finsupp.notMem_support_iff.mp him
-    have hdi0 : d i ≠ 0 := Finsupp.mem_support_iff.mp hid
-    have hbi : b i = false := by simp [b, hmi0]
-    have hprod0 : ∏ j : Fin n, (if b j then (1 : F) else 0) ^ d j = 0 :=
-      Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hbi, zero_pow hdi0])
-    rw [hprod0, mul_zero]
-  rw [Finset.sum_eq_single m hterm (fun hm => (hm hm_mem).elim)] at hval
-  have hprod1 : ∏ i : Fin n, (if b i then (1 : F) else 0) ^ m i = 1 := by
-    refine Finset.prod_eq_one fun i _ => ?_
-    have hm1 : m i ≤ 1 := hml m (mem_support_iff.mp hm_mem) i
-    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hm1 with h0 | h1
-    · simp [h0]
-    · simp [b, h1]
-  rw [hprod1, mul_one] at hval
-  exact (mem_support_iff.mp hm_mem) hval
-
 /-- Exact Boolean-quotient equivalence over any field (including `ZMod 2`): an ROABP vanishes
 on the Boolean cube `{0,1}^n` if and only if its multilinearized layer reduction is identically
 zero as a formal polynomial. -/
@@ -263,9 +216,13 @@ theorem forall_boolEval_eq_zero_iff_roabpProd_boolReduce_eq_zero
       roabpProd (boolReduceLayers M) l s t = 0 := by
   constructor
   · intro h
-    refine eq_zero_of_multilinear_forall_boolEval_eq_zero
-      (roabpProd_boolReduceLayers_multilinear M hl s t) fun b => ?_
-    rw [eval_roabpProd_boolReduceLayers]
+    refine Cslib.BitString.eq_zero_of_mem_restrictDegree_of_forall_eval_bitPoint
+      ((mem_restrictDegree _ _ _).mpr fun m hm =>
+        roabpProd_boolReduceLayers_multilinear M hl s t m (mem_support_iff.mp hm)) fun b => ?_
+    have hbp : (Cslib.BitString.bitPoint b : Fin n → F) = fun i => if b i then 1 else 0 := by
+      funext i
+      cases hb : b i <;> simp [Cslib.BitString.bitPoint, Cslib.BitString.bitVal, hb]
+    rw [hbp, eval_roabpProd_boolReduceLayers]
     exact h b
   · intro h b
     rw [← eval_roabpProd_boolReduceLayers M l s t b, h, map_zero]

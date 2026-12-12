@@ -503,17 +503,6 @@ theorem copySliceCode_spec {ω dst src len : ℕ} (x : Data 28)
     wram_simp
     omega
 
-private theorem size_shiftRight_one_lt {b : ℕ} (hb : 0 < b) : (b >>> 1).size < b.size := by
-  rw [Nat.shiftRight_eq_div_pow, pow_one]
-  have hs : 0 < b.size := Nat.size_pos.mpr hb
-  have hlt : b < 2 ^ b.size := Nat.lt_size_self b
-  have hdiv : b / 2 < 2 ^ (b.size - 1) := by
-    have : 2 * 2 ^ (b.size - 1) = 2 ^ b.size := by
-      rw [← pow_succ', Nat.sub_add_cancel hs]
-    omega
-  have hle : (b / 2).size ≤ b.size - 1 := Nat.size_le.mpr hdiv
-  omega
-
 private theorem modPowCode_spec {ω p base exp : ℕ} (x : Data 28)
     (hp : 1 < p) (hbase : base < p) (hexp : exp ≤ p)
     (hz : x.regs zero = 0) (ho : x.regs one = 1)
@@ -543,6 +532,10 @@ private theorem modPowCode_spec {ω p base exp : ℕ} (x : Data 28)
     have hshr_le : v tmpB >>> 1 ≤ exp := by
       rw [Nat.shiftRight_eq_div_pow, pow_one]
       exact (Nat.div_le_self _ _).trans shb
+    have hshr_size : (v tmpB >>> 1).size < (v tmpB).size := by
+      rw [Nat.shiftRight_eq_div_pow, pow_one]
+      have := Nat.size_div_two_add_one hbne
+      omega
     wram_exec * [modPowBody, ho, hpr]
     · have hstep_eq : modPowAux p (v tmpA * v tmpA % p) (v tmpB >>> 1)
           (v tmpC * v tmpA % p) = modPowAux p base exp 1 := by
@@ -551,7 +544,7 @@ private theorem modPowCode_spec {ω p base exp : ℕ} (x : Data 28)
         simp only [hbne, ↓reduceIte, hc]
       refine ⟨⟨haa_mod, hshr_le, hca_mod, hstep_eq, by wram_simp [hmem]⟩, ?_⟩
       wram_simp [μ]
-      exact size_shiftRight_one_lt hcond
+      exact hshr_size
     · have hstep_eq : modPowAux p (v tmpA * v tmpA % p) (v tmpB >>> 1) (v tmpC) =
           modPowAux p base exp 1 := by
         rw [← heq]
@@ -559,7 +552,7 @@ private theorem modPowCode_spec {ω p base exp : ℕ} (x : Data 28)
         simp only [hbne, ↓reduceIte, hc]
       refine ⟨⟨haa_mod, hshr_le, shc, hstep_eq, by wram_simp [hmem]⟩, ?_⟩
       wram_simp [μ]
-      exact size_shiftRight_one_lt hcond
+      exact hshr_size
   · intro v m ⟨_, _, _, heq, hmem⟩ hstop
     have h0 : v tmpB = 0 := by omega
     rw [h0, modPowAux] at heq
@@ -794,23 +787,20 @@ private theorem findPivotCode_spec (x : Data 28)
         simp only [Option.none_or, List.find?_cons, List.find?_nil]
         by_cases h0 : row c₀ ≠ 0 <;> simp [h0, c₀]
     have hval : m (rBase + k) = row c₀ := smem ▸ hrow_mem c₀
+    have hnone_of_zero : v tmpC = 0 → foundAt k = none := by
+      intro hz
+      cases hf : foundAt k with
+      | none => rfl
+      | some piv =>
+        rw [hf] at hfound
+        omega
     wram_exec * [findPivotBody, hcore.hzero, hcore.hone, hrb, hk_eq, hval]
-    · have hnone : foundAt k = none := by
-        cases hf : foundAt k with
-        | none => rfl
-        | some piv =>
-          rw [hf] at hfound
-          omega
+    · have hnone : foundAt k = none := hnone_of_zero (by omega)
       have hne : row c₀ ≠ 0 := by omega
       refine ⟨by wram_simp [hk_eq], by wram_simp [smem], ?_⟩
       rw [hfound_succ, hnone, ite_eq_left hne]
       exact ⟨by wram_simp, by wram_simp [hk_eq, c₀]⟩
-    · have hnone : foundAt k = none := by
-        cases hf : foundAt k with
-        | none => rfl
-        | some piv =>
-          rw [hf] at hfound
-          omega
+    · have hnone : foundAt k = none := hnone_of_zero (by omega)
       have htmp0 : v tmpC = 0 := by rwa [hnone] at hfound
       have hz : row c₀ = 0 := by omega
       refine ⟨by wram_simp [hk_eq], by wram_simp [smem], ?_⟩

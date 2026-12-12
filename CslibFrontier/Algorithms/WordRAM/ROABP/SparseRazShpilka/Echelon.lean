@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka.Defs
 import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka.Algebra
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
+import CslibFrontier.Foundations.Data.List.SumIndicator
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -925,16 +927,8 @@ private theorem sum_fin_lt_succ {M : Type*} [AddCommMonoid M] {m k : ℕ} (hk : 
     (f : Fin m → M) :
     (∑ i : Fin m, if i.val < k + 1 then f i else 0) =
       (∑ i : Fin m, if i.val < k then f i else 0) + f ⟨k, hk⟩ := by
-  let x₀ : Fin m := ⟨k, hk⟩
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ x₀)]
-  conv_rhs => rw [← Finset.add_sum_erase _ _ (Finset.mem_univ x₀)]
-  simp only [x₀, Nat.lt_succ_self, ↓reduceIte, Nat.lt_irrefl, zero_add]
-  rw [add_comm]
-  congr 1
-  refine Finset.sum_congr rfl fun i hi => ?_
-  have hne : i.val ≠ k := fun h => (Finset.mem_erase.mp hi).left (Fin.ext h)
-  have hiff : (i.val < k + 1) ↔ (i.val < k) := by omega
-  simp [hiff]
+  simpa only [Finset.sum_filter, and_true, ↓reduceIte] using
+    Fin.sum_filter_val_lt_succ hk (fun _ => True) f
 
 private theorem rowSet_insert_eq {l m : ℕ} {currHas : Fin w → ℕ}
     {baseSet : Set ({u : Fin w // currHas u = 1} × Fin l)} {g₀ : Fin l}
@@ -1265,35 +1259,6 @@ theorem activeStates_lt_width {inst : ModSparseROABP} (hwf : inst.WellFormed) :
   · exact (hwf.terms_lt L hL t ht).1
   · exact (hwf.terms_lt L hL t ht).2
 
-private theorem list_sum_zipWith_add {M : Type*} [AddCommMonoid M] :
-    ∀ (xs ys : List M), xs.length = ys.length →
-      (List.zipWith (· + ·) xs ys).sum = xs.sum + ys.sum
-  | [], [], _ => by simp
-  | x :: xs, y :: ys, h => by
-    simp only [List.zipWith_cons_cons, List.sum_cons,
-      list_sum_zipWith_add xs ys (by simpa using h)]
-    ac_rfl
-
-private theorem list_sum_ite_eq_of_nodup {β M : Type*} [DecidableEq β] [AddCommMonoid M]
-    (a : β) (v : M) :
-    ∀ (keys : List β), keys.Nodup → a ∈ keys →
-      (keys.map fun k => if a = k then v else 0).sum = v
-  | [], _, hmem => by simp at hmem
-  | k :: ks, hnd, hmem => by
-    obtain ⟨hk_not, hks⟩ := List.nodup_cons.mp hnd
-    simp only [List.map_cons, List.sum_cons]
-    rcases List.mem_cons.mp hmem with rfl | ha_ks
-    · simp only [↓reduceIte]
-      have h0 : (ks.map fun k' => if a = k' then v else 0).sum = 0 :=
-        List.sum_eq_zero fun x hx => by
-          obtain ⟨k', hk', rfl⟩ := List.mem_map.mp hx
-          have hne : a ≠ k' := fun h => hk_not (h ▸ hk')
-          simp [hne]
-      rw [h0, add_zero]
-    · have hne : a ≠ k := fun h => hk_not (h ▸ ha_ks)
-      simp only [hne, ↓reduceIte, zero_add]
-      exact list_sum_ite_eq_of_nodup a v ks hks ha_ks
-
 theorem list_sum_partition_by_key {α β M : Type*} [DecidableEq β] [AddCommMonoid M]
     (key : α → β) (f : α → M) (keys : List β) (hkeys : keys.Nodup) :
     ∀ (L : List α), (∀ a ∈ L, key a ∈ keys) →
@@ -1315,17 +1280,18 @@ theorem list_sum_partition_by_key {α β M : Type*} [DecidableEq β] [AddCommMon
     simp only [List.map_cons, List.sum_cons, ih has_mem]
     have hsplit : (keys.map fun k =>
         (((a :: as).filter fun x => decide (key x = k)).map f).sum) =
-      List.zipWith (· + ·)
-        (keys.map fun k => if key a = k then f a else 0)
-        (keys.map fun k => ((as.filter fun x => decide (key x = k)).map f).sum) := by
-      refine List.ext_getElem (by simp) fun i hi1 _ => ?_
-      have hi : i < keys.length := by simpa using hi1
-      simp only [List.getElem_map, List.getElem_zipWith, List.filter_cons]
-      by_cases hka : key a = keys[i]
-      · simp [hka]
-      · simp [hka]
-    rw [hsplit, list_sum_zipWith_add _ _ (by simp),
-      list_sum_ite_eq_of_nodup (key a) (f a) keys hkeys ha_mem]
+      keys.map fun k =>
+        (if k = key a then f a else 0) +
+          ((as.filter fun x => decide (key x = k)).map f).sum := by
+      refine List.map_congr_left fun k _ => ?_
+      simp only [List.filter_cons]
+      by_cases hka : k = key a
+      · subst hka
+        simp
+      · have hne : key a ≠ k := Ne.symm hka
+        simp [hka, hne]
+    rw [hsplit, List.sum_map_add,
+      List.sum_map_ite_eq_of_nodup hkeys (key a) (fun _ => f a), ite_eq_left ha_mem]
 
 theorem sum_group_lengths_eq (p : ℕ) (states : List ℕ) (L : List SparseNatCellTerm) :
     ((groupedLayerTerms p states L).map List.length).sum = L.length := by

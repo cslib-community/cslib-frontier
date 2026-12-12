@@ -64,7 +64,7 @@ public section
 
 namespace Cslib.Algorithms.WordRAM.ROABP
 
-open Cslib.WordRAM Cslib.Circuits.Arithmetic MvPolynomial
+open Cslib.WordRAM MvPolynomial
 open _root_.Turing.MultiTapeTM
 
 /-! ## Data types and binary encodings -/

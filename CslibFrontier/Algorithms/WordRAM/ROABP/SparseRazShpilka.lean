@@ -111,7 +111,7 @@ public section
 namespace Cslib.Algorithms.WordRAM.ROABP
 
 open Cslib.WordRAM Cslib.Complexity Cslib.Algorithms.WordRAM.ROABP.Internal
-open Cslib.Algorithms.WordRAM.ROABP.Internal.Reg MvPolynomial
+open Cslib.Algorithms.WordRAM.ROABP.Internal.Reg
 open _root_.Turing.MultiTapeTM
 
 /-! ## Pure functional decider and correctness -/
