@@ -15,7 +15,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.FiberCount
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Ring.GeomSum
 
 /-!
 # Sign-coherent depth-two threshold circuits for Andreev's function need near-quadratic size
@@ -207,7 +206,7 @@ theorem card_andreevCubeSplitCount_eq_le (c : Circuit signature (2 ^ b + b * m) 
     _ = #((F.image P).image f) := by rw [image_image]
     _ ≤ (#(outputBottomGates c 0)).choose D * (2 ^ Fintype.card (Fin b) - 1) ^ D *
           (2 ^ Fintype.card (Fin b) + 1) :=
-        card_image_eval_embedUpdate_le c hd 0 (andreevLiveVar_injective b m q) _ D fun w hw => by
+        card_image_eval_embedUpdate_le c hd 0 (andreevLiveVar b m q) _ D fun w hw => by
           obtain ⟨x, hx, rfl⟩ := mem_image.mp hw
           exact (mem_filter.mp hx).2
     _ = _ := by rw [Fintype.card_fin]
