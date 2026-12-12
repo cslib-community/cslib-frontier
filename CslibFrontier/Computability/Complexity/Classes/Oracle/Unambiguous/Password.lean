@@ -30,8 +30,6 @@ namespace Cslib.Complexity.PasswordOracle
 
 open Turing.MultiTapeTM Polynomial
 
-attribute [local instance] Polynomial.countable_nat
-
 /-- A verifier with its exact witness length polynomial. -/
 structure Verifier where
   /-- Deterministic oracle computation on the encoded pair. -/
@@ -118,7 +116,6 @@ theorem accepts_congr {A B : Set (List Bool)} (v : Verifier) (x : List Bool)
   rw [(interpret_languageOracle_congr (v.machine.accept z) (A := A) (B := B) (fun q hq =>
     h w hw q.2 (v.machine.length_le_of_mem_queriesWith_run z _ q (by simpa using hq)))).1]
 
-
 /-- A request succeeds exactly when it supplies the stored password and the verifier accepts. -/
 theorem request_iff (b : ℕ → Block) (v : Verifier) (x y : List Bool) :
     request v (x, y) ∈ oracle b ↔ y = password b v x ∧ accepts (oracle b) v x := by
@@ -171,7 +168,6 @@ theorem up_eq_np (b : ℕ → Block) :
   · exact fun h => ⟨_, password_length b v x, decide_eq_true ((request_iff b v x _).mpr ⟨rfl, h⟩)⟩
   · rintro ⟨y, _, hy⟩
     exact ((request_iff b v x y).mp (of_decide_eq_true hy)).2
-
 
 /-- The suffix after the zero tag is entirely unconstrained by the projection codes. -/
 theorem mem_free (b : ℕ → Block) (x : List Bool) :

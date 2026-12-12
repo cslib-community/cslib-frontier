@@ -13,18 +13,23 @@ public import Mathlib.Basic.Countable.Defs
 import Mathlib.Data.Finsupp.Encodable
 
 /-!
-# Countability of polynomials over the naturals
+# Countability of polynomials
 
-A polynomial is determined by its finitely supported coefficients.
+A polynomial is determined by its finitely supported coefficients, so polynomials over a
+countable semiring form a countable type.
+
+## Main results
+
+- `Polynomial.instCountable`: `R[X]` is countable whenever `R` is.
 -/
 
 public section
 
 namespace Polynomial
 
-/-- Natural polynomials form a countable type. -/
-theorem countable_nat : Countable (Polynomial ℕ) :=
-  Function.Injective.countable (f := fun p : Polynomial ℕ => p.coeff)
+/-- Polynomials over a countable semiring form a countable type. -/
+instance instCountable {R : Type*} [Semiring R] [Countable R] : Countable R[X] :=
+  Function.Injective.countable (f := fun p : R[X] => p.coeff)
     fun _ _ h => AddMonoidAlgebra.ext h
 
 end Polynomial

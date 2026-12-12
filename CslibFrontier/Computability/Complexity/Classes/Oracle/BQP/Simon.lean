@@ -204,8 +204,6 @@ private theorem eval_compilePTM_eq {km m N n L : ℕ}
 private abbrev BPPCandidate : Type :=
   Σ k m : ℕ, MultiTapePTM k Bool (Fin m) Unit × ℕ × ℕ × Polynomial ℕ
 
-attribute [local instance] Polynomial.countable_nat
-
 private abbrev SimonBlock (k : ℕ) : Type :=
   { f : (Fin k → Bool) → Fin k → Bool // ∃ s : Fin k → Bool, QueryComplexity.SimonPromise f s }
 
