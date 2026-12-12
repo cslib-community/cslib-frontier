@@ -1,27 +1,31 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Abdulrahman Diaa, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Abdulrahman Diaa, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.LWE.KeyGen
-public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Regularity
+public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity
 public import CslibFrontier.Crypto.Protocols.PKE.TagCHK.Word
+public import Mathlib.Algebra.Polynomial.Basic
 public import Mathlib.Order.Filter.AtTopBot.Defs
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Computability.PolyTime.GaloisRingUnits
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Crypto.Game.HiddenBit
+import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Regularity
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.List.GetD
 
@@ -62,8 +66,6 @@ proves asymptotic selective-tag weak CCA security (`selTagCCA_of_decisionLWE`) u
 
 * `Cslib.Crypto.Protocols.MP12.polyOfBits`, `Cslib.Crypto.Protocols.MP12.isValidTagWord`:
   monic `𝔽₂[X]` polynomial from bit-coefficients and canonical nonzero tag predicate.
-* `Cslib.Crypto.Protocols.MP12.wordParams`: typed `MP12Params` instantiation at security parameter
-  `κ`.
 * `Cslib.Crypto.Protocols.MP12.wordKeyGen`, `Cslib.Crypto.Protocols.MP12.wordEncrypt`,
   `Cslib.Crypto.Protocols.MP12.wordDecrypt`, `Cslib.Crypto.Protocols.MP12.wordTagPKE`:
   word-level MP12 tag-based bit encryption family.
@@ -72,20 +74,22 @@ proves asymptotic selective-tag weak CCA security (`selTagCCA_of_decisionLWE`) u
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MP12.wordTagPKE_correct_valid`: exact decryption correctness for all
-  valid tags.
+* `Cslib.Crypto.Protocols.MP12.wordTagPKE_correct_valid`,
+  `Cslib.Crypto.Protocols.MP12.word_cca2_correct_valid`: exact decryption correctness on valid tags
+  for `wordTagPKE` and its CHK-transformed IND-CCA2 scheme.
 * `Cslib.Crypto.Protocols.MP12.isEfficient_wordTagPKE`: uniform strict PPT / polynomial-time
   efficiency of `wordTagPKE`.
 * `Cslib.Crypto.Protocols.MP12.isPPT_wordReduction`: uniform strict PPT certificate for
   `wordReduction` from `WordSelTagAdversary.IsPPT`.
 * `Cslib.Crypto.Protocols.MP12.word_selTagAdvantage_le`: concrete word-level selective-tag weak CCA
   advantage bound via leftover hashing, dyadic interval smudging, and `wordReduction`.
-* `Cslib.Crypto.Protocols.MP12.selTagCCA_of_decisionLWE`: asymptotic `WordTagPKE.SelTagCCA`
-  security under standard `DecisionLWE` (step toward [MicciancioPeikert2012], Section 6.3,
-  Theorem 6.3, using a Dual-Regev single-bit `uvec` payload, binary trapdoors, centered-binomial
-  LWE noise, and dyadic interval smudging; tracked under `#5293`, `#13172`).
-* `Cslib.Crypto.Protocols.MP12.indcca2_of_decisionLWE`: asymptotic `Encryption.INDCCA2` security
-  of the CHK-transformed word-level MP12 scheme via `TagPKE.word_indcca2`.
+* `Cslib.Crypto.Protocols.MP12.selTagCCA_of_decisionLWE`: intermediate step proving asymptotic
+  `WordTagPKE.SelTagCCA` security under standard `DecisionLWE` for the Dual-Regev, Gaussian-free,
+  single-bit variant (toward [MicciancioPeikert2012], Section 6.3, Theorem 6.3; tracked under
+  `#5293`, `#13172`).
+* `Cslib.Crypto.Protocols.MP12.indcca2_of_decisionLWE`: intermediate step proving asymptotic
+  `Encryption.INDCCA2` security of the CHK-transformed word-level Dual-Regev, Gaussian-free,
+  single-bit MP12 variant via `TagPKE.word_indcca2` (tracked under `#5293`, `#13172`).
 
 ## References
 
@@ -153,10 +157,6 @@ private theorem map_monicOf_flLift_mod2 {w : ℕ} (hw : 1 ≤ w) (bits : List Bo
       simpa using hneg
     simp [h2]
 
-private theorem polyOfBits_monic (bits : List Bool) : (polyOfBits bits).Monic := by
-  rw [← map_monicOf_flLift_mod2 (w := 1) le_rfl bits]
-  exact (GaloisRingArith.monic_monicOf _).map _
-
 private theorem polyOfBits_natDegree (bits : List Bool) :
     (polyOfBits bits).natDegree = bits.length := by
   rw [← map_monicOf_flLift_mod2 (w := 1) le_rfl bits,
@@ -169,10 +169,15 @@ private theorem polyOfBits_coeff_lt (bits : List Bool) {i : ℕ} (hi : i < bits.
     finsetSum_coeff, coeff_C_mul, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq,
     Finset.mem_range, hi, ↓reduceIte]
 
-/-- Concrete typed `MP12Params` family at security parameter `κ`: uniform `{0, 1}` trapdoor `R`,
-independent centered-binomial `e_bar` and `e₀` of parameter `η κ`, dyadic smudging box `e₁` on
-`[-2 ^ b1 κ, 2 ^ b1 κ - 1]`, and FRD polynomial `polyOfBits (fCoeffs κ)`. -/
-@[expose] noncomputable def wordParams (n mbar w η b1 : ℕ → ℕ) (fCoeffs : ℕ → List Bool)
+private theorem one_le_of_margin {b1 mbar η w : ℕ} (h : 4 * (2 ^ b1 + mbar * η) < 2 ^ w) :
+    1 ≤ w := by
+  by_contra hw
+  have hw0 : w = 0 := by omega
+  have hpow : 1 ≤ 2 ^ b1 := Nat.one_le_two_pow
+  rw [hw0] at h
+  omega
+
+private noncomputable def wordParams (n mbar w η b1 : ℕ → ℕ) (fCoeffs : ℕ → List Bool)
     (κ : ℕ) : MP12Params (n κ) (mbar κ) (w κ) where
   f := polyOfBits (fCoeffs κ)
   Be := η κ
@@ -183,12 +188,12 @@ independent centered-binomial `e_bar` and `e₀` of parameter `η κ`, dyadic sm
   e1S := sampleDyadicBox (Fin (n κ) × Fin (w κ)) (b1 κ)
 
 private theorem wordParams_valid {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ → List Bool} {κ : ℕ}
-    (hw : 1 ≤ w κ) (hdeg : (fCoeffs κ).length = n κ)
+    (hdeg : (fCoeffs κ).length = n κ)
     (hirr : Irreducible (polyOfBits (fCoeffs κ)))
     (hmargin : 4 * (2 ^ b1 κ + mbar κ * η κ) < 2 ^ w κ)
     (hmargin_e : 4 * η κ < 2 ^ w κ) :
     (wordParams n mbar w η b1 fCoeffs κ).Valid 1 where
-  hw := hw
+  hw := one_le_of_margin hmargin
   irreducible := hirr
   natDegree := (polyOfBits_natDegree (fCoeffs κ)).trans hdeg
   trap_le _ hR := natAbs_le_one_of_mem_support_sampleBinaryTrapdoor hR
@@ -231,35 +236,10 @@ private theorem decodeTag_inj_of_isValidTagWord {n : ℕ} {t₁ t₂ : List Bool
   simp only [decodeTag, List.getD_eq_getElem _ _ hi₁, List.getD_eq_getElem _ _ hi₂] at hval
   cases ht₁ : t₁[i] <;> cases ht₂ : t₂[i] <;> simp [ht₁, ht₂] at hval ⊢
 
-private def pkToMatrix {n mbar w : ℕ} (pk : PublicKey n mbar w) :
-    _root_.Matrix (Fin n) (Fin (pkCols n mbar w)) (ZMod (2 ^ w)) :=
-  fun i k =>
-    if hk0 : k.val = 0 then pk.uvec i
-    else if hk1 : k.val - 1 < mbar then pk.A i (Sum.inl ⟨k.val - 1, hk1⟩)
-    else
-      if hw : 0 < w then
-        pk.A i (Sum.inr (⟨(k.val - 1 - mbar) / w, (Nat.div_lt_iff_lt_mul hw).mpr (by
-          have hk := k.isLt
-          dsimp only [pkCols] at hk
-          omega)⟩, ⟨(k.val - 1 - mbar) % w, Nat.mod_lt _ hw⟩))
-      else 0
-
-private def serializePublicKey {n mbar w : ℕ} (pk : PublicKey n mbar w) : List Bool :=
-  Cslib.Matrix.toBinary (pkToMatrix pk)
-
-private def decodePublicKey (n mbar w : ℕ) (word : List Bool) : PublicKey n mbar w :=
-  let M := Cslib.Matrix.ofBinary n (pkCols n mbar w) w word
-  { A := fun i k =>
-      match k with
-      | Sum.inl j => M i ⟨1 + j.val, by dsimp [pkCols]; omega⟩
-      | Sum.inr p => M i ⟨1 + mbar + p.1.val * w + p.2.val, by
-          have hlt : p.1.val * w + p.2.val < n * w := by
-            calc p.1.val * w + p.2.val < p.1.val * w + w := Nat.add_lt_add_left p.2.isLt _
-              _ = (p.1.val + 1) * w := by ring
-              _ ≤ n * w := Nat.mul_le_mul_right w p.1.isLt
-          dsimp [pkCols]
-          omega⟩
-    uvec := fun i => M i ⟨0, by dsimp [pkCols]; omega⟩ }
+private theorem finProd_lt {n w : ℕ} (r : Fin n) (c : Fin w) : r.val * w + c.val < n * w :=
+  calc r.val * w + c.val < r.val * w + w := Nat.add_lt_add_left c.isLt _
+    _ = (r.val + 1) * w := by ring
+    _ ≤ n * w := Nat.mul_le_mul_right w r.isLt
 
 private theorem finProd_div {n w : ℕ} (r : Fin n) (c : Fin w) :
     (r.val * w + c.val) / w = r.val := by
@@ -269,48 +249,68 @@ private theorem finProd_mod {n w : ℕ} (r : Fin n) (c : Fin w) :
     (r.val * w + c.val) % w = c.val := by
   rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt c.isLt]
 
+private def packRow {n mbar w : ℕ} (head : ZMod (2 ^ w))
+    (vec : Fin mbar ⊕ (Fin n × Fin w) → ZMod (2 ^ w)) : Fin (pkCols n mbar w) → ZMod (2 ^ w) :=
+  fun k =>
+    if hk0 : k.val = 0 then head
+    else if hk1 : k.val - 1 < mbar then vec (Sum.inl ⟨k.val - 1, hk1⟩)
+    else
+      if hw : 0 < w then
+        vec (Sum.inr (⟨(k.val - 1 - mbar) / w, (Nat.div_lt_iff_lt_mul hw).mpr (by
+          have hk := k.isLt
+          dsimp only [pkCols] at hk
+          omega)⟩, ⟨(k.val - 1 - mbar) % w, Nat.mod_lt _ hw⟩))
+      else 0
+
+private def unpackRowVec {n mbar w : ℕ} (row : Fin (pkCols n mbar w) → ZMod (2 ^ w)) :
+    Fin mbar ⊕ (Fin n × Fin w) → ZMod (2 ^ w)
+  | Sum.inl j => row ⟨1 + j.val, by dsimp [pkCols]; omega⟩
+  | Sum.inr p => row ⟨1 + mbar + p.1.val * w + p.2.val, by
+      have := finProd_lt p.1 p.2
+      dsimp [pkCols]
+      omega⟩
+
+private theorem unpackRowVec_packRow {n mbar w : ℕ} (head : ZMod (2 ^ w))
+    (vec : Fin mbar ⊕ (Fin n × Fin w) → ZMod (2 ^ w)) :
+    unpackRowVec (packRow head vec) = vec := by
+  funext k
+  rcases k with j | ⟨r, c⟩
+  · simp [unpackRowVec, packRow]
+  · simp only [unpackRowVec, packRow, show ¬ (1 + mbar + r.val * w + c.val = 0) by omega,
+      show ¬ (1 + mbar + r.val * w + c.val - 1 < mbar) by omega, Nat.zero_lt_of_lt c.isLt,
+      ↓reduceDIte, show 1 + mbar + r.val * w + c.val - 1 - mbar = r.val * w + c.val by omega,
+      finProd_div, finProd_mod]
+
+private def pkToMatrix {n mbar w : ℕ} (pk : PublicKey n mbar w) :
+    _root_.Matrix (Fin n) (Fin (pkCols n mbar w)) (ZMod (2 ^ w)) :=
+  fun i => packRow (pk.uvec i) (pk.A i)
+
+private def serializePublicKey {n mbar w : ℕ} (pk : PublicKey n mbar w) : List Bool :=
+  Cslib.Matrix.toBinary (pkToMatrix pk)
+
+private def decodePublicKey (n mbar w : ℕ) (word : List Bool) : PublicKey n mbar w :=
+  let M := Cslib.Matrix.ofBinary n (pkCols n mbar w) w word
+  { A := fun i => unpackRowVec (M i)
+    uvec := fun i => M i ⟨0, by dsimp [pkCols]; omega⟩ }
+
 private theorem decodePublicKey_serializePublicKey {n mbar w : ℕ} (pk : PublicKey n mbar w) :
     decodePublicKey n mbar w (serializePublicKey pk) = pk := by
   rcases pk with ⟨A, uvec⟩
   dsimp only [decodePublicKey, serializePublicKey]
   rw [Cslib.Matrix.ofBinary_toBinary]
   congr 1
-  ext i k
-  rcases k with j | ⟨r, c⟩
-  · simp [pkToMatrix]
-  · simp only [pkToMatrix, show ¬ (1 + mbar + r.val * w + c.val = 0) by omega,
-      show ¬ (1 + mbar + r.val * w + c.val - 1 < mbar) by omega, Nat.zero_lt_of_lt c.isLt,
-      ↓reduceDIte, show 1 + mbar + r.val * w + c.val - 1 - mbar = r.val * w + c.val by omega,
-      finProd_div, finProd_mod]
+  exact funext fun i => unpackRowVec_packRow (uvec i) (A i)
 
 private def ctToRow {n mbar w : ℕ} (ct : CtBody n mbar w) :
     _root_.Matrix (Fin 1) (Fin (pkCols n mbar w)) (ZMod (2 ^ w)) :=
-  fun _ k =>
-    if hk0 : k.val = 0 then ct.payload
-    else if hk1 : k.val - 1 < mbar then ct.vec (Sum.inl ⟨k.val - 1, hk1⟩)
-    else
-      if hw : 0 < w then
-        ct.vec (Sum.inr (⟨(k.val - 1 - mbar) / w, (Nat.div_lt_iff_lt_mul hw).mpr (by
-          have hk := k.isLt
-          dsimp only [pkCols] at hk
-          omega)⟩, ⟨(k.val - 1 - mbar) % w, Nat.mod_lt _ hw⟩))
-      else 0
+  fun _ => packRow ct.payload ct.vec
 
 private def serializeCtBody {n mbar w : ℕ} (ct : CtBody n mbar w) : List Bool :=
   Cslib.Matrix.toBinary (ctToRow ct)
 
 private def decodeCtBody (n mbar w : ℕ) (word : List Bool) : CtBody n mbar w :=
   let row := Cslib.Matrix.ofBinary 1 (pkCols n mbar w) w word 0
-  { vec := fun k =>
-      match k with
-      | Sum.inl j => row ⟨1 + j.val, by dsimp [pkCols]; omega⟩
-      | Sum.inr p => row ⟨1 + mbar + p.1.val * w + p.2.val, by
-          have hlt : p.1.val * w + p.2.val < n * w := by
-            calc p.1.val * w + p.2.val < p.1.val * w + w := Nat.add_lt_add_left p.2.isLt _
-              _ = (p.1.val + 1) * w := by ring
-              _ ≤ n * w := Nat.mul_le_mul_right w p.1.isLt
-          dsimp [pkCols]
-          omega⟩
+  { vec := unpackRowVec row
     payload := row ⟨0, by dsimp [pkCols]; omega⟩ }
 
 private theorem decodeCtBody_serializeCtBody {n mbar w : ℕ} (ct : CtBody n mbar w) :
@@ -318,13 +318,7 @@ private theorem decodeCtBody_serializeCtBody {n mbar w : ℕ} (ct : CtBody n mba
   rcases ct with ⟨vec, payload⟩
   dsimp only [decodeCtBody, serializeCtBody]
   rw [Cslib.Matrix.ofBinary_toBinary]
-  refine CtBody.ext (funext fun k => ?_) (by simp [ctToRow])
-  rcases k with j | ⟨r, c⟩
-  · simp [ctToRow]
-  · simp only [ctToRow, show ¬ (1 + mbar + r.val * w + c.val = 0) by omega,
-      show ¬ (1 + mbar + r.val * w + c.val - 1 < mbar) by omega, Nat.zero_lt_of_lt c.isLt,
-      ↓reduceDIte, show 1 + mbar + r.val * w + c.val - 1 - mbar = r.val * w + c.val by omega,
-      finProd_div, finProd_mod]
+  exact CtBody.ext (unpackRowVec_packRow payload vec) (by simp [ctToRow, packRow])
 
 private theorem length_serializeCtBody {n mbar w : ℕ} (ct : CtBody n mbar w) :
     (serializeCtBody ct).length = pkCols n mbar w * w := by
@@ -337,10 +331,7 @@ private def decodeTrapdoor (mbar n w : ℕ) (rWord : List Bool) :
 
 private theorem trapdoorIdx_lt {mbar n w : ℕ} (j : Fin mbar) (r : Fin n) (c : Fin w) :
     j.val * (n * w) + r.val * w + c.val < mbar * (n * w) := by
-  have hrem : r.val * w + c.val < n * w := by
-    calc r.val * w + c.val < r.val * w + w := Nat.add_lt_add_left c.isLt _
-      _ = (r.val + 1) * w := by ring
-      _ ≤ n * w := Nat.mul_le_mul_right w r.isLt
+  have hrem := finProd_lt r c
   calc j.val * (n * w) + r.val * w + c.val < j.val * (n * w) + n * w := by omega
     _ = (j.val + 1) * (n * w) := by ring
     _ ≤ mbar * (n * w) := Nat.mul_le_mul_right (n * w) j.isLt
@@ -369,13 +360,9 @@ private theorem trapdoorBoolToFun_idx {mbar n w : ℕ}
       M j (r, c) := by
   have hw : 0 < w := Nat.zero_lt_of_lt c.isLt
   have hn : 0 < n := Nat.zero_lt_of_lt r.isLt
-  have hrem : r.val * w + c.val < n * w := by
-    calc r.val * w + c.val < r.val * w + w := Nat.add_lt_add_left c.isLt _
-      _ = (r.val + 1) * w := by ring
-      _ ≤ n * w := Nat.mul_le_mul_right w r.isLt
   simp only [trapdoorBoolToFun, hw, hn, ↓reduceDIte, Nat.add_assoc,
-    finProd_div j ⟨r.val * w + c.val, hrem⟩, finProd_mod j ⟨r.val * w + c.val, hrem⟩,
-    finProd_div r c, finProd_mod r c]
+    finProd_div j ⟨r.val * w + c.val, finProd_lt r c⟩,
+    finProd_mod j ⟨r.val * w + c.val, finProd_lt r c⟩, finProd_div r c, finProd_mod r c]
 
 private theorem trapdoorBool_right_inv {mbar n w : ℕ} (f : Fin (mbar * (n * w)) → Bool) :
     trapdoorBoolToFun (trapdoorBoolInvFun f) = f := by
@@ -416,9 +403,8 @@ private theorem eval_sampleList_trapdoor (mbar n w : ℕ) :
     ProbComp.eval (BitString.sampleList (mbar * (n * w))) =
       (PMF.uniformOfFintype (_root_.Matrix (Fin mbar) (Fin n × Fin w) Bool)).map
         serializeTrapdoorBool := by
-  rw [BitString.eval_sampleList, BitString.uniformList,
-    ← PMF.uniformOfFintype_map_equiv (trapdoorBoolEquiv mbar n w), PMF.map_comp]
-  rfl
+  rw [BitString.eval_sampleList, BitString.uniformList]
+  relabel_uniform ← (trapdoorBoolEquiv mbar n w)
 
 /-! ### Galois-ring computation of `frdMatrix` and its inverse -/
 
@@ -451,12 +437,15 @@ private theorem val_basisVec (w : ℕ) (fl : List ℕ) {j : ℕ} (hj : j < fl.le
   · intro h
     exact (h (Finset.mem_range.mpr hj)).elim
 
+private theorem nontrivial_zmod_two_pow {w : ℕ} (hw : 1 ≤ w) : Nontrivial (ZMod (2 ^ w)) :=
+  ZMod.nontrivial_iff.mpr (by
+    have : 2 ≤ 2 ^ w := Nat.le_self_pow (by omega) 2
+    omega)
+
 private noncomputable def galoisLeftMulAlgHom (w : ℕ) (fl : List ℕ) (hw : 1 ≤ w) :
     GaloisRingArith.Ring w fl →ₐ[ZMod (2 ^ w)]
       _root_.Matrix (Fin fl.length) (Fin fl.length) (ZMod (2 ^ w)) :=
-  haveI : Nontrivial (ZMod (2 ^ w)) := ZMod.nontrivial_iff.mpr (by
-    have : 2 ≤ 2 ^ w := Nat.le_self_pow (by omega) 2
-    omega)
+  haveI : Nontrivial (ZMod (2 ^ w)) := nontrivial_zmod_two_pow hw
   let hF : ((GaloisRingArith.monicOf fl).map (Int.castRingHom (ZMod (2 ^ w)))).Monic :=
     (GaloisRingArith.monic_monicOf fl).map _
   let hdim : (AdjoinRoot.powerBasis' hF).dim = fl.length := by
@@ -468,9 +457,7 @@ private noncomputable def galoisLeftMulAlgHom (w : ℕ) (fl : List ℕ) (hw : 1 
 private theorem frdMatrixOfCols_eq_galoisLeftMul {w : ℕ} (hw : 1 ≤ w) (fl c : List ℕ) :
     frdMatrixOfCols w fl.length (frdCols w fl c) =
       galoisLeftMulAlgHom w fl hw (GaloisRingArith.val w fl c) := by
-  have : Nontrivial (ZMod (2 ^ w)) := ZMod.nontrivial_iff.mpr (by
-    have : 2 ≤ 2 ^ w := Nat.le_self_pow (by omega) 2
-    omega)
+  have : Nontrivial (ZMod (2 ^ w)) := nontrivial_zmod_two_pow hw
   let hF : ((GaloisRingArith.monicOf fl).map (Int.castRingHom (ZMod (2 ^ w)))).Monic :=
     (GaloisRingArith.monic_monicOf fl).map _
   let hdim : (AdjoinRoot.powerBasis' hF).dim = fl.length := by
@@ -523,63 +510,27 @@ private theorem galoisLeftMul_root_flLift {w : ℕ} (hw : 1 ≤ w) (bits : List 
         if c.val + 1 = (flLift w bits).length then
           (((polyOfBits bits).coeff r.val).val : ZMod (2 ^ w))
         else if r.val = c.val + 1 then 1 else 0 := by
-  have : Nontrivial (ZMod (2 ^ w)) := ZMod.nontrivial_iff.mpr (by
-    have : 2 ≤ 2 ^ w := Nat.le_self_pow (by omega) 2
-    omega)
+  have : Nontrivial (ZMod (2 ^ w)) := nontrivial_zmod_two_pow hw
   set fl := flLift w bits
-  let F := (GaloisRingArith.monicOf fl).map (Int.castRingHom (ZMod (2 ^ w)))
-  have hF : F.Monic := (GaloisRingArith.monic_monicOf fl).map _
+  let hF : ((GaloisRingArith.monicOf fl).map (Int.castRingHom (ZMod (2 ^ w)))).Monic :=
+    (GaloisRingArith.monic_monicOf fl).map _
   have hdim : (AdjoinRoot.powerBasis' hF).dim = fl.length := by
     rw [AdjoinRoot.powerBasis'_dim, (GaloisRingArith.monic_monicOf fl).natDegree_map,
       GaloisRingArith.natDegree_monicOf]
-  set b := (AdjoinRoot.powerBasis' hF).basis
   ext r c
-  let r' : Fin (AdjoinRoot.powerBasis' hF).dim := finCongr hdim.symm r
-  let c' : Fin (AdjoinRoot.powerBasis' hF).dim := finCongr hdim.symm c
-  change Matrix.reindex (finCongr hdim) (finCongr hdim)
-    (Algebra.leftMulMatrix b (AdjoinRoot.root F)) r c = _
-  rw [Matrix.reindex_apply, Matrix.submatrix_apply, Matrix.of_apply]
-  refine Eq.trans (Algebra.leftMulMatrix_eq_repr_mul b (AdjoinRoot.root F) r' c') ?_
-  rw [(AdjoinRoot.powerBasis' hF).basis_eq_pow, AdjoinRoot.powerBasis'_gen, ← pow_succ']
-  have hc' : c'.val = c.val := rfl
-  have hr' : r'.val = r.val := rfl
-  rw [hc']
-  by_cases hlast : c.val + 1 = fl.length
-  · rw [ite_eq_left hlast, hlast]
-    have h0 : AdjoinRoot.mk F (X ^ fl.length + ∑ k ∈ Finset.range fl.length,
-        C ((fl.getD k 0 : ℕ) : ZMod (2 ^ w)) * X ^ k) = 0 := by
-      rw [← GaloisRingArith.map_monicOf (2 ^ w) fl]
-      exact AdjoinRoot.mk_self
-    rw [map_add, map_pow, AdjoinRoot.mk_X, map_sum] at h0
-    have hroot : AdjoinRoot.root F ^ fl.length =
-        ∑ k : Fin (AdjoinRoot.powerBasis' hF).dim,
-          (((polyOfBits bits).coeff k.val).val : ZMod (2 ^ w)) • b k := by
-      have hneg := eq_neg_of_add_eq_zero_left h0
-      rw [hneg, ← Finset.sum_neg_distrib, ← hdim, ← Fin.sum_univ_eq_sum_range]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      rw [map_mul, map_pow, AdjoinRoot.mk_X, AdjoinRoot.mk_C]
-      change -(algebraMap (ZMod (2 ^ w)) (AdjoinRoot F) ((fl.getD k.val 0 : ℕ) : ZMod (2 ^ w)) *
-        AdjoinRoot.root F ^ k.val) = _
-      rw [← Algebra.smul_def, ← neg_smul,
-        neg_flLift_cast bits (by rw [← length_flLift w bits, ← hdim]; exact k.isLt)]
-      exact congrArg (_ • ·)
-        (by simpa only [AdjoinRoot.powerBasis'_gen] using
-          ((AdjoinRoot.powerBasis' hF).basis_eq_pow k).symm)
-    rw [hroot, map_sum]
-    simp [b.repr_self, Finsupp.single_apply, hr']
-  · have hlt : c.val + 1 < (AdjoinRoot.powerBasis' hF).dim := by rw [hdim]; omega
-    rw [ite_eq_right hlast]
-    have hbnext : AdjoinRoot.root F ^ (c.val + 1) = b ⟨c.val + 1, hlt⟩ := by
-      simpa only [AdjoinRoot.powerBasis'_gen] using
-        ((AdjoinRoot.powerBasis' hF).basis_eq_pow ⟨c.val + 1, hlt⟩).symm
-    rw [hbnext, b.repr_self, Finsupp.single_apply]
-    by_cases hrc : r.val = c.val + 1
-    · have : (⟨c.val + 1, hlt⟩ : Fin (AdjoinRoot.powerBasis' hF).dim) = r' :=
-        Fin.ext (by dsimp only; omega)
-      simp [hrc, this]
-    · have : (⟨c.val + 1, hlt⟩ : Fin (AdjoinRoot.powerBasis' hF).dim) ≠ r' :=
-        fun h => hrc (by have := congrArg Fin.val h; dsimp only at this; omega)
-      simp [hrc, this]
+  change _root_.Matrix.reindex (finCongr hdim) (finCongr hdim)
+    (Algebra.leftMulMatrix (AdjoinRoot.powerBasis' hF).basis (AdjoinRoot.root _)) r c = _
+  rw [leftMulMatrix_adjoinRoot_root hF, _root_.Matrix.reindex_apply, _root_.Matrix.submatrix_apply,
+    _root_.Matrix.of_apply, _root_.Matrix.of_apply]
+  simp only [finCongr_symm, finCongr_apply, Fin.val_cast, hdim]
+  split_ifs with hlast
+  · rw [GaloisRingArith.map_monicOf, coeff_add, coeff_X_pow,
+      ite_eq_right (Nat.ne_of_lt r.isLt), zero_add, finsetSum_coeff]
+    simp only [coeff_C_mul, coeff_X_pow, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq,
+      Finset.mem_range, r.isLt, ↓reduceIte]
+    exact neg_flLift_cast bits (by simpa only [fl, length_flLift] using r.isLt)
+  · rfl
+  · rfl
 
 private theorem frdMatrixOfCols_tagBits {w n : ℕ} (hw : 1 ≤ w) {bits : List Bool}
     (hdeg : bits.length = n) (tagWord : List Bool) :
@@ -587,11 +538,9 @@ private theorem frdMatrixOfCols_tagBits {w n : ℕ} (hw : 1 ≤ w) {bits : List 
       frdMatrix w (polyOfBits bits) (decodeTag n tagWord) := by
   subst hdeg
   have hlen : (flLift w bits).length = bits.length := length_flLift w bits
-  rw [← hlen, frdMatrixOfCols_eq_galoisLeftMul hw]
-  rw [GaloisRingArith.val, GaloisRingArith.modVal, map_sum]
-  rw [frdMatrix_eq_sum_pow (polyOfBits_monic bits)
-    ((polyOfBits_natDegree bits).trans hlen.symm)]
-  rw [← Fin.sum_univ_eq_sum_range]
+  rw [← hlen, frdMatrixOfCols_eq_galoisLeftMul hw, GaloisRingArith.val, GaloisRingArith.modVal,
+    map_sum, frdMatrix_eq_sum_pow ((polyOfBits_natDegree bits).trans hlen.symm),
+    ← Fin.sum_univ_eq_sum_range]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [map_mul, map_pow, map_natCast, galoisLeftMul_root_flLift hw bits]
   have htag : ((tagBitsToNat (flLift w bits).length tagWord).getD i.val 0 : ZMod (2 ^ w)) =
@@ -608,7 +557,6 @@ private theorem frdMatrixOfCols_tagBits {w n : ℕ} (hw : 1 ≤ w) {bits : List 
           (ZMod (2 ^ w)))) := by
     rw [Nat.cast_smul_eq_nsmul, nsmul_eq_mul, mul_one]
   rw [hnat, smul_mul_assoc, one_mul, htag]
-  rfl
 
 private theorem frdMatrixOfCols_inv {w n : ℕ} (hw : 1 ≤ w) {bits : List Bool}
     (hdeg : bits.length = n) (hirr : Irreducible (polyOfBits bits)) (cH : List ℕ)
@@ -625,29 +573,20 @@ private theorem frdMatrixOfCols_inv {w n : ℕ} (hw : 1 ≤ w) {bits : List Bool
   have hxunit : IsUnit (GaloisRingArith.val w (flLift w bits) cH) := by
     rw [GaloisRing.isUnit_iff (GaloisRingArith.monic_monicOf _) hirr']
     intro hres0
-    have hker : GaloisRingArith.val w (flLift w bits) cH ∈
-        Ideal.span {((2 : ℕ) : GaloisRingArith.Ring w (flLift w bits))} := by
-      rwa [← GaloisRing.ker_residue (GaloisRingArith.monic_monicOf _)]
-    obtain ⟨q, hq⟩ := Ideal.mem_span_singleton.mp hker
+    obtain ⟨q, hq⟩ := Ideal.mem_span_singleton.mp
+      (GaloisRing.ker_residue (p := 2) (n := w) (GaloisRingArith.monic_monicOf _) ▸
+        RingHom.mem_ker.mpr hres0)
     have hpow : (galoisLeftMulAlgHom w (flLift w bits) hw
         (GaloisRingArith.val w (flLift w bits) cH)) ^ w = 0 := by
       rw [← map_pow, hq, mul_pow, map_mul, map_pow, map_natCast, ← Nat.cast_pow,
         ← map_natCast (algebraMap (ZMod (2 ^ w)) _), ZMod.natCast_self, map_zero, zero_mul]
-    have hunit0 : IsUnit (0 : _root_.Matrix (Fin (flLift w bits).length)
-        (Fin (flLift w bits).length) (ZMod (2 ^ w))) := hpow ▸ hunit.pow w
-    have : Nontrivial (ZMod (2 ^ w)) := ZMod.nontrivial_iff.mpr (by
-      have : 2 ≤ 2 ^ w := Nat.le_self_pow (by omega) 2
-      omega)
-    have hpos : 0 < (flLift w bits).length := by
+    have : Nontrivial (ZMod (2 ^ w)) := nontrivial_zmod_two_pow hw
+    have : Nonempty (Fin (flLift w bits).length) := ⟨⟨0, by
       rw [hlen, ← polyOfBits_natDegree bits]
-      exact natDegree_pos_iff_degree_pos.mpr (degree_pos_of_irreducible hirr)
-    have h00 := congrFun (congrFun (isUnit_zero_iff.mp hunit0).symm ⟨0, hpos⟩) ⟨0, hpos⟩
-    simp at h00
-  have hmul1 : galoisLeftMulAlgHom w (flLift w bits) hw (GaloisRingArith.val w (flLift w bits) cH) *
-      galoisLeftMulAlgHom w (flLift w bits) hw
-        (GaloisRingArith.val w (flLift w bits) (GaloisRingArith.inv w (flLift w bits) cH)) = 1 := by
-    rw [← map_mul, GaloisRingArith.val_mul_inv_of_isUnit hirr' hxunit, map_one]
-  exact (Matrix.inv_eq_right_inv hmul1).symm
+      exact natDegree_pos_iff_degree_pos.mpr (degree_pos_of_irreducible hirr)⟩⟩
+    exact not_isUnit_zero (hpow ▸ hunit.pow w)
+  exact (Matrix.inv_eq_right_inv (by
+    rw [← map_mul, GaloisRingArith.val_mul_inv_of_isUnit hirr' hxunit, map_one])).symm
 
 private theorem frdMatrixOfCols_add {w n : ℕ} (hw : 1 ≤ w) {fl : List ℕ} (hlen : fl.length = n)
     (c d : List ℕ) :
@@ -780,6 +719,41 @@ private theorem invertScalarWord_eq (w : ℕ) (bBlock : List ℕ) :
 
 /-! ### Shared word-level public-key builder, key generation, encryption, and decryption -/
 
+private theorem natCast_sum_trapdoorMask {mbar n w : ℕ} (rWord : List Bool)
+    (r : Fin n) (c : Fin w) (val : ℕ → ℕ) (g : Fin mbar → ZMod (2 ^ w))
+    (hg : ∀ j : Fin mbar, (val j.val : ZMod (2 ^ w)) = g j) :
+    ((((List.range mbar).map fun j =>
+        if rWord.getD (j * (n * w) + (r.val * w + c.val)) false then val j else 0).sum : ℕ) :
+        ZMod (2 ^ w)) =
+      ∑ j : Fin mbar, g j * ((decodeTrapdoor mbar n w rWord).map Int.cast) j (r, c) := by
+  simp only [List.map_range_eq_ofFn, List.sum_ofFn, Nat.cast_sum]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  simp only [_root_.Matrix.map_apply, decodeTrapdoor, Nat.add_assoc]
+  cases rWord.getD (j.val * (n * w) + (r.val * w + c.val)) false <;> simp [hg j]
+
+private theorem flatMap_lowBits_eq_toBinary_row {cols w : ℕ} (f : ℕ → ℕ)
+    (row : Fin cols → ZMod (2 ^ w))
+    (hf : ∀ k : Fin cols, (f k.val : ZMod (2 ^ w)) = row k) :
+    ((List.range cols).flatMap fun k => lowBits w (f k)) =
+      Cslib.Matrix.toBinary (_root_.Matrix.of fun _ : Fin 1 => row) := by
+  conv_rhs => rw [Cslib.Matrix.toBinary_eq]
+  simp only [List.ofFn_succ, List.ofFn_zero, List.flatten_cons, List.flatten_nil, List.append_nil,
+    List.flatMap_def, List.map_range_eq_ofFn]
+  refine congrArg List.flatten (congrArg List.ofFn (funext fun k => ?_))
+  rw [lowBits_eq_ofFn_val, hf k]
+  rfl
+
+private theorem flatMap_lowBits_eq_toBinary {rows cols w : ℕ} (f : ℕ → ℕ → ℕ)
+    (M : _root_.Matrix (Fin rows) (Fin cols) (ZMod (2 ^ w)))
+    (hf : ∀ i : Fin rows, ∀ k : Fin cols, (f i.val k.val : ZMod (2 ^ w)) = M i k) :
+    ((List.range rows).flatMap fun i => (List.range cols).flatMap fun k => lowBits w (f i k)) =
+      Cslib.Matrix.toBinary M := by
+  conv_rhs => rw [Cslib.Matrix.toBinary_eq]
+  simp only [List.flatMap_def, List.map_range_eq_ofFn]
+  refine congrArg List.flatten (congrArg List.ofFn (funext fun i =>
+    congrArg List.flatten (congrArg List.ofFn (funext fun k => ?_))))
+  rw [lowBits_eq_ofFn_val, hf i k]
+
 private def pkEntryWord (n mbar w : ℕ) (h0Cols : List (List ℕ))
     (uvecWord aBarWord rWord : List Bool) (i k : ℕ) : ℕ :=
   if k = 0 then Cslib.Matrix.binaryEntry n w uvecWord 0 i
@@ -790,7 +764,7 @@ private def pkEntryWord (n mbar w : ℕ) (h0Cols : List (List ℕ))
     let c := off % w
     let hTerm := 2 ^ c * frdEntry h0Cols i r
     let arSum := ((List.range mbar).map fun j =>
-      if rWord.getD (j * (n * w) + r * w + c) false then
+      if rWord.getD (j * (n * w) + (r * w + c)) false then
         Cslib.Matrix.binaryEntry mbar w aBarWord i j
       else 0).sum
     modSub w hTerm arSum
@@ -809,7 +783,7 @@ private theorem pkEntryWord_eq {n mbar w : ℕ} (h0Cols : List (List ℕ))
         (Cslib.Matrix.toBinary Abar) rWord i.val k.val : ZMod (2 ^ w)) =
       pkToMatrix ⟨taggedMatrix w Abar (decodeTrapdoor mbar n w rWord)
         (frdMatrixOfCols w n h0Cols), uvec⟩ i k := by
-  unfold pkEntryWord pkToMatrix
+  unfold pkEntryWord pkToMatrix packRow
   split_ifs with hk0 hk1 hw
   · simpa only [Fin.val_zero, _root_.Matrix.of_apply] using
       Cslib.Matrix.binaryEntry_toBinary (_root_.Matrix.of fun _ : Fin 1 => uvec) 0 i
@@ -823,15 +797,10 @@ private theorem pkEntryWord_eq {n mbar w : ℕ} (h0Cols : List (List ℕ))
     rw [natCast_modSub]
     simp only [taggedMatrix, _root_.Matrix.fromCols_apply_inr, taggedRightBlock,
       _root_.Matrix.sub_apply, _root_.Matrix.mul_apply, gadgetMatrix_apply, mul_ite, mul_zero,
-      Finset.mem_univ, ↓reduceIte, Finset.sum_ite_eq', List.map_range_eq_ofFn, List.sum_ofFn,
-      Nat.cast_sum, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+      Finset.mem_univ, ↓reduceIte, Finset.sum_ite_eq', Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
     congr 1
     · rw [mul_comm, frdMatrixOfCols]
-    · refine Finset.sum_congr rfl fun j _ => ?_
-      simp only [_root_.Matrix.map_apply, decodeTrapdoor]
-      have hab := Cslib.Matrix.binaryEntry_toBinary Abar i j
-      cases rWord.getD (j.val * (n * w) + r.val * w + c.val) false <;>
-        simp [hab]
+    · exact natCast_sum_trapdoorMask rWord r c _ (Abar i) (Cslib.Matrix.binaryEntry_toBinary Abar i)
   · have hw0 : w = 0 := by omega
     subst hw0
     have : Subsingleton (ZMod (2 ^ 0)) := inferInstanceAs (Subsingleton (ZMod 1))
@@ -843,13 +812,8 @@ private theorem pkBuildWord_eq {n mbar w : ℕ} (h0Cols : List (List ℕ))
     pkBuildWord n mbar w h0Cols (Cslib.Matrix.toBinary (_root_.Matrix.of fun _ : Fin 1 => uvec))
         (Cslib.Matrix.toBinary Abar) rWord =
       serializePublicKey ⟨taggedMatrix w Abar (decodeTrapdoor mbar n w rWord)
-        (frdMatrixOfCols w n h0Cols), uvec⟩ := by
-  unfold pkBuildWord serializePublicKey
-  conv_rhs => rw [Cslib.Matrix.toBinary_eq]
-  simp only [List.flatMap_def, List.map_range_eq_ofFn]
-  refine congrArg List.flatten (congrArg List.ofFn (funext fun i =>
-    congrArg List.flatten (congrArg List.ofFn (funext fun k => ?_))))
-  rw [lowBits_eq_ofFn_val, pkEntryWord_eq]
+        (frdMatrixOfCols w n h0Cols), uvec⟩ :=
+  flatMap_lowBits_eq_toBinary _ _ (pkEntryWord_eq h0Cols uvec Abar rWord)
 
 /-- Word-level MP12 key generation: samples uniform `Abar`, uniform binary trapdoor `R`, and
 uniform `uvec`, and outputs `(serializePublicKey ⟨[Abar | -Abar R], uvec⟩, rWord)`. -/
@@ -883,9 +847,7 @@ private theorem eval_sampleList_matrix (rows cols w : ℕ) :
         have h : Cslib.Matrix.toBinary (Cslib.Matrix.ofBinary rows cols w (List.ofFn f)) =
             List.ofFn f := Cslib.Matrix.toBinary_ofBinary (by simp)
         simp [h] }
-  rw [← PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-  congr 1
-  funext A
+  relabel_uniform ← e with A
   exact List.ext_getElem (by simp) fun i _ _ => by simp [e]
 
 private theorem eval_sampleList_vec (n w : ℕ) :
@@ -895,10 +857,7 @@ private theorem eval_sampleList_vec (n w : ℕ) :
   have h := eval_sampleList_matrix 1 n w
   rw [Nat.one_mul] at h
   rw [h]
-  let e : (Fin n → ZMod (2 ^ w)) ≃ _root_.Matrix (Fin 1) (Fin n) (ZMod (2 ^ w)) :=
-    (Equiv.funUnique (Fin 1) (Fin n → ZMod (2 ^ w))).symm.trans _root_.Matrix.of
-  rw [← PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-  rfl
+  relabel_uniform ← ((Equiv.funUnique (Fin 1) (Fin n → ZMod (2 ^ w))).symm.trans _root_.Matrix.of)
 
 /-- Encryption coins for word-level MP12 encryption. -/
 private structure EncCoins where
@@ -983,13 +942,10 @@ private theorem eval_decodeDyadicBox (n w b1 : ℕ) :
         (decodeDyadicBox n w b1) =
       ProbComp.eval (sampleDyadicBox (Fin n × Fin w) b1) := by
   rw [ProbComp.eval_replicate_of_uniform (n * w) _ Fin.val (ProbComp.eval_sampleBinaryNat (b1 + 1)),
-    sampleDyadicBox, ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_comp,
-    ← PMF.uniformOfFintype_map_equiv
-      (Equiv.arrowCongr (finProdFinEquiv (m := n) (n := w)).symm
-        (ZMod.finEquiv (2 ^ (b1 + 1))).toEquiv),
-    PMF.map_comp]
-  congr 1
-  funext v ⟨r, c⟩
+    sampleDyadicBox, ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_comp]
+  relabel_uniform (Equiv.arrowCongr (finProdFinEquiv (m := n) (n := w)).symm
+    (ZMod.finEquiv (2 ^ (b1 + 1))).toEquiv) with v
+  funext ⟨r, c⟩
   simp only [Function.comp_apply, decodeDyadicBox, Equiv.arrowCongr_apply, Equiv.symm_symm,
     RingEquiv.toEquiv_eq_coe, EquivLike.coe_coe, ← finProdFinEquiv_val n w (r, c), List.getD_ofFn,
     ZMod.val_finEquiv]
@@ -1001,6 +957,20 @@ private theorem binaryEntry_toBinary_vec {n w : ℕ} (s : Fin n → ZMod (2 ^ w)
   simpa only [Fin.val_zero, _root_.Matrix.of_apply] using
     Cslib.Matrix.binaryEntry_toBinary (_root_.Matrix.of fun _ : Fin 1 => s) 0 i
 
+private theorem rightBlock_div_lt {n mbar w : ℕ} (hw : 0 < w) {k : Fin (pkCols n mbar w)}
+    (hk0 : ¬k.val = 0) (hk1 : ¬k.val - 1 < mbar) : (k.val - 1 - mbar) / w < n := by
+  have hk := k.isLt
+  dsimp only [pkCols] at hk
+  exact (Nat.div_lt_iff_lt_mul hw).mpr (by omega)
+
+private theorem vecMul_tagMatrix_inr {n mbar w : ℕ} (f : (ZMod 2)[X]) (pk : PublicKey n mbar w)
+    (u : Fin n → ZMod 2) (s : Fin n → ZMod (2 ^ w)) (r : Fin n) (c : Fin w) :
+    (s ᵥ* tagMatrix f pk u) (Sum.inr (r, c)) =
+      (s ᵥ* pk.A.toCols₂) (r, c) + (2 : ZMod (2 ^ w)) ^ c.val * (s ᵥ* frdMatrix w f u) r := by
+  rw [tagMatrix, _root_.Matrix.vecMul_fromCols, Sum.elim_inr, _root_.Matrix.vecMul_add,
+    Pi.add_apply, ← _root_.Matrix.vecMul_vecMul, vecMul_gadgetMatrix]
+  simp only [Homomorphic.GSW.powersOfTwo]
+
 private theorem encryptEntryWord_eq {n mbar w b1 : ℕ} (hw : 1 ≤ w) {fBits : List Bool}
     (hdeg : fBits.length = n) (pkWord tagWord : List Bool) (μ : Bool)
     (s : Fin n → ZMod (2 ^ w)) (ebar : Fin mbar → ℤ) (e1Raw : List ℕ) (e0 : ℤ)
@@ -1011,7 +981,7 @@ private theorem encryptEntryWord_eq {n mbar w b1 : ℕ} (hw : 1 ≤ w) {fBits : 
       ctToRow (encryptCore (polyOfBits fBits) (decodePublicKey n mbar w pkWord)
         (decodeTag n tagWord) μ s ebar (decodeDyadicBox n w b1 e1Raw) e0) 0 k := by
   have hfrd := frdMatrixOfCols_tagBits hw hdeg tagWord
-  unfold encryptEntryWord ctToRow encryptCore
+  unfold encryptEntryWord ctToRow packRow encryptCore
   split_ifs with hk0 hk1 hw'
   · have hbit : (((μ.toNat : ℤ) * ((2 ^ (w - 1) : ℕ) : ℤ) : ℤ) : ZMod (2 ^ w)) =
         LWE.encodeBit w μ := by
@@ -1023,24 +993,15 @@ private theorem encryptEntryWord_eq {n mbar w b1 : ℕ} (hw : 1 ≤ w) {fBits : 
     simp only [List.map_range_eq_ofFn, List.sum_ofFn, Nat.cast_sum, Nat.cast_mul,
       binaryEntry_toBinary_vec, trapdoorLWE, Pi.add_apply, _root_.Matrix.vecMul, dotProduct,
       tagMatrix, _root_.Matrix.fromCols_apply_inl, _root_.Matrix.toCols₁, _root_.Matrix.of_apply,
-      decodePublicKey, Cslib.Matrix.ofBinary_apply, Function.comp_apply, Sum.elim_inl]
+      decodePublicKey, unpackRowVec, Cslib.Matrix.ofBinary_apply, Function.comp_apply, Sum.elim_inl]
     rw [List.getD_ofFn ebar ⟨k.val - 1, hk1⟩ 0]
-  · have hoff_lt : k.val - 1 - mbar < n * w := by
-      have hk := k.isLt
-      dsimp only [pkCols] at hk
-      omega
-    let r : Fin n := ⟨(k.val - 1 - mbar) / w, (Nat.div_lt_iff_lt_mul hw').mpr hoff_lt⟩
+  · let r : Fin n := ⟨(k.val - 1 - mbar) / w, rightBlock_div_lt hw' hk0 hk1⟩
     let c : Fin w := ⟨(k.val - 1 - mbar) % w, Nat.mod_lt _ hw'⟩
     have hoff_eq : r.val * w + c.val = k.val - 1 - mbar := Nat.div_add_mod' _ w
     have hk_eq : 1 + mbar + r.val * w + c.val = k.val := by omega
-    rw [natCast_modSub]
-    simp only [Nat.cast_add, Nat.cast_sum, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
-      List.map_range_eq_ofFn, List.sum_ofFn, binaryEntry_toBinary_vec, trapdoorLWE, Pi.add_apply,
-      _root_.Matrix.vecMul, dotProduct, tagMatrix, _root_.Matrix.fromCols_apply_inr,
-      _root_.Matrix.toCols₂, _root_.Matrix.of_apply, _root_.Matrix.add_apply,
-      _root_.Matrix.mul_apply, gadgetMatrix_apply, mul_ite, mul_zero, Finset.sum_ite_eq',
-      Finset.mem_univ, ↓reduceIte, decodePublicKey, Cslib.Matrix.ofBinary_apply,
-      Function.comp_apply, Sum.elim_inr, decodeDyadicBox, Int.cast_sub, Int.cast_natCast]
+    dsimp only
+    rw [natCast_modSub, trapdoorLWE, Pi.add_apply, Function.comp_apply, Sum.elim_inr,
+      vecMul_tagMatrix_inr]
     have hfrd_pt (i : Fin n) :
         (frdEntry (frdCols w (flLift w fBits) (tagBitsToNat n tagWord)) i.val r.val :
           ZMod (2 ^ w)) = frdMatrix w (polyOfBits fBits) (decodeTag n tagWord) i r := by
@@ -1048,14 +1009,12 @@ private theorem encryptEntryWord_eq {n mbar w b1 : ℕ} (hw : 1 ≤ w) {fBits : 
       rfl
     have hr_val : (k.val - 1 - mbar) / w = r.val := rfl
     have hc_val : (k.val - 1 - mbar) % w = c.val := rfl
-    simp only [hr_val, hc_val, hoff_eq, hk_eq, hfrd_pt, Fin.eta, Int.cast_pow, Int.cast_ofNat,
-      Finset.mul_sum, mul_add, Finset.sum_add_distrib]
-    have hcomm : ∑ i : Fin n, (2 : ZMod (2 ^ w)) ^ c.val *
-        (s i * frdMatrix w (polyOfBits fBits) (decodeTag n tagWord) i r) =
-        ∑ i : Fin n, s i * (frdMatrix w (polyOfBits fBits) (decodeTag n tagWord) i r *
-          (2 : ZMod (2 ^ w)) ^ c.val) :=
-      Finset.sum_congr rfl fun i _ => by ring
-    rw [hcomm]
+    simp only [Nat.cast_add, Nat.cast_sum, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
+      Int.cast_sub, Int.cast_pow, Int.cast_natCast, Int.cast_ofNat, List.map_range_eq_ofFn,
+      List.sum_ofFn, binaryEntry_toBinary_vec, _root_.Matrix.vecMul, dotProduct,
+      _root_.Matrix.toCols₂, _root_.Matrix.of_apply, decodePublicKey, unpackRowVec,
+      Cslib.Matrix.ofBinary_apply, decodeDyadicBox, hr_val, hc_val, hoff_eq, hk_eq, hfrd_pt,
+      Fin.eta]
     ring
   · omega
 
@@ -1066,13 +1025,8 @@ private theorem encryptWithCoinsWord_eq {n mbar w b1 : ℕ} (hw : 1 ≤ w) {fBit
         ⟨Cslib.Matrix.toBinary (_root_.Matrix.of fun _ : Fin 1 => s),
           List.ofFn ebar, e1Raw, e0⟩ =
       serializeCtBody (encryptCore (polyOfBits fBits) (decodePublicKey n mbar w pkWord)
-        (decodeTag n tagWord) μ s ebar (decodeDyadicBox n w b1 e1Raw) e0) := by
-  unfold encryptWithCoinsWord serializeCtBody
-  conv_rhs => rw [Cslib.Matrix.toBinary_eq]
-  simp only [List.ofFn_succ, List.ofFn_zero, List.flatten_cons, List.flatten_nil, List.append_nil,
-    List.flatMap_def, List.map_range_eq_ofFn]
-  refine congrArg List.flatten (congrArg List.ofFn (funext fun k => ?_))
-  rw [lowBits_eq_ofFn_val, encryptEntryWord_eq hw hdeg]
+        (decodeTag n tagWord) μ s ebar (decodeDyadicBox n w b1 e1Raw) e0) :=
+  flatMap_lowBits_eq_toBinary_row _ _ (encryptEntryWord_eq hw hdeg pkWord tagWord μ s ebar e1Raw e0)
 
 private theorem eval_wordEncrypt_valid {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ → List Bool} {κ : ℕ}
     (hw : 1 ≤ w κ) (hdeg : (fCoeffs κ).length = n κ) (pkWord : List Bool) {tagWord : List Bool}
@@ -1095,7 +1049,7 @@ private theorem eval_wordEncrypt_valid {n mbar w η b1 : ℕ → ℕ} {fCoeffs :
 private def bhatBlock (n mbar w : ℕ) (rWord ctWord : List Bool) (r : ℕ) : List ℕ :=
   (List.range w).map fun c =>
     (((List.range mbar).map fun j =>
-      if rWord.getD (j * (n * w) + r * w + c) false then
+      if rWord.getD (j * (n * w) + (r * w + c)) false then
         Cslib.Matrix.binaryEntry (pkCols n mbar w) w ctWord 0 (1 + j)
       else 0).sum +
       Cslib.Matrix.binaryEntry (pkCols n mbar w) w ctWord 0 (1 + mbar + r * w + c)) % 2 ^ w
@@ -1168,6 +1122,14 @@ theorem wordDecrypt_of_isValidTagWord_eq_false (n mbar w η b1 : ℕ → ℕ) (f
     wordDecrypt n mbar w η b1 fCoeffs κ rWord pkWord tagWord ctWord = none := by
   simp [wordDecrypt, wordDecryptWithCore, htag]
 
+/-- Ciphertext words whose length differs from `(1 + mbar κ + n κ * w κ) * w κ` are rejected by
+`wordDecrypt`. -/
+theorem wordDecrypt_of_length_ne (n mbar w η b1 : ℕ → ℕ) (fCoeffs : ℕ → List Bool)
+    (κ : ℕ) (rWord pkWord tagWord ctWord : List Bool)
+    (hct : ctWord.length ≠ (1 + mbar κ + n κ * w κ) * w κ) :
+    wordDecrypt n mbar w η b1 fCoeffs κ rWord pkWord tagWord ctWord = none := by
+  simp [wordDecrypt, wordDecryptWithCore, pkCols, hct]
+
 /-- The word-level MP12 tag-based public-key bit encryption family (`WordTagPKE`). -/
 @[expose] noncomputable def wordTagPKE (n mbar w η b1 : ℕ → ℕ) (fCoeffs : ℕ → List Bool) :
     WordTagPKE where
@@ -1189,11 +1151,10 @@ private theorem recoverSecretWord_eq {n mbar w : ℕ} (hInvCols : List (List ℕ
   refine congrArg (· * _) (congrArg (invertScalar w) (funext fun c => ?_))
   rw [bhatBlock, List.getD_eq_getElem _ _ (by simp [c.isLt]), List.getElem_map, List.getElem_range,
     trapdoorTransform_map_intCast, _root_.Matrix.vecMul_fromRows, _root_.Matrix.vecMul_one]
-  simp only [ZMod.natCast_mod, Nat.cast_add, List.map_range_eq_ofFn, List.sum_ofFn, Nat.cast_sum,
-    Pi.add_apply, _root_.Matrix.vecMul, dotProduct, decodeCtBody, Cslib.Matrix.ofBinary_apply,
-    Fin.val_zero, _root_.Matrix.map_apply, decodeTrapdoor]
-  refine congrArg (· + _) (Finset.sum_congr rfl fun idx _ => ?_)
-  cases rWord.getD (idx.val * (n * w) + i.val * w + c.val) false <;> simp
+  simp only [ZMod.natCast_mod, Nat.cast_add, Pi.add_apply, _root_.Matrix.vecMul, dotProduct,
+    decodeCtBody, Function.comp_apply, unpackRowVec, Cslib.Matrix.ofBinary_apply, Fin.val_zero]
+  exact congrArg (· + _) (natCast_sum_trapdoorMask rWord i c
+    (fun idx => Cslib.Matrix.binaryEntry (pkCols n mbar w) w ctWord 0 (1 + idx)) _ fun _ => rfl)
 
 private theorem decryptCheckLeft_eq_true_iff {n mbar w Be : ℕ}
     (s : Fin n → ZMod (2 ^ w)) (Abar : _root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
@@ -1212,7 +1173,8 @@ private theorem decryptCheckLeft_eq_true_iff {n mbar w Be : ℕ}
         (((decodeCtBody n mbar w ctWord).vec (Sum.inl j) -
           (s ᵥ* taggedMatrix w Abar R H) (Sum.inl j)).valMinAbs).natAbs ≤ Be := by
     rw [← isShortResidue_iff, modSub_eq_val, hsAbar j]
-    simp [decodeCtBody, Cslib.Matrix.ofBinary_apply, taggedMatrix, _root_.Matrix.vecMul_fromCols]
+    simp [decodeCtBody, unpackRowVec, Cslib.Matrix.ofBinary_apply, taggedMatrix,
+      _root_.Matrix.vecMul_fromCols]
   simp only [decryptCheckLeft, List.all_eq_true, List.mem_range]
   exact ⟨fun h j => (hpt j).mp (h j.val j.isLt), fun h j hj => (hpt ⟨j, hj⟩).mpr (h ⟨j, hj⟩)⟩
 
@@ -1226,7 +1188,7 @@ private theorem forall_mem_range_mul {n w : ℕ} {P : ℕ → Prop} :
     rw [← finProdFinEquiv_val, Equiv.apply_symm_apply]
   exact hval ▸ h (finProdFinEquiv.symm ⟨x, List.mem_range.mp hx⟩)
 
-private theorem decryptCheckRight_eq_true_iff {n mbar w B1 : ℕ} (hw : 1 ≤ w)
+private theorem decryptCheckRight_eq_true_iff {n mbar w B1 : ℕ}
     (f : (ZMod 2)[X]) (u : Fin n → ZMod 2)
     (sList sAbar sH sHu : List ℕ) (rWord pkWord ctWord : List Bool)
     (H : _root_.Matrix (Fin n) (Fin n) (ZMod (2 ^ w)))
@@ -1255,49 +1217,35 @@ private theorem decryptCheckRight_eq_true_iff {n mbar w B1 : ℕ} (hw : 1 ≤ w)
   set s : Fin n → ZMod (2 ^ w) := fun i => (sList.getD i.val 0 : ZMod (2 ^ w))
   set pk := decodePublicKey n mbar w pkWord
   set R := decodeTrapdoor mbar n w rWord
-  set ct := decodeCtBody n mbar w ctWord
-  have hwpos : 0 < w := by omega
-  have hpoint (r : Fin n) (c : Fin w) :
-      modSub w (2 ^ c.val * sH.getD r.val 0)
-          ((List.range mbar).map fun j =>
-            if rWord.getD (j * (n * w) + (r.val * w + c.val)) false then sAbar.getD j 0
-            else 0).sum =
-        ((s ᵥ* taggedMatrix w pk.A.toCols₁ R H) (Sum.inr (r, c))).val ∧
-      (((List.range n).map fun i =>
-          sList.getD i 0 * Cslib.Matrix.binaryEntry (pkCols n mbar w) w pkWord i
-            (1 + mbar + (r.val * w + c.val))).sum + 2 ^ c.val * sHu.getD r.val 0) % 2 ^ w =
-        ((s ᵥ* tagMatrix f pk u) (Sum.inr (r, c))).val := by
-    constructor
-    · rw [modSub_eq_val]
-      congr 1
-      rw [taggedMatrix, _root_.Matrix.vecMul_fromCols, Sum.elim_inr, taggedRightBlock,
-        _root_.Matrix.vecMul_sub, Pi.sub_apply, ← _root_.Matrix.vecMul_vecMul,
-        ← _root_.Matrix.vecMul_vecMul, vecMul_gadgetMatrix]
-      simp only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, List.map_range_eq_ofFn,
-        List.sum_ofFn, Nat.cast_sum, hsH r, Homomorphic.GSW.powersOfTwo, _root_.Matrix.vecMul,
-        dotProduct]
-      refine congrArg₂ (· - ·) rfl (Finset.sum_congr rfl fun j _ => ?_)
-      simp only [_root_.Matrix.map_apply, R, decodeTrapdoor, ← Nat.add_assoc]
-      cases rWord.getD (j.val * (n * w) + r.val * w + c.val) false
-      · simp
-      · simp only [↓reduceIte, Bool.toNat_true, Nat.cast_one, Int.cast_one, mul_one, hsAbar j,
-          _root_.Matrix.vecMul, dotProduct, _root_.Matrix.toCols₁_apply]
-    · rw [← Nat.mod_eq_of_lt (Nat.mod_lt _ (Nat.two_pow_pos w)), ← ZMod.val_natCast (n := 2 ^ w)]
-      congr 1
-      simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
-        List.map_range_eq_ofFn, List.sum_ofFn, Nat.cast_sum, hsHu r, tagMatrix,
-        _root_.Matrix.vecMul, dotProduct, _root_.Matrix.fromCols_apply_inr, _root_.Matrix.toCols₂,
-        _root_.Matrix.of_apply, _root_.Matrix.add_apply, _root_.Matrix.mul_apply,
-        gadgetMatrix_apply, mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-        pk, decodePublicKey, Cslib.Matrix.ofBinary_apply, ← Nat.add_assoc, Finset.mul_sum,
-        mul_add, Finset.sum_add_distrib]
-      exact congrArg (_ + ·) (Finset.sum_congr rfl fun i _ => by ring)
   rw [decryptCheckRight, List.all_eq_true, ← forall_and, forall_mem_range_mul]
   refine forall_congr' fun ⟨r, c⟩ => ?_
-  obtain ⟨h1, h2⟩ := hpoint r c
+  have h1 : modSub w (2 ^ c.val * sH.getD r.val 0)
+        ((List.range mbar).map fun j =>
+          if rWord.getD (j * (n * w) + (r.val * w + c.val)) false then sAbar.getD j 0 else 0).sum =
+      ((s ᵥ* taggedMatrix w pk.A.toCols₁ R H) (Sum.inr (r, c))).val := by
+    rw [modSub_eq_val]
+    congr 1
+    rw [taggedMatrix, _root_.Matrix.vecMul_fromCols, Sum.elim_inr, taggedRightBlock,
+      _root_.Matrix.vecMul_sub, Pi.sub_apply, ← _root_.Matrix.vecMul_vecMul,
+      ← _root_.Matrix.vecMul_vecMul, vecMul_gadgetMatrix]
+    simp only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, hsH r, Homomorphic.GSW.powersOfTwo,
+      _root_.Matrix.vecMul, dotProduct]
+    exact congrArg₂ (· - ·) rfl (natCast_sum_trapdoorMask rWord r c (fun j => sAbar.getD j 0) _
+      hsAbar)
+  have h2 : (((List.range n).map fun i =>
+        sList.getD i 0 * Cslib.Matrix.binaryEntry (pkCols n mbar w) w pkWord i
+          (1 + mbar + (r.val * w + c.val))).sum + 2 ^ c.val * sHu.getD r.val 0) % 2 ^ w =
+      ((s ᵥ* tagMatrix f pk u) (Sum.inr (r, c))).val := by
+    rw [← Nat.mod_eq_of_lt (Nat.mod_lt _ (Nat.two_pow_pos w)), ← ZMod.val_natCast (n := 2 ^ w),
+      vecMul_tagMatrix_inr]
+    congr 1
+    simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
+      List.map_range_eq_ofFn, List.sum_ofFn, Nat.cast_sum, hsHu r, _root_.Matrix.vecMul,
+      dotProduct, _root_.Matrix.toCols₂, _root_.Matrix.of_apply, pk, decodePublicKey,
+      unpackRowVec, Cslib.Matrix.ofBinary_apply, Nat.add_assoc, s]
   simp only [finProd_div, finProd_mod, Bool.and_eq_true, beq_iff_eq, h1, h2,
     (ZMod.val_injective (2 ^ w)).eq_iff, ← isShortResidue_iff, modSub_eq_val, ZMod.natCast_zmod_val]
-  simp only [ct, decodeCtBody, Cslib.Matrix.ofBinary_apply, Fin.val_zero, Nat.add_assoc]
+  simp only [decodeCtBody, unpackRowVec, Cslib.Matrix.ofBinary_apply, Fin.val_zero, Nat.add_assoc]
 
 private theorem getD_map_range_dot {n m w : ℕ} (sList : List ℕ) (g : ℕ → ℕ → ℕ) (k : Fin m) :
     ((((List.range m).map fun k => ((List.range n).map fun i =>
@@ -1325,6 +1273,9 @@ private theorem wordDecryptWithCore_eq {n mbar w : ℕ} (P : MP12Params n mbar w
   set fl := flLift w fBits
   set cU := tagBitsToNat n tagWord
   set cH := GaloisRingArith.add w fl h0Coeffs cU
+  set pk := decodePublicKey n mbar w pkWord
+  set R := decodeTrapdoor mbar n w rWord
+  set ct := decodeCtBody n mbar w ctWord
   set H := frdMatrixOfCols w n (frdCols w fl h0Coeffs) +
     frdMatrix w (polyOfBits fBits) (decodeTag n tagWord)
   have hH : frdMatrixOfCols w n (frdCols w fl cH) = H :=
@@ -1334,34 +1285,32 @@ private theorem wordDecryptWithCore_eq {n mbar w : ℕ} (P : MP12Params n mbar w
     hH ▸ frdMatrixOfCols_inv hw hdeg hirr cH (hH ▸ hunit)
   set sList := recoverSecretWord n mbar w (frdCols w fl (GaloisRingArith.inv w fl cH)) rWord ctWord
   have hs : (fun i : Fin n => (sList.getD i.val 0 : ZMod (2 ^ w))) =
-      invertLWESecret w H⁻¹ (decodeTrapdoor mbar n w rWord) (decodeCtBody n mbar w ctWord).vec :=
+      invertLWESecret w H⁻¹ R ct.vec :=
     funext fun j => hHinv ▸ recoverSecretWord_eq _ rWord ctWord j
   set sAbar := (List.range mbar).map fun j => ((List.range n).map fun i =>
     sList.getD i 0 * Cslib.Matrix.binaryEntry (pkCols n mbar w) w pkWord i (1 + j)).sum % 2 ^ w
-  set sH := (List.range n).map fun r =>
-    ((List.range n).map fun i => sList.getD i 0 * frdEntry (frdCols w fl cH) i r).sum % 2 ^ w
-  set sHu := (List.range n).map fun r =>
-    ((List.range n).map fun i => sList.getD i 0 * frdEntry (frdCols w fl cU) i r).sum % 2 ^ w
   have hsAbar (j : Fin mbar) : (sAbar.getD j.val 0 : ZMod (2 ^ w)) =
-      ((fun i : Fin n => (sList.getD i.val 0 : ZMod (2 ^ w))) ᵥ*
-        (decodePublicKey n mbar w pkWord).A.toCols₁) j :=
+      ((fun i : Fin n => (sList.getD i.val 0 : ZMod (2 ^ w))) ᵥ* pk.A.toCols₁) j :=
     (getD_map_range_dot sList _ j).trans (by
-      simp [_root_.Matrix.vecMul, dotProduct, _root_.Matrix.toCols₁, decodePublicKey,
-        Cslib.Matrix.ofBinary_apply])
-  set inv := invertLWE w (decodePublicKey n mbar w pkWord).A.toCols₁
-    (decodeTrapdoor mbar n w rWord) H H⁻¹ (decodeCtBody n mbar w ctWord).vec
-  have hcond : (decryptCheckLeft n mbar w P.Be sAbar ctWord &&
-        decryptCheckRight n mbar w P.B1 sList sAbar sH sHu rWord pkWord ctWord) = true ↔
-      (decodeCtBody n mbar w ctWord).vec =
-        trapdoorLWE w (tagMatrix (polyOfBits fBits) (decodePublicKey n mbar w pkWord)
-            (decodeTag n tagWord)) inv.1 inv.2 ∧ IsShortErr P.Be P.B1 inv.2 := by
-    rw [Bool.and_eq_true,
-      decryptCheckLeft_eq_true_iff _ _ H (decodeTrapdoor mbar n w rWord) _ ctWord hsAbar,
-      decryptCheckRight_eq_true_iff hw (polyOfBits fBits) (decodeTag n tagWord) sList sAbar sH sHu
+      simp [_root_.Matrix.vecMul, dotProduct, _root_.Matrix.toCols₁, pk, decodePublicKey,
+        unpackRowVec, Cslib.Matrix.ofBinary_apply])
+  set inv := invertLWE w pk.A.toCols₁ R H H⁻¹ ct.vec
+  set ok := decryptCheckLeft n mbar w P.Be sAbar ctWord &&
+    decryptCheckRight n mbar w P.B1 sList sAbar
+      ((List.range n).map fun r => ((List.range n).map fun i =>
+        sList.getD i 0 * frdEntry (frdCols w fl cH) i r).sum % 2 ^ w)
+      ((List.range n).map fun r => ((List.range n).map fun i =>
+        sList.getD i 0 * frdEntry (frdCols w fl cU) i r).sum % 2 ^ w) rWord pkWord ctWord
+  have hcond : ok = true ↔
+      ct.vec = trapdoorLWE w (tagMatrix (polyOfBits fBits) pk (decodeTag n tagWord)) inv.1 inv.2 ∧
+        IsShortErr P.Be P.B1 inv.2 := by
+    rw [show ok = _ from rfl, Bool.and_eq_true,
+      decryptCheckLeft_eq_true_iff _ _ H R _ ctWord hsAbar,
+      decryptCheckRight_eq_true_iff (polyOfBits fBits) (decodeTag n tagWord) sList sAbar _ _
         rWord pkWord ctWord H hsAbar (fun r => hH ▸ getD_map_range_dot sList _ r)
         (fun r => (frdMatrixOfCols_tagBits hw hdeg tagWord) ▸ getD_map_range_dot sList _ r)]
     simp only [inv, hs, invertLWE, trapdoorLWE, IsShortErr, funext_iff, Pi.add_apply,
-      Function.comp_apply, ZMod.coe_valMinAbs, Sum.forall]
+      Function.comp_apply, ZMod.coe_valMinAbs, Sum.forall, pk, R, ct]
     refine ⟨fun ⟨hL, hR_eq, hR_short⟩ => ⟨⟨fun j => by
         simp [tagMatrix, taggedMatrix, _root_.Matrix.vecMul_fromCols],
       fun p => by
@@ -1369,20 +1318,20 @@ private theorem wordDecryptWithCore_eq {n mbar w : ℕ} (P : MP12Params n mbar w
         ring⟩, hL, hR_short⟩,
       fun ⟨⟨_, hR⟩, hL, hR_short⟩ =>
         ⟨hL, fun p => eq_of_sub_eq_zero (by linear_combination -(hR p)), hR_short⟩⟩
-  by_cases hc : (decryptCheckLeft n mbar w P.Be sAbar ctWord &&
-      decryptCheckRight n mbar w P.B1 sList sAbar sH sHu rWord pkWord ctWord) = true
+  by_cases hc : ok = true
   · rw [ite_eq_left hc, ite_eq_left (hcond.mp hc), decryptPayload, LWE.decode]
     dsimp only [inv, invertLWE]
     rw [← hs]
     simp only [modSub_eq_val, List.map_range_eq_ofFn, List.sum_ofFn, Nat.cast_sum, Nat.cast_mul,
-      decodeCtBody, decodePublicKey, Cslib.Matrix.ofBinary_apply, Fin.val_zero, dotProduct]
+      ct, decodeCtBody, pk, decodePublicKey, Cslib.Matrix.ofBinary_apply, Fin.val_zero, dotProduct]
   · rw [ite_eq_right hc, ite_eq_right (mt hcond.mpr hc)]
 
-/-- **Exact decryption correctness of `wordTagPKE` on valid tags** ([MicciancioPeikert2012],
-Section 6.3, Lemma 6.2, p. 35 in IACR ePrint 2011/501): at any valid security parameter, every
-honestly encrypted bit under any valid tag decrypts to itself with probability `1`. -/
+/-- Decryption correctness of the word-level Dual-Regev, Gaussian-free, single-bit MP12 variant
+`wordTagPKE` on valid tags (step toward [MicciancioPeikert2012], Section 6.3, Lemma 6.2, p. 35 in
+IACR ePrint 2011/501): at any valid security parameter, every honestly encrypted bit under any valid
+tag decrypts to itself with probability `1`. -/
 theorem wordTagPKE_correct_valid {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ → List Bool} {κ : ℕ}
-    (hw : 1 ≤ w κ) (hdeg : (fCoeffs κ).length = n κ)
+    (hdeg : (fCoeffs κ).length = n κ)
     (hirr : Irreducible (polyOfBits (fCoeffs κ)))
     (hmargin : 4 * (2 ^ b1 κ + mbar κ * η κ) < 2 ^ w κ)
     (hmargin_e : 4 * η κ < 2 ^ w κ)
@@ -1393,13 +1342,16 @@ theorem wordTagPKE_correct_valid {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ �
     (hct : ctWord ∈
       (ProbComp.eval (wordEncrypt n mbar w η b1 fCoeffs κ keys.1 tagWord μ)).support) :
     wordDecrypt n mbar w η b1 fCoeffs κ keys.2 keys.1 tagWord ctWord = some μ := by
-  have hV := wordParams_valid hw hdeg hirr hmargin hmargin_e
+  have hw : 1 ≤ w κ := one_le_of_margin hmargin
+  have hV := wordParams_valid hdeg hirr hmargin hmargin_e
   rw [wordKeyGen] at hkeys
-  simp only [ProbComp.eval_bind, eval_sampleList_matrix, eval_sampleList_trapdoor] at hkeys
-  simp only [ProbComp.eval_pure, eval_sampleList_vec, PMF.mem_support_bind_iff,
-    PMF.mem_support_map_iff, PMF.mem_support_pure_iff, PMF.mem_support_uniformOfFintype,
-    true_and] at hkeys
-  obtain ⟨_, ⟨Abar, rfl⟩, _, ⟨M, rfl⟩, _, ⟨uvec, rfl⟩, rfl⟩ := hkeys
+  supp_cases hkeys with ⟨aBarWord, haBar, rWord, hrWord, uvecWord, huvec, rfl⟩
+  rw [eval_sampleList_matrix, PMF.mem_support_map_iff] at haBar
+  rw [eval_sampleList_trapdoor, PMF.mem_support_map_iff] at hrWord
+  rw [eval_sampleList_vec, PMF.mem_support_map_iff] at huvec
+  obtain ⟨Abar, -, rfl⟩ := haBar
+  obtain ⟨M, -, rfl⟩ := hrWord
+  obtain ⟨uvec, -, rfl⟩ := huvec
   rw [pkBuildWord_eq, frdMatrixOfCols_nil] at hct ⊢
   rw [eval_wordEncrypt_valid hw hdeg _ htag μ, decodePublicKey_serializePublicKey,
     PMF.mem_support_map_iff] at hct
@@ -1435,6 +1387,34 @@ theorem wordTagPKE_correct_valid {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ �
     rw [← hcorr, ProbComp.eval_map, PMF.mem_support_map_iff]
     exact ⟨ct, hct_supp, rfl⟩
   exact (PMF.mem_support_pure_iff _ _).mp hmem
+
+/-- Decryption correctness of the CHK-transformed word-level Dual-Regev, Gaussian-free, single-bit
+MP12 variant: at any valid security parameter, when `encodeVK κ` maps every verification key in the
+support of `OTS.keyGen κ` to a valid `n κ`-bit tag word, `TagPKE.wordDecrypt` recovers every
+honestly encrypted bit with probability `1`. -/
+theorem word_cca2_correct_valid {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ → List Bool}
+    {OTS : WordSignatureScheme} {encodeVK : ℕ → List Bool → List Bool} {κ : ℕ}
+    (hdeg : (fCoeffs κ).length = n κ)
+    (hirr : Irreducible (polyOfBits (fCoeffs κ)))
+    (hmargin : 4 * (2 ^ b1 κ + mbar κ * η κ) < 2 ^ w κ)
+    (hmargin_e : 4 * η κ < 2 ^ w κ)
+    (hvk : ∀ keys ∈ (ProbComp.eval (OTS.keyGen κ)).support,
+      isValidTagWord (n κ) (encodeVK κ keys.1) = true)
+    {keys : List Bool × List Bool}
+    (hkeys : keys ∈ (ProbComp.eval
+      (TagPKE.wordKeyGen (wordTagPKE n mbar w η b1 fCoeffs) κ)).support)
+    (μ : Bool) {cWord : List Bool}
+    (hc : cWord ∈ (ProbComp.eval
+      (TagPKE.wordEncrypt (wordTagPKE n mbar w η b1 fCoeffs) OTS encodeVK κ keys.1 μ)).support) :
+    TagPKE.wordDecrypt (wordTagPKE n mbar w η b1 fCoeffs) OTS encodeVK κ keys.2 cWord =
+      some μ := by
+  simp only [TagPKE.wordKeyGen, TagPKE.wordEncrypt, wordTagPKE] at hkeys hc
+  supp_cases hkeys with ⟨k, hk, rfl⟩
+  supp_cases hc with ⟨kOts, hkOts, ct, hct, σ, hσ, rfl⟩
+  simp only [TagPKE.wordDecrypt, wordTagPKE, Cslib.Encoding.undelimit_delimit_append,
+    Cslib.Encoding.dropDelimited_delimit_append, beq_self_eq_true, Bool.true_and,
+    OTS.verify_sign κ kOts.1 kOts.2 hkOts ct σ hσ, ↓reduceIte]
+  exact wordTagPKE_correct_valid hdeg hirr hmargin hmargin_e hk (hvk kOts hkOts) μ hct
 
 /-! ### Uniform strict-PPT / polynomial-time certificates for honest algorithms -/
 
@@ -1527,7 +1507,7 @@ private theorem computableInPolyTime_invertScalarWord {w : α → ℕ} {bBlock :
     (hb : ComputableInPolyTime bBlock encIn (encList encNat)) :
     ComputableInPolyTime (fun x => invertScalarWord (w x) (bBlock x)) encIn encNat := by
   have hstep : ComputableInPolyTime
-      (fun q : ((ℕ × List ℕ) × ℕ) × ℕ => invertScalarStep q.1.1.1 q.1.1.2 q.1.2 q.2)
+      (fun (((w, bBlock), acc), l) => invertScalarStep w bBlock acc l)
       (encProd (encProd (encProd encUnary (encList encNat)) encNat) encUnary) encNat := by
     realize_ppt [invertScalarStep]
   exact ComputableInPolyTime.foldlWith (encA := encUnary) (encB := encNat)
@@ -1608,9 +1588,8 @@ theorem isEfficient_wordTagPKE {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ →
         (fun p => sampleEncCoins (n p.1) (mbar p.1) (w p.1) (η p.1) (b1 p.1)) := by
       realize_ppt [sampleEncCoins]
     have hcore : ComputableInPolyTime
-        (fun q : (ℕ × List Bool × List Bool × Bool) × EncCoins =>
-          encryptWithCoinsWord (n q.1.1) (mbar q.1.1) (w q.1.1) (b1 q.1.1)
-            (fCoeffs q.1.1) q.1.2.1 q.1.2.2.1 q.1.2.2.2 q.2)
+        (fun ((κ, pk, tag, μ), coins) =>
+          encryptWithCoinsWord (n κ) (mbar κ) (w κ) (b1 κ) (fCoeffs κ) pk tag μ coins)
         (encProd TagPKE.encTagEncryptInput encEncCoins) encBits := by
       realize_ppt [encryptWithCoinsWord, encryptEntryWord, pkCols]
     realize_ppt [wordTagPKE, wordEncrypt]
@@ -1636,33 +1615,18 @@ private theorem lweExtractUvec_toBinary {n mbar w : ℕ}
     (M : _root_.Matrix (Fin (mbar + 1)) (Fin n) (ZMod (2 ^ w)))
     (b : Fin (mbar + 1) → ZMod (2 ^ w)) :
     lweExtractUvec n w (Cslib.Matrix.toBinary (LWE.augmentedMatrix M b)) =
-      Cslib.Matrix.toBinary (_root_.Matrix.of fun _ : Fin 1 => M 0) := by
-  unfold lweExtractUvec
-  conv_rhs => rw [Cslib.Matrix.toBinary_eq]
-  simp only [List.ofFn_succ, List.ofFn_zero, List.flatten_cons, List.flatten_nil, List.append_nil,
-    List.flatMap_def, List.map_range_eq_ofFn]
-  refine congrArg List.flatten (congrArg List.ofFn (funext fun i => ?_))
-  rw [lowBits_eq_ofFn_val]
-  have h := LWE.binaryEntry_toBinary_augmentedMatrix_succ M b 0 i
-  simp only [Fin.val_zero] at h
-  rw [h]
-  rfl
+      Cslib.Matrix.toBinary (_root_.Matrix.of fun _ : Fin 1 => M 0) :=
+  flatMap_lowBits_eq_toBinary_row _ _ fun i => by
+    simpa only [Fin.val_zero] using LWE.binaryEntry_toBinary_augmentedMatrix_succ M b 0 i
 
 private theorem lweExtractAbar_toBinary {n mbar w : ℕ}
     (M : _root_.Matrix (Fin (mbar + 1)) (Fin n) (ZMod (2 ^ w)))
     (b : Fin (mbar + 1) → ZMod (2 ^ w)) :
     lweExtractAbar n mbar w (Cslib.Matrix.toBinary (LWE.augmentedMatrix M b)) =
-      Cslib.Matrix.toBinary (_root_.Matrix.of fun i j => M j.succ i) := by
-  unfold lweExtractAbar
-  conv_rhs => rw [Cslib.Matrix.toBinary_eq]
-  simp only [List.flatMap_def, List.map_range_eq_ofFn]
-  refine congrArg List.flatten (congrArg List.ofFn (funext fun i =>
-    congrArg List.flatten (congrArg List.ofFn (funext fun j => ?_))))
-  rw [lowBits_eq_ofFn_val]
-  have h := LWE.binaryEntry_toBinary_augmentedMatrix_succ M b j.succ i
-  rw [Fin.val_succ] at h
-  rw [h]
-  rfl
+      Cslib.Matrix.toBinary (_root_.Matrix.of fun i j => M j.succ i) :=
+  flatMap_lowBits_eq_toBinary _ _ fun i j => by
+    simpa only [Fin.val_succ, _root_.Matrix.of_apply] using
+      LWE.binaryEntry_toBinary_augmentedMatrix_succ M b j.succ i
 
 private def smudgedCtEntryWord (n mbar w b1 : ℕ) (lweWord rWord : List Bool)
     (μ : Bool) (e1Raw : List ℕ) (k : ℕ) : ℕ :=
@@ -1692,16 +1656,9 @@ private theorem smudgedCtWord_toBinary {n mbar w b1 : ℕ}
             (-((fun j => b j.succ) ᵥ* (decodeTrapdoor mbar n w rWord).map Int.cast) +
               (Int.cast ∘ decodeDyadicBox n w b1 e1Raw : _ → ZMod (2 ^ w))),
           b 0 + LWE.encodeBit w μ⟩ := by
-  unfold smudgedCtWord serializeCtBody
-  conv_rhs => rw [Cslib.Matrix.toBinary_eq]
-  simp only [List.ofFn_succ, List.ofFn_zero, List.flatten_cons, List.flatten_nil, List.append_nil,
-    List.flatMap_def, List.map_range_eq_ofFn]
-  refine congrArg List.flatten (congrArg List.ofFn (funext fun k => ?_))
-  rw [lowBits_eq_ofFn_val]
-  congr 1
-  funext t
-  congr 2
-  unfold smudgedCtEntryWord ctToRow
+  unfold smudgedCtWord serializeCtBody ctToRow
+  refine flatMap_lowBits_eq_toBinary_row _ (packRow _ _) fun k => ?_
+  unfold smudgedCtEntryWord packRow
   split_ifs with hk0 hk1 hw
   · simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
       LWE.encodeBit]
@@ -1712,32 +1669,16 @@ private theorem smudgedCtWord_toBinary {n mbar w b1 : ℕ}
     have hsucc : (⟨k.val - 1, hk1⟩ : Fin mbar).succ = ⟨k.val, by omega⟩ :=
       Fin.ext (by simp only [Fin.val_succ]; omega)
     simpa only [Sum.elim_inl, hsucc] using h
-  · have hoff_lt : k.val - 1 - mbar < n * w := by
-      have hk := k.isLt
-      dsimp only [pkCols] at hk
-      omega
-    let r : Fin n := ⟨(k.val - 1 - mbar) / w, (Nat.div_lt_iff_lt_mul hw).mpr hoff_lt⟩
+  · let r : Fin n := ⟨(k.val - 1 - mbar) / w, rightBlock_div_lt hw hk0 hk1⟩
     let c : Fin w := ⟨(k.val - 1 - mbar) % w, Nat.mod_lt _ hw⟩
-    have hoff_eq' : (k.val - 1 - mbar) / w * w + (k.val - 1 - mbar) % w = k.val - 1 - mbar :=
-      Nat.div_add_mod' _ w
-    have hoff_eq : r.val * w + c.val = k.val - 1 - mbar := hoff_eq'
+    have hoff_eq : r.val * w + c.val = k.val - 1 - mbar := Nat.div_add_mod' _ w
     rw [natCast_modSub]
     simp only [Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat, Int.cast_pow, Int.cast_ofNat,
-      List.map_range_eq_ofFn, List.sum_ofFn, Nat.cast_sum, Sum.elim_inr, Pi.add_apply, Pi.neg_apply,
-      _root_.Matrix.vecMul, dotProduct, Function.comp_apply, decodeDyadicBox, Int.cast_sub,
-      Int.cast_natCast, hoff_eq']
-    have hsum : (∑ j : Fin mbar,
-          ((if rWord.getD (j.val * (n * w) + (k.val - 1 - mbar)) false then
-              Cslib.Matrix.binaryEntry (n + 1) w
-                (Cslib.Matrix.toBinary (LWE.augmentedMatrix M b)) (j.val + 1) 0
-            else 0 : ℕ) : ZMod (2 ^ w))) =
-        ∑ j : Fin mbar, b j.succ * ((decodeTrapdoor mbar n w rWord).map Int.cast) j (r, c) := by
-      refine Finset.sum_congr rfl fun j _ => ?_
-      have hj := LWE.binaryEntry_toBinary_augmentedMatrix_zero M b j.succ
-      rw [Fin.val_succ] at hj
-      simp only [_root_.Matrix.map_apply, decodeTrapdoor, Nat.add_assoc, hoff_eq]
-      cases rWord.getD (j.val * (n * w) + (k.val - 1 - mbar)) false <;> simp [hj]
-    rw [hsum]
+      Sum.elim_inr, Pi.add_apply, Pi.neg_apply, _root_.Matrix.vecMul, dotProduct,
+      Function.comp_apply, decodeDyadicBox, Int.cast_sub, Int.cast_natCast, ← hoff_eq,
+      finProd_div, finProd_mod, Fin.eta]
+    rw [natCast_sum_trapdoorMask rWord r c _ (fun j => b j.succ) fun j => by
+      simpa only [Fin.val_succ] using LWE.binaryEntry_toBinary_augmentedMatrix_zero M b j.succ]
     ring
   · have hw0 : w = 0 := by omega
     subst hw0
@@ -2088,11 +2029,23 @@ private theorem eval_liftWordOracleComp_word {n mbar w η b1 : ℕ → ℕ} {fCo
     hor)
   rwa [ProbComp.eval_map, decodeTrapdoor_serializeTrapdoorBool] at hrun
 
-private theorem bind_uniform_beq (μ : Bool) :
-    ((PMF.uniformOfFintype Bool).bind fun μ' => PMF.pure (μ' == μ)) =
+private theorem eval_trapS_wordParams (n mbar w η b1 : ℕ → ℕ) (fCoeffs : ℕ → List Bool) (κ : ℕ) :
+    ProbComp.eval (wordParams n mbar w η b1 fCoeffs κ).trapS =
+      (PMF.uniformOfFintype (_root_.Matrix (Fin (mbar κ)) (Fin (n κ) × Fin (w κ)) Bool)).map
+        fun M => M.map fun b => (b.toNat : ℤ) := by
+  simp [wordParams, sampleBinaryTrapdoor]
+
+private theorem uniform_bool_bind_beq {α : Type*} (p : PMF α) (f : α → Bool) :
+    ((PMF.uniformOfFintype Bool).bind fun μ => p.bind fun a => PMF.pure (f a == μ)) =
       PMF.uniformOfFintype Bool := by
-  relabel_uniform (fun b : Bool => b == μ)
-  cases μ <;> decide
+  simpa only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using
+    Game.uniform_bool_bind_map_beq_const (p.map f)
+
+private theorem uniform_bool_bind_beq_self :
+    ((PMF.uniformOfFintype Bool).bind fun μ =>
+      (PMF.uniformOfFintype Bool).bind fun a => PMF.pure (a == μ)) =
+      PMF.uniformOfFintype Bool :=
+  uniform_bool_bind_beq (PMF.uniformOfFintype Bool) id
 
 private theorem puncturedOracle_eq (n mbar w η b1 : ℕ → ℕ) (fCoeffs : ℕ → List Bool)
     (κ : ℕ) (tagWord rWord pkWord : List Bool) :
@@ -2111,18 +2064,11 @@ private theorem eval_wordReduction_toBinary (n mbar w η b1 : ℕ → ℕ) (fCoe
         (Cslib.Matrix.toBinary (LWE.augmentedMatrix M b))) =
       ProbComp.eval (mp12Reduction (wordParams n mbar w η b1 fCoeffs κ)
         (typedSelTagAdv n mbar w fCoeffs A κ hdeg hirr) M b) := by
-  simp only [wordReduction, mp12Reduction, typedSelTagAdv, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_uniform, PMF.bind_bind]
+  simp only [wordReduction, mp12Reduction, typedSelTagAdv, pmf_norm]
   peel_binds commitOut
   by_cases htag : isValidTagWord (n κ) commitOut.1 = true
-  · simp only [htag, ↓reduceIte, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbComp.eval_uniform, eval_sampleList_trapdoor, PMF.pure_bind, PMF.bind_map,
-      Function.comp_def]
-    rw [show (wordParams n mbar w η b1 fCoeffs κ).trapS =
-      (fun M : _root_.Matrix (Fin (mbar κ)) (Fin (n κ) × Fin (w κ)) Bool =>
-        M.map fun b => (b.toNat : ℤ)) <$> ProbComp.uniform _ from rfl,
-      ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map]
-    dsimp only [Function.comp_def]
+  · simp only [htag, ↓reduceIte, ↓reduceDIte, eval_sampleList_trapdoor, eval_trapS_wordParams,
+      pmf_norm, Function.comp_def]
     peel_binds Rbool
     have hneg : frdMatrixOfCols (w κ) (n κ)
         (frdCols (w κ) (flLift (w κ) (fCoeffs κ))
@@ -2168,8 +2114,8 @@ private theorem eval_wordReduction_toBinary (n mbar w η b1 : ℕ → ℕ) (fCoe
     dsimp only [redPhase2, Function.comp_def]
     rw [puncturedOracle_eq]
   · simp only [htag, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte, ProbOracleComp.run_pure,
-      ProbOracleComp.run_sample, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.pure_bind,
-      bind_uniform_beq, PMF.bind_const]
+      ProbOracleComp.run_sample, pmf_norm, ProbComp.eval_uniform, PMF.bind_const,
+      uniform_bool_bind_beq_self]
 
 private theorem eval_wordSelTagGame_eq (n mbar w η b1 : ℕ → ℕ) (fCoeffs : ℕ → List Bool)
     (A : WordSelTagAdversary) (κ : ℕ) (hw : 1 ≤ w κ) (hdeg : (fCoeffs κ).length = n κ)
@@ -2179,15 +2125,10 @@ private theorem eval_wordSelTagGame_eq (n mbar w η b1 : ℕ → ℕ) (fCoeffs :
         (typedSelTagAdv n mbar w fCoeffs A κ hdeg hirr)) := by
   simp only [WordTagPKE.selTagGame, TagPKE.selTagGame, wordTagPKE, mp12Scheme, typedSelTagAdv,
     wordKeyGen, mp12KeyGen, ProbComp.eval_bind, eval_sampleList_matrix, eval_sampleList_trapdoor]
-  simp only [ProbComp.eval_pure, ProbComp.eval_uniform, eval_sampleList_vec, PMF.bind_bind,
-    PMF.bind_map, PMF.pure_bind, Function.comp_def]
+  simp only [eval_sampleList_vec, pmf_norm, ProbComp.eval_uniform, Function.comp_def]
   peel_binds commitOut
   by_cases htag : isValidTagWord (n κ) commitOut.1 = true
-  · simp only [htag, ↓reduceDIte, ProbComp.eval_pure, PMF.pure_bind]
-    rw [show (wordParams n mbar w η b1 fCoeffs κ).trapS =
-      (fun M : _root_.Matrix (Fin (mbar κ)) (Fin (n κ) × Fin (w κ)) Bool =>
-        M.map fun b => (b.toNat : ℤ)) <$> ProbComp.uniform _ from rfl]
-    simp only [ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map, Function.comp_def]
+  · simp only [htag, ↓reduceDIte, eval_trapS_wordParams, pmf_norm, Function.comp_def]
     peel_binds Abar Rbool uvec
     have hlen : (flLift (w κ) (fCoeffs κ)).length = n κ := (length_flLift _ _).trans hdeg
     have hunit_ne : ∀ u : Fin (n κ) → ZMod 2, u ≠ 0 → u ≠ decodeTag (n κ) commitOut.1 →
@@ -2223,19 +2164,8 @@ private theorem eval_wordSelTagGame_eq (n mbar w η b1 : ℕ → ℕ) (fCoeffs :
     rw [hp2, PMF.bind_map]
     rfl
   · simp only [htag, ↓reduceDIte, wordEncrypt, Bool.false_eq_true, ↓reduceIte,
-      ProbOracleComp.run_pure, ProbOracleComp.run_sample, ProbComp.eval_pure,
-      ProbComp.eval_uniform, PMF.pure_bind, bind_uniform_beq, PMF.bind_const]
-    have hconst : ∀ (p : PMF (Bool × Unit)),
-        ((PMF.uniformOfFintype Bool).bind fun μ => p.bind fun a => PMF.pure (a.1 == μ)) =
-          PMF.uniformOfFintype Bool := fun p => by
-      rw [PMF.bind_comm]
-      have hflip : ∀ b : Bool,
-          ((PMF.uniformOfFintype Bool).bind fun μ => PMF.pure (b == μ)) =
-            PMF.uniformOfFintype Bool := fun b => by
-        relabel_uniform (fun x : Bool => b == x)
-        cases b <;> decide
-      simp [hflip, PMF.bind_const]
-    simp [hconst, PMF.bind_const]
+      ProbOracleComp.run_pure, ProbOracleComp.run_sample, pmf_norm, ProbComp.eval_uniform,
+      uniform_bool_bind_beq _ Prod.fst, uniform_bool_bind_beq_self, PMF.bind_const]
 
 /-! ### Leftover-hash regularity, concrete bound, and asymptotic security -/
 
@@ -2254,10 +2184,9 @@ leftover-hash regularity (`lhlBound`), dyadic smudging, and the Decision-LWE dis
 advantage of `wordReduction`. -/
 theorem word_selTagAdvantage_le (n mbar w η b1 : ℕ → ℕ) (fCoeffs : ℕ → List Bool)
     (A : WordSelTagAdversary) (κ : ℕ)
-    (hw : 1 ≤ w κ) (hdeg : (fCoeffs κ).length = n κ)
+    (hdeg : (fCoeffs κ).length = n κ)
     (hirr : Irreducible (polyOfBits (fCoeffs κ)))
-    (hmargin : 4 * (2 ^ b1 κ + mbar κ * η κ) < 2 ^ w κ)
-    (hmargin_e : 4 * η κ < 2 ^ w κ) :
+    (hmargin : 4 * (2 ^ b1 κ + mbar κ * η κ) < 2 ^ w κ) :
     Game.guessingAdvantage (ProbComp.eval ((wordTagPKE n mbar w η b1 fCoeffs).selTagGame A κ)) ≤
       2 * lhlBound (n κ) (mbar κ) (w κ) +
         (((n κ * w κ * (mbar κ * η κ) : ℕ) : ℝ≥0) / (2 ^ (b1 κ + 1) : ℕ)) +
@@ -2267,7 +2196,23 @@ theorem word_selTagAdvantage_le (n mbar w η b1 : ℕ → ℕ) (fCoeffs : ℕ �
             (wordReduction n mbar w η b1 fCoeffs A κ))
           (distinguishingGame (LWE.uniformEnsemble n (fun k => mbar k + 1) w κ)
             (wordReduction n mbar w η b1 fCoeffs A κ)) := by
-  have hV := wordParams_valid hw hdeg hirr hmargin hmargin_e
+  have hw : 1 ≤ w κ := one_le_of_margin hmargin
+  rcases Nat.eq_zero_or_pos (mbar κ) with hmbar0 | hmbar_pos
+  · have hn_pos : 1 ≤ n κ := by
+      rw [← hdeg, ← polyOfBits_natDegree (fCoeffs κ)]
+      exact natDegree_pos_iff_degree_pos.mpr (degree_pos_of_irreducible hirr)
+    have hlhl1 : (1 : ℝ≥0) ≤ 2 * lhlBound (n κ) (mbar κ) (w κ) := by
+      rw [hmbar0, lhlBound, pow_zero, div_one, mul_div_cancel₀ _ two_ne_zero]
+      simpa only [one_mul, NNReal.sqrt_one] using mul_le_mul'
+        (by exact_mod_cast Nat.mul_pos hn_pos hw : (1 : ℝ≥0) ≤ ((n κ * w κ : ℕ) : ℝ≥0))
+        (NNReal.sqrt_le_sqrt.mpr (one_le_pow₀ (by norm_num : (1 : ℝ≥0) ≤ 2)))
+    exact ((Game.advantage_le_one _ _).trans hlhl1).trans (le_add_of_le_left le_self_add)
+  have hmargin_e : 4 * η κ < 2 ^ w κ :=
+    calc 4 * η κ ≤ 4 * (mbar κ * η κ) :=
+          Nat.mul_le_mul_left 4 (Nat.le_mul_of_pos_left _ hmbar_pos)
+      _ ≤ 4 * (2 ^ b1 κ + mbar κ * η κ) := Nat.mul_le_mul_left 4 (Nat.le_add_left _ _)
+      _ < 2 ^ w κ := hmargin
+  have hV := wordParams_valid hdeg hirr hmargin hmargin_e
   let smudge : ℝ≥0 := ((n κ * w κ * (mbar κ * η κ) : ℕ) : ℝ≥0) / (2 ^ (b1 κ + 1) : ℕ)
   have hsmudge : ∀ t : Fin (n κ) × Fin (w κ) → ℤ,
       (∀ p, (t p).natAbs ≤ mbar κ * 1 * (wordParams n mbar w η b1 fCoeffs κ).Be) →
@@ -2279,36 +2224,21 @@ theorem word_selTagAdvantage_le (n mbar w η b1 : ℕ → ℕ) (fCoeffs : ℕ �
   have hbound := mp12_selTagAdvantage_le (wordParams n mbar w η b1 fCoeffs κ) hV
     (typedSelTagAdv n mbar w fCoeffs A κ hdeg hirr)
     (closeTo_lhlReal_of_binaryTrapdoor (wordParams n mbar w η b1 fCoeffs κ) rfl) hsmudge
-  rw [TagPKE.selTagAdvantage, ← eval_wordSelTagGame_eq n mbar w η b1 fCoeffs A κ hw hdeg hirr]
-    at hbound
-  have hreal : distinguishingGame
-      (LWE.realEnsemble n (fun k => mbar k + 1) w (fun k => LWE.noiseLaw (w k) (η k)) κ)
-      (wordReduction n mbar w η b1 fCoeffs A κ) =
-      LWE.realGame (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
-        (ProbComp.eval (mp12ErrS (wordParams n mbar w η b1 fCoeffs κ)))
-        (mp12Reduction (wordParams n mbar w η b1 fCoeffs κ)
-          (typedSelTagAdv n mbar w fCoeffs A κ hdeg hirr)) := by
-    rw [LWE.distinguishingGame_realEnsemble, ← eval_mp12ErrS_wordParams n mbar w η b1 fCoeffs κ]
-    simp only [LWE.realGame, LWE.eval_realExperiment, LWE.Distinguisher.ofWords,
-      eval_wordReduction_toBinary n mbar w η b1 fCoeffs A κ hw hdeg hirr]
-  have hunif : distinguishingGame (LWE.uniformEnsemble n (fun k => mbar k + 1) w κ)
-      (wordReduction n mbar w η b1 fCoeffs A κ) =
-      LWE.randomGame (mp12Reduction (wordParams n mbar w η b1 fCoeffs κ)
-        (typedSelTagAdv n mbar w fCoeffs A κ hdeg hirr)) := by
-    rw [LWE.distinguishingGame_uniformEnsemble]
-    simp only [LWE.randomGame, LWE.eval_randomExperiment, LWE.Distinguisher.ofWords,
-      eval_wordReduction_toBinary n mbar w η b1 fCoeffs A κ hw hdeg hirr]
-  rwa [LWE.advantage, ← hreal, ← hunif] at hbound
+  simpa only [TagPKE.selTagAdvantage, LWE.advantage, LWE.distinguishingGame_realEnsemble,
+    LWE.distinguishingGame_uniformEnsemble, ← eval_mp12ErrS_wordParams n mbar w η b1 fCoeffs κ,
+    LWE.realGame, LWE.eval_realExperiment, LWE.randomGame, LWE.eval_randomExperiment,
+    LWE.Distinguisher.ofWords, ← eval_wordSelTagGame_eq n mbar w η b1 fCoeffs A κ hw hdeg hirr,
+    eval_wordReduction_toBinary n mbar w η b1 fCoeffs A κ hw hdeg hirr] using hbound
 
-/-- **Asymptotic selective-tag weak CCA security of word-level MP12 under standard `DecisionLWE`**:
-step toward a selective-tag weak CCA ([Kiltz2006], Section 3.2) variant of [MicciancioPeikert2012],
-Section 6.3, Theorem 6.3 (p. 36, proof pp. 36–37 in IACR ePrint 2011/501; using a Dual-Regev
-single-bit `uvec` payload, uniform `{0, 1}` trapdoors, centered-binomial LWE noise, and dyadic-box
-interval smudging in place of coset encoding and Gaussians; tracked under `#5293`, `#13172`).
+/-- Intermediate step toward a selective-tag weak CCA ([Kiltz2006], Section 3.2) variant of
+[MicciancioPeikert2012], Section 6.3, Theorem 6.3 (p. 36, proof pp. 36–37 in IACR ePrint 2011/501),
+formalizing the Dual-Regev, Gaussian-free, single-bit `uvec` variant with uniform `{0, 1}`
+trapdoors, centered-binomial LWE noise, and dyadic-box interval smudging in place of coset encoding
+and Gaussians (tracked under `#5293`, `#13172`).
 
-For efficient parameter schedules with valid irreducible FRD polynomials, inversion/decoding
-margins, eventual leftover-hash surplus `w κ * n κ + 2 * κ ≤ mbar κ`, and eventual smudging width
-`κ ≤ b1 κ`, standard `DecisionLWE` with `mbar + 1` samples and noise law `LWE.noiseLaw w η` implies
+For efficient parameter schedules eventually satisfying FRD degree/irreducibility, the inversion
+margin, leftover-hash surplus `w κ * n κ + 2 * κ ≤ mbar κ`, and smudging width `κ ≤ b1 κ`, standard
+`DecisionLWE` with `mbar + 1` samples and noise law `LWE.noiseLaw w η` implies
 `(wordTagPKE n mbar w η b1 fCoeffs).SelTagCCA`. -/
 theorem selTagCCA_of_decisionLWE {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ → List Bool}
     (hn : ComputableInPolyTime n encUnary encUnary)
@@ -2317,11 +2247,9 @@ theorem selTagCCA_of_decisionLWE {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ �
     (hη : ComputableInPolyTime η encUnary encUnary)
     (hb1 : ComputableInPolyTime b1 encUnary encUnary)
     (hf : ComputableInPolyTime fCoeffs encUnary encBits)
-    (hw_pos : ∀ κ, 1 ≤ w κ)
-    (hdeg : ∀ κ, (fCoeffs κ).length = n κ)
-    (hirr : ∀ κ, Irreducible (polyOfBits (fCoeffs κ)))
-    (hmargin : ∀ κ, 4 * (2 ^ b1 κ + mbar κ * η κ) < 2 ^ w κ)
-    (hmargin_e : ∀ κ, 4 * η κ < 2 ^ w κ)
+    (hdeg : ∀ᶠ κ in atTop, (fCoeffs κ).length = n κ)
+    (hirr : ∀ᶠ κ in atTop, Irreducible (polyOfBits (fCoeffs κ)))
+    (hmargin : ∀ᶠ κ in atTop, 4 * (2 ^ b1 κ + mbar κ * η κ) < 2 ^ w κ)
     (hLHL : ∀ᶠ κ in atTop, w κ * n κ + 2 * κ ≤ mbar κ)
     (hSmudge : ∀ᶠ κ in atTop, κ ≤ b1 κ)
     (hLWE : DecisionLWE n (fun κ => mbar κ + 1) w (fun κ => LWE.noiseLaw (w κ) (η κ))) :
@@ -2335,24 +2263,33 @@ theorem selTagCCA_of_decisionLWE {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ �
     negligible_lhlBound hnw hLHL
   have hnum : PolynomiallyBounded (fun κ => n κ * w κ * (mbar κ * η κ)) :=
     hnw.mul (hmbar.polynomiallyBounded.mul hη.polynomiallyBounded)
-  have hsmudgeNeg : Negligible (fun κ =>
-      ((n κ * w κ * (mbar κ * η κ) : ℕ) : ℝ≥0) / (2 ^ (b1 κ + 1) : ℕ)) := by
-    refine negligible_of_eventually_le hnum.negligible_div_two_pow ?_
-    filter_upwards [hSmudge] with κ hκ
+  have hsmudgeNeg := hnum.negligible_div_two_pow
+  have hle : ∀ᶠ κ in atTop,
+      Game.guessingAdvantage (ProbComp.eval ((wordTagPKE n mbar w η b1 fCoeffs).selTagGame A κ)) ≤
+        2 * lhlBound (n κ) (mbar κ) (w κ) +
+          (((n κ * w κ * (mbar κ * η κ) : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ) +
+          Game.advantage
+            (distinguishingGame
+              (LWE.realEnsemble n (fun k => mbar k + 1) w (fun k => LWE.noiseLaw (w k) (η k)) κ)
+              (wordReduction n mbar w η b1 fCoeffs A κ))
+            (distinguishingGame (LWE.uniformEnsemble n (fun k => mbar k + 1) w κ)
+              (wordReduction n mbar w η b1 fCoeffs A κ)) := by
+    filter_upwards [hdeg, hirr, hmargin, hSmudge] with κ hd hi hm hs
+    refine (word_selTagAdvantage_le n mbar w η b1 fCoeffs A κ hd hi hm).trans ?_
     have hpow : (2 : ℝ≥0) ^ κ ≤ (2 ^ (b1 κ + 1) : ℕ) := by
       exact_mod_cast Nat.pow_le_pow_right (by norm_num) (by omega : κ ≤ b1 κ + 1)
-    exact div_le_div_of_nonneg_left (by positivity) (by positivity) hpow
-  exact negligible_of_le
-    (((hlhlNeg.const_mul 2).add hsmudgeNeg).add hsource)
-    (fun κ => word_selTagAdvantage_le n mbar w η b1 fCoeffs A κ (hw_pos κ) (hdeg κ) (hirr κ)
-      (hmargin κ) (hmargin_e κ))
+    gcongr
+  negligible eventually hle
 
-/-- **Asymptotic IND-CCA2 security of the CHK-transformed word-level MP12 scheme** under standard
-`DecisionLWE` and any strongly unforgeable one-time signature scheme
+/-- Intermediate step toward IND-CCA2 security of the CHK-transformed word-level Dual-Regev,
+Gaussian-free, single-bit MP12 variant (composing `selTagCCA_of_decisionLWE` with
+`TagPKE.word_indcca2`; after [MicciancioPeikert2012], Section 6.3, p. 34 and Theorem 6.3, p. 36;
+[CanettiHaleviKatz2004], Section 3, Theorem 1; [Kiltz2006], Section 4.1, Theorem 1; tracked under
+`#5293`, `#13172`).
+
+Under standard `DecisionLWE` and any strongly unforgeable one-time word signature scheme
 (`WordSignatureScheme.OneTimeSUFCMA`) with a polynomial-time injective verification-key-to-tag
-encoding `encodeVK`, composing `selTagCCA_of_decisionLWE` with `TagPKE.word_indcca2`
-([MicciancioPeikert2012], Section 6.3, p. 34 and Theorem 6.3, p. 36; [CanettiHaleviKatz2004],
-Section 3, Theorem 1; [Kiltz2006], Section 4.1, Theorem 1; tracked under `#5293`, `#13172`). -/
+encoding `encodeVK`, the CHK-transformed scheme is `Encryption.INDCCA2`-secure. -/
 theorem indcca2_of_decisionLWE {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ → List Bool}
     {OTS : WordSignatureScheme} {encodeVK : ℕ → List Bool → List Bool}
     (hn : ComputableInPolyTime n encUnary encUnary)
@@ -2361,11 +2298,9 @@ theorem indcca2_of_decisionLWE {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ →
     (hη : ComputableInPolyTime η encUnary encUnary)
     (hb1 : ComputableInPolyTime b1 encUnary encUnary)
     (hf : ComputableInPolyTime fCoeffs encUnary encBits)
-    (hw_pos : ∀ κ, 1 ≤ w κ)
-    (hdeg : ∀ κ, (fCoeffs κ).length = n κ)
-    (hirr : ∀ κ, Irreducible (polyOfBits (fCoeffs κ)))
-    (hmargin : ∀ κ, 4 * (2 ^ b1 κ + mbar κ * η κ) < 2 ^ w κ)
-    (hmargin_e : ∀ κ, 4 * η κ < 2 ^ w κ)
+    (hdeg : ∀ᶠ κ in atTop, (fCoeffs κ).length = n κ)
+    (hirr : ∀ᶠ κ in atTop, Irreducible (polyOfBits (fCoeffs κ)))
+    (hmargin : ∀ᶠ κ in atTop, 4 * (2 ^ b1 κ + mbar κ * η κ) < 2 ^ w κ)
     (hLHL : ∀ᶠ κ in atTop, w κ * n κ + 2 * κ ≤ mbar κ)
     (hSmudge : ∀ᶠ κ in atTop, κ ≤ b1 κ)
     (hLWE : DecisionLWE n (fun κ => mbar κ + 1) w (fun κ => LWE.noiseLaw (w κ) (η κ)))
@@ -2379,8 +2314,7 @@ theorem indcca2_of_decisionLWE {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ →
       (TagPKE.wordDecrypt (wordTagPKE n mbar w η b1 fCoeffs) OTS encodeVK) :=
   TagPKE.word_indcca2
     (isEfficient_wordTagPKE hn hmbar hw hη hb1 hf)
-    (selTagCCA_of_decisionLWE hn hmbar hw hη hb1 hf hw_pos hdeg hirr hmargin hmargin_e hLHL
-      hSmudge hLWE)
+    (selTagCCA_of_decisionLWE hn hmbar hw hη hb1 hf hdeg hirr hmargin hLHL hSmudge hLWE)
     hOTS hencodeVK_poly hencodeVK_inj
 
 end Cslib.Crypto.Protocols.MP12

@@ -30,7 +30,8 @@ of the Micciancio–Peikert trapdoor chosen-ciphertext secure public-key encrypt
 p. 36, proof pp. 36–37, numbering following IACR ePrint 2011/501) over the power-of-two modulus
 `q = 2 ^ w`, built on top of `CslibFrontier.Crypto.Computational.LWE.Trapdoor` (`taggedMatrix`,
 `trapdoorLWE`, `invertLWE`), the unit-difference (FRD) tag encoding
-`CslibFrontier.Crypto.LWE.Trapdoor.frdMatrix`, interval smudging `sampleBox` / `smudging_closeTo`,
+`CslibFrontier.Crypto.LWE.Trapdoor.frdMatrix`, interval smudging (`sampleBox` / `sampleDyadicBox`
+via `BoxSmudging`),
 and the Canetti–Halevi–Katz / Kiltz transform `TagPKE.cca2Advantage_le` (tracked in #13172). All
 error distributions are bounded on integer intervals; no Gaussians are used.
 
@@ -70,9 +71,8 @@ error distributions are bounded on integer intervals; no Gaussians are used.
   key generation, encryption, trapdoor/ideal decryption, and the `TagPKE` instance over nonzero
   tags `{u : Fin n → ZMod 2 // u ≠ 0}`.
 * `Cslib.Crypto.Protocols.MP12.lhlReal`, `Cslib.Crypto.Protocols.MP12.mp12ErrS`,
-  `Cslib.Crypto.Protocols.MP12.smudgingBound`, `Cslib.Crypto.Protocols.MP12.mp12Reduction`:
-  leftover-hash real distribution, LWE error sampler, interval-smudging error bound, and explicit
-  decision-LWE reduction.
+  `Cslib.Crypto.Protocols.MP12.mp12Reduction`: leftover-hash real distribution, LWE error sampler,
+  and explicit decision-LWE reduction.
 
 ## Main results
 
@@ -103,8 +103,9 @@ error distributions are bounded on integer intervals; no Gaussians are used.
   2. Formalizes a caller-supplied `TagPKE` with two-phase selective-tag weak CCA ([Kiltz2006],
      Section 3.2) over nonzero tags `{u : Fin n → ZMod 2 // u ≠ 0}`, rather than MP12 Theorem
      6.3's standalone randomized-tag (`u ← U \ {0}`) CCA1 PKE.
-  3. Uses bounded uniform-box interval smudging (`sampleBox` / `smudging_closeTo`) to drown
-     `e_bar R` directly, rather than MP12's discrete Gaussian `e₁` plus LHL hiding of `-b̄ᵀ R`.
+  3. Uses bounded interval smudging on `P.e1S` (e.g. `sampleBox` / `smudging_closeTo` or
+     `sampleDyadicBox` / `dyadicSmudging_closeTo`) to drown `e_bar R` directly, rather than MP12's
+     discrete Gaussian `e₁` plus LHL hiding of `-b̄ᵀ R`.
   4. Leftover-hash regularity `CloseTo (lhlReal P) uniform lhl` and interval smudging of `P.e1S`
      are taken as concrete hypotheses here; the word-level instantiation in
      `CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word` discharges both, certifies
@@ -684,10 +685,6 @@ private theorem encryptCore_punctured (f : (ZMod 2)[X])
     simp only [Pi.add_apply, Sum.elim_inr, Function.comp_apply, Int.cast_add, this,
       Matrix.add_vecMul, Matrix.vecMul_neg, Matrix.vecMul_vecMul, Pi.neg_apply]
     abel
-
-/-- The smudging statistical-distance term `n w · mbar B_R B_e / (2 B₁ + 1)`. -/
-@[expose] noncomputable def smudgingBound (n w mbar BR Be B1 : ℕ) : ℝ≥0 :=
-  ((n * w * (mbar * BR * Be) : ℕ) : ℝ≥0) / (2 * B1 + 1)
 
 private noncomputable def redGuessShift (P : MP12Params n mbar w)
     (A : TagPKE.SelTagAdversary (PublicKey n mbar w) {u : Fin n → ZMod 2 // u ≠ 0}
