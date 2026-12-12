@@ -55,8 +55,6 @@ admitted unconditionally alongside every strict-PPT environment via `roCommit_du
   `Computational.ConcreteWitness` for `dummyAdversary` with explicit error
   `roCommitConcreteDummyError saltBits outBits κ (2 * b.env.steps)` (requiring no asymptotic growth
   bound on `saltBits` or `outBits`).
-* `Cslib.Crypto.Protocols.UC.roCommit_admissible_concreteWitness`: concrete black-box lift via
-  `Computational.ConcreteWitness.of_dummy` with an explicit adversary-absorption cost transformer.
 * `Cslib.Crypto.Protocols.UC.roCommit_admissible_witness`: explicit uniform strict-PPT
   `Computational.Witness` certifying `compSim (roCommitSim saltBits outBits) A` for eligible `A`.
 * `Cslib.Crypto.Protocols.UC.roCommit_dummy_witness`: unconditional dummy-adversary
@@ -475,31 +473,6 @@ theorem roCommit_dummy_concreteWitness {saltBits outBits : ℕ → ℕ}
   have hAdv := advantage_roCommitSim_le saltBits outBits C hZ'bd κ z
   simpa only [advantage, Game.advantage, roCommitDummyError, roCommitConcreteDummyError,
     Polynomial.eval_C, hR, hI] using hAdv
-
-/-- Original library result (no cited source theorem): concrete black-box lift of
-`roCommit_dummy_concreteWitness` to an admissible adversary `A` equipped with an explicit
-adversary-absorption cost transformer `Φ_absorb`, yielding concrete error
-`roCommitConcreteDummyError saltBits outBits κ (2 * (Φ_absorb κ b).env.steps)` (#11047, #8377). -/
-theorem roCommit_admissible_concreteWitness {saltBits outBits : ℕ → ℕ}
-    (hp : ROCommitParamsEfficient saltBits outBits)
-    {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
-    {A : ExecAdversary 2 CommitmentInput CommitmentOutput ROCommitFullNetQ ROCommitFullNetR
-      AdvQ AdvR} (hA : (roCommitSource control).Eligible control A)
-    (Φ_absorb : ℕ → Computational.RuntimeBudget → Computational.RuntimeBudget)
-    (habsorb : ∀ κ b C Z draw,
-      (roCommitRuntimeSource saltBits outBits control).tester κ b A C Z draw →
-      (roCommitRuntimeSource saltBits outBits roCommitRealNetPort).tester κ (Φ_absorb κ b)
-        (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) C (absorbAdversary C A Z) draw) :
-    Computational.ConcreteWitness
-      (roCommitRuntimeSource saltBits outBits control)
-      (roCommitRuntimeTarget control)
-      (roCommitProtocol saltBits outBits) fcom.toProtocol A
-      (compSim (roCommitSim saltBits outBits) A)
-      (fun _ b => b)
-      (fun κ b => roCommitConcreteDummyError saltBits outBits κ (2 * (Φ_absorb κ b).env.steps)) :=
-  (roCommit_dummy_concreteWitness hp).of_dummy Φ_absorb (fun _ b => b)
-    ⟨isPPT_compSim_roCommitSim hp hA.2, trivial⟩ habsorb
-    fun _ _ _ _ _ h _ => ⟨trivial, Nat.zero_le _, h.2.2⟩
 
 private theorem polynomiallyBounded_roCommitReplyCap {sb ob : ℕ → ℕ}
     (hp : ROCommitParamsEfficient sb ob) : PolynomiallyBounded (roCommitReplyCap sb ob) := by
