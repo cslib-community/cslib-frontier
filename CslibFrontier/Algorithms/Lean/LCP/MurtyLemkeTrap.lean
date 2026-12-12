@@ -2435,7 +2435,7 @@ private theorem lemkeComp_ne_self {n : ℕ} {v : Fin (n + n + 1)} (hv : v ≠ le
 private theorem lemkePivot_comp_inv {n : ℕ} {K : Type*} [Field K]
     {D : Simplex.Dictionary (Fin (n + n + 1)) K} (r : Fin (n + n + 1)) {s : Fin (n + n + 1)}
     (hcomp : ∀ v ∈ D.basis, v ≠ lemkeZ0Var n → lemkeComp v ∉ D.basis)
-    (hs_not : s ∉ D.basis) (hcs_not : lemkeComp s ∉ D.basis) :
+    (hcs_not : lemkeComp s ∉ D.basis) :
     ∀ v ∈ (D.pivot r s).basis, v ≠ lemkeZ0Var n → lemkeComp v ∉ (D.pivot r s).basis := by
   intro v hv hvz
   rw [D.mem_pivot_basis] at hv ⊢
@@ -2495,7 +2495,7 @@ private theorem lemkeLoop_sound {n : ℕ} {K : Type*} [Field K] [LinearOrder K]
         obtain ⟨hr, hneg, hmin, -⟩ := D.blandLeaving_eq_some_iff.mp hbl
         have heq₁ := (D.equivalent_pivot hr hs_not hneg.ne).symm
         have hfeas₁ := D.feasible_pivot hfeas hr hs_not hneg hmin
-        have hcomp₁ := lemkePivot_comp_inv r hcomp hs_not hcs_not
+        have hcomp₁ := lemkePivot_comp_inv r hcomp hcs_not
         split_ifs at hloop with hrz
         · cases hloop
           have hz0' : lemkeZ0Var n ∉ (D.pivot r s).basis := D.mem_pivot_basis.not.mpr <|
@@ -2520,16 +2520,14 @@ private theorem lemkeInitPivot_feas {n : ℕ} {K : Type*} [Field K] [LinearOrder
       neg_div, neg_nonneg]
     exact hr0_div_le
   · obtain ⟨i, rfl⟩ := (mem_lemkeInitDict_basis L d).mp hv0
-    simp only [Simplex.Dictionary.pivot, lemkeInitDict_rhs, lemkeInitDict_coeff_z0]
-    split_ifs with h1 h2
-    · exact absurd h1 (lemkeWVar_ne_lemkeZ0Var i)
-    · rcases eq_or_lt_of_le (hd_ok i).1 with hdi0 | hdi_pos
-      · rw [← hdi0, zero_mul, zero_div, sub_zero]
-        exact not_lt.mp fun hlt => ((hd_ok i).2 hlt).ne hdi0
-      · have hmul := mul_le_mul_of_nonneg_left
-          (hr0_min i (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hdi_pos⟩)) hdi_pos.le
-        rwa [mul_div_cancel₀ _ hdi_pos.ne', ← mul_div_assoc, ← sub_nonneg] at hmul
-    · exact absurd ⟨hv0, hvn⟩ h2
+    simp only [Simplex.Dictionary.pivot, lemkeWVar_ne_lemkeZ0Var i, eq_true (And.intro hv0 hvn),
+      ↓reduceIte, lemkeInitDict_rhs, lemkeInitDict_coeff_z0]
+    rcases eq_or_lt_of_le (hd_ok i).1 with hdi0 | hdi_pos
+    · rw [← hdi0, zero_mul, zero_div, sub_zero]
+      exact not_lt.mp fun hlt => ((hd_ok i).2 hlt).ne hdi0
+    · have hmul := mul_le_mul_of_nonneg_left
+        (hr0_min i (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hdi_pos⟩)) hdi_pos.le
+      rwa [mul_div_cancel₀ _ hdi_pos.ne', ← mul_div_assoc, ← sub_nonneg] at hmul
 
 /-- **Soundness of `lemkeRun`:** whenever `lemkeRun L d f` returns `.solved D`, `D.basicSolution`
 restricts to a valid complementary solution of `L`. -/
@@ -2580,7 +2578,6 @@ theorem lemkeRun_sound {n : ℕ} {K : Type*} [Field K] [LinearOrder K] [IsStrict
             (by rw [lemkeInitDict_coeff_z0]; exact hdr0_pos.ne')).symm
           have hfeas1 := lemkeInitPivot_feas L d hd_ok hr0_min hr0_div_le
           have hcomp1 := lemkePivot_comp_inv (lemkeWVar r0) hcomp0
-            (lemkeZ0Var_notMem_lemkeInitDict L d)
             (lemkeComp_lemkeZ0Var.substr (lemkeZ0Var_notMem_lemkeInitDict L d))
           obtain ⟨hzr0_not, hw0_not⟩ := lemkePivot_leaving_inv hcomp0
             (lemkeWVar_mem_lemkeInitDict L d r0) (lemkeWVar_ne_lemkeZ0Var r0)
