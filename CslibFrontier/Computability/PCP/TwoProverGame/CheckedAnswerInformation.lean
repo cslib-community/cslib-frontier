@@ -108,24 +108,28 @@ theorem checkedWinTranscriptLaw_apply_toReal (h : (0 : ℝ) < ((Law).toOuterMeas
   rfl
 
 omit [Fintype X] [Fintype Y] [Fintype Ω] [∀ i, DecidableEq (V i)] in
-/-- The winning law has support only where the original shared label and prior tuple
-have positive mass. -/
+/-- The winning law has support only where the original shared label, prior tuple,
+and checked-answer outcome all have positive mass. -/
 theorem prior_mem_support_of_checkedWinTranscriptLaw
     (h : (0 : ℝ) < ((Law).toOuterMeasure Win).toReal)
     (ω : Ω) (a : C → A) (b : C → B) (y : ∀ i, V i)
     (hz : ((ω, a, b), y) ∈ (S.checkedWinTranscriptLaw C V p r s q W h).support) :
-    ω ∈ r.support ∧ y ∈ (pi (s ω)).support := by
+    ω ∈ r.support ∧ y ∈ (pi (s ω)).support ∧
+      (a, b) ∈ ((p ω).bind fun x => (q ω y).bind fun z => S.checkedAnswers C x z).support := by
   classical
   have hn := (ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hz)
     (PMF.apply_ne_top _ _)).ne'
   rw [checkedWinTranscriptLaw_apply_toReal, checkedAnswersWithLabel_apply, bind_map_prodMk_apply,
     ENNReal.toReal_mul, ENNReal.toReal_mul] at hn
   split at hn
-  · have hprod := left_ne_zero_of_mul (div_ne_zero_iff.mp hn).1
+  · have hnum := (div_ne_zero_iff.mp hn).1
+    have hprod := left_ne_zero_of_mul hnum
     exact ⟨(PMF.mem_support_iff _ _).mpr
         (fun hzero => (left_ne_zero_of_mul hprod) (by rw [hzero, ENNReal.toReal_zero])),
       (PMF.mem_support_iff _ _).mpr
-        (fun hzero => (right_ne_zero_of_mul hprod) (by rw [hzero, ENNReal.toReal_zero]))⟩
+        (fun hzero => (right_ne_zero_of_mul hprod) (by rw [hzero, ENNReal.toReal_zero])),
+      (PMF.mem_support_iff _ _).mpr
+        (fun hzero => (right_ne_zero_of_mul hnum) (by rw [hzero, ENNReal.toReal_zero]))⟩
   · exact (hn rfl).elim
 
 omit [Fintype Ω] in
@@ -134,20 +138,19 @@ is obtained by averaging Bob's question law in that prior fiber and then normali
 checked-answer branch. Both the winning transcript and the fiber must have positive mass. -/
 theorem quantumMarginalGivenMap_checkedWinTranscriptLaw {U : Type*}
     (h : (0 : ℝ) < ((Law).toOuterMeasure Win).toReal)
-    {ρ : Transcript × (∀ i, V i) → Matrix ι ι ℂ}
-    (hρ : ∀ z, IsDensityMatrix (ρ z))
-    (hbranch : ∀ (ω : Ω) (a : C → A) (b : C → B) (y : ∀ i, V i),
+    {ρ : (∀ i, V i) → Matrix ι ι ℂ}
+    (ω : Ω) (a : C → A) (b : C → B)
+    (hbranch : ∀ y : ∀ i, V i,
       ((ω, a, b), y) ∈ (S.checkedWinTranscriptLaw C V p r s q W h).support →
-      ρ ((ω, a, b), y) = normalizeDensity (partialTraceRight (pureState
+      ρ y = normalizeDensity (partialTraceRight (pureState
         (S.averagedCheckedVector C (p ω) (q ω y) a b))))
-    (ω : Ω) (a : C → A) (b : C → B) (f : (∀ i, V i) → U) (u : U)
+    (f : (∀ i, V i) → U) (u : U)
     (ht : (ω, a, b) ∈ ((S.checkedWinTranscriptLaw C V p r s q W h).map Prod.fst).support)
     (hu : u ∈ ((conditionalSnd (S.checkedWinTranscriptLaw C V p r s q W h)
       (ω, a, b)).map f).support) :
     let base := conditionalSnd ((pi (s ω)).map fun y => (f y, y)) u
     quantumMarginalGivenMap
-        (conditionalSnd (S.checkedWinTranscriptLaw C V p r s q W h) (ω, a, b))
-        (fun y => ρ ((ω, a, b), y)) f u =
+        (conditionalSnd (S.checkedWinTranscriptLaw C V p r s q W h) (ω, a, b)) ρ f u =
       normalizeDensity (partialTraceRight (pureState
         (S.averagedCheckedVector C (p ω) (base.bind (q ω)) a b))) := by
   classical
@@ -178,11 +181,11 @@ theorem quantumMarginalGivenMap_checkedWinTranscriptLaw {U : Type*}
       trace_partialTraceRight, trace_pureState, Complex.ofReal_re]
     dsimp only [c]
     ring
-  have hstate (y : ∀ i, V i) (hy : y ∈ Q.support) : ρ (t, y) = normalizeDensity (M y) :=
-    hbranch ω a b y ((mem_support_conditionalSnd_iff P t ht y).mp hy)
+  have hstate (y : ∀ i, V i) (hy : y ∈ Q.support) : ρ y = normalizeDensity (M y) :=
+    hbranch y ((mem_support_conditionalSnd_iff P t ht y).mp hy)
   have he := quantumMarginalGivenMap_eq_normalize_of_weighted (pi (s ω)) Q
     (fun _ => posSemidef_partialTraceRight (posSemidef_pureState _))
-    (fun y => hρ (t, y)) hstate hweight f hu
+    hstate hweight f hu
   rw [quantumMarginalGivenMap_eq_sum (pi (s ω))] at he
   change _ = normalizeDensity (∑ y,
     (conditionalSnd ((pi (s ω)).map fun y => (f y, y)) u y).toReal • M y) at he

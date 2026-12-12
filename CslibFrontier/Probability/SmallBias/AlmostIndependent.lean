@@ -62,17 +62,7 @@ the statistical distance (removing the factor of `2` from symmetric bounds). -/
 theorem abs_sum_mul_sub_le_dist {α : Type*} [Fintype α] (p q : PMF α) (g : α → ℝ)
     (hg0 : ∀ a, 0 ≤ g a) (hg1 : ∀ a, g a ≤ 1) :
     |(∑ a, (p a).toReal * g a) - ∑ a, (q a).toReal * g a| ≤ dist p q := by
-  let score : α → ℝ := fun a => g a - 1 / 2
-  have hscore (a : α) : |score a| ≤ 1 / 2 := by
-    rw [abs_le]
-    dsimp only [score]
-    constructor <;> linarith [hg0 a, hg1 a]
-  have hmean (r : PMF α) :
-      ∑ a, (r a).toReal * score a = (∑ a, (r a).toReal * g a) - 1 / 2 := by
-    simp only [score, mul_sub, sum_sub_distrib, ← sum_mul, sum_toReal, one_mul]
-  have h := abs_sum_mul_sub_le p q score hscore
-  rwa [hmean, hmean, sub_sub_sub_cancel_right, show (2 : ℝ) * (1 / 2) = 1 by norm_num,
-    one_mul] at h
+  simpa only [one_mul] using abs_sum_mul_sub_le_of_nonneg p q g hg0 hg1
 
 end Cslib.Probability.PMF
 
