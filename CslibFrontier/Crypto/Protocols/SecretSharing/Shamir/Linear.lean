@@ -84,7 +84,8 @@ identities at zero, and unauthorized-coalition marginal uniformity ([Shamir1979]
   property of Shamir shares for $2t < |\text{Party}|$.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_interpCoeffs`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.interpCoeffs_restrict_share`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.uniformOfFintype_map_restrict_share`: Lagrange share
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.uniformOfFintype_map_restrict_share`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.uniformOfFintype_map_interpCoeffs`: Lagrange share
   interpolation, exact recovery on `t`-party coalitions, and marginal uniformity of unauthorized
   coalitions ($|I| \le t$).
 
@@ -555,6 +556,24 @@ theorem uniformOfFintype_map_restrict_share [Fintype F] [DecidableEq Party]
     Cslib.Probability.PMF.uniformOfFintype_map_addHom (shareZeroRestrictHom params I)
       (shareZeroRestrictHom_surjective params I hI),
     PMF.uniformOfFintype_map_equiv]
+
+/-- Equivalence between `Randomness params` and shares on any exact `params.threshold`-party
+coalition `J` for a fixed secret `y`. -/
+private noncomputable def randomnessEquivShares (params : Params F Party) {J : Finset Party}
+    (hJ : J.card = params.threshold) (y : F) :
+    Randomness params ≃ (J → F) where
+  toFun r j := share params r y j
+  invFun σ := interpCoeffs params J hJ.le y σ
+  left_inv := interpCoeffs_restrict_share params hJ y
+  right_inv σ := funext (share_interpCoeffs params J hJ.le y σ)
+
+/-- Mapping the uniform distribution on shares of an exact `params.threshold`-party coalition `J`
+through `interpCoeffs` produces the uniform distribution on `Randomness params`. -/
+theorem uniformOfFintype_map_interpCoeffs [Fintype F] [DecidableEq Party]
+    (params : Params F Party) {J : Finset Party} (hJ : J.card = params.threshold) (y : F) :
+    (PMF.uniformOfFintype (J → F)).map (interpCoeffs params J hJ.le y) =
+      PMF.uniformOfFintype (Randomness params) :=
+  Cslib.Probability.PMF.uniformOfFintype_map_equiv (randomnessEquivShares params hJ y).symm
 
 /-- Canonical Shamir parameters for `k` parties over `ZMod p` using evaluation points `1, …, k`
 when `t < k < p` for a prime `p`. -/

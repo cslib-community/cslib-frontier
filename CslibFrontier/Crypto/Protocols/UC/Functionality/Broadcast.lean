@@ -352,4 +352,42 @@ theorem fbc_validity {n : ℕ} {M α : Type} (sender : Fin n) (κ : ℕ) (C : Fi
     (by rw [hstate, decide_eq_false hs]) (by rw [hstate]) hv
   rw [Option.some.inj ((hrel.submitted_mono m (by rw [hstate])).symm.trans hsub')]
 
+/-- Party inputs to `fbc` preserve `senderCorrupt`, `outcome`, and any already-recorded
+`submitted` value. -/
+theorem BroadcastState.onInput_preserves {n : ℕ} {M : Type} (sender i : Fin n)
+    (x : BroadcastInput M) (s : BroadcastState n M) :
+    let s' := (s.onInput sender i x).2
+    s'.senderCorrupt = s.senderCorrupt ∧ s'.outcome = s.outcome ∧
+      (∀ m, s.submitted = some m → s'.submitted = some m) := by
+  cases x with
+  | broadcast m => simp only [BroadcastState.onInput]; split_ifs <;> simp_all
+  | poll => simp only [BroadcastState.onInput]; split_ifs <;> simp
+
+/-- Party inputs from any party `i ≠ sender` leave `BroadcastState.submitted` unchanged. -/
+theorem BroadcastState.onInput_submitted_of_ne {n : ℕ} {M : Type} {sender i : Fin n}
+    (hne : i ≠ sender) (x : BroadcastInput M) (s : BroadcastState n M) :
+    (s.onInput sender i x).2.submitted = s.submitted := by
+  cases x with
+  | broadcast _ => simp [BroadcastState.onInput, hne]
+  | poll => simp only [BroadcastState.onInput]; split_ifs <;> rfl
+
+/-- Backdoor queries to `fbc` preserve `senderCorrupt`, `submitted`, any already-latched `outcome`,
+and the honest-sender invariant that `outcome` is either `none` or `some (some m)` for
+`submitted = some m`. -/
+theorem BroadcastState.onBackdoor_preserves {n : ℕ} {M : Type} (q : BroadcastBackQ n M)
+    (s : BroadcastState n M) :
+    let s' := (s.onBackdoor q).2
+    s'.senderCorrupt = s.senderCorrupt ∧ s'.submitted = s.submitted ∧
+      (∀ v, s.outcome = some v → s'.outcome = some v) ∧
+      ((!s.senderCorrupt → s.outcome = none ∨
+          ∃ m, s.submitted = some m ∧ s.outcome = some (some m)) →
+        !s'.senderCorrupt → s'.outcome = none ∨
+          ∃ m, s'.submitted = some m ∧ s'.outcome = some (some m)) := by
+  cases q with
+  | poll => exact ⟨rfl, rfl, fun _ h => h, id⟩
+  | finalize =>
+    cases hm : s.submitted <;> (dsimp [BroadcastState.onBackdoor]; split_ifs) <;> simp_all
+  | corruptBroadcast _ => dsimp [BroadcastState.onBackdoor]; split_ifs <;> simp_all
+  | deliver _ => dsimp [BroadcastState.onBackdoor]; split_ifs <;> simp_all
+
 end Cslib.Crypto.Protocols.UC
