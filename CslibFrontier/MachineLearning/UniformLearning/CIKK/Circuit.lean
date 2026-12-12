@@ -374,7 +374,7 @@ private theorem add_le_mul_two_pow_succ {x d m a : ℕ} (hx : x ≤ m * 2 ^ a) (
 /-- Pure-`ℕ` closed-form bound on the composed CIKK non-adaptive circuit size bound: for any
 `c_not ≤ c + 1`, the composed `bestOfCircuitBound` / `ampCircuitBound` size is at most
 `(h + 1) ^ 5 * 2 ^ (58 * g + 38 * e + 3 * ℓ + 344) * (c + 1)`. -/
-theorem cikkCircuitBound_le_two_pow (ℓ e g h c c_not : ℕ) (hc_not : c_not ≤ c + 1) :
+private theorem cikkCircuitBound_le_two_pow (ℓ e g h c c_not : ℕ) (hc_not : c_not ≤ c + 1) :
     bestOfCircuitBound (cikkRuns e g h) (cikkSamples e g h)
       (ampCircuitBound (cikkK e g) (2 ^ ℓ * 2 ^ (ℓ - 1))
         (c_not + 2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1) + 1)

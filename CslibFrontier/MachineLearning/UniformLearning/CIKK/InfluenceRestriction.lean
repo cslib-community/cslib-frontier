@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.BinaryCost
 import CslibFrontier.Computability.Circuit.Support
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Finset.Density
@@ -41,9 +42,9 @@ with zero `cikkLearner`, `PPoly`, or `CIKK.Circuit` dependencies:
   `J` with fraction at most `J ^ 2 / m₀`.
 * **Deterministic heavy-influence detection**
   (`Cslib.MachineLearning.UniformLearning.exists_heavy_influence_samples`):
-  by the probabilistic method (`exists_notMem_biUnion_of_mul_lt_one` and `card_miss_flip_div_le`),
-  there exists a sample set `xs` of size `⌈(computableFunctionsLogBound n s + n + 2) / τ⌉₊`
-  detecting every coordinate of influence `≥ τ` across all `f ∈ Boolean.computableFunctions n s`.
+  by the probabilistic method, there exists a sample set `xs` of size
+  `⌈(computableFunctionsLogBound n s + n + 2) / τ⌉₊` detecting every coordinate of influence `≥ τ`
+  across all `f ∈ Boolean.computableFunctions n s`.
 * **Bucket lifting error decomposition**
   (`Cslib.MachineLearning.UniformLearning.liftInput`,
   `Cslib.MachineLearning.UniformLearning.expect_uniformError_liftInput_le`):
@@ -103,7 +104,7 @@ string `r`. -/
 
 /-- Single-coordinate hybrid step: dropping one coordinate `i ∉ T` from the active set increases
 the expected uniform error over uniform padding strings `r` by at most `influence i f`. -/
-theorem expect_uniformError_restrictCoords_insert_le {n : ℕ} (f : BooleanFunction n)
+private theorem expect_uniformError_restrictCoords_insert_le {n : ℕ} (f : BooleanFunction n)
     (T : Finset (Fin n)) {i : Fin n} (hiT : i ∉ T) :
     (𝔼 r, uniformError (restrictCoords f (insert i T) r) (restrictCoords f T r)) ≤
       BitString.influence i (fun x => BitString.signVal (f x)) := by
@@ -223,54 +224,41 @@ theorem card_not_injOn_le {n m₀ J : ℕ} (S : Finset (Fin n)) (hSJ : #S ≤ J)
 
 /-- For a coordinate `i` of influence at least `τ`, the fraction of `M`-tuples of inputs that fail
 to witness a single `i`-sensitive flip of `f` is at most `(1 - τ) ^ M`. -/
-theorem card_miss_flip_div_le {n : ℕ} (f : BooleanFunction n) (i : Fin n) (M : ℕ) {τ : ℝ}
+private theorem card_miss_flip_div_le {n : ℕ} (f : BooleanFunction n) (i : Fin n) (M : ℕ) {τ : ℝ}
     (hinf : τ ≤ BitString.influence i (fun x => BitString.signVal (f x))) :
     (#{xs : Fin M → BitString n |
         ∀ t : Fin M, f (Function.update (xs t) i (!(xs t i))) = f (xs t)} : ℝ) /
       (Fintype.card (Fin M → BitString n) : ℝ) ≤ (1 - τ) ^ M := by
   classical
-  have hnum : #{xs : Fin M → BitString n |
-        ∀ t : Fin M, f (Function.update (xs t) i (!(xs t i))) = f (xs t)} =
-      (#{x : BitString n | f (Function.update x i (!x i)) = f x}) ^ M := by
-    rw [← Fintype.card_subtype,
-      Fintype.card_congr (Equiv.subtypePiEquivPi (p := fun _ (x : BitString n) =>
-        f (Function.update x i (!x i)) = f x)),
-      Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype]
-  have hcard_eq : (#{xs : Fin M → BitString n |
-        ∀ t : Fin M, f (Function.update (xs t) i (!(xs t i))) = f (xs t)} : ℝ) /
-      (Fintype.card (Fin M → BitString n) : ℝ) =
-      (1 - BitString.influence i (fun x => BitString.signVal (f x))) ^ M := by
-    rw [hnum, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, Nat.cast_pow, ← div_pow]
-    congr 1
-    have hsplit : (#{x : BitString n | f (Function.update x i (!x i)) = f x} : ℝ) +
-        (#{x : BitString n | f (Function.update x i (!x i)) ≠ f x} : ℝ) =
-        (Fintype.card (BitString n) : ℝ) := by
-      exact_mod_cast Finset.card_filter_add_card_filter_not (s := Finset.univ)
-        (fun x : BitString n => f (Function.update x i (!x i)) = f x)
-    have hinf_eq : BitString.influence i (fun x => BitString.signVal (f x)) =
-        (#{x : BitString n | f (Function.update x i (!x i)) ≠ f x} : ℝ) /
-          (Fintype.card (BitString n) : ℝ) := by
-      rw [BitString.influence_signVal_eq_dens, Finset.nnratCast_dens]
-      congr 3
-      ext x
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and,
-        BitString.derivative_signVal_ne_zero_iff]
-    have hpos : (0 : ℝ) < Fintype.card (BitString n) := Nat.cast_pos.2 Fintype.card_pos
-    rw [hinf_eq, eq_sub_iff_add_eq, ← add_div, hsplit, div_self hpos.ne']
-  rw [hcard_eq]
+  let s : Finset (BitString n) :=
+    {x | BitString.derivative i (fun y => BitString.signVal (f y)) x ≠ 0}
+  have hfilter : ({xs : Fin M → BitString n |
+      ∀ t : Fin M, f (Function.update (xs t) i (!(xs t i))) = f (xs t)} :
+        Finset (Fin M → BitString n)) =
+      ({xs : Fin M → BitString n | ∀ t : Fin M, xs t ∉ s} : Finset (Fin M → BitString n)) := by
+    ext xs
+    simp [s, BitString.derivative_signVal_ne_zero_iff]
+  rw [← Finset.nnratCast_dens, hfilter, Fintype.dens_filter_forall_apply_notMem, Fintype.card_fin,
+    NNRat.cast_pow]
+  have hsc : (Finset.dens sᶜ : ℝ) =
+      1 - BitString.influence i (fun x => BitString.signVal (f x)) := by
+    rw [BitString.influence_signVal_eq_dens, Finset.nnratCast_dens, Finset.nnratCast_dens,
+      eq_sub_iff_add_eq, ← add_div, ← Nat.cast_add, Finset.card_compl_add_card,
+      div_self (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
+  rw [hsc]
   exact pow_le_pow_left₀ (by linarith [BitString.influence_signVal_le_one f i]) (by linarith) M
 
 /-- Probabilistic-method hitting-set lemma: if a finite family `I` of bad subsets of a nonempty
 finite type `α` each have density at most `p` and `#I * p < 1`, then some element of `α` avoids
 every bad subset. -/
-theorem exists_notMem_biUnion_of_mul_lt_one {α β : Type*} [Fintype α] [Nonempty α]
+private theorem exists_notMem_biUnion_of_mul_lt_one {α β : Type*} [Fintype α] [Nonempty α]
     {I : Finset β} {B : β → Finset α} {p : ℝ}
     (hB : ∀ i ∈ I, (#(B i) : ℝ) / Fintype.card α ≤ p) (hlt : (#I : ℝ) * p < 1) :
     ∃ x : α, ∀ i ∈ I, x ∉ B i := by
   classical
   have hcard : (0 : ℝ) < Fintype.card α := Nat.cast_pos.2 Fintype.card_pos
-  have hlt_card : (#(I.biUnion B) : ℝ) < Fintype.card α := by
-    refine (div_lt_one hcard).1 ?_
+  have hlt_card : #(I.biUnion B) < #(Finset.univ : Finset α) := by
+    rw [Finset.card_univ, ← Nat.cast_lt (α := ℝ), ← div_lt_one hcard]
     calc (#(I.biUnion B) : ℝ) / Fintype.card α
         ≤ (∑ i ∈ I, (#(B i) : ℝ)) / Fintype.card α :=
           div_le_div_of_nonneg_right (by exact_mod_cast Finset.card_biUnion_le) hcard.le
@@ -278,11 +266,7 @@ theorem exists_notMem_biUnion_of_mul_lt_one {α β : Type*} [Fintype α] [Nonemp
       _ ≤ ∑ _i ∈ I, p := Finset.sum_le_sum hB
       _ = (#I : ℝ) * p := by simp
       _ < 1 := hlt
-  obtain ⟨x, hx⟩ : ∃ x : α, x ∉ I.biUnion B := by
-    by_contra hall
-    push Not at hall
-    rw [Finset.eq_univ_iff_forall.2 hall, Finset.card_univ] at hlt_card
-    exact lt_irrefl _ hlt_card
+  obtain ⟨x, -, hx⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt_card
   exact ⟨x, fun i hi hxi => hx (Finset.mem_biUnion.2 ⟨i, hi, hxi⟩)⟩
 
 /-- Existence of a deterministic influence-estimation sample set `xs : Fin M → BitString n`
@@ -364,7 +348,7 @@ theorem liftInput_apply_hash {n m₀ : ℕ} {S : Finset (Fin n)} {h : Fin n → 
 
 /-- Averaging over uniform padding strings `r : BitString m₀`, precomposing both `fh` and `g` with
 `liftInput h inT r` preserves the uniform error when `h` is injective on `S` containing `inT`. -/
-theorem expect_uniformError_comp_liftInput {n m₀ : ℕ} (fh g : BooleanFunction m₀)
+private theorem expect_uniformError_comp_liftInput {n m₀ : ℕ} (fh g : BooleanFunction m₀)
     {S : Finset (Fin n)} {h : Fin n → Fin m₀} (hinj : Set.InjOn h (S : Set (Fin n)))
     {inT : BitString n} (hTsub : ∀ i, inT i = true → i ∈ S) :
     (𝔼 r : BitString m₀, uniformError (fh ∘ liftInput h inT r) (g ∘ liftInput h inT r)) =
@@ -395,7 +379,7 @@ theorem expect_uniformError_comp_liftInput {n m₀ : ℕ} (fh g : BooleanFunctio
 
 /-- Pulling back uniform padding strings `r : BitString m₀` along an injection `h` on the support
 `S` of `f` leaves the expected restriction error unchanged. -/
-theorem expect_restrictCoords_comp_injOn {n m₀ : ℕ} (f : BooleanFunction n)
+private theorem expect_restrictCoords_comp_injOn {n m₀ : ℕ} (f : BooleanFunction n)
     {S T : Finset (Fin n)} (hdep : DependsOn f (S : Set (Fin n)))
     {h : Fin n → Fin m₀} (hinj : Set.InjOn h (S : Set (Fin n))) :
     (𝔼 r : BitString m₀, uniformError f (restrictCoords f T (r ∘ h))) =

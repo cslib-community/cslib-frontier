@@ -181,10 +181,10 @@ theorem kmLearner_queriesAtMost (θ : ℝ) :
 
 /-! ### Error on accurate samples and learning theorems -/
 
-/-- **The Kushilevitz–Mansour algorithm on accurate samples.** Let `θ > 0`. If the samples are
-accurate at precision `θ² / 4`, then the hypothesis has error at most `θ² / 4` plus the Fourier
-weight of `f`, read as signs, on the sets whose coefficient has absolute value below `θ`. -/
-theorem uniformError_kmHypothesis_le_add (f : (ι → Bool) → Bool) {θ : ℝ} (_hθ : 0 < θ)
+/-- **The Kushilevitz–Mansour algorithm on accurate samples.** If the samples are accurate at
+precision `θ² / 4`, then the hypothesis has error at most `θ² / 4` plus the Fourier weight of `f`,
+read as signs, on the sets whose squared coefficient is below `θ²`. -/
+theorem uniformError_kmHypothesis_le_add (f : (ι → Bool) → Bool) {θ : ℝ}
     (ω : Fin m → KMTriple ι) (hω : KMAccurate f (θ ^ 2 / 4) ω) :
     uniformError f (kmHypothesis f θ ω) ≤
       θ ^ 2 / 4 + ∑ S with fourierCoeff (fun x => signVal (f x)) S ^ 2 < θ ^ 2,
@@ -216,7 +216,7 @@ theorem uniformError_kmHypothesis_le (f : (ι → Bool) → Bool) {L θ : ℝ} (
   have hlight : ∑ S with fourierCoeff F S ^ 2 < θ ^ 2, fourierCoeff F S ^ 2 ≤ θ * L :=
     (sum_fourierCoeff_sq_le_mul_sum_abs hθ.le fun S hS =>
       (abs_lt_of_sq_lt_sq (mem_filter.1 hS).2 hθ.le).le).trans (by gcongr)
-  linarith [uniformError_kmHypothesis_le_add f hθ ω hω]
+  linarith [uniformError_kmHypothesis_le_add f ω hω]
 
 /-- The confidence step of the learning theorems: if, for every `f ∈ C`, the threshold `θ` is
 positive, `m ≥ (32 / θ⁴) log (2 (n + 2) 2 ^ n / δ)` and the hypothesis has error at most `ε` on
@@ -349,7 +349,7 @@ theorem kmLearner_learns_concentrated {M : ℕ} (hM : 0 < M) {ε δ : ℝ} (hε 
     ring
   refine kmLearner_learns_of_forall_accurate hδ fun f hf => ⟨hθ, hm', fun ω hgood => ?_⟩
   -- on accurate samples the error is at most `ε`
-  have h := uniformError_kmHypothesis_le_add f hθ ω hgood
+  have h := uniformError_kmHypothesis_le_add f ω hgood
   obtain ⟨T, hT, hη⟩ := hf
   have hlight : ∑ S with fourierCoeff (fun x => signVal (f x)) S ^ 2 < θ ^ 2,
       fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤

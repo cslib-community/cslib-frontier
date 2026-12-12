@@ -62,7 +62,6 @@ Model boundaries and open gaps:
   support-compressed CIKK learner.
 * `Cslib.MachineLearning.UniformLearning.cikkCompressedSeed`: seed distribution for
   `cikkCompressedBase`.
-* `Cslib.MachineLearning.UniformLearning.liftBucketCircuit`: circuit-level bucket-lifted input map.
 
 ## Main results
 
@@ -178,7 +177,7 @@ private theorem eval_cikkCompressedBase {n m₀ M ℓ e' g : ℕ}
 /-- Circuit-level bucket-lifted coordinate map: given active-coordinate indicator circuits
 `inT_fn i` and input-bit wire indices `xWire i` on `N` wires, routes active coordinates through
 `h : Fin n → Fin m₀` and fills empty buckets with `r b`. -/
-def liftBucketCircuit {N n m₀ : ℕ} (h : Fin n → Fin m₀) (r : BitString m₀)
+private def liftBucketCircuit {N n m₀ : ℕ} (h : Fin n → Fin m₀) (r : BitString m₀)
     (inT_fn : Fin n → BooleanFunction N) (xWire : Fin n → Fin N) :
     BitString N → BitString m₀ := fun zx b =>
   let S_b := Finset.univ.filter fun i : Fin n => h i = b
@@ -189,7 +188,7 @@ def liftBucketCircuit {N n m₀ : ℕ} (h : Fin n → Fin m₀) (r : BitString m
 
 /-- `liftBucketCircuit` evaluates identically to `liftInput` on the wire-evaluated active indicators
 and input bits. -/
-theorem liftBucketCircuit_eq_liftInput {N n m₀ : ℕ} (h : Fin n → Fin m₀) (r : BitString m₀)
+private theorem liftBucketCircuit_eq_liftInput {N n m₀ : ℕ} (h : Fin n → Fin m₀) (r : BitString m₀)
     (inT_fn : Fin n → BooleanFunction N) (xWire : Fin n → Fin N) (zx : BitString N) :
     liftBucketCircuit h r inT_fn xWire zx =
       liftInput h (fun i => inT_fn i zx) r (fun i => zx (xWire i)) := by
@@ -206,8 +205,8 @@ theorem liftBucketCircuit_eq_liftInput {N n m₀ : ℕ} (h : Fin n → Fin m₀)
 /-- Circuit complexity of `liftBucketCircuit`: if each active-coordinate indicator `inT_fn i` has
 complexity at most `c`, then `liftBucketCircuit` has complexity at most
 `m₀ * (2 * (n * (c + 3) + 1) + 5)`. -/
-theorem complexity_liftBucketCircuit_le {N n m₀ c : ℕ} (h : Fin n → Fin m₀) (r : BitString m₀)
-    (inT_fn : Fin n → BooleanFunction N) (xWire : Fin n → Fin N)
+private theorem complexity_liftBucketCircuit_le {N n m₀ c : ℕ} (h : Fin n → Fin m₀)
+    (r : BitString m₀) (inT_fn : Fin n → BooleanFunction N) (xWire : Fin n → Fin N)
     (hinT : ∀ i, complexity interpretation (single (inT_fn i)) ≤ c) :
     complexity interpretation (liftBucketCircuit h r inT_fn xWire) ≤
       m₀ * (2 * (n * (c + 3) + 1) + 5) := by
@@ -305,7 +304,7 @@ theorem hasCircuit_cikkCompressedBase {n m₀ M ℓ e' g : ℕ}
 /-- If `xs` detects every coordinate of `f` with influence `≥ τ`, then the total influence outside
 the detected set `T` on a support `S` of size `#S ≤ J` is at most `J * τ` (and at most `B` when
 `J * τ ≤ B`). -/
-theorem sum_influence_sdiff_le {n M J : ℕ} {f : BooleanFunction n} {S : Finset (Fin n)}
+private theorem sum_influence_sdiff_le {n M J : ℕ} {f : BooleanFunction n} {S : Finset (Fin n)}
     {xs : Fin M → BitString n} {τ B : ℝ} (hτ0 : 0 ≤ τ) (hSJ : #S ≤ J) (hJτ : (J : ℝ) * τ ≤ B)
     (hxs : ∀ i : Fin n, τ ≤ BitString.influence i (fun x => BitString.signVal (f x)) →
       ∃ t : Fin M, f (Function.update (xs t) i (!(xs t i))) ≠ f (xs t)) :
@@ -328,7 +327,7 @@ theorem sum_influence_sdiff_le {n M J : ℕ} {f : BooleanFunction n} {S : Finset
 
 /-- When `8 * J ^ 2 ≤ m₀` and `#S ≤ J`, a uniform hash `h : Fin n → Fin m₀` fails to be injective
 on `S` with probability at most `1 / 8`. -/
-theorem prob_hash_not_injOn_le {n m₀ J : ℕ} [NeZero m₀] (S : Finset (Fin n)) (hSJ : #S ≤ J)
+private theorem prob_hash_not_injOn_le {n m₀ J : ℕ} [NeZero m₀] (S : Finset (Fin n)) (hSJ : #S ≤ J)
     (hm₀ : 8 * J ^ 2 ≤ m₀) :
     (PMF.uniformOfFintype (Fin n → Fin m₀)).toOuterMeasure
       {h | Set.InjOn h (S : Set (Fin n))}ᶜ ≤ ENNReal.ofReal (1 / 8) := by
@@ -345,7 +344,7 @@ theorem prob_hash_not_injOn_le {n m₀ J : ℕ} [NeZero m₀] (S : Finset (Fin n
 /-- Markov step for the padding string `r : BitString m₀`: if the expected uniform error of
 `g ∘ liftInput h inT r` is at most `ε / 4`, then the probability that the error exceeds `ε / 2` is
 at most `1 / 2`. -/
-theorem prob_pad_err_gt_le {n m₀ : ℕ} {f : BooleanFunction n} {g : BooleanFunction m₀}
+private theorem prob_pad_err_gt_le {n m₀ : ℕ} {f : BooleanFunction n} {g : BooleanFunction m₀}
     {h : Fin n → Fin m₀} {inT : BitString n} {ε : ℝ} (hε0 : 0 < ε)
     (hexp : (𝔼 r : BitString m₀, uniformError f (fun x => g (liftInput h inT r x))) ≤ ε / 4) :
     (PMF.uniformOfFintype (BitString m₀)).toOuterMeasure
