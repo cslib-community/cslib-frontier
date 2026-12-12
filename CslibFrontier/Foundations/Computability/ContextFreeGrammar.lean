@@ -26,6 +26,10 @@ derivations of bounded length, in Loitzl and Dvořák's leanprover-community/mat
 (closed), and the private special case `head_tail_split` (for `s :: ss`) in Mündler-Sasahara's
 open leanprover-community/mathlib4#33601.
 
+## Main definitions
+
+* `ContextFreeGrammar.UnitStep`: one-step unit-rule reachability `A → B` on nonterminals.
+
 ## Main results
 
 * `ContextFreeGrammar.derives_append_iff`: `u ++ v` derives `w` iff `w = x ++ y` with `u`
@@ -34,6 +38,10 @@ open leanprover-community/mathlib4#33601.
 * `ContextFreeGrammar.derives_map_terminal_iff`: a word of terminals derives only itself.
 * `ContextFreeGrammar.produces_nonterminal_iff`, `ContextFreeGrammar.derives_nonterminal_iff`:
   one-step rewrites and derivations from a single nonterminal.
+* `ContextFreeGrammar.derives_of_unitReach`: reflexive-transitive unit-rule reachability implies
+  derivation.
+* `Symbol.flatMap_terminal_eq`: flattening a terminal-preserving symbol-to-word map over a terminal
+  word leaves it unchanged.
 * `Language.IsContextFree.of_finite`: every finite language is context-free.
 -/
 
@@ -111,7 +119,33 @@ theorem derives_nonterminal_iff {A : g.NT} {w : List (Symbol T g.NT)} :
     exact ⟨r, hr, hA, hvw⟩
   · exact ⟨r.output, produces_nonterminal_iff.mpr ⟨r, hr, hA, rfl⟩, hw⟩
 
+/-- One-step unit-rule reachability on nonterminals of `g`: `g` has the unit rule `A → B`. -/
+@[expose] def UnitStep (g : ContextFreeGrammar T) (A B : g.NT) : Prop :=
+  ⟨A, [.nonterminal B]⟩ ∈ g.rules
+
+/-- Reflexive-transitive unit-rule reachability implies derivation in `g`. -/
+theorem derives_of_unitReach {A B : g.NT}
+    (h : Relation.ReflTransGen (UnitStep g) A B) :
+    g.Derives [.nonterminal A] [.nonterminal B] := by
+  induction h with
+  | refl => exact .refl _
+  | tail _ hstep ih =>
+    exact ih.trans_produces (produces_nonterminal_iff.mpr ⟨_, hstep, rfl, rfl⟩)
+
 end ContextFreeGrammar
+
+namespace Symbol
+
+/-- Flattening a terminal-preserving symbol-to-word map over a terminal word leaves the word
+unchanged. -/
+theorem flatMap_terminal_eq {T N₁ N₂ : Type*}
+    (f : Symbol T N₁ → List (Symbol T N₂)) (ht : ∀ a, f (.terminal a) = [.terminal a])
+    (w : List T) : (w.map Symbol.terminal).flatMap f = w.map Symbol.terminal := by
+  induction w with
+  | nil => rfl
+  | cons _ _ ih => simp [ht, ih]
+
+end Symbol
 
 variable {T : Type*}
 
