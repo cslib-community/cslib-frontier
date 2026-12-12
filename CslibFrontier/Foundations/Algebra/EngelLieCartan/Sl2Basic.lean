@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Cartan
 
 import CslibFrontier.Tactic.SumRing
+import Mathlib.LinearAlgebra.Determinant
 import Mathlib.Tactic.Ring
 
 /-!
@@ -34,18 +35,20 @@ Casimir operator machinery over every characteristic-zero field.
 * `Cslib.Algebra.LieAndSl2.sl2StdRep`, `Cslib.Algebra.LieAndSl2.sl2StdRep_irred_and_weights`:
   the standard `(m + 1)`-dimensional irreducible representation `V(m)` with exact weight spaces.
 * `Cslib.Algebra.LieAndSl2.sl2_exists_highest_weight_subrep`, `Cslib.Algebra.LieAndSl2.sl2Casimir`,
-  `Cslib.Algebra.LieAndSl2.sl2Casimir_intertwine`: existence of cyclic highest-weight
+  `Cslib.Algebra.LieAndSl2.sl2Casimir_eq_smul_of_stdRep_equiv`: existence of cyclic highest-weight
   subrepresentations over any `[CharZero K]` field (via descent from `AlgebraicClosure K`) and the
-  central, equivariance-intertwined Casimir operator `2(EF + FE) + H²`.
+  central Casimir operator `2(EF + FE) + H²` acting as `m(m + 2)` on copies of `V(m)`.
 
 ## Implementation notes
 
 * `Sl2Rep.IsSubrep` is defined as a `Prop`-valued `structure` with named fields `map_E`, `map_F`,
   `map_H` for direct field projection without nested conjunction destructuring.
-* The Casimir operator `sl2Casimir` (with `sl2Casimir_intertwine`), diagonal weight-space dimension
-  helper `finrank_weightSpace_of_diag_H`, ladder commutation lemmas, and highest-weight
-  subrepresentation constructors are exposed for downstream Weyl complete reducibility,
-  Clebsch–Gordan, and `q`-binomial unimodality modules.
+* The Casimir operator `sl2Casimir` (with `sl2Casimir_comm_{E,F,H}` and
+  `sl2Casimir_eq_smul_of_stdRep_equiv`), weight-raising map `Sl2Rep.weightShiftE`, diagonal
+  weight-space dimension helper `finrank_weightSpace_of_diag_H`, standard basis actions
+  `sl2StdRep_{E,H}_single` / `sl2StdRep_weightSpace_eq_span`, ladder commutation lemmas, and
+  highest-weight subrepresentation constructors are exposed for downstream Weyl complete
+  reducibility, Clebsch–Gordan, and `q`-binomial unimodality modules.
 -/
 
 public section
@@ -416,6 +419,84 @@ def sl2StdRep (m : ℕ) : Sl2Rep K (Fin (m + 1) → K) where
   dsimp only [sl2StdRep, sl2StdH]
   rfl
 
+/-- Action of `E` on a standard basis vector `e_j` (`j > 0`) of `sl2StdRep K m`. -/
+lemma sl2StdRep_E_single (m : ℕ) (j : Fin (m + 1)) (hj : 0 < j.val) :
+    (sl2StdRep K m).E (Pi.single j (1 : K)) =
+      (((j.val * (m + 1 - j.val) : ℕ) : K)) • Pi.single ⟨j.val - 1, by omega⟩ (1 : K) := by
+  ext r
+  simp only [sl2StdRep_E_apply, Pi.smul_apply, smul_eq_mul, Pi.single_apply]
+  by_cases hr : r = ⟨j.val - 1, by omega⟩
+  · subst hr
+    have hlt : j.val - 1 + 1 < m + 1 := by omega
+    have hidx : (⟨j.val - 1 + 1, hlt⟩ : Fin (m + 1)) = j := Fin.ext (Nat.sub_add_cancel hj)
+    have h1 : j.val - 1 + 1 = j.val := by omega
+    have h2 : m - (j.val - 1) = m + 1 - j.val := by omega
+    rw [dite_eq_left hlt, hidx, h1, h2]
+    simp
+  · rw [ite_eq_right hr, mul_zero]
+    by_cases hlt : r.val + 1 < m + 1
+    · rw [dite_eq_left hlt]
+      have hne : (⟨r.val + 1, hlt⟩ : Fin (m + 1)) ≠ j := fun h =>
+        hr (Fin.ext (by
+          have hval := congrArg Fin.val h
+          dsimp only at hval ⊢
+          omega))
+      rw [ite_eq_right hne, mul_zero]
+    · rw [dite_eq_right hlt]
+
+private lemma sl2StdRep_E_single_zero (m : ℕ) :
+    (sl2StdRep K m).E (Pi.single (0 : Fin (m + 1)) (1 : K)) = 0 := by
+  ext r
+  rw [sl2StdRep_E_apply]
+  split_ifs with hlt
+  · have hne : (⟨r.val + 1, hlt⟩ : Fin (m + 1)) ≠ 0 := Fin.succ_ne_zero ⟨r.val, by omega⟩
+    simp [hne]
+  · rfl
+
+private lemma sl2StdRep_F_single (m : ℕ) (j : Fin (m + 1)) (hj : j.val + 1 < m + 1) :
+    (sl2StdRep K m).F (Pi.single j (1 : K)) = Pi.single ⟨j.val + 1, hj⟩ (1 : K) := by
+  ext r
+  rw [sl2StdRep_F_apply]
+  by_cases hr : 0 < r.val
+  · simp only [hr, ↓reduceDIte, Pi.single_apply]
+    by_cases heq : r = ⟨j.val + 1, hj⟩
+    · subst heq
+      simp
+    · have hne : (⟨r.val - 1, by omega⟩ : Fin (m + 1)) ≠ j := fun h =>
+        heq (Fin.ext (by
+          have hval := congrArg Fin.val h
+          dsimp only at hval ⊢
+          omega))
+      simp [heq, hne]
+  · have hne : r ≠ ⟨j.val + 1, hj⟩ := fun h => by
+      have hval := congrArg Fin.val h
+      dsimp only at hval
+      omega
+    simp [hr, hne]
+
+private lemma sl2StdRep_F_single_last (m : ℕ) :
+    (sl2StdRep K m).F (Pi.single (Fin.last m) (1 : K)) = 0 := by
+  ext r
+  rw [sl2StdRep_F_apply]
+  split_ifs with hr
+  · have hne : (⟨r.val - 1, by omega⟩ : Fin (m + 1)) ≠ Fin.last m := fun h => by
+      have hval := congrArg Fin.val h
+      dsimp only [Fin.last] at hval
+      omega
+    simp [hne]
+  · rfl
+
+/-- Action of `H` on a standard basis vector `e_j` of `sl2StdRep K m`. -/
+lemma sl2StdRep_H_single (m : ℕ) (j : Fin (m + 1)) :
+    (sl2StdRep K m).H (Pi.single j (1 : K)) =
+      (((m : ℤ) - 2 * (j.val : ℤ) : ℤ) : K) • Pi.single j (1 : K) := by
+  ext r
+  rw [sl2StdRep_H_apply, Pi.smul_apply, smul_eq_mul]
+  by_cases hr : r = j
+  · subst hr
+    simp
+  · simp [hr]
+
 private lemma sl2StdRep_mem_weightSpace_iff (m : ℕ)
     (w : ℤ) (x : Fin (m + 1) → K) :
     x ∈ (sl2StdRep K m).weightSpace w ↔
@@ -423,6 +504,31 @@ private lemma sl2StdRep_mem_weightSpace_iff (m : ℕ)
   rw [Sl2Rep.mem_weightSpace_iff, funext_iff]
   refine forall_congr' fun j => ?_
   rw [sl2StdRep_H_apply, Pi.smul_apply, smul_eq_mul, ← sub_eq_zero, ← sub_mul, ← Int.cast_sub]
+
+/-- The `(m - 2j)`-weight space of `sl2StdRep K m` is spanned by the `j`-th standard basis
+vector. -/
+lemma sl2StdRep_weightSpace_eq_span [CharZero K] (m : ℕ) (j : Fin (m + 1)) :
+    (sl2StdRep K m).weightSpace ((m : ℤ) - 2 * (j.val : ℤ)) = K ∙ Pi.single j (1 : K) := by
+  ext x
+  rw [sl2StdRep_mem_weightSpace_iff, Submodule.mem_span_singleton]
+  constructor
+  · intro hx
+    refine ⟨x j, ?_⟩
+    ext r
+    by_cases hr : r = j
+    · subst hr
+      simp
+    · have hne : (((m : ℤ) - 2 * (r.val : ℤ) - ((m : ℤ) - 2 * (j.val : ℤ)) : ℤ) : K) ≠ 0 := by
+        rw [Int.cast_ne_zero]
+        have : r.val ≠ j.val := fun h => hr (Fin.ext h)
+        omega
+      have hxr : x r = 0 := (mul_eq_zero.mp (hx r)).resolve_left hne
+      simp [hr, hxr]
+  · rintro ⟨c, rfl⟩ r
+    by_cases hr : r = j
+    · subst hr
+      simp
+    · simp [hr]
 
 private lemma sl2StdRep_irred [CharZero K] (m : ℕ)
     (W : Submodule K (Fin (m + 1) → K)) (hW : (sl2StdRep K m).IsSubrep W) :
@@ -494,27 +600,7 @@ private lemma sl2StdRep_irred [CharZero K] (m : ℕ)
         exact he0
       | succ j ih =>
         intro hj
-        have hF : (sl2StdRep K m).F (Pi.single (⟨j, by omega⟩ : Fin (m + 1)) (1 : K)) =
-            Pi.single (⟨j + 1, hj⟩ : Fin (m + 1)) (1 : K) := by
-          ext r
-          rw [sl2StdRep_F_apply]
-          by_cases hr : 0 < r.val
-          · simp only [hr, ↓reduceDIte, Pi.single_apply]
-            by_cases heq : r = ⟨j + 1, hj⟩
-            · subst heq
-              simp
-            · have hne : (⟨r.val - 1, by omega⟩ : Fin (m + 1)) ≠ ⟨j, by omega⟩ := fun h =>
-                heq (Fin.ext (by
-                  have hval := congrArg Fin.val h
-                  dsimp only at hval ⊢
-                  omega))
-              simp [heq, hne]
-          · have hne : r ≠ ⟨j + 1, hj⟩ := fun h => by
-              have hval := congrArg Fin.val h
-              dsimp only at hval
-              omega
-            simp [hr, hne]
-        rw [← hF]
+        rw [← sl2StdRep_F_single K m ⟨j, by omega⟩ hj]
         exact hW.map_F _ (ih (by omega))
     rw [eq_top_iff]
     intro x _
@@ -532,35 +618,11 @@ theorem sl2StdRep_irred_and_weights [CharZero K] (m : ℕ) :
       Module.finrank K ((sl2StdRep K m).weightSpace ((m : ℤ) - 2 * (j.val : ℤ))) = 1) ∧
     ∀ w : ℤ, (¬ ∃ j : Fin (m + 1), w = (m : ℤ) - 2 * (j.val : ℤ)) →
       (sl2StdRep K m).weightSpace w = ⊥ := by
-  refine ⟨sl2StdRep_irred K m, ?_, ?_⟩
-  · intro j
-    have heq : (sl2StdRep K m).weightSpace ((m : ℤ) - 2 * (j.val : ℤ)) =
-        K ∙ Pi.single j (1 : K) := by
-      ext x
-      rw [sl2StdRep_mem_weightSpace_iff, Submodule.mem_span_singleton]
-      constructor
-      · intro hx
-        refine ⟨x j, ?_⟩
-        ext r
-        by_cases hr : r = j
-        · subst hr
-          simp
-        · have hne : (((m : ℤ) - 2 * (r.val : ℤ) - ((m : ℤ) - 2 * (j.val : ℤ)) : ℤ) : K) ≠ 0 := by
-            rw [Int.cast_ne_zero]
-            have : r.val ≠ j.val := fun h => hr (Fin.ext h)
-            omega
-          have hxr : x r = 0 := (mul_eq_zero.mp (hx r)).resolve_left hne
-          simp [hr, hxr]
-      · rintro ⟨c, rfl⟩ r
-        by_cases hr : r = j
-        · subst hr
-          simp
-        · simp [hr]
-    rw [heq]
+  refine ⟨sl2StdRep_irred K m, fun j => ?_, fun w hnot => ?_⟩
+  · rw [sl2StdRep_weightSpace_eq_span K m j]
     exact finrank_span_singleton (fun (h : (Pi.single j (1 : K) : Fin (m + 1) → K) = 0) =>
       (one_ne_zero : (1 : K) ≠ 0) (by simpa using congrFun h j))
-  · intro w hnot
-    rw [eq_bot_iff]
+  · rw [eq_bot_iff]
     intro x hx
     rw [sl2StdRep_mem_weightSpace_iff] at hx
     rw [Submodule.mem_bot]
@@ -594,6 +656,17 @@ lemma Sl2Rep.E_mem_weightSpace (ρ : Sl2Rep K V) {k : ℤ} {v : V}
   push_cast
   rfl
 
+/-- The raising operator `E` restricted as a linear map `V_k →ₗ[K] V_{k + 2}`. -/
+@[expose] def Sl2Rep.weightShiftE (ρ : Sl2Rep K V) (k : ℤ) :
+    ρ.weightSpace k →ₗ[K] ρ.weightSpace (k + 2) where
+  toFun v := ⟨ρ.E v.val, ρ.E_mem_weightSpace v.property⟩
+  map_add' a b := Subtype.ext (map_add ρ.E a.val b.val)
+  map_smul' c a := Subtype.ext (map_smul ρ.E c a.val)
+
+/-- Underlying vector value of `ρ.weightShiftE k v`. -/
+@[simp] lemma Sl2Rep.weightShiftE_apply (ρ : Sl2Rep K V) (k : ℤ) (v : ρ.weightSpace k) :
+    (ρ.weightShiftE k v).val = ρ.E v.val := rfl
+
 /-- Pointwise form of `[H, F] = -2 F`. -/
 private lemma sl2_H_F_apply (ρ : Sl2Rep K V) (v : V) :
     ρ.H (ρ.F v) = ρ.F (ρ.H v) - (2 : K) • ρ.F v := by
@@ -612,29 +685,30 @@ private lemma sl2_E_F_apply (ρ : Sl2Rep K V) (v : V) :
   simp only [LinearMap.sub_apply, LinearMap.comp_apply] at h
   exact eq_add_of_sub_eq' h
 
-/-- Iterated raising raises the `H`-eigenvalue by `2 k`. -/
-lemma sl2_H_pow_E (ρ : Sl2Rep K V) {v : V} {μ : K} (hv : ρ.H v = μ • v) (k : ℕ) :
-    ρ.H ((ρ.E ^ k) v) = (μ + 2 * (k : K)) • (ρ.E ^ k) v := by
+private lemma pow_eigenvector_of_bracket {H T : Module.End K V} {δ : K}
+    (hcomm : ∀ u, H (T u) = T (H u) + δ • T u) {v : V} {μ : K} (hv : H v = μ • v) (k : ℕ) :
+    H ((T ^ k) v) = (μ + δ * (k : K)) • (T ^ k) v := by
   induction k with
   | zero => simp [hv]
   | succ k ih =>
-    rw [pow_succ', Module.End.mul_eq_comp, LinearMap.comp_apply, sl2_H_E_apply, ih, map_smul,
-      ← add_smul]
+    rw [pow_succ', Module.End.mul_eq_comp, LinearMap.comp_apply, hcomm, ih, map_smul, ← add_smul]
     congr 1
     push_cast
     ring
 
+/-- Iterated raising raises the `H`-eigenvalue by `2 k`. -/
+lemma sl2_H_pow_E (ρ : Sl2Rep K V) {v : V} {μ : K} (hv : ρ.H v = μ • v) (k : ℕ) :
+    ρ.H ((ρ.E ^ k) v) = (μ + 2 * (k : K)) • (ρ.E ^ k) v :=
+  pow_eigenvector_of_bracket (sl2_H_E_apply ρ) hv k
+
 /-- Iterated lowering lowers the `H`-eigenvalue by `2 k`. -/
 private lemma sl2_H_pow_F (ρ : Sl2Rep K V) {v : V} {μ : K} (hv : ρ.H v = μ • v) (k : ℕ) :
     ρ.H ((ρ.F ^ k) v) = (μ - 2 * (k : K)) • (ρ.F ^ k) v := by
-  induction k with
-  | zero => simp [hv]
-  | succ k ih =>
-    rw [pow_succ', Module.End.mul_eq_comp, LinearMap.comp_apply, sl2_H_F_apply, ih, map_smul,
-      ← sub_smul]
-    congr 1
-    push_cast
-    ring
+  have h := pow_eigenvector_of_bracket (δ := (-2 : K))
+    (fun u => by rw [sl2_H_F_apply, neg_smul, sub_eq_add_neg]) hv k
+  rw [h]
+  congr 1
+  ring
 
 private lemma sl2_E_pow_F_succ (ρ : Sl2Rep K V) {v : V} {μ : K}
     (hvH : ρ.H v = μ • v) (hvE : ρ.E v = 0) (k : ℕ) :
@@ -728,8 +802,7 @@ private lemma sl2_exists_int_eigenvector [CharZero K] [FiniteDimensional K V]
   let mapEnd : Module.End K V →+* Module.End Kbar (Fin d → Kbar) :=
     (Matrix.toLinAlgEquiv' (R := Kbar) (n := Fin d)).toRingHom.comp
       ((RingHom.mapMatrix (m := Fin d) ι).comp toMat.toRingHom)
-  have hmap_smul : ∀ (c : K) (f : Module.End K V), mapEnd (c • f) = ι c • mapEnd f := by
-    intro c f
+  have hmap_smul : ∀ (c : K) (f : Module.End K V), mapEnd (c • f) = ι c • mapEnd f := fun c f => by
     apply LinearMap.ext
     intro x
     ext i
@@ -752,84 +825,40 @@ private lemma sl2_exists_int_eigenvector [CharZero K] [FiniteDimensional K V]
         have h := congrArg mapEnd ρ.comm_E_F
         rw [map_sub] at h
         simpa only [← Module.End.mul_eq_comp, map_mul] using h }
-  have hd_pos : 0 < d := Module.finrank_pos
   have hnt_bar : Nontrivial (Fin d → Kbar) := by
-    have : Nonempty (Fin d) := ⟨⟨0, hd_pos⟩⟩
+    have : Nonempty (Fin d) := ⟨⟨0, Module.finrank_pos⟩⟩
     infer_instance
   obtain ⟨μ, hμ⟩ := Module.End.exists_eigenvalue ρbar.H
   obtain ⟨vbar, hvbar_mem, hvbar_ne⟩ := hμ.exists_hasEigenvector
-  have hvbar_eq : ρbar.H vbar = μ • vbar := Module.End.mem_eigenspace_iff.mp hvbar_mem
-  obtain ⟨w, rfl⟩ := sl2_exists_int_eigenvalue_over_algClosed ρbar hvbar_ne hvbar_eq
-  -- Show `det (toMat ρ.H - w · I) = 0` over `Kbar`, hence over `K`, yielding an eigenvector in `V`.
-  have htoMat_one : toMat LinearMap.id = 1 := map_one toMat
-  have hker_bar_nt : LinearMap.ker (ρbar.H - (w : Kbar) • LinearMap.id) ≠ ⊥ := by
-    intro hbot
-    have hm : vbar ∈ LinearMap.ker (ρbar.H - (w : Kbar) • LinearMap.id) := by
-      rw [LinearMap.mem_ker, LinearMap.sub_apply, LinearMap.smul_apply, LinearMap.id_apply,
-        hvbar_eq, sub_self]
-    rw [hbot, Submodule.mem_bot] at hm
-    exact hvbar_ne hm
-  have hdet0_bar : ((toMat ρ.H - (w : K) • 1).map ι).det = 0 := by
-    have hmap_sub : ρbar.H - (w : Kbar) • LinearMap.id =
-        Matrix.toLinAlgEquiv' ((toMat ρ.H - (w : K) • 1).map ι) := by
-      have h1 : mapEnd (ρ.H - (w : K) • LinearMap.id) = ρbar.H - (w : Kbar) • LinearMap.id := by
-        rw [map_sub, hmap_smul, map_intCast]
-        have hid : mapEnd LinearMap.id = LinearMap.id := map_one mapEnd
-        rw [hid]
-      rw [← h1]
-      have h2 : toMat (ρ.H - (w : K) • LinearMap.id) = toMat ρ.H - (w : K) • 1 := by
-        rw [map_sub, map_smul, htoMat_one]
-      change Matrix.toLinAlgEquiv' ((toMat (ρ.H - (w : K) • LinearMap.id)).map ι) = _
-      rw [h2]
-    rw [hmap_sub] at hker_bar_nt
-    by_contra hne_det
-    have hunit : IsUnit ((toMat ρ.H - (w : K) • 1).map ι).det := isUnit_iff_ne_zero.mpr hne_det
-    have hker_bot :
-        LinearMap.ker (Matrix.toLinAlgEquiv' ((toMat ρ.H - (w : K) • 1).map ι)) = ⊥ := by
-      rw [LinearMap.ker_eq_bot]
-      intro x y hxy
-      have hmul : ((toMat ρ.H - (w : K) • 1).map ι).mulVec x =
-          ((toMat ρ.H - (w : K) • 1).map ι).mulVec y := hxy
-      let M := ((toMat ρ.H - (w : K) • 1).map ι)
-      have hinv := congrArg M⁻¹.mulVec hmul
-      rw [Matrix.mulVec_mulVec, Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul _ hunit,
-        Matrix.one_mulVec, Matrix.one_mulVec] at hinv
-      exact hinv
-    exact hker_bar_nt hker_bot
-  have hdet0 : (toMat ρ.H - (w : K) • 1).det = 0 := by
-    have hmap_det : ι (toMat ρ.H - (w : K) • 1).det = ((toMat ρ.H - (w : K) • 1).map ι).det := by
-      rw [RingHom.map_det]
-      rfl
-    rw [hdet0_bar] at hmap_det
-    exact ι.injective (hmap_det.trans (map_zero ι).symm)
+  obtain ⟨w, rfl⟩ := sl2_exists_int_eigenvalue_over_algClosed ρbar hvbar_ne
+    (Module.End.mem_eigenspace_iff.mp hvbar_mem)
+  -- Descend `det (toMat ρ.H - w · I) = 0` from `Kbar` to `K` via `det_eq_zero_iff_ker_ne_bot`.
   let fH : Module.End K V := ρ.H - (w : K) • LinearMap.id
-  have hker_ne : LinearMap.ker fH ≠ ⊥ := by
-    intro hbot
-    have hinj : Function.Injective fH := LinearMap.ker_eq_bot.mp hbot
-    have hbij : Function.Bijective fH :=
-      ⟨hinj, LinearMap.surjective_of_injective hinj⟩
-    let e : V ≃ₗ[K] V := LinearEquiv.ofBijective fH hbij
-    have hmat_inv : (toMat ρ.H - (w : K) • 1) * toMat e.symm.toLinearMap = 1 := by
-      have h1 : toMat e.toLinearMap = toMat ρ.H - (w : K) • 1 := by
-        change toMat fH = _
-        simp only [fH, map_sub, map_smul, htoMat_one]
-      rw [← h1, ← map_mul]
-      have hcomp : e.toLinearMap * e.symm.toLinearMap = 1 := by
-        apply LinearMap.ext
-        intro x
-        change e (e.symm x) = x
-        exact e.apply_symm_apply x
-      rw [hcomp, map_one]
-    have hdet1 := congrArg Matrix.det hmat_inv
-    rw [Matrix.det_mul, hdet0, zero_mul, Matrix.det_one] at hdet1
-    exact zero_ne_one hdet1
-  obtain ⟨v, hv_mem, hv_ne⟩ : ∃ v : V, v ∈ LinearMap.ker fH ∧ v ≠ 0 := by
-    by_contra hnone
-    exact hker_ne (eq_bot_iff.mpr fun x hx => by
-      by_contra hx0
-      exact hnone ⟨x, hx, hx0⟩)
+  have hker_bar : LinearMap.ker (ρbar.H - (w : Kbar) • LinearMap.id) ≠ ⊥ := fun h =>
+    hvbar_ne (LinearMap.ker_eq_bot'.mp h vbar (by
+      rw [LinearMap.sub_apply, LinearMap.smul_apply, LinearMap.id_apply,
+        Module.End.mem_eigenspace_iff.mp hvbar_mem, sub_self]))
+  have hmap_fH : (ι.mapMatrix (LinearMap.toMatrix b b fH)).mulVecLin =
+      ρbar.H - (w : Kbar) • LinearMap.id := by
+    change mapEnd fH = _
+    rw [map_sub, hmap_smul, map_intCast,
+      show mapEnd LinearMap.id = LinearMap.id from map_one mapEnd]
+  have hdet_bar : (ι.mapMatrix (LinearMap.toMatrix b b fH)).det = 0 := by
+    rw [← Matrix.det_mulVecLin, hmap_fH]
+    exact LinearMap.det_eq_zero_iff_ker_ne_bot.mpr hker_bar
+  have hdet : fH.det = 0 := by
+    rw [← LinearMap.det_toMatrix b]
+    exact ι.injective (by
+      rw [RingHom.map_det, map_zero]
+      exact hdet_bar)
+  have hker : fH.ker ≠ ⊥ := LinearMap.det_eq_zero_iff_ker_ne_bot.mp hdet
+  have hex : ∃ v, v ≠ 0 ∧ fH v = 0 := by
+    by_contra hall
+    push Not at hall
+    exact hker (LinearMap.ker_eq_bot'.mpr fun v hv => by_contra fun hvne => hall v hvne hv)
+  obtain ⟨v, hv_ne, hv_mem⟩ := hex
   refine ⟨w, v, hv_ne, ?_⟩
-  rw [LinearMap.mem_ker, LinearMap.sub_apply, LinearMap.smul_apply, LinearMap.id_apply] at hv_mem
+  rw [LinearMap.sub_apply, LinearMap.smul_apply, LinearMap.id_apply] at hv_mem
   exact sub_eq_zero.mp hv_mem
 
 /-- Any nonzero highest-weight vector `v₀` (`ρ.H v₀ = μ • v₀`, `ρ.E v₀ = 0`) generates an
@@ -846,15 +875,12 @@ lemma sl2_subrep_of_highest_weight_vector [CharZero K] [FiniteDimensional K V]
       (∀ x, (φ ((sl2StdRep K m).H x)).val = ρ.H (φ x).val) := by
   obtain ⟨m, hm_ne, hm_zero, hμ_eq⟩ := sl2_highest_weight_ladder_length ρ hv₀_ne hv₀_H hv₀_E
   have hv₀_Hm : ρ.H v₀ = (m : K) • v₀ := hμ_eq ▸ hv₀_H
-  have hall_ne : ∀ j : Fin (m + 1), (ρ.F ^ j.val) v₀ ≠ 0 := by
-    intro j h0
-    have hpow : (ρ.F ^ m) v₀ = (ρ.F ^ (m - j.val)) ((ρ.F ^ j.val) v₀) := by
-      have hm_eq : m = (m - j.val) + j.val :=
-        (Nat.sub_add_cancel (Nat.le_of_lt_succ j.isLt)).symm
-      conv_lhs => rw [hm_eq, pow_add, Module.End.mul_eq_comp, LinearMap.comp_apply]
-    rw [h0, map_zero] at hpow
-    exact hm_ne hpow
-  -- The `F`-ladder vectors `(ρ.F ^ j) v₀` are linearly independent and intertwine `sl2StdRep K m`.
+  have hall_ne : ∀ j : Fin (m + 1), (ρ.F ^ j.val) v₀ ≠ 0 := fun j h0 => hm_ne (by
+    have hm_eq : m = (m - j.val) + j.val := (Nat.sub_add_cancel (Nat.le_of_lt_succ j.isLt)).symm
+    conv_lhs => rw [hm_eq, pow_add, Module.End.mul_eq_comp, LinearMap.comp_apply]
+    rw [h0, map_zero])
+  -- Build the ladder embedding via `Pi.basisFun.constr` and check equivariance on basis vectors.
+  let b := Pi.basisFun K (Fin (m + 1))
   let vecs : Fin (m + 1) → V := fun j => (ρ.F ^ j.val) v₀
   have hli : LinearIndependent K vecs :=
     linearIndependent_pow_of_eigenvector_step (by norm_num : (-2 : K) ≠ 0)
@@ -862,95 +888,64 @@ lemma sl2_subrep_of_highest_weight_vector [CharZero K] [FiniteDimensional K V]
         rw [sl2_H_pow_F ρ hv₀_Hm k]
         congr 1
         ring) hall_ne
-  let f : (Fin (m + 1) → K) →ₗ[K] V :=
-    { toFun := fun x => ∑ j : Fin (m + 1), x j • vecs j
-      map_add' := fun x y => by simp only [Pi.add_apply, add_smul, Finset.sum_add_distrib]
-      map_smul' := fun c x => by
-        simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.smul_sum, mul_smul] }
-  have hf_E : ∀ x, f ((sl2StdRep K m).E x) = ρ.E (f x) := by
-    intro x
-    simp only [f, LinearMap.coe_mk, AddHom.coe_mk, map_sum, map_smul, sl2StdRep_E_apply]
-    have hsplit : ∑ j : Fin (m + 1), x j • ρ.E (vecs j) =
-        ∑ j : Fin (m + 1),
-          (if h : j.val + 1 < m + 1 then
-            (((j.val + 1) * (m - j.val) : ℕ) : K) * x ⟨j.val + 1, h⟩ else 0) • vecs j := by
-      rw [Fin.sum_univ_succ, Fin.sum_univ_castSucc]
-      have h0 : ρ.E (vecs 0) = 0 := by simpa [vecs] using hv₀_E
-      rw [h0, smul_zero, zero_add]
-      have hlast : (if h : (Fin.last m).val + 1 < m + 1 then
-          ((((Fin.last m).val + 1) * (m - (Fin.last m).val) : ℕ) : K) *
-            x ⟨(Fin.last m).val + 1, h⟩ else 0) • vecs (Fin.last m) = 0 := by
-        simp
-      rw [hlast, add_zero]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      have hlt : j.castSucc.val + 1 < m + 1 := by simp
-      rw [dite_eq_left hlt]
-      have hidx : (⟨j.castSucc.val + 1, hlt⟩ : Fin (m + 1)) = j.succ := Fin.ext (by simp)
-      rw [hidx]
-      have hEj : ρ.E (vecs j.succ) = (((j.val + 1) * (m - j.val) : ℕ) : K) • vecs j.castSucc := by
-        change ρ.E ((ρ.F ^ (j.val + 1)) v₀) = _
-        rw [sl2_E_pow_F_succ ρ hv₀_Hm hv₀_E j.val]
+  let f : (Fin (m + 1) → K) →ₗ[K] V := b.constr K vecs
+  have hfb : ∀ j : Fin (m + 1), f (Pi.single j (1 : K)) = vecs j := fun j => by
+    have h := b.constr_basis K vecs j
+    simpa only [b, Pi.basisFun_apply] using h
+  have hf_E : ∀ x, f ((sl2StdRep K m).E x) = ρ.E (f x) :=
+    LinearMap.congr_fun (b.ext (f₁ := f.comp (sl2StdRep K m).E) (f₂ := ρ.E.comp f) fun j => by
+      simp only [LinearMap.comp_apply, b, Pi.basisFun_apply]
+      rw [hfb]
+      cases j using Fin.cases with
+      | zero => simpa [vecs, sl2StdRep_E_single_zero] using hv₀_E.symm
+      | succ j' =>
+        rw [sl2StdRep_E_single K m j'.succ (Nat.succ_pos j'.val), map_smul, hfb]
+        change (((j'.val + 1) * (m + 1 - (j'.val + 1)) : ℕ) : K) •
+          (ρ.F ^ (j'.val + 1 - 1)) v₀ = ρ.E ((ρ.F ^ (j'.val + 1)) v₀)
+        rw [Nat.add_sub_cancel, sl2_E_pow_F_succ ρ hv₀_Hm hv₀_E j'.val]
         congr 1
-        rw [Nat.cast_mul, Nat.cast_add, Nat.cast_one, Nat.cast_sub (by omega : j.val ≤ m)]
-      rw [hEj, smul_smul, mul_comm]
-      rfl
-    exact hsplit.symm
-  have hf_F : ∀ x, f ((sl2StdRep K m).F x) = ρ.F (f x) := by
-    intro x
-    simp only [f, LinearMap.coe_mk, AddHom.coe_mk, map_sum, map_smul, sl2StdRep_F_apply]
-    rw [Fin.sum_univ_succ, Fin.sum_univ_castSucc]
-    have h0 : (if h : 0 < (0 : Fin (m + 1)).val then
-        x ⟨(0 : Fin (m + 1)).val - 1, by omega⟩ else 0) • vecs 0 = 0 := by simp
-    have hlast : ρ.F (vecs (Fin.last m)) = 0 := by
-      change ρ.F ((ρ.F ^ m) v₀) = 0
-      rw [← LinearMap.comp_apply, ← Module.End.mul_eq_comp, ← pow_succ']
-      exact hm_zero
-    rw [h0, zero_add, hlast, smul_zero, add_zero]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    have hpos : 0 < j.succ.val := Nat.succ_pos j.val
-    rw [dite_eq_left hpos]
-    have hidx : (⟨j.succ.val - 1, by omega⟩ : Fin (m + 1)) = j.castSucc := Fin.ext (by simp)
-    rw [hidx]
-    congr 1
-    change (ρ.F ^ (j.val + 1)) v₀ = ρ.F ((ρ.F ^ j.val) v₀)
-    rw [pow_succ', Module.End.mul_eq_comp, LinearMap.comp_apply]
-  have hf_H : ∀ x, f ((sl2StdRep K m).H x) = ρ.H (f x) := by
-    intro x
-    simp only [f, LinearMap.coe_mk, AddHom.coe_mk, map_sum, map_smul, sl2StdRep_H_apply]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [sl2_H_pow_F ρ hv₀_Hm j.val, smul_smul, mul_comm]
-    congr 2
-    simp
+        rw [Nat.add_sub_add_right, Nat.cast_mul, Nat.cast_add, Nat.cast_one,
+          Nat.cast_sub (by omega : j'.val ≤ m)])
+  have hf_F : ∀ x, f ((sl2StdRep K m).F x) = ρ.F (f x) :=
+    LinearMap.congr_fun (b.ext (f₁ := f.comp (sl2StdRep K m).F) (f₂ := ρ.F.comp f) fun j => by
+      simp only [LinearMap.comp_apply, b, Pi.basisFun_apply]
+      rw [hfb]
+      by_cases hj : j.val + 1 < m + 1
+      · rw [sl2StdRep_F_single K m j hj, hfb]
+        change (ρ.F ^ (j.val + 1)) v₀ = ρ.F ((ρ.F ^ j.val) v₀)
+        rw [pow_succ', Module.End.mul_eq_comp, LinearMap.comp_apply]
+      · have hlast : j = Fin.last m := Fin.ext (by
+          dsimp [Fin.last]
+          omega)
+        subst hlast
+        rw [sl2StdRep_F_single_last, map_zero]
+        change 0 = ρ.F ((ρ.F ^ m) v₀)
+        rw [← LinearMap.comp_apply, ← Module.End.mul_eq_comp, ← pow_succ', hm_zero])
+  have hf_H : ∀ x, f ((sl2StdRep K m).H x) = ρ.H (f x) :=
+    LinearMap.congr_fun (b.ext (f₁ := f.comp (sl2StdRep K m).H) (f₂ := ρ.H.comp f) fun j => by
+      simp only [LinearMap.comp_apply, b, Pi.basisFun_apply]
+      rw [sl2StdRep_H_single, map_smul, hfb]
+      change (((m : ℤ) - 2 * (j.val : ℤ) : ℤ) : K) • (ρ.F ^ j.val) v₀ = ρ.H ((ρ.F ^ j.val) v₀)
+      rw [sl2_H_pow_F ρ hv₀_Hm j.val]
+      congr 1
+      simp)
   have hf_inj : Function.Injective f := by
     rw [injective_iff_map_eq_zero]
     intro x hx
     ext j
-    exact Fintype.linearIndependent_iff.mp hli x hx j
+    have hsum : ∑ i : Fin (m + 1), x i • vecs i = 0 := by
+      simpa [f, b, Module.Basis.constr_apply_fintype] using hx
+    exact Fintype.linearIndependent_iff.mp hli x hsum j
   let W := LinearMap.range f
   let φ : (Fin (m + 1) → K) ≃ₗ[K] W := LinearEquiv.ofInjective f hf_inj
-  have hv₀_mem : v₀ ∈ W := by
-    refine ⟨Pi.single 0 (1 : K), ?_⟩
-    simp only [f, LinearMap.coe_mk, AddHom.coe_mk]
-    rw [Finset.sum_eq_single 0]
-    · simp [vecs]
-    · intro j _ hj
-      simp [hj]
-    · intro h0
-      exact absurd (Finset.mem_univ 0) h0
-  refine ⟨m, W, φ, hμ_eq, hv₀_mem, ?_, ?_, ?_, ?_⟩
-  · refine ⟨?_, ?_, ?_⟩
-    · rintro _ ⟨x, rfl⟩
-      exact ⟨(sl2StdRep K m).E x, hf_E x⟩
-    · rintro _ ⟨x, rfl⟩
-      exact ⟨(sl2StdRep K m).F x, hf_F x⟩
-    · rintro _ ⟨x, rfl⟩
-      exact ⟨(sl2StdRep K m).H x, hf_H x⟩
-  · intro x
-    exact hf_E x
-  · intro x
-    exact hf_F x
-  · intro x
-    exact hf_H x
+  have hv₀_mem : v₀ ∈ W := ⟨Pi.single 0 (1 : K), by simpa [vecs] using hfb 0⟩
+  refine ⟨m, W, φ, hμ_eq, hv₀_mem, ⟨?_, ?_, ?_⟩, hf_E, hf_F, hf_H⟩
+  · rintro _ ⟨x, rfl⟩
+    exact ⟨(sl2StdRep K m).E x, hf_E x⟩
+  · rintro _ ⟨x, rfl⟩
+    exact ⟨(sl2StdRep K m).F x, hf_F x⟩
+  · rintro _ ⟨x, rfl⟩
+    exact ⟨(sl2StdRep K m).H x, hf_H x⟩
 
 /-- Every nontrivial finite-dimensional `sl_2(K)`-representation over `[CharZero K]` contains an
 irreducible cyclic highest-weight subrepresentation isomorphic to `sl2StdRep K m`. -/
@@ -1003,7 +998,7 @@ lemma sl2Casimir_comm_H (ρ : Sl2Rep K V) (v : V) :
   module
 
 /-- Any `sl_2`-equivariant linear map intertwines the Casimir operators. -/
-lemma sl2Casimir_intertwine {W : Type w} [AddCommGroup W] [Module K W]
+private lemma sl2Casimir_intertwine {W : Type w} [AddCommGroup W] [Module K W]
     {ρ₁ : Sl2Rep K V} {ρ₂ : Sl2Rep K W} (f : V →ₗ[K] W)
     (hE : ∀ x, f (ρ₁.E x) = ρ₂.E (f x))
     (hF : ∀ x, f (ρ₁.F x) = ρ₂.F (f x))
@@ -1013,7 +1008,7 @@ lemma sl2Casimir_intertwine {W : Type w} [AddCommGroup W] [Module K W]
     map_add, map_smul, hE, hF, hH]
 
 /-- The Casimir operator acts on `sl2StdRep K m` as the scalar `m(m + 2)`. -/
-lemma sl2Casimir_stdRep (K : Type u) [Field K] (m : ℕ) (x : Fin (m + 1) → K) :
+private lemma sl2Casimir_stdRep (K : Type u) [Field K] (m : ℕ) (x : Fin (m + 1) → K) :
     sl2Casimir (sl2StdRep K m) x = (((m * (m + 2) : ℕ) : K)) • x := by
   have hEF := sl2_E_F_apply (sl2StdRep K m) x
   have hC : sl2Casimir (sl2StdRep K m) x =
@@ -1030,6 +1025,20 @@ lemma sl2Casimir_stdRep (K : Type u) [Field K] (m : ℕ) (x : Fin (m + 1) → K)
   rw [hFE]
   push_cast
   ring
+
+/-- On any subrepresentation `W` isomorphic to `sl2StdRep K m`, the Casimir operator acts as the
+scalar `m(m + 2)`. -/
+lemma sl2Casimir_eq_smul_of_stdRep_equiv {W : Submodule K V} {ρ : Sl2Rep K V} {m : ℕ}
+    (φ : (Fin (m + 1) → K) ≃ₗ[K] W)
+    (hE : ∀ x, (φ ((sl2StdRep K m).E x)).val = ρ.E (φ x).val)
+    (hF : ∀ x, (φ ((sl2StdRep K m).F x)).val = ρ.F (φ x).val)
+    (hH : ∀ x, (φ ((sl2StdRep K m).H x)).val = ρ.H (φ x).val)
+    {w : V} (hw : w ∈ W) :
+    sl2Casimir ρ w = (((m * (m + 2) : ℕ) : K)) • w := by
+  obtain ⟨x, hx⟩ := φ.surjective ⟨w, hw⟩
+  have hxw : (W.subtype.comp φ.toLinearMap) x = w := congrArg Subtype.val hx
+  rw [← hxw, sl2Casimir_intertwine (W.subtype.comp φ.toLinearMap) hE hF hH x,
+    sl2Casimir_stdRep, map_smul]
 
 end LaddersAndCasimir
 

@@ -17,16 +17,17 @@ steps preserve this invariant, so malformed IDs cannot create spurious accepting
 The forward implication only requires that source-reachable views fit the selected radix.
 
 The overflow test (`Turing.MultiTapeNTM.ConfigurationGraph.overflow`) detects the represented
-views with a step leaving the radix. When no reachable vertex overflows, every source-reachable
-view fits the radix, so the graph is exact without any space bound on the source.
+views with a step leaving the radix. When the initial view fits the radix and no reachable vertex
+overflows, every source-reachable view fits the radix, so the graph is exact without any space
+bound on the source.
 
 ## Main results
 
 * `Turing.MultiTapeNTM.ConfigurationGraph.accepts_iff_reachable_bad`: exact native acceptance.
 * `Turing.MultiTapeNTM.ConfigurationGraph.overflow_vertexID`: overflow means a step leaving the
   radix.
-* `Turing.MultiTapeNTM.ConfigurationGraph.fits_of_not_overflow`: a graph without reachable
-  overflow represents every reachable view.
+* `Turing.MultiTapeNTM.ConfigurationGraph.fits_of_not_overflow`: when the initial view fits the
+  radix, a graph without reachable overflow represents every reachable view.
 * `Turing.MultiTapeNTM.ConfigurationGraph.not_overflow_of_fits`: conversely.
 -/
 

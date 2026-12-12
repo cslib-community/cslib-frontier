@@ -7,30 +7,30 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Composition
-public import CslibFrontier.Computability.QueryComplexity.OrBlocks
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Defs
+import CslibFrontier.Computability.QueryComplexity.OrBlocks
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Composition
 
 /-!
-# Superquadratic sensitivity separation: or
+# Superquadratic sensitivity separation: OR
 
-The OR `orBits` of finitely many bits and the disjunction `orCopies f` of `Fintype.card K` disjoint
-copies of a Boolean function `f`. Passing to `orCopies f` multiplies the sensitivity bound on
-rejected inputs and the block sensitivity at the all-false input by `Fintype.card K`, while the
-bound on accepted inputs is unchanged; this balances the zero and one sensitivities of the terminal
-predicate. The sensitivity bound uses the shared dependent-OR count
-`Cslib.BitString.sum_le_max_of_or`, which also serves the unequal-block native layout
-`Cslib.BitString.orBlocks`.
+The disjunction `orBits` of finitely many Boolean values and `orCopies f`, the disjunction of
+independent copies of a Boolean function `f`. When `f` rejects the all-false input, `orCopies f`
+multiplies block sensitivity at the all-false input by the number of copies while keeping
+sensitivity within `max (Fintype.card K * S₀) S₁`, where `S₀` and `S₁` bound the sensitivity of `f`
+on rejected and accepted inputs.
 
 ## Main definitions
 
-* `orBits`: disjunction of a finite family of bits.
-* `orCopies`: disjunction of independent copies of a Boolean function, `compose orBits f`.
+* `orBits`: disjunction of a finite family of Boolean values.
+* `orCopies`: disjunction of `Fintype.card K` independent copies of `f`.
 
 ## Main results
 
-* `sensitivity_orCopies_le`: if `f` has sensitivity at most `S₀` on rejected and at most `S₁` on
-  accepted inputs, then `orCopies f` has sensitivity at most `max (Fintype.card K * S₀) S₁`.
+* `orCopies_eq_true`, `orCopies_eq_false`: evaluation of `orCopies f`.
+* `sensitivity_orCopies_le`: sensitivity bound for `orCopies f` in terms of the two side
+  sensitivities of `f`.
 * `card_le_blockSensitivityAt_orBits_zero`: `orBits` has block sensitivity at least `Fintype.card K`
   at the all-false input.
 * `blockSensitivityAt_orCopies_zero`: the block sensitivity of `orCopies f` at the all-false input
@@ -44,13 +44,9 @@ predicate. The sensitivity bound uses the shared dependent-OR count
   [Schlesinger2026Sensitivity] at revision add0aca8ee0d71e68969f2cb45cf91554a50f787.
 -/
 
-@[expose] public section
+public section
 
-namespace Cslib.QueryComplexity.SensitivitySeparation
-
-noncomputable section
-
-namespace Internal
+namespace Cslib.QueryComplexity.SensitivitySeparation.Internal
 
 variable {I K : Type} [Fintype K]
 
@@ -69,16 +65,26 @@ def orBits (x : K → Bool) : Bool := decide (∃ k, x k = true)
 @[simp] theorem orBits_zero : orBits (fun _ : K => false) = false := by
   simp [orBits]
 
-open scoped Classical in
 /-- If some coordinate `j ≠ i` of `x` is true, then flipping coordinate `i` does not change
 `orBits x`. -/
-private theorem orBits_flip_of_witness (x : K → Bool) {i j : K}
+private theorem orBits_flip_of_witness [DecidableEq K] (x : K → Bool) {i j : K}
     (hji : j ≠ i) (hj : x j = true) : orBits (BitString.flipOn {i} x) = orBits x := by
   rw [(orBits_eq_true x).mpr ⟨j, hj⟩]
   exact (orBits_eq_true _).mpr ⟨j, by rw [BitString.flipOn_singleton_of_ne hji x, hj]⟩
 
 /-- Disjunction of independent copies of a Boolean function. -/
-def orCopies (f : (I → Bool) → Bool) : (K × I → Bool) → Bool := compose orBits f
+@[nospecialize, noinline] def orCopies (f : (I → Bool) → Bool) : (K × I → Bool) → Bool :=
+  compose orBits f
+
+/-- `orCopies f x` is true iff some copy of `f` accepts its slice of `x`. -/
+@[simp] theorem orCopies_eq_true (f : (I → Bool) → Bool) (x : K × I → Bool) :
+    orCopies f x = true ↔ ∃ k, f (fun i => x (k, i)) = true := by
+  simp [orCopies]
+
+/-- `orCopies f x` is false iff every copy of `f` rejects its slice of `x`. -/
+@[simp] theorem orCopies_eq_false (f : (I → Bool) → Bool) (x : K × I → Bool) :
+    orCopies f x = false ↔ ∀ k, f (fun i => x (k, i)) = false := by
+  simp [orCopies]
 
 /-- If `f` rejects the all-false input, then so does `orCopies f`. -/
 theorem orCopies_zero (f : (I → Bool) → Bool) (hf : f (fun _ => false) = false) :
@@ -118,12 +124,8 @@ the all-false input is at most the block sensitivity of `orCopies f` there. -/
 theorem blockSensitivityAt_orCopies_zero (f : (I → Bool) → Bool)
     (hf : f (fun _ => false) = false) :
     Fintype.card K * blockSensitivityAt f (fun _ => false) ≤
-      blockSensitivityAt (orCopies (K := K) f) (fun _ => false) :=
-  (Nat.mul_le_mul_right _ card_le_blockSensitivityAt_orBits_zero).trans
+      blockSensitivityAt (orCopies (K := K) f) (fun _ => false) := by
+  exact (Nat.mul_le_mul_right _ card_le_blockSensitivityAt_orBits_zero).trans
     (blockSensitivityAt_compose_zero_le orBits f hf)
 
-end Internal
-
-end
-
-end Cslib.QueryComplexity.SensitivitySeparation
+end Cslib.QueryComplexity.SensitivitySeparation.Internal

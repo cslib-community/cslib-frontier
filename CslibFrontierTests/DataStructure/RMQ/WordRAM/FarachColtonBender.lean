@@ -8,6 +8,8 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.DataStructure.RMQ.WordRAM.FarachColtonBender
+public import CslibFrontier.DataStructure.RMQ.WordRAM.LCA
+public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1Query
 
 /-!
 # Concrete End-to-End Tests for Farach-Colton–Bender `⟨O(n), O(1)⟩` RMQ and LCA on Word RAM
@@ -34,6 +36,7 @@ public section
 namespace CslibFrontierTests.DataStructure.RMQ.WordRAM.FarachColtonBender
 
 open Cslib.WordRAM
+open Cslib.DataStructure.RMQ
 open Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender
 
 /-! ### 1. Concrete `±1` RMQ Witness (`m = 16`, `blockSize = 2`, Multi-Block Sparse Table) -/

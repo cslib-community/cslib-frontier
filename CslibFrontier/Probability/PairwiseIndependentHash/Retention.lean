@@ -59,6 +59,9 @@ that one of the `n` outputs lands in a set of density `p`: Exercise 7.23 of
   `Cslib.Probability.IsPairwiseIndependentHash.three_quarters_mul_le_dens_filter_exists_apply_mem`:
   hence with probability at least `min (#S p) 1 / 2`, and at least `3 #S p / 4` when
   `2 #S p ≤ 1`. For a pairwise independence generator this is Goldreich's Exercise 7.23.
+* `Cslib.Probability.IsPairwiseIndependentHash.three_sixteenths_le_dens_filter_card_mem_eq_one`:
+  Valiant–Vazirani isolation for retention: a unique retained point occurs with probability at
+  least `3 / 16` when `|Y| ≤ 4 #S #B` and `2 #S #B ≤ |Y|`.
 
 ## References
 
@@ -276,5 +279,46 @@ theorem three_quarters_mul_le_dens_filter_exists_apply_mem (hh : IsPairwiseIndep
   have h2 := mul_le_mul_of_nonneg_left (by linarith : (#S : ℚ) * p ≤ 1 / 2) hsp
   have hsq : (#S : ℚ) * (#S - 1) * p ^ 2 = (#S * p) * (#S * p) - (#S * p) * p := by ring
   linarith [mul_nonneg hsp hp]
+
+/-- **Valiant–Vazirani isolation for retention**: if `|Y| ≤ 4 #S #B` and `2 #S #B ≤ |Y|`, then
+exactly one element of `S` is sent into `B` with probability at least `3 / 16`. -/
+theorem three_sixteenths_le_dens_filter_card_mem_eq_one [Nonempty Y]
+    (hh : IsPairwiseIndependentHash h) {S : Finset X} {B : Finset Y}
+    (h₁ : Fintype.card Y ≤ 4 * (#S * #B)) (h₂ : 2 * (#S * #B) ≤ Fintype.card Y) :
+    3 / 16 ≤ dens {i | #{x ∈ S | h i x ∈ B} = 1} := by
+  set p : ℚ := #B / Fintype.card Y with hp_def
+  have hpos : (0 : ℚ) < Fintype.card Y := Nat.cast_pos.2 Fintype.card_pos
+  have hμ₁ : (1 : ℚ) ≤ 4 * (#S * p) := by
+    rw [hp_def, ← mul_div_assoc, ← mul_div_assoc, le_div_iff₀ hpos, one_mul]
+    exact_mod_cast h₁
+  have hμ₂ : 2 * (#S * p) ≤ (1 : ℚ) := by
+    rw [hp_def, ← mul_div_assoc, ← mul_div_assoc, div_le_iff₀ hpos, one_mul]
+    exact_mod_cast h₂
+  rw [← NNRat.cast_le (K := ℚ)]
+  calc ((3 / 16 : ℚ≥0) : ℚ)
+      ≤ #S * p - #S * (#S - 1) * p ^ 2 := by
+        push_cast
+        have hprod : 0 ≤ (4 * (#S * p) - 1) * (1 - 2 * (#S * p)) :=
+          mul_nonneg (sub_nonneg.2 hμ₁) (sub_nonneg.2 hμ₂)
+        have hsq : (0 : ℚ) ≤ #S * p ^ 2 := by positivity
+        have hring : (#S : ℚ) * p - #S * (#S - 1) * p ^ 2 - 3 / 16 =
+            (2 * ((4 * (#S * p) - 1) * (1 - 2 * (#S * p))) + (4 * (#S * p) - 1) +
+              16 * (#S * p ^ 2)) / 16 := by ring
+        linarith
+    _ = 𝔼 i, ((#{x ∈ S | h i x ∈ B} : ℚ) -
+          #{x ∈ S | h i x ∈ B} * (#{x ∈ S | h i x ∈ B} - 1)) := by
+        rw [expect_sub_distrib, hh.expect_card_filter_apply_mem,
+          hh.expect_card_filter_apply_mem_mul_sub_one, hp_def]
+    _ ≤ 𝔼 i, (if #{x ∈ S | h i x ∈ B} = 1 then 1 else 0 : ℚ) := by
+        refine expect_le_expect fun i _ => ?_
+        rcases #{x ∈ S | h i x ∈ B} with _ | _ | k
+        · simp
+        · simp
+        · rw [ite_eq_right (by omega)]
+          have hnonneg : (0 : ℚ) ≤ (k : ℚ) * (k + 2) := by positivity
+          have hval : ((k + 2 : ℕ) : ℚ) - (k + 2 : ℕ) * ((k + 2 : ℕ) - 1) =
+              -((k : ℚ) * (k + 2)) := by push_cast; ring
+          linarith
+    _ = _ := Fintype.expect_boole _
 
 end Cslib.Probability.IsPairwiseIndependentHash
