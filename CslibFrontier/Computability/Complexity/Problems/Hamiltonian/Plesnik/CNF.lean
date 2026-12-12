@@ -15,14 +15,9 @@ import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Colum
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RoutingPolyTime
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
 import CslibFrontier.Foundations.Data.List.IdxOf
-import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Ring
 import CslibFrontier.Logics.Propositional.CNF.Compact
 
 /-!
@@ -123,9 +118,7 @@ private theorem indexedFormula_grouped (φ : CNF ℕ) (h : ∀ c ∈ φ, c.lengt
     (Layout.grouped (indexedFormula φ h)).map numericOccurrence = groupedOccurrences φ := by
   unfold Layout.grouped groupedOccurrences Layout.buckets
   rw [List.map_flatMap, List.flatMap_assoc]
-  have hrange : List.range φ.vars.length = (List.finRange φ.vars.length).map Fin.val := by
-    apply List.ext_getElem <;> simp
-  rw [hrange, List.flatMap_map]
+  rw [← List.map_coe_finRange_eq_range, List.flatMap_map]
   apply List.flatMap_congr
   intro v _
   simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
@@ -187,13 +180,11 @@ private def numericSerpent (φ : CNF ℕ) (j : ℕ) : List NumericOccurrence :=
 private def numericRelays (φ : CNF ℕ) : List (ℕ × NumericOccurrence) :=
   (List.range (numericLayers φ).length).flatMap fun j => (numericSerpent φ j).map (j, ·)
 
-private theorem range_map_finRange (n : ℕ) : List.range n = (List.finRange n).map Fin.val := by
-  apply List.ext_getElem <;> simp
-
 private theorem numericRelays_eq (φ : CNF ℕ) (h : ∀ c ∈ φ, c.length = 3) :
     numericRelays φ = (Layout.relayNames (indexedFormula φ h)).map
       (fun (j, o) => (j.val, numericOccurrence o)) := by
-  simp only [numericRelays, Layout.relayNames, numericLayers_agree φ h, range_map_finRange,
+  simp only [numericRelays, Layout.relayNames, numericLayers_agree φ h,
+    ← List.map_coe_finRange_eq_range,
      List.flatMap_map, List.map_flatMap]
   apply List.flatMap_congr
   intro j _
@@ -317,7 +308,7 @@ private theorem numericProgram_eq (φ : CNF ℕ) (h : ∀ c ∈ φ, c.length = 3
   rw [numericProgram, Layout.routedProgram]
   simp only [List.map_append, List.map_flatMap, List.append_assoc]
   refine congrArg₂ List.append ?_ ?_
-  · rw [numericLayers_agree φ h, range_map_finRange, List.flatMap_map]
+  · rw [numericLayers_agree φ h, ← List.map_coe_finRange_eq_range, List.flatMap_map]
     apply List.flatMap_congr
     intro j _
     exact numericSlab_eq φ h j
@@ -326,7 +317,7 @@ private theorem numericProgram_eq (φ : CNF ℕ) (h : ∀ c ∈ φ, c.length = 3
       apply List.map_congr_left
       intro o _
       simp only [Function.comp_apply, numericFan_eq φ h, SlotGraph.Patch.map]
-    · rw [List.range_succ, List.map_append, List.map_singleton, range_map_finRange,
+    · rw [List.range_succ, List.map_append, List.map_singleton, ← List.map_coe_finRange_eq_range,
         List.map_map, List.map_map]
       refine congrArg₂ List.append ?_ ?_
       · apply List.map_congr_left

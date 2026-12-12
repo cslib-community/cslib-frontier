@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PatchRows
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import Mathlib.Data.Fintype.Fin
-import Mathlib.Data.List.OfFn
 
 /-!
 # Numbered rows of the Plesník host cycle

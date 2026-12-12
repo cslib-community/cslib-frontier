@@ -75,12 +75,10 @@ private theorem emitGraph_destinationRows (g : SlotGraph (Fin k)) :
       simp only [destinationRows, List.getElem_zipIdx, List.getElem_map, Nat.zero_add]
       rw [List.getElem_finRange]
       rfl
-  have hrange : List.range k = (List.finRange k).map Fin.val := by
-    apply List.ext_getElem <;> simp
   unfold emitGraph listed
   rw [hzip]
   simp only [arcs, List.map_flatMap, List.flatMap_map, List.map_map, Function.comp_def,
-    destinationRows, List.length_map, List.length_finRange, hrange]
+    destinationRows, List.length_map, List.length_finRange, ← List.map_coe_finRange_eq_range]
 
 private theorem mem_listed_arc {g : SlotGraph (Fin k)} {u v : Fin k} :
     (u.val, v.val) ∈ (listed g).edges ↔ g.adj u v := by
