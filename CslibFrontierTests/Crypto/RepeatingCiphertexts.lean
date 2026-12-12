@@ -113,7 +113,7 @@ example {n : ℕ} (hn : 1 ≤ n) :
 /-! ### Exercise 5.12: Repeating Ciphertexts -/
 
 /-- Two-query `CIAdversary` (`α = List Bool`) querying `0^n` twice. -/
-def twoZeroQueries : CIAdversary :=
+@[expose] def twoZeroQueries : CIAdversary :=
   fun n _ => do
     let c₁ ← List.take (n + 1) <$> ProbOracleComp.query ((), List.replicate n false)
     let _ ← List.take (n + 1) <$> ProbOracleComp.query ((), List.replicate n false)
