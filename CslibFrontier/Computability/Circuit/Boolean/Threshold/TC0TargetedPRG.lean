@@ -31,7 +31,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.GreedyDesignSize
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 import CslibFrontier.Tactic.CircuitBound
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -195,95 +195,6 @@ private theorem exists_tc0_verifier_circuits_of_P_subset_TC0
       dsimp only [m] at hCext_w
       omega
 
-/-- Arithmetic bound collapsing `C₁ * 2 ^ (D₁ * s) * (L + 1) ^ D₁` into a single
-`C₁ * 2 ^ (K * (log₂ L + 1) ^ 8) + C₁` quasipolynomial envelope. -/
-private theorem two_pow_mul_len_pow_le_two_pow_log8 {s M L K_s e_M D₁ C₁ : ℕ}
-    (hs : s ≤ K_s * (Nat.log 2 M + 1) ^ 8)
-    (hlogM : Nat.log 2 M + 1 ≤ (e_M + 1) * (Nat.log 2 L + 1)) :
-    C₁ * 2 ^ (D₁ * s) * (L + 1) ^ D₁ ≤
-      C₁ * 2 ^ ((D₁ * K_s * (e_M + 1) ^ 8 + D₁) * (Nat.log 2 L + 1) ^ 8) + C₁ := by
-  have hs_le : s ≤ K_s * (e_M + 1) ^ 8 * (Nat.log 2 L + 1) ^ 8 := by
-    calc s ≤ K_s * (Nat.log 2 M + 1) ^ 8 := hs
-      _ ≤ K_s * ((e_M + 1) * (Nat.log 2 L + 1)) ^ 8 :=
-          Nat.mul_le_mul_left K_s (Nat.pow_le_pow_left hlogM 8)
-      _ = K_s * (e_M + 1) ^ 8 * (Nat.log 2 L + 1) ^ 8 := by
-          rw [mul_pow]
-          ring
-  have hlen_pow : (L + 1) ^ D₁ ≤ 2 ^ (D₁ * (Nat.log 2 L + 1)) :=
-    (Nat.pow_le_pow_left
-      (Nat.succ_le_of_lt (Nat.lt_pow_succ_log_self Nat.one_lt_two L)) D₁).trans_eq
-      (by rw [← pow_mul, mul_comm])
-  have hL1 : Nat.log 2 L + 1 ≤ (Nat.log 2 L + 1) ^ 8 := Nat.le_self_pow (by decide) _
-  have hexp : D₁ * s + D₁ * (Nat.log 2 L + 1) ≤
-      (D₁ * K_s * (e_M + 1) ^ 8 + D₁) * (Nat.log 2 L + 1) ^ 8 := by
-    have h1 := Nat.mul_le_mul_left D₁ hs_le
-    have h2 := Nat.mul_le_mul_left D₁ hL1
-    nlinarith
-  calc C₁ * 2 ^ (D₁ * s) * (L + 1) ^ D₁
-      ≤ C₁ * 2 ^ (D₁ * s) * 2 ^ (D₁ * (Nat.log 2 L + 1)) := Nat.mul_le_mul_left _ hlen_pow
-    _ = C₁ * 2 ^ (D₁ * s + D₁ * (Nat.log 2 L + 1)) := by rw [mul_assoc, ← pow_add]
-    _ ≤ C₁ * 2 ^ ((D₁ * K_s * (e_M + 1) ^ 8 + D₁) * (Nat.log 2 L + 1) ^ 8) :=
-        Nat.mul_le_mul_left C₁ (Nat.pow_le_pow_right two_pos hexp)
-    _ ≤ _ := Nat.le_add_right _ _
-
-private theorem pow_mul_log_pow8_le {K n : ℕ} (hn : 2 ^ K ≤ n) :
-    2 ^ (K * (Nat.log 2 n + 1) ^ 8) ≤ 2 ^ (Nat.log 2 n + 1) ^ 9 := by
-  have hlg : K ≤ Nat.log 2 n + 1 := by
-    have := (Nat.le_log_iff_pow_le Nat.one_lt_two (by
-      have := Nat.one_le_two_pow (n := K)
-      omega)).2 hn
-    omega
-  have hexp : K * (Nat.log 2 n + 1) ^ 8 ≤ (Nat.log 2 n + 1) ^ 9 := by
-    rw [show (Nat.log 2 n + 1) ^ 9 = (Nat.log 2 n + 1) * (Nat.log 2 n + 1) ^ 8 by rw [pow_succ']]
-    exact Nat.mul_le_mul_right _ hlg
-  exact Nat.pow_le_pow_right two_pos hexp
-
-/-- Shared win-win quasipolynomial derandomization core: if `P encBits ⊆ TC0` yields a
-`2 ^ (O(log^8 n))`-time deterministic bounded-error decider for every polynomial-time verifier
-`(p, V)` on every encoding `enc`, then either `P encBits ⊄ TC0`, or across every encoding `enc`,
-`PromiseBPP enc ⊆ PromiseQP enc`, `BPP enc ⊆ QP enc`, and `MA enc ⊆ NQuasiP enc`. -/
-private theorem winWin_P_not_subset_TC0_or_quasipoly_derand_of_seedDecider
-    (hdec : ∀ (_hP : ∀ A : Language Bool, (A : Set (List Bool)) ∈ P encBits → A ∈ TC0)
-      {α : Type} (enc : α ↪ List Bool) (p : Polynomial ℕ) {V : α × List Bool → Bool},
-      ComputableInPolyTime V (encProd enc encBits) encBool →
-      ∃ (f : α → Bool) (C K : ℕ),
-        ComputableInO f enc encBool
-          (fun x => C * 2 ^ (K * (Nat.log 2 (enc x).length + 1) ^ 8) + C)
-          (fun x => C * 2 ^ (K * (Nat.log 2 (enc x).length + 1) ^ 8) + C) ∧
-        ∀ x ans, BoundedErrorAt enc p V x ans → f x = ans) :
-    (¬ ∀ A : Language Bool, (A : Set (List Bool)) ∈ P encBits → A ∈ TC0) ∨
-    (∀ {α : Type} (enc : α ↪ List Bool),
-      PromiseBPP enc ⊆ PromiseQP enc ∧ BPP enc ⊆ QP enc ∧ MA enc ⊆ NQuasiP enc) := by
-  by_cases hP : ∀ A : Language Bool, (A : Set (List Bool)) ∈ P encBits → A ∈ TC0
-  · right
-    have hPBPP : ∀ {β : Type} (enc : β ↪ List Bool), PromiseBPP enc ⊆ PromiseQP enc := by
-      intro β enc
-      rintro Q ⟨p, V, hV, hQ⟩
-      obtain ⟨f, C, K, hfO, hf_spec⟩ := hdec hP enc p hV
-      have hev : ∀ᶠ n : ℕ in atTop,
-          C * 2 ^ (K * (Nat.log 2 n + 1) ^ 8) + C ≤
-            (C + 1) * 2 ^ (Nat.log 2 n + 1) ^ 9 + (C + 1) := by
-        filter_upwards [eventually_ge_atTop (2 ^ K)] with n hn
-        have hmul := Nat.mul_le_mul_left C (pow_mul_log_pow8_le hn)
-        have h1 : 1 ≤ 2 ^ (Nat.log 2 n + 1) ^ 9 := Nat.one_le_two_pow
-        rw [add_mul, one_mul]
-        omega
-      have hD_mem : {x : β | f x = true} ∈ DTIME enc (fun n => 2 ^ (Nat.log 2 n + 1) ^ 9) := by
-        have h1 : {x : β | f x = true} ∈
-            DTIME enc (fun n => C * 2 ^ (K * (Nat.log 2 n + 1) ^ 8) + C) :=
-          setOf_mem_DTIME_of_computableInO hfO fun _ => le_rfl
-        exact DTIME_mono_of_le_mul_add (C := C + 1) (fun _ => le_rfl)
-          (DTIME_mono_of_eventually_le hev h1)
-      refine mem_PromiseQP_iff.2 ⟨9, {x : β | f x = true}, hD_mem, fun x hx => ?_, ?_⟩
-      · exact hf_spec x true ((hQ x).1 hx)
-      · exact Set.disjoint_left.2 fun x hfx hno =>
-          Bool.false_ne_true ((hf_spec x false ((hQ x).2 hno)).symm.trans hfx)
-    intro α enc
-    exact ⟨hPBPP enc,
-      fun _ hA => ofSet_mem_PromiseQP.1 (hPBPP enc (ofSet_mem_PromiseBPP.2 hA)),
-      MA_subset_NQuasiP_of_PromiseBPP_subset_PromiseQP (hPBPP (encProd enc encBits))⟩
-  · exact Or.inl hP
-
 /-! ### Parameter bounds for the multilinear-XOR Nisan–Wigderson `TC⁰`-PRG -/
 
 private theorem mul_log_twelve_le (M : ℕ) :
@@ -353,8 +264,7 @@ private theorem fp_design_params_ok (C_ell M : ℕ) :
     let ℓ₀ := C_ell * a_ov
     let nXor := multilinearXorInputLen ℓ₀ M
     let ℓ_seed := 10 * nXor ^ 2 / a_ov + 1
-    ℓ₀ ≤ ℓ_seed ∧ a_ov < nXor ∧ 10 * nXor ^ 2 < ℓ_seed * a_ov ∧
-      M ≤ (greedyMasks ℓ_seed nXor a_ov).length := by
+    ℓ₀ ≤ ℓ_seed ∧ M ≤ (greedyMasks ℓ_seed nXor a_ov).length := by
   intro a_ov ℓ₀ nXor ℓ_seed
   have ha1 : 1 ≤ a_ov := Nat.succ_pos _
   have hw2 : 2 ≤ (multilinearXorParams ℓ₀ M).w := (multilinearXorParams_w_bounds ℓ₀ M).1
@@ -399,7 +309,7 @@ private theorem fp_design_params_ok (C_ell M : ℕ) :
     exact (Nat.lt_of_mul_lt_mul_right (hprod.trans_lt h10)).le
   have h2M : M ≤ 2 ^ (a_ov + 1) :=
     (Nat.lt_pow_succ_log_self Nat.one_lt_two M).le.trans (Nat.pow_le_pow_right two_pos (by omega))
-  exact ⟨hℓ_le, hlt, h10, h2M.trans (two_pow_succ_le_length_greedyMasks hlt h10)⟩
+  exact ⟨hℓ_le, h2M.trans (two_pow_succ_le_length_greedyMasks hlt h10)⟩
 
 /-! ### Padded polynomial-time generator evaluator -/
 
@@ -708,7 +618,7 @@ private theorem fpNW_greedy_fools {F : List Bool → List Bool} {C_ell M : ℕ} 
     let nXor := multilinearXorInputLen ℓ₀ M
     let a_ov := Nat.log 2 M + 1
     let ℓ_seed := 10 * nXor ^ 2 / a_ov + 1
-    let D := NisanWigderson.Design.greedy ℓ_seed nXor a_ov M (fp_design_params_ok C_ell M).2.2.2
+    let D := NisanWigderson.Design.greedy ℓ_seed nXor a_ov M (fp_design_params_ok C_ell M).2
     ∀ (d₀ W : ℕ) (y : List Bool) (hy : y.length = 2 ^ ℓ₀),
       (∀ C : Circuit Threshold.signature (Nat.log 2 y.length) 1,
         C.depth ≤ d₀ + 18 →
@@ -742,8 +652,7 @@ private theorem fpNW_greedy_fools {F : List Bool → List Bool} {C_ell M : ℕ} 
     rw [harg]
   have hC'_d : C'.depth ≤ d₀ + 18 := by circuit_bound [C']
   have hC'_w : C'.totalFanIn = C.totalFanIn := by
-    dsimp only [C', Circuit.totalFanIn]
-    rw [Circuit.cost_program_comp, Circuit.cost_program_wiring, zero_add]
+    simp only [C', Circuit.totalFanIn_comp, Circuit.totalFanIn_wiring, zero_add]
   have hlb := hhard C' hC'_d hC'_comp
   rw [hC'_w] at hlb
   have hlt := hlb.trans_le hC_w
@@ -754,7 +663,7 @@ private theorem fpNWRow_eq_generator {F : List Bool → List Bool} {C_ell M : �
     let nXor := multilinearXorInputLen ℓ₀ M
     let a_ov := Nat.log 2 M + 1
     let ℓ_seed := 10 * nXor ^ 2 / a_ov + 1
-    let D := NisanWigderson.Design.greedy ℓ_seed nXor a_ov M (fp_design_params_ok C_ell M).2.2.2
+    let D := NisanWigderson.Design.greedy ℓ_seed nXor a_ov M (fp_design_params_ok C_ell M).2
     ∀ (x : List Bool) (hx : x.length + 1 ≤ 2 ^ ℓ₀) (z : List Bool), z.length = ℓ_seed →
       let y := padSentinel x (2 ^ ℓ₀)
       fpNWRow F C_ell ⟨x, M, 2 ^ ℓ_seed⟩ z =
@@ -765,7 +674,7 @@ private theorem fpNWRow_eq_generator {F : List Bool → List Bool} {C_ell M : �
   intro ℓ₀ nXor a_ov ℓ_seed D x hx z hz_len
   set y := padSentinel x (2 ^ ℓ₀)
   have hℓ_le := (fp_design_params_ok C_ell M).1
-  have hmasks := (fp_design_params_ok C_ell M).2.2.2
+  have hmasks := (fp_design_params_ok C_ell M).2
   have hlog_y : Nat.log 2 y.length = ℓ₀ := by rw [length_padSentinel hx, Nat.log_pow Nat.one_lt_two]
   let gL : List Bool → Bool := fun u => (F y).getD (BitString.lsbValue u) false
   let L_y : Language Bool := {u | gL u = true}
@@ -804,7 +713,7 @@ private theorem fpNWOutRaw_eq_map_generator {F : List Bool → List Bool} {C_ell
     let nXor := multilinearXorInputLen ℓ₀ M
     let a_ov := Nat.log 2 M + 1
     let ℓ_seed := 10 * nXor ^ 2 / a_ov + 1
-    let D := NisanWigderson.Design.greedy ℓ_seed nXor a_ov M (fp_design_params_ok C_ell M).2.2.2
+    let D := NisanWigderson.Design.greedy ℓ_seed nXor a_ov M (fp_design_params_ok C_ell M).2
     ∀ (x : List Bool) (hx : x.length + 1 ≤ 2 ^ ℓ₀),
       let y := padSentinel x (2 ^ ℓ₀)
       fpNWOutRaw F C_ell x M (2 ^ ℓ_seed) = (BitString.enumList ℓ_seed).map fun z =>
@@ -929,7 +838,6 @@ theorem exists_quasipolyTargetedTC0PRG_of_instanceWise_tc0_hard
   let G_out : List Bool × ℕ → List (List Bool) := fun p =>
     fpNWOutRaw F C_ell p.1 p.2 (2 ^ ν p)
   have _ := computableInPolyTime_fpSeedNu C_ell
-  have _ := computableInPolyTime_fpNWOutRaw hF C_ell
   have hν_pt : ComputableInPolyTime ν (encProd encBits encUnary) encUnary := by
     polytime [ν]
   have hraw_pt : ComputableInPolyTime
@@ -945,7 +853,7 @@ theorem exists_quasipolyTargetedTC0PRG_of_instanceWise_tc0_hard
   refine ⟨G_out, C₁ * 4 ^ D₁ + C₁, c, fun M => ?_,
     hO_raw.mono_le (fpNW_quasipoly_bound C_ell C₁ D₁) (fpNW_quasipoly_bound C_ell C₁ D₁)⟩
   refine ⟨fp_seed_le_bound C_ell M,
-    NisanWigderson.Design.greedy _ _ _ M (fp_design_params_ok C_ell M).2.2.2,
+    NisanWigderson.Design.greedy _ _ _ M (fp_design_params_ok C_ell M).2,
     fpNW_greedy_fools, fpNWOutRaw_eq_map_generator⟩
 
 /-! ### Win-win quasipolynomial derandomization from `FP` `TC⁰` wire hardness -/
@@ -995,7 +903,7 @@ private theorem fpNW_wire_lb
           (2 : ℝ) ^ (ε * n) ≤ (C.totalFanIn : ℝ))
     (d_U : ℕ) :
     let F' : List Bool → List Bool := fun w => F (List.replicate w.length false)
-    ∃ C_ell M₀ : ℕ, 1 ≤ C_ell ∧ 1 ≤ M₀ ∧
+    ∃ C_ell M₀ : ℕ,
       ∀ (M : ℕ) (y : List Bool), M₀ ≤ M →
         y.length = 2 ^ (C_ell * (Nat.log 2 M + 1)) →
         ∀ C : Circuit Threshold.signature (Nat.log 2 y.length) 1,
@@ -1016,7 +924,7 @@ private theorem fpNW_wire_lb
   obtain ⟨L₀, hL₀⟩ := eventually_atTop.1
     (Nat.eventually_mul_add_one_pow_le_pow (K_w * 3 ^ 7 + 1) 7 (b := 8) (by decide))
   let M₀ : ℕ := max 4 (2 ^ max L₀ n₀)
-  refine ⟨C_ell, M₀, hCell1, by omega, fun M y hMM₀ hy C hCd hCc => ?_⟩
+  refine ⟨C_ell, M₀, fun M y hMM₀ hy C hCd hCc => ?_⟩
   set L := Nat.log 2 M + 1
   set n := C_ell * L
   have hM4 : 4 ≤ M := (le_max_left _ _).trans hMM₀
@@ -1080,17 +988,17 @@ private theorem exists_quasipoly_seedDecider_of_FP_tc0_hard
     (hP : ∀ A : Language Bool, (A : Set (List Bool)) ∈ P encBits → A ∈ TC0)
     {α : Type} (enc : α ↪ List Bool) (p : Polynomial ℕ) {V : α × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
-    ∃ (f : α → Bool) (C K : ℕ),
-      ComputableInO f enc encBool
-        (fun x => C * 2 ^ (K * (Nat.log 2 (enc x).length + 1) ^ 8) + C)
-        (fun x => C * 2 ^ (K * (Nat.log 2 (enc x).length + 1) ^ 8) + C) ∧
+    ∃ (f : α → Bool) (T : ℕ → ℕ),
+      QuasipolynomiallyBounded T ∧
+      ComputableInO f enc encBool (fun x => T (enc x).length) (fun x => T (enc x).length) ∧
       ∀ x ans, BoundedErrorAt enc p V x ans → f x = ans := by
   let F' : List Bool → List Bool := fun w => F (List.replicate w.length false)
   have hF' : ComputableInPolyTime F' encBits encBits := hF.comp (by polytime)
   obtain ⟨d_U, c_U, a_U, hCirc⟩ := exists_tc0_verifier_circuits_of_P_subset_TC0 hP enc p hV
-  obtain ⟨C_ell, M₀, _, _, hhard_W⟩ := fpNW_wire_lb hhard d_U
-  let M_fn : α → ℕ := fun x => c_U * ((enc x).length + 1) ^ a_U + M₀
-  have hM_pt : ComputableInPolyTime M_fn enc encUnary := by polytime [M_fn]
+  obtain ⟨C_ell, M₀, hhard_W⟩ := fpNW_wire_lb hhard d_U
+  let M_pol : ℕ → ℕ := fun N => c_U * (N + 1) ^ a_U + M₀
+  let M_fn : α → ℕ := fun x => M_pol (enc x).length
+  have hM_pt : ComputableInPolyTime M_fn enc encUnary := by polytime [M_fn, M_pol]
   let ν : α → ℕ := fun x => fpSeedNu C_ell (M_fn x)
   have hν_pt : ComputableInPolyTime ν enc encUnary :=
     (computableInPolyTime_fpSeedNu C_ell).comp hM_pt
@@ -1110,17 +1018,19 @@ private theorem exists_quasipoly_seedDecider_of_FP_tc0_hard
     exact ComputableInPolyTime.bitsTakeWithInput hrow (by polytime)
   obtain ⟨C₁, D₁, hO_raw⟩ :=
     exists_computableInO_seedDecider gen' hV hgen (fun _ _ _ => rfl) hν_pt
-  have hM_poly : PolynomiallyBounded fun N => c_U * (N + 1) ^ a_U + M₀ := by fun_prop
-  obtain ⟨e_M, he_M⟩ := hM_poly.exists_clog_le_mul_log
-  let K_tot : ℕ := D₁ * (2 ^ 28 * (C_ell + 2) ^ 6) * (e_M + 1) ^ 8 + D₁
-  have htime_bd (x : α) :
-      C₁ * 2 ^ (D₁ * ν x) * ((enc x).length + 1) ^ D₁ ≤
-        C₁ * 2 ^ (K_tot * (Nat.log 2 (enc x).length + 1) ^ 8) + C₁ := by
-    have hlogM : Nat.log 2 (M_fn x) + 1 ≤ (e_M + 1) * (Nat.log 2 (enc x).length + 1) := by
-      have h1 := (Nat.log_le_clog 2 (M_fn x)).trans (he_M (enc x).length)
-      nlinarith [Nat.succ_pos (Nat.log 2 (enc x).length)]
-    exact two_pow_mul_len_pow_le_two_pow_log8 (fp_seed_le_bound C_ell (M_fn x)) hlogM
-  refine ⟨seedDecider V gen ν, C₁, K_tot, hO_raw.mono_le htime_bd htime_bd, fun x ans hans => ?_⟩
+  let T : ℕ → ℕ := fun N => C₁ * 2 ^ (D₁ * fpSeedNu C_ell (M_pol N)) * (N + 1) ^ D₁
+  have hT_qp : QuasipolynomiallyBounded T := by
+    have hM_qp : QuasipolynomiallyBounded M_pol := .of_polynomiallyBounded (by fun_prop)
+    have hpow_qp : QuasipolynomiallyBounded fun m =>
+        2 ^ (D₁ * (2 ^ 28 * (C_ell + 2) ^ 6) * (Nat.log 2 m + 1) ^ 8) :=
+      .of_le_two_pow_log_succ fun _ => le_rfl
+    have h2ν : QuasipolynomiallyBounded fun N => 2 ^ (D₁ * fpSeedNu C_ell (M_pol N)) :=
+      (hpow_qp.comp hM_qp).of_le fun N =>
+        Nat.pow_le_pow_right two_pos <|
+          (Nat.mul_le_mul_left D₁ (fp_seed_le_bound C_ell (M_pol N))).trans_eq
+            (mul_assoc ..).symm
+    exact ((QuasipolynomiallyBounded.const C₁).mul h2ν).mul (.of_polynomiallyBounded (by fun_prop))
+  refine ⟨seedDecider V gen ν, T, hT_qp, hO_raw, fun x ans hans => ?_⟩
   set M := M_fn x
   set m := p.eval (enc x).length
   obtain ⟨hm_le, hTx⟩ := hCirc x
@@ -1134,7 +1044,7 @@ private theorem exists_quasipoly_seedDecider_of_FP_tc0_hard
   rw [Generator.advantage_pure_eq] at hadv
   let D := NisanWigderson.Design.greedy (ν x)
     (multilinearXorInputLen (C_ell * (Nat.log 2 M + 1)) M) (Nat.log 2 M + 1) M
-    (fp_design_params_ok C_ell M).2.2.2
+    (fp_design_params_ok C_ell M).2
   let f_enc := multilinearXorFun (fun i =>
     ttSlice F' (padSentinel [] (2 ^ (C_ell * (Nat.log 2 M + 1)))) fun j =>
       i (Fin.cast (by rw [length_padSentinel hx1_2ℓ, Nat.log_pow Nat.one_lt_two]) j)) M
@@ -1175,8 +1085,8 @@ cf. [ChenTell2019]), then black-box NW reconstruction yields either `P encBits �
 every encoding `enc`, `PromiseBPP enc ⊆ PromiseQP enc`, `BPP enc ⊆ QP enc`, and
 `MA enc ⊆ NQuasiP enc`.
 
-**Regime note:** instances with `ε(d) ≥ 1` are vacuous since every `n`-bit Boolean function has a
-depth-3 threshold circuit with `O(n * 2 ^ n)` wires; the non-vacuous regime is `0 < ε(d) < 1`. -/
+**Regime note:** instances with `ε(d) > 1` are vacuous since every `n`-bit Boolean function has a
+depth-3 threshold circuit with `O(n * 2 ^ n)` wires; the non-vacuous regime is `0 < ε(d) ≤ 1`. -/
 theorem winWin_P_not_subset_TC0_or_quasipoly_derand_of_FP_tc0_hard
     {F : List Bool → List Bool} (hF : ComputableInPolyTime F encBits encBits)
     (hhard : ∀ d : ℕ, ∃ ε : ℝ, 0 < ε ∧
@@ -1187,9 +1097,29 @@ theorem winWin_P_not_subset_TC0_or_quasipoly_derand_of_FP_tc0_hard
           (2 : ℝ) ^ (ε * n) ≤ (C.totalFanIn : ℝ)) :
     (¬ ∀ A : Language Bool, (A : Set (List Bool)) ∈ P encBits → A ∈ TC0) ∨
     (∀ {α : Type} (enc : α ↪ List Bool),
-      PromiseBPP enc ⊆ PromiseQP enc ∧ BPP enc ⊆ QP enc ∧ MA enc ⊆ NQuasiP enc) :=
-  winWin_P_not_subset_TC0_or_quasipoly_derand_of_seedDecider
-    (exists_quasipoly_seedDecider_of_FP_tc0_hard hF hhard)
+      PromiseBPP enc ⊆ PromiseQP enc ∧ BPP enc ⊆ QP enc ∧ MA enc ⊆ NQuasiP enc) := by
+  by_cases hP : ∀ A : Language Bool, (A : Set (List Bool)) ∈ P encBits → A ∈ TC0
+  · right
+    have hPBPP : ∀ {β : Type} (enc : β ↪ List Bool), PromiseBPP enc ⊆ PromiseQP enc := by
+      intro β enc
+      rintro Q ⟨p, V, hV, hQ⟩
+      obtain ⟨f, T, hT_qp, hfO, hf_spec⟩ :=
+        exists_quasipoly_seedDecider_of_FP_tc0_hard hF hhard hP enc p hV
+      obtain ⟨k, hev⟩ := hT_qp.eventually_le_two_pow_log_pow
+      have hev' : ∀ᶠ n : ℕ in atTop, T n ≤ 2 ^ (Nat.log 2 n + 1) ^ k := by
+        filter_upwards [hev] with n hn
+        exact hn.trans (Nat.pow_le_pow_right two_pos (Nat.pow_le_pow_left (log_add_two_le n) k))
+      have hD_mem : {x : β | f x = true} ∈ DTIME enc (fun n => 2 ^ (Nat.log 2 n + 1) ^ k) :=
+        DTIME_mono_of_eventually_le hev' (setOf_mem_DTIME_of_computableInO hfO fun _ => le_rfl)
+      refine mem_PromiseQP_iff.2 ⟨k, {x : β | f x = true}, hD_mem, fun x hx => ?_, ?_⟩
+      · exact hf_spec x true ((hQ x).1 hx)
+      · exact Set.disjoint_left.2 fun x hfx hno =>
+          Bool.false_ne_true ((hf_spec x false ((hQ x).2 hno)).symm.trans hfx)
+    intro α enc
+    exact ⟨hPBPP enc,
+      fun _ hA => ofSet_mem_PromiseQP.1 (hPBPP enc (ofSet_mem_PromiseBPP.2 hA)),
+      MA_subset_NQuasiP_of_PromiseBPP_subset_PromiseQP (hPBPP (encProd enc encBits))⟩
+  · exact Or.inl hP
 
 -- Boundary and non-vacuous parameter-regime witnesses:
 -- (1) `padSentinel` at `x.length + 1 ≤ len` and `len < x.length + 1`;
