@@ -10,7 +10,8 @@ import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Forward
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputProc
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoreStack
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTallyStack
-import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TaskOutputDigits
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputDigits
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TaskOutputDigits
 import all CslibFrontier.Computability.StreamArithmetic.NumProc
 import all CslibFrontier.Computability.StreamArithmetic.ScoreTerminalTour
 import all CslibFrontier.Computability.StreamArithmetic.ScoreWordTour
@@ -93,8 +94,24 @@ example :
       RowOutputStack.scoreRequest 95 (.inr 17) (some score)
     let ordinary : RowOutputStack.Request expr 3 := RowOutputStack.scoreRequest 95 (.inr 17)
     RowOutputStack.step initial selected = ⟨⟨cap, some score, 95, 0⟩, 17⟩ ∧
-      RowOutputStack.step initial ordinary = ⟨ScheduleContext.root expr cap 95, 17⟩ := by
-  exact ⟨RowOutputStack.step_entry _ _ (by rfl), RowOutputStack.step_entry _ _ (by rfl)⟩
+      RowOutputStack.step initial ordinary = ⟨ScheduleContext.root expr cap 95, 17⟩ ∧
+      score.val.clock 95 0 + score.val.depth * gapBound expr ≤ cap ∧
+      score.val.leaf? = none := by
+  intro task expr score cap initial selected ordinary
+  have selectedNode : score.val = .main (unitRowExpr 8 .score) :=
+    task.unitScoreNode_val 8 4 2 3 2 rfl
+  refine ⟨RowOutputStack.step_entry _ _ (by rfl),
+    RowOutputStack.step_entry _ _ (by rfl), ?_, ?_⟩
+  · rw [selectedNode]
+    change 95 + (unitRowExpr 8 .score).height * gapBound expr ≤ 95 + expr.height * gapBound expr
+    have depth : (unitRowExpr 8 .score).height ≤ expr.height := by
+      change (unitRowExpr 8 .score).height ≤ (task.outputExpr 8 4 2 3).height
+      rw [RowTaskData.outputExpr]
+      change _ ≤ max 0 (unitRowExpr 8 .score).height + 1
+      exact (Nat.le_max_right _ _).trans (Nat.le_succ _)
+    exact Nat.add_le_add_left (Nat.mul_le_mul_right _ depth) _
+  · rw [selectedNode, unitRowExpr]
+    rfl
 
 open Cslib.StreamArithmetic Turing.MultiTapeTM RowOutputStack in
 -- A pending inverse read at relative offset four selects digit 95. Direct entry with
