@@ -46,9 +46,10 @@ their stored cells (`Turing.MultiTapeTM.encBiTape`), and the head positions in b
 ## Main definitions
 
 * `Turing.MultiTapePTM.encLocalCfg`: the encoding of finite storage.
-* `Turing.MultiTapePTM.IntervalData`, `Turing.MultiTapePTM.encIntervalData`,
-  `Turing.MultiTapePTM.encControlData`, `Turing.MultiTapePTM.IntervalData.count`: the arguments of
-  an interval count, their encoding, and their count.
+* `Turing.MultiTapePTM.IntervalData`, `Turing.MultiTapePTM.encControlData`,
+  `Turing.MultiTapePTM.encWindowCells`, `Turing.MultiTapePTM.encIntervalData`,
+  `Turing.MultiTapePTM.IntervalData.count`: the arguments of an interval count, their encodings,
+  and their count.
 
 ## Main results
 
@@ -83,7 +84,7 @@ variable [Finite State]
 /-- **The encoding of finite storage**: the control and the output track by their ranks, the input
 position in unary, the work tapes with all their stored cells, and the head positions in
 binary. -/
-@[expose] noncomputable def encLocalCfg : LocalCfg k State ↪ List Bool :=
+noncomputable def encLocalCfg : LocalCfg k State ↪ List Bool :=
   encOfEquiv LocalCfg.equivProd (encProd (encFinite (Option State)) (encProd encUnary
     (encProd (encPi (encBiTape encBool)) (encProd (encPi encIntBin) (encFinite OutputSummary)))))
 
@@ -92,7 +93,8 @@ theorem encLocalCfg_apply (l : LocalCfg k State) :
     encLocalCfg l =
       encOfEquiv LocalCfg.equivProd (encProd (encFinite (Option State)) (encProd encUnary
         (encProd (encPi (encBiTape encBool)) (encProd (encPi encIntBin)
-          (encFinite OutputSummary))))) l :=
+          (encFinite OutputSummary))))) l := by
+  unfold encLocalCfg
   rfl
 
 /-! ### Rules for finite storage -/
@@ -114,7 +116,7 @@ theorem localCfg_mk {state : α → Option State} {pos : α → ℕ}
   (hstate.prod (hpos.prod (htapes.prod (hcoords.prod htrack)))).of_enc_eq fun _ => rfl
 
 /-- Project encoded `LocalCfg` to its underlying product tuple in polynomial time. -/
-theorem localCfg_parts : ComputableInPolyTime (LocalCfg.equivProd (k := k) (State := State))
+private theorem localCfg_parts : ComputableInPolyTime (LocalCfg.equivProd (k := k) (State := State))
     encLocalCfg (encProd (encFinite (Option State)) (encProd encUnary
       (encProd (encPi (encBiTape encBool)) (encProd (encPi encIntBin)
         (encFinite OutputSummary))))) :=
@@ -527,13 +529,16 @@ theorem encControlData_apply (c : ControlData k State) :
   unfold encControlData
   rfl
 
+/-- Encoding of the window cell lists across `k` work tapes (`Fin k → List (Option Bool)`). -/
+noncomputable abbrev encWindowCells : (Fin k → List (Option Bool)) ↪ List Bool :=
+  encPi (encList (encSilentOption encBool))
+
 /-- **The encoding of the arguments of an interval count**: the input, the block length in unary,
 the block indices in binary, the movements by their ranks, and the records and window cells. -/
 noncomputable def encIntervalData : IntervalData k State ↪ List Bool :=
   encOfEquiv IntervalData.equivProd (encProd encBits (encProd encUnary (encProd (encPi encIntBin)
     (encProd (encFinite (Option (Fin k) → SignType)) (encProd encControlData
-      (encProd (encPi (encList (encSilentOption encBool))) (encProd encControlData
-        (encPi (encList (encSilentOption encBool))))))))))
+      (encProd encWindowCells (encProd encControlData encWindowCells)))))))
 
 /-- Unfolding equation for `encIntervalData`. -/
 theorem encIntervalData_apply (d : IntervalData k State) :
@@ -541,8 +546,7 @@ theorem encIntervalData_apply (d : IntervalData k State) :
       encOfEquiv IntervalData.equivProd
         (encProd encBits (encProd encUnary (encProd (encPi encIntBin)
           (encProd (encFinite (Option (Fin k) → SignType)) (encProd encControlData
-            (encProd (encPi (encList (encSilentOption encBool))) (encProd encControlData
-              (encPi (encList (encSilentOption encBool)))))))))) d := by
+            (encProd encWindowCells (encProd encControlData encWindowCells))))))) d := by
   unfold encIntervalData
   rfl
 
@@ -571,9 +575,9 @@ theorem IntervalData.computableInPolyTime_mk {word : α → List Bool} {b : α �
     (hJ : ComputableInPolyTime J input (encPi encIntBin))
     (hδ : ComputableInPolyTime δ input (encFinite _))
     (hcIn : ComputableInPolyTime cIn input encControlData)
-    (hwIn : ComputableInPolyTime wIn input (encPi (encList (encSilentOption encBool))))
+    (hwIn : ComputableInPolyTime wIn input encWindowCells)
     (hcOut : ComputableInPolyTime cOut input encControlData)
-    (hwOut : ComputableInPolyTime wOut input (encPi (encList (encSilentOption encBool)))) :
+    (hwOut : ComputableInPolyTime wOut input encWindowCells) :
     ComputableInPolyTime (fun a => (⟨word a, b a, J a, δ a, cIn a, wIn a, cOut a, wOut a⟩ :
       IntervalData k State)) input encIntervalData :=
   (hword.prod (hb.prod (hJ.prod (hδ.prod (hcIn.prod (hwIn.prod (hcOut.prod hwOut))))))).of_enc_eq
@@ -584,8 +588,7 @@ theorem intervalData_parts : ComputableInPolyTime
     (IntervalData.equivProd (k := k) (State := State)) encIntervalData
     (encProd encBits (encProd encUnary (encProd (encPi encIntBin)
       (encProd (encFinite (Option (Fin k) → SignType)) (encProd encControlData
-        (encProd (encPi (encList (encSilentOption encBool))) (encProd encControlData
-          (encPi (encList (encSilentOption encBool)))))))))) :=
+        (encProd encWindowCells (encProd encControlData encWindowCells))))))) :=
   of_eq fun _ => rfl
 
 private theorem controlData_parts : ComputableInPolyTime (fun c : ControlData k State => c)
