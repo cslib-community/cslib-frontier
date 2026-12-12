@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
+import Mathlib.Tactic.Linarith
 
 /-!
 # Markov's inequality for discrete distributions
@@ -25,6 +26,12 @@ form, and `Fintype.mul_dens_filter_le_expect` the uniform finite form.
 * `Cslib.Probability.PMF.mul_toOuterMeasure_le_tsum`: `t · Pr[t ≤ f] ≤ E[f]`.
 * `Cslib.Probability.PMF.toOuterMeasure_toReal_le_tsum_div`: `Pr[t ≤ f] ≤ E[f] / t` for a real
   score with values in `[0, 1]`.
+* `Cslib.Probability.PMF.toOuterMeasure_toReal_le_tsum_div_of_summable`: `Pr[t ≤ f] ≤ E[f] / t`
+  for any nonnegative summable real score `f`.
+* `Cslib.Probability.PMF.markov_truncation_toReal`,
+  `Cslib.Probability.PMF.markov_truncation_nat_toReal`,
+  `Cslib.Probability.PMF.markov_truncation_half_loss`: expected-runtime to worst-case Markov
+  truncation bounds (`Pr[S] - T / M ≤ Pr[S ∩ {time ≤ M}]` and half-loss `ε / 2`).
 * `Cslib.Probability.PMF.toOuterMeasure_bind_le_tsum_nat`: one-step integer Markov bound when
   `f = 0` absorbs away from `bad`.
 -/
@@ -79,5 +86,89 @@ theorem toOuterMeasure_bind_le_tsum_nat {β : Type*} (p : PMF ι) (step : ι →
   rcases Nat.eq_zero_or_pos (f a) with h0 | hpos
   · simp [h0, (PMF.toOuterMeasure_apply_eq_zero_iff _ _).2 (Set.disjoint_left.2 (hzero a ha h0))]
   · exact (toOuterMeasure_le_one _ _).trans (Nat.one_le_cast.2 hpos)
+
+/-- **Markov's inequality** for a discrete distribution and any nonnegative summable real score:
+`Pr[t ≤ f] ≤ E[f] / t`. -/
+theorem toOuterMeasure_toReal_le_tsum_div_of_summable (p : PMF ι) {f : ι → ℝ}
+    (hf₀ : ∀ i ∈ p.support, 0 ≤ f i) (hf_sum : Summable fun i => (p i).toReal * f i)
+    {t : ℝ} (ht : 0 < t) :
+    (p.toOuterMeasure {i | t ≤ f i}).toReal ≤ (∑' i, (p i).toReal * f i) / t := by
+  have hmarkov := mul_toOuterMeasure_le_tsum p (fun i => ENNReal.ofReal (f i)) (ENNReal.ofReal t)
+  have hset : {i | ENNReal.ofReal t ≤ ENNReal.ofReal (f i)} = {i | t ≤ f i} := by
+    ext i
+    by_cases hf : 0 ≤ f i
+    · simp only [Set.mem_ofPred_eq, ENNReal.ofReal_le_ofReal_iff hf]
+    · have hlt : f i < t := lt_of_lt_of_le (lt_of_not_ge hf) ht.le
+      simp only [Set.mem_ofPred_eq, ENNReal.ofReal_of_nonpos (le_of_not_ge hf),
+        nonpos_iff_eq_zero, ENNReal.ofReal_eq_zero, not_le.mpr ht, not_le.mpr hlt]
+  have hpt : (fun i => p i * ENNReal.ofReal (f i)) =
+      fun i => ENNReal.ofReal ((p i).toReal * f i) := funext fun i => by
+    by_cases hsup : i ∈ p.support
+    · conv_lhs => rw [← ENNReal.ofReal_toReal (p.apply_ne_top i)]
+      rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg]
+    · simp only [(p.apply_eq_zero_iff i).mpr hsup, ENNReal.toReal_zero, zero_mul,
+        ENNReal.ofReal_zero]
+  have hnonneg : ∀ i, 0 ≤ (p i).toReal * f i := fun i => by
+    by_cases hsup : i ∈ p.support
+    · exact mul_nonneg ENNReal.toReal_nonneg (hf₀ i hsup)
+    · simp only [(p.apply_eq_zero_iff i).mpr hsup, ENNReal.toReal_zero, zero_mul, le_refl]
+  have htsum_eq : (∑' i, p i * ENNReal.ofReal (f i)) =
+      ENNReal.ofReal (∑' i, (p i).toReal * f i) := by
+    rw [hpt, ENNReal.ofReal_tsum_of_nonneg hnonneg hf_sum]
+  have hne : (∑' i, p i * ENNReal.ofReal (f i)) ≠ ∞ := htsum_eq ▸ ENNReal.ofReal_ne_top
+  rw [hset] at hmarkov
+  ennreal_to_real at hmarkov
+  rw [le_div_iff₀ ht, mul_comm]
+  refine hmarkov.trans_eq (tsum_congr fun i => ?_)
+  by_cases hsup : i ∈ p.support
+  · rw [ENNReal.toReal_ofReal (hf₀ i hsup)]
+  · rw [(p.apply_eq_zero_iff i).mpr hsup, ENNReal.toReal_zero, zero_mul, zero_mul]
+
+/-- **Expected-time to worst-case Markov truncation** (real-valued runtime): an event `S` under
+`p : PMF ι` with nonnegative summable runtime `E[time] ≤ T` succeeds within worst-case cap `M > 0`
+with probability at least `Pr[S] - T / M`. -/
+theorem markov_truncation_toReal (p : PMF ι) (S : Set ι) {time : ι → ℝ}
+    (ht₀ : ∀ i ∈ p.support, 0 ≤ time i) (ht_sum : Summable fun i => (p i).toReal * time i)
+    {T M : ℝ} (hT : ∑' i, (p i).toReal * time i ≤ T) (hM : 0 < M) :
+    (p.toOuterMeasure S).toReal - T / M ≤
+      (p.toOuterMeasure (S ∩ {i | time i ≤ M})).toReal := by
+  have hcov : S ⊆ (S ∩ {i | time i ≤ M}) ∪ {i | M ≤ time i} := fun i hi =>
+    if hle : time i ≤ M then Or.inl ⟨hi, hle⟩ else Or.inr (le_of_not_ge hle)
+  have hreal : (p.toOuterMeasure S).toReal ≤
+      (p.toOuterMeasure (S ∩ {i | time i ≤ M})).toReal +
+        (p.toOuterMeasure {i | M ≤ time i}).toReal :=
+    ENNReal.toReal_le_add
+      ((MeasureTheory.measure_mono hcov).trans (MeasureTheory.measure_union_le _ _))
+      (toOuterMeasure_ne_top p _) (toOuterMeasure_ne_top p _)
+  have hm := (toOuterMeasure_toReal_le_tsum_div_of_summable p ht₀ ht_sum hM).trans
+    (div_le_div_of_nonneg_right hT hM.le)
+  linarith
+
+/-- **Expected-runs to worst-case Markov truncation** (`ℕ`-valued run count): for `1 ≤ maxRuns`
+and `E[runs] ≤ T`, truncating at `maxRuns` succeeds with probability at least
+`Pr[S] - T / maxRuns`. -/
+theorem markov_truncation_nat_toReal (p : PMF ι) (S : Set ι) {runs : ι → ℕ}
+    (hr_sum : Summable fun i => (p i).toReal * (runs i : ℝ))
+    {T : ℝ} (hT : ∑' i, (p i).toReal * (runs i : ℝ) ≤ T) {maxRuns : ℕ} (hM : 1 ≤ maxRuns) :
+    (p.toOuterMeasure S).toReal - T / maxRuns ≤
+      (p.toOuterMeasure (S ∩ {i | runs i ≤ maxRuns})).toReal := by
+  have hset : S ∩ {i | (runs i : ℝ) ≤ (maxRuns : ℝ)} = S ∩ {i | runs i ≤ maxRuns} :=
+    Set.ext fun i => by simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, Nat.cast_le]
+  rw [← hset]
+  exact markov_truncation_toReal p S (fun _ _ => Nat.cast_nonneg _) hr_sum hT
+    (Nat.cast_pos.mpr hM)
+
+/-- **Half-loss Markov truncation corollary**: choosing `maxRuns ≥ 2 * T / ε` (with `0 < ε` and
+`1 ≤ maxRuns`) yields worst-case truncated success probability at least `ε / 2`. -/
+theorem markov_truncation_half_loss (p : PMF ι) (S : Set ι) {runs : ι → ℕ}
+    (hr_sum : Summable fun i => (p i).toReal * (runs i : ℝ))
+    {T ε : ℝ} (hε0 : 0 < ε) (hS : ε ≤ (p.toOuterMeasure S).toReal)
+    (hT : ∑' i, (p i).toReal * (runs i : ℝ) ≤ T)
+    {maxRuns : ℕ} (hM : 1 ≤ maxRuns) (hcap : 2 * T / ε ≤ maxRuns) :
+    ε / 2 ≤ (p.toOuterMeasure (S ∩ {i | runs i ≤ maxRuns})).toReal := by
+  have htrunc := markov_truncation_nat_toReal p S hr_sum hT hM
+  have hmul : 2 * T ≤ (maxRuns : ℝ) * ε := (div_le_iff₀ hε0).mp hcap
+  have hdiv : T / maxRuns ≤ ε / 2 := (div_le_iff₀ (Nat.cast_pos.mpr hM)).mpr (by linarith)
+  linarith
 
 end Cslib.Probability.PMF
