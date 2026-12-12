@@ -9,14 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Convex.Ellipsoid
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GramLeverage
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDefCalculus
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Algebra.Order.Star.Real
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Topology.Instances.Matrix
@@ -45,27 +45,21 @@ yields a probability distribution with uniform leverage bound `leverageScore φ 
 matching the exact Foster / trace-leverage identity `∑ x, μ x * leverageScore φ μ x = d` and Markov
 peeling bound `∑_{L ≥ t} μ ≤ d / t` (see [Forster2002], [AlonMoranYehudayoff2016]).
 
-## Main definitions
-
-* `Matrix.gramMatrix`: weighted Gram matrix `∑ x, μ x • vecMulVec (φ x) (φ x)` on any finite
-  coordinate type `ι`.
-* `Matrix.leverageScore`: leverage score `φ x ⬝ᵥ ((gramMatrix φ μ)⁻¹ *ᵥ φ x)`.
-
 ## Main results
 
 * `Matrix.exists_johnEllipsoid_symm`: existence, volume maximality, and `√d`-rounding of the
   Loewner–John ellipsoid for any closed convex symmetric body `K ⊆ ℝᵈ` with `B(0, r) ⊆ K ⊆ B(0, R)`.
 * `Matrix.johnEllipsoid_unique`: uniqueness of the maximum-volume origin-centered ellipsoid in `K`.
-* `Matrix.sq_dotProduct_le_leverageScore_mul`: pointwise leverage inequality
-  `(c ⬝ᵥ φ x) ^ 2 ≤ leverageScore φ μ x * (c ⬝ᵥ (gramMatrix φ μ *ᵥ c))`.
-* `Matrix.sum_mul_leverageScore_eq_card`: exact trace-leverage identity
-  `∑ x, μ x * leverageScore φ μ x = Fintype.card ι`.
-* `Matrix.sum_filter_ge_le_div_of_leverageScore`: Markov trace-leverage tail bound.
 * `Matrix.exists_johnWeights_of_spanning`: John KKT decomposition `gramMatrix φ w = A⁻¹` with
   complementary slackness, `∑ x, w x = d`, and `leverageScore φ w x ≤ 1`.
 * `Matrix.exists_johnProb_leverageScore_le`: probability measure `μ` with
   `leverageScore φ μ x ≤ d` everywhere.
-* `Matrix.leverageScore_convexComb_le`: monotonicity under positive-weight `ε`-smoothing.
+
+The general `[Fintype ι]` weighted Gram-matrix and leverage-score API (`Matrix.gramMatrix`,
+`Matrix.leverageScore`, `Matrix.sq_dotProduct_le_leverageScore_mul`,
+`Matrix.sum_mul_leverageScore_eq_card`, `Matrix.sum_filter_ge_le_div_of_leverageScore`,
+`Matrix.leverageScore_convexComb_le`) is defined in and publicly re-exported from
+`CslibFrontier.Foundations.LinearAlgebra.Matrix.GramLeverage`.
 
 ## References
 
@@ -665,302 +659,7 @@ theorem johnEllipsoid_unique {K : Set (Fin d → ℝ)} (hK_conv : Convex ℝ K)
 
 end LoewnerJohn
 
-section TraceLeverage
-
-variable {X ι : Type*} [Fintype X]
-
-/-- Weighted feature Gram matrix `∑ x, μ x • φ(x) φ(x)ᵀ` over a finite coordinate type `ι`. -/
-@[expose] noncomputable def gramMatrix (φ : X → ι → ℝ) (μ : X → ℝ) : Matrix ι ι ℝ :=
-  ∑ x : X, μ x • vecMulVec (φ x) (φ x)
-
-/-- Unweighted leverage score `φ(x)ᵀ G(μ)⁻¹ φ(x)` at `x : X`. -/
-@[expose] noncomputable def leverageScore [Fintype ι] [DecidableEq ι]
-    (φ : X → ι → ℝ) (μ : X → ℝ) (x : X) : ℝ :=
-  φ x ⬝ᵥ ((gramMatrix φ μ)⁻¹ *ᵥ φ x)
-
-theorem gramMatrix_apply (φ : X → ι → ℝ) (μ : X → ℝ) (i j : ι) :
-    gramMatrix φ μ i j = ∑ x : X, μ x * φ x i * φ x j := by
-  simp only [gramMatrix, Matrix.sum_apply, Matrix.smul_apply, vecMulVec_apply, smul_eq_mul,
-    mul_assoc]
-
-theorem gramMatrix_isHermitian (φ : X → ι → ℝ) (μ : X → ℝ) :
-    (gramMatrix φ μ).IsHermitian := by
-  ext i j
-  simp only [Matrix.conjTranspose_apply, star_trivial, gramMatrix_apply]
-  exact sum_congr rfl fun x _ => by ring
-
-theorem gramMatrix_posSemidef (φ : X → ι → ℝ) {μ : X → ℝ} (hμ : ∀ x, 0 ≤ μ x) :
-    (gramMatrix φ μ).PosSemidef := by
-  refine posSemidef_sum Finset.univ fun x _ => ?_
-  simpa using (posSemidef_vecMulVec_self_star (φ x)).smul (hμ x)
-
-theorem gramMatrix_posDef_of_spanning [Fintype ι] (φ : X → ι → ℝ) {μ : X → ℝ} (hμ : ∀ x, 0 < μ x)
-    (hspan : ∀ v : ι → ℝ, (∀ x, φ x ⬝ᵥ v = 0) → v = 0) :
-    (gramMatrix φ μ).PosDef :=
-  posDef_sum_smul_vecMulVec Finset.univ μ (fun x _ => hμ x) φ fun v hv =>
-    hspan v fun x => hv x (Finset.mem_univ x)
-
-theorem dotProduct_gramMatrix_mulVec [Fintype ι] (φ : X → ι → ℝ) (μ : X → ℝ) (c : ι → ℝ) :
-    c ⬝ᵥ (gramMatrix φ μ *ᵥ c) = ∑ x : X, μ x * (c ⬝ᵥ φ x) ^ 2 := by
-  rw [gramMatrix, dotProduct_sum_smul_vecMulVec_mulVec]
-  exact sum_congr rfl fun x _ => by rw [dotProduct_comm (φ x) c]; ring
-
-theorem leverageScore_nonneg [Fintype ι] [DecidableEq ι] {φ : X → ι → ℝ} {μ : X → ℝ}
-    (hG : (gramMatrix φ μ).PosDef) (x : X) : 0 ≤ leverageScore φ μ x := by
-  simpa only [leverageScore, star_trivial] using hG.inv.posSemidef.dotProduct_mulVec_nonneg (φ x)
-
-/-- **Pointwise leverage inequality**: for every vector `c : ι → ℝ` and point `x : X`,
-`(c ⬝ᵥ φ x) ^ 2 ≤ leverageScore φ μ x * (c ⬝ᵥ (gramMatrix φ μ *ᵥ c))`. -/
-theorem sq_dotProduct_le_leverageScore_mul [Fintype ι] [DecidableEq ι] {φ : X → ι → ℝ} {μ : X → ℝ}
-    (hG : (gramMatrix φ μ).PosDef) (c : ι → ℝ) (x : X) :
-    (c ⬝ᵥ φ x) ^ 2 ≤ leverageScore φ μ x * (c ⬝ᵥ (gramMatrix φ μ *ᵥ c)) := by
-  have hcs := hG.inv.star_dotProduct_mulVec_mul_le (gramMatrix φ μ *ᵥ c) (φ x)
-  have hunit : IsUnit (gramMatrix φ μ).det := hG.det_pos.ne'.isUnit
-  have hGG : (gramMatrix φ μ) * (gramMatrix φ μ)⁻¹ = 1 :=
-    mul_nonsing_inv _ hunit
-  have hinvG : (gramMatrix φ μ)⁻¹ * gramMatrix φ μ = 1 :=
-    nonsing_inv_mul _ hunit
-  have h1 : (gramMatrix φ μ *ᵥ c) ⬝ᵥ ((gramMatrix φ μ)⁻¹ *ᵥ φ x) = c ⬝ᵥ φ x := by
-    rw [dotProduct_comm, ← dotProduct_transpose_mulVec, hG.isHermitian.isSymm.eq, mulVec_mulVec,
-      hGG, one_mulVec]
-  have h2 : (gramMatrix φ μ *ᵥ c) ⬝ᵥ ((gramMatrix φ μ)⁻¹ *ᵥ (gramMatrix φ μ *ᵥ c)) =
-      c ⬝ᵥ (gramMatrix φ μ *ᵥ c) := by
-    rw [mulVec_mulVec, hinvG, one_mulVec, dotProduct_comm]
-  simp only [star_trivial, h1, h2] at hcs
-  rw [sq]
-  exact hcs.trans_eq (mul_comm _ _)
-
-/-- **Exact trace-leverage identity**: whenever `gramMatrix φ μ` is invertible, the `μ`-weighted
-sum of leverage scores equals `Fintype.card ι`. -/
-theorem sum_mul_leverageScore_eq_card [Fintype ι] [DecidableEq ι] {φ : X → ι → ℝ} {μ : X → ℝ}
-    (hG : IsUnit (gramMatrix φ μ).det) :
-    ∑ x : X, μ x * leverageScore φ μ x = Fintype.card ι := by
-  have hterm : ∀ x : X, μ x * leverageScore φ μ x =
-      (μ x • (vecMulVec (φ x) (φ x) * (gramMatrix φ μ)⁻¹)).trace := fun x => by
-    rw [trace_smul, smul_eq_mul]
-    congr 1
-    simp only [leverageScore, Matrix.trace, Matrix.diag, Matrix.mul_apply, vecMulVec_apply,
-      dotProduct, mulVec]
-    rw [Finset.sum_comm]
-    refine sum_congr rfl fun j _ => ?_
-    rw [Finset.mul_sum]
-    exact sum_congr rfl fun i _ => by ring
-  calc
-    ∑ x : X, μ x * leverageScore φ μ x
-      = (∑ x : X, μ x • (vecMulVec (φ x) (φ x) * (gramMatrix φ μ)⁻¹)).trace := by
-        simp only [hterm, trace_sum]
-    _ = ((gramMatrix φ μ) * (gramMatrix φ μ)⁻¹).trace := by
-        simp only [gramMatrix, Matrix.sum_mul, Matrix.smul_mul]
-    _ = (1 : Matrix ι ι ℝ).trace := by rw [mul_nonsing_inv _ hG]
-    _ = Fintype.card ι := by simp only [trace_one]
-
-/-- **Trace-leverage Markov tail bound**: for any nonnegative weight function `μ` with positive
-definite Gram matrix and threshold `t > 0`, the total `μ`-mass on `{x | t ≤ leverageScore φ μ x}`
-is at most `Fintype.card ι / t`. -/
-theorem sum_filter_ge_le_div_of_leverageScore [Fintype ι] [DecidableEq ι] {φ : X → ι → ℝ}
-    {μ : X → ℝ} (hμ : ∀ x, 0 ≤ μ x) (hG : (gramMatrix φ μ).PosDef) {t : ℝ} (ht : 0 < t) :
-    ∑ x ∈ Finset.univ.filter (fun x => t ≤ leverageScore φ μ x), μ x ≤
-      (Fintype.card ι : ℝ) / t := by
-  classical
-  have htr := sum_mul_leverageScore_eq_card hG.det_pos.ne'.isUnit
-  have hle : t * ∑ x ∈ Finset.univ.filter (fun x => t ≤ leverageScore φ μ x), μ x ≤
-      Fintype.card ι := by
-    calc
-      t * ∑ x ∈ Finset.univ.filter (fun x => t ≤ leverageScore φ μ x), μ x
-        = ∑ x ∈ Finset.univ.filter (fun x => t ≤ leverageScore φ μ x), μ x * t := by
-          rw [mul_sum]; exact sum_congr rfl fun _ _ => mul_comm _ _
-      _ ≤ ∑ x ∈ Finset.univ.filter (fun x => t ≤ leverageScore φ μ x),
-            μ x * leverageScore φ μ x := by
-          refine sum_le_sum fun x hx => ?_
-          exact mul_le_mul_of_nonneg_left (mem_filter.mp hx).2 (hμ x)
-      _ ≤ ∑ x : X, μ x * leverageScore φ μ x := by
-          refine sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun x _ _ => ?_
-          exact mul_nonneg (hμ x) (leverageScore_nonneg hG x)
-      _ = Fintype.card ι := htr
-  exact (le_div_iff₀ ht).mpr (by linarith)
-
-/-- **Convex-combination smoothing preserves bounded leverage**: for any `0 ≤ ε < 1`, nonnegative
-`ν₀ : X → ℝ`, and `μ : X → ℝ` with `(gramMatrix φ μ).PosDef`, the smoothed weight
-`μ_ε = (1 - ε) • μ + ε • ν₀` has positive definite Gram matrix and obeys
-`leverageScore φ μ_ε x ≤ (1 - ε)⁻¹ * leverageScore φ μ x`. -/
-theorem leverageScore_convexComb_le [Fintype ι] [DecidableEq ι] (φ : X → ι → ℝ)
-    {μ ν₀ : X → ℝ} (hν : ∀ x, 0 ≤ ν₀ x)
-    (hG : (gramMatrix φ μ).PosDef) {ε : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε < 1) (x : X) :
-    let με := (1 - ε) • μ + ε • ν₀
-    (gramMatrix φ με).PosDef ∧
-      leverageScore φ με x ≤ (1 - ε)⁻¹ * leverageScore φ μ x := by
-  intro με
-  have h1ε : 0 < 1 - ε := sub_pos.mpr hε1
-  have hadd : gramMatrix φ με = (1 - ε) • gramMatrix φ μ + ε • gramMatrix φ ν₀ := by
-    ext i j
-    simp only [gramMatrix_apply, Matrix.add_apply, Matrix.smul_apply, smul_eq_mul, με,
-      Pi.add_apply, Pi.smul_apply]
-    simp only [add_mul, Finset.sum_add_distrib]
-    have hs1 : ∑ y : X, (1 - ε) * μ y * φ y i * φ y j =
-        (1 - ε) * ∑ y : X, μ y * φ y i * φ y j := by
-      rw [Finset.mul_sum]; exact sum_congr rfl fun y _ => by ring
-    have hs2 : ∑ y : X, ε * ν₀ y * φ y i * φ y j =
-        ε * ∑ y : X, ν₀ y * φ y i * φ y j := by
-      rw [Finset.mul_sum]; exact sum_congr rfl fun y _ => by ring
-    rw [hs1, hs2]
-  have hpsd : (ε • gramMatrix φ ν₀).PosSemidef := (gramMatrix_posSemidef φ hν).smul hε0
-  have hGε_pd : (gramMatrix φ με).PosDef := by
-    rw [hadd]; exact (hG.smul h1ε).add_posSemidef hpsd
-  refine ⟨hGε_pd, ?_⟩
-  set P := (1 - ε) • gramMatrix φ μ
-  set Q := gramMatrix φ με
-  have hP_pd : P.PosDef := hG.smul h1ε
-  have hP_unit : IsUnit P.det := hP_pd.det_pos.ne'.isUnit
-  have hQ_unit : IsUnit Q.det := hGε_pd.det_pos.ne'.isUnit
-  have hPQ : ∀ v : ι → ℝ, v ⬝ᵥ (P *ᵥ v) ≤ v ⬝ᵥ (Q *ᵥ v) := fun v => by
-    have hnn : 0 ≤ v ⬝ᵥ ((ε • gramMatrix φ ν₀) *ᵥ v) := by
-      simpa only [star_trivial] using hpsd.dotProduct_mulVec_nonneg v
-    have hqv : v ⬝ᵥ (Q *ᵥ v) = v ⬝ᵥ (P *ᵥ v) + v ⬝ᵥ ((ε • gramMatrix φ ν₀) *ᵥ v) := by
-      rw [show Q = P + ε • gramMatrix φ ν₀ from hadd, add_mulVec, dotProduct_add]
-    linarith
-  set y := φ x
-  set v := Q⁻¹ *ᵥ y
-  have hcs := hP_pd.star_dotProduct_mulVec_mul_le (P⁻¹ *ᵥ y) v
-  have h1 : (P⁻¹ *ᵥ y) ⬝ᵥ (P *ᵥ v) = y ⬝ᵥ (Q⁻¹ *ᵥ y) := by
-    rw [dotProduct_comm, ← dotProduct_transpose_mulVec, hP_pd.inv.isHermitian.isSymm.eq,
-      mulVec_mulVec, nonsing_inv_mul _ hP_unit, one_mulVec]
-  have h2 : (P⁻¹ *ᵥ y) ⬝ᵥ (P *ᵥ (P⁻¹ *ᵥ y)) = y ⬝ᵥ (P⁻¹ *ᵥ y) := by
-    rw [mulVec_mulVec, mul_nonsing_inv _ hP_unit, one_mulVec, dotProduct_comm]
-  have h3 : v ⬝ᵥ (P *ᵥ v) ≤ y ⬝ᵥ (Q⁻¹ *ᵥ y) := by
-    refine (hPQ v).trans_eq ?_
-    simp only [v, mulVec_mulVec, mul_nonsing_inv _ hQ_unit, one_mulVec, dotProduct_comm]
-  have hq_nn : 0 ≤ y ⬝ᵥ (Q⁻¹ *ᵥ y) := by
-    simpa only [star_trivial] using hGε_pd.inv.posSemidef.dotProduct_mulVec_nonneg y
-  have hp_nn : 0 ≤ y ⬝ᵥ (P⁻¹ *ᵥ y) := by
-    simpa only [star_trivial] using hP_pd.inv.posSemidef.dotProduct_mulVec_nonneg y
-  simp only [star_trivial, h1, h2] at hcs
-  have hle_inv : y ⬝ᵥ (Q⁻¹ *ᵥ y) ≤ y ⬝ᵥ (P⁻¹ *ᵥ y) := by
-    rcases hq_nn.eq_or_lt with hq0 | hq_pos
-    · rwa [← hq0]
-    · have hmul : (y ⬝ᵥ (Q⁻¹ *ᵥ y)) ^ 2 ≤ (y ⬝ᵥ (P⁻¹ *ᵥ y)) * (y ⬝ᵥ (Q⁻¹ *ᵥ y)) := by
-        rw [sq]
-        exact hcs.trans (mul_le_mul_of_nonneg_left h3 hp_nn)
-      nlinarith
-  have hPinv : P⁻¹ = (1 - ε)⁻¹ • (gramMatrix φ μ)⁻¹ := by
-    refine inv_eq_left_inv ?_
-    simp only [P, smul_mul_smul_comm, inv_mul_cancel₀ h1ε.ne', one_smul,
-      nonsing_inv_mul _ hG.det_pos.ne'.isUnit]
-  simpa only [leverageScore, Q, y, hPinv, smul_mulVec, dotProduct_smul, smul_eq_mul] using hle_inv
-
-end TraceLeverage
-
 section JohnWeights
-
-private lemma hasDerivAt_det_one_add_smul {d : ℕ} (M : Matrix (Fin d) (Fin d) ℝ) :
-    HasDerivAt (fun t : ℝ => ((1 : Matrix (Fin d) (Fin d) ℝ) + t • M).det) M.trace 0 := by
-  have hdet_eq : ∀ t : ℝ, ((1 : Matrix (Fin d) (Fin d) ℝ) + t • M).det =
-      ∑ σ : Equiv.Perm (Fin d), (Equiv.Perm.sign σ : ℝ) *
-        ∏ i : Fin d, ((if σ i = i then (1 : ℝ) else 0) + t * M (σ i) i) := fun t => by
-    simp only [det_apply, Units.smul_def, zsmul_eq_mul, Matrix.add_apply, Matrix.smul_apply,
-      Matrix.one_apply, smul_eq_mul]
-  simp_rw [hdet_eq]
-  have hterm : ∀ σ : Equiv.Perm (Fin d),
-      HasDerivAt (fun t : ℝ => (Equiv.Perm.sign σ : ℝ) *
-        ∏ i : Fin d, ((if σ i = i then (1 : ℝ) else 0) + t * M (σ i) i))
-        (if σ = 1 then M.trace else 0) 0 := by
-    intro σ
-    have hfac : ∀ i ∈ (Finset.univ : Finset (Fin d)),
-        HasDerivAt (fun t : ℝ => (if σ i = i then (1 : ℝ) else 0) + t * M (σ i) i)
-          (M (σ i) i) 0 := fun i _ => by
-      simpa using ((hasDerivAt_id (0 : ℝ)).mul_const (M (σ i) i)).const_add
-        (if σ i = i then (1 : ℝ) else 0)
-    have hprod := (HasDerivAt.fun_finsetProd hfac).const_mul (Equiv.Perm.sign σ : ℝ)
-    convert hprod using 1
-    by_cases hσ : σ = 1
-    · subst hσ
-      simp only [ite_true, map_one, Units.val_one, Int.cast_one, one_mul, Equiv.Perm.one_apply,
-        zero_mul, add_zero, smul_eq_mul, Finset.prod_const_one, Matrix.trace, Matrix.diag]
-    · simp only [hσ, ite_false]
-      obtain ⟨a, ha⟩ : ∃ a : Fin d, σ a ≠ a := by
-        by_contra! hall
-        exact hσ (Equiv.Perm.ext hall)
-      have hzero : ∀ i ∈ (Finset.univ : Finset (Fin d)),
-          (∏ j ∈ Finset.univ.erase i,
-            ((if σ j = j then (1 : ℝ) else 0) + 0 * M (σ j) j)) = 0 := by
-        intro i _
-        have hj : ∃ j ∈ Finset.univ.erase i, σ j ≠ j := by
-          by_cases hia : a = i
-          · subst hia
-            exact ⟨σ a, mem_erase.mpr ⟨ha, Finset.mem_univ _⟩, fun h => ha (σ.injective h)⟩
-          · exact ⟨a, mem_erase.mpr ⟨hia, Finset.mem_univ _⟩, ha⟩
-        obtain ⟨j, hj_mem, hj_ne⟩ := hj
-        refine prod_eq_zero hj_mem ?_
-        simp only [hj_ne, ite_false, zero_mul, add_zero]
-      simp only [smul_eq_mul]
-      rw [sum_congr rfl fun i hi => by rw [hzero i hi, zero_mul], sum_const_zero, mul_zero]
-  have hsum := HasDerivAt.fun_sum (u := (Finset.univ : Finset (Equiv.Perm (Fin d))))
-    fun σ _ => hterm σ
-  simpa only [Finset.sum_ite_eq', Finset.mem_univ, ite_true] using hsum
-
-private lemma hasDerivAt_det_add_smul {d : ℕ} {A : Matrix (Fin d) (Fin d) ℝ}
-    (hA : IsUnit A.det) (H : Matrix (Fin d) (Fin d) ℝ) :
-    HasDerivAt (fun t : ℝ => (A + t • H).det) (A.det * (A⁻¹ * H).trace) 0 := by
-  have hEq : (fun t : ℝ => (A + t • H).det) =
-      fun t : ℝ => A.det * ((1 : Matrix (Fin d) (Fin d) ℝ) + t • (A⁻¹ * H)).det := by
-    ext t
-    rw [← det_mul, Matrix.mul_add, Matrix.mul_one, Matrix.mul_smul, ← Matrix.mul_assoc,
-      mul_nonsing_inv _ hA, Matrix.one_mul]
-  rw [hEq]
-  exact (hasDerivAt_det_one_add_smul (A⁻¹ * H)).const_mul A.det
-
-private lemma posDef_quad_lower_bound {d : ℕ} {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef) :
-    ∃ m > 0, ∀ v : Fin d → ℝ, m * (v ⬝ᵥ v) ≤ v ⬝ᵥ (A *ᵥ v) := by
-  simpa only [RCLike.re_to_real, star_trivial] using hA.exists_pos_mul_re_dotProduct_self_le
-
-private lemma posDef_add_smul_eventually {d : ℕ} {A H : Matrix (Fin d) (Fin d) ℝ}
-    (hA : A.PosDef) (hH : Hᵀ = H) :
-    ∀ᶠ t in nhds (0 : ℝ), (A + t • H).PosDef := by
-  obtain ⟨m, hm_pos, hm_lb⟩ := posDef_quad_lower_bound hA
-  set C : ℝ := ∑ i : Fin d, ∑ j : Fin d, |H i j|
-  have hH_ub : ∀ v : Fin d → ℝ, |v ⬝ᵥ (H *ᵥ v)| ≤ C * (v ⬝ᵥ v) := fun v => by
-    calc
-      |v ⬝ᵥ (H *ᵥ v)| = |∑ i, ∑ j, v i * H i j * v j| := by
-        simp only [dotProduct, mulVec, Finset.mul_sum]; congr 1
-        exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => by ring
-      _ ≤ ∑ i, ∑ j, |v i * H i j * v j| :=
-        (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun _ _ => abs_sum_le_sum_abs _ _)
-      _ ≤ ∑ i, ∑ j, |H i j| * (v ⬝ᵥ v) := by
-        refine sum_le_sum fun i _ => sum_le_sum fun j _ => ?_
-        have hvi : (v i) ^ 2 ≤ v ⬝ᵥ v := by
-          simpa only [dotProduct, ← sq] using
-            single_le_sum (fun k _ => sq_nonneg (v k)) (Finset.mem_univ i)
-        have hvj : (v j) ^ 2 ≤ v ⬝ᵥ v := by
-          simpa only [dotProduct, ← sq] using
-            single_le_sum (fun k _ => sq_nonneg (v k)) (Finset.mem_univ j)
-        have hvivj : |v i| * |v j| ≤ v ⬝ᵥ v := by
-          nlinarith [abs_nonneg (v i), abs_nonneg (v j), sq_abs (v i), sq_abs (v j)]
-        calc
-          |v i * H i j * v j| = |H i j| * (|v i| * |v j|) := by
-            rw [abs_mul, abs_mul]; ring
-          _ ≤ |H i j| * (v ⬝ᵥ v) := mul_le_mul_of_nonneg_left hvivj (abs_nonneg _)
-      _ = C * (v ⬝ᵥ v) := by simp only [C, ← Finset.sum_mul]
-  have hball : Metric.ball (0 : ℝ) (m / (C + 1)) ∈ nhds (0 : ℝ) :=
-    Metric.ball_mem_nhds 0 (div_pos hm_pos (by positivity))
-  refine Filter.mem_of_superset hball fun t ht => ?_
-  have ht_abs : |t| < m / (C + 1) := by
-    simpa only [Metric.mem_ball, dist_zero_right, Real.norm_eq_abs] using ht
-  refine PosDef.of_dotProduct_mulVec_pos ?_ fun v hv => ?_
-  · rw [IsHermitian, conjTranspose_add, conjTranspose_smul, star_trivial,
-      hA.isHermitian.eq, conjTranspose_eq_transpose_of_trivial, hH]
-  · have hvv : 0 < v ⬝ᵥ v := dotProduct_self_star_pos_iff.mpr hv
-    have hHt : |t * (v ⬝ᵥ (H *ᵥ v))| ≤ |t| * C * (v ⬝ᵥ v) := by
-      rw [abs_mul, mul_assoc]
-      exact mul_le_mul_of_nonneg_left (hH_ub v) (abs_nonneg t)
-    have hlt : |t| * C < m := by
-      have hC_nn : 0 ≤ C := sum_nonneg fun _ _ => sum_nonneg fun _ _ => abs_nonneg _
-      have h1 : |t| * C ≤ |t| * (C + 1) := mul_le_mul_of_nonneg_left (by linarith) (abs_nonneg t)
-      have h2 : |t| * (C + 1) < m := (lt_div_iff₀ (by positivity)).mp ht_abs
-      linarith
-    have hneg : -(|t| * C * (v ⬝ᵥ v)) ≤ t * (v ⬝ᵥ (H *ᵥ v)) := (abs_le.mp hHt).1
-    have hquad : v ⬝ᵥ ((A + t • H) *ᵥ v) = v ⬝ᵥ (A *ᵥ v) + t * (v ⬝ᵥ (H *ᵥ v)) := by
-      simp only [add_mulVec, smul_mulVec, dotProduct_add, dotProduct_smul, smul_eq_mul]
-    rw [star_trivial, hquad]
-    nlinarith [hm_lb v]
 
 private lemma mem_ellipsoid_polytope_iff {X : Type*} {d : ℕ}
     (φ : X → Fin d → ℝ) {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef) :
@@ -1058,20 +757,22 @@ private lemma johnPolytope_exists_ellipsoid {X : Type*} [Finite X] {d : ℕ}
       (inv_mul_cancel₀ (by positivity))
   have hG1 : (gramMatrix φ (fun _ => 1)).PosDef :=
     gramMatrix_posDef_of_spanning φ (fun _ => one_pos) hspan
-  obtain ⟨m, hm_pos, hm_lb⟩ := posDef_quad_lower_bound hG1
+  obtain ⟨m, hm_pos, hm_lb⟩ :
+      ∃ m > 0, ∀ v : Fin d → ℝ, m * (v ⬝ᵥ v) ≤ v ⬝ᵥ (gramMatrix φ (fun _ => 1) *ᵥ v) := by
+    simpa only [RCLike.re_to_real, star_trivial] using hG1.exists_pos_mul_re_dotProduct_self_le
   set R₀ := Real.sqrt ((Fintype.card X : ℝ) / m)
   have hK_bdd : ∀ v ∈ K, v ⬝ᵥ v ≤ R₀ ^ 2 := fun v hv => by
     rw [Real.sq_sqrt (div_nonneg (Nat.cast_nonneg _) hm_pos.le), le_div_iff₀ hm_pos, mul_comm]
     refine (hm_lb v).trans ?_
     rw [dotProduct_gramMatrix_mulVec]
-    have hterm : ∀ x : X, (1 : ℝ) * (v ⬝ᵥ φ x) ^ 2 ≤ 1 := fun x => by
+    have hterm : ∀ x : X, (1 : ℝ) * (φ x ⬝ᵥ v) ^ 2 ≤ 1 := fun x => by
       have habs : |φ x ⬝ᵥ v| ^ 2 ≤ 1 ^ 2 := by
         have := hv x
         nlinarith [abs_nonneg (φ x ⬝ᵥ v)]
-      rw [one_mul, dotProduct_comm, ← sq_abs]
+      rw [one_mul, ← sq_abs]
       linarith [habs]
     calc
-      ∑ x : X, (1 : ℝ) * (v ⬝ᵥ φ x) ^ 2 ≤ ∑ _x : X, (1 : ℝ) :=
+      ∑ x : X, (1 : ℝ) * (φ x ⬝ᵥ v) ^ 2 ≤ ∑ _x : X, (1 : ℝ) :=
         sum_le_sum fun x _ => hterm x
       _ = Fintype.card X := by simp only [sum_const, card_univ, nsmul_eq_mul, mul_one]
   obtain ⟨A, hA_pd, hA_sub, hA_max, _⟩ :=
@@ -1156,7 +857,7 @@ private lemma johnPolytope_kkt_gradient {X : Type*} [Finite X] {d : ℕ}
     have := hdir x (by rw [symmQuadMap_of_posDef φ hA_pd]; exact hx)
     simpa only [symmQuadMap, LinearMap.coe_mk, AddHom.coe_mk, H] using this
   have hev_pd : ∀ᶠ t in nhdsWithin (0 : ℝ) (Set.Ici 0), (A + t • H).PosDef :=
-    nhdsWithin_le_nhds (posDef_add_smul_eventually hA_pd hH_symm)
+    nhdsWithin_le_nhds (hA_pd.eventually_posDef_add_smul hH_symm)
   have hev_poly : ∀ᶠ t in nhdsWithin (0 : ℝ) (Set.Ici 0),
       ∀ x : X, φ x ⬝ᵥ ((A + t • H) *ᵥ φ x) ≤ 1 :=
     Filter.eventually_all.mpr fun x => by
@@ -1259,9 +960,7 @@ theorem exists_johnProb_leverageScore_le {X : Type*} [Fintype X] {d : ℕ} (hd :
     exists_johnWeights_of_spanning φ hspan
   have hd_pos : (0 : ℝ) < d := Nat.cast_pos.mpr hd
   set μ : X → ℝ := fun x => (d : ℝ)⁻¹ * w x
-  have hgram_eq : gramMatrix φ μ = (d : ℝ)⁻¹ • gramMatrix φ w := by
-    ext i j
-    simp only [gramMatrix_apply, Matrix.smul_apply, smul_eq_mul, μ, mul_assoc, ← Finset.mul_sum]
+  have hgram_eq : gramMatrix φ μ = (d : ℝ)⁻¹ • gramMatrix φ w := gramMatrix_smul φ (d : ℝ)⁻¹ w
   have hμ_pd : (gramMatrix φ μ).PosDef := by
     rw [hgram_eq]; exact hw_pd.smul (inv_pos.mpr hd_pos)
   have hμ_inv : (gramMatrix φ μ)⁻¹ = (d : ℝ) • (gramMatrix φ w)⁻¹ := by
