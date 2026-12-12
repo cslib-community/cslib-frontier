@@ -66,7 +66,7 @@ networks have `O(t)` edges and maximum degree `O(log t)`.
 * `Turing.MultiTapePTM.sum_contraction_explicitBlockNetwork`: summed over the schedules, the
   contractions are the accepting count.
 * `Turing.MultiTapePTM.admissible_explicitBlockNetwork`: at a clock `t` with `b = O(log t)` and
-  `q * b ≤ 2 t`, the network is rows-first bipartite with `O(t)` edges and degree `O(log t)`.
+  `q * b ≤ 3 t`, the network is rows-first bipartite with `O(t)` edges and degree `O(log t)`.
 * `Turing.MultiTapePTM.numEdges_explicitBlockNetwork`,
   `Turing.MultiTapePTM.length_vertices_explicitBlockNetwork`,
   `Turing.MultiTapePTM.maxDegree_explicitBlockNetwork_le`,

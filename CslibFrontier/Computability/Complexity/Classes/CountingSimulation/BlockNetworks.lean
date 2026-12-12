@@ -143,7 +143,7 @@ theorem numBlocks_pos {t : ℕ} (ht : 2 ≤ t) : 0 < numBlocks t := by
 
 /-- **The counting identity**: summed over the schedule numbers, the contractions of the networks
 are the accept count at the padded time. -/
-theorem sum_contraction_blockNetworkOf [Finite State] (x : List Bool) {t : ℕ} (ht : 2 ≤ t) :
+theorem sum_contraction_blockNetworkOf (x : List Bool) {t : ℕ} (ht : 2 ≤ t) :
     ∑ σ ∈ Finset.range (scheduleCount (k + 1) t),
         (blockNetworkOf machine e (x, t, σ)).2.contraction =
       machine.acceptCount x (paddedTime t) := by
