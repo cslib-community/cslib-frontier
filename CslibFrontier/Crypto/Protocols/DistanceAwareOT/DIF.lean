@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.DCF
 public import CslibFrontier.Foundations.Data.BitString.BinaryOrder
 
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.LinearCombination
@@ -32,10 +33,10 @@ Original formalization of preprocessing DIF-based 1D distance-aware random obliv
    `[c, c + L] mod 2 ^ w` (for `L < 2 ^ w`) into two disjoint non-wrapping intervals
    `[c, min (c + L) (2 ^ w - 1)]` and `[0, c + L - 2 ^ w]` over any `[AddZeroClass G]`.
 2. **Preprocessing DIF-based 1D `da-ROT`** (`DIFOutcome`, `daROT1DOfDIF`, `daROT1DOfDIF_correct`,
-   `daROT1DOfDIF_map_payload`, `daROT1DOfDIF_keys`, `daROT1DOfDIF_far_collision`): a dealer samples
-   mask `r` (shared as `(rS, r - rS)`), payload `β`, and pad `s` (shared as `(s, s - β)`), and
-   generates two `MPC.DCF.difGenZMod` key pairs over `BitString.highBits`. Under only the padding
-   guard `B + δ ≤ 2 ^ w` (`x, y < B`), online evaluation yields `keyR = keyS` on near inputs,
+   `daROT1DOfDIF_keys`, `daROT1DOfDIF_far_collision`): a dealer samples mask `r` (shared as
+   `(rS, r - rS)`), payload `β`, and pad `s` (shared as `(s, s - β)`), and generates two
+   `MPC.DCF.difGenZMod` key pairs over `BitString.highBits`. Under only the padding guard
+   `B + δ ≤ 2 ^ w` (`x, y < B`), online evaluation yields `keyR = keyS` on near inputs,
    `keyS - keyR = β` on far inputs, exact ideal key distribution
    `idealKeys (ZMod (2 ^ m)) (decide (NatNear δ x y))` on `(keyS, keyR)`, and exact `2 ^ (-m)` far
    collision probability.
@@ -44,12 +45,13 @@ Original formalization of preprocessing DIF-based 1D distance-aware random obliv
 
 * Original formalization motivated by [PiskeSinghTrieuKolesnikovZikas2025]; primary paper PDFs
   were not locally inspected for internal theorem or section locators.
-* **Privacy boundary**: this module proves exact output correctness and the exact `idealKeys` key
-  distribution law on `(keyS, keyR)` for `daROT1DOfDIF` (with `daROT1DOfDIF` exposed for downstream
-  view-privacy follow-ups). Full computational two-key + online-message view simulation (lifting
-  `Cslib.Crypto.Protocols.MPC.DCF.dif_singleKey_indistinguishable` to joint two-key and online
-  views with polynomial-growth `(w(lam), m(lam))` families) remains open and tracked under `#14000`
-  / `#5293`.
+* **Privacy boundary**: `DIFOutcome` retains only `(payload, keyS, keyR)`, and this module proves
+  exact output correctness and the exact `idealKeys` key distribution law on `(keyS, keyR)` for
+  `daROT1DOfDIF` (exposing `daROT1DOfDIF` so downstream view-recording follow-ups can relate their
+  output projection directly to `daROT1DOfDIF`). Full computational two-key + online-message view
+  simulation (lifting `Cslib.Crypto.Protocols.MPC.DCF.dif_singleKey_indistinguishable` to joint
+  two-key and online views with polynomial-growth `(w(lam), m(lam))` families) remains open and
+  tracked under `#14000` / `#5293`.
 
 ## Main definitions
 
@@ -60,10 +62,9 @@ Original formalization of preprocessing DIF-based 1D distance-aware random obliv
 
 * `Cslib.Crypto.Protocols.DistanceAwareOT.cycWindow_sum`: additive decomposition of the cyclic
   window indicator into two non-wrapping intervals.
-* `Cslib.Crypto.Protocols.DistanceAwareOT.daROT1DOfDIF_correct`,
-  `.daROT1DOfDIF_map_payload`, `.daROT1DOfDIF_keys`, `.daROT1DOfDIF_far_collision`: exact near
-  correctness, uniform hidden payload, exact `idealKeys` output key law, and exact `2 ^ (-m)` far
-  collision probability under `B + δ ≤ 2 ^ w`.
+* `Cslib.Crypto.Protocols.DistanceAwareOT.daROT1DOfDIF_correct`, `.daROT1DOfDIF_keys`,
+  `.daROT1DOfDIF_far_collision`: exact near correctness, exact `idealKeys` output key law, and
+  exact `2 ^ (-m)` far collision probability under `B + δ ≤ 2 ^ w`.
 
 ## References
 
@@ -177,20 +178,21 @@ private theorem difWindow_eval_sum {B x y : ℕ} (hB : B + δ ≤ 2 ^ w) (hx : x
     · have hnear : NatNear δ x y := by
         unfold NatNear
         omega
-      have hyδ : ((y : ZMod (2 ^ w)) - x + δ).val = y + δ - x := by
-        have e : (y : ZMod (2 ^ w)) - x + δ = ((y + δ - x : ℕ) : ZMod (2 ^ w)) := by
-          rw [Nat.cast_sub (by omega), Nat.cast_add]
-          ring
-        rw [e, ZMod.val_natCast, Nat.mod_eq_of_lt (by omega)]
-      have hzv : ((zv : ZMod (2 ^ w)) - c).val = if c ≤ zv then zv - c else 2 ^ w + zv - c := by
-        split_ifs with h
-        · rw [← Nat.cast_sub h, ZMod.val_natCast, Nat.mod_eq_of_lt (by omega)]
-        · have e : (zv : ZMod (2 ^ w)) - c = ((2 ^ w + zv - c : ℕ) : ZMod (2 ^ w)) := by
-            rw [Nat.cast_sub (by omega), Nat.cast_add, ZMod.natCast_self, zero_add]
-          rw [e, ZMod.val_natCast, Nat.mod_eq_of_lt (by omega)]
-      rw [hdiff, hyδ] at hzv
+      have hzv : zv = (c + (y + δ - x)) % 2 ^ w := by
+        have e : (zv : ZMod (2 ^ w)) = ((c + (y + δ - x) : ℕ) : ZMod (2 ^ w)) := by
+          rw [Nat.cast_add, Nat.cast_sub (by omega), Nat.cast_add]
+          linear_combination hdiff
+        rw [← Nat.mod_eq_of_lt hzl, ← ZMod.val_natCast, e, ZMod.val_natCast]
+      have hzv_mod : zv = c + (y + δ - x) ∨ zv + 2 ^ w = c + (y + δ - x) := by
+        by_cases hlt : c + (y + δ - x) < 2 ^ w
+        · left
+          rw [Nat.mod_eq_of_lt hlt] at hzv
+          exact hzv
+        · right
+          rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)] at hzv
+          omega
       simp only [hnear, ↓reduceIte]
-      split_ifs at hzv ⊢ <;> first | (exfalso; omega) | simp
+      split_ifs <;> first | (exfalso; omega) | simp
   linear_combination h1 + h2 + hsum
 
 /-- **Exact correctness of `daROT1DOfDIF`**: under the padding guard `B + δ ≤ 2 ^ w` (`x, y < B`),
@@ -207,68 +209,50 @@ theorem daROT1DOfDIF_correct {B x y : ℕ} (hB : B + δ ≤ 2 ^ w) (hx : x < B) 
   · simp only [hn, ↓reduceIte] at hsum
     linear_combination -hsum
 
-/-- The dealer's hidden payload `β` is marginally uniform under `daROT1DOfDIF`. -/
-theorem daROT1DOfDIF_map_payload (x y : ℕ) :
-    (ProbComp.eval (daROT1DOfDIF prg lam m w δ x y)).map DIFOutcome.payload =
-      PMF.uniformOfFintype (ZMod (2 ^ m)) := by
-  simp only [daROT1DOfDIF, pmf_norm, ProbComp.eval_uniform, PMF.bind_const]
-
 /-- **Exact ideal key distribution of `daROT1DOfDIF`**: under `B + δ ≤ 2 ^ w` (`x, y < B`), the
 output pair `(keyS, keyR)` has the exact `idealKeys (ZMod (2 ^ m)) (decide (NatNear δ x y))` law
 (equal uniform keys on near inputs, independent uniform keys on far inputs). -/
 theorem daROT1DOfDIF_keys {B x y : ℕ} (hB : B + δ ≤ 2 ^ w) (hx : x < B) (hy : y < B) :
     (ProbComp.eval (daROT1DOfDIF prg lam m w δ x y)).map (fun o => (o.keyS, o.keyR)) =
       idealKeys (ZMod (2 ^ m)) (decide (NatNear δ x y)) := by
-  have hbind {α γ : Type} (μ : PMF α) {f g : α → PMF γ}
-      (h : ∀ a ∈ μ.support, f a = g a) : μ.bind f = μ.bind g :=
-    PMF.ext fun a => by
-      simp only [PMF.bind_apply]
-      refine tsum_congr fun b => ?_
-      by_cases hb : b ∈ μ.support
-      · rw [h b hb]
-      · rw [(PMF.apply_eq_zero_iff μ b).mpr hb, zero_mul, zero_mul]
-  have hinner (r rS : ZMod (2 ^ w)) (β : ZMod (2 ^ m)) :
-      ((PMF.uniformOfFintype (ZMod (2 ^ m))).bind fun s =>
-        (ProbComp.eval (difGenZMod prg lam m w
-          (highBits w (r - (δ : ZMod (2 ^ w))).val)
-          (highBits w (min ((r - (δ : ZMod (2 ^ w))).val + 2 * δ) (2 ^ w - 1))) β)).bind fun κ =>
-        (ProbComp.eval (difGenZMod prg lam m w (highBits w 0)
-          (highBits w ((r - (δ : ZMod (2 ^ w))).val + 2 * δ - 2 ^ w))
-          (if 2 ^ w ≤ (r - (δ : ZMod (2 ^ w))).val + 2 * δ then β else 0))).bind fun κ' =>
-          let z := highBits w ((rS - (x : ZMod (2 ^ w))) + ((r - rS) + (y : ZMod (2 ^ w)))).val
-          let conv := fun bits : BitString m => wordToZModPow2 m (List.ofFn bits)
-          let convLeaf := fun bits : BitString lam => wordToZModPow2 m (List.ofFn bits)
-          let ev := fun k => difEval prg conv convLeaf k z
-          PMF.pure (s - (ev κ.1 + ev κ'.1), (s - β) + (ev κ.2 + ev κ'.2))) =
-      (PMF.uniformOfFintype (ZMod (2 ^ m))).map fun k =>
-        (k, if NatNear δ x y then k else k - β) := by
-    rw [PMF.bind_comm]
-    refine (hbind _ fun κ hκ => ?_).trans (PMF.bind_const _ _)
-    rw [PMF.bind_comm]
-    refine (hbind _ fun κ' hκ' => ?_).trans (PMF.bind_const _ _)
-    have hsum := difWindow_eval_sum prg lam m w δ hB hx hy r rS β hκ hκ'
-    let z := highBits w ((rS - (x : ZMod (2 ^ w))) + ((r - rS) + (y : ZMod (2 ^ w)))).val
-    let conv := fun bits : BitString m => wordToZModPow2 m (List.ofFn bits)
-    let convLeaf := fun bits : BitString lam => wordToZModPow2 m (List.ofFn bits)
-    let eS := difEval prg conv convLeaf κ.1 z + difEval prg conv convLeaf κ'.1 z
-    relabel_uniform (Equiv.subRight eS) with s
-    refine congrArg PMF.pure (Prod.ext rfl ?_)
-    simp only [Equiv.subRight_apply, eS, z, conv, convLeaf]
-    split_ifs at hsum ⊢ <;> linear_combination hsum
-  simp only [daROT1DOfDIF, pmf_norm, ProbComp.eval_uniform, hinner, PMF.bind_const]
-  by_cases hn : NatNear δ x y
-  · have hm : ∀ k : ZMod (2 ^ m),
-        (PMF.uniformOfFintype (ZMod (2 ^ m))).map (fun _ => (k, k)) = PMF.pure (k, k) :=
-      fun k => PMF.map_const _ (k, k)
-    simp only [hn, decide_true, ↓reduceIte, idealKeys, PMF.bind_const, hm]
-    rfl
-  · simp only [hn, decide_false, ↓reduceIte, idealKeys_false]
-    let e : (ZMod (2 ^ m) × ZMod (2 ^ m)) ≃ (ZMod (2 ^ m) × ZMod (2 ^ m)) :=
-      { toFun p := (p.2, p.2 - p.1)
-        invFun p := (p.1 - p.2, p.1)
-        left_inv p := Prod.ext (by ring) rfl
-        right_inv p := Prod.ext rfl (by ring) }
-    relabel_uniform e with p
+  simp only [daROT1DOfDIF, pmf_norm, ProbComp.eval_uniform]
+  have htail :
+      ((PMF.uniformOfFintype (ZMod (2 ^ w))).bind fun _ =>
+        (PMF.uniformOfFintype (ZMod (2 ^ w))).bind fun _ =>
+          (PMF.uniformOfFintype (ZMod (2 ^ m))).bind fun β =>
+            (PMF.uniformOfFintype (ZMod (2 ^ m))).map fun k =>
+              (k, if NatNear δ x y then k else k - β)) =
+        idealKeys (ZMod (2 ^ m)) (decide (NatNear δ x y)) := by
+    simp only [PMF.bind_const]
+    by_cases hn : NatNear δ x y
+    · have hm : ∀ k : ZMod (2 ^ m),
+          (PMF.uniformOfFintype (ZMod (2 ^ m))).map (fun _ => (k, k)) = PMF.pure (k, k) :=
+        fun k => PMF.map_const _ (k, k)
+      simp only [hn, decide_true, ↓reduceIte, idealKeys, PMF.bind_const, hm]
+      rfl
+    · simp only [hn, decide_false, ↓reduceIte, idealKeys_false]
+      let e : (ZMod (2 ^ m) × ZMod (2 ^ m)) ≃ (ZMod (2 ^ m) × ZMod (2 ^ m)) :=
+        { toFun p := (p.2, p.2 - p.1)
+          invFun p := (p.1 - p.2, p.1)
+          left_inv p := Prod.ext (by ring) rfl
+          right_inv p := Prod.ext rfl (by ring) }
+      relabel_uniform e with p
+  refine Eq.trans ?_ htail
+  refine PMF.bind_congr_on_support _ _ _ fun r _ => PMF.bind_congr_on_support _ _ _ fun rS _ =>
+    PMF.bind_congr_on_support _ _ _ fun β _ => ?_
+  rw [PMF.bind_comm]
+  refine (PMF.bind_congr_on_support _ _ _ fun κ hκ => ?_).trans (PMF.bind_const _ _)
+  rw [PMF.bind_comm]
+  refine (PMF.bind_congr_on_support _ _ _ fun κ' hκ' => ?_).trans (PMF.bind_const _ _)
+  have hsum := difWindow_eval_sum prg lam m w δ hB hx hy r rS β hκ hκ'
+  let z := highBits w ((rS - (x : ZMod (2 ^ w))) + ((r - rS) + (y : ZMod (2 ^ w)))).val
+  let conv := fun bits : BitString m => wordToZModPow2 m (List.ofFn bits)
+  let convLeaf := fun bits : BitString lam => wordToZModPow2 m (List.ofFn bits)
+  let eS := difEval prg conv convLeaf κ.1 z + difEval prg conv convLeaf κ'.1 z
+  relabel_uniform (Equiv.subRight eS) with s
+  refine congrArg PMF.pure (Prod.ext rfl ?_)
+  simp only [Equiv.subRight_apply, eS, z, conv, convLeaf]
+  split_ifs at hsum ⊢ <;> linear_combination hsum
 
 /-- **Far collision probability**: on far inputs under `B + δ ≤ 2 ^ w` (`x, y < B`), the parties'
 keys collide with probability exactly `2 ^ (-m)` (precisely when the dealer's hidden payload is
@@ -286,9 +270,10 @@ theorem daROT1DOfDIF_far_collision {B x y : ℕ} (hB : B + δ ≤ 2 ^ w) (hx : x
     · have hsub := (daROT1DOfDIF_correct prg lam m w δ hB hx hy ho).2 hn
       rw [h] at hsub
       exact (sub_eq_zero.mp hsub).symm
+  have hpay : μ.map DIFOutcome.payload = PMF.uniformOfFintype (ZMod (2 ^ m)) := by
+    simp only [μ, daROT1DOfDIF, pmf_norm, ProbComp.eval_uniform, PMF.bind_const]
   rw [← PMF.toOuterMeasure_apply_inter_support, hset, PMF.toOuterMeasure_apply_inter_support,
-    ← PMF.toOuterMeasure_map_apply, daROT1DOfDIF_map_payload,
-    PMF.toOuterMeasure_uniformOfFintype]
+    ← PMF.toOuterMeasure_map_apply, hpay, PMF.toOuterMeasure_uniformOfFintype]
   simp [Finset.filter_eq']
 
 /-! ### Concrete Non-Vacuity Witnesses -/
@@ -297,9 +282,9 @@ theorem daROT1DOfDIF_far_collision {B x y : ℕ} (hB : B + δ ≤ 2 ^ w) (hx : x
 1. `cycWindow_sum` on `G = ℕ` (`AddZeroClass` without `AddCommGroup`), `L = 4`, wrapping window
    `c = 14`, `z = 1` (`[14, 15] ∪ [0, 2]`).
 2. `B = 8, δ = 2`: `daROT1DOfDIF_correct` and `daROT1DOfDIF_keys` on near pair `(3, 4)`, plus
-   `daROT1DOfDIF_keys` and `daROT1DOfDIF_far_collision` at `2 ^ (-8)` on far pair `(0, 7)`.
+   `daROT1DOfDIF_far_collision` at `2 ^ (-8)` on far pair `(0, 7)`.
 3. Large-radius boundary `B = 6, δ = 10` (`B + δ = 16 ≤ 2 ^ 4` while `2 * δ = 20 ≥ 2 ^ 4`):
-   `daROT1DOfDIF_correct` and `daROT1DOfDIF_keys` on `(1, 5)` without any `2 * δ < 2 ^ w` guard. -/
+   `daROT1DOfDIF_keys` on `(1, 5)` without any `2 * δ < 2 ^ w` guard. -/
 private example (prg : List Bool → List Bool) :
     ((if 14 ≤ 1 ∧ 1 ≤ min (14 + 4) (2 ^ 4 - 1) then (7 : ℕ) else 0) +
         if 1 ≤ 14 + 4 - 2 ^ 4 then (if 2 ^ 4 ≤ 14 + 4 then (7 : ℕ) else 0) else 0) =
