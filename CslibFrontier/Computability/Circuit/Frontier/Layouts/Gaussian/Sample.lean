@@ -22,16 +22,18 @@ edges scoring in each tail.
 
 Each count is a sum of indicators of local events, which concentrates by the second-moment bound
 (`Cslib.Circuits.Frontier.Gaussian.measureReal_deviation_le`): it deviates from its mean by
-`ε h` with probability `O(1 / (ε ^ 2 h))`. So for large `h` a union bound over the `2M + 2`
-counts leaves a sample at which all of them are within `ε h` of their means
-(`exists_concentrated_sample`). The means are at most `μ h` straddling vertices at each
-threshold, `(3h/2) δ / √(2π)` edges in each window and `(3h/2) / T ^ 2` edges in each tail, so
-the width is at most `h · cubicBoundOfMean μ T ε M`
+`ε h` with probability `O(1 / (ε ^ 2 h))`. For any loopless multigraph of maximum degree at most
+three and any local unit edge vectors `vec`, a union bound over the grid cost deviations, window
+counts, and both tails leaves a single sample controlling all of them simultaneously
+(`Cslib.Circuits.Frontier.Gaussian.exists_vecScore_grid_sample`). The means are at most `μ h`
+straddling vertices at each threshold, `(3h/2) δ / √(2π)` edges in each window and `(3h/2) / T ^ 2`
+edges in each tail, so the width is at most `h · cubicBoundOfMean μ T ε M`
 (`Cslib.Circuits.Frontier.Gaussian.exists_good_sample_of_mean`), and with the straddling bound,
 `h · cubicBound ρ₀ T ε M` (`Cslib.Circuits.Frontier.Gaussian.exists_good_sample`).
 
 ## Main definitions
 
+* `Cslib.Circuits.Frontier.Gaussian.vecScore`: Gaussian edge score for arbitrary edge vectors.
 * `Cslib.Circuits.Frontier.Gaussian.edgeScoreEvent`: an event about the score of one edge.
 * `Cslib.Circuits.Frontier.Gaussian.cubicBound`,
   `Cslib.Circuits.Frontier.Gaussian.cubicBoundOfMean`: the width per vertex of the median layout
@@ -39,6 +41,9 @@ the width is at most `h · cubicBoundOfMean μ T ε M`
 
 ## Main results
 
+* `Cslib.Circuits.Frontier.Gaussian.exists_vecScore_grid_sample`: simultaneous grid-window and
+  tail concentration for local unit edge vectors alongside any bounded family of grid cost
+  deviations.
 * `Cslib.Circuits.Frontier.Gaussian.exists_good_sample_of_mean`,
   `Cslib.Circuits.Frontier.Gaussian.exists_good_sample`: a good sample.
 -/
@@ -65,15 +70,21 @@ noncomputable def cubicBound (ρ₀ T ε : ℝ) (M : ℕ) : ℝ :=
 
 variable {V E : Type*} [Fintype V] (G : Multigraph V E)
 
+/-- Gaussian edge score attached to an edge-vector family `vec : E → EuclideanSpace ℝ V`. -/
+noncomputable def vecScore (vec : E → EuclideanSpace ℝ V) (ω : V → ℝ) (e : E) : ℝ :=
+  ⟪vec e, WithLp.toLp 2 ω⟫
+
 /-- The event that the score of `e` satisfies `p`. -/
 def edgeScoreEvent (q : ℝ) (R : ℕ) (p : ℝ → Prop) (e : E) : Set (V → ℝ) :=
   {ω | p (edgeScore G q R ω e)}
 
 variable {G} {q : ℝ} {R : ℕ}
 
-private theorem measurableSet_edgeScoreEvent (q : ℝ) (R : ℕ) {p : ℝ → Prop}
-    (hp : MeasurableSet {x | p x}) (e : E) : MeasurableSet (edgeScoreEvent G q R p e) :=
-  measurable_edgeScore q R e hp
+/-- The Gaussian score `vecScore vec · e` is a measurable function of the sample. -/
+theorem measurable_vecScore (vec : E → EuclideanSpace ℝ V) (e : E) :
+    Measurable fun ω => vecScore vec ω e := by
+  unfold vecScore
+  fun_prop
 
 /-- An event about the score of `e` depends only on the coordinates of the sample in the closed
 ball of radius `R + 1` around the source of `e`. -/
@@ -93,70 +104,84 @@ theorem card_edges_eq [Fintype E] (hloop : G.Loopless)
   rw [← Nat.card_eq_fintype_card (α := E)]
   cast_linarith
 
-/-- A Gaussian sample avoids all cost deviations on the uniform grid, all window deviations,
-and both tail deviations. The large-graph hypothesis adds the common second-moment bounds:
-the cost contributes `C` per threshold, and each edge-count event contributes `3 / 2`. -/
-theorem exists_sample_of_gaussian_grid_bounds
-    {costDev : ℕ → Set (V → ℝ)} {edgeDev : Set ℝ → Set (V → ℝ)}
-    {C D T ε : ℝ} {K : ℕ} (hC : 0 ≤ C) (hD : 0 ≤ D) (hε : 0 < ε)
-    (large : ((C + 3 / 2) * K + 3) * D / ε ^ 2 < Fintype.card V)
+/-- For a loopless multigraph of maximum degree at most three and local unit edge vectors `vec`
+vanishing outside `closedBall G.toSimpleGraph (G.src e) (R + 1)`, when
+`|V| > ((C + 3 / 2) * K + 3) * vertexOverlap 3 R / ε ^ 2` and each grid cost-deviation event has
+probability at most `C * |V| * vertexOverlap 3 R / (ε * |V|) ^ 2`, some Gaussian sample avoids
+every `costDev i` and keeps every grid window edge count and both tail edge counts (`< -T` and
+`≥ T`) below their Gaussian upper bounds plus `ε * |V|`. -/
+theorem exists_vecScore_grid_sample [Finite E] (hloop : G.Loopless) (hdeg : G.MaxDegreeLE 3)
+    {vec : E → EuclideanSpace ℝ V} {R : ℕ} (hunit : ∀ e, ‖vec e‖ = 1)
+    (hsupp : ∀ {e : E} {z : V}, z ∉ closedBall G.toSimpleGraph (G.src e) (R + 1) → vec e z = 0)
+    {T ε C : ℝ} {K : ℕ} (hT : 0 < T) (hε : 0 < ε) (hC : 0 ≤ C)
+    {costDev : ℕ → Set (V → ℝ)}
+    (large : ((C + 3 / 2) * K + 3) * (vertexOverlap 3 R : ℝ) / ε ^ 2 < Fintype.card V)
     (hCost : ∀ i < K, (Measure.pi fun _ : V => gaussianReal 0 1).real (costDev i) ≤
-      C * Fintype.card V * D / (ε * Fintype.card V) ^ 2)
-    (hEdge : ∀ {s : Set ℝ}, MeasurableSet s →
-      (Measure.pi fun _ : V => gaussianReal 0 1).real (edgeDev s) ≤
-        3 / 2 * Fintype.card V * D / (ε * Fintype.card V) ^ 2) :
+      C * Fintype.card V * (vertexOverlap 3 R : ℝ) / (ε * Fintype.card V) ^ 2) :
     let δ := 2 * T / K
-    ∃ ω, (∀ i < K, ω ∉ costDev i ∧ ω ∉ edgeDev (Ico (-T + i * δ) (-T + i * δ + δ))) ∧
-      ω ∉ edgeDev (Iio (-T)) ∧ ω ∉ edgeDev (Ici T) := by
-  let h : ℝ := Fintype.card V
-  have hh : 0 < h := lt_of_le_of_lt (by positivity) large
-  have hsmall : K * (C * h * D / (ε * h) ^ 2 + 3 / 2 * h * D / (ε * h) ^ 2) +
-      3 / 2 * h * D / (ε * h) ^ 2 + 3 / 2 * h * D / (ε * h) ^ 2 < 1 := by
-    convert mul_div_mul_sq_lt_one hε.ne' hh large using 1
+    let n : ℝ := Fintype.card V
+    ∃ ω, (∀ i < K, ω ∉ costDev i ∧
+      ({e | -T + i * δ ≤ vecScore vec ω e ∧ vecScore vec ω e < -T + i * δ + δ}.ncard : ℝ) <
+        3 / 2 * n * (δ / √(2 * π)) + ε * n) ∧
+      ({e | vecScore vec ω e < -T}.ncard : ℝ) < 3 / 2 * n * (1 / T ^ 2) + ε * n ∧
+      ({e | T ≤ vecScore vec ω e}.ncard : ℝ) < 3 / 2 * n * (1 / T ^ 2) + ε * n := by
+  have := Fintype.ofFinite E
+  let n : ℝ := Fintype.card V
+  let D : ℝ := vertexOverlap 3 R
+  let δ := 2 * T / K
+  have hn : 0 < n := lt_of_le_of_lt (by positivity) large
+  have hc : 0 < ε * n := mul_pos hε hn
+  have hE : (Fintype.card E : ℝ) ≤ 3 / 2 * n := by
+    have hsum := G.sum_ncard_incidenceSet hloop
+    have hle : ∑ v : V, (G.incidenceSet v).ncard ≤ Fintype.card V * 3 := by
+      refine (Finset.sum_le_sum fun v _ => hdeg v).trans_eq ?_
+      rw [Finset.sum_const, Finset.card_univ, smul_eq_mul]
+    have h2 : (2 * Nat.card E : ℝ) ≤ (Fintype.card V * 3 : ℕ) := by exact_mod_cast hsum ▸ hle
+    rw [Nat.card_eq_fintype_card] at h2
+    dsimp [n]
+    cast_linarith
+  let P := Measure.pi fun _ : V => gaussianReal 0 1
+  let ev (p : ℝ → Prop) (e : E) : Set (V → ℝ) := {ω | p (vecScore vec ω e)}
+  have hEdge {p : ℝ → Prop} (hp : MeasurableSet {x | p x}) :
+      P.real (deviation (ev p) (ε * n)) ≤ 3 / 2 * n * D / (ε * n) ^ 2 := by
+    have hdev : P.real (deviation (ev p) (ε * n)) ≤ Fintype.card E * D / (ε * n) ^ 2 :=
+      measureReal_deviation_le (A := ev p) (fun e => measurable_vecScore vec e hp)
+        (fun e => closedBall G.toSimpleGraph (G.src e) (R + 1))
+        (fun e ω ω' hω => congrArg p (inner_toLp_congr (fun _ hz => hsupp hz) hω))
+        (fun e => card_not_disjoint_closedBall_src_le hdeg R e) hc
+    exact hdev.trans (by gcongr)
+  have hsmall : K * (C * n * D / (ε * n) ^ 2 + 3 / 2 * n * D / (ε * n) ^ 2) +
+      3 / 2 * n * D / (ε * n) ^ 2 + 3 / 2 * n * D / (ε * n) ^ 2 < 1 := by
+    convert mul_div_mul_sq_lt_one hε.ne' hn large using 1
     ring
-  exact exists_sample_of_grid_bounds hCost (fun _ _ => hEdge measurableSet_Ico)
-    (hEdge measurableSet_Iio) (hEdge measurableSet_Ici) hsmall
-
-/-- **Concentration.** For a large loopless multigraph whose vertices have three edges, some
-sample keeps the four families of counts of the median layout within `ε |V|` of their means. -/
-private theorem exists_concentrated_sample [Fintype E] (hloop : G.Loopless)
-    (h3 : ∀ v, (G.incidenceSet v).ncard = 3) (q : ℝ) (R : ℕ) (T : ℝ) {ε : ℝ} (hε : 0 < ε)
-    (M : ℕ) (large : (3 * M + 3) * (vertexOverlap 3 R : ℝ) / ε ^ 2 < Fintype.card V) :
-    ∃ ω, (∀ i < M,
-        ω ∉ deviation (straddleEvent G q R (-T + i * (2 * T / M))) (ε * Fintype.card V) ∧
-        ω ∉ deviation (edgeScoreEvent G q R fun x =>
-          -T + i * (2 * T / M) ≤ x ∧ x < -T + i * (2 * T / M) + 2 * T / M)
-          (ε * Fintype.card V)) ∧
-      ω ∉ deviation (edgeScoreEvent G q R (· < -T)) (ε * Fintype.card V) ∧
-      ω ∉ deviation (edgeScoreEvent G q R (T ≤ ·)) (ε * Fintype.card V) := by
-  classical
-  set P := Measure.pi fun _ : V => gaussianReal 0 1
-  set h : ℝ := (Fintype.card V : ℝ)
-  set D : ℝ := ((vertexOverlap 3 R : ℕ) : ℝ)
-  set c : ℝ := ε * h with hc
-  have hhpos : 0 < h := lt_of_le_of_lt (by positivity) large
-  have hcpos : 0 < c := by positivity
-  have hdeg : G.MaxDegreeLE 3 := fun v => (h3 v).le
-  have hE := card_edges_eq hloop h3
-  -- Each count deviates from its mean by `c` with probability `O(1 / h)`.
-  have devSt (t : ℝ) : P.real (deviation (straddleEvent G q R t) c) ≤ h * D / c ^ 2 :=
-    measureReal_deviation_le (fun v => measurableSet_straddleEvent q R t v)
-      (fun v => closedBall G.toSimpleGraph v (R + 1)) (fun v => dependsOn_straddleEvent q R t v)
-      (fun v => card_not_disjoint_closedBall_le hdeg (by norm_num) R v) hcpos
-  have devE {p : ℝ → Prop} (hp : MeasurableSet {x | p x}) :
-      P.real (deviation (edgeScoreEvent G q R p) c) ≤ 3 / 2 * h * D / c ^ 2 := by
-    have := measureReal_deviation_le (fun e => measurableSet_edgeScoreEvent q R hp e)
-      (fun e => closedBall G.toSimpleGraph (G.src e) (R + 1))
-      (fun e => dependsOn_edgeScoreEvent q R p e)
-      (fun e => card_not_disjoint_closedBall_src_le hdeg R e) hcpos
-    rwa [hE] at this
-  refine exists_sample_of_gaussian_grid_bounds (T := T) (ε := ε) (K := M) (D := D)
-    (C := 1) (costDev := fun i => deviation (straddleEvent G q R (-T + i * (2 * T / M))) c)
-    (edgeDev := fun s => deviation (edgeScoreEvent G q R (· ∈ s)) c)
-    zero_le_one (by positivity) hε (lt_of_le_of_lt ?_ large) (fun i _ => ?_) devE
-  · gcongr
-    linarith
-  · simpa only [one_mul] using devSt _
+  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_sample_of_grid_bounds hCost
+    (fun i _ => hEdge (p := fun x => -T + i * δ ≤ x ∧ x < -T + i * δ + δ) measurableSet_Ico)
+    (hEdge (p := (· < -T)) measurableSet_Iio)
+    (hEdge (p := (T ≤ ·)) measurableSet_Ici) hsmall
+  have count_lt {p : ℝ → Prop} {b : ℝ} (hb : 0 ≤ b)
+      (hmean : ∀ e, P.real (ev p e) ≤ b)
+      (hdev : ω ∉ deviation (ev p) (ε * n)) :
+      ({e | p (vecScore vec ω e)}.ncard : ℝ) < 3 / 2 * n * b + ε * n := by
+    have hcount := ncard_lt_of_notMem_deviation hdev
+    rw [show {e | ω ∈ ev p e} = {e | p (vecScore vec ω e)} from rfl] at hcount
+    have hsum : ∑ e : E, P.real (ev p e) ≤ 3 / 2 * n * b := by
+      calc ∑ e : E, P.real (ev p e)
+          ≤ (Fintype.card E : ℝ) * b :=
+            (Finset.sum_le_sum fun e _ => hmean e).trans_eq (by
+              rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul])
+        _ ≤ 3 / 2 * n * b := mul_le_mul_of_nonneg_right hE hb
+    exact hcount.trans_le (add_le_add hsum le_rfl)
+  have tail (p : ℝ → Prop) (hp : ∀ x, p x → T ≤ |x|) (hdev : ω ∉ deviation (ev p) (ε * n)) :
+      ({e | p (vecScore vec ω e)}.ncard : ℝ) < 3 / 2 * n * (1 / T ^ 2) + ε * n :=
+    count_lt (b := 1 / T ^ 2) (by positivity)
+      (fun e => (measureReal_mono (μ := P) fun _ hω => hp _ hω).trans
+        (measureReal_le_abs_le (hunit e) hT)) hdev
+  have hδ : 0 ≤ δ := by positivity
+  refine ⟨ω, fun i hi => ⟨(hmid i hi).1, ?_⟩,
+    tail (· < -T) (fun x hx => by rw [abs_of_neg (by linarith)]; linarith) hlo,
+    tail (T ≤ ·) (fun x hx => hx.trans (le_abs_self x)) hhi⟩
+  exact count_lt (p := fun x => -T + i * δ ≤ x ∧ x < -T + i * δ + δ) (b := δ / √(2 * π))
+    (by positivity) (fun e => measureReal_window_le (hunit e) (-T + i * δ) hδ) (hmid i hi).2
 
 /-- **A good sample, from the mean of the straddling counts.** Let `G` be a loopless multigraph
 whose vertices have three edges, let adjacent kernel rows have inner product above `-1`, and let
@@ -171,8 +196,6 @@ theorem exists_good_sample_of_mean [Finite E] (hloop : G.Loopless)
       (straddleEvent G q R t v) ≤ Nat.card V * μ) :
     ∃ σ : Layout V, (G.width σ : ℝ) ≤ Nat.card V * cubicBoundOfMean μ T ε M := by
   classical
-  have := Fintype.ofFinite E
-  set P := Measure.pi fun _ : V => gaussianReal 0 1
   set h : ℝ := ((Nat.card V : ℕ) : ℝ) with hh
   set δ : ℝ := 2 * T / M with hδ
   set c : ℝ := ε * h with hc
@@ -180,54 +203,42 @@ theorem exists_good_sample_of_mean [Finite E] (hloop : G.Loopless)
   have hδpos : 0 < δ := by positivity
   have hhpos : 0 < h := lt_of_le_of_lt (by positivity) large
   have hdeg : G.MaxDegreeLE 3 := fun v => (h3 v).le
-  have unit (e : E) : ‖edgeVector G q R e‖ = 1 := norm_edgeVector hloop hdeg hq hρ₀ hρ e
-  have hE : (Fintype.card E : ℝ) = 3 / 2 * h := by
-    rw [card_edges_eq hloop h3, hh, Nat.card_eq_fintype_card]
-  obtain ⟨ω, hmid, hlow, hhigh⟩ := exists_concentrated_sample hloop h3 q R T hε M
-    (by rwa [← Nat.card_eq_fintype_card])
+  have hlarge : ((1 + 3 / 2) * M + 3) * (vertexOverlap 3 R : ℝ) / ε ^ 2 < Fintype.card V := by
+    rw [← Nat.card_eq_fintype_card]
+    exact lt_of_le_of_lt (by gcongr; linarith) large
+  obtain ⟨ω, hmid, hlow, hhigh⟩ := exists_vecScore_grid_sample hloop hdeg
+    (norm_edgeVector hloop hdeg hq hρ₀ hρ) (fun hz => edgeVector_apply_eq_zero (Or.inl rfl) hz)
+    hT hε zero_le_one (K := M)
+    (costDev := fun i => deviation (straddleEvent G q R (-T + i * δ)) (ε * Fintype.card V))
+    hlarge fun i _ => by
+      simpa only [one_mul] using measureReal_deviation_le
+        (fun v => measurableSet_straddleEvent q R _ v)
+        (fun v => closedBall G.toSimpleGraph v (R + 1))
+        (fun v => dependsOn_straddleEvent q R _ v)
+        (fun v => card_not_disjoint_closedBall_le hdeg (by norm_num) R v)
+        (mul_pos hε (by rwa [← Nat.card_eq_fintype_card]))
   rw [← Nat.card_eq_fintype_card] at hmid hlow hhigh
   set B := h * cubicBoundOfMean μ T ε M
   have hB1 : h * (9 / (2 * T ^ 2) + 3 * ε) ≤ B :=
     mul_le_mul_of_nonneg_left (le_max_left _ _) hhpos.le
   have hB2 : h * (μ + 9 / 2 * δ / √(2 * π) + 4 * ε) ≤ B :=
     mul_le_mul_of_nonneg_left (le_max_right _ _) hhpos.le
-  -- A tail count is below its mean plus `c`.
-  have tail (p : ℝ → Prop) (hp : ∀ x, p x → T ≤ |x|)
-      (hdev : ω ∉ deviation (edgeScoreEvent G q R p) c) :
-      3 * ({e | ω ∈ edgeScoreEvent G q R p e}.ncard : ℝ) ≤ B := by
-    have hcount := ncard_lt_of_notMem_deviation hdev
-    have hmean : ∑ e, P.real (edgeScoreEvent G q R p e) ≤ 3 / 2 * h * (1 / T ^ 2) :=
-      (Finset.sum_le_card_nsmul _ _ _ fun e _ => (measureReal_mono (μ := P) fun ω' hω' =>
-        hp _ hω').trans (measureReal_le_abs_le (unit e) hT)).trans_eq (by
-        rw [Finset.card_univ, nsmul_eq_mul, hE])
-    have : 3 / 2 * h * (1 / T ^ 2) * 3 = h * (9 / (2 * T ^ 2)) := by field_simp; ring
-    nlinarith [hB1]
-  exact Multigraph.exists_width_le_of_edgeScore h3 (edgeScore G q R ω) hδpos M
-    (a := -T) (B := B)
-    (tail (· < -T) (fun x hx => by rw [abs_of_neg (by linarith)]; linarith) hlow)
-    (by
-      rw [show -T + M * δ = T by rw [hδ]; field_simp; ring]
-      exact tail (T ≤ ·) (fun x hx => hx.trans (le_abs_self x)) hhigh)
-    (by
-      intro i hi
-      rw [show -T + ((i : ℝ) + 1) * δ = -T + i * δ + δ by ring]
-      have hS := ncard_lt_of_notMem_deviation (hmid i hi).1
-      have hW := ncard_lt_of_notMem_deviation (hmid i hi).2
-      have hWmean : ∑ e, P.real (edgeScoreEvent G q R
-          (fun x => -T + i * δ ≤ x ∧ x < -T + i * δ + δ) e) ≤ 3 / 2 * h * (δ / √(2 * π)) :=
-        (Finset.sum_le_card_nsmul _ _ _ fun e _ =>
-          measureReal_window_le (unit e) (-T + i * δ) hδpos.le).trans_eq (by
-          rw [Finset.card_univ, nsmul_eq_mul, hE])
-      have hSmean := hmean (-T + i * δ)
-      calc ({v | G.EdgeStraddles (edgeScore G q R ω) (-T + i * δ) v}.ncard : ℝ) +
-            3 * {e | -T + i * δ ≤ edgeScore G q R ω e ∧
-              edgeScore G q R ω e < -T + i * δ + δ}.ncard
-          ≤ (h * μ + c) + 3 * (3 / 2 * h * (δ / √(2 * π)) + c) := by
-            gcongr
-            · exact (hS.trans_le (add_le_add hSmean le_rfl)).le
-            · exact (hW.trans_le (add_le_add hWmean le_rfl)).le
-        _ = h * (μ + 9 / 2 * δ / √(2 * π) + 4 * ε) := by rw [hc]; ring
-        _ ≤ B := hB2)
+  have htail_eq : 3 * (3 / 2 * h * (1 / T ^ 2) + ε * h) = h * (9 / (2 * T ^ 2) + 3 * ε) := by
+    ring
+  have hlo' : ({e | edgeScore G q R ω e < -T}.ncard : ℝ) < 3 / 2 * h * (1 / T ^ 2) + ε * h := hlow
+  have hhi' : ({e | T ≤ edgeScore G q R ω e}.ncard : ℝ) < 3 / 2 * h * (1 / T ^ 2) + ε * h := hhigh
+  refine Multigraph.exists_width_le_of_edgeScore h3 (edgeScore G q R ω) hδpos M
+    (a := -T) (B := B) (by linarith)
+    (by rw [show -T + M * δ = T by rw [hδ]; field_simp; ring]; linarith) fun i hi => ?_
+  rw [show -T + ((i : ℝ) + 1) * δ = -T + i * δ + δ by ring]
+  have hS : ({v | G.EdgeStraddles (edgeScore G q R ω) (-T + i * δ) v}.ncard : ℝ) < h * μ + c :=
+    (ncard_lt_of_notMem_deviation (hmid i hi).1).trans_le (add_le_add (hmean (-T + i * δ)) le_rfl)
+  have hW : ({e | -T + i * δ ≤ edgeScore G q R ω e ∧
+      edgeScore G q R ω e < -T + i * δ + δ}.ncard : ℝ) <
+      3 / 2 * h * (δ / √(2 * π)) + ε * h := (hmid i hi).2
+  have hwin_eq : (h * μ + c) + 3 * (3 / 2 * h * (δ / √(2 * π)) + ε * h) =
+      h * (μ + 9 / 2 * δ / √(2 * π) + 4 * ε) := by rw [hc]; ring
+  linarith
 
 omit [Fintype V] in
 /-- **A good sample.** Let `G` be a loopless multigraph whose vertices have three edges, and let

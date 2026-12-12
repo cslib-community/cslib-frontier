@@ -665,8 +665,9 @@ theorem u2CubicPairBound_gaussian :
     ring
   have unit (e : E) : ‖edgeVector G q R e‖ = 1 :=
     norm_edgeVector hloop hdeg hq (by linarith only [hρ_lo]) hρ_ker e
-  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_vecScore_grid_sample hloop h3 unit (R := R)
-    (fun {_ _} he {_} hz => edgeVector_apply_eq_zero he hz) hT hε (K := K)
+  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_vecScore_grid_sample hloop hdeg unit (R := R + 1)
+    (fun hz => edgeVector_apply_eq_zero (Or.inl rfl) fun h =>
+      hz (SimpleGraph.closedBall_mono (Nat.le_succ _) h)) hT hε (K := K)
     (C := 11 / 2) (costDev := badCost) (by norm_num) (by
       convert hlarge using 1
       ring) hCost_le
@@ -806,9 +807,13 @@ theorem u2CubicPairBound_gaussian :
     have hc_eps : 16 * c = (ξ / 4) * h := by dsimp only [c, ε]; ring
     dsimp only [B_tot, t0] at hexp_le hlam_bc ⊢
     nlinarith only [hU, hA, hBd, hlam_bc, hW, hwin_h, hexp_le, hc_eps, hξ, hhpos]
+  have htail_eq : 12 * (3 / 2 * h * (1 / T ^ 2) + ε * h) = h * (18 / T ^ 2 + 12 * ε) := by ring
+  have hlo' : ({e | edgeScore G q R ω e < -T}.ncard : ℝ) < 3 / 2 * h * (1 / T ^ 2) + ε * h := hlo
+  have hhi' : ({e | T ≤ edgeScore G q R ω e}.ncard : ℝ) < 3 / 2 * h * (1 / T ^ 2) + ε * h := hhi
   obtain ⟨σ, hσ⟩ := G.exists_u2_pairNode_layout hloop h3 hM hclean hlam0 hlam1
     (edgeScore G q R ω) hδpos K (a := -T) (B := B_tot)
-    (hlo.trans hB_tail) (by rw [htop_eq]; exact hhi.trans hB_tail) hgrid_mid
+    (by linarith only [hlo', hB_tail, htail_eq])
+    (by rw [htop_eq]; linarith only [hhi', hB_tail, htail_eq]) hgrid_mid
   refine ⟨σ, fun s => ?_⟩
   have hs := hσ s
   rwa [show 1 - lam = 2 - Real.logb 2 3 by dsimp only [lam]; ring] at hs
