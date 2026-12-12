@@ -21,6 +21,15 @@ vertices among the sites. Averaging the wire inequality over each family of shif
 mean squared distance of two uniform sites by the mean squared edge length of a regular graph
 on the rectangle, in every space whose metric is a price. This supplies the geometric input
 to the logarithmic graph obstruction in the approach to element distinctness in issue #8448.
+
+## Main results
+
+* `Cslib.Circuits.Frontier.OpenBitNetwork.exists_regular_of_dense_terminal_shifts`: a
+  strict majority of shifts on each axis suffices. If the missing fractions are `ε` and
+  `η`, the first-moment factor becomes `2 + ε + η`. This refinement is original to this
+  library.
+* `Cslib.Circuits.Frontier.OpenBitNetwork.exists_regular_of_terminal_shifts`: the case of
+  complete shift families.
 -/
 
 public section
@@ -86,15 +95,125 @@ private theorem ShiftRoutings.expect_le [Field K] [Nonempty S]
   apply (mul_le_mul_iff_right₀ (by exact_mod_cast Fintype.card_pos : 0 < (Fintype.card S : ℝ))).mp
   nlinarith only [bound]
 
-private theorem expect_translate_le {S T : Type*} [Fintype S] [Fintype T] [AddGroup T]
-    (origin : S → T) (g : S → T → ℝ) {C : ℝ}
-    (h : ∀ δ : T, (𝔼 s, g s (origin s + δ)) ≤ C) : (𝔼 s, 𝔼 t, g s t) ≤ C := by
+private theorem exists_shift_pair {T : Type*} [Fintype T] [AddGroup T]
+    (D : Finset T) (hD : Fintype.card T < 2 * D.card) (δ : T) :
+    ∃ a b : D, a.val + b.val = δ := by
+  classical
+  let f (a : T) := -a + δ
+  have hinj : Function.Injective f := by
+    intro a b h
+    change -a + δ = -b + δ at h
+    exact neg_injective (add_right_cancel h)
+  by_contra hn
+  have hd : Disjoint D (D.image f) := by
+    refine disjoint_left.mpr fun b hb hb' => ?_
+    obtain ⟨a, ha, rfl⟩ := mem_image.mp hb'
+    exact hn ⟨⟨a, ha⟩, ⟨f a, hb⟩, by simp [f, ← add_assoc]⟩
+  have hc := card_le_univ (D ∪ D.image f)
+  rw [card_union_of_disjoint hd, card_image_of_injective _ hinj] at hc
+  omega
+
+-- A missing shift uses two good shifts. The intermediate translation is a permutation,
+-- so each leg sees uniform starting sites and incurs one copy of the wire budget.
+private theorem expect_translate_le_of_majority {S T X : Type*} [Fintype S] [Fintype T]
+    [AddGroup T] [PseudoMetricSpace X] (D : Finset T) (hD : Fintype.card T < 2 * D.card)
+    (origin : S → T) (move : T → Equiv.Perm S) (step : S → T → S)
+    (hmove : ∀ s a b, move (a + b) s = move b (move a s))
+    (hstep : ∀ s δ, step s (origin s + δ) = move δ s)
+    (f : S → X) {C : ℝ} (h : ∀ δ : D, (𝔼 s, dist (f s) (f (move δ.val s))) ≤ C) :
+    (𝔼 s, 𝔼 t, dist (f s) (f (step s t))) ≤
+      (1 + ((Fintype.card T - D.card : ℕ) : ℝ) / Fintype.card T) * C := by
+  classical
   calc
-    _ = 𝔼 s, 𝔼 δ, g s (origin s + δ) :=
+    _ = 𝔼 s, 𝔼 δ, dist (f s) (f (step s (origin s + δ))) :=
       expect_congr rfl fun s _ => (Fintype.expect_add_left _ _).symm
-    _ = 𝔼 δ, 𝔼 s, g s (origin s + δ) := expect_comm _ _ _
-    _ ≤ 𝔼 _ : T, C := expect_le_expect fun δ _ => h δ
-    _ = C := Fintype.expect_const _
+    _ = 𝔼 δ, 𝔼 s, dist (f s) (f (move δ s)) := by
+      simp only [hstep]
+      exact expect_comm _ _ _
+    _ ≤ 𝔼 δ : T, (C + (if δ ∉ D then (1 : ℝ) else 0) * C) := by
+      refine expect_le_expect fun δ _ => ?_
+      by_cases hδ : δ ∈ D
+      · simpa [hδ] using h ⟨δ, hδ⟩
+      obtain ⟨a, b, hab⟩ := exists_shift_pair D hD δ
+      rw [if_pos hδ, one_mul, ← hab]
+      simp only [hmove]
+      have htri : (𝔼 s, dist (f s) (f (move b.val (move a.val s)))) ≤
+          𝔼 s, (dist (f s) (f (move a.val s)) +
+            dist (f (move a.val s)) (f (move b.val (move a.val s)))) :=
+        expect_le_expect fun _ _ => dist_triangle _ _ _
+      rw [expect_add_distrib] at htri
+      refine htri.trans (add_le_add (h a) (le_trans ?_ (h b)))
+      exact (Fintype.expect_equiv (move a.val) _ _ fun _ => rfl).le
+    _ = _ := by
+      have hmiss : univ.filter (fun δ => δ ∉ D) = univ \ D := by
+        ext δ
+        simp
+      rw [expect_add_distrib, Fintype.expect_const, ← expect_mul,
+        Fintype.expect_eq_sum_div_card, sum_boole, hmiss, card_sdiff_of_subset (subset_univ D),
+        card_univ, add_mul, one_mul]
+
+/-- A strict majority of row shifts and a strict majority of column shifts suffice on
+arbitrary finite additive groups. Each missing fraction adds its value to the first-moment
+factor of two. The same wire and terminal-spoke budget is used on each leg. -/
+theorem exists_regular_of_dense_terminal_shifts [Field K] {A B : Type} [Fintype A] [Fintype B]
+    [AddGroup A] [AddGroup B] (N : OpenBitNetwork K (L ⊕ L) V E) (hN : N.Trivalent)
+    (terminal : L ⊕ L → A × B) (h k : ℕ) [NeZero h]
+    (hload : ∀ s, Nat.card {l // terminal l = s} ≤ k)
+    (D : Finset B) (U : Finset A)
+    (hD : Fintype.card B < 2 * D.card) (hU : Fintype.card A < 2 * U.card)
+    (rows : N.ShiftRoutings terminal h fun δ : D => fun s => (s.1, s.2 + δ.val))
+    (cols : N.ShiftRoutings terminal h fun δ : U => fun s => (s.1 + δ.val, s.2)) :
+    let q := Fintype.card V / Fintype.card (A × B) + 1 + k
+    let cost := (1 + ((Fintype.card B - D.card : ℕ) : ℝ) / Fintype.card B) +
+      (1 + ((Fintype.card A - U.card : ℕ) : ℝ) / Fintype.card A)
+    ∃ R : RotationMap (A × B) (Fin q × Fin 3), ∀ (X : Type u) [PseudoMetricSpace X],
+      PartyTensor.IsPrice K (dist : X → X → ℝ) → ∀ f : A × B → X,
+      (𝔼 s, 𝔼 t, dist (f s) (f t) ^ 2) ≤
+        12 * (cost * ((q : ℝ) * 3 / h)) ^ 2 *
+          𝔼 p : (A × B) × (Fin q × Fin 3), dist (f p.1) (f (R.rot p).1) ^ 2 := by
+  let q := Fintype.card V / Fintype.card (A × B) + 1 + k
+  let : NeZero q := ⟨by dsimp [q]; lia⟩
+  obtain ⟨place, hfixed, hsite⟩ := exists_balanced_sum_placement (V := V) terminal hload
+  have hsites : (fun l => place (.inr l)) = terminal := funext hfixed
+  rw [← hsites] at rows cols
+  let G := N.toMultigraph.withTerminalSpokes N.site
+  obtain ⟨R, hR⟩ := RotationMap.exists_regular_of_fiber_bounds G.src G.tgt place
+    hN.withTerminalSpokes hsite
+  refine ⟨R, fun X inst hX f => ?_⟩
+  apply R.expect_dist_sq_le_of_forall_expect_dist_le (by positivity) _ f
+  intro g
+  let C := (Fintype.card (Fin q × Fin 3) : ℝ) / h *
+    𝔼 p : (A × B) × (Fin q × Fin 3), dist (g p.1) (g (R.rot p).1)
+  have hr : (𝔼 s : A × B, 𝔼 v : B, dist (g s) (g (s.1, v))) ≤
+      (1 + ((Fintype.card B - D.card : ℕ) : ℝ) / Fintype.card B) * C :=
+    expect_translate_le_of_majority D hD Prod.snd
+      (fun b => Equiv.prodCongr (Equiv.refl A) (Equiv.addRight b)) (fun s b => (s.1, b))
+      (fun s a b => by simp [add_assoc]) (fun _ _ => rfl) g
+      (fun δ => rows.expect_le place δ R hR hX g)
+  have hc : (𝔼 s : A × B, 𝔼 u : A, dist (g s) (g (u, s.2))) ≤
+      (1 + ((Fintype.card A - U.card : ℕ) : ℝ) / Fintype.card A) * C :=
+    expect_translate_le_of_majority U hU Prod.fst
+      (fun a => Equiv.prodCongr (Equiv.addRight a) (Equiv.refl B)) (fun s a => (a, s.2))
+      (fun s a b => by simp [add_assoc]) (fun _ _ => rfl) g
+      (fun δ => cols.expect_le place δ R hR hX g)
+  rw [Fintype.expect_prod_type] at hr hc
+  rw [expect_comm (ι := A) (κ := B) univ univ] at hc
+  have both := (expect_dist_le_row_add_column fun a b => g (a, b)).trans (add_le_add hr hc)
+  simpa only [C, q, Fintype.card_prod, Fintype.card_fin, Nat.cast_mul, Nat.cast_ofNat,
+    ← add_mul, mul_assoc] using both
+
+private def ShiftRoutings.restrict [CommSemiring K] {N : OpenBitNetwork K (L ⊕ L) V E}
+    {terminal : L ⊕ L → S} {h : ℕ} {shift : T → S → S}
+    (cert : N.ShiftRoutings terminal h shift) (D : Finset T) :
+    N.ShiftRoutings terminal h (fun t : D => shift t.val) where
+  active := cert.active
+  perm t := cert.perm t.val
+  tables t := cert.tables t.val
+  graph_eq t := cert.graph_eq t.val
+  sites_eq t := cert.sites_eq t.val
+  contraction_eq t := cert.contraction_eq t.val
+  input_site := cert.input_site
+  output_site t := cert.output_site t.val
 
 /-- A trivalent network that routes all row and column shifts on selected lanes gives a
 regular graph on the rectangle. Its squared-distance inequality holds in every spectral
@@ -112,27 +231,16 @@ theorem exists_regular_of_terminal_shifts [Field K] {A B : Type} [Fintype A] [Fi
       (𝔼 s, 𝔼 t, dist (f s) (f t) ^ 2) ≤
         12 * (2 * ((q : ℝ) * 3 / h)) ^ 2 *
           𝔼 p : (A × B) × (Fin q × Fin 3), dist (f p.1) (f (R.rot p).1) ^ 2 := by
-  let q := Fintype.card V / Fintype.card (A × B) + 1 + k
-  let : NeZero q := ⟨by dsimp [q]; lia⟩
-  obtain ⟨place, hfixed, hsite⟩ := exists_balanced_sum_placement (V := V) terminal hload
-  have hsites : (fun l => place (.inr l)) = terminal := funext hfixed
-  rw [← hsites] at rows cols
-  let G := N.toMultigraph.withTerminalSpokes N.site
-  obtain ⟨R, hR⟩ := RotationMap.exists_regular_of_fiber_bounds G.src G.tgt place
-    hN.withTerminalSpokes hsite
-  refine ⟨R, fun X inst hX f => ?_⟩
-  apply R.expect_dist_sq_le_of_forall_expect_dist_le (by positivity) _ f
-  intro g
-  let C := (Fintype.card (Fin q × Fin 3) : ℝ) / h *
-    𝔼 p : (A × B) × (Fin q × Fin 3), dist (g p.1) (g (R.rot p).1)
-  have hr : (𝔼 s : A × B, 𝔼 v : B, dist (g s) (g (s.1, v))) ≤ C :=
-    expect_translate_le Prod.snd _ fun δ => rows.expect_le place δ R hR hX g
-  have hc : (𝔼 s : A × B, 𝔼 u : A, dist (g s) (g (u, s.2))) ≤ C :=
-    expect_translate_le Prod.fst _ fun δ => cols.expect_le place δ R hR hX g
-  rw [Fintype.expect_prod_type] at hr hc
-  rw [expect_comm (ι := A) (κ := B) univ univ] at hc
-  have both := (expect_dist_le_row_add_column fun a b => g (a, b)).trans (add_le_add hr hc)
-  simpa only [C, q, Fintype.card_prod, Fintype.card_fin, Nat.cast_mul, Nat.cast_ofNat,
-    ← two_mul, mul_assoc] using both
+  have hB : Fintype.card B < 2 * (univ : Finset B).card := by
+    rw [card_univ]
+    have := Fintype.card_pos (α := B)
+    omega
+  have hA : Fintype.card A < 2 * (univ : Finset A).card := by
+    rw [card_univ]
+    have := Fintype.card_pos (α := A)
+    omega
+  simpa only [card_univ, Nat.sub_self, Nat.cast_zero, zero_div, add_zero, one_add_one_eq_two]
+    using N.exists_regular_of_dense_terminal_shifts hN terminal h k hload univ univ hB hA
+      (rows.restrict univ) (cols.restrict univ)
 
 end Cslib.Circuits.Frontier.OpenBitNetwork
