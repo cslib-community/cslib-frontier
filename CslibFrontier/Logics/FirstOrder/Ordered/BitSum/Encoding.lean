@@ -7,8 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Ordered.Packing
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
+import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
+import CslibFrontier.Logics.FirstOrder.Ordered.Packing
 import CslibFrontier.Tactic.FirstOrder
 
 /-!
@@ -39,7 +41,7 @@ the node's level to zero.
   Barrington, Immerman and Straubing. This module uses the balanced-tree packing variant.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered.BitSum
 
@@ -75,7 +77,7 @@ noncomputable def nodeValue {α : Type*} (m h : (language L).Term α)
            (fun r => (w r).relabel (Sum.inl ∘ Sum.inl)) (.var (.inr ())))))
 
 /-- The explicit bitwise meaning of the packed node decoder. -/
-def EncodesNode (m h : ℕ) (w : Fin 8 → ℕ) (j q z : ℕ) : Prop :=
+@[expose] def EncodesNode (m h : ℕ) (w : Fin 8 → ℕ) (j q z : ℕ) : Prop :=
   ∀ b, z.testBit b = true ↔ b ≤ j ∧ ∃ r : Fin 8, ∃ t,
     r.val * h + t = BitString.sumTreeAddress m j b q ∧ t < h ∧ (w r).testBit t = true
 
@@ -129,10 +131,16 @@ theorem realize_treeAddress (m j b q a : (language L).Term α) (v : α → Fin n
       omega
     have hc : c < n := lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos e)) hs
     have he : e < n := lt_of_le_of_lt (Nat.sub_le _ _) (m.realize v).isLt
-    have hjb : (j.realize v).val + (b.realize v).val < n := by dsimp [c] at hc; omega
-    have hthree : 3 < n := by dsimp [c] at hc; omega
+    have hjb : (j.realize v).val + (b.realize v).val < n := by
+      dsimp [c] at hc
+      omega
+    have hthree : 3 < n := by
+      dsimp [c] at hc
+      omega
     refine ⟨![⟨e, he⟩, ⟨_, hjb⟩, ⟨3, hthree⟩, ⟨c, hc⟩, ⟨s, hs⟩], ?_⟩
-    exact ⟨by dsimp [e]; omega, rfl, rfl, rfl, rfl, ha⟩
+    exact ⟨by
+        dsimp [e]
+        omega, rfl, rfl, rfl, rfl, ha⟩
 
 /-- `packedBit L h w a` holds exactly when position `a` falls in one of the eight words `w`, of
 width `h`, at a set bit. -/

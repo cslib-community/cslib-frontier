@@ -80,7 +80,7 @@ theorem weight_charpoly_coeff_le_of_trace_pow {S : Type*} [CommRing S] {w : S �
     (ht : ∀ j, 1 ≤ j → j ≤ Fintype.card ι → w ((M ^ j).trace) ≤ A ^ j)
     (k : ℕ) : w (M.charpoly.coeff k) ≤ A ^ (Fintype.card ι - k) := by
   by_cases hk : k ≤ Fintype.card ι
-  · rw [← coeff_charpolyRev_card_sub M k hk]
+  · rw [← Cslib.ForMathlib.Matrix.coeff_charpolyRev_card_sub M k hk]
     exact weight_charpolyRev_coeff_le hzero hone hadd hmul hneg hnsmul M A ht _ (Nat.sub_le _ k)
   · rw [coeff_eq_zero_of_natDegree_lt ((charpoly_natDegree_le_card M).trans_lt (by omega)),
       hzero]

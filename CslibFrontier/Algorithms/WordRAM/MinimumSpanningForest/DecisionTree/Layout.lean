@@ -861,13 +861,18 @@ theorem skelToTree_eval_eq_leafMask (e : ℕ) (he : 2 ≤ e) (dInit skelCode : �
     dsimp only [skelToTree, walkSkelNode, MSFTree.eval]
     split_ifs <;> exact ih _
 
+/-- Memory predicate asserting that `(arrA[pk], arrB[pk])` stores the `pk`-th unordered pair
+from `allPairs v` for all `pk < v.choose 2`. -/
+abbrev HoldsAllPairs (v arrA arrB : ℕ) (mem : ℕ → ℕ) : Prop :=
+  ∀ (pk : ℕ) (hpk : pk < v.choose 2),
+    mem (arrA + pk) = ((allPairs v)[pk]'(by rw [length_allPairs]; exact hpk)).1.val ∧
+    mem (arrB + pk) = ((allPairs v)[pk]'(by rw [length_allPairs]; exact hpk)).2.val
+
 /-- Memory realization bridge for `skelToTree` when internal pairs and leaves match memory. -/
 theorem holdsCompleteTree_skelToTree {e dInit intBase leafBase allPairA allPairB
     skelCode : ℕ} (he : 2 ≤ e) (leafMask : ℕ → ℕ) {mem : ℕ → ℕ}
     (hleaf_lt : ∀ l < 2 ^ dInit, leafMask l < 2 ^ e)
-    (hpairs : ∀ (pk : ℕ) (hpk : pk < e.choose 2),
-      mem (allPairA + pk) = ((allPairs e)[pk]'(by rw [length_allPairs]; exact hpk)).1.val ∧
-      mem (allPairB + pk) = ((allPairs e)[pk]'(by rw [length_allPairs]; exact hpk)).2.val)
+    (hpairs : HoldsAllPairs e allPairA allPairB mem)
     (hint : ∀ k < 2 ^ dInit - 1,
       let pk := (skelCode / (e.choose 2) ^ k) % e.choose 2
       mem (intBase + 2 * k) = mem (allPairA + pk) ∧
@@ -934,6 +939,70 @@ theorem holdsCompleteTree_skelToTree {e dInit intBase leafBase allPairA allPairB
       ih (2 * node) (by omega) h2lo (by omega),
       ih (2 * node + 1) (by omega) (by omega) h2hi⟩
 
+/-- Walking `rem` levels of a radix-packed skeleton encoding the internal comparison pairs of a
+complete depth-`d` tree `T` lands at the leaf reached by evaluating `T` under `p`. -/
+private theorem walkSkelNode_eval_leaf {e d : ℕ} (he : 2 ≤ e) (T : MSFDT e) (hcomp : T.IsComplete d)
+    {f : ℕ → ℕ} (hf_lt : ∀ k < 2 ^ d - 1, f k < e.choose 2)
+    (hf_node : ∀ k < 2 ^ d - 1, ∀ i j l r,
+      subtreeAtPath T (pathFromRoot (k + 1)) = .node i j l r → f k = pairIdx i.val j.val)
+    (rem node : ℕ) (p : Equiv.Perm (Fin e)) (h1 : 1 ≤ node)
+    (hsum : (pathFromRoot node).length + rem = d) :
+    let skelCode := BitString.packRadix (e.choose 2) (2 ^ d - 1) f
+    ∃ ans, subtreeAtPath T (pathFromRoot (walkSkelNode e he skelCode rem node p)) = .leaf ans ∧
+      ans = (subtreeAtPath T (pathFromRoot node)).eval p := by
+  intro skelCode
+  have hnp_pos : 0 < e.choose 2 := Nat.choose_pos he
+  induction rem generalizing node with
+  | zero =>
+    rw [Nat.add_zero] at hsum
+    have hsub := subtreeAtPath_isComplete (k := (pathFromRoot node).length) (d := 0)
+      (by rwa [hsum, Nat.add_zero]) (pathFromRoot node) rfl
+    cases heq : subtreeAtPath T (pathFromRoot node) with
+    | node _ _ _ _ =>
+      rw [heq] at hsub
+      exact absurd hsub MSFTree.isComplete_zero_node
+    | leaf ans => exact ⟨ans, heq, rfl⟩
+  | succ rem ih =>
+    have hlen : (pathFromRoot node).length < d := by omega
+    have hnode_lt : node < 2 ^ d :=
+      (lt_two_pow_of_length_pathFromRoot node h1).trans_le
+        (Nat.pow_le_pow_right (by decide) (by omega))
+    have hsub := subtreeAtPath_isComplete (k := (pathFromRoot node).length) (d := rem + 1)
+      (hsum ▸ hcomp) (pathFromRoot node) rfl
+    cases heq : subtreeAtPath T (pathFromRoot node) with
+    | leaf _ =>
+      rw [heq] at hsub
+      exact absurd hsub MSFTree.isComplete_succ_leaf
+    | node i j l r =>
+      rw [heq] at hsub
+      obtain ⟨hij, _, _⟩ := MSFTree.isComplete_node.mp hsub
+      have hdec : (skelCode / e.choose 2 ^ (node - 1)) % e.choose 2 = f (node - 1) :=
+        BitString.packRadix_field f hf_lt (by omega)
+      have hf_eq : f (node - 1) = pairIdx i.val j.val :=
+        hf_node (node - 1) (by omega) i j l r (by rwa [Nat.sub_add_cancel h1])
+      have hpk_lt : (skelCode / e.choose 2 ^ (node - 1)) % e.choose 2 < (allPairs e).length := by
+        rw [length_allPairs]
+        exact Nat.mod_lt _ hnp_pos
+      have hpr : (allPairs e)[(skelCode / e.choose 2 ^ (node - 1)) % e.choose 2]'hpk_lt = (i, j) :=
+        by simpa only [hdec, hf_eq] using getElem_allPairs_pairIdx hij
+      dsimp only [walkSkelNode]
+      rw [dite_eq_left hpk_lt, hpr]
+      split_ifs with hlt
+      · have hsum' : (pathFromRoot (2 * node)).length + rem = d := by
+          rw [pathFromRoot_two_mul h1, List.length_append, List.length_singleton]
+          omega
+        obtain ⟨ans, hl, ha⟩ := ih (2 * node) (by omega) hsum'
+        rw [pathFromRoot_two_mul h1, subtreeAtPath_append, heq] at ha
+        simp only [subtreeAtPath, Bool.false_eq_true, ↓reduceIte, subtreeAtPath_nil] at ha
+        exact ⟨ans, hl, by simpa only [MSFTree.eval, hlt, ↓reduceIte] using ha⟩
+      · have hsum' : (pathFromRoot (2 * node + 1)).length + rem = d := by
+          rw [pathFromRoot_two_mul_add_one h1, List.length_append, List.length_singleton]
+          omega
+        obtain ⟨ans, hl, ha⟩ := ih (2 * node + 1) (by omega) hsum'
+        rw [pathFromRoot_two_mul_add_one h1, subtreeAtPath_append, heq] at ha
+        simp only [subtreeAtPath, ↓reduceIte, subtreeAtPath_nil] at ha
+        exact ⟨ans, hl, by simpa only [MSFTree.eval, hlt, ↓reduceIte] using ha⟩
+
 /-- Existence of a separating skeleton code `< (e.choose 2) ^ (2 ^ d - 1)` whenever
 `optDepth ends ≤ d`. -/
 theorem exists_skelCode_of_complete_correct {e n d : ℕ} (he : 2 ≤ e)
@@ -944,25 +1013,21 @@ theorem exists_skelCode_of_complete_correct {e n d : ℕ} (he : 2 ≤ e)
         Cslib.Multigraph.msf ends p Finset.univ = Cslib.Multigraph.msf ends q Finset.univ := by
   obtain ⟨T, hcomp, hcorr⟩ := (exists_complete_correct_iff he ends d).mpr hopt
   rw [MSFDT.correct_iff] at hcorr
-  let numPairs := e.choose 2
-  have hnp_pos : 0 < numPairs := by
-    dsimp only [numPairs]; rw [Nat.choose_two_right]
-    exact Nat.div_pos (Nat.mul_le_mul he (Nat.sub_le_sub_right he 1)) (by decide)
+  have hnp_pos : 0 < e.choose 2 := Nat.choose_pos he
   let f : ℕ → ℕ := fun k =>
     if _ : k < 2 ^ d - 1 then
       match subtreeAtPath T (pathFromRoot (k + 1)) with
       | .leaf _ => 0
       | .node i j _ _ => pairIdx i.val j.val
     else 0
-  have hf_lt : ∀ k < 2 ^ d - 1, f k < numPairs := by
+  have hf_lt : ∀ k < 2 ^ d - 1, f k < e.choose 2 := by
     intro k hk
     dsimp only [f]
     simp only [hk, ↓reduceDIte]
     have hlen_lt := length_pathFromRoot_lt (k := k + 1) (d := d) (by omega) (by omega)
     have hsub := subtreeAtPath_isComplete (k := (pathFromRoot (k + 1)).length)
       (d := d - (pathFromRoot (k + 1)).length)
-      (by rw [Nat.add_sub_cancel' hlen_lt.le]; exact hcomp)
-      (pathFromRoot (k + 1)) rfl
+      (by rw [Nat.add_sub_cancel' hlen_lt.le]; exact hcomp) (pathFromRoot (k + 1)) rfl
     cases hst : subtreeAtPath T (pathFromRoot (k + 1)) with
     | leaf _ => exact hnp_pos
     | node i j _ _ =>
@@ -970,77 +1035,16 @@ theorem exists_skelCode_of_complete_correct {e n d : ℕ} (he : 2 ≤ e)
       rcases hdp : d - (pathFromRoot (k + 1)).length with _ | d'
       · omega
       · rw [hdp] at hsub
-        obtain ⟨hij, _, _⟩ := MSFTree.isComplete_node.mp hsub
-        exact pairIdx_lt_choose_two hij j.isLt
-  let skelCode := BitString.packRadix numPairs (2 ^ d - 1) f
-  have hcode_lt : skelCode < numPairs ^ (2 ^ d - 1) :=
-    BitString.packRadix_lt f hf_lt
-  have hwalk_eval : ∀ rem node (p : Equiv.Perm (Fin e)),
-      1 ≤ node → (pathFromRoot node).length + rem = d →
-      ∃ ans, subtreeAtPath T (pathFromRoot (walkSkelNode e he skelCode rem node p)) = .leaf ans ∧
-        ans = (subtreeAtPath T (pathFromRoot node)).eval p := by
-    intro rem
-    induction rem with
-    | zero =>
-      intro node p h1 hsum
-      rw [Nat.add_zero] at hsum
-      have hsub := subtreeAtPath_isComplete (k := (pathFromRoot node).length) (d := 0)
-        (by rwa [hsum, Nat.add_zero]) (pathFromRoot node) rfl
-      cases heq : subtreeAtPath T (pathFromRoot node) with
-      | node _ _ _ _ => rw [heq] at hsub; exact absurd hsub MSFTree.isComplete_zero_node
-      | leaf ans => exact ⟨ans, heq, rfl⟩
-    | succ rem ih =>
-      intro node p h1 hsum
-      have hlen : (pathFromRoot node).length < d := by omega
-      have hnode_lt : node < 2 ^ d :=
-        (lt_two_pow_of_length_pathFromRoot node h1).trans_le
-          (Nat.pow_le_pow_right (by decide) (by omega))
-      have hsub := subtreeAtPath_isComplete (k := (pathFromRoot node).length) (d := rem + 1)
-        (hsum ▸ hcomp) (pathFromRoot node) rfl
-      cases heq : subtreeAtPath T (pathFromRoot node) with
-      | leaf _ => rw [heq] at hsub; exact absurd hsub MSFTree.isComplete_succ_leaf
-      | node i j l r =>
-        rw [heq] at hsub
-        obtain ⟨hij, _, _⟩ := MSFTree.isComplete_node.mp hsub
-        have hdec : (skelCode / numPairs ^ (node - 1)) % numPairs = f (node - 1) :=
-          BitString.packRadix_field f hf_lt (by omega)
-        have hf_eq : f (node - 1) = pairIdx i.val j.val := by
-          have hkb : node - 1 < 2 ^ d - 1 := by omega
-          dsimp only [f]
-          simp only [hkb, show node - 1 + 1 = node by omega, ↓reduceDIte, heq]
-        have hpk_lt : (skelCode / numPairs ^ (node - 1)) % numPairs < (allPairs e).length := by
-          rw [length_allPairs]
-          exact Nat.mod_lt _ hnp_pos
-        have hpr : (allPairs e)[(skelCode / numPairs ^ (node - 1)) % numPairs]'hpk_lt =
-            (i, j) := by
-          simpa only [hdec, hf_eq] using getElem_allPairs_pairIdx hij
-        dsimp only [walkSkelNode]
-        split_ifs with hpk_lt' hlt
-        · dsimp only [numPairs] at hpr; rw [hpr] at hlt
-          have hsum' : (pathFromRoot (2 * node)).length + rem = d := by
-            rw [pathFromRoot_two_mul h1, List.length_append, List.length_singleton]; omega
-          obtain ⟨ans, hl, ha⟩ := ih (2 * node) p (by omega) hsum'
-          rw [pathFromRoot_two_mul h1, subtreeAtPath_append, heq] at ha
-          dsimp only [subtreeAtPath] at ha
-          simp only [Bool.false_eq_true, ↓reduceIte, subtreeAtPath_nil] at ha
-          dsimp only [MSFTree.eval]
-          simp only [hlt, ↓reduceIte]
-          exact ⟨ans, hl, ha⟩
-        · dsimp only [numPairs] at hpr; rw [hpr] at hlt
-          have hsum' : (pathFromRoot (2 * node + 1)).length + rem = d := by
-            rw [pathFromRoot_two_mul_add_one h1, List.length_append, List.length_singleton]; omega
-          obtain ⟨ans, hl, ha⟩ := ih (2 * node + 1) p (by omega) hsum'
-          rw [pathFromRoot_two_mul_add_one h1, subtreeAtPath_append, heq] at ha
-          dsimp only [subtreeAtPath] at ha
-          simp only [↓reduceIte, subtreeAtPath_nil] at ha
-          dsimp only [MSFTree.eval]
-          simp only [hlt, ↓reduceIte]
-          exact ⟨ans, hl, ha⟩
-        · exact absurd hpk_lt hpk_lt'
-        · exact absurd hpk_lt hpk_lt'
-  refine ⟨skelCode, hcode_lt, fun p q heq => ?_⟩
-  obtain ⟨ansP, hlp, hap⟩ := hwalk_eval d 1 p le_rfl (by simp [pathFromRoot])
-  obtain ⟨ansQ, hlq, haq⟩ := hwalk_eval d 1 q le_rfl (by simp [pathFromRoot])
+        exact pairIdx_lt_choose_two (MSFTree.isComplete_node.mp hsub).1 j.isLt
+  have hf_node : ∀ k < 2 ^ d - 1, ∀ i j l r,
+      subtreeAtPath T (pathFromRoot (k + 1)) = .node i j l r → f k = pairIdx i.val j.val :=
+    fun k hk _ _ _ _ heq => by simp only [f, hk, ↓reduceDIte, heq]
+  refine ⟨BitString.packRadix (e.choose 2) (2 ^ d - 1) f, BitString.packRadix_lt f hf_lt,
+    fun p q heq => ?_⟩
+  obtain ⟨ansP, hlp, hap⟩ := walkSkelNode_eval_leaf he T hcomp hf_lt hf_node d 1 p le_rfl
+    (by simp [pathFromRoot])
+  obtain ⟨ansQ, hlq, haq⟩ := walkSkelNode_eval_leaf he T hcomp hf_lt hf_node d 1 q le_rfl
+    (by simp [pathFromRoot])
   rw [← hcorr p, ← hcorr q]
   simp only [pathFromRoot, subtreeAtPath] at hap haq
   rw [← hap, ← haq]

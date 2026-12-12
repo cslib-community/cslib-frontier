@@ -9,18 +9,18 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.PhantomMedian
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Tree
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 
 /-!
 # Anonymous 3-agent strategyproof facility location on 3-leaved metric trees
 
 Symmetric path-distance (`FacilityLocation`) specialization after [SchummerVohra2007],
-Exercise 10.5 (p. 265), building on [SchummerVohra2002], Theorem 1: this module does not prove the
-ordinal tree-single-peaked preference characterization posed in Exercise 10.5 (which remains open
-under #7789), and instead characterizes all deterministic, strategy-proof, surjective, anonymous
-`3`-agent facility-location mechanisms under symmetric path-distance utilities on a `3`-leaved tree
-metric graph (`Tripod W`, `W.graph.IsTree`).
+Exercise 10.5 (p. 265), building on [SchummerVohra2002], Theorem 1: this module characterizes all
+deterministic, strategy-proof, surjective, anonymous `3`-agent facility-location mechanisms under
+symmetric path-distance utilities on a `3`-leaved tree metric graph (`Tripod W`, `W.graph.IsTree`).
+The full ordinal tree-single-peaked characterization of Exercise 10.5 is lifted from this module in
+`CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Tree`
+(`SinglePeaked.Tree.isStrategyProof_surjective_anonymous_iff_threeLeafScheme`).
 
 A `Tripod W` decomposes `MetricGraph W` into three closed legs `interval center (leaf r)`
 (`r : Fin 3`) meeting pairwise only at `center`, with `leaf r ≠ center`. Every anonymous,
@@ -56,11 +56,16 @@ determined by a `ThreeLeafScheme T` assigning to each leg `r` two threshold dist
   `ThreeLeafScheme.eval_surjective`, `ThreeLeafScheme.eval_isAnonymous`: every `ThreeLeafScheme`
   defines a strongly group strategy-proof, surjective, anonymous 3-agent facility-location
   mechanism.
+* `Cslib.GameTheory.FacilityLocation.ThreeLeafScheme.toTreeEMVS_win_outward_iff`,
+  `ThreeLeafScheme.toTreeEMVS_win_inward_iff`: full outward and inward characterizations of
+  `(P.toTreeEMVS hT).win` in terms of `P.low` and `P.high`.
+* `Cslib.GameTheory.FacilityLocation.ThreeLeafScheme.eval_injective`: distinct `ThreeLeafScheme`
+  parameterizations induce distinct evaluation maps.
 * `Cslib.GameTheory.FacilityLocation.isStrategyProof_surjective_anonymous_iff_threeLeafScheme`:
   symmetric path-distance (`FacilityLocation`) specialization after [SchummerVohra2007],
   Exercise 10.5 (p. 265), via [SchummerVohra2002], Theorem 1: on a 3-leaved metric tree,
-  deterministic strategy-proof, surjective, anonymous 3-agent facility-location mechanisms coincide
-  with `ThreeLeafScheme.eval`.
+  deterministic strategy-proof, surjective, anonymous 3-agent facility-location mechanisms are
+  uniquely parameterized (`∃!`) by `ThreeLeafScheme.eval`.
 
 ## References
 
@@ -93,8 +98,9 @@ structure Tripod {V : Type*} (W : WeightedGraph V) [Finite V] where
 
 /-- Symmetric path-distance parameterization of anonymous, strategy-proof, surjective `3`-agent
 facility-location rules on a 3-leaved metric tree `T` (after [SchummerVohra2007], Exercise 10.5,
-p. 265, and [SchummerVohra2002], Theorem 1; the ordinal tree-single-peaked preference domain of
-Exercise 10.5 remains open under #7789). -/
+p. 265, and [SchummerVohra2002], Theorem 1; lifted to the full ordinal tree-single-peaked domain by
+`SinglePeaked.Tree.isStrategyProof_surjective_anonymous_iff_threeLeafScheme`). -/
+@[ext]
 structure ThreeLeafScheme {V : Type*} {W : WeightedGraph V} [Finite V] (T : Tripod W) where
   /-- Distance along leg `r` where the outward 1-agent winning threshold ends. -/
   low : Fin 3 → ℝ
@@ -631,9 +637,49 @@ noncomputable def toTreeEMVS (hT : W.graph.IsTree) (P : ThreeLeafScheme T) :
     (fun ⟨_, hy, hyc, hq_m, h⟩ => P.toTreeEMVS_open_interior_inward hT hy hyc hq_m h)
 
 /-- Evaluates a `ThreeLeafScheme` via its induced `TreeEMVS`. -/
-noncomputable def eval [Nonempty V] (hT : W.graph.IsTree) (P : ThreeLeafScheme T)
+@[expose] noncomputable def eval [Nonempty V] (hT : W.graph.IsTree) (P : ThreeLeafScheme T)
     (x : Fin 3 → MetricGraph W) : MetricGraph W :=
   (P.toTreeEMVS hT).eval hT x
+
+/-- Outward winning characterization of `(P.toTreeEMVS hT).win` along leg `r`. -/
+theorem toTreeEMVS_win_outward_iff (hT : W.graph.IsTree) (P : ThreeLeafScheme T)
+    {r : Fin 3} {y q : MetricGraph W} (hy : y ∈ interval T.center (T.leaf r))
+    (hq : q ∈ branch y (T.leaf r)) (S : Finset (Fin 3)) :
+    (P.toTreeEMVS hT).win y q S ↔
+      (dist T.center y < P.low r ∧ 1 ≤ S.card) ∨
+        (dist T.center y < P.high r ∧ 2 ≤ S.card) ∨ 3 ≤ S.card := by
+  have hyl : y ≠ T.leaf r := fun h => by
+    rw [h, branch_self] at hq
+    exact hq
+  refine ⟨?_, fun hw => Or.inl ⟨r, hy, hyl, hq, hw⟩⟩
+  rintro (⟨r', hy', _, hq', hw⟩ | ⟨r', hy', hyc', hq', _⟩)
+  · by_cases hyc : y = T.center
+    · subst hyc
+      have hr : r' = r := by_contra fun hne =>
+        branch_center_ne_of_ne hT hne
+          ((branch_eq_of_mem hT hq').symm.trans (branch_eq_of_mem hT hq))
+      exact hr ▸ hw
+    · exact leg_unique_of_ne_center hyc hy hy' ▸ hw
+  · obtain rfl := leg_unique_of_ne_center hyc' hy hy'
+    exact absurd ((branch_eq_of_mem hT hq).symm.trans (branch_eq_of_mem hT hq'))
+      (branch_outward_ne_inward hT hy hyc' hyl)
+
+/-- Inward winning characterization of `(P.toTreeEMVS hT).win` along leg `r`. -/
+theorem toTreeEMVS_win_inward_iff (hT : W.graph.IsTree) (P : ThreeLeafScheme T)
+    {r : Fin 3} {y q : MetricGraph W} (hy : y ∈ interval T.center (T.leaf r))
+    (hq : q ∈ branch y T.center) (S : Finset (Fin 3)) :
+    (P.toTreeEMVS hT).win y q S ↔
+      (P.high r < dist T.center y ∧ 1 ≤ S.card) ∨
+        (P.low r < dist T.center y ∧ 2 ≤ S.card) ∨ 3 ≤ S.card := by
+  have hyc : y ≠ T.center := fun h => by
+    rw [h, branch_self] at hq
+    exact hq
+  refine ⟨?_, fun hw => Or.inr ⟨r, hy, hyc, hq, hw⟩⟩
+  rintro (⟨r', hy', hyl', hq', _⟩ | ⟨r', hy', _, _, hw⟩)
+  · obtain rfl := leg_unique_of_ne_center hyc hy hy'
+    exact absurd ((branch_eq_of_mem hT hq').symm.trans (branch_eq_of_mem hT hq))
+      (branch_outward_ne_inward hT hy hyc hyl')
+  · exact leg_unique_of_ne_center hyc hy hy' ▸ hw
 
 theorem eval_isGroupStrategyProof [Nonempty V]
     [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
@@ -710,19 +756,68 @@ private lemma win_congr_card_of_isAnonymous [Nonempty V] (hT : W.graph.IsTree)
   rw [← eval_twoVal_mem_branch_iff hT E hqy S₁, ← eval_twoVal_mem_branch_iff hT E hqy S₂,
     hanon.apply_ite_eq_of_card_eq hcard]
 
+/-- Distinct `ThreeLeafScheme` parameterizations induce distinct evaluation maps on a 3-leaved
+metric tree. -/
+theorem ThreeLeafScheme.eval_injective [Nonempty V] (hT : W.graph.IsTree) :
+    Function.Injective (ThreeLeafScheme.eval (T := T) hT) := by
+  intro P Q heq
+  have hwin {y q : MetricGraph W} (hqy : q ≠ y) (S : Finset (Fin 3)) :
+      (P.toTreeEMVS hT).win y q S ↔ (Q.toTreeEMVS hT).win y q S := by
+    rw [← eval_twoVal_mem_branch_iff hT (P.toTreeEMVS hT) hqy S,
+      ← eval_twoVal_mem_branch_iff hT (Q.toTreeEMVS hT) hqy S]
+    exact iff_of_eq (congrArg (· ∈ branch y q) (congrFun heq _))
+  have hle (A B : ThreeLeafScheme T)
+      (hAB : ∀ {y q : MetricGraph W}, q ≠ y → ∀ S,
+        (A.toTreeEMVS hT).win y q S ↔ (B.toTreeEMVS hT).win y q S) (r : Fin 3) :
+      A.low r ≤ B.low r ∧ A.high r ≤ B.high r := by
+    refine ⟨le_of_not_gt fun hlt => ?_, le_of_not_gt fun hlt => ?_⟩
+    · obtain ⟨y, hy, hdy⟩ := exists_point_on_leg_dist (T := T)
+        (d := (B.low r + A.low r) / 2) hT r (by linarith [B.low_nonneg r])
+        (by linarith [A.low_le_high r, A.high_le_dist r])
+      have hyl : y ≠ T.leaf r := fun h => by
+        linarith [congrArg (dist T.center) h, A.low_le_high r, A.high_le_dist r]
+      have hwA : (A.toTreeEMVS hT).win y (T.leaf r) {0} :=
+        (A.toTreeEMVS_win_outward_iff hT hy (mem_branch_self hyl.symm) {0}).mpr
+          (Or.inl ⟨by linarith, by decide⟩)
+      have hwB := (B.toTreeEMVS_win_outward_iff hT hy (mem_branch_self hyl.symm) {0}).mp
+        ((hAB hyl.symm {0}).mp hwA)
+      rcases hwB with ⟨h, _⟩ | ⟨_, h⟩ | h
+      · linarith
+      · simp at h
+      · simp at h
+    · obtain ⟨y, hy, hdy⟩ := exists_point_on_leg_dist (T := T)
+        (d := (B.high r + A.high r) / 2) hT r (by linarith [B.high_nonneg r])
+        (by linarith [A.high_le_dist r])
+      have hyl : y ≠ T.leaf r := fun h => by
+        linarith [congrArg (dist T.center) h, A.high_le_dist r]
+      have hwA : (A.toTreeEMVS hT).win y (T.leaf r) {0, 1} :=
+        (A.toTreeEMVS_win_outward_iff hT hy (mem_branch_self hyl.symm) {0, 1}).mpr
+          (Or.inr (Or.inl ⟨by linarith, by decide⟩))
+      have hwB := (B.toTreeEMVS_win_outward_iff hT hy (mem_branch_self hyl.symm) {0, 1}).mp
+        ((hAB hyl.symm {0, 1}).mp hwA)
+      rcases hwB with ⟨h, _⟩ | ⟨h, _⟩ | h
+      · linarith [B.low_le_high r]
+      · linarith
+      · simp at h
+  ext r
+  · exact le_antisymm (hle P Q hwin r).1 (hle Q P (fun hq S => (hwin hq S).symm) r).1
+  · exact le_antisymm (hle P Q hwin r).2 (hle Q P (fun hq S => (hwin hq S).symm) r).2
+
 /-- Symmetric path-distance (`FacilityLocation`) specialization after [SchummerVohra2007],
-Exercise 10.5 (p. 265), not the full ordinal tree-single-peaked characterization of that exercise
-(which remains open under #7789): building on [SchummerVohra2002], Theorem 1
-(`isStrategyProof_and_surjective_iff_exists_treeEMVS`), on a 3-leaved tree metric graph `T`
+Exercise 10.5 (p. 265), building on [SchummerVohra2002], Theorem 1
+(`isStrategyProof_and_surjective_iff_exists_treeEMVS`): on a 3-leaved tree metric graph `T`
 (`W.graph.IsTree`), a deterministic `3`-agent facility-location mechanism under symmetric
 path-distance utilities is strategy-proof, surjective, and anonymous if and only if it is the
-evaluation map of a `ThreeLeafScheme T`. -/
+evaluation map of a unique `ThreeLeafScheme T`. For the full ordinal tree-single-peaked
+characterization of Exercise 10.5, see
+`SinglePeaked.Tree.isStrategyProof_surjective_anonymous_iff_threeLeafScheme`
+in `CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Tree`. -/
 theorem isStrategyProof_surjective_anonymous_iff_threeLeafScheme [Nonempty V]
     [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
     (hT : W.graph.IsTree) (T : Tripod W) (f : (Fin 3 → MetricGraph W) → MetricGraph W) :
     ((Mechanism.deterministic f).IsStrategyProof ∧ Function.Surjective f ∧ IsAnonymous f) ↔
-      ∃ P : ThreeLeafScheme T, f = P.eval hT := by
-  refine ⟨?_, fun ⟨P, hP⟩ => hP ▸ ⟨P.eval_isStrategyProof hT, P.eval_surjective hT,
+      ∃! P : ThreeLeafScheme T, f = P.eval hT := by
+  refine ⟨?_, fun ⟨P, hP, _⟩ => hP ▸ ⟨P.eval_isStrategyProof hT, P.eval_surjective hT,
     P.eval_isAnonymous hT⟩⟩
   rintro ⟨hf_sp, hf_onto, hf_anon⟩
   obtain ⟨E, rfl⟩ :=
@@ -846,31 +941,21 @@ theorem isStrategyProof_surjective_anonymous_iff_threeLeafScheme [Nonempty V]
       obtain ⟨s, hbr⟩ := branch_center_eq_leaf hT hqy
       rw [E.branch_eq hqy (T.leaf_ne_center s) hbr,
         (P.toTreeEMVS hT).branch_eq hqy (T.leaf_ne_center s) hbr,
-        hwin_out s (left_mem_interval _ _) (T.leaf_ne_center s).symm]
-      refine ⟨fun hw => Or.inl ⟨s, left_mem_interval _ _, (T.leaf_ne_center s).symm,
-        mem_branch_self (T.leaf_ne_center s), hw⟩, ?_⟩
-      rintro (⟨s', _, _, hqm, hw⟩ | ⟨_, _, hne, _, _⟩)
-      · exact by_contra (fun hne => branch_center_ne_of_ne hT hne (branch_eq_of_mem hT hqm)) ▸ hw
-      · exact absurd rfl hne
+        P.toTreeEMVS_win_outward_iff hT (left_mem_interval _ _)
+          (mem_branch_self (T.leaf_ne_center s)) S]
+      exact hwin_out s (left_mem_interval _ _) (T.leaf_ne_center s).symm
     · rcases branch_eq_outward_or_inward hT hy hyc hqy with ⟨hyl, hbr⟩ | hbr
       · rw [E.branch_eq hqy hyl.symm hbr, (P.toTreeEMVS hT).branch_eq hqy hyl.symm hbr,
-          hwin_out r hy hyl]
-        refine ⟨fun hw => Or.inl ⟨r, hy, hyl, mem_branch_self hyl.symm, hw⟩, ?_⟩
-        rintro (⟨r', hy', _, _, hw⟩ | ⟨r', hy', _, hqm, _⟩)
-        · exact leg_unique_of_ne_center hyc hy hy' ▸ hw
-        · obtain rfl := leg_unique_of_ne_center hyc hy hy'
-          exact absurd (branch_eq_of_mem hT hqm) (branch_outward_ne_inward hT hy hyc hyl)
+          P.toTreeEMVS_win_outward_iff hT hy (mem_branch_self hyl.symm) S]
+        exact hwin_out r hy hyl
       · rw [E.branch_eq hqy (Ne.symm hyc) hbr, (P.toTreeEMVS hT).branch_eq hqy (Ne.symm hyc) hbr,
-          hwin_in r hy hyc]
-        refine ⟨fun hw => Or.inr ⟨r, hy, hyc, mem_branch_self (Ne.symm hyc), hw⟩, ?_⟩
-        rintro (⟨r', hy', hyl', hqm, _⟩ | ⟨r', hy', _, _, hw⟩)
-        · obtain rfl := leg_unique_of_ne_center hyc hy hy'
-          exact absurd (branch_eq_of_mem hT hqm).symm (branch_outward_ne_inward hT hy hyc hyl')
-        · exact leg_unique_of_ne_center hyc hy hy' ▸ hw
-  refine ⟨P, funext fun x => ?_⟩
-  rw [ThreeLeafScheme.eval]
-  exact (((P.toTreeEMVS hT).eval_eq_iff hT x (E.eval hT x)).mpr fun q hq S hS hw =>
-    ((E.eval_eq_iff hT x (E.eval hT x)).mp rfl) q hq S hS ((hwin_eq _ q hq S).mpr hw)).symm
+          P.toTreeEMVS_win_inward_iff hT hy (mem_branch_self (Ne.symm hyc)) S]
+        exact hwin_in r hy hyc
+  have hf_eq : E.eval hT = P.eval hT := funext fun x => by
+    rw [ThreeLeafScheme.eval]
+    exact (((P.toTreeEMVS hT).eval_eq_iff hT x (E.eval hT x)).mpr fun q hq S hS hw =>
+      ((E.eval_eq_iff hT x (E.eval hT x)).mp rfl) q hq S hS ((hwin_eq _ q hq S).mpr hw)).symm
+  exact ⟨P, hf_eq, fun Q hQ => ThreeLeafScheme.eval_injective hT (hQ.symm.trans hf_eq)⟩
 
 end Characterization
 
