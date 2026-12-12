@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Basic
 public import CslibFrontier.Computability.DecisionTree.Leaves
+import CslibFrontier.Computability.Circuit.Boolean.Iteration.RecordCircuit
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.Selection
 import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Fine
 import CslibFrontier.Computability.DecisionTree.Circuit
@@ -57,6 +58,8 @@ mass-production theorem.
   bounds for adaptive oracle iteration and repeated blocks.
 * `Cslib.Circuits.Boolean.MassProduction.ecomplexityFrom_oracleStep_iterate_le_of_commute`:
   quadratic-grid compilation for commuting oracle updates.
+* `Cslib.Circuits.Boolean.MassProduction.ecomplexityFrom_oracleStep_iterate_le_of_normalForms`:
+  one batched query per transformation in a bounded-depth family of normal forms.
 * `Cslib.Circuits.Boolean.MassProduction.eventually_mul_ecomplexityFrom_eval_table_le`,
   `Cslib.Circuits.Boolean.MassProduction.eventually_mul_ecomplexityFrom_oracleStep_iterate_mul_le`,
   `eventually_mul_ecomplexityFrom_oracleStep_iterate_le_of_commute`:
@@ -606,6 +609,120 @@ theorem ecomplexityFrom_oracleStep_iterate_le_of_commute {n L a s : ℕ}
     (complexity_gridRoute_le q n)
 
 end Commuting
+
+/-! ### Normal forms for noncommuting updates -/
+
+section NormalForms
+
+variable {k n L : ℕ}
+
+/-- Work backwards from the transformed inputs, selecting the next row by its table answer. -/
+private def normalRoute (n : ℕ) (δ : Fin k → Bool → Fin k) :
+    ℕ → Fin k → BitString (k * n + k) → BitString n
+  | 0, i, y => BitString.block (y ∘ Fin.castAdd k) i
+  | t + 1, i, y =>
+    if y (Fin.natAdd (k * n) i) then normalRoute n δ t (δ i true) y
+    else normalRoute n δ t (δ i false) y
+
+private theorem complexity_normalRoute_le (δ : Fin k → Bool → Fin k) (q n : ℕ) (root : Fin k) :
+    complexity interpretation (normalRoute n δ q root) ≤ q * (k * (4 * n)) := by
+  let rows (t : ℕ) (i : Fin k) := Iteration.wires (normalRoute n δ t i)
+  have hall (t : ℕ) : Synthesis interpretation (inputs (k * n + k))
+      (⋃ i, rows t i) (t * (k * (4 * n))) := by
+    induction t with
+    | zero =>
+      rw [zero_mul]
+      apply Synthesis.of_subset
+      intro f hf
+      obtain ⟨i, j, rfl⟩ := Set.mem_iUnion.mp hf
+      exact ⟨Fin.castAdd k (finProdFinEquiv (i, j)), rfl⟩
+    | succ t ih =>
+      rw [Nat.succ_mul]
+      apply ih.trans
+      let src := inputs (k * n + k) ∪ ⋃ i, rows t i
+      have hav (i : Fin k) : rows t i ⊆ src :=
+        fun _ h => Or.inr (Set.mem_iUnion.mpr ⟨i, h⟩)
+      have hrow (i : Fin k) : Synthesis interpretation src (rows (t + 1) i) (4 * n) := by
+        simpa only [rows, normalRoute] using
+          Iteration.synthesis_bits_mux src (normalRoute n δ t (δ i true))
+            (normalRoute n δ t (δ i false)) (fun y => y (Fin.natAdd (k * n) i))
+            (hav _) (hav _) (Or.inl ⟨_, rfl⟩)
+      simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, Nat.nsmul_eq_mul]
+        using Synthesis.iUnion (rows (t + 1)) (fun _ => 4 * n) hrow
+  have hout : Iteration.wires (normalRoute n δ q root) ⊆ ⋃ i, rows q i :=
+    Set.subset_iUnion (rows q) root
+  exact complexity_le_iff.mpr
+    ((hall q).mono Set.Subset.rfl hout le_rfl).exists_circuit_outputs
+
+/-- Batch adaptive queries using `k` prefix transformations `G` of cost at most `s` each.
+The transition `δ` need only represent postcomposition by an update on rows of level below
+`q`. Thus minimal word lengths work even when the full semigroup is much larger than its
+radius-`q` ball. One table answer per row suffices for all `q` layers of multiplexers.
+
+For example, a cyclic shift and a reset to the first unit vector do not commute for `n ≥ 2`.
+Words of length at most `q` act by a shift or by a shift after the last reset, giving at most
+`2 * q + 1` rows, each realizable by wiring and at most two constants. -/
+theorem ecomplexityFrom_oracleStep_iterate_le_of_normalForms {a s : ℕ}
+    (F : BooleanFunction L) (A : BitString n → BitString L)
+    (U : Bool → BitString n → BitString n) (q : ℕ)
+    (G : Fin k → BitString n → BitString n) (level : Fin k → ℕ)
+    (root : Fin k) (δ : Fin k → Bool → Fin k)
+    (hroot : G root = id) (hzero : level root = 0)
+    (hstep : ∀ i, level i < q → ∀ b, level (δ i b) ≤ level i + 1 ∧ G (δ i b) = U b ∘ G i)
+    (hA : complexity interpretation A ≤ a) (hG : ∀ i, complexity interpretation (G i) ≤ s) :
+    ecomplexityFrom interpretation nonconstantCost (oracleStep F A U)^[q] id ≤
+      massComplexity F k + (k * s + k * a + q * (k * (4 * n)) : ℕ) := by
+  let states (x : BitString n) := BitString.blocksEquiv.symm (fun i => G i x)
+  let addr (i : Fin k) (z : BitString (k * n)) := A (BitString.block z i)
+  let batch (z : BitString (k * n)) := BitString.blocksEquiv.symm (fun i => addr i z)
+  have hs : complexity interpretation states ≤ k * s := by
+    refine (complexity_sharedFamily_le (I := interpretation) G).trans ?_
+    simpa using Finset.sum_le_sum (s := Finset.univ) (fun i _ => hG i)
+  have ha (i : Fin k) : complexity interpretation (addr i) ≤ a := by
+    have h := complexity_comp_le (I := interpretation)
+      (fun z : BitString (k * n) => z ∘ (fun j => finProdFinEquiv (i, j))) A
+    rw [complexity_wiring, zero_add] at h
+    exact h.trans hA
+  have hb : complexity interpretation batch ≤ k * a := by
+    refine (complexity_sharedFamily_le (I := interpretation) addr).trans ?_
+    simpa using Finset.sum_le_sum (s := Finset.univ) (fun i _ => ha i)
+  let prepare (x : BitString n) := Fin.append (states x) (batch (states x))
+  have hp : complexity interpretation prepare ≤ k * s + k * a := by
+    have h := complexity_append_le (I := interpretation)
+      (fun z : BitString (k * n) => z ∘ id) batch
+    rw [complexity_wiring, zero_add] at h
+    exact (complexity_comp_le (I := interpretation) states (fun z => Fin.append z (batch z))).trans
+      (Nat.add_le_add hs (h.trans hb))
+  have heval (x : BitString n) : normalRoute n δ q root
+      (Fin.append (states x) (directProduct F k (batch (states x)))) =
+        (oracleStep F A U)^[q] x := by
+    have hr (t : ℕ) (i : Fin k) (hi : level i + t ≤ q) :
+        normalRoute n δ t i (Fin.append (states x) (directProduct F k (batch (states x)))) =
+          (oracleStep F A U)^[t] (G i x) := by
+      induction t generalizing i with
+      | zero =>
+        simp only [normalRoute, Function.comp_def, Fin.append_left, states,
+          BitString.block_blocksEquiv_symm, Function.iterate_zero, id_eq]
+      | succ t ih =>
+        rw [normalRoute, Fin.append_right, Function.iterate_succ_apply]
+        simp only [directProduct, batch, BitString.block_blocksEquiv_symm, addr, states]
+        have hnext (b : Bool) := hstep i (by omega) b
+        cases hbit : F (A (G i x)) with
+        | false =>
+          obtain ⟨hlev, he⟩ := hnext false
+          simpa only [oracleStep, hbit, Bool.false_eq_true, ↓reduceIte, he, Function.comp_apply]
+            using ih (δ i false) (by omega)
+        | true =>
+          obtain ⟨hlev, he⟩ := hnext true
+          simpa only [oracleStep, hbit, ↓reduceIte, he, Function.comp_apply]
+            using ih (δ i true) (by omega)
+    simpa only [hroot, id_eq] using hr q root (by omega)
+  have h := ecomplexityFrom_table_le F prepare (normalRoute n δ q root)
+  simp only [prepare, Function.comp_def, Fin.append_left, Fin.append_right, heval] at h
+  refine h.trans (add_le_add le_rfl ?_)
+  exact_mod_cast Nat.add_le_add hp (complexity_normalRoute_le δ q n root)
+
+end NormalForms
 
 /-! ### Fine mass-production consequences -/
 
