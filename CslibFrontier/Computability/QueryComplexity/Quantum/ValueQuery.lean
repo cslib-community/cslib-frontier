@@ -277,7 +277,7 @@ theorem addStep_ket [DecidableEq V] [AddGroup V] (a v : V) :
 
 /-- When every element of `V` has order dividing `2` (such as `BitString m`), the relative step
 `(addStep a₀).symm.trans (addStep a₁)` is an involution. -/
-theorem addStep_rel_involutive [AddCommGroup V] (h2 : ∀ v : V, v + v = 0) (a₀ a₁ : V)
+theorem addStep_rel_involutive [AddGroup V] (h2 : ∀ v : V, v + v = 0) (a₀ a₁ : V)
     (φ : EuclideanSpace ℂ V) :
     ((addStep a₀).symm.trans (addStep a₁))
       (((addStep a₀).symm.trans (addStep a₁)) φ) = φ := by
@@ -287,8 +287,8 @@ theorem addStep_rel_involutive [AddCommGroup V] (h2 : ∀ v : V, v + v = 0) (a�
   refine congrArg φ.ofLp ?_
   rw [sub_eq_add_neg, sub_eq_add_neg, hneg a₁]
   calc
-    v + a₁ + a₀ + a₁ + a₀ = v + (a₁ + a₁) + (a₀ + a₀) := by abel
-    _ = v := by rw [h2 a₁, h2 a₀, add_zero, add_zero]
+    v + a₁ + a₀ + a₁ + a₀ = v + ((a₁ + a₀) + (a₁ + a₀)) := by simp only [add_assoc]
+    _ = v := by rw [h2 (a₁ + a₀), add_zero]
 
 /-- Diagonal phase unitary on a `Bool` response qubit: `|b⟩ ↦ (-1)^{b && bit} |b⟩`.
 Specializing `valueOracle` and `runValue` to `phaseStep` on `State N W = ValueState (Fin N) Bool W`
@@ -1006,7 +1006,6 @@ private theorem liftFalse_embedFalse {ι V W : Type*} [Fintype ι] [Fintype V] [
 turn it into a `(T + 1)`-query value-returning algorithm with the exact same outcome
 distribution. -/
 theorem exists_sim_index_to_value {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
-    [Nonempty ι]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (v₀ : V) (read : V → α)
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
@@ -1021,107 +1020,113 @@ theorem exists_sim_index_to_value {ι V W α : Type*} [Fintype ι] [Fintype V] [
           measureProb (runValue step U' ψ₀' X (T + 1)) (univ.filter fun q => Pred (out' q)) =
             measureProb (runValue step U ψ₀ X T) (univ.filter fun p => Pred (X (idx p))) := by
   classical
-  let i₀ : ι := Classical.arbitrary ι
-  let route : ValueState ι V (Bool × V × W × ι) ≃ₗᵢ[ℂ] ValueState ι V (Bool × V × W × ι) :=
-    LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ (indexRoutePerm idx v₀ i₀)
-  let U' : ℕ → ValueState ι V (Bool × V × W × ι) →ₗᵢ[ℂ] ValueState ι V (Bool × V × W × ι) :=
-    fun t =>
-      if t < T then liftFalse v₀ i₀ (U t)
-      else if t = T then route.toLinearIsometry.comp (liftFalse v₀ i₀ (U T))
-      else LinearIsometry.id
-  let ψ₀' := embedFalse v₀ i₀ ψ₀
-  let out' : ι × V × Bool × V × W × ι → α := fun (_, v, _, _, _, _) => read v
-  refine ⟨U', ψ₀', out', (embedFalse v₀ i₀).norm_map ψ₀, fun X hread Pred _ => ?_⟩
-  have hvo (ψ : ValueState ι V W) :
-      valueOracle step X (embedFalse v₀ i₀ ψ) = embedFalse v₀ i₀ (valueOracle step X ψ) := by
-    ext ⟨i, v, b, v', w, i'⟩
-    have hs : (WithLp.toLp 2 fun v₁ => (embedFalse v₀ i₀ ψ).ofLp (i, v₁, b, v', w, i')) =
-        if b = false ∧ v' = v₀ ∧ i' = i₀ then WithLp.toLp 2 fun v₁ => ψ.ofLp (i, v₁, w)
-        else 0 := by
-      ext u; split_ifs <;> simp_all
-    rw [valueOracle_apply, hs]
-    split_ifs with h <;> simp_all [valueOracle_apply]
-  have hlt_run (t : ℕ) (ht : t ≤ T) :
-      runValue step U' ψ₀' X t =
-        if t < T then embedFalse v₀ i₀ (runValue step U ψ₀ X t)
-        else route (embedFalse v₀ i₀ (runValue step U ψ₀ X T)) := by
-    induction t with
-    | zero =>
-      rcases Nat.eq_zero_or_pos T with rfl | h0 <;>
-        simp [runValue, U', ψ₀', liftFalse_embedFalse, *]
-    | succ t ih =>
-      have ht' : t < T := by omega
-      rw [runValue, ih ht'.le]
-      simp only [ht', ite_true, hvo]
-      by_cases hlt : t + 1 < T
-      · simp only [hlt, ite_true, U', liftFalse_embedFalse, runValue]
-      · obtain rfl : t + 1 = T := by omega
-        simp [U', liftFalse_embedFalse, runValue]
-  have hU_succ : U' (T + 1) = LinearIsometry.id := by simp [U', Nat.not_lt.mpr (Nat.le_succ T)]
-  rw [runValue, hU_succ, hlt_run T le_rfl]
-  simp only [lt_irrefl, ite_false, LinearIsometry.id_apply]
-  set ψT := runValue step U ψ₀ X T
-  have hprob_step : ∀ j' : ι,
-      measureProb (step (X j') (ket v₀)) (univ.filter fun v => Pred (read v)) =
-        if Pred (X j') then 1 else 0 := fun j' => by
-    have hnorm : measureProb (step (X j') (ket v₀)) univ = 1 := by
-      rw [measureProb_univ, (step (X j')).norm_map, norm_ket, one_pow]
-    have hzero : ∀ v, read v ≠ X j' → ‖(step (X j') (ket v₀)).ofLp v‖ ^ 2 = 0 := fun v hv => by
-      rw [ofLp_eq_zero_of_measureProb_eq_one (by rw [(step _).norm_map, norm_ket]) (hread j')
-        (by simpa using hv), norm_zero, zero_pow two_ne_zero]
-    split_ifs with hp
-    · rw [← hnorm, measureProb, measureProb]
-      exact sum_subset (subset_univ _) fun v _ hv =>
-        hzero v fun heq => hv (mem_filter.mpr ⟨mem_univ _, heq ▸ hp⟩)
-    · exact sum_eq_zero fun v hv => hzero v fun heq => hp (heq ▸ (mem_filter.mp hv).2)
-  have hroute_apply (j : ι) (v' : V) (b : Bool) (v : V) (w : W) (i : ι) :
-      (route (embedFalse v₀ i₀ ψT)).ofLp (j, v', b, v, w, i) =
-        if b = true ∧ v' = v₀ ∧ idx (i, v, w) = j then ψT.ofLp (i, v, w) else 0 := by
-    change (embedFalse v₀ i₀ ψT).ofLp (indexRouteFun idx v₀ i₀ (j, v', b, v, w, i)) = _
-    cases b <;> dsimp only [indexRouteFun] <;> split_ifs <;> simp_all
-  have hslice (j : ι) (b : Bool) (v : V) (w : W) (i : ι) :
-      (WithLp.toLp 2 fun v' => (route (embedFalse v₀ i₀ ψT)).ofLp (j, v', b, v, w, i)) =
-        if b = true ∧ idx (i, v, w) = j then ψT.ofLp (i, v, w) • ket v₀ else 0 := by
-    ext v'
-    rw [hroute_apply]
-    by_cases hb : b = true <;> by_cases hj : idx (i, v, w) = j <;> by_cases hv' : v' = v₀ <;>
-      simp [hb, hj, hv', ket_apply]
-  rw [measureProb, measureProb, sum_filter, sum_filter, Fintype.sum_equiv idxProdEquiv
-    (fun q => if Pred (out' q) then
-      ‖(valueOracle step X (route (embedFalse v₀ i₀ ψT))).ofLp q‖ ^ 2 else 0)
-    (fun q => if Pred (read q.2.2.2) then
-      ‖(valueOracle step X (route (embedFalse v₀ i₀ ψT))).ofLp
-        (q.2.2.1, q.2.2.2, q.2.1, q.1.2.1, q.1.2.2, q.1.1)‖ ^ 2 else 0)
-    (fun ⟨_, _, _, _, _, _⟩ => rfl), Fintype.sum_prod_type]
-  refine sum_congr rfl fun p _ => ?_
-  have hzero_slice : ∀ (j : ι) (b : Bool), ¬ (b = true ∧ idx p = j) →
-      ∑ vout : V, (if Pred (read vout) then
+  by_cases hι : Nonempty ι
+  · obtain ⟨i₀⟩ := hι
+    let route : ValueState ι V (Bool × V × W × ι) ≃ₗᵢ[ℂ] ValueState ι V (Bool × V × W × ι) :=
+      LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ (indexRoutePerm idx v₀ i₀)
+    let U' : ℕ → ValueState ι V (Bool × V × W × ι) →ₗᵢ[ℂ] ValueState ι V (Bool × V × W × ι) :=
+      fun t =>
+        if t < T then liftFalse v₀ i₀ (U t)
+        else if t = T then route.toLinearIsometry.comp (liftFalse v₀ i₀ (U T))
+        else LinearIsometry.id
+    let ψ₀' := embedFalse v₀ i₀ ψ₀
+    let out' : ι × V × Bool × V × W × ι → α := fun (_, v, _, _, _, _) => read v
+    refine ⟨U', ψ₀', out', (embedFalse v₀ i₀).norm_map ψ₀, fun X hread Pred _ => ?_⟩
+    have hvo (ψ : ValueState ι V W) :
+        valueOracle step X (embedFalse v₀ i₀ ψ) = embedFalse v₀ i₀ (valueOracle step X ψ) := by
+      ext ⟨i, v, b, v', w, i'⟩
+      have hs : (WithLp.toLp 2 fun v₁ => (embedFalse v₀ i₀ ψ).ofLp (i, v₁, b, v', w, i')) =
+          if b = false ∧ v' = v₀ ∧ i' = i₀ then WithLp.toLp 2 fun v₁ => ψ.ofLp (i, v₁, w)
+          else 0 := by
+        ext u; split_ifs <;> simp_all
+      rw [valueOracle_apply, hs]
+      split_ifs with h <;> simp_all [valueOracle_apply]
+    have hlt_run (t : ℕ) (ht : t ≤ T) :
+        runValue step U' ψ₀' X t =
+          if t < T then embedFalse v₀ i₀ (runValue step U ψ₀ X t)
+          else route (embedFalse v₀ i₀ (runValue step U ψ₀ X T)) := by
+      induction t with
+      | zero =>
+        rcases Nat.eq_zero_or_pos T with rfl | h0 <;>
+          simp [runValue, U', ψ₀', liftFalse_embedFalse, *]
+      | succ t ih =>
+        have ht' : t < T := by omega
+        rw [runValue, ih ht'.le]
+        simp only [ht', ite_true, hvo]
+        by_cases hlt : t + 1 < T
+        · simp only [hlt, ite_true, U', liftFalse_embedFalse, runValue]
+        · obtain rfl : t + 1 = T := by omega
+          simp [U', liftFalse_embedFalse, runValue]
+    have hU_succ : U' (T + 1) = LinearIsometry.id := by simp [U', Nat.not_lt.mpr (Nat.le_succ T)]
+    rw [runValue, hU_succ, hlt_run T le_rfl]
+    simp only [lt_irrefl, ite_false, LinearIsometry.id_apply]
+    set ψT := runValue step U ψ₀ X T
+    have hprob_step : ∀ j' : ι,
+        measureProb (step (X j') (ket v₀)) (univ.filter fun v => Pred (read v)) =
+          if Pred (X j') then 1 else 0 := fun j' => by
+      have hnorm : measureProb (step (X j') (ket v₀)) univ = 1 := by
+        rw [measureProb_univ, (step (X j')).norm_map, norm_ket, one_pow]
+      have hzero : ∀ v, read v ≠ X j' → ‖(step (X j') (ket v₀)).ofLp v‖ ^ 2 = 0 := fun v hv => by
+        rw [ofLp_eq_zero_of_measureProb_eq_one (by rw [(step _).norm_map, norm_ket]) (hread j')
+          (by simpa using hv), norm_zero, zero_pow two_ne_zero]
+      split_ifs with hp
+      · rw [← hnorm, measureProb, measureProb]
+        exact sum_subset (subset_univ _) fun v _ hv =>
+          hzero v fun heq => hv (mem_filter.mpr ⟨mem_univ _, heq ▸ hp⟩)
+      · exact sum_eq_zero fun v hv => hzero v fun heq => hp (heq ▸ (mem_filter.mp hv).2)
+    have hroute_apply (j : ι) (v' : V) (b : Bool) (v : V) (w : W) (i : ι) :
+        (route (embedFalse v₀ i₀ ψT)).ofLp (j, v', b, v, w, i) =
+          if b = true ∧ v' = v₀ ∧ idx (i, v, w) = j then ψT.ofLp (i, v, w) else 0 := by
+      change (embedFalse v₀ i₀ ψT).ofLp (indexRouteFun idx v₀ i₀ (j, v', b, v, w, i)) = _
+      cases b <;> dsimp only [indexRouteFun] <;> split_ifs <;> simp_all
+    have hslice (j : ι) (b : Bool) (v : V) (w : W) (i : ι) :
+        (WithLp.toLp 2 fun v' => (route (embedFalse v₀ i₀ ψT)).ofLp (j, v', b, v, w, i)) =
+          if b = true ∧ idx (i, v, w) = j then ψT.ofLp (i, v, w) • ket v₀ else 0 := by
+      ext v'
+      rw [hroute_apply]
+      by_cases hb : b = true <;> by_cases hj : idx (i, v, w) = j <;> by_cases hv' : v' = v₀ <;>
+        simp [hb, hj, hv', ket_apply]
+    rw [measureProb, measureProb, sum_filter, sum_filter, Fintype.sum_equiv idxProdEquiv
+      (fun q => if Pred (out' q) then
+        ‖(valueOracle step X (route (embedFalse v₀ i₀ ψT))).ofLp q‖ ^ 2 else 0)
+      (fun q => if Pred (read q.2.2.2) then
         ‖(valueOracle step X (route (embedFalse v₀ i₀ ψT))).ofLp
-          (j, vout, b, p.2.1, p.2.2, p.1)‖ ^ 2 else 0) = 0 := fun j b h =>
-    sum_eq_zero fun vout _ => by
-      simp only [valueOracle_apply, hslice, h, ite_false, map_zero, WithLp.ofLp_zero,
-        Pi.zero_apply, norm_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
-        ite_self]
-  rw [Fintype.sum_prod_type, Fintype.sum_bool, add_comm, Fintype.sum_prod_type,
-    sum_eq_zero (fun j _ => hzero_slice j false (by simp)), zero_add, Fintype.sum_prod_type,
-    sum_eq_single (idx p) (fun j _ hj => hzero_slice j true fun h => hj h.2.symm)
-      (fun h => absurd (mem_univ _) h)]
-  have hval_eq : ∑ vout : V, (if Pred (read vout) then
-      ‖(valueOracle step X (route (embedFalse v₀ i₀ ψT))).ofLp
-        (idx p, vout, true, p.2.1, p.2.2, p.1)‖ ^ 2 else 0) =
-      ‖ψT.ofLp p‖ ^ 2 *
-        measureProb (step (X (idx p)) (ket v₀)) (univ.filter fun vout => Pred (read vout)) := by
-    rw [← measureProb_smul (ψT.ofLp p), measureProb, sum_filter]
-    refine sum_congr rfl fun vout _ => ?_
-    simp only [valueOracle_apply, hslice, and_self, ite_true, map_smul, PiLp.smul_apply,
-      smul_eq_mul]
-  rw [hval_eq, hprob_step]
-  split_ifs <;> ring
+          (q.2.2.1, q.2.2.2, q.2.1, q.1.2.1, q.1.2.2, q.1.1)‖ ^ 2 else 0)
+      (fun ⟨_, _, _, _, _, _⟩ => rfl), Fintype.sum_prod_type]
+    refine sum_congr rfl fun p _ => ?_
+    have hzero_slice : ∀ (j : ι) (b : Bool), ¬ (b = true ∧ idx p = j) →
+        ∑ vout : V, (if Pred (read vout) then
+          ‖(valueOracle step X (route (embedFalse v₀ i₀ ψT))).ofLp
+            (j, vout, b, p.2.1, p.2.2, p.1)‖ ^ 2 else 0) = 0 := fun j b h =>
+      sum_eq_zero fun vout _ => by
+        simp only [valueOracle_apply, hslice, h, ite_false, map_zero, WithLp.ofLp_zero,
+          Pi.zero_apply, norm_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
+          ite_self]
+    rw [Fintype.sum_prod_type, Fintype.sum_bool, add_comm, Fintype.sum_prod_type,
+      sum_eq_zero (fun j _ => hzero_slice j false (by simp)), zero_add, Fintype.sum_prod_type,
+      sum_eq_single (idx p) (fun j _ hj => hzero_slice j true fun h => hj h.2.symm)
+        (fun h => absurd (mem_univ _) h)]
+    have hval_eq : ∑ vout : V, (if Pred (read vout) then
+        ‖(valueOracle step X (route (embedFalse v₀ i₀ ψT))).ofLp
+          (idx p, vout, true, p.2.1, p.2.2, p.1)‖ ^ 2 else 0) =
+        ‖ψT.ofLp p‖ ^ 2 *
+          measureProb (step (X (idx p)) (ket v₀)) (univ.filter fun vout => Pred (read vout)) := by
+      rw [← measureProb_smul (ψT.ofLp p), measureProb, sum_filter]
+      refine sum_congr rfl fun vout _ => ?_
+      simp only [valueOracle_apply, hslice, and_self, ite_true, map_smul, PiLp.smul_apply,
+        smul_eq_mul]
+    rw [hval_eq, hprob_step]
+    split_ifs <;> ring
+  · have : IsEmpty ι := not_nonempty_iff.mp hι
+    have hψ₀ : ψ₀ = 0 := by ext ⟨i, _⟩; exact isEmptyElim i
+    refine ⟨fun _ => LinearIsometry.id, 0, fun p => isEmptyElim p.1,
+      by rw [hψ₀, norm_zero, norm_zero], fun X _ Pred _ => ?_⟩
+    rw [measureProb, measureProb, sum_eq_zero (fun q _ => isEmptyElim q.1),
+      sum_eq_zero (fun p _ => isEmptyElim p.1)]
 
 /-- Index-to-value `(T + 1)`-query simulation specialized to a permutation oracle `permStep π` on
 two values `a₀, a₁` distinguished at `v₀ : V`. -/
 theorem exists_sim_index_to_value_perm {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
-    [Nonempty ι]
     (π : α → Equiv.Perm V) (v₀ : V) (a₀ a₁ : α) (hne : π a₀ v₀ ≠ π a₁ v₀)
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
     (ψ₀ : ValueState ι V W) (T : ℕ) (idx : ι × V × W → ι) :
