@@ -8488,6 +8488,7 @@ public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Family
 public import CslibFrontier.Computability.PolyTime.CNF.BranchedSparseCNFCounter.PolySystemTime
 public import CslibFrontier.Computability.Complexity.Problems.Primes
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.ThreePathOrder
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.BitString
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.CellProbe
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BinaryFieldHorner
 public import CslibFrontier.Computability.PCP.Encoded.Encoding
