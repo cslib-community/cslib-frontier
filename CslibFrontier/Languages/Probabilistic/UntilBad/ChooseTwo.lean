@@ -11,7 +11,6 @@ public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Probability.ProbabilityMassFunction.Monad
 import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.Event
 
 /-!
 # Triangular union bounds for linearly growing bad-event sets

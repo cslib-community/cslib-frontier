@@ -422,7 +422,7 @@ theorem closeTo_runWith_of_untilBad_inv
   have hle : ∀ s, inv s → ¬bad s → ∀ a s', ¬bad s' →
       (interpret (lift h₁) prog).run s (a, s') ≤ (interpret (lift h₂) prog).run s (a, s') := by
     induction prog using OracleComp.induction with
-    | pure b => intro _ _ _ _ _ _; exact le_rfl
+    | pure _ => exact fun _ _ _ _ _ _ => le_rfl
     | query_bind q cont ih =>
       intro s hs hnbs a s' hnbs'
       simp only [PFunctor.FreeM.bind_eq_bind, run_interpret_bind, run_interpret_query,

@@ -39,8 +39,6 @@ sampled ranges.
 
 ## Main results
 
-* `DomainOverlap.mono`, `domainOverlap_insert_iff`: monotonicity and single-entry update
-  characterization of the domain separation failure event `DomainOverlap`.
 * `coalescedExperiment_closeTo_splitExperiment`: Theorem 4.15. The output distributions of the
   two experiments are `CloseTo` within the probability of `Z` in the split experiment, for every
   adversary.
@@ -109,7 +107,7 @@ with `f μ = f μ'` whose sampled domains, or whose sampled ranges, intersect. -
 
 omit [DecidableEq U] [Fintype U] [DecidableEq V] [Fintype V] [Fintype X] [Nonempty X] in
 /-- Enlarging every key's recorded domain and range preserves `DomainOverlap`. -/
-theorem DomainOverlap.mono {f : U → V} {dom₁ dom₂ : QueryDomains U X}
+private theorem DomainOverlap.mono {f : U → V} {dom₁ dom₂ : QueryDomains U X}
     (h : DomainOverlap f dom₁)
     (hsub : ∀ μ, (dom₁ μ).1 ⊆ (dom₂ μ).1 ∧ (dom₁ μ).2 ⊆ (dom₂ μ).2) :
     DomainOverlap f dom₂ :=
@@ -122,7 +120,7 @@ omit [Fintype U] [DecidableEq V] [Fintype V] [Fintype X] [Nonempty X] in
 /-- Inserting a pair `e` into key `μ₀`'s domain and range creates a `DomainOverlap` iff either an
 overlap already existed or another key `μ' ≠ μ₀` in the same `f`-fiber already contains `e.1` in
 its domain or `e.2` in its range. -/
-theorem domainOverlap_insert_iff {f : U → V} {dom : QueryDomains U X} {μ₀ : U} {e : X × X} :
+private theorem domainOverlap_insert_iff {f : U → V} {dom : QueryDomains U X} {μ₀ : U} {e : X × X} :
     DomainOverlap f (Function.update dom μ₀ (insert e.1 (dom μ₀).1, insert e.2 (dom μ₀).2)) ↔
       DomainOverlap f dom ∨
         ∃ μ', μ' ≠ μ₀ ∧ f μ' = f μ₀ ∧ (e.1 ∈ (dom μ').1 ∨ e.2 ∈ (dom μ').2) := by
