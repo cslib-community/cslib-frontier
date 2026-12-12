@@ -227,14 +227,19 @@ private def basisSMulWord (q c : ℕ) (d : IPABasisDecompWord) : IPABasisDecompW
   b := d.b.map fun v => (c * v) % q
   z := (c * d.z) % q
 
-/-- Expand a folded witness `w'` at challenge `x` into its un-folded generator-basis coordinates. -/
-private def foldDecompWord (d : F.Desc) (x : ℕ) (w' : IPAWitnessWord) : IPABasisDecompWord :=
+/-- Expand half-length vectors `(a, b)` at challenge `x` with scalar `z` into un-folded
+generator-basis coordinates modulo `F.order d`. -/
+def foldDecompVecWord (d : F.Desc) (x : ℕ) (a b : List ℕ) (z : ℕ) : IPABasisDecompWord :=
   let q := F.order d
   let xm := x % q
   let xi := invModNat q x
-  { a := (w'.a.map fun v => (xi * v) % q) ++ (w'.a.map fun v => (xm * v) % q)
-    b := (w'.b.map fun v => (xm * v) % q) ++ (w'.b.map fun v => (xi * v) % q)
-    z := dotProductNat q w'.a w'.b }
+  { a := (a.map fun v => (xi * v) % q) ++ (a.map fun v => (xm * v) % q)
+    b := (b.map fun v => (xm * v) % q) ++ (b.map fun v => (xi * v) % q)
+    z := z % q }
+
+/-- Expand a folded witness `w'` at challenge `x` into its un-folded generator-basis coordinates. -/
+private def foldDecompWord (d : F.Desc) (x : ℕ) (w' : IPAWitnessWord) : IPABasisDecompWord :=
+  F.foldDecompVecWord d x w'.a w'.b (dotProductNat (F.order d) w'.a w'.b)
 
 /-- Lagrange denominator `(a - b) * (a - c) mod q`. -/
 private def lagrangeDenomWord (q a b c : ℕ) : ℕ :=
@@ -359,6 +364,19 @@ private theorem computableInPolyTime_weightedDecomp3Word {α : Type} {enc : α �
     (computableInPolyTime_basisAddWord hq (computableInPolyTime_basisSMulWord hq hc1 hd1)
       (computableInPolyTime_basisSMulWord hq hc2 hd2))
 
+/-- `foldDecompVecWord` is uniformly computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_foldDecompVecWord {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {x : α → ℕ} {a b : α → List ℕ} {z : α → ℕ}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hx : ComputableInPolyTime x enc encNat)
+    (ha : ComputableInPolyTime a enc (encList encNat))
+    (hb : ComputableInPolyTime b enc (encList encNat))
+    (hz : ComputableInPolyTime z enc encNat) :
+    ComputableInPolyTime (fun p => F.foldDecompVecWord (d p) (x p) (a p) (b p) (z p))
+      enc encIPABasisDecompWord :=
+  encIPABasisDecompWord_mk_polyTime (by realize_ppt) (by realize_ppt) (by realize_ppt)
+
 private theorem computableInPolyTime_foldDecompWord {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {x : α → ℕ} {w' : α → IPAWitnessWord}
     (hd : ComputableInPolyTime d enc F.encDesc)
@@ -366,7 +384,7 @@ private theorem computableInPolyTime_foldDecompWord {α : Type} {enc : α ↪ Li
     (hw : ComputableInPolyTime w' enc encIPAWitnessWord) :
     ComputableInPolyTime (fun a => F.foldDecompWord (d a) (x a) (w' a))
       enc encIPABasisDecompWord :=
-  encIPABasisDecompWord_mk_polyTime (by realize_ppt) (by realize_ppt)
+  F.computableInPolyTime_foldDecompVecWord hd hx (by realize_ppt) (by realize_ppt)
     (F.computableInPolyTime_dotProductNat hd (by realize_ppt) (by realize_ppt))
 
 private theorem computableInPolyTime_ipaExtract3Word {α : Type} {enc : α ↪ List Bool}
@@ -512,41 +530,44 @@ private theorem basisSMulWord_toWord {q n : ℕ} (c : ZMod q)
        simp [ZMod.val_mul])
     | simp [basisSMulWord, IPABasisDecomp.toWord, ZMod.val_mul]
 
+/-- `foldDecompVecWord` matches the un-folded generator-basis coordinates `ipaFoldDecomp x ⟨u, v⟩`
+with scalar `z`. -/
+theorem foldDecompVecWord_toWord (d : F.Desc) {k : ℕ} (x : (ZMod (F.order d))ˣ)
+    (u v : Fin (2 ^ k) → ZMod (F.order d)) (z : ZMod (F.order d)) :
+    F.foldDecompVecWord d x.val.val (List.ofFn fun i => (u i).val)
+        (List.ofFn fun i => (v i).val) z.val =
+      (⟨(ipaFoldDecomp x ⟨u, v⟩).a, (ipaFoldDecomp x ⟨u, v⟩).b, z⟩ :
+        IPABasisDecomp (ZMod (F.order d)) (2 ^ (k + 1))).toWord := by
+  have hxi := invModNat_unit_val (F.prime_order d) x
+  have hcat (p q : Fin (2 ^ k) → ZMod (F.order d)) :
+      (List.ofFn fun i => (p i).val) ++ (List.ofFn fun i => (q i).val) =
+        List.ofFn fun j => (combineHalves p q j).val := by
+    rw [← List.take_append_drop (2 ^ k) (List.ofFn fun j => (combineHalves p q j).val),
+      PrimeOrderGroupFamily.take_ofFn_leftIdx, PrimeOrderGroupFamily.drop_ofFn_rightIdx]
+    simp [combineHalves_leftIdx, combineHalves_rightIdx]
+  have hmap (c : ZMod (F.order d)) (f : Fin (2 ^ k) → ZMod (F.order d)) :
+      (List.ofFn fun i => (f i).val).map (fun t => (c.val * t) % F.order d) =
+        List.ofFn fun i => (c * f i).val := by
+    refine List.ext_getElem (by simp) fun i _ hi₂ => ?_
+    simp only [List.length_ofFn] at hi₂
+    simp [ZMod.val_mul]
+  refine IPABasisDecompWord.ext ?_ ?_ ?_
+  · dsimp only [foldDecompVecWord, IPABasisDecomp.toWord, ipaFoldDecomp]
+    rw [hxi, Nat.mod_eq_of_lt (ZMod.val_lt _), hmap, hmap, hcat]
+  · dsimp only [foldDecompVecWord, IPABasisDecomp.toWord, ipaFoldDecomp]
+    rw [hxi, Nat.mod_eq_of_lt (ZMod.val_lt _), hmap, hmap, hcat]
+  · simp only [foldDecompVecWord, IPABasisDecomp.toWord, Nat.mod_eq_of_lt (ZMod.val_lt _)]
+
 private theorem foldDecompWord_toWord (d : F.Desc) {k : ℕ} (x : (ZMod (F.order d))ˣ)
     (w' : IPAWitness (ZMod (F.order d)) (2 ^ k)) :
     F.foldDecompWord d x.val.val w'.toWord = (ipaFoldDecomp x w').toWord := by
-  have hxi := invModNat_unit_val (F.prime_order d) x
-  have hcat (u v : Fin (2 ^ k) → ZMod (F.order d)) :
-      (List.ofFn fun i => (u i).val) ++ (List.ofFn fun i => (v i).val) =
-        List.ofFn fun j : Fin (2 ^ (k + 1)) => (combineHalves u v j).val := by
-    apply List.ext_getElem (by simp [Nat.pow_succ, Nat.mul_two])
-    intro i _ hi₂
-    simp only [List.length_ofFn] at hi₂
-    by_cases hlt : i < 2 ^ k
-    · simp [hlt, combineHalves]
-    · have hge : (List.ofFn fun i => (u i).val).length ≤ i := by
-        rw [List.length_ofFn]
-        omega
-      simp [List.getElem_append_right hge, hlt, combineHalves]
-  have hmap (c : ZMod (F.order d)) (f : Fin (2 ^ k) → ZMod (F.order d)) :
-      (List.ofFn fun i => (f i).val).map (fun v => (c.val * v) % F.order d) =
-        List.ofFn fun i => (c * f i).val := by
-    apply List.ext_getElem (by simp)
-    intro i _ hi₂
-    simp only [List.length_ofFn] at hi₂
-    simp [ZMod.val_mul]
-  -- Match the `a`, `b`, and `z` components of `foldDecompWord` against `ipaFoldDecomp`.
-  apply IPABasisDecompWord.ext
-  · dsimp only [foldDecompWord, IPABasisDecomp.toWord, IPAWitness.toWord, ipaFoldDecomp]
-    rw [hxi, Nat.mod_eq_of_lt (ZMod.val_lt _), hmap, hmap, hcat]
-  · dsimp only [foldDecompWord, IPABasisDecomp.toWord, IPAWitness.toWord, ipaFoldDecomp]
-    rw [hxi, Nat.mod_eq_of_lt (ZMod.val_lt _), hmap, hmap, hcat]
-  · simp only [foldDecompWord, IPABasisDecomp.toWord, IPAWitness.toWord, ipaFoldDecomp]
-    have hd := congrArg ZMod.val
+  have hd : dotProductNat (F.order d) (List.ofFn fun i => (w'.a i).val)
+      (List.ofFn fun i => (w'.b i).val) = (w'.a ⬝ᵥ w'.b).val := by
+    have hc := congrArg ZMod.val
       (@dotProductNat_ofFn (F.order d) (2 ^ k) ⟨(F.prime_order d).ne_zero⟩ w'.a w'.b)
-    have hlt := dotProductNat_lt (F.prime_order d).pos
-      (List.ofFn fun i => (w'.a i).val) (List.ofFn fun i => (w'.b i).val)
-    rwa [ZMod.val_natCast_of_lt hlt] at hd
+    rwa [ZMod.val_natCast_of_lt (dotProductNat_lt (F.prime_order d).pos _ _)] at hc
+  simpa only [foldDecompWord, IPAWitness.toWord, ipaFoldDecomp, hd] using
+    F.foldDecompVecWord_toWord d x w'.a w'.b (w'.a ⬝ᵥ w'.b)
 
 private lemma lagrangeDenom_invModNat {q : ℕ} (hq : q.Prime) (a b c : ZMod q)
     (hab : a ≠ b) (hac : a ≠ c) :
@@ -773,7 +794,7 @@ private theorem foldDecompWord_wordToWitness (d : F.Desc) {k : ℕ}
     have hv := congrArg ZMod.val hc
     rwa [ZMod.val_natCast_of_lt (dotProductNat_lt (F.prime_order d).pos _ _),
       ZMod.val_natCast_of_lt (dotProductNat_lt (F.prime_order d).pos _ _)] at hv
-  dsimp only [foldDecompWord, IPAWitness.toWord, wordToWitness]
+  dsimp only [foldDecompWord, foldDecompVecWord, IPAWitness.toWord, wordToWitness]
   rw [hmod w.a ha, hmod w.b hb]
   simp [hxm, hxi, hmap, hdot, Nat.mod_eq_of_lt (ZMod.val_lt x.val)]
 
@@ -828,6 +849,22 @@ private theorem basisSubWord_isBounded {q n : ℕ} (hq : 0 < q)
     (List.length_map _).trans_le ((List.length_zip.trans_le (Nat.min_le_left _ _)).trans h₁.2),
     mem_map_mod_lt hq _ _, mem_map_mod_lt hq _ _, Nat.mod_lt _ hq⟩
 
+/-- `foldDecompVecWord` doubles the vector-length bound and reduces every coordinate below
+`F.order d`. -/
+theorem foldDecompVecWord_isBounded (d : F.Desc) {n : ℕ} (x : ℕ)
+    {a b : List ℕ} {z : ℕ} (h : a.length ≤ n ∧ b.length ≤ n) :
+    (F.foldDecompVecWord d x a b z).IsBounded (F.order d) (2 * n) := by
+  have hq : 0 < F.order d := (F.prime_order d).pos
+  refine ⟨?_, ?_, ?_, ?_, Nat.mod_lt _ hq⟩
+  · simp only [foldDecompVecWord, List.length_append, List.length_map]
+    omega
+  · simp only [foldDecompVecWord, List.length_append, List.length_map]
+    omega
+  · intro v hv
+    rcases List.mem_append.mp hv with hv | hv <;> exact mem_map_mod_lt hq _ _ v hv
+  · intro v hv
+    rcases List.mem_append.mp hv with hv | hv <;> exact mem_map_mod_lt hq _ _ v hv
+
 /-- `ipaExtractStepWord` doubles the vector-length bound and reduces every coordinate below
 `F.order d`. -/
 theorem ipaExtractStepWord_isBounded (d : F.Desc) {n : ℕ} (x0 x1 x2 x3 : ℕ)
@@ -835,15 +872,12 @@ theorem ipaExtractStepWord_isBounded (d : F.Desc) {n : ℕ} (x0 x1 x2 x3 : ℕ)
     (h0 : w0.a.length ≤ n ∧ w0.b.length ≤ n) :
     (F.ipaExtractStepWord d x0 x1 x2 x3 w0 w1 w2 w3).IsBounded (F.order d) (2 * n) := by
   have hq : 0 < F.order d := (F.prime_order d).pos
-  have hf0 : (F.foldDecompWord d x0 w0).a.length ≤ 2 * n ∧
-      (F.foldDecompWord d x0 w0).b.length ≤ 2 * n := by
-    simp only [foldDecompWord, List.length_append, List.length_map]
-    omega
+  have hf0 := F.foldDecompVecWord_isBounded d x0 (z := dotProductNat (F.order d) w0.a w0.b) h0
   have hwt (c0 c1 c2 : ℕ) (d1 d2 : IPABasisDecompWord) :
       (weightedDecomp3Word (F.order d) c0 c1 c2 (F.foldDecompWord d x0 w0) d1 d2).IsBounded
         (F.order d) (2 * n) :=
-    basisAddWord_isBounded hq ⟨(basisSMulWord_isBounded hq c0 hf0).a_length,
-      (basisSMulWord_isBounded hq c0 hf0).b_length⟩
+    have hsm := basisSMulWord_isBounded hq c0 ⟨hf0.a_length, hf0.b_length⟩
+    basisAddWord_isBounded hq ⟨hsm.a_length, hsm.b_length⟩
   have hL : (F.ipaExtract3Word d x0 x1 x2 w0 w1 w2).L.IsBounded (F.order d) (2 * n) :=
     hwt _ _ _ _ _
   have hP : (F.ipaExtract3Word d x0 x1 x2 w0 w1 w2).P.IsBounded (F.order d) (2 * n) :=
@@ -855,8 +889,8 @@ theorem ipaExtractStepWord_isBounded (d : F.Desc) {n : ℕ} (x0 x1 x2 x3 : ℕ)
     refine basisSubWord_isBounded hq ?_
     have hsm := basisSMulWord_isBounded hq (((x % F.order d) * (x % F.order d)) % F.order d)
       ⟨hL.a_length, hL.b_length⟩
-    exact ⟨(basisAddWord_isBounded hq ⟨hsm.a_length, hsm.b_length⟩).a_length,
-      (basisAddWord_isBounded hq ⟨hsm.a_length, hsm.b_length⟩).b_length⟩
+    have hadd (d₂) := basisAddWord_isBounded hq (d₂ := d₂) ⟨hsm.a_length, hsm.b_length⟩
+    exact ⟨(hadd _).a_length, (hadd _).b_length⟩
   dsimp only [ipaExtractStepWord]
   split_ifs
   · exact hdisc x0 w0
