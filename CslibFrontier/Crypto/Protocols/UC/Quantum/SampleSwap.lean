@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.ClosedRun
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.HockeyStick
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal

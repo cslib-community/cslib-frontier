@@ -1789,13 +1789,12 @@ private theorem Logged.pathSum_logMiss_le {c : Option (Fin n → Bool)} {S : Fin
       · exact hold
     refine sum_le_of_le_mul (fun v => ?_) (L.sum_norm_sq_readOp Ref x ψ)
     refine (ih v _ (hc.readOp_apply hs x v) (L.scrZero_readOp Ref x v ψ) (hlv v)).trans ?_
-    have hcard : ((if c = some v then insert x S else S).card : ℝ) ≤ S.card + 1 := by
-      split_ifs
-      · exact_mod_cast Finset.card_insert_le _ _
-      · linarith
     gcongr 2 / 2 ^ n * ?_ * _
-    push_cast
-    linarith
+    norm_cast
+    split_ifs
+    · have := Finset.card_insert_le x S
+      omega
+    · omega
   | cut t _ ih =>
     intro ψ hc hs _
     exact ih ψ hc hs (by simp)
