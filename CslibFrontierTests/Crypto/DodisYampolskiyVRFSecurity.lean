@@ -419,6 +419,29 @@ example
   exact QDBDHI.dyVrfPreChallengeSecure primePairing hB hdeg hQDBDHI
     queryVrfAdversary queryVrfAdversary_isPPT
 
+-- Exposed `dyVrfToQDBDHIDistinguisher` boundary witnesses and `qDbdhiGame_eq_bind_qDbdhiAtDesc`
+-- under ordinary `import` (without `import all`):
+example (powers₀ : List (primePairing.G₀.Carrier d5)) (u₁ : primePairing.G₁.Carrier d5)
+    (z : primePairing.GT.Carrier d5) :
+    dyVrfToQDBDHIDistinguisher primePairing (fun _ => 0) queryVrfAdversary 0 d5 powers₀ u₁ z =
+      pure false ∧
+    dyVrfToQDBDHIDistinguisher primePairing (fun _ => 6) queryVrfAdversary 0 d5 powers₀ u₁ z =
+      pure false :=
+  ⟨dyVrfToQDBDHIDistinguisher_eq_pure_false_of_not_bounds primePairing (fun _ => 0)
+      queryVrfAdversary 0 d5 powers₀ u₁ z (by decide),
+    dyVrfToQDBDHIDistinguisher_eq_pure_false_of_not_bounds primePairing (fun _ => 6)
+      queryVrfAdversary 0 d5 powers₀ u₁ z (by decide)⟩
+
+example :
+    primePairing.qDbdhiRealGame (fun n => n + 1) (fun _ => PMF.pure d5)
+        (dyVrfToQDBDHIDistinguisher primePairing (fun _ => 0) queryVrfAdversary) 0 =
+      PMF.pure false := by
+  have h := qDbdhiGame_eq_bind_qDbdhiAtDesc primePairing (fun n => n + 1) (fun _ => 0)
+    (fun _ => PMF.pure d5) queryVrfAdversary 0 true
+  simp only [↓reduceIte, PMF.pure_bind] at h
+  rw [h]
+  simp [qDbdhiAtDesc, PMF.bind_const]
+
 end CslibFrontierTests.Crypto.DodisYampolskiyVRFSecurity
 
 end
