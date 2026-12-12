@@ -2079,7 +2079,7 @@ class PrePrTests(unittest.TestCase):
                 [lbl for lbl, _ in seen_checks],
                 ["source hygiene (changed files)", "mk_all --check", "changed-file lints (--source-only)"],
             )
-            self.assertEqual(seen_checks[1][1], ["lake", "env", str(mk_bin), "--check"])
+            self.assertEqual(seen_checks[1][1], ["lake", "env", str(mk_bin.resolve()), "--check"])
             self.assertEqual([s for s, _ in seen_advisories], ["scripts/proof_lengths.py", "scripts/parallel_defs.py"])
 
             # Stale `.olean` on Mod.lean skips both dead-code and parallel_defs; stale mk_all skips mk_all.
@@ -2229,7 +2229,7 @@ class PrePrTests(unittest.TestCase):
             with patch.object(quick, "run_check", side_effect=lambda _r, cmd, _lbl, **_k: seen.append(cmd) or 1), \
                  patch("sys.stdout", io.StringIO()):
                 self.assertEqual(quick.run_pre_pr(root, "origin/main"), 1)
-            self.assertEqual(seen, [["lake", "env", str(mk_bin), "--check"]])
+            self.assertEqual(seen, [["lake", "env", str(mk_bin.resolve()), "--check"]])
 
             # _run_advisory warns on non-zero exit and OSError without failing run_pre_pr.
             buf = io.StringIO()
