@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Groups
 public import Mathlib.Basic.Real.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 

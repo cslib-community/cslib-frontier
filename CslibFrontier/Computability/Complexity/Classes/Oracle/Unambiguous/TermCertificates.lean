@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.HiddenValues
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Choose
 
 /-!
 # Certificates for signed terms with enabled addresses

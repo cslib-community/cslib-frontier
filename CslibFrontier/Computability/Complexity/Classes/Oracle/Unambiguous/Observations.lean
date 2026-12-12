@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.TrialStability
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Invisible
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.TermCertificates
+public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Invisible
+import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -25,7 +27,7 @@ public section
 
 namespace Cslib.Complexity.HiddenValues
 
-open Finset Combinatorics.BernoulliSubset
+open Finset
 
 variable {A : Type*} {V : A → Type*} {ι : Type*} [DecidableEq ι]
 

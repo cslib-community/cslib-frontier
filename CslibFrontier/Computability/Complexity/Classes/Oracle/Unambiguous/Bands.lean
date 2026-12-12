@@ -7,8 +7,11 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.RankCounts
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.MachineRestriction
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Window
+public import CslibFrontier.Computability.DecisionTree.Basic
+public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.RankCounts
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.MachineRestriction
 import CslibFrontier.Foundations.Combinatorics.GroupSurvival
 import Mathlib.Tactic.Linarith
 

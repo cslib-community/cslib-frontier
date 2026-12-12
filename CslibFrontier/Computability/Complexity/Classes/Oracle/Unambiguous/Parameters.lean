@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Hierarchy
 import Cslib.Foundations.Data.Nat.Asymptotics
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!
 # Choosing block lengths and a horizon for a clocked oracle machine

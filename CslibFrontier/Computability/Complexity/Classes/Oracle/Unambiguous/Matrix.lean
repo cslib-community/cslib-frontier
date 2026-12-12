@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.TermCertificates
 import CslibFrontier.Computability.DecisionTree.RestrictionFamily
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Extension probabilities for matrix tests

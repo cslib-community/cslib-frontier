@@ -7,9 +7,11 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Bands
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Elimination
-import Mathlib.Tactic.Choose
+public import CslibFrontier.Computability.Complexity.Classes.SharpP.Lowness
+public import CslibFrontier.Computability.Complexity.Classes.PH.OracleCollapse
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Bands
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Elimination
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.GroupBounds
 
 /-!
 # An oracle with unambiguous NP and an infinite polynomial hierarchy

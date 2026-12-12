@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Matrix
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Tactic.Choose
 
 /-!
 # An OR of decision trees on a matrix with one exception per row

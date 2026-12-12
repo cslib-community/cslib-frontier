@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
-import Mathlib.Tactic.Choose
 
 /-!
 # Decision trees after thinning a set of variables

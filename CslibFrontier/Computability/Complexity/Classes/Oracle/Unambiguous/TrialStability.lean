@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.IndependentTrials
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.TermCertificates
-import Mathlib.Tactic.Choose
 
 /-!
 # Stability of the addresses of selected terms

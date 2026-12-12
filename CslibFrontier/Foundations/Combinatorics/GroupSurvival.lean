@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Combinatorics.IteratedThinning
+public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
+import CslibFrontier.Foundations.Combinatorics.IteratedThinning
 
 /-!
 # Group sizes after Bernoulli thinning

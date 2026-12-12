@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Parameters
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.GroupBounds
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Groups
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.MatrixReduction
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.RankCounts
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Window
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.LastBlock
 import CslibFrontier.Computability.Complexity.Classes.Alternation.Game
 

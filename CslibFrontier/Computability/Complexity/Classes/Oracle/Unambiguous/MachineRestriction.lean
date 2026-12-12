@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Expansion
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.HiddenRestriction
+public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.HiddenRestriction
 
 /-!
 # Restriction of ranked oracle computations

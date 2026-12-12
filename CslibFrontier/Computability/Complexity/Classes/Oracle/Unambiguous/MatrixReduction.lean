@@ -13,7 +13,6 @@ public import Mathlib.Logic.Function.Basic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.MatrixScale
 import CslibFrontier.Computability.DecisionTree.Composition
 import CslibFrontier.Foundations.Combinatorics.GroupSurvival
-import Mathlib.Tactic.Choose
 import Mathlib.Tactic.Positivity
 
 /-!

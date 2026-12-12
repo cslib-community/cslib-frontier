@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Observations
-import Mathlib.Tactic.Choose
+public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.TermCertificates
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Observations
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.TrialStability
 import Mathlib.Tactic.Linarith
 
 /-!

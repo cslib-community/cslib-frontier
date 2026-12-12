@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
-public import Mathlib.Data.Fintype.BigOperators
+public import Mathlib.Data.Fintype.Card
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.BigOperators.Ring.Finset
 

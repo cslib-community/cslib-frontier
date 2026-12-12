@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.TargetStep
 import CslibFrontier.Computability.Complexity.Classes.Alternation.Game
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.GroupBounds
 
 /-!
 # Alternating trees cannot compute the masked target

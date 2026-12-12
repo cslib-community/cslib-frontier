@@ -14,8 +14,6 @@ public import Mathlib.Data.Fintype.Sum
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.RestrictionScale
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Foundations.Data.BitString.ShortWords
-import Mathlib.Data.List.Basic
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Positivity
 
 /-!
