@@ -33,6 +33,8 @@ and then the outer variable.
 ## Main results
 
 * `MvPolynomial.eval_lastVariableEquiv` identifies evaluation with substitution.
+* `MvPolynomial.map_lastVariableEquiv` commutes coefficient-ring base change with isolating the last
+  variable.
 * `MvPolynomial.natDegree_lastVariableEquiv` computes the resulting univariate degree.
 * `MvPolynomial.degreeOf_castSucc_le_iff` characterizes bounds on the prefix variables.
 * `MvPolynomial.lastVariableEquiv_rename_castSucc`, `MvPolynomial.coeff_bivarLastCoeff`, and
@@ -113,6 +115,17 @@ theorem eval_lastVariableEquiv (g : MvPolynomial (Fin m) R)
   have h : (Polynomial.evalRingHom g).comp (lastVariableEquiv R m).toRingHom =
       (aeval (Fin.lastCases g X : Fin (m + 1) → MvPolynomial (Fin m) R)).toRingHom :=
     ringHom_ext (fun a => by simp) fun i => by
+      refine Fin.lastCases ?_ (fun k => ?_) i <;> simp
+  exact RingHom.congr_fun h p
+
+/-- Coefficient-ring base change commutes with isolating the last variable. -/
+theorem map_lastVariableEquiv {S : Type*} [CommSemiring S] (φ : R →+* S)
+    (p : MvPolynomial (Fin (m + 1)) R) :
+    (lastVariableEquiv R m p).map (MvPolynomial.map φ) =
+      lastVariableEquiv S m (MvPolynomial.map φ p) := by
+  have h : (Polynomial.mapRingHom (MvPolynomial.map φ)).comp (lastVariableEquiv R m).toRingHom =
+      (lastVariableEquiv S m).toRingHom.comp (MvPolynomial.map φ) :=
+    ringHom_ext (fun r => by simp) fun i => by
       refine Fin.lastCases ?_ (fun k => ?_) i <;> simp
   exact RingHom.congr_fun h p
 

@@ -51,6 +51,7 @@ import CslibFrontierResults.Entries.GraphicalMarkovCE
 import CslibFrontierResults.Entries.KnapsackSOS
 import CslibFrontierResults.Entries.CuttingPlanesInterpolation
 import CslibFrontierResults.Entries.KellyMechanism
+import CslibFrontierResults.Entries.StabilizerProjective3Design
 import CslibFrontierResults.Entries.NOFMatrixMultiplication
 import CslibFrontierResults.Entries.ODonnellMajorityStability
 import CslibFrontierResults.Entries.IteratedArithmetic
@@ -330,6 +331,7 @@ import CslibFrontierResults.Entries.ODonnellStabilityDerivative
 import CslibFrontierResults.Entries.CAT0Quadrilateral
 import CslibFrontierResults.Entries.LinearNondeterministicTime
 import CslibFrontierResults.Entries.MatrixMultiplicationOverFields
+import CslibFrontierResults.Entries.ArrowDebreuExistence
 import CslibFrontierResults.Entries.RandomOracleSeparations
 import CslibFrontierResults.Entries.OracleBQP
 import CslibFrontierResults.Entries.CostScalingMinCostFlow
@@ -473,6 +475,7 @@ import CslibFrontierResults.Entries.PrefixFreePRF
 import CslibFrontierResults.Entries.BulletproofRange
 import CslibFrontierResults.Entries.SergeevPrefixDepth
 import CslibFrontierResults.Entries.BPPDerandomizationTradeoffs
+import CslibFrontierResults.Entries.ClassicalShadows
 import CslibFrontierResults.Entries.NOFDisjointness
 import CslibFrontierResults.Entries.BalancedFlow
 import CslibFrontierResults.Entries.PRFPrecomposition

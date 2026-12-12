@@ -2221,7 +2221,7 @@ theorem ComputableInTimeAndSpace.exists_space_of_evaluator
         rw [hpick u] at h1
         exact (h1 hNV hmax).trans (Nat.mul_le_mul_left C_drv
           (Nat.le_mul_of_pos_left _ (Nat.succ_pos C_log))))
-  choose time_u hhalt_u hpre_u hout_u hsize_u using hrun_u
+  choose time_u hhalt_u _ hout_u hsize_u using hrun_u
   have hlog_u (u : Input) : Nat.log2 (inputEnc u).length + 1 ≤ S_target u := by
     have hle : u.val.length ≤ 32 * max (encIn (pickA u)).length (t (pickA u)) + 32 := by
       rw [hpick u]
@@ -2234,7 +2234,7 @@ theorem ComputableInTimeAndSpace.exists_space_of_evaluator
       (streamDriver_query_inSpace E (k + 1) P) (streamDriver_next_inSpace E (k + 1) P)
       (streamDriver_emit_inSpace E (k + 1) P) (streamDriver_halted_inSpace E (k + 1) P)
       (streamDriver_finish_inSpace E (k + 1) P)
-      time_u hhalt_u hpre_u hout_u S_target hlog_u ⟨64 * C_drv + 256, hsize_u⟩
+      time_u hhalt_u hout_u S_target hlog_u ⟨64 * C_drv + 256, hsize_u⟩
   refine ⟨simC * (C_log + 1), fun a => simTime ⟨encIn a, ⟨a, rfl⟩⟩,
     k_sim, Q_sim, hfin_sim, simTM, fun a => ?_⟩
   let u_a : Input := ⟨encIn a, ⟨a, rfl⟩⟩

@@ -105,159 +105,12 @@ private theorem fotBool_onBackdoor_eq (q : OTBackdoor) (s : OTState Bool) :
     split_ifs <;> rfl
 
 /-- Eager deterministic dynamic-session router for `fot Bool` (`State := ℕ → OTState Bool`). -/
-@[expose] def eagerDynRouter (C : Finset (Fin 2)) :
-    Machine OracleSpec.empty
-      (SSP.dynSessionSpec ℕ (protocolSpec 2 (OTInput Bool) (OTOutput Bool)
-        (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-        (RoutedNetR (OTOutput Bool) OTBackdoorReply))) where
-  State := ℕ → OTState Bool
-  init := pure fun _ => {}
-  handle
-    | (sid, .inl (i, x)) => fun sub =>
-      if i ∈ C then pure (none, sub)
-      else
-        let p := fotBoolInput i x (sub sid)
-        pure (p.1, Function.update sub sid p.2)
-    | (sid, .inr q) => fun sub =>
-      let p := routedPure C fotBoolInput fotBoolBackdoor q (sub sid)
-      pure (p.1, Function.update sub sid p.2)
+abbrev eagerDynRouter (C : Finset (Fin 2)) :=
+  eagerDynSessionRouter (SID := ℕ) C ({} : OTState Bool) fotBoolInput fotBoolBackdoor
 
 /-- Eager-subroutine real machine equivalent to `corruptRouter C (stringOTProtocol len κ C)`. -/
 abbrev stringOTRealEager (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :=
   corruptRouter C ((dynHybridWrap (stringOTHybrid len κ C)).comp (eagerDynRouter C))
-
-private theorem corruptRouter_fotBool_handle_eq (C : Finset (Fin 2)) (κ : ℕ)
-    (q : Fin 2 × OTInput Bool ⊕ RoutedNetQ 2 (OTInput Bool) OTBackdoor) (st : OTState Bool) :
-    ((corruptRouter C ((fot Bool).toProtocol κ C)).handle q).run st =
-      match q with
-      | .inl (i, x) => pure (if i ∈ C then (none, st) else fotBoolInput i x st)
-      | .inr rq => pure (routedPure C fotBoolInput fotBoolBackdoor rq st) := by
-  rcases q with ⟨i, x⟩ | rq
-  · exact IdealFunctionality.corruptRouter_handle_inl_run_pure (fot Bool) κ C
-      fotBool_onInput_eq i x st
-  · erw [IdealFunctionality.routedStep_eq_corruptRouter (fot Bool) κ C rq st,
-      IdealFunctionality.routedStep_run_pure (fot Bool) C fotBool_onInput_eq fotBool_onBackdoor_eq,
-      ProbOracleComp.sample_pure]
-    rfl
-
-private theorem dynSessionRouter_handle_eq (C : Finset (Fin 2)) (κ : ℕ)
-    (sid : ℕ) (q : Fin 2 × OTInput Bool ⊕ RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-    (f : ℕ → Option (OTState Bool)) :
-    ((dynSessionRouter C ((fot Bool).toProtocol κ C)).handle (sid, q)).run f =
-      match q with
-      | .inl (i, x) =>
-        let p := if i ∈ C then (none, (f sid).getD {}) else fotBoolInput i x ((f sid).getD {})
-        pure (p.1, Function.update f sid (some p.2))
-      | .inr rq =>
-        let p := routedPure C fotBoolInput fotBoolBackdoor rq ((f sid).getD {})
-        pure (p.1, Function.update f sid (some p.2)) := by
-  have hstep (st : OTState Bool) :
-      (((corruptRouter C ((fot Bool).toProtocol κ C)).handle q).run st >>= fun p =>
-          pure (p.1, Function.update f sid (some p.2))) =
-        match q with
-        | .inl (i, x) =>
-          let p := if i ∈ C then (none, st) else fotBoolInput i x st
-          pure (p.1, Function.update f sid (some p.2))
-        | .inr rq =>
-          let p := routedPure C fotBoolInput fotBoolBackdoor rq st
-          pure (p.1, Function.update f sid (some p.2)) := by
-    rw [corruptRouter_fotBool_handle_eq]
-    cases q <;> rfl
-  dsimp only [dynSessionRouter, SSP.parFinLazy, StateT.run]
-  cases hf : f sid with
-  | none =>
-    dsimp only
-    erw [ProbOracleComp.sample_pure, pure_bind]
-    exact hstep {}
-  | some st =>
-    dsimp only
-    erw [pure_bind]
-    exact hstep st
-
-private theorem runFrom_dynSessionRouter_proj (C : Finset (Fin 2)) (κ : ℕ) {α β : Type}
-    (prog : ProbOracleComp (SSP.dynSessionSpec ℕ (protocolSpec 2 (OTInput Bool) (OTOutput Bool)
-      (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-      (RoutedNetR (OTOutput Bool) OTBackdoorReply))) α)
-    (f : ℕ → Option (OTState Bool)) (g : ℕ → OTState Bool)
-    (hfg : ∀ sid, (f sid).getD {} = g sid)
-    (k₁ : α × (ℕ → Option (OTState Bool)) → ProbOracleComp OracleSpec.empty β)
-    (k₂ : α × (ℕ → OTState Bool) → ProbOracleComp OracleSpec.empty β)
-    (hk : ∀ a f' g', (∀ sid, (f' sid).getD {} = g' sid) → k₁ (a, f') = k₂ (a, g')) :
-    ((dynSessionRouter C ((fot Bool).toProtocol κ C)).runFrom prog f >>= k₁) =
-      ((eagerDynRouter C).runFrom prog g >>= k₂) := by
-  refine Machine.runFrom_intertwine (dynSessionRouter C ((fot Bool).toProtocol κ C))
-    (eagerDynRouter C) (fun _ => True) (fun f' g' => ∀ sid, (f' sid).getD {} = g' sid)
-    prog (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) prog)
-    f g hfg k₁ k₂ hk fun ⟨sid, q⟩ (f' : ℕ → Option (OTState Bool))
-      (g' : ℕ → OTState Bool) _ _ _ (hR : ∀ j, (f' j).getD {} = g' j) hcont => ?_
-  have hupd (v : OTState Bool) (j : ℕ) :
-      (Function.update f' sid (some v) j).getD {} = Function.update g' sid v j := by
-    by_cases hj : j = sid
-    · update_simp
-    · update_simp using hR j
-  erw [dynSessionRouter_handle_eq C κ sid q f']
-  dsimp only [eagerDynRouter]
-  rcases q with ⟨i, x⟩ | rq
-  · by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]
-      erw [pure_bind, pure_bind, hR sid]
-      exact hcont none _ g' fun j =>
-        (hupd (g' sid) j).trans (congrFun (Function.update_eq_self sid g') j)
-    · simp only [hi, ↓reduceIte]
-      erw [pure_bind, pure_bind, hR sid]
-      exact hcont _ _ _ (hupd _)
-  · erw [pure_bind, pure_bind, hR sid]
-    exact hcont _ _ _ (hupd _)
-
-private theorem step_corruptRouter_stringOTProtocol_proj (len : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin 2)) {β : Type}
-    (q : Fin 2 × OTInput (List Bool) ⊕ RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-    (s₁ : StringOTState × (ℕ → Option (OTState Bool)))
-    (s₂ : StringOTState × (ℕ → OTState Bool))
-    (hR : s₁.1 = s₂.1 ∧ ∀ sid, (s₁.2 sid).getD {} = s₂.2 sid)
-    (k₁ : execSpec 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-      (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR) q ×
-      (StringOTState × (ℕ → Option (OTState Bool))) → ProbOracleComp OracleSpec.empty β)
-    (k₂ : execSpec 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-      (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR) q ×
-      (StringOTState × (ℕ → OTState Bool)) → ProbOracleComp OracleSpec.empty β)
-    (hk : ∀ r s₁' s₂', (s₁'.1 = s₂'.1 ∧ ∀ sid, (s₁'.2 sid).getD {} = s₂'.2 sid) →
-      k₁ (r, s₁') = k₂ (r, s₂')) :
-    (((corruptRouter C (stringOTProtocol len κ C)).handle q).run s₁ >>= k₁) =
-      (((stringOTRealEager len κ C).handle q).run s₂ >>= k₂) := by
-  rcases s₁ with ⟨sH, f⟩
-  rcases s₂ with ⟨_, g⟩
-  obtain ⟨rfl, hfg⟩ := hR
-  have hcomp (q0 : Fin 2 × OTInput (List Bool) ⊕ StringOTCompNetQ)
-      (m₁ : _ → ProbOracleComp OracleSpec.empty β) (m₂ : _ → ProbOracleComp OracleSpec.empty β)
-      (hm : ∀ r s₁' s₂', (s₁'.1 = s₂'.1 ∧ ∀ sid, (s₁'.2 sid).getD {} = s₂'.2 sid) →
-        m₁ (r, s₁') = m₂ (r, s₂')) :
-      (((stringOTProtocol len κ C).handle q0).run (sH, f) >>= m₁) =
-        ((((dynHybridWrap (stringOTHybrid len κ C)).comp (eagerDynRouter C)).handle q0).run
-          (sH, g) >>= m₂) := by
-    dsimp only [stringOTProtocol, composeDyn, Machine.comp, StateT.run]
-    erw [map_eq_bind_pure_comp, map_eq_bind_pure_comp, bind_assoc, bind_assoc]
-    exact runFrom_dynSessionRouter_proj C κ _ f g hfg _ _ fun ⟨r, sH'⟩ f' g' hfg' =>
-      hm r (sH', f') (sH', g') ⟨rfl, hfg'⟩
-  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | nq)
-  · by_cases hi : i ∈ C
-    · erw [corruptRouter_handle_inl_of_mem _ _ hi, corruptRouter_handle_inl_of_mem _ _ hi]
-      exact hk none (sH, f) (sH, g) ⟨rfl, hfg⟩
-    · erw [corruptRouter_handle_inl_of_notMem _ _ hi, corruptRouter_handle_inl_of_notMem _ _ hi]
-      exact hcomp (.inl (i, x)) k₁ k₂ hk
-  · by_cases hi : i ∈ C
-    · erw [corruptRouter_handle_inr_inl_of_mem _ _ hi, corruptRouter_handle_inr_inl_of_mem _ _ hi,
-        StateT.run_map, StateT.run_map, map_eq_bind_pure_comp, map_eq_bind_pure_comp,
-        bind_assoc, bind_assoc]
-      exact hcomp (.inl (i, x)) _ _ fun r s₁' s₂' hr => hk (.inl r) s₁' s₂' hr
-    · erw [corruptRouter_handle_inr_inl_of_notMem _ _ hi,
-        corruptRouter_handle_inr_inl_of_notMem _ _ hi]
-      exact hk (.inl none) (sH, f) (sH, g) ⟨rfl, hfg⟩
-  · erw [corruptRouter_handle_inr_inr, corruptRouter_handle_inr_inr, StateT.run_map, StateT.run_map,
-      map_eq_bind_pure_comp, map_eq_bind_pure_comp, bind_assoc, bind_assoc]
-    exact hcomp (.inr nq) _ _ fun r s₁' s₂' hr => hk (.inr r) s₁' s₂' hr
 
 private theorem eval_run_corruptRouter_stringOTProtocol_eq_eager (len : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2))
@@ -265,29 +118,9 @@ private theorem eval_run_corruptRouter_stringOTProtocol_eq_eager (len : ℕ → 
       (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
       (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)) Bool) :
     ((corruptRouter C (stringOTProtocol len κ C)).run prog).eval =
-      ((stringOTRealEager len κ C).run prog).eval := by
-  have hinit1 : (corruptRouter C (stringOTProtocol len κ C)).init =
-      (pure ({}, fun _ => none) : ProbComp (StringOTState × (ℕ → Option (OTState Bool)))) := by
-    simp [corruptRouter, stringOTProtocol, composeDyn, Machine.comp, dynHybridWrap, hybridWrapWith,
-      stringOTHybrid, dynSessionRouter, SSP.parFinLazy]
-    rfl
-  have hinit2 : (stringOTRealEager len κ C).init =
-      (pure ({}, fun _ => {}) : ProbComp (StringOTState × (ℕ → OTState Bool))) := by
-    simp [stringOTRealEager, corruptRouter, Machine.comp, dynHybridWrap, hybridWrapWith,
-      stringOTHybrid, eagerDynRouter]
-  refine congrArg (ProbComp.eval ∘ Machine.closeProgram) ?_
-  dsimp only [Machine.link]
-  rw [hinit1, hinit2]
-  erw [ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, pure_bind, pure_bind,
-    map_eq_bind_pure_comp, map_eq_bind_pure_comp]
-  exact Machine.runFrom_intertwine (corruptRouter C (stringOTProtocol len κ C))
-    (stringOTRealEager len κ C) (fun _ => True)
-    (fun s₁ s₂ => s₁.1 = s₂.1 ∧ ∀ sid, (s₁.2 sid).getD {} = s₂.2 sid)
-    prog (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) prog)
-    ({}, fun _ => none) ({}, fun _ => {}) ⟨rfl, fun _ => rfl⟩
-    (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl)
-    fun q s₁ s₂ k₁ k₂ _ hR hk =>
-      step_corruptRouter_stringOTProtocol_proj len κ C q s₁ s₂ hR k₁ k₂ hk
+      ((stringOTRealEager len κ C).run prog).eval :=
+  eval_run_corruptRouter_composeDyn_eq_eager (stringOTHybrid len) (fot Bool) κ C
+    rfl fotBool_onInput_eq fotBool_onBackdoor_eq prog
 
 /-- Pure effect of `sendBitOTLoop r0 r1 k` on eager `ℕ → OTState Bool`. -/
 @[expose] def sendSubState (r0 r1 : List Bool) (k : ℕ) (sub : ℕ → OTState Bool) :
@@ -317,59 +150,6 @@ private theorem eval_run_corruptRouter_stringOTProtocol_eq_eager (len : ℕ → 
     | .ready bits, some (.delivered bit) => .ready (bits ++ [bit])
     | _, _ => .pending
 
-theorem liftDynParty_pure {α : Type} (a : α) :
-    liftDynParty (NQ := RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-      (NR := RoutedNetR (OTOutput Bool) OTBackdoorReply)
-      (pure a : ProbOracleComp BitOTDynSpec α) = pure a := rfl
-
-private theorem liftDynParty_bind {α β : Type} (p : ProbOracleComp BitOTDynSpec α)
-    (k : α → ProbOracleComp BitOTDynSpec β) :
-    liftDynParty (NQ := RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-      (NR := RoutedNetR (OTOutput Bool) OTBackdoorReply) (p >>= k) =
-      liftDynParty p >>= fun a => liftDynParty (k a) :=
-  OracleComp.interpret_bind _ p k
-
-private theorem liftDynParty_query (c : DynSessionCall ℕ 2 (OTInput Bool)) :
-    liftDynParty (NQ := RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-      (NR := RoutedNetR (OTOutput Bool) OTBackdoorReply)
-      (ProbOracleComp.query (spec := BitOTDynSpec) c) =
-      ProbOracleComp.query (c.sid, Sum.inl (c.party, c.input)) := by
-  dsimp only [liftDynParty, ProbOracleComp.query]
-  erw [OracleComp.interpret_query]
-
-private theorem liftDynParty_sample {α : Type} (p : ProbComp α) :
-    liftDynParty (NQ := RoutedNetQ 2 (OTInput Bool) OTBackdoor)
-      (NR := RoutedNetR (OTOutput Bool) OTBackdoorReply)
-      (ProbOracleComp.sample (spec := BitOTDynSpec) p) = ProbOracleComp.sample p := by
-  induction p with
-  | pure a => rfl
-  | liftBind q cont ih =>
-    change OracleComp.interpret _ (PFunctor.FreeM.bind (OracleComp.query (Sum.inl q)) fun r =>
-        ProbOracleComp.sample (spec := BitOTDynSpec) (cont r)) =
-      PFunctor.FreeM.bind (OracleComp.query (Sum.inl q)) fun r =>
-        ProbOracleComp.sample (cont r)
-    rw [PFunctor.FreeM.bind_eq_bind, PFunctor.FreeM.bind_eq_bind]
-    erw [OracleComp.interpret_bind, OracleComp.interpret_query]
-    exact congrArg (OracleComp.query (Sum.inl q) >>= ·) (funext ih)
-
-private theorem runFrom_eagerDynRouter_query_inl (C : Finset (Fin 2)) (sid : ℕ) (i : Fin 2)
-    (x : OTInput Bool) (sub : ℕ → OTState Bool) :
-    (eagerDynRouter C).runFrom (ProbOracleComp.query (sid, Sum.inl (i, x))) sub =
-      if i ∈ C then pure (none, sub)
-      else
-        let p := fotBoolInput i x (sub sid)
-        pure (p.1, Function.update sub sid p.2) := by
-  erw [Machine.runFrom_query]
-  simp [eagerDynRouter, StateT.run]
-
-private theorem runFrom_eagerDynRouter_query_inr (C : Finset (Fin 2)) (sid : ℕ)
-    (sq : RoutedNetQ 2 (OTInput Bool) OTBackdoor) (sub : ℕ → OTState Bool) :
-    (eagerDynRouter C).runFrom (ProbOracleComp.query (sid, Sum.inr sq)) sub =
-      let p := routedPure C fotBoolInput fotBoolBackdoor sq (sub sid)
-      pure (p.1, Function.update sub sid p.2) := by
-  erw [Machine.runFrom_query]
-  simp [eagerDynRouter, StateT.run]
-
 private theorem runFrom_eagerDynRouter_sendBitOTLoop {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
     (r0 r1 : List Bool) :
     ∀ (k : ℕ) (sub : ℕ → OTState Bool),
@@ -392,7 +172,7 @@ private theorem runFrom_eagerDynRouter_sendBitOTLoop {C : Finset (Fin 2)} (h0 : 
     rw [liftDynParty_bind]
     erw [Machine.runFrom_bind]
     rw [liftDynParty_query]
-    erw [runFrom_eagerDynRouter_query_inl]
+    erw [runFrom_eagerDynSessionRouter_query_inl]
     simp only [h0, ↓reduceIte, fotBoolInput, liftDynParty_pure]
     erw [pure_bind, Machine.runFrom_pure]
     congr 2
@@ -430,7 +210,7 @@ private theorem runFrom_eagerDynRouter_chooseBitOTLoop {C : Finset (Fin 2)} (h1 
     rw [liftDynParty_bind]
     erw [Machine.runFrom_bind]
     rw [liftDynParty_query]
-    erw [runFrom_eagerDynRouter_query_inl]
+    erw [runFrom_eagerDynSessionRouter_query_inl]
     simp only [h1, ↓reduceIte, fotBoolInput, show (1 : Fin 2) ≠ 0 by decide, liftDynParty_pure]
     erw [pure_bind, Machine.runFrom_pure]
     congr 2
@@ -472,7 +252,7 @@ private theorem runFrom_eagerDynRouter_pollBitOTLoop {C : Finset (Fin 2)} (h1 : 
     rw [liftDynParty_bind]
     erw [Machine.runFrom_bind]
     rw [liftDynParty_query]
-    erw [runFrom_eagerDynRouter_query_inl]
+    erw [runFrom_eagerDynSessionRouter_query_inl]
     simp only [h1, ↓reduceIte, fotBoolInput, show (1 : Fin 2) ≠ 0 by decide,
       Function.update_eq_self, liftDynParty_pure, pollSubState]
     erw [pure_bind, Machine.runFrom_pure]
@@ -568,17 +348,6 @@ private theorem pollSubState_eq_pending {sub : ℕ → OTState Bool} {k : ℕ}
       | aborted => exact absurd hp hprev
       | pending => rfl
       | ready _ => rfl
-
-private theorem closeEval_runFrom_liftDynParty_sample_bind {α β : Type} (C : Finset (Fin 2))
-    (p : ProbComp α) (k : α → ProbOracleComp BitOTDynSpec β) (sub : ℕ → OTState Bool) :
-    Machine.closeEval
-        ((eagerDynRouter C).runFrom (liftDynParty (ProbOracleComp.sample p >>= k)) sub) =
-      p.eval.bind fun a =>
-        Machine.closeEval ((eagerDynRouter C).runFrom (liftDynParty (k a)) sub) := by
-  rw [liftDynParty_bind, liftDynParty_sample]
-  erw [Machine.runFrom_bind, Machine.closeEval_bind, Machine.runFrom_sample,
-    Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map]
-  rfl
 
 /-! ### Simulator state and straight-line handlers -/
 
@@ -1103,7 +872,7 @@ private theorem eval_init_stringOTRealEager (len : ℕ → ℕ) (κ : ℕ) (C : 
   have hinit : (stringOTRealEager len κ C).init =
       (pure ({}, fun _ => {}) : ProbComp (StringOTState × (ℕ → OTState Bool))) := by
     simp [stringOTRealEager, corruptRouter, Machine.comp, dynHybridWrap, hybridWrapWith,
-      stringOTHybrid, eagerDynRouter]
+      stringOTHybrid, eagerDynRouter, eagerDynSessionRouter]
   exact (congrArg ProbComp.eval hinit).trans (ProbComp.eval_pure _)
 
 theorem eval_init_stringOTIdeal (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
@@ -1213,8 +982,8 @@ theorem realStep_sub (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (sid : 
   erw [closeEval_corruptRouter_inr_inr, Machine.closeEval_comp_handle]
   change PMF.map _ (PMF.map _ (Machine.closeEval ((eagerDynRouter C).runFrom
     (ProbOracleComp.query (sid, Sum.inr sq) >>= fun r => pure (Sum.inr r, sH)) sub))) = _
-  erw [Machine.runFrom_bind, runFrom_eagerDynRouter_query_inr, pure_bind, Machine.runFrom_pure,
-    Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
+  erw [Machine.runFrom_bind, runFrom_eagerDynSessionRouter_query_inr, pure_bind,
+    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
   rfl
 
 theorem idealStep_inr (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
