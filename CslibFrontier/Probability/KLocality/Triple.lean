@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.KLocality.DirectProduct
 public import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Probability.KLocality.Energy
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
