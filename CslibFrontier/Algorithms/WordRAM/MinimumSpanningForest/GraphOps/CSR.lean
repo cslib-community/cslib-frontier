@@ -127,12 +127,12 @@ theorem HoldsUndirCSR.congr {n : ℕ} {offBase adjBase : ℕ} {es : List (Indexe
     exact h.adj_perm u
 
 /-- Preserves `HoldsUndirCSR offBase adjBase es` across a `Memory.Modifies (Set.Ico lo hi)`
-when both `offBase + n + 1 ≤ lo` and `adjBase + 4 * es.length ≤ lo` with `lo ≤ s.frontier`. -/
+when both `offBase + n + 1` and `adjBase + 4 * es.length` lie below `lo` and `s.frontier`. -/
 theorem HoldsUndirCSR.of_modifies_Ico {n offBase adjBase lo hi : ℕ} {es : List (IndexedEdge n)}
     {s s' : Memory.State} (h : HoldsUndirCSR offBase adjBase es s.mem)
     (hmod : Memory.Modifies (Set.Ico lo hi) s s')
     (hoff : offBase + n + 1 ≤ lo) (hadj : adjBase + 4 * es.length ≤ lo)
-    (hfr : lo ≤ s.frontier) :
+    (hoff_fr : offBase + n + 1 ≤ s.frontier) (hadj_fr : adjBase + 4 * es.length ≤ s.frontier) :
     HoldsUndirCSR offBase adjBase es s'.mem :=
   h.congr
     (fun _ _ ha => hmod.mem_eq_of_not_mem (by omega) (by simp only [Set.mem_Ico]; omega))

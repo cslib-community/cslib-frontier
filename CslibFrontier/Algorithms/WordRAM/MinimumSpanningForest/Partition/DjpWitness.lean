@@ -55,14 +55,24 @@ open Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
     (Function.update (Function.update mem (bufBase + 3 * n + size) v) (bufBase + n + v) cid)
     (bufBase + 2 * n + v) size
 
-/-- `write3Mem` preserves `Memory.WellFormed` when `v`, `cid`, and `size` fit in `w` bits. -/
-theorem write3Mem_wf {w bufBase n size cid v : ℕ} {s : Memory.State}
+private theorem write3Mem_wf {w bufBase n size cid v : ℕ} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (hv : Fits w v) (hcid : Fits w cid) (hsz : Fits w size) :
     Memory.WellFormed w ⟨write3Mem bufBase n size cid v s.mem, s.frontier⟩ := by
   refine ⟨hwf.frontier_fits, fun a => ?_⟩
-  dsimp only [write3Mem]
-  simp only [Function.update_apply]
-  split_ifs <;> first | exact hsz | exact hcid | exact hv | exact hwf.mem_fits a
+  by_cases h1 : a = bufBase + 2 * n + v
+  · subst h1
+    update_simp [write3Mem]
+    exact hsz
+  · by_cases h2 : a = bufBase + n + v
+    · subst h2
+      update_simp [write3Mem]
+      exact hcid
+    · by_cases h3 : a = bufBase + 3 * n + size
+      · subst h3
+        update_simp [write3Mem]
+        exact hv
+      · update_simp [write3Mem]
+        exact hwf.mem_fits a
 
 /-- `write3Mem` leaves every address other than the three written slots unchanged. -/
 theorem write3Mem_agree_outside {bufBase n size cid v x : ℕ} {mem : ℕ → ℕ}
@@ -70,8 +80,7 @@ theorem write3Mem_agree_outside {bufBase n size cid v x : ℕ} {mem : ℕ → �
     (hx3 : x ≠ bufBase + 2 * n + v) : write3Mem bufBase n size cid v mem x = mem x := by
   update_simp [write3Mem]
 
-/-- Every cell modified by `write3Mem` lies in `[bufBase + n, bufBase + 4 * n)`. -/
-theorem write3Mem_in_range {bufBase n size cid v x : ℕ} {mem : ℕ → ℕ}
+private theorem write3Mem_in_range {bufBase n size cid v x : ℕ} {mem : ℕ → ℕ}
     (hv_lt : v < n) (hsz_lt : size < n) (hmod : write3Mem bufBase n size cid v mem x ≠ mem x) :
     bufBase + n ≤ x ∧ x < bufBase + 4 * n :=
   by_contra fun _ => hmod (write3Mem_agree_outside (by omega) (by omega) (by omega))

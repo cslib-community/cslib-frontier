@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Layout
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.BoruvkaStages
-public import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
+public import CslibFrontier.Computability.WordRAM.Realization.While
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction.Robust
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Decomp
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Components
@@ -676,8 +676,7 @@ theorem pr02LoopBodyProg_spec {w n_orig n₀ r0 tableFrontier nCur : ℕ}
       hm'_le_m, heb'_fr, hwf₁, hmod_tf_s1, hcost, acc1, es', hes'_len, hholds_es', hsimp_es',
       hacc1_len, hacc1_mem, hinv1⟩
 
-/-- Outer Borůvka–partition loop invariant for the `boundedWhile` stage over `pr02LoopBodyProg`. -/
-abbrev PR02OuterLoopInv (w nOrig n₀ m₀ r0 selBuf fBudget : ℕ)
+private abbrev PR02OuterLoopInv (w nOrig n₀ m₀ r0 selBuf fBudget : ℕ)
     (es : List (WeightedEdge nOrig ℕ)) (s₂ : Memory.State)
     (st : PR02LoopState) (t : Memory.State) : Prop :=
   let fPot := if st.cont = 1 then
@@ -721,8 +720,18 @@ theorem pr02OuterLoop_spec {w nOrig n₀ r0 tableBase edgeBase₀ fBudget : ℕ}
     Memory.FramedTriple w s₂ (boundedWhile guard pr02LoopBodyProg env (es.length + 1) st₀)
       (20000 * es₀.length + 5000 * n₀ + 30 * optDepthMN es₀.length n₀ + 110) Set.univ
       fun stFin s₃ =>
-        stFin.cont = 0 ∧
-        PR02OuterLoopInv w nOrig n₀ es₀.length r0 s₁.frontier fBudget es s₂ stFin s₃ := by
+        (stFin.numEdges = 0 ∨ stFin.numVerts ≤ 64 ∨ stFin.numVerts * r0 ≤ 2 * stFin.numEdges) ∧
+        stFin.numVerts ≤ n₀ ∧ stFin.numEdges ≤ es₀.length ∧
+        stFin.edgeBase + 4 * stFin.numEdges ≤ s₃.frontier ∧
+        Memory.WellFormed w s₃ ∧
+        Memory.Modifies (Set.Ico s₁.frontier (s₁.frontier + es.length)) s₂ s₃ ∧
+        s₃.frontier ≤ fBudget ∧
+        ∃ (accIds : List (Fin es.length)) (esCur : List (IndexedEdge stFin.numVerts)),
+          esCur.length = stFin.numEdges ∧
+          HoldsIndexedEdges stFin.edgeBase esCur s₃.mem ∧
+          accIds.length = stFin.selLen ∧
+          (∀ j (hj : j < accIds.length), s₃.mem (s₁.frontier + j) = accIds[j].val) ∧
+          MSFLiftInv es accIds esCur := by
   let env : PR02LoopEnv := ⟨r0, tableBase, s₁.frontier⟩
   let s₂ : Memory.State := ⟨s₁.mem, s₁.frontier + es.length⟩
   let st₀ : PR02LoopState := ⟨1, n₀, es₀.length, edgeBase₀, 0⟩
@@ -792,9 +801,11 @@ theorem pr02OuterLoop_spec {w nOrig n₀ r0 tableBase edgeBase₀ fBudget : ℕ}
       (boundedWhile guard pr02LoopBodyProg env (es.length + 1) st₀)).cont = 0 :=
     Nat.eq_zero_of_not_pos hstop
   simp only [pot, st₀, hst0, Nat.zero_ne_one, ↓reduceIte, zero_mul, add_zero] at hcost_loop
+  obtain ⟨-, hexit, hn, hm, heb, hwf, hmod, hfb, accIds, esCur, hl, hh, -, ha, hma, hi⟩ := hinv_fin
+  simp only [hst0, Nat.zero_ne_one, ↓reduceIte, add_zero] at hfb
   exact ⟨hsafe_loop, framedTriple_iff_realization.mpr
     ⟨hv_loop, hcost_loop,
       ⟨Memory.frontier_le_clientState (w := 0) s₂ _, fun _ _ h => (h trivial).elim⟩,
-      hst0, hinv_fin⟩⟩
+      hexit hst0, hn, hm, heb, hwf, hmod, hfb, accIds, esCur, hl, hh, ha, hma, hi⟩⟩
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

@@ -159,104 +159,6 @@ private theorem nodup_map_id_of_nodup {n : ℕ} {es : List (IndexedEdge n)}
     (by simp [x.isLt]) (by simp [y.isLt]) ?_)
   simpa only [List.getElem_map] using heq
 
-/-- Deduplicating an indexed raw edge list yields no edges if and only if every raw edge is a
-self-loop. -/
-theorem dedupSimpleEdges_empty_iff_all_self {n : ℕ} {es : List (WeightedEdge n ℕ)}
-    {esOut : List (IndexedEdge n)}
-    (hsub : esOut.Subperm (es.mapIdx fun i e => ⟨e.u, e.v, e.weight, i⟩))
-    (hsimp : IsSimple (edgeEnds (esOut.map IndexedEdge.toWeighted)))
-    (hrep : ∀ e ∈ (es.mapIdx fun i e => (⟨e.u, e.v, e.weight, i⟩ : IndexedEdge n)),
-      e.u ≠ e.v → ∃ e' ∈ esOut, s(e'.u, e'.v) = s(e.u, e.v) ∧ e'.weight ≤ e.weight) :
-    esOut.length = 0 ↔ ∀ e ∈ es, e.u = e.v := by
-  constructor
-  · intro h0 e he
-    have hnil : esOut = [] := List.eq_nil_of_length_eq_zero h0
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he
-    have he1 : (⟨es[i].u, es[i].v, es[i].weight, i⟩ : IndexedEdge n) ∈
-        es.mapIdx fun j x => ⟨x.u, x.v, x.weight, j⟩ := List.mem_mapIdx.mpr ⟨i, hi, rfl⟩
-    by_contra hne
-    obtain ⟨e', he', _⟩ := hrep _ he1 hne
-    rw [hnil] at he'
-    simp at he'
-  · intro hall
-    cases h_out : esOut with
-    | nil => rfl
-    | cons eOut rest =>
-      exfalso
-      have hmem1 := hsub.subset (by rw [h_out]; exact List.mem_cons_self)
-      obtain ⟨i, hi, heq⟩ := List.mem_mapIdx.mp hmem1
-      have hdiag : ¬ (edgeEnds (esOut.map IndexedEdge.toWeighted)
-          ⟨0, by rw [h_out]; simp⟩).IsDiag :=
-        ((isSimple_iff _).mp hsimp).1 ⟨0, by rw [h_out]; simp⟩
-      have heq_uv : eOut.u = eOut.v := by
-        have h := hall es[i] (List.getElem_mem hi)
-        rw [← heq]
-        exact h
-      have hmk : edgeEnds (esOut.map IndexedEdge.toWeighted) ⟨0, by rw [h_out]; simp⟩ =
-          s(eOut.u, eOut.u) := by
-        simp [h_out, edgeEnds, IndexedEdge.toWeighted, heq_uv]
-      rw [hmk] at hdiag
-      exact hdiag (by simp)
-
-/-- Initial indexing (`mapIdx`), simple-edge deduplication, and injective vertex compaction
-establish the base `MSFLiftInv es [] es₀` invariant. -/
-theorem msfLiftInv_of_init_dedup_compact {n n₀ : ℕ} {es : List (WeightedEdge n ℕ)}
-    {esOut : List (IndexedEdge n)} {es₀ : List (IndexedEdge n₀)} {lift : Fin n₀ → Fin n}
-    (hsub : esOut.Subperm (es.mapIdx fun i e => ⟨e.u, e.v, e.weight, i⟩))
-    (hdedup_eq : esOut.map IndexedEdge.toWeighted =
-      dedupSimpleEdges ((es.mapIdx fun i e => (⟨e.u, e.v, e.weight, i⟩ : IndexedEdge n)).map
-        IndexedEdge.toWeighted))
-    (hlift_inj : Function.Injective lift)
-    (hlift_eq : es₀.map (fun e => (⟨lift e.u, lift e.v, e.weight, e.id⟩ : IndexedEdge n)) =
-      esOut) :
-    MSFLiftInv es [] es₀ := by
-  let es1 : List (IndexedEdge n) := es.mapIdx fun i e => ⟨e.u, e.v, e.weight, i⟩
-  have hsp_range : (es₀.map IndexedEdge.id).Subperm (List.range es.length) := by
-    have hid_map : es₀.map IndexedEdge.id = esOut.map IndexedEdge.id := by
-      rw [← hlift_eq, List.map_map]; rfl
-    rw [hid_map, ← mapIdx_id_eq_range es]
-    obtain ⟨l, hp, hs⟩ := List.subperm_iff.mp hsub
-    exact List.subperm_iff.mpr ⟨l.map IndexedEdge.id, hp.map _, hs.map _⟩
-  have hnodup₀ : (es₀.map IndexedEdge.id).Nodup := by
-    obtain ⟨l, hp, hs⟩ := List.subperm_iff.mp hsp_range
-    exact (hp.nodup_iff.mpr List.nodup_range).sublist hs
-  have hlt₀ : ∀ e ∈ es₀, e.id < es.length := fun e he =>
-    List.mem_range.mp (hsp_range.subset (List.mem_map.mpr ⟨e, he, rfl⟩))
-  refine ⟨List.nodup_nil, hnodup₀, hlt₀, fun _ h => by simp at h, fun L hL hmsf => ?_⟩
-  have hL_lt : ∀ e ∈ L, e.id < es.length := fun e he => hlt₀ e (hL.subset he)
-  let remIds : List (Fin es.length) := L.pmap (fun e he => ⟨e.id, hL_lt e he⟩) (fun _ he => he)
-  have hrem_val : remIds.map Fin.val = L.map IndexedEdge.id := by
-    apply List.ext_getElem <;> simp [remIds]
-  let L_out : List (IndexedEdge n) := L.map fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩
-  have hL_out_sub1 : L_out.Subperm esOut := by
-    rw [← hlift_eq]
-    obtain ⟨l, hp, hs⟩ := List.subperm_iff.mp hL
-    exact List.subperm_iff.mpr ⟨l.map _, hp.map _, hs.map _⟩
-  have hL_out_sub : L_out.Subperm es1 := hL_out_sub1.trans hsub
-  have hmsf_out1 : IsMinSpanningForest (esOut.map IndexedEdge.toWeighted)
-      (L_out.map IndexedEdge.toWeighted) := by
-    have hm1 : L_out.map IndexedEdge.toWeighted =
-        contractEdgeList lift (L.map IndexedEdge.toWeighted) := by
-      simp [L_out, contractEdgeList, List.map_map, Function.comp, contractEdge,
-        IndexedEdge.toWeighted]
-    rw [hm1]
-    exact compactVertices_isMinSpanningForest hlift_inj hlift_eq hmsf
-  have hmsf_es1 : IsMinSpanningForest (es1.map IndexedEdge.toWeighted)
-      (L_out.map IndexedEdge.toWeighted) :=
-    isMinSpanningForest_of_dedupSimpleEdges _ _ (hdedup_eq ▸ hmsf_out1)
-  rw [mapIdx_toWeighted es] at hmsf_es1
-  have hL_out_eq : L_out.map IndexedEdge.toWeighted = remIds.map fun i => es[i.val] := by
-    apply List.ext_getElem
-    · simp [L_out, remIds]
-    · intro i hi1 hi2
-      have hi_out : i < L_out.length := by simpa using hi1
-      have hmem_out : L_out[i] ∈ es1 := hL_out_sub.subset (List.getElem_mem hi_out)
-      obtain ⟨_, heq_w⟩ := mem_mapIdx_eq hmem_out
-      simp only [List.getElem_map, List.getElem_pmap, L_out, remIds] at heq_w ⊢
-      exact heq_w
-  rw [hL_out_eq] at hmsf_es1
-  exact ⟨remIds, hrem_val, by simpa using hmsf_es1⟩
-
 /-! ## Section 2: Initial Indexing, Deduplication, and Compaction (`initPreprocessProg`) -/
 
 /-- Input arguments for `initPreprocessProg`: vertex count, raw edge count, and stride-3 raw
@@ -411,11 +313,56 @@ theorem initPreprocessProg_spec {w n inBase : ℕ} {es : List (WeightedEdge n �
   framed_triple
   rw [← hesOut1_len]
   have hs1_le_s2 : s₁.frontier ≤ s₂.frontier := hmod₂.1
+  have hsp_range : (es₀.map IndexedEdge.id).Subperm (List.range es.length) := by
+    have hid_map : es₀.map IndexedEdge.id = esOut1.map IndexedEdge.id := by
+      rw [← hlift_eq, List.map_map]; rfl
+    rw [hid_map, ← mapIdx_id_eq_range es]
+    obtain ⟨l, hp, hs⟩ := List.subperm_iff.mp hesOut1_sub
+    exact List.subperm_iff.mpr ⟨l.map IndexedEdge.id, hp.map _, hs.map _⟩
+  have hnodup₀ : (es₀.map IndexedEdge.id).Nodup :=
+    let ⟨l, hp, hs⟩ := List.subperm_iff.mp hsp_range
+    (hp.nodup_iff.mpr List.nodup_range).sublist hs
+  have hlt₀ : ∀ e ∈ es₀, e.id < es.length := fun e he =>
+    List.mem_range.mp (hsp_range.subset (List.mem_map.mpr ⟨e, he, rfl⟩))
   refine ⟨by rw [← hes₀_len]; exact card_le_two_mul_of_noIsolated hnoiso,
     hcp_n, hm1_le, by dsimp only; omega, by dsimp only; omega, by omega, hwf3, es₀, hes₀_len,
-    hholds3, compactVertices_isSimple hlift_eq hsimp2,
-    dedupSimpleEdges_empty_iff_all_self hesOut1_sub hsimp2 hdedup_rep,
-    msfLiftInv_of_init_dedup_compact hesOut1_sub hdedup_eq hlift_inj hlift_eq⟩
+    hholds3, compactVertices_isSimple hlift_eq hsimp2, ⟨fun h0 e he => by
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he
+      by_contra hne
+      obtain ⟨e', he', _⟩ := hdedup_rep _ (List.mem_mapIdx.mpr ⟨i, hi, rfl⟩) hne
+      simp [List.eq_nil_of_length_eq_zero h0] at he',
+    fun hall => by
+      cases h_out : esOut1 with
+      | nil => rfl
+      | cons eOut rest =>
+        obtain ⟨i, hi, heq⟩ := List.mem_mapIdx.mp
+          (hesOut1_sub.subset (h_out ▸ List.mem_cons_self))
+        have hdiag := ((isSimple_iff _).mp hsimp2).1 ⟨0, by simp [h_out]⟩
+        have heq_uv : eOut.u = eOut.v := by
+          have h := hall es[i] (List.getElem_mem hi); rw [← heq]; exact h
+        exact absurd (by simp [h_out, edgeEnds, IndexedEdge.toWeighted, heq_uv]) hdiag⟩,
+    ⟨List.nodup_nil, hnodup₀, hlt₀, fun _ h => by simp at h, fun L hL hmsf => ?_⟩⟩
+  have hL_lt : ∀ e ∈ L, e.id < es.length := fun e he => hlt₀ e (hL.subset he)
+  let remIds : List (Fin es.length) := L.pmap (fun e he => ⟨e.id, hL_lt e he⟩) (fun _ he => he)
+  let L_out : List (IndexedEdge n) := L.map fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩
+  have hL_out_sub : L_out.Subperm es1 := by
+    refine (?_ : L_out.Subperm esOut1).trans hesOut1_sub
+    rw [← hlift_eq]
+    obtain ⟨l, hp, hs⟩ := List.subperm_iff.mp hL
+    exact List.subperm_iff.mpr ⟨l.map _, hp.map _, hs.map _⟩
+  have hm1 : L_out.map IndexedEdge.toWeighted =
+      contractEdgeList lift (L.map IndexedEdge.toWeighted) := by
+    simp [L_out, contractEdgeList, List.map_map, Function.comp, contractEdge,
+      IndexedEdge.toWeighted]
+  have hmsf_es1 : IsMinSpanningForest es (L_out.map IndexedEdge.toWeighted) :=
+    mapIdx_toWeighted es ▸ isMinSpanningForest_of_dedupSimpleEdges _ _
+      (hdedup_eq ▸ hm1 ▸ compactVertices_isMinSpanningForest hlift_inj hlift_eq hmsf)
+  have hL_out_eq : L_out.map IndexedEdge.toWeighted = remIds.map fun i => es[i.val] :=
+    List.ext_getElem (by simp [L_out, remIds]) fun i hi1 _ => by
+      obtain ⟨_, heq_w⟩ := mem_mapIdx_eq (hL_out_sub.subset (List.getElem_mem (by simpa using hi1)))
+      simpa only [List.getElem_map, List.getElem_pmap, L_out, remIds] using heq_w
+  exact ⟨remIds, List.ext_getElem (by simp [remIds]) fun _ _ _ => by simp [remIds],
+    by simpa [hL_out_eq] using hmsf_es1⟩
 
 /-- Any safe Word-RAM state for `initPreprocessProg` outputs at most `a.numVertices` compacted
 vertices. -/
@@ -645,11 +592,7 @@ private theorem boruvkaOneStage_word_post {w : ℕ} {fBound : ℕ → ℕ → �
     hout_fr2, hs2_le, by have := hmod2.1; omega, hwf₂, fun j hj => by
       simpa only [clientResult_width w] using hholds_out2.endpoints_lt j (hesOut_len.symm ▸ hj)⟩
 
-/-- Shared framed postcondition for 1-, 2-, and 3-stage Borůvka contraction specs: asserts a
-`mulFactor×` vertex reduction, selection-buffer and edge-array bounds, frontier growth within
-`frontBound`, `Memory.WellFormed`, and existence of updated `accIds'` and simple `es'` preserving
-`MSFLiftInv`. -/
-abbrev BoruvkaStagePost (w : ℕ) {n nCur : ℕ} (es : List (WeightedEdge n ℕ))
+private abbrev BoruvkaStagePost (w : ℕ) {n nCur : ℕ} (es : List (WeightedEdge n ℕ))
     (accIds : List (Fin es.length)) (esCur : List (IndexedEdge nCur))
     (selBase mulFactor frontBound : ℕ) (s : Memory.State)
     (res : BoruvkaStageResult) (s' : Memory.State) : Prop :=

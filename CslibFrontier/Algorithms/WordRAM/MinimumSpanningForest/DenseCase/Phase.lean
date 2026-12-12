@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Scan
 public import CslibFrontier.Foundations.Data.Nat.IterLog
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.PhaseInv
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits

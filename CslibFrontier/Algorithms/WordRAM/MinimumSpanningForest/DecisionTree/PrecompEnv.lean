@@ -206,8 +206,7 @@ def permCode {e : ℕ} (p : Equiv.Perm (Fin e)) : ℕ :=
 theorem permCode_lt {e : ℕ} (p : Equiv.Perm (Fin e)) : permCode p < e ^ e :=
   BitString.packRadix_lt _ fun j hj => by simpa only [dite_eq_left hj] using (p ⟨j, hj⟩).isLt
 
-/-- The `i`-th base-`e` digit of `permCode p` equals `(p ⟨i, hi⟩).val`. -/
-theorem permCode_digit {e : ℕ} (p : Equiv.Perm (Fin e)) {i : ℕ} (hi : i < e) :
+private theorem permCode_digit {e : ℕ} (p : Equiv.Perm (Fin e)) {i : ℕ} (hi : i < e) :
     (permCode p / e ^ i) % e = (p ⟨i, hi⟩).val := by
   have h := BitString.packRadix_field
     (fun j => if hj : j < e then (p ⟨j, hj⟩).val else 0)

@@ -986,24 +986,20 @@ private theorem mem_eq_of_disj_Ico {s t : Memory.State} {base len aBase aLen i :
     simp only [Set.mem_Ico] at hmem
     omega
 
-/-- Inserting an element `i₀ : Fin e` into a `Finset (Fin e)` sets bit `i₀.val` of
-`maskOfFinset`. -/
-theorem maskOfFinset_insert_eq_or {e : ℕ} (S : Finset (Fin e)) (i₀ : Fin e) :
+private theorem maskOfFinset_insert_eq_or {e : ℕ} (S : Finset (Fin e)) (i₀ : Fin e) :
     maskOfFinset (insert i₀ S) = maskOfFinset S ||| (1 <<< i₀.val) := by
   apply Nat.eq_of_testBit_eq
   intro b
   rw [testBit_or_one_shiftLeft, testBit_maskOfFinset, testBit_maskOfFinset]
   by_cases hbe : b < e
   · by_cases hbi : b = i₀.val
-    · subst hbi
-      simp [i₀.isLt, Finset.mem_insert]
+    · subst hbi; simp [i₀.isLt, Finset.mem_insert]
     · simp [hbe, Finset.mem_insert, Fin.ext_iff, hbi]
   · simp [hbe, show b ≠ i₀.val by omega]
 
-/-- Prefix recurrence for Kruskal edge sets and MSF subsets when advancing from rank `rk` to
-`rk + 1` along edge permutation `p`. -/
-theorem kruskal_pref_step {r0 e rk : ℕ} (ends : Fin e → Sym2 (Fin r0)) (p : Equiv.Perm (Fin e))
-    (hrk : rk < e) {u v : Fin r0} (hui0 : ends (p.symm ⟨rk, hrk⟩) = s(u, v)) :
+private theorem kruskal_pref_step {r0 e rk : ℕ} (ends : Fin e → Sym2 (Fin r0))
+    (p : Equiv.Perm (Fin e)) (hrk : rk < e) {u v : Fin r0}
+    (hui0 : ends (p.symm ⟨rk, hrk⟩) = s(u, v)) :
     let i0 : Fin e := p.symm ⟨rk, hrk⟩
     let prefE (k : ℕ) : Set (Fin e) := {i : Fin e | (p i).val < k}
     let prefM (k : ℕ) : Finset (Fin e) :=
@@ -1014,63 +1010,40 @@ theorem kruskal_pref_step {r0 e rk : ℕ} (ends : Fin e → Sym2 (Fin r0)) (p : 
     (¬Cslib.Multigraph.Joins ends (prefE rk) u v → prefM (rk + 1) = insert i0 (prefM rk)) := by
   intro i0 prefE prefM
   have hpi0 : (p i0).val = rk := by simp [i0]
-  have hprefE : prefE (rk + 1) = insert i0 (prefE rk) := by
-    ext j
-    simp only [prefE, Set.mem_ofPred_eq, Set.mem_insert_iff]
-    constructor
-    · intro hj
-      by_cases hjk : (p j).val = rk
-      · exact Or.inl (p.injective (Fin.ext (hjk.trans hpi0.symm)))
-      · exact Or.inr (by omega)
-    · rintro (rfl | hj)
-      · exact hpi0.symm ▸ Nat.lt_succ_self rk
-      · omega
-  have hflt_eq : {f | f ∈ (Finset.univ : Finset (Fin e)) ∧ p f < p i0} = prefE rk := by
-    ext j
-    simp only [Set.mem_ofPred_eq, Finset.mem_univ, true_and, prefE, Fin.lt_def, hpi0]
+  have hlt_iff (j : Fin e) : (p j).val < rk + 1 ↔ j = i0 ∨ (p j).val < rk :=
+    ⟨fun h => (Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp h)).elim .inr
+      (fun he => .inl (p.injective (Fin.ext (he.trans hpi0.symm)))),
+     fun h => h.elim (· ▸ hpi0.symm ▸ Nat.lt_succ_self rk) Nat.lt_succ_of_lt⟩
   have hi0_msf : i0 ∈ Cslib.Multigraph.msf ends p Finset.univ ↔
       ¬Cslib.Multigraph.Joins ends (prefE rk) u v := by
-    rw [Cslib.Multigraph.mem_msf_iff p hui0, hflt_eq]
+    rw [Cslib.Multigraph.mem_msf_iff p hui0, show {f | f ∈ (Finset.univ : Finset (Fin e)) ∧
+      p f < p i0} = prefE rk from Set.ext fun j => by simp [prefE, Fin.lt_def, hpi0]]
     simp
-  refine ⟨hprefE, hi0_msf, fun hj_uv => ?_, fun hj_uv => ?_⟩
-  · ext j
-    simp only [prefM, Finset.mem_filter]
-    refine ⟨fun ⟨hj, hlt⟩ => ⟨hj, ?_⟩, fun ⟨hj, hlt⟩ => ⟨hj, by omega⟩⟩
-    by_contra hge
-    have hjeq : j = i0 := p.injective (Fin.ext (by omega))
-    subst hjeq
-    exact (hi0_msf.mp hj) hj_uv
-  · ext j
-    simp only [prefM, Finset.mem_filter, Finset.mem_insert]
-    constructor
-    · rintro ⟨hj, hlt⟩
-      by_cases hje : (p j).val = rk
-      · exact Or.inl (p.injective (Fin.ext (hje.trans hpi0.symm)))
-      · exact Or.inr ⟨hj, by omega⟩
-    · rintro (rfl | ⟨hj, hlt⟩)
-      · exact ⟨hi0_msf.mpr hj_uv, hpi0.symm ▸ Nat.lt_succ_self rk⟩
-      · exact ⟨hj, by omega⟩
+  refine ⟨Set.ext fun j => by simpa [prefE] using hlt_iff j, hi0_msf,
+    fun hj_uv => Finset.ext fun j => by
+      simp only [prefM, Finset.mem_filter, hlt_iff]
+      exact ⟨fun ⟨hj, h⟩ => ⟨hj, h.resolve_left fun hji => hi0_msf.mp (hji ▸ hj) hj_uv⟩,
+        fun ⟨hj, h⟩ => ⟨hj, .inr h⟩⟩,
+    fun hj_uv => Finset.ext fun j => by
+      simp only [prefM, Finset.mem_filter, Finset.mem_insert, hlt_iff]
+      exact ⟨fun ⟨hj, h⟩ => h.imp_right (⟨hj, ·⟩),
+        fun h => h.elim (fun hji => by subst hji; exact ⟨hi0_msf.mpr hj_uv, .inl rfl⟩)
+          fun ⟨hj, h⟩ => ⟨hj, .inr h⟩⟩⟩
 
-/-- Relabeling component `c u` to `c v` tracks `Cslib.Multigraph.Joins` across inserting an edge
-with endpoints `s(u, v)`. -/
-theorem joins_insert_of_merge {r0 e : ℕ} {ends : Fin e → Sym2 (Fin r0)} {E : Set (Fin e)}
+private theorem joins_insert_of_merge {r0 e : ℕ} {ends : Fin e → Sym2 (Fin r0)} {E : Set (Fin e)}
     {c : Fin r0 → ℕ} (hconn : ∀ x y : Fin r0, c x = c y ↔ Cslib.Multigraph.Joins ends E x y)
     {i0 : Fin e} {u v : Fin r0} (hui0 : ends i0 = s(u, v)) (x y : Fin r0) :
     (if c x = c u then c v else c x) = (if c y = c u then c v else c y) ↔
       Cslib.Multigraph.Joins ends (insert i0 E) x y := by
   rw [merge_eq_iff, Cslib.Multigraph.joins_insert_iff]
   simp only [hconn]
-  constructor
-  · rintro (hxy | ⟨hxu, hyv⟩ | ⟨hxv, hyu⟩)
-    · exact Or.inl hxy
-    · exact Or.inr ⟨u, v, hui0, hxu, hyv.symm⟩
-    · exact Or.inr ⟨v, u, hui0.trans Sym2.eq_swap, hxv, hyu.symm⟩
-  · rintro (hxy | ⟨a', b', hab', hxa', hb'y⟩)
-    · exact Or.inl hxy
-    · rw [hui0, Sym2.eq_iff] at hab'
-      rcases hab' with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact Or.inr (Or.inl ⟨hxa', hb'y.symm⟩)
-      · exact Or.inr (Or.inr ⟨hxa', hb'y.symm⟩)
+  refine ⟨fun h => h.elim .inl fun h => h.elim
+      (fun ⟨h1, h2⟩ => .inr ⟨u, v, hui0, h1, h2.symm⟩)
+      (fun ⟨h1, h2⟩ => .inr ⟨v, u, hui0.trans Sym2.eq_swap, h1, h2.symm⟩),
+    fun h => h.elim .inl fun ⟨a', b', hab', hxa', hb'y⟩ => ?_⟩
+  rcases Sym2.eq_iff.mp (hui0.symm.trans hab') with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · exact .inr (.inl ⟨hxa', hb'y.symm⟩)
+  · exact .inr (.inr ⟨hxa', hb'y.symm⟩)
 
 private theorem dtKruskalEdgeBody_step_framed {w r0 e edgeU edgeV orderArr compArr rk sacc : ℕ}
     {s t : Memory.State} (hwt : Memory.WellFormed w t) (htfr : t.frontier = s.frontier)

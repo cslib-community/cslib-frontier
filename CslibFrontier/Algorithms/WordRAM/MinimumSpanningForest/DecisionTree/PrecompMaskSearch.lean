@@ -7,13 +7,15 @@ Authors: vvauted, Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompEval
-public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompKruskal
+public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompEnv
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompEval
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompKruskal
 import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -28,17 +30,12 @@ the minimum separating depth `optDepth` is found (`dtTryDepthStep`), and combini
 
 ## Main definitions
 
-* `DTSkelState`, `DTDepthEnv`, `DTDepthState`, `DTBuildSearchArgs`: word-encoded search
-  environments and loop states.
-* `SearchSkelInv`, `PermAnsInv`, `TryDepthInv`: loop invariants for skeleton search,
-  permutation-answer table construction, and iterative deepening.
-* `dtSearchSkelStep`, `dtPermAnsStep`, `dtTryDepthStep`, `dtBuildAndSearchProg`: per-mask
-  search step and driver programs with their `*Safe` predicates.
+* `DTBuildSearchArgs`: word-encoded argument bundle for per-mask optimal decision-tree search.
+* `dtBuildAndSearchProg`, `dtBuildAndSearchProgSafe`: per-mask permutation-table construction and
+  iterative-deepening search driver with its safety precondition.
 
 ## Main results
 
-* `dtSearchSkelStep_spec`, `dtPermAnsStep_spec`, `dtTryDepthStep_spec`: single-step framed
-  specifications for the three search loops.
 * `dtBuildAndSearchProg_spec`, `realizes_dtBuildAndSearchProg`: framed specification and
   `work = 0` Word-RAM realization for per-mask optimal decision-tree construction (`e ≥ 2`).
 
@@ -59,19 +56,12 @@ open Cslib.Query.MinimumSpanningForest
 
 /-! ## Section 1: Search Structures, Compatibility Predicate, and While Wrapper -/
 
-/-- Environment for decoding a base-`e` permutation code into `rankArr`/`orderArr`/`seenArr`. -/
-structure DTDecodePermEnv where
-  /-- Base address of `e^k` power array. -/
+private structure DTDecodePermEnv where
   powEArr : ℕ
-  /-- Base address of rank array (`rankArr[k] = (code / e^k) % e`). -/
   rankArr : ℕ
-  /-- Base address of inverse order array (`orderArr[d] = k`). -/
   orderArr : ℕ
-  /-- Base address of duplicate-digit detector array. -/
   seenArr : ℕ
-  /-- Number of edges `e`. -/
   e : ℕ
-  /-- Base-`e` code in `0 .. e^e - 1`. -/
   code : ℕ
   deriving DecidableEq
 
@@ -81,58 +71,41 @@ private word_enc_structure dtDecodePermEnvWords : DTDecodePermEnv where
 
 private instance : WordEncoding DTDecodePermEnv := ⟨6, dtDecodePermEnvWords⟩
 
-/-- Loop state for enumerating candidate depth-`d` skeletons (`skelCode`, `found`, `cont`). -/
-structure DTSkelState where
-  /-- Current base-`(e.choose 2)` skeleton code. -/
+private structure DTSkelState where
   skelCode : ℕ
-  /-- `1` if a valid separating skeleton was found, `0` otherwise. -/
   found : ℕ
-  /-- Continuation flag (`1` while searching, `0` once stopped). -/
   cont : ℕ
   deriving DecidableEq
 
-/-- Three-word encoding of `DTSkelState`. -/
-word_enc_structure dtSkelStateWords : DTSkelState where
+private word_enc_structure dtSkelStateWords : DTSkelState where
   skelCode : wordWords, found : wordWords, cont : wordWords
 
-instance : WordEncoding DTSkelState := ⟨3, dtSkelStateWords⟩
+private instance : WordEncoding DTSkelState := ⟨3, dtSkelStateWords⟩
 
-/-- Environment for iterative deepening over candidate tree depths `d = 0 .. env.maxD`. -/
-structure DTDepthEnv where
-  /-- Global precomputation workspace environment. -/
+private structure DTDepthEnv where
   env : DTPrecompEnv
-  /-- Canonical graph bitmask under inspection. -/
   mask : ℕ
-  /-- Edge count `e` of the graph mask. -/
   e : ℕ
-  /-- Unordered edge-pair count `e.choose 2`. -/
   numPairs : ℕ
-  /-- Base address of the precomputed permutation MSF table. -/
   permAns : ℕ
-  /-- Precomputed `e ^ e`. -/
   powE : ℕ
   deriving DecidableEq
 
-/-- Twenty-five-word encoding of `DTDepthEnv`. -/
-word_enc_structure dtDepthEnvWords : DTDepthEnv where
+private word_enc_structure dtDepthEnvWords : DTDepthEnv where
   env : dtPrecompEnvWords, mask : wordWords, e : wordWords,
   numPairs : wordWords, permAns : wordWords, powE : wordWords
 
-instance : WordEncoding DTDepthEnv := ⟨25, dtDepthEnvWords⟩
+private instance : WordEncoding DTDepthEnv := ⟨25, dtDepthEnvWords⟩
 
-/-- Loop state for iterative deepening (`d`, `found`). -/
-structure DTDepthState where
-  /-- Current candidate tree depth `d`. -/
+private structure DTDepthState where
   d : ℕ
-  /-- `1` once an optimal depth-`d` skeleton has been written, `0` otherwise. -/
   found : ℕ
   deriving DecidableEq
 
-/-- Two-word encoding of `DTDepthState`. -/
-word_enc_structure dtDepthStateWords : DTDepthState where
+private word_enc_structure dtDepthStateWords : DTDepthState where
   d : wordWords, found : wordWords
 
-instance : WordEncoding DTDepthState := ⟨2, dtDepthStateWords⟩
+private instance : WordEncoding DTDepthState := ⟨2, dtDepthStateWords⟩
 
 /-- Argument bundle for `dtBuildAndSearchProg`. -/
 structure DTBuildSearchArgs where
@@ -150,9 +123,7 @@ word_enc_structure dtBuildSearchArgsWords : DTBuildSearchArgs where
 
 instance : WordEncoding DTBuildSearchArgs := ⟨22, dtBuildSearchArgsWords⟩
 
-/-- Compatibility predicate asserting that skeleton `sc` at depth `d` separates all edge
-permutations yielding distinct MSFs for `endsOfMask r0 mask`. -/
-@[expose] def dtSkelCompat {r0 e : ℕ} (he2 : 2 ≤ e) (mask : ℕ)
+private def dtSkelCompat {r0 e : ℕ} (he2 : 2 ≤ e) (mask : ℕ)
     (he_eq : e = (maskEdgePairs r0 mask).length) (sc d : ℕ) : Prop :=
   ∀ p q : Equiv.Perm (Fin e), walkSkelNode e he2 sc d 1 p = walkSkelNode e he2 sc d 1 q →
     let σ : Fin e ≃ Fin (maskEdgePairs r0 mask).length := (Fin.castOrderIso he_eq).toEquiv
@@ -208,9 +179,7 @@ private theorem dtExistsGoodSkel {r0 mask e d : ℕ} (he2 : 2 ≤ e)
 
 /-! ## Section 2: Exhaustive Candidate Skeleton Search (`dtSearchSkelStep`) -/
 
-/-- Tests candidate skeleton `x.2.skelCode`, writing the table entry if it succeeds or advancing
-to the next skeleton code. -/
-def dtSearchSkelStep (x : DTSkelEnv × DTSkelState) : Memory.Prog DTSkelState := do
+private def dtSearchSkelStep (x : DTSkelEnv × DTSkelState) : Memory.Prog DTSkelState := do
   let _ ← Memory.read x.1.env.bufA.tableBase
   let ok ← dtTestSkelProg
     (⟨x.1.env, x.1.e, x.1.d, x.1.pow2d, x.1.numPairs, x.1.permAns, x.2.skelCode⟩, x.1.powE)
@@ -220,8 +189,7 @@ def dtSearchSkelStep (x : DTSkelEnv × DTSkelState) : Memory.Prog DTSkelState :=
   else if x.2.skelCode + 1 < x.1.numSkels then pure ⟨x.2.skelCode + 1, 0, 1⟩
   else pure ⟨x.2.skelCode, 0, 0⟩
 
-/-- Word-RAM safety precondition for `dtSearchSkelStep`. -/
-def dtSearchSkelStepSafe (w : ℕ) (x : DTSkelEnv × DTSkelState)
+private def dtSearchSkelStepSafe (w : ℕ) (x : DTSkelEnv × DTSkelState)
     (s : Memory.State) : Prop :=
   let tArgs : DTCheckPermEnv × ℕ :=
     (⟨x.1.env, x.1.e, x.1.d, x.1.pow2d, x.1.numPairs, x.1.permAns, x.2.skelCode⟩, x.1.powE)
@@ -240,8 +208,7 @@ private theorem realizes_dtSearchSkelStep : Realizes .exact
     obtain ⟨h2, hsc, htb, htest, hwr⟩ := h
     first | exact htest | exact hwr hc | omega | fits
 
-/-- Loop invariant for enumerating depth-`d` skeletons `0 .. (e.choose 2) ^ (2 ^ d - 1) - 1`. -/
-@[expose] def SearchSkelInv (w mask e d permAns : ℕ) (env : DTPrecompEnv)
+private def SearchSkelInv (w mask e d permAns : ℕ) (env : DTPrecompEnv)
     (he2 : 2 ≤ e) (he_eq : e = (maskEdgePairs env.r0 mask).length)
     (s : Memory.State) (st : DTSkelState) (t : Memory.State) : Prop :=
   (st.found = 0 ∨ st.found = 1) ∧ Memory.WellFormed w t ∧
@@ -256,117 +223,12 @@ private theorem realizes_dtSearchSkelStep : Realizes .exact
       DTMaskEntryValid env.r0 env.bufA.tableBase mask d t ∧
       s.frontier ≤ t.mem (env.bufA.tableBase + mask)))
 
-/-- Single-step framed specification for `dtSearchSkelStep`, strictly decreasing remaining
-candidate count `(e.choose 2) ^ (2 ^ d - 1) - st.skelCode`. -/
-theorem dtSearchSkelStep_spec {w baseFront mask e d permAns : ℕ}
-    {env : DTPrecompEnv} {s t : Memory.State} {st : DTSkelState}
-    (h2 : Fits w 2) (hlay : DTEnvLayout env baseFront)
-    (hbf : baseFront ≤ permAns) (hpa_lt : permAns + e ^ e ≤ s.frontier) (he2 : 2 ≤ e)
-    (he_le : e ≤ env.maxE) (he_eq : e = (maskEdgePairs env.r0 mask).length) (hd_le : d ≤ env.maxD)
-    (hmask : mask < env.numMasks) (hfit_ee : Fits w (e ^ e + 1))
-    (hfit_ns : Fits w ((e.choose 2) ^ (2 ^ d - 1) + 1))
-    (hfit_fr : Fits w (s.frontier + (2 + e + 2 * (2 ^ d - 1) + 2 ^ d)))
-    (hinv : SearchSkelInv w mask e d permAns env he2 he_eq s st t) (hc : st.cont ≠ 0) :
-    let numSkels := (e.choose 2) ^ (2 ^ d - 1)
-    let sEnv : DTSkelEnv := ⟨env, mask, e, d, 2 ^ d, e.choose 2, permAns, e ^ e, numSkels⟩
-    let S := {env.bufA.tableBase + mask} ∪ Set.Ico env.bufB.leafSeen (env.bufB.leafSeen + 2 ^ d) ∪
-      Set.Ico env.bufB.leafAns (env.bufB.leafAns + 2 ^ d) ∪ {a | s.frontier ≤ a}
-    let rank (a : DTSkelState) : ℕ := if a.cont = 0 then 0 else numSkels - a.skelCode
-    dtSearchSkelStepSafe w (sEnv, st) t ∧
-    Memory.FramedTriple w t (dtSearchSkelStep (sEnv, st))
-      (5 + 2 * e + 9 * 2 ^ d + e ^ e * (4 + 5 * d)) S
-      fun a' t' => SearchSkelInv w mask e d permAns env he2 he_eq s a' t' ∧
-        rank a' < rank st := by
-  intro numSkels sEnv S rank
-  have hnp_le : e.choose 2 ≤ env.maxD := hlay.2.2.2.1 ▸ Nat.choose_le_choose 2 he_le
-  have h2d_le : 2 ^ d ≤ 2 ^ env.maxD := by wram_omega
-  have hbf_fr : baseFront ≤ s.frontier := hbf.trans ((Nat.le_add_right _ _).trans hpa_lt)
-  obtain ⟨-, -, -, -, -, hep_ap, -, -, hep_ws, -⟩ := hlay.edges_bounds
-  obtain ⟨-, -, -, -, -, htb_ws, hap_ab, hab_la, -, -, -, hab_ws, hla_ls, -, hls_pe, hls_ps,
-    hls_ws⟩ := hlay.buf_bounds
-  obtain ⟨-, -, -, -, hpe_ps, hps_ws, hpe_ws, -, -, -, -⟩ := hlay.work_bounds
-  obtain ⟨_, hwt, hrun, _⟩ := hinv
-  obtain ⟨_, hsc_lt, htfr, hpows_t, hmin_t, hnone⟩ := hrun hc
-  let Stest := Set.Ico env.bufB.leafSeen (env.bufB.leafSeen + 2 ^ d) ∪
-    Set.Ico env.bufB.leafAns (env.bufB.leafAns + 2 ^ d)
-  have hsub_test : Stest ⊆ S := fun a ha => by
-    simp only [Stest, S, Set.mem_union] at ha ⊢
-    tauto
-  have hnot_Stest : ∀ a, (env.bufC.powSkelArr ≤ a ∧ a < env.bufC.powSkelArr + 2 ^ d) ∨
-      (env.bufC.powEArr ≤ a ∧ a < env.bufC.powEArr + (e + 1)) ∨
-      (env.bufB.allPairA ≤ a ∧ a < env.bufB.allPairA + e.choose 2) ∨
-      (env.bufB.allPairB ≤ a ∧ a < env.bufB.allPairB + e.choose 2) ∨
-      (env.bufA.edgePair ≤ a ∧ a < env.bufA.edgePair + e) ∨ (permAns ≤ a ∧ a < permAns + e ^ e) →
-      a ∉ Stest := fun a ha => by region_omega
-  obtain ⟨hts_safe, hts_tri⟩ := dtTestSkelProg_spec (w := w) (baseFront := baseFront)
-    (mask := mask) (e := e) (d := d) (permAns := permAns) (skelCode := st.skelCode)
-    h2 hwt hlay hbf (by omega) he2 he_le he_eq hd_le hfit_ee hpows_t hmin_t
-  let cArgs : DTCheckPermEnv × ℕ := (⟨env, e, d, 2 ^ d, e.choose 2, permAns, st.skelCode⟩, e ^ e)
-  let ok1 := (Memory.spec 0).clientResult t (dtTestSkelProg cArgs)
-  let s1 := (Memory.spec 0).clientState t (dtTestSkelProg cArgs)
-  obtain ⟨_, _, hts_mod, _, hts_fr, hts_wf, hts_llt, hts_good, hts_comp⟩ :=
-    framedTriple_iff_realization.mp hts_tri
-  have h2d_pos := Nat.two_pow_pos d
-  have h2md_pos := Nat.two_pow_pos env.maxD
-  have hp1 : ∀ k ≤ 2 ^ d - 1, s1.mem (env.bufC.powSkelArr + k) = (e.choose 2) ^ k := fun k hk =>
-    (hts_mod.mem_eq_of_not_mem (by omega)
-      (hnot_Stest _ (.inl ⟨by omega, by omega⟩))).trans (hpows_t k hk)
-  have hm1 : DTMaskIn env he_eq permAns (by omega) s1 := dtMaskIn_of_modifies hmin_t hts_mod
-    (by omega) (by omega) (by omega) (by omega) (by omega) fun a ha => hnot_Stest a (.inr ha)
-  have hbr_safe_tri : (ok1 = 1 → dtWriteFoundEntrySafe w (sEnv, st.skelCode) s1) ∧
-      Memory.FramedTriple w s1 (if ok1 = 1 then
-          dtWriteFoundEntry (sEnv, st.skelCode) >>= fun _ => pure ⟨st.skelCode, 1, 0⟩
-        else if st.skelCode + 1 < numSkels then pure ⟨st.skelCode + 1, 0, 1⟩
-        else pure ⟨st.skelCode, 0, 0⟩) (4 + 2 * e + 7 * 2 ^ d) S
-        fun a' t' => SearchSkelInv w mask e d permAns env he2 he_eq s a' t' ∧
-          rank a' < rank st := by
-    by_cases hok1 : ok1 = 1
-    · simp only [hok1, ↓reduceIte]
-      obtain ⟨hwr_safe, hwr_tri⟩ := dtWriteFoundEntry_spec (w := w) (baseFront := baseFront)
-        (mask := mask) (e := e) (d := d) (permAns := permAns) (powE := e ^ e)
-        (numSkels := numSkels) (skelCode := st.skelCode) (env := env) (s := s1) h2 hts_wf hlay
-        (by rw [hts_fr, htfr]; omega) he2 he_le he_eq hd_le hmask
-        (by rw [hts_fr, htfr]; exact hfit_fr)
-        (fun k hk => hp1 k hk.le) hm1.2.1 hm1.2.2.1 hts_llt (hts_good hok1)
-      refine ⟨fun _ => hwr_safe, (hwr_tri.call (c₂ := 0) (fun a ha => by
-          region_simp
-          rw [hts_fr, htfr] at ha
-          omega)
-        fun _ _ ⟨hs2_fr, hs2_wf, hs2_val, hs2_ptr⟩ _ =>
-          Memory.FramedTriple.pure ⟨⟨.inr rfl, hs2_wf, fun hc' => absurd rfl hc', fun _ =>
-            ⟨fun h0 => absurd h0 Nat.one_ne_zero, fun _ =>
-              ⟨by rw [hs2_fr, hts_fr, htfr], hs2_val, by rw [hs2_ptr, hts_fr, htfr]⟩⟩⟩,
-            by dsimp only [rank]; simp only [hc, ↓reduceIte]; omega⟩).mono le_rfl fun _ _ h => h⟩
-    · simp only [hok1, ↓reduceIte]
-      have hbad : ¬dtSkelCompat he2 mask he_eq st.skelCode d := fun h => hok1 (hts_comp h)
-      refine ⟨False.elim, ?_⟩
-      by_cases hnext : st.skelCode + 1 < numSkels <;> simp only [hnext, ↓reduceIte]
-      · exact Memory.FramedTriple.pure ⟨⟨.inl rfl, hts_wf, fun _ => ⟨rfl, hnext,
-            hts_fr.trans htfr, hp1, hm1, fun sc hsc => if heq : sc = st.skelCode then
-              heq ▸ hbad else hnone sc (by dsimp only at hsc; omega)⟩,
-          fun hc' => absurd hc' Nat.one_ne_zero⟩,
-          by dsimp only [rank]; simp only [hc, Nat.one_ne_zero, ↓reduceIte]; omega⟩
-      · have hlt_opt : d < optDepth (endsOfMask env.r0 mask) := by
-          by_contra hge
-          obtain ⟨sc, _, hcompat⟩ := dtExistsGoodSkel he2 he_eq (Nat.le_of_not_lt hge)
-          exact if heq : sc = st.skelCode then hbad (heq ▸ hcompat)
-            else hnone sc (by omega) hcompat
-        exact Memory.FramedTriple.pure ⟨⟨.inl rfl, hts_wf, fun hc' => absurd rfl hc', fun _ =>
-            ⟨fun _ => ⟨hts_fr.trans htfr, hlt_opt⟩, fun h1 => absurd h1 Nat.zero_ne_one⟩⟩,
-          by dsimp only [rank]; simp only [hc, ↓reduceIte]; omega⟩
-  refine ⟨?_, ?_⟩
-  · dsimp only [dtSearchSkelStepSafe, sEnv]
-    exact ⟨h2, by fits, by omega, hts_safe, fun hok => hbr_safe_tri.1 hok⟩
-  · dsimp only [dtSearchSkelStep, sEnv]
-    exact (Memory.FramedTriple.read_bind (by omega)
-      (hts_tri.seq hsub_test hbr_safe_tri.2)).mono (by omega) fun _ _ h => h
-
 private theorem dtSearchSkel_spec {w baseFront mask e d permAns : ℕ}
     {env : DTPrecompEnv} {s : Memory.State}
     (h2 : Fits w 2) (hwf : Memory.WellFormed w s) (hlay : DTEnvLayout env baseFront)
     (hbf : baseFront ≤ permAns) (hpa_lt : permAns + e ^ e ≤ s.frontier) (he2 : 2 ≤ e)
     (he_le : e ≤ env.maxE) (he_eq : e = (maskEdgePairs env.r0 mask).length) (hd_le : d ≤ env.maxD)
-    (hmask : mask < env.numMasks) (_hfit_nm : Fits w env.numMasks) (hfit_ee : Fits w (e ^ e + 1))
+    (hmask : mask < env.numMasks) (hfit_ee : Fits w (e ^ e + 1))
     (hfit_ns : Fits w ((e.choose 2) ^ (2 ^ d - 1) + 1))
     (hfit_fr : Fits w (s.frontier + (2 + e + 2 * (2 ^ d - 1) + 2 ^ d)))
     (hpows : ∀ k ≤ 2 ^ d - 1, s.mem (env.bufC.powSkelArr + k) = (e.choose 2) ^ k)
@@ -385,35 +247,98 @@ private theorem dtSearchSkel_spec {w baseFront mask e d permAns : ℕ}
         (res.found = 1 → s'.frontier = s.frontier + (2 + e + 2 * (2 ^ d - 1) + 2 ^ d) ∧
           DTMaskEntryValid env.r0 env.bufA.tableBase mask d s' ∧
           s.frontier ≤ s'.mem (env.bufA.tableBase + mask)) := by
+  have hnp_le : e.choose 2 ≤ env.maxD := hlay.2.2.2.1 ▸ Nat.choose_le_choose 2 he_le
+  have h2d_le : 2 ^ d ≤ 2 ^ env.maxD := by wram_omega
+  have h2d_pos := Nat.two_pow_pos d
+  have h2md_pos := Nat.two_pow_pos env.maxD
+  have hbf_fr : baseFront ≤ s.frontier := hbf.trans ((Nat.le_add_right _ _).trans hpa_lt)
+  obtain ⟨-, -, -, -, -, hep_ap, -, -, hep_ws, -⟩ := hlay.edges_bounds
+  obtain ⟨-, -, -, -, -, htb_ws, hap_ab, hab_la, -, -, -, hab_ws, hla_ls, -, hls_pe, hls_ps,
+    hls_ws⟩ := hlay.buf_bounds
+  obtain ⟨-, -, -, -, hpe_ps, hps_ws, hpe_ws, -, -, -, -⟩ := hlay.work_bounds
   let numSkels := (e.choose 2) ^ (2 ^ d - 1)
   let sEnv : DTSkelEnv := ⟨env, mask, e, d, 2 ^ d, e.choose 2, permAns, e ^ e, numSkels⟩
+  let Stest := Set.Ico env.bufB.leafSeen (env.bufB.leafSeen + 2 ^ d) ∪
+    Set.Ico env.bufB.leafAns (env.bufB.leafAns + 2 ^ d)
+  let S := {env.bufA.tableBase + mask} ∪ Stest ∪ {a | s.frontier ≤ a}
   let rank (st : DTSkelState) (_ : Memory.State) : ℕ :=
     if st.cont = 0 then 0 else numSkels - st.skelCode
-  have hzero : ∀ st t, SearchSkelInv w mask e d permAns env he2 he_eq s st t →
-      rank st t = 0 → ¬(st.cont ≠ 0) := fun st _ hi hr hc => by
-    have hsc := (hi.2.2.1 hc).2.1
-    dsimp only [rank] at hr
-    simp only [hc, ↓reduceIte] at hr
-    omega
+  have hnot_Stest : ∀ a, (env.bufC.powSkelArr ≤ a ∧ a < env.bufC.powSkelArr + 2 ^ d) ∨
+      (env.bufC.powEArr ≤ a ∧ a < env.bufC.powEArr + (e + 1)) ∨
+      (env.bufB.allPairA ≤ a ∧ a < env.bufB.allPairA + e.choose 2) ∨
+      (env.bufB.allPairB ≤ a ∧ a < env.bufB.allPairB + e.choose 2) ∨
+      (env.bufA.edgePair ≤ a ∧ a < env.bufA.edgePair + e) ∨ (permAns ≤ a ∧ a < permAns + e ^ e) →
+      a ∉ Stest := fun a ha => by region_omega
   have hinit : SearchSkelInv w mask e d permAns env he2 he_eq s ⟨0, 0, 1⟩ s :=
     ⟨.inl rfl, hwf, fun _ => ⟨rfl, Nat.pow_pos (Nat.choose_pos he2), rfl, hpows, hm_in,
         fun _ h => absurd h (Nat.not_lt_zero _)⟩, fun hc => absurd hc Nat.one_ne_zero⟩
-  obtain ⟨hsafe, htri⟩ := boundedWhile_framedTriple_spec (fun (_ : DTSkelEnv) (st : DTSkelState) =>
-      st.cont ≠ 0) dtSearchSkelStep dtSearchSkelStepSafe hzero
-    (fun st t hinv hc => dtSearchSkelStep_spec h2 hlay hbf hpa_lt he2 he_le he_eq hd_le hmask
-      hfit_ee hfit_ns hfit_fr hinv hc) hinit (fuel := numSkels)
+  obtain ⟨hsafe, htri⟩ := boundedWhile_framedTriple_spec (w := w) (d := sEnv)
+    (B := 5 + 2 * e + 9 * 2 ^ d + e ^ e * (4 + 5 * d)) (S := S) (rank := rank)
+    (fun (_ : DTSkelEnv) (st : DTSkelState) => st.cont ≠ 0)
+    dtSearchSkelStep dtSearchSkelStepSafe
+    (fun st _ hi hr hc => by
+      have hsc := (hi.2.2.1 hc).2.1
+      dsimp only [rank] at hr; simp only [hc, ↓reduceIte] at hr; omega)
+    (fun st t ⟨_, hwt, hrun, _⟩ hc => by
+      obtain ⟨_, hsc_lt, htfr, hpows_t, hmin_t, hnone⟩ := hrun hc
+      obtain ⟨hts_safe, hts_tri⟩ := dtTestSkelProg_spec (w := w) (baseFront := baseFront)
+        (mask := mask) (e := e) (d := d) (permAns := permAns) (skelCode := st.skelCode)
+        h2 hwt hlay hbf (by omega) he2 he_le he_eq hd_le hfit_ee hpows_t hmin_t
+      obtain ⟨ok1, s1, hok_eq, hs1_eq, hts_eq, hts_mod, _, hts_fr, hts_wf, hts_llt, hts_good,
+        hts_comp⟩ := hts_tri.exists_eq
+      have hp1 : ∀ k ≤ 2 ^ d - 1, s1.mem (env.bufC.powSkelArr + k) = (e.choose 2) ^ k := fun k hk =>
+        (hts_mod.mem_eq_of_not_mem (by omega)
+          (hnot_Stest _ (.inl ⟨by omega, by omega⟩))).trans (hpows_t k hk)
+      have hm1 : DTMaskIn env he_eq permAns (by omega) s1 := dtMaskIn_of_modifies hmin_t hts_mod
+        (by omega) (by omega) (by omega) (by omega) (by omega) fun a ha => hnot_Stest a (.inr ha)
+      have hsc_fit : Fits w (st.skelCode + 1) := by fits [hfit_ns]
+      by_cases hok1 : ok1 = 1
+      · obtain ⟨hwr_safe, hwr_tri⟩ := dtWriteFoundEntry_spec (w := w) (baseFront := baseFront)
+          (mask := mask) (e := e) (d := d) (permAns := permAns) (powE := e ^ e)
+          (numSkels := numSkels) (skelCode := st.skelCode) (env := env) (s := s1) h2 hts_wf hlay
+          (by rw [hts_fr, htfr]; omega) he2 he_le he_eq hd_le hmask
+          (by rw [hts_fr, htfr]; exact hfit_fr)
+          (fun k hk => hp1 k hk.le) hm1.2.1 hm1.2.2.1 hts_llt (hts_good hok1)
+        obtain ⟨_, s2, -, -, hwr_eq, -, hs2_fr, hs2_wf, hs2_val, hs2_ptr⟩ := hwr_tri.exists_eq
+        refine ⟨by dsimp only [dtSearchSkelStepSafe, sEnv]; exact ⟨h2, hsc_fit, by omega, hts_safe,
+            fun _ => hs1_eq ▸ hwr_safe⟩, ?_⟩
+        clear hts_tri hwr_tri
+        dsimp only [dtSearchSkelStep, sEnv]
+        framed_triple [hok1]
+        · refine ⟨⟨.inr rfl, hs2_wf, fun hc' => absurd rfl hc', fun _ =>
+              ⟨fun h0 => absurd h0 Nat.one_ne_zero, fun _ =>
+                ⟨by rw [hs2_fr, hts_fr, htfr], hs2_val, by rw [hs2_ptr, hts_fr, htfr]⟩⟩⟩,
+            by dsimp only [rank]; simp only [hc, ↓reduceIte]; omega⟩
+      · have hbad : ¬dtSkelCompat he2 mask he_eq st.skelCode d := fun h => hok1 (hts_comp h)
+        refine ⟨by dsimp only [dtSearchSkelStepSafe, sEnv]; exact ⟨h2, hsc_fit, by omega, hts_safe,
+            fun h => absurd (hok_eq ▸ h) hok1⟩, ?_⟩
+        clear hts_tri
+        dsimp only [dtSearchSkelStep, sEnv]
+        framed_triple [hok1]
+        · exact ⟨⟨.inl rfl, hts_wf, fun _ => ⟨rfl, ‹_›, hts_fr.trans htfr, hp1, hm1,
+              fun sc hsc => if heq : sc = st.skelCode then heq ▸ hbad
+                else hnone sc (by dsimp only at hsc; omega)⟩,
+            fun hc' => absurd hc' Nat.one_ne_zero⟩,
+            by dsimp only [rank]; simp only [hc, Nat.one_ne_zero, ↓reduceIte]; omega⟩
+        · have hlt_opt : d < optDepth (endsOfMask env.r0 mask) := by
+            by_contra hge
+            obtain ⟨sc, _, hcompat⟩ := dtExistsGoodSkel he2 he_eq (Nat.le_of_not_lt hge)
+            exact if heq : sc = st.skelCode then hbad (heq ▸ hcompat)
+              else hnone sc (by omega) hcompat
+          exact ⟨⟨.inl rfl, hts_wf, fun hc' => absurd rfl hc', fun _ =>
+              ⟨fun _ => ⟨hts_fr.trans htfr, hlt_opt⟩, fun h1 => absurd h1 Nat.zero_ne_one⟩⟩,
+            by dsimp only [rank]; simp only [hc, ↓reduceIte]; omega⟩)
+    hinit (fuel := numSkels)
     (by dsimp only [rank]; simp only [Nat.one_ne_zero, ↓reduceIte, Nat.sub_zero, le_rfl])
   refine ⟨hsafe, ?_⟩
-  dsimp only [sEnv, numSkels, rank] at htri ⊢
-  exact htri.mono
-    (by simp only [Nat.one_ne_zero, ↓reduceIte, Nat.sub_zero]; rw [Nat.mul_comm])
-    fun _ _ ⟨hnc, h01, hwf', _, hdone⟩ => ⟨h01, hwf', hdone (by omega)⟩
+  dsimp only [sEnv, numSkels, rank, S, Stest] at htri ⊢
+  exact htri.weaken (fun a ha => by simp only [Set.mem_union] at ha ⊢; tauto)
+    (fun _ _ ⟨hnc, h01, hwf', _, hdone⟩ _ => ⟨h01, hwf', hdone (by omega)⟩) |>.mono
+    (by simp only [Nat.one_ne_zero, ↓reduceIte, Nat.sub_zero]; rw [Nat.mul_comm]) fun _ _ => id
 
 /-! ## Section 3: Permutation-Answer Table Construction (`dtPermAnsStep`) -/
 
-/-- Single digit-decoding step for checking whether base-`e` code `dEnv.code` encodes a
-permutation in `rankArr`/`orderArr`/`seenArr`. -/
-def dtDecodePermStep : DTDecodePermEnv × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
+private def dtDecodePermStep : DTDecodePermEnv × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | (dEnv, (k, acc)) => do
     let pw ← Memory.read (dEnv.powEArr + k)
     let d := (dEnv.code / pw) % dEnv.e
@@ -423,8 +348,7 @@ def dtDecodePermStep : DTDecodePermEnv × (ℕ × ℕ) → Memory.Prog (ℕ × �
     Memory.write (dEnv.seenArr + d) 1
     if s = 1 then pure (k + 1, 0) else pure (k + 1, acc)
 
-/-- Word-RAM safety precondition for `dtDecodePermStep`. -/
-def dtDecodePermStepSafe (w : ℕ) : DTDecodePermEnv × (ℕ × ℕ) → Memory.State → Prop
+private def dtDecodePermStepSafe (w : ℕ) : DTDecodePermEnv × (ℕ × ℕ) → Memory.State → Prop
   | (dEnv, (k, acc)), s =>
     Fits w 2 ∧ 1 ≤ dEnv.e ∧ Fits w (k + 1) ∧ s.mem (dEnv.powEArr + k) ≠ 0 ∧
     (Memory.spec w).ValidHistory s
@@ -444,9 +368,7 @@ private theorem realizes_dtDecodePermStep : Realizes .exact
       Memory.valid] at hv
     first | exact hnz | omega | (dsimp only; omega) | fits | (dsimp only; fits)
 
-/-- Framed specification for the `e`-step permutation-decoding loop (`iterate dtDecodePermStep`),
-populating `rankArr`, `orderArr`, and `seenArr` and returning `res.2 = 1 ↔ CodeIsPerm e code`. -/
-theorem dtDecodePerm_loop_spec {w e powEArr rankArr orderArr seenArr code : ℕ}
+private theorem dtDecodePerm_loop_spec {w e powEArr rankArr orderArr seenArr code : ℕ}
     {s : Memory.State} (h2 : Fits w 2) (hwf : Memory.WellFormed w s)
     (he1 : 1 ≤ e) (he_fit : Fits w (e + 1))
     (hpe : powEArr + (e + 1) ≤ s.frontier) (hra : rankArr + e ≤ s.frontier)
@@ -552,9 +474,7 @@ theorem dtDecodePerm_loop_spec {w e powEArr rankArr orderArr seenArr code : ℕ}
     have hres := hord hcp _ ((permOfCode he1 code hcp).symm ⟨rk, hrk⟩).isLt
     rwa [hdig] at hres⟩⟩
 
-/-- Decodes base-`e` code `k` and writes `0` (for non-permutations) or `maskOfFinset msf + 1`
-(computed by `dtKruskalMaskProg`) into `permAns[k]`. -/
-def dtPermAnsStep : (DTPrecompEnv × ℕ × ℕ) × ℕ → Memory.Prog ℕ
+private def dtPermAnsStep : (DTPrecompEnv × ℕ × ℕ) × ℕ → Memory.Prog ℕ
   | ((env, e, permAns), k) => do
     let _ ← Memory.read env.bufC.powEArr
     let _ ← fillConstProg env.bufC.seenArr 0 e
@@ -570,8 +490,7 @@ def dtPermAnsStep : (DTPrecompEnv × ℕ × ℕ) × ℕ → Memory.Prog ℕ
       Memory.write (permAns + k) (m + 1)
       pure (k + 1)
 
-/-- Word-RAM safety precondition for `dtPermAnsStep`. -/
-def dtPermAnsStepSafe (w : ℕ) : (DTPrecompEnv × ℕ × ℕ) × ℕ → Memory.State → Prop
+private def dtPermAnsStepSafe (w : ℕ) : (DTPrecompEnv × ℕ × ℕ) × ℕ → Memory.State → Prop
   | ((env, e, permAns), k), s =>
     let s1 := (Memory.spec 0).clientState s (fillConstProg env.bufC.seenArr 0 e)
     let dec := iterate dtDecodePermStep
@@ -601,9 +520,7 @@ private theorem realizes_dtPermAnsStep : Realizes .exact
     | exact hsa | exact iterationSafe_imp hdec (fun _ => rfl) (fun _ _ hs => hs)
     | exact (hbr hc).1 | exact (hbr hc).2.1 | fits
 
-/-- Loop invariant for populating `permAns[0 .. k - 1]` with `0` (non-permutations) or
-`maskOfFinset (msf ...) + 1`. -/
-@[expose] def PermAnsInv (w mask e permAns : ℕ) (env : DTPrecompEnv)
+private def PermAnsInv (w mask e permAns : ℕ) (env : DTPrecompEnv)
     (he2 : 2 ≤ e) (he_eq : e = (maskEdgePairs env.r0 mask).length)
     (s : Memory.State) (k st : ℕ) (t : Memory.State) : Prop :=
   (st = k ∧ t.frontier = s.frontier ∧
@@ -615,9 +532,7 @@ private theorem realizes_dtPermAnsStep : Realizes .exact
           maskOfFinset (Cslib.Multigraph.msf (endsOfMask env.r0 mask) p' Finset.univ) + 1) ∧
   Memory.WellFormed w t
 
-/-- Writes `val` into `permAns[k]` after scratch-only modifications `S_work`, advancing
-`PermAnsInv` from `k` to `k + 1`. -/
-theorem PermAnsInv.write_entry {w baseFront mask e permAns k val : ℕ}
+private theorem PermAnsInv.write_entry {w baseFront mask e permAns k val : ℕ}
     {env : DTPrecompEnv} {he2 : 2 ≤ e} {he_eq : e = (maskEdgePairs env.r0 mask).length}
     {s t u : Memory.State} (hlay : DTEnvLayout env baseFront) (hbf : baseFront ≤ permAns)
     (hpa_lt : permAns + e ^ e ≤ s.frontier) (hk : k < e ^ e)
@@ -633,218 +548,19 @@ theorem PermAnsInv.write_entry {w baseFront mask e permAns k val : ℕ}
       let σ := (Fin.castOrderIso he_eq).toEquiv
       val = maskOfFinset (Cslib.Multigraph.msf (endsOfMask env.r0 mask)
         (σ.symm.trans ((permOfCode (by omega : 1 ≤ e) k hcp).trans σ)) Finset.univ) + 1) :
-    let S := Set.Ico env.bufB.rankArr (env.bufB.rankArr + env.maxE) ∪
-      Set.Ico env.bufB.orderArr (env.bufB.orderArr + env.maxE) ∪
-      Set.Ico env.bufC.seenArr (env.bufC.seenArr + env.maxE) ∪
-      Set.Ico env.bufC.compArr (env.bufC.compArr + env.r0) ∪ Set.Ico permAns (permAns + e ^ e)
-    Memory.FramedTriple w u (Memory.write (permAns + k) val >>= fun _ => pure (k + 1)) 1 S
-      (PermAnsInv w mask e permAns env he2 he_eq s (k + 1)) := by
+    PermAnsInv w mask e permAns env he2 he_eq s (k + 1) (k + 1)
+      ⟨Function.update u.mem (permAns + k) val, u.frontier⟩ := by
   obtain ⟨hrk_ord, hord_sn, hsn_cp, hcp_pe, -, -, hpe_ws, -, -, -, -⟩ := hlay.work_bounds
   obtain ⟨⟨-, htfr, hprev⟩, -⟩ := hinv
-  exact Memory.FramedTriple.wellFormed hu_wf (Memory.FramedTriple.write_bind_of_mem
-    (by omega) hval_fit (.inr ⟨by omega, by omega⟩) (Memory.FramedTriple.pure
-      ⟨rfl, hu_fr, fun code _ hc2 => if hck : code < k then by
-        simpa only [Function.update_of_ne (by omega : permAns + code ≠ permAns + k),
-          hu_mod.mem_eq_of_not_mem (a := permAns + code) (by omega) (by region_omega)] using
-          hprev code hck hc2
-      else by
-        obtain rfl : code = k := by omega
-        simpa only [Function.update_self] using hk_val⟩))
-
-/-- Runs Kruskal for a valid permutation code `k` and writes `mask + 1` into `permAns[k]`,
-advancing `PermAnsInv` from `k` to `k + 1`. -/
-theorem PermAnsInv.write_kruskal {w baseFront mask e permAns k : ℕ}
-    {env : DTPrecompEnv} {he2 : 2 ≤ e} {he_eq : e = (maskEdgePairs env.r0 mask).length}
-    {s t s2 : Memory.State} (h2 : Fits w 2) (hlay : DTEnvLayout env baseFront)
-    (hbf : baseFront ≤ permAns) (he_le : e ≤ env.maxE) (hpa_lt : permAns + e ^ e ≤ s.frontier)
-    (hfit_ee : Fits w (e ^ e + 1))
-    (hends : ∀ j (hj : j < (maskEdgePairs env.r0 mask).length),
-      s.mem (env.bufA.edgeU + j) = (maskEdgePairs env.r0 mask)[j].1.val ∧
-      s.mem (env.bufA.edgeV + j) = (maskEdgePairs env.r0 mask)[j].2.val)
-    (hk : k < e ^ e) (hcp : CodeIsPerm e k)
-    (hinv : PermAnsInv w mask e permAns env he2 he_eq s k k t)
-    (hs2_fr : s2.frontier = s.frontier) (hdec_wf : Memory.WellFormed w s2)
-    (htmod : Memory.Modifies
-      (Set.Ico env.bufB.rankArr (env.bufB.rankArr + env.maxE) ∪
-        Set.Ico env.bufB.orderArr (env.bufB.orderArr + env.maxE) ∪
-        Set.Ico env.bufC.seenArr (env.bufC.seenArr + env.maxE) ∪
-        Set.Ico env.bufC.compArr (env.bufC.compArr + env.r0) ∪
-        Set.Ico permAns (permAns + e ^ e)) s t)
-    (hts2_mod : Memory.Modifies
-      (Set.Ico env.bufB.rankArr (env.bufB.rankArr + env.maxE) ∪
-        Set.Ico env.bufB.orderArr (env.bufB.orderArr + env.maxE) ∪
-        Set.Ico env.bufC.seenArr (env.bufC.seenArr + env.maxE) ∪
-        Set.Ico env.bufC.compArr (env.bufC.compArr + env.r0)) t s2)
-    (hdec_ord : ∀ rk (hrk : rk < e),
-      s2.mem (env.bufB.orderArr + rk) =
-        ((permOfCode (by omega : 1 ≤ e) k hcp).symm ⟨rk, hrk⟩).val) :
-    let kArgs : DTKruskalProgArgs :=
-      ⟨env.r0, e, env.bufA.edgeU, env.bufA.edgeV, env.bufB.orderArr, env.bufC.compArr⟩
-    let S := Set.Ico env.bufB.rankArr (env.bufB.rankArr + env.maxE) ∪
-      Set.Ico env.bufB.orderArr (env.bufB.orderArr + env.maxE) ∪
-      Set.Ico env.bufC.seenArr (env.bufC.seenArr + env.maxE) ∪
-      Set.Ico env.bufC.compArr (env.bufC.compArr + env.r0) ∪ Set.Ico permAns (permAns + e ^ e)
-    (dtKruskalMaskProgSafe w kArgs s2 ∧
-      Fits w ((Memory.spec 0).clientResult s2 (dtKruskalMaskProg kArgs) + 1) ∧
-      permAns + k < ((Memory.spec 0).clientState s2 (dtKruskalMaskProg kArgs)).frontier) ∧
-    Memory.FramedTriple w s2
-      (dtKruskalMaskProg kArgs >>= fun m =>
-        Memory.write (permAns + k) (m + 1) >>= fun _ => pure (k + 1))
-      (1 + (env.r0 + e * (5 + 2 * env.r0))) S
-      (PermAnsInv w mask e permAns env he2 he_eq s (k + 1)) := by
-  have he_le_ee := (dtPow_le_self_bounds he2).1
-  have h2e_le_ee := Nat.pow_le_pow_left he2 e
-  have hbf_fr : baseFront ≤ s.frontier := hbf.trans ((Nat.le_add_right _ _).trans hpa_lt)
-  obtain ⟨-, -, -, heu_ev, hev_ep, -, -, hep_ls, hep_ws, -⟩ := hlay.edges_bounds
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, hls_rk, -, -, hls_ws⟩ := hlay.buf_bounds
-  obtain ⟨hrk_ord, hord_sn, hsn_cp, hcp_pe, -, -, hpe_ws, -, -, -, -⟩ := hlay.work_bounds
-  have hls_cp : env.bufB.leafSeen + 2 ^ env.maxD ≤ env.bufC.compArr := by omega
-  have hev_cp : env.bufA.edgeV + env.maxE ≤ env.bufC.compArr :=
-    hev_ep.trans ((Nat.le_add_right _ _).trans (hep_ls.trans ((Nat.le_add_right _ _).trans hls_cp)))
-  have heu_cp : env.bufA.edgeU + env.maxE ≤ env.bufC.compArr :=
-    heu_ev.trans ((Nat.le_add_right _ _).trans hev_cp)
-  let σ : Fin e ≃ Fin (maskEdgePairs env.r0 mask).length := (Fin.castOrderIso he_eq).toEquiv
-  let ends : Fin e → Sym2 (Fin env.r0) := fun i => endsOfMask env.r0 mask (σ i)
-  let p := permOfCode (by omega : 1 ≤ e) k hcp
-  let kArgs : DTKruskalProgArgs :=
-    ⟨env.r0, e, env.bufA.edgeU, env.bufA.edgeV, env.bufB.orderArr, env.bufC.compArr⟩
-  have hmod_s2 := htmod.trans (hts2_mod.mono Set.subset_union_left)
-  have hend_s2 : ∀ i (hi : i < e),
-      s2.mem (env.bufA.edgeU + i) = ((maskEdgePairs env.r0 mask)[i]'(he_eq ▸ hi)).1.val ∧
-      s2.mem (env.bufA.edgeV + i) = ((maskEdgePairs env.r0 mask)[i]'(he_eq ▸ hi)).2.val :=
-    fun i hi =>
-    ⟨(hmod_s2.mem_eq_of_not_mem (by omega) (by region_omega)).trans (hends i (he_eq ▸ hi)).1,
-     (hmod_s2.mem_eq_of_not_mem (by omega) (by region_omega)).trans (hends i (he_eq ▸ hi)).2⟩
-  have hkr_safe : dtKruskalMaskProgSafe w kArgs s2 := by
-    rw [dtKruskalMaskProgSafe_iff]
-    dsimp only [kArgs]
-    exact ⟨h2, by fits, by fits, by fits [h2e_le_ee], by omega, by omega, by omega, by omega,
-      .inr (by omega), .inr (by omega), .inr (by omega),
-      fun rk hrk => (hdec_ord rk hrk).trans_lt (p.symm ⟨rk, hrk⟩).isLt,
-      fun i hi => by
-        rw [(hend_s2 i hi).1, (hend_s2 i hi).2]
-        exact ⟨(maskEdgePairs env.r0 mask)[i].1.isLt, (maskEdgePairs env.r0 mask)[i].2.isLt⟩⟩
-  have hkr_tri := dtKruskalMaskProg_spec hdec_wf hkr_safe p hdec_ord ends fun i =>
-    ⟨(maskEdgePairs env.r0 mask)[(σ i).val].1, (maskEdgePairs env.r0 mask)[(σ i).val].2,
-      rfl, (hend_s2 i.val i.isLt).1, (hend_s2 i.val i.isLt).2⟩
-  dsimp only [kArgs] at hkr_tri
-  obtain ⟨_, _, _, hm_eq, hs3_fr', _⟩ := framedTriple_iff_realization.mp hkr_tri
-  have hm_lt := maskOfFinset_lt (Cslib.Multigraph.msf ends p Finset.univ)
-  have hm_fit : Fits w ((Memory.spec 0).clientResult s2 (dtKruskalMaskProg kArgs) + 1) := by
-    dsimp only [kArgs] at hm_eq ⊢
-    rw [hm_eq]
-    fits [hm_lt, h2e_le_ee]
-  have hkr_sub_w : Set.Ico env.bufC.compArr (env.bufC.compArr + env.r0) ⊆
-      (Set.Ico env.bufB.rankArr (env.bufB.rankArr + env.maxE) ∪
-        Set.Ico env.bufB.orderArr (env.bufB.orderArr + env.maxE) ∪
-        Set.Ico env.bufC.seenArr (env.bufC.seenArr + env.maxE) ∪
-        Set.Ico env.bufC.compArr (env.bufC.compArr + env.r0)) := fun _ => .inr
-  refine ⟨⟨hkr_safe, hm_fit, by rw [hs3_fr', hs2_fr]; omega⟩,
-    (hkr_tri.call (hkr_sub_w.trans Set.subset_union_left)
-      fun m s3 ⟨hm_eq', hs3_fr, hs3_wf⟩ hs3_mod =>
-      hinv.write_entry hlay hbf hpa_lt hk (hs3_fr.trans hs2_fr) hs3_wf
-        (hts2_mod.trans (hs3_mod.mono hkr_sub_w)) (by rw [hm_eq']; fits [hm_lt, h2e_le_ee])
-        ⟨⟨fun h => by omega, fun h => absurd hcp h⟩, fun hcp' => by
-          rw [show permOfCode (by omega : 1 ≤ e) k hcp' = p from Equiv.ext fun _ => Fin.ext rfl]
-          rw [hm_eq', dtMaskOfFinset_msf_cast he_eq ends (endsOfMask env.r0 mask)
-            (fun _ => rfl) p]⟩).mono (by omega) fun _ _ h => h⟩
-
-/-- Single-step framed specification for `dtPermAnsStep`, advancing `PermAnsInv` from `k` to
-`k + 1`. -/
-theorem dtPermAnsStep_spec {w baseFront mask e permAns k st : ℕ}
-    {env : DTPrecompEnv} {s t : Memory.State}
-    (h2 : Fits w 2) (hlay : DTEnvLayout env baseFront) (hbf : baseFront ≤ permAns)
-    (he2 : 2 ≤ e) (he_le : e ≤ env.maxE) (he_eq : e = (maskEdgePairs env.r0 mask).length)
-    (hpa_lt : permAns + e ^ e ≤ s.frontier) (hfit_ee : Fits w (e ^ e + 1))
-    (hpow : ∀ j ≤ e, s.mem (env.bufC.powEArr + j) = e ^ j)
-    (hends : ∀ j (hj : j < (maskEdgePairs env.r0 mask).length),
-      s.mem (env.bufA.edgeU + j) = (maskEdgePairs env.r0 mask)[j].1.val ∧
-      s.mem (env.bufA.edgeV + j) = (maskEdgePairs env.r0 mask)[j].2.val)
-    (hk : k < e ^ e)
-    (hinv : PermAnsInv w mask e permAns env he2 he_eq s k st t)
-    (htmod : Memory.Modifies
-      (Set.Ico env.bufB.rankArr (env.bufB.rankArr + env.maxE) ∪
-        Set.Ico env.bufB.orderArr (env.bufB.orderArr + env.maxE) ∪
-        Set.Ico env.bufC.seenArr (env.bufC.seenArr + env.maxE) ∪
-        Set.Ico env.bufC.compArr (env.bufC.compArr + env.r0) ∪
-        Set.Ico permAns (permAns + e ^ e)) s t) :
-    let S := Set.Ico env.bufB.rankArr (env.bufB.rankArr + env.maxE) ∪
-      Set.Ico env.bufB.orderArr (env.bufB.orderArr + env.maxE) ∪
-      Set.Ico env.bufC.seenArr (env.bufC.seenArr + env.maxE) ∪
-      Set.Ico env.bufC.compArr (env.bufC.compArr + env.r0) ∪ Set.Ico permAns (permAns + e ^ e)
-    dtPermAnsStepSafe w ((env, e, permAns), st) t ∧
-    Memory.FramedTriple w t (dtPermAnsStep ((env, e, permAns), st))
-      (2 + 7 * e + env.r0 + e * (5 + 2 * env.r0)) S
-      (PermAnsInv w mask e permAns env he2 he_eq s (k + 1)) := by
-  have he_le_ee := (dtPow_le_self_bounds he2).1
-  have hbf_fr : baseFront ≤ s.frontier := hbf.trans ((Nat.le_add_right _ _).trans hpa_lt)
-  obtain ⟨hrk_ord, hord_sn, hsn_cp, hcp_pe, -, -, hpe_ws, -, -, -, -⟩ := hlay.work_bounds
-  have hfit_e1 : Fits w (e + 1) := by fits
-  let S_work := Set.Ico env.bufB.rankArr (env.bufB.rankArr + env.maxE) ∪
-    Set.Ico env.bufB.orderArr (env.bufB.orderArr + env.maxE) ∪ Set.Ico env.bufC.seenArr
-      (env.bufC.seenArr + env.maxE) ∪ Set.Ico env.bufC.compArr (env.bufC.compArr + env.r0)
-  let S := S_work ∪ Set.Ico permAns (permAns + e ^ e)
-  have hinv' := hinv
-  obtain ⟨⟨hidx, htfr, _⟩, hwt⟩ := hinv
-  subst st
-  have hfc_sub_w : Set.Ico env.bufC.seenArr (env.bufC.seenArr + e) ⊆ S_work :=
-    fun _ ha => .inl (.inr ⟨ha.1, ha.2.trans_le (by omega)⟩)
-  have hdec_sub_w : (Set.Ico env.bufB.rankArr (env.bufB.rankArr + e) ∪
-      Set.Ico env.bufB.orderArr (env.bufB.orderArr + e) ∪
-      Set.Ico env.bufC.seenArr (env.bufC.seenArr + e)) ⊆ S_work := fun a ha => by region_omega
-  have hfc := fillConstProg_spec (w := w) (base := env.bufC.seenArr) (val := 0) (count := e)
-    hwt (by fits) (by fits) (by omega)
-  let s1 := (Memory.spec 0).clientState t (fillConstProg env.bufC.seenArr 0 e)
-  obtain ⟨_, _, hfc_mod, hfc_fr, hfc_wf, hfc_arr⟩ := framedTriple_iff_realization.mp hfc
-  have hpow_s1 : ∀ j ≤ e, s1.mem (env.bufC.powEArr + j) = e ^ j := fun j hj =>
-    ((htmod.trans (hfc_mod.mono (hfc_sub_w.trans Set.subset_union_left))).mem_eq_of_not_mem
-      (by omega) (by region_omega)).trans (hpow j hj)
-  obtain ⟨hdec_safe, hdec_tri⟩ := dtDecodePerm_loop_spec (w := w) (e := e)
-    (powEArr := env.bufC.powEArr) (rankArr := env.bufB.rankArr) (orderArr := env.bufB.orderArr)
-    (seenArr := env.bufC.seenArr) (code := k) h2 hfc_wf (by omega) hfit_e1
-    (by omega) (by omega) (by omega) (by omega)
-    (.inr (by omega)) (.inr (by omega)) (.inr (by omega))
-    (.inl (by omega)) (.inl (by omega)) (.inl (by omega)) hpow_s1 hfc_arr
-  let decEnv : DTDecodePermEnv := ⟨env.bufC.powEArr, env.bufB.rankArr, env.bufB.orderArr,
-    env.bufC.seenArr, e, k⟩
-  let ok := (Memory.spec 0).clientResult s1 (iterate dtDecodePermStep decEnv e (0, 1))
-  let s2 := (Memory.spec 0).clientState s1 (iterate dtDecodePermStep decEnv e (0, 1))
-  obtain ⟨_, _, hdec_mod, hdec_fr, hdec_wf, hdec_acc, hdec_ord⟩ :=
-    framedTriple_iff_realization.mp hdec_tri
-  have hs2_fr : s2.frontier = s.frontier := hdec_fr.trans (hfc_fr.trans htfr)
-  have hts2_mod : Memory.Modifies S_work t s2 :=
-    (hfc_mod.mono hfc_sub_w).trans (hdec_mod.mono hdec_sub_w)
-  let kArgs : DTKruskalProgArgs :=
-    ⟨env.r0, e, env.bufA.edgeU, env.bufA.edgeV, env.bufB.orderArr, env.bufC.compArr⟩
-  have hbr_safe_tri : (ok.2 ≠ 0 → dtKruskalMaskProgSafe w kArgs s2 ∧
-        Fits w ((Memory.spec 0).clientResult s2 (dtKruskalMaskProg kArgs) + 1) ∧
-        permAns + k < ((Memory.spec 0).clientState s2 (dtKruskalMaskProg kArgs)).frontier) ∧
-      Memory.FramedTriple w s2 (if ok.2 = 0 then
-          Memory.write (permAns + k) 0 >>= fun _ => pure (k + 1)
-        else dtKruskalMaskProg kArgs >>= fun m =>
-          Memory.write (permAns + k) (m + 1) >>= fun _ => pure (k + 1))
-        (1 + (env.r0 + e * (5 + 2 * env.r0))) S
-        (PermAnsInv w mask e permAns env he2 he_eq s (k + 1)) := by
-    by_cases hok0 : ok.2 = 0
-    · simp only [hok0, ↓reduceIte]
-      have hncp : ¬CodeIsPerm e k := fun h => absurd hok0 (hdec_acc.mpr h)
-      exact ⟨fun hnz => absurd rfl hnz,
-        (hinv'.write_entry hlay hbf hpa_lt hk hs2_fr hdec_wf hts2_mod (by fits)
-          ⟨⟨fun _ => hncp, fun _ => rfl⟩, fun hcp => absurd hcp hncp⟩).mono
-          (Nat.le_add_right _ _) fun _ _ h => h⟩
-    · simp only [hok0, ↓reduceIte]
-      have hcp : CodeIsPerm e k := hdec_acc.mp hok0
-      obtain ⟨hsafe_kr, htri_kr⟩ := hinv'.write_kruskal h2 hlay hbf he_le hpa_lt hfit_ee hends hk
-        hcp hs2_fr hdec_wf htmod hts2_mod (hdec_ord hcp)
-      exact ⟨fun _ => hsafe_kr, htri_kr⟩
-  refine ⟨?_, ?_⟩
-  · dsimp only [dtPermAnsStepSafe]
-    exact ⟨h2, by fits, by fits, by omega, by omega, by omega, hdec_safe, hbr_safe_tri.1⟩
-  · dsimp only [dtPermAnsStep]
-    exact (Memory.FramedTriple.read_bind (by omega)
-      (hfc.seq (hfc_sub_w.trans Set.subset_union_left)
-        (hdec_tri.seq (hdec_sub_w.trans Set.subset_union_left) hbr_safe_tri.2))).mono
-      (by omega) fun _ _ h => h
+  refine ⟨⟨rfl, hu_fr, fun code _ hc2 => if hck : code < k then ?_ else ?_⟩,
+    hu_wf.frontier_fits, fun a => by by_cases ha : a = permAns + k <;> [subst ha; skip] <;>
+      [simpa using hval_fit; simpa [ha] using hu_wf.mem_fits a]⟩
+  · update_simp
+    simpa only [hu_mod.mem_eq_of_not_mem (a := permAns + code) (by omega) (by region_omega)] using
+      hprev code hck hc2
+  · obtain rfl : code = k := by omega
+    update_simp
+    exact hk_val
 
 private theorem dtPermAns_loop_spec {w baseFront mask e permAns : ℕ}
     {env : DTPrecompEnv} {s : Memory.State}
@@ -869,21 +585,107 @@ private theorem dtPermAns_loop_spec {w baseFront mask e permAns : ℕ}
           let p' := σ.symm.trans ((permOfCode (by omega : 1 ≤ e) code hcp).trans σ)
           s'.mem (permAns + code) =
             maskOfFinset (Cslib.Multigraph.msf (endsOfMask env.r0 mask) p' Finset.univ) + 1 := by
-  obtain ⟨hsafe, hloop⟩ := Memory.FramedTriple.iterate (a₀ := 0)
+  have he_le_ee := (dtPow_le_self_bounds he2).1
+  have h2e_le_ee := Nat.pow_le_pow_left he2 e
+  have hbf_fr : baseFront ≤ s.frontier := hbf.trans ((Nat.le_add_right _ _).trans hpa_lt)
+  obtain ⟨-, -, -, heu_ev, hev_ep, -, -, hep_ls, hep_ws, -⟩ := hlay.edges_bounds
+  obtain ⟨h2md_pos, -, -, -, -, -, -, -, -, -, -, -, -, hls_rk, -, -, hls_ws⟩ := hlay.buf_bounds
+  obtain ⟨hrk_ord, hord_sn, hsn_cp, hcp_pe, -, -, hpe_ws, -, -, -, -⟩ := hlay.work_bounds
+  have hev_cp : env.bufA.edgeV + env.maxE ≤ env.bufC.compArr := by omega
+  have heu_cp : env.bufA.edgeU + env.maxE ≤ env.bufC.compArr := by omega
+  have hfit_e1 : Fits w (e + 1) := by fits
+  let S_work := Set.Ico env.bufB.rankArr (env.bufB.rankArr + env.maxE) ∪
+    Set.Ico env.bufB.orderArr (env.bufB.orderArr + env.maxE) ∪ Set.Ico env.bufC.seenArr
+      (env.bufC.seenArr + env.maxE) ∪ Set.Ico env.bufC.compArr (env.bufC.compArr + env.r0)
+  let S := S_work ∪ Set.Ico permAns (permAns + e ^ e)
+  have hfc_sub_w : Set.Ico env.bufC.seenArr (env.bufC.seenArr + e) ⊆ S_work :=
+    fun _ ha => .inl (.inr ⟨ha.1, ha.2.trans_le (by omega)⟩)
+  have hdec_sub_w : (Set.Ico env.bufB.rankArr (env.bufB.rankArr + e) ∪
+      Set.Ico env.bufB.orderArr (env.bufB.orderArr + e) ∪
+      Set.Ico env.bufC.seenArr (env.bufC.seenArr + e)) ⊆ S_work := fun a ha => by region_omega
+  have hkr_sub_w : Set.Ico env.bufC.compArr (env.bufC.compArr + env.r0) ⊆ S_work := fun _ => .inr
+  let kArgs : DTKruskalProgArgs :=
+    ⟨env.r0, e, env.bufA.edgeU, env.bufA.edgeV, env.bufB.orderArr, env.bufC.compArr⟩
+  obtain ⟨hsafe, hloop⟩ := Memory.FramedTriple.iterate (w := w) (S := S) (body := dtPermAnsStep)
+    (safe := dtPermAnsStepSafe) (d := (env, e, permAns)) (n := e ^ e) (a₀ := 0)
+    (c := 2 + 7 * e + env.r0 + e * (5 + 2 * env.r0))
     (Q := PermAnsInv w mask e permAns env he2 he_eq s (e ^ e))
     (PermAnsInv w mask e permAns env he2 he_eq s)
     ⟨⟨rfl, rfl, fun _ hc => absurd hc (Nat.not_lt_zero _)⟩, hwf⟩
-    (fun k hk st t hinv htmod => dtPermAnsStep_spec h2 hlay hbf he2 he_le he_eq hpa_lt hfit_ee
-      hpow hends hk hinv htmod)
+    (fun k hk st t hinv htmod => by
+      have ⟨⟨hidx, htfr, _⟩, hwt⟩ := hinv
+      subst st
+      have hfc := fillConstProg_spec (w := w) (base := env.bufC.seenArr) (val := 0) (count := e)
+        hwt (by fits) (by fits) (by omega)
+      obtain ⟨_, s1, -, hs1_def, hfc_eq, hfc_mod, hfc_fr, hfc_wf, hfc_arr⟩ := hfc.exists_eq
+      have hpow_s1 : ∀ j ≤ e, s1.mem (env.bufC.powEArr + j) = e ^ j := fun j hj =>
+        ((htmod.trans (hfc_mod.mono (hfc_sub_w.trans Set.subset_union_left))).mem_eq_of_not_mem
+          (by omega) (by region_omega)).trans (hpow j hj)
+      obtain ⟨hdec_safe, hdec_tri⟩ := dtDecodePerm_loop_spec (w := w) (e := e)
+        (powEArr := env.bufC.powEArr) (rankArr := env.bufB.rankArr) (orderArr := env.bufB.orderArr)
+        (seenArr := env.bufC.seenArr) (code := k) h2 hfc_wf (by omega) hfit_e1
+        (by omega) (by omega) (by omega) (by omega)
+        (.inr (by omega)) (.inr (by omega)) (.inr (by omega))
+        (.inl (by omega)) (.inl (by omega)) (.inl (by omega)) hpow_s1 hfc_arr
+      obtain ⟨ok, s2, hok_def, hs2_def, hdec_eq, hdec_mod, hdec_fr, hdec_wf, hdec_acc, hdec_ord⟩ :=
+        hdec_tri.exists_eq
+      have hs2_fr : s2.frontier = s.frontier := hdec_fr.trans (hfc_fr.trans htfr)
+      have hts2_mod : Memory.Modifies S_work t s2 :=
+        (hfc_mod.mono hfc_sub_w).trans (hdec_mod.mono hdec_sub_w)
+      by_cases hok0 : ok.2 = 0
+      · have hncp : ¬CodeIsPerm e k := fun h => absurd hok0 (hdec_acc.mpr h)
+        refine ⟨⟨h2, by fits, by fits, by omega, by omega, hs1_def ▸ hs2_def ▸ by omega,
+            hs1_def ▸ hdec_safe, fun hnz => absurd (hs1_def ▸ hok_def ▸ hok0) hnz⟩, ?_⟩
+        clear hfc hdec_tri
+        dsimp only [dtPermAnsStep]
+        framed_triple [hok0]
+        exact PermAnsInv.write_entry (val := 0) hlay hbf hpa_lt hk hinv hs2_fr hdec_wf hts2_mod
+          (by fits) ⟨⟨fun _ => hncp, fun _ => rfl⟩, fun hcp => absurd hcp hncp⟩
+      · have hcp : CodeIsPerm e k := hdec_acc.mp hok0
+        let σ : Fin e ≃ Fin (maskEdgePairs env.r0 mask).length := (Fin.castOrderIso he_eq).toEquiv
+        let ends : Fin e → Sym2 (Fin env.r0) := fun i => endsOfMask env.r0 mask (σ i)
+        let p := permOfCode (by omega : 1 ≤ e) k hcp
+        have hmod_s2 := htmod.trans (hts2_mod.mono Set.subset_union_left)
+        have hend_s2 : ∀ i (hi : i < e),
+            s2.mem (env.bufA.edgeU + i) = ((maskEdgePairs env.r0 mask)[i]'(he_eq ▸ hi)).1.val ∧
+            s2.mem (env.bufA.edgeV + i) = ((maskEdgePairs env.r0 mask)[i]'(he_eq ▸ hi)).2.val :=
+          fun i hi =>
+          ⟨(hmod_s2.mem_eq_of_not_mem (by omega) (by region_omega)).trans (hends i (he_eq ▸ hi)).1,
+           (hmod_s2.mem_eq_of_not_mem (by omega) (by region_omega)).trans (hends i (he_eq ▸ hi)).2⟩
+        have hkr_safe : dtKruskalMaskProgSafe w kArgs s2 := by
+          rw [dtKruskalMaskProgSafe_iff]
+          dsimp only [kArgs]
+          exact ⟨h2, by fits, by fits, by fits [h2e_le_ee], by omega, by omega, by omega, by omega,
+            .inr (by omega), .inr (by omega), .inr (by omega),
+            fun rk hrk => (hdec_ord hcp rk hrk).trans_lt (p.symm ⟨rk, hrk⟩).isLt,
+            fun i hi => by
+              rw [(hend_s2 i hi).1, (hend_s2 i hi).2]
+              exact ⟨(maskEdgePairs env.r0 mask)[i].1.isLt, (maskEdgePairs env.r0 mask)[i].2.isLt⟩⟩
+        have hkr_tri := dtKruskalMaskProg_spec hdec_wf hkr_safe p (hdec_ord hcp) ends fun i =>
+          ⟨(maskEdgePairs env.r0 mask)[(σ i).val].1, (maskEdgePairs env.r0 mask)[(σ i).val].2,
+            rfl, (hend_s2 i.val i.isLt).1, (hend_s2 i.val i.isLt).2⟩
+        obtain ⟨m, s3, hm_def, hs3_def, hkr_eq, hs3_mod, hm_eq, hs3_fr, hs3_wf⟩ := hkr_tri.exists_eq
+        have hm_lt := maskOfFinset_lt (Cslib.Multigraph.msf ends p Finset.univ)
+        refine ⟨⟨h2, by fits, by fits, by omega, by omega, hs1_def ▸ hs2_def ▸ by omega,
+            hs1_def ▸ hdec_safe, fun _ => hs1_def ▸ hs2_def ▸ ⟨hkr_safe,
+              hm_def ▸ by rw [hm_eq]; fits [hm_lt, h2e_le_ee],
+              hs3_def ▸ by rw [hs3_fr, hs2_fr]; omega⟩⟩, ?_⟩
+        clear hfc hdec_tri hkr_tri
+        dsimp only [kArgs] at hkr_eq
+        dsimp only [dtPermAnsStep]
+        framed_triple [hok0]
+        exact PermAnsInv.write_entry (val := m + 1) hlay hbf hpa_lt hk hinv (hs3_fr.trans hs2_fr)
+          hs3_wf (hts2_mod.trans (hs3_mod.mono hkr_sub_w)) (by rw [hm_eq]; fits [hm_lt, h2e_le_ee])
+          ⟨⟨fun h => by omega, fun h => absurd hcp h⟩, fun hcp' => by
+            rw [show permOfCode (by omega : 1 ≤ e) k hcp' = p from Equiv.ext fun _ => Fin.ext rfl,
+              hm_eq, dtMaskOfFinset_msf_cast he_eq ends (endsOfMask env.r0 mask) (fun _ => rfl) p]⟩)
     fun _ _ h _ => h
   exact ⟨hsafe, hloop.mono (Nat.mul_comm _ _).le fun _ _ hpost =>
     ⟨hpost.1.1, hpost.1.2.1, hpost.2, fun code hc => hpost.1.2.2 code hc hc⟩⟩
 
 /-! ## Section 4: Iterative Deepening and Per-Mask Driver (`dtBuildAndSearchProg`) -/
 
-/-- Evaluates candidate depth `x.2.d` by filling `powSkelArr` and running `dtSearchSkelStep`,
-returning `⟨x.2.d, 1⟩` on success or `⟨x.2.d + 1, 0⟩` otherwise. -/
-def dtTryDepthStep (x : DTDepthEnv × DTDepthState) : Memory.Prog DTDepthState := do
+private def dtTryDepthStep (x : DTDepthEnv × DTDepthState) : Memory.Prog DTDepthState := do
   let pow2d := 1 <<< x.2.d
   let _ ← dtFillPowProg ⟨x.1.env.bufC.powSkelArr, x.1.numPairs, pow2d - 1⟩
   let numSkels ← Memory.read (x.1.env.bufC.powSkelArr + (pow2d - 1))
@@ -896,8 +698,7 @@ private def dtTryDepthWhile (d : DTDepthEnv × ℕ) : Memory.Prog DTDepthState :
   boundedWhile (fun (_ : DTDepthEnv × ℕ) (st : DTDepthState) => st.found = d.2)
     (fun x => dtTryDepthStep (x.1.1, x.2)) d (d.1.env.maxD + 1) ⟨0, 0⟩
 
-/-- Word-RAM safety precondition for `dtTryDepthStep`. -/
-def dtTryDepthStepSafe (w : ℕ) (x : DTDepthEnv × DTDepthState)
+private def dtTryDepthStepSafe (w : ℕ) (x : DTDepthEnv × DTDepthState)
     (s : Memory.State) : Prop :=
   let pow2d := 1 <<< x.2.d
   let pArgs : DTPowArgs := ⟨x.1.env.bufC.powSkelArr, x.1.numPairs, pow2d - 1⟩
@@ -926,10 +727,7 @@ private theorem realizes_dtTryDepthStep : Realizes .exact
 private theorem dtTryDepthStep_cost_pos (x : DTDepthEnv × DTDepthState) (s : Memory.State) :
     1 ≤ memoryCost (dtTryDepthStep x) s := by
   unfold dtTryDepthStep
-  dsimp only
-  simp only [Bind.bind]
-  rw [memoryCost_bind, memoryCost_bind, memoryCost_read]
-  omega
+  prog_cost
 
 private theorem realizes_dtTryDepthWhile : Realizes .exact dtTryDepthWhile
     (appendWords dtDepthEnvWords wordWords) dtDepthStateWords
@@ -976,8 +774,7 @@ private theorem realizes_dtTryDepthWhile : Realizes .exact dtTryDepthWhile
       (appendWords dtDepthEnvWords wordWords) dtDepthStateWords (d', st)))
       (fun a => (hcond d a).symm) (fun _ => rfl) (fun _ _ _ hs => hs) h⟩) (fun _ _ => le_rfl)
 
-/-- Loop invariant for iterative deepening from depth `0` to `optDepth (endsOfMask env.r0 mask)`. -/
-@[expose] def TryDepthInv (w mask e : ℕ) (env : DTPrecompEnv) (s : Memory.State)
+private def TryDepthInv (w mask e : ℕ) (env : DTPrecompEnv) (s : Memory.State)
     (st : DTDepthState) (t : Memory.State) : Prop :=
   let optD := optDepth (endsOfMask env.r0 mask)
   let S := {env.bufA.tableBase + mask} ∪
@@ -992,126 +789,13 @@ private theorem realizes_dtTryDepthWhile : Realizes .exact dtTryDepthWhile
     Memory.WellFormed w t ∧ DTMaskEntryValid env.r0 env.bufA.tableBase mask optD t ∧
     s.frontier ≤ t.mem (env.bufA.tableBase + mask))
 
-/-- Single-step framed specification for `dtTryDepthStep`, advancing `TryDepthInv` and decreasing
-`optDepth + 1 - st.d`. -/
-theorem dtTryDepthStep_spec {w baseFront mask e permAns : ℕ}
-    {env : DTPrecompEnv} {s t : Memory.State} {st : DTDepthState}
-    (h2 : Fits w 2) (hlay : DTEnvLayout env baseFront) (hbf : baseFront ≤ permAns)
-    (hpa_lt : permAns + e ^ e ≤ s.frontier)
-    (he2 : 2 ≤ e) (he_le : e ≤ env.maxE) (he_eq : e = (maskEdgePairs env.r0 mask).length)
-    (hmask : mask < env.numMasks)
-    (hfit_nm : Fits w env.numMasks) (hfit_ee : Fits w (e ^ e + 1))
-    (hfit_ns : Fits w ((e.choose 2) ^ (2 ^ env.maxD - 1) + 1))
-    (hfit_fr : Fits w (s.frontier + (2 + e + 2 * (2 ^ env.maxD - 1) + 2 ^ env.maxD)))
-    (hm_in : DTMaskIn env he_eq permAns (by omega) s)
-    (hinv : TryDepthInv w mask e env s st t) (hf0 : st.found = 0) :
-    let dEnv : DTDepthEnv := ⟨env, mask, e, e.choose 2, permAns, e ^ e⟩
-    let optD := optDepth (endsOfMask env.r0 mask)
-    let maxNumSkels := (e.choose 2) ^ (2 ^ env.maxD - 1)
-    let S := {env.bufA.tableBase + mask} ∪
-      Set.Ico env.bufB.leafSeen (env.bufB.leafSeen + 2 ^ env.maxD) ∪
-      Set.Ico env.bufB.leafAns (env.bufB.leafAns + 2 ^ env.maxD) ∪
-      Set.Ico env.bufC.powSkelArr (env.bufC.powSkelArr + 2 ^ env.maxD) ∪ {a | s.frontier ≤ a}
-    let rank (a : DTDepthState) : ℕ := if a.found = 1 then 0 else optD + 1 - a.d
-    dtTryDepthStepSafe w (dEnv, st) t ∧
-    Memory.FramedTriple w t (dtTryDepthStep (dEnv, st))
-      (2 * 2 ^ env.maxD + 1 +
-        maxNumSkels * (5 + 2 * e + 9 * 2 ^ env.maxD + e ^ e * (4 + 5 * env.maxD))) S
-      fun a' t' => TryDepthInv w mask e env s a' t' ∧ rank a' < rank st := by
-  intro dEnv optD maxNumSkels S rank
-  have hnp_pos : 1 ≤ e.choose 2 := Nat.choose_pos he2
-  have hnp_le : e.choose 2 ≤ env.maxD := hlay.2.2.2.1 ▸ Nat.choose_le_choose 2 he_le
-  have hbf_fr : baseFront ≤ s.frontier := hbf.trans ((Nat.le_add_right _ _).trans hpa_lt)
-  obtain ⟨htb_r0, hr0a_b, hr0b_u, hu_v, hv_ep, hep_ap, -, -, hep_ws, -⟩ := hlay.edges_bounds
-  obtain ⟨-, -, htb_ap, htb_ls, htb_pe, htb_ws, hap_ab, hab_la, -, hab_pe, hab_ps, hab_ws, hla_ls,
-    -, hls_pe, hls_ps, hls_ws⟩ := hlay.buf_bounds
-  obtain ⟨-, -, -, -, hpe_ps, hps_ws, hpe_ws, -, -, -, -⟩ := hlay.work_bounds
-  have hopt_le : optD ≤ env.maxD :=
-    (optDepth_le_pairs (endsOfMask env.r0 mask)).trans (by rw [← he_eq]; exact hnp_le)
-  obtain ⟨_, hrun, _⟩ := hinv
-  obtain ⟨hd_le_opt, htfr, hwt, htmod⟩ := hrun hf0
-  have hd_le : st.d ≤ env.maxD := hd_le_opt.trans hopt_le
-  have hpow2d : 1 <<< st.d = 2 ^ st.d := by simp [Nat.shiftLeft_eq]
-  have h2d_pos : 1 ≤ 2 ^ st.d := Nat.one_le_two_pow
-  have h2d_le : 2 ^ st.d ≤ 2 ^ env.maxD := by wram_omega
-  have h2d_fit : Fits w (2 ^ st.d) := by fits
-  have hns_le : (e.choose 2) ^ (2 ^ st.d - 1) ≤ maxNumSkels :=
-    Nat.pow_le_pow_right hnp_pos (Nat.sub_le_sub_right h2d_le 1)
-  have hps_fit : Fits w ((e.choose 2) ^ (2 ^ st.d - 1) + 1) := by fits
-  let pArgs : DTPowArgs := ⟨env.bufC.powSkelArr, e.choose 2, 2 ^ st.d - 1⟩
-  have hfp_safe : dtFillPowProgSafe w pArgs t := by
-    rw [dtFillPowProgSafe_iff]
-    dsimp only [pArgs]
-    exact ⟨h2, by fits, by omega, by fits, by rw [htfr]; omega⟩
-  have hfp_tri := dtFillPowProg_spec hwt hfp_safe
-  let s1 := (Memory.spec 0).clientState t (dtFillPowProg pArgs)
-  obtain ⟨_, _, hfp_mod, _, hfp_fr, hfp_wf, hfp_arr⟩ := framedTriple_iff_realization.mp hfp_tri
-  dsimp only [pArgs] at hfp_mod hfp_arr
-  have hs1_fr : s1.frontier = s.frontier := hfp_fr.trans htfr
-  have hfp_sub : Set.Ico env.bufC.powSkelArr (env.bufC.powSkelArr + (2 ^ st.d - 1) + 1) ⊆ S :=
-    fun a ha => by region_omega
-  have hm1 : DTMaskIn env he_eq permAns (by omega) s1 :=
-    dtMaskIn_of_modifies hm_in (htmod.trans (hfp_mod.mono hfp_sub))
-      (by omega) (by omega) (by omega) (by omega) (by omega) fun a ha => by region_omega
-  obtain ⟨hsk_safe, hsk_tri⟩ := dtSearchSkel_spec (w := w) (baseFront := baseFront)
-    (mask := mask) (e := e) (d := st.d) (permAns := permAns) h2 hfp_wf hlay hbf
-    (hs1_fr.symm ▸ hpa_lt) he2 he_le he_eq hd_le hmask hfit_nm hfit_ee hps_fit
-    (hs1_fr.symm ▸ by fits [hfit_fr]) (fun k hk => hfp_arr k hk) hm1
-  have hsk_sub : {env.bufA.tableBase + mask} ∪
-      Set.Ico env.bufB.leafSeen (env.bufB.leafSeen + 2 ^ st.d) ∪
-      Set.Ico env.bufB.leafAns (env.bufB.leafAns + 2 ^ st.d) ∪ {a | s1.frontier ≤ a} ⊆ S :=
-    fun a ha => by
-      region_simp
-      rw [hs1_fr] at ha
-      omega
-  have hns_mul_le : (e.choose 2) ^ (2 ^ st.d - 1) *
-      (5 + 2 * e + 9 * 2 ^ st.d + e ^ e * (4 + 5 * st.d)) ≤
-      maxNumSkels * (5 + 2 * e + 9 * 2 ^ env.maxD + e ^ e * (4 + 5 * env.maxD)) :=
-    Nat.mul_le_mul hns_le (Nat.add_le_add (Nat.add_le_add_left (Nat.mul_le_mul_left 9 h2d_le) _)
-      (Nat.mul_le_mul_left _ (Nat.add_le_add_left (Nat.mul_le_mul_left 5 hd_le) 4)))
-  have hsk_num := hfp_arr (2 ^ st.d - 1) le_rfl
-  refine ⟨?_, ?_⟩
-  · dsimp only [dtTryDepthStepSafe, dEnv, s1, pArgs] at hsk_num ⊢
-    rw [hpow2d]
-    exact ⟨h2, h2d_fit, Nat.two_pow_pos st.d, by fits [Nat.lt_two_pow_self (n := st.d)],
-      by fits, hfp_safe, by rw [hfp_fr, htfr]; omega, hsk_num.symm ▸ hsk_safe⟩
-  dsimp only [dtTryDepthStep, dEnv]
-  rw [hpow2d]
-  let C_sk := (e.choose 2) ^ (2 ^ st.d - 1) * (5 + 2 * e + 9 * 2 ^ st.d + e ^ e * (4 + 5 * st.d))
-  refine (hfp_tri.seq hfp_sub (Memory.FramedTriple.read_bind (c := C_sk + 0)
-    (by rw [hs1_fr]; omega) ?_)).mono (by wram_omega) fun _ _ h => h
-  rw [show s1.mem (env.bufC.powSkelArr + (2 ^ st.d - 1)) = (e.choose 2) ^ (2 ^ st.d - 1)
-    from hsk_num]
-  exact hsk_tri.call (c₂ := 0) hsk_sub fun sr s2 ⟨hsr01, hs2_wf, hsr0, hsr1⟩ hs2_mod => by
-    rcases hsr01 with h0 | h1
-    · obtain ⟨hs2_fr, hlt_opt⟩ := hsr0 h0
-      simp only [h0, Nat.zero_ne_one, ↓reduceIte]
-      refine Memory.FramedTriple.pure ⟨⟨.inl rfl, fun _ => ⟨hlt_opt, hs2_fr.trans hs1_fr,
-          hs2_wf, htmod.trans ((hfp_mod.mono hfp_sub).trans (hs2_mod.mono hsk_sub))⟩,
-        fun h => absurd h Nat.zero_ne_one⟩, ?_⟩
-      simp only [rank, hf0, Nat.zero_ne_one, ↓reduceIte]
-      omega
-    · obtain ⟨hs2_fr, hval, hptr⟩ := hsr1 h1
-      simp only [h1, ↓reduceIte]
-      have hdeq : st.d = optDepth (endsOfMask env.r0 mask) := by
-        obtain ⟨T, hc, hcor, _⟩ := hval.2.2.2.1
-        have := (exists_complete_correct_iff (he_eq ▸ he2) (endsOfMask env.r0 mask) st.d).mp
-          ⟨T, hc, hcor⟩
-        omega
-      refine Memory.FramedTriple.pure ⟨⟨.inr rfl, fun h => absurd h Nat.one_ne_zero, fun _ =>
-        ⟨hdeq, by rw [hs2_fr, hs1_fr]; omega, by rw [hs2_fr, hs1_fr]; omega, hs2_wf,
-          hdeq ▸ hval, hs1_fr ▸ hptr⟩⟩, ?_⟩
-      simp only [rank, hf0, Nat.zero_ne_one, ↓reduceIte]
-      omega
-
 private theorem dtTryDepth_spec {w baseFront mask e permAns : ℕ}
     {env : DTPrecompEnv} {s : Memory.State}
     (h2 : Fits w 2) (hwf : Memory.WellFormed w s)
     (hlay : DTEnvLayout env baseFront) (hbf : baseFront ≤ permAns)
     (hpa_lt : permAns + e ^ e ≤ s.frontier)
     (he2 : 2 ≤ e) (he_le : e ≤ env.maxE) (he_eq : e = (maskEdgePairs env.r0 mask).length)
-    (hmask : mask < env.numMasks)
-    (hfit_nm : Fits w env.numMasks) (hfit_ee : Fits w (e ^ e + 1))
+    (hmask : mask < env.numMasks) (hfit_ee : Fits w (e ^ e + 1))
     (hfit_ns : Fits w ((e.choose 2) ^ (2 ^ env.maxD - 1) + 1))
     (hfit_fr : Fits w (s.frontier + (2 + e + 2 * (2 ^ env.maxD - 1) + 2 ^ env.maxD)))
     (hm_in : DTMaskIn env he_eq permAns (by omega) s) :
@@ -1131,28 +815,99 @@ private theorem dtTryDepth_spec {w baseFront mask e permAns : ℕ}
         Memory.WellFormed w s' ∧ DTMaskEntryValid env.r0 env.bufA.tableBase mask optD s' ∧
         s.frontier ≤ s'.mem (env.bufA.tableBase + mask) := by
   let optD := optDepth (endsOfMask env.r0 mask)
+  have hnp_pos : 1 ≤ e.choose 2 := Nat.choose_pos he2
   have hnp_le : e.choose 2 ≤ env.maxD := hlay.2.2.2.1 ▸ Nat.choose_le_choose 2 he_le
+  have hbf_fr : baseFront ≤ s.frontier := hbf.trans ((Nat.le_add_right _ _).trans hpa_lt)
+  obtain ⟨htb_r0, hr0a_b, hr0b_u, hu_v, hv_ep, hep_ap, -, -, hep_ws, -⟩ := hlay.edges_bounds
+  obtain ⟨-, -, htb_ap, htb_ls, htb_pe, htb_ws, hap_ab, hab_la, -, hab_pe, hab_ps, hab_ws, hla_ls,
+    -, hls_pe, hls_ps, hls_ws⟩ := hlay.buf_bounds
+  obtain ⟨-, -, -, -, hpe_ps, hps_ws, hpe_ws, -, -, -, -⟩ := hlay.work_bounds
   have hopt_le : optD ≤ env.maxD :=
     (optDepth_le_pairs (endsOfMask env.r0 mask)).trans (by rw [← he_eq]; exact hnp_le)
   let maxNumSkels := (e.choose 2) ^ (2 ^ env.maxD - 1)
   let dEnv : DTDepthEnv := ⟨env, mask, e, e.choose 2, permAns, e ^ e⟩
+  let S := {env.bufA.tableBase + mask} ∪
+    Set.Ico env.bufB.leafSeen (env.bufB.leafSeen + 2 ^ env.maxD) ∪
+    Set.Ico env.bufB.leafAns (env.bufB.leafAns + 2 ^ env.maxD) ∪
+    Set.Ico env.bufC.powSkelArr (env.bufC.powSkelArr + 2 ^ env.maxD) ∪ {a | s.frontier ≤ a}
   let C_depth := 2 * 2 ^ env.maxD + 1 +
     maxNumSkels * (5 + 2 * e + 9 * 2 ^ env.maxD + e ^ e * (4 + 5 * env.maxD))
   let rank (st : DTDepthState) (_ : Memory.State) : ℕ :=
     if st.found = 1 then 0 else optD + 1 - st.d
-  have hzero : ∀ st t, TryDepthInv w mask e env s st t → rank st t = 0 → ¬(st.found = 0) :=
-    fun st _ hi hr hf0 => by
-      have hd := (hi.2.1 hf0).1
-      dsimp only [rank] at hr
-      simp only [hf0, Nat.zero_ne_one, ↓reduceIte] at hr
-      omega
   have hinit : TryDepthInv w mask e env s ⟨0, 0⟩ s :=
     ⟨.inl rfl, fun _ => ⟨Nat.zero_le _, rfl, hwf, Memory.Modifies.refl _ s⟩,
       fun h => absurd h Nat.zero_ne_one⟩
-  obtain ⟨hsafe, htri⟩ := boundedWhile_framedTriple_spec (fun (_ : DTDepthEnv)
-      (st : DTDepthState) => st.found = 0) dtTryDepthStep dtTryDepthStepSafe hzero
-    (fun st t hinv hf0 => dtTryDepthStep_spec h2 hlay hbf hpa_lt he2 he_le he_eq hmask hfit_nm
-      hfit_ee hfit_ns hfit_fr hm_in hinv hf0)
+  obtain ⟨hsafe, htri⟩ := boundedWhile_framedTriple_spec (w := w) (d := dEnv) (B := C_depth)
+    (S := S) (rank := rank) (fun (_ : DTDepthEnv) (st : DTDepthState) => st.found = 0)
+    dtTryDepthStep dtTryDepthStepSafe
+    (fun st _ hi hr hf0 => by
+      have hd := (hi.2.1 hf0).1
+      dsimp only [rank] at hr; simp only [hf0, Nat.zero_ne_one, ↓reduceIte] at hr; omega)
+    (fun st t ⟨_, hrun, _⟩ hf0 => by
+      obtain ⟨hd_le_opt, htfr, hwt, htmod⟩ := hrun hf0
+      have hd_le : st.d ≤ env.maxD := hd_le_opt.trans hopt_le
+      have hpow2d : 1 <<< st.d = 2 ^ st.d := by simp [Nat.shiftLeft_eq]
+      have h2d_pos : 1 ≤ 2 ^ st.d := Nat.one_le_two_pow
+      have h2d_le : 2 ^ st.d ≤ 2 ^ env.maxD := by wram_omega
+      have h2d_fit : Fits w (2 ^ st.d) := by fits
+      have hns_le : (e.choose 2) ^ (2 ^ st.d - 1) ≤ maxNumSkels :=
+        Nat.pow_le_pow_right hnp_pos (Nat.sub_le_sub_right h2d_le 1)
+      have hps_fit : Fits w ((e.choose 2) ^ (2 ^ st.d - 1) + 1) := by fits [hfit_ns]
+      let pArgs : DTPowArgs := ⟨env.bufC.powSkelArr, e.choose 2, 2 ^ st.d - 1⟩
+      have hfp_safe : dtFillPowProgSafe w pArgs t := by
+        rw [dtFillPowProgSafe_iff]; dsimp only [pArgs]
+        exact ⟨h2, by fits [h2d_fit], by omega, by fits [hps_fit], by rw [htfr]; omega⟩
+      have hfp_tri := dtFillPowProg_spec hwt hfp_safe
+      obtain ⟨_, s1, -, hs1_def, hfp_eq, hfp_mod, _, hfp_fr, hfp_wf, hfp_arr⟩ := hfp_tri.exists_eq
+      dsimp only [pArgs] at hs1_def hfp_eq hfp_mod hfp_arr
+      have hs1_fr : s1.frontier = s.frontier := hfp_fr.trans htfr
+      have hfp_sub : Set.Ico env.bufC.powSkelArr (env.bufC.powSkelArr + (2 ^ st.d - 1) + 1) ⊆ S :=
+        fun a ha => by region_omega
+      have hm1 : DTMaskIn env he_eq permAns (by omega) s1 :=
+        dtMaskIn_of_modifies hm_in (htmod.trans (hfp_mod.mono hfp_sub))
+          (by omega) (by omega) (by omega) (by omega) (by omega) fun a ha => by region_omega
+      obtain ⟨hsk_safe, hsk_tri⟩ := dtSearchSkel_spec (w := w) (baseFront := baseFront)
+        (mask := mask) (e := e) (d := st.d) (permAns := permAns) h2 hfp_wf hlay hbf
+        (hs1_fr.symm ▸ hpa_lt) he2 he_le he_eq hd_le hmask hfit_ee hps_fit
+        (hs1_fr.symm ▸ by fits [hfit_fr]) (fun k hk => hfp_arr k hk) hm1
+      have hsk_sub : {env.bufA.tableBase + mask} ∪
+          Set.Ico env.bufB.leafSeen (env.bufB.leafSeen + 2 ^ st.d) ∪
+          Set.Ico env.bufB.leafAns (env.bufB.leafAns + 2 ^ st.d) ∪ {a | s1.frontier ≤ a} ⊆ S :=
+        fun a ha => by region_simp; rw [hs1_fr] at ha; omega
+      have hns_mul_le : (e.choose 2) ^ (2 ^ st.d - 1) *
+          (5 + 2 * e + 9 * 2 ^ st.d + e ^ e * (4 + 5 * st.d)) ≤
+          maxNumSkels * (5 + 2 * e + 9 * 2 ^ env.maxD + e ^ e * (4 + 5 * env.maxD)) :=
+        Nat.mul_le_mul hns_le (Nat.add_le_add (Nat.add_le_add_left (Nat.mul_le_mul_left 9 h2d_le) _)
+          (Nat.mul_le_mul_left _ (Nat.add_le_add_left (Nat.mul_le_mul_left 5 hd_le) 4)))
+      have hsk_num := hfp_arr (2 ^ st.d - 1) le_rfl
+      refine ⟨?_, ?_⟩
+      · dsimp only [dtTryDepthStepSafe, dEnv] at hsk_num ⊢
+        rw [hpow2d, hs1_def]
+        exact ⟨h2, h2d_fit, Nat.two_pow_pos st.d, by fits [Nat.lt_two_pow_self (n := st.d)],
+          by fits, hfp_safe, by rw [hs1_fr]; omega, hsk_num.symm ▸ hsk_safe⟩
+      · obtain ⟨sr, s2, -, -, hsk_eq, hs2_mod, hsr01, hs2_wf, hsr0, hsr1⟩ := hsk_tri.exists_eq
+        clear hfp_tri hsk_tri
+        dsimp only [dtTryDepthStep, dEnv]
+        rw [hpow2d]
+        by_cases h1 : sr.found = 1
+        · framed_triple [hsk_num, h1]
+          obtain ⟨hs2_fr, hval, hptr⟩ := hsr1 h1
+          have hdeq : st.d = optDepth (endsOfMask env.r0 mask) := by
+            obtain ⟨T, hc, hcor, _⟩ := hval.2.2.2.1
+            have := (exists_complete_correct_iff (he_eq ▸ he2) (endsOfMask env.r0 mask) st.d).mp
+              ⟨T, hc, hcor⟩
+            omega
+          exact ⟨⟨.inr rfl, fun h => absurd h Nat.one_ne_zero, fun _ =>
+              ⟨hdeq, by rw [hs2_fr, hs1_fr]; omega, by rw [hs2_fr, hs1_fr]; omega, hs2_wf,
+                hdeq ▸ hval, hs1_fr ▸ hptr⟩⟩,
+            by dsimp only [rank]; simp only [hf0, Nat.zero_ne_one, ↓reduceIte]; omega⟩
+        · framed_triple [hsk_num, h1]
+          have h0 : sr.found = 0 := hsr01.resolve_right h1
+          obtain ⟨hs2_fr, hlt_opt⟩ := hsr0 h0
+          exact ⟨⟨.inl rfl, fun _ => ⟨hlt_opt, hs2_fr.trans hs1_fr, hs2_wf,
+                htmod.trans ((hfp_mod.mono hfp_sub).trans (hs2_mod.mono hsk_sub))⟩,
+              fun h => absurd h Nat.zero_ne_one⟩,
+            by dsimp only [rank]; simp only [hf0, Nat.zero_ne_one, ↓reduceIte]; omega⟩)
     hinit (fuel := env.maxD + 1) (by simp only [rank, Nat.zero_ne_one, ↓reduceIte]; omega)
   have heq_w : dtTryDepthWhile (dEnv, 0) = boundedWhile
       (fun (_ : DTDepthEnv) (st : DTDepthState) => st.found = 0) dtTryDepthStep dEnv
@@ -1221,7 +976,7 @@ theorem dtBuildAndSearchProg_spec {w baseFront mask e : ℕ}
     (h2 : Fits w 2) (hwf : Memory.WellFormed w s) (hlay : DTEnvLayout env baseFront)
     (hbf_lt : baseFront ≤ s.frontier) (he2 : 2 ≤ e) (he_le : e ≤ env.maxE)
     (he_eq : e = (maskEdgePairs env.r0 mask).length) (hmask : mask < env.numMasks)
-    (hfit_nm : Fits w env.numMasks) (hfit_ee : Fits w (e ^ e + 1))
+    (hfit_ee : Fits w (e ^ e + 1))
     (hfit_ns : Fits w ((e.choose 2) ^ (2 ^ env.maxD - 1) + 1))
     (hfit_fr : Fits w (s.frontier + e ^ e + (2 + e + 2 * (2 ^ env.maxD - 1) + 2 ^ env.maxD)))
     (hpowe : ∀ j ≤ e, s.mem (env.bufC.powEArr + j) = e ^ j)
@@ -1261,17 +1016,14 @@ theorem dtBuildAndSearchProg_spec {w baseFront mask e : ℕ}
   obtain ⟨hpa_safe, hpa_tri⟩ := dtPermAns_loop_spec (w := w) (baseFront := baseFront)
     (mask := mask) (e := e) (permAns := permAns) h2 hwf1 hlay hbf_lt he2 he_le he_eq
     (by omega) hfit_ee hpowe hends
-  let s2 := (Memory.spec 0).clientState s1 (iterate dtPermAnsStep (env, e, permAns) (e ^ e) 0)
-  obtain ⟨_, _, hpa_mod, _, hpa_fr, hpa_wf, hpa_arr⟩ := framedTriple_iff_realization.mp hpa_tri
+  obtain ⟨_, s2, -, hs2_def, hpa_eq, hpa_mod, -, hpa_fr, hpa_wf, hpa_arr⟩ := hpa_tri.exists_eq
   have hs2_fr : s2.frontier = s.frontier + e ^ e := hpa_fr
   have hap_safe : dtFillAllPairsProgSafe w ⟨env.bufB.allPairA, env.bufB.allPairB, e⟩ s2 := by
     rw [dtFillAllPairsProgSafe_iff]
     dsimp only
     exact ⟨h2, by fits, by fits, fun _ => by omega, by omega, by omega, .inl (by omega)⟩
   have hap_tri := dtFillAllPairsProg_spec hpa_wf hap_safe
-  let s3 := (Memory.spec 0).clientState s2
-    (dtFillAllPairsProg ⟨env.bufB.allPairA, env.bufB.allPairB, e⟩)
-  obtain ⟨_, _, hap_mod, _, hap_fr, hap_wf, hap_arr⟩ := framedTriple_iff_realization.mp hap_tri
+  obtain ⟨_, s3, -, hs3_def, hap_eq, hap_mod, -, hap_fr, hap_wf, hap_arr⟩ := hap_tri.exists_eq
   dsimp only at hap_mod hap_fr hap_arr
   have hs3_fr : s3.frontier = s.frontier + e ^ e := hap_fr.trans hpa_fr
   have hpa_sub : (Set.Ico env.bufB.rankArr (env.bufB.rankArr + env.maxE) ∪
@@ -1302,7 +1054,7 @@ theorem dtBuildAndSearchProg_spec {w baseFront mask e : ℕ}
           exact hpa_arr code hc⟩
   obtain ⟨htry_safe, htry_tri⟩ := dtTryDepth_spec (w := w) (baseFront := baseFront)
     (mask := mask) (e := e) (permAns := permAns) h2 hap_wf hlay hbf_lt (by rw [hs3_fr]) he2 he_le
-    he_eq hmask hfit_nm hfit_ee hfit_ns (by rw [hs3_fr]; exact hfit_fr) hm_in
+    he_eq hmask hfit_ee hfit_ns (by rw [hs3_fr]; exact hfit_fr) hm_in
   have htry_sub : ({env.bufA.tableBase + mask} ∪
       Set.Ico env.bufB.leafSeen (env.bufB.leafSeen + 2 ^ env.maxD) ∪
       Set.Ico env.bufB.leafAns (env.bufB.leafAns + 2 ^ env.maxD) ∪
@@ -1311,20 +1063,14 @@ theorem dtBuildAndSearchProg_spec {w baseFront mask e : ℕ}
   refine ⟨?_, ?_⟩
   · dsimp only [dtBuildAndSearchProgSafe]
     rw [hpe_eq]
-    exact ⟨h2, by omega, hfit_pa, by omega, by fits, hpa_safe, hap_safe,
-      by simpa only [← Nat.choose_two_right] using htry_safe⟩
+    exact ⟨h2, by omega, hfit_pa, by omega, by fits, hpa_safe, hs2_def ▸ hap_safe,
+      by rw [hs2_def, hs3_def]; simpa only [← Nat.choose_two_right] using htry_safe⟩
   · dsimp only [dtBuildAndSearchProg]
-    let C_pa := e ^ e * (2 + 7 * e + env.r0 + e * (5 + 2 * env.r0))
-    let C_try := (env.maxD + 1) * (2 * 2 ^ env.maxD + 1 + (e.choose 2) ^ (2 ^ env.maxD - 1) *
-      (5 + 2 * e + 9 * 2 ^ env.maxD + e ^ e * (4 + 5 * env.maxD)))
-    refine (Memory.FramedTriple.read_bind (c := (C_pa + (e * (1 + 2 * e) + (C_try + 0))) + 1)
-      (by omega) ?_).mono (by wram_omega) fun _ _ h => h
-    rw [hpe_eq]
-    refine Memory.FramedTriple.allocBlockDirty_bind hfit_pa ?_
-    rw [show e * (e - 1) / 2 = e.choose 2 from (Nat.choose_two_right e).symm]
-    exact hpa_tri.seq hpa_sub (hap_tri.seq hap_sub (htry_tri.call (c₂ := 0) htry_sub
-      fun _ _ ⟨_, _, hs'_ge, hs'_le, hs'_wf, hs'_val, hs'_ptr⟩ _ =>
-        Memory.FramedTriple.pure ⟨hs3_fr ▸ hs'_le, hs'_wf, hs'_val, by omega, by omega⟩))
+    obtain ⟨_, s', -, -, htry_eq, -, _, _, hs'_ge, hs'_le, hs'_wf, hs'_val, hs'_ptr⟩ :=
+      htry_tri.exists_eq
+    clear hpa_tri hap_tri htry_tri
+    have hch : e * (e - 1) / 2 = e.choose 2 := (Nat.choose_two_right e).symm
+    framed_triple [hpe_eq, hch]
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest
 

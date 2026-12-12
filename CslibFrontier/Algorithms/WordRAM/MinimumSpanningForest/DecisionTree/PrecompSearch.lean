@@ -7,7 +7,11 @@ Authors: vvauted
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompMaskSearch
+public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Layout
+public import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompEval
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompKruskal
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompMaskSearch
 import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
@@ -249,81 +253,6 @@ private theorem realizes_dtProcessMaskStep : Realizes .exact
     | exact hdec | exact htriv (by omega)
     | exact (hbig (by omega)).1 | exact (hbig (by omega)).2 | fits
 
-/-- Nontrivial (`2 ≤ e`) branch of `dtProcessMaskStep`: populates `powEArr` with `e ^ 0 .. e ^ e`
-and invokes `dtBuildAndSearchProg` to write the optimal decision-tree entry for `mask`. -/
-theorem dtProcessMask_nontrivial_spec {w baseFront mask e : ℕ}
-    {env : DTPrecompEnv} {s1 : Memory.State}
-    (h2 : Fits w 2) (hwf1 : Memory.WellFormed w s1) (hlay : DTEnvLayout env baseFront)
-    (hbf_lt : baseFront ≤ s1.frontier) (hmask : mask < env.numMasks)
-    (hfit_nm : Fits w env.numMasks) (hfit_cost : Fits w (dtPrecompCost env.r0))
-    (hfit_dt : Fits w (s1.frontier + 2 ^ (2 ^ (2 * env.r0 ^ 4 + 5))))
-    (he2 : 2 ≤ e) (he_le : e ≤ env.maxE) (he_eq : e = (maskEdgePairs env.r0 mask).length)
-    (hdec_arr : ∀ j (hj : j < (maskEdgePairs env.r0 mask).length),
-      s1.mem (env.bufA.edgeU + j) = (maskEdgePairs env.r0 mask)[j].1.val ∧
-      s1.mem (env.bufA.edgeV + j) = (maskEdgePairs env.r0 mask)[j].2.val ∧
-      s1.mem (env.bufA.edgePair + j) =
-        pairIdx (maskEdgePairs env.r0 mask)[j].1.val (maskEdgePairs env.r0 mask)[j].2.val) :
-    let s2 := (Memory.spec 0).clientState s1 (dtFillPowProg ⟨env.bufC.powEArr, e, e⟩)
-    let S := {a | (env.bufA.edgeU ≤ a ∧ a < baseFront) ∨
-      a = env.bufA.tableBase + mask ∨ s1.frontier ≤ a}
-    let C_bs := 2 + e ^ e * (2 + 7 * e + env.r0 + e * (5 + 2 * env.r0)) + e * (1 + 2 * e) +
-      (env.maxD + 1) * (2 * 2 ^ env.maxD + 1 + (e.choose 2) ^ (2 ^ env.maxD - 1) *
-        (5 + 2 * e + 9 * 2 ^ env.maxD + e ^ e * (4 + 5 * env.maxD)))
-    dtFillPowProgSafe w ⟨env.bufC.powEArr, e, e⟩ s1 ∧
-    dtBuildAndSearchProgSafe w ⟨env, mask, e⟩ s2 ∧
-    Memory.FramedTriple w s1
-      (do
-        let _ ← dtFillPowProg ⟨env.bufC.powEArr, e, e⟩
-        dtBuildAndSearchProg ⟨env, mask, e⟩
-        pure (mask + 1))
-      ((1 + 2 * e) + (C_bs + 0)) S fun res s' =>
-      res = mask + 1 ∧ s1.frontier ≤ s'.frontier ∧
-      s'.frontier ≤ s1.frontier + 2 ^ (2 ^ (2 * env.r0 ^ 4 + 5)) ∧
-      Memory.WellFormed w s' ∧
-      DTMaskEntryValid env.r0 env.bufA.tableBase mask (optDepth (endsOfMask env.r0 mask)) s' ∧
-      s1.frontier ≤ s'.mem (env.bufA.tableBase + mask) := by
-  intro s2 S C_bs
-  have hr2 := hlay.1
-  have hmaxE := hlay.2.1
-  have hnm := hlay.2.2.1
-  have hmaxD := hlay.2.2.2.1
-  obtain ⟨htb_r0, hr0a_b, hr0b_u, hu_v, hv_ep, -, hep_pe, -, hep_ws, -⟩ := hlay.edges_bounds
-  obtain ⟨-, -, -, -, -, -, hpe_ws, -, hu_ap, -, -⟩ := hlay.work_bounds
-  obtain ⟨har'_fr, har'_ee, har'_ns, -, _, _, _, _⟩ := dtPrecompArithBounds hr2 (hmaxE ▸ he_le)
-  rw [← hmaxE, ← hmaxD] at har'_fr
-  have hfit_e1 : Fits w (e + 1) := by
-    fits [hnm ▸ hfit_nm, Nat.lt_two_pow_self (n := env.maxE)]
-  have hfit_ee : Fits w (e ^ e + 1) :=
-    hfit_cost.of_le (le_dtPrecompCost_of_exp_le hr2 (by omega) har'_ee)
-  have hfit_ns : Fits w ((e.choose 2) ^ (2 ^ env.maxD - 1) + 1) := by
-    rw [hmaxD, hmaxE]
-    exact hfit_cost.of_le (le_dtPrecompCost_of_exp_le hr2 (by omega) har'_ns)
-  have hfp_safe : dtFillPowProgSafe w ⟨env.bufC.powEArr, e, e⟩ s1 := by
-    rw [dtFillPowProgSafe_iff]
-    dsimp only
-    exact ⟨h2, hfit_e1, by omega, by fits, by omega⟩
-  have hfp_tri := dtFillPowProg_spec hwf1 hfp_safe
-  obtain ⟨_, _, hfp_mod, _, hfp_fr, hfp_wf, hfp_arr⟩ := framedTriple_iff_realization.mp hfp_tri
-  dsimp only at hfp_mod hfp_fr hfp_arr
-  have hfp_sub : Set.Ico env.bufC.powEArr (env.bufC.powEArr + e + 1) ⊆ S :=
-    fun a ha => by region_omega
-  have hfp_pres_ev : ∀ a < baseFront, a < env.bufC.powEArr → s2.mem a = s1.mem a :=
-    fun a ha1 ha2 => hfp_mod.mem_eq_of_not_mem (by omega) (by region_omega)
-  obtain ⟨hbs_safe, hbs_tri⟩ := dtBuildAndSearchProg_spec (w := w) (baseFront := baseFront)
-    (mask := mask) (e := e) h2 hfp_wf hlay (by rw [hfp_fr]; exact hbf_lt) he2 he_le he_eq hmask
-    hfit_nm hfit_ee hfit_ns (by rw [hfp_fr]; fits) hfp_arr
-    (fun j hj => have := (he_eq ▸ hj).trans_le he_le
-      ⟨(hfp_pres_ev _ (by omega) (by omega)).trans (hdec_arr j hj).1,
-       (hfp_pres_ev _ (by omega) (by omega)).trans (hdec_arr j hj).2.1⟩)
-    (fun j hj => have := (he_eq ▸ hj).trans_le he_le
-      (hfp_pres_ev _ (by omega) (by omega)).trans (hdec_arr j hj).2.2)
-  have hbs_sub : {a | (env.bufB.allPairA ≤ a ∧ a < baseFront) ∨
-      a = env.bufA.tableBase + mask ∨ s2.frontier ≤ a} ⊆ S := fun a ha => by region_omega
-  refine ⟨hfp_safe, hbs_safe, hfp_tri.seq hfp_sub (hbs_tri.call (c₂ := 0) hbs_sub
-    fun _ _ ⟨hs3_fr, hs3_wf, hs3_val, hs3_ptr, hs3_ge⟩ _ =>
-      Memory.FramedTriple.pure ⟨rfl, hfp_fr ▸ hs3_ge, by rw [hfp_fr] at hs3_fr; omega,
-        hs3_wf, hs3_val, hfp_fr ▸ hs3_ptr⟩)⟩
-
 private theorem dtProcessMaskStep_spec {w baseFront mask : ℕ}
     {env : DTPrecompEnv} {s : Memory.State}
     (h2 : Fits w 2) (hwf : Memory.WellFormed w s) (hlay : DTEnvLayout env baseFront)
@@ -358,24 +287,18 @@ private theorem dtProcessMaskStep_spec {w baseFront mask : ℕ}
     (.inl (hmaxE ▸ by wram_omega)) (.inl (hmaxE ▸ by wram_omega)) (.inl (hmaxE ▸ by wram_omega))
     (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega))
     (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega))
-  let e := (Memory.spec 0).clientResult s (dtDecodeMaskProg dArgs)
-  let s1 := (Memory.spec 0).clientState s (dtDecodeMaskProg dArgs)
-  obtain ⟨_, _, _, hda, hdec_fr, hdec_wf, hdec_arr⟩ := framedTriple_iff_realization.mp hdec_tri
+  obtain ⟨e, s1, he_def, hs1_def, hdec_eq, -, hda, hdec_fr, hdec_wf, hdec_arr⟩ := hdec_tri.exists_eq
   dsimp only [dArgs] at hda hdec_arr
   have he_le : e ≤ env.maxE := by
-    dsimp only [e]
     rw [hda, hmaxE, length_maskEdgePairs]
     exact (Finset.card_filter_le _ _).trans_eq (Finset.card_range _)
   have h4_le_exp : 4 ≤ 2 ^ (2 ^ (2 * env.r0 ^ 4 + 5)) := by
     wram_omega [show (4 : ℕ) = 2 ^ 2 by decide, Nat.lt_two_pow_self (n := 2 * env.r0 ^ 4 + 5)]
   let S := {a | (env.bufA.edgeU ≤ a ∧ a < baseFront) ∨
     a = env.bufA.tableBase + mask ∨ s.frontier ≤ a}
-  have hdec_sub : (Set.Ico env.bufA.edgeU (env.bufA.edgeU + env.maxE) ∪
-      Set.Ico env.bufA.edgeV (env.bufA.edgeV + env.maxE) ∪
-      Set.Ico env.bufA.edgePair (env.bufA.edgePair + env.maxE)) ⊆ S :=
-    fun a ha => by region_omega
-  obtain ⟨_, _, _, har_step, har_triv, _, _, _⟩ := dtPrecompArithBounds hr2 (hmaxE ▸ he_le)
-  rw [← hmaxE, ← hmaxD] at har_step
+  obtain ⟨har_fr, har_ee, har_ns, har_step, har_triv, _, _, _⟩ :=
+    dtPrecompArithBounds hr2 (hmaxE ▸ he_le)
+  rw [← hmaxE, ← hmaxD] at har_fr har_step
   rw [← hmaxE] at har_triv
   by_cases he1 : e ≤ 1
   · obtain ⟨htr_safe, htr_tri⟩ := dtWriteTrivialEntry_spec (w := w) (r0 := env.r0)
@@ -386,30 +309,44 @@ private theorem dtProcessMaskStep_spec {w baseFront mask : ℕ}
       (by rw [hdec_fr]; fits) (fun j hj => (hdec_arr j hj).2.2)
     have hopt0 : optDepth (endsOfMask env.r0 mask) = 0 :=
       optDepth_eq_zero_of_le_one (by rw [← hda]; exact he1) _
-    refine ⟨⟨h2, by fits, by dsimp only; omega, hdec_safe, fun _ => htr_safe,
-      fun h => absurd he1 h⟩, ?_⟩
+    refine ⟨by dsimp only [dtProcessMaskStepSafe]; exact ⟨h2, by fits, by omega, hdec_safe,
+      fun _ => he_def ▸ hs1_def ▸ htr_safe, fun h => absurd (he_def ▸ he1) h⟩, ?_⟩
+    obtain ⟨_, s2, -, -, htr_eq, -, hs2_fr, hs2_wf, hs2_ptr, hs2_val⟩ := htr_tri.exists_eq
+    clear hdec_tri htr_tri
     dsimp only [dtProcessMaskStep]
-    refine (Memory.FramedTriple.read_bind (by omega) (hdec_tri.seq hdec_sub (c₂ := 8 + 0) (by
-      change Memory.FramedTriple w s1 (if e ≤ 1 then _ else _) (8 + 0) S _
-      simp only [he1, ↓reduceIte]
-      exact htr_tri.call (c₂ := 0) (fun a ha => by region_omega)
-        fun _ _ ⟨hs2_fr, hs2_wf, hs2_ptr, hs2_val⟩ _ =>
-          Memory.FramedTriple.pure ⟨rfl, by omega, by omega, hs2_wf, hopt0 ▸ hs2_val,
-            by rw [hs2_ptr, hdec_fr]⟩))).mono (by dsimp only [dArgs]; omega) fun _ _ h => h
-  · obtain ⟨hfp_safe, hbs_safe, hnt_tri⟩ := dtProcessMask_nontrivial_spec h2 hdec_wf hlay
-      (hdec_fr.symm ▸ hbf_lt) hmask hfit_nm hfit_cost (hdec_fr.symm ▸ hfit_dt)
-      (by omega) he_le hda hdec_arr
-    refine ⟨⟨h2, by fits, by dsimp only; omega, hdec_safe, fun h => absurd h he1,
-      fun _ => ⟨hfp_safe, hbs_safe⟩⟩, ?_⟩
+    framed_triple [he1]
+    · exact ⟨rfl, by omega, by omega, hs2_wf, hopt0 ▸ hs2_val, by rw [hs2_ptr, hdec_fr]⟩
+  · have hfit_ee : Fits w (e ^ e + 1) :=
+      hfit_cost.of_le (le_dtPrecompCost_of_exp_le hr2 (by omega) har_ee)
+    have hfit_ns : Fits w ((e.choose 2) ^ (2 ^ env.maxD - 1) + 1) := by
+      rw [hmaxD, hmaxE]
+      exact hfit_cost.of_le (le_dtPrecompCost_of_exp_le hr2 (by omega) har_ns)
+    have hfp_safe : dtFillPowProgSafe w ⟨env.bufC.powEArr, e, e⟩ s1 := by
+      rw [dtFillPowProgSafe_iff]
+      dsimp only
+      exact ⟨h2, by fits, by omega, by fits, by omega⟩
+    have hfp_tri := dtFillPowProg_spec hdec_wf hfp_safe
+    obtain ⟨_, s2, -, hs2_def, hfp_eq, hfp_mod, _, hfp_fr, hfp_wf, hfp_arr⟩ := hfp_tri.exists_eq
+    dsimp only at hfp_mod hfp_fr hfp_arr
+    have hfp_pres_ev : ∀ a < baseFront, a < env.bufC.powEArr → s2.mem a = s1.mem a :=
+      fun a ha1 ha2 => hfp_mod.mem_eq_of_not_mem (by omega) (by region_omega)
+    obtain ⟨hbs_safe, hbs_tri⟩ := dtBuildAndSearchProg_spec (w := w) (baseFront := baseFront)
+      (mask := mask) (e := e) h2 hfp_wf hlay (by rw [hfp_fr, hdec_fr]; exact hbf_lt) (by omega)
+      he_le hda hmask hfit_ee hfit_ns (by rw [hfp_fr, hdec_fr]; fits) hfp_arr
+      (fun j hj => have := (hda ▸ hj).trans_le he_le
+        ⟨(hfp_pres_ev _ (by omega) (by omega)).trans (hdec_arr j hj).1,
+         (hfp_pres_ev _ (by omega) (by omega)).trans (hdec_arr j hj).2.1⟩)
+      (fun j hj => have := (hda ▸ hj).trans_le he_le
+        (hfp_pres_ev _ (by omega) (by omega)).trans (hdec_arr j hj).2.2)
+    refine ⟨by dsimp only [dtProcessMaskStepSafe]; exact ⟨h2, by fits, by omega, hdec_safe,
+      fun h => absurd (he_def ▸ h) he1,
+      fun _ => ⟨he_def ▸ hs1_def ▸ hfp_safe, he_def ▸ hs1_def ▸ hs2_def ▸ hbs_safe⟩⟩, ?_⟩
+    obtain ⟨_, s3, -, -, hbs_eq, -, hs3_fr, hs3_wf, hs3_val, hs3_ptr, hs3_ge⟩ := hbs_tri.exists_eq
+    clear hdec_tri hfp_tri hbs_tri
     dsimp only [dtProcessMaskStep]
-    let C_bs := 2 + e ^ e * (2 + 7 * e + env.r0 + e * (5 + 2 * env.r0)) + e * (1 + 2 * e) +
-      (env.maxD + 1) * (2 * 2 ^ env.maxD + 1 + (e.choose 2) ^ (2 ^ env.maxD - 1) *
-        (5 + 2 * e + 9 * 2 ^ env.maxD + e ^ e * (4 + 5 * env.maxD)))
-    refine (Memory.FramedTriple.read_bind (by omega) (hdec_tri.seq hdec_sub
-      (c₂ := (1 + 2 * e) + (C_bs + 0)) (by
-        change Memory.FramedTriple w s1 (if e ≤ 1 then _ else _) ((1 + 2 * e) + (C_bs + 0)) S _
-        simp only [he1, ↓reduceIte]
-        simpa only [hdec_fr] using hnt_tri))).mono (by wram_omega) fun _ _ h => h
+    framed_triple [he1]
+    dsimp only [dArgs]
+    wram_omega
 
 private def dtPrecompTrivial (_ : Unit) : Memory.Prog ℕ := do
   let tblBlk ← Memory.allocBlockDirty 1
@@ -622,16 +559,17 @@ private theorem dtPrecompMain_spec {w r0 : ℕ} {s : Memory.State}
     exact ⟨h2, by wram_omega, by wram_omega, fun _ => by wram_omega, by wram_omega, by wram_omega,
       .inl (by omega)⟩
   have hap_tri := dtFillAllPairsProg_spec (s := s2) ⟨hfit_alloc, hwf.mem_fits⟩ hap_safe
-  let s3 := (Memory.spec 0).clientState s2
-    (dtFillAllPairsProg ⟨env.bufA.r0PairA, env.bufA.r0PairB, r0⟩)
-  obtain ⟨_, _, _, _, hfp_fr, hfp_wf, hfp_arr⟩ := framedTriple_iff_realization.mp hap_tri
+  obtain ⟨_, s3, -, hs3_def, hap_eq, -, -, hfp_fr, hfp_wf, hfp_arr⟩ := hap_tri.exists_eq
   obtain ⟨hloop_safe, hloop_tri⟩ := dtPrecompMain_loop_spec (s := s) (s0 := s3) h2 hfit hlay rfl
     hfp_fr (by dsimp only [env]; rw [hfp_fr]; exact hfr_add) hfit_nm hfp_wf hfp_arr
+  obtain ⟨_, s4, -, -, hloop_eq, -, hs4_wf, hs4_fr, hs4_tab, hs4_bnd⟩ := hloop_tri.exists_eq
+  clear hap_tri hloop_tri
+  have hfit_alloc1 : Fits w (s.frontier + numMasks) := by fits
   have hshift_eq : ∀ n, 1 <<< n = 2 ^ n := fun n => by rw [Nat.shiftLeft_eq, Nat.one_mul]
   refine ⟨by dsimp only [dtPrecompMainSafe]; simp only [← Nat.choose_two_right, hshift_eq]; exact
       ⟨h2, hr2, by rw [mul_pred_eq_two_mul_choose_two r0]; wram_omega, hfit_nm,
         by rw [mul_pred_eq_two_mul_choose_two (r0.choose 2)]; wram_omega, by wram_omega,
-        hfit_alloc, hap_safe, hloop_safe⟩,
+        hfit_alloc, hap_safe, hs3_def ▸ hloop_safe⟩,
     Memory.FramedTriple.drop_fresh (S := ∅) (by
       have hcost_le : r0 * (1 + 2 * r0) + (env.numMasks * 2 ^ (2 ^ (2 * env.r0 ^ 4 + 11)) + 0) +
           1 + 1 ≤ dtPrecompCost r0 := by
@@ -639,11 +577,11 @@ private theorem dtPrecompMain_spec {w r0 : ℕ} {s : Memory.State}
         wram_omega
       dsimp only [dtPrecompMain, dtRunPrecompLoop]
       simp only [← Nat.choose_two_right, hshift_eq]
-      refine (Memory.FramedTriple.allocBlockDirty_bind (by wram_omega)
-        (Memory.FramedTriple.allocBlockDirty_bind hfit_alloc
-          (hap_tri.seq (by dsimp only [env, mkDTPrecompEnv]; region_omega)
-            (hloop_tri.call (c₂ := 0) Set.subset_union_right fun _ _ h _ => .pure h)))).mono
-        (by omega) fun _ _ h => h)⟩
+      refine (Memory.FramedTriple.allocBlockDirty_bind hfit_alloc1
+        (Memory.FramedTriple.allocBlockDirty_bind hfit_alloc ?_)).mono (by omega) fun _ _ h => h
+      framed_triple
+      dsimp only [env, mkDTPrecompEnv]
+      region_omega)⟩
 
 /-! ## Section 3: Public `precomputeDTProg` Entry Point and Specifications -/
 

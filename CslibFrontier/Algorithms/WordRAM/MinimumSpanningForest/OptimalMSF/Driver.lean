@@ -558,16 +558,15 @@ private theorem optimalMSFBranchB_spec {w nOrig n₀ edgeBase₀ : ℕ}
       hmod1.mem_eq_of_not_mem (hx.trans_le hes0_fr) (Set.notMem_empty x))
     (hes0_fr.trans hs_le_s1) hinv0 hfit_alloc (by dsimp only [fBudget]; omega)
     (by dsimp only [fBudget]; fits)
-  obtain ⟨stFin, s₃, h_stFin, h_s3, hloop, -, hst0, -, hst_exit, hnFin_le, hmFin_le, hebFin_fr,
-    hwf3, hmod3, hfr_s3, accFin, esFin, hesFin_len, hesFin_holds, -, haccFin_len, haccFin_mem,
+  obtain ⟨stFin, s₃, h_stFin, h_s3, hloop, -, hst_exit, hnFin_le, hmFin_le, hebFin_fr,
+    hwf3, hmod3, hfr_s3, accFin, esFin, hesFin_len, hesFin_holds, haccFin_len, haccFin_mem,
     hinvFin⟩ := hloop_ft.exists_eq
-  simp only [hst0, Nat.zero_ne_one, ↓reduceIte, add_zero] at hfr_s3
   -- Stage 4: the dense-case finish and the emission of the selected original edges.
   have hbeta_fin : esFin.length * Nat.iterClogBeta ((2 * esFin.length) / stFin.numVerts)
       stFin.numVerts ≤ 44 * esFin.length + 1280 := by
     have h := Nat.mul_iterClogBeta_div_le_iterLog (by decide : 1 ≤ 3) esFin.length stFin.numVerts
     simp only [Nat.reduceAdd, Nat.reduceMul, Nat.mul_assoc] at h
-    rcases hesFin_len ▸ hst_exit hst0 with h0 | hn64 | hdense
+    rcases hesFin_len ▸ hst_exit with h0 | hn64 | hdense
     · simp [h0]
     · have hlog64 : Nat.iterLog 3 stFin.numVerts ≤ 1 :=
         (Nat.iterLog_mono 3 hn64).trans (by decide : Nat.iterLog 3 64 ≤ 1)
@@ -588,10 +587,10 @@ private theorem optimalMSFBranchB_spec {w nOrig n₀ edgeBase₀ : ℕ}
   · dsimp only
     rw [h_tb, h_s1]
     exact ⟨hfit_alloc, hsafe_loop, by rw [h_stFin, h_s3]; exact hsafe_fin⟩
-  · unfold optimalMSFBranchB
-    refine (FramedTriple.call_eq h1 (Set.subset_univ _) <|
-      FramedTriple.allocDirty_bind hfit_alloc <|
-      FramedTriple.call_eq hloop (Set.subset_univ _) hfin).mono (by omega) fun _ _ => id
+  · obtain ⟨resFin, s₄, -, -, hfin_eq, -, hfin_post⟩ := hfin.exists_eq
+    clear hloop_ft hfin
+    unfold optimalMSFBranchB
+    framed_triple
 
 /-! ## Section 5: Private Dispatch (`optimalMSFPositiveProg`, `optimalMSFNonEmptyProg`) -/
 

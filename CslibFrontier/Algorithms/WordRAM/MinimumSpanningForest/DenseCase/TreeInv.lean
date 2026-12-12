@@ -11,12 +11,11 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.L
 import CslibFrontier.Foundations.Data.List.Subperm
 
 /-!
-# Fredman–Tarjan Tree-Growth, Cut-Extraction, and Phase-Transition Invariants
+# Fredman–Tarjan Tree-Growth and Cut-Extraction Invariants
 
 Pure invariant structures and graph/partition transition lemmas for bounded-heap DJP tree growth
-in `DenseCase`: `growMod`, `FTGrowInv`, `FTPostScan`, `FTRunTreeBridge`, cut-step extraction
-(`ftExtract_cutStep`, `ftExtract_grow_cutInv`, `ftExtract_grow_conn`), and phase-invariant
-advancement (`ftRunTree_phase_next`, `ftRunTree_mem_bridge`, `ftRunTree_sel_buf_s4`).
+in `DenseCase`: `growMod`, `FTGrowInv`, `FTPostScan`, and cut-step extraction
+(`ftExtract_cutStep`, `ftExtract_grow_cutInv`, `ftExtract_grow_conn`).
 
 ## Main definitions
 
@@ -26,8 +25,6 @@ advancement (`ftRunTree_phase_next`, `ftRunTree_mem_bridge`, `ftRunTree_sel_buf_
   invariant.
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.FTPostScan`: invariant right after
   scanning a tree vertex, before stopping or extracting the minimum cut edge.
-* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.FTRunTreeBridge`: memory/supervertex
-  bridge relating tree-start, post-growth, and post-finish states.
 
 ## Main results
 
@@ -36,7 +33,6 @@ advancement (`ftRunTree_phase_next`, `ftRunTree_mem_bridge`, `ftRunTree_sel_buf_
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.FTPostScan.toGrowInv_stop`
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.FTPostScan.toGrowInv_merge`
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.FTPostScan.toGrowInv_advance`
-* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.ftRunTree_phase_next`
 -/
 
 public section
@@ -51,9 +47,7 @@ open Cslib.Query.MinimumSpanningForest
 
 /-! ## Edge-Partition Closure and Disjointness Lemmas -/
 
-/-- If every edge in `L` has both endpoints in `A` or both outside `A`, then `edgePartition L`
-respects membership in `A`. -/
-theorem edgePartition_mem_iff_of_closed {n : ℕ} (L : List (WeightedEdge n ℕ))
+private theorem edgePartition_mem_iff_of_closed {n : ℕ} (L : List (WeightedEdge n ℕ))
     (A : Finset (Fin n)) (hclosed : ∀ f ∈ L, f.u ∈ A ↔ f.v ∈ A)
     {x y : Fin n} (hrel : (edgePartition L).rel x y = true) : x ∈ A ↔ y ∈ A := by
   rw [rel_edgePartition_iff_eqvGen] at hrel
@@ -61,9 +55,7 @@ theorem edgePartition_mem_iff_of_closed {n : ℕ} (L : List (WeightedEdge n ℕ)
     (Quot.lift (· ∈ A) fun _ _ ⟨f, hf, hu, hv⟩ => propext (hu ▸ hv ▸ hclosed f hf))
     (Quot.eqvGen_sound hrel)
 
-/-- Appending an edge bridging a connected set `A` to `y` preserves existing connectivity and
-connects every vertex in `A` to `y`. -/
-theorem edgePartition_append_bridge {n : ℕ} (selW : List (WeightedEdge n ℕ))
+private theorem edgePartition_append_bridge {n : ℕ} (selW : List (WeightedEdge n ℕ))
     (A : Finset (Fin n)) (e : WeightedEdge n ℕ) (y : Fin n)
     (hA_conn : ∀ x ∈ A, ∀ z ∈ A, (edgePartition selW).rel x z = true)
     (hend : (e.u ∈ A ∧ e.v = y) ∨ (e.v ∈ A ∧ e.u = y)) :

@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.O
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.Bridges
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.DjpLoop
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -82,8 +83,7 @@ private theorem djp_treeEdges_nodup {n : ℕ} (D : DynamicDJPTree n) : D.treeEdg
   · exact Fin.ext h
   · exact absurd hij.symm (hne j i h)
 
-/-- Composes the five-stage `partRoundFinish` frame footprints relative to pre-round state `s₀`. -/
-theorem partRoundFinish_mod_combine {w n ic0 nc0 tLen0 tLen' numComps cEdgeLen0 cEdgeLen'
+private theorem partRoundFinish_mod_combine {w n ic0 nc0 tLen0 tLen' numComps cEdgeLen0 cEdgeLen'
     cLiftLen0 size mcLen0 mcLen' : ℕ} {L : PartLayout w n} {s₀ s s₁ s₃ s₄ s₅ : Memory.State}
     {dead0 inCur0 edgeState0 : ℕ → ℕ} {u : Fin n} {h₀ : SHHandle} {hitPrev : ℕ}
     (W : DjpWitness L s₀ dead0 inCur0 edgeState0 (numComps + 1) ic0 nc0 tLen0 u
@@ -121,9 +121,7 @@ theorem partRoundFinish_mod_combine {w n ic0 nc0 tLen0 tLen' numComps cEdgeLen0 
     (h1 x fun h => h.elim (fun h' => h6' ⟨h'.1, by omega⟩) h7').trans <|
     W.agree_outside_mod hp (fun h => h1' ⟨by omega, h.2⟩) h5'
 
-/-- An unclaimed, un-emitted, uncorrupted edge crossing any prefix of `W.D` has weight at least the
-corresponding popped key `W.D.wPop s_step`. -/
-theorem DjpWitness.uncorrupted_weight_of_emit {w n cid ic0 nc0 tLen0 hitPrev size tLen' : ℕ}
+private theorem DjpWitness.uncorrupted_weight_of_emit {w n cid ic0 nc0 tLen0 hitPrev size tLen' : ℕ}
     {L : PartLayout w n} {s₀ s : Memory.State} {dead0 inCur0 edgeState0 : ℕ → ℕ}
     {u : Fin n} {h₀ : SHHandle}
     (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u
@@ -149,8 +147,7 @@ theorem DjpWitness.uncorrupted_weight_of_emit {w n cid ic0 nc0 tLen0 hitPrev siz
   rw [hw', show e' = eIdx from Fin.ext (he'.symm.trans hpe)] at hle
   omega
 
-/-- Combines the emitted (`1`) and newly corrupted (`2`) edge-state tags after `partRoundFinish`. -/
-theorem partRoundFinish_edgeState_combine {m : ℕ} {edgeState0 : ℕ → ℕ}
+private theorem partRoundFinish_edgeState_combine {m : ℕ} {edgeState0 : ℕ → ℕ}
     {emittedIdx corrEmitted : List (Fin m)} {s₃ s₅ : Memory.State} {base : ℕ}
     (hagree : ∀ i < m, s₅.mem (base + i) = s₃.mem (base + i))
     (hest3 : ∀ i < m, s₃.mem (base + i) =
@@ -624,8 +621,8 @@ theorem PartitionRoundExecution.treeEdge_source {w n : ℕ} {L : PartLayout w n}
   obtain ⟨i, rfl, hi⟩ := R.treeIndexed_source ei hei
   exact ⟨i, rfl, hi⟩
 
-/-- Cardinality accounting for `deadSet ∪ V_i` after a DJP round starting from live vertex `u`. -/
-theorem DjpWitness.round_counts {w n cid ic0 nc0 tLen0 hitPrev size tLen' numComps cLiftLen0 : ℕ}
+private theorem DjpWitness.round_counts
+    {w n cid ic0 nc0 tLen0 hitPrev size tLen' numComps cLiftLen0 : ℕ}
     {L : PartLayout w n} {s₀ s : Memory.State} {dead0 inCur0 edgeState0 : ℕ → ℕ}
     {u : Fin n} {h₀ : SHHandle}
     (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u
@@ -636,31 +633,25 @@ theorem DjpWitness.round_counts {w n cid ic0 nc0 tLen0 hitPrev size tLen' numCom
       (Finset.univ.filter fun x : Fin n => dead0 x.val ≠ 0).card + numComps) :
     let deadSet := Finset.univ.filter fun x : Fin n => dead0 x.val ≠ 0
     let V_i := W.D.treeVerts W.D.numSteps
-    (V_i ∩ deadSet).card ≤ 1 ∧
-    cLiftLen0 + size ≤ 2 * n ∧
-    tLen' ≤ (deadSet ∪ V_i).card ∧
+    (V_i ∩ deadSet).card ≤ 1 ∧ cLiftLen0 + size ≤ 2 * n ∧ tLen' ≤ (deadSet ∪ V_i).card ∧
     cLiftLen0 + size ≤ (deadSet ∪ V_i).card + (numComps + 1) ∧
     numComps + 1 ≤ (deadSet ∪ V_i).card := by
   intro deadSet V_i
   have hcard_Vi : V_i.card = size := (djpVerts_card W.D W.D.numSteps le_rfl).trans W.hsize.symm
   have hu_in_Vi : u ∈ V_i := mem_djpVerts_mono W.D.root W.D.vOut (Nat.zero_le _)
     (Finset.mem_singleton.mpr W.hroot.symm)
-  have hu_not_dead : u ∉ deadSet := by simp [deadSet, hu_alive]
-  have hinter_le : (V_i ∩ deadSet).card ≤ 1 := by
-    rw [W.card_inter_dead]
-    split_ifs <;> omega
-  have hunion := Finset.inter_comm deadSet V_i ▸ Finset.card_union_add_card_inter deadSet V_i
+  have hinter_le : (V_i ∩ deadSet).card ≤ 1 := by rw [W.card_inter_dead]; split_ifs <;> omega
+  have hu_nd : u ∉ deadSet := by simp [deadSet, hu_alive]
   have hunion_le : (deadSet ∪ V_i).card ≤ n := (Finset.card_le_univ _).trans_eq (Fintype.card_fin n)
-  have hdead_lt : deadSet.card < (deadSet ∪ V_i).card := Finset.card_lt_card
-    ((Finset.ssubset_iff_of_subset Finset.subset_union_left).mpr
-      ⟨u, Finset.mem_union_right _ hu_in_Vi, hu_not_dead⟩)
-  have : size = W.D.numSteps + 1 := W.hsize
-  have : tLen' ≤ deadSet.card + W.D.numSteps := W.htlen_dead
+  have hdead_lt : deadSet.card < (deadSet ∪ V_i).card := by finset_card
+  have hunion_eq : (deadSet ∪ V_i).card + (V_i ∩ deadSet).card = deadSet.card + V_i.card := by
+    finset_card
+  have := W.hsize
+  have := W.htlen_dead
   dsimp only [deadSet] at *
   exact ⟨hinter_le, by omega, by omega, by omega, by omega⟩
 
-/-- The DJP tree edges form a subpermutation of the emitted component edges. -/
-theorem DjpWitness.treeEdges_subperm_emitted {w n cid ic0 nc0 tLen0 hitPrev size tLen' : ℕ}
+private theorem DjpWitness.treeEdges_subperm_emitted {w n cid ic0 nc0 tLen0 hitPrev size tLen' : ℕ}
     {L : PartLayout w n} {s₀ s : Memory.State} {dead0 inCur0 edgeState0 : ℕ → ℕ}
     {u : Fin n} {h₀ : SHHandle}
     (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u
@@ -679,9 +670,7 @@ theorem DjpWitness.treeEdges_subperm_emitted {w n cid ic0 nc0 tLen0 hitPrev size
   exact hei_w ▸ List.mem_map_of_mem (List.mem_map_of_mem <| (hemit_iff eIdx).mpr
     ⟨he0, mem_djpVerts_mono _ _ s_step.isLt huv.1, mem_djpVerts_mono _ _ s_step.isLt huv.2⟩)
 
-/-- Simplicity of the compacted local edge list of a round, from simplicity of the input graph and
-uniqueness of `emittedIdx`. -/
-theorem PartitionRoundWitness.isSimple_of_emitted {n : ℕ} {es : List (IndexedEdge n)}
+private theorem PartitionRoundWitness.isSimple_of_emitted {n : ℕ} {es : List (IndexedEdge n)}
     (r : PartitionRoundWitness n) {emittedIdx : List (Fin es.length)}
     (hsimp_g : IsSimple (edgeEnds (es.map IndexedEdge.toWeighted)))
     (hnd_em : emittedIdx.Nodup)
@@ -697,9 +686,8 @@ theorem PartitionRoundWitness.isSimple_of_emitted {n : ℕ} {es : List (IndexedE
       (by simpa [edgeEnds, IndexedEdge.toWeighted] using hij)
     exact Fin.ext (hnd_em.getElem_inj_iff.mp (Fin.ext (by simpa using congrArg Fin.val h)))
 
-/-- Combines the three stage potential inequalities (`partRoundInit`, `partDjpLoop`,
-`partRoundFinish`) into the single `ℕ` amortized round cost bound. -/
-theorem partRunRound_cost_bound {w n cid ic0 nc0 tLen0 hitPrev size tLen' cInit cLoop cFin cTot : ℕ}
+private theorem partRunRound_cost_bound
+    {w n cid ic0 nc0 tLen0 hitPrev size tLen' cInit cLoop cFin cTot : ℕ}
     {L : PartLayout w n} {s₀ s₁ s₂ : Memory.State} {dead0 inCur0 edgeState0 : ℕ → ℕ}
     {u : Fin n} {h₁ h_end : SHHandle}
     (W₀ : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u
@@ -737,68 +725,6 @@ theorem partRunRound_cost_bound {w n cid ic0 nc0 tLen0 hitPrev size tLen' cInit 
   push_cast [hR, W.hic_ge, W.hic_le, hic_max] at hcost hcost_fn hpot_in hpot_lp ⊢
   linarith only [hcost, hcost_fn, hpot_in, hpot_lp, totalPhi_nonneg partRankThreshold W.roots,
     (Nat.cast_nonneg _ : (0 : ℚ) ≤ (forestItems W.roots).length)]
-
-/-- Assembles `StoredPartitionRound` from the post-round metadata, emitted edges, and `DjpWitness`
-properties. -/
-theorem StoredPartitionRound.of_roundFinish {w n cid ic0 nc0 tLen0 hitPrev size tLen'
-    numComps cEdgeLen0 cLiftLen0 cEdgeLen' : ℕ} {L : PartLayout w n}
-    {s₀ s₂ s₃ : Memory.State} {dead0 inCur0 edgeState0 : ℕ → ℕ} {u : Fin n} {h₀ : SHHandle}
-    (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u
-      ⟨0, hitPrev, size, tLen', h₀⟩ s₂)
-    {emittedIdx : List (Fin L.es.length)} {compLocal : List (IndexedEdge size)}
-    {corrEdges : List (IndexedEdge n)}
-    (hsimp_g : IsSimple (edgeEnds (L.es.map IndexedEdge.toWeighted)))
-    (hnd_em : emittedIdx.Nodup) (hlen_cp : compLocal.length = cEdgeLen' - cEdgeLen0)
-    (hhold_cp : HoldsIndexedEdges (L.bufBase + 14 * n + 2 * L.es.length + 4 * cEdgeLen0)
-      compLocal s₃.mem)
-    (hmap_cp : compLocal.map (fun e =>
-        ⟨(djpVertsList W.D)[e.u.val]'(by rw [djpVertsList_length, ← W.hsize]; exact e.u.isLt),
-        (djpVertsList W.D)[e.v.val]'(by rw [djpVertsList_length, ← W.hsize]; exact e.v.isLt),
-        e.weight, e.id⟩) = emittedIdx.map fun eIdx => L.es[eIdx.val]'eIdx.isLt)
-    (hemit_iff : ∀ eIdx : Fin L.es.length, eIdx ∈ emittedIdx ↔
-      edgeState0 eIdx.val = 0 ∧ (L.es[eIdx.val]'eIdx.isLt).u ∈ W.D.treeVerts W.D.numSteps ∧
-        (L.es[eIdx.val]'eIdx.isLt).v ∈ W.D.treeVerts W.D.numSteps)
-    (hinter_le : (W.D.treeVerts W.D.numSteps ∩
-      Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0)).card ≤ 1)
-    (hm0 : s₃.mem (L.bufBase + 6 * n + 3 * numComps) = size)
-    (hm1 : s₃.mem (L.bufBase + 6 * n + 3 * numComps + 1) = cEdgeLen' - cEdgeLen0)
-    (hm2 : s₃.mem (L.bufBase + 6 * n + 3 * numComps + 2) =
-      L.bufBase + 14 * n + 2 * L.es.length + 4 * cEdgeLen0)
-    (hm3 : s₃.mem (L.bufBase + 9 * n + numComps) = L.bufBase + 4 * n + cLiftLen0)
-    (hlifts : ∀ k : Fin size, s₃.mem (L.bufBase + 4 * n + cLiftLen0 + k.val) =
-      ((djpVertsList W.D)[k.val]'(by rw [djpVertsList_length, ← W.hsize]; exact k.isLt)).val) :
-    StoredPartitionRound L numComps cEdgeLen0 cLiftLen0
-      (Finset.univ.filter fun x : Fin n => dead0 x.val ≠ 0)
-      { tree := W.D, numVerts := size,
-        lift := fun k =>
-          (djpVertsList W.D)[k.val]'(by rw [djpVertsList_length, ← W.hsize]; exact k.isLt),
-        compLocal := compLocal, corrEdges := corrEdges } s₃.mem := by
-  have htree_sub := W.treeEdges_subperm_emitted hemit_iff
-  have hlen_tree : W.D.numSteps ≤ compLocal.length := by
-    simpa [DynamicDJPTree.treeEdges, ← hmap_cp] using htree_sub.length_le
-  let r : PartitionRoundWitness n :=
-    { tree := W.D, numVerts := size,
-      lift := fun k =>
-        (djpVertsList W.D)[k.val]'(by rw [djpVertsList_length, ← W.hsize]; exact k.isLt),
-      compLocal := compLocal, corrEdges := corrEdges }
-  have hglobal : r.compGlobal = emittedIdx.map fun eIdx => L.es[eIdx.val]'eIdx.isLt := hmap_cp
-  exact
-    { meta_numVerts := hm0, meta_numEdges := hm1.trans hlen_cp.symm
-      meta_edgeBase := hm2, meta_liftBase := hm3, comp_mem := hhold_cp, lift_mem := hlifts
-      card_verts := (djpVerts_card W.D W.D.numSteps le_rfl).trans W.hsize.symm
-      numVerts_pos := le_of_le_of_eq (Nat.succ_pos _) W.hsize.symm
-      numVerts_le := W.hsize_le
-      numVerts_le_two_mul := fun h => by
-        dsimp only at h ⊢; have : size = W.D.numSteps + 1 := W.hsize; omega
-      lift_injective := fun a b hab => Fin.ext ((djpVertsList_nodup W.D).getElem_inj_iff.mp hab)
-      isSimple := PartitionRoundWitness.isSimple_of_emitted r hsimp_g hnd_em hglobal
-      compGlobal_verts := fun e he => let ⟨eIdx, he_in, h⟩ := List.mem_map.mp (hglobal ▸ he);
-        h ▸ ((hemit_iff eIdx).mp he_in).2
-      tree_subperm := hglobal ▸ htree_sub
-      inter_dead_card_le_one := hinter_le
-      last_of_dead := fun x hx hx_dead =>
-        let hsd := W.hstop_dead x hx (Finset.mem_filter.mp hx_dead).2
-        ⟨hsd.2.2.1, hsd.2.2.2 hsd.2.2.1⟩ }
 
 /-- Full specification of `partRunRound`: initializes DJP from live vertex `u`, runs `partDjpLoop`,
 and finalizes emission via `partRoundFinish`, producing a valid `PartitionRoundWitness` and proving
@@ -905,8 +831,21 @@ theorem partRunRound_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
     (inCur_of_mem := fun x hx => (hincur_fn x).trans (W.hincur_in x hx).1)
     (inCur_of_notMem := fun x hx => (hincur_fn x).trans (W.hincur_out x hx))
     (edgeState_update := fun i => by simpa [i.isLt] using hest_fn i i.isLt)
-    (stored := StoredPartitionRound.of_roundFinish W hsimp_g hnd_em hlen_cp hhold_cp hmap_cp
-      hemit_iff hinter_le hm0 hm1 hm2 hm3 hlifts_fn)
+    (stored := by
+      have htree_sub := W.treeEdges_subperm_emitted hemit_iff
+      have hlen_tree : W.D.numSteps ≤ compLocal.length := by
+        simpa [DynamicDJPTree.treeEdges, ← hmap_cp] using htree_sub.length_le
+      have hglobal : r.compGlobal = emittedIdx.map fun eIdx => L.es[eIdx.val]'eIdx.isLt := hmap_cp
+      exact ⟨hm0, hm1.trans hlen_cp.symm, hm2, hm3, hhold_cp, hlifts_fn, hcard_Vi,
+        le_of_le_of_eq (Nat.succ_pos _) W.hsize.symm, W.hsize_le,
+        fun h => by dsimp only [r] at h ⊢; have : size = W.D.numSteps + 1 := W.hsize; omega,
+        fun a b hab => Fin.ext ((djpVertsList_nodup W.D).getElem_inj_iff.mp hab),
+        PartitionRoundWitness.isSimple_of_emitted r hsimp_g hnd_em hglobal,
+        fun e he => let ⟨eIdx, he_in, h⟩ := List.mem_map.mp (hglobal ▸ he);
+          h ▸ ((hemit_iff eIdx).mp he_in).2,
+        hglobal ▸ htree_sub, hinter_le, fun x hx hx_dead =>
+          let hsd := W.hstop_dead x hx (Finset.mem_filter.mp hx_dead).2
+          ⟨hsd.2.2.1, hsd.2.2.2 hsd.2.2.1⟩⟩)
   all_goals try first | assumption | rfl
   case safe =>
     rw [partRunRoundSafe_def]

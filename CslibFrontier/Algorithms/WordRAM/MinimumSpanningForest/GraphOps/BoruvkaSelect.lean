@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.In
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Borůvka Minimum Incident Edge Selection and Materialization
@@ -541,24 +542,15 @@ private theorem realizes_boruvkaCollectStep : Realizes .exact
        fits)
     | fits
 
-/-- Loop invariant for `boruvkaCollectStep` over the first `k ≤ n` vertices. -/
-structure BoruvkaCollectInv (w n m edgeBase minIdxBase usedBase selBase : ℕ)
+private structure BoruvkaCollectInv (w n m edgeBase minIdxBase usedBase selBase : ℕ)
     (s : Memory.State) (k : ℕ) (st : ℕ × ℕ) (t : Memory.State) : Prop where
-  /-- Current vertex cursor equals `k`. -/
   vert_eq : st.1 = k
-  /-- Selected edge count is at most `k`. -/
   sel_le : st.2 ≤ k
-  /-- Vertex cursor is at most `n`. -/
   k_le : k ≤ n
-  /-- Frontier is unchanged. -/
   frontier_eq : t.frontier = s.frontier
-  /-- Memory remains well-formed. -/
   wf : Memory.WellFormed w t
-  /-- Used flags stay Boolean `0` or `1`. -/
   used_bit : ∀ j < m, t.mem (usedBase + j) = 0 ∨ t.mem (usedBase + j) = 1
-  /-- Cells below `usedBase` are untouched. -/
   below_eq : ∀ a < usedBase, t.mem a = s.mem a
-  /-- Materialized deduplicated edge indices for the first `k` vertices. -/
   sel_exists : ∃ selIdxs : List (Fin m),
     selIdxs.length = st.2 ∧ selIdxs.Nodup ∧
     (∀ i (hi : i < selIdxs.length), ∀ q < 4,
@@ -568,86 +560,19 @@ structure BoruvkaCollectInv (w n m edgeBase minIdxBase usedBase selBase : ℕ)
     ∀ x < k, ∀ hlt : s.mem (minIdxBase + x) < m,
       (⟨s.mem (minIdxBase + x), hlt⟩ : Fin m) ∈ selIdxs
 
-/-- Advances `BoruvkaCollectInv` by one vertex when no new edge is emitted at step `k`. -/
-theorem BoruvkaCollectInv.skip {w n m edgeBase minIdxBase usedBase selBase k selLen : ℕ}
+private theorem BoruvkaCollectInv.skip {w n m edgeBase minIdxBase usedBase selBase k selLen : ℕ}
     {s t : Memory.State} (hk : k < n)
     (hinv : BoruvkaCollectInv w n m edgeBase minIdxBase usedBase selBase s k (k, selLen) t)
     (hk_cov : ∀ {selIdxs : List (Fin m)},
       (∀ idx : Fin m, idx ∈ selIdxs ↔ t.mem (usedBase + idx.val) = 1) →
       ∀ hlt : s.mem (minIdxBase + k) < m, (⟨s.mem (minIdxBase + k), hlt⟩ : Fin m) ∈ selIdxs) :
-    BoruvkaCollectInv w n m edgeBase minIdxBase usedBase selBase s (k + 1) (k + 1, selLen) t := by
-  obtain ⟨selIdxs, hsl_len, hnd, hvals, hused_iff, hsrc, hcov⟩ := hinv.sel_exists
-  refine ⟨rfl, by have := hinv.sel_le; omega, hk, hinv.frontier_eq, hinv.wf, hinv.used_bit,
-    hinv.below_eq, selIdxs, hsl_len, hnd, hvals, hused_iff,
-    fun id' hid' => let ⟨x, hx, hmx⟩ := hsrc id' hid'; ⟨x, by omega, hmx⟩,
-    fun x hx hlt => ?_⟩
-  by_cases hxk : x = k
-  · rcases hxk with rfl
-    exact hk_cov hused_iff hlt
-  · exact hcov x (by omega) hlt
-
-/-- Advances `BoruvkaCollectInv` by one vertex after marking `minIdx[k]` used and copying it. -/
-theorem BoruvkaCollectInv.insert {w n m edgeBase minIdxBase usedBase selBase k selLen : ℕ}
-    {s t t₂ : Memory.State} (hk : k < n)
-    (hused_disj_in : edgeBase + 4 * m ≤ usedBase)
-    (hsel_disj_used : usedBase + m ≤ selBase)
-    (hinv : BoruvkaCollectInv w n m edgeBase minIdxBase usedBase selBase s k (k, selLen) t)
-    (hlt_m : s.mem (minIdxBase + k) < m)
-    (hflag0 : t.mem (usedBase + s.mem (minIdxBase + k)) = 0)
-    (htfr₂ : t₂.frontier = t.frontier) (hwf₂ : Memory.WellFormed w t₂)
-    (ht2_t1 : ∀ a < selBase + 4 * selLen,
-      t₂.mem a = Function.update t.mem (usedBase + s.mem (minIdxBase + k)) 1 a)
-    (hvals₂ : ∀ q < 4, t₂.mem (selBase + 4 * selLen + q) =
-      Function.update t.mem (usedBase + s.mem (minIdxBase + k)) 1
-        (edgeBase + 4 * s.mem (minIdxBase + k) + q)) :
-    BoruvkaCollectInv w n m edgeBase minIdxBase usedBase selBase s (k + 1) (k + 1, selLen + 1)
-      t₂ := by
-  let idx := s.mem (minIdxBase + k)
-  let idxFin : Fin m := ⟨idx, hlt_m⟩
-  obtain ⟨selIdxs, hsl_len, hnd, hsel_vals, hused_iff, hsrc, hcov⟩ := hinv.sel_exists
-  have ht2_s {a} (ha : a < selBase + 4 * selLen) (hne : a ≠ usedBase + idx) :
-      t₂.mem a = t.mem a :=
-    (ht2_t1 a ha).trans (Function.update_of_ne hne _ _)
-  have hnd' : (selIdxs ++ [idxFin]).Nodup := List.nodup_append.mpr
-    ⟨hnd, List.nodup_singleton _, fun _ ha _ hb hab => by
-      rcases List.mem_singleton.mp hb
-      have := (hused_iff idxFin).mp (hab ▸ ha)
-      wram_omega⟩
-  refine ⟨rfl, by have := hinv.sel_le; omega, hk, htfr₂.trans hinv.frontier_eq, hwf₂,
-    fun j hj => ?_, fun a ha => (ht2_s (by omega) (by omega)).trans (hinv.below_eq a ha),
-    selIdxs ++ [idxFin], by simp only [List.length_append, List.length_singleton, hsl_len],
-    hnd', fun i hi q hq => ?_, fun id' => ?_,
-    fun id' hid' => (List.mem_append.mp hid').elim
-      (fun h1 => let ⟨x, hx, hmx⟩ := hsrc id' h1; ⟨x, by omega, hmx⟩)
-      fun h2 => by rcases List.mem_singleton.mp h2; exact ⟨k, Nat.lt_succ_self k, rfl⟩,
-    fun x hx hlt => ?_⟩
-  · by_cases hji : j = idx
-    · rw [hji, ht2_t1 _ (by omega), Function.update_self]
-      exact .inr rfl
-    · rw [ht2_s (by omega) (by omega)]
-      exact hinv.used_bit j hj
-  · rw [List.length_append, List.length_singleton, hsl_len] at hi
-    by_cases hil : i < selLen
-    · rw [List.getElem_append_left (hsl_len ▸ hil), ht2_s (by omega) (by omega)]
-      exact hsel_vals i (hsl_len ▸ hil) q hq
-    · obtain rfl : i = selLen := by omega
-      rw [List.getElem_append_right hsl_len.le]
-      simp only [hsl_len, Nat.sub_self, List.getElem_singleton]
-      exact (hvals₂ q hq).trans ((Function.update_of_ne (by omega) _ _).trans
-        (hinv.below_eq _ (by omega)))
-  · rw [List.mem_append, List.mem_singleton]
-    by_cases hji : id'.val = idx
-    · have : id' = idxFin := Fin.ext hji
-      subst this
-      rw [ht2_t1 _ (by omega), Function.update_self]
-      exact ⟨fun _ => rfl, fun _ => .inr rfl⟩
-    · rw [ht2_s (by omega) (by omega)]
-      exact ⟨fun h => (hused_iff id').mp (h.resolve_right (Fin.ext_iff.not.mpr hji)),
-        fun h => .inl ((hused_iff id').mpr h)⟩
-  · by_cases hxk : x = k
-    · rcases hxk with rfl
-      exact List.mem_append.mpr (.inr (List.mem_singleton.mpr (Fin.ext rfl)))
-    · exact List.mem_append.mpr (.inl (hcov x (by omega) hlt))
+    BoruvkaCollectInv w n m edgeBase minIdxBase usedBase selBase s (k + 1) (k + 1, selLen) t :=
+  let ⟨selIdxs, hsl_len, hnd, hvals, hused_iff, hsrc, hcov⟩ := hinv.sel_exists
+  ⟨rfl, Nat.le_succ_of_le hinv.sel_le, hk, hinv.frontier_eq, hinv.wf, hinv.used_bit, hinv.below_eq,
+    selIdxs, hsl_len, hnd, hvals, hused_iff,
+    fun id' hid' => let ⟨x, hx, hmx⟩ := hsrc id' hid'; ⟨x, Nat.lt_succ_of_lt hx, hmx⟩,
+    fun x hx hlt => (Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hx)).elim (hcov x · hlt)
+      (fun h => h ▸ hk_cov hused_iff (h ▸ hlt))⟩
 
 private theorem boruvkaCollect_iter_word_spec {w n m edgeBase minIdxBase usedBase selBase : ℕ}
     {s : Memory.State}
@@ -681,19 +606,18 @@ private theorem boruvkaCollect_iter_word_spec {w n m edgeBase minIdxBase usedBas
   have hinv0 : inv 0 (0, 0) s :=
     ⟨rfl, Nat.zero_le 0, Nat.zero_le n, rfl, hwf, fun j hj => .inl (hused_init j hj),
       fun _ _ => rfl, [], rfl, List.nodup_nil, fun _ hi => absurd hi (Nat.not_lt_zero _),
-      fun idx => ⟨fun h => (by cases h), fun h => by
-        have := hused_init idx.val idx.isLt; omega⟩,
+      fun idx => ⟨fun h => (by cases h), fun h => by have := hused_init idx.val idx.isLt; omega⟩,
       fun _ h => (by cases h), fun _ h0 => absurd h0 (Nat.not_lt_zero _)⟩
   refine Memory.FramedTriple.iterate (S := S) (c := 11) inv hinv0 (fun k hk st t hinv _ => ?_)
-    fun _ _ hinv _ => by
-      obtain ⟨selIdxs, hsl_len, hnd, hvals, _, hsrc, hcov⟩ := hinv.sel_exists
-      exact ⟨hinv.vert_eq, hinv.sel_le, hinv.frontier_eq, hinv.wf, selIdxs, hsl_len, hnd, hvals,
-        hsrc, hcov⟩
+    fun _ _ hinv _ =>
+      let ⟨selIdxs, hsl_len, hnd, hvals, _, hsrc, hcov⟩ := hinv.sel_exists
+      ⟨hinv.vert_eq, hinv.sel_le, hinv.frontier_eq, hinv.wf,
+        selIdxs, hsl_len, hnd, hvals, hsrc, hcov⟩
   rcases st with ⟨u_st, selLen⟩
   have hu_eq : u_st = k := hinv.vert_eq
   subst u_st
-  have hsl_le : selLen ≤ k := hinv.sel_le
-  have htfr : t.frontier = s.frontier := hinv.frontier_eq
+  have hsl_le := hinv.sel_le
+  have htfr := hinv.frontier_eq
   have hidx_eq : t.mem (minIdxBase + k) = s.mem (minIdxBase + k) := hinv.below_eq _ (by omega)
   let idx := s.mem (minIdxBase + k)
   refine ⟨by
@@ -705,10 +629,7 @@ private theorem boruvkaCollect_iter_word_spec {w n m edgeBase minIdxBase usedBas
   · by_cases hflag0 : t.mem (usedBase + idx) = 0
     · let t₁ : Memory.State := ⟨Function.update t.mem (usedBase + idx) 1, t.frontier⟩
       have hwf_t1 : Memory.WellFormed w t₁ := ⟨hinv.wf.frontier_fits, fun a => by
-        dsimp only [t₁]
-        by_cases ha : a = usedBase + idx
-        · rw [ha, Function.update_self]; fits
-        · rw [Function.update_of_ne ha]; exact hinv.wf.mem_fits a⟩
+        dsimp only [t₁]; rw [Function.update_apply]; split_ifs <;> [fits; exact hinv.wf.mem_fits a]⟩
       obtain ⟨_, t₂, -, -, hcopy_eq, hmod_c, ⟨htfr₂, hvals₂⟩, hwf₂⟩ :=
         ((Memory.FramedTriple.copy (.inl (by omega)) (by wram_omega [htfr])
           (by wram_omega [htfr]) (fun _ _ => hwf_t1.mem_fits _)
@@ -717,9 +638,46 @@ private theorem boruvkaCollect_iter_word_spec {w n m edgeBase minIdxBase usedBas
           ⟨rfl, fun q hq => ArrayCopy.copyPrefix_read hq⟩).wellFormed hwf_t1).exists_eq
       unfold boruvkaCollectStep
       framed_triple [cfg, idx, hidx_eq, hlt_m, hflag0]
-      exact hinv.insert hk hused_disj_in hsel_disj_used hlt_m hflag0 htfr₂ hwf₂
-        (fun a ha => hmod_c.mem_eq_of_not_mem (by wram_omega [htfr])
-          (by simp only [Set.mem_Ico]; omega)) hvals₂
+      let idxFin : Fin m := ⟨idx, hlt_m⟩
+      obtain ⟨selIdxs, hsl_len, hnd, hsel_vals, hused_iff, hsrc, hcov⟩ := hinv.sel_exists
+      have ht2_t1 {a} (ha : a < selBase + 4 * selLen) :
+          t₂.mem a = Function.update t.mem (usedBase + idx) 1 a :=
+        hmod_c.mem_eq_of_not_mem (by wram_omega [htfr]) (by simp only [Set.mem_Ico]; omega)
+      refine ⟨rfl, Nat.succ_le_succ hsl_le, hk, htfr₂.trans htfr, hwf₂,
+        fun j hj => by
+          rw [ht2_t1 (by omega)]
+          by_cases hji : j = idx
+          · subst hji; update_simp; exact .inr rfl
+          · update_simp; exact hinv.used_bit j hj,
+        fun a ha => by rw [ht2_t1 (by omega)]; update_simp; exact hinv.below_eq a ha,
+        selIdxs ++ [idxFin], by simp [hsl_len],
+        List.nodup_append.mpr ⟨hnd, List.nodup_singleton _, fun _ ha _ hb hab => by
+          have := (hused_iff idxFin).mp (List.mem_singleton.mp hb ▸ hab ▸ ha); wram_omega⟩,
+        fun i hi q hq => by
+          rw [List.length_append, List.length_singleton, hsl_len] at hi
+          rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hi) with hil | rfl
+          · rw [List.getElem_append_left (hsl_len ▸ hil), ht2_t1 (by omega)]
+            update_simp
+            exact hsel_vals i (hsl_len ▸ hil) q hq
+          · rw [List.getElem_append_right hsl_len.le]
+            simp only [hsl_len, Nat.sub_self, List.getElem_singleton, hvals₂ q hq, t₁]
+            update_simp
+            exact hinv.below_eq _ (by omega),
+        fun id' => by
+          rw [List.mem_append, List.mem_singleton, ht2_t1 (by omega)]
+          by_cases hji : id'.val = idx
+          · obtain rfl : id' = idxFin := Fin.ext hji
+            update_simp [idxFin]; simp
+          · update_simp
+            exact ⟨fun h => (hused_iff id').mp (h.resolve_right (Fin.ext_iff.not.mpr hji)),
+              fun h => .inl ((hused_iff id').mpr h)⟩,
+        fun id' hid' => (List.mem_append.mp hid').elim
+          (fun h1 => let ⟨x, hx, hmx⟩ := hsrc id' h1; ⟨x, Nat.lt_succ_of_lt hx, hmx⟩)
+          (fun h2 => by rcases List.mem_singleton.mp h2; exact ⟨k, Nat.lt_succ_self k, rfl⟩),
+        fun x hx hlt => (Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hx)).elim
+          (fun h => List.mem_append_left _ (hcov x h hlt))
+          (fun h => by
+            subst h; exact List.mem_append_right _ (List.mem_singleton.mpr (Fin.ext rfl)))⟩
     · unfold boruvkaCollectStep
       framed_triple [cfg, idx, hidx_eq, hlt_m, hflag0]
       exact hinv.skip hk fun hused_iff hlt =>

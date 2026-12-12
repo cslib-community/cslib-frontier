@@ -140,11 +140,11 @@ theorem holdsIndexedEdges_frame_mem {α : Type} {w c n base : ℕ} {S : Set ℕ}
     hdisj (fun _ ha => by simp only [Set.mem_Ico] at ha; omega)
 
 /-- Preserves `HoldsIndexedEdges base es` across a `Memory.Modifies (Set.Ico lo hi)` when
-`base + 4 * es.length ≤ lo ≤ s.frontier`. -/
+`base + 4 * es.length ≤ lo` and `base + 4 * es.length ≤ s.frontier`. -/
 theorem HoldsIndexedEdges.of_modifies_Ico {n base lo hi : ℕ} {es : List (IndexedEdge n)}
     {s s' : Memory.State} (h : HoldsIndexedEdges base es s.mem)
     (hmod : Memory.Modifies (Set.Ico lo hi) s s')
-    (hlt : base + 4 * es.length ≤ lo) (hfr : lo ≤ s.frontier) :
+    (hlt : base + 4 * es.length ≤ lo) (hfr : base + 4 * es.length ≤ s.frontier) :
     HoldsIndexedEdges base es s'.mem :=
   h.congr fun _ _ ha => hmod.mem_eq_of_not_mem (by omega) (by simp only [Set.mem_Ico]; omega)
 

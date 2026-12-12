@@ -459,148 +459,21 @@ private theorem verts_conglom_eq {n nConglom : ℕ}
   exact ((hconglom_rel x r.tree.root).mpr
     ((edgePartition _).symm (edgePartition_mono_subperm hsub hrel_r)))
 
-/-- Any `Relation.EqvGen` path crossing out of a vertex set `U` traverses some relation edge
-crossing `U` in one direction or the other. -/
-theorem eqvGen_cross_edge {α : Type*} {R : α → α → Prop} {U : Finset α}
-    {u v : α} (h : Relation.EqvGen R u v) (hu : u ∈ U) (hv : v ∉ U) :
-    ∃ a b, R a b ∧ ((a ∈ U ∧ b ∉ U) ∨ (b ∈ U ∧ a ∉ U)) := by
-  have hboth : ∀ x y, Relation.EqvGen R x y →
-      (x ∈ U → y ∉ U → ∃ a b, R a b ∧ ((a ∈ U ∧ b ∉ U) ∨ (b ∈ U ∧ a ∉ U))) ∧
-      (y ∈ U → x ∉ U → ∃ a b, R a b ∧ ((a ∈ U ∧ b ∉ U) ∨ (b ∈ U ∧ a ∉ U))) := by
-    intro x y hxy
-    induction hxy with
-    | refl _ => exact ⟨fun ha hna => absurd ha hna, fun ha hna => absurd ha hna⟩
-    | symm _ _ _ ih => exact ⟨ih.2, ih.1⟩
-    | trans _ y _ _ _ ih1 ih2 =>
-      refine ⟨fun hx hnz => ?_, fun hz hnx => ?_⟩
-      · by_cases hy : y ∈ U
-        · exact ih2.1 hy hnz
-        · exact ih1.1 hx hy
-      · by_cases hy : y ∈ U
-        · exact ih1.2 hy hnx
-        · exact ih2.2 hz hy
-    | rel a b hab =>
-      exact ⟨fun ha hnb => ⟨a, b, hab, .inl ⟨ha, hnb⟩⟩,
-        fun hb hna => ⟨a, b, hab, .inr ⟨hb, hna⟩⟩⟩
-  exact (hboth u v h).1 hu hv
-
-/-- Rounds belonging to the same conglomerate form a connected intersection graph. -/
-theorem conglom_rounds_connected {n nConglom : ℕ}
-    {rounds : List (PartitionRoundWitness n)} {conglomFn : Fin n → Fin nConglom}
-    (hconglom_rel : ∀ x y : Fin n, conglomFn x = conglomFn y ↔
-      (edgePartition (rounds.flatMap fun r => r.tree.treeEdges)).rel x y = true)
-    (c : Fin nConglom) :
-    let V_comp : Fin rounds.length → Finset (Fin n) := fun i => (rounds[i.val]'i.isLt).verts
-    let I_c : Finset (Fin rounds.length) := Finset.univ.filter fun i =>
-      conglomFn (rounds[i.val]'i.isLt).tree.root = c
-    (∀ i ∈ I_c, ∀ j : Fin rounds.length, (V_comp i ∩ V_comp j).Nonempty → j ∈ I_c) ∧
-    (∀ J : Finset (Fin rounds.length), J.Nonempty → J ⊂ I_c →
-      ∃ a ∈ J, ∃ b ∈ I_c \ J, (V_comp a ∩ V_comp b).Nonempty) := by
-  intro V_comp I_c
-  have hclosed : ∀ i ∈ I_c, ∀ j : Fin rounds.length,
-      (V_comp i ∩ V_comp j).Nonempty → j ∈ I_c := by
-    intro i hi j ⟨z, hz⟩
-    rw [Finset.mem_inter] at hz
-    rw [Finset.mem_filter] at hi ⊢
-    refine ⟨Finset.mem_univ _, ?_⟩
-    have hzi := verts_conglom_eq hconglom_rel (List.getElem_mem i.isLt) hz.1
-    have hzj := verts_conglom_eq hconglom_rel (List.getElem_mem j.isLt) hz.2
-    exact hzj.symm.trans (hzi.trans hi.2)
-  refine ⟨hclosed, fun J ⟨a₀, ha₀⟩ hJ_sub => ?_⟩
-  obtain ⟨b₀, hb₀⟩ := Finset.sdiff_nonempty.mpr fun h => hJ_sub.not_subset h
-  have hca := (Finset.mem_filter.mp (hJ_sub.1 ha₀)).2
-  have hcb := (Finset.mem_filter.mp (Finset.mem_sdiff.mp hb₀).1).2
-  have hrel := (rel_edgePartition_iff_eqvGen _ _ _).mp ((hconglom_rel _ _).mp (hca.trans hcb.symm))
-  let U_J : Finset (Fin n) := J.biUnion V_comp
-  have ha₀_mem : (rounds[a₀.val]'a₀.isLt).tree.root ∈ U_J :=
-    Finset.mem_biUnion.mpr ⟨a₀, ha₀,
-      mem_djpVerts_mono _ _ (Nat.zero_le _) (Finset.mem_singleton_self _)⟩
-  have hb₀_mem : (rounds[b₀.val]'b₀.isLt).tree.root ∈ V_comp b₀ :=
-    mem_djpVerts_mono _ _ (Nat.zero_le _) (Finset.mem_singleton_self _)
-  by_cases hb_in : (rounds[b₀.val]'b₀.isLt).tree.root ∈ U_J
-  · obtain ⟨a, haJ, hba⟩ := Finset.mem_biUnion.mp hb_in
-    exact ⟨a, haJ, b₀, hb₀, _, Finset.mem_inter.mpr ⟨hba, hb₀_mem⟩⟩
-  · obtain ⟨_, _, ⟨f, hf, rfl, rfl⟩, hcross⟩ := eqvGen_cross_edge hrel ha₀_mem hb_in
-    obtain ⟨q, hq, hfq⟩ := List.mem_flatMap.mp hf
-    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hq
-    obtain ⟨s_step, _, hfs⟩ := List.mem_map.mp hfq
-    have hmem_e := (rounds[k]'hk).tree.mem_treeVerts_of_edge s_step
-    have hfu : f.u ∈ V_comp ⟨k, hk⟩ := hfs ▸ mem_djpVerts_mono _ _ s_step.isLt hmem_e.1
-    have hfv : f.v ∈ V_comp ⟨k, hk⟩ := hfs ▸ mem_djpVerts_mono _ _ s_step.isLt hmem_e.2
-    have step : ∀ {p₁ p₂ : Fin n}, p₁ ∈ V_comp ⟨k, hk⟩ → p₂ ∈ V_comp ⟨k, hk⟩ →
-        p₁ ∈ U_J → p₂ ∉ U_J →
-        ∃ a ∈ J, ∃ b ∈ I_c \ J, (V_comp a ∩ V_comp b).Nonempty := by
-      intro p₁ p₂ hp₁ hp₂ hp₁U hp₂nU
-      obtain ⟨a, haJ, hpa⟩ := Finset.mem_biUnion.mp hp₁U
-      have hk_I : ⟨k, hk⟩ ∈ I_c :=
-        hclosed a (hJ_sub.1 haJ) ⟨k, hk⟩ ⟨_, Finset.mem_inter.mpr ⟨hpa, hp₁⟩⟩
-      have hk_notJ : (⟨k, hk⟩ : Fin rounds.length) ∉ J := fun hkJ =>
-        hp₂nU (Finset.mem_biUnion.mpr ⟨⟨k, hk⟩, hkJ, hp₂⟩)
-      exact ⟨a, haJ, ⟨k, hk⟩, Finset.mem_sdiff.mpr ⟨hk_I, hk_notJ⟩,
-        ⟨_, Finset.mem_inter.mpr ⟨hpa, hp₁⟩⟩⟩
-    exact hcross.elim (fun h => step hfu hfv h.1 h.2) fun h => step hfv hfu h.1 h.2
-
-/-- Every conglomerate incident to a remaining edge in `H_rem` contains at least `maxsize`
-vertices. -/
-theorem active_conglom_card_ge_maxsize {n nConglom maxsize : ℕ}
-    {rounds : List (PartitionRoundWitness n)} {H_rem : List (IndexedEdge n)}
-    {conglomFn : Fin n → Fin nConglom}
-    (hcov : ∀ x : Fin n, ∃ r ∈ rounds, x ∈ r.verts)
-    (hconglom_rel : ∀ x y : Fin n, conglomFn x = conglomFn y ↔
-      (edgePartition (rounds.flatMap fun r => r.tree.treeEdges)).rel x y = true)
-    (hstop : ∀ i : Fin rounds.length,
-      maxsize ≤ (rounds[i.val]'i.isLt).verts.card ∨
-      (∃ j : Fin rounds.length, j.val < i.val ∧
-        ((rounds[i.val]'i.isLt).verts ∩ (rounds[j.val]'j.isLt).verts).Nonempty) ∨
-      ((∀ j : Fin rounds.length, j ≠ i →
-        ¬((rounds[i.val]'i.isLt).verts ∩ (rounds[j.val]'j.isLt).verts).Nonempty) ∧
-        ∀ e ∈ H_rem, e.u ∉ (rounds[i.val]'i.isLt).verts ∧
-          e.v ∉ (rounds[i.val]'i.isLt).verts))
-    {c : Fin nConglom} (hact : ∃ e ∈ H_rem, conglomFn e.u = c ∨ conglomFn e.v = c) :
-    maxsize ≤ (Finset.univ.filter fun x : Fin n => conglomFn x = c).card := by
-  let V_comp : Fin rounds.length → Finset (Fin n) := fun i => (rounds[i.val]'i.isLt).verts
-  let I_c : Finset (Fin rounds.length) := Finset.univ.filter fun i =>
-    conglomFn (rounds[i.val]'i.isLt).tree.root = c
-  have hstop' : ∀ i : Fin rounds.length,
-      maxsize ≤ (V_comp i).card ∨
-      (∃ j : Fin rounds.length, j.val < i.val ∧ (V_comp i ∩ V_comp j).Nonempty) ∨
-      ¬ ∃ i' : Fin rounds.length, i' ≠ i ∧ (V_comp i ∩ V_comp i').Nonempty := fun i =>
-    (hstop i).imp_right fun h => h.imp_right fun ⟨h3, _⟩ ⟨i', hne, hinter⟩ => h3 i' hne hinter
-  obtain ⟨e_act, he_act, hact_eq⟩ := hact
-  let x_act : Fin n := if conglomFn e_act.u = c then e_act.u else e_act.v
-  have hx_act_c : conglomFn x_act = c := by
-    dsimp only [x_act]
-    split_ifs with h
-    · exact h
-    · exact hact_eq.resolve_left h
-  obtain ⟨r_act, hr_act, hxr_act⟩ := hcov x_act
-  obtain ⟨i_act, hi_act, rfl⟩ := List.getElem_of_mem hr_act
-  have hi_act_mem : (⟨i_act, hi_act⟩ : Fin rounds.length) ∈ I_c := Finset.mem_filter.mpr
-    ⟨Finset.mem_univ _, (verts_conglom_eq hconglom_rel hr_act hxr_act).symm.trans hx_act_c⟩
-  obtain ⟨hclosed, hI_conn⟩ := conglom_rounds_connected hconglom_rel c
-  have hlem := maxsize_le_card_biUnion_of_stop V_comp hstop' I_c ⟨_, hi_act_mem⟩ hclosed hI_conn
-  have hsub_Sc : I_c.biUnion V_comp ⊆ Finset.univ.filter fun x : Fin n => conglomFn x = c := by
-    intro x hx
-    obtain ⟨i, hi, hxi⟩ := Finset.mem_biUnion.mp hx
-    rw [Finset.mem_filter] at hi ⊢
-    exact ⟨Finset.mem_univ _,
-      (verts_conglom_eq hconglom_rel (List.getElem_mem i.isLt) hxi).trans hi.2⟩
-  have hsz_big : maxsize ≤ (I_c.biUnion V_comp).card := by
-    rcases hlem with hbig | ⟨hcard1, i₀, hi₀, hiso⟩
-    · exact hbig
-    · rcases hstop i₀ with h1 | ⟨j, hj_lt, hj_int⟩ | ⟨_, hno_rem⟩
-      · exact h1.trans (Finset.card_le_card (Finset.subset_biUnion_of_mem V_comp hi₀))
-      · exact absurd ⟨j, fun h => by subst h; exact Nat.lt_irrefl _ hj_lt, hj_int⟩ hiso
-      · exfalso
-        have hi_eq : (⟨i_act, hi_act⟩ : Fin rounds.length) = i₀ :=
-          Finset.card_le_one.mp hcard1.le ⟨i_act, hi_act⟩ hi_act_mem i₀ hi₀
-        have hx_i0 : x_act ∈ (rounds[i₀.val]'i₀.isLt).verts := hi_eq ▸ hxr_act
-        have hno := hno_rem e_act he_act
-        dsimp only [x_act] at hx_i0
-        split_ifs at hx_i0
-        · exact hno.1 hx_i0
-        · exact hno.2 hx_i0
-  exact hsz_big.trans (Finset.card_le_card hsub_Sc)
+private theorem eqvGen_cross_edge {α : Type*} {R : α → α → Prop} {P : α → Prop}
+    {u v : α} (h : Relation.EqvGen R u v) (hu : P u) (hv : ¬P v) :
+    ∃ a b, R a b ∧ ((P a ∧ ¬P b) ∨ (P b ∧ ¬P a)) := by
+  suffices ∀ x y, Relation.EqvGen R x y →
+      (P x → ¬P y → ∃ a b, R a b ∧ ((P a ∧ ¬P b) ∨ (P b ∧ ¬P a))) ∧
+      (P y → ¬P x → ∃ a b, R a b ∧ ((P a ∧ ¬P b) ∨ (P b ∧ ¬P a))) from (this u v h).1 hu hv
+  intro x y hxy
+  induction hxy with
+  | refl _ => exact ⟨fun h hn => absurd h hn, fun h hn => absurd h hn⟩
+  | symm _ _ _ ih => exact ⟨ih.2, ih.1⟩
+  | trans _ y _ _ _ ih1 ih2 =>
+    exact ⟨fun hx hnz => (Classical.em (P y)).elim (fun hy => ih2.1 hy hnz) (ih1.1 hx),
+      fun hz hnx => (Classical.em (P y)).elim (fun hy => ih1.2 hy hnx) (ih2.2 hz)⟩
+  | rel a b hab =>
+    exact ⟨fun ha hnb => ⟨a, b, hab, .inl ⟨ha, hnb⟩⟩, fun hb hna => ⟨a, b, hab, .inr ⟨hb, hna⟩⟩⟩
 
 /-- Step toward Theorem 5.8 of [PettieRamachandran2002] (#8624), proving the
 active-conglomerate stopping bound of Lemma 3.3 (§3.2, pp. 21–22): any set of `n_a` conglomerate
@@ -623,22 +496,88 @@ theorem partition_conglom_active_verts_le {n nConglom n_a maxsize : ℕ}
     (hactive : ∀ y : Fin n_a, ∃ e ∈ H_rem,
       conglomFn e.u = lift_a y ∨ conglomFn e.v = lift_a y) :
     n_a * maxsize ≤ n := by
-  let S : Fin n_a → Finset (Fin n) := fun y =>
-    Finset.univ.filter fun x : Fin n => conglomFn x = lift_a y
+  let S : Fin n_a → Finset (Fin n) := fun y => Finset.univ.filter (conglomFn · = lift_a y)
   have hdisj : ((Finset.univ : Finset (Fin n_a)) : Set (Fin n_a)).PairwiseDisjoint S :=
-    fun y₁ _ y₂ _ hne => Finset.disjoint_left.mpr fun x hx1 hx2 => by
-      rw [Finset.mem_filter] at hx1 hx2
-      exact hne (hlift_inj (hx1.2.symm.trans hx2.2))
+    fun y₁ _ y₂ _ hne => Finset.disjoint_left.mpr fun x hx1 hx2 =>
+      hne (hlift_inj ((Finset.mem_filter.mp hx1).2.symm.trans (Finset.mem_filter.mp hx2).2))
   have hsum_le : ∑ y : Fin n_a, (S y).card ≤ n := by
     rw [← Finset.card_biUnion hdisj]
-    have hc := Finset.card_le_univ ((Finset.univ : Finset (Fin n_a)).biUnion S)
-    simpa [Fintype.card_fin] using hc
-  have hmul : n_a * maxsize ≤ ∑ y : Fin n_a, (S y).card := by
-    calc n_a * maxsize
-        = ∑ _y : Fin n_a, maxsize := by simp
-      _ ≤ ∑ y : Fin n_a, (S y).card := Finset.sum_le_sum fun y _ =>
-        active_conglom_card_ge_maxsize hcov hconglom_rel hstop (hactive y)
-  exact hmul.trans hsum_le
+    simpa [Fintype.card_fin] using Finset.card_le_univ ((Finset.univ : Finset (Fin n_a)).biUnion S)
+  refine ((show n_a * maxsize = ∑ _ : Fin n_a, maxsize by simp).trans_le
+    (Finset.sum_le_sum fun y _ => ?_)).trans hsum_le
+  let c := lift_a y
+  let V_comp : Fin rounds.length → Finset (Fin n) := fun i => (rounds[i.val]'i.isLt).verts
+  let I_c : Finset (Fin rounds.length) := Finset.univ.filter fun i =>
+    conglomFn (rounds[i.val]'i.isLt).tree.root = c
+  have hclosed : ∀ i ∈ I_c, ∀ j : Fin rounds.length, (V_comp i ∩ V_comp j).Nonempty → j ∈ I_c := by
+    intro i hi j ⟨z, hz⟩
+    rw [Finset.mem_inter] at hz; rw [Finset.mem_filter] at hi ⊢
+    exact ⟨Finset.mem_univ _,
+      (verts_conglom_eq hconglom_rel (List.getElem_mem j.isLt) hz.2).symm.trans
+        ((verts_conglom_eq hconglom_rel (List.getElem_mem i.isLt) hz.1).trans hi.2)⟩
+  have hI_conn : ∀ J : Finset (Fin rounds.length), J.Nonempty → J ⊂ I_c →
+      ∃ a ∈ J, ∃ b ∈ I_c \ J, (V_comp a ∩ V_comp b).Nonempty := by
+    intro J ⟨a₀, ha₀⟩ hJ_sub
+    obtain ⟨b₀, hb₀⟩ := Finset.sdiff_nonempty.mpr fun h => hJ_sub.not_subset h
+    have hrel := (rel_edgePartition_iff_eqvGen _ _ _).mp ((hconglom_rel _ _).mp
+      ((Finset.mem_filter.mp (hJ_sub.1 ha₀)).2.trans
+        (Finset.mem_filter.mp (Finset.mem_sdiff.mp hb₀).1).2.symm))
+    let U_J : Finset (Fin n) := J.biUnion V_comp
+    have ha₀_mem : (rounds[a₀.val]'a₀.isLt).tree.root ∈ U_J := Finset.mem_biUnion.mpr
+      ⟨a₀, ha₀, mem_djpVerts_mono _ _ (Nat.zero_le _) (Finset.mem_singleton_self _)⟩
+    have hb₀_mem : (rounds[b₀.val]'b₀.isLt).tree.root ∈ V_comp b₀ :=
+      mem_djpVerts_mono _ _ (Nat.zero_le _) (Finset.mem_singleton_self _)
+    by_cases hb_in : (rounds[b₀.val]'b₀.isLt).tree.root ∈ U_J
+    · obtain ⟨a, haJ, hba⟩ := Finset.mem_biUnion.mp hb_in
+      exact ⟨a, haJ, b₀, hb₀, _, Finset.mem_inter.mpr ⟨hba, hb₀_mem⟩⟩
+    · obtain ⟨_, _, ⟨f, hf, rfl, rfl⟩, hcross⟩ :=
+        eqvGen_cross_edge (P := (· ∈ U_J)) hrel ha₀_mem hb_in
+      obtain ⟨q, hq, hfq⟩ := List.mem_flatMap.mp hf
+      obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hq
+      obtain ⟨s_step, _, hfs⟩ := List.mem_map.mp hfq
+      have hmem_e := (rounds[k]'hk).tree.mem_treeVerts_of_edge s_step
+      have step : ∀ {p₁ p₂ : Fin n}, p₁ ∈ V_comp ⟨k, hk⟩ → p₂ ∈ V_comp ⟨k, hk⟩ → p₁ ∈ U_J →
+          p₂ ∉ U_J → ∃ a ∈ J, ∃ b ∈ I_c \ J, (V_comp a ∩ V_comp b).Nonempty := by
+        intro p₁ p₂ hp₁ hp₂ hp₁U hp₂nU
+        obtain ⟨a, haJ, hpa⟩ := Finset.mem_biUnion.mp hp₁U
+        have hinter : (V_comp a ∩ V_comp ⟨k, hk⟩).Nonempty := ⟨_, Finset.mem_inter.mpr ⟨hpa, hp₁⟩⟩
+        exact ⟨a, haJ, ⟨k, hk⟩, Finset.mem_sdiff.mpr ⟨hclosed a (hJ_sub.1 haJ) ⟨k, hk⟩ hinter,
+          fun hkJ => hp₂nU (Finset.mem_biUnion.mpr ⟨⟨k, hk⟩, hkJ, hp₂⟩)⟩, hinter⟩
+      have hfu : f.u ∈ V_comp ⟨k, hk⟩ := hfs ▸ mem_djpVerts_mono _ _ s_step.isLt hmem_e.1
+      have hfv : f.v ∈ V_comp ⟨k, hk⟩ := hfs ▸ mem_djpVerts_mono _ _ s_step.isLt hmem_e.2
+      exact hcross.elim (fun h => step hfu hfv h.1 h.2) fun h => step hfv hfu h.1 h.2
+  obtain ⟨e_act, he_act, hact_eq⟩ := hactive y
+  let x_act : Fin n := if conglomFn e_act.u = c then e_act.u else e_act.v
+  have hx_act_c : conglomFn x_act = c := by
+    dsimp only [x_act]
+    split_ifs with h
+    · exact h
+    · exact hact_eq.resolve_left h
+  obtain ⟨r_act, hr_act, hxr_act⟩ := hcov x_act
+  obtain ⟨i_act, hi_act, rfl⟩ := List.getElem_of_mem hr_act
+  have hi_act_mem : (⟨i_act, hi_act⟩ : Fin rounds.length) ∈ I_c := Finset.mem_filter.mpr
+    ⟨Finset.mem_univ _, (verts_conglom_eq hconglom_rel hr_act hxr_act).symm.trans hx_act_c⟩
+  have hlem := maxsize_le_card_biUnion_of_stop V_comp
+    (fun i => (hstop i).imp_right fun h => h.imp_right fun ⟨h3, _⟩ ⟨i', hne, hi'⟩ => h3 i' hne hi')
+    I_c ⟨_, hi_act_mem⟩ hclosed hI_conn
+  have hsub_Sc : I_c.biUnion V_comp ⊆ S y := fun x hx => by
+    obtain ⟨i, hi, hxi⟩ := Finset.mem_biUnion.mp hx
+    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+      (verts_conglom_eq hconglom_rel (List.getElem_mem i.isLt) hxi).trans
+        (Finset.mem_filter.mp hi).2⟩
+  refine (?_ : maxsize ≤ (I_c.biUnion V_comp).card).trans (Finset.card_le_card hsub_Sc)
+  rcases hlem with hbig | ⟨hcard1, i₀, hi₀, hiso⟩
+  · exact hbig
+  · rcases hstop i₀ with h1 | ⟨j, hj_lt, hj_int⟩ | ⟨_, hno_rem⟩
+    · exact h1.trans (Finset.card_le_card (Finset.subset_biUnion_of_mem V_comp hi₀))
+    · exact absurd ⟨j, fun h => by subst h; exact Nat.lt_irrefl _ hj_lt, hj_int⟩ hiso
+    · have hx_i0 : x_act ∈ (rounds[i₀.val]'i₀.isLt).verts :=
+        (Finset.card_le_one.mp hcard1.le ⟨i_act, hi_act⟩ hi_act_mem i₀ hi₀) ▸ hxr_act
+      have hno := hno_rem e_act he_act
+      dsimp only [x_act] at hx_i0
+      split_ifs at hx_i0
+      · exact absurd hx_i0 hno.1
+      · exact absurd hx_i0 hno.2
 
 /-! ## Section 4: Weak-Support MSF Lifting Bridge -/
 

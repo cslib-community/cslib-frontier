@@ -7,8 +7,8 @@ Authors: vvauted, Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Components
-public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Dedup
+public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Compaction
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Dedup
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.Subperm
@@ -183,7 +183,7 @@ private theorem realizes_retagLocalEdgesProg : Realizes .exact
     simp [memoryCost_retagEdgeBody]
   unfold retagLocalEdgesProg
   realize [realizes_allocBlockDirty, hloop]
-  · exact h.2.2.of_le (by omega)
+  · fits [h.2.2]
   · exact (retagLocalEdgesProg_word_spec h.1 hmem h.2.1 h.2.2).1
 
 private theorem retagLocalEdgesProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)}
