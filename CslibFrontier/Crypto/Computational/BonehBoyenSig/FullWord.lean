@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
-public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
+public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullAdaptive
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Crypto.Computational.Pairing.Decodable
@@ -54,9 +54,11 @@ oracle-PPT forgers (`FullForger.IsPPT`), and the word-to-typed game bridge to
   `Cslib.Crypto.BonehBoyenSig.fullVerifyWord`: word-level Full Boneh–Boyen key generation, signing,
   and pairing verification.
 * `Cslib.Crypto.BonehBoyenSig.FullForger`, `Cslib.Crypto.BonehBoyenSig.FullForger.IsPPT`,
+  `Cslib.Crypto.BonehBoyenSig.fullSignWordOracle`,
+  `Cslib.Crypto.BonehBoyenSig.fullSufCmaWordGameAt`,
   `Cslib.Crypto.BonehBoyenSig.fullSufCmaWordGame`, `Cslib.Crypto.BonehBoyenSig.fullEufCmaWordGame`,
   `Cslib.Crypto.BonehBoyenSig.FullSUFCMA`, `Cslib.Crypto.BonehBoyenSig.FullEUFCMA`: adaptive
-  word-level forgery games and security predicates.
+  word-level signing oracle, forgery games, and security predicates.
 * `Cslib.Crypto.BonehBoyenSig.natToUnit`, `Cslib.Crypto.BonehBoyenSig.sampleUnitsLaw`,
   `Cslib.Crypto.BonehBoyenSig.sampleExpLaw`, `Cslib.Crypto.BonehBoyenSig.toTypedFullForger`:
   fair-coin exponent/unit sampling laws and the typed view of a word-level adaptive forger.
@@ -68,6 +70,8 @@ oracle-PPT forgers (`FullForger.IsPPT`), and the word-to-typed game bridge to
   `Cslib.Crypto.BonehBoyenSig.computableInPolyTime_fullVerifyWord`: uniform polynomial-time
   certificates for the scheme.
 * `Cslib.Crypto.BonehBoyenSig.fullVerifyWord_fullSignWord`: unconditional completeness.
+* `Cslib.Crypto.BonehBoyenSig.modInv_mod_eq_inv`: modular inverse cast identity in `ZMod q` for
+  prime `q`.
 * `Cslib.Crypto.BonehBoyenSig.closeTo_uniform_sampleUnitsLaw`: `1 / 2 ^ n` statistical closeness of
   unit sampling to the ideal uniform law.
 * `Cslib.Crypto.BonehBoyenSig.succProbability_fullEufCmaWordGame_le_sufCma`: strong unforgeability
@@ -200,7 +204,9 @@ theorem computableInPolyTime_fullVerifyWord (P : DecodablePairingGroupFamily) :
   have _ := P.computableInPolyTime_pairEncoded
   realize_ppt [fullVerifyWord]
 
-private theorem modInv_mod_eq_inv {q a : ℕ} (hq : q.Prime) (ha : (a : ZMod q) ≠ 0) :
+/-- For prime `q` and `(a : ZMod q) ≠ 0`, `BinaryGcd.modInv (a % q) q` casts to `(a : ZMod q)⁻¹`
+in `ZMod q`. -/
+theorem modInv_mod_eq_inv {q a : ℕ} (hq : q.Prime) (ha : (a : ZMod q) ≠ 0) :
     (BinaryGcd.modInv (a % q) q : ZMod q) = (a : ZMod q)⁻¹ := by
   have ha0 : a % q ≠ 0 := fun h0 =>
     ha ((ZMod.natCast_eq_zero_iff a q).mpr (Nat.dvd_of_mod_eq_zero h0))
@@ -321,29 +327,30 @@ abbrev FullForger (P : PairingGroupFamily) :=
 
 /-- Stateful word-level signing oracle for `fullSignWord`, logging `(ofBits req.2, sig)` in
 order. -/
-private noncomputable def fullSignFunctionOracle (P : PairingGroupFamily) (n : ℕ)
+@[expose] noncomputable def fullSignWordOracle (P : PairingGroupFamily) (n : ℕ)
     (sk : FullSecretKeyWord P) (request : Unit × List Bool) :
     StateT (List (ℕ × FullSigWord)) ProbComp (List Bool) := fun log => do
   let m := ofBits request.2
   let sig ← fullSignWord P n sk m
   return (encFullSigWord sig, log ++ [(m, sig)])
 
-/-- Adaptive **strong** existential unforgeability game (`fullSufCmaWordGame`): draw `d ← setup n`,
-generate `(pk, sk) ← fullKeyGenWord`, run the adaptive forger `A` against a stateful word-level
-signing oracle for `fullSignWord`, and accept when `(m*, s*)` passes `fullVerifyWord` and
-`((m* : ZMod q), s*)` was never logged. -/
+/-- Fixed-descriptor adaptive **strong** existential unforgeability game (`fullSufCmaWordGameAt`):
+generate `(pk, sk) ← fullKeyGenWord`, run `A` against `fullSignWordOracle`, and accept when
+`(m*, s*)` passes `fullVerifyWord` and `((m* : ZMod q), s*)` was never logged. -/
+@[expose] noncomputable def fullSufCmaWordGameAt (P : DecodablePairingGroupFamily)
+    (A : FullForger P.toPairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) : Game := do
+  let (pk, sk) ← ProbComp.eval (fullKeyGenWord P.toPairingGroupFamily n d)
+  let ((mStar, sStar), log) ←
+    ProbComp.eval (((A n pk).runState (fullSignWordOracle P.toPairingGroupFamily n sk)).run [])
+  return decide (fullVerifyWord P pk mStar sStar = true ∧
+    ∀ p ∈ log, (p.1 : ZMod (P.G₀.order d)) ≠ (mStar : ZMod (P.G₀.order d)) ∨ p.2 ≠ sStar)
+
+/-- Adaptive **strong** existential unforgeability game (`fullSufCmaWordGame`): draw `d ← setup n`
+and run `fullSufCmaWordGameAt P A n d`. -/
 @[expose] noncomputable def fullSufCmaWordGame (P : DecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (A : FullForger P.toPairingGroupFamily) (n : ℕ) : Game := do
   let d ← setup n
-  let (pk, sk) ← ProbComp.eval (fullKeyGenWord P.toPairingGroupFamily n d)
-  let ((mStar, sStar), log) ←
-    ProbComp.eval (((A n pk).runState fun (request : Unit × List Bool)
-      (log : List (ℕ × FullSigWord)) => do
-        let m := ofBits request.2
-        let sig ← fullSignWord P.toPairingGroupFamily n sk m
-        return (encFullSigWord sig, log ++ [(m, sig)])).run [])
-  return decide (fullVerifyWord P pk mStar sStar = true ∧
-    ∀ p ∈ log, (p.1 : ZMod (P.G₀.order d)) ≠ (mStar : ZMod (P.G₀.order d)) ∨ p.2 ≠ sStar)
+  fullSufCmaWordGameAt P A n d
 
 /-- Adaptive **existential** unforgeability game (`fullEufCmaWordGame`): as `fullSufCmaWordGame`,
 requiring `(m* : ZMod q)` never to have been queried. -/
@@ -352,11 +359,7 @@ requiring `(m* : ZMod q)` never to have been queried. -/
   let d ← setup n
   let (pk, sk) ← ProbComp.eval (fullKeyGenWord P.toPairingGroupFamily n d)
   let ((mStar, sStar), log) ←
-    ProbComp.eval (((A n pk).runState fun (request : Unit × List Bool)
-      (log : List (ℕ × FullSigWord)) => do
-        let m := ofBits request.2
-        let sig ← fullSignWord P.toPairingGroupFamily n sk m
-        return (encFullSigWord sig, log ++ [(m, sig)])).run [])
+    ProbComp.eval (((A n pk).runState (fullSignWordOracle P.toPairingGroupFamily n sk)).run [])
   return decide (fullVerifyWord P pk mStar sStar = true ∧
     ∀ p ∈ log, (p.1 : ZMod (P.G₀.order d)) ≠ (mStar : ZMod (P.G₀.order d)))
 
@@ -379,7 +382,7 @@ theorem succProbability_fullEufCmaWordGame_le_sufCma (P : DecodablePairingGroupF
     Game.succProbability (fullEufCmaWordGame P setup A n) ≤
       Game.succProbability (fullSufCmaWordGame P setup A n) := by
   refine Game.succProbability_mono ?_
-  unfold fullEufCmaWordGame fullSufCmaWordGame
+  unfold fullEufCmaWordGame fullSufCmaWordGame fullSufCmaWordGameAt
   simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   refine PMF.bind_apply_mono_on_support _ true fun d _ =>
     PMF.bind_apply_mono_on_support _ true fun ⟨pk, sk⟩ _ =>
@@ -535,7 +538,7 @@ private noncomputable def fullSufCmaRunAt (P : DecodablePairingGroupFamily)
   let sk : FullSecretKeyWord P.toPairingGroupFamily :=
     ⟨d, (γ : ZMod q).val, x.val, (y : ZMod q).val⟩
   (ProbComp.eval (((A n pk).runState
-      (fullSignFunctionOracle P.toPairingGroupFamily n sk)).run [])).bind
+      (fullSignWordOracle P.toPairingGroupFamily n sk)).run [])).bind
     fun ⟨⟨mStar, sStar⟩, log⟩ =>
       PMF.pure (decide (fullVerifyWord P pk mStar sStar = true ∧
         ∀ p ∈ log, (p.1 : ZMod q) ≠ (mStar : ZMod q) ∨ p.2 ≠ sStar))
@@ -543,14 +546,7 @@ private noncomputable def fullSufCmaRunAt (P : DecodablePairingGroupFamily)
 private theorem closeTo_fullSufCmaWordGameAt_idealKey (P : DecodablePairingGroupFamily)
     (A : FullForger P.toPairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) :
     let q := P.G₀.order d
-    CloseTo
-      (do
-        let (pk, sk) ← ProbComp.eval (fullKeyGenWord P.toPairingGroupFamily n d)
-        let ((mStar, sStar), log) ←
-          ProbComp.eval (((A n pk).runState
-            (fullSignFunctionOracle P.toPairingGroupFamily n sk)).run [])
-        return decide (fullVerifyWord P pk mStar sStar = true ∧
-          ∀ p ∈ log, (p.1 : ZMod q) ≠ (mStar : ZMod q) ∨ p.2 ≠ sStar))
+    CloseTo (fullSufCmaWordGameAt P A n d)
       ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun γ =>
         (PMF.uniformOfFintype (ZMod q)).bind fun x =>
           (PMF.uniformOfFintype (ZMod q)ˣ).bind fun y => fullSufCmaRunAt P A n d γ x y)
@@ -558,18 +554,12 @@ private theorem closeTo_fullSufCmaWordGameAt_idealKey (P : DecodablePairingGroup
   let q := P.G₀.order d
   have : Fact q.Prime := ⟨P.G₀.prime_order d⟩
   have hrew :
-      (do
-        let (pk, sk) ← ProbComp.eval (fullKeyGenWord P.toPairingGroupFamily n d)
-        let ((mStar, sStar), log) ←
-          ProbComp.eval (((A n pk).runState
-            (fullSignFunctionOracle P.toPairingGroupFamily n sk)).run [])
-        return decide (fullVerifyWord P pk mStar sStar = true ∧
-          ∀ p ∈ log, (p.1 : ZMod q) ≠ (mStar : ZMod q) ∨ p.2 ≠ sStar)) =
+      fullSufCmaWordGameAt P A n d =
       (sampleUnitsLaw P.toPairingGroupFamily n d).bind fun γ =>
         (sampleExpLaw P.toPairingGroupFamily n d).bind fun x =>
           (sampleUnitsLaw P.toPairingGroupFamily n d).bind fun y =>
             fullSufCmaRunAt P A n d γ x y := by
-    simp only [fullKeyGenWord, sampleUnitsLaw, sampleExpLaw, pmf_norm]
+    simp only [fullSufCmaWordGameAt, fullKeyGenWord, sampleUnitsLaw, sampleExpLaw, pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun γNat hγ =>
       PMF.bind_congr_on_support _ _ _ fun xNat hx =>
         PMF.bind_congr_on_support _ _ _ fun yNat hy => ?_
@@ -589,38 +579,6 @@ private theorem closeTo_fullSufCmaWordGameAt_idealKey (P : DecodablePairingGroup
       h1.bind_left fun y => fullSufCmaRunAt P A n d γ x y).mono ?_
   rw [← ENNReal.coe_add, ← ENNReal.coe_add]
   exact ENNReal.coe_le_coe.mpr (by rw [← add_div, ← add_div]; norm_num)
-
-private theorem fullSufCmaGame_eq_bind (P : DecodablePairingGroupFamily)
-    (A : FullForger P.toPairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) :
-    let q := P.G₀.order d
-    fullSufCmaGame P.toPairingGroupFamily d (toTypedFullForger P n d A) =
-      (PMF.uniformOfFintype (ZMod q)ˣ).bind fun γ =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun x =>
-          (PMF.uniformOfFintype (ZMod q)ˣ).bind fun y =>
-            let pkT : FullPublicKey P.toPairingGroupFamily d :=
-              ⟨(γ : ZMod q) • P.G₀.generator d, x • P.G₁.generator d,
-                (y : ZMod q) • P.G₁.generator d⟩
-            (ProbComp.eval ((toTypedFullForger P n d A pkT).runLog
-              fun m => fullSignProb pkT.g₀' x (y : ZMod q) m y.ne_zero)).bind
-              fun ⟨out, log⟩ =>
-                letI := Classical.propDecidable
-                PMF.pure (decide (fullVerify (P.pair d) pkT.g₀' (P.G₁.generator d) pkT.u pkT.v
-                  out.1 out.2 ∧ out ∉ log)) := by
-  classical
-  let _ : Inhabited (FullSig (P.G₀.Carrier d) (P.G₀.order d)) := ⟨⟨0, 0⟩⟩
-  unfold fullSufCmaGame
-  dsimp only
-  rw [eval_forgeExperiment_eq]
-  simp only [fullScheme, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.bind_bind, PMF.pure_bind, PMF.map]
-  refine PMF.bind_congr_on_support _ _ _ fun γ _ =>
-    PMF.bind_congr_on_support _ _ _ fun x _ =>
-      PMF.bind_congr_on_support _ _ _ fun y _ =>
-        PMF.bind_congr_on_support _ _ _ fun ⟨out, log⟩ _ => ?_
-  dsimp only [Function.comp_apply, freshPair]
-  congr 1
-  rw [Bool.eq_iff_iff]
-  simp only [Bool.and_eq_true, decide_eq_true_eq]
 
 private theorem fullSufCmaRunAt_le_typedAt (P : DecodablePairingGroupFamily)
     (A : FullForger P.toPairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (qₛ : ℕ)
@@ -653,10 +611,10 @@ private theorem fullSufCmaRunAt_le_typedAt (P : DecodablePairingGroupFamily)
     simpa only [fullSufCmaRunAt, ProbOracleComp.eval_runState, PMF.toOuterMeasure_apply_singleton,
       PMF.map, Function.comp_def] using
       ((ProbOracleComp.closeTo_runWith_of_isQueryBounded
-        (o₁ := fun req log => ProbComp.eval (fullSignFunctionOracle P.toPairingGroupFamily n
+        (o₁ := fun req log => ProbComp.eval (fullSignWordOracle P.toPairingGroupFamily n
           ⟨d, (γ : ZMod q).val, x.val, (y : ZMod q).val⟩ req log)) (o₂ := idealOracle)
         (fun req log => by
-          simpa [fullSignFunctionOracle, idealOracle] using
+          simpa [fullSignWordOracle, idealOracle] using
             (closeTo_fullSignWord_fullSignProb P.toPairingGroupFamily n d γ x y (ofBits req.2)).map
               fun sig => (encFullSigWord sig, log ++ [(ofBits req.2, sig)])) hA []).map fun z =>
         decide (fullVerifyWord P pkW z.1.1 z.1.2 = true ∧
@@ -707,24 +665,13 @@ theorem succProbability_fullSufCmaWordGameAt_le_typed (P : DecodablePairingGroup
     (A : FullForger P.toPairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (qₛ : ℕ)
     (hA : ∀ pk : FullPublicKey P.toPairingGroupFamily d,
       (A n ⟨d, P.G₀.encode d pk.g₀', P.G₁.encode d pk.u, P.G₁.encode d pk.v⟩).IsQueryBounded qₛ) :
-    let wordAt : Game := do
-      let (pk, sk) ← ProbComp.eval (fullKeyGenWord P.toPairingGroupFamily n d)
-      let ((mStar, sStar), log) ←
-        ProbComp.eval (((A n pk).runState fun (request : Unit × List Bool)
-          (log : List (ℕ × FullSigWord)) => do
-            let m := ofBits request.2
-            let sig ← fullSignWord P.toPairingGroupFamily n sk m
-            return (encFullSigWord sig, log ++ [(m, sig)])).run [])
-      return decide (fullVerifyWord P pk mStar sStar = true ∧
-        ∀ p ∈ log, (p.1 : ZMod (P.G₀.order d)) ≠ (mStar : ZMod (P.G₀.order d)) ∨ p.2 ≠ sStar)
-    wordAt true ≤
+    fullSufCmaWordGameAt P A n d true ≤
       (fullSufCmaGame P.toPairingGroupFamily d (toTypedFullForger P n d A)) true +
         ((((qₛ + 3 : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  dsimp only
   have hkey := (closeTo_fullSufCmaWordGameAt_idealKey P A n d) {true}
   simp only [PMF.toOuterMeasure_apply_singleton] at hkey
   refine hkey.trans ?_
-  rw [fullSufCmaGame_eq_bind]
+  rw [fullSufCmaGame_eq]
   have hinner :
       ((PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun γ =>
         (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun x =>

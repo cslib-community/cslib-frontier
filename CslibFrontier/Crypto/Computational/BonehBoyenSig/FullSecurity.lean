@@ -18,7 +18,6 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -76,13 +75,6 @@ open Polynomial Finset Probability Turing.MultiTapeTM
 open scoped BigOperators ENNReal NNReal Cslib.Probability.PMF
 
 /-! ### Shared modular-arithmetic, list-search, and polynomial helpers -/
-
-private theorem natCast_modInv_of_ne_zero {q a : ℕ} (hq : q.Prime) (ha : (a : ZMod q) ≠ 0) :
-    (BinaryGcd.modInv (a % q) q : ZMod q) = (a : ZMod q)⁻¹ := by
-  have ha0 : a % q ≠ 0 := fun h0 =>
-    ha ((ZMod.natCast_eq_zero_iff a q).mpr (Nat.dvd_of_mod_eq_zero h0))
-  rw [BinaryGcd.natCast_modInv_eq_inv_of_prime hq (Nat.pos_of_ne_zero ha0) (Nat.mod_lt a hq.pos),
-    ZMod.natCast_mod]
 
 private theorem option_map_find?_eq_of_map_eq {α β γ : Type*} (f : α → γ) (g : β → γ)
     (p : α → Bool) (r : β → Bool) (hpred : ∀ a b, f a = g b → p a = r b) :
@@ -322,40 +314,7 @@ private theorem polyDivLinear_dedupMod_extract (P : PairingGroupFamily) (d : P.G
   rw [Polynomial.modByMonic_X_sub_C_eq_C_eval] at hdiv
   simp only [eval_add, eval_mul, eval_sub, eval_X, eval_C, sub_neg_eq_add] at hdiv
   apply mul_left_cancel₀ hαc
-  calc
-    (α + (c : ZMod q)) * Polynomial.evalCoeffList α ((polyDivLinear q c f).1.map Nat.cast)
-      = (μ : ZMod q) * (shiftedProdPoly S).eval α -
-          (μ : ZMod q) * (shiftedProdPoly S).eval (-(c : ZMod q)) := by linear_combination -hev
-    _ = (μ : ZMod q) * ((shiftedProdPoly S).eval α - (shiftedProdPoly S).eval (-(c : ZMod q))) :=
-        by ring
-    _ = (μ : ZMod q) * ((α + (c : ZMod q)) *
-          ((shiftedProdPoly S) /ₘ (Polynomial.X - Polynomial.C (-(c : ZMod q)))).eval α) := by
-        congr 1
-        linear_combination -hdiv
-    _ = (α + (c : ZMod q)) * ((μ : ZMod q) *
-          ((shiftedProdPoly S) /ₘ (Polynomial.X - Polynomial.C (-(c : ZMod q)))).eval α) := by
-        ring
-
-private theorem evalSDHPow_divByMonic_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
-    (α c : ZMod (P.G₀.order d)) {S : Finset (ZMod (P.G₀.order d))} (hS : S.card ≤ deg) :
-    evalSDHPow (SDHInput.setup P d deg α)
-      ((shiftedProdPoly S) /ₘ (Polynomial.X - Polynomial.C (-c))) =
-      ((shiftedProdPoly S) /ₘ (Polynomial.X - Polynomial.C (-c))).eval α • P.G₀.generator d := by
-  have hqdeg : ((shiftedProdPoly S) /ₘ (Polynomial.X - Polynomial.C (-c))).natDegree ≤ deg := by
-    rw [Polynomial.natDegree_divByMonic _ (Polynomial.monic_X_sub_C _), natDegree_shiftedProdPoly]
-    omega
-  have hsum :
-      (∑ i : Fin (deg + 1),
-        ((shiftedProdPoly S) /ₘ (Polynomial.X - Polynomial.C (-c))).coeff i.val •
-          (α ^ i.val) • P.G₀.generator d) =
-      (∑ i : Fin (deg + 1),
-        ((shiftedProdPoly S) /ₘ (Polynomial.X - Polynomial.C (-c))).coeff i.val * α ^ i.val) •
-        P.G₀.generator d := by
-    simp only [smul_smul, ← Finset.sum_smul]
-  rw [evalSDHPow, SDHInput.setup, hsum,
-    Fin.sum_univ_eq_sum_range (fun i =>
-      ((shiftedProdPoly S) /ₘ (Polynomial.X - Polynomial.C (-c))).coeff i * α ^ i),
-    ← Polynomial.eval_eq_sum_range' (Nat.lt_succ_of_le hqdeg)]
+  linear_combination -hev - (μ : ZMod q) * hdiv
 
 /-! ### Uniform strict-PPT Type-1 and Type-2 `q`-SDH reductions -/
 
@@ -539,12 +498,6 @@ noncomputable def fullType2QSDHAdversary (P : DecodablePairingGroupFamily) (qₛ
 
 /-! ### Uniform strict-PPT certificates for the Type-1 and Type-2 reductions -/
 
-private theorem length_encList_tail_le {α : Type} (enc : α ↪ List Bool) (l : List α) :
-    (encList enc l.tail).length ≤ (encList enc l).length := by
-  cases l with
-  | nil => exact le_rfl
-  | cons _ _ => simp [encList_cons]
-
 private theorem isPPTOn_fullTypeRun (P : PairingGroupFamily) {Entry : Type}
     (encEntry : Entry ↪ List Bool)
     (mkPK : FullTypeCaller P → FullPublicKeyWord P)
@@ -616,7 +569,8 @@ private theorem isPPTOn_fullTypeRun (P : PairingGroupFamily) {Entry : Type}
     enc_len
   have heLen : (encEntry (mkEntry mMod sig)).length ≤ cE * qLen caller + dE :=
     hEntryLen caller mMod wNat (Nat.mod_lt _ hpos)
-  have htail := length_encList_tail_le encNat rem
+  have htail : (encList encNat rem.tail).length ≤ (encList encNat rem).length := by
+    cases rem <;> simp [encList_cons]
   have hstateLen : (encProd (encList encEntry) (encList encNat)
         (mkEntry mMod sig :: logRev, rem.tail)).length ≤
       (encProd (encList encEntry) (encList encNat) (logRev, rem)).length +
@@ -971,7 +925,7 @@ private theorem fullType1RecoverYNat_cast {q : ℕ} (hq : q.Prime) (mᵢ rᵢ mS
     rw [ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_mod, ZMod.natCast_sub_mod_eq_neg,
       sub_eq_add_neg]
   have hdrNe : (dr : ZMod q) ≠ 0 := by rw [hdrCast]; exact sub_ne_zero.mpr hrne.symm
-  have hinv := natCast_modInv_of_ne_zero hq hdrNe
+  have hinv := modInv_mod_eq_inv hq hdrNe
   rw [Nat.mod_eq_of_lt (Nat.mod_lt _ hq.pos)] at hinv
   rw [ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_mod,
     ZMod.natCast_sub_mod_eq_neg, hinv, hdrCast]
@@ -1018,36 +972,25 @@ private theorem type1_log_extract_eq (P : PairingGroupFamily) (d : P.G₀.Desc) 
       simp [hmod, hne]
   have hf := option_map_find?_eq_of_map_eq _ _ _ _ hpred logRev.reverse logT hlog
   dsimp only [fullType1LogExtractWord, type1LogExtract]
-  cases hW : logRev.reverse.find? _ with
-  | none =>
-    rw [hW] at hf
-    cases hT : logT.find? _ with
-    | none => simp
-    | some _ =>
-      rw [hT] at hf
-      simp at hf
-  | some pW =>
-    rw [hW] at hf
-    cases hT : logT.find? _ with
-    | none =>
-      rw [hT] at hf
-      simp at hf
-    | some pT =>
-      rcases pT with ⟨mᵢT, sᵢT⟩
-      rw [hT] at hf
-      simp only [Option.map_some, Option.some.injEq] at hf
-      obtain ⟨hm, hr⟩ := Prod.mk.inj hf
-      have hpW := List.find?_some hW
-      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hpW
-      have hrne : (rStar : ZMod q) ≠ (pW.2 : ZMod q) := fun heq => hpW.1 (by
-        simpa [ZMod.val_natCast] using congrArg ZMod.val heq)
-      dsimp only
-      refine ⟨?_, ?_⟩
-      · rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_one, ZMod.natCast_sub_mod_eq_neg,
-          fullType1RecoverYNat_cast hq pW.1 pW.2 mStar rStar hrne, hm, hr, fullType1Extract,
-          sub_eq_add_neg]
-      · rw [getD_qsdhPowers P d deg α (Nat.zero_le deg), fullType1Extract, SDHInput.setup]
-        simp only [Fin.val_zero, pow_zero, one_smul]
+  cases hW : logRev.reverse.find? _ <;> cases hT : logT.find? _ <;> rw [hW, hT] at hf
+  · simp
+  · simp at hf
+  · simp at hf
+  · rename_i pW pT
+    rcases pT with ⟨mᵢT, sᵢT⟩
+    simp only [Option.map_some, Option.some.injEq] at hf
+    obtain ⟨hm, hr⟩ := Prod.mk.inj hf
+    have hpW := List.find?_some hW
+    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hpW
+    have hrne : (rStar : ZMod q) ≠ (pW.2 : ZMod q) := fun heq => hpW.1 (by
+      simpa [ZMod.val_natCast] using congrArg ZMod.val heq)
+    dsimp only
+    refine ⟨?_, ?_⟩
+    · rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_one, ZMod.natCast_sub_mod_eq_neg,
+        fullType1RecoverYNat_cast hq pW.1 pW.2 mStar rStar hrne, hm, hr, fullType1Extract,
+        sub_eq_add_neg]
+    · rw [getD_qsdhPowers P d deg α (Nat.zero_le deg), fullType1Extract, SDHInput.setup]
+      simp only [Fin.val_zero, pow_zero, one_smul]
 
 private theorem fullType1Reply_eq_encode (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
     (α : ZMod (P.G₀.order d)) (xNat μNat : ℕ) (ws : List ℕ) (hws : ws.length ≤ deg)
@@ -1086,7 +1029,7 @@ private theorem fullType1Reply_eq_encode (P : PairingGroupFamily) (d : P.G₀.De
       hxm0 (by rw [← hxmCast, h0, Nat.cast_zero])
     simp only [hne0, hxm0, ↓reduceIte]
     have hwInv : (BinaryGcd.modInv (w % q) q : ZMod q) = (natToUnit q w : ZMod q)⁻¹ := by
-      rw [natCast_modInv_of_ne_zero hq hwNe, hwVal]
+      rw [modInv_mod_eq_inv hq hwNe, hwVal]
     set rNat := ((xNat + mNat) % q * BinaryGcd.modInv (w % q) q) % q
     have hrCast : (rNat : ZMod q) =
         ((xNat : ZMod q) + (mNat : ZMod q)) * (natToUnit q w : ZMod q)⁻¹ := by
@@ -1097,7 +1040,7 @@ private theorem fullType1Reply_eq_encode (P : PairingGroupFamily) (d : P.G₀.De
       exact mul_ne_zero hxm0 (inv_ne_zero (natToUnit q w).ne_zero)
     have hrInv : (BinaryGcd.modInv rNat q : ZMod q) =
         (((xNat : ZMod q) + (mNat : ZMod q)) * (natToUnit q w : ZMod q)⁻¹)⁻¹ := by
-      have h := natCast_modInv_of_ne_zero hq hrNe
+      have h := modInv_mod_eq_inv hq hrNe
       rw [Nat.mod_eq_of_lt (Nat.mod_lt _ hq.pos), hrCast] at h
       exact h
     have hsim := evalPowers_polyDivLinear_simSig P d deg α μNat ws hws hw hαw
@@ -1211,9 +1154,7 @@ private theorem type2_log_extract_eq (P : DecodablePairingGroupFamily) (d : P.G�
       P.G₁.smul (d, mᵢ, P.G₁.encode d (P.G₁.generator d))) == P.G₁.encode d 0)
     (fun ⟨mᵢ, _⟩ => decide ((SDHInput.setup P.toPairingGroupFamily d deg α).g1Tau +
       mᵢ • P.G₁.generator d = 0))
-    (fun a b hab => by
-      dsimp only
-      rw [fullFindRoot_pred_eq P.toPairingGroupFamily d deg α a, hab])
+    (fun a b hab => (fullFindRoot_pred_eq P.toPairingGroupFamily d deg α a).trans (by rw [hab]))
     logRev.reverse logT hlog
   dsimp only [fullType2LogExtractWord, type2LogExtract]
   cases hW : logRev.reverse.find? _ <;> cases hT : logT.find? _ <;> rw [hW, hT] at hf
@@ -1231,16 +1172,15 @@ private theorem type2_log_extract_eq (P : DecodablePairingGroupFamily) (d : P.G�
     · obtain ⟨hrem, hqpow⟩ :=
         polyDivLinear_dedupMod_extract P.toPairingGroupFamily d deg α μNat ws hws cNat hαc
       by_cases hrem0 : (polyDivLinear (P.G₀.order d) cNat f).2 = 0
-      · have hfev0 : (shiftedProdPoly S).eval (-(cNat : ZMod (P.G₀.order d))) = 0 := by
-          rw [hrem0, Nat.cast_zero] at hrem
-          exact (mul_eq_zero.mp hrem.symm).resolve_left hμ
+      · have hfev0 : (shiftedProdPoly S).eval (-(cNat : ZMod (P.G₀.order d))) = 0 :=
+          (mul_eq_zero.mp (hrem.symm.trans (by rw [hrem0, Nat.cast_zero]))).resolve_left hμ
         rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
         simp only [hrem0, ↓reduceIte, IsSDHSolution, fullType2Extract, ← hcCast, hfev0, inv_zero,
           zero_smul, (P.G₀.encode_injective d).eq_iff]
       · have hremLt : (polyDivLinear q cNat f).2 < q := polyDivLinear_rem_lt hq.pos f
         have hinv : (BinaryGcd.modInv (polyDivLinear q cNat f).2 q : ZMod q) =
             ((μNat : ZMod q) * (shiftedProdPoly S).eval (-(cNat : ZMod q)))⁻¹ := by
-          have h := natCast_modInv_of_ne_zero (a := (polyDivLinear q cNat f).2) hq fun h0 =>
+          have h := modInv_mod_eq_inv (a := (polyDivLinear q cNat f).2) hq fun h0 =>
             hrem0 (by simpa [ZMod.val_natCast_of_lt hremLt] using congrArg ZMod.val h0)
           rwa [Nat.mod_eq_of_lt hremLt, hrem] at h
         have hsigW : (if P.isElem₀ (d, sStar.sigWord) then sStar.sigWord else P.G₀.encode d 0) =
@@ -1252,11 +1192,14 @@ private theorem type2_log_extract_eq (P : DecodablePairingGroupFamily) (d : P.G�
           ZMod.natCast_self_sub_one q]
         simp only [IsSDHSolution, fullType2Extract, ← hcCast, (P.G₀.encode_injective d).eq_iff]
         refine and_congr_right fun _ => iff_of_eq (congrArg (· = _) ?_)
-        rw [evalSDHPow_divByMonic_eq P.toPairingGroupFamily d deg α (cNat : ZMod q)
-            ((List.toFinset_card_le _).trans (by simp [hws])),
-          natToUnit_val_of_ne_zero hμ, mul_inv, mul_comm ((μNat : ZMod q)⁻¹), mul_smul,
-          smul_add, neg_one_smul, smul_neg, smul_smul, ← mul_assoc, inv_mul_cancel₀ hμ, one_mul,
-          ← sub_eq_add_neg]
+        have hqdeg : ((shiftedProdPoly S) /ₘ
+            (Polynomial.X - Polynomial.C (-(cNat : ZMod q)))).natDegree ≤ deg := by
+          rw [Polynomial.natDegree_divByMonic _ (Polynomial.monic_X_sub_C _),
+            natDegree_shiftedProdPoly]
+          exact (Nat.sub_le _ _).trans ((List.toFinset_card_le _).trans (by simp [hws]))
+        rw [evalSDHPow_setup hqdeg, natToUnit_val_of_ne_zero hμ, mul_inv,
+          mul_comm ((μNat : ZMod q)⁻¹), mul_smul, smul_add, neg_one_smul, smul_neg, smul_smul,
+          ← mul_assoc, inv_mul_cancel₀ hμ, one_mul, ← sub_eq_add_neg]
   · simp at hf
   · simp at hf
   · simp only [Option.map_some, Option.some.injEq] at hf
@@ -1281,7 +1224,7 @@ private theorem fullType2Reply_eq_encode (P : PairingGroupFamily) (d : P.G₀.De
   have hyVal : (natToUnit q yNat : ZMod q) = (yNat : ZMod q) := natToUnit_val_of_ne_zero hyNe
   have hμVal : (natToUnit q μNat : ZMod q) = (μNat : ZMod q) := natToUnit_val_of_ne_zero hμNe
   have hyInv : (BinaryGcd.modInv (yNat % q) q : ZMod q) = (natToUnit q yNat : ZMod q)⁻¹ := by
-    rw [natCast_modInv_of_ne_zero hq hyNe, hyVal]
+    rw [modInv_mod_eq_inv hq hyNe, hyVal]
   have hsim := evalPowers_polyDivLinear_simSig P d deg α μNat ws hws hw hαw
   dsimp only at hsim
   have hrCast : ((((w % q + (q - mNat % q % q)) % q * BinaryGcd.modInv (yNat % q) q) % q : ℕ) :
@@ -1359,62 +1302,13 @@ private theorem qsdhGame_fullType2QSDHAdversary_eq (P : DecodablePairingGroupFam
 
 /-! ### Concrete family-level reduction and asymptotic `QSDHHard` security -/
 
-/-- Trivial uniform strict-PPT `0`-SDH adversary guessing `(0, g₀)`, which wins `qsdhGame` iff
-`x = 1`, i.e., with exact probability `E_{d ← setup n}[1 / order d]`. Used internally to show
-`fun n => E_{d ← setup n}[1 / order d]` is negligible directly from `QSDHHard` without an extra
-group-order hypothesis. -/
-private def qsdhGuessGen (P : PairingGroupFamily) : QSDHAdversary P :=
-  fun _ inp => pure (0, P.G₀.encode inp.desc (P.G₀.generator inp.desc))
-
-private theorem isPPT_qsdhGuessGen (P : PairingGroupFamily) : (qsdhGuessGen P).IsPPT := by
-  rw [QSDHAdversary.IsPPT]
-  realize_ppt [qsdhGuessGen]
-
-private theorem qsdhGame_guessGen_apply_true (P : PairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) :
-    qsdhGame P (fun _ => 0) setup (qsdhGuessGen P) n true =
-      ∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹) := by
-  simp only [qsdhGame, qsdhGuessGen, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    ProbComp.eval_pure, PMF.pure_bind]
-  rw [PMF.bind_apply]
-  refine tsum_congr fun d => congrArg (setup n d * ·) ?_
-  have heq : ∀ x : ZMod (P.G₀.order d),
-      (x + ((0 : ℕ) : ZMod (P.G₀.order d)) ≠ 0 ∧
-        P.G₀.encode d (P.G₀.generator d) =
-          P.G₀.encode d ((x + ((0 : ℕ) : ZMod (P.G₀.order d)))⁻¹ • P.G₀.generator d)) ↔
-      x = 1 := by
-    intro x
-    have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-    constructor
-    · rintro ⟨hx0, henc⟩
-      have h1 : (1 : ZMod (P.G₀.order d)) • P.G₀.generator d =
-          (x + 0)⁻¹ • P.G₀.generator d := by
-        simpa only [one_smul, Nat.cast_zero] using P.G₀.encode_injective d henc
-      have hsc := P.G₀.smul_generator_injective d h1
-      have hx0' : x ≠ 0 := by simpa only [Nat.cast_zero, add_zero] using hx0
-      simpa only [one_mul, add_zero, inv_mul_cancel₀ hx0'] using congrArg (· * x) hsc
-    · rintro rfl
-      rw [Nat.cast_zero, add_zero, inv_one, one_smul]
-      exact ⟨one_ne_zero, rfl⟩
-  simp only [heq]
-  rw [Cslib.Probability.PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply, ZMod.card]
-
 private theorem fullSufCmaWordGameAt_le_sdh_at_desc (P : DecodablePairingGroupFamily)
     (deg qₛ : ℕ → ℕ) (A : FullForger P.toPairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     (hdeg : qₛ n ≤ deg n)
     (hA : ∀ pk : FullPublicKey P.toPairingGroupFamily d,
       (A n ⟨d, P.G₀.encode d pk.g₀', P.G₁.encode d pk.u, P.G₁.encode d pk.v⟩).IsQueryBounded
         (qₛ n)) :
-    ((ProbComp.eval (fullKeyGenWord P.toPairingGroupFamily n d)).bind fun (pk, sk) =>
-      (ProbComp.eval (((A n pk).runState fun (request : Unit × List Bool)
-        (log : List (ℕ × FullSigWord)) => do
-          let m := ofBits request.2
-          let sig ← fullSignWord P.toPairingGroupFamily n sk m
-          return (encFullSigWord sig, log ++ [(m, sig)])).run [])).bind
-        fun ((mStar, sStar), log) =>
-          PMF.pure (decide (fullVerifyWord P pk mStar sStar = true ∧
-            ∀ p ∈ log, (p.1 : ZMod (P.G₀.order d)) ≠ (mStar : ZMod (P.G₀.order d)) ∨
-              p.2 ≠ sStar))) true ≤
+    fullSufCmaWordGameAt P A n d true ≤
       (sdhGame P.toPairingGroupFamily d (deg n)
         (fun inp => fullType1ToSDH P.toPairingGroupFamily d (deg n) (qₛ n)
           (toTypedFullForger P n d A) inp
@@ -1428,7 +1322,6 @@ private theorem fullSufCmaWordGameAt_le_sdh_at_desc (P : DecodablePairingGroupFa
       ((4 * qₛ n : ℕ) : ℝ≥0∞) * ((P.G₀.order d : ℝ≥0∞)⁻¹) +
       ((((3 * qₛ n + 7 : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   have hstep1 := succProbability_fullSufCmaWordGameAt_le_typed P A n d (qₛ n) hA
-  simp only [pmf_norm] at hstep1
   have htyped := ENNReal.coe_le_coe.mpr (succProbability_fullSufCmaGame_le_sdh_of_laws
     P.toPairingGroupFamily d hdeg (isQueryBounded_toTypedFullForger P n d hA)
     (sampleUnitsLaw P.toPairingGroupFamily n d)
@@ -1491,7 +1384,7 @@ theorem succProbability_fullSufCmaWordGame_le (P : DecodablePairingGroupFamily)
   have hguess : Game.succProbability (qsdhGame P.toPairingGroupFamily (fun _ => 0) setup
       (qsdhGuessGen P.toPairingGroupFamily) n) =
       (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal := by
-    rw [Game.succProbability, qsdhGame_guessGen_apply_true]
+    rw [Game.succProbability, qsdhGame_qsdhGuessGen_apply_true]
   have hmass : (fullSufCmaWordGame P setup A n) true ≤
       (qsdhGame P.toPairingGroupFamily deg setup
         (fullType1QSDHAdversary P.toPairingGroupFamily qₛ A) n) true +
@@ -1501,11 +1394,11 @@ theorem succProbability_fullSufCmaWordGame_le (P : DecodablePairingGroupFamily)
         (qsdhGame P.toPairingGroupFamily (fun _ => 0) setup
           (qsdhGuessGen P.toPairingGroupFamily) n) true +
       ((((3 * qₛ n + 7 : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    rw [h1Eq, h2Eq, qsdhGame_guessGen_apply_true]
+    rw [h1Eq, h2Eq, qsdhGame_qsdhGuessGen_apply_true]
     have hconst (c : ℝ≥0∞) : c = ∑' d : P.G₀.Desc, setup n d * c := by
       rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
     rw [fullSufCmaWordGame]
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+    simp only [PMF.monad_bind_eq_bind]
     rw [PMF.bind_apply, PMF.bind_apply, PMF.bind_apply,
       ← ENNReal.tsum_mul_left, hconst ((((3 * qₛ n + 7 : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞),
       ← tsum_add, ← tsum_add, ← tsum_add]
@@ -1576,7 +1469,7 @@ theorem QSDHHard.fullSufCma (P : DecodablePairingGroupFamily) (setup : ℕ → P
     (isPPT_fullType2QSDHAdversary P hqₛ_pt hA)
   have hG : Negligible fun n =>
       (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal := by
-    simpa only [Game.succProbability, qsdhGame_guessGen_apply_true] using
+    simpa only [Game.succProbability, qsdhGame_qsdhGuessGen_apply_true] using
       hqsdh (fun _ => 0) (PolynomiallyBounded.const 0)
         (qsdhGuessGen P.toPairingGroupFamily) (isPPT_qsdhGuessGen P.toPairingGroupFamily)
   have hloss : Negligible fun n : ℕ => (((3 * qₛ n + 7 : ℕ) : ℝ≥0) / 2 ^ n) :=

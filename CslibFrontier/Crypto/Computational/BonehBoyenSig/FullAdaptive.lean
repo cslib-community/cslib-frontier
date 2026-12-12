@@ -72,6 +72,7 @@ locally, so no internal theorem/section/page locators are asserted):
 ## Main results
 
 * `Cslib.Crypto.BonehBoyenSig.fullScheme_correct`: unconditional correctness of `fullScheme`.
+* `Cslib.Crypto.BonehBoyenSig.fullSufCmaGame_eq`: unfolded `PMF.bind` form of `fullSufCmaGame`.
 * `Cslib.Crypto.BonehBoyenSig.succProbability_fullSufCmaGame_le_add`: Type-1 / Type-2 dichotomy
   `succProb(fullSufCmaGame) ≤ succProb(fullType1Game) + succProb(fullType2Game)`.
 * `Cslib.Crypto.BonehBoyenSig.succProbability_fullType1Game_le_sdh`: adaptive Type-1 reduction
@@ -390,19 +391,24 @@ private theorem bind_comm_two {α β γ δ : Type*} (p : PMF α) (q : PMF β) (r
       r.bind (fun c => p.bind fun a => q.bind fun b => f a b c) := by
   pmf_swap
 
-private theorem fullSufCmaGame_eq (P : PairingGroupFamily) (desc : P.G₀.Desc)
+/-- Unfolded `PMF.bind` form of `fullSufCmaGame`: draw uniform `(γ, x, y)`, run `A` against
+`fullSignProb`, and accept valid fresh `(m*, s*)` pairs. -/
+theorem fullSufCmaGame_eq (P : PairingGroupFamily) (desc : P.G₀.Desc)
     (A : Signature.Forger (FullPublicKey P desc) (ZMod (P.G₀.order desc))
       (FullSig (P.G₀.Carrier desc) (P.G₀.order desc))) :
     fullSufCmaGame P desc A =
       (PMF.uniformOfFintype (ZMod (P.G₀.order desc))ˣ).bind fun γ =>
         (PMF.uniformOfFintype (ZMod (P.G₀.order desc))).bind fun x =>
           (PMF.uniformOfFintype (ZMod (P.G₀.order desc))ˣ).bind fun y =>
-            let pk := mkFullPK P desc γ x y
+            let pk : FullPublicKey P desc :=
+              ⟨(γ : ZMod (P.G₀.order desc)) • P.G₀.generator desc,
+                x • P.G₁.generator desc, (y : ZMod (P.G₀.order desc)) • P.G₁.generator desc⟩
             (ProbComp.eval ((A pk).runLog
               fun m => fullSignProb pk.g₀' x (y : ZMod (P.G₀.order desc)) m y.ne_zero)).bind
               fun ⟨out, log⟩ =>
                 letI := Classical.propDecidable
-                PMF.pure (decide (fullKeyVerify P desc γ x y out.1 out.2 ∧ out ∉ log)) := by
+                PMF.pure (decide (fullVerify (P.pair desc) pk.g₀' (P.G₁.generator desc) pk.u pk.v
+                  out.1 out.2 ∧ out ∉ log)) := by
   classical
   let _ : Inhabited (FullSig (P.G₀.Carrier desc) (P.G₀.order desc)) := ⟨⟨0, 0⟩⟩
   unfold fullSufCmaGame
@@ -418,7 +424,6 @@ private theorem fullSufCmaGame_eq (P : PairingGroupFamily) (desc : P.G₀.Desc)
   congr 1
   rw [Bool.eq_iff_iff]
   simp only [Bool.and_eq_true, decide_eq_true_eq]
-  rfl
 
 private theorem fullGame_le_saltOracle {P : PairingGroupFamily} {desc : P.G₀.Desc} {qₛ : ℕ}
     {A : Signature.Forger (FullPublicKey P desc) (ZMod (P.G₀.order desc))
@@ -937,9 +942,12 @@ theorem succProbability_fullSufCmaGame_le_add
         PMF.bind_apply_le_add_on_support _ true fun y _ =>
           PMF.bind_apply_le_add_on_support _ true fun ⟨⟨mStar, sStar⟩, log⟩ _ => ?_
     simp only [PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq]
-    by_cases hwin : fullKeyVerify P desc γ x y mStar sStar ∧ (mStar, sStar) ∉ log
+    by_cases hwin :
+        fullVerify (P.pair desc) ((γ : ZMod (P.G₀.order desc)) • P.G₀.generator desc)
+          (P.G₁.generator desc) (x • P.G₁.generator desc)
+          ((y : ZMod (P.G₀.order desc)) • P.G₁.generator desc) mStar sStar ∧
+        (mStar, sStar) ∉ log
     · rw [ite_eq_left_iff.mpr fun h => (h hwin).elim]
-      dsimp only [fullKeyVerify, mkFullPK] at hwin
       by_cases hx0 : ∃ p ∈ log, x + p.1 = 0
       · rw [ite_eq_left_iff.mpr fun h => (h (Or.inl hx0)).elim]
         exact le_add_self

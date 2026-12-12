@@ -7,7 +7,7 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullWord
+import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity
 import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Concrete
 import CslibFrontier.Crypto.Computational.GPVSignature.Security
 import CslibFrontier.Crypto.Protocols.BatchVerify
@@ -419,60 +419,53 @@ example (P : DecodablePairingGroupFamily)
     fullVerifyWord P pk m s = false := by
   simp [fullVerifyWord, hbad]
 
-/-- Non-vacuity witness for `FullForger.IsPPT`: a non-trivial input-reading adaptive forger that
-reads `(n, pk)`, queries the signing oracle on `encNat (P.G₀.order pk.desc % (n + 1))`, and forms
-its candidate forgery from `(n, pk, reply)`. -/
-example (P : PairingGroupFamily) :
-    FullForger.IsPPT (P := P) fun n pk => do
-      let reply ← List.take (pk.g₀Word.length + 1) <$>
-        ProbOracleComp.query ((), Turing.MultiTapeTM.encNat (P.G₀.order pk.desc % (n + 1)))
-      return (n + pk.uWord.length, ⟨reply, pk.vWord.length⟩) := by
-  rw [FullForger.IsPPT]
-  realize_ppt
+/-- Non-trivial input-reading adaptive `FullForger`: reads `(n, pk)`, queries the signing oracle
+on `encNat (P.G₀.order pk.desc % (n + 1))`, and forms its candidate forgery from `(n, pk, reply)`.
+-/
+private def inputReadingFullForger (P : PairingGroupFamily) : FullForger P :=
+  fun n pk => do
+    let reply ← List.take (pk.g₀Word.length + 1) <$>
+      ProbOracleComp.query ((), Turing.MultiTapeTM.encNat (P.G₀.order pk.desc % (n + 1)))
+    return (n + pk.uWord.length, ⟨reply, pk.vWord.length⟩)
 
-/-- External `module` transparency check for all exposed word-level definitions, encodings, games,
-predicates, sampling laws, and typed simulation helpers of `FullWord` and `FullAdaptive`. -/
-example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
-    (A : FullForger P.toPairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    (pk : FullPublicKeyWord P.toPairingGroupFamily)
-    (sk : FullSecretKeyWord P.toPairingGroupFamily) (m : ℕ) (s : FullSigWord)
-    (inp : SDHInput P.toPairingGroupFamily d 0) (S : Finset (ZMod (P.G₀.order d)))
-    (x : ZMod (P.G₀.order d)) (μ : (ZMod (P.G₀.order d))ˣ) :
-    (encFullPublicKeyWord P.toPairingGroupFamily pk = encFullPublicKeyWord _ pk) ∧
-    (encFullSecretKeyWord P.toPairingGroupFamily sk = encFullSecretKeyWord _ sk) ∧
-    (encFullSigWord s = encFullSigWord s) ∧
-    (fullKeyGenWord P.toPairingGroupFamily n d = fullKeyGenWord _ n d) ∧
-    (fullSignWord P.toPairingGroupFamily n sk m = fullSignWord _ n sk m) ∧
-    (fullSufCmaWordGame P setup A n = fullSufCmaWordGame P setup A n) ∧
-    (fullEufCmaWordGame P setup A n = fullEufCmaWordGame P setup A n) ∧
-    (FullSUFCMA P setup ↔ FullSUFCMA P setup) ∧
-    (FullEUFCMA P setup ↔ FullEUFCMA P setup) ∧
-    (natToUnit (P.G₀.order d) 0 = 1) ∧
-    (sampleUnitsLaw P.toPairingGroupFamily n d = sampleUnitsLaw _ n d) ∧
-    (sampleExpLaw P.toPairingGroupFamily n d = sampleExpLaw _ n d) ∧
-    (toTypedFullForger P n d A = toTypedFullForger P n d A) ∧
-    (type1SimStep inp S x μ = type1SimStep inp S x μ) ∧
-    (type2SimStep inp S μ μ = type2SimStep inp S μ μ) ∧
-    (type1LogExtract inp 0 ⟨0, 0⟩ [] = (0, 0)) ∧
-    (type2LogExtract inp S μ μ 0 ⟨0, 0⟩ [] = type2LogExtract inp S μ μ 0 ⟨0, 0⟩ []) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · unfold encFullPublicKeyWord; rfl
-  · unfold encFullSecretKeyWord; rfl
-  · unfold encFullSigWord; rfl
-  · unfold fullKeyGenWord; rfl
-  · unfold fullSignWord; rfl
-  · unfold fullSufCmaWordGame; rfl
-  · unfold fullEufCmaWordGame; rfl
-  · unfold FullSUFCMA; rfl
-  · unfold FullEUFCMA; rfl
-  · simp [natToUnit]
-  · unfold sampleUnitsLaw; rfl
-  · unfold sampleExpLaw; rfl
-  · unfold toTypedFullForger; rfl
-  · unfold type1SimStep; rfl
-  · unfold type2SimStep; rfl
-  · simp [type1LogExtract]
-  · unfold type2LogExtract; rfl
+/-- Non-vacuity witness for `FullForger.IsPPT` on `inputReadingFullForger`. -/
+private theorem inputReadingFullForger_isPPT (P : PairingGroupFamily) :
+    (inputReadingFullForger P).IsPPT := by
+  rw [FullForger.IsPPT]
+  realize_ppt [inputReadingFullForger]
+
+/-- External-`module` instantiation of `isPPT_fullType1QSDHAdversary` on the non-trivial adaptive
+forger `inputReadingFullForger`. -/
+private theorem fullType1QSDHAdversary_inputReadingFullForger_isPPT (P : PairingGroupFamily) :
+    QSDHAdversary.IsPPT
+      (fullType1QSDHAdversary P (fun n => n + 2) (inputReadingFullForger P)) :=
+  isPPT_fullType1QSDHAdversary P (by realize_ppt) (inputReadingFullForger_isPPT P)
+
+/-- External-`module` instantiation of `isPPT_fullType2QSDHAdversary` on the non-trivial adaptive
+forger `inputReadingFullForger`. -/
+private theorem fullType2QSDHAdversary_inputReadingFullForger_isPPT
+    (P : DecodablePairingGroupFamily) :
+    QSDHAdversary.IsPPT
+      (fullType2QSDHAdversary P (fun n => n + 2)
+        (inputReadingFullForger P.toPairingGroupFamily)) :=
+  isPPT_fullType2QSDHAdversary P (by realize_ppt)
+    (inputReadingFullForger_isPPT P.toPairingGroupFamily)
+
+/-- External-`module` instantiation of `QSDHHard.fullSufCma` and `QSDHHard.fullEufCma` on
+`inputReadingFullForger`. -/
+private theorem inputReadingFullForger_fullSufCma_and_fullEufCma_negligible
+    (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    (hqsdh : QSDHHard P.toPairingGroupFamily setup)
+    (hsetup : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k) :
+    Negligible (fun n =>
+        Game.succProbability (fullSufCmaWordGame P setup
+          (inputReadingFullForger P.toPairingGroupFamily) n)) ∧
+      Negligible (fun n =>
+        Game.succProbability (fullEufCmaWordGame P setup
+          (inputReadingFullForger P.toPairingGroupFamily) n)) :=
+  ⟨QSDHHard.fullSufCma P setup hqsdh hsetup _ (inputReadingFullForger_isPPT P.toPairingGroupFamily),
+    QSDHHard.fullEufCma P setup hqsdh hsetup _
+      (inputReadingFullForger_isPPT P.toPairingGroupFamily)⟩
 
 end CslibFrontierTests.Crypto.BonehBoyenFullAdaptive
 
