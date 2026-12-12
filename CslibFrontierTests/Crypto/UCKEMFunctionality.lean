@@ -9,12 +9,16 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 import CslibFrontier.Crypto.Protocols.UC.Functionality.KEM
+import CslibFrontier.Crypto.Protocols.UC.Functionality.KEMConcrete
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
-# Behavioral Tests for Ideal UC KEM Functionality (`fkem`)
+# Behavioral Tests for Ideal UC KEM Functionality (`fkem`) and Concrete Security (`KEMConcrete`)
 
 Private client exercising the behavior, boundaries, and main theorems of
-`CslibFrontier/Crypto/Protocols/UC/Functionality/KEM.lean`:
+`CslibFrontier/Crypto/Protocols/UC/Functionality/KEM.lean` and
+`CslibFrontier/Crypto/Protocols/UC/Functionality/KEMConcrete.lean`:
 
 1. **Concrete multi-step `exec` traces across all four static corruption sets
    `C ∈ {∅, {0}, {1}, {0, 1}}`**: honest keyGen/encap/decap agreement, consuming `poll`,
@@ -36,6 +40,10 @@ Private client exercising the behavior, boundaries, and main theorems of
 4. **Uniform-key law, agreement, and single-call backdoor reply independence**: non-vacuous
    witnesses for `fkemUniform_honest_key_uniform`, `fkem_honest_encap_decap_agreement` (with a
    nontrivial intermediate program), and `fkem_onBackdoor_reply_indep_of_keys`.
+5. **Concrete adaptive-handle secrecy, key-guessing bounds, tightness, and leaky-backdoor
+   refutation (`section ConcreteKEM`)**: two-phase `kemChallengeGame` secrecy witness, fixed-`κ`
+   and uniform guessing bounds with 3-bit vs. 2-bit tightness on `kemConstGuessAttack`, and a
+   private leaky-backdoor refutation (`kemHiddenWithBackdoor` / `kemLeakyGuessAttack`).
 -/
 
 set_option linter.privateModule false
@@ -570,5 +578,348 @@ example (q : KEMBackQ) :
       pending0 := some (.decap [false]), ready1 := some ([false], [false, true]),
       table := [([false], [false, true])] })
     rfl rfl rfl (fun c => by dsimp only; simp only [List.lookup_cons]; cases c == [false] <;> rfl) q
+
+section ConcreteKEM
+
+open Cslib.Crypto
+open scoped NNReal
+
+private noncomputable def idealExecOracle {Out BackQ BackR AdvQ AdvR S : Type}
+    (init : ℕ → Finset (Fin 2) → ProbComp S)
+    (onIn : Fin 2 → KEMInput → StateT S ProbComp (Option Out))
+    (onBack : BackQ → StateT S ProbComp BackR)
+    (A : ExecAdversary 2 KEMInput Out BackQ BackR AdvQ AdvR) (κ : ℕ)
+    (q : Fin 2 × KEMInput ⊕ AdvQ) (t : (A κ ∅).State × S) :
+    PMF (execSpec 2 KEMInput Out AdvQ AdvR q × ((A κ ∅).State × S)) :=
+  let F : IdealFunctionality 2 KEMInput Out BackQ BackR := IdealFunctionality.mk S init onIn onBack
+  match q with
+  | .inl (i, x) => ((onIn i x).run t.2).eval.map fun p => (p.1, (t.1, p.2))
+  | .inr advQ =>
+    (ProbOracleComp.runWith (idealNetOracle F ∅) (((A κ ∅).handle advQ).run t.1) t.2).map
+      fun ((r, sA'), sF') => (r, (sA', sF'))
+
+private theorem closeEval_execMachine_mk_runFrom {Out BackQ BackR AdvQ AdvR S α : Type}
+    (init : ℕ → Finset (Fin 2) → ProbComp S)
+    (onIn : Fin 2 → KEMInput → StateT S ProbComp (Option Out))
+    (onBack : BackQ → StateT S ProbComp BackR)
+    (A : ExecAdversary 2 KEMInput Out BackQ BackR AdvQ AdvR) (κ : ℕ)
+    (prog : ProbOracleComp (execSpec 2 KEMInput Out AdvQ AdvR) α)
+    (sA : (A κ ∅).State) (sF : S) :
+    Machine.closeEval ((execMachine (IdealFunctionality.mk S init onIn onBack).toProtocol
+      A κ ∅).runFrom prog (sA, sF)) =
+      ProbOracleComp.runWith (idealExecOracle init onIn onBack A κ) prog (sA, sF) := by
+  let F : IdealFunctionality 2 KEMInput Out BackQ BackR := IdealFunctionality.mk S init onIn onBack
+  rw [Machine.closeEval_runFrom (execMachine F.toProtocol A κ ∅) prog (sA, sF)]
+  refine congrFun (congrFun (congrArg ProbOracleComp.runWith ?_) prog) (sA, sF)
+  funext q t
+  rcases t with ⟨tA, tF⟩
+  rcases q with ⟨i, x⟩ | advQ
+  · exact closeEval_execMachine_ideal_inl_of_notMem F A κ (Finset.notMem_empty i) x (tA, tF)
+  · exact closeEval_execMachine_ideal_inr F A κ ∅ advQ tA tF
+
+private theorem step_dummyIdeal_party {Out BackQ BackR AdvQ AdvR S α : Type}
+    (init : ℕ → Finset (Fin 2) → ProbComp S)
+    (onIn : Fin 2 → KEMInput → StateT S ProbComp (Option Out))
+    (onBack : BackQ → StateT S ProbComp BackR)
+    (A : ExecAdversary 2 KEMInput Out BackQ BackR AdvQ AdvR) (κ : ℕ) (i : Fin 2) (x : KEMInput)
+    (k : Option Out → ProbOracleComp (execSpec 2 KEMInput Out AdvQ AdvR) α)
+    (sA : (A κ ∅).State) (s : S) :
+    ProbOracleComp.runWith (idealExecOracle init onIn onBack A κ)
+        (queryParty i x >>= k) (sA, s) =
+      ((onIn i x).run s).eval.bind fun p =>
+        ProbOracleComp.runWith (idealExecOracle init onIn onBack A κ) (k p.1) (sA, p.2) := by
+  dsimp only [queryParty]
+  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+  simp only [idealExecOracle, PMF.bind_map, Function.comp_def]
+
+private theorem step_dummyIdeal_back {Out BackQ BackR S α : Type}
+    (init : ℕ → Finset (Fin 2) → ProbComp S)
+    (onIn : Fin 2 → KEMInput → StateT S ProbComp (Option Out))
+    (onBack : BackQ → StateT S ProbComp BackR) (κ : ℕ) (bq : BackQ)
+    (k : RoutedNetR Out BackR → ProbOracleComp (execSpec 2 KEMInput Out
+      (RoutedNetQ 2 KEMInput BackQ) (RoutedNetR Out BackR)) α)
+    (sA : (dummyAdversary 2 (RoutedNetQ 2 KEMInput BackQ) (RoutedNetR Out BackR) κ ∅).State)
+    (s : S) :
+    ProbOracleComp.runWith (idealExecOracle init onIn onBack (dummyAdversary 2 _ _) κ)
+        (queryAdv (.inr bq) >>= k) (sA, s) =
+      ((onBack bq).run s).eval.bind fun p =>
+        ProbOracleComp.runWith (idealExecOracle init onIn onBack (dummyAdversary 2 _ _) κ)
+          (k (.inr p.1)) (sA, p.2) := by
+  dsimp only [queryAdv]
+  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+  dsimp only [idealExecOracle]
+  have hid : ((dummyAdversary 2 (RoutedNetQ 2 KEMInput BackQ)
+      (RoutedNetR Out BackR) κ ∅).handle (.inr bq)).run sA =
+      (fun a => (a, sA)) <$> ProbOracleComp.query (.inr bq) := rfl
+  rw [hid, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, idealNetOracle_inr,
+    PMF.map_comp, PMF.map_comp, PMF.bind_map]
+  rfl
+
+private def adaptiveChallengeEnv :
+    KEMChallengeEnv (RoutedNetQ 2 KEMInput KEMBackQ) (RoutedNetR KEMHiddenOutput KEMBackR) where
+  choose _ _ := do
+    let _ ← queryParty 0 .keyGen
+    let _ ← queryAdv (.inr (.deliverKeyGen [false]))
+    let _ ← queryParty 0 .poll
+    let _ ← queryParty 1 (.encap [false])
+    let _ ← queryAdv (.inr (.deliverEncap [false] []))
+    let out1 ← queryParty 1 .poll
+    pure (if out1 == some (KEMOutput.mask (.encapped [false] [])) then [false] else [])
+  distinguish _ _ kChal? := do
+    let _ ← queryParty 0 (.decap [false])
+    let _ ← queryAdv (.inr (.deliverDecap none))
+    let out0 ← queryParty 0 .poll
+    let okMask := decide (out0 == some (KEMOutput.mask (.key (some []))))
+    let okLen := match kChal? with | some k => decide (k.length == 2) | none => false
+    pure (okMask && okLen)
+
+private def adaptiveChallengeState (κ : ℕ) (k : List Bool) : KEMState :=
+  { secParam := κ
+    receiverCorrupt := false
+    pk := some [false]
+    table := [([false], k)] }
+
+private theorem adaptiveChallengeEnv_phase1 (uSample : ℕ → ProbComp (List Bool)) (κ : ℕ) :
+    let A := dummyAdversary 2 (RoutedNetQ 2 KEMInput KEMBackQ) (RoutedNetR KEMHiddenOutput KEMBackR)
+    let sA : (A κ ∅).State := PUnit.unit
+    Machine.closeEval ((execMachine (kemHiddenFunctionality uSample).toProtocol A κ ∅).runFrom
+        (adaptiveChallengeEnv.choose κ []) (sA, { secParam := κ, receiverCorrupt := false })) =
+      (uSample κ).eval.map (fun k => (([false], sA, adaptiveChallengeState κ k) :
+        List Bool × (execMachine (kemHiddenFunctionality uSample).toProtocol A κ ∅).State)) := by
+  intro A sA
+  dsimp only [kemHiddenFunctionality, fkem, A]
+  let initH : ℕ → Finset (Fin 2) → ProbComp KEMState :=
+    fun κ C => pure { secParam := κ, receiverCorrupt := decide ((0 : Fin 2) ∈ C) }
+  let onInH : Fin 2 → KEMInput → StateT KEMState ProbComp (Option KEMHiddenOutput) :=
+    fun i x s => pure ((s.onInput i x).1.map KEMOutput.mask, (s.onInput i x).2)
+  let onBkH : KEMBackQ → StateT KEMState ProbComp KEMBackR := fun q s => s.onBackdoor uSample q
+  change Machine.closeEval ((execMachine (IdealFunctionality.mk _ initH onInH onBkH).toProtocol
+      (dummyAdversary 2 _ _) κ ∅).runFrom (adaptiveChallengeEnv.choose κ [])
+      (sA, { secParam := κ, receiverCorrupt := false })) = _
+  rw [closeEval_execMachine_mk_runFrom initH]
+  change _ = (uSample κ).eval.map (fun k => (([false], sA, adaptiveChallengeState κ k) :
+    List Bool × (dummyAdversary 2 (RoutedNetQ 2 KEMInput KEMBackQ)
+      (RoutedNetR KEMHiddenOutput KEMBackR) κ ∅).State × KEMState))
+  dsimp only [adaptiveChallengeEnv]
+  rw [step_dummyIdeal_party]
+  dsimp only [onInH]
+  simp only [StateT.run, ProbComp.eval_pure, PMF.pure_bind,
+    KEMState.onInput, ↓reduceIte, Option.isNone_none, Bool.true_and]
+  rw [step_dummyIdeal_back]
+  dsimp only [onBkH]
+  simp only [StateT.run, ProbComp.eval_pure, PMF.pure_bind,
+    KEMState.onBackdoor, Option.isNone_none, Bool.true_and, BEq.refl, ↓reduceIte]
+  rw [step_dummyIdeal_party]
+  dsimp only [onInH]
+  simp only [StateT.run, ProbComp.eval_pure, PMF.pure_bind, ↓reduceIte]
+  rw [step_dummyIdeal_party]
+  dsimp only [onInH]
+  simp only [StateT.run, ProbComp.eval_pure, PMF.pure_bind,
+    show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte,
+    Option.isNone_none, Bool.true_and]
+  rw [step_dummyIdeal_back]
+  dsimp only [onBkH]
+  simp only [StateT.run, ProbComp.eval_bind, ProbComp.eval_pure,
+    Bool.not_false, Bool.true_and, beq_self_eq_true, ↓reduceIte,
+    List.lookup_nil, Option.isSome_none, Bool.false_eq_true, PMF.pure_bind, PMF.bind_bind]
+  refine (congrArg (PMF.bind (uSample κ).eval) (funext fun k => ?_)).trans
+    (PMF.bind_pure_comp _ _).symm
+  rw [step_dummyIdeal_party]
+  dsimp only [onInH]
+  simp only [StateT.run, ProbComp.eval_pure, PMF.pure_bind,
+    show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte,
+    Option.map_some, KEMOutput.mask, BEq.refl, ↓reduceIte, ProbOracleComp.runWith_pure,
+    adaptiveChallengeState]
+  rfl
+
+example (κ : ℕ) :
+    let uSample : ℕ → ProbComp (List Bool) := fun _ => BitString.uniformBits 2
+    Game.succProbability
+        (kemChallengeGame uSample false (dummyAdversary 2 _ _) [] adaptiveChallengeEnv κ) = 1 ∧
+      Game.succProbability
+        (kemChallengeGame uSample true (dummyAdversary 2 _ _) [] adaptiveChallengeEnv κ) = 1 := by
+  intro uSample
+  let A := dummyAdversary 2 (RoutedNetQ 2 KEMInput KEMBackQ) (RoutedNetR KEMHiddenOutput KEMBackR)
+  let sA : (A κ ∅).State := PUnit.unit
+  have hfalse : kemChallengeGame uSample false A [] adaptiveChallengeEnv κ = PMF.pure true := by
+    have h0 : ∀ f : (execMachine (kemHiddenFunctionality uSample).toProtocol A κ ∅).State →
+          PMF Bool,
+        ((execMachine (kemHiddenFunctionality uSample).toProtocol A κ ∅).init.eval).bind f =
+          f (sA, { secParam := κ, receiverCorrupt := false }) := by
+      intro f
+      simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter, A, sA,
+        dummyAdversary, Machine.id, kemHiddenFunctionality, fkem, IdealFunctionality.toProtocol,
+        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+      exact PMF.pure_bind _ _
+    dsimp only [kemChallengeGame]
+    refine (h0 _).trans ?_
+    rw [adaptiveChallengeEnv_phase1 uSample κ, PMF.bind_map]
+    refine (Probability.PMF.bind_congr_on_support (uSample κ).eval _ (fun _ => PMF.pure true)
+      fun k hk => ?_).trans (PMF.bind_const _ _)
+    simp only [Function.comp_apply, adaptiveChallengeState, List.lookup_cons, beq_self_eq_true,
+      ↓reduceIte, Bool.false_eq_true, PMF.pure_bind]
+    dsimp only [kemHiddenFunctionality, fkem, A]
+    refine (congrArg (PMF.map (Prod.fst : Bool × (A κ ∅).State × KEMState → Bool))
+      (closeEval_execMachine_mk_runFrom _ _ _ (dummyAdversary 2 _ _) κ
+        (adaptiveChallengeEnv.distinguish κ [] (some k)) sA
+        (adaptiveChallengeState κ k))).trans ?_
+    dsimp only [adaptiveChallengeEnv]
+    rw [step_dummyIdeal_party]
+    simp only [StateT.run, adaptiveChallengeState,
+      ProbComp.eval_pure, PMF.pure_bind, KEMState.onInput, ↓reduceIte, Option.isSome_some,
+      Option.isNone_none, Bool.true_and]
+    rw [step_dummyIdeal_back]
+    simp only [StateT.run, ProbComp.eval_pure, PMF.pure_bind,
+      KEMState.onBackdoor, Bool.not_false, List.lookup_cons, beq_self_eq_true, ↓reduceIte,
+      Option.isSome_some, Bool.true_and]
+    rw [step_dummyIdeal_party]
+    have hlen : k.length = 2 := by
+      have hk' : k ∈ (BitString.uniformList 2).support := by
+        simpa [uSample, BitString.eval_uniformBits] using hk
+      exact BitString.length_of_mem_support_uniformList hk'
+    simp only [StateT.run, ProbComp.eval_pure, PMF.pure_bind, ↓reduceIte, KEMReady0.resolve,
+      List.lookup_cons, beq_self_eq_true, Option.map_some, KEMOutput.mask, Option.isSome_some,
+      ProbOracleComp.runWith_pure, PMF.pure_map, hlen, decide_true, Bool.and_self]
+  have htrue : kemChallengeGame uSample true A [] adaptiveChallengeEnv κ = PMF.pure true := by
+    rw [← kemChallengeGame_eq uSample A [] adaptiveChallengeEnv κ, hfalse]
+  rw [hfalse, htrue]
+  simp [Game.succProbability]
+
+example (κ : ℕ) (G : ℕ → List Bool →
+    ProbOracleComp (execSpec 2 KEMInput KEMHiddenOutput (RoutedNetQ 2 KEMInput KEMBackQ)
+      (RoutedNetR KEMHiddenOutput KEMBackR)) (List Bool × List Bool)) :
+    let u2 : ℕ → ProbComp (List Bool) := fun _ => BitString.uniformBits 2
+    let u3 : ℕ → ProbComp (List Bool) := fun _ => BitString.uniformBits 3
+    Game.succProbability (kemGuessGame u2 (dummyAdversary 2 _ _) [] G κ) ≤
+      Game.succProbability (kemGuessGame u2 (dummyAdversary 2 _ _) []
+        (kemConstGuessAttack [false, false]) κ) ∧
+    Game.succProbability (kemGuessGame u3 (dummyAdversary 2 _ _) [] G κ) <
+      Game.succProbability (kemGuessGame u2 (dummyAdversary 2 _ _) []
+        (kemConstGuessAttack [false, false]) κ) := by
+  intro u2 u3
+  have heq : Game.succProbability (kemGuessGame u2 (dummyAdversary 2 _ _) []
+      (kemConstGuessAttack [false, false]) κ) = ((2 : ℝ≥0) ^ 2)⁻¹ := by
+    rw [succProbability_kemConstGuessAttack_eq, BitString.eval_uniformBits]
+    have hunif := BitString.uniformList_map_apply id 2 [false, false]
+    simp only [PMF.map_id, id_eq] at hunif
+    have hcard : (Finset.univ.filter fun r : Fin 2 → Bool => List.ofFn r = [false, false]).card =
+        1 := by decide
+    rw [hunif, hcard, Nat.cast_one, one_div, ENNReal.toNNReal_inv, ENNReal.toNNReal_pow,
+      ENNReal.toNNReal_ofNat]
+  have h2 : Game.succProbability (kemGuessGame u2 (dummyAdversary 2 _ _) [] G κ) ≤
+      ((2 : ℝ≥0) ^ 2)⁻¹ :=
+    succProbability_kemGuessGame_uniform_le (fun _ => 2) (dummyAdversary 2 _ _) [] G κ
+  have h3 : Game.succProbability (kemGuessGame u3 (dummyAdversary 2 _ _) [] G κ) ≤
+      ((2 : ℝ≥0) ^ 3)⁻¹ := by
+    refine succProbability_kemGuessGame_le u3 (dummyAdversary 2 _ _) [] G κ fun k => ?_
+    rw [BitString.eval_uniformBits]
+    exact (BitString.uniformList_apply_le 3 k).trans_eq (by norm_num)
+  rw [heq]
+  refine ⟨h2, lt_of_le_of_lt h3 (by norm_num)⟩
+
+private noncomputable def kemHiddenWithBackdoor (sampleKey : ℕ → ProbComp (List Bool)) :
+    IdealFunctionality 2 KEMInput KEMHiddenOutput (Option KEMBackQ) KEMBackR where
+  State := KEMState
+  init := fun κ C => pure { secParam := κ, receiverCorrupt := decide ((0 : Fin 2) ∈ C) }
+  onInput := (kemHiddenFunctionality sampleKey).onInput
+  onBackdoor q s := match q with
+    | some bq => KEMState.onBackdoor sampleKey bq s
+    | none => pure (.pending1 (s.table.head?.map Prod.snd), s)
+
+private def kemLeakyGuessAttack :
+    ℕ → List Bool →
+      ProbOracleComp (execSpec 2 KEMInput KEMHiddenOutput
+        (RoutedNetQ 2 KEMInput (Option KEMBackQ)) (RoutedNetR KEMHiddenOutput KEMBackR))
+        (List Bool × List Bool) :=
+  fun _ _ => do
+    let _ ← queryParty 0 .keyGen
+    let _ ← queryAdv (.inr (some (.deliverKeyGen [false])))
+    let _ ← queryParty 1 (.encap [false])
+    let _ ← queryAdv (.inr (some (.deliverEncap [false] [])))
+    let leak ← queryAdv (.inr none)
+    let k := match leak with | .inr (.pending1 (some k)) => k | _ => []
+    pure ([false], k)
+
+private theorem kemHiddenWithBackdoor_exec_eq (uSample : ℕ → ProbComp (List Bool)) (κ : ℕ) :
+    let A : ExecAdversary 2 KEMInput KEMHiddenOutput (Option KEMBackQ) KEMBackR
+        (RoutedNetQ 2 KEMInput (Option KEMBackQ)) (RoutedNetR KEMHiddenOutput KEMBackR) :=
+      dummyAdversary 2 _ _
+    let M := execMachine (kemHiddenWithBackdoor uSample).toProtocol A κ ∅
+    (M.init.eval).bind (fun st₀ =>
+      (Machine.closeEval (M.runFrom (kemLeakyGuessAttack κ []) st₀)).map
+        fun ((c, guess), (_, s₁)) => decide (s₁.table.lookup c = some guess)) =
+      PMF.pure true := by
+  intro A M
+  let sA : (A κ ∅).State := PUnit.unit
+  let initB : ℕ → Finset (Fin 2) → ProbComp KEMState :=
+    fun κ C => pure { secParam := κ, receiverCorrupt := decide ((0 : Fin 2) ∈ C) }
+  let onInB : Fin 2 → KEMInput → StateT KEMState ProbComp (Option KEMHiddenOutput) :=
+    fun i x s => pure ((s.onInput i x).1.map KEMOutput.mask, (s.onInput i x).2)
+  let onBkB : Option KEMBackQ → StateT KEMState ProbComp KEMBackR := fun q s =>
+    match q with
+    | some bq => s.onBackdoor uSample bq
+    | none => pure (.pending1 (s.table.head?.map Prod.snd), s)
+  dsimp only [M]
+  change ((execMachine (IdealFunctionality.mk _ initB onInB onBkB).toProtocol A κ
+      ∅).init.eval).bind (fun st₀ =>
+    (Machine.closeEval ((execMachine (IdealFunctionality.mk _ initB onInB onBkB).toProtocol
+      A κ ∅).runFrom (kemLeakyGuessAttack κ []) st₀)).map
+      fun ((c, guess), (_, s₁)) => decide (s₁.table.lookup c = some guess)) = PMF.pure true
+  have h0 : ∀ f : (execMachine (IdealFunctionality.mk _ initB onInB onBkB).toProtocol
+        A κ ∅).State → PMF Bool,
+      ((execMachine (IdealFunctionality.mk _ initB onInB onBkB).toProtocol A κ
+        ∅).init.eval).bind f = f (sA, { secParam := κ, receiverCorrupt := false }) := by
+    intro f
+    simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter, sA,
+      A, dummyAdversary, Machine.id, IdealFunctionality.toProtocol, initB,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    exact PMF.pure_bind _ _
+  refine (h0 _).trans ?_
+  dsimp only [A]
+  rw [closeEval_execMachine_mk_runFrom initB]
+  change (ProbOracleComp.runWith (idealExecOracle initB onInB onBkB
+      (dummyAdversary 2 _ _) κ) (kemLeakyGuessAttack κ [])
+      (sA, { secParam := κ, receiverCorrupt := false })).map
+      (fun ((c, guess), (_, s₁)) => decide (s₁.table.lookup c = some guess)) = PMF.pure true
+  dsimp only [kemLeakyGuessAttack]
+  rw [step_dummyIdeal_party]
+  dsimp only [onInB]
+  simp only [StateT.run, ProbComp.eval_pure, PMF.pure_bind, KEMState.onInput,
+    ↓reduceIte, Option.isNone_none, Bool.true_and]
+  rw [step_dummyIdeal_back]
+  dsimp only [onBkB]
+  simp only [StateT.run, ProbComp.eval_pure, PMF.pure_bind, KEMState.onBackdoor,
+    Option.isNone_none, Bool.true_and, BEq.refl, ↓reduceIte]
+  rw [step_dummyIdeal_party]
+  dsimp only [onInB]
+  simp only [StateT.run, ProbComp.eval_pure, PMF.pure_bind,
+    show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte, Option.isNone_none, Bool.true_and]
+  rw [step_dummyIdeal_back]
+  dsimp only [onBkB]
+  simp only [StateT.run, ProbComp.eval_bind, ProbComp.eval_pure,
+    Bool.not_false, Bool.true_and, beq_self_eq_true, ↓reduceIte, List.lookup_nil,
+    Option.isSome_none, Bool.false_eq_true, PMF.pure_bind, PMF.bind_bind]
+  rw [PMF.map_bind]
+  refine (Probability.PMF.bind_congr_on_support (uSample κ).eval _ (fun _ => PMF.pure true)
+    fun k _ => ?_).trans (PMF.bind_const _ _)
+  rw [step_dummyIdeal_back]
+  dsimp only [onBkB]
+  simp only [StateT.run, ProbComp.eval_pure, PMF.pure_bind,
+    ProbOracleComp.runWith_pure, PMF.pure_map, List.head?_cons,
+    Option.map_some, List.lookup_cons, beq_self_eq_true, decide_true]
+
+example (κ : ℕ) :
+    let uSample : ℕ → ProbComp (List Bool) := fun _ => BitString.uniformBits 2
+    let M := execMachine (kemHiddenWithBackdoor uSample).toProtocol (dummyAdversary 2 _ _) κ ∅
+    let g : Game := (M.init.eval).bind fun st₀ =>
+      (Machine.closeEval (M.runFrom (kemLeakyGuessAttack κ []) st₀)).map
+        fun ((c, guess), (_, s₁)) => decide (s₁.table.lookup c = some guess)
+    Game.succProbability g = 1 ∧ ((2 : ℝ≥0) ^ 2)⁻¹ < Game.succProbability g := by
+  intro uSample M g
+  rw [show g = PMF.pure true from kemHiddenWithBackdoor_exec_eq uSample κ]
+  simp [Game.succProbability]
+  norm_num
+
+end ConcreteKEM
 
 end CslibFrontierTests.Crypto.UCKEMFunctionality
