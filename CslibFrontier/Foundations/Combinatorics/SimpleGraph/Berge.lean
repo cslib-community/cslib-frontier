@@ -34,21 +34,22 @@ The results about maximum matchings assume a finite vertex type, as in the sourc
 
 ## Main definitions
 
-* `SimpleGraph.Subgraph.IsAugmentingPath M p`: `p` is an `M`-augmenting path.
+* `Cslib.ForMathlib.SimpleGraph.Subgraph.IsAugmentingPath M p`: `p` is an `M`-augmenting path.
 * `SimpleGraph.Subgraph.augment M p`: the symmetric difference of `M` and the edges of `p`.
-* `SimpleGraph.Subgraph.IsMaximumMatching M`: `M` is a matching with at least as many edges as
-  every matching.
+* `Cslib.ForMathlib.SimpleGraph.Subgraph.IsMaximumMatching M`: `M` is a matching with at least as
+  many edges as every matching.
 
 ## Main results
 
-* `SimpleGraph.Subgraph.IsAugmentingPath.isMatching_augment`,
-  `SimpleGraph.Subgraph.IsAugmentingPath.ncard_verts_augment`: augmenting along an augmenting path
-  gives a matching covering two more vertices.
+* `Cslib.ForMathlib.SimpleGraph.Subgraph.IsAugmentingPath.isMatching_augment`,
+  `Cslib.ForMathlib.SimpleGraph.Subgraph.IsAugmentingPath.ncard_verts_augment`: augmenting along an
+  augmenting path gives a matching covering two more vertices.
 * `SimpleGraph.Subgraph.IsMatching.exists_isAugmentingPath_of_ncard_lt`: if a matching covers more
   vertices than `M`, there is an `M`-augmenting path.
 * `SimpleGraph.Subgraph.IsMatching.isMaximumMatching_iff_forall_not_isAugmentingPath`: **Berge's
   lemma**. A matching of a finite graph is maximum iff it has no augmenting path.
-* `SimpleGraph.exists_isMaximumMatching`: every finite graph has a maximum matching.
+* `Cslib.ForMathlib.SimpleGraph.exists_isMaximumMatching`: every finite graph has a maximum
+  matching.
 
 ## References
 
@@ -90,9 +91,11 @@ theorem Walk.IsPath.exists_ne_adj_toSubgraph {u v x a : V} {p : G.Walk u v}
   · exact ⟨p.getVert (i + 1), hne.symm, hmem _ (by simp)⟩
   · exact ⟨p.getVert (i - 1), hne, hmem _ (by simp)⟩
 
-namespace Subgraph
+end SimpleGraph
 
-variable {M M' : G.Subgraph}
+namespace Cslib.ForMathlib.SimpleGraph.Subgraph
+
+variable {V : Type*} {G : SimpleGraph V}
 
 /-- `p` is an `M`-augmenting path: a path between two distinct vertices not covered by `M` whose
 edges alternate between edges outside and inside `M` ([Berge1957]; [Schrijver2017], Section 3.2).
@@ -105,6 +108,12 @@ structure IsAugmentingPath (M : G.Subgraph) {u v : V} (p : G.Walk u v) : Prop wh
   start_notMem : u ∉ M.verts
   end_notMem : v ∉ M.verts
   isAlternating : p.toSubgraph.spanningCoe.IsAlternating M.spanningCoe
+
+end Cslib.ForMathlib.SimpleGraph.Subgraph
+
+namespace SimpleGraph.Subgraph
+
+variable {V : Type*} {G : SimpleGraph V} {M : G.Subgraph}
 
 /-- The matching `M ∆ E(p)` obtained by augmenting `M` along the walk `p`: an edge belongs to it
 when it belongs to exactly one of `M` and `p`. Its vertices are those of `M` and of `p`. -/
@@ -133,14 +142,18 @@ theorem verts_augment {u v : V} {p : G.Walk u v} :
     (M.augment p).verts = M.verts ∪ {x | x ∈ p.support} :=
   Set.ext fun _ => Iff.rfl
 
-namespace IsAugmentingPath
+end SimpleGraph.Subgraph
 
-variable {u v : V} {p : G.Walk u v}
+namespace Cslib.ForMathlib.SimpleGraph.Subgraph.IsAugmentingPath
 
-theorem not_nil (hp : M.IsAugmentingPath p) : ¬p.Nil := fun h => hp.ne h.eq
+open _root_.SimpleGraph.Subgraph (verts_augment)
+
+variable {V : Type*} {G : SimpleGraph V} {M : G.Subgraph} {u v : V} {p : G.Walk u v}
+
+theorem not_nil (hp : IsAugmentingPath M p) : ¬p.Nil := fun h => hp.ne h.eq
 
 /-- Every vertex of an augmenting path has a neighbour along the path. -/
-private theorem exists_adj_toSubgraph (hp : M.IsAugmentingPath p) {x : V} (hx : x ∈ p.support) :
+private theorem exists_adj_toSubgraph (hp : IsAugmentingPath M p) {x : V} (hx : x ∈ p.support) :
     ∃ a, p.toSubgraph.Adj x a := by
   obtain ⟨e, he, hxe⟩ :=
     (p.mem_support_iff_exists_mem_edges_of_not_nil hp.not_nil).mp hx
@@ -152,7 +165,7 @@ private theorem exists_adj_toSubgraph (hp : M.IsAugmentingPath p) {x : V} (hx : 
   · exact ⟨a, hab.symm⟩
 
 /-- An inner vertex of an augmenting path is covered by `M`. -/
-theorem mem_verts_of_mem_support (hp : M.IsAugmentingPath p) {x : V} (hx : x ∈ p.support)
+theorem mem_verts_of_mem_support (hp : IsAugmentingPath M p) {x : V} (hx : x ∈ p.support)
     (hxu : x ≠ u) (hxv : x ≠ v) : x ∈ M.verts := by
   obtain ⟨a', ha'⟩ := hp.exists_adj_toSubgraph hx
   obtain ⟨b', hb'a', hb'⟩ := hp.isPath.exists_ne_adj_toSubgraph hxu hxv ha'
@@ -162,7 +175,7 @@ theorem mem_verts_of_mem_support (hp : M.IsAugmentingPath p) {x : V} (hx : x ∈
     exact M.edge_vert this
 
 /-- Augmenting a matching along an augmenting path gives a matching. -/
-theorem isMatching_augment (hM : M.IsMatching) (hp : M.IsAugmentingPath p) :
+theorem isMatching_augment (hM : M.IsMatching) (hp : IsAugmentingPath M p) :
     (M.augment p).IsMatching := by
   intro x hx
   by_cases hxp : x ∈ p.support
@@ -196,7 +209,7 @@ theorem isMatching_augment (hM : M.IsMatching) (hp : M.IsAugmentingPath p) :
     · exact hy' z hz
     · exact absurd hz (hnp z)
 
-theorem verts_augment_eq (hp : M.IsAugmentingPath p) :
+theorem verts_augment_eq (hp : IsAugmentingPath M p) :
     (M.augment p).verts = insert u (insert v M.verts) := by
   ext x
   simp only [verts_augment, Set.mem_union, Set.mem_ofPred_eq, Set.mem_insert_iff]
@@ -213,13 +226,19 @@ theorem verts_augment_eq (hp : M.IsAugmentingPath p) :
     · exact Or.inr p.end_mem_support
     · exact Or.inl h
 
-theorem ncard_verts_augment [Finite V] (hp : M.IsAugmentingPath p) :
+theorem ncard_verts_augment [Finite V] (hp : IsAugmentingPath M p) :
     (M.augment p).verts.ncard = M.verts.ncard + 2 := by
   rw [hp.verts_augment_eq, Set.ncard_insert_of_notMem, Set.ncard_insert_of_notMem hp.end_notMem]
   rw [Set.mem_insert_iff, not_or]
   exact ⟨hp.ne, hp.start_notMem⟩
 
-end IsAugmentingPath
+end Cslib.ForMathlib.SimpleGraph.Subgraph.IsAugmentingPath
+
+namespace SimpleGraph.Subgraph
+
+open Cslib.ForMathlib.SimpleGraph.Subgraph
+
+variable {V : Type*} {G : SimpleGraph V} {M M' : G.Subgraph}
 
 /-! ### The symmetric difference of two matchings -/
 
@@ -230,7 +249,7 @@ matchings (Mathlib's lemma allows the second matching to live in a different gra
 theorem IsMatching.isAlternating_symmDiff (hM : M.IsMatching) (hM' : M'.IsMatching) :
     (M.spanningCoe ∆ M'.spanningCoe).IsAlternating M.spanningCoe := by
   intro v w w' hww' hvw hvw'
-  rw [SimpleGraph.symmDiff_adj] at hvw hvw'
+  rw [Cslib.ForMathlib.SimpleGraph.symmDiff_adj] at hvw hvw'
   simp only [spanningCoe_adj] at hvw hvw' ⊢
   constructor
   · intro h h'
@@ -249,7 +268,8 @@ theorem IsMatching.exists_neighborSet_symmDiff_eq_singleton (hM' : M'.IsMatching
     ∃ b, (M.spanningCoe ∆ M'.spanningCoe).neighborSet x = {b} := by
   obtain ⟨b, hb, hb'⟩ := hM' hx'
   refine ⟨b, Set.ext fun y => ?_⟩
-  rw [SimpleGraph.mem_neighborSet, SimpleGraph.symmDiff_adj, Set.mem_singleton_iff]
+  rw [SimpleGraph.mem_neighborSet, Cslib.ForMathlib.SimpleGraph.symmDiff_adj,
+    Set.mem_singleton_iff]
   simp only [spanningCoe_adj]
   constructor
   · rintro (⟨h, -⟩ | ⟨h, -⟩)
@@ -274,7 +294,7 @@ theorem IsMatching.xor_of_odd_ncard_neighborSet_symmDiff (hM : M.IsMatching)
       ext y
       have h₁ : M.Adj x y ↔ y = a := ⟨ha' y, by rintro rfl; exact ha⟩
       have h₂ : M'.Adj x y ↔ y = b := ⟨hb' y, by rintro rfl; exact hb⟩
-      rw [SimpleGraph.mem_neighborSet, SimpleGraph.symmDiff_adj]
+      rw [SimpleGraph.mem_neighborSet, Cslib.ForMathlib.SimpleGraph.symmDiff_adj]
       simp only [spanningCoe_adj, h₁, h₂]
       split_ifs with hab
       · subst hab; simp
@@ -291,7 +311,7 @@ theorem IsMatching.xor_of_odd_ncard_neighborSet_symmDiff (hM : M.IsMatching)
   · exact Or.inr ⟨hx', hx⟩
   · have hN : (M.spanningCoe ∆ M'.spanningCoe).neighborSet x = ∅ :=
       Set.eq_empty_of_forall_notMem fun y h => by
-        rw [SimpleGraph.mem_neighborSet, SimpleGraph.symmDiff_adj] at h
+        rw [SimpleGraph.mem_neighborSet, Cslib.ForMathlib.SimpleGraph.symmDiff_adj] at h
         simp only [spanningCoe_adj] at h
         exact h.elim (fun h => hx (M.edge_vert h.1)) fun h => hx' (M'.edge_vert h.1)
     simp [hN] at hodd
@@ -300,7 +320,7 @@ theorem IsMatching.xor_of_odd_ncard_neighborSet_symmDiff (hM : M.IsMatching)
 a matching `M'` covers more vertices than a matching `M`, then there is an `M`-augmenting path. -/
 theorem IsMatching.exists_isAugmentingPath_of_ncard_lt [Finite V] (hM : M.IsMatching)
     (hM' : M'.IsMatching) (hlt : M.verts.ncard < M'.verts.ncard) :
-    ∃ (u v : V) (p : G.Walk u v), M.IsAugmentingPath p := by
+    ∃ (u v : V) (p : G.Walk u v), IsAugmentingPath M p := by
   classical
   have := Fintype.ofFinite V
   by_contra! hno
@@ -350,7 +370,13 @@ theorem IsMatching.exists_isAugmentingPath_of_ncard_lt [Finite V] (hM : M.IsMatc
   rw [Set.inter_comm] at h₂
   omega
 
+end SimpleGraph.Subgraph
+
 /-! ### Maximum matchings and Berge's lemma -/
+
+namespace Cslib.ForMathlib.SimpleGraph.Subgraph
+
+variable {V : Type*} {G : SimpleGraph V}
 
 /-- `M` is a maximum matching of `G`: a matching with at least as many edges as every matching of
 `G`. Edges are counted with `Set.encard`. The definition needs no finiteness hypothesis, but it
@@ -359,6 +385,14 @@ results below assume `[Finite V]`. -/
 structure IsMaximumMatching (M : G.Subgraph) : Prop where
   isMatching : M.IsMatching
   maximum : ∀ M' : G.Subgraph, M'.IsMatching → M'.edgeSet.encard ≤ M.edgeSet.encard
+
+end Cslib.ForMathlib.SimpleGraph.Subgraph
+
+namespace SimpleGraph.Subgraph
+
+open Cslib.ForMathlib.SimpleGraph.Subgraph
+
+variable {V : Type*} {G : SimpleGraph V} {M : G.Subgraph}
 
 /-- A matching of a finite graph covers twice as many vertices as it has edges. -/
 theorem IsMatching.ncard_verts_eq_two_mul [Finite V] (hM : M.IsMatching) :
@@ -378,7 +412,7 @@ theorem IsMatching.ncard_verts_eq_two_mul [Finite V] (hM : M.IsMatching) :
 /-- In a finite graph, maximality of a matching may be tested by comparing edge counts with
 `Set.ncard`. -/
 theorem isMaximumMatching_iff_ncard [Finite V] :
-    M.IsMaximumMatching ↔
+    IsMaximumMatching M ↔
       M.IsMatching ∧ ∀ M' : G.Subgraph, M'.IsMatching → M'.edgeSet.ncard ≤ M.edgeSet.ncard := by
   have h (M' : G.Subgraph) : M'.edgeSet.encard ≤ M.edgeSet.encard ↔
       M'.edgeSet.ncard ≤ M.edgeSet.ncard := by
@@ -390,22 +424,36 @@ theorem isMaximumMatching_iff_ncard [Finite V] :
 /-- In a finite graph a matching is maximum iff it covers at least as many vertices as every
 matching. -/
 theorem IsMatching.isMaximumMatching_iff_ncard_verts [Finite V] (hM : M.IsMatching) :
-    M.IsMaximumMatching ↔ ∀ M' : G.Subgraph, M'.IsMatching → M'.verts.ncard ≤ M.verts.ncard := by
+    IsMaximumMatching M ↔ ∀ M' : G.Subgraph, M'.IsMatching → M'.verts.ncard ≤ M.verts.ncard := by
   rw [isMaximumMatching_iff_ncard, and_iff_right hM]
   refine forall₂_congr fun M' hM' => ?_
   rw [hM.ncard_verts_eq_two_mul, hM'.ncard_verts_eq_two_mul]
   omega
 
+end SimpleGraph.Subgraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph.Subgraph (isMaximumMatching_iff_ncard)
+
+variable {V : Type*} {G : SimpleGraph V}
+
+namespace Subgraph
+
+variable {M : G.Subgraph}
+
 /-- A perfect matching of a finite graph is maximum. -/
 theorem IsPerfectMatching.isMaximumMatching [Finite V] (hM : M.IsPerfectMatching) :
-    M.IsMaximumMatching := by
+    IsMaximumMatching M := by
   refine hM.1.isMaximumMatching_iff_ncard_verts.mpr fun M' _ => ?_
   rw [hM.2.verts_eq_univ]
   exact Set.ncard_le_ncard (Set.subset_univ _)
 
+end Subgraph
+
 /-- A finite graph has a maximum matching. -/
-theorem _root_.SimpleGraph.exists_isMaximumMatching [Finite V] (G : SimpleGraph V) :
-    ∃ M : G.Subgraph, M.IsMaximumMatching := by
+theorem exists_isMaximumMatching [Finite V] (G : SimpleGraph V) :
+    ∃ M : G.Subgraph, Subgraph.IsMaximumMatching M := by
   classical
   have := Fintype.ofFinite G.Subgraph
   obtain ⟨M, hM, hmax⟩ := Finset.exists_max_image
@@ -414,11 +462,19 @@ theorem _root_.SimpleGraph.exists_isMaximumMatching [Finite V] (G : SimpleGraph 
   exact ⟨M, isMaximumMatching_iff_ncard.mpr ⟨(Finset.mem_filter.mp hM).2,
     fun M' hM' => hmax M' (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hM'⟩)⟩⟩
 
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph.Subgraph
+
+open Cslib.ForMathlib.SimpleGraph.Subgraph
+
+variable {V : Type*} {G : SimpleGraph V} {M : G.Subgraph}
+
 /-- **Berge's lemma** ([Berge1957], Theorem 1; [Schrijver2017], Theorem 3.2): a matching of a
 finite graph is maximum iff there is no augmenting path. -/
 theorem IsMatching.isMaximumMatching_iff_forall_not_isAugmentingPath [Finite V]
     (hM : M.IsMatching) :
-    M.IsMaximumMatching ↔ ∀ (u v : V) (p : G.Walk u v), ¬M.IsAugmentingPath p := by
+    IsMaximumMatching M ↔ ∀ (u v : V) (p : G.Walk u v), ¬IsAugmentingPath M p := by
   rw [hM.isMaximumMatching_iff_ncard_verts]
   constructor
   · intro hmax u v p hp
@@ -430,6 +486,4 @@ theorem IsMatching.isMaximumMatching_iff_forall_not_isAugmentingPath [Finite V]
     obtain ⟨u, v, p, hp⟩ := hM.exists_isAugmentingPath_of_ncard_lt hM' hlt
     exact hno u v p hp
 
-end Subgraph
-
-end SimpleGraph
+end SimpleGraph.Subgraph

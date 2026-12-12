@@ -196,7 +196,7 @@ theorem norm_impedance_le {n : ℕ} {G : RatLTI n 1 1} {B : FreqBand} {γ : ℚ}
     (h : G.gainGe 0 0 B ((1 / γ) ^ 2) = true) {ω : ℝ} (hω : B.Mem ω) :
     ‖drivingPointImpedance G.toSystem ((ω : ℂ) * Complex.I)‖ ≤ γ := by
   have hγ' : (0 : ℝ) < γ := by exact_mod_cast hγ
-  have hle := G.le_norm_of_gainGe (by positivity) h hω
+  have hle := G.le_norm_of_gainGe h hω
   push_cast at hle
   have hpos : 0 < ‖G.toSystem.transferFunction ((ω : ℂ) * Complex.I) 0 0‖ :=
     lt_of_lt_of_le (by positivity) hle

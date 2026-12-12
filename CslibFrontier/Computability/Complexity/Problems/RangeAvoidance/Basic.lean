@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.RangeAvoidance
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Data.List.GetD
 
 /-!
 # Syntactic Locality and Circuit Bridges for Range Avoidance
