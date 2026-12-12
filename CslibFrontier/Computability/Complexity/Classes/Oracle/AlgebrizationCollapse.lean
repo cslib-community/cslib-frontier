@@ -386,11 +386,12 @@ private theorem computableInPolySpace_cubeSum {f : List Bool → Bool}
       (encProd encExtensionQueryData encNat) encBits := by polytime
   have hfl : ComputableInPolyTime (fun x : ExtensionQueryData × ℕ => x.1.modulus)
       (encProd encExtensionQueryData encNat) (encList encNat) := by polytime
-  have hterm := computableInPolyTime_getD
+  have hterm := ComputableInPolyTime.listGetDWithInput
     (computableInPolyTime_prodMod hn (fun _ => by omega) hfl
       (computableInPolyTime_indicatorFactors hn hfl hword
         (z := fun x : ExtensionQueryData × ℕ => x.1.point) (by polytime)))
-    (i := fun x : ExtensionQueryData × ℕ => min x.1.modulus.length x.1.coefficient) (by polytime)
+    (index := fun x : ExtensionQueryData × ℕ => min x.1.modulus.length x.1.coefficient)
+    (by polytime) 0
   exact CountingSimulation.computableInPolySpace_modSum (by polytime) (by polytime)
     ((ComputableInPolySpace.of_polyTime (by polytime :
       ComputableInPolyTime (fun q : Bool × ℕ => if q.1 then q.2 else 0)

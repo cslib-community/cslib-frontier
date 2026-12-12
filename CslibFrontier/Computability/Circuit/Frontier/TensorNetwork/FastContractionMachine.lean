@@ -14,6 +14,7 @@ import CslibFrontier.Computability.PolyTime.GaloisRingSeries
 import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SqrtLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -426,7 +427,7 @@ theorem decode_polyTime :
       (encProd encInput encValue) encNat := by
   have hcap := ExplicitTensorNetwork.capPrecision_polyTime.comp
     (ComputableInPolyTime.fst encInput encValue)
-  exact GaloisRingArith.computableInPolyTime_mod_two_pow
+  exact ComputableInPolyTime.binary_mod_two_pow
     (ComputableInPolyTime.listGetDWithInput (by fun_prop) (ComputableInPolyTime.const 0) 0)
     hcap.fst'
 

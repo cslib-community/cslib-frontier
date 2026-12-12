@@ -290,7 +290,7 @@ private theorem computableInPolyTime_powerPred : ComputableInPolyTime
   unfold powerPred
   refine iterateWithInput_of_bounded_growth (by fun_prop) (by fun_prop) (by fun_prop)
     ⟨(length_list (encList encBits)).comp (fst _ _) |>.polyBounded, fun p z => ?_⟩
-  simp [length_fieldMul]
+  simp
 
 /-- Powers in coordinates, as a composition rule. -/
 @[fun_prop]

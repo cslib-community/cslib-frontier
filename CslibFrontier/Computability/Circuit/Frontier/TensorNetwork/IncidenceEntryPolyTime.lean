@@ -299,7 +299,7 @@ theorem colEntry_polyTime :
       q.1.vars.countP fun v =>
         decide (v ∉ (selected q.1.blocks (blockIndices q.1.blocks q.2)).map Prod.snd))
       (encProd encColDesc encBits) encUnary := by polytime
-  exact (cons' (computableInPolyTime_mod_two_pow (binary_two_pow.comp hu)
+  exact (cons' (binary_mod_two_pow (binary_two_pow.comp hu)
     (encColDesc_P_polyTime (fst _ _))) (const [])).of_enc_eq fun ⟨⟨_, _, _⟩, _⟩ => rfl
 
 end PolyTime
