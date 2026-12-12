@@ -25,9 +25,12 @@ variable {n : ℕ}
 /-- The Boolean sign is true for a positive occurrence. Repeated literals and
     repeated clauses are allowed. Clause indices distinguish every occurrence. -/
 abbrev Literal (n : Nat) := Fin n × Bool
+/-- A clause with three literal positions. -/
 abbrev Clause (n : Nat) := Fin 3 → Literal n
+/-- A width-three CNF formula over `n` available variables. -/
 abbrev Formula (n : Nat) := List (Clause n)
 
+/-- Every clause has a literal whose sign agrees with the variable assignment. -/
 def satisfies {n} (v : Fin n → Bool) (F : Formula n) : Prop :=
   ∀ C ∈ F, ∃ i, v (C i).1 = (C i).2
 

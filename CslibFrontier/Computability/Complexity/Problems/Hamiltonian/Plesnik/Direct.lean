@@ -25,15 +25,19 @@ namespace Cslib.Complexity.Plesnik.Base
 variable {m n r k : ℕ}
 open SlotGraph Layout
 
+/-- The coupling joining a literal site directly to its signed variable branch. -/
 def literalLink (F : Formula n) (o : Occurrence F) : Coupling (Branch F.length r n) :=
   let l := target F o
   ((.literal o.1 o.2, false), (.variable l.1 l.2, true))
 
+/-- The coupling that forces the two signs of a variable to have opposite selections. -/
 def variableLink (x : Fin n) : Coupling (Branch m r n) :=
   ((.variable x true, false), (.variable x false, false))
 
+/-- The coupling that forces opposite selections at the two spare branches. -/
 def spareLink : Coupling (Branch m r n) := ((.spare true, false), (.spare false, false))
 
+/-- The patch list with a direct coupling for each occurrence and a coupling for each sign pair. -/
 def directProgram (F : Formula n) (r : Nat) : List (Patch (Branch F.length r n)) :=
   ((occurrences F).map fun o => .single (literalLink F o)) ++
   ((List.finRange n).map fun x => .single (variableLink x)) ++ [.single spareLink]
@@ -48,9 +52,11 @@ theorem direct_valid (F : Formula n) (r : Nat) : ∀ op ∈ directProgram F r, o
   rcases stored with (⟨o, _, rfl⟩|⟨x, _, rfl⟩)|rfl
   all_goals intro eq; cases eq
 
+/-- Each occurrence has the same selection as its signed variable branch. -/
 def LiteralConsistency (F : Formula n) (p : Branch F.length r n → Bool) : Prop :=
   ∀ o : Occurrence F, p (.literal o.1 o.2) = p (.variable (target F o).1 (target F o).2)
 
+/-- Each variable's two signed branches and the two spare branches have opposite selections. -/
 def VarConsistency (p : Branch m r n → Bool) : Prop :=
   (∀ x, p (.variable x true) ≠ p (.variable x false)) ∧ p (.spare true) ≠ p (.spare false)
 

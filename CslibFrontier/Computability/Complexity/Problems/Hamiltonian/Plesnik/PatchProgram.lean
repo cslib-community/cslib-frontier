@@ -30,6 +30,7 @@ inductive Patch (V : Type)
   | single (a : Coupling V)
   | crossing (vertical across : Coupling V)
 
+/-- Relabel the vertices of the patch's tagged slots, preserving their slot indices. -/
 def Patch.map (f : V → W) : Patch V → Patch W :=
   let tag := fun (t : Tag V) => (f t.1, t.2)
   let pair := fun (c : Coupling V) => (tag c.1, tag c.2)
@@ -37,18 +38,25 @@ def Patch.map (f : V → W) : Patch V → Patch W :=
   | .single a => .single (pair a)
   | .crossing a b => .crossing (pair a) (pair b)
 
+/-- The primary coupling of the patch names two distinct slot tags. -/
 def Patch.Valid : Patch V → Prop
   | .single a | .crossing a _ => a.1 ≠ a.2
 
+/-- The slot selection satisfies every coupling specified by the patch. -/
 def Patch.Satisfied (p : V → Bool) : Patch V → Prop
   | .single a => agrees p a
   | .crossing a b => agrees p a ∧ agrees p b
 
+/-- A patched slot graph together with the inclusion of the original vertices. -/
 structure Expansion (V : Type) where
+  /-- The vertex type after expansion. -/
   Vertex : Type
+  /-- The expanded slot graph. -/
   graph : SlotGraph Vertex
+  /-- Include a vertex of the original graph in the expansion. -/
   original : V → Vertex
   injective : ∀ {u v}, original u = original v → u = v
+  /-- Decidable equality on the expanded vertices. -/
   decEq : DecidableEq Vertex
 
 theorem old_injective {V : Type} (n : Nat) {u v : V} (h : oldVertex n u = oldVertex n v) : u = v
@@ -57,6 +65,7 @@ theorem old_injective {V : Type} (n : Nat) {u v : V} (h : oldVertex n u = oldVer
   | 0 => exact h
   | n + 1 => exact Sum.inl.inj (old_injective n h)
 
+/-- Install one patch, retaining an inclusion of the original vertices. -/
 def install [DecidableEq V] (g : SlotGraph V) : Patch V → Expansion V
   | .single a => ⟨_, g.xor a.1 a.2, Sum.inl, Sum.inl.inj, inferInstance⟩
   | .crossing a b => ⟨_, crossed g a b, crossedOld,
@@ -89,6 +98,7 @@ private theorem map_valid (f : V → W) (inj : ∀ {a b}, f a = f b → a = b) (
 private theorem map_sat (f : V → W) (p : W → Bool) (op : Patch V) :
     (op.map f).Satisfied p ↔ op.Satisfied (p ∘ f) := by cases op <;> rfl
 
+/-- Install patches in order, resolving their tags through the current inclusion of the host. -/
 def patchProgram {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V → W) : List (Patch V) →
   Expansion W
   | [] => ⟨_, g, id, fun e => e, inferInstance⟩

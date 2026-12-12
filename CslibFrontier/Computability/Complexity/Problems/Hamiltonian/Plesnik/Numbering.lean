@@ -29,16 +29,21 @@ open SlotGraph
 
 /-- Executable dense vertex names with inverse functions verified at both ends. -/
 structure Numbering (V : Type) where
+  /-- The number of vertex labels. -/
   size : Nat
+  /-- Assign an ordinal label to a vertex. -/
   encode : V → Fin size
+  /-- Recover a vertex from its ordinal label. -/
   decode : Fin size → V
   left : ∀ v, decode (encode v) = v
   right : ∀ i, encode (decode i) = i
 
 namespace Numbering
 
+/-- Use the existing ordinal labels of `Fin n`. -/
 def fin (n : Nat) : Numbering (Fin n) := ⟨n, id, id, fun _ => rfl, fun _ => rfl⟩
 
+/-- Number the left summand first, then the right summand. -/
 def sum (a : Numbering V) (b : Numbering W) : Numbering (Sum V W) where
   size := a.size + b.size
   encode := Sum.elim (fun v => (a.encode v).castAdd b.size)
@@ -59,6 +64,7 @@ def fourPairs : Numbering (Fin 4 × Bool) where
         (2 * k.val + (if s then 1 else 0)) % 2 == 1) = (k, s)) i b
   right := by decide
 
+/-- Number the repeated stations in order, followed by the final station. -/
 def line (a : Numbering V) (b : Numbering W) : (k : Nat) → Numbering (Station.Line V W k)
   | 0 => b
   | k + 1 => a.sum (line a b k)
@@ -69,6 +75,7 @@ theorem line_size (a : Numbering V) (b : Numbering W) (k : Nat) :
   | zero => simp [line]
   | succ k ih => change a.size + (line a b k).size = (_ + 1) * _ + _; rw [ih, Nat.succ_mul];omega
 
+/-- Number vertices of the base graph in station order. -/
 def baseNumbering (m r n : Nat) : Numbering (Base.Vertex m r n) :=
   let pair := (fin 2).sum (fin 2)
   line (fin 24) (line (fin 2) (line pair pair n) r) m
@@ -125,6 +132,7 @@ theorem encode_baseVertex (v : Base.Branch m r n) :
       simp [baseNumbering, Base.vertex, branchNumber, encode_line_tail, Base.pairSite, sum,
         fin, Nat.mul_comm, Nat.add_assoc]
 
+/-- Extend a numbering by eight consecutive labels for each expansion. -/
 def expandedNumbering {V : Type} (a : Numbering V) : (n : Nat) → Numbering (expanded n V)
   | 0 => a
   | n + 1 => expandedNumbering (a.sum (fin 8)) n
@@ -138,6 +146,7 @@ theorem expanded_size {V : Type} (a : Numbering V) (n : Nat) :
     change (expandedNumbering (a.sum (fin 8)) k).size = _
     rw [ih];change a.size + 8 + 8 * k = _;omega
 
+/-- Extend the existing numbering to the new vertices of one gadget patch. -/
 def installNumbering [DecidableEq V] (g : SlotGraph V) (a : Numbering V) :
     (op : Patch V) → Numbering (install g op).Vertex
   | .single _ => a.sum (fin 8)
@@ -156,6 +165,7 @@ private theorem installNumbering_old_val [DecidableEq V] (g : SlotGraph V) (a : 
   · rfl
   · exact expandedNumbering_old_val ((a.sum (fin 8)).sum fourPairs) 5 (.inl (.inl v))
 
+/-- The number of fresh vertices introduced by a patch. -/
 def added : Patch V → Nat
   | .single _ => 8
   | .crossing _ _ => 56
@@ -166,6 +176,7 @@ theorem install_size [DecidableEq V] (g : SlotGraph V) (a : Numbering V) (op : P
   | single _ => rfl
   | crossing _ _ => rw [installNumbering, expanded_size];rfl
 
+/-- Extend a numbering through a patch program in installation order. -/
 def program {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V → W) (a : Numbering W) :
     (ops : List (Patch V)) → Numbering (patchProgram g loc ops).Vertex
   | [] => a
@@ -201,6 +212,7 @@ theorem program_old_val {W : Type} [DecidableEq W] (g : SlotGraph W)
       (installNumbering g a (op.map loc)) ops (step.original v)).trans
       (installNumbering_old_val g a (op.map loc) v)
 
+/-- Replace the vertices of a slot graph with their assigned ordinal labels. -/
 def renumber (num : Numbering V) (g : SlotGraph V) : SlotGraph (Fin num.size) where
   root := num.encode g.root
   dest i b := num.encode (g.dest (num.decode i) b)
@@ -291,6 +303,7 @@ theorem renumber_cycle (num : Numbering V) (g : SlotGraph V) :
 end Numbering
 namespace Layout
 
+/-- The ordinal numbering obtained by extending the base numbering through the routed patches. -/
 def numbering (F : Formula n) : Numbering (routedGraph F).Vertex :=
   Numbering.program (Base.base F.length (relayNames F).length n) Base.vertex
     (Numbering.baseNumbering F.length (relayNames F).length n) (routedProgram F)
@@ -301,6 +314,7 @@ theorem numbered_branch (F : Formula n) (v : Name F) :
       Numbering.branchNumber v :=
   (Numbering.program_old_val _ _ _ _ _).trans (Numbering.encode_baseVertex v)
 
+/-- The routed slot graph expressed with its assigned ordinal labels. -/
 def numberedGraph (F : Formula n) := (numbering F).renumber (routedGraph F).graph
 
 theorem numbered_hamiltonian (F : Formula n) :

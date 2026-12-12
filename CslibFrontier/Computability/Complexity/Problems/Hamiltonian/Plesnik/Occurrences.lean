@@ -23,15 +23,20 @@ namespace Cslib.Complexity.Plesnik.Layout
 
 variable {A B : Type} {n k : ℕ}
 
+/-- A clause index and a literal position within that clause. -/
 abbrev Occurrence (F : Formula n) := Fin F.length × Fin 3
+/-- All literal occurrences in clause order, then in position order. -/
 def occurrences (F : Formula n) : List (Occurrence F) :=
   (List.finRange F.length).flatMap fun j => (List.finRange 3).map fun k => (j, k)
 
+/-- The variable and sign at the specified literal occurrence. -/
 def target (F : Formula n) (o : Occurrence F) : Fin n × Bool := F[o.1.val] o.2
 
+/-- The signed variable keys in variable order, with the positive key first for each variable. -/
 def buckets (n : Nat) : List (Fin n × Bool) := (List.finRange n).flatMap fun i => [(i, true), (i,
   false)]
 
+/-- List occurrences by signed variable key, preserving their order within each group. -/
 def grouped (F : Formula n) := (buckets n).flatMap fun key => (occurrences F).filter (fun o =>
   decide (target F o = key))
 

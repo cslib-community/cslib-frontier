@@ -24,13 +24,16 @@ namespace Cslib.Complexity.Plesnik.SlotGraph
 
 variable {V : Type}
 
+/-- Vertices of the vertical XOR and its four relay pairs, together with the host vertices. -/
 abbrev Core (V : Type) := RelayVertex (Sum V (Fin 8)) (Fin 4)
 
 /-- Origins of the four directed rungs of the Figure 4 XOR, from left to right. -/
 def rung : Fin 4 → Fin 8 := fun i => [0, 5, 2, 7][i.val]
+/-- Identify a vertex as the source of a rung, when it is one of the four rung sources. -/
 def rung? : Fin 8 → Option (Fin 4) := fun i =>
   [some 0, none, some 2, none, none, some 1, none, some 3][i.val]
 
+/-- The positions of the four relay pairs on the vertical XOR's rungs. -/
 def rungSites (V : Type) : RelaySites (Sum V (Fin 8)) (Fin 4) where
   home i := .inr (rung i)
   site | .inl _ => none | .inr j => rung? j
@@ -42,7 +45,9 @@ def rungSites (V : Type) : RelaySites (Sum V (Fin 8)) (Fin 4) where
       have check : ∀ j i, rung? j = some i ↔ rung i = j := by decide
       exact check j i
 
+/-- The indicated outgoing slot at the first vertex of a relay pair. -/
 def insideTag (i : Fin 4) (side : Bool) : Tag (Core V) := (.inr (i, false), side)
+/-- A host slot tag viewed as a tag in the crossing core. -/
 def outsideTag (a : Tag V) : Tag (Core V) := (.inl (.inl a.1), a.2)
 
 /-- Five non-crossing horizontal XOR attachments in a one-row ladder. -/
@@ -51,12 +56,15 @@ def mini (across : Coupling V) : Fin 5 → Coupling (Core V) := fun j =>
     (insideTag 1 false, insideTag 2 true), (insideTag 2 false, insideTag 3 true),
     (insideTag 3 false, outsideTag across.2)][j.val]
 
+/-- The vertical XOR with a relay pair inserted on each rung. -/
 def crossCore [DecidableEq V] (g : SlotGraph V) (vertical : Coupling V) :=
   addRelays (g.xor vertical.1 vertical.2) (rungSites V)
 
+/-- Install the vertical XOR and the five attachments that route the crossing coupling. -/
 def crossed [DecidableEq V] (g : SlotGraph V) (vertical across : Coupling V) :
     SlotGraph (expanded 5 (Core V)) := wireAll (crossCore g vertical) 5 (mini across)
 
+/-- The inclusion of each host vertex into the completed crossing gadget. -/
 def crossedOld (v : V) : expanded 5 (Core V) := oldVertex 5 (.inl (.inl v) : Core V)
 
 private theorem five_cases (p : Fin 5 → Prop) :

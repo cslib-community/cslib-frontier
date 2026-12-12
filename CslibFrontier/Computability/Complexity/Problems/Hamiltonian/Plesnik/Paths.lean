@@ -32,6 +32,7 @@ inductive Trace {V : Type} (next : V → List V) (terminal : V → Bool) :
   | step {seen v w tail} : v ∉ seen → w ∈ next v →
       Trace next terminal (v :: seen) w tail → Trace next terminal seen v (v :: tail)
 
+/-- Enumerate traces of bounded length from the start vertex, avoiding vertices already seen. -/
 def traces {V : Type} [DecidableEq V] (next : V → List V) (terminal : V → Bool) :
     Nat → List V → V → List (List V)
   | 0, _, _ => []
@@ -71,6 +72,7 @@ theorem mem_traces {V : Type} [DecidableEq V] {next : V → List V} {terminal : 
           exact Or.inr (List.mem_flatMap.mpr ⟨_, edge, List.mem_map.mpr
             ⟨_, (ih _ _ _).mpr ⟨tail, by simp at len;omega⟩, rfl⟩⟩)
 
+/-- Test whether the ordered pair `a`, `b` occurs consecutively in the vertex list. -/
 def usesArc {V : Type} [DecidableEq V] (a b : V) : List V → Bool
   | x :: y :: tail => (x == a && y == b) || usesArc a b (y :: tail)
   | _ => false
@@ -84,6 +86,7 @@ structure TwoCover {n : Nat} (next : Fin n → List (Fin n)) (terminal : Fin n �
   second : q = [] ∨ Trace next terminal [] b q
   cover : (p++q).Perm (List.finRange n)
 
+/-- Enumerate pairs of traces covering all vertices once, allowing either trace to be empty. -/
 def twoCovers {n : Nat} (next : Fin n → List (Fin n)) (terminal : Fin n → Bool) (a b : Fin n) :
     List (List (Fin n) × List (Fin n)) :=
   ([] :: traces next terminal n [] a).flatMap fun p =>

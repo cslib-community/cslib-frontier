@@ -35,9 +35,12 @@ def next : Fin 8 → List (Fin 8)
   | 0 => [4] | 1 => [0, 2] | 2 => [6] | 3 => [2]
   | 4 => [5] | 5 => [1] | 6 => [5, 7] | 7 => [3]
 
+/-- Test whether an XOR vertex is one of the two exit vertices. -/
 def terminal (v : Fin 8) := v == 3 || v == 4
 
+/-- The spanning path from the top input to the top output of the XOR gadget. -/
 def top : List (Fin 8) := [0, 4, 5, 1, 2, 6, 7, 3]
+/-- The spanning path from the bottom input to the bottom output of the XOR gadget. -/
 def bottom : List (Fin 8) := [7, 3, 2, 6, 5, 1, 0, 4]
 
 /-- Exactly one original directed arc is served. Its two endpoints remain
@@ -64,11 +67,14 @@ def next : Fin 24 → List (Fin 24)
   | 16 => [17, 18] | 17 => [] | 18 => [20] | 19 => [17, 18]
   | 20 => [22, 21] | 21 => [19] | 22 => [15] | _ => [21, 22]
 
+/-- Test whether a clause vertex is its designated exit. -/
 def terminal (v : Fin 24) := v == 17
 
+/-- A path from the clause entry to its exit that uses every vertex exactly once. -/
 def Spanning (p : List (Fin 24)) : Prop :=
   Trace next terminal [] 0 p ∧ p.Perm (List.finRange 24)
 
+/-- The enumerated spanning paths from the clause gadget's entry to its exit. -/
 def spanningPaths :=
   (traces next terminal 24 [] 0).filter (fun p => decide (p.Perm (List.finRange 24)))
 
@@ -79,10 +85,14 @@ theorem checked_paths (p : List (Fin 24)) : p ∈ spanningPaths ↔ Spanning p :
   · rintro ⟨t, perm⟩
     exact ⟨⟨t, by have := perm.length_eq; simp at this;omega⟩, perm⟩
 
+/-- The three path indicators in clause-position order. -/
 abbrev State := Bool × Bool × Bool
+/-- The three indicators for arcs entering the literal detours. -/
 def entry (p : List (Fin 24)) : State := (usesArc 0 2 p, usesArc 8 10 p, usesArc 16 18 p)
+/-- The three indicators for arcs leaving the literal detours. -/
 def exit (p : List (Fin 24)) : State := (usesArc 3 1 p, usesArc 11 9 p, usesArc 19 17 p)
 
+/-- Read the indicator for one of the three clause positions. -/
 def bit (state : State) : Fin 3 → Bool :=
   let (low, middle, high) := state
   fun
@@ -90,6 +100,7 @@ def bit (state : State) : Fin 3 → Bool :=
   | 1 => middle
   | _ => high
 
+/-- The three indicators for arcs bypassing the literal detours. -/
 def bypass (p : List (Fin 24)) : State := (usesArc 0 1 p, usesArc 8 9 p, usesArc 16 17 p)
 
 -- The finite path enumerator recurses through the 24 gadget vertices.

@@ -50,10 +50,12 @@ private theorem follow_append {V : Type} (D : V → V → Prop) (last u v : V) (
     block, or is the root at the end of a tour. -/
 abbrev Block (V I : Type) := V × List I
 
+/-- Expand each host vertex and its internal path into a single vertex list. -/
 def expandBlocks {V I} : List (Block V I) → List (Sum V I)
   | [] => []
   | (u, p) :: xs => .inl u :: (p.map Sum.inr ++ expandBlocks xs)
 
+/-- Split at each host vertex, starting with the given host and accumulated internal path. -/
 def splitBlocks {V I} (u : V) (p : List I) : List (Sum V I) → List (Block V I)
   | [] => [(u, p)]
   | .inl v :: xs => (u, p) :: splitBlocks v [] xs
@@ -68,10 +70,12 @@ theorem expand_split {V I} (u : V) (p : List I) (xs : List (Sum V I)) :
     | inl v => simp [splitBlocks, expandBlocks, ih]
     | inr i => simp [splitBlocks, ih, List.append_assoc]
 
+/-- Every block reaches the next host vertex, with the final block returning to the root. -/
 def links {V I} (legal : V → List I → V → Prop) (root : V) : List (Block V I) → Prop
   | [] => True
   | (u, p) :: xs => legal u p ((xs.head?.map Prod.fst).getD root) ∧ links legal root xs
 
+/-- A path from `u` to `v` through exactly the listed internal vertices in order. -/
 def segment {V I} (D : Sum V I → Sum V I → Prop) (u : V) (p : List I) (v : V) :=
   Follow D (.inl v) (.inl u) (p.map Sum.inr)
 
@@ -87,7 +91,9 @@ theorem links_expand {V I} (D : Sum V I → Sum V I → Prop) (root u : V)
       Option.getD_some]
     rfl
 
+/-- The list of host vertices in block order. -/
 def hostVertices {V I} (bs : List (Block V I)) := bs.map Prod.fst
+/-- The concatenation of the internal vertex lists in block order. -/
 def internalVertices {V I} (bs : List (Block V I)) := bs.flatMap Prod.snd
 
 private theorem separate {V I} (bs : List (Block V I)) :
@@ -119,6 +125,7 @@ private theorem separate_covers {V I} (bs : List (Block V I)) :
   · intro h; exact ⟨fun v => by simpa using h (.inl v), fun i => by simpa using h (.inr i)⟩
   · rintro ⟨hv, hi⟩ (v|i) <;> simp_all
 
+/-- Blocks forming a rooted tour that visits each host and internal vertex exactly once. -/
 structure BlockTour {V I} (D : Sum V I → Sum V I → Prop) (root : V)
     (bs : List (Block V I)) : Prop where
   rootFirst : (bs.head?.map Prod.fst) = some root

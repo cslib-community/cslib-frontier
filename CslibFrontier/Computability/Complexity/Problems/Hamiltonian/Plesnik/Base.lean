@@ -26,9 +26,12 @@ namespace Cslib.Complexity.Plesnik.Base
 variable {V W : Type} {m n r k : ℕ}
 open Station SlotGraph
 
+/-- The vertices of the two double stations for a variable's two signs. -/
 abbrev Pair := Sum (Fin 2) (Fin 2)
+/-- A variable station formed by joining its positive and negative branches in that order. -/
 def varPair : Station Pair := doubleStation.append doubleStation
 
+/-- The entry vertex of the branch for the requested sign. -/
 def pairSite (s : Bool) : Pair := if s then .inl 0 else .inr 0
 private def pairPick (f : Bool → Bool) : Pair → Bool :=
   Sum.elim (fun i => (i == 0) && f true) (fun i => (i == 0) && f false)
@@ -40,8 +43,11 @@ private theorem pair_uses (f : Bool → Bool) : varPair.Uses (pairPick f) := by
 private theorem pair_bits (f : Bool → Bool) (s : Bool) : pairPick f (pairSite s) = f s := by
   cases s <;> rfl
 
+/-- Vertices of the variable stations followed by the spare pair. -/
 abbrev Tail (n : Nat) := Line Pair Pair n
+/-- Vertices of the relay stations followed by the variable stations and spare pair. -/
 abbrev Middle (r n : Nat) := Line (Fin 2) (Tail n) r
+/-- Vertices of the clause stations, relay stations, variable stations and spare pair. -/
 abbrev Vertex (m r n : Nat) := Line (Fin 24) (Middle r n) m
 
 /-- The two terminal double stations are a fresh unused variable. This leaves
@@ -49,6 +55,7 @@ abbrev Vertex (m r n : Nat) := Line (Fin 24) (Middle r n) m
 def base (m r n : Nat) : SlotGraph (Vertex m r n) :=
   (line ThreeOr.clauseStation (line doubleStation (line varPair varPair n) r) m).close
 
+/-- Labels for the selectable branches of the clause, relay, variable and spare stations. -/
 inductive Branch (m r n : Nat)
   | literal (clause : Fin m) (place : Fin 3)
   | relay (station : Fin r)
@@ -56,12 +63,14 @@ inductive Branch (m r n : Nat)
   | spare (positive : Bool)
 deriving DecidableEq, Repr
 
+/-- The source vertex of each named branch in the base graph. -/
 def vertex : Branch m r n → Vertex m r n
   | .literal j i => atCell m j (ThreeOr.site i)
   | .relay i => atTail m (atCell r i 0)
   | .variable x s => atTail m (atTail r (atCell n x (pairSite s)))
   | .spare s => atTail m (atTail r (atTail n (pairSite s)))
 
+/-- Every clause has at least one selected literal branch. -/
 def ClausesHold (bits : Branch m r n → Bool) : Prop :=
   ∀ j,∃ i, bits (.literal j i) = true
 

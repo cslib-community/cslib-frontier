@@ -26,12 +26,16 @@ variable {V I : Type} {k : ℕ}
 /-- Insert a doubled directed arc on each marked source vertex's unique
     outgoing corridor. The two ends of the doubled arc are distinct. -/
 structure RelaySites (V I : Type) where
+  /-- The original source vertex at which a relay pair is attached. -/
   home : I → V
+  /-- The relay index of a marked source vertex, if present. -/
   site : V → Option I
   identifies : ∀ u i, site u = some i ↔ home i = u
 
+/-- An original vertex or one of the two vertices of an indexed relay pair. -/
 abbrev RelayVertex (V I : Type) := Sum V (I × Bool)
 
+/-- Route the slots of each marked source through a new relay pair to its `false` destination. -/
 def addRelays (g : SlotGraph V) (s : RelaySites V I) : SlotGraph (RelayVertex V I) where
   root := .inl g.root
   dest
