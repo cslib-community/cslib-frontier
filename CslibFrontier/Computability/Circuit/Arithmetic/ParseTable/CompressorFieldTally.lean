@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Structured
+public import CslibFrontier.Foundations.FieldTheory.Finite.ExponentReduction
 public import Mathlib.FieldTheory.Finite.Basic
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.Div
 
 /-! # Scan the physical compressor counters over a finite field
@@ -17,7 +19,7 @@ import CslibFrontier.Foundations.Data.Nat.Div
 Over a finite field `K` with `q` elements the
 scalars are stored by their codes `enc a < q`, and three tables in memory describe the field:
 the powers `a ^ e` for `e < q`, the products `a * b`, and an output value `φ a` in
-`ZMod p`. A power `a ^ t` equals `a ^ reduced q t`, where a positive exponent is reduced modulo
+`ZMod p`. A power `a ^ t` equals `a ^ redExp q t`, where a positive exponent is reduced modulo
 `q - 1` into `[1, q - 1]`, so every factor costs a fixed number of instructions. The scan
 returns `(φ (∏ i, s i ^ t i)).val` in `27 * L + 9` instructions for `L` scalars.
 The output table may encode any function `φ : K → ZMod p`. An additive coordinate is
@@ -25,13 +27,11 @@ one application. The eight-register program leaves memory unchanged.
 
 ## Main definitions
 
-* `reduced`: the exponent of the table power that equals `a ^ t`.
 * `accumulate`: the code of the running product, read from the tables.
 * `code`: the native scan.
 
 ## Main results
 
-* `pow_reduced`: `a ^ t = a ^ reduced (Fintype.card K) t` in a finite field.
 * `code_exec`: the native scan computes `accumulate` and reads its coordinate.
 * `code_exec_field`: with tables of a finite field, the result is the coordinate of the monomial.
 -/
@@ -40,47 +40,12 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.CompressorFieldTally
 
-open WordRAM
-
-/-- The table exponent of a power: zero stays zero, and a positive exponent is reduced modulo
-`q - 1` into `[1, q - 1]`. -/
-@[expose] def reduced (q t : ℕ) : ℕ := if t = 0 then 0 else (t - 1) % (q - 1) + 1
-
-/-- A reduced exponent indexes a column of the power table. -/
-theorem reduced_lt {q : ℕ} (hq : 2 ≤ q) (t : ℕ) : reduced q t < q := by
-  unfold reduced
-  split_ifs
-  · omega
-  · have := Nat.mod_lt (t - 1) (by omega : 0 < q - 1)
-    omega
-
-/-- Reducing an exponent preserves its word bound. -/
-theorem reduced_le (q t : ℕ) : reduced q t ≤ t := by
-  unfold reduced
-  split_ifs with h
-  · omega
-  · have := Nat.mod_le (t - 1) (q - 1)
-    omega
-
-/-- **A power in a finite field is its table power.** -/
-theorem pow_reduced {K : Type*} [Field K] [Fintype K] (a : K) (t : ℕ) :
-    a ^ t = a ^ reduced (Fintype.card K) t := by
-  unfold reduced
-  split_ifs with ht
-  · rw [ht]
-  · by_cases ha : a = 0
-    · rw [ha, zero_pow ht, zero_pow (Nat.succ_ne_zero _)]
-    · have hone : a ^ (Fintype.card K - 1) = 1 := FiniteField.pow_card_sub_one_eq_one a ha
-      have hsplit : t = (Fintype.card K - 1) * ((t - 1) / (Fintype.card K - 1)) +
-          ((t - 1) % (Fintype.card K - 1) + 1) := by
-        have := Nat.div_add_mod (t - 1) (Fintype.card K - 1)
-        omega
-      conv_lhs => rw [hsplit, pow_add, pow_mul, hone, one_pow, one_mul]
+open WordRAM FieldTheory.Finite
 
 /-- The code of the product of the running code `acc` with the power `scalar ^ exponent`, read
 from the power table at `pow` and the product table at `mul`. -/
 @[expose] def stepCode (mem : ℕ → ℕ) (q pow mul acc scalar exponent : ℕ) : ℕ :=
-  mem (acc * q + mem (scalar * q + reduced q exponent + pow) + mul)
+  mem (acc * q + mem (scalar * q + redExp q exponent + pow) + mul)
 
 /-- The code of the running product over a list of scalar codes, with the exponents read from
 consecutive counters. -/
@@ -168,26 +133,28 @@ private theorem scan_exec {w q pow mul : ℕ} (hq : 2 ≤ q) (words : List ℕ) 
     have hs : x.mem source = s := by simpa using hRead ⟨0, by simp⟩
     have hsq : s < q := by simpa using hWords ⟨0, by simp⟩
     set t := x.mem base with ht
-    have hred := reduced_lt hq t
-    have hpw := hPowT s hsq (reduced q t) hred
-    set pw := x.mem (s * q + reduced q t + pow) with hpwDef
+    have hred : redExp q t < q := lt_of_le_of_lt (redExp_le hq) (by omega)
+    have hpw := hPowT s hsq (redExp q t) hred
+    set pw := x.mem (s * q + redExp q t + pow) with hpwDef
     have hnext := hMulT a ha pw hpw
-    have hqq : s * q + reduced q t + pow < q * q + pow := by nlinarith
-    have hqq' : a * q + pw + mul < q * q + mul := by nlinarith
-    have f1 : Fits w (s * q + reduced q t + pow) := hPowFit.of_le hqq.le
+    have hqq : s * q + redExp q t + pow < q * q + pow :=
+      Nat.add_lt_add_right (List.mul_add_lt_sq hsq hred) _
+    have hqq' : a * q + pw + mul < q * q + mul :=
+      Nat.add_lt_add_right (List.mul_add_lt_sq ha hpw) _
+    have f1 : Fits w (s * q + redExp q t + pow) := hPowFit.of_le hqq.le
     have f2 : Fits w (s * q) := f1.of_le (by omega)
-    have f3 : Fits w (s * q + reduced q t) := f1.of_le (by omega)
+    have f3 : Fits w (s * q + redExp q t) := f1.of_le (by omega)
     have f4 : Fits w (a * q + pw + mul) := hMulFit.of_le hqq'.le
     have f5 : Fits w (a * q) := f4.of_le (by omega)
     have f6 : Fits w (a * q + pw) := f4.of_le (by omega)
     have fS : Fits w (source + 1) := hSrcEnd.of_le (by simp only [List.length_cons]; omega)
     have fB : Fits w (base + 1) := hBaseEnd.of_le (by simp only [List.length_cons]; omega)
     have fT : Fits w t := hMem base
-    have fR : Fits w (reduced q t) := fT.of_le (reduced_le q t)
+    have fR : Fits w (redExp q t) := fT.of_le (redExp_le_self q t)
     have fL : Fits w rest.length := hSrcEnd.of_le (by simp only [List.length_cons]; omega)
     refine WP.Exact.exists_exec (WP.Exact.loop_iter hContinue ?_)
     by_cases h0 : t = 0
-    · have hr : reduced q t = 0 := by simp [reduced, h0]
+    · have hr : redExp q t = 0 := by simp [redExp, h0]
       have e0 : x.mem (s * q + pow) = pw := by simp [pw, hr]
       have g4 : Fits w (a * q + x.mem (s * q + pow) + mul) := e0 ▸ f4
       have g6 : Fits w (a * q + x.mem (s * q + pow)) := e0 ▸ f6
@@ -205,7 +172,7 @@ private theorem scan_exec {w q pow mul : ℕ} (hq : 2 ≤ q) (words : List ℕ) 
       · exact fun i => by simpa using hWords i.succ
       · simpa [Nat.add_assoc, Nat.add_comm 1] using hSrcEnd
       · simpa [Nat.add_assoc, Nat.add_comm 1] using hBaseEnd
-    · have hr : (t - 1) % (q - 1) + 1 = reduced q t := by simp [reduced, h0]
+    · have hr : (t - 1) % (q - 1) + 1 = redExp q t := by simp [redExp, h0]
       wram_exec [body, reduce, ready.hSource, ready.hBase, ready.hCount, ready.hUnit, ready.hZero,
         ready.hAcc, hs, ← ht, h0, hr, List.length_cons]
       wram_call (ih _ (source + 1) (base + 1) (x.mem (a * q + pw + mul)))
@@ -231,7 +198,7 @@ private theorem accumulate_lt {q pow mul : ℕ} (hq : 2 ≤ q) (mem : ℕ → �
   | cons s rest ih =>
     have hs : s < q := by simpa using hWords ⟨0, by simp⟩
     exact ih (fun i => by simpa using hWords i.succ) _ _
-      (hMulT a ha _ (hPowT s hs _ (reduced_lt hq _)))
+      (hMulT a ha _ (hPowT s hs _ (lt_of_le_of_lt (redExp_le hq) (by omega))))
 
 private def init (one : ℕ) : Code .exact 8 :=
   .seq (.op (.const result one)) <| .seq (.op (.const unitReg 1)) (.op (.const zeroReg 0))
@@ -305,7 +272,7 @@ theorem accumulate_eq {K : Type*} [Field K] [Fintype K] (enc : K ≃ Fin (Fintyp
         (by simp [Nat.add_assoc, Nat.add_comm 1])
     simp only [accumulate, stepCode]
     rw [hprod, ← mul_assoc]
-    conv_lhs => rw [ha, hPowT _ _ (reduced_lt hq _), hMulT, ← pow_reduced]
+    conv_lhs => rw [ha, hPowT _ _ (lt_of_le_of_lt (redExp_le hq) (by omega)), hMulT, pow_redExp_eq]
     exact ih (fun i => s i.succ) (fun i => by simpa using hs i.succ) _ _
 
 variable {p : ℕ}
@@ -321,11 +288,6 @@ structure Tables {K : Type*} [Field K] [Fintype K] (enc : K ≃ Fin (Fintype.car
   mulT : ∀ a b : K, mem ((enc a).val * Fintype.card K + (enc b).val + mul) = (enc (a * b)).val
   /-- The coordinate table. -/
   phiT : ∀ a : K, mem (phi + (enc a).val) = (φ a).val
-
-private theorem tableIndex_lt {q : ℕ} (b : ℕ) (hb : b < q) (e : ℕ) (he : e < q) :
-    b * q + e < q * q :=
-  Nat.lt_of_lt_of_le (Nat.add_lt_add_left he _)
-    (by rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hb)
 
 /-- The number of table cells of a field with `q` elements: `q * q` powers, `q * q` products
 and `q` coordinates. -/
@@ -344,9 +306,9 @@ theorem TablesAt.of_agree {K : Type*} [Field K] [Fintype K] {enc : K ≃ Fin (Fi
     TablesAt enc φ mem' tab := by
   unfold tableSize at hAgree
   refine ⟨fun a e he => ?_, fun a b => ?_, fun a => ?_⟩
-  · rw [hAgree _ (by omega) (by have := tableIndex_lt _ (enc a).isLt e he; omega)]
+  · rw [hAgree _ (by omega) (by have := List.mul_add_lt_sq (enc a).isLt he; omega)]
     exact t.powT a e he
-  · rw [hAgree _ (by omega) (by have := tableIndex_lt _ (enc a).isLt _ (enc b).isLt; omega)]
+  · rw [hAgree _ (by omega) (by have := List.mul_add_lt_sq (enc a).isLt (enc b).isLt; omega)]
     exact t.mulT a b
   · rw [hAgree _ (by omega) (by have := (enc a).isLt; omega)]
     exact t.phiT a
@@ -390,7 +352,7 @@ theorem tablesAt_of_read {K : Type*} [Field K] [Fintype K] (enc : K ≃ Fin (Fin
     rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt he]
   unfold tableSize at hlen
   refine ⟨fun a e he => ?_, fun a b => ?_, fun a => ?_⟩
-  · have hk := tableIndex_lt _ (enc a).isLt e he
+  · have hk := List.mul_add_lt_sq (enc a).isLt he
     rw [show (enc a).val * Fintype.card K + e + tab =
         tab + ((enc a).val * Fintype.card K + e) by omega,
       hRead _ (by omega)]
@@ -402,7 +364,7 @@ theorem tablesAt_of_read {K : Type*} [Field K] [Fintype K] (enc : K ≃ Fin (Fin
       simp only [Equiv.apply_symm_apply]
       exact Fin.ext (Nat.mul_add_div_of_lt _ he)
     · exact hmod _ _ he
-  · have hk := tableIndex_lt _ (enc a).isLt _ (enc b).isLt
+  · have hk := List.mul_add_lt_sq (enc a).isLt (enc b).isLt
     rw [show (enc a).val * Fintype.card K + (enc b).val + (tab + Fintype.card K * Fintype.card K) =
         tab + (Fintype.card K * Fintype.card K + ((enc a).val * Fintype.card K + (enc b).val)) by
           omega, hRead _ (by omega)]
