@@ -21,8 +21,8 @@ import Mathlib.Algebra.Order.Group.Int
 # Sperner's lemma on the Kuhn-triangulated standard simplex
 
 This file proves the classical `d`-dimensional Sperner lemma in its parity form
-[Sperner1928] (Hilfssatz) on the Freudenthal / Kuhn triangulation of the `N`-subdivided standard
-`d`-simplex `Δ_d(N)`, represented in cumulative order-simplex coordinates
+[Sperner1928] (§3, pp. 267–268) on the Freudenthal / Kuhn triangulation of the `N`-subdivided
+standard `d`-simplex `Δ_d(N)`, represented in cumulative order-simplex coordinates
 `0 ≤ y 0 ≤ y 1 ≤ ... ≤ y (d - 1) ≤ N` converted to barycentric lattice coordinates
 `Fin (d + 1) → ℕ` summing to `N`. Whereas [Sperner1928] treats general simplicial subdivisions of
 a simplex, this module specializes to the Kuhn triangulation of `Δ_d(N)` and reduces the classical
