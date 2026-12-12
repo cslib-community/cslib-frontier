@@ -259,7 +259,8 @@ theorem retainedLookup_eq_of_complete_mark
 open Classical in
 /-- The guarded column tour counts distinct sources in a positive score bucket.
 The exposure uses the clamped row and padded rank. Retained-list agreement covers both
-present and absent ordinals. Accepted marks agree with the source digits through `t + 4`.
+present and absent ordinals. Accepted marks supply the recovered ordinal and endpoint
+for comparing the source digits through `t + 4`.
 The outer exposure test agrees with eligibility at starts that reach the target.
 With `bound = M`, the coverage premise concerns only earlier budgets. -/
 theorem nativeRetainedBucketCount_eq_card
@@ -305,9 +306,12 @@ theorem nativeRetainedBucketCount_eq_card
       classify.Admits concreteParams.θ (entry x y) (rank x)) →
     (∀ s k, (s, k) ∈ g.marks true height (y.val, .motion (.complete [])) →
       (exposed (s, k) = true ↔ eligible s k)) →
-    (∀ x ∈ sources, ∀ k,
+    (∀ x ∈ sources, ∀ k (i : Fin cap),
       (x.val, k) ∈ g.marks true height (y.val, .motion (.complete [])) →
-      eligible x.val k → ∀ j ≤ t + 4, readPort k x.val j = read x j) →
+      exposed (x.val, k) = true →
+      SourceTour.retainedOrdinal concreteParams.m p.walk concreteParams.K N
+        (Row.ofCall (call 0)).query k (keep root x.val) = some i.val →
+      pos x i.val = some y → ∀ j ≤ t + 4, readPort k x.val j = read x j) →
     SourceTour.nativeRetainedBucketCount F a p concreteParams.k N root left back readPort
       ordinal exposed y.val t word =
       (sources.filter fun x => scoreWord (read x) t = word).card := by
@@ -399,9 +403,17 @@ theorem nativeRetainedBucketCount_eq_card
     rintro l ⟨hl, f', hf', ha⟩
     obtain rfl := Option.some.inj (hf'.symm.trans hf)
     exact hunique l ⟨((filtered x.val l).mp hl).1, ha.trans haddress.symm⟩
-  · rintro x i k hx _ ⟨hg, _⟩
-    obtain ⟨hm, hpass⟩ := (filtered x.val k).mp hg
-    exact scoreWord_congr (hdigit x hx k hm hpass)
+  · rintro x i k hx hport ⟨hg, f, selected, haddress⟩
+    obtain ⟨hm, accepted⟩ := (filtered x.val k).mp hg
+    have group : (Row.ofCall (call 0)).query.producingGroup <
+        groups (Row.ofCall (call 0)).query.budget := by
+      change groups M - 1 < groups M
+      exact Nat.sub_lt (Nat.succ_pos _) (by decide)
+    have ordinal := (SourceTour.retainedOrdinal_eq_some_iff concreteParams.m p.walk
+      concreteParams.K N (Row.ofCall (call 0)).query k (keep root x.val) i.val
+      group haddress).mpr selected
+    exact scoreWord_congr (hdigit x hx k i hm ((hexposed x.val k hm).mpr accepted)
+      ordinal (RowAccessClass.position_eq_some_iff.mp hport).1)
 
 end RetainedLookup
 

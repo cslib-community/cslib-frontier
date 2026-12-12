@@ -374,6 +374,32 @@ theorem scoreRowDigit_of_exposure {ι : Type} (e : NumExpr RowOutputInput)
         ⟨numericNode, ⟨i, place⟩⟩ := by
   simp only [scoreRowDigit, pass, ite_true, ordinal, endpoint, Option.elim_some]
 
+open Cslib.LogSpaceEstimation NormalizedMoments Matrix.FourthRootHierarchyParams in
+/-- Each digit read at an exposed detector endpoint is the canonical unit-score
+digit of that endpoint. The result depends on the selected endpoint and the
+clamped row, so different ordinal names for the same endpoint give identical
+digits. -/
+theorem scoreRowDigit_eq_unitScoreDigit {ι : Type} {m K : ℕ}
+    (τ : RowTaskData m) {detector : ℕ} (hscore : τ.kind = .score detector)
+    (walk capacity N b c ζBits rounds precision : ℕ) (q : KeptVisitInput)
+    (source : SourceTour.Node K) (keep : ℕ → ℕ → Bool) (x : RetentionInputDigits ι)
+    {pos : ℕ → Option ι} {ordinal : ℕ} {y : ι}
+    (pass : SourceTour.retainedExposure m walk capacity N q source .score
+      concreteParams.θ b precision keep x pos = true)
+    (hordinal : SourceTour.retainedOrdinal m walk capacity N q source keep = some ordinal)
+    (endpoint : pos ordinal = some y) (place : ℕ) :
+    let expr := τ.outputExpr (b + 3) c ζBits rounds
+    let node := τ.unitScoreNode (b + 3) c ζBits rounds detector hscore
+    scoreRowDigit expr m walk capacity N K .score concreteParams.θ
+        b precision q source place keep x pos (some node) =
+      x.rowOutputDigits (unitRowExpr (b + 3) .score) pos capacity
+        (compatibleCapacity capacity 1 0) (some y) place := by
+  intro expr node
+  rw [scoreRowDigit_of_exposure expr m walk capacity N K .score concreteParams.θ
+    b precision q source place keep x pos pass hordinal endpoint (some node)]
+  simp only [numericEntryDigit, entryNode, Option.getD_some, node, RowTaskData.unitScoreNode_val,
+    endpoint, RetentionInputDigits.rowOutputDigits]
+
 open Cslib.LogSpaceEstimation Cslib.RowCompression Cslib.SignedDigitStream
   Matrix.FourthRootHierarchyParams in
 /-- At an admitted detector endpoint the selected arithmetic node reads the
@@ -400,13 +426,13 @@ theorem scoreRowDigit_unitScore_value {ι : Type} {m K : ℕ}
         b precision q source t keep x pos (some node)).val) =
       concreteParams.ϕ (w y 0) * concreteParams.ρ (firstRank mask capacity z w) := by
   intro expr node
-  simp_rw [scoreRowDigit_of_exposure expr m walk capacity N K .score concreteParams.θ
-    b precision q source _ keep x pos pass hordinal endpoint (some node)]
-  simp only [numericEntryDigit, entryNode, Option.getD_some, node, RowTaskData.unitScoreNode_val]
-  change streamVal (fun t => (x.rowOutputDigits (unitRowExpr (b + 3) .score)
-      pos capacity (NormalizedMoments.compatibleCapacity capacity 1 0) (pos ordinal) t).val) = _
-  rw [endpoint]
-  exact x.unitRowDigits_value b .score hlist hK hz0 hnorm hw hzNorm hz y
+  calc
+    _ = streamVal (fun t => (x.rowOutputDigits (unitRowExpr (b + 3) .score) pos capacity
+        (NormalizedMoments.compatibleCapacity capacity 1 0) (some y) t).val) :=
+      congrArg streamVal (funext fun t => congrArg (fun d : Dig => d.val)
+        (scoreRowDigit_eq_unitScoreDigit τ hscore walk capacity N b c ζBits rounds precision
+          q source keep x pass hordinal endpoint t))
+    _ = _ := x.unitRowDigits_value b .score hlist hK hz0 hnorm hw hzNorm hz y
 
 open Classical Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
 /-- A retained score uses the row output at its selected ordinal and digit place.

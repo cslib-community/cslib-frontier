@@ -13706,7 +13706,9 @@ def retainedOrdinal (m walk capacity N : ℕ) (q : KeptVisitInput) (k : Node K)
       TerminalFrame.keptOrdinal m walk capacity N q.budget keep q.producingGroup f
     else none
 
-private theorem retainedOrdinal_eq_some_iff {K : ℕ} (m walk capacity N : ℕ)
+/-- At a recovered address, the retained ordinal is precisely the index whose
+forward retained lookup selects that address. -/
+theorem retainedOrdinal_eq_some_iff {K : ℕ} (m walk capacity N : ℕ)
     (q : KeptVisitInput) (k : Node K) (keep : ℕ → ℕ → Bool) (i : ℕ)
     (group : q.producingGroup < groups q.budget)
     {f : TerminalFrame} (address : retainedAddress k = some f) :

@@ -41,6 +41,30 @@ private theorem rowEst_score_mem (p : EstimatorParams) (B : HierarchyBase HP)
   · rw [rowEst, ite_eq_right ho]
     exact ⟨le_rfl, zero_le_one⟩
 
+open Classical in
+/-- An open detector score reads the final clamped first coordinate and its
+default-padded rank. Its row has no column multiplier. -/
+theorem rowEst_score_eq_clamped (p : EstimatorParams) (B : HierarchyBase HP)
+    (R : ℕ → Estimates P HP) (M b i : ℕ) (v : VecTask P)
+    (σ : Environment P 3) (x y : ZMod P)
+    (hopen : Open p.A M (v.score (HP := HP) i).rank v.scoreFrame.a v.scoreFrame.u)
+    (hb : HP.θ + 64 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
+    (hζ0 : 0 ≤ p.ζ) (hζ1 : p.ζ ≤ 1) (hR : ∀ j, (R j).Shaped) :
+    let τ := v.score (HP := HP) i
+    let state := taskClampedState p B R M b τ σ x
+    let targets : Finset (ZMod P) := {z | v.scoreFrame.Y (copyBase P HP) v.scoreFrame.a σ z}
+    rowEst p B R M τ σ x y =
+      HP.ϕ (state.row y 0) * HP.ρ (firstRank targets HP.K state.defaultValue state.row) := by
+  intro τ state targets
+  have hn : τ.detectors.isSome = false := rfl
+  have openRow : Open p.A M τ.rank τ.frame.a τ.frame.u := hopen
+  rw [rowEst, ite_eq_left openRow, hn]
+  simp only [preTable, τ, VecTask.score, RowTask.masked, Bool.false_eq_true, false_and,
+    ↓reduceIte, mul_one, taskFn]
+  obtain ⟨_, score⟩ := exists_score_rowFunction HP
+  rw [taskTable_eq_taskClamped score le_rfl (by intros; rfl) hb hζ0 hζ1 hR]
+  rfl
+
 private theorem streamVal_detectorScore {c : ℕ} {read : ℕ → Dig} {score : ℝ}
     (hs : score ∈ Set.Icc 0 1)
     (hr : (2 : ℝ) ^ c * streamVal (fun t => (read t).val) = score) :
@@ -102,35 +126,24 @@ open Classical in
 the coverage premise for the positive score bucket count. -/
 theorem detectorScore_admits (B : HierarchyBase concreteParams)
     (p : EstimatorParams) (E : ℕ → Estimates P concreteParams)
-    (M i b : ℕ) (v : VecTask P) (σ : Environment P 3) (x y : ZMod P) (entry rank : ℝ) :
+    (M i b : ℕ) (v : VecTask P) (σ : Environment P 3) (x y : ZMod P) (entry rank : ℝ)
+    (hb : concreteParams.θ + 64 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+      (2 : ℝ) ^ b) (hζ0 : 0 ≤ p.ζ) (hζ1 : p.ζ ≤ 1) (hE : ∀ j, (E j).Shaped) :
     let τ := v.score (HP := concreteParams) i
     let row := taskClampedState p B E M b τ σ x
     let terminals : Finset (ZMod P) := {z | τ.frame.Y (copyBase P concreteParams) τ.frame.a σ z}
-    taskTable p B E M τ (taskFn p τ) σ x y = taskClamped p B E M b τ (taskFn p τ) σ x y →
     |row.row y 0 - entry| ≤ concreteParams.θ / 10000 →
     |firstRank terminals concreteParams.K row.defaultValue row.row - rank| ≤
       concreteParams.θ / 10000 →
     rowEst p B E M τ σ x y ≠ 0 →
     RowAccessClass.score.Admits concreteParams.θ entry rank := by
-  intro τ row terminals clamped he hr hscore
+  intro τ row terminals he hr hscore
   have opened : Open p.A M τ.rank τ.frame.a τ.frame.u := by
     by_contra closed
     apply hscore
     rw [rowEst, ite_eq_right closed]
-  have noDetectors : τ.detectors.isSome = false := rfl
-  have unmasked : τ.masked = false := rfl
-  have scoreEq : rowEst p B E M τ σ x y = taskTable p B E M τ (taskFn p τ) σ x y := by
-    rw [rowEst, ite_eq_left opened, noDetectors]
-    simp only [preTable, unmasked, Bool.false_eq_true, false_and, ↓reduceIte, mul_one]
-  have nonzero : concreteParams.ϕ (row.row y 0) *
-      concreteParams.ρ (firstRank terminals concreteParams.K row.defaultValue row.row) ≠ 0 := by
-    rw [scoreEq, clamped] at hscore
-    unfold taskClamped clampedTable at hscore
-    change concreteParams.ϕ (row.row y 0) *
-      concreteParams.ρ (firstRank terminals concreteParams.K row.defaultValue row.row) ≠ 0
-      at hscore
-    exact hscore
-  exact RowAccessClass.score_of_ne_zero he hr nonzero
+  have scoreEq := rowEst_score_eq_clamped p B E M b i v σ x y opened hb hζ0 hζ1 hE
+  exact RowAccessClass.score_of_ne_zero he hr (scoreEq ▸ hscore)
 
 open Classical in
 /-- The order statistic of the listed estimates equals the detector line. The list
