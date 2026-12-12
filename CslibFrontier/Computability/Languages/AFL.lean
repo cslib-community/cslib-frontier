@@ -38,6 +38,11 @@ Formalizes cones, AFLs, full AFLs, closure operators, and the fundamental theore
 * **Concrete full AFLs** (`regular_isFullAFL`, `type0_isFullAFL`): both the regular languages and
   the phrase-structure (type 0) languages form full AFLs.
 
+`Cslib.LanguageFamily` (`IsCone`, `IsAFL`, `IsFullAFL`) is an unbundled predicate over finite
+alphabets distinct from `Cslib.Language.AbstractFamily` (`OmegaKleeneClosure.lean`), which is a
+bundled structure for ω-Kleene closures omitting the nonemptiness axiom (`HasNonempty`) and
+bundling catenation closure rather than deriving it via `closedUnderMul_of_closures`.
+
 ## Main definitions
 
 * `Cslib.LanguageFamily`: a family of languages indexed by finite alphabets.
@@ -104,12 +109,15 @@ namespace LanguageFamily
   ∀ {α β : Type} [Finite α] [Finite β] (h : Language.Hom α β) {L : Language α},
     𝒞 α L → 𝒞 β (L.image h)
 
-/-- Closure under `ε`-free (nonerasing) morphisms. -/
+/-- Closure under `ε`-free (nonerasing) morphisms. Inlines `∀ a, h [a] ≠ []` (equivalent to
+`Language.Hom.IsPropagating` in `LanguageHom.lean`) to avoid an extra `public import`. -/
 @[expose] def ClosedUnderEpsFreeHom (𝒞 : LanguageFamily) : Prop :=
   ∀ {α β : Type} [Finite α] [Finite β] (h : Language.Hom α β),
     (∀ a, h [a] ≠ []) → ∀ {L : Language α}, 𝒞 α L → 𝒞 β (L.image h)
 
-/-- Closure under letter-to-letter morphisms (codings). -/
+/-- Closure under letter-to-letter morphisms (codings). Inlines `∀ a, (h [a]).length = 1`
+(equivalent to `Language.Hom.IsCoding` in `LanguageHom.lean`) to avoid an extra
+`public import`. -/
 @[expose] def ClosedUnderLetterHom (𝒞 : LanguageFamily) : Prop :=
   ∀ {α β : Type} [Finite α] [Finite β] (h : Language.Hom α β),
     (∀ a, (h [a]).length = 1) → ∀ {L : Language α}, 𝒞 α L → 𝒞 β (L.image h)

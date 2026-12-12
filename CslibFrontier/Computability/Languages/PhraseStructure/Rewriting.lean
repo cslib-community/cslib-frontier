@@ -297,17 +297,13 @@ private theorem barrier_decompose {R : Domino α → Prop} {z : α} {u₁ v₁ u
 
 private theorem relatesInSteps_rewrites_append_left {R : Domino α → Prop} {u v : List α} {k : ℕ}
     (h : RelatesInSteps (Rewrites R) u v k) (w : List α) :
-    RelatesInSteps (Rewrites R) (w ++ u) (w ++ v) k := by
-  induction h with
-  | refl => exact .refl _
-  | tail _ _ _ _ hstep ih => exact ih.tail _ _ _ _ (hstep.append_left w)
+    RelatesInSteps (Rewrites R) (w ++ u) (w ++ v) k :=
+  h.map (w ++ ·) fun _ _ hstep => hstep.append_left w
 
 private theorem relatesInSteps_rewrites_append_right {R : Domino α → Prop} {u v : List α} {k : ℕ}
     (h : RelatesInSteps (Rewrites R) u v k) (w : List α) :
-    RelatesInSteps (Rewrites R) (u ++ w) (v ++ w) k := by
-  induction h with
-  | refl => exact .refl _
-  | tail _ _ _ _ hstep ih => exact ih.tail _ _ _ _ (hstep.append_right w)
+    RelatesInSteps (Rewrites R) (u ++ w) (v ++ w) k :=
+  h.map (· ++ w) fun _ _ hstep => hstep.append_right w
 
 /-- **Barrier fusion lemma.** Replacing a rule `u₁ ++ u₂ → v₁ ++ v₂` by two rules
 `u₁ → v₁ ++ [z]` and `z :: u₂ → v₂`, where the separator symbol `z` does not appear in any rule of

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.PhraseStructure.Basic
+import CslibFrontier.Foundations.Data.List.Forall2
 
 /-!
 # Kuroda normal form and equivalence of context-sensitive and monotonous grammars
@@ -155,17 +156,6 @@ private theorem derives_of_forall₂_unitReaches {G : PhraseStructureGrammar T}
     exact (G.derives_append_right h1 (t'.map Symbol.nonterminal)).trans
       (G.derives_append_left ih [Symbol.nonterminal A])
 
-private theorem forall₂_split_append {α β : Type*} {R : α → β → Prop}
-    {a : List α} {b₁ b₂ : List β} (h : List.Forall₂ R a (b₁ ++ b₂)) :
-    ∃ a₁ a₂, a = a₁ ++ a₂ ∧ List.Forall₂ R a₁ b₁ ∧ List.Forall₂ R a₂ b₂ := by
-  induction b₁ generalizing a with
-  | nil => exact ⟨[], a, rfl, .nil, h⟩
-  | cons b b₁ ih =>
-    cases h with
-    | @cons x _ a' _ hxb hrest =>
-      obtain ⟨a₁, a₂, rfl, h1, h2⟩ := ih hrest
-      exact ⟨x :: a₁, a₂, rfl, .cons hxb h1, h2⟩
-
 private theorem wordUnitReaches_map_nonterminal {G : PhraseStructureGrammar T}
     {u' : List (Symbol T G.NT)} {u : List G.NT}
     (h : WordUnitReaches G u' (u.map Symbol.nonterminal)) :
@@ -185,13 +175,10 @@ private theorem wordUnitReaches_map_nonterminal {G : PhraseStructureGrammar T}
 
 private theorem exists_map_nonterminal {NT : Type*} {l : List (Symbol T NT)}
     (hl : ∀ s ∈ l, ∃ n : NT, s = Symbol.nonterminal n) :
-    ∃ u : List NT, l = u.map Symbol.nonterminal := by
-  induction l with
-  | nil => exact ⟨[], rfl⟩
-  | cons s rest ih =>
-    obtain ⟨A, rfl⟩ := hl s List.mem_cons_self
-    obtain ⟨u, hu⟩ := ih fun x hx => hl x (List.mem_cons_of_mem _ hx)
-    exact ⟨A :: u, by rw [List.map_cons, hu]⟩
+    ∃ u : List NT, l = u.map Symbol.nonterminal :=
+  let ⟨u, hu⟩ := (Set.ext_iff.mp (Set.range_list_map Symbol.nonterminal) l).mpr
+    fun s hs => let ⟨n, hn⟩ := hl s hs; ⟨n, hn.symm⟩
+  ⟨u, hu.symm⟩
 
 private def extractNonterminals {NT : Type*} : List (Symbol T NT) → Option (List NT)
   | [] => some []
@@ -345,8 +332,8 @@ private theorem exists_preKuroda_of_length_le (G : PhraseStructureGrammar T)
           (G.terminalSeparated_rules_pure hd).elim (fun ⟨A, _, h⟩ => ⟨[A], h ▸ rfl⟩)
             (fun ⟨ht, _⟩ => exists_map_nonterminal ht)
         rw [hu] at hα
-        obtain ⟨α₁, s', rfl, hα₁, hs'⟩ := forall₂_split_append hα
-        obtain ⟨p', u'', rfl, hp', hu''⟩ := forall₂_split_append hα₁
+        obtain ⟨α₁, s', rfl, -, hα₁, hs'⟩ := hα.split_right
+        obtain ⟨p', u'', rfl, -, hp', hu''⟩ := hα₁.split_right
         obtain ⟨u', rfl, hfor⟩ := wordUnitReaches_map_nonterminal hu''
         exact ReflTransGen.head ⟨p', _, s',
           hmem₂.mpr ⟨d, hd, hunit, u, u', hu ▸ extractNonterminals_map u, hfor, rfl⟩, rfl, rfl⟩

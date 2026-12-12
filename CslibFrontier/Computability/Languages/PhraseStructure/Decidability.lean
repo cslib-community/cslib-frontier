@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Languages.PhraseStructure.Basic
 public import Mathlib.Computability.RE
-import Mathlib.Data.Fintype.Pigeonhole
 
 /-!
 # Workspace and decidability of context-sensitive membership
@@ -208,124 +207,35 @@ private theorem mem_reachableLayer_iff {α : Type*} [DecidableEq α]
         obtain ⟨u, hprev, hstep⟩ := hrel.succ
         exact .inr ⟨u, ⟨m', Nat.le_of_succ_le_succ hm, hprev⟩, hstep⟩
 
-private theorem relatesInSteps_mono {α : Type*} {r s : α → α → Prop} (hrs : ∀ a b, r a b → s a b)
-    {u v : α} {k : ℕ} (h : RelatesInSteps r u v k) : RelatesInSteps s u v k := by
-  induction h with
-  | refl => exact .refl _
-  | tail _ _ _ _ hst ih => exact ih.tail _ _ _ _ (hrs _ _ hst)
-
-/-- Pigeonhole loop elimination: any derivation staying inside a finite set `S` can be shortened to
-at most `S.card` steps. -/
-private theorem exists_relatesInSteps_le_card {α : Type*} {r : α → α → Prop} {S : Finset α}
-    {u v : α} {k : ℕ} (h : RelatesInSteps (fun x y => r x y ∧ x ∈ S ∧ y ∈ S) u v k) :
-    ∃ m ≤ S.card, RelatesInSteps (fun x y => r x y ∧ x ∈ S ∧ y ∈ S) u v m := by
-  induction k using Nat.strong_induction_on generalizing u v with
-  | _ k ih =>
-  by_cases hle : k ≤ S.card
-  · exact ⟨k, hle, h⟩
-  · have hex_seq : ∀ {n : ℕ} {a b : α},
-        RelatesInSteps (fun x y => r x y ∧ x ∈ S ∧ y ∈ S) a b n →
-        ∃ f : Fin (n + 1) → α, f 0 = a ∧ f ⟨n, Nat.lt_succ_self n⟩ = b ∧
-          (∀ i : Fin n, r (f i.castSucc) (f i.succ) ∧ f i.castSucc ∈ S ∧ f i.succ ∈ S) := by
-      intro n
-      induction n with
-      | zero =>
-        intro a b hab
-        cases hab
-        exact ⟨fun _ => a, rfl, rfl, fun i => Fin.elim0 i⟩
-      | succ n ihn =>
-        intro a b hab
-        obtain ⟨c, hprev, hstep⟩ := hab.succ
-        obtain ⟨f, hf0, hfn, hfstep⟩ := ihn hprev
-        refine ⟨Fin.snoc (α := fun _ => α) f b, ?_,
-          show Fin.snoc (α := fun _ => α) f b (Fin.last (n + 1)) = b from
-            Fin.snoc_last (α := fun _ => α) b f, fun i => ?_⟩
-        · change Fin.snoc (α := fun _ => α) f b (0 : Fin (n + 1)).castSucc = a
-          rw [Fin.snoc_castSucc, hf0]
-        · refine Fin.lastCases ?_ (fun j => ?_) i
-          · rw [Fin.snoc_castSucc, Fin.succ_last, Fin.snoc_last]
-            exact hfn.symm ▸ hstep
-          · rw [Fin.snoc_castSucc, show j.castSucc.succ = j.succ.castSucc from rfl,
-              Fin.snoc_castSucc]
-            exact hfstep j
-    obtain ⟨f, hf0, hfk, hfstep⟩ := hex_seq h
-    have hfS : ∀ i : Fin (k + 1), f i ∈ S := fun i => by
-      refine Fin.lastCases ?_ (fun j => (hfstep j).2.1) i
-      convert (hfstep ⟨k - 1, by omega⟩).2.2 using 2
-      ext
-      simp only [Fin.val_last, Fin.val_succ]
-      omega
-    have hcard : Fintype.card S < Fintype.card (Fin (k + 1)) := by
-      rw [Fintype.card_coe, Fintype.card_fin]
-      omega
-    obtain ⟨i, j, hne, hgeq⟩ :=
-      Fintype.exists_ne_map_eq_of_card_lt (fun i => (⟨f i, hfS i⟩ : S)) hcard
-    have hfeq : f i = f j := congrArg Subtype.val hgeq
-    wlog hlt : i.val < j.val generalizing i j
-    · exact this j i hne.symm hgeq.symm hfeq.symm (by have := Fin.val_ne_of_ne hne; omega)
-    have hseg : ∀ (a d : ℕ) (hd : a + d ≤ k),
-        RelatesInSteps (fun x y => r x y ∧ x ∈ S ∧ y ∈ S)
-          (f ⟨a, by omega⟩) (f ⟨a + d, by omega⟩) d := by
-      intro a d
-      induction d with
-      | zero =>
-        intro _
-        exact .refl _
-      | succ d ihd =>
-        intro hd
-        exact (ihd (by omega)).tail _ _ _ _ (hfstep ⟨a + d, by omega⟩)
-    have h1 : RelatesInSteps (fun x y => r x y ∧ x ∈ S ∧ y ∈ S) u (f i) i.val := by
-      simpa only [Nat.zero_add, show (⟨0, by omega⟩ : Fin (k + 1)) = 0 from rfl, hf0,
-        show (⟨i.val, by omega⟩ : Fin (k + 1)) = i from rfl] using hseg 0 i.val (by omega)
-    have h2 : RelatesInSteps (fun x y => r x y ∧ x ∈ S ∧ y ∈ S) (f i) v (k - j.val) := by
-      simpa only [show j.val + (k - j.val) = k by omega,
-        show (⟨j.val, by omega⟩ : Fin (k + 1)) = j from rfl, ← hfeq, hfk] using
-        hseg j.val (k - j.val) (by omega)
-    exact ih (i.val + (k - j.val)) (by omega) (h1.trans h2)
-
 /-- Explicit finite set of words over a finite alphabet `A` of length at most `n`. -/
 private def wordsUpTo {α : Type*} [DecidableEq α] (A : Finset α) : ℕ → Finset (List α)
   | 0 => {[]}
-  | n + 1 => wordsUpTo A n ∪ A.biUnion fun a => (wordsUpTo A n).image (a :: ·)
+  | n + 1 => wordsUpTo A n ∪ (A ×ˢ wordsUpTo A n).image fun p => p.1 :: p.2
 
 private theorem mem_wordsUpTo {α : Type*} [DecidableEq α] {A : Finset α} {n : ℕ} {w : List α} :
     w ∈ wordsUpTo A n ↔ w.length ≤ n ∧ ∀ x ∈ w, x ∈ A := by
   induction n generalizing w with
-  | zero =>
-    simp only [wordsUpTo, Finset.mem_singleton, Nat.le_zero, List.length_eq_zero_iff]
-    exact ⟨fun h => ⟨h, fun _ hx => by simp [h] at hx⟩, fun h => h.1⟩
+  | zero => cases w <;> simp [wordsUpTo]
   | succ n ih =>
-    simp only [wordsUpTo, Finset.mem_union, Finset.mem_biUnion, Finset.mem_image, ih]
-    constructor
-    · rintro (⟨hl, hA⟩ | ⟨a, ha, u, ⟨hl, hA⟩, rfl⟩)
-      · exact ⟨Nat.le_succ_of_le hl, hA⟩
-      · exact ⟨by simpa using Nat.succ_le_succ hl, fun x hx =>
-          (List.mem_cons.mp hx).elim (· ▸ ha) (hA x)⟩
-    · rintro ⟨hl, hA⟩
-      cases w with
-      | nil => exact .inl ⟨Nat.zero_le n, fun _ h => absurd h List.not_mem_nil⟩
-      | cons a u =>
-        exact .inr ⟨a, hA a List.mem_cons_self, u,
-          ⟨by simp at hl; omega, fun x hx => hA x (List.mem_cons_of_mem _ hx)⟩, rfl⟩
+    cases w with
+    | nil => simp [wordsUpTo, ih]
+    | cons a u =>
+      simp only [wordsUpTo, Finset.mem_union, Finset.mem_image, Finset.mem_product, Prod.exists,
+        ih, List.cons.injEq, List.length_cons, List.forall_mem_cons]
+      exact ⟨fun h => h.elim (fun ⟨hl, ha, hu⟩ => ⟨Nat.le_succ_of_le hl, ha, hu⟩)
+          (fun ⟨_, _, ⟨ha, hl, hu⟩, h1, h2⟩ => ⟨Nat.succ_le_succ (h2 ▸ hl), h1 ▸ ha, h2 ▸ hu⟩),
+        fun ⟨hl, ha, hu⟩ => .inr ⟨a, u, ⟨ha, Nat.le_of_succ_le_succ hl, hu⟩, rfl, rfl⟩⟩
 
 private theorem card_wordsUpTo_le {α : Type*} [DecidableEq α] (A : Finset α) (n : ℕ) :
     (wordsUpTo A n).card ≤ (A.card + 1) ^ n := by
   induction n with
   | zero => simp [wordsUpTo]
   | succ n ih =>
-    have hbi : ∀ S : Finset α,
-        (S.biUnion fun a => (wordsUpTo A n).image (a :: ·)).card ≤
-          S.card * (wordsUpTo A n).card := fun S => by
-      induction S using Finset.induction_on with
-      | empty => simp
-      | @insert a S ha ih =>
-        rw [Finset.biUnion_insert, Finset.card_insert_of_notMem ha, Nat.succ_mul, Nat.add_comm]
-        exact (Finset.card_union_le ((wordsUpTo A n).image (a :: ·)) _).trans
-          (Nat.add_le_add Finset.card_image_le ih)
     calc (wordsUpTo A (n + 1)).card
-        ≤ (wordsUpTo A n).card + (A.biUnion fun a => (wordsUpTo A n).image (a :: ·)).card :=
+        ≤ (wordsUpTo A n).card + ((A ×ˢ wordsUpTo A n).image fun p => p.1 :: p.2).card :=
           Finset.card_union_le _ _
-      _ ≤ (wordsUpTo A n).card + A.card * (wordsUpTo A n).card := Nat.add_le_add_left (hbi A) _
+      _ ≤ (wordsUpTo A n).card + A.card * (wordsUpTo A n).card :=
+          Nat.add_le_add_left (Finset.card_image_le.trans_eq (Finset.card_product _ _)) _
       _ = (A.card + 1) * (wordsUpTo A n).card := by rw [Nat.add_mul, Nat.one_mul, Nat.add_comm]
       _ ≤ (A.card + 1) * (A.card + 1) ^ n := Nat.mul_le_mul_left _ ih
       _ = (A.card + 1) ^ (n + 1) := by rw [pow_succ']
@@ -351,46 +261,42 @@ private theorem mem_language_iff_mem_reachableLayer [DecidableEq T]
       Set.ext_iff.mp (language_withoutNil hmono) w
     exact ⟨fun hm => h.mpr ⟨hm, hw⟩, fun hm => (h.mp hm).1⟩
   rw [hlang_eq, mem_reachableLayer_iff]
-  change ReflTransGen (Rewrites (· ∈ G.withoutNil.rules))
-      [Symbol.nonterminal G.initial] (w.map Symbol.terminal) ↔ _
-  rw [hwithout]
+  let r' : List (Symbol T G.NT) → List (Symbol T G.NT) → Prop :=
+    fun x y => Rewrites (· ∈ nonErasingRules G) x y ∧ y.length ≤ w.length
   constructor
   · intro hder
-    have hder' : G.withoutNil.Derives [Symbol.nonterminal G.initial] (w.map Symbol.terminal) := by
-      change ReflTransGen (Rewrites (· ∈ G.withoutNil.rules)) _ _
-      rwa [hwithout]
     have hws := (derives_iff_derivesWithinWorkspace_of_length_le
-      (withoutNil_length_le hmono)).mp hder'
+      (withoutNil_length_le hmono)).mp hder
     rw [List.length_map] at hws
-    let A := activeSymbolsFinset G
-    let S := wordsUpTo A w.length
-    have hrel_S : ∀ {v}, G.withoutNil.DerivesWithinWorkspace w.length
-        [Symbol.nonterminal G.initial] v →
-        ∃ k, RelatesInSteps (fun x y => Rewrites (· ∈ nonErasingRules G) x y ∧ x ∈ S ∧ y ∈ S)
-          [Symbol.nonterminal G.initial] v k := by
+    have hreach : ∀ {v}, G.withoutNil.DerivesWithinWorkspace w.length
+        [Symbol.nonterminal G.initial] v → ReflTransGen r' [Symbol.nonterminal G.initial] v := by
       intro v hv
-      have hmemS : ∀ {z}, G.withoutNil.Derives [Symbol.nonterminal G.initial] z →
-          z.length ≤ w.length → z ∈ S := fun hdz hz =>
-        mem_wordsUpTo.mpr ⟨hz, mem_activeSymbolsFinset_of_derives G
-          (reflTransGen_rewrites_mono (fun d hd => (G.mem_withoutNil_rules.mp hd).1) hdz)⟩
       induction hv with
-      | refl _ => exact ⟨0, .refl _⟩
-      | @tail x y hprev hstep hy ih =>
-        obtain ⟨k, hk⟩ := ih
-        have hstep' : Rewrites (· ∈ nonErasingRules G) x y := by
-          change Rewrites (· ∈ G.withoutNil.rules) x y at hstep
-          rwa [← hwithout]
-        exact ⟨k + 1, hk.tail _ _ _ _
-          ⟨hstep', hmemS hprev.derives hprev.length_right, hmemS (hprev.derives.tail hstep) hy⟩⟩
-    obtain ⟨k, hk⟩ := hrel_S hws
-    obtain ⟨m, hm, hshort⟩ := exists_relatesInSteps_le_card hk
+      | refl _ => exact .refl
+      | tail _ hstep hy ih =>
+        exact ih.tail ⟨by change Rewrites (· ∈ G.withoutNil.rules) _ _ at hstep; rwa [← hwithout],
+          hy⟩
+    let S := wordsUpTo (activeSymbolsFinset G) w.length
+    have hsub : {x | ReflTransGen r' [Symbol.nonterminal G.initial] x} ⊆ (S : Set _) := by
+      intro x hx
+      have hderx : G.Derives [Symbol.nonterminal G.initial] x :=
+        ReflTransGen.lift id
+          (fun _ _ h => h.1.mono fun _ hd => Finset.mem_of_mem_erase hd) _ _ hx
+      refine mem_wordsUpTo.mpr ⟨?_, mem_activeSymbolsFinset_of_derives G hderx⟩
+      cases hx with
+      | refl => exact Nat.succ_le_of_lt (List.length_pos_of_ne_nil hw)
+      | tail _ hstep => exact hstep.2
+    obtain ⟨m, hrel, hm_lt⟩ := (hreach hws).relatesInSteps_lt_encard
+    have hm_lt_card : (m : ℕ∞) < S.card :=
+      hm_lt.trans_le ((Set.encard_le_encard hsub).trans_eq (Set.encard_coe_eq_coe_finsetCard S))
     have hcard_le : S.card ≤ (G.usedNonterminals.card + G.usedTerminals.card + 1) ^ w.length :=
-      (card_wordsUpTo_le A w.length).trans
+      (card_wordsUpTo_le (activeSymbolsFinset G) w.length).trans
         (Nat.pow_le_pow_left (Nat.add_le_add_right (card_activeSymbolsFinset_le G) 1) _)
-    exact ⟨m, hm.trans hcard_le,
-      relatesInSteps_mono (fun _ _ h => ⟨h.1, (mem_wordsUpTo.mp h.2.2).1⟩) hshort⟩
+    exact ⟨m, (Nat.le_of_lt (by exact_mod_cast hm_lt_card)).trans hcard_le, hrel⟩
   · rintro ⟨m, _, hrel⟩
-    exact (relatesInSteps_mono (fun _ _ h => h.1) hrel).reflTransGen
+    change ReflTransGen (Rewrites (· ∈ G.withoutNil.rules)) _ _
+    rw [hwithout]
+    exact (hrel.map id fun _ _ h => h.1).reflTransGen
 
 /-- **Decidability of context-sensitive membership** [MateescuSalomaa1997]: given any monotonous
 (in particular, context-sensitive) grammar `G` with decidable symbol equality, membership

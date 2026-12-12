@@ -491,14 +491,10 @@ private theorem match_letter_suffix {T : Type*} {Γ Λ : Type}
   have hrest : p.drop (u.map Symbol.terminal ++ mid).length ++ t ++ s = v.map letterToSym :=
     List.append_cancel_left (by rw [← List.append_assoc, ← List.append_assoc, ← hsplit]; exact heq)
   have hpull : ∀ l : List (Symbol T (RecNT Γ Λ)), (∀ x ∈ l, ∃ y, x = letterToSym y) →
-      ∃ l' : List (OfTM0.Letter Γ Λ), l = l'.map letterToSym := by
-    intro l hl
-    induction l with
-    | nil => exact ⟨[], rfl⟩
-    | cons x l ih =>
-      obtain ⟨y, rfl⟩ := hl x List.mem_cons_self
-      obtain ⟨l', rfl⟩ := ih fun z hz => hl z (List.mem_cons_of_mem _ hz)
-      exact ⟨y :: l', rfl⟩
+      ∃ l' : List (OfTM0.Letter Γ Λ), l = l'.map letterToSym := fun l hl =>
+    let ⟨l', hl'⟩ := (Set.ext_iff.mp (Set.range_list_map letterToSym) l).mpr
+      fun x hx => let ⟨y, hy⟩ := hl x hx; ⟨y, hy.symm⟩
+    ⟨l', hl'.symm⟩
   have hall : ∀ x ∈ p.drop (u.map Symbol.terminal ++ mid).length ++ t ++ s,
       ∃ y, x = letterToSym y := by
     intro x hx
@@ -981,13 +977,6 @@ private theorem mem_preimage_subtypeHom_of_eq {T : Type*} {S : Finset T} {L : La
   change subtypeHom S u ∈ L
   rwa [hu]
 
-private theorem subtypeHom_flatten {T : Type*} (S : Finset T)
-    (ls : List (List {a : T // a ∈ S})) :
-    subtypeHom S ls.flatten = (ls.map (subtypeHom S)).flatten := by
-  induction ls with
-  | nil => simp
-  | cons l ls ih => simp [Language.Hom.map_append, ih]
-
 private theorem primrec_hom [Finite T] [Primcodable T] [Primcodable T']
     (f : Language.Hom T T') : Primrec (f : List T → List T') := by
   let _ : Fintype T := Fintype.ofFinite T
@@ -1090,7 +1079,9 @@ theorem IsType0.kstar {L : Language T} (h : L.IsType0) : (L∗).IsType0 := by
     constructor
     · rintro ⟨u, hu, rfl⟩
       obtain ⟨ls, rfl, hls⟩ := Language.mem_kstar.mp hu
-      refine Language.mem_kstar.mpr ⟨ls.map (subtypeHom S), subtypeHom_flatten S ls, fun x hx => ?_⟩
+      refine Language.mem_kstar.mpr ⟨ls.map (subtypeHom S), by
+        simp only [show (subtypeHom S : List _ → List T) = List.map Subtype.val from
+          funext (subtypeHom_apply S), List.map_flatten], fun x hx => ?_⟩
       obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hx
       exact hls l hl
     · intro hw

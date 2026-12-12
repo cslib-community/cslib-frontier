@@ -9,10 +9,10 @@ module
 
 public import Cslib.Computability.Automata.Transducers.Transducer
 public import Cslib.Computability.Languages.LanguageHom
-public import Mathlib.Basic.Finite.Prod
 public import Mathlib.Computability.DFA
-public import Mathlib.Data.Fintype.Option
-public import Mathlib.Data.Fintype.Sigma
+import Mathlib.Basic.Finite.Prod
+import Mathlib.Data.Fintype.Option
+import Mathlib.Data.Fintype.Sigma
 
 /-!
 # Rational transducers and Nivat's theorem
@@ -26,11 +26,18 @@ CSLib's `Cslib.Automata.Transducer` interface:
   instantaneous-description semantics (`IDStep` / `IDSteps`), an equivalent compositional `Run`
   relation, and a `Transducer` instance.
 * Closure under morphisms, inverse morphisms, regular intersections, and composition
-  (`ofHom`, `ofPreimage`, `ofDFA`, `exists_ofInterRegular`, `comp`).
+  (`ofHom`, `ofPreimage`, `exists_ofInterRegular`, `comp`).
 * **Nivat's theorem** (`exists_nivat_representation`, [Nivat1968]): for every rational transducer
   `T` over finite alphabets `Σᵢ, Σₒ`, there exist a finite alphabet `E`, morphisms `h : E* → Σᵢ*`,
   `g : E* → Σₒ*`, and a regular language `R ⊆ E*` such that `T(L) = g(h⁻¹(L) ∩ R)` for every
   language `L ⊆ Σᵢ*`; moreover, if `T` is `ε`-free, then `g` is `ε`-free (`∀ e, g [e] ≠ []`).
+
+`RationalTransducer` complements CSLib's `Cslib.Automata.NA.εTransducer`: whereas
+`NA.εTransducer` requires `[HasTau]`/`[DecidableEqTau]` instances on its input and output
+alphabets, takes a set of initial states `start : Set State`, and does not bundle
+`Finite State`, `RationalTransducer` works over arbitrary alphabets via `Option`-tagged moves
+and bundles `Finite State` (with a single initial state) as needed for Nivat's theorem and
+`Cslib.LanguageFamily`.
 
 ## Main definitions
 
@@ -39,8 +46,8 @@ CSLib's `Cslib.Automata.Transducer` interface:
 * `Cslib.Automata.RationalTransducer.IDStep`, `IDSteps`, `Run`: operational semantics.
 * `Cslib.Automata.RationalTransducer.apply`: induced language transformation `T(L)`.
 * `Cslib.Automata.RationalTransducer.IsEpsFree`: predicate for `ε`-free (nonerasing) transducers.
-* `Cslib.Automata.RationalTransducer.between`, `inv`, `ofHom`, `ofPreimage`, `ofDFA`,
-  `comp`: transducer combinators.
+* `Cslib.Automata.RationalTransducer.between`, `inv`, `ofHom`, `ofPreimage`, `comp`: transducer
+  combinators.
 
 ## Main results
 
@@ -101,7 +108,12 @@ instance {State InSymbol OutSymbol : Type*} [Finite State] [Finite InSymbol] [Fi
 
 end RationalTransducer.Move
 
-/-- A rational transducer (a-transducer) `T = (S, Σᵢ, Σₒ, M, s₀, S_f)` [MateescuSalomaa1997]. -/
+/-- A rational transducer (a-transducer) `T = (S, Σᵢ, Σₒ, M, s₀, S_f)` [MateescuSalomaa1997].
+
+Unlike CSLib's `Cslib.Automata.NA.εTransducer` (which requires `[HasTau]`/`[DecidableEqTau]` on
+both alphabets, uses `start : Set State`, and leaves finiteness unbundled), `RationalTransducer`
+works over arbitrary alphabets via `Option` moves and bundles `Finite State` for
+`Cslib.LanguageFamily` and Nivat's theorem. -/
 structure RationalTransducer (InSymbol OutSymbol : Type v) where
   /-- The state alphabet. -/
   State : Type
@@ -343,12 +355,12 @@ variable {α β γ : Type}
 
 /-- State space of the transducer realizing a morphism `h : Language.Hom α β`: either ready (`none`)
 or emitting letter `i` of `h [a]`. -/
-abbrev HomState (h : Language.Hom α β) : Type :=
+private abbrev HomState (h : Language.Hom α β) : Type :=
   Option (Σ a : α, Fin (h [a]).length)
 
 /-- Rational transducer realizing the morphism `h : Language.Hom α β` over a finite input alphabet
 `α` [MateescuSalomaa1997]. -/
-abbrev ofHom [Finite α] (h : Language.Hom α β) : RationalTransducer α β where
+def ofHom [Finite α] (h : Language.Hom α β) : RationalTransducer α β where
   State := HomState h
   finiteState := by
     let _ : Fintype α := Fintype.ofFinite α
@@ -431,7 +443,9 @@ private theorem ofHom_run_sound [Finite α] (h : Language.Hom α β) :
 
 theorem translates_ofHom_iff [Finite α] (h : Language.Hom α β) {u : List α} {v : List β} :
     Transducer.Translates (ofHom h) u v ↔ h u = v := by
-  simp only [translates_iff, Set.mem_singleton_iff, exists_eq_left]
+  simp only [translates_iff]
+  change (∃ sf ∈ ({none} : Set (HomState h)), (ofHom h).Run none sf u v) ↔ h u = v
+  simp only [Set.mem_singleton_iff, exists_eq_left]
   constructor
   · intro hrun
     exact (ofHom_run_sound h hrun).symm
@@ -471,7 +485,7 @@ theorem apply_ofHom [Finite α] (h : Language.Hom α β) (L : Language α) :
 
 /-- Rational transducer realizing the inverse morphism `L ↦ L.preimage h` over a finite output
 alphabet `α` [MateescuSalomaa1997]. -/
-abbrev ofPreimage [Finite α] (h : Language.Hom α β) : RationalTransducer β α :=
+def ofPreimage [Finite α] (h : Language.Hom α β) : RationalTransducer β α :=
   (ofHom h).inv
 
 /-- Every inverse morphism is realized by a rational transducer [MateescuSalomaa1997]. -/
@@ -481,7 +495,7 @@ theorem apply_ofPreimage [Finite α] (h : Language.Hom α β) (L : Language β) 
   simp [ofPreimage, mem_apply, translates_inv_iff, translates_ofHom_iff, Language.mem_preimage]
 
 /-- Rational transducer realizing intersection with the language of a finite DFA `M`. -/
-abbrev ofDFA {Q : Type} [Finite Q] (M : DFA α Q) : RationalTransducer α α where
+private def ofDFA {Q : Type} [Finite Q] (M : DFA α Q) : RationalTransducer α α where
   State := Q
   finiteState := inferInstance
   start := M.start
@@ -519,15 +533,16 @@ theorem exists_ofInterRegular {R : Language α} (hR : R.IsRegular) :
   let _ : Finite Q := Fintype.finite hQfin
   refine ⟨ofDFA M, fun L => ?_⟩
   ext v
-  simp only [mem_apply, translates_iff, run_ofDFA_iff]
-  change (∃ u ∈ L, ∃ sf ∈ M.accept, u = v ∧ M.evalFrom M.start u = sf) ↔
+  simp only [mem_apply, translates_iff]
+  change (∃ u ∈ L, ∃ sf ∈ M.accept, (ofDFA M).Run M.start sf u v) ↔
     v ∈ L ∧ M.evalFrom M.start v ∈ M.accept
+  simp only [run_ofDFA_iff]
   exact ⟨fun ⟨u, hu, sf, hsf, heq, hev⟩ => ⟨heq ▸ hu, heq ▸ hev.symm ▸ hsf⟩,
     fun ⟨hvL, hvM⟩ => ⟨v, hvL, M.evalFrom M.start v, hvM, rfl, rfl⟩⟩
 
 /-- Composition of two rational transducers `T₁ : α → β` followed by `T₂ : β → γ`
 [MateescuSalomaa1997]. -/
-abbrev comp (T₁ : RationalTransducer α β) (T₂ : RationalTransducer β γ) :
+def comp (T₁ : RationalTransducer α β) (T₂ : RationalTransducer β γ) :
     RationalTransducer α γ where
   State := T₁.State × T₂.State
   finiteState := inferInstance
@@ -622,7 +637,10 @@ private theorem run_comp_iff (T₁ : RationalTransducer α β) (T₂ : RationalT
 theorem apply_comp (T₁ : RationalTransducer α β) (T₂ : RationalTransducer β γ) (L : Language α) :
     (T₁.comp T₂).apply L = T₂.apply (T₁.apply L) := by
   ext w
-  simp only [mem_apply, translates_iff, comp, Set.mem_ofPred_eq, Prod.exists, run_comp_iff]
+  simp only [mem_apply, translates_iff]
+  change (∃ u ∈ L, ∃ sf : T₁.State × T₂.State, (sf.1 ∈ T₁.accept ∧ sf.2 ∈ T₂.accept) ∧
+    (T₁.comp T₂).Run (T₁.start, T₂.start) sf u w) ↔ _
+  simp only [Prod.exists, run_comp_iff]
   exact ⟨fun ⟨u, hu, sf₁, sf₂, ⟨hsf₁, hsf₂⟩, v, h1, h2⟩ =>
       ⟨v, ⟨u, hu, sf₁, hsf₁, h1⟩, sf₂, hsf₂, h2⟩,
     fun ⟨v, ⟨u, hu, sf₁, hsf₁, h1⟩, sf₂, hsf₂, h2⟩ =>
