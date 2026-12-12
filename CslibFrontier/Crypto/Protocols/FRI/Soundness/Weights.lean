@@ -56,14 +56,17 @@ soundness invariant ([BenSassonBentovHoreshRiabzev2018];
 
 ## Implementation notes
 
-* `prefOracle`, `prefFoldScalar`, and `prefQueryIdxs` carry `@[simp]` lemmas for prefix appends
-  (`_append_left`, `_append_self`) and explicit `List.ofFn` equations (`_ofFn`), keeping transcript
-  rewriting uniform across both this module and the round-by-round soundness layer.
+* `prefOracle` and `prefFoldScalar` carry `@[simp]` append lemmas (`_append_left`, `_append_self`)
+  and `List.ofFn` equations (`_ofFn`), while `prefQueryIdxs` carries `_append_self` and `_ofFn`,
+  keeping transcript rewriting uniform across both this module and the round-by-round soundness
+  layer.
 * At successor rounds `i + 1`, `friSmoothPreWeight` is definitionally equal to `friSmoothNextWeight`
   applied to `prefOracle pref i`, allowing induction steps to reuse the one-step push-forward
   bounds without extra transport lemmas.
-* This module depends only on `CslibFrontier.Crypto.Protocols.FRI.Protocol` and avoids probability,
-  BCS, and proximity-gap imports so the weight combinatorics remain self-contained.
+* This module imports only `CslibFrontier.Crypto.Protocols.FRI.Protocol` (plus `CslibFrontier.Init`)
+  and adds no direct `CslibFrontier.Crypto.Protocols.BCS.Interactive`,
+  `CslibFrontier.Probability.PMF.UniformBound`, `CslibFrontier.Foundations.Data.Hamming`, or
+  proximity-gap imports so the weight combinatorics remain self-contained.
 
 ## References
 
