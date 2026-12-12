@@ -88,7 +88,6 @@ import CslibFrontierResults.Entries.BenSassonSudanReedSolomon
 import CslibFrontierResults.Entries.SingleMultiTapeSimulation
 import CslibFrontierResults.Entries.BinaryXorComplexity
 import CslibFrontierResults.Entries.FDivergence
-import CslibFrontierResults.Entries.HuntSzymanski
 import CslibFrontierResults.Entries.STConnectivity
 import CslibFrontierResults.Entries.SubquadraticEditDistance
 import CslibFrontierResults.Entries.ParityLearningLowerBound
