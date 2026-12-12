@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.Nat.Power
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -113,16 +114,6 @@ private theorem moments (k : ℕ) :
 
 -- Separate by the difference in zero counts before choosing a weight ratio.
 private def far (k a b : ℕ) : ℕ := if a ≤ b ∧ k ≤ 9 * (b - a) ^ 2 then 1 else 0
-
-private theorem sq_le_pow (n : ℕ) : n ^ 2 ≤ 2 * 2 ^ n := by
-  induction n with
-  | zero => decide
-  | succ n ih =>
-    by_cases h : n < 3
-    · have : n = 0 ∨ n = 1 ∨ n = 2 := by omega
-      rcases this with rfl | rfl | rfl <;> decide
-    rw [pow_succ 2]
-    nlinarith
 
 private theorem near_bound {a b : ℕ} (hab : a ≤ b) (h : far k a b = 0) :
     9 * ((a : ℤ) - b) ^ 2 ≤ k := by
@@ -467,8 +458,10 @@ theorem card_le_of_history_bounds (s : Finset ℕ) (hs : ∀ i ∈ s, 0 < g i) :
   have hb' : 2 ^ b ≤ 4 * 3 ^ k :=
     (pow_succ 2 _).le.trans <|
       (Nat.mul_le_mul_right 2 (Nat.log2_self_le (by positivity))).trans_eq (by ring)
-  have ratio (n : ℕ) (hn : k ≤ 9 * n ^ 2) : k ≤ 18 * 2 ^ n :=
-    hn.trans ((Nat.mul_le_mul_left 9 (sq_le_pow n)).trans_eq (by ring))
+  have ratio (n : ℕ) (hn : k ≤ 9 * n ^ 2) : k ≤ 18 * 2 ^ n := by
+    by_cases h4 : 4 ≤ n
+    · exact hn.trans ((Nat.mul_le_mul_left 9 (Nat.sq_le_two_pow h4)).trans (by omega))
+    · rcases show n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 by omega with rfl | rfl | rfl | rfl <;> omega
   have bound := card_le_of_gain_bound w g p r hr hsum hsep ratio b s₁
     (fun i hi => ⟨hs i (mem_of_mem_erase (mem_filter.mp hi).1),
       (mem_filter.mp hi).2.trans_lt Nat.lt_log2_self⟩)
