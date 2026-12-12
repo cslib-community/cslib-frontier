@@ -211,14 +211,14 @@ example :
       linDuopoly.profit s43 (1 : Fin 2) < linDuopoly.profit s43 (0 : Fin 2) := by
   intro q3 q2 q4 s23 s43
   refine ⟨?_, ?_⟩
-  · refine linDuopoly.profit_lt_walrasian_of_two_output linDuopoly_isWalrasian
+  · refine linDuopoly.profit_lt_walrasian_of_two_output linDuopoly_isWalrasian (q := 2)
       (by norm_num) ?_ (i₀ := (0 : Fin 2)) (j₀ := (1 : Fin 2)) rfl rfl
     intro i
     change Fin 2 at i
     fin_cases i
     · exact Or.inl rfl
     · exact Or.inr rfl
-  · refine linDuopoly.profit_lt_walrasian_of_two_output linDuopoly_isWalrasian
+  · refine linDuopoly.profit_lt_walrasian_of_two_output linDuopoly_isWalrasian (q := 4)
       (by norm_num) ?_ (i₀ := (0 : Fin 2)) (j₀ := (1 : Fin 2)) rfl rfl
     intro i
     change Fin 2 at i
@@ -352,7 +352,7 @@ example :
           IsStochasticallyStable π s ↔ s = linTriopoly.monomorphic q4 := by
   intro q4 q3 s433
   refine ⟨linTriopoly_isWalrasian, linTriopoly_isCournotNash, by norm_num, ?_, ?_⟩
-  · refine linTriopoly.profit_lt_walrasian_of_two_output linTriopoly_isWalrasian
+  · refine linTriopoly.profit_lt_walrasian_of_two_output linTriopoly_isWalrasian (q := 3)
       (by norm_num) ?_ (i₀ := (0 : Fin 3)) (j₀ := (1 : Fin 3)) rfl rfl
     intro i
     change Fin 3 at i
