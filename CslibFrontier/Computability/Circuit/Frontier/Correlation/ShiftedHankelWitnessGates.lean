@@ -21,7 +21,10 @@ import Mathlib.Tactic.Positivity
 # Explicit shifted Hankel forms against existential circuits
 
 For fixed positive degree `d`, choose the column count so that the visible seed overhead,
-even after multiplication by `d`, is a small fraction of the data length. One layout then
+even after multiplication by `d`, is a small fraction of the data length. The preliminary
+choice `24 + 2 ⌈log₂ d⌉` is an upper bound on the required shift bits. Using that bound
+to size the seed lets us round the sufficient column count up to a power of two just once,
+reducing it from quadratic to order `d (1 + log d)`. One layout then
 works for the entire distribution of visible inputs. The proof pays for the mean binomial
 tail of the number of accepting witnesses. A circuit missing many data coordinates is
 handled by a cut of unread coordinates, without charging for its witnesses.
@@ -373,10 +376,21 @@ private theorem eventually_witness_rows {d b : ℕ} (hd : 1 ≤ d) (K : ℕ)
     (hlarge.trans (Nat.cast_le.mpr (show m * 2 ^ b / 2 ≤ Dᶜ.ncard by omega))) ht
     (witness_gap (witness_rank_budget hm' hB hlow hw))
 
-/-- The visible target for degree `d`. Its column count is a power of two between
-`2^24 d²` and `2^26 d²` when `d ≥ 1`. Fill every complete row, then pad the suffix. -/
+/-- Number of shift bits per row for the explicit target at witness degree `d`.
+The column count rounds `600000 d (27 + 2 ⌈log₂ d⌉)` up to a power of two for positive `d`. -/
+@[expose] def witnessShiftBits (d : ℕ) : ℕ :=
+  Nat.clog 2 (600000 * d * (24 + 2 * Nat.clog 2 d + 3))
+
+private theorem witnessShiftBits_budget (d : ℕ) :
+    600000 * d * (witnessShiftBits d + 3) ≤ 2 ^ witnessShiftBits d := by
+  have h : witnessShiftBits d ≤ 24 + 2 * Nat.clog 2 d :=
+    Nat.clog_le_of_le_pow (shift_bits_suffice (Nat.le_pow_clog (by decide : 1 < 2) d))
+  exact (Nat.mul_le_mul_left (600000 * d) (Nat.add_le_add_right h 3)).trans
+    (Nat.le_pow_clog (by decide : 1 < 2) _)
+
+/-- The visible target for degree `d`. Fill every complete row, then pad the suffix. -/
 @[expose] def shiftedHankelWitnessFamily (d N : ℕ) : Set (BitString N) :=
-  let b := 24 + 2 * Nat.clog 2 d
+  let b := witnessShiftBits d
   let m := N / (2 ^ b + b + 2)
   let u := N - (m * 2 ^ b + (m * b + (m + m - 1)))
   let h : m * 2 ^ b + (m * b + (m + m - 1 + u)) = N := by
@@ -402,10 +416,9 @@ theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le {d : ℕ} (hd :
           δ * 2 ^ N →
       |correlation (shiftedHankelWitnessFamily d N)
         {x | ∃ y : Fin w → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
-        2 * δ + (2 : ℝ) ^ (-(((1 / 3000000 : ℝ) / d) ^ 2 / 2 ^ (24 + 2 * Nat.clog 2 d)) * N) := by
-  let b := 24 + 2 * Nat.clog 2 d
-  have hb : 600000 * d * (b + 3) ≤ 2 ^ b :=
-    shift_bits_suffice (Nat.le_pow_clog (by decide : 1 < 2) d)
+        2 * δ + (2 : ℝ) ^ (-(((1 / 3000000 : ℝ) / d) ^ 2 / 2 ^ witnessShiftBits d) * N) := by
+  let b := witnessShiftBits d
+  have hb : 600000 * d * (b + 3) ≤ 2 ^ b := witnessShiftBits_budget d
   obtain ⟨M, hM⟩ := eventually_atTop.1 (eventually_witness_rows.{v} hd K hb)
   filter_upwards [eventually_ge_atTop ((2 ^ b + b + 2) * (M + (2 ^ b + b + 2)))] with N hN
   obtain ⟨hm, hu⟩ := exists_rows_of_le hN
