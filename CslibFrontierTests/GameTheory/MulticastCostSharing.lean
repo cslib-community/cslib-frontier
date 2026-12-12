@@ -483,4 +483,56 @@ example :
   · rw [disjointnessShBit_eq_not_disjointness, hdisj0]; rfl
   · rw [disjointnessShBit_eq_not_disjointness, hdisj1]; rfl
 
+/-! ## 4. Exposed lower-bound constructions (`#14150`) -/
+
+private noncomputable def idSyncProto (d : ℕ) :
+    SyncTreeProtocol (vBranchTree d) ℕ ℕ ℕ ℕ where
+  init _ x := x
+  send _ _ s := s
+  update _ s _ := s + 1
+  output _ s := s
+
+example :
+    disjointnessBidProfile 2 ![true, false] ![false, true] (Sum.inl ⟨0, by decide⟩) = 1 / 3 ∧
+    disjointnessBidProfile 2 ![true, false] ![false, true]
+      (Sum.inr (⟨1, by decide⟩, false)) = 1 / 6 ∧
+    twoLinkMC.edgeCost ⟨1, by decide⟩ = 1 ∧
+    twoLinkMC.loc false = ⟨1, by decide⟩ ∧
+    twoLinkMC.loc true = ⟨2, by decide⟩ ∧
+    twoLinkMC.tree.root = ⟨0, by decide⟩ ∧
+    twoLinkMC.tree.parent ⟨2, by decide⟩ = ⟨1, by decide⟩ ∧
+    twoLinkMC.toCostSharingGame.cost {false} = 1 ∧
+    twoLinkMC.toCostSharingGame.cost ∅ = 0 ∧
+    (idSyncProto 1).runOutput (fun _ => 2) 0 .root = 2 ∧
+    (idSyncProto 1).runState (fun _ => 2) 1 .trunk = 3 ∧
+    vBranchParent (VBranchNode.branch (d := 1) true ⟨0, by decide⟩) = VBranchNode.trunk ∧
+    (vBranchTree 2).parent (VBranchNode.branch false ⟨1, by decide⟩) =
+      VBranchNode.branch false ⟨0, by decide⟩ ∧
+    ¬ (vBranchTree 2).ReachableWithin 3 (.branch false ⟨1, by decide⟩)
+        (.branch true ⟨1, by decide⟩) ∧
+    (vBranchMulticast 2 (by decide : 1 ≤ 2)).toCostSharingGame.cost {true} = 1 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · dsimp only [disjointnessBidProfile]
+    norm_num
+  · dsimp only [disjointnessBidProfile]
+    norm_num
+  · rw [twoLinkMC_edgeCost]
+    norm_num
+  · exact twoLinkMC_loc_false
+  · exact twoLinkMC_loc_true
+  · exact twoLinkMC_tree_root
+  · rw [twoLinkMC_tree_parent]
+    rfl
+  · simp only [twoLinkMC_cost, Finset.singleton_nonempty, ↓reduceIte]
+  · simp only [twoLinkMC_cost, Finset.not_nonempty_empty, ↓reduceIte]
+  · rw [SyncTreeProtocol.runOutput_zero]
+    rfl
+  · rw [SyncTreeProtocol.runState_succ]
+    dsimp only [idSyncProto]
+    rw [SyncTreeProtocol.runState_zero]
+  · rfl
+  · rfl
+  · exact vBranchTree_not_reachableWithin_leaves (d := 2) (r := 3) (by decide) (by decide)
+  · simp only [vBranchMulticast_cost, Finset.singleton_nonempty, ↓reduceIte]
+
 end CslibFrontierTests.GameTheory.MulticastCostSharing
