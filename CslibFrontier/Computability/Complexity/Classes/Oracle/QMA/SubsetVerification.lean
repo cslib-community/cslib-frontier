@@ -418,10 +418,10 @@ private def copyInstructions (n r : ℕ) : UnitaryOracleCircuit :=
   let coin := copyAncBase n r
   let out := copyAncBase n r + 1
   ([ GateCode.mk true coin [] ] ++ copyHalfZeroTestCodes wBase coin out).map
-      (fun g => UnitaryOracleGateCode.gate (false, g)) ++
+      (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩) ++
     [ UnitaryOracleGateCode.query ⟨false, none, copyWitnessWires n r⟩ ] ++
     (hadamardCodes (wBase + n / 2) (n - n / 2) ++ copyZeroTestToOutCodes n r).map
-      (fun g => UnitaryOracleGateCode.gate (false, g))
+      (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩)
 
 /-- Classical suffix computing `x.all id ∧ out(0) ∧ out(1) ∧ out(2) ∧ out(3)` into
 `10 * n + 17` and swapping into output qubit `0`. -/
@@ -435,10 +435,10 @@ private def preimageFinalAndCodes (n : ℕ) : List GateCode :=
 
 /-- Full 4-copy forward-only instruction list for input length `n`. -/
 private def preimageVerifierInstructions (n : ℕ) : UnitaryOracleCircuit :=
-  (GateCode.checkAllTrueCodes (5 * n) n).map (fun g => UnitaryOracleGateCode.gate (false, g)) ++
+  (GateCode.checkAllTrueCodes (5 * n) n).map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩) ++
     copyInstructions n 0 ++ copyInstructions n 1 ++
     copyInstructions n 2 ++ copyInstructions n 3 ++
-    (preimageFinalAndCodes n).map (fun g => UnitaryOracleGateCode.gate (false, g))
+    (preimageFinalAndCodes n).map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩)
 
 private def preimageVerifierDesc (ℓ : ℕ) : UnitaryOracleCircuitDescription :=
   if ℓ = 0 then
@@ -446,7 +446,7 @@ private def preimageVerifierDesc (ℓ : ℕ) : UnitaryOracleCircuitDescription :
   else if ℓ < 6 then
     { width := ℓ + 1, witnessLength := 0,
       instructions := (GateCode.swapWireCodes 0 ℓ).map fun g =>
-        UnitaryOracleGateCode.gate (false, g) }
+        UnitaryOracleGateCode.gate ⟨false, g⟩ }
   else
     { width := 10 * ℓ + 18, witnessLength := 4 * ℓ,
       instructions := preimageVerifierInstructions ℓ }
@@ -560,11 +560,6 @@ private theorem computableInPolyTime_copyInstructions (r : ℕ) :
     ComputableInPolyTime (fun n : ℕ => copyInstructions n r)
       encUnary (encList encUnitaryOracleGateCode) := by
   open scoped UnitaryOracleQueryCode in
-  have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-      encGateCode encPhaseGateCode := by
-    unfold encPhaseGateCode; fun_prop
-  have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
-      encGateCode encUnitaryOracleGateCode := by fun_prop
   have hdiv2 : ComputableInPolyTime (fun n : ℕ => n / 2) encUnary encUnary :=
     computableInPolyTime_div_two
   have hsub2 : ComputableInPolyTime (fun n : ℕ => n - n / 2) encUnary encUnary :=
@@ -581,7 +576,7 @@ private theorem computableInPolyTime_copyInstructions (r : ℕ) :
   have hpart1 : ComputableInPolyTime
       (fun n : ℕ => (⟨true, copyAncBase n r, []⟩ ::
         copyHalfZeroTestCodes (n + r * n) (copyAncBase n r) (copyAncBase n r + 1)).map
-          (fun g => UnitaryOracleGateCode.gate (false, g)))
+          (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩))
       encUnary (encList encUnitaryOracleGateCode) := by fun_prop
   have hpart2 : ComputableInPolyTime
       (fun n : ℕ => [UnitaryOracleGateCode.query ⟨false, none, copyWitnessWires n r⟩])
@@ -600,7 +595,7 @@ private theorem computableInPolyTime_copyInstructions (r : ℕ) :
     fun_prop
   have hpart3 : ComputableInPolyTime
       (fun n : ℕ => (hadamardCodes (n + r * n + n / 2) (n - n / 2) ++
-        copyZeroTestToOutCodes n r).map (fun g => UnitaryOracleGateCode.gate (false, g)))
+        copyZeroTestToOutCodes n r).map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩))
       encUnary (encList encUnitaryOracleGateCode) := by fun_prop
   unfold copyInstructions
   dsimp only
@@ -609,12 +604,6 @@ private theorem computableInPolyTime_copyInstructions (r : ℕ) :
 open scoped UnitaryOracleCircuitDescription in
 private theorem computableInPolyTime_preimageVerifierDesc :
     ComputableInPolyTime preimageVerifierDesc encUnary encUnitaryOracleCircuitDescription := by
-  have hphase : ComputableInPolyTime (fun g : GateCode => (false, g))
-      encGateCode encPhaseGateCode := by
-    unfold encPhaseGateCode
-    fun_prop
-  have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
-      encGateCode encUnitaryOracleGateCode := by fun_prop
   have hcheck : ComputableInPolyTime (fun n => GateCode.checkAllTrueCodes (5 * n) n)
       encUnary (encList encGateCode) := by
     unfold GateCode.checkAllTrueCodes
@@ -643,7 +632,7 @@ theorem subsetPreimageVerifier_isForwardOnly : subsetPreimageVerifier.IsForwardO
   intro ℓ q hq
   change UnitaryOracleGateCode.query q ∈ (preimageVerifierDesc ℓ).instructions at hq
   have hnot_gate : ∀ l : List GateCode,
-      UnitaryOracleGateCode.query q ∉ l.map (fun g => UnitaryOracleGateCode.gate (false, g)) :=
+      UnitaryOracleGateCode.query q ∉ l.map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩) :=
     fun l h => by obtain ⟨_, _, heq⟩ := List.mem_map.mp h; cases heq
   unfold preimageVerifierDesc at hq
   split_ifs at hq
@@ -676,7 +665,7 @@ theorem subsetPreimageVerifier_queryCount (ℓ : ℕ) :
     (subsetPreimageVerifier.description ℓ).instructions.queryCount = if ℓ < 6 then 0 else 4 := by
   change (preimageVerifierDesc ℓ).instructions.queryCount = _
   have h0a : ∀ l : List GateCode,
-      (l.map fun g => UnitaryOracleGateCode.gate (false, g)).countP
+      (l.map fun g => UnitaryOracleGateCode.gate ⟨false, g⟩).countP
         UnitaryOracleGateCode.isQuery = 0 := fun l => by
     rw [List.countP_eq_zero]
     intro g hg
@@ -1074,7 +1063,7 @@ private theorem copyInstructions_wires_in_block {n r : ℕ} (hn : 6 ≤ n) (_hr 
   set W := 10 * n + 18
   have hgate_mem (l : List GateCode) (pg : PlacedGate W)
       (hpg : pg ∈ UnitaryOracleCircuit.toCircuit W U
-        (l.map fun g => UnitaryOracleGateCode.gate (false, g))) :
+        (l.map fun g => UnitaryOracleGateCode.gate ⟨false, g⟩)) :
       ∃ gc ∈ l, gc.toPlacedGate? W = some pg := by
     rw [UnitaryOracleCircuit.toCircuit_map_gateCode, Circuit.ofCodes, List.mem_filterMap] at hpg
     exact hpg
@@ -3070,7 +3059,7 @@ private theorem subsetPreimageVerifier_acceptProb_small (U : UnitaryOracle) (x :
   let smallDesc : UnitaryOracleCircuitDescription :=
     { width := x.length + 1, witnessLength := 0,
       instructions := (GateCode.swapWireCodes 0 x.length).map fun g =>
-        UnitaryOracleGateCode.gate (false, g) }
+        UnitaryOracleGateCode.gate ⟨false, g⟩ }
   have hdesc : subsetPreimageVerifier.description x.length = smallDesc := by
     change preimageVerifierDesc x.length = _
     unfold preimageVerifierDesc
