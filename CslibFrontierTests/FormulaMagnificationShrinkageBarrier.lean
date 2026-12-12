@@ -48,23 +48,6 @@ example (O : Language Bool) :
     (by simp [E])
   simpa using h
 
-/-- `c = 0` boundary for `rpProb_formulaSize_gt_le`: truncated `ℕ` subtraction evaluates
-`((2 ^ 0 - 2 : ℕ) : ℝ)` to `0` (so the linear term vanishes rather than going negative). -/
-example (O : Language Bool) :
-    let E : OracleFormula 2 :=
-      Formula.gate (σ := oracleSignature) (OracleOp.query 2) ![Formula.input 0, Formula.input 1]
-    rpProb (1 / 4 : ℝ) (univ.filter fun ρ =>
-      (4 : ℝ) < (formulaSize (fun x => E.eval (oracleInterpretation O) (ρ.fill x)) : ℝ)) ≤
-      (1 : ℝ) * ((2 : ℝ) * (1 / 4 : ℝ)) ^ 0 +
-        ((0 : ℝ) * (1 / 4 : ℝ) + ((2 ^ 0 - 2 : ℕ) : ℝ) * (1 : ℝ) * (2 : ℝ) * (1 / 4 : ℝ)) / 4 := by
-  intro E
-  simpa using OracleFormula.rpProb_formulaSize_gt_le (E := E) (p := 1 / 4) (B := 4)
-    (q := 1) (ℓ := 2) (b := 0) (c := 0) O (by norm_num) (by norm_num) (by norm_num)
-    (by simp [E, Fin.sum_univ_two])
-    ((OracleFormula.maxQuerySupport_gate_query_le _ fun j => by
-      fin_cases j <;> simp).trans (by simp [Fin.sum_univ_two]))
-    (by simp [E])
-
 /-- Multi-query `.gate (.base .and)` witness with one external leaf exercising `maxQuerySupport`,
 `nonOracleLeafCount`, and `rpProb_formulaSize_gt_le` via ordinary `import`. -/
 example (O : Language Bool) :

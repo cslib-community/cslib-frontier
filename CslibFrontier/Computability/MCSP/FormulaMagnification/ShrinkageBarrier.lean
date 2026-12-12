@@ -405,7 +405,8 @@ private theorem sum_rpWeight_mul_length_filter_le {α : Type*} (p : ℝ) {B : �
         ring)
 
 /-- Truncated expected oracle-free De Morgan formula size on the `c`-good event
-`univ \ E.badRestrictions c`: at most `b * p + (2 ^ c - 2) * q * ℓ * p`. -/
+`univ \ E.badRestrictions c`: at most `b * p + ((2 ^ c - 2 : ℕ) : ℝ) * q * ℓ * p`
+(where `2 ^ c - 2` uses truncated `ℕ` subtraction, equal to `0` when `c ≤ 1`). -/
 private theorem expected_good_formulaSize_le (O : Language Bool) {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     {E : OracleFormula n} {q ℓ b c : ℕ} (hq : E.queryCount ≤ q)
     (hℓ : E.maxQuerySupport ≤ ℓ) (hb : E.nonOracleLeafCount ≤ b) :
