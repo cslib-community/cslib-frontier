@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContraction
 public import CslibFrontier.Computability.PolyTime.GaloisRingInterpolation
 public import Mathlib.Algebra.Polynomial.CoeffList
+public import CslibFrontier.Foundations.Data.BitString.WordsOfLength
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DescribedLift
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRecovery
 import CslibFrontier.Computability.PolyTime.GaloisRingSeries
@@ -70,17 +71,26 @@ space bounds of Theorem D.1, is not formalized here (#1538).
 * `Cslib.Circuits.Frontier.specEntry`, `Cslib.Circuits.Frontier.DescribedNetwork.specNet`: the
   network specialized at a point.
 * `Cslib.Circuits.Frontier.interpRecover`: reading the truncated contraction off an interpolant.
+* `Cslib.Circuits.Frontier.DescribedNetwork.localDegree`,
+  `Cslib.Circuits.Frontier.DescribedNetwork.localPointCount`: per-vertex degree bounds of cut
+  entries and the resulting interpolation point count (original).
 * `Cslib.Circuits.Frontier.DescribedNetwork.interpContract`: the reduction to `ℓ = 1` over `A_P`.
 
 ## Main results
 
 * `Cslib.Circuits.Frontier.DescribedNetwork.truncContraction_congr`: the contraction depends only
   on the entries in `B_{P,ℓ}`.
-* `Cslib.Circuits.Frontier.DescribedNetwork.natDegree_polyContraction_le`: the degree bound.
+* `Cslib.Circuits.Frontier.DescribedNetwork.natDegree_polyContraction_le_sum`,
+  `Cslib.Circuits.Frontier.DescribedNetwork.natDegree_polyContraction_le`: per-vertex (original)
+  and uniform degree bounds.
 * `Cslib.Circuits.Frontier.DescribedNetwork.val_contraction_specNet`: specialization is
   evaluation.
 * `Cslib.Circuits.Frontier.interpRecover_eq`: recovery from values at points with unit
   differences, for `f` irreducible modulo `2`.
+* `Cslib.Circuits.Frontier.DescribedNetwork.localPointCount_le_pointCount`,
+  `Cslib.Circuits.Frontier.DescribedNetwork.interpRecover_eq_truncContraction_of_localPointCount`:
+  the sum of actual local degrees plus one is at most the uniform point count and suffices for
+  recovery (original results).
 * `Cslib.Circuits.Frontier.DescribedNetwork.interpRecover_eq_truncContraction`: the truncated
   contraction from the specialized contractions, for `f` irreducible modulo `2`.
 * `Cslib.Circuits.Frontier.DescribedNetwork.interpContract_eq`: the reduction is correct.
@@ -178,16 +188,25 @@ theorem truncContraction_cutCoeffs (entry : T → List Bool → List ℕ) (P ℓ
     G.truncContraction (fun t bs => cutCoeffs ℓ (entry t bs)) P ℓ = G.truncContraction entry P ℓ :=
   truncContraction_congr G fun t bs i hi => by rw [getD_cutCoeffs _ hi]
 
+/-- Each vertex can have its own degree bound, tested only at words of its port length. -/
+theorem natDegree_polyContraction_le_sum {entry : T → List Bool → List ℕ}
+    (G : DescribedNetwork T) (d : List ℕ × T → ℕ)
+    (h : ∀ v ∈ G.vertices, ∀ bs : List Bool, bs.length = v.1.length →
+      (ofCoeffList (entry v.2 bs)).natDegree ≤ d v) :
+    (G.polyContraction entry).natDegree ≤ (G.vertices.map d).sum := by
+  refine natDegree_sum_le_of_forall_le _ _ fun x _ => (natDegree_list_prod_le _).trans ?_
+  rw [List.map_map]
+  exact List.sum_le_sum fun v hv => h v hv _ (by simp [wordBits])
+
 /-- **The degree bound**: if every entry has at most `ℓ` coefficients, the contraction over
 `ℕ[V]` has degree at most `(ℓ - 1) k` for `k` vertices. -/
 theorem natDegree_polyContraction_le {entry : T → List Bool → List ℕ} {ℓ : ℕ}
     (G : DescribedNetwork T) (h : ∀ t bs, (entry t bs).length ≤ ℓ) :
     (G.polyContraction entry).natDegree ≤ (ℓ - 1) * G.vertices.length := by
-  refine natDegree_sum_le_of_forall_le _ _ fun x _ => (natDegree_list_prod_le _).trans ?_
-  rw [List.map_map]
-  refine (List.sum_le_length_nsmul _ (ℓ - 1) fun d hd => ?_).trans (by simp [mul_comm])
-  obtain ⟨v, -, rfl⟩ := List.mem_map.mp hd
-  exact (natDegree_ofCoeffList_le _).trans (Nat.sub_le_sub_right (h _ _) 1)
+  refine (G.natDegree_polyContraction_le_sum (entry := entry) (fun _ => ℓ - 1)
+    (fun _ _ bs _ => (natDegree_ofCoeffList_le _).trans
+      (Nat.sub_le_sub_right (h _ bs) 1))).trans_eq ?_
+  rw [List.map_const', List.sum_replicate, smul_eq_mul, mul_comm]
 
 end DescribedNetwork
 
@@ -335,6 +354,52 @@ namespace DescribedNetwork
 vertices. -/
 @[expose] def pointCount (ℓ : ℕ) (G : DescribedNetwork T) : ℕ := (ℓ - 1) * G.vertices.length + 1
 
+/-- Largest degree of the cut entries of a vertex, allowing all binary words at its ports.
+Zero polynomials and constants both have natural degree zero. -/
+@[expose] noncomputable def localDegree (entry : T → List Bool → List ℕ)
+    (ℓ : ℕ) (v : List ℕ × T) : ℕ :=
+  (BitString.wordsOfLength v.1.length).sup fun bs =>
+    (ofCoeffList (cutCoeffs ℓ (entry v.2 bs))).natDegree
+
+/-- Number of points sufficient when each vertex is charged its maximum actual degree. -/
+@[expose] noncomputable def localPointCount (entry : T → List Bool → List ℕ)
+    (ℓ : ℕ) (G : DescribedNetwork T) : ℕ :=
+  (G.vertices.map (localDegree entry ℓ)).sum + 1
+
+/-- The local degree budget never needs more evaluations than the uniform order bound. -/
+theorem localPointCount_le_pointCount (entry : T → List Bool → List ℕ)
+    (ℓ : ℕ) (G : DescribedNetwork T) : G.localPointCount entry ℓ ≤ G.pointCount ℓ := by
+  unfold localPointCount pointCount
+  refine Nat.add_le_add_right ?_ 1
+  refine (List.sum_le_length_nsmul _ (ℓ - 1) fun d hd => ?_).trans (by simp [mul_comm])
+  obtain ⟨v, _, rfl⟩ := List.mem_map.mp hd
+  unfold localDegree
+  refine Finset.sup_le fun bs _ => ?_
+  exact (natDegree_ofCoeffList_le _).trans (by rw [length_cutCoeffs])
+
+/-- Interpolation from the sum of local degrees plus one points. Trimming the point list
+leaves the specialized networks and coefficient readout unchanged. -/
+theorem interpRecover_eq_truncContraction_of_localPointCount
+    {entry : T → List Bool → List ℕ} {P ℓ : ℕ} {fl : List ℕ}
+    (hirr : Irreducible ((monicOf fl).map (Int.castRingHom (ZMod 2))))
+    (G : DescribedNetwork T) {pts ys : List (List ℕ)}
+    (hunit : Pairwise fun i j : Fin pts.length =>
+      IsUnit (val P fl (pts.getD i []) - val P fl (pts.getD j [])))
+    (hlen : G.localPointCount entry ℓ ≤ pts.length)
+    (hys : ∀ i < pts.length, val P fl (ys.getD i []) =
+      (specNet P ℓ fl (pts.getD i []) G).contraction fun d bs => val P fl (specEntry entry d bs)) :
+    interpRecover P ℓ fl pts ys = G.truncContraction entry P ℓ := by
+  rw [← truncContraction_cutCoeffs]
+  refine interpRecover_eq hirr hunit ?_ fun i hi =>
+    (hys i hi).trans (val_contraction_specNet entry P ℓ fl _ G)
+  refine (G.natDegree_polyContraction_le_sum
+    (entry := fun t bs => cutCoeffs ℓ (entry t bs)) (localDegree entry ℓ) ?_).trans_lt
+    (Nat.lt_of_succ_le hlen)
+  intro v _ bs hbs
+  unfold localDegree
+  exact Finset.le_sup (f := fun w => (ofCoeffList (cutCoeffs ℓ (entry v.2 w))).natDegree)
+    (BitString.mem_wordsOfLength.mpr hbs)
+
 /-- **The truncated contraction from the specialized contractions.** Let `f` be irreducible modulo
 `2`. At points with unit differences in `A_P`, more than `(ℓ - 1) k` of them, if `ys` are the
 contractions in `A_P` of the network specialized at the points, reading off the interpolant gives
@@ -348,10 +413,8 @@ theorem interpRecover_eq_truncContraction {entry : T → List Bool → List ℕ}
     (hys : ∀ i < pts.length, val P fl (ys.getD i []) =
       (specNet P ℓ fl (pts.getD i []) G).contraction fun d bs => val P fl (specEntry entry d bs)) :
     interpRecover P ℓ fl pts ys = G.truncContraction entry P ℓ := by
-  rw [← truncContraction_cutCoeffs]
-  exact interpRecover_eq hirr hunit
-    ((natDegree_polyContraction_le G fun _ _ => (length_cutCoeffs _ _).le).trans_lt hlen)
-    fun i hi => (hys i hi).trans (val_contraction_specNet entry P ℓ fl _ G)
+  exact interpRecover_eq_truncContraction_of_localPointCount hirr G hunit
+    ((G.localPointCount_le_pointCount entry ℓ).trans (Nat.succ_le_of_lt hlen)) hys
 
 /-- **The reduction to `ℓ = 1` over `A_P`**: contract, with `core`, the network specialized at
 each of the `(ℓ - 1) k + 1` binary-digit points of `A_P` for the modulus `fl`, and read the

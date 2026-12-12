@@ -157,7 +157,8 @@ theorem dynTouchProg_touched_and_bridge :
     ((dynSessionRouter (SID := ℕ) ∅ (idealLatch.toProtocol 0 ∅)).run dynTouchProg).eval =
       ((SSP.parFin fun _ : Fin 4 => corruptRouter ∅ (idealLatch.toProtocol 0 ∅)).run
         ((SSP.allocMachine ℕ 3 _).link dynTouchProg)).eval :=
-  ⟨fun _ _ hmem => SSP.mem_support_parFinLazy_init_touched_card_le _ dynTouchProg_bounded hmem,
+  ⟨fun _ _ hmem => SSP.mem_support_parFinLazy_init_touched_card_le _
+      (dynTouchProg_bounded.of_le fun q => by cases q <;> simp) hmem,
    SSP.isQueryBounded_link_allocMachine 3 _ dynTouchProg_bounded,
    SSP.eval_run_parFinLazy_eq_parFin_alloc _ 3 dynTouchProg_bounded⟩
 
@@ -173,7 +174,8 @@ theorem dynTouchProg_transcript_card_le {State : Type}
       ((OracleComp.interpret (OracleComp.withTranscript oracle)
         dynTouchProg).run (s, [])).support) :
     (SSP.touchedSessions t).card ≤ 3 :=
-  SSP.touchedSessions_transcript_card_le dynTouchProg_bounded oracle hmem
+  SSP.touchedSessions_transcript_card_le
+    (dynTouchProg_bounded.of_le fun q => by cases q <;> simp) oracle hmem
 
 /-- Positive and negative membership witness for `SSP.touchedSessions` via
 `SSP.mem_touchedSessions`: on a concrete supported transcript of `dynTouchProg`, sessions `42` and
@@ -212,7 +214,8 @@ theorem dynTouchProg_touchedSessions_mem_witness :
     erw [pure_bind, pure_bind, pure_bind, PMF.support_pure]
     rfl
   refine ⟨(none, none), t, hmem, ?_, ?_, ?_,
-    SSP.touchedSessions_transcript_card_le dynTouchProg_bounded oracle hmem⟩
+    SSP.touchedSessions_transcript_card_le
+      (dynTouchProg_bounded.of_le fun q => by cases q <;> simp) oracle hmem⟩
   · rw [SSP.mem_touchedSessions]
     exact ⟨Sum.inl ((0 : Fin 2), false), none, by simp [t]⟩
   · rw [SSP.mem_touchedSessions]
@@ -220,6 +223,55 @@ theorem dynTouchProg_touchedSessions_mem_witness :
   · rw [SSP.mem_touchedSessions]
     rintro ⟨q, r, hq⟩
     simp [t] at hq
+
+-- `SSP.touchedSessions` reduces transparently across `module` boundaries (plain `import`):
+example : SSP.touchedSessions (SID := ℕ) (E := fun _ : Unit => Unit) [] = ∅ := rfl
+
+example :
+    SSP.touchedSessions (SID := ℕ) (E := fun _ : Unit => Unit)
+      [⟨Sum.inl 2, ⟨0, by decide⟩⟩, ⟨Sum.inr (42, ()), ()⟩] = {42} := by
+  decide
+
+/-- Coin-only `0`-external-query witness: `ProbOracleComp.sample (ProbComp.unifFin 2)` fails
+`OracleComp.IsQueryBounded _ 0` (it flips a coin), yet satisfies both
+`SSP.touchedSessions_transcript_card_le` and `SSP.mem_support_parFinLazy_init_touched_card_le`
+at `b = 0`. -/
+theorem coinOnlyProg_zero_touched_witness :
+    let prog : ProbOracleComp (SSP.dynSessionSpec ℕ (fun _ : Unit => Unit)) (Fin 3) :=
+      ProbOracleComp.sample (ProbComp.unifFin 2)
+    let oracle :
+        (q : ℕ ⊕ (ℕ × Unit)) →
+          StateT Unit PMF (probOracleSpec (SSP.dynSessionSpec ℕ (fun _ : Unit => Unit)) q)
+      | .inl k, () => (ProbComp.unifFin k).eval.map (·, ())
+      | .inr _, () => PMF.pure ((), ())
+    (¬ OracleComp.IsQueryBounded prog 0) ∧
+    (∀ res t,
+      (res, (), t) ∈
+        ((OracleComp.interpret (OracleComp.withTranscript oracle) prog).run ((), [])).support →
+      (SSP.touchedSessions t).card ≤ 0) ∧
+    (∀ (M : ℕ → Machine OracleSpec.empty (fun _ : Unit => Unit)) res s',
+      (res, s') ∈ (Machine.closeEval ((SSP.parFinLazy M).runFrom prog (fun _ => none))).support →
+      ∃ S : Finset ℕ, S.card ≤ 0 ∧ ∀ sid, (s' sid).isSome → sid ∈ S) := by
+  intro prog oracle
+  have hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) prog 0 := by
+    change OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
+      (ProbOracleComp.sample (ProbComp.unifFin 2)) 0
+    rw [ProbOracleComp.sample_unifFin]
+    exact IsCostBounded.query (Sum.inl 2)
+  refine ⟨?_, fun _ _ hmem => SSP.touchedSessions_transcript_card_le hcost oracle hmem,
+    fun M _ _ hmem => SSP.mem_support_parFinLazy_init_touched_card_le M hcost hmem⟩
+  intro hqb
+  have hmem :
+      ((⟨0, by decide⟩ : Fin 3), (), [⟨Sum.inl 2, (⟨0, by decide⟩ : Fin 3)⟩]) ∈
+        ((OracleComp.interpret (OracleComp.withTranscript oracle) prog).run ((), [])).support := by
+    change ((⟨0, by decide⟩ : Fin 3), (), [⟨Sum.inl 2, (⟨0, by decide⟩ : Fin 3)⟩]) ∈
+      ((OracleComp.interpret (OracleComp.withTranscript oracle)
+        (OracleComp.query (Sum.inl 2))).run ((), [])).support
+    simp only [OracleComp.interpret_query, StateT.run, OracleComp.withTranscript, oracle,
+      PMF.map_comp, Function.comp_def, PMF.mem_support_map_iff]
+    exact ⟨⟨0, by decide⟩, by simp [ProbComp.eval_unifFin], rfl⟩
+  have hlen := hqb.length_transcript_le oracle hmem
+  simp at hlen
 
 /-! ### Single-session realization and dynamic-SID UC composition witness -/
 

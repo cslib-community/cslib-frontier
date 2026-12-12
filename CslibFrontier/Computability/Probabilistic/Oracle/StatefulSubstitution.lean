@@ -50,9 +50,9 @@ leaves the list unchanged or prepends one entry of encoded length at most `entry
 for a `PolyBounded` function `entryBound`. Requires no state invariant, computed `resources`
 polynomial, or reply-length bound. -/
 theorem IsOraclePPTOn.run_interpret_preprocess_open_of_cons_le
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → List Entry →
-      WordOracleComp External (List Bool × List Entry)}
+      FunctionOracleComp External (List Bool × List Entry)}
     {prepare : Caller → α} {initial : Caller → List Entry}
     {entryBound : Caller → List Bool → ℕ}
     (hprogram : IsOraclePPTOn source output program)
@@ -85,7 +85,7 @@ call either leaves the list unchanged or prepends one entry of encoded length at
 `entryBound a req.2` for a `PolyBounded` function `entryBound`. Applies directly to
 `ProbOracleComp.runState` runs as well. -/
 theorem IsOraclePPTOn.run_interpret_preprocess_of_cons_le
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → List Entry → ProbComp (List Bool × List Entry)}
     {prepare : Caller → α} {initial : Caller → List Entry}
     {entryBound : Caller → List Bool → ℕ}

@@ -1954,8 +1954,8 @@ private theorem reaches_symRippleBlock {P : CatalyticCounterProgram} {w : List B
     simp only [eval_reg, h29, h11, Nat.lt_irrefl, ↓reduceIte] at hs0
     refine ⟨regs, cat, hs0, hB, hlen, fun _ _ => rfl, rfl, ?_, fun _ _ => rfl⟩
     cases sgn
-    · simp only [Bool.false_eq_true, ↓reduceIte]; rw [rippleSubBit.eq_1]; simp
-    · simp only [↓reduceIte]; rw [rippleAddBit.eq_1]; simp
+    · simp only [Bool.false_eq_true, ↓reduceIte]; rw [rippleSubBit_eq]; simp
+    · simp only [↓reduceIte]; rw [rippleAddBit_eq]; simp
   | succ rem ih =>
     intro p regs cat hp hB hlen h1 h11 h12 h20 h29 hCtx hclen
     have hpk : p < k := by omega
@@ -2015,10 +2015,10 @@ private theorem reaches_symRippleBlock {P : CatalyticCounterProgram} {w : List B
       have hob : cellBits s k cat ℓ g slot ⟨p, hpk⟩ = sgn := hcont
       cases sgn
       · simp only [Bool.false_eq_true, ↓reduceIte] at hcell' hob hcont ⊢
-        rw [hcell', hcat1_cell, hcont]; conv_rhs => rw [rippleSubBit.eq_1]
+        rw [hcell', hcat1_cell, hcont]; conv_rhs => rw [rippleSubBit_eq]
         simp only [hpk, ↓reduceDIte, hob, Bool.false_eq_true, ↓reduceIte]
       · simp only [↓reduceIte] at hcell' hob hcont ⊢
-        rw [hcell', hcat1_cell, hcont]; conv_rhs => rw [rippleAddBit.eq_1]
+        rw [hcell', hcat1_cell, hcont]; conv_rhs => rw [rippleAddBit_eq]
         simp only [hpk, ↓reduceDIte, hob, ↓reduceIte]
     · simp only [hcont, ↓reduceIte] at hstep
       refine ⟨regs, cat1, hstep, hB, hlen, fun _ _ => rfl, hcat1_len, ?_, hcat1_other⟩
@@ -2026,10 +2026,10 @@ private theorem reaches_symRippleBlock {P : CatalyticCounterProgram} {w : List B
         cases h : oldBit <;> cases sgn <;> simp_all [oldBit, cellBits]
       cases sgn
       · simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [hcat1_cell]; conv_rhs => rw [rippleSubBit.eq_1]
+        rw [hcat1_cell]; conv_rhs => rw [rippleSubBit_eq]
         simp [hpk, hob, show oldBit = true from hob]
       · simp only [↓reduceIte]
-        rw [hcat1_cell]; conv_rhs => rw [rippleAddBit.eq_1]
+        rw [hcat1_cell]; conv_rhs => rw [rippleAddBit_eq]
         simp [hpk, hob, show oldBit = false from hob]
 
 /-- Specification of `readCellBlock base ret ℓE gE slotE`: reads `(ofBits (cellBits ...)).val`

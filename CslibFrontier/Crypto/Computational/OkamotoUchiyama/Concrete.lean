@@ -587,7 +587,7 @@ run `A n pk` with oracle access to `cca2Phase1Oracle encBits decryptOpt n sk`, a
 outputs a nontrivial factorization `1 < a`, `1 < b`, `a * b = ofBits (undelimit pk)`. Distinct
 from the ciphertext-inversion-to-factoring equivalence of Okamoto–Uchiyama §3 / Theorem 6. -/
 @[expose] noncomputable def ccaFactorGame (gen : ℕ → ProbComp Desc)
-    (A : ℕ → List Bool → WordOracleComp Unit (ℕ × ℕ)) (n : ℕ) : Game :=
+    (A : ℕ → List Bool → FunctionOracleComp Unit (ℕ × ℕ)) (n : ℕ) : Game :=
   ProbComp.eval do
     let (pk, sk) ← keyGen gen n
     let ((a, b), _) ← (OracleComp.interpret
@@ -600,7 +600,7 @@ from the ciphertext-inversion-to-factoring equivalence of Okamoto–Uchiyama §3
 choose `k = (n.size + 2) / 3` and `m = 2 ^ k`, query `cca2Phase1Oracle` once on `g ^ m mod n`
 (taking at most `pk.length + 1` reply bits) to obtain `m' = m mod p`, recover
 `p = Nat.gcd (m - m') n`, and return `(p, n / p)`. -/
-@[expose] def ccaFactorAdversary : ℕ → List Bool → WordOracleComp Unit (ℕ × ℕ) :=
+@[expose] def ccaFactorAdversary : ℕ → List Bool → FunctionOracleComp Unit (ℕ × ℕ) :=
   fun _ pk => do
     let N := ofBits (undelimit pk)
     let gVal := ofBits (undelimit (dropDelimited pk))
@@ -722,7 +722,7 @@ theorem succProbability_ccaFactorGame_ccaFactorAdversary_eq_one (gen : ℕ → P
 `ccaFactorAdversary` to break factoring with non-negligible success in this Phase-1
 decryption-oracle game. -/
 theorem not_ccaFactorHard_okamotoUchiyama (gen : ℕ → ProbComp Desc) :
-    ¬ ∀ A : ℕ → List Bool → WordOracleComp Unit (ℕ × ℕ),
+    ¬ ∀ A : ℕ → List Bool → FunctionOracleComp Unit (ℕ × ℕ),
       IsOraclePPT (Operation := Unit) (encProd encNat encNat) A →
       Negligible (fun n => Game.succProbability (ccaFactorGame gen A n)) := by
   intro h

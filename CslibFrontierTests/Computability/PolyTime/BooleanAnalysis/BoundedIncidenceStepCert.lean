@@ -120,8 +120,8 @@ example : evalGroupFactorJet (sampleGrpCtx [false, false], (2, [false, true])) =
     evalGroupFactorJet (sampleGrpCtx [false, false], (2, [false, false])) = [[0, 0]] ∧
     evalMeasPayload ([1], sampleMeasCtx) = some [[1, 0]] ∧
     evalMeasPayload ([3], sampleMeasCtx) = none ∧
-    (measurementStepBody (((0, 0), [1]), (sampleMeasCtx, [[5, 7]]))).2 = [[6, 7]] ∧
-    (measurementStepBody (((0, 0), [3]), (sampleMeasCtx, [[5, 7]]))).2 = [[5, 7]] ∧
+    (measurementStepBody ⟨⟨⟨0, 0⟩, [1]⟩, (sampleMeasCtx, [[5, 7]])⟩).2 = [[6, 7]] ∧
+    (measurementStepBody ⟨⟨⟨0, 0⟩, [3]⟩, (sampleMeasCtx, [[5, 7]])⟩).2 = [[5, 7]] ∧
     encGroupEvalCtx (sampleGrpCtx [false, false]) ≠ [] ∧
     encMeasStepCtx sampleMeasCtx ≠ [] ∧
     encSubsetStepCtx sampleSubCtx ≠ [] := by decide +kernel

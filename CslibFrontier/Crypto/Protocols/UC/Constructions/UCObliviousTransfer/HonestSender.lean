@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Core
 import CslibFrontier.Crypto.Game.UntilBad
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!

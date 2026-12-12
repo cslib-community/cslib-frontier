@@ -96,6 +96,8 @@ theorem PseudorandomFunction.yaoOneSidedHybridSemiHonestSecure_pointPermute
     {samp : ℕ → ProbComp (Yao.Params (PointPermute.scheme family))}
     (hsamp : IsPPTOn encUnary (Yao.encParams encValidCircuit) samp) (I : Finset (Fin 2)) :
     (Yao.oneSidedFamily (PointPermute.scheme family)).SemiHonestSecure
+      (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      (fun _ c => Yao.oneSidedFunctionality (PointPermute.scheme family) c)
       (fun n => ProbComp.eval (samp n)) I (Yao.oneSidedEncoding _ encValidCircuit) :=
   (prvSimUniversal_pointPermute h).yaoOneSidedHybridSemiHonestSecure
     (PointPermute.scheme_isEfficient h.polyTime) rfl (PointPermute.scheme_isValid family).correct
@@ -117,6 +119,8 @@ theorem CircularCorrelationRobust.yaoOneSidedHybridSemiHonestSecure_halfGates
     {samp : ℕ → ProbComp (Yao.Params (HalfGates.scheme hash))}
     (hsamp : IsPPTOn encUnary (Yao.encParams encXorAndCircuit) samp) (I : Finset (Fin 2)) :
     (Yao.oneSidedFamily (HalfGates.scheme hash)).SemiHonestSecure
+      (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      (fun _ c => Yao.oneSidedFunctionality (HalfGates.scheme hash) c)
       (fun n => ProbComp.eval (samp n)) I (Yao.oneSidedEncoding _ encXorAndCircuit) :=
   (prvSimUniversal_halfGates h).yaoOneSidedHybridSemiHonestSecure
     (HalfGates.scheme_isEfficient h.polyTime) rfl (HalfGates.scheme_correct hash) .id' hsamp I
@@ -134,8 +138,10 @@ theorem PseudorandomFunction.yaoHybridSemiHonestSecure_pointPermute
     {family : List Bool → List Bool → List Bool} (h : PseudorandomFunction family)
     {samp : ℕ → ProbComp (Yao.Params (PointPermute.scheme family))}
     (hsamp : IsPPTOn encUnary (Yao.encParams encValidCircuit) samp) (i : Fin 2) :
-    (Yao.family (PointPermute.scheme family)).SemiHonestSecure (fun n => ProbComp.eval (samp n))
-      {i} (Yao.encoding _ encValidCircuit) :=
+    (Yao.family (PointPermute.scheme family)).SemiHonestSecure
+      (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      (fun _ c => Yao.functionality (PointPermute.scheme family) c)
+      (fun n => ProbComp.eval (samp n)) {i} (Yao.encoding _ encValidCircuit) :=
   (prvSimUniversal_pointPermute h).yaoHybridSemiHonestSecure
     (PointPermute.scheme_isEfficient h.polyTime) rfl (PointPermute.scheme_isValid family).correct
     phiTopo_polyTime hsamp i
@@ -153,8 +159,10 @@ theorem CircularCorrelationRobust.yaoHybridSemiHonestSecure_halfGates
     {hash : List Bool → List Bool → List Bool} (h : CircularCorrelationRobust hash)
     {samp : ℕ → ProbComp (Yao.Params (HalfGates.scheme hash))}
     (hsamp : IsPPTOn encUnary (Yao.encParams encXorAndCircuit) samp) (i : Fin 2) :
-    (Yao.family (HalfGates.scheme hash)).SemiHonestSecure (fun n => ProbComp.eval (samp n))
-      {i} (Yao.encoding _ encXorAndCircuit) :=
+    (Yao.family (HalfGates.scheme hash)).SemiHonestSecure
+      (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
+      (fun _ c => Yao.functionality (HalfGates.scheme hash) c)
+      (fun n => ProbComp.eval (samp n)) {i} (Yao.encoding _ encXorAndCircuit) :=
   (prvSimUniversal_halfGates h).yaoHybridSemiHonestSecure
     (HalfGates.scheme_isEfficient h.polyTime) rfl (HalfGates.scheme_correct hash) .id' hsamp i
 

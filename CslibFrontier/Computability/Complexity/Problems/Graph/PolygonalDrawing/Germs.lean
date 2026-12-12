@@ -79,7 +79,7 @@ theorem IsEmbedding.directions_injective {G : Graph} {D : PolygonalDrawing G}
 theorem segmentEnd_injective {G : Graph} (D : PolygonalDrawing G) :
     Function.Injective D.segmentEnd := by
   intro a b h
-  exact congrArg (fun k : D.SegmentIndex × Bool => (k.1.1, k.2)) h
+  exact congrArg (fun k : D.SegmentIndex × Bool => (k.1.edge, k.2)) h
 
 /-- The segment-end point of a dart is its actual named vertex. -/
 theorem segmentEnd_endpoint {G : Graph} (D : PolygonalDrawing G) (d : Dart G) :
@@ -103,7 +103,7 @@ theorem HasRegularContacts.directions_injective {G : Graph} {D : PolygonalDrawin
     (hv : a.vertex = b.vertex) (harg : D.direction a = D.direction b) : a = b := by
   apply D.segmentEnd_injective
   apply rayEndVector_injective_of_open_inter_subsingleton D.segmentStart D.segmentFinish
-    (fun i => (hsimple i.1).segment_ne i.2) hD.open_inter_subsingleton
+    (fun i => (hsimple i.edge).segment_ne i.segment) hD.open_inter_subsingleton
   · rw [D.segmentEnd_endpoint, D.segmentEnd_endpoint, hv]
   · rw [D.segmentEnd_vector, D.segmentEnd_vector]
     have harg' : (D.germ a).arg = (D.germ b).arg := Complex.arg_coe_angle_eq_iff.mp harg

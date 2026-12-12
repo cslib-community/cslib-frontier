@@ -25,7 +25,7 @@ namespace CslibFrontierTests.OraclePPTTactic
 
 open Cslib Cslib.Probability Cslib.Crypto Turing.MultiTapeTM
 
-private noncomputable def askUnlessZero (n : ℕ) : WordOracleComp Unit (List Bool) :=
+private noncomputable def askUnlessZero (n : ℕ) : FunctionOracleComp Unit (List Bool) :=
   if n = 0 then pure [] else List.take n <$> ProbOracleComp.query ((), [])
 
 example : IsOraclePPTOn encUnary encBits askUnlessZero := by
@@ -37,7 +37,8 @@ example : True := by
       ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), [])) := by ppt
   trivial
 
-private noncomputable def askAboutSample (word : List Bool) : WordOracleComp Bool (List Bool) := do
+private noncomputable def askAboutSample (word : List Bool) :
+    FunctionOracleComp Bool (List Bool) := do
   let sample ← ProbOracleComp.sample (BitString.sampleList word.length)
   List.take word.length <$> ProbOracleComp.query (true, sample ++ word)
 
@@ -79,7 +80,7 @@ example (S : Sampler) :
   ppt
 
 private structure OracleSubroutine where
-  run : ℕ → List Bool → WordOracleComp Unit Bool
+  run : ℕ → List Bool → FunctionOracleComp Unit Bool
   run_ppt : IsOraclePPT encBool run
 
 example (A : OracleSubroutine) (S : Sampler) :
@@ -99,7 +100,7 @@ example (A : OracleSubroutine) (S : Sampler) :
   ppt
 
 example {Op : Type} [DecidableEq Op]
-    (routine : ℕ → List Bool → WordOracleComp Op Bool)
+    (routine : ℕ → List Bool → FunctionOracleComp Op Bool)
     (hroutine : IsOraclePPT encBool routine) :
     IsOraclePPT encBool (fun n word => do
       let flag ← routine (n + word.length) (word ++ word)
@@ -110,8 +111,8 @@ example {Op : Type} [DecidableEq Op]
   ppt
 
 example (shared firstOnly secondOnly : ℕ ↪ List Bool)
-    (first : (List Bool × ℕ) × List Bool → WordOracleComp Unit ℕ)
-    (second : List Bool → ℕ → WordOracleComp Unit Bool)
+    (first : (List Bool × ℕ) × List Bool → FunctionOracleComp Unit ℕ)
+    (second : List Bool → ℕ → FunctionOracleComp Unit Bool)
     (hfShared : IsOraclePPTOn (encProd (encProd encBits encUnary) encBits) shared first)
     (_hfOther : IsOraclePPTOn (encProd (encProd encBits encUnary) encBits) firstOnly first)
     (hsShared : IsOraclePPTOn (encProd encBits shared) encBool (fun p => second p.1 p.2))
@@ -134,18 +135,18 @@ example (test : ℕ → List Bool → ProbComp Bool)
   ppt
 
 private abbrev wrappedOracleIterate {Op State : Type}
-    (count : ℕ) (step : State → WordOracleComp Op State) (initial : State) :
-    WordOracleComp Op State :=
+    (count : ℕ) (step : State → FunctionOracleComp Op State) (initial : State) :
+    FunctionOracleComp Op State :=
   OracleComp.iterate count step initial
 
-example (step : List Bool → WordOracleComp Unit (List Bool))
+example (step : List Bool → FunctionOracleComp Unit (List Bool))
     (hstep : IsOraclePPTOn encBits encBits step)
     (hshrink : ∀ state, ∀ next ∈ OracleComp.support (step state),
       next.length ≤ state.length)
     (growth : ℕ)
     (hgrowth : ∀ state, ∀ next ∈ OracleComp.support (step state),
       next.length ≤ state.length + growth)
-    (step2 : List Bool → List Bool → WordOracleComp Unit (List Bool))
+    (step2 : List Bool → List Bool → FunctionOracleComp Unit (List Bool))
     (hstep2 : IsOraclePPTOn (encProd encBits encBits) encBits (fun pair => step2 pair.1 pair.2))
     (growth2 : List Bool → ℕ) (hpoly2 : PolyBounded List.length growth2)
     (hgrowth2 : ∀ word state, ∀ next ∈ OracleComp.support (step2 word state),
