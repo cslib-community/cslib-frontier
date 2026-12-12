@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.BranchingProgram.NondeterministicSubst
 public import CslibFrontier.Computability.Complexity.FineGrained.PermutationIndependentSet
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.Ring
@@ -39,6 +40,9 @@ forces `σ` or `τ` to agree. So each node and edge serve at most `2 * n !` of t
   potential edge.
 
 ## Main results
+
+* `Cslib.BranchingPrograms.NBP.factorial_le_of_hasLiveBound_independentSet`: a
+  sparse-reread extension charging a record of the live signed tests at the cut.
 
 * `Cslib.BranchingPrograms.NBP.factorial_le_two_mul_size_of_forall_accepts_iff_clique`: the lower
   bound for bipartite permutation clique.
@@ -201,25 +205,6 @@ private theorem positive_cons_false (e : BipartiteEdge n) (l : List (BipartiteEd
   ext x
   simp [mem_positive]
 
-/-- A sequence testing no edge twice is passed by the set of its positive edges. -/
-private theorem pass_positive {l : List (BipartiteEdge n × Bool)} (h : (l.map Prod.fst).Nodup) :
-    ∀ p ∈ l, decide (p.1 ∈ positive l) = p.2 := by
-  rintro ⟨e, _ | _⟩ hp
-  · rw [decide_eq_false_iff_not, mem_positive]
-    intro h'
-    simpa using List.inj_on_of_nodup_map h h' hp rfl
-  · simpa [mem_positive] using hp
-
-private theorem card_positive_append {a b : List (BipartiteEdge n × Bool)}
-    (h : ((a ++ b).map Prod.fst).Nodup) :
-    (positive (a ++ b)).card = (positive a).card + (positive b).card := by
-  rw [positive_append, Finset.card_union_of_disjoint]
-  rw [Finset.disjoint_left]
-  intro e h₁ h₂
-  rw [List.map_append, List.nodup_append] at h
-  exact h.2.2 e (List.mem_map_of_mem (mem_positive.1 h₁)) e
-    (List.mem_map_of_mem (mem_positive.1 h₂)) rfl
-
 /-- A set of edges *touches* the clique of `(σ, τ)` when every vertex of the clique is an end of one
 of its edges. -/
 private def Touches (σ τ : Equiv.Perm (Fin n)) (Y : Finset (BipartiteEdge n)) : Prop :=
@@ -316,37 +301,53 @@ private theorem exists_cut (hn : 1 ≤ n) (h : DecidesClique P)
   obtain ⟨v, hv, hs, hg⟩ := exists_cut_of_mem_routes P hl
   exact ⟨⟨a, e, b, v, hv, hs, hg, hpass, hpos, ha, hb⟩⟩
 
-private theorem Cut.card_split (hP : P.IsReadOnce) (W : Cut P σ τ) :
-    (positive W.before).card + (positive ((W.edge, true) :: W.after)).card = n ^ 2 := by
-  rw [← card_positive_append (hP _ W.mem_routes), W.positive_eq, card_cliqueEdges]
-
 private theorem Cut.union_split (W : Cut P σ τ) :
     cliqueEdges σ τ = positive W.before ∪ positive ((W.edge, true) :: W.after) := by
   rw [← positive_append, W.positive_eq]
 
-/-- Two cliques cut at the same node and edge: the beginning of the first with the end of the second
-form a clique. -/
-private theorem exists_recombine (hP : P.IsReadOnce) (h : DecidesClique P)
+/-- A shared live record makes the crossed route consistent. The shorter positive prefix
+ensures that the crossed graph has no more edges than the second clique. -/
+private theorem exists_recombine (h : DecidesClique P)
     {σ₁ τ₁ σ₂ τ₂ : Equiv.Perm (Fin n)} (W₁ : Cut P σ₁ τ₁) (W₂ : Cut P σ₂ τ₂)
-    (hv : W₁.node = W₂.node) :
+    (hv : W₁.node = W₂.node)
+    (hle : (positive W₁.before).card ≤ (positive W₂.before).card)
+    (hshare : ∀ p ∈ W₁.before, p.1 ∈ (((W₂.edge, true) :: W₂.after).map Prod.fst) →
+      p ∈ W₂.before)
+    (hback : ∀ p ∈ W₂.before, p.1 ∈ (((W₂.edge, true) :: W₂.after).map Prod.fst) →
+      p ∈ W₁.before) :
     ∃ π π' : Equiv.Perm (Fin n),
       positive W₁.before ∪ positive ((W₂.edge, true) :: W₂.after) = cliqueEdges π π' := by
-  have hr₁ : W₁.before ++ (W₂.edge, true) :: W₂.after ∈ P.routes :=
-    W₁.glue _ (hv ▸ W₂.suffix_mem)
-  have hr₂ : W₂.before ++ (W₁.edge, true) :: W₁.after ∈ P.routes :=
-    W₂.glue _ (hv ▸ W₁.suffix_mem)
-  have hacc : ∀ r ∈ P.routes, HasClique (positive r) := fun r hr =>
-    (h _).1 ((accepts_iff_exists_mem_routes P _).2 ⟨r, hr, pass_positive (hP r hr)⟩)
-  have g₁ := (hacc _ hr₁).sq_le_card
-  have g₂ := (hacc _ hr₂).sq_le_card
-  rw [card_positive_append (hP _ hr₁)] at g₁
-  rw [card_positive_append (hP _ hr₂)] at g₂
-  have c₁ := W₁.card_split hP
-  have c₂ := W₂.card_split hP
-  obtain ⟨π, π', e⟩ := (hacc _ hr₁).eq_cliqueEdges (by
-    rw [card_positive_append (hP _ hr₁)]
-    omega)
-  exact ⟨π, π', by rw [← positive_append]; exact e⟩
+  let b := (W₂.edge, true) :: W₂.after
+  have agree (p) (hp : p ∈ W₁.before) (q) (hq : q ∈ b) (he : p.1 = q.1) : p.2 = q.2 := by
+    have hp' := hshare p hp (he.symm ▸ List.mem_map_of_mem hq)
+    rw [← W₂.pass p (List.mem_append_left _ hp'), ← W₂.pass q (List.mem_append_right _ hq), he]
+  have hpass : ∀ p ∈ W₁.before ++ b, decide (p.1 ∈ positive (W₁.before ++ b)) = p.2 := by
+    rintro ⟨e, _ | _⟩ hp
+    · rw [decide_eq_false_iff_not, mem_positive]
+      intro he
+      rcases List.mem_append.mp hp with hp | hp <;> rcases List.mem_append.mp he with he | he
+      · exact Bool.false_ne_true ((W₁.pass _ (List.mem_append_left _ hp)).symm.trans
+          (W₁.pass _ (List.mem_append_left _ he)))
+      · exact Bool.false_ne_true (agree _ hp _ he rfl)
+      · exact Bool.false_ne_true (agree _ he _ hp rfl).symm
+      · exact Bool.false_ne_true ((W₂.pass _ (List.mem_append_right _ hp)).symm.trans
+          (W₂.pass _ (List.mem_append_right _ he)))
+    · simpa [mem_positive] using hp
+  have hacc := (h _).mp ((accepts_iff_exists_mem_routes P _).mpr
+    ⟨_, W₁.glue b (hv ▸ W₂.suffix_mem), hpass⟩)
+  rw [positive_append] at hacc
+  apply hacc.eq_cliqueEdges
+  have hsub : positive W₂.before ∩ positive b ⊆ positive W₁.before ∩ positive b := by
+    intro e he
+    obtain ⟨hl, hr⟩ := Finset.mem_inter.mp he
+    exact Finset.mem_inter.mpr ⟨mem_positive.mpr (hback _ (mem_positive.mp hl)
+      (List.mem_map_of_mem (mem_positive.mp hr))), hr⟩
+  have hcard : (positive W₂.before ∪ positive b).card = n ^ 2 :=
+    congrArg Finset.card W₂.union_split.symm |>.trans (card_cliqueEdges σ₂ τ₂)
+  have := Finset.card_le_card hsub
+  have := Finset.card_union_add_card_inter (positive W₁.before) (positive b)
+  have := Finset.card_union_add_card_inter (positive W₂.before) (positive b)
+  omega
 
 /-- Select the left (`false`) or right (`true`) endpoint of a bipartite edge. -/
 private def endPt (b : Bool) (e : BipartiteEdge n) : Fin n × Fin n :=
@@ -362,12 +363,17 @@ private def mkSideEdge (b : Bool) (other own : Fin n × Fin n) : BipartiteEdge n
 
 /-- If two cliques are cut at the same node and edge, and the beginning of the second route misses
 the opposite end (`!b`) of the edge, then the cliques have the same permutation on side `b`. -/
-private theorem eq_side (b : Bool) (hP : P.IsReadOnce) (h : DecidesClique P)
+private theorem eq_side (b : Bool) (h : DecidesClique P)
     {σ₁ τ₁ σ₂ τ₂ : Equiv.Perm (Fin n)} (W₁ : Cut P σ₁ τ₁) (W₂ : Cut P σ₂ τ₂)
     (hv : W₁.node = W₂.node) (he : W₁.edge = W₂.edge)
+    (hle : (positive W₁.before).card ≤ (positive W₂.before).card)
+    (hshare : ∀ p ∈ W₁.before, p.1 ∈ (((W₂.edge, true) :: W₂.after).map Prod.fst) →
+      p ∈ W₂.before)
+    (hback : ∀ p ∈ W₂.before, p.1 ∈ (((W₂.edge, true) :: W₂.after).map Prod.fst) →
+      p ∈ W₁.before)
     (hu : ¬ ∃ e ∈ positive W₂.before, endPt (!b) e = endPt (!b) W₂.edge) :
     pickPerm b σ₁ τ₁ = pickPerm b σ₂ τ₂ := by
-  obtain ⟨π, π', hH⟩ := exists_recombine hP h W₁ W₂ hv
+  obtain ⟨π, π', hH⟩ := exists_recombine h W₁ W₂ hv hle hshare hback
   have hmem : ∀ {σ τ : Equiv.Perm (Fin n)} {e : BipartiteEdge n},
       e ∈ cliqueEdges σ τ → (endPt b e).2 = pickPerm b σ τ (endPt b e).1 := by
     intro σ τ e he'; cases b
@@ -413,61 +419,83 @@ private theorem Cut.untouched (W : Cut P σ τ) :
     · exact ⟨e, hm, hj⟩
   exact W.not_touches ⟨step W.touches.1 h.1, step W.touches.2 h.2⟩
 
-private theorem factorial_le_of_decidesClique (hn : 1 ≤ n) (hP : P.IsReadOnce)
-    (h : DecidesClique P) : n.factorial ≤ 2 * P.size := by
+private theorem factorial_le_of_decidesClique (hn : 1 ≤ n) {r : ℕ} (hP : P.HasLiveBound r)
+    (h : DecidesClique P) :
+    n.factorial ≤ 2 * P.size * ∑ i ∈ Finset.range (r + 1), (2 * n ^ 4).choose i := by
   classical
   have W : ∀ p : Equiv.Perm (Fin n) × Equiv.Perm (Fin n), Cut P p.1 p.2 :=
     fun p => Classical.choice (exists_cut hn h p.1 p.2)
-  let key : Equiv.Perm (Fin n) × Equiv.Perm (Fin n) → Fin k × BipartiteEdge n :=
-    fun p => ((W p).node, (W p).edge)
+  choose D hsubD hcardD hlive using fun p => hP (W p).before
+  let key := fun p => (((W p).node, (W p).edge), D p)
   -- each node and edge serve at most `2 * n !` pairs of permutations
   have hfib : ∀ c ∈ Finset.univ.image key,
       (Finset.univ.filter fun p => key p = c).card ≤ 2 * n.factorial := by
     intro c _
-    set F := Finset.univ.filter fun p => key p = c with hF
+    set F := Finset.univ.filter fun p => key p = c
     let U (b : Bool) := F.filter fun p =>
       ¬ ∃ e ∈ positive (W p).before, endPt (!b) e = endPt (!b) (W p).edge
     have hsub : F ⊆ U true ∪ U false := fun p hp => by
       rcases (W p).untouched with h | h
       · exact Finset.mem_union_left _ (Finset.mem_filter.2 ⟨hp, h⟩)
       · exact Finset.mem_union_right _ (Finset.mem_filter.2 ⟨hp, h⟩)
-    have hkey : ∀ p ∈ F, ∀ q ∈ F, (W p).node = (W q).node ∧ (W p).edge = (W q).edge :=
-      fun p hp q hq => Prod.mk.inj
-        (((Finset.mem_filter.1 hp).2).trans ((Finset.mem_filter.1 hq).2).symm)
+    have hkey : ∀ p ∈ F, ∀ q ∈ F, (W p).node = (W q).node ∧
+        (W p).edge = (W q).edge ∧ D p = D q := by
+      intro p hp q hq
+      have he := ((Finset.mem_filter.mp hp).2).trans ((Finset.mem_filter.mp hq).2).symm
+      simpa only [key, Prod.mk.injEq, and_assoc] using he
+    have side (b : Bool) (p) (hp : p ∈ U b) (q) (hq : q ∈ U b)
+        (hle : (positive (W p).before).card ≤ (positive (W q).before).card) :
+        pickPerm b p.1 p.2 = pickPerm b q.1 q.2 := by
+      obtain ⟨hv, he, hd⟩ :=
+        hkey p (Finset.mem_filter.mp hp).1 q (Finset.mem_filter.mp hq).1
+      have hroute := (W p).glue _ (hv ▸ (W q).suffix_mem)
+      exact eq_side b h (W p) (W q) hv he hle
+        (fun x hx hm => List.mem_toFinset.mp (hsubD q (hd ▸ hlive p _ hroute x hx hm)))
+        (fun x hx hm => List.mem_toFinset.mp
+          (hsubD p (hd ▸ hlive q _ (W q).mem_routes x hx hm)))
+        (Finset.mem_filter.mp hq).2
     have hcard (b : Bool) : (U b).card ≤ n.factorial := by
       refine (Finset.card_le_card_of_injOn (t := Finset.univ)
         (fun p => pickPerm (!b) p.1 p.2) (fun _ _ => Finset.mem_univ _) fun p hp q hq e => ?_)
         |>.trans_eq (by simp [Fintype.card_perm])
-      have hp' := Finset.mem_filter.1 hp
-      have hq' := Finset.mem_filter.1 hq
-      obtain ⟨hv, he⟩ := hkey p hp'.1 q hq'.1
-      have hother := eq_side b hP h (W p) (W q) hv he hq'.2
+      have hother : pickPerm b p.1 p.2 = pickPerm b q.1 q.2 :=
+        (le_total _ _).elim (side b p hp q hq) fun hle => (side b q hq p hp hle).symm
       cases b
       · exact Prod.ext hother e
       · exact Prod.ext e hother
     finset_card [hcard true, hcard false]
-  -- and there are at most as many of them as contacts
-  have himg : (Finset.univ.image key).card ≤ P.size := by
-    have : Finset.univ.image key ⊆ P.contacts.toFinset.image fun c => (c.1, c.2.1) := by
-      intro c hc
-      obtain ⟨p, -, rfl⟩ := Finset.mem_image.1 hc
-      exact Finset.mem_image.2 ⟨_, List.mem_toFinset.2 (W p).contact, rfl⟩
-    exact (Finset.card_le_card this).trans (Finset.card_image_le.trans
-      ((List.toFinset_card_le _).trans_eq (length_contacts P)))
+  let labels := P.contacts.toFinset.image fun c => (c.1, c.2.1)
+  let records := (Finset.range (r + 1)).biUnion fun i =>
+    (Finset.univ : Finset (BipartiteEdge n × Bool)).powersetCard i
+  have hkeys : Finset.univ.image key ⊆ labels ×ˢ records := by
+    intro c hc
+    obtain ⟨p, _, rfl⟩ := Finset.mem_image.mp hc
+    refine Finset.mem_product.mpr ⟨Finset.mem_image.mpr
+      ⟨_, List.mem_toFinset.mpr (W p).contact, rfl⟩, Finset.mem_biUnion.mpr ?_⟩
+    exact ⟨(D p).card, Finset.mem_range.mpr (Nat.lt_succ_of_le (hcardD p)),
+      Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, rfl⟩⟩
+  have hl : labels.card ≤ P.size :=
+    Finset.card_image_le.trans ((List.toFinset_card_le _).trans_eq (length_contacts P))
+  have hr : records.card ≤ ∑ i ∈ Finset.range (r + 1), (2 * n ^ 4).choose i := by
+    have he : Fintype.card (BipartiteEdge n) = n ^ 4 := by
+      let e : BipartiteEdge n ≃ (Fin n × Fin n) × (Fin n × Fin n) :=
+        ⟨fun x => (x.left, x.right), fun x => ⟨x.1, x.2⟩, fun _ => rfl, fun _ => rfl⟩
+      rw [Fintype.card_congr e]
+      simp only [Fintype.card_prod, Fintype.card_fin]
+      ring
+    apply Finset.card_biUnion_le.trans
+    simp [Finset.card_powersetCard, he, Nat.mul_comm (n ^ 4)]
   have h' := Finset.card_le_mul_card_image Finset.univ _ hfib
   rw [Finset.card_univ, Fintype.card_prod, Fintype.card_perm, Fintype.card_fin] at h'
+  have himg := Finset.card_le_card hkeys
+  rw [Finset.card_product] at himg
   refine Nat.le_of_mul_le_mul_left (h'.trans ?_) n.factorial_pos
-  calc 2 * n.factorial * (Finset.univ.image key).card ≤ 2 * n.factorial * P.size :=
-        Nat.mul_le_mul_left _ himg
-    _ = n.factorial * (2 * P.size) := by ring
+  exact (Nat.mul_le_mul_left _ (himg.trans (Nat.mul_le_mul hl hr))).trans_eq (by ring)
 
-/-- **Bipartite permutation clique** [Glinskih, proof of Theorem 18][Glinskih2024]: a read-once
-nondeterministic branching program accepting exactly the graphs with all edges between the pairs
-`(j, π₁ j)` and the pairs `(j', π₂ j')` for some permutations has `n ! ≤ 2 * size`. -/
-theorem factorial_le_two_mul_size_of_forall_accepts_iff_clique (hn : 1 ≤ n) (hP : P.IsReadOnce)
+private theorem factorial_le_of_live_clique (hn : 1 ≤ n) {r : ℕ} (hP : P.HasLiveBound r)
     (h : ∀ E : BipartiteEdge n → Bool, P.Accepts E ↔
       ∃ π₁ π₂ : Equiv.Perm (Fin n), ∀ j j', E ⟨(j, π₁ j), (j', π₂ j')⟩ = true) :
-    n.factorial ≤ 2 * P.size := by
+    n.factorial ≤ 2 * P.size * ∑ i ∈ Finset.range (r + 1), (2 * n ^ 4).choose i := by
   refine factorial_le_of_decidesClique hn hP fun H => (h _).trans ?_
   refine exists_congr fun σ => exists_congr fun τ => ⟨fun h e he => ?_, fun h j j' => ?_⟩
   · obtain ⟨⟨a, b⟩, ⟨c, d⟩⟩ := e
@@ -476,26 +504,33 @@ theorem factorial_le_two_mul_size_of_forall_accepts_iff_clique (hn : 1 ≤ n) (h
   · simpa using h (mem_cliqueEdges.2 ⟨rfl, rfl⟩ :
       (⟨(j, σ j), (j', τ j')⟩ : BipartiteEdge n) ∈ cliqueEdges σ τ)
 
-/-- **Bipartite Permutation Independent Set is hard for read-once nondeterministic branching
-programs** [Glinskih, Lemma 17 and Theorem 18][Glinskih2024]: a syntactically read-once program
-deciding it, on one bit for each potential edge with parameter `n`, has `n ! ≤ 2 * size`. -/
-theorem factorial_le_two_mul_size_of_forall_accepts_iff_independentSet (hn : 1 ≤ n)
-    (hP : P.IsReadOnce)
+/-- **Bipartite permutation clique** [Glinskih, proof of Theorem 18][Glinskih2024]: a read-once
+nondeterministic branching program accepting exactly the graphs with all edges between the pairs
+`(j, π₁ j)` and the pairs `(j', π₂ j')` for some permutations has `n ! ≤ 2 * size`. -/
+theorem factorial_le_two_mul_size_of_forall_accepts_iff_clique (hn : 1 ≤ n) (hP : P.IsReadOnce)
+    (h : ∀ E : BipartiteEdge n → Bool, P.Accepts E ↔
+      ∃ π₁ π₂ : Equiv.Perm (Fin n), ∀ j j', E ⟨(j, π₁ j), (j', π₂ j')⟩ = true) :
+    n.factorial ≤ 2 * P.size := by
+  simpa using factorial_le_of_live_clique hn hP.hasLiveBound h
+
+/-- Original sparse-reread lower bound. At each prefix up to `r` signed tests may be
+needed by possible continuations. The binomial sum pays both for their identities
+among all signed edge tests and for the variable number of live tests. -/
+theorem factorial_le_of_hasLiveBound_independentSet (hn : 1 ≤ n)
+    {r : ℕ} (hP : P.HasLiveBound r)
     (h : ∀ E : BipartiteEdge n → Bool,
       P.Accepts E ↔
         BipartitePermutationGraph.ofIndicator E ∈ BipartitePermutationIndependentSet) :
-    n.factorial ≤ 2 * P.size := by
+    n.factorial ≤ 2 * P.size * ∑ i ∈ Finset.range (r + 1), (2 * n ^ 4).choose i := by
   -- exchange the two literals of every variable
   set τ : BipartiteEdge n × Bool → List (Option (BipartiteEdge n × Bool)) :=
     fun p => [some (p.1, !p.2)] with hτ
-  have hQ : (P.mapTests τ).IsReadOnce := hP.mapTests fun p p' q q' hq hq' e => by
-    simp only [hτ, List.mem_singleton, Option.some.injEq] at hq hq'
-    subst hq hq'
-    exact e
+  have hQ : (P.mapTests τ).HasLiveBound r :=
+    hP.mapValues (β := Bool) ⟨Bool.not, Bool.not, Bool.not_not, Bool.not_not⟩
   have hsize : (P.mapTests τ).size ≤ P.size :=
     (size_mapTests_le (k := 1) (fun _ => by simp [hτ]) P).trans_eq (one_mul _)
-  refine le_trans ?_ (Nat.mul_le_mul_left 2 hsize)
-  refine factorial_le_two_mul_size_of_forall_accepts_iff_clique hn hQ fun E => ?_
+  refine le_trans ?_ (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hsize))
+  refine factorial_le_of_live_clique hn hQ fun E => ?_
   have hacc : (P.mapTests τ).Accepts E ↔ P.Accepts fun e => !E e :=
     accepts_mapTests_of_forall (fun p => by
       simp only [hτ, List.mem_singleton, exists_eq_left, Option.mem_def, Option.some.injEq,
@@ -508,5 +543,16 @@ theorem factorial_le_two_mul_size_of_forall_accepts_iff_independentSet (hn : 1 �
     exact h j (π₁ j) j' (π₂ j') (by simpa using hc) ⟨rfl, rfl⟩
   · rintro ⟨rfl, rfl⟩
     simp [h j j'] at he
+
+/-- **Bipartite Permutation Independent Set is hard for read-once nondeterministic branching
+programs** [Glinskih, Lemma 17 and Theorem 18][Glinskih2024]: a syntactically read-once program
+deciding it, on one bit for each potential edge with parameter `n`, has `n ! ≤ 2 * size`. -/
+theorem factorial_le_two_mul_size_of_forall_accepts_iff_independentSet (hn : 1 ≤ n)
+    (hP : P.IsReadOnce)
+    (h : ∀ E : BipartiteEdge n → Bool,
+      P.Accepts E ↔
+        BipartitePermutationGraph.ofIndicator E ∈ BipartitePermutationIndependentSet) :
+    n.factorial ≤ 2 * P.size := by
+  simpa using factorial_le_of_hasLiveBound_independentSet hn hP.hasLiveBound h
 
 end Cslib.BranchingPrograms.NBP

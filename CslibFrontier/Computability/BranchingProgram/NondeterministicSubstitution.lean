@@ -60,6 +60,10 @@ This file gives three constructions and one decomposition for nondeterministic b
 ## References
 
 * [L. Glinskih, *Circuits and branching programs in meta-complexity*, Chapter 3][Glinskih2024]
+
+* `Cslib.BranchingPrograms.NBP.HasLiveBound`: at most a given number of prior signed
+  tests can recur across all possible continuations of each prefix.
+* `Cslib.BranchingPrograms.NBP.HasLiveBound.mapValues`: invariance under bijective relabeling.
 -/
 
 public section
@@ -156,6 +160,52 @@ private theorem mem_routes_mapTests {n : ℕ} (P : NBP ι α n) (l' : List (κ �
   | node P wires =>
     rw [routes_node P wires, mapTests_node, routes_node, ← mapTests_node]
     exact mem_tests_mapTests τ (P.node wires) _ l'
+
+/-- At each prefix keep the signed tests which some continuation may query again.
+The record depends on the prefix, including its values, but must cover all continuations. -/
+@[expose] def HasLiveBound [DecidableEq ι] [DecidableEq α] {k : ℕ}
+    (Q : NBP ι α k) (r : ℕ) : Prop :=
+  ∀ a : List (ι × α), ∃ D : Finset (ι × α), D ⊆ a.toFinset ∧ D.card ≤ r ∧
+    ∀ b, a ++ b ∈ Q.routes → ∀ p ∈ a, p.1 ∈ b.map Prod.fst → p ∈ D
+
+/-- A syntactically read-once program never has a live test. -/
+theorem IsReadOnce.hasLiveBound [DecidableEq ι] [DecidableEq α] {k : ℕ}
+    {Q : NBP ι α k} (h : Q.IsReadOnce) : Q.HasLiveBound 0 := by
+  intro a
+  refine ⟨∅, Finset.empty_subset _, le_rfl, fun b hab p hp hpb => ?_⟩
+  have hnd := h _ hab
+  rw [List.map_append, List.nodup_append] at hnd
+  exact (hnd.2.2 _ (List.mem_map_of_mem hp) _ hpb rfl).elim
+
+/-- Relabeling the values bijectively preserves the live-test bound. -/
+theorem HasLiveBound.mapValues [DecidableEq ι] [DecidableEq α] [DecidableEq β] {n r : ℕ}
+    {P : NBP ι α n} (h : P.HasLiveBound r) (e : α ≃ β) :
+    (P.mapTests fun p => [some (p.1, e p.2)]).HasLiveBound r := by
+  let f (p : ι × β) := (p.1, e.symm p.2)
+  let g (p : ι × α) := (p.1, e p.2)
+  have hinv (p) : g (f p) = p := by simp [g, f]
+  intro a
+  obtain ⟨D, hd, hr, live⟩ := h (a.map f)
+  refine ⟨D.image g, ?_, Finset.card_image_le.trans hr, ?_⟩
+  · intro p hp
+    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hp
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp (hd hx))
+    rwa [hinv, List.mem_toFinset]
+  · intro b hab p hp hpb
+    have hroute : a.map f ++ b.map f ∈ P.routes := by
+      rw [← List.map_append]
+      obtain ⟨l, hl, c, hc, he⟩ := (mem_routes_mapTests P _).mp hab
+      have hm : c.reduceOption.map f = l := by
+        clear he hl
+        induction hc with
+        | nil => rfl
+        | @cons _ o _ _ ho _ ih =>
+          rw [List.mem_singleton] at ho
+          subst o
+          simp [List.reduceOption_cons_of_some, ih, f]
+      rwa [← he, hm]
+    refine Finset.mem_image.mpr ⟨f p, live _ hroute _ (List.mem_map_of_mem hp) ?_, hinv p⟩
+    simpa only [List.map_map, Function.comp_def, f] using hpb
 
 private theorem exists_forall₂_iff (y : κ → β) (l : List (ι × α)) :
     (∃ c, List.Forall₂ (fun p o => o ∈ τ p) l c ∧ ∀ q ∈ c.reduceOption, y q.1 = q.2) ↔
