@@ -2227,7 +2227,8 @@ private lemma baseBody_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (
       hpvBodyBudget := by
   let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
     (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have hadv : ComputableInSpace
       (fun q => stepAdvanceTMMin p (q.1.2, q.1.1.1.1.auxCPU, (q.1.1.1.2.getD HPVRet.fail).val))
       encIn (encProd encTMCPU encWriteInfo) hpvBodyBudget := by
@@ -2283,7 +2284,8 @@ private lemma tryC2Body_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} 
       hpvBodyBudget := by
   let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
     (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have hsq : ComputableInSpace
       (fun q => stepQueryTM p (q.1.1.1.2.getD HPVRet.fail).endCPU)
       encIn (encSilentOption encNat) hpvBodyBudget := by
@@ -2328,7 +2330,8 @@ private lemma nextCodeRunGuarded_inSpace
   let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
     (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
   let encArgs := encProd (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   let args (q : (((HPVFrame × Option HPVRet) × List HPVFrame) × (ℕ × ℕ)) × (List Bool × ℕ)) :=
     ((((q.1.1.1.1.R, q.1.2.2), q.1.1.1.1.i), q.1.1.1.1.L + q.1.1.1.1.j + 1), startCode q)
   have hargs : ComputableInSpace args encIn encArgs hpvBodyBudget := by
@@ -2372,7 +2375,8 @@ private lemma tryC1Mid_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (
       hpvBodyBudget := by
   let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
     (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have hsq : ComputableInSpace (fun q => stepQueryTM p (q.1.1.1.2.getD HPVRet.fail).endCPU)
       encIn (encSilentOption encNat) hpvBodyBudget := by
     refine budget_comp_linear (stepQueryTM_inSpace p) ?_
@@ -2408,7 +2412,8 @@ private lemma tryC1Next_inSpace :
         (encProd encNat encNat)) (encProd encBits encNat))
       (encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat))
       hpvBodyBudget := by
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have _ := hregs
   space [tryC1Next, evalFrame, HPVRet.fail]
 
@@ -2421,7 +2426,8 @@ private lemma tryC1NextQ_inSpace :
         (encProd encNat encNat)) (encProd encBits encNat))
       (encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat))
       hpvBodyBudget := by
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have _ := hregs
   space [tryC1NextQ, evalFrame]
 
@@ -2436,7 +2442,8 @@ private lemma tryC1StartCode_verify_inSpace :
         (encProd encNat encNat)) (encProd encBits encNat))
       (encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat))
       hpvBodyBudget := by
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have hnc := nextCodeRunGuarded_inSpace (fun q => q.1.1.1.1.code + 1) <| by
     have _ := hregs
     space
@@ -2465,7 +2472,8 @@ private lemma guardKind2
   let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
     (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
   let encOut := encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat)
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have hk2 : ComputableInSpace (fun q => decide (q.1.1.1.1.kind = 2))
       encIn encBool hpvBodyBudget := by
     have _ := hregs
@@ -2488,7 +2496,8 @@ private lemma codeLookup_verify_inSpace :
       (encSilentOption encNat) hpvBodyBudget := by
   let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
     (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have hlk_arg : ComputableInSpace
       (fun q : (((HPVFrame × Option HPVRet) × List HPVFrame) × (ℕ × ℕ)) × (List Bool × ℕ) =>
         ((q.1.1.1.1.R, q.1.2.2),
@@ -2525,7 +2534,8 @@ private lemma tryC1Verify_sub3_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
   let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
     (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
   let encOut := encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat)
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have hsq : ComputableInSpace (fun q => stepQueryTM p (q.1.1.1.2.getD HPVRet.fail).endCPU)
       encIn (encSilentOption encNat) hpvBodyBudget := by
     refine budget_comp_linear (stepQueryTM_inSpace p) ?_
@@ -2584,7 +2594,8 @@ private lemma tryC1Verify_sub4_inSpace :
   let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
     (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
   let encOut := encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat)
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have hc1 : ComputableInSpace (fun q => !(q.1.1.1.2.getD HPVRet.fail).ok)
       encIn encBool hpvBodyBudget := by
     have _ := hregs; space [HPVRet.fail]
@@ -2628,7 +2639,8 @@ private lemma tryC1Verify_sub5_inSpace :
       hpvBodyBudget := by
   let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
     (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have hc1 : ComputableInSpace (fun q => !(q.1.1.1.2.getD HPVRet.fail).ok)
       encIn encBool hpvBodyBudget := by
     have _ := hregs; space [HPVRet.fail]
@@ -2662,7 +2674,8 @@ private lemma tryC1Verify_sub6_inSpace :
   let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
     (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
   let encOut := encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat)
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have hc1 : ComputableInSpace (fun q => !(q.1.1.1.2.getD HPVRet.fail).ok)
       encIn encBool hpvBodyBudget := by
     have _ := hregs; space [HPVRet.fail]
@@ -2730,7 +2743,8 @@ private lemma tryC1Verify_sub456_inSpace :
   let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
     (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
   let encOut := encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat)
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have hsub_else : ComputableInSpace
       (fun q => if q.1.1.1.1.kind = 2 then
         (.inr ⟨true, (q.1.1.1.2.getD HPVRet.fail).wrote,
@@ -2769,7 +2783,8 @@ private lemma tryC1Verify_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
       hpvBodyBudget := by
   let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
     (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have hc3 : ComputableInSpace (fun q => decide (q.1.1.1.1.subPhase = 3))
       encIn encBool hpvBodyBudget := by
     have _ := hregs
@@ -2791,7 +2806,8 @@ private lemma tryC1Body_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} 
       hpvBodyBudget := by
   let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
     (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have hm := tryC1Mid_inSpace hB p
   have hv := tryC1Verify_inSpace p
   have hc : ComputableInSpace (fun q => decide (q.1.1.1.1.subPhase < 3))
@@ -2870,7 +2886,8 @@ private lemma oracleInitMem_inSpace :
           (encProd encHPVFrame (encSilentOption encHPVRet)) (encList encHPVFrame))
         (encProd encNat encNat)) (encProd encBits encNat))
       encNat hpvBodyBudget := by
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have htA : ComputableInSpace
       (fun q : (((HPVFrame × Option HPVRet) × List HPVFrame) × (ℕ × ℕ)) × (List Bool × ℕ) =>
         q.1.1.1.1.targetA)
@@ -2899,7 +2916,8 @@ private lemma oracleScanArg_inSpace
         (encProd encNat encNat)) (encProd encBits encNat))
       (encProd (encProd (encProd encNat encNat) encNat) (encProd (encList encHPVFrame) encNat))
       hpvBodyBudget := by
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have h1 := fst' hregs
   have hf := fst' (fst' h1)
   have hl := snd' h1
@@ -3012,7 +3030,8 @@ private lemma oracleBody_inSpace :
         (encProd encNat encNat)) (encProd encBits encNat))
       (encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat))
       hpvBodyBudget := by
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have h1 := fst' hregs
   have hf := fst' (fst' h1)
   have hret := snd' (fst' h1)
@@ -3034,7 +3053,8 @@ theorem hpvBody_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p : Pro
         (encProd encNat encNat)) (encProd encBits encNat))
       (encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat))
       hpvBodyBudget := by
-  have hregs := budget_registers hpvBodyRegCov
+  have hcov := hpvBodyRegCov
+  have hregs := budget_registers hcov
   have hk := budget_comp_linear hpvFrameKind_inSpace (fst' (fst' (fst' hregs)))
   have hc0 := budget_natEq hk (budget_const 0)
   have hc1 := budget_natEq hk (budget_const 1)
