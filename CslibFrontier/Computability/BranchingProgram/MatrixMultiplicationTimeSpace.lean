@@ -1770,20 +1770,18 @@ private example :
   fin_cases j
   simp
 
--- Non-vacuity and nontrivial regime witness: over `ZMod 2` with `Ω = Fin 3`, a genuine randomized
--- family (two exact 3-node programs and one broken 1-node sink emitting `[]`) satisfies the
--- `2 / 3 > 1 / 2` success hypothesis of `matMul_labeled_rect_timeSpace_lower_bound_of_randomized`,
--- and at `n = p = 128`, `M = 2` the bound forces `T` strictly above the `n * p` floor.
+-- Non-vacuity witness: over `ZMod 2` with `Ω = Fin 3`, a genuine randomized family (two exact
+-- 3-node programs and one broken 1-node sink emitting `[]`) satisfies the `2 / 3 > 1 / 2` success
+-- hypothesis of `matMul_labeled_rect_timeSpace_lower_bound_of_randomized`.
 private example :
-    (∃ P : Fin 3 → MultiOutputBranchingProgram ((Fin 1 × Fin 1) ⊕ (Fin 1 × Fin 1)) (ZMod 2)
+    ∃ P : Fin 3 → MultiOutputBranchingProgram ((Fin 1 × Fin 1) ⊕ (Fin 1 × Fin 1)) (ZMod 2)
         ((Fin 1 × Fin 1) × ZMod 2),
       (∀ (A B : Matrix (Fin 1) (Fin 1) (ZMod 2)),
         ∃ coins : Finset (Fin 3), Fintype.card (Fin 3) < Fintype.card (ZMod 2) * coins.card ∧
           ∀ r ∈ coins, (P r).size ≤ 3 ∧ (P r).evalTime (matPairInput A B) ≤ 2 ∧
             ∀ i j v, ((i, j), v) ∈ (P r).eval (matPairInput A B) ↔ v = (A * B) i j) ∧
       (∀ A B, (P 2).eval (matPairInput A B) = []) ∧
-      1 ^ 2 * 1 ≤ 96 * 2 * Nat.clog (Fintype.card (ZMod 2)) 3) ∧
-    (∀ T : ℕ, 128 ^ 2 * 128 ≤ 96 * T * Nat.clog 2 2 → 128 * 128 < T) := by
+      1 ^ 2 * 1 ≤ 96 * 2 * Nat.clog (Fintype.card (ZMod 2)) 3 := by
   let exact1 : MultiOutputBranchingProgram ((Fin 1 × Fin 1) ⊕ (Fin 1 × Fin 1)) (ZMod 2)
       ((Fin 1 × Fin 1) × ZMod 2) :=
     ⟨.node (.node (.node .empty (.sink []))
@@ -1832,12 +1830,38 @@ private example :
       · simp only [matPairInput_inl, ha1, one_ne_zero, ↓reduceIte]
         rw [h1_2, Fin.lastCases_last, h0_1, Fin.lastCases_last]
         simp [Matrix.mul_apply, ha1, Prod.ext_iff]
-  refine ⟨⟨P, hsucc, fun A B => by
+  exact ⟨P, hsucc, fun A B => by
     change broken.eval (matPairInput A B) = []
     simp only [broken, MultiOutputBranchingProgram.eval, MultiOutputBranchingProgram.Nodes.eval]
     rw [h0_1, Fin.lastCases_last],
-    matMul_labeled_rect_timeSpace_lower_bound_of_randomized P hsucc⟩, fun T hT => ?_⟩
-  rw [show Nat.clog 2 2 = 1 from by decide] at hT
+    matMul_labeled_rect_timeSpace_lower_bound_of_randomized P hsucc⟩
+
+-- Quantitative regime witness: over `ZMod 2` at `n = p = 4096` with schoolbook streaming DAG size
+-- `M = 1 + 4096 ^ 3 * (2 + 2 ^ 2)` (matching `exists_schoolbook_matMul_program`), the admitted
+-- size floor `n * p + 1 ≤ M` holds and `Nat.clog 2 M = 39` (`96 * 39 = 3744 < 4096`), so the
+-- lower bound `4096 ^ 2 * 4096 ≤ 96 * T * Nat.clog 2 M` forces `4096 * 4096 < T` strictly above
+-- the `n * p` input-reading floor.
+private example :
+    let q := Fintype.card (ZMod 2)
+    let M := 1 + 4096 ^ 3 * (q + q ^ 2)
+    4096 * 4096 + 1 ≤ M ∧
+    Nat.clog q M = 39 ∧
+    (∀ T : ℕ, 4096 ^ 2 * 4096 ≤ 96 * T * Nat.clog q M → 4096 * 4096 < T) := by
+  intro q M
+  have hq : q = 2 := ZMod.card 2
+  have hle : Nat.clog q M ≤ 39 := by
+    rw [hq, Nat.clog_le_iff_le_pow (by decide : 1 < 2)]
+    dsimp only [M]
+    rw [hq]
+    norm_num
+  have hlt : 38 < Nat.clog q M := by
+    rw [hq, Nat.lt_clog_iff_pow_lt (by decide : 1 < 2)]
+    dsimp only [M]
+    rw [hq]
+    norm_num
+  have hclog : Nat.clog q M = 39 := by omega
+  refine ⟨by dsimp only [M]; rw [hq]; norm_num, hclog, fun T hT => ?_⟩
+  rw [hclog] at hT
   omega
 
 /-- **Square `n × n` all-finite-field arbitrary-order `T · S = Ω(n³)` lower bound**
