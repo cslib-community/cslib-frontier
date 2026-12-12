@@ -124,10 +124,8 @@ structure MinimapInitEnv.Valid (env : MinimapInitEnv) (X : ℕ) (frontier : ℕ)
   two_mul_nLeaf_le_uLeaf : 2 * env.ctx.env.nLeaf ≤ env.ctx.env.uLeaf
   /-- Cached `chooseUn` equals `uLeaf.choose nLeaf`. -/
   chooseUn_eq : env.chooseUn = env.ctx.env.uLeaf.choose env.ctx.env.nLeaf
-  /-- Binomial indices `< chooseUn` fit strictly in `subBits` bits. -/
+  /-- Subset count `chooseUn` fits strictly in `subBits` bits. -/
   chooseUn_lt_pow : env.chooseUn < 2 ^ env.ctx.layout.subBits
-  /-- `uLeaf + nLeaf` fits strictly in a `w`-bit machine word. -/
-  uLeaf_add_nLeaf_lt_pow : env.ctx.env.uLeaf + env.ctx.env.nLeaf < 2 ^ env.ctx.env.w
   /-- Lookup/transition/relocation tables and persistent `chooseTab` occupy disjoint bit
   intervals. -/
   tables_choose_disjoint :
@@ -177,6 +175,21 @@ theorem MinimapInitEnv.Valid.subBits_pos {env : MinimapInitEnv} {X fr : ℕ}
   have hlt := hv.chooseUn_lt_pow
   rw [this, pow_zero] at hlt
   have := hv.chooseUn_ge_two
+  omega
+
+/-- `uLeaf + nLeaf` fits strictly in a `w`-bit machine word. -/
+theorem MinimapInitEnv.Valid.uLeaf_add_nLeaf_lt_pow {env : MinimapInitEnv} {X fr : ℕ}
+    (hv : env.Valid X fr) : env.ctx.env.uLeaf + env.ctx.env.nLeaf < 2 ^ env.ctx.env.w := by
+  have hfit : env.writeEndBit < 2 ^ env.ctx.env.w := hv.writeEndBit_fits
+  have hsub : 1 ≤ env.ctx.layout.subBits := hv.subBits_pos
+  have h1 : env.ctx.env.uLeaf + env.ctx.env.nLeaf <
+      (env.ctx.env.uLeaf + 1) * (env.ctx.env.nLeaf + 1) := by nlinarith
+  have hmul : env.ctx.env.uLeaf + env.ctx.env.nLeaf <
+      (env.ctx.env.uLeaf + 1) * (env.ctx.env.nLeaf + 1) * env.ctx.layout.subBits :=
+    lt_of_lt_of_le h1 (Nat.le_mul_of_pos_right _ hsub)
+  have hle : (env.ctx.env.uLeaf + 1) * (env.ctx.env.nLeaf + 1) * env.ctx.layout.subBits ≤
+      env.writeEndBit :=
+    le_trans (Nat.le_add_left _ _) (le_max_right _ _)
   omega
 
 /-- Header bit width `hdrBits` is positive under `MinimapInitEnv.Valid`. -/

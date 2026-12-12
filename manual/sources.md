@@ -980,7 +980,7 @@ Boaz Barak and Mohammad Mahmoody-Ghidary.
 *Advances in Cryptology -- CRYPTO 2009*, Lecture Notes in Computer Science 5677, Springer, 374–390, 2009 (bibliography key `BarakMahmoody2009`).
 DOI: [10.1007/978-3-642-03356-8_22](https://doi.org/10.1007/978-3-642-03356-8_22); OpenAlex `W2100993438`.
 Bibliographic metadata only (`references.bib`); the paper was not inspected locally and no numbered result is claimed.
-Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), and [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean).
+Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean), and [BipartiteGraph.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BipartiteGraph.lean).
 
 <a id="barany1982"></a>
 ## barany1982
@@ -3881,6 +3881,14 @@ The archive's `Reference_Implementation/falcon512/falcon512int/fpr.c::fpr_expm_p
 Its instrumented run links the evaluator structurally to the source ledger of thirteen multiply/shifts and twelve subtractions, with zero random-bit, oracle-query and handler-call coordinates; these counts are not a native cost model.
 The module does not cover floating-point conversion.
 Its separate final-scaling bound permits equality at `2^126` for `x = 0`, `ccs = 1`; the module does not claim the reference implementation's endpoint representability or the comment's empirical `2^-50` error observation.
+
+<a id="falzonathanasiouhetzkostermarkatou2026"></a>
+## falzonathanasiouhetzkostermarkatou2026
+
+Francesca Falzon, Andreas Athanasiou, Laura Hetz, Tjitske Ollie Koster, and Evangelia Anna Markatou.
+"Fuzzy Private Set Intersection with Large Databases via Locality-Sensitive Hashing."
+Cryptology ePrint Archive, Paper 2026/2953, 2026 (bibliography key `FalzonAthanasiouHetzKosterMarkatou2026`). https://eprint.iacr.org/2026/2953 . Bibliographic metadata and the open abstract were checked against the IACR ePrint record on 2026-12-11 UTC (LSH combined with compact filters as a fuzzy probabilistic data structure, with OPRF and PIR for the unbalanced setting); the full PDF sits behind an anti-bot challenge and was not opened, so internal theorem, section or page locators are not claimed.
+Motivated the original ideal-OPRF hybrid analysis in [LSHFilterFPSI.lean](../CslibFrontier/Crypto/Protocols/LSHFilterFPSI.lean) (`idealOPRFExecution`: banded LSH, per-band ideal OPRF permutation, partitioned Bloom filters; false-negative and false-positive bounds and exact server-view simulation (client privacy)), which is not a statement of the paper's theorems.
 
 <a id="feffermankimmel2018"></a>
 ## feffermankimmel2018
@@ -8098,6 +8106,15 @@ Andrej A. Muchnik.
 "Conditional Complexity and Codes."
 *Theoretical Computer Science* 271(1–2), 97–109, 2002 (bibliography key `Muchnik2002`). https://doi.org/10.1016/S0304-3975(01)00033-0 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [BipartiteMatcher.lean](../CslibFrontier/Computability/Kolmogorov/BipartiteMatcher.lean) and [CanonicalMatcher.lean](../CslibFrontier/Computability/Kolmogorov/CanonicalMatcher.lean) for conditional Kolmogorov compression via bipartite expanders and online matchers.
+
+<a id="mukhopadhyaysanyal2015"></a>
+## mukhopadhyaysanyal2015
+
+Sagnik Mukhopadhyay and Swagato Sanyal.
+"Towards Better Separation between Deterministic and Randomized Query Complexity."
+*35th IARCS Annual Conference on Foundation of Software Technology and Theoretical Computer Science (FSTTCS 2015)*, LIPIcs 45, 206–220, 2015 (bibliography key `MukhopadhyaySanyal2015`). https://doi.org/10.4230/LIPIcs.FSTTCS.2015.206 ; preprint arXiv:1506.06399.
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are attributed here.
+Cited in [ZeroErrorSeparation.lean](../CslibFrontier/Computability/QueryComplexity/ZeroErrorSeparation.lean) for the one-sided bounded-error `R₁ = Õ(√D)` and zero-error `R₀ = Õ(D^{3/4})` pointer-function separations refuting the Saks–Wigderson (1986) conjecture.
 
 <a id="mullersatterthwaite77"></a>
 ## mullersatterthwaite77

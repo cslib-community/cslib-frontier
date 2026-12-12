@@ -38,6 +38,10 @@ Laurent polynomials (`ApproximatedWithin.exists_laurentPolynomial`).
 
 * `Cslib.Circuits.Arithmetic.ComputedWithin.approximatedWithin`,
   `Cslib.Circuits.Arithmetic.VP_subset_VPBar`: exact circuits approximate.
+* `Cslib.Circuits.Arithmetic.Approximates.add`, `Cslib.Circuits.Arithmetic.Approximates.mul`,
+  `Cslib.Circuits.Arithmetic.Approximates.sum`, `Cslib.Circuits.Arithmetic.Approximates.prod`,
+  `Cslib.Circuits.Arithmetic.Approximates.aeval`: closure of border approximation under ring
+  operations and general polynomial substitution.
 * `Cslib.Circuits.Arithmetic.ApproximatedWithin.of_isAffineProjection`: affine projections cost at
   most a factor five.
 * `Cslib.Circuits.Arithmetic.ApproximatedWithin.exists_laurentPolynomial`: the constants can be
@@ -330,6 +334,117 @@ theorem ApproximatedWithin.exists_laurentPolynomial {P : MvPolynomial σ K} {s :
   rw [map_rename, e, map_add, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, HahnSeries.coeff_add,
     (herr.rename x).mono hbound d i (by omega), add_zero]
   exact hQ d i hi
+
+private theorem ordGe_map_C (P : MvPolynomial σ K) :
+    OrdGe 0 (map (HahnSeries.C : K →+* K⸨X⸩) P) := fun d i hi => by
+  rw [coeff_map, HahnSeries.C_apply, HahnSeries.coeff_single, ite_eq_right (ne_of_lt hi)]
+
+private theorem approximates_iff_ordGe_sub {Q : MvPolynomial σ K⸨X⸩} {P : MvPolynomial σ K} :
+    Approximates Q P ↔ OrdGe 1 (Q - map (HahnSeries.C : K →+* K⸨X⸩) P) := by
+  constructor
+  · intro h d i hi
+    rw [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, HahnSeries.coeff_sub, coeff_map,
+      HahnSeries.C_apply, HahnSeries.coeff_single, h d i (by omega)]
+    split_ifs <;> simp
+  · intro h d i hi
+    have h0 := h d i (by omega)
+    rw [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, HahnSeries.coeff_sub, coeff_map,
+      HahnSeries.C_apply, HahnSeries.coeff_single] at h0
+    split_ifs at h0 ⊢ <;> exact sub_eq_zero.mp h0
+
+/-- Border approximation is closed under addition. -/
+theorem Approximates.add {Q₁ Q₂ : MvPolynomial σ K⸨X⸩} {P₁ P₂ : MvPolynomial σ K}
+    (h₁ : Approximates Q₁ P₁) (h₂ : Approximates Q₂ P₂) :
+    Approximates (Q₁ + Q₂) (P₁ + P₂) := by
+  rw [approximates_iff_ordGe_sub] at h₁ h₂ ⊢
+  rw [map_add, add_sub_add_comm]
+  exact h₁.add h₂
+
+/-- Border approximation is closed under multiplication. -/
+theorem Approximates.mul {Q₁ Q₂ : MvPolynomial σ K⸨X⸩} {P₁ P₂ : MvPolynomial σ K}
+    (h₁ : Approximates Q₁ P₁) (h₂ : Approximates Q₂ P₂) :
+    Approximates (Q₁ * Q₂) (P₁ * P₂) := by
+  rw [approximates_iff_ordGe_sub] at h₁ h₂ ⊢
+  set M₁ := map (HahnSeries.C : K →+* K⸨X⸩) P₁
+  set M₂ := map (HahnSeries.C : K →+* K⸨X⸩) P₂
+  have hsplit : Q₁ * Q₂ - map (HahnSeries.C : K →+* K⸨X⸩) (P₁ * P₂) =
+      (Q₁ - M₁) * M₂ + M₁ * (Q₂ - M₂) + (Q₁ - M₁) * (Q₂ - M₂) := by
+    rw [map_mul]
+    change Q₁ * Q₂ - M₁ * M₂ = (Q₁ - M₁) * M₂ + M₁ * (Q₂ - M₂) + (Q₁ - M₁) * (Q₂ - M₂)
+    rw [sub_mul, mul_sub, sub_mul, mul_sub, mul_sub]
+    abel
+  rw [hsplit]
+  exact (((h₁.mul (ordGe_map_C P₂)).mono (by omega)).add
+    (((ordGe_map_C P₁).mul h₂).mono (by omega))).add ((h₁.mul h₂).mono (by omega))
+
+/-- Border approximation is closed under finite sums. -/
+theorem Approximates.sum {ι : Type*} (s : Finset ι) {Q : ι → MvPolynomial σ K⸨X⸩}
+    {P : ι → MvPolynomial σ K} (h : ∀ i ∈ s, Approximates (Q i) (P i)) :
+    Approximates (∑ i ∈ s, Q i) (∑ i ∈ s, P i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simpa using approximates_map_C (0 : MvPolynomial σ K)
+  | insert a s ha ih =>
+    rw [Finset.sum_insert ha, Finset.sum_insert ha]
+    exact (h a (Finset.mem_insert_self a s)).add (ih fun b hb => h b (Finset.mem_insert_of_mem hb))
+
+/-- Border approximation is closed under finite products. -/
+theorem Approximates.prod {ι : Type*} (s : Finset ι) {Q : ι → MvPolynomial σ K⸨X⸩}
+    {P : ι → MvPolynomial σ K} (h : ∀ i ∈ s, Approximates (Q i) (P i)) :
+    Approximates (∏ i ∈ s, Q i) (∏ i ∈ s, P i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simpa using approximates_map_C (1 : MvPolynomial σ K)
+  | insert a s ha ih =>
+    rw [Finset.prod_insert ha, Finset.prod_insert ha]
+    exact (h a (Finset.mem_insert_self a s)).mul (ih fun b hb => h b (Finset.mem_insert_of_mem hb))
+
+/-- Border approximation is closed under general polynomial substitution (`aeval`). -/
+theorem Approximates.aeval {Q : MvPolynomial τ K⸨X⸩} {P : MvPolynomial τ K}
+    {Q_in : τ → MvPolynomial σ K⸨X⸩} {P_in : τ → MvPolynomial σ K}
+    (hQ : Approximates Q P) (h_in : ∀ i, Approximates (Q_in i) (P_in i)) :
+    Approximates (MvPolynomial.aeval Q_in Q) (MvPolynomial.aeval P_in P) := by
+  have hbase : ∀ T : MvPolynomial τ K,
+      Approximates (MvPolynomial.aeval Q_in (map (HahnSeries.C : K →+* K⸨X⸩) T))
+        (MvPolynomial.aeval P_in T) := fun T => by
+    induction T using MvPolynomial.induction_on with
+    | C c =>
+      simpa only [map_C, aeval_C, algebraMap_eq] using approximates_map_C (C c : MvPolynomial σ K)
+    | add p q hp hq =>
+      rw [map_add, map_add, map_add]
+      exact hp.add hq
+    | mul_X p i hp =>
+      rw [map_mul, map_X, map_mul, aeval_X, map_mul, aeval_X]
+      exact hp.mul (h_in i)
+  have hbaseP := hbase P
+  have hU : OrdGe 1 (Q - map (HahnSeries.C : K →+* K⸨X⸩) P) := approximates_iff_ordGe_sub.mp hQ
+  have hord0 : ∀ i, OrdGe 0 (Q_in i) := fun i d r hr =>
+    h_in i d r (le_of_lt hr) ▸ ite_eq_right (ne_of_lt hr)
+  have hord1_one : OrdGe 0 (1 : MvPolynomial σ K⸨X⸩) := by
+    simpa only [map_one] using ordGe_map_C (1 : MvPolynomial σ K)
+  have hord_pow (i : τ) (k : ℕ) : OrdGe 0 (Q_in i ^ k) := by
+    induction k with
+    | zero => simpa only [pow_zero] using hord1_one
+    | succ k ih => simpa only [pow_succ, zero_add] using ih.mul (hord0 i)
+  have haevalU : OrdGe 1 (MvPolynomial.aeval Q_in (Q - map (HahnSeries.C : K →+* K⸨X⸩) P)) := by
+    classical
+    set U := Q - map (HahnSeries.C : K →+* K⸨X⸩) P
+    rw [U.as_sum, map_sum]
+    refine Finset.sum_induction _ (OrdGe 1) (fun _ _ => OrdGe.add) (ordGe_zero 1) fun e _ => ?_
+    rw [aeval_monomial, algebraMap_eq]
+    have hprod : OrdGe 0 (e.prod fun i k => Q_in i ^ k) :=
+      Finset.prod_induction _ (OrdGe 0) (fun _ _ ha hb => by simpa only [zero_add] using ha.mul hb)
+        hord1_one fun i _ => hord_pow i (e i)
+    simpa only [add_zero] using (ordGe_C (hU e)).mul hprod
+  rw [approximates_iff_ordGe_sub] at hbaseP ⊢
+  have hsplit : MvPolynomial.aeval Q_in Q -
+        map (HahnSeries.C : K →+* K⸨X⸩) (MvPolynomial.aeval P_in P) =
+      MvPolynomial.aeval Q_in (Q - map (HahnSeries.C : K →+* K⸨X⸩) P) +
+        (MvPolynomial.aeval Q_in (map (HahnSeries.C : K →+* K⸨X⸩) P) -
+          map (HahnSeries.C : K →+* K⸨X⸩) (MvPolynomial.aeval P_in P)) := by
+    rw [map_sub, sub_add_sub_cancel]
+  rw [hsplit]
+  exact haevalU.add hbaseP
 
 end Truncate
 

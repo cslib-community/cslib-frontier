@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Foundations.Data.Nat.SizePow
 import CslibFrontier.Foundations.Data.Rat.Approximation
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
@@ -92,17 +93,10 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Cslib.Logic.PL
 /-- A power of `(n + 1) ^ e` times a polylogarithm loses at most one in the exponent. -/
 private theorem exists_polylog_pow_le (e d j : ℕ) :
     ∃ C, ∀ n : ℕ, ((n + 1) ^ e * (n.size + 1) ^ d) ^ j ≤ C * (n + 1) ^ (e * j + 1) := by
-  obtain ⟨C, hC⟩ := exists_pow_length_encNat_le (d * j)
+  obtain ⟨C, hC⟩ := Nat.size_pow_le_const_mul (d * j)
   refine ⟨C, fun n => ?_⟩
-  have h := hC n
-  rw [length_encNat_eq_size] at h
   rw [mul_pow, ← pow_mul, ← pow_mul, pow_succ]
-  exact (Nat.mul_le_mul_left _ h).trans_eq (by ring)
-
-/-- A power of the number of bits of `n` is `O(n)`. -/
-private theorem exists_size_pow_le (d : ℕ) : ∃ C, ∀ n : ℕ, (n.size + 1) ^ d ≤ C * (n + 1) := by
-  obtain ⟨C, hC⟩ := exists_pow_length_encNat_le d
-  exact ⟨C, fun n => by simpa only [length_encNat_eq_size] using hC n⟩
+  exact (Nat.mul_le_mul_left _ (hC n)).trans_eq (by ring)
 
 /-- If `v(m) ^ q ≤ C (m + 1) ^ r` and `m` is at most `n ^ e` up to a polylogarithm, then
 `v(m) = O(n ^ u)` for the exponent `u` with `u q K = e (r K + 1)`: the extra one absorbs the
@@ -424,8 +418,8 @@ private theorem exists_symbolCost_le {dL eL : ℕ} (d₀ dS Cj : ℕ) {clauseBit
     ∃ G, ∀ (x : List Bool) (j : ℕ), j.size ≤ Cj * (x.length.size + 1) →
       symbolCost clauseBits pos κ B dL d₀ dS (x, j) ≤ G * (x.length + 1) ^ (d₀ + 1) := by
   obtain ⟨A, hA⟩ := exists_length_locate_le Cj hL
-  obtain ⟨P, hP⟩ := exists_size_pow_le dL
-  obtain ⟨Q, hQ⟩ := exists_size_pow_le (dL * dS)
+  obtain ⟨P, hP⟩ := Nat.size_pow_le_const_mul dL
+  obtain ⟨Q, hQ⟩ := Nat.size_pow_le_const_mul (dL * dS)
   let G₁ := Cj + 4
   let G₂ := (Cj + 4) ^ dL * P
   let G₃ := (A * P + 4) ^ d₀
