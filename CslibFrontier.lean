@@ -10597,6 +10597,7 @@ public import CslibFrontier.Languages.Probabilistic.Clocked.Subst
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.EigenvectorPerturbation
 public import CslibFrontier.Logics.SecondOrder.Horn.PolyTime
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.MacWilliams
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CommutingSubalgebras
 public import CslibFrontier.Logics.Propositional.Algebraic.LinearEquationalCalculus
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryPrimitives
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazAsymptotics
