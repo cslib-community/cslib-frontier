@@ -53,6 +53,7 @@ formula depth of the parity of `2 ^ k` bits is exactly `2 k` (`formulaDepth_pari
 
 ## Main results
 
+* `Cslib.Circuits.sq_add_le_add_mul_add`: Cauchy–Schwarz for two terms, the step of the induction.
 * `Cslib.Circuits.Formula.sq_card_hammingEdges_le`: Khrapchenko's bound.
 * `Cslib.Circuits.mul_le_of_sq_card_hammingEdges_le`: any bound `|E(A, B)| ^ 2 ≤ M |A| |B|` in terms
   of neighbor counts.
@@ -112,21 +113,28 @@ private theorem card_hammingEdges_le_of_forall {i : Fin n} (hA : ∀ a ∈ A, a 
       if hj : j = i then by dsimp only; rw [hj, hA a ha, hA a' ha']
       else (key ha hb h j hj).trans (key ha' hb h' j hj).symm) rfl
 
-/-- The Cauchy–Schwarz step: the Khrapchenko measure is subadditive. -/
-private theorem sq_add_le_mul {e₁ e₂ L₁ L₂ a b₁ b₂ : ℕ} (h₁ : e₁ ^ 2 ≤ L₁ * a * b₁)
-    (h₂ : e₂ ^ 2 ≤ L₂ * a * b₂) : (e₁ + e₂) ^ 2 ≤ (L₁ + L₂) * a * (b₁ + b₂) := by
-  have h4 : 4 * ((L₁ * a * b₂) * (L₂ * a * b₁)) ≤ (L₁ * a * b₂ + L₂ * a * b₁) ^ 2 := by
+/-- **Cauchy–Schwarz for two terms**, without square roots: if `e₁ ^ 2 ≤ p₁ q₁` and
+`e₂ ^ 2 ≤ p₂ q₂`, then `(e₁ + e₂) ^ 2 ≤ (p₁ + p₂) (q₁ + q₂)`. -/
+theorem sq_add_le_add_mul_add {e₁ e₂ p₁ p₂ q₁ q₂ : ℕ} (h₁ : e₁ ^ 2 ≤ p₁ * q₁)
+    (h₂ : e₂ ^ 2 ≤ p₂ * q₂) : (e₁ + e₂) ^ 2 ≤ (p₁ + p₂) * (q₁ + q₂) := by
+  have h4 : 4 * ((p₁ * q₂) * (p₂ * q₁)) ≤ (p₁ * q₂ + p₂ * q₁) ^ 2 := by
     zify
-    nlinarith [sq_nonneg ((L₁ * a * b₂ : ℤ) - L₂ * a * b₁)]
-  have hX : (2 * (e₁ * e₂)) ^ 2 ≤ (L₁ * a * b₂ + L₂ * a * b₁) ^ 2 :=
+    nlinarith [sq_nonneg ((p₁ * q₂ : ℤ) - p₂ * q₁)]
+  have hX : (2 * (e₁ * e₂)) ^ 2 ≤ (p₁ * q₂ + p₂ * q₁) ^ 2 :=
     calc (2 * (e₁ * e₂)) ^ 2 = 4 * (e₁ ^ 2 * e₂ ^ 2) := by ring
-      _ ≤ 4 * ((L₁ * a * b₁) * (L₂ * a * b₂)) := by gcongr
-      _ = 4 * ((L₁ * a * b₂) * (L₂ * a * b₁)) := by ring
+      _ ≤ 4 * ((p₁ * q₁) * (p₂ * q₂)) := by gcongr
+      _ = 4 * ((p₁ * q₂) * (p₂ * q₁)) := by ring
       _ ≤ _ := h4
   have h₃ := (Nat.pow_le_pow_iff_left two_ne_zero).1 hX
   calc (e₁ + e₂) ^ 2 = e₁ ^ 2 + 2 * (e₁ * e₂) + e₂ ^ 2 := by ring
-    _ ≤ L₁ * a * b₁ + (L₁ * a * b₂ + L₂ * a * b₁) + L₂ * a * b₂ := by gcongr
-    _ = (L₁ + L₂) * a * (b₁ + b₂) := by ring
+    _ ≤ p₁ * q₁ + (p₁ * q₂ + p₂ * q₁) + p₂ * q₂ := by gcongr
+    _ = (p₁ + p₂) * (q₁ + q₂) := by ring
+
+/-- The Cauchy–Schwarz step: the Khrapchenko measure is subadditive. -/
+private theorem sq_add_le_mul {e₁ e₂ L₁ L₂ a b₁ b₂ : ℕ} (h₁ : e₁ ^ 2 ≤ L₁ * a * b₁)
+    (h₂ : e₂ ^ 2 ≤ L₂ * a * b₂) : (e₁ + e₂) ^ 2 ≤ (L₁ + L₂) * a * (b₁ + b₂) :=
+  (sq_add_le_add_mul_add (h₁.trans_eq (mul_assoc _ _ _)) (h₂.trans_eq (mul_assoc _ _ _))).trans_eq
+    (by ring)
 
 /-- **Khrapchenko's bound.** A De Morgan formula that is true on `A` and false on `B` has leaf
 size at least `|E(A, B)| ^ 2 / (|A| |B|)`, where `E(A, B)` are the pairs at Hamming distance
