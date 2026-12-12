@@ -204,3 +204,39 @@ private def collidingExpansionRows : Option Bool := do
     H.h256.readBytes [] 9 == List.replicate 9 247
 
 #guard collidingExpansionRows == some true
+
+-- Cross-module kernel evaluation (`@[expose]`) and checks for `FIPS204Signing` defs:
+-- `firstAccepted`, `Xofs.signInternal`, `expandMaskReads`, `signingQueries`,
+-- `Xofs.signInternalReads`, `Xofs.signingOracle`, `Xofs.runSigningForger`,
+-- `Xofs.extractLoggedDigest`, `Xofs.sufCmaGame`, `digestRows`, and `Xofs.refreshFirstSign`.
+example :
+    firstAccepted 2 (fun k => if k < 4 then some none else some (some [Fin.ofNat 256 k])) 5 0 =
+        some [4] ∧
+      Xofs.shake.signInternal .mlDSA44 [] [] (fun _ => 0) = none ∧
+      Xofs.shake.extractLoggedDigest .mlDSA44 [] (fun _ _ => 0) ⟨[], [], []⟩ [] = none :=
+  ⟨rfl, rfl, rfl⟩
+
+example (s : Level) :
+    Keccak.bytesToBitsLE (FixedBytes.toList (n := digestBytes s) (fun _ => 0)) ∈ digestRows s :=
+  mem_digestRows.mpr ⟨fun _ => 0, rfl⟩
+
+example (s : Level) (sk : PrivateKey s) (A : PublicMatrix s) (μ : List Bool) (κ : ℕ) :
+    signingQueries s sk A μ [] id 0 κ = pure none ∧
+      Xofs.shake.signInternalReads .mlDSA44 [] μ (fun _ => 0) id = pure none :=
+  ⟨signingQueries_zero s sk A μ [] id κ, rfl⟩
+
+example (H : Xofs) (s : Level) (seen : List Bool → ℕ) (bytes : List Byte) (rnd : FixedBytes 32)
+    (table : digestRows s → FixedBytes 221) :
+    H.refreshFirstSign s seen bytes ⟨List.replicate 256 0, []⟩ rnd table =
+      PMF.pure (table, none) :=
+  H.refreshFirstSign_of_context_gt s seen bytes ⟨List.replicate 256 0, []⟩ rnd table
+    (by rw [List.length_replicate]; exact Nat.lt_succ_self 255)
+
+example (H : Xofs) (s : Level) (q : SigningQuery) :
+    H.sufCmaGame s (fun _ => do let _ ← Cslib.ProbOracleComp.query q; pure ⟨[], [], []⟩) =
+      H.keyExperiment s fun keys =>
+        ((H.signingOracle s keys.secretKey q []).map fun (_, log) =>
+          H.winsForgery s keys.publicKey ⟨[], [], []⟩ log) := by
+  rw [Xofs.sufCmaGame_eq]
+  refine congrArg (H.keyExperiment s) (funext fun keys => ?_)
+  simp [Cslib.ProbOracleComp.runWith_query, PMF.map_comp, Function.comp_def]
