@@ -11,7 +11,9 @@ public import CslibFrontier.Computability.Complexity.FineGrained.ContractionPart
 public import CslibFrontier.Logics.Propositional.CSP.Permanent
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PerfectMatching
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.Basic
+public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Computability.Complexity.Problems.Graph.PerfectMatchingPolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Preprocess
 import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Foundations.Data.List.OfFn
@@ -70,6 +72,9 @@ Holant encoding with exactly-one tables instead of the 3-CNF encoding.
   `0/1` matrix `Cslib.Complexity.boolTableMatrix`.
 
 ## Main results
+
+* `Cslib.Complexity.ContractionMatching.exists_perfectMatchingCounter_of_density`: an original
+  cycle-rank time bound under a density and maximum degree promise.
 
 * `Cslib.Complexity.ContractionMatching.exists_exactlyOneCounter`: exactly-one counting on
   instances in which every variable occurs at most twice, after a polynomial-time reduction.
@@ -285,5 +290,52 @@ theorem exists_perfectMatchingCounter (d : ℕ) :
   refine ⟨count, A, e, b, fun G hdeg => ?_, hc⟩
   rw [hcount G fun c hc => Graph.length_le_of_mem_perfectMatchingInstance hdeg hc,
     Graph.partitionFunction_perfectMatchingInstance]
+
+/-- Original cycle-rank bound on dense bounded-degree cores. Let `n` and `m` count the declared
+vertices and the induced simple edges without repetitions, and `k = m + components - n`.
+For fixed maximum degree `d`, one machine counts perfect matchings when `3 n ≤ 2 m`.
+It tests density in polynomial time and uses a constant instance below the threshold, so
+the time and polynomial space bounds hold even off the promise. -/
+theorem exists_perfectMatchingCounter_of_density (d : ℕ) :
+    let k := fun G : Graph =>
+      G.edgeList.length + Nat.card G.induced.ConnectedComponent - G.vertices.toFinset.card
+    ∃ (count : Graph → ℕ) (A e b : ℕ),
+      (∀ G : Graph, 3 * G.vertices.toFinset.card ≤ 2 * G.edgeList.length →
+        (∀ v, Nat.card (G.induced.neighborSet v) ≤ d) →
+        count G = Nat.card {M : G.induced.Subgraph // M.IsPerfectMatching}) ∧
+      ComputableInO count encGraph encNat
+        (fun G => 2 ^ (A * (k G + 1) / Nat.sqrt (Nat.log 2 (k G + 2))) *
+          ((encGraph G).length + 1) ^ e)
+        (fun G => ((encGraph G).length + 1) ^ b) := by
+  intro k
+  let inst := fun G : Graph =>
+    if decide (3 * G.perfectMatchingInstance.length ≤ 2 * G.edgeList.length) then
+      G.perfectMatchingInstance
+    else zeroInstance
+  have hinst : ComputableInPolyTime inst encGraph (encCSP encUnit encNat) := by
+    have hF := Graph.computableInPolyTime_perfectMatchingInstance
+    have hn := length_list' hF
+    have hm := length_list' Graph.computableInPolyTime_edgeList
+    exact (unary_le' (unary_mul' (const 3) hn) (unary_mul' (const 2) hm)).ite'
+      hF (const zeroInstance)
+  have hocc (G : Graph) (v : ℕ) : (inst G).vars.count v ≤ 2 := by
+    unfold inst
+    split
+    · exact Graph.count_vars_perfectMatchingInstance G v
+    · exact List.count_le_length.trans (by decide)
+  have hsize (G : Graph) : (inst G).length ≤ 2 * k G + 2 := by
+    simp only [inst, k, Graph.length_perfectMatchingInstance, decide_eq_true_eq]
+    split
+    · rw [Graph.length_perfectMatchingInstance]
+      omega
+    · exact (show zeroInstance.length = 1 by decide).trans_le (by omega)
+  obtain ⟨count, A, e, b, hcount, hc⟩ := exists_exactlyOneCounter d 2 hinst hocc hsize
+  refine ⟨count, A, e, b, fun G hd hdeg => ?_, hc⟩
+  have heq : inst G = G.perfectMatchingInstance := by
+    simp [inst, Graph.length_perfectMatchingInstance, hd]
+  have h := hcount G
+  rw [heq] at h
+  exact (h fun c hc => Graph.length_le_of_mem_perfectMatchingInstance hdeg hc).trans
+    (Graph.partitionFunction_perfectMatchingInstance G)
 
 end Cslib.Complexity.ContractionMatching
