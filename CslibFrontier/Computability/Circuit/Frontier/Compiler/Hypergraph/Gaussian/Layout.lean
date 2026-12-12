@@ -28,6 +28,9 @@ adaptive bipartite Gaussian kernel, and the unconditional dual-certificate layou
 
 * `Cslib.Circuits.Frontier.Hypergraph.exists_layout_hyperWidth_le`: unconditional layout existence
   for every circuit of fan-in at most `r` from a `HyperDualCert r K₀ a b`.
+
+* `Cslib.Circuits.Frontier.Hypergraph.exists_layout_hyperWidth_le_pins` charges the actual
+  incidence count, bounded by `sum_card_hyperEdge_le_sum_arity` for mixed arities.
 -/
 
 public section
@@ -182,14 +185,15 @@ private theorem card_overlap_bipSupportBall_le {c : Circuit σ n 1} {K₀ r : �
     (SimpleGraph.card_edist_le_le (degree_bipSimpleGraph_le c K₀ hfan) (emb i) (2 * L))
 
 /-- Dual-LP pin-counting bound on `LiveSignal c`: the deterministic supply
-`((r + 1) a + b) |LiveGate c| + max b (-a) |LiveInput c| + a` is nonnegative and dominates the sum
+at actual pin count is nonnegative and dominates the sum
 of pruned expected straddling probabilities plus the cardinality of large signals (`|e| > K₀`). -/
 private theorem dualSupply_nonneg_and_sum_le {c : Circuit σ n 1} {r K₀ : ℕ} {a b : ℚ}
     (hcert : HyperDualCert r K₀ a b) (hfan : c.FanInAtMost r) {η₀ : ℝ} (hη₀ : 0 ≤ η₀)
     (P_cross : PrunedEdge c K₀ → ℝ)
     (hP : ∀ e : PrunedEdge c K₀, P_cross e ≤ (a : ℝ) * (hyperEdge c e.val).card + b + η₀) :
-    let B_main := (((r + 1 : ℕ) : ℝ) * a + b) * Fintype.card (LiveGate c) +
-      max (b : ℝ) (-a) * Fintype.card (LiveInput c) + a
+    let B_main := (∑ w : LiveSignal c, ((hyperEdge c w).card : ℝ)) * a +
+        (b : ℝ) * Fintype.card (LiveGate c) +
+      max (b : ℝ) (-a) * Fintype.card (LiveInput c)
     0 ≤ B_main ∧
       (∑ e : PrunedEdge c K₀, P_cross e) +
         (((Finset.univ : Finset (LiveSignal c)).filter
@@ -198,12 +202,6 @@ private theorem dualSupply_nonneg_and_sum_le {c : Circuit σ n 1} {r K₀ : ℕ}
   intro B_main
   have ha_pos : (0 : ℝ) < a := Rat.cast_pos.mpr hcert.ha
   have h2_nn : (0 : ℝ) ≤ 2 * a + b := by exact_mod_cast hcert.h2
-  have hpin : (∑ x : LiveInput c, ((hyperEdge c (.inl x)).card : ℝ)) +
-      (∑ x : LiveGate c, ((hyperEdge c (.inr x)).card : ℝ)) ≤
-      ((r + 1 : ℕ) : ℝ) * Fintype.card (LiveGate c) + 1 := by
-    have h := sum_card_hyperEdge_le hfan
-    rw [Fintype.sum_sum_type] at h
-    exact_mod_cast h
   have hsig : (Fintype.card (LiveInput c) : ℝ) + Fintype.card (LiveGate c) ≤
       ((r + 1 : ℕ) : ℝ) * Nat.card (HyperNode c) := by
     have hs := card_liveSignal_le hfan
@@ -229,7 +227,8 @@ private theorem dualSupply_nonneg_and_sum_le {c : Circuit σ n 1} {r K₀ : ℕ}
     dsimp only [wt, B_main]
     simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
       ← Finset.mul_sum]
-    nlinarith [hpin, hsig]
+    rw [Fintype.sum_sum_type]
+    nlinarith [hsig]
   refine ⟨by linarith [(Finset.sum_nonneg fun w _ => hwt_nn le_rfl w).trans (htot_wt le_rfl)], ?_⟩
   have hwt_ge (w : LiveSignal c) : (a : ℝ) * (hyperEdge c w).card + b + η₀ ≤ wt η₀ w := by
     rcases w with i | g
@@ -278,8 +277,9 @@ private theorem card_hyperCut_threshold_le {c : Circuit σ n 1} {r K₀ : ℕ} {
         (a : ℝ) * (hyperEdge c e.val).card + b + η₀)
     (hdev : ω ∉ Gaussian.deviation (hyperCrossEvent c K₀ r θ S t) c_dev) :
     ((hyperCut c {v | hyperScore c K₀ r θ S ω v < t}).card : ℝ) ≤
-      ((((r + 1 : ℕ) : ℝ) * a + b) * Fintype.card (LiveGate c) +
-        max (b : ℝ) (-a) * Fintype.card (LiveInput c) + a) +
+      ((∑ w : LiveSignal c, ((hyperEdge c w).card : ℝ)) * a +
+        (b : ℝ) * Fintype.card (LiveGate c) +
+        max (b : ℝ) (-a) * Fintype.card (LiveInput c)) +
         (Nat.card (HyperNode c) : ℝ) * (η₀ * ((r + 1 : ℕ) : ℝ)) + c_dev := by
   let S_cut := hyperCut c {v | hyperScore c K₀ r θ S ω v < t}
   let S_mid := S_cut.filter fun w => 2 ≤ (hyperEdge c w).card ∧ (hyperEdge c w).card ≤ K₀
@@ -489,17 +489,16 @@ private theorem exists_hyperGrid_parameters (r : ℕ) {ξ : ℝ} (hξ : 0 < ξ) 
   have h2 : (dr + 1) * ε = ξ / 4 := by rw [hε_def]; field_simp
   linarith [h1, h2, htail_err, hgrid_err]
 
-/-- **Unconditional dual-certificate hypergraph layout theorem.** Given a `HyperDualCert r K₀ a b`
-and any slack `ξ > 0`, there is a constant `C : ℝ` (depending only on `r, K₀, a, b, ξ`) such that
-every single-output circuit `c : Circuit σ n 1` of fan-in at most `r` admits a vertex layout
-`lay : Layout (HyperNode c)` with
-`hyperWidth c lay ≤ ((r + 1) a + b) |LiveGate c| + max b (-a) |LiveInput c| + ξ |HyperNode c| + C`.
--/
-theorem exists_layout_hyperWidth_le {r K₀ : ℕ} {a b : ℚ} (hcert : HyperDualCert r K₀ a b)
+/-- Original refinement charging the actual number of producer and consumer incidences.
+The fan-in cap still controls the Gaussian kernel and the error term. By
+`sum_card_hyperEdge_le_sum_arity`, at fan-in three each binary gate saves at least one
+pin compared with the uniform four-pin charge. -/
+theorem exists_layout_hyperWidth_le_pins {r K₀ : ℕ} {a b : ℚ} (hcert : HyperDualCert r K₀ a b)
     {ξ : ℝ} (hξ : 0 < ξ) :
     ∃ C : ℝ, ∀ {σ : Signature} {n : ℕ} (c : Circuit σ n 1), c.FanInAtMost r →
       ∃ lay : Layout (HyperNode c), (hyperWidth c lay : ℝ) ≤
-        (((r + 1 : ℕ) : ℝ) * a + b) * Fintype.card (LiveGate c) +
+        (∑ w : LiveSignal c, ((hyperEdge c w).card : ℝ)) * a +
+        (b : ℝ) * Fintype.card (LiveGate c) +
           max (b : ℝ) (-a) * Fintype.card (LiveInput c) +
           ξ * Nat.card (HyperNode c) + C := by
   let dr : ℝ := ((r + 1 : ℕ) : ℝ)
@@ -510,19 +509,20 @@ theorem exists_layout_hyperWidth_le {r K₀ : ℕ} {a b : ℚ} (hcert : HyperDua
     ⟨_, le_rfl⟩
   obtain ⟨N₀, hN₀_ge⟩ : ∃ N₀ : ℕ, ((M : ℝ) * (dr + 1) + 2) * (D_ov : ℝ) / ε ^ 2 ≤ N₀ :=
     ⟨⌈((M : ℝ) * (dr + 1) + 2) * (D_ov : ℝ) / ε ^ 2⌉₊, Nat.le_ceil _⟩
-  obtain ⟨C, ha_le_C, hC_small⟩ :
-      ∃ C : ℝ, (a : ℝ) ≤ C ∧ dr * (N₀ : ℝ) ≤ C - |max (b : ℝ) (-a)| * (dr * (N₀ : ℝ)) := by
-    refine ⟨|(a : ℝ)| + (dr + |max (b : ℝ) (-a)| * dr) * (N₀ : ℝ) + 1, ?_, ?_⟩
-    · have hnn : 0 ≤ (dr + |max (b : ℝ) (-a)| * dr) * (N₀ : ℝ) := by positivity
-      linarith [le_abs_self (a : ℝ), hnn]
-    · have h0 : 0 ≤ |(a : ℝ)| := abs_nonneg _
-      linarith [h0]
+  let C := dr * (N₀ : ℝ)
+  have hC : 0 ≤ C := mul_nonneg hdr_pos.le (Nat.cast_nonneg _)
   refine ⟨C, fun {σ n} c hfan => ?_⟩
+  set P := Measure.pi fun _ : HyperNode c => gaussianReal 0 1
+  let B_main := (∑ w : LiveSignal c, ((hyperEdge c w).card : ℝ)) * a +
+    (b : ℝ) * Fintype.card (LiveGate c) + max (b : ℝ) (-a) * Fintype.card (LiveInput c)
+  have hB_main_nn : 0 ≤ B_main :=
+    (dualSupply_nonneg_and_sum_le hcert hfan hη₀.le
+      (fun e => P.real (hyperCrossEvent c K₀ r θ S 0 e))
+      (fun e => hprob_unif c hfan e 0)).1
   by_cases hbig : N₀ < Nat.card (HyperNode c)
   · have hN₀_lt : (N₀ : ℝ) < Nat.card (HyperNode c) := Nat.cast_lt.mpr hbig
     have hlarge : ((M : ℝ) * (dr + 1) + 2) * (D_ov : ℝ) / ε ^ 2 < Nat.card (HyperNode c) :=
       hN₀_ge.trans_lt hN₀_lt
-    set P := Measure.pi fun _ : HyperNode c => gaussianReal 0 1
     set h : ℝ := (Nat.card (HyperNode c) : ℝ) with hh
     set δ : ℝ := 2 * T / M
     set c_dev : ℝ := ε * h with hc_dev
@@ -532,12 +532,6 @@ theorem exists_layout_hyperWidth_le {r K₀ : ℕ} {a b : ℚ} (hcert : HyperDua
     have hδ_pos : 0 < δ := by positivity
     have hcardV_eq : (Fintype.card (HyperNode c) : ℝ) = h := by
       rw [hh, Nat.card_eq_fintype_card]
-    set B_main := (dr * a + b) * Fintype.card (LiveGate c) +
-      max (b : ℝ) (-a) * Fintype.card (LiveInput c) + a
-    have hB_main_nn : 0 ≤ B_main :=
-      (dualSupply_nonneg_and_sum_le hcert hfan hη₀.le
-        (fun e => P.real (hyperCrossEvent c K₀ r θ S 0 e))
-        (fun e => hprob_unif c hfan e 0)).1
     set B := B_main + h * (η₀ * dr + dr / T ^ 2 + dr * δ / √(2 * π) + (dr + 1) * ε) with hB_def
     have hunit (v : HyperNode c) : ‖hyperUnitRow c K₀ r θ S v‖ = 1 :=
       norm_hyperUnitRow c K₀ r θ S v
@@ -594,7 +588,7 @@ theorem exists_layout_hyperWidth_le {r K₀ : ℕ} {a b : ℚ} (hcert : HyperDua
     have hh_err := mul_le_mul_of_nonneg_left herr_sum hh_pos.le
     rw [hB_def]
     dsimp only [B_main, δ] at hh_err ⊢
-    linarith [hh_err, ha_le_C]
+    linarith [hh_err, hC]
   · -- Small circuit (`Nat.card (HyperNode c) ≤ N₀`): any layout works deterministically.
     have hle_N₀ : (Nat.card (HyperNode c) : ℝ) ≤ (N₀ : ℝ) := Nat.cast_le.mpr (not_lt.mp hbig)
     let lay : Layout (HyperNode c) := Finite.equivFin (HyperNode c)
@@ -605,22 +599,30 @@ theorem exists_layout_hyperWidth_le {r K₀ : ℕ} {a b : ℚ} (hcert : HyperDua
     have hw_le := hcast (m := hyperWidth c lay) (by
       unfold hyperWidth
       exact Finset.sup_le fun t _ => (Finset.card_le_univ _).trans hsig)
-    rw [Fintype.card_sum] at hsig
-    have hinp_le := hcast (m := Fintype.card (LiveInput c)) (by omega)
-    have hgate_nn : 0 ≤ (dr * a + b) * Fintype.card (LiveGate c) := by
-      have hd_pos : (0 : ℝ) < dr * a + b := by
-        dsimp only [dr]
-        cast_linarith [hcert.hdenom]
-      positivity
-    have hinp_abs : -(|max (b : ℝ) (-a)| * (dr * (N₀ : ℝ))) ≤
-        max (b : ℝ) (-a) * Fintype.card (LiveInput c) := by
-      have h1 := neg_abs_le (max (b : ℝ) (-a))
-      have h2 := mul_le_mul_of_nonneg_right h1
-        (Nat.cast_nonneg (α := ℝ) (Fintype.card (LiveInput c)))
-      have h3 := mul_le_mul_of_nonneg_left hinp_le (abs_nonneg (max (b : ℝ) (-a)))
-      linarith [h2, h3]
     have hξh_nn : 0 ≤ ξ * Nat.card (HyperNode c) := mul_nonneg hξ.le (Nat.cast_nonneg _)
-    exact ⟨lay, by linarith [hw_le, hgate_nn, hinp_abs, hξh_nn, hC_small]⟩
+    exact ⟨lay, hw_le.trans (le_add_of_nonneg_left (add_nonneg hB_main_nn hξh_nn))⟩
+
+/-- **Unconditional dual-certificate hypergraph layout theorem.** Given a `HyperDualCert r K₀ a b`
+and any slack `ξ > 0`, there is a constant `C : ℝ` (depending only on `r, K₀, a, b, ξ`) such that
+every single-output circuit `c : Circuit σ n 1` of fan-in at most `r` admits a vertex layout
+`lay : Layout (HyperNode c)` with
+`hyperWidth c lay ≤ ((r + 1) a + b) |LiveGate c| + max b (-a) |LiveInput c| + ξ |HyperNode c| + C`.
+-/
+theorem exists_layout_hyperWidth_le {r K₀ : ℕ} {a b : ℚ} (hcert : HyperDualCert r K₀ a b)
+    {ξ : ℝ} (hξ : 0 < ξ) :
+    ∃ C : ℝ, ∀ {σ : Signature} {n : ℕ} (c : Circuit σ n 1), c.FanInAtMost r →
+      ∃ lay : Layout (HyperNode c), (hyperWidth c lay : ℝ) ≤
+        (((r + 1 : ℕ) : ℝ) * a + b) * Fintype.card (LiveGate c) +
+          max (b : ℝ) (-a) * Fintype.card (LiveInput c) +
+          ξ * Nat.card (HyperNode c) + C := by
+  obtain ⟨C, hC⟩ := exists_layout_hyperWidth_le_pins hcert hξ
+  refine ⟨C + a, fun {σ n} c hfan => ?_⟩
+  obtain ⟨lay, hlay⟩ := hC c hfan
+  have hp : (∑ w : LiveSignal c, ((hyperEdge c w).card : ℝ)) ≤
+      ((r + 1 : ℕ) : ℝ) * Fintype.card (LiveGate c) + 1 := by
+    exact_mod_cast sum_card_hyperEdge_le hfan
+  have ha : (0 : ℝ) < a := Rat.cast_pos.mpr hcert.ha
+  exact ⟨lay, by linarith [mul_le_mul_of_nonneg_right hp ha.le]⟩
 
 end GridAndLayout
 
