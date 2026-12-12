@@ -21,8 +21,8 @@ empty set at most the cardinality of the underlying type times. This is the numb
 not the cardinality of the powerset. No inflationarity assumption is needed: the iteration from
 the empty set is increasing by monotonicity.
 
-Similarly, an extensive map on `Finset α` whose iterates have cardinality bounded by `n` (in
-particular, preserving subsets of a finite universe `U` of size `n = U.card`) reaches a fixed
+Similarly, an extensive map on `Finset α` whose `(n + 1)`-th iterate has cardinality at most `n`
+(in particular, preserving subsets of a finite universe `U` of size `n = U.card`) reaches a fixed
 point within `n` iterations, without requiring `Fintype α`.
 
 ## Main results
@@ -31,9 +31,7 @@ point within `n` iterations, without requiring `Fintype α`.
 * `OrderHom.iterate_card_bot_eq_lfp`: on `Set α`, the iterate at `Fintype.card α` is the least
   fixed point, including when `α` is empty.
 * `OrderHom.iterate_bot_eq_lfp_of_card_le`: every subsequent iterate has the same value.
-* `Finset.subset_iterate_of_extensive`: every iterate of an extensive map on `Finset α` contains
-  its starting set.
-* `Finset.iterate_fixed_of_card_le`: an extensive map on `Finset α` with all iterates of
+* `Finset.iterate_fixed_of_card_le`: an extensive map on `Finset α` whose `(n + 1)`-th iterate has
   cardinality at most `n` reaches a fixed point after `n` iterations.
 * `Finset.iterate_fixed_of_subset`: an extensive map on `Finset α` preserving subsets of `U`
   reaches a fixed point after `U.card` iterations from any `s₀ ⊆ U`.
@@ -88,20 +86,10 @@ namespace Finset
 
 variable {α : Type*}
 
-/-- Every iterate of an extensive map on `Finset α` contains its starting set. -/
-theorem subset_iterate_of_extensive {f : Finset α → Finset α}
-    (hf : ∀ s, s ⊆ f s) (n : ℕ) (s : Finset α) :
-    s ⊆ (f^[n]) s := by
-  induction n with
-  | zero => exact Subset.rfl
-  | succ n ih =>
-    rw [Function.iterate_succ_apply']
-    exact ih.trans (hf _)
-
-/-- An extensive map on `Finset α` whose iterates all have cardinality at most `n` reaches a fixed
-point after `n` iterations. -/
+/-- An extensive map on `Finset α` whose `(n + 1)`-th iterate has cardinality at most `n` reaches
+a fixed point after `n` iterations. -/
 theorem iterate_fixed_of_card_le {f : Finset α → Finset α} (hf : ∀ s, s ⊆ f s)
-    {s₀ : Finset α} {n : ℕ} (hbound : ∀ k, ((f^[k]) s₀).card ≤ n) :
+    {s₀ : Finset α} {n : ℕ} (hbound : ((f^[n + 1]) s₀).card ≤ n) :
     f ((f^[n]) s₀) = (f^[n]) s₀ := by
   by_contra hne
   have hstep : ∀ k ≤ n, f ((f^[k]) s₀) ≠ (f^[k]) s₀ := by
@@ -121,7 +109,6 @@ theorem iterate_fixed_of_card_le {f : Finset α → Finset α} (hf : ∀ s, s �
       have hih := ih (by omega)
       omega
   have h1 := hgrow (n + 1) le_rfl
-  have h2 := hbound (n + 1)
   omega
 
 /-- An extensive map on `Finset α` preserving subsets of a finite universe `U` reaches a fixed
@@ -129,9 +116,10 @@ point after `U.card` iterations from any `s₀ ⊆ U`. -/
 theorem iterate_fixed_of_subset {f : Finset α → Finset α} {s₀ U : Finset α}
     (hf : ∀ s, s ⊆ f s) (hbound : ∀ s, s ⊆ U → f s ⊆ U) (hs₀ : s₀ ⊆ U) :
     f ((f^[U.card]) s₀) = (f^[U.card]) s₀ := by
-  refine iterate_fixed_of_card_le hf fun k => card_le_card ?_
-  induction k with
-  | zero => exact hs₀
-  | succ k ih => simpa only [Function.iterate_succ_apply'] using hbound _ ih
+  have hsub : ∀ k, (f^[k]) s₀ ⊆ U := fun k => by
+    induction k with
+    | zero => exact hs₀
+    | succ k ih => simpa only [Function.iterate_succ_apply'] using hbound _ ih
+  exact iterate_fixed_of_card_le hf (card_le_card (hsub _))
 
 end Finset

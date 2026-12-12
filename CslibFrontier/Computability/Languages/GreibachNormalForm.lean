@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Languages.ProperGrammar
 
+import CslibFrontier.Computability.Languages.ControlledGrammar.Basic
+
 /-!
 # Grammars in quadratic Greibach normal form
 
@@ -53,6 +55,7 @@ Double Greibach normal form (Theorems 3.3–3.4 of [AutebertBerstelBoasson1997])
 * `Cslib.QuadraticGreibachGrammar`: a grammar in quadratic Greibach normal form, with `toCFG`.
 * `ContextFreeGrammar.IsQuadraticGreibach`: predicate that every rule of a `ContextFreeGrammar` is
   in quadratic Greibach normal form.
+* `Cslib.GreibachNT`: original and Rosenkrantz auxiliary nonterminals for `toQuadraticGreibach`.
 * `Cslib.ChomskyNormalFormGrammar.toQuadraticGreibach`: effective Rosenkrantz conversion from
   Chomsky normal form to quadratic Greibach normal form.
 * `Cslib.QuadraticGreibachGrammar.withNil`: separate `S' → ε` extension for languages with `ε`.
@@ -822,21 +825,17 @@ theorem withNil_rules_mem (G : QuadraticGreibachGrammar T)
   · exact Or.inr ⟨liftRule r', rfl⟩
   · exact Or.inr ⟨liftInitialRule r', rfl⟩
 
-private def liftSym {N : Type} : Symbol T N → Symbol T (Option N)
-  | .terminal a => .terminal a
-  | .nonterminal A => .nonterminal (some A)
-
 private theorem liftRule_output {N : Type} (r : QuadraticGreibachRule T N) :
-    (liftRule r).output = r.output.map liftSym := by
+    (liftRule r).output = r.output.map (Symbol.mapNT some) := by
   cases r <;> rfl
 
 private theorem liftInitialRule_output {N : Type} (r : QuadraticGreibachRule T N) :
-    (liftInitialRule r).output = r.output.map liftSym := by
+    (liftInitialRule r).output = r.output.map (Symbol.mapNT some) := by
   cases r <;> rfl
 
 private theorem withNil_derives_of_some {G : QuadraticGreibachGrammar T}
     {u v : List (Symbol T G.NT)} (h : G.toCFG.Derives u v) :
-    G.withNil.Derives (u.map liftSym) (v.map liftSym) := by
+    G.withNil.Derives (u.map (Symbol.mapNT some)) (v.map (Symbol.mapNT some)) := by
   induction h with
   | refl => exact .refl _
   | tail _ hp ih =>
@@ -845,14 +844,14 @@ private theorem withNil_derives_of_some {G : QuadraticGreibachGrammar T}
     obtain ⟨p, q, rfl, rfl⟩ := hrw.exists_parts
     refine ih.trans_produces
       ⟨(liftRule r').toContextFreeRule, mem_withNil_rules.mpr (Or.inr (Or.inl ⟨r', hr', rfl⟩)), ?_⟩
-    simpa [List.map_append, liftSym, liftRule_input, liftRule_output] using
+    simpa [List.map_append, Symbol.mapNT_nonterminal, liftRule_input, liftRule_output] using
       ContextFreeRule.rewrites_of_exists_parts (liftRule r').toContextFreeRule
-        (p.map liftSym) (q.map liftSym)
+        (p.map (Symbol.mapNT some)) (q.map (Symbol.mapNT some))
 
 private theorem derives_of_withNil_some {G : QuadraticGreibachGrammar T}
     {u : List (Symbol T G.NT)} {v : List (Symbol T (Option G.NT))}
-    (h : G.withNil.Derives (u.map liftSym) v) :
-    ∃ v', v = v'.map liftSym ∧ G.toCFG.Derives u v' := by
+    (h : G.withNil.Derives (u.map (Symbol.mapNT some)) v) :
+    ∃ v', v = v'.map (Symbol.mapNT some) ∧ G.toCFG.Derives u v' := by
   induction h with
   | refl => exact ⟨u, rfl, .refl _⟩
   | tail _ hp ih =>
@@ -860,9 +859,9 @@ private theorem derives_of_withNil_some {G : QuadraticGreibachGrammar T}
     obtain ⟨r, hr, hrw⟩ := hp
     obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
     have hrin : r.input ≠ none := fun hnone => by
-      have hmem : Symbol.nonterminal none ∈ v'.map liftSym := by rw [hpq, hnone]; simp
+      have hmem : Symbol.nonterminal none ∈ v'.map (Symbol.mapNT some) := by rw [hpq, hnone]; simp
       obtain ⟨s, -, hs⟩ := List.mem_map.mp hmem
-      cases s <;> simp [liftSym] at hs
+      cases s <;> simp [Symbol.mapNT] at hs
     rcases mem_withNil_rules.mp hr with rfl | ⟨r', hr', rfl⟩ | ⟨r', _, _, rfl⟩
     · exact absurd rfl hrin
     · rw [QuadraticGreibachRule.input_toContextFreeRule, liftRule_input] at hpq
@@ -870,9 +869,9 @@ private theorem derives_of_withNil_some {G : QuadraticGreibachGrammar T}
       obtain ⟨p', mid, rfl, hp', hmid⟩ := List.map_eq_append_iff.mp hpm
       obtain ⟨s, rfl, hs⟩ := List.map_eq_singleton_iff.mp hmid
       cases s with
-      | terminal _ => simp [liftSym] at hs
+      | terminal _ => simp [Symbol.mapNT] at hs
       | nonterminal A =>
-        obtain rfl : A = r'.input := by simpa [liftSym] using hs
+        obtain rfl : A = r'.input := by simpa [Symbol.mapNT] using hs
         refine ⟨p' ++ r'.output ++ q', by simp [hp', hq, liftRule_output], ?_⟩
         exact hv'.trans_produces ⟨r'.toContextFreeRule, G.mem_toCFG_rules.mpr ⟨r', hr', rfl⟩,
           ContextFreeRule.rewrites_of_exists_parts r'.toContextFreeRule p' q'⟩
@@ -884,9 +883,6 @@ theorem language_withNil (G : QuadraticGreibachGrammar T) :
   ext w
   change G.withNil.Derives [.nonterminal none] (w.map .terminal) ↔
     w = [] ∨ G.toCFG.Derives [.nonterminal G.initial] (w.map .terminal)
-  have hmap : (w.map Symbol.terminal).map (liftSym (T := T) (N := G.NT)) =
-      w.map Symbol.terminal := by
-    rw [List.map_map]; rfl
   constructor
   · intro hw
     rcases ContextFreeGrammar.derives_nonterminal_iff.mp hw with heq | ⟨r, hr, hrin, hd⟩
@@ -897,10 +893,9 @@ theorem language_withNil (G : QuadraticGreibachGrammar T) :
       · simp [liftRule_input] at hrin
       · rw [QuadraticGreibachRule.output_toContextFreeRule, liftInitialRule_output] at hd
         obtain ⟨v', hv', hder⟩ := derives_of_withNil_some hd
-        have hlift_inj : Function.Injective (liftSym (T := T) (N := G.NT)) := fun x y hxy => by
-          cases x <;> cases y <;> simp_all [liftSym]
         obtain rfl : v' = w.map Symbol.terminal :=
-          List.map_injective_iff.mpr hlift_inj (hv'.symm.trans hmap.symm)
+          List.map_injective_iff.mpr (Symbol.mapNT_injective (Option.some_injective G.NT))
+            (hv'.symm.trans (Symbol.map_mapNT_terminal some w).symm)
         exact Or.inr <| ContextFreeGrammar.Produces.trans_derives
           (ContextFreeGrammar.produces_nonterminal_iff.mpr
             ⟨r'.toContextFreeRule, G.mem_toCFG_rules.mpr ⟨r', hr', rfl⟩, hinit, rfl⟩) hder
@@ -912,7 +907,7 @@ theorem language_withNil (G : QuadraticGreibachGrammar T) :
       · obtain ⟨r', hr', rfl⟩ := G.mem_toCFG_rules.mp hr
         have hrule := mem_withNil_rules.mpr (Or.inr (Or.inr ⟨r', hr', hrin, rfl⟩))
         have hder' := withNil_derives_of_some hd
-        rw [hmap] at hder'
+        rw [Symbol.map_mapNT_terminal] at hder'
         exact ContextFreeGrammar.Produces.trans_derives
           (ContextFreeGrammar.produces_nonterminal_iff.mpr
             ⟨_, hrule, liftInitialRule_input r', by simp [liftInitialRule_output]⟩) hder'

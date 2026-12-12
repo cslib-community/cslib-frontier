@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Languages.ChomskyNormalForm
 
+import CslibFrontier.Computability.Languages.ControlledGrammar.Basic
 import CslibFrontier.Foundations.Order.FiniteFixedPoint
-import Mathlib.Data.Finset.Union
 
 /-!
 # Proper context-free grammars and Chomsky normal form without `ε`-rules
@@ -41,6 +41,7 @@ This module provides:
 * `ContextFreeGrammar.IsProper`: no `ε`-rules and no unit rules.
 * `ContextFreeGrammar.elimNil`, `ContextFreeGrammar.elimUnit`, `ContextFreeGrammar.toProper`:
   effective removal of `ε`-rules and unit rules.
+* `Cslib.ProperCNFNT`: index-tagged nonterminals for `properRulesToCNF`.
 * `Cslib.properRulesToCNF`: effective conversion of proper rules into a `ChomskyNormalFormGrammar`
   with `nilRule = false`.
 
@@ -377,10 +378,6 @@ theorem language_elimNil [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq
 
 /-! ### Elimination of unit rules -/
 
-/-- One-step unit-rule reachability on nonterminals of `g`. -/
-private def UnitStep (g : ContextFreeGrammar T) (A B : g.NT) : Prop :=
-  ⟨A, [.nonterminal B]⟩ ∈ g.rules
-
 /-- One step of the finite unit-reachability computation from a set of nonterminals. -/
 private def unitReachStep (g : ContextFreeGrammar T) [DecidableEq g.NT]
     (S : Finset g.NT) : Finset g.NT :=
@@ -437,19 +434,12 @@ private theorem mem_unitReach_iff {g : ContextFreeGrammar T} [DecidableEq g.NT] 
   · intro h
     induction h with
     | refl =>
-      exact Finset.subset_iterate_of_extensive (fun _ => Finset.subset_union_left) _ _
-        (Finset.mem_singleton_self A)
+      exact Function.id_le_iterate_of_id_le (f := unitReachStep g)
+        (fun _ => Finset.subset_union_left) _ {A} (Finset.mem_singleton_self A)
     | tail _ hstep ih =>
       rw [← unitReachStep_fixed g A, unitReachStep, Finset.mem_union]
       refine Or.inr (Finset.mem_biUnion.mpr
         ⟨⟨_, [.nonterminal _]⟩, Finset.mem_filter.mpr ⟨hstep, ih⟩, Finset.mem_singleton_self _⟩)
-
-private theorem derives_of_unitReach {g : ContextFreeGrammar T} {A B : g.NT}
-    (h : Relation.ReflTransGen (UnitStep g) A B) : g.Derives [.nonterminal A] [.nonterminal B] := by
-  induction h with
-  | refl => exact .refl _
-  | tail _ hstep ih =>
-    exact ih.trans_produces (produces_nonterminal_iff.mpr ⟨_, hstep, rfl, rfl⟩)
 
 private def isNonUnitOutput {N : Type*} : List (Symbol T N) → Bool
   | [.nonterminal _] => false
@@ -754,15 +744,6 @@ private def interpWord {N : Type} (rules : List (ContextFreeRule T N))
     | .terminal a => [.terminal a]
     | .nonterminal X => interpNT rules X
 
-private theorem interpWord_map_terminal {N : Type} (rules : List (ContextFreeRule T N))
-    (w : List T) :
-    interpWord rules (w.map (Symbol.terminal (N := ProperCNFNT N))) = w.map Symbol.terminal := by
-  induction w with
-  | nil => rfl
-  | cons a ws ih =>
-    simp only [List.map_cons, interpWord, List.flatMap_cons, List.singleton_append] at ih ⊢
-    rw [ih]
-
 private theorem interpNT_atomNT {N : Type} {rules : List (ContextFreeRule T N)}
     {i j : ℕ} {r : ContextFreeRule T N} {s : Symbol T N}
     (hi : rules[i]? = some r) (hj : r.output[j]? = some s) :
@@ -857,10 +838,6 @@ private theorem properRulesToCNF_sound {g : ContextFreeGrammar T}
           (interpWord rules p)
     · cases hn
 
-private def liftProperSym {N : Type} : Symbol T N → Symbol T (ProperCNFNT N)
-  | .terminal a => .terminal a
-  | .nonterminal B => .nonterminal (.var B)
-
 private theorem binarizeChain_complete {N : Type} {initial : N}
     {rules : List (ContextFreeRule T N)} {i j : ℕ} {lhs : ProperCNFNT N}
     {s₀ s₁ : Symbol T N} {rest : List (Symbol T N)}
@@ -870,10 +847,10 @@ private theorem binarizeChain_complete {N : Type} {initial : N}
       ChomskyNormalFormRule.leaf (.term i (j + k)) a ∈
         (properRulesToCNF initial rules).rules) :
     (properRulesToCNF initial rules).toCFG.Derives [.nonterminal lhs]
-      ((s₀ :: s₁ :: rest).map liftProperSym) := by
+      ((s₀ :: s₁ :: rest).map (Symbol.mapNT ProperCNFNT.var)) := by
   let G := properRulesToCNF initial rules
   have hatom : ∀ (k : ℕ) (s : Symbol T N), (s₀ :: s₁ :: rest)[k]? = some s →
-      G.toCFG.Derives [.nonterminal (atomNT i (j + k) s)] [liftProperSym s] := by
+      G.toCFG.Derives [.nonterminal (atomNT i (j + k) s)] [Symbol.mapNT ProperCNFNT.var s] := by
     intro k s hs
     cases s with
     | nonterminal B => exact .refl _
@@ -905,7 +882,7 @@ private theorem properRulesToCNF_complete {g : ContextFreeGrammar T} (hg : g.IsP
     {rules : List (ContextFreeRule T g.NT)} (hmem : ∀ r ∈ g.rules, r ∈ rules)
     {u v : List (Symbol T g.NT)} (h : g.Derives u v) :
     (properRulesToCNF g.initial rules).toCFG.Derives
-      (u.map liftProperSym) (v.map liftProperSym) := by
+      (u.map (Symbol.mapNT ProperCNFNT.var)) (v.map (Symbol.mapNT ProperCNFNT.var)) := by
   induction h with
   | refl => exact .refl _
   | tail _ hp ih =>
@@ -914,7 +891,7 @@ private theorem properRulesToCNF_complete {g : ContextFreeGrammar T} (hg : g.IsP
     obtain ⟨i, hi_lt, hi⟩ := List.getElem_of_mem (hmem r hr)
     have hget : rules[i]? = some r := List.getElem?_eq_some_iff.mpr ⟨hi_lt, hi⟩
     have hstep : (properRulesToCNF g.initial rules).toCFG.Derives
-        [.nonterminal (.var r.input)] (r.output.map liftProperSym) := by
+        [.nonterminal (.var r.input)] (r.output.map (Symbol.mapNT ProperCNFNT.var)) := by
       have hprop := hg r hr
       match hout : r.output with
       | [] => exact absurd hout hprop.1
@@ -937,10 +914,11 @@ private theorem properRulesToCNF_complete {g : ContextFreeGrammar T} (hg : g.IsP
               exact List.mem_append_right _
                 ((mem_termLeafRules i 0 _ _).mpr ⟨k, a, hk, by simp⟩)⟩
     refine ih.trans ?_
-    simpa only [List.map_append, List.map_singleton, liftProperSym, List.append_assoc] using
+    simpa only [List.map_append, List.map_singleton, Symbol.mapNT_nonterminal,
+      List.append_assoc] using
       ContextFreeGrammar.Derives.append_left
-        (ContextFreeGrammar.Derives.append_right hstep (q.map liftProperSym))
-        (p.map liftProperSym)
+        (ContextFreeGrammar.Derives.append_right hstep (q.map (Symbol.mapNT ProperCNFNT.var)))
+        (p.map (Symbol.mapNT ProperCNFNT.var))
 
 /-- When `rules` enumerates the rules of a proper grammar `g`, `properRulesToCNF g.initial rules`
 is a `ChomskyNormalFormGrammar` with `nilRule = false` generating `g.language`. -/
@@ -954,14 +932,12 @@ theorem language_properRulesToCNF {g : ContextFreeGrammar T} (hg : g.IsProper)
   constructor
   · intro hw
     have h := properRulesToCNF_sound (fun r hr => (hiff r).mp hr) hw
-    rw [interpWord_map_terminal rules w] at h
-    simpa only [interpWord, interpNT, List.flatMap_cons, List.flatMap_nil, List.append_nil] using h
+    simp only [interpWord] at h
+    rw [Symbol.flatMap_terminal_eq _ (by intro _; rfl)] at h
+    simpa only [interpNT, List.flatMap_cons, List.flatMap_nil, List.append_nil] using h
   · intro hw
     have h := properRulesToCNF_complete hg (fun r hr => (hiff r).mpr hr) hw
-    have hmap : (w.map Symbol.terminal).map (liftProperSym (N := g.NT)) =
-        w.map Symbol.terminal := by
-      rw [List.map_map]; rfl
-    simpa only [hmap, List.map_singleton, liftProperSym] using h
+    simpa only [Symbol.map_mapNT_terminal, List.map_singleton, Symbol.mapNT_nonterminal] using h
 
 end Cslib
 

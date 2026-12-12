@@ -13,6 +13,7 @@ public import Mathlib.Data.Finset.Prod
 
 import CslibFrontier.Foundations.Order.FiniteFixedPoint
 import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Order.Iterate
 
 /-!
 # Computable Moore–Myhill–Nerode Minimal DFAs and Syntactic Monoids
@@ -257,11 +258,11 @@ theorem mem_reachFinset_iff {α : Type u} {Q : Type v}
   · rintro ⟨w, rfl⟩
     have hFix : stepFn D.reachFinset = D.reachFinset := by
       rw [hEq]
-      exact Finset.iterate_fixed_of_card_le hExt (fun _ => Finset.card_le_univ _)
+      exact Finset.iterate_fixed_of_card_le hExt (Finset.card_le_univ _)
     induction w using List.reverseRecOn with
     | nil =>
       rw [eval_nil, hEq]
-      exact Finset.subset_iterate_of_extensive hExt (Fintype.card Q) {D.start}
+      exact Function.id_le_iterate_of_id_le hExt (Fintype.card Q) {D.start}
         (Finset.mem_singleton_self D.start)
     | append_singleton u a ih =>
       rw [eval_append_singleton, ← hFix]
@@ -782,11 +783,11 @@ theorem mem_transFinset_iff {α : Type u} {Q : Type v}
     have hFix : stepFn D.transFinset = D.transFinset := by
       rw [hEq]
       exact Finset.iterate_fixed_of_card_le hExt
-        (fun _ => (Finset.card_le_univ _).trans_eq Fintype.card_fun)
+        ((Finset.card_le_univ _).trans_eq Fintype.card_fun)
     induction w using List.reverseRecOn with
     | nil =>
       rw [hEq]
-      exact Finset.subset_iterate_of_extensive hExt (Fintype.card Q ^ Fintype.card Q) {id}
+      exact Function.id_le_iterate_of_id_le hExt (Fintype.card Q ^ Fintype.card Q) {id}
         (Finset.mem_singleton_self id)
     | append_singleton u a ih =>
       have hFun : (fun q => D.evalFrom q (u ++ [a])) = fun q => D.step (D.evalFrom q u) a := by
