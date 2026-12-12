@@ -86,7 +86,7 @@ public section
 
 namespace Cslib.Crypto.RLWE
 
-open Cslib
+open Cslib Cslib.Negacyclic
 
 /-! ### Primitive `2d`-th Roots and Negacyclic CRT / Twisted-NTT Isomorphism -/
 
