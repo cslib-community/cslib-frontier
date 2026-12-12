@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+public import CslibFrontier.Crypto.Computational.DiscreteLog.VectorRelation
 public import CslibFrontier.Crypto.Protocols.BulletproofIPA
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-Level Bulletproofs IPA: Data Types, Generator Setup, Commitments, and Witness Folding
@@ -233,15 +232,17 @@ theorem toWord_injective (d : F.Desc) (n : ℕ) :
 
 /-! ## Generator sampling -/
 
-/-- Build `IPAGensWord` of length `len` from `2 * len + 1` natural-number exponents. -/
-private def ipaGensFromExps (d : F.Desc) (len : ℕ) (exps : List ℕ) : IPAGensWord :=
-  let gWord := F.encode d (F.generator d)
-  let gExps := exps.take len
-  let hExps := (exps.drop len).take len
-  let uExp := exps.getD (2 * len) 0
-  ⟨gExps.map fun e => F.smul (d, e, gWord),
-    hExps.map fun e => F.smul (d, e, gWord),
-    F.smul (d, uExp, gWord)⟩
+/-- Assemble an `IPAGensWord` of length `len` from a flat list of `2 * len + 1` encoded group
+elements `(g_0, ..., g_{len-1}, h_0, ..., h_{len-1}, u)`. -/
+@[expose] def ipaGensFromList (len : ℕ) (gw : List (List Bool)) : IPAGensWord :=
+  ⟨gw.take len, (gw.drop len).take len, gw.getD (2 * len) []⟩
+
+/-- Convert a flat `Fin (2 * len + 1)` generator vector into typed `IPAGens`. -/
+@[expose] def ipaGensOfVec (d : F.Desc) (len : ℕ) (gens : Fin (2 * len + 1) → F.Carrier d) :
+    IPAGens (ZMod (F.order d)) (F.Carrier d) len where
+  g i := gens ⟨i.val, by omega⟩
+  h i := gens ⟨len + i.val, by omega⟩
+  u := gens ⟨2 * len, by omega⟩
 
 /-- Convert `(2 * len + 1)` `ZMod (F.order d)` exponents into typed `IPAGens`. -/
 @[expose] def ipaGensOfExps (d : F.Desc) (len : ℕ) (exps : Fin (2 * len + 1) → ZMod (F.order d)) :
@@ -250,59 +251,56 @@ private def ipaGensFromExps (d : F.Desc) (len : ℕ) (exps : List ℕ) : IPAGens
   h i := (exps ⟨len + i.val, by omega⟩) • F.generator d
   u := (exps ⟨2 * len, by omega⟩) • F.generator d
 
-private theorem ipaGensFromExps_ofFn (d : F.Desc) (len : ℕ) (exps : Fin (2 * len + 1) → ℕ) :
-    F.ipaGensFromExps d len (List.ofFn exps) =
-      (F.ipaGensOfExps d len (fun i => (exps i : ZMod (F.order d)))).toWord F d := by
+/-- `ipaGensFromList` agrees with `(F.ipaGensOfVec d len gens).toWord F d` on `List.ofFn`-encoded
+group-element vectors. -/
+theorem ipaGensFromList_ofFn (d : F.Desc) (len : ℕ) (gens : Fin (2 * len + 1) → F.Carrier d) :
+    ipaGensFromList len (List.ofFn fun j => F.encode d (gens j)) =
+      (F.ipaGensOfVec d len gens).toWord F d := by
   apply IPAGensWord.ext
-  · -- Match the `g` generator vector coordinatewise.
-    dsimp only [ipaGensFromExps, ipaGensOfExps, IPAGens.toWord]
+  · dsimp only [ipaGensFromList, ipaGensOfVec, IPAGens.toWord]
     apply List.ext_getElem
-    · simp only [List.length_map, List.length_take, List.length_ofFn]
+    · simp only [List.length_take, List.length_ofFn]
       omega
     · intro i _ hi₂
-      rw [List.getElem_map, List.getElem_take, List.getElem_ofFn, List.getElem_ofFn, F.smul_encode]
-  · -- Match the `h` generator vector coordinatewise.
-    dsimp only [ipaGensFromExps, ipaGensOfExps, IPAGens.toWord]
+      rw [List.getElem_take, List.getElem_ofFn, List.getElem_ofFn]
+  · dsimp only [ipaGensFromList, ipaGensOfVec, IPAGens.toWord]
     apply List.ext_getElem
-    · simp only [List.length_map, List.length_take, List.length_drop, List.length_ofFn]
+    · simp only [List.length_take, List.length_drop, List.length_ofFn]
       omega
     · intro i _ hi₂
-      rw [List.getElem_map, List.getElem_take, List.getElem_drop, List.getElem_ofFn,
-        List.getElem_ofFn, F.smul_encode]
-  · -- Match the inner-product generator `u`.
-    dsimp only [ipaGensFromExps, ipaGensOfExps, IPAGens.toWord]
+      rw [List.getElem_take, List.getElem_drop, List.getElem_ofFn, List.getElem_ofFn]
+  · dsimp only [ipaGensFromList, ipaGensOfVec, IPAGens.toWord]
     rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn,
-      dite_eq_left (by omega : 2 * len < 2 * len + 1), Option.getD_some, F.smul_encode]
+      dite_eq_left (by omega : 2 * len < 2 * len + 1), Option.getD_some]
 
 /-- Sample `2 * len + 1` exponents with `F.sampleExp n d` and build encoded IPA generators. -/
 noncomputable def ipaSampleGensWord (n : ℕ) (d : F.Desc) (len : ℕ) :
     ProbComp IPAGensWord := do
-  let exps ← OracleComp.replicate (2 * len + 1) (F.sampleExp n d)
-  return F.ipaGensFromExps d len exps
+  let gw ← F.vectorSampleGensWord n d (2 * len + 1)
+  return ipaGensFromList len gw
+
+/-- `ipaSampleGensWord` evaluates to `ipaGensFromList len` applied to `vectorSampleGensWord`. -/
+theorem eval_ipaSampleGensWord (n : ℕ) (d : F.Desc) (len : ℕ) :
+    ProbComp.eval (F.ipaSampleGensWord n d len) =
+      (ProbComp.eval (F.vectorSampleGensWord n d (2 * len + 1))).map (ipaGensFromList len) := by
+  simp [ipaSampleGensWord]
 
 /-- Fair-coin IPA generator sampling is uniform strict PPT in `(1^n, d, 1^len)`. -/
 theorem isPPTOn_ipaSampleGensWord :
     IsPPTOn (encProd encUnary (encProd F.encDesc encUnary)) encIPAGensWord
       (fun ⟨n, d, len⟩ => F.ipaSampleGensWord n d len) := by
-  realize_ppt [ipaSampleGensWord, ipaGensFromExps]
+  have _ := F.isPPTOn_vectorSampleGensWord
+  realize_ppt [ipaSampleGensWord, ipaGensFromList]
 
 /-- Every supported word vector output of `ipaSampleGensWord` is a valid `IPAGens.toWord`
 of length `len`. -/
 theorem mem_support_ipaSampleGensWord (n : ℕ) (d : F.Desc) (len : ℕ) {gw : IPAGensWord}
     (hgw : gw ∈ (ProbComp.eval (F.ipaSampleGensWord n d len)).support) :
     ∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) len, gw = gens.toWord F d := by
-  dsimp only [ipaSampleGensWord] at hgw
-  supp_cases hgw with ⟨exps, hexps, rfl⟩
-  obtain ⟨hlen, _⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hexps
-  let v : Fin (2 * len + 1) → ℕ := fun i => exps.getD i.val 0
-  have hv : List.ofFn v = exps := by
-    apply List.ext_getElem
-    · simp [hlen]
-    · intro i _ hi₂
-      rw [List.getElem_ofFn]
-      simp [v, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₂]
-  refine ⟨F.ipaGensOfExps d len (fun i => (v i : ZMod (F.order d))), ?_⟩
-  rw [← F.ipaGensFromExps_ofFn d len v, hv]
+  rw [F.eval_ipaSampleGensWord, PMF.mem_support_map_iff] at hgw
+  obtain ⟨v, hv, rfl⟩ := hgw
+  obtain ⟨gens, rfl⟩ := F.mem_support_vectorSampleGensWord n d (2 * len + 1) hv
+  exact ⟨F.ipaGensOfVec d len gens, F.ipaGensFromList_ofFn d len gens⟩
 
 /-- Exact independent uniform IPA generator law over `F.Carrier d`. -/
 @[expose] noncomputable def ipaIdealGensLaw (d : F.Desc) (len : ℕ) :
@@ -316,23 +314,15 @@ theorem closeTo_ipaSampleGensWord (n : ℕ) (d : F.Desc) (len : ℕ) :
     CloseTo ((F.ipaIdealGensLaw d len).map (fun gens => gens.toWord F d))
       (ProbComp.eval (F.ipaSampleGensWord n d len))
       ((2 * len + 1 : ℝ≥0) / 2 ^ n : ℝ≥0) := by
-  refine Game.closeTo_of_advantage_decide_le fun E => ?_
-  rw [Game.advantage_comm]
-  -- Express both the word sampler and ideal generator law as maps of `2 * len + 1` i.i.d. draws.
-  have h1 : ProbComp.eval (F.ipaSampleGensWord n d len) =
-      (PMF.iid (ProbComp.eval (F.sampleExp n d)) (2 * len + 1)).map
-        (fun a => F.ipaGensFromExps d len (List.ofFn a)) := by
-    simp [ipaSampleGensWord, ProbComp.eval_replicate_iid, PMF.map, Function.comp_def]
-  have h2 : (F.ipaIdealGensLaw d len).map (fun gens => gens.toWord F d) =
-      (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) (2 * len + 1)).map
-        (fun a => (F.ipaGensOfExps d len a).toWord F d) := by
-    simp only [ipaIdealGensLaw, PMF.map_comp, PMF.iid_uniformOfFintype]
+  have hmap : ((F.vectorIdealGensLaw d (2 * len + 1)).map
+      fun gens => List.ofFn fun j => F.encode d (gens j)).map (ipaGensFromList len) =
+      (F.ipaIdealGensLaw d len).map (fun gens => gens.toWord F d) := by
+    simp only [vectorIdealGensLaw, ipaIdealGensLaw, PMF.map_comp, Function.comp_def,
+      F.ipaGensFromList_ofFn]
     rfl
-  rw [h1, h2, PMF.map, PMF.map]
-  simp only [← PMF.bind_pure_comp, Function.comp_def, F.ipaGensFromExps_ofFn]
-  have h := F.advantage_bind_iid_sampleExp_le n d (2 * len + 1)
-    (fun a => PMF.pure (decide ((F.ipaGensOfExps d len a).toWord F d ∈ E)))
-  simpa using h
+  rw [F.eval_ipaSampleGensWord, ← hmap]
+  simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one] using
+    (F.closeTo_vectorSampleGensWord n d (2 * len + 1)).map (ipaGensFromList len)
 
 /-! ## Word-level commitments and witness folding -/
 
