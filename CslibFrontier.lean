@@ -5310,6 +5310,7 @@ public import CslibFrontier.Computability.WordRAM.RegisterFrame
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Contract
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Params
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ColumnGateDigits
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedPorts
 public import CslibFrontier.Computability.Circuit.Boolean.CarryLookahead.PolyTime
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ColumnMultiplierDigits
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalLayout

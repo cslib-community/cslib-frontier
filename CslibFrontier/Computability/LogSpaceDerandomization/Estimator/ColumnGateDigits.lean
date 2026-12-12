@@ -216,7 +216,8 @@ theorem taskAuxClamped_eq {HP : FourthRootHierarchyParams 16 1 16 32 8} {P : ℕ
 
 open Classical in
 /-- Removing every correction port into an overfull column preserves the estimator's
-values. Each exposed precursor has auxiliary score one before the incoming gate. -/
+values: at least `colCap` precursors close the incoming gate. Each exposed precursor has
+auxiliary score one before the incoming gate. -/
 theorem rowEst_zero_of_correction_overfull {HP : FourthRootHierarchyParams 16 1 16 32 8}
     {P : ℕ} [Fact P.Prime] {B : HierarchyBase HP} {E : ℕ → Estimates P HP}
     (p : EstimatorParams) (M b : ℕ) (τ : RowTask P HP) (hτ : τ.detectors.isSome = true)
@@ -227,21 +228,21 @@ theorem rowEst_zero_of_correction_overfull {HP : FourthRootHierarchyParams 16 1 
     let terminals : Finset (ZMod P) := {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z}
     let sources : Finset (ZMod P) := {x | τ.frame.X (copyBase P HP) σ x}
     let precursor := sources.filter fun x =>
-      y ∈ terminals ∧ RowAccessClass.correction.Admits HP.θ (entry x) (rank x)
+      RowAccessClass.correction.Admits HP.θ (entry x) (rank x)
     (∀ x ∈ precursor, |(a x).row y 0 - entry x| ≤ HP.θ / 10000) →
     (∀ x ∈ precursor,
       |firstRank terminals HP.K (a x).defaultValue (a x).row - rank x| ≤ HP.θ / 10000) →
-    colCap HP < precursor.card → ∀ x, rowEst p B E M τ σ x y = 0 := by
+    colCap HP ≤ precursor.card → ∀ x, rowEst p B E M τ σ x y = 0 := by
   intro a terminals sources precursor he hr hcard x
   have hτ₁ : HP.τ₁ ≤ 1 := by rw [HP.τ₁_eq]; norm_num
   have hgate : taskGate p B E M τ σ y = 0 := by
     rw [taskGate, taskAuxClamped_eq p M b τ hb hζ0 hζ1 hE]
     refine columnGate_eq_zero_of_card_le colCap_pos hτ₁
-      (fun r hr => HP.incomingCutoff_zero hr) σ y hcard.le ?_ ?_
+      (fun r hr => HP.incomingCutoff_zero hr) σ y hcard ?_ ?_
     · intro z hz
       exact (mem_filter.mp (mem_filter.mp hz).1).2
     · intro z hz
-      have h := (mem_filter.mp hz).2.2
+      have h := (mem_filter.mp hz).2
       exact (RowAccessClass.auxiliary_one_of_correction HP.θ_pos (he z hz) (hr z hz) h).ge
   simp [rowEst, hτ, hgate]
 
