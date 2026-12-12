@@ -487,7 +487,9 @@ example :
       (fun _ : Unit => 95) (budget_const 95) raw row 0 1 .auxiliary 1 8 10 id
       (budget_id (.refl _)) select selectSpace
     let rank := ScoreStack.BucketRank.system base 2 (fun _ => 7) (budget_const 7)
-    let owner : rank.Frame := (.inr (.inl 5), none)
+    let owner : rank.Frame := (.inr (.inl ⟨5, none⟩), none)
+    let pushed : ScoreStack.StackRequest expr 3 3 := .inl (.inr (.inl .nop))
+    let scopedOwner : rank.Frame := (.inr (.inl ⟨5, some pushed⟩), none)
     let callers : List rank.Frame :=
       [(.inl (.inl (.inl (some 17))), none), (.inl (.inl (.inr (.inl .nop))), none)]
     ∀ previous : Bool,
@@ -506,10 +508,17 @@ example :
       (fun (((place, _), _, _), _) => place) (rank.par ((tally, pass :: owner :: callers), ())) =
         (if previous then 4 else 5) ∧
       base.leaf ((((.inl (.inr (.inr .guard)), [parent, suspended, scope]), 0, true), ())) =
-        (.inl (.inr (.inl (!previous))), 0, true) := by
-  intro expr row raw other otherSpace select selectSpace base rank owner callers
+        (.inl (.inr (.inl (!previous))), 0, true) ∧
+      let protocol := ScoreStack.BucketRank.scoredProtocol expr 3 3
+      let extra : List base.Frame := if protocol.keep pushed then [(pushed, none)] else []
+      let newMarker : base.Frame := (protocol.marker (5, previous), none)
+      (rank.par ((.inl protocol.tally, pass :: scopedOwner :: callers), ())).1 =
+        base.par (((protocol.tally, extra ++
+          ScoreStack.BucketRank.scoredWaiting base 2 (fun _ => 7) (budget_const 7) callers ++
+            [newMarker]), ())) := by
+  intro expr row raw other otherSpace select selectSpace base rank owner pushed scopedOwner callers
     previous seed tally pass q scope parent suspended
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · exact ScoreStack.BucketRank.system_pass_request base 2 (fun _ => 7) (budget_const 7)
       () previous (owner :: callers) (99, true)
   · have read := ScoreStack.BucketRank.system_word_leaf base 2 (fun _ => 7) (budget_const 7)
@@ -535,6 +544,11 @@ example :
     change ScoreTerminalTour.inverseProbeOffset (if previous then 4 else 5) q 0 = _ at offset
     rw [offset]
     cases previous <;> rfl
+  · intro protocol extra newMarker
+    have projected := ScoreStack.BucketRank.routed_tally_parameters
+      protocol base 2 (fun _ => 7) (budget_const 7) ⟨5, some pushed⟩ previous () callers none
+    by_cases keep : protocol.keep pushed <;>
+      simpa [extra, newMarker, Option.filter, keep] using projected
 
 end ScoreStackChecks
 

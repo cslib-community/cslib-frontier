@@ -1652,6 +1652,7 @@ example :
     let row := Row.ofCall owner
     let parent : Context 3 := ⟨11, 27, some row⟩
     let ctx : VectorPrefixContext := ⟨8, 3, 35, true, ⟨.digit, none⟩, some ⟨0, true, 0⟩⟩
+    let expr : NumExpr RowOutputInput := .leaf .first
     let invoke (stack : ForwardTerminal.Stack 3 0 1 2 0 0) :=
       ForwardTerminal.Invocation.reconstruct params 3 (fun (_ : Unit) => parent) (stack, ())
     ∀ terminal : Bool,
@@ -1659,10 +1660,12 @@ example :
       ∃ address,
         ctx.detectorRankAddress 1 2 (site.vector row.portCall) parent.modulus = some address ∧
         ∃ plan, ctx.operandPlan 1 = some plan ∧
+          detectorRankEntry expr 1 1 1 2 3 3 parent site ctx =
+            some ⟨address.place, some (detectorScopeCall expr 1 1 ⟨site, plan.digit.walk⟩)⟩ ∧
           (invoke (.row .enter, [(.detectorScope ⟨site, plan.digit.walk⟩, none)])).context =
             {parent with row := some (Row.ofCall address.score)} ∧
           (invoke (.row .enter, [])).context = parent := by
-  intro frame σ owner row parent ctx invoke terminal site
+  intro frame σ owner row parent ctx expr invoke terminal site
   have present :
       (ctx.detectorRankAddress (m := 3) 1 2 (site.vector row.portCall) parent.modulus).isSome := by
     cases terminal <;> decide +kernel
@@ -1670,20 +1673,21 @@ example :
   have hi : site.index ≤ 3 := show 2 ≤ 3 by decide
   have waiting : ctx.clock ≤ (site.vector row.portCall).clock := by
     cases terminal <;> decide +kernel
-  have rank := RankTallyParams.replayDetector_of_walk 1 2 3 3 site
-    (parent := parent) (r := row) rfl (by norm_num) hi ⟨σ, rfl⟩ waiting found
-  have slack : ∀ r ∈ parent.row, r.slack ≤ ctx.slack := by
-    intro r hr
-    change r ∈ some row at hr
-    obtain rfl := Option.mem_some_iff.mp hr
+  have slack : row.slack ≤ ctx.slack := by
     have finalGroup : row.slack = 1 := by
       change Cslib.RowCompression.dyadicSlack (groups 9) (groups 9 - 1) = 1
       decide +kernel
     rw [finalGroup]
     exact ctx.slack_pos
+  have rank := RankTallyParams.replayDetector_of_walk 1 2 3 3 site
+    (parent := parent) (r := row) rfl (by norm_num) hi ⟨σ, rfl⟩ waiting slack found
   obtain ⟨plan, hp, scope⟩ :=
-    RankTallyParams.replayDetector_scope params 1 2 3 2 1 3 hi slack rank
-  exact ⟨address, found, plan, hp, scope, rfl⟩
+    RankTallyParams.replayDetector_scope params 1 2 3 2 1 3 rank
+  have entry : detectorRankEntry expr 1 1 1 2 3 3 parent site ctx =
+      some ⟨address.place, some (detectorScopeCall expr 1 1 ⟨site, plan.digit.walk⟩)⟩ := by
+    simp only [detectorRankEntry, rank, hp]
+    rfl
+  exact ⟨address, found, plan, hp, entry, scope, rfl⟩
 
 open ForwardTerminal SourceTour.GuardedMotion Stack.ActiveTrail in
 -- A rank can only be replayed from the digit phase and its own vector clock.

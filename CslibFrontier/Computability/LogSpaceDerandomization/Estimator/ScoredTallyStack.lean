@@ -924,12 +924,25 @@ abbrev PassCall (Q : Type) := Bool × (ScoreBucketProc.Request ⊕ Q)
 abbrev encPassCall {Q : Type} (eq : Q ↪ List Bool) : PassCall Q ↪ List Bool :=
   encPair encBool (encSum (encFinite ScoreBucketProc.Request) eq)
 
-/-- A base call, a rank digit at a binary place, or a rank callback. -/
-abbrev RoutedRequest (Q : Type) := Q ⊕ (ℕ ⊕ PassCall Q)
+/-- The requested precision and an optional ordinary frame that remains in scope
+while both passes run. -/
+structure RankEntry (Q : Type) where
+  /-- The requested place before applying the input-dependent roof. -/
+  place : ℕ
+  /-- An ordinary replay request, supplied to the underlying evaluator as a waiting frame. -/
+  scope : Option Q
 
-/-- Tag the base request separately from the binary place and pass callback. -/
+variable {Q : Type} in
+/-- Frame the binary place before the optional ordinary request. -/
+enc_structure encRankEntry (eq : Q ↪ List Bool) : RankEntry Q where
+  place : encNat, scope : (encOption eq)
+
+/-- Run a base request, start a rank, or run one action of a rank pass. -/
+abbrev RoutedRequest (Q : Type) := Q ⊕ (RankEntry Q ⊕ PassCall Q)
+
+/-- Tag the base request separately from the rank entry and pass callback. -/
 abbrev encRoutedRequest {Q : Type} (eq : Q ↪ List Bool) : RoutedRequest Q ↪ List Bool :=
-  encSum eq (encSum encNat (encPassCall eq))
+  encSum eq (encSum (encRankEntry eq) (encPassCall eq))
 
 /-- The rank digit, a local word answer, or a reply from the base evaluator. -/
 abbrev RoutedReply (B : Type) (k : ℕ) := Dig ⊕ (ScoreBucketProc.Answer k ⊕ B)
@@ -1452,11 +1465,11 @@ end Replay
 /-- Shared requests include ordinary scored calls, a rank digit at a binary place,
 and the rank controller's local or tally callbacks. -/
 abbrev StackCall (e : NumExpr RowOutputInput) (K capacity : ℕ) :=
-  StackRequest e K capacity ⊕ (ℕ ⊕ Call e K capacity)
+  RoutedRequest (StackRequest e K capacity)
 
 /-- Tag the scored request separately from the binary rank place and rank callbacks. -/
 abbrev encStackCall (e : NumExpr RowOutputInput) (K capacity : ℕ) :=
-  encSum (encRequest e K capacity) (encSum encNat (encCall e K capacity))
+  encRoutedRequest (encRequest e K capacity)
 
 private structure Scope where
   place : ℕ
@@ -1467,7 +1480,7 @@ private enc_structure encScope : Scope where
 
 private def reenter {Q : Type} (s : Scope) : RoutedRequest Q → Scope
   | .inl _ => s
-  | .inr (.inl t) => ⟨t, none⟩
+  | .inr (.inl r) => ⟨r.place, none⟩
   | .inr (.inr (_, .inl _)) => s
   | .inr (.inr (previous, .inr _)) => {s with pass := some previous}
 
@@ -1481,7 +1494,9 @@ private theorem reenter_space {Q : Type} (eq : Q ↪ List Bool) :
   let scored := eq
   let choice := encSum localCommand scored
   let regs := fst (encPair encScope encBool) scored
-  have reset := encScope_mk_budget (snd encScope encNat) (budget_const none)
+  let entry := encRankEntry eq
+  have reset := encScope_mk_budget
+    (encRankEntry_place_budget eq (snd encScope entry)) (budget_const none)
   have prior := encScope_place_budget (fst encScope encBool)
   have pass := encScope_mk_budget (budget_comp_linear prior regs) (budget_optionSome regs.snd')
   have branch := sumElimSnd (fst (encPair encScope encBool) localCommand).fst' pass
@@ -1498,8 +1513,10 @@ private theorem reenter_growth {Q : Type} (eq : Q ↪ List Bool) (s : Scope) (q 
   rcases s with ⟨t, old⟩
   rcases q with q | (requested | ⟨previous, command | req⟩)
   · exact Nat.le_add_right ..
-  · simp only [reenter, encScope_apply, length_encPair, encOption_none, List.length_nil,
+  · have place := length_le_encPair_left encNat (encOption eq) (requested.place, requested.scope)
+    simp only [reenter, encScope_apply, length_encPair, encOption_none, List.length_nil,
       encRoutedRequest, encSum_inl, encSum_inr, List.length_cons]
+    change (encNat requested.place).length ≤ (encRankEntry eq requested).length at place
     omega
   · exact Nat.le_add_right ..
   · have bit : (encBool previous).length = 1 := rfl
@@ -1517,7 +1534,7 @@ private theorem localCommand_space {Q : Type} (eq : Q ↪ List Bool) :
       fun q => (encRoutedRequest eq q).length := by
   intro out
   exact (sumElim (budget_const (encIn := eq) none)
-    (sumElim (budget_const (encIn := encNat) none)
+    (sumElim (budget_const (encIn := encRankEntry eq) none)
       (sumElimSnd (budget_optionSome (budget_id (enc := out) (.refl _)))
         (budget_const none)))).of_enc_eq fun q => by
           rcases q with _ | _ | ⟨_, _ | _⟩ <;> rfl
@@ -1551,7 +1568,7 @@ private theorem routedKind_space :
   have tally := budget_ite protocol.isTally_space (budget_const (encB := result) (some (.inr true)))
     (budget_const none)
   have route := sumElim (budget_const (encIn := encFinite ScoreBucketProc.Request) none) tally
-  refine (sumElim ordinary (sumElim (budget_const (encIn := encNat) (some (.inr false)))
+  refine (sumElim ordinary (sumElim (budget_const (encIn := encRankEntry eq) (some (.inr false)))
     (budget_comp_linear route (snd encBool source)))).of_enc_eq ?_
   rintro (r | (t | ⟨prev, _ | q⟩))
   · cases h : P.kind r <;> simp [routedKind, h, result]
@@ -1601,15 +1618,27 @@ private def routedActive : RoutedRequest Q → Q
   | .inl q => q
   | .inr _ => protocol.tally
 
+private def retainOrdinary (q : Q) : Option Q :=
+  if protocol.keep q then some q else none
+
+private theorem retainOrdinary_space :
+    ComputableInSpace (retainOrdinary protocol) eq (encOption eq) fun q => (eq q).length :=
+  budget_ite protocol.keep_space (budget_optionSome (budget_id (.refl _))) (budget_const none)
+
 private def routedProjected : RoutedRequest Q → Option Q
-  | .inl q => if protocol.keep q then some q else none
-  | .inr _ => none
+  | .inl q => retainOrdinary protocol q
+  | .inr (.inl entry) => entry.scope.bind (retainOrdinary protocol)
+  | .inr (.inr _) => none
 
 private theorem routedProjected_space :
     ComputableInSpace (routedProjected protocol) (encRoutedRequest eq) (encOption eq)
-      fun q => (encRoutedRequest eq q).length :=
-  (sumElim (budget_ite protocol.keep_space (budget_optionSome (budget_id (.refl _)))
-    (budget_const none)) (budget_const none)).of_enc_eq fun q => by cases q <;> rfl
+      fun q => (encRoutedRequest eq q).length := by
+  let entry := encRankEntry eq
+  have fromScope := budget_comp_linear (optionElim none (retainOrdinary_space protocol))
+    (encRankEntry_scope_budget eq (budget_id (enc := entry) (.refl _)))
+  refine (sumElim (retainOrdinary_space protocol) (sumElim fromScope
+    (budget_const none))).of_enc_eq ?_
+  rintro (q | (⟨t, _ | q⟩ | callback)) <;> rfl
 
 private def routedTrace (trace : RoutedRequest Q × List (RoutedFrame protocol P k)) :
     Q × List P.Frame :=
@@ -1621,7 +1650,7 @@ private theorem routedTrace_space :
       (ProcSystem.encRequestStack eq (encOption P.encZ))
       fun trace => (encRoutedTrace protocol P k trace).length := by
   have active := sumElim (budget_id (enc := eq) (.refl _))
-    (budget_const (encIn := encSum encNat (encPassCall eq)) protocol.tally)
+    (budget_const (encIn := encSum (encRankEntry eq) (encPassCall eq)) protocol.tally)
   have active' : ComputableInSpace (routedActive protocol) (encRoutedRequest eq) eq
       fun q => (encRoutedRequest eq q).length :=
     active.of_enc_eq (by rintro (q | q) <;> rfl)
@@ -1759,16 +1788,32 @@ theorem routedWaiting_avoids (waiting : List (routedStack).Frame) (blocked : Q)
   intro equal
   change q = blocked at equal
   subst q
-  rcases parent with ⟨r | _, _⟩
-  · change (if protocol.keep r then some r else none) = some blocked at hq
-    split at hq
+  have impossible (r : Q) (h : retainOrdinary protocol r = some blocked) : False := by
+    unfold retainOrdinary at h
+    split at h
     · rename_i keep
-      have equal := Option.some.inj hq
-      subst r
-      rw [reject] at keep
+      have same := Option.some.inj h
+      rw [same, reject] at keep
       cases keep
-    · cases hq
+    · cases h
+  rcases parent with ⟨r | (entry | callback), _⟩
+  · exact impossible r hq
+  · obtain ⟨r, _, kept⟩ := Option.bind_eq_some_iff.mp hq
+    exact impossible r kept
   · cases hq
+
+/-- A scoped rank entry contributes the given ordinary frame to replay. -/
+theorem routedWaiting_rankEntry (entry : RankEntry Q) (waiting : List (routedStack).Frame)
+    (saved : Option (Σ kind, ((routedStack).proc kind).Z)) :
+    routedWaiting protocol P k cap hcap ((.inr (.inl entry), saved) :: waiting) =
+      ((entry.scope.filter protocol.keep).map (fun q => (q, none))).toList ++
+        routedWaiting protocol P k cap hcap waiting := by
+  unfold routedWaiting
+  rw [List.filterMap_cons]
+  cases h : entry.scope with
+  | none => simp [routedProjected, h]
+  | some q =>
+    cases hk : protocol.keep q <;> simp [routedProjected, h, retainOrdinary, Option.filter, hk]
 
 /-- Calls routed from the rank stack replay ordinary requests without their saved states. -/
 theorem routedWaiting_erase (waiting : List (routedStack).Frame) :
@@ -1792,18 +1837,18 @@ def routedRankKind : (routedStack).κ := by
 local notation "routedRankTag" => routedRankKind protocol P k cap hcap
 
 /-- Enter the rank controller at the requested place. -/
-theorem routed_rank_kind (t : ℕ) :
-    (routedStack).kind (.inr (.inl t)) = some routedRankTag := by
+theorem routed_rank_kind (entry : RankEntry Q) :
+    (routedStack).kind (.inr (.inl entry)) = some routedRankTag := by
   rfl
 
 /-- A rank word operation inherits the entry's capped output place. Its pass bit chooses the
 precision used by the local operation, which preserves the other shared registers. -/
-theorem routed_word_leaf (t : ℕ) (previous : Bool) (command : ScoreBucketProc.Request)
+theorem routed_word_leaf (entry : RankEntry Q) (previous : Bool) (command : ScoreBucketProc.Request)
     (a : α) (word : ℕ) (s : S) (waiting : List (routedStack).Frame)
     (saved : Option (Σ kind, ((routedStack).proc kind).Z)) :
-    let root : (routedStack).Frame := (.inr (.inl t), saved)
+    let root : (routedStack).Frame := (.inr (.inl entry), saved)
     ((routedStack).leaf ((((.inr (.inr (previous, .inl command)), root :: waiting), word, s), a))) =
-      let (reply, next) := wordReply k (min t (cap a)) previous command word
+      let (reply, next) := wordReply k (min entry.place (cap a)) previous command word
       (.inr (.inl reply), next, s) := by
   rfl
 
@@ -1818,22 +1863,27 @@ def routedPassFrame (previous : Bool) : (routedStack).Frame :=
 
 /-- The selected pass supplies the ordinary tally child's reconstructed precision.
 Its suspended caller keeps the pass bit on the actual stack. -/
-theorem routed_tally_parameters (t : ℕ) (previous : Bool) (a : α)
+theorem routed_tally_parameters (entry : RankEntry Q) (previous : Bool) (a : α)
     (waiting : List (routedStack).Frame)
     (savedRank : Option (Σ kind, ((routedStack).proc kind).Z)) :
-    let root : (routedStack).Frame := (.inr (.inl t), savedRank)
+    let root : (routedStack).Frame := (.inr (.inl entry), savedRank)
     let pass := routedPassFrame protocol P k cap hcap previous
-    let marker : P.Frame := (protocol.marker (min t (cap a), previous), none)
+    let marker : P.Frame := (protocol.marker (min entry.place (cap a), previous), none)
     ((routedStack).par ((.inl protocol.tally, pass :: root :: waiting), a)).1 =
-      P.par (((protocol.tally, routedWaiting protocol P k cap hcap waiting ++ [marker]), a)) := by
-  rfl
+      P.par (((protocol.tally,
+        ((entry.scope.filter protocol.keep).map (fun q => (q, none))).toList ++
+          routedWaiting protocol P k cap hcap waiting ++ [marker]), a)) := by
+  intro root pass marker
+  change P.par (((protocol.tally,
+    routedWaiting protocol P k cap hcap (root :: waiting) ++ [marker]), a)) = _
+  rw [routedWaiting_rankEntry]
 
 /-- The rank's suspended frame and framed outgoing request cost its binary entry
 plus a fixed allowance. No saved controller state contains the score word or the place. -/
 theorem routed_rank_saved_charge :
-    ∃ C : ℕ, ∀ (t : ℕ) (a : α) (waiting : List (routedStack).Frame)
+    ∃ C : ℕ, ∀ (entry : RankEntry Q) (a : α) (waiting : List (routedStack).Frame)
       (z : ((routedStack).proc routedRankTag).Z) (child : RoutedRequest Q),
-      let route : RoutedRequest Q := .inr (.inl t)
+      let route : RoutedRequest Q := .inr (.inl entry)
       ((routedStack).proc routedRankTag).Saves ((routedStack).par ((route, waiting), a)) z child →
       ((routedStack).encFrame (route, some ⟨routedRankTag, z⟩)).length + 1 +
         2 * (encRoutedRequest eq child).length ≤
@@ -1841,8 +1891,8 @@ theorem routed_rank_saved_charge :
   let _ := (routedStack).finite
   obtain ⟨B, bound⟩ := routedController_saved_charge protocol k
   refine ⟨B + 2 * Nat.card (routedStack).κ + 7, ?_⟩
-  intro t a waiting z child route saved
-  change ∃ request, (routedController protocol k).Saves (decide (min t (cap a) = 0))
+  intro entry a waiting z child route saved
+  change ∃ request, (routedController protocol k).Saves (decide (min entry.place (cap a) = 0))
     z request ∧ child = .inr (.inr request) at saved
   obtain ⟨req, hs, rfl⟩ := saved
   have fit := bound hs
@@ -1856,15 +1906,15 @@ theorem routed_rank_saved_charge :
 
 /-- Run the rank controller's existing local proof on the shared stack. Callback certificates
 are charged at their actual suspended frames, including the rank entry's binary place. -/
-theorem routed_rank_calls (t : ℕ) (a : α) (waiting : List (routedStack).Frame)
+theorem routed_rank_calls (entry : RankEntry Q) (a : α) (waiting : List (routedStack).Frame)
     (model : RoutedRequest Q → ℕ × S → RoutedReply B k × ℕ × S)
     (s : ℕ × S) (out : RoutedReply B k × ℕ × S) (W fuel : ℕ)
     (Inv : ℕ × S → Prop) (AnswerOk : RoutedReply B k → Prop) :
-    let route : RoutedRequest Q := .inr (.inl t)
+    let route : RoutedRequest Q := .inr (.inl entry)
     let proc := (routedStack).proc routedRankTag
     let params := (routedStack).par ((route, waiting), a)
     let rank := routedController protocol k
-    let zero := decide (min t (cap a) = 0)
+    let zero := decide (min entry.place (cap a) = 0)
     rank.RunsTo zero (fun q => model (.inr (.inr q))) (rank.start zero, none) s out →
     ((routedStack).encFrame (route, none)).length ≤ W →
     (∀ state, Inv state → (encPair encNat encS state).length ≤ W) →
@@ -1882,7 +1932,7 @@ theorem routed_rank_calls (t : ℕ) (a : α) (waiting : List (routedStack).Frame
     (budget_natEq (snd encP encNat) (budget_const 0)) run
   have lifted : proc.RunsTo params model (proc.start params, none) s out :=
     RawProc.RunsTo.mapAsk (budget_sumInr (budget_sumInr (snd _ _))) copied
-  refine (routedStack).calls_raw (Inv := Inv) (routed_rank_kind protocol P k cap hcap t)
+  refine (routedStack).calls_raw (Inv := Inv) (routed_rank_kind protocol P k cap hcap entry)
     rfl lifted hentry ?_ hstate ?_ live good
   · intro z q saved
     exact (children z q s saved live).1
@@ -2074,7 +2124,7 @@ private theorem routed_base_calls (a : α)
 theorem routedHistory_pass (a : α) (t : ℕ) (previous : Bool)
     (waiting : List (routedStack).Frame)
     (saved : Option (Σ kind, ((routedStack).proc kind).Z)) :
-    let root : (routedStack).Frame := (.inr (.inl t), saved)
+    let root : (routedStack).Frame := (.inr (.inl ⟨t, none⟩), saved)
     routedHistory protocol P k cap hcap a
         (routedPassFrame protocol P k cap hcap previous :: root :: waiting) =
       routedWaiting protocol P k cap hcap waiting ++
@@ -2176,11 +2226,11 @@ theorem routed_rank_calls_of_tally (encodeCount : ℕ → B)
     (AnswerOk : α → RoutedReply B k → Prop)
     (digitOk : ∀ a d, AnswerOk a (.inl d))
     (wordOk : ∀ a r, AnswerOk a (.inr (.inl r))) :
-    ∃ C : ℕ, ∀ (t : ℕ) (a : α) (waiting : List (routedStack).Frame)
+    ∃ C : ℕ, ∀ (entry : RankEntry Q) (a : α) (waiting : List (routedStack).Frame)
       (bucket : ℕ → ℕ → Fin (k + 1)) (count : Bool → ℕ → Fin (k + 1))
       (s : S) (W tallyFuel fuel : ℕ),
-      let u := min t (cap a)
-      let route : RoutedRequest Q := .inr (.inl t)
+      let u := min entry.place (cap a)
+      let route : RoutedRequest Q := .inr (.inl entry)
       let proc := (routedStack).proc routedRankTag
       let params := (routedStack).par ((route, waiting), a)
       (∀ previous q, let v := if previous then u - 1 else u
@@ -2200,7 +2250,7 @@ theorem routed_rank_calls_of_tally (encodeCount : ℕ → B)
         (.inl (scoreBucketRankDigit (fun v q => (bucket v q).val) k u), 0, s) (AnswerOk a) := by
   obtain ⟨C, charge⟩ := routed_rank_saved_charge protocol P k cap hcap
   refine ⟨C, ?_⟩
-  intro t a waiting bucket count s W tallyFuel fuel u route proc params
+  intro entry a waiting bucket count s W tallyFuel fuel u route proc params
     hcount hframe hcharge hmax tally
   have hstate (q : ℕ) (hq : q ≤ 2 ^ u) : (encPair encNat encS (q, s)).length ≤ W := by
     simp only [length_encPair] at hmax ⊢
@@ -2221,7 +2271,7 @@ theorem routed_rank_calls_of_tally (encodeCount : ℕ → B)
     bucket response 0 s (by
       intro previous q v hp hq
       exact congrArg (·, q, s) (hcount previous q hp hq))
-  refine routed_rank_calls protocol P k cap hcap t a waiting oracle (0, s) _ W fuel
+  refine routed_rank_calls protocol P k cap hcap entry a waiting oracle (0, s) _ W fuel
     Inv (AnswerOk a) run (by rw [fit route]; omega) ?_ ?_ ⟨Nat.zero_le _, rfl⟩ (digitOk a _)
   · intro live h
     obtain ⟨q, memory⟩ := live
@@ -2233,7 +2283,7 @@ theorem routed_rank_calls_of_tally (encodeCount : ℕ → B)
     change memory = s at he
     subst memory
     let owner : (routedStack).Frame := (route, some ⟨routedRankTag, z⟩)
-    have hc := charge t a waiting z child hs
+    have hc := charge entry a waiting z child hs
     change ((routedStack).encFrame owner).length + 1 +
       2 * (encRoutedRequest eq child).length ≤ 2 * (encRoutedRequest eq route).length + C at hc
     have ownerFits : ((routedStack).encFrame owner).length ≤ W := by omega
@@ -2254,7 +2304,7 @@ theorem routed_rank_calls_of_tally (encodeCount : ℕ → B)
         · exact hq
         · exact (Nat.sub_le ..).trans hq
         · exact Nat.zero_le _
-      have leaf := routed_word_leaf protocol P k cap hcap t previous cmd a q s waiting owner.2
+      have leaf := routed_word_leaf protocol P k cap hcap entry previous cmd a q s waiting owner.2
       change (routedStack).leaf ((((.inr (.inr (previous, .inl cmd)), owner :: waiting),
         q, s), a)) = _ at leaf
       have run := (routedStack).calls_leaf (n := 0) (a := a) (l := owner :: waiting)
@@ -2311,12 +2361,12 @@ precision used by the local operation, which preserves the other shared register
 theorem system_word_leaf (t : ℕ) (previous : Bool) (command : ScoreBucketProc.Request)
     (a : α) (word : ℕ) (s : S) (waiting : List (stack).Frame)
     (saved : Option (Σ kind, ((stack).proc kind).Z)) :
-    let root : (stack).Frame := (.inr (.inl t), saved)
+    let root : (stack).Frame := (.inr (.inl ⟨t, none⟩), saved)
     ((stack).leaf ((((.inr (.inr (previous, .inl command)), root :: waiting), word, s), a))) =
       let (reply, next) := wordReply k (min t (cap a)) previous command word
       (.inr (.inl reply), next, s) := by
   exact routed_word_leaf (scoredProtocol e K capacity) P k cap hcap
-    t previous command a word s waiting saved
+    ⟨t, none⟩ previous command a word s waiting saved
 
 /-- The suspended pass entry keeps its precision selector and has a unit local state. -/
 abbrev passFrame := routedPassFrame (scoredProtocol e K capacity) P k cap hcap
@@ -2325,13 +2375,13 @@ abbrev passFrame := routedPassFrame (scoredProtocol e K capacity) P k cap hcap
 Its suspended caller keeps the pass bit on the actual stack. -/
 theorem system_tally_parameters (t : ℕ) (previous : Bool) (a : α)
     (waiting : List (stack).Frame) (savedRank : Option (Σ kind, ((stack).proc kind).Z)) :
-    let root : (stack).Frame := (.inr (.inl t), savedRank)
+    let root : (stack).Frame := (.inr (.inl ⟨t, none⟩), savedRank)
     let pass := passFrame P k cap hcap previous
     let marker : P.Frame := (passScope e K capacity (min t (cap a)) previous, none)
     ((stack).par ((.inl (.inl (.inl none)), pass :: root :: waiting), a)).1 =
       P.par (((.inl (.inl none), scoredWaiting P k cap hcap waiting ++ [marker]), a)) := by
   exact routed_tally_parameters (scoredProtocol e K capacity) P k cap hcap
-    t previous a waiting savedRank
+    ⟨t, none⟩ previous a waiting savedRank
 
 /-- Project the ordinary call history with the current pass's single precision marker. -/
 abbrev scoredHistory := routedHistory (scoredProtocol e K capacity) P k cap hcap
@@ -2339,7 +2389,7 @@ abbrev scoredHistory := routedHistory (scoredProtocol e K capacity) P k cap hcap
 /-- A rank pass replays one marker after the pre-existing ordinary waiting requests. -/
 private theorem scoredHistory_pass (a : α) (t : ℕ) (previous : Bool) (waiting : List (stack).Frame)
     (saved : Option (Σ kind, ((stack).proc kind).Z)) :
-    let root : (stack).Frame := (.inr (.inl t), saved)
+    let root : (stack).Frame := (.inr (.inl ⟨t, none⟩), saved)
     scoredHistory P k cap hcap a (passFrame P k cap hcap previous :: root :: waiting) =
       scoredWaiting P k cap hcap waiting ++
         [(passScope e K capacity (min t (cap a)) previous, none)] := by
@@ -2446,7 +2496,7 @@ theorem replay_pass_tally_parameters (k t : ℕ) (cap : α → ℕ)
     (saved : Option (Σ kind, ((system (replayed) k cap hcap).proc kind).Z)) :
     let ranked := system (replayed) k cap hcap
     let pass := passFrame (replayed) k cap hcap previous
-    let root : ranked.Frame := (.inr (.inl t), saved)
+    let root : ranked.Frame := (.inr (.inl ⟨t, none⟩), saved)
     let ((p, _, _), _) := ranked.par ((.inl (.inl (.inl none)), pass :: root :: waiting), a)
     let u := min t (cap a)
     p = (select (init a, some (if previous then u - 1 else u)), .nop) := by
@@ -2484,7 +2534,7 @@ theorem replay_rank_tally_calls (k t : ℕ) (cap : α → ℕ)
     (digitFuel : ScoreQuery K → ℕ × S → ℕ) :
     let ranked := system (replayed) k cap hcap
     let pass := passFrame (replayed) k cap hcap previous
-    let root : ranked.Frame := (.inr (.inl t), saved)
+    let root : ranked.Frame := (.inr (.inl ⟨t, none⟩), saved)
     let u := min t (cap a)
     let marker : (replayed).Frame := (passScope e K capacity u previous, none)
     let history := scoredWaiting (replayed) k cap hcap waiting ++ [marker]

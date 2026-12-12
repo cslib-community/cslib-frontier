@@ -326,6 +326,15 @@ private theorem encOrdinalGroup_inSpace {X : Type} {e : X ↪ List Bool} {B : X 
   exact budget_sumInr (budget_sumInr (budget_sumInr (budget_sumInr
     (budget_sumInr (budget_sumInr (budget_sumInr (budget_sumInl hr)))))))
 
+/-- Encode a walked detector scope as an ordinary replay request in the same budget. -/
+theorem budget_detectorScope {X : Type} {e : X ↪ List Bool} {B : X → ℕ}
+    (K : ℕ) {r : X → DetectorScope} (hr : ComputableInSpace r e encDetectorScope B) :
+    ComputableInSpace (fun x => Request.detectorScope (K := K) (r x)) e (encRequest K) B := by
+  refine .of_enc_eq (encB := encRequestRepr K)
+    (f := fun x => requestRepr K (.detectorScope (r x))) ?_ (fun _ => rfl)
+  exact budget_sumInr (budget_sumInr (budget_sumInr (budget_sumInr
+    (budget_sumInr (budget_sumInr (budget_sumInr (budget_sumInr hr)))))))
+
 private theorem requestRepr_inSpace (K : ℕ) :
     ComputableInSpace (requestRepr K) (encRequest K) (encRequestRepr K)
       (fun q => (encRequest K q).length) := of_inO (.of_eq fun _ => rfl)
@@ -1127,7 +1136,8 @@ theorem Context.query_withOrdinal (c : Context m) (ordinal : ℕ) :
   cases h : c.row <;> simp [query, withOrdinal, h]
 
 /-- The slack of the current producing group. -/
-def Row.slack (r : Row m) : ℕ := dyadicSlack (groups r.query.budget) r.query.producingGroup
+@[expose] def Row.slack (r : Row m) : ℕ :=
+  dyadicSlack (groups r.query.budget) r.query.producingGroup
 
 private def earlierList : (Option ℕ ⊕ (ℕ ⊕ ℕ)) → Bool
   | .inr (.inl _) => true
