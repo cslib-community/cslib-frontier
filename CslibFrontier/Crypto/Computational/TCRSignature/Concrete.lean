@@ -62,6 +62,8 @@ Provides conditional resource-indexed (`Game.SuccWithin`) concrete transfer step
 * `Cslib.Crypto.TCRSignature.targetedPairHashFamily`: `KeyedHashFamily` packaging
   `targetedPairHash` (`keyLen = digestLen = id`; TCR only on `n`-bit inputs, not unrestricted
   `List Bool`).
+* `Cslib.Crypto.TCRSignature.fixedKeyDecoder`: total decoder for `(n, otKey, hashKey)` words shared
+  by `fixedKeyHashSign` and `fixedKeyTargetedForger`.
 * `Cslib.Crypto.TCRSignature.fixedKeyHashSign`: naive hash-and-sign `WordSignatureScheme` placing
   the hash key `k` inside `pk`.
 * `Cslib.Crypto.TCRSignature.fixedKeyTargetedForger`: 1-query strict oracle-PPT forger breaking
@@ -382,32 +384,10 @@ theorem targetedPairHashFamily_digestLen (n : ℕ) : targetedPairHashFamily.dige
 theorem targetedPairHashFamily_eval (n : ℕ) (k m : List Bool) :
     targetedPairHashFamily.eval n k m = targetedPairHash k m := by rfl
 
-/-- Total decoder for `(n, otKey, hashKey)` words used by `fixedKeyHashSign`. -/
+/-- Total decoder for `(n, otKey, hashKey)` words used by `fixedKeyHashSign` and
+`fixedKeyTargetedForger`. -/
 @[expose] def fixedKeyDecoder : Decoder (encProd encUnary (encProd encBits encBits)) :=
   Decoder.unary.pair (Decoder.bits.pair Decoder.bits)
-
-/-- Key generation for `fixedKeyHashSign`: samples an underlying `S` key pair at `otsParam H n`
-and a single shared `H.keyLen n`-bit hash key `k` embedded in both `pk` and `sk`. -/
-@[expose] noncomputable def fixedKeyGen (S : SignatureScheme) (H : KeyedHashFamily) (n : ℕ) :
-    ProbComp (List Bool × List Bool) := do
-  let keys ← S.keyGen (otsParam H n)
-  let k ← BitString.sampleList (H.keyLen n)
-  return (encProd encUnary (encProd encBits encBits) (n, keys.1, k),
-    encProd encUnary (encProd encBits encBits) (n, keys.2, k))
-
-/-- Signing algorithm for `fixedKeyHashSign`: decodes `(n, otSk, hashKey)` from `sk` and signs
-`otsMsg H n hashKey (H.eval n hashKey msg)` under `S.sign`. -/
-@[expose] noncomputable def fixedKeySign (S : SignatureScheme) (H : KeyedHashFamily)
-    (sk msg : List Bool) : ProbComp (List Bool) :=
-  let (n, otSk, hashKey) := fixedKeyDecoder.decode sk
-  S.sign otSk (otsMsg H n hashKey (H.eval n hashKey msg))
-
-/-- Verification algorithm for `fixedKeyHashSign`: decodes `(n, otPk, hashKey)` from `pk` and
-verifies `sig` on `otsMsg H n hashKey (H.eval n hashKey msg)` under `S.verify`. -/
-@[expose] def fixedKeyVerify (S : SignatureScheme) (H : KeyedHashFamily)
-    (pk msg sig : List Bool) : Bool :=
-  let (n, otPk, hashKey) := fixedKeyDecoder.decode pk
-  S.verify otPk (otsMsg H n hashKey (H.eval n hashKey msg)) sig
 
 attribute [local fun_prop] computableInPolyTime_otsBudget computableInPolyTime_otsParam
   computableInPolyTime_otsParamInv computableInPolyTime_otsMsg_eval_comp
@@ -420,16 +400,24 @@ on fixed-length `n`-bit inputs (not unrestricted `List Bool`), this does not by 
 fixed-key from fresh-key `WordSignatureScheme`s over all bit strings. -/
 @[expose] noncomputable def fixedKeyHashSign (S : SignatureScheme) (H : KeyedHashFamily) :
     WordSignatureScheme where
-  keyGen := fixedKeyGen S H
-  sign := fixedKeySign S H
-  verify := fixedKeyVerify S H
-  keyGen_ppt := by ppt [fixedKeyGen]
-  sign_ppt := by ppt [fixedKeySign]
-  verify_polyTime := by polytime [fixedKeyVerify]
+  keyGen n := do
+    let keys ← S.keyGen (otsParam H n)
+    let k ← BitString.sampleList (H.keyLen n)
+    return (encProd encUnary (encProd encBits encBits) (n, keys.1, k),
+      encProd encUnary (encProd encBits encBits) (n, keys.2, k))
+  sign sk msg :=
+    let (n, otSk, hashKey) := fixedKeyDecoder.decode sk
+    S.sign otSk (otsMsg H n hashKey (H.eval n hashKey msg))
+  verify pk msg sig :=
+    let (n, otPk, hashKey) := fixedKeyDecoder.decode pk
+    S.verify otPk (otsMsg H n hashKey (H.eval n hashKey msg)) sig
+  keyGen_ppt := by ppt
+  sign_ppt := by ppt
+  verify_polyTime := by polytime
   verify_sign n pk sk hkeys msg sig hsig := by
-    supp_cases hkeys [fixedKeyGen, BitString.eval_sampleList] with
+    supp_cases hkeys [BitString.eval_sampleList] with
       ⟨otKeys, hotKeys, k, -, rfl, rfl⟩
-    simp only [fixedKeySign, fixedKeyVerify, fixedKeyDecoder.decode_enc] at hsig ⊢
+    simp only [fixedKeyDecoder.decode_enc] at hsig ⊢
     exact S.verify_sign (otsParam H n) otKeys hotKeys _ (length_otsMsg H n k _) sig hsig
 
 /-- Explicit 1-query strict oracle-PPT forger breaking `fixedKeyHashSign S targetedPairHashFamily`:
@@ -478,7 +466,7 @@ theorem succProbability_fixedKeyHashSign_targetedPairHash_eq_one
     simp only [WordSignatureScheme.eufCmaGame, fixedKeyHashSign, fixedKeyTargetedForger,
       bind_map_left, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
       OracleComp.interpret_bind, OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure,
-      ProbOracleComp.interpret_query, PMF.bind_bind, PMF.pure_bind, fixedKeyGen, fixedKeyVerify,
+      ProbOracleComp.interpret_query, PMF.bind_bind, PMF.pure_bind,
       targetedPairHashFamily_keyLen]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun k hk => ?_
@@ -493,7 +481,7 @@ theorem succProbability_fixedKeyHashSign_targetedPairHash_eq_one
           otsParam targetedPairHashFamily n :=
       length_otsMsg targetedPairHashFamily n k _
     simp only [StateT.run, WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
-      SignatureScheme.signingOracleOn, ↓reduceIte, fixedKeySign, fixedKeyDecoder.decode_enc,
+      SignatureScheme.signingOracleOn, ↓reduceIte, fixedKeyDecoder.decode_enc,
       hrow_k, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ots hots => ?_
     have htake : ots.take (replyBound n) = ots :=

@@ -606,6 +606,21 @@ private example :
         (by decide) rfl]
       norm_num⟩
 
+end CslibFrontierTests.Crypto.ConcreteTargetCollisionWithinMsgLen
+
+end ConcreteTargetCollisionWithinMsgLenSection
+
+/-! ## TCRSignatureConcreteExposure -/
+
+section TCRSignatureConcreteExposureSection
+
+namespace CslibFrontierTests.Crypto.TCRSignatureConcreteExposure
+
+open Cslib Cslib.Crypto Cslib.Probability
+
+/-- External-module `rfl` unfolding witnesses for `TCRSignature.pairReuseIndexedForger`,
+`TCRSignature.fixedKeyHashSign`, `TCRSignature.fixedKeyTargetedForger`, and
+`TCRSignature.fixedKeyDecoder`. -/
 private example (S : SignatureScheme) (H : KeyedHashFamily) (m₀ m₁ pk sk msg sig : List Bool)
     (replyBound : ℕ → ℕ) (n : ℕ) :
     TCRSignature.pairReuseIndexedForger m₀ m₁ replyBound n pk = (do
@@ -633,12 +648,11 @@ private example (S : SignatureScheme) (H : KeyedHashFamily) (m₀ m₁ pk sk msg
         let kFixed := BitString.listRow n 0 hashKey
         let sig ← List.take (replyBound n) <$> ProbOracleComp.query ((), kFixed)
         return (flipHeadBit kFixed, sig)) ∧
-      TCRSignature.fixedKeyDecoder.decode
-          (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
-            (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
-            (n, pk, m₀)) = (n, pk, m₀) :=
-  ⟨rfl, rfl, rfl, rfl, rfl, TCRSignature.fixedKeyDecoder.decode_enc _⟩
+      TCRSignature.fixedKeyDecoder =
+        Turing.MultiTapeTM.Decoder.unary.pair
+          (Turing.MultiTapeTM.Decoder.bits.pair Turing.MultiTapeTM.Decoder.bits) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-end CslibFrontierTests.Crypto.ConcreteTargetCollisionWithinMsgLen
+end CslibFrontierTests.Crypto.TCRSignatureConcreteExposure
 
-end ConcreteTargetCollisionWithinMsgLenSection
+end TCRSignatureConcreteExposureSection
