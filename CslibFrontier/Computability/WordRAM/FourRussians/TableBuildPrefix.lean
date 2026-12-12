@@ -320,7 +320,9 @@ private theorem writeInitCode_execBounded {r_p w L scrBase cMax kMax k xVal : �
   · have h3_le : 3 ≤ 2 ^ (cMax * (kMax + 1)) := by omega
     update_simp [hzm, hmem5]
 
-private theorem initPair_bounded {r cMax k xVal : ℕ} (hc2 : 2 ≤ cMax) (hx : xVal < 2 ^ k) :
+/-- Initial register pair `[k, xVal]` is bounded by `cMax * (k + 1)` whenever `2 ≤ cMax` and
+`xVal < 2 ^ k`. -/
+theorem initPair_bounded {r cMax k xVal : ℕ} (hc2 : 2 ≤ cMax) (hx : xVal < 2 ^ k) :
     (Data.init (r := r) [k, xVal]).Bounded (cMax * (k + 1)) := by
   refine Data.Bounded.init ⟨?_, fun v hv => ?_⟩
   · calc 2 < 2 ^ 2 := by decide
