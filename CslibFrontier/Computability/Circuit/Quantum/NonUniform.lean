@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Circuit.Quantum.Code
 public import CslibFrontier.Computability.Complexity.Classes.BQP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 
-import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Computability.Circuit.Quantum.Reversible.Resources
 import CslibFrontier.Computability.Circuit.Quantum.WidthCompaction
 import CslibFrontier.Computability.Complexity.Classes.BQP.Amplification
@@ -23,7 +22,6 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.Substitution
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Oracle
 import CslibFrontier.Foundations.Data.List.Counting
-import CslibFrontier.Foundations.Data.List.FlatMapRange
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring

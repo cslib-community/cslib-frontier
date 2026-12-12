@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Su
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 /-!
 # General quantum circuit operations with mid-circuit measurements, resets, and classical control
