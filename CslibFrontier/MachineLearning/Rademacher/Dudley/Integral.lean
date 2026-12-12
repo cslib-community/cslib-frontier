@@ -29,9 +29,8 @@ Because `ε ↦ √(log N_2(F, S, ε))` is antitone and nonnegative on `(0, R]`,
 `IntervalIntegrable` on `[α, R]` for every `0 < α ≤ R`. Comparing the dyadic chaining sum at
 scales `R / 2 ^ n` against lower Riemann rectangles on `[R / 2 ^ (n + 2), R / 2 ^ (n + 1)]` gives:
 
-* centered and uncentered truncated Dudley entropy integrals
-  (`rademacherAverage_le_dudley_integral_zero_center`, `rademacherAverage_le_dudley_integral`,
-  `empiricalRademacherComplexity_le_dudley_integral`),
+* truncated Dudley entropy integrals
+  (`rademacherAverage_le_dudley_integral`, `empiricalRademacherComplexity_le_dudley_integral`),
 * the full `[0, R]` integral (`empiricalRademacherComplexity_le_dudley_integral_zero`) under
   `IntervalIntegrable`,
 * an antitone-majorant wrapper (`empiricalRademacherComplexity_le_dudley_of_bound`), and
@@ -51,9 +50,8 @@ scales `R / 2 ^ n` against lower Riemann rectangles on `[R / 2 ^ (n + 2), R / 2 
 * `Cslib.MachineLearning.empiricalCoveringNumber_anti`,
   `Cslib.MachineLearning.empiricalCoveringNumber_lt_top`: antitonicity and finiteness on bounded
   classes.
-* `Cslib.MachineLearning.rademacherAverage_le_dudley_integral_zero_center`,
-  `Cslib.MachineLearning.rademacherAverage_le_dudley_integral`: centered and shifted truncated
-  Dudley entropy integrals for an arbitrary vector family `a : ι → Fin m → ℝ`.
+* `Cslib.MachineLearning.rademacherAverage_le_dudley_integral`: truncated Dudley entropy integral
+  for an arbitrary vector family `a : ι → Fin m → ℝ`.
 * `Cslib.MachineLearning.empiricalRademacherComplexity_le_dudley_integral`: truncated Dudley
   entropy integral for `empiricalRademacherComplexity F S`.
 * `Cslib.MachineLearning.empiricalRademacherComplexity_le_dudley_integral_zero`: full `[0, R]`
@@ -337,9 +335,9 @@ private theorem chaining_term_le_covering {m : ℕ} {R : ℝ} (hR : 0 < R)
       ≤ 2 * (R * Real.sqrt m) / 2 ^ n * (2 * Real.sqrt (Real.log N)) := by gcongr
     _ = 4 * Real.sqrt m * ((R / 2 ^ n) * Real.sqrt (Real.log N)) := by ring
 
-/-- **Zero-centered truncated Dudley entropy integral** for any vector family `a : ι → Fin m → ℝ`
-lying inside the empirical `L²(P_m)` ball of radius `R` around `0`. -/
-theorem rademacherAverage_le_dudley_integral_zero_center {ι : Type*} {m : ℕ} (hm : 0 < m)
+/-- Zero-centered truncated Dudley entropy integral helper for any vector family
+`a : ι → Fin m → ℝ` lying inside the empirical `L²(P_m)` ball of radius `R` around `0`. -/
+private theorem rademacherAverage_le_dudley_integral_zero_center {ι : Type*} {m : ℕ} (hm : 0 < m)
     (a : ι → Fin m → ℝ) {R α : ℝ} (hα : 0 < α) (hαR : α ≤ R)
     (ha : ∀ j, (∑ i, a j i ^ 2) / m ≤ R ^ 2) :
     rademacherAverage a ≤
