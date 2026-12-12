@@ -105,6 +105,7 @@ open scoped NNReal ENNReal
 
 /-- Wrap an inverter `adversary` into a second-preimage finder by feeding it `f m`
 ([BonehShoup2023], Exercise 8.23(b), p. 353). -/
+@[expose]
 def inverterToSecondPreimage (f : List Bool → List Bool) (adversary : Inverter) :
     SecondPreimageFinder :=
   fun n m => adversary n (f m)
@@ -162,26 +163,28 @@ theorem succProbability_inversionGameOn_le_secondPreimageGameOn_add
 
 /-- **Equation (8.17), second implication, and Exercise 8.23(b)** ([BonehShoup2023], pp. 337, 353):
 a function that is second-preimage resistant on `valid` (Definition 8.6, p. 336), whose `n`-bit
-inputs have `outLen n`-bit digests with `2 ^ outLen n / 2 ^ n` negligible (a super-polynomial
-compression factor `s(n) = 2 ^ n / 2 ^ outLen n`), is one-way on `valid` (Definition 8.6). With
-`valid n w = decide (w.length = n)` both are Definition 8.6 on `M = {0,1}ⁿ` and
-`T = {0,1}^(outLen n)`. -/
+inputs have `outLen n`-bit digests for sufficiently large `n` with `2 ^ outLen n / 2 ^ n` negligible
+(a super-polynomial compression factor `s(n) = 2 ^ n / 2 ^ outLen n`), is one-way on `valid`
+(Definition 8.6). With `valid n w = decide (w.length = n)` both are Definition 8.6 on
+`M = {0,1}ⁿ` and `T = {0,1}^(outLen n)`. -/
 theorem SecondPreimageResistantOn.oneWayOn_of_outputLength
     {f : List Bool → List Bool} {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
     (hf : SecondPreimageResistantOn f valid)
-    (hlen : ∀ n (w : List Bool), w.length = n → (f w).length = outLen n)
+    (hlen : ∀ᶠ n in Filter.atTop, ∀ w : List Bool, w.length = n → (f w).length = outLen n)
     (hcomp : Negligible (fun n => (2 : ℝ≥0) ^ outLen n / (2 : ℝ≥0) ^ n)) :
     OneWayOn f valid := by
-  refine OneWayOn.of_negligible hf.polyTime fun adversary hadversary =>
-    negligible_of_le ((hf.negligible (inverterToSecondPreimage f adversary)
-      (isPPT_inverterToSecondPreimage hf.polyTime hadversary)).add_fun hcomp) fun n =>
-      succProbability_inversionGameOn_le_secondPreimageGameOn_add (hlen n) adversary
+  refine OneWayOn.of_negligible hf.polyTime fun adversary hadversary => by
+    have hspr := hf.negligible (inverterToSecondPreimage f adversary)
+      (isPPT_inverterToSecondPreimage hf.polyTime hadversary)
+    negligible eventually (hlen.mono fun _ hn =>
+      succProbability_inversionGameOn_le_secondPreimageGameOn_add hn adversary)
 
 /-! ## Collision resistance implies second-preimage resistance (Exercise 8.23(d) and (8.17)) -/
 
 /-- Turn a second-preimage finder for `CollisionResistantToOneWay.keyDigest H` at input length
 `3 * n + r` into a `CollisionFinder` for `H` at security parameter `n` by sampling a random
 `(2 * n + r)`-bit message `x` and pairing `x` with the message part of the finder's answer. -/
+@[expose]
 noncomputable def secondPreimageToCollisionFinder (adversary : SecondPreimageFinder)
     (r : ℕ) : CollisionFinder := fun n key => do
   let message ← BitString.sampleList (2 * n + r)
@@ -306,6 +309,7 @@ theorem not_secondPreimageResistantOn_ignoreHeadBit (f : List Bool → List Bool
 
 /-- Inverter for `f` at length `n` built from an inverter for `ignoreHeadBit f` at length `n + 1`:
 run `adversary (n + 1)` and take the tail of its candidate preimage. -/
+@[expose]
 def ignoreHeadBitInverter (adversary : Inverter) : Inverter :=
   fun n y => List.tail <$> adversary (n + 1) y
 
@@ -333,12 +337,14 @@ theorem succProbability_inversionGameOn_ignoreHeadBit_succ_le (f : List Bool →
 
 /-- **Section 8.11.1 separation, positive half** ([BonehShoup2023], p. 337): if `f` is one-way on
 `valid` (Definition 8.6, p. 336), then `ignoreHeadBit f`, the bit-string form of
-`h'(m, b) := h(m)`, is one-way on `valid`, provided that dropping the head of a valid answer at
-length `n + 1` leaves a valid answer at length `n`. With `valid n w = decide (w.length = n)`,
-`ignoreHeadBit f` at length `n + 1` is `h'` on `{0,1} × {0,1}ⁿ` for `h = f` on `{0,1}ⁿ`. It fails
-second-preimage resistance by `not_secondPreimageResistantOn_ignoreHeadBit`. -/
+`h'(m, b) := h(m)`, is one-way on `valid`, provided that for sufficiently large `n` dropping the
+head of a valid answer at length `n + 1` leaves a valid answer at length `n`. With
+`valid n w = decide (w.length = n)`, `ignoreHeadBit f` at length `n + 1` is `h'` on
+`{0,1} × {0,1}ⁿ` for `h = f` on `{0,1}ⁿ`. It fails second-preimage resistance by
+`not_secondPreimageResistantOn_ignoreHeadBit`. -/
 theorem OneWayOn.ignoreHeadBit {f : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
-    (hf : OneWayOn f valid) (hvalid : ∀ n w, valid (n + 1) w = true → valid n w.tail = true) :
+    (hf : OneWayOn f valid)
+    (hvalid : ∀ᶠ n in Filter.atTop, ∀ w, valid (n + 1) w = true → valid n w.tail = true) :
     OneWayOn (Cslib.Crypto.ignoreHeadBit f) valid := by
   refine OneWayOn.of_negligible (computableInPolyTime_ignoreHeadBit hf.polyTime)
     fun adversary hadversary => ?_
@@ -346,10 +352,12 @@ theorem OneWayOn.ignoreHeadBit {f : List Bool → List Bool} {valid : ℕ → Li
     (isPPT_ignoreHeadBitInverter hadversary)).comp_of_polynomial_bound (bound := fun m => m + 1)
     (Filter.tendsto_sub_atTop_nat 1) (by fun_prop) (Filter.Eventually.of_forall fun _ => by omega)
   refine negligible_of_eventually_le hinv ?_
-  filter_upwards [Filter.eventually_ge_atTop 1] with N hN
+  filter_upwards [Filter.eventually_ge_atTop 1,
+    (Filter.tendsto_sub_atTop_nat 1).eventually hvalid] with N hN hv
   obtain ⟨n, rfl⟩ : ∃ n, N = n + 1 := ⟨N - 1, by omega⟩
   simpa only [Nat.add_sub_cancel] using
-    succProbability_inversionGameOn_ignoreHeadBit_succ_le f (hvalid n) adversary
+    succProbability_inversionGameOn_ignoreHeadBit_succ_le f
+      (by simpa only [Nat.add_sub_cancel] using hv) adversary
 
 /-- The bit-string form of Exercise 8.23(c) ([BonehShoup2023], p. 353): when the first `k` bits of
 `w` are all `false` (probability `1 / 2 ^ k` at length `n ≥ k`, so `1 / (2 * s)` with
@@ -417,6 +425,7 @@ theorem SecondPreimageResistantOn.plantEasyBranch (k : ℕ) {H : List Bool → L
     (succProbability_secondPreimageGameOn_plantEasyBranch_le k H valid adversary)
 
 /-- Inverter for `plantEasyBranch k H`: prepend `k` `false` bits to the tail of the digest. -/
+@[expose]
 def plantEasyBranchInverter (k : ℕ) : Inverter :=
   fun _ d => pure (List.replicate k false ++ d.tail)
 
@@ -462,15 +471,17 @@ theorem le_succProbability_inversionOn_plantEasyBranch (k : ℕ) (H : List Bool 
 
 /-- **Exercise 8.23(c) on bit strings, negative half** ([BonehShoup2023], p. 353): for every `k`
 and `H`, `plantEasyBranch k H` is not one-way (Definition 8.6, p. 336) on any domain `valid` that
-contains the `n`-bit words: at length `n ≥ k`, `plantEasyBranchInverter k` returns the sampled
-`n`-bit input with probability at least `(1 / 2) ^ k`. -/
+contains the `n`-bit words for sufficiently large `n`: at length `n ≥ k`,
+`plantEasyBranchInverter k` returns the sampled `n`-bit input with probability at least
+`(1 / 2) ^ k`. -/
 theorem not_oneWayOn_plantEasyBranch (k : ℕ) (H : List Bool → List Bool)
-    {valid : ℕ → List Bool → Bool} (hvalid : ∀ n (x : List Bool), x.length = n → valid n x = true) :
+    {valid : ℕ → List Bool → Bool}
+    (hvalid : ∀ᶠ n in Filter.atTop, ∀ x : List Bool, x.length = n → valid n x = true) :
     ¬ OneWayOn (plantEasyBranch k H) valid := by
   intro hf
   have hneg := hf.negligible (plantEasyBranchInverter k) (isPPT_plantEasyBranchInverter k)
   exact not_negligible_const (c := (1 / 2 : ℝ≥0) ^ k) (pow_ne_zero k (by norm_num)) <| by
-    negligible eventually ((Filter.eventually_ge_atTop k).mono fun n hn =>
-      le_succProbability_inversionOn_plantEasyBranch k H hn (hvalid n))
+    negligible eventually (((Filter.eventually_ge_atTop k).and hvalid).mono fun _ h =>
+      le_succProbability_inversionOn_plantEasyBranch k H h.1 h.2)
 
 end Cslib.Crypto
