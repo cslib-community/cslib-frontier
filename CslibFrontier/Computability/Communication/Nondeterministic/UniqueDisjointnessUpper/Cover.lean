@@ -129,7 +129,7 @@ private theorem exists_coverNumber_weightSlice_case3 {α : Type*} [Fintype α] [
           simp only [mem_product, mem_powersetCard, subset_sdiff, subset_univ, true_and] at hab
           exact mem_filter.2 ⟨mem_disjointWeightPairs.2 ⟨hab.1.2, hab.2.2,
             (hab.2.1.mono_right hab.1.1).symm⟩, hab.1.1, hab.2.1⟩
-  obtain ⟨r, hcov, hr_le⟩ := exists_coverNumber_weightSlice_le_of_powersetCard (by omega) hm₁n
+  obtain ⟨r, hcov, hr_le⟩ := exists_coverNumber_weightSlice_le_of_powersetCard hm₁n
     (fun X a b => a ⊆ X ∧ Disjoint b X)
     (fun _ _ _ _ => by simp only [map_subset_map, disjoint_map]) _ _ hmono (fun _ _ _ => ())
     hhit hC hper
@@ -238,7 +238,7 @@ private theorem exists_coverNumber_weightSlice_case2 {α : Type*} [Fintype α] [
         union_inter_eq_left_of_disjoint hb₂ (hd02.mono_left sdiff_subset)]
   have hC : 0 < C := Nat.mul_pos (Nat.mul_pos (Nat.choose_pos (by omega))
     (Nat.choose_pos (by omega))) (Nat.choose_pos (by omega))
-  obtain ⟨r, hcov, hr_le⟩ := exists_coverNumber_weightSlice_le_of_perm_invariant (by omega) T hTne
+  obtain ⟨r, hcov, hr_le⟩ := exists_coverNumber_weightSlice_le_of_perm_invariant T hTne
     (fun σ ⟨X₀, X₁, X₂⟩ => (X₀.map σ.toEmbedding, X₁.map σ.toEmbedding, X₂.map σ.toEmbedding))
     (fun _ _ ht => by simpa only [T, mem_filter, mem_product, mem_powersetCard, subset_univ,
       true_and, card_map, disjoint_map] using ht)
@@ -347,7 +347,7 @@ private theorem exists_coverNumber_weightSlice_case4 {α : Type*} [Fintype α] [
         omega
       · exact disjoint_union_left.2 ⟨disjoint_sdiff_self_left, ha₁X.mono_right hbX⟩
     · simp [union_sdiff_distrib, sdiff_eq_self_of_disjoint ha₁X]
-  obtain ⟨r, hcov, hr_le⟩ := exists_coverNumber_weightSlice_le_of_powersetCard hpq hm₁n
+  obtain ⟨r, hcov, hr_le⟩ := exists_coverNumber_weightSlice_le_of_powersetCard hm₁n
     (fun X a b => X \ a = b) (fun _ _ _ _ => by simp only [← map_sdiff, map_inj])
     row col hmono (fun X _ b => synPad k X b) hhit hC hper
   refine ⟨r, hcov, hr_le.trans (two_mul_div_le_eight_mul_pow_five hC ?_)⟩

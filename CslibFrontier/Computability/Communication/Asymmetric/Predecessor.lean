@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Asymmetric.CellProbe
-public import CslibFrontier.Computability.Communication.Asymmetric.RoundElim
+import CslibFrontier.Computability.Communication.Asymmetric.RoundElim
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.SuppCases

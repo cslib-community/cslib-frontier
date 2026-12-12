@@ -346,7 +346,7 @@ private theorem mul_le_sum_card_filter_of_card_filter_eq {S β γ : Type*} [Fint
 /-- Shared bridge from Lovász–Stein on `disjointWeightPairs α p q` to `coverNumber` on
 `(weightSlice α p, weightSlice α q)`. -/
 private theorem exists_coverNumber_weightSlice_le_of_const_hit {α S : Type*} [Fintype α]
-    [DecidableEq α] [Fintype S] [Nonempty S] {p q : ℕ} (hpq : p + q ≤ Fintype.card α)
+    [DecidableEq α] [Fintype S] [Nonempty S] {p q : ℕ}
     (row col : S → Finset (Finset α))
     (hmono : ∀ s, ∀ a ∈ row s, ∀ b ∈ col s, (a ∩ b).card ≠ 1)
     (hconst : ∀ w₁ ∈ disjointWeightPairs α p q, ∀ w₂ ∈ disjointWeightPairs α p q,
@@ -360,10 +360,10 @@ private theorem exists_coverNumber_weightSlice_le_of_const_hit {α S : Type*} [F
         (r : ℝ) ≤
           2 * (Fintype.card α + 1 : ℝ) * (disjointWeightPairs α p q).card * Fintype.card S / M := by
   let W := disjointWeightPairs α p q
-  have hWpos : 0 < W.card := by
-    rw [card_disjointWeightPairs p q]
-    exact Nat.mul_pos (Nat.choose_pos (by omega)) (Nat.choose_pos (by omega))
-  have hWne : W.Nonempty := card_pos.1 hWpos
+  have hWne : W.Nonempty := by
+    by_contra hW
+    simp [show disjointWeightPairs α p q = ∅ from not_nonempty_iff_eq_empty.1 hW] at hM
+    omega
   let hit : S → Finset α × Finset α → Prop := fun s w => w.1 ∈ row s ∧ w.2 ∈ col s
   have hMreal : (M : ℝ) ≤ ∑ s : S, ((W.filter (hit s ·)).card : ℝ) := by exact_mod_cast hM
   obtain ⟨G, hGcov, hGcard⟩ := Cslib.exists_cover_card_le_of_const_hit hWne hit hconst
@@ -393,7 +393,7 @@ configurations and `good` are invariant under relabelling `α`, and every config
 at least `C > 0` pairs, then every pair is hit equally often and Lovász–Stein covers
 `U_n^{p, q}` by at most `2 (n + 1) |W| |Y| / C` rectangles. -/
 theorem exists_coverNumber_weightSlice_le_of_perm_invariant {α ι Y : Type*} [Fintype α]
-    [DecidableEq α] [Fintype Y] [Nonempty Y] {p q : ℕ} (hpq : p + q ≤ Fintype.card α)
+    [DecidableEq α] [Fintype Y] {p q : ℕ}
     (D : Finset ι) (hD0 : D.Nonempty) (act : Equiv.Perm α → ι → ι)
     (hD : ∀ σ, ∀ t ∈ D, act σ t ∈ D) (hact : ∀ σ t, act σ.symm (act σ t) = t)
     (good : ι → Finset α → Finset α → Prop) [∀ t a b, Decidable (good t a b)]
@@ -410,11 +410,12 @@ theorem exists_coverNumber_weightSlice_le_of_perm_invariant {α ι Y : Type*} [F
         (r : ℝ) ≤
           2 * (Fintype.card α + 1 : ℝ) * (disjointWeightPairs α p q).card * Fintype.card Y / C := by
   have := hD0.coe_sort
+  have : Nonempty Y := ⟨synOf hD0.choose ∅ ∅⟩
   have hhit_card : ∀ w ∈ disjointWeightPairs α p q,
       (univ.filter fun s : D × Y => w.1 ∈ row s ∧ w.2 ∈ col s).card =
         (D.filter fun t => good t w.1 w.2).card := fun w hw =>
     card_filter_prod_unique_syn _ _ (fun t => synOf t w.1 w.2) fun t y => hhit t y w.1 w.2 hw
-  obtain ⟨r, hcov, hr⟩ := exists_coverNumber_weightSlice_le_of_const_hit hpq row col hmono
+  obtain ⟨r, hcov, hr⟩ := exists_coverNumber_weightSlice_le_of_const_hit row col hmono
     (fun w₁ hw₁ w₂ hw₂ => by
       rw [hhit_card w₁ hw₁, hhit_card w₂ hw₂]
       exact card_filter_eq_of_perm_invariant D act hD hact good hgood hw₁ hw₂)
@@ -430,7 +431,7 @@ theorem exists_coverNumber_weightSlice_le_of_perm_invariant {α ι Y : Type*} [F
 /-- Specialization of `exists_coverNumber_weightSlice_le_of_perm_invariant` to configurations
 `D = (univ : Finset α).powersetCard m₁` acted upon by `Finset.map`. -/
 theorem exists_coverNumber_weightSlice_le_of_powersetCard {α Y : Type*} [Fintype α]
-    [DecidableEq α] [Fintype Y] [Nonempty Y] {p q m₁ : ℕ} (hpq : p + q ≤ Fintype.card α)
+    [DecidableEq α] [Fintype Y] {p q m₁ : ℕ}
     (hm₁n : m₁ ≤ Fintype.card α)
     (good : Finset α → Finset α → Finset α → Prop) [∀ t a b, Decidable (good t a b)]
     (hgood : ∀ (σ : Equiv.Perm α) X a b,
@@ -448,7 +449,7 @@ theorem exists_coverNumber_weightSlice_le_of_powersetCard {α Y : Type*} [Fintyp
       coverNumber true (uniqueDisjointnessRel α) (weightSlice α p) (weightSlice α q) ≤ r ∧
         (r : ℝ) ≤
           2 * (Fintype.card α + 1 : ℝ) * (disjointWeightPairs α p q).card * Fintype.card Y / C :=
-  exists_coverNumber_weightSlice_le_of_perm_invariant hpq ((univ : Finset α).powersetCard m₁)
+  exists_coverNumber_weightSlice_le_of_perm_invariant ((univ : Finset α).powersetCard m₁)
     (powersetCard_nonempty.2 (by rwa [card_univ]))
     (fun σ X => X.map σ.toEmbedding)
     (fun _ _ hX => by simpa only [mem_powersetCard, subset_univ, true_and, card_map] using hX)

@@ -38,8 +38,8 @@ barrier for `k ≥ 3` players:
    `NOF.intersect (r + 1) (n * m ^ r)` (`exists_embed_intersect_eq_orBool`), where player `0` holds
    `n` blocks of `m ^ r` bits and each of the remaining `r` players holds one coordinate in `Fin m`
    per block, encoded as a coordinate hyperplane indicator.
-3. **Multiparty cube-norm & Chernoff bound (`NOF.cubeExpectation_disjPattern_le`):** lifts any
-   degree-`d` dual polynomial `ψ` to `Φ x = 2 ^ n * ψ (disjExtract x)` and evaluates the
+3. **Multiparty cube-norm & Chernoff bound (`NOF.abs_sum_cylinderIntersection_disjPattern_le`):**
+   lifts any degree-`d` dual polynomial `ψ` to `Φ x = 2 ^ n * ψ (disjExtract x)` and evaluates the
    `2 ^ (r + 1)`-corner BNS–Chung–Raz cube expectation (`NOF.pow_expect_mul_prod_le`):
    - Whenever fewer than `d` blocks have a pointer collision between `a` and `b`, the expectation
      over player `0`'s input vanishes identically by orthogonality to degree `< d`.
@@ -266,6 +266,7 @@ theorem PublicCoin.disjPattern_lower_bound {r n m d c : ℕ}
     (hdepth : μ.depth ≤ c) :
     (γ - 2 * ε) ^ (2 ^ (r + 1)) * (4 : ℝ) ^ d ≤ (2 : ℝ) ^ (c * 2 ^ (r + 1)) := by
   classical
+  have _ := hn
   let Φ : (∀ i, DisjInput r n m i) → ℝ := fun x => (2 : ℝ) ^ n * ψ (disjExtract x)
   have hcard_pos : (0 : ℝ) < (Fintype.card (∀ i, DisjInput r n m i) : ℝ) := by
     have : Nonempty (∀ i, DisjInput r n m i) :=
@@ -307,7 +308,7 @@ theorem PublicCoin.disjPattern_lower_bound {r n m d c : ℕ}
         (|(∑ x with x ∈ cylinderIntersection φ, Φ x) /
           (Fintype.card (∀ i, DisjInput r n m i) : ℝ)|) ^ (2 ^ (r + 1)) ≤ D ^ (2 ^ (r + 1)) := by
       rw [hD_pow]
-      exact abs_sum_cylinderIntersection_disjPattern_le hn hm hm_ge ψ horth hl1 φ
+      exact abs_sum_cylinderIntersection_disjPattern_le hm hm_ge ψ horth hl1 φ
     have habs_le := le_of_pow_le_pow_left₀ (by positivity : 2 ^ (r + 1) ≠ 0) hD_nn hbound
     rw [abs_div, abs_of_pos hcard_pos, div_le_iff₀ hcard_pos] at habs_le
     rwa [hnorm_eq]

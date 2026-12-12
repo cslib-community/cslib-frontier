@@ -222,13 +222,7 @@ private theorem expect_player0_eq_expect_prod {r n m : ℕ} (ψ : (Fin n → Boo
     have hne : a' p b ≠ b' p b := fun heq => hb (mem_filter.mpr ⟨mem_univ b, p, heq⟩)
     have hp := congrFun hEq p
     dsimp only [corner] at hp
-    by_cases h1 : p ∈ T₁ <;> by_cases h2 : p ∈ T₂
-    · exact ⟨fun _ => h2, fun _ => h1⟩
-    · simp only [h1, h2, ↓reduceIte] at hp
-      exact absurd hp.symm hne
-    · simp only [h1, h2, ↓reduceIte] at hp
-      exact absurd hp hne
-    · exact ⟨fun h => (h1 h).elim, fun h => (h2 h).elim⟩
+    by_cases h1 : p ∈ T₁ <;> by_cases h2 : p ∈ T₂ <;> simp_all
   have hU_mem (T : Finset (Fin r)) (b : ↥Badᶜ) : (b.val, corner T b.val) ∈ U :=
     mem_filter.mpr ⟨mem_univ _, mem_compl.mp b.property, T, rfl⟩
   let eU : (Finset (Fin r) × ↥Badᶜ) ≃ U :=
@@ -467,10 +461,7 @@ private theorem expect_eq_coord_eq_inv {r m : ℕ} (hm : 1 ≤ m) (p : Fin r) :
           invFun := fun f =>
             ⟨fun q => if hq : q = p then u p else f ⟨q, hq⟩, by simp⟩
           left_inv := fun ⟨v, hv⟩ => Subtype.ext <| funext fun q => by
-            by_cases hq : q = p
-            · subst hq
-              simp [hv]
-            · simp [hq]
+            by_cases hq : q = p <;> simp_all
           right_inv := fun f => funext fun ⟨q, hq⟩ => by simp [hq] }
       have hc : #(Finset.univ.filter fun v : Fin r → Fin m => u p = v p) = m ^ (r - 1) := by
         rw [← Fintype.card_subtype, Fintype.card_congr e, Fintype.card_fun, Fintype.card_fin]
@@ -643,17 +634,6 @@ private theorem cubeExpectation_disjPattern_le {r n m d : ℕ}
             rw [inv_pow, inv_pow]
             exact inv_anti₀ (by positivity) h12
   have hch := chernoff_bad_blocks_le hn hm hα_ge hgeR
-  have hpull :
-      (𝔼 a' : Fin r → Fin n → Fin m, 𝔼 b' : Fin r → Fin n → Fin m,
-        (12 : ℝ)⁻¹ ^ d * ∏ b : Fin n,
-          if ∃ p : Fin r, a' p b = b' p b then 12 * (2 : ℝ) ^ (2 ^ (r + 1)) else 1) =
-      (12 : ℝ)⁻¹ ^ d *
-        𝔼 a' : Fin r → Fin n → Fin m, 𝔼 b' : Fin r → Fin n → Fin m,
-          ∏ b : Fin n,
-            if ∃ p : Fin r, a' p b = b' p b then 12 * (2 : ℝ) ^ (2 ^ (r + 1)) else 1 := by
-    rw [Finset.mul_expect]
-    refine Finset.expect_congr rfl fun a' _ => ?_
-    exact (Finset.mul_expect _ _ _).symm
   calc _ ≤ 𝔼 a' : Fin r → Fin n → Fin m, 𝔼 b' : Fin r → Fin n → Fin m,
             (12 : ℝ)⁻¹ ^ d *
               ∏ b : Fin n,
@@ -661,7 +641,8 @@ private theorem cubeExpectation_disjPattern_le {r n m d : ℕ}
         Finset.expect_le_expect fun a' _ => Finset.expect_le_expect fun b' _ => hpt a' b'
     _ = (12 : ℝ)⁻¹ ^ d * 𝔼 a' : Fin r → Fin n → Fin m, 𝔼 b' : Fin r → Fin n → Fin m,
           ∏ b : Fin n,
-            if ∃ p : Fin r, a' p b = b' p b then 12 * (2 : ℝ) ^ (2 ^ (r + 1)) else 1 := hpull
+            if ∃ p : Fin r, a' p b = b' p b then 12 * (2 : ℝ) ^ (2 ^ (r + 1)) else 1 := by
+        simp_rw [← Finset.mul_expect]
     _ ≤ (12 : ℝ)⁻¹ ^ d * (3 : ℝ) ^ d := mul_le_mul_of_nonneg_left hch (by positivity)
     _ = (1 / 4 : ℝ) ^ d := by
         rw [← mul_pow]
@@ -706,7 +687,7 @@ lifting a degree-`< d` orthogonal dual polynomial `ψ` with `∑ z, |ψ z| = 1` 
 `Φ x = 2 ^ n * ψ (disjExtract x)` bounds the `2 ^ (r + 1)`-th power of every cylinder-intersection
 average by `(1 / 4) ^ d` whenever `n * r * 12 * 2 ^ (2 ^ (r + 1)) ≤ d * m`. -/
 theorem abs_sum_cylinderIntersection_disjPattern_le {r n m d : ℕ}
-    (hn : 1 ≤ n) (hm : 1 ≤ m)
+    (hm : 1 ≤ m)
     (hm_ge : n * r * 12 * 2 ^ (2 ^ (r + 1)) ≤ d * m)
     (ψ : (Fin n → Bool) → ℝ)
     (horth : ∀ S : Finset (Fin n), #S < d → fourierCoeff ψ S = 0)
@@ -714,9 +695,35 @@ theorem abs_sum_cylinderIntersection_disjPattern_le {r n m d : ℕ}
     (φ : ∀ i, View (DisjInput r n m) i → Bool) :
     (|(∑ x with x ∈ cylinderIntersection φ, (2 : ℝ) ^ n * ψ (disjExtract x)) /
       (Fintype.card (∀ i, DisjInput r n m i) : ℝ)|) ^ (2 ^ (r + 1)) ≤ (1 / 4 : ℝ) ^ d := by
-  simpa only [Fintype.card_fin] using
-    (abs_sum_cylinderIntersection_div_card_pow_le
-      (fun x => (2 : ℝ) ^ n * ψ (disjExtract x)) φ).trans
-      (cubeExpectation_disjPattern_le hn hm hm_ge ψ horth hl1)
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · rcases Nat.eq_zero_or_pos d with rfl | hd
+    · have hcard : Fintype.card (∀ i, DisjInput r 0 m i) = 1 := by
+        rw [Fintype.card_congr (disjSplitEquiv r 0 m)]
+        simp
+      have hsum : |∑ x with x ∈ cylinderIntersection φ, (2 : ℝ) ^ 0 * ψ (disjExtract x)| ≤ 1 := by
+        calc _ ≤ ∑ x with x ∈ cylinderIntersection φ, |(2 : ℝ) ^ 0 * ψ (disjExtract x)| :=
+              Finset.abs_sum_le_sum_abs _ _
+          _ ≤ ∑ x : ∀ i, DisjInput r 0 m i, |ψ (disjExtract x)| := by
+              simp only [pow_zero, one_mul]
+              exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
+                fun _ _ _ => abs_nonneg _
+          _ = 1 := by
+              have h1 := expect_disjExtract (r := r) (n := 0) hm (fun z => |ψ z|)
+              simp only [Fintype.expect_eq_sum_div_card, hcard, hl1, Fintype.card_fun,
+                Fintype.card_fin, pow_zero, Nat.cast_one, div_one] at h1
+              exact h1
+      rw [hcard, Nat.cast_one, div_one, pow_zero]
+      exact pow_le_one₀ (abs_nonneg _) hsum
+    · have hψ : ∀ z, ψ z = 0 := fun z => by
+        rw [← sum_fourierCoeff_mul_chi ψ z]
+        exact Finset.sum_eq_zero fun S _ => by
+          rw [horth S (by simpa [Finset.eq_empty_of_isEmpty S] using hd), zero_mul]
+      simp only [hψ, mul_zero, Finset.sum_const_zero, zero_div, abs_zero,
+        zero_pow (by positivity : 2 ^ (r + 1) ≠ 0)]
+      positivity
+  · simpa only [Fintype.card_fin] using
+      (abs_sum_cylinderIntersection_div_card_pow_le
+        (fun x => (2 : ℝ) ^ n * ψ (disjExtract x)) φ).trans
+        (cubeExpectation_disjPattern_le hn hm hm_ge ψ horth hl1)
 
 end Cslib.Communication.NOF

@@ -215,16 +215,15 @@ noncomputable def bobElimDist {X Y : Type*} [Fintype Y]
       (PMF.conditionalSnd (ν.map Prod.swap) (y i)).map fun x => ((i, x), y)
 
 /-- Strict prefix `(x_0, ..., x_{i-1})` of a `k`-tuple `x : Fin k → X`. -/
-@[expose]
-def prefOf {X : Type*} {k : ℕ} (i : Fin k) (x : Fin k → X) :
+private def prefOf {X : Type*} {k : ℕ} (i : Fin k) (x : Fin k → X) :
     (j : Fin k) → j < i → X := fun j _ => x j
 
-/-- Every point in the support of `aliceElimDist k hk ν` has consistent prefix `prev = prefOf i x`
-and second coordinate in the marginal support `(ν.map Prod.snd).support`. -/
+/-- Every point in the support of `aliceElimDist k hk ν` has consistent prefix
+`prev = (fun j _ => x j)` and second coordinate in `(ν.map Prod.snd).support`. -/
 theorem mem_support_aliceElimDist {X Y : Type*} [Fintype X] {k : ℕ} (hk : 0 < k)
     (ν : PMF (X × Y)) {x : Fin k → X} {i : Fin k} {prev : (j : Fin k) → j < i → X} {y : Y}
     (hq : (x, ⟨i, prev, y⟩) ∈ (aliceElimDist k hk ν).support) :
-    prev = prefOf i x ∧ y ∈ (ν.map Prod.snd).support := by
+    prev = (fun j _ => x j) ∧ y ∈ (ν.map Prod.snd).support := by
   supp_cases hq [aliceElimDist] with ⟨x', _, i', y', hy', rfl, hbob⟩
   have hi : i' = i := congrArg Sigma.fst hbob
   subst hi
@@ -621,14 +620,14 @@ theorem dist_round_elim_alice_prefix {X Y Z : Type*} [Fintype X] [Fintype Y] [De
           full' (mem_univ full')
       let P' : PrefixIdx k a X → AsymProto X Y Z a b t false := fun ⟨i, m, prev⟩ =>
         (next m).comap (bestFull i m prev) (fun y => ⟨i, prev, y⟩)
-      let wF (q : PrefixIdx k a X) : ℝ :=
-        (P0.toOuterMeasure {x | send x = q.2.1 ∧ prefOf q.1 x = q.2.2}).toReal
-      let errSum (q : PrefixIdx k a X) : ℝ :=
-        ∑ x ∈ univ.filter (fun x : Fin k → X => send x = q.2.1 ∧ prefOf q.1 x = q.2.2),
-          (P0 x).toReal * errOf q.1 q.2.1 q.2.2 x (x q.1)
+      let wF : PrefixIdx k a X → ℝ := fun ⟨i, m, prev⟩ =>
+        (P0.toOuterMeasure {x | send x = m ∧ prefOf i x = prev}).toReal
+      let dF : PrefixIdx k a X → ℝ := fun ⟨i, m, prev⟩ => dist (condCoord μ send m i prev) μ
+      let errSum : PrefixIdx k a X → ℝ := fun ⟨i, m, prev⟩ =>
+        ∑ x ∈ univ.filter (fun x : Fin k → X => send x = m ∧ prefOf i x = prev),
+          (P0 x).toReal * errOf i m prev x (x i)
       have hweighted (q : PrefixIdx k a X) :
-          wF q * (P' q).distError ν f ≤
-            errSum q + wF q * dist (condCoord μ send q.2.1 q.1 q.2.2) μ := by
+          wF q * (P' q).distError ν f ≤ errSum q + wF q * dF q := by
         rcases q with ⟨i, m, prev⟩
         have hshift : (P' ⟨i, m, prev⟩).distError ν f ≤
             (∑ u : X, (condCoord μ send m i prev u).toReal *
