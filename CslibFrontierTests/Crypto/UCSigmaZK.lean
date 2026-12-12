@@ -7,24 +7,13 @@ Authors: Karn Seth, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
-import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Repetition
-import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimBounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimStep
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledgeConcrete
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
@@ -296,13 +285,16 @@ Ordinary `module` client (zero public declarations, zero linter suppressions) ex
 4. Admissibility of both `dummyAdversary` and a concrete non-dummy stateless adversary dropping
    routed party queries (`.inl _ ↦ .inl none`).
 5. Non-vacuous end-to-end instantiation of `sigmaZK_emulatesOn_admissible` and
-   `sigmaZKDummyWitness` (with `pollEnv`) on the non-empty equality relation `w = x` over `Bool`
-   with `(κ + 1)`-bit uniform challenges (`BitString.sampleList`) over unbounded `List Bool`
-   carriers.
+   `sigmaZKDummyWitness` on the non-empty equality relation `w = x` over `Bool` with `(κ + 1)`-bit
+   uniform challenges (`BitString.sampleList`) over unbounded `List Bool` carriers, exposing both
+   full universal `Computational.Witness` conclusions alongside the interactive proving-and-delivery
+   environment `sigmaZKHonestEnv true true` (strict-PPT certified via `sigmaZKHonestEnv_isPPT`,
+   with honest-run completeness `PMF.pure true` at `C = ∅`).
 6. Concrete toy `(ZMod 2)²` parallel-repeated `SigmaProtocol.schnorr` witness exercising
-   `sigmaZK_listRepetition_emulatesOn_admissible`, `dummyAdversary` + `pollEnv` closeness,
-   and concrete `listRepetitionSim` evaluations at the padding and trimming challenge-list
-   boundaries.
+   `sigmaZK_listRepetition_emulatesOn_admissible`, exposing the full universal
+   `Computational.Witness` alongside `dummyAdversary` + `sigmaZKHonestEnv (1, 1) 1` closeness and
+   honest-run completeness (`PMF.pure true` at `C = ∅`), plus concrete `listRepetitionSim`
+   evaluations at the padding and trimming challenge-list boundaries.
 -/
 
 namespace CslibFrontierTests.Crypto.UCSigmaZKPPT
@@ -477,6 +469,71 @@ example :
 
 /-! ### 5. Non-vacuous end-to-end witness for `sigmaZK_emulatesOn_admissible` -/
 
+private def retagPrefix (fromPfx toPfx w : List Bool) : Option (List Bool) :=
+  if w.take fromPfx.length = fromPfx then some (toPfx ++ w.drop fromPfx.length) else none
+
+@[local fun_prop]
+private theorem computableInPolyTime_retagPrefix (fromPfx toPfx : List Bool) :
+    ComputableInPolyTime (retagPrefix fromPfx toPfx) encBits (encSilentOption encBits) := by
+  realize_ppt [retagPrefix]
+
+private theorem sigmaZKHonestEnv_isPPT {W X T E Z : Type} [DecidableEq X]
+    {encX : X ↪ List Bool} {encW : W ↪ List Bool} {encT : T ↪ List Bool}
+    {encE : E ↪ List Bool} {encZ : Z ↪ List Bool}
+    (decX : Decoder encX) (decW : Decoder encW) (decT : Decoder encT)
+    (decE : Decoder encE) (decZ : Decoder encZ) (x : X) (w : W) :
+    (sigmaZKHonestEnv (T := T) (E := E) (Z := Z) x w).IsPPT
+      (zkPartyPort decX decW) (sigmaZKRealNetPort decX decW decT decE decZ) := by
+  let pParty := zkPartyPort decX decW
+  let pReal := sigmaZKRealNetPort decX decW decT decE decZ
+  let call (e : EnvParam) (ch : Unit ⊕ Unit) (msg : List Bool) :
+      FunctionOracleComp (Unit ⊕ Unit) (List Bool) :=
+    List.take e.replyBound <$> ProbOracleComp.query (ch, msg)
+  let prog (e : EnvParam) : FunctionOracleComp (Unit ⊕ Unit) Bool := do
+    let _ ← call e (.inl ()) (pParty.query (0, .prove x w))
+    let _ ← call e (.inr ()) (pReal.query (.inr (.inl .initChallenge)))
+    let _ ← call e (.inr ()) (pReal.query (.inr (.inr (.inr .deliverCommit))))
+    let rcW ← call e (.inr ()) (pReal.query (.inr (.inl .readCommit)))
+    (retagPrefix [true, false, true, false, true] [true, false, true, false]
+      (pReal.reply (pReal.replyDecoder.decode rcW))).elim (pure false) fun qDelC => do
+      let _ ← call e (.inr ()) qDelC
+      let _ ← call e (.inr ()) (pReal.query (.inr (.inr (.inr .deliverOpen))))
+      let rrW ← call e (.inr ()) (pReal.query (.inr (.inl .readResp)))
+      (retagPrefix [true, false, true, true, true] [true, false, true, true]
+        (pReal.reply (pReal.replyDecoder.decode rrW))).elim (pure false) fun qDelR => do
+        let _ ← call e (.inr ()) qDelR
+        let outW ← call e (.inl ()) (pParty.query (1, .query))
+        return decide (pParty.replyDecoder.decode outW = some (.verified x))
+  have hprog : IsOraclePPTOn encEnvParam encBool prog := by
+    realize_ppt [prog, call]
+  have hcomTag (r : RoutedNetR (ZKOutput X) (SigmaZKFullNetR X T E Z)) :
+      retagPrefix [true, false, true, false, true] [true, false, true, false] (pReal.reply r) =
+        match r with
+        | .inr (.inl (.commitMsg (some (x', t)))) =>
+            some (pReal.query (.inr (.inl (.deliverCommit x' t))))
+        | _ => none := by
+    rcases r with _ | ((_ | ⟨x', t⟩) | (_ | z) | _) | _ <;> rfl
+  have hrespTag (r : RoutedNetR (ZKOutput X) (SigmaZKFullNetR X T E Z)) :
+      retagPrefix [true, false, true, true, true] [true, false, true, true] (pReal.reply r) =
+        match r with
+        | .inr (.inl (.respMsg (some z))) => some (pReal.query (.inr (.inl (.deliverResp z))))
+        | _ => none := by
+    rcases r with _ | ((_ | ⟨x', t⟩) | (_ | z) | _) | _ <;> rfl
+  refine hprog.of_eq fun e => ?_
+  simp only [prog, call, sigmaZKHonestEnv, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.exec, WordInterface.sum,
+    WordInterface.net, Sum.map_inl, Sum.map_inr, Sum.elim_inl, Sum.elim_inr, bind_map_left]
+  refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun rcW => ?_
+  rw [hcomTag]
+  rcases pReal.replyDecoder.decode (List.take e.replyBound rcW) with
+    _ | ((_ | ⟨x', t⟩) | (_ | z) | _) | _ <;> try rfl
+  simp only [Option.elim_some, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+    WordInterface.lowerQuery, Sum.map_inr, Sum.elim_inr, bind_map_left]
+  refine bind_congr fun _ => bind_congr fun _ => bind_congr fun rrW => ?_
+  rw [hrespTag]
+  rcases pReal.replyDecoder.decode (List.take e.replyBound rrW) with
+    _ | ((_ | ⟨_, _⟩) | (_ | z) | _) | _ <;> rfl
+
 example (C : Finset (Fin 2)) :
     let decE := Decoder.bits
     let pParty := zkPartyPort Decoder.bool Decoder.bool
@@ -495,22 +552,32 @@ example (C : Finset (Fin 2)) :
     }
     let simComp : ℕ → Bool → List Bool → ProbComp (Bool × Bool) :=
       fun _ x _ => pure (x, x)
-    let pollEnv : Environment 2 (ZKInput Bool Bool) (ZKOutput Bool) _ _ := fun _ _ => do
-      let out ← ProbOracleComp.query (Sum.inl ((1 : Fin 2), ZKInput.query))
-      return out.isSome
+    let honestEnv := sigmaZKHonestEnv (T := Bool) (E := List Bool) (Z := Bool) true true
     (∃ w x, cfg.rel w x) ∧
-      (sigmaZKTargetProfile Decoder.bool Decoder.bool _ _).Eligible pReal
-        (sigmaZKSim cfg simComp) ∧
-      ∃ S,
-      (sigmaZKTargetProfile Decoder.bool Decoder.bool _ _).Eligible pReal S ∧
-      (sigmaZKTargetProfile Decoder.bool Decoder.bool _ _).Tests pParty pReal S C pollEnv ∧
-      Negligible (fun κ => Game.advantage
-        (Computational.sampled
-          (exec (sigmaZKProtocol cfg) (dummyAdversary 2 _ _) C pollEnv) (fun _ => pure []) κ)
-        (Computational.sampled
-          (exec (fzkMembership (fun w x : Bool => w = x)).toProtocol S C pollEnv)
-          (fun _ => pure []) κ)) := by
-  intro decE pParty pReal idProto cfg simComp pollEnv
+      Computational.Witness pParty pReal
+        (sigmaZKSourceProfile Decoder.bool Decoder.bool Decoder.bool decE Decoder.bool pReal)
+        (sigmaZKTargetProfile Decoder.bool Decoder.bool _ _)
+        (sigmaZKProtocol cfg) (fzkMembership (fun w x : Bool => w = x)).toProtocol
+        (dummyAdversary 2 _ _) (sigmaZKSim cfg simComp) ∧
+      (∃ S,
+        Computational.Witness pParty pReal
+          (sigmaZKSourceProfile Decoder.bool Decoder.bool Decoder.bool decE Decoder.bool pReal)
+          (sigmaZKTargetProfile Decoder.bool Decoder.bool _ _)
+          (sigmaZKProtocol cfg) (fzkMembership (fun w x : Bool => w = x)).toProtocol
+          (dummyAdversary 2 _ _) S ∧
+        (sigmaZKSourceProfile Decoder.bool Decoder.bool Decoder.bool decE Decoder.bool pReal).Tests
+          pParty pReal (dummyAdversary 2 _ _) C honestEnv ∧
+        (sigmaZKTargetProfile Decoder.bool Decoder.bool _ _).Tests pParty pReal S C honestEnv ∧
+        Negligible (fun κ => Game.advantage
+          (Computational.sampled
+            (exec (sigmaZKProtocol cfg) (dummyAdversary 2 _ _) C honestEnv) (fun _ => pure []) κ)
+          (Computational.sampled
+            (exec (fzkMembership (fun w x : Bool => w = x)).toProtocol S C honestEnv)
+            (fun _ => pure []) κ))) ∧
+      (∀ κ aux,
+        (exec (sigmaZKProtocol cfg) (dummyAdversary 2 _ _) ∅ honestEnv κ aux).eval =
+          PMF.pure true) := by
+  intro decE pParty pReal idProto cfg simComp honestEnv
   have hverify : SigmaProtocol.EfficientVerifier cfg.proto
       (sigmaZKEncoding encBool encBool encBits encBool) := by
     refine ⟨fun p =>
@@ -559,24 +626,23 @@ example (C : Finset (Fin 2)) :
     Decoder.bool pReal hppt hsec negligible_zero hα
   obtain ⟨S, hw⟩ := hemul (dummyAdversary 2 _ _)
     (sigmaZKSourceProfile_eligible_dummy Decoder.bool Decoder.bool Decoder.bool decE Decoder.bool)
-  have hlim : ComputableInPolyTime (fun e : EnvParam => e.replyBound) encEnvParam encUnary := by
-    unfold encEnvParam; fun_prop
-  have hpoll : pollEnv.IsPPT pParty pReal :=
-    (((IsOraclePPTOn.query_take (Operation := (WordInterface.exec pParty pReal).Channel)
-      (Sum.inl ()) (.const (pParty.query (1, ZKInput.query))) hlim).map
-        pParty.replyDecoder.computableInPolyTime).map
-          (ComputableInPolyTime.optionIsSome .id')).congr
-      fun _ _ o t => congrArg (fun prog => ProbOracleComp.runWith o prog t) (by
-        simp only [pollEnv, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-          ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery,
-          WordInterface.exec, WordInterface.sum, WordInterface.net, Sum.map_inl, Sum.elim_inl]
-        exact (bind_pure_comp (m := ProbOracleComp _) Option.isSome _).symm)
+  have htest : (sigmaZKSourceProfile Decoder.bool Decoder.bool Decoder.bool decE Decoder.bool
+      pReal).Tests pParty pReal (dummyAdversary 2 _ _) C honestEnv :=
+    ⟨sigmaZKHonestEnv_isPPT Decoder.bool Decoder.bool Decoder.bool decE Decoder.bool true true,
+      trivial⟩
   have hdraw : IsPPTOn encUnary encBits (fun _ : ℕ => (pure [] : ProbComp (List Bool))) :=
     (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
   have hdw := sigmaZKDummyWitness cfg Decoder.bool Decoder.bool Decoder.bool decE Decoder.bool
     hppt hsec negligible_zero hα
-  exact ⟨⟨true, true, rfl⟩, hdw.eligible, S, hw.eligible, hw.carry C pollEnv ⟨hpoll, trivial⟩,
-    hw.close C pollEnv ⟨hpoll, trivial⟩ (fun _ => pure []) hdraw⟩
+  have hcomp : ∀ κ aux,
+      (exec (sigmaZKProtocol cfg) (dummyAdversary 2 _ _) ∅ honestEnv κ aux).eval = PMF.pure true :=
+    fun κ aux => eval_exec_sigmaZKHonestEnv cfg κ rfl (fun _ _ => rfl)
+      (fun _ _ tz htz => by
+        simp only [cfg, idProto, SigmaProtocol.transcript, PMF.pure_map,
+          PMF.mem_support_pure_iff] at htz
+        subst htz; rfl) aux
+  exact ⟨⟨true, true, rfl⟩, hdw, ⟨S, hw, htest, hw.carry C honestEnv htest,
+    hw.close C honestEnv htest (fun _ => pure []) hdraw⟩, hcomp⟩
 
 /-! ### 6. Toy `(ZMod 2)²` parallel-repeated Schnorr witness (end-to-end) -/
 
@@ -608,19 +674,30 @@ example (C : Finset (Fin 2)) :
     let pParty := zkPartyPort decZ2Sq decZ2
     let pReal := sigmaZKRealNetPort decZ2Sq decZ2 (Decoder.list decZ2Sq)
       (Decoder.list Decoder.bool) (Decoder.list decZ2)
-    let pollEnv : Environment 2 (ZKInput (ZMod 2 × ZMod 2) (ZMod 2))
-        (ZKOutput (ZMod 2 × ZMod 2)) _ _ := fun _ _ => do
-      let out ← ProbOracleComp.query (Sum.inl ((1 : Fin 2), ZKInput.query))
-      return out.isSome
+    let honestEnv := sigmaZKHonestEnv (T := List (ZMod 2 × ZMod 2)) (E := List Bool)
+      (Z := List (ZMod 2)) ((1, 1) : ZMod 2 × ZMod 2) (1 : ZMod 2)
     (∃ S,
-      (sigmaZKTargetProfile decZ2Sq decZ2 _ _).Eligible pReal S ∧
-      (sigmaZKTargetProfile decZ2Sq decZ2 _ _).Tests pParty pReal S C pollEnv ∧
+      Computational.Witness pParty pReal
+        (sigmaZKSourceProfile decZ2Sq decZ2 (Decoder.list decZ2Sq) (Decoder.list Decoder.bool)
+          (Decoder.list decZ2) pReal)
+        (sigmaZKTargetProfile decZ2Sq decZ2 _ _)
+        (sigmaZKProtocol params)
+        (fzkMembership (fun (α : ZMod 2) (u : ZMod 2 × ZMod 2) =>
+          α • ((1, 1) : ZMod 2 × ZMod 2) = u)).toProtocol
+        (dummyAdversary 2 _ _) S ∧
+      (sigmaZKSourceProfile decZ2Sq decZ2 (Decoder.list decZ2Sq) (Decoder.list Decoder.bool)
+        (Decoder.list decZ2) pReal).Tests pParty pReal (dummyAdversary 2 _ _) C honestEnv ∧
+      (sigmaZKTargetProfile decZ2Sq decZ2 _ _).Tests pParty pReal S C honestEnv ∧
       Negligible (fun k => Game.advantage
         (Computational.sampled
-          (exec (sigmaZKProtocol params) (dummyAdversary 2 _ _) C pollEnv) (fun _ => pure []) k)
+          (exec (sigmaZKProtocol params) (dummyAdversary 2 _ _) C honestEnv) (fun _ => pure []) k)
         (Computational.sampled
           (exec (fzkMembership (fun (α : ZMod 2) (u : ZMod 2 × ZMod 2) =>
-            α • ((1, 1) : ZMod 2 × ZMod 2) = u)).toProtocol S C pollEnv) (fun _ => pure []) k))) ∧
+            α • ((1, 1) : ZMod 2 × ZMod 2) = u)).toProtocol S C honestEnv)
+          (fun _ => pure []) k))) ∧
+    (∀ k aux,
+      (exec (sigmaZKProtocol params) (dummyAdversary 2 _ _) ∅ honestEnv k aux).eval =
+        PMF.pure true) ∧
     (∀ tz ∈ (listRepetitionSim false sim 1 (1, 1) [true]).eval.support,
       tz.1.length = 2 ∧ tz.2.length = 1 ∧
         (tz.1.zip ([true].zip tz.2)).all
@@ -628,7 +705,7 @@ example (C : Finset (Fin 2)) :
     (∀ tz ∈ (listRepetitionSim false sim 0 (1, 1) [true, false]).eval.support,
       tz.1.length = 1 ∧ tz.2.length = 1 ∧
         (listRepetition proto 1).verify (1, 1) tz.1 [true] tz.2 = true) := by
-  intro z2Eq encZ2 decZ2 decZ2Sq rel proto commit sim params pParty pReal pollEnv
+  intro z2Eq encZ2 decZ2 decZ2Sq rel proto commit sim params pParty pReal honestEnv
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have hunif : (ProbComp.uniform Bool).eval.map z2Eq.symm = PMF.uniformOfFintype (ZMod 2) := by
     ext a
@@ -709,22 +786,20 @@ example (C : Finset (Fin 2)) :
     SigmaProtocol.schnorr_specialHVZK hsimEq
   obtain ⟨S, hw⟩ := hemul (dummyAdversary 2 _ _)
     (sigmaZKSourceProfile_eligible_dummy decZ2Sq decZ2 _ _ _)
-  have hlim : ComputableInPolyTime (fun e : EnvParam => e.replyBound) encEnvParam encUnary := by
-    unfold encEnvParam; fun_prop
-  have hpoll : pollEnv.IsPPT pParty pReal :=
-    (((IsOraclePPTOn.query_take (Operation := (WordInterface.exec pParty pReal).Channel)
-      (Sum.inl ()) (.const (pParty.query (1, ZKInput.query))) hlim).map
-        pParty.replyDecoder.computableInPolyTime).map
-          (ComputableInPolyTime.optionIsSome .id')).congr
-      fun _ _ o t => congrArg (fun prog => ProbOracleComp.runWith o prog t) (by
-        simp only [pollEnv, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-          ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery,
-          WordInterface.exec, WordInterface.sum, WordInterface.net, Sum.map_inl, Sum.elim_inl]
-        exact (bind_pure_comp (m := ProbOracleComp _) Option.isSome _).symm)
+  have htest : (sigmaZKSourceProfile decZ2Sq decZ2 (Decoder.list decZ2Sq)
+      (Decoder.list Decoder.bool) (Decoder.list decZ2) pReal).Tests
+      pParty pReal (dummyAdversary 2 _ _) C honestEnv :=
+    ⟨sigmaZKHonestEnv_isPPT decZ2Sq decZ2 (Decoder.list decZ2Sq) (Decoder.list Decoder.bool)
+      (Decoder.list decZ2) (1, 1) 1, trivial⟩
   have hdraw : IsPPTOn encUnary encBits (fun _ : ℕ => (pure [] : ProbComp (List Bool))) :=
     (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
-  refine ⟨⟨S, hw.eligible, hw.carry C pollEnv ⟨hpoll, trivial⟩,
-      hw.close C pollEnv ⟨hpoll, trivial⟩ (fun _ => pure []) hdraw⟩, ?_, ?_⟩
+  have hcomp : ∀ k aux,
+      (exec (sigmaZKProtocol params) (dummyAdversary 2 _ _) ∅ honestEnv k aux).eval =
+        PMF.pure true :=
+    fun k aux => eval_exec_sigmaZKHonestEnv_listRepetition proto commit hcom
+      SigmaProtocol.schnorr_specialHVZK (by decide) k aux
+  refine ⟨⟨S, hw, htest, hw.carry C honestEnv htest,
+      hw.close C honestEnv htest (fun _ => pure []) hdraw⟩, hcomp, ?_, ?_⟩
   · intro tz htz
     have hpad : (([true] ++ List.replicate (1 + 1 - [true].length) false).take (1 + 1) :
         List Bool) = [true, false] := by decide

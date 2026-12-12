@@ -586,6 +586,16 @@ variable {t : T} (τ : Template L ι t) {M : Type w}
 def Compat (x : ι t → M) (y : ι τ.target → M) : Prop :=
   ∀ j i, τ.map j = some i → y j = x i
 
+/-- Compatibility when the target copies coordinates via `some`. -/
+theorem compat_id {α : Type*} {x : α → M} (j i : α) (h : some j = some i) :
+    x j = x i :=
+  Option.some.inj h ▸ rfl
+
+/-- Compatibility when every target coordinate reads a fixed source coordinate `k`. -/
+theorem compat_const {α β : Type*} {x : α → M} {k : α} (_ : β) (i : α) (h : some k = some i) :
+    x k = x i :=
+  Option.some.inj h ▸ rfl
+
 /-- The template relates the coordinates `x` of an element of tag `t` to an element of tag `w`
 with coordinates `y`. -/
 def Holds [L.Structure M] (x : ι t → M) (e : Σ w, ι w → M) : Prop :=
@@ -624,6 +634,21 @@ theorem realize_listFormula [L.Structure M] (l : List (Template L ι t)) {w : T}
     (y : ι w → M) :
     (listFormula l w).Realize (Sum.elim x y) ↔ ∃ τ ∈ l, τ.Holds x ⟨w, y⟩ := by
   simp only [listFormula, Formula.realize_iSup, realize_formula, List.exists_mem_iff_get]
+
+/-- The symmetrized binary formula of a tag-indexed family of template lists, relating `(t, x)` and
+`(w, y)` if a template of `t` relates `x` to `(w, y)` or a template of `w` relates `y` to
+`(t, x)`. -/
+noncomputable def symmListFormula (E : ∀ u : T, List (Template L ι u)) (t w : T) :
+    L.Formula (ι t ⊕ ι w) :=
+  listFormula (E t) w ⊔ (listFormula (E w) t).relabel Sum.swap
+
+/-- The symmetrized template formula holds iff a template holds in either direction. -/
+theorem realize_symmListFormula [L.Structure M] (E : ∀ u : T, List (Template L ι u)) {t w : T}
+    (x : ι t → M) (y : ι w → M) :
+    (symmListFormula E t w).Realize (Sum.elim x y) ↔
+      (∃ τ ∈ E t, τ.Holds x ⟨w, y⟩) ∨ (∃ τ ∈ E w, τ.Holds y ⟨t, x⟩) := by
+  rw [symmListFormula, Formula.realize_sup, realize_listFormula, Formula.realize_relabel,
+    Sum.elim_swap, realize_listFormula]
 
 end Template
 
