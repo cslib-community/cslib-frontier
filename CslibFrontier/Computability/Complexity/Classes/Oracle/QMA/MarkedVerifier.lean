@@ -39,10 +39,14 @@ unit witness state.
 
 ## Main definitions
 
+* `Cslib.Quantum.finishCheckCodes`, `Cslib.Quantum.witnessWireList`,
+  `Cslib.Quantum.markedVerifierInstructions`, `Cslib.Quantum.markedVerifierDesc`: circuit building
+  blocks for the 1-query Hadamard-test marked-state verifier.
 * `Cslib.Quantum.markedStateVerifier`: the polynomial-time uniform 1-query `QMA^U` verifier family.
 
 ## Main results
 
+* `Cslib.Quantum.markedVerifierDesc_wellFormed`: well-formedness of `markedVerifierDesc ℓ`.
 * `Cslib.Quantum.markedStateVerifier_width`,
   `Cslib.Quantum.markedStateVerifier_witnessLength`: register width and witness-length
   specifications for `markedStateVerifier`.
@@ -74,8 +78,8 @@ open Finset Matrix Turing.MultiTapeTM
 
 /-! ### Circuit building blocks for the 1-query marked-state verifier -/
 
-/-- Classical suffix gates computing `x.all id ∧ kickback` into ancilla `3 * n + 2` and swapping
-into output qubit `0`. -/
+/-- Classical suffix gates XORing `qubit (3 * n) ∧ qubit (3 * n + 1)` into ancilla `3 * n + 2`
+(computing AND when `3 * n + 2` starts in `false`) and swapping into output qubit `0`. -/
 @[expose] def finishCheckCodes (n : ℕ) : List GateCode :=
   (false, 3 * n + 2, [3 * n, 3 * n + 1]) :: GateCode.swapWireCodes 0 (3 * n + 2)
 
@@ -83,7 +87,8 @@ into output qubit `0`. -/
 @[expose] def witnessWireList (n : ℕ) : List ℕ :=
   (List.range n).map (· + n)
 
-/-- Full 1-query Hadamard-test unitary-oracle instruction list for input length `n`. -/
+/-- Full 1-query Hadamard-test unitary-oracle instruction list for input length `n` (used by
+`markedVerifierDesc` for `n ≥ 1`; `n = 0` uses `[]`). -/
 @[expose] def markedVerifierInstructions (n : ℕ) : UnitaryOracleCircuit :=
   (GateCode.checkAllTrueCodes (2 * n) n).map (fun g => .gate (false, g)) ++
     hadamardTestCodes (3 * n + 1) (witnessWireList n) ++
