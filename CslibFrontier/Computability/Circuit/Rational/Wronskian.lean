@@ -388,7 +388,8 @@ theorem wronskian_order_bound {K : Type*} [Field K] [CharZero K]
   apply Nat.add_le_add_right
   let W := wronskianFamily (fun j => (b j : K[X]))
   rw [← Finset.sum_image (f := fun x => W.rootMultiplicity x) fun _ _ _ _ hij => ha hij]
-  refine (sum_rootMultiplicity_le_natDegree W _).trans (natDegree_wronskian_le _ _ fun j => ?_)
+  refine (Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree W _).trans
+    (natDegree_wronskian_le _ _ fun j => ?_)
   exact Nat.le_sub_one_of_lt (hV (b j) (b j).property fun hz => b.ne_zero j (Subtype.ext hz))
 
 /-- Every polynomial subspace `V` of degree below `d` has a basis whose members have pairwise

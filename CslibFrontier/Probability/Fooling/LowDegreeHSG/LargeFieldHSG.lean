@@ -1086,7 +1086,8 @@ private theorem card_filter_eval_linearSpan_ne_zero_ge {F : Type*} [Field F] [Fi
     (1 - (d : ℝ) / Fintype.card F) * (Fintype.card F : ℝ) ^ k ≤
       (#{y : Fin k → F | MvPolynomial.eval (fun i => ∑ j : Fin k, y j * aseq j i) P ≠ 0} : ℝ) := by
   set q := Fintype.card F
-  let Qy : MvPolynomial (Fin k) F := MvPolynomial.linearSubst (fun i j => aseq j i) P
+  let Qy : MvPolynomial (Fin k) F :=
+    Cslib.ForMathlib.MvPolynomial.linearSubst (fun i j => aseq j i) P
   have hQy_eval (y : Fin k → F) :
       MvPolynomial.eval y Qy = MvPolynomial.eval (fun i => ∑ j : Fin k, y j * aseq j i) P := by
     have h := MvPolynomial.comp_aeval_apply
