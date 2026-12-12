@@ -58,8 +58,8 @@ three classical depth-two threshold circuit classes:
 3. **Complexity separations (`P ⊄ MAJ ∘ THR`, `P ⊄ THR_∞ ∘ AND`):** Canonical
    `Cslib.Language.innerProduct` lies in `Cslib.Complexity.P encBits` (`innerProduct_mem_P`),
    separating `P` from `MajOfThrClass` (hence `MajOfMajClass`) and `ThrOfAndClass`. Concrete
-   positive membership witnesses (`firstBitLang_mem_majOfMajClass`,
-   `firstBitLang_mem_thrOfAndClass`) confirm non-vacuity of the circuit classes on an input-reading
+   positive membership witnesses (`firstBitLang_mem_majOfMajClass` and a checked `private example`
+   for `ThrOfAndClass`) confirm non-vacuity of the circuit classes on an input-reading
    language. Here the top `MAJ` gate is measured by its signed `ℓ₁`-weight (equivalently unweighted
    fan-in / top wire multiplicity) `W_top := ∑ j, (c j).natAbs`; unrestricted exponential top
    weights (`THR ∘ THR`) remain open and are kept distinct.
@@ -88,10 +88,8 @@ three classical depth-two threshold circuit classes:
 
 * `Cslib.Circuits.Boolean.WeightedThreshold.exists_majOfThrGate_of_depthTwo`:
   bridge from native `WeightedThreshold.depthTwo` to `MajOfThrGate`.
-* `Cslib.Circuits.Boolean.WeightedThreshold.firstBitLang_mem_majOfMajClass`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.firstBitLang_mem_thrOfAndClass`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.majOfMajClass_subset_majOfThrClass`:
-  positive input-reading membership witnesses and class inclusion `MAJ ∘ MAJ ⊆ MAJ ∘ THR`.
+* `Cslib.Circuits.Boolean.WeightedThreshold.majOfMajClass_subset_majOfThrClass`:
+  class inclusion `MAJ ∘ MAJ ⊆ MAJ ∘ THR`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.abs_sum_signVal_dotProduct_mul_intLtfEval_le`,
   `Cslib.Circuits.Boolean.WeightedThreshold.abs_sum_signVal_dotProduct_mul_signVal_intLtfEval_le`:
   integer-weight fiber Lindsey bounds on `BitString (m + m)`.
@@ -310,8 +308,8 @@ theorem firstBitLang_mem_majOfMajClass : firstBitLang ∈ MajOfMajClass := by
         Fin.succ_ne_zero, ite_false, zero_mul, sum_const_zero, add_zero]
       cases x 0 <;> decide
 
-/-- `firstBitLang ∈ THR_∞ ∘ AND`: checked non-vacuity witness for `ThrOfAndClass`. -/
-theorem firstBitLang_mem_thrOfAndClass : firstBitLang ∈ ThrOfAndClass := by
+-- Checked non-vacuity witness for `ThrOfAndClass`.
+private example : firstBitLang ∈ ThrOfAndClass := by
   refine ⟨fun _ => 1, by fun_prop, fun n => ?_⟩
   cases n with
   | zero =>
@@ -334,17 +332,11 @@ theorem majOfMajClass_subset_majOfThrClass : MajOfMajClass ⊆ MajOfThrClass := 
 
 /-! ### 2. Exact `IP₂` bias and shared fiber-Lindsey lemma -/
 
-private theorem sum_signVal_dotProduct_row (m : ℕ) (x : BitString m) :
-    (∑ y : BitString m, signVal (x ⬝ᵥ y)) = if x = 0 then (2 : ℝ) ^ m else 0 := by
-  have h0 := BitString.sum_signVal_dotProduct_mul_signVal_dotProduct x (0 : BitString m)
-  have hz (y : BitString m) : (0 : BitString m) ⬝ᵥ y = false := by
-    simp only [dotProduct, Pi.zero_apply, zero_mul, Finset.sum_const_zero]; rfl
-  simpa only [Fintype.card_fin, hz, signVal_false, mul_one] using h0
-
 /-- Exact signed sum of the `m`-pair inner product modulo 2: `∑ x y, signVal (x ⬝ᵥ y) = 2 ^ m`. -/
-theorem sum_signVal_dotProduct (m : ℕ) :
+private theorem sum_signVal_dotProduct (m : ℕ) :
     (∑ x : BitString m, ∑ y : BitString m, signVal (x ⬝ᵥ y)) = (2 : ℝ) ^ m := by
-  simp only [sum_signVal_dotProduct_row, sum_ite_eq', mem_univ, ite_true]
+  simp only [signVal, BitString.sum_ite_dotProduct (R := ℝ), Fintype.card_fin, sum_ite_eq',
+    mem_univ, ite_true]
 
 /-- Generic fiber-Lindsey bound: if `g x y = cond (τ x) y` with `τ x ∈ R`, then
 `|∑ x y, signVal (x ⬝ᵥ y) * (g x y).toNat| ≤ 2 ^ m * √(#R * 2 ^ m)`. -/
@@ -781,13 +773,23 @@ private theorem abs_sum_mul_halfspace_core {X Y : Type*} [Fintype X] [Fintype Y]
 `u : X → ℝ`, `v : Y → ℝ`,
 `|∑ x y, M x y * 1[0 ≤ u x + v y]| ≤ (Nat.clog 2 |X| + 1) * lam * √(|X| * |Y|)`. -/
 theorem abs_sum_mul_halfspace_le {X Y : Type*} [Fintype X] [Fintype Y]
-    (M : Matrix X Y ℝ) {lam : ℝ} (hlam : 0 ≤ lam)
+    (M : Matrix X Y ℝ) {lam : ℝ}
     (hM : ∀ A : Finset X, ∀ B : Finset Y,
       |∑ x ∈ A, ∑ y ∈ B, M x y| ≤ lam * √((A.card : ℝ) * (B.card : ℝ)))
     (u : X → ℝ) (v : Y → ℝ) :
     |∑ x : X, ∑ y : Y, M x y * ((decide (0 ≤ u x + v y)).toNat : ℝ)| ≤
       ((Nat.clog 2 (Fintype.card X) : ℝ) + 1) * lam *
         √((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) := by
+  by_cases hX : IsEmpty X
+  · simp
+  by_cases hY : IsEmpty Y
+  · simp
+  obtain ⟨x₀⟩ := not_isEmpty_iff.mp hX
+  obtain ⟨y₀⟩ := not_isEmpty_iff.mp hY
+  have hlam : 0 ≤ lam := by
+    have h1 := hM {x₀} {y₀}
+    simp only [sum_singleton, card_singleton, Nat.cast_one, mul_one, Real.sqrt_one] at h1
+    exact (abs_nonneg _).trans h1
   have hcore := abs_sum_mul_halfspace_core M hlam hM u v (Acap := (Fintype.card X : ℝ))
     (fun _ _ => by exact_mod_cast (card_filter_le _ _).trans_eq card_univ)
     (Nat.cast_nonneg _)
@@ -847,7 +849,8 @@ theorem abs_sum_signVal_dotProduct_mul_gt_le {m : ℕ} (u v : BitString m → �
       |∑ x : BitString m, ∑ y ∈ univ.filter (fun y : BitString m => ∀ x, 0 ≤ u x + v y),
           M x y| ≤ (2 : ℝ) ^ m := by
     rw [Finset.sum_comm, sum_congr rfl fun y _ =>
-      (by simpa only [M, dotProduct_comm] using sum_signVal_dotProduct_row m y :
+      (by simpa only [M, dotProduct_comm, signVal, Fintype.card_fin] using
+          BitString.sum_ite_dotProduct (R := ℝ) y :
         (∑ x : BitString m, M x y) = if y = 0 then (2 : ℝ) ^ m else 0),
       Finset.sum_ite_eq']
     split_ifs

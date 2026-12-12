@@ -98,7 +98,7 @@ theorem ltfWeightRank_le_of_abs_le {ι : Type*} [Fintype ι] (a : ι → ℝ) {i
 /-- In any real-weight `WeightedThreshold` program, every wire `w` of depth at most `d + 1` is a
 real-weight LTF of the wires of depth at most `d`. -/
 theorem exists_ltfEval_trace_of_wireDepths_le_succ {n g d : ℕ} (p : Program signature n g)
-    {k : ℕ} (good : Fin k → Wire n g) (hgood : Function.Injective good)
+    {k : ℕ} (good : Fin k → Wire n g)
     (hcov : ∀ u : Wire n g, p.wireDepths u ≤ d → ∃ idx, good idx = u)
     {w : Wire n g} (hw : p.wireDepths w ≤ d + 1) :
     ∃ (bw : Fin k → ℝ) (bθ : ℝ), ∀ x : BitString n,
@@ -113,7 +113,10 @@ theorem exists_ltfEval_trace_of_wireDepths_le_succ {n g d : ℕ} (p : Program si
   · cases hweq : w with
     | input i => exact (hle (hweq ▸ Nat.zero_le d)).elim
     | gate j =>
-      refine ⟨fun idx => lineWeight (p.lines j) (good idx), (p.lines j).op.threshold, fun x => ?_⟩
+      let isRep (idx : Fin k) : Prop :=
+        ∃ hu : p.wireDepths (good idx) ≤ d, (hcov (good idx) hu).choose = idx
+      refine ⟨fun idx => if isRep idx then lineWeight (p.lines j) (good idx) else 0,
+        (p.lines j).op.threshold, fun x => ?_⟩
       change ltfEval _ _ _ = p.eval interpretation x j
       rw [eval_gate_eq p x j, ltfEval]
       have hzero (u : Wire n g) (hu : ¬ p.wireDepths u ≤ d) : lineWeight (p.lines j) u = 0 :=
@@ -122,17 +125,32 @@ theorem exists_ltfEval_trace_of_wireDepths_le_succ {n g d : ℕ} (p : Program si
           have hj : p.depths j ≤ d + 1 := by simpa [hweq] using hw
           omega
       congr 2
-      have himg : (∑ idx : Fin k, lineWeight (p.lines j) (good idx) *
+      have hfilt :
+          (∑ idx : Fin k, (if isRep idx then lineWeight (p.lines j) (good idx) else 0) *
+              ((p.trace interpretation x (good idx)).toNat : ℝ)) =
+            ∑ idx ∈ univ.filter isRep, lineWeight (p.lines j) (good idx) *
+              ((p.trace interpretation x (good idx)).toNat : ℝ) := by
+        simp only [ite_mul, zero_mul, sum_filter]
+      have hinj : Set.InjOn good (univ.filter isRep : Set (Fin k)) := by
+        intro idx₁ h₁ idx₂ h₂ heq
+        rcases (mem_filter.mp h₁).2 with ⟨hu₁, hch₁⟩
+        rcases (mem_filter.mp h₂).2 with ⟨hu₂, hch₂⟩
+        rw [← hch₁, ← hch₂]
+        simp only [heq]
+      have himg : (∑ idx ∈ univ.filter isRep, lineWeight (p.lines j) (good idx) *
             ((p.trace interpretation x (good idx)).toNat : ℝ)) =
           ∑ u : Wire n g, lineWeight (p.lines j) u * ((p.trace interpretation x u).toNat : ℝ) := by
         rw [← sum_image (f := fun u => lineWeight (p.lines j) u *
-          ((p.trace interpretation x u).toNat : ℝ)) (g := good) fun _ _ _ _ h => hgood h]
+          ((p.trace interpretation x u).toNat : ℝ)) (g := good) hinj]
         refine sum_subset (subset_univ _) fun u _ hu => ?_
         have hnot : ¬ p.wireDepths u ≤ d := fun hle' => by
-          obtain ⟨idx, rfl⟩ := hcov u hle'
-          exact hu (mem_image_of_mem _ (mem_univ _))
+          let idx := (hcov u hle').choose
+          have hidx : good idx = u := (hcov u hle').choose_spec
+          refine hu (mem_image.mpr ⟨idx, mem_filter.mpr ⟨mem_univ _, ?_⟩, hidx⟩)
+          refine ⟨hidx.symm ▸ hle', ?_⟩
+          simp only [idx, hidx]
         rw [hzero u hnot, zero_mul]
-      rw [himg, ← (Wire.equiv n g).symm.sum_comp (fun u => lineWeight (p.lines j) u *
+      rw [hfilt, himg, ← (Wire.equiv n g).symm.sum_comp (fun u => lineWeight (p.lines j) u *
         ((p.trace interpretation x u).toNat : ℝ)), Fintype.sum_sum_type]
       rfl
 

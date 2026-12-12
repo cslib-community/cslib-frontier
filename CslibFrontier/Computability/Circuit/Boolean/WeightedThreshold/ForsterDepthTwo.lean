@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.TC0
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwo
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.MajorityInnerProduct
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-public import Mathlib.LinearAlgebra.Matrix.HadamardMatrix
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Communication.Forster
@@ -32,8 +31,7 @@ depth-two Boolean circuits whose top gate is an unrestricted real-weight linear 
 (`THR_∞`), combining elementary `0/1` communication-matrix rank bounds proved here with
 `Communication.signRank_le_of_realThreshold` and Forster's Hadamard sign-rank lower bound imported
 from `CslibFrontier.Computability.Communication.Forster`
-(`Communication.card_le_signRank_sq_of_isHadamard` and
-`Communication.two_pow_card_le_signRank_dotProduct_sq`, following [Forster2002] via
+(`Communication.two_pow_card_le_signRank_dotProduct_sq`, following [Forster2002] via
 [SherstovWu2019, Section A.2]). The sign-rank-sum approach to depth-two threshold circuits is due
 to Forster and Forster–Krause–Lokam–Mubarakzjanov–Schmitt–Simon (FST TCS 2001); the primary
 circuit-complexity texts were not consulted for theorem-level locators, so the circuit statements
@@ -53,11 +51,10 @@ below are presented as self-contained formalizations in this library's exact mod
    communication-matrix rank at most `min k_L k_R + 1` (`rank_communicationMatrix_symLitGate_le`),
    and at most `min m₁ m₂ + 1` whenever no signed literal `(wire, polarity)` is repeated
    (`rank_communicationMatrix_symLitGate_le_of_injective`).
-2. **Exponential lower bounds on Hadamard matrices and `IP₂`:**
-   Combining `Communication.signRank_le_of_realThreshold` with `Forster.lean`'s Hadamard sign-rank
-   bound gives `Fintype.card X ≤ (1 + ∑ j, (communicationMatrix ℝ (g j)).rank) ^ 2` for every
-   Hadamard function (`card_le_realThreshold_rank_sum_sq_of_isHadamard`). For inner product modulo
-   2 on `m + m` bits:
+2. **Exponential lower bounds on `IP₂`:**
+   Combining `Communication.signRank_le_of_realThreshold` with `Forster.lean`'s inner-product
+   sign-rank bound (`Communication.two_pow_card_le_signRank_dotProduct_sq`), for inner product
+   modulo 2 on `m + m` bits:
    - Every `ThrOfSymGate (m + m)` computing `x ⬝ᵥ y` obeys
      `2 ^ m ≤ (1 + C.gateCount * (C.maxBottomFanIn / 2 + 1)) ^ 2`
      (`two_pow_le_thrOfSym_dotProduct_sq`), and when bottom gates have no repeated signed literals,
@@ -101,11 +98,10 @@ below are presented as self-contained formalizations in this library's exact mod
   `Cslib.Circuits.Boolean.WeightedThreshold.rank_communicationMatrix_symLitGate_le_of_injective`,
   `Cslib.Circuits.Boolean.WeightedThreshold.signRank_le_one_add_mul_thrOfSym`: communication-matrix
   rank and sign-rank bounds for symmetric literal gates and `THR_∞ ∘ SYM`.
-* `Cslib.Circuits.Boolean.WeightedThreshold.card_le_realThreshold_rank_sum_sq_of_isHadamard`,
-  `Cslib.Circuits.Boolean.WeightedThreshold.two_pow_le_thrOfSym_dotProduct_sq`,
+* `Cslib.Circuits.Boolean.WeightedThreshold.two_pow_le_thrOfSym_dotProduct_sq`,
   `Cslib.Circuits.Boolean.WeightedThreshold.two_pow_half_le_thrOfSym_dotProduct_of_injective_lit`,
   `Cslib.Circuits.Boolean.WeightedThreshold.two_pow_half_le_thrOfPolyThr_dotProduct`:
-  sign-rank exponential lower bounds on Hadamard matrices and `IP₂`.
+  sign-rank exponential lower bounds on `IP₂`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.exists_thrOfPolyThrGate_of_depthTwo`: bridge from
   native `WeightedThreshold.depthTwo` with integer-weight bottom gates to `ThrOfPolyThrGate`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.majOfMajClass_subset_thrOfPolyThrClass`,
@@ -512,21 +508,7 @@ theorem signRank_le_one_add_mul_thrOfSym {m₁ m₂ : ℕ} (C : ThrOfSymGate (m�
   exact (sum_le_sum fun j _ => hrank j).trans_eq
     (by simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul])
 
-/-! ### 3. Sign-rank exponential lower bounds on Hadamard matrices and `IP₂` -/
-
-/-- **General threshold-top lower bound on Hadamard functions**: combining
-`Communication.signRank_le_of_realThreshold` with `Forster.lean`'s Hadamard sign-rank bound
-(`Communication.card_le_signRank_sq_of_isHadamard`, after [Forster2002] /
-[SherstovWu2019, Section A.2]), if `f(x, y) = decide (θ ≤ ∑ j, w j * (g j x y).toNat)` has a
-Hadamard sign matrix on `X × X`, then
-`|X| ≤ (1 + ∑ j, rank (communicationMatrix ℝ (g j))) ^ 2`. -/
-theorem card_le_realThreshold_rank_sum_sq_of_isHadamard {X : Type*} [Fintype X] [DecidableEq X]
-    {s : ℕ} (w : Fin s → ℝ) (θ : ℝ) (g : Fin s → X → X → Bool)
-    (hH : (Communication.signMatrix ℝ fun x y => ltfEval w θ fun j => g j x y).IsHadamard) :
-    Fintype.card X ≤
-      (1 + ∑ j : Fin s, (Communication.communicationMatrix ℝ (g j)).rank) ^ 2 :=
-  (Communication.card_le_signRank_sq_of_isHadamard hH).trans
-    (Nat.pow_le_pow_left (Communication.signRank_le_of_realThreshold w θ g) 2)
+/-! ### 3. Sign-rank exponential lower bounds on `IP₂` -/
 
 private theorem two_rpow_half_le_of_two_pow_le_sq {m k : ℕ} (h : 2 ^ m ≤ k ^ 2) :
     (2 : ℝ) ^ ((m : ℝ) / 2) ≤ (k : ℝ) := by

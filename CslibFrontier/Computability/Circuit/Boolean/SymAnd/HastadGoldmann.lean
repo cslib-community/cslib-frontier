@@ -476,7 +476,7 @@ theorem ecomplexityFun_symAnyGateOn_le {k : ℕ} {X : Fin k → Type u}
 
 /-- The total signed bias of any Boolean function `f` under any distribution `ν` is at most
 `NOF.discrepancy ν f` (the trivial all-`true` cylinder intersection). -/
-theorem abs_sum_pmf_signVal_le_discrepancy {k : ℕ} {X : Fin k → Type u} [∀ i, Fintype (X i)]
+private theorem abs_sum_pmf_signVal_le_discrepancy {k : ℕ} {X : Fin k → Type u} [∀ i, Fintype (X i)]
     (ν : PMF (∀ i : Fin k, X i)) (f : (∀ i : Fin k, X i) → Bool) :
     |∑ x : ∀ i : Fin k, X i, (ν x).toReal * signVal (f x)| ≤ NOF.discrepancy ν f := by
   have h := ViewProtocol.abs_sum_le_discrepancy NOF.view ν f (fun _ _ => true)
@@ -604,7 +604,7 @@ theorem abs_sum_pmf_signVal_mul_symAnyOn_le {k : ℕ} {X : Fin k → Type u} [�
 
 /-- Convert a `{0, 1}`-indicator correlation bound with `f` under `ν` into a `±1` correlation bound
 using `|bias_ν(f)| ≤ NOF.discrepancy ν f`. -/
-theorem abs_sum_pmf_signVal_mul_signVal_le {k : ℕ} {X : Fin k → Type u} [∀ i, Fintype (X i)]
+private theorem abs_sum_pmf_signVal_mul_signVal_le {k : ℕ} {X : Fin k → Type u} [∀ i, Fintype (X i)]
     (ν : PMF (∀ i : Fin k, X i)) (f g : (∀ i : Fin k, X i) → Bool) :
     |∑ x : ∀ i : Fin k, X i, (ν x).toReal * signVal (f x) * signVal (g x)| ≤
       NOF.discrepancy ν f +

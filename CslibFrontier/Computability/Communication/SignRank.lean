@@ -61,9 +61,8 @@ The sign-rank characterizes unbounded-error communication; see
   `Cslib.Communication.three_le_signRank_equality`,
   `Cslib.Communication.signRank_equality_eq_three`: bounds and exact value for equality, the
   sign-rank step of Claim 3 in [Alon, Moran and Yehudayoff][AlonMoranYehudayoff2016].
-* `Cslib.Communication.signRank_le_of_realThreshold`,
-  `Cslib.Communication.signRank_le_of_realThreshold_protocol`: rank-sum sign-rank bounds for
-  real linear thresholds over arbitrary Boolean functions and deterministic protocols.
+* `Cslib.Communication.signRank_le_of_realThreshold`: rank-sum sign-rank bound for real linear
+  thresholds over arbitrary Boolean functions.
 
 ## References
 
@@ -444,42 +443,43 @@ theorem signRank_equality_eq_three [Fintype Y] [DecidableEq Y] (hY : 3 < Fintype
   le_antisymm signRank_equality_le_three (three_le_signRank_equality hY)
 
 /-- **Rank-sum sign-rank bound for real linear threshold combinations**: if
-`f x y = decide (θ ≤ ∑ j, w j * (g j x y).toNat)` on finite `X × Y` for arbitrary real weights
-`w : ι → ℝ` and threshold `θ : ℝ`, then shifting `θ` downward by half the smallest positive deficit
-gives a real matrix strictly sign-representing `f` of rank at most
+`f x y = decide (θ ≤ ∑ j, w j * (g j x y).toNat)` on `X × Y` with `Y` finite for arbitrary real
+weights `w : ι → ℝ` and threshold `θ : ℝ`, then shifting `θ` downward by half the smallest positive
+deficit over `{0, 1}^ι` gives a real matrix strictly sign-representing `f` of rank at most
 `1 + ∑ j, (communicationMatrix ℝ (g j)).rank`. -/
-theorem signRank_le_of_realThreshold {ι : Type*} [Finite X] [Finite Y] [Fintype ι]
+theorem signRank_le_of_realThreshold {ι : Type*} [Finite Y] [Fintype ι]
     (w : ι → ℝ) (θ : ℝ) (g : ι → X → Y → Bool) :
     signRank (fun x y => decide (θ ≤ ∑ j : ι, w j * ((g j x y).toNat : ℝ))) ≤
       1 + ∑ j : ι, (communicationMatrix ℝ (g j)).rank := by
   classical
-  have := Fintype.ofFinite X
   have := Fintype.ofFinite Y
-  let S (x : X) (y : Y) : ℝ := ∑ j : ι, w j * ((g j x y).toNat : ℝ)
-  let negSet : Finset (X × Y) := univ.filter fun p => S p.1 p.2 < θ
+  let evalB (b : ι → Bool) : ℝ := ∑ j : ι, w j * ((b j).toNat : ℝ)
+  let S (x : X) (y : Y) : ℝ := evalB fun j => g j x y
+  let negSet : Finset (ι → Bool) := univ.filter fun b => evalB b < θ
   let δ : ℝ :=
     if hne : negSet.Nonempty then
-      (negSet.image fun p => θ - S p.1 p.2).min' (hne.image _) / 2
+      (negSet.image fun b => θ - evalB b).min' (hne.image _) / 2
     else 1
   have hδ_pos : 0 < δ := by
     simp only [δ]
     split_ifs with hne
-    · obtain ⟨p, hp, hpeq⟩ :=
-        Finset.mem_image.mp (Finset.min'_mem (negSet.image fun p => θ - S p.1 p.2) (hne.image _))
-      have hsp : S p.1 p.2 < θ := (mem_filter.mp hp).2
+    · obtain ⟨b, hb, hbeq⟩ :=
+        Finset.mem_image.mp (Finset.min'_mem (negSet.image fun b => θ - evalB b) (hne.image _))
+      have hsb : evalB b < θ := (mem_filter.mp hb).2
       linarith
     · norm_num
   have hδ_neg (x : X) (y : Y) (hneg : S x y < θ) : 2 * δ ≤ θ - S x y := by
-    have hmem : (x, y) ∈ negSet := mem_filter.mpr ⟨mem_univ _, hneg⟩
-    have hne : negSet.Nonempty := ⟨(x, y), hmem⟩
+    let b : ι → Bool := fun j => g j x y
+    have hmem : b ∈ negSet := mem_filter.mpr ⟨mem_univ _, hneg⟩
+    have hne : negSet.Nonempty := ⟨b, hmem⟩
     simp only [δ, hne, dite_true]
-    have hmin := Finset.min'_le (negSet.image fun p => θ - S p.1 p.2) (θ - S x y)
-      (Finset.mem_image.mpr ⟨(x, y), hmem, rfl⟩)
+    have hmin := Finset.min'_le (negSet.image fun b => θ - evalB b) (θ - evalB b)
+      (Finset.mem_image.mpr ⟨b, hmem, rfl⟩)
     linarith
   let C : Matrix X Y ℝ := Matrix.vecMulVec (fun _ : X => θ - δ) (fun _ : Y => (1 : ℝ))
   let A : Matrix X Y ℝ := C - ∑ j : ι, w j • communicationMatrix ℝ (g j)
   have hA (x : X) (y : Y) : A x y = (θ - δ) - S x y := by
-    simp only [A, C, S, Matrix.sub_apply, Matrix.vecMulVec_apply, mul_one, Matrix.sum_apply,
+    simp only [A, C, S, evalB, Matrix.sub_apply, Matrix.vecMulVec_apply, mul_one, Matrix.sum_apply,
       Matrix.smul_apply, smul_eq_mul, communicationMatrix_apply]
     congr 1
     refine sum_congr rfl fun j _ => ?_
@@ -502,18 +502,6 @@ theorem signRank_le_of_realThreshold {ι : Type*} [Finite X] [Finite Y] [Fintype
         (Nat.add_le_add (Matrix.rank_smul_le _ _) ih)
   exact (signRank_le_rank hrep).trans
     ((Matrix.rank_sub_le _ _).trans (Nat.add_le_add (Matrix.rank_vecMulVec_le _ _) hsum))
-
-/-- **Sign-rank bound for real thresholds over deterministic communication protocols**: an
-unrestricted real-weight threshold gate over deterministic two-party protocols `p j` has sign-rank
-at most `1 + ∑ j, 2 ^ (p j).depth`. -/
-theorem signRank_le_of_realThreshold_protocol {ι : Type*} [Finite X] [Finite Y] [Fintype ι]
-    (w : ι → ℝ) (θ : ℝ) (p : ι → Protocol X Y Bool) :
-    signRank (fun x y => decide (θ ≤ ∑ j : ι, w j * (((p j).run x y).toNat : ℝ))) ≤
-      1 + ∑ j : ι, 2 ^ (p j).depth := by
-  classical
-  have := Fintype.ofFinite Y
-  exact (signRank_le_of_realThreshold w θ fun j => (p j).run).trans
-    (Nat.add_le_add_left (sum_le_sum fun _ _ => Protocol.rank_communicationMatrix_le_two_pow rfl) 1)
 
 end Cslib.Communication
 

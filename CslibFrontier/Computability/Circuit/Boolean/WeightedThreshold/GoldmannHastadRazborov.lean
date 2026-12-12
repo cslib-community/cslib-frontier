@@ -14,9 +14,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Majo
 public import CslibFrontier.Computability.Circuit.Depth
 public import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Circuit.Boolean.Simps
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
-import CslibFrontier.Computability.Circuit.SimulationDepth
 import CslibFrontier.Foundations.Data.BitString.Discriminator
 import CslibFrontier.Foundations.NumberTheory.PrimeCollision
 import CslibFrontier.Foundations.NumberTheory.PrimeCounting
@@ -1266,7 +1264,6 @@ private theorem exists_thresholdCircuit_of_maj_over_program {n g : ℕ}
       (mem_filter.mp (eG idx).property).2
     choose botW botθ hbotEval using fun a : Fin m =>
       exists_ltfEval_trace_of_wireDepths_le_succ p goodWires
-        (fun _ _ h => eG.injective (Subtype.ext h))
         (fun u hu => ⟨eG.symm ⟨u, mem_filter.mpr ⟨mem_univ _, hu⟩⟩,
           by simp only [goodWires, Equiv.apply_symm_apply]⟩) (hws a)
     obtain ⟨M', hM'eval, hM'nn, hM'cnt, hM'topL1, hM'botL1⟩ :=

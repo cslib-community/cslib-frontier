@@ -138,7 +138,7 @@ private theorem abs_sum_mul_indicator_eq_le {X Y α : Type*} [Fintype X] [Fintyp
           ← mul_assoc, inv_mul_cancel₀ (by positivity), one_mul]
 
 /-- Binary-prefix disjoint decomposition of `1_{b ≤ a}` for `a < 2 ^ K` and arbitrary `b : ℕ`. -/
-theorem indicator_le_decomp :
+private theorem indicator_le_decomp :
     ∀ (K a b : ℕ), a < 2 ^ K →
       (if b ≤ a then (1 : ℝ) else 0) =
         (if a = b then (1 : ℝ) else 0) +
