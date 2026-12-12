@@ -9556,6 +9556,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OnW
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Machine
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.MidpointTerm
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Execution
+public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.RomExtractDefs
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.GuessBounds
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Symmetry
 public import CslibFrontier.Computability.BranchingProgram.ReadOnceParity

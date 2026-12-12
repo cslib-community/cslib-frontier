@@ -88,7 +88,9 @@ inductive InteractiveProver (Resp : Type) : List RoundSpec → Type 1 where
 
 /-! ## 2. Without-Replacement Tree-Finder (`treeExtract`) -/
 
-private noncomputable def scanChallenges {C : Type} {α : Type*} [DecidableEq C] (total : ℕ)
+/-- Without-replacement challenge scanner accumulating `total` distinct accepting responses from
+`sub` over a duplicate-free challenge list `cs`. -/
+noncomputable def scanChallenges {C : Type} {α : Type*} [DecidableEq C] (total : ℕ)
     (sub : C → PMF (Option α × ℕ)) :
     (need : ℕ) → (cs : List C) → (acc : List (C × α)) → (cost : ℕ) →
     (acc.length + need = total) → (acc.map Prod.fst).Nodup → cs.Nodup →
@@ -144,7 +146,8 @@ private def mkNodeFromList {hd : RoundSpec} {tl : List RoundSpec} {Resp : Type}
     fun i => (l.val[i.val]'(by omega)).2
   .node msg chal hinj children
 
-private theorem list_ofFn_head_tail {C : Type} [Fintype C] [Nonempty C]
+/-- Splits `List.ofFn π` for a bijection `π : Fin |C| ≃ C` into its head `π 0` and tail. -/
+theorem list_ofFn_head_tail {C : Type} [Fintype C] [Nonempty C]
     (π : Fin (Fintype.card C) ≃ C) :
     List.ofFn π = π ⟨0, Fintype.card_pos⟩ :: (List.ofFn π).tail := by
   have hne : List.ofFn π ≠ [] := by
@@ -216,7 +219,10 @@ noncomputable def treeExtract {Resp : Type} :
         (some (.node p.1 Fin.elim0 (fun i => i.elim0) (fun i => i.elim0)), 0) := by
   rfl
 
-private theorem mem_support_scanChallenges {C : Type} {α : Type*} [DecidableEq C] {total : ℕ}
+/-- Invariant preservation for `scanChallenges`: if every supported accepting call to `sub c`
+satisfies `P c t` and every entry of `acc` satisfies `P`, then every entry of a successful scan
+output satisfies `P`. -/
+theorem mem_support_scanChallenges {C : Type} {α : Type*} [DecidableEq C] {total : ℕ}
     {sub : C → PMF (Option α × ℕ)} {P : C → α → Prop}
     (hSub : ∀ c t n, (some t, n) ∈ (sub c).support → P c t) :
     ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost : ℕ}
@@ -303,7 +309,32 @@ theorem treeExtract_sound {Resp : Type} :
 @[expose] def maxExtractRuns (rs : List RoundSpec) : ℕ :=
   (rs.map fun r => Fintype.card r.Chal).prod
 
-private theorem scanChallenges_cost_le {C : Type} {α : Type*} [DecidableEq C] {total M : ℕ}
+/-- Cost monotonicity for `scanChallenges`: every supported output has total cost at least the
+initial `cost`. -/
+theorem scanChallenges_cost_ge {C : Type} {α : Type*} [DecidableEq C] {total : ℕ}
+    {sub : C → PMF (Option α × ℕ)} :
+    ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost : ℕ}
+      {hLen : acc.length + need = total} {hNodup : (acc.map Prod.fst).Nodup}
+      {hCsNodup : cs.Nodup} {hDisj : ∀ x ∈ cs, x ∉ acc.map Prod.fst}
+      {out : Option { l : List (C × α) // l.length = total ∧ (l.map Prod.fst).Nodup } × ℕ},
+      out ∈ (scanChallenges total sub need cs acc cost hLen hNodup hCsNodup hDisj).support →
+      cost ≤ out.2
+  | 0, _, _, cost, _, _, _, _, _, h => by
+    simp only [scanChallenges, PMF.mem_support_pure_iff] at h
+    subst h
+    exact le_rfl
+  | _ + 1, [], _, cost, _, _, _, _, _, h => by
+    simp only [scanChallenges, PMF.mem_support_pure_iff] at h
+    subst h
+    exact le_rfl
+  | need' + 1, c :: cs', acc, cost, hLen, hNodup, hCsNodup, hDisj, out, h => by
+    unfold scanChallenges at h
+    supp_cases h with ⟨⟨r, dc⟩, _, hNext⟩
+    cases r <;> exact le_trans (Nat.le_add_right cost dc) (scanChallenges_cost_ge hNext)
+
+/-- Worst-case cost ceiling for `scanChallenges`: when each call to `sub c` has cost `≤ M`, the
+final cost is at most `cost + cs.length * M`. -/
+theorem scanChallenges_cost_le {C : Type} {α : Type*} [DecidableEq C] {total M : ℕ}
     {sub : C → PMF (Option α × ℕ)} (hM : ∀ c r dc, (r, dc) ∈ (sub c).support → dc ≤ M) :
     ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost : ℕ}
       {hLen : acc.length + need = total} {hNodup : (acc.map Prod.fst).Nodup}
@@ -440,7 +471,9 @@ private theorem bind_sub_map_summary {C : Type} {α β : Type*} [Fintype C] {M :
   refine Probability.PMF.bind_congr_on_support (sub c) _ _ fun ⟨r, dc⟩ hdc => ?_
   simp only [Function.comp_def, summary, min_eq_left (hM c r dc hdc)]
 
-private theorem scanChallenges_map_eq_detScan {C : Type} {α : Type*} [Fintype C] [DecidableEq C]
+/-- Couples `scanChallenges` (projected to `(isSome, cost)`) to deterministic `detScan` on
+presampled `summary M` outcomes. -/
+theorem scanChallenges_map_eq_detScan {C : Type} {α : Type*} [Fintype C] [DecidableEq C]
     {total M : ℕ} (sub : C → PMF (Option α × ℕ))
     (hM : ∀ c r dc, (r, dc) ∈ (sub c).support → dc ≤ M) :
     ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost : ℕ}
@@ -480,6 +513,25 @@ private theorem scanChallenges_map_eq_detScan {C : Type} {α : Type*} [Fintype C
       by_cases hω : (ω c).1 <;>
         simp only [Function.comp_def, detScan, hω, Bool.false_eq_true, ↓reduceIte]
 
+/-- Couples probing the head challenge `π 0` followed by `detScan` on `(List.ofFn π).tail` to
+`detExtract` on presampled summaries `ω ← PMF.pi pSub`. -/
+theorem detScan_head_bind_eq_detExtract {C : Type} [Fintype C] [Nonempty C]
+    {M : ℕ} (k' : ℕ) (pSub : C → PMF (Bool × Fin (M + 1))) (π : Fin (Fintype.card C) ≃ C) :
+    (pSub (π ⟨0, Fintype.card_pos⟩)).bind (fun v =>
+      (Probability.PMF.pi pSub).map fun ω =>
+        if v.1 then detScan ω k' (List.ofFn π).tail v.2.val else (false, v.2.val)) =
+      (Probability.PMF.pi pSub).map fun ω => detExtract (k' + 1) ω π := by
+  classical
+  let c0 := π ⟨0, Fintype.card_pos⟩
+  have hc0Not : c0 ∉ (List.ofFn π).tail :=
+    (List.nodup_cons.mp ((list_ofFn_head_tail π) ▸ List.nodup_ofFn.mpr π.injective)).1
+  exact bind_pi_map_of_unused pSub c0
+    (fun v ω => if v.1 then detScan ω k' (List.ofFn π).tail v.2.val else (false, v.2.val))
+    (fun v ω v' => by
+      split_ifs
+      · exact detScan_update_unused ω c0 v' k' _ _ hc0Not
+      · rfl)
+
 /-- Couples one round of `treeExtract` (projected to `(isSome, cost)`) to `detExtract` on
 presampled sub-extractor summaries `ω` and uniform `π`. -/
 theorem treeExtract_round_map_eq_detExtract {Resp : Type} {hd : RoundSpec}
@@ -515,8 +567,6 @@ theorem treeExtract_round_map_eq_detExtract {Resp : Type} {hd : RoundSpec}
   rw [← hSwap]
   refine congrArg (PMF.bind _) (funext fun π => ?_)
   let c0 := π ⟨0, Fintype.card_pos⟩
-  have hOfFn : (List.ofFn π).Nodup := List.nodup_ofFn.mpr π.injective
-  have hc0Not : c0 ∉ (List.ofFn π).tail := (List.nodup_cons.mp ((list_ofFn_head_tail π) ▸ hOfFn)).1
   trans (sub c0).bind fun r0 =>
       (Probability.PMF.pi pSub).map fun ω =>
         if r0.1.isSome then detScan ω k' (List.ofFn π).tail r0.2 else (false, r0.2)
@@ -531,12 +581,7 @@ theorem treeExtract_round_map_eq_detExtract {Resp : Type} {hd : RoundSpec}
         (need := k') (cs := (List.ofFn π).tail) (acc := [(c0, t0)]) (cost := cost0)
   · rw [bind_sub_map_summary sub hM c0
       (fun b dc ω => if b then detScan ω k' (List.ofFn π).tail dc else (false, dc))]
-    exact bind_pi_map_of_unused pSub c0
-      (fun v ω => if v.1 then detScan ω k' (List.ofFn π).tail v.2.val else (false, v.2.val))
-      (fun v ω v' => by
-        split_ifs
-        · exact detScan_update_unused ω c0 v' k' _ _ hc0Not
-        · rfl)
+    exact detScan_head_bind_eq_detExtract k' pSub π
 
 -- Non-vacuous 1-round witness on a non-trivial predicate (`check` accepts challenges `0, 1` and
 -- rejects `2`): `treeExtract` succeeds with positive probability (`cost ≤ 3`, `AllAccept check`),
