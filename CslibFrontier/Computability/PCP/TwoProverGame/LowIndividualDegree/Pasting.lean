@@ -202,9 +202,7 @@ theorem pasteSlices_effect (k : ℕ) [Nonempty (Fin k ↪ F)] [inst : Fintype (F
         (pasteProjectiveSlices x M hM).effect a := by
   classical
   unfold pasteSlices
-  obtain rfl := Subsingleton.elim inst (Fintype.ofFinite (Fin k ↪ F))
-  let _ : Fintype (Fin k ↪ F) := Fintype.ofFinite _
-  exact Measurement.mixture_effect _ _ _
+  convert Measurement.mixture_effect _ _ _
 
 /-- Any operator commuting with the slice effects commutes with the averaged paste. -/
 theorem commute_pasteSlices (k : ℕ) [Nonempty (Fin k ↪ F)]

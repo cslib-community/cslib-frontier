@@ -70,9 +70,10 @@ theorem slicePastingError_le (m : ℝ) (k : ℕ) (q ε δ γ r σ θ : ℝ)
   have ht₀ : 0 ≤ t := Real.rpow_nonneg hs.1 _
   have ht₁ : t ≤ 1 := Real.rpow_le_one hs.1 hs.2 (by norm_num)
   have hpow {a b : ℕ} (h : a ≤ b) : t ^ b ≤ t ^ a := pow_le_pow_of_le_one ht₀ ht₁ h
-  have hsle {a : ℕ} (ha : a ≤ 128) : s ≤ t ^ a :=
-    (by rw [← Real.rpow_natCast t 128, ← Real.rpow_mul hs.1]; norm_num : s = t ^ 128).trans_le
-      (hpow ha)
+  have hsle {a : ℕ} (ha : a ≤ 128) : s ≤ t ^ a := by
+    refine le_trans ?_ (hpow ha)
+    rw [← Real.rpow_natCast t 128, ← Real.rpow_mul hs.1]
+    norm_num
   have hsum : t ≤ inductionLossTerm ε δ γ r := by
     have hnn (x : ℝ) (hx : 0 ≤ x) := Real.rpow_nonneg hx (1 / 128 : ℝ)
     rcases max_choice (max ε δ) (max γ r) with hm' | hm' <;>
@@ -154,7 +155,7 @@ theorem slicePastingError_le (m : ℝ) (k : ℕ) (q ε δ γ r σ θ : ℝ)
         3 * ((k : ℝ) ^ 2 * m * t) + m * t + 2 * (k : ℝ) ^ 2 * (9000 * m * t) +
         (3 * (k : ℝ) ^ 2) * (4 * m * t) + 2 * k * k * (8000 * m * t) := by
       gcongr
-      · linarith only [show √(2 : ℝ) ≤ 2 by rw [Real.sqrt_le_left (by norm_num)]; norm_num]
+      · linarith only [(Real.sqrt_le_left (by norm_num)).mpr (by norm_num : (2 : ℝ) ≤ 2 ^ 2)]
       · linarith only [hk₂₁, hk₂]
     _ ≤ _ := by
       have h := mul_le_mul_of_nonneg_right (show (1 : ℝ) ≤ (k : ℝ) ^ 2 by linarith)
