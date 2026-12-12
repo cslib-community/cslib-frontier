@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger, Mayank Rathee. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Mayank Rathee
+Authors: Samuel Schlesinger, Mayank Rathee, Christian Reitwiessner
 -/
 
 module
@@ -66,5 +66,9 @@ theorem clog_two_eq_size_pred (n : ℕ) : clog 2 n = (n - 1).size := by
       omega
     · rw [Nat.size_le]
       exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (le_pow_clog (by decide) (n + 2))
+
+/-- The binary ceiling logarithm of `n + 1` is at most `Nat.log 2 n + 1`. -/
+theorem clog_two_succ_le_log_succ (y : ℕ) : Nat.clog 2 (y + 1) ≤ Nat.log 2 y + 1 :=
+  (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (Nat.lt_pow_succ_log_self Nat.one_lt_two y)
 
 end Nat
