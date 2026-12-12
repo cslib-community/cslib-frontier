@@ -14528,6 +14528,7 @@ public import CslibFrontier.Probability.PlantedClique.Uniqueness
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.QueryDigits
 public import CslibFrontier.Foundations.Data.List.Dedup
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.Parallel
+public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField.Bits
 public import CslibFrontier.Computability.Complexity.FineGrained.PowerTime
 public import CslibFrontier.Crypto.Protocols.UC.Machine
 public import CslibFrontier.Foundations.Probability.Gaussian.ExpSq

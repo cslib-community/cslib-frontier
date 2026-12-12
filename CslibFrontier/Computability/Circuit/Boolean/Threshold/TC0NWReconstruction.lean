@@ -20,7 +20,9 @@ import Cslib.Crypto.Primitives.PRG.Basic
 import CslibFrontier.Computability.Circuit.Boolean.ConstDepth.Closure
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Foundations.Data.BitString.ListParity
+import CslibFrontier.Foundations.Data.BitString.MajorityVote
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField.Bits
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.CircuitBound
 import CslibFrontier.Tactic.ENNRealToReal
@@ -210,29 +212,6 @@ private theorem thrComputable_xor {n d W₁ W₂ : ℕ} {f₁ f₂ : BooleanFunc
       Matrix.cons_val_zero, Matrix.cons_val_one]
     linarith [Threshold.totalFanIn_parityCircuit_le 2]
 
-/-- Layer exposing all `n` inputs together with their negations: depth `≤ 1`, `n` wires. -/
-private def withNegsLayer (n : ℕ) : Circuit Threshold.signature n (n + n) :=
-  (Circuit.id Threshold.signature n).append
-    (Circuit.pi fun t : Fin n => Circuit.oneGate (σ := Threshold.signature) .not fun _ => t)
-
-private theorem eval_withNegsLayer_castAdd {n : ℕ} (x : BitString n) (t : Fin n) :
-    (withNegsLayer n).eval Threshold.interpretation x (Fin.castAdd n t) = x t := by
-  simp only [withNegsLayer, Circuit.eval_append, Fin.append_left, Circuit.id, Circuit.eval_wiring]
-  rfl
-
-private theorem eval_withNegsLayer_natAdd {n : ℕ} (x : BitString n) (t : Fin n) :
-    (withNegsLayer n).eval Threshold.interpretation x (Fin.natAdd n t) = !x t := by
-  simp only [withNegsLayer, Circuit.eval_append, Fin.append_right, Circuit.eval_pi,
-    Circuit.eval_oneGate, Threshold.interpretation_not]
-
-private theorem depth_withNegsLayer_le (n : ℕ) : (withNegsLayer n).depth ≤ 1 := by
-  circuit_bound [withNegsLayer]
-
-private theorem totalFanIn_withNegsLayer (n : ℕ) : (withNegsLayer n).totalFanIn = n := by
-  simp only [withNegsLayer, Circuit.totalFanIn_append, Circuit.totalFanIn_wiring,
-    Circuit.totalFanIn_pi, Circuit.totalFanIn_oneGate, Threshold.signature, Threshold.Op.arity,
-    zero_add, sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-
 /-! ### Piece 1: Pure-`ℕ` flat-`MAJ` error amplification -/
 
 /-- Pure-`ℕ` flat-`MAJ` error amplification: if `g : V → Bool` disagrees with `b` on at most a
@@ -242,102 +221,14 @@ private theorem four_pow_mul_card_strictMajority_ne_le {V : Type*} [Fintype V]
     (g : V → Bool) (b : Bool) (hg : 16 * #{v | g v ≠ b} ≤ Fintype.card V) (k : ℕ) :
     4 ^ k * #{vs : Fin (2 * k) → V | strictMajority (2 * k) (fun s => g (vs s)) ≠ b} ≤
       (Fintype.card V) ^ (2 * k) := by
-  classical
-  let B : Finset V := univ.filter fun v => g v ≠ b
-  let sets : Finset (Finset (Fin (2 * k))) := powersetCard k (univ : Finset (Fin (2 * k)))
-  have hsub : (univ.filter fun vs : Fin (2 * k) → V =>
-        strictMajority (2 * k) (fun s => g (vs s)) ≠ b) ⊆
-      sets.biUnion fun S =>
-        Fintype.piFinset fun s : Fin (2 * k) => if s ∈ S then B else univ := by
-    intro vs hvs
-    have hmaj : k ≤ #{s : Fin (2 * k) | vs s ∈ B} := by
-      have h := le_card_ne_of_strictMajority_ne (mem_filter.1 hvs).2
-      rw [show 2 * k - (2 * k) / 2 = k by omega] at h
-      simpa only [B, mem_filter, mem_univ, true_and] using h
-    obtain ⟨S, hSsub, hScard⟩ := exists_subset_card_eq hmaj
-    refine mem_biUnion.2 ⟨S, mem_powersetCard.2 ⟨subset_univ S, hScard⟩, Fintype.mem_piFinset.2
-      fun s => ?_⟩
-    split_ifs with hs
-    · exact (mem_filter.1 (hSsub hs)).2
-    · exact mem_univ _
-  have hpi_card (S : Finset (Fin (2 * k))) (hS : S ∈ sets) :
-      #(Fintype.piFinset fun s : Fin (2 * k) => if s ∈ S then B else univ) =
-        (#B) ^ k * (Fintype.card V) ^ k := by
-    have hScard : #S = k := (mem_powersetCard.1 hS).2
-    rw [Fintype.card_piFinset, ← prod_mul_prod_compl S]
-    have h1 : ∏ s ∈ S, #(if s ∈ S then B else (univ : Finset V)) = (#B) ^ k :=
-      (prod_congr (g := fun _ => #B) rfl fun s hs => by simp only [hs, ↓reduceIte]).trans
-        (by rw [prod_const, hScard])
-    have h2 : ∏ s ∈ Sᶜ, #(if s ∈ S then B else (univ : Finset V)) = (Fintype.card V) ^ k :=
-      (prod_congr (g := fun _ => Fintype.card V) rfl fun s hs => by
-          simp only [mem_compl.1 hs, ↓reduceIte, card_univ]).trans <| by
-        rw [prod_const, card_compl, Fintype.card_fin, hScard, show 2 * k - k = k by omega]
-    rw [h1, h2]
-  have hsets_card : #sets ≤ 4 ^ k :=
-    (card_le_card fun _ ht => mem_powerset.2 (mem_powersetCard.1 ht).1).trans_eq
-      (by rw [card_powerset, card_univ, Fintype.card_fin, pow_mul]; norm_num)
-  have hBad : #{vs : Fin (2 * k) → V | strictMajority (2 * k) (fun s => g (vs s)) ≠ b} ≤
-      4 ^ k * ((#B) ^ k * (Fintype.card V) ^ k) :=
-    ((card_le_card hsub).trans card_biUnion_le).trans
-      ((sum_congr rfl hpi_card).trans_le <| by
-        rw [sum_const, smul_eq_mul]
-        exact Nat.mul_le_mul_right _ hsets_card)
-  calc 4 ^ k * #{vs : Fin (2 * k) → V | strictMajority (2 * k) (fun s => g (vs s)) ≠ b}
-      ≤ 4 ^ k * (4 ^ k * ((#B) ^ k * (Fintype.card V) ^ k)) := Nat.mul_le_mul_left _ hBad
-    _ = (16 * #B) ^ k * (Fintype.card V) ^ k := by
-        rw [mul_pow, show (16 : ℕ) ^ k = 4 ^ k * 4 ^ k by rw [← mul_pow]; norm_num]
-        ring
-    _ ≤ (Fintype.card V) ^ k * (Fintype.card V) ^ k :=
-        Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hg k)
-    _ = (Fintype.card V) ^ (2 * k) := by rw [← pow_add, two_mul]
+  have h := (BitString.pow_mul_card_strictMajority_ne_le g b hg (2 * k)).trans
+    (Nat.mul_le_mul_right _ (Nat.choose_le_two_pow _ _))
+  rw [show 2 * k - (2 * k) / 2 = k by omega,
+    show (16 : ℕ) ^ k = 4 ^ k * 4 ^ k by rw [← mul_pow]; norm_num,
+    show (2 : ℕ) ^ (2 * k) = 4 ^ k by rw [pow_mul]; norm_num, mul_assoc] at h
+  exact Nat.le_of_mul_le_mul_left h (by positivity)
 
 /-! ### Piece 2: Stage 1 — Multilinear LDE Lagrange line self-correction in `Threshold.signature` -/
-
-/-- Bit `0` of `BinaryField.equivBits hw` distinguishes `1 : BinaryField w` (`true`) from
-`0 : BinaryField w` (`false`). -/
-private theorem equivBits_ite_one_zero {w : ℕ} (hw : w ≠ 0) (b : Bool) :
-    BinaryField.equivBits hw (if b then (1 : BinaryField w) else 0) ⟨0, Nat.pos_of_ne_zero hw⟩ =
-      b := by
-  cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte, map_zero]
-    rfl
-  · simp only [↓reduceIte]
-    have hdeg : (1 : Polynomial (ZMod 2)).degree < w := by
-      rw [Polynomial.degree_one]
-      exact_mod_cast Nat.pos_of_ne_zero hw
-    rw [show (1 : BinaryField w) = AdjoinRoot.mk (leastIrreducible w) 1 from rfl,
-      BinaryField.equivBits_mk hw hdeg ⟨0, Nat.pos_of_ne_zero hw⟩]
-    simp only [Polynomial.coeff_one, ↓reduceIte, map_one, Bool.one_eq_true]
-
-/-- Multiplication by a fixed scalar in `BinaryField w` expresses bit `j₀` of the product as a
-Boolean-ring dot product of the input bits. -/
-private theorem equivBits_mul_eq_sum {w : ℕ} (hw : w ≠ 0) (c a : BinaryField w) (j₀ : Fin w) :
-    BinaryField.equivBits hw (c * a) j₀ =
-      ∑ b : Fin w, (BinaryField.equivBits hw (c * BinaryField.basis hw b) j₀ &&
-        BinaryField.equivBits hw a b) := by
-  have ha : a = ∑ b : Fin w,
-      bitEquiv.symm (BinaryField.equivBits hw a b) • BinaryField.basis hw b := by
-    rw [← BinaryField.equivBits_symm_apply hw, AddEquiv.symm_apply_apply]
-  conv_lhs => rw [ha, mul_sum, map_sum, Finset.sum_apply]
-  refine sum_congr rfl fun b _ => ?_
-  cases hbit : BinaryField.equivBits hw a b
-  · simp only [bitEquiv_symm_false, zero_smul, mul_zero, map_zero, Bool.and_false]
-    rfl
-  · simp only [bitEquiv_symm_true, one_smul, Bool.and_true]
-
-/-- Bit `j₀` of a fixed `BinaryField w`-linear combination `∑ i, lam i * g i` equals `parityOn S`
-applied to the flattened bits of `g`. -/
-private theorem equivBits_sum_mul_eq_parityOn {w m : ℕ} (hw : w ≠ 0)
-    (lam g : Fin m → BinaryField w) (j₀ : Fin w) :
-    BinaryField.equivBits hw (∑ i, lam i * g i) j₀ =
-      parityOn (univ.filter fun p : Fin m × Fin w =>
-          BinaryField.equivBits hw (lam p.1 * BinaryField.basis hw p.2) j₀ = true)
-        (fun p : Fin m × Fin w => BinaryField.equivBits hw (g p.1) p.2) := by
-  rw [map_sum, Finset.sum_apply, parityOn_eq_sum, sum_filter, Fintype.sum_prod_type]
-  refine sum_congr rfl fun i _ => ?_
-  rw [equivBits_mul_eq_sum hw (lam i) (g i) j₀]
-  refine sum_congr rfl fun b _ => ?_
-  cases BinaryField.equivBits hw (lam i * BinaryField.basis hw b) j₀ <;> rfl
 
 /-- Combinatorial flat-`strictMajority` Reed–Muller line self-correction: if `G` disagrees with
 `truthTableExtension (BinaryField.embed hw _) f` on at most a `1 / (16 * (ℓ₀ + 1))` fraction of
@@ -378,7 +269,7 @@ private theorem exists_directions_strictMajority_lagrangeDecode {ℓ₀ w : ℕ}
           ⟨0, Nat.pos_of_ne_zero hw⟩ ≠ f x} ≤
         #{v | lagrangeDecode ν G (gridPt x) v ≠ truthTableExtension h f (gridPt x)} :=
       card_le_card fun v hv => mem_filter.2 ⟨mem_univ v, fun heq => (mem_filter.1 hv).2 <| by
-        rw [heq, truthTableExtension_block, equivBits_ite_one_zero hw]⟩
+        rw [heq, truthTableExtension_block, BinaryField.equivBits_ite_one_zero hw]⟩
     have hline := card_lagrangeDecode_ne_le ν
       (Code.nonzeroNodes_ne_zero ((BinaryField.card hw).symm ▸ hq))
       (by simpa only [Nat.mul_one, show 2 ^ 1 - 1 = 1 by decide] using
@@ -429,7 +320,8 @@ theorem thrComputable_of_approx_truthTableExtension {ℓ₀ w d W : ℕ}
     if (q.2 : ℕ) = 0 then .inl (if c then Fin.natAdd (ℓ₀ * 1) (finProdFinEquiv (q.1, (0 : Fin 1)))
       else Fin.castAdd (ℓ₀ * 1) (finProdFinEquiv (q.1, (0 : Fin 1)))) else .inr c
   have hlineSub_eval (s : Fin (2 * (ℓ₀ + 1))) (i : Fin (ℓ₀ + 1)) (x : BitString (ℓ₀ * 1)) :
-      substitute (lineSub s i) ((withNegsLayer (ℓ₀ * 1)).eval Threshold.interpretation x) =
+      substitute (lineSub s i)
+        ((Threshold.dualInputCircuit (ℓ₀ * 1)).eval Threshold.interpretation x) =
       BitString.pointBits enc ((fun t => BinaryField.embed hw (Nat.pos_of_ne_zero hw)
         (BitString.block x t)) + ν i • vs s) := by
     funext idx
@@ -442,8 +334,9 @@ theorem thrComputable_of_approx_truthTableExtension {ℓ₀ w d W : ℕ}
     · rw [ite_eq_left hb0, dite_eq_left (by omega : (q.2 : ℕ) < 1), Sum.elim_inl,
         BitString.block_apply, Subsingleton.elim (⟨(q.2 : ℕ), by omega⟩ : Fin 1) 0]
       cases BinaryField.equivBits hw (ν i * vs s q.1) q.2
-      · simp only [Bool.false_eq_true, ↓reduceIte, eval_withNegsLayer_castAdd, Bool.xor_false]
-      · simp only [↓reduceIte, eval_withNegsLayer_natAdd, Bool.xor_true]
+      · simp only [Bool.false_eq_true, ↓reduceIte, Threshold.eval_dualInputCircuit_castAdd,
+          Bool.xor_false]
+      · simp only [↓reduceIte, Threshold.eval_dualInputCircuit_natAdd, Bool.xor_true]
     · simp only [hb0, show ¬(q.2 : ℕ) < 1 by omega, ↓reduceIte, ↓reduceDIte, Sum.elim_inr, id_eq,
         Bool.false_xor]
   obtain ⟨topC, htop_c, htop_d, htop_w⟩ := thrComputable_strictMajority (d := d + 4)
@@ -463,17 +356,17 @@ theorem thrComputable_of_approx_truthTableExtension {ℓ₀ w d W : ℕ}
         simp only [card_univ, Fintype.card_fin, smul_eq_mul] at hsum
         nlinarith [Threshold.totalFanIn_parityCircuit_le #S, Nat.mul_le_mul_right W hmS_le,
           Nat.pow_le_pow_left hmS_le 2]
-  refine ⟨topC.comp (withNegsLayer (ℓ₀ * 1)), fun x => funext fun o => ?_, ?_, ?_⟩
+  refine ⟨topC.comp (Threshold.dualInputCircuit (ℓ₀ * 1)), fun x => funext fun o => ?_, ?_, ?_⟩
   · rw [Subsingleton.elim o 0, Circuit.eval_comp, congrFun (htop_c _) 0, single_apply, single_apply,
       ← hvs x]
     refine congrArg (strictMajority _) (funext fun s => ?_)
-    rw [lagrangeDecode, equivBits_sum_mul_eq_parityOn hw, parity, parityOn_eq_sum,
+    rw [lagrangeDecode, BinaryField.equivBits_sum_mul_eq_parityOn hw, parity, parityOn_eq_sum,
       parityOn_eq_sum, ← Finset.sum_coe_sort S]
     exact Fintype.sum_equiv eS _ _ fun t => by
       rw [single_apply, hlineSub_eval s (eS t).val.1 x, BitString.pointEquiv_symm_pointBits]
-  · have := depth_withNegsLayer_le (ℓ₀ * 1)
+  · have := Threshold.depth_dualInputCircuit_le (ℓ₀ * 1)
     circuit_bound
-  · simp only [Circuit.totalFanIn_comp, totalFanIn_withNegsLayer, Nat.mul_one]
+  · simp only [Circuit.totalFanIn_comp, Threshold.totalFanIn_dualInputCircuit, Nat.mul_one]
     nlinarith
 
 /-! ### Piece 3: Stage 2 — Hadamard unique decoder in `Threshold.signature` -/

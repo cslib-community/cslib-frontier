@@ -33,15 +33,17 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.GreedyDesignSize
+import CslibFrontier.Foundations.Data.BitString.ListParity
+import CslibFrontier.Foundations.Data.BitString.MajorityVote
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
+import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField.Bits
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
-import Mathlib.Data.List.GetD
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -242,56 +244,9 @@ private theorem exists_forall_strictMajority_eq {X Ω : Type*} [Fintype Ω] [Non
   have hsingle (x : X) (hx : x ∈ S) :
       6 ^ R * #{V : Fin M → Ω | strictMajority M (fun i => val x (V i)) ≠ target x} ≤
         2 ^ M * N ^ M := by
-    set B : Finset Ω := {ω | val x ω ≠ target x}
-    have hB : 6 * #B ≤ N := hbad x hx
-    have hsub : ({V : Fin M → Ω | strictMajority M (fun i => val x (V i)) ≠ target x} :
-        Finset (Fin M → Ω)) ⊆
-        (powersetCard R (univ : Finset (Fin M))).biUnion fun I =>
-          Fintype.piFinset fun i : Fin M => if i ∈ I then B else univ := by
-      intro V hV
-      rw [mem_filter] at hV
-      have hne := le_card_ne_of_strictMajority_ne hV.2
-      have hge : R ≤ #{i : Fin M | val x (V i) ≠ target x} := by omega
-      obtain ⟨I, hIsub, hIcard⟩ := exists_subset_card_eq hge
-      refine mem_biUnion.2 ⟨I, mem_powersetCard.2 ⟨subset_univ I, hIcard⟩,
-        Fintype.mem_piFinset.2 fun i => ?_⟩
-      by_cases hi : i ∈ I
-      · simp only [hi, ↓reduceIte, B, mem_filter, mem_univ, true_and]
-        exact (mem_filter.1 (hIsub hi)).2
-      · simp only [hi, ↓reduceIte, mem_univ]
-    have hcard_pi (I : Finset (Fin M)) (hI : #I = R) :
-        #(Fintype.piFinset fun i : Fin M => if i ∈ I then B else univ) =
-          #B ^ R * N ^ (M - R) := by
-      rw [Fintype.card_piFinset]
-      have hsplit := Finset.prod_mul_prod_compl I
-        (fun i : Fin M => #(if i ∈ I then B else univ))
-      rw [← hsplit]
-      have h1 : ∏ i ∈ I, #(if i ∈ I then B else univ) = #B ^ R := by
-        rw [Finset.prod_congr rfl fun i hi => by rw [ite_eq_left hi],
-          Finset.prod_const, hI]
-      have h2 : ∏ i ∈ Iᶜ, #(if i ∈ I then B else univ) = N ^ (M - R) := by
-        rw [Finset.prod_congr rfl fun i hi => by
-            have hni : i ∉ I := mem_compl.1 hi
-            rw [ite_eq_right hni, card_univ, ← hN],
-          Finset.prod_const, card_compl, Fintype.card_fin, hI]
-      rw [h1, h2]
-    have htot : #{V : Fin M → Ω | strictMajority M (fun i => val x (V i)) ≠ target x} ≤
-        M.choose R * (#B ^ R * N ^ (M - R)) := by
-      calc _ ≤ ∑ I ∈ powersetCard R (univ : Finset (Fin M)),
-            #(Fintype.piFinset fun i : Fin M => if i ∈ I then B else univ) :=
-            (card_le_card hsub).trans card_biUnion_le
-        _ = ∑ _I ∈ powersetCard R (univ : Finset (Fin M)), (#B ^ R * N ^ (M - R)) :=
-            sum_congr rfl fun I hI => hcard_pi I (mem_powersetCard.1 hI).2
-        _ = M.choose R * (#B ^ R * N ^ (M - R)) := by
-            rw [sum_const, card_powersetCard, card_univ, Fintype.card_fin, smul_eq_mul]
-    have h6R : 6 ^ R * #B ^ R ≤ N ^ R := by
-      rw [← Nat.mul_pow]; exact Nat.pow_le_pow_left hB R
-    calc 6 ^ R * #{V : Fin M → Ω | strictMajority M (fun i => val x (V i)) ≠ target x}
-        ≤ 6 ^ R * (M.choose R * (#B ^ R * N ^ (M - R))) := Nat.mul_le_mul_left _ htot
-      _ = M.choose R * ((6 ^ R * #B ^ R) * N ^ (M - R)) := by ring
-      _ ≤ 2 ^ M * (N ^ R * N ^ (M - R)) :=
-          Nat.mul_le_mul (Nat.choose_le_two_pow M R) (Nat.mul_le_mul_right _ h6R)
-      _ = 2 ^ M * N ^ M := by rw [← pow_add, Nat.add_sub_of_le (by omega)]
+    have h := BitString.pow_mul_card_strictMajority_ne_le (val x) (target x) (hbad x hx) M
+    rw [show M - M / 2 = R by omega] at h
+    exact h.trans (Nat.mul_le_mul_right _ (Nat.choose_le_two_pow M R))
   by_contra hnone
   push Not at hnone
   have hcover : (univ : Finset (Fin M → Ω)) ⊆
@@ -451,59 +406,6 @@ private theorem exists_mask_card_hadamardDecode_ne_le {u w : ℕ} (hw : w ≠ 0)
       _ < ∑ s : BitString w, (#{x | dec s x ≠ Q x} : ℝ) :=
           sum_lt_sum_of_nonempty univ_nonempty fun s _ => hno s
   linarith
-
-/-- Characteristic-2 `𝔽₂`-linear mask extracting bit `0` of `λ * y` in `BinaryField w`. -/
-private noncomputable def lagrangeMask {w : ℕ} (hw : w ≠ 0) (lam : BinaryField w) : BitString w :=
-  fun l => BinaryField.equivBits hw (lam * BinaryField.basis hw l) ⟨0, Nat.pos_of_ne_zero hw⟩
-
-private theorem equivBits_zero_bit_ite_one {w : ℕ} (hw : w ≠ 0) (b : Bool) :
-    BinaryField.equivBits hw (if b then (1 : BinaryField w) else 0) ⟨0, Nat.pos_of_ne_zero hw⟩ =
-      b := by
-  cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte, map_zero]; rfl
-  · simp only [↓reduceIte]
-    have h1 : (1 : BinaryField w) = AdjoinRoot.mk (leastIrreducible w) 1 := (map_one _).symm
-    rw [h1, BinaryField.equivBits_mk hw (by simp [Nat.pos_of_ne_zero hw])]
-    simp only [Polynomial.coeff_one, ↓reduceIte, map_one]
-    rfl
-
-private theorem equivBits_mul_zero_eq_sum {w : ℕ} (hw : w ≠ 0) (lam y : BinaryField w) :
-    BinaryField.equivBits hw (lam * y) ⟨0, Nat.pos_of_ne_zero hw⟩ =
-      ∑ l : Fin w, (BinaryField.equivBits hw y l && lagrangeMask hw lam l) := by
-  have hy : y =
-      ∑ l : Fin w, bitEquiv.symm (BinaryField.equivBits hw y l) • BinaryField.basis hw l := by
-    simpa only [AddEquiv.symm_apply_apply] using
-      BinaryField.equivBits_symm_apply hw (BinaryField.equivBits hw y)
-  conv_lhs => rw [hy, mul_sum]
-  rw [map_sum]
-  change (∑ l : Fin w, BinaryField.equivBits hw
-      (lam * (bitEquiv.symm (BinaryField.equivBits hw y l) • BinaryField.basis hw l)))
-      ⟨0, Nat.pos_of_ne_zero hw⟩ = _
-  rw [Finset.sum_apply]
-  refine sum_congr rfl fun l _ => ?_
-  cases hyl : BinaryField.equivBits hw y l
-  · simp only [BitString.bitEquiv_symm_false, zero_smul, mul_zero, map_zero, Bool.false_and]
-    rfl
-  · simp only [BitString.bitEquiv_symm_true, one_smul, Bool.true_and, lagrangeMask]
-
-/-- Bit `0` of `lagrangeDecode ν C₁ x v` over `BinaryField w` is the parity of the mask-selected
-bits of `C₁ (x + ν j • v)`. -/
-private theorem equivBits_lagrangeDecode_zero_eq_parity {u w D : ℕ} (hw : w ≠ 0)
-    (ν : Fin (D + 1) ↪ BinaryField w) (C₁ : (Fin u → BinaryField w) → BinaryField w)
-    (x v : Fin u → BinaryField w) :
-    BinaryField.equivBits hw (lagrangeDecode ν C₁ x v) ⟨0, Nat.pos_of_ne_zero hw⟩ =
-      parityOn {jl : Fin (D + 1) × Fin w | lagrangeMask hw (lagrangeWeight ν jl.1) jl.2 = true}
-        fun jl => BinaryField.equivBits hw (C₁ (x + ν jl.1 • v)) jl.2 := by
-  rw [lagrangeDecode, map_sum]
-  change (∑ i : Fin (D + 1), BinaryField.equivBits hw
-      (lagrangeWeight ν i * C₁ (x + ν i • v))) ⟨0, Nat.pos_of_ne_zero hw⟩ = _
-  rw [Finset.sum_apply, parityOn_eq_sum]
-  simp_rw [equivBits_mul_zero_eq_sum hw]
-  rw [← Fintype.sum_prod_type', sum_filter]
-  refine sum_congr rfl fun jl _ => ?_
-  cases lagrangeMask hw (lagrangeWeight ν jl.1) jl.2
-  · simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]; rfl
-  · simp only [Bool.and_true, ↓reduceIte]
 
 /-- **Predicate-parametric Impagliazzo hard-core boosting** ([Impagliazzo1995]): if no dense
 measure is hard for `f` against an arbitrary family `Adm` of Boolean functions, then some
@@ -1367,7 +1269,7 @@ private theorem exists_bfnw_stage4_lagrange_majority {σ : Signature} {I : Inter
     rw [hpad] at htb
     dsimp only [Q]
     unfold bfnwGridPt
-    rw [htb, equivBits_zero_bit_ite_one hw]
+    rw [htb, BinaryField.equivBits_ite_one_zero hw]
   have hbad_dir (z : BitString K) (_ : z ∈ (univ : Finset (BitString K))) :
       6 * #{v : Fin (bfnwU K) → BinaryField (bfnwW K) |
         BinaryField.equivBits hw (lagrangeDecode ν C₁_fn (bfnwGridPt K z) v)
@@ -1391,7 +1293,9 @@ private theorem exists_bfnw_stage4_lagrange_majority {σ : Signature} {I : Inter
       ⟨0, Nat.pos_of_ne_zero hw⟩)
     f (by rw [card_univ, BitString.card]) hbad_dir
   let activeSet : Finset (Fin (bfnwD K + 1) × Fin (bfnwW K)) :=
-    univ.filter fun jl => lagrangeMask hw (lagrangeWeight ν jl.1) jl.2 = true
+    univ.filter fun jl =>
+      BinaryField.equivBits hw (lagrangeWeight ν jl.1 * BinaryField.basis hw jl.2)
+        ⟨0, Nat.pos_of_ne_zero hw⟩ = true
   let activePairs : List (Fin (bfnwD K + 1) × Fin (bfnwW K)) := activeSet.toList
   have hact_len : activePairs.length ≤ (bfnwD K + 1) * bfnwW K := by
     rw [Finset.length_toList]
@@ -1410,7 +1314,7 @@ private theorem exists_bfnw_stage4_lagrange_majority {σ : Signature} {I : Inter
       (dirTrial i).eval I z 0 =
         BinaryField.equivBits hw (lagrangeDecode ν C₁_fn (bfnwGridPt K z) (V_dir i))
           ⟨0, Nat.pos_of_ne_zero hw⟩ := by
-    rw [equivBits_lagrangeDecode_zero_eq_parity hw ν C₁_fn (bfnwGridPt K z) (V_dir i)]
+    rw [lagrangeDecode, BinaryField.equivBits_sum_mul_eq_parityOn hw]
     dsimp only [dirTrial]
     rw [Circuit.eval_comp, B.eval_parityCirc, parity, parityOn_eq_sum, parityOn_eq_sum]
     symm
@@ -2019,43 +1923,14 @@ private theorem evalBFNWG0_ofFn_eq_aux {K b u w : ℕ} (hw2 : 2 ≤ w) (hbw : b 
     List.filter_congr fun z _ => by simp only [List.take_take, Nat.min_eq_left hKu]
   set xs : List (List Bool) :=
     (List.range u).map fun i => ((List.ofFn Y).drop (i * w)).take w
-  set lde : List Bool := ldeVal (fieldTable w) w b u (BitString.enumList b)
-    ((BitString.enumList (u * b)).filter fun z => gL ((z.take (u * b)).take K)) xs
-  have hlast : ((List.ofFn Y).drop (u * w)).take w =
-      List.ofFn fun j : Fin w => Y (Fin.natAdd (u * w) j) :=
-    List.ext_getElem (by simp only [List.length_take, List.length_drop, List.length_ofFn]; omega)
-      fun j _ _ => by simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn]; congr 1
-  have hlde_len : lde.length = w := BitString.length_listXor _ _
-  have hlde_eq : lde =
-      List.ofFn (BinaryField.equivBits hw (fieldOfBits (BinaryField.basis hw) lde)) :=
-    List.ext_getElem (by simp [hlde_len]) fun j h₁ _ => by
-      rw [List.getElem_ofFn, equivBits_fieldOfBits, List.getD_eq_getElem lde false h₁]
-  have hcoord (i : Fin u) :
-      fieldOfBits (BinaryField.basis hw) (xs.getD i []) =
-        (BitString.pointEquiv (BinaryField.equivBits hw).toEquiv).symm
-          (fun k => Y (Fin.castAdd w k)) i := by
-    rw [List.getD_map_range _ [] i.isLt, fieldOfBits_basis, BitString.pointEquiv_symm_apply]
-    refine congrArg (BinaryField.equivBits hw).symm (funext fun j => ?_)
-    have hlt : i.val * w + j.val < u * w + w := by
-      have hi := i.isLt
-      have hj := j.isLt
-      have hmul : (i.val + 1) * w ≤ u * w := Nat.mul_le_mul_right _ hi
-      rw [Nat.add_one_mul] at hmul
-      omega
-    rw [BitString.block_apply, List.getD_take_drop _ (i * w) j.isLt false,
-      List.getD_ofFn_of_lt Y hlt false]
-    congr 1
-    ext
-    simp only [Fin.val_castAdd, finProdFinEquiv_apply_val]
-    ring
-  rw [evalBFNWG0, hpts_eq, hlast]
-  change BitString.listDot (List.ofFn fun j : Fin w => Y (Fin.natAdd (u * w) j)) lde = _
-  conv_lhs => rw [hlde_eq]
+  have hY : ∀ k, Y k = (List.ofFn Y).getD k false := fun k =>
+    (List.getD_ofFn_of_lt Y k.isLt false).symm
   have hgL_pad : ∀ z, z ∈ L_pad ↔ gL (z.take K) = true := fun z => hgL (z.take K)
-  rw [BitString.listDot_ofFn, dotProduct_comm, fieldOfBits_ldeVal hw2 hbw hgL_pad xs, hslice]
-  unfold hardnessEncode
-  exact congrArg (· ⬝ᵥ _) (congrArg (BinaryField.equivBits hw)
-    (congrArg (truthTableExtension _ _) (funext hcoord)))
+  rw [evalBFNWG0, hpts_eq, drop_take_eq_ofFn hY (by rw [List.length_ofFn]), listDot_fieldOfBits hw,
+    fieldOfBits_ldeVal hw2 hbw hgL_pad xs, hslice, hardnessEncode]
+  refine congrArg (· ⬝ᵥ _) (congrArg (BinaryField.equivBits hw)
+    (congrArg (truthTableExtension _ _) (funext fun i => ?_)))
+  rw [List.getD_map_range _ [] i.isLt, fieldOfBits_drop_take hw hY i]
 
 private theorem evalBFNWCore_ofFn_eq_aux {K b u w t : ℕ} (hw2 : 2 ≤ w) (hbw : b ≤ w)
     (hKu : K ≤ u * b) {L : Language Bool} {gL : List Bool → Bool}
@@ -2066,44 +1941,11 @@ private theorem evalBFNWCore_ofFn_eq_aux {K b u w t : ℕ} (hw2 : 2 ≤ w) (hbw 
       xorPower (hardnessEncode (BinaryField.equivBits hw).toEquiv (BinaryField.embed hw hbw)
         (fun z : BitString (u * b) => L.slice K fun i => z (Fin.castLE hKu i))) t X := by
   intro hw
-  have hfold : ∀ (l : List ℕ) (f : ℕ → Bool) (init : Bool),
-      l.foldl (fun acc a => acc ^^ f a) init = (init ^^ (l.map f).sum) := by
-    intro l f
-    induction l with
-    | nil =>
-      intro init
-      change init = (init ^^ false)
-      rw [Bool.xor_false]
-    | cons a as ih =>
-      intro init
-      rw [List.foldl_cons, ih, List.map_cons, List.sum_cons]
-      have hsum : (f a + (as.map f).sum) = (f a ^^ (as.map f).sum) := rfl
-      rw [hsum]
-      cases init <;> cases f a <;> cases (as.map f).sum <;> rfl
-  rw [evalBFNWCore, hfold, Bool.false_xor, xorPower_apply]
-  have hrange : ((List.range t).map fun a =>
-      evalBFNWG0 (fieldTable w) w b u (BitString.enumList b)
-        ((BitString.enumList (u * b)).filter fun z => gL (z.take K))
-        (((List.ofFn X).drop (a * (u * w + w))).take (u * w + w))).sum =
-      ∑ a : Fin t, evalBFNWG0 (fieldTable w) w b u (BitString.enumList b)
-        ((BitString.enumList (u * b)).filter fun z => gL (z.take K))
-        (List.ofFn (BitString.block X a)) := by
-    rw [← List.sum_ofFn]
-    refine congrArg List.sum (List.ext_getElem (by simp) fun a ha₁ _ => ?_)
-    simp only [List.length_map, List.length_range] at ha₁
-    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
-    refine congrArg _ (List.ext_getElem (by
-        simp only [List.length_take, List.length_drop, List.length_ofFn]
-        have h1 : (a + 1) * (u * w + w) ≤ t * (u * w + w) := Nat.mul_le_mul_right _ ha₁
-        rw [Nat.add_one_mul] at h1
-        omega) fun j _ _ => ?_)
-    simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn, BitString.block_apply]
-    congr 1
-    ext
-    simp only [finProdFinEquiv_apply_val]
-    ring
-  rw [hrange]
-  exact sum_congr rfl fun a _ => evalBFNWG0_ofFn_eq_aux hw2 hbw hKu hgL (BitString.block X a)
+  rw [evalBFNWCore, BitString.foldl_xor_range, Bool.add_eq_xor, Bool.false_xor, xorPower_apply]
+  refine sum_congr rfl fun a _ => ?_
+  have hblk : ((List.ofFn X).drop ((a : ℕ) * (u * w + w))).take (u * w + w) =
+      List.ofFn (BitString.block X a) := BitString.listBlock_ofFn X a
+  rw [hblk, evalBFNWG0_ofFn_eq_aux hw2 hbw hKu hgL]
 
 private theorem evalBFNWCore_ofFn_eq {K m : ℕ} {L : Language Bool} {gL : List Bool → Bool}
     (hgL : ∀ z, z ∈ L ↔ gL z = true) (X : BitString (bfnwNg K m)) :
