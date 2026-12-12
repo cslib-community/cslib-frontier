@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.Lean.LCP.MurtyLemkeTrap
+import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Concrete tests for `CslibFrontier.Algorithms.Lean.LCP.MurtyLemkeTrap`
@@ -27,6 +28,8 @@ Exercises:
    `w = (4, 2, 0)` at `n = 3` and `z = (0, 0, 0, 1)`, `w = (8, 4, 2, 0)` (with auxiliary
    covering variable `z₀ = 0`) at `n = 4`.
 3. External-module unfolding check for `@[expose] def lemkeBasis`.
+4. Fidelity checks for weakened hypotheses, characteristic-`2` `lemkeConeVal_eq`, and guarded
+   `lemkeRun` / `lemkeRun_sound`.
 -/
 
 namespace CslibFrontierTests.Algorithms.Lean.LCP.MurtyLemkeTrap
@@ -143,5 +146,43 @@ example :
     lemkeBasis 2 1 = {lemkeZ0Var 2, lemkeWVar 1} ∧
       lemkeBasis 2 2 = {lemkeZ0Var 2, lemkeZVar 0} := by
   decide
+
+/-! ### 4. Fidelity checks for weakened hypotheses and guarded `lemkeRun` -/
+
+-- `compW_compZ_murty_top` holds at `α = 0`, `lemkeConeVal_eq` holds in characteristic `2`
+-- (`ZMod 2`), `lemkeRun` rejects uncovered negative rows instead of returning `.solved`, and
+-- `lemkeRun_sound` certifies solved outputs.
+example :
+    compW (grayBasis 3 (2 ^ 3 - 1))
+        (upperBasicVal (murtyUpperMatrix (0 : ℚ) 3) (murtyScaledRhs (0 : ℚ) 3)
+          (grayBasis 3 (2 ^ 3 - 1))) =
+      (murtyUniqueSolution (K := ℚ) le_rfl 3).w ∧
+    (have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+    upperBasicVal (murtyUpperMatrix (2 : ZMod 2) 2)
+        (fun j => murtyScaledRhs (2 : ZMod 2) 2 j + 1) (grayBasis 2 1) 0 =
+      (-KleeMinty.bitSign (K := ZMod 2) 1 0) *
+        ((2 : ZMod 2) ^ (2 - 1 - 0) - ((2 * (1 / 2 ^ (0 + 1)) + 1 : ℕ) : ZMod 2) * 1)) ∧
+    (∃ D e, lemkeRun ⟨(1 : Matrix (Fin 2) (Fin 2) ℚ), ![-1, -2]⟩ ![1, 0] 2 =
+        .rayTermination D e) ∧
+    (∃ D, lemkeRun (murtyLCP (2 : ℚ) 2) (fun _ => 1) 4 = .solved D ∧
+      ∃ s : LCPSolution (murtyLCP (2 : ℚ) 2),
+        ∀ i : Fin 2,
+          s.w i = D.basicSolution (lemkeWVar i) ∧
+          s.z i = D.basicSolution (lemkeZVar i) ∧
+          s.z i = ((murtyUniqueSolution (K := ℚ) (α := 2) (by norm_num) 2).z i)) := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  refine ⟨(compW_compZ_murty_top (K := ℚ) le_rfl 3).1,
+    lemkeConeVal_eq (K := ZMod 2) (by decide : 1 < 2 ^ 2) 1 0,
+    ⟨lemkeInitDict ⟨(1 : Matrix (Fin 2) (Fin 2) ℚ), ![-1, -2]⟩ ![1, 0], lemkeZ0Var 2, ?_⟩, ?_⟩
+  · have hneg : ¬ ∀ i : Fin 2, (0 : ℚ) ≤ ![-1, -2] i := by decide
+    have hbad :
+        ¬ ∀ i : Fin 2, (0 : ℚ) ≤ ![1, 0] i ∧ (![-1, -2] i < 0 → (0 : ℚ) < ![1, 0] i) := by
+      decide
+    simp only [lemkeRun, hneg, ↓reduceIte]
+    split_ifs <;> first | rfl | contradiction
+  · obtain ⟨D, hsol, _, _, _, hz⟩ :=
+      (lemkeRun_murty_exact (K := ℚ) (n := 2) (by omega) 4).2 (by omega)
+    obtain ⟨s, hsw, hsz⟩ := lemkeRun_sound hsol
+    exact ⟨D, hsol, s, fun i => ⟨hsw i, hsz i, (hsz i).trans (hz i).2⟩⟩
 
 end CslibFrontierTests.Algorithms.Lean.LCP.MurtyLemkeTrap
