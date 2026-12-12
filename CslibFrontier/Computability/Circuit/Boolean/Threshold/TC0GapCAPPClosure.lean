@@ -22,7 +22,6 @@ public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.Padding
 import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
-import CslibFrontier.Computability.Circuit.Boolean.ConstDepth.Closure
 import CslibFrontier.Computability.Circuit.Boolean.TC0Wires
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
@@ -30,6 +29,7 @@ import CslibFrontier.Computability.Circuit.Encoding.Check
 import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.ReplicationDepth
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Amplification
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEXPEqEXP
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicExponentialTime
@@ -54,25 +54,41 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Subexponential `TC⁰`-GapCAPP and Quantified `TC⁰`-CAPP Closure
+# Subexponential `TC⁰`-GapCAPP and Subexponential-Error Sparse `TC⁰`-CAPP Closure
 
-This module formalizes the Chen–Tell–Williams closure from subexponential `TC⁰` circuit acceptance
-probability approximation (`HasForallSubexpTC0GapCAPP`) and quantified `TC⁰`-CAPP
-(`HasQuantifiedSubexpTC0CAPP`) to subexponential nondeterministic derandomization and `NEXP` /
-`NTIME(2^{n^{1/t}})` / `NE` / `E^NP ⊄ TC⁰` ([Williams2014], Section 5;
-[ImpagliazzoKabanetsWigderson2002], Theorem 1.1; [ChenTell2019], Sections 1 and 3):
+This module formalizes the Williams–IKW closure from all-lengths subexponential-time `TC⁰` circuit
+acceptance probability approximation (`HasForallSubexpTC0GapCAPP`) to subexponential
+nondeterministic derandomization and `NEXP` / `NTIME(2^{n^{1/t}})` / `NE` / `E^NP ⊄ TC⁰`
+([Williams2014], Section 5; [ImpagliazzoKabanetsWigderson2002], Theorem 1.1; [ChenTell2019],
+Section 1), together with an elementary sparse-circuit subexponential-error-rate bootstrapping step
+(`HasSubexpErrorSparseDepthCAPP` / `HasSubexpErrorSparseTC0CAPP`).
 
 Model boundary: circuits are formalized in the library's unweighted-majority `TC⁰` basis
 (`Unbounded.extInterpretation majority` / `TC0`: unbounded-fan-in `AND`/`OR`, `NOT`, and
 unweighted majority gates `majority`), rather than arbitrary-weight linear threshold functions
-(LTFs). Both `HasForallSubexpTC0GapCAPP` and `HasQuantifiedSubexpTC0CAPP` quantify over unweighted
+(LTFs). Both `HasForallSubexpTC0GapCAPP` and `HasSubexpErrorSparseTC0CAPP` quantify over unweighted
 majority circuits (`Unbounded.encExtCircuit 1`), and the conditional lower-bound conclusions
 separate `NEXP`, `NTIME(2^{n^{1/t}})`, `NE`, and `ENP` from this unweighted `TC0` class.
 
-1. **Quantified `TC⁰`-CAPP bootstrapping:** `HasQuantifiedSubexpTC0CAPP` implies
-   `HasForallSubexpTC0GapCAPP` via polynomial padding and `12 * u`-fold majority amplification
-   (`ampMajorityCircuit`) with an explicit Chernoff/Markov exceptional-input bound
-   ([ChenTell2019], Section 3).
+Scope contrast with [ChenTell2019], Theorem 4 / Corollary 5 (ECCC TR18-199, Sections 1 and 5):
+[ChenTell2019] bootstraps quantified derandomization for depth-`d` `TC⁰` circuits with
+`m ^ (1 + c ^ (-d))` wires (`1 < c < φ`) tolerating at most `B(m) = 2 ^ (m ^ (1 - c ^ (-d)))`
+exceptional inputs (error rate `≤ 2 ^ (-(m - m ^ (1 - c ^ (-d))))`) using a `TC⁰` averaging
+sampler/extractor and golden-ratio trade-off. By contrast, `HasSubexpErrorSparseDepthCAPP` below
+formalizes the elementary subexponential-error-rate regime tolerating up to
+`2 ^ (m - ⌊m ^ (1 - δ)⌋₊)` exceptional inputs (error rate `≤ 2 ^ (-⌊m ^ (1 - δ)⌋₊)`) for arbitrary
+depth-dependent `α > 0` and `δ ∈ (0, 1)`, proved here by polynomial padding and `12 * u`-fold
+independent majority repetition rather than a `TC⁰` extractor. Since `2 ^ (m - ⌊m ^ (1 - δ)⌋₊)` is
+exponentially larger than `2 ^ (m ^ (1 - c ^ (-d)))`, `HasSubexpErrorSparseTC0CAPP` is a
+dramatically stronger premise (and its conditional lower-bound closure is weaker) than
+[ChenTell2019] Theorem 4 / Corollary 5, which remains open in this library.
+
+1. **Subexponential-error sparse `TC⁰`-CAPP bootstrapping:**
+   `hasForallSubexpDepthGapCAPP_of_hasSubexpErrorSparseDepthCAPP` shows that
+   `HasSubexpErrorSparseDepthCAPP (d + 1)` implies `HasForallSubexpDepthGapCAPP d` via polynomial
+   padding and `12 * u`-fold independent majority repetition (`ampMajorityCircuit`) with an explicit
+   exponential-moment exceptional-input bound. Applying it at every depth `d` maps
+   `HasSubexpErrorSparseTC0CAPP` to `HasForallSubexpTC0GapCAPP`.
 2. **Win-win subexponential nondeterministic derandomization:**
    `winWin_P_not_subset_TC0_or_subexp_nondet_derand_of_hasForallSubexpTC0GapCAPP` shows that under
    `HasForallSubexpTC0GapCAPP`, either `P encBits ⊄ TC0`, or across every encoding `enc`,
@@ -83,26 +99,29 @@ separate `NEXP`, `NTIME(2^{n^{1/t}})`, `NE`, and `ENP` from this unweighted `TC0
    (`orAmp 16 (verifyDeMorganExtGen Q E)`), and evaluates `E`'s output wire using the gap-CAPP
    decider.
 3. **Conditional lower-bound closure from CAPP hypotheses:**
-   `exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasForallSubexpTC0GapCAPP` and
-   `exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasQuantifiedSubexpTC0CAPP` combine the win-win
+   `exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasForallSubexpTC0GapCAPP` combines the win-win
    with `NEXP_eq_MA_of_NEXP_subset_PPoly` ([ImpagliazzoKabanetsWigderson2002], Theorem 1.1), the
    nondeterministic exponential time hierarchy, and
    `NEXP_subset_constDepth_of_NTIME_two_pow_nthRoot_subset` to obtain languages outside `TC0` in
    `NEXP`, `NTIME(2^{n^{1/t}})` (for every `t ≥ 1`), `NE`, and `ENP` ([Williams2014], Section 5;
    [ChenTell2019], Section 1).
+   `exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasSubexpErrorSparseTC0CAPP` composes this closure
+   with `hasForallSubexpDepthGapCAPP_of_hasSubexpErrorSparseDepthCAPP` in the
+   subexponential-error-rate sparse-`TC⁰` CAPP regime.
 4. **Non-degenerate depth-1 CAPP witness:** a polynomial-time top-gate decider `decDepth1`
-   establishes `HasForallSubexpDepthGapCAPP 1 ∧ HasQuantifiedSubexpDepthCAPP 1` together with
-   inhabited YES and NO depth-1 circuits separated by `decDepth1`.
+   establishes `HasForallSubexpDepthGapCAPP 1 ∧ HasSubexpErrorSparseDepthCAPP 1` together with
+   inhabited YES and NO depth-1 circuits at both `n = 2` and `n = 4` separated by `decDepth1`.
 
 ## Main results
 
 * `HasForallSubexpDepthGapCAPP`
 * `HasForallSubexpTC0GapCAPP`
-* `HasQuantifiedSubexpDepthCAPP`
-* `HasQuantifiedSubexpTC0CAPP`
+* `HasSubexpErrorSparseDepthCAPP`
+* `HasSubexpErrorSparseTC0CAPP`
+* `hasForallSubexpDepthGapCAPP_of_hasSubexpErrorSparseDepthCAPP`
 * `winWin_P_not_subset_TC0_or_subexp_nondet_derand_of_hasForallSubexpTC0GapCAPP`
 * `exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasForallSubexpTC0GapCAPP`
-* `exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasQuantifiedSubexpTC0CAPP`
+* `exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasSubexpErrorSparseTC0CAPP`
 
 ## References
 
@@ -110,7 +129,7 @@ separate `NEXP`, `NTIME(2^{n^{1/t}})`, `NE`, and `ENP` from this unweighted `TC0
 * [R. Impagliazzo, V. Kabanets, A. Wigderson, *In Search of an Easy Witness*, JCSS 2002,
   Theorem 1.1][ImpagliazzoKabanetsWigderson2002]
 * [L. Chen, R. Tell, *Bootstrapping Results for Threshold Circuits "Just Beyond" Known Lower
-  Bounds*, STOC 2019, Sections 1 and 3][ChenTell2019]
+  Bounds*, STOC 2019 / ECCC TR18-199, Sections 1 and 5][ChenTell2019]
 -/
 
 public section
@@ -124,9 +143,10 @@ attribute [local irreducible] ComputableInO
 
 /-! ### Public CAPP definitions -/
 
-/-- **Fixed-depth subexponential `TC⁰` gap CAPP** ([ChenTell2019], Section 1): for fixed depth `d`,
-every encoding-length exponent `k`, and every root exponent `r ≥ 1`, there is a deterministic
-`O(2 ^ Nat.nthRoot r n)`-time algorithm on `Unbounded.encExtCircuit 1` distinguishing depth-`≤ d`,
+/-- **Fixed-depth subexponential `TC⁰` gap CAPP** ([Williams2014], Section 5; [ChenTell2019],
+Section 1): for fixed depth `d`, every encoding-length exponent `k`, and every root exponent
+`r ≥ 1`, there is a deterministic `O(2 ^ Nat.nthRoot r n)`-time algorithm on
+`Unbounded.encExtCircuit 1` distinguishing depth-`≤ d`,
 `(Unbounded.encExtCircuit 1 c).length ≤ (c.1 + 1) ^ k` unweighted majority `TC⁰` circuits with
 acceptance probability `≥ 2 / 3` from those with acceptance probability `≤ 1 / 3`. -/
 @[expose] def HasForallSubexpDepthGapCAPP (d : ℕ) : Prop :=
@@ -139,21 +159,27 @@ acceptance probability `≥ 2 / 3` from those with acceptance probability `≤ 1
         (3 * c.2.satCount (Unbounded.extInterpretation majority) ≤ 2 ^ c.1 → dec c = false) ∧
         T c ≤ C₀ * 2 ^ Nat.nthRoot r c.1 + C₀
 
-/-- **All-depth subexponential `TC⁰` gap CAPP** ([ChenTell2019], Section 1):
-`HasForallSubexpDepthGapCAPP d` for every constant depth `d`. -/
+/-- **All-depth subexponential `TC⁰` gap CAPP** ([Williams2014], Section 5; [ChenTell2019],
+Section 1): `HasForallSubexpDepthGapCAPP d` for every constant depth `d`. -/
 @[expose] def HasForallSubexpTC0GapCAPP : Prop :=
   ∀ d : ℕ, HasForallSubexpDepthGapCAPP d
 
-/-- **Fixed-depth quantified subexponential `TC⁰`-CAPP** ([ChenTell2019], Section 3):
-for fixed depth `d`, there exist size/wire excess `α > 0` and exceptional-input exponent
+/-- **Fixed-depth subexponential-error-rate sparse `TC⁰`-CAPP** (elementary majority-repetition
+regime; strictly stronger as a hypothesis than [ChenTell2019] Theorem 4 / Corollary 5, Sections 1
+and 5): for fixed depth `d`, there exist size/wire excess `α > 0` and error-exponent parameter
 `δ ∈ (0, 1)` such that for every `r ≥ 1`, there is a deterministic `O(2 ^ Nat.nthRoot r m)`-time
-algorithm on `Unbounded.encExtCircuit 1` distinguishing depth-`≤ d` unweighted majority circuits
-with `size ≤ m ^ (1 + α)` gates and `totalFanIn ≤ m ^ (1 + α)` wires having at most
-`2 ^ (m - ⌊m ^ (1 - δ)⌋₊)` rejecting inputs from those having at most
-`2 ^ (m - ⌊m ^ (1 - δ)⌋₊)` accepting inputs (for all sufficiently large `m`). Bounding both `size`
-and `totalFanIn` ensures polynomial encoding length `O(m ^ (1 + α) log m)` and prevents vacuous
-dummy `0`-arity gates. -/
-@[expose] def HasQuantifiedSubexpDepthCAPP (d : ℕ) : Prop :=
+algorithm on `Unbounded.encExtCircuit 1` distinguishing depth-`≤ d` sparse unweighted majority
+circuits (`size ≤ m ^ (1 + α)` gates and `totalFanIn ≤ m ^ (1 + α)` wires) with error rate at most
+`2 ^ (-⌊m ^ (1 - δ)⌋₊)` — i.e., at most `2 ^ (m - ⌊m ^ (1 - δ)⌋₊)` rejecting inputs vs. at most
+`2 ^ (m - ⌊m ^ (1 - δ)⌋₊)` accepting inputs (for all `m ≥ M₀`).
+
+Contrast with [ChenTell2019] Theorem 4 / Corollary 5 (Sections 1 and 5), which assumes only
+`B(m) = 2 ^ (m ^ (1 - c ^ (-d)))` exceptional inputs (`m ^ (1 + c ^ (-d))` wires) via a `TC⁰`
+averaging sampler; the `2 ^ (m - ⌊m ^ (1 - δ)⌋₊)` threshold here is exponentially larger, allowing
+bootstrapping via elementary independent majority repetition and padding. Bounding both `size` and
+`totalFanIn` ensures polynomial encoding length `O(m ^ (1 + α) log m)` and prevents vacuous dummy
+`0`-arity gates. -/
+@[expose] def HasSubexpErrorSparseDepthCAPP (d : ℕ) : Prop :=
   ∃ (α δ : ℝ) (M₀ : ℕ), 0 < α ∧ 0 < δ ∧ δ < 1 ∧
     ∀ r : ℕ, 1 ≤ r →
       ∃ (dec : (Σ m, Circuit Unbounded.extSignature m 1) → Bool)
@@ -170,10 +196,10 @@ dummy `0`-arity gates. -/
             dec c = false) ∧
           T c ≤ C₀ * 2 ^ Nat.nthRoot r c.1 + C₀
 
-/-- **Quantified subexponential `TC⁰`-CAPP** ([ChenTell2019], Section 3):
-`HasQuantifiedSubexpDepthCAPP d` for every constant depth `d`. -/
-@[expose] def HasQuantifiedSubexpTC0CAPP : Prop :=
-  ∀ d : ℕ, HasQuantifiedSubexpDepthCAPP d
+/-- **All-depth subexponential-error-rate sparse `TC⁰`-CAPP**:
+`HasSubexpErrorSparseDepthCAPP d` for every constant depth `d`. -/
+@[expose] def HasSubexpErrorSparseTC0CAPP : Prop :=
+  ∀ d : ℕ, HasSubexpErrorSparseDepthCAPP d
 
 /-! ### Shared encoding-length and win-win closure helpers -/
 
@@ -182,6 +208,75 @@ section SharedHelpers
 private theorem satCount_le_two_pow {σ : Signature} {n : ℕ}
     (C : Circuit σ n 1) (I : Interpretation σ Bool) : C.satCount I ≤ 2 ^ n :=
   (Finset.card_filter_le _ _).trans_eq (by rw [Finset.card_univ, BitString.card])
+
+private theorem card_filter_eq_true_add_eq_false {ι : Type*} [Fintype ι] (g : ι → Bool) :
+    #{x : ι | g x = true} + #{x : ι | g x = false} = Fintype.card ι := by
+  simpa only [Finset.card_univ, Bool.not_eq_true] using
+    Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset ι)) (fun x => g x = true)
+
+private def replicateGate {σ : Signature} {n : ℕ} (C : Circuit σ n 1) (op : σ.Op) :
+    Circuit σ (σ.Arity op * n) 1 :=
+  (Circuit.oneGate (σ := σ) op (Fin.cast (mul_one (σ.Arity op)).symm)).comp
+    (C.replicate (σ.Arity op))
+
+private theorem eval_replicateGate {σ : Signature} (I : Interpretation σ Bool) {n : ℕ}
+    (C : Circuit σ n 1) (op : σ.Op) (x : BitString (σ.Arity op * n)) :
+    (replicateGate C op).eval I x 0 = I op fun j => C.eval I (BitString.block x j) 0 := by
+  simp only [replicateGate, Circuit.eval_comp, Circuit.eval_oneGate]
+  congr 1
+  funext j
+  have hcast : Fin.cast (mul_one (σ.Arity op)).symm j = finProdFinEquiv (j, (0 : Fin 1)) :=
+    Fin.ext (by simp [finProdFinEquiv])
+  rw [hcast, Circuit.eval_replicate_apply]
+
+private theorem depth_replicateGate_le {σ : Signature} {n : ℕ} (C : Circuit σ n 1) (op : σ.Op) :
+    (replicateGate C op).depth ≤ C.depth + 1 := by
+  circuit_bound [replicateGate]
+
+private theorem size_replicateGate {σ : Signature} {n : ℕ} (C : Circuit σ n 1) (op : σ.Op) :
+    (replicateGate C op).size = σ.Arity op * C.size + 1 := by
+  simp only [replicateGate, Circuit.size_comp, Circuit.size_replicate, Circuit.size_oneGate]
+
+private theorem totalFanIn_replicateGate {σ : Signature} {n : ℕ} (C : Circuit σ n 1)
+    (op : σ.Op) :
+    (replicateGate C op).totalFanIn = σ.Arity op * C.totalFanIn + σ.Arity op := by
+  simp only [replicateGate, Circuit.totalFanIn_comp, Circuit.totalFanIn_oneGate]
+  rw [Circuit.totalFanIn, Circuit.cost_program_replicate]
+  rfl
+
+private theorem computableInPolyTime_replicateGate {α : Type} {enc : α ↪ List Bool}
+    {op : α → Unbounded.ExtOp} {n : α → ℕ}
+    {C : (a : α) → Circuit Unbounded.extSignature (n a) 1}
+    (hop : ComputableInPolyTime op enc Unbounded.encExtOp)
+    (ht : ComputableInPolyTime (fun a => Unbounded.extSignature.Arity (op a)) enc encUnary)
+    (hn : ComputableInPolyTime n enc encUnary)
+    (hC : ComputableInPolyTime (fun a => (C a).code) enc (Circuit.encCode Unbounded.encExtOp)) :
+    ComputableInPolyTime
+      (fun a => (⟨Unbounded.extSignature.Arity (op a) * n a, replicateGate (C a) (op a)⟩ :
+        Σ m, Circuit Unbounded.extSignature m 1))
+      enc (Unbounded.encExtCircuit 1) := by
+  let encExtC := Circuit.encCode Unbounded.encExtOp
+  have htnU : ComputableInPolyTime (fun a => Unbounded.extSignature.Arity (op a) * n a)
+      enc encUnary := by
+    polytime
+  have hrep := Circuit.computableInPolyTime_code_replicate (by polytime) ht hC
+  have hrange : ComputableInPolyTime
+      (fun a => List.range (Unbounded.extSignature.Arity (op a))) enc (encList encNat) :=
+    ComputableInPolyTime.range_binary.comp ht
+  have hgate : ComputableInPolyTime
+      (fun a => (Circuit.oneGate (σ := Unbounded.extSignature) (op a)
+        (Fin.cast (mul_one (Unbounded.extSignature.Arity (op a))).symm)).code)
+      enc encExtC :=
+    (by polytime : ComputableInPolyTime
+      (fun a => ([(op a, List.range (Unbounded.extSignature.Arity (op a)))],
+        [Unbounded.extSignature.Arity (op a)])) enc encExtC).of_enc_eq fun a =>
+      congrArg encExtC <| by
+        simp only [Circuit.code_oneGate, mul_one, List.cons.injEq, Prod.mk.injEq, true_and,
+          and_true]
+        exact List.ext_getElem (by simp) fun i _ _ => by simp
+  have hcode : ComputableInPolyTime (fun a => (replicateGate (C a) (op a)).code) enc encExtC :=
+    Circuit.computableInPolyTime_code_comp (by polytime) hgate hrep
+  exact (htnU.prod hcode).of_enc_eq fun _ => rfl
 
 private theorem size_add_totalFanIn_le_length_encCode {σ : Signature.{0}} {n m : ℕ}
     (c : Circuit σ n m) (encOp : σ.Op ↪ List Bool) :
@@ -311,49 +406,13 @@ private theorem exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_winWin_MA_NTIME_two_p
 
 end SharedHelpers
 
-/-! ### Quantified `TC⁰`-CAPP bootstrapping -/
+/-! ### Subexponential-error sparse `TC⁰`-CAPP bootstrapping -/
 
-section QuantifiedTC0CAPP
+section SubexpErrorSparseTC0CAPP
 
-private def ampMajorityCircuit {n : ℕ} (t : ℕ) (C : Circuit Unbounded.extSignature n 1) :
+private abbrev ampMajorityCircuit {n : ℕ} (t : ℕ) (C : Circuit Unbounded.extSignature n 1) :
     Circuit Unbounded.extSignature (t * n) 1 :=
-  (Circuit.oneGate (σ := Unbounded.extSignature) (.gate t) (Fin.cast (mul_one t).symm)).comp
-    (C.replicate t)
-
-private theorem eval_ampMajorityCircuit {n : ℕ} (t : ℕ) (C : Circuit Unbounded.extSignature n 1)
-    (x : BitString (t * n)) :
-    (ampMajorityCircuit t C).eval (Unbounded.extInterpretation majority) x 0 =
-      majority t fun j =>
-        C.eval (Unbounded.extInterpretation majority) (BitString.block x j) 0 := by
-  simp only [ampMajorityCircuit, Circuit.eval_comp, Circuit.eval_oneGate,
-    Unbounded.extInterpretation_gate]
-  congr 1
-  funext j
-  have hcast : Fin.cast (mul_one t).symm j = finProdFinEquiv (j, (0 : Fin 1)) :=
-    Fin.ext (by simp [finProdFinEquiv])
-  rw [hcast, Circuit.eval_replicate_apply]
-
-private theorem depth_ampMajorityCircuit_le {n : ℕ} (t : ℕ)
-    (C : Circuit Unbounded.extSignature n 1) :
-    (ampMajorityCircuit t C).depth ≤ C.depth + 1 := by
-  have h1 := Circuit.depth_comp_le
-    (Circuit.oneGate (σ := Unbounded.extSignature) (.gate t) (Fin.cast (mul_one t).symm))
-    (C.replicate t)
-  have h2 := Circuit.depth_replicate_le C t
-  rw [Circuit.depth_oneGate] at h1
-  unfold ampMajorityCircuit
-  omega
-
-private theorem size_ampMajorityCircuit {n : ℕ} (t : ℕ) (C : Circuit Unbounded.extSignature n 1) :
-    (ampMajorityCircuit t C).size = t * C.size + 1 := by
-  simp only [ampMajorityCircuit, Circuit.size_comp, Circuit.size_replicate, Circuit.size_oneGate]
-
-private theorem totalFanIn_ampMajorityCircuit {n : ℕ} (t : ℕ)
-    (C : Circuit Unbounded.extSignature n 1) :
-    (ampMajorityCircuit t C).totalFanIn = t * C.totalFanIn + t := by
-  simp only [ampMajorityCircuit, Circuit.totalFanIn_comp, Circuit.totalFanIn_oneGate]
-  rw [Circuit.totalFanIn, Circuit.cost_program_replicate]
-  rfl
+  replicateGate C (Unbounded.ExtOp.gate t)
 
 private theorem satCount_ampMajorityCircuit_exceptional_le {n : ℕ} (u : ℕ)
     (C : Circuit Unbounded.extSignature n 1) :
@@ -374,18 +433,14 @@ private theorem satCount_ampMajorityCircuit_exceptional_le {n : ℕ} (u : ℕ)
   have hsc_amp : (ampMajorityCircuit (2 * (6 * u)) C).satCount I =
       #{x : BitString (2 * (6 * u) * n) |
         majority (2 * (6 * u)) (fun j => f (BitString.block x j)) = true} :=
-    congrArg Finset.card (Finset.filter_congr fun x _ => by rw [eval_ampMajorityCircuit])
-  have hcomp {ι : Type} [Fintype ι] (g : ι → Bool) :
-      #{x | g x = true} + #{x | g x = false} = Fintype.card ι := by
-    rw [← Finset.card_univ,
-      ← Finset.card_filter_add_card_filter_not (s := Finset.univ) (fun x => g x = true)]
-    congr 1
+    congrArg Finset.card (Finset.filter_congr fun x _ => by
+      simp only [I, ampMajorityCircuit, eval_replicateGate, Unbounded.extInterpretation_gate, f])
   constructor
   · intro hyes
     refine (Nat.mul_le_mul_left _ ?_).trans
       (Cslib.BitString.two_pow_mul_card_filter_card_filter_block_le (m := n) (e := u)
         (R := 6 * u) rfl (fun s => f s = true) hyes)
-    have hsp := hcomp (fun x : BitString (2 * (6 * u) * n) =>
+    have hsp := card_filter_eq_true_add_eq_false (fun x : BitString (2 * (6 * u) * n) =>
       majority (2 * (6 * u)) (fun j => f (BitString.block x j)))
     rw [BitString.card, ← hsc_amp] at hsp
     rw [show 2 ^ (2 * (6 * u) * n) - (ampMajorityCircuit (2 * (6 * u)) C).satCount I =
@@ -397,7 +452,7 @@ private theorem satCount_ampMajorityCircuit_exceptional_le {n : ℕ} (u : ℕ)
     omega
   · intro hno
     have hspC : C.satCount I + #{s : BitString n | f s = false} = 2 ^ n := by
-      simpa [BitString.card, Circuit.satCount, f] using hcomp f
+      simpa [BitString.card, Circuit.satCount, f] using card_filter_eq_true_add_eq_false f
     refine (Nat.mul_le_mul_left _ ?_).trans
       (Cslib.BitString.two_pow_mul_card_filter_card_filter_block_le (m := n) (e := u)
         (R := 6 * u) rfl (fun s => f s = false) (by omega))
@@ -405,56 +460,12 @@ private theorem satCount_ampMajorityCircuit_exceptional_le {n : ℕ} (u : ℕ)
     refine Finset.card_le_card fun x hx => ?_
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, majority, threshold_apply,
       BitString.weight, decide_eq_true_eq] at hx ⊢
-    have hsp := hcomp (fun j : Fin (2 * (6 * u)) => f (BitString.block x j))
-    rw [Fintype.card_fin] at hsp; omega
+    have hsp := card_filter_eq_true_add_eq_false
+      (fun j : Fin (2 * (6 * u)) => f (BitString.block x j))
+    rw [Fintype.card_fin] at hsp
+    omega
 
-private theorem computableInPolyTime_ampMajorityCircuit
-    {t : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ}
-    (ht : ComputableInPolyTime t (Unbounded.encExtCircuit 1) encUnary) :
-    ComputableInPolyTime
-      (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
-        (⟨t c * c.1, ampMajorityCircuit (t c) c.2⟩ : Σ n, Circuit Unbounded.extSignature n 1))
-      (Unbounded.encExtCircuit 1) (Unbounded.encExtCircuit 1) := by
-  let encC := Unbounded.encExtCircuit 1
-  obtain ⟨hn, hcode⟩ := computableInPolyTime_extArity_code
-  have htn : ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 => t c * c.1)
-      encC encUnary := by
-    polytime
-  have hrep := Circuit.computableInPolyTime_code_replicate (by polytime) ht hcode
-  have hgate : ComputableInPolyTime
-      (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
-        (Circuit.oneGate (σ := Unbounded.extSignature) (.gate (t c))
-          (Fin.cast (mul_one (t c)).symm)).code)
-      encC (Circuit.encCode Unbounded.encExtOp) := by
-    have hop : ComputableInPolyTime
-        (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
-          (Unbounded.ExtOp.gate (t c) : Unbounded.ExtOp))
-        encC Unbounded.encExtOp :=
-      (by polytime : ComputableInPolyTime
-        (fun c : Σ n, Circuit Unbounded.extSignature n 1 => 3 * t c + 3) encC encUnary).of_enc_eq
-        fun _ => rfl
-    have hrange : ComputableInPolyTime
-        (fun c : Σ n, Circuit Unbounded.extSignature n 1 => List.range (t c))
-        encC (encList encNat) :=
-      ComputableInPolyTime.range_binary.comp ht
-    have hraw : ComputableInPolyTime
-        (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
-          ([(Unbounded.ExtOp.gate (t c), List.range (t c))], [t c]))
-        encC (Circuit.encCode Unbounded.encExtOp) := by
-      polytime
-    exact hraw.of_enc_eq fun c => congrArg (Circuit.encCode Unbounded.encExtOp) <| by
-      simp only [Circuit.code_oneGate, mul_one]
-      congr 1
-      congr 1
-      congr 1
-      refine List.ext_getElem (by simp) fun i _ _ => by simp
-  have htop : ComputableInPolyTime
-      (fun c : Σ n, Circuit Unbounded.extSignature n 1 => (ampMajorityCircuit (t c) c.2).code)
-      encC (Circuit.encCode Unbounded.encExtOp) :=
-    Circuit.computableInPolyTime_code_comp (by polytime) hgate hrep
-  exact (htn.prod htop).of_enc_eq fun _ => rfl
-
-private theorem nthRoot_mul_pow_le {r ℓ n : ℕ} (hr : 1 ≤ r) (hℓ : 1 ≤ ℓ) :
+private theorem nthRoot_mul_pow_le {r ℓ n : ℕ} (hr : 1 ≤ r) :
     Nat.nthRoot (r * (ℓ + 2)) (12 * n ^ (ℓ + 1)) ≤ Nat.nthRoot r n + 12 := by
   have hr0 : r ≠ 0 := by omega
   have htot0 : r * (ℓ + 2) ≠ 0 := by positivity
@@ -603,18 +614,18 @@ private theorem computableInPolyTime_padExtCirc (N₁ : ℕ) :
   exact (hadd.prod hcomp_c).of_enc_eq fun _ => rfl
 
 private theorem exists_amp_exponent {k : ℕ} {α δ : ℝ} (hα : 0 < α) (hδ : 0 < δ) :
-    ∃ ℓ : ℕ, 1 ≤ ℓ ∧ ((k + 1 : ℕ) : ℝ) / ((ℓ + 1 : ℕ) : ℝ) < α ∧
+    ∃ ℓ : ℕ, ((k + 1 : ℕ) : ℝ) / ((ℓ + 1 : ℕ) : ℝ) < α ∧
       (1 : ℝ) / ((ℓ + 1 : ℕ) : ℝ) < δ := by
   obtain ⟨ℓ₁, hℓ₁⟩ := exists_nat_gt ((k + 2 : ℝ) / α)
   obtain ⟨ℓ₂, hℓ₂⟩ := exists_nat_gt (1 / δ)
-  let ℓ : ℕ := max (max ℓ₁ ℓ₂) 2
-  refine ⟨ℓ, by dsimp only [ℓ]; omega, ?_, ?_⟩
+  let ℓ : ℕ := max ℓ₁ ℓ₂
+  refine ⟨ℓ, ?_, ?_⟩
   · have h1 : (k + 2 : ℝ) < ℓ * α := (div_lt_iff₀ hα).1 <|
-      hℓ₁.trans_le (by exact_mod_cast (le_max_left ℓ₁ ℓ₂).trans (le_max_left _ 2))
+      hℓ₁.trans_le (by exact_mod_cast le_max_left ℓ₁ ℓ₂)
     rw [div_lt_iff₀ (by positivity)]
     cast_nlinarith
   · have h2 : (1 : ℝ) < ℓ * δ := (div_lt_iff₀ hδ).1 <|
-      hℓ₂.trans_le (by exact_mod_cast (le_max_right ℓ₁ ℓ₂).trans (le_max_left _ 2))
+      hℓ₂.trans_le (by exact_mod_cast le_max_right ℓ₁ ℓ₂)
     rw [div_lt_iff₀ (by positivity)]
     cast_nlinarith
 
@@ -645,11 +656,8 @@ private theorem ampPadCirc_params {d k ℓ M₀ N₁ : ℕ} {α δ : ℝ}
     rw [hbuild_n]
     have := Nat.le_self_pow (by omega : ℓ + 1 ≠ 0) n'
     nlinarith
-  have hpad_depth : (padExtCirc N₁ c).2.depth ≤ d := by
-    dsimp only [padExtCirc]
-    exact (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_wiring, add_zero]; exact hcd)
-  have hbuild_depth : (ampPadCirc ℓ N₁ c).2.depth ≤ d + 1 :=
-    (depth_ampMajorityCircuit_le _ _).trans (Nat.add_le_add_right hpad_depth 1)
+  have hbuild_depth : (ampPadCirc ℓ N₁ c).2.depth ≤ d + 1 := by
+    circuit_bound [ampPadCirc, padExtCirc, ampMajorityCircuit, replicateGate]
   have hcode_le_circ : (Circuit.encCode Unbounded.encExtOp c.2.code).length ≤
       (Unbounded.encExtCircuit 1 c).length := by
     rw [Unbounded.encExtCircuit, Circuit.encCircuit_apply]
@@ -660,8 +668,8 @@ private theorem ampPadCirc_params {d k ℓ M₀ N₁ : ℕ} {α δ : ℝ}
     ((hcode_le_circ.trans hclen).trans (Nat.pow_le_pow_left (by omega : c.1 + 1 ≤ n' + 1) k))
   have hbuild_size : ((ampPadCirc ℓ N₁ c).2.size : ℝ) ≤ ((ampPadCirc ℓ N₁ c).1 : ℝ) ^ (1 + α) := by
     have hs_eq : (ampPadCirc ℓ N₁ c).2.size = 12 * n' ^ ℓ * c.2.size + 1 := by
-      dsimp only [ampPadCirc, padExtCirc]
-      rw [size_ampMajorityCircuit, Circuit.size_comp, Circuit.size_wiring, zero_add]
+      dsimp only [ampPadCirc, padExtCirc, ampMajorityCircuit]
+      rw [size_replicateGate, Circuit.size_comp, Circuit.size_wiring, zero_add]
     rw [hs_eq, hbuild_n]
     have hle : 12 * n' ^ ℓ * c.2.size + 1 ≤ 12 * n' ^ ℓ * ((n' + 1) ^ k + 1) := by
       rw [Nat.mul_add, mul_one]
@@ -671,9 +679,8 @@ private theorem ampPadCirc_params {d k ℓ M₀ N₁ : ℕ} {α δ : ℝ}
   have hbuild_wire :
       ((ampPadCirc ℓ N₁ c).2.totalFanIn : ℝ) ≤ ((ampPadCirc ℓ N₁ c).1 : ℝ) ^ (1 + α) := by
     have hw_eq : (ampPadCirc ℓ N₁ c).2.totalFanIn = 12 * n' ^ ℓ * (c.2.totalFanIn + 1) := by
-      dsimp only [ampPadCirc, padExtCirc]
-      rw [totalFanIn_ampMajorityCircuit, Circuit.totalFanIn_comp, Circuit.totalFanIn_wiring,
-        zero_add]
+      dsimp only [ampPadCirc, padExtCirc, ampMajorityCircuit]
+      rw [totalFanIn_replicateGate, Circuit.totalFanIn_comp, Circuit.totalFanIn_wiring, zero_add]
       change 12 * n' ^ ℓ * c.2.totalFanIn + 12 * n' ^ ℓ = _
       ring
     rw [hw_eq, hbuild_n]
@@ -708,7 +715,7 @@ private theorem ampPadCirc_satCount_bounds {ℓ N₁ : ℕ} {δ : ℝ}
     linarith [Nat.mul_le_mul_right (2 ^ N₁) hno]
 
 private theorem ampPadCirc_time_bound {k r ℓ N₁ Cb db Mp C₀ : ℕ}
-    (hr : 1 ≤ r) (hℓ_pos : 1 ≤ ℓ)
+    (hr : 1 ≤ r)
     {Tb TQ : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ}
     (c : Σ n, Circuit Unbounded.extSignature n 1)
     (hclen : (Unbounded.encExtCircuit 1 c).length ≤ (c.1 + 1) ^ k)
@@ -731,7 +738,7 @@ private theorem ampPadCirc_time_bound {k r ℓ N₁ Cb db Mp C₀ : ℕ}
   have hroot : Nat.nthRoot (r * (ℓ + 2)) (ampPadCirc ℓ N₁ c).1 ≤
       Nat.nthRoot r c.1 + (12 + N₁ + 1) := by
     rw [hbuild_n]
-    have h1 := nthRoot_mul_pow_le (r := r) (ℓ := ℓ) (n := c.1 + N₁) hr hℓ_pos
+    have h1 := nthRoot_mul_pow_le (r := r) (ℓ := ℓ) (n := c.1 + N₁) hr
     have h2 := nthRoot_add_le (r := r) (n := c.1) (K := N₁) hr
     omega
   have hTQ_le : TQ (ampPadCirc ℓ N₁ c) ≤
@@ -743,20 +750,38 @@ private theorem ampPadCirc_time_bound {k r ℓ N₁ Cb db Mp C₀ : ℕ}
       _ = C₀ * 2 ^ (12 + N₁ + 1) * 2 ^ Nat.nthRoot r c.1 + C₀ := by rw [pow_add]; ring
   exact (Nat.add_le_add hpoly_part hTQ_le).trans (by rw [add_mul, add_mul]; omega)
 
-private theorem hasForallSubexpDepthGapCAPP_of_quantified {d : ℕ}
-    (hQ : HasQuantifiedSubexpDepthCAPP (d + 1)) : HasForallSubexpDepthGapCAPP d := by
+/-- **Elementary sparse-error-to-gap bootstrapping for fixed-depth `TC⁰`-CAPP**: a deterministic
+subexponential-time decider for depth-`≤ d + 1` sparse unweighted majority circuits
+(`size, totalFanIn ≤ m ^ (1 + α)`) tolerating error rate `≤ 2 ^ (-⌊m ^ (1 - δ)⌋₊)`
+(`HasSubexpErrorSparseDepthCAPP (d + 1)`) implies standard `(2 / 3, 1 / 3)` gap-CAPP for
+polynomial-size depth-`≤ d` circuits (`HasForallSubexpDepthGapCAPP d`) via polynomial padding and
+`12 * u`-fold independent majority repetition.
+
+This is an elementary majority-amplification step for the `2 ^ (m - ⌊m ^ (1 - δ)⌋₊)` exceptional-
+input regime rather than [ChenTell2019] Theorem 4 / Corollary 5 (Sections 1 and 5, which handles
+only `B(m) = 2 ^ (m ^ (1 - c ^ (-d)))` exceptional inputs via a `TC⁰` averaging sampler). Applying
+this theorem at every depth `d` maps `HasSubexpErrorSparseTC0CAPP` to `HasForallSubexpTC0GapCAPP`,
+feeding directly into `winWin_P_not_subset_TC0_or_subexp_nondet_derand_of_hasForallSubexpTC0GapCAPP`
+and `exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasForallSubexpTC0GapCAPP`. -/
+theorem hasForallSubexpDepthGapCAPP_of_hasSubexpErrorSparseDepthCAPP {d : ℕ}
+    (hS : HasSubexpErrorSparseDepthCAPP (d + 1)) : HasForallSubexpDepthGapCAPP d := by
   intro k r hr
-  obtain ⟨α, δ, M₀, hα, hδ, -, halg⟩ := hQ
-  obtain ⟨ℓ, hℓ_pos, hℓ_alpha, hℓ_delta⟩ := exists_amp_exponent (k := k) hα hδ
+  obtain ⟨α, δ, M₀, hα, hδ, -, halg⟩ := hS
+  obtain ⟨ℓ, hℓ_alpha, hℓ_delta⟩ := exists_amp_exponent (k := k) hα hδ
   obtain ⟨decQ, TQ, SQ, C₀, hdecQ_O, hdecQ_spec⟩ := halg (r * (ℓ + 2)) (by nlinarith)
   obtain ⟨N₁, hN₁⟩ := eventually_atTop.1 (((eventually_amp_wire_le hα hℓ_alpha).and
     (eventually_amp_exc_le hδ hℓ_delta)).and (eventually_ge_atTop (max M₀ 2)))
-  have hn := computableInPolyTime_extArity_code.1
+  obtain ⟨hn, hcode⟩ := computableInPolyTime_extArity_code
   have ht_pt : ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
       12 * c.1 ^ ℓ) (Unbounded.encExtCircuit 1) encUnary := by
     polytime
-  obtain ⟨Tb, Sb, hTb, _, hbuildO⟩ := ((computableInPolyTime_ampMajorityCircuit ht_pt).comp
-    (computableInPolyTime_padExtCirc N₁)).exists_computableInO
+  have hop_pt : ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
+      Unbounded.ExtOp.gate (12 * c.1 ^ ℓ)) (Unbounded.encExtCircuit 1) Unbounded.encExtOp :=
+    (by polytime : ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
+      3 * (12 * c.1 ^ ℓ) + 3) (Unbounded.encExtCircuit 1) encUnary).of_enc_eq fun _ => rfl
+  obtain ⟨Tb, Sb, hTb, _, hbuildO⟩ :=
+    ((computableInPolyTime_replicateGate hop_pt ht_pt hn hcode).comp
+      (computableInPolyTime_padExtCirc N₁)).exists_computableInO
   obtain ⟨Cb, db, hCb⟩ := hTb.exists_le
   obtain ⟨Mp, hMp⟩ := exists_mul_pow_le_two_pow_nthRoot hr (Cb * 2 ^ db) (k * db)
   refine ⟨fun c => decQ (ampPadCirc ℓ N₁ c), fun c => Tb c + TQ (ampPadCirc ℓ N₁ c),
@@ -769,13 +794,9 @@ private theorem hasForallSubexpDepthGapCAPP_of_quantified {d : ℕ}
     hdecQ_spec (ampPadCirc ℓ N₁ c) hbuild_M₀ hbuild_depth hbuild_size hbuild_wire
   obtain ⟨hsat_yes, hsat_no⟩ := ampPadCirc_satCount_bounds c hfloor_le
   exact ⟨fun hyes => hq_yes (hsat_yes hyes), fun hno => hq_no (hsat_no hno),
-    ampPadCirc_time_bound hr hℓ_pos c hclen hbuild_n (hCb c) (hMp c.1) hq_time⟩
+    ampPadCirc_time_bound hr c hclen hbuild_n (hCb c) (hMp c.1) hq_time⟩
 
-private theorem hasForallSubexpTC0GapCAPP_of_quantified (hQ : HasQuantifiedSubexpTC0CAPP) :
-    HasForallSubexpTC0GapCAPP :=
-  fun d => hasForallSubexpDepthGapCAPP_of_quantified (hQ (d + 1))
-
-end QuantifiedTC0CAPP
+end SubexpErrorSparseTC0CAPP
 
 /-! ### Constant-depth gate-consistency verification -/
 
@@ -815,57 +836,6 @@ private def mismatchOr : Formula extSignature 3 :=
     (fAnd2 (fNot (.input 0)) (.input 2))
     (fAnd3 (.input 0) (fNot (.input 1)) (fNot (.input 2)))
 
-private theorem eval_fNot (g : ∀ m, BooleanFunction m) {k : ℕ}
-    (a : Formula extSignature k) (v : BitString k) :
-    (fNot a).eval (extInterpretation g) v = !(a.eval (extInterpretation g) v) := by
-  simp only [fNot, Formula.eval_gate, extInterpretation_ac, Unbounded.interpretation_not]
-
-private theorem eval_fAnd2 (g : ∀ m, BooleanFunction m) {k : ℕ}
-    (a b : Formula extSignature k) (v : BitString k) :
-    (fAnd2 a b).eval (extInterpretation g) v =
-      (a.eval (extInterpretation g) v && b.eval (extInterpretation g) v) := by
-  simp only [fAnd2, Formula.eval_gate, extInterpretation_ac, interpretation_and,
-    Fin.forall_fin_two, Matrix.cons_val_zero, Matrix.cons_val_one]
-  cases a.eval (extInterpretation g) v <;> cases b.eval (extInterpretation g) v <;> rfl
-
-private theorem eval_fAnd3 (g : ∀ m, BooleanFunction m) {k : ℕ}
-    (a b c : Formula extSignature k) (v : BitString k) :
-    (fAnd3 a b c).eval (extInterpretation g) v =
-      (a.eval (extInterpretation g) v &&
-        b.eval (extInterpretation g) v &&
-        c.eval (extInterpretation g) v) := by
-  simp only [fAnd3, Formula.eval_gate, extInterpretation_ac, interpretation_and,
-    Fin.forall_fin_succ, Fin.forall_fin_zero, and_true, Matrix.cons_val_zero]
-  change decide (a.eval (extInterpretation g) v = true ∧
-      b.eval (extInterpretation g) v = true ∧
-      c.eval (extInterpretation g) v = true) = _
-  cases a.eval (extInterpretation g) v <;>
-    cases b.eval (extInterpretation g) v <;>
-    cases c.eval (extInterpretation g) v <;> rfl
-
-private theorem eval_fOr2 (g : ∀ m, BooleanFunction m) {k : ℕ}
-    (a b : Formula extSignature k) (v : BitString k) :
-    (fOr2 a b).eval (extInterpretation g) v =
-      (a.eval (extInterpretation g) v || b.eval (extInterpretation g) v) := by
-  simp only [fOr2, Formula.eval_gate, extInterpretation_ac, interpretation_or,
-    Fin.exists_fin_two, Matrix.cons_val_zero, Matrix.cons_val_one]
-  cases a.eval (extInterpretation g) v <;> cases b.eval (extInterpretation g) v <;> rfl
-
-private theorem eval_fOr3 (g : ∀ m, BooleanFunction m) {k : ℕ}
-    (a b c : Formula extSignature k) (v : BitString k) :
-    (fOr3 a b c).eval (extInterpretation g) v =
-      (a.eval (extInterpretation g) v ||
-        b.eval (extInterpretation g) v ||
-        c.eval (extInterpretation g) v) := by
-  simp only [fOr3, Formula.eval_gate, extInterpretation_ac, interpretation_or,
-    Fin.exists_fin_succ, IsEmpty.exists_iff, or_false, Matrix.cons_val_zero]
-  change decide (a.eval (extInterpretation g) v = true ∨
-      b.eval (extInterpretation g) v = true ∨
-      c.eval (extInterpretation g) v = true) = _
-  cases a.eval (extInterpretation g) v <;>
-    cases b.eval (extInterpretation g) v <;>
-    cases c.eval (extInterpretation g) v <;> rfl
-
 private theorem eval_mismatchConstFalse (g : ∀ m, BooleanFunction m) (v : BitString 1) :
     mismatchConstFalse.eval (extInterpretation g) v = (v 0 != false) := by
   simp only [mismatchConstFalse, Formula.eval_input]
@@ -873,23 +843,32 @@ private theorem eval_mismatchConstFalse (g : ∀ m, BooleanFunction m) (v : BitS
 
 private theorem eval_mismatchConstTrue (g : ∀ m, BooleanFunction m) (v : BitString 1) :
     mismatchConstTrue.eval (extInterpretation g) v = (v 0 != true) := by
-  simp only [mismatchConstTrue, eval_fNot, Formula.eval_input]
+  simp only [mismatchConstTrue, fNot, Formula.eval_gate, Formula.eval_input,
+    extInterpretation_ac, Unbounded.interpretation_not]
   cases v 0 <;> rfl
 
 private theorem eval_mismatchNot (g : ∀ m, BooleanFunction m) (v : BitString 2) :
     mismatchNot.eval (extInterpretation g) v = (v 0 != !v 1) := by
-  simp only [mismatchNot, eval_fOr2, eval_fAnd2, eval_fNot, Formula.eval_input]
-  cases v 0 <;> cases v 1 <;> rfl
+  simp only [mismatchNot, fOr2, fAnd2, fNot, Formula.eval_gate, Formula.eval_input,
+    extInterpretation_ac, interpretation_or, interpretation_and, Unbounded.interpretation_not,
+    Fin.exists_fin_two, Fin.forall_fin_two, Matrix.cons_val_zero, Matrix.cons_val_one]
+  cases v 0 <;> cases v 1 <;> decide
 
 private theorem eval_mismatchAnd (g : ∀ m, BooleanFunction m) (v : BitString 3) :
     mismatchAnd.eval (extInterpretation g) v = (v 0 != (v 1 && v 2)) := by
-  simp only [mismatchAnd, eval_fOr3, eval_fAnd3, eval_fAnd2, eval_fNot, Formula.eval_input]
-  cases v 0 <;> cases v 1 <;> cases v 2 <;> rfl
+  simp only [mismatchAnd, fOr3, fAnd3, fAnd2, fNot, Formula.eval_gate, Formula.eval_input,
+    extInterpretation_ac, interpretation_or, interpretation_and, Unbounded.interpretation_not,
+    Fin.exists_fin_succ, IsEmpty.exists_iff, or_false, Fin.forall_fin_succ, Fin.forall_fin_zero,
+    and_true, Matrix.cons_val_zero, Matrix.cons_val_succ]
+  cases v 0 <;> cases v 1 <;> cases v 2 <;> decide
 
 private theorem eval_mismatchOr (g : ∀ m, BooleanFunction m) (v : BitString 3) :
     mismatchOr.eval (extInterpretation g) v = (v 0 != (v 1 || v 2)) := by
-  simp only [mismatchOr, eval_fOr3, eval_fAnd3, eval_fAnd2, eval_fNot, Formula.eval_input]
-  cases v 0 <;> cases v 1 <;> cases v 2 <;> rfl
+  simp only [mismatchOr, fOr3, fAnd3, fAnd2, fNot, Formula.eval_gate, Formula.eval_input,
+    extInterpretation_ac, interpretation_or, interpretation_and, Unbounded.interpretation_not,
+    Fin.exists_fin_succ, IsEmpty.exists_iff, or_false, Fin.forall_fin_succ, Fin.forall_fin_zero,
+    and_true, Matrix.cons_val_zero, Matrix.cons_val_succ]
+  cases v 0 <;> cases v 1 <;> cases v 2 <;> decide
 
 private theorem finAppend_equivFin {q s : ℕ} (x : BitString q) (e : Fin s → Bool) (w : Wire q s) :
     Fin.append x e (Wire.equivFin q s w) = Wire.elim x e w := by
@@ -912,9 +891,8 @@ private def gateMismatch {q m_out : ℕ} (Q : Circuit Boolean.signature q m_out)
       ![outFin, Wire.equivFin q Q.size (ws 0), Wire.equivFin q Q.size (ws 1)]).toCircuit
 
 private theorem depth_rename_toCircuit_le {σ : Signature} {n m d : ℕ} (f : Fin n → Fin m)
-    (F : Formula σ n) (hd : F.depth ≤ d) : (F.rename f).toCircuit.depth ≤ d :=
-  (Formula.depth_toCircuit_le _).trans
-    ((Formula.depth_bind_le (c := 0) (fun _ => le_rfl) F).trans hd)
+    (F : Formula σ n) (hd : F.depth ≤ d) : (F.rename f).toCircuit.depth ≤ d := by
+  circuit_bound [Formula.rename]
 
 private theorem depth_gateMismatch_le {q m_out : ℕ} (Q : Circuit Boolean.signature q m_out)
     (k : Fin Q.size) : (gateMismatch Q k).depth ≤ 3 := by
@@ -1108,21 +1086,8 @@ private def verifyDeMorganExtGen {q m_out : ℕ} (Q : Circuit Boolean.signature 
 private theorem depth_verifyDeMorganExtGen_le {q m_out : ℕ} (Q : Circuit Boolean.signature q m_out)
     (E : Circuit Unbounded.extSignature q Q.size) :
     (verifyDeMorganExtGen Q E).depth ≤ E.depth + 4 := by
-  unfold verifyDeMorganExtGen allWiresExt
-  have hpi : (Circuit.pi (gateMismatch Q)).depth ≤ 3 :=
-    Circuit.depth_pi_le _ fun k => depth_gateMismatch_le Q k
-  have hor := Circuit.depth_comp_le
-    (Circuit.oneGate (σ := Unbounded.extSignature) (.ac (.or Q.size)) id)
-    (Circuit.pi (gateMismatch Q))
-  rw [Circuit.depth_oneGate] at hor
-  have hall := Circuit.depth_append_le
-    (Circuit.wiring Unbounded.extSignature (id : Fin q → Fin q)) E
-  rw [Circuit.depth_wiring, Nat.zero_max] at hall
-  have hcomp := Circuit.depth_comp_le
-    ((Circuit.oneGate (σ := Unbounded.extSignature) (.ac (.or Q.size)) id).comp
-      (Circuit.pi (gateMismatch Q)))
-    ((Circuit.wiring Unbounded.extSignature id).append E)
-  omega
+  have := depth_gateMismatch_le Q
+  circuit_bound [verifyDeMorganExtGen, allWiresExt]
 
 private theorem size_verifyDeMorganExtGen_le {q m_out : ℕ} (Q : Circuit Boolean.signature q m_out)
     (E : Circuit Unbounded.extSignature q Q.size) :
@@ -1260,88 +1225,35 @@ end GateMismatchHelpers
 
 section GapCAPPClosure
 
-private def orAmp {n : ℕ} (t : ℕ) (C : Circuit Unbounded.extSignature n 1) :
+private abbrev orAmp {n : ℕ} (t : ℕ) (C : Circuit Unbounded.extSignature n 1) :
     Circuit Unbounded.extSignature (t * n) 1 :=
-  (Circuit.oneGate (σ := Unbounded.extSignature) (.ac (.or t)) (Fin.cast (mul_one t).symm)).comp
-    (C.replicate t)
-
-private theorem eval_orAmp (g : ∀ k, BooleanFunction k) {n : ℕ} (t : ℕ)
-    (C : Circuit Unbounded.extSignature n 1) (x : BitString (t * n)) :
-    (orAmp t C).eval (Unbounded.extInterpretation g) x 0 =
-      decide (∃ j : Fin t,
-        C.eval (Unbounded.extInterpretation g) (BitString.block x j) 0 = true) := by
-  simp only [orAmp, Circuit.eval_comp, Circuit.eval_oneGate, Unbounded.extInterpretation_ac,
-    Unbounded.interpretation_or]
-  congr 1
-  refine propext (exists_congr fun j => ?_)
-  have hcast : Fin.cast (mul_one t).symm j = finProdFinEquiv (j, (0 : Fin 1)) :=
-    Fin.ext (by simp [finProdFinEquiv])
-  rw [hcast, Circuit.eval_replicate_apply]
+  replicateGate C (Unbounded.ExtOp.ac (.or t))
 
 private theorem eval_orAmp_eq_false_iff (g : ∀ k, BooleanFunction k) {n : ℕ} (t : ℕ)
     (C : Circuit Unbounded.extSignature n 1) (x : BitString (t * n)) :
     (orAmp t C).eval (Unbounded.extInterpretation g) x 0 = false ↔
       ∀ j : Fin t, C.eval (Unbounded.extInterpretation g) (BitString.block x j) 0 = false := by
-  rw [eval_orAmp, decide_eq_false_iff_not, not_exists]
+  rw [orAmp, eval_replicateGate, Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
+    decide_eq_false_iff_not, not_exists]
   simp only [Bool.not_eq_true]
-
-private theorem depth_orAmp_le {n : ℕ} (t : ℕ) (C : Circuit Unbounded.extSignature n 1) :
-    (orAmp t C).depth ≤ C.depth + 1 := by
-  have h1 := Circuit.depth_comp_le
-    (Circuit.oneGate (σ := Unbounded.extSignature) (.ac (.or t)) (Fin.cast (mul_one t).symm))
-    (C.replicate t)
-  have h2 := Circuit.depth_replicate_le C t
-  rw [Circuit.depth_oneGate] at h1
-  unfold orAmp
-  omega
-
-private theorem size_orAmp {n : ℕ} (t : ℕ) (C : Circuit Unbounded.extSignature n 1) :
-    (orAmp t C).size = t * C.size + 1 := by
-  rw [orAmp, Circuit.size_comp, Circuit.size_replicate, Circuit.size_oneGate]
-
-private theorem totalFanIn_orAmp {n : ℕ} (t : ℕ) (C : Circuit Unbounded.extSignature n 1) :
-    (orAmp t C).totalFanIn = t * C.totalFanIn + t := by
-  simp only [orAmp, Circuit.totalFanIn_comp, Circuit.totalFanIn_oneGate]
-  rw [Circuit.totalFanIn, Circuit.cost_program_replicate]
-  rfl
 
 private theorem satCount_orAmp_compl (g : ∀ k, BooleanFunction k) {n : ℕ} (t : ℕ)
     (C : Circuit Unbounded.extSignature n 1) :
     2 ^ (t * n) - (orAmp t C).satCount (Unbounded.extInterpretation g) =
       (2 ^ n - C.satCount (Unbounded.extInterpretation g)) ^ t := by
   let I := Unbounded.extInterpretation g
-  let B : Finset (BitString n) := Finset.univ.filter fun y => C.eval I y 0 = false
-  have hB : #B = 2 ^ n - C.satCount I := by
-    have hsum := Finset.card_filter_add_card_filter_not (s := Finset.univ)
-      (fun y : BitString n => C.eval I y 0 = true)
-    simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      Bool.not_eq_true] at hsum
-    change C.satCount I + #B = 2 ^ n at hsum
-    omega
-  have hO : 2 ^ (t * n) - (orAmp t C).satCount I =
-      #{x : BitString (t * n) | ∀ j : Fin t, C.eval I (BitString.block x j) 0 = false} := by
-    have hsum := Finset.card_filter_add_card_filter_not (s := Finset.univ)
-      (fun x : BitString (t * n) => (orAmp t C).eval I x 0 = true)
-    simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      Bool.not_eq_true] at hsum
-    change (orAmp t C).satCount I + #{x | (orAmp t C).eval I x 0 = false} = 2 ^ (t * n) at hsum
-    have hcongr : #{x : BitString (t * n) | (orAmp t C).eval I x 0 = false} =
-        #{x : BitString (t * n) | ∀ j : Fin t, C.eval I (BitString.block x j) 0 = false} :=
-      congrArg Finset.card (Finset.filter_congr fun x _ => eval_orAmp_eq_false_iff g t C x)
-    rw [hcongr] at hsum
-    omega
-  rw [hO, ← hB]
-  have heqv : #{x : BitString (t * n) | ∀ j : Fin t, C.eval I (BitString.block x j) 0 = false} =
-      #{xs : Fin t → BitString n | ∀ j : Fin t, xs j ∈ B} :=
-    Finset.card_equiv BitString.blocksEquiv fun x => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, B]
-      rfl
-  rw [heqv]
-  have hpi : (Finset.univ.filter fun xs : Fin t → BitString n => ∀ j : Fin t, xs j ∈ B) =
-      Fintype.piFinset fun _ : Fin t => B := by
-    ext xs
-    simp
-  rw [hpi, Fintype.card_piFinset, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
+  have hC := card_filter_eq_true_add_eq_false (fun y : BitString n => C.eval I y 0)
+  have hO := card_filter_eq_true_add_eq_false (fun x : BitString (t * n) => (orAmp t C).eval I x 0)
+  rw [BitString.card] at hC hO
+  have hcongr : #{x : BitString (t * n) | (orAmp t C).eval I x 0 = false} =
+      #{x : BitString (t * n) | ∀ j : Fin t, C.eval I (BitString.block x j) 0 = false} :=
+    congrArg Finset.card (Finset.filter_congr fun x _ => eval_orAmp_eq_false_iff g t C x)
+  change C.satCount I + _ = 2 ^ n at hC
+  change (orAmp t C).satCount I + _ = 2 ^ (t * n) at hO
+  rw [show 2 ^ (t * n) - (orAmp t C).satCount I =
+      #{x : BitString (t * n) | (orAmp t C).eval I x 0 = false} by omega,
+    hcongr, Cslib.BitString.card_filter_forall_block t n (fun y => C.eval I y 0 = false),
+    show 2 ^ n - C.satCount I = #{y : BitString n | C.eval I y 0 = false} by omega]
 
 private theorem satCount_orAmp_zero (g : ∀ k, BooleanFunction k) {n : ℕ} (t : ℕ)
     {C : Circuit Unbounded.extSignature n 1}
@@ -1372,28 +1284,6 @@ private theorem satCount_orAmp_cheating (g : ∀ k, BooleanFunction k) {n : ℕ}
   have h4 : 3 * (2 ^ (16 * n) - (orAmp 16 C).satCount I) ≤ 2 ^ (16 * n) :=
     Nat.le_of_mul_le_mul_left h3 (by decide)
   omega
-
-private theorem computableInPolyTime_orAmp {α : Type} {enc : α ↪ List Bool}
-    {n : α → ℕ} {C : (a : α) → Circuit Unbounded.extSignature (n a) 1}
-    (t : ℕ) (hn : ComputableInPolyTime n enc encUnary)
-    (hC : ComputableInPolyTime (fun a => (C a).code) enc
-      (Circuit.encCode Unbounded.encExtOp)) :
-    ComputableInPolyTime (fun a => ⟨t * n a, orAmp t (C a)⟩) enc
-      (Unbounded.encExtCircuit 1) := by
-  let encExtC := Circuit.encCode Unbounded.encExtOp
-  have htnU : ComputableInPolyTime (fun a => t * n a) enc encUnary := by polytime
-  have htn : ComputableInPolyTime (fun a => t * n a) enc encNat := by polytime
-  have hrep := Circuit.computableInPolyTime_code_replicate (by polytime)
-    (ComputableInPolyTime.const t) hC
-  have hraw := Circuit.computableInPolyTime_compCode htn
-    (ComputableInPolyTime.const (encIn := enc) (encOut := encExtC)
-      (Circuit.oneGate (σ := Unbounded.extSignature) (.ac (.or t))
-        (Fin.cast (mul_one t).symm)).code)
-    hrep
-  have hcode : ComputableInPolyTime (fun a => (orAmp t (C a)).code) enc encExtC :=
-    hraw.of_enc_eq fun a => congrArg encExtC (by rw [orAmp, Circuit.code_comp])
-  exact (htnU.prod hcode).of_enc_eq fun a => by
-    rw [Unbounded.encExtCircuit, Circuit.encCircuit_apply]
 
 /-! #### De Morgan prefix hardwiring, query circuits, and wire-evaluator extraction -/
 
@@ -1489,25 +1379,21 @@ private theorem exists_gateEvaluator_of_TC0Wires {d₀ Cs ds : ℕ}
   intro prefCap bCap
   let Qk : Circuit Boolean.signature q 1 := ⟨Q.program, fun _ => .gate k⟩
   obtain ⟨U, hUc, hUd, hUs, hUw⟩ := hU ((evalPrefix Qk).length + q)
-  let a : Fin (evalPrefix Qk).length → Bool := fun i => (evalPrefix Qk)[i.val]
-  obtain ⟨Ek, hEk_eval, hEk_d, hEk_sz, hEk_fi⟩ := Unbounded.exists_comp_sources Unbounded.toExt
-    (I := Unbounded.extInterpretation majority) U (prependInputs (n := q) a)
-  have hlog : Nat.log 2 (q + Q.size + 1) + 1 ≤ q + Q.size + 2 :=
-    Nat.add_le_add_right ((Nat.log_le_self 2 _).trans (by omega)) 1
   have hpref : (evalPrefix Qk).length ≤ prefCap :=
-    (length_evalPrefix_le Qk).trans (Nat.mul_le_mul_left _ hlog)
-  have hbound : Cs * ((evalPrefix Qk).length + q + 1) ^ ds ≤ Cs * (q + prefCap + 1) ^ ds := by
-    rw [Nat.add_comm (evalPrefix Qk).length q]
-    gcongr
-  have hUs' : U.size ≤ Cs * (q + prefCap + 1) ^ ds := (hUs.trans (hs_le _)).trans hbound
-  have hUw' : U.totalFanIn ≤ Cs * (q + prefCap + 1) ^ ds := (hUw.trans (hs_le _)).trans hbound
-  refine ⟨Ek, fun idx => ?_, by omega, by dsimp only [bCap]; omega, by dsimp only [bCap]; omega⟩
-  have hof : List.ofFn (Fin.append a idx) = evalPrefix Qk ++ List.ofFn idx := by
-    rw [List.ofFn_fin_append, List.ofFn_getElem]
-  have hU0 := congrFun (hUc (Fin.append a idx)) 0
-  rw [hEk_eval, substitute_prependInputs, hU0]
+    length_evalPrefix_le_of_le le_rfl Qk le_rfl
+  have hs_bound : s ((evalPrefix Qk).length + q) ≤ Cs * (q + prefCap + 1) ^ ds :=
+    (hs_le _).trans (Nat.mul_le_mul_left Cs (Nat.pow_le_pow_left (by omega) ds))
+  refine ⟨hardwirePrefix Unbounded.toExt (evalPrefix Qk) U, fun idx => ?_,
+    (depth_hardwirePrefix_le Unbounded.toExt _ U).trans (Nat.add_le_add_right hUd 1),
+    (size_hardwirePrefix Unbounded.toExt _ U).trans_le
+      (Nat.add_le_add_right (hUs.trans hs_bound) 2),
+    (totalFanIn_hardwirePrefix Unbounded.toExt _ U).trans_le
+      ((hUw.trans hs_bound).trans (Nat.le_add_right _ 2))⟩
+  rw [congrFun (eval_hardwirePrefix (evalPrefix Qk) U idx) 0,
+    congrFun (hUc (BitString.ofList _ (evalPrefix Qk ++ List.ofFn idx))) 0]
   simp only [single, Language.slice]
-  rw [hof, Bool.eq_iff_iff, decide_eq_true_iff, mem_circuitEvalLanguage_evalPrefix]
+  rw [BitString.ofFn_ofList (by simp), Bool.eq_iff_iff, decide_eq_true_iff,
+    mem_circuitEvalLanguage_evalPrefix]
   rfl
 
 private theorem exists_wireEvaluator_of_TC0Wires
@@ -2210,7 +2096,9 @@ private theorem computableInPolyTime_c1_c2 {α : Type} {enc : α ↪ List Bool} 
       · dsimp only [c1Body]
         rw [dite_eq_right hok, ite_eq_right hok, Circuit.code_wiring]
         simp
-    exact computableInPolyTime_orAmp 16 hm hc1Body
+    exact computableInPolyTime_replicateGate
+      (ComputableInPolyTime.const (Unbounded.ExtOp.ac (.or 16)))
+      (ComputableInPolyTime.const 16) hm hc1Body
   · have hreal : ComputableInPolyTime
         (fun z : α × List Bool =>
           Circuit.compCode (mLen p (enc z.1).length) ([], [(ctx.qCode z).1.length - 1])
@@ -2275,11 +2163,13 @@ private theorem c1_c2_bounds {α : Type} {enc : α ↪ List Bool} {q p : Polynom
       · simp only [c1Body, dite_eq_right hok, Circuit.depth_wiring, Circuit.size_wiring,
           Circuit.totalFanIn_wiring]
         omega
-    refine ⟨(depth_orAmp_le 16 (ctx.c1Body z)).trans (Nat.add_le_add_right hbody.1 1), ?_⟩
+    refine ⟨(depth_replicateGate_le (ctx.c1Body z) _).trans (Nat.add_le_add_right hbody.1 1), ?_⟩
     refine (length_encExtCircuit_le _).trans (le_trans ?_ (hk_tot_c1 n))
-    dsimp only [c1Circ]
-    rw [size_orAmp, totalFanIn_orAmp]
+    dsimp only [c1Circ, orAmp]
+    rw [size_replicateGate, totalFanIn_replicateGate]
     rcases hbody with ⟨_, hsz1, hfi1⟩
+    have har : Unbounded.extSignature.Arity (Unbounded.ExtOp.ac (.or 16)) = 16 := rfl
+    rw [har]
     dsimp only [s_Q, n] at hsz1 hfi1 ⊢
     exact Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul_left 35 (by omega)) (by omega)) (by omega)
   · have hbd : (ctx.c2Circ z).depth ≤ ctx.d₀ + 1 ∧
@@ -2288,8 +2178,8 @@ private theorem c1_c2_bounds {α : Type} {enc : α ↪ List Bool} {q p : Polynom
       · have ⟨hE_dep, hE_sz⟩ := ctx.evalCircOf_bounds hok
         have hdep2 :
             ((Circuit.wiring Unbounded.extSignature fun _ : Fin 1 => ctx.gLast z).comp
-              (ctx.evalCircOf hok)).depth ≤ ctx.d₀ + 1 :=
-          (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_wiring, zero_add]; exact hE_dep)
+              (ctx.evalCircOf hok)).depth ≤ ctx.d₀ + 1 := by
+          circuit_bound
         simp only [c2Circ, dite_eq_left hok, Circuit.size_comp, Circuit.size_wiring, add_zero,
           Circuit.totalFanIn_comp, Circuit.totalFanIn_wiring]
         exact ⟨hdep2, by dsimp only [n] at hE_sz ⊢; omega, by dsimp only [n] at hE_sz ⊢; omega⟩
@@ -2320,6 +2210,36 @@ private theorem c2Circ_eval_agree {α : Type} {enc : α ↪ List Bool} {q p : Po
     Fin.ext (by dsimp only [gLast, qReal]; rw [size_queryCircuit]; omega)
   rw [hlast_eq, congrFun hE_r _]
   exact queryCircuit_program_last _ r'
+
+private theorem qReal_satCount_bound_of_errorExponentAt {α : Type} {enc : α ↪ List Bool}
+    {q p : Polynomial ℕ} (ctx : SubexpCompilerCtx enc q p) {V : α × List Bool → Bool}
+    (hcircuits_ev : ∀ z : α × List Bool,
+      (ctx.circuits (encProd enc encBits z).length).eval Boolean.interpretation
+        (fun i => (encProd enc encBits z)[i]) 0 =
+        V (z.1, z.2.take (q.eval (enc z.1).length + p.eval (enc z.1).length)))
+    {a : α} {w : List Bool} {y : BitString (q.eval (enc a).length)}
+    (hy_unf : undelimit w = List.ofFn y) {b : Bool}
+    (herr : ErrorExponentAt enc 4 p (fun z => V (z.1, List.ofFn y ++ z.2)) a b) :
+    if b then
+      15 * 2 ^ mLen p (enc a).length ≤ 16 * (ctx.qReal (a, w)).satCount Boolean.interpretation
+    else
+      16 * (ctx.qReal (a, w)).satCount Boolean.interpretation ≤ 2 ^ mLen p (enc a).length := by
+  have hs : (ctx.qReal (a, w)).satCount Boolean.interpretation =
+      (#{r : BitString (p.eval (enc a).length) | V (a, List.ofFn y ++ List.ofFn r) = true}) *
+        2 ^ ((enc a).length + 1) :=
+    satCount_queryCircuit_eq enc q p ctx.circuits hcircuits_ev a w y hy_unf
+  cases b
+  · simp only [ErrorExponentAt, Polynomial.eval_ofNat, (by decide : 2 ^ 4 = 16),
+      Bool.not_false] at herr
+    have hmul := Nat.mul_le_mul_right (2 ^ ((enc a).length + 1)) herr
+    rw [Nat.mul_assoc, ← two_pow_mLen p (enc a).length] at hmul
+    simpa only [Bool.false_eq_true, ↓reduceIte, hs] using hmul
+  · have herr' := errorExponentAt_true_iff.1 herr
+    simp only [Polynomial.eval_ofNat, (by decide : 2 ^ 4 = 16), acceptCount] at herr'
+    have hmul := Nat.mul_le_mul_right (2 ^ ((enc a).length + 1)) herr'
+    rw [Nat.mul_assoc, Nat.sub_mul, ← two_pow_mLen p (enc a).length, ← hs] at hmul
+    simp only [↓reduceIte]
+    omega
 
 end
 
@@ -2414,16 +2334,9 @@ private theorem subexp_yes_witness_accepts {α : Type} (enc : α ↪ List Bool) 
       rw [ctx.c2Circ_eval_agree hok_w r' (congrFun hE'_ev r')])
   have hdec2_true : dec₂ ⟨m, ctx.c2Circ (a, w)⟩ = true := hdec₂_yes (a, w) <| by
     rw [hc2_sat]
-    have herr := errorExponentAt_true_iff.1 hy
-    simp only [Polynomial.eval_ofNat, (by decide : 2 ^ 4 = 16), acceptCount] at herr
-    have hs := satCount_queryCircuit_eq enc q p ctx.circuits hcircuits_ev a w y hunf_w
-    have hmul := Nat.mul_le_mul_right (2 ^ (n + 1)) herr
-    rw [Nat.mul_assoc, Nat.sub_mul, ← SubexpCompilerCtx.two_pow_mLen p n] at hmul
-    have hs' : (ctx.qReal (a, w)).satCount Boolean.interpretation =
-        (#{r : BitString (p.eval n) | V (a, List.ofFn y ++ List.ofFn r) = true}) * 2 ^ (n + 1) := by
-      simpa only [SubexpCompilerCtx.qReal, SubexpCompilerCtx.pref, m, n] using hs
-    rw [← hs'] at hmul
-    dsimp only [m, n] at hmul ⊢
+    have h15 := ctx.qReal_satCount_bound_of_errorExponentAt hcircuits_ev hunf_w hy
+    simp only [↓reduceIte] at h15
+    dsimp only [m, n] at h15 ⊢
     omega
   dsimp only [m, n] at hdec1_false hdec2_true
   exact ⟨w, hw_len, by simp only [hok_w, hdec1_false, Bool.false_eq_true, ↓reduceIte, hdec2_true]⟩
@@ -2459,13 +2372,8 @@ private theorem subexp_no_witness_rejects {α : Type} (enc : α ↪ List Bool) (
   have hy_unf : undelimit w = List.ofFn y :=
     List.ext_getElem (by simp [hqL]) fun i _ _ => by simp [y]
   have hno_y : 16 * (ctx.qReal (a, w)).satCount Boolean.interpretation ≤ 2 ^ m := by
-    have herr := hno y
-    simp only [ErrorExponentAt, Polynomial.eval_ofNat, (by decide : 2 ^ 4 = 16),
-      Bool.not_false] at herr
-    have hs := satCount_queryCircuit_eq enc q p ctx.circuits hcircuits_ev a w y hy_unf
-    have hmul := Nat.mul_le_mul_right (2 ^ (n + 1)) herr
-    rw [Nat.mul_assoc, ← SubexpCompilerCtx.two_pow_mLen p n] at hmul
-    exact (by simpa only [SubexpCompilerCtx.qReal, SubexpCompilerCtx.pref, m, n] using hs) ▸ hmul
+    simpa only [Bool.false_eq_true, ↓reduceIte, m, n] using
+      ctx.qReal_satCount_bound_of_errorExponentAt hcircuits_ev hy_unf (hno y)
   have hc1_lt : 3 * (orAmp 16 (verifyDeMorganExtGen (ctx.qReal (a, w))
       (ctx.evalCircOf hok))).satCount (Unbounded.extInterpretation majority) <
         2 * 2 ^ (16 * m) := by
@@ -2640,11 +2548,12 @@ theorem exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasForallSubexpTC0GapCAPP
         (Real.rpow_one _)
   exact NTIME_mono hle hH_half
 
-/-- **Closure of `HasQuantifiedSubexpTC0CAPP` to `NEXP`, `NTIME(2^{n^{1/t}})`, `NE`, and
-`E^NP ⊄ TC⁰`**: composes `hasForallSubexpTC0GapCAPP_of_quantified` with
-`exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasForallSubexpTC0GapCAPP`. -/
-theorem exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasQuantifiedSubexpTC0CAPP
-    (hQ : HasQuantifiedSubexpTC0CAPP) :
+/-- **Closure of `HasSubexpErrorSparseTC0CAPP` to `NEXP`, `NTIME(2^{n^{1/t}})`, `NE`, and
+`E^NP ⊄ TC⁰`** (elementary subexponential-error-rate sparse-`TC⁰` CAPP regime, not [ChenTell2019]
+Theorem 4 / Corollary 5): composes `hasForallSubexpDepthGapCAPP_of_hasSubexpErrorSparseDepthCAPP`
+at every depth with `exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasForallSubexpTC0GapCAPP`. -/
+theorem exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasSubexpErrorSparseTC0CAPP
+    (hS : HasSubexpErrorSparseTC0CAPP) :
     (∃ A : Language Bool, (A : Set (List Bool)) ∈ NEXP encBits ∧ A ∉ TC0) ∧
     (∀ t : ℕ, 1 ≤ t →
       ∃ A : Language Bool,
@@ -2652,7 +2561,7 @@ theorem exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasQuantifiedSubexpTC0CAPP
     (∃ A : Language Bool, (A : Set (List Bool)) ∈ NE encBits ∧ A ∉ TC0) ∧
     (∃ A : Language Bool, (A : Set (List Bool)) ∈ ENP encBits ∧ A ∉ TC0) :=
   exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_hasForallSubexpTC0GapCAPP
-    (hasForallSubexpTC0GapCAPP_of_quantified hQ)
+    fun d => hasForallSubexpDepthGapCAPP_of_hasSubexpErrorSparseDepthCAPP (hS (d + 1))
 
 end GapCAPPClosure
 
@@ -2717,13 +2626,11 @@ private theorem two_mul_card_of_neg_or {n : ℕ} (f : BitString n → Bool) (b :
     2 ^ n ≤ 2 * #{x : BitString n | f x = b} := by
   let neg : BitString n ≃ BitString n :=
     Function.Involutive.toPerm (fun x j => !x j) (fun x => funext fun j => Bool.not_not (x j))
-  have hsum : #{x : BitString n | f x = b} + #{x : BitString n | ¬ f x = b} = 2 ^ n := by
-    simpa only [Finset.card_univ, BitString.card] using
-      Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (BitString n)))
-        (fun x => f x = b)
+  have hsum := card_filter_eq_true_add_eq_false (fun x : BitString n => f x == b)
+  simp only [BitString.card, beq_iff_eq, beq_eq_false_iff_ne] at hsum
   have hneg_card : #{x : BitString n | f (neg x) = b} = #{x : BitString n | f x = b} :=
     Finset.card_equiv neg fun _ => by simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  have hle : #{x : BitString n | ¬ f x = b} ≤ #{x : BitString n | f (neg x) = b} :=
+  have hle : #{x : BitString n | f x ≠ b} ≤ #{x : BitString n | f (neg x) = b} :=
     Finset.card_le_card fun x hx => by
       simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
       exact (h x).resolve_left hx
@@ -2781,10 +2688,9 @@ private theorem decDepth1Op_dichotomy {n : ℕ} (op : Unbounded.ExtOp)
     refine ⟨fun _ x => ?_, fun h => (by rw [hdec] at h; cases h)⟩
     simp only [I, Unbounded.extInterpretation_gate, majority, threshold_apply,
       BitString.weight, decide_eq_true_eq]
-    have hsplit := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin m)))
-      (fun a => x (idx a) = true)
-    simp only [Finset.card_univ, Fintype.card_fin] at hsplit
-    have hcomp : #{a : Fin m | (!x (idx a)) = true} = #{a : Fin m | ¬ x (idx a) = true} :=
+    have hsplit := card_filter_eq_true_add_eq_false (fun a : Fin m => x (idx a))
+    rw [Fintype.card_fin] at hsplit
+    have hcomp : #{a : Fin m | (!x (idx a)) = true} = #{a : Fin m | x (idx a) = false} :=
       congrArg Finset.card (Finset.filter_congr fun a _ => by cases x (idx a) <;> decide)
     rw [hcomp]
     omega
@@ -2800,9 +2706,8 @@ private theorem decDepth1_dichotomy {n : ℕ} (C : Circuit Unbounded.extSignatur
       C.eval I x 0 = false ∨ C.eval I (fun j => !x j) 0 = false) :
       2 * C.satCount I ≤ 2 ^ n := by
     have hge := two_mul_card_of_neg_or (fun x => C.eval I x 0) false h
-    have hsp := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (BitString n)))
-      (fun x => C.eval I x 0 = true)
-    simp only [Finset.card_univ, BitString.card, Bool.not_eq_true] at hsp
+    have hsp := card_filter_eq_true_add_eq_false (fun x : BitString n => C.eval I x 0)
+    rw [BitString.card] at hsp
     change C.satCount I + _ = 2 ^ n at hsp
     omega
   cases hout : C.outputs 0 with
@@ -2884,7 +2789,7 @@ private theorem hasForallSubexpDepthGapCAPP_one : HasForallSubexpDepthGapCAPP 1 
       have hpos : 0 < 2 ^ c.1 := Nat.two_pow_pos c.1
       omega
 
-private theorem hasQuantifiedSubexpDepthCAPP_one : HasQuantifiedSubexpDepthCAPP 1 := by
+private theorem hasSubexpErrorSparseDepthCAPP_one : HasSubexpErrorSparseDepthCAPP 1 := by
   obtain ⟨Td, Sd, hTd, _, hdecO⟩ := computableInPolyTime_decDepth1.exists_computableInO
   obtain ⟨C, d, hTd_le⟩ := hTd.exists_le
   refine ⟨1, 1 / 2, 4, by norm_num, by norm_num, by norm_num, fun r hr => ?_⟩
@@ -2943,27 +2848,49 @@ private theorem hasQuantifiedSubexpDepthCAPP_one : HasQuantifiedSubexpDepthCAPP 
       omega
 
 /-- Non-degenerate depth-1 CAPP witness: `decDepth1` witnesses both
-`HasForallSubexpDepthGapCAPP 1` and `HasQuantifiedSubexpDepthCAPP 1`, and genuinely separates
-inhabited depth-1 YES circuits (`or 2` on 2 inputs: acceptance probability `3 / 4 ≥ 2 / 3`) from
-inhabited depth-1 NO circuits (`and 2` on 2 inputs: acceptance probability `1 / 4 ≤ 1 / 3`). -/
+`HasForallSubexpDepthGapCAPP 1` and `HasSubexpErrorSparseDepthCAPP 1`, separating inhabited
+depth-1 YES and NO circuits both at `n = 2` (`or 2`, acceptance probability `3 / 4 ≥ 2 / 3`, vs.
+`and 2`, acceptance probability `1 / 4 ≤ 1 / 3`) and at `n = 4 ≥ M₀ = 4` (`or 4`, error rate
+`1 / 16 ≤ 1 / 4 = 2 ^ (-⌊4 ^ (1 / 2)⌋₊)`, vs. `and 4`, acceptance probability `1 / 16 ≤ 1 / 4`,
+with `size = 1 ≤ 4 ^ 2` and `totalFanIn = 4 ≤ 4 ^ 2`). -/
 private example :
     HasForallSubexpDepthGapCAPP 1 ∧
-    HasQuantifiedSubexpDepthCAPP 1 ∧
+    HasSubexpErrorSparseDepthCAPP 1 ∧
     let cYes : Σ n, Circuit Unbounded.extSignature n 1 :=
       ⟨2, Circuit.oneGate (.ac (.or 2)) id⟩
     let cNo : Σ n, Circuit Unbounded.extSignature n 1 :=
       ⟨2, Circuit.oneGate (.ac (.and 2)) id⟩
+    let cYes4 : Σ n, Circuit Unbounded.extSignature n 1 :=
+      ⟨4, Circuit.oneGate (.ac (.or 4)) id⟩
+    let cNo4 : Σ n, Circuit Unbounded.extSignature n 1 :=
+      ⟨4, Circuit.oneGate (.ac (.and 4)) id⟩
     cYes.2.depth ≤ 1 ∧ cNo.2.depth ≤ 1 ∧
     2 * 2 ^ cYes.1 ≤ 3 * cYes.2.satCount (Unbounded.extInterpretation majority) ∧
     3 * cNo.2.satCount (Unbounded.extInterpretation majority) ≤ 2 ^ cNo.1 ∧
-    decDepth1 cYes = true ∧ decDepth1 cNo = false := by
-  refine ⟨hasForallSubexpDepthGapCAPP_one, hasQuantifiedSubexpDepthCAPP_one,
-    by decide, by decide, ?_, ?_, by decide, by decide⟩
+    decDepth1 cYes = true ∧ decDepth1 cNo = false ∧
+    4 ≤ cYes4.1 ∧ 4 ≤ cNo4.1 ∧ cYes4.2.depth ≤ 1 ∧ cNo4.2.depth ≤ 1 ∧
+    cYes4.2.size ≤ cYes4.1 ^ 2 ∧ cYes4.2.totalFanIn ≤ cYes4.1 ^ 2 ∧
+    cNo4.2.size ≤ cNo4.1 ^ 2 ∧ cNo4.2.totalFanIn ≤ cNo4.1 ^ 2 ∧
+    4 * (2 ^ cYes4.1 - cYes4.2.satCount (Unbounded.extInterpretation majority)) ≤ 2 ^ cYes4.1 ∧
+    4 * cNo4.2.satCount (Unbounded.extInterpretation majority) ≤ 2 ^ cNo4.1 ∧
+    decDepth1 cYes4 = true ∧ decDepth1 cNo4 = false := by
+  refine ⟨hasForallSubexpDepthGapCAPP_one, hasSubexpErrorSparseDepthCAPP_one,
+    by decide, by decide, ?_, ?_, by decide, by decide,
+    by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+    ?_, ?_, by decide, by decide⟩
   · have h : (Circuit.oneGate (σ := Unbounded.extSignature) (.ac (.or 2)) id).satCount
         (Unbounded.extInterpretation majority) = 3 := by decide
     dsimp only
     omega
   · have h : (Circuit.oneGate (σ := Unbounded.extSignature) (.ac (.and 2)) id).satCount
+        (Unbounded.extInterpretation majority) = 1 := by decide
+    dsimp only
+    omega
+  · have h : (Circuit.oneGate (σ := Unbounded.extSignature) (.ac (.or 4)) id).satCount
+        (Unbounded.extInterpretation majority) = 15 := by decide
+    dsimp only
+    omega
+  · have h : (Circuit.oneGate (σ := Unbounded.extSignature) (.ac (.and 4)) id).satCount
         (Unbounded.extInterpretation majority) = 1 := by decide
     dsimp only
     omega
