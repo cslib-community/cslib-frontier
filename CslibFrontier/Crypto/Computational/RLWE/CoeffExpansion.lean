@@ -149,7 +149,7 @@ namespace Cslib.Crypto.RLWE.CoeffExpansion
 
 section
 
-open Cslib Cslib.Crypto.RLWE
+open Cslib Cslib.Negacyclic Cslib.Crypto.RLWE
 
 /-! ### Expansion Keys, Pre-Scaling, and Shifted Half-Trace Identities -/
 

@@ -980,7 +980,7 @@ Boaz Barak and Mohammad Mahmoody-Ghidary.
 *Advances in Cryptology -- CRYPTO 2009*, Lecture Notes in Computer Science 5677, Springer, 374–390, 2009 (bibliography key `BarakMahmoody2009`).
 DOI: [10.1007/978-3-642-03356-8_22](https://doi.org/10.1007/978-3-642-03356-8_22); OpenAlex `W2100993438`.
 Bibliographic metadata only (`references.bib`); the paper was not inspected locally and no numbered result is claimed.
-Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), and [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean).
+Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean), and [BipartiteGraph.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BipartiteGraph.lean).
 
 <a id="barany1982"></a>
 ## barany1982
@@ -1552,7 +1552,7 @@ Michael A. Bender, Martin Farach-Colton, John Kuszmaul and William Kuszmaul.
 *Proceedings of the 2024 SIAM Symposium on Simplicity in Algorithms (SOSA 2024)*, 363–373, 2024. https://doi.org/10.1137/1.9781611977936.33 ; open author-hosted copy https://par.nsf.gov/servlets/purl/10488765 (11 pages; `BenderFarachColtonKuszmaulKuszmaul2024`).
 Checked against the open copy on 2026-11-14 UTC: Section 2.1, PDF pp. 2–3 (word-RAM model with `w = (1 + Θ(1)) log n`, high-probability `1 - O(1 / n^c)` convention, and zero-space random-hash-oracle assumption); Section 2.2, PDF p. 3 (B-trees and `k`-tries, Lemma 2.2); Section 3, PDF p. 4 (slow partition hash tables, Lemma 3.1); Section 4, PDF pp. 4–6 (indexed partition hash tables and `B = √(log n)` Four-Russians B-tree query mapper, Lemmas 4.1–4.3); and Section 5, PDF pp. 6–7 (deamortizing insertions and deletions to `O(1)` time w.h.p. via growing and shrinking `√n`-tries, Lemma 5.1; historical trie-buffer discussion in Section 7, PDF p. 8).
 SOSA proceedings pagination (`363–373`) comes from `references.bib` and the DOI record and was not separately inspected; [#5356](https://github.com/cslib-community/cslib-frontier/issues/5356) (`CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctWhp.lean`) formalizes the fixed-capacity Word-RAM key-value adaptation (Sections 2.2 and 3–5, with explicit `BitPackedDoubleTabulation` seeds sampled once at initialization, `CsrState` fallback on bad seeds, and SWAR B+-trees, giving `O_c(1)` query as well as update time w.h.p. rather than SOSA 2024's deterministic worst-case `O(1)` queries under runtime random-oracle resampling) rather than the Section 6 / Theorem 1.1 resizable hash table.
-Also cited in `CslibFrontier/DataStructure/Dictionary/WordRAM/ResizableSuccinct` (`#3167`) for the fingerprint-indexed bucket partition and dynamic resizing design (Sections 3–4 and 6); that endpoint formalizes a synthesis original to this formalization—`O(1)` expected amortized oblivious instructions with explicit stored 3-wise independent quotient hashing and strict `1 · OPT` single-tape resting and migration-peak space on the Resizable Word RAM—whereas the paper proves deamortized with-high-probability bounds under idealized hash functions (remaining open under `#3167`).
+Also cited in `CslibFrontier/DataStructure/Dictionary/WordRAM/ResizableSuccinct` (`#3167`) for the fingerprint-indexed bucket partition and dynamic resizing design (Sections 3–4 and 6); that endpoint formalizes a synthesis original to this formalization—`O(1)` expected amortized oblivious instructions with explicit stored 3-wise independent quotient hashing and strict `1 · OPT` persistent-state resting and migration-peak space on the three-address-space word RAM (`Cslib.WordRAM.AddressSpace`)—whereas the paper proves deamortized with-high-probability bounds under idealized hash functions (remaining open under `#3167`).
 
 <a id="bfckkl22"></a>
 ## bfckkl22
@@ -3881,6 +3881,14 @@ The archive's `Reference_Implementation/falcon512/falcon512int/fpr.c::fpr_expm_p
 Its instrumented run links the evaluator structurally to the source ledger of thirteen multiply/shifts and twelve subtractions, with zero random-bit, oracle-query and handler-call coordinates; these counts are not a native cost model.
 The module does not cover floating-point conversion.
 Its separate final-scaling bound permits equality at `2^126` for `x = 0`, `ccs = 1`; the module does not claim the reference implementation's endpoint representability or the comment's empirical `2^-50` error observation.
+
+<a id="falzonathanasiouhetzkostermarkatou2026"></a>
+## falzonathanasiouhetzkostermarkatou2026
+
+Francesca Falzon, Andreas Athanasiou, Laura Hetz, Tjitske Ollie Koster, and Evangelia Anna Markatou.
+"Fuzzy Private Set Intersection with Large Databases via Locality-Sensitive Hashing."
+Cryptology ePrint Archive, Paper 2026/2953, 2026 (bibliography key `FalzonAthanasiouHetzKosterMarkatou2026`). https://eprint.iacr.org/2026/2953 . Bibliographic metadata and the open abstract were checked against the IACR ePrint record on 2026-12-11 UTC (LSH combined with compact filters as a fuzzy probabilistic data structure, with OPRF and PIR for the unbalanced setting); the full PDF sits behind an anti-bot challenge and was not opened, so internal theorem, section or page locators are not claimed.
+Motivated the original ideal-OPRF hybrid analysis in [LSHFilterFPSI.lean](../CslibFrontier/Crypto/Protocols/LSHFilterFPSI.lean) (`idealOPRFExecution`: banded LSH, per-band ideal OPRF permutation, partitioned Bloom filters; false-negative and false-positive bounds and exact server-view simulation (client privacy)), which is not a statement of the paper's theorems.
 
 <a id="feffermankimmel2018"></a>
 ## feffermankimmel2018
@@ -6389,7 +6397,7 @@ Dylan King, Van Magnan, and Cory Palmer.
 Checked the definition on page 1, Theorem 1 on page 2, the witness matrices on page 3, and Problem 6 on page 5 of arXiv:2609.23891v1.
 Theorem 1 gives the bound `exp(√(ab))` for local set sizes at most `a` and `b`.
 Problem 6 asks for an exponential base strictly below `e` when both bounds are `n`.
-[LocalInequality.lean](../CslibFrontier/Computability/Communication/Nondeterministic/LocalInequality.lean) gives an original weighted projection argument and a finite bound with base `√(5e/2)`.
+[LocalInequality.lean](../CslibFrontier/Computability/Communication/Nondeterministic/LocalInequality.lean) gives an original argument averaging nested projections and proves the finite bound `m³ ≤ 2^(4n)`.
 
 <a id="kingston1988"></a>
 ## kingston1988
@@ -6755,7 +6763,7 @@ Cited by [SteinerTree/KMB.lean](../CslibFrontier/Algorithms/Lean/SteinerTree/KMB
 Peter Kairouz, Sewoong Oh and Pramod Viswanath.
 *The Composition Theorem for Differential Privacy*.
 IEEE Transactions on Information Theory 63(6), 4037–4049, 2017. https://doi.org/10.1109/TIT.2017.2685505 ; theorem numbering cited from arXiv:1311.0776v4, 2015.
-Theorem 3.4 (equation (7)) was checked against the arXiv v4 PDF on 2026-11-07; the journal metadata was checked against Crossref.
+Theorems 3.4–3.5 (equations (7)–(8), pp. 8–9) were checked against the arXiv v4 PDF (Theorem 3.4 on 2026-11-07; Theorem 3.5 on 2026-12-12); the journal metadata was checked against Crossref.
 
 <a id="kozachinskiy2017"></a>
 ## kozachinskiy2017
@@ -8099,6 +8107,15 @@ Andrej A. Muchnik.
 *Theoretical Computer Science* 271(1–2), 97–109, 2002 (bibliography key `Muchnik2002`). https://doi.org/10.1016/S0304-3975(01)00033-0 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [BipartiteMatcher.lean](../CslibFrontier/Computability/Kolmogorov/BipartiteMatcher.lean) and [CanonicalMatcher.lean](../CslibFrontier/Computability/Kolmogorov/CanonicalMatcher.lean) for conditional Kolmogorov compression via bipartite expanders and online matchers.
 
+<a id="mukhopadhyaysanyal2015"></a>
+## mukhopadhyaysanyal2015
+
+Sagnik Mukhopadhyay and Swagato Sanyal.
+"Towards Better Separation between Deterministic and Randomized Query Complexity."
+*35th IARCS Annual Conference on Foundation of Software Technology and Theoretical Computer Science (FSTTCS 2015)*, LIPIcs 45, 206–220, 2015 (bibliography key `MukhopadhyaySanyal2015`). https://doi.org/10.4230/LIPIcs.FSTTCS.2015.206 ; preprint arXiv:1506.06399.
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are attributed here.
+Cited in [ZeroErrorSeparation.lean](../CslibFrontier/Computability/QueryComplexity/ZeroErrorSeparation.lean) for the one-sided bounded-error `R₁ = Õ(√D)` and zero-error `R₀ = Õ(D^{3/4})` pointer-function separations refuting the Saks–Wigderson (1986) conjecture.
+
 <a id="mullersatterthwaite77"></a>
 ## mullersatterthwaite77
 
@@ -8924,7 +8941,9 @@ The interpolation is the low-degree extension of [LowDegreeExtension.lean](../Cs
 The tensor itself, its binary encoding and the rest of Theorem 11.2 are not formalized there.
 [BinomialProduct.lean](../CslibFrontier/Foundations/Data/Polynomial/CoeffList/BinomialProduct.lean) computes the truncated coefficient table for a product of differences of monomials.
 Its entries agree with the formal coefficients through the cutoff, and their absolute values are at most two to the number of factors.
-The packed-entry computation and its machine-time bound remain part of [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[The machine-time certificate](../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Polynomial/BinomialProduct.lean) proves multitape polynomial time for computing the whole table and extracting the coefficient at the requested degree.
+The degree and exponent pairs use unary encodings, and the coefficients use signed binary.
+Generating the factors from the witness data and computing the exterior sign remain part of [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Truncated multiplication of the packed-entry factors](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/packing.tex#L277-L281).
 [Packed binary witness](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/packing.tex#L100-L292).
 [SupplierSector.lean](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/SupplierSector.lean) constructs fixed-degree sectors from wedges on finitely many copies of each supplier space.
@@ -9812,8 +9831,8 @@ David Richardson, Mike Rosulek, and Jiayu Xu.
 "Fuzzy PSI via Oblivious Protocol Routing."
 *Cryptology ePrint Archive*, Paper 2024/1642, 2024 (bibliography key `RichardsonRosulekXu2024`). https://eprint.iacr.org/2024/1642.
 Sections 4.1 and 4.4 of ePrint 2024/1642 describe bucket hashing and garbled distance comparisons rather than defining this maximal dyadic cover, these routers, or ideal routing-hybrid PSI protocols verbatim.
-[ObliviousRoutingPSI/DyadicCover.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/DyadicCover.lean) provides a standalone canonical maximal dyadic interval decomposition (`DyadicBlock`, `dyadicCover`, `dyadicCover_partition`, `card_dyadicCover_le_log`) toward `#14000` (motivated by RRX24), bounding both candidate enumeration and output cardinality by `2 * (Nat.log 2 (hi - lo + 1) + 1)`.
-[ObliviousRoutingPSI/Router.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/Router.lean) builds the abstract key-masked `ObliviousRouter` / `NatInterval` / `prefixRouter` / `ballRouter` cover layer over `DyadicCover` (ideal routing-slot uniformity without interactive OPRF, OKVS, or OT).
+[Foundations/Combinatorics/DyadicCover.lean](../CslibFrontier/Foundations/Combinatorics/DyadicCover.lean) provides a standalone canonical maximal dyadic interval decomposition (`DyadicBlock`, `dyadicCover`, `dyadicCover_partition`, `card_dyadicCover_le_log`) shared by orthogonal dyadic box queries and `#14000` (motivated by RRX24), bounding both candidate enumeration and output cardinality by `2 * (Nat.log 2 (hi - lo + 1) + 1)`.
+[ObliviousRoutingPSI/Router.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/Router.lean) builds the abstract key-masked `ObliviousRouter` / `NatInterval` / `prefixRouter` / `ballRouter` cover layer over `Foundations/Combinatorics/DyadicCover.lean` (ideal routing-slot uniformity without interactive OPRF, OKVS, or OT).
 [ObliviousRoutingPSI.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI.lean) builds the original ideal routing-hybrid fuzzy PSI functionality step (`idealRoutedFuzzyPSI`, `idealRoutedFuzzyPSI_correct`, `idealRoutedFuzzyPSI_receiver_private`, `idealRoutedFuzzyPSI_sender_private_of_matchPattern`) over `ObliviousRouter`.
 
 <a id="robertsonseymour1986"></a>

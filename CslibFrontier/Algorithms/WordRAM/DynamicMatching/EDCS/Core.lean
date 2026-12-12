@@ -17,10 +17,6 @@ public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Init
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.HandlePool
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.UnlinkFree
 
--- Retained for downstream `import all` clients (`EDCS.Maintenance`) that rely on `WP.execWithin`
--- and `wram_exec` via `EDCS.Core`.
-import CslibFrontier.Computability.WordRAM.SymbolicExec -- shake: keep
-
 /-!
 # Core Specification and Word-RAM Layout for Dynamic EDCS Matching
 
@@ -64,9 +60,7 @@ modules `EDCS.Maintenance` and `EDCS`.
 
 This file re-exports the split `EDCS.Core.*` submodules via `public import` so downstream clients
 (`EDCS.Maintenance`, `EDCS`, and tests) keep a stable single import path while the underlying
-definitions and proofs compile in parallel across focused submodules. The private import of
-`CslibFrontier.Computability.WordRAM.SymbolicExec` is retained for existing `import all` clients
-(`EDCS.Maintenance`) that depend on `WP.execWithin` and `wram_exec` through `EDCS.Core`.
+definitions and proofs compile in parallel across focused submodules.
 
 ## References
 

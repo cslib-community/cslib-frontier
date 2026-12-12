@@ -17,6 +17,8 @@ including after the layers wrap. On five layers that same switch setting and its
 different colorings. On four layers the route still exists, and the wire collides with the
 starting layer. Width one on a single layer is the `(k, m) = (0, 0)` routing boundary.
 The gate-port client routes both inputs of each of two gates to the other gate's output ports.
+The circuit client distinguishes the two inputs of an ordered Boolean gate and rejects an
+assignment that flips its output.
 -/
 
 namespace CslibFrontierTests.PCPWrappedDeBruijnSwitchSchedule
@@ -188,5 +190,39 @@ private example :
       (wrappedDeBruijnGateOutputWord 1 (swap p), 9) := hroute p
   rw [hin, hend]
   exact Prod.ext (wrappedDeBruijnWordStep_gateOutputWord (swap p)) rfl
+
+/-- One gate computes `a && !b` from two free labels. For inputs `true, false`, the same
+instance admits the assignment with output `true` and rejects the assignment with output
+`false`. Reversing the input ports would reverse those outcomes. -/
+private example :
+    let good : (Fin 2 → ZMod 2) → Bool := fun w => decide (w = ![0, 0] ∨ w = ![1, 1])
+    let bad : (Fin 2 → ZMod 2) → Bool := fun w => decide (w = ![0, 0])
+    ∃ (wire : WrappedDeBruijnVertex 3 17 → Option (ZMod 2))
+      (gateAt : WrappedDeBruijnVertex 3 17 → Option (Bool → Bool → Bool)),
+      (∃ color, (∀ w, color (wrappedDeBruijnGateWord 2 w, 17) = good w) ∧
+        ∀ v, (wrappedDeBruijnWireGateInstance 3 17 wire gateAt).Valid color v) ∧
+      ¬ (∃ color, (∀ w, color (wrappedDeBruijnGateWord 2 w, 17) = bad w) ∧
+        ∀ v, (wrappedDeBruijnWireGateInstance 3 17 wire gateAt).Valid color v) := by
+  let gate : (Fin 2 → ZMod 2) → Option (Bool → Bool → Bool) := fun w =>
+    if w = ![1, 1] then some (fun a b => a && !b) else none
+  have hlabel (g : {g // (gate g).isSome}) : g.val = ![1, 1] := by
+    have h := g.property
+    by_contra hne
+    simp [gate, hne] at h
+  let supply : ({g // (gate g).isSome} × ZMod 2) ↪ ((Fin 2 → ZMod 2) × ZMod 2) :=
+    ⟨fun p => (![0, p.2], p.2), fun p q h =>
+      Prod.ext (Subtype.ext ((hlabel p.1).trans (hlabel q.1).symm))
+        (congrArg (fun z : (Fin 2 → ZMod 2) × ZMod 2 => z.2) h)⟩
+  obtain ⟨wire, gateAt, hcolor⟩ := exists_wrappedDeBruijnWireGateInstance_gatePorts gate supply
+  dsimp only
+  refine ⟨wire, gateAt, (hcolor _).mpr ?_, fun hbad => ?_⟩
+  · intro g f hf
+    have hg : g = ![1, 1] := hlabel ⟨g, by simp [hf]⟩
+    subst g
+    have he : (fun a b => a && !b) = f := by simpa [gate] using hf
+    subst f
+    rfl
+  · have h := (hcolor _).mp hbad (![1, 1] : Fin 2 → ZMod 2) (fun a b => a && !b) (by simp [gate])
+    exact (by decide : ¬ false = true) h
 
 end CslibFrontierTests.PCPWrappedDeBruijnSwitchSchedule
