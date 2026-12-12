@@ -35,7 +35,7 @@ retained, so this construction makes no claim of saving random bits.
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP
 
@@ -45,7 +45,7 @@ variable {α : Type*} [Fintype α] [DecidableEq α]
 
 /-- The five checks on a common coin space and six query positions. The coefficient table is an
 argument so that the same construction works with mathematical and executable constraints. -/
-def checks (coeff : ((Fin 2 × α) × (Fin 2 × α) ⊕ Fin 2) →
+@[expose] def checks (coeff : ((Fin 2 × α) × (Fin 2 × α) ⊕ Fin 2) →
     (Fin 2 × α) × (Fin 2 × α) → Bool) :
     Fin 5 → LocalTest (Pos α) (Rand α) (Fin 6) Bool :=
   ![(((blrTest _).map fun y ↦ .inr (.inl y)).padQueries (by decide)).comapRand
@@ -69,12 +69,13 @@ private theorem passes_iff_forall_checks (C : α → α → Prop) (π : Pos α �
 end HadamardTester
 
 open HadamardTester
+open scoped HadamardTester
 
 variable {α : Type*} [Fintype α] [DecidableEq α]
 
 /-- Select one of the five Hadamard checks uniformly. Shorter checks repeat queries to reach six
 positions; their acceptance predicates ignore the extra answers. -/
-noncomputable def selectedHadamardTester (C : α → α → Prop) :
+@[expose] noncomputable def selectedHadamardTester (C : α → α → Prop) :
     LocalTest (Pos α) (Fin 5 × Rand α) (Fin 6) Bool :=
   LocalTest.mix (checks (equationCoeff C))
 

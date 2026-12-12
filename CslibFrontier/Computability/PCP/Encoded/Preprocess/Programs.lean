@@ -35,7 +35,7 @@ lookup and every copied runtime graph are charged by the joint certificates.
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -44,7 +44,7 @@ open Turing.MultiTapeTM ConstraintGraph
 variable {C α D : Type}
 
 /-- Decode a numbered half-edge into its edge index and endpoint bit. -/
-def halfEdgeOfNumber (n : ℕ) : ℕ × Bool :=
+@[expose] def halfEdgeOfNumber (n : ℕ) : ℕ × Bool :=
   (n / 2, decide (n % 2 = 1))
 
 /-- Numbering retains both the edge identity and its endpoint. -/
@@ -70,7 +70,7 @@ theorem isPolyTime_halfEdgeOfNumber : ComputableInPolyTime halfEdgeOfNumber
   fun_prop
 
 /-- Rotate on one of the four kinds of preprocessed darts, retaining its return label. -/
-def preprocessRotation (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
+@[expose] def preprocessRotation (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (g : Graph C) : (ℕ × Bool) × PreprocessLabel D → (ℕ × Bool) × PreprocessLabel D
   | (halfEdge, .inl (.inl (.inl u))) => ((halfEdge.1, !halfEdge.2), .inl (.inl (.inl u)))
   | (halfEdge, .inl (.inl (.inr d))) =>
@@ -82,7 +82,7 @@ def preprocessRotation (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
   | (halfEdge, .inr u) => (halfEdge, .inr u)
 
 /-- Original edges retain their orientation, cloud edges check equality, and new edges accept. -/
-def preprocessRelation [DecidableEq α] (eval : C → α → α → Bool) (fallback : C)
+@[expose] def preprocessRelation [DecidableEq α] (eval : C → α → α → Bool) (fallback : C)
     (g : Graph C) : (ℕ × Bool) × PreprocessLabel D → α → α → Bool
   | (halfEdge, .inl (.inl (.inl _))), a, b =>
     let constraint := (g.edgeAt fallback halfEdge.1).constraint

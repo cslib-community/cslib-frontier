@@ -43,7 +43,7 @@ practical bounds.
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP
 
@@ -79,13 +79,13 @@ structure Realizes (T : AssignmentTester α I P R Q Γ) : Prop where
       (T.test (fun a b => constraint a b = true)).Accepts coins answers
 
 /-- Number a queried proof position using a supplied finite slot numbering. -/
-def composePosition (number : ComposeSlot I P R ≃ Fin width) (edge src dst : ℕ) :
+@[expose] def composePosition (number : ComposeSlot I P R ≃ Fin width) (edge src dst : ℕ) :
     (Fin 2 × I) ⊕ P → ℕ :=
   Sum.elim (fun p => (if p.1 = 0 then src else dst) * width + (number (.inl p.2)).val)
     fun p => edge * width + (number (.inr (.inl p))).val
 
 /-- Build the edge from one coin vertex to one of the queried proof positions. -/
-def composeEdge (number : ComposeSlot I P R ≃ Fin width) (edge : Edge (α → α → Bool))
+@[expose] def composeEdge (number : ComposeSlot I P R ≃ Fin width) (edge : Edge (α → α → Bool))
     (index : ℕ) (coins : R) (i : Q) : Edge ((α → α → Bool) × R × Q) :=
   ⟨index * width + (number (.inr (.inr coins))).val,
     composePosition number index edge.src edge.dst
@@ -93,14 +93,14 @@ def composeEdge (number : ComposeSlot I P R ≃ Fin width) (edge : Edge (α → 
     (edge.constraint, coins, i)⟩
 
 /-- Verify the claimed answers and their agreement with the queried proof symbol. -/
-def composeEval [BEq Γ] (descriptor : (α → α → Bool) × R × Q)
+@[expose] def composeEval [BEq Γ] (descriptor : (α → α → Bool) × R × Q)
     (a b : Γ × (Q → Γ)) : Bool :=
   let ⟨constraint, coins, query⟩ := descriptor
   impl.accepts constraint coins a.2 &&
     (a.2 query == b.1)
 
 /-- Enumerate all supplied random strings and queries for every original edge, in list order. -/
-def composeDarts (coins : List R) (queries : List Q)
+@[expose] def composeDarts (coins : List R) (queries : List Q)
     (g : Graph (α → α → Bool)) : List ((ℕ × R) × Q) :=
   ((List.range g.edges.length).product coins).product queries
 
@@ -112,7 +112,7 @@ abbrev dartCoins {E : Type} (p : (E × R) × Q) : R := p.1.2
 
 /-- Compose an encoded graph with a specified list of coins and queries.
 Full alphabet reduction requires each of those lists to enumerate its type exactly once. -/
-def compose (number : ComposeSlot I P R ≃ Fin width) (coins : List R)
+@[expose] def compose (number : ComposeSlot I P R ≃ Fin width) (coins : List R)
     (queries : List Q) (g : Graph (α → α → Bool)) :
     Graph ((α → α → Bool) × R × Q) :=
   ⟨(g.vertices + g.edges.length) * width,
@@ -195,7 +195,7 @@ theorem isPolyTime_compose [Fintype α] [Finite I] [Finite P] [Finite R] [Finite
   fun_prop
 
 /-- Return composition to the fixed Boolean-table descriptor type over its answer alphabet. -/
-def composeTabulated [BEq Γ] (number : ComposeSlot I P R ≃ Fin width) (coins : List R)
+@[expose] def composeTabulated [BEq Γ] (number : ComposeSlot I P R ≃ Fin width) (coins : List R)
     (queries : List Q) (g : Graph (α → α → Bool)) :
     Graph ((Γ × (Q → Γ)) → (Γ × (Q → Γ)) → Bool) :=
   (compose impl number coins queries g).mapConstraints (composeEval impl)
@@ -229,15 +229,31 @@ theorem vertices_compose (number : ComposeSlot I P R ≃ Fin width)
     (coins : List R) (queries : List Q) (g : Graph (α → α → Bool)) :
     (compose impl number coins queries g).vertices = (g.vertices + g.edges.length) * width := rfl
 
+/-- Tabulated composition preserves the edge count of `compose`. -/
+@[simp]
+theorem length_edges_composeTabulated [BEq Γ] (number : ComposeSlot I P R ≃ Fin width)
+    (coins : List R) (queries : List Q) (g : Graph (α → α → Bool)) :
+    (composeTabulated impl number coins queries g).edges.length =
+      g.edges.length * coins.length * queries.length := by
+  simp only [composeTabulated, length_edges_mapConstraints, length_edges_compose]
+
+/-- Tabulated composition preserves the declared vertex count of `compose`. -/
+@[simp]
+theorem vertices_composeTabulated [BEq Γ] (number : ComposeSlot I P R ≃ Fin width)
+    (coins : List R) (queries : List Q) (g : Graph (α → α → Bool)) :
+    (composeTabulated impl number coins queries g).vertices =
+      (g.vertices + g.edges.length) * width :=
+  rfl
+
 /-- Split a mathematical composed vertex into its owner index and local slot. -/
-def composeOwner {E : Type} (index : E → ℕ) :
+@[expose] def composeOwner {E : Type} (index : E → ℕ) :
     AssignmentTester.ComposePos ℕ E I P ⊕ E × R → ℕ × ComposeSlot I P R :=
   Sum.elim
     (Sum.elim (fun p => (p.1, .inl p.2)) (fun p => (index p.1, .inr (.inl p.2))))
     (fun p => (index p.1, .inr (.inr p.2)))
 
 /-- The same explicit numbering on all mathematical proof positions and coin vertices. -/
-def composeVertex {E : Type} (number : ComposeSlot I P R ≃ Fin width) (index : E → ℕ)
+@[expose] def composeVertex {E : Type} (number : ComposeSlot I P R ≃ Fin width) (index : E → ℕ)
     (vertex : AssignmentTester.ComposePos ℕ E I P ⊕ E × R) : ℕ :=
   (composeOwner index vertex).1 * width + (number (composeOwner index vertex).2).val
 
@@ -292,13 +308,20 @@ theorem wellFormed_compose (number : ComposeSlot I P R ≃ Fin width)
   have hi : index < g.vertices + g.edges.length := hlt.trans_le (Nat.le_add_left ..)
   refine ⟨hnumber hi _, ?_⟩
   change composePosition number index _ _ _ < _
-  rw [show g.edgeAt (fun _ _ => false) index = g.edges[index] from List.getD_eq_getElem _ _ hlt]
+  rw [edgeAt_eq_getElem (fun _ _ => false) g index hlt]
   rcases impl.query (g.edges[index]).constraint ω i with ⟨b, r⟩ | q
   · dsimp only [composePosition, Sum.elim_inl]
     split_ifs
     · exact hnumber (he.1.trans_le (Nat.le_add_right ..)) _
     · exact hnumber (he.2.trans_le (Nat.le_add_right ..)) _
   · exact hnumber hi _
+
+/-- Tabulated composition preserves endpoint bounds. -/
+theorem wellFormed_composeTabulated [BEq Γ] (number : ComposeSlot I P R ≃ Fin width)
+    (coins : List R) (queries : List Q) {g : Graph (α → α → Bool)}
+    (hg : g.WellFormed) : (composeTabulated impl number coins queries g).WellFormed :=
+  (wellFormed_mapConstraints_iff _ _).mpr
+    (impl.wellFormed_compose number coins queries hg)
 
 /-- Listing each coin and query once lists each composed dart once. -/
 theorem nodup_composeDarts (coins : List R) (queries : List Q)
@@ -309,6 +332,7 @@ theorem nodup_composeDarts (coins : List R) (queries : List Q)
 open Classical in
 /-- Composition retains the ordered edge, coin and query occurrences, even when stored
 edge values coincide. -/
+@[expose]
 noncomputable def composeEnumeration (number : ComposeSlot I P R ≃ Fin width)
     (coins : List R) (queries : List Q) (g : Graph (α → α → Bool))
     (hcoins : coins.Nodup) (hqueries : queries.Nodup)
@@ -413,6 +437,21 @@ theorem satisfiable_composeTabulated_iff (hreal : impl.Realizes T)
   let := Fintype.ofFinite Q
   rw [composeTabulated, satisfiable_mapConstraints_iff]
   exact satisfiable_compose_iff impl hreal hcomplete hsound hδ number coins queries g
+    hcoins hqueries hmemCoins hmemQueries
+
+/-- Tabulated executable composition retains the mathematical tester's quantitative gap bound. -/
+theorem le_unsatVal_composeTabulated (hreal : impl.Realizes T)
+    [Fintype R] [Fintype Q] [Nonempty R] [Nonempty Q]
+    [Nonempty Γ] [BEq Γ] [LawfulBEq Γ]
+    {decode : (I → Γ) → α} {δ : ℝ} (hsound : T.Sound decode δ) (hδ : 0 < δ)
+    (number : ComposeSlot I P R ≃ Fin width)
+    (coins : List R) (queries : List Q) (g : Graph (α → α → Bool))
+    (hcoins : coins.Nodup) (hqueries : queries.Nodup)
+    (hmemCoins : ∀ ω, ω ∈ coins) (hmemQueries : ∀ i, i ∈ queries) :
+    (g.toGraph id).unsatVal / (Fintype.card Q / δ) ≤
+      ((composeTabulated impl number coins queries g).toGraph id).unsatVal := by
+  rw [composeTabulated, unsatVal_mapConstraints]
+  exact le_unsatVal_compose impl hreal hsound hδ number coins queries g
     hcoins hqueries hmemCoins hmemQueries
 
 end Implementation

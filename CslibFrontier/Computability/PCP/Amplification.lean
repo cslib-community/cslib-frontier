@@ -75,7 +75,7 @@ asymptotic: despite the smaller answer alphabet, the size factors are triply exp
 * [I. Dinur, *The PCP theorem by gap amplification*, ECCC TR05-046, revision 1][Dinur2005]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP
 
@@ -100,23 +100,11 @@ one. -/
 abbrev AmplifyEdge (E α : Type*) (T q : ℕ) : Type _ :=
   Amplification.Edge (Fin 120) E α T q
 
-/- The instances on the vertices and edges of the round are assembled once for any alphabet, so
-that those of the round over a concrete alphabet stay below the size limit of instance
-synthesis. -/
-
-instance {E α : Type*} [Fintype E] [Fintype α] [DecidableEq α] {T q : ℕ} :
-    Fintype (AmplifyVertex E α T q) :=
-  inferInstanceAs (Fintype (_ ⊕ _))
-
-instance {E α : Type*} [Fintype E] [Fintype α] [DecidableEq α] {T q : ℕ} :
-    Fintype (AmplifyEdge E α T q) :=
-  inferInstanceAs (Fintype (_ × _))
-
 /-! ### Preprocessing with the non-explicit family of expanders -/
 
 section Preprocess
 
-variable {V E α : Type*} [Fintype E] [DecidableEq V]
+variable {V E α : Type*} [Fintype E]
   (G : ConstraintGraph V E α)
 
 /-- **The preprocessed constraint graph is an expander**: with the non-explicit family
@@ -140,13 +128,13 @@ end Preprocess
 
 section Round
 
-variable {V E α : Type*} [Fintype E] [DecidableEq V] (G : ConstraintGraph V E α)
+variable {V E α : Type*} [Fintype E] (G : ConstraintGraph V E α)
 
 /-- **The amplification round** [Dinur, Theorem 4.1][Dinur2005]: preprocessing with the
 non-explicit family of expanders `RotationMap.expanderFamily`, then powering along killed walks
 truncated at `T` steps and killed at rate `q`, then composition back to the alphabet
 `SelectedAlphabet`. -/
-noncomputable def amplify (T q : ℕ) [NeZero q] [Fintype α] [DecidableEq α] :
+@[expose] noncomputable def amplify (T q : ℕ) [NeZero q] [Fintype α] [DecidableEq α] :
     ConstraintGraph (AmplifyVertex E α T q) (AmplifyEdge E α T q) SelectedAlphabet :=
   G.amplifyWith (.ofFamily G expanderFamily) T q
 
@@ -187,13 +175,13 @@ def amplifyAlphabetCard (K T : ℕ) : ℕ :=
 alphabet of size `K`, walks of length `T`, and killing rate `q`. With powered alphabet size `k`,
 this is `2 ^ (k + 1) + 2 (2 ^ (2 k) + 2 ^ (4 k ^ 2) + 5 * 2 ^ (20 k ^ 2 + 15 k + 3)) (242 q) ^ T`.
 -/
-def amplifyVertexFactor (K T q : ℕ) : ℕ :=
+@[expose] def amplifyVertexFactor (K T q : ℕ) : ℕ :=
   Amplification.vertexFactor 120 K T q
 
 /-- The number `60 · 2 ^ (20 k ^ 2 + 15 k + 3) (242 q) ^ T` of edges of an amplification round per
 edge of the original graph, where `k` is the size of the alphabet of the powered graph: an alphabet
 of size `K`, walks of length `T`, killing rate `q`. -/
-def amplifyEdgeFactor (K T q : ℕ) : ℕ :=
+@[expose] def amplifyEdgeFactor (K T q : ℕ) : ℕ :=
   Amplification.edgeFactor 120 K T q
 
 variable {E α : Type*} [Fintype E] [Fintype α] (T q : ℕ)
@@ -236,14 +224,14 @@ open ConstraintGraph
 
 /-- The killing rate `q = 2 ^ 94 + 1` gives enough gain for the chosen spectral bound and
 selected composition loss. It is irreducible to avoid evaluating the resulting finite types. -/
-@[no_expose, irreducible] def killRate : ℕ := 2 ^ 94 + 1
+@[irreducible] def killRate : ℕ := 2 ^ 94 + 1
 
 theorem killRate_def : killRate = 2 ^ 94 + 1 := by rw [killRate]
 
 /-- The length `T = 2 ^ 103 = 4 |Σ₀| (q - 1)` at which the walks of Dinur's round are
 truncated. It is irreducible, and its body is not exposed to other modules: the sizes of Dinur's
 round are triply exponential in `T`, and nothing should ever try to evaluate them. -/
-@[no_expose, irreducible] def walkLength : ℕ := 2 ^ 103
+@[irreducible] def walkLength : ℕ := 2 ^ 103
 
 theorem walkLength_def : walkLength = 2 ^ 103 := by rw [walkLength]
 
@@ -265,8 +253,12 @@ theorem walkLength_eq : walkLength = 4 * Fintype.card SelectedAlphabet * (killRa
   norm_num
 
 /-- The threshold `γ = 2 ^ (-61)` up to which Dinur's round doubles the value. -/
-noncomputable def gap : ℝ :=
+@[expose] noncomputable def gap : ℝ :=
   1 / 2 ^ 61
+
+/-- Unfolding equation for `Dinur.gap`. -/
+theorem gap_def : gap = 1 / 2 ^ 61 :=
+  rfl
 
 /-- The threshold is positive. -/
 theorem gap_pos : 0 < gap := by norm_num [gap]
@@ -274,7 +266,7 @@ theorem gap_pos : 0 < gap := by norm_num [gap]
 /-- The threshold is at most one. -/
 theorem gap_le_one : gap ≤ 1 := by norm_num [gap]
 
-variable {V E : Type*} [Fintype E] [DecidableEq V] (G : ConstraintGraph V E SelectedAlphabet)
+variable {V E : Type*} [Fintype E] (G : ConstraintGraph V E SelectedAlphabet)
 
 /-- **Dinur's round preserves satisfiability.** -/
 theorem satisfiable_amplify_iff :
@@ -291,11 +283,11 @@ theorem min_le_unsatVal_amplify :
   norm_num [Amplification.gain, Amplification.retention, gap]
 
 /-- The number of vertices of Dinur's round per edge of the original graph. -/
-def vertexFactor : ℕ :=
+@[expose] def vertexFactor : ℕ :=
   amplifyVertexFactor 128 walkLength killRate
 
 /-- The number of edges of Dinur's round per edge of the original graph. -/
-def edgeFactor : ℕ :=
+@[expose] def edgeFactor : ℕ :=
   amplifyEdgeFactor 128 walkLength killRate
 
 /-- **The size of Dinur's round**: every edge of the original graph gives `vertexFactor`

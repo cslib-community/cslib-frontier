@@ -37,7 +37,7 @@ binary-proof verifier, which additionally encodes labels and repeats its test.
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP
 
@@ -51,7 +51,7 @@ namespace HadamardTester
 variable {α : Type*} [Fintype α] [DecidableEq α]
 
 /-- Use the same label encoding and honest auxiliary tables, selecting just one check. -/
-noncomputable def selectedAssignmentTester :
+@[expose] noncomputable def selectedAssignmentTester :
     AssignmentTester α (α → Bool) (LinPos α ⊕ QuadPos α) (Fin 5 × Rand α) (Fin 6) Bool where
   test := selectedHadamardTester
   encode := BitString.longCode
@@ -78,11 +78,12 @@ end HadamardTester
 namespace ConstraintGraph
 
 open HadamardTester
+open scoped HadamardTester ConstraintGraph
 
 variable {V E α : Type*} [Fintype α] [DecidableEq α] (G : ConstraintGraph V E α)
 
 /-- Compose with one randomly selected Hadamard check per local test. -/
-noncomputable def composeSelected :
+@[expose] noncomputable def composeSelected :
     ConstraintGraph (ComposePos V E α ⊕ E × (Fin 5 × Rand α))
       ((E × (Fin 5 × Rand α)) × Fin 6) SelectedAlphabet :=
   selectedAssignmentTester.compose G

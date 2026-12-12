@@ -34,7 +34,7 @@ empty. These are elementary constructions on the existing local-test model.
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.LocalTest
 
@@ -45,7 +45,7 @@ variable {P R Q Γ : Type*} (T : LocalTest P R Q Γ)
 
 /-- Run `k` independent copies of `T` and accept exactly when every copy accepts. Uniform
 sampling on `Fin k → R` supplies independent uniform strings to the trials. -/
-def repeatAll (k : ℕ) : LocalTest P (Fin k → R) (Fin k × Q) Γ where
+@[expose] def repeatAll (k : ℕ) : LocalTest P (Fin k → R) (Fin k × Q) Γ where
   query r iq := T.query (r iq.1) iq.2
   Accepts r a := ∀ i, T.Accepts (r i) fun q => a (i, q)
 

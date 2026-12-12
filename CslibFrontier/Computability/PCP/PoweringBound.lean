@@ -81,7 +81,7 @@ graph, that is over uniformly random starts, labels and kill signals.
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
@@ -205,28 +205,23 @@ private theorem hit_iff_splitHit (A : V → WalkLabels D T → α) (σ : V → �
   rw [SplitHit, e₂, e₃, e₄, e₁, walkDart_fst, ← R.truthful_take T σ p.1 (hi.le.trans hℓ.le)]
   exact ⟨fun ⟨_, h⟩ ↦ h, fun h ↦ ⟨hi, h⟩⟩
 
-open Classical in
-/-- **The crossing count** [Dinur, Section 5.1][Dinur2005]: a uniformly random killed walk is
-killed at its step `ℓ < T` and hit at its step `i < ℓ` with probability `(1 - 1 / q) ^ ℓ / q` times
-the average over the darts `d` violated by `σ` of the product of the proportion of the walks of
-length `i` from the start of `d` and the proportion of the walks of length `ℓ - (i + 1)` from the
-end of `d` whose far ends report `σ` truthfully. Split at step `i`, the killed walk crosses a
-uniformly random dart, and its pieces before and after are independent uniformly random walks. -/
-theorem expect_killTime_eq_and_hit [Fintype V] [Fintype D] [Nonempty D]
-    (A : V → WalkLabels D T → α) (σ : V → α) {ℓ i : ℕ} (hℓ : ℓ < T) (hi : i < ℓ) :
+theorem expect_killTime_eq_and_hit [Fintype V] [DecidableEq V] [Fintype D] [DecidableEq D]
+    [Nonempty D] (A : V → WalkLabels D T → α) (σ : V → α) {ℓ i : ℕ} (hℓ : ℓ < T) (hi : i < ℓ)
+    [∀ p, Decidable (R.Hit T q A σ p i)] :
     𝔼 p : KilledDart V D T q,
         (if killTime p.signals = ℓ ∧ R.Hit T q A σ p i then 1 else 0 : ℝ) =
       (1 - (q : ℝ)⁻¹) ^ ℓ / q * 𝔼 d : V × D,
         (if d ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0) * R.truthProb T A σ d.1 i *
           R.truthProb T A σ (R.graph.rot d).1 (ℓ - (i + 1)) := by
+  classical
   have hiT : i ≤ T := hi.le.trans hℓ.le
   have hjT : ℓ - (i + 1) ≤ T := (Nat.sub_le _ _).trans hℓ.le
   -- the right-hand side, as an average over the walks of length `ℓ` split at step `i`
   have hrhs : 𝔼 d : V × D, (if d ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0) *
         R.truthProb T A σ d.1 i * R.truthProb T A σ (R.graph.rot d).1 (ℓ - (i + 1)) =
       𝔼 w : V × (Fin ℓ → D),
-        if R.SplitHit T A σ hiT hjT (R.graph.splitWalk ⟨i, hi⟩ w) then 1 else 0 := by
-    rw [R.graph.expect_splitWalk ⟨i, hi⟩ fun y ↦ if R.SplitHit T A σ hiT hjT y then 1 else 0]
+        if R.SplitHit T A σ hiT hjT (R.graph.splitWalk ⟨i, hi⟩ w) then (1 : ℝ) else 0 := by
+    rw [R.graph.expect_splitWalk ⟨i, hi⟩ fun y ↦ if R.SplitHit T A σ hiT hjT y then (1 : ℝ) else 0]
     refine expect_congr rfl fun d _ ↦ ?_
     have h (r : Fin i → D) (s : Fin (ℓ - (i + 1)) → D) :
         (if R.SplitHit T A σ hiT hjT (d, r, s) then 1 else 0 : ℝ) =
@@ -388,16 +383,17 @@ private theorem numHits_sq_le_add_sum (A : V → WalkLabels D T → α) (σ : V 
     _ = h i + ∑ j, if i = j then 0 else c i * c j := by
         rw [sum_add_distrib, Fintype.sum_ite_eq]
 
-open Classical in
 /-- Two darts of a uniformly random walk at steps `i < j` are both violated by `σ` with probability
 at most `ε ^ 2 + λ ^ (j - (i + 1)) ε`, where `ε` is the proportion of violated darts and `λ` the
 spectral expansion: up to that error, the two darts are independent. -/
-theorem expect_mem_unsatEdges_mul_le (σ : V → α) {i j : Fin T} (hij : i < j) :
+theorem expect_mem_unsatEdges_mul_le [DecidableEq V] [DecidableEq D] (σ : V → α)
+    {i j : Fin T} (hij : i < j) :
     𝔼 w : V × (Fin T → D),
         (if R.graph.walkDart w i ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0 : ℝ) *
           (if R.graph.walkDart w j ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0) ≤
       R.toConstraintGraph.unsatFrac σ ^ 2 +
         R.graph.spectralExpansion ^ (j - (i + 1) : ℕ) * R.toConstraintGraph.unsatFrac σ := by
+  classical
   set b : V × D → ℝ := fun d ↦ if d ∈ R.toConstraintGraph.unsatEdges σ then 1 else 0
   change 𝔼 w : V × (Fin T → D), b (R.graph.walkDart w i) * b (R.graph.walkDart w j) ≤ _
   have h := R.graph.abs_expect_walkDart_mul_walkDart_sub_le hij b
@@ -585,11 +581,7 @@ theorem le_unsatVal_power_of_le (H : ℕ) (hH : 2 * H + 1 < T)
   have hBB : 2 * (T : ℝ) / (1 - R.graph.spectralExpansion) ≤ 2 * T / (1 - μ) := by gcongr
   rcases isEmpty_or_nonempty D with hD | hD
   · -- without labels, `R` has no darts and its value is zero
-    have h₀ : R.toConstraintGraph.unsatVal = 0 := by
-      refine le_antisymm ?_ R.toConstraintGraph.unsatVal_nonneg
-      refine (R.toConstraintGraph.unsatVal_le fun _ ↦ Classical.arbitrary α).trans_eq ?_
-      simp [ConstraintGraph.unsatFrac]
-    rw [h₀, min_eq_left (by positivity), mul_zero]
+    rw [R.toConstraintGraph.unsatVal_of_isEmpty, min_eq_left (by positivity), mul_zero]
     exact (R.power T q).toConstraintGraph.unsatVal_nonneg
   refine ((R.power T q).toConstraintGraph.le_unsatVal_iff).2 fun A ↦ ?_
   exact (mul_min_le_div hc₀ hB hBB R.toConstraintGraph.unsatVal_nonneg

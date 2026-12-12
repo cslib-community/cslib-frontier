@@ -34,7 +34,7 @@ The alphabets and enumerations are fixed; polynomial time is uniform in the inpu
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.AssignmentTester.Implementation
 
@@ -44,7 +44,7 @@ variable {α I P R Q Γ : Type} [FinEnum I] [FinEnum P] [FinEnum R]
   [FinEnum Q] [BEq Γ] (impl : Implementation α I P R Q Γ)
 
 /-- Apply every coin and query, then tabulate the output constraints over the answer alphabet. -/
-def composeEnumerated (g : Graph (α → α → Bool)) :
+@[expose] def composeEnumerated (g : Graph (α → α → Bool)) :
     Graph ((Γ × (Q → Γ)) → (Γ × (Q → Γ)) → Bool) :=
   impl.composeTabulated FinEnum.equiv (FinEnum.toList R) (FinEnum.toList Q) g
 
@@ -70,25 +70,23 @@ theorem isPolyTime_composeEnumerated [Finite α] [Fintype Γ]
 theorem vertices_composeEnumerated (g : Graph (α → α → Bool)) :
     (impl.composeEnumerated g).vertices =
       (g.vertices + g.edges.length) * Fintype.card (ComposeSlot I P R) := by
-  simp only [composeEnumerated, composeTabulated, vertices_mapConstraints, vertices_compose,
-    FinEnum.card_eq_fintypeCard]
+  simp only [composeEnumerated, vertices_composeTabulated, FinEnum.card_eq_fintypeCard]
 
 /-- Every old edge occurrence contributes one edge per coin and query pair. -/
 @[simp]
 theorem length_edges_composeEnumerated (g : Graph (α → α → Bool)) :
     (impl.composeEnumerated g).edges.length =
       g.edges.length * Fintype.card R * Fintype.card Q := by
-  simp only [composeEnumerated, composeTabulated, length_edges_mapConstraints, length_edges_compose,
+  simp only [composeEnumerated, length_edges_composeTabulated,
     FinEnum.toList, List.length_map, List.length_finRange, FinEnum.card_eq_fintypeCard]
 
 /-- Complete enumeration preserves endpoint bounds. -/
 theorem wellFormed_composeEnumerated {g : Graph (α → α → Bool)} (hg : g.WellFormed) :
     (impl.composeEnumerated g).WellFormed :=
-  (wellFormed_mapConstraints_iff _ _).mpr
-    (impl.wellFormed_compose FinEnum.equiv (FinEnum.toList R) (FinEnum.toList Q) hg)
+  impl.wellFormed_composeTabulated FinEnum.equiv (FinEnum.toList R) (FinEnum.toList Q) hg
 
 variable {T : AssignmentTester α I P R Q Γ} (hreal : impl.Realizes T)
-  [Fintype R] [Fintype Q] [LawfulBEq Γ] [Nonempty R] [Nonempty Γ]
+  [LawfulBEq Γ] [Nonempty R] [Nonempty Γ]
 
 include hreal
 
@@ -99,7 +97,6 @@ theorem unsatVal_composeEnumerated_eq (g : Graph (α → α → Bool)) :
     FinEnum.equiv (FinEnum.toList R) (FinEnum.toList Q) g
     FinEnum.nodup_toList FinEnum.nodup_toList FinEnum.mem_toList FinEnum.mem_toList
 
-omit [Fintype Q] in
 /-- Completeness and positive decoder soundness transfer satisfiability through the compiler. -/
 theorem satisfiable_composeEnumerated_iff [Nonempty Q]
     (hcomplete : T.IsComplete) {decode : (I → Γ) → α} {δ : ℝ}

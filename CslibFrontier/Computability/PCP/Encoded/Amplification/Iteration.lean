@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Encoded.Amplification
-public import CslibFrontier.Computability.PCP.Encoded.Iteration
+import CslibFrontier.Computability.PCP.Encoded.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
@@ -47,7 +47,7 @@ enumerates its finite parameters completely, so the rounds need no completeness 
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -63,10 +63,17 @@ variable {D : Type} [FinEnum D]
 /-- Iterate the same normalized round over its fixed answer alphabet. Irreducibility keeps
 failed certificate search from unfolding the complete loop; clients use its resource and semantic
 contracts, or unfold the definition explicitly when reasoning about the program. -/
-@[irreducible]
+@[expose, irreducible]
 def amplifyIter (fallback : Constraint) (rotate : ℕ × (ℕ × D) → ℕ × D) (T q : ℕ) [NeZero q]
     (k : ℕ) : Graph Constraint → Graph Constraint :=
   (amplify id fallback rotate T q)^[k]
+
+/-- Unfolding equation for `amplifyIter` as an `n`-fold iterate of `amplify`. -/
+theorem amplifyIter_eq (fallback : Constraint) (rotate : ℕ × (ℕ × D) → ℕ × D) (T q : ℕ)
+    [NeZero q] (k : ℕ) (g : Graph Constraint) :
+    amplifyIter fallback rotate T q k g = (amplify id fallback rotate T q)^[k] g := by
+  unfold amplifyIter
+  rfl
 
 /-- Each round multiplies the number of edges by the same factor, including for empty graphs. -/
 theorem length_edges_amplifyIter (fallback : Constraint)
@@ -78,6 +85,20 @@ theorem length_edges_amplifyIter (fallback : Constraint)
   | zero => simp
   | succ k ih =>
     simp only [Function.iterate_succ_apply', length_edges_amplify, ih, pow_succ', Nat.mul_assoc]
+
+/-- Endpoint bounds are preserved across any number of iterated amplification rounds. -/
+theorem wellFormed_amplifyIter (fallback : Constraint)
+    (family : (n : ℕ) → RotationMap (Fin n) D) (rotate : ℕ × (ℕ × D) → ℕ × D)
+    (hrotate : ∀ n (v : Fin n) d, rotate (n, v.val, d) =
+      (((family n).rot (v, d)).1.val, ((family n).rot (v, d)).2))
+    (T q : ℕ) [NeZero q] {k : ℕ} {g : Graph Constraint} (hg : g.WellFormed) :
+    (amplifyIter fallback rotate T q k g).WellFormed := by
+  unfold amplifyIter
+  induction k with
+  | zero => exact hg
+  | succ k _ =>
+    rw [Function.iterate_succ_apply']
+    exact wellFormed_amplify _ id fallback family rotate hrotate T q
 
 /-- A polynomial-time schedule of at most `⌈log₂ |E|⌉` normalized rounds has polynomial cost
 in the original input encoding. Well-formed endpoints and the full table bound supply the

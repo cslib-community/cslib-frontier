@@ -65,7 +65,7 @@ to have at most three literals.
 * [I. Dinur, *The PCP theorem by gap amplification*, ECCC TR05-046, revision 1][Dinur2005]
 -/
 
-@[expose] public section
+public section
 
 open Finset
 
@@ -79,7 +79,7 @@ variable {V : Type*}
 
 /-- The values `a q` of the variables at the first three positions `q` of the clause `κ` satisfy
 `κ`: some position `q` of `κ` holds a literal `(x, b)` with `a q = b`. -/
-def ClauseHolds (κ : Clause V) (a : Fin 3 → Bool) : Prop :=
+@[expose] def ClauseHolds (κ : Clause V) (a : Fin 3 → Bool) : Prop :=
   ∃ q : Fin 3, ∃ l, κ[q.val]? = some l ∧ a q = l.2
 
 /-- The **constraint graph of a formula** `φ` [Arora and Barak, Chapter 22][AroraBarak09], over the
@@ -88,7 +88,7 @@ edge `(j, q)` goes from clause `j` to the variable of the literal at position `q
 or back to clause `j` when there is no such literal. Its constraint asks that the label of clause
 `j`, read as the values of the variables at its first three positions, satisfy it, and that its
 bit `q` agree with the first bit of the label of the variable. -/
-def ofCNF (φ : CNF V) :
+@[expose] def ofCNF (φ : CNF V) :
     ConstraintGraph (V ⊕ Fin φ.length) (Fin φ.length × Fin 3) (Fin 3 → Bool) where
   src e := .inr e.1
   dst e := φ[e.1][e.2.val]?.elim (.inr e.1) fun l ↦ .inl l.1
@@ -98,7 +98,7 @@ variable (φ : CNF V)
 
 /-- The labelling of the vertices of `ofCNF φ` by an assignment `τ` of the variables: a variable
 is labelled by its value, a clause by the values of the variables at its first three positions. -/
-def cnfLabelling (τ : V → Bool) : V ⊕ Fin φ.length → Fin 3 → Bool
+@[expose] def cnfLabelling (τ : V → Bool) : V ⊕ Fin φ.length → Fin 3 → Bool
   | .inl x => fun _ ↦ τ x
   | .inr j => fun q ↦ φ[j][q.val]?.elim false fun l ↦ τ l.1
 

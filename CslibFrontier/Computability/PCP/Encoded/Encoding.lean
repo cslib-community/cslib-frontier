@@ -30,7 +30,7 @@ combines with the same spelling.
 * `Cslib.PCP.Encoded.encTableCoinsQuery`: a constraint table with a coin string and a query index.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded
 

@@ -7,7 +7,7 @@ Authors: Bolton Bailey, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.Encoded.AssignmentTester
+public import CslibFrontier.Computability.PCP.AssignmentTester
 public import Mathlib.Data.FinEnum
 
 /-!
@@ -25,7 +25,7 @@ enumerations keeps instance synthesis within its ordinary limits.
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.HadamardTester
 
@@ -35,7 +35,7 @@ local instance instFinEnumBool : FinEnum Bool :=
 
 /-- Constructively enumerate the tester's coins. Batching the repeated factors keeps the nested
 product within instance-synthesis limits. -/
-@[instance_reducible]
+@[expose, instance_reducible]
 def Rand.finEnum (α : Type) [FinEnum α] : FinEnum (Rand α) :=
   let linear : FinEnum (LinPos α) := inferInstance
   let quadratic : FinEnum (QuadPos α) := inferInstance

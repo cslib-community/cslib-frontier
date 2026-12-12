@@ -68,7 +68,7 @@ only on `|α|` (`ConstraintGraph.card_edges_compose`).
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 open Finset
 open scoped BigOperators
@@ -83,7 +83,7 @@ variable {α : Type*} [Fintype α] [DecidableEq α]
 
 /-- The Hadamard tester as data for binary-constraint composition. Its distance-soundness theorem
 remains separate; composition needs only rejection on a violated decoded constraint. -/
-noncomputable def assignmentTester :
+@[expose] noncomputable def assignmentTester :
     AssignmentTester α (α → Bool) (LinPos α ⊕ QuadPos α) (Rand α) Query Bool where
   test := hadamardTester
   encode := longCode
@@ -106,7 +106,8 @@ abbrev ComposePos (V E α : Type*) : Type _ :=
   AssignmentTester.ComposePos V E (α → Bool) (HadamardTester.LinPos α ⊕ HadamardTester.QuadPos α)
 
 /-- The positions of a composed proof are finitely many. -/
-instance [Fintype V] [Fintype E] [Fintype α] [DecidableEq α] : Fintype (ComposePos V E α) :=
+scoped instance instFintypeComposePos [Fintype V] [Fintype E] [Fintype α] [DecidableEq α] :
+    Fintype (ComposePos V E α) :=
   inferInstanceAs (Fintype (_ ⊕ _))
 
 /-! ### Decoding the long code -/
@@ -118,13 +119,13 @@ variable [Fintype α] [DecidableEq α] [Nonempty α]
 open Classical in
 /-- The label decoded from a table `T`: the label whose long code is within relative distance `1/4`
 of `T`, if there is one (it is then unique, `decodeLabel_eq`), and an arbitrary label otherwise. -/
-noncomputable def decodeLabel (T : (α → Bool) → Bool) : α :=
+@[expose] noncomputable def decodeLabel (T : (α → Bool) → Bool) : α :=
   if h : ∃ a : α, (hammingDist T (longCode a) : ℝ) / 2 ^ Fintype.card α < 1 / 4
   then h.choose else Classical.arbitrary α
 
 /-- **Unique decoding**: a table within relative distance `1/4` of the long code of a label decodes
 to that label. -/
-private theorem decodeLabel_eq {T : (α → Bool) → Bool} {a : α}
+theorem decodeLabel_eq {T : (α → Bool) → Bool} {a : α}
     (h : (hammingDist T (longCode a) : ℝ) / 2 ^ Fintype.card α < 1 / 4) :
     decodeLabel T = a := by
   have hex : ∃ a : α, (hammingDist T (longCode a) : ℝ) / 2 ^ Fintype.card α < 1 / 4 := ⟨a, h⟩
@@ -156,6 +157,8 @@ end HadamardTester
 
 namespace ConstraintGraph
 
+open scoped HadamardTester ConstraintGraph
+
 variable {V E α : Type*} (G : ConstraintGraph V E α)
 
 /-! ### The composed constraint graph -/
@@ -164,19 +167,19 @@ variable [Fintype α] [DecidableEq α]
 
 /-- Where the tester of the edge `e` reads in a composed proof: the table of its end `b` is the
 table of the vertex `G.ends e b`, and its linear and quadratic tables are those of `e`. -/
-def testerPos (e : E) : Pos α → ComposePos V E α :=
+@[expose] def testerPos (e : E) : Pos α → ComposePos V E α :=
   AssignmentTester.testerPos G e
 
 /-- The **composed test** [Dinur, Section 3.3][Dinur2005]: on a uniformly random edge `e`, run the
 Hadamard assignment tester of the constraint of `e` on the tables of the ends of `e` and the tables
 of its tester. -/
-noncomputable def composeTest : LocalTest (ComposePos V E α) (E × Rand α) Query Bool :=
+@[expose] noncomputable def composeTest : LocalTest (ComposePos V E α) (E × Rand α) Query Bool :=
   LocalTest.mix fun e ↦ (hadamardTester (G.rel e)).map (G.testerPos e)
 
 /-- The **composed constraint graph** [Dinur, Section 3.3][Dinur2005]: the constraint graph of the
 composed test, over the alphabet `Bool × (HadamardTester.Query → Bool)`, which does not depend on
 `α`. -/
-noncomputable def compose :
+@[expose] noncomputable def compose :
     ConstraintGraph (ComposePos V E α ⊕ E × Rand α) ((E × Rand α) × Query)
       (Bool × (Query → Bool)) :=
   G.composeTest.toConstraintGraph
@@ -186,7 +189,7 @@ noncomputable def compose :
 /-- The **honest composed proof** of a labelling `σ` of `G`: the long code of the label of every
 vertex as its table, and the honest proof of the labels of its ends as the tables of the tester of
 every edge. -/
-noncomputable def composeProof (σ : V → α) : ComposePos V E α → Bool :=
+@[expose] noncomputable def composeProof (σ : V → α) : ComposePos V E α → Bool :=
   assignmentTester.composeProof G σ
 
 /-- The tester of the edge `e` reads in the honest composed proof the honest proof of the labels of
@@ -224,7 +227,7 @@ variable [Nonempty α]
 
 /-- The labelling of `G` decoded from a composed proof `π`: every vertex gets the label decoded from
 its table. -/
-noncomputable def decodeLabelling (π : ComposePos V E α → Bool) (v : V) : α :=
+@[expose] noncomputable def decodeLabelling (π : ComposePos V E α → Bool) (v : V) : α :=
   AssignmentTester.decodeLabelling decodeLabel π v
 
 /-- **A violated edge makes its tester reject**: if the labelling decoded from a composed proof `π`

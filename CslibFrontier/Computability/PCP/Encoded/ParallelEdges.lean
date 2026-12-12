@@ -44,7 +44,7 @@ parallel repetition theorem is transferred to Label Cover in
   edge occurrence is determined by its endpoints.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -52,20 +52,20 @@ variable {C : Type}
 
 /-- A graph has **no parallel edges** when no two of its edge occurrences have the same ordered
 pair of endpoints: the list of `(src, dst)` pairs has no duplicates. Loops are allowed. -/
-def NoParallelEdges (g : Graph C) : Prop :=
+@[expose] def NoParallelEdges (g : Graph C) : Prop :=
   (g.edges.map fun d => (d.src, d.dst)).Nodup
 
 /-- A graph is **loopless** when no edge occurrence has equal endpoints. -/
-def IsLoopless (g : Graph C) : Prop :=
+@[expose] def IsLoopless (g : Graph C) : Prop :=
   ∀ d ∈ g.edges, d.src ≠ d.dst
 
-instance (g : Graph C) : Decidable g.NoParallelEdges := by
-  unfold NoParallelEdges
-  infer_instance
+/-- Decidability of checking parallel edges from the list of endpoint pairs. -/
+instance instDecidableNoParallelEdges (g : Graph C) : Decidable g.NoParallelEdges :=
+  inferInstanceAs (Decidable (g.edges.map fun d => (d.src, d.dst)).Nodup)
 
-instance (g : Graph C) : Decidable g.IsLoopless := by
-  unfold IsLoopless
-  infer_instance
+/-- Decidability of checking whether all edge occurrences are non-loops. -/
+instance instDecidableIsLoopless (g : Graph C) : Decidable g.IsLoopless :=
+  inferInstanceAs (Decidable (∀ d ∈ g.edges, d.src ≠ d.dst))
 
 /-- **Without parallel edges, an edge occurrence is determined by its endpoints.** -/
 theorem NoParallelEdges.eq_of_src_eq_of_dst_eq {g : Graph C} (hg : g.NoParallelEdges)

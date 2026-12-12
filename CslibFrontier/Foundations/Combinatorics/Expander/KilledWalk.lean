@@ -365,6 +365,26 @@ theorem rot_pow_killTime (p : KilledDart V D T q) :
 
 end KilledPow
 
+/-- **The reverse of a killed walk retraces it**: its first `m` steps, for `m` at most the kill
+time `ℓ`, lead to the vertex reached after `ℓ - m` steps of the original walk. -/
+theorem neighbor_pow_take_rot_killedPow {T q : ℕ} [NeZero q] (p : KilledDart V D T q) {m : ℕ}
+    (hm : m ≤ killTime p.signals) :
+    (G.pow m).neighbor ((G.killedPow T q).rot p).1
+        (Fin.take m (hm.trans (killTime_le _)) (KilledDart.labels ((G.killedPow T q).rot p))) =
+      G.walkAt (p.vertex, p.labels) (killTime p.signals - m) := by
+  calc (G.pow m).neighbor ((G.killedPow T q).rot p).1
+        (Fin.take m (hm.trans (killTime_le _)) (KilledDart.labels ((G.killedPow T q).rot p)))
+      = G.walkAt (((G.killedPow T q).rot p).1,
+          Fin.take _ (killTime_le p.signals) (KilledDart.labels ((G.killedPow T q).rot p))) m :=
+        (G.walkAt_eq_neighbor_pow (((G.killedPow T q).rot p).1,
+          Fin.take _ (killTime_le p.signals) (KilledDart.labels ((G.killedPow T q).rot p))) hm).symm
+    _ = G.walkAt ((G.pow (killTime p.signals)).rot
+          (p.vertex, Fin.take _ (killTime_le p.signals) p.labels)) m := by
+        rw [G.rot_pow_killTime]
+    _ = G.walkAt (p.vertex, p.labels) (killTime p.signals - m) := by
+        rw [G.walkAt_rot_pow _ hm,
+          G.walkAt_take (p.vertex, p.labels) (killTime_le _) (Nat.sub_le _ _)]
+
 end RotationMap
 
 end Cslib

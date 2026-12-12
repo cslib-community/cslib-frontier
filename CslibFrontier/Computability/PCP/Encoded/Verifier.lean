@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PCP.Encoded.Basic
 public import CslibFrontier.Computability.Complexity.Classes.PCP
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.Data.BitString.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -37,13 +38,15 @@ large unary indices. The alphabet decoder and block width are fixed before the r
   the constraint evaluated on the two decoded endpoint blocks.
 * `Cslib.PCP.Encoded.Graph.proofLabels_proofOfLabels`: every declared vertex recovers its label from
   the packed proof.
+* `Cslib.PCP.Encoded.Graph.proofOfLabelList`, `proofOfLabelList_eq_proofOfLabels`,
+  `isPolyTime_proofOfLabelList`: packing a label list into consecutive `width`-bit proof blocks.
 
 ## References
 
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09], Chapter 11.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded
 
@@ -54,12 +57,12 @@ namespace Edge
 variable {C α : Type}
 
 /-- Read the two endpoint blocks, retaining both copies when the edge is a loop. -/
-def proofQueries (width : ℕ) (edge : Edge C) : List ℕ :=
+@[expose] def proofQueries (width : ℕ) (edge : Edge C) : List ℕ :=
   (List.range width).map (fun i => width * edge.src + i) ++
     (List.range width).map (fun i => width * edge.dst + i)
 
 /-- Interpret the two blocks of answers, with missing bits defaulting to `false`. -/
-def proofVerdict (width : ℕ) (decode : (Fin width → Bool) → α)
+@[expose] def proofVerdict (width : ℕ) (decode : (Fin width → Bool) → α)
     (eval : C → α → α → Bool) (edge : Edge C) (answers : List Bool) : Bool :=
   eval edge.constraint (decode fun i => answers.getD i.val false)
     (decode fun i => answers.getD (width + i.val) false)
@@ -108,7 +111,7 @@ namespace Graph
 variable {C α : Type}
 
 /-- Select an edge using bounded binary decoding; indices in the padding range give `none`. -/
-def sampleEdge (g : Graph C) (random : List Bool) : Option (Edge C) :=
+@[expose] def sampleEdge (g : Graph C) (random : List Bool) : Option (Edge C) :=
   g.edges[BitString.boundedBinaryValue g.edges.length random]?
 
 /-- Edge selection charges the graph, the entire random word, and the bounded decoded index. -/
@@ -123,6 +126,7 @@ theorem isPolyTime_sampleEdge {Input : Type} {input : Input ↪ List Bool} {enc 
   fun_prop
 
 /-- A local verifier with accepting padding; all numeric indices are computed under the edge cap. -/
+@[expose]
 def edgeVerifier (width : ℕ) (decode : (Fin width → Bool) → α) (eval : C → α → α → Bool) :
     PCPVerifier (Graph C) where
   coins g := Nat.clog 2 g.edges.length
@@ -141,10 +145,12 @@ theorem coins_edgeVerifier (width : ℕ) (decode : (Fin width → Bool) → α)
     (edgeVerifier width decode eval).coins g = Nat.clog 2 g.edges.length := rfl
 
 /-- Every proof word, including short words, determines one consistent label at each vertex. -/
+@[expose]
 def proofLabels (width : ℕ) (decode : (Fin width → Bool) → α) (proof : List Bool) : ℕ → α :=
   fun vertex => decode fun i => proof.getD (width * vertex + i.val) false
 
 /-- Pack labels at all declared vertices into consecutive fixed-width proof blocks. -/
+@[expose]
 def proofOfLabels (width vertices : ℕ) (encode : α → Fin width → Bool) (labels : ℕ → α) :
     List Bool :=
   List.ofFn (BitString.blocksEquiv.symm (fun vertex : Fin vertices => encode (labels vertex)))
@@ -231,6 +237,35 @@ theorem polyTime_edgeVerifier (width : ℕ) (decode : (Fin width → Bool) → �
       (encEvalInput enc alphabet) encBool) :
     (edgeVerifier width decode eval).PolyTime (encoding enc) := by
   constructor <;> unfold edgeVerifier <;> fun_prop
+
+/-! ### Packing a label list into a binary PCP proof -/
+
+/-- Pack a vertex-label list into consecutive `width`-bit proof blocks. -/
+@[expose] def proofOfLabelList {α : Type} {width : ℕ} (encode : α → Fin width → Bool)
+    (labels : List α) : List Bool :=
+  labels.flatMap fun a => List.ofFn (encode a)
+
+/-- When `labels.length = vertices`, packing `labels` equals `proofOfLabels`. -/
+theorem proofOfLabelList_eq_proofOfLabels {α : Type} {width : ℕ}
+    (encode : α → Fin width → Bool) (default : α) (labels : List α) :
+    proofOfLabelList encode labels =
+      proofOfLabels width labels.length encode (fun v => labels.getD v default) := by
+  rw [proofOfLabelList, proofOfLabels, BitString.ofFn_blocksEquiv_symm, List.flatMap_def]
+  exact congrArg List.flatten (List.ext_getElem (by simp)
+    fun _ _ _ => by simp [List.getD_eq_getElem?_getD]).symm
+
+/-- Bit-packing a list of labels from a fixed finite alphabet runs in polynomial time. -/
+@[fun_prop]
+theorem isPolyTime_proofOfLabelList {α Input : Type} [Finite α] {width : ℕ}
+    {input : Input ↪ List Bool} {alphabet : α ↪ List Bool}
+    (encode : α → Fin width → Bool) {labels : Input → List α}
+    (hlabels : ComputableInPolyTime labels input (encList alphabet)) :
+    ComputableInPolyTime (fun x => proofOfLabelList encode (labels x)) input encBits := by
+  have henc : ComputableInPolyTime (fun a : α => List.ofFn (encode a)) alphabet encBits :=
+    .of_finite _
+  unfold proofOfLabelList
+  exact ComputableInPolyTime.flatMapToBitsWithInput hlabels
+    (henc.comp (ComputableInPolyTime.snd input alphabet))
 
 end Graph
 

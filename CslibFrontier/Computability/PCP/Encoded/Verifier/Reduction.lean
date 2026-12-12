@@ -46,7 +46,7 @@ constructed graph, are then needed only on yes-instances, and the gap only on no
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -55,7 +55,7 @@ open Cslib.Complexity Turing.MultiTapeTM
 variable {Input C α : Type}
 
 /-- Construct a constraint graph and perform a fixed number of independent local checks. -/
-def reductionVerifier (graph : Input → Graph C) (width repeats : ℕ)
+@[expose] def reductionVerifier (graph : Input → Graph C) (width repeats : ℕ)
     (decode : (Fin width → Bool) → α) (eval : C → α → α → Bool) : PCPVerifier Input :=
   let check := repeatedEdgeVerifier width repeats decode eval
   { coins := fun x => check.coins (graph x)
@@ -123,11 +123,12 @@ theorem mem_PromisePCP_of_gapReduction {graph : Input → Graph C} (width : ℕ)
   case sound =>
     intro x hx proof
     refine (acceptCount_le_half_iff _ _ _).mpr ?_
-    erw [acceptProb_repeatedEdgeVerifier]
-    rw [ENNReal.toReal_pow]
-    exact (pow_le_pow_left₀ ENNReal.toReal_nonneg
-      (by linarith [acceptProb_edgeVerifier_le width decode eval (graph x) proof, hsound x hx])
-      repeats).trans hrepeats.le
+    have hpow := acceptProb_repeatedEdgeVerifier_le width repeats decode eval (graph x) proof
+    have hbase : 0 ≤ 1 - ((graph x).toGraph eval).unsatVal / 2 := by
+      have := ((graph x).toGraph eval).unsatVal_le_one
+      linarith
+    exact (hpow.trans (pow_le_pow_left₀ hbase (by linarith [hsound x hx]) repeats)).trans
+      hrepeats.le
 
 /-- An efficient well-formed graph reduction with a fixed positive gap gives a PCP using logarithmic
 randomness and constantly many queries. The alphabet representation precedes the input. -/

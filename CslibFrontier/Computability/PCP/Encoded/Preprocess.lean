@@ -46,7 +46,7 @@ proofs reuse the existing degree-reduction argument and exact laws for appending
 * [I. Dinur, *The PCP theorem by gap amplification*, ECCC TR05-046, revision 1][Dinur2005]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -56,12 +56,12 @@ variable {C α D : Type} {enc : C ↪ List Bool} {labelEncoding : D ↪ List Boo
 
 /-- Enumerate every outgoing edge of a numerical rotation, retaining its starting vertex.
 The rotation's return label is not needed when enumerating constraint-graph edges. -/
-def rotationEdges (rotate : ℕ × (ℕ × D) → ℕ × D) (labels : List D)
+@[expose] def rotationEdges (rotate : ℕ × (ℕ × D) → ℕ × D) (labels : List D)
     (vertices : ℕ) : List (ℕ × ℕ) :=
   (List.range vertices).flatMap fun v => labels.map fun d => (v, (rotate (vertices, v, d)).1)
 
 /-- Degree reduction, addition of the numerical family's edges, and one self-loop per vertex. -/
-def preprocess (fallback truth : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
+@[expose] def preprocess (fallback truth : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (labels : List D) (g : Graph C) : Graph (Option (Bool × C)) :=
   let reduced := g.degreeReduce fallback rotate labels
   (reduced.addTrivial (some (false, truth))
@@ -103,6 +103,7 @@ theorem vertices_preprocess (fallback truth : C) (rotate : ℕ × (ℕ × D) →
   rfl
 
 /-- There are `2 + 2 |labels|` outgoing darts per half-edge in the construction. -/
+@[simp]
 theorem length_edges_preprocess (fallback truth : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (labels : List D) (g : Graph C) :
     (g.preprocess fallback truth rotate labels).edges.length =
@@ -112,7 +113,7 @@ theorem length_edges_preprocess (fallback truth : C) (rotate : ℕ × (ℕ × D)
   dsimp only [addTrivial, degreeReduce]; ring
 
 /-- Consecutive half-edge numbers identify the actual vertex set with `Fin (2 |E|)`. -/
-def halfEdgeEquiv (edges : ℕ) : Fin edges × Bool ≃ Fin (2 * edges) :=
+@[expose] def halfEdgeEquiv (edges : ℕ) : Fin edges × Bool ≃ Fin (2 * edges) :=
   ((Equiv.prodCongr (Equiv.refl _) finTwoEquiv.symm).trans finProdFinEquiv).trans
     (finCongr (Nat.mul_comm edges 2))
 
@@ -124,13 +125,13 @@ theorem halfEdgeEquiv_val (edges : ℕ) (p : Fin edges × Bool) :
     simp [halfEdgeEquiv, finProdFinEquiv, finTwoEquiv, halfEdgeNumber, Nat.add_comm]
 
 /-- Interpret the numerical family on the half-edges using their explicit numbering. -/
-def halfEdgeFamily (g : Graph C) (family : (n : ℕ) → RotationMap (Fin n) D) :
+@[expose] def halfEdgeFamily (g : Graph C) (family : (n : ℕ) → RotationMap (Fin n) D) :
     RotationMap (Fin g.edges.length × Bool) D :=
   (family (2 * g.edges.length)).reindex (halfEdgeEquiv g.edges.length).symm
 
 /-- The mathematical preprocessing pipeline with exactly the computed cloud and global numberings.
 It uses the existing degree reduction, expanderization, and loop operations. -/
-def regularPreprocess (g : Graph C) (eval : C → α → α → Bool) (fallback : C)
+@[expose] def regularPreprocess (g : Graph C) (eval : C → α → α → Bool) (fallback : C)
     (family : (n : ℕ) → RotationMap (Fin n) D) :
     RegularConstraintGraph (Fin g.edges.length × Bool) (((Unit ⊕ D) ⊕ D) ⊕ Unit) α :=
   (((g.toGraph eval).degreeReduce (g.cloudFamily eval fallback family)).addTrivial
@@ -138,14 +139,14 @@ def regularPreprocess (g : Graph C) (eval : C → α → α → Bool) (fallback 
 
 /-- A uniform spectral bound supplies the mathematical preprocessing contract with exactly the
 cloud and half-edge numberings computed by the program. -/
-def preprocessExpanders [Fintype D] (g : Graph C) (eval : C → α → α → Bool) (fallback : C)
+@[expose] def preprocessExpanders [Fintype D] (g : Graph C) (eval : C → α → α → Bool) (fallback : C)
     (family : (n : ℕ) → RotationMap (Fin n) D) (μ : ℝ)
     (hgap : ∀ n, (family n).spectralExpansion ≤ μ) :
     (g.toGraph eval).PreprocessExpanders D μ where
   cloud := g.cloudFamily eval fallback family
   whole := g.halfEdgeFamily family
   spectralExpansion_cloud_le v := by
-    simpa only [cloudFamily, RotationMap.spectralExpansion_reindex] using
+    simpa only [spectralExpansion_cloudFamily] using
       hgap (g.cloud fallback v).length
   spectralExpansion_whole_le := by
     simpa only [halfEdgeFamily, RotationMap.spectralExpansion_reindex] using

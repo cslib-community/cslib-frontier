@@ -68,7 +68,7 @@ the consequences of the interface. Running times are formalized for the executab
 * [I. Dinur, *The PCP theorem by gap amplification*, ECCC TR05-046, revision 1][Dinur2005]
 -/
 
-@[expose] public section
+public section
 
 universe u v
 
@@ -153,7 +153,7 @@ namespace Amplifier
 variable {α : Type v} (A : Amplifier.{u} α)
 
 /-- The `k`-fold iterate of an amplifier. -/
-def iter (k : ℕ) : FinConstraintGraph.{u} α → FinConstraintGraph.{u} α :=
+@[expose] def iter (k : ℕ) : FinConstraintGraph.{u} α → FinConstraintGraph.{u} α :=
   A.toFun^[k]
 
 /-- Zero rounds leave a constraint graph unchanged. -/

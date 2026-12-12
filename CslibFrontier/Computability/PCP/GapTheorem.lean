@@ -67,7 +67,7 @@ would be trivial: a function deciding satisfiability could output one fixed grap
 * [I. Dinur, *The PCP theorem by gap amplification*, ECCC TR05-046, revision 1][Dinur2005]
 -/
 
-@[expose] public section
+public section
 
 universe u
 
@@ -75,26 +75,32 @@ namespace Cslib.PCP.Dinur
 
 open ConstraintGraph HadamardTester Logic.PL RotationMap
 
+private noncomputable def expanderInputs
+    (G : FinConstraintGraph.{u} SelectedAlphabet) :
+    G.graph.PreprocessExpanders (Fin 120) (1 - 1 / 360000) :=
+  .ofFamily G.graph expanderFamily
+
+private theorem gain_expanderInputs :
+    2 ≤ Amplification.gain 840 (Fintype.card SelectedAlphabet) (Fintype.card (Fin 120))
+      walkLength killRate (1 - 1 / 360000) gap := by
+  rw [card_alphabet_composeSelected, killRate_def, walkLength_def]
+  norm_num [Amplification.gain, Amplification.retention, gap]
+
 /-- **Dinur's round** on a finite constraint graph over the fixed alphabet `Σ₀`:
 `amplify walkLength killRate`, with the vertices and edges it builds from the edges of its input. -/
-noncomputable def round (G : FinConstraintGraph.{u} SelectedAlphabet) :
-    FinConstraintGraph.{u} SelectedAlphabet :=
-  letI := Classical.decEq G.V
-  ⟨AmplifyVertex G.E SelectedAlphabet walkLength killRate,
-    AmplifyEdge G.E SelectedAlphabet walkLength killRate,
-    G.graph.amplify walkLength killRate⟩
+noncomputable def round :
+    FinConstraintGraph.{u} SelectedAlphabet → FinConstraintGraph.{u} SelectedAlphabet :=
+  Amplification.round expanderInputs walkLength killRate
 
 /-- Dinur's round preserves satisfiability. -/
 theorem satisfiable_round_iff (G : FinConstraintGraph.{u} SelectedAlphabet) :
     (round G).graph.Satisfiable ↔ G.graph.Satisfiable :=
-  letI := Classical.decEq G.V
   satisfiable_amplify_iff G.graph
 
 /-- **Dinur's main theorem** [Dinur, Theorem 4.1][Dinur2005]: Dinur's round doubles the value up
 to the threshold `gap`. -/
 theorem min_le_unsatVal_round (G : FinConstraintGraph.{u} SelectedAlphabet) :
     min (2 * G.graph.unsatVal) gap ≤ (round G).graph.unsatVal :=
-  letI := Classical.decEq G.V
   min_le_unsatVal_amplify G.graph
 
 /-- Dinur's round has `vertexFactor` vertices per edge of its input. -/
@@ -110,32 +116,24 @@ theorem card_edges_round (G : FinConstraintGraph.{u} SelectedAlphabet) :
 /-- **Dinur's amplifier** [Dinur, Theorem 4.1][Dinur2005]: Dinur's round on finite constraint
 graphs over the fixed alphabet `Σ₀`, which doubles the value up to the threshold `gap` and
 multiplies the numbers of vertices and edges by at most `vertexFactor + edgeFactor`. -/
-noncomputable def amplifier : Amplifier.{u} SelectedAlphabet where
-  toFun := round
-  factor := vertexFactor + edgeFactor
-  gap := gap
-  gap_pos := gap_pos
-  gap_le_one := gap_le_one
-  card_vertices_le G :=
-    (card_vertices_round G).trans_le (Nat.mul_le_mul_right _ (Nat.le_add_right _ _))
-  card_edges_le G :=
-    (card_edges_round G).trans_le (Nat.mul_le_mul_right _ (Nat.le_add_left _ _))
-  satisfiable_iff := satisfiable_round_iff
-  min_le_unsatVal := min_le_unsatVal_round
+noncomputable def amplifier : Amplifier.{u} SelectedAlphabet :=
+  Amplification.amplifier expanderInputs walkLength killRate
+    (by norm_num) two_le_killRate walkLength_eq gap_pos gap_le_one gain_expanderInputs
 
 /-- The threshold of Dinur's amplifier is `gap`. -/
 @[simp]
-theorem gap_amplifier : amplifier.{u}.gap = gap :=
+theorem gap_amplifier : amplifier.{u}.gap = gap := by
   rfl
 
 /-- The size factor of Dinur's amplifier is `vertexFactor + edgeFactor`. -/
 @[simp]
-theorem factor_amplifier : amplifier.{u}.factor = vertexFactor + edgeFactor :=
-  rfl
+theorem factor_amplifier : amplifier.{u}.factor = vertexFactor + edgeFactor := by
+  simp only [amplifier, Amplification.amplifier, vertexFactor, edgeFactor,
+    amplifyVertexFactor, amplifyEdgeFactor, Fintype.card_fin, card_alphabet_composeSelected]
 
 /-! ### The gap graph of a formula -/
 
-variable {V : Type u} [DecidableEq V] (φ : CNF V)
+variable {V : Type u} (φ : CNF V)
 
 /-- The constraint graph of a formula `φ` over the fixed alphabet `Σ₀`: its constraint graph
 `ofCNF φ`, preprocessed, then composed. Preprocessing replaces the vertices by the half-edges, so

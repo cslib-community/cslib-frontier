@@ -64,7 +64,7 @@ edges of an expander in this way, to make the underlying multigraph an expander,
 * [I. Dinur, *The PCP theorem by gap amplification*, ECCC TR05-046, revision 1][Dinur2005]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP
 
@@ -86,7 +86,7 @@ variable {V D D' α : Type*} (R : RegularConstraintGraph V D α)
 
 /-- The constraint graph of a regular constraint graph: its edges are the darts, the dart `(v, i)`
 going from `v` to its `i`-th neighbor. -/
-def toConstraintGraph : ConstraintGraph V (V × D) α where
+@[expose] def toConstraintGraph : ConstraintGraph V (V × D) α where
   src := Prod.fst
   dst p := R.graph.neighbor p.1 p.2
   rel := R.rel
@@ -112,7 +112,7 @@ variable (R' : RegularConstraintGraph V D' α)
 /-- The **union** of two regular constraint graphs on the same vertices: its multigraph is the
 union of theirs, the darts `inl i` at `v` being those of `R` and the darts `inr j` those of `R'`,
 and every dart keeps its constraint. -/
-def union : RegularConstraintGraph V (D ⊕ D') α where
+@[expose] def union : RegularConstraintGraph V (D ⊕ D') α where
   graph := R.graph.union R'.graph
   rel p := p.2.elim (fun i ↦ R.rel (p.1, i)) fun j ↦ R'.rel (p.1, j)
 
@@ -149,7 +149,7 @@ end Union
 section AddTrivial
 
 /-- The regular constraint graph on the multigraph `H` whose constraints always hold. -/
-def unconstrained (H : RotationMap V D) : RegularConstraintGraph V D α where
+@[expose] def unconstrained (H : RotationMap V D) : RegularConstraintGraph V D α where
   graph := H
   rel _ _ _ := True
 
@@ -160,7 +160,7 @@ theorem satisfies_unconstrained (H : RotationMap V D) (σ : V → α) (p : V × 
 
 /-- The regular constraint graph `R` with the edges of `H` added, carrying constraints that always
 hold: its union with the unconstrained regular constraint graph on `H`. -/
-def addTrivial (H : RotationMap V D') : RegularConstraintGraph V (D ⊕ D') α :=
+@[expose] def addTrivial (H : RotationMap V D') : RegularConstraintGraph V (D ⊕ D') α :=
   R.union (unconstrained H)
 
 variable (H : RotationMap V D')
@@ -224,7 +224,7 @@ variable (E : Type*)
 
 /-- The regular constraint graph `R` with a self-loop added at every vertex for each `j : E`,
 carrying constraints that always hold: its underlying multigraph is `R.graph.addLoops E`. -/
-def addLoops : RegularConstraintGraph V (D ⊕ E) α :=
+@[expose] def addLoops : RegularConstraintGraph V (D ⊕ E) α :=
   R.addTrivial (RotationMap.loops V E)
 
 /-- The underlying multigraph of `R.addLoops E` is that of `R` with self-loops added. -/

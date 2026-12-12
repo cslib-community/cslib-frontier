@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.Encoded.Basic
 public import CslibFrontier.Computability.PCP.DegreeReduction
-public import Mathlib.Data.List.NodupEquivFin
+import Mathlib.Data.List.NodupEquivFin
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.ProdSigma
 
@@ -41,7 +41,7 @@ degree-reduction construction. Its inverse is list search, not a choice of a fin
 * [I. Dinur, *The PCP theorem by gap amplification*, ECCC TR05-046, revision 1][Dinur2005]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -51,17 +51,17 @@ variable {C α Input : Type} {input : Input ↪ List Bool} {enc : C ↪ List Boo
 
 /-- The ordered half-edges: first and second endpoint of every edge, retaining multiplicities
 of the edges. The two ends of a loop remain distinct half-edges. -/
-def halfEdges (g : Graph C) : List (ℕ × Bool) :=
+@[expose] def halfEdges (g : Graph C) : List (ℕ × Bool) :=
   (List.range g.edges.length).product [false, true]
 
 /-- Read the first endpoint for `false` and the second endpoint for `true`.
 Out-of-range edge indices return vertex zero. -/
-def endpoint (fallback : C) (g : Graph C) (p : ℕ × Bool) : ℕ :=
+@[expose] def endpoint (fallback : C) (g : Graph C) (p : ℕ × Bool) : ℕ :=
   let e := g.edgeAt fallback p.1
   if p.2 then e.dst else e.src
 
 /-- Enumerate the half-edges incident to a vertex in edge-list order. -/
-def cloud (fallback : C) (g : Graph C) (vertex : ℕ) : List (ℕ × Bool) :=
+@[expose] def cloud (fallback : C) (g : Graph C) (vertex : ℕ) : List (ℕ × Bool) :=
   g.halfEdges.filter fun p => g.endpoint fallback p == vertex
 
 /-- Enumerating both ends of every edge is polynomial-time. -/
@@ -142,7 +142,7 @@ theorem endpoint_eq (g : Graph C) (eval : C → α → α → Bool) (fallback : 
 
 /-- The computed cloud list is precisely the mathematical cloud, with an explicit inverse
 which searches the ordered half-edge list. -/
-def cloudEquiv (g : Graph C) (eval : C → α → α → Bool) (fallback : C) (vertex : ℕ) :
+@[expose] def cloudEquiv (g : Graph C) (eval : C → α → α → Bool) (fallback : C) (vertex : ℕ) :
     Fin (g.cloud fallback vertex).length ≃ (g.toGraph eval).Cloud vertex :=
   (List.Nodup.getEquiv _ (g.nodup_cloud fallback vertex)).trans
     { toFun := fun p =>
@@ -160,14 +160,14 @@ def cloudEquiv (g : Graph C) (eval : C → α → α → Bool) (fallback : C) (v
 theorem cloudEquiv_apply (g : Graph C) (eval : C → α → α → Bool) (fallback : C)
     (vertex : ℕ) (i : Fin (g.cloud fallback vertex).length) :
     ((g.cloudEquiv eval fallback vertex i).val.1.val,
-      (g.cloudEquiv eval fallback vertex i).val.2) = (g.cloud fallback vertex).get i :=
+      (g.cloudEquiv eval fallback vertex i).val.2) = (g.cloud fallback vertex).get i := by
   rfl
 
 /-- The inverse cloud identification is the ordinary index-of operation. -/
 theorem cloudEquiv_symm_apply (g : Graph C) (eval : C → α → α → Bool) (fallback : C)
     (vertex : ℕ) (p : (g.toGraph eval).Cloud vertex) :
     ((g.cloudEquiv eval fallback vertex).symm p).val =
-      (g.cloud fallback vertex).idxOf (p.val.1.val, p.val.2) :=
+      (g.cloud fallback vertex).idxOf (p.val.1.val, p.val.2) := by
   rfl
 
 end Cslib.PCP.Encoded.Graph

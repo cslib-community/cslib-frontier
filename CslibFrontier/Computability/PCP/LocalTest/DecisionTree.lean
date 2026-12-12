@@ -37,7 +37,7 @@ acceptance predicate is free in this decision-tree model.
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.LocalTest
 
@@ -48,11 +48,11 @@ variable {P R Q : Type*} (T : LocalTest P R Q Bool) [FinEnum Q] [DecidableEq P]
 variable [∀ r a, Decidable (T.Accepts r a)]
 
 instance (r : R) (π : P → Bool) : Decidable (T.Passes π r) :=
-  inferInstanceAs (Decidable (T.Accepts r fun q => π (T.query r q)))
+  T.decidablePasses r π
 
 /-- Read the positions in query order, then decide the test's acceptance from their values.
 The enumeration and the acceptance decision are supplied explicitly by instances. -/
-def decisionTree (r : R) : DecisionTree P Bool :=
+@[expose] def decisionTree (r : R) : DecisionTree P Bool :=
   DecisionTree.queryAll (fun π => decide (T.Accepts r fun q => π (T.query r q)))
     ((FinEnum.toList Q).map (T.query r)) fun _ => false
 

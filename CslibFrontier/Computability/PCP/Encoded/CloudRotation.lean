@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Encoded.Cloud
-public import CslibFrontier.Foundations.Combinatorics.Expander.Reindex
+import CslibFrontier.Foundations.Combinatorics.Expander.Reindex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -39,7 +39,7 @@ cloud graph whenever the supplied rotation algorithm realizes its family on `Fin
 * [I. Dinur, *The PCP theorem by gap amplification*, ECCC TR05-046, revision 1][Dinur2005]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -50,7 +50,7 @@ variable {C α D Input : Type} {input : Input ↪ List Bool}
 
 /-- Rotate within the current endpoint's cloud using its ordered half-edge enumeration.
 An out-of-range answer retains the input half-edge. -/
-def cloudRotation (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
+@[expose] def cloudRotation (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (g : Graph C) (p : (ℕ × Bool) × D) : (ℕ × Bool) × D :=
   let members := g.cloud fallback (g.endpoint fallback p.1)
   let next := rotate (members.length, members.idxOf p.1, p.2)
@@ -73,10 +73,26 @@ theorem isPolyTime_cloudRotation {graph : Input → Graph C}
   polytime [cloudRotation]
 
 /-- Transport a numbered graph family to the explicitly enumerated mathematical clouds. -/
-def cloudFamily (g : Graph C) (eval : C → α → α → Bool) (fallback : C)
+@[expose] def cloudFamily (g : Graph C) (eval : C → α → α → Bool) (fallback : C)
     (family : (n : ℕ) → RotationMap (Fin n) D) (vertex : ℕ) :
-    RotationMap ((g.toGraph eval).Cloud vertex) D :=
-  (family (g.cloud fallback vertex).length).reindex (g.cloudEquiv eval fallback vertex)
+    RotationMap ((g.toGraph eval).Cloud vertex) D where
+  rot p :=
+    let e := g.cloudEquiv eval fallback vertex
+    let next := (family (g.cloud fallback vertex).length).rot (e.symm p.1, p.2)
+    (e next.1, next.2)
+  rot_involutive p := by
+    dsimp only
+    rw [Equiv.symm_apply_apply, Prod.mk.eta, RotationMap.rot_rot]
+    exact Prod.ext (Equiv.apply_symm_apply _ _) rfl
+
+/-- The transported cloud expander preserves the spectral expansion of the family member on the
+corresponding cloud size. -/
+theorem spectralExpansion_cloudFamily [Fintype D] (g : Graph C) (eval : C → α → α → Bool)
+    (fallback : C) (family : (n : ℕ) → RotationMap (Fin n) D) (vertex : ℕ)
+    [Fintype ((g.toGraph eval).Cloud vertex)] :
+    (g.cloudFamily eval fallback family vertex).spectralExpansion =
+      (family (g.cloud fallback vertex).length).spectralExpansion :=
+  (family (g.cloud fallback vertex).length).spectralExpansion_reindex _
 
 /-- Exact agreement of the numerical program with the transported rotation on a cloud.
 The equality includes the return edge label, not only the neighboring half-edge. -/
@@ -92,8 +108,7 @@ theorem cloudRotation_eq (g : Graph C) (eval : C → α → α → Bool) (fallba
   rw [g.endpoint_eq eval fallback, p.property]
   dsimp only
   rw [← g.cloudEquiv_symm_apply eval fallback vertex p, hrotate]
-  simp only [cloudFamily, RotationMap.rot_reindex]
-  rw [← List.getD_eq_getElem?_getD, List.getD_eq_get]
-  rfl
+  simp only [cloudFamily]
+  rw [← List.getD_eq_getElem?_getD, List.getD_eq_get, ← g.cloudEquiv_apply eval fallback vertex]
 
 end Cslib.PCP.Encoded.Graph

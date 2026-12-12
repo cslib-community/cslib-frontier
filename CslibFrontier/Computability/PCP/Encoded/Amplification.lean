@@ -43,7 +43,7 @@ construction certificate charges the complete intermediate and output tables.
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -55,7 +55,7 @@ variable {C α D : Type} [FinEnum α] [FinEnum D]
 
 /-- A normalized amplification round: power the preprocessed graph along every killed walk, then
 compose with every selected check and query. Each stage materializes the next stage's input. -/
-def amplify (eval : C → α → α → Bool) (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
+@[expose] def amplify (eval : C → α → α → Bool) (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (T q : ℕ) [NeZero q] (g : Graph C) : Graph (SelectedAlphabet → SelectedAlphabet → Bool) :=
   (g.powerPreprocess eval fallback rotate T q (FinEnum.toList _)).composeSelectedEnumerated
 
@@ -80,19 +80,19 @@ theorem isPolyTime_amplify {Input : Type} {input : Input ↪ List Bool}
 theorem vertices_amplify (eval : C → α → α → Bool) (fallback : C)
     (rotate : ℕ × (ℕ × D) → ℕ × D) (T q : ℕ) [NeZero q] (g : Graph C) :
     (g.amplify eval fallback rotate T q).vertices =
-      (2 * g.edges.length + 2 * g.edges.length * Fintype.card (PowerLabel D T q)) *
-        Fintype.card (SelectedComposeSlot (PowerAlphabet D α T)) := by
+      (2 * g.edges.length + 2 * g.edges.length * Nat.card (PowerLabel D T q)) *
+        Nat.card (SelectedComposeSlot (PowerAlphabet D α T)) := by
   simp only [amplify, vertices_composeSelectedEnumerated, vertices_powerPreprocess,
     length_edges_powerPreprocess, FinEnum.toList, List.length_map, List.length_finRange,
     FinEnum.card_eq_fintypeCard, Fintype.card_eq_nat_card]
 
 /-- The number of output edges per input edge, counting its two half-edges and all walks, coins
 and queries for each half-edge. -/
-noncomputable def amplifyEdgeFactor (α D : Type) (T q : ℕ) : ℕ :=
+@[expose] noncomputable def amplifyEdgeFactor (α D : Type) (T q : ℕ) : ℕ :=
   2 * Nat.card (PowerLabel D T q) * Nat.card (Fin 5 × Rand (PowerAlphabet D α T)) * 6
 
 /-- A bound on the total output vertices and edges per input edge. -/
-noncomputable def amplifySizeFactor (α D : Type) (T q : ℕ) : ℕ :=
+@[expose] noncomputable def amplifySizeFactor (α D : Type) (T q : ℕ) : ℕ :=
   (2 + 2 * Nat.card (PowerLabel D T q)) *
     Nat.card (SelectedComposeSlot (PowerAlphabet D α T)) + amplifyEdgeFactor α D T q
 
@@ -114,8 +114,7 @@ theorem vertices_add_edges_amplify_le (eval : C → α → α → Bool) (fallbac
       (g.amplify eval fallback rotate T q).edges.length ≤
         amplifySizeFactor α D T q * (g.vertices + g.edges.length) := by
   calc _ = amplifySizeFactor α D T q * g.edges.length := by
-        simp only [vertices_amplify, length_edges_amplify, amplifySizeFactor,
-          Fintype.card_eq_nat_card]
+        simp only [vertices_amplify, length_edges_amplify, amplifySizeFactor]
         ring
     _ ≤ _ := Nat.mul_le_mul_left _ (Nat.le_add_left _ _)
 

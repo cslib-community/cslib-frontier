@@ -99,7 +99,7 @@ distance (`HadamardTester.exists_inputDist_div_le_unsatFrac`).
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 open Finset
 open scoped BigOperators
@@ -117,7 +117,7 @@ namespace HadamardTester
 /-- The **one-hot encoding** of the labels `σ : Fin 2 → α` of the two ends of an edge, as Boolean
 variables indexed by `Fin 2 × α`: the variable `(b, a)` is set exactly when the end `b` has the
 label `a`. -/
-def oneHot [DecidableEq α] (σ : Fin 2 → α) : Fin 2 × α → Bool :=
+@[expose] def oneHot [DecidableEq α] (σ : Fin 2 → α) : Fin 2 × α → Bool :=
   fun p ↦ decide (σ p.1 = p.2)
 
 @[simp]
@@ -127,7 +127,7 @@ theorem oneHot_apply [DecidableEq α] (σ : Fin 2 → α) (p : Fin 2 × α) :
 
 /-- Two variables, given by an end and a label, are **compatible** with the constraint `C` when
 some labels satisfying `C` set both of them. -/
-def Compatible (C : α → α → Prop) (p p' : Fin 2 × α) : Prop :=
+@[expose] def Compatible (C : α → α → Prop) (p p' : Fin 2 × α) : Prop :=
   ∃ σ : Fin 2 → α, C (σ 0) (σ 1) ∧ σ p.1 = p.2 ∧ σ p'.1 = p'.2
 
 variable [Fintype α] [DecidableEq α]
@@ -139,14 +139,14 @@ square of the variables: for every pair of variables incompatible with `C` (`inl
 saying that they are not both set, and for every end (`inr`), the equation saying that an odd
 number of its variables are set. Their solutions are the one-hot encodings of the labels
 satisfying `C` (`forall_hadamardCode_tensor_equationCoeff_iff`). -/
-noncomputable def equationCoeff (C : α → α → Prop) :
+@[expose] noncomputable def equationCoeff (C : α → α → Prop) :
     (Fin 2 × α) × (Fin 2 × α) ⊕ Fin 2 → (Fin 2 × α) × (Fin 2 × α) → Bool :=
   Sum.elim (fun q ↦ if Compatible C q.1 q.2 then 0 else Pi.single q true)
     fun b ↦ ∑ a, Pi.single ((b, a), (b, a)) true
 
 /-- The right-hand sides of the quadratic equations of a constraint: `0` for the pairs of
 variables, `1` for the ends. -/
-def equationRhs : (Fin 2 × α) × (Fin 2 × α) ⊕ Fin 2 → Bool :=
+@[expose] def equationRhs : (Fin 2 × α) × (Fin 2 × α) ⊕ Fin 2 → Bool :=
   Sum.elim 0 1
 
 open Classical in
@@ -217,7 +217,7 @@ theorem forall_hadamardCode_tensor_equationCoeff_iff {C : α → α → Prop}
 
 /-- The assignment of the variables that is `r` on the variables of the end `b` and zero on those
 of the other end. -/
-def endEmbed (b : Fin 2) (r : α → Bool) : Fin 2 × α → Bool :=
+@[expose] def endEmbed (b : Fin 2) (r : α → Bool) : Fin 2 × α → Bool :=
   fun p ↦ decide (p.1 = b) && r p.2
 
 omit [DecidableEq α] in
@@ -247,7 +247,7 @@ variable (ι) in
 /-- The **linearity test** of Blum, Luby and Rubinfeld, as a local test on a table
 `f : (ι → Bool) → Bool`: on the random string `(x, y)`, it reads `f` at `x`, `y` and `x + y`, and
 accepts when `(f x ^^ f y) = f (x + y)`. -/
-def blrTest : LocalTest (ι → Bool) ((ι → Bool) × (ι → Bool)) (Fin 3) Bool where
+@[expose] def blrTest : LocalTest (ι → Bool) ((ι → Bool) × (ι → Bool)) (Fin 3) Bool where
   query ω := ![ω.1, ω.2, ω.1 + ω.2]
   Accepts _ a := (a 0 ^^ a 1) = a 2
 
@@ -283,7 +283,7 @@ variable (ι) in
 `(y, z, r, s, t)`, it compares the self-corrected read of `g` at `tensor y z` with randomness `t`
 with the product of the self-corrected reads of `f` at `y` and `z` with randomnesses `r` and `s`.
 -/
-def tensorTest : LocalTest ((ι → Bool) ⊕ (ι × ι → Bool))
+@[expose] def tensorTest : LocalTest ((ι → Bool) ⊕ (ι × ι → Bool))
     ((ι → Bool) × (ι → Bool) × (ι → Bool) × (ι → Bool) × (ι × ι → Bool)) (Fin 6) Bool where
   query ω := ![.inr (tensorMaskProd ω), .inr (tensor ω.1 (tensorSecond ω) + tensorMaskProd ω),
     .inl (tensorMaskFirst ω), .inl (ω.1 + tensorMaskFirst ω),
@@ -303,7 +303,7 @@ theorem acceptProb_tensorTest [Fintype ι] [DecidableEq ι] (f : (ι → Bool) �
 a table `g : (ι → Bool) → Bool`: on the random string `(k, t)`, it compares the self-corrected read
 of `g` at the sum of the `A e` with `k e` set, with randomness `t`, with the sum of the `b e` with
 `k e` set. -/
-def equationTest [Fintype κ] (A : κ → ι → Bool) (b : κ → Bool) :
+@[expose] def equationTest [Fintype κ] (A : κ → ι → Bool) (b : κ → Bool) :
     LocalTest (ι → Bool) ((κ → Bool) × (ι → Bool)) (Fin 2) Bool where
   query ω := ![ω.2, (fun j ↦ hadamardCode ω.1 fun e ↦ A e j) + ω.2]
   Accepts ω a := (a 0 ^^ a 1) = hadamardCode ω.1 b
@@ -327,7 +327,7 @@ variable (α) in
 /-- The **input test**, as a local test on the tables of the two ends and the linear table,
 `Sum.elim (fun p ↦ T p.1 p.2) f`: on the random string `(b, r, y)`, it compares the bit of the table
 `T b` at `r` with the self-corrected read of `f` at `endEmbed b r` with randomness `y`. -/
-def inputTest : LocalTest ((Fin 2 × (α → Bool)) ⊕ (Fin 2 × α → Bool))
+@[expose] def inputTest : LocalTest ((Fin 2 × (α → Bool)) ⊕ (Fin 2 × α → Bool))
     (Fin 2 × (α → Bool) × (Fin 2 × α → Bool)) (Fin 3) Bool where
   query ω := ![.inl (ω.1, inputPoint ω), .inr (inputMask ω),
     .inr (endEmbed ω.1 (inputPoint ω) + inputMask ω)]
@@ -335,7 +335,7 @@ def inputTest : LocalTest ((Fin 2 × (α → Bool)) ⊕ (Fin 2 × α → Bool))
 
 /-- The input test accepts when the bit of the table of a random end at a random point is the
 self-corrected read of the linear table at the corresponding vector. -/
-private theorem acceptProb_inputTest (T : Fin 2 → (α → Bool) → Bool)
+theorem acceptProb_inputTest (T : Fin 2 → (α → Bool) → Bool)
     (f : (Fin 2 × α → Bool) → Bool) :
     (inputTest α).acceptProb (Sum.elim (fun p ↦ T p.1 p.2) f) =
       𝔼 b, 𝔼 r, 𝔼 y, if T b r = selfCorrect f (endEmbed b r) y then 1 else 0 := by
@@ -408,15 +408,16 @@ abbrev EqnRand : Type _ :=
 rather than found on the function types they unfold to, so that the instances on the products of
 the tester stay below the size limit of instance synthesis. -/
 
-instance LinPos.instFintype : Fintype (LinPos α) :=
+scoped instance instFintypeLinPos : Fintype (LinPos α) :=
   inferInstanceAs (Fintype (Fin 2 × α → Bool))
 
-instance QuadPos.instFintype : Fintype (QuadPos α) :=
+scoped instance instFintypeQuadPos : Fintype (QuadPos α) :=
   inferInstanceAs (Fintype ((Fin 2 × α) × (Fin 2 × α) → Bool))
 
-instance EqnRand.instFintype : Fintype (EqnRand α) :=
+scoped instance instFintypeEqnRand : Fintype (EqnRand α) :=
   inferInstanceAs (Fintype ((Fin 2 × α) × (Fin 2 × α) ⊕ Fin 2 → Bool))
 
+open scoped HadamardTester in
 variable (α) in
 /-- The positions of the proofs read by the tester for constraints on labels in `α`: the bit
 `inl (b, r)` of the table of the end `b` at `r`, the bit `inr (inl y)` of the linear table at `y`,
@@ -431,19 +432,23 @@ abbrev Rand : Type _ :=
     (LinPos α × LinPos α × LinPos α × LinPos α × QuadPos α) × (EqnRand α × QuadPos α) ×
     (Fin 2 × (α → Bool) × LinPos α)
 
+open scoped HadamardTester in
 /-- The random strings of the tester are finitely many. -/
-instance : Fintype (Rand α) :=
+instance instFintypeRand : Fintype (Rand α) :=
   inferInstanceAs (Fintype (_ × _ × _ × _ × _))
 
+open scoped HadamardTester in
 /-- The queries of the tester: three for each linearity test, six for the tensor test, two for the
 equation test and three for the input test. -/
 abbrev Query : Type :=
   Fin 3 ⊕ Fin 3 ⊕ Fin 6 ⊕ Fin 2 ⊕ Fin 3
 
+open scoped HadamardTester in
 /-- The tester makes `17` queries. -/
 theorem card_query : Fintype.card Query = 17 :=
   rfl
 
+open scoped HadamardTester in
 /-- The tester uses `20 k² + 15 k + 3` random bits, for `k` labels. -/
 theorem card_rand :
     Fintype.card (Rand α) = 2 ^ (20 * Fintype.card α ^ 2 + 15 * Fintype.card α + 3) := by
@@ -452,7 +457,7 @@ theorem card_rand :
   ring
 
 /-- The table of the end `b` carried by the proof `π`. -/
-def inputTable (π : Pos α → Bool) (b : Fin 2) : (α → Bool) → Bool :=
+@[expose] def inputTable (π : Pos α → Bool) (b : Fin 2) : (α → Bool) → Bool :=
   fun r ↦ π (.inl (b, r))
 
 /-- The linear table carried by the proof `π`. -/
@@ -466,7 +471,7 @@ private def quadTable (π : Pos α → Bool) : ((Fin 2 × α) × (Fin 2 × α) �
 /-- The five checks of the Hadamard assignment tester on independent random strings, parameterized
 by the coefficient table of the quadratic equations so that mathematical and executable constraints
 share the same definition. -/
-def test (coeff : ((Fin 2 × α) × (Fin 2 × α) ⊕ Fin 2) →
+@[expose] def test (coeff : ((Fin 2 × α) × (Fin 2 × α) ⊕ Fin 2) →
     (Fin 2 × α) × (Fin 2 × α) → Bool) :
     LocalTest (Pos α) (Rand α) Query Bool :=
   ((blrTest _).map fun y ↦ .inr (.inl y)).and <|
@@ -485,7 +490,7 @@ variable [Fintype α] [DecidableEq α]
 [Arora and Barak, Chapter 22][AroraBarak09]: on independent random strings, the linearity test on
 the linear and on the quadratic table, the tensor test, the equation test for the quadratic
 equations of `C`, and the input test; it accepts when all five accept. -/
-noncomputable def hadamardTester (C : α → α → Prop) :
+@[expose] noncomputable def hadamardTester (C : α → α → Prop) :
     LocalTest (Pos α) (Rand α) Query Bool :=
   HadamardTester.test (equationCoeff C)
 
@@ -528,7 +533,7 @@ noncomputable def inputDist (π : Pos α → Bool) (σ : Fin 2 → α) : ℝ :=
 
 /-- The distance of the tables of `π` from the long codes of `σ` is the average of the distances
 of the two tables. -/
-private theorem inputDist_eq (π : Pos α → Bool) (σ : Fin 2 → α) :
+theorem inputDist_eq (π : Pos α → Bool) (σ : Fin 2 → α) :
     inputDist π σ =
       ((hammingDist (inputTable π 0) (longCode (σ 0)) : ℝ) / 2 ^ Fintype.card α +
         (hammingDist (inputTable π 1) (longCode (σ 1)) : ℝ) / 2 ^ Fintype.card α) / 2 := by
@@ -603,7 +608,7 @@ theorem one_div_le_one_sub_acceptProb_of_forall_not (hC : ∀ a b, ¬ C a b)
 /-- The **honest proof** for the labels `σ`: the long codes of the labels as the tables of the
 ends, and the Hadamard encodings of their one-hot encoding and of its tensor square as the linear
 and the quadratic table. -/
-def honestProof (σ : Fin 2 → α) : Pos α → Bool :=
+@[expose] def honestProof (σ : Fin 2 → α) : Pos α → Bool :=
   Sum.elim (fun p ↦ longCode (σ p.1) p.2)
     (Sum.elim (hadamardCode (oneHot σ)) (hadamardCode (tensor (oneHot σ) (oneHot σ))))
 

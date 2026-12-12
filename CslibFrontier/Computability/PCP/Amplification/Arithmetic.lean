@@ -41,24 +41,28 @@ from them. The construction is asymptotic: these parameters are not intended for
   constant-degree expanders*][ReingoldVadhanWigderson2002]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.ConstraintGraph.Amplification.Arithmetic
 
 open HadamardTester RotationMap
 
 /-- A fixed killing rate large enough for the concrete arithmetic spectral bound. -/
-@[no_expose, irreducible] def killRate : ℕ := 4 ^ 162 + 1
+@[irreducible] def killRate : ℕ := 4 ^ 162 + 1
 
 theorem killRate_def : killRate = 4 ^ 162 + 1 := by rw [killRate]
 
 /-- The walk length required by the powering bound over the fixed answer alphabet. -/
-@[no_expose, irreducible] def walkLength : ℕ := 2 * 4 ^ 166
+@[irreducible] def walkLength : ℕ := 2 * 4 ^ 166
 
 theorem walkLength_def : walkLength = 2 * 4 ^ 166 := by rw [walkLength]
 
 /-- A soundness threshold supported by the exact second-moment bound. -/
-noncomputable def gap : ℝ := 1 / 2 ^ 61
+@[expose] noncomputable def gap : ℝ := 1 / 2 ^ 61
+
+/-- Unfolding equation for `Arithmetic.gap`. -/
+theorem gap_def : gap = 1 / 2 ^ 61 :=
+  rfl
 
 /-- The concrete soundness gap is positive. -/
 theorem gap_pos : 0 < gap := by norm_num [gap]

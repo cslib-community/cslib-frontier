@@ -30,7 +30,7 @@ edge count up to a power of two loses at most a factor of two in the rejection p
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09], Chapter 11.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 

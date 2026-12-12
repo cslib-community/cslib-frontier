@@ -67,7 +67,7 @@ in Dinur's analysis.
 * [I. Dinur, *The PCP theorem by gap amplification*, ECCC TR05-046, revision 1][Dinur2005]
 -/
 
-@[expose] public section
+public section
 
 open Finset
 
@@ -81,7 +81,7 @@ variable {V E D α : Type*} (G : ConstraintGraph V E α)
 
 /-- The vertex of a half-edge `(e, b)`: the first end of `e` for `b = false`, the second one for
 `b = true`. -/
-def endpoint : E × Bool → V
+@[expose] def endpoint : E × Bool → V
   | (e, false) => G.src e
   | (e, true) => G.dst e
 
@@ -101,7 +101,7 @@ abbrev Cloud (v : V) : Type _ :=
 
 /-- The regular multigraph on the half-edges whose edges join, within the cloud of every vertex
 `v`, the half-edges as `H v` does. -/
-def cloudGraph (H : ∀ v, RotationMap (G.Cloud v) D) : RotationMap (E × Bool) D where
+@[expose] def cloudGraph (H : ∀ v, RotationMap (G.Cloud v) D) : RotationMap (E × Bool) D where
   rot p := Prod.map Subtype.val id ((H (G.endpoint p.1)).rot (⟨p.1, rfl⟩, p.2))
   rot_involutive := by
     have key (v : V) (x : G.Cloud v) (i : D) :
@@ -118,7 +118,7 @@ variable {G} (H : ∀ v, RotationMap (G.Cloud v) D)
 
 /-- The neighbors of a half-edge in the cloud graph are its neighbors in the multigraph on its
 cloud. -/
-private theorem neighbor_cloudGraph {v : V} (x : G.Cloud v) (i : D) :
+theorem neighbor_cloudGraph {v : V} (x : G.Cloud v) (i : D) :
     (G.cloudGraph H).neighbor x.val i = ((H v).neighbor x i).val := by
   obtain ⟨_, rfl⟩ := x
   rfl
@@ -135,7 +135,7 @@ theorem endpoint_neighbor_cloudGraph (p : E × Bool) (i : D) :
 variable (G)
 
 /-- The `1`-regular multigraph joining the two halves of every edge. -/
-def halfEdgeGraph : RotationMap (E × Bool) Unit :=
+@[expose] def halfEdgeGraph : RotationMap (E × Bool) Unit :=
   RotationMap.ofInvolutive (Prod.map id not) fun p ↦ Prod.ext rfl (Bool.not_not p.2)
 
 /-- The other half of the half-edge `(e, b)` is `(e, !b)`. -/
@@ -148,7 +148,7 @@ theorem neighbor_halfEdgeGraph (e : E) (b : Bool) (i : Unit) :
 half-edges of `G`; the edge-link `inl ()` joins the two halves of an edge `e` and carries the
 constraint of `e`, read from its first end to its second one; the cloud-links `inr i` join the
 half-edges of every cloud as `H` does and carry equality constraints. -/
-def degreeReduce (H : ∀ v, RotationMap (G.Cloud v) D) :
+@[expose] def degreeReduce (H : ∀ v, RotationMap (G.Cloud v) D) :
     RegularConstraintGraph (E × Bool) (Unit ⊕ D) α where
   graph := halfEdgeGraph.union (G.cloudGraph H)
   rel
@@ -166,13 +166,13 @@ theorem graph_degreeReduce : (G.degreeReduce H).graph = halfEdgeGraph.union (G.c
 
 /-- The edge-links at both halves of an edge carry its constraint, read from its first end to its
 second one. -/
-private theorem satisfies_degreeReduce_inl {A : E × Bool → α} {p : E × Bool} {i : Unit} :
+theorem satisfies_degreeReduce_inl {A : E × Bool → α} {p : E × Bool} {i : Unit} :
     (G.degreeReduce H).toConstraintGraph.Satisfies A (p, .inl i) ↔
       G.rel p.1 (A (p.1, false)) (A (p.1, true)) := by
   obtain ⟨e, _ | _⟩ := p <;> rfl
 
 /-- The cloud-links carry equality constraints. -/
-private theorem satisfies_degreeReduce_inr {A : E × Bool → α} {p : E × Bool} {i : D} :
+theorem satisfies_degreeReduce_inr {A : E × Bool → α} {p : E × Bool} {i : D} :
     (G.degreeReduce H).toConstraintGraph.Satisfies A (p, .inr i) ↔
       A p = A ((G.cloudGraph H).neighbor p i) := by
   obtain ⟨e, _ | _⟩ := p <;> rfl

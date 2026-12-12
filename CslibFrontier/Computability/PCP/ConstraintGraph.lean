@@ -82,7 +82,7 @@ value is one, so `unsatVal` vanishes unconditionally on satisfiable constraint g
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP
 
@@ -106,11 +106,11 @@ namespace ConstraintGraph
 variable {V E F α : Type*} (G : ConstraintGraph V E α)
 
 /-- The labelling `σ` satisfies the edge `e` when the labels of its ends satisfy its constraint. -/
-def Satisfies (σ : V → α) (e : E) : Prop :=
+@[expose] def Satisfies (σ : V → α) (e : E) : Prop :=
   G.rel e (σ (G.src e)) (σ (G.dst e))
 
 /-- A constraint graph is satisfiable when some labelling satisfies all of its edges. -/
-def Satisfiable : Prop :=
+@[expose] def Satisfiable : Prop :=
   ∃ σ : V → α, ∀ e, G.Satisfies σ e
 
 section Value
@@ -119,7 +119,7 @@ variable [Fintype E]
 
 open Classical in
 /-- The edges that the labelling `σ` violates. -/
-noncomputable def unsatEdges (σ : V → α) : Finset E :=
+@[expose] noncomputable def unsatEdges (σ : V → α) : Finset E :=
   {e | ¬ G.Satisfies σ e}
 
 variable {G} in
@@ -137,7 +137,7 @@ theorem card_unsatEdges_le (σ : V → α) : #(G.unsatEdges σ) ≤ Fintype.card
 
 /-- The proportion of the edges that the labelling `σ` violates, `UNSAT_σ(G)` in
 [Dinur, Section 2.1][Dinur2005]. It is zero when there are no edges. -/
-noncomputable def unsatFrac (σ : V → α) : ℝ :=
+@[expose] noncomputable def unsatFrac (σ : V → α) : ℝ :=
   #(G.unsatEdges σ) / Fintype.card E
 
 /-- The number of violated edges is the proportion of violated edges times the number of edges. -/
@@ -292,7 +292,7 @@ variable {W : Type*} (f : V → W)
 /-- The constraint graph `G` with its vertices renamed along `f : V → W`: the same edges and
 constraints, between the images of their ends. The vertices outside the range of `f` are
 isolated. -/
-def map : ConstraintGraph W E α where
+@[expose] def map : ConstraintGraph W E α where
   src := f ∘ G.src
   dst := f ∘ G.dst
   rel := G.rel
@@ -346,7 +346,7 @@ variable {F' : Type*} (g : F → E)
 /-- The constraint graph `G` **pulled back** along a map `g : F → E` of edges: its edge `f` is a
 copy of the edge `g f` of `G`, with the same ends and the same constraint. Renaming the edges along
 an equivalence, repeating them or keeping only some of them are pullbacks. -/
-def comap : ConstraintGraph V F α where
+@[expose] def comap : ConstraintGraph V F α where
   src := G.src ∘ g
   dst := G.dst ∘ g
   rel := G.rel ∘ g
@@ -429,7 +429,7 @@ variable {W : Type*}
 
 /-- The constraint graph `G` with its vertices and its edges renamed along equivalences: for
 instance numbered by `Fin` (`Fintype.equivFin`). -/
-def reindex (eV : V ≃ W) (eE : E ≃ F) : ConstraintGraph W F α :=
+@[expose] def reindex (eV : V ≃ W) (eE : E ≃ F) : ConstraintGraph W F α :=
   (G.map eV).comap eE.symm
 
 variable {G} in
@@ -470,7 +470,7 @@ variable (H : ConstraintGraph V F α)
 
 /-- The **union** of two constraint graphs on the same vertices: its edges are those of `G`,
 labelled by `Sum.inl`, and those of `H`, labelled by `Sum.inr`, with their constraints. -/
-def union : ConstraintGraph V (E ⊕ F) α where
+@[expose] def union : ConstraintGraph V (E ⊕ F) α where
   src := Sum.elim G.src H.src
   dst := Sum.elim G.dst H.dst
   rel := Sum.elim G.rel H.rel

@@ -47,7 +47,7 @@ encoded tables, while its enormous fixed parameters prevent practical execution.
   constant-degree expanders*][ReingoldVadhanWigderson2002]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -65,7 +65,7 @@ attribute [local instance] HadamardTester.instFinEnumBool
   Cslib.PCP.HadamardTester.Rand.finEnum SelectedComposeSlot.finEnum
 
 /-- Complete normalized rounds with fixed arithmetic expanders and fixed numerical parameters. -/
-@[irreducible]
+@[expose, irreducible]
 def arithmeticAmplify (g : Graph Constraint) : Graph Constraint :=
   amplifyIter (fun _ _ => true) RotationMap.arithmeticExpanderRotate walkLength killRate
     (Nat.clog 2 g.edges.length) g
@@ -113,14 +113,10 @@ theorem isPolyTime_arithmeticAmplify {Input : Type} {input : Input ↪ List Bool
 /-- Valid endpoint indices are preserved, including when the program performs no rounds. -/
 theorem wellFormed_arithmeticAmplify {g : Graph Constraint} (hg : g.WellFormed) :
     g.arithmeticAmplify.WellFormed := by
-  unfold arithmeticAmplify amplifyIter
-  cases Nat.clog 2 g.edges.length with
-  | zero => exact hg
-  | succ k =>
-    rw [Function.iterate_succ_apply']
-    exact wellFormed_amplify _ id (fun _ _ => true) RotationMap.arithmeticExpander
-      RotationMap.arithmeticExpanderRotate RotationMap.arithmeticExpanderRotate_eq
-      walkLength killRate
+  unfold arithmeticAmplify
+  exact wellFormed_amplifyIter (fun _ _ => true) RotationMap.arithmeticExpander
+    RotationMap.arithmeticExpanderRotate RotationMap.arithmeticExpanderRotate_eq
+    walkLength killRate hg
 
 /- The round's statements count labels with the `Fintype` instance of their enumeration. The
 arithmetic constants use the structural instance, so they are transferred by `convert` and

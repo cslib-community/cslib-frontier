@@ -37,7 +37,7 @@ the existing union of constraint graphs, with its proved satisfiability and valu
 * [I. Dinur, *The PCP theorem by gap amplification*, ECCC TR05-046, revision 1][Dinur2005]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -47,11 +47,11 @@ variable {C α : Type}
 
 /-- Append edges carrying a specified constraint descriptor. In applications `truth` is a
 constraint that accepts every pair of labels. -/
-def addTrivial (truth : C) (g : Graph C) (extra : List (ℕ × ℕ)) : Graph C :=
+@[expose] def addTrivial (truth : C) (g : Graph C) (extra : List (ℕ × ℕ)) : Graph C :=
   ⟨g.vertices, g.edges ++ extra.map (fun p => ⟨p.1, p.2, truth⟩)⟩
 
 /-- Add one edge with constraint `truth` from each declared vertex to itself. -/
-def addLoops (truth : C) (g : Graph C) : Graph C :=
+@[expose] def addLoops (truth : C) (g : Graph C) : Graph C :=
   g.addTrivial truth ((List.range g.vertices).map fun v => (v, v))
 
 /-- Appending explicitly listed trivial edges is uniformly polynomial-time in both lists. -/
@@ -67,6 +67,18 @@ theorem isPolyTime_addTrivial (enc : C ↪ List Bool) (truth : C) :
 theorem isPolyTime_addLoops (enc : C ↪ List Bool) (truth : C) :
     ComputableInPolyTime (addLoops truth) (encoding enc) (encoding enc) := by
   fun_prop [addLoops]
+
+/-- Appending trivial edges leaves the vertex count unchanged. -/
+@[simp]
+theorem vertices_addTrivial (truth : C) (g : Graph C) (extra : List (ℕ × ℕ)) :
+    (g.addTrivial truth extra).vertices = g.vertices :=
+  rfl
+
+/-- Adding self-loops leaves the vertex count unchanged. -/
+@[simp]
+theorem vertices_addLoops (truth : C) (g : Graph C) :
+    (g.addLoops truth).vertices = g.vertices :=
+  rfl
 
 /-- An appended edge list has the declared number of old and new edges. -/
 @[simp]

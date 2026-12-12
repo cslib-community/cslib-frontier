@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.ParallelRepetition.Embedding
 public import CslibFrontier.Computability.PCP.ParallelRepetition.Factorization
-public import CslibFrontier.Computability.PCP.ParallelRepetition.Recursion
+import CslibFrontier.Computability.PCP.ParallelRepetition.Recursion
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 
 /-!

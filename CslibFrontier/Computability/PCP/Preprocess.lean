@@ -75,7 +75,7 @@ not require the executable numberings to equal a choice made on arbitrary finite
 * [I. Dinur, *The PCP theorem by gap amplification*, ECCC TR05-046, revision 1][Dinur2005]
 -/
 
-@[expose] public section
+public section
 
 universe u
 
@@ -111,7 +111,7 @@ theorem card_label_preprocess (D : Type*) [Fintype D] :
 
 section SpecifiedRotations
 
-variable {V : Type*} {E : Type u} {α : Type*} [Fintype E] [DecidableEq V]
+variable {V : Type*} {E : Type u} {α : Type*} [Fintype E]
   (G : ConstraintGraph V E α)
 
 /-- The actual cloud and half-edge rotations used in preprocessing. The degree is
@@ -122,7 +122,9 @@ structure PreprocessExpanders (D : Type*) [Fintype D] (μ : ℝ) where
   /-- The expander on all half-edges. -/
   whole : RotationMap (E × Bool) D
   /-- Every cloud has the required spectral bound. -/
-  spectralExpansion_cloud_le (v : V) : (cloud v).spectralExpansion ≤ μ
+  spectralExpansion_cloud_le (v : V) :
+    letI := Classical.decEq V
+    (cloud v).spectralExpansion ≤ μ
   /-- The whole half-edge graph has the same bound. -/
   spectralExpansion_whole_le : whole.spectralExpansion ≤ μ
 
@@ -130,16 +132,21 @@ variable {D : Type*} [Fintype D] {μ : ℝ}
 
 /-- A family on arbitrary finite types supplies a preprocessing contract. Executable clients may
 instead use their own numberings when providing the two rotations. -/
-def PreprocessExpanders.ofFamily (X : ExpanderFamily.{u} D μ) : G.PreprocessExpanders D μ where
-  cloud v := X.graph (G.Cloud v)
+@[expose] noncomputable def PreprocessExpanders.ofFamily (X : ExpanderFamily.{u} D μ) :
+    G.PreprocessExpanders D μ where
+  cloud v :=
+    letI := Classical.decEq V
+    X.graph (G.Cloud v)
   whole := X.graph (E × Bool)
-  spectralExpansion_cloud_le v := X.spectralExpansion_graph_le (G.Cloud v)
+  spectralExpansion_cloud_le v :=
+    letI := Classical.decEq V
+    X.spectralExpansion_graph_le (G.Cloud v)
   spectralExpansion_whole_le := X.spectralExpansion_graph_le (E × Bool)
 
 variable (X : G.PreprocessExpanders D μ)
 
 /-- Preprocess using the supplied rotations, retaining their actual vertex numberings. -/
-def preprocessWith : RegularConstraintGraph (E × Bool) (PreprocessLabel D) α :=
+@[expose] def preprocessWith : RegularConstraintGraph (E × Bool) (PreprocessLabel D) α :=
   ((G.degreeReduce X.cloud).addTrivial X.whole).addLoops Unit
 
 /-- The final added label gives a self-loop at every half-edge. -/
@@ -185,15 +192,17 @@ theorem unsatVal_preprocessWith :
 /-- Cloud expansion preserves satisfiability through preprocessing. -/
 theorem satisfiable_preprocessWith_iff [Nonempty D] (hμ : μ < 1) :
     (G.preprocessWith X).toConstraintGraph.Satisfiable ↔ G.Satisfiable := by
+  let := Classical.decEq V
   rw [preprocessWith, RegularConstraintGraph.satisfiable_addLoops_iff,
     RegularConstraintGraph.satisfiable_addTrivial_iff]
-  exact G.satisfiable_degreeReduce_iff X.cloud hμ X.spectralExpansion_cloud_le
+  exact G.satisfiable_degreeReduce_iff X.cloud hμ fun v => X.spectralExpansion_cloud_le v
 
 /-- Soundness depends only on the degree and the common spectral bound, not on the numbering. -/
 theorem le_unsatVal_preprocessWith :
     min 1 ((1 - μ) * Fintype.card D) / (4 * (1 + Fintype.card D)) * G.unsatVal ≤
       (G.preprocessWith X).toConstraintGraph.unsatVal := by
-  have h := G.le_unsatVal_degreeReduce X.cloud X.spectralExpansion_cloud_le
+  let := Classical.decEq V
+  have h := G.le_unsatVal_degreeReduce X.cloud fun v => X.spectralExpansion_cloud_le v
   rw [unsatVal_preprocessWith]
   calc min 1 ((1 - μ) * Fintype.card D) / (4 * (1 + Fintype.card D)) * G.unsatVal
       = min 1 ((1 - μ) * Fintype.card D) / (2 * (1 + Fintype.card D)) * G.unsatVal / 2 := by
@@ -212,16 +221,17 @@ theorem unsatVal_preprocessWith_le :
 
 end SpecifiedRotations
 
-variable {V : Type*} {E : Type u} {α D : Type*} [Fintype E] [DecidableEq V] [Fintype D]
+variable {V : Type*} {E : Type u} {α D : Type*} [Fintype E] [Fintype D]
   (G : ConstraintGraph V E α) {μ : ℝ} (X : ExpanderFamily.{u} D μ)
 
 /-- The degree reduction of `G` with the expanders of the family `X` on the clouds. -/
-abbrev degreeReduceExpander : RegularConstraintGraph (E × Bool) (Unit ⊕ D) α :=
+noncomputable abbrev degreeReduceExpander : RegularConstraintGraph (E × Bool) (Unit ⊕ D) α :=
+  letI := Classical.decEq V
   G.degreeReduce fun v ↦ X.graph (G.Cloud v)
 
 /-- **Preprocessing** [Dinur, Section 3.1][Dinur2005] with the family of expanders `X`: degree
 reduction on the clouds, then the whole half-edge expander and self-loops. -/
-def preprocess : RegularConstraintGraph (E × Bool) (PreprocessLabel D) α :=
+@[expose] noncomputable def preprocess : RegularConstraintGraph (E × Bool) (PreprocessLabel D) α :=
   G.preprocessWith (.ofFamily G X)
 
 /-- Supplying a family to the explicit-rotation interface recovers family-based preprocessing. -/

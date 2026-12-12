@@ -38,18 +38,19 @@ runtime data. The result is mathematical selected composition, up to an injectiv
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded
 
 open Cslib.PCP.HadamardTester Turing.MultiTapeTM
+open scoped Cslib.PCP.HadamardTester Cslib.PCP.ConstraintGraph
 
 section Implementation
 
 variable {α : Type} [Fintype α] [DecidableEq α]
 
 /-- The selected tester's query and acceptance algorithms, independent of its specification. -/
-def SelectedHadamardTester.implementation :
+@[expose] def SelectedHadamardTester.implementation :
     AssignmentTester.Implementation α (α → Bool) (LinPos α ⊕ QuadPos α)
       (Fin 5 × Rand α) (Fin 6) Bool where
   query := SelectedHadamardTester.query
@@ -74,7 +75,7 @@ section Enumerated
 attribute [local instance] HadamardTester.instFinEnumBool HadamardTester.Rand.finEnum
 
 /-- Constructively number all input, proof, and selected-coin slots. -/
-@[instance_reducible]
+@[expose, instance_reducible]
 def SelectedComposeSlot.finEnum (α : Type) [FinEnum α] : FinEnum (SelectedComposeSlot α) :=
   inferInstanceAs (FinEnum (_ ⊕ (_ ⊕ _) ⊕ (_ × _)))
 
@@ -83,7 +84,7 @@ attribute [local instance] SelectedComposeSlot.finEnum
 variable {α : Type} [FinEnum α]
 
 /-- Run every selected check and query, then materialize the output constraints. -/
-def composeSelectedEnumerated (g : Graph (α → α → Bool)) :
+@[expose] def composeSelectedEnumerated (g : Graph (α → α → Bool)) :
     Graph (SelectedAlphabet → SelectedAlphabet → Bool) :=
   SelectedHadamardTester.implementation.composeEnumerated g
 
@@ -118,18 +119,33 @@ theorem WellFormed.composeSelectedEnumerated {g : Graph (α → α → Bool)} (h
     g.composeSelectedEnumerated.WellFormed :=
   SelectedHadamardTester.implementation.wellFormed_composeEnumerated hg
 
+private theorem unsatVal_fintype_eq {V E β : Type*} (G : ConstraintGraph V E β)
+    (inst₁ inst₂ : Fintype E) :
+    @ConstraintGraph.unsatVal V E β G inst₁ = @ConstraintGraph.unsatVal V E β G inst₂ := by
+  cases Subsingleton.elim inst₁ inst₂
+  rfl
+
+private theorem sound_fintype {β I P R Q Γ : Type*} {T : AssignmentTester β I P R Q Γ}
+    {decode : (I → Γ) → β} {δ : ℝ} (inst₁ inst₂ : Fintype R)
+    (h : @AssignmentTester.Sound β I P R Q Γ T inst₁ decode δ) :
+    @AssignmentTester.Sound β I P R Q Γ T inst₂ decode δ := by
+  cases Subsingleton.elim inst₁ inst₂
+  exact h
+
 /-- Complete enumeration realizes the exact selected-composition value. -/
-private theorem unsatVal_composeSelectedEnumerated_eq (g : Graph (α → α → Bool)) :
+theorem unsatVal_composeSelectedEnumerated_eq (g : Graph (α → α → Bool)) :
     (g.composeSelectedEnumerated.toGraph id).unsatVal = (g.toGraph id).composeSelected.unsatVal :=
-  SelectedHadamardTester.implementation.unsatVal_composeEnumerated_eq
-    SelectedHadamardTester.realizes_implementation g
+  (SelectedHadamardTester.implementation.unsatVal_composeEnumerated_eq
+    SelectedHadamardTester.realizes_implementation g).trans
+    (unsatVal_fintype_eq ((g.toGraph id).composeSelected) _ _)
 
 /-- Complete selected composition preserves satisfiability. -/
 theorem satisfiable_composeSelectedEnumerated_iff [Nonempty α] (g : Graph (α → α → Bool)) :
     (g.composeSelectedEnumerated.toGraph id).Satisfiable ↔ (g.toGraph id).Satisfiable :=
   SelectedHadamardTester.implementation.satisfiable_composeEnumerated_iff
     SelectedHadamardTester.realizes_implementation
-    isComplete_selectedAssignmentTester sound_selectedAssignmentTester (by norm_num) g
+    isComplete_selectedAssignmentTester
+    (sound_fintype _ _ sound_selectedAssignmentTester) (by norm_num) g
 
 /-- The compiled selected tester retains `1/840` of the input value. -/
 theorem le_unsatVal_composeSelectedEnumerated [Nonempty α] (g : Graph (α → α → Bool)) :

@@ -42,14 +42,14 @@ complete Boolean tables on the eight-symbol alphabet `Fin 3 → Bool`.
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
 open Cslib.Logic.PL Turing.MultiTapeTM ComputableInPolyTime
 
 /-- Check the first three literal positions against a clause label. -/
-def clauseHolds (κ : Clause ℕ) (a : Fin 3 → Bool) : Bool :=
+@[expose] def clauseHolds (κ : Clause ℕ) (a : Fin 3 → Bool) : Bool :=
   (List.finRange 3).any fun q => κ[q.val]?.elim false (fun l => a q == l.2)
 
 /-- The Boolean test agrees with the existing mathematical clause predicate. -/
@@ -62,7 +62,7 @@ theorem clauseHolds_eq_true (κ : Clause ℕ) (a : Fin 3 → Bool) :
   cases κ[q.val]? <;> simp
 
 /-- Construct one edge, computing its entire fixed-alphabet relation. -/
-def cnfEdge (φ : CNF ℕ) (p : ℕ × Fin 3) :
+@[expose] def cnfEdge (φ : CNF ℕ) (p : ℕ × Fin 3) :
     Edge ((Fin 3 → Bool) → (Fin 3 → Bool) → Bool) :=
   let κ := φ.getD p.1 []
   ⟨2 * p.1 + 1, κ[p.2.val]?.elim (2 * p.1 + 1) (fun l => 2 * l.1),
@@ -70,13 +70,13 @@ def cnfEdge (φ : CNF ℕ) (p : ℕ × Fin 3) :
 
 /-- Construct three edges per clause. `variableCount` bounds compact variable names;
 it is used only for the declared vertex count, and correctness does not inspect a bound proof. -/
-def ofCNF (variableCount : ℕ) (φ : CNF ℕ) :
+@[expose] def ofCNF (variableCount : ℕ) (φ : CNF ℕ) :
     Graph ((Fin 3 → Bool) → (Fin 3 → Bool) → Bool) :=
   ⟨2 * (variableCount + φ.length),
     ((List.range φ.length).product (List.finRange 3)).map (cnfEdge φ)⟩
 
 /-- Compact the original variable names before producing unary graph indices. -/
-def ofCompactCNF {V : Type} [DecidableEq V] (φ : CNF V) :
+@[expose] def ofCompactCNF {V : Type} [DecidableEq V] (φ : CNF V) :
     Graph ((Fin 3 → Bool) → (Fin 3 → Bool) → Bool) :=
   ofCNF φ.vars.length φ.compact
 
@@ -126,18 +126,24 @@ theorem isPolyTime_ofCompactCNF {V Input : Type} [DecidableEq V]
   fun_prop
 
 /-- Even numbers name variables; odd numbers name clause positions. -/
-def cnfVertexNumber {m : ℕ} : ℕ ⊕ Fin m → ℕ
+@[expose] def cnfVertexNumber {m : ℕ} : ℕ ⊕ Fin m → ℕ
   | .inl x => 2 * x
   | .inr j => 2 * j.val + 1
 
 /-- The numbering separates all variable vertices and clause vertices. -/
-private theorem cnfVertexNumber_injective (m : ℕ) :
+theorem cnfVertexNumber_injective (m : ℕ) :
     Function.Injective (cnfVertexNumber (m := m)) := by
   rintro (x | j) (y | k) h <;> simp only [cnfVertexNumber] at h
   · exact congrArg Sum.inl (by omega)
   · omega
   · omega
   · exact congrArg Sum.inr (Fin.ext (by omega))
+
+/-- The vertex bound matches `2 * (variableCount + φ.length)`. -/
+@[simp]
+theorem vertices_ofCNF (variableCount : ℕ) (φ : CNF ℕ) :
+    (ofCNF variableCount φ).vertices = 2 * (variableCount + φ.length) :=
+  rfl
 
 /-- Every clause contributes exactly three edges, including missing-position self-loops. -/
 @[simp]
@@ -146,7 +152,7 @@ theorem length_edges_ofCNF (variableCount : ℕ) (φ : CNF ℕ) :
   simp [ofCNF, List.product, List.length_flatMap, List.sum_replicate]
 
 /-- The concrete edge occurrences are indexed by clause and literal position. -/
-def ofCNFEnumeration (variableCount : ℕ) (φ : CNF ℕ) :
+@[expose] def ofCNFEnumeration (variableCount : ℕ) (φ : CNF ℕ) :
     List.Enumeration (ofCNF variableCount φ).edges
       (fun p : Fin φ.length × Fin 3 => cnfEdge φ (p.1.val, p.2)) :=
   ((List.Enumeration.range φ.length).prod
@@ -232,9 +238,7 @@ theorem satisfiable_ofCompactCNF_iff {V : Type} [DecidableEq V] (φ : CNF V)
     (h3 : ∀ c ∈ φ, c.length ≤ 3) :
     ((ofCompactCNF φ).toGraph id).Satisfiable ↔ φ.Satisfiable := by
   rw [ofCompactCNF, satisfiable_ofCNF_iff, CNF.satisfiable_compact]
-  intro c hc
-  obtain ⟨κ, hκ, rfl⟩ := List.mem_map.mp hc
-  exact (Clause.length_relabel _ κ).trans_le (h3 κ hκ)
+  exact fun _ => CNF.length_le_of_mem_compact φ h3
 
 /-- An unsatisfiable input supplies the inverse-polynomial starting gap for amplification. -/
 theorem inv_edges_le_unsatVal_ofCompactCNF {V : Type} [DecidableEq V] (φ : CNF V)

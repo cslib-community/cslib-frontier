@@ -87,38 +87,12 @@ soundness analysis of `Cslib.PCP.RegularConstraintGraph.le_unsatVal_power` start
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
 open Finset
 open scoped BigOperators
-
-namespace RotationMap
-
-variable {V D : Type*} (G : RotationMap V D) {T q : ℕ} [NeZero q]
-
-/-- **The reverse of a killed walk retraces it**: its first `m` steps, for `m` at most the kill
-time `ℓ`, lead to the vertex reached after `ℓ - m` steps of the original walk. -/
-theorem neighbor_pow_take_rot_killedPow (p : KilledDart V D T q) {m : ℕ}
-    (hm : m ≤ killTime p.signals) :
-    (G.pow m).neighbor ((G.killedPow T q).rot p).1
-        (Fin.take m (hm.trans (killTime_le _)) (KilledDart.labels ((G.killedPow T q).rot p))) =
-      G.walkAt (p.vertex, p.labels) (killTime p.signals - m) := by
-  calc (G.pow m).neighbor ((G.killedPow T q).rot p).1
-        (Fin.take m (hm.trans (killTime_le _)) (KilledDart.labels ((G.killedPow T q).rot p)))
-      = G.walkAt (((G.killedPow T q).rot p).1,
-          Fin.take _ (killTime_le p.signals) (KilledDart.labels ((G.killedPow T q).rot p))) m :=
-        (G.walkAt_eq_neighbor_pow (((G.killedPow T q).rot p).1,
-          Fin.take _ (killTime_le p.signals) (KilledDart.labels ((G.killedPow T q).rot p))) hm).symm
-    _ = G.walkAt ((G.pow (killTime p.signals)).rot
-          (p.vertex, Fin.take _ (killTime_le p.signals) p.labels)) m := by
-        rw [G.rot_pow_killTime]
-    _ = G.walkAt (p.vertex, p.labels) (killTime p.signals - m) := by
-        rw [G.walkAt_rot_pow _ hm,
-          G.walkAt_take (p.vertex, p.labels) (killTime_le _) (Nat.sub_le _ _)]
-
-end RotationMap
 
 namespace PCP
 
@@ -133,11 +107,11 @@ namespace WalkLabels
 variable {D : Type*} {T : ℕ}
 
 /-- The walk of length `m ≤ T` along the labels `r`. -/
-def mk {m : ℕ} (hm : m ≤ T) (r : Fin m → D) : WalkLabels D T :=
+@[expose] def mk {m : ℕ} (hm : m ≤ T) (r : Fin m → D) : WalkLabels D T :=
   ⟨⟨m, Nat.lt_succ_of_le hm⟩, r⟩
 
 /-- The walk along the first `m ≤ T` labels of `k`. -/
-def take (m : ℕ) (hm : m ≤ T) (k : Fin T → D) : WalkLabels D T :=
+@[expose] def take (m : ℕ) (hm : m ≤ T) (k : Fin T → D) : WalkLabels D T :=
   mk hm (Fin.take m hm k)
 
 /-- The walk along the first `m` labels of `k` does not depend on how `m` is written. -/
@@ -166,6 +140,7 @@ constraint on a killed walk `p` from `v` to `w`, killed at step `ℓ`, holds whe
 `i < ℓ` the constraint of `R` on the dart crossed there holds between the opinion of `v` about the
 vertex reached after the first `i` steps of `p` and the opinion of `w` about the vertex reached
 after the first `ℓ - (i + 1)` steps of the reverse of `p`, which is the same vertex. -/
+@[expose]
 def power : RegularConstraintGraph V ((Fin T → D) × (Fin T → Fin q)) (WalkLabels D T → α) where
   graph := R.graph.killedPow T q
   rel (p : KilledDart V D T q) a b := ∀ (i : ℕ) (hi : i < killTime p.signals),
@@ -197,7 +172,7 @@ theorem satisfies_power_iff {A : V → WalkLabels D T → α} {p : KilledDart V 
 
 /-- The **truthful opinions** of a labelling `σ` of the vertices: the opinion of `v` about the end
 of a walk from `v` is the label `σ` gives to that end. -/
-def truthful (σ : V → α) (v : V) (w : WalkLabels D T) : α :=
+@[expose] def truthful (σ : V → α) (v : V) (w : WalkLabels D T) : α :=
   σ ((R.graph.pow w.1).neighbor v w.2)
 
 /-- The truthful opinion of `v` about the walk along the first `m` labels of `k` is the label of the
@@ -279,7 +254,7 @@ theorem satisfiable_power_iff (hT : 1 ≤ T) (hq : 2 ≤ q) :
 labelling `A` of the powered constraint graph, relative to a labelling `σ` of `R`, when the step
 comes before `p` is killed, `σ` violates the dart crossed there, and both ends of `p` hold the
 truthful opinions of `σ` at the indices read at that step. -/
-def Hit (A : V → WalkLabels D T → α) (σ : V → α) (p : KilledDart V D T q)
+@[expose] def Hit (A : V → WalkLabels D T → α) (σ : V → α) (p : KilledDart V D T q)
     (i : ℕ) : Prop :=
   ∃ hi : i < killTime p.signals,
     ¬ R.toConstraintGraph.Satisfies σ
@@ -335,7 +310,7 @@ theorem card_alphabet_power [Fintype D] [DecidableEq D] [Fintype α] :
 /-- The **report** about the start of a walk `p` of length `m ≤ T`, under a labelling `A` of the
 powered constraint graph: the opinion that the far end of `p` holds about the start of `p`, read
 along the reverse walk. -/
-def report (A : V → WalkLabels D T → α) {m : ℕ} (hm : m ≤ T) (p : V × (Fin m → D)) : α :=
+@[expose] def report (A : V → WalkLabels D T → α) {m : ℕ} (hm : m ≤ T) (p : V × (Fin m → D)) : α :=
   A ((R.graph.pow m).rot p).1 (.mk hm ((R.graph.pow m).rot p).2)
 
 /-- The report about the start of the reverse of a walk `p` is the opinion of the start of `p` about
@@ -351,6 +326,7 @@ variable [Fintype D]
 open Classical in
 /-- The proportion of the walks of length `m ≤ T` from `v` whose far end reports `σ v` about `v`
 under the labelling `A` of the powered constraint graph; zero for `m > T`. -/
+@[expose]
 noncomputable def truthProb (A : V → WalkLabels D T → α) (σ : V → α) (v : V) (m : ℕ) : ℝ :=
   if hm : m ≤ T then 𝔼 r : Fin m → D, if R.report T A hm (v, r) = σ v then 1 else 0 else 0
 
@@ -374,7 +350,7 @@ open Classical in
 /-- **The plurality decoding** [Dinur, Section 5][Dinur2005] of a labelling `A` of the powered
 constraint graph: the label of `v` most often reported about `v` by the far ends of the killed walks
 from `v`. -/
-noncomputable def decode (A : V → WalkLabels D T → α) (v : V) : α :=
+@[expose] noncomputable def decode (A : V → WalkLabels D T → α) (v : V) : α :=
   (univ.exists_max_image (fun a ↦ #{x : (Fin T → D) × (Fin T → Fin q) |
     R.report T A (killTime_le x.2) (v, Fin.take _ (killTime_le x.2) x.1) = a})
     univ_nonempty).choose

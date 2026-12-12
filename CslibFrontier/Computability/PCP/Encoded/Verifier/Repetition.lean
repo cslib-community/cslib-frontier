@@ -34,7 +34,7 @@ and alphabet width are fixed before the runtime graph.
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09], Chapter 11.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -43,7 +43,7 @@ open Cslib.Complexity Turing.MultiTapeTM
 variable {C α : Type}
 
 /-- Run fixed many edge checks on disjoint coin and answer blocks, accepting their conjunction. -/
-def repeatedEdgeVerifier (width repeats : ℕ) (decode : (Fin width → Bool) → α)
+@[expose] def repeatedEdgeVerifier (width repeats : ℕ) (decode : (Fin width → Bool) → α)
     (eval : C → α → α → Bool) : PCPVerifier (Graph C) :=
   let single := edgeVerifier width decode eval
   let roundCoins (i : ℕ) (gr : Graph C × List Bool) : Graph C × List Bool :=

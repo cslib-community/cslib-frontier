@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.AssignmentTester
 public import CslibFrontier.Computability.PCP.Encoded.Encoding
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
@@ -45,7 +44,7 @@ the executable definitions.
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.HadamardTester
 
@@ -56,7 +55,7 @@ open scoped BigOperators
 variable {α : Type} [Fintype α] [DecidableEq α]
 
 /-- Decide compatibility by checking every assignment to the two endpoint variables. -/
-def compatible (constraint : α → α → Bool) (p q : Fin 2 × α) : Bool :=
+@[expose] def compatible (constraint : α → α → Bool) (p q : Fin 2 × α) : Bool :=
   decide (∃ σ : Fin 2 → α, constraint (σ 0) (σ 1) = true ∧ σ p.1 = p.2 ∧ σ q.1 = q.2)
 
 /-- The executable check expresses the original existential compatibility condition. -/
@@ -67,7 +66,7 @@ theorem compatible_eq_true (constraint : α → α → Bool) (p q : Fin 2 × α)
   simp [compatible, Cslib.PCP.HadamardTester.Compatible]
 
 /-- The quadratic system of a Boolean constraint, computed by finite compatibility checks. -/
-def equationCoeff (constraint : α → α → Bool) :
+@[expose] def equationCoeff (constraint : α → α → Bool) :
     (Fin 2 × α) × (Fin 2 × α) ⊕ Fin 2 → (Fin 2 × α) × (Fin 2 × α) → Bool :=
   Sum.elim (fun q => if compatible constraint q.1 q.2 then 0 else Pi.single q true)
     fun b => ∑ a, Pi.single ((b, a), (b, a)) true
@@ -83,7 +82,7 @@ theorem equationCoeff_eq (constraint : α → α → Bool) :
   | inr b => rfl
 
 /-- Run the existing five checks, supplying the executable quadratic coefficients. -/
-def localTest (constraint : α → α → Bool) : LocalTest (Pos α) (Rand α) Query Bool :=
+@[expose] def localTest (constraint : α → α → Bool) : LocalTest (Pos α) (Rand α) Query Bool :=
   Cslib.PCP.HadamardTester.test (equationCoeff constraint)
 
 /-- Equality of the entire test transfers its existing completeness and soundness theorems. -/
@@ -92,17 +91,23 @@ theorem localTest_eq (constraint : α → α → Bool) :
   simp only [localTest, equationCoeff_eq, hadamardTester]
 
 /-- The queried proof position for a specified constraint, random string, and query number. -/
-def query (constraint : α → α → Bool) (coins : Rand α) (i : Query) : Pos α :=
+@[expose] def query (constraint : α → α → Bool) (coins : Rand α) (i : Query) : Pos α :=
   (localTest constraint).query coins i
 
+/-- The local acceptance predicate of the executable assignment tester is decidable. -/
+instance decidableAccepts (constraint : α → α → Bool) (coins : Rand α)
+    (answers : Query → Bool) : Decidable ((localTest constraint).Accepts coins answers) := by
+  unfold localTest Cslib.PCP.HadamardTester.test LocalTest.and LocalTest.map
+    blrTest tensorTest equationTest inputTest
+  infer_instance
+
 /-- The Boolean acceptance decision on the symbols claimed at the seventeen queries. -/
+@[expose]
 def accepts (constraint : α → α → Bool) (coins : Rand α) (answers : Query → Bool) : Bool :=
-  @decide ((localTest constraint).Accepts coins answers) (by
-    unfold localTest Cslib.PCP.HadamardTester.test LocalTest.and LocalTest.map
-      blrTest tensorTest equationTest inputTest
-    infer_instance)
+  decide ((localTest constraint).Accepts coins answers)
 
 /-- Every computed position is the position specified by the mathematical assignment tester. -/
+@[simp]
 theorem query_eq (constraint : α → α → Bool) (coins : Rand α) (i : Query) :
     query constraint coins i =
       (hadamardTester (fun a b => constraint a b = true)).query coins i := by

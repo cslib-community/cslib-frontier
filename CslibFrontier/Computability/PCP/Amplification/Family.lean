@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.SelectedComposition
-public import CslibFrontier.Computability.PCP.PoweringBound
+public import CslibFrontier.Computability.PCP.Power
+import CslibFrontier.Computability.PCP.PoweringBound
 public import CslibFrontier.Computability.PCP.Preprocess
 public import CslibFrontier.Computability.PCP.Amplifier
 import CslibFrontier.Tactic.LinarithCast
@@ -49,7 +50,7 @@ implement the graph representation and certify each transformation.
 * [I. Dinur, *The PCP theorem by gap amplification*, ECCC TR05-046, revision 1][Dinur2005]
 -/
 
-@[expose] public section
+public section
 
 universe u
 
@@ -83,19 +84,19 @@ instance {D E α : Type*} [Fintype D] [DecidableEq D] [Fintype E] [Fintype α] [
   inferInstanceAs (Fintype (_ × _))
 
 /-- The fraction of value retained by preprocessing with degree `d` and spectral bound `μ`. -/
-noncomputable def retention (d : ℕ) (μ : ℝ) : ℝ :=
+@[expose] noncomputable def retention (d : ℕ) (μ : ℝ) : ℝ :=
   min 1 ((1 - μ) * d) / (4 * (1 + d))
 
 /-- The gain after preprocessing, powering and composition with loss `loss`, at threshold `γ`.
 The powering threshold is `retention d μ * γ / 2`, so gain at least two suffices for doubling. -/
-noncomputable def gain (loss : ℝ) (K d T q : ℕ) (μ γ : ℝ) : ℝ :=
+@[expose] noncomputable def gain (loss : ℝ) (K d T q : ℕ) (μ γ : ℝ) : ℝ :=
   let r := retention d μ
   let c : ℝ := (q - 1) / (4 * K ^ 2)
   r * c ^ 2 / (loss * (c + T ^ 2 * (r * γ / 2) + 2 * T / ((1 - μ) * d / (2 * d + 2))))
 
 /-- The denominator of the gain from powering and composition with loss `loss`, for an alphabet
 of size `K`. -/
-noncomputable def denominator (loss : ℝ) (K d : ℕ) (μ : ℝ) : ℝ :=
+@[expose] noncomputable def denominator (loss : ℝ) (K d : ℕ) (μ : ℝ) : ℝ :=
   loss * (4 * K ^ 2 + 16 * K ^ 4 + 128 * K ^ 5 / ((1 - μ) * d / (2 * d + 2)))
 
 /-- A positive expander degree and a spectral bound below one give positive retention. -/
@@ -147,13 +148,13 @@ def alphabetCard (d K T : ℕ) : ℕ :=
   K ^ ∑ ℓ ∈ range (T + 1), (2 * d + 2) ^ ℓ
 
 /-- The number of output vertices per input edge. -/
-def vertexFactor (d K T q : ℕ) : ℕ :=
+@[expose] def vertexFactor (d K T q : ℕ) : ℕ :=
   2 ^ (alphabetCard d K T + 1) + 2 * (2 ^ (2 * alphabetCard d K T) +
     2 ^ (4 * alphabetCard d K T ^ 2) +
     5 * 2 ^ (20 * alphabetCard d K T ^ 2 + 15 * alphabetCard d K T + 3)) * ((2 * d + 2) * q) ^ T
 
 /-- The number of output edges per input edge. -/
-def edgeFactor (d K T q : ℕ) : ℕ :=
+@[expose] def edgeFactor (d K T q : ℕ) : ℕ :=
   60 * 2 ^ (20 * alphabetCard d K T ^ 2 + 15 * alphabetCard d K T + 3) *
     ((2 * d + 2) * q) ^ T
 
@@ -191,7 +192,7 @@ theorem card_edges [DecidableEq α] :
 
 end Amplification
 
-variable {V : Type*} {E : Type u} {α D : Type*} [Fintype E] [DecidableEq V]
+variable {V : Type*} {E : Type u} {α D : Type*} [Fintype E]
   [Fintype D] [DecidableEq D] (G : ConstraintGraph V E α) {μ : ℝ}
   (X : G.PreprocessExpanders D μ)
 
@@ -316,22 +317,19 @@ namespace Cslib.PCP.ConstraintGraph.Amplification
 open HadamardTester
 
 variable {D : Type} [Fintype D] [DecidableEq D] {μ : ℝ}
-  (X : (G : FinConstraintGraph.{u} SelectedAlphabet) →
-    letI := Classical.decEq G.V
-    G.graph.PreprocessExpanders D μ)
+  (X : (G : FinConstraintGraph.{u} SelectedAlphabet) → G.graph.PreprocessExpanders D μ)
 
 /-- The amplification round on bundled finite graphs. Supplying rotations separately for each
 input permits executable clients to retain their own cloud and vertex numberings. -/
-noncomputable def round (T q : ℕ) [NeZero q]
+@[expose] noncomputable def round (T q : ℕ) [NeZero q]
     (G : FinConstraintGraph.{u} SelectedAlphabet) :
     FinConstraintGraph.{u} SelectedAlphabet :=
-  letI := Classical.decEq G.V
   ⟨Vertex D G.E SelectedAlphabet T q, Edge D G.E SelectedAlphabet T q,
     G.graph.amplifyWith (X G) T q⟩
 
 /-- A supplied expander construction and parameters with enough gain give an amplifier. The
 result is mathematical; the encoded implementation and running time need separate certificates. -/
-noncomputable def amplifier [Nonempty D] (T q : ℕ) [NeZero q] (hμ : μ < 1) (hq : 2 ≤ q)
+@[expose] noncomputable def amplifier [Nonempty D] (T q : ℕ) [NeZero q] (hμ : μ < 1) (hq : 2 ≤ q)
     (hT : T = 4 * Fintype.card SelectedAlphabet * (q - 1))
     {γ : ℝ} (hγ : 0 < γ) (hγ₁ : γ ≤ 1)
     (hgain : 2 ≤ gain 840 (Fintype.card SelectedAlphabet) (Fintype.card D) T q μ γ) :
@@ -352,10 +350,8 @@ noncomputable def amplifier [Nonempty D] (T q : ℕ) [NeZero q] (hμ : μ < 1) (
       (card_edges (D := D) (E := G.E) (α := SelectedAlphabet) T q).trans_le
         (Nat.mul_le_mul_right _ (Nat.le_add_left _ _))
     satisfiable_iff G :=
-      letI := Classical.decEq G.V
       G.graph.satisfiable_amplifyWith_iff (X G) hμ hT₁ hq
     min_le_unsatVal G :=
-      letI := Classical.decEq G.V
       G.graph.min_le_unsatVal_amplifyWith (X G) hμ hq hT hγ.le hgain }
 
 end Cslib.PCP.ConstraintGraph.Amplification

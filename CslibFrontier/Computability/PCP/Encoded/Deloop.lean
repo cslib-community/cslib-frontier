@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.Encoded.Encoding
 public import CslibFrontier.Computability.PCP.Encoded.ParallelEdges
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 import CslibFrontier.Computability.PCP.Encoded.Count
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Tactic.PolyTime
@@ -43,7 +42,7 @@ adaptation to the executable graph API.
   alphabet, under the framed graph and table encodings.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -53,13 +52,19 @@ variable {α : Type}
 
 /-- The image of an edge under loop removal: a loop at `u` becomes an edge from `2 u` to `2 u + 1`
 whose relation reads the label of `2 u` twice; any other edge is renumbered by doubling. -/
-def deloopEdge (d : Edge (α → α → Bool)) : Edge (α → α → Bool) :=
+@[expose] def deloopEdge (d : Edge (α → α → Bool)) : Edge (α → α → Bool) :=
   if d.src == d.dst then ⟨2 * d.src, 2 * d.src + 1, fun a _ => d.constraint a a⟩
   else ⟨2 * d.src, 2 * d.dst, d.constraint⟩
 
 /-- **Loop removal**: double the vertex numbers and redirect every loop to a fresh vertex. -/
-def deloop (g : Graph (α → α → Bool)) : Graph (α → α → Bool) :=
+@[expose] def deloop (g : Graph (α → α → Bool)) : Graph (α → α → Bool) :=
   ⟨2 * g.vertices, g.edges.map deloopEdge⟩
+
+/-- Loop removal doubles the number of vertices. -/
+@[simp]
+theorem vertices_deloop (g : Graph (α → α → Bool)) :
+    (deloop g).vertices = 2 * g.vertices :=
+  rfl
 
 /-- Loop removal keeps the number of edge occurrences. -/
 @[simp]

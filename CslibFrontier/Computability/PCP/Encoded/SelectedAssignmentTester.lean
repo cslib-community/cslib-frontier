@@ -37,7 +37,7 @@ the alphabet size.
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.SelectedHadamardTester
 
@@ -46,7 +46,7 @@ open Cslib.PCP.HadamardTester Turing.MultiTapeTM
 variable {α : Type} [Fintype α] [DecidableEq α]
 
 /-- Select a check using executable quadratic coefficients. -/
-def localTest (constraint : α → α → Bool) :
+@[expose] def localTest (constraint : α → α → Bool) :
     LocalTest (Pos α) (Fin 5 × Rand α) (Fin 6) Bool :=
   LocalTest.mix (checks (Encoded.HadamardTester.equationCoeff constraint))
 
@@ -56,21 +56,26 @@ theorem localTest_eq (constraint : α → α → Bool) :
   simp only [localTest, Encoded.HadamardTester.equationCoeff_eq, selectedHadamardTester]
 
 /-- Compute one of the six queries for the specified branch and product coins. -/
+@[expose]
 def query (constraint : α → α → Bool) (coins : Fin 5 × Rand α) (i : Fin 6) : Pos α :=
   (localTest constraint).query coins i
 
+/-- The local acceptance predicate of the selected executable tester is decidable. -/
+instance decidableAccepts (constraint : α → α → Bool) (coins : Fin 5 × Rand α)
+    (answers : Fin 6 → Bool) : Decidable ((localTest constraint).Accepts coins answers) := by
+  rcases coins with ⟨i, coins⟩
+  refine Fin.cases ?_ (fun i ↦ Fin.cases ?_ (fun i ↦ Fin.cases ?_
+    (fun i ↦ Fin.cases ?_ (fun i ↦ Fin.cases ?_ (fun i ↦ Fin.elim0 i) i) i) i) i) i
+  all_goals
+    unfold localTest LocalTest.mix checks LocalTest.comapRand LocalTest.padQueries
+      LocalTest.reindexQueries LocalTest.map blrTest tensorTest equationTest inputTest
+    dsimp
+    infer_instance
+
 /-- Decide the selected check, ignoring padding answers. -/
-def accepts (constraint : α → α → Bool) (coins : Fin 5 × Rand α)
+@[expose] def accepts (constraint : α → α → Bool) (coins : Fin 5 × Rand α)
     (answers : Fin 6 → Bool) : Bool :=
-  @decide ((localTest constraint).Accepts coins answers) (by
-    rcases coins with ⟨i, coins⟩
-    refine Fin.cases ?_ (fun i ↦ Fin.cases ?_ (fun i ↦ Fin.cases ?_
-      (fun i ↦ Fin.cases ?_ (fun i ↦ Fin.cases ?_ (fun i ↦ Fin.elim0 i) i) i) i) i) i
-    all_goals
-      unfold localTest LocalTest.mix checks LocalTest.comapRand LocalTest.padQueries
-        LocalTest.reindexQueries LocalTest.map blrTest tensorTest equationTest inputTest
-      dsimp
-      infer_instance)
+  decide ((localTest constraint).Accepts coins answers)
 
 /-- Computed queries agree with the selected mathematical tester. -/
 theorem query_eq (constraint : α → α → Bool) (coins : Fin 5 × Rand α) (i : Fin 6) :

@@ -66,7 +66,7 @@ proof; `LocalTest.and` runs two tests on independent random strings and accepts 
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP
 
@@ -88,45 +88,45 @@ variable {P P' R R' Q Q' Γ E : Type*} (T : LocalTest P R Q Γ)
 
 /-- The test **passes** the proof `π` on the random string `r` when it accepts the symbols of `π`
 at the positions it queries. -/
-def Passes (π : P → Γ) (r : R) : Prop :=
+@[expose] def Passes (π : P → Γ) (r : R) : Prop :=
   T.Accepts r fun i ↦ π (T.query r i)
 
 /-! ### Combining tests -/
 
 /-- The test `T` run through the renaming `f : P → P'` of its positions: it reads `f (query r i)`.
 On a proof indexed by `P'` it is `T` run on the part of the proof that `f` selects. -/
-def map (f : P → P') : LocalTest P' R Q Γ where
+@[expose] def map (f : P → P') : LocalTest P' R Q Γ where
   query r i := f (T.query r i)
   Accepts := T.Accepts
 
 /-- Run a test using the random string extracted by `f`. This does not assert that `f`
 preserves the uniform distribution. -/
-def comapRand (f : R' → R) : LocalTest P R' Q Γ where
+@[expose] def comapRand (f : R' → R) : LocalTest P R' Q Γ where
   query r := T.query (f r)
   Accepts r := T.Accepts (f r)
 
 /-- Replace the query layout by `Q'`: `read` chooses the old query at each new position,
 and `use` selects the answers consumed by the original predicate. A left inverse makes this
 an exact padding or rearrangement, as expressed by `passes_reindexQueries`. -/
-def reindexQueries (read : Q' → Q) (use : Q → Q') : LocalTest P R Q' Γ where
+@[expose] def reindexQueries (read : Q' → Q) (use : Q → Q') : LocalTest P R Q' Γ where
   query r i := T.query r (read i)
   Accepts r a := T.Accepts r (a ∘ use)
 
 /-- Pad a nonempty query layout to length `m`, repeating the first query at unused positions.
 The acceptance predicate ignores those additional answers. -/
-def padQueries {n m : ℕ} (T : LocalTest P R (Fin (n + 1)) Γ) (h : n + 1 ≤ m) :
+@[expose] def padQueries {n m : ℕ} (T : LocalTest P R (Fin (n + 1)) Γ) (h : n + 1 ≤ m) :
     LocalTest P R (Fin m) Γ :=
   T.reindexQueries (fun i ↦ if hi : i.val < n + 1 then ⟨i.val, hi⟩ else 0) (Fin.castLE h)
 
 /-- The **conjunction** of two tests: on independent random strings `r` and `r'`, run both tests,
 making the queries of both, and accept when both accept. -/
-def and (T' : LocalTest P R' Q' Γ) : LocalTest P (R × R') (Q ⊕ Q') Γ where
+@[expose] def and (T' : LocalTest P R' Q' Γ) : LocalTest P (R × R') (Q ⊕ Q') Γ where
   query r := Sum.elim (T.query r.1) (T'.query r.2)
   Accepts r a := T.Accepts r.1 (a ∘ Sum.inl) ∧ T'.Accepts r.2 (a ∘ Sum.inr)
 
 /-- The test that runs a uniformly random test of the family `T`: on the random string `(e, r)`, it
 runs `T e` on `r`. -/
-def mix (T : E → LocalTest P R Q Γ) : LocalTest P (E × R) Q Γ where
+@[expose] def mix (T : E → LocalTest P R Q Γ) : LocalTest P (E × R) Q Γ where
   query r := (T r.1).query r.2
   Accepts r := (T r.1).Accepts r.2
 
@@ -172,7 +172,7 @@ variable (T) [Fintype R]
 open Classical in
 /-- The **acceptance probability** of the test on the proof `π`: the probability that it passes `π`
 on a uniformly random string. -/
-noncomputable def acceptProb (π : P → Γ) : ℝ :=
+@[expose] noncomputable def acceptProb (π : P → Γ) : ℝ :=
   𝔼 r, if T.Passes π r then 1 else 0
 
 open Classical in
@@ -282,14 +282,14 @@ the test is to read. For every random string `r` and query `i`, the edge `(r, i)
 vertex of `r` to the position `query r i`, and holds when the symbols claimed at `r` make the test
 accept and the `i`-th of them is the symbol of the position. The alphabet `Γ × (Q → Γ)` serves both
 kinds of vertices: positions use the first component and random strings the second one. -/
-def toConstraintGraph : ConstraintGraph (P ⊕ R) (R × Q) (Γ × (Q → Γ)) where
+@[expose] def toConstraintGraph : ConstraintGraph (P ⊕ R) (R × Q) (Γ × (Q → Γ)) where
   src x := .inr x.1
   dst x := .inl (T.query x.1 x.2)
   rel x a b := T.Accepts x.1 a.2 ∧ a.2 x.2 = b.1
 
 /-- The proof carried by a labelling of the constraint graph of a test: the symbols of the
 positions. -/
-def proofOf (A : P ⊕ R → Γ × (Q → Γ)) (p : P) : Γ :=
+@[expose] def proofOf (A : P ⊕ R → Γ × (Q → Γ)) (p : P) : Γ :=
   (A (.inl p)).1
 
 variable {T}
@@ -315,11 +315,11 @@ section Count
 
 variable [Fintype R] [Fintype Q]
 
-open Classical in
 /-- **Soundness of the constraint graph of a test**, counting version: the random strings on which
 the test does not pass the proof carried by a labelling are at most as many as the edges the
 labelling violates. -/
-theorem card_filter_not_passes_le_card_unsatEdges [Nonempty Q] (A : P ⊕ R → Γ × (Q → Γ)) :
+theorem card_filter_not_passes_le_card_unsatEdges [Nonempty Q] (A : P ⊕ R → Γ × (Q → Γ))
+    [DecidablePred (T.Passes (proofOf A))] :
     #{r | ¬ T.Passes (proofOf A) r} ≤ #(T.toConstraintGraph.unsatEdges A) := by
   classical
   choose! i hi using fun r (h : ¬ T.Passes (proofOf A) r) ↦ exists_not_satisfies_of_not_passes h
@@ -346,7 +346,7 @@ variable (T) in
 /-- The labelling of the constraint graph of a test by a proof `π`: every position carries its
 symbol, and every random string the symbols of `π` that the test reads on it. The symbol `γ` fills
 the components that the constraints do not read. -/
-def labellingOf (π : P → Γ) (γ : Γ) : P ⊕ R → Γ × (Q → Γ) :=
+@[expose] def labellingOf (π : P → Γ) (γ : Γ) : P ⊕ R → Γ × (Q → Γ) :=
   Sum.elim (fun p ↦ (π p, fun _ ↦ γ)) fun r ↦ (γ, fun i ↦ π (T.query r i))
 
 /-- The labelling of the constraint graph by a proof carries that proof. -/
@@ -382,6 +382,20 @@ random string, the labelling by `π` satisfies the constraint graph. -/
 theorem satisfiable_toConstraintGraph [Nonempty Γ] {π : P → Γ} (h : ∀ r, T.Passes π r) :
     T.toConstraintGraph.Satisfiable :=
   ⟨T.labellingOf π (Classical.arbitrary Γ), fun x ↦ satisfies_labellingOf (h x.1)⟩
+
+/-- Passing a local test is decidable whenever its acceptance predicate is decidable. -/
+@[expose] def decidablePasses [∀ r a, Decidable (T.Accepts r a)] (r : R) (π : P → Γ) :
+    Decidable (T.Passes π r) :=
+  inferInstanceAs (Decidable (T.Accepts r fun q => π (T.query r q)))
+
+namespace DecidablePasses
+
+/-- Scoped decidability instance for `LocalTest.Passes` over an arbitrary alphabet `Γ`. -/
+scoped instance instDecidablePasses [∀ r a, Decidable (T.Accepts r a)]
+    (r : R) (π : P → Γ) : Decidable (T.Passes π r) :=
+  T.decidablePasses r π
+
+end DecidablePasses
 
 end LocalTest
 

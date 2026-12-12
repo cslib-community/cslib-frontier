@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.PCP.Encoded.Size
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Graph invariants and iteration size
@@ -40,7 +39,7 @@ existing iteration calculus; no new iteration rule or machine construction is ne
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -49,7 +48,7 @@ open Turing.MultiTapeTM
 variable {C Input : Type} {enc : C ↪ List Bool} {input : Input ↪ List Bool}
 
 /-- A graph-size invariant bounds the complete framed state throughout the loop. -/
-def iterationSize (factor descriptorBound rounds : ℕ) (g : Graph C) : ℕ :=
+@[expose] def iterationSize (factor descriptorBound rounds : ℕ) (g : Graph C) : ℕ :=
   let size := max factor 1 ^ rounds * (g.vertices + g.edges.length)
   2 * size + 1 + size * (8 * size + 2 * descriptorBound + 5)
 
@@ -65,6 +64,23 @@ theorem polyBounded_iterationSize_clog {graph : Input → Graph C}
   unfold iterationSize
   fun_prop
 
+/-- A preserved graph invariant with fixed linear cardinality growth bounds the total vertex and
+edge counts at every iteration step. -/
+theorem iterate_vertices_add_edges_le {step : Graph C → Graph C} {valid : Graph C → Prop}
+    (factor : ℕ) (hvalid : ∀ g, valid g → valid (step g))
+    (hgrowth : ∀ g, valid g →
+      (step g).vertices + (step g).edges.length ≤ factor * (g.vertices + g.edges.length))
+    {g : Graph C} (hg : valid g) (k : ℕ) :
+    valid (step^[k] g) ∧
+      (step^[k] g).vertices + (step^[k] g).edges.length ≤
+        max factor 1 ^ k * (g.vertices + g.edges.length) := by
+  induction k with
+  | zero => exact ⟨hg, by simp⟩
+  | succ k ih =>
+    rw [Function.iterate_succ_apply', pow_succ', mul_assoc]
+    exact ⟨hvalid _ ih.1, (hgrowth _ ih.1).trans
+      (Nat.mul_le_mul (Nat.le_max_left _ _) ih.2)⟩
+
 /-- A preserved graph invariant with fixed linear cardinality growth and bounded descriptors
 bounds every intermediate encoding, including the initial state and all list framing. -/
 theorem iterate_length_encoding_le {step : Graph C → Graph C} {valid : Graph C → Prop}
@@ -77,21 +93,13 @@ theorem iterate_length_encoding_le {step : Graph C → Graph C} {valid : Graph C
       (step g).vertices + (step g).edges.length ≤ factor * (g.vertices + g.edges.length))
     {g : Graph C} (hg : valid g) {i rounds : ℕ} (hi : i ≤ rounds) :
     (encoding enc (step^[i] g)).length ≤ iterationSize factor descriptorBound rounds g := by
-  have htrace (k : ℕ) : valid (step^[k] g) ∧
-      (step^[k] g).vertices + (step^[k] g).edges.length ≤
-        max factor 1 ^ k * (g.vertices + g.edges.length) := by
-    induction k with
-    | zero => exact ⟨hg, by simp⟩
-    | succ k ih =>
-      rw [Function.iterate_succ_apply', pow_succ', mul_assoc]
-      exact ⟨hvalid _ ih.1, (hgrowth _ ih.1).trans
-        (Nat.mul_le_mul (Nat.le_max_left _ _) ih.2)⟩
-  have hs := (htrace i).2.trans (Nat.mul_le_mul_right (g.vertices + g.edges.length)
+  have htrace := iterate_vertices_add_edges_le factor hvalid hgrowth hg i
+  have hs := htrace.2.trans (Nat.mul_le_mul_right (g.vertices + g.edges.length)
     (Nat.pow_le_pow_right (Nat.le_max_right factor 1) hi))
   have hv := (Nat.le_add_right (step^[i] g).vertices (step^[i] g).edges.length).trans hs
   have he := (Nat.le_add_left (step^[i] g).edges.length (step^[i] g).vertices).trans hs
-  apply ((hwellFormed _ (htrace i).1).length_encoding_le enc descriptorBound
-    (hdescriptors _ (htrace i).1)).trans
+  apply ((hwellFormed _ htrace.1).length_encoding_le enc descriptorBound
+    (hdescriptors _ htrace.1)).trans
   dsimp only [iterationSize]
   gcongr
 

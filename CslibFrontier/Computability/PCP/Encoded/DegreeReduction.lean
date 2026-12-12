@@ -39,7 +39,7 @@ uniform certificate for the numerical cloud rotation.
 * [I. Dinur, *The PCP theorem by gap amplification*, ECCC TR05-046, revision 1][Dinur2005]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -49,7 +49,7 @@ variable {C α D Input : Type} {input : Input ↪ List Bool}
   {enc : C ↪ List Bool} {labelEncoding : D ↪ List Bool}
 
 /-- Consecutive vertex identifiers for the two ends of each numbered edge. -/
-def halfEdgeNumber (p : ℕ × Bool) : ℕ :=
+@[expose] def halfEdgeNumber (p : ℕ × Bool) : ℕ :=
   2 * p.1 + if p.2 then 1 else 0
 
 /-- Numbering half-edges uses only unary arithmetic. -/
@@ -71,12 +71,12 @@ theorem halfEdgeNumber_lt {p : ℕ × Bool} {edges : ℕ} (hp : p.1 < edges) :
   cases b <;> dsimp only [halfEdgeNumber] <;> lia
 
 /-- Edge-link labels are `none`; cloud-link labels are `some d`. -/
-def degreeReduceDarts (g : Graph C) (labels : List D) : List ((ℕ × Bool) × Option D) :=
+@[expose] def degreeReduceDarts (g : Graph C) (labels : List D) : List ((ℕ × Bool) × Option D) :=
   g.halfEdges.product (none :: labels.map some)
 
 /-- The constraint descriptor is `none` for equality or `some (reverse, original)` for an
 original edge constraint, with its argument order retained. -/
-def degreeReduceEdge (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
+@[expose] def degreeReduceEdge (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (g : Graph C) : (ℕ × Bool) × Option D → Edge (Option (Bool × C))
   | ((edge, side), label) =>
     label.elim
@@ -86,13 +86,13 @@ def degreeReduceEdge (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
         halfEdgeNumber (g.cloudRotation fallback rotate ((edge, side), d)).1, none⟩
 
 /-- Construct the entire degree-reduced graph as ordinary enumeration followed by mapping. -/
-def degreeReduce (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
+@[expose] def degreeReduce (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (labels : List D) (g : Graph C) : Graph (Option (Bool × C)) :=
   ⟨2 * g.edges.length,
     (g.degreeReduceDarts labels).map (g.degreeReduceEdge fallback rotate)⟩
 
 /-- Evaluate an original oriented constraint or a cloud equality constraint. -/
-def degreeReduceEval [DecidableEq α] (eval : C → α → α → Bool)
+@[expose] def degreeReduceEval [DecidableEq α] (eval : C → α → α → Bool)
     (constraint : Option (Bool × C)) (a b : α) : Bool :=
   constraint.elim (decide (a = b)) fun p => if p.1 then eval p.2 b a else eval p.2 a b
 
@@ -150,7 +150,15 @@ theorem isPolyTime_degreeReduceEval [DecidableEq α] {alphabet : α ↪ List Boo
       (encProd (encDegreeReduceConstraint enc) (encProd alphabet alphabet)) encBool := by
   polytime [degreeReduceEval]
 
+/-- Degree reduction has one vertex for each of the `2 |E|` half-edges. -/
+@[simp]
+theorem vertices_degreeReduce (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
+    (labels : List D) (g : Graph C) :
+    (g.degreeReduce fallback rotate labels).vertices = 2 * g.edges.length :=
+  rfl
+
 /-- A degree-reduced edge list has the expected number of darts. -/
+@[simp]
 theorem length_edges_degreeReduce (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (labels : List D) (g : Graph C) :
     (g.degreeReduce fallback rotate labels).edges.length =
@@ -175,13 +183,13 @@ theorem nodup_degreeReduceDarts (g : Graph C) (labels : List D) (hlabels : label
   g.nodup_halfEdges.product (List.nodup_cons.mpr ⟨by simp, hlabels.map (Option.some_injective _)⟩)
 
 /-- Forget the finite index proofs in a mathematical degree-reduction dart. -/
-def numberDart {edges : ℕ} (p : (Fin edges × Bool) × (Unit ⊕ D)) :
+@[expose] def numberDart {edges : ℕ} (p : (Fin edges × Bool) × (Unit ⊕ D)) :
     (ℕ × Bool) × Option D :=
   (Prod.map Fin.val id p.1, p.2.elim (fun _ => none) some)
 
 /-- The ordered output occurrences are indexed by the mathematical degree-reduction darts.
 The original edge precedes the cloud edges at each half-edge. -/
-def degreeReduceEnumeration [DecidableEq D] (g : Graph C) (fallback : C)
+@[expose] def degreeReduceEnumeration [DecidableEq D] (g : Graph C) (fallback : C)
     (rotate : ℕ × (ℕ × D) → ℕ × D) (labels : List D)
     (hlabels : labels.Nodup) (hmem : ∀ d, d ∈ labels) :
     List.Enumeration (g.degreeReduce fallback rotate labels).edges
@@ -309,7 +317,7 @@ theorem le_unsatVal_degreeReduce [DecidableEq α] [Nonempty α] [Fintype D]
   rw [unsatVal_degreeReduce g eval fallback family rotate hrotate labels hlabels hmem]
   apply (g.toGraph eval).le_unsatVal_degreeReduce
   intro vertex
-  simpa only [cloudFamily, RotationMap.spectralExpansion_reindex] using
+  simpa only [spectralExpansion_cloudFamily] using
     hgap (g.cloud fallback vertex).length
 
 include hrotate in

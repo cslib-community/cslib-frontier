@@ -47,7 +47,7 @@ isolated, and `toFiniteGraph` recovers the corresponding finite constraint graph
 * [I. Dinur, *The PCP theorem by gap amplification*, ECCC TR05-046, revision 1][Dinur2005]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded
 
@@ -62,7 +62,7 @@ structure Edge (Constraint : Type) where
   dst : ℕ
   /-- The data interpreted by the constraint evaluator. -/
   constraint : Constraint
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 namespace Edge
 
@@ -93,7 +93,7 @@ structure Graph (Constraint : Type) where
   vertices : ℕ
   /-- The ordered edges, including parallel edges and loops. -/
   edges : List (Edge Constraint)
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 namespace Graph
 
@@ -108,11 +108,11 @@ attribute [fun_prop] encoding_vertices_polyTime encoding_edges_polyTime encoding
 variable {α Input : Type} {input : Input ↪ List Bool} {enc : C ↪ List Bool}
 
 /-- All listed endpoints are among the declared vertices. -/
-def WellFormed (g : Graph C) : Prop :=
+@[expose] def WellFormed (g : Graph C) : Prop :=
   ∀ e ∈ g.edges, e.src < g.vertices ∧ e.dst < g.vertices
 
 /-- Check the endpoint bounds by a scan through the edge records. -/
-def isWellFormed (g : Graph C) : Bool :=
+@[expose] def isWellFormed (g : Graph C) : Bool :=
   g.edges.all fun e => decide (e.src < g.vertices ∧ e.dst < g.vertices)
 
 /-- The executable endpoint check is exact. -/
@@ -128,8 +128,13 @@ theorem isPolyTime_isWellFormed (enc : C ↪ List Bool) :
   fun_prop
 
 /-- Read an edge by its natural-number index, returning a specified fallback if it is absent. -/
-def edgeAt (fallback : C) (g : Graph C) (i : ℕ) : Edge C :=
+@[expose] def edgeAt (fallback : C) (g : Graph C) (i : ℕ) : Edge C :=
   g.edges.getD i ⟨0, 0, fallback⟩
+
+/-- On any in-bounds edge index, `edgeAt` returns the stored edge record. -/
+theorem edgeAt_eq_getElem (fallback : C) (g : Graph C) (i : ℕ) (hi : i < g.edges.length) :
+    g.edgeAt fallback i = g.edges[i] :=
+  List.getD_eq_getElem g.edges ⟨0, 0, fallback⟩ hi
 
 /-- A computed graph determines the edge encoding before the index is checked. -/
 @[fun_prop]
@@ -143,7 +148,7 @@ theorem isPolyTime_edgeAt {graph : Input → Graph C} {index : Input → ℕ}
 
 /-- Check a numbered edge against a list of labels. Both lookups are total, with explicit
 fallbacks; the correctness theorem applies to valid edge indices. -/
-def checkEdge (eval : C → α → α → Bool) (fallback : C) (label : α)
+@[expose] def checkEdge (eval : C → α → α → Bool) (fallback : C) (label : α)
     (g : Graph C) (labels : List α) (i : ℕ) : Bool :=
   let e := g.edgeAt fallback i
   eval e.constraint (labels.getD e.src label) (labels.getD e.dst label)
@@ -163,7 +168,7 @@ theorem isPolyTime_checkEdge {alphabet : α ↪ List Bool}
   fun_prop [checkEdge]
 
 /-- Interpret the explicit edge list on natural-number vertices. Unlisted vertices are isolated. -/
-def toGraph (g : Graph C) (eval : C → α → α → Bool) :
+@[expose] def toGraph (g : Graph C) (eval : C → α → α → Bool) :
     ConstraintGraph ℕ (Fin g.edges.length) α where
   src i := (g.edges.get i).src
   dst i := (g.edges.get i).dst
@@ -192,7 +197,7 @@ theorem checkEdge_eq_true_iff (g : Graph C) (eval : C → α → α → Bool)
   simp [checkEdge, edgeAt, toGraph, ConstraintGraph.Satisfies]
 
 /-- Interpret a well-formed edge list using exactly its declared finite vertex set. -/
-def toFiniteGraph (g : Graph C) (eval : C → α → α → Bool) (hg : g.WellFormed) :
+@[expose] def toFiniteGraph (g : Graph C) (eval : C → α → α → Bool) (hg : g.WellFormed) :
     ConstraintGraph (Fin g.vertices) (Fin g.edges.length) α where
   src i := ⟨(g.edges.get i).src, (hg _ (List.get_mem ..)).1⟩
   dst i := ⟨(g.edges.get i).dst, (hg _ (List.get_mem ..)).2⟩

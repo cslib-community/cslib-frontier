@@ -37,7 +37,7 @@ killing rate, degree and alphabet are fixed parameters of this transformation.
 * [J. Radhakrishnan, *Gap amplification in PCPs using lazy random walks*][Radhakrishnan2006]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -53,6 +53,7 @@ abbrev PowerLabel (D : Type) (T q : ℕ) :=
 abbrev PowerAlphabet (D α : Type) (T : ℕ) := WalkLabels (PreprocessLabel D) T → α
 
 /-- Construct one powered edge and its complete Boolean relation. -/
+@[expose]
 def powerPreprocessEdge [DecidableEq α] (eval : C → α → α → Bool) (fallback : C)
     (rotate : ℕ × (ℕ × D) → ℕ × D) (T q : ℕ) [NeZero q]
     (g : Graph C) (dart : (ℕ × Bool) × PowerLabel D T q) :
@@ -64,7 +65,7 @@ def powerPreprocessEdge [DecidableEq α] (eval : C → α → α → Bool) (fall
     fun a b => RegularConstraintGraph.powerRelationWithInput rot rel T q (g, dart, a, b)⟩
 
 /-- Enumerate every half-edge and supplied killed walk, computing endpoints and constraints. -/
-def powerPreprocess [DecidableEq α] (eval : C → α → α → Bool) (fallback : C)
+@[expose] def powerPreprocess [DecidableEq α] (eval : C → α → α → Bool) (fallback : C)
     (rotate : ℕ × (ℕ × D) → ℕ × D) (T q : ℕ) [NeZero q]
     (walks : List (PowerLabel D T q)) (g : Graph C) :
     Graph (PowerAlphabet D α T → PowerAlphabet D α T → Bool) :=
@@ -91,7 +92,7 @@ theorem length_edges_powerPreprocess [DecidableEq α] (eval : C → α → α �
 
 /-- The ordered output occurrences are indexed by the mathematical killed-walk darts.
 Mapping darts to stored edges preserves multiplicities, including equal constraints. -/
-def powerPreprocessEnumeration [DecidableEq α] [DecidableEq D] (g : Graph C)
+@[expose] def powerPreprocessEnumeration [DecidableEq α] [DecidableEq D] (g : Graph C)
     (eval : C → α → α → Bool) (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (T q : ℕ) [NeZero q] (walks : List (PowerLabel D T q))
     (hwalks : walks.Nodup) (hmem : ∀ d, d ∈ walks) :

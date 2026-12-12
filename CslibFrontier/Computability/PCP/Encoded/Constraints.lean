@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.Encoded.Basic
 public import CslibFrontier.Computability.PCP.Encoded.Encoding
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.EncLen
@@ -43,7 +42,7 @@ No decidability or efficiency is inferred for arbitrary proposition-valued const
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded.Graph
 
@@ -53,7 +52,7 @@ variable {C C' C'' α Input : Type} {input : Input ↪ List Bool}
   {enc : C ↪ List Bool} {enc' : C' ↪ List Bool}
 
 /-- Change each constraint descriptor, preserving the vertex count, edge order, and endpoints. -/
-def mapConstraints (f : C → C') (g : Graph C) : Graph C' :=
+@[expose] def mapConstraints (f : C → C') (g : Graph C) : Graph C' :=
   ⟨g.vertices, g.edges.map fun e => ⟨e.src, e.dst, f e.constraint⟩⟩
 
 /-- Applying the identity descriptor map leaves the graph unchanged. -/

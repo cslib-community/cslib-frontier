@@ -42,7 +42,7 @@ produce graphs above the fixed positive gap, with all endpoints in the declared 
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Chapter 22][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded
 
@@ -53,7 +53,7 @@ open ConstraintGraph.Amplification.Arithmetic
 attribute [local instance] Cslib.PCP.HadamardTester.instFinEnumBool
 
 /-- Split, compact, normalize, and amplify a CNF formula using the concrete arithmetic family. -/
-def gapGraph {V : Type} [DecidableEq V] (φ : CNF V) :
+@[expose] def gapGraph {V : Type} [DecidableEq V] (φ : CNF V) :
     Graph (SelectedAlphabet → SelectedAlphabet → Bool) :=
   (Graph.ofCompactCNF φ.to3CNF).composeSelectedEnumerated.arithmeticAmplify
 
