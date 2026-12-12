@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowRecipe
 public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.RowFourthMoment
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
+import CslibFrontier.Foundations.Data.Finset.KthLargest.Moment
 
 /-!
 # Fourth-moment row bounds and zero extension
@@ -109,17 +110,6 @@ lemma full_rank_four_max {ι : Type*} [DecidableEq ι] (Ya Yt : Finset ι) (e b�
   linarith [h y hy, abs_le_kthLargest_one Ya b₀ y hy, abs_le_kthLargest_one Ya z₀ y hy,
     hite b₁, hite z₁]
 
-/-- The zero-padded maximum on a finite set is either zero or attained at a member of the set. -/
-private theorem kthLargest_one_eq_zero_or_exists_mem {α : Type*} (s : Finset α) (h : α → ℝ) :
-    kthLargest 1 s h = 0 ∨ ∃ y ∈ s, kthLargest 1 s h = h y := by
-  rcases eq_or_lt_of_le (kthLargest_nonneg (k := 1) (s := s) (h := h)) with h0 | hpos
-  · exact Or.inl h0.symm
-  · obtain ⟨y, hy⟩ := card_pos.mp ((le_kthLargest_iff (by decide : 0 < 1) hpos).mp le_rfl)
-    obtain ⟨hys, hry⟩ := mem_filter.mp hy
-    refine Or.inr ⟨y, hys, le_antisymm hry (not_lt.mp fun hlt => lt_irrefl (kthLargest 1 s h) ?_)⟩
-    exact (lt_kthLargest_iff (by decide : 0 < 1) hpos.le).mpr
-      (card_pos.mpr ⟨y, mem_filter.mpr ⟨hys, hlt⟩⟩)
-
 /-- Monotonicity for nonnegative actual row envelopes in the same source environment. -/
 lemma vertex_mono_nonneg {Ω V : Type*} [Fintype Ω] [Fintype V] {p : ℕ}
     (X : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] {N u : ℝ} (hNu : 0 ≤ N * u)
@@ -130,14 +120,16 @@ lemma vertex_mono_nonneg {Ω V : Type*} [Fintype Ω] [Fintype V] {p : ℕ}
   rw [abs_of_nonneg (hf σ x), abs_of_nonneg ((hf σ x).trans (hfg σ x))]
   exact pow_le_pow_left₀ (hf σ x) (hfg σ x) p
 
-lemma row_add_budget {Ω V : Type*} [Fintype Ω] [Fintype V] {p : ℕ} [NeZero p]
+lemma row_add_budget {Ω V : Type*} [Fintype Ω] [Fintype V] {p : ℕ}
     (X Y : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)]
     {N u a b : ℝ} (hNu : 0 ≤ N * u) (ha : 0 ≤ a) (hb : 0 ≤ b)
     (f g : Ω → V → V → ℝ)
     (hf : rowNormPow p N u X Y f ≤ a ^ p) (hg : rowNormPow p N u X Y g ≤ b ^ p) :
     rowNormPow p N u X Y (fun σ x y => f σ x y + g σ x y) ≤ (a + b) ^ p := by
-  rw [rowNormPow_eq_vertexNormPow] at hf hg ⊢
-  exact vertexNormPow_add_le_pow_add (NeZero.ne p) hNu _ _ ha hb hf hg
+  rcases eq_or_ne p 0 with rfl | hp
+  · simpa [rowNormPow] using hf
+  · rw [rowNormPow_eq_vertexNormPow] at hf hg ⊢
+    exact vertexNormPow_add_le_pow_add hp hNu _ _ ha hb hf hg
 
 lemma row_mono_abs {Ω V : Type*} [Fintype Ω] [Fintype V]
     (X Y : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)]
@@ -160,16 +152,10 @@ lemma vertex_row_max {Ω V : Type*} [Fintype Ω] [Fintype V] {p : ℕ} [NeZero p
     (X Y : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)]
     {N u : ℝ} (hNu : 0 ≤ N * u) (f : Ω → V → V → ℝ) :
     vertexNormPow p N u X (fun σ x => kthLargest 1 {y | Y σ y} (fun y => |f σ x y|)) ≤
-      rowNormPow p N u X Y f := by
-  refine mul_le_mul_of_nonneg_left (expect_le_expect fun σ _ => sum_le_sum fun x _ => ?_)
+      rowNormPow p N u X Y f :=
+  mul_le_mul_of_nonneg_left (expect_le_expect fun σ _ => sum_le_sum fun x _ =>
+    abs_kthLargest_pow_le_sum ({y | Y σ y} : Finset V) (f σ x) (NeZero.ne p))
     (inv_nonneg.mpr hNu)
-  dsimp only
-  rcases kthLargest_one_eq_zero_or_exists_mem ({y | Y σ y} : Finset V) (fun y => |f σ x y|) with
-    hz | ⟨y, hy, heq⟩
-  · rw [hz, abs_zero, zero_pow (NeZero.ne p)]
-    positivity
-  · rw [heq, abs_abs]
-    exact single_le_sum (f := fun y => |f σ x y| ^ p) (fun _ _ => by positivity) hy
 
 lemma row_mask_subset {Ω V : Type*} [Fintype Ω] [Fintype V] {p : ℕ} [NeZero p]
     (X Ya Yt : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Ya σ y)]
