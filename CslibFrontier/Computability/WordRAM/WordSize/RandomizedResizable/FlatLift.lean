@@ -229,19 +229,19 @@ private theorem evalRand_fiber_le_of_lifted {C a r base S w₁ w₂ : ℕ}
 
 /-- Flat-program expected-time, `expectedRandCalls` (bounded by `T_tgt` via
 `expectedRandCalls_le_expectedTime`), strict packed-memory safety, almost-sure halting, and exact
-zero-bias halting-distribution theorem for full `Code` (including `Code.loopUntil`), valid for every
-`a : ℕ`. -/
+zero-bias halting-distribution theorem for full `ExecCodeDistBounded` derivations (including
+`Code.loopUntil` and unbounded `loop_geometric` retry loops), valid for every `a : ℕ`. -/
 theorem compileCodeRand_program {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
     {c : Code (wordBasis isExact) r} {src : Data r} {tgt : Data (randBidirRegs r C a)}
-    {m : ProbComp (Data r × ℕ)} (out : Fin (randBidirRegs r C a)) (htb : tgt.Bounded w₂)
+    {μ_src : PMF (Data r)} {T_src : ℝ≥0∞} (out : Fin (randBidirRegs r C a)) (htb : tgt.Bounded w₂)
     (hrel : MultiRel r (3 * oversampleCap C a) base S w₁ w₂ src (tgt.comap (Fin.castAdd r)))
-    (h : ExecRandBounded w₁ S c src m) :
+    (h : ExecCodeDistBounded w₁ S c src μ_src T_src) :
     let L := base + packedWords S w₁ w₂
     let p := (compileCodeRand isExact C a c).program out
     let T_tgt : ℝ≥0∞ := (if w₁ ≤ w₂ then
-        singleStepFactor * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) + randBidirOverhead r C a
-      else randMultiStepFactor C a (maxConstBits c) * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) + 2)
+        singleStepFactor * T_src + randBidirOverhead r C a
+      else randMultiStepFactor C a (maxConstBits c) * T_src + 2)
       + 1
     RandFaultFree w₂ p ⟨0, tgt⟩ ∧
     AlmostSurelyHalts w₂ p ⟨0, tgt⟩ ∧
@@ -254,7 +254,7 @@ theorem compileCodeRand_program {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
     ∀ y : Data r,
       (⨆ t : ℕ, (evalRand w₂ p t ⟨0, tgt⟩).toOuterMeasure
         (bidirHaltedFiber r C a base S w₁ w₂ src.mem tgt.mem y)) =
-        (Prod.fst <$> m).eval y := by
+        μ_src y := by
   set D := 3 * oversampleCap C a
   set L := base + packedWords S w₁ w₂
   let c' := compileCodeRand isExact C a c
@@ -279,9 +279,9 @@ theorem compileCodeRand_program {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
       exact ⟨.faulted, hmem, rfl⟩
     exact (PMF.mem_support_iff _ _).mp hf (hprog.faultFree adv0 t)
   have hexp : expectedTime w₂ p ⟨0, tgt⟩ ≤
-      (if w₁ ≤ w₂ then singleStepFactor * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) +
+      (if w₁ ≤ w₂ then singleStepFactor * T_src +
           randBidirOverhead r C a
-        else randMultiStepFactor C a (maxConstBits c) * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) +
+        else randMultiStepFactor C a (maxConstBits c) * T_src +
           2) + 1 := by
     refine le_trans (le_of_eq ?_) ((le_iSup (fun adv => expectedStepsFromAdv w₂ adv pR
       (.running ⟨0, tgtR⟩)) adv0).trans hprog.expectedTime_le)
@@ -302,7 +302,7 @@ theorem compileCodeRand_program {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
       injection hc₂ with _ hd
       subst hd
       exact hne ((decodeMulti_eq hr₁ ht₁).symm.trans (decodeMulti_eq hr₂ ht₂))
-  obtain ⟨hash, heq_fib⟩ := Cslib.Probability.PMF.iSup_disjoint_fiber_eq (Prod.fst <$> m).eval
+  obtain ⟨hash, heq_fib⟩ := Cslib.Probability.PMF.iSup_disjoint_fiber_eq μ_src
     (fun t => evalRand w₂ p t ⟨0, tgt⟩) (bidirHaltedFiber r C a base S w₁ w₂ src.mem tgt.mem)
     (RandCfg.haltedSet _)
     (fun y => evalRand_toOuterMeasure_mono w₂ p _ fun _ ⟨v, d, h, _⟩ => ⟨v, d, h⟩)

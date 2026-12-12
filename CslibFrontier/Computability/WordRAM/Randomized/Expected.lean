@@ -1275,6 +1275,71 @@ theorem loop_geometric_map {r' : ℕ}
     hinv' hp_exit' (liftInv ha)).congr_dist ?_ le_rfl
   exact Probability.PMF.loopExit_map hcond (fun u _ => hg.extend_apply _ _ u) a
 
+/-- Lift a geometric loop step along a (possibly non-injective) decoding projection
+`dec : Data r' → Data r` guarded by a target invariant `Ok : Data r' → Prop`, for any leaf
+predicate `leaf'`. -/
+theorem loop_geometric_of_proj {B' : Basis} {r' : ℕ}
+    {leaf' : Code B' r' → Data r' → ProbComp (Data r' × ℕ) → Prop}
+    {cond : Cond r} {cond' : Cond r'} {body' : Code B' r'}
+    (dec : Data r' → Data r) (Ok : Data r' → Prop)
+    (hcond : ∀ {u}, Ok u → (cond'.Holds u ↔ cond.Holds (dec u)))
+    {I Q : Data r → Prop} {μ_body : Data r → PMF (Data r)} {T_body' : Data r → ℝ≥0∞}
+    {B_body' p_exit : ℝ≥0∞} {tgt : Data r'}
+    (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
+    (ih_body : ∀ u, Ok u → I (dec u) → cond.Holds (dec u) →
+      ∃ μ', ExecCodeDistBy leaf' body' u μ' (T_body' (dec u)) ∧
+        (∀ v ∈ μ'.support, Ok v) ∧ μ'.map dec = μ_body (dec u))
+    (hB' : ∀ z, I z → cond.Holds z → T_body' z ≤ B_body')
+    (hinv : ∀ z, I z → cond.Holds z →
+      ∀ y ∈ (μ_body z).support, Probability.PMF.LoopStateInv cond.Holds I Q y)
+    (hp_exit : ∀ z, I z → cond.Holds z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y})
+    (hok : Ok tgt) (ha : Probability.PMF.LoopStateInv cond.Holds I Q (dec tgt)) :
+    ∃ μ, ExecCodeDistBy leaf' (.loop cond' body') tgt μ ((B_body' + 2) / p_exit + 2) ∧
+      (∀ v ∈ μ.support, Ok v) ∧
+      μ.map dec = Probability.PMF.loopExit cond.Holds μ_body (dec tgt) := by
+  classical
+  let I' (u : Data r') : Prop := I (dec u) ∧ Ok u
+  let Q' (u : Data r') : Prop := Q (dec u) ∧ Ok u
+  let μ' (u : Data r') : PMF (Data r') :=
+    if hu : I' u ∧ cond'.Holds u then
+      (ih_body u hu.1.2 hu.1.1 ((hcond hu.1.2).mp hu.2)).choose
+    else PMF.pure u
+  have hμ' {u} (hIu : I' u) (hcu : cond'.Holds u) :
+      ExecCodeDistBy leaf' body' u (μ' u) (T_body' (dec u)) ∧
+        (∀ v ∈ (μ' u).support, Ok v) ∧ (μ' u).map dec = μ_body (dec u) := by
+    have heq : μ' u = (ih_body u hIu.2 hIu.1 ((hcond hIu.2).mp hcu)).choose :=
+      dite_eq_left ⟨hIu, hcu⟩
+    simpa only [heq] using (ih_body u hIu.2 hIu.1 ((hcond hIu.2).mp hcu)).choose_spec
+  have liftInv {u : Data r'} (hu : Ok u)
+      (h : Probability.PMF.LoopStateInv cond.Holds I Q (dec u)) :
+      Probability.PMF.LoopStateInv cond'.Holds I' Q' u :=
+    h.elim (fun ⟨hc, hI⟩ => Or.inl ⟨(hcond hu).mpr hc, hI, hu⟩)
+      (fun ⟨hc, hQ⟩ => Or.inr ⟨mt (hcond hu).mp hc, hQ, hu⟩)
+  have hinv' : ∀ u, I' u → cond'.Holds u →
+      ∀ v ∈ (μ' u).support, Probability.PMF.LoopStateInv cond'.Holds I' Q' v := by
+    intro u hIu hcu v hv
+    obtain ⟨-, hokv, hmap⟩ := hμ' hIu hcu
+    exact liftInv (hokv v hv) (hinv (dec u) hIu.1 ((hcond hIu.2).mp hcu) (dec v)
+      (hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨v, hv, rfl⟩))
+  have hp' : ∀ u, I' u → cond'.Holds u → p_exit ≤ (μ' u).toOuterMeasure {v | ¬cond'.Holds v} := by
+    intro u hIu hcu
+    obtain ⟨-, hokv, hmap⟩ := hμ' hIu hcu
+    refine (hp_exit (dec u) hIu.1 ((hcond hIu.2).mp hcu)).trans_eq ?_
+    rw [← hmap, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
+    refine tsum_congr fun v => ?_
+    by_cases hv : v ∈ (μ' u).support
+    · simp [Set.indicator, hcond (hokv v hv)]
+    · simp [Set.indicator, (PMF.apply_eq_zero_iff _ _).mpr hv]
+  have hxt := liftInv hok ha
+  refine ⟨Probability.PMF.loopExit cond'.Holds μ' tgt,
+    ExecCodeDistBy.loop_geometric I' Q' hp_pos hp_top (fun u hIu hcu => (hμ' hIu hcu).1)
+      (fun u hIu hcu => hB' (dec u) hIu.1 ((hcond hIu.2).mp hcu)) hinv' hp' hxt,
+    fun v hv => (Probability.PMF.mem_support_loopExit hp_pos hinv' hp' hxt hv).1.2.2,
+    (Probability.PMF.loopExit_map_inv (g := dec) (cond := cond'.Holds) (cond' := cond.Holds)
+      (I := I') (Q := Q') (μ_body := μ') (μ_body' := μ_body) hinv'
+      (fun u hu => (hcond (hu.elim (fun h => h.2.2) (fun h => h.2.2))).symm)
+      (fun u hIu hcu => (hμ' hIu hcu).2.2.symm) hxt).symm⟩
+
 private theorem rename_loop_geometric {r' : ℕ} {f : Fin r → Fin r'} (hf : f.Injective)
     {cond : Cond r} {body : Code B r} {I Q : Data r → Prop}
     {μ_body : Data r → PMF (Data r)} {T_body : Data r → ℝ≥0∞}
