@@ -69,6 +69,21 @@ and on a virtually padded input.
 * `Cslib.Complexity.mem_SigmaTwoTIME_of_chain_of_mem_NTIME`: the same when the wrong claims about
   the step form a problem in `NTIME`.
 
+## Reusable chain helpers
+
+* `Cslib.Complexity.eq_of_delimit_prefix`,
+  `Cslib.Complexity.add_two_mul_length_le_of_drop_frames`,
+  `Cslib.Complexity.drop_map_range_eq_cons`: framed-word extensionality, length bounds, and indexed
+  chain projections for chain verification.
+* `Cslib.Complexity.exists_replay`: linear-time prefix replay of any `ComputableInO` function.
+* `Cslib.Complexity.cvRest`, `Cslib.Complexity.cvPos`, `Cslib.Complexity.cvVerdict`,
+  `Cslib.Complexity.replayTest`, `Cslib.Complexity.cvVerdict_nil`,
+  `Cslib.Complexity.cvVerdict_single`, `Cslib.Complexity.cvVerdict_cons_cons`,
+  `Cslib.Complexity.cvReplayVerdict_inO`: universal block indexing and linear-time replay chain
+  verdict combinators shared by chain-based alternation verifiers.
+* `Cslib.Complexity.pick`, `Cslib.Complexity.length_pick`, `Cslib.Complexity.leadingTrues_pick`,
+  `Cslib.Complexity.cvPos_pick`: padded index-position selection words.
+
 ## References
 
 * [R. Kannan, *Towards Separating Nondeterminism from Determinism*][Kannan1984]
@@ -98,7 +113,7 @@ private theorem eq_of_forall_take_drop {P Q : List Bool}
 
 /-- A framed word followed by `true` that is a prefix of another framed word followed by `true`
 is that word. -/
-private theorem eq_of_delimit_prefix {w X : List Bool}
+theorem eq_of_delimit_prefix {w X : List Bool}
     (h : delimit w ++ [true] <+: delimit X ++ [true]) : w = X :=
   let ⟨_, hr⟩ := h
   (delimit_append_inj (List.append_assoc _ _ _ ▸ hr)).1
@@ -204,11 +219,11 @@ end Claim
 
 /-- The guessed words from index `i` of the universal block `v` on: the start `w₀`, then the words
 framed in the existential block `u` after the parameter. -/
-private def cvRest (w₀ u v : List Bool) : List (List Bool) :=
+@[expose] def cvRest (w₀ u v : List Bool) : List (List Bool) :=
   (w₀ :: frames (undelimit (dropDelimited u))).drop (leadingTrues v)
 
 /-- The position chosen by the universal block `v`: the `true`s after its first run. -/
-private def cvPos (v : List Bool) : ℕ := leadingTrues (v.drop (leadingTrues v + 1))
+@[expose] def cvPos (v : List Bool) : ℕ := leadingTrues (v.drop (leadingTrues v + 1))
 
 /-- What follows the two runs of `true`s of the universal block `v`: a certificate for the step. -/
 private def cvCert (v : List Bool) : List Bool :=
@@ -217,7 +232,7 @@ private def cvCert (v : List Bool) : List Bool :=
 /-- **The frame of the chain verifiers.** From the chosen index on, with no word left it accepts, at
 the last word `w` it accepts when the replay `rG clk (delimit pb ++ w)` of the goal test begins with
 `true`, and otherwise it returns the verdict `b` of the test of the step. -/
-private def cvVerdict (rG : List Bool × List Bool → List Bool) (clk pb w₀ u v : List Bool)
+@[expose] def cvVerdict (rG : List Bool × List Bool → List Bool) (clk pb w₀ u v : List Bool)
     (b : Bool) : Bool :=
   (cvRest w₀ u v).isEmpty ||
     ((cvRest w₀ u v).tail.isEmpty &&
@@ -227,7 +242,7 @@ private def cvVerdict (rG : List Bool × List Bool → List Bool) (clk pb w₀ u
 /-- **The test of the step by replay.** At a word `w` followed by `w'`, the replay
 `rF clk (delimit pb ++ delimit w ++ bw)` of the step agrees at position `j` with
 `delimit w' ++ [true]`. Here `bw` is the parameter framed at the start of `u`. -/
-private def replayTest (rF : List Bool × List Bool → List Bool) (clk pb w₀ u v : List Bool) :
+@[expose] def replayTest (rF : List Bool × List Bool → List Bool) (clk pb w₀ u v : List Bool) :
     Bool :=
   decide ((((rF (clk, delimit pb ++ (delimit ((cvRest w₀ u v).headD []) ++ undelimit u))).drop
       (cvPos v)).take 1) =
@@ -269,7 +284,7 @@ private theorem refuteTest_eq_false_iff {rB : List Bool × List Bool → List Bo
 /-- **The replay of a computed function.** A function of a clock and an input, computable in linear
 time and space, writes on every clock a prefix of the encoded value of `f`, and all of it once the
 clock is long enough. -/
-private theorem exists_replay {β γ : Type} {eβ : β ↪ List Bool} {eγ : γ ↪ List Bool} {f : β → γ}
+theorem exists_replay {β γ : Type} {eβ : β ↪ List Bool} {eγ : γ ↪ List Bool} {f : β → γ}
     {T S : β → ℕ} (hf : ComputableInO f eβ eγ T S) :
     ∃ (c : ℕ) (r : List Bool × List Bool → List Bool),
       ComputableInO r (encProd encBits encBits) encBits
@@ -284,16 +299,19 @@ private theorem exists_replay {β γ : Type} {eβ : β ↪ List Bool} {eγ : γ 
   · simpa only [MultiTapePTM.runClosedCoins_ofDeterministic] using (hM x).output_runFrom_prefix _
   · simpa only [MultiTapePTM.runClosedCoins_ofDeterministic] using ((hM x).runFrom_of_le hu).2
 
-private theorem cvVerdict_nil {rG : List Bool × List Bool → List Bool} {clk pb w₀ u v : List Bool}
+/-- When `cvRest` is empty, `cvVerdict` accepts unconditionally. -/
+theorem cvVerdict_nil {rG : List Bool × List Bool → List Bool} {clk pb w₀ u v : List Bool}
     {b : Bool} (h : cvRest w₀ u v = []) : cvVerdict rG clk pb w₀ u v b = true := by
   simp [cvVerdict, h]
 
-private theorem cvVerdict_single {rG : List Bool × List Bool → List Bool}
+/-- At the last guessed word, `cvVerdict` reduces to the goal replay check. -/
+theorem cvVerdict_single {rG : List Bool × List Bool → List Bool}
     {clk pb w₀ u v w : List Bool} {b : Bool} (h : cvRest w₀ u v = [w]) :
     cvVerdict rG clk pb w₀ u v b = decide (((rG (clk, delimit pb ++ w)).take 2) = [true]) := by
   simp [cvVerdict, h]
 
-private theorem cvVerdict_cons_cons {rG : List Bool × List Bool → List Bool}
+/-- Before the last guessed word, `cvVerdict` returns the step test verdict `b`. -/
+theorem cvVerdict_cons_cons {rG : List Bool × List Bool → List Bool}
     {clk pb w₀ u v w w' : List Bool} {r : List (List Bool)} {b : Bool}
     (h : cvRest w₀ u v = w :: w' :: r) : cvVerdict rG clk pb w₀ u v b = b := by
   simp [cvVerdict, h]
@@ -305,20 +323,25 @@ private def pickCert (i j : ℕ) (c : List Bool) : List Bool :=
   List.replicate i true ++ false :: (List.replicate j true ++ false :: c)
 
 /-- The universal block choosing the index `i` and the position `j`, padded to length `L`. -/
-private def pick (i j L : ℕ) : List Bool := pickCert i j (List.replicate (L - (i + j + 2)) false)
+def pick (i j L : ℕ) : List Bool := pickCert i j (List.replicate (L - (i + j + 2)) false)
 
 private theorem length_pickCert (i j : ℕ) (c : List Bool) :
     (pickCert i j c).length = i + j + 2 + c.length := by
   simp [pickCert]
   omega
 
-private theorem length_pick {i j L : ℕ} (h : i + j + 2 ≤ L) : (pick i j L).length = L := by
+/-- When `i + j + 2 ≤ L`, the padded universal block `pick i j L` has length `L`. -/
+theorem length_pick {i j L : ℕ} (h : i + j + 2 ≤ L) : (pick i j L).length = L := by
   rw [pick, length_pickCert, List.length_replicate]
   omega
 
 private theorem leadingTrues_pickCert (i j : ℕ) (c : List Bool) :
     leadingTrues (pickCert i j c) = i :=
   leadingTrues_replicate_append _ _
+
+/-- The first unary run of `pick i j L` has length `i`. -/
+theorem leadingTrues_pick (i j L : ℕ) : leadingTrues (pick i j L) = i :=
+  leadingTrues_pickCert _ _ _
 
 private theorem drop_replicate_append (i : ℕ) (r : List Bool) :
     (List.replicate i true ++ false :: r).drop (i + 1) = r := by
@@ -329,6 +352,10 @@ private theorem drop_replicate_append (i : ℕ) (r : List Bool) :
 private theorem cvPos_pickCert (i j : ℕ) (c : List Bool) : cvPos (pickCert i j c) = j := by
   rw [cvPos, leadingTrues_pickCert, pickCert, drop_replicate_append, leadingTrues_replicate_append]
 
+/-- The second unary run (`cvPos`) of `pick i j L` has length `j`. -/
+theorem cvPos_pick (i j L : ℕ) : cvPos (pick i j L) = j :=
+  cvPos_pickCert _ _ _
+
 private theorem cvCert_pickCert (i j : ℕ) (c : List Bool) : cvCert (pickCert i j c) = c := by
   rw [cvCert, cvPos_pickCert, leadingTrues_pickCert, pickCert, drop_replicate_append,
     drop_replicate_append]
@@ -337,7 +364,7 @@ private theorem cvCert_pickCert (i j : ℕ) (c : List Bool) : cvCert (pickCert i
 
 /-- The words framed in `E` before index `i` take at least one bit each, and the word at index `i`
 twice its length. -/
-private theorem add_two_mul_length_le_of_drop_frames {E : List Bool} {i : ℕ} {w : List Bool}
+theorem add_two_mul_length_le_of_drop_frames {E : List Bool} {i : ℕ} {w : List Bool}
     {r : List (List Bool)} (h : (frames E).drop i = w :: r) : i + 2 * w.length ≤ E.length := by
   induction i generalizing E with
   | zero =>
@@ -564,10 +591,37 @@ private theorem refuteTest_inO (w₀ : List Bool) (K : ℕ)
 
 end Cost
 
+/-- **Replay chain verdict in linear time** on framed `(delimit z ++ u, v)` pairs with a
+linear-time parameter map `Pb` and clock `clk` depending on `v`. -/
+theorem cvReplayVerdict_inO {rF rG : List Bool × List Bool → List Bool}
+    {Pb clk : List Bool → List Bool} (w₀ : List Bool)
+    (hPb : ComputableInO Pb encBits encBits (fun z => z.length) (fun z => z.length))
+    (hclk : ComputableInO clk encBits encBits (fun v => v.length) (fun v => v.length))
+    (hrF : ComputableInO rF (encProd encBits encBits) encBits
+      (fun p => (encProd encBits encBits p).length) (fun p => (encProd encBits encBits p).length))
+    (hrG : ComputableInO rG (encProd encBits encBits) encBits
+      (fun p => (encProd encBits encBits p).length) (fun p => (encProd encBits encBits p).length)) :
+    ComputableInO
+      (fun p : List Bool × List Bool =>
+        cvVerdict rG (clk p.2) (Pb (undelimit p.1)) w₀ (dropDelimited p.1) p.2
+          (replayTest rF (clk p.2) (Pb (undelimit p.1)) w₀ (dropDelimited p.1) p.2))
+      (encProd encBits encBits) encBool
+      (fun p => (encProd encBits encBits p).length)
+      (fun p => (encProd encBits encBits p).length) := by
+  have hclkV : Lin encBits (fun x => clk x.univ) encBits := lin_comp hclk lin_v
+  have hframe := cvVerdict_inO (enc := encBits) w₀ hrG hclkV hPb (replayTest_inO w₀ hrF hclkV hPb)
+  have hz := ComputableInO.fst encBits encBits
+  have htoV := (eV_mk_inO encBits hz.undelimit' hz.dropDelimited'
+    (ComputableInO.snd encBits encBits)).mono
+    (T' := fun p => (encProd encBits encBits p).length)
+    (S' := fun p => (encProd encBits encBits p).length) 3
+    (fun _ => by omega) (fun _ => by omega)
+  exact hframe.comp_linear htoV
+
 /-! ### Chains in `Σ₂TIME` -/
 
 /-- The words of an honest chain from index `i` on. -/
-private theorem drop_map_range_eq_cons {β : Type} {f : ℕ → β} {m i : ℕ} {w : β} {r : List β}
+theorem drop_map_range_eq_cons {β : Type} {f : ℕ → β} {m i : ℕ} {w : β} {r : List β}
     (h : ((List.range (m + 1)).map f).drop i = w :: r) :
     i < m + 1 ∧ w = f i ∧ r = ((List.range (m + 1)).map f).drop (i + 1) := by
   have hi : i < m + 1 := Nat.lt_of_not_ge fun hi =>
