@@ -7,10 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierSector
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireExponent
 public import Mathlib.LinearAlgebra.ExteriorPower.WedgePairing
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Basic
 
 /-!
 # Perfect pairings as placed two-party tensors
@@ -28,54 +27,76 @@ open Module
 
 namespace Cslib.PartyTensor
 
-variable {K E H : Type*} [Field K] [AddCommGroup E] [Module K E] [AddCommGroup H] [Module K H]
+/-- A two-party multilinear form induced by a perfect pairing has the restriction class of
+the unit tensor. The original two bases can have unrelated index types. -/
+theorem multilinearTensor_equiv_unit_of_perfectPair {K : Type*} [CommSemiring K]
+    {X : Fin 2 → Type*} [∀ i, AddCommMonoid (X i)] [∀ i, Module K (X i)]
+    {α : Fin 2 → Type} [∀ i, Fintype (α i)] [∀ i, DecidableEq (α i)]
+    (F : MultilinearMap (RingHom.id K) X K) (b : ∀ i, Basis (α i) K (X i))
+    (D : X 0 →ₗ[K] X 1 →ₗ[K] K) [D.IsPerfPair] (h : ∀ x, F x = D (x 0) (x 1)) :
+    AntisymmRel (· ≤ ·) (multilinearTensor F (fun i => b i))
+      (unit K (Fin 2) (Fintype.card (α 1))) := by
+  let n := Fintype.card (α 1)
+  let c : Basis (Fin n) K (X 1) := (b 1).reindex (Fintype.equivFin _)
+  let d : ∀ i, Basis (Fin n) K (X i) :=
+    Fin.cases (c.dualBasis.map D.toPerfPair.symm) (fun i => Fin.cases c (fun j => j.elim0) i)
+  have he : AntisymmRel (· ≤ ·) (multilinearTensor F (fun i => b i))
+      (multilinearTensor F (fun i => d i)) :=
+    ⟨multilinearTensor_le_basis F _ d, multilinearTensor_le_basis F _ b⟩
+  apply he.trans
+  apply antisymmRel_of_equiv (fun _ => Equiv.refl (Fin n))
+  intro x
+  change Fin 2 → Fin n at x
+  change F (fun i => d i (x i)) = (unit K (Fin 2) n).entry x
+  rw [h, unit_entry]
+  change D ((c.dualBasis.map D.toPerfPair.symm) (x 0)) (c (x 1)) = _
+  by_cases hx : x 0 = x 1 <;> simp [Fin.forall_fin_two, hx, Ne.symm]
 
-/-- Coordinate tensor of a bilinear form on two indexed lists of vectors. -/
-@[expose] def bilinearTensor {n : ℕ} (B : E →ₗ[K] H →ₗ[K] K) (e : Fin n → E) (f : Fin n → H) :
-    PartyTensor K (Fin 2) :=
-  (unit K (Fin 2) n).withEntry (fun x => B (e (x 0)) (f (x 1)))
+variable {K E : Type*} [Field K] [AddCommGroup E] [Module K E]
 
-/-- Substituting lists of vectors in a bilinear form restricts its tensor in any bases. -/
-private theorem bilinearTensor_le_basis {n m : ℕ} (B : E →ₗ[K] H →ₗ[K] K)
-    (e : Fin m → E) (f : Fin m → H) (b : Basis (Fin n) K E) (c : Basis (Fin n) K H) :
-    bilinearTensor B e f ≤ bilinearTensor B b c := by
-  refine ⟨![fun i j => b.repr (e i) j, fun i j => c.repr (f i) j], fun x => ?_⟩
-  change B (e (x 0)) (f (x 1)) = ∑ z : Fin 2 → Fin n,
-    (∏ p, ![fun i j => b.repr (e i) j, fun i j => c.repr (f i) j] p (x p) (z p)) *
-      B (b (z 0)) (c (z 1))
-  rw [← (finTwoArrowEquiv (Fin n)).symm.sum_comp, Fintype.sum_prod_type]
-  simp only [Fin.prod_univ_two, finTwoArrowEquiv_symm_apply, Matrix.cons_val_zero,
-    Matrix.cons_val_one]
-  conv_lhs => rw [← b.sum_repr (e (x 0)), ← c.sum_repr (f (x 1))]
-  simp only [map_sum, map_smul, LinearMap.sum_apply, LinearMap.smul_apply, smul_eq_mul,
-    Finset.mul_sum, mul_assoc]
-  rw [Finset.sum_comm]
-  simp only [mul_left_comm]
+private theorem project_wedge {a b d : ℕ} (h : a + b = d) (vol : ⋀[K]^d E ≃ₗ[K] K)
+    (x : ⋀[K]^a E) (y : ⋀[K]^b E) :
+    vol (DirectSum.decompose (fun j : ℕ => ⋀[K]^j E)
+      ((x : ExteriorAlgebra K E) * (y : ExteriorAlgebra K E)) d) =
+      ((exteriorPower.wedge K E a b).compr₂ (h ▸ vol)) x y := by
+  subst d
+  apply congrArg vol
+  apply Subtype.ext
+  exact DirectSum.decompose_of_mem_same _ (SetLike.mul_mem_graded x.property y.property)
 
-/-- Every perfect pairing is restriction-equivalent to the unit tensor of its dimension. -/
-theorem bilinearTensor_equiv_unit {n : ℕ} (B : E →ₗ[K] H →ₗ[K] K) [B.IsPerfPair]
-    (b : Basis (Fin n) K E) (c : Basis (Fin n) K H) :
-    AntisymmRel (· ≤ ·) (bilinearTensor B b c) (unit K (Fin 2) n) := by
-  let d := c.dualBasis.map B.toPerfPair.symm
-  have he : bilinearTensor B d c = unit K (Fin 2) n := by
-    suffices he : (fun x : Fin 2 → Fin n => B (d (x 0)) (c (x 1))) = (unit K (Fin 2) n).entry by
-      exact congrArg (fun g : (Fin 2 → Fin n) → K => (unit K (Fin 2) n).withEntry g) he
-    funext x
-    rw [unit_two_entry]
-    by_cases hx : x 0 = x 1 <;> simp [d, hx]
-  rw [← he]
-  exact ⟨bilinearTensor_le_basis B b c d c, bilinearTensor_le_basis B d c b c⟩
+/-- In two complementary degrees the general top-degree form is the wedge pairing
+precomposed with the two supplied maps. -/
+theorem exteriorSectorForm_two {X : Fin 2 → Type*} [∀ i, AddCommGroup (X i)] [∀ i, Module K (X i)]
+    (A : ∀ i, X i →ₗ[K] E) (p : Fin 2 → ℕ) (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K)
+    (h : p 0 + p 1 = finrank K E) (x : ∀ i, ⋀[K]^(p i) (X i)) :
+    exteriorSectorForm A p vol x = exteriorPower.wedgePairing vol h
+      (exteriorPower.map (p 0) (A 0) (x 0)) (exteriorPower.map (p 1) (A 1) (x 1)) := by
+  change vol (DirectSum.decompose (fun j : ℕ => ⋀[K]^j E) (List.ofFn
+    (fun i => (exteriorPower.map (p i) (A i) (x i) : ExteriorAlgebra K E))).prod _) = _
+  simp only [List.ofFn_succ, List.ofFn_zero, List.prod_cons, List.prod_nil, mul_one,
+    Fin.succ_zero_eq_one]
+  exact project_wedge h vol _ _
 
-/-- A spectral point evaluates a complementary exterior sector at two parties as the
-binomial dimension to the wire exponent, independently of both bases and the volume form. -/
+/-- In complementary degrees the full two-party sector is a wire of binomial dimension. -/
+theorem exteriorSectorTensor_id_equiv_unit [FiniteDimensional K E] (p : Fin 2 → ℕ)
+    (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) (h : p 0 + p 1 = finrank K E) :
+    AntisymmRel (· ≤ ·) (exteriorSectorTensor (fun _ : Fin 2 => LinearMap.id (R := K) (M := E))
+      p vol) (unit K (Fin 2) ((finrank K E).choose (p 0))) := by
+  have he := multilinearTensor_equiv_unit_of_perfectPair
+    (exteriorSectorForm (fun _ : Fin 2 => LinearMap.id (R := K) (M := E)) p vol)
+    (fun i => finBasis K (⋀[K]^(p i) E)) (exteriorPower.wedgePairing vol h) (fun x => by
+      simp only [exteriorSectorForm_two _ _ _ h, exteriorPower.map_id, LinearMap.id_apply])
+  rw [Fintype.card_fin, exteriorPower.finrank_eq,
+    show p 1 = finrank K E - p 0 by omega, Nat.choose_symm (by omega)] at he
+  exact he
+
+/-- A spectral point evaluates the full complementary sector by its wire exponent. -/
 theorem SpectralPoint.apply_wedgePairing {I : Type} [Fintype I] [DecidableEq I]
-    (F : SpectralPoint K I) (y z : I) [FiniteDimensional K E] {p q : ℕ}
-    (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) (hpq : p + q = finrank K E)
-    (b : Basis (Fin ((finrank K E).choose p)) K (⋀[K]^p E))
-    (c : Basis (Fin ((finrank K E).choose p)) K (⋀[K]^q E)) :
-    F (push ![y, z] (bilinearTensor (exteriorPower.wedgePairing vol hpq) b c)) =
-      ((finrank K E).choose p : ℝ) ^ F.wireExponent y z := by
-  rw [F.congr ((bilinearTensor_equiv_unit _ b c).image (monotone_push ![y, z]))]
+    (F : SpectralPoint K I) (y z : I) [FiniteDimensional K E] (p : Fin 2 → ℕ)
+    (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) (h : p 0 + p 1 = finrank K E) :
+    F (push ![y, z] (exteriorSectorTensor (fun _ : Fin 2 => LinearMap.id (R := K) (M := E))
+      p vol)) = ((finrank K E).choose (p 0) : ℝ) ^ F.wireExponent y z := by
+  rw [F.congr ((exteriorSectorTensor_id_equiv_unit p vol h).image (monotone_push ![y, z]))]
   exact F.apply_wire y z (Nat.choose_pos (by omega))
 
 end Cslib.PartyTensor
