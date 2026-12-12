@@ -44,7 +44,7 @@ For uniform `IsOraclePPT` PRF and MAC security, see
   `Cslib.Crypto.not_succWithin_cbcMacFamily_of_within`,
   `Cslib.Crypto.not_succWithin_cbcMacFamily_queries`: concrete `1`-query length-extension
   non-vacuity separation against unmodified zero-IV CBC-MAC over
-  `boundedBlockWordValid id (fun _ => 2)`.
+  `nonemptyBlockWordValid id (fun _ => 2)`.
 
 ## References
 
@@ -324,52 +324,49 @@ theorem isQueryBounded_cbcExtensionForger (n : ℕ) : (cbcExtensionForger n []).
 every positive security parameter `n ≥ 1`. -/
 private theorem succProbability_cbcExtensionForger_eq_one
     {family : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query : List Bool, query.length = key.length →
-      (family key query).length = key.length)
-    {n : ℕ} (hn : 0 < n) :
+    {n : ℕ} (hn : 0 < n)
+    (hlen : ∀ sk : List Bool, sk.length = n → n ≤ (family sk (List.replicate n false)).length) :
     Game.succProbability
         (ProbComp.eval
-          (macSufCmaGameOn (boundedBlockWordValid id (fun _ => 2)) (cbcMacFamily family)
+          (macSufCmaGameOn (nonemptyBlockWordValid id (fun _ => 2)) (cbcMacFamily family)
             cbcExtensionForger n)) = 1 := by
-  rw [eval_macSufCmaGameOn_cbcMacFamily_cbcExtensionForger hlen hn]
+  rw [eval_macSufCmaGameOn_cbcMacFamily_cbcExtensionForger hn hlen]
   simp [Game.succProbability]
 
-/-- General concrete non-vacuity: unmodified zero-IV CBC-MAC on `2`-block domains fails
-`Game.SuccWithin Within ε` for every admissibility predicate `Within` admitting
-`cbcExtensionForger` at some `n ≥ 1` and `r` where `ε n r < 1`. -/
+/-- General concrete non-vacuity: unmodified zero-IV CBC-MAC on nonempty `2`-block domains fails
+`Game.SuccWithin Within ε` whenever `Within` admits `cbcExtensionForger` at some `n ≥ 1` and `r`
+with `ε n r < 1` and `family sk 0^n` produces at least `n` bits on `n`-bit keys. -/
 theorem not_succWithin_cbcMacFamily_of_within
     {family : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query : List Bool, query.length = key.length →
-      (family key query).length = key.length)
+    {n : ℕ} (hn : 0 < n)
+    (hlen : ∀ sk : List Bool, sk.length = n → n ≤ (family sk (List.replicate n false)).length)
     {Resource : Type*} {Within : ℕ → Resource → Forger → Prop} {ε : ℕ → Resource → ℝ≥0}
-    (hw : ∃ n ≥ 1, ∃ r, Within n r cbcExtensionForger ∧ ε n r < 1) :
+    {r : Resource} (hwr : Within n r cbcExtensionForger) (hlt : ε n r < 1) :
     ¬ Game.SuccWithin
       (fun adversary n =>
         ProbComp.eval
-          (macSufCmaGameOn (boundedBlockWordValid id (fun _ => 2)) (cbcMacFamily family)
+          (macSufCmaGameOn (nonemptyBlockWordValid id (fun _ => 2)) (cbcMacFamily family)
             adversary n))
       Within ε := by
   intro hsec
-  obtain ⟨n, hn, r, hwr, hlt⟩ := hw
   have hle1 := hsec n r cbcExtensionForger hwr
-  rw [succProbability_cbcExtensionForger_eq_one hlen hn] at hle1
+  rw [succProbability_cbcExtensionForger_eq_one hn hlen] at hle1
   exact not_lt_of_ge hle1 hlt
 
-/-- Query-bounded non-vacuity: unmodified zero-IV CBC-MAC fails `Game.SuccWithin Game.WithinQueries`
-for every concrete bound `ε` strictly below `1` at some `n ≥ 1` and `q ≥ 1`. -/
+/-- Query-bounded non-vacuity: unmodified zero-IV CBC-MAC on nonempty `2`-block domains fails
+`Game.SuccWithin Game.WithinQueries` for every concrete bound `ε` strictly below `1` at some
+`n ≥ 1` and `q ≥ 1` where `family sk 0^n` produces at least `n` bits on `n`-bit keys. -/
 theorem not_succWithin_cbcMacFamily_queries
     {family : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query : List Bool, query.length = key.length →
-      (family key query).length = key.length)
-    {ε : ℕ → ℕ → ℝ≥0} (hq : ∃ n ≥ 1, ∃ q ≥ 1, ε n q < 1) :
+    {n q : ℕ} (hn : 0 < n) (hq : 1 ≤ q)
+    (hlen : ∀ sk : List Bool, sk.length = n → n ≤ (family sk (List.replicate n false)).length)
+    {ε : ℕ → ℕ → ℝ≥0} (hlt : ε n q < 1) :
     ¬ Game.SuccWithin
       (fun adversary n =>
         ProbComp.eval
-          (macSufCmaGameOn (boundedBlockWordValid id (fun _ => 2)) (cbcMacFamily family)
+          (macSufCmaGameOn (nonemptyBlockWordValid id (fun _ => 2)) (cbcMacFamily family)
             adversary n))
       Game.WithinQueries ε :=
-  let ⟨n, hn1, q, hq1, hlt⟩ := hq
-  not_succWithin_cbcMacFamily_of_within hlen
-    ⟨n, hn1, q, (isQueryBounded_cbcExtensionForger n).mono hq1, hlt⟩
+  not_succWithin_cbcMacFamily_of_within hn hlen ((isQueryBounded_cbcExtensionForger n).mono hq) hlt
 
 end Cslib.Crypto
