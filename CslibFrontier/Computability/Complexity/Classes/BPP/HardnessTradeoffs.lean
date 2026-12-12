@@ -16,18 +16,11 @@ public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Languages.Slice
-import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.Schedule
-import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
-import CslibFrontier.Computability.Circuit.Boolean.Substitution
-import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.CircuitPRG
 import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.GeneralTime
-import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.Generator
-import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.SeedEnumeration
 import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.GreedyDesignSize

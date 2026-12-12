@@ -20,7 +20,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.Decoding
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
-import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.CircuitPRG
 import CslibFrontier.Computability.Complexity.Classes.BPP.HardnessTradeoffs
 import CslibFrontier.Computability.Complexity.Classes.BPP.WorstCaseHardness
 import CslibFrontier.Foundations.Data.BitString.Binary

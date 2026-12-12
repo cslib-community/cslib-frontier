@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization
 public import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
-import CslibFrontier.Computability.Complexity.Classes.BPP
 
 /-!
 # `P = BPP` from exponential worst-case circuit lower bounds
