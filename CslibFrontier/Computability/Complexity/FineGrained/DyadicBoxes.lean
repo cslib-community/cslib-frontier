@@ -7,31 +7,30 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.ObliviousRoutingPSI.Router
+public import CslibFrontier.Crypto.Protocols.ObliviousRoutingPSI.DyadicCover
 public import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
-# Large buckets for orthogonal range queries
+# Counting weighted records in orthogonal range queries
 
 A block of assignments carries several ordered labels. Once the other blocks have been
-fixed, a conjunction of comparisons asks for the labels in a box. Assignments with equal
-labels can have different roles in later comparisons, so all counts are on assignments.
+fixed, a conjunction of comparisons asks for the labels in a box. Records with equal
+labels can have different roles in the remaining comparisons, so each record keeps its
+own weight.
 
-The canonical dyadic boxes of **one** query partition its answers. Boxes used by different
-queries may overlap. Charge their total storage to the ancestor boxes of each point.
-Discarding small buckets then gives two bounds simultaneously, without constructing a
-separate partition for each query.
+## Main result
 
-## Main results
+* `Cslib.Complexity.dyadic_bucket_bounds` is a finite storage and query bound. Index a
+  record by its dyadic ancestors up to scale `w i` in each coordinate. Retain only buckets
+  of size greater than `t`. The same index gives exact weighted sums for every box with
+  coordinate lengths less than `2 ^ (w i + 1)`, independent of the ambient label universe.
 
-* `Cslib.Complexity.card_queryBoxes_inter_ancestorBoxes` gives disjointness using the existing
-  one-dimensional prefix router in each coordinate.
-* `Cslib.Complexity.dyadic_bucket_bounds` gives an original finite tradeoff. For `n` input
-  records with `d` labels of `w` bits, the retained buckets of size greater than `t` have
-  total size at most `n * (w + 1)^d`. At most `t * (2 * (w + 1))^d` answers to any one
-  query are outside those buckets.
+In `d` dimensions with a common scale `w`, at most `n * (w + 1)^d` record occurrences
+are stored. At most `t * (2 * (w + 1))^d` occurrences per query require direct inspection
+outside the retained buckets. The retained buckets can overlap, but the canonical boxes
+used by any one query partition its answers.
 -/
 
 public section
@@ -40,81 +39,92 @@ namespace Cslib.Complexity
 
 open Finset Cslib.Crypto.Protocols.ObliviousRoutingPSI
 
-variable {ι X : Type*} [Fintype ι] [DecidableEq ι] {w : ℕ}
+variable {ι X : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- All dyadic ancestor boxes of a point, one choice of scale per coordinate. -/
-@[expose] def ancestorBoxes (x : ι → Fin (2 ^ w)) : Finset (ι → DyadicBlock) :=
-  Fintype.piFinset fun i => (prefixRouter w).probeSet (x i)
+/-- All boxes containing a point up to the given coordinate scales. -/
+@[expose] def ancestorBoxes (w x : ι → ℕ) : Finset (ι → DyadicBlock) :=
+  Fintype.piFinset fun i => (range (w i + 1)).image fun j => ⟨j, x i / 2 ^ j⟩
 
-/-- The canonical decomposition of a box query, clipped to the label universe. -/
-@[expose] def queryBoxes (w : ℕ) (q : ι → NatInterval) : Finset (ι → DyadicBlock) :=
-  Fintype.piFinset fun i => (prefixRouter w).cover (q i)
+/-- Products of canonical aligned intervals for a closed box. -/
+@[expose] def queryBoxes (lo hi : ι → ℕ) : Finset (ι → DyadicBlock) :=
+  Fintype.piFinset fun i => dyadicCover (lo i) (hi i)
 
-/-- Count shared witnesses, including the zero count outside the box. -/
-theorem card_queryBoxes_inter_ancestorBoxes (x : ι → Fin (2 ^ w)) (q : ι → NatInterval) :
-    #(queryBoxes w q ∩ ancestorBoxes x) =
-      if ∀ i, (q i).lo ≤ (x i : ℕ) ∧ (x i : ℕ) ≤ (q i).hi then 1 else 0 := by
-  have hle : #(queryBoxes w q ∩ ancestorBoxes x) ≤ 1 := by
-    rw [queryBoxes, ancestorBoxes, ← Fintype.piFinset_inter, Fintype.card_piFinset]
-    refine (prod_le_pow_card _ _ 1 fun i _ =>
-      (prefixRouter w).card_inter_le_one (x i) (q i)).trans_eq (one_pow _)
-  have hpos : 0 < #(queryBoxes w q ∩ ancestorBoxes x) ↔
-      ∀ i, (q i).lo ≤ (x i : ℕ) ∧ (x i : ℕ) ≤ (q i).hi := by
-    rw [card_pos]
-    constructor
-    · rintro ⟨b, hb⟩ i
-      obtain ⟨hq, hp⟩ := mem_inter.mp hb
-      exact prefixRouter_near_iff.mp ⟨b i, Fintype.mem_piFinset.mp hq i,
-        Fintype.mem_piFinset.mp hp i⟩
-    · intro hx
-      choose b hb hp using fun i => show ∃ a ∈ (prefixRouter w).cover (q i),
-        a ∈ (prefixRouter w).probeSet (x i) from prefixRouter_near_iff.mpr (hx i)
-      exact ⟨b, mem_inter.mpr ⟨Fintype.mem_piFinset.mpr hb, Fintype.mem_piFinset.mpr hp⟩⟩
+private theorem card_queryBoxes_inter_ancestorBoxes (w lo hi x : ι → ℕ)
+    (hw : ∀ i, Nat.log 2 (hi i - lo i + 1) ≤ w i) :
+    #(queryBoxes lo hi ∩ ancestorBoxes w x) =
+      if ∀ i, lo i ≤ x i ∧ x i ≤ hi i then 1 else 0 := by
+  have hin (b : ι → DyadicBlock) (hb : b ∈ queryBoxes lo hi) :
+      b ∈ ancestorBoxes w x ↔ ∀ i, InBlock (x i) (b i) := by
+    rw [ancestorBoxes, Fintype.mem_piFinset]
+    refine forall_congr' fun i => ⟨fun h => ?_, fun h => ?_⟩
+    · obtain ⟨j, _, he⟩ := mem_image.mp h
+      rw [← he]
+      rfl
+    · have hp := pow_le_of_mem_dyadicCover (Fintype.mem_piFinset.mp hb i)
+      exact mem_image.mpr ⟨(b i).step, mem_range.mpr (Nat.lt_succ_of_le
+        ((Nat.le_log_of_pow_le (by decide) hp).trans (hw i))), DyadicBlock.ext rfl h⟩
   split
-  next h => exact le_antisymm hle (hpos.mpr h)
-  next h => exact Nat.eq_zero_of_not_pos (mt hpos.mp h)
+  next h =>
+    have hit (i) := (dyadicCover_partition _ _ _).mp (h i)
+    choose b hb hp using fun i => (hit i).exists
+    have hq : b ∈ queryBoxes lo hi := Fintype.mem_piFinset.mpr hb
+    refine card_eq_one_iff_existsUnique.mpr ⟨b, mem_inter.mpr ⟨hq, (hin b hq).mpr hp⟩, ?_⟩
+    intro a ha
+    obtain ⟨ha, hx⟩ := mem_inter.mp ha
+    exact funext fun i => (hit i).unique
+      ⟨Fintype.mem_piFinset.mp ha i, (hin a ha).mp hx i⟩ ⟨hb i, hp i⟩
+  next h =>
+    refine card_eq_zero.mpr (eq_empty_iff_forall_notMem.mpr fun b hb => ?_)
+    obtain ⟨hq, hx⟩ := mem_inter.mp hb
+    exact h fun i =>
+      mem_Icc_of_mem_dyadicCover (Fintype.mem_piFinset.mp hq i) ((hin b hq).mp hx i)
 
-private theorem card_queryBoxes_le (w : ℕ) (q : ι → NatInterval) :
-    #(queryBoxes w q) ≤ (2 * (w + 1)) ^ Fintype.card ι := by
-  rw [queryBoxes, Fintype.card_piFinset, ← card_univ]
-  refine prod_le_pow_card _ _ _ fun i _ => ?_
-  change #(dyadicCover (q i).lo (min (q i).hi (2 ^ w - 1))) ≤ _
-  refine (card_dyadicCover_le_log _ _).trans ?_
-  have hp : 0 < 2 ^ w := Nat.two_pow_pos _
-  have hlen : min (q i).hi (2 ^ w - 1) - (q i).lo + 1 ≤ 2 ^ w := by omega
-  have h := Nat.log_mono_right (b := 2) hlen
-  rw [Nat.log_pow (by decide)] at h
-  omega
-
-/-- Retain all nonempty dyadic buckets larger than `t`. The first two bounds control
-their number and total size. The last bounds the number of exceptional records per
-query. By `card_queryBoxes_inter_ancestorBoxes` each returned record is counted just once,
-even though it may occur in many buckets across queries. -/
-theorem dyadic_bucket_bounds [DecidableEq X] (U : Finset X) (p : X → ι → Fin (2 ^ w)) (t : ℕ) :
-    let bucket := fun b => U.filter fun x => b ∈ ancestorBoxes (p x)
-    let H := (U.biUnion fun x => ancestorBoxes (p x)).filter fun b => t < #(bucket b)
+/-- Index the records before choosing the box or the weights. The first two inequalities
+control the number and total size of the retained buckets. Each query has bounded direct
+work in the discarded buckets. Its weighted count is exactly the sum of that contribution
+and the retained bucket totals. -/
+theorem dyadic_bucket_bounds (U : Finset X) (p : X → ι → ℕ) (w : ι → ℕ) (t : ℕ) :
+    let bucket := fun b : ι → DyadicBlock => U.filter fun x => b ∈ ancestorBoxes w (p x)
+    let H := (U.biUnion fun x => ancestorBoxes w (p x)).filter fun b => t < #(bucket b)
     #H * (t + 1) ≤ ∑ b ∈ H, #(bucket b) ∧
-      (∑ b ∈ H, #(bucket b)) ≤ #U * (w + 1) ^ Fintype.card ι ∧
-      ∀ q : ι → NatInterval,
-        #((queryBoxes w q \ H).biUnion bucket) ≤ (2 * (w + 1)) ^ Fintype.card ι * t := by
+      (∑ b ∈ H, #(bucket b)) ≤ #U * ∏ i, (w i + 1) ∧
+      ∀ lo hi : ι → ℕ, (∀ i, Nat.log 2 (hi i - lo i + 1) ≤ w i) →
+        (∑ b ∈ queryBoxes lo hi \ H, #(bucket b)) ≤ (∏ i, 2 * (w i + 1)) * t ∧
+        ∀ {R : Type*} [AddCommMonoid R] (f : X → R),
+          (∑ x ∈ U with ∀ i, lo i ≤ p x i ∧ p x i ≤ hi i, f x) =
+            (∑ b ∈ queryBoxes lo hi \ H, ∑ x ∈ bucket b, f x) +
+              ∑ b ∈ queryBoxes lo hi ∩ H, ∑ x ∈ bucket b, f x := by
   intro bucket H
-  refine ⟨card_nsmul_le_sum _ _ _ fun b hb => (mem_filter.mp hb).2, ?_, fun q => ?_⟩
-  · let r := fun b x => b ∈ ancestorBoxes (p x)
+  refine ⟨?_, ?_, fun lo hi hl => ?_⟩
+  · rw [← Nat.nsmul_eq_mul]
+    exact card_nsmul_le_sum H (fun b => #(bucket b)) (t + 1) fun b hb => (mem_filter.mp hb).2
+  · let r := fun (b : ι → DyadicBlock) x => b ∈ ancestorBoxes w (p x)
     change (∑ b ∈ H, #(U.bipartiteAbove r b)) ≤ _
-    rw [sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow]
-    refine sum_le_card_nsmul _ _ _ fun x _ => ?_
-    refine (card_le_card (show H.bipartiteBelow r x ⊆ ancestorBoxes (p x) from
-      fun _ hb => (mem_bipartiteBelow.mp hb).2)).trans ?_
-    rw [ancestorBoxes, Fintype.card_piFinset, ← card_univ]
-    refine prod_le_pow_card _ _ _ fun i _ => ?_
-    rw [ObliviousRouter.probeSet]
-    exact card_image_le.trans (by rw [card_univ, Fintype.card_fin])
-  · refine (card_biUnion_le_card_mul _ _ t ?_).trans (Nat.mul_le_mul_right _
-      ((card_le_card sdiff_subset).trans (card_queryBoxes_le w q)))
-    intro b hb
-    by_contra! h
-    obtain ⟨x, hx⟩ := card_pos.mp (Nat.lt_of_le_of_lt (Nat.zero_le t) h)
-    obtain ⟨hu, ha⟩ := mem_filter.mp hx
-    exact (mem_sdiff.mp hb).2 (mem_filter.mpr ⟨mem_biUnion.mpr ⟨x, hu, ha⟩, h⟩)
+    rw [sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow, ← Nat.nsmul_eq_mul]
+    refine sum_le_card_nsmul U _ _ fun x _ => ?_
+    refine (card_le_card (show H.bipartiteBelow r x ⊆ ancestorBoxes w (p x) from
+      fun _ hb => ((mem_bipartiteBelow r).mp hb).2)).trans ?_
+    rw [ancestorBoxes, Fintype.card_piFinset]
+    exact prod_le_prod fun _ _ => card_image_le.trans_eq (card_range _)
+  constructor
+  · have hcard : #(queryBoxes lo hi) ≤ ∏ i, 2 * (w i + 1) := by
+      rw [queryBoxes, Fintype.card_piFinset]
+      exact prod_le_prod fun i _ => (card_dyadicCover_le_log _ _).trans
+        (Nat.mul_le_mul_left 2 (Nat.add_le_add_right (hl i) 1))
+    refine le_trans ?_ (Nat.mul_le_mul_right t
+      ((card_le_card (sdiff_subset (t := H))).trans hcard))
+    rw [← Nat.nsmul_eq_mul]
+    refine sum_le_card_nsmul _ _ _ fun b hb => le_of_not_gt fun h => ?_
+    obtain ⟨x, hx⟩ := card_pos.mp ((Nat.zero_le t).trans_lt h)
+    exact (mem_sdiff.mp hb).2 (mem_filter.mpr ⟨mem_biUnion.mpr
+      ⟨x, (mem_filter.mp hx).1, (mem_filter.mp hx).2⟩, h⟩)
+  · intro R _ f
+    rw [← sum_union (disjoint_sdiff_inter _ _), sdiff_union_inter]
+    simp only [bucket, sum_filter]
+    rw [sum_comm (s := queryBoxes lo hi)]
+    refine sum_congr rfl fun x _ => ?_
+    rw [← sum_filter, sum_const, filter_mem_eq_inter,
+      card_queryBoxes_inter_ancestorBoxes _ _ _ _ hl]
+    split <;> simp only [one_nsmul, zero_nsmul]
 
 end Cslib.Complexity
