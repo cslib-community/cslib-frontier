@@ -12,6 +12,7 @@ public import Mathlib.Data.Multiset.Sort
 
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Tactic.FinsetCard
+import Mathlib.Data.Nat.ModEq
 import Mathlib.Tactic.Lemma
 
 /-!
@@ -481,7 +482,8 @@ theorem chvatalExtremalGraph_sharp {n m : ℕ} (hm1 : 1 ≤ m) (hm2 : 2 * m < n)
       rw [heq]
       exact h
     let next : Fin n → Fin n := fun i => ⟨(i.val + 1) % n, Nat.mod_lt _ (by omega)⟩
-    have hnext_inj : Function.Injective next := mod_succ_injective
+    have hnext_inj : Function.Injective next := fun a b hab =>
+      Fin.ext ((Nat.ModEq.add_right_cancel' 1 (congrArg Fin.val hab)).eq_of_lt_of_lt a.isLt b.isLt)
     let I : Finset (Fin n) := Finset.univ.filter fun i => (f i).val < m
     let J : Finset (Fin n) := Finset.univ.filter fun i => n - m ≤ (f i).val
     let K : Finset (Fin n) := Finset.univ.filter fun i => m ≤ (f i).val ∧ (f i).val < n - m

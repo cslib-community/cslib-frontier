@@ -13,6 +13,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Combinatorics.SimpleGraph.Acyclic
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.TypeStar
@@ -374,15 +375,6 @@ lemma inducedCompFinsets_pairwiseDisjoint
   have e2 := iterInducedNbh_eq_of_mem G S hv₂ hu2
   exact hne (e1.symm.trans e2)
 
-private lemma inducedCompFinsets_congr_graph
-    {G₁ G₂ : SimpleGraph V} [d1 : DecidableRel G₁.Adj] [d2 : DecidableRel G₂.Adj]
-    (h : G₁ = G₂) (S : Finset V) :
-    @inducedCompFinsets V _ G₁ d1 S = @inducedCompFinsets V _ G₂ d2 S := by
-  subst h
-  have hd : d1 = d2 := Subsingleton.elim d1 d2
-  subst hd
-  rfl
-
 end InducedComponents
 
 /-! ### Basic edge-matching cardinality and disjointness lemmas -/
@@ -484,228 +476,11 @@ lemma edgeMatching_eq_of_mk_mem
 
 end MatchingBasics
 
-/-! ### Component edge bound and symmetric-difference component flip -/
+/-! ### Symmetric-difference component flip -/
 
 section SymmDiffFlip
 
 variable {V : Type u} [Fintype V] [DecidableEq V]
-
-private lemma card_le_edges_add_comps
-    (H : SimpleGraph V) [DecidableRel H.Adj] :
-    Fintype.card V ≤ H.edgeFinset.card + (inducedCompFinsets H Finset.univ).card := by
-  classical
-  -- Induct on the finite edge set `E` of `H`: each edge merges at most two connected components.
-  suffices h : ∀ E : Finset (Sym2 V), (∀ e ∈ E, ¬ e.IsDiag) →
-      Fintype.card V ≤ E.card +
-        (inducedCompFinsets (SimpleGraph.fromEdgeSet (E : Set (Sym2 V))) Finset.univ).card by
-    have hnd : ∀ e ∈ H.edgeFinset, ¬ e.IsDiag := by
-      intro e he
-      rw [SimpleGraph.mem_edgeFinset] at he
-      exact H.not_isDiag_of_mem_edgeSet he
-    have h1 := h H.edgeFinset hnd
-    have hEq : SimpleGraph.fromEdgeSet (H.edgeFinset : Set (Sym2 V)) = H := by
-      ext x y
-      simp only [SimpleGraph.fromEdgeSet_adj, Finset.mem_coe, SimpleGraph.mem_edgeFinset,
-        SimpleGraph.mem_edgeSet]
-      exact ⟨fun h => h.left, fun h => ⟨h, H.ne_of_adj h⟩⟩
-    have hcomp_eq : (inducedCompFinsets (SimpleGraph.fromEdgeSet (H.edgeFinset : Set (Sym2 V)))
-        Finset.univ).card = (inducedCompFinsets H Finset.univ).card :=
-      congrArg Finset.card (inducedCompFinsets_congr_graph hEq Finset.univ)
-    rw [hcomp_eq] at h1
-    exact h1
-  intro E
-  induction E using Finset.induction_on with
-  | empty =>
-    intro _
-    have hbot : SimpleGraph.fromEdgeSet ((∅ : Finset (Sym2 V)) : Set (Sym2 V)) = ⊥ := by
-      ext x y
-      simp
-    have hsing : ∀ v : V, iterInducedNbh
-        (SimpleGraph.fromEdgeSet ((∅ : Finset (Sym2 V)) : Set (Sym2 V)))
-        Finset.univ (Finset.univ : Finset V).card {v} = {v} := by
-      intro v
-      ext w
-      rw [mem_iterInducedNbh_iff_reachable _ _ (Finset.mem_univ v) (Finset.mem_univ w),
-        Finset.mem_singleton]
-      constructor
-      · rintro ⟨p⟩
-        cases p with
-        | nil => rfl
-        | cons hadj _ =>
-          change (SimpleGraph.fromEdgeSet ((∅ : Finset (Sym2 V)) : Set (Sym2 V))).Adj _ _ at hadj
-          rw [hbot] at hadj
-          exact False.elim hadj
-      · rintro rfl
-        exact SimpleGraph.Reachable.refl _
-    have hcomp_card : (inducedCompFinsets
-        (SimpleGraph.fromEdgeSet ((∅ : Finset (Sym2 V)) : Set (Sym2 V))) Finset.univ).card =
-        Fintype.card V := by
-      rw [inducedCompFinsets]
-      have hEq : (Finset.univ.image fun v : V =>
-          iterInducedNbh (SimpleGraph.fromEdgeSet ((∅ : Finset (Sym2 V)) : Set (Sym2 V)))
-            Finset.univ (Finset.univ : Finset V).card {v}) =
-          Finset.univ.image fun v : V => ({v} : Finset V) := by
-        ext K
-        simp only [Finset.mem_image, Finset.mem_univ, true_and, hsing]
-      rw [hEq, Finset.card_image_of_injective _ Finset.singleton_injective, Finset.card_univ]
-    rw [Finset.card_empty, Nat.zero_add, hcomp_card]
-  | @insert e E heE ih =>
-    intro hnd
-    have ih' : Fintype.card V ≤ E.card +
-        (inducedCompFinsets (SimpleGraph.fromEdgeSet (E : Set (Sym2 V))) Finset.univ).card :=
-      ih fun e' he' => hnd e' (Finset.mem_insert_of_mem he')
-    set G0 := SimpleGraph.fromEdgeSet (E : Set (Sym2 V)) with hG0def
-    set G1 := SimpleGraph.fromEdgeSet ((insert e E : Finset (Sym2 V)) : Set (Sym2 V)) with hG1def
-    induction e using Sym2.ind with
-    | _ u v =>
-      have hcomp_bound : (inducedCompFinsets G0 Finset.univ).card ≤
-          (inducedCompFinsets G1 Finset.univ).card + 1 := by
-        let comp0 : V → Finset V := fun x =>
-          iterInducedNbh G0 Finset.univ (Finset.univ : Finset V).card {x}
-        let comp1 : V → Finset V := fun x =>
-          iterInducedNbh G1 Finset.univ (Finset.univ : Finset V).card {x}
-        have hdrop_inj : ∀ K₁ ∈ (inducedCompFinsets G0 Finset.univ).erase (comp0 v),
-            ∀ K₂ ∈ (inducedCompFinsets G0 Finset.univ).erase (comp0 v),
-            ∀ (x₁ : V) (hx₁ : x₁ ∈ K₁) (x₂ : V) (hx₂ : x₂ ∈ K₂),
-            comp1 x₁ = comp1 x₂ → K₁ = K₂ := by
-          intro K₁ hK₁ K₂ hK₂ x₁ hx₁ x₂ hx₂ hsame
-          rw [Finset.mem_erase] at hK₁ hK₂
-          have hx1_in : x₁ ∈ comp1 x₂ :=
-            hsame ▸ subset_iterInducedNbh G1 _ _ _ (Finset.mem_singleton_self _)
-          have hr1 : (G1.induce ((Finset.univ : Finset V) : Set V)).Reachable
-              ⟨x₂, Finset.mem_univ _⟩ ⟨x₁, Finset.mem_univ _⟩ :=
-            (mem_iterInducedNbh_iff_reachable G1 Finset.univ
-              (Finset.mem_univ _) (Finset.mem_univ _)).mp hx1_in
-          have hwalk_dich : ∀ {a b : {z : V // z ∈ (Finset.univ : Finset V)}}
-              (p : (G1.induce ((Finset.univ : Finset V) : Set V)).Walk a b),
-              (G0.induce ((Finset.univ : Finset V) : Set V)).Reachable a b ∨
-              ((G0.induce ((Finset.univ : Finset V) : Set V)).Reachable a ⟨u, Finset.mem_univ _⟩ ∨
-                (G0.induce ((Finset.univ : Finset V) : Set V)).Reachable a ⟨v, Finset.mem_univ _⟩) ∧
-              ((G0.induce ((Finset.univ : Finset V) : Set V)).Reachable b ⟨u, Finset.mem_univ _⟩ ∨
-                (G0.induce ((Finset.univ : Finset V) : Set V)).Reachable
-                  b ⟨v, Finset.mem_univ _⟩) := by
-            intro a b p
-            induction p with
-            | nil => exact Or.inl (SimpleGraph.Reachable.refl _)
-            | @cons x y z hadj q ihq =>
-              have hstep : G0.Adj x.val y.val ∨
-                  (x.val = u ∧ y.val = v) ∨ (x.val = v ∧ y.val = u) := by
-                have h1 : G1.Adj x.val y.val := hadj
-                simp only [G1, SimpleGraph.fromEdgeSet_adj, Finset.coe_insert, Set.mem_insert_iff,
-                  Finset.mem_coe, Sym2.eq_iff] at h1
-                rcases h1.left with hpair | hE
-                · exact Or.inr hpair
-                · exact Or.inl ⟨hE, h1.right⟩
-              rcases hstep with hG0 | ⟨hxu, hyv⟩ | ⟨hxv, hyu⟩
-              · have hxy0 : (G0.induce ((Finset.univ : Finset V) : Set V)).Reachable x y :=
-                  SimpleGraph.Adj.reachable hG0
-                rcases ihq with hyz0 | ⟨hyuv, hzuv⟩
-                · exact Or.inl (hxy0.trans hyz0)
-                · exact Or.inr ⟨hyuv.elim (fun h => Or.inl (hxy0.trans h))
-                    (fun h => Or.inr (hxy0.trans h)), hzuv⟩
-              · right
-                have hxu' : x = ⟨u, Finset.mem_univ _⟩ := Subtype.ext hxu
-                have hyv' : y = ⟨v, Finset.mem_univ _⟩ := Subtype.ext hyv
-                refine ⟨Or.inl (hxu' ▸ SimpleGraph.Reachable.refl _), ?_⟩
-                rcases ihq with hyz0 | ⟨_, hzuv⟩
-                · exact Or.inr (hyz0.symm.trans (hyv' ▸ SimpleGraph.Reachable.refl _))
-                · exact hzuv
-              · right
-                have hxv' : x = ⟨v, Finset.mem_univ _⟩ := Subtype.ext hxv
-                have hyu' : y = ⟨u, Finset.mem_univ _⟩ := Subtype.ext hyu
-                refine ⟨Or.inr (hxv' ▸ SimpleGraph.Reachable.refl _), ?_⟩
-                rcases ihq with hyz0 | ⟨_, hzuv⟩
-                · exact Or.inl (hyz0.symm.trans (hyu' ▸ SimpleGraph.Reachable.refl _))
-                · exact hzuv
-          obtain ⟨p⟩ := hr1
-          have hK_eq_of : ∀ K ∈ inducedCompFinsets G0 Finset.univ, ∀ x ∈ K, K = comp0 x := by
-            intro K hK x hx
-            rw [inducedCompFinsets, Finset.mem_image] at hK
-            obtain ⟨w, _, rfl⟩ := hK
-            exact (iterInducedNbh_eq_of_mem G0 Finset.univ (Finset.mem_univ w) hx).symm
-          have hK1_eq : K₁ = comp0 x₁ := hK_eq_of K₁ hK₁.right x₁ hx₁
-          have hK2_eq : K₂ = comp0 x₂ := hK_eq_of K₂ hK₂.right x₂ hx₂
-          have hfinish : (G0.induce ((Finset.univ : Finset V) : Set V)).Reachable
-              ⟨x₂, Finset.mem_univ _⟩ ⟨x₁, Finset.mem_univ _⟩ → K₁ = K₂ := by
-            intro hr0
-            rw [hK1_eq, hK2_eq]
-            have hx1_in0 : x₁ ∈ comp0 x₂ :=
-              (mem_iterInducedNbh_iff_reachable G0 Finset.univ (Finset.mem_univ _)
-                (Finset.mem_univ _)).mpr hr0
-            exact iterInducedNbh_eq_of_mem G0 Finset.univ (Finset.mem_univ _) hx1_in0
-          rcases hwalk_dich p with hr0 | ⟨hx2uv, hx1uv⟩
-          · exact hfinish hr0
-          · have hnotv : ∀ K x, K ≠ comp0 v → K = comp0 x →
-                ¬ (G0.induce ((Finset.univ : Finset V) : Set V)).Reachable
-                    ⟨x, Finset.mem_univ _⟩ ⟨v, Finset.mem_univ _⟩ := by
-              intro K x hKne hKeq hrv
-              have hmem : x ∈ comp0 v :=
-                (mem_iterInducedNbh_iff_reachable G0 Finset.univ (Finset.mem_univ _)
-                  (Finset.mem_univ _)).mpr hrv.symm
-              exact hKne (hKeq.trans (iterInducedNbh_eq_of_mem G0 Finset.univ
-                (Finset.mem_univ _) hmem))
-            have hru1 := hx1uv.resolve_right (hnotv K₁ x₁ hK₁.left hK1_eq)
-            have hru2 := hx2uv.resolve_right (hnotv K₂ x₂ hK₂.left hK2_eq)
-            exact hfinish (hru2.trans hru1.symm)
-        let liftComp : Finset V → Finset V := fun K =>
-          if hne : K.Nonempty then comp1 hne.choose else ∅
-        have hle_er : ((inducedCompFinsets G0 Finset.univ).erase (comp0 v)).card ≤
-            (inducedCompFinsets G1 Finset.univ).card := by
-          refine Finset.card_le_card_of_injOn liftComp ?_ ?_
-          · intro K hK
-            rw [Finset.mem_coe, Finset.mem_erase] at hK
-            have hne := (mem_inducedCompFinsets_props G0 Finset.univ hK.right).nonempty
-            simp only [liftComp, hne, ↓reduceDIte]
-            exact Finset.mem_coe.mpr (Finset.mem_image.mpr ⟨hne.choose, Finset.mem_univ _, rfl⟩)
-          · intro K₁ hK₁ K₂ hK₂ hEq
-            rw [Finset.mem_coe] at hK₁ hK₂
-            have hne1 := (mem_inducedCompFinsets_props G0 Finset.univ
-              (Finset.mem_erase.mp hK₁).right).nonempty
-            have hne2 := (mem_inducedCompFinsets_props G0 Finset.univ
-              (Finset.mem_erase.mp hK₂).right).nonempty
-            simp only [liftComp, hne1, hne2, ↓reduceDIte] at hEq
-            exact hdrop_inj K₁ hK₁ K₂ hK₂ hne1.choose hne1.choose_spec
-              hne2.choose hne2.choose_spec hEq
-        have hv_mem : comp0 v ∈ inducedCompFinsets G0 Finset.univ :=
-          Finset.mem_image.mpr ⟨v, Finset.mem_univ v, rfl⟩
-        have her := Finset.card_erase_add_one hv_mem
-        omega
-      rw [Finset.card_insert_of_notMem heE]
-      have hG0c : (inducedCompFinsets
-          (SimpleGraph.fromEdgeSet (E : Set (Sym2 V))) Finset.univ).card =
-          (inducedCompFinsets G0 Finset.univ).card := rfl
-      have hG1c : (inducedCompFinsets
-          (SimpleGraph.fromEdgeSet ((insert s(u, v) E : Finset (Sym2 V)) : Set (Sym2 V)))
-          Finset.univ).card = (inducedCompFinsets G1 Finset.univ).card := rfl
-      rw [hG0c] at ih'
-      rw [hG1c]
-      omega
-
-omit [DecidableEq V] in
-private lemma card_sub_one_le_edges_of_connected
-    (H : SimpleGraph V) [DecidableRel H.Adj] (hconn : H.Connected) :
-    Fintype.card V - 1 ≤ H.edgeFinset.card := by
-  classical
-  have h1 := card_le_edges_add_comps H
-  obtain ⟨v0⟩ := hconn.nonempty
-  have hcomp_one : (inducedCompFinsets H Finset.univ).card = 1 := by
-    have hcomp_eq : ∀ v : V, iterInducedNbh H Finset.univ (Finset.univ : Finset V).card {v} =
-        Finset.univ := by
-      intro v
-      ext w
-      simp only [Finset.mem_univ, iff_true]
-      rw [mem_iterInducedNbh_iff_reachable H Finset.univ (Finset.mem_univ v) (Finset.mem_univ w)]
-      obtain ⟨p⟩ := hconn v w
-      let fHom : H →g H.induce ((Finset.univ : Finset V) : Set V) :=
-        { toFun := fun x => ⟨x, Finset.mem_univ x⟩, map_rel' := fun h => h }
-      exact (p.map fHom).reachable
-    have hEq : inducedCompFinsets H Finset.univ = {Finset.univ} := by
-      ext K
-      simp only [inducedCompFinsets, Finset.mem_image, Finset.mem_univ, true_and,
-        Finset.mem_singleton]
-      exact ⟨fun ⟨v, hv⟩ => hv ▸ hcomp_eq v, fun hK => ⟨v0, hK ▸ hcomp_eq v0⟩⟩
-    rw [hEq, Finset.card_singleton]
-  omega
 
 /-- The graph formed by the symmetric difference of two edge matchings `M₁, M₂`. -/
 abbrev symmDiffGraph (M₁ M₂ : Finset (Sym2 V)) : SimpleGraph V :=
@@ -820,7 +595,7 @@ lemma symmDiff_component_flip
     [DecidableRel (symmDiffGraph M₁ M₂).Adj]
     {Q : Finset V} (hQ : Q ∈ inducedCompFinsets (symmDiffGraph M₁ M₂) Finset.univ) :
     SymmDiffComponentFlip G M₁ M₂ Q := by
-  have ⟨hQne, _, hQclosed, hQconn⟩ :=
+  have ⟨_, _, hQclosed, hQconn⟩ :=
     mem_inducedCompFinsets_props (symmDiffGraph M₁ M₂) Finset.univ hQ
   have hsd_not_diag : ∀ e ∈ symmDiff M₁ M₂, ¬ e.IsDiag := by
     intro e he
@@ -865,11 +640,13 @@ lemma symmDiff_component_flip
   have hD_bound : (matchedOnlyIn M₁ M₂ Q).card + (matchedOnlyIn M₂ M₁ Q).card ≤ 2 := by
     classical
     let HQ := (symmDiffGraph M₁ M₂).induce (Q : Set V)
-    have hconn_edges := card_sub_one_le_edges_of_connected HQ hQconn
-    have hsum := SimpleGraph.sum_degrees_eq_twice_card_edges HQ
     have hcardQ : Fintype.card {x : V // x ∈ (Q : Set V)} = Q.card := by
       simp only [Finset.mem_coe, Fintype.card_coe]
-    rw [hcardQ] at hconn_edges
+    have hconn_edges : Q.card ≤ HQ.edgeFinset.card + 1 := by
+      have h1 := hQconn.card_vert_le_card_edgeSet_add_one
+      rwa [Nat.card_eq_fintype_card, Nat.card_eq_fintype_card, hcardQ,
+        ← SimpleGraph.edgeFinset_card] at h1
+    have hsum := SimpleGraph.sum_degrees_eq_twice_card_edges HQ
     have hdeg_le2 : ∀ x : {v : V // v ∈ (Q : Set V)}, HQ.degree x ≤ 2 := by
       intro x
       rw [← SimpleGraph.card_neighborFinset_eq_degree]
@@ -952,7 +729,6 @@ lemma symmDiff_component_flip
         _ = 2 * Q.card := by
               rw [Finset.sum_const, Finset.card_univ, hcardQ, smul_eq_mul, Nat.mul_comm]
     rw [hsum, hDQ_card] at hsum_le
-    have hQpos : 1 ≤ Q.card := Finset.card_pos.mpr hQne
     omega
   exact ⟨hM₁', hM₂', hcov1, hcov2, hcard1, hcard2, hD_bound⟩
 

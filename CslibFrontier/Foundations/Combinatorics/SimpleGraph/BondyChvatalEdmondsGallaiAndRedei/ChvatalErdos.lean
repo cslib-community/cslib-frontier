@@ -13,6 +13,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Hamiltonian
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BondyChvatalEdmondsGallaiAndRedei.BondyChvatal
 import CslibFrontier.Tactic.FinsetCard
+import Mathlib.Data.Nat.ModEq
 import Mathlib.Tactic.Lemma
 
 /-!
@@ -43,8 +44,8 @@ together with the bridge between list-based `HasHamiltonianPath` and Mathlib's
 
 For `chvatal_erdos_isHamiltonian`, cycles are represented as `Nodup` vertex lists `C` with
 wrap-around adjacency, rotated cleanly via `List.finRange` so splicing a path `Q` through an
-external component `H` reduces to list concatenation and reversal (`list_isChain_append_of_adj`,
-`list_isChain_reverse_symm`). The Hamiltonian-path theorem follows by applying
+external component `H` reduces to list concatenation (`List.isChain_append`) and reversal
+(`List.isChain_reverse`). The Hamiltonian-path theorem follows by applying
 `chvatal_erdos_isHamiltonian` to the apex-cone graph `coneGraph G` on `Option V` and deleting the
 apex `none` from the resulting cyclic bijection.
 
@@ -71,33 +72,14 @@ universe u
 @[expose] def HasHamiltonianPath {V : Type u} [Fintype V] (G : SimpleGraph V) : Prop :=
   ∃ l : List V, l ≠ [] ∧ l.Nodup ∧ l.length = Fintype.card V ∧ l.IsChain G.Adj
 
-private lemma exists_walk_of_isChain {V : Type u} {G : SimpleGraph V} :
-    ∀ (l : List V) (_ : l ≠ []), l.IsChain G.Adj →
-      ∃ (u v : V) (p : G.Walk u v), p.support = l
-  | [], hne, _ => False.elim (hne rfl)
-  | [a], _, _ => ⟨a, a, SimpleGraph.Walk.nil, rfl⟩
-  | a :: b :: tl, _, hch => by
-      rw [List.isChain_cons_cons] at hch
-      obtain ⟨u, v, p, hsupp⟩ :=
-        exists_walk_of_isChain (b :: tl) (List.cons_ne_nil _ _) hch.right
-      have hu : u = b := by
-        have h1 : p.support.head? = (b :: tl).head? := congrArg List.head? hsupp
-        rw [List.head?_eq_some_head (SimpleGraph.Walk.support_ne_nil p),
-          SimpleGraph.Walk.head_support, List.head?_cons] at h1
-        exact Option.some.inj h1
-      subst hu
-      exact ⟨a, v, SimpleGraph.Walk.cons hch.left p,
-        by simp only [SimpleGraph.Walk.support_cons, hsupp]⟩
-
 /-- Bridge between `HasHamiltonianPath G` and Mathlib's `SimpleGraph.Walk.IsHamiltonian`. -/
 theorem hasHamiltonianPath_iff_exists_walk_isHamiltonian {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) :
     HasHamiltonianPath G ↔ ∃ (u v : V) (p : G.Walk u v), p.IsHamiltonian := by
   constructor
   · rintro ⟨l, hne, hnd, hlen, hch⟩
-    obtain ⟨u, v, p, hsupp⟩ := exists_walk_of_isChain l hne hch
-    refine ⟨u, v, p, fun a => ?_⟩
-    rw [hsupp]
+    refine ⟨l.head hne, l.getLast hne, SimpleGraph.Walk.ofSupport l hne hch, fun a => ?_⟩
+    rw [SimpleGraph.Walk.support_ofSupport hne hch]
     have htoF : l.toFinset = Finset.univ :=
       Finset.eq_univ_of_card l.toFinset ((List.toFinset_card_of_nodup hnd).trans hlen)
     have ha : a ∈ l := List.mem_toFinset.mp (htoF ▸ Finset.mem_univ a)
@@ -144,18 +126,6 @@ private lemma isVertexConnected_iff_finset {V : Type u} [Fintype V] [DecidableEq
     rw [hcoe]
     exact hsep S hScard
 
-private lemma list_isChain_of_getElem {V : Type u} {R : V → V → Prop} {l : List V}
-    (h : ∀ (i : ℕ) (hi : i + 1 < l.length), R (l[i]'(by omega)) (l[i + 1]'hi)) :
-    l.IsChain R := by
-  induction l with
-  | nil => exact List.isChain_nil
-  | cons a tl ih =>
-    cases tl with
-    | nil => exact List.isChain_singleton a
-    | cons b tl' =>
-      refine List.IsChain.cons_cons (h 0 (by simp)) (ih fun i hi => ?_)
-      exact h (i + 1) (by simpa using Nat.succ_lt_succ hi)
-
 private lemma exists_simple_path_in_induce {V : Type u}
     (G : SimpleGraph V) (S : Finset V)
     {u v : V} (hu : u ∈ S) (hv : v ∈ S)
@@ -176,14 +146,8 @@ private lemma exists_simple_path_in_induce {V : Type u}
     rw [List.mem_map] at hx
     obtain ⟨y, _, rfl⟩ := hx
     exact y.property
-  have hchain : Q.IsChain G.Adj := by
-    have h1 := p.val.isChain_adj_support
-    refine list_isChain_of_getElem fun i hi => ?_
-    rw [List.length_map] at hi
-    have h2 : (G.induce (S : Set V)).Adj (p.val.support[i]'(by omega)) (p.val.support[i + 1]'hi) :=
-      h1.getElem i hi
-    simp only [Q, List.getElem_map]
-    exact h2
+  have hchain : Q.IsChain G.Adj :=
+    (List.isChain_map Subtype.val).mpr p.val.isChain_adj_support
   refine ⟨Q, hnodup, hlen, hmem, hchain, fun hne => ?_⟩
   refine ⟨?_, ?_⟩
   · simp only [Q, List.head_map, SimpleGraph.Walk.head_support]
@@ -298,40 +262,6 @@ private lemma exists_cycle_of_minDegree_ge_two {V : Type u} [Fintype V]
       simp only [C, List.getElem_take, hmod]
     rw [h1, h2]
     exact hPch.getElem i.val (by omega)
-
-private lemma list_isChain_append_of_adj {V : Type u} {R : V → V → Prop} {l₁ l₂ : List V}
-    (h1 : l₁.IsChain R) (h2 : l₂.IsChain R) (hne1 : l₁ ≠ []) (hne2 : l₂ ≠ [])
-    (hadj : R (l₁.getLast hne1) (l₂.head hne2)) : (l₁ ++ l₂).IsChain R := by
-  refine list_isChain_of_getElem fun i hi => ?_
-  rw [List.length_append] at hi
-  by_cases hlt : i + 1 < l₁.length
-  · rw [List.getElem_append_left (by omega), List.getElem_append_left hlt]
-    exact h1.getElem i hlt
-  · by_cases heq : i + 1 = l₁.length
-    · rw [List.getElem_append_left (by omega), List.getElem_append_right (by omega)]
-      have hsub : i + 1 - l₁.length = 0 := by omega
-      simp only [hsub]
-      rw [← List.head_eq_getElem_zero hne2]
-      have hlast : l₁[i]'(by omega) = l₁.getLast hne1 := by
-        rw [List.getLast_eq_getElem hne1]
-        congr 1
-        omega
-      rw [hlast]
-      exact hadj
-    · rw [List.getElem_append_right (by omega), List.getElem_append_right (by omega)]
-      have hstep : i + 1 - l₁.length = (i - l₁.length) + 1 := by omega
-      simp only [hstep]
-      exact h2.getElem (i - l₁.length) (by omega)
-
-private lemma list_isChain_reverse_symm {V : Type u} {G : SimpleGraph V} {l : List V}
-    (h : l.IsChain G.Adj) : l.reverse.IsChain G.Adj := by
-  refine list_isChain_of_getElem fun i hi => ?_
-  rw [List.length_reverse] at hi
-  rw [List.getElem_reverse, List.getElem_reverse]
-  have hstep := h.getElem (l.length - 1 - (i + 1)) (by omega)
-  have heq : l.length - 1 - (i + 1) + 1 = l.length - 1 - i := by omega
-  simp only [heq] at hstep
-  exact hstep.symm
 
 private lemma cyc_of_isChain_and_wrap {V : Type u} {G : SimpleGraph V} {L : List V}
     (hpos : 0 < L.length) (hch : L.IsChain G.Adj)
@@ -556,7 +486,7 @@ theorem chvatal_erdos_isHamiltonian [DecidableEq V]
       have heq := congrArg Fin.val (hinj (a₁ := ⟨(a.val + r) % C.length, Nat.mod_lt _ (by omega)⟩)
         (a₂ := ⟨(b.val + r) % C.length, Nat.mod_lt _ (by omega)⟩) hab)
       dsimp only at heq
-      exact Fin.ext (eq_of_add_mod_eq ha hb heq)
+      exact Fin.ext ((Nat.ModEq.add_right_cancel' r heq).eq_of_lt_of_lt ha hb)
     have hrotC_mem : ∀ r x, x ∈ rotC r ↔ x ∈ C := by
       intro r x
       simp only [rotC, List.mem_map, List.mem_finRange, true_and]
@@ -592,7 +522,7 @@ theorem chvatal_erdos_isHamiltonian [DecidableEq V]
       congr 1
       omega
     have hrotC_chain : ∀ r, (rotC r).IsChain G.Adj := fun r =>
-      list_isChain_of_getElem fun i hi => by
+      List.isChain_iff_getElem.mpr fun i hi => by
         rw [hrotC_len] at hi
         have h := hrotC_adj r i (by omega)
         have hmod : (i + 1) % C.length = i + 1 := Nat.mod_eq_of_lt hi
@@ -636,10 +566,13 @@ theorem chvatal_erdos_isHamiltonian [DecidableEq V]
         have hbU : b ∈ U := hHU (hQH b hb)
         rw [Finset.mem_sdiff, List.mem_toFinset] at hbU
         exact hbU.right (hab ▸ haC)⟩
-      have hC'ch : C'.IsChain G.Adj := by
-        refine list_isChain_append_of_adj (hrotC_chain _) hQch hRne hQne ?_
-        rw [hRlast, (hQend hQne).left]
-        exact hadj1
+      have hC'ch : C'.IsChain G.Adj :=
+        List.isChain_append.mpr ⟨hrotC_chain _, hQch, by
+          simp only [List.getLast?_eq_some_getLast hRne, List.head?_eq_some_head hQne,
+            Option.mem_some_iff]
+          rintro _ rfl _ rfl
+          rw [hRlast, (hQend hQne).left]
+          exact hadj1⟩
       have hC'ne : C' ≠ [] := List.ne_nil_of_length_pos (by omega)
       have hC'wrap : G.Adj (C'.getLast hC'ne) (C'.head hC'ne) := by
         rw [List.getLast_append_of_ne_nil hC'ne hQne, List.head_append_of_ne_nil hRne,
@@ -655,7 +588,9 @@ theorem chvatal_erdos_isHamiltonian [DecidableEq V]
       have hXlt : X.card < C.length := by
         let nextC : Fin C.length → Fin C.length :=
           fun i => ⟨(i.val + 1) % C.length, Nat.mod_lt _ (by omega)⟩
-        have hnext_inj : Function.Injective nextC := mod_succ_injective
+        have hnext_inj : Function.Injective nextC := fun a b hab =>
+          Fin.ext ((Nat.ModEq.add_right_cancel' 1 (congrArg Fin.val hab)).eq_of_lt_of_lt
+            a.isLt b.isLt)
         have hsub : X.image nextC ⊆ Finset.univ \ X := by
           intro y hy
           rw [Finset.mem_image] at hy
@@ -722,10 +657,11 @@ theorem chvatal_erdos_isHamiltonian [DecidableEq V]
     let succC : Fin C.length → V :=
       fun i => C[(i.val + 1) % C.length]'(Nat.mod_lt _ (by omega))
     have hsuccC_inj : Function.Injective succC := fun a b hab =>
-      mod_succ_injective
+      Fin.ext ((Nat.ModEq.add_right_cancel' 1 (congrArg Fin.val
         (List.nodup_iff_injective_getElem.mp hCnd
           (a₁ := ⟨(a.val + 1) % C.length, Nat.mod_lt _ (by omega)⟩)
-          (a₂ := ⟨(b.val + 1) % C.length, Nat.mod_lt _ (by omega)⟩) hab)
+          (a₂ := ⟨(b.val + 1) % C.length, Nat.mod_lt _ (by omega)⟩) hab))).eq_of_lt_of_lt
+        a.isLt b.isLt)
     let I : Finset V := insert h0 (X.image succC)
     have hh0_not_img : h0 ∉ X.image succC := by
       intro hmem
@@ -917,18 +853,24 @@ theorem chvatal_erdos_isHamiltonian [DecidableEq V]
             rw [hr0_eq, hq0]
             exact hadj1
         have hP1rev_ch : P1.reverse.IsChain G.Adj :=
-          list_isChain_reverse_symm (((hrotC_chain i.val).take _).drop 1)
+          List.isChain_reverse.mpr ((((hrotC_chain i.val).take _).drop 1).imp fun _ _ h => h.symm)
         have hP2_ch : P2.IsChain G.Adj := (hrotC_chain i.val).drop _
-        have hP12_ch : (P1.reverse ++ P2).IsChain G.Adj := by
-          refine list_isChain_append_of_adj hP1rev_ch hP2_ch hP1rev_ne hP2ne ?_
-          rw [List.getLast_reverse, hP1head, hP2head]
-          exact hadj
+        have hP12_ch : (P1.reverse ++ P2).IsChain G.Adj :=
+          List.isChain_append.mpr ⟨hP1rev_ch, hP2_ch, by
+            simp only [List.getLast?_eq_some_getLast hP1rev_ne, List.head?_eq_some_head hP2ne,
+              Option.mem_some_iff]
+            rintro _ rfl _ rfl
+            rw [List.getLast_reverse, hP1head, hP2head]
+            exact hadj⟩
         have hC'ch : C'.IsChain G.Adj :=
-          list_isChain_append_of_adj hr0Q_ch hP12_ch (List.cons_ne_nil r0 Q)
-            (List.append_ne_nil_of_right_ne_nil _ hP2ne) (by
-              rw [List.getLast_cons hQne, List.head_append_of_ne_nil hP1rev_ne,
-                List.head_reverse, (hQend hQne).right, hP1last]
-              exact hadj2.symm)
+          List.isChain_append.mpr ⟨hr0Q_ch, hP12_ch, by
+            simp only [List.getLast?_eq_some_getLast (List.cons_ne_nil r0 Q),
+              List.head?_eq_some_head (List.append_ne_nil_of_right_ne_nil _ hP2ne),
+              Option.mem_some_iff]
+            rintro _ rfl _ rfl
+            rw [List.getLast_cons hQne, List.head_append_of_ne_nil hP1rev_ne,
+              List.head_reverse, (hQend hQne).right, hP1last]
+            exact hadj2.symm⟩
         have hC'ne : C' ≠ [] := List.ne_nil_of_length_pos (by omega)
         have hC'wrap : G.Adj (C'.getLast hC'ne) (C'.head hC'ne) := by
           have hlastC' : C'.getLast hC'ne = P2.getLast hP2ne := by
@@ -1128,10 +1070,13 @@ theorem chvatal_erdos_hasHamiltonianPath
     intro j heq
     have hv := congrArg Fin.val (f.injective (heq.trans hfr.symm))
     dsimp only at hv
+    have hrlt : r.val < N := r.isLt
+    have hmod : r.val + (j.val + 1) ≡ r.val + 0 [MOD N] := by
+      have hsum : r.val + (j.val + 1) = r.val + 1 + j.val := by omega
+      simp only [Nat.ModEq, hsum, hv, Nat.add_zero, Nat.mod_eq_of_lt hrlt]
     have hjlt := j.isLt
-    refine add_succ_mod_ne (i := j.val) (r := r.val) (n := N) (by omega) ?_
-    rw [← hv]
-    congr 1
+    have h0 : j.val + 1 = 0 :=
+      (hmod.add_left_cancel' r.val).eq_of_lt_of_lt (by omega) (by omega)
     omega
   let pathElem : Fin (Fintype.card V) → V := fun j =>
     Option.get (f ⟨(r.val + 1 + j.val) % N, Nat.mod_lt _ (by omega)⟩)
@@ -1159,10 +1104,10 @@ theorem chvatal_erdos_hasHamiltonianPath
       rw [← ha', ← hb', congrArg some hab]
     have hidx := congrArg Fin.val (f.injective hsome)
     dsimp only at hidx
-    exact Fin.ext (eq_of_add_mod_eq (n := N) (by omega) (by omega) (r := r.val + 1)
-      (by simpa only [Nat.add_comm] using hidx))
+    exact Fin.ext ((Nat.ModEq.add_left_cancel' (r.val + 1) hidx).eq_of_lt_of_lt
+      (by omega) (by omega))
   · simp only [l, List.length_map, List.length_finRange]
-  · refine list_isChain_of_getElem fun i hi => ?_
+  · refine List.isChain_iff_getElem.mpr fun i hi => ?_
     simp only [l, List.length_map, List.length_finRange] at hi
     simp only [l, List.getElem_map, List.getElem_finRange, Fin.cast_mk]
     have hadj : (coneGraph G).Adj (f ⟨(r.val + 1 + i) % N, Nat.mod_lt _ (by omega)⟩)

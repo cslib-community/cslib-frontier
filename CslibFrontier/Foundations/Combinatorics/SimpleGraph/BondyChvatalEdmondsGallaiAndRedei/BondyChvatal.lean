@@ -12,6 +12,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Hamiltonian
 
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
+import Mathlib.Data.Nat.ModEq
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.TypeStar
 
@@ -68,45 +69,7 @@ open scoped BigOperators
 
 universe u
 
-/-! ### Cyclic modular indexing and Hamiltonian bijections -/
-
-/-- Cancellation of an additive shift modulo `n` for residues `< n`. -/
-lemma eq_of_add_mod_eq {a b r n : ℕ} (ha : a < n) (hb : b < n)
-    (h : (a + r) % n = (b + r) % n) : a = b := by
-  have hmod : ∀ x < n, (x + r % n) % n = if x + r % n < n then x + r % n else x + r % n - n := by
-    intro x hx
-    have hr : r % n < n := Nat.mod_lt r (by omega)
-    split_ifs with hlt
-    · exact Nat.mod_eq_of_lt hlt
-    · calc
-        (x + r % n) % n = ((x + r % n - n) + n) % n := by
-          congr 1
-          omega
-        _ = (x + r % n - n) % n := Nat.add_mod_right _ _
-        _ = x + r % n - n := Nat.mod_eq_of_lt (by omega)
-  have h' : (a + r % n) % n = (b + r % n) % n := by
-    rw [Nat.add_mod a (r % n), Nat.mod_mod, ← Nat.add_mod,
-      Nat.add_mod b (r % n), Nat.mod_mod, ← Nat.add_mod]
-    exact h
-  rw [hmod a ha, hmod b hb] at h'
-  split_ifs at h' <;> omega
-
-/-- Shifting `r` by `i + 1 < n` modulo `n` never equals `r`. -/
-lemma add_succ_mod_ne {i r n : ℕ} (hi : i + 1 < n) :
-    (i + 1 + r) % n ≠ r := by
-  intro h
-  have hr : r < n := h ▸ Nat.mod_lt _ (by omega)
-  have h0 : (i + 1 + r) % n = (0 + r) % n := by
-    rw [Nat.zero_add, Nat.mod_eq_of_lt hr]
-    exact h
-  have := eq_of_add_mod_eq hi (by omega) h0
-  omega
-
-/-- Cyclic successor `i ↦ (i + 1) % n` on `Fin n` is injective. -/
-lemma mod_succ_injective {n : ℕ} :
-    Function.Injective fun i : Fin n =>
-      (⟨(i.val + 1) % n, Nat.mod_lt _ (Nat.zero_lt_of_lt i.isLt)⟩ : Fin n) :=
-  fun a b hab => Fin.ext (eq_of_add_mod_eq a.isLt b.isLt (congrArg Fin.val hab))
+/-! ### Cyclic Hamiltonian bijections -/
 
 /-- A finite simple graph on at least `3` vertices is Hamiltonian iff its vertices admit a cyclic
 bijection `f : Fin (Fintype.card V) ≃ V` with consecutive wrap-around edges. -/
@@ -148,12 +111,13 @@ lemma isHamiltonian_iff_exists_cycEquiv {V : Type u} [Fintype V] [DecidableEq V]
         x = ⟨(y.val + 1) % n, Nat.mod_lt _ (by omega)⟩ := by
       intro x y hxy
       simp only [Fin.val_sub] at hxy
-      apply Fin.ext
-      apply eq_of_add_mod_eq x.isLt (Nat.mod_lt _ (by omega)) (r := n - y.val)
-      rw [Nat.add_comm x.val, hxy, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
       have hy := y.isLt
-      have hsum : y.val + 1 + (n - y.val) = n + 1 := by omega
-      rw [hsum, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
+      have hmod : x.val + (n - y.val) ≡ (y.val + 1) % n + (n - y.val) [MOD n] := by
+        rw [Nat.ModEq, Nat.add_comm x.val, hxy, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
+        have hsum : y.val + 1 + (n - y.val) = n + 1 := by omega
+        rw [hsum, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
+      exact Fin.ext ((hmod.add_right_cancel' (n - y.val)).eq_of_lt_of_lt x.isLt
+        (Nat.mod_lt _ (by omega)))
     rcases hab with h | h
     · rw [hstep a b h]
       exact (hadj b).symm
@@ -239,15 +203,14 @@ theorem isHamiltonian_iff_addSingleEdge {V : Type u} [Fintype V] [DecidableEq V]
             intro h1' h2'
             have hv1 : j.val = (k.val + 1) % n := congrArg Fin.val h1'
             have hv2 : (j.val + 1) % n = k.val := congrArg Fin.val h2'
-            have h20 : (2 + k.val) % n = (0 + k.val) % n := by
-              calc
-                (2 + k.val) % n = (k.val + 1 + 1) % n := by
-                  congr 1
-                  omega
-                _ = ((k.val + 1) % n + 1) % n := (Nat.mod_add_mod ..).symm
-                _ = k.val := by rw [← hv1, hv2]
-                _ = (0 + k.val) % n := by rw [Nat.zero_add, Nat.mod_eq_of_lt k.isLt]
-            have h2eq0 : 2 = 0 := eq_of_add_mod_eq (n := n) (by omega) (by omega) h20
+            have h20 : 2 + k.val ≡ 0 + k.val [MOD n] := by
+              rw [hv1, Nat.mod_add_mod] at hv2
+              rw [Nat.ModEq, Nat.zero_add, Nat.mod_eq_of_lt k.isLt]
+              have hsum : 2 + k.val = k.val + 1 + 1 := by omega
+              rw [hsum]
+              exact hv2
+            have h2eq0 : 2 = 0 :=
+              (h20.add_right_cancel' k.val).eq_of_lt_of_lt (by omega) (by omega)
             omega
           rcases hk_new.right with ⟨hku, hkv⟩ | ⟨hkv, hku⟩ <;>
             rcases hpair with ⟨hju, hjv⟩ | ⟨hjv, hju⟩
@@ -265,9 +228,13 @@ theorem isHamiltonian_iff_addSingleEdge {V : Type u} [Fintype V] [DecidableEq V]
           have hv : (i.val + k.val + 1) % n = k.val := by
             rw [← cyclicShiftPerm_apply hcard k ⟨i.val, by omega⟩]
             exact congrArg Fin.val heq
+          have hmod : i.val + 1 + k.val ≡ 0 + k.val [MOD n] := by
+            rw [Nat.ModEq, Nat.zero_add, Nat.mod_eq_of_lt k.isLt, Nat.add_right_comm]
+            exact hv
           have hi := i.isLt
-          exact add_succ_mod_ne (i := i.val) (r := k.val) (n := n) (by omega)
-            (by simpa only [Nat.add_right_comm] using hv)
+          have h0 : i.val + 1 = 0 :=
+            (hmod.add_right_cancel' k.val).eq_of_lt_of_lt (by omega) (by omega)
+          omega
         have hnext : rot ⟨i.val + 1, by omega⟩ =
             ⟨((rot ⟨i.val, by omega⟩).val + 1) % n, Nat.mod_lt _ (by omega)⟩ := by
           apply Fin.ext
