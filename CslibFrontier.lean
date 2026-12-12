@@ -11353,6 +11353,7 @@ public import CslibFrontier.Computability.Probabilistic.PPT.AuxClock
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 public import CslibFrontier.Probability.PMF.TwoBranch
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.AxisPolynomialAnswer
+public import CslibFrontier.Computability.PolyTime.BitGateLooping
 public import CslibFrontier.Foundations.Analysis.Lattice.QuotientMeasure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputFromTape
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession

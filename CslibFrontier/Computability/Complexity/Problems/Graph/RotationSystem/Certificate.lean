@@ -171,20 +171,28 @@ private noncomputable def tablePerm (G : Graph) (c : RotationCertificate)
   Equiv.ofBijective (tableMap G c h)
     ⟨tableMap_injective h, Finite.surjective_of_injective (tableMap_injective h)⟩
 
-/-- A bounded table orbit is the existing permutation's `SameCycle`, when its entries encode
-that permutation. The clock is the cardinality, rather than the permutation's order. -/
-theorem orbitBool_eq_true_iff {G : Graph} (f : Equiv.Perm (Dart G)) (table : List ℕ)
-    (ht : ∀ d, table.getD d.index 0 = (f d).index) (d e : Dart G) :
-    orbitBool (2 * G.edges.length) table d.index e.index = true ↔ f.SameCycle d e := by
-  have hw (k : ℕ) (d : Dart G) : walk table k d.index = (f^[k] d).index := by
+/-- An injectively indexed finite permutation has the same orbits as its table. The clock is
+the cardinality of the permuted type. -/
+theorem orbitBool_eq_true_iff_of_injective {α : Type*} [Fintype α] (f : Equiv.Perm α)
+    {index : α → ℕ} (hi : Function.Injective index) (table : List ℕ)
+    (ht : ∀ a, table.getD (index a) 0 = index (f a)) (a b : α) :
+    orbitBool (Fintype.card α) table (index a) (index b) = true ↔ f.SameCycle a b := by
+  have hw (k : ℕ) (a : α) : walk table k (index a) = index (f^[k] a) := by
     induction k with
     | zero => rfl
     | succ k ih =>
       rw [walk, Function.iterate_succ_apply', ← walk, ih, ht, Function.iterate_succ_apply']
   simp only [orbitBool, List.any_eq_true, List.mem_range, decide_eq_true_eq, hw,
-    Equiv.Perm.sameCycle_iff_bounded, Dart.card]
-  exact exists_congr fun _ => and_congr_right fun _ =>
-    ⟨fun he => (Dart.indexEquiv G).injective (Fin.ext he), congrArg Dart.index⟩
+    Equiv.Perm.sameCycle_iff_bounded, hi.eq_iff]
+
+/-- A table scan with one step per dart detects membership in the same cycle of the encoded
+permutation. -/
+theorem orbitBool_eq_true_iff {G : Graph} (f : Equiv.Perm (Dart G)) (table : List ℕ)
+    (ht : ∀ d, table.getD d.index 0 = (f d).index) (d e : Dart G) :
+    orbitBool (2 * G.edges.length) table d.index e.index = true ↔ f.SameCycle d e := by
+  have hi : Function.Injective (Dart.index (G := G)) := fun _ _ h =>
+    (Dart.indexEquiv G).injective (Fin.ext h)
+  simpa only [Dart.card] using orbitBool_eq_true_iff_of_injective f hi table ht d e
 
 private noncomputable def decodedPerm (G : Graph) (c : RotationCertificate)
     (h : verifyRotation G c = true) : Equiv.Perm (Dart G) :=
