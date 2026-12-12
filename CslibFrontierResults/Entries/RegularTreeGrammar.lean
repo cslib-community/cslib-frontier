@@ -17,10 +17,7 @@ register_result "regular-tree-grammars-eq-recognizable" where
   sources := [
     { paper := ComonEtAl2008,
       theorem := "Theorem 2.1.5; Proposition 2.1.4",
-      locator := "§2.1, pp. 51–54 (HAL hal-03367725, Nov. 18, 2008)" },
-    { paper := GecsegSteinby1997,
-      theorem := unverified,
-      locator := unverified }
+      locator := "§2.1, pp. 51–54 (HAL hal-03367725, Nov. 18, 2008)" }
   ]
   theorems := [
     Cslib.Automata.Tree.isRegular_iff_exists_regularTreeGrammar,
@@ -30,13 +27,16 @@ register_result "regular-tree-grammars-eq-recognizable" where
     Cslib.Automata.Tree.NFTA.language_toRegularTreeGrammar,
     Cslib.Automata.Tree.RegularTreeGrammar.language_toNFTA
   ]
-  review := .recorded
-  reviewNote := "ComonEtAl2008 (TATA, Nov. 18, 2008, HAL hal-03367725, PDF SHA-256 cc45007d) \
-    checked by authoring agent at §2.1, pp. 51–54 (Prop. 2.1.3 p. 53, Prop. 2.1.4 pp. 53–54, \
-    Thm. 2.1.5 p. 54; Thm. 1.6.1 p. 38); independent non-author source review is pending. \
-    Paywalled Springer chapter GecsegSteinby1997 (Handbook of Formal Languages, Vol. 3, Ch. 1, \
-    DOI 10.1007/978-3-642-59126-6_1) was not directly inspected, so its theorem and locator \
-    fields remain unverified pending printed-source review."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent primary-source check (0 human reviews; separate \
+    from ordinary review by sc-rev-1) by sc-rev-7 on 2026-12-12 at cda0fd643f \
+    (https://github.com/cslib-community/cslib-frontier/pull/15096#issuecomment-7650910478) \
+    against open-access ComonEtAl2008 (TATA, Nov. 18, 2008, HAL hal-03367725, PDF SHA-256 \
+    cc45007d, §2.1 printed pp. 51–54 / PDF pp. 52–55, Prop. 2.1.3 p. 53, Prop. 2.1.4 \
+    pp. 53–54, Thm. 2.1.5 p. 54; §1.1 pp. 20–27; §1.6 Thm. 1.6.1 p. 38). Historical credit \
+    to the paywalled Springer chapter GecsegSteinby1997 (Handbook of Formal Languages, Vol. 3, \
+    Ch. 1, DOI 10.1007/978-3-642-59126-6_1) is kept in scope and reviewNote rather than \
+    sources because that printed chapter was not directly inspected."
   scope := "Over any finite ranked alphabet A : RankedAlphabet.{u} (allowing nullary symbols of \
     rank 0 and alphabets with no nullary symbols), a tree language L : Set (RTree A) is regular \
     (recognized by a complete deterministic bottom-up TreeAutomaton, equivalently a \
