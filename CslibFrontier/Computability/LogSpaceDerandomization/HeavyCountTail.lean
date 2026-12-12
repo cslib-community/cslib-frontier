@@ -27,6 +27,9 @@ this module does not derive them for the recursive estimator or choose convergen
 
 ## Main results
 
+* `RowCompression.sum_sq_firstOverflowNoiseTail_sub_predictable_le` gives a finite
+  second-moment bound for centered, adapted first-overflow increments.
+
 * `Cslib.vertexNormPow_heavyCountTail_le`: the weighted deterministic mean-tail budget.
 * `Cslib.vertexNormPow_trueOverflowTail_le`: the actual mixed tail with unconditional noise.
 
@@ -193,6 +196,66 @@ theorem trueOverflowTail_le_add {ι : Type*} (S : Finset ι) (n K : ℕ → ℕ)
     sum_nonneg fun i hi => mul_nonneg (hw i (mem_Ico.mp hi).2) (hγ i (mem_Ico.mp hi).2)
   by_cases ho : IsFirstOverflow S n K ρ Δ a j <;> by_cases hh : heavy j <;>
     simp [ho, hh, mul_add, sum_add_distrib, hβtail, hγtail]
+
+/-- Original second-moment bound on a finite uniform environment. Histories at time
+`i` partition the environments and determine the selected tail accumulated by then.
+On every history cell, `mean` gives the conditional mean of the next increment and
+`v` bounds its conditional variance. The sums are unnormalized, so empty cells have
+zero contribution. The first overflow may itself be correlated with the noise. -/
+theorem sum_sq_firstOverflowNoiseTail_sub_predictable_le {ι H : Type*} [Fintype H]
+    [DecidableEq H] (S : Ω → Finset ι) (n K : ℕ → ℕ) (ρ : ℕ → ℝ)
+    (Δ : Ω → ℕ → ι → Fin 2 → ℝ) (a : Ω → State ι) (w : ℕ → ℝ)
+    (γ : Ω → ℕ → ℝ) (m : ℕ) (history : ℕ → Ω → H)
+    (hfil : ∀ i j, i < j → j < m → ∀ σ τ, history j σ = history j τ →
+      history i σ = history i τ)
+    (mean v : ℕ → H → ℝ) :
+    let Y := fun i σ => firstOverflowNoiseTail (S σ) n K ρ (Δ σ) (a σ) i w (γ σ)
+    let D := fun i σ => Y (i + 1) σ - Y i σ - mean i (history i σ)
+    (∀ i < m, ∀ σ τ, history i σ = history i τ → Y i σ = Y i τ) →
+    (∀ i < m, ∀ b, ∑ σ ∈ univ.filter (fun σ => history i σ = b), D i σ = 0) →
+    (∀ i < m, ∀ b, ∑ σ ∈ univ.filter (fun σ => history i σ = b), D i σ ^ 2 ≤
+      ∑ _σ ∈ univ.filter (fun σ => history i σ = b), v i b) →
+    ∑ σ, (Y m σ - ∑ i ∈ range m, mean i (history i σ)) ^ 2 ≤
+      ∑ i ∈ range m, ∑ σ, v i (history i σ) := by
+  intro Y D hadapt hmean hvar
+  let Z (j : ℕ) (σ : Ω) := Y j σ - ∑ i ∈ range j, mean i (history i σ)
+  have cross (j : ℕ) (hj : j < m) : ∑ σ, Z j σ * D j σ = 0 := by
+    rw [← sum_fiberwise univ (history j)]
+    refine sum_eq_zero fun b _ => ?_
+    by_cases he : (univ.filter fun σ => history j σ = b).Nonempty
+    · obtain ⟨τ, hτ⟩ := he
+      calc
+        _ = ∑ σ ∈ univ.filter (fun σ => history j σ = b), Z j τ * D j σ := by
+          refine sum_congr rfl fun σ hσ => ?_
+          have heq := (mem_filter.mp hσ).2.trans (mem_filter.mp hτ).2.symm
+          have hp : Z j σ = Z j τ := by
+            unfold Z
+            rw [hadapt j hj σ τ heq]
+            exact congrArg (Y j τ - ·) (sum_congr rfl fun i hi =>
+              congrArg (mean i) (hfil i j (mem_range.mp hi) hj σ τ heq))
+          rw [hp]
+        _ = 0 := by rw [← mul_sum, hmean j hj, mul_zero]
+    · rw [not_nonempty_iff_eq_empty.mp he, sum_empty]
+  have bound (j : ℕ) (hj : j < m) : ∑ σ, D j σ ^ 2 ≤ ∑ σ, v j (history j σ) := by
+    rw [← sum_fiberwise univ (history j) (fun σ => D j σ ^ 2),
+      ← sum_fiberwise univ (history j) (fun σ => v j (history j σ))]
+    refine sum_le_sum fun b _ => (hvar j hj b).trans_eq ?_
+    exact sum_congr rfl fun σ hσ => congrArg (v j) (mem_filter.mp hσ).2.symm
+  suffices h : ∀ j ≤ m, ∑ σ, Z j σ ^ 2 ≤ ∑ i ∈ range j, ∑ σ, v i (history i σ) from
+    h m le_rfl
+  intro j hj
+  induction j with
+  | zero => simp [Z, Y, firstOverflowNoiseTail]
+  | succ j ih =>
+    have hj' : j < m := hj
+    have hstep (σ : Ω) : Z (j + 1) σ ^ 2 =
+        Z j σ ^ 2 + 2 * (Z j σ * D j σ) + D j σ ^ 2 := by
+      unfold Z D
+      rw [sum_range_succ]
+      ring
+    simp only [hstep, sum_add_distrib, ← mul_sum, cross j hj', mul_zero, add_zero]
+    rw [sum_range_succ]
+    exact add_le_add (ih hj'.le) (bound j hj')
 
 end RowCompression
 
