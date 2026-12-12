@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.IndexedAction
 public import Mathlib.Data.Nat.Factorial.Basic
 import CslibFrontier.Foundations.Data.BitString.ThreeProbeCover
 import Cslib.Computability.Circuit.Boolean.Counting
-import Mathlib.Data.Finset.Prod
 
 /-!
 # Approximating a three-probe map by indexed actions

@@ -13,7 +13,6 @@ public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Computability.Circuit.Boolean.Minterms
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Synthesis
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # Repairing words produced by an indexed Boolean action

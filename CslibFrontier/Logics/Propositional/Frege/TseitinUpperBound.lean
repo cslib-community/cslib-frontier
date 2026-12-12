@@ -126,23 +126,6 @@ theorem size_boolConst_le (b : Bool) : (boolConst b : Formula V).size ≤ 3 := b
   rw [size_boolConst]
   cases b <;> decide
 
-private theorem size_subst_le {α β : Type*} {f : α → Formula β} {M : ℕ}
-    (hf : ∀ a, (f a).size ≤ M) (φ : Formula α) :
-    (φ.subst f).size ≤ φ.size * (M + 1) := by
-  induction φ with
-  | atom a =>
-    simp only [Proposition.subst, Proposition.size, one_mul]
-    have := hf a
-    omega
-  | falsum =>
-    simp only [Proposition.subst, Proposition.size, one_mul]
-    omega
-  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
-    simp only [Proposition.subst, Proposition.size]
-    calc (A.subst f).size + (B.subst f).size + 1
-        ≤ A.size * (M + 1) + B.size * (M + 1) + (M + 1) := by omega
-      _ = (A.size + B.size + 1) * (M + 1) := by ring
-
 /-- Instantiate any 4-variable propositional tautology of symbol size `≤ 210` via quantitative
 Kalmár completeness (`derivableInSizeAndWidth_of_valid`). -/
 theorem tpl_valid {V : Type*} {Γ : List (Formula V)}

@@ -9,14 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.InformationTheory.Hamming
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Option
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Algebra.Ring.BooleanRing
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Three-probe coverings of the Boolean cube

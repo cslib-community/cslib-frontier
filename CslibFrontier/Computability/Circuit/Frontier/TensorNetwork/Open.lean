@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Data.Set.Card
-import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
 import Mathlib.Algebra.BigOperators.Pi
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Open bit tensor networks
@@ -72,11 +70,6 @@ theorem size_le_volume (N : OpenBitNetwork R I V E) : N.size ≤ N.volume := by
   simp only [size, volume]
   lia
 
-private theorem sum_ncard_fiber {A B : Type*} [Finite A] [Fintype B] (f : A → B) :
-    ∑ v, {a : A | f a = v}.ncard = Nat.card A := by
-  simpa using (Set.ncard_eq_sum_ncard_fiberwise (s := Set.univ) (f := f) (t := Finset.univ)
-    Set.finite_univ (fun _ _ => Finset.mem_univ _)).symm
-
 /-- In a trivalent network the volume is at most three times the size. Each internal edge
 has both ends in the incidence sum, including when the edge is a loop. -/
 theorem Trivalent.volume_le_three_mul_size
@@ -84,7 +77,7 @@ theorem Trivalent.volume_le_three_mul_size
   classical
   let := Fintype.ofFinite V
   have h := Finset.sum_le_sum (s := Finset.univ) (fun v _ => ht v)
-  simp only [Finset.sum_add_distrib, sum_ncard_fiber, Finset.sum_const, Finset.card_univ,
+  simp only [Finset.sum_add_distrib, Set.sum_ncard_fiber, Finset.sum_const, Finset.card_univ,
     nsmul_eq_mul, ← Nat.card_eq_fintype_card] at h
   simp only [size, volume]
   lia

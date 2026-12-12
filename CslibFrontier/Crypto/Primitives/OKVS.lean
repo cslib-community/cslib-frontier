@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
+public import Mathlib.LinearAlgebra.Span.Defs
 public import Mathlib.LinearAlgebra.Vandermonde
 import CslibFrontier.Algorithms.Matching.Edmonds
 import CslibFrontier.Probability.PMF.Uniform
@@ -24,7 +25,7 @@ A *linear* OKVS decodes by the dot product `decode P k = row k ⬝ᵥ P` against
 `row k : Fin m → R`; encoding solves the linear system `M *ᵥ P = v` for the row matrix
 `M = (row (keys i))ᵢ`. The rate of the OKVS is `n / m`.
 
-This module formalizes four layers of linear OKVS:
+This module formalizes five layers of linear OKVS:
 
 1. **Affine-fiber encoder.** Given any right inverse `Rinv` of `M` (`M * Rinv = 1`, which exists
    if and only if `M.mulVec` is surjective by `Matrix.mulVec_surjective_iff_exists_right_inverse`),
@@ -50,6 +51,12 @@ This module formalizes four layers of linear OKVS:
    [Schwartz1980; Zippel1979] bounds the rank-failure probability over uniform field weights by
    `n / |F|` (`Cslib.Crypto.OKVS.sparseFailProb_le_of_hasLeftPerfectMatching`,
    `Cslib.Crypto.OKVS.sparseOKVS_failProb_le`).
+5. **Slack.** With more slots than encoded keys, decoding a random encoding at a key whose row
+   lies outside the span of the encoded rows (`Cslib.Crypto.OKVS.LinearOKVS.RowOutsideSpan`) is
+   exactly uniform (`Cslib.Crypto.OKVS.encodeDist_decode_eq_uniform`), the property the VOLE-based
+   OPRF of structure-aware PSI [RindalSchoppmann2021; GarimellaRosulekSingh2022] needs. The
+   polynomial OKVS with `m ≥ n + 1` slots has it at every unencoded key
+   (`Cslib.Crypto.OKVS.vandermondeOKVS_rowOutsideSpan`).
 
 ## Scope and limitations
 
@@ -67,7 +74,8 @@ This module formalizes four layers of linear OKVS:
 * `Cslib.Crypto.OKVS.LinearOKVS`, `Cslib.Crypto.OKVS.LinearOKVS.decode`,
   `Cslib.Crypto.OKVS.LinearOKVS.rowMatrix`: linear OKVS, decoding, and key-list row matrices.
 * `Cslib.Crypto.OKVS.encodeDist`: the randomized affine-fiber encoder.
-* `Cslib.Crypto.OKVS.vandermondeOKVS`: the rate-one polynomial OKVS.
+* `Cslib.Crypto.OKVS.vandermondeOKVS`: the polynomial OKVS.
+* `Cslib.Crypto.OKVS.LinearOKVS.RowOutsideSpan`: a key's row lies outside the encoded row space.
 * `Cslib.Crypto.OKVS.PeelingOrder`, `Cslib.Crypto.OKVS.PeelingOrder.coeff`,
   `Cslib.Crypto.OKVS.PeelingOrder.peelingEncode`: back-substitution solving orders and
   deterministic peeling encoding.
@@ -82,6 +90,11 @@ This module formalizes four layers of linear OKVS:
 * `Cslib.Crypto.OKVS.encodeDist_uniform_of_uniform_values`: perfect obliviousness of
   `encodeDist` on uniformly random values.
 * `Cslib.Crypto.OKVS.vandermondeOKVS_surjective`: polynomial OKVS encodes at any distinct keys.
+* `Cslib.Crypto.OKVS.LinearOKVS.rowOutsideSpan_iff_exists_ker_decode_one`,
+  `Cslib.Crypto.OKVS.encodeDist_decode_eq_uniform`, `Cslib.Crypto.OKVS.encodeDist_decode_eq_prob`:
+  outside the encoded row space, decoding a random encoding is uniform.
+* `Cslib.Crypto.OKVS.vandermondeOKVS_exists_rightInv`,
+  `Cslib.Crypto.OKVS.vandermondeOKVS_rowOutsideSpan`: the polynomial OKVS with slack.
 * `Cslib.Crypto.OKVS.PeelingOrder.mulVec_peelingEncode`,
   `Cslib.Crypto.OKVS.PeelingOrder.peelable_surjective`: back-substitution solves peelable systems.
 * `Cslib.Crypto.OKVS.sparseFailProb_le_of_hasLeftPerfectMatching`,
@@ -94,6 +107,10 @@ This module formalizes four layers of linear OKVS:
   Amplification for Private Set Intersection*][GarimellaPinkasRosulekTrieuYanai2021]
 * [B. Pinkas, M. Rosulek, N. Trieu, A. Yanai, *PSI from PaXoS: Fast, Malicious Private Set
   Intersection*][PinkasRosulekTrieuYanai2020]
+* [P. Rindal, P. Schoppmann, *VOLE-PSI: Fast OPRF and Circuit-PSI from
+  Vector-OLE*][RindalSchoppmann2021]
+* [G. Garimella, M. Rosulek, J. Singh, *Structure-Aware Private Set Intersection, with Applications
+  to Fuzzy Matching*][GarimellaRosulekSingh2022]
 * [J. T. Schwartz, *Fast probabilistic algorithms for verification of polynomial
   identities*][Schwartz1980]
 * [R. Zippel, *Probabilistic algorithms for sparse polynomials*][Zippel1979]
@@ -423,5 +440,122 @@ theorem sparseOKVS_failProb_le [Fintype F] {K : Type*} [Fintype K] [DecidableEq 
   exact sparseFailProb_le_of_hasLeftPerfectMatching (hashSet ∘ keys) hmatch
 
 end Sparse
+
+/-! ### 5. Slack: decoding outside the encoded row space -/
+
+section Slack
+
+variable {K F : Type*} [Field F] {m n : ℕ}
+
+namespace LinearOKVS
+
+/-- The row of `x` lies outside the span of the rows of the encoded keys `keys`. With slack
+(`n < m`) this holds at unencoded keys of the polynomial OKVS (`vandermondeOKVS_rowOutsideSpan`),
+and it makes decoding a random encoding at `x` uniform (`encodeDist_decode_eq_uniform`). -/
+@[expose] def RowOutsideSpan (O : LinearOKVS K F m) (keys : Fin n → K) (x : K) : Prop :=
+  O.row x ∉ Submodule.span F (Set.range (O.rowMatrix keys))
+
+/-- A vector outside the row space of `M` pairs to `1` with some kernel vector of `M`. -/
+private theorem exists_ker_dotProduct_one {M : Matrix (Fin n) (Fin m) F} {r : Fin m → F}
+    (hr : r ∉ Submodule.span F (Set.range M)) :
+    ∃ z : Fin m → F, M *ᵥ z = 0 ∧ r ⬝ᵥ z = 1 := by
+  obtain ⟨f, hfr, hker⟩ := (Submodule.span F (Set.range M)).exists_dual_map_eq_bot_of_notMem hr
+    inferInstance
+  let z : Fin m → F := fun j => (f r)⁻¹ * f (Pi.single j 1)
+  have hdot : ∀ u : Fin m → F, u ⬝ᵥ z = (f r)⁻¹ * f u := fun u => by
+    conv_rhs => rw [pi_eq_sum_univ' u, map_sum, Finset.mul_sum]
+    simp only [dotProduct, z, map_smul, smul_eq_mul]
+    exact Finset.sum_congr rfl fun j _ => by ring
+  refine ⟨z, funext fun i => ?_, by rw [hdot r, inv_mul_cancel₀ hfr]⟩
+  change M i ⬝ᵥ z = 0
+  have hf0 : f (M i) ∈ (⊥ : Submodule F F) :=
+    hker ▸ Submodule.mem_map_of_mem (Submodule.subset_span ⟨i, rfl⟩)
+  rw [hdot, (Submodule.mem_bot F).mp hf0, mul_zero]
+
+/-- `RowOutsideSpan` holds iff some store annihilated by the encoded rows decodes to `1` at `x`. -/
+theorem rowOutsideSpan_iff_exists_ker_decode_one (O : LinearOKVS K F m) (keys : Fin n → K)
+    (x : K) :
+    O.RowOutsideSpan keys x ↔ ∃ z : Fin m → F, O.rowMatrix keys *ᵥ z = 0 ∧ O.decode z x = 1 := by
+  refine ⟨exists_ker_dotProduct_one, ?_⟩
+  rintro ⟨z, hz, hdec⟩ hmem
+  let φ : (Fin m → F) →ₗ[F] F := (dotProductBilin F F).flip z
+  have hle : Submodule.span F (Set.range (O.rowMatrix keys)) ≤ LinearMap.ker φ := by
+    rw [Submodule.span_le]
+    rintro _ ⟨i, rfl⟩
+    exact congrFun hz i
+  exact zero_ne_one ((hle hmem : O.decode z x = 0).symm.trans hdec)
+
+end LinearOKVS
+
+variable [Fintype F]
+
+/-- **Uniform decoding outside the span.** If `RowOutsideSpan O keys x`, then for every
+reconstruction matrix `R` and every value vector `v`, decoding
+`P ← encodeDist (O.rowMatrix keys) R v` at `x` is uniform on `F`. -/
+theorem encodeDist_decode_eq_uniform (O : LinearOKVS K F m) (keys : Fin n → K)
+    (R : Matrix (Fin m) (Fin n) F) (v : Fin n → F) {x : K} (hx : O.RowOutsideSpan keys x) :
+    (encodeDist (O.rowMatrix keys) R v).map (fun P => O.decode P x) = PMF.uniformOfFintype F := by
+  obtain ⟨z, hz, hxz⟩ := (O.rowOutsideSpan_iff_exists_ker_decode_one keys x).mp hx
+  rw [encodeDist, PMF.map_comp]
+  refine Cslib.Probability.PMF.uniformOfFintype_map_of_shift fun c =>
+    ⟨Equiv.addRight (c • z), fun u => ?_⟩
+  simp only [Function.comp_apply, Equiv.coe_addRight, mulVec_add, mulVec_smul, hz, smul_zero,
+    add_zero, LinearOKVS.decode_add, LinearOKVS.decode_sub, LinearOKVS.decode_smul, hxz, mul_one]
+  ring
+
+/-- Under `RowOutsideSpan O keys x`, a random encoding decodes to any fixed `t` at `x` with
+probability exactly `1 / |F|`. -/
+theorem encodeDist_decode_eq_prob (O : LinearOKVS K F m) (keys : Fin n → K)
+    (R : Matrix (Fin m) (Fin n) F) (v : Fin n → F) {x : K} (hx : O.RowOutsideSpan keys x)
+    (t : F) :
+    ((encodeDist (O.rowMatrix keys) R v).toOuterMeasure {P | O.decode P x = t}).toReal =
+      1 / Fintype.card F := by
+  rw [show {P | O.decode P x = t} = (fun P => O.decode P x) ⁻¹' {t} from rfl,
+    ← PMF.toOuterMeasure_map_apply, encodeDist_decode_eq_uniform O keys R v hx,
+    PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
+    ENNReal.toReal_natCast, one_div]
+
+omit [Fintype F] in
+/-- The polynomial OKVS with `m ≥ n` slots admits a right inverse at any `n` distinct keys. -/
+theorem vandermondeOKVS_exists_rightInv {keys : Fin n → F} (hkeys : Function.Injective keys)
+    (hnm : n ≤ m) :
+    ∃ R : Matrix (Fin m) (Fin n) F, (vandermondeOKVS F m).rowMatrix keys * R = 1 := by
+  refine mulVec_surjective_iff_exists_right_inverse.mp fun v => ?_
+  obtain ⟨w, hw⟩ := vandermondeOKVS_surjective hkeys v
+  refine ⟨fun j => if h : (j : ℕ) < n then w ⟨j, h⟩ else 0, funext fun i => ?_⟩
+  rw [← hw]
+  simp only [mulVec, dotProduct, LinearOKVS.rowMatrix_apply, vandermondeOKVS]
+  refine (Fintype.sum_of_injective (Fin.castLE hnm) (Fin.castLE_injective hnm) _ _
+    (fun j hj => ?_) fun j => by simp).symm
+  have hjn : ¬ (j : ℕ) < n := fun h => hj ⟨⟨j, h⟩, rfl⟩
+  simp [hjn]
+
+omit [Fintype F] in
+/-- **The polynomial OKVS has slack.** With `m ≥ n + 1` slots, every key outside the `n` encoded
+keys has its row outside their span: the store of coefficients of `∏ (X - keys i) / p(x)`
+vanishes at every encoded key and decodes to `1` at `x`. -/
+theorem vandermondeOKVS_rowOutsideSpan {keys : Fin n → F} (hm : n + 1 ≤ m) {x : F}
+    (hx : x ∉ Set.range keys) : (vandermondeOKVS F m).RowOutsideSpan keys x := by
+  rw [LinearOKVS.rowOutsideSpan_iff_exists_ker_decode_one]
+  let p : Polynomial F := ∏ i, (Polynomial.X - Polynomial.C (keys i))
+  have hdeg : p.natDegree < m := (Polynomial.natDegree_prod_le _ _).trans_lt (by simp; omega)
+  have hdecode : ∀ k, (vandermondeOKVS F m).decode (fun j : Fin m => p.coeff j) k = p.eval k := by
+    intro k
+    simp only [LinearOKVS.decode, vandermondeOKVS, dotProduct]
+    rw [Polynomial.eval_eq_sum_range' hdeg, ← Fin.sum_univ_eq_sum_range (fun j => _) m]
+    exact Finset.sum_congr rfl fun j _ => mul_comm _ _
+  have hpx : p.eval x ≠ 0 := by
+    simp only [p, Polynomial.eval_prod, Polynomial.eval_sub, Polynomial.eval_X,
+      Polynomial.eval_C]
+    exact Finset.prod_ne_zero_iff.mpr fun i _ => sub_ne_zero.mpr fun h => hx ⟨i, h.symm⟩
+  refine ⟨(p.eval x)⁻¹ • fun j : Fin m => p.coeff j, funext fun i => ?_, ?_⟩
+  · change (vandermondeOKVS F m).decode _ (keys i) = 0
+    have h0 : p.eval (keys i) = 0 := by
+      rw [Polynomial.eval_prod]
+      exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp)
+    rw [LinearOKVS.decode_smul, hdecode, h0, mul_zero]
+  · rw [LinearOKVS.decode_smul, hdecode, inv_mul_cancel₀ hpx]
+
+end Slack
 
 end Cslib.Crypto.OKVS
