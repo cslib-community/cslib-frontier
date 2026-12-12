@@ -39,10 +39,16 @@ family is needed to improve this particular rank bound.
 
 ## Main definitions
 
+* `Cslib.Communication.Nondeterministic.intersectionSupport`: distinct intersection rectangles
+  with nonzero total inclusion-exclusion weight.
+
 * `Cslib.Communication.Nondeterministic.intersectionFamily`: jointly feasible nonempty
   subsets of a cover's witnesses.
 
 ## Main results
+
+* `Cslib.Communication.Nondeterministic.IsCover.rank_le_intersectionSupport`: an original
+  refinement that takes account of both geometric coincidence and coefficient cancellation.
 
 * `Cslib.Communication.Nondeterministic.IsCover.rank_le_intersectionFamily`: the structural
   rank bound.
@@ -77,17 +83,28 @@ noncomputable def intersectionFamily (C : κ → Set X × Set Y) : Finset (Finse
   classical
   simp [intersectionFamily]
 
-/-- A rectangle cover factors the communication matrix through its nonempty jointly feasible
-witness subsets. This retains the overlap pattern instead of only its maximum cardinality. -/
-theorem IsCover.rank_le_intersectionFamily [Finite Y] [CommRing R] [StrongRankCondition R]
+open Classical in
+/-- Keep one copy of each nonempty intersection rectangle whose combined inclusion-exclusion
+coefficient survives in `R`. For example, three rectangles whose pairwise intersections all
+equal their common intersection give it coefficient `-2`, which vanishes in characteristic two. -/
+@[expose] noncomputable def intersectionSupport (R : Type*) [CommRing R]
+    (C : κ → Set X × Set Y) : Finset (Set X × Set Y) :=
+  let key := fun S : Finset κ => ({x | ∀ i ∈ S, x ∈ (C i).1}, {y | ∀ i ∈ S, y ∈ (C i).2})
+  let D := intersectionFamily C
+  (D.image key).filter fun P => (∑ S ∈ D with key S = P, (-1 : R) ^ (S.card + 1)) ≠ 0
+
+open Classical in
+private theorem IsCover.entry_eq_sum_intersectionFamily [CommRing R]
     {f : X → Y → Bool} {C : κ → Set X × Set Y}
-    (hC : IsCover true (fun x y b => f x y = b) Set.univ Set.univ C) :
-    (communicationMatrix R f).rank ≤ (intersectionFamily C).card := by
+    (hC : IsCover true (fun x y b => f x y = b) Set.univ Set.univ C) (x : X) (y : Y) :
+    communicationMatrix R f x y = ∑ S ∈ intersectionFamily C,
+      if (∀ i ∈ S, x ∈ (C i).1) ∧ ∀ i ∈ S, y ∈ (C i).2
+      then (-1 : R) ^ (S.card + 1) else 0 := by
   classical
   let D := intersectionFamily C
   let W (x : X) (y : Y) := univ.filter fun i => x ∈ (C i).1 ∧ y ∈ (C i).2
   have hcover := isCover_fun_iff.mp hC
-  have hf (x : X) (y : Y) : f x y = true ↔ (W x y).Nonempty := by
+  have hf : f x y = true ↔ (W x y).Nonempty := by
     constructor
     · intro h
       obtain ⟨i, hi, hj⟩ := hcover.2 x (Set.mem_univ x) y (Set.mem_univ y) h
@@ -95,37 +112,72 @@ theorem IsCover.rank_le_intersectionFamily [Finite Y] [CommRing R] [StrongRankCo
     · rintro ⟨i, hi⟩
       obtain ⟨hi, hj⟩ := (mem_filter.mp hi).2
       exact hcover.1 i x (Set.mem_univ x) hi y (Set.mem_univ y) hj
-  let U : Matrix X D R := fun x S => if ∀ i ∈ S.val, x ∈ (C i).1 then 1 else 0
-  let V : Matrix D Y R := fun S y =>
-    if ∀ i ∈ S.val, y ∈ (C i).2 then (-1 : R) ^ (S.val.card + 1) else 0
+  have hfilter :
+      D.filter (fun S => (∀ i ∈ S, x ∈ (C i).1) ∧ ∀ i ∈ S, y ∈ (C i).2) =
+        (W x y).powerset.erase ∅ := by
+    ext S
+    simp only [mem_filter, mem_erase, mem_powerset]
+    constructor
+    · rintro ⟨hS, hx, hy⟩
+      exact ⟨(mem_intersectionFamily.mp hS).1.ne_empty,
+        fun i hi => mem_filter.mpr ⟨mem_univ i, hx i hi, hy i hi⟩⟩
+    · rintro ⟨hS, hsub⟩
+      have hxy : ∀ i ∈ S, x ∈ (C i).1 ∧ y ∈ (C i).2 :=
+        fun i hi => (mem_filter.mp (hsub hi)).2
+      exact ⟨mem_intersectionFamily.mpr
+        ⟨ne_empty_iff_nonempty.mp hS, x, y, hxy⟩,
+        fun i hi => (hxy i hi).1, fun i hi => (hxy i hi).2⟩
+  rw [communicationMatrix_apply, ← sum_filter, hfilter, sum_powerset_erase_neg_one_pow_card]
+  simp only [← hf]
+
+/-- Original refinement of the overlap bound. Equal rectangles contribute a single rank-one
+term, and when its signed weight is zero that term can be omitted altogether. -/
+theorem IsCover.rank_le_intersectionSupport [Finite Y] [CommRing R] [StrongRankCondition R]
+    {f : X → Y → Bool} {C : κ → Set X × Set Y}
+    (hC : IsCover true (fun x y b => f x y = b) Set.univ Set.univ C) :
+    (communicationMatrix R f).rank ≤ (intersectionSupport R C).card := by
+  classical
+  let key := fun S : Finset κ => ({x | ∀ i ∈ S, x ∈ (C i).1}, {y | ∀ i ∈ S, y ∈ (C i).2})
+  let D := intersectionFamily C
+  let w (P : Set X × Set Y) := ∑ S ∈ D with key S = P, (-1 : R) ^ (S.card + 1)
+  let E := (D.image key).filter fun P => w P ≠ 0
+  let U : Matrix X E R := fun x P => if x ∈ P.val.1 then 1 else 0
+  let V : Matrix E Y R := fun P y => if y ∈ P.val.2 then w P.val else 0
   have hUV : communicationMatrix R f = U * V := by
     ext x y
-    rw [Matrix.mul_apply]
-    simp only [communicationMatrix_apply, U, V, ite_mul, one_mul,
-      zero_mul, ← ite_and]
-    rw [Finset.sum_coe_sort D (fun S =>
-      if (∀ i ∈ S, x ∈ (C i).1) ∧ ∀ i ∈ S, y ∈ (C i).2
-      then (-1 : R) ^ (S.card + 1) else 0)]
-    have hfilter :
-        D.filter (fun S => (∀ i ∈ S, x ∈ (C i).1) ∧ ∀ i ∈ S, y ∈ (C i).2) =
-          (W x y).powerset.erase ∅ := by
-      ext S
-      simp only [mem_filter, mem_erase, mem_powerset]
-      constructor
-      · rintro ⟨hS, hx, hy⟩
-        exact ⟨(mem_intersectionFamily.mp hS).1.ne_empty,
-          fun i hi => mem_filter.mpr ⟨mem_univ i, hx i hi, hy i hi⟩⟩
-      · rintro ⟨hS, hsub⟩
-        have hxy : ∀ i ∈ S, x ∈ (C i).1 ∧ y ∈ (C i).2 :=
-          fun i hi => (mem_filter.mp (hsub hi)).2
-        exact ⟨mem_intersectionFamily.mpr
-          ⟨ne_empty_iff_nonempty.mp hS, x, y, hxy⟩,
-          fun i hi => (hxy i hi).1, fun i hi => (hxy i hi).2⟩
-    rw [← sum_filter, hfilter, sum_powerset_erase_neg_one_pow_card]
-    simp only [← hf x y]
+    rw [hC.entry_eq_sum_intersectionFamily, Matrix.mul_apply]
+    simp only [U, V, ite_mul, one_mul, zero_mul, ← ite_and]
+    change (∑ S ∈ D, if x ∈ (key S).1 ∧ y ∈ (key S).2 then
+      (-1 : R) ^ (S.card + 1) else 0) =
+      ∑ P : E, if x ∈ P.val.1 ∧ y ∈ P.val.2 then w P.val else 0
+    rw [sum_coe_sort E (fun P => if x ∈ P.1 ∧ y ∈ P.2 then w P else 0)]
+    rw [← sum_fiberwise_of_maps_to (fun S hS => mem_image_of_mem key hS)]
+    refine Eq.trans ?_ (sum_subset (s₁ := E) (s₂ := D.image key)
+      (f := fun P => if x ∈ P.1 ∧ y ∈ P.2 then w P else 0) (filter_subset ..) ?_).symm
+    · refine sum_congr rfl fun P _ => ?_
+      unfold w
+      by_cases h : x ∈ P.1 ∧ y ∈ P.2
+      · rw [if_pos h]
+        exact sum_congr rfl fun S hS => by rw [(mem_filter.mp hS).2, if_pos h]
+      · rw [if_neg h]
+        exact sum_eq_zero fun S hS => by rw [(mem_filter.mp hS).2, if_neg h]
+    · intro P hP hn
+      have hw : w P = 0 := Classical.byContradiction fun h => hn (mem_filter.mpr ⟨hP, h⟩)
+      simp [hw]
   rw [hUV]
   exact (Matrix.rank_mul_le_left U V).trans
-    ((Matrix.rank_le_card_width U).trans_eq (Fintype.card_coe D))
+    ((Matrix.rank_le_card_width U).trans_eq (Fintype.card_coe E))
+
+/-- A rectangle cover factors the communication matrix through its nonempty jointly feasible
+witness subsets. This retains the overlap pattern instead of only its maximum cardinality. -/
+theorem IsCover.rank_le_intersectionFamily [Finite Y] [CommRing R] [StrongRankCondition R]
+    {f : X → Y → Bool} {C : κ → Set X × Set Y}
+    (hC : IsCover true (fun x y b => f x y = b) Set.univ Set.univ C) :
+    (communicationMatrix R f).rank ≤ (intersectionFamily C).card := by
+  classical
+  refine (hC.rank_le_intersectionSupport (R := R)).trans ?_
+  unfold intersectionSupport
+  exact (card_filter_le ..).trans card_image_le
 
 open Classical in
 /-- A cover with at most `a` witnesses on each input has rank at most the sum of the first
