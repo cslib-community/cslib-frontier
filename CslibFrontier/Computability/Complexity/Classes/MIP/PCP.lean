@@ -48,7 +48,7 @@ private abbrev precision (x : Succinct3CNFInstance) := (4 * axisGapDenominator x
 
 private abbrev prime (x : Succinct3CNFInstance) := bertrandPrime x.fieldBound
 
-private noncomputable def decoderRound (x : Succinct3CNFInstance) : WordOracleComp Unit Bool :=
+private noncomputable def decoderRound (x : Succinct3CNFInstance) : FunctionOracleComp Unit Bool :=
   if x.valid && decide (0 < x.labelBits) then do
     let ok ← axisRound x.labelBits (prime x) (precision x)
     if ok then arithmeticRound x (prime x) (precision x) else pure false

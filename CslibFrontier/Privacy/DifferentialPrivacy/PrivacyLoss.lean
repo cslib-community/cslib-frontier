@@ -167,7 +167,7 @@ theorem renyiMoment_le_exp {p q : R → ℝ≥0∞} {ε α : ℝ} (hε : 0 ≤ �
         (ε * (α - 1)) ^ 2 / 2)) * ∑' r, p r := by
   refine (renyiMoment_le_of_le_mul hε hα hpq hqp hsum hfin).trans (mul_le_mul' ?_ le_rfl)
   exact ENNReal.ofReal_le_ofReal (Real.cosh_add_mul_sinh_le_exp
-    (Real.tanh_nonneg_iff.mpr (by linarith)) (mul_nonneg hε (sub_nonneg.mpr hα)))
+    (ForMathlib.Real.tanh_nonneg_iff.mpr (by linarith)) (mul_nonneg hε (sub_nonneg.mpr hα)))
 
 /-- For `1 < α`, if two discrete distributions `p, q : PMF R` have likelihood ratio in
 `[e^{-ε}, e^ε]`, their order-`α` Rényi divergence is at most
@@ -179,7 +179,7 @@ theorem renyiDiv_le_of_le_mul {p q : PMF R} {ε α : ℝ} (hε : 0 ≤ ε) (hα 
       ENNReal.ofReal (ε * Real.tanh (ε / 2) + (α - 1) * ε ^ 2 / 2) := by
   have ht : 0 ≤ α - 1 := (sub_pos.mpr hα).le
   have hε_rhs : 0 ≤ ε * Real.tanh (ε / 2) + (α - 1) * ε ^ 2 / 2 :=
-    add_nonneg (mul_nonneg hε (Real.tanh_nonneg_iff.mpr (by linarith))) (by positivity)
+    add_nonneg (mul_nonneg hε (ForMathlib.Real.tanh_nonneg_iff.mpr (by linarith))) (by positivity)
   rw [Probability.PMF.renyiDiv_le_ofReal_iff hα p q hε_rhs]
   refine (renyiMoment_le_exp hε hα.le hpq hqp (by simp) (by simp)).trans_eq ?_
   rw [p.tsum_coe, mul_one]

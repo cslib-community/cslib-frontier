@@ -18,8 +18,8 @@ import Mathlib.Tactic.Positivity
 # `VSTAT` Oracle Definitions and Average-Correlation Statistical Dimension
 
 Defines `[0, 1]`-valued statistical queries (`VStatQuery`), the true-variance and Bernoulli-variance
-`VSTAT(N)` validity predicates (`vstatValid`, `vstatBernoulliValid`), $L^2(D_0)$ relative densities
-and average correlations (`relDensity`, `innerD0`, `signedAvgCorr`, `absAvgCorr`), the capped
+`VSTAT(N)` validity predicates (`vstatValid`, `vstatBernoulliValid`), $L^2(D_0)$ average
+correlations (`signedAvgCorr`, `absAvgCorr`, built on `PMF.relDensity` and `PMF.inner`), the capped
 statistical dimension with average correlation (`signedSda`, `sda`), and the randomized
 distinguishing predicates (`acceptProbVStat`, `DistinguishesVStat`, `DistinguishesVStatBernoulli`).
 
@@ -30,9 +30,8 @@ distinguishing predicates (`acceptProbVStat`, `DistinguishesVStat`, `Distinguish
 * `Cslib.MachineLearning.StatisticalQuery.vstatValid`, `vstatBernoulliValid`: true-variance and
   Bernoulli-variance `VSTAT(N)` validity predicates (with unfolding lemmas `vstatValid_iff`,
   `vstatBernoulliValid_iff`).
-* `Cslib.MachineLearning.StatisticalQuery.relDensity`, `innerD0`, `signedAvgCorr`, `absAvgCorr`:
-  relative density, $L^2(D_0)$ inner product, and signed / absolute-value average pairwise
-  correlations valued in `ℝ≥0∞`.
+* `Cslib.MachineLearning.StatisticalQuery.signedAvgCorr`, `absAvgCorr`:
+  signed and absolute-value $L^2(D_0)$ average pairwise correlations valued in `ℝ≥0∞`.
 * `Cslib.MachineLearning.StatisticalQuery.HasSignedSDA`, `signedSda`, `HasSDA`, `sda`: finite
   indexed-family statistical dimension with average correlation, capped at `|ι|`.
 * `Cslib.MachineLearning.StatisticalQuery.acceptProbVStat`, `DistinguishesVStat`,
@@ -125,27 +124,6 @@ theorem vstatValid_pmfExpect (D : PMF X) {N : ℝ} (hN : 0 ≤ N) (f : VStatQuer
   rw [vstatValid_iff, sub_self, abs_zero]
   exact le_trans (by positivity) (le_max_left _ _)
 
-/-- The relative density $\widehat{D}(x) = D(x) / D_0(x) - 1$ on `D₀.support` (meaningful when
-`D.support ⊆ D₀.support`; off `D₀.support` the quotient is weighted by `0` in `innerD0`). -/
-noncomputable def relDensity (D₀ D : PMF X) (x : X) : ℝ :=
-  PMF.relDensity D₀ D x
-
-omit [Fintype X] in
-/-- Pointwise evaluation of `relDensity`. -/
-theorem relDensity_apply (D₀ D : PMF X) (x : X) :
-    relDensity D₀ D x = (D x).toReal / (D₀ x).toReal - 1 := by
-  unfold relDensity; rfl
-
-/-- The $L^2(\mathcal{D}_0)$ inner product $\langle f, g \rangle_{\mathcal{D}_0}$ weighted
-by `D₀`. -/
-noncomputable def innerD0 (D₀ : PMF X) (f g : X → ℝ) : ℝ :=
-  PMF.inner D₀ f g
-
-/-- Evaluation of `innerD0`. -/
-theorem innerD0_apply (D₀ : PMF X) (f g : X → ℝ) :
-    innerD0 D₀ f g = ∑ x, (D₀ x).toReal * (f x * g x) := by
-  unfold innerD0; rfl
-
 /-! ### Signed and absolute-value average pairwise correlation -/
 
 omit [Fintype X] in
@@ -187,13 +165,14 @@ on two points and the two point masses as alternatives, `signedAvgCorr = 0` wher
 `absAvgCorr = 1`). -/
 noncomputable def signedAvgCorr {ι : Type*} (D₀ : PMF X) (F : ι → PMF X) (A : Finset ι) :
     ℝ≥0∞ :=
-  avgCorrENNReal D₀ F (fun i j => innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) A
+  avgCorrENNReal D₀ F (fun i j => PMF.inner D₀ (PMF.relDensity D₀ (F i)) (PMF.relDensity D₀ (F j)))
+    A
 
 /-- Formula for `signedAvgCorr` when every distribution in `A` is supported inside `D₀.support`. -/
 theorem signedAvgCorr_eq_ofReal {ι : Type*} {D₀ : PMF X} {F : ι → PMF X} {A : Finset ι}
     (hsupp : ∀ i ∈ A, (F i).support ⊆ D₀.support) :
     signedAvgCorr D₀ F A = ENNReal.ofReal
-      ((∑ i ∈ A, ∑ j ∈ A, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
+      ((∑ i ∈ A, ∑ j ∈ A, PMF.inner D₀ (PMF.relDensity D₀ (F i)) (PMF.relDensity D₀ (F j))) /
         (A.card : ℝ) ^ 2) :=
   avgCorrENNReal_eq_ofReal hsupp
 
@@ -209,13 +188,14 @@ $$\frac{1}{|A|^2} \sum_{i, j \in A}
 when `(F i).support ⊆ D₀.support` for all `i ∈ A`, and `⊤` otherwise (since any off-support
 member has infinite self-correlation `χ²(F i ‖ D₀) = ⊤`). -/
 noncomputable def absAvgCorr {ι : Type*} (D₀ : PMF X) (F : ι → PMF X) (A : Finset ι) : ℝ≥0∞ :=
-  avgCorrENNReal D₀ F (fun i j => |innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))|) A
+  avgCorrENNReal D₀ F
+    (fun i j => |PMF.inner D₀ (PMF.relDensity D₀ (F i)) (PMF.relDensity D₀ (F j))|) A
 
 /-- Formula for `absAvgCorr` when every distribution in `A` is supported inside `D₀.support`. -/
 theorem absAvgCorr_eq_ofReal {ι : Type*} {D₀ : PMF X} {F : ι → PMF X} {A : Finset ι}
     (hsupp : ∀ i ∈ A, (F i).support ⊆ D₀.support) :
     absAvgCorr D₀ F A = ENNReal.ofReal
-      ((∑ i ∈ A, ∑ j ∈ A, |innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))|) /
+      ((∑ i ∈ A, ∑ j ∈ A, |PMF.inner D₀ (PMF.relDensity D₀ (F i)) (PMF.relDensity D₀ (F j))|) /
         (A.card : ℝ) ^ 2) :=
   avgCorrENNReal_eq_ofReal hsupp
 

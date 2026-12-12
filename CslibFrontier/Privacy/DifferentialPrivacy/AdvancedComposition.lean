@@ -495,7 +495,7 @@ theorem DifferentiallyPrivate.advancedComposition_of_target {Adj : D → D → P
   calc s * (ε₀ / (2 * s)) + k * (ε₀ / (2 * s)) * Real.tanh (ε₀ / (2 * s) / 2)
       ≤ s * (ε₀ / (2 * s)) + k * (ε₀ / (2 * s)) * (ε₀ / (2 * s) / 2) := by
         gcongr
-        exact Real.tanh_le_self (by positivity)
+        exact ForMathlib.Real.tanh_le_self (by positivity)
     _ = ε₀ / 2 + ε₀ ^ 2 / (16 * L) := by rw [h1, h2]
     _ ≤ ε₀ := by
         rw [div_add_div _ _ two_ne_zero (by positivity), div_le_iff₀ (by positivity)]

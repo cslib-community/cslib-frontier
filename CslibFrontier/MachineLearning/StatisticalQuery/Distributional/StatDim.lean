@@ -23,9 +23,9 @@ bad-set cardinality bounds used by both the `MVSTAT` and `1-MSTAT` lower bounds.
 
 ## Main definitions
 
-* `Cslib.MachineLearning.StatisticalQuery.pmfL2Norm`, `avgAbsDiff`, `discNorm`: $L^2(D)$-norm,
-  average distinguishing bias, and discrimination norm $\kappa_2(\mathcal{D}, D) \in \mathbb{R}_{\ge
-  0}^\infty$.
+* `Cslib.MachineLearning.StatisticalQuery.avgAbsDiff`, `discNorm`: average distinguishing bias
+  and $L^2(D)$-normalized discrimination norm $\kappa_2(\mathcal{D}, D) \in \mathbb{R}_{\ge
+  0}^\infty$ (built on `PMF.l2Norm`).
 * `Cslib.MachineLearning.StatisticalQuery.HasStatDimAtLeast`, `statDim`: distributional statistical
   dimension in `ℕ∞`.
 * `Cslib.MachineLearning.StatisticalQuery.mvstatProb`: subset-event probability
@@ -52,25 +52,6 @@ open scoped BigOperators ENNReal
 
 /-! ### Discrimination norm $\kappa_2$ and Statistical Dimension $\mathrm{SDN}$ -/
 
-/-- $L^2(D)$-norm $\|h\|_D = \sqrt{\mathbb{E}_{x \sim D}[h(x)^2]}$. -/
-@[expose] noncomputable def pmfL2Norm {X : Type*} [Fintype X] (D : PMF X) (h : X → ℝ) : ℝ :=
-  PMF.l2Norm D h
-
-/-- Nonnegativity of `pmfL2Norm`. -/
-theorem pmfL2Norm_nonneg {X : Type*} [Fintype X] (D : PMF X) (h : X → ℝ) :
-    0 ≤ pmfL2Norm D h :=
-  PMF.l2Norm_nonneg D h
-
-/-- The square of `pmfL2Norm` is the second moment under `D`. -/
-theorem pmfL2Norm_sq {X : Type*} [Fintype X] (D : PMF X) (h : X → ℝ) :
-    pmfL2Norm D h ^ 2 = PMF.expect D (fun x ↦ h x ^ 2) :=
-  PMF.l2Norm_sq D h
-
-/-- Characterization of unit $L^2(D)$ norm. -/
-theorem pmfL2Norm_eq_one_iff {X : Type*} [Fintype X] (D : PMF X) (h : X → ℝ) :
-    pmfL2Norm D h = 1 ↔ PMF.expect D (fun x ↦ h x ^ 2) = 1 :=
-  PMF.l2Norm_eq_one_iff D h
-
 /-- Average distinguishing bias $\mathbb{E}_{D' \sim \mathcal{D}}[|\mathbb{E}_{D'}[h] -
 \mathbb{E}_D[h]|]$ for a finite family $\mathcal{D}$ of distributions. -/
 @[expose] noncomputable def avgAbsDiff {X : Type*} [Fintype X] (𝒟 : Finset (PMF X)) (D : PMF X)
@@ -92,7 +73,7 @@ theorem lt_avgAbsDiff_iff {X : Type*} [Fintype X] {𝒟 : Finset (PMF X)} (h𝒟
 \mathbb{E}_{D' \sim \mathcal{D}}[|\mathbb{E}_{D'}[h] - \mathbb{E}_D[h]|]$, valued in `ℝ≥0∞` so
 that any distribution in `𝒟` with positive mass outside `D.support` yields `⊤`. -/
 noncomputable def discNorm {X : Type*} [Fintype X] (𝒟 : Finset (PMF X)) (D : PMF X) : ℝ≥0∞ :=
-  ⨆ (h : X → ℝ) (_ : pmfL2Norm D h = 1), ENNReal.ofReal (avgAbsDiff 𝒟 D h)
+  ⨆ (h : X → ℝ) (_ : PMF.l2Norm D h = 1), ENNReal.ofReal (avgAbsDiff 𝒟 D h)
 
 /-- Cauchy–Schwarz bound for a single distribution `D'` whose support lies in `D.support`. -/
 theorem abs_pmfExpect_sub_le_of_support {X : Type*} [Fintype X] {D D' : PMF X}
@@ -100,24 +81,24 @@ theorem abs_pmfExpect_sub_le_of_support {X : Type*} [Fintype X] {D D' : PMF X}
     |PMF.expect D' h - PMF.expect D h| ≤
       Real.sqrt
           (∑ x : X, if D x = 0 then 0 else ((D' x).toReal - (D x).toReal) ^ 2 / (D x).toReal) *
-        pmfL2Norm D h := by
+        PMF.l2Norm D h := by
   rw [PMF.expect_sub_eq_inner_relDensity hsupp h, ← PMF.inner_relDensity_self_eq D D',
-    PMF.inner_self_eq_expect_sq, ← PMF.l2Norm, pmfL2Norm, mul_comm]
+    PMF.inner_self_eq_expect_sq, ← PMF.l2Norm, mul_comm]
   exact PMF.abs_inner_le_l2Norm D h (PMF.relDensity D D')
 
 /-- Upper bound on `ENNReal.ofReal (avgAbsDiff 𝒟 D h)` by `discNorm 𝒟 D` for any
 unit-$L^2(D)$ query function. -/
 theorem ofReal_avgAbsDiff_le_discNorm {X : Type*} [Fintype X] (𝒟 : Finset (PMF X)) (D : PMF X)
-    {h : X → ℝ} (hh : pmfL2Norm D h = 1) :
+    {h : X → ℝ} (hh : PMF.l2Norm D h = 1) :
     ENNReal.ofReal (avgAbsDiff 𝒟 D h) ≤ discNorm 𝒟 D :=
-  le_iSup₂ (f := fun (h : X → ℝ) (_ : pmfL2Norm D h = 1) ↦ ENNReal.ofReal (avgAbsDiff 𝒟 D h)) h hh
+  le_iSup₂ (f := fun (h : X → ℝ) (_ : PMF.l2Norm D h = 1) ↦ ENNReal.ofReal (avgAbsDiff 𝒟 D h)) h hh
 
 /-- Characterization of `discNorm 𝒟 D ≤ ENNReal.ofReal κ` for `0 ≤ κ`, without requiring an
 external support-inclusion hypothesis. -/
 theorem discNorm_le_ofReal_iff {X : Type*} [Fintype X] {𝒟 : Finset (PMF X)} {D : PMF X}
     {κ : ℝ} (hκ : 0 ≤ κ) :
     discNorm 𝒟 D ≤ ENNReal.ofReal κ ↔
-      ∀ h : X → ℝ, pmfL2Norm D h = 1 → avgAbsDiff 𝒟 D h ≤ κ := by
+      ∀ h : X → ℝ, PMF.l2Norm D h = 1 → avgAbsDiff 𝒟 D h ≤ κ := by
   simp only [discNorm, iSup₂_le_iff, ENNReal.ofReal_le_ofReal_iff hκ]
 
 private theorem discNorm_eq_top_of_not_support_subset {X : Type*} [Fintype X]
@@ -137,8 +118,8 @@ private theorem discNorm_eq_top_of_not_support_subset {X : Type*} [Fintype X]
       by_cases hx : x = x₀
       · simp [hx, hDx₀]
       · simp [hu x hx]).trans (PMF.expect_const D 1)
-  have hh : pmfL2Norm D h = 1 :=
-    (pmfL2Norm_eq_one_iff D h).mpr (hED_eq _ fun x hx ↦ by simp [h, hx])
+  have hh : PMF.l2Norm D h = 1 :=
+    (PMF.l2Norm_eq_one_iff D h).mpr (hED_eq _ fun x hx ↦ by simp [h, hx])
   have hdiff : PMF.expect D' h - PMF.expect D h = (r : ℝ) * (𝒟.card : ℝ) := by
     rw [hED_eq h (fun x hx ↦ by simp [h, hx]), ← PMF.expect_const D' 1, ← PMF.expect_sub,
       PMF.expect, Finset.sum_eq_single x₀ (fun x _ hx ↦ by simp [h, hx]) (by simp)]
@@ -324,8 +305,8 @@ private theorem card_binBadSet_lt {X : Type*} [Fintype X] {L : ℕ}
   have ⟨D₁, hD₁⟩ := hBne
   have hp_pos : 0 < mvstatProb L D h {ℓ} := (Finset.mem_filter.mp hD₁).2.1
   let g : X → ℝ := fun x ↦ if h x = ℓ then (Real.sqrt (mvstatProb L D h {ℓ}))⁻¹ else 0
-  have hgnorm : pmfL2Norm D g = 1 := by
-    rw [pmfL2Norm_eq_one_iff, show (fun x : X ↦ g x ^ 2) =
+  have hgnorm : PMF.l2Norm D g = 1 := by
+    rw [PMF.l2Norm_eq_one_iff, show (fun x : X ↦ g x ^ 2) =
       fun x ↦ if h x = ℓ then (mvstatProb L D h {ℓ})⁻¹ else 0 from funext fun x ↦ by
         by_cases hx : h x = ℓ <;> simp [g, hx, inv_pow, Real.sq_sqrt hp_pos.le],
       PMF.expect_ite_const]

@@ -212,7 +212,7 @@ theorem DifferentiallyPrivate.renyiDifferentiallyPrivate_tanh
     RenyiDifferentiallyPrivate Adj M α (ε * Real.tanh (ε / 2) + (α - 1) * ε ^ 2 / 2) := by
   have ht : 0 < α - 1 := sub_pos.mpr hα
   have hε_rhs : 0 ≤ ε * Real.tanh (ε / 2) + (α - 1) * ε ^ 2 / 2 :=
-    add_nonneg (mul_nonneg hε (Real.tanh_nonneg_iff.mpr (by linarith))) (by positivity)
+    add_nonneg (mul_nonneg hε (ForMathlib.Real.tanh_nonneg_iff.mpr (by linarith))) (by positivity)
   exact ⟨hα, hε_rhs, fun _ _ hxy => renyiDiv_le_of_le_mul hε hα
     (DifferentiallyPrivate.iff_apply_le.mp h hxy)
     (DifferentiallyPrivate.iff_apply_le.mp h (hAdj hxy))⟩
@@ -226,7 +226,7 @@ theorem DifferentiallyPrivate.renyiDifferentiallyPrivate_of_pure
     (h : DifferentiallyPrivate Adj M ε 0) :
     RenyiDifferentiallyPrivate Adj M α (α * ε ^ 2 / 2) := by
   refine (h.renyiDifferentiallyPrivate_tanh hAdj hε hα).mono ?_
-  have := mul_le_mul_of_nonneg_left (Real.tanh_le_self (by linarith : 0 ≤ ε / 2)) hε
+  have := mul_le_mul_of_nonneg_left (ForMathlib.Real.tanh_le_self (by linarith : 0 ≤ ε / 2)) hε
   linarith
 
 end FromPureDP

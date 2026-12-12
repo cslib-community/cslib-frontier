@@ -88,9 +88,9 @@ namespace ProtocolFamily
 /-- The real game of a forgetful environment against the coalition `I` is the real game of the
 empty coalition: the protocol runs on the same inputs, and the environment guesses from the same
 outputs. -/
-@[simp] theorem realGame_forgetViews (setup : ℕ → PMF P.Desc) (I : Finset (Fin m))
-    (Z : Environment P ∅) (n : ℕ) :
-    P.realGame setup I (Z.forgetViews I) n = P.realGame setup ∅ Z n := by
+@[simp] theorem realGame_forgetViews (W : WorldFamily P) (setup : ℕ → PMF P.Desc)
+    (I : Finset (Fin m)) (Z : Environment P ∅) (n : ℕ) :
+    P.realGame W setup I (Z.forgetViews I) n = P.realGame W setup ∅ Z n := by
   simp only [realGame, Environment.forgetViews, Protocol.realJoint, pmf_norm]
   refine congrArg _ (funext fun d => congrArg _ (funext fun c => congrArg _ (funext fun r => ?_)))
   exact congrArg (fun v => ProbComp.eval (Z.guess n d c.state v))
@@ -99,30 +99,31 @@ outputs. -/
 /-- The ideal game of a forgetful environment against the coalition `I`, with any simulator family
 `S` for `I`, is the ideal game of the empty coalition with `SimulatorFamily.empty P`: the
 environment ignores the views that `S` produces. -/
-@[simp] theorem idealGame_forgetViews (setup : ℕ → PMF P.Desc) {I : Finset (Fin m)}
-    (S : SimulatorFamily P I) (Z : Environment P ∅) (n : ℕ) :
-    P.idealGame setup I S (Z.forgetViews I) n =
-      P.idealGame setup ∅ (SimulatorFamily.empty P) Z n := by
+@[simp] theorem idealGame_forgetViews (f : FunctionalityFamily P) (setup : ℕ → PMF P.Desc)
+    {I : Finset (Fin m)} (S : SimulatorFamily P I) (Z : Environment P ∅) (n : ℕ) :
+    P.idealGame f setup I S (Z.forgetViews I) n =
+      P.idealGame f setup ∅ (SimulatorFamily.empty P) Z n := by
   simp only [idealGame, Environment.forgetViews, SimulatorFamily.empty, eval_idealJoint,
     pmf_norm, PMF.bind_const]
 
 /-- **Statistical closeness at any coalition gives security against the empty coalition.** If for
 some coalition `I` and some simulator family `S` for `I`, which need not be PPT, every environment
 against `I`, efficient or not, has negligible advantage between the real game and the ideal game
-with `S`, then `P` is semi-honest secure against the empty coalition for every encoding `E`, with
-the simulator family `SimulatorFamily.empty P`.
+with `S`, then `P` in `W` is semi-honest secure for `f` against the empty coalition for every
+encoding `E`, with the simulator family `SimulatorFamily.empty P`.
 
 An environment against the empty coalition sees only the outputs of all parties, so the conclusion
 says that the outputs of the protocol are indistinguishable from the outputs of the functionality:
 correctness of the outputs up to a negligible error. The hypothesis is about all environments,
-while `SemiHonestSecure setup I E` bounds only the PPT ones, so this theorem does not turn security
-against `I` into security against the empty coalition. This is original infrastructure, not a
-cited result. -/
-theorem SemiHonestSecure.empty_of_forall_negligible {setup : ℕ → PMF P.Desc}
+while `SemiHonestSecure W f setup I E` bounds only the PPT ones, so this theorem does not turn
+security against `I` into security against the empty coalition. This is original infrastructure,
+not a cited result. -/
+theorem SemiHonestSecure.empty_of_forall_negligible {W : WorldFamily P}
+    {f : FunctionalityFamily P} {setup : ℕ → PMF P.Desc}
     {I : Finset (Fin m)} {S : SimulatorFamily P I}
     (h : ∀ Z : Environment P I, Negligible fun n =>
-      Game.advantage (P.realGame setup I Z n) (P.idealGame setup I S Z n))
-    (E : P.Encoding) : P.SemiHonestSecure setup ∅ E :=
+      Game.advantage (P.realGame W setup I Z n) (P.idealGame f setup I S Z n))
+    (E : P.Encoding) : P.SemiHonestSecure W f setup ∅ E :=
   ⟨SimulatorFamily.empty P, SimulatorFamily.isPPT_empty E, fun Z _ => by
     simpa only [realGame_forgetViews, idealGame_forgetViews] using h (Z.forgetViews I)⟩
 

@@ -68,7 +68,7 @@ When `p` is a prime with `p % 4 = 3`, `-1` is a quadratic non-residue modulo `p`
 * `ZMod.sum_range_eq_sum_zmod`: a sum over `List.range m` is a sum over `ZMod m`.
 * `ZMod.abs_valMinAbs_intCast_le`: the centered representative of an integer modulo `q` has no
   greater magnitude than that integer.
-* `ZMod.natCast_mul_self_eq_zero`: `N * N = 0` in `ZMod (N ^ 2)`.
+* `Cslib.ForMathlib.ZMod.natCast_mul_self_eq_zero`: `N * N = 0` in `ZMod (N ^ 2)`.
 * `ZMod.one_add_natCast_pow`, `ZMod.one_add_natCast_pow_self`, `ZMod.orderOf_one_add_natCast`:
   `(1 + N) ^ a = 1 + a * N`, so `(1 + N) ^ N = 1`, and `1 + N` has order `N` when `0 < N`.
 * `ZMod.val_one_add_natCast_mul`: the least representative of `1 + k * N` is `1 + (k % N) * N`.
@@ -147,11 +147,15 @@ theorem abs_valMinAbs_intCast_le {q : ℕ} [NeZero q] (z : ℤ) :
 
 end ZMod
 
-namespace ZMod
+namespace Cslib.ForMathlib.ZMod
 
 /-- `N * N` vanishes modulo `N ^ 2`. -/
 theorem natCast_mul_self_eq_zero (N : ℕ) : (N : ZMod (N ^ 2)) * N = 0 := by
   rw [← Nat.cast_mul, ← pow_two, ZMod.natCast_self]
+
+end Cslib.ForMathlib.ZMod
+
+namespace ZMod
 
 /-- `(1 + N) ^ a = 1 + a * N` in `ZMod (N ^ 2)` ([KatzLindell2020], Claim 15.8). -/
 theorem one_add_natCast_pow (N a : ℕ) :
@@ -161,7 +165,7 @@ theorem one_add_natCast_pow (N a : ℕ) :
   | succ a ih =>
     rw [pow_succ (1 + (N : ZMod (N ^ 2))) a, ih]
     push_cast
-    linear_combination (a : ZMod (N ^ 2)) * natCast_mul_self_eq_zero N
+    linear_combination (a : ZMod (N ^ 2)) * Cslib.ForMathlib.ZMod.natCast_mul_self_eq_zero N
 
 /-- For `1 < N`, the least representative of `1 + k * N` modulo `N ^ 2` is `1 + (k % N) * N`. -/
 theorem val_one_add_natCast_mul {N : ℕ} (hN : 1 < N) (k : ℕ) :
@@ -173,11 +177,12 @@ theorem val_one_add_natCast_mul {N : ℕ} (hN : 1 < N) (k : ℕ) :
   congr 1
   conv_lhs => rw [← Nat.mod_add_div k N]
   push_cast
-  linear_combination ((k / N : ℕ) : ZMod (N ^ 2)) * natCast_mul_self_eq_zero N
+  linear_combination ((k / N : ℕ) : ZMod (N ^ 2)) *
+    Cslib.ForMathlib.ZMod.natCast_mul_self_eq_zero N
 
 /-- `(1 + N) ^ N = 1` in `ZMod (N ^ 2)` ([KatzLindell2020], Claim 15.8). -/
 theorem one_add_natCast_pow_self (N : ℕ) : (1 + (N : ZMod (N ^ 2))) ^ N = 1 := by
-  rw [one_add_natCast_pow, natCast_mul_self_eq_zero, add_zero]
+  rw [one_add_natCast_pow, Cslib.ForMathlib.ZMod.natCast_mul_self_eq_zero, add_zero]
 
 /-- For positive `N`, the residue `1 + N` has order exactly `N` in `ZMod (N ^ 2)`
 ([KatzLindell2020], Claim 15.8). -/
@@ -193,8 +198,8 @@ theorem orderOf_one_add_natCast {N : ℕ} (hN : 0 < N) :
 theorem add_natCast_mul_pow_self (N : ℕ) (v k : ZMod (N ^ 2)) :
     (v + (N : ZMod (N ^ 2)) * k) ^ N = v ^ N := by
   have h := dvd_sub_pow_of_dvd_sub (p := N) (a := v + N * k) (b := v) ⟨k, by ring⟩ 1
-  rwa [pow_one, one_add_one_eq_two, pow_two (N : ZMod (N ^ 2)), natCast_mul_self_eq_zero,
-    zero_dvd_iff, sub_eq_zero] at h
+  rwa [pow_one, one_add_one_eq_two, pow_two (N : ZMod (N ^ 2)),
+    Cslib.ForMathlib.ZMod.natCast_mul_self_eq_zero, zero_dvd_iff, sub_eq_zero] at h
 
 /-- The `N`-th power of a natural number in `ZMod (N ^ 2)` depends only on its residue
 modulo `N`. -/

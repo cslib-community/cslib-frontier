@@ -46,15 +46,15 @@ variable {X : Type} [Fintype X]
 density. -/
 private theorem signedAvgCorr_real_eq_expect_sq {ι : Type*} (D₀ : PMF X) (F : ι → PMF X)
     {A : Finset ι} :
-    (∑ i ∈ A, ∑ j ∈ A, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
+    (∑ i ∈ A, ∑ j ∈ A, PMF.inner D₀ (PMF.relDensity D₀ (F i)) (PMF.relDensity D₀ (F j))) /
         (A.card : ℝ) ^ 2 =
-      ∑ x, (D₀ x).toReal * ((∑ i ∈ A, relDensity D₀ (F i) x) / (A.card : ℝ)) ^ 2 := by
-  sum_ring [innerD0_apply, div_pow]
+      ∑ x, (D₀ x).toReal * ((∑ i ∈ A, PMF.relDensity D₀ (F i) x) / (A.card : ℝ)) ^ 2 := by
+  sum_ring [PMF.inner, div_pow]
 
 /-- The real signed average correlation is nonnegative. -/
 private theorem signedAvgCorr_real_nonneg {ι : Type*} (D₀ : PMF X) (F : ι → PMF X)
     {A : Finset ι} :
-    0 ≤ (∑ i ∈ A, ∑ j ∈ A, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
+    0 ≤ (∑ i ∈ A, ∑ j ∈ A, PMF.inner D₀ (PMF.relDensity D₀ (F i)) (PMF.relDensity D₀ (F j))) /
         (A.card : ℝ) ^ 2 := by
   rw [signedAvgCorr_real_eq_expect_sq D₀ F]
   exact sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)
@@ -64,7 +64,7 @@ private theorem signedAvgCorr_real_nonneg {ι : Type*} (D₀ : PMF X) (F : ι �
 private theorem signedAvgCorr_le_ofReal_elim {ι : Type*} {D₀ : PMF X} {F : ι → PMF X}
     {A : Finset ι} {γ : ℝ} (hγ : 0 ≤ γ) (h : signedAvgCorr D₀ F A ≤ ENNReal.ofReal γ) :
     (∀ i ∈ A, (F i).support ⊆ D₀.support) ∧
-      (∑ i ∈ A, ∑ j ∈ A, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
+      (∑ i ∈ A, ∑ j ∈ A, PMF.inner D₀ (PMF.relDensity D₀ (F i)) (PMF.relDensity D₀ (F j))) /
           (A.card : ℝ) ^ 2 ≤ γ := by
   have hsupp : ∀ i ∈ A, (F i).support ⊆ D₀.support := fun i hi => by
     by_contra hnot
@@ -80,22 +80,19 @@ private theorem avg_pmfExpect_sub_sq_le {ι : Type*} {D₀ : PMF X} {F : ι → 
     {A : Finset ι} (hA : A.Nonempty) (hsupp : ∀ i ∈ A, (F i).support ⊆ D₀.support) (g : X → ℝ) :
     ((∑ i ∈ A, (PMF.expect (F i) g - PMF.expect D₀ g)) / (A.card : ℝ)) ^ 2 ≤
       PMF.inner D₀ g g *
-        ((∑ i ∈ A, ∑ j ∈ A, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
+        ((∑ i ∈ A, ∑ j ∈ A, PMF.inner D₀ (PMF.relDensity D₀ (F i)) (PMF.relDensity D₀ (F j))) /
           (A.card : ℝ) ^ 2) := by
   have hcard : (A.card : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hA.card_pos.ne'
-  let h : X → ℝ := fun x => (∑ i ∈ A, relDensity D₀ (F i) x) / (A.card : ℝ)
+  let h : X → ℝ := fun x => (∑ i ∈ A, PMF.relDensity D₀ (F i) x) / (A.card : ℝ)
   have hmean :
       (∑ i ∈ A, (PMF.expect (F i) g - PMF.expect D₀ g)) / (A.card : ℝ) = PMF.inner D₀ g h := by
     have hsum_eq : ∑ i ∈ A, (PMF.expect (F i) g - PMF.expect D₀ g) =
-        ∑ i ∈ A, PMF.inner D₀ g (relDensity D₀ (F i)) :=
-      sum_congr rfl fun i hi => by
-        rw [show relDensity D₀ (F i) = PMF.relDensity D₀ (F i) from
-          funext (relDensity_apply D₀ (F i))]
-        exact PMF.expect_sub_eq_inner_relDensity (hsupp i hi) g
+        ∑ i ∈ A, PMF.inner D₀ g (PMF.relDensity D₀ (F i)) :=
+      sum_congr rfl fun i hi => PMF.expect_sub_eq_inner_relDensity (hsupp i hi) g
     rw [hsum_eq]
     sum_ring [PMF.inner, h]
   have hhh : PMF.inner D₀ h h =
-      (∑ i ∈ A, ∑ j ∈ A, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
+      (∑ i ∈ A, ∑ j ∈ A, PMF.inner D₀ (PMF.relDensity D₀ (F i)) (PMF.relDensity D₀ (F j))) /
         (A.card : ℝ) ^ 2 := by
     rw [signedAvgCorr_real_eq_expect_sq D₀ F]
     exact sum_congr rfl fun _ _ => by simp [h, sq]
