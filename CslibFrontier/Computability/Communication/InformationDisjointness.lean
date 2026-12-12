@@ -15,7 +15,6 @@ public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Computability.Communication.NIH.Disjointness
 import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Information complexity lower bound for disjointness (Bar-Yossef–Jayram–Kumar–Sivakumar)
@@ -259,7 +258,7 @@ private lemma condExternalInfoCost_eq_tsum [Finite X] [Finite Y] [Fintype ι]
   rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
   refine tsum_congr fun p => ?_
   rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun i _ => by ring
+  refine Finset.sum_congr rfl fun i _ => mul_left_comm _ _ _
 
 /-- For every public-coin protocol `π` on `BitString n × BitString n`, the conditional external
 information cost under `collapsingSlice n` is at most its canonical internal information cost under

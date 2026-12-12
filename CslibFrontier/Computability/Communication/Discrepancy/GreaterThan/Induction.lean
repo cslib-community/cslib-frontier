@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.Discrepancy
 public import CslibFrontier.Computability.Communication.Discrepancy.GreaterThan.Distribution
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
-import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Group.Finset.Preimage
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -206,14 +203,6 @@ private theorem sum_bitString_succ_split {m : ℕ} (S : Finset (BitString (m + 1
   simp only [highBitSlice, Finset.sum_preimage', hrange]
   simpa using (Finset.sum_filter_add_sum_filter_not S (fun x => x (Fin.last m) = false) g).symm
 
-/-- Density of any subset of `BitString k` is at most `1`. -/
-private theorem bitString_density_le_one {k : ℕ} (A : Finset (BitString k)) :
-    (A.card : ℝ) / (2 ^ k : ℝ) ≤ 1 := by
-  rw [div_le_one (by positivity)]
-  have := Finset.card_le_univ A
-  rw [BitString.card] at this
-  exact_mod_cast this
-
 /-- Density decomposition of a nonempty subset of `BitString (m + 2)` into its high-bit slices. -/
 private theorem highBitSlice_density_eq {m : ℕ} (A : Finset (BitString (m + 2)))
     (hA : A.Nonempty) :
@@ -227,7 +216,10 @@ private theorem highBitSlice_density_eq {m : ℕ} (A : Finset (BitString (m + 2)
     simp only [Finset.sum_const, nsmul_eq_mul, mul_one] at this
     exact_mod_cast this.symm
   have hApos : (0 : ℝ) < A.card := by exact_mod_cast hA.card_pos
-  refine ⟨⟨by positivity, bitString_density_le_one A, by positivity,
+  have hAle : (A.card : ℝ) / (2 ^ (m + 2) : ℝ) ≤ 1 := by
+    simpa [Finset.dens, BitString.card] using
+      (NNRat.cast_le (K := ℝ)).2 (Finset.dens_le_one (s := A))
+  refine ⟨⟨by positivity, hAle, by positivity,
     (div_le_one hApos).mpr (by exact_mod_cast (by omega : (highBitSlice A false).card ≤ A.card))⟩,
     ?_, ?_⟩
   · simp only [pow_succ]; field_simp [hApos.ne']

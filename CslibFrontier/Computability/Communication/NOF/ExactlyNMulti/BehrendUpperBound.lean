@@ -103,7 +103,8 @@ private theorem updateFromView_eq {d k N : ℕ} (hdk : d + 1 ≤ k) (x : Fin k �
       Function.update (fun j : Fin d => (x (activePlayer hdk j) : ℕ)) j₀ val := by
   funext j
   by_cases h : j = j₀
-  · subst h; simp [updateFromView]
+  · subst h
+    simp [updateFromView]
   · simp [updateFromView, h]
 
 private def validColoringCheck {d k N C m : ℕ} (hdk : d + 1 ≤ k) (χ : (Fin d → ℕ) → Fin C)

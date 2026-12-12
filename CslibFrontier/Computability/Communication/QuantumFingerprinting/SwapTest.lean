@@ -19,6 +19,8 @@ exact post-circuit amplitudes on `|0⟩ ⊗ |φ⟩ ⊗ |ψ⟩` [BuhrmanCleveWatr
 
 ## Main definitions
 
+* `Cslib.Communication.swapSplitEquiv`: equivalence splitting a `(1 + d + d)`-bit string into
+  `(control, first register, second register)`.
 * `Cslib.Communication.swapTestCircuit`, `Cslib.Communication.swapInitState`,
   `Cslib.Communication.swapAcceptSet`: the 3-gate SWAP-test circuit, initial state
   `|0⟩ ⊗ |φ⟩ ⊗ |ψ⟩`, and control-qubit acceptance event on `1 + d + d` qubits.
@@ -120,7 +122,7 @@ noncomputable def swapTestCircuit (d : ℕ) : Circuit (1 + d + d) :=
     hadamardOnZero d]
 
 /-- Initial SWAP-test register state `|0⟩ ⊗ |φ⟩ ⊗ |ψ⟩` on `1 + d + d` qubits. -/
-noncomputable def swapInitState {d : ℕ} (φ ψ : Qubits d) : Qubits (1 + d + d) :=
+@[expose] noncomputable def swapInitState {d : ℕ} (φ ψ : Qubits d) : Qubits (1 + d + d) :=
   WithLp.toLp 2 fun x =>
     let (c, u, v) := swapSplitEquiv d x
     if c = false then φ.ofLp u * ψ.ofLp v else 0
@@ -237,28 +239,15 @@ theorem swapTestCircuit_eval_apply {d : ℕ} (φ ψ : Qubits d) (y : Fin (1 + d 
     Bool.true_eq_false, ↓reduceIte, WithLp.ofLp_toLp, add_zero, mul_zero]
   have hy0 : y ⟨0, by omega⟩ = (swapSplitEquiv d y).1 := rfl
   rw [hy0]
-  cases hc : (swapSplitEquiv d y).1
+  rcases h : swapSplitEquiv d y with ⟨c, u, v⟩
+  cases c
   · simp only [Bool.false_eq_true, ↓reduceIte, one_mul]
-    have hmul : (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) *
-        ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (φ.ofLp (swapSplitEquiv d y).2.1 *
-          ψ.ofLp (swapSplitEquiv d y).2.2) +
-          (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (φ.ofLp (swapSplitEquiv d y).2.2 *
-            ψ.ofLp (swapSplitEquiv d y).2.1)) =
-        ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) *
-          (φ.ofLp (swapSplitEquiv d y).2.1 * ψ.ofLp (swapSplitEquiv d y).2.2 +
-            φ.ofLp (swapSplitEquiv d y).2.2 * ψ.ofLp (swapSplitEquiv d y).2.1) := by ring
-    rw [hmul, h2]
+    rw [← mul_add, ← mul_assoc, h2]
     ring
   · simp only [Bool.true_eq_false, ↓reduceIte]
-    have hmul : (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) *
-        ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (φ.ofLp (swapSplitEquiv d y).2.1 *
-          ψ.ofLp (swapSplitEquiv d y).2.2) +
-          -1 * ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (φ.ofLp (swapSplitEquiv d y).2.2 *
-            ψ.ofLp (swapSplitEquiv d y).2.1))) =
-        ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) *
-          (φ.ofLp (swapSplitEquiv d y).2.1 * ψ.ofLp (swapSplitEquiv d y).2.2 -
-            φ.ofLp (swapSplitEquiv d y).2.2 * ψ.ofLp (swapSplitEquiv d y).2.1) := by ring
-    rw [hmul, h2]
+    rw [show (-1 : ℂ) * ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (φ.ofLp v * ψ.ofLp u)) =
+        (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * -(φ.ofLp v * ψ.ofLp u) by ring,
+      ← mul_add, ← mul_assoc, h2]
     ring
 
 /-- The initial SWAP-test state `|0⟩ ⊗ |φ⟩ ⊗ |ψ⟩` has squared norm `‖φ‖² * ‖ψ‖²`. -/

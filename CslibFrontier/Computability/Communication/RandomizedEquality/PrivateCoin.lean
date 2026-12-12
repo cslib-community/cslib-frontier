@@ -13,10 +13,8 @@ public import CslibFrontier.Computability.Communication.Randomized
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Communication.Newman
 import CslibFrontier.Computability.Communication.RandomizedEquality.PublicCoin
-import CslibFrontier.Computability.Communication.Rectangle
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -91,7 +89,7 @@ theorem PrivateCoin.ecomplexityFun_equality_le_clog_add (n : ℕ) :
   rw [hceil]
   calc PublicCoin.ecomplexityFun (1 / 8) (equality : BitString n → BitString n → Bool) +
         (Nat.clog 2 (25 * n) : ℕ∞)
-      ≤ 4 + (Nat.clog 2 n + 5 : ℕ) := by gcongr
+      ≤ 4 + (Nat.clog 2 n + 5 : ℕ) := add_le_add hpub (Nat.cast_le.2 hclog)
     _ = (Nat.clog 2 n : ℕ∞) + 9 := by push_cast; ring
 
 end PrivateCoinUpper

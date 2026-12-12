@@ -13,10 +13,8 @@ public import CslibFrontier.Computability.Communication.Randomized
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Communication.Discrepancy.Transport
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Discrepancy Upper Bound for the Greater-Than Function
@@ -70,10 +68,8 @@ private theorem discrepancy_greaterThanSucc_lt (m : ℕ) :
   by_cases h : S.Nonempty ∧ T.Nonempty
   · refine (discrepancy_greaterThanSucc_rect_lt m S T h.1 h.2).trans_le ?_
     have hcard_le (A : Finset (BitString (m + 1))) : (A.card : ℝ) / (2 ^ (m + 1) : ℝ) ≤ 1 := by
-      rw [div_le_one (by positivity)]
-      have := Finset.card_le_univ A
-      rw [BitString.card] at this
-      exact_mod_cast this
+      simpa [Finset.dens, BitString.card] using
+        (NNRat.cast_le (K := ℝ)).2 (Finset.dens_le_one (s := A))
     have hsqrt_le :
         Real.sqrt ((S.card / (2 ^ (m + 1) : ℝ)) * (T.card / (2 ^ (m + 1) : ℝ))) ≤ 1 :=
       Real.sqrt_le_one.mpr
@@ -151,7 +147,9 @@ theorem ecomplexity_greaterThan_lower_bound (n : ℕ) (hn : 0 < n) :
       have hlog : Real.logb 2 (n : ℝ) / 2 - 6 ≤ (c : ℝ) := by
         have h60 : Real.sqrt (n : ℝ) ≤ (2 : ℝ) ^ (c + 6) := by
           have : (60 : ℝ) ≤ 64 := by norm_num
-          have h64 : (2 : ℝ) ^ (c + 6) = 64 * (2 : ℝ) ^ c := by rw [pow_add]; ring
+          have h64 : (2 : ℝ) ^ (c + 6) = 64 * (2 : ℝ) ^ c := by
+            rw [pow_add, mul_comm]
+            norm_num
           nlinarith [show (0 : ℝ) < (2 : ℝ) ^ c by positivity]
         have hlog1 := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
           (Real.sqrt_pos.mpr hn_pos) h60

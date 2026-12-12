@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.Data.Finset.ExpectPi
 import CslibFrontier.Probability.PMF.UniformBridge
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Communication lower bounds from the sharp `(k - 1)`-cube BNS–Chung criterion
@@ -249,8 +248,8 @@ theorem PublicCoin.log_bound_of_anchorCubeExpectation_le [∀ i, Nonempty (X i)]
         (c : ℝ) * (2 : ℝ) ^ (Fintype.card ι - 1) * Real.log 2 +
           (2 : ℝ) ^ (Fintype.card ι - 1) * Real.log (1 / (2 * γ)) := by
     rw [add_mul, ← mul_assoc (Real.log (1 / (2 * γ)) / Real.log 2) (Real.log 2),
-      div_mul_cancel₀ _ hlog2.ne']
-    ring
+      div_mul_cancel₀ _ hlog2.ne', mul_comm (Real.log 2), ← mul_assoc,
+      mul_comm (Real.log (1 / (2 * γ)))]
   rw [hmul, hinvB, hinvγ]
   linarith
 
@@ -394,8 +393,11 @@ theorem PublicCoin.lt_four_pow_pred_mul_of_ecomplexityFun_gip_le [Nonempty ι] {
   have hp := PublicCoin.pow_two_mul_le_anchorCubeExpectation i₀ (γ := 1 / 6) (by norm_num)
     (by rwa [show (1 : ℝ) / 2 - 1 / 6 = 1 / 3 by norm_num])
   rw [anchorCubeExpectation_gip] at hp
-  have hle := le_four_pow_pred_of_pow_le (by norm_num)
-    two_mul_one_sixth_inv_le_exp_three_halves hp
+  have h3 : (2 * (1 / 6 : ℝ))⁻¹ ≤ Real.exp (3 / 2) := by
+    rw [show (2 * (1 / 6 : ℝ))⁻¹ = 3 by norm_num, show (3 / 2 : ℝ) = 3 / 4 + 3 / 4 by norm_num,
+      Real.exp_add]
+    nlinarith [Real.add_one_le_exp (3 / 4 : ℝ)]
+  have hle := le_four_pow_pred_of_pow_le (by norm_num) h3 hp
   have hk : (0 : ℝ) < 4 ^ (Fintype.card ι - 1) := by positivity
   exact_mod_cast (by nlinarith : (n : ℝ) < 4 ^ (Fintype.card ι - 1) * (c + 2))
 

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Computability.Communication.Randomized
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -303,10 +302,12 @@ theorem PublicCoin.two_le_ecomplexityFun_equality [Fintype X] [DecidableEq X]
         exact hbij ▸ hswap
     have hfilt : (univ.filter fun q : Bool × Bool =>
         q ∈ fpair ⁻¹' {xy : X × X | ¬equality xy.1 xy.2 = p.run xy.1 xy.2}) = S := by
-      ext q; simp [S]
+      ext q
+      simp [S]
     rw [hfilt]
+    have hcount' : (2 : ℝ) ≤ #S := Nat.cast_le.2 hcount
     norm_num
-    cast_linarith [hcount]
+    linarith
   linarith
 
 /-- **Exact public-coin communication complexity of `equality` at error `1 / 3`**: for every

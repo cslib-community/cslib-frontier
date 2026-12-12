@@ -9,12 +9,13 @@ module
 
 public import CslibFrontier.Computability.Communication.NOF.Cube
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Probability.MarkovChain.Spectral
+import CslibFrontier.Probability.MartonTransportation
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.UniformBridge
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -63,27 +64,6 @@ universe u v
 
 section WeightedHelpers
 
-private theorem sq_sum_pmf_mul_le {α : Type*} [Fintype α] (p : PMF α) (f g : α → ℝ) :
-    (∑ x, (p x).toReal * (f x * g x)) ^ 2 ≤
-      (∑ x, (p x).toReal * f x ^ 2) * ∑ x, (p x).toReal * g x ^ 2 := by
-  have hrewrite : ∀ x, (p x).toReal * (f x * g x) =
-      (Real.sqrt (p x).toReal * f x) * (Real.sqrt (p x).toReal * g x) := fun x => by
-    have hsq := Real.mul_self_sqrt (ENNReal.toReal_nonneg (a := p x))
-    calc (p x).toReal * (f x * g x)
-        = (Real.sqrt (p x).toReal * Real.sqrt (p x).toReal) * (f x * g x) := by rw [hsq]
-      _ = (Real.sqrt (p x).toReal * f x) * (Real.sqrt (p x).toReal * g x) := by ring
-  have hsq : ∀ (h : α → ℝ) (x : α),
-      (Real.sqrt (p x).toReal * h x) ^ 2 = (p x).toReal * h x ^ 2 := fun h x => by
-    rw [mul_pow, Real.sq_sqrt ENNReal.toReal_nonneg]
-  simpa only [hrewrite, hsq] using
-    Finset.sum_mul_sq_le_sq_mul_sq (univ : Finset α)
-      (fun x => Real.sqrt (p x).toReal * f x) (fun x => Real.sqrt (p x).toReal * g x)
-
-private theorem sq_sum_pmf_le {α : Type*} [Fintype α] (p : PMF α) (f : α → ℝ) :
-    (∑ x, (p x).toReal * f x) ^ 2 ≤ ∑ x, (p x).toReal * f x ^ 2 := by
-  have h := sq_sum_pmf_mul_le p f (fun _ => 1)
-  simpa only [mul_one, one_pow, PMF.sum_toReal] using h
-
 private theorem pow_two_pow_sum_pmf_le {α : Type*} [Fintype α] (p : PMF α) (f : α → ℝ) (m : ℕ) :
     (∑ x, (p x).toReal * f x) ^ (2 ^ m) ≤ ∑ x, (p x).toReal * f x ^ (2 ^ m) := by
   induction m generalizing f with
@@ -92,19 +72,11 @@ private theorem pow_two_pow_sum_pmf_le {α : Type*} [Fintype α] (p : PMF α) (f
     have hpow : ∀ r : ℝ, r ^ (2 ^ (m + 1)) = (r ^ 2) ^ (2 ^ m) := fun r => by
       rw [pow_succ', pow_mul]
     rw [hpow]
-    have h1 := pow_le_pow_left₀ (sq_nonneg _) (sq_sum_pmf_le p f) (2 ^ m)
+    have h1 := pow_le_pow_left₀ (sq_nonneg _) (Probability.PMF.sq_sum_toReal_mul_le p f) (2 ^ m)
     have h2 := ih (fun x => f x ^ 2)
     refine h1.trans (h2.trans_eq ?_)
     refine sum_congr rfl fun x _ => ?_
     rw [hpow]
-
-private theorem piecewise_update_left_of_notMem {ι : Type u} {X : ι → Type v} [DecidableEq ι]
-    {S : Finset ι} {j : ι} (hj : j ∉ S) (a b : ∀ i, X i) (c : X j) :
-    S.piecewise b (update a j c) = update (S.piecewise b a) j c := by
-  funext i
-  rcases eq_or_ne i j with rfl | hij
-  · simp [hj]
-  · by_cases hi : i ∈ S <;> simp [hi, hij]
 
 private theorem sum_pi_resample_step {ι : Type u} {X : ι → Type v} [Fintype ι] [DecidableEq ι]
     [∀ i, Fintype (X i)] (ν : ∀ i, PMF (X i)) {T : Finset ι} {j : ι} (hj : j ∉ T)
@@ -116,10 +88,12 @@ private theorem sum_pi_resample_step {ι : Type u} {X : ι → Type v} [Fintype 
           ((F (update x j c) * F (update x j d)) *
             ∏ i ∈ T, (g i (update x j c) * g i (update x j d))) := by
   have hres : ∑ x, (PMF.pi ν x).toReal * (F x * ∏ i ∈ insert j T, g i x) =
-      ∑ x, (PMF.pi ν x).toReal * (g j x *
-        ∑ c : X j, (ν j c).toReal * (F (update x j c) * ∏ i ∈ T, g i (update x j c))) := by
+      ∑ x, (PMF.pi ν x).toReal * g j x *
+        ∑ c : X j, (ν j c).toReal * (F (update x j c) * ∏ i ∈ T, g i (update x j c)) := by
     rw [Probability.PMF.sum_pi_mul_update ν j]
-    refine sum_congr rfl fun x _ => congrArg _ ?_
+    refine sum_congr rfl fun x _ => ?_
+    rw [mul_assoc]
+    refine congrArg _ ?_
     rw [mul_sum]
     refine sum_congr rfl fun c _ => ?_
     rw [prod_insert hj, hgj x c]
@@ -128,7 +102,7 @@ private theorem sum_pi_resample_step {ι : Type u} {X : ι → Type v} [Fintype 
       ∑ x, (PMF.pi ν x).toReal *
         (∑ c : X j, (ν j c).toReal * (F (update x j c) * ∏ i ∈ T, g i (update x j c))) ^ 2 := by
     rw [hres]
-    refine (sq_sum_pmf_mul_le (PMF.pi ν) (g j) _).trans ?_
+    refine (Probability.MarkovChain.sq_sum_mul_le (PMF.pi ν) (g j) _).trans ?_
     refine mul_le_of_le_one_left
       (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)) ?_
     exact Probability.PMF.sum_toReal_mul_le_of_support (PMF.pi ν) fun x _ =>
@@ -215,9 +189,8 @@ theorem pow_sum_pi_mul_prod_le (ν : ∀ i, PMF (X i)) (T : Finset ι) (F : (∀
             hg i (mem_insert_of_mem hi), hg i (mem_insert_of_mem hi)])
         (fun i hi x => by
           rw [abs_mul]
-          nlinarith [hg1 i (mem_insert_of_mem hi) (update x j c),
-            hg1 i (mem_insert_of_mem hi) (update x j d),
-            abs_nonneg (g i (update x j c)), abs_nonneg (g i (update x j d))])
+          exact (mul_le_mul (hg1 i (mem_insert_of_mem hi) _) (hg1 i (mem_insert_of_mem hi) _)
+            (abs_nonneg _) zero_le_one).trans_eq (one_mul 1))
     calc ((∑ x, (PMF.pi ν x).toReal * (F x * ∏ i ∈ insert j T, g i x)) ^ 2) ^ (2 ^ #T)
         ≤ (∑ c : X j, (ν j c).toReal * ∑ d : X j, (ν j d).toReal *
             ∑ x, (PMF.pi ν x).toReal * ((F (update x j c) * F (update x j d)) *
@@ -307,12 +280,13 @@ theorem abs_sum_pi_mul_prod_pow_pred_le (i₀ : ι) (ν : ∀ i, PMF (X i)) (F :
                 have hF : ∏ S ∈ T.powerset, F (S.piecewise b (update a i₀ c)) =
                     ∏ S ∈ T.powerset, F (update (S.piecewise b a) i₀ c) :=
                   prod_congr rfl fun S hS => by
-                    rw [piecewise_update_left_of_notMem (fun h => hi₀T (mem_powerset.mp hS h))]
+                    rw [← Finset.update_piecewise_of_notMem _ _ _
+                      (fun h => hi₀T (mem_powerset.mp hS h))]
                 have hG : ∏ S ∈ T.powerset, g i₀ (S.piecewise b (update a i₀ c)) =
                     ∏ S ∈ T.powerset, g i₀ (S.piecewise b a) :=
                   prod_congr rfl fun S hS => by
-                    rw [piecewise_update_left_of_notMem (fun h => hi₀T (mem_powerset.mp hS h)),
-                      hg i₀]
+                    rw [← Finset.update_piecewise_of_notMem _ _ _
+                      (fun h => hi₀T (mem_powerset.mp hS h)), hg i₀]
                 rw [hF, hG, mul_comm]
             _ = _ := by sum_ring
       _ ≤ ∑ b, (PMF.pi ν b).toReal *
@@ -320,9 +294,8 @@ theorem abs_sum_pi_mul_prod_pow_pred_le (i₀ : ι) (ν : ∀ i, PMF (X i)) (F :
               ∏ S ∈ T.powerset, F (update (S.piecewise b a) i₀ c)| := by
           refine sum_le_sum fun b _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
           have hG_le : |∏ S ∈ T.powerset, g i₀ (S.piecewise b a)| ≤ 1 := by
-            refine Finset.induction_on T.powerset (by simp) fun S s hS ih => ?_
-            rw [prod_insert hS, abs_mul]
-            exact (mul_le_mul (hg1 i₀ _) ih (abs_nonneg _) zero_le_one).trans_eq (one_mul 1)
+            rw [abs_prod]
+            exact prod_le_one₀ (fun _ _ => abs_nonneg _) (fun _ _ => hg1 i₀ _)
           calc (∏ S ∈ T.powerset, g i₀ (S.piecewise b a)) *
                 ∑ c : X i₀, (ν i₀ c).toReal *
                   ∏ S ∈ T.powerset, F (update (S.piecewise b a) i₀ c)

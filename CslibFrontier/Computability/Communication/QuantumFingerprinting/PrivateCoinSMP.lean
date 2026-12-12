@@ -203,22 +203,13 @@ theorem card_image_le_two_pow_mul [Fintype X] [DecidableEq (Y → Bool)]
     have h2 := P.abs_sample_score_sub_mul_acceptProb_lt (hS x') y
     rw [heq] at h1
     have htR : (0 : ℝ) < (t : ℝ) := Nat.cast_pos.2 ht_pos
+    have h1' := abs_lt.mp h1
+    have h2' := abs_lt.mp h2
+    dsimp only [δ] at h1' h2'
     cases hfx : f x y <;> cases hfx' : f x' y
     · rfl
-    · exfalso
-      have ha : P.acceptProb x y ≤ ε := (hP x y).2 hfx
-      have hb : 1 - ε ≤ P.acceptProb x' y := (hP x' y).1 hfx'
-      have h1' := (abs_lt.mp h1).2
-      have h2' := (abs_lt.mp h2).1
-      dsimp only [δ] at h1' h2'
-      nlinarith
-    · exfalso
-      have ha : 1 - ε ≤ P.acceptProb x y := (hP x y).1 hfx
-      have hb : P.acceptProb x' y ≤ ε := (hP x' y).2 hfx'
-      have h1' := (abs_lt.mp h1).1
-      have h2' := (abs_lt.mp h2).2
-      dsimp only [δ] at h1' h2'
-      nlinarith
+    · exact absurd ((hP x y).2 hfx) (by nlinarith only [htR, h1'.2, h2'.1, (hP x' y).1 hfx'])
+    · exact absurd ((hP x' y).2 hfx') (by nlinarith only [htR, h2'.2, h1'.1, (hP x y).1 hfx])
     · rfl
   let decode : (Fin t → BitString c) → (Y → Bool) := Function.extend S f (fun _ _ => false)
   have hdecode (x : X) : decode (S x) = f x := by

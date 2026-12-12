@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -337,7 +336,8 @@ theorem rsFingerprint_swapTest_soundness {n p : ℕ} [Fact p.Prime] (hp : 2 * n 
   have hcube :
       ((1 + ‖@inner ℂ _ _ (rsFingerprint (p := p) x) (rsFingerprint (p := p) y)‖ ^ 2) / 2) ^ 3 <
         (5 / 8 : ℝ) ^ 3 :=
-    pow_lt_pow_left₀ hsingle (by positivity) (by decide)
+    pow_lt_pow_left₀ hsingle (div_nonneg (add_nonneg zero_le_one (sq_nonneg _)) zero_le_two)
+      (by decide)
   linarith [show (5 / 8 : ℝ) ^ 3 = 125 / 512 by norm_num]
 
 /-- **Buhrman–Cleve–Watrous–de Wolf `O(log n)`-qubit quantum SMP upper bound for `EQ_n`**:

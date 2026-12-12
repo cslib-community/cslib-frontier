@@ -13,7 +13,6 @@ public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
-import Mathlib.Analysis.Complex.Exponential
 
 /-!
 # The generalized inner product
@@ -220,15 +219,6 @@ theorem two_mul_le_of_pow_le {k n c : ℕ} (hk : k ≠ 0) {A m : ℝ} (hA : 0 < 
   rw [h4]
   linarith
 
-/-- Elementary numerical bound `(2 * (1 / 6))⁻¹ = 3 ≤ exp (3 / 2)`, used to convert `1 / 3`-error
-BNS–Chung discrepancy bounds into explicit additive-constant communication lower bounds. -/
-theorem two_mul_one_sixth_inv_le_exp_three_halves :
-    (2 * (1 / 6 : ℝ))⁻¹ ≤ Real.exp (3 / 2) := by
-  have h34 : (7 / 4 : ℝ) ≤ Real.exp (3 / 4) := by linarith [Real.add_one_le_exp (3 / 4)]
-  rw [show (2 * (1 / 6 : ℝ))⁻¹ = 3 by norm_num, show (3 / 2 : ℝ) = 3 / 4 + 3 / 4 by norm_num,
-    Real.exp_add]
-  nlinarith
-
 /-- Deterministic cube-discrepancy trade-off: from `1 ≤ 2 ^ c * D` and
 `D ^ (2 ^ k) ≤ (1 - 2 / 2 ^ k) ^ n` (`k ≠ 0`), deduce `2 * n ≤ 4 ^ k * c`. -/
 theorem two_mul_le_four_pow_mul_of_cube_discrepancy {k n c : ℕ} (hk : k ≠ 0) {D : ℝ}
@@ -272,8 +262,11 @@ theorem PublicCoin.two_mul_lt_four_pow_mul_of_ecomplexityFun_gip_le [Nonempty ι
     2 * n < 4 ^ Fintype.card ι * (c + 2) := by
   have hp := PublicCoin.pow_le_of_ecomplexityFun_gip_le (γ := 1 / 6) (by norm_num)
     (by rwa [show (1 : ℝ) / 2 - 1 / 6 = 1 / 3 by norm_num])
-  have := two_mul_le_of_pow_le Fintype.card_ne_zero (by norm_num)
-    two_mul_one_sixth_inv_le_exp_three_halves hp
+  have h3 : (2 * (1 / 6 : ℝ))⁻¹ ≤ Real.exp (3 / 2) := by
+    rw [show (2 * (1 / 6 : ℝ))⁻¹ = 3 by norm_num, show (3 / 2 : ℝ) = 3 / 4 + 3 / 4 by norm_num,
+      Real.exp_add]
+    nlinarith [Real.add_one_le_exp (3 / 4 : ℝ)]
+  have := two_mul_le_of_pow_le Fintype.card_ne_zero (by norm_num) h3 hp
   have hk : (0 : ℝ) < 4 ^ Fintype.card ι := by positivity
   exact_mod_cast (by nlinarith : 2 * (n : ℝ) < 4 ^ Fintype.card ι * (c + 2))
 

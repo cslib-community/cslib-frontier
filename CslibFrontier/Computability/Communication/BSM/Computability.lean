@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 public import Mathlib.Computability.RE
+import CslibFrontier.Foundations.Computability.ComputablePred
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Primrec
-import Mathlib.Computability.Primrec.List
 
 /-!
 # Computability in the Bounded Simultaneous Messages (BSM) Model
@@ -227,15 +227,6 @@ private lemma eq_of_imp_of_length_filter_le {α : Type*} {l : List α} {P Q : α
 
 /-! ### Step-bounded RE evaluation and referee construction -/
 
-private lemma exists_code_of_rePred {L : Set (List Bool × List Bool)}
-    (hL : REPred (fun p : List Bool × List Bool => p ∈ L)) :
-    ∃ c : Nat.Partrec.Code,
-      ∀ p : List Bool × List Bool, p ∈ L ↔ (c.eval (Encodable.encode p)).Dom := by
-  obtain ⟨c, hc⟩ := Nat.Partrec.Code.exists_code.mp (Partrec.bind_decode₂_iff.mp hL)
-  refine ⟨c, fun p => ?_⟩
-  have h := congrArg Part.Dom (congrFun hc (Encodable.encode p))
-  simpa [Encodable.decode₂_encode, Part.assert] using h.symm
-
 /-- Step-`t` acceptance check of a partial recursive code on an encoded input pair. -/
 private def evalnAccepts (c : Nat.Partrec.Code) (t : ℕ) (p : List Bool × List Bool) : Bool :=
   (c.evaln t (Encodable.encode p)).isSome
@@ -341,7 +332,7 @@ theorem bsmComputable_of_re {L : Set (List Bool × List Bool)}
     (hL : REPred (fun p : List Bool × List Bool => p ∈ L)) :
     BSMComputable (fun n => 2 * n + 1) L := by
   classical
-  obtain ⟨c, hc⟩ := exists_code_of_rePred hL
+  obtain ⟨c, hc⟩ := rePred_iff_exists_code.mp hL
   let countA (x : List Bool) : ℕ :=
     ((allStringsLe x.length).filter fun y' => decide ((x, y') ∈ L)).length
   let countB (y : List Bool) : ℕ :=
