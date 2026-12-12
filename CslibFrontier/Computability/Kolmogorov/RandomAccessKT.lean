@@ -74,9 +74,8 @@ Turing machine type
   `Cslib.Kolmogorov.MKTP.exists_length_eq_le_ktComplexityWithSideOracle`: sharp counting
   (`≤ 2 ^ s - 1`) and incompressibility (`≥ n + 1`) bounds for both `KT_U` and side-oracle
   `KT_U^O`.
-* `Cslib.Kolmogorov.MKTP.ktComplexity_directCopyMachine_le`,
-  `Cslib.Kolmogorov.MKTP.le_ktComplexity_directCopyMachine`: matching upper and lower bounds
-  `|x| + (|x| - 1).size + 2 ≤ KT_{directCopyMachine}(x) ≤ |x| + |x|.size + 2` for nonempty `x`.
+* `Cslib.Kolmogorov.MKTP.ktComplexity_directCopyMachine`: exact complexity
+  `KT_{directCopyMachine}(x) = |x| + |x|.size + 2` for every binary string `x`.
 * `Cslib.Kolmogorov.MKTP.mem_language_mono`,
   `Cslib.Kolmogorov.MKTP.encard_setOf_length_eq_mem_language_le`,
   `Cslib.Kolmogorov.MKTP.exists_not_mem_language`: monotonicity, counting, and incompressibility
@@ -178,7 +177,7 @@ theorem HaltsWithWithin.mono {k : ℕ} {State Oracle : Type} [DecidableEq Oracle
     HaltsWithWithin U handler i out t' :=
   runOracle_mono_halted U handler hle h.1 h.2
 
-/-! ### ABKMR (2006) `KT` complexity, counting bounds, and direct-copy upper bound -/
+/-! ### ABKMR (2006) `KT` complexity, counting bounds, and direct-copy machine -/
 
 private noncomputable def ktComplexityOf {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
     (U : MultiTapeMachine k Bool State Oracle Id)
@@ -450,49 +449,48 @@ private theorem directCopyMachine_run (d : List Bool) (i : ℕ) :
       (by simp [Action.apply])) (funext fun _ => by simp)
   exact ⟨by rw [hstep2], by rw [hstep2]⟩
 
-/-- **Direct-copy upper bound:** `directCopyMachine` recovers every string `x` from description `x`
-in at most `x.length.size + 2` steps per query, so
-`KT_{directCopyMachine}(x) ≤ |x| + |x|.size + 2`. -/
-theorem ktComplexity_directCopyMachine_le (x : List Bool) :
-    ktComplexity directCopyMachine x ≤ ((x.length + (x.length.size + 2) : ℕ) : ℕ∞) := by
-  refine (ktComplexity_le_natCast_iff directCopyMachine x _).mpr ⟨x, x.length.size + 2, le_rfl, ?_⟩
-  intro i hi
-  have hlen : (encNat i).length ≤ x.length.size := by
-    simpa [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size hi
-  exact (directCopyMachine_run x i).2.mono (by omega)
-
-/-- **Direct-copy lower bound:** for every nonempty string `x`, every witness `(d, t)` for
-`directCopyMachine` needs at least `|x|` description bits and `(|x| - 1).size + 2` steps, so
-`|x| + (|x| - 1).size + 2 ≤ KT_{directCopyMachine}(x)` (matching
-`ktComplexity_directCopyMachine_le` within `1`). -/
-theorem le_ktComplexity_directCopyMachine {x : List Bool} (hx : x ≠ []) :
-    ((x.length + (x.length - 1).size + 2 : ℕ) : ℕ∞) ≤ ktComplexity directCopyMachine x := by
-  have hx_pos : 0 < x.length := List.length_pos_of_ne_nil hx
-  refine le_sInf ?_
-  rintro _ ⟨d, t, rfl, hrun⟩
-  have hlast := hrun (x.length - 1) (Nat.sub_le _ _)
-  have ht_ge : (encNat (x.length - 1)).length + 2 ≤ t := by
-    by_contra hlt
-    push Not at hlt
-    rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hlt) with hscan_lt | rfl
-    · have hst := congrArg (·.tapes.state)
-        (directCopyMachine_scan d (encNat (x.length - 1)) t (by omega))
-      exact Option.some_ne_none _ (hst.symm.trans hlast.1)
-    · have hst := congrArg (·.tapes.state) (directCopyMachine_run d (x.length - 1)).1
-      exact Option.some_ne_none _ (hst.symm.trans hlast.1)
-  have hsame := runOracle_mono_halted directCopyMachine (fun _ => descOracle d) ht_ge
-    (directCopyMachine_run d (x.length - 1)).2.1 (directCopyMachine_run d (x.length - 1)).2.2
-  have hout : (d[x.length - 1]?).toList = (x[x.length - 1]?).toList :=
-    hsame.2.symm.trans hlast.2
-  have hx_some : x[x.length - 1]? = some (x[x.length - 1]'(by omega)) :=
-    List.getElem?_eq_getElem (by omega)
-  have hd_len : x.length ≤ d.length := by
-    by_contra hd_lt
-    rw [List.getElem?_eq_none (by omega), hx_some] at hout
-    cases hout
-  have hlen_eq : (encNat (x.length - 1)).length = (x.length - 1).size := by
-    simp [encNat_apply, Nat.size_eq_bits_len]
-  exact_mod_cast (by omega : x.length + (x.length - 1).size + 2 ≤ d.length + t)
+/-- **Exact `KT` complexity for `directCopyMachine`:** every binary string `x` achieves
+`KT_{directCopyMachine}(x) = |x| + |x|.size + 2`, with optimal witness `(x, |x|.size + 2)`. -/
+theorem ktComplexity_directCopyMachine (x : List Bool) :
+    ktComplexity directCopyMachine x = ((x.length + x.length.size + 2 : ℕ) : ℕ∞) := by
+  refine le_antisymm ?_ (le_sInf ?_)
+  · refine (ktComplexity_le_natCast_iff directCopyMachine x _).mpr
+      ⟨x, x.length.size + 2, by omega, fun i hi => ?_⟩
+    have hlen : (encNat i).length ≤ x.length.size := by
+      simpa [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size hi
+    exact (directCopyMachine_run x i).2.mono (by omega)
+  · rintro _ ⟨d, t, rfl, hrun⟩
+    have hlen_end : (encNat x.length).length = x.length.size := by
+      simp [encNat_apply, Nat.size_eq_bits_len]
+    have ht_ge : x.length.size + 2 ≤ t := by
+      have hend := hrun x.length le_rfl
+      by_contra hlt
+      push Not at hlt
+      rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ (by omega : t < (encNat x.length).length + 2))
+        with hscan_lt | rfl
+      · have hst := congrArg (·.tapes.state)
+          (directCopyMachine_scan d (encNat x.length) t (by omega))
+        exact Option.some_ne_none _ (hst.symm.trans hend.1)
+      · have hst := congrArg (·.tapes.state) (directCopyMachine_run d x.length).1
+        exact Option.some_ne_none _ (hst.symm.trans hend.1)
+    have hd_len : x.length ≤ d.length := by
+      by_cases hx : x = []
+      · simp [hx]
+      · have hx_pos : 0 < x.length := List.length_pos_of_ne_nil hx
+        have hlen_prev : (encNat (x.length - 1)).length ≤ x.length.size := by
+          simpa [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size (Nat.sub_le x.length 1)
+        have hlast := hrun (x.length - 1) (Nat.sub_le _ _)
+        have hsame := runOracle_mono_halted directCopyMachine (fun _ => descOracle d) (t' := t)
+          (by omega) (directCopyMachine_run d (x.length - 1)).2.1
+          (directCopyMachine_run d (x.length - 1)).2.2
+        have hout : (d[x.length - 1]?).toList = (x[x.length - 1]?).toList :=
+          hsame.2.symm.trans hlast.2
+        have hx_some : x[x.length - 1]? = some (x[x.length - 1]'(by omega)) :=
+          List.getElem?_eq_getElem (by omega)
+        by_contra hd_lt
+        rw [List.getElem?_eq_none (by omega), hx_some] at hout
+        cases hout
+    exact_mod_cast (by omega : x.length + x.length.size + 2 ≤ d.length + t)
 
 /-! ### `MKTP` instances, encoding, language, and theorems -/
 
@@ -552,25 +550,20 @@ theorem exists_not_mem_language {k : ℕ} {State : Type}
 
 /-! ### Non-vacuity and boundary witnesses for `MKTP.language` -/
 
-private example : ⟨[true], 4⟩ ∈ language directCopyMachine :=
-  (mem_language_iff _ _).mpr (ktComplexity_directCopyMachine_le [true])
+private example : ⟨[true], 4⟩ ∈ language directCopyMachine := by
+  rw [mem_language_iff, ktComplexity_directCopyMachine]
+  decide
 
-private example : ⟨[true], 2⟩ ∉ language directCopyMachine := by
-  rw [mem_language_iff]
-  intro hle
-  have h : ((3 : ℕ) : ℕ∞) ≤ ((2 : ℕ) : ℕ∞) :=
-    (le_ktComplexity_directCopyMachine (x := [true]) (by decide)).trans hle
-  have : 3 ≤ 2 := by exact_mod_cast h
-  omega
+private example : ⟨[true], 3⟩ ∉ language directCopyMachine := by
+  rw [mem_language_iff, ktComplexity_directCopyMachine]
+  decide
 
-private example : ⟨[], 2⟩ ∈ language directCopyMachine :=
-  (mem_language_iff _ _).mpr (ktComplexity_directCopyMachine_le [])
+private example : ⟨[], 2⟩ ∈ language directCopyMachine := by
+  rw [mem_language_iff, ktComplexity_directCopyMachine]
+  decide
 
-private example : ⟨[], 0⟩ ∉ language directCopyMachine := by
-  rw [mem_language_iff, ktComplexity_le_natCast_iff]
-  rintro ⟨d, t, hdt, hrun⟩
-  have ht := pos_of_haltsWithWithin (hrun 0 (Nat.zero_le _))
-  dsimp only at hdt
-  omega
+private example : ⟨[], 1⟩ ∉ language directCopyMachine := by
+  rw [mem_language_iff, ktComplexity_directCopyMachine]
+  decide
 
 end Cslib.Kolmogorov.MKTP

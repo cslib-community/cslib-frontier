@@ -50,7 +50,6 @@ black-box advice:
    * `nonBlackBox_condTimeBoundedAt_le_of_distinguisher` (`MINcKT` / `condTimeBoundedAt`),
    * `nonBlackBox_timeBoundedAt_le_of_distinguisher` (`MINKT` / `timeBoundedAt`),
    * `nonBlackBox_levinKt_le_of_distinguisher` (`MKtP` / `levinKt`),
-   * `nonBlackBox_condTimeBoundedAt_le_of_random` (dense test avoiding low-complexity outputs),
    * `exists_ecomplexity_condUniversal_le_condTimeBoundedAt`,
      `exists_complexity_distinguisher_ge_of_nw` (bridge to `SymmetryOfInformation`: any
      distinguisher `(Π, T)` for `x` must have mutual algorithmic information
@@ -512,38 +511,6 @@ theorem nonBlackBox_levinKt_le_of_distinguisher :
   refine (add_le_add_left h1 _).trans_eq ?_
   push_cast
   ring
-
-/-- **Non-black-box conditional compression from a dense random-string test:**
-If `test` holds on at least a `δ` fraction of `m r`-bit strings—all having `K^{t'}_N ≥ s`—while
-every output of `generator (S.D r) ((S.C r).encode x)` has `K^{t'}_N < s`, and a program `prog`
-running in `T` steps computes `!test` (outputting `false` on the dense set `{y | test y = true}`
-and `true` on every generator output), then `condTimeBoundedAt` of `List.ofFn x` given binary
-`(prog, T)` is bounded by `m * 2^a + O(log m + log L + log r)`. -/
-theorem nonBlackBox_condTimeBoundedAt_le_of_random :
-    ∃ (p_rec : Polynomial ℕ) (c_rec : ℕ),
-      (∀ s, s + 1 ≤ p_rec.eval s) ∧
-      ∀ {r : ℕ} {prog : List Bool} {T t : ℕ} {δ : ℝ}
-        {test : (Fin (S.m r) → Bool) → Bool}
-        {N : DescriptionMethod (Fin (S.m r) → Bool)} {t' s : ℕ}
-        {x : BitString (S.msgLen r)},
-        (∀ y : Fin (S.m r) → Bool,
-          [!test y] ∈ universalTMRunFor (delimit prog ++ List.ofFn y) T) →
-        (S.C r).ListDecodes (1 / 2 - δ / S.m r) →
-        δ ≤ Finset.dens {y : Fin (S.m r) → Bool | test y = true} →
-        (∀ y, test y = true → (s : ℕ∞) ≤ N.etimeBoundedComplexity t' y) →
-        (∀ z, N.etimeBoundedComplexity t' (generator (S.D r) ((S.C r).encode x) z) < s) →
-        p_rec.eval (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) +
-          2 * r.size + 2 * prog.length + T + 2) ≤ t →
-        condTimeBoundedAt t (List.ofFn x) (encProd encBits encNat (prog, T)) ≤
-          (S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) +
-            2 * r.size + 1 + c_rec : ℕ) := by
-  obtain ⟨p_rec, c_rec, hp_ge, hbound⟩ := S.nonBlackBox_condTimeBoundedAt_le_of_distinguisher
-  refine ⟨p_rec, c_rec, hp_ge,
-    fun {r prog T t δ test N t' s x} hprog hC hδ hrand hlow ht => ?_⟩
-  refine hbound (test := fun y => !test y) hprog hC ?_ ht
-  refine hδ.trans_eq
-    (Generator.toReal_realExperiment_sub_toReal_idealExperiment_not _ fun z => ?_).symm
-  exact Bool.eq_false_iff.mpr fun h => (hlow z).not_ge (hrand _ h)
 
 end PolyTimeNWScheme
 
