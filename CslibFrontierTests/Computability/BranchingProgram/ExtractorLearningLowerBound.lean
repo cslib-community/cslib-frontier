@@ -8,8 +8,11 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.BranchingProgram.ExtractorLearningLowerBound
+import CslibFrontier.Probability.BitString.Rademacher.Tail
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.BranchingProgram.ReadOnceExtractorLowerBound
 import CslibFrontier.Probability.Extractor.LeftoverHash
@@ -29,6 +32,12 @@ Strict-`module` client checks (ordinary `import`, zero `import all`, zero `nativ
 * Concrete non-vacuous `n = 100` regime witness directly instantiating
   `learningSuccProb_le_of_isSecondMomentExtractor`, plus checked rejection witnesses confirming
   `Empty` sample/secret spaces are excluded by `[Nonempty A]` and `[Nonempty X]`;
+* Concrete non-vacuous asymmetric `k' ≫ ℓ'` / `k' ≫ r'` witness on the evaluation matrix
+  `M (a : BitString 96 → Bool) (x : BitString 96) := a x` (`k' = 32767`, `ℓ' = 32`, `r' = 8`,
+  width `2 ^ 131068`, `m = 16`, success probability `≤ 1 / 4`) exercising
+  `learningSuccProb_le_of_isL2Extractor` together with a proof that no `IsSecondMomentExtractor`
+  bound on `BitString 96` can cover memory exponents `≥ 192`, plus a `BitString 100` inner-product
+  and `r = 2` boundary witness;
 * Concrete `n = 0`, `n = 1`, `n = 20`, and `n = 100` witnesses directly exercising
   `parityLearning_memory_sample_lower_bound` and `readOnceProgram_parityLearning_lower_bound`.
 -/
@@ -313,6 +322,128 @@ theorem witness_readOnceProgram_parityLearning_all_regimes :
     push Not at hlt
     exact not_unit_memory_or_one_sample (by norm_num : 1 ≤ 100)
       (readOnceProgram_parityLearning_lower_bound P100 g100 hlt)
+
+/-- Complete evaluation matrix `M (a : X → Bool) (x : X) := a x` is a three-parameter
+`L₂`-extractor with `k' = |X| / (2 * 2 ^ (2 * ℓ' + 2 * r')) - 1` via the two-sided Rademacher
+sub-Gaussian tail bound `Cslib.BitString.dens_abs_sum_mul_signVal_ge_le`. -/
+private theorem isL2Extractor_eval {X : Type*} [Fintype X] [DecidableEq X] [Nonempty X]
+    (ℓ' r' : ℝ) :
+    IsL2Extractor (fun (a : X → Bool) (x : X) => a x)
+      ((Fintype.card X : ℝ) / (2 * (2 : ℝ) ^ (2 * ℓ' + 2 * r')) - 1) ℓ' r' := by
+  classical
+  intro q _ _ hq2
+  have hXpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr Fintype.card_pos
+  have htail := Cslib.BitString.dens_abs_sum_mul_signVal_ge_le q
+    (V := (2 : ℝ) ^ (2 * ℓ') / Fintype.card X) (t := (2 : ℝ) ^ (-r'))
+    (by positivity) hq2 (by positivity)
+  have hdens : (Finset.dens
+      ({a : X → Bool | (2 : ℝ) ^ (-r') ≤ |∑ x : X, q x * signVal (a x)|} : Finset _) : ℝ) =
+      (#{a : X → Bool | (2 : ℝ) ^ (-r') ≤ |∑ x : X, q x * signVal (a x)|} : ℝ) /
+        Fintype.card (X → Bool) := by
+    simp only [Finset.dens, NNRat.cast_div, NNRat.cast_natCast]
+  rw [hdens] at htail
+  have hexp_eq : -((2 : ℝ) ^ (-r')) ^ 2 / (2 * ((2 : ℝ) ^ (2 * ℓ') / Fintype.card X)) =
+      -((Fintype.card X : ℝ) / (2 * (2 : ℝ) ^ (2 * ℓ' + 2 * r'))) := by
+    have hε2 : ((2 : ℝ) ^ (-r')) ^ 2 = ((2 : ℝ) ^ (2 * r'))⁻¹ := by
+      rw [← Real.rpow_natCast _ 2, ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2),
+        show -r' * (2 : ℕ) = -(2 * r') by ring, Real.rpow_neg (by norm_num)]
+    rw [hε2, Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
+    field_simp [hXpos.ne']
+  set E : ℝ := (Fintype.card X : ℝ) / (2 * (2 : ℝ) ^ (2 * ℓ' + 2 * r'))
+  have hE0 : 0 ≤ E := by positivity
+  have hexp_to_two : Real.exp (-E) ≤ (2 : ℝ) ^ (-E) := by
+    rw [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2)]
+    exact Real.exp_le_exp.mpr (by nlinarith [Real.log_two_lt_d9])
+  have hcomb : 2 * (2 : ℝ) ^ (-E) = (2 : ℝ) ^ (-(E - 1)) := by
+    rw [show -(E - 1) = 1 + -E by ring, Real.rpow_add (by norm_num : (0 : ℝ) < 2), Real.rpow_one]
+  rw [hexp_eq] at htail
+  exact htail.trans ((mul_le_mul_of_nonneg_left hexp_to_two zero_le_two).trans hcomb.le)
+
+private theorem card_bitString_real (n : ℕ) :
+    (Fintype.card (BitString n) : ℝ) = (2 : ℝ) ^ n := by
+  change (Fintype.card (Fin n → Bool) : ℝ) = (2 : ℝ) ^ n
+  rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+
+/-- Concrete non-vacuous asymmetric `k' ≫ ℓ'` / `k' ≫ r'` regime witness for
+`learningSuccProb_le_of_isL2Extractor`: on the evaluation matrix
+`M (a : BitString 96 → Bool) (x : BitString 96) := a x` (`k' = 32767`, `ℓ' = 32`, `r' = 8`,
+`c = 1 / 8`, `γ = 1 / 2`, `r = 4`), every learner of width `|S| = 2 ^ 131068` and `m = 16`
+samples achieves `learningSuccProb P guess M ≤ 1 / 4`, whereas no `IsSecondMomentExtractor`
+parameters `(ℓ_def, r_exp)` on `BitString 96` (`36 ≤ ℓ_def`, `16 ≤ r_exp`, as required by
+`learningSuccProb_le_of_isSecondMomentExtractor`) can reach width exponent `192`
+(let alone `131068`). -/
+private theorem witness_l2Extractor_asymmetric_regime :
+    let M : (BitString 96 → Bool) → BitString 96 → Bool := fun a x => a x
+    (∀ (P : ReadOnceProgram 16 (BitString 131068) ((BitString 96 → Bool) × Bool))
+        (guess : BitString 131068 → BitString 96),
+      learningSuccProb P guess M ≤ 1 / 4) ∧
+    (∀ ℓ_def r_exp : ℝ, IsSecondMomentExtractor M ℓ_def r_exp → 36 ≤ ℓ_def → 16 ≤ r_exp →
+      min (ℓ_def / 4) (r_exp / 2) * ℓ_def / 12 < 192) := by
+  intro M
+  have hcard96 : (Fintype.card (BitString 96) : ℝ) = (2 : ℝ) ^ (96 : ℕ) := card_bitString_real 96
+  constructor
+  · intro P guess
+    have hExt_raw := isL2Extractor_eval (X := BitString 96) 32 8
+    have hk_eq : (Fintype.card (BitString 96) : ℝ) /
+        (2 * (2 : ℝ) ^ (2 * (32 : ℝ) + 2 * (8 : ℝ))) - 1 = 32767 := by
+      rw [hcard96]
+      norm_num
+    have hExt : IsL2Extractor M 32767 32 8 := hk_eq ▸ hExt_raw
+    have hm : ((16 : ℕ) : ℝ) ≤ (2 : ℝ) ^ (4 : ℝ) := by norm_num
+    have hS : (Fintype.card (BitString 131068) : ℝ) ≤
+        (2 : ℝ) ^ ((1 / 8 : ℝ) * 32767 * 32) := by
+      rw [card_bitString_real 131068, ← Real.rpow_natCast (2 : ℝ) 131068]
+      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by norm_num)
+    have hbd := learningSuccProb_le_of_isL2Extractor hExt
+      (c := 1 / 8) (γ := 1 / 2) (r := 4)
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+      (by norm_num) (by norm_num) (by norm_num) P guess hm hS
+    exact hbd.trans (by norm_num)
+  · intro ℓ_def r_exp hSM hℓ hr
+    have hlt := (hSM.toL2Extractor 0).two_pow_two_mul_lt_card (by linarith) le_rfl
+    rw [show 2 * (ℓ_def / 2) = ℓ_def by ring, hcard96, ← Real.rpow_natCast (2 : ℝ) 96] at hlt
+    have hℓ_lt : ℓ_def < 96 := by
+      by_contra hge
+      have hge' : (96 : ℝ) ≤ ℓ_def := not_lt.mp hge
+      have hpow : (2 : ℝ) ^ ((96 : ℕ) : ℝ) ≤ (2 : ℝ) ^ ℓ_def :=
+        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by exact_mod_cast hge')
+      linarith
+    have hmin_le : min (ℓ_def / 4) (r_exp / 2) ≤ ℓ_def / 4 := min_le_left _ _
+    nlinarith
+
+/-- Concrete `BitString 100` inner-product witness exercising `learningSuccProb_le_of_isL2Extractor`
+in both the non-trivial (`r = 4`, width `2 ^ 40`, `m = 16`, bound `≤ 1 / 4`) and boundary (`r = 2`,
+bound `≤ 1`) regimes via `IsSecondMomentExtractor.toL2Extractor`. -/
+private theorem witness_l2Extractor_dotProduct_regimes :
+    let P16 : ReadOnceProgram 16 (BitString 40) (BitString 100 × Bool) :=
+      { start := fun _ => false
+        step := fun _ s _ => s
+        accept := fun _ => false }
+    let P4 : ReadOnceProgram 4 (BitString 40) (BitString 100 × Bool) :=
+      { start := fun _ => false
+        step := fun _ s _ => s
+        accept := fun _ => false }
+    let g : BitString 40 → BitString 100 := fun _ _ => false
+    learningSuccProb P16 g (fun a x => a ⬝ᵥ x) ≤ 1 / 4 ∧
+    learningSuccProb P4 g (fun a x => a ⬝ᵥ x) ≤ 4 * (2 : ℝ) ^ (-(2 : ℝ)) := by
+  intro P16 P4 g
+  have hExt_raw := (isSecondMomentExtractor_dotProduct 100 (1 / 2)).toL2Extractor 8
+  have hk_eq : 2 * ((1 - (1 / 2 : ℝ)) * (100 : ℕ) / 2 - 8) = 34 := by norm_num
+  have hℓ_eq : (1 / 2 : ℝ) * (100 : ℕ) / 2 = 25 := by norm_num
+  have hExt : IsL2Extractor (fun a x : BitString 100 => a ⬝ᵥ x) 34 25 8 := by
+    rwa [hk_eq, hℓ_eq] at hExt_raw
+  have hS : (Fintype.card (BitString 40) : ℝ) ≤ (2 : ℝ) ^ ((1 / 20 : ℝ) * 34 * 25) := by
+    rw [card_bitString_real 40, ← Real.rpow_natCast (2 : ℝ) 40]
+    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by norm_num)
+  have hbd4 := learningSuccProb_le_of_isL2Extractor hExt
+    (c := 1 / 20) (γ := 1 / 2) (r := 4)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num) P16 g (by norm_num) hS
+  have hbd2 := learningSuccProb_le_of_isL2Extractor hExt
+    (c := 1 / 20) (γ := 1 / 2) (r := 2)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num) P4 g (by norm_num) hS
+  exact ⟨hbd4.trans (by norm_num), hbd2⟩
 
 end CslibFrontierTests.Computability.BranchingProgram.ExtractorLearningLowerBound
 
