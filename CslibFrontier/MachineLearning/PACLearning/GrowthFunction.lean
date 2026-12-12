@@ -13,7 +13,6 @@ import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.MachineLearning.PACLearning.VCDimension
-import Mathlib.Data.Fintype.EquivFin
 
 /-! # The growth function and Sauer's lemma
 

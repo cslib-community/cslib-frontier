@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.MachineLearning.PACLearning.FiniteClass
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.SpecificLimits.Normed
 
 /-!
 # Sample compression schemes

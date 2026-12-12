@@ -18,9 +18,7 @@ import CslibFrontier.MachineLearning.PACLearning.FundamentalTheorem
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.MeasureTheory.Measure.Real
-import Mathlib.Tactic.TFAE
 
 /-!
 # Sample compression schemes for VC classes (Moran–Yehudayoff)

@@ -10,8 +10,6 @@ module
 public import CslibFrontier.MachineLearning.PACLearning.DSDimension.Core
 public import CslibFrontier.MachineLearning.PACLearning.NatarajanDimension
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -19,8 +17,9 @@ import Mathlib.Tactic.Ring
 /-!
 # Multiclass Dimension Hierarchy, Equivalence, and Separations
 
-Building on `GraphDimension.lean`, `DSDimension/Core.lean`, and `NatarajanDimension.lean`, this
-module establishes:
+Building on `GraphDimension.lean`,
+`CslibFrontier/MachineLearning/PACLearning/DSDimension/Core.lean`, and `NatarajanDimension.lean`,
+this module establishes:
 
 1. **The universal hierarchy** `natarajanDim C ≤ dsDim C ≤ graphDim C`.
 2. **Quantitative equivalence over finite label spaces** [BenDavidCesaBianchiHausslerLong1995]:

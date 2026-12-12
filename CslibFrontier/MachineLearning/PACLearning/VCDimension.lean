@@ -9,7 +9,6 @@ module
 
 public import Cslib.MachineLearning.PACLearning.VCDimension
 public import Mathlib.Data.ENat.Lattice
-import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Basic facts about the VC dimension

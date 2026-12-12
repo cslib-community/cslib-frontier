@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.Product.MapMeasure
-import Mathlib.Probability.ProbabilityMassFunction.Constructions
 
 /-! # Uniform convergence of empirical errors
 

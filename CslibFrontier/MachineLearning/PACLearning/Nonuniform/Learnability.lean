@@ -12,7 +12,6 @@ public import CslibFrontier.MachineLearning.PACLearning.UniformConvergenceProper
 public import Cslib.MachineLearning.PACLearning.VCDimension
 import CslibFrontier.MachineLearning.PACLearning.VCDimension
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.LinarithCast
 
 /-! # Core nonuniform learnability definitions, consistency, and helpers
 
@@ -100,15 +99,15 @@ theorem not_exists_hasFiniteVCDim_iUnion_of_setShatters_infinite {γ : Type*}
   have : Infinite S := hinf.to_subtype
   let e : ℕ ↪ γ := (Infinite.natEmbedding S).trans ⟨Subtype.val, Subtype.val_injective⟩
   let offset : ℕ → ℕ := Nat.rec 0 fun n acc => acc + (vcDim (H n) + 1)
-  have hoffset_mono : StrictMono offset := strictMono_nat_of_lt_succ fun n => by
-    change offset n < offset n + (vcDim (H n) + 1); omega
+  have hoffset_mono : StrictMono offset :=
+    strictMono_nat_of_lt_succ fun n => Nat.lt_add_of_pos_right (Nat.succ_pos _)
   let W : ℕ → Finset γ := fun n => (Finset.Ico (offset n) (offset (n + 1))).map e
   have hW_sub (n : ℕ) : (W n : Set γ) ⊆ S := fun x hx => by
     obtain ⟨k, _, rfl⟩ := Finset.mem_map.1 hx
     exact (Infinite.natEmbedding S k).property
   have hW_card (n : ℕ) : (W n).card = vcDim (H n) + 1 := by
-    simp only [W, Finset.card_map, Nat.card_Ico]
-    change offset n + (vcDim (H n) + 1) - offset n = vcDim (H n) + 1; omega
+    simpa only [W, Finset.card_map, Nat.card_Ico, offset] using
+      Nat.add_sub_cancel_left (offset n) (vcDim (H n) + 1)
   have hW_disj {n m : ℕ} (hnm : n ≠ m) : Disjoint (W n : Set γ) (W m : Set γ) :=
     Set.disjoint_left.2 fun _ hxn hxm => by
       obtain ⟨k₁, hk₁, rfl⟩ := Finset.mem_map.1 hxn
@@ -123,8 +122,11 @@ theorem not_exists_hasFiniteVCDim_iUnion_of_setShatters_infinite {γ : Type*}
   have hbad (n : ℕ) : ∃ T ⊆ (W n : Set γ), ∀ h ∈ H n, h ⁻¹' {true} ∩ (W n : Set γ) ≠ T := by
     have hnot : ¬ SetShatters (H n) (W n : Set γ) := fun hsh => by
       have hle := hsh.card_le_vcDim (hH n)
-      rw [hW_card n] at hle; omega
-    unfold SetShatters at hnot; push Not at hnot; exact hnot
+      rw [hW_card n] at hle
+      omega
+    unfold SetShatters at hnot
+    push Not at hnot
+    exact hnot
   choose T hTsub hTbad using hbad
   obtain ⟨h, hh, hhS⟩ := hS (⋃ n, T n) (Set.iUnion_subset fun n => (hTsub n).trans (hW_sub n))
   obtain ⟨n, hn⟩ := Set.mem_iUnion.1 (hC ▸ hh)

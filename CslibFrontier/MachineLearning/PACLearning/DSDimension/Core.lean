@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.PACLearning.GraphDimension
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Ring
 
 /-!

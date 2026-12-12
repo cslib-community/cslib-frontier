@@ -174,8 +174,7 @@ private theorem sum_min_update_fin_step_le {n : ℕ} (μ : (Fin (n + 1) → Bool
       if f 0 = false then min (μ f) (μ (Function.update f 0 true)) else 0) =
       ∑ g : Fin n → Bool, μ_min g := by
     rw [sum_fin_succ_bool]
-    refine sum_congr rfl fun g _ => ?_
-    simp only [Fin.cons_zero, Fin.update_cons_zero, ↓reduceIte, Bool.true_eq_false, add_zero, μ_min]
+    exact sum_congr rfl fun g _ => by simp [μ_min]
   have hedges_succ : (∑ j : Fin n, ∑ f : Fin (n + 1) → Bool,
       if f j.succ = false then min (μ f) (μ (Function.update f j.succ true)) else 0) ≤
       hypercubeEdgeMinSum μ_max + hypercubeEdgeMinSum μ_min := by
@@ -189,14 +188,8 @@ private theorem sum_min_update_fin_step_le {n : ℕ} (μ : (Fin (n + 1) → Bool
     · simp only [hgj, ↓reduceIte, μ_max, μ_min]
       exact min_add_min_le_min_max_add_min_min _ _ _ _
     · simp [hgj]
-  have hsplit : hypercubeEdgeMinSum μ =
-      (∑ f : Fin (n + 1) → Bool,
-        if f 0 = false then min (μ f) (μ (Function.update f 0 true)) else 0) +
-      ∑ j : Fin n, ∑ f : Fin (n + 1) → Bool,
-        if f j.succ = false then min (μ f) (μ (Function.update f j.succ true)) else 0 := by
-    unfold hypercubeEdgeMinSum
-    exact Fin.sum_univ_succ _
-  linarith [hsplit, hedge0, hedges_succ]
+  rw [show hypercubeEdgeMinSum μ = _ from Fin.sum_univ_succ _]
+  linarith [hedge0, hedges_succ]
 
 private theorem sum_min_update_fin_le :
     ∀ {n d : ℕ} {μ : (Fin n → Bool) → ℝ},
@@ -297,11 +290,14 @@ theorem sum_harmonic_update_le_two_mul_sum [DecidableEq ι] [Fintype ι] {d : �
       have hb : 0 ≤ b := hμ (Function.update f i true)
       rcases eq_or_lt_of_le (add_nonneg ha hb) with hab0 | hab_pos
       · have ha0 : a = 0 := by linarith
-        rw [ha0]; simp [hb]
+        rw [ha0]
+        simp [hb]
       · rw [div_le_iff₀ hab_pos]
         rcases le_total a b with hab | hba
-        · rw [min_eq_left hab]; nlinarith
-        · rw [min_eq_right hba]; nlinarith
+        · rw [min_eq_left hab]
+          nlinarith
+        · rw [min_eq_right hba]
+          nlinarith
     · simp [hfi]
   have hmin := sum_min_update_le_mul_sum hμ hsh
   linarith

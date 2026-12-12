@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.MachineLearning.PACLearning.VCDimension
 import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # Graph Shattering and the Graph Dimension

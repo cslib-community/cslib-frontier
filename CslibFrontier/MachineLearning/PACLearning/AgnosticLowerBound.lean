@@ -11,10 +11,8 @@ public import CslibFrontier.MachineLearning.PACLearning.AgnosticLogLowerBound
 public import CslibFrontier.MachineLearning.PACLearning.RealizableLogLowerBound
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.MachineLearning.PACLearning.VCLowerBound
-import CslibFrontier.Probability.Hellinger
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.Minimax.Assouad
-import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -181,25 +179,17 @@ private theorem optimalError_biasedLabelPMF [Fintype α] [Nonempty α]
   classical
   have hvC : v ∈ C := by
     obtain ⟨c, hc, hcv⟩ := hshat {x : α | v x = true} (Set.subset_univ _)
-    have heq : c = v := funext fun x => by
-      have hx := congrArg (x ∈ ·) hcv
-      simp only [Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff, Set.mem_univ,
-        and_true, Set.mem_ofPred_eq] at hx
-      cases hcx : c x <;> cases hvx : v x <;> simp_all
-    rwa [← heq]
-  apply le_antisymm
-  · calc optimalError _ C ≤ error _ v := iInf₂_le v hvC
-      _ = ENNReal.ofReal (error _ v).toReal := (ENNReal.ofReal_toReal (measure_ne_top _ _)).symm
-      _ = ENNReal.ofReal (1 / 2 - η) := by
-          rw [error_biasedLabelPMF_toReal hη0 hη v v]
-          simp
-  · refine le_iInf₂ fun h _ => ?_
-    have hne : error (biasedLabelPMF ⟨1 / 2 + η, by linarith, by linarith⟩ v).toMeasure h ≠ ⊤ :=
-      measure_ne_top _ _
-    rw [← ENNReal.ofReal_toReal hne, error_biasedLabelPMF_toReal hη0 hη v h]
-    exact ENNReal.ofReal_le_ofReal (by
-      linarith [Finset.sum_nonneg fun x (_ : x ∈ Finset.univ) =>
-        show 0 ≤ if h x ≠ v x then 2 * η / (Fintype.card α : ℝ) else 0 by split_ifs <;> positivity])
+    simp only [Set.ext_iff, Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff,
+      Set.mem_univ, and_true, Set.mem_ofPred_eq] at hcv
+    exact (funext fun x => Bool.eq_iff_iff.2 (hcv x)) ▸ hc
+  refine le_antisymm ((iInf₂_le v hvC).trans_eq ?_) (le_iInf₂ fun h _ => ?_)
+  · rw [← ENNReal.ofReal_toReal (show error _ v ≠ ⊤ from measure_ne_top _ _),
+      error_biasedLabelPMF_toReal hη0 hη v v]
+    simp
+  · rw [← ENNReal.ofReal_toReal (show error _ h ≠ ⊤ from measure_ne_top _ _),
+      error_biasedLabelPMF_toReal hη0 hη v h]
+    exact ENNReal.ofReal_le_ofReal (le_add_of_nonneg_right
+      (Finset.sum_nonneg fun x _ => by split_ifs <;> positivity))
 
 /-- Per-vertex Markov inequality converting excess Hamming loss under `biasedLabelPMF` into the
 `ε`-excess-risk failure probability of a deterministic learner `L`. -/
@@ -228,31 +218,24 @@ private theorem biasedLabelPMF_markov [Fintype α] [Nonempty α]
         (ε : ℝ) + 2 * η * if S ∈ Ev then (1 : ℝ) else 0 := by
     by_cases hS : S ∈ Ev
     · simp only [hS, ↓reduceIte, mul_one]
-      have hloss_le : (∑ x : α, if L S x ≠ v x then 2 * η / (Fintype.card α : ℝ) else 0) ≤
-          2 * η :=
-        (Finset.sum_le_sum fun x _ => show (if L S x ≠ v x then 2 * η / (Fintype.card α : ℝ)
-          else 0) ≤ 2 * η / (Fintype.card α : ℝ) by split_ifs <;> [exact le_rfl; positivity]).trans
+      have hloss : (∑ x : α, if L S x ≠ v x then 2 * η / (Fintype.card α : ℝ) else 0) ≤ 2 * η :=
+        (Finset.sum_le_sum fun x _ => by split_ifs <;> [exact le_rfl; positivity]).trans
           (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_div_cancel₀ _ hd_pos.ne'])
       linarith
     · simp only [hS, ↓reduceIte, mul_zero, add_zero]
       have hnot : ¬ (optimalError P.toMeasure C + ↑ε.val < error P.toMeasure (L S)) := hS
-      have hne : error P.toMeasure (L S) ≠ ⊤ := measure_ne_top _ _
-      rw [not_lt, optimalError_biasedLabelPMF hshat hη0.le hη_le v, ← ENNReal.ofReal_coe_nnreal,
-        ← ENNReal.ofReal_add (by linarith : (0 : ℝ) ≤ 1 / 2 - η) hε0.le,
-        ← ENNReal.ofReal_toReal hne, error_biasedLabelPMF_toReal hη0.le hη_le v (L S)] at hnot
+      rw [not_lt, optimalError_biasedLabelPMF hshat hη0.le hη_le v,
+        ← ENNReal.ofReal_coe_nnreal, ← ENNReal.ofReal_add (by linarith) hε0.le,
+        ← ENNReal.ofReal_toReal (show error P.toMeasure (L S) ≠ ⊤ from measure_ne_top _ _),
+        error_biasedLabelPMF_toReal hη0.le hη_le v (L S)] at hnot
       linarith [(ENNReal.ofReal_le_ofReal_iff (by linarith)).mp hnot]
-  calc _ ≤ ∑ S : LabeledSample α Bool m, (Cslib.Probability.PMF.iid P m S).toReal *
-          ((ε : ℝ) + 2 * η * if S ∈ Ev then (1 : ℝ) else 0) :=
-        Finset.sum_le_sum fun S _ => mul_le_mul_of_nonneg_left (hS_le S) ENNReal.toReal_nonneg
-    _ = (ε : ℝ) * (∑ S, (Cslib.Probability.PMF.iid P m S).toReal) +
-          2 * η * (∑ S, (Cslib.Probability.PMF.iid P m S).toReal *
-            if S ∈ Ev then (1 : ℝ) else 0) := by
-        simp_rw [mul_add, Finset.sum_add_distrib, Finset.mul_sum]
-        congr 1 <;> exact Finset.sum_congr rfl fun _ _ => by ring
-    _ = _ := by
-        rw [Cslib.Probability.PMF.sum_toReal, mul_one,
-          ← Cslib.Probability.PMF.pmf_toMeasure_toReal_eq_sum_ite,
-          ← Cslib.Probability.PMF.measure_pi_toMeasure_eq_iid_toMeasure]
+  refine (Finset.sum_le_sum fun S _ =>
+    mul_le_mul_of_nonneg_left (hS_le S) ENNReal.toReal_nonneg).trans_eq ?_
+  simp only [mul_add, Finset.sum_add_distrib]
+  rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
+  simp_rw [mul_left_comm _ (2 * η), ← Finset.mul_sum,
+    ← Cslib.Probability.PMF.pmf_toMeasure_toReal_eq_sum_ite,
+    ← Cslib.Probability.PMF.measure_pi_toMeasure_eq_iid_toMeasure]
 
 omit [MeasurableSpace α] [MeasurableSingletonClass α] in
 private theorem biasedLabelPMF_edge_dist_le [Fintype α] [DecidableEq α] [Nonempty α]
@@ -285,23 +268,19 @@ private theorem biasedLabelPMF_assouad_lhs [Fintype α] [DecidableEq α] [Nonemp
         dist (Cslib.Probability.PMF.iid (P v) m)
           (Cslib.Probability.PMF.iid (P (Function.update v i (!v i))) m)) := by
   intro P τ
-  have hd_pos : (0 : ℝ) < Fintype.card α := Nat.cast_pos.mpr Fintype.card_pos
-  have hcube_pos : (0 : ℝ) < Fintype.card (α → Bool) := Nat.cast_pos.mpr Fintype.card_pos
-  have hterm (i : α) : 1 - τ ≤ 1 - (Fintype.card (α → Bool) : ℝ)⁻¹ * ∑ v : α → Bool,
+  have havg (i : α) : (Fintype.card (α → Bool) : ℝ)⁻¹ * ∑ v : α → Bool,
       dist (Cslib.Probability.PMF.iid (P v) m)
-        (Cslib.Probability.PMF.iid (P (Function.update v i (!v i))) m) := by
-    have hsum_le : ∑ v : α → Bool, dist (Cslib.Probability.PMF.iid (P v) m)
-        (Cslib.Probability.PMF.iid (P (Function.update v i (!v i))) m) ≤
-        (Fintype.card (α → Bool) : ℝ) * τ := by
+        (Cslib.Probability.PMF.iid (P (Function.update v i (!v i))) m) ≤ τ :=
+    (inv_mul_le_iff₀ (Nat.cast_pos.2 Fintype.card_pos)).2 <| by
       simpa only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] using
         Finset.sum_le_sum fun v (_ : v ∈ Finset.univ) =>
           biasedLabelPMF_edge_dist_le hη0 hη_le (m := m) i v
-    have havg := (inv_mul_le_iff₀ hcube_pos).mpr hsum_le
-    linarith
-  calc η * (1 - τ) = (2 * η / (Fintype.card α : ℝ) / 2) * ∑ _i : α, (1 - τ) := by
+  calc η * (1 - τ)
+      = (2 * η / (Fintype.card α : ℝ) / 2) * ∑ _i : α, (1 - τ) := by
         rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-        field_simp [hd_pos.ne']
-    _ ≤ _ := mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => hterm i) (by positivity)
+        field_simp [(Nat.cast_pos.2 Fintype.card_pos : (0 : ℝ) < Fintype.card α).ne']
+    _ ≤ _ := mul_le_mul_of_nonneg_left
+        (Finset.sum_le_sum fun i _ => sub_le_sub_left (havg i) 1) (by positivity)
 
 /-- Pointwise Assouad + Markov bound for a deterministic learner `L` on the hypercube of
 biased-label distributions `biasedLabelPMF ⟨1/2 + 2ε, _⟩ v`. -/
@@ -317,36 +296,20 @@ private theorem biasedLabelPMF_assouad_markov [Fintype α] [DecidableEq α] [Non
           {S : LabeledSample α Bool m |
             optimalError (P v).toMeasure C + ↑ε.val < error (P v).toMeasure (L S)}).toReal) := by
   intro η P
-  have hη0 : 0 < η := mul_pos two_pos (NNReal.coe_pos.2 ε.property.1)
-  have hη_le : η ≤ 1 / 2 := by linarith
-  have hcube_pos : (0 : ℝ) < Fintype.card (α → Bool) := Nat.cast_pos.mpr Fintype.card_pos
   let coordLoss (x : α) (h v : α → Bool) : ℝ :=
     if h x ≠ v x then 2 * η / (Fintype.card α : ℝ) else 0
-  let loss (h v : α → Bool) : ℝ := ∑ x : α, coordLoss x h v
-  have hass := Cslib.Probability.PMF.assouad_avg_ge
-    (fun v => Cslib.Probability.PMF.iid (P v) m)
-    (coordLoss := coordLoss) (loss := loss) (sep := 2 * η / (Fintype.card α : ℝ))
+  have hass := Cslib.Probability.PMF.assouad_avg_ge (fun v => Cslib.Probability.PMF.iid (P v) m)
+    (coordLoss := coordLoss) (loss := fun h v => ∑ x : α, coordLoss x h v)
+    (sep := 2 * η / (Fintype.card α : ℝ))
     (fun _ _ _ => by dsimp [coordLoss]; split_ifs <;> positivity) (fun _ _ => le_rfl)
-    (fun x h v => by
-      dsimp [coordLoss]; rw [Function.update_self]; cases h x <;> cases v x <;> simp) L
-  have havg_markov : (Fintype.card (α → Bool) : ℝ)⁻¹ * ∑ v : α → Bool,
-      ∑ S : LabeledSample α Bool m, (Cslib.Probability.PMF.iid (P v) m S).toReal * loss (L S) v ≤
-      (ε : ℝ) + 2 * η * ((Fintype.card (α → Bool) : ℝ)⁻¹ * ∑ v : α → Bool,
-        ((Measure.pi fun _ : Fin m => (P v).toMeasure)
-          {S : LabeledSample α Bool m |
-            optimalError (P v).toMeasure C + ↑ε.val < error (P v).toMeasure (L S)}).toReal) := by
-    calc _ ≤ (Fintype.card (α → Bool) : ℝ)⁻¹ * ∑ v : α → Bool, ((ε : ℝ) + 2 * η *
-            ((Measure.pi fun _ : Fin m => (P v).toMeasure)
-              {S : LabeledSample α Bool m |
-                optimalError (P v).toMeasure C + ↑ε.val < error (P v).toMeasure (L S)}).toReal) :=
-          mul_le_mul_of_nonneg_left
-            (Finset.sum_le_sum fun v _ => biasedLabelPMF_markov hshat hε L v)
-            (inv_nonneg.mpr hcube_pos.le)
-      _ = _ := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-            ← Finset.mul_sum, mul_add, inv_mul_cancel_left₀ hcube_pos.ne']
-          ring
-  exact (biasedLabelPMF_assouad_lhs hη0.le hη_le).trans (hass.trans havg_markov)
+    (fun x h v => by cases hx : h x <;> cases vx : v x <;> simp [coordLoss, hx, vx]) L
+  refine (biasedLabelPMF_assouad_lhs (mul_pos two_pos (NNReal.coe_pos.2 ε.property.1)).le
+    (by linarith)).trans (hass.trans ?_)
+  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun v _ =>
+    biasedLabelPMF_markov hshat hε L v) (by positivity)).trans_eq ?_
+  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    ← Finset.mul_sum, mul_add, inv_mul_cancel_left₀ (Nat.cast_ne_zero.2 Fintype.card_ne_zero)]
+  ring
 
 /-- Finite-domain agnostic VC-dimension lower bound under an `AEMeasurable` dominating family `G`
 of failure probabilities. -/
@@ -372,44 +335,32 @@ theorem agnostic_vc_lower_bound_of_dom [Fintype α] {C : ConceptClass α Bool}
   let P : (α → Bool) → PMF (α × Bool) :=
     biasedLabelPMF ⟨1 / 2 + η, by linarith, by linarith⟩
   set τ : ℝ := Real.sqrt (8 * m * η ^ 2 / (Fintype.card α : ℝ))
+  let fail (v : α → Bool) (ω : Ω) : ℝ≥0∞ := (Measure.pi fun _ : Fin m => (P v).toMeasure)
+    {S : LabeledSample α Bool m |
+      optimalError (P v).toMeasure C + ↑ε.val < error (P v).toMeasure (A ω S)}
   have hmain : (Fintype.card (α → Bool) : ℝ) * ((η * (1 - τ) - (ε : ℝ)) / (2 * η)) ≤
       (Fintype.card (α → Bool) : ℝ) * (δ : ℝ) := by
     refine finset_lintegral_le Q hδ0.le (fun v => (hG (P v).toMeasure).1)
       (fun v => by simpa [ENNReal.ofReal_coe_nnreal] using (hG (P v).toMeasure).2.1) fun ω => ?_
     have h1 := biasedLabelPMF_assouad_markov hshat hε (A ω)
-    have hdiv : (η * (1 - τ) - (ε : ℝ)) / (2 * η) ≤
-        (Fintype.card (α → Bool) : ℝ)⁻¹ * ∑ v : α → Bool,
-          ((Measure.pi fun _ : Fin m => (P v).toMeasure)
-            {S : LabeledSample α Bool m |
-              optimalError (P v).toMeasure C + ↑ε.val < error (P v).toMeasure (A ω S)}).toReal := by
-      rw [div_le_iff₀ (by positivity)]
-      linarith
     have hsum_le : (Fintype.card (α → Bool) : ℝ) * ((η * (1 - τ) - (ε : ℝ)) / (2 * η)) ≤
-        ∑ v : α → Bool, ((Measure.pi fun _ : Fin m => (P v).toMeasure)
-          {S : LabeledSample α Bool m |
-            optimalError (P v).toMeasure C + ↑ε.val < error (P v).toMeasure (A ω S)}).toReal := by
-      rwa [← le_inv_mul_iff₀ hcube_pos]
+        ∑ v : α → Bool, (fail v ω).toReal := by
+      rw [← le_inv_mul_iff₀ hcube_pos, div_le_iff₀ (by positivity)]
+      linarith
     calc ENNReal.ofReal ((Fintype.card (α → Bool) : ℝ) * ((η * (1 - τ) - (ε : ℝ)) / (2 * η)))
-        ≤ ENNReal.ofReal (∑ v : α → Bool, ((Measure.pi fun _ : Fin m => (P v).toMeasure)
-            {S : LabeledSample α Bool m |
-              optimalError (P v).toMeasure C + ↑ε.val < error (P v).toMeasure (A ω S)}).toReal) :=
-          ENNReal.ofReal_le_ofReal hsum_le
-      _ = ∑ v : α → Bool, (Measure.pi fun _ : Fin m => (P v).toMeasure)
-            {S : LabeledSample α Bool m |
-              optimalError (P v).toMeasure C + ↑ε.val < error (P v).toMeasure (A ω S)} := by
+        ≤ ENNReal.ofReal (∑ v : α → Bool, (fail v ω).toReal) := ENNReal.ofReal_le_ofReal hsum_le
+      _ = ∑ v : α → Bool, fail v ω := by
           rw [ENNReal.ofReal_sum_of_nonneg fun _ _ => ENNReal.toReal_nonneg]
           exact Finset.sum_congr rfl fun _ _ => ENNReal.ofReal_toReal (measure_ne_top _ _)
       _ ≤ ∑ v : α → Bool, G (P v).toMeasure ω :=
           Finset.sum_le_sum fun v _ => (hG (P v).toMeasure).2.2 ω
-  have hfinal : η * (1 - τ) ≤ (ε : ℝ) + 2 * η * (δ : ℝ) := by
+  have h14 : 1 - 4 * (δ : ℝ) ≤ 2 * τ := by
     have hdiv := le_of_mul_le_mul_left hmain hcube_pos
     rw [div_le_iff₀ (by positivity)] at hdiv
-    linarith
-  have h14 : 1 - 4 * (δ : ℝ) ≤ 2 * τ := by
-    dsimp [η] at hfinal
+    dsimp [η] at hdiv
     nlinarith
   have hsq : (1 - 4 * (δ : ℝ)) ^ 2 ≤ 32 * (m : ℝ) * η ^ 2 / (Fintype.card α : ℝ) := by
-    have hle : (1 - 4 * (δ : ℝ)) ^ 2 ≤ (2 * τ) ^ 2 := pow_le_pow_left₀ (by linarith) h14 2
+    have hle := pow_le_pow_left₀ (by linarith) h14 2
     rw [mul_pow, Real.sq_sqrt (by positivity)] at hle
     exact hle.trans_eq (by ring)
   rw [div_le_iff₀ (by positivity)]

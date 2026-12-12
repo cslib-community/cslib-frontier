@@ -207,15 +207,11 @@ private theorem oneInclusion_hall_cond [DecidableEq ι] [Fintype ι] {d : ℕ}
     A.biUnion fun e => ({e.val.2, Function.update e.val.2 e.val.1 true} : Finset (ι → Bool))
   have hprod : A.biUnion slots = U ×ˢ (Finset.univ : Finset (Fin d)) := by
     ext ⟨g, k⟩; simp [slots, U]
-  have hUS : U ⊆ S := by
-    intro g hg
+  have hUS : U ⊆ S := fun g hg => by
     rcases mem_biUnion.mp hg with ⟨e, _, hgpair⟩
     rcases mem_oneInclusionEdges.mp e.property with ⟨he0, _, he1⟩
-    rcases mem_insert.mp hgpair with rfl | hg1
-    · exact he0
-    · exact (mem_singleton.mp hg1) ▸ he1
-  have hsub_edges : A.image Subtype.val ⊆ oneInclusionEdges U := by
-    intro e' he'
+    exact (mem_insert.mp hgpair).elim (fun h => h ▸ he0) fun h => (mem_singleton.mp h) ▸ he1
+  have hsub_edges : A.image Subtype.val ⊆ oneInclusionEdges U := fun e' he' => by
     rcases mem_image.mp he' with ⟨e, heA, rfl⟩
     rcases mem_oneInclusionEdges.mp e.property with ⟨_, hfalse, _⟩
     exact mem_oneInclusionEdges.mpr
@@ -255,8 +251,7 @@ theorem exists_orientation_outdegree_le [DecidableEq ι] [Fintype ι] {d : ℕ}
     · have h1' : (φ ⟨e, he⟩).1 = Function.update e.2 e.1 true := mem_singleton.mp h1
       have hne : (φ ⟨e, he⟩).1 ≠ e.2 := fun heq => by
         have hval := congrFun (heq.symm.trans h1') e.1
-        rw [hfalse, Function.update_self] at hval
-        exact Bool.false_ne_true hval
+        simp [hfalse] at hval
       have hfalse' : orient e = false := by
         dsimp only [orient]; split_ifs; exact decide_eq_false hne
       exact (tailEndpoint_of_false hfalse').trans h1'.symm

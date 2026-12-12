@@ -47,7 +47,8 @@ functions and all distributions [ShalevShwartzBenDavid2014, Example 7.4, Exercis
 (`isConsistentRule_memorize`).
 
 The core definitions (`IsNonuniformLearnable`, `IsNonuniformLearnerFor`, `IsConsistentRule`,
-`memorize`) and supporting lemmas live in `Nonuniform/Learnability.lean` and are re-exported here.
+`memorize`) and supporting lemmas live in
+`CslibFrontier/MachineLearning/PACLearning/Nonuniform/Learnability.lean` and are re-exported here.
 
 ## Main results
 

@@ -13,11 +13,8 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 import CslibFrontier.MachineLearning.PACLearning.RealizableLogLowerBound
 import CslibFrontier.MachineLearning.PACLearning.VCLowerBound
-import CslibFrontier.Probability.Hellinger
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.Minimax.LeCam
-import CslibFrontier.Probability.PMF.Coin
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -143,39 +140,36 @@ private theorem pointCoin_leCam_lower [Finite α] {C : ConceptClass α Bool} {x�
   let _ : Fintype α := Fintype.ofFinite α
   intro q₀ q₁
   have hε0 : (0 : ℝ) < ε := NNReal.coe_pos.2 ε.property.1
-  let pLo : I := ⟨1 / 2 - (ε : ℝ), by linarith, by linarith⟩
-  let pHi : I := ⟨1 / 2 + (ε : ℝ), by linarith, by linarith⟩
   have hopt₀ : optimalError q₀.toMeasure C = ENNReal.ofReal (1 / 2 - (ε : ℝ)) :=
-    optimalError_pointCoin hmem_val hε0.le pLo false rfl (by dsimp [pLo]; ring)
+    optimalError_pointCoin hmem_val hε0.le _ false (by simp)
+      (by simpa using (by ring : 1 - (1 / 2 - (ε : ℝ)) = 1 / 2 + ε))
   have hopt₁ : optimalError q₁.toMeasure C = ENNReal.ofReal (1 / 2 - (ε : ℝ)) :=
-    optimalError_pointCoin hmem_val hε0.le pHi true (by dsimp [pHi]; ring) rfl
+    optimalError_pointCoin hmem_val hε0.le _ true
+      (by simpa using (by ring : 1 - (1 / 2 + (ε : ℝ)) = 1 / 2 - ε)) (by simp)
   have hbc_iid : Cslib.Probability.PMF.bhattacharyya
       (Cslib.Probability.PMF.iid q₀ m) (Cslib.Probability.PMF.iid q₁ m) ^ 2 =
       (1 - 4 * (ε : ℝ) ^ 2) ^ m := by
     rw [Cslib.Probability.PMF.bhattacharyya_iid, pointCoin_bhattacharyya x₀ hε0.le hε, ← pow_mul,
       mul_comm m 2, pow_mul, Real.sq_sqrt (by nlinarith)]
-  set E₀ : Set (LabeledSample α Bool m) :=
-    {S | optimalError q₀.toMeasure C + ↑ε.val < error q₀.toMeasure (L S)}
-  set E₁ : Set (LabeledSample α Bool m) :=
-    {S | optimalError q₁.toMeasure C + ↑ε.val < error q₁.toMeasure (L S)}
+  let E (q : PMF (α × Bool)) : Set (LabeledSample α Bool m) :=
+    {S | optimalError q.toMeasure C + ↑ε.val < error q.toMeasure (L S)}
   have hgap : ENNReal.ofReal (1 / 2 - (ε : ℝ)) + ↑ε.val < ENNReal.ofReal (1 / 2 + (ε : ℝ)) := by
-    rw [← ENNReal.ofReal_coe_nnreal,
-      ← ENNReal.ofReal_add (by linarith : (0 : ℝ) ≤ 1 / 2 - ε) hε0.le]
+    rw [← ENNReal.ofReal_coe_nnreal, ← ENNReal.ofReal_add (by linarith) hε0.le]
     exact (ENNReal.ofReal_lt_ofReal_iff (by linarith)).mpr (by linarith)
   have hsep (S : LabeledSample α Bool m) :
-      (1 : ℝ) ≤ (if S ∈ E₀ then 1 else 0) + (if S ∈ E₁ then 1 else 0) := by
+      (1 : ℝ) ≤ (if S ∈ E q₀ then 1 else 0) + (if S ∈ E q₁ then 1 else 0) := by
     cases hval : L S x₀
-    · have hmem₁ : S ∈ E₁ := by
-        simpa only [E₁, Set.mem_ofPred_eq, hopt₁, q₁, pointCoin_error, hval, Bool.false_eq_true,
-          ↓reduceIte, pHi] using hgap
-      simp only [hmem₁, ↓reduceIte]; split_ifs <;> norm_num
-    · have hmem₀ : S ∈ E₀ := by
-        have hgap₀ :
-            ENNReal.ofReal (1 / 2 - (ε : ℝ)) + ↑ε.val < ENNReal.ofReal (1 - (1 / 2 - (ε : ℝ))) :=
-          hgap.trans_eq (by ring_nf)
-        simpa only [E₀, Set.mem_ofPred_eq, hopt₀, q₀, pointCoin_error, hval, ↓reduceIte, pLo]
-          using hgap₀
-      simp only [hmem₀, ↓reduceIte]; split_ifs <;> norm_num
+    · have h : S ∈ E q₁ := by
+        change optimalError q₁.toMeasure C + ↑ε.val < error q₁.toMeasure (L S)
+        rw [hopt₁, pointCoin_error]
+        simpa only [hval, Bool.false_eq_true, ↓reduceIte] using hgap
+      simpa [h] using le_add_of_nonneg_left (a := (1 : ℝ)) (by split_ifs <;> norm_num)
+    · have h : S ∈ E q₀ := by
+        change optimalError q₀.toMeasure C + ↑ε.val < error q₀.toMeasure (L S)
+        rw [hopt₀, pointCoin_error]
+        simpa only [hval, ↓reduceIte, show (1 : ℝ) - (1 / 2 - (ε : ℝ)) = 1 / 2 + ε by ring]
+          using hgap
+      simpa [h] using le_add_of_nonneg_right (a := (1 : ℝ)) (by split_ifs <;> norm_num)
   have hlecam := Cslib.Probability.PMF.leCam_add_ge
     (Cslib.Probability.PMF.iid q₀ m) (Cslib.Probability.PMF.iid q₁ m)
     (fun _ => by split_ifs <;> norm_num) (fun _ => by split_ifs <;> norm_num) hsep
@@ -183,17 +177,11 @@ private theorem pointCoin_leCam_lower [Finite α] {C : ConceptClass α Bool} {x�
     ← Cslib.Probability.PMF.pmf_toMeasure_toReal_eq_sum_ite,
     ← Cslib.Probability.PMF.measure_pi_toMeasure_eq_iid_toMeasure,
     ← Cslib.Probability.PMF.measure_pi_toMeasure_eq_iid_toMeasure] at hlecam
-  have hreal : (1 - 4 * (ε : ℝ) ^ 2) ^ m / 2 ≤
-      ((Measure.pi fun _ : Fin m => q₀.toMeasure) E₀).toReal +
-        ((Measure.pi fun _ : Fin m => q₁.toMeasure) E₁).toReal :=
-    (hbc_iid ▸ Cslib.Probability.PMF.one_sub_dist_ge_bhattacharyya_sq_div_two _ _).trans hlecam
-  calc ENNReal.ofReal ((1 - 4 * (ε : ℝ) ^ 2) ^ m / 2)
-      ≤ ENNReal.ofReal (((Measure.pi fun _ : Fin m => q₀.toMeasure) E₀).toReal +
-          ((Measure.pi fun _ : Fin m => q₁.toMeasure) E₁).toReal) := ENNReal.ofReal_le_ofReal hreal
-    _ = (Measure.pi fun _ : Fin m => q₀.toMeasure) E₀ +
-          (Measure.pi fun _ : Fin m => q₁.toMeasure) E₁ := by
-        rw [ENNReal.ofReal_add ENNReal.toReal_nonneg ENNReal.toReal_nonneg,
-          ENNReal.ofReal_toReal (measure_ne_top _ _), ENNReal.ofReal_toReal (measure_ne_top _ _)]
+  exact (ENNReal.ofReal_le_ofReal
+    ((hbc_iid ▸ Cslib.Probability.PMF.one_sub_dist_ge_bhattacharyya_sq_div_two _ _).trans
+      hlecam)).trans_eq (by
+    rw [ENNReal.ofReal_add ENNReal.toReal_nonneg ENNReal.toReal_nonneg,
+      ENNReal.ofReal_toReal (measure_ne_top _ _), ENNReal.ofReal_toReal (measure_ne_top _ _)])
 
 /-- Finite-domain agnostic confidence lower bound under an `AEMeasurable` dominating family `G` of
 failure probabilities. -/
@@ -211,28 +199,22 @@ theorem agnostic_log_lower_bound_of_dom [Finite α] {C : ConceptClass α Bool}
   have hε0 : (0 : ℝ) < ε := NNReal.coe_pos.2 ε.property.1
   have hδ0 : (0 : ℝ) < δ := NNReal.coe_pos.2 δ.property.1
   have hmem_val : ∀ b : Bool, ∃ c ∈ C, c x₀ = b := fun b => by
-    cases h0 : c₀ x₀ <;> cases h1 : c₁ x₀
-    · exact absurd (h0.trans h1.symm) hdiff
-    · cases b <;> [exact ⟨c₀, hc₀, h0⟩; exact ⟨c₁, hc₁, h1⟩]
-    · cases b <;> [exact ⟨c₁, hc₁, h1⟩; exact ⟨c₀, hc₀, h0⟩]
-    · exact absurd (h0.trans h1.symm) hdiff
-  let _ : Fintype α := Fintype.ofFinite α
-  let q₀ : PMF (α × Bool) :=
-    (Cslib.Probability.PMF.coin ⟨1 / 2 - (ε : ℝ), by linarith, by linarith⟩).map (x₀, ·)
-  let q₁ : PMF (α × Bool) :=
-    (Cslib.Probability.PMF.coin ⟨1 / 2 + (ε : ℝ), by linarith, by linarith⟩).map (x₀, ·)
+    cases h0 : c₀ x₀ <;> cases h1 : c₁ x₀ <;> cases b <;>
+      first | exact absurd (h0.trans h1.symm) hdiff | exact ⟨c₀, hc₀, h0⟩ | exact ⟨c₁, hc₁, h1⟩
+  let q₀ := (Cslib.Probability.PMF.coin ⟨1 / 2 - (ε : ℝ), by linarith, by linarith⟩).map (x₀, ·)
+  let q₁ := (Cslib.Probability.PMF.coin ⟨1 / 2 + (ε : ℝ), by linarith, by linarith⟩).map (x₀, ·)
   have hG₀ := hG q₀.toMeasure
   have hG₁ := hG q₁.toMeasure
-  have hle_2δ : (1 - 4 * (ε : ℝ) ^ 2) ^ m / 2 ≤ 2 * (δ : ℝ) := by
-    refine two_point_lintegral_le Q hδ0.le hG₀.1 hG₁.1
+  have hle_2δ : (1 - 4 * (ε : ℝ) ^ 2) ^ m / 2 ≤ 2 * (δ : ℝ) :=
+    two_point_lintegral_le Q hδ0.le hG₀.1 hG₁.1
       (by simpa [ENNReal.ofReal_coe_nnreal] using hG₀.2.1)
-      (by simpa [ENNReal.ofReal_coe_nnreal] using hG₁.2.1) fun ω => ?_
-    exact (pointCoin_leCam_lower hε hmem_val (A ω)).trans
-      (add_le_add (hG₀.2.2 ω) (hG₁.2.2 ω))
-  have h1 := (Real.exp_neg_le_one_sub_div_two (x := 8 * (ε : ℝ) ^ 2) (by positivity)
-    (by nlinarith)).trans_eq (show 1 - 8 * (ε : ℝ) ^ 2 / 2 = 1 - 4 * (ε : ℝ) ^ 2 by ring)
+      (by simpa [ENNReal.ofReal_coe_nnreal] using hG₁.2.1) fun ω =>
+      (pointCoin_leCam_lower hε hmem_val (A ω)).trans (add_le_add (hG₀.2.2 ω) (hG₁.2.2 ω))
   have h2 : Real.exp (-(8 * (ε : ℝ) ^ 2)) ^ m ≤ 4 * (δ : ℝ) :=
-    (pow_le_pow_left₀ (Real.exp_nonneg _) h1 m).trans (by linarith)
+    (pow_le_pow_left₀ (Real.exp_nonneg _)
+      ((Real.exp_neg_le_one_sub_div_two (x := 8 * (ε : ℝ) ^ 2) (by positivity)
+        (by nlinarith)).trans_eq
+        (by ring : 1 - 8 * (ε : ℝ) ^ 2 / 2 = 1 - 4 * (ε : ℝ) ^ 2)) m).trans (by linarith)
   real_log [h2]
 
 /-- Single-point agnostic confidence lower bound `Ω(log (1 / δ) / ε²)` on arbitrary domains via

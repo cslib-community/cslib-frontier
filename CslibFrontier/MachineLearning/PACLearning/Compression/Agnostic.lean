@@ -11,8 +11,6 @@ public import CslibFrontier.MachineLearning.PACLearning.Compression.Basic
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.MachineLearning.PACLearning.UniformConvergence
 import CslibFrontier.Probability.Chernoff
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.Product.MapMeasure
 
 /-!
 # Agnostic sample compression generalization bounds

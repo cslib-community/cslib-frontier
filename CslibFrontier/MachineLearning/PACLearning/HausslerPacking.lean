@@ -154,7 +154,9 @@ private theorem fiberCount_cons {m r : ℕ} (P : Finset (Fin m → Bool)) (s : F
     · simpa using hui
     · simpa using congrFun hus j
 
-private theorem sum_two_mul_card_false_mul_card_true_eq_offDiag_hammingDist {m : ℕ}
+/-- Twice the coordinatewise product of `false`- and `true`-counts in `Q` equals the sum of
+Hamming distances over distinct ordered pairs in `Q`. -/
+theorem sum_two_mul_card_false_mul_card_true_eq_offDiag_hammingDist {m : ℕ}
     (Q : Finset (Fin m → Bool)) :
     (∑ i : Fin m, 2 * (Q.filter fun u => u i = false).card *
         (Q.filter fun u => u i = true).card) =
@@ -168,12 +170,11 @@ private theorem sum_two_mul_card_false_mul_card_true_eq_offDiag_hammingDist {m :
         sum_congr rfl fun u _ => sum_congr rfl fun v _ => by rw [hammingDist, card_filter]
     _ = ∑ p ∈ Q ×ˢ Q, hammingDist p.1 p.2 := (sum_product' _ _ _).symm
     _ = ∑ p ∈ Q.offDiag, hammingDist p.1 p.2 := by
-        have hsub_off : Q.offDiag ⊆ Q ×ˢ Q := fun p hp =>
-          mem_product.mpr ⟨(mem_offDiag.mp hp).1, (mem_offDiag.mp hp).2.1⟩
-        refine (sum_subset hsub_off fun p hp hnot => ?_).symm
+        refine (sum_subset (fun p hp =>
+          mem_product.mpr ⟨(mem_offDiag.mp hp).1, (mem_offDiag.mp hp).2.1⟩)
+          fun p hp hnot => ?_).symm
         rcases mem_product.mp hp with ⟨h1, h2⟩
-        have heq : p.1 = p.2 := not_not.mp fun hne => hnot (mem_offDiag.mpr ⟨h1, h2, hne⟩)
-        simp [heq]
+        simp [show p.1 = p.2 from not_not.mp fun hne => hnot (mem_offDiag.mpr ⟨h1, h2, hne⟩)]
 
 private theorem sum_fiber_harmonic_le_sum_coordHarmonic {m r : ℕ} (P : Finset (Fin m → Bool))
     (s : Fin r → Fin m) :
@@ -184,28 +185,9 @@ private theorem sum_fiber_harmonic_le_sum_coordHarmonic {m r : ℕ} (P : Finset 
           fiberCount P (Fin.cons i s) (Fin.cons true w))) ≤
       ∑ i : Fin m, coordHarmonic P (Fin.cons i s) 0 := by
   refine sum_le_sum fun i _ => ?_
-  unfold coordHarmonic
-  rw [sum_fin_succ_bool]
-  have hterm : ∀ w : Fin r → Bool,
-      (if (Fin.cons false w : Fin (r + 1) → Bool) 0 = false then
-        2 * fiberCount P (Fin.cons i s) (Fin.cons false w) *
-          fiberCount P (Fin.cons i s) (Function.update (Fin.cons false w) 0 true) /
-          (fiberCount P (Fin.cons i s) (Fin.cons false w) +
-            fiberCount P (Fin.cons i s) (Function.update (Fin.cons false w) 0 true))
-      else 0) +
-      (if (Fin.cons true w : Fin (r + 1) → Bool) 0 = false then
-        2 * fiberCount P (Fin.cons i s) (Fin.cons true w) *
-          fiberCount P (Fin.cons i s) (Function.update (Fin.cons true w) 0 true) /
-          (fiberCount P (Fin.cons i s) (Fin.cons true w) +
-            fiberCount P (Fin.cons i s) (Function.update (Fin.cons true w) 0 true))
-      else 0) =
-      2 * fiberCount P (Fin.cons i s) (Fin.cons false w) *
-        fiberCount P (Fin.cons i s) (Fin.cons true w) /
-        (fiberCount P (Fin.cons i s) (Fin.cons false w) +
-          fiberCount P (Fin.cons i s) (Fin.cons true w)) := fun w => by
-    simp only [Fin.cons_zero, Fin.update_cons_zero, ↓reduceIte, Bool.true_eq_false, add_zero]
-  simp_rw [hterm]
-  exact sum_le_univ_sum_of_nonneg fun w => by unfold fiberCount; positivity
+  simp only [coordHarmonic, sum_fin_succ_bool, Fin.cons_zero, Fin.update_cons_zero,
+    ↓reduceIte, Bool.true_eq_false, add_zero]
+  exact sum_le_univ_sum_of_nonneg fun _ => by unfold fiberCount; positivity
 
 private theorem coordHarmonic_zero_fiber_ge {m r : ℕ} (P : Finset (Fin m → Bool)) {ε : ℝ}
     (hP : ∀ u ∈ P, ∀ v ∈ P, u ≠ v → ε * m ≤ hammingDist u v) (s : Fin r → Fin m)
@@ -375,13 +357,10 @@ theorem card_le_exp_mul_add_one_mul_pow_of_setShatters {m d : ℕ} {P : Finset (
     (hP : ∀ u ∈ P, ∀ v ∈ P, u ≠ v → ε * m ≤ hammingDist u v) :
     (P.card : ℝ) ≤ Real.exp 1 * (d + 1) * (2 * Real.exp 1 / ε) ^ d := by
   have hone : (1 : ℝ) ≤ Real.exp 1 * (d + 1) * (2 * Real.exp 1 / ε) ^ d := by
-    have he1 : (1 : ℝ) ≤ Real.exp 1 := Real.one_le_exp zero_le_one
-    have hd1 : (1 : ℝ) ≤ d + 1 := by cast_linarith
     have hpow : (1 : ℝ) ≤ (2 * Real.exp 1 / ε) ^ d :=
-      one_le_pow₀ (by rw [le_div_iff₀ hε]; linarith)
-    calc (1 : ℝ) = 1 * 1 * 1 := by norm_num
-      _ ≤ Real.exp 1 * (d + 1) * (2 * Real.exp 1 / ε) ^ d :=
-        mul_le_mul (mul_le_mul he1 hd1 zero_le_one (by positivity)) hpow zero_le_one (by positivity)
+      one_le_pow₀ (by rw [le_div_iff₀ hε]; linarith [Real.one_le_exp zero_le_one])
+    exact one_le_mul_of_one_le_of_one_le
+      (one_le_mul_of_one_le_of_one_le (Real.one_le_exp zero_le_one) (by cast_linarith)) hpow
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · exact (by exact_mod_cast (card_le_univ P).trans (by simp) : (P.card : ℝ) ≤ 1).trans hone
   set r : ℕ := ⌊2 * ((d : ℝ) + 1) / ε⌋₊
@@ -403,14 +382,12 @@ theorem card_le_exp_mul_add_one_mul_pow_of_setShatters {m d : ℕ} {P : Finset (
   have hP_mul : (x - 2 * d) * P.card ≤ x * (Real.exp 1 * (2 * Real.exp 1 / ε) ^ d) :=
     (mul_sub_expect_card_image_le hm hsh hP r).trans
       (mul_le_mul_of_nonneg_left havg_le (by positivity))
-  have hfinal : (x - 2 * d) * P.card ≤
-      (x - 2 * d) * (Real.exp 1 * (d + 1) * (2 * Real.exp 1 / ε) ^ d) :=
-    calc (x - 2 * d) * P.card
-        ≤ x * (Real.exp 1 * (2 * Real.exp 1 / ε) ^ d) := hP_mul
-      _ ≤ (((d : ℝ) + 1) * (x - 2 * d)) * (Real.exp 1 * (2 * Real.exp 1 / ε) ^ d) :=
-          mul_le_mul_of_nonneg_right hx_ratio (by positivity)
-      _ = (x - 2 * d) * (Real.exp 1 * (d + 1) * (2 * Real.exp 1 / ε) ^ d) := by ring
-  exact le_of_mul_le_mul_left hfinal hx_sub_pos
+  refine le_of_mul_le_mul_left ?_ hx_sub_pos
+  calc (x - 2 * d) * P.card
+      ≤ x * (Real.exp 1 * (2 * Real.exp 1 / ε) ^ d) := hP_mul
+    _ ≤ (((d : ℝ) + 1) * (x - 2 * d)) * (Real.exp 1 * (2 * Real.exp 1 / ε) ^ d) :=
+        mul_le_mul_of_nonneg_right hx_ratio (by positivity)
+    _ = (x - 2 * d) * (Real.exp 1 * (d + 1) * (2 * Real.exp 1 / ε) ^ d) := by ring
 
 /-- **Haussler's Sphere-Packing Theorem** for concept classes on a sample [Haussler1995]: if every
 finite set shattered by `C : ConceptClass α Bool` has at most `d` points, then any `ε`-separated set
