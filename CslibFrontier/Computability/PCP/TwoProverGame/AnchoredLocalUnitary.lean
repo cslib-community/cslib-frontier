@@ -84,7 +84,7 @@ local notation "RepeatedStrategy" => QuantumStrategy (Fin n → Option X) (Fin n
   (Fin n → A) (Fin n → B) ι κ
 
 /-- Distance after normalizing the branches and acting on the second tensor factor. -/
-noncomputable def localUnitaryError (V : Matrix κ κ ℂ)
+@[expose] noncomputable def localUnitaryError (V : Matrix κ κ ℂ)
     (v u : EuclideanSpace ℂ (ι × κ)) : ℝ :=
   ‖WithLp.toLp 2 (((1 : Matrix ι ι ℂ) ⊗ₖ V) *ᵥ (NormedSpace.normalize v).ofLp) -
     NormedSpace.normalize u‖
