@@ -39,7 +39,9 @@ open Set Matrix
 variable {n k : ℕ} {σ : Signature} (c : Circuit σ (n + k) 1)
   (I : Interpretation σ Bool) (Acc : Set Bool)
 
-private theorem eqOn_append_of_preimage {x y : Fin n → Bool} (z : Fin k → Bool)
+/-- Appending the same suffix preserves equality on a full-domain set when the prefixes agree
+on its preimage. -/
+theorem eqOn_append_right_of_eqOn_preimage {x y : Fin n → Bool} (z : Fin k → Bool)
     {D : Set (Fin (n + k))} (h : EqOn x y (Fin.castAdd k ⁻¹' D)) :
     EqOn (Fin.append x z) (Fin.append y z) D := by
   intro i
@@ -94,10 +96,11 @@ theorem sq_correlation_quadForm_mul_le_of_fixedSuffix (L : Set (Compiler.Vertex 
     have ht : E.domRestrict (tr a) = E.domRestrict (tr b) :=
       congrArg Prod.snd ((show msg a = msg x from ha).trans (show msg b = msg x from hb).symm)
     obtain ⟨_, hb', hu⟩ := adjust_unread (L := L) (hs b hb)
-      (eqOn_append_of_preimage z ((domRestrict_eq_domRestrict_iff.mp hbu.symm).mono hr))
+      (eqOn_append_right_of_eqOn_preimage z ((domRestrict_eq_domRestrict_iff.mp hbu.symm).mono hr))
     obtain ⟨γ, hγ, hleft, _⟩ := (hs a ha).splice (L := L) hb'
       (domRestrict_eq_domRestrict_iff.mp ht)
-      (eqOn_append_of_preimage z ((domRestrict_eq_domRestrict_iff.mp hau.symm).mono hl)) hu
+      (eqOn_append_right_of_eqOn_preimage z
+        ((domRestrict_eq_domRestrict_iff.mp hau.symm).mono hl)) hu
     obtain ⟨ho, he⟩ := Compiler.satisfies_iff.mp hγ
     refine Prod.ext (ho 0) ?_
     have heq : γ = tr u := he

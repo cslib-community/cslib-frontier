@@ -4905,6 +4905,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.E
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.RootIsolation
 public import CslibFrontier.Crypto.Primitives.AuthCodes.EntropyBounds
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtendBlock
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.EntrywisePolynomial
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Set
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Emission
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.UniformGram
@@ -7813,6 +7814,7 @@ public import CslibFrontier.Probability.Spread.SmallnessDuality
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionSize
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Regs
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.SeededCut
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.SeededBinomialTail
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LeftKernel
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.GroupScript
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Recognition
@@ -14507,6 +14509,9 @@ public import CslibFrontier.Crypto.Protocols.VOLE.Basic
 public import CslibFrontier.Probability.MoserTardos.Witness
 public import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.RealRank
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialTail
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.BoundedWitnesses
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.CutMultiplicity
 public import CslibFrontier.Probability.Hellinger
 public import CslibFrontier.Computability.Complexity.FineGrained.WideClauseCounting
 public import CslibFrontier.Computability.Circuit.Arithmetic.SumFlatten
