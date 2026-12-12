@@ -40,7 +40,8 @@ Section 19.2, pp. 489–494, and Exercises 19.1–19.3, p. 513;
   `0 ≤ α < 2`, every pure Nash equilibrium has diameter at most `2` and social cost at most
   `(4 / 3)` times optimal (`IsPureNash.socialECost_le_four_thirds_mul_of_lt_two`).
 * **Tree equilibria Price of Anarchy ≤ 5** ([FabrikantLuthraManevaPapadimitriouShenker2003]): via a
-  tree centroid and `SimpleGraph.edgeSide` cuts, every pure Nash equilibrium whose formed graph is a
+  tree centroid and `Cslib.ForMathlib.SimpleGraph.edgeSide` cuts, every pure Nash equilibrium whose
+  formed graph is a
   tree satisfies `SC(s) ≤ 5 · OPT` (`IsPureNash.socialCost_le_five_mul_of_isTree`,
   `IsPureNash.socialECost_le_five_mul_of_isTree`).
 * **Tighter `3d - 1` Lemma 19.4 factor and Theorem 19.5 corollaries** ([TardosWexler2007],
@@ -65,6 +66,7 @@ public section
 namespace Cslib.GameTheory.LocalConnection
 
 open Finset SimpleGraph
+open Cslib.ForMathlib.SimpleGraph (edgeSide mem_edgeSide)
 open scoped BigOperators ENNReal
 
 section OptimalNetworks

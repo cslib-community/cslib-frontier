@@ -152,20 +152,25 @@ example (c : ScheduleSearch.CallerState) : ScheduleSearch.encCaller c =
 
 private abbrev code : Fin 1 ≃ Fin 1 := Equiv.refl _
 
-example : RootDecision.classify 0 code (1, [true, false, false, false, true, false]) =
+-- `RootDecision.encArgs` preserves the exact encoded words of `Encoding.NativeDecode.encArgs`.
+example (a : RootDecision.Args) :
+    RootDecision.encArgs a = Encoding.NativeDecode.encArgs (a.blockWidth, a.word) :=
+  rfl
+
+example : RootDecision.classify 0 code ⟨1, [true, false, false, false, true, false]⟩ =
     some true := by decide
-example : RootDecision.classify 0 code (1, [true, false, false, false, false, false]) =
+example : RootDecision.classify 0 code ⟨1, [true, false, false, false, false, false]⟩ =
     some false := by decide
-example : RootDecision.classify 0 code (1, [true, false, false, false, true, true]) =
+example : RootDecision.classify 0 code ⟨1, [true, false, false, false, true, true]⟩ =
     some false := by decide
-example : RootDecision.classify 0 code (1, [true, true, false, false, true, false]) =
+example : RootDecision.classify 0 code ⟨1, [true, true, false, false, true, false]⟩ =
     none := by decide
-example : RootDecision.classify 0 code (1, [false, false, false, false, true, false]) =
+example : RootDecision.classify 0 code ⟨1, [false, false, false, false, true, false]⟩ =
     none := by decide
-example : RootDecision.classify 0 code (1, [true, true, true, false, true, false]) =
+example : RootDecision.classify 0 code ⟨1, [true, true, true, false, true, false]⟩ =
     some true := by decide
-example : RootDecision.classify 0 code (1, []) = none := by decide
-example : RootDecision.classify 0 code (0, [true]) = none := by decide
+example : RootDecision.classify 0 code ⟨1, []⟩ = none := by decide
+example : RootDecision.classify 0 code ⟨0, [true]⟩ = none := by decide
 
 example : ScheduleCounter.valid 0 (8, 2) = true := by decide
 example : ScheduleCounter.valid 0 (9, 2) = false := by decide

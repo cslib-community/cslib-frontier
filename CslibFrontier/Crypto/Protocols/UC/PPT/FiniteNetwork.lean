@@ -52,7 +52,8 @@ machine, including decoding arbitrary words, the imported-reply prefix bound and
     have _ := decoder.computableInPolyTime
     let tag : Call → Finset (Fin n) × AQ × State :=
       fun x => (x.1.corrupted, real.queryDecoder.decode x.2.1.2, decoder.decode x.2.2)
-    let branch : Finset (Fin n) × AQ × State → Call → WordOracleComp Unit (List Bool × List Bool) :=
+    let branch : Finset (Fin n) × AQ × State → Call → FunctionOracleComp Unit
+        (List Bool × List Bool) :=
       fun ⟨C, q, s⟩ x => (fun r : AR × State => (real.reply r.1, enc r.2)) <$>
         ProbOracleComp.lowerWith (WordInterface.net ideal) x.1.replyBound (step C q s)
     have hcases : IsOraclePPTOn encCall (encProd encBits encBits) (fun x => branch (tag x) x) :=

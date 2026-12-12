@@ -208,7 +208,7 @@ theorem single_shifted_modGate_computes_and {m k : ℕ} (hk : k < m) (x : BitStr
   have hcard :
       BitString.weight (Fin.append x (fun _ : Fin (m - k) => true)) =
         BitString.weight x + (m - k) := by
-    simp [BitString.weight, Fin.card_filter_append (· = true)]
+    simp [BitString.weight, Cslib.ForMathlib.Fin.card_filter_append (· = true)]
   rw [hcard, Bool.eq_iff_iff, Bool.not_eq_true', decide_eq_false_iff_not, not_ne_iff,
     decide_eq_true_iff]
   have hw_le : BitString.weight x ≤ k := BitString.weight_le_length x
@@ -262,7 +262,7 @@ theorem shiftedSubsetMod6_eq (mask : BitString 6) (c : ℕ) (x : BitString 6) :
         mask i = true ∧ x i = true).card + c) % 6 ≠ 0) := by
   unfold shiftedSubsetMod6 modGate
   change decide (BitString.weight (Fin.append (fun i => mask i && x i) (fun _ => true)) % 6 ≠ 0) = _
-  simp [BitString.weight, Fin.card_filter_append (· = true), Bool.and_eq_true]
+  simp [BitString.weight, Cslib.ForMathlib.Fin.card_filter_append (· = true), Bool.and_eq_true]
 
 /-- Exact `29`-gate `{0, 1}`-weight subset `MOD_2 ∘ MOD_6` circuit computing `AND_6`:
 * `6` singletons (`c = 0`),

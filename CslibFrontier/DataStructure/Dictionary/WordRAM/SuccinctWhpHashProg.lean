@@ -102,7 +102,7 @@ private theorem stage1RedGenProg_spec {U w w₀ R c_tab d b_char M_out hBase F :
     (u : Fin U) :
     let prog := stage1RedGenProg (mkHashParams w w₀ R c_tab d b_char M_out, (hBase, u.val))
     (Memory.spec 0).clientState s prog = s ∧
-    (Memory.spec 0).clientResult s prog = (multiplyShiftReduced U w₀ R θ.1 u).val ∧
+    (Memory.spec 0).clientResult s prog = (multiplyShiftReduced U w₀ R θ.alpha u).val ∧
     memoryCost prog s = 1 ∧
     ValidProg w F s prog := by
   refine ⟨clientState_stage1RedGenProg .., clientResult_stage1RedGenProg hw₀ hrep.1 u,
@@ -269,7 +269,7 @@ private theorem realizes_bktHashRt :
     rw [congrArg hrHpBkt heq_hrt]
     dsimp only [hrHpBkt, mkHashRt, offHashBkt, hpMaskM_mk] at henv1 ⊢
     refine ⟨henv1, ?_, by simp [hpPowB_mk], le_maskM_shiftLeft_of_lt (by rwa [← hU_eq])⟩
-    exact (hseed.1.1 : s.mem (hrt.2.1.1 + offHashBkt) = _) ▸ Nat.le_sub_one_of_lt θ.1.1.isLt
+    exact (hseed.1.1 : s.mem (hrt.2.1.1 + offHashBkt) = _) ▸ Nat.le_sub_one_of_lt θ.1.alpha.isLt
 
 private theorem bktHashRtProg_spec {c U V w n_max base q : ℕ} {θ : SeedWhp c U n_max}
     {s : Memory.State}
@@ -465,7 +465,7 @@ theorem realizes_fpReducedKeyOptRt :
   · rw [hOff_eq, congrArg hrHpFp heq_hrt]
     obtain ⟨_, _, _, _, _, hU_fits, _, _⟩ := henv
     exact stage1RedPre_mk (w0Whp_pos U) (w0Whp_le_w hw (Nat.le_of_lt hU_fits))
-      (hseed.2.1 ▸ θ.2.1.isLt) ((by rwa [← hU_eq] : kv < U).trans_le (le_two_pow_w0Whp U))
+      (hseed.2.1 ▸ θ.2.alpha.isLt) ((by rwa [← hU_eq] : kv < U).trans_le (le_two_pow_w0Whp U))
 
 theorem fpReducedKeyOptRtProg_spec {c U V w n_max base kv : ℕ} {θ : SeedWhp c U n_max}
     {s : Memory.State}
@@ -537,7 +537,7 @@ theorem realizes_fpOfSaltOptRt :
   · dsimp only [BitPackedDoubleTabulation.EvalGenPre]
     rw [hOff_eq, congrArg hrHpFp heq_hrt]
     dsimp only [hrHpFp, mkHashRt, hpMaskM_mk, hpPowB_mk]
-    exact ⟨henv2, hseed.2.1 ▸ Nat.le_sub_one_of_lt θ.2.1.isLt,
+    exact ⟨henv2, hseed.2.1 ▸ Nat.le_sub_one_of_lt θ.2.alpha.isLt,
       (by rwa [← hS_eq] : salt < sMaxWhp c n_max).trans_le (sMaxWhp_le_pow_bChar hth),
       le_maskM_shiftLeft_of_lt (by rwa [← hU_eq])⟩
 
