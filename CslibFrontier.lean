@@ -13203,6 +13203,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.ReverseHypercontractivit
 public import CslibFrontier.Computability.Complexity.ProofSystem.BenDavidHaleviBridge
 public import CslibFrontier.Logics.Propositional.CNF.PolyTimeWithInput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadPort
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwoHierarchy
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.CyclicConvolution.Exec
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Diamond.Soundness
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Rename
