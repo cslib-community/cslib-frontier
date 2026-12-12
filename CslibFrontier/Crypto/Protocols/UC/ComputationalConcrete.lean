@@ -164,9 +164,26 @@ theorem EmulatesOn.of_indistinguishableWithin_auxLen
   let ⟨S, hsim, hcarry, hconc⟩ := h A hA
   ⟨S, Witness.of_indistinguishableWithin_auxLen hsim hcarry hconc (hneg A hA)⟩
 
-/-! ### Parameterized concrete `< 1` sharpness witness -/
+/-! ### Shared concrete `< 1` sharpness fixture (`UCSharpnessInternal`) -/
 
-private def silentCoinProto : Protocol 1 Bool Bool Unit Unit := fun _ _ => {
+namespace UCSharpnessInternal
+
+/-- Unit wire port shared by concrete UC sharpness fixtures and tests. -/
+@[expose] def unitPort : WordPort Unit Unit := ⟨encUnit, Decoder.unit, encUnit, Decoder.unit⟩
+
+/-- Boolean wire port shared by concrete UC sharpness fixtures and tests. -/
+@[expose] def boolPort : WordPort Bool Bool := ⟨encBool, Decoder.bool, encBool, Decoder.bool⟩
+
+/-- Single-party Boolean party port shared by concrete UC sharpness fixtures and tests. -/
+@[expose] def bitPartyPort : WordPort (Fin 1 × Bool) (Option Bool) := WordPort.party boolPort
+
+/-- Routed single-party Boolean network port shared by concrete UC sharpness fixtures and tests. -/
+@[expose] def bitNetPort : WordPort (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit) :=
+  WordPort.sum bitPartyPort unitPort
+
+/-- One-party protocol that always answers `some false` on party queries and ignores network
+queries. -/
+@[expose] def silentCoinProto : Protocol 1 Bool Bool Unit Unit := fun _ _ => {
   State := Unit
   init := pure ()
   handle := fun q s => match q with
@@ -174,21 +191,28 @@ private def silentCoinProto : Protocol 1 Bool Bool Unit Unit := fun _ _ => {
     | .inr _ => pure ((), s)
 }
 
-private noncomputable def dyadicCoinProto (b num : ℕ) : Protocol 1 Bool Bool Unit Unit :=
+/-- `num / 2 ^ b`-biased Boolean coin sampled from `b` uniform bits. -/
+noncomputable def dyadicCoin (b num : ℕ) : ProbComp Bool :=
+  (fun x => decide (x < num)) <$> ProbComp.sampleBinaryNat b
+
+/-- One-party protocol that flips a `num / 2 ^ b`-biased dyadic coin when triggered with `true`,
+and otherwise answers `some false`, ignoring network queries. -/
+noncomputable def dyadicCoinProto (b num : ℕ) : Protocol 1 Bool Bool Unit Unit :=
   fun _ _ => {
     State := Unit
     init := pure ()
     handle := fun q s => match q with
       | .inl (_, trigger) =>
         if trigger then do
-          let bit ← ProbOracleComp.sample ((fun x => decide (x < num)) <$>
-            ProbComp.sampleBinaryNat b)
+          let bit ← ProbOracleComp.sample (dyadicCoin b num)
           pure (some bit, s)
         else pure (some false, s)
       | .inr _ => pure ((), s)
   }
 
-private def headTriggerEnv :
+/-- Input-reading environment that returns `false` on `[]` and otherwise queries party `0` with the
+head bit of `z` without querying the adversary. -/
+@[expose] def headTriggerEnv :
     Environment 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit) := fun _ z =>
   match z with
   | [] => pure false
@@ -197,64 +221,82 @@ private def headTriggerEnv :
       (AdvR := RoutedNetR Bool Unit) (0 : Fin 1) bit
     pure (r.getD false)
 
-private theorem eval_exec_dummy_headTriggerEnv (π : Protocol 1 Bool Bool Unit Unit) (k : ℕ)
-    (s₀ : (corruptRouter (∅ : Finset (Fin 1)) (π k ∅)).State)
+private theorem eval_exec_headTriggerEnv (π : Protocol 1 Bool Bool Unit Unit)
+    (A : ExecAdversary 1 Bool Bool Unit Unit (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
+    (k : ℕ) (s₀ : (corruptRouter (∅ : Finset (Fin 1)) (π k ∅)).State)
     (hinit : (corruptRouter (∅ : Finset (Fin 1)) (π k ∅)).init.eval = PMF.pure s₀)
     (outDist : Bool → ProbComp Bool)
     (hstep : ∀ (bit : Bool) (s : (π k ∅).State),
       Machine.closeEval (((π k ∅).handle (.inl (0, bit))).run s) =
         (outDist bit).eval.map (fun b => (some b, s)))
     (z : List Bool) :
-    (exec π (dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
-        ∅ headTriggerEnv k z).eval =
+    (exec π A ∅ headTriggerEnv k z).eval =
       match z with
       | [] => PMF.pure false
       | bit :: _ => (outDist bit).eval := by
-  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval, hinit, PMF.pure_bind]
-  cases z with
-  | nil =>
-    dsimp only [headTriggerEnv]
-    simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  | cons bit _ =>
-    dsimp only [headTriggerEnv, queryParty]
-    rw [Machine.runFrom_bind, Machine.runFrom_query,
-      corruptRouter_handle_inl_of_notMem ∅ (π k ∅) (by decide),
-      Machine.closeEval_bind, PMF.map_bind]
-    simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    erw [hstep bit s₀, PMF.bind_map]
-    exact PMF.bind_pure _
+  rw [exec, Machine.eval_run_eq_bind_closeEval]
+  let pair : (liftAdversary (A k ∅)).State → (execMachine π A k ∅).State := fun sA => (sA, s₀)
+  have hMinit : (execMachine π A k ∅).init.eval = ((liftAdversary (A k ∅)).init.eval).map pair := by
+    change ((corruptRouter (∅ : Finset (Fin 1)) (π k ∅)).init >>= fun sP =>
+      (liftAdversary (A k ∅)).init >>= fun sA => pure (sA, sP)).eval = _
+    rw [ProbComp.eval_bind, hinit, PMF.pure_bind]
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, pair]
+    rfl
+  rw [hMinit, PMF.bind_map]
+  have hbody : ∀ sA : (liftAdversary (A k ∅)).State,
+      (Machine.closeEval ((execMachine π A k ∅).runFrom (headTriggerEnv k z) (pair sA))).map
+        Prod.fst =
+        match z with
+        | [] => PMF.pure false
+        | bit :: _ => (outDist bit).eval := fun sA => by
+    cases z with
+    | nil =>
+      dsimp only [headTriggerEnv]
+      simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+    | cons bit _ =>
+      dsimp only [headTriggerEnv, queryParty]
+      rw [Machine.runFrom_bind, Machine.runFrom_query,
+        execMachine_handle_inl_of_notMem π A k ∅ (by decide),
+        Machine.closeEval_bind, PMF.map_bind]
+      simp only [Machine.closeEval_map, Machine.runFrom_pure, Machine.closeEval_pure,
+        PMF.pure_map, PMF.bind_map]
+      erw [hstep bit s₀, PMF.bind_map]
+      exact PMF.bind_pure _
+  simp only [Function.comp_def, hbody]
+  exact PMF.bind_const _ _
 
-private theorem eval_exec_silentCoinProto (k : ℕ) (z : List Bool) :
-    (exec silentCoinProto (dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
-        ∅ headTriggerEnv k z).eval =
-      PMF.pure false := by
-  let s₀ : (corruptRouter (∅ : Finset (Fin 1)) (silentCoinProto k ∅)).State := ()
-  have heq := eval_exec_dummy_headTriggerEnv silentCoinProto k s₀ rfl (fun _ => pure false)
+/-- Under `headTriggerEnv` and `C = ∅`, `silentCoinProto` always outputs `false` regardless of the
+adversary `A`. -/
+theorem eval_exec_silentCoinProto
+    (A : ExecAdversary 1 Bool Bool Unit Unit (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
+    (k : ℕ) (z : List Bool) :
+    (exec silentCoinProto A ∅ headTriggerEnv k z).eval = PMF.pure false := by
+  let s₀ : (silentCoinProto k ∅).State := ()
+  have heq := eval_exec_headTriggerEnv silentCoinProto A k s₀ rfl (fun _ => pure false)
     (fun _ s => by
       dsimp only [silentCoinProto, Machine.closeEval, StateT.run]
       simp only [Machine.closeProgram_pure, ProbComp.eval_pure, PMF.pure_map]) z
   cases z <;> simpa using heq
 
-private theorem eval_exec_dyadicCoinProto (b num k : ℕ) (z : List Bool) :
-    (exec (dyadicCoinProto b num)
-        (dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
-        ∅ headTriggerEnv k z).eval =
+/-- Under `headTriggerEnv` and `C = ∅`, `dyadicCoinProto b num` outputs `dyadicCoin b num` on
+`true :: _` and `false` otherwise, regardless of the adversary `A`. -/
+theorem eval_exec_dyadicCoinProto (b num : ℕ)
+    (A : ExecAdversary 1 Bool Bool Unit Unit (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
+    (k : ℕ) (z : List Bool) :
+    (exec (dyadicCoinProto b num) A ∅ headTriggerEnv k z).eval =
       match z with
       | [] => PMF.pure false
-      | bit :: _ =>
-        if bit then ProbComp.eval ((fun x => decide (x < num)) <$> ProbComp.sampleBinaryNat b)
-        else PMF.pure false := by
-  let s₀ : (corruptRouter (∅ : Finset (Fin 1)) (dyadicCoinProto b num k ∅)).State := ()
+      | bit :: _ => if bit then (dyadicCoin b num).eval else PMF.pure false := by
+  let s₀ : (dyadicCoinProto b num k ∅).State := ()
   let outDist : Bool → ProbComp Bool := fun bit =>
-    if bit then (fun x => decide (x < num)) <$> ProbComp.sampleBinaryNat b else pure false
-  have heq := eval_exec_dummy_headTriggerEnv (dyadicCoinProto b num) k s₀ rfl outDist
+    if bit then dyadicCoin b num else pure false
+  have heq := eval_exec_headTriggerEnv (dyadicCoinProto b num) A k s₀ rfl outDist
     (fun bit s => by
       cases bit <;> dsimp only [dyadicCoinProto, Machine.closeEval, StateT.run, outDist]
       · simp only [Bool.false_eq_true, ↓reduceIte, Machine.closeProgram_pure, ProbComp.eval_pure,
           PMF.pure_map]
       · simp only [↓reduceIte, Machine.closeProgram_bind, Machine.closeProgram_sample,
-          Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map,
-          PMF.bind_map, PMF.map_comp, Function.comp_def]
+          Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_pure]
         rfl) z
   cases z with
   | nil => exact heq
@@ -262,15 +304,14 @@ private theorem eval_exec_dyadicCoinProto (b num k : ℕ) (z : List Bool) :
     rw [heq]
     cases bit <;> simp [outDist]
 
-private theorem advantage_dyadicCoinProto_lt {b num : ℕ} (hlt : num < 2 ^ b) :
-    Game.advantage (PMF.pure false)
-      (ProbComp.eval ((fun x => decide (x < num)) <$> ProbComp.sampleBinaryNat b)) =
+/-- Exact distinguishing advantage between `PMF.pure false` and `dyadicCoin b num` for
+`num < 2 ^ b`. -/
+theorem advantage_dyadicCoinProto_lt {b num : ℕ} (hlt : num < 2 ^ b) :
+    Game.advantage (PMF.pure false) (dyadicCoin b num).eval =
       (num : ℝ≥0) / (2 : ℝ≥0) ^ b := by
   have : NeZero (2 ^ b) := ⟨(Nat.pow_pos (by decide : 0 < 2)).ne'⟩
-  have htrue :
-      ProbComp.eval ((fun x => decide (x < num)) <$> ProbComp.sampleBinaryNat b) true =
-        (num : ℝ≥0∞) / (2 ^ b : ℕ) := by
-    rw [ProbComp.eval_map, ProbComp.eval_sampleBinaryNat, PMF.map_comp]
+  have htrue : (dyadicCoin b num).eval true = (num : ℝ≥0∞) / (2 ^ b : ℕ) := by
+    rw [dyadicCoin, ProbComp.eval_map, ProbComp.eval_sampleBinaryNat, PMF.map_comp]
     simpa [Nat.min_eq_right hlt.le, Function.comp_def] using
       uniformFin_decide_lt (2 ^ b) num
   rw [Game.advantage_pure_false_left, Game.succProbability, htrue]
@@ -281,6 +322,48 @@ private theorem advantage_dyadicCoinProto_lt {b num : ℕ} (hlt : num < 2 ^ b) :
     rfl
   rw [hdiv, ENNReal.toNNReal_coe]
 
+/-- State correspondence and one-activation `CloseTo` bound relating `silentCoinProto` and
+`dyadicCoinProto b num` at `(κ, C)` without exposing `dyadicCoinProto`'s internal sampler. -/
+theorem exists_stateEquiv_silent_dyadic {b num : ℕ} (hlt : num < 2 ^ b)
+    (κ : ℕ) (C : Finset (Fin 1)) :
+    ∃ (f : (corruptRouter C (silentCoinProto κ C)).State →
+        (corruptRouter C (dyadicCoinProto b num κ C)).State)
+      (s₀ : (corruptRouter C (silentCoinProto κ C)).State),
+      (corruptRouter C (silentCoinProto κ C)).init.eval = PMF.pure s₀ ∧
+      (corruptRouter C (dyadicCoinProto b num κ C)).init.eval = PMF.pure (f s₀) ∧
+      ∀ q s,
+        CloseTo
+          ((Machine.closeEval (((silentCoinProto κ C).handle q).run s)).map (Prod.map id f))
+          (Machine.closeEval (((dyadicCoinProto b num κ C).handle q).run (f s)))
+          (((num : ℝ≥0) / (2 : ℝ≥0) ^ b : ℝ≥0) : ℝ≥0∞) := by
+  refine ⟨fun _ => (), (), rfl, rfl, fun q s => ?_⟩
+  rcases q with ⟨i, bit⟩ | ⟨⟩
+  · obtain rfl : i = 0 := Subsingleton.elim i 0
+    cases bit
+    · change CloseTo ((Machine.closeEval (pure (some false, s))).map (Prod.map id fun _ => ()))
+        (Machine.closeEval (pure (some false, ()))) _
+      simp only [Machine.closeEval, Machine.closeProgram_pure, ProbComp.eval_pure, PMF.pure_map,
+        Prod.map_apply, id_eq]
+      exact (CloseTo.refl _).mono zero_le
+    · have hbool : CloseTo (PMF.pure false) (dyadicCoin b num).eval
+          (((num : ℝ≥0) / (2 : ℝ≥0) ^ b : ℝ≥0) : ℝ≥0∞) :=
+        Game.closeTo_iff_advantage_le.mpr (advantage_dyadicCoinProto_lt hlt).le
+      change CloseTo ((Machine.closeEval (pure (some false, s))).map (Prod.map id fun _ => ()))
+        (Machine.closeEval (ProbOracleComp.sample (dyadicCoin b num) >>= fun bit =>
+          pure (some bit, ()))) _
+      simp only [Machine.closeEval, Machine.closeProgram_pure, Machine.closeProgram_bind,
+        Machine.closeProgram_sample, ProbComp.eval_pure, ProbComp.eval_bind, PMF.pure_map,
+        Prod.map_apply, id_eq]
+      simpa only [PMF.map, PMF.pure_bind, Function.comp_def] using hbool.map (fun x => (some x, ()))
+  · change CloseTo ((Machine.closeEval (pure ((), s))).map (Prod.map id fun _ => ()))
+      (Machine.closeEval (pure ((), ()))) _
+    simp only [Machine.closeEval, Machine.closeProgram_pure, ProbComp.eval_pure, PMF.pure_map,
+      Prod.map_apply, id_eq]
+    exact (CloseTo.refl _).mono zero_le
+
+end UCSharpnessInternal
+
+open UCSharpnessInternal in
 /-- **Parameterized concrete `< 1` sharpness witness:** for every binary precision `b` and
 numerator `0 < num < 2 ^ b`, there exist UC protocols `X, Y`, adversary `A`, corruption set `C`,
 and environment `Z` such that:
@@ -307,9 +390,9 @@ theorem exists_sampled_exec_sharpness (b num : ℕ) (hpos : 0 < num) (hlt : num 
           ¬ Game.IndistinguishableWithin (sampled (exec X A C Z))
             (sampled (exec Y A C Z)) WithinAuxLen ε) ∧
         ¬ Close (exec X A C Z) (exec Y A C Z)) := by
-  refine ⟨silentCoinProto, dyadicCoinProto b num,
-    dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit), ∅,
-    headTriggerEnv, eval_exec_silentCoinProto, ?_, ?_⟩
+  let D := dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)
+  refine ⟨silentCoinProto, dyadicCoinProto b num, D, ∅,
+    headTriggerEnv, eval_exec_silentCoinProto D, ?_, ?_⟩
   · intro k len draw hw
     by_cases hlen : len = 0
     · subst hlen
@@ -334,12 +417,9 @@ theorem exists_sampled_exec_sharpness (b num : ℕ) (hpos : 0 < num) (hlt : num 
       simp only [draw, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hz
       simp [hz]
     have hadv : ∀ k, Game.advantage
-        (sampled (exec silentCoinProto
-          (dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)) ∅ headTriggerEnv)
-          draw k)
-        (sampled (exec (dyadicCoinProto b num)
-          (dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)) ∅ headTriggerEnv)
-          draw k) = (num : ℝ≥0) / (2 : ℝ≥0) ^ b := fun k => by
+        (sampled (exec silentCoinProto D ∅ headTriggerEnv) draw k)
+        (sampled (exec (dyadicCoinProto b num) D ∅ headTriggerEnv) draw k) =
+        (num : ℝ≥0) / (2 : ℝ≥0) ^ b := fun k => by
       simp only [draw, sampled, ProbComp.eval_pure, PMF.pure_bind, eval_exec_silentCoinProto,
         eval_exec_dyadicCoinProto, ↓reduceIte, advantage_dyadicCoinProto_lt hlt]
     refine ⟨draw, hppt, hw, fun _ => OracleComp.IsCostBounded.pure [true] 0, hadv, ?_, ?_, ?_⟩

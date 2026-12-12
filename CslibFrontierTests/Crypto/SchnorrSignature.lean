@@ -7,20 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
-import CslibFrontier.Crypto.Computational.SchnorrIdentification
 import CslibFrontier.Crypto.Computational.SchnorrLeakedNonce
-import CslibFrontier.Crypto.Computational.SchnorrRelatedNonce
-import CslibFrontier.Crypto.Computational.SchnorrSignature
 import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.RelatedNonce
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrSignature
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.NormNum.Prime
 
@@ -352,6 +343,56 @@ example (setup : ℕ → PMF schnorrGroups.Desc) (hDL : schnorrGroups.DiscreteLo
       (ComputableInPolyTime.of_eq fun _ => rfl) hsize negligible_inv_two_pow silent_isPPT,
     PrimeOrderGroupFamily.schnorr_isProbEavesdropSecure_of_discreteLogHard hDL
       (ComputableInPolyTime.of_eq fun _ => rfl) hsize negligible_inv_two_pow⟩
+
+/-- External `module` clients can unfold all seven conversation samplers, the direct-impersonator
+reduction, the executable `ProbComp` experiments, and `IsProbEavesdropSecure` in
+`SchnorrEavesdrop.lean` directly by definitional equality. -/
+example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ)
+    (A : F.SchnorrEavesdropAdversary) (I : F.SchnorrImpersonator)
+    (n m : ℕ) (d : F.Desc) (α : ZMod (F.order d)) (u : List Bool) :
+    (F.schnorrHonestTranscript d α m =
+        (do
+          let r ← PMF.uniformOfFintype (ZMod (F.order d))
+          let c ← BitString.uniformList m
+          return (F.encode d (r • F.generator d), c,
+            (r + (ofBits c : ZMod (F.order d)) * α).val.bits))) ∧
+      (F.schnorrRealTranscript n d α m =
+        (do
+          let r ← F.sampleExp n d
+          let c ← BitString.sampleList m
+          return (F.smul (d, r, F.encode d (F.generator d)), c,
+            ((r + ofBits c * α.val) % F.order d).bits))) ∧
+      (F.schnorrSimulatedTranscript n d u m =
+        (do
+          let c ← BitString.sampleList m
+          let tz ← F.schnorrSimulateWord ((n, d), u, c)
+          return (tz.1, c, tz.2))) ∧
+      ((A.toDirect k Q).commit n (d, u) =
+        (do
+          let views ← OracleComp.replicate (Q n) (F.schnorrSimulatedTranscript n d u (k n))
+          A.commit n (d, u, views))) ∧
+      (F.schnorrDirectProbExperiment k I n d =
+        (do
+          let (pk, _) ← F.schnorrSigKeyGen n d
+          let ts ← I.commit n (d, pk)
+          let c ← BitString.sampleList (k n)
+          let z ← I.respond n (ts.2, c)
+          return F.encodeSchnorrVerify d pk ts.1 c z)) ∧
+      (F.schnorrEavesdropProbExperiment k Q A n d =
+        (do
+          let (pk, sk) ← F.schnorrSigKeyGen n d
+          let views ← OracleComp.replicate (Q n)
+            (F.schnorrRealTranscript n d (ofBits sk : ZMod (F.order d)) (k n))
+          let ts ← A.commit n (d, pk, views)
+          let c ← BitString.sampleList (k n)
+          let z ← A.respond n (ts.2, c)
+          return F.encodeSchnorrVerify d pk ts.1 c z)) ∧
+      (F.IsProbEavesdropSecure setup k ↔
+        ∀ (Q' : ℕ → ℕ), ComputableInPolyTime Q' encUnary encUnary →
+          ∀ (A' : F.SchnorrEavesdropAdversary), A'.IsPPT →
+            Negligible fun j =>
+              Game.succProbability (F.schnorrEavesdropProbGame setup k Q' A' j)) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩
 
 end CslibFrontierTests.Crypto.SchnorrDiscreteLog
 

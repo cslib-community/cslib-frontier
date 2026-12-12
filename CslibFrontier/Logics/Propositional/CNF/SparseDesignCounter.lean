@@ -314,8 +314,8 @@ variable [Fintype V] [DecidableEq V] {n' Q r A₀ R : ℕ} {τ : ℚ}
 branch equation factor `(univariateMonomialSumPoly ℚ (designReplacementMap D Sum.inl x j)
 (φ.branchParityRowSystem rows S e b j)).eval (nodePoint t)` depends only on `x` restricted to
 `varGroup D.varAssign t (D.factorAssign (Sum.inl j) t)` and the measurement vector
-`(varMeasurementMatrix Q r A₀ R ℚ D.place
-(scopeVarOf (φ.branchParityRowNeutralScope rows S e b))).mulVec (fun u => bitVal ℚ (x u))`. -/
+`(varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec
+(fun u => bitVal ℚ (x u))`. -/
 theorem CNF.eval_univariateMonomialSumPoly_branchParityRowSystem_nodePoint_eq
     (φ : CNF V) (rows : List (Fin φ.length → Bool))
     (S : Finset V) (e : ↥(univ \ S) ≃ Fin n') (b : V → Bool)
@@ -323,12 +323,10 @@ theorem CNF.eval_univariateMonomialSumPoly_branchParityRowSystem_nodePoint_eq
     (j : Fin rows.length) (t : Fin Q) (x x' : Fin n' → Bool)
     (hgrp : ∀ u ∈ varGroup D.varAssign t (D.factorAssign (Sum.inl j) t), x u = x' u)
     (hmeas :
-      (varMeasurementMatrix Q r A₀ R ℚ D.place
-          (scopeVarOf (φ.branchParityRowNeutralScope rows S e b))).mulVec
-            (fun u => bitVal ℚ (x u)) =
-        (varMeasurementMatrix Q r A₀ R ℚ D.place
-          (scopeVarOf (φ.branchParityRowNeutralScope rows S e b))).mulVec
-            (fun u => bitVal ℚ (x' u))) :
+      (varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec
+          (fun u => bitVal ℚ (x u)) =
+        (varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec
+          (fun u => bitVal ℚ (x' u))) :
     (univariateMonomialSumPoly ℚ (designReplacementMap D Sum.inl x j)
         (φ.branchParityRowSystem rows S e b j)).eval (nodePoint t) =
       (univariateMonomialSumPoly ℚ (designReplacementMap D Sum.inl x' j)

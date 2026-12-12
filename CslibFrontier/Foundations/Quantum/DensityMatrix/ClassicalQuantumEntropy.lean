@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefKernel
 import CslibFrontier.Probability.Divergence
-import Mathlib.Algebra.BigOperators.WithTop
 
 /-!
 # Classical–quantum relative entropy
@@ -154,7 +153,8 @@ private theorem relativeEntropyReal_blockDiagonal (A B : X → Matrix ι ι ℂ)
     relativeEntropyReal (blockDiagonal A) (blockDiagonal B) =
       ∑ x, relativeEntropyReal (A x) (B x) := by
   unfold relativeEntropyReal
-  rw [cfc_blockDiagonal _ _ hA, cfc_blockDiagonal _ _ hB, ← blockDiagonal_sub,
+  rw [Cslib.ForMathlib.Matrix.cfc_blockDiagonal _ _ hA,
+    Cslib.ForMathlib.Matrix.cfc_blockDiagonal _ _ hB, ← blockDiagonal_sub,
     ← blockDiagonal_mul, trace_blockDiagonal, Complex.re_sum]
   rfl
 

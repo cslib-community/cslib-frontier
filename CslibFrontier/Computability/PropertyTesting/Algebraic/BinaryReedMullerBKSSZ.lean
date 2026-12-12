@@ -599,14 +599,55 @@ private theorem kwise_surjective_reedMuller_zmod2 {n d : ℕ} (S : Finset (Fin n
     refine ⟨⟨fun x => if hx : x ∈ S then y ⟨x, hx⟩ else 0, mem_reedMuller_of_ge (by omega) _⟩, ?_⟩
     ext x; simp [x.property]
 
-/-- **Exact minimum distance `2 ^ (n - d)` and `(2 ^ (d + 1) - 1)`-wise uniformity** (`d ≤ n`)
-[Reed1954] [Muller1954]. -/
+open scoped Classical in
+private theorem kwise_uniform_reedMuller_zmod2 {n d : ℕ} (S : Finset (Fin n → ZMod 2))
+    (hS : #S < 2 ^ (d + 1)) (y : S → ZMod 2) :
+    #{g : Code.reedMuller (ZMod 2) n d | (fun x : S => g.val x.val) = y} * 2 ^ #S =
+      Fintype.card (Code.reedMuller (ZMod 2) n d) := by
+  have hsurj := kwise_surjective_reedMuller_zmod2 S hS
+  let res : Code.reedMuller (ZMod 2) n d → S → ZMod 2 := fun g x => g.val x.val
+  let F : (S → ZMod 2) → Finset (Code.reedMuller (ZMod 2) n d) := fun y' =>
+    univ.filter fun g => res g = y'
+  have hcard_eq : ∀ y' : S → ZMod 2, #(F y') = #(F y) := fun y' => by
+    obtain ⟨g₀, hg₀⟩ := hsurj (y - y')
+    refine Finset.card_bij (fun g _ => g + g₀) (fun g hg => ?_)
+      (fun _ _ _ _ h => add_right_cancel h)
+      fun g hg => ⟨g - g₀, ?_, sub_add_cancel g g₀⟩
+    · simp only [F, mem_filter, mem_univ, true_and] at hg ⊢
+      ext x
+      have h1 := congrFun hg x
+      have h2 := congrFun hg₀ x
+      dsimp only [res] at h1 h2 ⊢
+      rw [Submodule.coe_add, Pi.add_apply, h1, h2, Pi.sub_apply, add_sub_cancel]
+    · simp only [F, mem_filter, mem_univ, true_and] at hg ⊢
+      ext x
+      have h1 := congrFun hg x
+      have h2 := congrFun hg₀ x
+      dsimp only [res] at h1 h2 ⊢
+      rw [Submodule.coe_sub, Pi.sub_apply, h1, h2, Pi.sub_apply, sub_sub_cancel]
+  have hsum : Fintype.card (Code.reedMuller (ZMod 2) n d) =
+      ∑ y' : S → ZMod 2, #(F y') := by
+    simpa [F, card_univ] using
+      (Finset.card_eq_sum_card_fiberwise (f := res) (s := univ) (t := univ)
+        fun _ _ => mem_univ _)
+  rw [hsum]
+  simp_rw [hcard_eq]
+  rw [sum_const, card_univ, Fintype.card_fun, Fintype.card_coe, ZMod.card, smul_eq_mul, mul_comm]
+
+open scoped Classical in
+/-- **Exact minimum distance `2 ^ (n - d)`, `(2 ^ (d + 1) - 1)`-wise coordinate surjectivity, and
+`(2 ^ (d + 1) - 1)`-wise uniformity** (`d ≤ n`) [Reed1954] [Muller1954]. -/
 theorem minDist_and_kwise_reedMuller_zmod2 {n d : ℕ} (hdn : d ≤ n) :
     Code.minDist (Code.reedMuller (ZMod 2) n d : Set ((Fin n → ZMod 2) → ZMod 2)) =
       ((2 ^ (n - d) : ℕ) : ℕ∞) ∧
-    ∀ S : Finset (Fin n → ZMod 2), #S < 2 ^ (d + 1) →
-      Surjective (fun (g : Code.reedMuller (ZMod 2) n d) (x : S) => g.val x.val) :=
-  ⟨minDist_reedMuller_zmod2 hdn, kwise_surjective_reedMuller_zmod2⟩
+    (∀ S : Finset (Fin n → ZMod 2), #S < 2 ^ (d + 1) →
+      Surjective (fun (g : Code.reedMuller (ZMod 2) n d) (x : S) => g.val x.val)) ∧
+    (∀ S : Finset (Fin n → ZMod 2), #S < 2 ^ (d + 1) →
+      ∀ y : S → ZMod 2,
+        #{g : Code.reedMuller (ZMod 2) n d | (fun x : S => g.val x.val) = y} * 2 ^ #S =
+          Fintype.card (Code.reedMuller (ZMod 2) n d)) :=
+  ⟨minDist_reedMuller_zmod2 hdn, kwise_surjective_reedMuller_zmod2,
+    kwise_uniform_reedMuller_zmod2⟩
 
 private theorem flatSum_eq_zero_of_mem_reedMuller {n d : ℕ} {f : (Fin n → ZMod 2) → ZMod 2}
     (hf : f ∈ Code.reedMuller (ZMod 2) n d) (x₀ : Fin n → ZMod 2) (v : FlatFrame n (d + 1)) :
@@ -1551,15 +1592,15 @@ private theorem card_badHyperplanes_lt {n d : ℕ} (hdn : d + 6 ≤ n) (b : ZMod
   rw [heq]; exact hPdist v hv
 
 open scoped Classical in
-/-- **BKSSZ hyperplane-sewing bound** (`d + 6 ≤ n`)
-[BhattacharyyaKoppartySchoenebeckSudanZuckerman2010]. -/
-theorem bkssz_hyperplane_sewing_bound {n d : ℕ} (hdn : d + 6 ≤ n)
+/-- **BKSSZ hyperplane-sewing bound** (`d + 6 ≤ n`) for an affine hyperplane
+`{x | ∑ i, a i * x i = b}` [BhattacharyyaKoppartySchoenebeckSudanZuckerman2010]. -/
+theorem bkssz_hyperplane_sewing_bound {n d : ℕ} (hdn : d + 6 ≤ n) (b : ZMod 2)
     {f : (Fin n → ZMod 2) → ZMod 2} (hfar : (2 : ℝ) ^ (-(d + 3 : ℤ)) ≤ relDistRM n d f) :
     #{a : Fin n → ZMod 2 | a ≠ 0 ∧
       ∃ P ∈ Code.reedMuller (ZMod 2) n d,
-        (#{x : Fin n → ZMod 2 | (∑ i, a i * x i) = 1 ∧ f x ≠ P x} : ℝ) ≤
+        (#{x : Fin n → ZMod 2 | (∑ i, a i * x i) = b ∧ f x ≠ P x} : ℝ) ≤
           (2 : ℝ) ^ (-(d + 5 : ℤ)) * 2 ^ (n - 1)} < 2 ^ (d + 5) :=
-  card_badHyperplanes_lt hdn 1 hfar
+  card_badHyperplanes_lt hdn b hfar
 
 /-! ### Stage 3: BKSSZ universal-constant `1 / 64` soundness and `O(1 / ε + 2 ^ d)` tester -/
 
@@ -2723,7 +2764,9 @@ private theorem bkssz_rmFlatTest_amplify {n d : ℕ} (hdn : d + 1 ≤ n)
   exact (Real.one_sub_pow_le_one_div_one_add_mul hp_nn hp_le1 k).trans
     ((div_le_div_iff₀ (by linarith) (by norm_num)).2 (by linarith))
 
-/-- **BKSSZ universal-constant `1 / 64` soundness and `O(1 / ε + 2 ^ d)` tester**
+/-- **BKSSZ universal-constant `1 / 64` soundness and `O(1 / ε + 2 ^ d)` tester** (`k` repeated
+trials of `rmFlatTest n d`, bounding both the query-index cardinality and the image of `query r` for
+every random choice `r` by `4 / ε + 256 * 2 ^ d`)
 [BhattacharyyaKoppartySchoenebeckSudanZuckerman2010]. -/
 theorem bkssz_rmFlatTest_complete_and_sound {n d : ℕ} (hdn : d + 1 ≤ n) :
     (∀ g : (Fin n → Bool) → Bool, ofBoolTable g ∈ Code.reedMuller (ZMod 2) n d →
@@ -2733,14 +2776,45 @@ theorem bkssz_rmFlatTest_complete_and_sound {n d : ℕ} (hdn : d + 1 ≤ n) :
         1 - (rmFlatTest n d).acceptProb g) ∧
     (∀ g : (Fin n → Bool) → Bool, ∀ ε : ℝ, 0 < ε → ε ≤ relDistRM n d (ofBoolTable g) →
       let k := max ⌈2 / ((2 : ℝ) ^ d * ε)⌉₊ 128
-      ((rmFlatTest n d).repeatAll k).acceptProb g ≤ 1 / 3) := by
+      ((rmFlatTest n d).repeatAll k).acceptProb g ≤ 1 / 3) ∧
+    (∀ ε : ℝ, 0 < ε →
+      let k := max ⌈2 / ((2 : ℝ) ^ d * ε)⌉₊ 128
+      (fun {P R Q Γ : Type} [Fintype Q] (_ : PCP.LocalTest P R Q Γ) => (Fintype.card Q : ℝ))
+          ((rmFlatTest n d).repeatAll k) ≤ 4 / ε + 256 * (2 : ℝ) ^ d ∧
+      ∀ r, (#(univ.image (((rmFlatTest n d).repeatAll k).query r)) : ℝ) ≤
+          4 / ε + 256 * (2 : ℝ) ^ d) := by
   have : Nonempty (FlatFrame n (d + 1)) := nonempty_flatFrame hdn
   refine ⟨fun g hg k => ?_, bkssz_rmFlatTest_single_sound hdn,
-    fun g _ hε hdist => bkssz_rmFlatTest_amplify hdn g hε hdist⟩
-  rw [PCP.LocalTest.acceptProb_repeatAll]
-  have h1 : (rmFlatTest n d).acceptProb g = 1 :=
-    (PCP.LocalTest.acceptProb_eq_one_iff _).2 fun r =>
-      (passes_rmFlatTest_iff n d g r).2 ((mem_reedMuller_zmod2_iff_forall_flatSum _).1 hg r.1 r.2)
-  rw [h1, one_pow]
+    fun g _ hε hdist => bkssz_rmFlatTest_amplify hdn g hε hdist, fun ε hε => ?_⟩
+  · rw [PCP.LocalTest.acceptProb_repeatAll]
+    have h1 : (rmFlatTest n d).acceptProb g = 1 :=
+      (PCP.LocalTest.acceptProb_eq_one_iff _).2 fun r =>
+        (passes_rmFlatTest_iff n d g r).2 ((mem_reedMuller_zmod2_iff_forall_flatSum _).1 hg r.1 r.2)
+    rw [h1, one_pow]
+  · intro k
+    have hcard : (Fintype.card (Fin k × (Fin (d + 1) → ZMod 2)) : ℝ) =
+        (k : ℝ) * (2 * (2 : ℝ) ^ d) := by
+      rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fun, Fintype.card_fin, ZMod.card,
+        pow_succ']
+      push_cast
+      ring
+    have hk_le : (k : ℝ) ≤ 2 / ((2 : ℝ) ^ d * ε) + 128 := by
+      dsimp only [k]
+      rw [Nat.cast_max]
+      exact max_le
+        ((Nat.ceil_lt_add_one (by positivity)).le.trans (by linarith))
+        (by norm_num; positivity)
+    have hQ_le :
+        (Fintype.card (Fin k × (Fin (d + 1) → ZMod 2)) : ℝ) ≤ 4 / ε + 256 * (2 : ℝ) ^ d := by
+      rw [hcard]
+      calc (k : ℝ) * (2 * (2 : ℝ) ^ d)
+          ≤ (2 / ((2 : ℝ) ^ d * ε) + 128) * (2 * (2 : ℝ) ^ d) :=
+            mul_le_mul_of_nonneg_right hk_le (by positivity)
+        _ = 4 / ε + 256 * (2 : ℝ) ^ d := by
+            have hd_ne : (2 : ℝ) ^ d ≠ 0 := by positivity
+            field_simp [hd_ne]
+            ring
+    refine ⟨hQ_le, fun r => ?_⟩
+    exact (Nat.cast_le.mpr (card_image_le.trans_eq card_univ)).trans hQ_le
 
 end Cslib.PropertyTesting.ReedMuller

@@ -56,7 +56,8 @@ theorem HasRegularContacts.subdrawing {G H : Graph} {D : PolygonalDrawing G}
     (hinj : Set.InjOn label {v | v ∈ H.vertices}) :
     (D.subdrawing edges label hEnds).HasRegularContacts := by
   let A := D.subdrawing edges label hEnds
-  let seg : A.SegmentIndex ↪ D.SegmentIndex := edges.sigmaMap fun _ => Function.Embedding.refl _
+  let seg : A.SegmentIndex ↪ D.SegmentIndex := ⟨fun s => ⟨edges s.edge, s.segment⟩, fun _ _ h =>
+    SegmentIndex.ext (edges.injective (congrArg (·.edge) h)) (congrArg (·.segment.val) h)⟩
   refine ⟨fun i => hD.points_injective (edges i),
     fun i j s hs v hv he =>
       let ⟨b, hb, hvb⟩ := hD.vertex_contacts (edges i) j s hs (label v) (hlabel hv) he
@@ -67,11 +68,11 @@ theorem HasRegularContacts.subdrawing {G H : Graph} {D : PolygonalDrawing G}
     fun k z h => hD.no_open_triple (k.trans seg) z h, fun i j hij s t hs ht he => ?_⟩
   obtain ⟨v, hv, hvEq⟩ := hD.shared_ends_are_vertices (seg i) (seg j)
     (edges.injective.ne hij) hs ht he
-  obtain ⟨b, _, hvb⟩ := hD.vertex_contacts (edges i.1) i.2 s
+  obtain ⟨b, _, hvb⟩ := hD.vertex_contacts (edges i.edge) i.segment s
     (Set.pair_subset_iff.mpr ⟨Set.left_mem_Icc.mpr zero_le_one,
       Set.right_mem_Icc.mpr zero_le_one⟩ hs) v hv hvEq.symm
-  exact ⟨Dart.vertex (G := H) (i.1, b), RotationSystem.vertex_mem hdecl (i.1, b),
-    (congrArg D.vertex (hEnds i.1 b).symm).trans ((congrArg D.vertex hvb).trans hvEq)⟩
+  exact ⟨Dart.vertex (G := H) (i.edge, b), RotationSystem.vertex_mem hdecl (i.edge, b),
+    (congrArg D.vertex (hEnds i.edge b).symm).trans ((congrArg D.vertex hvb).trans hvEq)⟩
 
 /-- Selecting literal routes transports even crossings and the marked vertices. Injectivity
 on the retained vertex labels ensures that two independent edges remain independent in the

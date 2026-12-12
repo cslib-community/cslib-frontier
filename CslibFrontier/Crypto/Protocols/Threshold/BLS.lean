@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
+public import CslibFrontier.Probability.Product
 
 import CslibFrontier.Crypto.Protocols.Threshold.DKG
 import CslibFrontier.Crypto.Protocols.ThresholdPRF
@@ -33,10 +34,11 @@ reduction (`PairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le`)
 
 ## Remaining gaps vs. full Theorems 22.4–22.5 (tracked under #5684)
 
-* **Typed fixed-group ROM without PPT efficiency certificate:** `threshBLSEufCmaGame` and
-  `threshToSingleBLSForger` operate on typed group elements at a fixed parameter `d` (matching
-  `PairingGroupFamily.blsTypedROMScheme`), with exact query-count tracking
-  (`callBounded_threshToSingleBLSForger`) rather than word-level `IsOraclePPT` machine witnesses.
+* **Typed fixed-group ROM step:** `threshBLSEufCmaGame` and `threshToSingleBLSForger` operate on
+  typed group elements at a fixed parameter `d` (matching `PairingGroupFamily.blsTypedROMScheme`),
+  with exact query-count tracking (`callBounded_threshToSingleBLSForger`). The word-level
+  `IsOraclePPT` reduction and asymptotic co-CDH unforgeability step live in
+  `CslibFrontier.Crypto.Protocols.Threshold.BLSSecurity`.
 * **Trusted Feldman dealing:** key generation samples uniform `(α, r)` directly rather than
   executing a distributed key-generation protocol (`Threshold.DKG`).
 * **Standalone game interface:** does not yet wrap `Threshold.Signature.Scheme` (which takes a
@@ -83,6 +85,8 @@ vector `C : Fin (t + 1) → G₁`:
   robustness for arbitrary commitment vectors `C` and cross-coalition signature uniqueness.
 * `Cslib.Crypto.Protocols.Threshold.BLS.callBounded_threshToSingleBLSForger`: exact query-budget
   preservation (`Qs` signing queries, `Qs + Qro` hash queries).
+* `Cslib.Crypto.Protocols.Threshold.BLS.run_threshToSingleBLSForger_eq`: per-key execution
+  identity for `threshToSingleBLSForger` under an arbitrary share law `shareLaw`.
 * `Cslib.Crypto.Protocols.Threshold.BLS.threshBLSEufCmaGame_eq_single`: exact distribution
   equality between static `t`-threshold BLS EUF-CMA and single-signer typed BLS EUF-CMA.
 * `Cslib.Crypto.Protocols.Threshold.BLS.succProbability_threshBLSEufCmaGame_le_coCdh`:
@@ -293,22 +297,6 @@ was never queried to an honest partial signer (`i ∉ I`). -/
     ((P.blsTypedROMScheme d).verify (C 0) msg sig)).run cache
   return (verified.1 && !(signed.contains msg))
 
-omit [DecidableEq Party] in
-private noncomputable def extendCoalition (hI : I.card ≤ params.threshold) : Finset Party :=
-  Classical.choose (Finset.exists_superset_card_eq hI (le_of_lt params.threshold_lt_card))
-
-omit [DecidableEq Party] in
-private theorem subset_extendCoalition (hI : I.card ≤ params.threshold) :
-    I ⊆ extendCoalition P d params I hI :=
-  (Classical.choose_spec
-    (Finset.exists_superset_card_eq hI (le_of_lt params.threshold_lt_card))).1
-
-omit [DecidableEq Party] in
-private theorem card_extendCoalition (hI : I.card ≤ params.threshold) :
-    (extendCoalition P d params I hI).card = params.threshold :=
-  (Classical.choose_spec
-    (Finset.exists_superset_card_eq hI (le_of_lt params.threshold_lt_card))).2
-
 private noncomputable def simCommitOfShares (J : Finset Party) (pk : P.G₁.Carrier d)
     (σ_J : J → ZMod (P.G₀.order d)) : Fin (params.threshold + 1) → P.G₁.Carrier d :=
   DKG.interpCoeffCommit params J pk fun i =>
@@ -354,23 +342,23 @@ private noncomputable def simOracleMorphism (J : Finset Party) (hIJ : I ⊆ J)
         (P.G₀.Carrier d) (P.G₀.Carrier d)) (.inr q)
 
 /-- **Intermediate step** (tracked under #5684): zero-loss reduction from static `t`-threshold
-typed ROM BLS to single-signer `PairingGroupFamily.blsTypedROMScheme`. Extends `I` to a subset
-`J` of size `params.threshold`, samples uniform shares `σ_J : J → ZMod q`, interpolates the
-simulated Feldman commitments via `DKG.interpCoeffCommit` from the challenge public key `pk`, and
-simulates every honest partial-signing query `(i, m)` via `ThresholdPRF.simShareInExp` using one
-call to the single-signer BLS signing oracle on `m`. Its query budget and exact game equivalence
-are given by `callBounded_threshToSingleBLSForger` and `threshBLSEufCmaGame_eq_single`. -/
-noncomputable def threshToSingleBLSForger (hI : I.card ≤ params.threshold)
-    (A : ThreshBLSForger P d params I) :
+typed ROM BLS to single-signer `PairingGroupFamily.blsTypedROMScheme`. Given a coalition extension
+`J ⊇ I` and a share distribution `shareLaw` (defaulting to exact uniform on `ZMod (P.G₀.order d)`),
+samples independent shares `σ_J : J → ZMod q` from `PMF.pi (fun _ : J => shareLaw)`, interpolates
+the simulated Feldman commitments via `DKG.interpCoeffCommit` from the challenge public key `pk`,
+and simulates every honest partial-signing query `(i, m)` via `ThresholdPRF.simShareInExp` using
+one call to the single-signer BLS signing oracle on `m`. Its query budget, per-key execution law,
+and exact game equivalence are given by `callBounded_threshToSingleBLSForger`,
+`run_threshToSingleBLSForger_eq`, and `threshBLSEufCmaGame_eq_single`. -/
+noncomputable def threshToSingleBLSForger {J : Finset Party} (hIJ : I ⊆ J)
+    (A : ThreshBLSForger P d params I)
+    (shareLaw : PMF (ZMod (P.G₀.order d)) := PMF.uniformOfFintype (ZMod (P.G₀.order d))) :
     ROMSignature.Forger (P.G₁.Carrier d) (List Bool) (P.G₀.Carrier d) (List Bool)
       (P.G₀.Carrier d) where
-  Coins := A.Coins × (extendCoalition P d params I hI → ZMod (P.G₀.order d))
+  Coins := A.Coins × (J → ZMod (P.G₀.order d))
   coins := A.coins.bind fun c =>
-    (PMF.uniformOfFintype (extendCoalition P d params I hI → ZMod (P.G₀.order d))).map fun σ_J =>
-      (c, σ_J)
+    (PMF.pi fun _ : J => shareLaw).map fun σ_J => (c, σ_J)
   forge pk coins :=
-    let J := extendCoalition P d params I hI
-    let hIJ := subset_extendCoalition P d params I hI
     let C := simCommitOfShares P d params J pk coins.2
     let corruptShares : I → ZMod (P.G₀.order d) := fun i => coins.2 ⟨i.val, hIJ i.property⟩
     interpret (simOracleMorphism P d params I J hIJ coins.2) (A.forge C corruptShares coins.1)
@@ -395,13 +383,12 @@ private theorem isCostBounded_simOracleMorphism (J : Finset Party) (hIJ : I ⊆ 
     exact IsCostBounded.query (spec := S) (.inr x)
 
 /-- `threshToSingleBLSForger` preserves the exact signing-query budget `Qs` and uses at most
-`Qs + Qro` random-oracle hash queries. -/
-theorem callBounded_threshToSingleBLSForger (hI : I.card ≤ params.threshold)
-    {A : ThreshBLSForger P d params I} {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :
-    (threshToSingleBLSForger P d params I hI A).CallBounded Qs (Qs + Qro) := by
+`Qs + Qro` random-oracle hash queries, for every share distribution `shareLaw`. -/
+theorem callBounded_threshToSingleBLSForger {J : Finset Party} (hIJ : I ⊆ J)
+    {A : ThreshBLSForger P d params I} {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro)
+    (shareLaw : PMF (ZMod (P.G₀.order d)) := PMF.uniformOfFintype (ZMod (P.G₀.order d))) :
+    (threshToSingleBLSForger P d params I hIJ A shareLaw).CallBounded Qs (Qs + Qro) := by
   intro pk coins
-  let J := extendCoalition P d params I hI
-  let hIJ := subset_extendCoalition P d params I hI
   let C := simCommitOfShares P d params J pk coins.2
   let corruptShares : I → ZMod (P.G₀.order d) := fun i => coins.2 ⟨i.val, hIJ i.property⟩
   have ⟨hs, hh⟩ := hA C corruptShares coins.1
@@ -467,30 +454,65 @@ private theorem run_interpret_simOracleMorphism [Fintype (P.G₀.Carrier d)]
       run_interpret_simOracleMorphism_query P d params I J hIJ hJ α r q st]
     exact Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun res _ => ih res.1 res.2
 
+/-- Per-key execution law of `threshToSingleBLSForger` under an arbitrary share distribution
+`shareLaw`: for any extension `J ⊇ I` of size `params.threshold` and any secret key `α`, running
+`threshToSingleBLSForger` against `P.blsTypedROMScheme d` at `α` equals drawing `c ← A.coins` and
+`σ_J ← PMF.pi (fun _ : J => shareLaw)`, interpolating `r := Shamir.interpCoeffs params J hJ.le α
+σ_J`, and executing `A` against `threshBLSHandler P d params I α r` on the resulting Feldman
+commitments and corrupt shares. -/
+theorem run_threshToSingleBLSForger_eq [Fintype (P.G₀.Carrier d)]
+    {J : Finset Party} (hIJ : I ⊆ J) (hJ : J.card = params.threshold)
+    (A : ThreshBLSForger P d params I) (shareLaw : PMF (ZMod (P.G₀.order d)))
+    (α : ZMod (P.G₀.order d)) :
+    (threshToSingleBLSForger P d params I hIJ A shareLaw).coins.bind (fun coins =>
+      (interpret (ROMSignature.handler (P.blsTypedROMScheme d) α)
+        ((threshToSingleBLSForger P d params I hIJ A shareLaw).forge
+          (α • P.G₁.generator d) coins)).run ([], [])) =
+      A.coins.bind fun c =>
+        (PMF.pi fun _ : J => shareLaw).bind fun σ_J =>
+          let r := Shamir.interpCoeffs params J hJ.le α σ_J
+          (interpret (threshBLSHandler P d params I α r)
+            (A.forge (Shamir.Feldman.commit params (P.G₁.generator d) r α)
+              (fun i : I => σ_J ⟨i.val, hIJ i.property⟩) c)).run ([], []) := by
+  unfold threshToSingleBLSForger
+  simp only [pmf_norm]
+  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun c _ =>
+    Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun σ_J _ => ?_
+  let r := Shamir.interpCoeffs params J hJ.le α σ_J
+  have hσ : (fun l : J => Shamir.share params r α l.val) = σ_J :=
+    funext fun l => Shamir.share_interpCoeffs params J hJ.le α σ_J l
+  have hC : simCommitOfShares P d params J (α • P.G₁.generator d) σ_J =
+      Shamir.Feldman.commit params (P.G₁.generator d) r α := by
+    rw [← hσ]
+    exact simCommitOfShares_eq_commit P d params hJ.ge α r
+  rw [hC]
+  simpa only [hσ] using run_interpret_simOracleMorphism P d params I J hIJ hJ.ge α r
+    (A.forge (Shamir.Feldman.commit params (P.G₁.generator d) r α)
+      (fun i : I => σ_J ⟨i.val, hIJ i.property⟩) c) ([], [])
+
 /-- **Intermediate step** (tracked under #5684): exact distribution equality between the static
 `t`-threshold typed ROM BLS EUF-CMA game and the single-signer typed BLS EUF-CMA game against
 `threshToSingleBLSForger` (zero reduction loss). -/
 theorem threshBLSEufCmaGame_eq_single [Fintype (P.G₀.Carrier d)]
-    (hI : I.card ≤ params.threshold) (A : ThreshBLSForger P d params I) :
+    {J : Finset Party} (hIJ : I ⊆ J) (hJ : J.card = params.threshold)
+    (A : ThreshBLSForger P d params I) :
     threshBLSEufCmaGame P d params I A =
       ROMSignature.eufCmaGame (P.blsTypedROMScheme d)
-        (threshToSingleBLSForger P d params I hI A) := by
-  let J := extendCoalition P d params I hI
-  have hIJ : I ⊆ J := subset_extendCoalition P d params I hI
-  have hJcard : J.card = params.threshold := card_extendCoalition P d params I hI
+        (threshToSingleBLSForger P d params I hIJ A) := by
   unfold threshBLSEufCmaGame ROMSignature.eufCmaGame threshToSingleBLSForger
-  simp only [PairingGroupFamily.blsTypedROMScheme, Bind.bind, Pure.pure, pmf_norm]
+  simp only [PairingGroupFamily.blsTypedROMScheme, PMF.pi_uniformOfFintype,
+    Bind.bind, Pure.pure, pmf_norm]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun α _ => ?_
   rw [PMF.bind_comm (PMF.uniformOfFintype (Shamir.Randomness params)) A.coins]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun c _ => ?_
-  rw [← Shamir.uniformOfFintype_map_restrict_share params J hJcard.le α, PMF.bind_map]
+  rw [← Shamir.uniformOfFintype_map_restrict_share params J hJ.le α, PMF.bind_map]
   dsimp only [Function.comp_def]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-  have hC : simCommitOfShares P d params (extendCoalition P d params I hI)
-      (α • P.G₁.generator d) (fun l : J => Shamir.share params r α l.val) =
+  have hC : simCommitOfShares P d params J (α • P.G₁.generator d)
+      (fun l : J => Shamir.share params r α l.val) =
       Shamir.Feldman.commit params (P.G₁.generator d) r α :=
-    simCommitOfShares_eq_commit P d params hJcard.ge α r
-  have hrun := run_interpret_simOracleMorphism P d params I J hIJ hJcard.ge α r
+    simCommitOfShares_eq_commit P d params hJ.ge α r
+  have hrun := run_interpret_simOracleMorphism P d params I J hIJ hJ.ge α r
     (A.forge (Shamir.Feldman.commit params (P.G₁.generator d) r α)
       (fun i : I => Shamir.share params r α i.val) c) ([], [])
   rw [Shamir.Feldman.commit_zero, hC]
@@ -501,27 +523,29 @@ theorem threshBLSEufCmaGame_eq_single [Fintype (P.G₀.Carrier d)]
     funext verified
     by_cases hm : msg ∈ signed <;> simp [List.contains_eq_mem, hm]
 
-/-- **Intermediate step** (tracked under #5684; typed fixed-group ROM bound without word-level PPT
-efficiency certificate): for any `ThreshBLSForger` making at most `Qs` partial-signing queries and
-`Qro` hash queries against `|I| ≤ params.threshold` corrupted parties, its forging probability is
-at most `2.72 * (Qs + 1)` times the co-CDH success probability of Coron's banked reduction
+/-- **Intermediate step** (tracked under #5684; typed fixed-group ROM bound; see
+`CslibFrontier.Crypto.Protocols.Threshold.BLSSecurity` for the word-level `IsOraclePPT`
+certificate): for any `ThreshBLSForger` making at most `Qs` partial-signing queries and `Qro` hash
+queries against `I ⊆ J` (`J.card = params.threshold`), its forging probability is at most
+`2.72 * (Qs + 1)` times the co-CDH success probability of Coron's banked reduction
 `PairingGroupFamily.blsBankedReduction`, with zero additional threshold loss. -/
 theorem succProbability_threshBLSEufCmaGame_le_coCdh [Fintype (P.G₀.Carrier d)]
-    (hI : I.card ≤ params.threshold) (A : ThreshBLSForger P d params I)
+    {J : Finset Party} (hIJ : I ⊆ J) (hJ : J.card = params.threshold)
+    (A : ThreshBLSForger P d params I)
     {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :
     (Game.succProbability (threshBLSEufCmaGame P d params I A) : ℝ) ≤
       2.72 * (Qs + 1 : ℝ) * (Game.succProbability (do
         let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
         let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-        let z ← P.blsBankedReduction d (threshToSingleBLSForger P d params I hI A)
+        let z ← P.blsBankedReduction d (threshToSingleBLSForger P d params I hIJ A)
           (Qs + (Qs + Qro) + 1)
           ((PMF.uniformOfFintype (Fin (Qs + 1))).map fun i => decide (i.val = 0))
           (α • P.G₀.generator d) (α • P.G₁.generator d) (β • P.G₀.generator d)
         return decide (z = (α * β) • P.G₀.generator d)) : ℝ) := by
-  rw [threshBLSEufCmaGame_eq_single P d params I hI A]
+  rw [threshBLSEufCmaGame_eq_single P d params I hIJ hJ A]
   exact P.succProbability_eufCmaGame_blsTypedROMScheme_le d
-    (threshToSingleBLSForger P d params I hI A)
-    (callBounded_threshToSingleBLSForger P d params I hI hA)
+    (threshToSingleBLSForger P d params I hIJ A)
+    (callBounded_threshToSingleBLSForger P d params I hIJ hA)
 
 end ThresholdEUFCMA
 
