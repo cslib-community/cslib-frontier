@@ -16,6 +16,7 @@ public import Mathlib.Data.Set.Card
 
 import Cslib.Foundations.Data.Fin.Tuple
 import CslibFrontier.Foundations.Algebra.MvPolynomial.FewnomialCircuits.BivariateTrinomials
+import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
@@ -91,11 +92,6 @@ private lemma support_card_C_mul_X_pow_le_one {σ : Type*} (c : ℝ) (r : σ) (k
   rw [C_mul_X_pow_eq_monomial]
   exact card_support_monomial_le_one _ _
 
-private lemma support_card_X_le_one {σ : Type*} (r : σ) :
-    (X r : MvPolynomial σ ℝ).support.card ≤ 1 := by
-  rw [X]
-  exact card_support_monomial_le_one _ _
-
 private lemma support_card_add_sub_le_three {σ : Type*}
     (p q r : MvPolynomial σ ℝ) (hp : p.support.card ≤ 1) (hq : q.support.card ≤ 1)
     (hr : r.support.card ≤ 1) :
@@ -111,7 +107,7 @@ private lemma drrsTrinomialSys_support_card_le (i : Fin 2) :
     exact support_card_add_sub_le_three _ _ _
       (support_card_X_pow_le_one _ _)
       (support_card_C_mul_X_pow_le_one _ _ _)
-      (support_card_X_le_one _)
+      (card_support_X_le_one _)
 
 private lemma eval_drrsTrinomialSys_zero (x : Fin 2 → ℝ) :
     eval x (drrsTrinomialSys 0) = (x 0) ^ 6 + 44 / 31 * (x 1) ^ 3 - x 1 := by
@@ -578,16 +574,6 @@ private lemma support_card_rename_le {σ τ : Type*} {f : σ → τ}
   classical
   rw [support_rename_of_injective hf]
   exact card_image_le
-
-private lemma pderiv_rename_of_ne {σ τ : Type*} {f : σ → τ} {y : τ}
-    (hy : ∀ x, f x ≠ y) (p : MvPolynomial σ ℝ) :
-    pderiv y (rename f p) = 0 := by
-  induction p using MvPolynomial.induction_on with
-  | C a =>
-    rw [rename_C]
-    exact pderiv_C
-  | add p q hp hq => simp [hp, hq]
-  | mul_X p x hp => simp [hp, pderiv_X_of_ne (hy x)]
 
 private noncomputable def mvPolyBlockSum {m k : ℕ}
     (P : Fin m → MvPolynomial (Fin m) ℝ) (Q : Fin k → MvPolynomial (Fin k) ℝ) :

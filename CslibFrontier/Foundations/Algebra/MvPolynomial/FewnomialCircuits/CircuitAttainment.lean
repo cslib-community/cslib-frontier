@@ -432,7 +432,7 @@ private lemma circuitLift_jac_eq {x : Fin n → ℝ} (hx : ∀ r, 0 < x r) :
   simp only [Matrix.map_apply, jacobianMatrix, fewnomialJacMatrix, Matrix.of_apply,
     circuitLiftPoly, map_sum]
   exact Finset.sum_congr rfl fun j _ =>
-    eval_pderiv_monomial_eq_rpow (liftMonom sc.w j) (circuitLiftCmat hn sc i j) r hx
+    eval_pderiv_monomial_eq_rpow (liftMonom sc.w j) (circuitLiftCmat hn sc i j) r (hx r).ne'
 
 private lemma circuitLift_monom_j1_iff {x : Fin n → ℝ} {s : ℝ} (hx_pos : ∀ r, 0 < x r)
     (htail : ∀ r, r ≠ ⟨0, hn⟩ → x r = sc.b r.succ + s) :

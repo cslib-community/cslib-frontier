@@ -67,8 +67,8 @@ are declared as exposed reducible `abbrev`s so callers retain definitional equal
 expanded set comprehensions while theorem statements avoid inline `let` bindings.
 
 The circuit bound factors out the linear-algebraic Gale duality construction at a base
-nondegenerate zero (`exists_galeDuality_pair`), reducing the `n`-dimensional nondegenerate zero set
-injectively to the zero set of a 1D non-stationary Gale logarithmic master function.
+nondegenerate zero (`exists_galeDuality_witness`), reducing the `n`-dimensional nondegenerate zero
+set injectively to the zero set of a 1D non-stationary Gale logarithmic master function.
 
 ## References
 
@@ -731,9 +731,10 @@ lemma eval_monomial_eq_rpow_prod {n : ℕ} (d : Fin n →₀ ℕ) (c : ℝ) (x :
   refine Finset.prod_congr rfl fun r _ => ?_
   exact (Real.rpow_natCast (x r) (d r)).symm
 
-/-- Evaluation of `pderiv r (monomial d c)` on `ℝ_{>0}^n` in real-exponent fewnomial form. -/
+/-- Evaluation of `pderiv r (monomial d c)` at any point with `x r ≠ 0` in real-exponent fewnomial
+form. -/
 lemma eval_pderiv_monomial_eq_rpow {n : ℕ} (d : Fin n →₀ ℕ) (c : ℝ) (r : Fin n)
-    {x : Fin n → ℝ} (hx : ∀ s, 0 < x s) :
+    {x : Fin n → ℝ} (hx : x r ≠ 0) :
     eval x (pderiv r (monomial d c)) =
       c * (d r : ℝ) * (x r)⁻¹ * ∏ s : Fin n, (x s) ^ (d s : ℝ) := by
   have hmul :
@@ -748,11 +749,10 @@ lemma eval_pderiv_monomial_eq_rpow {n : ℕ} (d : Fin n →₀ ℕ) (c : ℝ) (r
       _ = (d r : ℝ) * eval x (monomial d c) := by
             rw [map_nsmul, nsmul_eq_mul]
   rw [eval_monomial_eq_rpow_prod d c x] at hmul
-  have hne : x r ≠ 0 := ne_of_gt (hx r)
   calc
     eval x (pderiv r (monomial d c))
         = (x r)⁻¹ * (x r * eval x (pderiv r (monomial d c))) := by
-          field_simp [hne]
+          field_simp [hx]
     _ = (x r)⁻¹ * ((d r : ℝ) * (c * ∏ s : Fin n, (x s) ^ (d s : ℝ))) := by
           rw [hmul]
     _ = c * (d r : ℝ) * (x r)⁻¹ * ∏ s : Fin n, (x s) ^ (d s : ℝ) := by
@@ -825,7 +825,7 @@ theorem ncard_nondegPosZeros_mvPolyCircuit_le {n : ℕ} (hn : 1 ≤ n)
           ∑ d ∈ S, (P i).coeff d *
             ((d r : ℝ) * (x r)⁻¹ * ∏ s : Fin n, (x s) ^ (d s : ℝ)) := by
       refine Finset.sum_congr rfl fun d _ => ?_
-      rw [eval_pderiv_monomial_eq_rpow d ((P i).coeff d) r hx]
+      rw [eval_pderiv_monomial_eq_rpow d ((P i).coeff d) r (hx r).ne']
       ring
     rw [h1, hsum_eq (fun d => (d r : ℝ) * (x r)⁻¹ * ∏ s : Fin n, (x s) ^ (d s : ℝ)) i]
     refine Finset.sum_congr rfl fun j _ => ?_
