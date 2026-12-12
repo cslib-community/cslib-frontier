@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Log
+public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Dimension.Finite
@@ -57,6 +58,8 @@ counting proof for `m × n` and `n × n` matrices over any finite field `K` of s
 
 ## Main results
 
+* `Matrix.card_matrix_le_four_mul_card_GL`: at least a quarter of square matrices over any finite
+  field are invertible.
 * `Matrix.card_rank_le_mul_lt`: counting step showing fewer than
   `4 q ^ (|m| |n| - (|m| - r) (|n| - r))` of the `m × n` matrices over `K` have rank at most `r`.
 * `Matrix.card_rigidity_lt_mul_le`: Hamming-ball union-bound step on the number of `m × n` matrices
@@ -251,6 +254,15 @@ private theorem card_matrix_eq_pow :
     Fintype.card (Matrix m n K) = Fintype.card K ^ (Fintype.card m * Fintype.card n) := by
   change Fintype.card (m → n → K) = _
   rw [Fintype.card_fun, Fintype.card_fun, ← pow_mul, mul_comm]
+
+/-- At least a quarter of the square matrices over every finite field are invertible. -/
+theorem card_matrix_le_four_mul_card_GL :
+    Fintype.card (Matrix n n K) ≤ 4 * Nat.card (GL n K) := by
+  let e := Fintype.equivFin n
+  have hGL : Nat.card (GL n K) = Nat.card (GL (Fin (Fintype.card n)) K) :=
+    Nat.card_congr (Units.mapEquiv (reindexAlgEquiv K K e).toMulEquiv).toEquiv
+  rw [card_matrix_eq_pow, pow_mul, hGL, card_GL_field]
+  exact pow_mul_le_four_mul_prod_sub Fintype.one_lt_card (Fintype.card n)
 
 /-- Counting step for finite-field rigidity bounds: over a finite field `K` of size `q`, fewer than
 `4 q ^ (|m| |n| - (|m| - r) (|n| - r))` of the `q ^ (|m| |n|)` matrices of size `m × n` have rank

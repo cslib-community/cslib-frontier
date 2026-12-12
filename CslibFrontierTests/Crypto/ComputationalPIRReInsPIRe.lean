@@ -10,10 +10,10 @@ module
 import CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe
 
 /-!
-# Concrete Non-Vacuity Witnesses for ReInsPIRe (`t = 1` and `2D`)
+# Concrete Non-Vacuity Witnesses for ReInsPIRe (`t = 1`, `2D`, and `vReinsPIRe`)
 
 External `module` witnesses (without `import all`) for
-`CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe` (`Core` and `TwoDim`):
+`CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe` (`Core`, `TwoDim`, and `Verifiable`):
 
 1. **Multi-table `d = 4, P = 2, N = ![2, 3], W = 2, p = 2, q = 65537` witness**: verifies
    `ReInsPIReParams.Valid`, `asymModSwitchNoiseBound = 64`, `InspiRING.packNoiseBound = 9072`,
@@ -23,10 +23,13 @@ External `module` witnesses (without `import all`) for
    `reinspireWitnessParams` through a depth-1 RGSW CMux tree (`r₂* = 1`) and through monomial
    folding (`P = 2`, `W = d / P = 2`, `r₂* = 1`), all under nonzero KSK, query, RGSW, and
    modulus-switch noise.
-3. **Symmetric specialization & non-divisible `ZMod.modulusSwitch` wraparound witness**: exercises
+3. **vReinsPIRe witnesses (`witness_vReinsPIRe_p7_k2`, `witness_vReinsPIRe_verify_boundary`)**:
+   exact completeness of the honest protocol (`p = 7, κ = 2, N = 4, W = 3, q = 65541`) and
+   concrete rejecting forgery / cheating-satisfiability witnesses for `vReinsPIReVerify`.
+4. **Symmetric specialization & non-divisible `ZMod.modulusSwitch` wraparound witness**: exercises
    `asymModSwitch_eq_moduleLWEModulusSwitch` and `modulusSwitch_scaled_add_eq` on `p = 3, q = 257`
    with negative noise.
-4. **External defining-equation check**: exercises all non-exposed defining equations without
+5. **External defining-equation check**: exercises all non-exposed defining equations without
    `import all`.
 -/
 
@@ -276,5 +279,73 @@ theorem witness_reinspire2D_d4_p2
         2 * (2 - 1) * (65537 % 2) < 65537
     rw [reinspireWitness_hms, reinspireWitness_hpk]
     decide
+
+/-- vReinsPIRe witness parameters (`p = 7, κ = 2, N = 4, W = 3, d = 4, q = 65541 = 7 * 9363`). -/
+private def vParams : ReInsPIReParams where
+  m := 2; q := 65541; p := 7; bDec := 2; ℓ := 10
+  qA := 8192; qB := 4096; qReq := 65541; P := 3; N := fun _ => 4; W := 3
+
+/-- **vReinsPIRe witness**: the honest protocol is complete (here `p ∣ q`, so the carry term
+vanishes) under an explicit nonzero-noise budget. -/
+theorem witness_vReinsPIRe_p7_k2 (a : (c : Fin 3) → Fin 4 → Fin 4 → ZMod 65541)
+    (ksk5A kskNegA : Fin 10 → Negacyclic (ZMod 65541) 4) :
+    let prm := vParams
+    let D : Matrix (Fin 4) (Fin 3) (ZMod 7) := !![1, 2, 3; 4, 5, 6; 2, 0, 4; 3, 6, 1]
+    let M : Matrix (Fin 2) (Fin 4) (ZMod 7) := !![2, 1, 5, 3; 6, 4, 0, 2]
+    let γ : Fin 2 → ZMod 7 := ![3, 5]
+    let iStar : Fin 4 := ⟨2, by decide⟩
+    let s_int : Negacyclic ℤ 4 := Negacyclic.ofCoeffs ![1, 0, -1, 1]
+    let s : Negacyclic (ZMod 65541) 4 := castPoly s_int
+    let e5 : Fin 10 → Negacyclic ℤ 4 := fun _ => Negacyclic.ofCoeffs ![1, 0, -1, 0]
+    let eNeg : Fin 10 → Negacyclic ℤ 4 := fun _ => Negacyclic.ofCoeffs ![0, 1, 0, -1]
+    let kb : InspiRING.KeyBundle 4 65541 10 :=
+      { ksk5 := ⟨fun j => ⟨ksk5A j, ksk5A j * s + (2 ^ (j.val * 2) : ZMod 65541) •
+          galoisAutomorph 5 InspiRING.odd_five s + castPoly (e5 j)⟩⟩
+        kskNeg := ⟨fun j => ⟨kskNegA j, kskNegA j * s + (2 ^ (j.val * 2) : ZMod 65541) •
+          galoisAutomorph (2 * 2 ^ 2 - 1) (InspiRING.odd_two_mul_two_pow_sub_one 2) s +
+            castPoly (eNeg j)⟩⟩ }
+    let H := vReinsPIReDigest M D
+    let qry := vReinsPIReQuery prm rfl (fun _ => rfl) s kb a (fun _ _ => 1) M γ iStar
+    let yz := vReinsPIReDecode prm rfl rfl s (vReinsPIReAnswer prm (fun _ => rfl) rfl D a qry)
+    yz.1 = D iStar ∧ (∀ c : Fin 2, yz.2 c = H c + γ c • D iStar) ∧
+      vReinsPIReVerify H γ yz.1 yz.2 = true := by
+  extract_lets prm D M γ iStar s_int s e5 eNeg kb H qry yz
+  have hval : prm.Valid :=
+    ⟨by decide, ⟨32770, by decide⟩, by decide, by decide, by decide, by decide, by decide⟩
+  have hkb : InspiRING.IsKeyBundle (m := 2) (q := 65541) (ℓ := 10) 2 s kb e5 eNeg := by
+    constructor <;> (intro _; simp only [kb, Ciphertext.phase]; rw [add_assoc, add_sub_cancel_left])
+  have hmax : prm.maxHeight = 4 := by
+    change Finset.univ.sup (fun _ : Fin 3 => 4) = 4
+    decide
+  have hms : asymModSwitchNoiseBound 65541 8192 4096 4 1 = 24 := by decide
+  have hpk : InspiRING.packNoiseBound 2 2 10 1 = 1440 := by decide
+  refine vReinsPIRe_complete prm hval rfl (fun _ => rfl) rfl 1 1 1 s_int
+    (fun i => by fin_cases i <;> decide) kb e5 eNeg hkb (fun _ i => by fin_cases i <;> decide)
+    (fun _ i => by fin_cases i <;> decide) D a (fun _ _ => 1) (fun _ _ => by decide) M γ iStar ?_
+  rw [hmax]
+  change 2 * 7 * (4 * (7 - 1) * 1 + 4 * (7 - 1) ^ 2 / 7 * (65541 % 7) +
+    InspiRING.packNoiseBound 2 2 10 1 + asymModSwitchNoiseBound 65541 8192 4096 4 1) +
+      2 * (7 - 1) * (65541 % 7) < 65541
+  rw [hms, hpk]
+  decide
+
+/-- Concrete boundary witnesses for `vReinsPIReVerify` (`p = 7, κ = 2, N = 4, W = 3`):
+1. A forged record `yBad ≠ D iStar` paired with honest tags fails verification (`= false`).
+2. Adapting the tags for a fixed `(M, γ)` witnesses that the cheating predicate
+   `y' ≠ D iStar ∧ vReinsPIReVerify (M * D) γ y' z' = true` is satisfiable (`= true`). -/
+theorem witness_vReinsPIRe_verify_boundary :
+    let D : Matrix (Fin 4) (Fin 3) (ZMod 7) := !![1, 2, 3; 4, 5, 6; 2, 0, 4; 3, 6, 1]
+    let M : Matrix (Fin 2) (Fin 4) (ZMod 7) := !![2, 1, 5, 3; 6, 4, 0, 2]
+    let γ : Fin 2 → ZMod 7 := ![3, 5]
+    let iStar : Fin 4 := ⟨2, by decide⟩
+    let H := vReinsPIReDigest M D
+    let yBad : Fin 3 → ZMod 7 := ![2, 0, 5]
+    let zHonest : Fin 2 → Fin 3 → ZMod 7 := fun c => H c + γ c • D iStar
+    let zCheat : Fin 2 → Fin 3 → ZMod 7 := fun c => H c + γ c • yBad
+    yBad ≠ D iStar ∧
+      vReinsPIReVerify H γ yBad zHonest = false ∧
+      vReinsPIReVerify H γ yBad zCheat = true := by
+  extract_lets D M γ iStar H yBad zHonest zCheat
+  exact ⟨by decide, by decide, by decide⟩
 
 end CslibFrontierTests.Crypto.ComputationalPIRReInsPIRe

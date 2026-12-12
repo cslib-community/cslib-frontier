@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.VertexSeparator
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
+import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
@@ -19,7 +20,6 @@ import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Uniform Word-RAM program for minimum vertex separators
@@ -96,7 +96,7 @@ private theorem length_encodeBoolVec {n : ℕ} (v : Vector Bool n) :
   simp [encodeBoolVec]
 
 private theorem getElem_encodeBoolVec {n : ℕ} (v : Vector Bool n) (i : Fin n) :
-    (encodeBoolVec v)[i.val]'(by rw [length_encodeBoolVec]; exact i.isLt) =
+    (encodeBoolVec v)[i.val]'((length_encodeBoolVec v).symm ▸ i.isLt) =
       if vget v i then 1 else 0 := by
   simp [encodeBoolVec]
 
@@ -107,75 +107,64 @@ private theorem length_encodeSepInput {n : ℕ} (G : SimpleGraph (Fin n)) [Decid
     length_flattenMatrix]
   omega
 
+private theorem mem_init_cons_middle {n : ℕ} (pre mid suf : List ℕ) {i : ℕ}
+    (hi : i < mid.length) :
+    (Memory.State.init (n :: (pre ++ mid ++ suf))).mem (2 + pre.length + i) = mid[i]'hi := by
+  change (if 2 + pre.length + i = 0 then (n :: (pre ++ mid ++ suf)).length
+    else (n :: (pre ++ mid ++ suf)).getD (2 + pre.length + i - 1) 0) = _
+  rw [ite_eq_right (by omega), show 2 + pre.length + i - 1 = (pre.length + i) + 1 by omega]
+  change (pre ++ mid ++ suf).getD (pre.length + i) 0 = _
+  rw [List.getD_eq_getElem?_getD, List.append_assoc,
+    List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
+    List.getElem?_append_left hi, List.getElem?_eq_getElem hi, Option.getD_some]
+
 private theorem sepInit_mem_Z {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (Z A B : Vector Bool n) (v : Fin n) :
     (Memory.State.init (encodeSepInput G Z A B)).mem (2 + v.val) =
       if vget Z v then 1 else 0 := by
-  have hv : v.val < (encodeBoolVec Z).length := by rw [length_encodeBoolVec]; exact v.isLt
-  change (if 2 + v.val = 0 then (encodeSepInput G Z A B).length
-    else (encodeSepInput G Z A B).getD (2 + v.val - 1) 0) = _
-  rw [ite_eq_right (by omega), show 2 + v.val - 1 = v.val + 1 by omega]
-  change (encodeBoolVec Z ++ encodeBoolVec A ++ encodeBoolVec B ++
-    flattenMatrix (fun u w : Fin n => if G.Adj u w then 1 else 0)).getD v.val 0 = _
-  rw [List.getD_eq_getElem?_getD, List.append_assoc, List.append_assoc,
-    List.getElem?_append_left hv, List.getElem?_eq_getElem hv, Option.getD_some,
-    getElem_encodeBoolVec]
+  have h := mem_init_cons_middle (n := n) [] (encodeBoolVec Z)
+    (encodeBoolVec A ++ encodeBoolVec B ++
+      flattenMatrix (fun u w : Fin n => if G.Adj u w then 1 else 0))
+    (i := v.val) (by simp [length_encodeBoolVec])
+  simpa only [encodeSepInput, List.nil_append, List.append_assoc, List.length_nil, Nat.add_zero,
+    getElem_encodeBoolVec] using h
 
 private theorem sepInit_mem_A {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (Z A B : Vector Bool n) (v : Fin n) :
     (Memory.State.init (encodeSepInput G Z A B)).mem (2 + n + v.val) =
       if vget A v then 1 else 0 := by
-  have hv : v.val < (encodeBoolVec A).length := by rw [length_encodeBoolVec]; exact v.isLt
-  change (if 2 + n + v.val = 0 then (encodeSepInput G Z A B).length
-    else (encodeSepInput G Z A B).getD (2 + n + v.val - 1) 0) = _
-  rw [ite_eq_right (by omega), show 2 + n + v.val - 1 = (n + v.val) + 1 by omega]
-  change (encodeBoolVec Z ++ encodeBoolVec A ++ encodeBoolVec B ++
-    flattenMatrix (fun u w : Fin n => if G.Adj u w then 1 else 0)).getD (n + v.val) 0 = _
-  rw [List.getD_eq_getElem?_getD, List.append_assoc, List.append_assoc,
-    List.getElem?_append_right (by rw [length_encodeBoolVec]; omega),
-    length_encodeBoolVec, Nat.add_sub_cancel_left,
-    List.getElem?_append_left hv, List.getElem?_eq_getElem hv, Option.getD_some,
-    getElem_encodeBoolVec]
+  have h := mem_init_cons_middle (n := n) (encodeBoolVec Z) (encodeBoolVec A)
+    (encodeBoolVec B ++ flattenMatrix (fun u w : Fin n => if G.Adj u w then 1 else 0))
+    (i := v.val) (by simp [length_encodeBoolVec])
+  simpa only [encodeSepInput, List.append_assoc, length_encodeBoolVec,
+    getElem_encodeBoolVec] using h
 
 private theorem sepInit_mem_B {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (Z A B : Vector Bool n) (v : Fin n) :
     (Memory.State.init (encodeSepInput G Z A B)).mem (2 + 2 * n + v.val) =
       if vget B v then 1 else 0 := by
-  have hv : v.val < (encodeBoolVec B).length := by rw [length_encodeBoolVec]; exact v.isLt
-  change (if 2 + 2 * n + v.val = 0 then (encodeSepInput G Z A B).length
-    else (encodeSepInput G Z A B).getD (2 + 2 * n + v.val - 1) 0) = _
-  rw [ite_eq_right (by omega), show 2 + 2 * n + v.val - 1 = (2 * n + v.val) + 1 by omega]
-  change (encodeBoolVec Z ++ encodeBoolVec A ++ encodeBoolVec B ++
-    flattenMatrix (fun u w : Fin n => if G.Adj u w then 1 else 0)).getD (2 * n + v.val) 0 = _
-  rw [List.getD_eq_getElem?_getD, List.append_assoc, List.append_assoc,
-    List.getElem?_append_right (by rw [length_encodeBoolVec]; omega),
-    length_encodeBoolVec, show 2 * n + v.val - n = n + v.val by omega,
-    List.getElem?_append_right (by rw [length_encodeBoolVec]; omega),
-    length_encodeBoolVec, Nat.add_sub_cancel_left,
-    List.getElem?_append_left hv, List.getElem?_eq_getElem hv, Option.getD_some,
-    getElem_encodeBoolVec]
+  have h := mem_init_cons_middle (n := n) (encodeBoolVec Z ++ encodeBoolVec A) (encodeBoolVec B)
+    (flattenMatrix (fun u w : Fin n => if G.Adj u w then 1 else 0))
+    (i := v.val) (by simp [length_encodeBoolVec])
+  rw [List.length_append, length_encodeBoolVec, length_encodeBoolVec, ← Nat.two_mul] at h
+  simpa only [encodeSepInput, getElem_encodeBoolVec] using h
 
 private theorem sepInit_mem_edge {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (Z A B : Vector Bool n) (u v : Fin n) :
     (Memory.State.init (encodeSepInput G Z A B)).mem (2 + 3 * n + u.val * n + v.val) =
       if G.Adj u v then 1 else 0 := by
-  have hlt :
-      u.val * n + v.val <
-        (flattenMatrix (fun a b : Fin n => if G.Adj a b then 1 else 0)).length := by
-    rw [length_flattenMatrix]; exact List.mul_add_lt_sq u.isLt v.isLt
-  change (if 2 + 3 * n + u.val * n + v.val = 0 then (encodeSepInput G Z A B).length
-    else (encodeSepInput G Z A B).getD (2 + 3 * n + u.val * n + v.val - 1) 0) = _
-  rw [ite_eq_right (by omega), show 2 + 3 * n + u.val * n + v.val - 1 =
-    (3 * n + (u.val * n + v.val)) + 1 by omega]
-  change (encodeBoolVec Z ++ encodeBoolVec A ++ encodeBoolVec B ++
-    flattenMatrix (fun a b : Fin n => if G.Adj a b then 1 else 0)).getD
-      (3 * n + (u.val * n + v.val)) 0 = _
-  rw [List.getD_eq_getElem?_getD,
-    List.getElem?_append_right (by simp only [List.length_append, length_encodeBoolVec]; omega),
-    show (encodeBoolVec Z ++ encodeBoolVec A ++ encodeBoolVec B).length = 3 * n by
-      simp only [List.length_append, length_encodeBoolVec]; omega,
-    Nat.add_sub_cancel_left, List.getElem?_eq_getElem hlt, Option.getD_some,
-    getElem_flattenMatrix]
+  have hlt : u.val * n + v.val <
+      (flattenMatrix (fun a b : Fin n => if G.Adj a b then 1 else 0)).length := by
+    rw [length_flattenMatrix]
+    exact List.mul_add_lt_sq u.isLt v.isLt
+  have h := mem_init_cons_middle (n := n)
+    (encodeBoolVec Z ++ encodeBoolVec A ++ encodeBoolVec B)
+    (flattenMatrix (fun a b : Fin n => if G.Adj a b then 1 else 0)) [] hlt
+  have hlen : (encodeBoolVec Z ++ encodeBoolVec A ++ encodeBoolVec B).length = 3 * n := by
+    simp only [List.length_append, length_encodeBoolVec]
+    omega
+  rw [hlen, List.append_nil, ← Nat.add_assoc] at h
+  simpa only [encodeSepInput, getElem_flattenMatrix] using h
 
 private theorem inputFits_encodeSepInput {n w : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (Z A B : Vector Bool n) (hw : Fits w (sepWorkspace n)) :
@@ -188,26 +177,17 @@ private theorem inputFits_encodeSepInput {n w : ℕ} (G : SimpleGraph (Fin n)) [
     split_ifs
     · exact h1
     · exact fits_zero w
-  refine ⟨by rw [length_encodeSepInput]; wram_omega, fun x hx => ?_⟩
+  refine ⟨by
+      rw [length_encodeSepInput]
+      wram_omega,
+    fun x hx => ?_⟩
   simp only [encodeSepInput, List.mem_cons, List.mem_append] at hx
   rcases hx with rfl | (((hx | hx) | hx) | hx)
   · wram_omega
   · exact hbv Z x hx
   · exact hbv A x hx
   · exact hbv B x hx
-  · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-    rw [length_flattenMatrix] at hi
-    have hn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at hi
-    have hu : i / n < n := Nat.div_lt_of_lt_mul hi
-    have hv : i % n < n := Nat.mod_lt i hn
-    have hidx : i = (⟨i / n, hu⟩ : Fin n).val * n + (⟨i % n, hv⟩ : Fin n).val :=
-      (Nat.div_add_mod' i n).symm
-    have he := getElem_flattenMatrix (W := fun a b : Fin n => if G.Adj a b then 1 else 0)
-      ⟨i / n, hu⟩ ⟨i % n, hv⟩
-    have hval : (flattenMatrix (fun a b : Fin n => if G.Adj a b then 1 else 0))[i] =
-        if G.Adj ⟨i / n, hu⟩ ⟨i % n, hv⟩ then 1 else 0 := by
-      rw [← he]; congr 1
-    rw [hval]
+  · obtain ⟨u, v, rfl⟩ := mem_flattenMatrix_iff.mp hx
     split_ifs
     · exact h1
     · exact fits_zero w
@@ -375,15 +355,19 @@ private theorem memoryCost_sepMain_le (n : ℕ) (s : Memory.State) :
     refine memoryCost_bind_le
       (memoryCost_iterate_le_of sepExtractStep 5 n hex n 0 t5) fun _ _ => le_refl 0
   refine htot.trans ?_
-  dsimp only [sepScratch, sepNodes, ekScratch, ekCost]
   set k := n + 1 with hk
-  have hnv : n + n + 2 + 1 ≤ 3 * k := by omega
-  have hpow5 : (n + n + 2 + 1) ^ 5 ≤ (3 * k) ^ 5 := Nat.pow_le_pow_left hnv 5
-  have h35 : (3 * k) ^ 5 = 243 * k ^ 5 := by ring
+  have hek := Internal.ekCost_three_mul_le (nv := sepNodes n) (k := k) (by
+    dsimp only [sepNodes, k]
+    omega)
+  dsimp only [sepScratch, sepNodes, ekScratch]
   have hk2 : k ^ 2 ≤ k ^ 5 := Nat.pow_le_pow_right (by omega) (by decide)
   have hk1 : 1 ≤ k ^ 5 := Nat.one_le_pow _ _ (by omega)
-  have hn2 : n * n ≤ k ^ 2 := by rw [hk]; nlinarith
-  have hnv2 : (n + n + 2) * (n + n + 2) ≤ 9 * k ^ 2 := by rw [hk]; nlinarith
+  have hn2 : n * n ≤ k ^ 2 := by
+    rw [hk]
+    nlinarith
+  have hnv2 : (n + n + 2) * (n + n + 2) ≤ 9 * k ^ 2 := by
+    rw [hk]
+    nlinarith
   nlinarith
 
 private abbrev SepReady (w n : ℕ) (s : Memory.State) : Prop :=
@@ -401,8 +385,9 @@ private theorem validHistory_sepMain {w n : ℕ} {st : Memory.State}
   refine validHistory_bind_step halloc ?_
   set s1 := (Memory.spec 0).clientState st (Memory.alloc (sepScratch n))
   have hs1 : SepReady w n s1 :=
-    ⟨wellFormed_clientState hwf halloc,
-      by change sepWorkspace n ≤ st.frontier + sepScratch n; wram_omega⟩
+    ⟨wellFormed_clientState hwf halloc, by
+      change sepWorkspace n ≤ st.frontier + sepScratch n
+      wram_omega⟩
   have hfill := validHistory_fillConstProg (base := sepMatBase n) (val := 0)
     (count := sepNodes n * sepNodes n) hs1.1 (by wram_omega [hs1.2]) (fits_zero w)
   refine validHistory_bind_step hfill ?_
@@ -473,6 +458,166 @@ private theorem splitNode_equivFin_val {n : ℕ} :
     (∀ v : Fin n, (SplitNode.equivFin n (.outV v)).val = v.val + n + 2) :=
   ⟨rfl, rfl, fun _ => rfl, fun _ => rfl⟩
 
+private def sepCapF (n : ℕ) (st : Memory.State) (kA kB kZ ku kv x y : ℕ) : ℕ :=
+  if x = 0 ∧ 2 ≤ y ∧ y < kA + 2 then if st.mem (2 + n + (y - 2)) = 0 then 0 else n + 1
+  else if n + 2 ≤ x ∧ x < kB + n + 2 ∧ y = 1 then
+    if st.mem (2 + 2 * n + (x - n - 2)) = 0 then 0 else n + 1
+  else if 2 ≤ x ∧ x < kZ + 2 ∧ y = x + n then if st.mem (2 + (x - 2)) = 0 then 1 else 0
+  else if (n + 2 ≤ x ∧ x < ku + n + 2 ∧ 2 ≤ y ∧ y < n + 2) ∨
+      (x = ku + n + 2 ∧ 2 ≤ y ∧ y < kv + 2) then
+    if st.mem (2 + 3 * n + (x - n - 2) * n + (y - 2)) = 0 then 0 else n + 1
+  else 0
+
+private abbrev SepMatInv (n : ℕ) (st : Memory.State) (f : ℕ → ℕ → ℕ) (t : Memory.State) : Prop :=
+  (∀ a < sepMatBase n, t.mem a = st.mem a) ∧
+    ∀ x y : Fin (sepNodes n), t.mem (sepMatBase n + x.val * sepNodes n + y.val) = f x.val y.val
+
+private theorem sepMatWrite_inv {n a b v : ℕ} {st t : Memory.State} {f f' : ℕ → ℕ → ℕ}
+    (hb : b < sepNodes n) (hI : SepMatInv n st f t)
+    (hv : f' a b = v) (hF : ∀ x y, ¬(x = a ∧ y = b) → f x y = f' x y) :
+    SepMatInv n st f' ⟨Function.update t.mem (sepMatBase n + a * sepNodes n + b) v, t.frontier⟩ :=
+  ⟨fun a' ha' => (Function.update_of_ne (by omega) _ _).trans (hI.1 a' ha'),
+    Internal.rowMajor_update_eq hb hI.2 fun x y _ _ => by
+      by_cases h : x = a ∧ y = b
+      · rw [ite_eq_left h, h.1, h.2, hv]
+      · exact (ite_eq_right h).trans (hF x y h)⟩
+
+private theorem sepVertLoop_spec {n : ℕ} {st st1 : Memory.State}
+    (h1 : SepMatInv n st (sepCapF n st 0 0 0 0 0) st1) :
+    SepMatInv n st (sepCapF n st n n n 0 0)
+      ((Memory.spec 0).clientState st1 (iterate sepVertStep n n 0)) := by
+  have h2 := iterate_invariant_of sepVertStep n
+    (fun rem (k : ℕ) t => k + rem = n ∧ SepMatInv n st (sepCapF n st k k k 0 0) t)
+    (fun rem k t ⟨hsum, hI⟩ => by
+      unfold sepVertStep
+      rw [clientResult_bind_read, clientResult_bind_read, clientResult_bind_read,
+        clientResult_bind_write, clientResult_bind_write, clientResult_bind_write,
+        clientResult_pure,
+        clientState_bind_read, clientState_bind_read, clientState_bind_read,
+        clientState_bind_write, clientState_bind_write, clientState_bind_write,
+        clientState_pure]
+      dsimp only
+      rw [hI.1 (2 + k) (by wram_omega), hI.1 (2 + n + k) (by wram_omega),
+        hI.1 (2 + 2 * n + k) (by wram_omega)]
+      have hA := sepMatWrite_inv (a := 0) (b := k + 2)
+        (v := if st.mem (2 + n + k) = 0 then 0 else n + 1)
+        (f' := sepCapF n st (k + 1) k k 0 0) (by wram_omega) hI
+        (by
+          dsimp only [sepCapF]
+          rw [ite_eq_left (by omega), Nat.add_sub_cancel])
+        fun x y h => if_congr (by omega) rfl rfl
+      rw [Nat.zero_mul, Nat.add_zero] at hA
+      have hB := sepMatWrite_inv (a := k + n + 2) (b := 1)
+        (v := if st.mem (2 + 2 * n + k) = 0 then 0 else n + 1)
+        (f' := sepCapF n st (k + 1) (k + 1) k 0 0) (by wram_omega) hA
+        (by
+          dsimp only [sepCapF]
+          rw [ite_eq_right (by omega), ite_eq_left (by omega),
+            show k + n + 2 - n - 2 = k by omega])
+        fun x y h => if_congr Iff.rfl rfl (if_congr (by omega) rfl rfl)
+      exact ⟨by omega, sepMatWrite_inv (a := k + 2) (b := k + n + 2)
+        (v := if st.mem (2 + k) = 0 then 1 else 0)
+        (f' := sepCapF n st (k + 1) (k + 1) (k + 1) 0 0) (by wram_omega) hB
+        (by
+          dsimp only [sepCapF]
+          rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
+            Nat.add_sub_cancel])
+        fun x y h => if_congr Iff.rfl rfl (if_congr Iff.rfl rfl (if_congr (by omega) rfl rfl))⟩)
+    (n := n) (a := 0) (s := st1) ⟨Nat.zero_add _, h1⟩
+  obtain ⟨hk2, hI2⟩ := h2
+  rw [Nat.add_zero] at hk2
+  rwa [hk2] at hI2
+
+private theorem sepEdgeLoop_spec {n : ℕ} {st st2 : Memory.State}
+    (h2 : SepMatInv n st (sepCapF n st n n n 0 0) st2) :
+    SepMatInv n st (sepCapF n st n n n n 0)
+      ((Memory.spec 0).clientState st2 (iterate sepEdgeOuter n n 0)) := by
+  have h3 := iterate_invariant_of sepEdgeOuter n
+    (fun rem (ku : ℕ) t => ku + rem = n ∧ SepMatInv n st (sepCapF n st n n n ku 0) t)
+    (fun rem ku t ⟨hsum, hI⟩ => by
+      have hku : ku < n := by omega
+      obtain ⟨hkv, hI'⟩ := iterate_invariant_of sepEdgeInner (n, ku)
+        (fun remv (kv : ℕ) t' =>
+          kv + remv = n ∧ SepMatInv n st (sepCapF n st n n n ku kv) t')
+        (fun remv kv t' ⟨hsumv, hI'⟩ => by
+          have hlt : ku * n + kv < n * n := List.mul_add_lt_sq hku (by omega)
+          unfold sepEdgeInner
+          rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_write,
+            clientState_bind_write, clientResult_pure, clientState_pure]
+          dsimp only
+          rw [hI'.1 _ (by wram_omega)]
+          exact ⟨by omega, sepMatWrite_inv (a := ku + n + 2) (b := kv + 2)
+            (v := if st.mem (2 + 3 * n + ku * n + kv) = 0 then 0 else n + 1)
+            (f' := sepCapF n st n n n ku (kv + 1)) (by wram_omega) hI'
+            (by
+              dsimp only [sepCapF]
+              rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+                ite_eq_left (Or.inr ⟨rfl, by omega, by omega⟩),
+                show ku + n + 2 - n - 2 = ku by omega, Nat.add_sub_cancel])
+            fun x y h => if_congr Iff.rfl rfl <| if_congr Iff.rfl rfl <| if_congr Iff.rfl rfl <|
+              if_congr (by omega) rfl rfl⟩)
+        (n := n) (a := 0) (s := t) ⟨Nat.zero_add _, hI⟩
+      unfold sepEdgeOuter
+      rw [clientResult_bind_read, clientResult_bind, clientResult_pure,
+        clientState_bind_read, clientState_bind, clientState_pure]
+      refine ⟨by omega, hI'.1, fun x y => ?_⟩
+      exact (hI'.2 x y).trans <| if_congr Iff.rfl rfl <| if_congr Iff.rfl rfl <|
+        if_congr Iff.rfl rfl <| if_congr (by omega) rfl rfl)
+    (n := n) (a := 0) (s := st2) ⟨Nat.zero_add _, h2⟩
+  obtain ⟨hk3, hI3⟩ := h3
+  rw [Nat.add_zero] at hk3
+  rwa [hk3] at hI3
+
+private theorem sepCapF_eq_vertexSplitNetwork_cap {n : ℕ} (G : SimpleGraph (Fin n))
+    [DecidableRel G.Adj] (Z A B : Vector Bool n) {st : Memory.State}
+    (hZ : ∀ v : Fin n, st.mem (2 + v.val) = if vget Z v then 1 else 0)
+    (hA : ∀ v : Fin n, st.mem (2 + n + v.val) = if vget A v then 1 else 0)
+    (hB : ∀ v : Fin n, st.mem (2 + 2 * n + v.val) = if vget B v then 1 else 0)
+    (hG : ∀ u v : Fin n, st.mem (2 + 3 * n + u.val * n + v.val) = if G.Adj u v then 1 else 0)
+    (x y : Fin (sepNodes n)) :
+    sepCapF n st n n n n 0 x.val y.val =
+      ((vertexSplitNetwork G Z A B).reindex (SplitNode.equivFin n)).cap x y := by
+  obtain ⟨hsrc0, hsnk1, hinV, houtV⟩ := splitNode_equivFin_val (n := n)
+  have hx_eq : x = SplitNode.equivFin n ((SplitNode.equivFin n).symm x) :=
+    ((SplitNode.equivFin n).apply_symm_apply x).symm
+  have hy_eq : y = SplitNode.equivFin n ((SplitNode.equivFin n).symm y) :=
+    ((SplitNode.equivFin n).apply_symm_apply y).symm
+  change _ = (vertexSplitNetwork G Z A B).cap ((SplitNode.equivFin n).symm x)
+    ((SplitNode.equivFin n).symm y)
+  generalize (SplitNode.equivFin n).symm x = sx at hx_eq
+  generalize (SplitNode.equivFin n).symm y = sy at hy_eq
+  have hxval : x.val = (SplitNode.equivFin n sx).val := congrArg Fin.val hx_eq
+  have hyval : y.val = (SplitNode.equivFin n sy).val := congrArg Fin.val hy_eq
+  cases sx <;> cases sy <;>
+    simp only [hsrc0, hsnk1, hinV, houtV, vertexSplitNetwork, vertexSplitCap] at hxval hyval ⊢ <;>
+    dsimp only [sepCapF]
+  all_goals try (split_ifs <;> omega)
+  · rename_i v
+    have hv := v.isLt
+    rw [ite_eq_left (by omega), show y.val - 2 = v.val by omega, hA v]
+    cases vget A v <;> rfl
+  · rename_i u v
+    have hu := u.isLt
+    have hv := v.isLt
+    rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+    by_cases huv : u = v
+    · subst huv
+      rw [ite_eq_left (by omega), show x.val - 2 = u.val by omega, hZ u]
+      cases vget Z u <;> simp
+    · have hne : u.val ≠ v.val := fun h => huv (Fin.ext h)
+      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (fun h => huv h.1)]
+  · rename_i u
+    have hu := u.isLt
+    rw [ite_eq_right (by omega), ite_eq_left (by omega), show x.val - n - 2 = u.val by omega, hB u]
+    cases vget B u <;> rfl
+  · rename_i u v
+    have hu := u.isLt
+    have hv := v.isLt
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+      ite_eq_left (Or.inl (by omega)), show x.val - n - 2 = u.val by omega,
+      show y.val - 2 = v.val by omega, hG u v]
+    by_cases h : G.Adj u v <;> simp [h]
+
 private theorem sepBuild_spec {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (Z A B : Vector Bool n) {st : Memory.State}
     (hZ : ∀ v : Fin n, st.mem (2 + v.val) = if vget Z v then 1 else 0)
@@ -489,153 +634,14 @@ private theorem sepBuild_spec {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel 
           ((vertexSplitNetwork G Z A B).reindex (SplitNode.equivFin n)).cap x y := by
   intro st1 st2 st3
   have h1 := fillConstProg_state (sepMatBase n) 0 (sepNodes n * sepNodes n) st
-  -- Capacities read from the input: `cA v`, `cB v` and `cZ v` for the source, sink and split arcs
-  -- of the vertex `v`, and `cE u v` for the arc `outV u → inV v`.
-  obtain ⟨cA, hcA⟩ : ∃ c : ℕ → ℕ, ∀ v, c v = if st.mem (2 + n + v) = 0 then 0 else n + 1 :=
-    ⟨_, fun _ => rfl⟩
-  obtain ⟨cB, hcB⟩ : ∃ c : ℕ → ℕ, ∀ v, c v = if st.mem (2 + 2 * n + v) = 0 then 0 else n + 1 :=
-    ⟨_, fun _ => rfl⟩
-  obtain ⟨cZ, hcZ⟩ : ∃ c : ℕ → ℕ, ∀ v, c v = if st.mem (2 + v) = 0 then 1 else 0 :=
-    ⟨_, fun _ => rfl⟩
-  obtain ⟨cE, hcE⟩ : ∃ c : ℕ → ℕ → ℕ,
-      ∀ u v, c u v = if st.mem (2 + 3 * n + u * n + v) = 0 then 0 else n + 1 :=
-    ⟨_, fun _ _ => rfl⟩
-  -- Capacity matrix once the source, sink and split arcs of the first `kA`, `kB` and `kZ`
-  -- vertices, the edge rows `< ku` and the first `kv` cells of row `ku` are set.
-  let F (kA kB kZ ku kv x y : ℕ) : ℕ :=
-    if x = 0 ∧ 2 ≤ y ∧ y < kA + 2 then cA (y - 2)
-    else if n + 2 ≤ x ∧ x < kB + n + 2 ∧ y = 1 then cB (x - n - 2)
-    else if 2 ≤ x ∧ x < kZ + 2 ∧ y = x + n then cZ (x - 2)
-    else if (n + 2 ≤ x ∧ x < ku + n + 2 ∧ 2 ≤ y ∧ y < n + 2) ∨
-        (x = ku + n + 2 ∧ 2 ≤ y ∧ y < kv + 2) then cE (x - n - 2) (y - 2)
-    else 0
-  -- `Inv f t`: `t` agrees with `st` below the matrix and holds the matrix `f`.
-  obtain ⟨Inv, hInv⟩ : ∃ Inv : (ℕ → ℕ → ℕ) → Memory.State → Prop, ∀ f t, Inv f t ↔
-      (∀ a < sepMatBase n, t.mem a = st.mem a) ∧ ∀ x y : Fin (sepNodes n),
-        t.mem (sepMatBase n + x.val * sepNodes n + y.val) = f x.val y.val :=
-    ⟨_, fun _ _ => Iff.rfl⟩
-  -- Writing `v` to the cell `(a, b)` turns the matrix `f` into `f'` when they differ only there.
-  have hwrite : ∀ {f f' : ℕ → ℕ → ℕ} {addr a b v} {t : Memory.State},
-      addr = sepMatBase n + a * sepNodes n + b → a < sepNodes n → b < sepNodes n → Inv f t →
-      f' a b = v → (∀ x y, ¬(x = a ∧ y = b) → f x y = f' x y) →
-      Inv f' ⟨Function.update t.mem addr v, t.frontier⟩ := by
-    intro f f' addr a b v t haddr ha hb hI hv hF
-    obtain ⟨hlo, hmat⟩ := (hInv _ _).1 hI
-    subst haddr
-    refine (hInv _ _).2 ⟨fun a' ha' => (Function.update_of_ne (by omega) _ _).trans (hlo a' ha'),
-      fun x y => ?_⟩
-    have hc : sepMatBase n + x.val * sepNodes n + y.val = sepMatBase n + a * sepNodes n + b ↔
-        x.val = a ∧ y.val = b := by
-      simpa only [Nat.add_assoc, Nat.add_right_inj, Fin.ext_iff] using
-        (List.fin_mul_add_inj (x₁ := x) (y₁ := y) (x₂ := ⟨a, ha⟩) (y₂ := ⟨b, hb⟩))
-    refine (Function.update_apply _ _ _ _).trans <| (if_congr hc rfl (hmat x y)).trans ?_
-    by_cases h : x.val = a ∧ y.val = b
-    · rw [ite_eq_left h, h.1, h.2, hv]
-    · exact (ite_eq_right h).trans (hF _ _ h)
-  have h2 := iterate_invariant_of sepVertStep n
-    (fun rem (k : ℕ) t => k + rem = n ∧ Inv (F k k k 0 0) t)
-    (fun rem k t ⟨hsum, hI⟩ => by
-      unfold sepVertStep
-      rw [clientResult_bind_read, clientResult_bind_read, clientResult_bind_read,
-        clientResult_bind_write, clientResult_bind_write, clientResult_bind_write,
-        clientResult_pure,
-        clientState_bind_read, clientState_bind_read, clientState_bind_read,
-        clientState_bind_write, clientState_bind_write, clientState_bind_write,
-        clientState_pure]
-      dsimp only
-      have hlo := ((hInv _ _).1 hI).1
-      rw [hlo (2 + k) (by wram_omega), hlo (2 + n + k) (by wram_omega),
-        hlo (2 + 2 * n + k) (by wram_omega), ← hcA, ← hcB, ← hcZ]
-      have hA := hwrite (a := 0) (b := k + 2) (v := cA k) (f' := F (k + 1) k k 0 0)
-        (by rw [Nat.zero_mul, Nat.add_zero]) (by wram_omega) (by wram_omega) hI
-        (by dsimp only [F]; split_ifs <;> first | omega | congr 1)
-        fun x y h => if_congr (by omega) rfl rfl
-      have hB := hwrite (a := k + n + 2) (b := 1) (v := cB k) (f' := F (k + 1) (k + 1) k 0 0)
-        rfl (by wram_omega) (by wram_omega) hA
-        (by dsimp only [F]; split_ifs <;> first | omega | (congr 1; omega))
-        fun x y h => if_congr Iff.rfl rfl (if_congr (by omega) rfl rfl)
-      exact ⟨by omega, hwrite (a := k + 2) (b := k + n + 2) (v := cZ k)
-        (f' := F (k + 1) (k + 1) (k + 1) 0 0) rfl (by wram_omega) (by wram_omega) hB
-        (by dsimp only [F]; split_ifs <;> first | omega | congr 1)
-        fun x y h => if_congr Iff.rfl rfl (if_congr Iff.rfl rfl (if_congr (by omega) rfl rfl))⟩)
-    (n := n) (a := 0) (s := st1) ⟨Nat.zero_add _, (hInv _ _).2 ⟨fun a ha => h1.2 a (Or.inl ha),
-      fun x y => by
-        rw [Nat.add_assoc, h1.1 _ (List.mul_add_lt_sq x.isLt y.isLt)]
-        dsimp only [F]; split_ifs <;> omega⟩⟩
-  obtain ⟨hk2, hI2⟩ := h2
-  rw [Nat.add_zero] at hk2
-  rw [hk2] at hI2
-  have h3 := iterate_invariant_of sepEdgeOuter n
-    (fun rem (ku : ℕ) t => ku + rem = n ∧ Inv (F n n n ku 0) t)
-    (fun rem ku t ⟨hsum, hI⟩ => by
-      have hku : ku < n := by omega
-      obtain ⟨hkv, hI'⟩ := iterate_invariant_of sepEdgeInner (n, ku)
-        (fun remv (kv : ℕ) t' => kv + remv = n ∧ Inv (F n n n ku kv) t')
-        (fun remv kv t' ⟨hsumv, hI'⟩ => by
-          have hlt : ku * n + kv < n * n := List.mul_add_lt_sq hku (by omega)
-          unfold sepEdgeInner
-          rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_write,
-            clientState_bind_write, clientResult_pure, clientState_pure]
-          dsimp only
-          rw [((hInv _ _).1 hI').1 _ (by wram_omega), ← hcE]
-          exact ⟨by omega, hwrite (a := ku + n + 2) (b := kv + 2) (v := cE ku kv)
-            (f' := F n n n ku (kv + 1)) rfl (by wram_omega) (by wram_omega) hI'
-            (by dsimp only [F]; split_ifs <;> first | omega | (congr 1; omega) | simp_all)
-            fun x y h => if_congr Iff.rfl rfl <| if_congr Iff.rfl rfl <| if_congr Iff.rfl rfl <|
-              if_congr (by omega) rfl rfl⟩)
-        (n := n) (a := 0) (s := t) ⟨Nat.zero_add _, hI⟩
-      unfold sepEdgeOuter
-      rw [clientResult_bind_read, clientResult_bind, clientResult_pure,
-        clientState_bind_read, clientState_bind, clientState_pure]
-      refine ⟨by omega, (hInv _ _).2 ⟨((hInv _ _).1 hI').1, fun x y => ?_⟩⟩
-      refine (((hInv _ _).1 hI').2 x y).trans <| if_congr Iff.rfl rfl <| if_congr Iff.rfl rfl <|
-        if_congr Iff.rfl rfl <| if_congr (by omega) rfl rfl)
-    (n := n) (a := 0) (s := st2) ⟨Nat.zero_add _, hI2⟩
-  obtain ⟨hk3, hI3⟩ := h3
-  rw [Nat.add_zero] at hk3
-  rw [hk3] at hI3
-  obtain ⟨hlo3, hmat3⟩ := (hInv _ _).1 hI3
-  refine ⟨hlo3, fun x y => ?_⟩
-  rw [hmat3 x y]
-  obtain ⟨hsrc0, hsnk1, hinV, houtV⟩ := splitNode_equivFin_val (n := n)
-  have hx_eq : x = SplitNode.equivFin n ((SplitNode.equivFin n).symm x) :=
-    ((SplitNode.equivFin n).apply_symm_apply x).symm
-  have hy_eq : y = SplitNode.equivFin n ((SplitNode.equivFin n).symm y) :=
-    ((SplitNode.equivFin n).apply_symm_apply y).symm
-  change _ = (vertexSplitNetwork G Z A B).cap ((SplitNode.equivFin n).symm x)
-    ((SplitNode.equivFin n).symm y)
-  generalize (SplitNode.equivFin n).symm x = sx at hx_eq
-  generalize (SplitNode.equivFin n).symm y = sy at hy_eq
-  have hxval : x.val = (SplitNode.equivFin n sx).val := congrArg Fin.val hx_eq
-  have hyval : y.val = (SplitNode.equivFin n sy).val := congrArg Fin.val hy_eq
-  cases sx <;> cases sy <;>
-    simp only [hsrc0, hsnk1, hinV, houtV, vertexSplitNetwork, vertexSplitCap] at hxval hyval ⊢ <;>
-    dsimp only [F]
-  all_goals try (split_ifs <;> omega)
-  · rename_i v
-    have := v.isLt
-    rw [ite_eq_left (by omega), show y.val - 2 = v.val by omega, hcA, hA v]
-    cases vget A v <;> rfl
-  · rename_i u v
-    have := u.isLt; have := v.isLt
-    rw [ite_eq_right (by omega), ite_eq_right (by omega)]
-    by_cases huv : u = v
-    · subst huv
-      rw [ite_eq_left (by omega), show x.val - 2 = u.val by omega, hcZ, hZ u]
-      cases vget Z u <;> simp
-    · have hne : u.val ≠ v.val := fun h => huv (Fin.ext h)
-      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (fun h => huv h.1)]
-  · rename_i u
-    have := u.isLt
-    rw [ite_eq_right (by omega), ite_eq_left (by omega), show x.val - n - 2 = u.val by omega, hcB,
-      hB u]
-    cases vget B u <;> rfl
-  · rename_i u v
-    have := u.isLt; have := v.isLt
-    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
-      ite_eq_left (Or.inl (by omega)), show x.val - n - 2 = u.val by omega,
-      show y.val - 2 = v.val by omega, hcE, hG u v]
-    by_cases h : G.Adj u v <;> simp [h]
+  have hI1 : SepMatInv n st (sepCapF n st 0 0 0 0 0) st1 :=
+    ⟨fun a ha => h1.2 a (Or.inl ha), fun x y => by
+      rw [Nat.add_assoc, h1.1 _ (List.mul_add_lt_sq x.isLt y.isLt)]
+      dsimp only [sepCapF]
+      split_ifs <;> omega⟩
+  obtain ⟨hlo3, hmat3⟩ := sepEdgeLoop_spec (sepVertLoop_spec hI1)
+  exact ⟨hlo3, fun x y =>
+    (hmat3 x y).trans (sepCapF_eq_vertexSplitNetwork_cap G Z A B hZ hA hB hG x y)⟩
 
 private theorem sepExtract_spec {n : ℕ} (st : Memory.State) :
     let st' := (Memory.spec 0).clientState st (iterate sepExtractStep n n 0)
@@ -684,6 +690,140 @@ private theorem sepExtract_spec {n : ℕ} (st : Memory.State) :
       fun _ h => absurd h (Nat.not_lt_zero _)⟩
   exact ⟨fun v => h.2.2.1 v (by omega), fun v => h.2.2.2 v (by omega)⟩
 
+private theorem sepOut_mem_decode {n : ℕ} (Z : Vector Bool n) {st4 st5 : Memory.State}
+    (hZ4 : ∀ v : Fin n, st4.mem (2 + v.val) = if vget Z v then 1 else 0)
+    (hOut_mem : ∀ v : Fin n, st5.mem (sepOutBase n + v.val) =
+      if st4.mem (2 + v.val) = 0 ∧
+         st4.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + 2)) < sepNodes n ∧
+         sepNodes n ≤ st4.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2))
+      then 1 else 0)
+    (hSide_mem : ∀ v : Fin n, st5.mem (sepSideBase n + v.val) =
+      if st4.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2)) < sepNodes n
+      then 1 else 0) :
+    let CFin : Finset (Fin (sepNodes n)) := Finset.univ.filter fun x =>
+      st4.mem (distAddr ⟨sepNodes n, sepMatBase n, sepScrBase n, n + 1⟩ x.val) < sepNodes n
+    let out := separatorOfCut Z (Network.cutOfReindex (SplitNode.equivFin n) CFin)
+    (∀ v : Fin n, st5.mem (sepOutAddr n v.val) = if v ∈ out.sep then 1 else 0) ∧
+      (∀ v : Fin n, st5.mem (sepSideAddr n v.val) = if vget out.side v then 1 else 0) := by
+  intro CFin out
+  set S : Finset (SplitNode n) := Network.cutOfReindex (SplitNode.equivFin n) CFin
+  refine ⟨fun v => ?_, fun v => ?_⟩
+  · have haddr : sepOutAddr n v.val = sepOutBase n + v.val := by wram_omega
+    rw [haddr, hOut_mem v]
+    have hin_iff : st4.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + 2)) < sepNodes n ↔
+        SplitNode.inV v ∈ S := by
+      have : (SplitNode.equivFin n (.inV v)).val = v.val + 2 := rfl
+      rw [← this]
+      simp [S, Network.cutOfReindex, CFin, distAddr]
+    have hout_iff :
+        sepNodes n ≤ st4.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2)) ↔
+          SplitNode.outV v ∉ S := by
+      have : (SplitNode.equivFin n (.outV v)).val = v.val + n + 2 := rfl
+      rw [← this]
+      simp [S, Network.cutOfReindex, CFin, distAddr]
+    have hZ_iff : st4.mem (2 + v.val) = 0 ↔ vget Z v = false := by
+      rw [hZ4 v]
+      cases vget Z v <;> simp
+    have hmem_sep : v ∈ out.sep ↔
+        vget Z v = false ∧ SplitNode.inV v ∈ S ∧ SplitNode.outV v ∉ S := by
+      simp only [out, S, separatorOfCut, List.mem_filter, List.mem_finRange, true_and,
+        Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not, and_assoc]
+    exact if_congr ((and_congr hZ_iff (and_congr hin_iff hout_iff)).trans hmem_sep.symm) rfl rfl
+  · have haddr : sepSideAddr n v.val = sepSideBase n + v.val := by wram_omega
+    rw [haddr, hSide_mem v]
+    have hout_iff : st4.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2)) <
+        sepNodes n ↔ vget out.side v = true := by
+      have : (SplitNode.equivFin n (.outV v)).val = v.val + n + 2 := rfl
+      rw [← this]
+      simp [out, separatorOfCut, vget, Network.cutOfReindex, CFin, distAddr]
+    exact if_congr hout_iff rfl rfl
+
+private theorem sepMain_spec {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (Z A B : Vector Bool n) :
+    let st := Memory.State.init (encodeSepInput G Z A B)
+    let st' := (Memory.spec 0).clientState st (sepMain n)
+    let res := (Memory.spec 0).clientResult st (sepMain n)
+    ∃ S : Finset (SplitNode n),
+      (vertexSplitNetwork G Z A B).IsMinCut S ∧
+      res = (separatorOfCut Z S).sep.length ∧
+      (∀ v : Fin n, st'.mem (sepOutAddr n v.val) = if v ∈ (separatorOfCut Z S).sep then 1 else 0) ∧
+      (∀ v : Fin n, st'.mem (sepSideAddr n v.val) =
+        if vget (separatorOfCut Z S).side v then 1 else 0) := by
+  intro st st' res
+  have hfr : st.frontier = 2 + 3 * n + n * n := by
+    simp only [st, Memory.State.init, length_encodeSepInput]
+    omega
+  set st0 := (Memory.spec 0).clientState st (Memory.alloc (sepScratch n))
+  have hlo0 : ∀ a < sepMatBase n, st0.mem a = st.mem a := fun a ha =>
+    Memory.mem_step_of_lt_frontier st (.alloc (sepScratch n)) (by wram_omega) (by simp)
+  have hZ0 : ∀ v : Fin n, st0.mem (2 + v.val) = if vget Z v then 1 else 0 := fun v =>
+    (hlo0 _ (by wram_omega [v.isLt])).trans (sepInit_mem_Z G Z A B v)
+  have hA0 : ∀ v : Fin n, st0.mem (2 + n + v.val) = if vget A v then 1 else 0 := fun v =>
+    (hlo0 _ (by wram_omega [v.isLt])).trans (sepInit_mem_A G Z A B v)
+  have hB0 : ∀ v : Fin n, st0.mem (2 + 2 * n + v.val) = if vget B v then 1 else 0 := fun v =>
+    (hlo0 _ (by wram_omega [v.isLt])).trans (sepInit_mem_B G Z A B v)
+  have hG0 : ∀ u v : Fin n,
+      st0.mem (2 + 3 * n + u.val * n + v.val) = if G.Adj u v then 1 else 0 := fun u v => by
+    have hlt := List.mul_add_lt_sq u.isLt v.isLt
+    exact (hlo0 _ (by wram_omega)).trans (sepInit_mem_edge G Z A B u v)
+  obtain ⟨hlo3, hmat3⟩ := sepBuild_spec G Z A B hZ0 hA0 hB0 hG0
+  set st1 := (Memory.spec 0).clientState st0
+    (fillConstProg (sepMatBase n) 0 (sepNodes n * sepNodes n))
+  set st2 := (Memory.spec 0).clientState st1 (iterate sepVertStep n n 0)
+  set st3 := (Memory.spec 0).clientState st2 (iterate sepEdgeOuter n n 0)
+  set NFin := (vertexSplitNetwork G Z A B).reindex (SplitNode.equivFin n)
+  have hst_ne : NFin.s ≠ NFin.t :=
+    (SplitNode.equivFin n).injective.ne (by simp [vertexSplitNetwork])
+  have hcap_le : ∀ x y : Fin (sepNodes n), NFin.cap x y ≤ n + 1 := fun x y => by
+    change vertexSplitCap G Z A B ((SplitNode.equivFin n).symm x)
+      ((SplitNode.equivFin n).symm y) ≤ n + 1
+    cases (SplitNode.equivFin n).symm x <;> cases (SplitNode.equivFin n).symm y <;>
+      simp only [vertexSplitCap] <;> first | omega | (split_ifs <;> omega)
+  have hEk := ekProg_spec (mb := sepMatBase n) (sb := sepScrBase n) (B := n + 1)
+    (W := NFin.cap) (s := NFin.s) (t := NFin.t) hst_ne hcap_le (le_refl _) hmat3
+  have hs0 : NFin.s.val = 0 := rfl
+  have ht1 : NFin.t.val = 1 := rfl
+  rw [hs0, ht1] at hEk
+  obtain ⟨hEk_frame, hminBtw, hres_ek⟩ := hEk
+  set st4 := (Memory.spec 0).clientState st3
+    (ekProg (⟨sepNodes n, sepMatBase n, sepScrBase n, n + 1⟩, (0, 1)))
+  set CFin : Finset (Fin (sepNodes n)) := Finset.univ.filter fun x =>
+    st4.mem (distAddr ⟨sepNodes n, sepMatBase n, sepScrBase n, n + 1⟩ x.val) < sepNodes n
+  have hminFin : NFin.IsMinCut CFin :=
+    ⟨⟨hminBtw.left_mem, hminBtw.right_notMem⟩, fun T hT => hminBtw.le hT.1 hT.2⟩
+  set S : Finset (SplitNode n) := Network.cutOfReindex (SplitNode.equivFin n) CFin
+  have hS_min : (vertexSplitNetwork G Z A B).IsMinCut S :=
+    Network.isMinCut_cutOfReindex (SplitNode.equivFin n) hminFin
+  obtain ⟨hOut_mem, hSide_mem⟩ := sepExtract_spec (n := n) st4
+  set st5 := (Memory.spec 0).clientState st4 (iterate sepExtractStep n n 0)
+  have heval : Internal.clientEval st (sepMain n) =
+      (st5, (Memory.spec 0).clientResult st3
+        (ekProg (⟨sepNodes n, sepMatBase n, sepScrBase n, n + 1⟩, (0, 1)))) := by
+    unfold sepMain
+    dsimp only
+    rw [Internal.clientEval_bind, Internal.clientEval_bind, Internal.clientEval_bind,
+      Internal.clientEval_bind, Internal.clientEval_bind, Internal.clientEval_bind,
+      Internal.clientEval_pure]
+  have hst_eq := congrArg Prod.fst heval
+  have hres_eq := congrArg Prod.snd heval
+  dsimp only [Internal.clientEval] at hst_eq hres_eq
+  have hZ4 : ∀ v : Fin n, st4.mem (2 + v.val) = if vget Z v then 1 else 0 := fun v => by
+    rw [hEk_frame _ (Or.inl (by wram_omega [v.isLt])), hlo3 _ (by wram_omega [v.isLt])]
+    exact hZ0 v
+  obtain ⟨hout_dec, hside_dec⟩ := sepOut_mem_decode Z hZ4 hOut_mem hSide_mem
+  refine ⟨S, hS_min, ?_, fun v => ?_, fun v => ?_⟩
+  · dsimp only [res]
+    rw [hres_eq, hres_ek]
+    change NFin.cutCapacity CFin = (separatorOfCut Z S).sep.length
+    rw [← Network.cutCapacity_cutOfReindex (SplitNode.equivFin n),
+      separatorOfCut_length_sep_eq_cutCapacity hS_min]
+  · dsimp only [st']
+    rw [hst_eq]
+    exact hout_dec v
+  · dsimp only [st']
+    rw [hst_eq]
+    exact hside_dec v
+
 /-- **Minimum vertex separator by vertex splitting on the Word-RAM:** one uniform flat program over
 `Basis.exact` that, on `encodeSepInput G Z A B` for any `G : SimpleGraph (Fin n)` and `Z A B :
 Vector Bool n`, halts within `C * (n + 1) ^ 5` instructions at every word width fitting
@@ -715,15 +855,19 @@ theorem exists_minSeparator_program :
           (∀ v : Fin n, y.mem (sepSideAddr n v.val) = if vget out.side v then 1 else 0) := by
   obtain ⟨R, C₀, pc, prog, _, _, hprog⟩ :=
     sepProg_realizes.exists_standard_init_program_state_from_words 0
-  refine ⟨R, 5204 * C₀ + 2, pc, by omega, prog, ?_⟩
+  refine ⟨R, 5203 * C₀ + 1, pc, by omega, prog, ?_⟩
   intro n w G _ Z A B hwB
-  have hw : Fits w (sepWorkspace n) := hwB.of_le (by dsimp only [sepWorkspace, ekBound]; nlinarith)
+  have hw : Fits w (sepWorkspace n) := hwB.of_le (by
+    dsimp only [sepWorkspace, ekBound]
+    nlinarith)
   set st := Memory.State.init (encodeSepInput G Z A B)
   have hfr : st.frontier = 2 + 3 * n + n * n := by
-    simp only [st, Memory.State.init, length_encodeSepInput]; omega
+    simp only [st, Memory.State.init, length_encodeSepInput]
+    omega
   have h1 : st.mem 1 = n := by simp [st, Memory.State.init, encodeSepInput]
   have hlen : Fits w ((encodeSepInput G Z A B).length + 1) := by
-    rw [length_encodeSepInput]; wram_omega
+    rw [length_encodeSepInput]
+    wram_omega
   have hwf : Memory.WellFormed w st :=
     Memory.wellFormed_init (inputFits_encodeSepInput G Z A B hw) hlen
   have hvh : (Memory.spec w).ValidHistory st ((Memory.spec w).clientHistory st (sepProg ())) := by
@@ -733,126 +877,35 @@ theorem exists_minSeparator_program :
     exact validHistory_sepMain hwf hfr hw hwB
   obtain ⟨y, steps, hruns, hhalt, hmem, _, hbound⟩ :=
     hprog w () (encodeSepInput G Z A B) (fun j => Fin.elim0 j) (Nat.zero_le _) hlen
-      (inputFits_encodeSepInput G Z A B hw) ⟨by rw [h1]; exact hw, by rw [h1]; exact hwB⟩ hvh
+      (inputFits_encodeSepInput G Z A B hw) ⟨h1.symm ▸ hw, h1.symm ▸ hwB⟩ hvh
   rw [clientState_width w (sepProg ())] at hmem
   rw [clientResult_width w (sepProg ())] at hhalt
-  set st0 := (Memory.spec 0).clientState st (Memory.alloc (sepScratch n))
-  have hlo0 : ∀ a < sepMatBase n, st0.mem a = st.mem a := fun a ha =>
-    Memory.mem_step_of_lt_frontier st (.alloc (sepScratch n)) (by wram_omega) (by simp)
-  have hZ0 : ∀ v : Fin n, st0.mem (2 + v.val) = if vget Z v then 1 else 0 := fun v => by
-    rw [hlo0 _ (by wram_omega [v.isLt])]; exact sepInit_mem_Z G Z A B v
-  have hA0 : ∀ v : Fin n, st0.mem (2 + n + v.val) = if vget A v then 1 else 0 := fun v => by
-    rw [hlo0 _ (by wram_omega [v.isLt])]; exact sepInit_mem_A G Z A B v
-  have hB0 : ∀ v : Fin n, st0.mem (2 + 2 * n + v.val) = if vget B v then 1 else 0 := fun v => by
-    rw [hlo0 _ (by wram_omega [v.isLt])]; exact sepInit_mem_B G Z A B v
-  have hG0 : ∀ u v : Fin n,
-      st0.mem (2 + 3 * n + u.val * n + v.val) = if G.Adj u v then 1 else 0 := by
-    intro u v
-    have hlt := List.mul_add_lt_sq u.isLt v.isLt
-    rw [hlo0 _ (by wram_omega)]; exact sepInit_mem_edge G Z A B u v
-  obtain ⟨hlo3, hmat3⟩ := sepBuild_spec G Z A B hZ0 hA0 hB0 hG0
-  set st1 := (Memory.spec 0).clientState st0
-    (fillConstProg (sepMatBase n) 0 (sepNodes n * sepNodes n))
-  set st2 := (Memory.spec 0).clientState st1 (iterate sepVertStep n n 0)
-  set st3 := (Memory.spec 0).clientState st2 (iterate sepEdgeOuter n n 0)
-  set NFin := (vertexSplitNetwork G Z A B).reindex (SplitNode.equivFin n)
-  have hst_ne : NFin.s ≠ NFin.t :=
-    (SplitNode.equivFin n).injective.ne (by simp [vertexSplitNetwork])
-  have hcap_le : ∀ x y : Fin (sepNodes n), NFin.cap x y ≤ n + 1 := fun x y => by
-    change vertexSplitCap G Z A B ((SplitNode.equivFin n).symm x)
-      ((SplitNode.equivFin n).symm y) ≤ n + 1
-    cases (SplitNode.equivFin n).symm x <;> cases (SplitNode.equivFin n).symm y <;>
-      simp only [vertexSplitCap] <;> first | omega | (split_ifs <;> omega)
-  have hEk := ekProg_spec (mb := sepMatBase n) (sb := sepScrBase n) (B := n + 1)
-    (W := NFin.cap) (s := NFin.s) (t := NFin.t) hst_ne hcap_le (le_refl _) hmat3
-  have hs0 : NFin.s.val = 0 := rfl
-  have ht1 : NFin.t.val = 1 := rfl
-  rw [hs0, ht1] at hEk
-  obtain ⟨hEk_frame, hminBtw, hres_ek⟩ := hEk
-  set st4 := (Memory.spec 0).clientState st3
-    (ekProg (⟨sepNodes n, sepMatBase n, sepScrBase n, n + 1⟩, (0, 1)))
-  set CFin : Finset (Fin (sepNodes n)) :=
-    Finset.univ.filter fun x =>
-      st4.mem (distAddr ⟨sepNodes n, sepMatBase n, sepScrBase n, n + 1⟩ x.val) < sepNodes n
-  have hminFin : NFin.IsMinCut CFin :=
-    ⟨⟨hminBtw.left_mem, hminBtw.right_notMem⟩, fun T hT => hminBtw.le hT.1 hT.2⟩
-  set S : Finset (SplitNode n) := Network.cutOfReindex (SplitNode.equivFin n) CFin
-  have hS_min : (vertexSplitNetwork G Z A B).IsMinCut S :=
-    Network.isMinCut_cutOfReindex (SplitNode.equivFin n) hminFin
-  set out := separatorOfCut Z S
-  obtain ⟨hOut_mem, hSide_mem⟩ := sepExtract_spec (n := n) st4
-  set st5 := (Memory.spec 0).clientState st4 (iterate sepExtractStep n n 0)
-  have hst_prog : (Memory.spec 0).clientState st (sepProg ()) = st5 := by
-    unfold sepProg; rw [clientState_bind_read, h1]
-    unfold sepMain; dsimp only
-    rw [clientState_bind, clientState_bind, clientState_bind, clientState_bind,
-      clientState_bind, clientState_bind, clientState_pure]
-  have hres_prog : (Memory.spec 0).clientResult st (sepProg ()) =
-      (Memory.spec 0).clientResult st3
-        (ekProg (⟨sepNodes n, sepMatBase n, sepScrBase n, n + 1⟩, (0, 1))) := by
-    unfold sepProg; rw [clientResult_bind_read, h1]
-    unfold sepMain; dsimp only
-    rw [clientResult_bind, clientResult_bind, clientResult_bind, clientResult_bind,
-      clientResult_bind, clientResult_bind, clientResult_pure]
-  have hymem : y.mem = st5.mem := by
-    rw [← hst_prog]; exact congrArg Memory.State.mem hmem
+  have heval_prog : Internal.clientEval st (sepProg ()) = Internal.clientEval st (sepMain n) := by
+    unfold sepProg
+    rw [Internal.clientEval_bind_read, h1]
+  have hst_prog := congrArg Prod.fst heval_prog
+  have hres_prog := congrArg Prod.snd heval_prog
+  dsimp only [Internal.clientEval] at hst_prog hres_prog
+  obtain ⟨S, hS_min, hres_main, hout_mem, hside_mem⟩ := sepMain_spec G Z A B
+  have hymem : y.mem = ((Memory.spec 0).clientState st (sepMain n)).mem := by
+    rw [← hst_prog]
+    exact congrArg Memory.State.mem hmem
+  have hp : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (by omega)
   have hmc : memoryCost (sepProg ()) st ≤ 5202 * (n + 1) ^ 5 := by
-    have h1p : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (by omega)
     have := memoryCost_sepMain_le n st
     prog_cost [sepProg, clientResult_read, StateTransitionSpec.clientState, runClient_read, h1]
-  have hp : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (by omega)
-  refine ⟨y, steps, (Memory.spec 0).clientResult st (sepProg ()), out, hruns, hhalt, ?_,
+  exact ⟨y, steps, (Memory.spec 0).clientResult st (sepProg ()), separatorOfCut Z S, hruns, hhalt,
+    Internal.step_bound_of_cost_le hp (by simpa only [Nat.add_zero] using hbound) hmc (by omega),
     separatorOfCut_nodup_sep Z S,
     fun v hv => separatorOfCut_vget_eq_false_of_mem_sep hv,
     separatorOfCut_isSeparator hS_min,
     fun Y hY => separatorOfCut_length_sep_le hS_min hY,
     fun huv hu hv hus hvs => separatorOfCut_side_eq_of_adj hS_min huv hu hv hus hvs,
     fun hA hZ hvs => separatorOfCut_side_eq_true hS_min hA hZ hvs,
-    fun hB => separatorOfCut_side_eq_false hS_min hB, ?_, ?_, ?_⟩
-  · calc steps + 1
-        ≤ C₀ * (memoryCost (sepProg ()) st + 0 + 1) + 1 := hbound
-      _ ≤ C₀ * (5202 * (n + 1) ^ 5 + 1) + 1 :=
-          Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 1
-      _ ≤ (5204 * C₀ + 2) * (n + 1) ^ 5 := by nlinarith
-  · rw [hres_prog, hres_ek]
-    change NFin.cutCapacity CFin = out.sep.length
-    rw [← Network.cutCapacity_cutOfReindex (SplitNode.equivFin n),
-      separatorOfCut_length_sep_eq_cutCapacity hS_min]
-  · intro v
-    rw [hymem]
-    have haddr : sepOutAddr n v.val = sepOutBase n + v.val := by wram_omega
-    rw [haddr, hOut_mem v]
-    have hZ4 : st4.mem (2 + v.val) = if vget Z v then 1 else 0 := by
-      rw [hEk_frame _ (Or.inl (by wram_omega [v.isLt])), hlo3 _ (by wram_omega [v.isLt])]
-      exact hZ0 v
-    have hin_iff : st4.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + 2)) < sepNodes n ↔
-        SplitNode.inV v ∈ S := by
-      have : (SplitNode.equivFin n (.inV v)).val = v.val + 2 := rfl
-      rw [← this]
-      simp [S, Network.cutOfReindex, CFin, distAddr]
-    have hout_iff :
-        sepNodes n ≤ st4.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2)) ↔
-          SplitNode.outV v ∉ S := by
-      have : (SplitNode.equivFin n (.outV v)).val = v.val + n + 2 := rfl
-      rw [← this]
-      simp [S, Network.cutOfReindex, CFin, distAddr]
-    have hZ_iff : st4.mem (2 + v.val) = 0 ↔ vget Z v = false := by
-      rw [hZ4]; cases vget Z v <;> simp
-    have hmem_sep : v ∈ out.sep ↔
-        vget Z v = false ∧ SplitNode.inV v ∈ S ∧ SplitNode.outV v ∉ S := by
-      simp only [out, separatorOfCut, List.mem_filter, List.mem_finRange, true_and,
-        Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not, and_assoc]
-    exact if_congr ((and_congr hZ_iff (and_congr hin_iff hout_iff)).trans hmem_sep.symm) rfl rfl
-  · intro v
-    rw [hymem]
-    have haddr : sepSideAddr n v.val = sepSideBase n + v.val := by wram_omega
-    rw [haddr, hSide_mem v]
-    have hout_iff : st4.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2)) <
-        sepNodes n ↔ vget out.side v = true := by
-      have : (SplitNode.equivFin n (.outV v)).val = v.val + n + 2 := rfl
-      rw [← this]
-      simp [out, separatorOfCut, vget, S, Network.cutOfReindex, CFin, distAddr]
-    exact if_congr hout_iff rfl rfl
+    fun hB => separatorOfCut_side_eq_false hS_min hB,
+    hres_prog.trans hres_main,
+    fun v => hymem.symm ▸ hout_mem v,
+    fun v => hymem.symm ▸ hside_mem v⟩
 
 end UniformVertexSeparator
 
