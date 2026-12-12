@@ -41,9 +41,8 @@ infrastructure.
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_initMinimapTablesGen`:
   uniform `Realizes .exact` certificate for `initMinimapTablesGenProg`.
-* `Memory.FramedTriple` specification proving `MinimapTablesRep`, `MinimapTransRep`, and
-  `ChooseTabRep` within `env.writeRegion`:
-`Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.initMinimapTablesGenProg_framedTriple`
+* `initMinimapTablesGenProg_framedTriple`: `Memory.FramedTriple` specification proving
+  `MinimapTablesRep`, `MinimapTransRep`, and `ChooseTabRep` within `env.writeRegion`.
 
 ## References
 
