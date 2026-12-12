@@ -13935,6 +13935,7 @@ public import CslibFrontier.Probability.PMF.Independence
 public import CslibFrontier.Foundations.Data.BitString.OddPairs
 public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.HeavyCount
 public import CslibFrontier.Computability.Circuit.Support
+public import CslibFrontier.Computability.BranchingProgram.ReadThreeAnd
 public import CslibFrontier.Foundations.ModelTheory.Graph
 public import CslibFrontier.Algorithms.Sorting.Counting
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts.OneBias
