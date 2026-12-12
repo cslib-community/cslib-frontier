@@ -32,14 +32,14 @@ uniform strict oracle-PPT certificate `isOraclePPTOn_dhKEMToGapCDHWord`.
 Honest key generation `dhKEMKeyGenWordProb` and encapsulation `dhKEMEncapsWordProb` sample their
 exponents in uniform strict (oracle) PPT over fair coins via `PrimeOrderGroupFamily.sampleExp`
 (within statistical distance `1 / 2 ^ n` of uniform on `ZMod (F.order d)`), and
-`dhKEMDecapsWordOracle` validates canonical group membership via `F.isElem` before evaluating the
-random oracle, rejecting words outside `Set.range (F.encode d)` with `none` following the
+`dhKEMDecapsFunctionOracle` validates canonical group membership via `F.isElem` before evaluating
+the random oracle, rejecting words outside `Set.range (F.encode d)` with `none` following the
 ciphertext-validation remark of [KatzLindell2020], Construction 12.23 (pp. 435–436). In
 `dhKEMCCAWordGame`, the random oracle `H : F.Carrier d → BitString (keyLen n)` is drawn uniformly,
 key generation, challenge encapsulation, and non-challenge decapsulation queries execute
-`dhKEMKeyGenWordProb`, `dhKEMEncapsWordProb`, and `dhKEMDecapsWordOracle` against `dhKEMROAnswer`,
-hash queries outside `Set.range (F.encode d)` return `[]`, and decapsulation refuses `c = cStar`
-with `[]`.
+`dhKEMKeyGenWordProb`, `dhKEMEncapsWordProb`, and `dhKEMDecapsFunctionOracle` against
+`dhKEMROAnswer`, hash queries outside `Set.range (F.encode d)` return `[]`, and decapsulation
+refuses `c = cStar` with `[]`.
 
 `dhKEMToGapCDHWord` mirrors `PrimeOrderGroupFamily.dhKEMToGapCDH` on words: when the public key
 word equals `F.encode d 0` it outputs `F.encode d 0`; otherwise it samples a uniform `keyLen n`-bit
@@ -64,9 +64,9 @@ satisfying `queryDDHWord cStar z`. Its oracle-PPT certificate uses only `IsOracl
   encapsulation and subgroup-validating decapsulation specifications.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.dhKEMKeyGenWordProb`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.dhKEMEncapsWordProb`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.dhKEMDecapsWordOracle`: fair-coin honest word-level
-  key generation, ROM encapsulation, and subgroup-validating ROM decapsulation of Construction
-  12.19.
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.dhKEMDecapsFunctionOracle`: fair-coin honest
+  word-level key generation, ROM encapsulation, and subgroup-validating ROM decapsulation of
+  Construction 12.19.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.dhKEMROAnswer`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.dhKEMCCAWordAnswer`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.dhKEMCCAWordGame`,
@@ -81,11 +81,11 @@ satisfying `queryDDHWord cStar z`. Its oracle-PPT certificate uses only `IsOracl
 
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.dhKEMDecapsWord_encapsWord`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.dhKEMDecapsWord_of_not_isElem`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.run_dhKEMDecapsWordOracle_of_mem_support`:
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.run_dhKEMDecapsFunctionOracle_of_mem_support`:
   decapsulation recovers honest keys and rejects malformed ciphertexts.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isPPTOn_dhKEMKeyGenWordProb`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isOraclePPTOn_dhKEMEncapsWordProb`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isOraclePPTOn_dhKEMDecapsWordOracle`: uniform
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isOraclePPTOn_dhKEMDecapsFunctionOracle`: uniform
   strict-(oracle-)PPT certificates for the honest algorithms of Construction 12.19.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isOraclePPTOn_dhKEMToGapCDHWord`: uniform strict
   oracle-PPT certificate for `dhKEMToGapCDHWord`.
@@ -152,7 +152,7 @@ enc_structure encDHKEMSimEntry : DHKEMSimEntry where
 /-- Match a table entry against a hash query `z`: hash entries compare `e.elem == z`, while
 decapsulation entries ask the external DDH oracle whether `z = x • e.elem`. -/
 def hashSelectWord (z : List Bool) (e : DHKEMSimEntry) :
-    WordOracleComp Unit (Option (List Bool)) :=
+    FunctionOracleComp Unit (Option (List Bool)) :=
   if e.isDecaps then
     (fun b => if b then some e.key else none) <$> queryDDHWord e.elem z
   else
@@ -161,7 +161,7 @@ def hashSelectWord (z : List Bool) (e : DHKEMSimEntry) :
 /-- Match a table entry against a decapsulation query `c`: decapsulation entries compare
 `e.elem == c`, while hash entries ask the external DDH oracle whether `e.elem = x • c`. -/
 def decapsSelectWord (c : List Bool) (e : DHKEMSimEntry) :
-    WordOracleComp Unit (Option (List Bool)) :=
+    FunctionOracleComp Unit (Option (List Bool)) :=
   if e.isDecaps then
     pure (if e.elem == c then some e.key else none)
   else
@@ -170,9 +170,9 @@ def decapsSelectWord (c : List Bool) (e : DHKEMSimEntry) :
 /-- Return the key of the first matching entry in `table`, or sample a fresh uniform `m`-bit key
 and prepend `⟨isDecaps, elem, key⟩`. -/
 noncomputable def simLookupWord (m : ℕ)
-    (select : DHKEMSimEntry → WordOracleComp Unit (Option (List Bool)))
+    (select : DHKEMSimEntry → FunctionOracleComp Unit (Option (List Bool)))
     (isDecaps : Bool) (elem : List Bool) (table : List DHKEMSimEntry) :
-    WordOracleComp Unit (List Bool × List DHKEMSimEntry) := do
+    FunctionOracleComp Unit (List Bool × List DHKEMSimEntry) := do
   match ← table.findSomeM? select with
   | some key => return (key, table)
   | none =>
@@ -181,7 +181,7 @@ noncomputable def simLookupWord (m : ℕ)
 
 /-- Test whether a table entry is a hash entry `z` satisfying `z = x • cStar`. -/
 def extractSelectWord (cStar : List Bool) (e : DHKEMSimEntry) :
-    WordOracleComp Unit (Option (List Bool)) :=
+    FunctionOracleComp Unit (Option (List Bool)) :=
   if e.isDecaps then
     pure none
   else
@@ -269,7 +269,7 @@ noncomputable def dhKEMKeyGenWordProb (n : ℕ) (d : F.Desc) : ProbComp DHKEMKey
 `F.smul (d, y, publicKey)`, and reads `keyLen n` bits from the random-oracle reply at that shared
 word. -/
 noncomputable def dhKEMEncapsWordProb (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
-    (publicKey : List Bool) : WordOracleComp Unit DHKEMEncapsOutput := do
+    (publicKey : List Bool) : FunctionOracleComp Unit DHKEMEncapsOutput := do
   let y ← ProbOracleComp.sample (F.toPrimeOrderGroupFamily.sampleExp n d)
   let ciphertext := F.smul (d, y, F.encode d (F.generator d))
   let shared := F.smul (d, y, publicKey)
@@ -280,8 +280,8 @@ noncomputable def dhKEMEncapsWordProb (keyLen : ℕ → ℕ) (n : ℕ) (d : F.De
 explicit subgroup validation ([KatzLindell2020], Construction 12.23, pp. 435–436): rejects words
 failing `F.isElem (d, ciphertext)` with `none`, and otherwise computes
 `F.smul (d, secretKey, ciphertext)` and reads `keyLen n` bits from the random-oracle reply. -/
-def dhKEMDecapsWordOracle (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc) (secretKey : ℕ)
-    (ciphertext : List Bool) : WordOracleComp Unit (Option (List Bool)) :=
+def dhKEMDecapsFunctionOracle (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc) (secretKey : ℕ)
+    (ciphertext : List Bool) : FunctionOracleComp Unit (Option (List Bool)) :=
   if F.isElem (d, ciphertext) then do
     let shared := F.smul (d, secretKey, ciphertext)
     let key ← List.take (keyLen n) <$> ProbOracleComp.query ((), shared)
@@ -312,36 +312,36 @@ theorem run_dhKEMEncapsWordProb (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
   refine congrArg (· <$> _) (funext fun y => ?_)
   simp [List.take_of_length_le (by simp : (List.ofFn (H _)).length ≤ keyLen n)]
 
-/-- Running `dhKEMDecapsWordOracle` against `dhKEMROAnswer d H` computes
+/-- Running `dhKEMDecapsFunctionOracle` against `dhKEMROAnswer d H` computes
 `F.dhKEMDecapsWord d H (secretKey : ZMod (F.order d)) ciphertext` on every candidate word,
 including malformed ciphertexts outside `Set.range (F.encode d)`. -/
-@[simp] theorem run_dhKEMDecapsWordOracle (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
+@[simp] theorem run_dhKEMDecapsFunctionOracle (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
     (H : F.Carrier d → BitString (keyLen n)) (secretKey : ℕ) (ciphertext : List Bool) :
-    (F.dhKEMDecapsWordOracle keyLen n d secretKey ciphertext).run
+    (F.dhKEMDecapsFunctionOracle keyLen n d secretKey ciphertext).run
         (fun req => pure (F.dhKEMROAnswer d H req.2)) =
       pure (F.dhKEMDecapsWord d H (secretKey : ZMod (F.order d)) ciphertext) := by
   cases hdec : F.decode d ciphertext with
   | none =>
     have his : F.isElem (d, ciphertext) = false := by simp [isElem, hdec]
-    simp [dhKEMDecapsWordOracle, dhKEMDecapsWord, his, hdec]
+    simp [dhKEMDecapsFunctionOracle, dhKEMDecapsWord, his, hdec]
   | some C =>
     have hw : ciphertext = F.encode d C := F.encode_eq_of_decode_eq_some hdec
     subst hw
-    simp [dhKEMDecapsWordOracle, dhKEMDecapsWord, dhKEMROAnswer, F.smul_encode, F.decode_encode,
+    simp [dhKEMDecapsFunctionOracle, dhKEMDecapsWord, dhKEMROAnswer, F.smul_encode, F.decode_encode,
       List.take_of_length_le (by simp : (List.ofFn (H _)).length ≤ keyLen n)]
 
 /-- **Decapsulation correctness for the fair-coin word-level DH-KEM**: for every key pair `keys`
 generated by `dhKEMKeyGenWordProb n d` and every encapsulation `out` produced by
 `dhKEMEncapsWordProb keyLen n d keys.publicKey` against `dhKEMROAnswer d H`, running
-`dhKEMDecapsWordOracle keyLen n d keys.secretKey out.ciphertext` against the same random oracle
+`dhKEMDecapsFunctionOracle keyLen n d keys.secretKey out.ciphertext` against the same random oracle
 returns `pure (some out.key)`. -/
-theorem run_dhKEMDecapsWordOracle_of_mem_support (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
+theorem run_dhKEMDecapsFunctionOracle_of_mem_support (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
     (H : F.Carrier d → BitString (keyLen n)) {keys : DHKEMKeyPair}
     (hkeys : keys ∈ (ProbComp.eval (F.dhKEMKeyGenWordProb n d)).support)
     {out : DHKEMEncapsOutput}
     (hout : out ∈ (ProbComp.eval ((F.dhKEMEncapsWordProb keyLen n d keys.publicKey).run
       fun req => pure (F.dhKEMROAnswer d H req.2))).support) :
-    (F.dhKEMDecapsWordOracle keyLen n d keys.secretKey out.ciphertext).run
+    (F.dhKEMDecapsFunctionOracle keyLen n d keys.secretKey out.ciphertext).run
         (fun req => pure (F.dhKEMROAnswer d H req.2)) =
       pure (some out.key) := by
   supp_cases hkeys [dhKEMKeyGenWordProb, F.smul_encode] with ⟨x, -, rfl⟩
@@ -364,9 +364,9 @@ the fair-coin key generator `dhKEMKeyGenWordProb n d` and challenge encapsulator
 `dhKEMEncapsWordProb keyLen n d` against `dhKEMROAnswer d H`, supplies the real encapsulated key
 when `bit = true` (`b = 0` in [KatzLindell2020], Definition 12.13, p. 425) and an independent
 uniform `keyLen n`-bit key when `bit = false` (`b = 1`), and answers random-oracle and
-non-challenge decapsulation queries via `dhKEMROAnswer` and `dhKEMDecapsWordOracle`. -/
+non-challenge decapsulation queries via `dhKEMROAnswer` and `dhKEMDecapsFunctionOracle`. -/
 noncomputable def dhKEMCCAWordGameAt (keyLen : ℕ → ℕ)
-    (adversary : ℕ → List Bool → WordOracleComp DHKEMOp Bool) (bit : Bool) (n : ℕ)
+    (adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool) (bit : Bool) (n : ℕ)
     (d : F.Desc) : Game :=
   letI : Fintype (F.Carrier d) := F.fintypeCarrier d
   do
@@ -384,13 +384,13 @@ noncomputable def dhKEMCCAWordGameAt (keyLen : ℕ → ℕ)
       | (.decaps, c) =>
         if c = cStar then pure []
         else encSilentOption encBits <$>
-          (F.dhKEMDecapsWordOracle keyLen n d keys.secretKey c).run
+          (F.dhKEMDecapsFunctionOracle keyLen n d keys.secretKey c).run
             fun req => pure (F.dhKEMROAnswer d H req.2))
 
 /-- **Fair-coin word-level ROM IND-CCA game** for Construction 12.19 ([KatzLindell2020], Definition
 12.13, p. 425, and Construction 12.19, p. 431) over `setup` and symmetric key length `keyLen`. -/
 noncomputable def dhKEMCCAWordGame (setup : ℕ → PMF F.Desc) (keyLen : ℕ → ℕ)
-    (adversary : ℕ → List Bool → WordOracleComp DHKEMOp Bool) (bit : Bool) (n : ℕ) : Game :=
+    (adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool) (bit : Bool) (n : ℕ) : Game :=
   (setup n).bind (F.dhKEMCCAWordGameAt keyLen adversary bit n)
 
 /-- **Random-oracle IND-CCA security** of the fair-coin word-level DH-KEM (Construction 12.19, with
@@ -413,7 +413,7 @@ consistently from its `DHKEMSimEntry` table via `queryDDHWord`, and answers out-
 challenge-decapsulation queries with `[]` without modifying the table. -/
 noncomputable def simWordHandler (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc) (cStar : List Bool)
     (req : DHKEMOp × List Bool) (table : List DHKEMSimEntry) :
-    WordOracleComp Unit (List Bool × List DHKEMSimEntry) :=
+    FunctionOracleComp Unit (List Bool × List DHKEMSimEntry) :=
   match req with
   | (.hash, z) =>
     if F.isElem (d, z) then
@@ -430,7 +430,7 @@ noncomputable def simWordHandler (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc) (
 /-- Extract the first hash entry `z` in `table` satisfying `queryDDHWord cStar z`, falling back to
 `F.encode d 0` when none matches. -/
 def extractDHWord (d : F.Desc) (cStar : List Bool) (table : List DHKEMSimEntry) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   (fun r => r.getD (F.encode d 0)) <$> table.findSomeM? (extractSelectWord cStar)
 
 /-- **Word-level Gap-CDH reduction** of [KatzLindell2020], Theorem 12.22 (p. 435), mirroring
@@ -439,7 +439,7 @@ def extractDHWord (d : F.Desc) (cStar : List Bool) (table : List DHKEMSimEntry) 
 against `simWordHandler`, and extracts the first hash query matching `x • cStar` via
 `extractDHWord`. -/
 noncomputable def dhKEMToGapCDHWord (keyLen : ℕ → ℕ)
-    (adversary : ℕ → List Bool → WordOracleComp DHKEMOp Bool) : F.GapCDHAdversary :=
+    (adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool) : F.GapCDHAdversary :=
   fun input =>
     if input.rightPublic == F.encode input.groupParameters 0 then
       pure (F.encode input.groupParameters 0)
@@ -466,8 +466,8 @@ private enc_structure encSearchState : SearchState where
   remaining : (encList encDHKEMSimEntry), found : (encSilentOption encBits)
 
 private def searchStep {α : Type}
-    (select : α → DHKEMSimEntry → WordOracleComp Unit (Option (List Bool))) (a : α)
-    (s : SearchState) : WordOracleComp Unit SearchState :=
+    (select : α → DHKEMSimEntry → FunctionOracleComp Unit (Option (List Bool))) (a : α)
+    (s : SearchState) : FunctionOracleComp Unit SearchState :=
   if s.found.isSome || s.remaining.isEmpty then
     pure ⟨[], s.found⟩
   else
@@ -475,7 +475,7 @@ private def searchStep {α : Type}
     (fun r => if r.isSome then SearchState.mk [] r else ⟨s.remaining.tail, none⟩) <$> select a e
 
 private theorem iterate_searchStep_eq_findSomeM? {α : Type}
-    (select : α → DHKEMSimEntry → WordOracleComp Unit (Option (List Bool))) (a : α)
+    (select : α → DHKEMSimEntry → FunctionOracleComp Unit (Option (List Bool))) (a : α)
     (t : List DHKEMSimEntry) :
     SearchState.found <$> OracleComp.iterate t.length (searchStep select a) ⟨t, none⟩ =
       t.findSomeM? (select a) := by
@@ -496,7 +496,7 @@ private theorem iterate_searchStep_eq_findSomeM? {α : Type}
 -- which requires constant step growth whereas `Option (List Bool)` grows by up to `keyLen n` bits.
 private theorem isOraclePPTOn_findSomeM? {α : Type} {input : α ↪ List Bool}
     {table : α → List DHKEMSimEntry}
-    {select : α → DHKEMSimEntry → WordOracleComp Unit (Option (List Bool))}
+    {select : α → DHKEMSimEntry → FunctionOracleComp Unit (Option (List Bool))}
     (htable : ComputableInPolyTime table input (encList encDHKEMSimEntry))
     (hselect : IsOraclePPTOn (encProd input encDHKEMSimEntry) (encSilentOption encBits)
       (fun p => select p.1 p.2))
@@ -539,7 +539,7 @@ variable (F : DecodablePrimeOrderGroupFamily)
 
 private theorem isOraclePPTOn_simLookup {α : Type} {input : α ↪ List Bool}
     {m : α → ℕ} {elem : α → List Bool} {table : α → List DHKEMSimEntry}
-    {select : α → DHKEMSimEntry → WordOracleComp Unit (Option (List Bool))}
+    {select : α → DHKEMSimEntry → FunctionOracleComp Unit (Option (List Bool))}
     (hm : ComputableInPolyTime m input encUnary)
     (helem : ComputableInPolyTime elem input encBits)
     (htable : ComputableInPolyTime table input (encList encDHKEMSimEntry))
@@ -558,12 +558,12 @@ private theorem dhkem_eq_key_of_mem_support_select {w : List Bool} {e : DHKEMSim
     (h : some v ∈ OracleComp.support (hashSelectWord w e) ∨
       some v ∈ OracleComp.support (decapsSelectWord w e)) : v = e.key := by
   have hpure {b : Bool} (hv : some v ∈ OracleComp.support
-      (pure (if b then some e.key else none) : WordOracleComp Unit (Option (List Bool)))) :
+      (pure (if b then some e.key else none) : FunctionOracleComp Unit (Option (List Bool)))) :
       v = e.key := by
     supp_cases hv with hv
     split_ifs at hv
     exact Option.some.inj hv
-  have hmap {q : WordOracleComp Unit Bool}
+  have hmap {q : FunctionOracleComp Unit Bool}
       (hv : some v ∈ OracleComp.support ((fun b => if b then some e.key else none) <$> q)) :
       v = e.key := by
     supp_cases hv with ⟨(_ | _), _, hb⟩
@@ -601,7 +601,7 @@ private theorem isOraclePPTOn_simWordHandler {keyLen : ℕ → ℕ}
       (fun call => F.simWordHandler keyLen call.input.secParam
         call.input.groupParameters call.input.leftPublic (call.op, call.arg) call.table) := by
   have hlookup (isDec : Bool)
-      (sel : List Bool → DHKEMSimEntry → WordOracleComp Unit (Option (List Bool)))
+      (sel : List Bool → DHKEMSimEntry → FunctionOracleComp Unit (Option (List Bool)))
       (hsel : IsOraclePPTOn (encProd (encSimCall F) encDHKEMSimEntry) (encSilentOption encBits)
         (fun p => sel p.1.arg p.2))
       (hval : ∀ w e v, some v ∈ OracleComp.support (sel w e) → v = e.key) :=
@@ -623,7 +623,7 @@ private theorem isOraclePPTOn_simWordHandler {keyLen : ℕ → ℕ}
   cases choice <;> realize_ppt [simWordHandler]
 
 private theorem simLookupWord_step {keyLen : ℕ} {isDec : Bool}
-    {select : DHKEMSimEntry → WordOracleComp Unit (Option (List Bool))}
+    {select : DHKEMSimEntry → FunctionOracleComp Unit (Option (List Bool))}
     {w : List Bool} {table : List DHKEMSimEntry} {key : List Bool} {t' : List DHKEMSimEntry}
     (hm : (key, t') ∈ OracleComp.support (simLookupWord keyLen select isDec w table)) :
     t' = table ∨
@@ -660,7 +660,7 @@ private theorem isOraclePPTOn_extractDHWord {α : Type} {input : α ↪ List Boo
 /-- **Uniform strict oracle-PPT certificate** for `dhKEMToGapCDHWord`, derived solely from
 `IsOraclePPT encBool adversary` and `ComputableInPolyTime keyLen encUnary encUnary`. -/
 theorem isOraclePPTOn_dhKEMToGapCDHWord {keyLen : ℕ → ℕ}
-    {adversary : ℕ → List Bool → WordOracleComp DHKEMOp Bool}
+    {adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool}
     (hA : IsOraclePPT encBool adversary)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     IsOraclePPTOn (encGapCDHInput F.toPrimeOrderGroupFamily) encBits
@@ -705,7 +705,7 @@ theorem isOraclePPTOn_dhKEMToGapCDHWord {keyLen : ℕ → ℕ}
 
 /-- Specialization of `isOraclePPTOn_dhKEMToGapCDHWord` to `keyLen = id`. -/
 theorem isOraclePPTOn_dhKEMToGapCDHWord_id
-    {adversary : ℕ → List Bool → WordOracleComp DHKEMOp Bool}
+    {adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool}
     (hA : IsOraclePPT encBool adversary) :
     IsOraclePPTOn (encGapCDHInput F.toPrimeOrderGroupFamily) encBits
       (F.dhKEMToGapCDHWord id adversary) :=
@@ -734,9 +734,9 @@ theorem isOraclePPTOn_dhKEMEncapsWordProb {γ : Type} {encIn : γ ↪ List Bool}
       (fun a => F.dhKEMEncapsWordProb keyLen (n a) (d a) (publicKey a)) := by
   realize_ppt [dhKEMEncapsWordProb]
 
-/-- `dhKEMDecapsWordOracle` is uniform strict oracle-PPT whenever `keyLen`, `n`, `d`, `secretKey`,
-and `ciphertext` are computable in polynomial time. -/
-theorem isOraclePPTOn_dhKEMDecapsWordOracle {γ : Type} {encIn : γ ↪ List Bool}
+/-- `dhKEMDecapsFunctionOracle` is uniform strict oracle-PPT whenever `keyLen`, `n`, `d`,
+`secretKey`, and `ciphertext` are computable in polynomial time. -/
+theorem isOraclePPTOn_dhKEMDecapsFunctionOracle {γ : Type} {encIn : γ ↪ List Bool}
     {keyLen : ℕ → ℕ} {n : γ → ℕ} {d : γ → F.Desc}
     {secretKey : γ → ℕ} {ciphertext : γ → List Bool}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
@@ -745,8 +745,8 @@ theorem isOraclePPTOn_dhKEMDecapsWordOracle {γ : Type} {encIn : γ ↪ List Boo
     (hsk : ComputableInPolyTime secretKey encIn encNat)
     (hct : ComputableInPolyTime ciphertext encIn encBits) :
     IsOraclePPTOn encIn (encSilentOption encBits)
-      (fun a => F.dhKEMDecapsWordOracle keyLen (n a) (d a) (secretKey a) (ciphertext a)) := by
-  realize_ppt [dhKEMDecapsWordOracle]
+      (fun a => F.dhKEMDecapsFunctionOracle keyLen (n a) (d a) (secretKey a) (ciphertext a)) := by
+  realize_ppt [dhKEMDecapsFunctionOracle]
 
 end DecodablePrimeOrderGroupFamily
 

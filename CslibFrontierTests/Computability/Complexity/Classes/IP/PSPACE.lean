@@ -148,7 +148,7 @@ example : (Finset.range 4).sup (fun i => [3, 5, 5, 1].getD i 0) = 5 := by
 
 /-- The verifier `pure a` accepts exactly `true`, whatever the prover answers. -/
 private theorem acceptProb_pure_bool (a : Bool) (P : Prover Unit) :
-    acceptProb (pure a : WordOracleComp Unit Bool) P = if a then 1 else 0 := by
+    acceptProb (pure a : FunctionOracleComp Unit Bool) P = if a then 1 else 0 := by
   cases a
   · exact acceptProb_eq_zero P (by simp)
   · simp [acceptProb]

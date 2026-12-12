@@ -355,7 +355,7 @@ private theorem computableInPolyTime_step1Wires {α : Type} {input : α ↪ List
 /-- One pairwise $\text{OT}_1^4$ invocation in `twoPartyMulProtocol` at pair `p : OrderedPair m`
 under `Steps.runEncoded`, returning `(c₀, ans_v) : Bool × Bool`. -/
 @[expose] noncomputable def realPairCall (m : ℕ) (p : OrderedPair m) (x : Fin m → Bool × Bool) :
-    WordOracleComp Unit (Bool × Bool) :=
+    FunctionOracleComp Unit (Bool × Bool) :=
   ProbOracleComp.sample (ProbComp.uniform Bool) >>= fun c₀ =>
     (fun raw => (c₀, raw.headD false)) <$>
       List.take 1 <$>
@@ -370,7 +370,7 @@ private theorem isOraclePPTOn_realPairCall (m : ℕ) (p : OrderedPair m) :
 
 /-- Sequential execution of `realPairCall m p x` along `L : List (OrderedPair m)`. -/
 @[expose] noncomputable def realPairsCalls (m : ℕ) (x : Fin m → Bool × Bool) :
-    List (OrderedPair m) → WordOracleComp Unit (OrderedPair m → Bool × Bool)
+    List (OrderedPair m) → FunctionOracleComp Unit (OrderedPair m → Bool × Bool)
   | [] => pure (fun _ => (false, false))
   | p :: L =>
     realPairCall m p x >>= fun res =>
@@ -502,7 +502,7 @@ private theorem computableInPolyTime_extractGateCoreInput (m : ℕ) :
       (fun st : (Boolean.Op × List ℕ) × Step2Acc m => st.1.1) _ Boolean.encOp).prod hx)
 
 private theorem isOraclePPTOn_of_finite_pointwise {α β : Type} [Finite α]
-    {output : β ↪ List Bool} {f : α → WordOracleComp Unit β}
+    {output : β ↪ List Bool} {f : α → FunctionOracleComp Unit β}
     (hf : ∀ a, IsOraclePPTOn (encFinite α) output (fun _ => f a)) :
     IsOraclePPTOn (encFinite α) output f :=
   (IsOraclePPTOn.finite_cases (tag := id) (branch := fun a _ => f a) id' hf).congr
@@ -525,7 +525,7 @@ gate. -/
 /-- Finite-input core of one real Step 2 gate evaluation. -/
 @[expose] noncomputable def realGateCore (m : ℕ) [NeZero m]
     (p : Boolean.Op × (Fin m → Bool × Bool)) :
-    WordOracleComp Unit (Step2Acc m) :=
+    FunctionOracleComp Unit (Step2Acc m) :=
   match p.1 with
   | .const b =>
     pure ⟨fun i => [GMWCircuit.constShare b i], fun _ => [], fun _ => []⟩
@@ -594,7 +594,7 @@ private theorem isPPTOn_simGateCore (m : ℕ) [NeZero m] (I : Finset (Fin m)) :
 /-- Single Step 2 gate transition in `realRunWord`. -/
 @[expose] noncomputable def realGateStep (m : ℕ) [NeZero m] (gate : Boolean.Op × List ℕ)
     (acc : Step2Acc m) :
-    WordOracleComp Unit (Step2Acc m) :=
+    FunctionOracleComp Unit (Step2Acc m) :=
   appendStep2Acc m acc <$> realGateCore m (extractGateCoreInput m (gate, acc))
 
 private theorem isOraclePPTOn_realGateStep (m : ℕ) [NeZero m] :
@@ -786,7 +786,7 @@ private theorem computableInPolyTime_buildOutItems {α : Type} {input : α ↪ L
 
 /-- Finite-input core of one real Step 3 output-coordinate refresh and reconstruction. -/
 @[expose] noncomputable def realOutCore (m : ℕ) [NeZero m] (item : OutItem m) :
-    WordOracleComp Unit (Step3Acc m) :=
+    FunctionOracleComp Unit (Step3Acc m) :=
   (fun tr =>
     finishOutStep m item.recipient
       (realSharedMulPure m (fun s => (item.aShares s, GMWCircuit.constShare true s)) tr)) <$>
@@ -811,7 +811,7 @@ private theorem isPPTOn_simOutCore (m : ℕ) [NeZero m] (I : Finset (Fin m)) :
 
 /-- Single Step 3 output-coordinate transition in `realRunWord`. -/
 @[expose] noncomputable def realOutStep (m : ℕ) [NeZero m] (item : OutItem m) (acc : Step3Acc m) :
-    WordOracleComp Unit (Step3Acc m) :=
+    FunctionOracleComp Unit (Step3Acc m) :=
   appendStep3Acc m acc <$> realOutCore m item
 
 private theorem isOraclePPTOn_realOutStep (m : ℕ) [NeZero m] :
@@ -996,7 +996,7 @@ private theorem computableInPolyTime_familySimInput_bits
 polynomial-time circuit code family `D : α → List (Boolean.Op × List ℕ) × List ℕ`. -/
 @[expose] noncomputable def realRunWord {α : Type} (m : ℕ) [NeZero m] (coins n k : α → ℕ)
     (D : α → List (Boolean.Op × List ℕ) × List ℕ)
-    (inp : FamilyRunInput α m n) : WordOracleComp Unit (List Bool) := do
+    (inp : FamilyRunInput α m n) : FunctionOracleComp Unit (List Bool) := do
   let a := inp.index
   let x_bits : Fin m → List Bool := fun i => List.ofFn (inp.inputs i)
   let rc ← ProbOracleComp.sample
@@ -1032,7 +1032,7 @@ polynomial-time circuit code family `D : α → List (Boolean.Op × List ℕ) ×
 private theorem isOraclePPTOn_foldlM_flip {α Item Acc : Type}
     {input : α ↪ List Bool} {eItem : Item ↪ List Bool} {eAcc : Acc ↪ List Bool}
     (fallback : Item) {list : α → List Item} {init : α → Acc}
-    {step : Item → Acc → WordOracleComp Unit Acc}
+    {step : Item → Acc → FunctionOracleComp Unit Acc}
     (hlist : ComputableInPolyTime list input (encList eItem))
     (hinit : ComputableInPolyTime init input eAcc)
     (hstep : IsOraclePPTOn (encProd eItem eAcc) eAcc (fun p => step p.1 p.2))

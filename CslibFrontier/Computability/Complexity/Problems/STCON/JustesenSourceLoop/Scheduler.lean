@@ -26,8 +26,12 @@ prepared field in its state and uses it to start each scan on the original input
 ## Main definitions
 
 * `Cslib.Complexity.STCON.justesenSourceLoopEntryOfRequest`: enter the concrete source loop.
+* `Cslib.Complexity.STCON.justesenSeedSchedulerScan`: fixed source-loop scanner for scheduler scans.
+* `Cslib.Complexity.STCON.justesenSeedSchedulerFor`: scheduler machine for a fixed setup and field.
 * `Cslib.Complexity.STCON.justesenSeedScheduler`: the scheduler with a retained field.
 * `Cslib.Complexity.STCON.configurationJustesenSeedSchedulerEntry`: its entry for an original word.
+* `Cslib.Complexity.STCON.configurationJustesenSeedSchedulerClock`: uniform polynomial selector
+  clock.
 
 ## Main results
 
@@ -101,14 +105,14 @@ theorem justesenSourceLoopEntryOfRequest_eq {k : ℕ} {State : Type} [Fintype St
     (justesenSourceRegistersOfRequest_eq ntm c w rank source)
 
 /-- The concrete scheduler's scanner uses the source loop's fixed transitions. -/
-noncomputable def justesenSeedSchedulerScan {k : ℕ} {State : Type} [Fintype State]
+@[expose] noncomputable def justesenSeedSchedulerScan {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (c : ℕ) :
     NondeterministicQueryMachine JustesenSourceLoopState :=
   justesenSourceLoop ntm c ⟨configurationJustesenSubdivisionContext ntm c [] 0, 0, 0⟩ 0
 
 /-- Run the scheduler for a given setup and prepared field, re-entering the source loop
 at the request-specific state for each scan. -/
-noncomputable def justesenSeedSchedulerFor {k : ℕ} {State : Type} [Fintype State]
+@[expose] noncomputable def justesenSeedSchedulerFor {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (c : ℕ) (setup : SeedSearchSetup) (field : FieldContext) :
     NondeterministicQueryMachine (SeedSchedulerMachine.State JustesenSourceLoopState) :=
   SeedSchedulerMachine.machine setup (justesenSeedSchedulerScan ntm c)
@@ -127,7 +131,9 @@ enc_structure encJustesenSeedSchedulerState : JustesenSeedSchedulerState where
   field : encFieldContext,
   state : (SeedSchedulerMachine.encState encJustesenSourceLoopState)
 
-private def justesenSeedSchedulerStateEquiv :
+/-- Equivalence splitting `JustesenSeedSchedulerState` into its retained field context and
+underlying seed-scheduler machine state. -/
+@[expose] def justesenSeedSchedulerStateEquiv :
     JustesenSeedSchedulerState ≃
       FieldContext × SeedSchedulerMachine.State JustesenSourceLoopState where
   toFun s := (s.field, s.state)
@@ -137,7 +143,7 @@ private def justesenSeedSchedulerStateEquiv :
 
 /-- One query machine for every prepared field and setup. Re-entry supplies the data for
 the actual input word. -/
-noncomputable def justesenSeedScheduler {k : ℕ} {State : Type} [Fintype State]
+@[expose] noncomputable def justesenSeedScheduler {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (c : ℕ) :
     NondeterministicQueryMachine JustesenSeedSchedulerState :=
   NondeterministicQueryMachine.retain justesenSeedSchedulerStateEquiv
@@ -198,7 +204,7 @@ theorem justesenSeedScheduler_next_inSpace {k : ℕ} {State : Type} [Fintype Sta
   exact (encJustesenSeedSchedulerState_mk_budget hfield hnextInner).of_enc_eq fun ⟨⟨_, _⟩, _⟩ => rfl
 
 /-- Enter candidate zero with the setup and retained field computed on the original word. -/
-noncomputable def configurationJustesenSeedSchedulerEntry {k : ℕ} {State : Type}
+@[expose] noncomputable def configurationJustesenSeedSchedulerEntry {k : ℕ} {State : Type}
     [Fintype State] (ntm : MultiTapeNTM k Bool State) (c : ℕ) (w : List Bool) :
     JustesenSeedSchedulerState :=
   let field := configurationFieldContext ntm c w
@@ -515,8 +521,8 @@ theorem configurationJustesenSeedScheduler_length_run_le_log {k : ℕ} {State : 
   omega
 
 /-- Charge the full-fuel scan and one return selector at each designated or indexed frame. -/
-noncomputable def configurationJustesenSeedSchedulerClock {k : ℕ} {State : Type} [Fintype State]
-    (ntm : MultiTapeNTM k Bool State) (c : ℕ) (w : List Bool) : ℕ :=
+@[expose] noncomputable def configurationJustesenSeedSchedulerClock {k : ℕ} {State : Type}
+    [Fintype State] (ntm : MultiTapeNTM k Bool State) (c : ℕ) (w : List Bool) : ℕ :=
   let size := (configurationSeedSearchSetup ntm c w).parameters.search
   size.seedLimit * ((1 + size.subdivision.originalCount) *
     (configurationJustesenSourceLoopClock ntm c w + 1))

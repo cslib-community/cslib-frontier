@@ -20,7 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 `SharpPWithOracle A enc` counts accepted Boolean witnesses of a fixed polynomial length using
 `ComputableInPolyTimeWithOracle A`. Its deterministic word-query program is fixed before the
 witness and oracle replies. The certificate realizes that program under one polynomial clock
-against every stateful word oracle, charging query construction and reply access. Correctness
+against every stateful function oracle, charging query construction and reply access. Correctness
 of the Boolean verifier is required against the fixed, stateless `languageOracle A`.
 
 `GapPWithOracle` consists of differences of two such counts. These definitions reuse the ordinary

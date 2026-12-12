@@ -239,7 +239,9 @@ open scoped Classical in
 theorem bridgeSeed_and_curBridgeSet_test :
     ∃ (Ao An : Fin (canonP.numNodes 1) → Finset (canonP.PrimId 1))
       (θ : BridgeSeed canonP),
-      Ao ≠ An ∧
+      Ao node10 ≠ An node10 ∧
+      (∀ u, canonP.nLow 1 ≤ #(Ao u) ∧ #(Ao u) ≤ canonP.nHigh 1) ∧
+      (∀ u, canonP.nLow 1 ≤ #(An u) ∧ #(An u) ≤ canonP.nHigh 1) ∧
       (1 : ℝ≥0∞) / 2 ≤
         (PMF.uniformOfFintype (BridgeSeed canonP)).toOuterMeasure
           (goodBridgeSeeds canonP Ao An : Set _) ∧
@@ -257,7 +259,6 @@ theorem bridgeSeed_and_curBridgeSet_test :
   obtain ⟨A, B, hneAB, hloA, hhiA, hloB, hhiB⟩ := exists_distinct_subsets_nLow_one
   let Ao : Fin (canonP.numNodes 1) → Finset (canonP.PrimId 1) := fun _ => A
   let An : Fin (canonP.numNodes 1) → Finset (canonP.PrimId 1) := fun _ => B
-  have hne_AoAn : Ao ≠ An := fun h => hneAB (congrFun h node10)
   have ho : ∀ u, #(Ao u) ≤ canonP.nHigh 1 := fun _ => hhiA
   have hn : ∀ u, #(An u) ≤ canonP.nHigh 1 := fun _ => hhiB
   have hmass := uniform_goodBridgeSeeds_ge_half sublinearRegime Ao An ho hn
@@ -276,7 +277,8 @@ theorem bridgeSeed_and_curBridgeSet_test :
     nlinarith
   have hbds := card_curBridgeSet_bounds node10 (hg node10).1 (hg node10).2
     ⟨hloA, hhiA⟩ ⟨hloB, hhiB⟩ ht1
-  refine ⟨Ao, An, θ, hne_AoAn, hmass, hθ, curBridgeSet_zero θ Ao An node10,
+  refine ⟨Ao, An, θ, hneAB, fun _ => ⟨hloA, hhiA⟩, fun _ => ⟨hloB, hhiB⟩, hmass, hθ,
+    curBridgeSet_zero θ Ao An node10,
     curBridgeSet_end θ Ao An node10, curBridgeSet_succ_eq θ Ao An node10 1,
     hbds.1, hbds.2, card_roundSlice_lt_delta sublinearRegime (hg node10).1 hhiA hr1,
     card_curBridgeSet_sdiff_dep_ge sublinearRegime node10 (hg node10).1 (hg node10).2
@@ -293,6 +295,9 @@ theorem reduced_lvl1_and_pool_conservation_test :
       2 * canonP.delta 1 ≤ canonP.tableCap 1 ∧
       64 ≤ canonP.rootSlabSize ∧
       ∃ (tL ov : Fin (canonP.numNodes 1) → ℕ),
+        (∀ v, canonP.branchFactor 1 * canonP.nLow 2 ≤ tL v) ∧
+        (∑ v, (tL v + ov v)) ≤ canonP.cap ∧
+        canonP.branchFactor 1 * canonP.nLow 2 < tL node10 ∧
         ov node10 ≠ 0 ∧
         (∑ v, ((tL v - canonP.branchFactor 1 * canonP.nLow 2) + ov v)) ≤ canonP.rootValPoolCap := by
   have hle : canonP.nLow 1 - 2 * canonP.delta 1 ≤ Fintype.card (canonP.PrimId 1) :=
@@ -313,18 +318,24 @@ theorem reduced_lvl1_and_pool_conservation_test :
   have hpool := canonical_bridge_pool_params sublinearRegime
   have hslab := canonical_rootSlabSize_ge_64 sublinearRegime
   have hd1_pos : 0 < canonP.delta 1 := delta_one_pos
-  let tL : Fin (canonP.numNodes 1) → ℕ := fun _ => canonP.branchFactor 1 * canonP.nLow 2
-  let ov : Fin (canonP.numNodes 1) → ℕ := fun v => if v = node10 then 2 * canonP.delta 1 else 0
+  let tL : Fin (canonP.numNodes 1) → ℕ :=
+    fun v => canonP.branchFactor 1 * canonP.nLow 2 + if v = node10 then canonP.delta 1 else 0
+  let ov : Fin (canonP.numNodes 1) → ℕ := fun v => if v = node10 then canonP.delta 1 else 0
+  have htL_lo : ∀ v, canonP.branchFactor 1 * canonP.nLow 2 ≤ tL v := fun _ => Nat.le_add_right _ _
   have hsum_le : ∑ v, (tL v + ov v) ≤ canonP.cap := by
     have hsplit : ∑ v, (tL v + ov v) = canonP.numNodes 2 * canonP.nLow 2 + 2 * canonP.delta 1 := by
       rw [Finset.sum_add_distrib]
-      have ht : ∑ _v : Fin (canonP.numNodes 1), tL _v = canonP.numNodes 2 * canonP.nLow 2 := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
-          canonP.numNodes_succ 1, Nat.mul_assoc]
-      have ho : ∑ v : Fin (canonP.numNodes 1), ov v = 2 * canonP.delta 1 := by
+      have ht : ∑ v : Fin (canonP.numNodes 1), tL v =
+          canonP.numNodes 2 * canonP.nLow 2 + canonP.delta 1 := by
+        dsimp only [tL]
+        rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+          smul_eq_mul, canonP.numNodes_succ 1, Nat.mul_assoc]
+        simp
+      have ho : ∑ v : Fin (canonP.numNodes 1), ov v = canonP.delta 1 := by
         dsimp only [ov]
         simp
       rw [ht, ho]
+      omega
     have hroot : canonP.numNodes 1 * canonP.nLow 1 ≤ canonP.cap := by
       have hsub : canonP.nLow 1 ≤ canonP.nFloor 1 := Nat.sub_le _ _
       calc canonP.numNodes 1 * canonP.nLow 1 ≤ canonP.numNodes 1 * canonP.nFloor 1 :=
@@ -345,12 +356,15 @@ theorem reduced_lvl1_and_pool_conservation_test :
       omega
     rw [hsplit]
     exact h11.trans hroot
+  have htL_gt : canonP.branchFactor 1 * canonP.nLow 2 < tL node10 := by
+    dsimp only [tL]
+    simp [hd1_pos]
   have hov0 : ov node10 ≠ 0 := by
     dsimp only [ov]
     simp [hd1_pos.ne']
   refine ⟨S, g, hcard, (Finset.mem_filter.mp hg).2, hpool.1, hpool.2, hslab,
-    tL, ov, hov0,
-    bridge_two_bucket_pool_conservation tL ov (fun _ => le_rfl) hsum_le⟩
+    tL, ov, htL_lo, hsum_le, htL_gt, hov0,
+    bridge_two_bucket_pool_conservation tL ov htL_lo hsum_le⟩
 
 /-! ## Group 4: `buildTreeFromSeeds` and `WaitEntries` Transitions -/
 
@@ -422,12 +436,15 @@ theorem waitEntries_buildTreeFromSeeds_test
       (x0 : Fin canonP.paddedUniv) (u_d : Fin (canonP.numNodes canonP.depth))
       (v0 : Fin canonP.valBound),
       x0 ∈ canonP.paddedDom canonP.initPaddedDict ∧
+      canonP.paddedDom d_del = (canonP.paddedDom canonP.initPaddedDict).erase x0 ∧
       x0 ∉ canonP.paddedDom d_del ∧
+      u_d = st.seeds.nodeAt canonP.depth le_rfl x0 ∧
       waitEntriesOf canonP st 1 0 = [] ∧
       (st.leaves u_d).dom =
         leafDomOfWaitEntries canonP st.seeds (waitEntriesOf canonP st)
           (canonP.paddedDom canonP.initPaddedDict) u_d ∧
       (∃ sl : Fin canonP.paddedUniv → ℕ,
+        st.WellFormedPadded scheme canonP.initPaddedDict sl ∧
         sl x0 = storeLvlOfWaitEntries canonP st.seeds (waitEntriesOf canonP st) x0) ∧
       waitEntriesOf canonP (st.rawOverwrite scheme x0 v0) = waitEntriesOf canonP st ∧
       waitEntriesOf canonP (st.normalDeleteMem scheme x0) =
@@ -476,9 +493,9 @@ theorem waitEntries_buildTreeFromSeeds_test
   have hg' : st_del.seeds.AllGoodSeeds (Insert.insert x0 (canonP.paddedDom d_del)) := by
     rw [canonP.seeds_buildTreeFromSeeds, hdom_del, Finset.insert_erase hx0]
     exact hgood
-  exact ⟨st, st_del, d_del, x0, u_d, v0, hx0, hx_fresh, hwe_one,
+  exact ⟨st, st_del, d_del, x0, u_d, v0, hx0, hdom_del, hx_fresh, rfl, hwe_one,
     leafDom_eq_of_wellFormedPadded hwf u_d,
-    ⟨_, storeLvl_eq_of_waitEntries hwf hx0⟩,
+    ⟨_, hwf, storeLvl_eq_of_waitEntries hwf hx0⟩,
     waitEntriesOf_rawOverwrite st x0 v0,
     waitEntriesOf_normalDeleteMem hwf hx0,
     _, hwf_del, hx_fresh, hg',
