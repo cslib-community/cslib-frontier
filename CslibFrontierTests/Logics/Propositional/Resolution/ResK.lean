@@ -644,7 +644,27 @@ theorem test_toyPCNF_qRes_refutation :
   have h5 : toyPCNF.IsProof false [[], [(0, false)], [(0, true)], c₂, c₁] :=
     h4.resolvent 0 (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
       (Or.inl (by decide)) (by decide) (by decide) (by decide)
-  exact ⟨_, h5, List.mem_cons_self, h5.soundness toyPCNF_wellFormed List.mem_cons_self⟩
+  exact ⟨_, h5, List.mem_cons_self, h5.soundness toyPCNF_wellFormed.1 List.mem_cons_self⟩
+
+/-- Open-`PCNF` boundary witness: variable `1` is free (`¬ Φ.WellFormed`), yet `Φ.prefVars.Nodup`
+suffices for `PCNF.IsProof.soundness` and `PCNF.IsProof.exists_winningStrategy`. -/
+example :
+    let Φ : PCNF ℕ := ⟨[(true, [0])], [[(0, true)], [(0, false)], [(1, false)]]⟩
+    let ls : List (Clause ℕ) := [[], [(0, false)], [(0, true)]]
+    ¬ Φ.WellFormed ∧ Φ.prefVars.Nodup ∧ Φ.IsProof false ls ∧ [] ∈ ls ∧
+      Φ.toQBF.eval (fun _ => false) = false := by
+  intro Φ ls
+  have h1 : Φ.IsProof false [[(0, true)]] :=
+    PCNF.IsProof.nil.axiom_ (by simp [Φ]) (by decide)
+  have h2 : Φ.IsProof false [[(0, false)], [(0, true)]] :=
+    h1.axiom_ (by simp [Φ]) (by decide)
+  have h3 : Φ.IsProof false ls :=
+    h2.resolvent 0 (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
+      (Or.inl (by decide)) (by decide) (by decide) (by decide)
+  have hnotwf : ¬ Φ.WellFormed := fun h => by
+    have hm := h.2 1 (by dsimp [Φ]; decide)
+    simp [Φ, PCNF.prefVars, PCNF.prefVarsList] at hm
+  exact ⟨hnotwf, by decide, h3, List.mem_cons_self, h3.soundness (by decide) List.mem_cons_self⟩
 
 /-- Concrete `KBKF_8` strict separation: `QU-Res` refutes `KBKF_8` in `≤ 104` lines while every
 `Q-Res` refutation needs `> 104` (at least `128`) lines. -/
