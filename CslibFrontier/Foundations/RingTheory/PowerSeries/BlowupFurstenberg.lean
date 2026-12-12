@@ -14,6 +14,7 @@ import Mathlib.Algebra.Ring.GeomSum -- shake: keep
 import Mathlib.Data.Rat.Init -- shake: keep
 import Mathlib.RingTheory.MvPowerSeries.Derivative
 import Mathlib.RingTheory.MvPowerSeries.Inverse
+import Mathlib.RingTheory.MvPowerSeries.Order
 import Mathlib.RingTheory.MvPowerSeries.Substitution
 import Mathlib.Tactic.Ring
 
@@ -54,16 +55,16 @@ namespace Cslib.RingTheory.PowerSeries
 open Finset MvPolynomial
 
 /-- Polynomial blowup algebra homomorphism `x_i ↦ x_i * t * y`, `y ↦ y`. -/
-@[expose] noncomputable def blowPoly {E : Type*} [CommRing E] {n : ℕ} :
+@[expose] noncomputable def blowPoly {E : Type*} [CommSemiring E] {n : ℕ} :
     MvPolynomial (Fin (n + 1)) E →ₐ[E] MvPolynomial (Fin (n + 2)) E :=
   aeval (Fin.lastCases (X (Fin.last (n + 1))) fun i =>
     X i.castSucc.castSucc * X (Fin.last n).castSucc * X (Fin.last (n + 1)))
 
-@[simp] theorem blowPoly_X_last {E : Type*} [CommRing E] {n : ℕ} :
+@[simp] theorem blowPoly_X_last {E : Type*} [CommSemiring E] {n : ℕ} :
     blowPoly (E := E) (n := n) (X (Fin.last n)) = X (Fin.last (n + 1)) := by
   simp [blowPoly]
 
-@[simp] theorem blowPoly_X_castSucc {E : Type*} [CommRing E] {n : ℕ} (i : Fin n) :
+@[simp] theorem blowPoly_X_castSucc {E : Type*} [CommSemiring E] {n : ℕ} (i : Fin n) :
     blowPoly (E := E) (n := n) (X i.castSucc) =
       X i.castSucc.castSucc * X (Fin.last n).castSucc * X (Fin.last (n + 1)) := by
   simp [blowPoly]
@@ -210,11 +211,6 @@ private theorem blowPS_support_mem {E : Type*} [CommRing E] {n : ℕ}
   rw [prod_blowMap_eq_monomial, MvPowerSeries.coeff_monomial,
     ite_eq_right fun h => hnot ⟨s, h.symm⟩, smul_zero]
 
-private theorem coeff_blowPS_eq_zero_of_not_mem {E : Type*} [CommRing E] {n : ℕ}
-    (S : MvPowerSeries (Fin (n + 1)) E) {c : Fin (n + 2) →₀ ℕ} (hc : ¬ ∃ s, blowExp n s = c) :
-    MvPowerSeries.coeff c (blowPS S) = 0 :=
-  not_not.mp fun hne => hc (blowPS_support_mem S c hne)
-
 private theorem pderiv_last_rename {E : Type*} [CommRing E] {n : ℕ}
     (ψ : MvPowerSeries (Fin n) E) :
     MvPowerSeries.pderiv (R := E) (Fin.last n) (MvPowerSeries.rename Fin.castSucc ψ) = 0 := by
@@ -242,23 +238,25 @@ private theorem coeff_pow_mul_eq_zero_of_ty {E : Type*} [CommRing E] {n k : ℕ}
       1 ≤ d (Fin.last n).castSucc + d (Fin.last (n + 1)))
     (hc : c (Fin.last n).castSucc + c (Fin.last (n + 1)) < k) :
     MvPowerSeries.coeff c (A ^ k * B) = 0 := by
-  have hpow : ∀ m d, MvPowerSeries.coeff d (A ^ m) ≠ 0 →
-      m ≤ d (Fin.last n).castSucc + d (Fin.last (n + 1)) := by
-    intro m
-    induction m with
-    | zero => intro d _; omega
-    | succ m ih =>
-      intro d hd
-      obtain ⟨p, q, rfl, hp, hq⟩ := coeff_mul_antidiag (pow_succ A m ▸ hd)
-      have := ih p hp
-      have := hA q hq
-      simp only [Finsupp.coe_add, Pi.add_apply]
+  let w : Fin (n + 2) → ℕ := Fin.lastCases 1 (Fin.lastCases 1 fun _ => 0)
+  have hw (d : Fin (n + 2) →₀ ℕ) : Finsupp.weight w d =
+      d (Fin.last n).castSucc + d (Fin.last (n + 1)) := by
+    rw [Finsupp.weight_apply, Finsupp.sum_fintype _ _ (fun _ => by simp),
+      Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
+    simp [w]
+  have h1 : (1 : ℕ∞) ≤ A.weightedOrder w :=
+    MvPowerSeries.nat_le_weightedOrder w fun d hd => by_contra fun hne => by
+      have := hA d hne
+      rw [hw] at hd
       omega
-  by_contra hne
-  obtain ⟨p, q, rfl, hp, _⟩ := coeff_mul_antidiag hne
-  have := hpow k p hp
-  simp only [Finsupp.coe_add, Pi.add_apply] at hc
-  omega
+  have hk : (k : ℕ∞) ≤ (A ^ k * B).weightedOrder w := by
+    calc (k : ℕ∞) = k • (1 : ℕ∞) := by simp
+      _ ≤ k • A.weightedOrder w := nsmul_le_nsmul_right h1 k
+      _ ≤ (A ^ k).weightedOrder w := MvPowerSeries.le_weightedOrder_pow w k
+      _ ≤ (A ^ k).weightedOrder w + B.weightedOrder w := le_self_add
+      _ ≤ (A ^ k * B).weightedOrder w := MvPowerSeries.le_weightedOrder_mul w
+  exact MvPowerSeries.coeff_eq_zero_of_lt_weightedOrder w
+    (lt_of_lt_of_le (Nat.cast_lt.mpr (hw c ▸ hc)) hk)
 
 private theorem coeff_y_pow_mul_eq_zero {E : Type*} [CommRing E] {n m : ℕ}
     {S : MvPowerSeries (Fin (n + 2)) E} {c : Fin (n + 2) →₀ ℕ}
@@ -282,54 +280,24 @@ private theorem exists_div_X_last_pow {E : Type*} [CommRing E] {n e : ℕ}
     rw [← MvPolynomial.coeff_coe, h, MvPowerSeries.X_pow_eq, MvPowerSeries.coeff_monomial_mul] at hc
     by_contra hlt
     exact hc (ite_eq_right fun hle => hlt (Finsupp.single_le_iff.mp hle))
-  refine ⟨∑ c ∈ P.support, monomial (c - Finsupp.single (Fin.last (n + 1)) e) (P.coeff c), ?_, ?_⟩
-  · conv_lhs => rw [P.as_sum]
+  let D : MvPolynomial (Fin (n + 2)) E :=
+    ∑ c ∈ P.support, monomial (c - Finsupp.single (Fin.last (n + 1)) e) (P.coeff c)
+  have hP : P = MvPolynomial.X (Fin.last (n + 1)) ^ e * D := by
+    conv_lhs => rw [P.as_sum]
     rw [Finset.mul_sum]
     refine sum_congr rfl fun c hc => ?_
-    rw [MvPolynomial.X_pow_eq_monomial, monomial_mul_monomial, one_mul]
-    refine congrArg (fun u => monomial u (P.coeff c)) ?_
-    have hle := hge c (Finsupp.mem_support_iff.mp hc)
-    ext k
-    by_cases hkl : k = Fin.last (n + 1)
-    · subst hkl
-      simp only [Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-        Finsupp.single_eq_same]
-      omega
-    · simp [Finsupp.single_eq_of_ne hkl]
-  · ext u
-    have hcoeff := congrArg (MvPowerSeries.coeff (u + Finsupp.single (Fin.last (n + 1)) e)) h
-    rw [MvPowerSeries.X_pow_eq, MvPowerSeries.coeff_monomial_mul,
-      ite_eq_left (le_add_self), one_mul, add_tsub_cancel_right, MvPolynomial.coeff_coe] at hcoeff
-    rw [← hcoeff, MvPolynomial.coeff_coe, MvPolynomial.coeff_sum]
-    simp only [MvPolynomial.coeff_monomial]
-    by_cases hmem : u + Finsupp.single (Fin.last (n + 1)) e ∈ P.support
-    · rw [Finset.sum_eq_single (u + Finsupp.single (Fin.last (n + 1)) e)]
-      · rw [add_tsub_cancel_right, ite_eq_left rfl]
-      · intro c hc hne
-        refine ite_eq_right fun heq => hne ?_
-        have hle := hge c (Finsupp.mem_support_iff.mp hc)
-        ext k
-        have hk := DFunLike.congr_fun heq k
-        by_cases hkl : k = Fin.last (n + 1)
-        · subst hkl
-          simp only [Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-            Finsupp.single_eq_same] at hk ⊢
-          omega
-        · simpa [Finsupp.single_eq_of_ne hkl] using hk
-      · exact fun hnot => False.elim (hnot hmem)
-    · rw [MvPolynomial.notMem_support_iff.mp hmem]
-      refine Finset.sum_eq_zero fun c hc => ite_eq_right fun heq => hmem ?_
-      have hle := hge c (Finsupp.mem_support_iff.mp hc)
-      have hc_eq : c = u + Finsupp.single (Fin.last (n + 1)) e := by
-        ext k
-        have hk := DFunLike.congr_fun heq k
-        by_cases hkl : k = Fin.last (n + 1)
-        · subst hkl
-          simp only [Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-            Finsupp.single_eq_same] at hk ⊢
-          omega
-        · simpa [Finsupp.single_eq_of_ne hkl] using hk
-      exact hc_eq ▸ hc
+    rw [MvPolynomial.X_pow_eq_monomial, monomial_mul_monomial, one_mul,
+      add_tsub_cancel_of_le (Finsupp.single_le_iff.mpr (hge c (Finsupp.mem_support_iff.mp hc)))]
+  refine ⟨D, hP, ?_⟩
+  ext u
+  have hcoe : (MvPowerSeries.X (Fin.last (n + 1)) ^ e : MvPowerSeries (Fin (n + 2)) E) *
+      (D : MvPowerSeries (Fin (n + 2)) E) =
+      MvPowerSeries.X (Fin.last (n + 1)) ^ e * S := by
+    conv_lhs => rw [← MvPolynomial.coe_X, ← MvPolynomial.coe_pow, ← MvPolynomial.coe_mul, ← hP]
+    exact h
+  have h1 := congrArg (MvPowerSeries.coeff (u + Finsupp.single (Fin.last (n + 1)) e)) hcoe
+  simpa only [MvPowerSeries.X_pow_eq, MvPowerSeries.coeff_monomial_mul,
+    ite_eq_left le_add_self, one_mul, add_tsub_cancel_right] using h1
 
 private theorem geom_sum_remainder {R : Type*} [CommRing R] (x w : R) (m : ℕ) :
     (1 - x) * w * ∑ k ∈ range m, x ^ k - w = -(x ^ m * w) := by
@@ -364,64 +332,58 @@ private theorem y_mul_blowShiftRoot {E : Type*} [CommRing E] {n : ℕ}
     MvPowerSeries.X (Fin.last (n + 1)) * blowShiftRoot ψ =
       blowPS (MvPowerSeries.rename Fin.castSucc ψ) := by
   ext c
-  rw [← pow_one (MvPowerSeries.X (Fin.last (n + 1))), MvPowerSeries.X_pow_eq,
-    MvPowerSeries.coeff_monomial_mul]
-  by_cases hmem : ∃ s, blowExp n s = c
-  · obtain ⟨s, rfl⟩ := hmem
-    rw [coeff_blowPS_blowExp]
-    have hcy := blowExp_last s
-    by_cases hsl : s (Fin.last n) = 0
-    · set u : Fin n →₀ ℕ := Finsupp.equivFunOnFinite.symm fun i : Fin n => s i.castSucc
-      have hs_emb : s = Finsupp.embDomain Fin.castSuccEmb u := by
-        ext k
-        refine Fin.lastCases ?_ (fun i => ?_) k
-        · rw [hsl, Finsupp.embDomain_of_notMem_range _ _ _ fun ⟨j, hj⟩ => Fin.castSucc_ne_last j hj]
-        · simpa [u] using (Finsupp.embDomain_apply_self Fin.castSuccEmb u i).symm
-      rw [show MvPowerSeries.coeff s (MvPowerSeries.rename Fin.castSucc ψ) =
-        MvPowerSeries.coeff u ψ by
-          rw [hs_emb, show MvPowerSeries.rename Fin.castSucc ψ =
-            MvPowerSeries.rename Fin.castSuccEmb ψ from rfl, MvPowerSeries.coeff_embDomain_rename]]
-      by_cases hsum0 : ∑ i : Fin n, s i.castSucc = 0
-      · rw [ite_eq_right (by rw [Finsupp.single_le_iff]; omega)]
-        have hu0 : u = 0 := by
-          ext i
-          exact Nat.eq_zero_of_le_zero ((Finset.single_le_sum (f := fun j : Fin n => s j.castSucc)
-            (fun _ _ => Nat.zero_le _) (mem_univ i)).trans_eq hsum0)
-        rw [hu0, MvPowerSeries.coeff_zero_eq_constantCoeff, hψ0]
-      · rw [ite_eq_left (Finsupp.single_le_iff.mpr (by omega)), one_mul]
-        change (if _ then _ else (0 : E)) = _
-        rw [ite_eq_left ⟨by simp [blowExp_t, blowExp_castSucc, Fin.castSucc_ne_last],
-          by simp [blowExp_t, blowExp_last, Fin.castSucc_ne_last]; omega⟩]
-        exact congrArg (MvPowerSeries.coeff · ψ) (by
-          ext i
-          simp [u, blowExp_castSucc, Fin.castSucc_ne_last])
-    · rw [MvPowerSeries.coeff_rename_eq_zero Fin.castSucc ψ fun ⟨u, hu⟩ => hsl <| by
-        have := DFunLike.congr_fun hu (Fin.last n)
-        simp only [Finsupp.mapDomain_of_notMem_range, Set.mem_range, Fin.castSucc_ne_last,
-          exists_false, not_false_eq_true] at this
-        exact this.symm]
-      split_ifs with hle
-      · rw [one_mul]
-        exact ite_eq_right fun hcond => by
-          have := hcond.2
-          simp only [Finsupp.coe_tsub, Pi.sub_apply, blowExp_t, blowExp_last,
-            Finsupp.single_eq_of_ne (Fin.castSucc_ne_last _), Finsupp.single_eq_same,
-            tsub_zero] at this
-          omega
-      · rfl
-  · rw [coeff_blowPS_eq_zero_of_not_mem _ hmem]
-    split_ifs with hle
-    · rw [one_mul]
-      refine ite_eq_right fun hcond => hmem ((blowExp_mem_iff c).mpr ?_)
-      have h1 := Finsupp.single_le_iff.mp hle
-      have hc1 := hcond.1
-      have hc2 := hcond.2
-      simp only [Finsupp.coe_tsub, Pi.sub_apply, Finsupp.single_eq_of_ne (Fin.castSucc_ne_last _),
-        Finsupp.single_eq_same, tsub_zero] at hc1 hc2
-      exact ⟨hc1, by omega⟩
-    · rfl
+  by_cases hcond : c (Fin.last n).castSucc = ∑ i : Fin n, c i.castSucc.castSucc ∧
+      c (Fin.last n).castSucc = c (Fin.last (n + 1))
+  · set u : Fin n →₀ ℕ := Finsupp.equivFunOnFinite.symm fun i : Fin n => c i.castSucc.castSucc
+    have hc_eq : c = blowExp n (Finsupp.embDomain Fin.castSuccEmb u) := by
+      have hsum : ∑ i : Fin n, Finsupp.embDomain Fin.castSuccEmb u i.castSucc =
+          ∑ i : Fin n, c i.castSucc.castSucc :=
+        sum_congr rfl fun i _ => by simpa [u] using Finsupp.embDomain_apply_self Fin.castSuccEmb u i
+      ext k
+      refine Fin.lastCases ?_ (Fin.lastCases ?_ fun i => ?_) k
+      · rw [blowExp_last, hsum, Finsupp.embDomain_of_notMem_range _ _ _
+          fun ⟨j, hj⟩ => Fin.castSucc_ne_last j hj, add_zero, ← hcond.1, hcond.2]
+      · rw [blowExp_t, hsum, hcond.1]
+      · simpa [u, blowExp_castSucc] using (Finsupp.embDomain_apply_self Fin.castSuccEmb u i).symm
+    rw [← pow_one (MvPowerSeries.X (Fin.last (n + 1))), MvPowerSeries.X_pow_eq,
+      MvPowerSeries.coeff_monomial_mul, hc_eq, coeff_blowPS_blowExp, ← hc_eq,
+      show MvPowerSeries.rename Fin.castSucc ψ = MvPowerSeries.rename Fin.castSuccEmb ψ from rfl,
+      MvPowerSeries.coeff_embDomain_rename]
+    rcases Nat.eq_zero_or_pos (c (Fin.last (n + 1))) with hy0 | hy1
+    · rw [ite_eq_right (Finsupp.single_le_iff.not.mpr (by omega))]
+      have hu0 : u = 0 := by
+        ext i
+        exact Nat.eq_zero_of_le_zero ((Finset.single_le_sum (f := fun j : Fin n =>
+          c j.castSucc.castSucc) (fun _ _ => Nat.zero_le _) (mem_univ i)).trans_eq (by omega))
+      rw [hu0, MvPowerSeries.coeff_zero_eq_constantCoeff, hψ0]
+    · rw [ite_eq_left (Finsupp.single_le_iff.mpr hy1), one_mul]
+      set c' : Fin (n + 2) →₀ ℕ := c - Finsupp.single (Fin.last (n + 1)) 1
+      change (if c' (Fin.last n).castSucc = ∑ i : Fin n, c' i.castSucc.castSucc ∧
+          c' (Fin.last n).castSucc = c' (Fin.last (n + 1)) + 1 then
+        MvPowerSeries.coeff
+          (Finsupp.equivFunOnFinite.symm fun i : Fin n => c' i.castSucc.castSucc) ψ
+        else 0) = _
+      have hx (i : Fin n) : c' i.castSucc.castSucc = u i := by
+        simp [c', u, Fin.castSucc_ne_last]
+      rw [ite_eq_left ⟨by simp [c', hx, u, Fin.castSucc_ne_last, hcond.1],
+        by simp [c', Fin.castSucc_ne_last, Nat.sub_add_cancel hy1, hcond.2]⟩]
+      exact congrArg (MvPowerSeries.coeff · ψ) <| Finsupp.ext fun i => by simp [hx]
+  · have hrhs : MvPowerSeries.coeff c (blowPS (MvPowerSeries.rename Fin.castSucc ψ)) = 0 := by
+      by_contra hne
+      obtain ⟨s, rfl⟩ := blowPS_support_mem _ _ hne
+      rw [coeff_blowPS_blowExp] at hne
+      have hsl : s (Fin.last n) = 0 := by_contra fun hs0 => hne <|
+        MvPowerSeries.coeff_rename_eq_zero Fin.castSucc ψ fun ⟨u, hu⟩ => hs0 <| by
+          simpa [Finsupp.mapDomain_of_notMem_range, Fin.castSucc_ne_last] using
+            (DFunLike.congr_fun hu (Fin.last n)).symm
+      exact hcond ⟨by simp [blowExp_t, blowExp_castSucc], by simp [blowExp_t, blowExp_last, hsl]⟩
+    rw [hrhs, ← pow_one (MvPowerSeries.X (Fin.last (n + 1)))]
+    refine coeff_y_pow_mul_eq_zero fun h1 => ite_eq_right fun ⟨hc1, hc2⟩ => hcond ?_
+    simp only [Finsupp.coe_tsub, Pi.sub_apply, Finsupp.single_eq_of_ne (Fin.castSucc_ne_last _),
+      Finsupp.single_eq_same, tsub_zero] at hc1 hc2
+    exact ⟨hc1, by omega⟩
 
-private theorem blowup_furstenberg_poly_div {E : Type*} [Field E] {n e : ℕ}
+private theorem blowup_furstenberg_poly_div {E : Type*} [CommRing E] {n e : ℕ}
     (he1 : 1 ≤ e) {P_sh : MvPolynomial (Fin (n + 1)) E}
     {ψ : MvPowerSeries (Fin n) E} {Q : MvPowerSeries (Fin (n + 1)) E}
     (hψ0 : MvPowerSeries.constantCoeff ψ = 0)
@@ -540,10 +502,68 @@ private theorem coeff_blowShiftRoot_pow_rel {E : Type*} [CommRing E] {n : ℕ}
     simp only [Finsupp.coe_add, Pi.add_apply]
     omega
 
+/-- Multivariate Furstenberg blowup kernel identity: for `ψ` with `ψ(0) = 0`, the `[t^r y^r]`
+coefficient of `y * (1 - blowShiftRoot ψ)⁻¹` equals the degree-`r` homogeneous component of `ψ`
+for every `r : ℕ`. -/
+private theorem coeff_y_mul_inv_one_sub_blowShiftRoot {E : Type*} [CommRing E] {n : ℕ}
+    {ψ : MvPowerSeries (Fin n) E} (hψ0 : MvPowerSeries.constantCoeff ψ = 0) (r : ℕ)
+    (s : Fin n →₀ ℕ) :
+    let y : MvPowerSeries (Fin (n + 2)) E := MvPowerSeries.X (Fin.last (n + 1))
+    let V : MvPowerSeries (Fin (n + 2)) E := (1 - blowShiftRoot ψ).invOfUnit 1
+    let c : Fin (n + 2) →₀ ℕ :=
+      Finsupp.equivFunOnFinite.symm <| Fin.lastCases r (Fin.lastCases r fun i => s i)
+    MvPowerSeries.coeff c (y * V) = if s.degree = r then MvPowerSeries.coeff s ψ else 0 := by
+  intro y V c
+  have hct : c (Fin.last n).castSucc = r := by simp [c]
+  have hcy : c (Fin.last (n + 1)) = r := by simp [c]
+  rcases Nat.eq_zero_or_pos r with rfl | hr1
+  · rw [← pow_one y, coeff_y_pow_mul_eq_zero (by omega)]
+    split_ifs with hs0
+    · have hs : s = 0 := by
+        ext i
+        exact Nat.eq_zero_of_le_zero ((Finsupp.le_degree i s).trans_eq hs0)
+      rw [hs, MvPowerSeries.coeff_zero_eq_constantCoeff, hψ0]
+    · rfl
+  · set Ψ₁ : MvPowerSeries (Fin (n + 2)) E := blowShiftRoot ψ
+    have hUV : (1 - Ψ₁) * V = 1 :=
+      MvPowerSeries.mul_invOfUnit (1 - Ψ₁) 1 (by simp [Ψ₁, constantCoeff_blowShiftRoot])
+    have hV_trunc : MvPowerSeries.coeff c (y * V) =
+        MvPowerSeries.coeff c (y * ∑ k ∈ range (2 * r + 1), Ψ₁ ^ k) := by
+      have hsub := geom_sum_remainder Ψ₁ V (2 * r + 1)
+      rw [hUV, one_mul] at hsub
+      refine (sub_eq_zero.mp ?_).symm
+      rw [← map_sub, ← mul_sub, hsub, mul_neg, map_neg, neg_eq_zero, mul_left_comm]
+      exact coeff_pow_mul_eq_zero_of_ty (fun d hd => by
+        have := (coeff_blowShiftRoot_ne_zero hd).2
+        omega) (by omega)
+    rw [hV_trunc, Finset.mul_sum, map_sum, Finset.sum_eq_single 1]
+    · rw [pow_one, ← pow_one y, MvPowerSeries.X_pow_eq, MvPowerSeries.coeff_monomial_mul,
+        ite_eq_left (Finsupp.single_le_iff.mpr (hcy ▸ hr1)), one_mul]
+      change (if _ then _ else (0 : E)) = _
+      set c' : Fin (n + 2) →₀ ℕ := c - Finsupp.single (Fin.last (n + 1)) 1
+      have hdeg : ∑ i : Fin n, s i = s.degree := by
+        simpa [Finsupp.degree_apply, Finsupp.sum] using
+          (Finsupp.sum_fintype s (fun _ v => v) (fun _ => rfl)).symm
+      have hx (i : Fin n) : c' i.castSucc.castSucc = s i := by
+        simp [c', c, Fin.castSucc_ne_last]
+      simp only [hx, c', hdeg, Finsupp.coe_tsub, Pi.sub_apply, hct, hcy,
+        Finsupp.single_eq_of_ne (Fin.castSucc_ne_last _), Finsupp.single_eq_same, tsub_zero,
+        Nat.sub_add_cancel hr1, and_true, eq_comm (a := r)]
+      congr 1
+      exact congrArg (MvPowerSeries.coeff · ψ) (by ext i; simp)
+    · intro k _ hk1
+      rw [← pow_one y]
+      refine coeff_y_pow_mul_eq_zero fun h1 => by_contra fun hne => ?_
+      have hrel := coeff_blowShiftRoot_pow_rel ψ k _ hne
+      simp only [Finsupp.coe_tsub, Pi.sub_apply, Finsupp.single_eq_of_ne (Fin.castSucc_ne_last _),
+        Finsupp.single_eq_same, tsub_zero] at hrel
+      omega
+    · exact fun h1 => False.elim (h1 (mem_range.mpr (by omega)))
+
 /-- **Multivariate polynomial Furstenberg blowup extraction.**
 Given `P_sh(x, y) = (y - ψ(x))^e * Q(x, y)` with `ψ(0) = 0`, `γ = Q(0, 0) ≠ 0`, and `(e : E) ≠ 0`
 over a field `E`, there exist polynomials `D_poly, N_poly` with `blowPoly P_sh = y^e * D_poly` and
-`y^2 * blowPoly (∂_y P_sh) = y^e * N_poly` such that for every `r ≥ 1`, letting
+`y^2 * blowPoly (∂_y P_sh) = y^e * N_poly` such that for every `r : ℕ`, letting
 `R_poly = 1 - γ⁻¹ * D_poly` and
 `H_poly = (e * γ)⁻¹ * N_poly * ∑ k ∈ range (2 * r + 1), R_poly ^ k`, the `[t^r y^r]` coefficient
 `bivarLastCoeff r r H_poly` equals the degree-`r` homogeneous part of `ψ`. -/
@@ -559,7 +579,7 @@ theorem blowup_furstenberg_extract {E : Type*} [Field E] {n e : ℕ}
       blowPoly P_sh = MvPolynomial.X (Fin.last (n + 1)) ^ e * D_poly ∧
       MvPolynomial.X (Fin.last (n + 1)) ^ 2 * blowPoly (MvPolynomial.pderiv (Fin.last n) P_sh) =
         MvPolynomial.X (Fin.last (n + 1)) ^ e * N_poly ∧
-      ∀ r : ℕ, 1 ≤ r →
+      ∀ r : ℕ,
         let R_poly : MvPolynomial (Fin (n + 2)) E := 1 - MvPolynomial.C γ⁻¹ * D_poly
         let H_poly : MvPolynomial (Fin (n + 2)) E :=
           MvPolynomial.C ((e : E) * γ)⁻¹ * N_poly * ∑ k ∈ range (2 * r + 1), R_poly ^ k
@@ -569,8 +589,7 @@ theorem blowup_furstenberg_extract {E : Type*} [Field E] {n e : ℕ}
   intro γ
   have he1 : 1 ≤ e := Nat.one_le_iff_ne_zero.mpr fun h0 => he_ne (by simp [h0])
   set y : MvPowerSeries (Fin (n + 2)) E := MvPowerSeries.X (Fin.last (n + 1))
-  set Ψ₁ : MvPowerSeries (Fin (n + 2)) E := blowShiftRoot ψ
-  set U : MvPowerSeries (Fin (n + 2)) E := 1 - Ψ₁
+  set U : MvPowerSeries (Fin (n + 2)) E := 1 - blowShiftRoot ψ
   set Q₁ : MvPowerSeries (Fin (n + 2)) E := blowPS Q
   set D_ps : MvPowerSeries (Fin (n + 2)) E := U ^ e * Q₁
   set N_ps : MvPowerSeries (Fin (n + 2)) E :=
@@ -578,15 +597,11 @@ theorem blowup_furstenberg_extract {E : Type*} [Field E] {n e : ℕ}
       y * U ^ e * blowPS (MvPowerSeries.pderiv (R := E) (Fin.last n) Q))
   obtain ⟨D_poly, N_poly, hD_poly, hN_poly, hD_coe, hN_coe⟩ :=
     blowup_furstenberg_poly_div he1 hψ0 hfac
-  refine ⟨D_poly, N_poly, hD_poly, hN_poly, fun r hr1 => ?_⟩
-  dsimp only
   set R_poly : MvPolynomial (Fin (n + 2)) E := 1 - MvPolynomial.C γ⁻¹ * D_poly
-  set H_poly : MvPolynomial (Fin (n + 2)) E :=
-    MvPolynomial.C ((e : E) * γ)⁻¹ * N_poly * ∑ k ∈ range (2 * r + 1), R_poly ^ k
   set R_ps : MvPowerSeries (Fin (n + 2)) E := 1 - MvPowerSeries.C γ⁻¹ * D_ps
   set V : MvPowerSeries (Fin (n + 2)) E := U.invOfUnit 1
-  have hUV : U * V = 1 := MvPowerSeries.mul_invOfUnit U 1
-    (by simp [U, Ψ₁, constantCoeff_blowShiftRoot])
+  have hUV : U * V = 1 :=
+    MvPowerSeries.mul_invOfUnit U 1 (by simp [U, constantCoeff_blowShiftRoot])
   set Qinv : MvPowerSeries (Fin (n + 1)) E := Q.invOfUnit (Units.mk0 γ hQ0)
   have hQ₁inv : Q₁ * blowPS Qinv = 1 := by
     rw [show Q₁ = blowPS Q from rfl, ← map_mul,
@@ -597,42 +612,43 @@ theorem blowup_furstenberg_extract {E : Type*} [Field E] {n e : ℕ}
   have hDW : D_ps * W_ps = MvPowerSeries.C (e : E)⁻¹ * N_ps := by
     have hUe : U ^ e * V = U ^ (e - 1) := by
       conv_lhs => rw [show e = (e - 1) + 1 by omega, pow_succ, mul_assoc, hUV, mul_one]
-    rw [show D_ps * W_ps = y * (U ^ e * V) * Q₁ + MvPowerSeries.C (e : E)⁻¹ * y ^ 2 * U ^ e *
-          (Q₁ * blowPS Qinv) * blowPS (MvPowerSeries.pderiv (R := E) (Fin.last n) Q) by
-        simp only [D_ps, W_ps, map_mul]
-        ring,
-      hUe, hQ₁inv, mul_one, show y * U ^ (e - 1) * Q₁ =
-        (MvPowerSeries.C (e : E)⁻¹ * MvPowerSeries.C (e : E)) * (y * U ^ (e - 1) * Q₁) by
-          rw [← map_mul, inv_mul_cancel₀ he_ne, map_one, one_mul]]
+    have hinv : MvPowerSeries.C (e : E)⁻¹ * MvPowerSeries.C (e : E) =
+        (1 : MvPowerSeries (Fin (n + 2)) E) := by
+      rw [← map_mul, inv_mul_cancel₀ he_ne, map_one]
+    have h1 : D_ps * W_ps = y * (U ^ e * V) * Q₁ + MvPowerSeries.C (e : E)⁻¹ * y ^ 2 * U ^ e *
+        (Q₁ * blowPS Qinv) * blowPS (MvPowerSeries.pderiv (R := E) (Fin.last n) Q) := by
+      simp only [D_ps, W_ps, map_mul]
+      ring
+    rw [h1, hUe, hQ₁inv, mul_one, ← one_mul (y * U ^ (e - 1) * Q₁), ← hinv]
     simp only [N_ps]
     ring
+  have hR_coe : (R_poly : MvPowerSeries (Fin (n + 2)) E) = R_ps := by
+    change MvPolynomial.coeToMvPowerSeries.ringHom R_poly = R_ps
+    simp only [R_poly, R_ps, map_sub, map_one, map_mul,
+      MvPolynomial.coeToMvPowerSeries.ringHom_apply, MvPolynomial.coe_C, hD_coe]
+    rfl
+  have h1subR : MvPowerSeries.C ((e : E) * γ)⁻¹ * N_ps = (1 - R_ps) * W_ps := by
+    rw [mul_inv, mul_comm (e : E)⁻¹, map_mul, mul_assoc, ← hDW, ← mul_assoc,
+      show MvPowerSeries.C γ⁻¹ * D_ps = 1 - R_ps by simp [R_ps]]
+  refine ⟨D_poly, N_poly, hD_poly, hN_poly, fun r s => ?_⟩
+  set H_poly : MvPolynomial (Fin (n + 2)) E :=
+    MvPolynomial.C ((e : E) * γ)⁻¹ * N_poly * ∑ k ∈ range (2 * r + 1), R_poly ^ k
   have hH_sub_W : (H_poly : MvPowerSeries (Fin (n + 2)) E) - W_ps =
       -(R_ps ^ (2 * r + 1) * W_ps) := by
-    let φ := MvPolynomial.coeToMvPowerSeries.ringHom (σ := Fin (n + 2)) (R := E)
-    have hR_coe : φ R_poly = R_ps := by
-      simp only [R_poly, R_ps, map_sub, map_one, map_mul, φ,
-        MvPolynomial.coeToMvPowerSeries.ringHom_apply, MvPolynomial.coe_C, hD_coe]
-      rfl
     have hH_coe : (H_poly : MvPowerSeries (Fin (n + 2)) E) =
         MvPowerSeries.C ((e : E) * γ)⁻¹ * N_ps * ∑ k ∈ range (2 * r + 1), R_ps ^ k := by
-      change φ H_poly = _
-      simp only [H_poly, map_mul, map_sum, map_pow, hR_coe, φ,
-        MvPolynomial.coeToMvPowerSeries.ringHom_apply, MvPolynomial.coe_C, hN_coe]
+      change MvPolynomial.coeToMvPowerSeries.ringHom H_poly = _
+      simp only [H_poly, map_mul, map_sum, map_pow,
+        MvPolynomial.coeToMvPowerSeries.ringHom_apply, MvPolynomial.coe_C, hN_coe, hR_coe]
       rfl
-    rw [hH_coe, show MvPowerSeries.C ((e : E) * γ)⁻¹ * N_ps = (1 - R_ps) * W_ps by
-        rw [mul_inv, mul_comm (e : E)⁻¹, map_mul, mul_assoc, ← hDW, ← mul_assoc,
-          show MvPowerSeries.C γ⁻¹ * D_ps = 1 - R_ps by simp [R_ps]],
-      geom_sum_remainder]
-  intro s
+    rw [hH_coe, h1subR, geom_sum_remainder]
   rw [coeff_bivarLastCoeff]
   set c : Fin (n + 2) →₀ ℕ :=
     Finsupp.equivFunOnFinite.symm <| Fin.lastCases r (Fin.lastCases r fun i => s i)
   have hct : c (Fin.last n).castSucc = r := by simp [c]
   have hcy : c (Fin.last (n + 1)) = r := by simp [c]
   have hH_eq_W : H_poly.coeff c = MvPowerSeries.coeff c W_ps := by
-    rw [← MvPolynomial.coeff_coe]
-    refine sub_eq_zero.mp ?_
-    rw [← map_sub, hH_sub_W, map_neg, neg_eq_zero]
+    rw [← MvPolynomial.coeff_coe, ← sub_eq_zero, ← map_sub, hH_sub_W, map_neg, neg_eq_zero]
     exact coeff_pow_mul_eq_zero_of_ty (blowup_R_support (e := e) (ψ := ψ) hQ0) (by omega)
   have hQterm0 : MvPowerSeries.coeff c (MvPowerSeries.C (e : E)⁻¹ * y ^ 2 *
       blowPS (MvPowerSeries.pderiv (R := E) (Fin.last n) Q * Qinv)) = 0 := by
@@ -643,82 +659,48 @@ theorem blowup_furstenberg_extract {E : Type*} [Field E] {n e : ℕ}
           Finsupp.single_eq_of_ne (Fin.castSucc_ne_last _), Finsupp.single_eq_same,
           tsub_zero] at hsup
         omega, mul_zero]
-  have hV_trunc : MvPowerSeries.coeff c (y * V) =
-      MvPowerSeries.coeff c (y * ∑ k ∈ range (2 * r + 1), Ψ₁ ^ k) := by
-    have hsub := geom_sum_remainder Ψ₁ V (2 * r + 1)
-    rw [show (1 - Ψ₁) * V = 1 from hUV, one_mul] at hsub
-    refine (sub_eq_zero.mp ?_).symm
-    rw [← map_sub, ← mul_sub, hsub, mul_neg, map_neg, neg_eq_zero, mul_left_comm]
-    exact coeff_pow_mul_eq_zero_of_ty (fun d hd => by
-      have := (coeff_blowShiftRoot_ne_zero hd).2
-      omega) (by omega)
-  rw [hH_eq_W, show W_ps = y * V + _ from rfl, map_add, hQterm0, add_zero, hV_trunc,
-    Finset.mul_sum, map_sum, Finset.sum_eq_single 1]
-  · rw [pow_one, y_mul_blowShiftRoot hψ0]
-    have hsum_c : ∑ i : Fin n, c i.castSucc.castSucc = s.degree := by
-      simpa [c, Finsupp.degree_apply, Finsupp.sum] using
-        (Finsupp.sum_fintype s (fun _ v => v) (fun _ => rfl)).symm
-    by_cases hsr : s.degree = r
-    · rw [ite_eq_left hsr]
-      have hce : c = blowExp n (Finsupp.embDomain Fin.castSuccEmb s) := by
-        have hsum_emb : ∑ i : Fin n, Finsupp.embDomain Fin.castSuccEmb s i.castSucc = r := by
-          rw [← hsr, ← hsum_c]
-          exact sum_congr rfl fun i _ => by
-            simpa [c] using Finsupp.embDomain_apply_self Fin.castSuccEmb s i
-        ext k
-        refine Fin.lastCases ?_ (Fin.lastCases ?_ fun i => ?_) k
-        · rw [hcy, blowExp_last, hsum_emb, Finsupp.embDomain_of_notMem_range _ _ _
-            fun ⟨j, hj⟩ => Fin.castSucc_ne_last j hj, add_zero]
-        · rw [hct, blowExp_t, hsum_emb]
-        · rw [blowExp_castSucc]
-          simpa [c] using (Finsupp.embDomain_apply_self Fin.castSuccEmb s i).symm
-      rw [hce, coeff_blowPS_blowExp, show MvPowerSeries.rename Fin.castSucc ψ =
-        MvPowerSeries.rename Fin.castSuccEmb ψ from rfl, MvPowerSeries.coeff_embDomain_rename]
-    · rw [ite_eq_right hsr]
-      exact coeff_blowPS_eq_zero_of_not_mem _ fun h => hsr (by
-        have := ((blowExp_mem_iff c).mp h).1
-        omega)
-  · intro k _ hk1
-    rw [← pow_one y]
-    refine coeff_y_pow_mul_eq_zero fun h1 => by_contra fun hne => ?_
-    have hrel := coeff_blowShiftRoot_pow_rel ψ k _ hne
-    simp only [Finsupp.coe_tsub, Pi.sub_apply, Finsupp.single_eq_of_ne (Fin.castSucc_ne_last _),
-      Finsupp.single_eq_same, tsub_zero] at hrel
-    omega
-  · exact fun h1 => False.elim (h1 (mem_range.mpr (by omega)))
+  rw [hH_eq_W, show W_ps = y * V + _ from rfl, map_add, hQterm0, add_zero]
+  exact coeff_y_mul_inv_one_sub_blowShiftRoot hψ0 r s
 
 section SanityChecks
 
-/-- Concrete witness for `blowup_furstenberg_extract` at multiplicity `e = 2`:
-for `P_sh(x, y) = (y - x)^2`, `ψ = x`, `Q = 1`, the extracted `[t^1 y^1]` coefficient recovers
-the coefficient of `x` in `ψ` (`1`) and vanishes on degree-`0` monomials. -/
+/-- Concrete witness for `blowup_furstenberg_extract` at multiplicity `e = 2` with a non-constant
+unit cofactor `Q = 1 + y`: for `P_sh(x, y) = (y - x)^2 * (1 + y)` (`ψ = x`, `γ = 1`), the
+`r = 0` boundary vanishes and the `[t^1 y^1]` extraction recovers the coefficient of `x` in `ψ`
+(`1`) while vanishing on degree-`0` monomials. -/
 private example :
-    let P_sh : MvPolynomial (Fin 2) ℚ := (MvPolynomial.X 1 - MvPolynomial.X 0) ^ 2
+    let P_sh : MvPolynomial (Fin 2) ℚ :=
+      (MvPolynomial.X 1 - MvPolynomial.X 0) ^ 2 * (1 + MvPolynomial.X 1)
     ∃ D_poly N_poly : MvPolynomial (Fin 3) ℚ,
       blowPoly P_sh = MvPolynomial.X 2 ^ 2 * D_poly ∧
       MvPolynomial.X 2 ^ 2 * blowPoly (MvPolynomial.pderiv 1 P_sh) =
         MvPolynomial.X 2 ^ 2 * N_poly ∧
       let R_poly : MvPolynomial (Fin 3) ℚ := 1 - MvPolynomial.C (1 : ℚ)⁻¹ * D_poly
-      let H_poly : MvPolynomial (Fin 3) ℚ :=
-        MvPolynomial.C ((2 : ℚ) * 1)⁻¹ * N_poly * ∑ k ∈ range 3, R_poly ^ k
-      (bivarLastCoeff 1 1 H_poly).coeff (Finsupp.single 0 1) = 1 ∧
-      (bivarLastCoeff 1 1 H_poly).coeff 0 = 0 := by
+      let H_poly (r : ℕ) : MvPolynomial (Fin 3) ℚ :=
+        MvPolynomial.C ((2 : ℚ) * 1)⁻¹ * N_poly * ∑ k ∈ range (2 * r + 1), R_poly ^ k
+      (bivarLastCoeff 0 0 (H_poly 0)).coeff 0 = 0 ∧
+      (bivarLastCoeff 1 1 (H_poly 1)).coeff (Finsupp.single 0 1) = 1 ∧
+      (bivarLastCoeff 1 1 (H_poly 1)).coeff 0 = 0 := by
   intro P_sh
   let ψ : MvPowerSeries (Fin 1) ℚ := MvPowerSeries.X 0
+  let Q : MvPowerSeries (Fin 2) ℚ := 1 + MvPowerSeries.X (Fin.last 1)
   have hψ0 : MvPowerSeries.constantCoeff ψ = 0 := MvPowerSeries.constantCoeff_X 0
-  have hQ0 : MvPowerSeries.constantCoeff (1 : MvPowerSeries (Fin 2) ℚ) ≠ 0 := by simp
+  have hQ0 : MvPowerSeries.constantCoeff Q = 1 := by simp [Q]
   have hfac : (P_sh : MvPowerSeries (Fin 2) ℚ) =
-      (MvPowerSeries.X (Fin.last 1) - MvPowerSeries.rename Fin.castSucc ψ) ^ 2 * 1 := by
+      (MvPowerSeries.X (Fin.last 1) - MvPowerSeries.rename Fin.castSucc ψ) ^ 2 * Q := by
     change MvPolynomial.coeToMvPowerSeries.ringHom P_sh = _
-    dsimp only [P_sh, ψ]
-    simp only [map_pow, map_sub, MvPowerSeries.rename_X, mul_one]
-    exact congrArg (· ^ 2)
-      (congrArg₂ (· - ·) (MvPolynomial.coe_X (1 : Fin 2)) (MvPolynomial.coe_X (0 : Fin 2)))
+    dsimp only [P_sh, ψ, Q]
+    simp only [map_mul, map_pow, map_sub, map_add, map_one, MvPowerSeries.rename_X]
+    exact congrArg₂ (· * ·)
+      (congrArg (· ^ 2)
+        (congrArg₂ (· - ·) (MvPolynomial.coe_X (1 : Fin 2)) (MvPolynomial.coe_X (0 : Fin 2))))
+      (congrArg (1 + ·) (MvPolynomial.coe_X (1 : Fin 2)))
   obtain ⟨D_poly, N_poly, hD, hN, hExt⟩ :=
-    blowup_furstenberg_extract (e := 2) (by norm_num) hψ0 hQ0 hfac
-  refine ⟨D_poly, N_poly, hD, hN, ?_, ?_⟩
-  · simpa [ψ, MvPowerSeries.coeff_X] using hExt 1 le_rfl (Finsupp.single 0 1)
-  · simpa using hExt 1 le_rfl 0
+    blowup_furstenberg_extract (e := 2) (by norm_num) hψ0 (by rw [hQ0]; exact one_ne_zero) hfac
+  refine ⟨D_poly, N_poly, hD, hN, ?_, ?_, ?_⟩
+  · simpa [hQ0, hψ0] using hExt 0 0
+  · simpa [hQ0, ψ, MvPowerSeries.coeff_X] using hExt 1 (Finsupp.single 0 1)
+  · simpa [hQ0] using hExt 1 0
 
 end SanityChecks
 
