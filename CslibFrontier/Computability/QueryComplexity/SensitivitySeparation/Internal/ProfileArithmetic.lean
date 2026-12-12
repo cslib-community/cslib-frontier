@@ -18,24 +18,12 @@ import Mathlib.Tactic.Positivity
 Arithmetic reducing the four raw recurrences for the side sensitivities `s₀, s₁` and the joint
 sensitivities `j₀, j₁` of consecutive recursive levels to two coupled scalar recurrences, solving
 those scalar recurrences under the budget `ε * 3 ^ (d + 1) ≤ 2`, and deducing explicit quantitative
-bounds for natural-number profiles `S, J`. Each pair is normalized by `normalizedMax`, which
-divides the zero-side value by `M ^ n` and the one-side value by `M ^ (n + 1)`; under the budget,
-the zero-side profile grows at most like `2 * L * M ^ n` and the one-side profile at most like
-`2 * L * M ^ (n + 1)`.
-
-## Main definitions
-
-* `normalizedMax`: the maximum `max (s₀ / M ^ n) (s₁ / M ^ (n + 1))`.
+bounds for natural-number profiles `S, J`. Normalizing each pair via
+`max (s₀ / M ^ n) (s₁ / M ^ (n + 1))`, the budget ensures that the zero-side profile grows at most
+like `2 * L * M ^ n` and the one-side profile at most like `2 * L * M ^ (n + 1)`.
 
 ## Main results
 
-* `normalizedMax_zero_zero`: `normalizedMax M n 0 0 = 0`.
-* `normalizedMax_le`: `normalizedMax M n s₀ s₁ ≤ u` whenever `s₀ ≤ u * M ^ n` and
-  `s₁ ≤ u * M ^ (n + 1)`.
-* `raw_profiles_step`: the one-step bound for the four raw recurrences in unnormalized form.
-* `normalized_profiles_step`: the four raw recurrences imply the two normalized scalar recurrences.
-* `coupled_profiles_bound`: solutions of the coupled recurrences satisfy `u n ≤ 2 * L` and
-  `v n ≤ ε * L * (3 ^ n - 1)` for `n ≤ d`.
 * `quantitative_profile_bounds`: under the budget `max r 16 / M * 3 ^ (d + 1) ≤ 2`, profiles
   satisfying the four recurrences obey `S n false ≤ 2 * L * M ^ n` and
   `S n true ≤ 2 * L * M ^ (n + 1)` for `n ≤ d`.
@@ -58,13 +46,8 @@ noncomputable section
 namespace Internal
 
 /-- Maximum of the two sensitivity bounds after their level-dependent normalization. -/
-def normalizedMax (M : ℝ) (n : ℕ) (s₀ s₁ : ℝ) : ℝ :=
+private def normalizedMax (M : ℝ) (n : ℕ) (s₀ s₁ : ℝ) : ℝ :=
   max (s₀ / M ^ n) (s₁ / M ^ (n + 1))
-
-/-- At zero inputs, the normalized maximum is `0`. -/
-@[simp] theorem normalizedMax_zero_zero (M : ℝ) (n : ℕ) :
-    normalizedMax M n 0 0 = 0 := by
-  simp [normalizedMax]
 
 /-- For `0 < M` and `0 ≤ s₀`, the normalized maximum is nonnegative. -/
 private theorem normalizedMax_nonneg {M s₀ s₁ : ℝ} {n : ℕ}
@@ -72,21 +55,21 @@ private theorem normalizedMax_nonneg {M s₀ s₁ : ℝ} {n : ℕ}
   (div_nonneg hs₀ (pow_pos hM n).le).trans (le_max_left _ _)
 
 /-- For `0 < M`, `s₀ ≤ normalizedMax M n s₀ s₁ * M ^ n`. -/
-theorem le_normalizedMax_zero {M s₀ s₁ : ℝ} {n : ℕ} (hM : 0 < M) :
-    s₀ ≤ normalizedMax M n s₀ s₁ * M ^ n := by
-  exact (div_le_iff₀ (pow_pos hM n)).mp (le_max_left _ _)
+private theorem le_normalizedMax_zero {M s₀ s₁ : ℝ} {n : ℕ} (hM : 0 < M) :
+    s₀ ≤ normalizedMax M n s₀ s₁ * M ^ n :=
+  (div_le_iff₀ (pow_pos hM n)).mp (le_max_left _ _)
 
 /-- For `0 < M`, `s₁ ≤ normalizedMax M n s₀ s₁ * M ^ (n + 1)`. -/
-theorem le_normalizedMax_one {M s₀ s₁ : ℝ} {n : ℕ} (hM : 0 < M) :
-    s₁ ≤ normalizedMax M n s₀ s₁ * M ^ (n + 1) := by
-  exact (div_le_iff₀ (pow_pos hM (n + 1))).mp (le_max_right _ _)
+private theorem le_normalizedMax_one {M s₀ s₁ : ℝ} {n : ℕ} (hM : 0 < M) :
+    s₁ ≤ normalizedMax M n s₀ s₁ * M ^ (n + 1) :=
+  (div_le_iff₀ (pow_pos hM (n + 1))).mp (le_max_right _ _)
 
 /-- For `0 < M`, if `s₀ ≤ u * M ^ n` and `s₁ ≤ u * M ^ (n + 1)`, then
 `normalizedMax M n s₀ s₁ ≤ u`. -/
-theorem normalizedMax_le {M s₀ s₁ u : ℝ} {n : ℕ} (hM : 0 < M)
+private theorem normalizedMax_le {M s₀ s₁ u : ℝ} {n : ℕ} (hM : 0 < M)
     (h₀ : s₀ ≤ u * M ^ n) (h₁ : s₁ ≤ u * M ^ (n + 1)) :
-    normalizedMax M n s₀ s₁ ≤ u := by
-  exact max_le ((div_le_iff₀ (pow_pos hM n)).mpr h₀)
+    normalizedMax M n s₀ s₁ ≤ u :=
+  max_le ((div_le_iff₀ (pow_pos hM n)).mpr h₀)
     ((div_le_iff₀ (pow_pos hM (n + 1))).mpr h₁)
 
 /-- Unnormalized one-step bound: suppose `s₀ ≤ u * p`, `s₁ ≤ u * (p * M)`, `j₀ ≤ v * p`,
@@ -94,7 +77,7 @@ theorem normalizedMax_le {M s₀ s₁ u : ℝ} {n : ℕ} (hM : 0 < M)
 raw recurrences. Then `s₀'` and `s₁'` are at most `((1 + ε) * u + 3 * v)` times `p * M` and
 `p * M * M` respectively, and `j₀'` and `j₁'` are at most `(ε * u + 3 * v)` times `p * M` and
 `p * M * M` respectively. -/
-theorem raw_profiles_step {M r ε u v p : ℝ}
+private theorem raw_profiles_step {M r ε u v p : ℝ}
     (hM : 0 < M) (hp : 0 ≤ p) (hu : 0 ≤ u) (hv : 0 ≤ v)
     (hr : 0 ≤ r) (hεr : r ≤ ε * M) (hεt : 16 ≤ ε * M)
     {s₀ s₁ j₀ j₁ s₀' s₁' j₀' j₁' : ℝ}
@@ -120,7 +103,7 @@ theorem raw_profiles_step {M r ε u v p : ℝ}
 recurrences, then the normalized side maximum at level `n + 1` is at most `(1 + ε) * u + 3 * v` and
 the normalized joint maximum at most `ε * u + 3 * v`, where `u = normalizedMax M n s₀ s₁` and
 `v = normalizedMax M n j₀ j₁`. -/
-theorem normalized_profiles_step {M r ε : ℝ} {n : ℕ}
+private theorem normalized_profiles_step {M r ε : ℝ} {n : ℕ}
     (hM : 0 < M) (hr : 0 ≤ r) (hεr : r / M ≤ ε) (hεt : 16 / M ≤ ε)
     {s₀ s₁ j₀ j₁ s₀' s₁' j₀' j₁' : ℝ} (hs₀ : 0 ≤ s₀) (hj₀ : 0 ≤ j₀)
     (hS₀ : s₀' ≤ 16 * s₀ + s₁ + 3 * j₁)
@@ -156,7 +139,7 @@ private theorem geometric_error_le {d n : ℕ} (hn : n ≤ d) {ε L : ℝ}
 /-- If `0 ≤ ε`, `0 ≤ L`, `ε * 3 ^ (d + 1) ≤ 2`, `u 0 ≤ L`, `v 0 ≤ 0`, and for all `n < d` both
 `u (n + 1) ≤ (1 + ε) * u n + 3 * v n` and `v (n + 1) ≤ ε * u n + 3 * v n`, then `u n ≤ 2 * L` and
 `v n ≤ ε * L * (3 ^ n - 1)` for all `n ≤ d`. -/
-theorem coupled_profiles_bound (d : ℕ) (u v : ℕ → ℝ) (ε L : ℝ)
+private theorem coupled_profiles_bound (d : ℕ) (u v : ℕ → ℝ) (ε L : ℝ)
     (hε : 0 ≤ ε) (hL : 0 ≤ L) (hbudget : ε * 3 ^ (d + 1) ≤ 2)
     (hu0 : u 0 ≤ L) (hv0 : v 0 ≤ 0)
     (hu : ∀ n < d, u (n + 1) ≤ (1 + ε) * u n + 3 * v n)
@@ -210,7 +193,7 @@ theorem quantitative_profile_bounds (d L M r : ℕ) (hM : 0 < M)
   have hu0 : u 0 ≤ L := normalizedMax_le hMr
     (by simpa using (Nat.cast_le (α := ℝ)).mpr hS₀)
     (by simpa [Nat.cast_mul] using (Nat.cast_le (α := ℝ)).mpr hS₁)
-  have hv0 : v 0 ≤ 0 := by simp [v, hJ₀, hJ₁]
+  have hv0 : v 0 ≤ 0 := by simp [v, normalizedMax, hJ₀, hJ₁]
   have hstep (n : ℕ) (hn : n < d) :
       u (n + 1) ≤ (1 + ε) * u n + 3 * v n ∧
       v (n + 1) ≤ ε * u n + 3 * v n := by

@@ -7,9 +7,10 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Composition
+public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Defs
 import CslibFrontier.Computability.QueryComplexity.OrBlocks
 import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Composition
 
 /-!
 # Superquadratic sensitivity separation: OR
@@ -72,7 +73,8 @@ private theorem orBits_flip_of_witness [DecidableEq K] (x : K → Bool) {i j : K
   exact (orBits_eq_true _).mpr ⟨j, by rw [BitString.flipOn_singleton_of_ne hji x, hj]⟩
 
 /-- Disjunction of independent copies of a Boolean function. -/
-def orCopies (f : (I → Bool) → Bool) : (K × I → Bool) → Bool := compose orBits f
+@[nospecialize, noinline] def orCopies (f : (I → Bool) → Bool) : (K × I → Bool) → Bool :=
+  compose orBits f
 
 /-- `orCopies f x` is true iff some copy of `f` accepts its slice of `x`. -/
 @[simp] theorem orCopies_eq_true (f : (I → Bool) → Bool) (x : K × I → Bool) :
