@@ -319,13 +319,16 @@ theorem profit_lt_walrasian_of_two_output (G : CournotOligopoly) {qW : ℝ}
     sub_nonneg.2 (hW.2 q (hj₀ ▸ (s j₀).property))
   have hT2 : 0 < (G.demand (G.totalOutput s) - G.demand ((G.numFirms : ℝ) * qW)) * (qW - q) := by
     rcases lt_or_gt_of_ne hqne with hlt | hgt
-    · have hQ_lt : G.totalOutput s < (G.numFirms : ℝ) * qW := hnW_sum ▸ Finset.sum_lt_sum
-        (fun i _ => (htwo i).elim (fun h => h.le) (fun h => (h ▸ hlt).le))
-        ⟨j₀, Finset.mem_univ j₀, hj₀ ▸ hlt⟩
+    · have hQ_lt : G.totalOutput s < (G.numFirms : ℝ) * qW := by
+        rw [← hnW_sum, totalOutput]
+        exact Finset.sum_lt_sum (fun i _ => (htwo i).elim (fun h => h.le) (fun h => (h ▸ hlt).le))
+          ⟨j₀, Finset.mem_univ j₀, hj₀ ▸ hlt⟩
       exact mul_pos (sub_pos.2 (G.demand_strictAnti hQ_nonneg hnW_nonneg hQ_lt)) (sub_pos.2 hlt)
-    · have hQ_gt : (G.numFirms : ℝ) * qW < G.totalOutput s := hnW_sum ▸ Finset.sum_lt_sum
-        (fun i _ => (htwo i).elim (fun h => h.symm.le) (fun h => (h ▸ hgt).le))
-        ⟨j₀, Finset.mem_univ j₀, hj₀ ▸ hgt⟩
+    · have hQ_gt : (G.numFirms : ℝ) * qW < G.totalOutput s := by
+        rw [← hnW_sum, totalOutput]
+        exact Finset.sum_lt_sum
+          (fun i _ => (htwo i).elim (fun h => h.symm.le) (fun h => (h ▸ hgt).le))
+          ⟨j₀, Finset.mem_univ j₀, hj₀ ▸ hgt⟩
       exact mul_pos_of_neg_of_neg
         (sub_neg.2 (G.demand_strictAnti hnW_nonneg hQ_nonneg hQ_gt)) (sub_neg.2 hgt)
   have hdiff : G.profit s i₀ - G.profit s j₀ =
@@ -581,10 +584,10 @@ theorem tendsto_unperturbedChain_monomorphic (G : CournotOligopoly) (inertia : �
     tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds
       (ENNReal.tendsto_pow_atTop_nhds_zero_of_lt_one
         (ENNReal.sub_lt_self ENNReal.one_ne_top one_ne_zero (ENNReal.ofReal_pos.2 hδ_pos).ne'))
-      (fun _ => zero_le _)
+      (fun _ => bot_le)
       (fun t => pow_toOuterMeasure_compl_le_of_absorbing P M habs_M hcompl_step t s)
   have hsub : Tendsto (fun t : ℕ => 1 - ((P ^ t) s).toOuterMeasure Mᶜ) atTop (𝓝 (1 - 0)) :=
-    ENNReal.Tendsto.sub tendsto_const_nhds hzero (Or.inr ENNReal.zero_ne_top)
+    ENNReal.Tendsto.sub (tendsto_const_nhds (x := (1 : ℝ≥0∞))) hzero (Or.inr ENNReal.zero_ne_top)
   rw [tsub_zero] at hsub
   exact hsub.congr fun t => (ENNReal.eq_sub_of_add_eq
     (toOuterMeasure_ne_top _ _) (toOuterMeasure_add_compl_ennreal _ _)).symm
@@ -729,10 +732,10 @@ private theorem isRegularPerturbation_scaling_finite (G : CournotOligopoly) (ine
       Tendsto (fun ε => (G.perturbedChain inertia h0 h1 ε s s').toReal / ε ^ k)
         (𝓝[>] 0) (𝓝 L) := by
   classical
-  obtain rfl : k = G.mutCount s s' := ENat.natCast_inj.mp hk.symm
+  have hk_eq : k = G.mutCount s s' := ENat.natCast_inj.mp hk.symm
+  subst hk_eq
   let M : Finset (Fin G.numFirms) := Finset.univ.filter fun i : Fin G.numFirms =>
     ¬ (s' i = s i ∨ ∃ j ∈ G.bestFirms s, s j = s' i)
-  have hM_card : M.card = G.mutCount s s' := rfl
   let L : ℝ := ((Fintype.card G.Output : ℝ)⁻¹) ^ M.card *
     ∏ i ∈ Mᶜ, (G.imitateStep inertia h0 h1 s i (s' i)).toReal
   have hcard_pos : (0 : ℝ) < Fintype.card G.Output := by exact_mod_cast Fintype.card_pos

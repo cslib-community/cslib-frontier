@@ -287,8 +287,7 @@ example :
       ext i
       fin_cases i
       · simp [s23]
-      · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, ne_eq,
-          s23, Matrix.cons_val_zero]
+      · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, ne_eq]
         refine ⟨fun _ => rfl, fun _ h => ?_⟩
         have hv : (2 : ℝ) = 3 := congrArg Subtype.val h
         norm_num at hv
