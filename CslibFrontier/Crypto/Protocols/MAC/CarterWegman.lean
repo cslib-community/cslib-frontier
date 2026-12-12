@@ -513,8 +513,8 @@ section LogHandlerSim
 
 private theorem interpret_deterministic_run_interpret {State α : Type}
     (g : List Bool → List Bool)
-    (handler : Unit × List Bool → StateT State (WordOracleComp Unit) (List Bool))
-    (prog : WordOracleComp Unit α) (s : State) :
+    (handler : Unit × List Bool → StateT State (FunctionOracleComp Unit) (List Bool))
+    (prog : FunctionOracleComp Unit α) (s : State) :
     OracleComp.interpret
       (OracleComp.sumHandler ProbComp.unifFin (fun request => pure (g request.2)))
       ((OracleComp.interpret
@@ -530,7 +530,7 @@ private theorem interpret_deterministic_run_interpret {State α : Type}
             (OracleComp.sumHandler ProbComp.unifFin (fun req => pure (g req.2)))
             (handler request state)))
       prog).run s := by
-  have hf : IsMonadHom (WordOracleComp Unit) ProbComp
+  have hf : IsMonadHom (FunctionOracleComp Unit) ProbComp
       (OracleComp.interpret
         (OracleComp.sumHandler ProbComp.unifFin (fun request => pure (g request.2)))) :=
     PFunctor.FreeM.isMonadHom_liftM _
@@ -544,7 +544,7 @@ private theorem interpret_deterministic_run_interpret {State α : Type}
 private theorem eval_interpret_logHandler_le_runWith_adapt
     {Query : Type} {spec : Query → Type} {Out WState TState : Type}
     (extOracle : List Bool → List Bool)
-    (wordHandler : Unit × List Bool → StateT WState (WordOracleComp Unit) (List Bool))
+    (wordHandler : Unit × List Bool → StateT WState (FunctionOracleComp Unit) (List Bool))
     (typedHandler : (q : Query) → StateT TState PMF (spec q))
     (adaptStep : Unit × List Bool → StateT WState (ProbOracleComp spec) (List Bool))
     (R : TState → WState → Prop)
@@ -560,7 +560,7 @@ private theorem eval_interpret_logHandler_le_runWith_adapt
         ∀ reply wstate' tstate', ((reply, wstate'), tstate') ∈ rhs.support → R tstate' wstate')
     (hcheck : ∀ a wstate tstate, R tstate wstate →
       wordCheck (a, wstate) = true → typedCheck ((a, wstate), tstate) = true)
-    (prog : WordOracleComp Unit Out) (wstate : WState) (tstate : TState)
+    (prog : FunctionOracleComp Unit Out) (wstate : WState) (tstate : TState)
     (hR : R tstate wstate) :
     ((ProbComp.eval
       (OracleComp.interpret
@@ -635,8 +635,8 @@ external PRF/RF oracle on `candNonce out` (reading `n` bits), and test `accept n
 def prfLogDistinguisher {Entry Out : Type}
     (seed : ℕ → ProbComp (List Bool))
     (logHandler : ℕ → List Bool → Unit × List Bool →
-      StateT (List Entry) (WordOracleComp Unit) (List Bool))
-    (adversary : (n : ℕ) → List Bool → WordOracleComp Unit Out)
+      StateT (List Entry) (FunctionOracleComp Unit) (List Bool))
+    (adversary : (n : ℕ) → List Bool → FunctionOracleComp Unit Out)
     (candNonce : Out × List Entry → List Bool)
     (accept : ℕ → List Bool → Out × List Entry → List Bool → Bool) :
     OracleDistinguisher := fun n _ => do
@@ -656,8 +656,8 @@ theorem isOraclePPT_prfLogDistinguisher {Entry Out : Type}
     {encOp : Unit ↪ List Bool} {encEntry : Entry ↪ List Bool} {encOut : Out ↪ List Bool}
     {seed : ℕ → ProbComp (List Bool)}
     {logHandler : ℕ → List Bool → Unit × List Bool →
-      StateT (List Entry) (WordOracleComp Unit) (List Bool)}
-    {adversary : (n : ℕ) → List Bool → WordOracleComp Unit Out}
+      StateT (List Entry) (FunctionOracleComp Unit) (List Bool)}
+    {adversary : (n : ℕ) → List Bool → FunctionOracleComp Unit Out}
     {candNonce : Out × List Entry → List Bool}
     {accept : ℕ → List Bool → Out × List Entry → List Bool → Bool}
     (hseed : IsPPTOn encUnary encBits seed)
@@ -708,8 +708,8 @@ theorem eval_prfRealGame_prfLogDistinguisher {Entry Out : Type}
     (family : List Bool → List Bool → List Bool)
     (seed : ℕ → ProbComp (List Bool))
     (logHandler : ℕ → List Bool → Unit × List Bool →
-      StateT (List Entry) (WordOracleComp Unit) (List Bool))
-    (adversary : (n : ℕ) → List Bool → WordOracleComp Unit Out)
+      StateT (List Entry) (FunctionOracleComp Unit) (List Bool))
+    (adversary : (n : ℕ) → List Bool → FunctionOracleComp Unit Out)
     (candNonce : Out × List Entry → List Bool)
     (accept : ℕ → List Bool → Out × List Entry → List Bool → Bool)
     (realOracle : List Bool → Unit × List Bool → StateT (List Entry) ProbComp (List Bool))
@@ -761,8 +761,8 @@ theorem eval_prfIdealGame_prfLogDistinguisher_le
     {Query : Type} {spec : Query → Type} {Entry Out TState : Type}
     (seed : ℕ → ProbComp (List Bool))
     (logHandler : ℕ → List Bool → Unit × List Bool →
-      StateT (List Entry) (WordOracleComp Unit) (List Bool))
-    (adversary : (n : ℕ) → List Bool → WordOracleComp Unit Out)
+      StateT (List Entry) (FunctionOracleComp Unit) (List Bool))
+    (adversary : (n : ℕ) → List Bool → FunctionOracleComp Unit Out)
     (candNonce : Out × List Entry → List Bool)
     (accept : ℕ → List Bool → Out × List Entry → List Bool → Bool) (n : ℕ)
     (typedHandler : List Bool → (BitString n → BitString n) →

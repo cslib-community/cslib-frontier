@@ -49,7 +49,7 @@ public theorem rank_finset_sum_le {ι α β : Type*} [Finite β]
   | empty => simp only [Finset.sum_empty, Matrix.rank_zero, le_refl]
   | insert i s hi ih =>
     rw [Finset.sum_insert hi, Finset.sum_insert hi]
-    exact (Matrix.rank_add_le _ _).trans (Nat.add_le_add_left ih _)
+    exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans (Nat.add_le_add_left ih _)
 
 end Matrix
 

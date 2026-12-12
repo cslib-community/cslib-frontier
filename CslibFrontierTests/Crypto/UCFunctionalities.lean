@@ -8,6 +8,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann, Karn Seth
 
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Composition
+import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.BroadcastConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SignatureConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -622,6 +623,177 @@ example (C : Finset (Fin 1)) (b : Bool) :
       ∀ κ, (absorbPoly 1 1).eval κ = 5 :=
   ⟨compose_polyBounded relay_polyBounded (bitFunc_polyBounded b),
     absorbHybrid_polyBounded C relay_polyBounded askParty_polyBounded, fun κ => by simp⟩
+
+/-!
+### Concrete UC composition and sharpness witnesses
+-/
+
+section ConcreteComposition
+
+private abbrev NQ₁ := RoutedNetQ 1 Unit Unit
+private abbrev NR₁ := RoutedNetR Bool Unit
+private abbrev NQ₂ := RoutedNetQ 1 Unit (Unit ⊕ NQ₁)
+private abbrev NR₂ := RoutedNetR Bool (Unit ⊕ NR₁)
+
+private theorem dummy₁_isBounded (κ : ℕ) (C : Finset (Fin 1)) :
+    (dummyAdversary 1 NQ₁ NR₁ κ C).IsBounded 1 :=
+  Machine.isBounded_id _
+
+private theorem dummy₂_isBounded (κ : ℕ) (C : Finset (Fin 1)) :
+    (dummyAdversary 1 NQ₂ NR₂ κ C).IsBounded 1 :=
+  Machine.isBounded_id _
+
+/-- At `k = 2` and `L = 5`, `compose_indistinguishableWithin` certifies a simulator of call
+budget `ucCompSimBound (1 + 1) 1 = 5` and, for one outer call, the error
+`ucAbsorbBound (ucAbsorbBound 1 1) 2 / 2 ^ 5 = 23 / 32 < 1`. The exact advantage against that
+simulator is `1 - (1 - 1 / 32) ^ 2 = 63 / 1024`, above the single-call subroutine error `1 / 32`
+and below the certified bound. -/
+example (κ : ℕ) :
+    let S := compSim (hybridSim (dummyAdversary 1 NQ₁ NR₁)) (dummyAdversary 1 NQ₂ NR₂)
+    let adv := Game.advantage
+      (ucDummyGame (compose (orRepeatHybrid 2) (bernStepProto 5)) ⟨∅, askOnceEnv, []⟩ κ)
+      (ucGame (compose (orRepeatHybrid 2) falseStepProto) S ⟨∅, askOnceEnv, []⟩ κ)
+    (S κ ∅).IsBounded 5 ∧ adv ≤ (23 : ℝ≥0) / 32 ∧ (23 : ℝ≥0) / 32 < 1 ∧
+      adv = (63 : ℝ≥0) / 1024 ∧ (1 : ℝ≥0) / 32 < adv := by
+  intro S adv
+  have hSub : Game.IndistinguishableWithin (ucDummyGame (bernStepProto 5))
+      (ucGame falseStepProto (dummyAdversary 1 NQ₁ NR₁)) ucWithinCalls
+      (fun _ qZ => (qZ : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 5)) :=
+    bernStepProto_dummy_indistinguishableWithin 5
+  have hComp := compose_indistinguishableWithin (orRepeatHybrid_isBounded 2) dummy₁_isBounded
+    hSub (dummyAdversary 1 NQ₂ NR₂) dummy₂_isBounded
+  have hexact : adv = (63 : ℝ≥0) / 1024 := by
+    rw [show adv = _ from advantage_compose_bernStep_eq 2 5 S κ, ← NNReal.coe_inj,
+      NNReal.coe_sub (pow_le_one₀ zero_le tsub_le_self), NNReal.coe_pow,
+      NNReal.coe_sub (div_le_self zero_le_one (one_le_pow₀ one_le_two))]
+    norm_num
+  have hbound : adv ≤ (23 : ℝ≥0) / 32 := by
+    have h := hComp.2 κ 1 ⟨∅, askOnceEnv, []⟩ (askOnceEnv_withinCalls κ)
+    rw [← ucDummyGame] at h
+    dsimp only [adv, S, NQ₁, NR₁, NQ₂, NR₂] at h ⊢
+    exact h.trans_eq (by norm_num [ucAbsorbBound])
+  exact ⟨hComp.1 κ ∅, hbound, by norm_num, hexact, by
+    rw [hexact]
+    norm_num⟩
+
+/-- The transfers for an arbitrary admission predicate, with a resource `Bool × ℕ` that is not a
+call count and an admission that requires an empty corruption set in addition to a call budget.
+The corruption condition passes through both absorbed tests unchanged, and the call budget
+through `ucWithinCalls_ucAbsorbTest` and `ucWithinCalls_ucAbsorbHybridTest`. -/
+example :
+    Game.IndistinguishableWithin
+      (ucGame (compose (orRepeatHybrid 2) (bernStepProto 5)) (dummyAdversary 1 NQ₂ NR₂))
+      (ucGame (compose (orRepeatHybrid 2) falseStepProto)
+        (compSim (hybridSim (dummyAdversary 1 NQ₁ NR₁)) (dummyAdversary 1 NQ₂ NR₂)))
+      (fun κ (r : Bool × ℕ) test => test.corrupted = ∅ ∧ ucWithinCalls κ r.2 test)
+      (fun _ r => ((ucAbsorbBound (ucAbsorbBound r.2 1) 2 : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 5)) := by
+  have hSub : Game.IndistinguishableWithin (ucDummyGame (bernStepProto 5))
+      (ucGame falseStepProto (dummyAdversary 1 NQ₁ NR₁))
+      (fun κ (q : ℕ) test => test.corrupted = ∅ ∧ ucWithinCalls κ q test)
+      (fun _ qZ => (qZ : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 5)) :=
+    fun κ q test h => bernStepProto_dummy_indistinguishableWithin 5 κ q test h.2
+  have htr : ∀ κ (r : Bool × ℕ) (test : UCTest 1 Unit Bool NQ₂ NR₂),
+      (test.corrupted = ∅ ∧ ucWithinCalls κ r.2 test) →
+      ((ucAbsorbHybridTest (orRepeatHybrid 2)
+          (ucAbsorbTest (dummyAdversary 1 NQ₂ NR₂) test)).corrupted = ∅ ∧
+        ucWithinCalls κ (ucAbsorbBound (ucAbsorbBound r.2 1) 2)
+          (ucAbsorbHybridTest (orRepeatHybrid 2)
+            (ucAbsorbTest (dummyAdversary 1 NQ₂ NR₂) test))) := by
+    intro κ r test h
+    refine ⟨h.1, ?_⟩
+    have h1 := ucWithinCalls_ucAbsorbTest (A := dummyAdversary 1 NQ₂ NR₂) (test := test)
+        (dummy₂_isBounded κ _) h.2
+    exact ucWithinCalls_ucAbsorbHybridTest (ρ := orRepeatHybrid 2)
+      (orRepeatHybrid_isBounded 2 κ _) h1
+  exact compose_indistinguishableWithin_of_transfer (ρ := orRepeatHybrid 2)
+    (WithinOut := fun κ (r : Bool × ℕ) test => test.corrupted = ∅ ∧ ucWithinCalls κ r.2 test)
+    (WithinSub := fun κ (q : ℕ) test => test.corrupted = ∅ ∧ ucWithinCalls κ q test)
+    (mapRes := fun _ r => ucAbsorbBound (ucAbsorbBound r.2 1) 2)
+    (ε := fun _ qZ => (qZ : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 5))
+    (dummyAdversary 1 NQ₂ NR₂) htr hSub
+
+/-- A two-hop chain through three distinct protocols: `bernStepProto 5` to `bernStepProto 6`
+(error `qZ / 32 + qZ / 64`, through `falseStepProto`) and `bernStepProto 6` to `falseStepProto`
+(error `qZ / 64`). Chaining `compSim_indistinguishableWithin` with
+`Game.IndistinguishableWithin.trans` for the dummy adversary gives a simulator of call budget
+`ucCompSimBound 1 (ucCompSimBound 1 1) = 7`. For one call the first error is charged at
+`ucAbsorbBound 1 1 = 5` calls and the second at the intermediate simulator's
+`ucAbsorbBound 1 3 = 9` calls, for a total of `5 / 32 + 5 / 64 + 9 / 64 = 3 / 8 < 1`. -/
+example (κ : ℕ) :
+    let S := compSim (dummyAdversary 1 NQ₁ NR₁)
+      (compSim (dummyAdversary 1 NQ₁ NR₁) (dummyAdversary 1 NQ₁ NR₁))
+    (S κ ∅).IsBounded 7 ∧
+      Game.advantage
+        (ucGame (bernStepProto 5) (dummyAdversary 1 NQ₁ NR₁) ⟨∅, askOnceEnv, []⟩ κ)
+        (ucGame falseStepProto S ⟨∅, askOnceEnv, []⟩ κ) ≤ (3 : ℝ≥0) / 8 := by
+  intro S
+  have h₁₂ : Game.IndistinguishableWithin (ucDummyGame (bernStepProto 5))
+      (ucGame (bernStepProto 6) (dummyAdversary 1 NQ₁ NR₁)) ucWithinCalls
+      (fun _ qZ => (qZ : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 5) + (qZ : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ 6)) :=
+    (bernStepProto_dummy_indistinguishableWithin 5).trans
+      (bernStepProto_dummy_indistinguishableWithin 6).symm
+  have ⟨hB₁, hG₁⟩ := compSim_indistinguishableWithin dummy₁_isBounded h₁₂
+    (dummyAdversary 1 NQ₁ NR₁) dummy₁_isBounded
+  have ⟨hB₂, hG₂⟩ := compSim_indistinguishableWithin dummy₁_isBounded
+    (bernStepProto_dummy_indistinguishableWithin 6) _ hB₁
+  refine ⟨hB₂ κ ∅, ?_⟩
+  exact ((hG₁.trans hG₂) κ 1 ⟨∅, askOnceEnv, []⟩ (askOnceEnv_withinCalls κ)).trans_eq
+    (by norm_num [ucAbsorbBound, ucCompSimBound])
+
+/-- At `k = 2` and `L = 1` the exact advantage of one outer call is
+`1 - (1 - 1 / 2) ^ 2 = 3 / 4` against every simulator `S`: strictly above the single-call
+subroutine error `1 / 2`, so the factor `1` fails, and strictly below the union bound
+`2 * (1 / 2) = 1`. By `not_compose_factor_lt`, no composition bound with factor `3 / 2` in place
+of `2` holds for all coin parameters `L`, whatever simulators are used. -/
+example (S : ExecAdversary 1 Unit Bool (Unit ⊕ NQ₁) (Unit ⊕ NR₁) NQ₂ NR₂) (κ : ℕ) :
+    let adv := Game.advantage
+      (ucDummyGame (compose (orRepeatHybrid 2) (bernStepProto 1)) ⟨∅, askOnceEnv, []⟩ κ)
+      (ucGame (compose (orRepeatHybrid 2) falseStepProto) S ⟨∅, askOnceEnv, []⟩ κ)
+    adv = (3 : ℝ≥0) / 4 ∧ (1 : ℝ≥0) / 2 ^ 1 < adv ∧ adv < 2 * ((1 : ℝ≥0) / 2 ^ 1) ∧
+      ¬ ∀ L : ℕ, ∃ S' : ExecAdversary 1 Unit Bool (Unit ⊕ NQ₁) (Unit ⊕ NR₁) NQ₂ NR₂,
+        Game.IndistinguishableWithin
+          (ucDummyGame (compose (orRepeatHybrid 2) (bernStepProto L)))
+          (ucGame (compose (orRepeatHybrid 2) falseStepProto) S') ucWithinCalls
+          (fun _ qZ => (qZ : ℝ≥0) * ((3 / 2 : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ L))) := by
+  intro adv
+  have hexact : adv = (3 : ℝ≥0) / 4 := by
+    rw [show adv = _ from advantage_compose_bernStep_eq 2 1 S κ, ← NNReal.coe_inj,
+      NNReal.coe_sub (pow_le_one₀ zero_le tsub_le_self), NNReal.coe_pow,
+      NNReal.coe_sub (div_le_self zero_le_one (one_le_pow₀ one_le_two))]
+    norm_num
+  refine ⟨hexact, by
+      rw [hexact]
+      norm_num,
+    by
+      rw [hexact]
+      norm_num,
+    fun hall => ?_⟩
+  obtain ⟨L, -, hno⟩ := not_compose_factor_lt 2 (c := 3 / 2) (by norm_num)
+  obtain ⟨S', hS'⟩ := hall L
+  exact hno S' _ (by simp) hS'
+
+/-- `thresholdProto 2` has error `0` against `falseCountProto` for one call
+(`if qZ < 2 then 0 else 1` at `qZ = 1`). Composed with `orRepeatHybrid 2`, that error function
+used without absorbing the hybrid fails for every simulator `S`. By contrast, for
+`thresholdProto 8` (above the absorbed budget `ucAbsorbBound 1 2 = 7`),
+`compose_dummy_indistinguishableWithin` certifies error `0 < 1` at one outer call. -/
+example (S : ExecAdversary 1 Unit Bool (Unit ⊕ NQ₁) (Unit ⊕ NR₁) NQ₂ NR₂) :
+    (¬ Game.IndistinguishableWithin
+        (ucDummyGame (compose (orRepeatHybrid 2) (thresholdProto 2)))
+        (ucGame (compose (orRepeatHybrid 2) falseCountProto) S)
+        ucWithinCalls (fun _ qZ => if qZ < 2 then 0 else 1)) ∧
+      ((if ucAbsorbBound 1 2 < 8 then (0 : ℝ≥0) else 1) < 1 ∧
+        Game.IndistinguishableWithin
+          (ucDummyGame (compose (orRepeatHybrid 2) (thresholdProto 8)))
+          (ucGame (compose (orRepeatHybrid 2) falseCountProto)
+            (hybridSim (dummyAdversary 1 NQ₁ NR₁)))
+          ucWithinCalls (fun _ qZ => if ucAbsorbBound qZ 2 < 8 then 0 else 1)) :=
+  ⟨not_compose_threshold_of_budget_lt (qSub := fun qZ _ => qZ) (by decide) S,
+    ⟨by norm_num [ucAbsorbBound],
+      compose_dummy_indistinguishableWithin (orRepeatHybrid_isBounded 2)
+        (thresholdProto_dummy_indistinguishableWithin 8)⟩⟩
+
+end ConcreteComposition
 
 end CslibFrontierTests.Crypto.UCComposition
 

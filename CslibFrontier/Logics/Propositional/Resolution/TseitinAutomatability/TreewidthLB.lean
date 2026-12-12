@@ -37,7 +37,9 @@ following [ItsyksonSmirnov2026] and generalizing the expander-only bounds of
    bridgelessness restriction, every unrestricted Resolution refutation of `tseitinFormula ends χ`
    of width `w` satisfies `(toSimpleGraph ends).treewidth ≤ 4 * w`.
 2. **Space, total-space, tree-like size, and subgraph-BSW general Resolution lower bounds:**
-   - Clause space: `tw(G) ≤ 4 * (s + Δ - 3)` (`treewidth_le_of_refutableInSpace`);
+   - Clause space: `tw(G) ≤ 4 * (s + Δ - 3)` in `ℕ` (when `s + Δ < 3`, truncated `ℕ`-subtraction
+     evaluates to `0`, and width `0` forces `tw(G) = 0`; equivalently `tw(G) + 12 ≤ 4 * (s + Δ)`
+     when `3 ≤ s + Δ`) (`treewidth_le_of_refutableInSpace`);
    - Total space: `tw(G) ≤ 4 * (2 * Δ + Nat.sqrt (8 * t))`
      (`treewidth_le_of_refutableInTotalSpace`);
    - Tree-like Resolution size: `2 ^ ((tw(G) + 3) / 4 - Δ) ≤ d.size + 1`
@@ -67,7 +69,8 @@ following [ItsyksonSmirnov2026] and generalizing the expander-only bounds of
   (`CNF.ResolutionDAG` with `IsRegular` / `CNF.RegularRefutableInSize`).
 * **Exact proved constants and degree dependence:**
   - Width: `tw(G) ≤ 4 * w` (degree-free);
-  - Clause space: `tw(G) ≤ 4 * (s + Δ - 3)` (linear in max non-loop degree `Δ`);
+  - Clause space: `tw(G) ≤ 4 * (s + Δ - 3)` in `ℕ` (truncated to `0` when `s + Δ < 3`, forcing
+    `tw(G) = 0`; linear in max non-loop degree `Δ`);
   - Total space: `tw(G) ≤ 4 * (2 * Δ + Nat.sqrt (8 * t))`;
   - Tree-like size: `2 ^ ((tw(G) + 3) / 4 - Δ) ≤ d.size + 1`;
   - Subgraph Ben-Sasson–Wigderson size: `exp (((tw(H) + 3) / 4 - Δ_H - 2)² / (8 * #ES)) ≤ s`;
@@ -293,8 +296,10 @@ theorem treewidth_le_four_mul_of_refutableInWidth {ends : E → Sym2 V} {χ : V 
       (not_le.2 (lt_card_edgeCut_of_isInseparable hW (hSW.symm ▸ hlo) (hSW.symm ▸ hhi)))
 
 /-- **Clause-space lower bound via treewidth**: on every connected multigraph of max degree `Δ`,
-every Resolution refutation of `tseitinFormula ends χ` in clause space `s` satisfies
-`tw(G) ≤ 4 * (s + Δ - 3)`. -/
+every Resolution refutation of `tseitinFormula ends χ` in clause space `s` satisfies the
+`ℕ`-truncated bound `tw(G) ≤ 4 * (s + Δ - 3)`. When `s + Δ < 3`, Lean's truncated `ℕ`-subtraction
+gives `4 * (s + Δ - 3) = 0`, which still holds because `h.refutableInWidth` yields refutation
+width `0` and forces `tw(G) = 0`; when `3 ≤ s + Δ`, this is `tw(G) + 12 ≤ 4 * (s + Δ)`. -/
 theorem treewidth_le_of_refutableInSpace {ends : E → Sym2 V} {χ : V → Bool}
     (hG : (toSimpleGraph ends).Connected) {Δ s : ℕ}
     (hΔ : ∀ v : V, (incidence ends v).card ≤ Δ)
@@ -1449,8 +1454,9 @@ private theorem isHeavy_of_bridge_shatter {ends : E → Sym2 V}
       (hCab_eq ▸ self_mem_compOf ends F a)).1
   have hrk_eq_Fc : cycleRank ends Fc = cycleRank ends (insert e Fc) := by
     have hle := numComponents_le_card_add_one hG Fc
+    have h0 := numComponents_empty hG
     have hnc := (insert_edge_of_not_reachable heNotFc hab hreach_ab_Fc).1
-    simp only [cycleRank, Finset.card_insert_of_notMem heNotFc, hnc]
+    simp only [cycleRank, Finset.card_insert_of_notMem heNotFc, hnc, h0]
     omega
   rwa [hrk_eq_Fc]
 
@@ -1663,9 +1669,8 @@ private theorem count_step_bridge {ends : E → Sym2 V}
           fun σ hσ => hHeavy σ hHeavyU hσ
   · exact count_step_bridge_small heF hab hreach hUbig hCab_eq hUcard hUodd hUeven hstep_branch
 
-private theorem heavy_union_bound {ends : E → Sym2 V} (hG : (toSimpleGraph ends).Connected)
-    {χ : V → Bool} {k : ℕ} {W : Finset V} (hWcard : W.card = 3 * k + 1)
-    (P : CNF.ResolutionDAG (CNF.tseitinFormula ends χ)) :
+private theorem heavy_union_bound {ends : E → Sym2 V} {χ : V → Bool} {k : ℕ} {W : Finset V}
+    (hWcard : W.card = 3 * k + 1) (P : CNF.ResolutionDAG (CNF.tseitinFormula ends χ)) :
     let IsHeavy (w : Fin P.size) : Prop := k < 3 * cycleRank ends (CNF.clauseVars (P.clause w))
     let hitsHeavy (σ : E → Bool) : Prop := ∃ w : Fin P.size, IsHeavy w ∧ (P.clause w).eval σ = false
     2 ^ (k / 3 + 1) *
@@ -1710,7 +1715,7 @@ private theorem heavy_union_bound {ends : E → Sym2 V} (hG : (toSimpleGraph end
                       (cycleSpace ends (CNF.clauseVars (P.clause w))).card :=
                     Nat.mul_le_mul (Nat.pow_le_pow_right two_pos (by omega))
                       (singleDefectExt_subset_of_eval_false v₀ (P.clause w))
-                _ = (cycleSpace ends ∅).card := two_pow_cycleRank_mul_card_cycleSpace hG _
+                _ = (cycleSpace ends ∅).card := two_pow_cycleRank_mul_card_cycleSpace _
           _ = (Finset.univ.filter IsHeavy).card * (cycleSpace ends ∅).card := by simp
           _ ≤ P.size * (cycleSpace ends ∅).card :=
               Nat.mul_le_mul_right _ ((Finset.card_filter_le _ _).trans (by simp))
@@ -1820,7 +1825,7 @@ private theorem two_pow_le_of_bridgeless_regular {ends : E → Sym2 V}
       obtain ⟨x, -, rfl⟩ := Finset.mem_image.1 hU
       exact absurd (huniv_comp x) hne)
   simp only [List.toFinset_nil, Finset.univ_inter] at hlow
-  have hup := heavy_union_bound hG hW.1 P
+  have hup := heavy_union_bound hW.1 P
   have hcomb : (2 * k + 1) * 2 ^ (k / 3 + 1) * (cycleSpace ends ∅).card ≤
       (3 * k + 1) * P.size * (cycleSpace ends ∅).card := by
     calc (2 * k + 1) * 2 ^ (k / 3 + 1) * (cycleSpace ends ∅).card

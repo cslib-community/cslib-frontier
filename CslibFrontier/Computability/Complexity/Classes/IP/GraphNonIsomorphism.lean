@@ -415,11 +415,11 @@ noncomputable def message (x : GraphIsomorphismInstance) (b : Bool) : ProbComp (
 /-- One round of the private-coin protocol of Goldreich, Micali and Wigderson: the verifier picks
 one of the two graphs at random, sends a random relabeling of it, and accepts when the prover
 names the graph it picked. -/
-noncomputable def round (x : GraphIsomorphismInstance) : WordOracleComp Unit Bool :=
+noncomputable def round (x : GraphIsomorphismInstance) : FunctionOracleComp Unit Bool :=
   guessingRound (message x)
 
 /-- The verifier: two sequential rounds. -/
-noncomputable def verifier (x : GraphIsomorphismInstance) : WordOracleComp Unit Bool :=
+noncomputable def verifier (x : GraphIsomorphismInstance) : FunctionOracleComp Unit Bool :=
   sequentialRepeat 2 (round x)
 
 /-- The honest prover: name the graph of which the message is a possible relabeling. -/

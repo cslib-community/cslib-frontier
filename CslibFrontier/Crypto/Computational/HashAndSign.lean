@@ -277,7 +277,7 @@ theorem isPPT_collisionFinder
 querying the external fixed-length signing oracle on `((), H s msg)` and truncating the response to
 `bound` bits. -/
 def hashSigningHandler (s : List Bool) (bound : ℕ)
-    (request : Unit × List Bool) : StateT Unit (WordOracleComp Unit) (List Bool) := fun _ => do
+    (request : Unit × List Bool) : StateT Unit (FunctionOracleComp Unit) (List Bool) := fun _ => do
   let sig ← List.take bound <$> ProbOracleComp.query ((), H s request.2)
   return (sig, ())
 
@@ -367,7 +367,7 @@ theorem eval_run_hashSigningHandler
     {n : ℕ} {sk₀ s : List Bool} (hs : s.length = n) {bound : ℕ}
     (hbound : ∀ msg : List Bool, msg.length = n →
       ∀ sig ∈ (ProbComp.eval (S.sign sk₀ msg)).support, sig.length ≤ bound)
-    {α : Type} (program : WordOracleComp Unit α) :
+    {α : Type} (program : FunctionOracleComp Unit α) :
     (OracleComp.interpret
       (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
         (fun q state => ProbComp.eval (S.signingOracle n sk₀ q state)))

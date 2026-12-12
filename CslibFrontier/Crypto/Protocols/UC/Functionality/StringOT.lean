@@ -56,10 +56,8 @@ plugs directly into `UC.composeDyn` and `UC.composeHetFamily`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.fitOTMessages_select`, `Cslib.Crypto.Protocols.UC.fitOTMessages_eq`:
-  width-normalization specifications.
-* `Cslib.Crypto.Protocols.UC.fotFixedLen_isBounded`,
-  `Cslib.Crypto.Protocols.UC.fotFixedLen_polyBounded`: zero oracle-call budget for `fotFixedLen`.
+* `Cslib.Crypto.Protocols.UC.fitOTMessages_eq`: width-normalization specification.
+* `Cslib.Crypto.Protocols.UC.fotFixedLen_polyBounded`: zero oracle-call budget for `fotFixedLen`.
 
 ## References
 
@@ -151,7 +149,7 @@ bits, keeping party input/output types `κ`-independent for `UC.composeDyn` and
   onBackdoor q s := pure (fotFixedLenBackdoor q s)
 
 /-- `fotFixedLen len` is deterministic and makes zero oracle calls per activation. -/
-theorem fotFixedLen_isBounded (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
+private theorem fotFixedLen_isBounded (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
     ((fotFixedLen len).toProtocol κ C).IsBounded 0 :=
   ⟨OracleComp.IsCostBounded.pure _ 0, fun q _ => by
     cases q <;> exact Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure _ 0)⟩

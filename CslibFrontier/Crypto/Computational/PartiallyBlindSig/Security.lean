@@ -1789,7 +1789,7 @@ theorem not_partialBlindness_diffTag (d : F.Desc) {z₀ z₁ : F.Carrier d} (hz 
   simp [Game.succProbability]
 
 private noncomputable def constGroupForger (d₀ : F.Desc) (width : ℕ → ℕ)
-    (n : ℕ) (pkz : List Bool) : WordOracleComp Bool (List Bool × List Bool) := do
+    (n : ℕ) (pkz : List Bool) : FunctionOracleComp Bool (List Bool × List Bool) := do
   let (pk, z) := (Decoder.bits.pair Decoder.bits).decode pkz
   let k := ((List.range (F.order d₀)).find?
     fun i => F.smul (d₀, i, F.encode d₀ (F.generator d₀)) == pk).getD 0

@@ -571,3 +571,24 @@ example :
       moduleSISMap_sampleA2_vec3, moduleSISMap_sampleA2_vec3] at heq
     revert heq
     decide
+
+/-- External-`module` unfolding and non-vacuity witnesses for `BDLOPBindingAdversary.IsPPT`:
+downstream modules can unfold `𝒜.IsPPT` definitionally and construct a concrete PPT adversary. -/
+example :
+    let zeroOp : BDLOPRelaxedOpening 1 65537 1 1 3 :=
+      { fBar := 0, r := 0, m := 0 }
+    let zeroOut : BDLOPBindingOutput 1 65537 1 1 3 :=
+      { com := { t₁ := 0, t₂ := 0 }, opening₁ := zeroOp, opening₂ := zeroOp }
+    let 𝒜 : BDLOPBindingAdversary (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+        (fun _ => 65537) := fun _ _ => pure zeroOut
+    (𝒜.IsPPT ↔
+      Cslib.Probability.IsPPTOn
+        (BDLOPBindingInput.encInput (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 65537))
+        Turing.MultiTapeTM.encBits fun x => encodeBDLOPBindingOutput <$> 𝒜 x.secParam x.key) ∧
+      𝒜.IsPPT := by
+  intro zeroOp zeroOut 𝒜
+  refine ⟨Iff.rfl, ?_⟩
+  change Cslib.Probability.IsPPTOn _ _ fun _ => pure (encodeBDLOPBindingOutput zeroOut)
+  exact (Turing.MultiTapeTM.ComputableInPolyTime.const
+    (encodeBDLOPBindingOutput zeroOut)).isPPTOn

@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSession
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT
 public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 public import CslibFrontier.Probability.BitString.LinearHash
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
@@ -241,19 +240,19 @@ abbrev BitOTDynSpec : DynSessionCall ℕ 2 (OTInput Bool) → Type :=
       | .ready bits, some (.delivered bit) => .ready (bits ++ [bit])
       | _, _ => .pending
 
-theorem sendBitOTLoop_isQueryBounded (r₀ r₁ : List Bool) :
+private theorem sendBitOTLoop_isQueryBounded (r₀ r₁ : List Bool) :
     ∀ k, OracleComp.IsQueryBounded (sendBitOTLoop r₀ r₁ k) k
   | 0 => OracleComp.IsCostBounded.pure _ 0
   | k + 1 => (sendBitOTLoop_isQueryBounded r₀ r₁ k).bind fun _ =>
       (OracleComp.IsCostBounded.query _).bind_pure
 
-theorem chooseBitOTLoop_isQueryBounded (b : Bool) :
+private theorem chooseBitOTLoop_isQueryBounded (b : Bool) :
     ∀ k, OracleComp.IsQueryBounded (chooseBitOTLoop b k) k
   | 0 => OracleComp.IsCostBounded.pure _ 0
   | k + 1 => (chooseBitOTLoop_isQueryBounded b k).bind fun _ =>
       (OracleComp.IsCostBounded.query _).bind_pure
 
-theorem pollBitOTLoop_isQueryBounded : ∀ k, OracleComp.IsQueryBounded (pollBitOTLoop k) k
+private theorem pollBitOTLoop_isQueryBounded : ∀ k, OracleComp.IsQueryBounded (pollBitOTLoop k) k
   | 0 => OracleComp.IsCostBounded.pure _ 0
   | k + 1 => (pollBitOTLoop_isQueryBounded k).bind fun _ =>
       (OracleComp.IsCostBounded.query _).bind_pure

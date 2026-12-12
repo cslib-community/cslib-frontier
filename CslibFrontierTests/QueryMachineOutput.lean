@@ -97,4 +97,13 @@ example : ComputableInLogSpace
   · intro w i hi
     simp [space]
 
+-- Encoded words of `PassState` match the former right-nested tuple encoding bit-for-bit.
+example {τ : Type} (encS : τ ↪ List Bool) (s : τ) (pos : ℕ) (fetched : Option Bool) :
+    QueryMachine.Simulation.encPass encS ⟨s, pos, fetched⟩ =
+      MultiTapeTM.encProd encS (MultiTapeTM.encProd MultiTapeTM.encNat
+        (MultiTapeTM.encSilentOption MultiTapeTM.encBool)) (s, pos, fetched) := rfl
+
+example : (⟨false, 2, some true⟩ : QueryMachine.Simulation.PassState Bool) ≠ ⟨false, 2, none⟩ := by
+  decide
+
 end CslibFrontierTests.QueryMachineOutput

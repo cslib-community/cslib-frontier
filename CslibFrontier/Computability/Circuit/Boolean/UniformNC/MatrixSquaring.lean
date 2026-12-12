@@ -743,7 +743,7 @@ private theorem eval_heapIdx_eq_true_iff {n V round : ℕ} (baseGate : ℕ → �
     have hj_ge_P : ¬ revHeapNode (roundCount V) (lvl + 1) q < leafCount V :=
       Nat.not_lt.mpr (revHeapNode_succ_ge hlvl)
     have hj_ts : revHeapNode (roundCount V) (lvl + 1) q < treeSize V :=
-      revHeapNode_lt hlvl hq
+      revHeapNode_lt hq
     have hget := getD_evalCode interpretation false (List.ofFn x) hwf
       (getElem?_gates_tree_node baseGate hr_lt u.isLt v.isLt hj_ge_P hj_ts)
     rw [List.length_ofFn] at hget

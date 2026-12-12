@@ -32,7 +32,7 @@ Zero-`Real` formalization of three classical combinatorial graph-theory pillars:
    degree-sequence theorem (`chvatal_degree_sequence_isHamiltonian`) paired with his extremal
    non-Hamiltonian graphs (`chvatalExtremalGraph`, `chvatalExtremalGraph_sharp`), and the
    Chvátal–Erdős Hamiltonian cycle and path theorems (`chvatal_erdos_isHamiltonian`,
-   `chvatal_erdos_hasHamiltonianPath`) on `SimpleGraph.IsVertexConnected`.
+   `chvatal_erdos_hasHamiltonianPath`) on `Cslib.ForMathlib.SimpleGraph.IsVertexConnected`.
 2. **Tournament parity, vertex-pancyclicity, and score sequences:**
    Berge's universal digraph-complement Hamiltonian-path parity theorem
    (`digraph_hamPath_card_mod_two_eq_compl`), Rédei's odd-Hamiltonian-path theorem for finite
@@ -52,14 +52,16 @@ Zero-`Real` formalization of three classical combinatorial graph-theory pillars:
 
 ## Relation to existing modules
 
-This module builds directly on zero-`Real` `SimpleGraph.IsVertexConnected`
-(`VertexConnectivity`) and `SimpleGraph.Subgraph.IsMaximumMatching` (`Berge`), complementing
+This module builds directly on zero-`Real` `Cslib.ForMathlib.SimpleGraph.IsVertexConnected`
+(`VertexConnectivity`) and `Cslib.ForMathlib.SimpleGraph.Subgraph.IsMaximumMatching` (`Berge`),
+complementing
 `TutteBerge` (Tutte–Berge duality via `Subgraph.IsMatching`), `CubicMatching` (the `7/8`
 vertex-coverage lower bound via `TutteBerge`), and `Layouts/BridgelessCubic` (bridgeless
 multigraphs via `Real`). Matchings, Gallai–Edmonds partitions, and induced connected components are
 defined computably on `Finset (Sym2 V)` and `Finset V`, and exported bridge theorems connect them
 directly to Mathlib's `SimpleGraph.Walk.IsHamiltonian`,
-`SimpleGraph.Subgraph.{IsMatching,IsPerfectMatching}`, `SimpleGraph.Subgraph.IsMaximumMatching`,
+`SimpleGraph.Subgraph.{IsMatching,IsPerfectMatching}`,
+`Cslib.ForMathlib.SimpleGraph.Subgraph.IsMaximumMatching`,
 and `SimpleGraph.ConnectedComponent`.
 
 ## Main definitions
@@ -113,7 +115,7 @@ and `SimpleGraph.ConnectedComponent`.
   bridge between `HasHamiltonianPath` and `SimpleGraph.Walk.IsHamiltonian`.
 * `Cslib.Combinatorics.HamiltonianAndGallai.chvatal_erdos_isHamiltonian`,
   `Cslib.Combinatorics.HamiltonianAndGallai.chvatal_erdos_hasHamiltonianPath`: Chvátal–Erdős
-  Hamiltonian cycle and path theorems on `SimpleGraph.IsVertexConnected`.
+  Hamiltonian cycle and path theorems on `Cslib.ForMathlib.SimpleGraph.IsVertexConnected`.
 * `Cslib.Combinatorics.HamiltonianAndGallai.digraph_hamPath_card_mod_two_eq_compl`: Berge's
   digraph-complement Hamiltonian-path parity theorem.
 * `Cslib.Combinatorics.HamiltonianAndGallai.redei_odd_tournament_hamPaths_fin`,
@@ -174,6 +176,8 @@ public section
 namespace Cslib.Combinatorics.HamiltonianAndGallai
 
 open scoped BigOperators
+open Cslib.ForMathlib.SimpleGraph (IsVertexConnected)
+open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMaximumMatching)
 
 universe u
 
@@ -1365,7 +1369,7 @@ theorem hasHamiltonianPath_iff_exists_walk_isHamiltonian {V : Type u} [Fintype V
 
 private lemma isVertexConnected_iff_finset {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) (k : ℕ) :
-    G.IsVertexConnected k ↔
+    IsVertexConnected G k ↔
       k < Fintype.card V ∧
         ∀ S : Finset V, S.card < k →
           (G.induce ((Finset.univ \ S : Finset V) : Set V)).Connected := by
@@ -1598,11 +1602,12 @@ private lemma cyc_of_isChain_and_wrap {V : Type u} {G : SimpleGraph V} {L : List
     exact hch.getElem j.val (by omega)
 
 /-- **Chvátal–Erdős Hamiltonian cycle theorem** (Chvátal–Erdős 1972; exact locators not verified
-offline): if `G` is `k`-vertex-connected (`SimpleGraph.IsVertexConnected`) on at least `3` vertices
+offline): if `G` is `k`-vertex-connected (`Cslib.ForMathlib.SimpleGraph.IsVertexConnected`) on at
+least `3` vertices
 and every independent set has size at most `k`, then `G` is Hamiltonian. -/
 theorem chvatal_erdos_isHamiltonian {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) (hcard : 3 ≤ Fintype.card V) {k : ℕ}
-    (hconn : G.IsVertexConnected k)
+    (hconn : IsVertexConnected G k)
     (hind : ∀ I : Finset V, G.IsIndepSet (I : Set V) → I.card ≤ k) :
     G.IsHamiltonian := by
   classical
@@ -2137,11 +2142,12 @@ theorem chvatal_erdos_isHamiltonian {V : Type u} [Fintype V] [DecidableEq V]
     omega
 
 /-- **Chvátal–Erdős Hamiltonian path theorem** (Chvátal–Erdős 1972; exact locators not verified
-offline): if `G` is `k`-vertex-connected (`SimpleGraph.IsVertexConnected`) and every independent
+offline): if `G` is `k`-vertex-connected (`Cslib.ForMathlib.SimpleGraph.IsVertexConnected`) and
+every independent
 set has size at most `k + 1`, then `G` has a Hamiltonian path. -/
 theorem chvatal_erdos_hasHamiltonianPath {V : Type u} [Fintype V]
     (G : SimpleGraph V) {k : ℕ}
-    (hconn : G.IsVertexConnected k)
+    (hconn : IsVertexConnected G k)
     (hind : ∀ I : Finset V, G.IsIndepSet (I : Set V) → I.card ≤ k + 1) :
     HasHamiltonianPath G := by
   classical
@@ -2175,7 +2181,7 @@ theorem chvatal_erdos_hasHamiltonianPath {V : Type u} [Fintype V]
         | some v => exact G.loopless.irrefl v h⟩ }
   have hcardCone : 3 ≤ Fintype.card (Option V) := by
     rw [Fintype.card_option]; omega
-  have hconnCone : coneG.IsVertexConnected (k + 1) := by
+  have hconnCone : IsVertexConnected coneG (k + 1) := by
     rw [isVertexConnected_iff_finset]
     refine ⟨by rw [Fintype.card_option]; have := hconnF.left; omega, fun S hS => ?_⟩
     by_cases hnone : (none : Option V) ∈ S
@@ -6452,10 +6458,11 @@ theorem exists_isPerfEdgeMatching_iff_exists_isPerfectMatching {V : Type u} [Fin
     simp only [Finset.mem_univ, iff_true]
     exact Finset.mem_coe.mp (hV ▸ hSp v)
 
-/-- Every maximum `Subgraph` matching (`SimpleGraph.Subgraph.IsMaximumMatching`) has edge
+/-- Every maximum `Subgraph` matching (`Cslib.ForMathlib.SimpleGraph.Subgraph.IsMaximumMatching`)
+has edge
 cardinality equal to `maxMatchingSize G`. -/
 theorem isMaximumMatching_ncard_eq_maxMatchingSize {V : Type u} [Fintype V] [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] {M : G.Subgraph} (hM : M.IsMaximumMatching) :
+    {G : SimpleGraph V} [DecidableRel G.Adj] {M : G.Subgraph} (hM : IsMaximumMatching M) :
     M.edgeSet.ncard = maxMatchingSize G := by
   obtain ⟨Mf, hMf, _, _, hMfcard⟩ := subgraph_isMatching_to_finset hM.isMatching
   have hle : M.edgeSet.ncard ≤ maxMatchingSize G := hMfcard ▸ matching_card_le_max G hMf
@@ -6468,11 +6475,11 @@ theorem isMaximumMatching_ncard_eq_maxMatchingSize {V : Type u} [Fintype V] [Dec
   omega
 
 /-- Bridge between computable maximum edge matchings (`IsMaxEdgeMatching`) and
-`SimpleGraph.Subgraph.IsMaximumMatching`. -/
+`Cslib.ForMathlib.SimpleGraph.Subgraph.IsMaximumMatching`. -/
 theorem isMaxEdgeMatching_iff_exists_isMaximumMatching {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (M : Finset (Sym2 V)) :
     IsMaxEdgeMatching G M ↔
-      ∃ S : G.Subgraph, S.IsMaximumMatching ∧
+      ∃ S : G.Subgraph, IsMaximumMatching S ∧
         S.edgeSet = (M : Set (Sym2 V)) ∧ S.verts = (matchedFinset M : Set V) := by
   constructor
   · rintro ⟨hM, hcard⟩
@@ -6488,11 +6495,12 @@ theorem isMaxEdgeMatching_iff_exists_isMaximumMatching {V : Type u} [Fintype V] 
     rw [← Set.ncard_coe_finset, ← hSE]
     exact isMaximumMatching_ncard_eq_maxMatchingSize hSmax
 
-/-- Bridge characterizing `gallaiD G` via `SimpleGraph.Subgraph.IsMaximumMatching`: a vertex lies
+/-- Bridge characterizing `gallaiD G` via
+`Cslib.ForMathlib.SimpleGraph.Subgraph.IsMaximumMatching`: a vertex lies
 in `gallaiD G` iff some maximum matching of `G` leaves it uncovered. -/
 theorem mem_gallaiD_iff_exists_isMaximumMatching {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (v : V) :
-    v ∈ gallaiD G ↔ ∃ M : G.Subgraph, M.IsMaximumMatching ∧ v ∉ M.verts := by
+    v ∈ gallaiD G ↔ ∃ M : G.Subgraph, IsMaximumMatching M ∧ v ∉ M.verts := by
   rw [mem_gallaiD_iff]
   constructor
   · rintro ⟨M, hM, hv⟩

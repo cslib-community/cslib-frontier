@@ -490,9 +490,7 @@ The proof scans the explicit lists and dispatches among fixed local templates. -
 theorem computableInPolyTime_positiveDrawing :
     ComputableInPolyTime
       (fun p : CNF ℕ × Graph.OrthogonalDrawing => ExactOne.positiveDrawing p.1 p.2)
-      encInput Graph.encOrthogonalDrawing := by
-  have h := (outputVariables.listAppend' outputClauses).prod outputRoutes
-  simpa only [Function.comp_def, ExactOne.positiveDrawing, Graph.encOrthogonalDrawing,
-    encRoute] using h
+      encInput Graph.encOrthogonalDrawing :=
+  Graph.encOrthogonalDrawing_mk_polyTime (outputVariables.listAppend' outputClauses) outputRoutes
 
 end Cslib.Complexity.SAT.ExactOne.DrawingNative

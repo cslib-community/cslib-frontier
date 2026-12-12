@@ -13,26 +13,13 @@ public import CslibFrontier.Foundations.Algebra.Negacyclic.Map
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.Vector
 
-import CslibFrontier.Crypto.Computational.SIS.Native
 import CslibFrontier.Crypto.Computational.LWE.Module.Native
 import CslibFrontier.Crypto.Computational.SIS.Module.ApproximateSampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Computational.StatisticalIndistinguishability
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -489,7 +476,7 @@ abbrev BDLOPBindingAdversary (n_b l k_s d q : ℕ → ℕ) : Type :=
     ProbComp (BDLOPBindingOutput (d κ) (q κ) (n_b κ) (l κ) (n_b κ + (l κ + k_s κ)))
 
 /-- Uniform strict-PPT efficiency predicate for a BDLOP binding adversary. -/
-def BDLOPBindingAdversary.IsPPT {n_b l k_s d q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
+@[expose] def BDLOPBindingAdversary.IsPPT {n_b l k_s d q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
     (𝒜 : BDLOPBindingAdversary n_b l k_s d q) : Prop :=
   IsPPTOn (BDLOPBindingInput.encInput n_b l k_s d q) encBits fun x =>
     encodeBDLOPBindingOutput <$> 𝒜 x.secParam x.key

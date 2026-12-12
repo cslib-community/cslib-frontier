@@ -37,6 +37,8 @@ erasure and the pre-Aesop compositional fast path shared by `polytime`, `ppt`, a
   `withEncodingGuard`.
 * `Cslib.Tactic.matchLocalCertificate`: match a local certificate fact without leaving unassigned
   argument metavariables.
+* `Cslib.Tactic.returnsEncoding` / `Cslib.Tactic.conclusionHeadName?`: syntactic predicates for
+  encoding declarations and declaration conclusion heads.
 * `Cslib.Tactic.withFunPropFastPath` / `Cslib.Tactic.isFailedFastPath`: try local certificates and
   bounded `fun_prop` before booting Aesop without repeating an unchanged root search on fallback.
 -/
@@ -130,7 +132,7 @@ private meta partial def isEncodingBody (e : Expr) : Bool :=
 
 open Lean in
 /-- Whether `type`, under universal binders, returns an encoding `α ↪ List Bool`. -/
-private meta partial def returnsEncoding (type : Expr) : Bool :=
+meta partial def returnsEncoding (type : Expr) : Bool :=
   match type.consumeMData with
   | .forallE _ _ b _ => returnsEncoding b
   | e => e.isAppOfArity ``Function.Embedding 2 &&
@@ -326,9 +328,9 @@ meta def matchLocalCertificate (fact : Expr) (target : Expr) : MetaM (Option Exp
   if args.any Expr.hasExprMVar then return none
   return some (mkAppN fact args)
 
-open Lean Meta in
+open Lean in
 /-- Strip leading universal binders to inspect the head constant of a declaration's conclusion. -/
-private meta partial def conclusionHeadName? (type : Expr) : Option Name :=
+meta partial def conclusionHeadName? (type : Expr) : Option Name :=
   match type.consumeMData with
   | .forallE _ _ b _ => conclusionHeadName? b
   | e => e.getAppFn.constName?

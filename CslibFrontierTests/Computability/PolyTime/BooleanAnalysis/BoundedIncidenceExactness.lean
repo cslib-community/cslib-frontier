@@ -70,8 +70,8 @@ private def sampleMeasCtx : MeasStepCtx :=
     node := 1, denom := 1, varGroups := [[0], [1]], groupMeasMatrices := [[[1]], [[1]]],
     indE := [false, false], indU := [false, false], groupEqLists := [[], []] }
 
-example : (measurementStepBody (((0, 0), [1, 0]), (sampleMeasCtx, [[0, 0]]))).2 = [[1, 0]] ∧
-    (measurementStepBody (((0, 0), [2, 0]), (sampleMeasCtx, [[0, 0]]))).2 = [[0, 0]] := by
+example : (measurementStepBody ⟨⟨⟨0, 0⟩, [1, 0]⟩, (sampleMeasCtx, [[0, 0]])⟩).2 = [[1, 0]] ∧
+    (measurementStepBody ⟨⟨⟨0, 0⟩, [2, 0]⟩, (sampleMeasCtx, [[0, 0]])⟩).2 = [[0, 0]] := by
   decide +kernel
 
 /-- Concrete unguarded stage-by-stage Proposition 5.3 branch pipeline at compact parameters

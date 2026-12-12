@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.Table.CyclicDifference
 public import CslibFrontier.Logics.Propositional.CSP.Table.ParityChain
+public import CslibFrontier.Logics.Propositional.CSP.Boolean
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
-public import CslibFrontier.Computability.PolyTime.CSP.Table
-public import CslibFrontier.Computability.PolyTime.CSP.Boolean
 
 /-!
 # Executable checked cyclic-difference compiler
@@ -60,7 +59,7 @@ only when they actually occur in the instance. -/
 
 /-- Constraint-side cyclic successor table, indexed by actual edge positions. -/
 @[expose] def argumentTable (F : CSP Rel ℕ) : List ℕ :=
-  F.occurrences.map fun (i, j, _) => argumentNextIndex F i j
+  F.occurrences.map fun r => argumentNextIndex F r.constraint r.pos
 
 /-- White face successor `B⁻¹ A⁻¹`: invert the supplied variable rotation by scanning its
 actual list, then invert the actual cyclic argument successor list. Missing entries are total. -/

@@ -41,7 +41,7 @@ import Mathlib.Topology.MetricSpace.Bounded
 # Lee–Shraibman–Špalek `γ₂` Tensor Multiplicativity and Strong Direct Product for Discrepancy
 
 Formalizes the tensor-product multiplicativity of the factorization norm `γ₂` and its dual `γ₂*`,
-the multiplicative direct product theorem for communication discrepancy, and the unconditional
+the multiplicative direct product theorem for communication discrepancy, and the discrepancy-method
 Strong Direct Product Theorem for public-coin randomized communication complexity
 ([Lee, Shraibman, and Špalek][LeeShraibmanSpalek2008]), directly over the canonical
 `Cslib.Communication.HasFactorNorm`, `Cslib.Communication.gamma2Norm`,
@@ -64,7 +64,7 @@ Strong Direct Product Theorem for public-coin randomized communication complexit
    ([Lee, Shraibman, and Špalek][LeeShraibmanSpalek2008]):**
    - Applying `geometric_hahn_banach_closed_point` to the closed convex Minkowski difference of
      the diagonal trace simplex and the positive semidefinite cone proves the SDP dual formula for
-     `γ₂*`: for every `t > gamma2Dual W`, there exist nonnegative `p, q` with
+     `γ₂*`: for every `t ≥ gamma2Dual W`, there exist nonnegative `p, q` with
      `(∑ p + ∑ q) / 2 ≤ t` and `fromBlocks (diagonal p) (-W) (-Wᵀ) (diagonal q) ≽ 0`.
    - Rescaling by `(p + ε)^{-1/2}, (q + ε)^{-1/2}` produces a real contraction `C` (`‖C‖ ≤ 1`),
      whose Kronecker product with a second contraction stays a contraction (`‖C₁ ⊗ₖ C₂‖ ≤ 1`),
@@ -783,18 +783,44 @@ private theorem fromBlocks_diag_sub_offDiag_eq {X Y : Type*} [DecidableEq X] [De
     · have hne : (Sum.inr y : X ⊕ Y) ≠ Sum.inr y' := fun heq => h (Sum.inr.inj heq)
       simp [h, hne]
 
+private theorem eq_zero_of_gamma2Dual_eq_zero {X Y : Type*} [Fintype X] [Fintype Y]
+    {W : Matrix X Y ℝ} (hW : gamma2Dual W = 0) : W = 0 := by
+  classical
+  ext x₀ y₀
+  let F : Matrix X Y ℝ := Matrix.of fun x y =>
+    (if x = x₀ then (1 : ℝ) else 0) * (if y = y₀ then (1 : ℝ) else 0)
+  have hF : HasFactorNorm 1 F := ⟨zero_le_one, 1,
+    fun x => WithLp.toLp 2 fun _ => if x = x₀ then 1 else 0,
+    fun y => WithLp.toLp 2 fun _ => if y = y₀ then 1 else 0,
+    fun x => by by_cases hx : x = x₀ <;> simp [hx, PiLp.norm_eq_of_L2],
+    fun y => by by_cases hy : y = y₀ <;> simp [hy, PiLp.norm_eq_of_L2],
+    fun x y => by
+      rw [EuclideanSpace.inner_eq_star_dotProduct]
+      by_cases hx : x = x₀ <;> by_cases hy : y = y₀ <;> simp [F, dotProduct, hx, hy]⟩
+  simpa [F, mul_ite, mul_one, mul_zero, hW] using abs_sum_mul_le_gamma2Dual W hF
+
 /-- **Strong SDP duality for `gamma2Dual`** ([LeeShraibmanSpalek2008]):
-for every `W : Matrix X Y ℝ` and every `t > gamma2Dual W`, there exist nonnegative row/column
+for every `W : Matrix X Y ℝ` and every `t ≥ gamma2Dual W`, there exist nonnegative row/column
 weights `p : X → ℝ`, `q : Y → ℝ` with `(∑ p + ∑ q) / 2 ≤ t` such that
 `fromBlocks (diagonal p) (-W) (-Wᵀ) (diagonal q)` is positive semidefinite. -/
-theorem exists_posSemidef_of_gamma2Dual_lt {X Y : Type*} [Fintype X] [Fintype Y]
+theorem exists_posSemidef_of_gamma2Dual_le {X Y : Type*} [Fintype X] [Fintype Y]
     [DecidableEq X] [DecidableEq Y]
-    (W : Matrix X Y ℝ) {t : ℝ} (ht : gamma2Dual W < t) :
+    (W : Matrix X Y ℝ) {t : ℝ} (ht : gamma2Dual W ≤ t) :
     ∃ (p : X → ℝ) (q : Y → ℝ), (∀ x, 0 ≤ p x) ∧ (∀ y, 0 ≤ q y) ∧
       (∑ x : X, p x) + (∑ y : Y, q y) ≤ 2 * t ∧
       (Matrix.fromBlocks (Matrix.diagonal p) (-W) (-Wᵀ) (Matrix.diagonal q)).PosSemidef := by
   classical
-  have ht_pos : 0 < t := lt_of_le_of_lt (gamma2Dual_nonneg W) ht
+  by_cases ht0 : t = 0
+  · subst ht0
+    have hWeq := eq_zero_of_gamma2Dual_eq_zero (le_antisymm ht (gamma2Dual_nonneg W))
+    refine ⟨0, 0, fun _ => le_rfl, fun _ => le_rfl, by simp, ?_⟩
+    have hz : Matrix.fromBlocks (Matrix.diagonal (0 : X → ℝ)) (-W) (-Wᵀ)
+        (Matrix.diagonal (0 : Y → ℝ)) = 0 := by
+      rw [hWeq]
+      ext (a | a) (b | b) <;> simp
+    rw [hz]
+    exact Matrix.PosSemidef.zero
+  have ht_pos : 0 < t := lt_of_le_of_ne ((gamma2Dual_nonneg W).trans ht) (Ne.symm ht0)
   let N := X ⊕ Y
   let E := EuclideanSpace ℝ (N × N)
   let BW : Matrix N N ℝ := Matrix.fromBlocks 0 W Wᵀ 0
@@ -1004,8 +1030,8 @@ private theorem gamma2Dual_kronecker_le_of_lt {X₁ Y₁ X₂ Y₂ : Type*}
     (ht₁ : gamma2Dual W₁ < t₁) (ht₂ : gamma2Dual W₂ < t₂) :
     gamma2Dual (W₁ ⊗ₖ W₂) ≤ t₁ * t₂ := by
   classical
-  obtain ⟨p₁, q₁, hp₁, hq₁, hs₁, hpsd₁⟩ := exists_posSemidef_of_gamma2Dual_lt W₁ ht₁
-  obtain ⟨p₂, q₂, hp₂, hq₂, hs₂, hpsd₂⟩ := exists_posSemidef_of_gamma2Dual_lt W₂ ht₂
+  obtain ⟨p₁, q₁, hp₁, hq₁, hs₁, hpsd₁⟩ := exists_posSemidef_of_gamma2Dual_le W₁ ht₁.le
+  obtain ⟨p₂, q₂, hp₂, hq₂, hs₂, hpsd₂⟩ := exists_posSemidef_of_gamma2Dual_le W₂ ht₂.le
   have ht₁_pos : 0 < t₁ := lt_of_le_of_lt (gamma2Dual_nonneg W₁) ht₁
   have ht₂_pos : 0 < t₂ := lt_of_le_of_lt (gamma2Dual_nonneg W₂) ht₂
   have heps : ∀ ε : ℝ, 0 < ε →
@@ -1135,9 +1161,7 @@ private theorem isCompact_hasFactorNorm_one {X Y : Type*} [Finite X] [Finite Y] 
   rw [himg]
   exact (Metric.isCompact_of_isClosed_isBounded hG_closed hG_bdd).image hproj_cont
 
-/-- **Bipolar duality for `gamma2Norm`**: for every `A : Matrix X Y ℝ` and `0 < t < gamma2Norm A`,
-there exists a dual matrix `W` with `gamma2Dual W ≤ 1` and `t < |∑ x, ∑ y, A x y * W x y|`. -/
-theorem exists_gamma2Dual_le_one_lt_abs_sum {X Y : Type*} [Fintype X] [Fintype Y]
+private theorem exists_gamma2Dual_le_one_lt_abs_sum_pos {X Y : Type*} [Fintype X] [Fintype Y]
     (A : Matrix X Y ℝ) {t : ℝ} (ht0 : 0 < t) (ht : t < gamma2Norm A) :
     ∃ W : Matrix X Y ℝ, gamma2Dual W ≤ 1 ∧ t < |∑ x : X, ∑ y : Y, A x y * W x y| := by
   classical
@@ -1171,17 +1195,17 @@ theorem exists_gamma2Dual_le_one_lt_abs_sum {X Y : Type*} [Fintype X] [Fintype Y
     rwa [map_zero] at h0L
   have hdual_le : gamma2Dual W₀ ≤ s := by
     refine gamma2Dual_le fun F hF => ?_
-    have h1 : ∑ x : X, ∑ y : Y, W₀ x y * F x y < s := by
-      rw [← hL_eq F]
-      exact hLK (fromMat F) (by change HasFactorNorm 1 (toMat (fromMat F)); rwa [toMat_fromMat])
-    have h2 : ∑ x : X, ∑ y : Y, W₀ x y * (-F) x y < s := by
-      rw [← hL_eq (-F)]
-      exact hLK (fromMat (-F))
-        (by change HasFactorNorm 1 (toMat (fromMat (-F))); rw [toMat_fromMat]; exact hF.neg)
-    have hneg : ∑ x : X, ∑ y : Y, W₀ x y * (-F) x y = -(∑ x : X, ∑ y : Y, W₀ x y * F x y) := by
-      sum_ring [Matrix.neg_apply]
-    rw [abs_le]
-    exact ⟨by linarith, h1.le⟩
+    have hmem (M : Matrix X Y ℝ) (hM : HasFactorNorm 1 M) :
+        ∑ x : X, ∑ y : Y, W₀ x y * M x y < s := by
+      rw [← hL_eq M]
+      refine hLK (fromMat M) ?_
+      change HasFactorNorm 1 (toMat (fromMat M))
+      rwa [toMat_fromMat]
+    have h1 := hmem F hF
+    have h2 := hmem (-F) hF.neg
+    rw [show ∑ x : X, ∑ y : Y, W₀ x y * (-F) x y = -(∑ x : X, ∑ y : Y, W₀ x y * F x y) from by
+      sum_ring [Matrix.neg_apply]] at h2
+    exact abs_le.mpr ⟨by linarith, h1.le⟩
   refine ⟨s⁻¹ • W₀, ?_, ?_⟩
   · rw [gamma2Dual_smul, abs_inv, abs_of_pos hs_pos, inv_mul_eq_div, div_le_one hs_pos]
     exact hdual_le
@@ -1199,6 +1223,18 @@ theorem exists_gamma2Dual_le_one_lt_abs_sum {X Y : Type*} [Fintype X] [Fintype Y
       rwa [div_mul_cancel₀ _ hs_pos.ne'] at hmul
     exact hgt.trans_le (le_abs_self _)
 
+/-- **Bipolar duality for `gamma2Norm`**: for every `A : Matrix X Y ℝ` and `t < gamma2Norm A`,
+there exists a dual matrix `W` with `gamma2Dual W ≤ 1` and `t < |∑ x, ∑ y, A x y * W x y|`. -/
+theorem exists_gamma2Dual_le_one_lt_abs_sum {X Y : Type*} [Fintype X] [Fintype Y]
+    (A : Matrix X Y ℝ) {t : ℝ} (ht : t < gamma2Norm A) :
+    ∃ W : Matrix X Y ℝ, gamma2Dual W ≤ 1 ∧ t < |∑ x : X, ∑ y : Y, A x y * W x y| := by
+  rcases lt_trichotomy t 0 with ht0 | rfl | ht0
+  · refine ⟨0, (gamma2Dual_le_sum_abs 0).trans (by simp), ?_⟩
+    simpa using ht0
+  · exact (exists_gamma2Dual_le_one_lt_abs_sum_pos A (half_pos ht) (half_lt_self ht)).imp
+      fun W hW => ⟨hW.1, (half_pos ht).trans hW.2⟩
+  · exact exists_gamma2Dual_le_one_lt_abs_sum_pos A ht0 ht
+
 /-- **Exact tensor-product multiplicativity of `gamma2Norm`** ([LeeShraibmanSpalek2008]):
 for all real matrices `A : Matrix X₁ Y₁ ℝ` and `B : Matrix X₂ Y₂ ℝ` on finite index sets,
 `gamma2Norm (A ⊗ₖ B) = gamma2Norm A * gamma2Norm B`. -/
@@ -1213,8 +1249,8 @@ theorem gamma2Norm_kronecker {X₁ Y₁ X₂ Y₂ : Type*}
   refine le_antisymm (gamma2Norm_kronecker_le A B) ?_
   refine mul_le_of_forall_lt_mul (gamma2Norm_nonneg A) (gamma2Norm_nonneg B)
     (gamma2Norm_nonneg _) fun t₁ t₂ ht₁0 ht₁ ht₂0 ht₂ => ?_
-  obtain ⟨W₁, hW₁_le, hW₁_gt⟩ := exists_gamma2Dual_le_one_lt_abs_sum A ht₁0 ht₁
-  obtain ⟨W₂, hW₂_le, hW₂_gt⟩ := exists_gamma2Dual_le_one_lt_abs_sum B ht₂0 ht₂
+  obtain ⟨W₁, hW₁_le, hW₁_gt⟩ := exists_gamma2Dual_le_one_lt_abs_sum A ht₁
+  obtain ⟨W₂, hW₂_le, hW₂_gt⟩ := exists_gamma2Dual_le_one_lt_abs_sum B ht₂
   have hW_dual : gamma2Dual (W₁ ⊗ₖ W₂) ≤ 1 := by
     rw [gamma2Dual_kronecker]
     exact (mul_le_mul hW₁_le hW₂_le (gamma2Dual_nonneg W₂) zero_le_one).trans_eq (one_mul 1)

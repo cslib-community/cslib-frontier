@@ -187,7 +187,7 @@ theorem pred_le_rank_of_adjugate_ne_zero {K : Type*} [Field K] {w : ℕ}
         split_ifs <;> simp
     rw [hD]
     exact (Matrix.rank_mul_le_left _ _).trans (Matrix.rank_le_width _)
-  have hBrk : B.rank ≤ A.rank + D.rank := hdecomp ▸ Matrix.rank_add_le A D
+  have hBrk : B.rank ≤ A.rank + D.rank := hdecomp ▸ Cslib.ForMathlib.Matrix.rank_add_le A D
   by_contra hd
   have hfull : B.rank = w := (rank_eq_full_iff_det_ne_zero B).mpr hd
   omega
@@ -538,36 +538,6 @@ private theorem exists_unit_of_left_inv {K : Type*} [Field K] {w r : ℕ} (hrw :
     rw [Module.finrank_pi, Fintype.card_fin] at hrn; exact hrn
   obtain ⟨P, hP⟩ := (isUnit_iff_rank_eq Pmat).mpr hPrk
   exact ⟨P, hP.symm ▸ hPU, hP.symm ▸ hVP⟩
-private theorem adj_rank_eq_of_prod_rank_eq {K : Type*} [Field K] {w r : ℕ} :
-    ∀ {k : ℕ} (B : Fin (k + 1) → Matrix (Fin w) (Fin w) K),
-      (∀ j, (B j).rank = r) → (List.ofFn B).prod.rank = r →
-      ∀ j : Fin k, (B j.castSucc * B j.succ).rank = r := by
-  intro k B hsingle hprod j
-  refine le_antisymm ((Matrix.rank_mul_le_left _ _).trans_eq (hsingle j.castSucc)) ?_
-  let L₁ := (List.finRange (k + 1)).take j.val |>.map B
-  let L₂ := (List.finRange (k + 1)).drop (j.val + 2) |>.map B
-  have hsplit : List.ofFn B = L₁ ++ [B j.castSucc, B j.succ] ++ L₂ := by
-    rw [List.ofFn_eq_map]
-    have hfr : List.finRange (k + 1) =
-        (List.finRange (k + 1)).take j.val ++ [j.castSucc, j.succ] ++
-          (List.finRange (k + 1)).drop (j.val + 2) := by
-      have h1 : (List.finRange (k + 1)).take j.val ++ (List.finRange (k + 1)).drop j.val =
-          List.finRange (k + 1) := List.take_append_drop _ _
-      have hj1 : j.val < (List.finRange (k + 1)).length := by rw [List.length_finRange]; omega
-      have hj2 : j.val + 1 < (List.finRange (k + 1)).length := by rw [List.length_finRange]; omega
-      calc List.finRange (k + 1)
-          = (List.finRange (k + 1)).take j.val ++ (List.finRange (k + 1)).drop j.val := h1.symm
-        _ = (List.finRange (k + 1)).take j.val ++
-              ([j.castSucc, j.succ] ++ (List.finRange (k + 1)).drop (j.val + 2)) := by
-            congr 1; rw [List.drop_eq_getElem_cons hj1, List.drop_eq_getElem_cons hj2]
-            simp [Fin.ext_iff]
-        _ = (List.finRange (k + 1)).take j.val ++ [j.castSucc, j.succ] ++
-              (List.finRange (k + 1)).drop (j.val + 2) := (List.append_assoc _ _ _).symm
-    conv_lhs => rw [hfr]
-    simp only [List.map_append, List.map_cons, List.map_nil, L₁, L₂]
-  rw [hsplit, List.prod_append, List.prod_append, List.prod_cons, List.prod_singleton] at hprod
-  rw [← hprod]
-  exact (Matrix.rank_mul_le_left _ _).trans (Matrix.rank_mul_le_right _ _)
 private theorem exists_coupled_rank_factorization {K : Type*} [Field K] {w r : ℕ} :
     ∀ (k : ℕ) (B : Fin (k + 1) → Matrix (Fin w) (Fin w) K),
       (∀ j, (B j).rank = r) → (∀ j : Fin k, (B j.castSucc * B j.succ).rank = r) →
@@ -647,7 +617,13 @@ theorem exists_sequential_block_normalization {K : Type*} [Field K] {w r s : ℕ
   cases s with
   | zero => exact ⟨fun _ => 1, fun j => j.elim0⟩
   | succ k =>
-    have hadj := adj_rank_eq_of_prod_rank_eq B hsingle hprod
+    have hch := (rank_list_prod_eq_iff_isChain (List.ofFn B)
+      (List.ofFn_succ (f := B) ▸ List.cons_ne_nil _ _)
+      fun _ hA => Exists.elim (List.mem_ofFn.mp hA) fun i hi => hi ▸ hsingle i).mp hprod
+    have hadj : ∀ j : Fin k, (B j.castSucc * B j.succ).rank = r := fun j => by
+      have h := List.isChain_iff_getElem.mp hch j.val
+        (List.length_ofFn.symm ▸ Nat.succ_lt_succ j.isLt)
+      rwa [List.getElem_ofFn, List.getElem_ofFn] at h
     obtain ⟨U, V, hUV, hUr, hVr, hcouple⟩ := exists_coupled_rank_factorization k B hsingle hadj
     obtain ⟨V₀, hV₀⟩ := exists_left_inv_of_rank_eq (U 0) (hUr 0)
     obtain ⟨U_end, hU_end⟩ := exists_right_inv_of_rank_eq (V (Fin.last k)) (hVr (Fin.last k))
@@ -660,7 +636,7 @@ theorem exists_sequential_block_normalization {K : Type*} [Field K] {w r s : ℕ
       by_cases h0 : t.val = 0
       · obtain ⟨P₀, hPU, _⟩ := exists_unit_of_left_inv hrw (U 0) V₀ hV₀
         refine ⟨P₀, fun h => ?_, fun h => by omega⟩
-        rw [show (⟨t.val, h⟩ : Fin (k + 1)) = 0 from Fin.ext h0]; exact hPU
+        rwa [show (⟨t.val, h⟩ : Fin (k + 1)) = 0 from Fin.ext h0]
       · by_cases hlt : t.val < k + 1
         · let j : Fin k := ⟨t.val - 1, by omega⟩
           obtain ⟨Pt, hPU, hVP⟩ := exists_unit_of_left_inv hrw (U j.succ) (V j.castSucc) (hcouple j)
@@ -684,20 +660,21 @@ theorem exists_sequential_block_normalization {K : Type*} [Field K] {w r s : ℕ
       simpa only [Fin.val_succ, Nat.add_sub_cancel] using h2
     calc (P j.castSucc)⁻¹.val * B j * (P j.succ).val
         = ((P j.castSucc)⁻¹.val * U j) * (V j * (P j.succ).val) := by
-            rw [← hUV j]; simp only [Matrix.mul_assoc]
+            rw [← hUV j, Matrix.mul_assoc, Matrix.mul_assoc,
+              ← Matrix.mul_assoc (P j.castSucc)⁻¹.val]
       _ = Icol * Irow := by rw [hleft, hright]
       _ = diagBlock w r := by
-            refine colBlock_mul_rowBlock_eq hrw ?_ ?_ ?_ ?_
-            · ext a b; simp [topLeftBlock, diagBlock, Matrix.one_apply, Fin.ext_iff]
-            · ext a b; simp only [Matrix.mul_zero, Matrix.zero_apply, topRightBlock, diagBlock,
-                Matrix.of_apply, Fin.mk.injEq]
-              exact (ite_eq_right fun h => by have := a.isLt; omega).symm
-            · ext a b; simp only [Matrix.zero_mul, Matrix.zero_apply, botLeftBlock, diagBlock,
-                Matrix.of_apply, Fin.mk.injEq]
-              exact (ite_eq_right fun h => by have := b.isLt; omega).symm
-            · ext a b; simp only [Matrix.zero_mul, Matrix.zero_apply, botRightBlock, diagBlock,
-                Matrix.of_apply, Fin.mk.injEq]
-              exact (ite_eq_right fun h => by omega).symm
+            ext i j
+            simp only [Icol, Irow, colBlock, rowBlock, diagBlock, Matrix.mul_apply, Matrix.of_apply,
+              Matrix.one_apply, Matrix.zero_apply]
+            by_cases hi : i.val < r
+            · by_cases hj : j.val < r
+              · simp only [dite_eq_left hi, dite_eq_left hj, mul_ite, mul_one, mul_zero,
+                  Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+                simp [hi, Fin.ext_iff]
+              · simp only [dite_eq_right hj, mul_zero, Finset.sum_const_zero,
+                  show i ≠ j from fun h => hj (h ▸ hi), false_and, ↓reduceIte]
+            · simp [hi]
 
 /-! ### §3. Division-Free Schur-Complement Identity and Chain Telescoping (Lemma 5(2)) -/
 

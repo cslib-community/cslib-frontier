@@ -1101,7 +1101,7 @@ theorem size_ge_of_computes_goldreichTal_params {n d s b D₀ t : ℕ} {p : ℝ}
       (if ¬ GoodGeom m D₀ (mergePA ρ₁ ρ₂) then μ_tot z ρ₁ ρ₂ else 0) ≤ 1 / 100 :=
     sum_prodMeasure_le_of_forall_z W hWpos (fun _ ρ₁ ρ₂ => ¬ GoodGeom m D₀ (mergePA ρ₁ ρ₂))
       fun _ => (div_le_iff₀ hWpos).1
-        (joint_prob_not_goodGeom_le ha (by omega) hN_le
+        (joint_prob_not_goodGeom_le ha hN_le
           hp.diffMult_pos hp0.le hp1 hp.expectedFree_ge hp.diffMult_sq hp.diffMult_pow)
   -- Event 3: good geometry holds, but `z` lies in the bad-correlation set `BadZ` (`≤ 1 / 100`).
   have hGood_bad (ρ : PartialAssignment (Fin (2 * a))) (hG : GoodGeom m D₀ ρ) :=

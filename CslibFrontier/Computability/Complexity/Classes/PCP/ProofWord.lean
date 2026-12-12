@@ -53,7 +53,7 @@ theorem value_lt_two_pow (π : List Bool → Bool) (key : List Bool) (width : �
 
 /-- Read exactly the requested bits at a field of the static proof. Trailing zeros remain
 available to fixed-width decoders. -/
-def readBits (key : List Bool) (width : ℕ) : WordOracleComp Unit (List Bool) :=
+def readBits (key : List Bool) (width : ℕ) : FunctionOracleComp Unit (List Bool) :=
   OracleComp.interpret ProbOracleComp.query (readBitsProgram
     (fun (p : List Bool × ℕ) i => encProd encBits encNat (p.1, i)) Prod.snd (key, width))
 
@@ -67,7 +67,7 @@ theorem isOraclePPTOn_readBits {α : Type} {enc : α ↪ List Bool}
     (by polytime [req]) (by polytime)).preprocess (by polytime)
 
 /-- Read `width` bits at distinct addresses framed by `key`, and return their binary value. -/
-def readValue (key : List Bool) (width : ℕ) : WordOracleComp Unit ℕ :=
+def readValue (key : List Bool) (width : ℕ) : FunctionOracleComp Unit ℕ :=
   ofBits <$> readBits key width
 
 /-- Polynomial-time keys and unary widths give a strict oracle-PPT binary read. -/
@@ -79,7 +79,7 @@ theorem isOraclePPTOn_readValue {α : Type} {enc : α ↪ List Bool}
     (ComputableInPolyTime.bitsToNat.comp (.snd _ _))
 
 /-- Read a list of proof keys at one common bit width, preserving the order of the keys. -/
-def readValues (keys : List (List Bool)) (width : ℕ) : WordOracleComp Unit (List ℕ) :=
+def readValues (keys : List (List Bool)) (width : ℕ) : FunctionOracleComp Unit (List ℕ) :=
   keys.mapM fun key => readValue key width
 
 /-- Reading a polynomially generated list of keys at a common unary width is strict oracle PPT.

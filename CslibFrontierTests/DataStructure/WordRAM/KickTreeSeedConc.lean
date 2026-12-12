@@ -54,8 +54,7 @@ open scoped BigOperators ENNReal
 
 /-- Concrete all-zero single double-tabulation seed at `c = 0`, `testU`, `testN`. -/
 @[expose] def zeroSeed : SingleKickSeed 0 testU testN :=
-  (⟨0, Nat.two_pow_pos _⟩,
-    (fun _ _ _ => ⟨0, Nat.two_pow_pos _⟩, fun _ _ => ⟨0, Nat.two_pow_pos _⟩))
+  ⟨⟨0, Nat.two_pow_pos _⟩, fun _ _ _ => ⟨0, Nat.two_pow_pos _⟩, fun _ _ => ⟨0, Nat.two_pow_pos _⟩⟩
 
 /-- Concrete all-zero 32-seed prefix bundle at `c = 0`, `testU`, `testN`. -/
 @[expose] def zeroTheta : KickSeedPrefix 0 testU testN 32 :=

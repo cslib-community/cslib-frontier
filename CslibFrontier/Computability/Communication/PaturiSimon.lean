@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.Communication.UnboundedError
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Computability.Communication.Protocol.Depth
+import CslibFrontier.Foundations.Data.Nat.Clog
 
 /-!
 # The Paturi–Simon theorem
@@ -117,12 +119,6 @@ theorem rank_sum_comp_run_le {S T : Type*} [Fintype S] [Fintype T] [Finite Y]
   rw [hUV]
   exact (rank_mul_le_left U V).trans ((rank_le_card_width U).trans_eq (Fintype.card_fin _))
 
-private theorem eq_output_of_depth_eq_zero {p : Protocol X' Y' Z} (h : p.depth = 0) :
-    ∃ z, p = .output z := by
-  cases p with
-  | output z => exact ⟨z, rfl⟩
-  | alice _ _ _ | bob _ _ _ => simp only [depth_alice, depth_bob] at h; omega
-
 private theorem rank_sum_mul_comp_run_le {S T : Type*} [Fintype S] [Fintype T] [Finite Y]
     (p : Protocol X' Y' Z) (α : X → S → X') (β : Y → T → Y')
     (wA : X → S → ℝ) (wB : Y → T → ℝ) (g : Z → ℝ) :
@@ -138,8 +134,8 @@ private theorem rank_sum_mul_comp_run_le {S T : Type*} [Fintype S] [Fintype T] [
   | output z => exact rank_le _ wA (fun y t => wB y t * g z) fun _ _ _ _ => rfl
   | alice send p₀ p₁ ih₀ ih₁ =>
     by_cases hd : max p₀.depth p₁.depth = 0
-    · obtain ⟨z₀, rfl⟩ := eq_output_of_depth_eq_zero (by omega : p₀.depth = 0)
-      obtain ⟨z₁, rfl⟩ := eq_output_of_depth_eq_zero (by omega : p₁.depth = 0)
+    · obtain ⟨z₀, rfl⟩ := depth_eq_zero_iff_exists_output.mp (by omega : p₀.depth = 0)
+      obtain ⟨z₁, rfl⟩ := depth_eq_zero_iff_exists_output.mp (by omega : p₁.depth = 0)
       exact rank_le _ (fun x s => wA x s * g (cond (send (α x s)) z₁ z₀)) wB fun _ _ _ _ => by
         simp only [run_alice, run_output]; ring
     · let wA₀ : X → S → ℝ := fun x s => if send (α x s) then 0 else wA x s
@@ -153,12 +149,12 @@ private theorem rank_sum_mul_comp_run_le {S T : Type*} [Fintype S] [Fintype T] [
         refine sum_congr rfl fun s _ => sum_congr rfl fun t _ => ?_
         cases h : send (α x s) <;> simp [wA₀, wA₁, h]
       rw [hsplit, depth_alice]
-      exact (Matrix.rank_add_le _ _).trans
+      exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
         ((Nat.add_le_two_pow_max_succ (ih₀ wA₀ wB) (ih₁ wA₁ wB)).trans_eq (by congr 1; omega))
   | bob send p₀ p₁ ih₀ ih₁ =>
     by_cases hd : max p₀.depth p₁.depth = 0
-    · obtain ⟨z₀, rfl⟩ := eq_output_of_depth_eq_zero (by omega : p₀.depth = 0)
-      obtain ⟨z₁, rfl⟩ := eq_output_of_depth_eq_zero (by omega : p₁.depth = 0)
+    · obtain ⟨z₀, rfl⟩ := depth_eq_zero_iff_exists_output.mp (by omega : p₀.depth = 0)
+      obtain ⟨z₁, rfl⟩ := depth_eq_zero_iff_exists_output.mp (by omega : p₁.depth = 0)
       exact rank_le _ wA (fun y t => wB y t * g (cond (send (β y t)) z₁ z₀)) fun _ _ _ _ => rfl
     · let wB₀ : Y → T → ℝ := fun y t => if send (β y t) then 0 else wB y t
       let wB₁ : Y → T → ℝ := fun y t => if send (β y t) then wB y t else 0
@@ -171,7 +167,7 @@ private theorem rank_sum_mul_comp_run_le {S T : Type*} [Fintype S] [Fintype T] [
         refine sum_congr rfl fun s _ => sum_congr rfl fun t _ => ?_
         cases h : send (β y t) <;> simp [wB₀, wB₁, h]
       rw [hsplit, depth_bob]
-      exact (Matrix.rank_add_le _ _).trans
+      exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
         ((Nat.add_le_two_pow_max_succ (ih₀ wA wB₀) (ih₁ wA wB₁)).trans_eq (by congr 1; omega))
 
 /-- For a leaf-output protocol `p`, finite sets `S` and `T` of random choices, maps `α` and `β`
@@ -449,8 +445,7 @@ theorem uppComplexityFun_le_log_signRank_add_two [Finite X] [Finite Y] (f : X �
     uppComplexityFun f ≤ Nat.log 2 (signRank f) + 2 := by
   obtain ⟨a, b, P, hP, hd⟩ := exists_solvesUnbounded_depth_le f
   refine (uppComplexityFun_le_depth hP).trans ?_
-  have : Nat.clog 2 (signRank f + 1) ≤ Nat.log 2 (signRank f) + 1 :=
-    Nat.clog_le_of_le_pow (Nat.lt_pow_succ_log_self one_lt_two _)
+  have := Nat.clog_two_succ_le_log_succ (signRank f)
   exact_mod_cast hd.trans (by omega)
 
 /-- **The Paturi–Simon theorem**: on finite inputs, the unbounded-error communication complexity
@@ -492,13 +487,13 @@ private theorem not_alice_solvesUnbounded_equality_fin_three {a b : ℕ}
     rcases q with z | ⟨sA, q₀, q₁⟩ | ⟨sB, q₀, q₁⟩
     · exact Or.inl ⟨fun _ => ∑ _t : BitString b, BitString.signVal z, fun _ _ _ => rfl⟩
     · simp only [Protocol.depth_alice] at hq
-      obtain ⟨z₀, rfl⟩ := Protocol.eq_output_of_depth_eq_zero (by omega : q₀.depth = 0)
-      obtain ⟨z₁, rfl⟩ := Protocol.eq_output_of_depth_eq_zero (by omega : q₁.depth = 0)
+      obtain ⟨z₀, rfl⟩ := Protocol.depth_eq_zero_iff_exists_output.mp (by omega : q₀.depth = 0)
+      obtain ⟨z₁, rfl⟩ := Protocol.depth_eq_zero_iff_exists_output.mp (by omega : q₁.depth = 0)
       exact Or.inr ⟨fun x s => ∑ _t : BitString b, BitString.signVal (cond (sA (x, s)) z₁ z₀),
         fun _ _ _ => rfl⟩
     · simp only [Protocol.depth_bob] at hq
-      obtain ⟨z₀, rfl⟩ := Protocol.eq_output_of_depth_eq_zero (by omega : q₀.depth = 0)
-      obtain ⟨z₁, rfl⟩ := Protocol.eq_output_of_depth_eq_zero (by omega : q₁.depth = 0)
+      obtain ⟨z₀, rfl⟩ := Protocol.depth_eq_zero_iff_exists_output.mp (by omega : q₀.depth = 0)
+      obtain ⟨z₁, rfl⟩ := Protocol.depth_eq_zero_iff_exists_output.mp (by omega : q₁.depth = 0)
       exact Or.inl ⟨fun y => ∑ t : BitString b, BitString.signVal (cond (sB (y, t)) z₁ z₀),
         fun _ _ _ => rfl⟩
   have hV (x y : Fin 3) : V x y =

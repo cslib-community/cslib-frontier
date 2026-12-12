@@ -186,7 +186,7 @@ example (B : OracleDistinguisher) :
 
 /-- Concrete Exercise 5.12 bound instantiated on `prfCipher` with the key-projection family
 `fun key _ => key`. -/
-example {α : Type} (A : ℕ → List Bool → WordOracleComp Unit α) {n : ℕ} (hn : 1 ≤ n) :
+example {α : Type} (A : ℕ → List Bool → FunctionOracleComp Unit α) {n : ℕ} (hn : 1 ≤ n) :
     Game.succProbability
         ((prfCipher (fun key _ => key) (ComputableInPolyTime.fst encBits encBits)
           (fun _ _ _ => rfl)).repeatCiphertextGame A n) ≤
@@ -204,7 +204,7 @@ example {α : Type} (A : ℕ → List Bool → WordOracleComp Unit α) {n : ℕ}
 /-- Asymptotic Exercise 5.12 instantiated on `prfCipher` for any `PseudorandomFunction`. -/
 example {α : Type} {encOut : α ↪ List Bool} {family : List Bool → List Bool → List Bool}
     (hprf : PseudorandomFunction family)
-    (A : ℕ → List Bool → WordOracleComp Unit α) (hA : IsOraclePPT encOut A) :
+    (A : ℕ → List Bool → FunctionOracleComp Unit α) (hA : IsOraclePPT encOut A) :
     Negligible fun n =>
       Game.succProbability
         ((prfCipher family hprf.polyTime hprf.length_eq).repeatCiphertextGame A n) :=

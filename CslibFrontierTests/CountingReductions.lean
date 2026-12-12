@@ -242,6 +242,60 @@ example :
   (SharpTwoSAT (SharpTwoSATParity.parityQuery φ false),
     SharpTwoSAT (SharpTwoSATParity.parityQuery φ true))
 
+-- Strict `module`-boundary evaluation checks for the three `CNF` graph counting bijections:
+section GraphCountingEquivChecks
+
+example {V : Type*} [DecidableEq V] {vs : List V} {es : List (V × V)}
+    {G : SimpleGraph {v : V // v ∈ vs}}
+    (hG : ∀ (u w : {v : V // v ∈ vs}), G.Adj u w ↔
+      u.val ≠ w.val ∧ ((u.val, w.val) ∈ es ∨ (w.val, u.val) ∈ es))
+    (σ : {σ : vs.toFinset → Bool //
+      (CNF.indepSetCNF vs es).eval (fun v => if hv : v ∈ vs.toFinset then σ ⟨v, hv⟩ else false) =
+        true})
+    (S : {S : Finset {v : V // v ∈ vs} // G.IsIndepSet (S : Set {v : V // v ∈ vs})})
+    (u : {v : V // v ∈ vs}) (v : vs.toFinset) :
+    (u ∈ (CNF.indepSetCNFEquiv hG σ).val ↔
+        σ.val ⟨u.val, List.mem_toFinset.mpr u.property⟩ = true) ∧
+      (((CNF.indepSetCNFEquiv hG).symm S).val v = true ↔
+        ⟨v.val, List.mem_toFinset.mp v.property⟩ ∈ S.val) := by
+  simp
+
+example {V : Type*} [DecidableEq V] {q : ℕ} {vs : List V} {es : List (V × V)}
+    {G : SimpleGraph {v : V // v ∈ vs}}
+    (hG : ∀ (u w : {v : V // v ∈ vs}), G.Adj u w ↔
+      u.val ≠ w.val ∧ ((u.val, w.val) ∈ es ∨ (w.val, u.val) ∈ es))
+    (σ : {σ : (vs.toFinset ×ˢ Finset.range q : Finset (V × ℕ)) → Bool //
+      (CNF.coloringCNF q vs es).eval
+        (fun p => if hp : p ∈ vs.toFinset ×ˢ Finset.range q then σ ⟨p, hp⟩ else false) =
+          true})
+    (C : G.Coloring (Fin q)) (u : {v : V // v ∈ vs}) (c : ℕ) (hc : c < q)
+    (p : (vs.toFinset ×ˢ Finset.range q : Finset (V × ℕ))) :
+    ((CNF.coloringCNFEquiv hG σ u).val = c ↔
+        σ.val ⟨(u.val, c),
+          Finset.mem_product.mpr ⟨List.mem_toFinset.mpr u.property, Finset.mem_range.mpr hc⟩⟩ =
+          true) ∧
+      (((CNF.coloringCNFEquiv hG).symm C).val p = true ↔
+        p.val.2 =
+          (C ⟨p.val.1, List.mem_toFinset.mp (Finset.mem_product.mp p.property).1⟩).val) :=
+  ⟨by simpa [Fin.ext_iff] using CNF.coloringCNFEquiv_apply_eq_iff hG σ u ⟨c, hc⟩, by simp⟩
+
+example {V : Type*} [DecidableEq V] (U : Finset V) (sets : List (List V))
+    (hsets : ∀ s ∈ sets, ∀ x ∈ s, x ∈ U)
+    (σ : {σ : U → Bool //
+      (CNF.setSplittingCNF sets).eval (fun v => if hv : v ∈ U then σ ⟨v, hv⟩ else false) = true})
+    (P : {P : Finset V × Finset V //
+      P.1 ∪ P.2 = U ∧ Disjoint P.1 P.2 ∧
+        ∀ s ∈ sets, (∃ x ∈ s, x ∈ P.1) ∧ (∃ y ∈ s, y ∈ P.2)})
+    {v w : V} (hv : v ∈ U) (hw : w ∉ U) (x : U) :
+    (v ∈ (CNF.setSplittingCNFEquiv U sets hsets σ).val.1 ↔ σ.val ⟨v, hv⟩ = true) ∧
+      (v ∈ (CNF.setSplittingCNFEquiv U sets hsets σ).val.2 ↔ σ.val ⟨v, hv⟩ = false) ∧
+      (w ∉ (CNF.setSplittingCNFEquiv U sets hsets σ).val.1 ∧
+        w ∉ (CNF.setSplittingCNFEquiv U sets hsets σ).val.2) ∧
+      (((CNF.setSplittingCNFEquiv U sets hsets).symm P).val x = true ↔ x.val ∈ P.val.1) := by
+  simp [hv, hw]
+
+end GraphCountingEquivChecks
+
 -- Strict `module`-boundary type checks of main completeness and runtime-transfer endpoints:
 section EndpointChecks
 

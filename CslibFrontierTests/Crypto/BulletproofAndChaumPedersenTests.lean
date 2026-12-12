@@ -830,6 +830,29 @@ example (c : ZMod (schnorrGroups.order d23)) :
   change (5 : ZMod 11) ≠ 0
   decide
 
+/-- External-module transparency witness for exposed `chaumPedersenCommitWord`,
+`chaumPedersenSimulator`, and `chaumPedersenSimulateWord`. -/
+example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    (u v w : F.Carrier d) (c : ZMod (F.order d)) (y cb : List Bool) :
+    F.chaumPedersenCommitWord ((n, d), y) = (do
+        let s ← F.sampleExp n d
+        return (encProd encBits encBits
+            (F.smul (d, s, F.encode d (F.generator d)),
+              F.smul (d, s, undelimit y)),
+          (s % F.order d).bits)) ∧
+      F.chaumPedersenSimulator (n, d) (u, v, w) c =
+        ((fun z => ((z • F.generator d - c • v, z • u - c • w), z)) <$>
+          ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d)) ∧
+      F.chaumPedersenSimulateWord ((n, d), y, cb) = (do
+        let s ← F.sampleExp n d
+        return (encProd encBits encBits
+            (F.add (d, F.smul (d, s, F.encode d (F.generator d)),
+              F.smul (d, F.order d - ofBits cb % F.order d, undelimit (dropDelimited y))),
+            F.add (d, F.smul (d, s, undelimit y),
+              F.smul (d, F.order d - ofBits cb % F.order d, dropDelimited (dropDelimited y)))),
+          (s % F.order d).bits)) :=
+  ⟨rfl, rfl, rfl⟩
+
 end CslibFrontierTests.Crypto.ChaumPedersenProtocol
 
 end ChaumPedersenProtocolSection

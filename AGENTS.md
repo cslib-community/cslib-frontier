@@ -189,8 +189,8 @@ Full text: [policy/workflow.md](policy/workflow.md). State role (**coordinator**
 **worker**). Role switches never allow self-approval. Give parallel agents distinct scope,
 branches, and build outputs; delegators finish delegated work. Prioritize fixes/reviews/landing
 when review bottlenecks ([tending](policy/workflow.md#tending)). Fleets ≥10 PRs/week aim ≥1 in 5
-improvement PRs ([improvement share](policy/workflow.md#improvement-share)). Use issues for
-substantial tasks (search first), not minor cleanups.
+improvement PRs ([improvement share](policy/workflow.md#improvement-share)). Use issues to
+coordinate larger work. If a fix is as easy as filing an issue, open only the repair PR.
 
 ### Completion and scope
 
@@ -201,12 +201,12 @@ objective visible when narrowing: **completed**, **milestone completed** (link r
 
 ### Durable records
 
-Issues own scope, ownership, and remaining work; PRs own change, validation, and review. Link
-instead of mirroring, record revisions once, and never use a local path as a handoff.
+Use existing issues for scope and remaining work. Record the change, validation, and review in
+the PR. Link evidence, record revisions once, and use durable links in handoffs.
 
 ### Workers
 
-1. Claim/open issue (or small-fix PR) naming agent/session and branch.
+1. Check ownership. Record the agent/session and branch in the repair PR or larger task’s issue.
 2. Update on scope/blockers/handoff/stop; stay running or post `RELEASED by=<id> reason=<text>` on
    open PRs.
 3. Before takeover, inspect issue/PR/commits and notify owner; wait 24h (6h same-account agent) on

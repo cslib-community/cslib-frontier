@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Automata.Weighted.Rep
-import Mathlib.Data.Fintype.Option
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.List.ReduceOption
 
 /-!
@@ -31,7 +29,7 @@ padding from `Nc.Tape.ProgRun`).
 
 ## Main results
 
-* `RatLe.add`, `RatLe.mul`, `RatLe.kstar`, `RatLe.smul`, `RatLe.sum`.
+* `RatLe.add`, `RatLe.mul`, `RatLe.kstar`, `RatLe.smul`, `RatLe.comap`, `RatLe.shift`, `RatLe.sum`.
 * `RatLe.letter`: single-letter series has dimension at most `2`.
 * `RatLe.normal`: normal form with one initial and one final state matching on non-empty words.
 * `RatLe.idle`: dimension increases by at most `1` under trailing idle padding.
@@ -76,13 +74,17 @@ theorem kstar {n : ℕ} {f : Series F Ω} (hf : RatLe n f) : RatLe (n + 1) (Seri
 
 theorem smul {n : ℕ} {f : Series F Ω} (c : F) (hf : RatLe n f) : RatLe n (c • f) := by
   obtain ⟨Q, _, r, h1, rfl⟩ := hf
-  refine ⟨Q, _, ⟨c • r.lam, r.mu, r.gam⟩, h1, ?_⟩
-  ext o
-  have htail (o : List Ω) : (⟨c • r.lam, r.mu, r.gam⟩ : Rep F Ω Q).tail o = r.tail o := by
-    induction o with
-    | nil => rfl
-    | cons a o ih => simp [Rep.tail, ih]
-  simp [Rep.series, htail]
+  exact ⟨Q, _, r.smul c, h1, funext (r.smul_series c)⟩
+
+theorem comap {Ω' : Type*} {n : ℕ} {f : Series F Ω} (g : Ω' → Ω) (hf : RatLe n f) :
+    RatLe n (fun o => f (o.map g)) := by
+  obtain ⟨Q, _, r, h1, rfl⟩ := hf
+  exact ⟨Q, _, r.comap g, h1, funext (r.comap_series g)⟩
+
+theorem shift {n : ℕ} {f : Series F Ω} (u : List Ω) (hf : RatLe n f) :
+    RatLe n (fun o => f (u ++ o)) := by
+  obtain ⟨Q, _, r, h1, rfl⟩ := hf
+  exact ⟨Q, _, r.shift u, h1, funext (r.shift_series u)⟩
 
 theorem one : RatLe 1 (Series.one : Series F Ω) := by
   refine ⟨Unit, inferInstance, ⟨1, 0, 1⟩, by simp, ?_⟩

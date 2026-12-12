@@ -93,8 +93,8 @@ example :
     eval_millerRabinTest_ge_two_div_pow (by decide) (by norm_num) 2
   have hhi : ProbComp.eval (millerRabinTest 15 2) true ≤ (4 ^ 2)⁻¹ :=
     eval_millerRabinTest_le_quarter_pow_of_not_prime (by norm_num) 2
-  refine ⟨hlo, hhi, fun hle => ?_, (toOuterMeasure_genModulus_invalid_le_inv_two_pow
-    (by norm_num)).trans_eq (by norm_num)⟩
+  refine ⟨hlo, hhi, fun hle => ?_,
+    (toOuterMeasure_genModulus_invalid_le_inv_two_pow 16).trans_eq (by norm_num)⟩
   have h15 : (15⁻¹ : ℝ≥0∞) * 15 = 1 := ENNReal.inv_mul_cancel (by norm_num) (by norm_num)
   have h100 : (100⁻¹ : ℝ≥0∞) * 100 = 1 := ENNReal.inv_mul_cancel (by norm_num) (by norm_num)
   have hbad : (2 : ℝ≥0∞) ^ 2 * 100 ≤ 15 ^ 2 := by

@@ -156,6 +156,15 @@ instance [Fintype V] (M : CostNetwork V W) : CoeFun M.Flow (fun _ => V → V →
 @[expose] def resCost [Neg W] (M : CostNetwork V W) (a : ResArc V) : W :=
   if a.isFwd then M.cost a.src a.dst else -M.cost a.dst a.src
 
+/-- Uniform bound on integer arc-cost magnitudes transfers to residual arc costs. -/
+theorem resCost_natAbs_le (M : CostNetwork V ℤ) {B : ℕ}
+    (hB : ∀ u v, (M.cost u v).natAbs ≤ B) (a : ResArc V) :
+    (M.resCost a).natAbs ≤ B := by
+  rcases a with ⟨u, v, b⟩
+  cases b
+  · simpa only [resCost, Bool.false_eq_true, ↓reduceIte, Int.natAbs_neg] using hB v u
+  · simpa only [resCost, ↓reduceIte] using hB u v
+
 private abbrev resGraph [Neg W] (M : CostNetwork V W) : ArcGraph V (ResArc V) W :=
   ⟨ResArc.src, ResArc.dst, M.resCost⟩
 
@@ -448,6 +457,11 @@ end CycleOps
 section PotentialSufficiency
 
 variable {V : Type*} {W : Type*} [Fintype V] {M : CostNetwork V W}
+
+/-- The vertex balances of any network admitting a feasible flow sum to zero. -/
+theorem sum_balance_eq_zero_of_flow (f : M.Flow) : (∑ v : V, M.balance v) = 0 := by
+  simp only [← f.balance_eq, Finset.sum_sub_distrib]
+  rw [Finset.sum_comm, sub_self]
 
 /-- Flow conservation identity against vertex potentials:
 `∑ u, ∑ v, f u v • (π u - π v) = ∑ u, M.balance u • π u`. -/

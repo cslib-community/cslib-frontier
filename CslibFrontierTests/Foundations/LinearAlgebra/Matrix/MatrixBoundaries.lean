@@ -93,13 +93,24 @@ example :
     let B : _root_.Matrix (Fin 2) (Fin 2) ℤ := !![0, 1; -1, 0]
     partialTransposeRight (A ⊗ₖ B) (0, 1) (1, 0) = 2 ∧
     partialTransposeLeft (A ⊗ₖ B) (0, 1) (1, 0) = 0 ∧
+    partialTransposeLeft (A ⊗ₖ B) (1, 0) (0, 1) = 2 ∧
+    (A ⊗ₖ B)ᵀ (1, 0) (0, 1) = -2 ∧
     partialTransposeRight (A ⊗ₖ B) ≠ partialTransposeLeft (A ⊗ₖ B) ∧
+    partialTransposeRight (A ⊗ₖ B) ≠ (A ⊗ₖ B)ᵀ ∧
+    partialTransposeLeft (A ⊗ₖ B) ≠ (A ⊗ₖ B)ᵀ ∧
     (partialTransposeRight (A ⊗ₖ B)).trace = (A ⊗ₖ B).trace := by
   intro A B
-  refine ⟨by decide, by decide, ?_, partialTransposeRight_trace (A ⊗ₖ B)⟩
-  intro h
-  have h0 := congrFun (congrFun h (0, 1)) (1, 0)
-  exact absurd h0 (by decide)
+  refine ⟨by decide, by decide, by decide, by decide, ?_, ?_, ?_,
+    partialTransposeRight_trace (A ⊗ₖ B)⟩
+  · intro h
+    have h0 := congrFun (congrFun h (0, 1)) (1, 0)
+    exact absurd h0 (by decide)
+  · intro h
+    have h0 := congrFun (congrFun h (0, 1)) (1, 0)
+    exact absurd h0 (by decide)
+  · intro h
+    have h0 := congrFun (congrFun h (1, 0)) (0, 1)
+    exact absurd h0 (by decide)
 
 /-- A concrete symmetric `4 × 4` bipartite matrix preserves Hermiticity under both partial
 transposes while differing from its partial transposes on off-diagonal blocks. -/

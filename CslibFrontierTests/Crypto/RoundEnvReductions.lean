@@ -321,7 +321,7 @@ the real joint distribution of the composed protocol with the fair-coin pads, an
 example {Fn : Type} {Gs : Scheme Fn} (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     (H : F.Desc × List Bool → List Bool) (c : ℕ → Params Gs) (I : Finset (Fin 2))
     (Z : Environment (kdfDDHProbFamily Gs F H c) I) (n : ℕ) :
-    (kdfDDHProbFamily Gs F H c).realGame setup I Z n =
+    (kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld) setup I Z n =
       (setup n).bind fun d => (ProbComp.eval (Z.choose n d)).bind fun ch =>
         (((protocol Gs n (c n)).compose fun _ =>
           (seqBatchOT (c n).evaluatorLen (List Bool)).compose fun _ =>
@@ -353,8 +353,9 @@ example {Fn : Type} {Gs : Scheme Fn}
     (hlabel : Gs.HasTokenLength n (c n).fn (msgLen n)) :=
   (Yao.advantage_idealGame_realGame_kdfDDHProbFamily_garbler_le hproj hcorrect F setup H msgLen c
     T₁ Sm S₂ Z hn hT₁ hSm hS₂ hH hlabel :
-    Game.advantage ((kdfDDHProbFamily Gs F H c).idealGame setup {0} _ Z n)
-        ((kdfDDHProbFamily Gs F H c).realGame setup {0} Z n) ≤
+    Game.advantage
+        ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n)) setup {0} _ Z n)
+        ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld) setup {0} Z n) ≤
       (c n).evaluatorLen * (2 / 2 ^ n))
 
 end Yao

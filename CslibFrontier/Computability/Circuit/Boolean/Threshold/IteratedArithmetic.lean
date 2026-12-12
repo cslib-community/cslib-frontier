@@ -98,30 +98,7 @@ namespace Cslib.Circuits.Boolean.Threshold
 
 open Finset BitString
 
-/-! ### Wire-count helpers and elementary `Threshold` combinators -/
-
-private theorem totalFanIn_wiring {n m : ℕ} (f : Fin m → Fin n) :
-    (Circuit.wiring signature f).totalFanIn = 0 :=
-  Circuit.cost_program_wiring f signature.Arity
-
-private theorem totalFanIn_id (n : ℕ) : (Circuit.id signature n).totalFanIn = 0 :=
-  totalFanIn_wiring id
-
-private theorem totalFanIn_oneGate {n : ℕ} (op : Op) (args : Fin op.arity → Fin n) :
-    (Circuit.oneGate (σ := signature) op args).totalFanIn = op.arity :=
-  Circuit.cost_program_oneGate (σ := signature) op args signature.Arity
-
-private theorem totalFanIn_comp {n m p : ℕ} (d : Circuit signature m p)
-    (c : Circuit signature n m) : (d.comp c).totalFanIn = c.totalFanIn + d.totalFanIn :=
-  Circuit.cost_program_comp d c signature.Arity
-
-private theorem totalFanIn_append {n m p : ℕ} (c : Circuit signature n m)
-    (d : Circuit signature n p) : (c.append d).totalFanIn = c.totalFanIn + d.totalFanIn :=
-  Circuit.cost_program_append c d signature.Arity
-
-private theorem totalFanIn_pi {n m : ℕ} (cs : Fin m → Circuit signature n 1) :
-    (Circuit.pi cs).totalFanIn = ∑ j, (cs j).totalFanIn :=
-  Circuit.cost_program_pi cs signature.Arity
+/-! ### Elementary `Threshold` combinators -/
 
 private theorem sum_fin_le {n c : ℕ} {f : Fin n → ℕ} (h : ∀ i, f i ≤ c) :
     ∑ i : Fin n, f i ≤ n * c := by
@@ -136,11 +113,13 @@ private theorem sum_range_two_pow (n : ℕ) : ∑ r ∈ range n, 2 ^ r = 2 ^ n -
     have := Nat.one_le_two_pow (n := n)
     omega
 
-private def constGate (n : ℕ) : Bool → Circuit signature n 1
+/-- A constant Boolean gate over `Threshold.signature` (one nullary threshold gate, zero wires). -/
+def constGate (n : ℕ) : Bool → Circuit signature n 1
   | true => Circuit.oneGate (σ := signature) (.threshold 0 0) Fin.elim0
   | false => Circuit.oneGate (σ := signature) (.threshold 0 1) Fin.elim0
 
-private theorem eval_constGate (n : ℕ) (b : Bool) (x : BitString n) (o : Fin 1) :
+/-- `constGate n b` always evaluates to `b`. -/
+theorem eval_constGate (n : ℕ) (b : Bool) (x : BitString n) (o : Fin 1) :
     (constGate n b).eval interpretation x o = b := by
   cases b
   · change Cslib.threshold 0 1 (x ∘ Fin.elim0) = false
@@ -148,15 +127,18 @@ private theorem eval_constGate (n : ℕ) (b : Bool) (x : BitString n) (o : Fin 1
   · change Cslib.threshold 0 0 (x ∘ Fin.elim0) = true
     exact threshold_zero_right _
 
-private theorem size_constGate (n : ℕ) (b : Bool) : (constGate n b).size = 1 := by
+/-- `constGate n b` has size `1`. -/
+theorem size_constGate (n : ℕ) (b : Bool) : (constGate n b).size = 1 := by
   cases b <;> rfl
 
+/-- `constGate n b` has depth `1`. -/
 @[local circuit_bound]
-private theorem depth_constGate (n : ℕ) (b : Bool) : (constGate n b).depth = 1 := by
+theorem depth_constGate (n : ℕ) (b : Bool) : (constGate n b).depth = 1 := by
   cases b <;> exact Circuit.depth_oneGate _ _
 
-private theorem totalFanIn_constGate (n : ℕ) (b : Bool) : (constGate n b).totalFanIn = 0 := by
-  cases b <;> exact totalFanIn_oneGate _ _
+/-- `constGate n b` has zero incoming wires. -/
+theorem totalFanIn_constGate (n : ℕ) (b : Bool) : (constGate n b).totalFanIn = 0 := by
+  cases b <;> exact Circuit.totalFanIn_oneGate _ _
 
 private def bitWire {n : ℕ} (i : Fin n) : Circuit signature n 1 :=
   Circuit.wiring signature fun _ => i
@@ -171,7 +153,7 @@ private theorem depth_bitWire {n : ℕ} (i : Fin n) : (bitWire i).depth = 0 :=
   Circuit.depth_wiring _
 
 private theorem totalFanIn_bitWire {n : ℕ} (i : Fin n) : (bitWire i).totalFanIn = 0 :=
-  totalFanIn_wiring _
+  Circuit.totalFanIn_wiring _
 
 private def notGate {n : ℕ} (C : Circuit signature n 1) : Circuit signature n 1 :=
   (Circuit.oneGate (σ := signature) .not fun _ => (0 : Fin 1)).comp C
@@ -191,7 +173,7 @@ private theorem depth_notGate_le {n : ℕ} (C : Circuit signature n 1) :
 
 private theorem totalFanIn_notGate {n : ℕ} (C : Circuit signature n 1) :
     (notGate C).totalFanIn = C.totalFanIn + 1 := by
-  rw [notGate, totalFanIn_comp, totalFanIn_oneGate]
+  rw [notGate, Circuit.totalFanIn_comp, Circuit.totalFanIn_oneGate]
 
 private def andGate {n m : ℕ} (cs : Fin m → Circuit signature n 1) : Circuit signature n 1 :=
   (Circuit.oneGate (σ := signature) (.threshold m m) id).comp (Circuit.pi cs)
@@ -208,7 +190,7 @@ private theorem size_andGate {n m : ℕ} (cs : Fin m → Circuit signature n 1) 
 
 private theorem totalFanIn_andGate {n m : ℕ} (cs : Fin m → Circuit signature n 1) :
     (andGate cs).totalFanIn = (∑ j, (cs j).totalFanIn) + m := by
-  rw [andGate, totalFanIn_comp, totalFanIn_pi, totalFanIn_oneGate]
+  rw [andGate, Circuit.totalFanIn_comp, Circuit.totalFanIn_pi, Circuit.totalFanIn_oneGate]
 
 private def orGate {n m : ℕ} (cs : Fin m → Circuit signature n 1) : Circuit signature n 1 :=
   (Circuit.oneGate (σ := signature) (.threshold m 1) id).comp (Circuit.pi cs)
@@ -225,7 +207,7 @@ private theorem size_orGate {n m : ℕ} (cs : Fin m → Circuit signature n 1) :
 
 private theorem totalFanIn_orGate {n m : ℕ} (cs : Fin m → Circuit signature n 1) :
     (orGate cs).totalFanIn = (∑ j, (cs j).totalFanIn) + m := by
-  rw [orGate, totalFanIn_comp, totalFanIn_pi, totalFanIn_oneGate]
+  rw [orGate, Circuit.totalFanIn_comp, Circuit.totalFanIn_pi, Circuit.totalFanIn_oneGate]
 
 private def and2Gate {n : ℕ} (A B : Circuit signature n 1) : Circuit signature n 1 :=
   (Circuit.oneGate (σ := signature) (.threshold 2 2) id).comp (A.append B)
@@ -251,7 +233,7 @@ private theorem depth_and2Gate_le {n : ℕ} (A B : Circuit signature n 1) :
 
 private theorem totalFanIn_and2Gate {n : ℕ} (A B : Circuit signature n 1) :
     (and2Gate A B).totalFanIn = A.totalFanIn + B.totalFanIn + 2 := by
-  rw [and2Gate, totalFanIn_comp, totalFanIn_append, totalFanIn_oneGate]
+  rw [and2Gate, Circuit.totalFanIn_comp, Circuit.totalFanIn_append, Circuit.totalFanIn_oneGate]
 
 private def or2Gate {n : ℕ} (A B : Circuit signature n 1) : Circuit signature n 1 :=
   (Circuit.oneGate (σ := signature) (.threshold 2 1) id).comp (A.append B)
@@ -277,7 +259,7 @@ private theorem depth_or2Gate_le {n : ℕ} (A B : Circuit signature n 1) :
 
 private theorem totalFanIn_or2Gate {n : ℕ} (A B : Circuit signature n 1) :
     (or2Gate A B).totalFanIn = A.totalFanIn + B.totalFanIn + 2 := by
-  rw [or2Gate, totalFanIn_comp, totalFanIn_append, totalFanIn_oneGate]
+  rw [or2Gate, Circuit.totalFanIn_comp, Circuit.totalFanIn_append, Circuit.totalFanIn_oneGate]
 
 private def muxGate {n : ℕ} (sel a b : Circuit signature n 1) : Circuit signature n 1 :=
   or2Gate (and2Gate sel a) (and2Gate (notGate sel) b)
@@ -328,7 +310,7 @@ private theorem depth_weightedGeGate {n : ℕ} (w : Fin n → ℕ) (t : ℕ) :
 
 private theorem totalFanIn_weightedGeGate {n : ℕ} (w : Fin n → ℕ) (t : ℕ) :
     (weightedGeGate w t).totalFanIn = ∑ i, w i :=
-  totalFanIn_oneGate _ _
+  Circuit.totalFanIn_oneGate _ _
 
 private def weightedEqCircuit {n : ℕ} (w : Fin n → ℕ) (v : ℕ) : Circuit signature n 1 :=
   and2Gate (weightedGeGate w v) (notGate (weightedGeGate w (v + 1)))
@@ -1481,7 +1463,7 @@ theorem totalFanIn_iteratedAddCircuit_le (m w outW : ℕ) :
   have hw1 : (addStage1 m w).totalFanIn ≤
       2 * (addNumBlocks m w * addBlockBits m) *
         (2 * (2 * (m + 1) ^ 2 + 1) * (2 * (m + 1) ^ 2 + 2)) := by
-    rw [addStage1, totalFanIn_append, totalFanIn_pi, totalFanIn_pi]
+    rw [addStage1, Circuit.totalFanIn_append, Circuit.totalFanIn_pi, Circuit.totalFanIn_pi]
     have hhalf (f : ℕ → Fin (addBlockBits m) → Bool) :
         ∑ idx : Fin (addNumBlocks m w * addBlockBits m),
             (weightedSymCircuit (addBlockWeight m w (finProdFinEquiv.symm idx).1)
@@ -1496,8 +1478,8 @@ theorem totalFanIn_iteratedAddCircuit_le (m w outW : ℕ) :
     have hB' := hhalf (fun v r => (v / 2 ^ addBlockBits m).testBit r.val)
     nlinarith
   have hw2 : (addStage2 m w).totalFanIn ≤ addNumBlocks m w * (12 * (m + 1) + 3) := by
-    rw [addStage2, totalFanIn_append, totalFanIn_id, zero_add, totalFanIn_append, totalFanIn_pi,
-      totalFanIn_pi]
+    simp only [addStage2, Circuit.totalFanIn_append, Circuit.totalFanIn_wiring, zero_add,
+      Circuit.totalFanIn_pi]
     have hL : ∑ q : Fin (addNumBlocks m w),
         (weightedGeGate (addPairWeight m w q) (2 ^ addBlockBits m)).totalFanIn ≤
         addNumBlocks m w * (4 * (m + 1)) := sum_fin_le fun q => by
@@ -1513,11 +1495,12 @@ theorem totalFanIn_iteratedAddCircuit_le (m w outW : ℕ) :
     nlinarith
   have hw3 : (addStage3 m w).totalFanIn ≤
       addNumBlocks m w * (addNumBlocks m w * addNumBlocks m w + addNumBlocks m w) := by
-    rw [addStage3, totalFanIn_append, totalFanIn_wiring, zero_add, totalFanIn_pi]
+    rw [addStage3, Circuit.totalFanIn_append, Circuit.totalFanIn_wiring, zero_add,
+      Circuit.totalFanIn_pi]
     exact sum_fin_le fun q => totalFanIn_addStage3Carry_le m w q
   have hw4 : (addStage4 m w outW).totalFanIn ≤
       outW * (2 * (4 * (m + 1) + 2) * (4 * (m + 1) + 3)) := by
-    rw [addStage4, totalFanIn_pi]
+    rw [addStage4, Circuit.totalFanIn_pi]
     exact sum_fin_le fun j => by
       split_ifs with hj
       · have hq : j.val / addBlockBits m < addNumBlocks m w :=
@@ -1551,7 +1534,7 @@ theorem totalFanIn_iteratedAddCircuit_le (m w outW : ℕ) :
   have h4le : outW * (2 * (4 * (m + 1) + 2) * (4 * (m + 1) + 3)) ≤ 100 * outW * (m + 1) ^ 2 := by
     have : 2 * (4 * (m + 1) + 2) * (4 * (m + 1) + 3) ≤ 100 * (m + 1) ^ 2 := by nlinarith
     exact (Nat.mul_le_mul_left outW this).trans_eq (by ring)
-  rw [iteratedAddCircuit, totalFanIn_comp, totalFanIn_comp, totalFanIn_comp]
+  simp only [iteratedAddCircuit, Circuit.totalFanIn_comp]
   omega
 
 /-- **Iterated integer addition in fixed-depth `TC⁰`** [ChandraStockmeyerVishkin1984;
@@ -2386,7 +2369,7 @@ private theorem mulStage1_bounds (m w : ℕ) :
       _ ≤ 1000 * mulUnitBudget m w :=
           Nat.mul_le_mul (by decide)
             (mulUnitBudget_ge m w 1 1 5 (by decide) (by decide) (by decide))
-  · rw [mulStage1, totalFanIn_append, totalFanIn_pi, totalFanIn_pi]
+  · rw [mulStage1, Circuit.totalFanIn_append, Circuit.totalFanIn_pi, Circuit.totalFanIn_pi]
     calc _ ≤ ((m * w + 1) * m + (m * w + 1) * (m * crtDlogBits (m * w + 1))) *
             (648 * (w + 1) ^ 2 * ((m * w + 1) + 1) ^ 4) :=
           (Nat.add_le_add (sum_fin_le fun _ => hws_w _ _ _)
@@ -2441,7 +2424,7 @@ private theorem mulStage2_bounds (m w : ℕ) :
       _ ≤ 20000 * mulUnitBudget m w :=
           Nat.mul_le_mul (by decide)
             (mulUnitBudget_ge m w 1 0 5 (by decide) (by decide) (by decide))
-  · unfold mulStage2; rw [totalFanIn_pi]
+  · unfold mulStage2; rw [Circuit.totalFanIn_pi]
     have hper : ∀ idx : Fin ((m * w + 1) * crtPrimeBound (m * w + 1)),
         (mulStage2Bit m w (finProdFinEquiv.symm idx).1 (finProdFinEquiv.symm idx).2).totalFanIn ≤
           2600 * (m + 1) ^ 2 * ((m * w + 1) + 1) ^ 4 := fun idx => by
@@ -2500,7 +2483,7 @@ private theorem mulStage3_bounds (m w : ℕ) :
       _ ≤ (6 * ((m * w + 1) + 1) ^ 4) * (7 * ((m * w + 1) + 1) ^ 2) := Nat.mul_le_mul h1 h2
       _ = 42 * ((m * w + 1) + 1) ^ 6 := by ring
       _ ≤ 100 * ((m * w + 1) + 1) ^ 10 := Nat.mul_le_mul (by decide) hpow6
-  · unfold mulStage3; rw [totalFanIn_pi]
+  · unfold mulStage3; rw [Circuit.totalFanIn_pi]
     calc _ ≤ ((m * w + 1) * Nat.size (crtMod (m * w + 1))) * crtPrimeBound (m * w + 1) :=
           sum_fin_le fun _ => by
             rw [totalFanIn_orGate, sum_eq_zero fun _ _ => by
@@ -2539,7 +2522,8 @@ private theorem mulStage5_bounds (m w : ℕ) :
         omega).trans (Nat.mul_le_mul_right _ (by decide))
   have hw5a : (mulStage5a m w).totalFanIn ≤ 400 * ((m * w + 1) + 1) ^ 10 :=
     (h5a_wrap _ 320 <| by
-      rw [mulStage5a, totalFanIn_append, totalFanIn_id, zero_add, totalFanIn_pi]
+      simp only [mulStage5a, Circuit.totalFanIn_append, Circuit.totalFanIn_wiring, zero_add,
+        Circuit.totalFanIn_pi]
       exact sum_fin_le fun t => by
         rw [totalFanIn_and2Gate, totalFanIn_notGate]
         have h1 := totalFanIn_constLeCircuit_le (crtSumBits (m * w + 1))
@@ -2561,8 +2545,8 @@ private theorem mulStage5_bounds (m w : ℕ) :
       exact Nat.add_le_add_right ((sum_fin_le (c := 1) fun _ => by
         split_ifs <;> simp [size_bitWire, size_constGate]).trans_eq (mul_one _)) 1
   have hw5b : (mulStage5b m w).totalFanIn ≤ 10 * ((m * w + 1) + 1) ^ 10 := h5b_wrap _ <| by
-    rw [mulStage5b, totalFanIn_comp, totalFanIn_wiring, add_zero, totalFanIn_append,
-      totalFanIn_wiring, zero_add, totalFanIn_pi]
+    simp only [mulStage5b, Circuit.totalFanIn_comp, Circuit.totalFanIn_wiring, add_zero,
+      Circuit.totalFanIn_append, zero_add, Circuit.totalFanIn_pi]
     exact (sum_fin_le fun _ => by
       rw [totalFanIn_orGate, sum_eq_zero fun _ _ => by
         split_ifs <;> simp [totalFanIn_bitWire, totalFanIn_constGate], zero_add]).trans
@@ -2636,7 +2620,7 @@ private theorem mulStage4_6_bounds (m w outW : ℕ) :
     exact (sum_fin_le (c := 1) fun _ => by
       split_ifs <;> simp [size_bitWire, size_constGate]).trans_eq (mul_one _)
   have hw6b : (mulPadOut (crtSumBits (m * w + 1)) outW).totalFanIn = 0 := by
-    rw [mulPadOut, totalFanIn_pi]
+    rw [mulPadOut, Circuit.totalFanIn_pi]
     exact sum_eq_zero fun _ _ => by split_ifs <;> simp [totalFanIn_bitWire, totalFanIn_constGate]
   exact ⟨by omega, by omega⟩
 
@@ -2656,8 +2640,7 @@ theorem size_and_totalFanIn_iteratedMulCircuit_le (m w outW : ℕ) :
   constructor
   · simp only [iteratedMulCircuit, circuit_simps]
     omega
-  · rw [iteratedMulCircuit, totalFanIn_comp, totalFanIn_comp, totalFanIn_comp, totalFanIn_comp,
-      totalFanIn_comp, totalFanIn_comp, totalFanIn_comp]
+  · simp only [iteratedMulCircuit, Circuit.totalFanIn_comp]
     omega
 
 /-- **Nonuniform CRT iterated integer multiplication in fixed-depth `TC⁰`**
@@ -2753,12 +2736,12 @@ private theorem totalFanIn_constMulCircuit_le (inW C outW : ℕ) :
       60 * (outW + 2 * inW + 2) * (inW + 1) ^ 4 + 20 * (outW + 2) ^ 3 +
         100 * outW * (inW + 1) ^ 2 + 20 * (outW + 2) * (inW + 1) + 20 := by
   have hw1 : (constMulPartials inW C outW).totalFanIn = 0 := by
-    rw [constMulPartials, totalFanIn_pi]
+    rw [constMulPartials, Circuit.totalFanIn_pi]
     exact sum_eq_zero fun _ _ => by
       dsimp only
       split_ifs <;> simp [totalFanIn_bitWire, totalFanIn_constGate]
   have hw2 := totalFanIn_iteratedAddCircuit_le inW outW outW
-  rw [constMulCircuit, totalFanIn_comp, hw1, zero_add]
+  rw [constMulCircuit, Circuit.totalFanIn_comp, hw1, zero_add]
   exact hw2
 
 /-- Barrett arithmetic lemma: for `1 ≤ M` and `P < 2 ^ B`, the precomputed reciprocal
@@ -3160,7 +3143,7 @@ private theorem size_modConstFeed1_le (B M : ℕ) :
 private theorem totalFanIn_modConstFeed1_le (B M : ℕ) :
     (modConstFeed1 B M).totalFanIn ≤ 3 * modConstWorkBits B M := by
   unfold modConstFeed1
-  rw [totalFanIn_pi]
+  rw [Circuit.totalFanIn_pi]
   exact (sum_le_sum (g := fun _ => 1) fun _ _ => by
     dsimp only
     split_ifs <;> simp [totalFanIn_bitWire, totalFanIn_constGate, totalFanIn_notGate]).trans_eq
@@ -3177,7 +3160,7 @@ private theorem size_modConstFeed2_le (B M : ℕ) :
 private theorem totalFanIn_modConstFeed2_le (B M : ℕ) :
     (modConstFeed2 B M).totalFanIn ≤ 4 * modConstWorkBits B M := by
   unfold modConstFeed2
-  rw [totalFanIn_pi]
+  rw [Circuit.totalFanIn_pi]
   exact (sum_le_sum (g := fun _ => 1) fun _ _ => by
     dsimp only
     split_ifs <;> simp [totalFanIn_bitWire, totalFanIn_constGate, totalFanIn_notGate]).trans_eq
@@ -3194,7 +3177,7 @@ private theorem size_modConstStep4_le (B M : ℕ) :
 private theorem totalFanIn_modConstStep4_le (B M : ℕ) :
     (modConstStep4 B M).totalFanIn ≤ 7 * Nat.size M := by
   unfold modConstStep4
-  rw [totalFanIn_pi]
+  rw [Circuit.totalFanIn_pi]
   exact (sum_le_sum (g := fun _ => 7) fun _ _ => by
     dsimp only
     rw [totalFanIn_muxGate, totalFanIn_bitWire, totalFanIn_bitWire, totalFanIn_bitWire]).trans_eq
@@ -3284,11 +3267,9 @@ theorem size_and_totalFanIn_modConstCircuit_le (B M : ℕ) :
       modConstWireBound]
     dsimp only [U] at hs1 hs2 hf1_s hf2_s ha3_s ha4_s hs4 hU15 ⊢
     omega
-  · rw [modConstCircuit, totalFanIn_comp, totalFanIn_comp, totalFanIn_comp,
-      modConstStep1, totalFanIn_append, totalFanIn_id, zero_add, totalFanIn_comp, totalFanIn_wiring,
-      add_zero, modConstStep2, totalFanIn_append, totalFanIn_wiring, zero_add, totalFanIn_comp,
-      totalFanIn_wiring, zero_add, modConstStep3, totalFanIn_append, totalFanIn_comp,
-      totalFanIn_comp]
+  · simp only [modConstCircuit, modConstStep1, modConstStep2, modConstStep3,
+      Circuit.totalFanIn_comp, Circuit.totalFanIn_append, Circuit.totalFanIn_wiring,
+      zero_add, add_zero]
     dsimp only [modConstWireBound, U] at hw1 hw2 hf1_w hf2_w ha3_w ha4_w hw4 hU15 ⊢
     omega
 
@@ -3434,7 +3415,7 @@ theorem size_and_totalFanIn_modSubsetProdCircuit_le (n M : ℕ) (α₀ : ℕ) (�
     exact (sum_le_sum (g := fun _ => 1) fun _ _ => by
       split_ifs <;> simp [size_constGate, size_bitWire, size_notGate]).trans_eq (by simp)
   have hw1 : (subsetProdInputs n M α₀ α).totalFanIn ≤ (n + 1) * Nat.size M := by
-    rw [subsetProdInputs, totalFanIn_pi]
+    rw [subsetProdInputs, Circuit.totalFanIn_pi]
     exact (sum_le_sum (g := fun _ => 1) fun _ _ => by
       dsimp only
       split_ifs <;> simp [totalFanIn_constGate, totalFanIn_bitWire, totalFanIn_notGate]).trans_eq
@@ -3444,7 +3425,7 @@ theorem size_and_totalFanIn_modSubsetProdCircuit_le (n M : ℕ) (α₀ : ℕ) (�
   have ⟨hs3, hw3⟩ := size_and_totalFanIn_modConstCircuit_le ((n + 1) * Nat.size M) M
   constructor
   · simp only [modSubsetProdCircuit, circuit_simps, modSubsetProdWireBound]; omega
-  · rw [modSubsetProdCircuit, totalFanIn_comp, totalFanIn_comp, modSubsetProdWireBound]; omega
+  · simp only [modSubsetProdCircuit, Circuit.totalFanIn_comp, modSubsetProdWireBound]; omega
 
 /-- **Fixed-modulus subset products in fixed-depth `TC⁰`** [NaorReingold2004]:
 `x ↦ (α₀ * ∏_{i, x i} α_i) % M` has a threshold circuit of fixed depth `≤ 97` (independent of
@@ -3626,13 +3607,12 @@ theorem iteratedMulLanguage_mem_TC0Wires : iteratedMulLanguage ∈ TC0Wires := b
       Nat.add_le_add (Nat.mul_le_mul hkk (by omega)) (by decide)
     simp only [C, circuit_simps]; omega
   · have hwp : prodPart.totalFanIn ≤ iteratedMulWireBound N N (N * N) := by
-      dsimp only [prodPart]
-      rw [Threshold.totalFanIn_append, Threshold.totalFanIn_comp, Threshold.totalFanIn_wiring,
-        Threshold.totalFanIn_wiring, zero_add, add_zero]
+      simp only [prodPart, Circuit.totalFanIn_append, Circuit.totalFanIn_comp,
+        Circuit.totalFanIn_wiring, zero_add, add_zero]
       exact hwm.trans hmono
     have hsel_bd : (k * k) * (2 * idxW + 3) ≤ (N * N) * (4 * N + 10) + 10 :=
       (Nat.mul_le_mul hkk (by omega)).trans (Nat.le_add_right _ _)
-    dsimp only [C]; rw [Threshold.totalFanIn_comp]; omega
+    dsimp only [C]; rw [Circuit.totalFanIn_comp]; omega
 
 /-- **Iterated integer multiplication lies in `TC0`** [BeameCookHoover1986; ReifTate1992]. -/
 theorem iteratedMulLanguage_mem_TC0 : iteratedMulLanguage ∈ TC0 :=

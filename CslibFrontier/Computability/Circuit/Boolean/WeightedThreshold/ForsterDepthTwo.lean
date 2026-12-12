@@ -1,0 +1,800 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger, Swarat Chaudhuri. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger, Swarat Chaudhuri
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Boolean.ModGates
+public import CslibFrontier.Computability.Circuit.Boolean.TC0
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwo
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.MajorityInnerProduct
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
+import CslibFrontier.Computability.Circuit.Boolean.ACC0.Gadgets
+import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Computability.Communication.Forster
+import CslibFrontier.Foundations.Data.BitString.Discriminator
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
+
+/-!
+# Sign-rank exponential lower bounds for `THR_∞ ∘ THR_{poly}` and `THR_∞ ∘ SYM`
+
+This module gives a self-contained formalization of the sign-rank lower-bound pipeline for
+depth-two Boolean circuits whose top gate is an unrestricted real-weight linear threshold gate
+(`THR_∞`), combining elementary `0/1` communication-matrix rank bounds proved here with
+`Communication.signRank_le_of_realThreshold` and Forster's Hadamard sign-rank lower bound imported
+from `CslibFrontier.Computability.Communication.Forster`
+(`Communication.two_pow_card_le_signRank_dotProduct_sq`, following [Forster2002] via
+[SherstovWu2019, Section A.2]). The sign-rank-sum approach to depth-two threshold circuits is due
+to Forster and Forster–Krause–Lokam–Mubarakzjanov–Schmitt–Simon (FST TCS 2001); the primary
+circuit-complexity texts were not consulted for theorem-level locators, so the circuit statements
+below are presented as self-contained formalizations in this library's exact models:
+
+* **Conventions:** Linear threshold gates (`ltfEval` and `intLtfEval`) read `{0, 1}` Boolean
+  inputs and accept ties (`θ ≤ ∑ j, w j * (g j).toNat`). Communication matrices
+  `Communication.communicationMatrix ℝ g` have `{0, 1}` entries, whereas sign matrices
+  `Communication.signMatrix ℝ f` have `{-1, +1}` entries (`-1` on `true`, `+1` on `false`, so
+  `SignRepresents A f` requires `A x y < 0` on `true` and `0 < A x y` on `false`). Bottom
+  symmetric gates (`SymLitGate`) act on arbitrary signed literal multisets (`fanIn`, `wire`,
+  `negated`, `symFn`), covering both bounded wire multiplicities (`maxBottomFanIn`) and simple
+  signed-literal gates (`Function.Injective fun i => (g.wire i, g.negated i)`).
+
+1. **Communication-matrix rank bounds for symmetric bottom gates:**
+   Every symmetric Boolean gate on `k = k_L + k_R` signed input literals (`SymLitGate`) has
+   communication-matrix rank at most `min k_L k_R + 1` (`rank_communicationMatrix_symLitGate_le`),
+   and at most `min m₁ m₂ + 1` whenever no signed literal `(wire, polarity)` is repeated
+   (`rank_communicationMatrix_symLitGate_le_of_injective`).
+2. **Exponential lower bounds on `IP₂`:**
+   Combining `Communication.signRank_le_of_realThreshold` with `Forster.lean`'s inner-product
+   sign-rank bound (`Communication.two_pow_card_le_signRank_dotProduct_sq`), for inner product
+   modulo 2 on `m + m` bits:
+   - Every `ThrOfSymGate (m + m)` computing `x ⬝ᵥ y` obeys
+     `2 ^ m ≤ (1 + C.gateCount * (C.maxBottomFanIn / 2 + 1)) ^ 2`
+     (`two_pow_le_thrOfSym_dotProduct_sq`), and when bottom gates have no repeated signed literals,
+     `2 ^ ((m : ℝ) / 2) ≤ 1 + C.gateCount * (m + 1)`
+     (`two_pow_half_le_thrOfSym_dotProduct_of_injective_lit`).
+   - Every `ThrOfPolyThrGate (m + m)` computing `x ⬝ᵥ y` obeys
+     `2 ^ ((m : ℝ) / 2) ≤ 1 + C.gateCount * (C.maxBottomWeightL1 / 2 + 1)`
+     (`two_pow_half_le_thrOfPolyThr_dotProduct`), completing the depth-two threshold classification
+     beside `MajorityInnerProduct.lean` (`MAJ ∘ THR`, `MAJ ∘ MAJ`, `THR_∞ ∘ AND`) and isolating
+     dual-layer exponential weights (`THR_∞ ∘ THR_∞`) as the sole remaining open depth-two regime.
+3. **Unconditional complexity-class separations:**
+   Canonical `Cslib.Language.innerProduct` is computed by a depth-2 `MOD_2 ∘ AND_2` circuit of size
+   `n / 2 + 1` on even lengths and constant `false` on odd lengths, placing it in `AC0Mod 2`
+   (`innerProduct_mem_AC0Mod_two`, hence in `TC0` by `AC0Mod_subset_TC0 2`), alongside
+   `innerProduct_mem_P`. Since `Cslib.Language.innerProduct ∉ ThrOfSymClass`
+   (`innerProduct_notMem_thrOfSymClass`) and
+   `MajOfMajClass, ThrOfAndClass ⊆ ThrOfPolyThrClass ⊆ ThrOfSymClass`, we obtain unconditional
+   separations `P ⊄ THR_∞ ∘ SYM`, `AC⁰[2] ⊄ THR_∞ ∘ SYM`, and `TC⁰ ⊄ THR_∞ ∘ SYM` (and by
+   `thrOfPolyThrClass_subset_thrOfSymClass`, the same against `THR_∞ ∘ THR_{poly}`).
+
+## Main definitions
+
+* `Cslib.Circuits.Boolean.WeightedThreshold.SymLitGate`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.SymLitGate.eval`: symmetric Boolean gate on signed
+  input literals.
+* `Cslib.Circuits.Boolean.WeightedThreshold.ThrOfPolyThrGate`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.ThrOfPolyThrGate.eval`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.ThrOfPolyThrGate.maxBottomWeightL1`: depth-two
+  unrestricted-real-weight threshold top over integer-weight LTF bottom gates (`THR_∞ ∘ THR_W`).
+* `Cslib.Circuits.Boolean.WeightedThreshold.ThrOfSymGate`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.ThrOfSymGate.eval`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.ThrOfSymGate.maxBottomFanIn`: depth-two
+  unrestricted-real-weight threshold top over symmetric literal bottom gates (`THR_∞ ∘ SYM`).
+* `Cslib.Circuits.Boolean.WeightedThreshold.ThrOfPolyThrClass`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.ThrOfSymClass`: non-uniform polynomial-size language
+  classes for `THR_∞ ∘ THR_{poly}` and `THR_∞ ∘ SYM`.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.WeightedThreshold.rank_communicationMatrix_symLitGate_le`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.rank_communicationMatrix_symLitGate_le_of_injective`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.signRank_le_one_add_mul_thrOfSym`: communication-matrix
+  rank and sign-rank bounds for symmetric literal gates and `THR_∞ ∘ SYM`.
+* `Cslib.Circuits.Boolean.WeightedThreshold.two_pow_le_thrOfSym_dotProduct_sq`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.two_pow_half_le_thrOfSym_dotProduct_of_injective_lit`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.two_pow_half_le_thrOfPolyThr_dotProduct`:
+  sign-rank exponential lower bounds on `IP₂`.
+* `Cslib.Circuits.Boolean.WeightedThreshold.exists_thrOfPolyThrGate_of_depthTwo`: bridge from
+  native `WeightedThreshold.depthTwo` with integer-weight bottom gates to `ThrOfPolyThrGate`.
+* `Cslib.Circuits.Boolean.WeightedThreshold.majOfMajClass_subset_thrOfPolyThrClass`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.thrOfAndClass_subset_thrOfPolyThrClass`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.thrOfPolyThrClass_subset_thrOfSymClass`:
+  class inclusions among depth-two threshold classes.
+* `Cslib.Circuits.Boolean.WeightedThreshold.innerProduct_mem_AC0Mod_two`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.innerProduct_notMem_thrOfSymClass`: membership of
+  `Cslib.Language.innerProduct` in `AC⁰[2]` and non-membership in `THR_∞ ∘ SYM`.
+* `Cslib.Circuits.Boolean.WeightedThreshold.P_not_subset_thrOfSymClass`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.AC0Mod_two_not_subset_thrOfSymClass`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.TC0_not_subset_thrOfSymClass`: unconditional
+  complexity-class separations.
+
+## References
+
+* [J. Forster, *A linear lower bound on the unbounded error probabilistic communication
+  complexity*][Forster2002] (imported Hadamard sign-rank bound via `Forster.lean`)
+* [A. A. Sherstov and P. Wu, *Near-optimal lower bounds on the threshold degree and sign-rank of
+  AC⁰*][SherstovWu2019] (Section A.2, source of `Forster.lean`'s Hadamard sign-rank bound)
+-/
+
+public section
+
+namespace Cslib.Circuits.Boolean.WeightedThreshold
+
+open Finset BitString Matrix Filter Turing.MultiTapeTM
+
+/-! ### 1. Depth-two circuit models (`THR_∞ ∘ SYM` and `THR_∞ ∘ THR_W`) -/
+
+/-- A symmetric Boolean gate on `fanIn` signed input literals of `BitString n`: each literal wire
+reads coordinate `wire i`, optionally negated when `negated i = true`, and `symFn` is applied to
+the count of satisfied literals. -/
+structure SymLitGate (n : ℕ) where
+  /-- Number of literal inputs (wire fan-in) fed into the symmetric gate. -/
+  fanIn : ℕ
+  /-- Input coordinate read by each literal wire. -/
+  wire : Fin fanIn → Fin n
+  /-- Polarity of each literal wire (`true` negates the input bit). -/
+  negated : Fin fanIn → Bool
+  /-- Symmetric Boolean predicate evaluated on the number of satisfied literals. -/
+  symFn : ℕ → Bool
+
+/-- Evaluate a `SymLitGate` on a `BitString n`. -/
+@[expose]
+def SymLitGate.eval {n : ℕ} (g : SymLitGate n) (z : BitString n) : Bool :=
+  g.symFn (∑ i : Fin g.fanIn, (if g.negated i then !z (g.wire i) else z (g.wire i)).toNat)
+
+/-- A depth-two circuit with an unrestricted real-weight top threshold gate over integer-weight
+linear threshold bottom gates (`THR_∞ ∘ THR_W`) on `n` input bits. -/
+structure ThrOfPolyThrGate (n : ℕ) where
+  /-- Number of bottom integer-weight linear threshold gates. -/
+  gateCount : ℕ
+  /-- Arbitrary real weights of the top threshold gate. -/
+  topWeight : Fin gateCount → ℝ
+  /-- Arbitrary real threshold of the top gate (ties accepted). -/
+  topThreshold : ℝ
+  /-- Integer weights of each bottom threshold gate. -/
+  bottomWeight : Fin gateCount → Fin n → ℤ
+  /-- Integer threshold of each bottom gate (ties accepted). -/
+  bottomThreshold : Fin gateCount → ℤ
+
+/-- Evaluate a `ThrOfPolyThrGate` on a `BitString n`. -/
+@[expose]
+noncomputable def ThrOfPolyThrGate.eval {n : ℕ} (C : ThrOfPolyThrGate n) (z : BitString n) : Bool :=
+  ltfEval C.topWeight C.topThreshold fun j =>
+    intLtfEval (C.bottomWeight j) (C.bottomThreshold j) z
+
+/-- Maximum `ℓ₁`-weight across bottom integer-weight threshold gates. -/
+@[expose]
+def ThrOfPolyThrGate.maxBottomWeightL1 {n : ℕ} (C : ThrOfPolyThrGate n) : ℕ :=
+  univ.sup fun j : Fin C.gateCount => ∑ a : Fin n, (C.bottomWeight j a).natAbs
+
+/-- A depth-two circuit with an unrestricted real-weight top threshold gate over symmetric Boolean
+gates on signed input literals (`THR_∞ ∘ SYM`) on `n` input bits. -/
+structure ThrOfSymGate (n : ℕ) where
+  /-- Number of bottom symmetric gates. -/
+  gateCount : ℕ
+  /-- Arbitrary real weights of the top threshold gate. -/
+  topWeight : Fin gateCount → ℝ
+  /-- Arbitrary real threshold of the top gate (ties accepted). -/
+  topThreshold : ℝ
+  /-- Bottom symmetric Boolean gates on signed input literals. -/
+  bottomGate : Fin gateCount → SymLitGate n
+
+/-- Evaluate a `ThrOfSymGate` on a `BitString n`. -/
+@[expose]
+noncomputable def ThrOfSymGate.eval {n : ℕ} (C : ThrOfSymGate n) (z : BitString n) : Bool :=
+  ltfEval C.topWeight C.topThreshold fun j => (C.bottomGate j).eval z
+
+/-- Maximum literal fan-in across bottom symmetric gates. -/
+@[expose]
+def ThrOfSymGate.maxBottomFanIn {n : ℕ} (C : ThrOfSymGate n) : ℕ :=
+  univ.sup fun j : Fin C.gateCount => (C.bottomGate j).fanIn
+
+/-- Non-uniform `THR_∞ ∘ THR_{poly}` language class: languages decided by `ThrOfPolyThrGate`
+families with polynomially many bottom gates and polynomially bounded bottom `ℓ₁`-weights, and
+completely unrestricted real top weights and threshold. -/
+@[expose]
+def ThrOfPolyThrClass : Set (Set (List Bool)) :=
+  {L | ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧
+    ∀ n, ∃ C : ThrOfPolyThrGate n, C.gateCount ≤ s n ∧ C.maxBottomWeightL1 ≤ s n ∧
+      ∀ x : BitString n, List.ofFn x ∈ L ↔ C.eval x = true}
+
+/-- Non-uniform `THR_∞ ∘ SYM` language class: languages decided by `ThrOfSymGate` families with
+polynomially many bottom symmetric gates of polynomially bounded literal fan-in (subsuming both
+simple literal subsets and polynomial wire multiplicities), and completely unrestricted real top
+weights and threshold. -/
+@[expose]
+def ThrOfSymClass : Set (Set (List Bool)) :=
+  {L | ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧
+    ∀ n, ∃ C : ThrOfSymGate n, C.gateCount ≤ s n ∧ C.maxBottomFanIn ≤ s n ∧
+      ∀ x : BitString n, List.ofFn x ∈ L ↔ C.eval x = true}
+
+/-! ### 2. Communication-matrix rank bounds for symmetric and integer-LTF gates -/
+
+/-- Alice-side literal sum of a `SymLitGate (m₁ + m₂)`. -/
+private def symLitLeftSum {m₁ m₂ : ℕ} (g : SymLitGate (m₁ + m₂)) (x : BitString m₁) : ℕ :=
+  ∑ i : Fin g.fanIn with (g.wire i).val < m₁,
+    if hi : (g.wire i).val < m₁ then
+      (if g.negated i then !x ⟨(g.wire i).val, hi⟩ else x ⟨(g.wire i).val, hi⟩).toNat
+    else 0
+
+/-- Bob-side literal sum of a `SymLitGate (m₁ + m₂)`. -/
+private def symLitRightSum {m₁ m₂ : ℕ} (g : SymLitGate (m₁ + m₂)) (y : BitString m₂) : ℕ :=
+  ∑ i : Fin g.fanIn with m₁ ≤ (g.wire i).val,
+    if hi : m₁ ≤ (g.wire i).val then
+      (if g.negated i then !y ⟨(g.wire i).val - m₁, by omega⟩
+        else y ⟨(g.wire i).val - m₁, by omega⟩).toNat
+    else 0
+
+/-- Split `g.eval (Fin.append x y)` into `g.symFn (symLitLeftSum g x + symLitRightSum g y)`. -/
+private theorem symLitGate_eval_append {m₁ m₂ : ℕ} (g : SymLitGate (m₁ + m₂))
+    (x : BitString m₁) (y : BitString m₂) :
+    g.eval (Fin.append x y) = g.symFn (symLitLeftSum g x + symLitRightSum g y) := by
+  simp only [SymLitGate.eval, symLitLeftSum, symLitRightSum]
+  congr 1
+  rw [← Finset.sum_filter_add_sum_filter_not (univ : Finset (Fin g.fanIn))
+    (fun i => (g.wire i).val < m₁)]
+  congr 1
+  · refine sum_congr rfl fun i hi => ?_
+    have hlt : (g.wire i).val < m₁ := (mem_filter.mp hi).2
+    have happ : Fin.append x y (g.wire i) = x ⟨(g.wire i).val, hlt⟩ :=
+      (congrArg (Fin.append x y) (Fin.ext rfl : g.wire i = Fin.castAdd m₂ ⟨_, hlt⟩)).trans
+        (Fin.append_left x y _)
+    simp only [hlt, dite_true, happ]
+  · refine sum_congr (by ext i; simp only [mem_filter, mem_univ, true_and, not_lt]) fun i hi => ?_
+    have hge : m₁ ≤ (g.wire i).val := (mem_filter.mp hi).2
+    have hwi : g.wire i = Fin.natAdd m₁ ⟨(g.wire i).val - m₁, by omega⟩ := by ext; dsimp; omega
+    have happ : Fin.append x y (g.wire i) = y ⟨(g.wire i).val - m₁, by omega⟩ :=
+      (congrArg (Fin.append x y) hwi).trans (Fin.append_right x y _)
+    simp only [hge, dite_true, happ]
+
+/-- Swap the left `m₁` and right `m₂` coordinate halves of a `SymLitGate (m₁ + m₂)`. -/
+private def symLitGateSwap {m₁ m₂ : ℕ} (g : SymLitGate (m₁ + m₂)) : SymLitGate (m₂ + m₁) where
+  fanIn := g.fanIn
+  wire i :=
+    if h : (g.wire i).val < m₁ then Fin.natAdd m₂ ⟨(g.wire i).val, h⟩
+    else Fin.castAdd m₁ ⟨(g.wire i).val - m₁, by omega⟩
+  negated := g.negated
+  symFn := g.symFn
+
+private theorem eval_symLitGateSwap {m₁ m₂ : ℕ} (g : SymLitGate (m₁ + m₂))
+    (x : BitString m₁) (y : BitString m₂) :
+    (symLitGateSwap g).eval (Fin.append y x) = g.eval (Fin.append x y) := by
+  have happ (i : Fin g.fanIn) :
+      Fin.append y x ((symLitGateSwap g).wire i) = Fin.append x y (g.wire i) := by
+    dsimp only [symLitGateSwap]
+    split_ifs with h
+    · rw [Fin.append_right, (congrArg (Fin.append x y) (Fin.ext rfl : g.wire i =
+        Fin.castAdd m₂ ⟨_, h⟩)).trans (Fin.append_left x y _)]
+    · have hwi : g.wire i = Fin.natAdd m₁ ⟨(g.wire i).val - m₁, by omega⟩ := by ext; dsimp; omega
+      rw [Fin.append_left, (congrArg (Fin.append x y) hwi).trans (Fin.append_right x y _)]
+  simp only [SymLitGate.eval]
+  change g.symFn _ = g.symFn _
+  congr 1
+  exact sum_congr rfl fun i _ => by rw [happ i]; rfl
+
+private theorem rank_communicationMatrix_symLitGateSwap {m₁ m₂ : ℕ} (g : SymLitGate (m₁ + m₂)) :
+    (Communication.communicationMatrix ℝ
+        (fun (y : BitString m₂) (x : BitString m₁) =>
+          (symLitGateSwap g).eval (Fin.append y x))).rank =
+      (Communication.communicationMatrix ℝ
+        (fun (x : BitString m₁) (y : BitString m₂) => g.eval (Fin.append x y))).rank := by
+  have hT : (Communication.communicationMatrix ℝ
+      (fun (y : BitString m₂) (x : BitString m₁) => (symLitGateSwap g).eval (Fin.append y x))) =
+      (Communication.communicationMatrix ℝ
+        (fun (x : BitString m₁) (y : BitString m₂) => g.eval (Fin.append x y)))ᵀ := by
+    ext y x; simp only [Communication.communicationMatrix_apply, Matrix.transpose_apply,
+      eval_symLitGateSwap]
+  rw [hT, Matrix.rank_transpose]
+
+private theorem card_left_symLitGateSwap {m₁ m₂ : ℕ} (g : SymLitGate (m₁ + m₂)) :
+    #{i : Fin (symLitGateSwap g).fanIn | ((symLitGateSwap g).wire i).val < m₂} =
+      #{i : Fin g.fanIn | m₁ ≤ (g.wire i).val} := by
+  rw [Finset.card_filter, Finset.card_filter]
+  refine sum_congr rfl fun i _ => ?_
+  dsimp only [symLitGateSwap]
+  by_cases h : (g.wire i).val < m₁
+  · simp [h, not_le.mpr h]
+  · simp [h, not_lt.mp h, show (g.wire i).val - m₁ < m₂ by omega]
+
+private theorem injective_symLitGateSwap {m₁ m₂ : ℕ} {g : SymLitGate (m₁ + m₂)}
+    (hinj : Function.Injective fun i => (g.wire i, g.negated i)) :
+    Function.Injective fun i => ((symLitGateSwap g).wire i, (symLitGateSwap g).negated i) := by
+  intro i j hij
+  have hwire : (symLitGateSwap g).wire i = (symLitGateSwap g).wire j := congrArg Prod.fst hij
+  have hneg : g.negated i = g.negated j := congrArg Prod.snd hij
+  have heq : g.wire i = g.wire j := by fin_index [symLitGateSwap]
+  exact hinj (Prod.ext heq hneg)
+
+private theorem rank_communicationMatrix_symLitGate_le_left {m₁ m₂ : ℕ} (g : SymLitGate (m₁ + m₂)) :
+    (Communication.communicationMatrix ℝ
+        (fun (x : BitString m₁) (y : BitString m₂) => g.eval (Fin.append x y))).rank ≤
+      #{i : Fin g.fanIn | (g.wire i).val < m₁} + 1 := by
+  let kL := #{i : Fin g.fanIn | (g.wire i).val < m₁}
+  have hsL (x : BitString m₁) : symLitLeftSum g x ∈ Finset.Icc 0 kL := by
+    rw [Finset.mem_Icc]
+    refine ⟨Nat.zero_le _, ?_⟩
+    unfold symLitLeftSum
+    calc _ ≤ ∑ _i ∈ univ.filter fun i : Fin g.fanIn => (g.wire i).val < m₁, 1 :=
+          sum_le_sum fun i hi => by
+            simp only [(mem_filter.mp hi).2, ↓reduceDIte]
+            exact Bool.toNat_le _
+      _ = kL := by simp [kL]
+  simpa only [Nat.card_Icc, Nat.sub_zero] using
+    Communication.rank_communicationMatrix_le_of_left_factor ℝ (Finset.Icc 0 kL) (symLitLeftSum g)
+      hsL (fun v y => g.symFn (v + symLitRightSum g y)) (fun x y => g.eval (Fin.append x y))
+      (symLitGate_eval_append g)
+
+/-- **Communication-matrix rank bound for symmetric literal gates**: a `SymLitGate (m₁ + m₂)` with
+`k_L` left wires and `k_R` right wires has communication-matrix rank at most `min k_L k_R + 1`. -/
+theorem rank_communicationMatrix_symLitGate_le {m₁ m₂ : ℕ} (g : SymLitGate (m₁ + m₂)) :
+    (Communication.communicationMatrix ℝ
+        (fun (x : BitString m₁) (y : BitString m₂) => g.eval (Fin.append x y))).rank ≤
+      min #{i : Fin g.fanIn | (g.wire i).val < m₁}
+        #{i : Fin g.fanIn | m₁ ≤ (g.wire i).val} + 1 := by
+  rw [show min #{i : Fin g.fanIn | (g.wire i).val < m₁}
+      #{i : Fin g.fanIn | m₁ ≤ (g.wire i).val} + 1 =
+      min (#{i : Fin g.fanIn | (g.wire i).val < m₁} + 1)
+        (#{i : Fin g.fanIn | m₁ ≤ (g.wire i).val} + 1) by omega]
+  refine le_min (rank_communicationMatrix_symLitGate_le_left g) ?_
+  rw [← rank_communicationMatrix_symLitGateSwap g, ← card_left_symLitGateSwap g]
+  exact rank_communicationMatrix_symLitGate_le_left (symLitGateSwap g)
+
+/-- Helper: if `(wire, negated)` is injective on a `Finset` of wires all pointing to the same bit
+`b : Bool`, the sum of satisfied literals is `0` (card `0`), in `{0, 1}` (card `1`), or `1`
+(card `2`). -/
+private theorem fiber_lit_sum_bounds {k : ℕ} (F : Finset (Fin k)) (neg : Fin k → Bool)
+    (hinj : ∀ i ∈ F, ∀ j ∈ F, neg i = neg j → i = j) (b : Bool) :
+    (if F.card = 2 then 1 else 0) ≤
+      (∑ i ∈ F, (if neg i then !b else b).toNat) ∧
+    (∑ i ∈ F, (if neg i then !b else b).toNat) ≤ (if F.card = 0 then 0 else 1) := by
+  have hcard_le : F.card ≤ 2 := by
+    simpa only [card_univ, Fintype.card_bool] using
+      Finset.card_le_card_of_injOn neg (fun _ _ => mem_univ _) hinj
+  rcases (by omega : F.card = 0 ∨ F.card = 1 ∨ F.card = 2) with h | h | h
+  · rw [h, Finset.card_eq_zero.mp h]; simp
+  · obtain ⟨i, rfl⟩ := Finset.card_eq_one.mp h; simp [Bool.toNat_le]
+  · have hbij : (F.image neg) = (univ : Finset Bool) :=
+      Finset.eq_of_subset_of_card_le (subset_univ _) (by
+        rw [Finset.card_image_of_injOn hinj, h, card_univ, Fintype.card_bool])
+    rw [h, ← Finset.sum_image (f := fun c : Bool => (if c then !b else b).toNat) (g := neg)
+      (fun x hx y hy hxy => hinj x hx y hy hxy), hbij, Fintype.sum_bool]
+    cases b <;> decide
+
+private theorem rank_communicationMatrix_symLitGate_le_left_of_injective {m₁ m₂ : ℕ}
+    (g : SymLitGate (m₁ + m₂))
+    (hinj : Function.Injective fun i => (g.wire i, g.negated i)) :
+    (Communication.communicationMatrix ℝ
+        (fun (x : BitString m₁) (y : BitString m₂) => g.eval (Fin.append x y))).rank ≤ m₁ + 1 := by
+  let FL (a : Fin m₁) : Finset (Fin g.fanIn) := univ.filter fun i => g.wire i = Fin.castAdd m₂ a
+  let loL : ℕ := ∑ a : Fin m₁, if (FL a).card = 2 then 1 else 0
+  let hiL : ℕ := ∑ a : Fin m₁, if (FL a).card = 0 then 0 else 1
+  have hfib_inj (a : Fin m₁) : ∀ i ∈ FL a, ∀ j ∈ FL a, g.negated i = g.negated j → i = j :=
+    fun _ hi _ hj hneg =>
+      hinj (Prod.ext (((mem_filter.mp hi).2).trans ((mem_filter.mp hj).2).symm) hneg)
+  have hmemL (x : BitString m₁) : symLitLeftSum g x ∈ Finset.Icc loL hiL := by
+    have hfib : symLitLeftSum g x = ∑ a : Fin m₁,
+        ∑ i ∈ FL a, (if g.negated i then !x a else x a).toNat := by
+      rcases Nat.eq_zero_or_pos m₁ with rfl | hm₁
+      · simp [symLitLeftSum]
+      · let proj (i : Fin g.fanIn) : Fin m₁ := ⟨(g.wire i).val % m₁, Nat.mod_lt _ hm₁⟩
+        rw [show symLitLeftSum g x = ∑ a : Fin m₁,
+            ∑ i ∈ (univ.filter fun i : Fin g.fanIn => (g.wire i).val < m₁).filter
+                (fun i => proj i = a),
+              if hi : (g.wire i).val < m₁ then
+                (if g.negated i then !x ⟨(g.wire i).val, hi⟩ else x ⟨(g.wire i).val, hi⟩).toNat
+              else 0 from
+          (Finset.sum_fiberwise_of_maps_to (fun _ _ => mem_univ _) _).symm]
+        refine sum_congr rfl fun a _ => ?_
+        have hfeq :
+            (univ.filter fun i : Fin g.fanIn => (g.wire i).val < m₁).filter (fun i => proj i = a) =
+              FL a := by
+          ext i
+          simp only [mem_filter, mem_univ, true_and, FL, proj, Fin.ext_iff, Fin.val_castAdd]
+          exact ⟨fun ⟨hlt, hmod⟩ => by rwa [Nat.mod_eq_of_lt hlt] at hmod,
+            fun heq => ⟨by omega, by rw [heq, Nat.mod_eq_of_lt a.isLt]⟩⟩
+        rw [hfeq]
+        refine sum_congr rfl fun i hi => ?_
+        have hwi : g.wire i = Fin.castAdd m₂ a := (mem_filter.mp hi).2
+        have hlt : (g.wire i).val < m₁ := hwi ▸ a.isLt
+        have hfin : (⟨(g.wire i).val, hlt⟩ : Fin m₁) = a :=
+          Fin.ext (by simpa only [Fin.val_castAdd] using congrArg Fin.val hwi)
+        simp only [hlt, dite_true, hfin]
+    rw [Finset.mem_Icc, hfib]
+    exact ⟨sum_le_sum fun a _ => (fiber_lit_sum_bounds (FL a) g.negated (hfib_inj a) (x a)).1,
+      sum_le_sum fun a _ => (fiber_lit_sum_bounds (FL a) g.negated (hfib_inj a) (x a)).2⟩
+  have hcardL : (Finset.Icc loL hiL).card ≤ m₁ + 1 := by
+    have hspan : hiL ≤ loL + m₁ :=
+      calc hiL ≤ ∑ a : Fin m₁, ((if (FL a).card = 2 then 1 else 0) + 1) :=
+            sum_le_sum fun a _ => by split_ifs <;> omega
+        _ = loL + m₁ := by
+            rw [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
+    rw [Nat.card_Icc]; omega
+  exact (Communication.rank_communicationMatrix_le_of_left_factor ℝ (Finset.Icc loL hiL)
+    (symLitLeftSum g) hmemL (fun v y => g.symFn (v + symLitRightSum g y))
+    (fun x y => g.eval (Fin.append x y)) (symLitGate_eval_append g)).trans hcardL
+
+/-- **Sharp rank bound for simple-literal symmetric gates**: if each signed literal
+`(g.wire i, g.negated i)` occurs at most once (in particular whenever `g.wire` is injective), then
+`(communicationMatrix ℝ (fun x y => g.eval (Fin.append x y))).rank ≤ min m₁ m₂ + 1`. -/
+theorem rank_communicationMatrix_symLitGate_le_of_injective {m₁ m₂ : ℕ}
+    (g : SymLitGate (m₁ + m₂))
+    (hinj : Function.Injective fun i => (g.wire i, g.negated i)) :
+    (Communication.communicationMatrix ℝ
+        (fun (x : BitString m₁) (y : BitString m₂) => g.eval (Fin.append x y))).rank ≤
+      min m₁ m₂ + 1 := by
+  rw [show min m₁ m₂ + 1 = min (m₁ + 1) (m₂ + 1) by omega]
+  refine le_min (rank_communicationMatrix_symLitGate_le_left_of_injective g hinj) ?_
+  rw [← rank_communicationMatrix_symLitGateSwap g]
+  exact rank_communicationMatrix_symLitGate_le_left_of_injective
+    (symLitGateSwap g) (injective_symLitGateSwap hinj)
+
+/-- Translate an integer-weight linear threshold function `intLtfEval w θ` into an equivalent
+`SymLitGate` of fan-in `∑ a, (w a).natAbs`, replacing negative weights with negated literal copies
+and shifting the threshold. -/
+private noncomputable def intLtfToSymLitGate {n : ℕ} (w : Fin n → ℤ) (θ : ℤ) : SymLitGate n :=
+  let W : ℕ := ∑ a : Fin n, (w a).natAbs
+  let e : ((a : Fin n) × Fin (w a).natAbs) ≃ Fin W :=
+    (Fintype.equivFin _).trans (finCongr (by simp only [W, Fintype.card_sigma, Fintype.card_fin]))
+  let shift : ℤ := ∑ a : Fin n, if w a < 0 then ((w a).natAbs : ℤ) else 0
+  { fanIn := W
+    wire := fun i => (e.symm i).1
+    negated := fun i => decide (w (e.symm i).1 < 0)
+    symFn := fun c => decide (θ + shift ≤ (c : ℤ)) }
+
+private theorem eval_intLtfToSymLitGate {n : ℕ} (w : Fin n → ℤ) (θ : ℤ) (z : BitString n) :
+    (intLtfToSymLitGate w θ).eval z = intLtfEval w θ z := by
+  let W : ℕ := ∑ a : Fin n, (w a).natAbs
+  let e : ((a : Fin n) × Fin (w a).natAbs) ≃ Fin W :=
+    (Fintype.equivFin _).trans (finCongr (by simp only [W, Fintype.card_sigma, Fintype.card_fin]))
+  have hcnt :
+      (∑ i : Fin W, (if decide (w (e.symm i).1 < 0) then !z (e.symm i).1
+        else z (e.symm i).1).toNat) =
+      ∑ a : Fin n, (w a).natAbs * (if w a < 0 then !z a else z a).toNat := by
+    simpa only [decide_eq_true_eq, smul_eq_mul] using
+      Cslib.sum_replicated (fun a => (w a).natAbs) e
+        (fun a => (if decide (w a < 0) then !z a else z a).toNat)
+  have hsumZ := Cslib.sum_int_mul_toNat_add_negWeightShift w z
+  change decide (θ + _ ≤ ((∑ i : Fin W, (if decide (w (e.symm i).1 < 0) then !z (e.symm i).1
+    else z (e.symm i).1).toNat : ℕ) : ℤ)) = intLtfEval w θ z
+  rw [hcnt, ← hsumZ, intLtfEval, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
+  omega
+
+/-- Convert a `ThrOfPolyThrGate n` into an equivalent `ThrOfSymGate n` with the same `gateCount`,
+same top weights/threshold, and `maxBottomFanIn = maxBottomWeightL1`. -/
+private noncomputable def toThrOfSymGate {n : ℕ} (C : ThrOfPolyThrGate n) :
+    ThrOfSymGate n where
+  gateCount := C.gateCount
+  topWeight := C.topWeight
+  topThreshold := C.topThreshold
+  bottomGate j := intLtfToSymLitGate (C.bottomWeight j) (C.bottomThreshold j)
+
+private theorem eval_toThrOfSymGate {n : ℕ} (C : ThrOfPolyThrGate n) (z : BitString n) :
+    (toThrOfSymGate C).eval z = C.eval z := by
+  rw [ThrOfSymGate.eval, ThrOfPolyThrGate.eval]
+  congr 1; funext j
+  exact eval_intLtfToSymLitGate (C.bottomWeight j) (C.bottomThreshold j) z
+
+/-- **Generic sign-rank upper bound for `THR_∞ ∘ SYM`**: for any bipartite split `m₁ + m₂`, every
+`C : ThrOfSymGate (m₁ + m₂)` has sign-rank at most `1 + C.gateCount * (C.maxBottomFanIn / 2 + 1)`.
+-/
+theorem signRank_le_one_add_mul_thrOfSym {m₁ m₂ : ℕ} (C : ThrOfSymGate (m₁ + m₂)) :
+    Communication.signRank (fun (x : BitString m₁) (y : BitString m₂) =>
+        C.eval (Fin.append x y)) ≤
+      1 + C.gateCount * (C.maxBottomFanIn / 2 + 1) := by
+  refine (Communication.signRank_le_of_realThreshold C.topWeight C.topThreshold
+    fun j x y => (C.bottomGate j).eval (Fin.append x y)).trans (Nat.add_le_add_left ?_ 1)
+  have hrank (j : Fin C.gateCount) :
+      (Communication.communicationMatrix ℝ fun (x : BitString m₁) (y : BitString m₂) =>
+        (C.bottomGate j).eval (Fin.append x y)).rank ≤ C.maxBottomFanIn / 2 + 1 := by
+    refine (rank_communicationMatrix_symLitGate_le (C.bottomGate j)).trans ?_
+    have hsum_card :
+        #{i : Fin (C.bottomGate j).fanIn | ((C.bottomGate j).wire i).val < m₁} +
+        #{i : Fin (C.bottomGate j).fanIn | m₁ ≤ ((C.bottomGate j).wire i).val} =
+          (C.bottomGate j).fanIn := by
+      simpa only [not_lt, card_univ, Fintype.card_fin] using Finset.card_filter_add_card_filter_not
+        (s := (univ : Finset (Fin (C.bottomGate j).fanIn)))
+        (fun i => ((C.bottomGate j).wire i).val < m₁)
+    have hle_fan : (C.bottomGate j).fanIn ≤ C.maxBottomFanIn :=
+      Finset.le_sup (f := fun j' : Fin C.gateCount => (C.bottomGate j').fanIn) (mem_univ j)
+    omega
+  exact (sum_le_sum fun j _ => hrank j).trans_eq
+    (by simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul])
+
+/-! ### 3. Sign-rank exponential lower bounds on `IP₂` -/
+
+private theorem two_rpow_half_le_of_two_pow_le_sq {m k : ℕ} (h : 2 ^ m ≤ k ^ 2) :
+    (2 : ℝ) ^ ((m : ℝ) / 2) ≤ (k : ℝ) := by
+  have hsq : ((2 : ℝ) ^ ((m : ℝ) / 2)) ^ 2 ≤ (k : ℝ) ^ 2 := by
+    rw [← Real.rpow_natCast ((2 : ℝ) ^ ((m : ℝ) / 2)) 2,
+      ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2),
+      show ((m : ℝ) / 2) * (2 : ℕ) = (m : ℝ) by push_cast; ring, Real.rpow_natCast]
+    exact_mod_cast h
+  exact le_of_sq_le_sq hsq (Nat.cast_nonneg k)
+
+private theorem two_pow_le_thrOfSym_dotProduct_sq_of_rank_le {m r : ℕ}
+    (C : ThrOfSymGate (m + m))
+    (h : ∀ x y : BitString m, C.eval (Fin.append x y) = x ⬝ᵥ y)
+    (hrank : ∀ j : Fin C.gateCount,
+      (Communication.communicationMatrix ℝ fun x y : BitString m =>
+        (C.bottomGate j).eval (Fin.append x y)).rank ≤ r) :
+    2 ^ m ≤ (1 + C.gateCount * r) ^ 2 := by
+  have hsr : Communication.signRank (fun x y : BitString m => x ⬝ᵥ y) ≤ 1 + C.gateCount * r := by
+    rw [show (fun x y : BitString m => x ⬝ᵥ y) =
+        fun x y => ltfEval C.topWeight C.topThreshold
+          fun j => (C.bottomGate j).eval (Fin.append x y) from
+      funext fun x => funext fun y => (h x y).symm]
+    refine (Communication.signRank_le_of_realThreshold C.topWeight C.topThreshold
+      fun j x y => (C.bottomGate j).eval (Fin.append x y)).trans (Nat.add_le_add_left ?_ 1)
+    exact (sum_le_sum fun j _ => hrank j).trans_eq
+      (by simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul])
+  have hforster := Communication.two_pow_card_le_signRank_dotProduct_sq (ι := Fin m)
+  rw [Fintype.card_fin] at hforster
+  exact hforster.trans (Nat.pow_le_pow_left hsr 2)
+
+/-- **Exponential lower bound for `THR_∞ ∘ SYM` on `IP₂(m + m)`**: combining
+`signRank_le_one_add_mul_thrOfSym` with `Forster.lean`'s inner-product sign-rank bound, every
+`ThrOfSymGate (m + m)` computing `x ⬝ᵥ y` obeys
+`2 ^ m ≤ (1 + C.gateCount * (C.maxBottomFanIn / 2 + 1)) ^ 2`. -/
+theorem two_pow_le_thrOfSym_dotProduct_sq {m : ℕ} (C : ThrOfSymGate (m + m))
+    (h : ∀ x y : BitString m, C.eval (Fin.append x y) = x ⬝ᵥ y) :
+    2 ^ m ≤ (1 + C.gateCount * (C.maxBottomFanIn / 2 + 1)) ^ 2 := by
+  have hforster := Communication.two_pow_card_le_signRank_dotProduct_sq (ι := Fin m)
+  rw [Fintype.card_fin, show (fun x y : BitString m => x ⬝ᵥ y) = fun x y => C.eval (Fin.append x y)
+    from funext fun x => funext fun y => (h x y).symm] at hforster
+  exact hforster.trans (Nat.pow_le_pow_left (signRank_le_one_add_mul_thrOfSym C) 2)
+
+/-- **Exponential lower bound for simple-literal `THR_∞ ∘ SYM` on `IP₂(m + m)`**: when no bottom
+symmetric gate repeats a signed literal `(wire, polarity)`, combining
+`rank_communicationMatrix_symLitGate_le_of_injective` with `Forster.lean`'s inner-product bound
+gives `2 ^ ((m : ℝ) / 2) ≤ 1 + C.gateCount * (m + 1)`. -/
+theorem two_pow_half_le_thrOfSym_dotProduct_of_injective_lit {m : ℕ} (C : ThrOfSymGate (m + m))
+    (hinj : ∀ j : Fin C.gateCount,
+      Function.Injective fun i => ((C.bottomGate j).wire i, (C.bottomGate j).negated i))
+    (h : ∀ x y : BitString m, C.eval (Fin.append x y) = x ⬝ᵥ y) :
+    (2 : ℝ) ^ ((m : ℝ) / 2) ≤ 1 + (C.gateCount : ℝ) * ((m : ℝ) + 1) := by
+  have hnat := two_pow_le_thrOfSym_dotProduct_sq_of_rank_le C h fun j => by
+    simpa only [min_self] using
+      rank_communicationMatrix_symLitGate_le_of_injective (C.bottomGate j) (hinj j)
+  simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_one] using two_rpow_half_le_of_two_pow_le_sq hnat
+
+/-- **Exponential lower bound for `THR_∞ ∘ THR_W` on `IP₂(m + m)`**: reducing each integer-weight
+bottom LTF to a `SymLitGate` of fan-in equal to its `ℓ₁`-weight and applying
+`two_pow_le_thrOfSym_dotProduct_sq` gives
+`2 ^ ((m : ℝ) / 2) ≤ 1 + C.gateCount * (C.maxBottomWeightL1 / 2 + 1)`. -/
+theorem two_pow_half_le_thrOfPolyThr_dotProduct {m : ℕ} (C : ThrOfPolyThrGate (m + m))
+    (h : ∀ x y : BitString m, C.eval (Fin.append x y) = x ⬝ᵥ y) :
+    (2 : ℝ) ^ ((m : ℝ) / 2) ≤ 1 + (C.gateCount : ℝ) * ((C.maxBottomWeightL1 : ℝ) / 2 + 1) := by
+  have hnat := two_pow_le_thrOfSym_dotProduct_sq (toThrOfSymGate C) fun x y =>
+    (eval_toThrOfSymGate C (Fin.append x y)).trans (h x y)
+  have hreal := two_rpow_half_le_of_two_pow_le_sq hnat
+  have hdiv : 2 * (C.maxBottomWeightL1 / 2) ≤ C.maxBottomWeightL1 := Nat.mul_div_le _ 2
+  exact hreal.trans (by
+    change ((1 + C.gateCount * (C.maxBottomWeightL1 / 2 + 1) : ℕ) : ℝ) ≤ _
+    cast_nlinarith [hdiv])
+
+/-! ### 4. Bridges, class inclusions, `innerProduct ∈ AC⁰[2] ⊆ TC⁰`, and separations -/
+
+/-- Bridge from native `WeightedThreshold.depthTwo`: any `depthTwo top bottom args` whose bottom
+gates have integer weights and thresholds evaluates identically to a `ThrOfPolyThrGate n` with
+`gateCount = top.arity` and `maxBottomWeightL1 ≤ sup_j ∑ b, |w j b|`. -/
+theorem exists_thrOfPolyThrGate_of_depthTwo {n : ℕ} (top : Op) (bottom : Fin top.arity → Op)
+    (args : ∀ j, Fin (bottom j).arity → Fin n)
+    (w : ∀ j, Fin (bottom j).arity → ℤ) (θ : Fin top.arity → ℤ)
+    (hw : ∀ j, (bottom j).weight = fun b => (w j b : ℝ))
+    (hθ : ∀ j, (bottom j).threshold = (θ j : ℝ)) :
+    ∃ C : ThrOfPolyThrGate n,
+      C.gateCount = top.arity ∧
+      C.maxBottomWeightL1 ≤ (univ.sup fun j : Fin top.arity => ∑ b, (w j b).natAbs) ∧
+      ∀ z : BitString n, (depthTwo top bottom args).eval interpretation z 0 = C.eval z := by
+  refine ⟨{
+    gateCount := top.arity
+    topWeight := top.weight
+    topThreshold := top.threshold
+    bottomWeight := fun j a => ∑ b : Fin (bottom j).arity with args j b = a, w j b
+    bottomThreshold := θ
+  }, rfl, ?_, fun z => ?_⟩
+  · refine Finset.sup_le fun j _ => ?_
+    have htri :
+        (∑ a : Fin n, (∑ b : Fin (bottom j).arity with args j b = a, w j b).natAbs) ≤
+          ∑ b : Fin (bottom j).arity, (w j b).natAbs :=
+      (sum_le_sum fun a _ => Int.natAbs_sum_le _ _).trans_eq
+        (Finset.sum_fiberwise_of_maps_to (fun _ _ => mem_univ _) _)
+    exact htri.trans
+      (Finset.le_sup (f := fun j : Fin top.arity => ∑ b, (w j b).natAbs) (mem_univ j))
+  · rw [eval_depthTwo, interpretation_eq_ltfEval, ThrOfPolyThrGate.eval]
+    congr 1; funext j
+    rw [interpretation_eq_ltfEval, hw j, hθ j, ltfEval_intCast, intLtfEval, intLtfEval]
+    congr 2
+    exact sum_mul_comp_eq_sum_fiberwise (w j) (args j) fun a => ((z a).toNat : ℤ)
+
+/-- **`MAJ ∘ MAJ ⊆ THR_∞ ∘ THR_{poly}`**: dropping zero-weight top gates keeps
+`gateCount ≤ topWeightL1` and preserves `maxBottomWeightL1`. -/
+theorem majOfMajClass_subset_thrOfPolyThrClass : MajOfMajClass ⊆ ThrOfPolyThrClass := by
+  rintro L ⟨s, hs, hL⟩
+  refine ⟨s, hs, fun n => ?_⟩
+  obtain ⟨C, htop, hbot, heval⟩ := hL n
+  let supp : Finset (Fin C.gateCount) := univ.filter fun j => C.topWeight j ≠ 0
+  let e : Fin supp.card ≃ supp := (Fintype.equivFinOfCardEq (Fintype.card_coe supp)).symm
+  let C' : ThrOfPolyThrGate n := {
+    gateCount := supp.card
+    topWeight := fun k => (C.topWeight (e k).val : ℝ)
+    topThreshold := (C.topThreshold : ℝ)
+    bottomWeight := fun k => C.bottomWeight (e k).val
+    bottomThreshold := fun k => C.bottomThreshold (e k).val
+  }
+  refine ⟨C', ?_, ?_, fun x => ?_⟩
+  · have hcard : supp.card ≤ C.topWeightL1 :=
+      (by simp only [sum_const, smul_eq_mul, mul_one] : supp.card = ∑ _j ∈ supp, 1).trans_le <|
+        (sum_le_sum fun j hj => Int.natAbs_pos.mpr (mem_filter.mp hj).2).trans
+          (sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _)
+    exact hcard.trans htop
+  · exact (Finset.sup_le fun k _ => Finset.le_sup
+      (f := fun j : Fin C.gateCount => ∑ a : Fin n, (C.bottomWeight j a).natAbs)
+      (mem_univ (e k).val)).trans hbot
+  · rw [heval x]
+    suffices h : C.eval x = C'.eval x by rw [h]
+    rw [ThrOfPolyThrGate.eval, MajOfMajGate.eval, ← ltfEval_intCast, ltfEval, ltfEval]
+    congr 2
+    rw [← Finset.sum_subset (subset_univ supp) fun j _ hj => by
+      simp [show C.topWeight j = 0 by simpa [supp] using hj],
+      ← Finset.sum_coe_sort supp, ← e.sum_comp]
+
+/-- **`THR_∞ ∘ AND ⊆ THR_∞ ∘ THR_{poly}`**: every literal conjunction is an integer LTF of
+`ℓ₁`-weight at most `n`. -/
+theorem thrOfAndClass_subset_thrOfPolyThrClass : ThrOfAndClass ⊆ ThrOfPolyThrClass := by
+  rintro L ⟨s, hs, hL⟩
+  refine ⟨fun n => s n + n, by fun_prop, fun n => ?_⟩
+  obtain ⟨C, ht, heval⟩ := hL n
+  let wBot (r : Fin C.termCount) (a : Fin n) : ℤ :=
+    if Disjoint (C.posLits r) (C.negLits r) then
+      if a ∈ C.posLits r then 1 else if a ∈ C.negLits r then -1 else 0
+    else 0
+  let θBot (r : Fin C.termCount) : ℤ :=
+    if Disjoint (C.posLits r) (C.negLits r) then ((C.posLits r).card : ℤ) else 1
+  let C' : ThrOfPolyThrGate n := ⟨C.termCount, C.weight, C.threshold, wBot, θBot⟩
+  have hterm (r : Fin C.termCount) (x : BitString n) :
+      intLtfEval (wBot r) (θBot r) x = literalTermEval (C.posLits r) (C.negLits r) x := by
+    rw [intLtfEval, literalTermEval, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
+    by_cases hdisj : Disjoint (C.posLits r) (C.negLits r)
+    · simp only [wBot, θBot, hdisj, ite_true]
+      have hsplit :
+          (∑ a : Fin n, (if a ∈ C.posLits r then (1 : ℤ) else if a ∈ C.negLits r then -1 else 0) *
+              ((x a).toNat : ℤ)) =
+            (∑ a ∈ C.posLits r, ((x a).toNat : ℤ)) - ∑ a ∈ C.negLits r, ((x a).toNat : ℤ) := by
+        have hpt (a : Fin n) :
+            (if a ∈ C.posLits r then (1 : ℤ) else if a ∈ C.negLits r then -1 else 0) *
+              ((x a).toNat : ℤ) =
+            (if a ∈ C.posLits r then ((x a).toNat : ℤ) else 0) -
+              (if a ∈ C.negLits r then ((x a).toNat : ℤ) else 0) := by
+          by_cases haP : a ∈ C.posLits r
+          · simp [haP, Finset.disjoint_left.mp hdisj haP]
+          · by_cases haN : a ∈ C.negLits r <;> simp [haP, haN]
+        simp only [hpt, sum_sub_distrib, ← Finset.sum_filter, filter_mem_eq_inter, univ_inter]
+      have hP_le : (∑ a ∈ C.posLits r, ((x a).toNat : ℤ)) ≤ ∑ _a ∈ C.posLits r, (1 : ℤ) :=
+        sum_le_sum fun a _ => by cases x a <;> norm_num
+      have hN_nn : (0 : ℤ) ≤ ∑ a ∈ C.negLits r, ((x a).toNat : ℤ) :=
+        sum_nonneg fun a _ => Nat.cast_nonneg _
+      have hcardP : (∑ _a ∈ C.posLits r, (1 : ℤ)) = ((C.posLits r).card : ℤ) := by simp
+      rw [hsplit]
+      constructor
+      · intro hge
+        have hPeq := (Finset.sum_eq_sum_iff_of_le (s := C.posLits r)
+          (f := fun a => ((x a).toNat : ℤ)) (g := fun _ => (1 : ℤ)) fun a _ => by
+            cases x a <;> norm_num).mp (by omega)
+        have hNeq := (Finset.sum_eq_zero_iff_of_nonneg (s := C.negLits r)
+          (f := fun a => ((x a).toNat : ℤ)) fun a _ => Nat.cast_nonneg _).mp (by omega)
+        exact ⟨fun a ha => by have := hPeq a ha; cases hx : x a <;> simp_all,
+          fun a ha => by have := hNeq a ha; cases hx : x a <;> simp_all⟩
+      · rintro ⟨hP, hN⟩
+        have h1 : (∑ a ∈ C.posLits r, ((x a).toNat : ℤ)) = ((C.posLits r).card : ℤ) :=
+          calc ∑ a ∈ C.posLits r, ((x a).toNat : ℤ)
+              = ∑ _a ∈ C.posLits r, (1 : ℤ) := sum_congr rfl fun a ha => by simp [hP a ha]
+            _ = ((C.posLits r).card : ℤ) := by simp
+        have h2 : (∑ a ∈ C.negLits r, ((x a).toNat : ℤ)) = 0 :=
+          sum_eq_zero fun a ha => by simp [hN a ha]
+        omega
+    · simp only [wBot, θBot, hdisj, ite_false, zero_mul, sum_const_zero]
+      refine ⟨fun h => by omega, fun ⟨hP, hN⟩ => ?_⟩
+      obtain ⟨a, haP, haN⟩ := Finset.not_disjoint_iff.mp hdisj
+      have h1 := hP a haP; have h2 := hN a haN; simp_all
+  refine ⟨C', ht.trans (Nat.le_add_right _ _), ?_, fun x => by
+    simp only [heval x, C', ThrOfPolyThrGate.eval, ThrOfAndGate.eval, hterm]⟩
+  refine (Finset.sup_le fun r _ => ?_).trans (Nat.le_add_left n (s n))
+  calc (∑ a : Fin n, (wBot r a).natAbs)
+      ≤ ∑ _a : Fin n, 1 := sum_le_sum fun a _ => by dsimp only [wBot]; split_ifs <;> decide
+    _ = n := by simp
+
+/-- **`THR_∞ ∘ THR_{poly} ⊆ THR_∞ ∘ SYM`**. -/
+theorem thrOfPolyThrClass_subset_thrOfSymClass : ThrOfPolyThrClass ⊆ ThrOfSymClass := by
+  rintro L ⟨s, hs, hL⟩
+  refine ⟨s, hs, fun n => ?_⟩
+  obtain ⟨C, hg, hw, heval⟩ := hL n
+  exact ⟨toThrOfSymGate C, hg, hw, fun x => by simpa only [eval_toThrOfSymGate] using heval x⟩
+
+-- Checked non-vacuity witnesses for `ThrOfPolyThrClass` and `ThrOfSymClass`.
+private example : firstBitLang ∈ ThrOfPolyThrClass :=
+  majOfMajClass_subset_thrOfPolyThrClass firstBitLang_mem_majOfMajClass
+
+private example : firstBitLang ∈ ThrOfSymClass :=
+  thrOfPolyThrClass_subset_thrOfSymClass
+    (majOfMajClass_subset_thrOfPolyThrClass firstBitLang_mem_majOfMajClass)
+
+/-- **`Cslib.Language.innerProduct ∈ AC⁰[2]`**: on even lengths `n`, `innerProduct` is computed by
+a depth-2 `MOD_2 ∘ AND_2` circuit of size `n / 2 + 1`, and on odd lengths by constant `false`. -/
+theorem innerProduct_mem_AC0Mod_two : Cslib.Language.innerProduct ∈ AC0Mod 2 := by
+  refine ConstDepth.mem_iff.2 ⟨2, fun n => n / 2 + 1, by fun_prop, fun n => ?_⟩
+  by_cases hpar : n % 2 = 0
+  · obtain ⟨m, rfl⟩ : ∃ m, n = m + m := ⟨n / 2, by omega⟩
+    refine ⟨Unbounded.innerProductCircuit m, fun x => ?_,
+      Unbounded.depth_innerProductCircuit_le m,
+      by simp only [Unbounded.size_innerProductCircuit]; omega⟩
+    funext o
+    rw [Subsingleton.elim o 0, single_apply]
+    let a : BitString m := fun i => x (Fin.castAdd m i)
+    let b : BitString m := fun i => x (Fin.natAdd m i)
+    have hx : x = Fin.append a b :=
+      funext (Fin.addCases (fun j => (Fin.append_left a b j).symm)
+        (fun j => (Fin.append_right a b j).symm))
+    rw [hx, Unbounded.eval_innerProductCircuit, Language.slice, Bool.eq_iff_iff,
+      @decide_eq_true_iff _ (Classical.propDecidable _), List.ofFn_fin_append,
+      Cslib.Language.ofFn_append_mem_innerProduct_iff]
+  · refine ⟨Unbounded.constCircuit Unbounded.toExt false, fun x => ?_,
+      (Unbounded.depth_constCircuit_le false).trans (by omega),
+      (Unbounded.size_constCircuit false).le.trans (Nat.le_add_left 1 _)⟩
+    funext o
+    rw [Subsingleton.elim o 0, single_apply, Unbounded.eval_constCircuit]
+    symm
+    rw [Language.slice, decide_eq_false_iff_not]
+    intro hmem
+    exact hpar (by simpa only [List.length_ofFn] using hmem.1)
+
+/-- **`Cslib.Language.innerProduct ∉ THR_∞ ∘ SYM`**: no polynomial-size, polynomial-fan-in
+`THR_∞ ∘ SYM` family (even with completely unrestricted real top weights and threshold) decides
+`Cslib.Language.innerProduct`. -/
+theorem innerProduct_notMem_thrOfSymClass : Cslib.Language.innerProduct ∉ ThrOfSymClass := by
+  rintro ⟨s, hs, hC⟩
+  have hpoly : PolynomiallyBounded (fun n => (1 + s n * (s n / 2 + 1)) ^ 2) := by
+    have hdiv : PolynomiallyBounded (fun n => s n / 2) :=
+      hs.mono (Eventually.of_forall fun n => Nat.div_le_self (s n) 2)
+    fun_prop
+  obtain ⟨N, hN⟩ := eventually_atTop.mp (hpoly.eventually_lt_two_pow_div (m := 2) (by decide))
+  obtain ⟨C, hg, hfan, heval⟩ := hC (N + N)
+  have hcomp (x y : BitString N) : C.eval (Fin.append x y) = x ⬝ᵥ y :=
+    Bool.eq_iff_iff.mpr ((heval (Fin.append x y)).symm.trans
+      ((List.ofFn_fin_append x y) ▸ Cslib.Language.ofFn_append_mem_innerProduct_iff x y))
+  have hlb := two_pow_le_thrOfSym_dotProduct_sq C hcomp
+  have hub := hN (N + N) (by omega)
+  rw [show (N + N) / 2 = N by omega] at hub
+  have hmono : (1 + C.gateCount * (C.maxBottomFanIn / 2 + 1)) ^ 2 ≤
+      (1 + s (N + N) * (s (N + N) / 2 + 1)) ^ 2 :=
+    Nat.pow_le_pow_left
+      (Nat.add_le_add_left
+        (Nat.mul_le_mul hg (Nat.add_le_add_right (Nat.div_le_div_right hfan) 1)) 1) 2
+  omega
+
+/-- **`P ⊄ THR_∞ ∘ SYM`** (unconditional; implies `P ⊄ THR_∞ ∘ THR_{poly}` via
+`thrOfPolyThrClass_subset_thrOfSymClass`). -/
+theorem P_not_subset_thrOfSymClass : ¬ Complexity.P encBits ⊆ ThrOfSymClass :=
+  fun h => innerProduct_notMem_thrOfSymClass (h innerProduct_mem_P)
+
+/-- **`AC⁰[2] ⊄ THR_∞ ∘ SYM`** (unconditional; implies `AC⁰[2] ⊄ THR_∞ ∘ THR_{poly}` via
+`thrOfPolyThrClass_subset_thrOfSymClass`). -/
+theorem AC0Mod_two_not_subset_thrOfSymClass :
+    ¬ (AC0Mod 2 : Set (Set (List Bool))) ⊆ ThrOfSymClass :=
+  fun h => innerProduct_notMem_thrOfSymClass (h innerProduct_mem_AC0Mod_two)
+
+/-- **`TC⁰ ⊄ THR_∞ ∘ SYM`** (unconditional; follows from `innerProduct ∈ AC⁰[2] ⊆ TC⁰` and
+`innerProduct ∉ THR_∞ ∘ SYM`). -/
+theorem TC0_not_subset_thrOfSymClass : ¬ (TC0 : Set (Set (List Bool))) ⊆ ThrOfSymClass :=
+  fun h => innerProduct_notMem_thrOfSymClass (h (AC0Mod_subset_TC0 2 innerProduct_mem_AC0Mod_two))
+
+end Cslib.Circuits.Boolean.WeightedThreshold

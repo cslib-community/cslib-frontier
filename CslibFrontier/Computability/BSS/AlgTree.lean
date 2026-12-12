@@ -1644,7 +1644,8 @@ theorem AlgTree.exists_rational_repr_of_card_gt {K : Type u} [Field K] [Fintype 
       D ≠ 0 ∧ f * D = N ∧
       HasCircuit N (5 * T.depth + 3) ∧ HasCircuit D (5 * T.depth + 3) :=
   T.exists_rational_repr_of_nonvanish hcomp fun _ hp hdeg => by
-    obtain ⟨x₀, _, hx₀⟩ := MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hp
+    obtain ⟨x₀, _, hx₀⟩ :=
+      Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hp
       (S := Finset.univ) (by simpa only [Finset.card_univ] using lt_of_le_of_lt hdeg hcard)
     exact ⟨x₀, hx₀⟩
 

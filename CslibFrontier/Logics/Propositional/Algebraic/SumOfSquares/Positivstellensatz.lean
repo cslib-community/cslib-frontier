@@ -11,9 +11,8 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Basic
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
 
 /-!
 # Positivstellensatz refutations with inequalities
@@ -53,22 +52,27 @@ directly as a linear functional. Applying `Ẽ` to a refutation gives `0 + (nonn
 (`Psatz.PseudoExpectation.not_refutableInDegree`). This is the easy direction of the duality
 [Barak and Steurer, lecture "The sos algorithm over general domains", Theorem 8, case
 `f = -1`][BarakSteurer2016]. Evaluation at a point that satisfies the inequalities and makes the
-equations vanish is a pseudo-expectation (`Psatz.PseudoExpectation.ofEval`). The converse of the
-duality is not formalized.
+equations vanish is a pseudo-expectation (`Psatz.PseudoExpectation.ofEval`). The converse direction
+over `ℝ` (general-domain closure duality in finitely many variables, and order-unit / Archimedean
+duality over arbitrary variable sets) is formalized in
+`CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Duality`, built around the degree-`d`
+Positivstellensatz cone (`Psatz.cone`).
 
 ## Main definitions
 
 * `Cslib.Logic.PL.SOS.Psatz.Summand`: a summand `c · s ^ 2 · ∏_{f ∈ S} f`.
 * `Cslib.Logic.PL.SOS.Psatz.Refutation`: Positivstellensatz refutations of degree at most `d`.
 * `Cslib.Logic.PL.SOS.Psatz.RefutableInDegree`: a refutation of degree at most `d` exists.
+* `Cslib.Logic.PL.SOS.Psatz.cone`: the degree-`≤ d` Positivstellensatz cone.
 * `Cslib.Logic.PL.SOS.Psatz.PseudoExpectation`: pseudo-expectations of degree `d`.
 * `Cslib.Logic.PL.SOS.Psatz.booleanAxioms`, `Cslib.Logic.PL.SOS.Psatz.boxIneqs`: the Boolean
   axioms `xᵥ ² - xᵥ = 0` and `0/1` box inequalities `xᵥ ≥ 0`, `1 - xᵥ ≥ 0`.
 
 ## Main results
 
-* `Cslib.Logic.PL.SOS.Psatz.PseudoExpectation.not_refutableInDegree`: a degree-`d`
-  pseudo-expectation rules out refutations of degree at most `d`.
+* `Cslib.Logic.PL.SOS.Psatz.PseudoExpectation.nonneg_of_mem_cone`,
+  `Cslib.Logic.PL.SOS.Psatz.PseudoExpectation.not_refutableInDegree`: a degree-`d`
+  pseudo-expectation is nonnegative on `cone I E d` and rules out refutations of degree at most `d`.
 * `Cslib.Logic.PL.SOS.Psatz.RefutableInDegree.not_exists_eval`: soundness.
 * `Cslib.Logic.PL.SOS.Psatz.RefutableInDegree.of_sum`: building refutations from finite
   families.
@@ -144,6 +148,56 @@ theorem totalDegree_toPoly [IsDomain R] (t : Summand σ R) (hc : t.weight ≠ 0)
     (pow_ne_zero 2 hs), totalDegree_C, sq, totalDegree_mul_of_isDomain hs hs, hprod _ hS]
   ring
 
+private theorem prod_inter_sq_mul_symmDiff [DecidableEq (MvPolynomial σ R)]
+    (S₁ S₂ : Finset (MvPolynomial σ R)) :
+    (∏ f ∈ S₁, f) * (∏ f ∈ S₂, f) =
+      (∏ f ∈ S₁ ∩ S₂, f) ^ 2 * ∏ f ∈ symmDiff S₁ S₂, f := by
+  have h1 : ∏ f ∈ S₁, f = (∏ f ∈ S₁ ∩ S₂, f) * ∏ f ∈ S₁ \ S₂, f :=
+    (Finset.prod_inter_mul_prod_sdiff S₁ S₂ id).symm
+  have h2 : ∏ f ∈ S₂, f = (∏ f ∈ S₂ ∩ S₁, f) * ∏ f ∈ S₂ \ S₁, f :=
+    (Finset.prod_inter_mul_prod_sdiff S₂ S₁ id).symm
+  have hsd : ∏ f ∈ symmDiff S₁ S₂, f = (∏ f ∈ S₁ \ S₂, f) * ∏ f ∈ S₂ \ S₁, f := by
+    rw [Finset.symmDiff_def, Finset.prod_union disjoint_sdiff_sdiff]
+  rw [h1, h2, hsd, Finset.inter_comm S₂ S₁]
+  ring
+
+private theorem deg_inter_symmDiff [DecidableEq (MvPolynomial σ R)]
+    (S₁ S₂ : Finset (MvPolynomial σ R)) :
+    2 * ∑ f ∈ S₁ ∩ S₂, f.totalDegree + ∑ f ∈ symmDiff S₁ S₂, f.totalDegree =
+      ∑ f ∈ S₁, f.totalDegree + ∑ f ∈ S₂, f.totalDegree := by
+  have h1 : ∑ f ∈ S₁, f.totalDegree =
+      ∑ f ∈ S₁ ∩ S₂, f.totalDegree + ∑ f ∈ S₁ \ S₂, f.totalDegree :=
+    (Finset.sum_inter_add_sum_sdiff S₁ S₂ MvPolynomial.totalDegree).symm
+  have h2 : ∑ f ∈ S₂, f.totalDegree =
+      ∑ f ∈ S₂ ∩ S₁, f.totalDegree + ∑ f ∈ S₂ \ S₁, f.totalDegree :=
+    (Finset.sum_inter_add_sum_sdiff S₂ S₁ MvPolynomial.totalDegree).symm
+  have hsd : ∑ f ∈ symmDiff S₁ S₂, f.totalDegree =
+      ∑ f ∈ S₁ \ S₂, f.totalDegree + ∑ f ∈ S₂ \ S₁, f.totalDegree := by
+    rw [Finset.symmDiff_def, Finset.sum_union disjoint_sdiff_sdiff]
+  rw [h1, h2, hsd, Finset.inter_comm S₂ S₁]
+  omega
+
+private noncomputable def mulComb [DecidableEq (MvPolynomial σ R)]
+    (t₁ t₂ : Summand σ R) : Summand σ R :=
+  ⟨symmDiff t₁.factors t₂.factors, t₁.weight * t₂.weight,
+    t₁.base * t₂.base * ∏ f ∈ t₁.factors ∩ t₂.factors, f⟩
+
+private theorem toPoly_mulComb [DecidableEq (MvPolynomial σ R)]
+    (t₁ t₂ : Summand σ R) : (t₁.mulComb t₂).toPoly = t₁.toPoly * t₂.toPoly := by
+  have hpr := prod_inter_sq_mul_symmDiff t₁.factors t₂.factors
+  simp only [mulComb, toPoly_def, map_mul, mul_pow]
+  rw [mul_assoc (C t₁.weight * C t₂.weight), mul_assoc (t₁.base ^ 2 * t₂.base ^ 2), ← hpr]
+  ring
+
+private theorem degree_mulComb_le [DecidableEq (MvPolynomial σ R)]
+    (t₁ t₂ : Summand σ R) : (t₁.mulComb t₂).degree ≤ t₁.degree + t₂.degree := by
+  simp only [mulComb, degree_def]
+  have hmul : (t₁.base * t₂.base * ∏ f ∈ t₁.factors ∩ t₂.factors, f).totalDegree ≤
+      t₁.base.totalDegree + t₂.base.totalDegree +
+        ∑ f ∈ t₁.factors ∩ t₂.factors, f.totalDegree := by total_degree
+  have hsum := deg_inter_symmDiff t₁.factors t₂.factors
+  omega
+
 end Summand
 
 variable [LinearOrder R]
@@ -211,6 +265,258 @@ theorem RefutableInDegree.of_sum {I E : Set (MvPolynomial σ R)} {d : ℕ} {ι �
   all_goals rintro _ ⟨i, rfl⟩
   exacts [hg i, hgd i, ht i, hw i, hd i]
 
+/-! ### The Positivstellensatz cone of degree at most `d` -/
+
+/-- The **Positivstellensatz cone** of degree at most `d`: polynomials representable as a finite sum
+of degree-`≤ d` multiples of equations `g ∈ E` and nonnegative weighted summands
+`c · s ^ 2 · ∏_{f ∈ S} f` with `S ⊆ I`, `c ≥ 0`, and formal degree `≤ d`. -/
+@[expose] def cone (I E : Set (MvPolynomial σ R)) (d : ℕ) : Set (MvPolynomial σ R) :=
+  {p | ∃ (eqTerms : List (MvPolynomial σ R × MvPolynomial σ R))
+      (summands : List (Summand σ R)),
+    (eqTerms.map fun q => q.1 * q.2).sum + (summands.map Summand.toPoly).sum = p ∧
+    (∀ q ∈ eqTerms, q.2 ∈ E) ∧
+    (∀ q ∈ eqTerms, (q.1 * q.2).totalDegree ≤ d) ∧
+    (∀ t ∈ summands, ↑t.factors ⊆ I) ∧
+    (∀ t ∈ summands, 0 ≤ t.weight) ∧
+    (∀ t ∈ summands, t.degree ≤ d)}
+
+section Cone
+
+variable {I E : Set (MvPolynomial σ R)} {d : ℕ}
+
+/-- A polynomial `-1` lies in `cone I E d` exactly when `(I, E)` has a Positivstellensatz
+refutation of degree at most `d`. -/
+theorem neg_one_mem_cone_iff :
+    (-1 : MvPolynomial σ R) ∈ cone I E d ↔ RefutableInDegree I E d := by
+  rw [refutableInDegree_iff]
+  constructor
+  · rintro ⟨eqTerms, summands, heq, heqM, heqD, hfac, hw, hdeg⟩
+    exact ⟨⟨eqTerms, summands, heq, heqM, heqD, hfac, hw, hdeg⟩⟩
+  · rintro ⟨r⟩
+    exact ⟨r.eqTerms, r.summands, r.eq, r.eqTerm_mem, r.totalDegree_eqTerm_le,
+      r.factors_subset, r.weight_nonneg, r.degree_le⟩
+
+/-- Zero lies in `cone I E d`. -/
+theorem zero_mem_cone : (0 : MvPolynomial σ R) ∈ cone I E d :=
+  ⟨[], [], by simp, by simp, by simp, by simp, by simp, by simp⟩
+
+/-- `cone I E d` is closed under addition. -/
+theorem add_mem_cone {p q : MvPolynomial σ R} (hp : p ∈ cone I E d) (hq : q ∈ cone I E d) :
+    p + q ∈ cone I E d := by
+  obtain ⟨e₁, s₁, h₁, he₁, hd₁, hf₁, hw₁, hsd₁⟩ := hp
+  obtain ⟨e₂, s₂, h₂, he₂, hd₂, hf₂, hw₂, hsd₂⟩ := hq
+  refine ⟨e₁ ++ e₂, s₁ ++ s₂, ?_,
+    fun x hx => (List.mem_append.1 hx).elim (he₁ x) (he₂ x),
+    fun x hx => (List.mem_append.1 hx).elim (hd₁ x) (hd₂ x),
+    fun t ht => (List.mem_append.1 ht).elim (hf₁ t) (hf₂ t),
+    fun t ht => (List.mem_append.1 ht).elim (hw₁ t) (hw₂ t),
+    fun t ht => (List.mem_append.1 ht).elim (hsd₁ t) (hsd₂ t)⟩
+  simp only [List.map_append, List.sum_append, ← h₁, ← h₂]
+  ring
+
+/-- Every finite sum of members of `cone I E d` lies in `cone I E d`. -/
+theorem sum_mem_cone {α : Type*} (s : Finset α) {f : α → MvPolynomial σ R}
+    (hf : ∀ i ∈ s, f i ∈ cone I E d) : ∑ i ∈ s, f i ∈ cone I E d := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp [zero_mem_cone]
+  | @insert a s ha ih =>
+    rw [Finset.sum_insert ha]
+    exact add_mem_cone (hf a (Finset.mem_insert_self a s))
+      (ih fun i hi => hf i (Finset.mem_insert_of_mem hi))
+
+/-- Every list sum of members of `cone I E d` lies in `cone I E d`. -/
+theorem list_sum_mem_cone {L : List (MvPolynomial σ R)}
+    (hL : ∀ p ∈ L, p ∈ cone I E d) : L.sum ∈ cone I E d := by
+  induction L with
+  | nil => simp [zero_mem_cone]
+  | cons p L ih =>
+    rw [List.sum_cons]
+    exact add_mem_cone (hL p List.mem_cons_self) (ih fun q hq => hL q (List.mem_cons_of_mem _ hq))
+
+/-- Every single valid summand lies in `cone I E d`. -/
+theorem summand_toPoly_mem_cone {t : Summand σ R} (hfac : ↑t.factors ⊆ I)
+    (hw : 0 ≤ t.weight) (hdeg : t.degree ≤ d) : t.toPoly ∈ cone I E d :=
+  ⟨[], [t], by simp, by simp, by simp, by simpa using hfac, by simpa using hw, by simpa using hdeg⟩
+
+/-- Every degree-`≤ d` multiple `h * g` of an equation `g ∈ E` lies in `cone I E d`. -/
+theorem mul_mem_cone_of_mem_E {h g : MvPolynomial σ R} (hg : g ∈ E)
+    (hdeg : (h * g).totalDegree ≤ d) : h * g ∈ cone I E d :=
+  ⟨[(h, g)], [], by simp, by simpa using hg, by simpa using hdeg, by simp, by simp, by simp⟩
+
+/-- `cone I E d` is closed under multiplication by nonnegative scalars. -/
+theorem smul_mem_cone [IsOrderedRing R] {c : R} (hc : 0 ≤ c) {p : MvPolynomial σ R}
+    (hp : p ∈ cone I E d) : c • p ∈ cone I E d := by
+  obtain ⟨eqs, sums, rfl, heM, heD, hsF, hsW, hsD⟩ := hp
+  rw [smul_eq_C_mul, mul_add, ← List.sum_map_mul_left, ← List.sum_map_mul_left]
+  refine add_mem_cone (list_sum_mem_cone ?_) (list_sum_mem_cone ?_)
+  · simp only [List.forall_mem_map]
+    intro q hq
+    rw [← mul_assoc]
+    exact mul_mem_cone_of_mem_E (heM q hq) <| by
+      rw [mul_assoc]
+      total_degree [heD q hq]
+  · simp only [List.forall_mem_map]
+    intro t ht
+    have hpoly : C c * t.toPoly = (⟨t.factors, c * t.weight, t.base⟩ : Summand σ R).toPoly := by
+      simp only [Summand.toPoly_def, map_mul]
+      ring
+    rw [hpoly]
+    exact summand_toPoly_mem_cone (hsF t ht) (mul_nonneg hc (hsW t ht))
+      (by simpa [Summand.degree_def] using hsD t ht)
+
+/-- `cone` is monotone in `I`, `E`, and `d`. -/
+theorem cone_mono {I I' E E' : Set (MvPolynomial σ R)} {d d' : ℕ}
+    (hI : I ⊆ I') (hE : E ⊆ E') (hd : d ≤ d') : cone I E d ⊆ cone I' E' d' := by
+  rintro p ⟨eqs, sums, heq, heM, heD, hsF, hsW, hsD⟩
+  exact ⟨eqs, sums, heq, fun q hq => hE (heM q hq), fun q hq => (heD q hq).trans hd,
+    fun t ht => (hsF t ht).trans hI, hsW, fun t ht => (hsD t ht).trans hd⟩
+
+/-- Every weighted square `C c * s ^ 2` with `c ≥ 0` and `2 * s.totalDegree ≤ d` lies in
+`cone I E d`. -/
+theorem nonneg_mul_sq_mem_cone {c : R} (hc : 0 ≤ c) {s : MvPolynomial σ R}
+    (hs : 2 * s.totalDegree ≤ d) : C c * s ^ 2 ∈ cone I E d := by
+  simpa [Summand.toPoly_def] using
+    summand_toPoly_mem_cone (I := I) (E := E) (t := ⟨∅, c, s⟩) (by simp) hc
+      (by simpa [Summand.degree_def] using hs)
+
+/-- Every square `s ^ 2` with `2 * s.totalDegree ≤ d` lies in `cone I E d`. -/
+theorem sq_mem_cone [IsOrderedRing R] {s : MvPolynomial σ R} (hs : 2 * s.totalDegree ≤ d) :
+    s ^ 2 ∈ cone I E d := by
+  simpa using nonneg_mul_sq_mem_cone (I := I) (E := E) zero_le_one hs
+
+/-- Every nonnegative constant `C c` (`0 ≤ c`) lies in `cone I E d`. -/
+theorem C_nonneg_mem_cone {c : R} (hc : 0 ≤ c) : C c ∈ cone I E d := by
+  simpa using nonneg_mul_sq_mem_cone (I := I) (E := E) (d := d) (s := 1) hc (by simp)
+
+/-- `1` lies in `cone I E d`. -/
+theorem one_mem_cone [IsOrderedRing R] : (1 : MvPolynomial σ R) ∈ cone I E d := by
+  simpa using C_nonneg_mem_cone (σ := σ) (I := I) (E := E) (d := d) (c := 1) zero_le_one
+
+/-- Every member of `I` of total degree at most `d` lies in `cone I E d`. -/
+theorem mem_cone_of_mem_I [IsOrderedRing R] {f : MvPolynomial σ R}
+    (hf : f ∈ I) (hdeg : f.totalDegree ≤ d) : f ∈ cone I E d := by
+  simpa [Summand.toPoly_def] using
+    summand_toPoly_mem_cone (I := I) (E := E) (t := ⟨{f}, 1, 1⟩) (by simp [hf]) zero_le_one
+      (by simpa [Summand.degree_def] using hdeg)
+
+/-- Multiplying any element of `cone I E d₀` by `s ^ 2` produces an element of
+`cone I E (2 * s.totalDegree + d₀)`. -/
+theorem sq_mul_mem_cone {d₀ : ℕ} {s p : MvPolynomial σ R} (hp : p ∈ cone I E d₀) :
+    s ^ 2 * p ∈ cone I E (2 * s.totalDegree + d₀) := by
+  obtain ⟨eqs, sums, rfl, heM, heD, hsF, hsW, hsD⟩ := hp
+  rw [mul_add, ← List.sum_map_mul_left, ← List.sum_map_mul_left]
+  refine add_mem_cone (list_sum_mem_cone ?_) (list_sum_mem_cone ?_)
+  · simp only [List.forall_mem_map]
+    intro q hq
+    rw [← mul_assoc]
+    exact mul_mem_cone_of_mem_E (heM q hq) <| by
+      rw [mul_assoc]
+      total_degree [heD q hq]
+  · simp only [List.forall_mem_map]
+    intro t ht
+    have hpoly : s ^ 2 * t.toPoly = (⟨t.factors, t.weight, s * t.base⟩ : Summand σ R).toPoly := by
+      simp only [Summand.toPoly_def]
+      ring
+    rw [hpoly]
+    refine summand_toPoly_mem_cone (hsF t ht) (hsW t ht) ?_
+    have htd := hsD t ht
+    have hmul := totalDegree_mul s t.base
+    simp only [Summand.degree_def] at htd ⊢
+    omega
+
+/-- Multiplying any element of `cone I E d₀` by an inequality constraint `f ∈ I` produces an
+element of `cone I E (f.totalDegree + d₀)`: summands already containing `f` absorb `f ^ 2` into
+`t.base`, while summands missing `f` insert `f` into `t.factors`. -/
+theorem mul_mem_cone_of_mem_I {d₀ : ℕ} {f p : MvPolynomial σ R}
+    (hf : f ∈ I) (hp : p ∈ cone I E d₀) : f * p ∈ cone I E (f.totalDegree + d₀) := by
+  classical
+  obtain ⟨eqs, sums, rfl, heM, heD, hsF, hsW, hsD⟩ := hp
+  rw [mul_add, ← List.sum_map_mul_left, ← List.sum_map_mul_left]
+  refine add_mem_cone (list_sum_mem_cone ?_) (list_sum_mem_cone ?_)
+  · simp only [List.forall_mem_map]
+    intro q hq
+    rw [← mul_assoc]
+    exact mul_mem_cone_of_mem_E (heM q hq) <| by
+      rw [mul_assoc]
+      exact (totalDegree_mul _ _).trans (Nat.add_le_add_left (heD q hq) _)
+  · simp only [List.forall_mem_map]
+    intro t ht
+    have htd := hsD t ht
+    by_cases hft : f ∈ t.factors
+    · have hpoly : f * t.toPoly =
+          (⟨t.factors.erase f, t.weight, f * t.base⟩ : Summand σ R).toPoly := by
+        simp only [Summand.toPoly_def, mul_pow]
+        rw [← Finset.mul_prod_erase t.factors (fun g => g) hft]
+        ring
+      rw [hpoly]
+      refine summand_toPoly_mem_cone
+        ((Finset.coe_subset.2 (Finset.erase_subset f t.factors)).trans (hsF t ht)) (hsW t ht) ?_
+      simp only [Summand.degree_def] at htd ⊢
+      have := totalDegree_mul f t.base
+      have := Finset.sum_erase_add t.factors totalDegree hft
+      omega
+    · have hpoly : f * t.toPoly =
+          (⟨insert f t.factors, t.weight, t.base⟩ : Summand σ R).toPoly := by
+        simp only [Summand.toPoly_def, Finset.prod_insert hft]
+        ring
+      rw [hpoly]
+      refine summand_toPoly_mem_cone
+        (by simp only [Finset.coe_insert, Set.insert_subset_iff]; exact ⟨hf, hsF t ht⟩)
+        (hsW t ht) ?_
+      simp only [Summand.degree_def] at htd ⊢
+      rw [Finset.sum_insert hft]
+      omega
+
+/-- Every polynomial in `cone I E d` has total degree at most `d`. -/
+theorem totalDegree_le_of_mem_cone {p : MvPolynomial σ R} (hp : p ∈ cone I E d) :
+    p.totalDegree ≤ d := by
+  obtain ⟨eqs, sums, rfl, _, heD, _, _, hsD⟩ := hp
+  rw [← Fin.sum_univ_fun_getElem, ← Fin.sum_univ_fun_getElem]
+  have h1 (i : Fin eqs.length) : (eqs[i.val].1 * eqs[i.val].2).totalDegree ≤ d :=
+    heD _ (List.getElem_mem i.isLt)
+  have h2 (i : Fin sums.length) : sums[i.val].toPoly.totalDegree ≤ d :=
+    sums[i.val].totalDegree_toPoly_le.trans (hsD _ (List.getElem_mem i.isLt))
+  total_degree [h1, h2]
+
+private theorem summand_mul_mem_cone [IsOrderedRing R] {d₁ d₂ : ℕ} {t₁ : Summand σ R}
+    (hf₁ : ↑t₁.factors ⊆ I) (hw₁ : 0 ≤ t₁.weight) (hd₁ : t₁.degree ≤ d₁)
+    {q : MvPolynomial σ R} (hq : q ∈ cone I E d₂) :
+    t₁.toPoly * q ∈ cone I E (d₁ + d₂) := by
+  classical
+  obtain ⟨eqs, sums, rfl, heM, heD, hsF, hsW, hsD⟩ := hq
+  rw [mul_add, ← List.sum_map_mul_left, ← List.sum_map_mul_left]
+  refine add_mem_cone
+    (list_sum_mem_cone <| List.forall_mem_map.2 fun r hr => ?_)
+    (list_sum_mem_cone <| List.forall_mem_map.2 fun t₂ ht₂ => ?_)
+  · rw [← mul_assoc]
+    exact mul_mem_cone_of_mem_E (heM r hr) <| by
+      rw [mul_assoc]
+      exact (totalDegree_mul _ _).trans
+        (Nat.add_le_add (t₁.totalDegree_toPoly_le.trans hd₁) (heD r hr))
+  · rw [← t₁.toPoly_mulComb t₂]
+    refine summand_toPoly_mem_cone (fun f hf => ?_) (mul_nonneg hw₁ (hsW t₂ ht₂))
+      ((t₁.degree_mulComb_le t₂).trans (Nat.add_le_add hd₁ (hsD t₂ ht₂)))
+    rcases Finset.mem_symmDiff.1 hf with ⟨h, _⟩ | ⟨h, _⟩
+    exacts [hf₁ h, hsF t₂ ht₂ h]
+
+/-- `cone` is closed under multiplication: multiplying elements of `cone I E d₁` and
+`cone I E d₂` produces an element of `cone I E (d₁ + d₂)`. -/
+theorem mul_mem_cone [IsOrderedRing R] {d₁ d₂ : ℕ} {p q : MvPolynomial σ R}
+    (hp : p ∈ cone I E d₁) (hq : q ∈ cone I E d₂) : p * q ∈ cone I E (d₁ + d₂) := by
+  obtain ⟨eqs, sums, rfl, heM, heD, hsF, hsW, hsD⟩ := hp
+  rw [add_mul, ← List.sum_map_mul_right, ← List.sum_map_mul_right]
+  refine add_mem_cone
+    (list_sum_mem_cone <| List.forall_mem_map.2 fun r hr => ?_)
+    (list_sum_mem_cone <| List.forall_mem_map.2 fun t ht =>
+      summand_mul_mem_cone (hsF t ht) (hsW t ht) (hsD t ht) hq)
+  rw [mul_right_comm]
+  exact mul_mem_cone_of_mem_E (heM r hr) <| by
+    rw [← mul_right_comm]
+    exact (totalDegree_mul _ _).trans (Nat.add_le_add (heD r hr) (totalDegree_le_of_mem_cone hq))
+
+end Cone
+
 /-- A **pseudo-expectation of degree `d`** for the constraints `f ≥ 0`, `f ∈ I`, and `g = 0`,
 `g ∈ E`: a linear map `Ẽ` from polynomials to `R` with `Ẽ 1 = 1`, `Ẽ (s ^ 2 ∏_{f ∈ S} f) ≥ 0`
 for finite `S ⊆ I` with `2 deg s + ∑_{f ∈ S} deg f ≤ d`, and `Ẽ (q g) = 0` for `g ∈ E` whenever
@@ -249,22 +555,31 @@ noncomputable def ofEval [IsOrderedRing R] (x : σ → R) (hI : ∀ f ∈ I, 0 �
     (p : MvPolynomial σ R) : (ofEval x hI hE).toLinearMap p = eval x p := by
   simp [ofEval]
 
+/-- Every degree-`d` pseudo-expectation is nonnegative on `cone I E d`. -/
+theorem nonneg_of_mem_cone [IsOrderedRing R] (P : PseudoExpectation I E d)
+    {p : MvPolynomial σ R} (hp : p ∈ cone I E d) : 0 ≤ P.toLinearMap p := by
+  obtain ⟨eqs, sums, rfl, heM, heD, hsF, hsW, hsD⟩ := hp
+  rw [map_add, map_list_sum, map_list_sum, List.map_map, List.map_map]
+  have heq0 : (eqs.map (P.toLinearMap ∘ fun q => q.1 * q.2)).sum = 0 :=
+    List.sum_eq_zero (List.forall_mem_map.2 fun q hq =>
+      P.map_mul_eq_zero q.2 (heM q hq) q.1 (heD q hq))
+  have hsum0 : 0 ≤ (sums.map (P.toLinearMap ∘ Summand.toPoly)).sum :=
+    List.sum_nonneg (List.forall_mem_map.2 fun t ht => by
+      dsimp only [Function.comp_def]
+      rw [Summand.toPoly_def, mul_assoc, C_mul', map_smul, smul_eq_mul]
+      exact mul_nonneg (hsW t ht)
+        (P.map_sq_mul_prod_nonneg t.factors t.base (hsF t ht)
+          (by simpa [Summand.degree_def] using hsD t ht)))
+  rw [heq0, zero_add]
+  exact hsum0
+
 /-- **Pseudo-expectations rule out refutations**: over a strictly ordered ring, if a
 pseudo-expectation of degree `d` exists, there is no Positivstellensatz refutation of degree at
 most `d`. -/
 theorem not_refutableInDegree [IsStrictOrderedRing R] (P : PseudoExpectation I E d) :
-    ¬ RefutableInDegree I E d := fun ⟨r⟩ => by
-  have h := congrArg P.toLinearMap r.eq
-  rw [map_add, map_list_sum, map_list_sum, List.map_map, List.map_map, map_neg, P.map_one] at h
-  dsimp only [Function.comp_def] at h
-  rw [List.sum_eq_zero (List.forall_mem_map.2 fun p hp =>
-      P.map_mul_eq_zero _ (r.eqTerm_mem p hp) _ (r.totalDegree_eqTerm_le p hp)),
-    zero_add] at h
-  have h2 : 0 ≤ (r.summands.map fun t => P.toLinearMap t.toPoly).sum :=
-    List.sum_nonneg <| List.forall_mem_map.2 fun t ht => by
-      rw [Summand.toPoly, mul_assoc, C_mul', map_smul, smul_eq_mul]
-      exact mul_nonneg (r.weight_nonneg t ht)
-        (P.map_sq_mul_prod_nonneg _ _ (r.factors_subset t ht) (r.degree_le t ht))
+    ¬ RefutableInDegree I E d := fun h => by
+  have h0 := P.nonneg_of_mem_cone (neg_one_mem_cone_iff.2 h)
+  rw [map_neg, P.map_one] at h0
   linarith [zero_lt_one (α := R)]
 
 end PseudoExpectation
@@ -324,6 +639,28 @@ def _root_.Cslib.Logic.PL.SOS.PseudoExpectation.psatz {F : List (MvPolynomial σ
     rw [Finset.prod_empty, mul_one]
     exact P.map_sq_nonneg s (by simpa using hd)
   map_mul_eq_zero g hg q hq := P.map_mul_eq_zero g hg q hq
+
+/-- The underlying linear map of `P.psatz` is `P.toLinearMap`. -/
+@[simp] theorem _root_.Cslib.Logic.PL.SOS.PseudoExpectation.psatz_toLinearMap
+    {F : List (MvPolynomial σ R)} {d : ℕ} (P : SOS.PseudoExpectation F d) :
+    P.psatz.toLinearMap = P.toLinearMap := by
+  rfl
+
+/-- A degree-`d` Positivstellensatz pseudo-expectation for equations `F` and empty inequalities
+yields an equation-system `SOS.PseudoExpectation F d`. -/
+def PseudoExpectation.sos {F : List (MvPolynomial σ R)} {d : ℕ}
+    (P : PseudoExpectation ∅ {g | g ∈ F} d) : SOS.PseudoExpectation F d where
+  toLinearMap := P.toLinearMap
+  map_one := P.map_one
+  map_sq_nonneg s hs := by
+    simpa using P.map_sq_mul_prod_nonneg ∅ s (by simp) (by simpa using hs)
+  map_mul_eq_zero f hf q hq := P.map_mul_eq_zero f hf q hq
+
+/-- The underlying linear map of `P.sos` is `P.toLinearMap`. -/
+@[simp] theorem PseudoExpectation.sos_toLinearMap {F : List (MvPolynomial σ R)} {d : ℕ}
+    (P : PseudoExpectation ∅ {g | g ∈ F} d) :
+    P.sos.toLinearMap = P.toLinearMap := by
+  rfl
 
 /-! ### Boolean axioms and `0/1` box inequalities -/
 

@@ -8,12 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core
--- Maintenance subroutines share the private Word-RAM layout helpers and step lemmas of `EDCS.Core`.
-import all CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core
 
-import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Tactic.Fits
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Tactic.Ring
 
 /-!

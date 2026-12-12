@@ -207,12 +207,12 @@ theorem computableInPolyTime_ofbWordDecrypt {family : List Bool → List Bool �
 /-- One chain value from the function oracle: query the current chain value, keep at most `n`
 bits of the reply as the next one and append it to the keystream so far. -/
 def ofbKeystreamStep (n : ℕ) (state : List Bool × List Bool) :
-    WordOracleComp Unit (List Bool × List Bool) :=
+    FunctionOracleComp Unit (List Bool × List Bool) :=
   (fun y => (y, state.2 ++ y)) <$> (List.take n <$> ProbOracleComp.query ((), state.1))
 
 /-- The keystream of `blocks` blocks from the function oracle, with one query per block. -/
 def ofbKeystreamQueries (n : ℕ) (iv : List Bool) (blocks : ℕ) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   Prod.snd <$> OracleComp.iterate blocks (ofbKeystreamStep n) (iv, [])
 
 /-- The PRF distinguisher built from a left-or-right CPA adversary against OFB mode: the shared

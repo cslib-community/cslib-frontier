@@ -645,7 +645,7 @@ theorem qsMaskedCheck_output (d : ℕ) (constraints : ι → MvPolynomial (Fin n
   (voleWorld F (n + (d - 1))).eval do
     let receiver ← ProbOracleComp.query (.inr ())
     let result ← (qsMaskedCheck d constraints).run () w
-    return (receiver, result.1)
+    return (receiver, result.transcript)
 
 /-- Assemble the full `Fin d` reply from its constant coefficient and `d - 1` higher
 coefficients when `1 ≤ d`. -/
@@ -723,9 +723,9 @@ theorem qsMaskedCheck_complete (d : ℕ) (constraints : ι → MvPolynomial (Fin
       (do
         let c ← voleIdealDist F (n + (d - 1))
         let r ← PMF.uniformOfFintype (ι → F)
-        return ((voleCommitWitness w (fun i => c.u (Fin.castAdd (d - 1) i)),
+        return ⟨(voleCommitWitness w (fun i => c.u (Fin.castAdd (d - 1) i)),
           (r, (qsMaskedCheckReply d constraints w c.u c.v r, ()))),
-            some (), ((), ()))) := by
+            some (), ((), ())⟩) := by
     simp only [World.eval, Reduction.run, Verifier.execute, qsMaskedCheck_output]
     simp only [interp_norm, pmf_norm, qsMaskedCheck, liftProver, runStrategy, qsMaskedCheckSpec,
       threeMoveSpec, voleWorld, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,

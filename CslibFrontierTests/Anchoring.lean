@@ -7,9 +7,15 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTraceDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.Tsirelson
+-- The steering fixture computes the internal `checkedAlice` and `checkedBob` effects.
+import all CslibFrontier.Computability.PCP.TwoProverGame.AveragedAnswerStates
+import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
+import CslibFrontier.Foundations.Quantum.DensityMatrix.QuantumPinsker
 
 /-! # Anchoring the CHSH game -/
 
@@ -61,6 +67,29 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option
   rw [hw] at h
   linarith
 
+/-- With anchor rate one half, replacing the selected trial by an independent prior draw
+after a win in copy zero, while keeping the winning remaining transcript, costs at most
+`38 * ε₁ + 18 * ε₂` in summed distance. -/
+example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
+    (Fin 2 → Bool) (Fin 2 → Bool) (Fin 2) (Fin 2))
+    (hW : ∃ r ∈ winsOnChecked chsh half ({0} : Finset (Fin 2)),
+      r ∈ (transcriptLaw chsh half {0} S).support) :
+    let C : Finset (Fin 2) := {0}
+    let P := transcriptLaw chsh half C S
+    let W := winsOnChecked chsh half C
+    let Q := P.filter W hW
+    let p := (P.toOuterMeasure W).toReal
+    let m := Fintype.card {i : Fin 2 // i ∉ C}
+    let ε₁ := Real.sqrt (m * Real.log (1 / p) / 2)
+    let ε₂ := Real.sqrt (m * Real.log (Fintype.card (C → Bool × Bool) / p) / 2)
+    (∑ j : {i : Fin 2 // i ∉ C}, dist (Q.map fun r => (freeTrials C r j, restTranscript C j r))
+      ((law chsh.questions half).bind fun z => (Q.map (restTranscript C j)).map (z, ·))) ≤
+        38 * ε₁ + 18 * ε₂ := by
+  dsimp only
+  have h := sum_dist_trial_rest_independent_given_wins chsh half {0} S hW
+  have hw : (half : ℝ) ^ 2 / 2 = 1 / 8 := by norm_num [half]
+  rw [hw] at h
+  linarith
 
 /-- A checked-answer branch of the two-copy experiment has a nonzero vector whenever
 the conditional law of the actual transcript gives those answers positive mass. -/
@@ -99,3 +128,860 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option
   rw [← norm_checkedVectorGivenBob_sq chsh half {0} S j t _ _ a b ht hm hy,
     norm_checkedVectorGivenBob_sq_inl, coe_noise]
   norm_num [half]
+
+open Cslib.Quantum (IsDensityMatrix POVM bell classicalQuantumMarginal classicalQuantumState
+  mutualInformation norm_bell normalizeDensity partialTraceRight pureState)
+
+private noncomputable def acceptingGame : Cslib.PCP.TwoProverGame Bool Bool Bool Bool :=
+  ⟨chsh.questions, fun _ _ _ _ => True⟩
+
+/-- Two-copy Bell-pair steering strategy: Alice always answers `false`, while Bob measures
+his half of the Bell pair in the computational basis and flips the reported bit whenever his
+unchecked coordinate `1` is not an anchor. On a supported checked-answer branch, Bob's
+unchecked question therefore steers Alice's reduced state between `|0⟩⟨0|` and `|1⟩⟨1|`. -/
+private noncomputable def anchoredSteering :
+    Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
+      (Fin 2 → Bool) (Fin 2 → Bool) Bool Bool where
+  state := bell
+  norm_state := norm_bell
+  alice _ := POVM.const (fun _ => false)
+  bob y := (POVM.basis : POVM Bool Bool).map (fun b _ => if (y 1).isSome then !b else b)
+
+private theorem acceptingGame_winsOnChecked :
+    winsOnChecked acceptingGame half ({0} : Finset (Fin 2)) = Set.univ := by
+  rw [Set.eq_univ_iff_forall]
+  rintro ⟨⟨t, a⟩, u⟩
+  change ∀ i : ({0} : Finset (Fin 2)),
+    (acceptingGame.anchored half).accepts (t.questions i).1 (t.questions i).2 (a i).1 (a i).2
+  intro i
+  rw [anchored_accepts]
+  cases (t.questions i).1 <;> cases (t.questions i).2 <;> trivial
+
+private theorem anchoredSteering_checkedAlice_effect (x : Fin 2 → Option Bool) :
+    (anchoredSteering.checkedAlice ({0} : Finset (Fin 2)) x).effect (fun _ => false) = 1 := by
+  classical
+  simp only [Cslib.PCP.QuantumStrategy.checkedAlice, POVM.map_effect, Finset.sum_filter,
+    anchoredSteering, POVM.const]
+  rw [Finset.sum_eq_single (fun _ => false)]
+  · simp
+  · intro a _ ha
+    simp [ha]
+  · intro h
+    exact absurd (Finset.mem_univ _) h
+
+private theorem anchoredSteering_checkedBob_effect (y : Fin 2 → Option Bool) :
+    (anchoredSteering.checkedBob ({0} : Finset (Fin 2)) y).effect (fun _ => false) =
+      Matrix.single (y 1).isSome (y 1).isSome 1 := by
+  classical
+  simp only [Cslib.PCP.QuantumStrategy.checkedBob, POVM.map_effect, Finset.sum_filter,
+    anchoredSteering, POVM.basis_effect]
+  have hinner (c : Bool) :
+      (∑ b : Fin 2 → Bool, if (fun i : ({0} : Finset (Fin 2)) => b i) = (fun _ => false) then
+        if (fun _ : Fin 2 => if (y 1).isSome then !c else c) = b then
+          Matrix.single c c (1 : ℂ) else 0 else 0) =
+      if c = (y 1).isSome then Matrix.single c c 1 else 0 := by
+    rw [Finset.sum_eq_single (fun _ => if (y 1).isSome then !c else c)]
+    · cases (y 1).isSome <;> cases c <;> simp [funext_iff]
+    · intro b _ hb
+      simp [Ne.symm hb]
+    · intro h
+      exact absurd (Finset.mem_univ _) h
+  trans (∑ b : Fin 2 → Bool, ∑ c : Bool,
+      if (fun i : ({0} : Finset (Fin 2)) => b i) = (fun _ => false) then
+        if (fun _ : Fin 2 => if (y 1).isSome then !c else c) = b then
+          Matrix.single c c (1 : ℂ) else 0 else 0)
+  · refine Finset.sum_congr rfl fun b _ => ?_
+    split_ifs <;> simp
+  rw [Finset.sum_comm]
+  simp only [hinner, Fintype.sum_bool]
+  cases (y 1).isSome <;> simp
+
+open scoped Kronecker MatrixOrder
+
+private theorem anchoredSteering_vector (p : PMF (Fin 2 → Option Bool))
+    (y : Fin 2 → Option Bool) :
+    anchoredSteering.averagedCheckedVector ({0} : Finset (Fin 2)) p (PMF.pure y)
+      (fun _ => false) (fun _ => false) =
+      (Real.sqrt 2)⁻¹ • EuclideanSpace.single ((y 1).isSome, (y 1).isSome) (1 : ℂ) := by
+  classical
+  let C : Finset (Fin 2) := {0}
+  let L := POVM.mixture p (anchoredSteering.checkedAlice C)
+  let R := POVM.mixture (PMF.pure y) (anchoredSteering.checkedBob C)
+  let a : C → Bool := fun _ => false
+  have hl : L.effect a = 1 := by
+    simp only [L, POVM.mixture_effect, a, C, anchoredSteering_checkedAlice_effect,
+      ← Finset.sum_smul, Cslib.Probability.PMF.sum_toReal, one_smul]
+  have hr : R.effect a = Matrix.single (y 1).isSome (y 1).isSome 1 := by
+    simp only [R, POVM.mixture_effect, PMF.pure_apply]
+    rw [Finset.sum_eq_single y]
+    · simp [a, C, anchoredSteering_checkedBob_effect]
+    · intro y' _ hy'
+      simp [hy']
+    · intro h
+      exact absurd (Finset.mem_univ _) h
+  have hsl : L.sqrtEffect a = 1 := by
+    rw [POVM.sqrtEffect, hl, CFC.sqrt_one]
+  have hsr : R.sqrtEffect a = Matrix.single (y 1).isSome (y 1).isSome 1 := by
+    apply (CFC.sqrt_eq_iff _ _ (R.posSemidef a).nonneg ?_).2
+    · rw [hr, Matrix.single_mul_single_same, one_mul]
+    · rw [← hr]
+      exact (R.posSemidef a).nonneg
+  rw [anchoredSteering.averagedCheckedVector_eq,
+    show (POVM.mixture p (anchoredSteering.checkedAlice C)).sqrtEffect a = 1 from hsl,
+    show (POVM.mixture (PMF.pure y) (anchoredSteering.checkedBob C)).sqrtEffect a =
+      Matrix.single (y 1).isSome (y 1).isSome 1 from hsr]
+  apply WithLp.ofLp_injective
+  funext z
+  rcases z with ⟨i, j⟩
+  cases (y 1).isSome <;> cases i <;> cases j <;>
+    simp [anchoredSteering, Matrix.mulVec, dotProduct, Fintype.sum_prod_type,
+      Matrix.one_apply, Matrix.single_apply, Cslib.Quantum.bell_apply]
+
+private theorem anchoredSteering_alice_block (p : PMF (Fin 2 → Option Bool))
+    (y : Fin 2 → Option Bool) :
+    normalizeDensity (partialTraceRight (pureState
+      (anchoredSteering.averagedCheckedVector ({0} : Finset (Fin 2)) p (PMF.pure y)
+        (fun _ => false) (fun _ => false)))) = Matrix.single (y 1).isSome (y 1).isSome 1 := by
+  have hv (b : Bool) : partialTraceRight (pureState
+      (EuclideanSpace.single (b, b) (1 : ℂ))) = Matrix.single b b 1 := by
+    ext i j
+    cases b <;> cases i <;> cases j <;>
+      simp [Cslib.Quantum.pureState_apply, PiLp.single_apply]
+  rw [anchoredSteering_vector, Cslib.Quantum.pureState_real_smul,
+    ← algebraMap_smul ℂ _ (pureState _), Cslib.Quantum.partialTraceRight_smul, algebraMap_smul,
+    Cslib.Quantum.normalizeDensity_smul, hv, Cslib.Quantum.normalizeDensity_apply,
+    Matrix.trace_single_eq_same]
+  · simp
+  · positivity
+
+private theorem anchoredSteering_branch_pos (p : PMF (Fin 2 → Option Bool))
+    (y : Fin 2 → Option Bool) :
+    0 < (p.bind fun x => (PMF.pure y).bind fun t =>
+      anchoredSteering.checkedAnswers ({0} : Finset (Fin 2)) x t)
+      (fun _ => false, fun _ => false) := by
+  have hreal : 0 < ((p.bind fun x => (PMF.pure y).bind fun t =>
+      anchoredSteering.checkedAnswers ({0} : Finset (Fin 2)) x t)
+      (fun _ => false, fun _ => false)).toReal := by
+    rw [← anchoredSteering.norm_averagedCheckedVector_sq, anchoredSteering_vector, norm_smul]
+    exact sq_pos_of_pos (mul_pos (norm_pos_iff.mpr (inv_ne_zero (by positivity :
+      Real.sqrt 2 ≠ 0))) (by simp))
+  exact (ENNReal.toReal_pos_iff.mp hreal).1
+
+private theorem withTop_mul_nonneg {a : ℝ} (ha : 0 ≤ a) {b : WithTop ℝ} (hb : 0 ≤ b) :
+    (0 : WithTop ℝ) ≤ (a : WithTop ℝ) * b := by
+  cases b with
+  | top =>
+    rcases ha.eq_or_lt with rfl | hpos
+    · simp
+    · rw [WithTop.mul_top (WithTop.coe_ne_zero.mpr hpos.ne')]
+      exact le_top
+  | coe r =>
+    exact WithTop.coe_le_coe.mpr (mul_nonneg ha (WithTop.coe_le_coe.mp hb))
+
+private theorem withTop_mul_pos {a : ℝ} (ha : 0 < a) {b : WithTop ℝ} (hb : 0 < b) :
+    (0 : WithTop ℝ) < (a : WithTop ℝ) * b := by
+  cases b with
+  | top =>
+    rw [WithTop.mul_top (WithTop.coe_ne_zero.mpr ha.ne')]
+    exact WithTop.coe_lt_top 0
+  | coe r =>
+    exact WithTop.coe_lt_coe.mpr (mul_pos ha (WithTop.coe_lt_coe.mp hb))
+
+open Cslib.Quantum (sumConditionalTraceNormSq)
+
+private theorem sum_pos_of_mem {α β : Type*} [Fintype α] [AddCommMonoid β] [PartialOrder β]
+    [IsOrderedAddMonoid β] {f : α → β} (hnn : ∀ a, 0 ≤ f a) {a₀ : α} (hpos : 0 < f a₀) :
+    0 < ∑ a, f a :=
+  lt_of_lt_of_le hpos (Finset.single_le_sum (fun a _ => hnn a) (Finset.mem_univ a₀))
+
+private theorem exists_mem_support_ne {X M : Type*} {q : PMF X} {ρ : X → M} (ref : M)
+    {x₁ x₂ : X} (hx₁ : x₁ ∈ q.support) (hx₂ : x₂ ∈ q.support) (hne : ρ x₁ ≠ ρ x₂) :
+    ∃ x ∈ q.support, ρ x ≠ ref := by
+  by_cases h1 : ρ x₁ = ref
+  · exact ⟨x₂, hx₂, fun h2 => hne (h1.trans h2.symm)⟩
+  · exact ⟨x₁, hx₁, h1⟩
+
+private theorem mutualInformation_pos_of_ne {X ι : Type*} [Fintype X] [DecidableEq X]
+    [Fintype ι] [DecidableEq ι] (q : PMF X) {ρ : X → Matrix ι ι ℂ}
+    (hρ : ∀ x, IsDensityMatrix (ρ x)) {x₁ x₂ : X}
+    (hx₁ : x₁ ∈ q.support) (hx₂ : x₂ ∈ q.support) (hne : ρ x₁ ≠ ρ x₂) :
+    (0 : WithTop ℝ) < mutualInformation (classicalQuantumState q ρ) := by
+  rw [Cslib.Quantum.mutualInformation_classicalQuantumState q hρ]
+  let avg := partialTraceRight (classicalQuantumState q ρ)
+  have havg : IsDensityMatrix avg :=
+    (Cslib.Quantum.isDensityMatrix_classicalQuantumState q hρ).partialTraceRight
+  obtain ⟨x₀, hx₀, hne₀⟩ := exists_mem_support_ne avg hx₁ hx₂ hne
+  have hq₀ : (0 : ℝ) < (q x₀).toReal :=
+    ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hx₀) (PMF.apply_ne_top _ _)
+  have htn : (0 : ℝ) < (ρ x₀ - avg).traceNorm :=
+    lt_of_le_of_ne (Matrix.traceNorm_nonneg _)
+      (Ne.symm (mt (Matrix.traceNorm_eq_zero_iff _).mp (sub_ne_zero.mpr hne₀)))
+  have hrel : (0 : WithTop ℝ) < Cslib.Quantum.relativeEntropy (ρ x₀) avg :=
+    lt_of_lt_of_le
+      (WithTop.coe_lt_coe.mpr (by positivity : (0 : ℝ) < (ρ x₀ - avg).traceNorm ^ 2 / 2))
+      (Cslib.Quantum.traceNorm_sub_sq_div_two_le_relativeEntropy (hρ x₀) havg)
+  exact sum_pos_of_mem (fun x => withTop_mul_nonneg ENNReal.toReal_nonneg
+    (Cslib.Quantum.relativeEntropy_nonneg (hρ x) havg)) (withTop_mul_pos hq₀ hrel)
+
+private theorem sum_traceNorm_sub_sq_pos_of_ne {X ι : Type*} [Fintype X] [Fintype ι]
+    [DecidableEq ι] (q : PMF X) (ρ : X → Matrix ι ι ℂ) (ref : Matrix ι ι ℂ) {x₁ x₂ : X}
+    (hx₁ : x₁ ∈ q.support) (hx₂ : x₂ ∈ q.support) (hne : ρ x₁ ≠ ρ x₂) :
+    0 < ∑ x, (q x).toReal * (ρ x - ref).traceNorm ^ 2 := by
+  obtain ⟨x₀, hx₀, hne₀⟩ := exists_mem_support_ne ref hx₁ hx₂ hne
+  refine sum_pos_of_mem (a₀ := x₀) (fun x => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _))
+    (mul_pos ?_ (pow_pos ?_ 2))
+  · exact ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hx₀) (PMF.apply_ne_top _ _)
+  · exact lt_of_le_of_ne (Matrix.traceNorm_nonneg _)
+      (Ne.symm (mt (Matrix.traceNorm_eq_zero_iff _).mp (sub_ne_zero.mpr hne₀)))
+
+private theorem quantumMarginalGivenMap_of_injective {X Y ι : Type*} [Fintype X]
+    [DecidableEq X] (q : PMF X) (ρ : X → Matrix ι ι ℂ) {f : X → Y}
+    (hf : f.Injective) {x : X} (hx : x ∈ q.support) :
+    Cslib.Quantum.quantumMarginalGivenMap q ρ f (f x) = ρ x := by
+  classical
+  have h := Cslib.Quantum.smul_quantumMarginalGivenMap q ρ f (f x)
+  have hfib : Finset.univ.filter (fun z => f z = f x) = {x} := by
+    ext
+    simp [hf.eq_iff]
+  have hmap : (q.map f) (f x) = q x := by
+    rw [PMF.map_apply, tsum_eq_single x fun z hz => by simp [hf.eq_iff, Ne.symm hz]]
+    simp
+  rw [hfib, Finset.sum_singleton, hmap] at h
+  exact smul_right_injective _
+    (ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hx) (PMF.apply_ne_top _ _)).ne' h
+
+/-- Two supported values of a single revealed coordinate with different states at one
+transcript stay supported and distinct after conditioning on that coordinate. -/
+private theorem marginal_ne_of_ne {T X ι : Type*} [Fintype X] [DecidableEq X]
+    (P : PMF (T × (Fin 1 → X))) {ρ : T × (Fin 1 → X) → Matrix ι ι ℂ} {t₀ : T}
+    {x₁ x₂ : Fin 1 → X} (h₁ : (t₀, x₁) ∈ P.support) (h₂ : (t₀, x₂) ∈ P.support)
+    (hne : ρ (t₀, x₁) ≠ ρ (t₀, x₂)) :
+    0 < ((P.map Prod.fst) t₀).toReal ∧
+      x₁ 0 ∈ ((conditionalSnd P t₀).map fun x => x 0).support ∧
+      x₂ 0 ∈ ((conditionalSnd P t₀).map fun x => x 0).support ∧
+      Cslib.Quantum.quantumMarginalGivenMap (conditionalSnd P t₀) (fun x => ρ (t₀, x))
+          (fun x => x 0) (x₁ 0) ≠
+        Cslib.Quantum.quantumMarginalGivenMap (conditionalSnd P t₀) (fun x => ρ (t₀, x))
+          (fun x => x 0) (x₂ 0) := by
+  have ht₀ : t₀ ∈ (P.map Prod.fst).support := (PMF.mem_support_map_iff _ _ _).mpr ⟨_, h₁, rfl⟩
+  have hc {x : Fin 1 → X} (hx : (t₀, x) ∈ P.support) : x ∈ (conditionalSnd P t₀).support :=
+    (Cslib.Probability.PMF.mem_support_conditionalSnd_iff P t₀ ht₀ x).mpr hx
+  have hinj : Function.Injective fun x : Fin 1 → X => x 0 :=
+    fun x y h => funext fun i => by rwa [Fin.fin_one_eq_zero i]
+  refine ⟨ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp ht₀) (PMF.apply_ne_top _ _),
+    (PMF.mem_support_map_iff _ _ _).mpr ⟨x₁, hc h₁, rfl⟩,
+    (PMF.mem_support_map_iff _ _ _).mpr ⟨x₂, hc h₂, rfl⟩, ?_⟩
+  rwa [quantumMarginalGivenMap_of_injective _ _ hinj (hc h₁),
+    quantumMarginalGivenMap_of_injective _ _ hinj (hc h₂)]
+
+/-- Two supported revealed values with different states at one transcript give positive
+transcript-averaged information about that revealed coordinate. -/
+private theorem sum_mutualInformation_pos_of_ne {T X ι : Type*} [Fintype T] [Fintype X]
+    [DecidableEq X] [Fintype ι] [DecidableEq ι] (P : PMF (T × (Fin 1 → X)))
+    {ρ : T × (Fin 1 → X) → Matrix ι ι ℂ} (hρ : ∀ z, IsDensityMatrix (ρ z)) {t₀ : T}
+    {x₁ x₂ : Fin 1 → X} (h₁ : (t₀, x₁) ∈ P.support) (h₂ : (t₀, x₂) ∈ P.support)
+    (hne : ρ (t₀, x₁) ≠ ρ (t₀, x₂)) :
+    (0 : WithTop ℝ) < ∑ t, (((P.map Prod.fst) t).toReal : WithTop ℝ) *
+      mutualInformation (classicalQuantumMarginal (conditionalSnd P t)
+        (fun x => ρ (t, x)) (fun x => x 0)) := by
+  obtain ⟨hpt, hx₁, hx₂, hne'⟩ := marginal_ne_of_ne P h₁ h₂ hne
+  have hσ (t : T) := Cslib.Quantum.isDensityMatrix_quantumMarginalGivenMap (conditionalSnd P t)
+    (fun x => hρ (t, x)) (fun x => x 0)
+  simp only [Cslib.Quantum.classicalQuantumMarginal_eq_state]
+  refine sum_pos_of_mem (a₀ := t₀) (fun t => withTop_mul_nonneg ENNReal.toReal_nonneg ?_)
+    (withTop_mul_pos hpt (mutualInformation_pos_of_ne _ (hσ t₀) hx₁ hx₂ hne'))
+  rw [Cslib.Quantum.mutualInformation_classicalQuantumState _ (hσ t)]
+  exact Finset.sum_nonneg fun b _ => withTop_mul_nonneg ENNReal.toReal_nonneg
+    (Cslib.Quantum.relativeEntropy_nonneg (hσ t b)
+      (Cslib.Quantum.isDensityMatrix_classicalQuantumState _ (hσ t)).partialTraceRight)
+
+/-- The trace-norm counterpart of `sum_mutualInformation_pos_of_ne`. -/
+private theorem sumConditionalTraceNormSq_pos_of_ne {T X ι : Type*} [Fintype T] [Fintype X]
+    [DecidableEq X] [Fintype ι] [DecidableEq ι] (P : PMF (T × (Fin 1 → X)))
+    {ρ : T × (Fin 1 → X) → Matrix ι ι ℂ} {t₀ : T} {x₁ x₂ : Fin 1 → X}
+    (h₁ : (t₀, x₁) ∈ P.support) (h₂ : (t₀, x₂) ∈ P.support) (hne : ρ (t₀, x₁) ≠ ρ (t₀, x₂)) :
+    0 < sumConditionalTraceNormSq P ρ := by
+  obtain ⟨hpt, hx₁, hx₂, hne'⟩ := marginal_ne_of_ne P h₁ h₂ hne
+  simp only [sumConditionalTraceNormSq]
+  refine sum_pos_of_mem (a₀ := t₀) (fun t => mul_nonneg ENNReal.toReal_nonneg
+    (Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ =>
+      mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _))) (mul_pos hpt ?_)
+  simpa only [Fintype.sum_unique, Fin.default_eq_zero] using
+    sum_traceNorm_sub_sq_pos_of_ne _ _ _ hx₁ hx₂ hne'
+
+/-- Every supported anchor pair of the CHSH questions arises from a noisy message that also
+supports a double anchor; both checked questions being anchors is then a supported prefix. -/
+private theorem exists_info_mem_support {q : Option Bool × Option Bool}
+    (hq : q ∈ (Cslib.Probability.PMF.anchorPair chsh.questions half half).support) :
+    ∃ m₀, (m₀, q) ∈ (law chsh.questions half).support ∧
+      (m₀, (none, none)) ∈ (law chsh.questions half).support ∧
+      m₀ ∈ ((law chsh.questions half).map Prod.fst).support ∧
+      (⟨fun _ => (none, none), fun _ => m₀⟩ : Cslib.PCP.ParallelRepetition.Revealed
+        (Option Bool) (Option Bool) ({0} : Finset (Fin 2))) ∈
+        (infoLaw acceptingGame half ({0} : Finset (Fin 2))).support := by
+  rw [← map_snd_law] at hq
+  obtain ⟨⟨m₀, q'⟩, hmq, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hq
+  have hm0 : m₀ ∈ ((law chsh.questions half).map Prod.fst).support :=
+    (PMF.mem_support_map_iff _ _ _).mpr ⟨_, hmq, rfl⟩
+  refine ⟨m₀, hmq, ?_, hm0, ?_⟩
+  · rw [PMF.mem_support_iff]
+    refine ne_of_gt (lt_of_lt_of_le ?_ (law_bothAnchors_le chsh.questions half m₀))
+    have h1 : 0 < ((law chsh.questions half).map Prod.fst) m₀ :=
+      pos_iff_ne_zero.mpr ((PMF.mem_support_iff _ _).mp hm0)
+    have h2 : (0 : ENNReal) < ENNReal.ofReal (noise half : ℝ) := by
+      rw [coe_noise]
+      norm_num [half]
+    have h3 : (0 : ENNReal) < ENNReal.ofReal (half : ℝ) := by norm_num [half]
+    exact ENNReal.mul_pos (ENNReal.mul_pos h1.ne' h2.ne').ne' h3.ne'
+  · have hq0 : (none, none) ∈ (acceptingGame.anchored half).questions.support := by
+      rw [PMF.mem_support_iff, anchored_questions_apply]
+      norm_num [half]
+    simp only [infoLaw, PMF.mem_support_bind_iff, PMF.mem_support_map_iff]
+    exact ⟨fun _ => (none, none), (Cslib.Probability.PMF.mem_support_pi_iff _ _).mpr fun _ => hq0,
+      fun _ => m₀, (Cslib.Probability.PMF.mem_support_pi_iff _ _).mpr fun _ => hm0, rfl⟩
+
+/-- Revealing a free Bob question `none` or `some false` after a double-anchored checked
+coordinate leaves Alice in two different supported reduced states. -/
+private theorem anchoredSteering_witness
+    (e : Fin 1 ≃ {i : Fin 2 // i ∉ ({0} : Finset (Fin 2))})
+    (hW : ∃ z ∈ winsOnChecked acceptingGame half ({0} : Finset (Fin 2)),
+      z ∈ (transcriptLaw acceptingGame half ({0} : Finset (Fin 2)) anchoredSteering).support)
+    {ρ : _ → Matrix Bool Bool ℂ}
+    (hblock : ∀ t a b y,
+      ((t, a, b), y) ∈ (((transcriptLaw acceptingGame half ({0} : Finset (Fin 2))
+        anchoredSteering).filter (winsOnChecked acceptingGame half ({0} : Finset (Fin 2))) hW).map
+        (bobTranscriptProjection ({0} : Finset (Fin 2)) e)).support →
+      ρ ((t, a, b), y) = normalizeDensity (partialTraceRight (pureState
+        (anchoredSteering.averagedCheckedVector ({0} : Finset (Fin 2))
+          (aliceQuestionsGivenInfo acceptingGame half ({0} : Finset (Fin 2)) t)
+          (PMF.pure (completeBobQuestions ({0} : Finset (Fin 2)) e t y)) a b)))) :
+    let P := ((transcriptLaw acceptingGame half ({0} : Finset (Fin 2))
+      anchoredSteering).filter (winsOnChecked acceptingGame half ({0} : Finset (Fin 2))) hW).map
+      (bobTranscriptProjection ({0} : Finset (Fin 2)) e)
+    ∃ t₀ y₁ y₂, (t₀, y₁) ∈ P.support ∧ (t₀, y₂) ∈ P.support ∧ ρ (t₀, y₁) ≠ ρ (t₀, y₂) := by
+  dsimp only
+  classical
+  let C : Finset (Fin 2) := {0}
+  let T := transcriptLaw acceptingGame half C anchoredSteering
+  let W := winsOnChecked acceptingGame half C
+  let P := (T.filter W hW).map (bobTranscriptProjection C e)
+  have hns : (none, some false) ∈
+      (Cslib.Probability.PMF.anchorPair chsh.questions half half).support := by
+    rw [← anchored_questions chsh half, PMF.mem_support_iff, anchored_questions_apply]
+    have hchsh : (chsh.questions.map Prod.snd) false ≠ 0 := by
+      rw [← PMF.mem_support_iff, PMF.mem_support_map_iff]
+      exact ⟨(false, false), by norm_num [chsh], rfl⟩
+    exact mul_ne_zero (mul_ne_zero (by norm_num [half]) (by norm_num [half])) hchsh
+  obtain ⟨m₀, hm₀_some, hm₀_none, hm0, ht0⟩ := exists_info_mem_support hns
+  let t₀ : Cslib.PCP.ParallelRepetition.Revealed (Option Bool) (Option Bool) C :=
+    ⟨fun _ => (none, none), fun _ => m₀⟩
+  let a₀ : C → Bool := fun _ => false
+  let y₁ : Fin 1 → Option Bool := fun _ => none
+  let y₂ : Fin 1 → Option Bool := fun _ => some false
+  have hfilter_eq : T.filter W hW = T := by
+    ext z
+    simp only [show W = Set.univ from acceptingGame_winsOnChecked, PMF.filter_apply,
+      Set.indicator_univ, PMF.tsum_coe, inv_one, mul_one]
+  have hP_eq : P = T.map (bobTranscriptProjection C e) := by
+    simp only [P, hfilter_eq]
+  have hP_apply (y : Fin 1 → Option Bool) :
+      P ((t₀, a₀, a₀), y) =
+        (infoLaw acceptingGame half C t₀ *
+          bobQuestionGivenInfo acceptingGame half C t₀ (e 0) (y 0)) *
+        ((aliceQuestionsGivenInfo acceptingGame half C t₀).bind fun x =>
+          (PMF.pure (completeBobQuestions C e t₀ y)).bind fun q =>
+            anchoredSteering.checkedAnswers C x q) (a₀, a₀) := by
+    have hmap :=
+      map_transcriptLaw_eq_checkedAnswersWithLabel acceptingGame half C anchoredSteering e
+    have hproj : P ((t₀, a₀, a₀), y) =
+        (T.map (fun ((t, a), u) =>
+          ((t, fun j => (u (e j)).2), (Prod.fst ∘ a, Prod.snd ∘ a)))) ((t₀, y), (a₀, a₀)) := by
+      rw [hP_eq, PMF.map_apply, PMF.map_apply]
+      refine tsum_congr ?_
+      rintro ⟨⟨t, a⟩, u⟩
+      have hiff : ((t₀, a₀, a₀), y) = bobTranscriptProjection C e ((t, a), u) ↔
+          ((t₀, y), a₀, a₀) = ((t, fun j => (u (e j)).2), Prod.fst ∘ a, Prod.snd ∘ a) := by
+        simp only [bobTranscriptProjection, Prod.mk.injEq]
+        exact ⟨fun ⟨⟨ht, ha⟩, hy⟩ => ⟨⟨ht, hy⟩, ha⟩, fun ⟨⟨ht, hy⟩, ha⟩ => ⟨⟨ht, ha⟩, hy⟩⟩
+      by_cases h1 : ((t₀, a₀, a₀), y) = bobTranscriptProjection C e ((t, a), u)
+      · simp only [h1, hiff.mp h1, ite_true]
+      · simp only [h1, mt hiff.mpr h1, ite_false]
+    rw [hproj, hmap, Cslib.PCP.QuantumStrategy.checkedAnswersWithLabel_apply,
+      Cslib.Probability.PMF.bind_map_prodMk_apply, Cslib.Probability.PMF.pi_apply,
+      Fintype.prod_unique, Fin.default_eq_zero]
+  have hbob_pos (y : Option Bool)
+      (hy : (m₀, (none, y)) ∈ (law chsh.questions half).support) :
+      0 < bobQuestionGivenInfo acceptingGame half C t₀ (e 0) y := by
+    rw [bobQuestionGivenInfo, show t₀.halves (e 0) = m₀ from rfl,
+      show acceptingGame.questions = chsh.questions from rfl]
+    rw [law_eq_bind_messages, PMF.mem_support_bind_iff] at hy
+    obtain ⟨m', -, hy'⟩ := hy
+    rw [PMF.mem_support_map_iff] at hy'
+    obtain ⟨⟨x', y'⟩, hxy', heq⟩ := hy'
+    rcases Prod.mk.inj heq with ⟨rfl, hqeq⟩
+    rcases Prod.mk.inj hqeq with ⟨rfl, rfl⟩
+    rw [PMF.mem_support_bind_iff] at hxy'
+    obtain ⟨x'', -, hy''⟩ := hxy'
+    rw [PMF.mem_support_map_iff] at hy''
+    obtain ⟨y'', hy'', heq'⟩ := hy''
+    rcases Prod.mk.inj heq' with ⟨-, rfl⟩
+    exact pos_iff_ne_zero.mpr ((PMF.mem_support_iff _ _).mp hy'')
+  have hsup (y : Fin 1 → Option Bool)
+      (hy : (m₀, (none, y 0)) ∈ (law chsh.questions half).support) :
+      ((t₀, a₀, a₀), y) ∈ P.support := by
+    rw [PMF.mem_support_iff, hP_apply]
+    exact mul_ne_zero (mul_ne_zero ((PMF.mem_support_iff _ _).mp ht0)
+      (ne_of_gt (hbob_pos (y 0) hy)))
+      (ne_of_gt (anchoredSteering_branch_pos _ _))
+  have hsup1 : ((t₀, a₀, a₀), y₁) ∈ P.support := hsup y₁ hm₀_none
+  have hsup2 : ((t₀, a₀, a₀), y₂) ∈ P.support := hsup y₂ hm₀_some
+  have hcomplete (y : Fin 1 → Option Bool) : completeBobQuestions C e t₀ y 1 = y 0 := by
+    rw [completeBobQuestions_apply_notMem C e t₀ y (by decide), Fin.fin_one_eq_zero (e.symm _)]
+  refine ⟨_, y₁, y₂, hsup1, hsup2, ?_⟩
+  rw [hblock t₀ a₀ a₀ y₁ hsup1, anchoredSteering_alice_block, hcomplete y₁,
+    hblock t₀ a₀ a₀ y₂ hsup2, anchoredSteering_alice_block, hcomplete y₂]
+  intro heq
+  have := congrArg (fun M : Matrix Bool Bool ℂ => M false false) heq
+  simp [y₁, y₂] at this
+
+private theorem anchoredSteering_sum_pos
+    (e : Fin 1 ≃ {i : Fin 2 // i ∉ ({0} : Finset (Fin 2))})
+    (hW : ∃ z ∈ winsOnChecked acceptingGame half ({0} : Finset (Fin 2)),
+      z ∈ (transcriptLaw acceptingGame half ({0} : Finset (Fin 2)) anchoredSteering).support)
+    {ρ : _ → Matrix Bool Bool ℂ}
+    (hρ : ∀ z, IsDensityMatrix (ρ z))
+    (hblock : ∀ t a b y,
+      ((t, a, b), y) ∈ (((transcriptLaw acceptingGame half ({0} : Finset (Fin 2))
+        anchoredSteering).filter (winsOnChecked acceptingGame half ({0} : Finset (Fin 2))) hW).map
+        (bobTranscriptProjection ({0} : Finset (Fin 2)) e)).support →
+      ρ ((t, a, b), y) = normalizeDensity (partialTraceRight (pureState
+        (anchoredSteering.averagedCheckedVector ({0} : Finset (Fin 2))
+          (aliceQuestionsGivenInfo acceptingGame half ({0} : Finset (Fin 2)) t)
+          (PMF.pure (completeBobQuestions ({0} : Finset (Fin 2)) e t y)) a b)))) :
+    let P := ((transcriptLaw acceptingGame half ({0} : Finset (Fin 2))
+      anchoredSteering).filter (winsOnChecked acceptingGame half ({0} : Finset (Fin 2))) hW).map
+      (bobTranscriptProjection ({0} : Finset (Fin 2)) e)
+    (0 : WithTop ℝ) < ∑ t, (((P.map Prod.fst) t).toReal : WithTop ℝ) *
+      mutualInformation (classicalQuantumMarginal (conditionalSnd P t)
+        (fun y => ρ (t, y)) (fun y => y 0)) := by
+  obtain ⟨t₀, y₁, y₂, h₁, h₂, hne⟩ := anchoredSteering_witness e hW hblock
+  exact sum_mutualInformation_pos_of_ne _ hρ h₁ h₂ hne
+
+/-- A two-copy Bell steering strategy with one checked and one unchecked coordinate keeps
+the density-matrix and supported-branch characterization and attains strictly positive
+coordinate information within the `log 4` budget. -/
+example :
+    let C : Finset (Fin 2) := {0}
+    let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+    let T := transcriptLaw acceptingGame half C anchoredSteering
+    let W := winsOnChecked acceptingGame half C
+    ∃ hW : ∃ z ∈ W, z ∈ T.support,
+      let P := (T.filter W hW).map (bobTranscriptProjection C e)
+      ∃ ρ : _ → Matrix Bool Bool ℂ,
+        (∀ z, IsDensityMatrix (ρ z)) ∧
+        (∀ t a b y, ((t, a, b), y) ∈ P.support →
+          ρ ((t, a, b), y) = normalizeDensity (partialTraceRight (pureState
+            (anchoredSteering.averagedCheckedVector C
+              (aliceQuestionsGivenInfo acceptingGame half C t)
+              (PMF.pure (completeBobQuestions C e t y)) a b)))) ∧
+        (0 : WithTop ℝ) < (∑ t, (((P.map Prod.fst) t).toReal : WithTop ℝ) *
+          mutualInformation (classicalQuantumMarginal (conditionalSnd P t)
+            (fun y => ρ (t, y)) (fun y => y 0))) ∧
+        (∑ t, (((P.map Prod.fst) t).toReal : WithTop ℝ) *
+          mutualInformation (classicalQuantumMarginal (conditionalSnd P t)
+            (fun y => ρ (t, y)) (fun y => y 0))) ≤ (Real.log 4 : ℝ) := by
+  dsimp only
+  let C : Finset (Fin 2) := {0}
+  let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+  let T := transcriptLaw acceptingGame half C anchoredSteering
+  let W := winsOnChecked acceptingGame half C
+  have hW : ∃ z ∈ W, z ∈ T.support := by
+    rw [show W = Set.univ from acceptingGame_winsOnChecked]
+    obtain ⟨z, hz⟩ := T.support_nonempty
+    exact ⟨z, Set.mem_univ _, hz⟩
+  obtain ⟨ρ, hρ, hblock, hbound⟩ := exists_anchored_coordinateInformation_le_after_wins
+    acceptingGame half C anchoredSteering e hW
+  have hcard : Fintype.card ((C → Bool) × (C → Bool)) = 4 := by decide
+  have hmass : (transcriptLaw acceptingGame half C anchoredSteering).toOuterMeasure
+      (winsOnChecked acceptingGame half C) = 1 := by
+    rw [acceptingGame_winsOnChecked, PMF.toOuterMeasure_apply,
+      Set.indicator_univ, PMF.tsum_coe]
+  refine ⟨hW, ρ, hρ, hblock, anchoredSteering_sum_pos e hW hρ hblock, ?_⟩
+  simpa only [Fintype.sum_unique, Fin.default_eq_zero, hcard, Nat.cast_ofNat, hmass,
+    ENNReal.toReal_one, Real.log_one, sub_zero] using hbound
+
+/-- The same steering strategy keeps the density-matrix and supported-branch
+characterization for Alice's register and attains strictly positive squared trace
+deviation within the `2 * log 4` budget. -/
+example :
+    let C : Finset (Fin 2) := {0}
+    let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+    let T := transcriptLaw acceptingGame half C anchoredSteering
+    let W := winsOnChecked acceptingGame half C
+    ∃ hW : ∃ z ∈ W, z ∈ T.support,
+      let P := (T.filter W hW).map (bobTranscriptProjection C e)
+      ∃ ρ : _ → Matrix Bool Bool ℂ,
+        (∀ z, IsDensityMatrix (ρ z)) ∧
+        (∀ t a b y, ((t, a, b), y) ∈ P.support →
+          ρ ((t, a, b), y) = normalizeDensity (partialTraceRight (pureState
+            (anchoredSteering.averagedCheckedVector C
+              (aliceQuestionsGivenInfo acceptingGame half C t)
+              (PMF.pure (completeBobQuestions C e t y)) a b)))) ∧
+        0 < sumConditionalTraceNormSq P ρ ∧
+        sumConditionalTraceNormSq P ρ ≤ 2 * Real.log 4 := by
+  dsimp only
+  let C : Finset (Fin 2) := {0}
+  let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+  let T := transcriptLaw acceptingGame half C anchoredSteering
+  let W := winsOnChecked acceptingGame half C
+  have hW : ∃ z ∈ W, z ∈ T.support := by
+    rw [show W = Set.univ from acceptingGame_winsOnChecked]
+    obtain ⟨z, hz⟩ := T.support_nonempty
+    exact ⟨z, Set.mem_univ _, hz⟩
+  obtain ⟨ρ, hρ, hblock, hbound⟩ := exists_alice_sum_conditionalTraceNormSq_le_after_wins
+    acceptingGame half C anchoredSteering e hW
+  have hcard : Fintype.card ((C → Bool) × (C → Bool)) = 4 := by decide
+  have hmass : (transcriptLaw acceptingGame half C anchoredSteering).toOuterMeasure
+      (winsOnChecked acceptingGame half C) = 1 := by
+    rw [acceptingGame_winsOnChecked, PMF.toOuterMeasure_apply,
+      Set.indicator_univ, PMF.tsum_coe]
+  obtain ⟨t₀, y₁, y₂, h₁, h₂, hne⟩ := anchoredSteering_witness e hW hblock
+  refine ⟨hW, ρ, hρ, hblock, sumConditionalTraceNormSq_pos_of_ne _ h₁ h₂ hne, ?_⟩
+  simpa only [hcard, Nat.cast_ofNat, hmass, ENNReal.toReal_one, Real.log_one, sub_zero] using hbound
+
+open Cslib.Quantum (partialTraceLeft)
+
+/-- Two-qubit Bell state embedded in unequal local dimensions `Fin 2 × Fin 3`. -/
+private noncomputable def bell23 : EuclideanSpace ℂ (Fin 2 × Fin 3) :=
+  (Real.sqrt 2)⁻¹ • (EuclideanSpace.single (0, 0) 1 + EuclideanSpace.single (1, 1) 1)
+
+private theorem norm_bell23 : ‖bell23‖ = 1 := by
+  have hsq : ‖EuclideanSpace.single ((0 : Fin 2), (0 : Fin 3)) (1 : ℂ) +
+      EuclideanSpace.single (1, 1) 1‖ ^ 2 = 2 := by
+    rw [EuclideanSpace.norm_sq_eq]
+    simp [Fintype.sum_prod_type, Fin.sum_univ_two, Fin.sum_univ_three, PiLp.single_apply]
+    norm_num
+  rw [bell23, norm_smul, Real.norm_eq_abs, abs_of_nonneg (by positivity),
+    show ‖EuclideanSpace.single ((0 : Fin 2), (0 : Fin 3)) (1 : ℂ) +
+      EuclideanSpace.single (1, 1) 1‖ = Real.sqrt 2 from by
+      rw [← Real.sqrt_sq (norm_nonneg _), hsq]]
+  exact inv_mul_cancel₀ (by positivity)
+
+/-- Two-copy unequal-dimension (`Fin 2 × Fin 3`) steering strategy: Alice measures her qubit
+and flips the reported bit whenever her unchecked coordinate `1` is not an anchor, while Bob
+always answers `false`. Alice's free question therefore steers Bob's 3-dimensional reduced
+state between `|0⟩⟨0|` and `|1⟩⟨1|`. -/
+private noncomputable def anchoredBobSteering :
+    Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
+      (Fin 2 → Bool) (Fin 2 → Bool) (Fin 2) (Fin 3) where
+  state := bell23
+  norm_state := norm_bell23
+  alice x := (POVM.basis : POVM (Fin 2) (Fin 2)).map
+    (fun i _ => if (x 1).isSome then i == 0 else i != 0)
+  bob _ := POVM.const (fun _ => false)
+
+private theorem anchoredBobSteering_checkedAlice_effect (x : Fin 2 → Option Bool) :
+    (anchoredBobSteering.checkedAlice ({0} : Finset (Fin 2)) x).effect (fun _ => false) =
+      Matrix.single (if (x 1).isSome then (1 : Fin 2) else 0)
+        (if (x 1).isSome then (1 : Fin 2) else 0) 1 := by
+  classical
+  simp only [Cslib.PCP.QuantumStrategy.checkedAlice, POVM.map_effect, Finset.sum_filter,
+    anchoredBobSteering, POVM.basis_effect]
+  have hinner (c : Fin 2) :
+      (∑ a : Fin 2 → Bool, if (fun i : ({0} : Finset (Fin 2)) => a i) = (fun _ => false) then
+        if (fun _ : Fin 2 => if (x 1).isSome then c == 0 else c != 0) = a then
+          Matrix.single c c (1 : ℂ) else 0 else 0) =
+      if c = (if (x 1).isSome then 1 else 0) then Matrix.single c c 1 else 0 := by
+    rw [Finset.sum_eq_single (fun _ => if (x 1).isSome then c == 0 else c != 0)]
+    · cases (x 1).isSome <;> fin_cases c <;> simp [funext_iff]
+    · intro a _ ha
+      simp [Ne.symm ha]
+    · intro h
+      exact absurd (Finset.mem_univ _) h
+  trans (∑ a : Fin 2 → Bool, ∑ c : Fin 2,
+      if (fun i : ({0} : Finset (Fin 2)) => a i) = (fun _ => false) then
+        if (fun _ : Fin 2 => if (x 1).isSome then c == 0 else c != 0) = a then
+          Matrix.single c c (1 : ℂ) else 0 else 0)
+  · refine Finset.sum_congr rfl fun a _ => ?_
+    split_ifs <;> simp
+  rw [Finset.sum_comm]
+  simp only [hinner, Fin.sum_univ_two]
+  cases (x 1).isSome <;> simp
+
+private theorem anchoredBobSteering_checkedBob_effect (y : Fin 2 → Option Bool) :
+    (anchoredBobSteering.checkedBob ({0} : Finset (Fin 2)) y).effect (fun _ => false) = 1 := by
+  classical
+  simp only [Cslib.PCP.QuantumStrategy.checkedBob, POVM.map_effect, Finset.sum_filter,
+    anchoredBobSteering, POVM.const]
+  rw [Finset.sum_eq_single (fun _ => false)]
+  · simp
+  · intro b _ hb
+    simp [hb]
+  · intro h
+    exact absurd (Finset.mem_univ _) h
+
+private theorem anchoredBobSteering_vector (x : Fin 2 → Option Bool)
+    (q : PMF (Fin 2 → Option Bool)) :
+    anchoredBobSteering.averagedCheckedVector ({0} : Finset (Fin 2)) (PMF.pure x) q
+      (fun _ => false) (fun _ => false) =
+      (Real.sqrt 2)⁻¹ • EuclideanSpace.single
+        (if (x 1).isSome then (1 : Fin 2) else 0, if (x 1).isSome then (1 : Fin 3) else 0)
+        (1 : ℂ) := by
+  classical
+  let C : Finset (Fin 2) := {0}
+  let L := POVM.mixture (PMF.pure x) (anchoredBobSteering.checkedAlice C)
+  let R := POVM.mixture q (anchoredBobSteering.checkedBob C)
+  let a : C → Bool := fun _ => false
+  let i₀ : Fin 2 := if (x 1).isSome then 1 else 0
+  have hl : L.effect a = Matrix.single i₀ i₀ 1 := by
+    simp only [L, POVM.mixture_effect, PMF.pure_apply]
+    rw [Finset.sum_eq_single x]
+    · simp [a, C, i₀, anchoredBobSteering_checkedAlice_effect]
+    · intro x' _ hx'
+      simp [hx']
+    · intro h
+      exact absurd (Finset.mem_univ _) h
+  have hr : R.effect a = 1 := by
+    simp only [R, POVM.mixture_effect, a, C, anchoredBobSteering_checkedBob_effect,
+      ← Finset.sum_smul, Cslib.Probability.PMF.sum_toReal, one_smul]
+  have hsl : L.sqrtEffect a = Matrix.single i₀ i₀ 1 := by
+    apply (CFC.sqrt_eq_iff _ _ (L.posSemidef a).nonneg ?_).2
+    · rw [hl, Matrix.single_mul_single_same, one_mul]
+    · rw [← hl]
+      exact (L.posSemidef a).nonneg
+  have hsr : R.sqrtEffect a = 1 := by
+    rw [POVM.sqrtEffect, hr, CFC.sqrt_one]
+  rw [anchoredBobSteering.averagedCheckedVector_eq,
+    show (POVM.mixture (PMF.pure x) (anchoredBobSteering.checkedAlice C)).sqrtEffect a =
+      Matrix.single i₀ i₀ 1 from hsl,
+    show (POVM.mixture q (anchoredBobSteering.checkedBob C)).sqrtEffect a = 1 from hsr]
+  apply WithLp.ofLp_injective
+  funext z
+  rcases z with ⟨i, j⟩
+  dsimp only [i₀]
+  cases (x 1).isSome <;> fin_cases i <;> fin_cases j <;>
+    simp [anchoredBobSteering, bell23, Matrix.mulVec, dotProduct, Fintype.sum_prod_type,
+      Matrix.one_apply, Matrix.single_apply, PiLp.single_apply]
+
+private theorem anchoredBobSteering_bob_block (x : Fin 2 → Option Bool)
+    (q : PMF (Fin 2 → Option Bool)) :
+    normalizeDensity (partialTraceLeft (pureState
+      (anchoredBobSteering.averagedCheckedVector ({0} : Finset (Fin 2)) (PMF.pure x) q
+        (fun _ => false) (fun _ => false)))) =
+      Matrix.single (if (x 1).isSome then (1 : Fin 3) else 0)
+        (if (x 1).isSome then (1 : Fin 3) else 0) 1 := by
+  have hv (b : Bool) : partialTraceLeft (pureState
+      (EuclideanSpace.single (if b then (1 : Fin 2) else 0,
+        if b then (1 : Fin 3) else 0) (1 : ℂ))) =
+      Matrix.single (if b then (1 : Fin 3) else 0) (if b then (1 : Fin 3) else 0) 1 := by
+    ext i j
+    cases b <;> fin_cases i <;> fin_cases j <;>
+      simp [Cslib.Quantum.pureState_apply, PiLp.single_apply]
+  rw [anchoredBobSteering_vector, Cslib.Quantum.pureState_real_smul,
+    ← algebraMap_smul ℂ _ (pureState _), Cslib.Quantum.partialTraceLeft_smul, algebraMap_smul,
+    Cslib.Quantum.normalizeDensity_smul, hv, Cslib.Quantum.normalizeDensity_apply,
+    Matrix.trace_single_eq_same]
+  · simp
+  · positivity
+
+private theorem anchoredBobSteering_branch_pos (x : Fin 2 → Option Bool)
+    (q : PMF (Fin 2 → Option Bool)) :
+    0 < ((PMF.pure x).bind fun x' => q.bind fun t =>
+      anchoredBobSteering.checkedAnswers ({0} : Finset (Fin 2)) x' t)
+      (fun _ => false, fun _ => false) := by
+  have hreal : 0 < (((PMF.pure x).bind fun x' => q.bind fun t =>
+      anchoredBobSteering.checkedAnswers ({0} : Finset (Fin 2)) x' t)
+      (fun _ => false, fun _ => false)).toReal := by
+    rw [← anchoredBobSteering.norm_averagedCheckedVector_sq, anchoredBobSteering_vector, norm_smul]
+    exact sq_pos_of_pos (mul_pos (norm_pos_iff.mpr (inv_ne_zero (by positivity :
+      Real.sqrt 2 ≠ 0))) (by simp))
+  exact (ENNReal.toReal_pos_iff.mp hreal).1
+
+/-- Revealing a free Alice question `none` or `some false` after a double-anchored checked
+coordinate leaves Bob in two different supported reduced states. -/
+private theorem anchoredBobSteering_witness
+    (e : Fin 1 ≃ {i : Fin 2 // i ∉ ({0} : Finset (Fin 2))})
+    (hW : ∃ z ∈ winsOnChecked acceptingGame half ({0} : Finset (Fin 2)),
+      z ∈ (transcriptLaw acceptingGame half ({0} : Finset (Fin 2)) anchoredBobSteering).support)
+    {ρ : _ → Matrix (Fin 3) (Fin 3) ℂ}
+    (hblock : ∀ t a b x,
+      ((t, a, b), x) ∈ (((transcriptLaw acceptingGame half ({0} : Finset (Fin 2))
+        anchoredBobSteering).filter (winsOnChecked acceptingGame half ({0} : Finset (Fin 2)))
+        hW).map (aliceTranscriptProjection ({0} : Finset (Fin 2)) e)).support →
+      ρ ((t, a, b), x) = normalizeDensity (partialTraceLeft (pureState
+        (anchoredBobSteering.averagedCheckedVector ({0} : Finset (Fin 2))
+          (PMF.pure (completeAliceQuestions ({0} : Finset (Fin 2)) e t x))
+          (bobQuestionsGivenInfo acceptingGame half ({0} : Finset (Fin 2)) t) a b)))) :
+    let P := ((transcriptLaw acceptingGame half ({0} : Finset (Fin 2))
+      anchoredBobSteering).filter (winsOnChecked acceptingGame half ({0} : Finset (Fin 2))) hW).map
+      (aliceTranscriptProjection ({0} : Finset (Fin 2)) e)
+    ∃ t₀ x₁ x₂, (t₀, x₁) ∈ P.support ∧ (t₀, x₂) ∈ P.support ∧ ρ (t₀, x₁) ≠ ρ (t₀, x₂) := by
+  dsimp only
+  classical
+  let C : Finset (Fin 2) := {0}
+  let T := transcriptLaw acceptingGame half C anchoredBobSteering
+  let W := winsOnChecked acceptingGame half C
+  let P := (T.filter W hW).map (aliceTranscriptProjection C e)
+  have hsn : (some false, none) ∈
+      (Cslib.Probability.PMF.anchorPair chsh.questions half half).support := by
+    rw [← anchored_questions chsh half, PMF.mem_support_iff, anchored_questions_apply]
+    have hchsh : (chsh.questions.map Prod.fst) false ≠ 0 := by
+      rw [← PMF.mem_support_iff, PMF.mem_support_map_iff]
+      exact ⟨(false, false), by norm_num [chsh], rfl⟩
+    exact mul_ne_zero (mul_ne_zero (by norm_num [half]) (by norm_num [half])) hchsh
+  obtain ⟨m₀, hm₀_some, hm₀_none, hm0, ht0⟩ := exists_info_mem_support hsn
+  let t₀ : Cslib.PCP.ParallelRepetition.Revealed (Option Bool) (Option Bool) C :=
+    ⟨fun _ => (none, none), fun _ => m₀⟩
+  let a₀ : C → Bool := fun _ => false
+  let x₁ : Fin 1 → Option Bool := fun _ => none
+  let x₂ : Fin 1 → Option Bool := fun _ => some false
+  have hfilter_eq : T.filter W hW = T := by
+    ext z
+    simp only [show W = Set.univ from acceptingGame_winsOnChecked, PMF.filter_apply,
+      Set.indicator_univ, PMF.tsum_coe, inv_one, mul_one]
+  have hsup (x : Fin 1 → Option Bool)
+      (hx : (m₀, (x 0, none)) ∈ (law chsh.questions half).support) :
+      ((t₀, a₀, a₀), x) ∈ P.support := by
+    rw [show P = T.map (aliceTranscriptProjection C e) by simp only [P, hfilter_eq],
+      PMF.mem_support_map_iff]
+    let u : {i : Fin 2 // i ∉ C} → Option Bool × Option Bool := fun _ => (x 0, none)
+    refine ⟨((t₀, fun _ => (false, false)), u), ?_, ?_⟩
+    · simp only [T, transcriptLaw, Cslib.Probability.PMF.sideJoint, sideKernel,
+        PMF.mem_support_bind_iff, PMF.mem_support_map_iff]
+      refine ⟨t₀, ht0, (u, fun _ => (false, false)), ⟨u, ?_, fun _ => (false, false), ?_, rfl⟩, rfl⟩
+      · rw [Cslib.Probability.PMF.mem_support_pi_iff]
+        intro j
+        change (x 0, none) ∈ (conditionalSnd (law chsh.questions half) m₀).support
+        rw [Cslib.Probability.PMF.mem_support_conditionalSnd_iff _ _ hm0]
+        exact hx
+      · have hpos := ne_of_gt (anchoredBobSteering_branch_pos (Prod.fst ∘ t₀.combine u)
+          (PMF.pure (Prod.snd ∘ t₀.combine u)))
+        simp only [PMF.pure_bind, Cslib.PCP.QuantumStrategy.checkedAnswers,
+          ← PMF.mem_support_iff, PMF.mem_support_map_iff] at hpos
+        obtain ⟨ab, hab, hmap⟩ := hpos
+        rw [checkedAnswerLaw, PMF.mem_support_map_iff]
+        refine ⟨ab, hab, ?_⟩
+        funext i
+        exact Prod.ext (congrFun (congrArg Prod.fst hmap) i) (congrFun (congrArg Prod.snd hmap) i)
+    · simp only [aliceTranscriptProjection, Prod.mk.injEq]
+      refine ⟨⟨trivial, rfl, rfl⟩, ?_⟩
+      funext i
+      fin_cases i
+      rfl
+  have hsup1 := hsup x₁ hm₀_none
+  have hsup2 := hsup x₂ hm₀_some
+  have hcomplete (x : Fin 1 → Option Bool) : completeAliceQuestions C e t₀ x 1 = x 0 := by
+    rw [completeAliceQuestions_apply_notMem C e t₀ x (by decide), Fin.fin_one_eq_zero (e.symm _)]
+  refine ⟨_, x₁, x₂, hsup1, hsup2, ?_⟩
+  rw [hblock t₀ a₀ a₀ x₁ hsup1, anchoredBobSteering_bob_block, hcomplete x₁,
+    hblock t₀ a₀ a₀ x₂ hsup2, anchoredBobSteering_bob_block, hcomplete x₂]
+  intro heq
+  have := congrArg (fun M : Matrix (Fin 3) (Fin 3) ℂ => M 0 0) heq
+  simp [x₁, x₂] at this
+
+private theorem anchoredBobSteering_sum_pos
+    (e : Fin 1 ≃ {i : Fin 2 // i ∉ ({0} : Finset (Fin 2))})
+    (hW : ∃ z ∈ winsOnChecked acceptingGame half ({0} : Finset (Fin 2)),
+      z ∈ (transcriptLaw acceptingGame half ({0} : Finset (Fin 2)) anchoredBobSteering).support)
+    {ρ : _ → Matrix (Fin 3) (Fin 3) ℂ}
+    (hρ : ∀ z, IsDensityMatrix (ρ z))
+    (hblock : ∀ t a b x,
+      ((t, a, b), x) ∈ (((transcriptLaw acceptingGame half ({0} : Finset (Fin 2))
+        anchoredBobSteering).filter (winsOnChecked acceptingGame half ({0} : Finset (Fin 2)))
+        hW).map (aliceTranscriptProjection ({0} : Finset (Fin 2)) e)).support →
+      ρ ((t, a, b), x) = normalizeDensity (partialTraceLeft (pureState
+        (anchoredBobSteering.averagedCheckedVector ({0} : Finset (Fin 2))
+          (PMF.pure (completeAliceQuestions ({0} : Finset (Fin 2)) e t x))
+          (bobQuestionsGivenInfo acceptingGame half ({0} : Finset (Fin 2)) t) a b)))) :
+    let P := ((transcriptLaw acceptingGame half ({0} : Finset (Fin 2))
+      anchoredBobSteering).filter (winsOnChecked acceptingGame half ({0} : Finset (Fin 2))) hW).map
+      (aliceTranscriptProjection ({0} : Finset (Fin 2)) e)
+    (0 : WithTop ℝ) < ∑ t, (((P.map Prod.fst) t).toReal : WithTop ℝ) *
+      mutualInformation (classicalQuantumMarginal (conditionalSnd P t)
+        (fun x => ρ (t, x)) (fun x => x 0)) := by
+  obtain ⟨t₀, x₁, x₂, h₁, h₂, hne⟩ := anchoredBobSteering_witness e hW hblock
+  exact sum_mutualInformation_pos_of_ne _ hρ h₁ h₂ hne
+
+/-- An unequal-dimension (`Fin 2 × Fin 3`) two-copy Bell steering strategy keeps the
+density-matrix and `partialTraceLeft` supported-branch characterization for Bob's
+three-dimensional register and attains strictly positive coordinate information within
+the `log 4` budget. -/
+example :
+    let C : Finset (Fin 2) := {0}
+    let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+    let T := transcriptLaw acceptingGame half C anchoredBobSteering
+    let W := winsOnChecked acceptingGame half C
+    ∃ hW : ∃ z ∈ W, z ∈ T.support,
+      let P := (T.filter W hW).map (aliceTranscriptProjection C e)
+      ∃ ρ : _ → Matrix (Fin 3) (Fin 3) ℂ,
+        (∀ z, IsDensityMatrix (ρ z)) ∧
+        (∀ t a b x, ((t, a, b), x) ∈ P.support →
+          ρ ((t, a, b), x) = normalizeDensity (partialTraceLeft (pureState
+            (anchoredBobSteering.averagedCheckedVector C
+              (PMF.pure (completeAliceQuestions C e t x))
+              (bobQuestionsGivenInfo acceptingGame half C t) a b)))) ∧
+        (0 : WithTop ℝ) < (∑ t, (((P.map Prod.fst) t).toReal : WithTop ℝ) *
+          mutualInformation (classicalQuantumMarginal (conditionalSnd P t)
+            (fun x => ρ (t, x)) (fun x => x 0))) ∧
+        (∑ t, (((P.map Prod.fst) t).toReal : WithTop ℝ) *
+          mutualInformation (classicalQuantumMarginal (conditionalSnd P t)
+            (fun x => ρ (t, x)) (fun x => x 0))) ≤ (Real.log 4 : ℝ) := by
+  dsimp only
+  let C : Finset (Fin 2) := {0}
+  let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+  let T := transcriptLaw acceptingGame half C anchoredBobSteering
+  let W := winsOnChecked acceptingGame half C
+  have hW : ∃ z ∈ W, z ∈ T.support := by
+    rw [show W = Set.univ from acceptingGame_winsOnChecked]
+    obtain ⟨z, hz⟩ := T.support_nonempty
+    exact ⟨z, Set.mem_univ _, hz⟩
+  obtain ⟨ρ, hρ, hblock, hbound⟩ := exists_bob_anchored_coordinateInformation_le_after_wins
+    acceptingGame half C anchoredBobSteering e hW
+  have hcard : Fintype.card ((C → Bool) × (C → Bool)) = 4 := by decide
+  have hmass : (transcriptLaw acceptingGame half C anchoredBobSteering).toOuterMeasure
+      (winsOnChecked acceptingGame half C) = 1 := by
+    rw [acceptingGame_winsOnChecked, PMF.toOuterMeasure_apply,
+      Set.indicator_univ, PMF.tsum_coe]
+  refine ⟨hW, ρ, hρ, hblock, anchoredBobSteering_sum_pos e hW hρ hblock, ?_⟩
+  simpa only [Fintype.sum_unique, Fin.default_eq_zero, hcard, Nat.cast_ofNat, hmass,
+    ENNReal.toReal_one, Real.log_one, sub_zero] using hbound
+
+/-- An unequal-dimension (`Fin 2 × Fin 3`) two-copy Bell steering strategy keeps the
+density-matrix and `partialTraceLeft` supported-branch characterization for Bob's
+three-dimensional register and attains strictly positive squared trace deviation within
+the `2 * log 4` budget. -/
+example :
+    let C : Finset (Fin 2) := {0}
+    let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+    let T := transcriptLaw acceptingGame half C anchoredBobSteering
+    let W := winsOnChecked acceptingGame half C
+    ∃ hW : ∃ z ∈ W, z ∈ T.support,
+      let P := (T.filter W hW).map (aliceTranscriptProjection C e)
+      ∃ ρ : _ → Matrix (Fin 3) (Fin 3) ℂ,
+        (∀ z, IsDensityMatrix (ρ z)) ∧
+        (∀ t a b x, ((t, a, b), x) ∈ P.support →
+          ρ ((t, a, b), x) = normalizeDensity (partialTraceLeft (pureState
+            (anchoredBobSteering.averagedCheckedVector C
+              (PMF.pure (completeAliceQuestions C e t x))
+              (bobQuestionsGivenInfo acceptingGame half C t) a b)))) ∧
+        0 < sumConditionalTraceNormSq P ρ ∧
+        sumConditionalTraceNormSq P ρ ≤ 2 * Real.log 4 := by
+  dsimp only
+  let C : Finset (Fin 2) := {0}
+  let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+  let T := transcriptLaw acceptingGame half C anchoredBobSteering
+  let W := winsOnChecked acceptingGame half C
+  have hW : ∃ z ∈ W, z ∈ T.support := by
+    rw [show W = Set.univ from acceptingGame_winsOnChecked]
+    obtain ⟨z, hz⟩ := T.support_nonempty
+    exact ⟨z, Set.mem_univ _, hz⟩
+  obtain ⟨ρ, hρ, hblock, hbound⟩ := exists_bob_sum_conditionalTraceNormSq_le_after_wins
+    acceptingGame half C anchoredBobSteering e hW
+  have hcard : Fintype.card ((C → Bool) × (C → Bool)) = 4 := by decide
+  have hmass : (transcriptLaw acceptingGame half C anchoredBobSteering).toOuterMeasure
+      (winsOnChecked acceptingGame half C) = 1 := by
+    rw [acceptingGame_winsOnChecked, PMF.toOuterMeasure_apply,
+      Set.indicator_univ, PMF.tsum_coe]
+  obtain ⟨t₀, x₁, x₂, h₁, h₂, hne⟩ := anchoredBobSteering_witness e hW hblock
+  refine ⟨hW, ρ, hρ, hblock, sumConditionalTraceNormSq_pos_of_ne _ h₁ h₂ hne, ?_⟩
+  simpa only [hcard, Nat.cast_ofNat, hmass, ENNReal.toReal_one, Real.log_one, sub_zero] using hbound

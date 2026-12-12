@@ -10,12 +10,10 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.PairAtlas
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
-public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Rectangle
 public import CslibFrontier.Computability.Communication.Rank
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.RealRankLindsey
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.RealRankLindsey
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -95,6 +93,14 @@ noncomputable def cutFun (T : Set (ι → Bool)) (X : Set ι) (p : X → Bool) (
   letI := Classical.propDecidable
   decide ((Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm (p, q) ∈ T)
 
+open Classical in
+/-- The value at a pair of partial inputs tests membership of the glued input. -/
+@[simp] theorem cutFun_eq_true_iff (T : Set (ι → Bool)) (X : Set ι) (p : X → Bool)
+    (q : ↥Xᶜ → Bool) :
+    cutFun T X p q = true ↔
+      (Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm (p, q) ∈ T := by
+  simp only [cutFun, decide_eq_true_eq]
+
 variable [Fintype ι] [DecidableEq ι]
 
 /-- Equivalence between `Bool` and `ZMod 2` via `BitString.bitVal`. -/
@@ -145,11 +151,9 @@ theorem sq_correlation_quadForm_mul_le_rank_signMatrix
       split_ifs <;> simp
     have hT : Mz (eX (e x).1) (eY (e x).2) = if x ∈ T then -1 else 1 := by
       simp only [Mz, submatrix_apply, Equiv.symm_apply_apply, Communication.signMatrix_apply,
-        cutFun]
-      have hex : e.symm (e x) = x := e.symm_apply_apply x
-      change (if decide (e.symm ((e x).1, (e x).2) ∈ T) = true then (-1 : ℝ) else 1) = _
-      rw [Prod.mk.eta, hex]
-      by_cases hxT : x ∈ T <;> simp [hxT]
+        cutFun_eq_true_iff]
+      change (if e.symm ((e x).1, (e x).2) ∈ T then (-1 : ℝ) else 1) = _
+      rw [Prod.mk.eta, e.symm_apply_apply]
     have hw : (if (x ∈ S ↔ x ∈ T) then (1 : ℝ) else -1) =
         -(if x ∈ T then -1 else 1) * (if x ∈ S then 1 else -1) := by
       by_cases hxS : x ∈ S <;> by_cases hxT : x ∈ T <;> simp [hxS, hxT]
@@ -249,9 +253,7 @@ private theorem cutFun_andXorSet (p : andXorCut → Bool) (q : ↥andXorCutᶜ �
     cutFun andXorSet andXorCut p q =
       Basis.andXorMatrix (andXorLeftEquiv p) (andXorRightEquiv q) := by
   classical
-  rw [Bool.eq_iff_iff]
-  dsimp only [cutFun]
-  rw [decide_eq_true_eq]
+  rw [Bool.eq_iff_iff, cutFun_eq_true_iff]
   simp only [andXorSet, mem_ofPred_eq]
   let e := Equiv.piEquivPiSubtypeProd (· ∈ andXorCut) fun _ => Bool
   have h0 : e.symm (p, q) 0 = p ⟨0, by simp [andXorCut]⟩ :=

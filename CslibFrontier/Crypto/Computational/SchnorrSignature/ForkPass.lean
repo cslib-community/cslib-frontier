@@ -273,7 +273,7 @@ enc_structure encSchnorrForkPassInput : SchnorrForkPassInput where
 
 /-- Run the guarded saved-coin replay of a native forger against `schnorrForkStep`, from the empty
 table. Returns the forger's output words and the final state. -/
-noncomputable def schnorrForkRun {k : ℕ} {Control : Type}
+@[expose] noncomputable def schnorrForkRun {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (input : SchnorrForkPassInput) : ProbComp ((List Bool × List Bool) × SchnorrForkState) :=
   (OracleComp.interpret
@@ -509,7 +509,7 @@ theorem computableInPolyTime_schnorrForkFinish :
 
 /-- **One native pass of the Schnorr forking reduction**: run the forger's guarded saved-coin
 replay against `schnorrForkStep`, then make the final check `schnorrForkFinish`. -/
-noncomputable def schnorrForkPass {k : ℕ} {Control : Type}
+@[expose] noncomputable def schnorrForkPass {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) (d : F.Desc)
     (input : SchnorrForkPassInput) : ProbComp (ℕ × List Bool × List Bool) :=
   F.schnorrForkFinish d input.publicKey input.banks.answers <$>
