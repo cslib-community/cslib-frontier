@@ -218,10 +218,11 @@ example :
       linDuopoly.profit s43 (1 : Fin 2) < linDuopoly.profit s43 (0 : Fin 2) := by
   intro q3 q4 s43
   have hsep : (2 : ℝ) < 3 := by
-    have hlt := walrasian_ne_cournotNash_linear (n := 2) (by decide) (a := 8) (b := 1) (c := 2)
-      (by norm_num) one_pos
-    norm_num at hlt
-    exact hlt
+    calc (2 : ℝ) = ((8 : ℝ) - 2) / (1 * (((2 : ℕ) : ℝ) + 1)) := by norm_num
+      _ < ((8 : ℝ) - 2) / (1 * ((2 : ℕ) : ℝ)) :=
+          walrasian_ne_cournotNash_linear (n := 2) (by decide) (a := 8) (b := 1) (c := 2)
+            (by norm_num) one_pos
+      _ = 3 := by norm_num
   refine ⟨linDuopoly_isWalrasian, linDuopoly_isCournotNash, hsep, ?_⟩
   refine linDuopoly.profit_lt_walrasian_of_two_output linDuopoly_isWalrasian (q := 4)
     (by norm_num) ?_ (i₀ := (0 : Fin 2)) (j₀ := (1 : Fin 2)) rfl rfl
