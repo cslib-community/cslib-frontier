@@ -160,19 +160,16 @@ theorem update_eq_self_of_mem_sentinelFirst (hL : 3 * R < L)
         sentinelFirst marked L w y 0).trans (apply_le_entrySize _ 0))
 
 /-- Sentinel replacement commutes with the concrete compression update at any unmarked ID. -/
-theorem sentinelFirst_update_eq (hL : 3 * R < L)
-    (hw : ∀ y ∈ s, y ∈ marked → 3 * R < w y 0)
+theorem sentinelFirst_update_eq (hL : R < L)
+    (hw : ∀ y ∈ s, y ∈ marked → R < w y 0)
     (hq : firstRank s K z (sentinelFirst marked L w) ≤ R)
     (hu : threshold s n ρ z (sentinelFirst marked L w) ≤ R) (hm : y ∉ marked) :
     sentinelFirst marked L (update s n K ρ z w) y =
       update s n K ρ z (sentinelFirst marked L w) y := by
-  have hR : 0 ≤ R := threshold_nonneg.trans hu
-  have hL' : R < L := by linarith
-  have hw' : ∀ y ∈ s, y ∈ marked → R < w y 0 := fun y hy hm => by linarith [hw y hy hm]
   rw [sentinelFirst_of_not_mem hm]
   unfold update
-  rw [threshold_eq_sentinelFirst hL' hw' hu,
-    newDefault_eq_sentinelFirst hL' hw' hq hu, sentinelFirst_of_not_mem hm]
+  rw [threshold_eq_sentinelFirst hL hw hu,
+    newDefault_eq_sentinelFirst hL hw hq hu, sentinelFirst_of_not_mem hm]
 
 /-- Sentinel replacement commutes with the concrete compression update on every retained ID.
 This also gives equality of both channels off the marked set; it assumes no row-output law. -/
@@ -187,6 +184,7 @@ theorem sentinelFirst_update (hL : 3 * R < L)
     rw [hs]
     funext ν
     simp only [sentinelFirst, ho]
-  · exact sentinelFirst_update_eq hL hw hq hu hm
+  · have hR : 0 ≤ R := threshold_nonneg.trans hu
+    exact sentinelFirst_update_eq (by linarith) (fun y hy hm => by linarith [hw y hy hm]) hq hu hm
 
 end Cslib.RowCompression

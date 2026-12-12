@@ -110,7 +110,7 @@ lemma full_rank_four_max {ι : Type*} [DecidableEq ι] (Ya Yt : Finset ι) (e b�
     hite b₁, hite z₁]
 
 /-- The zero-padded maximum on a finite set is either zero or attained at a member of the set. -/
-theorem kthLargest_one_eq_zero_or_exists_mem {α : Type*} (s : Finset α) (h : α → ℝ) :
+private theorem kthLargest_one_eq_zero_or_exists_mem {α : Type*} (s : Finset α) (h : α → ℝ) :
     kthLargest 1 s h = 0 ∨ ∃ y ∈ s, kthLargest 1 s h = h y := by
   rcases eq_or_lt_of_le (kthLargest_nonneg (k := 1) (s := s) (h := h)) with h0 | hpos
   · exact Or.inl h0.symm
@@ -119,21 +119,6 @@ theorem kthLargest_one_eq_zero_or_exists_mem {α : Type*} (s : Finset α) (h : �
     refine Or.inr ⟨y, hys, le_antisymm hry (not_lt.mp fun hlt => lt_irrefl (kthLargest 1 s h) ?_)⟩
     exact (lt_kthLargest_iff (by decide : 0 < 1) hpos.le).mpr
       (card_pos.mpr ⟨y, mem_filter.mpr ⟨hys, hlt⟩⟩)
-
-/-- Two-array Minkowski, without independence. -/
-lemma vertex_add_budget {Ω V : Type*} [Fintype Ω] [Fintype V] {p : ℕ} [NeZero p]
-    (X : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] {N u a b : ℝ}
-    (hNu : 0 ≤ N * u) (ha : 0 ≤ a) (hb : 0 ≤ b) (f g : Ω → V → ℝ)
-    (hf : vertexNormPow p N u X f ≤ a ^ p) (hg : vertexNormPow p N u X g ≤ b ^ p) :
-    vertexNormPow p N u X (fun σ x => f σ x + g σ x) ≤ (a + b) ^ p := by
-  simpa only [Fin.sum_univ_two, Fin.isValue, ↓reduceIte, one_ne_zero, one_mul] using
-    vertexNormPow_sum_le_pow_sum (X := X) (NeZero.ne p) hNu (univ : Finset (Fin 2))
-      (fun i => if i = 0 then f else g) (fun _ => 1) (fun i => if i = 0 then a else b)
-      (fun _ _ => zero_le_one) (fun i _ => by fin_cases i <;> simp [ha, hb])
-      (fun i _ => by
-        fin_cases i
-        · simpa using hf
-        · simpa using hg)
 
 /-- Monotonicity for nonnegative actual row envelopes in the same source environment. -/
 lemma vertex_mono_nonneg {Ω V : Type*} [Fintype Ω] [Fintype V] {p : ℕ}
@@ -145,23 +130,14 @@ lemma vertex_mono_nonneg {Ω V : Type*} [Fintype Ω] [Fintype V] {p : ℕ}
   rw [abs_of_nonneg (hf σ x), abs_of_nonneg ((hf σ x).trans (hfg σ x))]
   exact pow_le_pow_left₀ (hf σ x) (hfg σ x) p
 
-lemma row_as_vertex {Ω V : Type*} [Fintype Ω] [Fintype V] {p : ℕ}
-    (X Y : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)]
-    (N u : ℝ) (f : Ω → V → V → ℝ) :
-    rowNormPow p N u X Y f = vertexNormPow p N u
-      (fun σ (z : V × V) => X σ z.1 ∧ Y σ z.2) (fun σ z => f σ z.1 z.2) := by
-  simp only [rowNormPow, vertexNormPow, sum_filter, Fintype.sum_prod_type]
-  congr 2 with σ : 1
-  exact sum_congr rfl fun x _ => by by_cases hx : X σ x <;> simp [hx]
-
 lemma row_add_budget {Ω V : Type*} [Fintype Ω] [Fintype V] {p : ℕ} [NeZero p]
     (X Y : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)]
     {N u a b : ℝ} (hNu : 0 ≤ N * u) (ha : 0 ≤ a) (hb : 0 ≤ b)
     (f g : Ω → V → V → ℝ)
     (hf : rowNormPow p N u X Y f ≤ a ^ p) (hg : rowNormPow p N u X Y g ≤ b ^ p) :
     rowNormPow p N u X Y (fun σ x y => f σ x y + g σ x y) ≤ (a + b) ^ p := by
-  rw [row_as_vertex] at hf hg ⊢
-  exact vertex_add_budget _ hNu ha hb _ _ hf hg
+  rw [rowNormPow_eq_vertexNormPow] at hf hg ⊢
+  exact vertexNormPow_add_le_pow_add (NeZero.ne p) hNu _ _ ha hb hf hg
 
 lemma row_mono_abs {Ω V : Type*} [Fintype Ω] [Fintype V]
     (X Y : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)]

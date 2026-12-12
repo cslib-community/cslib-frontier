@@ -33,7 +33,7 @@ open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompressio
   Matrix.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
-variable {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
+variable {P : ℕ} {HP : FourthRootHierarchyParams 16 1 16 32 8}
 
 variable (P HP) in
 /-- Tables and vectors for all tasks. -/
@@ -171,6 +171,8 @@ inductive LineIx (S : Type)
         fun ⟨k, i, j⟩ => .copy k i j)
   | .copyBin _, _ => insert .neg (insert .tail (K.image .direct ∪ K.image .product))
   | _, _ => insert .tail (K.image .direct ∪ if τ.leftKind.isSome then K.image .product else ∅)
+
+variable [Fact P.Prime]
 
 section Lines
 

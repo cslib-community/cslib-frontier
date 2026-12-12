@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowStep
+import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

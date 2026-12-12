@@ -336,6 +336,7 @@ theorem rank_negative {j : Fin (HP.m + 1)} (hj : τ.kind = .copyBin j) :
   simp only [RowTask.rank, RowTask.negative, RowKind.depth, hj, Bool.false_eq_true, ↓reduceIte]
   omega
 
+omit [Fact P.Prime] in
 theorem rank_copy (hs : τ.stage ≠ 0) (k : ℕ) (i j : Fin (HP.m + 1)) :
     (τ.copy k i j).rank + 1 ≤ τ.rank := by
   obtain ⟨l, hl⟩ := Nat.exists_eq_succ_of_ne_zero hs
@@ -462,13 +463,16 @@ theorem detector_error {Cb : ℝ} {e₀ : ZMod P → ℝ} {E : Estimates P HP} {
 
 omit [Fact P.Prime] in
 /-- Any Lipschitz function of the copy weight is Lipschitz in the detector maximum. -/
-theorem abs_detectorWeight_comp_sub_le {f : ℝ → ℝ} {L : ℝ} (hL : 0 ≤ L)
+theorem abs_detectorWeight_comp_sub_le {f : ℝ → ℝ} {L : ℝ}
     (hf : ∀ a b, |f (HP.κ a) - f (HP.κ b)| ≤ L * |a - b|)
     (U U' : ZMod P → ℝ) (i : Fin (HP.m + 1)) (x : ZMod P) :
     |f (detectorWeight HP.κ U i x) - f (detectorWeight HP.κ U' i x)| ≤ L * |U x - U' x| := by
   unfold detectorWeight
   split_ifs
-  · rw [sub_self, abs_zero]
+  · have hL : 0 ≤ L := by
+      have h := (abs_nonneg (f (HP.κ 1) - f (HP.κ 0))).trans (hf 1 0)
+      simpa using h
+    rw [sub_self, abs_zero]
     exact mul_nonneg hL (abs_nonneg _)
   · exact hf (U x) (U' x)
 

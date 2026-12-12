@@ -157,16 +157,11 @@ private theorem entry_root_dist {B : ℝ} (hB : 1 / 2 ≤ B) {w r : ℝ → ℝ}
     (hs : B < s → w s = 0) (ht : B < t → w t = 0) :
     |(s * w s * r s) ^ (4⁻¹ : ℝ) - (t * w t * r t) ^ (4⁻¹ : ℝ)| ≤
       ((1 + B) * (Kw + Kr) + 2) * |s - t| := by
-  have hB0 : 0 < B := by linarith
   have hKw : 0 ≤ Kw * |s - t| := (abs_nonneg _).trans (hw s t)
   have hKr : 0 ≤ Kr * |s - t| := (abs_nonneg _).trans (hr s t)
   let e (d : ℝ) : ℝ := max (1 / 2) (min B d)
   have he (d : ℝ) : 1 / 2 ≤ e d := le_max_left _ _
   have heB (d : ℝ) : e d ≤ B := max_le hB (min_le_left _ _)
-  have hW0 (d : ℝ) : 0 ≤ w d ^ (4⁻¹ : ℝ) := Real.rpow_nonneg (hw0 d) _
-  have hW1 (d : ℝ) : w d ^ (4⁻¹ : ℝ) ≤ 1 := Real.rpow_le_one (hw0 d) (hw1 d) (by norm_num)
-  have hR0 (d : ℝ) : 0 ≤ r d ^ (4⁻¹ : ℝ) := Real.rpow_nonneg (hr0 d) _
-  have hR1 (d : ℝ) : r d ^ (4⁻¹ : ℝ) ≤ 1 := Real.rpow_le_one (hr0 d) (hr1 d) (by norm_num)
   have hE0 (d : ℝ) : 0 ≤ e d ^ (4⁻¹ : ℝ) := Real.rpow_nonneg (by linarith [he d]) _
   have hEB (d : ℝ) : e d ^ (4⁻¹ : ℝ) ≤ 1 + B :=
     rpow_quarter_le_one_add (by linarith [he d]) (heB d)

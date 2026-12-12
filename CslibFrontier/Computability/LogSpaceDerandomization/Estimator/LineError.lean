@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionMean
-public import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
+public import CslibFrontier.Computability.LogSpaceDerandomization.ConditionalProductMean
 public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorSchedule
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanTail
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.RelativeMean
@@ -404,7 +404,7 @@ theorem Pays.sub_le {M : ℕ} {h : ℤ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays 
   have h₂ := hone (m + 1) (.inr hm) (by rw [hM]; cast_linarith)
   linarith
 
-@[simp] theorem binNormCost_zero : binNormCost 4 (0 : ℝ) = 1 := by simp [binNormCost]
+@[simp] theorem binNormCost_zero (s : ℝ) : binNormCost s 0 = 1 := by simp [binNormCost]
 
 @[simp] theorem scaleMajorant_zero : scaleMajorant 0 = 1 := by simp [scaleMajorant]
 

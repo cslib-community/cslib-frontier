@@ -79,7 +79,8 @@ private theorem sentinelFirst_update_all (hmarked : marked ⊆ s) (hL : 3 * R < 
   funext y
   by_cases hm : y ∈ marked
   · exact sentinelFirst_update hL hw hq hu (hmarked hm)
-  · exact sentinelFirst_update_eq hL hw hq hu hm
+  · have hR : 0 ≤ R := threshold_nonneg.trans hu
+    exact sentinelFirst_update_eq (by linarith) (fun y hy hm => by linarith [hw y hy hm]) hq hu hm
 
 private theorem advance_sentinelState {a : State ι} {Δ : ι → Fin 2 → ℝ}
     (hmarked : marked ⊆ s) (hL : 3 * R < L)

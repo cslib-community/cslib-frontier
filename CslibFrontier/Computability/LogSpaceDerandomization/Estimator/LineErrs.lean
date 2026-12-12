@@ -281,7 +281,7 @@ private theorem linePaid_copy {Lκ : NNReal} (hκ : LipschitzWith Lκ fun t => H
     (τ.copyFrame k i j) hLκ (w := fun σ x =>
       detectorWeight HP.κ (B.detMax P l HP.k) i x ^ (4⁻¹ : ℝ) -
         detectorWeight HP.κ (maxVec v HP.k σ) i x ^ (4⁻¹ : ℝ))
-    (fun σ x => abs_detectorWeight_comp_sub_le (f := fun t => t ^ (4⁻¹ : ℝ)) hLκ
+    (fun σ x => abs_detectorWeight_comp_sub_le (f := fun t => t ^ (4⁻¹ : ℝ))
       (fun a b => by simpa only [Real.dist_eq] using hκ.dist_le_mul a b) _ _ i x)
   have hT := shape_truth B (τ.copy k i j)
   have hT' := (hyp.shaped m).row (τ.copy k i j)

@@ -39,10 +39,10 @@ variable {Ω V : Type*} [Fintype Ω] [Fintype V] {N u f : ℝ} {X Y : Ω → V �
     (τ : ℝ → ℝ) (k : ℕ) (I : Ω → V → V → ℝ) (σ : Ω) (y : V) : ℝ :=
   τ (kthLargest k {x | X σ x} fun x => I σ x y)
 
-/-- Fourth-root product splitting in `vertexNormPow` for factors in `[0, 1]`. -/
-theorem vertexNormPow_root_mul_sub_le (hNf : 0 ≤ N * f) {a a' b b' : Ω → V → ℝ}
-    (ha : ∀ σ y, a σ y ∈ Set.Icc 0 1) (ha' : ∀ σ y, a' σ y ∈ Set.Icc 0 1)
-    (hb : ∀ σ y, b σ y ∈ Set.Icc 0 1) (hb' : ∀ σ y, b' σ y ∈ Set.Icc 0 1) :
+/-- Fourth-root product splitting in `vertexNormPow`. -/
+private theorem vertexNormPow_root_mul_sub_le (hNf : 0 ≤ N * f) {a a' b b' : Ω → V → ℝ}
+    (ha : ∀ σ y, 0 ≤ a σ y) (ha' : ∀ σ y, a' σ y ∈ Set.Icc 0 1)
+    (hb : ∀ σ y, b σ y ∈ Set.Icc 0 1) (hb' : ∀ σ y, 0 ≤ b' σ y) :
     vertexNormPow 4 N f Y (fun σ y =>
       (a σ y * b σ y) ^ (4⁻¹ : ℝ) - (a' σ y * b' σ y) ^ (4⁻¹ : ℝ)) ≤
       8 * (vertexNormPow 4 N f Y (fun σ y => a σ y ^ (4⁻¹ : ℝ) - a' σ y ^ (4⁻¹ : ℝ)) +
@@ -53,7 +53,7 @@ theorem vertexNormPow_root_mul_sub_le (hNf : 0 ≤ N * f) {a a' b b' : Ω → V 
   rw [← sum_add_distrib, mul_sum]
   refine sum_le_sum fun y _ => ?_
   have h := root_mul_sub_pow_le (s := 4) (by decide)
-    (ha σ y).1 (ha' σ y).1 (hb σ y).1 (hb' σ y).1
+    (ha σ y) (ha' σ y).1 (hb σ y).1 (hb' σ y)
   norm_num only [Nat.reduceSub, Nat.reducePow, Nat.cast_ofNat] at h ⊢
   exact h.trans (mul_le_mul_of_nonneg_left (add_le_add
     (mul_le_of_le_one_left (by positivity) (hb σ y).2)
@@ -102,7 +102,7 @@ theorem rootDistPow_narrow_le (hN : 0 < N) (hu : 0 < u) (hf : 0 < f) {k : ℕ} (
     norm_num
   have hsplit := vertexNormPow_root_mul_sub_le (N := N) (f := f) (Y := Y) hNf
     (a := columnGate X τ k I) (a' := columnGate X τ k I')
-    (fun _ _ => hτ0 _) (fun _ _ => hτ0 _) hg hg'
+    (fun _ _ => (hτ0 _).1) (fun _ _ => hτ0 _) hg (fun σ y => (hg' σ y).1)
   have hfu : 0 ≤ f / u := by positivity
   have hbound : f / u * vertexNormPow 4 N f Y (fun σ y =>
       (columnGate X τ k I σ y * g σ y) ^ (4⁻¹ : ℝ) -

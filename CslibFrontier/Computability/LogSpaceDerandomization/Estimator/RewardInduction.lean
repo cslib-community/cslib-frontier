@@ -425,7 +425,7 @@ private theorem rewardLine_error {Lκ : NNReal}
     vertexNormPow_sourceDetector_max_le (HP := HP) (Hz := Hz) hCb hready.base_ne hready.roof_le
       (hready.fits.mono (Nat.sub_le _ _)) ((Nat.sub_le _ _).trans hready.stage_le_u) hready.u_le hm
       hE (v.corrFrame i) (by positivity : (0 : ℝ) ≤ 4 * Lκ) (fun σ x =>
-        abs_detectorWeight_comp_sub_le (f := id) (by positivity)
+        abs_detectorWeight_comp_sub_le (f := id)
           (abs_sub_le_four_mul_root_lipschitz (fun t => ⟨HP.κ_nonneg t, HP.κ_le_one t⟩) hκ)
           (B.detMax P (v.stage - 1) HP.k) (Û σ) i x)
   cases b with
