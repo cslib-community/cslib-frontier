@@ -153,10 +153,31 @@ private theorem designIncMatrix_transpose_mul {R : Type*} [CommRing R]
     simp only [and_self, hD.card_block b₁, ↓reduceIte, mul_one, sub_add_cancel]
   · simp [h, hD.card_inter b₁ b₂ h]
 
+private theorem IsSymmetricDesign.reindex {P B P' B' : Type*}
+    [Fintype P] [Fintype B] [Fintype P'] [Fintype B']
+    {inc : P → B → Bool} {v k lam : ℕ} (hD : IsSymmetricDesign inc v k lam)
+    (eP : P' ≃ P) (eB : B' ≃ B) :
+    IsSymmetricDesign (fun p b => inc (eP p) (eB b)) v k lam where
+  card_points := (Fintype.card_congr eP).trans hD.card_points
+  card_blocks := (Fintype.card_congr eB).trans hD.card_blocks
+  card_block b := (Finset.card_equiv eP fun _ => by simp).trans (hD.card_block (eB b))
+  card_inter b₁ b₂ hne :=
+    (Finset.card_equiv eP fun _ => by simp).trans
+      (hD.card_inter (eB b₁) (eB b₂) (eB.injective.ne hne))
+
+private theorem IsSymmetricDesign.k_le_v {P : Type*} {B : Type*}
+    [Fintype P] [Fintype B] {inc : P → B → Bool} {v k lam : ℕ}
+    (hD : IsSymmetricDesign inc v k lam) (hv : 1 ≤ v) : k ≤ v := by
+  obtain ⟨b₀⟩ := Fintype.card_pos_iff.mp (hD.card_blocks.symm ▸ hv : 0 < Fintype.card B)
+  calc k = (Finset.univ.filter fun p : P => inc p b₀ = true).card := (hD.card_block b₀).symm
+    _ ≤ Fintype.card P := Finset.card_le_univ _
+    _ = v := hD.card_points
+
 private theorem IsSymmetricDesign.lam_le_k_of_two_le {P : Type*} {B : Type*}
     [Fintype P] [Fintype B] {inc : P → B → Bool} {v k lam : ℕ}
     (hD : IsSymmetricDesign inc v k lam) (hv2 : 2 ≤ v) : lam ≤ k := by
-  obtain ⟨b₁, b₂, hne⟩ := Fintype.one_lt_card_iff.mp (by rw [hD.card_blocks]; omega)
+  obtain ⟨b₁, b₂, hne⟩ :=
+    Fintype.one_lt_card_iff.mp (hD.card_blocks.symm ▸ hv2 : 1 < Fintype.card B)
   rw [← hD.card_inter b₁ b₂ hne, ← hD.card_block b₁]
   exact Finset.card_le_card fun p hp =>
     Finset.mem_filter.mpr ⟨Finset.mem_univ p, (Finset.mem_filter.mp hp).2.1⟩
@@ -197,42 +218,21 @@ private theorem det_smul_one_add_smul_allOnes {ι : Type*} [Fintype ι] [Decidab
     rw [hv']
     field_simp [haQ]
 
-private theorem eq_one_of_lam_zero {P : Type*} {B : Type*} [Fintype P] [Fintype B]
-    {inc : P → B → Bool} {v k : ℕ} (hD : IsSymmetricDesign inc v k 0) (hv : 1 ≤ v) (hk : 0 < k) :
-    k = 1 := by
-  classical
-  let blk : B → Finset P := fun b => Finset.univ.filter fun p => inc p b = true
-  have hdisj : Set.PairwiseDisjoint (↑(Finset.univ : Finset B) : Set B) blk := by
-    intro b₁ _ b₂ _ hne
-    refine Finset.disjoint_left.mpr fun p hp₁ hp₂ => ?_
-    have hmem : p ∈ Finset.univ.filter (fun p : P => inc p b₁ = true ∧ inc p b₂ = true) :=
-      Finset.mem_filter.mpr
-        ⟨Finset.mem_univ p, (Finset.mem_filter.mp hp₁).2, (Finset.mem_filter.mp hp₂).2⟩
-    have h0 := hD.card_inter b₁ b₂ hne
-    exact absurd (Finset.card_pos.mpr ⟨p, hmem⟩) (by omega)
-  have hle : v * k ≤ v := by
-    calc v * k
-        = ∑ b : B, (blk b).card := by
-            simp_rw [blk, hD.card_block, Finset.sum_const, Finset.card_univ, hD.card_blocks,
-              smul_eq_mul]
-      _ = (Finset.univ.biUnion blk).card := (Finset.card_biUnion hdisj).symm
-      _ ≤ (Finset.univ : Finset P).card := Finset.card_le_card (Finset.subset_univ _)
-      _ = v := by rw [Finset.card_univ, hD.card_points]
-  nlinarith
-
 end MatrixHelpers
 
-/-- **Ryser's Duality & Parameter Law:** for `1 ≤ v`, `1 ≤ lam`, and `lam < k`, block regularity
-plus constant block intersection force `k * (k - 1) = lam * (v - 1)`, `k < v`, and the full dual
-symmetric design. -/
+/-- **Ryser's Duality & Parameter Law:** for `2 ≤ v` and `lam < k`, block regularity plus constant
+block intersection force `k * (k - 1) = lam * (v - 1)`, `k < v`, and the full dual symmetric
+design. -/
 theorem IsSymmetricDesign.mul_pred_and_dual {P : Type*} {B : Type*} [Fintype P] [Fintype B]
     {inc : P → B → Bool} {v k lam : ℕ} (hD : IsSymmetricDesign inc v k lam)
-    (hv : 1 ≤ v) (hlam : 1 ≤ lam) (hlt : lam < k) :
+    (hv : 2 ≤ v) (hlt : lam < k) :
     k * (k - 1) = lam * (v - 1) ∧ k < v ∧
       IsSymmetricDesign (fun b p => inc p b) v k lam := by
   classical
   let e : P ≃ B := Fintype.equivOfCardEq (hD.card_points.trans hD.card_blocks.symm)
-  let A : Matrix B B ℚ := (designIncMatrix ℚ inc).submatrix e.symm id
+  let inc' : B → B → Bool := fun b₁ b₂ => inc (e.symm b₁) b₂
+  have hD' : IsSymmetricDesign inc' v k lam := hD.reindex e.symm (Equiv.refl B)
+  let A : Matrix B B ℚ := designIncMatrix ℚ inc'
   let J : Matrix B B ℚ := allOnes B ℚ
   let a : ℚ := (k : ℚ) - (lam : ℚ)
   let d : ℚ := a + (v : ℚ) * (lam : ℚ)
@@ -244,18 +244,13 @@ theorem IsSymmetricDesign.mul_pred_and_dual {P : Type*} {B : Type*} [Fintype P] 
   have hk_ne : (k : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   have hv_ne : (v : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   have hcd : a * d * c = (lam : ℚ) := mul_div_cancel₀ _ (mul_ne_zero ha_ne hd_ne)
-  have hAtA : A.transpose * A = a • (1 : Matrix B B ℚ) + (lam : ℚ) • J := by
-    ext b₁ b₂
-    have heq := congrArg (· b₁ b₂) (designIncMatrix_transpose_mul (R := ℚ) hD)
-    simp only [Matrix.mul_apply, Matrix.transpose_apply, A, Matrix.submatrix_apply, id_eq] at heq ⊢
-    rwa [Equiv.sum_comp e.symm fun p => designIncMatrix ℚ inc p b₁ * designIncMatrix ℚ inc p b₂]
+  have hAtA : A.transpose * A = a • (1 : Matrix B B ℚ) + (lam : ℚ) • J :=
+    designIncMatrix_transpose_mul (R := ℚ) hD'
   have hJA : J * A = (k : ℚ) • J := by
     ext b₁ b₂
-    simp only [Matrix.mul_apply, J, allOnes, A, Matrix.submatrix_apply, id_eq, Matrix.of_apply,
-      Matrix.smul_apply, smul_eq_mul, one_mul, mul_one, designIncMatrix]
-    rw [Equiv.sum_comp e.symm fun p => if inc p b₂ = true then (1 : ℚ) else 0,
-      ← hD.card_block b₂, Finset.card_filter, Nat.cast_sum]
-    exact Finset.sum_congr rfl fun p _ => by cases inc p b₂ <;> simp
+    simp only [Matrix.mul_apply, J, allOnes, A, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul,
+      one_mul, mul_one, designIncMatrix, ← hD'.card_block b₂, Finset.card_filter, Nat.cast_sum]
+    exact Finset.sum_congr rfl fun p _ => by cases inc' p b₂ <;> simp
   have hM_inv : (A.transpose * A) * Minv = 1 := by
     rw [hAtA]
     dsimp only [Minv, J]
@@ -285,7 +280,7 @@ theorem IsSymmetricDesign.mul_pred_and_dual {P : Type*} {B : Type*} [Fintype P] 
       J, allOnes_transpose, smul_smul] at h2
     rwa [show d / (k : ℚ) * ((k : ℚ) * d⁻¹) = 1 by field_simp [hk_ne, hd_ne], one_smul] at h2
   have hparamQ : d = (k : ℚ) ^ 2 := by
-    obtain ⟨b₀⟩ := Fintype.card_pos_iff.mp (by rw [hD.card_blocks]; omega : 0 < Fintype.card B)
+    obtain ⟨b₀⟩ := Fintype.card_pos_iff.mp (hD.card_blocks.symm ▸ by omega : 0 < Fintype.card B)
     have h12 : J * (A * J) = (J * A) * J := (Matrix.mul_assoc J A J).symm
     rw [hAJ, hJA, Matrix.mul_smul, Matrix.smul_mul, allOnes_mul_allOnes, hD.card_blocks,
       smul_smul, smul_smul] at h12
@@ -294,42 +289,37 @@ theorem IsSymmetricDesign.mul_pred_and_dual {P : Type*} {B : Type*} [Fintype P] 
     rw [sq, ← div_eq_iff hk_ne]
     exact mul_right_cancel₀ hv_ne heq
   have hparam : k * (k - 1) = lam * (v - 1) := Nat.cast_injective (R := ℚ) <| by
-    rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_sub (by omega), Nat.cast_sub hv, Nat.cast_one]
+    rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_sub (by omega), Nat.cast_sub (by omega), Nat.cast_one]
     dsimp only [d, a] at hparamQ
     linarith
   have hkv : k < v := by
-    by_contra h
-    have : lam * (v - 1) < k * (k - 1) :=
-      (Nat.mul_le_mul_left lam (by omega)).trans_lt (Nat.mul_lt_mul_of_pos_right hlt (by omega))
-    omega
+    by_cases hk1 : k = 1
+    · omega
+    · by_contra h
+      have : lam * (v - 1) < k * (k - 1) :=
+        (Nat.mul_le_mul_left lam (by omega)).trans_lt (Nat.mul_lt_mul_of_pos_right hlt (by omega))
+      omega
   have hAAt : A * A.transpose = a • (1 : Matrix B B ℚ) + (lam : ℚ) • J := by
     have hAJ_k : A * J = (k : ℚ) • J := by rw [hAJ, hparamQ, sq, mul_div_cancel_right₀ _ hk_ne]
-    have hJAt_k : J * A.transpose = (k : ℚ) • J := by
-      simpa only [Matrix.transpose_mul, Matrix.transpose_smul, J, allOnes_transpose] using
-        congrArg Matrix.transpose hAJ_k
-    have h1 : a⁻¹ • (A * A.transpose) - (c * (k : ℚ) ^ 2) • J = 1 := by
-      rw [← hA_right]
-      dsimp only [Minv]
-      rw [sub_mul, mul_sub, Matrix.smul_mul, Matrix.one_mul, Matrix.mul_smul, Matrix.smul_mul,
-        Matrix.mul_smul, ← Matrix.mul_assoc A J, hAJ_k, Matrix.smul_mul, hJAt_k, smul_smul,
-        smul_smul, sq, mul_assoc]
-    have hack : a * (c * (k : ℚ) ^ 2) = (lam : ℚ) := by
-      rw [← hparamQ]
-      linear_combination hcd
-    have h2 := congrArg (a • ·) (eq_add_of_sub_eq h1)
-    simpa only [smul_add, smul_smul, mul_inv_cancel₀ ha_ne, one_smul, hack] using h2
-  have hAAt_pt (p₁ p₂ : P) :
-      ((Finset.univ.filter fun b : B => inc p₁ b = true ∧ inc p₂ b = true).card : ℚ) =
-        if p₁ = p₂ then (k : ℚ) else (lam : ℚ) := by
-    have heq := congrArg (fun M : Matrix B B ℚ => M (e p₁) (e p₂)) hAAt
-    simp only [Matrix.mul_apply, Matrix.transpose_apply, A, Matrix.submatrix_apply, id_eq,
-      Equiv.symm_apply_apply, designIncMatrix, Matrix.of_apply, sum_bool_mul_bool,
-      Matrix.add_apply, Matrix.smul_apply, Matrix.one_apply, e.injective.eq_iff, J, allOnes,
+    have hcomm : (A * A.transpose) * A = (a • (1 : Matrix B B ℚ) + (lam : ℚ) • J) * A := by
+      rw [Matrix.mul_assoc, hAtA, mul_add, add_mul, Matrix.mul_smul, Matrix.smul_mul,
+        Matrix.mul_one, Matrix.one_mul, Matrix.mul_smul, Matrix.smul_mul, hAJ_k, hJA]
+    simpa only [Matrix.mul_assoc, hA_right, Matrix.mul_one] using
+      congrArg (· * (Minv * A.transpose)) hcomm
+  have hAAt_pt (b₁ b₂ : B) :
+      ((Finset.univ.filter fun b : B => inc' b₁ b = true ∧ inc' b₂ b = true).card : ℚ) =
+        if b₁ = b₂ then (k : ℚ) else (lam : ℚ) := by
+    have heq := congrArg (fun M : Matrix B B ℚ => M b₁ b₂) hAAt
+    simp only [Matrix.mul_apply, Matrix.transpose_apply, A, designIncMatrix, Matrix.of_apply,
+      sum_bool_mul_bool, Matrix.add_apply, Matrix.smul_apply, Matrix.one_apply, J, allOnes,
       smul_eq_mul, mul_one, a] at heq
     split_ifs at heq ⊢ <;> linarith
-  refine ⟨hparam, hkv, ⟨hD.card_blocks, hD.card_points, fun p => ?_, fun p₁ p₂ hne => ?_⟩⟩
-  · exact Nat.cast_injective (by simpa only [and_self, ↓reduceIte] using hAAt_pt p p)
-  · exact Nat.cast_injective (by simpa only [hne, ↓reduceIte] using hAAt_pt p₁ p₂)
+  have hdual' : IsSymmetricDesign (fun b p => inc' p b) v k lam :=
+    ⟨hD'.card_blocks, hD'.card_points,
+      fun p => Nat.cast_injective (by simpa only [and_self, ↓reduceIte] using hAAt_pt p p),
+      fun p₁ p₂ hne => Nat.cast_injective (by simpa only [hne, ↓reduceIte] using hAAt_pt p₁ p₂)⟩
+  refine ⟨hparam, hkv, ?_⟩
+  simpa only [inc', Equiv.refl_apply, Equiv.symm_apply_apply] using hdual'.reindex (Equiv.refl B) e
 
 /-- **Exact Gram Incidence Determinant Law:** `(A * Aᵀ).det = k² * (k - lam)^(v - 1)` for arbitrary
 finite point and block index types `P, B` whenever `1 ≤ v`. -/
@@ -356,25 +346,17 @@ theorem IsSymmetricDesign.det_designIncMatrix_mul_transpose {P : Type*} {B : Typ
   rw [hdet_eq, designIncMatrix_transpose_mul (R := ℤ) hD,
     det_smul_one_add_smul_allOnes hD.card_blocks hv]
   rcases Nat.eq_or_lt_of_le hv with rfl | hv2
-  · obtain ⟨b₀⟩ := Fintype.card_pos_iff.mp (by rw [hD.card_blocks]; omega : 0 < Fintype.card B)
-    have hk1 : k ≤ 1 := by
-      calc k = (Finset.univ.filter fun p : P => inc p b₀ = true).card := (hD.card_block b₀).symm
-        _ ≤ Fintype.card P := Finset.card_le_univ _
-        _ = 1 := hD.card_points
-    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hk1 with rfl | rfl <;> simp
+  · rcases Nat.le_one_iff_eq_zero_or_eq_one.mp (hD.k_le_v hv) with rfl | rfl <;> simp
   · have hle : lam ≤ k := hD.lam_le_k_of_two_le hv2
     rcases Nat.eq_or_lt_of_le hle with rfl | hlt
     · simp [zero_pow (by omega : v - 1 ≠ 0)]
     · congr 1
-      rcases Nat.eq_zero_or_pos lam with rfl | hlam
-      · rw [eq_one_of_lam_zero hD hv hlt]
-        simp
-      · obtain ⟨hparam, _, _⟩ := hD.mul_pred_and_dual hv hlam hlt
-        have hZ : (k : ℤ) * ((k : ℤ) - 1) = (lam : ℤ) * ((v : ℤ) - 1) := by
-          have := congrArg (Nat.cast (R := ℤ)) hparam
-          rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_sub (by omega), Nat.cast_sub hv] at this
-          exact this
-        linarith
+      obtain ⟨hparam, _, _⟩ := hD.mul_pred_and_dual hv2 hlt
+      have hZ : (k : ℤ) * ((k : ℤ) - 1) = (lam : ℤ) * ((v : ℤ) - 1) := by
+        have := congrArg (Nat.cast (R := ℤ)) hparam
+        rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_sub (by omega), Nat.cast_sub hv] at this
+        exact this
+      linarith
 
 /-- **Square Incidence Determinant Law:** `(det A)² = k² * (k - lam)^(v - 1)` when `P = B` and
 `1 ≤ v`. -/
@@ -396,12 +378,7 @@ theorem schutzenberger_isSquare_sub_of_even {P : Type*} {B : Type*} [Fintype P] 
   · classical
     let e : P ≃ B := Fintype.equivOfCardEq (hD.card_points.trans hD.card_blocks.symm)
     let inc' : P → P → Bool := fun p₁ p₂ => inc p₁ (e p₂)
-    have hD' : IsSymmetricDesign inc' v k lam :=
-      { card_points := hD.card_points
-        card_blocks := hD.card_points
-        card_block := fun p₂ => hD.card_block (e p₂)
-        card_inter := fun p₁ p₂ hne => hD.card_inter (e p₁) (e p₂) (e.injective.ne hne) }
-    have hdet := hD'.det_designIncMatrix_sq hv
+    have hdet := (hD.reindex (Equiv.refl P) e).det_designIncMatrix_sq hv
     obtain ⟨m, hm⟩ := heven
     have hv_sub : v - 1 = 2 * (m - 1) + 1 := by omega
     set n : ℕ := k - lam
@@ -632,18 +609,11 @@ private theorem exists_quadForm_of_isSymmetricDesign {P : Type*} {B : Type*}
   subst hvw
   let eP : P ≃ Fin v := Fintype.equivFinOfCardEq hD.card_points
   let eB : B ≃ Fin v := Fintype.equivFinOfCardEq hD.card_blocks
-  let A : Matrix (Fin v) (Fin v) ℚ := (designIncMatrix ℚ inc).submatrix eP.symm eB.symm
-  refine ⟨A, fun x => ?_⟩
-  have hAtA : A.transpose * A = ((k - lam : ℕ) : ℚ) • (1 : Matrix (Fin v) (Fin v) ℚ) +
-      (lam : ℚ) • allOnes (Fin v) ℚ := by
-    have h0 := designIncMatrix_transpose_mul (R := ℚ) hD
-    rw [(Nat.cast_sub hlt.le).symm] at h0
-    ext i j
-    have heq := congrArg (fun M : Matrix B B ℚ => M (eB.symm i) (eB.symm j)) h0
-    simp only [Matrix.mul_apply, Matrix.transpose_apply, A, Matrix.submatrix_apply,
-      Matrix.add_apply, Matrix.smul_apply, Matrix.one_apply, allOnes, Matrix.of_apply,
-      smul_eq_mul, mul_one, eB.symm.apply_eq_iff_eq] at heq ⊢
-    rwa [← Equiv.sum_comp eP.symm] at heq
+  let inc' : Fin v → Fin v → Bool := fun p b => inc (eP.symm p) (eB.symm b)
+  have hD' : IsSymmetricDesign inc' v k lam := hD.reindex eP.symm eB.symm
+  refine ⟨designIncMatrix ℚ inc', fun x => ?_⟩
+  have hAtA := designIncMatrix_transpose_mul (R := ℚ) hD'
+  rw [(Nat.cast_sub hlt.le).symm] at hAtA
   have hdot (u : Fin v → ℚ) : ∑ i : Fin v, u i ^ 2 = dotProduct u u := by simp [dotProduct, sq]
   rw [hdot, Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose, Matrix.mulVec_mulVec, hAtA,
     Matrix.add_mulVec, Matrix.smul_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec,
@@ -667,19 +637,11 @@ theorem bruck_ryser_chowla_odd {P : Type*} {B : Type*} [Fintype P] [Fintype B]
   obtain ⟨q, hq⟩ := hodd
   have hv1 : 1 ≤ v := by omega
   rcases Nat.eq_or_lt_of_le hv1 with rfl | hv2
-  · obtain ⟨b₀⟩ := Fintype.card_pos_iff.mp (by rw [hD.card_blocks]; omega : 0 < Fintype.card B)
-    have hk1 : k ≤ 1 := by
-      calc k = (Finset.univ.filter fun p : P => inc p b₀ = true).card := (hD.card_block b₀).symm
-        _ ≤ Fintype.card P := Finset.card_le_univ _
-        _ = 1 := hD.card_points
-    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hk1 with rfl | rfl
+  · rcases Nat.le_one_iff_eq_zero_or_eq_one.mp (hD.k_le_v hv1) with rfl | rfl
     · exact ⟨0, 1, 1, by decide, by decide, by simp⟩
     · exact ⟨1, 1, 1, by decide, by decide, by simp⟩
   rcases Nat.eq_or_lt_of_le (hD.lam_le_k_of_two_le hv2) with rfl | hlt
   · exact ⟨0, 1, 0, by decide, by decide, by simp⟩
-  rcases Nat.eq_zero_or_pos lam with rfl | hlam
-  · rw [eq_one_of_lam_zero hD hv1 hlt]
-    exact ⟨1, 1, 0, by decide, by decide, by simp⟩
   set n : ℕ := k - lam
   rw [(Int.ofNat_sub hlt.le).symm]
   have hn_ne : (n : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
