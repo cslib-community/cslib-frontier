@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Privacy.DifferentialPrivacy.Reconstruction
+public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
 public import CslibFrontier.Foundations.Data.BitString.Sign
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Combinatorics.LittlewoodOfford
+import CslibFrontier.Privacy.DifferentialPrivacy.Reconstruction
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal

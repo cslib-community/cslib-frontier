@@ -21,7 +21,7 @@ import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WindowedSpeedup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTransducer
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.LinearClock
@@ -34,7 +34,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayInput
@@ -47,6 +46,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.LookupRun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
+import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
@@ -103,6 +103,7 @@ public section
 namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
+open _root_.Turing.MultiTapeTM.ComputableInO (bitsEq linPair linAppend)
 
 /-! ### Part 1: `k`-quantifier alternating time classes `SigmaKTIME` and `PiKTIME` -/
 
@@ -252,115 +253,7 @@ theorem mem_SigmaKTIME_of_honest_time_le {k : ℕ} (hk : 0 < k) {A : Set α} {t 
       (hcomplete a ha L hL)
   · exact hsound a L hL (Alternation.mono (fun w hw => hg_imp (a, w) hw) hg)
 
-/-! ### Part 2: Linear-time transducers and arithmetic helpers -/
-
-/-- Linear-time bitstring equality via `Internal.NativeCompiler.wordEqT`. -/
-private theorem bitsEq_inO :
-    ComputableInO (fun p : List Bool × List Bool => decide (p.1 = p.2))
-      (encProd encBits encBits) encBool
-      (fun p => (encProd encBits encBits p).length)
-      (fun p => (encProd encBits encBits p).length) :=
-  (Internal.NativeCompiler.wordEqT.computableInDegree fun p =>
-    (Internal.NativeCompiler.wordEqT_run_q₀ p.1 p.2).symm).inO_one
-
-/-- Repeated bitstring doubling: `repeatPow2 k w` has length `2 ^ k * w.length`. -/
-private def repeatPow2 : ℕ → List Bool → List Bool
-  | 0, w => w
-  | k + 1, w => let u := repeatPow2 k w; u ++ u
-
-private theorem length_repeatPow2 (k : ℕ) (w : List Bool) :
-    (repeatPow2 k w).length = 2 ^ k * w.length := by
-  induction k with
-  | zero => simp [repeatPow2]
-  | succ k ih =>
-    simp only [repeatPow2, List.length_append, ih, pow_succ]
-    ring
-
-private theorem repeatPow2_inO (k : ℕ) :
-    ComputableInO (repeatPow2 k) encBits encBits (fun w => w.length) (fun w => w.length) := by
-  induction k with
-  | zero =>
-    exact (ComputableInO.of_eq (encIn := encBits) (encMid := encBits) fun _ => rfl).mono 1
-      (fun _ => by enc_len)
-      (fun _ => by enc_len)
-  | succ k ih =>
-    exact (ih.bitsAppend' ih).mono 4 (fun _ => by omega) (fun _ => by omega)
-
-/-- Linear-time composition of a linear-time binary function with two linear-time projections. -/
-private theorem linPair {α β₁ β₂ γ : Type} {eX : α ↪ List Bool} {e₁ : β₁ ↪ List Bool}
-    {e₂ : β₂ ↪ List Bool} {eγ : γ ↪ List Bool} {f : β₁ × β₂ → γ} {g₁ : α → β₁} {g₂ : α → β₂}
-    (hf : ComputableInO f (encProd e₁ e₂) eγ
-      (fun p => (encProd e₁ e₂ p).length) (fun p => (encProd e₁ e₂ p).length))
-    (h₁ : ComputableInO g₁ eX e₁ (fun x => (eX x).length) (fun x => (eX x).length))
-    (h₂ : ComputableInO g₂ eX e₂ (fun x => (eX x).length) (fun x => (eX x).length)) :
-    ComputableInO (fun x => f (g₁ x, g₂ x)) eX eγ
-      (fun x => (eX x).length) (fun x => (eX x).length) :=
-  hf.comp_linear ((h₁.prod h₂).mono (T' := fun x => (eX x).length)
-    (S' := fun x => (eX x).length) 2 (fun _ => by omega) (fun _ => by omega))
-
-/-- Linear-time concatenation of two linear-time bitstring maps. -/
-private theorem linAppend {α : Type} {eX : α ↪ List Bool} {g₁ g₂ : α → List Bool}
-    (h₁ : ComputableInO g₁ eX encBits (fun x => (eX x).length) (fun x => (eX x).length))
-    (h₂ : ComputableInO g₂ eX encBits (fun x => (eX x).length) (fun x => (eX x).length)) :
-    ComputableInO (fun x => g₁ x ++ g₂ x) eX encBits
-      (fun x => (eX x).length) (fun x => (eX x).length) :=
-  (h₁.bitsAppend' h₂).mono (T' := fun x => (eX x).length)
-    (S' := fun x => (eX x).length) 2 (fun _ => by omega) (fun _ => by omega)
-
-private theorem honest_cfg_bounds {k : ℕ} {State : Type} [Fintype State]
-    (eS : State ↪ ℕ) (M : MultiTapeTM k Bool State) {y : List Bool} {b : Bool} {T s : ℕ}
-    (hM : M.ComputesInTimeAndSpace y [b] T s) (j : ℕ) :
-    let d := desc eS eBit M
-    let c := (stepOut d (y.map eBit))^[j] (init d, [])
-    (eCfgOut c).length ≤
-        (26 * descLen d + 84) * (s + (encNat y.length).length + 2) ∧
-      c.1.workTapes.length ≤ descLen d ∧
-      c.1.inputPos ≤ y.length + 1 ∧
-      c.2.length ≤ 1 := by
-  set d := desc eS eBit M
-  set c := (stepOut d (y.map eBit))^[j] (init d, [])
-  obtain ⟨hcfg, hout_len, hpos⟩ := honest_bounds eS M hM j
-  have hinv := inv_iterate d (y.map eBit) j
-  have hlist : (encList encUnary c.2).length ≤ 2 * descLen d + 1 := by
-    have h := length_encList_le encUnary c.2 (b := descLen d) fun o ho => by
-      simpa only [encUnary_apply, List.length_replicate] using hinv.2.2 o ho
-    have : c.2.length * (2 * descLen d + 1) ≤ 1 * (2 * descLen d + 1) :=
-      Nat.mul_le_mul_right _ hout_len
-    omega
-  refine ⟨?_, hinv.1.tapes, hpos, hout_len⟩
-  simp only [eCfgOut, length_encProd]
-  nlinarith
-
-private lemma exists_pow_gt (b a n : ℕ) (ha : 0 < a) : ∃ x, n ^ b < x ^ a :=
-  ⟨n ^ b + 1, (Nat.lt_succ_self _).trans_le (Nat.le_self_pow ha.ne' _)⟩
-
-/-- Integer `a`-th root floor `⌊n ^ (b / a)⌋` in pure `ℕ`: largest `x` with `x ^ a ≤ n ^ b`. -/
-private def powRootFloor (b a n : ℕ) : ℕ :=
-  if ha : 0 < a then Nat.find (exists_pow_gt b a n ha) - 1 else 0
-
-private lemma powRootFloor_pow_le {b a n : ℕ} (ha : 0 < a) : (powRootFloor b a n) ^ a ≤ n ^ b := by
-  unfold powRootFloor
-  rw [dite_eq_left ha]
-  set k := Nat.find (exists_pow_gt b a n ha)
-  rcases Nat.eq_zero_or_pos k with hk0 | hkpos
-  · simp [hk0, Nat.zero_pow ha]
-  · have hprev : ¬ n ^ b < (k - 1) ^ a := Nat.find_min (exists_pow_gt b a n ha) (by omega)
-    omega
-
-private lemma lt_powRootFloor_succ_pow {b a n : ℕ} (ha : 0 < a) :
-    n ^ b < (powRootFloor b a n + 1) ^ a := by
-  unfold powRootFloor
-  rw [dite_eq_left ha]
-  exact (Nat.find_spec (exists_pow_gt b a n ha)).trans_le (Nat.pow_le_pow_left (by omega) a)
-
-private lemma powRootFloor_succ_pow_le {b a n : ℕ} (ha : 0 < a) :
-    (powRootFloor b a (n + 1) + 1) ^ a ≤ 2 ^ a * 2 * (n + 1) ^ b := by
-  have h1 := powRootFloor_pow_le (b := b) (n := n + 1) ha
-  have h2 : 1 ^ a ≤ (n + 1) ^ b := by rw [one_pow]; exact Nat.one_le_pow _ _ (Nat.succ_pos n)
-  calc (powRootFloor b a (n + 1) + 1) ^ a
-      ≤ 2 ^ a * ((powRootFloor b a (n + 1)) ^ a + 1 ^ a) := add_pow_le_two_pow_mul _ _ _
-    _ ≤ 2 ^ a * ((n + 1) ^ b + (n + 1) ^ b) := Nat.mul_le_mul_left _ (Nat.add_le_add h1 h2)
-    _ = 2 ^ a * 2 * (n + 1) ^ b := by ring
+/-! ### Part 2: Exact compatibility with `SigmaTwoTIME` -/
 
 /-- Exact compatibility of `SigmaKTIME 2` with `SigmaTwoTIME`. -/
 theorem SigmaKTIME_two_eq_SigmaTwoTIME {t : ℕ → ℕ} :
@@ -708,7 +601,7 @@ private lemma fastInputSymbol_inO :
       decide ((if p.2 ≤ p.1.length + 1 then p.2 else p.1.length + 1) = 0))
       (encProd encBits encNat) encBool (fun p => (encProd encBits encNat p).length)
       (fun p => (encProd encBits encNat p).length) :=
-    (linPair bitsEq_inO hidx_bits
+    (linPair bitsEq hidx_bits
       (ComputableInO.const (encIn := encProd encBits encNat) (encMid := encBits) [])).of_enc_eq
       fun p => congrArg encBool (by
         cases (if p.2 ≤ p.1.length + 1 then p.2 else p.1.length + 1) <;> rfl)
@@ -797,9 +690,9 @@ private lemma nepEval_inO (rStep : List Bool × List Bool → List Bool)
   have hwhi := encNepEvalInput_hi_inO
   induction d with
   | zero =>
-    have heq0 := linPair bitsEq_inO hwhi hwlo
+    have heq0 := linPair bitsEq hwhi hwlo
     have hin := linAppend hx.delimit' hwlo
-    have heq1 := linPair bitsEq_inO (linPair hrStep hclk hin) hwhi
+    have heq1 := linPair bitsEq (linPair hrStep hclk hin) hwhi
     exact (heq0.or' heq1).mono 2 (fun _ => by omega) (fun _ => by omega)
   | succ d ih =>
     have hL := encNepEvalInput_blockLen_inO
@@ -1169,9 +1062,9 @@ private lemma nepTopVerifier_inO (rStep : List Bool × List Bool → List Bool)
   have hR₀t_empty := (ComputableInDegree.listIsEmpty encBits).inO_one.comp_linear hR₀_tail
   have hhead1 := (ComputableInO.headD' (enc := encBits) []).comp_linear hR₀
   have hhead2 := (ComputableInO.headD' (enc := encBits) []).comp_linear hR₀_tail
-  have hclk := (repeatPow2_inO k_clk).comp_linear
+  have hclk := (ComputableInO.repeatPow2 k_clk).comp_linear
     (linAppend (ComputableInO.const (encIn := eP) (encMid := encBits) [true]) (linAppend hx hw))
-  have hacc_chk := linPair bitsEq_inO hw_fin.dropDelimited'
+  have hacc_chk := linPair bitsEq hw_fin.dropDelimited'
     (ComputableInO.const (encIn := eP) (encMid := encBits) accBits)
   have harg := (encNepEvalInput_mk_inO hclk hx hhead1 hhead2 hL hrest).mono
     (T' := fun p => (eP p).length) (S' := fun p => (eP p).length) 8
@@ -1442,7 +1335,7 @@ private lemma nep_L_use_bound {cM C k r q N₀ C_mB K_cfg n tn sn mn L c_nep : �
 
 private lemma nep_branching_bounds {t s : ℕ → ℕ} {C k r q cM K_cfg : ℕ}
     (hrq : r < q) (ht : ∀ n, t n ≤ C * (n + 1) ^ k) (hs : ∀ n, s n ^ q ≤ C * (n + 1) ^ r) :
-    let m_fn (n : ℕ) : ℕ := powRootFloor (q - r) (2 * q) (n + 1) + 1
+    let m_fn (n : ℕ) : ℕ := Nat.nthRoot (2 * q) ((n + 1) ^ (q - r)) + 1
     let D : ℕ := 2 * q * k + 2 * q + 1
     (∃ C_mB : ℕ, ∀ n : ℕ,
       m_fn n * (K_cfg * (cM * (s n + 1) + n.size + 2) + 1) ≤ C_mB * (n + 1)) ∧
@@ -1452,7 +1345,7 @@ private lemma nep_branching_bounds {t s : ℕ → ℕ} {C k r q cM K_cfg : ℕ}
   obtain ⟨C_sz, hC_sz⟩ := exists_pow_length_encNat_le (2 * q)
   constructor
   · let C_s2 := (2 * (K_cfg * (cM + 2) + 2)) ^ (2 * q) * (C ^ 2 + 2 ^ (2 * q) * C_sz + 1)
-    let C_tot := 2 ^ (2 * q) * 2 * C_s2
+    let C_tot := 2 ^ (2 * q) * C_s2
     refine ⟨C_tot + 1, fun n => (Nat.pow_le_pow_iff_left h2q.ne').mp ?_⟩
     have hS_pow : (K_cfg * (cM * (s n + 1) + n.size + 2) + 1) ^ (2 * q) ≤
         C_s2 * (n + 1) ^ (2 * r + 1) := by
@@ -1493,8 +1386,8 @@ private lemma nep_branching_bounds {t s : ℕ → ℕ} {C k r q cM K_cfg : ℕ}
             omega
     rw [mul_pow, mul_pow]
     calc (m_fn n) ^ (2 * q) * (K_cfg * (cM * (s n + 1) + n.size + 2) + 1) ^ (2 * q)
-        ≤ (2 ^ (2 * q) * 2 * (n + 1) ^ (q - r)) * (C_s2 * (n + 1) ^ (2 * r + 1)) :=
-          Nat.mul_le_mul (powRootFloor_succ_pow_le h2q) hS_pow
+        ≤ (2 ^ (2 * q) * (n + 1) ^ (q - r)) * (C_s2 * (n + 1) ^ (2 * r + 1)) :=
+          Nat.mul_le_mul (Nat.nthRoot_add_one_pow_le (Nat.pow_pos (Nat.succ_pos n))) hS_pow
       _ = C_tot * (n + 1) ^ ((q - r) + (2 * r + 1)) := by
           dsimp only [C_tot]
           rw [pow_add]
@@ -1512,7 +1405,7 @@ private lemma nep_branching_bounds {t s : ℕ → ℕ} {C k r q cM K_cfg : ℕ}
           ≤ (n + 1) ^ ((q - r) * (D + 1)) := Nat.pow_le_pow_right (Nat.succ_pos n) h1
         _ = ((n + 1) ^ (q - r)) ^ (D + 1) := pow_mul _ _ _
         _ ≤ ((m_fn n) ^ (2 * q)) ^ (D + 1) :=
-            Nat.pow_le_pow_left (lt_powRootFloor_succ_pow h2q).le _
+            Nat.pow_le_pow_left (Nat.lt_pow_nthRoot_add_one h2q.ne' _).le _
         _ = (m_fn n) ^ (2 * q * (D + 1)) := (pow_mul _ _ _).symm
     have hT_le : cM * (t n + 1) ≤ (n + 1) ^ (k + 1) := by
       have h1 : t n + 1 ≤ (C + 1) * (n + 1) ^ k := by
@@ -1646,7 +1539,7 @@ theorem TISP_subset_SigmaKTIME_linear_of_rpow {t s : ℕ → ℕ} {C k r q : ℕ
   let w₀ : List Bool := eCfgOut (init d, [])
   let accBits : List Bool := encList encUnary [eBit true]
   let K_cfg : ℕ := 26 * descLen d + 84
-  let m_fn (n : ℕ) : ℕ := powRootFloor (q - r) (2 * q) (n + 1) + 1
+  let m_fn (n : ℕ) : ℕ := Nat.nthRoot (2 * q) ((n + 1) ^ (q - r)) + 1
   obtain ⟨⟨C_mB, hC_mB⟩, ⟨N₀, hN₀⟩⟩ := nep_branching_bounds (cM := cM) (K_cfg := K_cfg) hrq ht hs
   let c_nep : ℕ := 16 * C_mB + 16 * (K_cfg * (cM * ((C + 1) * (N₀ + 1) + 1) + N₀ + 2) + 1) *
     (cM * (C * (N₀ + 1) ^ k + 1) + 2) + 32

@@ -16,6 +16,7 @@ public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Nat.Choose.Basic
 
 import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.ErdosKoRado
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -214,7 +215,7 @@ private lemma cross_intersecting_hilton_milner_bound :
           let I₀' : Finset (Fin m) := univ.filter fun x => x.val < k
           have hI₀'_card : I₀'.card = k := by
             simpa only [Nat.zero_le, true_and, Nat.sub_zero] using
-              card_filter_fin_val_Ico (n := m) (a := 0) (b := k) (by omega)
+              Fin.card_filter_val_Ico (n := m) (a := 0) (b := k) (by omega)
           have hsingle_bound {𝒢 : Finset (Finset (Fin (m + 1)))}
               (hGu : 𝒢 ⊆ univ.powersetCard k) (hG_hit : ∀ A ∈ 𝒢, (A ∩ I₀).Nonempty) :
               (splitOne 𝒢).card ≤ m.choose (k - 1) - (m - k).choose (k - 1) := by
@@ -282,7 +283,7 @@ theorem cross_intersecting_hilton_milner {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k 
   let I₀ : Finset (Fin n) := univ.filter fun x => x.val < k
   have hI₀_card : I₀.card = k := by
     simpa only [Nat.zero_le, true_and, Nat.sub_zero] using
-      card_filter_fin_val_Ico (n := n) (a := 0) (b := k) (by omega)
+      Fin.card_filter_val_Ico (n := n) (a := 0) (b := k) (by omega)
   let ℰ₀ : Finset (Finset (Fin n)) := {I₀}
   let ℰ₁ : Finset (Finset (Fin n)) := (univ.powersetCard k).filter fun B => (B ∩ I₀).Nonempty
   refine ⟨ℰ₀, ℰ₁, ?_, Finset.filter_subset _ _, Finset.singleton_nonempty I₀, ?_, ?_, ?_⟩
@@ -312,7 +313,7 @@ private lemma exists_mem_zero_inter_B₀_avoiding {n k : ℕ} (hk : 2 ≤ k) (hn
   let tail : Finset (Fin n) := univ.filter fun z => k + 1 ≤ z.val ∧ z.val ≤ 2 * k - 2
   have htail_card : tail.card = k - 2 := by
     simpa only [Nat.lt_succ_iff, show 2 * k - 2 + 1 - (k + 1) = k - 2 by omega] using
-      card_filter_fin_val_Ico (n := n) (a := k + 1) (b := 2 * k - 2 + 1) (by omega)
+      Fin.card_filter_val_Ico (n := n) (a := k + 1) (b := 2 * k - 2 + 1) (by omega)
   have hy_val : 1 ≤ y.val ∧ y.val ≤ k := by
     dsimp only [y]
     split_ifs <;> dsimp <;> omega
@@ -609,7 +610,7 @@ private lemma hiltonMilner_star_splitOne_bound {m k : ℕ} (hk : 3 ≤ k) (hm : 
      Finset.mem_univ y⟩
   have hB₀m_card : B₀m.card = k := by
     simpa only [Nat.lt_succ_iff, show k + 1 - 1 = k by omega] using
-      card_filter_fin_val_Ico (n := m) (a := 1) (b := k + 1) (by omega)
+      Fin.card_filter_val_Ico (n := m) (a := 1) (b := k + 1) (by omega)
   have hsub_card : (splitOne ℱ).card ≤
       ((U.powersetCard (k - 2)).filter fun T => (T ∩ B₀m).Nonempty).card := by
     refine Finset.card_le_card_of_injOn (fun E => E.erase z0m) ?_ ?_
@@ -796,7 +797,7 @@ private lemma hiltonMilnerFamily_spec {n k : ℕ} (hk : 2 ≤ k) (hn : 2 * k ≤
   let B₀ : Finset (Fin n) := univ.filter fun x => 1 ≤ x.val ∧ x.val ≤ k
   have hB₀_card : B₀.card = k := by
     simpa only [Nat.lt_succ_iff, show k + 1 - 1 = k by omega] using
-      card_filter_fin_val_Ico (n := n) (a := 1) (b := k + 1) (by omega)
+      Fin.card_filter_val_Ico (n := n) (a := 1) (b := k + 1) (by omega)
   have h0_iff : ∀ {A : Finset (Fin n)}, (A.filter fun x : Fin n => x.val = 0).Nonempty ↔ z0 ∈ A :=
     fun {A} => ⟨fun ⟨x, hx⟩ => (Fin.ext (Finset.mem_filter.mp hx).right : x = z0) ▸
       (Finset.mem_filter.mp hx).left, fun hz => ⟨z0, Finset.mem_filter.mpr ⟨hz, rfl⟩⟩⟩

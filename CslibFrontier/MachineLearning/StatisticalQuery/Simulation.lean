@@ -72,7 +72,7 @@ of finite VC dimension; the single-sample form and both of its bounds are not fo
   applications*][Reyzin2020]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.MachineLearning.StatisticalQuery
 
@@ -82,7 +82,7 @@ open scoped ENNReal NNReal
 variable {X : Type}
 
 /-- The empirical mean of the query `φ` on a block `s` of `m` labelled examples. -/
-noncomputable def empirical {m : ℕ} (φ : Query X) (s : Fin m → X × Bool) : ℝ :=
+@[expose] noncomputable def empirical {m : ℕ} (φ : Query X) (s : Fin m → X × Bool) : ℝ :=
   (∑ k, φ (s k).1 (s k).2) / m
 
 /-- Run the statistical query program `A` on blocks of labelled examples: its `i`-th call `φ` is
@@ -101,7 +101,7 @@ noncomputable def simulate {m : ℕ} {α : Type} :
 @[simp] theorem simulate_query_bind {m : ℕ} {α : Type} (n : ℕ)
     (blocks : Fin (n + 1) → Fin m → X × Bool) (φ : Query X) (next : ℝ → OracleComp (spec X) α) :
     simulate (n + 1) blocks (OracleComp.query φ >>= next) =
-      simulate n (Fin.tail blocks) (next (empirical φ (blocks 0))) :=
+      simulate n (Fin.tail blocks) (next (empirical φ (blocks 0))) := by
   rfl
 
 /-- **The union bound along an adaptive run.** Let the program `A` make at most `n` calls, and let
@@ -131,7 +131,7 @@ theorem toOuterMeasure_simulate_notMem_le [Finite X] {m : ℕ} {α : Type}
 variable [Fintype X]
 
 /-- The distribution of an example: a `D`-random point labelled by the target `c`. -/
-noncomputable def labelled (D : PMF X) (c : X → Bool) : PMF (X × Bool) :=
+@[expose] noncomputable def labelled (D : PMF X) (c : X → Bool) : PMF (X × Bool) :=
   D.map fun x => (x, c x)
 
 /-- **Estimating a statistical query.** The empirical mean of the query `φ` on `m > 0` independent
@@ -171,14 +171,20 @@ theorem Learns.toOuterMeasure_lt_disagreement_simulate_le {A : Algorithm X} {D :
 
 /-- The distributions of a `D`-random point labelled by a concept of `C`: the family over which
 learning under `D` is PAC learning. -/
-def realizable [MeasurableSpace X] (D : PMF X) (C : ConceptClass X Bool) :
+@[expose] def realizable [MeasurableSpace X] (D : PMF X) (C : ConceptClass X Bool) :
     Set (Measure (X × Bool)) :=
   {μ | ∃ c ∈ C, μ = (labelled D c).toMeasure}
 
 /-- The PAC learner from `q m` examples that runs `A` on `q` blocks of `m` examples, the block `j`
 consisting of the examples `finProdFinEquiv (j, k)`. -/
-noncomputable def simulateLearner (A : Algorithm X) (q m : ℕ) : Learner X Bool (q * m) :=
+@[expose] noncomputable def simulateLearner (A : Algorithm X) (q m : ℕ) : Learner X Bool (q * m) :=
   fun S => simulate q (fun j k => S (finProdFinEquiv (j, k))) A
+
+omit [Fintype X] in
+/-- Evaluating `simulateLearner` splits the sample via `finProdFinEquiv` and runs `simulate`. -/
+@[simp] theorem simulateLearner_apply (A : Algorithm X) (q m : ℕ) (S : Fin (q * m) → X × Bool) :
+    simulateLearner A q m S = simulate q (fun j k => S (finProdFinEquiv (j, k))) A := by
+  rfl
 
 /-- Under a `D`-random point labelled by `c`, the error of `h` is its disagreement with `c`. -/
 theorem error_labelled [MeasurableSpace X] [MeasurableSingletonClass X] (D : PMF X)
