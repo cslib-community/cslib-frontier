@@ -18,16 +18,15 @@ import Mathlib.Tactic.Ring
 # Right-associated list connectives and sized `Frege` combinators
 
 Provides shared right-associated `andList` (`[] ↦ ⊤`) and `orList` (`[] ↦ ⊥`) connectives on
-`Cslib.Logic.PL.Frege.Formula V`, Boolean constant formulas (`boolConst`), their evaluation,
-atom-occurrence, substitution, and sharp symbol-size lemmas, and sized Hilbert-Frege derivation
-combinators (schema instantiation, modus ponens chaining, closed atom-free evaluation, `andList`
-introduction, `orList` injection / `andList` elimination, and negated-disjunction projection).
+`Cslib.Logic.PL.Frege.Formula V`, their evaluation, atom-occurrence, substitution, and sharp
+symbol-size lemmas, and sized Hilbert-Frege derivation combinators (schema instantiation, modus
+ponens chaining, closed atom-free evaluation, `andList` introduction, `orList` injection /
+`andList` elimination, and negated-disjunction projection).
 
 ## Main definitions
 
 * `Cslib.Logic.PL.Frege.andList`: right-associated conjunction of a list of formulas (`[] ↦ ⊤`).
 * `Cslib.Logic.PL.Frege.orList`: right-associated disjunction of a list of formulas (`[] ↦ ⊥`).
-* `Cslib.Logic.PL.Frege.boolConst`: propositional constant `⊤` (`true`) or `⊥` (`false`).
 
 ## Main results
 
@@ -55,7 +54,7 @@ namespace Cslib.Logic.PL.Frege
 
 open Formula
 
-/-! ### List conjunction, list disjunction, and Boolean constants -/
+/-! ### List conjunction and list disjunction -/
 
 /-- Right-associated conjunction of a list of formulas (`[] ↦ ⊤`). -/
 @[expose] def andList {V : Type*} : List (Formula V) → Formula V
@@ -66,30 +65,6 @@ open Formula
 @[expose] def orList {V : Type*} : List (Formula V) → Formula V
   | [] => ⊥
   | φ :: fs => .or φ (orList fs)
-
-/-- Propositional constant formula: `⊤` for `true`, `⊥` for `false`. -/
-@[expose] def boolConst {V : Type*} (b : Bool) : Formula V :=
-  if b then ⊤ else ⊥
-
-/-- Boolean evaluation of `boolConst b` equals `b`. -/
-@[simp] theorem eval_boolConst {V : Type*} (σ : V → Bool) (b : Bool) :
-    (boolConst b : Formula V).eval σ = b := by
-  cases b <;> rfl
-
-/-- Symbol size of `boolConst b` is at most `3`. -/
-theorem size_boolConst_le {V : Type*} (b : Bool) :
-    (boolConst b : Formula V).size ≤ 3 := by
-  cases b <;> simp [boolConst, Top.top, Proposition.verum, Bot.bot, Proposition.size]
-
-/-- Substitution fixes `boolConst b`. -/
-@[simp] theorem subst_boolConst {α β : Type*} (f : α → Formula β) (b : Bool) :
-    (boolConst b : Formula α).subst f = boolConst b := by
-  cases b <;> rfl
-
-/-- `boolConst b` contains no propositional atoms. -/
-@[simp] theorem atoms_boolConst {V : Type*} (b : Bool) :
-    (boolConst b : Formula V).atoms = [] := by
-  cases b <;> simp [boolConst, Top.top, Proposition.verum, Proposition.atoms]
 
 /-- Boolean evaluation of `andList fs` equals `fs.all` of each formula's evaluation. -/
 @[simp] theorem eval_andList {V : Type*} (σ : V → Bool) (fs : List (Formula V)) :
@@ -381,15 +356,14 @@ theorem exists_proof_listConnective_mem (isOr : Bool) :
     intro a ha
     rcases List.mem_cons.1 ha with rfl | ha'
     · cases isOr
-      · refine ⟨[_], IsProof.nil.ax (IsAxiom.andElimL a (andList xs)), List.mem_cons_self, ?_⟩
-        simp only [proofSize_cons, proofSize_nil, List.length_cons, andList, Proposition.size]
-        have h2 := Nat.mul_le_mul_right ((a.size + (andList xs).size + 1) + 1)
-          (by nlinarith : 2 ≤ (Cch + 10) * (xs.length + 1 + 1))
-        omega
-      · refine ⟨[_], IsProof.nil.ax (IsAxiom.orIntroL a (orList xs)), List.mem_cons_self, ?_⟩
-        simp only [proofSize_cons, proofSize_nil, List.length_cons, orList, Proposition.size]
-        have h2 := Nat.mul_le_mul_right ((a.size + (orList xs).size + 1) + 1)
-          (by nlinarith : 2 ≤ (Cch + 10) * (xs.length + 1 + 1))
+      all_goals
+        first
+          | refine ⟨[_], IsProof.nil.ax (IsAxiom.andElimL a (andList xs)), List.mem_cons_self, ?_⟩
+          | refine ⟨[_], IsProof.nil.ax (IsAxiom.orIntroL a (orList xs)), List.mem_cons_self, ?_⟩
+        dsimp only [andList, orList]
+        simp only [proofSize_cons, proofSize_nil, List.length_cons, Proposition.size]
+        refine le_trans ?_
+          (Nat.mul_le_mul_right _ (by nlinarith : 2 ≤ (Cch + 10) * (xs.length + 1 + 1)))
         omega
     · obtain ⟨L₂, hL₂, hm₂, hsz₂⟩ := ih ha'
       have hclose {A B : Formula V} {L : List (Formula V)} (hBA : B.size ≤ A.size)

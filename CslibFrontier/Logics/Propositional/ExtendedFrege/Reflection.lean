@@ -246,7 +246,7 @@ theorem exists_frege_andList_subst_circuitExtLines :
       rw [hw.extend_apply, Program.trace_input]
     have hχ_sz : χ.size ≤ 11 := size_mem_circuitExtLines_le w p hχ
     have hsub_sz : (χ.subst σ).size ≤ 33 := by
-      have h1 := Frege.size_subst_le (hσ3 χ hχ)
+      have h1 := Frege.size_subst_le_mul_max (hσ3 χ hχ)
       rw [show max 1 3 = 3 from rfl] at h1
       omega
     obtain ⟨L, hL, hm, hsz⟩ := hCev Γ (χ.subst σ) hvars_nil

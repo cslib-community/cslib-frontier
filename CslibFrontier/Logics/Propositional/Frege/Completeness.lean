@@ -45,8 +45,8 @@ principle:
   over its lines).
 * `Cslib.Logic.PL.Frege.DerivableInSizeAndWidth`: derivability tracking both line count and
   maximum formula symbol size.
-* `Cslib.Logic.PL.Frege.Formula.iff`, `Cslib.Logic.PL.Frege.Formula.signed`: biconditional and
-  Boolean-signed formulas.
+* `Cslib.Logic.PL.Frege.Formula.iff`, `Cslib.Logic.PL.Frege.Formula.signed`,
+  `Cslib.Logic.PL.Frege.boolConst`: biconditional, Boolean-signed, and constant formulas.
 
 ## Main results
 
@@ -256,6 +256,35 @@ theorem IsProof.subst {α : Type*} (σ : α → Formula V) {Γ L : List (Formula
   | ax _ hax ih => exact ih.ax (hax.subst σ)
   | mp _ h₁ h₂ ih => exact ih.mp (List.mem_map_of_mem h₁) (List.mem_map_of_mem h₂)
 
+/-- Propositional Boolean constant (`⊤` for `true`, `⊥` for `false`). -/
+@[expose] def boolConst (b : Bool) : Formula V :=
+  if b then ⊤ else ⊥
+
+/-- Boolean evaluation of `boolConst b` equals `b`. -/
+@[simp] theorem eval_boolConst (σ : V → Bool) (b : Bool) :
+    (boolConst b : Formula V).eval σ = b := by
+  cases b <;> rfl
+
+/-- Exact symbol size of `boolConst b`: `3` for `true` (`⊤`), `1` for `false` (`⊥`). -/
+theorem size_boolConst (b : Bool) :
+    (boolConst b : Formula V).size = if b then 3 else 1 := by
+  cases b <;> rfl
+
+/-- Upper bound on the formula size of `boolConst b`. -/
+theorem size_boolConst_le (b : Bool) : (boolConst b : Formula V).size ≤ 3 := by
+  rw [size_boolConst]
+  cases b <;> decide
+
+/-- Substitution fixes `boolConst b`. -/
+@[simp] theorem subst_boolConst {α : Type*} (f : α → Formula V) (b : Bool) :
+    (boolConst b : Formula α).subst f = boolConst b := by
+  cases b <;> rfl
+
+/-- `boolConst b` contains no propositional atoms. -/
+@[simp] theorem atoms_boolConst (b : Bool) :
+    (boolConst b : Formula V).atoms = [] := by
+  cases b <;> simp [boolConst, Top.top, Proposition.verum, Proposition.atoms]
+
 /-- Composing two substitutions distributes over a formula. -/
 theorem subst_subst {α β : Type*} (f : α → Formula β) (g : β → Formula V) (φ : Formula α) :
     (φ.subst f).subst g = φ.subst (fun a => (f a).subst g) := by
@@ -273,8 +302,9 @@ theorem eval_subst_bool {α : Type*} (σ : α → Formula V) (τ : V → Bool) (
     simp only [subst_and, subst_or, subst_imp, Proposition.eval_and_bool,
       Proposition.eval_or_bool, Proposition.eval_imp_bool, ihA, ihB]
 
-/-- Substituting formulas of symbol size at most `M` multiplies `φ.size` by at most `max 1 M`. -/
-theorem size_subst_le {α : Type*} {σ : α → Formula V} {M : ℕ} {φ : Formula α}
+/-- Substituting formulas of symbol size at most `M` on the atoms occurring in `φ` multiplies
+`φ.size` by at most `max 1 M`. -/
+theorem size_subst_le_mul_max {α : Type*} {σ : α → Formula V} {M : ℕ} {φ : Formula α}
     (hM : ∀ a ∈ φ.atoms, (σ a).size ≤ M) :
     (φ.subst σ).size ≤ φ.size * max 1 M := by
   induction φ with
@@ -300,7 +330,7 @@ theorem proofSize_map_subst_le {α : Type*} {σ : α → Formula V} {M : ℕ} {L
   induction L with
   | nil => simp
   | cons φ L ih =>
-    have hφ := size_subst_le (hM φ List.mem_cons_self)
+    have hφ := size_subst_le_mul_max (hM φ List.mem_cons_self)
     have hL := ih fun ψ hψ => hM ψ (List.mem_cons_of_mem _ hψ)
     simp only [List.map_cons, proofSize_cons, Nat.add_mul]
     omega
