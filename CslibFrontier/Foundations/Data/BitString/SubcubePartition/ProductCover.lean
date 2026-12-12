@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Cover
-public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Reindex
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Completion
 import Mathlib.Order.Interval.Finset.Fin
 
@@ -25,46 +24,13 @@ other block.
 
 * `exists_minimalCover_two_blocks` constructs a minimal cover with a prescribed square
   times a power of two as its number of singleton cells.
-* `IsMinimalCover.reindex` and `pointCount_reindex` transport the construction along an
-  equivalence of coordinates.
 -/
 
 namespace Cslib.BitString.SubcubePartition
 
 open Finset PartialAssignment
 
-variable {ι κ I : Type*} {P : Finset (PartialAssignment ι)}
-
-/-- Renaming coordinates preserves minimality of a cover of the entire cube. -/
-public theorem IsMinimalCover.reindex (h : IsMinimalCover P) (e : ι ≃ κ) :
-    IsMinimalCover (reindex e P) := by
-  have agrees (ρ : PartialAssignment κ) (x : κ → Bool) :
-      Agrees (ρ ∘ e) (x ∘ e) ↔ ρ.Agrees x := e.forall_congr fun _ => Iff.rfl
-  constructor
-  · intro x _
-    obtain ⟨ρ, hρ, ha⟩ := h.covers (x ∘ e) (agrees_empty _)
-    refine ⟨ρ ∘ e.symm, mem_reindex.mpr ?_, (agrees _ _).mp ?_⟩
-    · simpa [Function.comp_def] using hρ
-    · simpa [Function.comp_def] using ha
-  · intro ρ hρ
-    obtain ⟨x, _, ha, hu⟩ := h.witness _ (mem_reindex.mp hρ)
-    refine ⟨x ∘ e.symm, agrees_empty _, (agrees _ _).mp ?_, fun σ hσ hb => ?_⟩
-    · simpa [Function.comp_def] using ha
-    · have hs := (agrees _ _).mpr hb
-      simp only [Function.comp_def, e.symm_apply_apply] at hs
-      have he := hu _ (mem_reindex.mp hσ) hs
-      ext1 i
-      obtain ⟨j, rfl⟩ := e.surjective i
-      exact congrFun he j
-
-/-- Renaming coordinates leaves the number of singleton cells unchanged. -/
-@[simp] public theorem pointCount_reindex [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
-    (e : ι ≃ κ) (P : Finset (PartialAssignment ι)) :
-    pointCount (reindex e P) = pointCount P := by
-  rw [pointCount, filter_reindex, card_reindex, pointCount]
-  refine congrArg card (filter_congr fun ρ _ => ?_)
-  simp only [eq_empty_iff_forall_notMem, mem_free, Function.comp_apply]
-  exact e.symm.forall_congr fun _ => Iff.rfl
+variable {ι I : Type*}
 
 /-- Complete an indexed family of nonpoint cells with private points by adding the uncovered
 inputs as singleton cells. The initial cells may overlap. -/
@@ -189,14 +155,32 @@ private theorem double_block [Fintype ι] [DecidableEq ι] [Nonempty ι] [Fintyp
 /-- Forbid one prefix at each of the lengths determined by the marker positions
 `r * i + 1` in each of two disjoint blocks. Completing by singletons gives exactly
 `2 * r` nonsingleton cells, with any number `s` of extra bits. -/
-public theorem exists_minimalCover_two_blocks (r s : ℕ) (hr : 2 ≤ r) :
+public theorem exists_minimalCover_two_blocks (r s : ℕ) :
     ∃ P : Finset (PartialAssignment (Fin (2 * r ^ 2 + s))), IsMinimalCover P ∧
       pointCount P = (2 ^ (r ^ 2) - ∑ i ∈ range r, 2 ^ (r * i + 1)) ^ 2 * 2 ^ s ∧
       P.card = pointCount P + 2 * r := by
+  rcases eq_or_ne r 0 with rfl | hr0
+  · obtain ⟨P, hp, hc, hpt, _⟩ :=
+      exists_of_disjoint (ι := Fin (2 * 0 ^ 2 + s)) (I := Empty) Empty.elim (fun i => i.elim)
+    have hpc := hpt (fun i => i.elim)
+    exact ⟨P, hp.isMinimalCover, by simpa [hpc] using hc, by simpa using hpc⟩
+  rcases eq_or_ne r 1 with rfl | hr1
+  · let i₀ : Fin (2 * 1 ^ 2 + s) := ⟨0, by omega⟩
+    let f (b : Bool) : PartialAssignment (Fin (2 * 1 ^ 2 + s)) := Function.update empty i₀ (some b)
+    have hf : Function.Injective f := fun _ _ h => by simpa [f] using congrFun h i₀
+    have ha (b) (x) : (f b).Agrees x ↔ x i₀ = b := by simp [f, Agrees, Function.update_apply]
+    have hp : IsPartition (univ.map ⟨f, hf⟩) := fun x =>
+      ⟨f (x i₀), ⟨mem_map_of_mem _ (mem_univ _), (ha _ _).mpr rfl⟩, fun ρ ⟨hρ, hx⟩ => by
+        obtain ⟨b, _, rfl⟩ := mem_map.mp hρ
+        exact congrArg f ((ha b x).mp hx).symm⟩
+    have hn (b) : (f b).free.Nonempty := ⟨⟨1, by omega⟩, by simp [f, i₀]⟩
+    have hpt : pointCount (univ.map ⟨f, hf⟩) = 0 := by simp [pointCount, hn]
+    exact ⟨univ.map ⟨f, hf⟩, hp.isMinimalCover, by simpa using hpt,
+      by simp only [hpt, card_map, card_univ, Fintype.card_bool, zero_add, mul_one]⟩
+  have hr : 2 ≤ r := by omega
   let k (i : Fin r) : Fin (r ^ 2) := ⟨r * i.val + 1, by
-    have h := Nat.mul_le_mul_left r (show i.val + 1 ≤ r from i.isLt)
-    rw [Nat.mul_succ] at h
-    rw [pow_two]
+    have h := Nat.mul_le_mul_left r (Nat.succ_le_of_lt i.isLt)
+    rw [pow_two, Nat.mul_succ] at *
     omega⟩
   have hk : StrictMono k :=
     fun _ _ h => Nat.add_lt_add_right (Nat.mul_lt_mul_of_pos_left h (by omega)) _

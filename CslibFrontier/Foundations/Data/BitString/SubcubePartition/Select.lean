@@ -114,11 +114,12 @@ theorem isPartition_select_iff :
     exact (unique_select_iff y).mp (h y)
 
 /-- Each old coordinate is used on its own side. A cell from either side uses the selector. -/
-theorem Tight.select (hP : Tight P) (hQ : Tight Q) (hp : P.Nonempty) :
+theorem Tight.select (hP : Tight P) (hQ : Tight Q) (hne : P.Nonempty ∨ Q.Nonempty) :
     Tight (select P Q) := by
   rintro (_ | (i | j))
-  · obtain ⟨ρ, hρ⟩ := hp
-    exact ⟨leftCell ρ, mem_disjUnion.mpr (.inl (mem_map_of_mem _ hρ)), Option.some_ne_none _⟩
+  · rcases hne with ⟨ρ, hρ⟩ | ⟨ρ, hρ⟩
+    · exact ⟨leftCell ρ, mem_disjUnion.mpr (.inl (mem_map_of_mem _ hρ)), Option.some_ne_none _⟩
+    · exact ⟨rightCell ρ, mem_disjUnion.mpr (.inr (mem_map_of_mem _ hρ)), Option.some_ne_none _⟩
   · obtain ⟨ρ, hρ, hi⟩ := hP i
     exact ⟨leftCell ρ, mem_disjUnion.mpr (.inl (mem_map_of_mem _ hρ)), hi⟩
   · obtain ⟨ρ, hρ, hj⟩ := hQ j

@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Rank
-public import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.Algebra.BigOperators.GroupWithZero.Action
-import Mathlib.Algebra.BigOperators.Ring.Finset
+public import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
@@ -46,18 +44,12 @@ variable {ι : Type*} {P : Finset (PartialAssignment ι)} {U : Set ι}
     (B : Finset U) : Submodule ℝ (patterns P U → ℝ) :=
   Submodule.span ℝ {f | ∃ s : Finset U, s ⊆ B ∧ s.Nonempty ∧ f = ∏ i ∈ s, column P i}
 
-private theorem nonempty_patterns (h : IsPartition P) (U : Set ι) :
-    Nonempty (patterns P U) := by
-  classical
-  obtain ⟨ρ, ⟨hρ, _⟩, _⟩ := h (fun _ => false)
-  exact ⟨⟨fun i => ρ i, mem_image_of_mem _ hρ⟩⟩
-
 section Orthogonality
 
 variable [Fintype ι] {B C : Finset U} {f g : patterns P U → ℝ}
 
 /-- Every function in the block space has weighted sum zero. -/
-public theorem IsPartition.mass_eq_zero_of_mem_blockMoments (h : IsPartition P)
+private theorem mass_eq_zero_of_mem_blockMoments (h : IsPartition P)
     (hf : f ∈ blockMoments P B) : mass P U f = 0 := by
   induction hf using Submodule.span_induction with
   | mem f hf =>
@@ -68,7 +60,7 @@ public theorem IsPartition.mass_eq_zero_of_mem_blockMoments (h : IsPartition P)
   | smul _ _ _ hx => rw [map_smul, hx, smul_zero]
 
 /-- Products of functions from disjoint blocks have weighted sum zero. -/
-public theorem IsPartition.mass_mul_eq_zero_of_disjoint (h : IsPartition P)
+private theorem mass_mul_eq_zero_of_disjoint (h : IsPartition P)
     (hd : Disjoint B C) (hf : f ∈ blockMoments P B) (hg : g ∈ blockMoments P C) :
     mass P U (f * g) = 0 := by
   refine Submodule.span_induction₂ (p := fun x y _ _ => mass P U (x * y) = 0)
@@ -100,12 +92,14 @@ private theorem exists_span_blocks (h : IsPartition P) (blocks : Finset (Finset 
   classical
   induction blocks using Finset.induction_on with
   | empty =>
-    have := nonempty_patterns h U
+    obtain ⟨ρ, ⟨hρ, _⟩, _⟩ := h (fun _ => false)
+    have : Nonempty (patterns P U) :=
+      ⟨⟨fun i => ρ i, @mem_image_of_mem _ _ (Classical.decEq _) P (fun τ (i : U) => τ i) ρ hρ⟩⟩
     refine ⟨Submodule.span ℝ {(1 : patterns P U → ℝ)}, ?_, ?_⟩
     · rw [finrank_span_singleton one_ne_zero, sum_empty, add_zero]
     · intro B _ f hf g hg
       obtain ⟨a, rfl⟩ := Submodule.mem_span_singleton.mp hg
-      rw [mul_smul_comm, mul_one, map_smul, h.mass_eq_zero_of_mem_blockMoments hf, smul_zero]
+      rw [mul_smul_comm, mul_one, map_smul, mass_eq_zero_of_mem_blockMoments h hf, smul_zero]
   | @insert B blocks hB ih =>
     rw [coe_insert, Set.pairwiseDisjoint_insert_of_notMem (by exact hB)] at hd
     obtain ⟨V, hV, ho⟩ := ih hd.1
@@ -119,7 +113,7 @@ private theorem exists_span_blocks (h : IsPartition P) (blocks : Finset (Finset 
       rw [he, hV, sum_insert hB, add_left_comm]
     · intro C hC f hf g hg
       obtain ⟨x, hx, y, hy, rfl⟩ := Submodule.mem_sup.mp hg
-      rw [mul_add, map_add, h.mass_mul_eq_zero_of_disjoint (hC B (mem_insert_self ..)) hf hx,
+      rw [mul_add, map_add, mass_mul_eq_zero_of_disjoint h (hC B (mem_insert_self ..)) hf hx,
         ho C (fun D hD => hC D (mem_insert_of_mem hD)) f hf y hy, zero_add]
 
 end Orthogonality
@@ -154,24 +148,27 @@ public theorem finrank_blockMoments_le (P : Finset (PartialAssignment ι)) (B : 
     _ ≤ (B.powerset.erase ∅).card := card_image_le
     _ = _ := by rw [card_erase_of_mem (mem_powerset.mpr (empty_subset B)), card_powerset]
 
-open Classical in
 /-- On rows fully fixed on the block, this is the indicator of `y` scaled by `2 ^ B.card`. -/
 private noncomputable def scaledIndicator (P : Finset (PartialAssignment ι)) (y : B → Bool) :
     patterns P U → ℝ :=
-  ∏ i ∈ B, (1 + (if h : i ∈ B then signVal (y ⟨i, h⟩) else 0) • column P i)
+  ∏ i : B, (1 + signVal (y i) • column P i.val)
 
 private theorem scaledIndicator_sub_one_mem (P : Finset (PartialAssignment ι)) (y : B → Bool) :
     scaledIndicator P y - 1 ∈ blockMoments P B := by
   classical
-  rw [scaledIndicator, prod_one_add, ← sum_erase_add _ _ (mem_powerset.mpr (empty_subset B)),
+  rw [scaledIndicator, prod_one_add, ← sum_erase_add _ _ (mem_powerset.mpr (empty_subset univ)),
     prod_empty, add_sub_cancel_right]
   refine Submodule.sum_mem _ fun s hs => ?_
-  obtain ⟨hn, hsub⟩ := mem_erase.mp hs
+  obtain ⟨hn, _⟩ := mem_erase.mp hs
   rw [prod_smul]
-  exact Submodule.smul_mem _ _ (Submodule.subset_span
-    ⟨s, mem_powerset.mp hsub, ne_empty_iff_nonempty.mp hn, rfl⟩)
+  refine Submodule.smul_mem _ _ (Submodule.subset_span
+    ⟨s.map (Function.Embedding.subtype (· ∈ B)), ?_, (ne_empty_iff_nonempty.mp hn).map, ?_⟩)
+  · intro i hi
+    obtain ⟨j, _, rfl⟩ := mem_map.mp hi
+    exact j.property
+  · rw [prod_map]
+    rfl
 
-open Classical in
 private theorem scaledIndicator_apply (p : patterns P U) (y z : B → Bool)
     (hz : ∀ i : B, p.val i.val = some (z i)) :
     scaledIndicator P y p = if y = z then (2 : ℝ) ^ B.card else 0 := by
@@ -179,14 +176,13 @@ private theorem scaledIndicator_apply (p : patterns P U) (y z : B → Bool)
     smul_eq_mul]
   split
   · subst y
-    rw [← prod_const]
-    refine prod_congr rfl fun i hi => ?_
-    have hbit : p.val i = some (z ⟨i, hi⟩) := hz ⟨i, hi⟩
-    simp [column, hi, hbit, signVal_mul_self, one_add_one_eq_two]
+    rw [← Fintype.card_coe, ← card_univ, ← prod_const]
+    refine prod_congr rfl fun i _ => ?_
+    simp [column, hz i, signVal_mul_self, one_add_one_eq_two]
   · rename_i hne
     obtain ⟨i, hi⟩ := Function.ne_iff.mp hne
-    refine prod_eq_zero i.property ?_
-    simp [column, i.property, hz i, signVal_mul_signVal, hi]
+    refine prod_eq_zero (mem_univ i) ?_
+    simp [column, hz i, signVal_mul_signVal, hi]
 
 /-- On `r` fixed rows the centered indicators give a scalar diagonal matrix minus the
 all-ones matrix. Its kernel is zero as long as `r` is strictly less than the diagonal
@@ -304,7 +300,7 @@ private theorem sum_finrank_add_card_le (h : IsPartition P) (ht : Tight P)
 
 /-- In a tight partition each retained coordinate contributes one dimension. Any local
 dimension in excess of the block size can be added to this baseline. -/
-public theorem IsPartition.sum_finrank_sub_card_le (h : IsPartition P) (ht : Tight P)
+private theorem sum_finrank_sub_card_le (h : IsPartition P) (ht : Tight P)
     (blocks : Finset (Finset U)) (hd : (blocks : Set (Finset U)).PairwiseDisjoint id) :
     1 + U.ncard + ∑ B ∈ blocks, (finrank ℝ (blockMoments P B) - B.card) ≤
       (patterns P U).card := by
@@ -337,7 +333,7 @@ public theorem IsPartition.sum_min_card_fixed_sub_card_le (h : IsPartition P) (h
     (hfix : ∀ B ∈ blocks, ∀ y ∈ F B, ∃ ρ ∈ P, ∀ i : B, ρ i.val = some (y i)) :
     1 + U.ncard + ∑ B ∈ blocks, (min (F B).card (2 ^ B.card - 1) - B.card) ≤
       (patterns P U).card := by
-  refine le_trans (Nat.add_le_add_left ?_ _) (h.sum_finrank_sub_card_le ht blocks hd)
+  refine le_trans (Nat.add_le_add_left ?_ _) (sum_finrank_sub_card_le h ht blocks hd)
   exact sum_le_sum fun B hB =>
     Nat.sub_le_sub_right (min_card_le_finrank_blockMoments (F B) (hfix B hB)) _
 

@@ -7,7 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TutteBerge
+public import CslibFrontier.Init
+public import Mathlib.Combinatorics.SimpleGraph.Matching
+public import Mathlib.Combinatorics.SimpleGraph.Tutte
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Berge
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.BigOperators.Ring.Finset
 
@@ -21,6 +24,7 @@ let us apply Tutte–Berge to the crossing graph of a subcube partition.
 
 ## Main results
 
+* `SimpleGraph.ncard_isolated_univ` preserves isolated vertex count under full-set induction.
 * `SimpleGraph.Subgraph.IsMatching.exists_subset_compl` retains a large matching.
 * `SimpleGraph.oddComponents_add_components_le` bounds the weighted component count.
 -/
@@ -30,6 +34,14 @@ public section
 namespace SimpleGraph
 
 open Finset
+
+/-- Restricting to the full vertex set leaves the number of isolated vertices unchanged. -/
+theorem ncard_isolated_univ {V : Type*} (G : SimpleGraph V) :
+    {i | (G.induce Set.univ).IsIsolated i}.ncard = {i | G.IsIsolated i}.ncard := by
+  apply Set.ncard_congr (fun i _ => i.val)
+  · exact fun i hi j => hi ⟨j, trivial⟩
+  · exact fun _ _ _ _ h => Subtype.ext h
+  · exact fun i hi => ⟨⟨i, trivial⟩, fun j => hi j, rfl⟩
 
 variable {V : Type*} [Finite V] {G : SimpleGraph V}
 

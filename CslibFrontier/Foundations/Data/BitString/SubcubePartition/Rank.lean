@@ -7,15 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Crossing
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Algebra.Module.Pi
 public import Mathlib.Combinatorics.SimpleGraph.Matching
 public import Mathlib.Data.Nat.Log
-import Mathlib.Algebra.Algebra.Bilinear
-import Mathlib.Algebra.Algebra.Pi
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
 import Mathlib.LinearAlgebra.SesquilinearForm.Basic
 import Mathlib.Tactic.NormNum
@@ -36,8 +33,8 @@ and depend only on the retained pattern.
 * `IsPartition.rank_le` bounds the number of retained coordinates plus the size of any
   matching on them, plus one, by the number of distinct patterns.
 * `IsPartition.card_le_pow_of_support_card_le` bounds the number of cells in terms of their
-  maximum codimension. `IsPartition.clog_le_of_support_card_le` and
-  `IsPartition.clog_le_of_matching_of_support_card_le` bound that maximum from below.
+  maximum codimension, and `IsPartition.clog_le_of_support_card_le` bounds that maximum from
+  below.
 -/
 
 namespace Cslib.BitString.SubcubePartition
@@ -261,6 +258,14 @@ public noncomputable def mass (P : Finset (PartialAssignment ι)) (U : Set ι) :
     (patterns P U → ℝ) →ₗ[ℝ] ℝ :=
   ∑ ρ : P, (2 : ℝ) ^ ρ.val.free.card • LinearMap.proj (patternOf U ρ)
 
+/-- Evaluate `mass` as the volume-weighted sum over rows of the partition. -/
+public theorem mass_apply (f : patterns P U → ℝ) :
+    mass P U f = ∑ ρ : P, (2 : ℝ) ^ ρ.val.free.card *
+      f ⟨fun i => ρ.val i,
+        @mem_image_of_mem _ _ (Classical.decEq _) P (fun τ (i : U) => τ i) ρ.val ρ.property⟩ := by
+  simp only [mass, LinearMap.sum_apply, LinearMap.smul_apply, LinearMap.proj_apply,
+    smul_eq_mul, patternOf]
+
 /-- The weighted sum of squares of a nonzero function on patterns is nonzero. -/
 public theorem mass_mul_self_ne_zero (f : patterns P U → ℝ) (hf : f ≠ 0) :
     mass P U (f * f) ≠ 0 := by
@@ -354,26 +359,18 @@ public theorem IsPartition.card_le_pow_of_support_card_le (h : IsPartition P)
       exact Nat.pow_le_pow_right (by decide) (Nat.add_le_add_right (hw ρ hρ) _)
     _ = _ := by rw [← mul_sum, h.volume]
 
-/-- A matching in the crossing graph strengthens the logarithmic lower bound on the maximum
-number of fixed coordinates in a tight partition. -/
-public theorem IsPartition.clog_le_of_matching_of_support_card_le (h : IsPartition P)
-    (ht : Tight P) (M : (crossingGraph P).Subgraph) (hm : M.IsMatching)
-    (hw : ∀ ρ ∈ P, ρ.support.card ≤ w) :
-    Nat.clog 2 (Fintype.card ι + 1 + M.edgeSet.ncard) ≤ w := by
-  classical
-  apply (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr
-  have hp := h.rank_le ht Set.univ M hm (Set.subset_univ _)
-  rw [Set.ncard_univ, Nat.card_eq_fintype_card, Nat.add_comm 1, patterns_card_univ] at hp
-  exact hp.trans (h.card_le_pow_of_support_card_le hw)
-
 /-- A tight partition in `n` coordinates has a cell fixing at least `⌈log₂(n + 1)⌉`
 coordinates, giving an upper bound on its minimum cell dimension. -/
 public theorem IsPartition.clog_le_of_support_card_le (h : IsPartition P) (ht : Tight P)
     (hw : ∀ ρ ∈ P, ρ.support.card ≤ w) : Nat.clog 2 (Fintype.card ι + 1) ≤ w := by
+  classical
+  apply (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr
   have hm : (⊥ : (crossingGraph P).Subgraph).IsMatching := by
     intro v hv
     simp at hv
-  simpa using h.clog_le_of_matching_of_support_card_le ht _ hm hw
+  have hp := h.rank_le ht Set.univ ⊥ hm (Set.subset_univ _)
+  rw [Set.ncard_univ, Nat.card_eq_fintype_card, Nat.add_comm 1, patterns_card_univ] at hp
+  simpa using hp.trans (h.card_le_pow_of_support_card_le hw)
 
 end Width
 
