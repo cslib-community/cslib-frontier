@@ -323,8 +323,10 @@ theorem sum_dist_anchoredRest_given_wins (S : RepeatedStrategy)
 
 /-- Replace the entire selected trial by an independent prior draw, while retaining
 the original winning marginal of the remaining transcript. This controls the change of law
-in the proof of [Bavarian, Vidick and Yuen, equation (48)][BavarianVidickYuen2022],
-(arXiv:1509.07466v2, §5.2, printed pp. 25–26), before projecting to either question. -/
+in the proof of [Bavarian, Vidick and Yuen, equation (48)][BavarianVidickYuen2022]
+(arXiv:1509.07466v2, §5.2, printed pp. 25–26), before projecting to either question.
+As in `sum_dist_anchoredRest_given_wins`, the weight `w = α² / 2` is the lower bound on
+the prior probability of two anchors given each supported message. -/
 theorem sum_dist_trial_rest_independent_given_wins (S : RepeatedStrategy)
     (hW : ∃ r ∈ winsOnChecked G α C, r ∈ (transcriptLaw G α C S).support) :
     let P := transcriptLaw G α C S
