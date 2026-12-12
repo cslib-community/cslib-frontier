@@ -27,6 +27,7 @@ nonzero regardless of the other fixed bits.
 
 * `Cslib.BitString.piecewise_mem_lowDegree` restricts an arbitrary ring-valued polynomial.
 * `Cslib.BitString.exists_mem_fourierCoeff_ne_zero_iff` characterizes relevant coordinates.
+* `Cslib.BitString.fourierCoeff_eq_zero_of_update_eq` vanishes on supports with an ignored bit.
 * `Cslib.BitString.fourierCoeff_piecewise_mem_lowDegree` bounds the degree in the fixed bits.
 * `Cslib.BitString.exists_face_fourierCoeff_ne_zero` gives the corresponding block.
 -/

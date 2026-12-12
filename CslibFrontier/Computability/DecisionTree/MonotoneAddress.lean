@@ -77,8 +77,11 @@ private theorem address_lower {k : ℕ} {κ : Type*} [Finite κ]
       threshold_apply, weight_cons_succ]
     change (if h : weight (fun i : Fin k => x i.succ) = k / 2 then x 0
       else decide (k / 2 < weight (fun i : Fin k => x i.succ))) = _
-    split <;> cases x 0 <;> simp [*]
-    omega
+    apply Bool.eq_iff_iff.mpr
+    split <;> cases x 0 <;>
+      simp only [Bool.toNat_false, Bool.toNat_true, Bool.false_eq_true, false_iff, true_iff,
+        decide_eq_true_eq] <;>
+      omega
   have hm := complexity_le_iff.mpr ⟨u.mapQueries q, h, (depth_mapQueries _ _).trans_le hd.le⟩
   rwa [complexity_threshold (by omega) (by omega)] at hm
 
@@ -130,11 +133,10 @@ theorem exists_monotone_address (k : ℕ) :
   have hL : L.length = k := by simp [L]
   have he (y : Fin (k + k.choose (k / 2)) → Bool) :
       t.eval y = (finishAddress (y ∘ e ∘ Sum.inl)).eval (y ∘ e) := by
-    have hm (i : Fin k) : e (.inl i) ∈ L :=
-      mem_toList.mpr (mem_map_of_mem (Embedding.inl.trans e.toEmbedding) (mem_univ i))
     have hfun : (fun j => if j ∈ L then y j else false) ∘ e ∘ Sum.inl = y ∘ e ∘ Sum.inl := by
       funext i
-      simp [hm i]
+      exact ite_eq_left (mem_toList.mpr
+        (mem_map_of_mem (Embedding.inl.trans e.toEmbedding) (mem_univ i)))
     rw [eval_graft, eval_mapQueries, hfun]
   have hd : t.depth ≤ k + 1 := by
     refine (depth_graft_le _ _ _ (d := 1) fun y => (depth_mapQueries _ _).trans_le ?_).trans_eq

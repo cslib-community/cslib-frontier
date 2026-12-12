@@ -11368,7 +11368,7 @@ Jake Wellens.
 [`NestedDegree.lean`](../CslibFrontier/Computability/QueryComplexity/NestedDegree.lean) extends the local degree potential of Chiarelli, Hatami and Saks discussed in §3.3 to nested Boolean families.
 [`MonotoneBound.lean`](../CslibFrontier/Computability/DecisionTree/MonotoneBound.lean) gives original upper bounds answering the zero-limsup question before (3.27) and the decision-tree case of the order-of-growth conjecture in §5.
 [`MonotoneAddress.lean`](../CslibFrontier/Computability/DecisionTree/MonotoneAddress.lean) uses Wegener's construction as described in §5, with the lower middle layer for both parities of the address length.
-The exact bound for coordinates first queried at the final level combines this construction with the projection argument in [`MonotoneRelevance.lean`](../CslibFrontier/Computability/DecisionTree/MonotoneRelevance.lean).
+The exact bound for relevant coordinates first queried at the final level combines this construction with the projection argument in [`MonotoneRelevance.lean`](../CslibFrontier/Computability/DecisionTree/MonotoneRelevance.lean).
 
 <a id="wiedemann1986"></a>
 ## wiedemann1986

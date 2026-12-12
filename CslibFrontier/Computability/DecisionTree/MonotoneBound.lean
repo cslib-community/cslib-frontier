@@ -230,24 +230,16 @@ private theorem card_mul_le_of_monotone_fin (hf : Monotone f) {d : ℕ}
   have h₁ := Nat.sqrt_le d
   have h₂ := Nat.lt_succ_sqrt d
   rw [he] at h₁ h₂
-  have hr : 2 ≤ r := by omega
-  have hr' : r ≤ d := by nlinarith
+  let k := d - r
+  have hkd : k + r = d := Nat.sub_add_cancel (by nlinarith)
   obtain ⟨t, ht, htd⟩ := complexity_le_iff.mp hd
-  rw [← Nat.sub_add_cancel hr'] at htd
-  have hk : r ^ 2 ≤ d - r := Nat.le_sub_of_add_le (by nlinarith)
-  have hk' : d - r ≤ 4 * r ^ 2 := Nat.sub_le_iff_le_add.mpr (by nlinarith)
-  have hsplit := (card_mul_le_of_depth_split hf ht htd (by omega) hk hk' hrel).trans_eq
-    (by rw [Nat.sub_add_cancel hr'])
-  have hmul : 2 * (d.sqrt * #s) ≤ 3 * (r * #s) := by
-    rw [← mul_assoc, ← mul_assoc]
-    exact Nat.mul_le_mul_right _ (by omega)
+  have hsplit := card_mul_le_of_depth_split hf ht (hkd.symm ▸ htd) (by omega)
+    (by nlinarith) (by nlinarith) hrel
+  rw [hkd] at hsplit
+  have hmul : 2 * (d.sqrt * #s) ≤ 3 * (r * #s) := by nlinarith
   omega
 
 variable [Finite ι] {g : (ι → Bool) → Bool} {s : Finset ι}
-
-private theorem card_relevant_small (hg : Monotone g) {d : ℕ} (hd : complexity g ≤ d)
-    (hsmall : d < 9) (hs : ∀ i ∈ s, ∃ x, g (update x i (!x i)) ≠ g x) : #s < 326 := by
-  exact card_relevant_lt_of_monotone (k := 8) (b := 0) hg (by omega) hs
 
 /-- For every depth budget `d`, a monotone Boolean function uses at most a constant times
 `2 ^ d / √d` relevant coordinates. In particular the limsup in [Wellens2022] §3.6 is zero. -/
@@ -256,7 +248,7 @@ theorem sqrt_mul_card_relevant_le_of_monotone (hg : Monotone g) {d : ℕ}
     d.sqrt * #s ≤ 7682 * 2 ^ d := by
   rcases lt_or_ge d 9 with h | h
   · have hl : d.sqrt < 3 := Nat.sqrt_lt.mpr h
-    have ht := card_relevant_small hg hd h hs
+    have ht : #s < 326 := card_relevant_lt_of_monotone (k := 8) (b := 0) hg (by omega) hs
     have hp : 0 < 2 ^ d := by positivity
     exact (Nat.mul_le_mul_right #s (by omega : d.sqrt ≤ 2)).trans (by omega)
   let := Fintype.ofFinite ι

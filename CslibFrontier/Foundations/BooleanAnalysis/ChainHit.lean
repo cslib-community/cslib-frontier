@@ -137,7 +137,8 @@ private theorem card_le_pivotHits {r : ℕ} (hr : 0 < r) {P T : Finset ι}
     (fun i hi => by simp [pivotBox, disjoint_right.mp hd hi]) W fun z hz => hw _ fun i hi => by
       have h := hz i
       simp only [pivotBox, hi, ↓reduceIte] at h
-      split_ifs at h <;> simp_all [chainCut] <;> omega
+      split_ifs at h <;> simp_all only [Bool.not_eq_true, mem_singleton, mem_Iio, mem_Ioi,
+        Fin.lt_def, chainCut, decide_eq_true_eq, decide_eq_false_iff_not] <;> omega
   rw [prod_card_pivotBox hd hj] at hcut
   have hcard := card_filter_add_card_filter_not (s := P) (fun i => x i = true)
   have hbox := chain_box_bound hr (card_pos.mpr ⟨j, hj⟩) hx (hcard.trans_le hp') ht ha ha'
@@ -160,7 +161,7 @@ private theorem card_chainHit_compl (N : ℕ) (W : (ι → Bool) → Prop) [Deci
   funext i
   apply Bool.eq_iff_iff.mpr
   change (!chainCut z a.val i) = true ↔ chainCut (fun j => (z j).rev) a.rev.val i = true
-  simp [chainCut, Fin.val_rev]
+  simp only [chainCut, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq, Fin.val_rev]
   omega
 
 /-- Suppose any point agreeing with `x` on `P` can be moved into `W` by changing only bits

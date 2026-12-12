@@ -81,7 +81,7 @@ whose long paths and truncation break the bounds while its pruned tree meets the
 
 ## Main results
 
-* `Cslib.DecisionTree.card_allQueries_truncate_lt`: counts distinct query labels above the cut.
+* `Cslib.DecisionTree.card_allQueries_truncate_lt`: bounds distinct query labels above the cut.
 * `Cslib.DecisionTree.exists_prefix_restriction`: fixes a path prefix to leave a shallower tree.
 * `Cslib.DecisionTree.eval_truncate`: the truncation agrees with the tree on short paths.
 * `Cslib.DecisionTree.dens_lt_length_path_le`: long paths are rare.
@@ -185,7 +185,7 @@ theorem exists_prefix_restriction (t : DecisionTree ι β) {k r : ℕ}
         · exact subset_union_left
         · exact subset_union_right
       obtain ⟨P, hP, hp, u, hu, he⟩ := ih v hv
-      rw [truncate, allQueries]
+      rw [allQueries_truncate_succ_node]
       refine ⟨insert i P, insert_subset_insert i (hP.trans hsub),
         (card_insert_le _ _).trans (by omega), u, hu, fun y hy => ?_⟩
       rw [eval_node, hy i (mem_insert_self _ _), ← he y (fun j hj => hy j (mem_insert_of_mem hj))]

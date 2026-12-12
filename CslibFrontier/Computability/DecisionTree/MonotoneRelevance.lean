@@ -95,6 +95,8 @@ private theorem card_le_choose_of_monotone_projections (hf : Monotone f) {s : Fi
   classical
   let A (i : ι) := {j ∈ P i | x i j = true}
   let B (i : ι) := {j ∈ P i | ¬x i j = true}
+  have hnot {u} (hu : u ∈ s) {v} (hv : v ∈ s) : v ∉ P u :=
+    fun h => disjoint_left.mp (hdis u hu) h hv
   have hc (i) (hi : i ∈ s) (j) (hj : j ∈ s) (hne : i ≠ j) (hab : Disjoint (A i) (B j)) :
       False := by
     -- Give `i` the value `true`, `j` the value `false` and extend the two fixings in order.
@@ -102,18 +104,16 @@ private theorem card_le_choose_of_monotone_projections (hf : Monotone f) {s : Fi
     let b := fun k => decide (k ≠ j ∧ k ∉ B j)
     have ha : f a = true := (heval i hi a fun k hk => by
       simp only [a, A, mem_filter, hk, true_and, Bool.decide_eq_true,
-        ne_of_mem_of_not_mem hk (disjoint_left.mp (hdis i hi).symm hi), false_or]).trans
-      (by simp [a])
+        ne_of_mem_of_not_mem hk (hnot hi hi), false_or]).trans (by simp [a])
     have hb : f b = false := (heval j hj b fun k hk => by
       simp only [b, B, mem_filter, hk, true_and, not_not, Bool.decide_eq_true,
-        ne_of_mem_of_not_mem hk (disjoint_left.mp (hdis j hj).symm hj), ne_eq, not_false_eq_true,
+        ne_of_mem_of_not_mem hk (hnot hj hj), ne_eq, not_false_eq_true,
         true_and]).trans (by simp [b])
     have hle : a ≤ b := fun k => by
       simp only [a, b, Bool.le_iff_imp, decide_eq_true_eq]
       rintro (rfl | hk)
-      · exact ⟨hne, fun hm => disjoint_left.mp (hdis j hj) (mem_filter.mp hm).1 hi⟩
-      · exact ⟨fun e => disjoint_left.mp (hdis i hi) (mem_filter.mp hk).1 (e ▸ hj),
-          disjoint_left.mp hab hk⟩
+      · exact ⟨hne, fun hm => hnot hj hi (mem_filter.mp hm).1⟩
+      · exact ⟨fun e => hnot hi hj (e ▸ (mem_filter.mp hk).1), disjoint_left.mp hab hk⟩
     exact Bool.false_ne_true (hb.symm.trans (Bool.le_iff_imp.mp (hf hle) ha))
   have hsum : (#s : ℚ) / m.choose (m / 2) ≤ 1 := by
     rw [div_eq_mul_inv, ← nsmul_eq_mul, ← sum_const]

@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Computability.QueryComplexity.Midrijanis
-import CslibFrontier.Foundations.BooleanAnalysis.RestrictionDegree
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
+import CslibFrontier.Foundations.BooleanAnalysis.RestrictionDegree
 
 /-!
 # A local degree bound for nested Boolean functions
@@ -29,9 +29,9 @@ The indicator of the fibre at an input tests whether all family members retain t
 Nesting makes this indicator the difference of two members, allowing the constants zero and one.
 Thus it has degree at most `d`, and its block sensitivity at that input is at most `2 * d ^ 2`.
 By the maximal support argument of [Midrijanis2004], fixing the chosen support lowers this
-block sensitivity bound by one. Since the charges `d / 2 ^ d` grow as `d` falls to one, the
-worst case spends `2 * d ^ 2 - 2 * (d - 1) ^ 2` blocks at each degree. The budget below sums
-these charges in closed form.
+block sensitivity bound by one. Since the charges `d / 2 ^ d` are non-decreasing as `d` falls to
+one, the worst case spends `2 * d ^ 2 - 2 * (d - 1) ^ 2` blocks at each degree. The budget below
+sums these charges in closed form.
 
 ## Main definitions
 
@@ -204,6 +204,8 @@ private theorem blockSensitivityAt_fibre_restrict (F : α → BooleanFunction n)
   rw [heq]
   exact blockSensitivityAt_comp_piecewise_add_one_le z x hB h
 
+section
+
 variable [LinearOrder α]
 
 /-- The smallest family member true at `x` suffices to check all members true there.
@@ -347,10 +349,12 @@ private theorem sum_weightAt_le_budget (d b : ℕ) (F : α → BooleanFunction n
         weightAt_nonneg G i).trans (ihb (b - 1) (by omega) G
           (fun _ _ h x => hF h _) hg fun x => Nat.le_sub_one_of_lt (hdec x))
 
+end
+
 /-- For a nested family of Boolean functions, the sum of `2 ^ (-q i)` over relevant coordinates
 is at most `20` whenever `q i` bounds the size of each Fourier support containing `i` in any
 member. This is an original extension of the Boolean restriction argument. -/
-theorem sum_inv_two_pow_le_of_nested (F : α → BooleanFunction n) (hF : Monotone F)
+theorem sum_inv_two_pow_le_of_nested [LinearOrder α] (F : α → BooleanFunction n) (hF : Monotone F)
     (s : Finset (Fin n)) (q : Fin n → ℕ)
     (hr : ∀ i ∈ s, ∃ a x, F a (Function.update x i (!x i)) ≠ F a x)
     (hq : ∀ i ∈ s, ∀ a, ∀ S : Finset (Fin n), i ∈ S →
