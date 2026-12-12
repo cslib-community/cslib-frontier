@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Algorithms.Lean.EditDistance.LCS
 public import CslibFrontier.Computability.WordRAM.Function
 import CslibFrontier.Computability.WordRAM.InputArray
-import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.DropRight
 import Mathlib.Tactic.Linarith
@@ -213,22 +214,16 @@ private theorem dpMem_succ (s : ℕ) {t : ℕ} (ht : t < y.length) :
       (D.value (x.rtake s) (y.rtake (t + 1))) = dpMem mem₀ dpBase D x y s (t + 1) := by
   funext a
   simp only [Function.update, dpMem]
-  split_ifs
-  all_goals first
-    | omega
-    | (subst_vars
-       simp only [Nat.add_assoc, Nat.add_sub_cancel_left])
+  split_ifs <;> try omega
+  simp_all [Nat.add_assoc]
 
 private theorem dpMem_newRow (s : ℕ) :
     Function.update (dpMem mem₀ dpBase D x y s y.length) dpBase
       (D.value (x.rtake (s + 1)) []) = dpMem mem₀ dpBase D x y (s + 1) 0 := by
   funext a
   simp only [Function.update, dpMem]
-  split_ifs
-  all_goals first
-    | omega
-    | (subst_vars
-       simp)
+  split_ifs <;> try omega
+  all_goals simp_all
 
 private theorem dpMem_read (s : ℕ) {t k : ℕ} (hk : k ≤ t) :
     dpMem mem₀ dpBase D x y s t (dpBase + k) = D.value (x.rtake s) (y.rtake k) := by
@@ -256,216 +251,6 @@ private theorem read_rev_of_lt {α : Type*} {mem mem₀ : ℕ → ℕ} {base dpB
   rw [hlt _ (by omega), ← hlmem _ (by omega)]
   congr 1
   omega
-
-private theorem exec_gridInitLoop {α : Type*} {w : ℕ} (Ti : ℕ) (D : GridDP α ℕ) (encSym : α → ℕ)
-    (x y : List α) (x₀ st₀ : Data 22) (initCell : Code .standard 22)
-    (hinitPres : ∀ i : Fin 22, i.val < 16 → initCell.Preserves i)
-    (hn : x₀.regs regN = y.length)
-    (hydisj : x₀.regs regYBase + y.length ≤ x₀.regs regDPBase)
-    (hymem : ∀ j (hj : j < y.length), x₀.mem (x₀.regs regYBase + j) = encSym y[j])
-    (hfitDP : Fits w (x₀.regs regDPBase + y.length + 1))
-    (hfix₀ : GridFixedRegs x₀ st₀) (hone₀ : st₀.regs regOne = 1) (ht₀ : st₀.regs regT = 0)
-    (hcur₀ : st₀.regs regCur = D.nilNil)
-    (hmem₀ : st₀.mem = dpMem x₀.mem (x₀.regs regDPBase) D x y 0 0)
-    (hinit : ∀ (t : ℕ) (ht : t < y.length) (st : Data 22),
-      GridFixedRegs x₀ st → st.regs regOne = 1 →
-      (∀ addr < x₀.regs regDPBase, st.mem addr = x₀.mem addr) →
-      st.regs regB = encSym y[y.length - 1 - t] →
-      st.regs regCur = D.value [] (y.rtake t) →
-      ∃ st', ExecWithin w initCell st st' Ti ∧ st'.mem = st.mem ∧
-        st'.regs regCur = D.nilCons y[y.length - 1 - t] (st.regs regCur)) :
-    ∃ st₁, ExecWithin w (.loop (.lt regT regN) (gridInitBody initCell)) st₀ st₁
-        (y.length * (Ti + 9) + 2) ∧
-      GridFixedRegs x₀ st₁ ∧ st₁.regs regOne = 1 ∧
-      st₁.mem = dpMem x₀.mem (x₀.regs regDPBase) D x y 0 y.length := by
-  let dpBase := x₀.regs regDPBase
-  wram_fold (fun rest z => z.regs regT + rest.length = y.length ∧ GridFixedRegs x₀ z ∧
-      z.regs regOne = 1 ∧ z.regs regCur = D.value [] (y.rtake (z.regs regT)) ∧
-      z.mem = dpMem x₀.mem dpBase D x y 0 (z.regs regT))
-    over (List.replicate y.length ()) cost (fun _ => Ti + 7)
-  case init =>
-    exact ⟨by simp [ht₀], hfix₀, hone₀, by simp [ht₀, hcur₀], by rw [ht₀]; exact hmem₀⟩
-  case exit =>
-    rintro v m ⟨hk, hfix, -⟩
-    have := hfix.n
-    omega
-  case step =>
-    rintro _ as v m ⟨hk, hfix, hone, hcur, hmem⟩
-    generalize hz : Data.havoc (gridInitBody initCell) _ v m = z at *
-    obtain rfl : m = z.mem := hz ▸ (Data.havoc_mem _ _ _ _).symm
-    clear hz
-    generalize ht : z.regs regT = t at hk hcur hmem
-    have := hfix.n
-    have hlt (a) (ha : a < dpBase) : z.mem a = x₀.mem a := by
-      rw [hmem, dpMem_lt _ _ _ _ _ _ _ ha]
-    have hy_rev := read_rev_of_lt hydisj hymem hlt (k := t) (by omega)
-    refine ⟨by omega, ?_⟩
-    wram_exec * [gridInitBody, gridInitPre, hy_rev]
-    wram_call (hinit t ..) with st ⟨hmem', hcur'⟩
-    have hfr (i) (hi : i.val < 16) := ‹ExecWithin w initCell _ st Ti›.regs_eq (hinitPres i hi)
-    wram_exec * [gridInitPost]
-    wram_simp *
-    have hval :=
-      (congrArg (D.value []) (rtake_succ y (k := t) (by omega))).trans (D.value_nil_cons _ _)
-    refine ⟨by omega, by regs_frame, by rw [hcur, hval], ?_⟩
-    simp only [hmem', Data.set_mem, hmem, ← hval, ← Nat.add_assoc]
-    simpa using dpMem_succ x₀.mem dpBase D x y 0 (t := t) (by omega)
-  case post =>
-    rintro v m ⟨hk, hfix, hone, -, hmem⟩
-    refine ⟨by
-      simp only [List.map_replicate, List.sum_replicate, smul_eq_mul]
-      ring_nf
-      omega, hfix, hone, ?_⟩
-    rw [hmem, hk]
-
-private theorem exec_gridInnerLoop {α : Type*} {w : ℕ} (Tc : ℕ) (D : GridDP α ℕ) (encSym : α → ℕ)
-    (x y : List α) (x₀ st₀ : Data 22) (innerCell : Code .standard 22)
-    (RowInv : α → ℕ → ℕ → Prop)
-    (hinnerPres : ∀ i : Fin 22, i.val < 18 → innerCell.Preserves i)
-    (hn : x₀.regs regN = y.length)
-    (hydisj : x₀.regs regYBase + y.length ≤ x₀.regs regDPBase)
-    (hymem : ∀ j (hj : j < y.length), x₀.mem (x₀.regs regYBase + j) = encSym y[j])
-    (hfitDP : Fits w (x₀.regs regDPBase + y.length + 1))
-    {s : ℕ} (hs_lt : s < x.length)
-    (hfix₀ : GridFixedRegs x₀ st₀) (hone₀ : st₀.regs regOne = 1)
-    (hs₀ : st₀.regs regS = s) (ht₀ : st₀.regs regT = 0)
-    (ha₀ : st₀.regs regA = encSym x[x.length - 1 - s])
-    (hinv₀ : RowInv x[x.length - 1 - s] (st₀.regs regRowAux0) (st₀.regs regRowAux1))
-    (hdiag₀ : st₀.regs regDiag = D.value (x.rtake s) [])
-    (hcur₀ : st₀.regs regCur = D.value (x.rtake (s + 1)) [])
-    (hmem₀ : st₀.mem = dpMem x₀.mem (x₀.regs regDPBase) D x y (s + 1) 0)
-    (hinner : ∀ (s t : ℕ) (hs : s < x.length) (ht : t < y.length) (st : Data 22),
-      GridFixedRegs x₀ st → st.regs regOne = 1 →
-      (∀ addr < x₀.regs regDPBase, st.mem addr = x₀.mem addr) →
-      RowInv x[x.length - 1 - s] (st.regs regRowAux0) (st.regs regRowAux1) →
-      st.regs regA = encSym x[x.length - 1 - s] →
-      st.regs regB = encSym y[y.length - 1 - t] →
-      st.regs regDiag = D.value (x.rtake s) (y.rtake t) →
-      st.regs regUp = D.value (x.rtake s) (y.rtake (t + 1)) →
-      st.regs regCur = D.value (x.rtake (s + 1)) (y.rtake t) →
-      ∃ st', ExecWithin w innerCell st st' Tc ∧ st'.mem = st.mem ∧
-        st'.regs regNext = D.consCons x[x.length - 1 - s] y[y.length - 1 - t]
-          (st.regs regDiag) (st.regs regUp) (st.regs regCur)) :
-    ∃ st₁, ExecWithin w (.loop (.lt regT regN) (gridInnerBody innerCell)) st₀ st₁
-        (y.length * (Tc + 15) + 2) ∧
-      GridFixedRegs x₀ st₁ ∧ st₁.regs regOne = 1 ∧ st₁.regs regS = s ∧
-      st₁.mem = dpMem x₀.mem (x₀.regs regDPBase) D x y (s + 1) y.length := by
-  let dpBase := x₀.regs regDPBase
-  wram_fold (fun rest q => q.regs regT + rest.length = y.length ∧ GridFixedRegs x₀ q ∧
-      q.regs regOne = 1 ∧ q.regs regS = s ∧ q.regs regA = encSym x[x.length - 1 - s] ∧
-      RowInv x[x.length - 1 - s] (q.regs regRowAux0) (q.regs regRowAux1) ∧
-      q.regs regDiag = D.value (x.rtake s) (y.rtake (q.regs regT)) ∧
-      q.regs regCur = D.value (x.rtake (s + 1)) (y.rtake (q.regs regT)) ∧
-      q.mem = dpMem x₀.mem dpBase D x y (s + 1) (q.regs regT))
-    over (List.replicate y.length ()) cost (fun _ => Tc + 13)
-  case init =>
-    exact ⟨by simp [ht₀], hfix₀, hone₀, hs₀, ha₀, hinv₀,
-      by simp [ht₀, hdiag₀], by simp [ht₀, hcur₀], by rw [ht₀]; exact hmem₀⟩
-  case exit =>
-    rintro v m ⟨hk, hfix, -⟩
-    have := hfix.n
-    omega
-  case step =>
-    rintro _ as v m ⟨hk, hfix, hone, hs, ha, hinv, hdiag, hcur, hmem⟩
-    generalize hq : Data.havoc (gridInnerBody innerCell) _ v m = q at *
-    obtain rfl : m = q.mem := hq ▸ (Data.havoc_mem _ _ _ _).symm
-    clear hq
-    generalize ht : q.regs regT = t at hk hdiag hcur hmem
-    have := hfix.n
-    have hlt (a) (ha' : a < dpBase) : q.mem a = x₀.mem a := by
-      rw [hmem, dpMem_lt _ _ _ _ _ _ _ ha']
-    have hy_rev := read_rev_of_lt hydisj hymem hlt (k := t) (by omega)
-    have hup : q.mem (x₀.regs regDPBase + t + 1) = D.value (x.rtake s) (y.rtake (t + 1)) :=
-      hmem ▸ dpMem_read_prev x₀.mem dpBase D x y s (by omega)
-    refine ⟨by omega, ?_⟩
-    wram_exec * [gridInnerBody, gridInnerPre, gridInitPre, hy_rev, hup]
-    wram_call (hinner s t ..) with q₂ ⟨hm₂, hnext⟩
-    have hfr₂ (i) (hi : i.val < 18) := ‹ExecWithin w innerCell _ q₂ Tc›.regs_eq (hinnerPres i hi)
-    wram_exec * [gridInnerPost]
-    wram_simp *
-    have hval := (congrArg₂ D.value (rtake_succ x (k := s) (by omega))
-      (rtake_succ y (k := t) (by omega))).trans (D.value_cons_cons _ _ _ _)
-    rw [← rtake_succ x (by omega), ← rtake_succ y (by omega)] at hval
-    refine ⟨by omega, by regs_frame, by regs_frame, hval.symm, ?_⟩
-    simp only [hm₂, Data.set_mem, hmem, ← hval]
-    exact dpMem_succ x₀.mem dpBase D x y (s + 1) (t := t) (by omega)
-  case post =>
-    rintro v m ⟨hk, hfix, hone, hs, -, -, -, -, hmem⟩
-    refine ⟨by
-      simp only [List.map_replicate, List.sum_replicate, smul_eq_mul]
-      ring_nf
-      omega, hfix, hone, hs, ?_⟩
-    rw [hmem, hk]
-
-private theorem exec_gridOuterBody {α : Type*} {w : ℕ} (Tb Tc : ℕ) (D : GridDP α ℕ) (encSym : α → ℕ)
-    (x y : List α) (x₀ z : Data 22) (borderCell innerCell : Code .standard 22)
-    (RowInv : α → ℕ → ℕ → Prop)
-    (hborderPres : ∀ i : Fin 22, i.val < 16 → borderCell.Preserves i)
-    (hinnerPres : ∀ i : Fin 22, i.val < 18 → innerCell.Preserves i)
-    (hm : x₀.regs regM = x.length) (hn : x₀.regs regN = y.length)
-    (hxdisj : x₀.regs regXBase + x.length ≤ x₀.regs regDPBase)
-    (hydisj : x₀.regs regYBase + y.length ≤ x₀.regs regDPBase)
-    (hxmem : ∀ i (hi : i < x.length), x₀.mem (x₀.regs regXBase + i) = encSym x[i])
-    (hymem : ∀ j (hj : j < y.length), x₀.mem (x₀.regs regYBase + j) = encSym y[j])
-    (hfitDP : Fits w (x₀.regs regDPBase + y.length + 1))
-    (hfitM : Fits w (x.length + 1))
-    {s : ℕ} (hs_lt : s < x.length)
-    (hfix : GridFixedRegs x₀ z) (hone : z.regs regOne = 1) (hs : z.regs regS = s)
-    (hmem : z.mem = dpMem x₀.mem (x₀.regs regDPBase) D x y s y.length)
-    (hborder : ∀ (s : ℕ) (hs : s < x.length) (st : Data 22),
-      GridFixedRegs x₀ st → st.regs regOne = 1 →
-      (∀ addr < x₀.regs regDPBase, st.mem addr = x₀.mem addr) →
-      st.regs regA = encSym x[x.length - 1 - s] →
-      st.regs regDiag = D.value (x.rtake s) [] →
-      ∃ st', ExecWithin w borderCell st st' Tb ∧ st'.mem = st.mem ∧
-        RowInv x[x.length - 1 - s] (st'.regs regRowAux0) (st'.regs regRowAux1) ∧
-        st'.regs regCur = D.consNil x[x.length - 1 - s] (st.regs regDiag))
-    (hinner : ∀ (s t : ℕ) (hs : s < x.length) (ht : t < y.length) (st : Data 22),
-      GridFixedRegs x₀ st → st.regs regOne = 1 →
-      (∀ addr < x₀.regs regDPBase, st.mem addr = x₀.mem addr) →
-      RowInv x[x.length - 1 - s] (st.regs regRowAux0) (st.regs regRowAux1) →
-      st.regs regA = encSym x[x.length - 1 - s] →
-      st.regs regB = encSym y[y.length - 1 - t] →
-      st.regs regDiag = D.value (x.rtake s) (y.rtake t) →
-      st.regs regUp = D.value (x.rtake s) (y.rtake (t + 1)) →
-      st.regs regCur = D.value (x.rtake (s + 1)) (y.rtake t) →
-      ∃ st', ExecWithin w innerCell st st' Tc ∧ st'.mem = st.mem ∧
-        st'.regs regNext = D.consCons x[x.length - 1 - s] y[y.length - 1 - t]
-          (st.regs regDiag) (st.regs regUp) (st.regs regCur)) :
-    ∃ z', ExecWithin w (gridOuterBody borderCell innerCell) z z'
-        (y.length * (Tc + 15) + Tb + 10) ∧
-      z'.regs regS = s + 1 ∧ GridFixedRegs x₀ z' ∧ z'.regs regOne = 1 ∧
-      z'.mem = dpMem x₀.mem (x₀.regs regDPBase) D x y (s + 1) y.length := by
-  let dpBase := x₀.regs regDPBase
-  have := hfix.m
-  have hlt (a) (ha : a < dpBase) : z.mem a = x₀.mem a := by
-    rw [hmem, dpMem_lt _ _ _ _ _ _ _ ha]
-  have hx_rev := read_rev_of_lt hxdisj hxmem hlt (k := s) hs_lt
-  have hdiag : z.mem (x₀.regs regDPBase) = D.value (x.rtake s) [] := by
-    simpa [hmem] using dpMem_read x₀.mem dpBase D x y s (Nat.zero_le y.length)
-  wram_exec * [gridOuterBody, gridOuterPre, hx_rev, hdiag]
-  wram_call (hborder s ..) with st ⟨hbm, hbinv, hbcur⟩
-  have hbfr (i) (hi : i.val < 16) :=
-    ‹ExecWithin w borderCell _ st Tb›.regs_eq (hborderPres i hi)
-  wram_exec * [gridOuterMid]
-  have hval :=
-    (congrArg (D.value · []) (rtake_succ x (k := s) hs_lt)).trans (D.value_cons_nil _ _)
-  wram_call (exec_gridInnerLoop Tc D encSym x y x₀ _ innerCell RowInv hinnerPres hn hydisj hymem
-      hfitDP hs_lt (by regs_frame) (by wram_simp *) (by wram_simp *) (by wram_simp *)
-      (by wram_simp *)
-      (by
-        wram_simp *
-        exact hbinv)
-      (by wram_simp *)
-      (by
-        wram_simp *
-        exact hval.symm)
-      (by
-        wram_simp *
-        simp only [hbm, Data.set_mem, hmem, ← hval]
-        exact dpMem_newRow x₀.mem dpBase D x y s) hinner) with q ⟨hqfix, hqone, hqs, hqmem⟩
-  wram_exec *
-  exact ⟨by wram_simp *, by regs_frame, by wram_simp *, hqmem⟩
 
 /-- Execute `gridCode` on any `GridDP α ℕ` whose corner, border, and interior updates are
 implemented by `initCell`, `borderCell`, and `innerCell`. The corner and border cells write only
@@ -524,44 +309,95 @@ private theorem exec_gridCode {α : Type*} {w : ℕ} (Ti Tb Tc : ℕ)
       (x.length * y.length * (Tc + 15) + x.length * (Tb + 12) + y.length * (Ti + 9) + 11) ∧
       xf.regs regCur = D.value x y := by
   let dpBase := x₀.regs regDPBase
+  have hlt_dp {mem : ℕ → ℕ} {s t : ℕ} (hm : mem = dpMem x₀.mem dpBase D x y s t) :
+      ∀ a < dpBase, mem a = x₀.mem a := fun a ha => by rw [hm, dpMem_lt _ _ _ _ _ _ _ ha]
   wram_exec * [gridCode, gridSetup, hfit1, hfitNil]
-  wram_call (exec_gridInitLoop Ti D encSym x y x₀ _ initCell hinitPres hn hydisj hymem hfitDP
-      (by regs_frame) (by wram_simp) (by wram_simp) (by wram_simp)
-      (by
-        wram_simp
-        exact dpMem_zero x₀.mem dpBase D x y) hinit) with st₁ ⟨hfix₁, hone₁, hmem₁⟩
+  wram_call (ExecWithin.loop_count (N := y.length) (T := Ti + 7)
+    (fun t z => GridFixedRegs x₀ z ∧ z.regs regOne = 1 ∧
+      z.regs regCur = D.value [] (y.rtake t) ∧ z.mem = dpMem x₀.mem dpBase D x y 0 t)
+    (fun _ h => h.1.n.trans hn)
+    (fun z ⟨hfix, hone, hcur, hmem⟩ ht => by
+      generalize htz : z.regs regT = t at ht hcur hmem
+      have := hfix.n
+      have hlt := hlt_dp hmem
+      have hy_rev := read_rev_of_lt hydisj hymem hlt ht
+      wram_exec * [gridInitBody, gridInitPre, hy_rev]
+      wram_call (hinit t ht ..) with st ⟨hmem', hcur'⟩
+      have hfr (i) (hi : i.val < 16) := ‹ExecWithin w initCell _ st Ti›.regs_eq (hinitPres i hi)
+      wram_exec * [gridInitPost]
+      have hval := (congrArg (D.value []) (rtake_succ y ht)).trans (D.value_nil_cons _ _)
+      wram_simp *
+      refine ⟨by regs_frame, by rw [hcur, hval], ?_⟩
+      simpa [hmem', Data.set_mem, hmem, ← hval, ← Nat.add_assoc] using
+        dpMem_succ x₀.mem dpBase D x y 0 ht)
+    (by wram_simp [Nat.zero_le])
+    ⟨by regs_frame, by wram_simp, by wram_simp [List.rtake_zero, GridDP.value_nil_nil],
+      by simpa [Data.set_mem, Data.write_mem] using dpMem_zero x₀.mem dpBase D x y⟩)
+    with st₁ ⟨⟨hfix₁, hone₁, _, hmem₁⟩, _⟩
   wram_exec *
-  wram_fold (fun rest z => z.regs regS + rest.length = x.length ∧ GridFixedRegs x₀ z ∧
-      z.regs regOne = 1 ∧ z.mem = dpMem x₀.mem dpBase D x y (z.regs regS) y.length)
-    over (List.replicate x.length ()) cost (fun _ => y.length * (Tc + 15) + Tb + 10)
-  case init =>
-    wram_simp *
-    exact ⟨by simp, by regs_frame, hmem₁⟩
-  case exit =>
-    rintro v m ⟨hk, hfix, -⟩
-    have := hfix.m
-    omega
-  case step =>
-    rintro _ as v m ⟨hk, hfix, hone, hmem⟩
-    generalize hz : Data.havoc (gridOuterBody borderCell innerCell) _ v m = z at *
-    obtain rfl : m = z.mem := hz ▸ (Data.havoc_mem _ _ _ _).symm
-    clear hz
-    generalize hs : z.regs regS = s at hk hmem
-    have := hfix.m
-    refine ⟨by omega, ?_⟩
-    wram_call (exec_gridOuterBody Tb Tc D encSym x y x₀ z borderCell innerCell RowInv
-        hborderPres hinnerPres hm hn hxdisj hydisj hxmem hymem hfitDP hfitM (by omega)
-        hfix hone hs hmem hborder hinner) with z' ⟨hs', hfix', hone', hmem'⟩
-    exact ⟨le_rfl, by omega, hfix', hone', by rw [hs']; exact hmem'⟩
-  case post =>
-    rintro v m ⟨hk, hfix, -, hmem⟩
-    wram_exec * [gridFinalLoad]
-    wram_simp *
-    refine ⟨by
-      simp only [List.map_replicate, List.sum_replicate, smul_eq_mul]
-      ring_nf
-      omega, ?_⟩
-    rw [hmem, hk, dpMem_read _ _ _ _ _ _ le_rfl]
+  wram_call (ExecWithin.loop_count (N := x.length) (T := y.length * (Tc + 15) + Tb + 10)
+    (fun s z => GridFixedRegs x₀ z ∧ z.regs regOne = 1 ∧
+      z.mem = dpMem x₀.mem dpBase D x y s y.length)
+    (fun _ h => h.1.m.trans hm)
+    (fun z ⟨hfix, hone, hmem⟩ hs => by
+      generalize hsz : z.regs regS = s at hs hmem
+      have := hfix.m
+      have hlt := hlt_dp hmem
+      have hx_rev := read_rev_of_lt hxdisj hxmem hlt hs
+      have hdiag : z.mem (x₀.regs regDPBase) = D.value (x.rtake s) [] := by
+        simpa [hmem] using dpMem_read x₀.mem dpBase D x y s (Nat.zero_le y.length)
+      wram_exec * [gridOuterBody, gridOuterPre, hx_rev, hdiag]
+      wram_call (hborder s hs ..) with st ⟨hbm, hbinv, hbcur⟩
+      have hbfr (i) (hi : i.val < 16) :=
+        ‹ExecWithin w borderCell _ st Tb›.regs_eq (hborderPres i hi)
+      wram_exec * [gridOuterMid]
+      have hxval := (congrArg (D.value · []) (rtake_succ x hs)).trans (D.value_cons_nil _ _)
+      wram_call (ExecWithin.loop_count (N := y.length) (T := Tc + 13)
+        (fun t q => GridFixedRegs x₀ q ∧ q.regs regOne = 1 ∧ q.regs regS = s ∧
+          q.regs regA = encSym x[x.length - 1 - s] ∧
+          RowInv x[x.length - 1 - s] (q.regs regRowAux0) (q.regs regRowAux1) ∧
+          q.regs regDiag = D.value (x.rtake s) (y.rtake t) ∧
+          q.regs regCur = D.value (x.rtake (s + 1)) (y.rtake t) ∧
+          q.mem = dpMem x₀.mem dpBase D x y (s + 1) t)
+        (fun _ h => h.1.n.trans hn)
+        (fun q ⟨hqfix, hqone, hqs, hqa, hqinv, hqdiag, hqcur, hqmem⟩ ht => by
+          generalize htq : q.regs regT = t at ht hqdiag hqcur hqmem
+          have := hqfix.n
+          have hlt := hlt_dp hqmem
+          have hy_rev := read_rev_of_lt hydisj hymem hlt ht
+          have hup : q.mem (x₀.regs regDPBase + t + 1) = D.value (x.rtake s) (y.rtake (t + 1)) :=
+            hqmem ▸ dpMem_read_prev x₀.mem dpBase D x y s ht
+          wram_exec * [gridInnerBody, gridInnerPre, gridInitPre, hy_rev, hup]
+          wram_call (hinner s t hs ht ..) with q₂ ⟨hm₂, hnext⟩
+          have hfr₂ (i) (hi : i.val < 18) :=
+            ‹ExecWithin w innerCell _ q₂ Tc›.regs_eq (hinnerPres i hi)
+          wram_exec * [gridInnerPost]
+          have hval := (congrArg₂ D.value (rtake_succ x hs) (rtake_succ y ht)).trans
+            (D.value_cons_cons _ _ _ _)
+          rw [← rtake_succ x hs, ← rtake_succ y ht] at hval
+          wram_simp *
+          refine ⟨by regs_frame, by regs_frame, hval.symm, ?_⟩
+          simpa [hm₂, Data.set_mem, hqmem, ← hval] using
+            dpMem_succ x₀.mem dpBase D x y (s + 1) ht)
+        (by wram_simp [Nat.zero_le])
+        ⟨by regs_frame, by wram_simp *, by wram_simp *, by wram_simp *,
+          by wram_simp * [hbinv], by wram_simp * [List.rtake_zero],
+          by wram_simp * [List.rtake_zero, hxval.symm],
+          by simpa [Data.set_mem, Data.write_mem, hbm, hmem, ← hxval] using
+            dpMem_newRow x₀.mem dpBase D x y s⟩)
+        with q ⟨⟨hqfix, hqone, hqs, _, _, _, _, hqmem⟩, _⟩
+      wram_exec *
+      refine ⟨?_, ⟨by regs_frame, by wram_simp *, hqmem⟩, by wram_simp *⟩
+      wram_simp
+      exact le_of_eq (by ring))
+    (by wram_simp [Nat.zero_le]) ⟨by regs_frame, by wram_simp *, hmem₁⟩)
+    with st₂ ⟨⟨hfix₂, _, hmem₂⟩, _⟩
+  wram_exec * [gridFinalLoad]
+  refine ⟨?_, ?_⟩
+  · wram_simp
+    exact le_of_eq (by ring)
+  · wram_simp *
+    rw [hmem₂, dpMem_read _ _ _ _ _ _ le_rfl]
     simp [List.rtake]
 
 /-! ## Shared three-way minimum tail -/
@@ -691,17 +527,9 @@ private theorem exec_seqPairGrid {w : ℕ} (Ti Tb Tc : ℕ) (D : GridDP ℕ ℕ)
   have hgrid := exec_gridCode Ti Tb Tc D id I.src I.tgt x₀
     initCell borderCell innerCell (fun _ _ _ => True) hinitPres hborderPres hinnerPres
     hm hn (by omega) (by omega)
-    (fun i hi => by
-      rw [hmem0, hxb]
-      exact seqPair_read_src I hi)
-    (fun j hj => by
-      rw [hmem0, hyb]
-      exact seqPair_read_tgt I hj)
-    (by fits) (hNil ▸ fits_zero w)
-    (by
-      rw [hdpb]
-      fits)
-    (by fits)
+    (fun i hi => hmem0 ▸ hxb.symm ▸ seqPair_read_src I hi)
+    (fun j hj => hmem0 ▸ hyb.symm ▸ seqPair_read_tgt I hj)
+    (by fits) (hNil ▸ fits_zero w) (hdpb.symm ▸ by fits) (by fits)
     (fun t ht st _ hone _ _ hcur => hinit t ht st hone hcur)
     (fun s hs st _ hone _ _ hdiag => (hborder s hs st hone hdiag).imp fun _ ⟨he, hm, hcur⟩ =>
       ⟨he, hm, trivial, hcur⟩)
@@ -736,22 +564,18 @@ private theorem exec_lcsLengthCode {w : ℕ} (I : WordSeqPair) (hw : I.FitsWidth
     (by decide)
     (fun _ _ st _ _ => by
       wram_exec *
-      refine ⟨rfl, ?_⟩
-      wram_simp *
-      rfl)
+      exact ⟨rfl, by wram_simp * [lcsTable]⟩)
     (fun _ _ st _ _ => by
       wram_exec *
-      refine ⟨rfl, ?_⟩
-      wram_simp *
-      rfl)
+      exact ⟨rfl, by wram_simp * [lcsTable]⟩)
     (fun s t hs _ht st hone ha hb hdiag hup hcur => by
       dsimp only [WordSeqPair.FitsWidth] at hw
       have hd_le : lcsTable.value (I.src.rtake s) (I.tgt.rtake t) ≤ I.src.length :=
         (lcsLength_le_left _ _).trans (List.drop_sublist _ _).length_le
       wram_exec * [lcsInnerCell]
-      all_goals refine ⟨rfl, ?_⟩
-      all_goals wram_simp *
       all_goals
+        refine ⟨rfl, ?_⟩
+        wram_simp *
         change _ = ite _ _ _
         split_ifs
         omega)
@@ -824,15 +648,11 @@ private theorem exec_unitEditDistCode {w : ℕ} (I : WordSeqPair) (hw : I.FitsWi
     (by decide) (by decide) (by decide)
     (fun t ht st hone hcur => by
       wram_exec *
-      · refine ⟨rfl, ?_⟩
-        wram_simp *
-        exact Nat.add_comm _ 1
+      · exact ⟨rfl, by wram_simp * [wagnerFischer, Costs.unit_ins, Nat.add_comm]⟩
       · exact editDist_unit_sub_fits hw _ _)
     (fun s hs st hone hdiag => by
       wram_exec *
-      · refine ⟨rfl, ?_⟩
-        wram_simp *
-        exact Nat.add_comm _ 1
+      · exact ⟨rfl, by wram_simp * [wagnerFischer, Costs.unit_del, Nat.add_comm]⟩
       · exact editDist_unit_sub_fits hw _ _)
     (fun s t hs ht st hone ha hb hdiag hup hcur => by
       wram_exec * [unitInnerCell]
@@ -965,25 +785,17 @@ private theorem subTable_getElem (I : WeightedInstance) (a b : Fin I.sigma) :
 private theorem del_le_maxOpCost (I : WeightedInstance) (a : Fin I.sigma) :
     I.costs.del a ≤ I.maxOpCost :=
   List.le_max_of_le' 0
-    (by
-      simp only [WeightedInstance.opCosts, List.mem_append]
-      exact Or.inl (Or.inl (List.mem_ofFn.2 ⟨a, rfl⟩))) le_rfl
+    (List.mem_append_left _ (List.mem_append_left _ (List.mem_ofFn.2 ⟨a, rfl⟩))) le_rfl
 
 private theorem ins_le_maxOpCost (I : WeightedInstance) (b : Fin I.sigma) :
     I.costs.ins b ≤ I.maxOpCost :=
   List.le_max_of_le' 0
-    (by
-      simp only [WeightedInstance.opCosts, List.mem_append]
-      exact Or.inl (Or.inr (List.mem_ofFn.2 ⟨b, rfl⟩))) le_rfl
+    (List.mem_append_left _ (List.mem_append_right _ (List.mem_ofFn.2 ⟨b, rfl⟩))) le_rfl
 
 private theorem sub_le_maxOpCost (I : WeightedInstance) (a b : Fin I.sigma) :
     I.costs.sub a b ≤ I.maxOpCost :=
   List.le_max_of_le' 0
-    (by
-      simp only [WeightedInstance.opCosts, List.mem_append]
-      refine Or.inr ?_
-      rw [← subTable_getElem I a b]
-      exact List.getElem_mem _) le_rfl
+    (List.mem_append_right _ (subTable_getElem I a b ▸ List.getElem_mem _)) le_rfl
 
 private def weightedSetup : Code .standard 22 :=
   ram[
@@ -1267,24 +1079,10 @@ private theorem exec_weightedEditDistCode {w : ℕ} (I : WeightedInstance) (hw :
     ⟨hwAddr, hwVal, hx₀_mem, hdpb, hsig, hdelb, hinsb, hsubb⟩
   have hgrid := exec_gridCode 3 5 13 (wagnerFischer I.costs) Fin.val I.src I.tgt x₀
     weightedInitCell weightedBorderCell weightedInnerCell (WeightedRowInv I)
-    (by decide) (by decide) (by decide) hm hn
-    (by
-      rw [hxb, hdpb]
-      omega)
-    (by
-      rw [hyb, hdpb]
-      omega)
-    (fun i hi => by
-      rw [hx₀_mem, hxb]
-      exact weighted_read_src I hi)
-    (fun j hj => by
-      rw [hx₀_mem, hyb]
-      exact weighted_read_tgt I hj)
-    (by fits) (fits_zero w)
-    (by
-      rw [hdpb]
-      fits)
-    (by fits)
+    (by decide) (by decide) (by decide) hm hn (by omega) (by omega)
+    (fun i hi => hx₀_mem ▸ hxb.symm ▸ weighted_read_src I hi)
+    (fun j hj => hx₀_mem ▸ hyb.symm ▸ weighted_read_tgt I hj)
+    (by fits) (fits_zero w) (hdpb.symm ▸ by fits) (by fits)
     (exec_weightedInitCell ctx)
     (exec_weightedBorderCell ctx)
     (exec_weightedInnerCell ctx)

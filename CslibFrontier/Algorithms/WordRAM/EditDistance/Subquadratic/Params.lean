@@ -20,8 +20,7 @@ import Mathlib.Tactic.Ring
 Defines the Masek–Paterson Four-Russians parameter choices (`alphabetBits`, `blockSize`,
 `tableSize`, `workspaceBound`, `subquadraticEditDistSteps`), finite-alphabet Word-RAM input
 instances (`FinAlphabetInstance`, `FinAlphabetPair`), memory-layout addresses, `FitsWidth`
-arithmetic bounds, packed substring codes (`blockWordCode`), and table invariants
-(`TablesLoaded`, `TablePrefixLoaded`).
+arithmetic bounds, packed substring codes (`blockWordCode`), and table invariants (`TablesLoaded`).
 
 ## Main definitions
 
@@ -30,7 +29,7 @@ arithmetic bounds, packed substring codes (`blockWordCode`), and table invariant
 * `Cslib.Algorithms.WordRAM.EditDistance.FinAlphabetInstance`, `FinAlphabetPair`: Word-RAM
   instance representations, encodings, and logarithmic word-width certificates.
 * `Cslib.Algorithms.WordRAM.EditDistance.blockWordCode`, `srcBlockCode`, `tgtBlockCode`,
-  `TablesLoaded`, `TablePrefixLoaded`: packed block-word encodings and table predicates.
+  `TablesLoaded`: packed block-word encodings and table invariant.
 
 ## Main results
 
@@ -248,7 +247,7 @@ end FinAlphabetPair
 /-! ## Key Parameter Bounds and Memory Layout -/
 
 /-- `alphabetBits σ ≥ 2` for every non-empty alphabet `σ ≥ 1`. -/
-theorem alphabetBits_ge_two {σ : ℕ} (hσ : 1 ≤ σ) : 2 ≤ alphabetBits σ := by
+private theorem alphabetBits_ge_two {σ : ℕ} (hσ : 1 ≤ σ) : 2 ≤ alphabetBits σ := by
   unfold alphabetBits
   have h1 : 1 ≤ Nat.log 2 (3 * σ) := Nat.le_log_of_pow_le Nat.one_lt_two (by omega)
   omega
@@ -275,8 +274,11 @@ theorem blockSize_le_add (σ m n : ℕ) : blockSize σ m n ≤ m + n + 2 :=
 
 /-- Core Four-Russians precomputation budget: `S · t² ≤ m + n + 2 + 9σ²`, where `S = (3σ)^{2t}`
 and `t = blockSize σ m n`. -/
-theorem tableSize_mul_sq_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
+theorem tableSize_mul_sq_le (σ m n : ℕ) :
     tableSize σ m n * (blockSize σ m n) ^ 2 ≤ m + n + 2 + 9 * σ ^ 2 := by
+  rcases Nat.eq_zero_or_pos σ with rfl | hσ
+  · have h0 : (0 : ℕ) ^ blockSize 0 m n = 0 := Nat.zero_pow (blockSize_pos 0 m n)
+    simp [tableSize, h0]
   set t := blockSize σ m n
   set b := alphabetBits σ
   set lg := Nat.log 2 (m + n + 2)
@@ -324,14 +326,14 @@ theorem tableSize_mul_sq_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
     omega
 
 /-- Lookup-table size `tableSize σ m n` is bounded by `m + n + 2 + 9σ²`. -/
-theorem tableSize_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
+theorem tableSize_le (σ m n : ℕ) :
     tableSize σ m n ≤ m + n + 2 + 9 * σ ^ 2 := by
   have h1 : 1 ≤ (blockSize σ m n) ^ 2 := by
     have := blockSize_pos σ m n
     nlinarith
   have hmul : tableSize σ m n ≤ tableSize σ m n * (blockSize σ m n) ^ 2 :=
     Nat.le_mul_of_pos_right _ h1
-  exact hmul.trans (tableSize_mul_sq_le hσ m n)
+  exact hmul.trans (tableSize_mul_sq_le σ m n)
 
 /-- Base address of the `t`-word horizontal difference scratch buffer. -/
 abbrev baseBufHAddr (m n : ℕ) : ℕ := 4 + m + n
@@ -357,11 +359,11 @@ attribute [local wram_arith] baseBufHAddr baseTHAddr baseTVAddr baseUAddr baseVA
   baseHRowAddr memEndAddr workspaceBound
 
 /-- Total workspace end address plus one lies within `workspaceBound σ m n`. -/
-theorem memEndAddr_add_one_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
+private theorem memEndAddr_add_one_le (σ m n : ℕ) :
     memEndAddr σ m n + 1 ≤ workspaceBound σ m n := by
   have ht_pos : 1 ≤ blockSize σ m n := blockSize_pos σ m n
   have ht_le : blockSize σ m n ≤ m + n + 2 := blockSize_le_add σ m n
-  have hS_le : tableSize σ m n ≤ m + n + 2 + 9 * σ ^ 2 := tableSize_le hσ m n
+  have hS_le : tableSize σ m n ≤ m + n + 2 + 9 * σ ^ 2 := tableSize_le σ m n
   have hP_le : m / blockSize σ m n ≤ m := Nat.div_le_self m _
   have hQ_le : colBlocks (blockSize σ m n) n ≤ n := colBlocks_le ht_pos
   have hQt_le : colBlocks (blockSize σ m n) n * blockSize σ m n ≤ n + blockSize σ m n :=
@@ -369,50 +371,50 @@ theorem memEndAddr_add_one_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
   wram_omega
 
 /-- End of `bufH` fits inside `workspaceBound`. -/
-theorem baseBufHAddr_add_t_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
+theorem baseBufHAddr_add_t_le (σ m n : ℕ) :
     baseBufHAddr m n + blockSize σ m n ≤ workspaceBound σ m n := by
-  have := memEndAddr_add_one_le hσ m n
+  have := memEndAddr_add_one_le σ m n
   wram_omega [Nat.zero_le (m / blockSize σ m n)]
 
 /-- End of `tableH` fits inside `workspaceBound`. -/
-theorem baseTHAddr_add_S_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
+theorem baseTHAddr_add_S_le (σ m n : ℕ) :
     baseTHAddr σ m n + tableSize σ m n ≤ workspaceBound σ m n := by
-  have := memEndAddr_add_one_le hσ m n
+  have := memEndAddr_add_one_le σ m n
   wram_omega [Nat.zero_le (m / blockSize σ m n)]
 
 /-- End of `tableV` fits inside `workspaceBound`. -/
-theorem baseTVAddr_add_S_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
+theorem baseTVAddr_add_S_le (σ m n : ℕ) :
     baseTVAddr σ m n + tableSize σ m n ≤ workspaceBound σ m n := by
-  have := memEndAddr_add_one_le hσ m n
+  have := memEndAddr_add_one_le σ m n
   wram_omega [Nat.zero_le (m / blockSize σ m n)]
 
 /-- End of `U` fits inside `workspaceBound`. -/
-theorem baseUAddr_add_P_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
+theorem baseUAddr_add_P_le (σ m n : ℕ) :
     baseUAddr σ m n + m / blockSize σ m n ≤ workspaceBound σ m n := by
-  have := memEndAddr_add_one_le hσ m n
+  have := memEndAddr_add_one_le σ m n
   wram_omega
 
 /-- End of `V` fits inside `workspaceBound`. -/
-theorem baseVAddr_add_Q_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
+theorem baseVAddr_add_Q_le (σ m n : ℕ) :
     baseVAddr σ m n + colBlocks (blockSize σ m n) n ≤ workspaceBound σ m n := by
-  have := memEndAddr_add_one_le hσ m n
+  have := memEndAddr_add_one_le σ m n
   wram_omega
 
 /-- End of `H` fits inside `workspaceBound`. -/
-theorem baseHAddr_add_Q_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
+theorem baseHAddr_add_Q_le (σ m n : ℕ) :
     baseHAddr σ m n + colBlocks (blockSize σ m n) n ≤ workspaceBound σ m n := by
-  have := memEndAddr_add_one_le hσ m n
+  have := memEndAddr_add_one_le σ m n
   wram_omega
 
 /-- End of `HRow` fits inside `workspaceBound`. -/
-theorem baseHRowAddr_add_Qt_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
+theorem baseHRowAddr_add_Qt_le (σ m n : ℕ) :
     baseHRowAddr σ m n + colBlocks (blockSize σ m n) n * blockSize σ m n ≤
       workspaceBound σ m n := by
-  have := memEndAddr_add_one_le hσ m n
+  have := memEndAddr_add_one_le σ m n
   wram_omega
 
 /-- `3 ^ t ≤ tableSize σ m n`. -/
-theorem pow_three_le_tableSize {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
+private theorem pow_three_le_tableSize {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
     3 ^ blockSize σ m n ≤ tableSize σ m n := by
   dsimp only [tableSize]
   have h1 : 1 ≤ σ ^ blockSize σ m n := Nat.one_le_pow _ _ hσ
@@ -421,8 +423,11 @@ theorem pow_three_le_tableSize {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
   exact (Nat.le_mul_of_pos_right _ h1).trans (Nat.le_mul_of_pos_right _ h2)
 
 /-- `σ ^ t ≤ tableSize σ m n`. -/
-theorem pow_sigma_le_tableSize {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
+private theorem pow_sigma_le_tableSize (σ m n : ℕ) :
     σ ^ blockSize σ m n ≤ tableSize σ m n := by
+  rcases Nat.eq_zero_or_pos σ with rfl | hσ
+  · rw [Nat.zero_pow (blockSize_pos 0 m n)]
+    exact Nat.zero_le _
   dsimp only [tableSize]
   have h1 : 1 ≤ 3 ^ blockSize σ m n := Nat.one_le_pow _ _ (by decide)
   have h2 : 1 ≤ 3 ^ blockSize σ m n * σ ^ blockSize σ m n :=
@@ -430,32 +435,56 @@ theorem pow_sigma_le_tableSize {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
   exact (Nat.le_mul_of_pos_left _ h1).trans (Nat.le_mul_of_pos_right _ h2)
 
 /-- `3 ^ t * σ ^ t ≤ tableSize σ m n`. -/
-theorem prod_pow_le_tableSize {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
-    3 ^ blockSize σ m n * σ ^ blockSize σ m n ≤ tableSize σ m n := by
-  dsimp only [tableSize]
-  have h1 : 1 ≤ 3 ^ blockSize σ m n * σ ^ blockSize σ m n :=
-    Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.pow_pos hσ)
-  exact Nat.le_mul_of_pos_right _ h1
+theorem prod_pow_le_tableSize (σ m n : ℕ) :
+    3 ^ blockSize σ m n * σ ^ blockSize σ m n ≤ tableSize σ m n :=
+  Nat.le_mul_self _
 
 /-! ## Word-Width Bounds, Packed Block Codes, and Table Invariants -/
 
 /-- `tableSize σ m n` fits in `w` bits under `workspaceBound`. -/
-theorem fits_tableSize {σ m n w : ℕ} (hσ : 1 ≤ σ) (hw : Fits w (workspaceBound σ m n)) :
+theorem fits_tableSize {σ m n w : ℕ} (hw : Fits w (workspaceBound σ m n)) :
     Fits w (tableSize σ m n) :=
   hw.of_le (by
-    have := tableSize_le hσ m n
+    have := tableSize_le σ m n
     unfold workspaceBound
     omega)
 
 /-- `3 ^ blockSize σ m n` fits in `w` bits under `workspaceBound`. -/
-theorem fits_pow_three {σ m n w : ℕ} (hσ : 1 ≤ σ) (hw : Fits w (workspaceBound σ m n)) :
-    Fits w (3 ^ blockSize σ m n) :=
-  (fits_tableSize hσ hw).of_le (pow_three_le_tableSize hσ m n)
+theorem fits_pow_three {σ m n w : ℕ} (hw : Fits w (workspaceBound σ m n)) :
+    Fits w (3 ^ blockSize σ m n) := by
+  rcases Nat.eq_zero_or_pos σ with rfl | hσ
+  · set t := blockSize 0 m n
+    refine hw.of_le ?_
+    have hlg := Nat.pow_log_le_self 2 (show m + n + 2 ≠ 0 by omega)
+    by_cases h4 : Nat.log 2 (m + n + 2) < 4
+    · have ht1 : t = 1 := by
+        change max 1 (Nat.log 2 (m + n + 2) / (4 * alphabetBits 0)) = 1
+        rw [show alphabetBits 0 = 1 by decide, Nat.div_eq_of_lt (by omega)]
+        rfl
+      rw [ht1]
+      unfold workspaceBound
+      omega
+    · have ht : t = Nat.log 2 (m + n + 2) / 4 := by
+        change max 1 (Nat.log 2 (m + n + 2) / (4 * alphabetBits 0)) = _
+        rw [show alphabetBits 0 = 1 by decide, mul_one]
+        exact max_eq_right (Nat.div_pos (by omega) (by decide))
+      have h4t : 4 * t ≤ Nat.log 2 (m + n + 2) := by
+        rw [ht, Nat.mul_comm]
+        exact Nat.div_mul_le_self _ 4
+      have h3 : 3 ^ t ≤ 2 ^ (2 * t) := by
+        calc 3 ^ t ≤ 4 ^ t := Nat.pow_le_pow_left (by decide) t
+          _ = (2 ^ 2) ^ t := rfl
+          _ = 2 ^ (2 * t) := (pow_mul 2 2 t).symm
+      have h2 : 2 ^ (2 * t) ≤ 2 ^ Nat.log 2 (m + n + 2) :=
+        Nat.pow_le_pow_right (by decide) (by omega)
+      unfold workspaceBound
+      omega
+  · exact (fits_tableSize hw).of_le (pow_three_le_tableSize hσ m n)
 
 /-- `σ ^ blockSize σ m n` fits in `w` bits under `workspaceBound`. -/
-theorem fits_pow_sigma {σ m n w : ℕ} (hσ : 1 ≤ σ) (hw : Fits w (workspaceBound σ m n)) :
+theorem fits_pow_sigma {σ m n w : ℕ} (hw : Fits w (workspaceBound σ m n)) :
     Fits w (σ ^ blockSize σ m n) :=
-  (fits_tableSize hσ hw).of_le (pow_sigma_le_tableSize hσ m n)
+  (fits_tableSize hw).of_le (pow_sigma_le_tableSize σ m n)
 
 /-- `blockSize σ m n` fits in `w` bits under `workspaceBound`. -/
 theorem fits_blockSize {σ m n w : ℕ} (hw : Fits w (workspaceBound σ m n)) :
@@ -473,12 +502,14 @@ theorem fits_colBlocks_mul {σ m n w : ℕ} (hw : Fits w (workspaceBound σ m n)
     omega))
 
 /-- Word-width bounds for one step of base-`b` radix packing up to `t` digits. -/
-theorem fits_packRadix_step {w b t k : ℕ} (hb : 1 ≤ b) (hfit : Fits w (b ^ t))
+theorem fits_packRadix_step {w b t k : ℕ} (hfit : Fits w (b ^ t))
     (f : ℕ → ℕ) (hf : ∀ i < t, f i < b) (hk : k < t) :
     Fits w (f k * b ^ k) ∧ Fits w (packRadix b k f + f k * b ^ k) ∧ Fits w (b ^ k * b) := by
+  have hfk := hf k hk
+  have hb : 1 ≤ b := by omega
   have hpow : b ^ (k + 1) ≤ b ^ t := Nat.pow_le_pow_right hb (by omega)
   have hlt : packRadix b (k + 1) f < b ^ (k + 1) := packRadix_lt f fun i hi => hf i (by omega)
-  refine ⟨hfit.of_le (((Nat.mul_le_mul_right (b ^ k) (hf k hk).le).trans
+  refine ⟨hfit.of_le (((Nat.mul_le_mul_right (b ^ k) hfk.le).trans
       (by rw [mul_comm, ← pow_succ])).trans hpow), ?_,
     hfit.of_le (by rwa [← pow_succ])⟩
   rw [packRadix_step]
@@ -508,7 +539,7 @@ past `xs.length`. -/
   packRadix σ t fun r => if h : idx * t + r < xs.length then (xs[idx * t + r]'h).val else 0
 
 /-- Every `blockWordCode` lies strictly below `σ ^ t`. -/
-theorem blockWordCode_lt {σ : ℕ} (hσ : 1 ≤ σ) (t : ℕ) (xs : List (Fin σ)) (idx : ℕ) :
+private theorem blockWordCode_lt {σ : ℕ} (hσ : 1 ≤ σ) (t : ℕ) (xs : List (Fin σ)) (idx : ℕ) :
     blockWordCode t xs idx < σ ^ t := by
   refine packRadix_lt _ fun r _ => ?_
   split_ifs with h
@@ -543,17 +574,5 @@ theorem tgtBlockCode_lt (I : FinAlphabetInstance) (q : ℕ) :
       encodedBlockHOut σ hσ t uCode vCode hInCode vInCode ∧
     mem (baseTVAddr σ m n + flatBlockIdx σ t uCode vCode hInCode vInCode) =
       encodedBlockVOut σ hσ t uCode vCode hInCode vInCode
-
-/-- Prefix invariant during table precomputation: entries `0, …, idx - 1` of `tableH` and `tableV`
-hold their decoded `encodedBlockHOut` / `encodedBlockVOut` values. -/
-@[expose] def TablePrefixLoaded (σ : ℕ) (hσ : 1 ≤ σ) (m n idx : ℕ) (mem : ℕ → ℕ) : Prop :=
-  let t := blockSize σ m n
-  ∀ j < idx,
-    let vInC := j % 3 ^ t
-    let hInC := j / 3 ^ t % 3 ^ t
-    let vC := j / 3 ^ t / 3 ^ t % σ ^ t
-    let uC := j / 3 ^ t / 3 ^ t / σ ^ t
-    mem (baseTHAddr σ m n + j) = encodedBlockHOut σ hσ t uC vC hInC vInC ∧
-    mem (baseTVAddr σ m n + j) = encodedBlockVOut σ hσ t uC vC hInC vInC
 
 end Cslib.Algorithms.WordRAM.EditDistance

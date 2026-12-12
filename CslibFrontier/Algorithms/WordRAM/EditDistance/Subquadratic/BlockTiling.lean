@@ -775,7 +775,7 @@ theorem flatBlockIdx_lt {σ t uCode vCode hInCode vInCode : ℕ}
   omega
 
 /-- Decoding a flat block index below `(3 ^ t * σ ^ t)²` recovers valid bounded components. -/
-theorem flatBlockIdx_decode {σ t idx : ℕ} (hσ : 1 ≤ σ)
+theorem flatBlockIdx_decode {σ t idx : ℕ}
     (hidx : idx < (3 ^ t * σ ^ t) * (3 ^ t * σ ^ t)) :
     let p3 := 3 ^ t
     let ps := σ ^ t
@@ -789,7 +789,7 @@ theorem flatBlockIdx_decode {σ t idx : ℕ} (hσ : 1 ≤ σ)
       flatBlockIdx σ t uCode vCode hInCode vInCode = idx := by
   dsimp only
   have hp3 : 0 < 3 ^ t := Nat.pow_pos (by decide)
-  have hps : 0 < σ ^ t := Nat.pow_pos hσ
+  have hps : 0 < σ ^ t := Nat.pos_of_ne_zero fun h => by simp [h] at hidx
   have hvi : idx % 3 ^ t < 3 ^ t := Nat.mod_lt _ hp3
   have hh : idx / 3 ^ t % 3 ^ t < 3 ^ t := Nat.mod_lt _ hp3
   have hv : idx / 3 ^ t / 3 ^ t % σ ^ t < σ ^ t := Nat.mod_lt _ hps

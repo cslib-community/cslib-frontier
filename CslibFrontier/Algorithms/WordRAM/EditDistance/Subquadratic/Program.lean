@@ -19,18 +19,22 @@ import Mathlib.Tactic.Ring
 /-!
 # Uniform Deterministic 38-Register Four-Russians Word-RAM Program
 
-Defines the fixed `Code .standard 38` subroutines and compiled program `fourRussiansEditDistProgram`
-for Masek–Paterson Four-Russians edit distance, proves width-obliviousness (`¬ReadsWidth`) and
-determinism (`IsRandFree`), and verifies the shared setup (`exec_setupCode`), single-cell update
+Defines the named 38-register layout (`FourRussiansReg`), fixed `Code .standard 38` subroutines
+(`FourRussiansCode`), and compiled program `fourRussiansEditDistProgram` for Masek–Paterson
+Four-Russians edit distance, proves width-obliviousness (`¬ReadsWidth`) and determinism
+(`IsRandFree`), and verifies the shared setup (`exec_setupCode`), single-cell update
 (`exec_cellStepCode`), and base-`3` digit-unpacking (`exec_unpackBase3Digits`) primitives used by
 the three parallel phase-execution submodules.
 
 ## Main definitions
 
-* `Cslib.Algorithms.WordRAM.EditDistance.FourRussiansReg`: named 38-register layout abbreviations.
-* `Cslib.Algorithms.WordRAM.EditDistance.FourRussiansCode`: exposed `Code .standard 38` phase
-  subroutines (`setupCode`, `buildTablesCode`, `packBlocksCode`, `radixAccumStep`, `packUCode`,
-  `packVCode`, `initHCode`, `tileBlocksCode`, `unpackHCode`, `remainderAndSumCode`).
+* `Cslib.Algorithms.WordRAM.EditDistance.FourRussiansCode.setupCode`,
+  `Cslib.Algorithms.WordRAM.EditDistance.FourRussiansCode.buildTablesCode`,
+  `Cslib.Algorithms.WordRAM.EditDistance.FourRussiansCode.packBlocksCode`,
+  `Cslib.Algorithms.WordRAM.EditDistance.FourRussiansCode.radixAccumStep`,
+  `Cslib.Algorithms.WordRAM.EditDistance.FourRussiansCode.tileBlocksCode`,
+  `Cslib.Algorithms.WordRAM.EditDistance.FourRussiansCode.remainderAndSumCode`: exposed
+  `Code .standard 38` phase subroutines.
 * `Cslib.Algorithms.WordRAM.EditDistance.fourRussiansEditDistCode`,
   `Cslib.Algorithms.WordRAM.EditDistance.fourRussiansEditDistProgram`: structured and compiled
   38-register standard-basis Word-RAM program outputting `editDist Costs.unit` in `R[0]`.
@@ -604,8 +608,8 @@ private theorem exec_powLoopCode {σ m n w : ℕ} (hσ : 1 ≤ σ)
     ∃ y, ExecWithin w powLoopCode x y (5 * blockSize σ m n + 2) ∧
       y.mem = x.mem ∧ y.regs rP3 = 3 ^ blockSize σ m n ∧ y.regs rPS = σ ^ blockSize σ m n := by
   set t := blockSize σ m n
-  have hfitP3 : Fits w (3 ^ t) := fits_pow_three hσ hw
-  have hfitPS : Fits w (σ ^ t) := fits_pow_sigma hσ hw
+  have hfitP3 : Fits w (3 ^ t) := fits_pow_three hw
+  have hfitPS : Fits w (σ ^ t) := fits_pow_sigma hw
   have hfitT : Fits w t := fits_blockSize hw
   let Pinv (k : ℕ) (st : Data 38) : Prop :=
     st.mem = x.mem ∧ st.regs rP3 = 3 ^ k ∧ st.regs rPS = σ ^ k
@@ -686,17 +690,17 @@ private theorem exec_setupPart2Code {σ m n w : ℕ} (hσ : 1 ≤ σ)
     ∃ x₁, ExecWithin w setupPart2Code s5 x₁ (5 * blockSize σ m n + 21) ∧
       x₁.mem = s5.mem ∧ LayoutRegs σ m n x₁ := by
   let t := blockSize σ m n
-  have hS_le : tableSize σ m n ≤ m + n + 2 + 9 * σ ^ 2 := tableSize_le hσ m n
-  have := prod_pow_le_tableSize hσ m n
+  have hS_le : tableSize σ m n ≤ m + n + 2 + 9 * σ ^ 2 := tableSize_le σ m n
+  have := prod_pow_le_tableSize σ m n
   have := Nat.div_le_self m t
   have := blockSize_le_add σ m n
   have := colBlocks_le (n := n) (blockSize_pos σ m n)
-  have := baseBufHAddr_add_t_le hσ m n
-  have := baseTHAddr_add_S_le hσ m n
-  have := baseTVAddr_add_S_le hσ m n
-  have := baseUAddr_add_P_le hσ m n
-  have := baseVAddr_add_Q_le hσ m n
-  have := baseHAddr_add_Q_le hσ m n
+  have := baseBufHAddr_add_t_le σ m n
+  have := baseTHAddr_add_S_le σ m n
+  have := baseTVAddr_add_S_le σ m n
+  have := baseUAddr_add_P_le σ m n
+  have := baseVAddr_add_Q_le σ m n
+  have := baseHAddr_add_Q_le σ m n
   have hS_eq : (3 ^ t * σ ^ t) * (3 ^ t * σ ^ t) = tableSize σ m n := rfl
   have hQ_eq : (n + t - 1) / t = colBlocks t n := rfl
   have hws := hw

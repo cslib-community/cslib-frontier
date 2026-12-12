@@ -204,19 +204,9 @@ theorem subquadraticEditDistSteps_rect_le_div_log_sq {σ : ℕ} :
   let C : ℝ := 1216 * (b : ℝ) ^ 2 + 3680 * (σ : ℝ) ^ 2 + 5700
   refine ⟨C, by positivity, fun m n hN4 => ?_⟩
   set N := max m n
-  have hN1 : (1 : ℝ) < (N : ℝ) := by exact_mod_cast (show 1 < N by omega)
-  have hlog2_pos : 0 < (Real.log (N : ℝ)) ^ 2 := sq_pos_of_pos (Real.log_pos hN1)
-  have hlog_sq_le : (Real.log (N : ℝ)) ^ 2 ≤ 4 * (N : ℝ) := by
-    have h := log_pow_le_nat 2 (by decide) hN1.le
-    norm_num at h
-    exact h
-  have hN_div : (N : ℝ) ≤ 4 * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2 := by
-    rw [le_div_iff₀ hlog2_pos]
-    nlinarith
-  obtain ⟨hlog_le_8bt, ht_upper⟩ := blockSize_log_bounds hN4
-  have hterm1 := blockGridTerm_le_div_log_sq hN4 hlog_le_8bt hN_div
-  have hterm2 := remainderTerm_le_div_log_sq hN4 ht_upper
-  have hterm3 := linearTerm_le_div_log_sq (σ := σ) hN4 hN_div
+  have hterm1 := blockGridTerm_le_div_log_sq (σ := σ) hN4
+  have hterm2 := remainderTerm_le_div_log_sq (σ := σ) hN4
+  have hterm3 := linearTerm_le_div_log_sq (σ := σ) hN4
   have hcast : (subquadraticEditDistSteps σ m n : ℝ) =
       19 * ((m / blockSize σ m n : ℕ) : ℝ) * (colBlocks (blockSize σ m n) n : ℝ) +
         21 * (blockSize σ m n : ℝ) * (n : ℝ) +
@@ -333,7 +323,7 @@ private theorem exec_fourRussiansEditDistCode {w : ℕ} (I : FinAlphabetInstance
     rw [hm₃_low _ (by wram_omega)]
     exact hx₂_tgt j hj
   obtain ⟨x₄, he₄, hl₄, hm₄_low, hm₄_v⟩ := exec_packVCode I hw hl₃ hx₃_tgt
-  obtain ⟨x₅, he₅, hl₅, hm₅_low, hm₅_h0⟩ := exec_initHCode hσ hw hl₄
+  obtain ⟨x₅, he₅, hl₅, hm₅_low, hm₅_h0⟩ := exec_initHCode hw hl₄
   have _ : 0 ≤ m / t := Nat.zero_le _
   have hx₅_tab : TablesLoaded σ hσ m n x₅.mem := by
     intro uC vC hInC vInC hu hv hh hvi
@@ -374,7 +364,7 @@ private theorem exec_fourRussiansEditDistCode {w : ℕ} (I : FinAlphabetInstance
     have hlg1 : Nat.log 2 (m + n + 2) ≤ m + n + 2 := Nat.log_le_self 2 _
     have hlg2 : Nat.log 2 (3 * σ) ≤ 3 * σ := Nat.log_le_self 2 _
     have ht_le : t ≤ m + n + 2 := blockSize_le_add σ m n
-    have hSt2 : tableSize σ m n * t ^ 2 ≤ m + n + 2 + 9 * σ ^ 2 := tableSize_mul_sq_le hσ m n
+    have hSt2 : tableSize σ m n * t ^ 2 ≤ m + n + 2 + 9 * σ ^ 2 := tableSize_mul_sq_le σ m n
     have hsig : σ ≤ σ ^ 2 := by nlinarith
     unfold subquadraticEditDistSteps colBlocks
     dsimp only [t, σ, m, n] at hlg1 hlg2 ht_le hSt2 hsig ⊢

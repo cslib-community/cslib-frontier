@@ -56,7 +56,7 @@ attribute [local wram_arith] baseBufHAddr baseTHAddr baseTVAddr baseUAddr baseVA
   baseHRowAddr memEndAddr workspaceBound
 
 /-- Base-`3` packed horizontal shifted-difference block at block row `p` and column block `q`. -/
-@[expose] def tileHCode (I : FinAlphabetInstance) (p q : ℕ) : ℕ :=
+def tileHCode (I : FinAlphabetInstance) (p q : ℕ) : ℕ :=
   let t := blockSize I.sigma I.src.length I.tgt.length
   let yPad := padTarget I.sigma I.sigma_pos t I.tgt
   packRadix 3 t fun c => if c < t then horizDiff I.src yPad (p * t) (q * t + c) else 0
@@ -185,13 +185,13 @@ private theorem exec_tileInnerBody {w p q : ℕ} (I : FinAlphabetInstance) (hw :
   set t := blockSize I.sigma m n
   set Q := colBlocks t n
   set S := tableSize I.sigma m n
-  have hfitS : Fits w S := fits_tableSize I.sigma_pos hw
+  have hfitS : Fits w S := fits_tableSize hw
   have hws := hw
   dsimp only [FinAlphabetInstance.FitsWidth] at hws
-  have := baseTHAddr_add_S_le I.sigma_pos m n
-  have := baseTVAddr_add_S_le I.sigma_pos m n
-  have := baseVAddr_add_Q_le I.sigma_pos m n
-  have := baseHAddr_add_Q_le I.sigma_pos m n
+  have := baseTHAddr_add_S_le I.sigma m n
+  have := baseTVAddr_add_S_le I.sigma m n
+  have := baseVAddr_add_Q_le I.sigma m n
+  have := baseHAddr_add_Q_le I.sigma m n
   have hhCode_lt : tileHCode I p q < 3 ^ t := tileHCode_lt I p q
   have hvCode_lt : tileVCode I p q < 3 ^ t := tileVCode_lt I p q
   have hreadV : st'.mem (baseVAddr I.sigma m n + q) = tgtBlockCode I q := by
@@ -256,10 +256,10 @@ private theorem exec_tileInnerLoop {w p : ℕ} (I : FinAlphabetInstance) (hw : I
   set t := blockSize I.sigma m n
   set P := m / t
   set Q := colBlocks t n
-  have hfitP3 : Fits w (3 ^ t) := fits_pow_three I.sigma_pos hw
+  have hfitP3 : Fits w (3 ^ t) := fits_pow_three hw
   have hws := hw
   dsimp only [FinAlphabetInstance.FitsWidth] at hws
-  have := baseUAddr_add_P_le I.sigma_pos m n
+  have := baseUAddr_add_P_le I.sigma m n
   have hreadU : st.mem (baseUAddr I.sigma m n + p) = srcBlockCode I p := by
     rw [hslow _ (by wram_omega)]
     exact hu p hp
@@ -383,11 +383,11 @@ theorem exec_unpackHCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w
   let P := I.src.length / t
   let Q := colBlocks t I.tgt.length
   let yPad := padTarget I.sigma I.sigma_pos t I.tgt
-  have hfitP3 : Fits w (3 ^ t) := fits_pow_three I.sigma_pos hw
+  have hfitP3 : Fits w (3 ^ t) := fits_pow_three hw
   have hfitT : Fits w t := fits_blockSize hw
   have hfitQt : Fits w (Q * t) := fits_colBlocks_mul hw
-  have := baseHAddr_add_Q_le I.sigma_pos I.src.length I.tgt.length
-  have := baseHRowAddr_add_Qt_le I.sigma_pos I.src.length I.tgt.length
+  have := baseHAddr_add_Q_le I.sigma I.src.length I.tgt.length
+  have := baseHRowAddr_add_Qt_le I.sigma I.src.length I.tgt.length
   let Pinv (q : ℕ) (st : Data 38) : Prop :=
     (∀ a < baseHRowAddr I.sigma I.src.length I.tgt.length, st.mem a = x.mem a) ∧
     (∀ j < q * t, st.mem (baseHRowAddr I.sigma I.src.length I.tgt.length + j) =
@@ -469,7 +469,7 @@ private theorem exec_remOuterBody {w i : ℕ} (I : FinAlphabetInstance) (hw : I.
   have hn_le_Qt : I.tgt.length ≤ colBlocks (blockSize I.sigma I.src.length I.tgt.length)
       I.tgt.length * blockSize I.sigma I.src.length I.tgt.length :=
     le_colBlocks_mul (blockSize_pos I.sigma I.src.length I.tgt.length)
-  have := baseHRowAddr_add_Qt_le I.sigma_pos I.src.length I.tgt.length
+  have := baseHRowAddr_add_Qt_le I.sigma I.src.length I.tgt.length
   have hreadX : st.mem (4 + i) = (I.src[i]'hi).val := by
     rw [hslow _ (by wram_omega [Nat.zero_le (I.src.length /
       blockSize I.sigma I.src.length I.tgt.length)])]
@@ -545,7 +545,7 @@ theorem exec_remainderAndSumCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.Fit
       Nat.mod_lt I.src.length (blockSize_pos I.sigma I.src.length I.tgt.length)
   have hn_le_Qt : I.tgt.length ≤ colBlocks t I.tgt.length * t :=
     le_colBlocks_mul (blockSize_pos I.sigma I.src.length I.tgt.length)
-  have := baseHRowAddr_add_Qt_le I.sigma_pos I.src.length I.tgt.length
+  have := baseHRowAddr_add_Qt_le I.sigma I.src.length I.tgt.length
   let Pout (i : ℕ) (st : Data 38) : Prop :=
     (∀ a < baseHRowAddr I.sigma I.src.length I.tgt.length, st.mem a = x.mem a) ∧
     (∀ j < I.tgt.length, st.mem (baseHRowAddr I.sigma I.src.length I.tgt.length + j) =

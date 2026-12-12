@@ -42,7 +42,19 @@ open FourRussiansCode
 attribute [local wram_arith] baseBufHAddr baseTHAddr baseTVAddr baseUAddr baseVAddr baseHAddr
   baseHRowAddr memEndAddr workspaceBound
 
-private theorem exec_unpackBufHCode {σ m n w hInCode : ℕ} (hσ : 1 ≤ σ)
+/-- Prefix invariant during table precomputation: entries `0, …, idx - 1` of `tableH` and `tableV`
+hold their decoded `encodedBlockHOut` / `encodedBlockVOut` values. -/
+private def TablePrefixLoaded (σ : ℕ) (hσ : 1 ≤ σ) (m n idx : ℕ) (mem : ℕ → ℕ) : Prop :=
+  let t := blockSize σ m n
+  ∀ j < idx,
+    let vInC := j % 3 ^ t
+    let hInC := j / 3 ^ t % 3 ^ t
+    let vC := j / 3 ^ t / 3 ^ t % σ ^ t
+    let uC := j / 3 ^ t / 3 ^ t / σ ^ t
+    mem (baseTHAddr σ m n + j) = encodedBlockHOut σ hσ t uC vC hInC vInC ∧
+    mem (baseTVAddr σ m n + j) = encodedBlockVOut σ hσ t uC vC hInC vInC
+
+private theorem exec_unpackBufHCode {σ m n w hInCode : ℕ}
     (hw : Fits w (workspaceBound σ m n)) {x : Data 38}
     (hlay : LayoutRegs σ m n x) (hrem : x.regs rRemV = hInCode)
     (hh : hInCode < 3 ^ blockSize σ m n) :
@@ -51,9 +63,9 @@ private theorem exec_unpackBufHCode {σ m n w hInCode : ℕ} (hσ : 1 ≤ σ)
       (∀ a, ¬(baseBufHAddr m n ≤ a ∧ a < baseBufHAddr m n + blockSize σ m n) →
         y.mem a = x.mem a) := by
   let t := blockSize σ m n
-  have hfitP3 : Fits w (3 ^ t) := fits_pow_three hσ hw
+  have hfitP3 : Fits w (3 ^ t) := fits_pow_three hw
   have hfitT : Fits w t := fits_blockSize hw
-  have := baseBufHAddr_add_t_le hσ m n
+  have := baseBufHAddr_add_t_le σ m n
   have hws := hw
   dsimp only [workspaceBound] at hws
   refine WP.exists_execWithin ?_
@@ -89,9 +101,9 @@ private theorem exec_precompInnerLoopCode {σ m n w vCode : ℕ} (hσ : 1 ≤ σ
       (∀ a, ¬(baseBufHAddr m n ≤ a ∧ a < baseBufHAddr m n + blockSize σ m n) →
         y.mem a = x.mem a) := by
   let t := blockSize σ m n
-  have hfitPS : Fits w (σ ^ t) := fits_pow_sigma hσ hw
+  have hfitPS : Fits w (σ ^ t) := fits_pow_sigma hw
   have hfitT : Fits w t := fits_blockSize hw
-  have := baseBufHAddr_add_t_le hσ m n
+  have := baseBufHAddr_add_t_le σ m n
   have hws := hw
   dsimp only [workspaceBound] at hws
   have hsig_sq : σ ≤ σ ^ 2 := by nlinarith
@@ -168,7 +180,7 @@ private theorem packRadix_vOut_step {σ t w r : ℕ} {uF vF : Fin t → Fin σ} 
     rw [dite_eq_left hit, dite_eq_left hit]
     dsimp only [blockTransitionPrefix]
     update_simp
-  obtain ⟨hfMul', hfAdd', hf3r1⟩ := fits_packRadix_step (by decide) hfitP3 gNext
+  obtain ⟨hfMul', hfAdd', hf3r1⟩ := fits_packRadix_step hfitP3 gNext
     (fun i hi => by
       dsimp only [gNext]
       rw [dite_eq_left hi]
@@ -200,8 +212,8 @@ private theorem exec_precompOuterLoopCode {σ m n w uCode vCode hInCode vInCode 
   let vF := decodeSym σ hσ vCode (t := t)
   let hF := decodeDiff hInCode (t := t)
   let vInF := decodeDiff vInCode (t := t)
-  have hfitP3 : Fits w (3 ^ t) := fits_pow_three hσ hw
-  have hfitPS : Fits w (σ ^ t) := fits_pow_sigma hσ hw
+  have hfitP3 : Fits w (3 ^ t) := fits_pow_three hw
+  have hfitPS : Fits w (σ ^ t) := fits_pow_sigma hw
   have hfitT : Fits w t := fits_blockSize hw
   have hws := hw
   dsimp only [workspaceBound] at hws
@@ -250,7 +262,7 @@ private theorem exec_precompOuterLoopCode {σ m n w uCode vCode hInCode vInCode 
     dsimp only [t]
     nlinarith
 
-private theorem exec_packBufHCode {σ m n w : ℕ} (hσ : 1 ≤ σ)
+private theorem exec_packBufHCode {σ m n w : ℕ}
     (hw : Fits w (workspaceBound σ m n)) (f : Fin (blockSize σ m n) → ℕ)
     (hf : ∀ c, f c ≤ 2) {x : Data 38} (hlay : LayoutRegs σ m n x)
     (hbuf : ∀ c : Fin (blockSize σ m n), x.mem (baseBufHAddr m n + c.val) = f c) :
@@ -259,9 +271,9 @@ private theorem exec_packBufHCode {σ m n w : ℕ} (hσ : 1 ≤ σ)
       y.regs rOutCode = packRadix 3 (blockSize σ m n)
         (fun c => if hc : c < blockSize σ m n then f ⟨c, hc⟩ else 0) := by
   let t := blockSize σ m n
-  have hfitP3 : Fits w (3 ^ t) := fits_pow_three hσ hw
+  have hfitP3 : Fits w (3 ^ t) := fits_pow_three hw
   have hfitT : Fits w t := fits_blockSize hw
-  have := baseBufHAddr_add_t_le hσ m n
+  have := baseBufHAddr_add_t_le σ m n
   have hws := hw
   dsimp only [workspaceBound] at hws
   let g : ℕ → ℕ := fun c => if hc : c < t then f ⟨c, hc⟩ else 0
@@ -279,7 +291,7 @@ private theorem exec_packBufHCode {σ m n w : ℕ} (hσ : 1 ≤ σ)
       rw [hsmem, hbuf ⟨k, hk⟩]
       dsimp only [g]
       rw [dite_eq_left hk]
-    obtain ⟨hfMul, hfAdd, hf3k1⟩ := fits_packRadix_step (by decide) hfitP3 g (fun i hi => by
+    obtain ⟨hfMul, hfAdd, hf3k1⟩ := fits_packRadix_step hfitP3 g (fun i hi => by
       dsimp only [g]
       rw [dite_eq_left hi]
       have := hf ⟨i, hi⟩
@@ -305,10 +317,10 @@ private theorem exec_buildTablesBody {σ m n w idx : ℕ} (hσ : 1 ≤ σ)
       TablePrefixLoaded σ hσ m n (idx + 1) y.mem := by
   let t := blockSize σ m n
   let S := tableSize σ m n
-  have hfitS : Fits w S := fits_tableSize hσ hw
-  have := baseTHAddr_add_S_le hσ m n
-  have := baseTVAddr_add_S_le hσ m n
-  obtain ⟨hu_lt, hv_lt, hh_lt, hvi_lt, _⟩ := flatBlockIdx_decode (t := t) hσ hidx
+  have hfitS : Fits w S := fits_tableSize hw
+  have := baseTHAddr_add_S_le σ m n
+  have := baseTVAddr_add_S_le σ m n
+  obtain ⟨hu_lt, hv_lt, hh_lt, hvi_lt, _⟩ := flatBlockIdx_decode (t := t) hidx
   let vInC := idx % 3 ^ t
   let q1 := idx / 3 ^ t
   let hInC := q1 % 3 ^ t
@@ -323,7 +335,7 @@ private theorem exec_buildTablesBody {σ m n w idx : ℕ} (hσ : 1 ≤ σ)
   have : uC ≤ q2 := Nat.div_le_self _ _
   refine WP.exists_execWithin ?_
   wram_exec * [buildTablesBody, hslay.rp3, hslay.rps, hidx_eq]
-  wram_call (exec_unpackBufHCode hσ hw (by struct_frame hslay) (by wram_simp [hInC, q1, t]) hh_lt)
+  wram_call (exec_unpackBufHCode hw (by struct_frame hslay) (by wram_simp [hInC, q1, t]) hh_lt)
     framed with v₂ m₂ ⟨hbuf₂, hout₂⟩
   refine WP.seq ?_
   wram_call (exec_precompOuterLoopCode hσ hw (by struct_frame hslay)
@@ -339,7 +351,7 @@ private theorem exec_buildTablesBody {σ m n w idx : ℕ} (hσ : 1 ≤ σ)
         (decodeDiff hInC) (decodeDiff vInC)).hOut c := fun c => by
     have := c.isLt
     update_simp using hbuf₃ c
-  wram_call (exec_packBufHCode hσ hw _ (blockTransition_hOut_le_two _ _ _ _) (by struct_frame hslay)
+  wram_call (exec_packBufHCode hw _ (blockTransition_hOut_le_two _ _ _ _) (by struct_frame hslay)
       (by update_simp using hs4_buf)) framed with v₅ m₅ ⟨hm₅, hhOut₅⟩
   wram_exec * [hslay.baseTH, hslay.one, hidx_eq, hhOut₅]
   refine ⟨by wram_simp, fun a ha => by

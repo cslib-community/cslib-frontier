@@ -135,7 +135,7 @@ theorem exec_packUCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w)
   have hws' := hw.unfold
   let t := blockSize I.sigma I.src.length I.tgt.length
   let P := I.src.length / t
-  have hfitPS : Fits w (I.sigma ^ t) := fits_pow_sigma I.sigma_pos hw
+  have hfitPS : Fits w (I.sigma ^ t) := fits_pow_sigma hw
   have hfitT : Fits w t := fits_blockSize hw
   have : P * t ≤ I.src.length := Nat.div_mul_le_self I.src.length t
   obtain ⟨y, he, hylay, hylow, hyu⟩ :=
@@ -144,7 +144,7 @@ theorem exec_packUCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w)
       (baseAddr := baseUAddr I.sigma I.src.length I.tgt.length) hw
       (fun p r => if h : p * t + r < I.src.length then (I.src[p * t + r]'h).val else 0) hlay
       hlay.rp (by decide) (fun _ h => h.baseU) (by decide) (by decide)
-      (Fits.of_le hw (baseUAddr_add_P_le I.sigma_pos I.src.length I.tgt.length)) (by fits)
+      (Fits.of_le hw (baseUAddr_add_P_le I.sigma I.src.length I.tgt.length)) (by fits)
       fun st p _ hslow hp q k hqlay hqmem hqidx hqrow hqpow hqout hk_eq hk => by
         change k < t at hk
         change q.regs rRow = p * t at hqrow
@@ -153,7 +153,7 @@ theorem exec_packUCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w)
         have hread : q.mem (4 + (p * t + k)) =
             if h : p * t + k < I.src.length then (I.src[p * t + k]'h).val else 0 := by
           rw [hqmem, hslow _ (by wram_omega), hxmem (p * t + k) hlt_m, dite_eq_left hlt_m]
-        obtain ⟨hfMul, hfAdd, hfPow⟩ := fits_packRadix_step I.sigma_pos hfitPS
+        obtain ⟨hfMul, hfAdd, hfPow⟩ := fits_packRadix_step hfitPS
           (fun r => if h : p * t + r < I.src.length then (I.src[p * t + r]'h).val else 0)
           (fun r hr => by
             rw [dite_eq_left (by omega)]
@@ -180,7 +180,7 @@ theorem exec_packVCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w)
   have hws' := hw.unfold
   let t := blockSize I.sigma I.src.length I.tgt.length
   let Q := colBlocks t I.tgt.length
-  have hfitPS : Fits w (I.sigma ^ t) := fits_pow_sigma I.sigma_pos hw
+  have hfitPS : Fits w (I.sigma ^ t) := fits_pow_sigma hw
   have hfitT : Fits w t := fits_blockSize hw
   have hfitQt : Fits w (Q * t) := fits_colBlocks_mul hw
   let blockFn (q c : ℕ) : ℕ :=
@@ -190,12 +190,12 @@ theorem exec_packVCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w)
       (limReg := rQ) (baseReg := rBaseV) (innerBody := packVInnerBody) (B := 8) (N := Q)
       (baseAddr := baseVAddr I.sigma I.src.length I.tgt.length) hw blockFn
       hlay hlay.rq (by decide) (fun _ h => h.baseV) (by decide) (by decide)
-      (Fits.of_le hw (baseVAddr_add_Q_le I.sigma_pos I.src.length I.tgt.length)) hfitQt
+      (Fits.of_le hw (baseVAddr_add_Q_le I.sigma I.src.length I.tgt.length)) hfitQt
       fun st q _ hslow hq st' k hqlay hqmem hqidx hqrow hqpow hqout hk_eq hk => by
         change k < t at hk
         change st'.regs rRow = q * t at hqrow
         have hqt_le : q * t + t ≤ Q * t := by stride_omega
-        obtain ⟨hfMul, hfAdd, hfPow⟩ := fits_packRadix_step I.sigma_pos hfitPS (blockFn q)
+        obtain ⟨hfMul, hfAdd, hfPow⟩ := fits_packRadix_step hfitPS (blockFn q)
           (fun c _ => by
             dsimp only [blockFn]
             split_ifs with h
@@ -232,7 +232,7 @@ theorem exec_packVCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w)
   exact ⟨y, he.mono hstep, hylay, hylow, hyv⟩
 
 /-- Phase 5 execution: `initHCode` initializes all `Q` entries of `H` to `3 ^ t - 1`. -/
-theorem exec_initHCode {σ m n w : ℕ} (hσ : 1 ≤ σ)
+theorem exec_initHCode {σ m n w : ℕ}
     (hw : Fits w (workspaceBound σ m n)) {x : Data 38} (hlay : LayoutRegs σ m n x) :
     ∃ y, ExecWithin w initHCode x y (5 * n + 4) ∧
       LayoutRegs σ m n y ∧
@@ -242,8 +242,8 @@ theorem exec_initHCode {σ m n w : ℕ} (hσ : 1 ≤ σ)
   let t := blockSize σ m n
   let Q := colBlocks t n
   have ht_pos : 1 ≤ t := blockSize_pos σ m n
-  have hfitP3 : Fits w (3 ^ t) := fits_pow_three hσ hw
-  have := baseHAddr_add_Q_le hσ m n
+  have hfitP3 : Fits w (3 ^ t) := fits_pow_three hw
+  have := baseHAddr_add_Q_le σ m n
   let Pinv (q : ℕ) (st : Data 38) : Prop :=
     (∀ a < baseHAddr σ m n, st.mem a = x.mem a) ∧
     (∀ q' < q, st.mem (baseHAddr σ m n + q') = 3 ^ t - 1)

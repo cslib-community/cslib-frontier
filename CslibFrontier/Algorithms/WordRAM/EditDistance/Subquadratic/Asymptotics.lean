@@ -21,14 +21,13 @@ import Mathlib.Tactic.Ring
 Isolates the real-logarithm term bounds for `subquadraticEditDistSteps` above `Subquadratic.Params`,
 compiling in parallel with the Word-RAM program execution proofs:
 
-* `log_pow_le_nat`, `exp_one_le_four`: elementary real-logarithm inequalities.
-* `blockSize_log_bounds`: two-sided logarithmic comparison for `blockSize σ m n`.
+* `exp_one_le_four`: elementary real-exponential bound `Real.exp 1 ≤ 4`.
 * `blockGridTerm_le_div_log_sq`, `remainderTerm_le_div_log_sq`, `linearTerm_le_div_log_sq`:
   per-term `O(N² / (log N)²)` bounds assembled in `SubquadraticEditDistance`.
 
 ## Main results
 
-* `Cslib.Algorithms.WordRAM.EditDistance.blockSize_log_bounds`
+* `Cslib.Algorithms.WordRAM.EditDistance.exp_one_le_four`
 * `Cslib.Algorithms.WordRAM.EditDistance.blockGridTerm_le_div_log_sq`
 * `Cslib.Algorithms.WordRAM.EditDistance.remainderTerm_le_div_log_sq`
 * `Cslib.Algorithms.WordRAM.EditDistance.linearTerm_le_div_log_sq`
@@ -41,7 +40,7 @@ namespace Cslib.Algorithms.WordRAM.EditDistance
 open FourRussiansTiling
 
 /-- Elementary upper bound `(Real.log x) ^ k ≤ k ^ k * x` for `k ≥ 1` and `x ≥ 1`. -/
-theorem log_pow_le_nat (k : ℕ) (hk : 1 ≤ k) {x : ℝ} (hx : 1 ≤ x) :
+private theorem log_pow_le_nat (k : ℕ) (hk : 1 ≤ k) {x : ℝ} (hx : 1 ≤ x) :
     (Real.log x) ^ k ≤ (k : ℝ) ^ k * x := by
   have hlog_nn : 0 ≤ Real.log x := Real.log_nonneg hx
   have hk_pos : (0 : ℝ) < (k : ℝ) := by exact_mod_cast hk
@@ -83,7 +82,7 @@ theorem exp_one_le_four : Real.exp 1 ≤ 4 := by
   nlinarith
 
 /-- Two-sided logarithmic comparison for `blockSize σ m n` when `max m n ≥ 4`. -/
-theorem blockSize_log_bounds {σ m n : ℕ} (hN4 : 4 ≤ max m n) :
+private theorem blockSize_log_bounds {σ m n : ℕ} (hN4 : 4 ≤ max m n) :
     let N := max m n
     let b := alphabetBits σ
     let t := blockSize σ m n
@@ -126,18 +125,27 @@ theorem blockSize_log_bounds {σ m n : ℕ} (hN4 : 4 ≤ max m n) :
     have hhalf := half_le_log_two
     nlinarith
 
+private theorem le_div_log_sq_of_ge_four {N : ℕ} (hN4 : 4 ≤ N) :
+    (N : ℝ) ≤ 4 * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2 := by
+  have hN1 : (1 : ℝ) < (N : ℝ) := by exact_mod_cast (show 1 < N by omega)
+  have hlog2_pos : 0 < (Real.log (N : ℝ)) ^ 2 := sq_pos_of_pos (Real.log_pos hN1)
+  have hlog_sq_le : (Real.log (N : ℝ)) ^ 2 ≤ 4 * (N : ℝ) := by
+    have h := log_pow_le_nat 2 (by decide) hN1.le
+    norm_num at h
+    exact h
+  rw [le_div_iff₀ hlog2_pos]
+  nlinarith
+
 /-- `O(N² / (log N)²)` bound on the `P × Q` block-lookup term of `subquadraticEditDistSteps`. -/
-theorem blockGridTerm_le_div_log_sq {σ m n : ℕ} (hN4 : 4 ≤ max m n)
-    (hlog_le : Real.log ((max m n : ℕ) : ℝ) ≤
-      8 * (alphabetBits σ : ℝ) * (blockSize σ m n : ℝ))
-    (hN_div : ((max m n : ℕ) : ℝ) ≤
-      4 * ((max m n : ℕ) : ℝ) ^ 2 / (Real.log ((max m n : ℕ) : ℝ)) ^ 2) :
+theorem blockGridTerm_le_div_log_sq {σ m n : ℕ} (hN4 : 4 ≤ max m n) :
     let N := max m n
     let b := alphabetBits σ
     let t := blockSize σ m n
     (19 : ℝ) * ((m / t : ℕ) : ℝ) * (colBlocks t n : ℝ) ≤
       (1216 * (b : ℝ) ^ 2 + 76) * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2 := by
   intro N b t
+  have hlog_le : Real.log (N : ℝ) ≤ 8 * (b : ℝ) * (t : ℝ) := (blockSize_log_bounds hN4).1
+  have hN_div : (N : ℝ) ≤ 4 * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2 := le_div_log_sq_of_ge_four hN4
   have hmN : m ≤ N := le_max_left m n
   have hnN : n ≤ N := le_max_right m n
   have hN_pos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast (show 0 < N by omega)
@@ -176,13 +184,12 @@ theorem blockGridTerm_le_div_log_sq {σ m n : ℕ} (hN4 : 4 ≤ max m n)
         19 * (4 * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2) by ring]
 
 /-- `O(N² / (log N)²)` bound on the `< t` remainder-row term of `subquadraticEditDistSteps`. -/
-theorem remainderTerm_le_div_log_sq {σ m n : ℕ} (hN4 : 4 ≤ max m n)
-    (ht_upper : (blockSize σ m n : ℝ) ≤ 6 * Real.log ((max m n : ℕ) : ℝ)) :
+theorem remainderTerm_le_div_log_sq {σ m n : ℕ} (hN4 : 4 ≤ max m n) :
     let N := max m n
     (21 : ℝ) * (blockSize σ m n : ℝ) * (n : ℝ) ≤
       3402 * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2 := by
   intro N
-  change (blockSize σ m n : ℝ) ≤ 6 * Real.log (N : ℝ) at ht_upper
+  have ht_upper : (blockSize σ m n : ℝ) ≤ 6 * Real.log (N : ℝ) := (blockSize_log_bounds hN4).2
   have hnN : n ≤ N := le_max_right m n
   have hN1 : (1 : ℝ) < (N : ℝ) := by exact_mod_cast (show 1 < N by omega)
   have hlog_pos : 0 < Real.log (N : ℝ) := Real.log_pos hN1
@@ -201,14 +208,13 @@ theorem remainderTerm_le_div_log_sq {σ m n : ℕ} (hN4 : 4 ≤ max m n)
   linarith
 
 /-- `O(N² / (log N)²)` bound on the linear and constant terms of `subquadraticEditDistSteps`. -/
-theorem linearTerm_le_div_log_sq {σ m n : ℕ} (hN4 : 4 ≤ max m n)
-    (hN_div : ((max m n : ℕ) : ℝ) ≤
-      4 * ((max m n : ℕ) : ℝ) ^ 2 / (Real.log ((max m n : ℕ) : ℝ)) ^ 2) :
+theorem linearTerm_le_div_log_sq {σ m n : ℕ} (hN4 : 4 ≤ max m n) :
     let N := max m n
     (220 : ℝ) * ((m : ℝ) + (n : ℝ)) + 920 * (σ : ℝ) ^ 2 + 460 ≤
       (3680 * (σ : ℝ) ^ 2 + 2222) * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2 := by
   intro N
   change 4 ≤ N at hN4
+  have hN_div := le_div_log_sq_of_ge_four hN4
   have hmN : m ≤ N := le_max_left m n
   have hnN : n ≤ N := le_max_right m n
   have hlin : (220 : ℝ) * ((m : ℝ) + (n : ℝ)) + 920 * (σ : ℝ) ^ 2 + 460 ≤
