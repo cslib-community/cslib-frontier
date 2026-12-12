@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Logics.Propositional.CSP
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Powerset
+public import Mathlib.Algebra.Ring.Int.Defs
+import Mathlib.Algebra.BigOperators.Ring.Finset
 import CslibFrontier.Foundations.Data.List.Boole
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -42,6 +44,8 @@ weightings.
 * `Cslib.Logic.PL.CSP.partitionFunction_boole`: with `0/1` weights it is `CSP.modelCount`.
 * `Cslib.Logic.PL.CSP.map_partitionFunction`: semiring homomorphisms commute with the partition
   function, including evaluation of polynomial weights.
+* `Cslib.Logic.PL.CSP.partitionFunction_eq_parity_sub`: split an integer partition sum
+  into two natural sums by threading a sign bit.
 * `Cslib.Logic.PL.CSP.partitionFunction_le_prod`: a separate bound for each relation gives the
   product of those bounds times the number of assignments.
 * `Cslib.Logic.PL.CSP.partitionFunction_le`: it is at most `|D| ^ n * W ^ m` when every weight is
@@ -93,6 +97,54 @@ theorem partitionFunction_boole (sem : Rel → List D → Bool) (F : CSP Rel V) 
   refine Finset.sum_congr rfl fun σ _ => ?_
   rw [weight, List.prod_map_boole]
   exact if_congr List.all_eq_true.symm rfl rfl
+
+/-! ### Integer weights and sign parity (original results) -/
+
+/-- The natural mass in a prescribed sign channel. Passing a negative entry flips the
+requested parity. The final parity must be even and zero entries contribute zero. -/
+@[expose] def parityMass : List ℤ → Bool → ℕ
+  | [], b => if b then 0 else 1
+  | z :: zs, b => z.natAbs * parityMass zs (b ^^ decide (z < 0))
+
+/-- The sign wire has one forced update per entry, including zeros. Its terminal bit
+selects the full product of magnitudes or zero. -/
+theorem parityMass_eq (zs : List ℤ) (b : Bool) :
+    parityMass zs b =
+      if zs.foldl (fun p z => p ^^ decide (z < 0)) b then 0 else (zs.map Int.natAbs).prod := by
+  induction zs generalizing b with
+  | nil => simp [parityMass]
+  | cons z zs ih =>
+    rw [parityMass, ih, List.foldl_cons, List.map_cons, List.prod_cons]
+    split <;> simp
+
+private theorem prod_eq_parityMass_sub (zs : List ℤ) :
+    zs.prod = (parityMass zs false : ℤ) - parityMass zs true := by
+  induction zs with
+  | nil => simp [parityMass]
+  | cons z zs ih =>
+    rw [List.prod_cons, ih, parityMass, parityMass, Nat.cast_mul, Nat.cast_mul]
+    by_cases hz : z < 0
+    · have he : (z.natAbs : ℤ) = -z := by omega
+      simp only [hz, decide_true, Bool.false_xor, Bool.xor_self, he, mul_sub, neg_mul]
+      omega
+    · have he : (z.natAbs : ℤ) = z := by omega
+      simp only [hz, decide_false, Bool.xor_false, he, mul_sub]
+
+/-- Sum the products of local magnitudes in the requested sign channel, over precisely
+the same assignments of occurring variables as `partitionFunction`. -/
+@[expose] def parityPartition (wt : Rel → List D → ℤ) (F : CSP Rel V) (b : Bool) : ℕ :=
+  ∑ σ : F.vars.toFinset → D,
+    parityMass (F.map fun c => wt c.rel (c.scope.map fun v =>
+      if h : v ∈ F.vars.toFinset then σ ⟨v, h⟩ else default)) b
+
+/-- Subtracting the odd channel from the even channel recovers the signed partition
+function. The casts precede subtraction, so a negative answer is retained. -/
+theorem partitionFunction_eq_parity_sub (wt : Rel → List D → ℤ) (F : CSP Rel V) :
+    F.partitionFunction wt =
+      (F.parityPartition wt false : ℤ) - F.parityPartition wt true := by
+  unfold partitionFunction parityPartition
+  rw [Nat.cast_sum, Nat.cast_sum, ← Finset.sum_sub_distrib]
+  exact Finset.sum_congr rfl fun _ _ => prod_eq_parityMass_sub _
 
 /-- The partition function is at most the number of assignments times the product of the
 local bounds, which may vary with the relation symbol. -/
