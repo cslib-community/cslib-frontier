@@ -136,7 +136,8 @@ variable {α φ : Type} {body : (((φ × Option β) × List φ) × σ) × α →
 
 /-- **A body that answers like a raw procedure has its runs.** The first control `c₀` is answered
 like the frame `c`. Above the waiting frames `l` the body answers on the frames `frame z` like the
-procedure, without a change of the state, and requests are answered by the runs of their frames. -/
+procedure, without a change of the state, and requests are answered by the runs of their frames.
+The final answer and the child runs satisfy the same answer predicate. -/
 theorem RunsTo.calls {k : RawProc encP encQ encB encB} {frame : k.Z → φ} {child : Q → φ}
     {Inv : σ → Prop} {c : k.Z × Option β} {t : β × σ} (h : k.RunsTo x oracle c s t)
     {c₀ : φ × Option β} (h₀ : ∀ s, Inv s → body (((c₀, l), s), a) =
@@ -145,16 +146,18 @@ theorem RunsTo.calls {k : RawProc encP encQ encB encB} {frame : k.Z → φ} {chi
       ((k.view (x, c)).map (fun q => (frame q.1, child q.2)) id, s))
     (hlen₀ : (encF c₀.1).length ≤ W) (hlen : ∀ z q, k.Saves x z q → (encF (frame z)).length ≤ W)
     (hS : ∀ s, Inv s → (encS s).length ≤ W)
+    (AnswerOk : β → Prop := fun _ => True)
     (hchild : ∀ z q s, k.Saves x z q → Inv s → Inv (oracle q s).2 ∧
       ∃ n₁, (encF (frame z)).length + 1 + n₁ ≤ n ∧
-        Calls body encF encS a W (frame z :: l) ((child q, none), s) n₁ (oracle q s))
-    (hs : Inv s) : Calls body encF encS a W l (c₀, s) n t := by
+        Calls body encF encS a W (frame z :: l) ((child q, none), s) n₁ (oracle q s) AnswerOk)
+    (hs : Inv s) (hanswer : AnswerOk t.1) :
+    Calls body encF encS a W l (c₀, s) n t AnswerOk := by
   induction h generalizing c₀ with
-  | ret hv => exact .ret (by rw [h₀ _ hs, hv]; rfl) hlen₀ (hS _ hs)
+  | ret hr => exact .ret (by rw [h₀ _ hs, hr]; rfl) hlen₀ (hS _ hs) hanswer
   | ask hv hok _ ih =>
     obtain ⟨hs', n₁, hn₁, hrun⟩ := hchild _ _ _ hok hs
     exact .call (by rw [h₀ _ hs, hv]; rfl) hlen₀ (hS _ hs) hrun
-      (ih (hbody (_, some _)) (hlen _ _ hok) hs') hn₁ le_rfl
+      (ih (hbody (_, some _)) (hlen _ _ hok) hs' hanswer) hn₁ le_rfl
 
 end RawProc
 
