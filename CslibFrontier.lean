@@ -7458,6 +7458,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.PathNetwork
 public import CslibFrontier.Computability.WordRAM.Notation.Init
 public import CslibFrontier.Crypto.Computational.SchnorrLeakedNonce
 public import CslibFrontier.Crypto.Computational.BonehBoyenIBE
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ForsterDepthTwo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Savitch
 public import CslibFrontier.Foundations.NumberTheory.SylvesterSchurLucasKummerAndCyclotomicPrimes
 public import CslibFrontier.Computability.Communication.XorPeriodAndMuxSensitivityKRW
@@ -9037,6 +9038,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.RootLabelWitness
 public import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.PrimeCycles
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.GoldmannHastadRazborov
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Incidence.Compact
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 public import CslibFrontier.DataStructure.SplayTree.Split.Greedy
@@ -9469,6 +9471,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Median
 public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Params
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.WalkKernel
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.MajorityInnerProduct
 public import CslibFrontier.Foundations.BooleanAnalysis.IndicatorComponent
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Internal
@@ -10552,6 +10555,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 public import CslibFrontier.Computability.Complexity.FineGrained.Theorem11BoundedDensity
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxBack
 public import CslibFrontier.Computability.Complexity.Classes.US
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.HalfspaceDiscrepancy
 public import CslibFrontier.Computability.Communication.TopDown.Rectangle
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Family
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.DiskContacts
@@ -13878,6 +13882,7 @@ public import CslibFrontier.Foundations.Data.Nat.InverseAckermann
 public import CslibFrontier.Foundations.Analysis.Kakutani
 public import CslibFrontier.Computability.BlumComplexity.Speedup
 public import CslibFrontier.Computability.Complexity.Classes.PolyBalanced
+public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.HastadGoldmann
 public import CslibFrontier.MachineLearning.OnlineLearning.SwapReduction
 public import CslibFrontier.Computability.Circuit.Quantum.SingleQubitLayer
 public import CslibFrontier.Computability.WordRAM.Realization.Reindex
