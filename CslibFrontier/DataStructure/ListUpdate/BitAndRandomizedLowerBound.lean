@@ -29,11 +29,11 @@ Extends `CslibFrontier.DataStructure.ListUpdate.Bit` with three classical list-u
    `Cslib.DataStructure.ListUpdate.bitStep` / `bitDet` / `bit`, proves exact expected-cost
    equivalence (`expectedCost_bitBehavioral_eq`), and deduces `(7 / 4, 0)`-competitiveness
    (`bitBehavioral_isCompetitive`) from `Cslib.DataStructure.ListUpdate.bit_isCompetitive`.
-2. **Teia (1993) oblivious randomized lower bound:** excludes `(c, b)`-competitiveness for every
-   `c < (3 n + 5) / (2 (n + 3))` (`→ 3 / 2`) and every finite `b ≠ ⊤` across both mixed and
-   behavioural strategies via the finite-horizon Kuhn–Yao compiler
-   (`not_isCompetitive_rand_of_lt_teia`, `not_isCompetitive_behavioral_of_lt_teia`,
-   `exists_card_not_isCompetitive_of_lt_three_halves`).
+2. **Teia (1993) oblivious randomized lower bound for every nonempty universe (1 ≤ n):** excludes
+   `(c, b)`-competitiveness for every `c < (3 n + 5) / (2 (n + 3))` (`→ 3 / 2`) and every
+   finite `b ≠ ⊤` across both mixed and behavioural strategies via the finite-horizon
+   Kuhn–Yao compiler (`not_isCompetitive_rand_of_lt_teia`,
+   `not_isCompetitive_behavioral_of_lt_teia`, `exists_card_not_isCompetitive_of_lt_three_halves`).
 3. **Sleator–Tarjan (1985) `Transpose`:** fails `(c, b)`-competitiveness whenever `3 c < 2 n`
    (`transposeStrategy_not_isCompetitive_of_lt`).
 
@@ -170,16 +170,14 @@ private theorem expectedCostFrom_bitBehavioral_some (l : List α) (b : α → Bo
 
 /-- The behavioural and mixed presentations of `BIT` incur identical expected cost on every
 request sequence. -/
-theorem expectedCost_bitBehavioral_eq {s₀ : List α} (hs₀ : IsArrangement s₀) (reqs : List α) :
+theorem expectedCost_bitBehavioral_eq {s₀ : List α} (reqs : List α) :
     (bitBehavioral α).expectedCost s₀ reqs = RandStrategy.expectedCost (bit α) s₀ reqs := by
   rw [expectedCost_bit_eq_sum]
   cases reqs with
   | nil =>
     change (0 : ℝ≥0∞) = (∑ b : α → Bool, ((bitDet α b).cost s₀ [] : ℝ≥0∞)) /
       (Fintype.card (α → Bool) : ℝ≥0∞)
-    have hz (b : α → Bool) : (bitDet α b).cost s₀ [] = 0 := by
-      rw [(bitDet α b).cost_eq_costFrom hs₀]
-      rfl
+    have hz (b : α → Bool) : (bitDet α b).cost s₀ [] = 0 := rfl
     simp_rw [hz, Nat.cast_zero, Finset.sum_const_zero, ENNReal.zero_div]
   | cons r rs =>
     change (∑' m', ((PMF.uniformOfFintype (α → Bool)).map fun b₀ =>
@@ -187,15 +185,16 @@ theorem expectedCost_bitBehavioral_eq {s₀ : List α} (hs₀ : IsArrangement s�
         ((stepCost s₀ r m'.list : ℝ≥0∞) + (bitBehavioral α).expectedCostFrom m' rs)) = _
     rw [Cslib.Probability.PMF.tsum_map_mul, tsum_fintype, div_eq_mul_inv, Finset.sum_mul]
     refine Finset.sum_congr rfl fun b₀ _ => ?_
+    have hcost : (bitDet α b₀).cost s₀ (r :: rs) = (bitDet α b₀).costFrom ⟨s₀, b₀⟩ (r :: rs) := rfl
     rw [PMF.uniformOfFintype_apply, expectedCostFrom_bitBehavioral_some,
-      (bitDet α b₀).cost_eq_costFrom hs₀, bitDet_costFrom_eq _ b₀, mul_comm, ← Nat.cast_add]
+      hcost, bitDet_costFrom_eq _ b₀, mul_comm, ← Nat.cast_add]
     rfl
 
 /-- The behavioural presentation of `BIT` is `(7 / 4, 0)`-competitive. -/
 theorem bitBehavioral_isCompetitive (α : Type) [Fintype α] [DecidableEq α] :
     (bitBehavioral α).IsCompetitive (7 / 4) 0 := by
   intro s₀ hs₀ reqs states hv
-  rw [expectedCost_bitBehavioral_eq hs₀]
+  rw [expectedCost_bitBehavioral_eq]
   exact bit_isCompetitive s₀ hs₀ reqs states hv
 
 end BitBehavioral

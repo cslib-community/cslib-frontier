@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.AlternatingForms
+public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 
 import CslibFrontier.Foundations.Data.ZMod.Two
-import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.CharP.Two
-import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.Ring
 
@@ -72,6 +71,15 @@ private theorem swapBit_swapBit (k : ℕ) : swapBit (swapBit k) = k := by
 private theorem swapBit_injective : Function.Injective swapBit :=
   Function.Involutive.injective swapBit_swapBit
 
+private theorem swapBit_add_two (k : ℕ) : swapBit (k + 2) = swapBit k + 2 := by
+  unfold swapBit
+  simp only [Nat.add_mod_right]
+  split_ifs <;> omega
+
+private theorem swapBit_ge_two {k : ℕ} (hk : 2 ≤ k) : 2 ≤ swapBit k := by
+  rw [show k = (k - 2) + 2 by omega, swapBit_add_two]
+  exact Nat.le_add_left 2 _
+
 private def altRad {n : ℕ} {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2}
     (hB : IsAltSymBilin B) : Submodule (ZMod 2) (Fin n → ZMod 2) where
   carrier := {u | ∀ v, B u v = 0}
@@ -120,7 +128,6 @@ private theorem card_sympFrames_of_alt {n h : ℕ} (hh : 2 * h ≤ n) :
     have hfiber_e0 : ∀ e₀ : Fin n → ZMod 2, (∃ w, B e₀ w ≠ 0) →
         (univ.filter fun d₀ : Fin n → ZMod 2 => B e₀ d₀ = 1).card = 2 ^ (n - 1) := by
       rintro e₀ ⟨w₀, hw₀⟩
-      have hw₀1 : B e₀ w₀ = 1 := ZMod.eq_one_of_ne_zero hw₀
       let ℓ : (Fin n → ZMod 2) →ₗ[ZMod 2] ZMod 2 :=
         { toFun := fun w => B e₀ w
           map_add' := fun w₁ w₂ => hB.add_right e₀ w₁ w₂
@@ -128,29 +135,12 @@ private theorem card_sympFrames_of_alt {n h : ℕ} (hh : 2 * h ≤ n) :
       have hsurj : Function.Surjective ℓ := fun y => by
         rcases ZMod.eq_zero_or_one y with rfl | rfl
         · exact ⟨0, map_zero ℓ⟩
-        · exact ⟨w₀, hw₀1⟩
-      have hker : Module.finrank (ZMod 2) (LinearMap.ker ℓ) = n - 1 := by
-        have hrn := LinearMap.finrank_range_add_finrank_ker ℓ
-        rw [LinearMap.range_eq_top.mpr hsurj, finrank_top, Module.finrank_self,
-          Module.finrank_fintype_fun_eq_card, Fintype.card_fin] at hrn
-        omega
-      have hbij : (univ.filter fun d₀ : Fin n → ZMod 2 => B e₀ d₀ = 1).card =
-          (univ.filter fun u : Fin n → ZMod 2 => u ∈ LinearMap.ker ℓ).card := by
-        refine Finset.card_bij (fun d₀ _ => d₀ + w₀) ?_ ?_ ?_
-        · intro d₀ hd₀
-          rw [mem_filter] at hd₀ ⊢
-          refine ⟨mem_univ _, ?_⟩
-          change B e₀ (d₀ + w₀) = 0
-          rw [hB.add_right, hd₀.2, hw₀1, CharTwo.add_self_eq_zero]
-        · intro d₁ _ d₂ _ h'
-          exact add_right_cancel h'
-        · intro u hu
-          refine ⟨u + w₀, ?_, funext fun i => CharTwo.add_cancel_right (u i) (w₀ i)⟩
-          rw [mem_filter] at hu ⊢
-          refine ⟨mem_univ _, ?_⟩
-          have hu0 : B e₀ u = 0 := hu.2
-          rw [hB.add_right, hu0, hw₀1, zero_add]
-      rw [hbij, card_submodule_eq_pow_finrank, hker]
+        · exact ⟨w₀, ZMod.eq_one_of_ne_zero hw₀⟩
+      have hcard := (LinearMap.card_filter_eq_card_ker ℓ (hsurj 1)).trans
+        (LinearMap.card_ker_eq_pow_sub_finrank ℓ)
+      rw [LinearMap.range_eq_top.mpr hsurj, finrank_top, Module.finrank_fintype_fun_eq_card,
+        Fintype.card_fin, Module.finrank_self, ZMod.card] at hcard
+      exact hcard
     -- Step 2: For a fixed hyperbolic pair `(e₀, d₀)`, count orthogonal tail `2 * h`-frames by IH.
     have htail_count : ∀ (e₀ d₀ : Fin n → ZMod 2), B e₀ d₀ = 1 →
         (univ.filter fun v' : Fin (2 * h) → (Fin n → ZMod 2) =>
@@ -158,118 +148,53 @@ private theorem card_sympFrames_of_alt {n h : ℕ} (hh : 2 * h ≤ n) :
         ∏ j ∈ range h,
           (2 ^ ((n - 2) - 2 * j) - 2 ^ ((n - 2) - 2 * h)) * 2 ^ ((n - 2) - 2 * j - 1) := by
       intro e₀ d₀ hed
-      let φ : (Fin n → ZMod 2) →ₗ[ZMod 2] (ZMod 2 × ZMod 2) :=
-        { toFun := fun w => (B w d₀, B w e₀)
-          map_add' := fun _ _ => by ext <;> simp [isAltSymBilin_add_left hB]
-          map_smul' := fun _ _ => by ext <;> simp [isAltSymBilin_smul_left hB] }
-      have hφe : φ e₀ = (1, 0) := by simp [φ, hed, hB.self_zero]
-      have hφd : φ d₀ = (0, 1) := by simp [φ, hB.self_zero, hB.symm d₀ e₀, hed]
-      have hsurj : Function.Surjective φ := by
-        rintro ⟨a, b⟩
-        refine ⟨a • e₀ + b • d₀, ?_⟩
-        rw [map_add, map_smul, map_smul, hφe, hφd]
-        ext <;> simp
-      have hWdim : Module.finrank (ZMod 2) (LinearMap.ker φ) = n - 2 := by
-        have hrn := LinearMap.finrank_range_add_finrank_ker φ
-        rw [LinearMap.range_eq_top.mpr hsurj, finrank_top, Module.finrank_prod, Module.finrank_self,
-          Module.finrank_fintype_fun_eq_card, Fintype.card_fin] at hrn
-        omega
-      let eW : (Fin (n - 2) → ZMod 2) ≃ₗ[ZMod 2] LinearMap.ker φ :=
-        LinearEquiv.ofFinrankEq _ _ (by
-          rw [Module.finrank_fintype_fun_eq_card, Fintype.card_fin, hWdim])
-      let BW : (Fin (n - 2) → ZMod 2) → (Fin (n - 2) → ZMod 2) → ZMod 2 :=
-        fun x y => B (eW x).val (eW y).val
+      let eW := sympOrthoEquiv hB hed
+      let K := sympSplitEquiv hB hed
+      let BW (x y : Fin (n - 2) → ZMod 2) : ZMod 2 := B (eW x).val (eW y).val
       have hBW : IsAltSymBilin BW :=
-        ⟨fun _ _ _ => by simp [BW, hB.add_right],
-         fun _ _ => hB.symm _ _,
-         fun _ => hB.self_zero _⟩
+        ⟨fun _ _ _ => by simp [BW, hB.add_right], fun _ _ => hB.symm _ _, fun _ => hB.self_zero _⟩
       have hBW_rad : (univ.filter fun x : Fin (n - 2) → ZMod 2 => ∀ y, BW x y = 0).card =
           2 ^ ((n - 2) - 2 * h) := by
-        have hexp : (n - 2) - 2 * h = n - 2 * (h + 1) := by omega
-        rw [hexp, ← hrad]
-        refine Finset.card_bij (fun x _ => (eW x).val) ?_ ?_ ?_
+        rw [show (n - 2) - 2 * h = n - 2 * (h + 1) by omega, ← hrad]
+        refine Finset.card_bij (fun x _ => (eW x).val) ?_
+          (fun _ _ _ _ h' => eW.injective (Subtype.ext h')) ?_
         · intro x hx
-          have hx' := (mem_filter.mp hx).2
-          rw [mem_filter]
-          refine ⟨mem_univ _, fun w => ?_⟩
-          let w' : Fin n → ZMod 2 := w + B w d₀ • e₀ + B w e₀ • d₀
-          have hw' : w' ∈ LinearMap.ker φ := by
-            rw [LinearMap.mem_ker]
-            ext
-            · simp [φ, w', isAltSymBilin_add_left hB, isAltSymBilin_smul_left hB,
-                hed, hB.self_zero, CharTwo.add_self_eq_zero]
-            · simp [φ, w', isAltSymBilin_add_left hB, isAltSymBilin_smul_left hB,
-                hB.self_zero, hB.symm d₀ e₀, hed, CharTwo.add_self_eq_zero]
-          have hx_e0 : B (eW x).val e₀ = 0 :=
-            congrArg Prod.snd (LinearMap.mem_ker.mp (eW x).property)
-          have hx_d0 : B (eW x).val d₀ = 0 :=
-            congrArg Prod.fst (LinearMap.mem_ker.mp (eW x).property)
-          have hxw' : B (eW x).val w' = 0 := by
-            have := hx' (eW.symm ⟨w', hw'⟩)
-            dsimp only [BW] at this
-            rwa [eW.apply_symm_apply] at this
-          dsimp only [w'] at hxw'
-          rw [hB.add_right, hB.add_right, isAltSymBilin_smul_right hB,
-            isAltSymBilin_smul_right hB, hx_e0, hx_d0, mul_zero, mul_zero,
-            add_zero, add_zero] at hxw'
-          exact hxw'
-        · intro x₁ _ x₂ _ h'
-          exact eW.injective (Subtype.ext h')
+          refine mem_filter.mpr ⟨mem_univ _, fun w => ?_⟩
+          have hw := sympSplitEquiv_decomp hB hed w
+          have horth := sympOrthoEquiv_orth hB hed x
+          rw [← hw, hB.add_right, hB.add_right, isAltSymBilin_smul_right hB,
+            isAltSymBilin_smul_right hB, horth.1, horth.2]
+          change _ + _ + BW x (K.symm w).snd = 0
+          rw [(mem_filter.mp hx).2 (K.symm w).snd]
+          simp
         · intro u hu
           have hu0 := (mem_filter.mp hu).2
-          have huW : u ∈ LinearMap.ker φ := by
-            rw [LinearMap.mem_ker]
-            ext <;> simp [φ, hu0]
+          have huW : u ∈ LinearMap.ker (sympPairMap hB e₀ d₀) :=
+            (mem_ker_sympPairMap_iff hB).mpr ⟨hu0 e₀, hu0 d₀⟩
           exact ⟨eW.symm ⟨u, huW⟩, mem_filter.mpr ⟨mem_univ _, fun y => by simp [BW, hu0]⟩, by simp⟩
-      have hIH := ih (by omega : 2 * h ≤ n - 2) BW hBW hBW_rad
-      rw [← hIH]
+      rw [← ih (by omega : 2 * h ≤ n - 2) BW hBW hBW_rad]
       symm
       refine Finset.card_bij (fun (u : Fin (2 * h) → Fin (n - 2) → ZMod 2) _ k => (eW (u k)).val)
-        ?_ ?_ ?_
-      · intro u hu
-        have hu' := (mem_filter.mp hu).2
-        rw [mem_filter]
-        refine ⟨mem_univ _, fun i j => hu' i j, fun k => ?_⟩
-        have hker := LinearMap.mem_ker.mp (eW (u k)).property
-        exact ⟨(hB.symm _ _).trans (congrArg Prod.snd hker),
-          (hB.symm _ _).trans (congrArg Prod.fst hker)⟩
-      · intro u₁ _ u₂ _ h'
-        ext k i
-        have hk : (eW (u₁ k)).val = (eW (u₂ k)).val := congrFun h' k
-        exact congrFun (eW.injective (Subtype.ext hk)) i
-      · intro v' hv'
-        rcases (mem_filter.mp hv').2 with ⟨hfr, horth⟩
-        have hmem : ∀ k, v' k ∈ LinearMap.ker φ := fun k => by
-          rw [LinearMap.mem_ker]
-          ext
-          · simp [φ, hB.symm (v' k) d₀, (horth k).2]
-          · simp [φ, hB.symm (v' k) e₀, (horth k).1]
-        exact ⟨fun k => eW.symm ⟨v' k, hmem k⟩,
-          mem_filter.mpr ⟨mem_univ _, fun i j => by simp [BW, hfr i j]⟩,
-          funext fun _ => by simp⟩
+        (fun u hu => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hu).2, fun k => by
+          have horth := sympOrthoEquiv_orth hB hed (u k)
+          exact ⟨(hB.symm _ _).trans horth.1, (hB.symm _ _).trans horth.2⟩⟩)
+        (fun _ _ _ _ h' => funext fun k => eW.injective (Subtype.ext (congrFun h' k))) ?_
+      intro v' hv'
+      rcases (mem_filter.mp hv').2 with ⟨hfr, horth⟩
+      have hmem : ∀ k, v' k ∈ LinearMap.ker (sympPairMap hB e₀ d₀) := fun k =>
+        (mem_ker_sympPairMap_iff hB).mpr
+          ⟨(hB.symm _ _).trans (horth k).1, (hB.symm _ _).trans (horth k).2⟩
+      exact ⟨fun k => eW.symm ⟨v' k, hmem k⟩,
+        mem_filter.mpr ⟨mem_univ _, fun i j => by simp [BW, hfr i j]⟩, funext fun _ => by simp⟩
     -- Step 3: Biject `2 * (h + 1)`-frames with triples `((e₀, d₀), v')` and multiply counts.
-    let S_all := univ.filter fun v : Fin (2 * (h + 1)) → (Fin n → ZMod 2) => IsSympFrameOf B v
     let S_pair := (univ.filter fun e₀ : Fin n → ZMod 2 => ∃ w, B e₀ w ≠ 0).sigma
       fun e₀ => univ.filter fun d₀ : Fin n → ZMod 2 => B e₀ d₀ = 1
-    have hS_pair_card : S_pair.card = (2 ^ n - 2 ^ (n - 2 * (h + 1))) * 2 ^ (n - 1) := by
-      rw [Finset.card_sigma]
-      have hconst : ∑ e₀ ∈ univ.filter (fun e₀ : Fin n → ZMod 2 => ∃ w, B e₀ w ≠ 0),
-          (univ.filter fun d₀ : Fin n → ZMod 2 => B e₀ d₀ = 1).card =
-          ∑ _e₀ ∈ univ.filter (fun e₀ : Fin n → ZMod 2 => ∃ w, B e₀ w ≠ 0), 2 ^ (n - 1) :=
-        sum_congr rfl fun e₀ he₀ => hfiber_e0 e₀ (mem_filter.mp he₀).2
-      rw [hconst, Finset.sum_const, smul_eq_mul, hchoice_e0]
     let S_triple := S_pair.sigma fun p =>
       univ.filter fun v' : Fin (2 * h) → (Fin n → ZMod 2) =>
         IsSympFrameOf B v' ∧ (∀ k, B p.fst (v' k) = 0 ∧ B p.snd (v' k) = 0)
-    have hswap_add2 : ∀ k : ℕ, swapBit (k + 2) = swapBit k + 2 := fun k => by
-      unfold swapBit
-      simp only [Nat.add_mod_right]
-      split_ifs <;> omega
-    have hswap_ge2 : ∀ k : ℕ, 2 ≤ k → 2 ≤ swapBit k := fun k hk => by
-      have hk2 : k = (k - 2) + 2 := by omega
-      rw [hk2, hswap_add2]
-      exact Nat.le_add_left 2 _
-    have hbij_triple : S_all.card = S_triple.card := by
+    have hbij_triple :
+        (univ.filter fun v : Fin (2 * (h + 1)) → (Fin n → ZMod 2) => IsSympFrameOf B v).card =
+          S_triple.card := by
       refine Finset.card_bij
         (fun v _ => ⟨⟨v ⟨0, by omega⟩, v ⟨1, by omega⟩⟩,
           fun k : Fin (2 * h) => v ⟨k.val + 2, by omega⟩⟩) ?_ ?_ ?_
@@ -277,229 +202,178 @@ private theorem card_sympFrames_of_alt {n h : ℕ} (hh : 2 * h ≤ n) :
         have hfr := (mem_filter.mp hv).2
         have h01 : B (v ⟨0, by omega⟩) (v ⟨1, by omega⟩) = 1 := by
           simpa [swapBit] using hfr ⟨0, by omega⟩ ⟨1, by omega⟩
-        rw [Finset.mem_sigma, Finset.mem_sigma, mem_filter, mem_filter, mem_filter]
-        refine ⟨⟨⟨mem_univ _, ⟨v ⟨1, by omega⟩, h01.symm ▸ one_ne_zero⟩⟩,
-          ⟨mem_univ _, h01⟩⟩, ⟨mem_univ _, ?_, ?_⟩⟩
-        · intro i j
-          have hij := hfr ⟨i.val + 2, by omega⟩ ⟨j.val + 2, by omega⟩
-          rw [hij]
-          refine if_congr ?_ rfl rfl
-          dsimp only
-          rw [hswap_add2]
-          exact Nat.add_right_cancel_iff
-        · intro k
-          have h0k := hfr ⟨0, by omega⟩ ⟨k.val + 2, by omega⟩
-          have h1k := hfr ⟨1, by omega⟩ ⟨k.val + 2, by omega⟩
-          have hne1 : k.val + 2 ≠ swapBit 0 := by simp [swapBit]
-          have hne0 : k.val + 2 ≠ swapBit 1 := by simp [swapBit]
-          exact ⟨by simpa [hne1] using h0k, by simpa [hne0] using h1k⟩
+        refine Finset.mem_sigma.mpr ⟨Finset.mem_sigma.mpr
+          ⟨mem_filter.mpr ⟨mem_univ _, v ⟨1, by omega⟩, h01.symm ▸ one_ne_zero⟩,
+            mem_filter.mpr ⟨mem_univ _, h01⟩⟩,
+          mem_filter.mpr ⟨mem_univ _, fun i j => ?_, fun k => ?_⟩⟩
+        · simpa [swapBit_add_two] using hfr ⟨i.val + 2, by omega⟩ ⟨j.val + 2, by omega⟩
+        · exact ⟨by simpa [swapBit] using hfr ⟨0, by omega⟩ ⟨k.val + 2, by omega⟩,
+            by simpa [swapBit] using hfr ⟨1, by omega⟩ ⟨k.val + 2, by omega⟩⟩
       · intro v₁ _ v₂ _ h'
-        have hp : (⟨v₁ ⟨0, by omega⟩, v₁ ⟨1, by omega⟩⟩ :
-            Sigma fun _ : Fin n → ZMod 2 => Fin n → ZMod 2) =
-            ⟨v₂ ⟨0, by omega⟩, v₂ ⟨1, by omega⟩⟩ := congrArg Sigma.fst h'
-        have h0 : v₁ ⟨0, by omega⟩ = v₂ ⟨0, by omega⟩ := congrArg Sigma.fst hp
-        have h1 : v₁ ⟨1, by omega⟩ = v₂ ⟨1, by omega⟩ := congrArg Sigma.snd hp
-        have htail : (fun k : Fin (2 * h) => v₁ ⟨k.val + 2, by omega⟩) =
-            (fun k : Fin (2 * h) => v₂ ⟨k.val + 2, by omega⟩) :=
-          eq_of_heq (Sigma.ext_iff.mp h').2
+        have hp := congrArg Sigma.fst h'
         exact fin_fun_ext_shift (by omega : 2 ≤ 2 * (h + 1))
           (fun i hi => by
             by_cases hi0 : i.val = 0
-            · have hi_eq : i = ⟨0, by omega⟩ := Fin.ext hi0
-              rw [hi_eq, h0]
-            · have hi1 : i = ⟨1, by omega⟩ := Fin.ext (show i.val = 1 by omega)
-              rw [hi1, h1])
-          htail
+            · rw [show i = ⟨0, by omega⟩ from Fin.ext hi0]
+              exact congrArg Sigma.fst hp
+            · rw [show i = ⟨1, by omega⟩ from Fin.ext (show i.val = 1 by omega)]
+              exact congrArg Sigma.snd hp)
+          (eq_of_heq (Sigma.ext_iff.mp h').2)
       · rintro ⟨⟨e₀, d₀⟩, v'⟩ hmem
         rw [Finset.mem_sigma, Finset.mem_sigma, mem_filter, mem_filter, mem_filter] at hmem
         rcases hmem with ⟨⟨_, ⟨_, hed⟩⟩, ⟨_, hfr', horth⟩⟩
         let v : Fin (2 * (h + 1)) → (Fin n → ZMod 2) := fun i =>
-          if hi0 : i.val = 0 then e₀
-          else if hi1 : i.val = 1 then d₀
-          else v' ⟨i.val - 2, by omega⟩
-        have hv0 : ∀ i : Fin (2 * (h + 1)), i.val = 0 → v i = e₀ := fun i hi => by
-          dsimp only [v]
-          simp only [hi, ↓reduceDIte]
-        have hv1 : ∀ i : Fin (2 * (h + 1)), i.val = 1 → v i = d₀ := fun i hi => by
-          dsimp only [v]
-          rw [dite_eq_right (by omega : ¬ i.val = 0), dite_eq_left hi]
-        have hvt : ∀ (i : Fin (2 * (h + 1))) (h0 : i.val ≠ 0) (h1 : i.val ≠ 1),
-            v i = v' ⟨i.val - 2, by omega⟩ := fun i h0 h1 => by
-          dsimp only [v]
-          simp only [h0, h1, ↓reduceDIte]
-        refine ⟨v, ?_, ?_⟩
-        · rw [mem_filter]
-          refine ⟨mem_univ _, fun i j => ?_⟩
-          by_cases hi0 : i.val = 0 <;> by_cases hj0 : j.val = 0
-          · rw [hv0 i hi0, hv0 j hj0, hB.self_zero, ite_eq_right]
-            simp [hi0, hj0, swapBit]
-          · by_cases hj1 : j.val = 1
-            · rw [hv0 i hi0, hv1 j hj1, hed, ite_eq_left]
-              simp [hi0, hj1, swapBit]
-            · rw [hv0 i hi0, hvt j hj0 hj1, (horth _).1, ite_eq_right]
-              simp [hi0, swapBit, hj1]
-          · by_cases hi1 : i.val = 1
-            · rw [hv1 i hi1, hv0 j hj0, hB.symm d₀ e₀, hed, ite_eq_left]
-              simp [hi1, hj0, swapBit]
-            · rw [hvt i hi0 hi1, hv0 j hj0, hB.symm _ e₀, (horth _).1, ite_eq_right]
-              rw [hj0]
-              exact (Nat.lt_of_lt_of_le (by decide : 0 < 2) (hswap_ge2 i.val (by omega))).ne
-          · by_cases hi1 : i.val = 1 <;> by_cases hj1 : j.val = 1
-            · rw [hv1 i hi1, hv1 j hj1, hB.self_zero, ite_eq_right]
-              simp [hi1, hj1, swapBit]
-            · rw [hv1 i hi1, hvt j hj0 hj1, (horth _).2, ite_eq_right]
-              simp [hi1, swapBit, hj0]
-            · rw [hvt i hi0 hi1, hv1 j hj1, hB.symm _ d₀, (horth _).2, ite_eq_right]
-              rw [hj1]
-              exact (Nat.lt_of_lt_of_le (by decide : 1 < 2) (hswap_ge2 i.val (by omega))).ne
-            · rw [hvt i hi0 hi1, hvt j hj0 hj1, hfr' ⟨i.val - 2, by omega⟩ ⟨j.val - 2, by omega⟩]
-              refine if_congr ?_ rfl rfl
-              have hi2 : i.val = (i.val - 2) + 2 := by omega
-              have hj2 : j.val = (j.val - 2) + 2 := by omega
-              conv_rhs => rw [hi2, hj2, hswap_add2]
-              exact Nat.add_right_cancel_iff.symm
-        · apply Sigma.ext
-          · apply Sigma.ext
-            · exact hv0 ⟨0, by omega⟩ rfl
-            · exact heq_of_eq (hv1 ⟨1, by omega⟩ rfl)
-          · refine heq_of_eq ?_
-            ext k j
-            change v ⟨k.val + 2, by omega⟩ j = v' k j
-            rw [hvt ⟨k.val + 2, by omega⟩ (Nat.succ_ne_zero _)
-              (Nat.succ_ne_succ_iff.mpr (Nat.succ_ne_zero _))]
-            exact congrFun (congrArg v' (Fin.ext (show k.val + 2 - 2 = k.val by omega))) j
-    change S_all.card = _
-    rw [hbij_triple, Finset.card_sigma]
-    have hconst : ∑ p ∈ S_pair,
-        (univ.filter fun v' : Fin (2 * h) → (Fin n → ZMod 2) =>
-          IsSympFrameOf B v' ∧ (∀ k, B p.fst (v' k) = 0 ∧ B p.snd (v' k) = 0)).card =
+          if hi : i.val < 2 then if i.val = 0 then e₀ else d₀ else v' ⟨i.val - 2, by omega⟩
+        refine ⟨v, mem_filter.mpr ⟨mem_univ _, fun i j => ?_⟩, ?_⟩
+        · by_cases hi : i.val < 2 <;> by_cases hj : j.val < 2
+          · simp only [v, hi, hj, ↓reduceDIte]
+            have hi' : i.val = 0 ∨ i.val = 1 := by omega
+            have hj' : j.val = 0 ∨ j.val = 1 := by omega
+            rcases hi' with hi' | hi' <;> rcases hj' with hj' | hj'
+            · simp [hi', hj', swapBit, hB.self_zero]
+            · simp [hi', hj', swapBit, hed]
+            · simp [hi', hj', swapBit, hB.symm d₀ e₀, hed]
+            · simp [hi', hj', swapBit, hB.self_zero]
+          · simp only [v, hi, hj, ↓reduceDIte]
+            have hlt : swapBit i.val < 2 := by
+              unfold swapBit
+              split_ifs <;> omega
+            rw [ite_eq_right (by omega : j.val ≠ swapBit i.val)]
+            split_ifs
+            · exact (horth _).1
+            · exact (horth _).2
+          · simp only [v, hi, hj, ↓reduceDIte]
+            have hge := swapBit_ge_two (by omega : 2 ≤ i.val)
+            rw [ite_eq_right (by omega : j.val ≠ swapBit i.val), hB.symm]
+            split_ifs
+            · exact (horth _).1
+            · exact (horth _).2
+          · simp only [v, hi, hj, ↓reduceDIte]
+            rw [hfr' ⟨i.val - 2, by omega⟩ ⟨j.val - 2, by omega⟩]
+            refine if_congr ?_ rfl rfl
+            have := swapBit_add_two (i.val - 2)
+            rw [show i.val - 2 + 2 = i.val by omega] at this
+            change j.val - 2 = swapBit (i.val - 2) ↔ j.val = swapBit i.val
+            omega
+        · have hv0 : v ⟨0, by omega⟩ = e₀ := by
+            dsimp only [v]
+            simp
+          have hv1 : v ⟨1, by omega⟩ = d₀ := by
+            dsimp only [v]
+            rw [dite_eq_left (by omega : 1 < 2), ite_eq_right (by omega : ¬ (1 = 0))]
+          refine Sigma.ext (Sigma.ext hv0 (heq_of_eq hv1)) (heq_of_eq ?_)
+          ext k j
+          simp [v]
+    have hsum_tail :
+        (∑ p ∈ S_pair, (univ.filter fun v' : Fin (2 * h) → (Fin n → ZMod 2) =>
+          IsSympFrameOf B v' ∧ (∀ k, B p.fst (v' k) = 0 ∧ B p.snd (v' k) = 0)).card) =
         ∑ _p ∈ S_pair, ∏ j ∈ range h,
           (2 ^ ((n - 2) - 2 * j) - 2 ^ ((n - 2) - 2 * h)) * 2 ^ ((n - 2) - 2 * j - 1) :=
-      sum_congr rfl fun p hp => htail_count p.fst p.snd (mem_filter.mp (Finset.mem_sigma.mp hp).2).2
-    rw [hconst, Finset.sum_const, smul_eq_mul, hS_pair_card, Finset.prod_range_succ']
-    rw [mul_comm]
+      Finset.sum_congr rfl fun p hp =>
+        htail_count p.fst p.snd (mem_filter.mp (Finset.mem_sigma.mp hp).2).2
+    have hsum_pair :
+        (∑ e₀ ∈ univ.filter (fun e₀ : Fin n → ZMod 2 => ∃ w, B e₀ w ≠ 0),
+          (univ.filter fun d₀ : Fin n → ZMod 2 => B e₀ d₀ = 1).card) =
+        ∑ _e₀ ∈ univ.filter (fun e₀ : Fin n → ZMod 2 => ∃ w, B e₀ w ≠ 0), 2 ^ (n - 1) :=
+      Finset.sum_congr rfl fun e₀ he₀ => hfiber_e0 e₀ (mem_filter.mp he₀).2
+    rw [hbij_triple, Finset.card_sigma, hsum_tail, Finset.sum_const, smul_eq_mul,
+      Finset.card_sigma, hsum_pair, Finset.sum_const, smul_eq_mul, hchoice_e0,
+      Finset.prod_range_succ', mul_comm]
     congr 1
-    refine Finset.prod_congr rfl fun j _ => ?_
-    have h1 : (n - 2) - 2 * j = n - 2 * (j + 1) := by omega
-    have h2 : (n - 2) - 2 * h = n - 2 * (h + 1) := by omega
-    rw [h1, h2]
+    refine Finset.prod_congr rfl fun j _ => by
+      rw [show (n - 2) - 2 * j = n - 2 * (j + 1) by omega,
+        show (n - 2) - 2 * h = n - 2 * (h + 1) by omega]
 
 /-! ### Counting linearly independent tuples and alternating forms over a fixed frame -/
 
 private theorem card_linearIndependent_tuples (n m : ℕ) (hm : m ≤ n)
     [DecidablePred fun v : Fin m → (Fin n → ZMod 2) => LinearIndependent (ZMod 2) v] :
-    (univ.filter fun v : Fin m → (Fin n → ZMod 2) =>
-      LinearIndependent (ZMod 2) v).card =
+    (univ.filter fun v : Fin m → (Fin n → ZMod 2) => LinearIndependent (ZMod 2) v).card =
       ∏ i ∈ range m, (2 ^ n - 2 ^ i) := by
   classical
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  have hconv : ∀ (k : ℕ) (hk : k ≤ n),
-      (univ.filter fun v : Fin k → (Fin n → ZMod 2) =>
-        LinearIndependent (ZMod 2) v).card =
-        ∏ i ∈ range k, (2 ^ n - 2 ^ i) := fun k => by
-    induction k with
-    | zero =>
-      intro _
-      have huniq : (univ.filter fun v : Fin 0 → (Fin n → ZMod 2) =>
-          LinearIndependent (ZMod 2) v) = univ := by
-        ext v
-        simp only [mem_filter, mem_univ, true_and, iff_true]
-        exact linearIndependent_empty_type
-      rw [huniq, Finset.card_univ, Fintype.card_pi]
-      simp
-    | succ k ih =>
-      intro hk
-      let S_prev := univ.filter fun u : Fin k → (Fin n → ZMod 2) =>
-        LinearIndependent (ZMod 2) u
-      let S_ext := S_prev.sigma fun u =>
-        univ.filter fun w : Fin n → ZMod 2 => w ∉ Submodule.span (ZMod 2) (Set.range u)
-      -- Biject `(k + 1)`-tuples with `(k`-tuple, vector outside its span`)`.
-      have hbij : (univ.filter fun v : Fin (k + 1) → (Fin n → ZMod 2) =>
-          LinearIndependent (ZMod 2) v).card = S_ext.card := by
-        refine Finset.card_bij
-          (fun v _ => ⟨fun i : Fin k => v i.castSucc, v (Fin.last k)⟩) ?_ ?_ ?_
-        · intro v hv
-          have hli := (mem_filter.mp hv).2
-          rw [Finset.mem_sigma, mem_filter, mem_filter]
-          refine ⟨⟨mem_univ _, hli.comp Fin.castSucc (Fin.castSucc_injective k)⟩, ⟨mem_univ _, ?_⟩⟩
-          intro hmem
-          have hnot := hli.notMem_span_image (s := Set.range Fin.castSucc)
-            (fun ⟨i, hi⟩ => Fin.castSucc_ne_last i hi)
-          have himg : v '' Set.range Fin.castSucc = Set.range (fun i : Fin k => v i.castSucc) :=
-            (Set.range_comp v Fin.castSucc).symm
-          rw [himg] at hnot
-          exact hnot hmem
-        · intro v₁ _ v₂ _ h'
-          have hinit : (fun i : Fin k => v₁ i.castSucc) = (fun i : Fin k => v₂ i.castSucc) :=
-            congrArg Sigma.fst h'
-          have hlast : v₁ (Fin.last k) = v₂ (Fin.last k) := eq_of_heq (Sigma.ext_iff.mp h').2
-          ext i j
-          refine Fin.lastCases ?_ ?_ i
-          · exact congrFun hlast j
-          · intro r
-            exact congrFun (congrFun hinit r) j
-        · rintro ⟨u, w⟩ hmem
-          rw [Finset.mem_sigma, mem_filter, mem_filter] at hmem
-          rcases hmem with ⟨⟨_, hli_u⟩, ⟨_, hw⟩⟩
-          let v : Fin (k + 1) → (Fin n → ZMod 2) := Fin.snoc u w
-          refine ⟨v, ?_, ?_⟩
-          · rw [mem_filter]
-            refine ⟨mem_univ _, ?_⟩
-            rw [Fintype.linearIndependent_iff]
-            intro g hg
-            rw [Fin.sum_univ_castSucc] at hg
-            have hgw : g (Fin.last k) = 0 := by
-              by_contra hne
-              have h1 : g (Fin.last k) = 1 := ZMod.eq_one_of_ne_zero hne
-              rw [h1, one_smul] at hg
-              have hw_eq : w = ∑ i : Fin k, g i.castSucc • u i := by
-                ext j
-                have hj := congrFun hg j
-                simp only [Pi.add_apply, Pi.zero_apply, v, Fin.snoc_castSucc, Fin.snoc_last] at hj
-                exact (CharTwo.add_eq_zero.mp hj).symm
-              apply hw
-              dsimp only
-              rw [hw_eq]
-              exact Submodule.sum_mem (Submodule.span (ZMod 2) (Set.range u)) fun (i : Fin k) _ =>
-                Submodule.smul_mem _ (g i.castSucc)
-                  (Submodule.subset_span (Set.mem_range_self i))
-            have hsum0 : ∑ i : Fin k, g i.castSucc • u i = 0 := by
-              simpa [v, hgw] using hg
-            have hinit := (Fintype.linearIndependent_iff.mp hli_u) (fun i => g i.castSucc) hsum0
-            intro i
-            refine Fin.lastCases hgw hinit i
-          · apply Sigma.ext
-            · ext i j
-              simp [v]
-            · exact heq_of_eq (by simp [v])
-      rw [hbij, Finset.card_sigma]
-      have hconst : ∑ u ∈ S_prev,
-          (univ.filter fun w : Fin n → ZMod 2 =>
-            w ∉ Submodule.span (ZMod 2) (Set.range u)).card =
-          ∑ _u ∈ S_prev, (2 ^ n - 2 ^ k) := by
-        refine sum_congr rfl fun u hu => ?_
-        have hli := (mem_filter.mp hu).2
-        have hdim : Module.finrank (ZMod 2) (Submodule.span (ZMod 2) (Set.range u)) = k := by
-          rw [finrank_span_eq_card hli, Fintype.card_fin]
-        have hcard_span := card_submodule_eq_pow_finrank (Submodule.span (ZMod 2) (Set.range u))
-        rw [hdim] at hcard_span
-        have hdisj : Disjoint
-            (univ.filter fun w : Fin n → ZMod 2 => w ∈ Submodule.span (ZMod 2) (Set.range u))
-            (univ.filter fun w : Fin n → ZMod 2 => w ∉ Submodule.span (ZMod 2) (Set.range u)) := by
-          rw [Finset.disjoint_left]
-          intro w h1 h2
-          exact (mem_filter.mp h2).2 (mem_filter.mp h1).2
-        have hunion :
-            (univ.filter fun w : Fin n → ZMod 2 => w ∈ Submodule.span (ZMod 2) (Set.range u)) ∪
-            (univ.filter fun w : Fin n → ZMod 2 => w ∉ Submodule.span (ZMod 2) (Set.range u)) =
-            univ := by
-          ext w
-          simp [em]
-        have hsum := Finset.card_union_of_disjoint hdisj
-        rw [hunion, card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card, hcard_span] at hsum
-        omega
-      rw [hconst, Finset.sum_const, smul_eq_mul, ih (by omega), Finset.prod_range_succ]
-  convert hconv m hm
+  suffices hmain : ∀ k ≤ n,
+      (univ.filter fun v : Fin k → (Fin n → ZMod 2) => LinearIndependent (ZMod 2) v).card =
+        ∏ i ∈ range k, (2 ^ n - 2 ^ i) by
+    convert hmain m hm
+  intro k
+  induction k with
+  | zero =>
+    intro _
+    rw [Finset.filter_true_of_mem fun _ _ => linearIndependent_empty_type,
+      Finset.card_univ, Fintype.card_unique]
+    rfl
+  | succ k ih =>
+    intro hk
+    let S_prev := univ.filter fun u : Fin k → (Fin n → ZMod 2) => LinearIndependent (ZMod 2) u
+    let S_ext := S_prev.sigma fun u =>
+      univ.filter fun w : Fin n → ZMod 2 => w ∉ Submodule.span (ZMod 2) (Set.range u)
+    have hbij : (univ.filter fun v : Fin (k + 1) → (Fin n → ZMod 2) =>
+        LinearIndependent (ZMod 2) v).card = S_ext.card := by
+      refine Finset.card_bij
+        (fun v _ => ⟨fun i : Fin k => v i.castSucc, v (Fin.last k)⟩) ?_ ?_ ?_
+      · intro v hv
+        have hli := (mem_filter.mp hv).2
+        refine Finset.mem_sigma.mpr
+          ⟨mem_filter.mpr ⟨mem_univ _, hli.comp Fin.castSucc (Fin.castSucc_injective k)⟩,
+            mem_filter.mpr ⟨mem_univ _, fun hmem => ?_⟩⟩
+        have hnot := hli.notMem_span_image (s := Set.range Fin.castSucc)
+          (fun ⟨i, hi⟩ => Fin.castSucc_ne_last i hi)
+        rw [← Set.range_comp] at hnot
+        exact hnot hmem
+      · intro v₁ _ v₂ _ h'
+        have hinit := congrArg Sigma.fst h'
+        have hlast := eq_of_heq (Sigma.ext_iff.mp h').2
+        ext i j
+        refine Fin.lastCases (congrFun hlast j) (fun r => congrFun (congrFun hinit r) j) i
+      · rintro ⟨u, w⟩ hmem
+        rw [Finset.mem_sigma, mem_filter, mem_filter] at hmem
+        rcases hmem with ⟨⟨_, hli_u⟩, ⟨_, hw⟩⟩
+        dsimp only at hli_u hw
+        refine ⟨Fin.snoc u w, mem_filter.mpr ⟨mem_univ _, ?_⟩,
+          Sigma.ext (funext fun i => by simp) (heq_of_eq (by simp))⟩
+        rw [Fintype.linearIndependent_iff]
+        intro g hg
+        rw [Fin.sum_univ_castSucc] at hg
+        have hgw : g (Fin.last k) = 0 := by
+          by_contra hne
+          rw [ZMod.eq_one_of_ne_zero hne, one_smul] at hg
+          have hw_eq : w = ∑ i : Fin k, g i.castSucc • u i := funext fun j =>
+            (CharTwo.add_eq_zero.mp (by
+              simpa [Fin.snoc_castSucc, Fin.snoc_last] using congrFun hg j)).symm
+          exact hw (hw_eq ▸ Submodule.sum_mem _ fun i _ =>
+            Submodule.smul_mem _ _ (Submodule.subset_span (Set.mem_range_self i)))
+        have hinit := (Fintype.linearIndependent_iff.mp hli_u) (fun i => g i.castSucc)
+          (by simpa [hgw] using hg)
+        exact fun i => Fin.lastCases hgw hinit i
+    rw [hbij, Finset.card_sigma]
+    have hconst : ∀ u ∈ S_prev,
+        (univ.filter fun w : Fin n → ZMod 2 => w ∉ Submodule.span (ZMod 2) (Set.range u)).card =
+          2 ^ n - 2 ^ k := fun u hu => by
+      have hcard := card_submodule_eq_pow_finrank (Submodule.span (ZMod 2) (Set.range u))
+      rw [finrank_span_eq_card (mem_filter.mp hu).2, Fintype.card_fin] at hcard
+      have hsum := Finset.card_filter_add_card_filter_not
+        (s := (univ : Finset (Fin n → ZMod 2))) (· ∈ Submodule.span (ZMod 2) (Set.range u))
+      rw [card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card, hcard] at hsum
+      omega
+    rw [Finset.sum_congr rfl hconst, Finset.sum_const, smul_eq_mul, ih (by omega),
+      Finset.prod_range_succ]
+
+private theorem isSympFrameOf_eval_span_swap {n h : ℕ}
+    {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
+    {v : Fin (2 * h) → (Fin n → ZMod 2)} (hfr : IsSympFrameOf B v)
+    (c : Fin (2 * h) → ZMod 2) (k : Fin (2 * h)) :
+    B (∑ i : Fin (2 * h), c i • v i) (v ⟨swapBit k.val, swapBit_lt k.isLt⟩) = c k := by
+  rw [isAltSymBilin_sum_left hB, Finset.sum_eq_single k]
+  · rw [isAltSymBilin_smul_left hB, hfr]
+    simp
+  · intro l _ hlk
+    rw [isAltSymBilin_smul_left hB, hfr]
+    have hne : swapBit k.val ≠ swapBit l.val := fun h' =>
+      hlk (Fin.ext (swapBit_injective h')).symm
+    simp [hne]
+  · intro hnot
+    exact absurd (mem_univ k) hnot
 
 private theorem linearIndependent_of_isSympFrameOf {n h : ℕ}
     {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2} (hB : IsAltSymBilin B)
@@ -507,21 +381,7 @@ private theorem linearIndependent_of_isSympFrameOf {n h : ℕ}
     LinearIndependent (ZMod 2) v := by
   rw [Fintype.linearIndependent_iff]
   intro g hg k
-  have h0 : B (∑ i : Fin (2 * h), g i • v i) (v ⟨swapBit k.val, swapBit_lt k.isLt⟩) = 0 := by
-    rw [hg, isAltSymBilin_zero_left hB]
-  rw [isAltSymBilin_sum_left hB, Finset.sum_eq_single k] at h0
-  · rw [isAltSymBilin_smul_left hB, hfr k ⟨swapBit k.val, swapBit_lt k.isLt⟩] at h0
-    simpa using h0
-  · intro i _ hik
-    rw [isAltSymBilin_smul_left hB, hfr i ⟨swapBit k.val, swapBit_lt k.isLt⟩]
-    have hne : swapBit k.val ≠ swapBit i.val := fun heq => by
-      apply hik
-      have := congrArg swapBit heq
-      rw [swapBit_swapBit, swapBit_swapBit] at this
-      exact (Fin.ext this).symm
-    simp [hne]
-  · intro hnot
-    exact absurd (mem_univ k) hnot
+  rw [← isSympFrameOf_eval_span_swap hB hfr g k, hg, isAltSymBilin_zero_left hB]
 
 private def stdSymp {h : ℕ} (a b : Fin (2 * h) → ZMod 2) : ZMod 2 :=
   ∑ i : Fin (2 * h), a i * b ⟨swapBit i.val, swapBit_lt i.isLt⟩
@@ -575,291 +435,147 @@ private theorem card_altBilin_of_frame {n h : ℕ} (hh : 2 * h ≤ n)
     rw [Module.finrank_fintype_fun_eq_card, Fintype.card_fin, hUdim] at hsum
     omega
   let eW : (Fin (n - 2 * h) → ZMod 2) ≃ₗ[ZMod 2] W₀ :=
-    LinearEquiv.ofFinrankEq _ _ (by
-      rw [Module.finrank_fintype_fun_eq_card, Fintype.card_fin, hWdim])
-  let M : ((Fin (2 * h) → ZMod 2) × (Fin (n - 2 * h) → ZMod 2)) →ₗ[ZMod 2] (Fin n → ZMod 2) :=
-    { toFun := fun p => (∑ i : Fin (2 * h), p.fst i • v i) + (eW p.snd).val
-      map_add' := fun p₁ p₂ => by
-        simp only [Prod.fst_add, Prod.snd_add, Pi.add_apply, add_smul, Finset.sum_add_distrib,
-          map_add, Submodule.coe_add]
-        abel
-      map_smul' := fun c p => by
-        simp [smul_add, Finset.smul_sum, smul_smul] }
-  have hMinj : Function.Injective M := by
-    rw [injective_iff_map_eq_zero]
-    rintro ⟨a, r⟩ h0
-    have hsumU : (∑ i : Fin (2 * h), a i • v i) ∈ U :=
-      Submodule.sum_mem U fun i _ => Submodule.smul_mem U _ (Submodule.subset_span ⟨i, rfl⟩)
-    have hEq : (∑ i : Fin (2 * h), a i • v i) = (eW r).val := by
-      ext j
-      have hj := congrFun h0 j
-      simp only [M, LinearMap.coe_mk, AddHom.coe_mk, Pi.add_apply, Pi.zero_apply] at hj
-      exact CharTwo.add_eq_zero.mp hj
-    have hmem : (eW r).val ∈ U ⊓ W₀ := ⟨hEq ▸ hsumU, (eW r).property⟩
-    rw [hcompl.inf_eq_bot, Submodule.mem_bot] at hmem
-    have hr : r = 0 := eW.injective ((Subtype.ext hmem).trans (map_zero eW).symm)
-    rw [hmem] at hEq
-    have ha : a = 0 := funext ((Fintype.linearIndependent_iff.mp hli) a hEq)
-    exact Prod.ext ha hr
-  have hMbij : Function.Bijective M := by
-    have hsum : 2 * h + (n - 2 * h) = n := by omega
-    have hcard : Fintype.card ((Fin (2 * h) → ZMod 2) × (Fin (n - 2 * h) → ZMod 2)) =
-        Fintype.card (Fin n → ZMod 2) := by
-      simp [Fintype.card_prod, Fintype.card_pi, ← pow_add, hsum]
-    exact (Fintype.bijective_iff_injective_and_card M).mpr ⟨hMinj, hcard⟩
-  let Meq : ((Fin (2 * h) → ZMod 2) × (Fin (n - 2 * h) → ZMod 2)) ≃ₗ[ZMod 2] (Fin n → ZMod 2) :=
-    LinearEquiv.ofBijective M hMbij
-  have hMeq_v : ∀ k : Fin (2 * h), Meq (Pi.single k 1, 0) = v k := fun k => by
-    change (∑ i : Fin (2 * h), (Pi.single (M := fun _ => ZMod 2) k 1 i) • v i) + (eW 0).val = v k
-    rw [map_zero, Submodule.coe_zero, add_zero, Finset.sum_eq_single k]
+    LinearEquiv.ofFinrankEq _ _
+      (by rw [Module.finrank_fintype_fun_eq_card, Fintype.card_fin, hWdim])
+  let Meq := directSumSplitEquiv v W₀ eW hli hcompl.disjoint
+  -- Step 2: Biject admissible alternating forms with `(n - 2 * h) × (2 * h)` matrices `T`.
+  let mkProj (T : Fin (n - 2 * h) → Fin (2 * h) → ZMod 2) :
+      (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin (2 * h) → ZMod 2) :=
+    { toFun := fun z k => (Meq.symm z).fst k + ∑ j : Fin (n - 2 * h), (Meq.symm z).snd j * T j k
+      map_add' := fun _ _ => funext fun _ => by
+        simp only [map_add, Prod.fst_add, Prod.snd_add, Pi.add_apply, add_mul,
+          Finset.sum_add_distrib]
+        ring
+      map_smul' := fun _ _ => funext fun _ => by simp [Finset.mul_sum, mul_add, mul_assoc] }
+  let mkB (T : Fin (n - 2 * h) → Fin (2 * h) → ZMod 2) (x y : Fin n → ZMod 2) : ZMod 2 :=
+    stdSymp (mkProj T x) (mkProj T y)
+  have hπv : ∀ T (k : Fin (2 * h)), mkProj T (v k) = Pi.single k 1 := fun T k => by
+    ext l
+    have hsym : Meq.symm (v k) = (Pi.single k 1, 0) := by
+      rw [← directSumSplitEquiv_single_zero v W₀ eW hli hcompl.disjoint k, Meq.symm_apply_apply]
+    simp [mkProj, hsym]
+  have hπw : ∀ T (j : Fin (n - 2 * h)), mkProj T (eW (Pi.single j 1)).val = T j := fun T j => by
+    ext k
+    have hsym : Meq.symm (eW (Pi.single j 1)).val = (0, Pi.single j 1) := by
+      rw [← directSumSplitEquiv_zero_snd v W₀ eW hli hcompl.disjoint, Meq.symm_apply_apply]
+    simp [mkProj, hsym, Pi.single_apply]
+  have hstd_single : ∀ (a : Fin (2 * h) → ZMod 2) (k : Fin (2 * h)),
+      stdSymp a (Pi.single ⟨swapBit k.val, swapBit_lt k.isLt⟩ 1) = a k := fun a k => by
+    unfold stdSymp
+    rw [Finset.sum_eq_single k]
     · simp
-    · intro i _ hik
-      simp [hik]
+    · intro l _ hlk
+      have hne : (⟨swapBit l.val, swapBit_lt l.isLt⟩ : Fin (2 * h)) ≠
+          ⟨swapBit k.val, swapBit_lt k.isLt⟩ :=
+        fun h' => hlk (Fin.ext (swapBit_injective (congrArg Fin.val h')))
+      simp [hne]
     · intro hnot
       exact absurd (mem_univ k) hnot
-  have hMeq_w : ∀ r : Fin (n - 2 * h) → ZMod 2, Meq (0, r) = (eW r).val := fun r => by
-    change (∑ i : Fin (2 * h), (0 : ZMod 2) • v i) + (eW r).val = (eW r).val
-    simp
-  -- Step 2: Biject admissible alternating forms with `(n - 2 * h) × (2 * h)` matrices `T`.
   have hbij : (univ.filter fun B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2 =>
       IsAltSymBilin B ∧
       (univ.filter fun u : Fin n → ZMod 2 => ∀ w, B u w = 0).card = 2 ^ (n - 2 * h) ∧
       IsSympFrameOf B v).card =
       (univ : Finset (Fin (n - 2 * h) → Fin (2 * h) → ZMod 2)).card := by
     symm
-    let mkB (T : Fin (n - 2 * h) → Fin (2 * h) → ZMod 2)
-        (x y : Fin n → ZMod 2) : ZMod 2 :=
-      let π : (Fin n → ZMod 2) → (Fin (2 * h) → ZMod 2) := fun z k =>
-        (Meq.symm z).fst k + ∑ j : Fin (n - 2 * h), (Meq.symm z).snd j * T j k
-      stdSymp (π x) (π y)
-    have hstd_single : ∀ (a : Fin (2 * h) → ZMod 2) (k : Fin (2 * h)),
-        stdSymp a (Pi.single ⟨swapBit k.val, swapBit_lt k.isLt⟩ 1) = a k := fun a k => by
-      unfold stdSymp
-      rw [Finset.sum_eq_single k]
-      · simp
-      · intro l _ hlk
-        have hne : (⟨swapBit l.val, swapBit_lt l.isLt⟩ : Fin (2 * h)) ≠
-            ⟨swapBit k.val, swapBit_lt k.isLt⟩ :=
-          fun h' => hlk (Fin.ext (swapBit_injective (congrArg Fin.val h')))
-        simp [hne]
-      · intro hnot
-        exact absurd (mem_univ k) hnot
     refine Finset.card_bij (fun T _ => mkB T) ?_ ?_ ?_
-    · -- Well-definedness: `mkB T` is alternating with radical size `2 ^ (n - 2 * h)` and frame `v`.
-      intro T _
-      let πL : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin (2 * h) → ZMod 2) :=
-        { toFun := fun z k => (Meq.symm z).fst k +
-            ∑ j : Fin (n - 2 * h), (Meq.symm z).snd j * T j k
-          map_add' := fun z₁ z₂ => by
-            ext k
-            simp only [map_add, Prod.fst_add, Prod.snd_add, Pi.add_apply, add_mul,
-              Finset.sum_add_distrib]
-            ring
-          map_smul' := fun c z => by
-            ext k
-            simp [Finset.mul_sum, mul_add, mul_assoc] }
-      have hπv : ∀ k : Fin (2 * h), πL (v k) = Pi.single k 1 := fun k => by
-        ext l
-        have hsym : Meq.symm (v k) = (Pi.single k 1, 0) := by
-          rw [← hMeq_v k, Meq.symm_apply_apply]
-        simp [πL, hsym]
+    · intro T _
       have hB_alt : IsAltSymBilin (mkB T) :=
-        ⟨fun x y₁ y₂ => by
-           change stdSymp (πL x) (πL (y₁ + y₂)) = stdSymp (πL x) (πL y₁) + stdSymp (πL x) (πL y₂)
-           rw [map_add, (stdSymp_isAltSymBilin h).add_right],
+        ⟨fun _ _ _ => by simp only [mkB, map_add, (stdSymp_isAltSymBilin h).add_right],
          fun _ _ => (stdSymp_isAltSymBilin h).symm _ _,
          fun _ => (stdSymp_isAltSymBilin h).self_zero _⟩
       have hfr : IsSympFrameOf (mkB T) v := fun i j => by
-        change stdSymp (πL (v i)) (πL (v j)) = _
-        rw [hπv i, hπv j]
+        simp only [mkB, hπv]
         unfold stdSymp
         rw [Finset.sum_eq_single i]
         · simp only [Pi.single_eq_same, one_mul, Pi.single_apply]
           exact if_congr (Fin.ext_iff.trans eq_comm) rfl rfl
-        · intro l _ hli
-          simp [Pi.single_apply, hli]
+        · intro l _ hli'
+          simp [Pi.single_apply, hli']
         · intro hnot
           exact absurd (mem_univ i) hnot
       have hker_eq : (univ.filter fun u : Fin n → ZMod 2 => ∀ w, mkB T u w = 0) =
-          univ.filter fun u : Fin n → ZMod 2 => u ∈ LinearMap.ker πL := by
+          univ.filter fun u : Fin n → ZMod 2 => u ∈ LinearMap.ker (mkProj T) := by
         ext u
-        simp only [mem_filter, mem_univ, true_and]
-        rw [LinearMap.mem_ker]
-        constructor
-        · intro hall
-          ext k
-          have h0 := hall (v ⟨swapBit k.val, swapBit_lt k.isLt⟩)
-          change stdSymp (πL u) (πL (v ⟨swapBit k.val, swapBit_lt k.isLt⟩)) = 0 at h0
-          rw [hπv, hstd_single] at h0
-          exact h0
-        · intro hu w
-          change stdSymp (πL u) (πL w) = 0
-          rw [hu]
-          exact isAltSymBilin_zero_left (stdSymp_isAltSymBilin h) _
-      have hsurj : Function.Surjective πL := fun a => by
-        refine ⟨∑ k : Fin (2 * h), a k • v k, ?_⟩
-        rw [map_sum]
-        ext l
-        simp only [Finset.sum_apply, map_smul, hπv, Pi.smul_apply, smul_eq_mul, Pi.single_apply]
-        simp
-      have hker_dim : Module.finrank (ZMod 2) (LinearMap.ker πL) = n - 2 * h := by
-        have hrn := LinearMap.finrank_range_add_finrank_ker πL
-        rw [LinearMap.range_eq_top.mpr hsurj, finrank_top, Module.finrank_fintype_fun_eq_card,
-          Module.finrank_fintype_fun_eq_card, Fintype.card_fin, Fintype.card_fin] at hrn
-        omega
-      rw [mem_filter]
-      refine ⟨mem_univ _, hB_alt, ?_, hfr⟩
-      rw [hker_eq, card_submodule_eq_pow_finrank, hker_dim]
-    · -- Injectivity: evaluate `mkB T` on `(eW (Pi.single j 1), v (swapBit k))` to recover `T j k`.
-      intro T₁ _ T₂ _ hEq
+        simp only [mem_filter, mem_univ, true_and, LinearMap.mem_ker]
+        refine ⟨fun hall => funext fun k => by
+            simpa [mkB, hπv, hstd_single] using hall (v ⟨swapBit k.val, swapBit_lt k.isLt⟩),
+          fun hu w => by simp [mkB, hu, isAltSymBilin_zero_left (stdSymp_isAltSymBilin h)]⟩
+      have hsurj : Function.Surjective (mkProj T) := fun a =>
+        ⟨Meq (a, 0), funext fun k => by simp [mkProj, Meq.symm_apply_apply]⟩
+      refine mem_filter.mpr ⟨mem_univ _, hB_alt, ?_, hfr⟩
+      rw [hker_eq, ← Fintype.card_subtype, LinearMap.card_ker_eq_pow_sub_finrank (mkProj T),
+        LinearMap.range_eq_top.mpr hsurj, finrank_top, Module.finrank_fintype_fun_eq_card,
+        Module.finrank_fintype_fun_eq_card, Fintype.card_fin, Fintype.card_fin, ZMod.card]
+    · intro T₁ _ T₂ _ hEq
       ext j k
-      let r : Fin (n - 2 * h) → ZMod 2 := Pi.single j 1
-      have h1 := congrFun (congrFun hEq (eW r).val) (v ⟨swapBit k.val, swapBit_lt k.isLt⟩)
-      have hsym_w : Meq.symm (eW r).val = (0, r) := by
-        rw [← hMeq_w r, Meq.symm_apply_apply]
-      have hsym_v : Meq.symm (v ⟨swapBit k.val, swapBit_lt k.isLt⟩) =
-          (Pi.single ⟨swapBit k.val, swapBit_lt k.isLt⟩ 1, 0) := by
-        rw [← hMeq_v, Meq.symm_apply_apply]
-      have heval : ∀ T : Fin (n - 2 * h) → Fin (2 * h) → ZMod 2,
-          mkB T (eW r).val (v ⟨swapBit k.val, swapBit_lt k.isLt⟩) = T j k := fun T => by
-        dsimp only [mkB]
-        rw [hsym_w, hsym_v]
-        have harg2 : (fun l : Fin (2 * h) =>
-            ((Pi.single (M := fun _ => ZMod 2) ⟨swapBit k.val, swapBit_lt k.isLt⟩ 1,
-              (0 : Fin (n - 2 * h) → ZMod 2)).fst l +
-              ∑ i : Fin (n - 2 * h), (0 : Fin (n - 2 * h) → ZMod 2) i * T i l)) =
-            Pi.single ⟨swapBit k.val, swapBit_lt k.isLt⟩ 1 := by
-          ext l
-          simp
-        rw [harg2, hstd_single]
-        simp [r, Pi.single_apply]
-      rwa [heval T₁, heval T₂] at h1
-    · -- Surjectivity: `U ⊕ altRad hB = ⊤`, so `B` factors through the projection along
-      -- `altRad hB`.
-      intro B hBmem
+      have h1 := congrFun (congrFun hEq (eW (Pi.single j 1)).val)
+        (v ⟨swapBit k.val, swapBit_lt k.isLt⟩)
+      simpa [mkB, hπw, hπv, hstd_single] using h1
+    · intro B hBmem
       rcases (mem_filter.mp hBmem).2 with ⟨hB, hrad, hfr⟩
       let T : Fin (n - 2 * h) → Fin (2 * h) → ZMod 2 := fun j k =>
         B (eW (Pi.single j 1)).val (v ⟨swapBit k.val, swapBit_lt k.isLt⟩)
-      refine ⟨T, mem_univ _, ?_⟩
-      have hB_span_swap : ∀ (c : Fin (2 * h) → ZMod 2) (k : Fin (2 * h)),
-          B (∑ i : Fin (2 * h), c i • v i) (v ⟨swapBit k.val, swapBit_lt k.isLt⟩) = c k := by
-        intro c k
-        rw [isAltSymBilin_sum_left hB, Finset.sum_eq_single k]
-        · rw [isAltSymBilin_smul_left hB, hfr]
-          simp
-        · intro l _ hlk
-          rw [isAltSymBilin_smul_left hB, hfr]
-          have hne : swapBit k.val ≠ swapBit l.val :=
-            fun h' => hlk (Fin.ext (swapBit_injective h')).symm
-          simp [hne]
-        · intro hnot
-          exact absurd (mem_univ k) hnot
-      have hrad_dim : Module.finrank (ZMod 2) (altRad hB) = n - 2 * h := by
-        have hcard := card_submodule_eq_pow_finrank (altRad hB)
-        have heq : (univ.filter fun u : Fin n → ZMod 2 => u ∈ altRad hB) =
-            univ.filter fun u : Fin n → ZMod 2 => ∀ w, B u w = 0 := by
-          ext u
-          simp [altRad]
-        rw [heq, hrad] at hcard
-        exact Nat.pow_right_injective (by omega : 1 < 2) hcard.symm
+      have hrad_dim : Module.finrank (ZMod 2) (altRad hB) = n - 2 * h :=
+        finrank_eq_of_card_submodule (altRad hB) (by simpa [altRad] using hrad)
       have hdisj_rad : Disjoint U (altRad hB) := by
         rw [Submodule.disjoint_def]
         intro u huU huR
         rw [Submodule.mem_span_range_iff_exists_fun] at huU
         obtain ⟨c, rfl⟩ := huU
-        have hc0 : ∀ k : Fin (2 * h), c k = 0 := fun k => by
-          rw [← hB_span_swap c k]
-          exact huR (v ⟨swapBit k.val, swapBit_lt k.isLt⟩)
-        simp [hc0]
-      have hsup_rad : U ⊔ altRad hB = ⊤ := by
-        apply Submodule.eq_top_of_finrank_eq
+        simp [fun k => (isSympFrameOf_eval_span_swap hB hfr c k).symm.trans (huR _)]
+      have hsup_rad : U ⊔ altRad hB = ⊤ := Submodule.eq_top_of_finrank_eq <| by
         have hadd := Submodule.finrank_sup_add_finrank_inf_eq U (altRad hB)
         rw [disjoint_iff.mp hdisj_rad, finrank_bot, add_zero, hUdim, hrad_dim] at hadd
         rw [Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
         omega
-      have hproj_rad : ∀ j : Fin (n - 2 * h),
-          (eW (Pi.single j 1)).val + ∑ k : Fin (2 * h), T j k • v k ∈ altRad hB := fun j => by
-        have hmem : (eW (Pi.single j 1)).val ∈ U ⊔ altRad hB := by
-          rw [hsup_rad]
-          trivial
-        obtain ⟨u, huU, r, hrR, hur⟩ := Submodule.mem_sup.mp hmem
+      have hB_eq_proj : ∀ (z : Fin n → ZMod 2) (k : Fin (2 * h)),
+          B z (v ⟨swapBit k.val, swapBit_lt k.isLt⟩) = mkProj T z k := fun z k => by
+        let a := (Meq.symm z).fst
+        let r := (Meq.symm z).snd
+        have hr_exp : (eW r).val = ∑ j : Fin (n - 2 * h), r j • (eW (Pi.single j 1)).val := by
+          have hr1 : r = ∑ j : Fin (n - 2 * h), r j • Pi.single j (1 : ZMod 2) :=
+            funext fun l => by simp [Pi.single_apply]
+          conv_lhs => rw [hr1, map_sum, Submodule.coe_sum]
+          exact sum_congr rfl fun j _ => by simp
+        have hz : z = (∑ i : Fin (2 * h), a i • v i) + (eW r).val :=
+          (Meq.apply_symm_apply z).symm.trans
+            (directSumSplitEquiv_apply v W₀ eW hli hcompl.disjoint _)
+        conv_lhs =>
+          rw [hz, isAltSymBilin_add_left hB, isSympFrameOf_eval_span_swap hB hfr, hr_exp,
+            isAltSymBilin_sum_left hB]
+        exact congrArg (a k + ·) (sum_congr rfl fun j _ => isAltSymBilin_smul_left hB ..)
+      have hdecomp : ∀ z : Fin n → ZMod 2,
+          z + ∑ k : Fin (2 * h), mkProj T z k • v k ∈ altRad hB := fun z => by
+        obtain ⟨u, huU, r, hrR, hur⟩ :=
+          Submodule.mem_sup.mp (hsup_rad.symm ▸ trivial : z ∈ U ⊔ altRad hB)
         rw [Submodule.mem_span_range_iff_exists_fun] at huU
         obtain ⟨c, rfl⟩ := huU
-        have hc : ∀ k : Fin (2 * h), c k = T j k := fun k => by
-          have h0 : B (eW (Pi.single j 1)).val (v ⟨swapBit k.val, swapBit_lt k.isLt⟩) =
-              B (∑ i : Fin (2 * h), c i • v i) (v ⟨swapBit k.val, swapBit_lt k.isLt⟩) := by
-            rw [← hur, isAltSymBilin_add_left hB, hrR _, add_zero]
-          rw [hB_span_swap] at h0
-          exact h0.symm
-        have hsum_eq : (eW (Pi.single j 1)).val + ∑ k : Fin (2 * h), T j k • v k = r := by
+        have hc : ∀ k, c k = mkProj T z k := fun k => by
+          rw [← hB_eq_proj, ← hur, isAltSymBilin_add_left hB, hrR _, add_zero,
+            isSympFrameOf_eval_span_swap hB hfr]
+        have hsum_eq : z + ∑ k : Fin (2 * h), mkProj T z k • v k = r := by
           simp_rw [← hc]
           rw [← hur]
           ext i
           simp only [Pi.add_apply]
-          rw [add_right_comm, CharTwo.add_self_eq_zero, zero_add]
-        rw [hsum_eq]
-        exact hrR
-      have hdecomp_rad : ∀ z : Fin n → ZMod 2,
-          z + ∑ k : Fin (2 * h),
-            ((Meq.symm z).fst k + ∑ j : Fin (n - 2 * h), (Meq.symm z).snd j * T j k) • v k ∈
-            altRad hB := fun z => by
-        let a := (Meq.symm z).fst
-        let r := (Meq.symm z).snd
-        have hz : z = (∑ k : Fin (2 * h), a k • v k) + (eW r).val :=
-          (Meq.apply_symm_apply z).symm
-        have hr_exp : (eW r).val = ∑ j : Fin (n - 2 * h), r j • (eW (Pi.single j 1)).val := by
-          have hr1 : r = ∑ j : Fin (n - 2 * h), r j • Pi.single j (1 : ZMod 2) := by
-            ext l
-            simp [Pi.single_apply]
-          conv_lhs => rw [hr1, map_sum, Submodule.coe_sum]
-          exact sum_congr rfl fun j _ => by simp
-        have hdiff : z + ∑ k : Fin (2 * h),
-            (a k + ∑ j : Fin (n - 2 * h), r j * T j k) • v k =
-            ∑ j : Fin (n - 2 * h), r j •
-              ((eW (Pi.single j 1)).val + ∑ k : Fin (2 * h), T j k • v k) := by
-          rw [hz, hr_exp]
-          ext i
-          have hlin : (∑ k : Fin (2 * h), a k * v k i) +
-              (∑ j : Fin (n - 2 * h), r j * (eW (Pi.single j 1)).val i) +
-              ∑ k : Fin (2 * h), (a k + ∑ j : Fin (n - 2 * h), r j * T j k) * v k i =
-              ((∑ k : Fin (2 * h), a k * v k i) + ∑ k : Fin (2 * h), a k * v k i) +
-              ∑ j : Fin (n - 2 * h), r j *
-                ((eW (Pi.single j 1)).val i + ∑ k : Fin (2 * h), T j k * v k i) := by
-            sum_ring
-          simpa only [Pi.add_apply, Finset.sum_apply, Pi.smul_apply, smul_eq_mul,
-            CharTwo.add_self_eq_zero, zero_add] using hlin
-        rw [hdiff]
-        exact Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (hproj_rad j)
-      ext x y
-      let px : Fin (2 * h) → ZMod 2 := fun k =>
-        (Meq.symm x).fst k + ∑ j : Fin (n - 2 * h), (Meq.symm x).snd j * T j k
-      let py : Fin (2 * h) → ZMod 2 := fun k =>
-        (Meq.symm y).fst k + ∑ j : Fin (n - 2 * h), (Meq.symm y).snd j * T j k
-      have hrx := hdecomp_rad x
-      have hry := hdecomp_rad y
-      have hBx : B x y = B (∑ k : Fin (2 * h), px k • v k) (∑ l : Fin (2 * h), py l • v l) := by
-        have h1 : B (x + ∑ k : Fin (2 * h), px k • v k) y = 0 := hrx y
-        rw [isAltSymBilin_add_left hB] at h1
-        have h2 : B x y = B (∑ k : Fin (2 * h), px k • v k) y := CharTwo.add_eq_zero.mp h1
-        have h3 : B (∑ k : Fin (2 * h), px k • v k) (y + ∑ l : Fin (2 * h), py l • v l) = 0 := by
-          rw [hB.symm]
-          exact hry _
-        rw [hB.add_right] at h3
-        rw [h2]
-        exact CharTwo.add_eq_zero.mp h3
+          rw [add_comm ((∑ k : Fin (2 * h), c k • v k) i), add_assoc, CharTwo.add_self_eq_zero,
+            add_zero]
+        exact hsum_eq ▸ hrR
+      refine ⟨T, mem_univ _, funext fun x => funext fun y => ?_⟩
+      have hBx : B x y =
+          B (∑ k : Fin (2 * h), mkProj T x k • v k) (∑ l : Fin (2 * h), mkProj T y l • v l) := by
+        have h1 : B x y = B (∑ k : Fin (2 * h), mkProj T x k • v k) y :=
+          CharTwo.add_eq_zero.mp ((isAltSymBilin_add_left hB ..).symm.trans (hdecomp x y))
+        rw [h1]
+        exact CharTwo.add_eq_zero.mp ((hB.add_right ..).symm.trans
+          ((hB.symm _ _).trans (hdecomp y _)))
       rw [hBx, isAltSymBilin_sum_left hB]
-      change stdSymp px py = _
-      unfold stdSymp
       refine sum_congr rfl fun k _ => ?_
-      rw [isAltSymBilin_sum_right hB, Finset.sum_eq_single ⟨swapBit k.val, swapBit_lt k.isLt⟩]
-      · rw [isAltSymBilin_smul_left hB, isAltSymBilin_smul_right hB, hfr]
-        simp
-      · intro l _ hlk
-        rw [isAltSymBilin_smul_left hB, isAltSymBilin_smul_right hB, hfr]
-        have hne : l.val ≠ swapBit k.val := fun h' => hlk (Fin.ext h')
-        simp [hne]
-      · intro hnot
-        exact absurd (mem_univ _) hnot
+      rw [isAltSymBilin_smul_left hB, hB.symm]
+      let k' : Fin (2 * h) := ⟨swapBit k.val, swapBit_lt k.isLt⟩
+      have hkk' : v k = v ⟨swapBit k'.val, swapBit_lt k'.isLt⟩ :=
+        congrArg v (Fin.ext (swapBit_swapBit k.val).symm)
+      rw [hkk', isSympFrameOf_eval_span_swap hB hfr]
   rw [hbij]
   simp [Fintype.card_pi, ← pow_mul, mul_comm (2 * h)]
 
@@ -903,7 +619,9 @@ private theorem card_altBilin_mul_frames {n h : ℕ} (hh : 2 * h ≤ n) :
         simp only [AB, mem_filter, mem_univ, true_and, and_assoc]
       rw [heq]
       exact card_altBilin_of_frame hh v (mem_filter.mp hv).2
-    rw [hconst, Finset.sum_const, smul_eq_mul, card_linearIndependent_tuples n (2 * h) hh]
+    have hLI : LI.card = ∏ i ∈ range (2 * h), (2 ^ n - 2 ^ i) :=
+      card_linearIndependent_tuples n (2 * h) hh
+    rw [hconst, Finset.sum_const, smul_eq_mul, hLI]
   have hbij : S1.card = S2.card := by
     refine Finset.card_bij (fun p _ => ⟨p.snd, p.fst⟩) ?_ ?_ ?_
     · rintro ⟨B, v⟩ hp

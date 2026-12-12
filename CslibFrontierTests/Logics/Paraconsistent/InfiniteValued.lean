@@ -103,6 +103,46 @@ example :
    (valid_natPigeonholeFormula_iff 3).mpr (by decide),
    not_valid_natPigeonholeFormula_of_infinite 3⟩
 
+-- Dugundji's theorem applies to arbitrary finite `LogicalMatrix` instances, including
+-- non-standard connective tables, empty or universal designated sets, and 1-element carriers.
+example :
+    (Valid ℕ : Formula ℕ → Prop) ≠
+      ({ designated := ∅
+         top := ()
+         neg := id
+         conj := fun _ _ => ()
+         eqv := fun _ _ => ()
+         iff := fun _ _ => () } : LogicalMatrix Unit).Valid ∧
+    (Valid ℕ : Formula ℕ → Prop) ≠
+      ({ designated := Set.univ
+         top := true
+         neg := id
+         conj := fun a _ => a
+         eqv := fun _ b => b
+         iff := fun a b => xor a b } : LogicalMatrix Bool).Valid :=
+  ⟨valid_ne_logicalMatrix_valid _, valid_ne_logicalMatrix_valid _⟩
+
+-- Over a finite atom type `Fin 1`, `[Infinite α]` fails and `Valid ℕ` admits a finite
+-- characteristic matrix (`LogicalMatrix.truthValue (Fin 1)`).
+example : (Valid ℕ : Formula (Fin 1) → Prop) = (LogicalMatrix.truthValue (Fin 1)).Valid := by
+  funext φ
+  apply propext
+  rw [LogicalMatrix.valid_truthValue]
+  exact valid_nat_iff_fin φ (le_trans (Finset.card_le_univ φ.atoms) (by simp))
+
+-- Sharpness of `Fintype.card M < vars.length` in `LogicalMatrix.valid_existsDistinctEqv`:
+-- for `M = TruthValue Empty` (`card = 2`), 2 atoms fail while 3 atoms are forced valid.
+example :
+    ¬ (LogicalMatrix.truthValue Empty).Valid (existsDistinctEqv ([(0 : ℕ), 1].map atom)) ∧
+      (LogicalMatrix.truthValue Empty).Valid (existsDistinctEqv ([(0 : ℕ), 1, 2].map atom)) := by
+  refine ⟨?_, ?_⟩
+  · rw [LogicalMatrix.valid_truthValue]
+    decide
+  · exact (LogicalMatrix.truthValue Empty).valid_existsDistinctEqv (ι := ℕ)
+      (fun _ h => (LogicalMatrix.valid_truthValue _).mpr
+        (h.of_injective (f := Empty.elim) fun x => isEmptyElim x))
+      (by decide) (by simp [TruthValue.card_eq])
+
 /--
 info: 'Cslib.Logic.Paraconsistent.Formula.valid_iff_of_infinite' depends on axioms: [propext,
  Classical.choice,
