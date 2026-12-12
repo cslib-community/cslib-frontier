@@ -50,9 +50,13 @@ Lean's `Real.log` has `Real.log (1 / 0) = 0` and `Real.sqrt` returns `0` on nega
 
 ## Main results
 
-* `prod_le_tsum_transcriptWeight` and `hockeyStick_adaptiveComposition_le_prod` keep the
-  product of conditional mass guarantees for deterministic round-dependent budgets.
-
+* `Cslib.Privacy.prod_le_tsum_transcriptWeight`: round-dependent lower bound on the total
+  transcript weight of a kernel.
+* `Cslib.Privacy.hockeyStick_adaptiveComposition_le_prod`: survival-product hockey-stick
+  composition bound for round-dependent budgets `δ : ℕ → ℝ≥0∞`.
+* `Cslib.Privacy.DifferentiallyPrivate.advancedComposition_sqrt_prod`: survival-product
+  refinement of `advancedComposition_sqrt` with failure probability
+  `1 - (∏ i < k, (1 - δ i)) (1 - δ')`.
 * `Cslib.Privacy.DifferentiallyPrivate.advancedComposition`: [DworkRoth2014, Theorem 3.20].
 * `Cslib.Privacy.DifferentiallyPrivate.advancedComposition_sqrt`: the `tanh` refinement
   [KairouzOhViswanath2017, Theorem 3.4].
@@ -125,29 +129,55 @@ theorem renyiMoment_transcriptWeight_succ {K L : List R → R → ℝ≥0∞} (h
     | cons r h => exact absurd ⟨(h, r), rfl⟩ hl)]
   exact Probability.renyiMoment_mul_prod hα (transcriptWeight_ne_top hL k) hL
 
+/-- Transcript weights vanish outside the prescribed round. -/
+private theorem transcriptWeight_eq_zero_of_length_ne (K : List R → R → ℝ≥0∞) :
+    ∀ k (l : List R), l.length ≠ k → transcriptWeight K k l = 0
+  | 0, [], h => (h rfl).elim
+  | 0, _ :: _, _ => rfl
+  | _ + 1, [], _ => rfl
+  | k + 1, r :: h, hne => by
+    rw [transcriptWeight, transcriptWeight_eq_zero_of_length_ne K k h
+      (fun he => hne (congrArg Nat.succ he)), zero_mul]
+
+/-- If every round `i < k` has order-`α` Rényi moment at most `B i`, then `k` rounds have moment
+at most `∏ i < k, B i`. -/
+private theorem renyiMoment_transcriptWeight_le_prod {K L : List R → R → ℝ≥0∞}
+    (hL : ∀ h r, L h r ≠ ⊤) {α : ℝ} (hα : 1 ≤ α) {B : ℕ → ℝ≥0∞} (k : ℕ)
+    (hB : ∀ h, h.length < k → Probability.renyiMoment α (K h) (L h) ≤ B h.length) :
+    Probability.renyiMoment α (transcriptWeight K k) (transcriptWeight L k) ≤
+      ∏ i ∈ Finset.range k, B i := by
+  induction k with
+  | zero =>
+    rw [Probability.renyiMoment, tsum_eq_single [] fun l hl => by cases l with
+      | nil => exact absurd rfl hl
+      | cons r h => simp only [transcriptWeight, zero_mul]]
+    simp only [transcriptWeight, div_one, ENNReal.one_rpow, mul_one, Finset.range_zero,
+      Finset.prod_empty, le_rfl]
+  | succ k ih =>
+    rw [renyiMoment_transcriptWeight_succ hL hα, Finset.prod_range_succ]
+    calc ∑' h, transcriptWeight K k h *
+            (transcriptWeight K k h / transcriptWeight L k h) ^ (α - 1) *
+            Probability.renyiMoment α (K h) (L h)
+        ≤ ∑' h, transcriptWeight K k h *
+            (transcriptWeight K k h / transcriptWeight L k h) ^ (α - 1) * B k := by
+          refine tsum_le_tsum fun h => ?_
+          by_cases he : h.length = k
+          · gcongr
+            simpa only [he] using hB h (by omega)
+          · rw [transcriptWeight_eq_zero_of_length_ne K k h he, zero_mul, zero_mul, zero_mul]
+      _ = Probability.renyiMoment α (transcriptWeight K k) (transcriptWeight L k) * B k := by
+          rw [ENNReal.tsum_mul_right, Probability.renyiMoment]
+      _ ≤ (∏ i ∈ Finset.range k, B i) * B k :=
+          mul_le_mul' (ih fun h hl => hB h (Nat.lt_succ_of_lt hl)) le_rfl
+
 /-- If every round has order-`α` Rényi moment at most `B`, then `k` rounds have moment at most
 `B ^ k`. -/
 theorem renyiMoment_transcriptWeight_le {K L : List R → R → ℝ≥0∞} (hL : ∀ h r, L h r ≠ ⊤)
     {α : ℝ} (hα : 1 ≤ α) {B : ℝ≥0∞} (hB : ∀ h, Probability.renyiMoment α (K h) (L h) ≤ B)
     (k : ℕ) :
     Probability.renyiMoment α (transcriptWeight K k) (transcriptWeight L k) ≤ B ^ k := by
-  induction k with
-  | zero =>
-    rw [Probability.renyiMoment, tsum_eq_single [] fun l hl => by cases l with
-      | nil => exact absurd rfl hl
-      | cons r h => simp only [transcriptWeight, zero_mul]]
-    simp only [transcriptWeight, div_one, ENNReal.one_rpow, mul_one, pow_zero, le_rfl]
-  | succ k ih =>
-    rw [renyiMoment_transcriptWeight_succ hL hα, pow_succ]
-    calc ∑' h, transcriptWeight K k h *
-            (transcriptWeight K k h / transcriptWeight L k h) ^ (α - 1) *
-            Probability.renyiMoment α (K h) (L h)
-        ≤ ∑' h, transcriptWeight K k h *
-            (transcriptWeight K k h / transcriptWeight L k h) ^ (α - 1) * B :=
-          tsum_le_tsum fun h => by gcongr; exact hB h
-      _ = Probability.renyiMoment α (transcriptWeight K k) (transcriptWeight L k) * B := by
-          rw [ENNReal.tsum_mul_right, Probability.renyiMoment]
-      _ ≤ B ^ k * B := by gcongr
+  simpa only [Finset.prod_const, Finset.card_range] using
+    renyiMoment_transcriptWeight_le_prod (B := fun _ => B) hL hα k fun h _ => hB h
 
 /-- The mass function of `k` rounds of adaptive composition is the transcript weight. -/
 theorem adaptiveComposition_apply {D : Type v} (M : List R → D → PMF R) (k : ℕ) (x : D)
@@ -206,32 +236,21 @@ theorem tsum_transcriptWeight_le_one {K : List R → R → ℝ≥0∞} (hK : ∀
           tsum_le_tsum fun h => mul_le_mul' le_rfl (hK h)
       _ ≤ 1 := by simpa only [mul_one] using tsum_transcriptWeight_le_one hK k
 
-/-- Transcript weights vanish outside the prescribed round. -/
-private theorem transcriptWeight_eq_zero_of_length_ne (K : List R → R → ℝ≥0∞) :
-    ∀ k (l : List R), l.length ≠ k → transcriptWeight K k l = 0
-  | 0, [], h => (h rfl).elim
-  | 0, _ :: _, _ => rfl
-  | _ + 1, [], _ => rfl
-  | k + 1, r :: h, hne => by
-    rw [transcriptWeight, transcriptWeight_eq_zero_of_length_ne K k h
-      (fun he => hne (congrArg Nat.succ he)), zero_mul]
-
-/-- Original conditional mass bound. A round budget is indexed by the length of the
-history, while the kernel itself may depend on the entire history. Truncated subtraction
-makes a budget of one or more give the trivial lower bound zero. -/
-theorem prod_le_tsum_transcriptWeight {K : List R → R → ℝ≥0∞} {δ : ℕ → ℝ≥0∞}
-    (hδ : ∀ h, 1 ≤ ∑' r, K h r + δ h.length) (k : ℕ) :
-    ∏ i ∈ Finset.range k, (1 - δ i) ≤ ∑' l, transcriptWeight K k l := by
+/-- Round-dependent mass lower bound: if after every history of length `i < k` the kernel `K`
+retains total weight at least `m i`, then the `k`-round transcript weight sums to at least
+`∏ i < k, m i`. -/
+theorem prod_le_tsum_transcriptWeight {K : List R → R → ℝ≥0∞} {m : ℕ → ℝ≥0∞} (k : ℕ)
+    (hm : ∀ h, h.length < k → m h.length ≤ ∑' r, K h r) :
+    ∏ i ∈ Finset.range k, m i ≤ ∑' l, transcriptWeight K k l := by
   induction k with
   | zero => rw [tsum_transcriptWeight_zero, Finset.range_zero, Finset.prod_empty]
   | succ k ih =>
     rw [Finset.prod_range_succ, tsum_transcriptWeight_succ]
-    refine (mul_le_mul' ih le_rfl).trans ?_
+    refine (mul_le_mul' (ih fun h hl => hm h (Nat.lt_succ_of_lt hl)) le_rfl).trans ?_
     rw [← ENNReal.tsum_mul_right]
     refine tsum_le_tsum fun h => ?_
     by_cases he : h.length = k
-    · refine mul_le_mul' le_rfl (tsub_le_iff_right.mpr ?_)
-      simpa only [he] using hδ h
+    · exact mul_le_mul' le_rfl (by simpa only [he] using hm h (by omega))
     · rw [transcriptWeight_eq_zero_of_length_ne K k h he, zero_mul, zero_mul]
 
 /-- Mass deficit: if every round of a sub-probability kernel keeps all but `δ` of the mass, then
@@ -265,20 +284,18 @@ section Main
 
 variable {R : Type u} {D : Type v}
 
-/-- The core of advanced composition, for sub-probability kernels whose likelihood ratio lies in
-`[e^{-ε}, e^ε]` in every round and whose first kernel has at most the mass of the second: for every
-`k > 0` and `a ≥ 0`, the truncated excess of `transcriptWeight K k` over
-`exp (k ε tanh (ε / 2) + a ε) · transcriptWeight L k` is at most `exp (-a² / (2k))`. -/
-theorem tsum_tsub_transcriptWeight_le {K L : List R → R → ℝ≥0∞} {ε : ℝ} (hε : 0 ≤ ε)
+/-- Core moment bound with round-dependent upper bounds `m i` on each round's retained mass. -/
+private theorem tsum_tsub_transcriptWeight_le_prod {K L : List R → R → ℝ≥0∞} {ε : ℝ}
+    {m : ℕ → ℝ≥0∞} (hε : 0 ≤ ε)
     (hKL : ∀ h r, K h r ≤ ENNReal.ofReal (Real.exp ε) * L h r)
     (hLK : ∀ h r, L h r ≤ ENNReal.ofReal (Real.exp ε) * K h r)
     (hsum : ∀ h, ∑' r, K h r ≤ ∑' r, L h r) (hL1 : ∀ h, ∑' r, L h r ≤ 1)
-    (k : ℕ) (hk : 0 < k) {a : ℝ} (ha : 0 ≤ a) :
+    (k : ℕ) (hk : 0 < k) (hm : ∀ h, h.length < k → ∑' r, K h r ≤ m h.length)
+    {a : ℝ} (ha : 0 ≤ a) :
     ∑' l, (transcriptWeight K k l -
         ENNReal.ofReal (Real.exp (k * ε * Real.tanh (ε / 2) + a * ε)) *
           transcriptWeight L k l) ≤
-      ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) := by
-  have hK1 : ∀ h, ∑' r, K h r ≤ 1 := fun h => (hsum h).trans (hL1 h)
+      (∏ i ∈ Finset.range k, m i) * ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) := by
   rcases hε.eq_or_lt with rfl | hε
   · have hKL' : K = L := funext fun h => funext fun r =>
       le_antisymm
@@ -295,94 +312,164 @@ theorem tsum_tsub_transcriptWeight_le {K L : List R → R → ℝ≥0∞} {ε : 
   have hα : 1 ≤ α := by dsimp only [α]; linarith
   have hα_sub : α - 1 = a / k / ε := by dsimp only [α]; ring
   have hst : ε * (α - 1) = a / k := by rw [hα_sub]; field_simp
-  have hround (h : List R) : Probability.renyiMoment α (K h) (L h) ≤
-      ENNReal.ofReal (Real.exp (Real.tanh (ε / 2) * (a / k) + (a / k) ^ 2 / 2)) := by
+  have hround (h : List R) (hl : h.length < k) : Probability.renyiMoment α (K h) (L h) ≤
+      m h.length *
+        ENNReal.ofReal (Real.exp (Real.tanh (ε / 2) * (a / k) + (a / k) ^ 2 / 2)) := by
     have := renyiMoment_le_exp hε.le hα (hKL h) (hLK h) (hsum h)
       (ne_top_of_le_ne_top ENNReal.one_ne_top (hL1 h))
-    rw [hst] at this
-    exact this.trans ((mul_le_mul' le_rfl (hK1 h)).trans (mul_one _).le)
-  have hmom := renyiMoment_transcriptWeight_le hLfin hα hround k
+    rw [hst, mul_comm] at this
+    exact this.trans (mul_le_mul' (hm h hl) le_rfl)
+  have hmom := renyiMoment_transcriptWeight_le_prod
+    (B := fun i => m i *
+      ENNReal.ofReal (Real.exp (Real.tanh (ε / 2) * (a / k) + (a / k) ^ 2 / 2)))
+    hLfin hα k hround
+  rw [Finset.prod_mul_distrib, Finset.prod_const, Finset.card_range] at hmom
   refine (Probability.tsum_tsub_le_renyiMoment hα _ _ _).trans ?_
   refine (mul_le_mul' le_rfl hmom).trans ?_
-  rw [← ENNReal.ofReal_pow (Real.exp_pos _).le, ← ENNReal.ofReal_mul (Real.exp_pos _).le,
-    ← Real.exp_natCast_mul, ← Real.exp_add, hα_sub]
-  refine ENNReal.ofReal_le_ofReal (le_of_eq (congrArg Real.exp ?_))
+  rw [mul_left_comm, ← ENNReal.ofReal_pow (Real.exp_pos _).le,
+    ← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_natCast_mul, ← Real.exp_add, hα_sub]
+  refine mul_le_mul' le_rfl (ENNReal.ofReal_le_ofReal (le_of_eq (congrArg Real.exp ?_)))
   field_simp
   ring
 
-/-- Separate the accounting for discarded transcript mass from the moment bound. -/
-private theorem hockeyStick_adaptiveComposition_le_of_deficit {M : List R → D → PMF R}
-    {x y : D} {ε : ℝ}
-    {δ : ℕ → ℝ≥0∞} (hε : 0 ≤ ε)
-    (hxy : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h x) (M h y) ≤
-      δ h.length)
-    (hyx : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h y) (M h x) ≤
-      δ h.length)
-    (k : ℕ) (hk : 0 < k) {a : ℝ} (ha : 0 ≤ a) {B : ℝ≥0∞}
-    (hB : ∀ K : List R → R → ℝ≥0∞, (∀ h, ∑' r, K h r ≤ 1) →
-      (∀ h, 1 ≤ ∑' r, K h r + δ h.length) → 1 ≤ ∑' l, transcriptWeight K k l + B) :
+/-- The core of advanced composition, for sub-probability kernels whose likelihood ratio lies in
+`[e^{-ε}, e^ε]` in every round and whose first kernel has at most the mass of the second: for every
+`k > 0` and `a ≥ 0`, the truncated excess of `transcriptWeight K k` over
+`exp (k ε tanh (ε / 2) + a ε) · transcriptWeight L k` is at most `exp (-a² / (2k))`. -/
+theorem tsum_tsub_transcriptWeight_le {K L : List R → R → ℝ≥0∞} {ε : ℝ} (hε : 0 ≤ ε)
+    (hKL : ∀ h r, K h r ≤ ENNReal.ofReal (Real.exp ε) * L h r)
+    (hLK : ∀ h r, L h r ≤ ENNReal.ofReal (Real.exp ε) * K h r)
+    (hsum : ∀ h, ∑' r, K h r ≤ ∑' r, L h r) (hL1 : ∀ h, ∑' r, L h r ≤ 1)
+    (k : ℕ) (hk : 0 < k) {a : ℝ} (ha : 0 ≤ a) :
+    ∑' l, (transcriptWeight K k l -
+        ENNReal.ofReal (Real.exp (k * ε * Real.tanh (ε / 2) + a * ε)) *
+          transcriptWeight L k l) ≤
+      ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) := by
+  simpa only [Finset.prod_const_one, one_mul] using
+    tsum_tsub_transcriptWeight_le_prod (m := fun _ => 1) hε hKL hLK hsum hL1 k hk
+      (fun h _ => (hsum h).trans (hL1 h)) ha
+
+/-- Scale a sub-probability decomposition from `exists_subprob_of_hockeyStick_le` so that the first
+weight has total mass exactly `1 - δ`. -/
+private theorem exists_subprob_of_hockeyStick_le_eq (P Q : PMF R) {c : ℝ≥0∞} (hc : 1 ≤ c)
+    {δ : ℝ≥0∞} (hPQ : Probability.PMF.hockeyStick c P Q ≤ δ)
+    (hQP : Probability.PMF.hockeyStick c Q P ≤ δ) :
+    ∃ p q : R → ℝ≥0∞, (∀ r, p r ≤ P r) ∧ (∀ r, q r ≤ Q r) ∧ (∀ r, p r ≤ c * q r) ∧
+      (∀ r, q r ≤ c * p r) ∧ ∑' r, p r ≤ ∑' r, q r ∧ ∑' r, p r = 1 - δ := by
+  obtain ⟨p, q, hpP, hqQ, hpq, hqp, hsum, hmass⟩ :=
+    Probability.PMF.exists_subprob_of_hockeyStick_le P Q hc hPQ hQP
+  have hp_ge : 1 - δ ≤ ∑' r, p r := tsub_le_iff_right.mpr hmass
+  rcases eq_or_ne (∑' r, p r) 0 with h0 | h0
+  · exact ⟨fun _ => 0, fun _ => 0, fun _ => bot_le, fun _ => bot_le, fun _ => bot_le,
+      fun _ => bot_le, le_rfl, by rw [tsum_zero, le_antisymm (hp_ge.trans h0.le) bot_le]⟩
+  have hp_ne_top : ∑' r, p r ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top ((tsum_le_tsum hpP).trans P.tsum_coe.le)
+  have hs_le : (1 - δ) / ∑' r, p r ≤ 1 :=
+    (ENNReal.div_le_iff_le_mul (Or.inl h0) (Or.inl hp_ne_top)).mpr (by simpa only [one_mul])
+  refine ⟨fun r => (1 - δ) / (∑' r, p r) * p r, fun r => (1 - δ) / (∑' r, p r) * q r,
+    fun r => (mul_le_mul' hs_le (hpP r)).trans_eq (one_mul _),
+    fun r => (mul_le_mul' hs_le (hqQ r)).trans_eq (one_mul _),
+    fun r => (mul_le_mul' le_rfl (hpq r)).trans_eq (mul_left_comm _ _ _),
+    fun r => (mul_le_mul' le_rfl (hqp r)).trans_eq (mul_left_comm _ _ _), ?_,
+    by rw [ENNReal.tsum_mul_left, ENNReal.div_mul_cancel h0 hp_ne_top]⟩
+  rw [ENNReal.tsum_mul_left, ENNReal.tsum_mul_left]
+  exact mul_le_mul' le_rfl hsum
+
+/-- Union-bound weakening of a survival-product failure probability in `ℝ≥0∞`. -/
+private theorem one_sub_prod_mul_le (δ : ℕ → ℝ≥0∞) (q : ℝ≥0∞) (k : ℕ) :
+    1 - (∏ i ∈ Finset.range k, (1 - δ i)) * (1 - q) ≤
+      q + ∑ i ∈ Finset.range k, δ i := by
+  have hprod_le : ∀ n, ∏ i ∈ Finset.range n, (1 - δ i) ≤ 1 :=
+    fun n => Finset.prod_le_one fun _ _ => tsub_le_self
+  have hstep : ∀ {a b : ℝ≥0∞}, a ≤ 1 → a ≤ a * (1 - b) + b := fun {a b} ha =>
+    calc a ≤ a * ((1 - b) + b) := le_mul_of_one_le_right' le_tsub_add
+      _ = a * (1 - b) + a * b := mul_add _ _ _
+      _ ≤ a * (1 - b) + b := by simpa only [one_mul] using add_le_add le_rfl (mul_le_mul' ha le_rfl)
+  have hsum : 1 ≤ (∏ i ∈ Finset.range k, (1 - δ i)) + ∑ i ∈ Finset.range k, δ i := by
+    induction k with
+    | zero => simp only [Finset.range_zero, Finset.prod_empty, Finset.sum_empty, add_zero, le_rfl]
+    | succ k ih =>
+      rw [Finset.prod_range_succ, Finset.sum_range_succ, ← add_assoc, add_right_comm _ _ (δ k)]
+      exact ih.trans (add_le_add (hstep (hprod_le k)) le_rfl)
+  refine tsub_le_iff_left.mpr ?_
+  rw [← add_assoc]
+  exact hsum.trans (add_le_add (hstep (hprod_le k)) le_rfl)
+
+/-- Original survival-product refinement of `hockeyStick_adaptiveComposition_le` for
+round-dependent budgets `δ : ℕ → ℝ≥0∞`: if after every history `h` of length `i < k` both
+directions of the one-round hockey-stick divergence at factor `e^ε` are at most `δ i`, then for
+`k > 0` and `a ≥ 0` the `k`-round transcripts have hockey-stick divergence at most
+`1 - (∏ i < k, (1 - δ i)) * (1 - exp (-a² / (2k)))` at factor `exp (k ε tanh (ε / 2) + a ε)`.
+Interchanging `x` and `y` gives the reverse inequality, and any round with `δ i ≥ 1` saturates
+the product to give the tight trivial bound `1`. -/
+theorem hockeyStick_adaptiveComposition_le_prod {M : List R → D → PMF R} {x y : D} {ε : ℝ}
+    {δ : ℕ → ℝ≥0∞} (hε : 0 ≤ ε) (k : ℕ) (hk : 0 < k)
+    (hxy : ∀ h, h.length < k →
+      Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h x) (M h y) ≤ δ h.length)
+    (hyx : ∀ h, h.length < k →
+      Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h y) (M h x) ≤ δ h.length)
+    {a : ℝ} (ha : 0 ≤ a) :
     Probability.PMF.hockeyStick
       (ENNReal.ofReal (Real.exp (k * ε * Real.tanh (ε / 2) + a * ε)))
       (adaptiveComposition M k x) (adaptiveComposition M k y) ≤
-      ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) + B := by
+      1 - (∏ i ∈ Finset.range k, (1 - δ i)) *
+        (1 - ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k))))) := by
   have hc : 1 ≤ ENNReal.ofReal (Real.exp ε) := ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε)
-  choose K L hKP hLQ hKL hLK hsum hmass using
-    fun h => Probability.PMF.exists_subprob_of_hockeyStick_le (M h x) (M h y) hc (hxy h) (hyx h)
+  choose K L hKP hLQ hKL hLK hsum hmass using fun h : List R =>
+    (show ∃ p q : R → ℝ≥0∞, (∀ r, p r ≤ M h x r) ∧ (∀ r, q r ≤ M h y r) ∧
+        (∀ r, p r ≤ ENNReal.ofReal (Real.exp ε) * q r) ∧
+        (∀ r, q r ≤ ENNReal.ofReal (Real.exp ε) * p r) ∧
+        ∑' r, p r ≤ ∑' r, q r ∧ (h.length < k → ∑' r, p r = 1 - δ h.length) from by
+      by_cases hl : h.length < k
+      · obtain ⟨p, q, h1, h2, h3, h4, h5, h6⟩ :=
+          exists_subprob_of_hockeyStick_le_eq (M h x) (M h y) hc (hxy h hl) (hyx h hl)
+        exact ⟨p, q, h1, h2, h3, h4, h5, fun _ => h6⟩
+      · exact ⟨0, 0, fun _ => bot_le, fun _ => bot_le, fun _ => bot_le,
+          fun _ => bot_le, le_rfl, fun h' => (hl h').elim⟩)
   have hL1 : ∀ h, ∑' r, L h r ≤ 1 := fun h =>
     (tsum_le_tsum (hLQ h)).trans (M h y).tsum_coe.le
-  have hK1 : ∀ h, ∑' r, K h r ≤ 1 := fun h => (hsum h).trans (hL1 h)
   have hWK : ∀ l, transcriptWeight K k l ≤ adaptiveComposition M k x l := fun l =>
     (transcriptWeight_mono hKP k l).trans_eq (adaptiveComposition_apply M k x l).symm
   have hWL : ∀ l, transcriptWeight L k l ≤ adaptiveComposition M k y l := fun l =>
     (transcriptWeight_mono hLQ k l).trans_eq (adaptiveComposition_apply M k y l).symm
-  have hdef : ∑' l, (adaptiveComposition M k x l - transcriptWeight K k l) ≤ B := by
-    have h1 := hB K hK1 hmass
+  set P : ℝ≥0∞ := ∏ i ∈ Finset.range k, (1 - δ i)
+  set q : ℝ≥0∞ := ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k))))
+  have hP1 : P ≤ 1 := Finset.prod_le_one fun _ _ => tsub_le_self
+  have hq1 : q ≤ 1 := ENNReal.ofReal_le_one.mpr (Real.exp_le_one_iff.mpr
+    (neg_nonpos.mpr (by positivity)))
+  have hdef : ∑' l, (adaptiveComposition M k x l - transcriptWeight K k l) ≤ 1 - P := by
     have h2 : ∑' l, (adaptiveComposition M k x l - transcriptWeight K k l) +
         ∑' l, transcriptWeight K k l = 1 := by
       rw [← tsum_add, ← (adaptiveComposition M k x).tsum_coe]
       exact tsum_congr fun l => tsub_add_cancel_of_le (hWK l)
-    rw [← h2, add_comm (∑' l, transcriptWeight K k l) B] at h1
-    exact (ENNReal.add_le_add_iff_right
-      (ne_top_of_le_ne_top ENNReal.one_ne_top (tsum_transcriptWeight_le_one hK1 k))).mp h1
+    exact ENNReal.le_sub_of_add_le_right (ne_top_of_le_ne_top ENNReal.one_ne_top hP1)
+      ((add_le_add le_rfl
+        (prod_le_tsum_transcriptWeight k fun h hl => (hmass h hl).ge)).trans_eq h2)
   set E := ENNReal.ofReal (Real.exp (k * ε * Real.tanh (ε / 2) + a * ε))
+  have hcomb : P * q + (1 - P) = 1 - P * (1 - q) :=
+    ENNReal.eq_sub_of_add_eq
+      (ne_top_of_le_ne_top ENNReal.one_ne_top ((mul_le_mul' hP1 tsub_le_self).trans_eq (mul_one 1)))
+      (by rw [add_right_comm, ← mul_add, add_tsub_cancel_of_le hq1, mul_one,
+        add_tsub_cancel_of_le hP1])
   calc Probability.PMF.hockeyStick E (adaptiveComposition M k x) (adaptiveComposition M k y)
       ≤ ∑' l, ((transcriptWeight K k l - E * transcriptWeight L k l) +
           (adaptiveComposition M k x l - transcriptWeight K k l)) := by
         refine tsum_le_tsum fun l => tsub_le_iff_left.2 ?_
         calc adaptiveComposition M k x l
-            ≤ transcriptWeight K k l +
-                (adaptiveComposition M k x l - transcriptWeight K k l) := le_add_tsub
-          _ ≤ (E * transcriptWeight L k l +
-                (transcriptWeight K k l - E * transcriptWeight L k l)) +
-                (adaptiveComposition M k x l - transcriptWeight K k l) := by
-              gcongr; exact le_add_tsub
+            ≤ transcriptWeight K k l + (adaptiveComposition M k x l - transcriptWeight K k l) :=
+              le_add_tsub
           _ ≤ E * adaptiveComposition M k y l +
                 ((transcriptWeight K k l - E * transcriptWeight L k l) +
                   (adaptiveComposition M k x l - transcriptWeight K k l)) := by
-              rw [add_assoc]; gcongr; exact hWL l
+              rw [← add_assoc]
+              exact add_le_add (le_add_tsub.trans (add_le_add (mul_le_mul' le_rfl (hWL l)) le_rfl))
+                le_rfl
     _ = ∑' l, (transcriptWeight K k l - E * transcriptWeight L k l) +
           ∑' l, (adaptiveComposition M k x l - transcriptWeight K k l) := tsum_add
-    _ ≤ ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) + B :=
-        add_le_add (tsum_tsub_transcriptWeight_le hε hKL hLK hsum hL1 k hk ha) hdef
-
-/-- Original product refinement of the hockey-stick composition bound. Both directions
-of the one-round hypothesis hold after every history. No independence between rounds is
-required. Interchanging the inputs gives the reverse transcript inequality. -/
-theorem hockeyStick_adaptiveComposition_le_prod {M : List R → D → PMF R} {x y : D} {ε : ℝ}
-    {δ : ℕ → ℝ≥0∞} (hε : 0 ≤ ε)
-    (hxy : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h x) (M h y) ≤
-      δ h.length)
-    (hyx : ∀ h, Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε)) (M h y) (M h x) ≤
-      δ h.length)
-    (k : ℕ) (hk : 0 < k) {a : ℝ} (ha : 0 ≤ a) :
-    Probability.PMF.hockeyStick
-      (ENNReal.ofReal (Real.exp (k * ε * Real.tanh (ε / 2) + a * ε)))
-      (adaptiveComposition M k x) (adaptiveComposition M k y) ≤
-      ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) +
-        (1 - ∏ i ∈ Finset.range k, (1 - δ i)) := by
-  refine hockeyStick_adaptiveComposition_le_of_deficit (δ := δ) hε hxy hyx k hk ha ?_
-  intro K _ hmass
-  exact le_add_tsub.trans (add_le_add (prod_le_tsum_transcriptWeight hmass k) le_rfl)
+    _ ≤ P * q + (1 - P) := add_le_add
+        (tsum_tsub_transcriptWeight_le_prod hε hKL hLK hsum hL1 k hk (fun h hl => (hmass h hl).le)
+          ha) hdef
+    _ = 1 - P * (1 - q) := hcomb
 
 /-- Hockey-stick form of advanced composition for one pair of inputs: if in every round `M h x`
 and `M h y` have hockey-stick divergence at most `δ` at factor `e^ε` in both directions, then for
@@ -396,9 +483,15 @@ theorem hockeyStick_adaptiveComposition_le {M : List R → D → PMF R} {x y : D
     Probability.PMF.hockeyStick
       (ENNReal.ofReal (Real.exp (k * ε * Real.tanh (ε / 2) + a * ε)))
       (adaptiveComposition M k x) (adaptiveComposition M k y) ≤
-      ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) + k * δ :=
-  hockeyStick_adaptiveComposition_le_of_deficit (δ := fun _ => δ) hε hxy hyx k hk ha
-    fun _ hK hmass => one_le_tsum_transcriptWeight_add hK hmass k
+      ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) + k * δ := by
+  refine (hockeyStick_adaptiveComposition_le_prod hε k hk (δ := fun _ => δ)
+    (fun h _ => hxy h) (fun h _ => hyx h) ha).trans ?_
+  calc 1 - (∏ _i ∈ Finset.range k, (1 - δ)) *
+          (1 - ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))))
+      ≤ ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) + ∑ _i ∈ Finset.range k, δ :=
+        one_sub_prod_mul_le _ _ k
+    _ = ENNReal.ofReal (Real.exp (-(a ^ 2 / (2 * k)))) + k * δ := by
+        rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
 
 /-- Advanced composition for one pair of inputs. If, after every history, the round
 distributions on `x` and on `y` have hockey-stick divergence at most `δ` at factor `e^ε` in both
@@ -431,6 +524,42 @@ theorem DifferentiallyPrivate.advancedComposition_tanh {Adj : D → D → Prop}
       (fun hist => DifferentiallyPrivate.iff_hockeyStick_le.mp (h hist) hxy)
       (fun hist => DifferentiallyPrivate.iff_hockeyStick_le.mp (h hist) (hAdj hxy)) k hk ha
 
+/-- Original survival-product refinement of `DifferentiallyPrivate.advancedComposition_sqrt`:
+if after every history of length `i < k` the mechanism is `(ε, δ i)`-private for a symmetric
+adjacency relation, then for every `0 < δ' ≤ 1`, `k` adaptive rounds are
+`(√(2k ln (1/δ')) ε + k ε tanh (ε / 2), 1 - (∏ i < k, (1 - δ i)) (1 - δ'))`-private. For
+constant `δ` the failure term specializes to `1 - (1 - δ)^k (1 - δ')`. -/
+theorem DifferentiallyPrivate.advancedComposition_sqrt_prod {Adj : D → D → Prop}
+    (hAdj : ∀ ⦃x y⦄, Adj x y → Adj y x) {M : List R → D → PMF R} {ε : ℝ} {δ : ℕ → ℝ≥0∞}
+    (hε : 0 ≤ ε) (k : ℕ)
+    (h : ∀ history, history.length < k →
+      DifferentiallyPrivate Adj (M history) ε (δ history.length))
+    {δ' : ℝ} (hδ' : 0 < δ') (hδ'1 : δ' ≤ 1) :
+    DifferentiallyPrivate Adj (Privacy.adaptiveComposition M k)
+      (Real.sqrt (2 * k * Real.log (1 / δ')) * ε + k * ε * Real.tanh (ε / 2))
+      (1 - (∏ i ∈ Finset.range k, (1 - δ i)) * (1 - ENNReal.ofReal δ')) := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · intro x y _ S
+    rw [show Privacy.adaptiveComposition M 0 x = Privacy.adaptiveComposition M 0 y by
+      rw [adaptiveComposition_zero, adaptiveComposition_zero]]
+    simp only [Nat.cast_zero, mul_zero, zero_mul, Real.sqrt_zero, add_zero, Real.exp_zero,
+      ENNReal.ofReal_one, one_mul]
+    exact le_self_add
+  have hk' : (0 : ℝ) < k := Nat.cast_pos.mpr hk
+  have hlog : 0 ≤ Real.log (1 / δ') := Real.log_nonneg (by rw [le_div_iff₀ hδ']; linarith)
+  have hδ : Real.exp (-(Real.sqrt (2 * k * Real.log (1 / δ')) ^ 2 / (2 * k))) = δ' := by
+    rw [Real.sq_sqrt (by positivity),
+      show 2 * k * Real.log (1 / δ') / (2 * k) = Real.log (1 / δ') by field_simp,
+      Real.exp_neg, Real.exp_log (by positivity), one_div, inv_inv]
+  rw [DifferentiallyPrivate.iff_hockeyStick_le]
+  intro x y hxy
+  have hbound := hockeyStick_adaptiveComposition_le_prod hε k hk
+    (fun hist hl => DifferentiallyPrivate.iff_hockeyStick_le.mp (h hist hl) hxy)
+    (fun hist hl => DifferentiallyPrivate.iff_hockeyStick_le.mp (h hist hl) (hAdj hxy))
+    (Real.sqrt_nonneg (2 * k * Real.log (1 / δ')))
+  rw [hδ, add_comm (k * ε * Real.tanh (ε / 2))] at hbound
+  exact hbound
+
 /-- Advanced composition with `tanh`: `k` adaptive rounds of `(ε, δ)`-private mechanisms are
 `(√(2k ln (1/δ')) ε + k ε tanh (ε / 2), k δ + δ')`-private for every `0 < δ' ≤ 1`. This is the
 third bound of [KairouzOhViswanath2017, Theorem 3.4], whose linear term is
@@ -444,23 +573,12 @@ theorem DifferentiallyPrivate.advancedComposition_sqrt {Adj : D → D → Prop}
     DifferentiallyPrivate Adj (Privacy.adaptiveComposition M k)
       (Real.sqrt (2 * k * Real.log (1 / δ')) * ε + k * ε * Real.tanh (ε / 2))
       (k * δ + ENNReal.ofReal δ') := by
-  rcases Nat.eq_zero_or_pos k with rfl | hk
-  · intro x y _ S
-    rw [show Privacy.adaptiveComposition M 0 x = Privacy.adaptiveComposition M 0 y by
-      rw [adaptiveComposition_zero, adaptiveComposition_zero]]
-    simp only [Nat.cast_zero, mul_zero, zero_mul, Real.sqrt_zero, add_zero, zero_add,
-      Real.exp_zero, ENNReal.ofReal_one, one_mul]
-    exact le_self_add
-  have hk' : (0 : ℝ) < k := Nat.cast_pos.mpr hk
-  have hlog : 0 ≤ Real.log (1 / δ') := Real.log_nonneg (by rw [le_div_iff₀ hδ']; linarith)
-  have := DifferentiallyPrivate.advancedComposition_tanh hAdj hε h k hk
-    (Real.sqrt_nonneg (2 * k * Real.log (1 / δ')))
-  rw [Real.sq_sqrt (by positivity)] at this
-  have hδ : Real.exp (-(2 * k * Real.log (1 / δ') / (2 * k))) = δ' := by
-    rw [show 2 * k * Real.log (1 / δ') / (2 * k) = Real.log (1 / δ') by field_simp,
-      Real.exp_neg, Real.exp_log (by positivity), one_div, inv_inv]
-  rw [hδ] at this
-  exact this.mono (le_of_eq (by ring)) (le_of_eq (add_comm _ _))
+  refine (DifferentiallyPrivate.advancedComposition_sqrt_prod hAdj hε k (δ := fun _ => δ)
+    (fun history _ => h history) hδ' hδ'1).mono le_rfl ?_
+  calc 1 - (∏ _i ∈ Finset.range k, (1 - δ)) * (1 - ENNReal.ofReal δ')
+      ≤ ENNReal.ofReal δ' + ∑ _i ∈ Finset.range k, δ := one_sub_prod_mul_le _ _ k
+    _ = k * δ + ENNReal.ofReal δ' := by
+        rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul, add_comm]
 
 /-- **Advanced composition** [DworkRoth2014, Theorem 3.20]: if every round is
 `(ε, δ)`-private for a symmetric adjacency relation, then `k` adaptive rounds are
