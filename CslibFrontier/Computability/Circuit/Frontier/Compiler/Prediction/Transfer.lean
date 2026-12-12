@@ -255,46 +255,21 @@ public theorem exists_tensorPower_of_one_agreement (R : Type*) [CommRing R]
     refine ⟨_, _, inferInstance, inferInstance, inferInstance, M', hm', hvm'.symm ▸ hMv,
       fun u => (hM' u).trans ((hM _).trans (Finset.prod_congr rfl fun a _ => by simp [e]))⟩
   · have hfalse (x) : f x = false := Bool.eq_false_iff.mpr fun hx => hpad ⟨x, hx⟩
-    cases t with
-    | zero =>
-      let N : OpenBitNetwork R (Fin 0 × Fin L) Empty Empty :=
-        { src := Empty.elim, tgt := Empty.elim, site := fun a => a.1.elim0,
-          tensor := Empty.elim, tensor_congr := fun v => v.elim,
-          exterior_congr := fun v => v.elim }
-      refine ⟨Empty, Empty, inferInstance, inferInstance, inferInstance, N, fun v => v.elim, ?_,
-        fun _ => by simp [N, TensorNetwork.contraction]⟩
-      simpa only [OpenBitNetwork.volume, Nat.card_eq_fintype_card, Fintype.card_empty,
-        Fintype.card_prod, Fintype.card_fin, zero_mul, add_zero, zero_add, one_mul] using
-        Nat.mul_le_mul_left d (show L ≤ 2 * L + 8 * b.size + 5 by omega)
-    | succ t =>
-      let N : OpenBitNetwork R (Fin (t + 1) × Fin L) (Option (Fin (t + 1) × Fin L)) Empty :=
-        { src := Empty.elim, tgt := Empty.elim, site := some,
-          tensor := fun v _ _ => match v with | none => 0 | some _ => 1,
-          tensor_congr := fun _ _ _ _ => rfl, exterior_congr := fun _ _ _ _ _ => rfl }
-      have htriv : N.Trivalent := fun v => by
-        have hsite : {i : Fin (t + 1) × Fin L | some i = v}.ncard ≤ 1 := by
-          cases v with
-          | none => simp
-          | some p => rw [show {i | some i = some p} = {p} by ext i; simp, Set.ncard_singleton]
-        simp only [N, Set.eq_empty_of_isEmpty (s := {e : Empty | Empty.elim e = v}),
-          Set.ncard_empty, zero_add]
-        exact hsite.trans (by decide)
-      refine ⟨_, _, inferInstance, inferInstance, inferInstance, N, htriv, ?_, fun u => ?_⟩
-      · have hn : n = d * L + L := by
-          simpa only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin, one_mul] using
-            (Fintype.card_congr layout).symm
-        have h1 := Nat.mul_le_mul_left (t + 1) (show 2 * L + 1 + d * L ≤
-          8 * c.size + 2 * n + 38 * (d * L) + 25 * (d + 1) + 29 by omega)
-        have h2 := Nat.mul_le_mul_left d (show L ≤ 2 * L + 8 * b.size + 5 by omega)
-        have hvol : N.volume = (t + 1) * L + 1 + (t + 1) * L := by
-          simp [OpenBitNetwork.volume, Nat.card_eq_fintype_card, Fintype.card_option,
-            Fintype.card_prod, Fintype.card_fin]
-        rw [Nat.mul_add, Nat.mul_add, Nat.mul_one, two_mul, Nat.mul_add, Nat.add_assoc] at h1
-        rw [hvol, Nat.add_mul (t + 1) 1 (d * L), Nat.one_mul]
-        omega
-      · have hrhs : (∏ a : Fin (t + 1), if f (fun i => u (a, i)) then (1 : R) else 0) = 0 :=
-          Finset.prod_eq_zero (Finset.mem_univ (0 : Fin (t + 1))) (by simp [hfalse])
-        simp [N, TensorNetwork.contraction, hrhs]
+    let b₀ : Circuit (fullSignature 2 Bool) L 1 :=
+      ⟨Program.empty.gate ⟨FullOp.con false, Fin.elim0⟩, fun _ => .gate (Fin.last 0)⟩
+    obtain ⟨_, _, _, _, _, N, hn, hv, hN⟩ :=
+      terminal R t f b₀ fun x => (Program.eval_gate_last _ _ _ x).trans (hfalse x).symm
+    refine ⟨_, _, inferInstance, inferInstance, inferInstance, N, hn, ?_, hN⟩
+    have hn' : n = d * L + L := by
+      simpa only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin, one_mul] using
+        (Fintype.card_congr layout).symm
+    have h1 := Nat.mul_le_mul_left t (show 2 * L + 13 + d * L ≤
+      8 * c.size + 2 * n + 38 * (d * L) + 25 * (d + 1) + 29 by omega)
+    have h2 := Nat.mul_le_mul_left d (show L ≤ 2 * L + 8 * b.size + 5 by omega)
+    change N.volume ≤ t * (2 * L + 13) at hv
+    rw [Nat.mul_add] at h1
+    rw [Nat.add_mul t 1 (d * L), Nat.one_mul]
+    omega
 
 /-- One agreement suffices for linear overhead in the input length and block count.
 A mask of predictions has one private bit per block. The circuit deletes its first
