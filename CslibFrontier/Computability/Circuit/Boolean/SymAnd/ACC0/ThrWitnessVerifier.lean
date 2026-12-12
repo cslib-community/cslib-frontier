@@ -18,9 +18,9 @@ public import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CNFCheck
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
-import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compile
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
 import CslibFrontier.Computability.Circuit.Encoding.Check
+import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 import CslibFrontier.Computability.Complexity.CookLevin.IndexBound
@@ -599,7 +599,8 @@ private theorem computableInPolyTime_decodeAccThrWitness {α : Type} {enc : α �
       fun c => by simp [Unbounded.encExtCircuit, Circuit.encCircuit_apply, AccThrCircuit.code]
   have hdepth : ComputableInPolyTime (fun c : Σ k, AccThrCircuit k 1 => c.2.topDepth)
       (encAccThrCircuit 1) encUnary :=
-    computableInPolyTime_extCircuit_depth.comp htopCirc
+    (Circuit.computableInPolyTime_circuitDepth (σ := Unbounded.extSignature)
+      Unbounded.encExtOp 1).comp htopCirc
   have helim : ComputableInPolyTime
       (fun a : α => (rawOpt a).elim none fun c =>
         if decide (c.2.topDepth ≤ d) then some c else none)
@@ -1301,8 +1302,8 @@ theorem exists_hard_formula_deMorgan_of_accThrSAT {d m : ℕ}
       Bool.not_eq_false'] at hbad
   obtain ⟨cr, kr, hr_le⟩ := R.variableBits_polyTime.polyBounded_length.exists_le
   refine ⟨2 * r_W, H, R, Nat.mul_pos (by decide) hrW_pos, hH_mem, fun c N₀ => ?_⟩
-  obtain ⟨N_W, hNW⟩ := eventually_atTop.1 (Nat.eventually_mul_pow_mul_two_pow_le_two_pow_nthRoot
-    hrW_pos (62 * (c + 1) * (cr + c + 2)) kr 2)
+  obtain ⟨N_W, hNW⟩ := eventually_atTop.1 (Nat.eventually_mul_pow_mul_two_pow_nthRoot_le
+    hrW_pos (by omega : r_W < 2 * r_W) (62 * (c + 1) * (cr + c + 2)) kr 2)
   obtain ⟨N_G, hNG⟩ := eventually_atTop.1
     (Nat.eventually_two_pow_log_pow_le_two_pow_nthRoot hrG_pos cG' kG' 1 1 1)
   obtain ⟨x, hxlen, hne⟩ := hH_ne L_check hL_ntime (max N₀ (max N_G N_W))

@@ -27,7 +27,8 @@ oracle `(a : P.A) → P.B a`, without bumping the universe of `P.FreeM α` or im
 ## Main results
 
 * `PFunctor.FreeM.eval_pure`, `PFunctor.FreeM.eval_liftBind`, `PFunctor.FreeM.eval_lift`,
-  `PFunctor.FreeM.eval_bind`, `PFunctor.FreeM.eval_map`: equational laws for `eval`.
+  `PFunctor.FreeM.eval_freeMBind`, `PFunctor.FreeM.eval_bind`, `PFunctor.FreeM.eval_freeMMap`,
+  `PFunctor.FreeM.eval_map`: equational laws for `eval`.
 * `PFunctor.FreeM.countQueries_pure`, `PFunctor.FreeM.countQueries_liftBind`,
   `PFunctor.FreeM.countQueries_lift`, `PFunctor.FreeM.countQueries_bind`,
   `PFunctor.FreeM.countQueries_map`: structural query-count composition laws.
@@ -61,18 +62,27 @@ theorem eval_liftBind (oracle : (a : P.A) → P.B a) (q : P.A) (cont : P.B q →
 @[simp] theorem eval_lift (oracle : (a : P.A) → P.B a) (q : P.A) :
     eval oracle (lift (P := P) q) = oracle q := rfl
 
+@[simp] theorem eval_freeMBind (oracle : (a : P.A) → P.B a) (p : P.FreeM α)
+    (f : α → P.FreeM β) :
+    eval oracle (PFunctor.FreeM.bind p f) = eval oracle (f (eval oracle p)) := by
+  induction p using PFunctor.FreeM.recOn with
+  | pure x => rfl
+  | liftBind q cont ih => exact ih (oracle q)
+
 @[simp] theorem eval_bind {γ : Type u} (oracle : (a : P.A) → P.B a) (p : P.FreeM α)
     (f : α → P.FreeM γ) :
     eval oracle (p >>= f) = eval oracle (f (eval oracle p)) := by
+  simpa only [PFunctor.FreeM.bind_eq_bind] using eval_freeMBind oracle p f
+
+@[simp] theorem eval_freeMMap (oracle : (a : P.A) → P.B a) (f : α → β) (p : P.FreeM α) :
+    eval oracle (PFunctor.FreeM.map f p) = f (eval oracle p) := by
   induction p using PFunctor.FreeM.recOn with
   | pure x => rfl
   | liftBind q cont ih => exact ih (oracle q)
 
 @[simp] theorem eval_map {γ : Type u} (oracle : (a : P.A) → P.B a) (f : α → γ) (p : P.FreeM α) :
     eval oracle (f <$> p) = f (eval oracle p) := by
-  induction p using PFunctor.FreeM.recOn with
-  | pure x => rfl
-  | liftBind q cont ih => exact ih (oracle q)
+  simpa only [PFunctor.FreeM.map_eq_map] using eval_freeMMap oracle f p
 
 @[simp] theorem countQueries_pure (oracle : (a : P.A) → P.B a) (x : α) :
     countQueries oracle (pure x : P.FreeM α) = 0 := rfl

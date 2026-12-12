@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   cancel-stale-merge-groups:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: write
