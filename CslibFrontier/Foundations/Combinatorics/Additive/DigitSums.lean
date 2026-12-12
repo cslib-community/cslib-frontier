@@ -299,8 +299,6 @@ private theorem miss_bound {H : AddSubgroup G}
     let U := A ∪ C
     have hC : #C = #B := card_vadd_finset _ _
     have hu : #U + #I = #A + #B := (card_union_add_card_inter A C).trans (by rw [hC])
-    have hl : #I ≤ #A := card_le_card inter_subset_left
-    have hr : #I ≤ #C := card_le_card inter_subset_right
     change 0 < #I at hi
     rw [← shifted e, dyson]
     refine payment #A #B #I D t _ _ (by omega) (by omega) (nonneg _ _ _) ?_ ?_ ?_
