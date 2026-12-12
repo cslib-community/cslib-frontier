@@ -155,6 +155,27 @@ example :
       6 := by
   decide
 
+-- Semantic equivalence (`CSP.eval_toOneHotCNF_iff`) on `ternaryNeqCSP` (`0 < 3`, vars `< 2`):
+example :
+    (CSP.toOneHotCNF 3 2 ternaryNeqCSP neqSem3).eval
+        (fun x => decide (x = 0 ∨ x = 4)) = true ∧
+      (∀ τ : ℕ → Fin 1,
+        CSP.eval (Rel := Unit) (fun _ _ => false) τ [⟨(), [0]⟩] = false) ∧
+      (CSP.toOneHotCNF 1 0 ([⟨(), [0]⟩] : CSP Unit ℕ) fun _ _ => false).eval
+        (fun _ => false) = true := by
+  refine ⟨?_, fun τ => rfl, ?_⟩
+  · refine (CSP.eval_toOneHotCNF_iff (by decide) ternaryNeqCSP neqSem3
+      (by decide) _).mpr ⟨fun v => if v = 0 then 0 else 1, by decide, fun v hv a => ?_⟩
+    fin_cases a <;> interval_cases v <;> decide
+  · rw [CSP.eval_toOneHotCNF]
+    refine ⟨fun v hv => False.elim (Nat.not_lt_zero _ hv), fun c hc ts hlen _ => ?_⟩
+    simp only [List.mem_singleton] at hc
+    subst hc
+    rcases ts with _ | ⟨a, _ | _⟩ <;> simp at hlen
+    have : a = 0 := Subsingleton.elim _ _
+    subst this
+    decide
+
 /-! ### 6. Row 5: Set splitting with subsets of size `≤ k` -/
 
 /-- Ground `{0, 1, 2}` with single hyperedge `[0, 1, 2]` (`k = 3`) has `2^3 - 2 = 6` ordered
