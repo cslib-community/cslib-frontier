@@ -272,25 +272,48 @@ theorem eval_iff_nonempty_proofTree (C : LayeredSemiUnboundedCircuit G) (g : G) 
     | andBinary hkind _ _ ihl ihr => exact (C.eval_andBinary hkind).mpr ⟨ihl, ihr⟩
     | orChoice hkind hchild _ ih => exact (C.eval_or hkind).mpr ⟨_, hchild, ih⟩
 
-instance [Finite G] (C : LayeredSemiUnboundedCircuit G) (g : G) : Finite (ProofTree C g) := by
-  induction g using (measure C.layer).wf.induction with
-  | h g ih =>
+instance [Finite G] (C : LayeredSemiUnboundedCircuit G) (g : G) : Finite (ProofTree C g) :=
+  (measure C.layer).wf.fix (fun g ih =>
     -- A proof tree at `g` is determined by its constructor and its subtrees, which are proof
     -- trees at gates on lower layers.
-    let T := Σ c : {c : G // C.layer c < C.layer g}, ProofTree C c
-    have (c : {c : G // C.layer c < C.layer g}) : Finite (ProofTree C c) := ih c c.property
+    let T := Σ c : {c : G // C.layer c < C.layer g}, ProofTree C c.val
+    have : ∀ c : {c : G // C.layer c < C.layer g}, Finite (ProofTree C c.val) :=
+      fun c => ih c.val c.property
     have : Finite T := Finite.instSigma
     let f : ProofTree C g → Unit ⊕ T ⊕ (T × T) ⊕ T
       | .leaf _ => .inl ()
       | .andUnary h sub => .inr (.inl ⟨⟨_, Nat.lt_of_succ_le (C.layer_andUnary h).le⟩, sub⟩)
       | .andBinary h tl tr =>
-        have hlr := C.layer_andBinary h
-        .inr (.inr (.inl (⟨⟨_, Nat.lt_of_succ_le hlr.1.le⟩, tl⟩,
-          ⟨⟨_, Nat.lt_of_succ_le hlr.2.le⟩, tr⟩)))
+        let hlr := C.layer_andBinary h
+        .inr (.inr (.inl (⟨⟨_, Nat.lt_of_succ_le hlr.left.le⟩, tl⟩,
+          ⟨⟨_, Nat.lt_of_succ_le hlr.right.le⟩, tr⟩)))
       | .orChoice h hch sub =>
         .inr (.inr (.inr ⟨⟨_, Nat.lt_of_succ_le (C.layer_orChild h hch).le⟩, sub⟩))
-    refine Finite.of_injective f fun t₁ t₂ heq => ?_
-    cases t₁ <;> cases t₂ <;> cases heq <;> rfl
+    Finite.of_injective f fun
+      | .leaf _, .leaf _, _ => rfl
+      | .andUnary (c := _) h₁ _s₁, .andUnary (c := c₂) h₂ s₂, heq =>
+        match c₂, h₂, s₂, heq, AndInputs.unary.inj (GateKind.and.inj (h₁.symm.trans h₂)) with
+        | _, _, _, heq, rfl => congrArg (ProofTree.andUnary h₁)
+            (eq_of_heq (Sigma.mk.inj (Sum.inl.inj (Sum.inr.inj heq))).right)
+      | .andBinary (l := _) (r := _) h₁ _l₁t _r₁t,
+          .andBinary (l := l₂) (r := r₂) h₂ l₂t r₂t, heq =>
+        let ⟨hl, hr⟩ := AndInputs.binary.inj (GateKind.and.inj (h₁.symm.trans h₂))
+        match l₂, r₂, h₂, l₂t, r₂t, heq, hl, hr with
+        | _, _, _, _, _, heq, rfl, rfl =>
+          let hp := Prod.mk.inj (Sum.inl.inj (Sum.inr.inj (Sum.inr.inj heq)))
+          congrArg₂ (ProofTree.andBinary h₁)
+            (eq_of_heq (Sigma.mk.inj hp.left).right) (eq_of_heq (Sigma.mk.inj hp.right).right)
+      | .orChoice (c := _) h₁ hc₁ _s₁, .orChoice (c := c₂) _h₂ hc₂ s₂, heq =>
+        let ⟨hs₁, hs₂⟩ := Sigma.mk.inj (Sum.inr.inj (Sum.inr.inj (Sum.inr.inj heq)))
+        match c₂, hc₂, s₂, hs₂, Subtype.mk.inj hs₁ with
+        | _, _, _, hs₂, rfl => congrArg (ProofTree.orChoice h₁ hc₁) (eq_of_heq hs₂)
+      | .leaf _, .andUnary _ _, heq | .leaf _, .andBinary _ _ _, heq
+      | .leaf _, .orChoice _ _ _, heq | .andUnary _ _, .leaf _, heq
+      | .andUnary _ _, .andBinary _ _ _, heq | .andUnary _ _, .orChoice _ _ _, heq
+      | .andBinary _ _ _, .leaf _, heq | .andBinary _ _ _, .andUnary _ _, heq
+      | .andBinary _ _ _, .orChoice _ _ _, heq | .orChoice _ _ _, .leaf _, heq
+      | .orChoice _ _ _, .andUnary _ _, heq | .orChoice _ _ _, .andBinary _ _ _, heq =>
+        nomatch heq) g
 
 namespace ProofTree
 
