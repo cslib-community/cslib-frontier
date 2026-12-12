@@ -10,17 +10,14 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.Common
-import CslibFrontier.Tactic.Fits
-
 /-!
-# Resizable Four-Russians Lowering & Table-Initialization Prefix
+# Unshifted Resizable Four-Russians Lowering
 
 Provides the mid-operation confinement predicates (`RDemonicExecAbove`, `ExecRCodeDistAbove`),
-unshifted and zero-base relocated embeddings (`embedRData`, `comapRData`, `relocEmbRMixed`), code
-compilers (`compileMixedRCode`, `compileMixedROpReloc`, `compileMixedRCodeReloc`,
-`wrapRInitPrefixBody`), width-blindness lemmas, and unshifted simulation theorems on the Resizable
-Word RAM. Subroutine-level packaging wrappers are deferred to the downstream state-transition
-module alongside their behavioral theorems.
+unshifted embeddings (`embedRData`, `comapRData`), the unshifted compiler `compileMixedRCode`, its
+width-blindness lemma, and unshifted deterministic and distributional simulation theorems on the
+Resizable Word RAM. Zero-base relocation, table-initialization prefix assembly, and
+subroutine-level packaging live in downstream modules alongside their behavioral theorems.
 
 ## Main definitions
 
@@ -31,21 +28,15 @@ module alongside their behavioral theorems.
   `Cslib.DataStructure.WordRAM.FourRussians.ExecRCodeDistAbove`: deterministic and distributional
   execution predicates confining stores and shrinks above a base address.
 * `Cslib.DataStructure.WordRAM.FourRussians.embedRData`,
-  `Cslib.DataStructure.WordRAM.FourRussians.comapRData`,
-  `Cslib.DataStructure.WordRAM.FourRussians.relocEmbRMixed`: unshifted and relocated resizable
-  data embeddings.
-* `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCode`,
-  `Cslib.DataStructure.WordRAM.FourRussians.compileMixedROpReloc`,
-  `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCodeReloc`,
-  `Cslib.DataStructure.WordRAM.FourRussians.wrapRInitPrefixBody`: lowered resizable program
-  compilers and shared table-initialization prefix.
+  `Cslib.DataStructure.WordRAM.FourRussians.comapRData`: unshifted resizable data embedding and
+  projection.
+* `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCode`: unshifted lowered resizable program
+  compiler.
 
 ## Main results
 
-* `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCode_not_readsWidth`,
-  `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCodeReloc_not_readsWidth`,
-  `Cslib.DataStructure.WordRAM.FourRussians.wrapRInitPrefixBody_not_readsWidth`: width-blindness
-  preservation for lowered programs and the initialization prefix.
+* `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCode_not_readsWidth`: width-blindness
+  preservation for `compileMixedRCode`.
 * `Cslib.DataStructure.WordRAM.FourRussians.subRStep_alu_inr`,
   `Cslib.DataStructure.WordRAM.FourRussians.alu_inl_eval_embed`: single-step ALU simulation lemmas.
 * `Cslib.DataStructure.WordRAM.FourRussians.compileMixedRCode_demonicExecAbove`,
@@ -197,11 +188,10 @@ theorem RDemonicExecAbove.load {base' w L_peak : ℕ} {x : RData r} (d a : Fin r
 
 /-- Single `.store` step in `RDemonicExecAbove` writing at `base' ≤ x.regs a`. -/
 theorem RDemonicExecAbove.store {base' w L_peak : ℕ} {x : RData r} (a s : Fin r)
-    (hpk : x.frontier ≤ L_peak) (hfr : base' ≤ x.frontier) (ha : x.regs a < x.frontier)
-    (hab : base' ≤ x.regs a) :
+    (hpk : x.frontier ≤ L_peak) (ha : x.regs a < x.frontier) (hab : base' ≤ x.regs a) :
     RDemonicExecAbove (B := B) base' w L_peak (.op (.store a s)) x 1
       (· = x.write (x.regs a) (x.regs s)) :=
-  .op hpk hfr hab (by simp only [evalResizable, ha, ↓reduceIte]) rfl
+  .op hpk (hab.trans ha.le) hab (by simp only [evalResizable, ha, ↓reduceIte]) rfl
 
 /-- Compositional distributional execution confining `.store` writes and `.shrink` above `base'`. -/
 inductive ExecRCodeDistAbove (base' w : ℕ) :
@@ -283,15 +273,9 @@ theorem ExecRCodeDistAbove.toExecRCodeDist {base' w L_peak : ℕ} {c : RCode B r
 
 end CapAndAbove
 
-/-! ## §2. Embeddings, Code Wrappers, & `compileMixedRCode{,Reloc}` Lowering -/
+/-! ## §2. Embeddings & Unshifted `compileMixedRCode` Lowering -/
 
 section Embeddings
-
-/-- Equality `subBaseReg r q m = Fin.natAdd r 2`. -/
-theorem subBase_eq (r q m : ℕ) :
-    subBaseReg r q m = Fin.natAdd r ⟨2, by
-      dsimp only [subAuxCount]
-      omega⟩ := rfl
 
 /-- Lift `RData r` into `RData (r + nAux)` preserving memory and hardware frontier. -/
 @[expose] def embedRData {r nAux : ℕ} (aux : Fin nAux → ℕ) (x : RData r) : RData (r + nAux) where
@@ -306,18 +290,16 @@ theorem subBase_eq (r q m : ℕ) :
   frontier := x.frontier
 
 private theorem embedRData_injective {r nAux : ℕ} (aux : Fin nAux → ℕ) :
-    Function.Injective (embedRData (r := r) aux) := fun _ _ h =>
-  RData.ext (funext fun i => by
-    simpa only [embedRData, Fin.append_left] using
-      congrFun (congrArg RData.regs h) (Fin.castAdd _ i))
-    (congrArg (RData.mem (r := r + nAux)) h) (congrArg (RData.frontier (r := r + nAux)) h)
+    Function.Injective (embedRData (r := r) aux) := fun x y h =>
+  have hd := @embedData_injective r nAux aux x.toData y.toData (congrArg RData.toData h)
+  RData.ext (congrArg Data.regs hd) (congrArg Data.mem hd)
+    (congrArg (RData.frontier (r := r + nAux)) h)
 
 /-- Reconstruct `d = embedRData aux (comapRData d)` when auxiliary registers match `aux`. -/
 theorem embedRData_eq_of {r nAux : ℕ} (aux : Fin nAux → ℕ) {d : RData (r + nAux)}
     (h : ∀ j, d.regs (Fin.natAdd r j) = aux j) :
     d = embedRData aux (comapRData d) :=
-  RData.ext (funext (Fin.addCases (fun i => (Fin.append_left (comapRData d).regs aux i).symm)
-    (fun j => (h j).trans (Fin.append_right (comapRData d).regs aux j).symm))) rfl rfl
+  RData.ext (congrArg Data.regs (embedData_eq_of aux (d := d.toData) h)) rfl rfl
 
 /-- Projecting an embedded `RData` recovers the original `RData`. -/
 theorem comapRData_embedRData {r nAux : ℕ} (aux : Fin nAux → ℕ) (x : RData r) :
@@ -329,19 +311,8 @@ private theorem embedRData_toData {r nAux : ℕ} (aux : Fin nAux → ℕ) (x : R
 
 private theorem embedRData_set {r nAux : ℕ} (aux : Fin nAux → ℕ) (x : RData r)
     (i : Fin r) (v : ℕ) :
-    embedRData aux (x.set i v) = (embedRData aux x).set (Fin.castAdd nAux i) v := by
-  refine RData.ext (funext (Fin.addCases (fun a => ?_) (fun b => ?_))) rfl rfl
-  · by_cases ha : a = i
-    · subst ha
-      simp only [embedRData, RData.set, Fin.append_left, Function.update_self]
-    · have hne : Fin.castAdd nAux a ≠ Fin.castAdd nAux i :=
-        fun heq => ha (Fin.ext (congrArg (Fin.val (n := r + nAux)) heq))
-      simp only [embedRData, RData.set, Fin.append_left, Function.update_of_ne ha,
-        Function.update_of_ne hne]
-  · have hne : Fin.natAdd r b ≠ Fin.castAdd nAux i := fun heq => by
-      have hv : r + b.val = i.val := congrArg Fin.val heq
-      omega
-    simp only [embedRData, RData.set, Fin.append_right, Function.update_of_ne hne]
+    embedRData aux (x.set i v) = (embedRData aux x).set (Fin.castAdd nAux i) v :=
+  RData.ext (congrArg Data.regs (embedData_set aux x.toData i v)) rfl rfl
 
 /-- Boundedness of `embedRData` under `subAuxRegs` parameters fitting in `w`. -/
 theorem subAuxRegs_rBounded {r_ds qTab mScr w tabBase space' Lc Lf : ℕ} {B : BankSpec qTab}
@@ -351,52 +322,6 @@ theorem subAuxRegs_rBounded {r_ds qTab mScr w tabBase space' Lc Lf : ℕ} {B : B
     (embedRData (subAuxRegs B mScr tabBase space' w Lc Lf) x).Bounded w :=
   ⟨subAuxRegs_bounded (r_ds := r_ds) (mScr := mScr) hok hLc hLf hS hx.1,
     hx.frontier_fits, fun _ ha => hx.zero_above ha⟩
-
-/-- Relocated zero-base `RData` embedding inserting `tabMem` into `[0, len)` and shifting `[0,
-frontier)` upward by `len`. -/
-@[expose] def relocEmbRMixed {qTab : ℕ} (B : BankSpec qTab) (r_ds mScr len w Lc Lf : ℕ)
-    (tabMem : ℕ → ℕ) (x : RData r_ds) : RData (r_ds + subAuxCount qTab mScr) where
-  regs := Fin.append x.regs (subAuxRegs B mScr 0 len w Lc Lf)
-  mem := memInsert 0 len tabMem x.mem
-  frontier := x.frontier + len
-
-/-- `relocEmbRMixed` is injective. -/
-theorem relocEmbRMixed_injective {qTab : ℕ} (B : BankSpec qTab)
-    (r_ds mScr len w Lc Lf : ℕ) (tabMem : ℕ → ℕ) :
-    Function.Injective (relocEmbRMixed B r_ds mScr len w Lc Lf tabMem) := fun _ _ h =>
-  RData.ext (funext fun i => by
-    simpa only [relocEmbRMixed, Fin.append_left] using
-      congrFun (congrArg RData.regs h) (Fin.castAdd _ i))
-    (memInsert_injective 0 len tabMem (congrArg RData.mem h))
-    (Nat.add_right_cancel (congrArg RData.frontier h))
-
-/-- `relocEmbRMixed` commutes with updating an original register. -/
-theorem relocEmbRMixed_set {qTab : ℕ} (B : BankSpec qTab)
-    (r_ds mScr len w Lc Lf : ℕ) (tabMem : ℕ → ℕ) (x : RData r_ds) (i : Fin r_ds) (v : ℕ) :
-    relocEmbRMixed B r_ds mScr len w Lc Lf tabMem (x.set i v) =
-      (relocEmbRMixed B r_ds mScr len w Lc Lf tabMem x).set (Fin.castAdd _ i) v := by
-  have h := congrArg RData.regs (embedRData_set (subAuxRegs B mScr 0 len w Lc Lf) x i v)
-  exact RData.ext h rfl rfl
-
-/-- Boundedness of `relocEmbRMixed` when `tabMem` fits on `[0, len)` and `x.frontier + len` fits. -/
-theorem relocEmbRMixed_bounded {qTab : ℕ} (B : BankSpec qTab)
-    {r_ds mScr len w Lc Lf : ℕ} (hok : (B.bank 0 w Lc Lf).Ok w) (hLc : Fits w Lc)
-    (hLf : Fits w Lf) {tabMem : ℕ → ℕ}
-    (htab_bd : ∀ a < len, Fits w (tabMem a)) {x : RData r_ds} (hx : x.Bounded w)
-    (hfr : Fits w (x.frontier + len)) :
-    (relocEmbRMixed B r_ds mScr len w Lc Lf tabMem x).Bounded w := by
-  have hlen : Fits w len := by fits
-  have hbd := subAuxRegs_bounded (r_ds := r_ds) (mScr := mScr) (tabBase := 0) (space' := len)
-    hok hLc hLf (by simpa only [Nat.zero_add] using hlen) hx.1
-  refine ⟨⟨hbd.1, fun a => ?_⟩, hfr, fun a ha => ?_⟩
-  · dsimp only [RData.toData, relocEmbRMixed, memInsert]
-    split_ifs with h0 hl
-    · omega
-    · exact htab_bd a (by omega)
-    · exact hx.mem_fits (a - len)
-  · simp only [relocEmbRMixed] at ha ⊢
-    simp only [memInsert, show ¬(a < 0) by omega, show ¬(a < 0 + len) by omega, ↓reduceIte]
-    exact hx.zero_above (by omega)
 
 end Embeddings
 
@@ -411,69 +336,6 @@ variable {F : MixedOpFamily} {r_ds qTab nScr mScr : ℕ}
     (c : RCode (F.toBasis .standard none none) r_ds) :
     RCode .standard (r_ds + subAuxCount qTab mScr) :=
   expandRCode (fun o => RCode.ofCode (compileMixedSubOp hm emitOp o)) (Fin.castAdd _) c
-
-/-- Compile one `MixedOpFamily` op with zero-base relocation above `[0, len)`. -/
-@[expose] def compileMixedROpReloc {lc lf : Option ℕ} (hm : nScr ≤ mScr)
-    (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
-      Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r')
-    (hm7 : 7 ≤ mScr) :
-    Op (F.toBasis .standard lc lf) r_ds → Code .standard (r_ds + subAuxCount qTab mScr)
-  | .load d a =>
-    let rLen := subFrontierReg r_ds qTab mScr
-    let s0 := subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩
-    .seq (.op (.bin .add s0 (Fin.castAdd _ a) rLen))
-      (.seq (.op (.load (Fin.castAdd _ d) s0)) (.op (.const s0 0)))
-  | .store a s =>
-    let rLen := subFrontierReg r_ds qTab mScr
-    let s0 := subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩
-    .seq (.op (.bin .add s0 (Fin.castAdd _ a) rLen))
-      (.seq (.op (.store s0 (Fin.castAdd _ s))) (.op (.const s0 0)))
-  | o => compileMixedSubOp hm emitOp o
-
-/-- Compile uncapped `MixedOpFamily` `RCode` with zero-base relocation above `[0, len)` (storing
-`len = tableWords` in `subFrontierReg`). -/
-@[expose] def compileMixedRCodeReloc (hm : nScr ≤ mScr) (hm7 : 7 ≤ mScr)
-    (emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
-      Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r')
-    (c : RCode (F.toBasis .standard none none) r_ds) :
-    RCode .standard (r_ds + subAuxCount qTab mScr) :=
-  let lift := Fin.castAdd (subAuxCount qTab mScr)
-  let rLen := subFrontierReg r_ds qTab mScr
-  expandRCodeWithGrow (fun o => RCode.ofCode (compileMixedROpReloc hm emitOp hm7 o))
-    (fun d => .seq (.grow (lift d)) (.op (.bin .sub (lift d) (lift d) rLen))) lift c
-
-/-- Shared `initCode` prefix: record `base = x₀.frontier` in `subBaseReg`, compute
-`(tableWords, scrWords)`, grow zeroed `[base, base + extraWords)`, build the lookup table bank at
-`base`, shrink away scratch `[base + tabW, base + extraWords)`, record `base + tabW` in
-`subFrontierReg`, and zero all `mScr` scratch registers. -/
-@[expose] def wrapRInitPrefixBody (r_ds : ℕ) (B : BankSpec qTab) (mScr : ℕ)
-    (hm7 : 7 ≤ mScr) (hmB : B.buildScr ≤ mScr) :
-    RCode .standard (r_ds + subAuxCount qTab mScr) :=
-  let s0 := subScrReg r_ds qTab mScr hm7 ⟨0, by omega⟩
-  let s1 := subScrReg r_ds qTab mScr hm7 ⟨1, by omega⟩
-  let s2 := subScrReg r_ds qTab mScr hm7 ⟨2, by omega⟩
-  let s3 := subScrReg r_ds qTab mScr hm7 ⟨3, by omega⟩
-  let s4 := subScrReg r_ds qTab mScr hm7 ⟨4, by omega⟩
-  let s5 := subScrReg r_ds qTab mScr hm7 ⟨5, by omega⟩
-  let s6 := subScrReg r_ds qTab mScr hm7 ⟨6, by omega⟩
-  let scr5 := fun j : Fin 5 => subScrReg r_ds qTab mScr hm7 ⟨j.val + 2, by omega⟩
-  let rBase := subBaseReg r_ds qTab mScr
-  let rFr := subFrontierReg r_ds qTab mScr
-  .seq (.grow rBase)
-    (.seq .shrink
-      (.seq (RCode.ofCode (bankSpanCode B (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr)
-          s0 rFr scr5))
-        (.seq (.op (.bin .add s2 s0 rFr))
-          (.seq ((growZeroCode s2 s0 s3 s4 s5 s6).mapSimulates Basis.Simulates.exactStandard)
-            (.seq (RCode.ofCode (buildBankCode B (subEnvReg r_ds qTab mScr) rBase
-                (subLcReg r_ds qTab mScr) (subLfReg r_ds qTab mScr) (subWReg r_ds qTab mScr)
-                (subScrReg r_ds qTab mScr hmB)))
-              (.seq ((shrinkCode rFr s0 s1 s2).mapSimulates Basis.Simulates.exactStandard)
-                (.seq (.grow rFr)
-                  (.seq .shrink
-                    (RCode.ofCode (clearRangeCode (r_ds + 5 + (4 * qTab + 1)) mScr (by
-                      dsimp only [subAuxCount]
-                      omega)))))))))))
 
 end Wrappers
 
@@ -505,59 +367,11 @@ theorem compileMixedRCode_not_readsWidth {F : MixedOpFamily} {r_ds qTab nScr mSc
       Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r'}
     (hnw : ∀ {r'} env i rk rx dst scr, ¬(emitOp (r' := r') env i rk rx dst scr).ReadsWidth)
     {c : RCode (F.toBasis .standard none none) r_ds} (hc : ¬c.ReadsWidth) :
-    ¬(compileMixedRCode hm emitOp c).ReadsWidth := by
-  induction c with
-  | skip | grow _ | shrink | rand _ _ => exact id
-  | op o =>
+    ¬(compileMixedRCode hm emitOp c).ReadsWidth :=
+  expandRCodeWithGrow_not_readsWidth (fun o ho => by
     cases o with
     | const | copy | load | store => exact id
-    | alu _ _ _ => exact compileMixedSubOp_alu_not_readsWidth hm hnw hc
-  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ =>
-    rintro (h | h)
-    · exact ih₁ (fun hs => hc (Or.inl hs)) h
-    · exact ih₂ (fun hs => hc (Or.inr hs)) h
-  | loop _ _ ih | loopUntil _ _ ih => exact ih hc
-
-/-- Width-blindness preservation for `compileMixedRCodeReloc`. -/
-theorem compileMixedRCodeReloc_not_readsWidth {F : MixedOpFamily}
-    {r_ds qTab nScr mScr : ℕ} (hm : nScr ≤ mScr) (hm7 : 7 ≤ mScr)
-    {emitOp : ∀ {r' : ℕ}, (Fin (4 * qTab + 1) → Fin r') → Fin (F.qCompat + F.qFriendly) →
-      Fin r' → Fin r' → Fin r' → (Fin nScr → Fin r') → Code .standard r'}
-    (hnw : ∀ {r'} env i rk rx dst scr, ¬(emitOp (r' := r') env i rk rx dst scr).ReadsWidth)
-    {c : RCode (F.toBasis .standard none none) r_ds} (hc : ¬c.ReadsWidth) :
-    ¬(compileMixedRCodeReloc hm hm7 emitOp c).ReadsWidth := by
-  induction c with
-  | skip | shrink | rand _ _ => exact id
-  | grow _ => rintro (h | h) <;> cases h
-  | op o =>
-    cases o with
-    | const | copy => exact id
-    | load | store =>
-      rintro (h | h | h) <;> cases h
-    | alu _ _ _ => exact compileMixedSubOp_alu_not_readsWidth hm hnw hc
-  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ =>
-    rintro (h | h)
-    · exact ih₁ (fun hs => hc (Or.inl hs)) h
-    · exact ih₂ (fun hs => hc (Or.inr hs)) h
-  | loop _ _ ih | loopUntil _ _ ih => exact ih hc
-
-/-- `wrapRInitPrefixBody` does not read the machine word width. -/
-theorem wrapRInitPrefixBody_not_readsWidth {r_ds qTab : ℕ} (B : BankSpec qTab)
-    (mScr : ℕ) (hm7 : 7 ≤ mScr) (hmB : B.buildScr ≤ mScr) :
-    ¬(wrapRInitPrefixBody r_ds B mScr hm7 hmB).ReadsWidth := by
-  intro hr
-  simp only [wrapRInitPrefixBody, RCode.ReadsWidth, RCode.readsWidth_ofCode] at hr
-  rcases hr with h | h | h | h | h | h | h | h | h | h
-  · cases h
-  · cases h
-  · exact bankSpanCode_not_readsWidth _ _ _ _ _ _ h
-  · cases h
-  · exact growZeroCode_not_readsWidth _ _ _ _ _ _ (RCode.readsWidth_of_mapSimulates _ h)
-  · exact buildBankCode_not_readsWidth B _ _ _ _ _ _ h
-  · exact shrinkCode_not_readsWidth _ _ _ _ (RCode.readsWidth_of_mapSimulates _ h)
-  · cases h
-  · cases h
-  · exact clearRangeCode_not_readsWidth _ _ _ h
+    | alu _ _ _ => exact compileMixedSubOp_alu_not_readsWidth hm hnw ho) (fun _ => id) hc
 
 end WidthBlindness
 
@@ -584,8 +398,7 @@ private theorem compileMixedRCode_cap_eq {F : MixedOpFamily} {r_ds qTab nScr mSc
 theorem subRStep_alu_inr {F : MixedOpFamily} {qTab nScr K aMax w₀ r_ds w Lc Lf
     tabBase space' L_peak : ℕ} {L : MixedSubLower F qTab nScr K aMax w₀} {mScr : ℕ}
     (hm : nScr ≤ mScr) (haw : max (aMax * Lf) w₀ ≤ w)
-    (hok : (L.B.bank tabBase w Lc Lf).Ok w) (hflc : Fits w Lc) (hflf : Fits w Lf)
-    (hfsp : Fits w (tabBase + space'))
+    (hok : (L.B.bank tabBase w Lc Lf).Ok w)
     (i : Fin (F.qCompat + F.qFriendly)) (d : Fin r_ds)
     (args : Fin ((F.toBasis .standard (some Lc) (some Lf)).Arity (.inr i)) → Fin r_ds)
     (x : RData r_ds) (d' : RData (r_ds + subAuxCount qTab mScr)) {v : ℕ}
@@ -601,9 +414,6 @@ theorem subRStep_alu_inr {F : MixedOpFamily} {qTab nScr K aMax w₀ r_ds w Lc Lf
   let aux := subAuxRegs L.B mScr tabBase space' w Lc Lf
   let x₀ : Data r_ds := ⟨x.regs, d'.mem⟩
   have hd'd : d'.toData = embedData aux x₀ := Data.ext hd'r rfl
-  have hx₀ : x₀.Bounded w :=
-    ⟨fun j => by simpa only [hd'r, Fin.append_left] using hd'b.regs_fits (Fin.castAdd _ j),
-      hd'b.mem_fits⟩
   let a0 := args ⟨0, Nat.zero_lt_two⟩
   let a1 := args ⟨1, Nat.one_lt_two⟩
   have harg : ![d'.regs (Fin.castAdd _ a0), d'.regs (Fin.castAdd _ a1)] = x.regs ∘ args := by
@@ -616,7 +426,7 @@ theorem subRStep_alu_inr {F : MixedOpFamily} {qTab nScr K aMax w₀ r_ds w Lc Lf
     (subScrReg r_ds qTab mScr hm) d'.toData v rfl rfl hok hrep haw (subScrReg_inj hm)
     (fun j => ⟨subScr_ne_left hm j a0, subScr_ne_left hm j a1, subScr_ne_left hm j d,
       subScr_ne_env hm j⟩)
-    (hd'd ▸ subAuxRegs_bounded hok hflc hflf hfsp hx₀)
+    hd'b.1
     (funext fun u => hd'd ▸ embedData_auxRegs_env L.B x₀ u) (harg ▸ hfv)
   obtain ⟨y₂, hy₂, hy₂m, hy₂p, hy₂z⟩ := clearRangeCode_execBounded (B := .standard) (w := w)
     (L := 0) (r_ds + 5 + (4 * qTab + 1)) nScr (by
@@ -699,7 +509,7 @@ private theorem subRStep_demonic {F : MixedOpFamily} {qTab nScr K aMax w₀ r_ds
     cases f with
     | inl f => exact stepOp hrep hyb (alu_inl_eval_embed aux hfv hf)
     | inr i =>
-      exact ⟨subRStep_alu_inr hm haw hok hflc hflf hfsp i d args x (embedRData aux x)
+      exact ⟨subRStep_alu_inr hm haw hok i d args x (embedRData aux x)
         rfl hrep (subAuxRegs_rBounded hok hflc hflf hfsp hx) hfr_ge hx_pk hfv, hrep, hyb⟩
 
 private theorem compileMixedCapR_demonicExecAbove {F : MixedOpFamily} {qTab nScr K aMax w₀
@@ -790,11 +600,6 @@ theorem compileMixedRCode_demonicExecAbove {F : MixedOpFamily} {qTab nScr K aMax
   compileMixedRCode_cap_eq hm L.emitOp c ▸
     compileMixedCapR_demonicExecAbove L hm haw hok hflc hflf hfsp hrep hx h
 
-private theorem mul_add_two_le_ennreal {K : ℕ} (hK : 1 ≤ K) (a : ℝ≥0∞) :
-    (K : ℝ≥0∞) * a + 2 ≤ K * (a + 2) := by
-  rw [mul_add]
-  exact add_le_add le_rfl (by exact_mod_cast (show 2 ≤ K * 2 by omega))
-
 /-- Unshifted compilation lowers `ExecRCodeDistAbove` to standard `ExecRCodeDist`, enforcing memory
 confinement dynamically at every step via `ExecRCodeDistAbove`. -/
 theorem compileMixedRCode_execRCodeDistAbove {F : MixedOpFamily} {qTab nScr K aMax w₀
@@ -853,18 +658,18 @@ theorem compileMixedRCode_execRCodeDistAbove {F : MixedOpFamily} {qTab nScr K aM
     exact (ih hrep hx).imp (fun hb => (ExecRCodeDist.branch_pos ((hcond cond x₀).mpr hc) hb).mono
       ((add_le_add le_rfl (Nat.one_le_cast.mpr hK1)).trans_eq (by rw [mul_add, mul_one]))) id
   | branch_neg hc _ ih => exact (ih hrep hx).imp (fun hb =>
-      (ExecRCodeDist.branch_neg (mt (hcond _ _).mp hc) hb).mono (mul_add_two_le_ennreal hK1 _)) id
+      (ExecRCodeDist.branch_neg (mt (hcond _ _).mp hc) hb).mono (mul_add_two_le hK1 _)) id
   | @loop_iter L_p cond body x₀ _ _ _ _ hc _ _ ih₁ ih₂ =>
     obtain ⟨hc₁, hInv₁⟩ := ih₁ hrep hx
     exact bind_dist_step (G := G (.loop cond body) L_p) (R := G (.loop cond body) L_p (emb x₀))
-      emb (embedRData_injective _) Inv K' (mul_add_two_le_ennreal hK1 _)
+      emb (embedRData_injective _) Inv K' (mul_add_two_le hK1 _)
       (fun h1 h2 hc' => hc'.congr_dist h1 h2) (fun _ _ hb => .loop_iter ((hcond _ _).mpr hc)
         hc₁ hb) hInv₁ fun y hy hi => ih₂ y hy hi.1 hi.2
   | @loopUntil_iter L_p cond body x₀ _ _ _ _ hc _ _ ih₁ ih₂ =>
     obtain ⟨hc₁, hInv₁⟩ := ih₁ hrep hx
     exact bind_dist_step (G := G (.loopUntil cond body) L_p)
       (R := G (.loopUntil cond body) L_p (emb x₀)) emb (embedRData_injective _) Inv K'
-      (mul_add_two_le_ennreal hK1 _) (fun h1 h2 hc' => hc'.congr_dist h1 h2)
+      (mul_add_two_le hK1 _) (fun h1 h2 hc' => hc'.congr_dist h1 h2)
       (fun _ _ hb => .loopUntil_iter (mt (hcond _ _).mp hc) hc₁ hb) hInv₁
       fun y hy hi => ih₂ y hy hi.1 hi.2
   | @loop_geometric _ _ _ I _ _ _ _ _ x₀ hp_pos hp_top _ hB hinv_l hp_exit hQ_fr hx₀ ih_b =>
@@ -1086,19 +891,8 @@ private example :
     let aux := subAuxRegs rlTestBank 17 0 4 8 1 0
     let x0 : RData 3 := ⟨![2, 1, 0], rlTestMem, 5⟩
     let c : RCode (rlTestFamily.toBasis .standard none none) 3 := .op (.load 0 1)
-    let hmB : rlTestBank.buildScr ≤ 17 := by
-      dsimp only [rlTestBank]
-      simp only [BankSpec.buildScr, Finset.univ_unique, Fin.default_eq_zero, Finset.sup_singleton]
-      decide
-    (relocEmbRMixed rlTestBank 3 17 4 8 1 0 rlTestMem (x0.set 0 9)).regs (Fin.castAdd _ 0) = 9 ∧
-      comapRData (embedRData aux x0) = x0 ∧
-      ¬(compileMixedRCode (Nat.zero_le 17) rlTestLower.emitOp c).ReadsWidth ∧
-      ¬(compileMixedRCodeReloc (Nat.zero_le 17) (by decide) rlTestLower.emitOp c).ReadsWidth ∧
-      ¬(wrapRInitPrefixBody 3 rlTestBank 17 (by decide) hmB).ReadsWidth :=
-  ⟨by rw [relocEmbRMixed_set, RData.set_regs, Function.update_self],
-    comapRData_embedRData _ _,
-    compileMixedRCode_not_readsWidth _ rlTestLower.hnw id,
-    compileMixedRCodeReloc_not_readsWidth _ _ rlTestLower.hnw id,
-    wrapRInitPrefixBody_not_readsWidth rlTestBank 17 (by decide) _⟩
+    comapRData (embedRData aux x0) = x0 ∧
+      ¬(compileMixedRCode (Nat.zero_le 17) rlTestLower.emitOp c).ReadsWidth :=
+  ⟨comapRData_embedRData _ _, compileMixedRCode_not_readsWidth _ rlTestLower.hnw id⟩
 
 end Cslib.DataStructure.WordRAM.FourRussians

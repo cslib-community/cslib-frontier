@@ -749,7 +749,8 @@ theorem expandCode_execRandBounded_inv {B B' : Basis} {r r' w L L' K : ℕ}
     hCode hinv h
   exact ⟨m', hm', hrm.1, hrm.2.1, hrm.2.2.1⟩
 
-private theorem mul_add_two_le {K : ℕ} (hK : 1 ≤ K) (a : ℝ≥0∞) :
+/-- Simple linear scaling inequality `K * a + 2 ≤ K * (a + 2)` in `ℝ≥0∞` for `1 ≤ K`. -/
+theorem mul_add_two_le {K : ℕ} (hK : 1 ≤ K) (a : ℝ≥0∞) :
     (K : ℝ≥0∞) * a + 2 ≤ K * (a + 2) := by
   rw [mul_add]
   exact add_le_add le_rfl (nat_le_mul_of_one_le (c := 2) hK)

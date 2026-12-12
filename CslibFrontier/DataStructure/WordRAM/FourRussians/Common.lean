@@ -300,24 +300,6 @@ def bankSpanCode {qTab r : ℕ} (B : BankSpec qTab)
       (.seq (.op (.const (scr 2) 1))
         (bankSpanAux B rLc rLf rTabW rScrW scr qTab le_rfl)))
 
-/-- `bankSpanCode` never inspects the machine word width. -/
-theorem bankSpanCode_not_readsWidth {qTab r : ℕ} (B : BankSpec qTab)
-    (rLc rLf rTabW rScrW : Fin r) (scr : Fin 5 → Fin r) :
-    ¬(bankSpanCode B rLc rLf rTabW rScrW scr).ReadsWidth := by
-  have haux : ∀ m hm, ¬(bankSpanAux B rLc rLf rTabW rScrW scr m hm).ReadsWidth := fun m hm => by
-    induction m with
-    | zero => exact id
-    | succ m ih =>
-      simp only [bankSpanAux, Code.ReadsWidth, bankSpanStep, bankCapCode, not_or]
-      refine ⟨ih _, ?_, by
-        simp only [Op.ReadsWidth, Op.bin, reduceCtorEq, not_false_eq_true, and_self]⟩
-      split_ifs
-      · exact not_false
-      · simp only [Code.ReadsWidth, Op.ReadsWidth, Op.bin, not_or, reduceCtorEq,
-          not_false_eq_true, and_self]
-  simp only [bankSpanCode, Code.ReadsWidth, Op.ReadsWidth, not_or]
-  exact ⟨not_false, not_false, not_false, haux qTab le_rfl⟩
-
 /-- Worst-case instruction count of `bankSpanCode` (`O(qTab)`). -/
 @[expose] def bankSpanTime (qTab : ℕ) : ℕ := 13 * qTab + 3
 
