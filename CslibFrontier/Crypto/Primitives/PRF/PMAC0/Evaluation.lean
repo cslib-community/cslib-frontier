@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPR
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Reduction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.BitString.List.Rows
@@ -19,7 +20,7 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Deterministic word evaluation of PMAC0
+# PMAC0 word evaluation and key sampling
 
 This module develops the flat-word representation, affine mask evaluator, XOR digest
 queries, ideal table digest, fair-bit mask wrapper, and deterministic word evaluator for
@@ -50,6 +51,7 @@ PMAC0 ([BonehShoup2023], v0.6, §6.11, Figure 6.9, and §7.3.3, printed p. 266).
 * `Cslib.Crypto.PRF.pmac0DigestQueries`: execute the existing XOR digest on a flat message.
 * `Cslib.Crypto.PRF.pmac0DigestFromTable`: the XOR digest of a flat word using a fixed table.
 * `Cslib.Crypto.PRF.pmac0MaskKeyWidth`: the number of fair bits read for the mask.
+* `Cslib.Crypto.PRF.pmac0SampleWordKeys`: independent fair-bit sampling of the three keys.
 * `Cslib.Crypto.PRF.pmac0MaskWordHash`: the scheduled affine mask with a fair-bit key.
 * `Cslib.Crypto.PRF.PMAC0WordInput`: the parameters, key words and message.
 * `Cslib.Crypto.PRF.encPMAC0WordInput`: the framed evaluator input.
@@ -73,7 +75,10 @@ PMAC0 ([BonehShoup2023], v0.6, §6.11, Figure 6.9, and §7.3.3, printed p. 266).
 * `Cslib.Crypto.PRF.closeTo_uniform_pmac0MaskKey`: statistical error of the fair-bit mask.
 * `Cslib.Crypto.PRF.isOraclePPT_pmac0MaskReduction`: the strict oracle-PPT certificate
   for the existing hash-then-PRF wrapper specialized to this mask.
+* `Cslib.Crypto.PRF.isPPTOn_pmac0SampleWordKeys`: strict PPT key generation from encoded parameters.
 * `Cslib.Crypto.PRF.computableInPolyTime_pmac0WordEval`: uniform deterministic polynomial time.
+* `Cslib.Crypto.PRF.computableInPolyTime_pmac0WordEvalOn`: uniform evaluation when the
+  parameter schedules and keyed evaluators use the encoded public descriptor.
 * `Cslib.Crypto.PRF.pmac0WordEval_eq_table`: agreement with the fixed-key table evaluator.
 * `Cslib.Crypto.PRF.pmac0WordEval_eq_pmac0`: agreement with the typed PMAC0 construction.
 -/
@@ -484,6 +489,45 @@ section
 
 open Cslib.Probability Turing.MultiTapeTM
 
+/-- The three private PMAC0 key words. -/
+structure PMAC0WordKeys where
+  /-- Most-significant-bit-first word reduced modulo the public modulus. -/
+  mask : List Bool
+  /-- Key of the masked-block function. -/
+  inner : List Bool
+  /-- Key of the digest function. -/
+  outer : List Bool
+
+/-- The mask and inner key words are delimited in order, followed by the raw outer key word. -/
+enc_structure encPMAC0WordKeys : PMAC0WordKeys where
+  mask : encBits,
+  inner : encBits,
+  outer : encBits
+
+/-- Sample the three PMAC0 key words independently. The mask uses the modulus bit length
+plus the security level in fair bits, and both PRF keys use the security level in fair bits. -/
+@[expose] noncomputable def pmac0SampleWordKeys (modulus n : ℕ) : ProbComp PMAC0WordKeys := do
+  let mask ← BitString.sampleList (pmac0MaskKeyWidth modulus n)
+  let inner ← BitString.sampleList n
+  let outer ← BitString.sampleList n
+  pure ⟨mask, inner, outer⟩
+
+/-- The PMAC0 key sampler is uniformly strict PPT when the binary modulus and unary
+security level are computed from the encoded input. -/
+theorem isPPTOn_pmac0SampleWordKeys {α : Type} {enc : α ↪ List Bool} {p level : α → ℕ}
+    (hp : ComputableInPolyTime p enc encNat)
+    (hlevel : ComputableInPolyTime level enc encUnary) :
+    IsPPTOn enc encPMAC0WordKeys (fun input => pmac0SampleWordKeys (p input) (level input)) := by
+  have hmask : ComputableInPolyTime (fun input => pmac0MaskKeyWidth (p input) (level input))
+      enc encUnary := by realize_ppt [pmac0MaskKeyWidth]
+  unfold pmac0SampleWordKeys
+  apply hmask.sampleList.bind_with
+  have hinner := hlevel.comp (ComputableInPolyTime.fst enc encBits)
+  apply hinner.sampleList.bind_with
+  have houter := hinner.comp (ComputableInPolyTime.fst (encProd enc encBits) encBits)
+  simpa only [bind_pure_comp, Function.comp_apply] using houter.sampleList.map_with
+    (f := fun input => PMAC0WordKeys.mk input.1.2 input.2) (by realize_ppt)
+
 /-- Input to the PMAC0 word evaluator. -/
 structure PMAC0WordInput where
   /-- Public security level. -/
@@ -523,6 +567,27 @@ most the scheduled output width. A malformed message returns the empty word. -/
   else []
 
 attribute [local fun_prop] UHF.computableInPolyTime_xorHashTaggedWord
+
+/-- PMAC0 evaluation is polynomial time when the parameter schedules and keyed evaluators
+read the same encoded input, which also supplies the keys and message. -/
+theorem computableInPolyTime_pmac0WordEvalOn {α : Type} {enc : α ↪ List Bool}
+    {p ℓ width digestWidth outWidth : α → ℕ}
+    {inner outer : α → List Bool → List Bool → List Bool} {args : α → PMAC0WordInput}
+    (hp : ComputableInPolyTime p enc encNat)
+    (hℓ : ComputableInPolyTime ℓ enc encUnary)
+    (hwidth : ComputableInPolyTime width enc encUnary)
+    (hdigest : ComputableInPolyTime digestWidth enc encUnary)
+    (hout : ComputableInPolyTime outWidth enc encUnary)
+    (hinner : ComputableInPolyTime (fun (x, key, word) => inner x key word)
+      (encKeyedWordInput enc) encBits)
+    (houter : ComputableInPolyTime (fun (x, key, word) => outer x key word)
+      (encKeyedWordInput enc) encBits)
+    (hargs : ComputableInPolyTime args enc encPMAC0WordInput) :
+    ComputableInPolyTime (fun x => pmac0WordEval (fun _ => p x) (fun _ => ℓ x) (fun _ => width x)
+      (fun _ => digestWidth x) (fun _ => outWidth x) (inner x) (outer x) (args x)) enc encBits := by
+  have _ := computableInPolyTime_pmac0MessageWordValid hp hℓ hwidth
+  have _ := ComputableInPolyTime.zipIdx encBits
+  realize_ppt [pmac0WordEval, pmac0MaskWordHash, pmac0MaskWordHashOn]
 
 /-- The flat-word PMAC0 evaluator is deterministic polynomial time for polynomial-time
 schedules and polynomial-time inner and outer functions. -/
