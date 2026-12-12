@@ -12037,7 +12037,8 @@ register_result "anchored-noisy-question-purifications" where
   title := "Noisy checked-answer purifications for supported selected questions"
   topic := "nonlocal games"
   sources := [
-    { paper := BavarianVidickYuen2022, theorem := "Claims 5.15–5.16",
+    { paper := BavarianVidickYuen2022,
+      theorem := "Supported selected-question purification step in Claims 5.15–5.16",
       locator := "arXiv:1509.07466v2, §5.2, printed pp. 27–28" }
   ]
   theorems := [
@@ -12054,21 +12055,23 @@ register_result "anchored-noisy-question-purifications" where
 
 register_result "anchored-prior-redraw-missing-winning-support" where
   title := "Missing winning support under the anchored question redraw"
-  topic := "parallel repetition"
+  topic := "nonlocal games"
   sources := [
-    { paper := BavarianVidickYuen2022, theorem := "Lemma 4.6 and the redraw in Section 5.2",
-      locator := "arXiv:1509.07466v2, §4.1 and §5.2" }
+    { paper := BavarianVidickYuen2022,
+      theorem := "Prior-redraw missing-support step around Lemma 4.6 and Section 5.2",
+      locator := "arXiv:1509.07466v2, §4.3 (pp. 14–17) and §5.2 (pp. 26–27)" }
   ]
   theorems := [
     Cslib.PCP.AnchoredDependency.leftTaggedPairAnchorMissMass_le,
     Cslib.PCP.AnchoredDependency.rightTaggedPairAnchorMissMass_le
   ]
-  scope := "An explicit support estimate for using the supported noisy purifications in the \
-    independent redraw. With the opposite player's tag fixed, sum the probabilities that the \
-    sampled or anchored observation is outside the joint support of the winning law. Scaling \
-    by α²/4 bounds this sum by (α + 1) times the summed distance from the actual selected trials \
-    to their independent prior redraw, where α is the anchor rate. The local-unitary estimate \
-    uses this cost for samples on which a normalized branch may have zero norm."
+  scope := "For any transcript distribution Q and anchor rate α, with the opposite player's \
+    tag fixed, sum the probabilities under the independent prior redraw that the sampled or \
+    anchored observation falls outside the joint support of Q's projected transcript law. \
+    Scaling by α²/4 bounds this sum by (α + 1) times the summed statistical distance from \
+    the actual selected trials to their independent prior redraw. Outside-fleet source check \
+    by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6681#pullrequestreview-6002931263."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
