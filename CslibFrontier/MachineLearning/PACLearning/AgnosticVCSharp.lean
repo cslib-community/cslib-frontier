@@ -145,7 +145,6 @@ private theorem card_filter_exists_le_sum_mul_signVal_le {ι : Type*} {m : ℕ} 
   linarith [le_ciSup (hbdd σ) j]
 
 open Classical in
-open Classical in
 /-- One-sided swap-count bound by chaining: for `s ∈ {-1, 1}`, at most an `exp (-m ε² / 32)`
 fraction of swaps yield a hypothesis in `G` with signed count difference at least `m ε / 2`. -/
 private theorem card_filter_exists_mul_diff_signVal_le {Z : Type*} {G : ConceptClass Z Bool} {d : ℕ}
