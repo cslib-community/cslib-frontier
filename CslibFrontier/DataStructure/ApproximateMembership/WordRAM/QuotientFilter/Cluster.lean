@@ -283,104 +283,47 @@ private theorem masked_addr_lt {base idx mask sh bound : ℕ}
     exact Nat.div_le_div_right Nat.and_le_right
   omega
 
-/-- Read `isFull` at slot index `x.2 &&& d.slotMask`. -/
-private def readFullProg (x : ClusterInput × ℕ) : Memory.Prog ℕ := do
-  let idx := x.2 &&& x.1.slotMask
-  let wVal ← Memory.read (x.1.fullBase + (idx >>> x.1.pBit))
-  pure ((wVal >>> (idx &&& x.1.pBitMask)) &&& 1)
+private abbrev bitCfg (arrBase : ℕ) (d : ClusterInput) : (ℕ × ℕ) × (ℕ × ℕ) :=
+  ((arrBase, d.slotMask), (d.pBit, d.pBitMask))
 
-private theorem realizes_readFull :
-    Realizes .exact readFullProg WordEncoding.encode WordEncoding.encode
-      (fun w x _ => ClusterSafe w x.1) (fun _ _ => 0) := by
-  realize
-  · exact masked_addr_lt h.full_lt
-  · exact h.one_lt_two_pow
-
-/-- Read `isOcc` at slot index `x.2 &&& d.slotMask`. -/
-private def readOccProg (x : ClusterInput × ℕ) : Memory.Prog ℕ := do
-  let idx := x.2 &&& x.1.slotMask
-  let wVal ← Memory.read (x.1.occBase + (idx >>> x.1.pBit))
-  pure ((wVal >>> (idx &&& x.1.pBitMask)) &&& 1)
-
-private theorem realizes_readOcc :
-    Realizes .exact readOccProg WordEncoding.encode WordEncoding.encode
-      (fun w x _ => ClusterSafe w x.1) (fun _ _ => 0) := by
-  realize
-  · exact masked_addr_lt h.occ_lt
-  · exact h.one_lt_two_pow
-
-/-- Read `isRunStart` at slot index `x.2 &&& d.slotMask`. -/
-private def readRunStartProg (x : ClusterInput × ℕ) : Memory.Prog ℕ := do
-  let idx := x.2 &&& x.1.slotMask
-  let wVal ← Memory.read (x.1.runBase + (idx >>> x.1.pBit))
-  pure ((wVal >>> (idx &&& x.1.pBitMask)) &&& 1)
-
-private theorem realizes_readRunStart :
-    Realizes .exact readRunStartProg WordEncoding.encode WordEncoding.encode
-      (fun w x _ => ClusterSafe w x.1) (fun _ _ => 0) := by
-  realize
-  · exact masked_addr_lt h.run_lt
-  · exact h.one_lt_two_pow
-
-/-- Write `isFull` at slot index `slot &&& d.slotMask` with bit `bit`. -/
-private def writeFullProg (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog Unit :=
-  let (d, slot, bit) := x
+/-- Read one bit at cyclic slot `slot &&& slotMask` from a packed 1-bit bitmap at `arrBase`. -/
+private def readBitProg (x : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) : Memory.Prog ℕ :=
+  let (((arrBase, slotMask), (pBit, pBitMask)), slot) := x
   do
-    let idx := slot &&& d.slotMask
-    let addr := d.fullBase + (idx >>> d.pBit)
-    let sh := idx &&& d.pBitMask
+    let idx := slot &&& slotMask
+    let wVal ← Memory.read (arrBase + (idx >>> pBit))
+    pure ((wVal >>> (idx &&& pBitMask)) &&& 1)
+
+private theorem realizes_readBit :
+    Realizes .exact readBitProg WordEncoding.encode WordEncoding.encode
+      (fun w x _ => 1 < 2 ^ w ∧ x.1.1.1 + (x.1.1.2 >>> x.1.2.1) < 2 ^ w) (fun _ _ => 0) := by
+  realize
+  · exact masked_addr_lt h.2
+  · exact h.1
+
+/-- Write one bit `bit < 2` at cyclic slot `slot &&& slotMask` in a packed 1-bit bitmap at
+`arrBase`. -/
+private def writeBitProg (x : ((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) : Memory.Prog Unit :=
+  let (((arrBase, slotMask), (pBit, pBitMask)), (slot, bit)) := x
+  do
+    let idx := slot &&& slotMask
+    let addr := arrBase + (idx >>> pBit)
+    let sh := idx &&& pBitMask
     let oldWord ← Memory.read addr
     let oldBit := (oldWord >>> sh) &&& 1
     let newWord := oldWord ^^^ ((oldBit ^^^ bit) <<< sh)
     Memory.write addr newWord
 
-private theorem realizes_writeFull :
-    Realizes .exact writeFullProg WordEncoding.encode WordEncoding.encode
-      (fun w x _ => ClusterSafe w x.1 ∧ x.2.2 < 2) (fun _ _ => 0) := by
-  realize <;> (rcases d with ⟨d, slot, bit⟩; dsimp only at h ⊢) <;> first
-    | exact masked_addr_lt h.1.full_lt
-    | fits [(Nat.and_le_right (n := slot &&& d.slotMask)).trans_lt h.1.pBitMask_lt,
-        show bit < 2 ^ 1 from h.2]
-
-/-- Write `isOcc` at slot index `slot &&& d.slotMask` with bit `bit`. -/
-private def writeOccProg (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog Unit :=
-  let (d, slot, bit) := x
-  do
-    let idx := slot &&& d.slotMask
-    let addr := d.occBase + (idx >>> d.pBit)
-    let sh := idx &&& d.pBitMask
-    let oldWord ← Memory.read addr
-    let oldBit := (oldWord >>> sh) &&& 1
-    let newWord := oldWord ^^^ ((oldBit ^^^ bit) <<< sh)
-    Memory.write addr newWord
-
-private theorem realizes_writeOcc :
-    Realizes .exact writeOccProg WordEncoding.encode WordEncoding.encode
-      (fun w x _ => ClusterSafe w x.1 ∧ x.2.2 < 2) (fun _ _ => 0) := by
-  realize <;> (rcases d with ⟨d, slot, bit⟩; dsimp only at h ⊢) <;> first
-    | exact masked_addr_lt h.1.occ_lt
-    | fits [(Nat.and_le_right (n := slot &&& d.slotMask)).trans_lt h.1.pBitMask_lt,
-        show bit < 2 ^ 1 from h.2]
-
-/-- Write `isRunStart` at slot index `slot &&& d.slotMask` with bit `bit`. -/
-private def writeRunStartProg (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog Unit :=
-  let (d, slot, bit) := x
-  do
-    let idx := slot &&& d.slotMask
-    let addr := d.runBase + (idx >>> d.pBit)
-    let sh := idx &&& d.pBitMask
-    let oldWord ← Memory.read addr
-    let oldBit := (oldWord >>> sh) &&& 1
-    let newWord := oldWord ^^^ ((oldBit ^^^ bit) <<< sh)
-    Memory.write addr newWord
-
-private theorem realizes_writeRunStart :
-    Realizes .exact writeRunStartProg WordEncoding.encode WordEncoding.encode
-      (fun w x _ => ClusterSafe w x.1 ∧ x.2.2 < 2) (fun _ _ => 0) := by
-  realize <;> (rcases d with ⟨d, slot, bit⟩; dsimp only at h ⊢) <;> first
-    | exact masked_addr_lt h.1.run_lt
-    | fits [(Nat.and_le_right (n := slot &&& d.slotMask)).trans_lt h.1.pBitMask_lt,
-        show bit < 2 ^ 1 from h.2]
+private theorem realizes_writeBit :
+    Realizes .exact writeBitProg WordEncoding.encode WordEncoding.encode
+      (fun w x _ => 1 < 2 ^ w ∧ x.1.1.1 + (x.1.1.2 >>> x.1.2.1) < 2 ^ w ∧
+        x.1.2.2 < w ∧ x.2.2 < 2) (fun _ _ => 0) := by
+  realize <;>
+    (rcases d with ⟨⟨⟨arrBase, slotMask⟩, ⟨pBit, pBitMask⟩⟩, ⟨slot, bit⟩⟩; dsimp only at h ⊢) <;>
+    first
+      | exact masked_addr_lt h.2.1
+      | fits [(Nat.and_le_right (n := slot &&& slotMask)).trans_lt h.2.2.1,
+          show bit < 2 ^ 1 from h.2.2.2]
 
 private theorem rem_sh_add_le (idx : ℕ) {w mask f : ℕ} (hm : (mask + 1) * f ≤ w) :
     (idx &&& mask) * f + f ≤ w := by
@@ -418,22 +361,12 @@ private theorem realizes_writeRem :
     | exact masked_addr_lt h.1.rem_lt
     | fits [h.1.f_lt, rem_sh_add_le (slot &&& d.slotMask) h.1.remPack_le, h.1.fMask_lt_f, h.2]
 
-private theorem clientState_readFull (s : Memory.State) (x : ClusterInput × ℕ) :
-    (Memory.spec 0).clientState s (readFullProg x) = s := rfl
+private theorem clientState_readBit (s : Memory.State) (x : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) :
+    (Memory.spec 0).clientState s (readBitProg x) = s := rfl
 
-private theorem clientResult_readOcc_le (s : Memory.State) (x : ClusterInput × ℕ) :
-    (Memory.spec 0).clientResult s (readOccProg x) ≤ 1 :=
+private theorem clientResult_readBit_le (s : Memory.State) (x : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) :
+    (Memory.spec 0).clientResult s (readBitProg x) ≤ 1 :=
   Nat.and_le_right
-
-private theorem clientState_readOcc (s : Memory.State) (x : ClusterInput × ℕ) :
-    (Memory.spec 0).clientState s (readOccProg x) = s := rfl
-
-private theorem clientResult_readRunStart_le (s : Memory.State) (x : ClusterInput × ℕ) :
-    (Memory.spec 0).clientResult s (readRunStartProg x) ≤ 1 :=
-  Nat.and_le_right
-
-private theorem clientState_readRunStart (s : Memory.State) (x : ClusterInput × ℕ) :
-    (Memory.spec 0).clientState s (readRunStartProg x) = s := rfl
 
 private theorem clientResult_readRem_le (s : Memory.State) (x : ClusterInput × ℕ) :
     (Memory.spec 0).clientResult s (readRemProg x) ≤ x.1.fMask :=
@@ -450,26 +383,26 @@ private def backLenStep (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog (ℕ ×
   let (d, cnt, rem) := x
   do
     let rawIdx ← pure (d.qVal + d.slotCap - (cnt + 1))
-    let f' ← readFullProg (d, rawIdx)
+    let f' ← readBitProg (bitCfg d.fullBase d, rawIdx)
     if f' = 0 then pure (cnt, 0) else pure (cnt + 1, rem - 1)
 
 private theorem backLenStep_eq (x : ClusterInput × (ℕ × ℕ)) :
     backLenStep x =
-      readFullProg (x.1, x.1.qVal + x.1.slotCap - (x.2.1 + 1)) >>=
+      readBitProg (bitCfg x.1.fullBase x.1, x.1.qVal + x.1.slotCap - (x.2.1 + 1)) >>=
         fun f' => if f' = 0 then pure (x.2.1, 0) else pure (x.2.1 + 1, x.2.2 - 1) :=
   rfl
 
 private theorem clientResult_backLenStep (t : Memory.State) (x : ClusterInput × (ℕ × ℕ)) :
     (Memory.spec 0).clientResult t (backLenStep x) =
       if (Memory.spec 0).clientResult t
-          (readFullProg (x.1, x.1.qVal + x.1.slotCap - (x.2.1 + 1))) = 0
+          (readBitProg (bitCfg x.1.fullBase x.1, x.1.qVal + x.1.slotCap - (x.2.1 + 1))) = 0
       then (x.2.1, 0) else (x.2.1 + 1, x.2.2 - 1) := by
-  rw [backLenStep_eq, clientResult_bind, clientState_readFull]
+  rw [backLenStep_eq, clientResult_bind, clientState_readBit]
   split_ifs <;> rfl
 
 private theorem clientState_backLenStep (t : Memory.State) (x : ClusterInput × (ℕ × ℕ)) :
     (Memory.spec 0).clientState t (backLenStep x) = t := by
-  rw [backLenStep_eq, clientState_bind, clientState_readFull]
+  rw [backLenStep_eq, clientState_bind, clientState_readBit]
   split_ifs <;> rfl
 
 /-- Backward cluster scan from `d.qVal` (`q.val`). -/
@@ -479,7 +412,7 @@ private def backLenProg (d : ClusterInput) : Memory.Prog (ℕ × ℕ) :=
 private theorem realizes_backLen :
     Realizes .exact backLenProg WordEncoding.encode WordEncoding.encode
       (fun w d _ => ClusterSafe w d) (fun _ _ => 0) := by
-  realize [realizes_readFull]
+  realize [realizes_readBit]
   intro hv
   refine whileSafe_of_measure _ _ _ w d
     (fun m _ => m.1 + m.2 ≤ d.slotCap)
@@ -488,7 +421,7 @@ private theorem realizes_backLen :
   rintro ⟨cnt, rem⟩ t hinv hg _
   have h2w := h.two_cap_lt
   have hd0 := h.q_lt
-  refine ⟨⟨⟨by dsimp only; omega, by dsimp only; fits⟩, h, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨⟨by dsimp only; omega, by dsimp only; fits⟩, ⟨h.one_lt_two_pow, h.full_lt⟩, ?_⟩, ?_, ?_⟩
   · split_ifs
     exact ⟨by dsimp only at *; omega, by dsimp only at *; fits⟩
   all_goals (rw [clientResult_backLenStep]; dsimp only; split_ifs <;> omega)
@@ -516,23 +449,24 @@ private def fwdLenStep (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog (ℕ × 
   let (d, cnt, rem) := x
   do
     let rawIdx ← pure (d.qVal + cnt)
-    let f' ← readFullProg (d, rawIdx)
+    let f' ← readBitProg (bitCfg d.fullBase d, rawIdx)
     if f' = 0 then pure (cnt, 0) else pure (cnt + 1, rem - 1)
 
 private theorem clientResult_fwdLenStep (t : Memory.State) (x : ClusterInput × (ℕ × ℕ)) :
     (Memory.spec 0).clientResult t (fwdLenStep x) =
-      if (Memory.spec 0).clientResult t (readFullProg (x.1, x.1.qVal + x.2.1)) = 0
+      if (Memory.spec 0).clientResult t
+          (readBitProg (bitCfg x.1.fullBase x.1, x.1.qVal + x.2.1)) = 0
       then (x.2.1, 0) else (x.2.1 + 1, x.2.2 - 1) := by
-  change (Memory.spec 0).clientResult t (readFullProg (x.1, x.1.qVal + x.2.1) >>=
+  change (Memory.spec 0).clientResult t (readBitProg (bitCfg x.1.fullBase x.1, x.1.qVal + x.2.1) >>=
     (fun f' => if f' = 0 then pure (x.2.1, 0) else pure (x.2.1 + 1, x.2.2 - 1))) = _
-  rw [clientResult_bind, clientState_readFull]
+  rw [clientResult_bind, clientState_readBit]
   split_ifs <;> rfl
 
 private theorem clientState_fwdLenStep (t : Memory.State) (x : ClusterInput × (ℕ × ℕ)) :
     (Memory.spec 0).clientState t (fwdLenStep x) = t := by
-  change (Memory.spec 0).clientState t (readFullProg (x.1, x.1.qVal + x.2.1) >>=
+  change (Memory.spec 0).clientState t (readBitProg (bitCfg x.1.fullBase x.1, x.1.qVal + x.2.1) >>=
     (fun f' => if f' = 0 then pure (x.2.1, 0) else pure (x.2.1 + 1, x.2.2 - 1))) = _
-  rw [clientState_bind, clientState_readFull]
+  rw [clientState_bind, clientState_readBit]
   split_ifs <;> rfl
 
 /-- Forward cluster scan from `d.qVal` (`q.val`) with remaining budget `d.slotCap - a`. -/
@@ -542,7 +476,7 @@ private def fwdLenProg (x : ClusterInput × ℕ) : Memory.Prog (ℕ × ℕ) :=
 private theorem realizes_fwdLen :
     Realizes .exact fwdLenProg WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1 ∧ x.2 ≤ x.1.slotCap) (fun _ _ => 0) := by
-  realize [realizes_readFull]
+  realize [realizes_readBit]
   · exact h.2
   · intro hv
     refine whileSafe_of_measure _ _ _ w d.1
@@ -553,7 +487,7 @@ private theorem realizes_fwdLen :
     have h2w := h.1.two_cap_lt
     have hd0 := h.1.q_lt
     have ha := h.2
-    refine ⟨⟨by dsimp only; fits, h.1, ?_⟩, ?_, ?_⟩
+    refine ⟨⟨by dsimp only; fits, ⟨h.1.one_lt_two_pow, h.1.full_lt⟩, ?_⟩, ?_, ?_⟩
     · split_ifs
       exact ⟨by dsimp only at *; omega, by dsimp only at *; fits⟩
     all_goals (rw [clientResult_fwdLenStep]; dsimp only; split_ifs <;> omega)
@@ -626,21 +560,22 @@ private def occBeforeStep (x : (ClusterInput × ℕ) × (ℕ × ℕ)) : Memory.P
   let ((d, o), m, occ) := x
   do
     let rawIdx ← pure (o + m)
-    let occBit ← readOccProg (d, rawIdx)
+    let occBit ← readBitProg (bitCfg d.occBase d, rawIdx)
     pure (m + 1, occ + occBit)
 
 private theorem clientResult_occBeforeStep (t : Memory.State) (x : (ClusterInput × ℕ) × (ℕ × ℕ)) :
     (Memory.spec 0).clientResult t (occBeforeStep x) =
-      (x.2.1 + 1, x.2.2 + (Memory.spec 0).clientResult t (readOccProg (x.1.1, x.1.2 + x.2.1))) := by
-  change (Memory.spec 0).clientResult t (readOccProg (x.1.1, x.1.2 + x.2.1) >>=
+      (x.2.1 + 1, x.2.2 + (Memory.spec 0).clientResult t
+        (readBitProg (bitCfg x.1.1.occBase x.1.1, x.1.2 + x.2.1))) := by
+  change (Memory.spec 0).clientResult t (readBitProg (bitCfg x.1.1.occBase x.1.1, x.1.2 + x.2.1) >>=
     (fun occBit => pure (x.2.1 + 1, x.2.2 + occBit))) = _
   rw [clientResult_bind, clientResult_pure]
 
 private theorem clientState_occBeforeStep (t : Memory.State) (x : (ClusterInput × ℕ) × (ℕ × ℕ)) :
     (Memory.spec 0).clientState t (occBeforeStep x) = t := by
-  change (Memory.spec 0).clientState t (readOccProg (x.1.1, x.1.2 + x.2.1) >>=
+  change (Memory.spec 0).clientState t (readBitProg (bitCfg x.1.1.occBase x.1.1, x.1.2 + x.2.1) >>=
     (fun occBit => pure (x.2.1 + 1, x.2.2 + occBit))) = _
-  rw [clientState_bind, clientState_pure, clientState_readOcc]
+  rw [clientState_bind, clientState_pure, clientState_readBit]
 
 /-- Compute `(a, occBefore st o a)` by iterating `occBeforeStep` `a` times from `(0, 0)`. -/
 private def occBeforeProg (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) :=
@@ -651,7 +586,7 @@ private theorem realizes_occBefore :
     Realizes .exact occBeforeProg WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1 ∧ x.2.1 < x.1.slotCap ∧ x.2.2 ≤ x.1.slotCap)
       (fun _ _ => 0) := by
-  realize [realizes_readOcc]
+  realize [realizes_readBit]
   rcases d with ⟨d0, o, a⟩
   obtain ⟨hcs, ho, ha⟩ := h
   have h2w := hcs.two_cap_lt
@@ -659,8 +594,9 @@ private theorem realizes_occBefore :
   refine iterationSafe_of_stepInv _ _ w _
     (fun j (m : ℕ × ℕ) _ => m.1 + j = a ∧ m.2 ≤ m.1) ?_ ⟨by simp, by simp⟩
   rintro j ⟨m, occ⟩ t ⟨hmj, hocc⟩
-  have hb := clientResult_readOcc_le t (d0, o + m)
-  refine ⟨⟨by dsimp only at *; fits, hcs, by dsimp only at *; fits, by dsimp only at *; fits⟩, ?_⟩
+  have hb := clientResult_readBit_le t (bitCfg d0.occBase d0, o + m)
+  refine ⟨⟨by dsimp only at *; fits, ⟨hcs.one_lt_two_pow, hcs.occ_lt⟩,
+    by dsimp only at *; fits, by dsimp only at *; fits⟩, ?_⟩
   rw [clientResult_occBeforeStep]
   dsimp only at *
   omega
@@ -671,7 +607,7 @@ private theorem clientResult_occBefore_bounds (s : Memory.State) (x : ClusterInp
   rcases x with ⟨d, o, a⟩
   exact iterate_fst_inv occBeforeStep (d, o) a (fun m occ _ => occ ≤ m)
     (fun m _ occ t hocc => by
-      have hb := clientResult_readOcc_le t (d, o + m)
+      have hb := clientResult_readBit_le t (bitCfg d.occBase d, o + m)
       rw [clientResult_occBeforeStep]
       exact ⟨rfl, by dsimp only; omega⟩)
     0 s le_rfl
@@ -769,35 +705,38 @@ private instance : WordEncoding ScanReads := .ofEquiv ScanReads.equiv
 /-- Read the occupied bit, run-start bit and remainder at slot offset `o + i`. -/
 private def scanStepReadsProg (x : ScanEnv × ScanState) : Memory.Prog ScanReads := do
   let rawIdx ← pure (x.1.o + x.2.i)
-  let occBit ← readOccProg (x.1.d, rawIdx)
-  let runBit ← readRunStartProg (x.1.d, rawIdx)
+  let occBit ← readBitProg (bitCfg x.1.d.occBase x.1.d, rawIdx)
+  let runBit ← readBitProg (bitCfg x.1.d.runBase x.1.d, rawIdx)
   let remVal ← readRemProg (x.1.d, rawIdx)
   pure ⟨occBit, runBit, remVal⟩
 
 private theorem realizes_scanStepReads :
     Realizes .exact scanStepReadsProg WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1.d ∧ x.1.o + x.2.i < 2 ^ w) (fun _ _ => 0) := by
-  realize [realizes_readOcc, realizes_readRunStart, realizes_readRem]
+  realize [realizes_readBit, realizes_readRem]
   · exact h.2
+  · exact h.1.one_lt_two_pow
+  · exact h.1.occ_lt
+  · exact h.1.run_lt
   · exact h.1
 
 private theorem clientResult_scanStepReads (t : Memory.State) (x : ScanEnv × ScanState) :
     (Memory.spec 0).clientResult t (scanStepReadsProg x) =
-      ⟨(Memory.spec 0).clientResult t (readOccProg (x.1.d, x.1.o + x.2.i)),
-        (Memory.spec 0).clientResult t (readRunStartProg (x.1.d, x.1.o + x.2.i)),
+      ⟨(Memory.spec 0).clientResult t (readBitProg (bitCfg x.1.d.occBase x.1.d, x.1.o + x.2.i)),
+        (Memory.spec 0).clientResult t (readBitProg (bitCfg x.1.d.runBase x.1.d, x.1.o + x.2.i)),
         (Memory.spec 0).clientResult t (readRemProg (x.1.d, x.1.o + x.2.i))⟩ := by
   unfold scanStepReadsProg
   rw [clientResult_bind, clientResult_pure, clientState_pure,
-    clientResult_bind, clientState_readOcc,
-    clientResult_bind, clientState_readRunStart,
+    clientResult_bind, clientState_readBit,
+    clientResult_bind, clientState_readBit,
     clientResult_bind, clientState_readRem, clientResult_pure]
 
 private theorem clientState_scanStepReads (t : Memory.State) (x : ScanEnv × ScanState) :
     (Memory.spec 0).clientState t (scanStepReadsProg x) = t := by
   unfold scanStepReadsProg
   rw [clientState_bind, clientResult_pure, clientState_pure,
-    clientState_bind, clientState_readOcc,
-    clientState_bind, clientState_readRunStart,
+    clientState_bind, clientState_readBit,
+    clientState_bind, clientState_readBit,
     clientState_bind, clientState_readRem, clientState_pure]
 
 /-- Input of the target, stop and query updates in one step of `scanLoopProg`: the environment,
@@ -922,8 +861,8 @@ private theorem realizes_scanLoopStep :
     | exact hcs
     | exact h1w
     | {
-        have hb_occ := clientResult_readOcc_le s (d.1.d, d.1.o + d.2.i)
-        have hb_run := clientResult_readRunStart_le s (d.1.d, d.1.o + d.2.i)
+        have hb_occ := clientResult_readBit_le s (bitCfg d.1.d.occBase d.1.d, d.1.o + d.2.i)
+        have hb_run := clientResult_readBit_le s (bitCfg d.1.d.runBase d.1.d, d.1.o + d.2.i)
         try rw [clientResult_scanStepReads]
         try dsimp only at *
         fits
@@ -955,9 +894,13 @@ private theorem clientResult_scanLoopStep_bounds (t : Memory.State) (x : ScanEnv
     clientResult_scanStepTarget, clientResult_scanStepStop, clientResult_scanStepQuery,
     clientResult_scanStepReads]
   dsimp only [ScanState.Bounds]
-  have hb_occ := clientResult_readOcc_le t (x.1.d, x.1.o + x.2.i)
-  have hb_run := clientResult_readRunStart_le t (x.1.d, x.1.o + x.2.i)
-  split_ifs <;> refine ⟨rfl, by omega, by omega, by omega, by omega, by omega, by omega⟩
+  have hb_occ := clientResult_readBit_le t (bitCfg x.1.d.occBase x.1.d, x.1.o + x.2.i)
+  have hb_run := clientResult_readBit_le t (bitCfg x.1.d.runBase x.1.d, x.1.o + x.2.i)
+  refine ⟨rfl, by omega, by omega, ?_, ?_, ?_, ?_⟩
+  · split_ifs <;> omega
+  · split_ifs <;> omega
+  · split_ifs <;> omega
+  · split_ifs <;> omega
 
 /-- Iterate `scanLoopStep` `ℓ` times from `⟨0, 0, 0, 0, 0, ℓ, 0⟩`. -/
 private def scanLoopProg (env : ScanEnv) : Memory.Prog ScanState :=
@@ -1028,7 +971,7 @@ private def scanClusterProg (x : ClusterInput × (ℕ × (ℕ × ℕ))) : Memory
   let (d, o, a, ℓ) := x
   do
     let occRes ← occBeforeProg (d, (o, a))
-    let occQ ← readOccProg (d, d.qVal)
+    let occQ ← readBitProg (bitCfg d.occBase d, d.qVal)
     let occA1 ← pure (occRes.2 + occQ)
     let m ← scanLoopProg ⟨d, o, a, ℓ, occRes.2, occA1⟩
     pure ⟨occQ, m.s₀, m.s, m.e, m.qFound⟩
@@ -1037,14 +980,16 @@ private theorem realizes_scanCluster :
     Realizes .exact scanClusterProg WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1 ∧ x.2.1 < x.1.slotCap ∧
         x.2.2.1 ≤ x.2.2.2 ∧ x.2.2.2 ≤ x.1.slotCap) (fun _ _ => 0) := by
-  realize [realizes_occBefore, realizes_readOcc, realizes_scanLoop] <;> {
+  realize [realizes_occBefore, realizes_readBit, realizes_scanLoop] <;> {
     first
     | exact h.1
     | exact h.2.1
     | exact h.2.2.1.trans h.2.2.2
+    | exact h.1.one_lt_two_pow
+    | exact h.1.occ_lt
     | {
         have h_occ := (clientResult_occBefore_bounds s (d.1, d.2.1, d.2.2.1)).2
-        have h_occQ := clientResult_readOcc_le s (d.1, d.1.qVal)
+        have h_occQ := clientResult_readBit_le s (bitCfg d.1.occBase d.1, d.1.qVal)
         rw [clientState_occBefore]
         rcases d with ⟨d0, o, a, ℓ⟩; rcases h with ⟨hcs, ho, ha, hℓ⟩
         have h2w := hcs.two_cap_lt
@@ -1060,26 +1005,46 @@ private theorem clientResult_scanCluster_bounds (s : Memory.State)
   rcases x with ⟨d, o, a, ℓ⟩
   unfold scanClusterProg
   rw [clientResult_bind, clientState_occBefore,
-    clientResult_bind, clientState_readOcc,
+    clientResult_bind, clientState_readBit,
     clientResult_bind, clientResult_pure, clientState_pure,
     clientResult_bind, clientState_scanLoop, clientResult_pure]
-  have h_occQ := clientResult_readOcc_le s (d, d.qVal)
+  have h_occQ := clientResult_readBit_le s (bitCfg d.occBase d, d.qVal)
   obtain ⟨hi, _, _, hs₀, hs, he, hq⟩ := clientResult_scanLoop_bounds s
     ⟨d, o, a, ℓ,
       ((Memory.spec 0).clientResult s (occBeforeProg (d, o, a))).2,
       ((Memory.spec 0).clientResult s (occBeforeProg (d, o, a))).2 +
-        (Memory.spec 0).clientResult s (readOccProg (d, d.qVal))⟩
+        (Memory.spec 0).clientResult s (readBitProg (bitCfg d.occBase d, d.qVal))⟩
   exact ⟨h_occQ, by dsimp only at hi ⊢; omega, by dsimp only at hi ⊢; omega, he, hq⟩
 
 private theorem clientState_scanCluster (s : Memory.State) (x : ClusterInput × (ℕ × (ℕ × ℕ))) :
     (Memory.spec 0).clientState s (scanClusterProg x) = s := by
   unfold scanClusterProg
   rw [clientState_bind, clientState_occBefore,
-    clientState_bind, clientState_readOcc,
+    clientState_bind, clientState_readBit,
     clientState_bind, clientResult_pure, clientState_pure,
     clientState_bind, clientState_scanLoop, clientState_pure]
 
 /-! ## Section 5: Right-Shift Loop and `insertAfterScanProg` -/
+
+/-- Copy `(isRunStart, remAt)` from slot `src` to slot `dst`. -/
+private def copySlotProg (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog Unit :=
+  let (d, src, dst) := x
+  do
+    let runBit ← readBitProg (bitCfg d.runBase d, src)
+    let remVal ← readRemProg (d, src)
+    let _ ← writeBitProg (bitCfg d.runBase d, (dst, runBit))
+    writeRemProg (d, (dst, remVal))
+
+private theorem realizes_copySlot :
+    Realizes .exact copySlotProg WordEncoding.encode WordEncoding.encode
+      (fun w x _ => ClusterSafe w x.1) (fun _ _ => 0) := by
+  realize [realizes_readBit, realizes_readRem, realizes_writeBit, realizes_writeRem]
+  · exact h.one_lt_two_pow
+  · exact h.run_lt
+  · exact h
+  · exact h.pBitMask_lt
+  · exact Nat.lt_succ_of_le (clientResult_readBit_le _ _)
+  · exact clientResult_readRem_le _ _
 
 /-- One step of the right-shift loop: copies `(isRunStart, remAt)` from `o + (pos - 1)` to
 `o + pos` and decrements `pos`. -/
@@ -1088,41 +1053,24 @@ private def shiftRightStep (x : (ClusterInput × ℕ) × ℕ) : Memory.Prog ℕ 
   do
     let src ← pure (o + (pos - 1))
     let dst ← pure (o + pos)
-    let runBit ← readRunStartProg (d, src)
-    let remVal ← readRemProg (d, src)
-    let _ ← writeRunStartProg (d, (dst, runBit))
-    let _ ← writeRemProg (d, (dst, remVal))
+    let _ ← copySlotProg (d, (src, dst))
     pure (pos - 1)
 
 private theorem realizes_shiftRightStep :
     Realizes .exact shiftRightStep WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1.1 ∧ x.1.2 < x.1.1.slotCap ∧ 1 ≤ x.2 ∧ x.2 ≤ x.1.1.slotCap)
       (fun _ _ => 0) := by
-  realize [realizes_readRunStart, realizes_readRem, realizes_writeRunStart, realizes_writeRem] <;> {
+  realize [realizes_copySlot] <;> {
     rcases d with ⟨⟨d0, o⟩, pos⟩
     rcases h with ⟨hcs, ho, h1, hpos⟩
     have h2w := hcs.two_cap_lt
-    first
-    | exact hcs
-    | {
-        have hb_run := clientResult_readRunStart_le s (d0, o + (pos - 1))
-        have hb_rem := clientResult_readRem_le
-          ((Memory.spec 0).clientState s (readRunStartProg (d0, o + (pos - 1))))
-          (d0, o + (pos - 1))
-        dsimp only at *
-        first | fits [hcs.fMask_lt] | omega
-      }
+    first | exact hcs | (dsimp only at *; first | fits | omega)
   }
 
 private theorem clientResult_shiftRightStep (t : Memory.State) (x : (ClusterInput × ℕ) × ℕ) :
     (Memory.spec 0).clientResult t (shiftRightStep x) = x.2 - 1 := by
   unfold shiftRightStep
-  rw [clientResult_bind, clientResult_pure, clientState_pure,
-    clientResult_bind, clientResult_pure, clientState_pure,
-    clientResult_bind, clientState_readRunStart,
-    clientResult_bind, clientState_readRem,
-    clientResult_bind,
-    clientResult_bind, clientResult_pure]
+  simp only [pure_bind, clientResult_bind, clientResult_pure]
 
 /-- Iterate `shiftRightStep` `count` times starting at `pos`. -/
 private def shiftRightProg (x : (ClusterInput × ℕ) × (ℕ × ℕ)) : Memory.Prog ℕ :=
@@ -1152,7 +1100,7 @@ private def insertClearOldProg (x : (ClusterInput × ℕ) × (ℕ × (ℕ × ℕ
     let z ← pure 0
     if occQ = 1 then
       if s = s₀ then
-        writeRunStartProg (d, (idx, z))
+        writeBitProg (bitCfg d.runBase d, (idx, z))
       else
         pure ()
     else
@@ -1161,15 +1109,13 @@ private def insertClearOldProg (x : (ClusterInput × ℕ) × (ℕ × (ℕ × ℕ
 private theorem realizes_insertClearOld :
     Realizes .exact insertClearOldProg WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1.1 ∧ x.1.2 + x.2.2.1 < 2 ^ w) (fun _ _ => 0) := by
-  realize [realizes_writeRunStart] <;> {
-    rcases h with ⟨hcs, hlt⟩
-    have h1w := hcs.one_lt_two_pow
-    first
-    | exact hcs
-    | exact hlt
-    | exact h1w
-    | { omega }
-  }
+  realize [realizes_writeBit]
+  · exact h.2
+  · exact h.1.one_lt_two_pow
+  · exact h.1.one_lt_two_pow
+  · exact h.1.run_lt
+  · exact h.1.pBitMask_lt
+  · exact Nat.zero_lt_two
 
 /-- Write the newly inserted slot at `o + s`, set `isOcc` at `q`, and set `isFull` at `o + ℓ`. -/
 private def insertWriteNewProg (x : (ClusterInput × ℕ) × ((ℕ × ℕ) × ℕ)) : Memory.Prog ℕ :=
@@ -1179,29 +1125,33 @@ private def insertWriteNewProg (x : (ClusterInput × ℕ) × ((ℕ × ℕ) × �
     let dstS ← pure (o + s)
     let dstL ← pure (o + ℓ)
     let one ← pure 1
-    let _ ← writeRunStartProg (d, (dstS, isStart))
+    let _ ← writeBitProg (bitCfg d.runBase d, (dstS, isStart))
     let _ ← writeRemProg (d, (dstS, d.rVal))
-    let _ ← writeOccProg (d, (d.qVal, one))
-    let _ ← writeFullProg (d, (dstL, one))
+    let _ ← writeBitProg (bitCfg d.occBase d, (d.qVal, one))
+    let _ ← writeBitProg (bitCfg d.fullBase d, (dstL, one))
     pure 0
 
 private theorem realizes_insertWriteNew :
     Realizes .exact insertWriteNewProg WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1.1 ∧ x.1.2 < x.1.1.slotCap ∧
         x.2.1.2 ≤ x.2.2 ∧ x.2.2 ≤ x.1.1.slotCap) (fun _ _ => 0) := by
-  realize [realizes_writeRunStart, realizes_writeRem, realizes_writeOcc, realizes_writeFull] <;> {
+  realize [realizes_writeBit, realizes_writeRem] <;> {
     rcases d with ⟨⟨d0, o⟩, ⟨s₀, s_idx⟩, ℓ⟩
     rcases h with ⟨hcs, ho, hs, hℓ⟩
     have h2w := hcs.two_cap_lt
     have h1w := hcs.one_lt_two_pow
-    have hq := hcs.q_lt
-    have hr := hcs.r_le
     first
-    | exact hcs
     | exact h1w
+    | exact hcs
+    | exact hcs.r_le
+    | exact hcs.run_lt
+    | exact hcs.occ_lt
+    | exact hcs.full_lt
+    | exact hcs.pBitMask_lt
+    | exact Nat.one_lt_two
     | {
         dsimp only at *
-        (try split_ifs) <;> first | fits [hcs.fMask_lt] | omega
+        (try split_ifs) <;> first | fits | omega
       }
   }
 
@@ -1241,41 +1191,24 @@ private def shiftLeftStep (x : (ClusterInput × ℕ) × ℕ) : Memory.Prog ℕ :
   do
     let src ← pure (o + (pos + 1))
     let dst ← pure (o + pos)
-    let runBit ← readRunStartProg (d, src)
-    let remVal ← readRemProg (d, src)
-    let _ ← writeRunStartProg (d, (dst, runBit))
-    let _ ← writeRemProg (d, (dst, remVal))
+    let _ ← copySlotProg (d, (src, dst))
     pure (pos + 1)
 
 private theorem realizes_shiftLeftStep :
     Realizes .exact shiftLeftStep WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1.1 ∧ x.1.2 < x.1.1.slotCap ∧ x.2 + 1 ≤ x.1.1.slotCap)
       (fun _ _ => 0) := by
-  realize [realizes_readRunStart, realizes_readRem, realizes_writeRunStart, realizes_writeRem] <;> {
+  realize [realizes_copySlot] <;> {
     rcases d with ⟨⟨d0, o⟩, pos⟩
     rcases h with ⟨hcs, ho, hpos⟩
     have h2w := hcs.two_cap_lt
-    first
-    | exact hcs
-    | {
-        have hb_run := clientResult_readRunStart_le s (d0, o + (pos + 1))
-        have hb_rem := clientResult_readRem_le
-          ((Memory.spec 0).clientState s (readRunStartProg (d0, o + (pos + 1))))
-          (d0, o + (pos + 1))
-        dsimp only at *
-        first | fits [hcs.fMask_lt] | omega
-      }
+    first | exact hcs | (dsimp only at *; fits)
   }
 
 private theorem clientResult_shiftLeftStep (t : Memory.State) (x : (ClusterInput × ℕ) × ℕ) :
     (Memory.spec 0).clientResult t (shiftLeftStep x) = x.2 + 1 := by
   unfold shiftLeftStep
-  rw [clientResult_bind, clientResult_pure, clientState_pure,
-    clientResult_bind, clientResult_pure, clientState_pure,
-    clientResult_bind, clientState_readRunStart,
-    clientResult_bind, clientState_readRem,
-    clientResult_bind,
-    clientResult_bind, clientResult_pure]
+  simp only [pure_bind, clientResult_bind, clientResult_pure]
 
 /-- Iterate `shiftLeftStep` `count` times starting at `pos`. -/
 private def shiftLeftProg (x : (ClusterInput × ℕ) × (ℕ × ℕ)) : Memory.Prog ℕ :=
@@ -1301,7 +1234,7 @@ private theorem realizes_shiftLeft :
 private def deleteHasMoreProg (x : (ClusterInput × ℕ) × (ℕ × ℕ)) : Memory.Prog ℕ :=
   let ((d, o), s₀, e) := x
   if s₀ + 1 < e then do
-    let rNext ← readRunStartProg (d, o + (s₀ + 1))
+    let rNext ← readBitProg (bitCfg d.runBase d, o + (s₀ + 1))
     if rNext = 0 then pure 1 else pure 0
   else
     pure 0
@@ -1312,13 +1245,13 @@ private theorem realizes_deleteHasMore :
         ClusterSafe w x.1.1 ∧ x.1.2 < x.1.1.slotCap ∧
           x.2.1 ≤ x.1.1.slotCap ∧ x.2.2 ≤ x.1.1.slotCap)
       (fun _ _ => 0) := by
-  realize [realizes_readRunStart] <;> {
+  realize [realizes_readBit] <;> {
     rcases d with ⟨⟨d0, o⟩, s₀, e⟩
     rcases h with ⟨hcs, ho, hs₀, he⟩
     have h2w := hcs.two_cap_lt
     have h1w := hcs.one_lt_two_pow
     dsimp only at *
-    first | exact hcs | exact h1w | fits
+    first | exact h1w | exact hcs.run_lt | fits
   }
 
 /-- Update `isOcc` at `q` or `isRunStart` at `o + s₀` after `shiftLeft`. -/
@@ -1329,25 +1262,26 @@ private def deleteUpdateRunProg (x : (ClusterInput × ℕ) × (ℕ × (ℕ × �
     let z ← pure 0
     let one ← pure 1
     if hasMore = 0 then
-      writeOccProg (d, (d.qVal, z))
+      writeBitProg (bitCfg d.occBase d, (d.qVal, z))
     else if s = s₀ then
-      writeRunStartProg (d, (idx, one))
+      writeBitProg (bitCfg d.runBase d, (idx, one))
     else
       pure ()
 
 private theorem realizes_deleteUpdateRun :
     Realizes .exact deleteUpdateRunProg WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1.1 ∧ x.1.2 + x.2.2.1 < 2 ^ w) (fun _ _ => 0) := by
-  realize [realizes_writeOcc, realizes_writeRunStart] <;> {
-    rcases h with ⟨hcs, hlt⟩
-    have h1w := hcs.one_lt_two_pow
-    have hq := hcs.q_lt
-    first
-    | exact hcs
-    | exact hlt
-    | exact h1w
-    | { omega }
-  }
+  realize [realizes_writeBit]
+  · exact h.2
+  · exact h.1.one_lt_two_pow
+  · exact h.1.one_lt_two_pow
+  · exact h.1.occ_lt
+  · exact h.1.pBitMask_lt
+  · exact Nat.zero_lt_two
+  · exact h.1.one_lt_two_pow
+  · exact h.1.run_lt
+  · exact h.1.pBitMask_lt
+  · exact Nat.one_lt_two
 
 /-- Clear `(isFull, isRunStart, remAt)` at `o + (e - 1)`. -/
 private def deleteClearEndProg (x : (ClusterInput × ℕ) × ℕ) : Memory.Prog Unit :=
@@ -1355,20 +1289,28 @@ private def deleteClearEndProg (x : (ClusterInput × ℕ) × ℕ) : Memory.Prog 
   do
     let rawEnd ← pure (o + (e - 1))
     let z ← pure 0
-    let _ ← writeFullProg (d, (rawEnd, z))
-    let _ ← writeRunStartProg (d, (rawEnd, z))
+    let _ ← writeBitProg (bitCfg d.fullBase d, (rawEnd, z))
+    let _ ← writeBitProg (bitCfg d.runBase d, (rawEnd, z))
     writeRemProg (d, (rawEnd, z))
 
 private theorem realizes_deleteClearEnd :
     Realizes .exact deleteClearEndProg WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1.1 ∧ x.1.2 < x.1.1.slotCap ∧ 1 ≤ x.2 ∧ x.2 ≤ x.1.1.slotCap)
       (fun _ _ => 0) := by
-  realize [realizes_writeFull, realizes_writeRunStart, realizes_writeRem] <;> {
+  realize [realizes_writeBit, realizes_writeRem] <;> {
     rcases d with ⟨⟨d0, o⟩, e⟩
     rcases h with ⟨hcs, ho, h1, he⟩
     have h2w := hcs.two_cap_lt
     dsimp only at *
-    first | exact hcs | fits | omega
+    first
+    | exact hcs
+    | exact hcs.one_lt_two_pow
+    | exact hcs.full_lt
+    | exact hcs.run_lt
+    | exact hcs.pBitMask_lt
+    | exact Nat.zero_lt_two
+    | exact Nat.zero_le _
+    | fits | omega
   }
 
 /-- Post-scan phase of `deleteCluster`: compute `hasMore`, left-shift `[s + 1 .. e)`, update
@@ -1506,23 +1448,32 @@ theorem validHistory_scanStepQuery (w : ℕ) (s : Memory.State) (x : ScanStepCtx
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (scanStepQueryProg x)) := by
   unfold scanStepQueryProg; split_ifs <;> trivial
 
-@[local valid_prog]
-private theorem validHistory_readFull {w : ℕ} {s : Memory.State} {x : ClusterInput × ℕ}
-    (hms : ClusterMemSafe w x.1 s) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (readFullProg x)) :=
-  ⟨masked_addr_lt hms.2.1, trivial⟩
+private theorem validHistory_readBit {w : ℕ} {s : Memory.State}
+    {arr slotMask pBit pBitMask slot : ℕ} (harr : arr + (slotMask >>> pBit) < s.frontier) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (readBitProg (((arr, slotMask), (pBit, pBitMask)), slot))) :=
+  ⟨masked_addr_lt harr, trivial⟩
 
 @[local valid_prog]
-private theorem validHistory_readOcc {w : ℕ} {s : Memory.State} {x : ClusterInput × ℕ}
-    (hms : ClusterMemSafe w x.1 s) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (readOccProg x)) :=
-  ⟨masked_addr_lt hms.2.2.1, trivial⟩
+private theorem validHistory_readFull {w : ℕ} {s : Memory.State} {d : ClusterInput} {slot : ℕ}
+    (hms : ClusterMemSafe w d s) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (readBitProg (bitCfg d.fullBase d, slot))) :=
+  validHistory_readBit hms.2.1
 
 @[local valid_prog]
-private theorem validHistory_readRunStart {w : ℕ} {s : Memory.State} {x : ClusterInput × ℕ}
-    (hms : ClusterMemSafe w x.1 s) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (readRunStartProg x)) :=
-  ⟨masked_addr_lt hms.2.2.2.1, trivial⟩
+private theorem validHistory_readOcc {w : ℕ} {s : Memory.State} {d : ClusterInput} {slot : ℕ}
+    (hms : ClusterMemSafe w d s) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (readBitProg (bitCfg d.occBase d, slot))) :=
+  validHistory_readBit hms.2.2.1
+
+@[local valid_prog]
+private theorem validHistory_readRunStart {w : ℕ} {s : Memory.State} {d : ClusterInput} {slot : ℕ}
+    (hms : ClusterMemSafe w d s) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (readBitProg (bitCfg d.runBase d, slot))) :=
+  validHistory_readBit hms.2.2.2.1
 
 @[local valid_prog]
 private theorem validHistory_readRem {w : ℕ} {s : Memory.State} {x : ClusterInput × ℕ}
@@ -1533,33 +1484,32 @@ private theorem validHistory_readRem {w : ℕ} {s : Memory.State} {x : ClusterIn
 private theorem validHistory_writeBit {w : ℕ} {d : ClusterInput} {s : Memory.State}
     {arr slot val : ℕ} (hcs : ClusterSafe w d) (hwf : Memory.WellFormed w s)
     (harr : arr + (d.slotMask >>> d.pBit) < s.frontier) (hbit : val < 2) :
-    let idx := slot &&& d.slotMask
-    let addr := arr + (idx >>> d.pBit)
-    let sh := idx &&& d.pBitMask
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (do
-      let oldWord ← Memory.read addr
-      Memory.write addr (oldWord ^^^ (((oldWord >>> sh) &&& 1 ^^^ val) <<< sh)))) :=
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (writeBitProg (bitCfg arr d, (slot, val)))) :=
   have hlt := masked_addr_lt (idx := slot) harr
   ⟨hlt, ⟨hlt, by
     fits [(Nat.and_le_right (n := slot &&& d.slotMask)).trans_lt hcs.pBitMask_lt,
       show val < 2 ^ 1 from hbit]⟩, trivial⟩
 
 @[local valid_prog]
-private theorem validHistory_writeFull {w : ℕ} {s : Memory.State} {x : ClusterInput × (ℕ × ℕ)}
-    (hcs : ClusterSafe w x.1) (hms : ClusterMemSafe w x.1 s) (hbit : x.2.2 < 2) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeFullProg x)) :=
+private theorem validHistory_writeFull {w : ℕ} {s : Memory.State} {d : ClusterInput}
+    {slot val : ℕ} (hcs : ClusterSafe w d) (hms : ClusterMemSafe w d s) (hbit : val < 2) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (writeBitProg (bitCfg d.fullBase d, (slot, val)))) :=
   validHistory_writeBit hcs hms.1 hms.2.1 hbit
 
 @[local valid_prog]
-private theorem validHistory_writeOcc {w : ℕ} {s : Memory.State} {x : ClusterInput × (ℕ × ℕ)}
-    (hcs : ClusterSafe w x.1) (hms : ClusterMemSafe w x.1 s) (hbit : x.2.2 < 2) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeOccProg x)) :=
+private theorem validHistory_writeOcc {w : ℕ} {s : Memory.State} {d : ClusterInput}
+    {slot val : ℕ} (hcs : ClusterSafe w d) (hms : ClusterMemSafe w d s) (hbit : val < 2) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (writeBitProg (bitCfg d.occBase d, (slot, val)))) :=
   validHistory_writeBit hcs hms.1 hms.2.2.1 hbit
 
 @[local valid_prog]
-private theorem validHistory_writeRunStart {w : ℕ} {s : Memory.State} {x : ClusterInput × (ℕ × ℕ)}
-    (hcs : ClusterSafe w x.1) (hms : ClusterMemSafe w x.1 s) (hbit : x.2.2 < 2) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeRunStartProg x)) :=
+private theorem validHistory_writeRunStart {w : ℕ} {s : Memory.State} {d : ClusterInput}
+    {slot val : ℕ} (hcs : ClusterSafe w d) (hms : ClusterMemSafe w d s) (hbit : val < 2) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (writeBitProg (bitCfg d.runBase d, (slot, val)))) :=
   validHistory_writeBit hcs hms.1 hms.2.2.2.1 hbit
 
 @[local valid_prog]
@@ -1573,12 +1523,13 @@ private theorem validHistory_writeRem {w : ℕ} {s : Memory.State} {x : ClusterI
   exact ⟨hlt, ⟨hlt, by fits [rem_sh_add_le (slot &&& d.slotMask) hcs.remPack_le,
     hcs.fMask_lt_f, hval]⟩, trivial⟩
 
-private abbrev copySlotProg (d : ClusterInput) (src dst next : ℕ) : Memory.Prog ℕ := do
-  let runBit ← readRunStartProg (d, src)
-  let remVal ← readRemProg (d, src)
-  let _ ← writeRunStartProg (d, (dst, runBit))
-  let _ ← writeRemProg (d, (dst, remVal))
-  pure next
+@[local valid_prog]
+private theorem validHistory_copySlot {w : ℕ} {x : ClusterInput × (ℕ × ℕ)} {s : Memory.State}
+    (hcs : ClusterSafe w x.1) (hms : ClusterMemSafe w x.1 s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (copySlotProg x)) := by
+  rcases x with ⟨d, src, dst⟩
+  unfold copySlotProg
+  valid_prog [clientResult_readBit_le, clientResult_readRem_le]
 
 @[local valid_prog]
 private theorem validHistory_findCluster {w : ℕ} {d : ClusterInput} {s : Memory.State}
@@ -1601,8 +1552,8 @@ private theorem validHistory_insertAfterScan {w : ℕ}
     (Memory.spec w).ValidHistory s
       ((Memory.spec w).clientHistory s (insertAfterScanProg x)) := by
   unfold insertAfterScanProg insertClearOldProg shiftRightProg shiftRightStep insertWriteNewProg
-  valid_prog [clientResult_readRunStart_le, clientResult_readRem_le, hcs.r_le]
-  dsimp only; split_ifs <;> decide
+  valid_prog [hcs.r_le]
+  split_ifs <;> [exact Nat.one_lt_two; exact Nat.zero_lt_two]
 
 @[local valid_prog]
 private theorem validHistory_deleteAfterScan {w : ℕ}
@@ -1612,13 +1563,17 @@ private theorem validHistory_deleteAfterScan {w : ℕ}
       ((Memory.spec w).clientHistory s (deleteAfterScanProg x)) := by
   unfold deleteAfterScanProg deleteHasMoreProg shiftLeftProg shiftLeftStep
     deleteUpdateRunProg deleteClearEndProg
-  valid_prog [clientResult_readRunStart_le, clientResult_readRem_le]
+  valid_prog
 
 private theorem validHistory_clusterOp {w : ℕ} {d : ClusterInput} {s : Memory.State}
     (hcs : ClusterSafe w d) (hms : ClusterMemSafe w d s) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (clusterOpProg d)) := by
-  unfold clusterOpProg clusterDispatchProg
-  valid_prog
+  refine validHistory_bind_inv hms (validHistory_findCluster hms) fun _ _ hms1 =>
+    validHistory_bind_inv hms1 (validHistory_scanCluster hms1) fun _ _ hms2 => ?_
+  dsimp only [clusterDispatchProg]
+  exact validHistory_ite (fun _ => validHistory_insertAfterScan hcs hms2)
+    fun _ => validHistory_ite (fun _ => validHistory_deleteAfterScan hcs hms2)
+      fun _ => validHistory_pure _ _ _
 
 @[simp] private theorem memoryCost_scanStepTarget (x : ScanStepCtx)
     (s : Memory.State) :
@@ -1635,26 +1590,15 @@ private theorem validHistory_clusterOp {w : ℕ} {d : ClusterInput} {s : Memory.
     memoryCost (scanStepQueryProg x) s = 0 := by
   unfold scanStepQueryProg; split_ifs <;> rfl
 
-@[simp] private theorem memoryCost_readFull (x : ClusterInput × ℕ) (s : Memory.State) :
-    memoryCost (readFullProg x) s = 1 := rfl
-
-@[simp] private theorem memoryCost_readOcc (x : ClusterInput × ℕ) (s : Memory.State) :
-    memoryCost (readOccProg x) s = 1 := rfl
-
-@[simp] private theorem memoryCost_readRunStart (x : ClusterInput × ℕ) (s : Memory.State) :
-    memoryCost (readRunStartProg x) s = 1 := rfl
+@[simp] private theorem memoryCost_readBit (x : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
+    memoryCost (readBitProg x) s = 1 := rfl
 
 @[simp] private theorem memoryCost_readRem (x : ClusterInput × ℕ) (s : Memory.State) :
     memoryCost (readRemProg x) s = 1 := rfl
 
-@[simp] private theorem memoryCost_writeFull (x : ClusterInput × (ℕ × ℕ)) (s : Memory.State) :
-    memoryCost (writeFullProg x) s = 2 := rfl
-
-@[simp] private theorem memoryCost_writeOcc (x : ClusterInput × (ℕ × ℕ)) (s : Memory.State) :
-    memoryCost (writeOccProg x) s = 2 := rfl
-
-@[simp] private theorem memoryCost_writeRunStart (x : ClusterInput × (ℕ × ℕ)) (s : Memory.State) :
-    memoryCost (writeRunStartProg x) s = 2 := rfl
+@[simp] private theorem memoryCost_writeBit (x : ((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ))
+    (s : Memory.State) :
+    memoryCost (writeBitProg x) s = 2 := rfl
 
 @[simp] private theorem memoryCost_writeRem (x : ClusterInput × (ℕ × ℕ)) (s : Memory.State) :
     memoryCost (writeRemProg x) s = 2 := rfl
@@ -1699,45 +1643,48 @@ private theorem memoryCost_findCluster_le (d : ClusterInput) (s : Memory.State) 
     clientResult_bind, clientState_backLen, clientState_fwdLen,
     memoryCost_pure, clientResult_pure]
   have hb := memoryCost_countWhile backLenStep d s
-    (fun c => (Memory.spec 0).clientResult s (readFullProg (d, d.qVal + d.slotCap - (c + 1))) = 0)
+    (fun c => (Memory.spec 0).clientResult s
+      (readBitProg (bitCfg d.fullBase d, d.qVal + d.slotCap - (c + 1))) = 0)
     (fun _ => clientState_backLenStep _ _)
-    (fun _ => by change memoryCost ((readFullProg _).bind _) s = 1
-                 rw [memoryCost_bind, memoryCost_readFull]; split_ifs <;> rfl)
+    (fun _ => by unfold backLenStep; simp only [pure_bind, memoryCost_bind', memoryCost_readBit]
+                 split_ifs <;> rfl)
     (fun c r => clientResult_backLenStep s (d, (c, r))) d.slotCap 0 d.slotCap
   have hf := memoryCost_countWhile fwdLenStep d s
-    (fun c => (Memory.spec 0).clientResult s (readFullProg (d, d.qVal + c)) = 0)
+    (fun c => (Memory.spec 0).clientResult s
+      (readBitProg (bitCfg d.fullBase d, d.qVal + c)) = 0)
     (fun _ => clientState_fwdLenStep _ _)
-    (fun _ => by change memoryCost ((readFullProg _).bind _) s = 1
-                 rw [memoryCost_bind, memoryCost_readFull]; split_ifs <;> rfl)
+    (fun _ => by unfold fwdLenStep; simp only [pure_bind, memoryCost_bind', memoryCost_readBit]
+                 split_ifs <;> rfl)
     (fun c r => clientResult_fwdLenStep s (d, (c, r)))
     d.slotCap 0 (d.slotCap - ((Memory.spec 0).clientResult s (backLenProg d)).1)
   dsimp only [backLenProg, fwdLenProg] at hb hf ⊢
   omega
 
-private theorem memoryCost_copySlot (d : ClusterInput) (src dst next : ℕ) (t : Memory.State) :
-    memoryCost (copySlotProg d src dst next) t = 6 := by
-  unfold copySlotProg
-  prog_cost [memoryCost_readRunStart, memoryCost_readRem, memoryCost_writeRunStart,
-    memoryCost_writeRem]
+private theorem memoryCost_copySlot (x : ClusterInput × (ℕ × ℕ)) (t : Memory.State) :
+    memoryCost (copySlotProg x) t = 6 := by
+  rcases x with ⟨d, src, dst⟩
+  simp only [copySlotProg, memoryCost_bind', memoryCost_readBit, memoryCost_readRem,
+    memoryCost_writeBit, memoryCost_writeRem]
 
 private theorem memoryCost_scanCluster_le (x : ClusterInput × (ℕ × (ℕ × ℕ))) (s : Memory.State)
     (ha : x.2.2.1 ≤ x.2.2.2) :
     memoryCost (scanClusterProg x) s ≤ 4 * x.2.2.2 + 1 := by
   rcases x with ⟨d, o, a, ℓ⟩
   unfold scanClusterProg
-  simp only [pure_bind, memoryCost_bind', memoryCost_readOcc, memoryCost_pure]
-  rw [clientState_occBefore, clientState_readOcc]
+  simp only [pure_bind, memoryCost_bind', memoryCost_readBit, memoryCost_pure]
+  rw [clientState_occBefore, clientState_readBit]
   have hocc : memoryCost (occBeforeProg (d, o, a)) s ≤ 1 * a :=
     memoryCost_iterate_le_of occBeforeStep 1 _
-      (fun _ _ => by unfold occBeforeStep; prog_cost [memoryCost_readOcc]) _ _ s
+      (fun _ _ => by simp only [occBeforeStep, pure_bind, memoryCost_bind', memoryCost_readBit,
+        memoryCost_pure]; omega) _ _ s
   have hloop : memoryCost (scanLoopProg
       ⟨d, o, a, ℓ, ((Memory.spec 0).clientResult s (occBeforeProg (d, o, a))).2,
         ((Memory.spec 0).clientResult s (occBeforeProg (d, o, a))).2 +
-          (Memory.spec 0).clientResult s (readOccProg (d, d.qVal))⟩) s ≤ 3 * ℓ :=
+          (Memory.spec 0).clientResult s (readBitProg (bitCfg d.occBase d, d.qVal))⟩) s ≤ 3 * ℓ :=
     memoryCost_iterate_le_of scanLoopStep 3 _ (fun _ _ => by
-      unfold scanLoopStep scanStepReadsProg
-      prog_cost [memoryCost_readOcc, memoryCost_readRunStart, memoryCost_readRem,
-        memoryCost_scanStepTarget, memoryCost_scanStepStop, memoryCost_scanStepQuery]) _ _ s
+      simp only [scanLoopStep, scanStepReadsProg, pure_bind, memoryCost_bind', memoryCost_readBit,
+        memoryCost_readRem, memoryCost_scanStepTarget, memoryCost_scanStepStop,
+        memoryCost_scanStepQuery, memoryCost_pure]; omega) _ _ s
   dsimp only at ha ⊢
   omega
 
@@ -1749,13 +1696,15 @@ private theorem memoryCost_insertAfterScan_le
   set s₁ := (Memory.spec 0).clientState s (insertClearOldProg ((d, o), occQ, s₀, s_idx))
   set s₂ := (Memory.spec 0).clientState s₁ (shiftRightProg ((d, o), ℓ, ℓ - s_idx))
   have hclear : memoryCost (insertClearOldProg ((d, o), occQ, s₀, s_idx)) s ≤ 2 := by
-    unfold insertClearOldProg; prog_cost [memoryCost_writeRunStart]
+    dsimp only [insertClearOldProg, pure_bind]
+    split_ifs <;> simp [memoryCost_writeBit]
   have hshift : memoryCost (shiftRightProg ((d, o), ℓ, ℓ - s_idx)) s₁ ≤ 6 * (ℓ - s_idx) :=
-    memoryCost_iterate_le_of shiftRightStep 6 _ (fun _ _ => (memoryCost_copySlot ..).le) _ _ s₁
+    memoryCost_iterate_le_of shiftRightStep 6 _ (fun _ _ => by
+      simp only [shiftRightStep, pure_bind, memoryCost_bind', memoryCost_copySlot, memoryCost_pure]
+      omega) _ _ s₁
   have hwrite : memoryCost (insertWriteNewProg ((d, o), (s₀, s_idx), ℓ)) s₂ = 8 := by
-    unfold insertWriteNewProg
-    prog_cost [memoryCost_writeRunStart, memoryCost_writeRem,
-      memoryCost_writeOcc, memoryCost_writeFull]
+    simp only [insertWriteNewProg, pure_bind, memoryCost_bind', memoryCost_writeBit,
+      memoryCost_writeRem, memoryCost_pure]
   stride_omega
 
 private theorem memoryCost_deleteAfterScan_le
@@ -1770,16 +1719,21 @@ private theorem memoryCost_deleteAfterScan_le
     set s₂ := (Memory.spec 0).clientState s₁ (shiftLeftProg ((d, o), s_idx, e - 1 - s_idx))
     set s₃ := (Memory.spec 0).clientState s₂ (deleteUpdateRunProg ((d, o), a, s₀, s_idx))
     have hmore : memoryCost (deleteHasMoreProg ((d, o), s₀, e)) s ≤ 1 := by
-      unfold deleteHasMoreProg
-      prog_cost [memoryCost_readRunStart]
+      dsimp only [deleteHasMoreProg]
+      split_ifs
+      · rw [memoryCost_bind', memoryCost_readBit]; split_ifs <;> simp
+      · simp
     have hshift : memoryCost (shiftLeftProg ((d, o), s_idx, e - 1 - s_idx)) s₁ ≤
         6 * (e - 1 - s_idx) :=
-      memoryCost_iterate_le_of shiftLeftStep 6 _ (fun _ _ => (memoryCost_copySlot ..).le) _ _ s₁
+      memoryCost_iterate_le_of shiftLeftStep 6 _ (fun _ _ => by
+        simp only [shiftLeftStep, pure_bind, memoryCost_bind', memoryCost_copySlot, memoryCost_pure]
+        omega) _ _ s₁
     have hupd : memoryCost (deleteUpdateRunProg ((d, o), a, s₀, s_idx)) s₂ ≤ 2 := by
-      unfold deleteUpdateRunProg; prog_cost [memoryCost_writeOcc, memoryCost_writeRunStart]
+      dsimp only [deleteUpdateRunProg, pure_bind]
+      split_ifs <;> simp [memoryCost_writeBit]
     have hclr : memoryCost (deleteClearEndProg ((d, o), e)) s₃ = 6 := by
-      unfold deleteClearEndProg
-      prog_cost [memoryCost_writeFull, memoryCost_writeRunStart, memoryCost_writeRem]
+      simp only [deleteClearEndProg, pure_bind, memoryCost_bind', memoryCost_writeBit,
+        memoryCost_writeRem]
     stride_omega
   · simp
 
@@ -1858,32 +1812,13 @@ private theorem readBit_eq_toNat (arrBase b w : ℕ) (mem : ℕ → ℕ) (idx : 
   rw [mul_one]
   rfl
 
-private theorem clientResult_readFull_mk (base w w₀ n k : ℕ)
+private theorem clientResult_readBit_mk (arrBase base w w₀ n k : ℕ)
     (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
     (s : Memory.State) (idx : ℕ) :
     (Memory.spec 0).clientResult s
-      (readFullProg (mkClusterInput base w w₀ n k q r opTag, idx)) =
-      ((extractFilterState base w w₀ n k s.mem).isFull
-        (maskedSlot (quotBits w₀ n) idx)).toNat :=
-  readBit_eq_toNat (fullBase base w w₀ n) (quotBits w₀ n) w s.mem idx
-
-private theorem clientResult_readOcc_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) :
-    (Memory.spec 0).clientResult s
-      (readOccProg (mkClusterInput base w w₀ n k q r opTag, idx)) =
-      ((extractFilterState base w w₀ n k s.mem).isOcc
-        (maskedSlot (quotBits w₀ n) idx)).toNat :=
-  readBit_eq_toNat (occBase base w w₀ n) (quotBits w₀ n) w s.mem idx
-
-private theorem clientResult_readRunStart_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) :
-    (Memory.spec 0).clientResult s
-      (readRunStartProg (mkClusterInput base w w₀ n k q r opTag, idx)) =
-      ((extractFilterState base w w₀ n k s.mem).isRunStart
-        (maskedSlot (quotBits w₀ n) idx)).toNat :=
-  readBit_eq_toNat (runBase base w w₀ n) (quotBits w₀ n) w s.mem idx
+      (readBitProg (bitCfg arrBase (mkClusterInput base w w₀ n k q r opTag), idx)) =
+      (extractBit arrBase (quotBits w₀ n) w s.mem (maskedSlot (quotBits w₀ n) idx)).toNat :=
+  readBit_eq_toNat arrBase (quotBits w₀ n) w s.mem idx
 
 private theorem clientResult_readRem_mk (base w w₀ n k : ℕ)
     (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
@@ -1893,36 +1828,14 @@ private theorem clientResult_readRem_mk (base w w₀ n k : ℕ)
       ((extractFilterState base w w₀ n k s.mem).remAt
         (maskedSlot (quotBits w₀ n) idx)).val := rfl
 
-private theorem mem_clientState_writeFull_mk (base w w₀ n k : ℕ)
+private theorem mem_clientState_writeBit_mk (arrBase base w w₀ n k : ℕ)
     (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
     (s : Memory.State) (idx : ℕ) (bval : Bool) :
     ((Memory.spec 0).clientState s
-      (writeFullProg (mkClusterInput base w w₀ n k q r opTag, (idx, bval.toNat)))).mem =
-      writeBitMem (fullBase base w w₀ n) (quotBits w₀ n) w s.mem
-        (maskedSlot (quotBits w₀ n) idx) bval := by
-  dsimp only [writeFullProg, mkClusterInput, writeBitMem, writePackedMem, maskedSlot]
-  simp only [mul_one]
-  rfl
-
-private theorem mem_clientState_writeOcc_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) (bval : Bool) :
-    ((Memory.spec 0).clientState s
-      (writeOccProg (mkClusterInput base w w₀ n k q r opTag, (idx, bval.toNat)))).mem =
-      writeBitMem (occBase base w w₀ n) (quotBits w₀ n) w s.mem
-        (maskedSlot (quotBits w₀ n) idx) bval := by
-  dsimp only [writeOccProg, mkClusterInput, writeBitMem, writePackedMem, maskedSlot]
-  simp only [mul_one]
-  rfl
-
-private theorem mem_clientState_writeRunStart_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) (bval : Bool) :
-    ((Memory.spec 0).clientState s
-      (writeRunStartProg (mkClusterInput base w w₀ n k q r opTag, (idx, bval.toNat)))).mem =
-      writeBitMem (runBase base w w₀ n) (quotBits w₀ n) w s.mem
-        (maskedSlot (quotBits w₀ n) idx) bval := by
-  dsimp only [writeRunStartProg, mkClusterInput, writeBitMem, writePackedMem, maskedSlot]
+      (writeBitProg (bitCfg arrBase (mkClusterInput base w w₀ n k q r opTag),
+        (idx, bval.toNat)))).mem =
+      writeBitMem arrBase (quotBits w₀ n) w s.mem (maskedSlot (quotBits w₀ n) idx) bval := by
+  dsimp only [writeBitProg, bitCfg, mkClusterInput, writeBitMem, writePackedMem, maskedSlot]
   simp only [mul_one]
   rfl
 
@@ -1933,36 +1846,6 @@ private theorem mem_clientState_writeRem_mk (base w w₀ n k : ℕ)
       (writeRemProg (mkClusterInput base w w₀ n k q r opTag, (idx, val)))).mem =
       writePackedMem (remBase base w w₀ n) (quotBits w₀ n) (remBits w₀ k) w s.mem
         (maskedSlot (quotBits w₀ n) idx) val := rfl
-
-private theorem extractFilterState_writeFull_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) (bval : Bool) :
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s
-        (writeFullProg (mkClusterInput base w w₀ n k q r opTag, (idx, bval.toNat)))).mem =
-      (extractFilterState base w w₀ n k s.mem).setFull
-        (maskedSlot (quotBits w₀ n) idx) bval := by
-  rw [mem_clientState_writeFull_mk, extractFilterState_writeFull]
-
-private theorem extractFilterState_writeOcc_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) (bval : Bool) :
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s
-        (writeOccProg (mkClusterInput base w w₀ n k q r opTag, (idx, bval.toNat)))).mem =
-      (extractFilterState base w w₀ n k s.mem).setOcc
-        (maskedSlot (quotBits w₀ n) idx) bval := by
-  rw [mem_clientState_writeOcc_mk, extractFilterState_writeOcc]
-
-private theorem extractFilterState_writeRunStart_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) (bval : Bool) :
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s
-        (writeRunStartProg (mkClusterInput base w w₀ n k q r opTag, (idx, bval.toNat)))).mem =
-      (extractFilterState base w w₀ n k s.mem).setRunStart
-        (maskedSlot (quotBits w₀ n) idx) bval := by
-  rw [mem_clientState_writeRunStart_mk, extractFilterState_writeRunStart]
 
 private theorem extractFilterState_writeRem_mk (base w w₀ n k : ℕ)
     (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
@@ -1984,46 +1867,15 @@ private theorem slotFrame_of_writePackedMem {base w w₀ n k : ℕ}
   ⟨hf, fun a ha => hm ▸ writePackedMem_outside _ _ _ _ _ _ _ (by omega)⟩
 
 private theorem slotFrame_writeBit_mk {base w w₀ n k : ℕ} (arrBase : ℕ)
+    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
     (s : Memory.State) (idx val : ℕ)
     (hlo : fullBase base w w₀ n ≤ arrBase)
     (hhi : arrBase + packedWords (quotBits w₀ n) 1 w ≤ base + space w w₀ n k) :
-    let b := quotBits w₀ n
-    let p := slotPackShift b 1 w
-    let i := idx &&& (2 ^ b - 1)
-    let addr := arrBase + (i >>> p)
-    let sh := i &&& (2 ^ p - 1)
-    SlotFrame base w w₀ n k s ((Memory.spec 0).clientState s (do
-      let oldWord ← Memory.read addr
-      Memory.write addr (oldWord ^^^ (((oldWord >>> sh) &&& 1 ^^^ val) <<< sh)))) :=
+    SlotFrame base w w₀ n k s ((Memory.spec 0).clientState s
+      (writeBitProg (bitCfg arrBase (mkClusterInput base w w₀ n k q r opTag), (idx, val)))) :=
   slotFrame_of_writePackedMem arrBase 1 (maskedSlot (quotBits w₀ n) idx) val rfl
-    (by dsimp only [writePackedMem, maskedSlot]; simp only [mul_one]; rfl) hlo hhi
-
-private theorem slotFrame_writeFull_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx val : ℕ) :
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s
-        (writeFullProg (mkClusterInput base w w₀ n k q r opTag, (idx, val)))) :=
-  slotFrame_writeBit_mk (fullBase base w w₀ n) s idx val le_rfl
-    (by wram_omega [remBase_add_packedWords_eq base w w₀ n k])
-
-private theorem slotFrame_writeOcc_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx val : ℕ) :
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s
-        (writeOccProg (mkClusterInput base w w₀ n k q r opTag, (idx, val)))) :=
-  slotFrame_writeBit_mk (occBase base w w₀ n) s idx val (by wram_omega)
-    (by wram_omega [remBase_add_packedWords_eq base w w₀ n k])
-
-private theorem slotFrame_writeRunStart_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx val : ℕ) :
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s
-        (writeRunStartProg (mkClusterInput base w w₀ n k q r opTag, (idx, val)))) :=
-  slotFrame_writeBit_mk (runBase base w w₀ n) s idx val (by wram_omega)
-    (by wram_omega [remBase_add_packedWords_eq base w w₀ n k])
+    (by dsimp only [writeBitProg, bitCfg, mkClusterInput, writePackedMem, maskedSlot]
+        simp only [mul_one]; rfl) hlo hhi
 
 private theorem slotFrame_writeRem_mk (base w w₀ n k : ℕ)
     (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
@@ -2082,7 +1934,8 @@ private theorem clientResult_backLen_aux (base w w₀ n k : ℕ)
       rw [clientResult_backLenStep]
       rw [show (mkClusterInput base w w₀ n k q r opTag).qVal = q.val from rfl,
         show (mkClusterInput base w w₀ n k q r opTag).slotCap = 2 ^ quotBits w₀ n from rfl,
-        clientResult_readFull_mk, maskedSlot_backSlot q (a := cnt + 1) (by omega)])
+        clientResult_readBit_mk, maskedSlot_backSlot q (a := cnt + 1) (by omega)]
+      rfl)
     hfull hempty
 
 private theorem clientResult_backLen_mk {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k : ℕ)
@@ -2121,7 +1974,8 @@ private theorem clientResult_fwdLen_aux (base w w₀ n k : ℕ)
     (fun cnt _ rem => by
       rw [clientResult_fwdLenStep]
       rw [show (mkClusterInput base w w₀ n k q r opTag).qVal = q.val from rfl,
-        clientResult_readFull_mk, maskedSlot_probeSlot q cnt])
+        clientResult_readBit_mk, maskedSlot_probeSlot q cnt]
+      rfl)
     hfull hempty
 
 private theorem clientResult_fwdLen_mk {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k : ℕ)
@@ -2163,19 +2017,12 @@ private theorem clientResult_findCluster_mk {U : ℕ} {S : Finset (Fin U)} (base
   simp only [mkClusterInput, add_sub_and_eq_backSlot_val q ha_le]
   rfl
 
-private theorem calcRunStart_zero {b f : ℕ} (st : FilterState b f) (o : Fin (2 ^ b)) (a : ℕ) :
-    calcRunStart st o a 0 = 0 := rfl
-
 private theorem calcRunStart_succ {b f : ℕ} (st : FilterState b f) (o : Fin (2 ^ b)) (a m : ℕ) :
     calcRunStart st o a (m + 1) =
       calcRunStart st o a m + (decide (runsBefore st o (m + 1) ≤ occBefore st o a)).toNat := by
   simp only [calcRunStart, List.range_succ, List.filter_append, List.length_append,
     List.filter_cons, List.filter_nil]
   cases decide (runsBefore st o (m + 1) ≤ occBefore st o a) <;> rfl
-
-private theorem calcTargetSlot_zero {b f : ℕ} (st : FilterState b f) (o : Fin (2 ^ b)) (a : ℕ)
-    (r : Fin (2 ^ f)) :
-    calcTargetSlot st o a 0 r = 0 := rfl
 
 private theorem calcTargetSlot_succ {b f : ℕ} (st : FilterState b f) (o : Fin (2 ^ b)) (a m : ℕ)
     (r : Fin (2 ^ f)) :
@@ -2189,10 +2036,6 @@ private theorem calcTargetSlot_succ {b f : ℕ} (st : FilterState b f) (o : Fin 
   cases (decide (runsBefore st o (m + 1) ≤ occBefore st o a) ||
     (decide (runsBefore st o (m + 1) ≤ occBefore st o (a + 1)) &&
       decide (st.remAt (probeSlot b o m) < r))) <;> rfl
-
-private theorem calcDeleteStopPrefix_zero {b f : ℕ} (st : FilterState b f)
-    (o : Fin (2 ^ b)) (a ℓ : ℕ) :
-    calcDeleteStopPrefix st o a ℓ 0 = ℓ := rfl
 
 private theorem calcDeleteStopPrefix_succ {b f : ℕ} (st : FilterState b f) (o : Fin (2 ^ b))
     (a ℓ : ℕ) {m : ℕ} (hm : m < ℓ) :
@@ -2220,10 +2063,6 @@ private theorem calcDeleteStopPrefix_succ {b f : ℕ} (st : FilterState b f) (o 
     have hne : x ≠ ℓ := by omega
     simp [hne]
 
-private theorem queryAnyPrefix_zero {b f : ℕ} (st : FilterState b f) (o : Fin (2 ^ b)) (a : ℕ)
-    (r : Fin (2 ^ f)) :
-    queryAnyPrefix st o a 0 r = false := rfl
-
 private theorem queryAnyPrefix_succ {b f : ℕ} (st : FilterState b f) (o : Fin (2 ^ b)) (a m : ℕ)
     (r : Fin (2 ^ f)) :
     queryAnyPrefix st o a (m + 1) r =
@@ -2244,10 +2083,12 @@ private theorem clientResult_occBefore_mk (base w w₀ n k : ℕ)
     (fun m occ t => t = s ∧ occ = occBefore (extractFilterState base w w₀ n k s.mem) o m)
     (fun m _ occ t ⟨ht, hocc⟩ => by
       subst t
-      rw [clientResult_occBeforeStep, clientState_occBeforeStep, clientResult_readOcc_mk,
+      rw [clientResult_occBeforeStep, clientState_occBeforeStep, clientResult_readBit_mk,
         maskedSlot_probeSlot o m]
       refine ⟨rfl, rfl, ?_⟩
       rw [hocc, occBefore_succ]
+      change occBefore (extractFilterState base w w₀ n k s.mem) o m +
+        ((extractFilterState base w w₀ n k s.mem).isOcc (probeSlot (quotBits w₀ n) o m)).toNat = _
       cases (extractFilterState base w w₀ n k s.mem).isOcc (probeSlot (quotBits w₀ n) o m) <;> simp)
     0 s ⟨rfl, rfl⟩
   exact Prod.ext h.1 h.2.2
@@ -2281,14 +2122,20 @@ private theorem clientResult_scanLoop_mk (base w w₀ n k : ℕ)
         clientResult_scanStepTarget, clientResult_scanStepStop, clientResult_scanStepQuery,
         clientResult_scanStepReads]
       have hr_val : (mkClusterInput base w w₀ n k q r opTag).rVal = r.val := rfl
-      simp only [snap, env, d, hr_val, clientResult_readOcc_mk,
-        clientResult_readRunStart_mk, clientResult_readRem_mk, maskedSlot_probeSlot o i]
+      simp only [snap, env, d, hr_val, clientResult_readBit_mk,
+        clientResult_readRem_mk, maskedSlot_probeSlot o i]
       have hruns : runsBefore st o i +
-          (st.isRunStart (probeSlot (quotBits w₀ n) o i)).toNat = runsBefore st o (i + 1) := by
-        rw [runsBefore_succ]; cases st.isRunStart _ <;> simp
+          (extractBit (mkClusterInput base w w₀ n k q r opTag).runBase (quotBits w₀ n) w t.mem
+            (probeSlot (quotBits w₀ n) o i)).toNat = runsBefore st o (i + 1) := by
+        rw [runsBefore_succ]
+        change runsBefore st o i + (st.isRunStart (probeSlot (quotBits w₀ n) o i)).toNat = _
+        cases st.isRunStart _ <;> simp
       have hocc : occBefore st o i +
-          (st.isOcc (probeSlot (quotBits w₀ n) o i)).toNat = occBefore st o (i + 1) := by
-        rw [occBefore_succ]; cases st.isOcc _ <;> simp
+          (extractBit (mkClusterInput base w w₀ n k q r opTag).occBase (quotBits w₀ n) w t.mem
+            (probeSlot (quotBits w₀ n) o i)).toNat = occBefore st o (i + 1) := by
+        rw [occBefore_succ]
+        change occBefore st o i + (st.isOcc (probeSlot (quotBits w₀ n) o i)).toNat = _
+        cases st.isOcc _ <;> simp
       rw [hruns, hocc]
       ext
       iterate 3 rfl
@@ -2302,7 +2149,12 @@ private theorem clientResult_scanLoop_mk (base w w₀ n k : ℕ)
         by_cases h1 : runsBefore st o (i + 1) ≤ occBefore st o a <;>
           by_cases h2 : runsBefore st o (i + 1) ≤ occBefore st o (a + 1) <;>
           by_cases h3 : st.remAt (probeSlot (quotBits w₀ n) o i) < r <;> simp [h1, h2, h3]
-      · rw [calcDeleteStopPrefix_succ st o a ℓ (by omega)]; split_ifs <;> simp_all
+      · rw [calcDeleteStopPrefix_succ st o a ℓ (by omega)]
+        dsimp only [snap]
+        by_cases h1 : a < i <;>
+          by_cases h2 : occBefore st o i < runsBefore st o (i + 1) <;>
+          by_cases h3 : calcDeleteStopPrefix st o a ℓ i = ℓ <;>
+          simp [h1, h2, h3]
       · rw [queryAnyPrefix_succ]
         dsimp only [st]
         simp only [← Fin.ext_iff]
@@ -2314,8 +2166,7 @@ private theorem clientResult_scanLoop_mk (base w w₀ n k : ℕ)
           by_cases h3 : (extractFilterState base w w₀ n k t.mem).remAt
               (probeSlot (quotBits w₀ n) o i) = r <;> simp [h1, h2, h3])
     (n := ℓ) (a := ⟨0, 0, 0, 0, 0, ℓ, 0⟩) (s := s)
-    ⟨rfl, le_rfl, by simp [snap, calcDeleteStopPrefix_zero, queryAnyPrefix_zero,
-      calcRunStart_zero, calcTargetSlot_zero, runsBefore, occBefore]⟩
+    ⟨rfl, le_rfl, by rw [Nat.sub_self]; rfl⟩
   exact (Nat.sub_zero ℓ ▸ h.2.2)
 
 private theorem clientResult_scanCluster_mk (base w w₀ n k : ℕ)
@@ -2329,38 +2180,46 @@ private theorem clientResult_scanCluster_mk (base w w₀ n k : ℕ)
   intro d st
   unfold scanClusterProg
   rw [clientResult_bind, clientState_occBefore, clientResult_occBefore_mk,
-    clientResult_bind, clientState_readOcc,
+    clientResult_bind, clientState_readBit,
     clientResult_bind, clientResult_pure, clientState_pure,
     clientResult_bind, clientState_scanLoop, clientResult_pure]
   dsimp only [d]
   rw [show (mkClusterInput base w w₀ n k q r opTag).qVal = q.val from rfl,
-    clientResult_readOcc_mk, maskedSlot_fin q]
-  have hocc_a1 : occBefore st o a + (st.isOcc q).toNat = occBefore st o (a + 1) := by
+    clientResult_readBit_mk, maskedSlot_fin q]
+  have hocc_a1 : occBefore st o a +
+      (extractBit (mkClusterInput base w w₀ n k q r opTag).occBase (quotBits w₀ n) w
+        s.mem q).toNat =
+      occBefore st o (a + 1) := by
     rw [occBefore_succ, hq]
+    change occBefore st o a + (st.isOcc q).toNat = _
     cases st.isOcc q <;> rfl
   rw [hocc_a1, clientResult_scanLoop_mk]
+  rfl
 
 private theorem copySlot_spec_mk (base w w₀ n k : ℕ)
     (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (srcIdx dstIdx next : ℕ) :
+    (s : Memory.State) (srcIdx dstIdx : ℕ) :
     let d := mkClusterInput base w w₀ n k q r opTag
     let st := extractFilterState base w w₀ n k s.mem
     let src := probeSlot (quotBits w₀ n) o srcIdx
     let dst := probeSlot (quotBits w₀ n) o dstIdx
-    let prog := copySlotProg d (o.val + srcIdx) (o.val + dstIdx) next
+    let prog := copySlotProg (d, (o.val + srcIdx, o.val + dstIdx))
     extractFilterState base w w₀ n k ((Memory.spec 0).clientState s prog).mem =
       (st.setRunStart dst (st.isRunStart src)).setRem dst (st.remAt src) ∧
     SlotFrame base w w₀ n k s ((Memory.spec 0).clientState s prog) := by
   intro d st src dst prog
   dsimp only [prog, copySlotProg]
-  rw [clientState_bind, clientState_readRunStart,
+  rw [clientState_bind, clientState_readBit,
     clientState_bind, clientState_readRem,
-    clientState_bind, clientState_bind, clientState_pure,
-    clientResult_readRunStart_mk, clientResult_readRem_mk, maskedSlot_probeSlot o srcIdx]
-  refine ⟨?_, (slotFrame_writeRunStart_mk _ _ _ _ _ _ _ _ _ _ _).trans
+    clientState_bind,
+    clientResult_readBit_mk, clientResult_readRem_mk, maskedSlot_probeSlot o srcIdx]
+  refine ⟨?_, (slotFrame_writeBit_mk (runBase base w w₀ n) q r opTag s _ _ (by wram_omega)
+      (by wram_omega [remBase_add_packedWords_eq base w w₀ n k])).trans
     (slotFrame_writeRem_mk _ _ _ _ _ _ _ _ _ _ _)⟩
-  rw [extractFilterState_writeRem_mk, extractFilterState_writeRunStart_mk,
+  rw [extractFilterState_writeRem_mk, mem_clientState_writeBit_mk,
+    show d.runBase = runBase base w w₀ n from rfl, extractFilterState_writeRunStart,
     maskedSlot_probeSlot o dstIdx]
+  rfl
 
 private theorem extractFilterState_shiftRight_aux (base w w₀ n k : ℕ)
     (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
@@ -2381,17 +2240,19 @@ private theorem extractFilterState_shiftRight_aux (base w w₀ n k : ℕ)
       ((Memory.spec 0).clientState s
         (shiftRightStep ((d, o.val), s_idx + (rem + 1)) >>=
           iterate shiftRightStep (d, o.val) rem)).mem = _ ∧ _
-    have hstep := copySlot_spec_mk base w w₀ n k q o r opTag s
-      (s_idx + rem) (s_idx + rem + 1) (s_idx + rem)
-    have heq_step : shiftRightStep ((d, o.val), s_idx + (rem + 1)) =
-        copySlotProg d (o.val + (s_idx + rem)) (o.val + (s_idx + rem + 1)) (s_idx + rem) := by
-      simp only [shiftRightStep, copySlotProg, pure_bind]
-      rw [show s_idx + (rem + 1) - 1 = s_idx + rem by omega,
+    have hstep := copySlot_spec_mk base w w₀ n k q o r opTag s (s_idx + rem) (s_idx + rem + 1)
+    have hst_eq : (Memory.spec 0).clientState s (shiftRightStep ((d, o.val), s_idx + (rem + 1))) =
+        (Memory.spec 0).clientState s
+          (copySlotProg (d, (o.val + (s_idx + rem), o.val + (s_idx + rem + 1)))) := by
+      unfold shiftRightStep
+      simp only [pure_bind]
+      rw [clientState_bind, clientState_pure,
+        show s_idx + (rem + 1) - 1 = s_idx + rem by omega,
         show s_idx + (rem + 1) = s_idx + rem + 1 by omega]
     rw [clientState_bind, clientResult_shiftRightStep,
-      show ((d, o.val), s_idx + (rem + 1)).2 - 1 = s_idx + rem by dsimp only; omega, heq_step]
+      show ((d, o.val), s_idx + (rem + 1)).2 - 1 = s_idx + rem by dsimp only; omega, hst_eq]
     have ih' := ih ((Memory.spec 0).clientState s
-      (copySlotProg d (o.val + (s_idx + rem)) (o.val + (s_idx + rem + 1)) (s_idx + rem)))
+      (copySlotProg (d, (o.val + (s_idx + rem), o.val + (s_idx + rem + 1)))))
     exact ⟨by rw [ih'.1, hstep.1]; rfl, hstep.2.trans ih'.2⟩
 
 private theorem extractFilterState_shiftRight_mk (base w w₀ n k : ℕ)
@@ -2432,10 +2293,12 @@ private theorem extractFilterState_insertClearOld_mk (base w w₀ n k : ℕ)
   · simp only [Bool.toNat_false, Bool.false_and]
     exact ⟨rfl, SlotFrame.refl _ _ _ _ _ _⟩
   · simp only [Bool.toNat_true, ↓reduceIte, hs, Bool.true_and, decide_true]
-    have hz : writeRunStartProg (d, o.val + s₀, 0) =
-        writeRunStartProg (d, o.val + s₀, false.toNat) := rfl
-    rw [hz, extractFilterState_writeRunStart_mk, maskedSlot_probeSlot o s₀]
-    exact ⟨rfl, slotFrame_writeRunStart_mk _ _ _ _ _ _ _ _ _ _ _⟩
+    have hz : writeBitProg (bitCfg d.runBase d, (o.val + s₀, 0)) =
+        writeBitProg (bitCfg d.runBase d, (o.val + s₀, false.toNat)) := rfl
+    rw [hz, mem_clientState_writeBit_mk, show d.runBase = runBase base w w₀ n from rfl,
+      extractFilterState_writeRunStart, maskedSlot_probeSlot o s₀]
+    exact ⟨rfl, slotFrame_writeBit_mk (runBase base w w₀ n) q r opTag s _ _ (by wram_omega)
+      (by wram_omega [remBase_add_packedWords_eq base w w₀ n k])⟩
   · simp only [Bool.toNat_true, ↓reduceIte, hs, Bool.true_and, decide_false, Bool.false_eq_true]
     exact ⟨rfl, SlotFrame.refl _ _ _ _ _ _⟩
 
@@ -2466,16 +2329,28 @@ private theorem extractFilterState_insertWriteNew_mk (base w w₀ n k : ℕ)
   dsimp only [d]
   rw [show (mkClusterInput base w w₀ n k q r opTag).qVal = q.val from rfl,
     show (mkClusterInput base w w₀ n k q r opTag).rVal = r.val from rfl]
-  refine ⟨rfl, ?_, (((slotFrame_writeRunStart_mk _ _ _ _ _ _ _ _ _ _ _).trans
+  refine ⟨rfl, ?_, (((slotFrame_writeBit_mk (runBase base w w₀ n) q r opTag s _ _ (by wram_omega)
+        (by wram_omega [remBase_add_packedWords_eq base w w₀ n k])).trans
       (slotFrame_writeRem_mk _ _ _ _ _ _ _ _ _ _ _)).trans
-      (slotFrame_writeOcc_mk _ _ _ _ _ _ _ _ _ _ _)).trans
-      (slotFrame_writeFull_mk _ _ _ _ _ _ _ _ _ _ _)⟩
-  have h1 : writeOccProg (mkClusterInput base w w₀ n k q r opTag, q.val, 1) =
-      writeOccProg (mkClusterInput base w w₀ n k q r opTag, q.val, true.toNat) := rfl
-  have h2 : writeFullProg (mkClusterInput base w w₀ n k q r opTag, o.val + ℓ, 1) =
-      writeFullProg (mkClusterInput base w w₀ n k q r opTag, o.val + ℓ, true.toNat) := rfl
-  rw [h2, extractFilterState_writeFull_mk, h1, extractFilterState_writeOcc_mk,
-    extractFilterState_writeRem_mk, extractFilterState_writeRunStart_mk,
+      (slotFrame_writeBit_mk (occBase base w w₀ n) q r opTag _ _ _ (by wram_omega)
+        (by wram_omega [remBase_add_packedWords_eq base w w₀ n k]))).trans
+      (slotFrame_writeBit_mk (fullBase base w w₀ n) q r opTag _ _ _ le_rfl
+        (by wram_omega [remBase_add_packedWords_eq base w w₀ n k]))⟩
+  have h1 : writeBitProg (bitCfg (mkClusterInput base w w₀ n k q r opTag).occBase
+        (mkClusterInput base w w₀ n k q r opTag), (q.val, 1)) =
+      writeBitProg (bitCfg (mkClusterInput base w w₀ n k q r opTag).occBase
+        (mkClusterInput base w w₀ n k q r opTag), (q.val, true.toNat)) := rfl
+  have h2 : writeBitProg (bitCfg (mkClusterInput base w w₀ n k q r opTag).fullBase
+        (mkClusterInput base w w₀ n k q r opTag), (o.val + ℓ, 1)) =
+      writeBitProg (bitCfg (mkClusterInput base w w₀ n k q r opTag).fullBase
+        (mkClusterInput base w w₀ n k q r opTag), (o.val + ℓ, true.toNat)) := rfl
+  rw [h2, mem_clientState_writeBit_mk, show (mkClusterInput base w w₀ n k q r opTag).fullBase =
+      fullBase base w w₀ n from rfl, extractFilterState_writeFull,
+    h1, mem_clientState_writeBit_mk, show (mkClusterInput base w w₀ n k q r opTag).occBase =
+      occBase base w w₀ n from rfl, extractFilterState_writeOcc,
+    extractFilterState_writeRem_mk, mem_clientState_writeBit_mk,
+    show (mkClusterInput base w w₀ n k q r opTag).runBase = runBase base w w₀ n from rfl,
+    extractFilterState_writeRunStart,
     maskedSlot_probeSlot o s_idx, maskedSlot_fin q, maskedSlot_probeSlot o ℓ]
 
 private theorem extractFilterState_insertAfterScan_mk (base w w₀ n k : ℕ)
@@ -2521,9 +2396,12 @@ private theorem clientResult_deleteHasMore_mk (base w w₀ n k : ℕ)
   unfold deleteHasMoreProg
   by_cases hlt : s₀ + 1 < e
   · simp only [hlt, ↓reduceIte, clientResult_bind, decide_true, Bool.true_and]
-    rw [clientState_readRunStart]
+    rw [clientState_readBit]
     dsimp only [d]
-    rw [clientResult_readRunStart_mk, maskedSlot_probeSlot o (s₀ + 1)]
+    rw [clientResult_readBit_mk, maskedSlot_probeSlot o (s₀ + 1)]
+    change (Memory.spec 0).clientResult s
+      (if (st.isRunStart (probeSlot (quotBits w₀ n) o (s₀ + 1))).toNat = 0
+        then pure 1 else pure 0) = _
     cases st.isRunStart (probeSlot (quotBits w₀ n) o (s₀ + 1)) <;> simp
   · simp [hlt]
 
@@ -2534,7 +2412,7 @@ private theorem clientState_deleteHasMore (s : Memory.State)
   unfold deleteHasMoreProg
   by_cases hlt : s₀ + 1 < e
   · simp only [hlt, ↓reduceIte]
-    rw [clientState_bind, clientState_readRunStart]
+    rw [clientState_bind, clientState_readBit]
     split_ifs <;> rfl
   · simp only [hlt, ↓reduceIte]; rfl
 
@@ -2558,12 +2436,16 @@ private theorem extractFilterState_shiftLeft_mk (base w w₀ n k : ℕ)
       ((Memory.spec 0).clientState s
         (shiftLeftStep ((d, o.val), s_idx) >>= iterate shiftLeftStep (d, o.val) rem)).mem = _ ∧ _
     rw [clientState_bind, clientResult_shiftLeftStep]
-    have hstep := copySlot_spec_mk base w w₀ n k q o r opTag s (s_idx + 1) s_idx (s_idx + 1)
-    have heq_step : shiftLeftStep ((d, o.val), s_idx) =
-        copySlotProg d (o.val + (s_idx + 1)) (o.val + s_idx) (s_idx + 1) := rfl
-    rw [heq_step]
+    have hstep := copySlot_spec_mk base w w₀ n k q o r opTag s (s_idx + 1) s_idx
+    have hst_eq : (Memory.spec 0).clientState s (shiftLeftStep ((d, o.val), s_idx)) =
+        (Memory.spec 0).clientState s
+          (copySlotProg (d, (o.val + (s_idx + 1), o.val + s_idx))) := by
+      unfold shiftLeftStep
+      simp only [pure_bind]
+      rw [clientState_bind, clientState_pure]
+    rw [hst_eq]
     have ih' := ih (s_idx + 1) ((Memory.spec 0).clientState s
-      (copySlotProg d (o.val + (s_idx + 1)) (o.val + s_idx) (s_idx + 1)))
+      (copySlotProg (d, (o.val + (s_idx + 1), o.val + s_idx))))
     exact ⟨by rw [ih'.1, hstep.1]; rfl, hstep.2.trans ih'.2⟩
 
 private theorem extractFilterState_deleteUpdateRun_mk (base w w₀ n k : ℕ)
@@ -2586,16 +2468,20 @@ private theorem extractFilterState_deleteUpdateRun_mk (base w w₀ n k : ℕ)
   simp only [deleteUpdateRunProg, pure_bind]
   cases hasMore
   · simp only [Bool.toNat_false, ↓reduceIte, Bool.not_false]
-    have hz : writeOccProg (mkClusterInput base w w₀ n k q r opTag, q.val, 0) =
-        writeOccProg (mkClusterInput base w w₀ n k q r opTag, q.val, false.toNat) := rfl
-    rw [show d.qVal = q.val from rfl, hz, extractFilterState_writeOcc_mk, maskedSlot_fin q]
-    exact ⟨rfl, slotFrame_writeOcc_mk _ _ _ _ _ _ _ _ _ _ _⟩
+    have hz : writeBitProg (bitCfg d.occBase d, (q.val, 0)) =
+        writeBitProg (bitCfg d.occBase d, (q.val, false.toNat)) := rfl
+    rw [show d.qVal = q.val from rfl, hz, mem_clientState_writeBit_mk,
+      show d.occBase = occBase base w w₀ n from rfl, extractFilterState_writeOcc, maskedSlot_fin q]
+    exact ⟨rfl, slotFrame_writeBit_mk (occBase base w w₀ n) q r opTag s _ _ (by wram_omega)
+      (by wram_omega [remBase_add_packedWords_eq base w w₀ n k])⟩
   · by_cases hs : s_idx = s₀
     · simp only [Bool.toNat_true, one_ne_zero, ↓reduceIte, hs, Bool.not_true, Bool.false_eq_true]
-      have h1 : writeRunStartProg (mkClusterInput base w w₀ n k q r opTag, o.val + s₀, 1) =
-          writeRunStartProg (mkClusterInput base w w₀ n k q r opTag, o.val + s₀, true.toNat) := rfl
-      rw [h1, extractFilterState_writeRunStart_mk, maskedSlot_probeSlot o s₀]
-      exact ⟨rfl, slotFrame_writeRunStart_mk _ _ _ _ _ _ _ _ _ _ _⟩
+      have h1 : writeBitProg (bitCfg d.runBase d, (o.val + s₀, 1)) =
+          writeBitProg (bitCfg d.runBase d, (o.val + s₀, true.toNat)) := rfl
+      rw [h1, mem_clientState_writeBit_mk, show d.runBase = runBase base w w₀ n from rfl,
+        extractFilterState_writeRunStart, maskedSlot_probeSlot o s₀]
+      exact ⟨rfl, slotFrame_writeBit_mk (runBase base w w₀ n) q r opTag s _ _ (by wram_omega)
+        (by wram_omega [remBase_add_packedWords_eq base w w₀ n k])⟩
     · simp only [Bool.toNat_true, one_ne_zero, ↓reduceIte, hs, Bool.not_true, Bool.false_eq_true]
       exact ⟨rfl, SlotFrame.refl _ _ _ _ _ _⟩
 
@@ -2616,18 +2502,23 @@ private theorem extractFilterState_deleteClearEnd_mk (base w w₀ n k : ℕ)
   rw [clientState_bind, clientResult_pure, clientState_pure,
     clientState_bind, clientResult_pure, clientState_pure,
     clientState_bind, clientState_bind]
-  refine ⟨?_, ((slotFrame_writeFull_mk _ _ _ _ _ _ _ _ _ _ _).trans
-    (slotFrame_writeRunStart_mk _ _ _ _ _ _ _ _ _ _ _)).trans
+  refine ⟨?_, ((slotFrame_writeBit_mk (fullBase base w w₀ n) q r opTag s _ _ le_rfl
+      (by wram_omega [remBase_add_packedWords_eq base w w₀ n k])).trans
+    (slotFrame_writeBit_mk (runBase base w w₀ n) q r opTag _ _ _ (by wram_omega)
+      (by wram_omega [remBase_add_packedWords_eq base w w₀ n k]))).trans
     (slotFrame_writeRem_mk _ _ _ _ _ _ _ _ _ _ _)⟩
   let zeroRem : Fin (2 ^ remBits w₀ k) := ⟨0, Nat.two_pow_pos _⟩
   have hrm : writeRemProg (d, o.val + (e - 1), 0) =
       writeRemProg (d, o.val + (e - 1), zeroRem.val) := rfl
-  have hrs : writeRunStartProg (d, o.val + (e - 1), 0) =
-      writeRunStartProg (d, o.val + (e - 1), false.toNat) := rfl
-  have hfl : writeFullProg (d, o.val + (e - 1), 0) =
-      writeFullProg (d, o.val + (e - 1), false.toNat) := rfl
-  rw [hrm, extractFilterState_writeRem_mk, hrs, extractFilterState_writeRunStart_mk,
-    hfl, extractFilterState_writeFull_mk, maskedSlot_probeSlot o (e - 1)]
+  have hrs : writeBitProg (bitCfg d.runBase d, (o.val + (e - 1), 0)) =
+      writeBitProg (bitCfg d.runBase d, (o.val + (e - 1), false.toNat)) := rfl
+  have hfl : writeBitProg (bitCfg d.fullBase d, (o.val + (e - 1), 0)) =
+      writeBitProg (bitCfg d.fullBase d, (o.val + (e - 1), false.toNat)) := rfl
+  rw [hrm, extractFilterState_writeRem_mk, hrs, mem_clientState_writeBit_mk,
+    show d.runBase = runBase base w w₀ n from rfl, extractFilterState_writeRunStart,
+    hfl, mem_clientState_writeBit_mk,
+    show d.fullBase = fullBase base w w₀ n from rfl, extractFilterState_writeFull,
+    maskedSlot_probeSlot o (e - 1)]
 
 private theorem deleteAfterScan_spec_of_lt (base w w₀ n k : ℕ)
     (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)

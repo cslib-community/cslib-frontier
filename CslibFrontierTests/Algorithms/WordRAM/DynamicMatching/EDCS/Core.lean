@@ -17,6 +17,7 @@ Tests instantiation of `balancedParams`, extremal graph parameters, and basic pr
 
 namespace CslibFrontierTests.Algorithms.WordRAM.DynamicMatching.EDCS.Core
 
+open Cslib.Algorithms.Lean.MaxFlow.EDCS
 open Cslib.Algorithms.WordRAM.DynamicMatching.EDCS
 
 /-- Test parameter instantiation for balancedParams. -/

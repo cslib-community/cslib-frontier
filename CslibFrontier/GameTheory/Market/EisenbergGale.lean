@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Market.Basic
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -382,14 +383,8 @@ theorem IsEisenbergGaleKKT.expenditure_eq_budget {M : LinearFisherMarket I G}
     · rw [← hkkt.primal_slackness i g hxg]
       field_simp [hUi.ne']
   have hsum : expenditure p (x i) * M.buyerUtility x i = M.budget i * M.buyerUtility x i := by
-    calc
-      expenditure p (x i) * M.buyerUtility x i
-        = ∑ g : G, (p g * x i g) * M.buyerUtility x i := by
-            rw [expenditure_eq_sum, Finset.sum_mul]
-      _ = ∑ g : G, M.budget i * (M.utility i g * x i g) :=
-          Finset.sum_congr rfl fun g _ => hterm g
-      _ = M.budget i * M.buyerUtility x i := by
-            rw [← Finset.mul_sum, buyerUtility_eq, linearUtility_eq_sum]
+    rw [expenditure_eq_sum, Finset.sum_mul, Finset.sum_congr rfl fun g _ => hterm g]
+    sum_ring [buyerUtility_eq, linearUtility_eq_sum]
   exact mul_right_cancel₀ hUi.ne' hsum
 
 theorem IsEisenbergGaleKKT.expenditure_supply_eq_totalBudget {M : LinearFisherMarket I G}
@@ -428,8 +423,7 @@ theorem IsEisenbergGaleKKT.isEquilibrium {M : LinearFisherMarket I G}
       _ ≤ ∑ g : G, (p g * M.buyerUtility x i) * b' g :=
             Finset.sum_le_sum fun g _ => mul_le_mul_of_nonneg_right (hstat g) (hb'.1 g)
       _ = expenditure p b' * M.buyerUtility x i := by
-            simp only [expenditure_eq_sum, Finset.sum_mul]
-            exact Finset.sum_congr rfl fun g _ => by ring
+            sum_ring [expenditure_eq_sum]
       _ ≤ M.budget i * M.buyerUtility x i :=
             mul_le_mul_of_nonneg_right hb'.2 hUi.le
   exact le_of_mul_le_mul_left hmul hmi
@@ -494,19 +488,12 @@ private theorem IsEisenbergGaleKKT.sum_budget_mul_div_sub_one_le_zero
     {M : LinearFisherMarket I G} {x y : I → G → ℝ} {p : G → ℝ}
     (hkkt : M.IsEisenbergGaleKKT x p) (hy : M.toFisherMarket.IsFeasibleAllocation y) :
     ∑ i : I, M.budget i * (M.buyerUtility y i / M.buyerUtility x i - 1) ≤ 0 := by
-  have hexpand (i : I) : M.budget i * (M.buyerUtility y i / M.buyerUtility x i) =
-      ∑ g : G, (M.budget i * M.utility i g / M.buyerUtility x i) * y i g := by
-    simp only [buyerUtility_eq, linearUtility_eq_sum, div_eq_mul_inv, Finset.sum_mul,
-      Finset.mul_sum]
-    exact Finset.sum_congr rfl fun g _ => by ring
   calc
     ∑ i : I, M.budget i * (M.buyerUtility y i / M.buyerUtility x i - 1)
       = (∑ i : I, ∑ g : G, (M.budget i * M.utility i g / M.buyerUtility x i) * y i g) -
           M.toFisherMarket.totalBudget := by
-            simp only [FisherMarket.totalBudget_eq_sum, toFisherMarket_budget, mul_sub, mul_one,
-              Finset.sum_sub_distrib]
-            congr 1
-            exact Finset.sum_congr rfl fun i _ => hexpand i
+            sum_ring [buyerUtility_eq, linearUtility_eq_sum, FisherMarket.totalBudget_eq_sum,
+              toFisherMarket_budget, mul_sub, mul_one, div_eq_mul_inv]
     _ ≤ (∑ i : I, ∑ g : G, p g * y i g) - M.toFisherMarket.totalBudget :=
           sub_le_sub_right (Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun g _ =>
             mul_le_mul_of_nonneg_right (hkkt.stationarity i g) (hy.1 i g)) _
@@ -604,9 +591,8 @@ theorem convex_setOf_exists_isEquilibrium {M : LinearFisherMarket I G}
   have hU_combo (i : I) : M.buyerUtility (a • x + b • y) i = M.buyerUtility x i := by
     have hlin : M.buyerUtility (a • x + b • y) i =
         a * M.buyerUtility x i + b * M.buyerUtility y i := by
-      simp only [buyerUtility_eq, linearUtility_eq_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun g _ => by
-        simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]; ring
+      sum_ring [buyerUtility_eq, linearUtility_eq_sum, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
+        mul_add]
     rw [hlin, congrFun hU_eq i, ← add_mul, hab, one_mul]
   have hsum_combo : ∀ g, ∑ i : I, (a • x + b • y) i g =
       a * (∑ i : I, x i g) + b * ∑ i : I, y i g := fun g => by

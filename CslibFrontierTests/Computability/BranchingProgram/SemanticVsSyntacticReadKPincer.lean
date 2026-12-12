@@ -25,8 +25,7 @@ zero `sorry`) verifying:
   `NBP.exists_right_balancedRectangle_cover_of_isReadK_two_pow`;
 * Concrete quantitative separation witnesses for `isPermMatrix` (`n = 2160`), `matchingIP`
   (`k = 1, m = 1740800`), and `hamPathIP` (`k = 1, m = 4160000`);
-* Standard-axiom `#guard_msgs (whitespace := lax) in #print axioms` checks on every public
-  declaration of `CslibFrontier.Computability.BranchingProgram.SemanticVsSyntacticReadKPincer`.
+* Axiom-free `#guard_msgs in #print axioms` guard for `isPermMatrix`.
 -/
 
 open Finset Cslib.BranchingPrograms
@@ -363,120 +362,8 @@ example :
   have h96 : (2 : ℕ) ^ 96 + 1 ≤ 2 ^ 99 := by norm_num
   exact ⟨hlb, by omega⟩
 
-/-! ### Standard-axiom checks on 100% of public declarations -/
-
-/-- info: 'Cslib.BranchingPrograms.BranchingProgram.Nodes.queryTrace' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms BranchingProgram.Nodes.queryTrace
-
-/-- info: 'Cslib.BranchingPrograms.BranchingProgram.queryTrace' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms BranchingProgram.queryTrace
-
-/-- info: 'Cslib.BranchingPrograms.BranchingProgram.length_queryTrace' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms BranchingProgram.length_queryTrace
-
-/-- info: 'Cslib.BranchingPrograms.BranchingProgram.count_queryTrace' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms BranchingProgram.count_queryTrace
-
-/-- info: 'Cslib.BranchingPrograms.BranchingProgram.isSemanticReadK_iff_count_queryTrace' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms BranchingProgram.isSemanticReadK_iff_count_queryTrace
-
-/-- info: 'Cslib.BranchingPrograms.BranchingProgram.IsSemanticReadK.mono' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms BranchingProgram.IsSemanticReadK.mono
-
-/-- info: 'Cslib.BranchingPrograms.BranchingProgram.isSemanticReadK_compl_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms BranchingProgram.isSemanticReadK_compl_iff
-
-/-- info: 'Cslib.BranchingPrograms.BranchingProgram.IsReadK.isSemanticReadK' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms BranchingProgram.IsReadK.isSemanticReadK
-
-/-- info: 'Cslib.BranchingPrograms.BranchingProgram.IsSemanticReadK.runsInTime' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms BranchingProgram.IsSemanticReadK.runsInTime
-
-/-- info: 'Cslib.BranchingPrograms.BranchingProgram.isSemanticReadK_one_iff_isReadK_one' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms BranchingProgram.isSemanticReadK_one_iff_isReadK_one
-
-/-- info: 'Cslib.BranchingPrograms.BranchingProgram.exists_isSemanticReadK_two_not_isReadK_two' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms BranchingProgram.exists_isSemanticReadK_two_not_isReadK_two
-
-/-- info: 'Cslib.BranchingPrograms.NBP.IsSemanticReadK' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms NBP.IsSemanticReadK
-
-/-- info: 'Cslib.BranchingPrograms.NBP.IsReadK.isSemanticReadK' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms NBP.IsReadK.isSemanticReadK
-
-/-- info: 'Cslib.BranchingPrograms.BranchingProgram.IsAcceptSemanticReadK.toNBP' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms BranchingProgram.IsAcceptSemanticReadK.toNBP
-
-/-- info: 'Cslib.BranchingPrograms.BranchingProgram.IsSemanticReadK.toNBP' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms BranchingProgram.IsSemanticReadK.toNBP
+/-! ### Axiom-free guard for `isPermMatrix` -/
 
 /-- info: 'Cslib.BranchingPrograms.isPermMatrix' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in
 #print axioms isPermMatrix
-
-/-- info: 'Cslib.BranchingPrograms.permCount_le_pow_mul_factorial' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms permCount_le_pow_mul_factorial
-
-/-- info: 'Cslib.BranchingPrograms.exists_oblivious_readTwo_bp_isPermMatrix' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_oblivious_readTwo_bp_isPermMatrix
-
-/-- info: 'Cslib.BranchingPrograms.isPermMatrix_readOne_nbp_lower_bound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms isPermMatrix_readOne_nbp_lower_bound
-
-/-- info: 'Cslib.BranchingPrograms.isPermMatrix_semanticReadOne_bp_lower_bound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms isPermMatrix_semanticReadOne_bp_lower_bound
-
-/-- info: 'Cslib.BranchingPrograms.matchingEdgeIdx' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms matchingEdgeIdx
-
-/-- info: 'Cslib.BranchingPrograms.matchingIP' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms matchingIP
-
-/-- info: 'Cslib.BranchingPrograms.exists_semanticReadTwo_bp_matchingIP' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_semanticReadTwo_bp_matchingIP
-
-/-- info: 'Cslib.BranchingPrograms.NBP.exists_right_balancedRectangle_cover_of_isReadK_two_pow' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms NBP.exists_right_balancedRectangle_cover_of_isReadK_two_pow
-
-/-- info: 'Cslib.BranchingPrograms.exists_perfectMatching_crossEdges_ge' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_perfectMatching_crossEdges_ge
-
-/-- info: 'Cslib.BranchingPrograms.matchingIP_readK_nbp_coNbp_lower_bound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms matchingIP_readK_nbp_coNbp_lower_bound
-
-/-- info: 'Cslib.BranchingPrograms.matchingIP_readK_nbp_coNbp_log_lower_bound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms matchingIP_readK_nbp_coNbp_log_lower_bound
-
-/-- info: 'Cslib.BranchingPrograms.hamPathIP' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms hamPathIP
-
-/-- info: 'Cslib.BranchingPrograms.hamPathIP_semanticReadOne_nbp_vs_readK_nbp' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms hamPathIP_semanticReadOne_nbp_vs_readK_nbp

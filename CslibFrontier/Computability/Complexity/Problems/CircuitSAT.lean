@@ -106,8 +106,10 @@ def verifier : (Σ n, Circuit signature n 1) × List Bool → Bool
 
 /-- `CircuitSAT.verifier` verifies `CircuitSAT` with certificates as long as the encoded
 circuit. -/
-theorem isVerifier : IsVerifier (encCircuit 1) Polynomial.X verifier CircuitSAT := by
-  refine IsVerifier.of_padding (fun c w _ hw => ⟨_, hw⟩) fun c ⟨x, hx⟩ => ?_
+theorem isVerifier : ∀ a, a ∈ CircuitSAT ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval ((encCircuit 1) a).length ∧
+    verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun c w _ hw => ⟨_, hw⟩) fun c ⟨x, hx⟩ => ?_
   refine ⟨List.ofFn x, by simpa using le_length_encCircuit c, fun k => ?_⟩
   rw [verifier]
   convert hx using 3 with i
@@ -121,7 +123,7 @@ theorem computableInPolyTime_verifier :
 
 /-- **Circuit satisfiability is in `NP`**, with certificates as long as the encoded circuit. -/
 theorem mem_NP : CircuitSAT ∈ NP (encCircuit 1) :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end CircuitSAT
 
@@ -338,9 +340,6 @@ private theorem computableInPolyTime_circuitBlock :
     ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × Bool) × Bool => circuitBlock q.1.1.1 q.1.1.2 q.1.2 q.2)
       (encProd (encProd (encProd encUnary encUnary) encBool) encBool) (encList encGate) := by
-  have _ : ComputableInPolyTime (fun q : ((ℕ × ℕ) × Bool) × Bool => q.1.1.1)
-      (encProd (encProd (encProd encUnary encUnary) encBool) encBool) encNat :=
-    unary_to_binary.comp (by polytime)
   polytime [circuitBlock]
 
 /-- Writing the gates of the circuit of a formula is polynomial-time. -/
@@ -357,12 +356,12 @@ private theorem computableInPolyTime_circuitGates :
 to the binary encoding `encCircuit 1` of circuits. -/
 theorem computableInPolyTime_toCircuit :
     ComputableInPolyTime toCircuit encCNF (encCircuit 1) := by
-  have hout := unary_to_binary.comp (by polytime : ComputableInPolyTime
-    (fun φ : CNF ℕ => φ.vars.length + 3 * (circuitSteps φ).length + 2) encCNF encUnary)
-  refine ((?_ : ComputableInPolyTime (fun φ => φ.vars.length) encCNF encUnary).prod
-    (computableInPolyTime_circuitGates.prod (cons' hout (const [])))).of_enc_eq
+  refine ((by polytime : ComputableInPolyTime (fun φ : CNF ℕ => φ.vars.length) encCNF encUnary).prod
+    (computableInPolyTime_circuitGates.prod
+      (cons' (by polytime : ComputableInPolyTime
+        (fun φ : CNF ℕ => φ.vars.length + 3 * (circuitSteps φ).length + 2) encCNF encNat)
+        (const [])))).of_enc_eq
     fun φ => by rw [encCircuit_apply, code_toCircuit]; rfl
-  polytime
 
 /-- **`SAT` reduces to `CircuitSAT`** in polynomial time. -/
 theorem polyTimeReducible_CircuitSAT : PolyTimeReducible encCNF (encCircuit 1) SAT CircuitSAT :=

@@ -18,6 +18,7 @@ public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Matrix.HadamardMatrix
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -372,16 +373,11 @@ theorem hasBitPTFWeight_one_of_hasIntLTFLinearWeight {W : ℕ} {f : (ι → Bool
     have hlin : ∑ i : ι, fourierCoeff q {i} * chi ℝ {i} x =
         ∑ i : ι, (z {i} : ℝ) * (1 - 2 * bitVal ℝ (x i)) :=
       sum_congr rfl fun i _ => by rw [hz {i}, chi_singleton, signVal_eq_one_sub_two_mul_bitVal]
+    have hbit (i : ι) : (bitVal ℤ (x i) : ℝ) = bitVal ℝ (x i) := by cases x i <;> simp
     rw [hlin]
-    simp only [mul_sub, mul_one, sum_sub_distrib, s]
+    dsimp only [s]
     push_cast
-    rw [mul_sum]
-    have hbits : ∑ i : ι, (2 : ℝ) * (-(z {i} : ℝ) * (bitVal ℤ (x i) : ℝ)) =
-        -(∑ i : ι, (z {i} : ℝ) * (2 * bitVal ℝ (x i))) := by
-      rw [← sum_neg_distrib]
-      refine sum_congr rfl fun i _ => ?_
-      cases x i <;> simp only [bitVal_true, bitVal_false, Int.cast_one, Int.cast_zero] <;> ring
-    rw [hbits]; ring
+    sum_ring [hbit]
   refine ⟨a, θ, ⟨ha_zero, fun x => ?_⟩, fun S => ?_⟩
   · set L : ℤ := ∑ i : ι, (-z {i}) * bitVal ℤ (x i)
     rw [ha_sum x]
@@ -469,17 +465,7 @@ theorem hasIntLTFLinearWeight_of_hasBitPTFWeight_one {W : ℕ} {f : (ι → Bool
     have hqx : q x = 2 * (∑ i : ι, (a {i} : ℝ) * bitVal ℝ (x i)) - (2 * (θ : ℝ) - 1) := by
       simp only [q, z0]
       push_cast
-      have hlin : ∑ i : ι, -(a {i} : ℝ) * chi ℝ {i} x =
-          ∑ i : ι, (2 * (a {i} : ℝ) * bitVal ℝ (x i) - (a {i} : ℝ)) := by
-        refine sum_congr rfl fun i _ => ?_
-        rw [chi_singleton, signVal_eq_one_sub_two_mul_bitVal]
-        ring
-      have h2 : ∑ i : ι, 2 * (a {i} : ℝ) * bitVal ℝ (x i) =
-          2 * ∑ i : ι, (a {i} : ℝ) * bitVal ℝ (x i) := by
-        rw [mul_sum]
-        refine sum_congr rfl fun i _ => by ring
-      rw [hlin, sum_sub_distrib, h2]
-      ring
+      sum_ring [chi_singleton, signVal_eq_one_sub_two_mul_bitVal]
     cases hfx : f x
     · have hle := hltf.1 hfx
       rw [signVal_false, one_mul, hqx]

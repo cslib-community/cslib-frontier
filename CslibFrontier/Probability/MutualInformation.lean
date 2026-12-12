@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.Conditioning.Observation
 public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
 # Mutual information and conditional mutual information
@@ -113,19 +114,8 @@ theorem mutualInfo_eq_zero_iff [Finite α] [Finite β] (joint : PMF (α × β)) 
 theorem mutualInfo_eq_zero_apply_eq_mul [Finite α] [Finite β]
     (joint : PMF (α × β)) (h0 : mutualInfo joint = 0) (a : α) (b : β) :
     joint (a, b) = (joint.map Prod.fst) a * (joint.map Prod.snd) b := by
-  have hind := (mutualInfo_eq_zero_iff joint).mp h0
-  conv_lhs => rw [hind]
-  rw [PMF.bind_apply, tsum_eq_single a]
-  · congr 1
-    rw [PMF.map_apply, tsum_eq_single b]
-    · simp
-    · intro b' hb'
-      simp [hb'.symm]
-  · intro a' ha'
-    have hzero : ((joint.map Prod.snd).map (a', ·)) (a, b) = 0 := by
-      rw [PMF.map_apply]
-      simp [ha'.symm]
-    rw [hzero, mul_zero]
+  conv_lhs => rw [(mutualInfo_eq_zero_iff joint).mp h0]
+  exact bind_map_apply_eq_of_unique _ (a₀ := a) (b₀ := b) rfl fun _ _ _ _ h => Prod.mk.inj h
 
 /-- Entropy does not see an injective re-encoding `G = e ∘ F` that holds on the support. -/
 theorem entropy_map_eq_of_comp [Finite α] [Finite β] (ν : PMF Ω) {F : Ω → α} {G : Ω → β}

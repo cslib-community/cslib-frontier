@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -574,11 +575,7 @@ private theorem rompelBase_inversion_succProbability_eq (c : ℕ) (g : List Bool
     simp only [Cslib.BitString.uniformList, PMF.bind_map, Function.comp_def, hg_ofFn,
       wordAdjustAffineSeed_eq_packAffineSeed, Cslib.BitString.ofList_ofFn,
       unpackAffineSeed_packAffineSeed, RompelBaseInput.packWord, Prod.mk.eta]
-  simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, heval, PMF.bind_apply_toReal,
-    mul_sum]
-  rw [sum_comm]
-  refine sum_congr rfl fun x _ => sum_comm.trans ?_
-  exact sum_congr rfl fun rBits _ => sum_congr rfl fun y _ => sum_congr rfl fun s _ => by ring
+  sum_ring [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, heval, PMF.bind_apply_toReal]
 
 open Classical in
 private theorem rompelBase_escape_seed_toReal_le (c : ℕ) (g : List Bool → List Bool)
@@ -1076,13 +1073,9 @@ private theorem rompelBase_escape_density_sum_eq {n m : ℕ} (c : ℕ)
     simp only [rompelTupleEquiv, Equiv.coe_fn_mk, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
       ENNReal.toReal_natCast, hcard_Z, rompelSdiffWeight]
     rw [card_subset_rompelBaseHashFin_fiber_eq gFin x s rBits _ sdiff_subset,
-      card_eq_sum_ones, Nat.cast_sum, Nat.cast_one, sum_filter, sum_div, mul_sum]
-    exact sum_congr rfl fun _ _ => by ring
-  simp_rw [step]
-  rw [sum_congr rfl fun _ _ => sum_comm, sum_comm]
-  exact sum_congr rfl fun _ _ => by
-    simp only [mul_sum]
-    exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+      card_eq_sum_ones, Nat.cast_sum, Nat.cast_one, sum_filter]
+    sum_ring
+  sum_ring [step]
 
 private theorem rompelBase_goodLightPairs_frac_ge {n m : ℕ} (c : ℕ)
     (ht : c * Nat.log 2 n ≤ n) (gFin : BitString n → BitString m) :

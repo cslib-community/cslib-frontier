@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.SpectralAdvers
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Tactic.FieldSimp
@@ -279,10 +280,7 @@ private theorem threshold_tensorKernel_eq {n k : ℕ}
         have hfact : (∑ ω : ({j : Fin n // j ≠ i} → Bool), px i ω x * Mi i x y * qy i ω y) =
             a.ofLp x * M x y * b.ofLp y * s ^ (weight x - k) * s ^ (k - 1 - weight y) *
               ∑ ω : ({j : Fin n // j ≠ i} → Bool), phiTensor s i x ω * phiTensor s i y ω := by
-          rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun ω _ => by
-            simp only [px, qy, Mi, Matrix.of_apply, hx, hy, hxi, hyi, and_self, ↓reduceIte]
-            ring
+          sum_ring [px, qy, Mi, Matrix.of_apply, hx, hy, hxi, hyi, and_self, ↓reduceIte]
         rw [hfact, sum_phiTensor_mul hs0 hs1 i x y]
         have hpow : s ^ (weight x - k) * s ^ (k - 1 - weight y) *
             s ^ #{j : Fin n | j ≠ i ∧ x j ≠ y j} = s ^ (2 * dFn x y - 2) := by
@@ -319,13 +317,7 @@ private theorem threshold_tensorKernel_eq {n k : ℕ}
         Finset.sum_congr rfl fun x hx => Finset.sum_congr rfl fun y hy => hterm x hx y hy
     _ = 2 * s * ∑ i : Fin n, ∑ ω : ({j : Fin n // j ≠ i} → Bool),
           ∑ x ∈ U, ∑ y ∈ V, px i ω x * Mi i x y * qy i ω y := by
-        simp only [← Finset.mul_sum]
-        congr 1
-        conv_lhs => enter [2, x]; rw [Finset.sum_comm]
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        conv_lhs => enter [2, x]; rw [Finset.sum_comm]
-        rw [Finset.sum_comm]
+        sum_ring
     _ = 2 * s * ∑ i : Fin n, ∑ ω : ({j : Fin n // j ≠ i} → Bool),
           ∑ x : BitString n, ∑ y : BitString n, px i ω x * Mi i x y * qy i ω y := by
         congr 1
@@ -395,14 +387,7 @@ private theorem threshold_tensorKernel_le {n k : ℕ}
   have hY := sum_phiTensor_bit_sq hs0 hs1 V false b.ofLp (fun y => k - 1 - weight y)
   refine hsum_le.trans_eq ?_
   simp only [← Finset.mul_sum, Finset.sum_add_distrib, px, qy, hX, hY]
-  have hp (S : Finset (BitString n)) (c : BitString n → ℝ) (e : BitString n → ℕ) :
-      2 * s * ∑ z ∈ S, c z * s ^ (2 * e z) = ∑ z ∈ S, c z * (2 * s ^ (2 * e z + 1)) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun z _ => ?_
-    rw [pow_succ]
-    ring
-  rw [← hp U _ (fun x => weight x - k), ← hp V _ (fun y => k - 1 - weight y)]
-  ring
+  sum_ring [pow_succ]
 
 /-- Integrating the tensor-kernel LHS over `[0, 1]` recovers `⟨a, M b⟩`. -/
 private theorem integral_threshold_tensorKernel_lhs {n k : ℕ}

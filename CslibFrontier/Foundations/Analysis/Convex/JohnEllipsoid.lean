@@ -197,8 +197,8 @@ private lemma rankOneStretch_det_eq {d : ℕ} (hd : 1 ≤ d) {z : Fin d → ℝ}
     ext i j
     simp only [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul]
     field_simp [hc]
-  rw [hfac, det_smul, det_add_smul_vecMulVec (by simp), Fintype.card_fin, det_one, one_mul,
-    inv_one, one_mulVec]
+  rw [hfac, det_smul, Cslib.ForMathlib.Matrix.det_add_smul_vecMulVec (by simp),
+    Fintype.card_fin, det_one, one_mul, inv_one, one_mulVec]
   have hbracket : 1 + (a - c) / ((z ⬝ᵥ z) * c) * (z ⬝ᵥ z) = a / c := by
     field_simp [hR2, hc]; ring
   rw [hbracket]

@@ -74,20 +74,6 @@ private lemma binaryKL_eq_neg_binEntropy_sub {q p : ℝ} (hp0 : 0 < p) (hp1 : p 
   rw [hlog_div hp0.ne', hlog_div (sub_pos.mpr hp1).ne']
   ring
 
-private lemma hasDerivAt_binaryKL_left {p x : ℝ}
-    (hp0 : 0 < p) (hp1 : p < 1) (hx0 : 0 < x) (hx1 : x < 1) :
-    HasDerivAt (fun t : ℝ => binaryKL t p)
-      (Real.log x - Real.log (1 - x) - (Real.log p - Real.log (1 - p))) x := by
-  have heq : (fun t : ℝ => binaryKL t p) =ᶠ[nhds x]
-      fun t => -Real.binEntropy t - t * Real.log p - (1 - t) * Real.log (1 - p) :=
-    Filter.Eventually.of_forall fun _ => binaryKL_eq_neg_binEntropy_sub hp0 hp1
-  have hd_ent := (Real.hasDerivAt_binEntropy hx0.ne' hx1.ne).neg
-  have hd_lin1 := (hasDerivAt_id' x).mul_const (Real.log p)
-  have hd_lin2 := ((hasDerivAt_const x (1 : ℝ)).sub (hasDerivAt_id' x)).mul_const
-    (Real.log (1 - p))
-  refine (((hd_ent.sub hd_lin1).sub hd_lin2).congr_of_eventuallyEq heq).congr_deriv ?_
-  ring
-
 private lemma hasDerivAt_logit {x : ℝ} (hx0 : 0 < x) (hx1 : x < 1) :
     HasDerivAt (fun t : ℝ => Real.log t - Real.log (1 - t)) (1 / (x * (1 - x))) x := by
   have h1x : 1 - x ≠ 0 := (sub_pos.mpr hx1).ne'
@@ -121,9 +107,13 @@ theorem binaryKL_bsc_le {p q ρ : ℝ}
       ((continuous_binaryKL_left (T p)).comp (by fun_prop))).continuousOn
   have hF_deriv {x : ℝ} (hx : x ∈ Set.Ioo (0 : ℝ) 1) : HasDerivAt F (F' x) x := by
     have hTx := hT hx.1.le hx.2.le
-    refine (((hasDerivAt_binaryKL_left hp0 hp1 hx.1 hx.2).const_mul (ρ ^ 2)).sub
-      ((hasDerivAt_binaryKL_left hTp.1 hTp.2 hTx.1 hTx.2).comp x (hdT x))).congr_deriv ?_
-    dsimp [F', logit]; ring
+    refine (((hasDerivAt_binaryKL_left hx.1 hx.2 hp0 hp1).const_mul (ρ ^ 2)).sub
+      ((hasDerivAt_binaryKL_left hTx.1 hTx.2 hTp.1 hTp.2).comp x (hdT x))).congr_deriv ?_
+    simp only [F', logit, Real.log_div hx.1.ne' hp0.ne',
+      Real.log_div (sub_pos.mpr hx.2).ne' (sub_pos.mpr hp1).ne',
+      Real.log_div hTx.1.ne' hTp.1.ne',
+      Real.log_div (sub_pos.mpr hTx.2).ne' (sub_pos.mpr hTp.2).ne']
+    ring
   have hF'_deriv {x : ℝ} (hx : x ∈ Set.Ioo (0 : ℝ) 1) :
       HasDerivAt F' (ρ ^ 2 * (1 / (x * (1 - x)) - 1 / (T x * (1 - T x)))) x := by
     have hTx := hT hx.1.le hx.2.le
@@ -142,23 +132,21 @@ theorem binaryKL_bsc_le {p q ρ : ℝ}
         exact mul_nonneg (sq_nonneg ρ)
           (sub_nonneg.mpr (one_div_le_one_div_of_le (mul_pos hx.1 (sub_pos.mpr hx.2)) hle))
   have hF'p : F' p = 0 := by simp [F']
+  have hIcc (a b : ℝ) : interior (Set.Icc a b) = Set.Ioo a b := interior_Icc
   have hF_left : AntitoneOn F (Set.Icc (0 : ℝ) p) := antitoneOn_of_hasDerivWithinAt_nonpos
     (convex_Icc 0 p) (hF_cont.mono (Set.Icc_subset_Icc_right hp1.le))
-    (fun x hx => by
-      rw [interior_Icc] at hx; exact (hF_deriv ⟨hx.1, hx.2.trans hp1⟩).hasDerivWithinAt)
-    fun x hx => by
-      rw [interior_Icc] at hx; exact hF'p ▸ hF'_mono ⟨hx.1, hx.2.trans hp1⟩ ⟨hp0, hp1⟩ hx.2.le
+    (fun x hx => (hF_deriv ⟨(hIcc 0 p ▸ hx).1, (hIcc 0 p ▸ hx).2.trans hp1⟩).hasDerivWithinAt)
+    (fun x hx => hF'p ▸ hF'_mono ⟨(hIcc 0 p ▸ hx).1, (hIcc 0 p ▸ hx).2.trans hp1⟩
+      ⟨hp0, hp1⟩ (hIcc 0 p ▸ hx).2.le)
   have hF_right : MonotoneOn F (Set.Icc p 1) := monotoneOn_of_hasDerivWithinAt_nonneg
     (convex_Icc p 1) (hF_cont.mono (Set.Icc_subset_Icc_left hp0.le))
-    (fun x hx => by
-      rw [interior_Icc] at hx; exact (hF_deriv ⟨hp0.trans hx.1, hx.2⟩).hasDerivWithinAt)
-    fun x hx => by
-      rw [interior_Icc] at hx; exact hF'p ▸ hF'_mono ⟨hp0, hp1⟩ ⟨hp0.trans hx.1, hx.2⟩ hx.1.le
+    (fun x hx => (hF_deriv ⟨hp0.trans (hIcc p 1 ▸ hx).1, (hIcc p 1 ▸ hx).2⟩).hasDerivWithinAt)
+    (fun x hx => hF'p ▸ hF'_mono ⟨hp0, hp1⟩
+      ⟨hp0.trans (hIcc p 1 ▸ hx).1, (hIcc p 1 ▸ hx).2⟩ (hIcc p 1 ▸ hx).1.le)
   have hFp : F p = 0 := by simp [F]
-  have hFq : 0 ≤ F q := by
-    rcases le_total q p with hqp | hpq
-    · exact hFp ▸ hF_left ⟨hq.1, hqp⟩ ⟨hp0.le, le_rfl⟩ hqp
-    · exact hFp ▸ hF_right ⟨le_rfl, hp1.le⟩ ⟨hpq, hq.2⟩ hpq
+  have hFq : 0 ≤ F q := (le_total q p).elim
+    (fun hqp => hFp ▸ hF_left ⟨hq.1, hqp⟩ ⟨hp0.le, le_rfl⟩ hqp)
+    (fun hpq => hFp ▸ hF_right ⟨le_rfl, hp1.le⟩ ⟨hpq, hq.2⟩ hpq)
   dsimp [F] at hFq; linarith
 
 end SingleBitSDPI

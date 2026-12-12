@@ -41,12 +41,12 @@ private def echoQueryPIR (ι : Type) : Scheme ι Unit PUnit ι Bool Bool where
 
 private theorem isCorrect_echoQueryPIR (ι : Type) : (echoQueryPIR ι).IsCorrect :=
   (echoQueryPIR ι).isCorrect_iff_eval_run.mpr fun x i => by
-    rw [Scheme.eval_run]
+    rw [IndexedScheme.eval_run]
     simp [echoQueryPIR, ProbComp.eval_pure, PMF.map, PMF.pure_bind]
 
 private theorem support_serverQuery_echoQuery {ι : Type} (i q : ι)
     (hq : q ∈ (ProbComp.eval ((echoQueryPIR ι).serverQuery () i)).support) : q = i := by
-  rw [Scheme.eval_serverQuery] at hq
+  rw [IndexedScheme.eval_serverQuery] at hq
   simp only [echoQueryPIR, ProbComp.eval_pure, PMF.map, Function.comp_def, PMF.pure_bind,
     PMF.support_pure, Set.mem_singleton_iff] at hq
   exact hq
@@ -99,7 +99,7 @@ private noncomputable def threeIndexCoinPIR :
 private theorem eval_serverQuery_threeIndexCoinPIR (i : Fin 3) :
     ProbComp.eval (threeIndexCoinPIR.serverQuery () i) =
       ProbComp.eval (ProbComp.bernoulliRat (threeIndexCoinBias i)) := by
-  rw [Scheme.eval_serverQuery]
+  rw [IndexedScheme.eval_serverQuery]
   simp only [threeIndexCoinPIR, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
     PMF.pure_map, PMF.bind_const, PMF.bind_pure]
 
@@ -136,7 +136,7 @@ private theorem eval_run_threeIndexCoinPIR (x : Fin 3 → Bool) (i : Fin 3) :
     ProbComp.eval (threeIndexCoinPIR.run x i) =
       (ProbComp.eval (ProbComp.bernoulliRat (threeIndexCoinBias i))).bind fun q =>
         if q then PMF.pure (x i) else ProbComp.eval (ProbComp.bernoulliRat (1 / 2)) := by
-  rw [Scheme.eval_run]
+  rw [IndexedScheme.eval_run]
   simp only [threeIndexCoinPIR, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind]
   refine congrArg _ (funext fun q => ?_)
   cases q

@@ -67,8 +67,7 @@ outside the box") polynomial protocols across three layers:
    `1 - √ρ - η` Johnson list-decoding regime (`deepALIGame_le_of_johnson_eta`, using this library's
    explicit Siegel constants for batched FRI; internal theorem and page locators of
    [BenSassonGoldbergKoppartySaraf2020] were not re-verified against the primary PDF). Binary 2-to-1
-   `FRIParams` corollaries follow via `FRIParams.toSmooth`
-   (`deepALIGame_ofBinary_le_of_johnson_eta`).
+   schedules are instantiated directly via `FRISmoothParams.binary`.
 
 ## Main definitions
 
@@ -109,8 +108,7 @@ outside the box") polynomial protocols across three layers:
   composed with smooth batched FRI.
 * `Cslib.Crypto.Protocols.FRI.exists_polys_of_batchStmt_mem_proximityLang`,
   `Cslib.Crypto.Protocols.FRI.deepALIGame_le_of_unique`,
-  `Cslib.Crypto.Protocols.FRI.deepALIGame_le_of_johnson_eta`,
-  `Cslib.Crypto.Protocols.FRI.deepALIGame_ofBinary_le_of_johnson_eta`: correlated-agreement
+  `Cslib.Crypto.Protocols.FRI.deepALIGame_le_of_johnson_eta`: correlated-agreement
   polynomial extraction and unconditional adaptive soundness of DEEP-ALI across the unique-decoding
   and `1 - √ρ - η` Johnson list-decoding regimes.
 
@@ -990,7 +988,7 @@ theorem deepALIGame_honest_eq_pure_true {F : Type} [Field F] [Fintype F] [Decida
 /-- Candidate polynomial list for trace column `i : Fin w` at agreement threshold `a`: equals
 `agreePolyList sys.evalDom (k + 1) (T i) a` when column `i` is referenced by at least one mask
 entry, and `{0}` otherwise. -/
-noncomputable def traceColCandList {F : Type} [Field F] [Fintype F] [DecidableEq F]
+@[expose] noncomputable def traceColCandList {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {w M c_num q_extra : ℕ} (sys : DeepALISystem F w M c_num q_extra)
     (T : Fin w → OracleTable sys.params.d F) (a : ℕ) (i : Fin w) : Finset F[X] :=
   if ∃ u : Fin M, sys.maskCol u = i then
@@ -998,16 +996,27 @@ noncomputable def traceColCandList {F : Type} [Field F] [Fintype F] [DecidableEq
   else
     {0}
 
-private lemma card_traceColCandList_le {F : Type} [Field F] [Fintype F] [DecidableEq F]
+/-- Membership characterization for `traceColCandList`. -/
+theorem mem_traceColCandList {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {w M c_num q_extra : ℕ} (sys : DeepALISystem F w M c_num q_extra)
-    (T : Fin w → OracleTable sys.params.d F) {a L : ℕ} (hL1 : 1 ≤ L)
-    (hcard : ∀ i : Fin w,
-      (agreePolyList sys.evalDom (sys.params.dim 0 + 1) (T i) a).card ≤ L)
-    (i : Fin w) :
+    (T : Fin w → OracleTable sys.params.d F) (a : ℕ) (i : Fin w) (p : F[X]) :
+    p ∈ traceColCandList sys T a i ↔
+      if ∃ u : Fin M, sys.maskCol u = i then
+        p ∈ agreePolyList sys.evalDom (sys.params.dim 0 + 1) (T i) a
+      else p = 0 := by
+  unfold traceColCandList
+  split_ifs <;> simp
+
+/-- Cardinality bound for `traceColCandList`: at most `L` whenever column `i`'s candidate list
+has cardinality at most `L` and `1 ≤ L`. -/
+theorem card_traceColCandList_le {F : Type} [Field F] [Fintype F] [DecidableEq F]
+    {w M c_num q_extra : ℕ} (sys : DeepALISystem F w M c_num q_extra)
+    (T : Fin w → OracleTable sys.params.d F) {a L : ℕ} (i : Fin w) (hL1 : 1 ≤ L)
+    (hcard : (agreePolyList sys.evalDom (sys.params.dim 0 + 1) (T i) a).card ≤ L) :
     (traceColCandList sys T a i).card ≤ L := by
   unfold traceColCandList
   split_ifs
-  · exact hcard i
+  · exact hcard
   · simp only [Finset.card_singleton, hL1]
 
 /-- **Deterministic correlated-agreement extraction bridge from `batchStmt ∈ batchProximityLang` to
@@ -1307,7 +1316,7 @@ private lemma deepALIGame_le_of_listBound {F : Type} [Field F] [Fintype F] [Deci
     rw [Fintype.card_piFinset]
     simpa only [Finset.card_univ, Fintype.card_fin] using
       Finset.prod_le_pow_card Finset.univ _ L fun i _ =>
-        card_traceColCandList_le sys T hL1 (fun i => hlist (T i)) i
+        card_traceColCandList_le sys T i hL1 (hlist (T i))
   have hP_deg_of_mem : ∀ P ∈ L_P, ∀ i : Fin w, (P i).degree < (sys.params.dim 0 + 1 : ℕ) := by
     intro P hP i
     have hi := (Fintype.mem_piFinset.mp hP) i
@@ -1495,39 +1504,6 @@ theorem deepALIGame_le_of_johnson_eta {F : Type} [Field F] [Fintype F] [Decidabl
       exact hfar
     exact friSmoothBatchIOP_interactiveGame_le_of_johnson_eta sys.params (M + q_extra) hη hα_ge
       hfar_corr P_fri
-
-/-- **Binary 2-to-1 `FRIParams` specialization of `deepALIGame_le_of_johnson_eta`** (when
-`sys.params = binParams.toSmooth`). -/
-theorem deepALIGame_ofBinary_le_of_johnson_eta {F : Type} [Field F] [Fintype F] [DecidableEq F]
-    {w M c_num q_extra : ℕ} {η α : ℝ}
-    (binParams : FRIParams F)
-    (sys : DeepALISystem F w M c_num q_extra) (hsys : sys.params = binParams.toSmooth)
-    (hunsat : ¬ sys.Satisfiable) (hη : 0 < η)
-    (hα_ge : Real.sqrt ((binParams.dim 0 : ℝ) / (2 ^ binParams.d : ℝ)) + η ≤ α)
-    (hα_le : α ≤ 1)
-    (hinterp_card : binParams.dim 0 + 1 ≤ ⌈α * (2 ^ binParams.d : ℝ)⌉₊)
-    (hjohnson : 2 ^ binParams.d * binParams.dim 0 < ⌈α * (2 ^ binParams.d : ℝ)⌉₊ ^ 2)
-    (adv : DeepALIProver sys) :
-    let L := sys.johnsonListBound α
-    deepALIGame sys adv true ≤
-      ((L ^ w : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) +
-        ((L ^ (w + (q_extra + 1)) * sys.linkDegBound : ℕ) : ℝ≥0∞) /
-          (sys.oodDom.card : ℝ≥0∞) +
-        ENNReal.ofReal
-          (friBatchJohnsonEtaCommitError binParams η + α ^ binParams.q) := by
-  intro L
-  have hdim : sys.params.dim 0 = binParams.dim 0 := by
-    rw [hsys, binParams.toSmooth_dim (Nat.zero_le _)]
-  have hd : sys.params.d = binParams.d := by rw [hsys]
-  have hq : sys.params.q = binParams.q := by rw [hsys]
-  have herr : friSmoothBatchJohnsonEtaCommitError sys.params η =
-      friBatchJohnsonEtaCommitError binParams η := by
-    rw [hsys]
-    simp only [friBatchJohnsonEtaCommitError, friSmoothBatchJohnsonEtaCommitError,
-      binParams.toSmooth_totalLog, binParams.toSmooth_dim (Nat.zero_le _)]
-  rw [← herr, ← hq]
-  exact deepALIGame_le_of_johnson_eta sys hunsat hη
-    (by rwa [hdim, hd]) hα_le (by rwa [hdim, hd]) (by rwa [hdim, hd]) adv
 
 end DeepALI
 

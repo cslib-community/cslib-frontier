@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.LoadBalancing.MixedPoA
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.GameTheory.LoadBalancing.PurePoA
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -435,10 +436,7 @@ theorem expectedMakespan_le_log_div_log_log_log (G : LoadBalancingGame ι M)
   have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (by omega)
   -- Establish `e < log m`, hence `1 < log (log m)` and `0 < log (log (log m))`.
   have hexp1_lt_log16 : Real.exp 1 < Real.log (16 : ℝ) := by
-    have hlog16 : Real.log (16 : ℝ) = 4 * Real.log 2 := by
-      rw [show (16 : ℝ) = (2 : ℝ) ^ (4 : ℕ) by norm_num, Real.log_pow]
-      norm_num
-    linarith [Real.log_two_gt_d9, Real.exp_one_lt_d9]
+    real_log [Real.log_two_gt_d9, Real.exp_one_lt_d9]
   set x : ℝ := Real.log (m : ℝ)
   have hx_gt_e : Real.exp 1 < x :=
     hexp1_lt_log16.trans_le (Real.log_le_log (by norm_num) hm16)
@@ -501,9 +499,7 @@ theorem expectedMakespan_le_log_div_log_log_log (G : LoadBalancingGame ι M)
     have hlog8_gt1 : 1 < Real.log 8 :=
       (Real.lt_log_iff_exp_lt (by norm_num)).mpr (Real.exp_one_lt_d9.trans (by norm_num))
     have hz_sub_logz : z / 2 ≤ z - Real.log z := by
-      have h1 : Real.log (z / 2) ≤ z / 2 - 1 := Real.log_le_sub_one_of_pos (by positivity)
-      rw [Real.log_div hz_pos.ne' (by norm_num)] at h1
-      linarith [Real.log_two_lt_d9]
+      real_log [Real.log_le_sub_one_of_pos (by positivity : 0 < z / 2), Real.log_two_lt_d9]
     have hT_ratio : T / M₀ = 8 * (y / z) := by
       simp only [T, M₀]
       field_simp [hx_pos.ne', hy_pos.ne', hz_pos.ne']
@@ -511,10 +507,7 @@ theorem expectedMakespan_le_log_div_log_log_log (G : LoadBalancingGame ι M)
     have hT_ge_M₀ : M₀ ≤ T := (one_le_div hM₀_pos).mp <| by
       rw [hT_ratio]; linarith [(one_le_div hz_pos).mpr hz_lt_y.le]
     have hlog_TM₀ : z / 2 ≤ Real.log (T / M₀) - 1 := by
-      rw [hT_ratio, Real.log_mul (by norm_num) (div_pos hy_pos hz_pos).ne',
-        Real.log_div hy_pos.ne' hz_pos.ne']
-      change z / 2 ≤ Real.log 8 + (z - Real.log z) - 1
-      linarith
+      real_log [hT_ratio, show Real.log y = z from rfl]
     have htail_j : ∀ (r : ℕ) (j : M),
         (∑ A : ι → M,
             if ((r + 1 : ℕ) : ℝ) * (T * G.optMakespan) ≤ lightLoad A j then

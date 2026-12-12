@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
-public import CslibFrontier.Logics.FirstOrder.Interpretation.Unit
+public import CslibFrontier.Logics.FirstOrder.Interpretation
 
 /-!
 # Canonical numeric expansions as sources of first-order interpretations
@@ -38,7 +38,7 @@ This forgetting bridge does not supply an ordered reduction or machine bound.
 * [N. Immerman, *Descriptive Complexity*][Immerman1999], Section 1.2 and Proposition 3.5.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 
@@ -47,14 +47,14 @@ open FirstOrder Language Structure
 variable (L : Language)
 
 /-- Forget the numeric expansion, retaining the whole input universe and its relations. -/
-def forget : Interpretation (language L) L Unit where
+@[expose] def forget : Interpretation (language L) L Unit where
   domain := ⊤
   rel R := (LHom.sumInl : L →ᴸ language L).onFormula (R.formula fun i => .var (i, ()))
 
 variable {L} [L.IsRelational] {n : ℕ} [Fact (2 ≤ n)] [L.Structure (Fin n)]
 
 /-- The relational structure obtained by forgetting the canonical numeric symbols is the input. -/
-def forgetEquiv : (forget L).Model (Fin n) ≃[L] Fin n where
+@[expose] def forgetEquiv : (forget L).Model (Fin n) ≃[L] Fin n where
   toFun x := x.val ()
   invFun x := ⟨fun _ => x, Formula.realize_top.mpr trivial⟩
   left_inv _ := Interpretation.Model.ext rfl

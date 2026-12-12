@@ -20,6 +20,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
@@ -101,7 +102,7 @@ encrypts each `n`-bit query under `k`, logs the returned ciphertexts, and answer
 with `[]` without logging), and output `true` iff two logged ciphertexts are equal
 (`!decide out.2.Nodup`). -/
 @[expose] noncomputable def repeatCiphertextGame {α : Type} (E : SymmetricCipher)
-    (A : ℕ → List Bool → WordOracleComp Unit α) (n : ℕ) : Game := do
+    (A : ℕ → List Bool → FunctionOracleComp Unit α) (n : ℕ) : Game := do
   let k ← ProbComp.eval (E.keyGen n)
   let out ← ProbComp.eval (((A n []).runState (E.ciEncryptionOracle n k)).run [])
   return !decide out.2.Nodup
@@ -111,7 +112,7 @@ on an `n`-bit query `m`, sample a uniform `n`-bit string `r ← BitString.sample
 left-or-right CPA oracle on `(m, r)`, truncate the reply to `bound` bits, and prepend `(c, r)` to
 `seen`; answer malformed queries (`request.2.length ≠ n`) with `[]` without modifying `seen`. -/
 private noncomputable def repeatWrapperStep (n bound : ℕ) (request : Unit × List Bool) :
-    StateT (List (List Bool × List Bool)) (WordOracleComp Unit) (List Bool) :=
+    StateT (List (List Bool × List Bool)) (FunctionOracleComp Unit) (List Bool) :=
   fun seen =>
     if request.2.length == n then do
       let r ← ProbOracleComp.sample (BitString.sampleList n)
@@ -126,7 +127,7 @@ Exercise 5.12, printed p. 211): run `A n []` against `repeatWrapperStep n (ctBou
 `[]`, and output `true` iff two recorded `(ciphertext, randomMsg)` pairs share the same truncated
 ciphertext while having distinct right-hand random messages. -/
 noncomputable def repeatToCPAAdversary {α : Type} (ctBound : ℕ → ℕ)
-    (A : ℕ → List Bool → WordOracleComp Unit α) : OracleDistinguisher :=
+    (A : ℕ → List Bool → FunctionOracleComp Unit α) : OracleDistinguisher :=
   fun n _ => do
     let out ← (OracleComp.interpret
       (OracleComp.sumHandler
@@ -139,7 +140,7 @@ noncomputable def repeatToCPAAdversary {α : Type} (ctBound : ℕ → ℕ)
 computable in unary polynomial time and `A` is uniformly strict oracle-PPT. -/
 theorem isOraclePPT_repeatToCPAAdversary {α : Type} {encOut : α ↪ List Bool}
     {ctBound : ℕ → ℕ} (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
-    {A : ℕ → List Bool → WordOracleComp Unit α} (hA : IsOraclePPT encOut A) :
+    {A : ℕ → List Bool → FunctionOracleComp Unit α} (hA : IsOraclePPT encOut A) :
     IsOraclePPT encBool (repeatToCPAAdversary ctBound A) := by
   let EState := encList (encProd encBits encBits)
   let EIn := encHandlerCall (encProd encUnary encBits) (encFinEnum Unit) EState
@@ -182,7 +183,7 @@ theorem isOraclePPT_repeatToCPAAdversary {α : Type} {encOut : α ↪ List Bool}
 /-- `repeatToCPAAdversary ctBound A` makes at most `q` CPA oracle queries on every auxiliary
 input `aux` whenever `A n []` makes at most `q` encryption oracle queries. -/
 theorem isQueryBounded_repeatToCPAAdversary {α : Type} (ctBound : ℕ → ℕ)
-    {A : ℕ → List Bool → WordOracleComp Unit α} {n q : ℕ} (aux : List Bool)
+    {A : ℕ → List Bool → FunctionOracleComp Unit α} {n q : ℕ} (aux : List Bool)
     (hq : (A n []).IsQueryBounded q) :
     (repeatToCPAAdversary ctBound A n aux).IsQueryBounded q := by
   refine (ProbOracleComp.IsCostBounded.run_interpret (fun req seen => ?_) hq []).bind_pure
@@ -198,7 +199,7 @@ messages; decryption completeness therefore forces `p.1 = q.1 → p.2 = q.2`, so
 `repeatToCPAAdversary ctBound A` outputs `false` with probability `1`
 ([BonehShoup2023], Exercise 5.12, printed p. 211). -/
 private theorem eval_cpaGame_repeatToCPAAdversary_true {α : Type} (E : SymmetricCipher)
-    (ctBound : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit α) (n : ℕ)
+    (ctBound : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit α) (n : ℕ)
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
     ProbComp.eval (E.cpaGame (repeatToCPAAdversary ctBound A) true n) = PMF.pure false := by
   simp only [cpaGame, symmetricCPAGameOn, repeatToCPAAdversary, runWith_norm, pmf_norm]
@@ -269,14 +270,11 @@ private theorem half_le_uniformList_bne {n : ℕ} (hn : 1 ≤ n) (target : List 
   have hnot : ((BitString.uniformList n).map (· != target)) true =
       1 - ((BitString.uniformList n).map (· == target)) true := by
     simpa only [bne] using PMF.map_not_true (BitString.uniformList n) (· == target)
-  have heq : ((BitString.uniformList n).map (· == target)) true =
-      BitString.uniformList n target := by
-    rw [PMF.map_apply, tsum_eq_single target fun r hr => by simp [beq_eq_false_iff_ne.mpr hr]]
-    simp
   have hle : BitString.uniformList n target ≤ (1 : ℝ≥0∞) / 2 := by
     refine (BitString.uniformList_apply_le n target).trans (ENNReal.div_le_div_left ?_ 1)
     simpa only [pow_one] using pow_le_pow_right' one_le_two hn
-  rw [hnot, heq]
+  rw [hnot, PMF.map_apply_eq_of_unique _ (f := (· == target)) (beq_self_eq_true target)
+    fun _ _ hr => eq_of_beq hr]
   calc (1 : ℝ≥0∞) / 2 = 1 - 1 / 2 := by norm_num
     _ ≤ 1 - BitString.uniformList n target := tsub_le_tsub_left hle 1
 
@@ -314,7 +312,7 @@ the CPA oracle encrypts only the left message `m` and ignores the freshly sample
 wrapper's output distribution is the ciphertext log of `repeatCiphertextGame` paired independently
 with uniform `n`-bit strings via `pairWithUniform n`. -/
 private theorem eval_cpaGame_repeatToCPAAdversary_false_eq {α : Type} (E : SymmetricCipher)
-    (ctBound : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit α) (n : ℕ)
+    (ctBound : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit α) (n : ℕ)
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
     ProbComp.eval (E.cpaGame (repeatToCPAAdversary ctBound A) false n) =
       (ProbComp.eval (E.keyGen n)).bind fun k =>
@@ -375,7 +373,7 @@ p. 211): for every `1 ≤ n` (`|M| = 2^n ≥ 2`) where `ctBound n` bounds cipher
 messages, `RepeatAdv[A, E](n) ≤ 2 · CPAadv[repeatToCPAAdversary ctBound A, E](n)`. -/
 theorem succProbability_repeatCiphertextGame_le_two_mul_advantage {α : Type}
     (E : SymmetricCipher) (ctBound : ℕ → ℕ)
-    (A : ℕ → List Bool → WordOracleComp Unit α) {n : ℕ}
+    (A : ℕ → List Bool → FunctionOracleComp Unit α) {n : ℕ}
     (hn : 1 ≤ n) (hctBound : E.CiphertextLengthLE n (ctBound n)) :
     Game.succProbability (E.repeatCiphertextGame A n) ≤
       2 * Game.advantage
@@ -414,7 +412,7 @@ theorem succProbability_repeatCiphertextGame_le_two_mul_advantage {α : Type}
 strict `IsOraclePPT` adversary wins `repeatCiphertextGame` with negligible probability. -/
 theorem INDCPA.negligible_repeatCiphertextGame {α : Type} {encOut : α ↪ List Bool}
     {E : SymmetricCipher} (h : E.INDCPA)
-    (A : ℕ → List Bool → WordOracleComp Unit α) (hA : IsOraclePPT encOut A) :
+    (A : ℕ → List Bool → FunctionOracleComp Unit α) (hA : IsOraclePPT encOut A) :
     Negligible fun n => Game.succProbability (E.repeatCiphertextGame A n) := by
   obtain ⟨ctBound, hpoly, hctBound⟩ := E.exists_ciphertext_length_bound_of_length_eq
   have hneg := h (repeatToCPAAdversary ctBound A) (isOraclePPT_repeatToCPAAdversary hpoly hA)

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevOddErrors
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwoInputs
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -157,8 +158,7 @@ theorem interpretation_andreevTruncatedBottomOp (b m r R : ℕ)
   have hU := cast_andreevReflectedForm_eq b m idx.subset idx.form w
   have hsum : ∑ i, andreevReflectedWeight b m idx.subset idx.form i * (((w i).toNat : ℝ) - 1 / 2) =
       ∑ i, andreevReflectedWeight b m idx.subset idx.form i * ((w i).toNat : ℝ) -
-        (∑ i, andreevReflectedWeight b m idx.subset idx.form i) / 2 := by
-    simp only [mul_sub, sum_sub_distrib, ← sum_mul]; ring
+        (∑ i, andreevReflectedWeight b m idx.subset idx.form i) / 2 := by sum_ring
   simp only [interpretation, andreevTruncatedBottomOp, decide_eq_decide, ← @Int.cast_le ℝ, hU, hsum]
   refine sub_nonneg.symm.trans ((iff_of_eq (congrArg (0 ≤ ·) ?_)).trans sub_nonneg)
   dsimp only [andreevReflectedOffset]; ring
@@ -199,17 +199,14 @@ theorem eval_andreevTruncatedCircuit (b m r R : ℕ) (w : BitString (2 ^ b + b *
         decide (altLinearTruncThreshold R idx.step ≤
           andreevReflectedForm b m idx.subset idx.form w)).toNat : ℝ) =
       -((andreevTruncatedScore b m r R w - 2 * andreevTableScore b m ∅ w : ℤ) : ℝ) := by
-    rw [andreevTruncatedScore_eq_sum, add_sub_cancel_left, Int.cast_sum, ← sum_neg_distrib,
+    rw [andreevTruncatedScore_eq_sum, add_sub_cancel_left,
       ← (andreevTruncatedBottomEquiv b r R).symm.sum_comp]
-    refine sum_congr rfl fun idx _ => ?_
-    simp only [andreevTruncatedTopWeight]
-    push_cast; ring
+    sum_ring [Int.cast_sum, Int.cast_mul, Int.cast_natCast, Int.cast_neg, andreevTruncatedTopWeight]
   have hinput : ∑ i, andreevTruncatedInputWeight b m i * ((w i).toNat : ℝ) =
       2 * 2 ^ b - 2 * (andreevTableScore b m ∅ w : ℝ) := by
     rw [cast_andreevTableScore_empty, Fin.sum_univ_add]
-    simp only [andreevTruncatedInputWeight, Fin.addCases_left, Fin.addCases_right, zero_mul,
-      sum_const_zero, add_zero, ← mul_sum]
-    ring
+    sum_ring [andreevTruncatedInputWeight, Fin.addCases_left, Fin.addCases_right, zero_mul,
+      sum_const_zero]
   rw [htop, hinput, decide_eq_decide]
   refine Iff.trans ?_ (by omega : 1 - andreevVoteThreshold b r ≤
     -andreevTruncatedScore b m r R w ↔ _)

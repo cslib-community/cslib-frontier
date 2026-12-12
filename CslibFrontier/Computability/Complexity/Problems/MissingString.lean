@@ -9,13 +9,12 @@ module
 
 public import Cslib.Computability.Circuit.Boolean.Basic
 public import CslibFrontier.Computability.DecisionTree.Basic
+public import CslibFrontier.Computability.DecisionTree.Composition
 public import CslibFrontier.Computability.DecisionTree.Cost
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.Data.Nat.Log
-
-import CslibFrontier.Computability.DecisionTree.Composition
 
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fintype.Card
@@ -200,7 +199,7 @@ private theorem depth_bind_le_of_mem_treeLeaves {ι α β : Type*} (t : Decision
 
 /-- Probe column `col` on every row in `active`, partitioning `active` into
 `(zeros, ones)` in exactly `active.length` queries using canonical `Cslib.DecisionTree`. -/
-private def probeColumn {M N : ℕ} (col : Fin N) :
+@[expose] def probeColumn {M N : ℕ} (col : Fin N) :
     List (Fin M) → DecisionTree (Fin M × Fin N) (List (Fin M) × List (Fin M))
   | [] => .leaf ([], [])
   | j :: rest =>
@@ -351,7 +350,7 @@ theorem exists_disagree_greedyMinorityRun {α : Type*} (bits : List (α → Bool
 /-- Greedy minority-bit query tree over an explicit active row list `active` and column list
 `cols`, returning the list of chosen bits (of length `cols.length`). When `active = []`, terminates
 immediately with `0` probes. -/
-private def greedyColsTree {M N : ℕ} :
+@[expose] def greedyColsTree {M N : ℕ} :
     List (Fin N) → List (Fin M) → DecisionTree (Fin M × Fin N) (List Bool)
   | [], _ => .leaf []
   | col :: rest, active =>
@@ -451,7 +450,7 @@ private theorem depth_greedyColsTree_le_pred {M N : ℕ} (cols : List (Fin N)) (
 
 /-- Full greedy minority-bit missing-string query tree on `M` strings of length `N`
 ([Vyas and Williams][VyasWilliams2023]). -/
-def greedyMissingTree (M N : ℕ) : DecisionTree (Fin M × Fin N) (Fin N → Bool) :=
+@[expose] def greedyMissingTree (M N : ℕ) : DecisionTree (Fin M × Fin N) (Fin N → Bool) :=
   (greedyColsTree (List.finRange N) (List.finRange M)).map fun bits i => bits.getD i.val false
 
 /-- Correctness of `greedyMissingTree`: whenever `M < 2 ^ N`, the returned string avoids `L`. -/
@@ -595,7 +594,7 @@ private theorem length_blockGroup_le {M N K : ℕ} (hK : 1 ≤ K) (hM : M ≤ K 
   exact h1.trans (Nat.succ_le_of_lt hdiv)
 
 /-- The `blockLen K` column coordinates belonging to block `g`. -/
-private def blockCols (N K g : ℕ) (hg : (g + 1) * blockLen K ≤ N) : List (Fin N) :=
+@[expose] def blockCols (N K g : ℕ) (hg : (g + 1) * blockLen K ≤ N) : List (Fin N) :=
   (List.finRange (blockLen K)).map fun off =>
     ⟨g * blockLen K + off.val, by
       have hoff := off.isLt
@@ -609,7 +608,7 @@ private theorem length_blockCols (N K g : ℕ) (hg : (g + 1) * blockLen K ≤ N)
 /-- Local bit-query algorithm for `Missing-String` ([Vyas and Williams][VyasWilliams2023]):
 computes the single output bit at coordinate `i : Fin N` using only rows assigned to
 block `i.val / blockLen K`. -/
-def localMissingBitTree (M N K : ℕ) (i : Fin N) :
+@[expose] def localMissingBitTree (M N K : ℕ) (i : Fin N) :
     DecisionTree (Fin M × Fin N) Bool :=
   let ℓ := blockLen K
   let g := i.val / ℓ

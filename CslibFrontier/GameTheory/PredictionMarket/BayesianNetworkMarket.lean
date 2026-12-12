@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.PredictionMarket.ScoringRules
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.LinearAlgebra.Span.Defs
+import CslibFrontier.Tactic.RealLog
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Sigma
@@ -782,13 +784,8 @@ theorem caraEqAllocation_budget [Nonempty Ω] {P : ι → Ω → ℝ} (hP : ∀ 
   have hsum1 : ∑ ω, caraEqStatePrice P τ ω = 1 :=
     (caraEqStatePrice_mem_openProbSimplex hP τ).1.sum_eq_one
   simp only [caraEqAllocation, mul_sub, mul_add, sum_sub_distrib, sum_add_distrib, ← sum_mul,
-    hsum1, one_mul]
-  have hcomm : ∑ ω, caraEqStatePrice P τ ω * (τ i * Real.log (P i ω / caraEqStatePrice P τ ω)) =
-      τ i * ∑ ω, caraEqStatePrice P τ ω * Real.log (P i ω / caraEqStatePrice P τ ω) := by
-    rw [mul_sum]
-    exact sum_congr rfl fun ω _ => by ring
-  rw [hcomm]
-  ring
+    hsum1, one_mul, add_sub_assoc, add_eq_left, sub_eq_zero]
+  sum_ring
 
 /-- **Market clearing for CARA equilibrium allocations**: aggregate wealth across all traders
 equals aggregate initial wealth in every state `ω`. -/
@@ -824,10 +821,7 @@ theorem caraEqAllocation_clearing [Nonempty Ω] [Nonempty ι] {P : ι → Ω →
   have hswap : ∑ i, τ i * ∑ ω', caraEqStatePrice P τ ω' *
       Real.log (P i ω' / caraEqStatePrice P τ ω') =
       ∑ ω', caraEqStatePrice P τ ω' *
-        ∑ i, τ i * Real.log (P i ω' / caraEqStatePrice P τ ω') := by
-    simp only [mul_sum]
-    rw [sum_comm]
-    exact sum_congr rfl fun ω' _ => sum_congr rfl fun i _ => by ring
+        ∑ i, τ i * Real.log (P i ω' / caraEqStatePrice P τ ω') := by sum_ring
   rw [hswap]
   simp only [hsum_log, ← sum_mul, hsum1, one_mul]
   ring
@@ -859,10 +853,7 @@ theorem caraEqAllocation_optimal [Nonempty Ω] {P : ι → Ω → ℝ} (hP : ∀
         Real.exp (-c / τ i) * π ω * (1 - Real.exp (-(w ω - wstar ω) / τ i)) := by
     simp only [caraUtility_apply]
     have hexp : Real.exp (-w ω / τ i) =
-        Real.exp (-wstar ω / τ i) * Real.exp (-(w ω - wstar ω) / τ i) := by
-      rw [← Real.exp_add]
-      congr 1
-      ring
+        Real.exp (-wstar ω / τ i) * Real.exp (-(w ω - wstar ω) / τ i) := by real_log
     rw [hexp]
     have hf := hfactor ω
     calc P i ω * -(Real.exp (-wstar ω / τ i) * Real.exp (-(w ω - wstar ω) / τ i)) -
@@ -882,9 +873,7 @@ theorem caraEqAllocation_optimal [Nonempty Ω] {P : ι → Ω → ℝ} (hP : ∀
     exact mul_le_mul_of_nonneg_left hineq hpos
   have hrhs_le : ∑ ω, Real.exp (-c / τ i) * π ω * ((w ω - wstar ω) / τ i) ≤ 0 := by
     have hrew : ∑ ω, Real.exp (-c / τ i) * π ω * ((w ω - wstar ω) / τ i) =
-        (Real.exp (-c / τ i) / τ i) * (∑ ω, π ω * w ω - ∑ ω, π ω * wstar ω) := by
-      rw [mul_sub, mul_sum, mul_sum, ← sum_sub_distrib]
-      exact sum_congr rfl fun ω _ => by ring
+        (Real.exp (-c / τ i) / τ i) * (∑ ω, π ω * w ω - ∑ ω, π ω * wstar ω) := by sum_ring
     rw [hrew, caraEqAllocation_budget hP τ w₀ i]
     exact mul_nonpos_of_nonneg_of_nonpos (div_nonneg (Real.exp_pos _).le (hτ i).le)
       (sub_nonpos.mpr hbud)
@@ -1016,9 +1005,7 @@ theorem cara_bnFamily_operationallyComplete {m : ℕ} {G : BayesNetDAG m} [Nonem
       exact sum_congr rfl fun j _ => Real.log_rpow (hP j ω) _
     rw [Real.log_div (hP i ω).ne' (hπpos ω).ne', hlog_pi]
     have hmul : τ i * ∑ j, (τ j / ∑ k, τ k) * Real.log (P j ω) =
-        ∑ j, τ i * (τ j / ∑ k, τ k) * Real.log (P j ω) := by
-      rw [mul_sum]
-      exact sum_congr rfl fun j _ => by ring
+        ∑ j, τ i * (τ j / ∑ k, τ k) * Real.log (P j ω) := by sum_ring
     simp only [c_i]
     linarith
   rw [hrep]
@@ -1215,12 +1202,6 @@ theorem collider_caraEq_notMem_bnCondSpan :
     simp only [hab, Bool.false_eq_true, ↓reduceIte] at h0e h1e h2e
     rw [h0e, h1e, h2e]
     ring
-  have h43 : Real.log (4 / 3 : ℝ) =
-      2 * Real.log (1 / 2) - Real.log (1 / 4) - Real.log (3 / 4) := by
-    have heq : (4 / 3 : ℝ) = ((1 / 2 : ℝ) ^ (2 : ℕ) / (1 / 4 : ℝ)) / (3 / 4 : ℝ) := by norm_num
-    rw [heq, Real.log_div (by norm_num) (by norm_num), Real.log_div (by norm_num) (by norm_num),
-      Real.log_pow]
-    norm_num
   have hgap_TT (c : Bool) :
       Real.log (P 1 (colliderState true true c)) -
         (Real.log (P 0 (colliderState true true c)) + Real.log (P 1 (colliderState true true c)) +
@@ -1230,13 +1211,11 @@ theorem collider_caraEq_notMem_bnCondSpan :
     have h2e := hP_eval 2 true true c
     simp only [Bool.and_self, ↓reduceIte] at h0e h1e h2e
     rw [h0e, h1e, h2e]
-    have h1 : Real.log ((1 / 4 : ℝ) * (1 / 2)) = Real.log (1 / 4) + Real.log (1 / 2) :=
-      Real.log_mul (by norm_num) (by norm_num)
-    have hq1 : Real.log ((1 / 4 : ℝ) * (1 / 4)) = Real.log (1 / 4) + Real.log (1 / 4) :=
-      Real.log_mul (by norm_num) (by norm_num)
-    have hq3 : Real.log ((1 / 4 : ℝ) * (3 / 4)) = Real.log (1 / 4) + Real.log (3 / 4) :=
-      Real.log_mul (by norm_num) (by norm_num)
-    cases c <;> norm_num [θ] <;> linarith
+    cases c
+    · norm_num [θ]
+      real_log
+    · norm_num [θ]
+      real_log
   have hw_eval :
       colliderWitness price
           (caraEqAllocation P (fun _ => (1 : ℝ)) (fun _ => 0) 1) =

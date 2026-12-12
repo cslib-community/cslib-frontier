@@ -8,25 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.RejectionSampling
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -278,7 +261,7 @@ private theorem isPPTOn_punctureInBin
     hn (by polytime [natIndexSpec])
     (computableInPolyTime_natIndexSpec_attempt hballs.length_list')
   simp only [punctureInBin_eq]
-  ppt
+  realize_ppt
 
 /-- The domain test of Figure 2 is polynomial time. -/
 theorem computableInPolyTime_smallDomainValid
@@ -286,13 +269,12 @@ theorem computableInPolyTime_smallDomainValid
     ComputableInPolyTime
       (fun p : ℕ × List Bool => (smallDomainPRF generator binBits ballBits).valid p.1 p.2)
       (encProd encUnary encBits) encBool := by
-  simp only [smallDomainPRF, bne]
-  fun_prop
+  realize_ppt [smallDomainPRF]
 
 /-- Key generation of Figure 2 is strict PPT. -/
 theorem isPPTOn_smallDomainGen (hbinBits : ComputableInPolyTime binBits encUnary encUnary) :
     IsPPTOn encUnary encSmallDomainKey (smallDomainPRF generator binBits ballBits).gen := by
-  ppt [smallDomainPRF]
+  realize_ppt [smallDomainPRF]
 
 /-- Programming of Figure 2 is strict PPT. -/
 private theorem isPPTOn_smallDomainProg
@@ -304,15 +286,8 @@ private theorem isPPTOn_smallDomainProg
       (encOption encSmallDomainProgKey)
       (fun q : ℕ × SmallDomainKey × List Bool × List Bool =>
         smallDomainProg generator binBits ballBits q.1 q.2.1 q.2.2.1 q.2.2.2) := by
-  have hpunctured := isPPTOn_punctureInBin hgenerator hbinBits hballBits hcount
-    (input := encProd encUnary (encProd encSmallDomainKey (encProd encBits encBits)))
-    (n := fun q : ℕ × SmallDomainKey × List Bool × List Bool => q.1)
-    (key := fun q => q.2.1.puncturable) (offset := fun q => q.2.1.offset)
-    (target := fun q => if q.2.2.2 = smallDomainEval generator binBits ballBits q.1 q.2.1 q.2.2.1
-      then specialBin (binBits q.1) else binaryValue q.2.2.1)
-    (by polytime) (by polytime) (by polytime)
-    (by polytime [smallDomainEval, binParity, paddingBit, specialBin])
-  ppt [smallDomainProg]
+  have _ := @isPPTOn_punctureInBin
+  realize_ppt [smallDomainProg, smallDomainEval, binParity, paddingBit, specialBin]
 
 /-- Programmed evaluation of Figure 2 is polynomial time. -/
 private theorem computableInPolyTime_smallDomainPEval

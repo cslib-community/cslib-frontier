@@ -276,7 +276,6 @@ theorem exec_bfsRootLoop (inp : Input) (w : ℕ) (hvalid : inp.Valid)
     obtain ⟨x₁, he_st, hM₁, hx₁_r1, hx₁_r2, hx₁_r5⟩ : ∃ x₁, ExecWithin w bfsRootStepCode x x₁ 19 ∧
         BFSMem inp inp.trie (PBFS.rootStep inp.trie B a) x₁.mem ∧ x₁.regs r1 = 0 ∧
         x₁.regs r2 = (PBFS.rootStep inp.trie B a).qTail ∧ x₁.regs r5 = a + 1 := by
-      refine WP.exists_execWithin ?_
       unfold bfsRootStepCode
       set s := inp.trie.trie 0 a with hs
       by_cases hs_pos : 0 < s

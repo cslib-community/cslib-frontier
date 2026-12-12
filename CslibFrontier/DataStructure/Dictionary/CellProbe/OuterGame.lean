@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Symmetry
+import CslibFrontier.Tactic.SumRing
 import Mathlib.GroupTheory.Perm.ViaEmbedding
 import Mathlib.Logic.Equiv.Fin.Basic
 
@@ -1006,16 +1007,13 @@ theorem outer_node_lower_bound (withQueries : Bool) {U V n cells w : ℕ} {R_out
     calc (∑ s, (μ s).toReal * ((msg s).length : ℝ))
         = ∑ i : Fin F, ∑ s, (μ s).toReal *
             ((outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s i).length : ℝ) := by
-          simp_rw [msg, outerProtocolMsg, List.length_flatMap, ← Fin.sum_univ_def, Nat.cast_sum,
-            Finset.mul_sum]
-          exact Finset.sum_comm
+          sum_ring [msg, outerProtocolMsg, List.length_flatMap, ← Fin.sum_univ_def, Nat.cast_sum]
       _ ≤ ∑ i : Fin F, ((2 + Real.logb 2 (((F - i.val) * m).choose m)) +
             (-gap) * ∑ s, (μ s).toReal * (if i ∈ halfSet ∧ goodXY s i then (1 : ℝ) else 0)) :=
           Finset.sum_le_sum fun i _ => PMF.sum_le_affine μ (fun s => hround_le s i)
       _ = _ := by
-          rw [Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-            Fintype.card_fin, nsmul_eq_mul, ← Finset.mul_sum, hsum_half]
-          ring
+          rw [← hsum_half]
+          sum_ring [Fintype.card_fin]
   -- Bound halfSum indGoodXY ≥ (3 / 16) * F
   have hclaim41 : (F : ℝ) / 4 ≤ halfSum indGood :=
     T.quarter_fanout_le_sum_prob_isGoodSeg D_det n stride μ
@@ -1082,14 +1080,13 @@ theorem outer_lemma_insertQueryDelete {U V n cells w : ℕ} {R_outer R_inner γ 
           (T.nodeProbes D_det n 3 ops (ℓ + 1) b : ℝ) := by
   have hm_ge2 : 2 ≤ T.blockSize ℓ :=
     (Nat.pow_le_pow_right (by omega) hℓ).trans (T.two_pow_le_blockSize ℓ)
-  have hF_ge2 : 2 ≤ T.fanout (ℓ + 1) := T.two_le_fanout (Nat.le_add_left 1 ℓ)
-  have hm_n : 2 * T.blockSize ℓ ≤ n := by
+  have hU2 : 2 ≤ U := by
+    have hF_ge2 : 2 ≤ T.fanout (ℓ + 1) := T.two_le_fanout (Nat.le_add_left 1 ℓ)
     have h1 : 2 * T.blockSize ℓ ≤ T.blockSize ℓ * T.fanout (ℓ + 1) := by
       rw [mul_comm 2]; exact Nat.mul_le_mul_left _ hF_ge2
     have h2 : T.blockSize (ℓ + 1) ≤ T.nodeStop (ℓ + 1) b :=
       Nat.le_mul_of_pos_left _ (Nat.succ_pos b)
     rw [T.blockSize_succ] at h2; omega
-  have hU2 : 2 ≤ U := by omega
   exact
     outer_node_lower_bound true (by omega) hU2 hV hspace_outer T
       (by simpa only [modeHorizon, modeStride, ↓reduceIte,
@@ -1103,7 +1100,7 @@ theorem outer_lemma_insertQueryDelete {U V n cells w : ℕ} {R_outer R_inner γ 
         classical
         dsimp only
         simp_rw [Finset.filter_congr fun B _ => isModeSeedConsistent_true_iff D_det _ _ _ γ t _ B]
-        exact expected_card_cappedConsistent_segmentRest_lt_half_le hU hV hm_n hγ hm_lo
+        exact expected_card_cappedConsistent_segmentRest_lt_half_le hU hV hγ hm_lo
           hspace_inner hbudget_inner hcorr hm_ge2 hrest_ge
           (nodeStart_add_rest_le T ht_stop i.val i.isLt.le)
 

@@ -16,6 +16,7 @@ public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Data.Fin.Tuple.Basic
 
@@ -476,15 +477,8 @@ private theorem sum_coeff_hG1_eq {qap : QAP q ℓ n} {pub : Fin ℓ → ZMod q} 
         (∑ i : Fin (ℓ + n), Fin.append pub priv i * (qap.w i).eval td.tau)) * td.delta⁻¹ := by
   have hev := congrArg (eval td.tau) hres
   simp only [QAP.residual, eval_sub, eval_mul, eval_evalLin] at hev
-  calc ∑ k : Fin d, h.coeff k.val * (td.tau ^ k.val * qap.target.eval td.tau * td.delta⁻¹)
-      = (∑ k : Fin d, h.coeff k.val * td.tau ^ k.val) *
-          (qap.target.eval td.tau * td.delta⁻¹) := by
-        rw [Finset.sum_mul]
-        exact Finset.sum_congr rfl fun k _ => by ring
-    _ = (qap.target.eval td.tau * h.eval td.tau) * td.delta⁻¹ := by
-        rw [← eval_eq_sum_fin hdeg td.tau]
-        ring
-    _ = _ := by rw [← hev]
+  rw [hev, eval_eq_sum_fin hdeg td.tau]
+  sum_ring
 
 /-- **Simulator validity**: for every valid trapdoor (`γ ≠ 0 ∧ δ ≠ 0`), every public input `pub`,
 and all scalars `aRand, bRand : ZMod q`, `simProof` passes `verify`. -/
@@ -544,12 +538,10 @@ theorem prove_setupPK_eq_simProof (qap : QAP q ℓ n) (g₁ : G₁) (g₂ : G₂
         td.beta * (∑ i : Fin (ℓ + n), Fin.append pub priv i * (qap.u i).eval td.tau) +
         td.alpha * (∑ i : Fin (ℓ + n), Fin.append pub priv i * (qap.v i).eval td.tau) +
         ∑ i : Fin (ℓ + n), Fin.append pub priv i * (qap.w i).eval td.tau := by
-      simp only [wireCombo, Finset.mul_sum, ← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun i _ => by ring
+      sum_ring [wireCombo]
     have hpriv : (∑ j : Fin n, priv j * (wireCombo qap td (Fin.natAdd ℓ j) * td.delta⁻¹)) =
         (∑ j : Fin n, priv j * wireCombo qap td (Fin.natAdd ℓ j)) * td.delta⁻¹ := by
-      rw [Finset.sum_mul]
-      exact Finset.sum_congr rfl fun j _ => by ring
+      sum_ring
     have hprivVal : ∑ j : Fin n, priv j * wireCombo qap td (Fin.natAdd ℓ j) =
         (td.beta * (∑ i : Fin (ℓ + n), Fin.append pub priv i * (qap.u i).eval td.tau) +
           td.alpha * (∑ i : Fin (ℓ + n), Fin.append pub priv i * (qap.v i).eval td.tau) +

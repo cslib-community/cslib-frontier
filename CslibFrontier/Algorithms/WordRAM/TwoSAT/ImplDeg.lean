@@ -105,7 +105,6 @@ theorem implDegLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound) :
       have hxor_a : litCodeBy Fin.val a ^^^ 1 = (litEquiv G.n a.negate).val :=
         litCodeBy_xor_one Fin.val a
       have ha_lt := (litEquiv G.n a.negate).isLt
-      refine WP.exists_execWithin ?_
       rcases tail with _ | ⟨b, _ | ⟨d, rest⟩⟩
       · have hroom_a : (mapAdj (litEquiv G.n) g (litEquiv G.n a.negate)).length + 1 ≤
             2 * G.φ.length := by

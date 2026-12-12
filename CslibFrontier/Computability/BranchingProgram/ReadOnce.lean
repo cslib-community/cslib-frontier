@@ -59,6 +59,8 @@ are the pairs of a time and a state, so it has `(L + 1) * Fintype.card S` of the
 
 * `Cslib.BranchingPrograms.ReadOnceProgram`: a read-once branching program in standard order.
 * `Cslib.BranchingPrograms.ReadOnceProgram.eval`: its output on a word.
+* `Cslib.BranchingPrograms.ReadOnceProgram.evalPerm`: its output on a word after permuting
+  coordinates.
 * `Cslib.BranchingPrograms.ReadOnceProgram.stepAt`: its transition function extended to all times.
 * `Cslib.BranchingPrograms.ReadOnceProgram.runFrom`: the state reached by reading the rest of a
   word from a given time and state.
@@ -116,6 +118,11 @@ def finalState (x : Fin L → X) : S :=
 /-- The output of the program on the word `x`: whether its final state is accepting. -/
 def eval (x : Fin L → X) : Bool :=
   P.accept (P.finalState x)
+
+/-- Evaluate a read-once branching program `P` on `x` after permuting coordinates by `π`: at step
+`i`, `P` reads `x (π i)`. -/
+def evalPerm (π : Equiv.Perm (Fin L)) (x : Fin L → X) : Bool :=
+  P.eval (fun i => x (π i))
 
 /-- The transition function of the program at every time, the identity from time `L` on. -/
 def stepAt (t : ℕ) (s : S) (a : X) : S :=

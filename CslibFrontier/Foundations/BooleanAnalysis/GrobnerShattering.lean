@@ -20,6 +20,7 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.BigOperators
@@ -468,8 +469,7 @@ private lemma reduce_step {F : Type*} [Field F] (ord : GradedMultOrder ι)
     have hlin : (∑ W : Finset ι, c₁ W * monomial F W x) =
         (∑ W : Finset ι, c₀ W * monomial F W x) -
           ratio * (∑ W : Finset ι, g W * monomial F W x) := by
-      rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun W _ => by simp only [c₁]; ring
+      sum_ring [c₁]
     rw [hlin, hg0, mul_zero, sub_zero]
 
 private lemma reduce_bound {F : Type*} [Field F] (ord : GradedMultOrder ι)
@@ -618,9 +618,7 @@ public theorem normalDownset_card_and_interpolation (ord : GradedMultOrder ι)
     have hlin : (∑ W : Finset ι, (c' W - c W) * monomial F W x) =
         MvPolynomial.eval (bitPoint x) (multilinFromCoeffs c') -
           MvPolynomial.eval (bitPoint x) (multilinFromCoeffs c) := by
-      rw [eval_bitPoint_multilinFromCoeffs, eval_bitPoint_multilinFromCoeffs,
-        ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun W _ => sub_mul _ _ _
+      sum_ring [eval_bitPoint_multilinFromCoeffs]
     rw [hlin, hc'_ev x hxS, hc_ev x hxS, sub_self]
   have hdiff_supp : ∀ W : Finset ι, W ∉ normalDownset ord F S → c' W - c W = 0 := fun W hWN => by
     rw [hc'_supp W hWN, hc_supp W hWN, sub_self]

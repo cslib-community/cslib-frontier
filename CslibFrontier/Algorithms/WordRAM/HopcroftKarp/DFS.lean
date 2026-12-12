@@ -505,7 +505,6 @@ private theorem exec_applyAugCode {w bOff : ℕ} {inst : SparseInstance}
       MateMem inst bOff (hkApplyEdges mate augPairs) y.mem ∧
       (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges ≤ a ∧
           a < bOff + inst.m + 1 + inst.numEdges + inst.r) → y.mem a = x.mem a) := by
-  refine WP.exists_execWithin ?_
   wram_exec * [applyAugCode]
   wram_fold (fun rest y => y.regs idx + rest.length = augPairs.length ∧
       MateMem inst bOff (hkApplyEdges mate (augPairs.take (y.regs idx))) y.mem ∧

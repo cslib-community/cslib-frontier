@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Tactic.Ring
 
 /-!
@@ -109,21 +109,19 @@ theorem succProbability_seqMultiRun_le {σ : Type}
   | zero =>
       simp [seqMultiRun, ProbComp.eval_pure, succProbability]
   | succ k ih =>
-      have htrue_le :
-          (ProbComp.eval (seqMultiRun step (k + 1) st)) true ≤
-            (ProbComp.eval (Prod.fst <$> step st)) true * (p : ℝ≥0∞) ^ k := by
-        simp only [seqMultiRun, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_apply]
+      refine Game.succProbability_le_iff_apply_true_le.mpr <|
+        (le_trans (b := (ProbComp.eval (Prod.fst <$> step st)) true * (p : ℝ≥0∞) ^ k) ?_ ?_)
+      · simp only [seqMultiRun, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_apply]
         conv_rhs => rw [← PMF.bind_pure_comp, PMF.bind_apply, ← ENNReal.tsum_mul_right]
         refine tsum_le_tsum fun r => ?_
         rcases r with ⟨_ | _, st'⟩
         · simp [ProbComp.eval_pure]
         · simp only [↓reduceIte, Function.comp_apply, PMF.pure_apply_self, mul_one]
-          have hih := ENNReal.coe_le_coe.mpr (ih st')
-          rw [succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_pow] at hih
-          exact mul_le_mul_of_nonneg_left hih zero_le
-      ennreal_to_nnreal at htrue_le
-      exact htrue_le.trans (by
-        rw [pow_succ']
-        exact mul_le_mul_of_nonneg_right (hstep st) (pow_nonneg p.coe_nonneg _))
+          exact mul_le_mul_of_nonneg_left
+            (by simpa only [ENNReal.coe_pow] using
+              Game.succProbability_le_iff_apply_true_le.mp (ih st')) zero_le
+      · rw [ENNReal.coe_pow, pow_succ']
+        exact mul_le_mul_of_nonneg_right
+          (Game.succProbability_le_iff_apply_true_le.mp (hstep st)) zero_le
 
 end Cslib.Crypto.Game

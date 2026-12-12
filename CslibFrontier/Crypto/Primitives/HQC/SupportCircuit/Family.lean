@@ -13,8 +13,8 @@ public import CslibFrontier.Computability.Circuit.Quantum.Reversible.Sampling.Pr
 public import CslibFrontier.Crypto.Game.AttackResources
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.PolyTime
 import Mathlib.Data.List.GetD
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.UnaryCode
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Uniform families for finite-width HQC support sampling
@@ -142,11 +142,10 @@ move its output block to the measured prefix. -/
     ComputableInPolyTime S.gateCodes encUnary (encList encGateCode) := by
   have hseed := S.computableInPolyTime_seedBits
   have hcode := S.computableInPolyTime_circuitCode
-  have hsampler := computableInPolyTime_samplerCodes hseed hcode
-  have hprefix := computableInPolyTime_prefixSwapCodes
+  have _ := computableInPolyTime_samplerCodes hseed hcode
+  have _ := computableInPolyTime_prefixSwapCodes
     (computableInPolyTime_samplerOutputStart hseed hcode) S.computableInPolyTime_universeSize
-  unfold gateCodes flipCodes
-  fun_prop
+  realize_ppt [gateCodes, flipCodes]
 
 /-- Flipping the framed unary security parameter clears the initialized basis word for empty
 auxiliary input. No deterministic input bit is used as a fair sampler seed. -/
@@ -239,12 +238,9 @@ private theorem computableInPolyTime_description :
       (fun input : OracleInputSize => S.description input.securityParameter
         input.classicalInputLength)
       encOracleInputSize encOracleCircuitDescription := by
-  have := S.computableInPolyTime_activeWidth
-  have := S.computableInPolyTime_universeSize
-  have := (OracleGateCode.computableInPolyTime_gate (g := fun g : GateCode => (false, g))
-    ((const false).prod id')).map
-  unfold description
-  fun_prop
+  have _ := S.computableInPolyTime_activeWidth
+  have _ := S.computableInPolyTime_universeSize
+  realize_ppt [description]
 
 private theorem wellFormed_description (s ℓ : ℕ) :
     (S.description s ℓ).WellFormed ⟨s, ℓ⟩ := by

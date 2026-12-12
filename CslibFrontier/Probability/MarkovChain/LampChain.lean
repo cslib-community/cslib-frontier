@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.MarkovChain.LampWalk
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -170,12 +171,9 @@ theorem crossEnergy_physWalk [Fintype V] [NeZero r] [NeZero m] (π : PMF V) (P :
     rw [← mul_sum, Move.sum_eq]
     have hinner : ∀ i : Fin r, ∑ k : Fin r, ∑ j : Fin m,
         (if k.val = 0 then lamp u s j else cell u s i) =
-        ∑ j, lamp u s j + ((r : ℝ) - 1) * m * cell u s i := by
-      intro i
+        ∑ j, lamp u s j + ((r : ℝ) - 1) * m * cell u s i := fun i => by
       rw [sum_comm]
-      simp only [sum_fin_ite_zero, sum_add_distrib, sum_const, card_univ, Fintype.card_fin,
-        nsmul_eq_mul]
-      ring
+      sum_ring [sum_fin_ite_zero, Fintype.card_fin]
     simp only [hinner, sum_add_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
       ← mul_sum]
     have hr : (0 : ℝ) < r := by exact_mod_cast NeZero.pos r
@@ -187,17 +185,7 @@ theorem crossEnergy_physWalk [Fintype V] [NeZero r] [NeZero m] (π : PMF V) (P :
   unfold LampComparison.physEnergy LampComparison.cellEnergy LampComparison.addEnergy
     LampComparison.πr
   simp only [PMF.pi_apply, ENNReal.toReal_prod, Fintype.expect_eq_sum_div_card, hcell, hlamp]
-  simp only [mul_add, sum_add_distrib, mul_sum, sum_div, Fintype.card_pi, Fintype.card_fin,
-    prod_const, card_univ]
-  rw [sum_comm (γ := Fin r), sum_comm (γ := Fin m)]
-  congr 1
-  · refine sum_congr rfl fun u _ => ?_
-    rw [sum_comm]
-    exact sum_congr rfl fun i _ => sum_congr rfl fun s _ => sum_congr rfl fun v _ => by
-      push_cast; ring
-  · refine sum_congr rfl fun u _ => ?_
-    rw [sum_comm]
-    exact sum_congr rfl fun j _ => sum_congr rfl fun s _ => by push_cast; ring
+  sum_ring [mul_add, Fintype.card_pi, Fintype.card_fin, prod_const, Nat.cast_pow]
 
 /-! ### Stationarity -/
 
@@ -263,9 +251,9 @@ theorem crossEnergy_demandWalk [Fintype V] (π : PMF V) (B : Finset (Fin r → V
     change ∑ y, ((if u ∈ B then (PMF.uniformOfFintype (Fin m → A)).map fun s' => (u, s')
       else PMF.pure (u, s)) y).toReal * dist (F (u, s)) (F y) ^ 2 = _
     split_ifs
-    · rw [PMF.sum_map_mul, Fintype.expect_eq_sum_div_card, sum_div]
-      simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-      exact sum_congr rfl fun s' _ => by ring
+    · rw [PMF.sum_map_mul]
+      sum_ring [Fintype.expect_eq_sum_div_card, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
+        ENNReal.toReal_natCast]
     · rw [PMF.sum_pure_toReal_mul (mem_univ _)]
       simp
   simp only [hstep]
@@ -278,8 +266,7 @@ theorem crossEnergy_demandWalk [Fintype V] (π : PMF V) (B : Finset (Fin r → V
   rw [add_zero, filter_mem_eq_inter, univ_inter]
   refine sum_congr rfl fun u hu => ?_
   simp only [hu, ite_true]
-  rw [Fintype.expect_eq_sum_div_card, sum_div]
-  exact congrArg _ (sum_congr rfl fun s _ => by ring)
+  sum_ring [Fintype.expect_eq_sum_div_card]
 
 /-- The demand move keeps independent cells and uniform lamps. -/
 theorem isStationary_demandWalk [Finite V] (π : PMF V) (B : Finset (Fin r → V)) :

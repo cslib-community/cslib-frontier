@@ -19,6 +19,7 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Probability.UniformEmbedding
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
@@ -109,45 +110,14 @@ private theorem composePermDist_nrBlockSeedDist_eq {Bot : Type*} [Fintype Bot] [
     simp only [nrComposedEquiv_zero]
     exact (PMF.map_const _ (Equiv.refl (Fin (2 ^ a')))).symm
   | t + 1, h₀, h₁, h₂ => by
-    let splitFin : (Fin (t + 1) → NRBlockSeed Bot Bot Bot) ≃
-        (Fin t → NRBlockSeed Bot Bot Bot) × NRBlockSeed Bot Bot Bot :=
-      { toFun := fun f => (fun i => f i.castSucc, f (Fin.last t))
-        invFun := fun p => Fin.snoc p.1 p.2
-        left_inv := fun f => by
-          ext i
-          cases i using Fin.lastCases <;> simp
-        right_inv := fun p => by
-          rcases p with ⟨f, x⟩
-          ext <;> simp }
-    have hunif :
-        (PMF.uniformOfFintype (Fin (t + 1) → NRBlockSeed Bot Bot Bot)).map splitFin =
-          PMF.uniformOfFintype ((Fin t → NRBlockSeed Bot Bot Bot) × NRBlockSeed Bot Bot Bot) :=
-      PMF.uniformOfFintype_map_equiv splitFin
     rw [composePermDist_succ,
       composePermDist_nrBlockSeedDist_eq a' t
         (fun i => h₀ i.castSucc) (fun i => h₁ i.castSucc) (fun i => h₂ i.castSucc),
       nrBlockSeedDist_eq]
-    have hbind :
-        (((PMF.uniformOfFintype (Fin t → NRBlockSeed Bot Bot Bot)).map fun s =>
-            nrComposedEquiv a' t (fun r =>
-              ⟨h₀ r.castSucc (s r).s₀, h₁ r.castSucc (s r).s₁,
-               h₂ r.castSucc (s r).s₂⟩)).bind
-          fun π₁ =>
-            ((PMF.uniformOfFintype (NRBlockSeed Bot Bot Bot)).map fun b =>
-              nrBlockEquiv a' ⟨h₀ (Fin.last t) b.s₀, h₁ (Fin.last t) b.s₁,
-                h₂ (Fin.last t) b.s₂⟩).map fun π₂ => π₁.trans π₂) =
-        (PMF.uniformOfFintype ((Fin t → NRBlockSeed Bot Bot Bot) × NRBlockSeed Bot Bot Bot)).map
-          fun p =>
-            (nrComposedEquiv a' t
-              (fun r => ⟨h₀ r.castSucc (p.1 r).s₀, h₁ r.castSucc (p.1 r).s₁,
-                h₂ r.castSucc (p.1 r).s₂⟩)).trans
-              (nrBlockEquiv a' ⟨h₀ (Fin.last t) p.2.s₀, h₁ (Fin.last t) p.2.s₁,
-                h₂ (Fin.last t) p.2.s₂⟩) := by
-      rw [← PMF.uniformOfFintype_prod]
-      simp only [PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
-    rw [hbind, ← hunif, PMF.map_comp]
-    refine PMF.map_congr_on_support _ _ _ fun s _ => ?_
-    simp only [Function.comp_def, nrComposedEquiv_succ, splitFin, Equiv.coe_fn_mk]
+    simp only [PMF.bind_map, PMF.map_comp, Function.comp_def]
+    relabel_uniform ((Equiv.prodComm _ _).trans (Fin.snocEquiv _)) with p
+    simp only [Equiv.trans_apply, Equiv.prodComm_apply, Prod.fst_swap, Prod.snd_swap,
+      Fin.snocEquiv_apply, nrComposedEquiv_succ, Fin.snoc_castSucc, Fin.snoc_last]
 
 private theorem nrBlock_dist_le {Bot T : Type*} [Fintype Bot] [Fintype T] {ell : ℕ}
     (h₀ : Bot → Fin (2 ^ nrHalfLow (6 * ell)) → Fin (2 ^ nrHalfHigh (6 * ell)))
@@ -426,7 +396,7 @@ theorem cubbyKickHash_eq_composed {c U k n_max : ℕ}
               (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ 2)
               (⟨0, Nat.two_pow_pos _⟩,
                ⟨inPre01Seed hs5 (θ 0) (θ 1) u,
-                inPre01Seed_lt hth hkey01 hs5 (θ 0) (θ 1) u⟩)).val &&& (cubbySize n_max - 1)),
+                inPre01Seed_lt hth hkey01 (θ 0) (θ 1) u⟩)).val &&& (cubbySize n_max - 1)),
            Nat.xor_lt_two_pow (uSlotOf_lt n_max u)
              (Nat.and_two_pow_sub_one_lt _ (cubbyExp n_max))⟩,
          ⟨(BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
@@ -440,9 +410,9 @@ theorem cubbyKickHash_eq_composed {c U k n_max : ℕ}
   refine Prod.ext (Fin.ext ?_) (Fin.ext ?_)
   · dsimp only
     rw [Nat.mod_eq_of_lt (valid_encodeKey hth θ u).2.2.2.1,
-      encodeKey_sPref_eq_prePerm hth hs5 θ u, hfac, hcLoc,
+      encodeKey_sPref_eq_prePerm hth θ u, hfac, hcLoc,
       evalSingleSeed_eq_evalSalted 2 θ (Nat.two_pow_pos _)
-        (inPre01Seed_lt hth hkey01 hs5 (θ 0) (θ 1) u) (cubbyExp n_max),
+        (inPre01Seed_lt hth hkey01 (θ 0) (θ 1) u) (cubbyExp n_max),
       intraNREquiv_eq_salted hkey θ]
     have hlt : uSlotOf n_max u ^^^
         ((BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
@@ -450,7 +420,7 @@ theorem cubbyKickHash_eq_composed {c U k n_max : ℕ}
           (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ 2)
           (⟨0, Nat.two_pow_pos _⟩,
            ⟨inPre01Seed hs5 (θ 0) (θ 1) u,
-            inPre01Seed_lt hth hkey01 hs5 (θ 0) (θ 1) u⟩)).val &&&
+            inPre01Seed_lt hth hkey01 (θ 0) (θ 1) u⟩)).val &&&
           (cubbySize n_max - 1)) < cubbySize n_max :=
       Nat.xor_lt_two_pow (uSlotOf_lt n_max u) (Nat.and_two_pow_sub_one_lt _ (cubbyExp n_max))
     dsimp only [cubbySize] at hlt ⊢

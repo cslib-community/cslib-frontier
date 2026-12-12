@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 OpenAI. All rights reserved.
+Copyright (c) 2026 OpenAI, Erik Demaine, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: OpenAI
+Authors: OpenAI, Erik Demaine, Samuel Schlesinger
 -/
 
 module
@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Foundations.GroupTheory.Perm.InsertAfter
 public import CslibFrontier.Foundations.GroupTheory.Perm.Doubled
-import CslibFrontier.Foundations.GroupTheory.Perm.InvariantPredicate
+public import Mathlib.Dynamics.PeriodicPts.Lemmas
+import Mathlib.Data.List.Basic
+import Mathlib.GroupTheory.Perm.Cycle.Factors
 import Mathlib.SetTheory.Cardinal.NatCard
 
 /-!
@@ -18,9 +20,29 @@ import Mathlib.SetTheory.Cardinal.NatCard
 The orbit quotients count singleton cycles. Removing an isolated permutation point drops
 one orbit; removing a point from a longer cycle preserves its orbit. The identities retain
 the directed successor convention and serve face-cycle accounting for rotation surgery.
+
+This module also provides transposition-invariant predicates (`Equiv.predicate_swap`),
+bounded iteration characterization of `Equiv.Perm.SameCycle`, first-return paths and value
+extensions across removed optional points, and bounded first-return periodic orbit scans
+(`Function.firstReturnWord_eq`).
 -/
 
 public section
+
+namespace Equiv
+
+variable {α : Type*}
+
+/-- A transposition preserves any predicate agreeing on its two interchanged points. -/
+theorem predicate_swap [DecidableEq α] (p : α → Prop) (a b : α)
+    (hab : p a ↔ p b) (x : α) : p (swap a b x) ↔ p x := by
+  by_cases hxa : x = a
+  · subst x; simpa only [swap_apply_left] using hab.symm
+  · by_cases hxb : x = b
+    · subst x; simpa only [swap_apply_right] using hab
+    · rw [swap_apply_of_ne_of_ne hxa hxb]
+
+end Equiv
 
 namespace Equiv.Perm.CycleSurgery
 
@@ -381,3 +403,135 @@ theorem card_orbits_splice_of_not_sameCycle [Finite α] (f : Perm α) (h k : α)
   exact (card_orbits_swap_mul f h k hk).2 hc
 
 end Equiv.Perm.CycleSurgery
+
+namespace Equiv.Perm
+
+/-- Two elements of a finite type lie in the same cycle of a permutation iff one is reached
+from the other in strictly fewer than `Fintype.card α` iterates. -/
+theorem sameCycle_iff_bounded {α : Type*} [Fintype α]
+    (f : Equiv.Perm α) (d e : α) :
+    f.SameCycle d e ↔ ∃ k < Fintype.card α, f^[k] d = e := by
+  classical
+  refine ⟨fun h => ?_, fun ⟨k, _, he⟩ =>
+    ⟨(k : ℤ), by simpa only [zpow_natCast, Equiv.Perm.iterate_eq_pow] using he⟩⟩
+  by_cases hd : d ∈ f.support
+  · obtain ⟨k, hk, he⟩ := h.exists_pow_eq_of_mem_support hd
+    exact ⟨k, hk.trans_le (Finset.card_le_univ _), by
+      simpa only [Equiv.Perm.iterate_eq_pow] using he⟩
+  · exact ⟨0, Fintype.card_pos_iff.mpr ⟨d⟩, h.eq_of_left (Equiv.Perm.notMem_support.mp hd)⟩
+
+/-- The five possible first-return paths through two removed points. In each case the
+retained endpoint is exactly the twice-`removeNone` successor; the two three-step cases
+preserve the order of visits to the removed points. -/
+theorem removeNone_removeNone_paths {α : Type*} (f : Perm (Option (Option α))) (a : α) :
+    let b := Equiv.removeNone (Equiv.removeNone f) a
+    f (some (some a)) = some (some b) ∨
+      (f (some (some a)) = none ∧ f none = some (some b)) ∨
+      (f (some (some a)) = some none ∧ f (some none) = some (some b)) ∨
+      (f (some (some a)) = none ∧ f none = some none ∧
+        f (some none) = some (some b)) ∨
+      (f (some (some a)) = some none ∧ f (some none) = none ∧
+        f none = some (some b)) := by
+  rcases ha : f (some (some a)) with _ | (_ | c)
+  · rcases hb : f none with _ | (_ | c)
+    · cases f.injective (ha.trans hb.symm)
+    · rcases hc : f (some none) with _ | (_ | c)
+      · cases f.injective (ha.trans hc.symm)
+      · cases f.injective (hb.trans hc.symm)
+      · simp [Equiv.removeNone, Equiv.removeNoneAux, ha, hb, hc]
+    · simp [Equiv.removeNone, Equiv.removeNoneAux, ha, hb]
+  · rcases hb : f (some none) with _ | (_ | c)
+    · rcases hc : f none with _ | (_ | c)
+      · cases f.injective (hb.trans hc.symm)
+      · cases f.injective (ha.trans hc.symm)
+      · simp [Equiv.removeNone, Equiv.removeNoneAux, ha, hb, hc]
+    · cases f.injective (ha.trans hb.symm)
+    · simp [Equiv.removeNone, Equiv.removeNoneAux, ha, hb]
+  · simp [Equiv.removeNone, Equiv.removeNoneAux, ha]
+
+section ExtendRemoveNone
+
+variable {α β : Type*}
+
+/-- Extend values from retained points; a removed fixed point receives `base`. -/
+@[expose] def extendRemoveNone (f : Perm (Option α)) (p : α → β) (base : β) : Option α → β
+  | none => (f none).elim base p
+  | some a => p a
+
+/-- Every retained value is literally unchanged. -/
+theorem extendRemoveNone_some (f : Perm (Option α)) (p : α → β) (base : β) (a : α) :
+    extendRemoveNone f p base (some a) = p a := rfl
+
+/-- The deleted step has constant extended value, including a deleted fixed point. -/
+theorem extendRemoveNone_none (f : Perm (Option α)) (p : α → β) (base : β) :
+    extendRemoveNone f p base none = extendRemoveNone f p base (f none) := by
+  cases hf : f none <;> simp [extendRemoveNone, hf]
+
+/-- The old successor's extended value is exactly the retained permutation successor's
+value. This includes a step that previously led into the deleted point. -/
+theorem extendRemoveNone_apply_some (f : Perm (Option α)) (p : α → β) (base : β) (a : α) :
+    extendRemoveNone f p base (f (some a)) = p (Equiv.removeNone f a) := by
+  cases hf : f (some a) with
+  | none =>
+    have he := Equiv.removeNone_none f hf
+    rw [extendRemoveNone, ← he]
+    rfl
+  | some b =>
+    have he := Equiv.removeNone_some f ⟨b, hf⟩
+    rw [hf] at he
+    rw [extendRemoveNone, Option.some.inj he]
+
+/-- Extending twice over two nested removed points leaves the inner deleted step constant. -/
+theorem extendRemoveNone_extendRemoveNone_apply_some_none (g : Perm (Option (Option α)))
+    (p : α → β) (base₁ base₂ : β) :
+    extendRemoveNone g (extendRemoveNone (Equiv.removeNone g) p base₁) base₂ (g (some none)) =
+      extendRemoveNone g (extendRemoveNone (Equiv.removeNone g) p base₁) base₂ (some none) := by
+  rw [extendRemoveNone_apply_some, ← extendRemoveNone_none, extendRemoveNone_some]
+
+/-- Extending twice over two nested removed points maps each doubly retained successor to the
+doubly reduced permutation's successor value. -/
+theorem extendRemoveNone_extendRemoveNone_apply_some_some (g : Perm (Option (Option α)))
+    (p : α → β) (base₁ base₂ : β) (a : α) :
+    extendRemoveNone g (extendRemoveNone (Equiv.removeNone g) p base₁) base₂ (g (some (some a))) =
+      p (Equiv.removeNone (Equiv.removeNone g) a) := by
+  rw [extendRemoveNone_apply_some, extendRemoveNone_apply_some]
+
+end ExtendRemoveNone
+
+end Equiv.Perm
+
+namespace Function
+
+variable {α : Type*} [DecidableEq α]
+
+/-- A bounded first-return scan is exactly one directed orbit period, including period one.
+No assumption is made about the behavior of the function outside the selected orbit. -/
+theorem firstReturnWord_eq (f : α → α) (a : α) (bound : ℕ)
+    (hpos : 0 < minimalPeriod f a) (hbound : minimalPeriod f a ≤ bound) :
+    let following := (List.range bound).map fun k => f^[k + 1] a
+    a :: following.take (following.idxOf a) =
+      (List.range (minimalPeriod f a)).map fun k => f^[k] a := by
+  let p := minimalPeriod f a
+  let following := (List.range bound).map fun k => f^[k + 1] a
+  have hi : p - 1 < following.length := by
+    simp only [following, List.length_map, List.length_range]
+    omega
+  have hidx : following.idxOf a = p - 1 := by
+    refine (List.findIdx_eq hi).mpr ⟨?_, fun j hj => ?_⟩
+    · simp only [following, List.getElem_map, List.getElem_range, beq_iff_eq]
+      rw [Nat.sub_add_cancel hpos]
+      exact iterate_minimalPeriod
+    · simp only [following, List.getElem_map, List.getElem_range, beq_eq_false_iff_ne]
+      exact fun he => absurd (IsPeriodicPt.minimalPeriod_le (Nat.succ_pos j) he) (by omega)
+  change a :: following.take (following.idxOf a) = _
+  rw [hidx]
+  refine List.ext_getElem ?_ fun i _ _ => ?_
+  · simp only [List.length_cons, List.length_take, following, List.length_map, List.length_range]
+    omega
+  · cases i with
+    | zero => simp
+    | succ i =>
+      simp only [List.getElem_cons_succ, List.getElem_take, following, List.getElem_map,
+        List.getElem_range]
+
+end Function

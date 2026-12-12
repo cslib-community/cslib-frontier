@@ -11,11 +11,13 @@ public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Cslib.Probability.StatisticalDistance
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQuery
+public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Foundations.Analysis.InteriorEhlichZeller
 import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.MvPolynomial.Basic
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Degrees
@@ -71,6 +73,11 @@ satisfies `n ≤ 76800 * T ^ 3` (`Cslib.Quantum.collision_query_lower_bound`), a
 ## Main results
 
 * `Cslib.Quantum.isTwoToOne_card_image`: twice the image size of a `2`-to-`1` function equals `n`.
+* `Cslib.Quantum.IsTwoToOne.card_injective_comp`: exact birthday-paradox count of embeddings
+  `e : Fin k ↪ Fin N` making `g ∘ e` injective.
+* `Cslib.Quantum.IsIndPolyMap.{const,smul,add,sum,expect,comp}`: closure of `IsIndPolyMap d` under
+  constants, linear combinations, uniform finite expectations, and arbitrary pre- and
+  post-composition.
 * `Cslib.Quantum.collision_isIndPoly_lower_bound`: `n ≤ 9600 * d ^ 3` for any `[0, 1]`-bounded
   degree-`d` indicator-product polynomial separating `1`-to-`1` from `2`-to-`1` functions with
   gap at least `1 / 3` [AaronsonShi2004], [Kutin2005].
@@ -107,7 +114,7 @@ public section
 namespace Cslib.Quantum
 
 open Finset
-open scoped Cslib.Probability.PMF
+open scoped BigOperators Cslib.Probability.PMF
 
 /-! ### `1`-to-`1` (`Function.Injective`) and `2`-to-`1` functions on `Fin n` -/
 
@@ -174,6 +181,95 @@ private theorem isTwoToOne_comp_perm {n : ℕ} {f : Fin n → Fin n} (hf : IsTwo
   rw [hbij]
   exact hf (σ.symm y)
 
+/-- For a `2`-to-`1` map `g : Fin N → Fin N` and an embedding `e₀ : Fin k ↪ Fin N` with `g ∘ e₀`
+injective, the preimage of `g (range e₀)` has cardinality `2 * k`. -/
+private theorem card_preimage_image_twoToOne {N k : ℕ} {g : Fin N → Fin N}
+    (hg : IsTwoToOne g) {e₀ : Fin k ↪ Fin N} (he₀ : Function.Injective (g ∘ e₀)) :
+    (Finset.univ.filter fun x : Fin N => g x ∈ Finset.univ.image (g ∘ e₀)).card = 2 * k := by
+  classical
+  let forbImg : Finset (Fin N) := Finset.univ.image (g ∘ e₀)
+  let forbDom : Finset (Fin N) := Finset.univ.filter fun x : Fin N => g x ∈ forbImg
+  rw [Finset.card_eq_sum_card_fiberwise (s := forbDom) (t := forbImg) (f := g)
+    (fun _ hx => (mem_filter.1 hx).2)]
+  have h2 : ∀ y ∈ forbImg, (forbDom.filter fun x => g x = y).card = 2 := fun y hy => by
+    obtain ⟨i, -, rfl⟩ := mem_image.1 hy
+    have hfilt : forbDom.filter (fun x => g x = g (e₀ i)) =
+        Finset.univ.filter (fun x => g x = g (e₀ i)) :=
+      Finset.ext fun x => by
+        simp only [forbDom, mem_filter, mem_univ, true_and, and_iff_right_iff_imp]
+        exact fun hgx => hgx ▸ mem_image_of_mem (g ∘ e₀) (mem_univ i)
+    dsimp only [Function.comp_apply]
+    rw [hfilt]
+    rcases hg (g (e₀ i)) with h0 | h2
+    · have : 0 < (Finset.univ.filter fun x => g x = g (e₀ i)).card := card_pos.2 ⟨e₀ i, by simp⟩
+      omega
+    · exact h2
+  rw [Finset.sum_congr rfl h2, Finset.sum_const, smul_eq_mul,
+    Finset.card_image_of_injective _ he₀, Finset.card_fin, mul_comm]
+
+/-- Exact birthday-paradox embedding count for a `2`-to-`1` function `g : Fin N → Fin N`: the
+number of embeddings `e : Fin k ↪ Fin N` for which `g ∘ e` is injective equals
+`∏ j ∈ range k, (N - 2 * j)` (both sides vanish when `2 * k > N`). -/
+theorem IsTwoToOne.card_injective_comp {N k : ℕ} {g : Fin N → Fin N}
+    (hg : IsTwoToOne g) :
+    (Finset.univ.filter fun e : Fin k ↪ Fin N => Function.Injective (g ∘ e)).card =
+      ∏ j ∈ range k, (N - 2 * j) := by
+  classical
+  induction k with
+  | zero =>
+    have h1 : (Finset.univ.filter fun e : Fin 0 ↪ Fin N => Function.Injective (g ∘ e)) = univ :=
+      Finset.ext fun _ => by simp [Function.Injective]
+    rw [h1, card_univ, Fintype.card_embedding_eq, Fintype.card_fin, Fintype.card_fin,
+      Nat.descFactorial_zero, prod_range_zero]
+  | succ k ih =>
+    rw [prod_range_succ, ← ih]
+    let S₁ : Finset (Fin (k + 1) ↪ Fin N) := univ.filter fun e => Function.Injective (g ∘ e)
+    let S₀ : Finset (Fin k ↪ Fin N) := univ.filter fun e => Function.Injective (g ∘ e)
+    let proj (e : Fin (k + 1) ↪ Fin N) : Fin k ↪ Fin N :=
+      ⟨fun i => e i.castSucc, fun _ _ h => Fin.castSucc_injective k (e.injective h)⟩
+    have hmaps : ∀ e ∈ S₁, proj e ∈ S₀ := fun e he =>
+      mem_filter.2 ⟨mem_univ _, fun _ _ h => Fin.castSucc_injective k ((mem_filter.1 he).2 h)⟩
+    rw [Finset.card_eq_sum_card_fiberwise (f := proj) hmaps]
+    have hfiber : ∀ e₀ ∈ S₀, (S₁.filter fun e => proj e = e₀).card = N - 2 * k := fun e₀ he₀ => by
+      have he₀_inj : Function.Injective (g ∘ e₀) := (mem_filter.1 he₀).2
+      let forbDom : Finset (Fin N) := univ.filter fun x => g x ∈ univ.image (g ∘ e₀)
+      have hgood_card : (univ.filter fun x : Fin N => x ∉ forbDom).card = N - 2 * k := by
+        have hpart := card_filter_add_card_filter_not (s := (univ : Finset (Fin N))) (· ∈ forbDom)
+        have hdom : (univ.filter fun x : Fin N => x ∈ forbDom) = forbDom :=
+          Finset.ext fun _ => by simp
+        rw [hdom, card_preimage_image_twoToOne hg he₀_inj, card_univ, Fintype.card_fin] at hpart
+        omega
+      rw [← hgood_card]
+      refine Finset.card_bij (fun e _ => e (Fin.last k))
+        (fun e he => mem_filter.2 ⟨mem_univ _, fun hmem => by
+          obtain ⟨i, -, hi⟩ := mem_image.1 (mem_filter.1 hmem).2
+          have heq_proj : e i.castSucc = e₀ i := congrArg (fun f => f i) (mem_filter.1 he).2
+          exact Fin.castSucc_ne_last i
+            ((mem_filter.1 (mem_filter.1 he).1).2
+              (by simp only [Function.comp_apply, heq_proj]; exact hi))⟩)
+        (fun e₁ he₁ e₂ he₂ hlast => Function.Embedding.ext fun i => Fin.lastCases hlast (fun j =>
+          (congrArg (fun f => f j) (mem_filter.1 he₁).2).trans
+            (congrArg (fun f => f j) (mem_filter.1 he₂).2).symm) i)
+        (fun x hx => by
+          have hgx_not : g x ∉ univ.image (g ∘ e₀) := fun h =>
+            (mem_filter.1 hx).2 (mem_filter.2 ⟨mem_univ _, h⟩)
+          let eFun : Fin (k + 1) → Fin N := Fin.snoc e₀ x
+          have hge_inj : Function.Injective (g ∘ eFun) := fun a b => by
+            refine Fin.lastCases ?_ (fun a' => ?_) a <;>
+              refine Fin.lastCases ?_ (fun b' => ?_) b <;>
+              intro hab <;>
+              simp only [Function.comp_apply, eFun, Fin.snoc_last, Fin.snoc_castSucc] at hab
+            · rfl
+            · exact absurd (hab ▸ mem_image_of_mem (g ∘ e₀) (mem_univ b')) hgx_not
+            · exact absurd (hab.symm ▸ mem_image_of_mem (g ∘ e₀) (mem_univ a')) hgx_not
+            · exact congrArg Fin.castSucc (he₀_inj hab)
+          exact ⟨⟨eFun, fun _ _ h => hge_inj (congrArg g h)⟩,
+            mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, hge_inj⟩,
+              Function.Embedding.ext fun j => by
+                change eFun j.castSucc = e₀ j; simp [eFun]⟩,
+            by change eFun (Fin.last k) = x; simp [eFun]⟩)
+    rw [Finset.sum_congr rfl hfiber, Finset.sum_const, smul_eq_mul]
+
 /-! ### Value-query indicator polynomiality -/
 
 /-- A function `P : (Fin K → Fin N) → ℝ` has indicator-product degree at most `d` if it is a real
@@ -182,6 +278,92 @@ linear combination of `d`-fold point-evaluation indicator products. -/
   ∃ c : ((Fin d → Fin K) × (Fin d → Fin N)) → ℝ,
     ∀ f : Fin K → Fin N,
       P f = ∑ u, c u * ∏ j : Fin d, if f (u.1 j) = u.2 j then (1 : ℝ) else 0
+
+/-- Any constant function on `Fin K → Fin N` (`0 < K`) is a degree-`d` indicator-product
+polynomial. -/
+theorem IsIndPolyMap.const {K N d : ℕ} (hK : 0 < K) (a : ℝ) :
+    IsIndPolyMap d (fun _ : Fin K → Fin N => a) := by
+  classical
+  let xs₀ : Fin d → Fin K := fun _ => ⟨0, hK⟩
+  refine ⟨fun u => if u.1 = xs₀ then a else 0, fun f => ?_⟩
+  rw [Fintype.sum_prod_type, Finset.sum_eq_single xs₀]
+  · simp only [↓reduceIte, ← Finset.mul_sum]
+    rw [← Fintype.prod_sum (fun (j : Fin d) (y : Fin N) =>
+        if f (xs₀ j) = y then (1 : ℝ) else 0),
+      Finset.prod_eq_one fun j _ => by simp, mul_one]
+  · intro _ _ hx; simp [hx]
+  · intro h; exact (h (mem_univ _)).elim
+
+/-- Scalar multiplication preserves `IsIndPolyMap d`. -/
+theorem IsIndPolyMap.smul {K N d : ℕ} {P : (Fin K → Fin N) → ℝ} (a : ℝ)
+    (hP : IsIndPolyMap d P) : IsIndPolyMap d (fun f => a * P f) := by
+  obtain ⟨c, hc⟩ := hP
+  refine ⟨fun u => a * c u, fun f => ?_⟩
+  simp only [hc f, Finset.mul_sum, mul_assoc]
+
+/-- Pointwise addition preserves `IsIndPolyMap d`. -/
+theorem IsIndPolyMap.add {K N d : ℕ} {P Q : (Fin K → Fin N) → ℝ}
+    (hP : IsIndPolyMap d P) (hQ : IsIndPolyMap d Q) :
+    IsIndPolyMap d (fun f => P f + Q f) := by
+  obtain ⟨c₁, hc₁⟩ := hP
+  obtain ⟨c₂, hc₂⟩ := hQ
+  refine ⟨fun u => c₁ u + c₂ u, fun f => ?_⟩
+  simp only [hc₁ f, hc₂ f, ← sum_add_distrib, add_mul]
+
+/-- Finite sums preserve `IsIndPolyMap d`. -/
+theorem IsIndPolyMap.sum {K N d : ℕ} {ι : Type*} (s : Finset ι)
+    (P : ι → (Fin K → Fin N) → ℝ) (hP : ∀ i ∈ s, IsIndPolyMap d (P i)) :
+    IsIndPolyMap d (fun f => ∑ i ∈ s, P i f) := by
+  classical
+  induction s using Finset.cons_induction with
+  | empty => exact ⟨0, fun _ => by simp⟩
+  | cons a s _ ih =>
+    simpa only [Finset.sum_cons] using
+      (hP a (mem_cons_self a s)).add (ih fun i hi => hP i (mem_cons_of_mem hi))
+
+/-- Uniform expectations over finite index types preserve `IsIndPolyMap d`. -/
+theorem IsIndPolyMap.expect {K N d : ℕ} {ι : Type*} [Fintype ι]
+    (P : ι → (Fin K → Fin N) → ℝ) (hP : ∀ i : ι, IsIndPolyMap d (P i)) :
+    IsIndPolyMap d (fun f => 𝔼 i : ι, P i f) := by
+  simpa only [Fintype.expect_eq_sum_div_card, div_eq_inv_mul] using
+    (IsIndPolyMap.sum Finset.univ P fun i _ => hP i).smul (Fintype.card ι : ℝ)⁻¹
+
+/-- Pre-composition with `h : Fin K → Fin K'` and post-composition with `r : Fin N' → Fin N`
+preserves `IsIndPolyMap d`. -/
+theorem IsIndPolyMap.comp {K K' N N' d : ℕ} {P : (Fin K → Fin N) → ℝ}
+    (hP : IsIndPolyMap d P) (r : Fin N' → Fin N) (h : Fin K → Fin K') :
+    IsIndPolyMap d (fun g : Fin K' → Fin N' => P (r ∘ g ∘ h)) := by
+  classical
+  obtain ⟨c, hc⟩ := hP
+  have hterm : ∀ u : (Fin d → Fin K) × (Fin d → Fin N),
+      IsIndPolyMap d (fun g : Fin K' → Fin N' =>
+        c u * ∏ j : Fin d, if r (g (h (u.1 j))) = u.2 j then (1 : ℝ) else 0) := fun u => by
+    have hsum := IsIndPolyMap.sum (Finset.univ : Finset (Fin d → Fin N'))
+      (fun zs (g : Fin K' → Fin N') =>
+        (c u * ∏ j : Fin d, if r (zs j) = u.2 j then (1 : ℝ) else 0) *
+          ∏ j : Fin d, if g (h (u.1 j)) = zs j then (1 : ℝ) else 0)
+      fun zs _ => ⟨Pi.single (h ∘ u.1, zs)
+        (c u * ∏ j : Fin d, if r (zs j) = u.2 j then (1 : ℝ) else 0),
+        fun g => by simp [Pi.single_apply, ite_mul]⟩
+    have heq : (fun g : Fin K' → Fin N' =>
+        ∑ zs : Fin d → Fin N',
+          (c u * ∏ j : Fin d, if r (zs j) = u.2 j then (1 : ℝ) else 0) *
+            ∏ j : Fin d, if g (h (u.1 j)) = zs j then (1 : ℝ) else 0) =
+        fun g => c u * ∏ j : Fin d, if r (g (h (u.1 j))) = u.2 j then (1 : ℝ) else 0 := by
+      funext g
+      simp_rw [mul_assoc, ← Finset.mul_sum, ← Finset.prod_mul_distrib]
+      congr 1
+      rw [← Fintype.prod_sum (fun (j : Fin d) (z : Fin N') =>
+        (if r z = u.2 j then (1 : ℝ) else 0) * if g (h (u.1 j)) = z then 1 else 0)]
+      refine Finset.prod_congr rfl fun j _ => ?_
+      simp [mul_ite, mul_one, mul_zero]
+    rwa [heq] at hsum
+  have htot := IsIndPolyMap.sum Finset.univ _ fun u _ => hterm u
+  have heq : (fun g : Fin K' → Fin N' =>
+      ∑ u : (Fin d → Fin K) × (Fin d → Fin N),
+        c u * ∏ j : Fin d, if r (g (h (u.1 j))) = u.2 j then (1 : ℝ) else 0) =
+      fun g => P (r ∘ g ∘ h) := funext fun g => (hc (r ∘ g ∘ h)).symm
+  rwa [heq] at htot
 
 private noncomputable def indProd {n k : ℕ} (xs ys : Fin k → Fin n) (f : Fin n → Fin n) : ℂ :=
   ∏ j : Fin k, if f (xs j) = ys j then (1 : ℂ) else 0
@@ -193,41 +375,6 @@ private def finSuccPairEquiv (n t : ℕ) :
   invFun := fun ⟨xs, ys⟩ => ((xs 0, ys 0), (Fin.tail xs, Fin.tail ys))
   left_inv := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by simp
   right_inv := fun ⟨_, _⟩ => by simp
-
-private theorem amplitude_step_sum_eq {n t : ℕ} {V W : Type*} [Fintype V] [Fintype W]
-    (uCoeff : Fin n × V × W → ℂ) (sCoeff : Fin n → V → V → ℂ)
-    (c : Fin n × V × W → ((Fin t → Fin n) × (Fin t → Fin n)) → ℂ)
-    (f : Fin n → Fin n) (i : Fin n) :
-    (∑ v : V, ∑ w : W, ∑ y : Fin n, ∑ v' : V, ∑ xs : Fin t → Fin n, ∑ ys : Fin t → Fin n,
-        uCoeff (i, v, w) *
-          ((if f i = y then (1 : ℂ) else 0) *
-            (sCoeff y v' v * (c (i, v', w) (xs, ys) * indProd xs ys f)))) =
-      ∑ y : Fin n, ∑ xs : Fin t → Fin n, ∑ ys : Fin t → Fin n,
-        ∑ v : V, ∑ w : W, ∑ v' : V,
-          uCoeff (i, v, w) * sCoeff y v' v * c (i, v', w) (xs, ys) *
-            ((if f i = y then (1 : ℂ) else 0) * indProd xs ys f) := by
-  trans ∑ y : Fin n, ∑ v : V, ∑ w : W, ∑ v' : V,
-      ∑ xs : Fin t → Fin n, ∑ ys : Fin t → Fin n,
-      uCoeff (i, v, w) * sCoeff y v' v * c (i, v', w) (xs, ys) *
-        ((if f i = y then (1 : ℂ) else 0) * indProd xs ys f)
-  · rw [Finset.sum_comm]
-    trans ∑ v : V, ∑ y : Fin n, ∑ w : W, ∑ v' : V,
-        ∑ xs : Fin t → Fin n, ∑ ys : Fin t → Fin n,
-        uCoeff (i, v, w) * sCoeff y v' v * c (i, v', w) (xs, ys) *
-          ((if f i = y then (1 : ℂ) else 0) * indProd xs ys f)
-    · rw [Finset.sum_comm]
-      refine sum_congr rfl fun v _ => ?_
-      rw [Finset.sum_comm]
-      refine sum_congr rfl fun y _ => sum_congr rfl fun w _ => sum_congr rfl fun v' _ =>
-        sum_congr rfl fun xs _ => sum_congr rfl fun ys _ => by ring
-    · rw [Finset.sum_comm]
-  · refine sum_congr rfl fun y _ => ?_
-    trans ∑ p : (V × W × V) × ((Fin t → Fin n) × (Fin t → Fin n)),
-        uCoeff (i, p.1.1, p.1.2.1) * sCoeff y p.1.2.2 p.1.1 * c (i, p.1.2.2, p.1.2.1) p.2 *
-          ((if f i = y then (1 : ℂ) else 0) * indProd p.2.1 p.2.2 f)
-    · simp [Fintype.sum_prod_type]
-    · rw [← Equiv.sum_comp (Equiv.prodComm ((Fin t → Fin n) × (Fin t → Fin n)) (V × W × V))]
-      simp [Fintype.sum_prod_type]
 
 private theorem amplitude_runValue_eq_sum_indProd {n : ℕ} {V W : Type*} [Fintype V] [Fintype W]
     (step : Fin n → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
@@ -273,8 +420,7 @@ private theorem amplitude_runValue_eq_sum_indProd {n : ℕ} {V W : Type*} [Finty
           (if f i = y then (1 : ℂ) else 0) * indProd xs ys f := by
       intro i y xs ys
       simp [indProd, Fin.prod_univ_succ]
-    simp_rw [hind, Fintype.sum_prod_type, Finset.mul_sum, Finset.sum_mul]
-    exact sum_congr rfl fun i _ => amplitude_step_sum_eq uCoeff sCoeff c f i
+    sum_ring [hind, Fintype.sum_prod_type]
 
 private def finTwoMulFunEquiv (n T : ℕ) :
     (Fin (2 * T) → Fin n) ≃ (Fin T → Fin n) × (Fin T → Fin n) :=
@@ -366,18 +512,7 @@ private theorem measureProb_runValue_eq_sum_indProd {n : ℕ} {V W : Type*} [Fin
           (a p ((e u.1).1, (e u.2).1) * star (a p ((e u.1).2, (e u.2).2))) *
             ((∏ j : Fin (2 * T), if f (u.1 j) = u.2 j then (1 : ℝ) else 0 : ℝ) : ℂ)).re :=
     fun p => norm_sq_sum_indProd_eq (a p) f _ (ha p f)
-  simp_rw [hterm, Complex.re_sum]
-  rw [Finset.sum_comm]
-  refine sum_congr rfl fun u _ => ?_
-  have hL : (∑ p ∈ S,
-        (a p ((e u.1).1, (e u.2).1) * star (a p ((e u.1).2, (e u.2).2)) *
-          ((∏ j : Fin (2 * T), if f (u.1 j) = u.2 j then (1 : ℝ) else 0 : ℝ) : ℂ)).re) =
-      (∑ p ∈ S, (a p ((e u.1).1, (e u.2).1) * star (a p ((e u.1).2, (e u.2).2))).re) *
-        (∏ j : Fin (2 * T), if f (u.1 j) = u.2 j then (1 : ℝ) else 0) := by
-    rw [Finset.sum_mul]
-    refine sum_congr rfl fun p _ => ?_
-    simp only [Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, mul_zero, sub_zero]
-  rw [hL, ← Complex.re_sum]
+  sum_ring [hterm, Complex.re_sum, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im]
 
 /-! ### Permutation-orbit averaging and embedding counts -/
 
@@ -1308,16 +1443,7 @@ private theorem exists_bivariate_poly_isIndPoly {n d r₂ : ℕ}
         orbitAvg (twoBlockFun n m r₁ r₂ hmn)
           (fun f => ∏ j : Fin d, if f (u.1 j) = u.2 j then (1 : ℝ) else 0) :=
       fun u => hq_eval u m r₁ hr₁ hmn hd₁ hd₂
-    simp_rw [hq_ev]
-    unfold orbitAvg
-    simp_rw [hP, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine sum_congr rfl fun π _ => ?_
-    rw [Finset.sum_comm]
-    refine sum_congr rfl fun σ _ => ?_
-    simp_rw [← Finset.mul_sum]
-    rw [Finset.mul_sum]
-    refine sum_congr rfl fun u _ => by ring
+    sum_ring [hq_ev, orbitAvg, hP]
 
 /-! ### Univariate slices of bivariate polynomials and unified `n ≤ 9600 d³` bound -/
 

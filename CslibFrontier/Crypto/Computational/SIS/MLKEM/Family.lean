@@ -15,6 +15,7 @@ public import CslibFrontier.Crypto.Computational.SIS.Module.ApproximateSampling
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -384,13 +385,9 @@ theorem kpke_isEfficient {P : ℕ → Params} (hP : ComputableInPolyTime P encUn
 private theorem length_encList_encNat_le {n d : ℕ} {xs : List ℕ} (hlen : xs.length ≤ n)
     (hx : ∀ x ∈ xs, x < 2 ^ d) : (encList encNat xs).length ≤ n * (2 * d + 1) := by
   rw [length_encList]
-  calc (xs.map fun x => 2 * (encNat x).length + 1).sum ≤ xs.length • (2 * d + 1) := by
-        refine (List.sum_le_length_nsmul _ (2 * d + 1) ?_).trans_eq (by simp)
-        simp only [List.mem_map]
-        rintro _ ⟨x, hxs, rfl⟩
-        have := length_encNat_le_of_lt_two_pow (hx x hxs)
-        omega
-    _ ≤ n * (2 * d + 1) := by rw [smul_eq_mul]; exact Nat.mul_le_mul_right _ hlen
+  exact (List.sum_map_le_length_mul (c := 2 * d + 1) fun x hxs => by
+    have := length_encNat_le_of_lt_two_pow (hx x hxs)
+    omega).trans (Nat.mul_le_mul_right _ hlen)
 
 private theorem lt_of_mem_compressResidues {q d x : ℕ} {a : List ℕ}
     (hx : x ∈ compressResidues q d a) : x < 2 ^ d := by
@@ -423,11 +420,9 @@ theorem length_encDetWord_le (P : Params) (pk m coins : List Bool) :
         ((cbdVecResidues P.k P.n P.q P.η₂ ((coins.drop (P.k * (P.n * (2 * P.η₁)))).take
           (P.k * (P.n * (2 * P.η₂))))).getD i [])).map (compressResidues P.q P.du))).length ≤
       P.k * (2 * (P.n * (2 * P.du + 1)) + 1) := by
-    rw [encPolyVecResidues, length_encList]
-    refine (List.sum_le_length_nsmul _ (2 * (P.n * (2 * P.du + 1)) + 1) ?_).trans_eq (by simp)
-    intro y hy
-    simp only [List.map_map, List.mem_map, List.mem_range, Function.comp_apply] at hy
-    obtain ⟨i, -, rfl⟩ := hy
+    rw [encPolyVecResidues, length_encList, List.map_map, List.map_map]
+    refine (List.sum_map_le_length_mul (c := 2 * (P.n * (2 * P.du + 1)) + 1) fun i _ => ?_).trans_eq
+      (by simp)
     have hle : (addResidues P.q (negacyclicInnerResidues P.n P.q
         ((publicKeyDecoder.decode pk).1.map fun row => row.getD i [])
         (cbdVecResidues P.k P.n P.q P.η₁ (coins.take (P.k * (P.n * (2 * P.η₁))))))
@@ -435,6 +430,7 @@ theorem length_encDetWord_le (P : Params) (pk m coins : List Bool) :
           (P.k * (P.n * (2 * P.η₂))))).getD i [])).length ≤ P.n :=
       (length_addResidues_le _ _ _).trans (by simp [negacyclicInnerResidues])
     have := hcomp (d := P.du) hle
+    dsimp only [Function.comp_apply]
     omega
   have hv := hcomp (d := P.dv) ((length_addResidues_le P.q _ (messageResidues P.n P.q m)).trans
     ((length_addResidues_le P.q _ (cbdResidues P.n P.q P.η₂

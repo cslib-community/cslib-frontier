@@ -114,7 +114,6 @@ theorem litBody_spec (F : Literal ℕ → Bool) (l : Literal ℕ) (st : ScanStat
   have hxor : litCode l ^^^ 1 = litCode (Std.Sat.Literal.negate l) := litCodeBy_xor_one _root_.id l
   obtain ⟨h0, u0, b0⟩ := st
   simp only at hhas hunit hbad
-  refine WP.exists_execWithin ?_
   wram_exec * [litBody, hlit, hone, hxor, hhas, hzero, hunit]
   all_goals wram_simp
   · simp [scanStep, hFl.mp ‹_›, hhas, hunit, hbad, hzero, hone]

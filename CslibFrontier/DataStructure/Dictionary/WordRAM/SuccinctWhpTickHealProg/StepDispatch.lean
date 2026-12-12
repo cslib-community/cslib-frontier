@@ -83,19 +83,17 @@ private theorem realizes_fallbackAndHealGen :
       FallbackAndHealPre
       (fun _ _ => 0) := by
   unfold fallbackAndHealGenProg
-  have hcs := realizes_csrStepOpGen
-  have hsh := realizes_trySelfHealGen
-  realize
+  realize [realizes_csrStepOpGen, realizes_trySelfHealGen]
   all_goals (
     rcases d with ⟨⟨⟨wp, base⟩, opTag⟩, uv⟩
     dsimp only [FallbackAndHealPre] at h
     obtain ⟨c, U, V, w₀, n_max, θ, csr, dict, op, henv, rfl, hseed, hrep, hcsr, hqv,
       hval_op, hop_enc⟩ := h
     have hw_eq := henv.2.2.1; subst hw_eq
-    have hnU := henv.2.2.2.2.1
     first
     | exact ⟨c, U, V, w, n_max, θ, henv, rfl, hseed⟩
-    | (have hop1 : (encodeOpWhp op).1 = opTag := congrArg Prod.fst hop_enc
+    | (have hnU := henv.2.2.2.2.1
+       have hop1 : (encodeOpWhp op).1 = opTag := congrArg Prod.fst hop_enc
        have hop2 : (encodeOpWhp op).2 = uv := congrArg Prod.snd hop_enc
        obtain ⟨hseed1, hrep1, _, _, _, _⟩ :=
          csrStepOpGenProg_spec henv hseed hrep hcsr op hval_op (s := s)
@@ -191,68 +189,60 @@ theorem realizes_whpStepPureGen :
       WhpStepPurePre
       (fun _ _ => 0) := by
   unfold whpStepPureGenProg
-  have hsm := realizes_smallStepOpGen
-  have hfs := realizes_fastStepPureGen
-  have hfc := realizes_fastToCsrGen
-  have hfh := realizes_fallbackAndHealGen
   have hcs_r : ∀ a s', (Memory.spec 0).clientState s' (Memory.read a) = s' := fun _ _ => rfl
-  realize
+  realize [realizes_smallStepOpGen, realizes_fastStepPureGen, realizes_fastToCsrGen,
+    realizes_fallbackAndHealGen]
   all_goals (
     rcases d with ⟨⟨⟨wp, base⟩, opTag⟩, uv⟩
     dsimp only [WhpStepPurePre] at h
     obtain ⟨c, U, V, w₀, n_max, θ, st, dict, op,
       hc_pos, hw, hw_eq, hnU, hU, hV, hfit_sp, rfl, hrep, hv, hval_op, hop_enc⟩ := h
     subst hw_eq
-    simp only [hcs_r] at *
     first
     | exact Nat.one_lt_two_pow hw.ne'
-    | (cases st with
+    | (simp only [hcs_r] at *
+       cases st with
        | small sm =>
          obtain ⟨hsm_lt, hsm_rep⟩ := hrep
          have hm0 : s.mem base = 0 := by simpa only [hdrMode, Nat.add_zero] using hsm_rep.1
-         have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-           unfold mkWhpParams; exact congrArg Prod.fst (ite_eq_left hsm_lt)
-         have henv_sm : WhpSmallEnv c U V w n_max w base :=
-           ⟨hc_pos, hw, rfl, hsm_lt, hnU, hU, hV, hfit_sp⟩
          first
          | (exfalso; omega)
-         | (rw [hwp1]; exact ⟨c, U, V, w, n_max, henv_sm, rfl⟩)
+         | (rw [mkWhpParams_fst]
+            exact ⟨c, U, V, w, n_max, ⟨hc_pos, hw, rfl, hsm_lt, hnU, hU, hV, hfit_sp⟩, rfl⟩)
        | fast fs =>
          obtain ⟨hth, hseed, hfs_rep⟩ := hrep
          have hm1 : s.mem base = 1 := by simpa only [hdrMode, Nat.add_zero] using hfs_rep.2.1
-         have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-           unfold mkWhpParams; rw [ite_eq_right (Nat.not_lt.mpr hth)]
-         have henv_lg : WhpLargeEnv c U V w n_max w base :=
-           ⟨hc_pos, hw, rfl, hth, hnU, hU, hV, hfit_sp⟩
          first
          | (exfalso; omega)
-         | exact ⟨c, U, V, w, n_max, θ, fs, dict, op, henv_lg, rfl, hseed, hfs_rep, hv,
-             hval_op, hop_enc⟩
-         | (rw [hwp1]; exact ⟨c, U, V, w, n_max, henv_lg, rfl⟩)
-         | (obtain ⟨_, _, hfs_m⟩ := fastStepPureGenProg_spec henv_lg hseed hfs_rep hv hval_op
-              (s := s)
-            cases hfsp : fastStepPure c U n_max θ fs op with
-            | some p =>
-              rw [hfsp, hop_enc] at hfs_m
-              exact False.elim (‹_ ≠ 1› (congrArg Prod.fst hfs_m.1))
-            | none =>
-              rw [hfsp, hop_enc] at hfs_m
-              rw [hfs_m.2, Prod.mk.eta, hwp1]
-              obtain ⟨hseed_fc, hrep_fc, _, _, _⟩ := fastToCsrGenProg_spec henv_lg hseed hfs_rep
-                hv (s := s)
-              obtain ⟨hcsr_fc, hqv_fc⟩ := hv.fastToCsr_spec
-              exact ⟨c, U, V, w, n_max, θ, fastToCsr n_max fs, dict, op, henv_lg, rfl,
-                hseed_fc, hrep_fc, hcsr_fc, hqv_fc, hval_op, hop_enc⟩)
+         | (have henv_lg : WhpLargeEnv c U V w n_max w base :=
+              ⟨hc_pos, hw, rfl, hth, hnU, hU, hV, hfit_sp⟩
+            first
+            | exact ⟨c, U, V, w, n_max, θ, fs, dict, op, henv_lg, rfl, hseed, hfs_rep, hv,
+                hval_op, hop_enc⟩
+            | (rw [mkWhpParams_fst]; exact ⟨c, U, V, w, n_max, henv_lg, rfl⟩)
+            | (obtain ⟨_, _, hfs_m⟩ := fastStepPureGenProg_spec henv_lg hseed hfs_rep hv hval_op
+                 (s := s)
+               cases hfsp : fastStepPure c U n_max θ fs op with
+               | some p =>
+                 rw [hfsp, hop_enc] at hfs_m
+                 exact False.elim (‹_ ≠ 1› (congrArg Prod.fst hfs_m.1))
+               | none =>
+                 rw [hfsp, hop_enc] at hfs_m
+                 rw [hfs_m.2, Prod.mk.eta, mkWhpParams_fst]
+                 obtain ⟨hseed_fc, hrep_fc, _, _, _⟩ := fastToCsrGenProg_spec henv_lg hseed hfs_rep
+                   hv (s := s)
+                 obtain ⟨hcsr_fc, hqv_fc⟩ := hv.fastToCsr_spec
+                 exact ⟨c, U, V, w, n_max, θ, fastToCsr n_max fs, dict, op, henv_lg, rfl,
+                   hseed_fc, hrep_fc, hcsr_fc, hqv_fc, hval_op, hop_enc⟩))
        | fallback csr =>
          obtain ⟨hth, hseed, hcsr_rep⟩ := hrep
-         obtain ⟨_, hcsr, hqv⟩ := hv
          have hm2 : s.mem base = 2 := by simpa only [hdrMode, Nat.add_zero] using hcsr_rep.1
-         have henv_lg : WhpLargeEnv c U V w n_max w base :=
-           ⟨hc_pos, hw, rfl, hth, hnU, hU, hV, hfit_sp⟩
          first
          | (exfalso; omega)
-         | exact ⟨c, U, V, w, n_max, θ, csr, dict, op, henv_lg, rfl, hseed, hcsr_rep, hcsr, hqv,
-             hval_op, hop_enc⟩)
+         | (obtain ⟨_, hcsr, hqv⟩ := hv
+            exact ⟨c, U, V, w, n_max, θ, csr, dict, op,
+              ⟨hc_pos, hw, rfl, hth, hnU, hU, hV, hfit_sp⟩, rfl, hseed, hcsr_rep, hcsr, hqv,
+              hval_op, hop_enc⟩))
   )
 
 /-- Master `Memory.Prog` refinement and conditional `O_c(1)` `memoryCost` specification for
@@ -299,8 +289,7 @@ theorem whpStepPureGenProg_spec {c U V w n_max base : ℕ}
     obtain ⟨hsm_lt, hsm_rep⟩ := hrep
     have hsp_eq : whpSpace c U V w n_max = smallSpaceWhp U V w n_max := ite_eq_left hsm_lt
     have hm0 : s.mem base = 0 := by simpa only [hdrMode, Nat.add_zero] using hsm_rep.1
-    have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-      unfold mkWhpParams; exact congrArg Prod.fst (ite_eq_left hsm_lt)
+    have hwp1 := mkWhpParams_fst c U V w n_max
     have henv_sm : WhpSmallEnv c U V w n_max w base :=
       ⟨hc, hw, rfl, hsm_lt, hnU, hU, hV, hfit_sp⟩
     obtain ⟨hsm_out_rep, hsm_fr, hsm_res, hsm_mc, hsm_vp, hsm_out⟩ :=
@@ -332,8 +321,7 @@ theorem whpStepPureGenProg_spec {c U V w n_max base : ℕ}
     obtain ⟨hth, hseed, hfs_rep⟩ := hrep
     have hsp_eq : whpSpace c U V w n_max = largeSpaceWhp c U V w n_max := ite_eq_right hth.not_gt
     have hm1 : s.mem base = 1 := by simpa only [hdrMode, Nat.add_zero] using hfs_rep.2.1
-    have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-      unfold mkWhpParams; rw [ite_eq_right (Nat.not_lt.mpr hth)]
+    have hwp1 := mkWhpParams_fst c U V w n_max
     have henv_lg : WhpLargeEnv c U V w n_max w base :=
       ⟨hc, hw, rfl, hth, hnU, hU, hV, hfit_sp⟩
     obtain ⟨hfs_mc, hfs_vp, hfs_m⟩ :=

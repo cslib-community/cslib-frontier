@@ -9,12 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Monotone.MatrixMult.Basic
 import CslibFrontier.Computability.Circuit.Program
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Logic.Function.Basic
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Zify
 
 /-!
 # Exact `2 n³ - n²` monotone circuit lower bounds for Boolean matrix multiplication
@@ -30,7 +26,7 @@ monotone Boolean circuits computing `m × p × q` Boolean matrix multiplication 
    `F_S(A, B)_{i, j} = (⋁_{(i, k) ∉ S} B_{k, j}) ∨ (⋁_{(i, k) ∈ S} (A_{i, k} ∧ B_{k, j}))` by
    induction on `|S|` and inner strong induction on `C.program.cost andCost`. Fixing `(i₀, k₀) ∈ S`,
    for each column `j : Fin q` tracing backwards along wires satisfying
-   `w(x₁(j)) = true ∧ w(e_A) = false ∧ w(z(j)) = false` produces a minimal AND gate
+   `w(x₁(j)) = true ∧ w(e_A) = false ∧ w(z(j)) = false` produces an AND gate
    `g_j = u_j ∧ v_j` with `u_j(e_A) = true` (so `g_j` collapses to `v_j` when `A_{i₀, k₀} := true`).
    If `g_{j₁} = g_{j₂}` for `j₁ ≠ j₂`, a single-gate sandwich replacement replaces `g` directly by
    input `A_{i₀, k₀}` (preserving every minimal `1`-input via `g ≤ A_{i₀, k₀}` and every maximal
@@ -42,7 +38,7 @@ monotone Boolean circuits computing `m × p × q` Boolean matrix multiplication 
    induction on `C.program.cost orCost`. Whenever row `i₀` has two active columns `k₀ ≠ k₁`, for
    each `j : Fin q` tracing backwards along wires satisfying
    `w(x₁(j)) = true ∧ w(t₀) = true ∧ w(z(j)) = false` (where `t₀` is all-`true` except
-   `A_{i₀, k₀} = false`) produces a minimal OR gate `g_j = u_j ∨ v_j` with `u_j(t₀) = false`. The
+   `A_{i₀, k₀} = false`) produces an OR gate `g_j = u_j ∨ v_j` with `u_j(t₀) = false`. The
    same single-gate sandwich replacement eliminates any collision `g_{j₁} = g_{j₂}` (`j₁ ≠ j₂`)
    while strictly reducing `orCost`, so all `q` gates `g_j` are distinct and collapse under
    `A_{i₀, k₀} := false`.
@@ -80,7 +76,7 @@ namespace Cslib.Circuits.Monotone.MatrixMult
 
 open Finset
 
-/-! ### Gate evaluation, wire-bypass, and input-fixing helpers -/
+/-! ### Wire-bypass and input-fixing helpers -/
 
 section Helpers
 
@@ -92,15 +88,12 @@ private theorem wireRank_child_lt {n g : ℕ} (P : Program signature n g) (k : F
     (a : Fin (signature.Arity (P.lines k).op)) :
     wireRank ((P.lines k).wires a) < wireRank (Wire.gate (inputCount := n) k) := by
   cases hw : (P.lines k).wires a with
-  | input _ => simp only [wireRank]; omega
-  | gate j =>
-    have hlt := P.lt_of_lines_wires_eq_gate k a j hw
-    simp only [wireRank]
-    omega
+  | input _ => exact Nat.succ_pos _
+  | gate j => exact Nat.succ_lt_succ (P.lt_of_lines_wires_eq_gate k a j hw)
 
 private def lowerWire {n g k : ℕ} : (w : Wire n g) → wireRank w ≤ k → Wire n k
   | .input i, _ => .input i
-  | .gate j, h => .gate ⟨j.val, by simp only [wireRank] at h; omega⟩
+  | .gate j, h => .gate (Fin.mk j.val h)
 
 private def castWire {n k g : ℕ} (h : k ≤ g) : Wire n k → Wire n g
   | .input i => .input i
@@ -108,12 +101,6 @@ private def castWire {n k g : ℕ} (h : k ≤ g) : Wire n k → Wire n g
 
 private theorem castWire_lowerWire {n g k : ℕ} (hkg : k ≤ g) (w : Wire n g) (hw : wireRank w ≤ k) :
     castWire hkg (lowerWire w hw) = w := by
-  cases w with
-  | input _ => rfl
-  | gate j => rfl
-
-private theorem castWire_comp_castSucc {n k g : ℕ} (h : k ≤ g) (w : Wire n k) :
-    Wire.Renaming.castSucc (castWire h w) = castWire (Nat.le_succ_of_le h) w := by
   cases w <;> rfl
 
 private def buildProgram {n : ℕ} :
@@ -128,15 +115,13 @@ private theorem buildProgram_lines {n : ℕ} :
   | g + 1, f, k => by
     refine Fin.lastCases ?_ (fun j => ?_) k
     · rw [buildProgram, Program.lines_gate_last]
-      rcases h : f (Fin.last g) with ⟨op, wires⟩
-      simp only [Line.mapWires, Wire.Renaming.castSucc, Line.mk.injEq, heq_eq_eq, true_and]
-      funext a
-      cases wires a <;> rfl
+      refine Line.ext rfl (funext fun a => ?_)
+      dsimp only [Line.mapWires, Function.comp_def]
+      cases (f (Fin.last g)).wires a <;> rfl
     · rw [buildProgram, Program.lines_gate_castSucc, buildProgram_lines (fun i => f i.castSucc) j]
-      rcases h : f j.castSucc with ⟨op, wires⟩
-      simp only [Line.mapWires, Line.mk.injEq, heq_eq_eq, true_and]
-      funext a
-      exact castWire_comp_castSucc (Nat.le_of_lt j.isLt) (wires a)
+      refine Line.ext rfl (funext fun a => ?_)
+      dsimp only [Line.mapWires, Function.comp_def]
+      cases (f j.castSucc).wires a <;> rfl
 
 private def resolveWire {n g : ℕ} (repl : Fin g → Option (Wire n g))
     (hrepl : ∀ k w, repl k = some w → wireRank w < wireRank (Wire.gate (inputCount := n) k)) :
@@ -157,7 +142,7 @@ private theorem wireRank_resolveWire_le {n g : ℕ} (repl : Fin g → Option (Wi
   | _ r ih =>
     subst hr
     cases w with
-    | input _ => simp [resolveWire]
+    | input _ => simp only [resolveWire, le_refl]
     | gate k =>
       rw [resolveWire]
       split
@@ -171,12 +156,13 @@ private def bypassProgram {n g : ℕ} (P : Program signature n g)
     (hrepl : ∀ k w, repl k = some w → wireRank w < wireRank (Wire.gate (inputCount := n) k)) :
     Program signature n g :=
   buildProgram fun k =>
-    if (repl k).isSome then ⟨.const false, Fin.elim0⟩
-    else ⟨(P.lines k).op, fun a =>
-      lowerWire (resolveWire repl hrepl ((P.lines k).wires a)) (by
-        have h1 := wireRank_resolveWire_le repl hrepl ((P.lines k).wires a)
-        have h2 : wireRank ((P.lines k).wires a) < k.val + 1 := wireRank_child_lt P k a
-        omega)⟩
+    if (repl k).isSome then { op := .const false, wires := Fin.elim0 }
+    else
+      { op := (P.lines k).op
+        wires := fun a =>
+          lowerWire (resolveWire repl hrepl ((P.lines k).wires a))
+            (Nat.le_of_lt_succ ((wireRank_resolveWire_le repl hrepl _).trans_lt
+              (wireRank_child_lt P k a))) }
 
 private def bypassCircuit {n o : ℕ} (C : Circuit signature n o)
     (repl : Fin C.size → Option (Wire n C.size))
@@ -193,18 +179,15 @@ private theorem cost_bypassProgram_add {n g : ℕ} (P : Program signature n g)
     (bypassProgram P repl hrepl).cost cost +
       ∑ k ∈ Finset.univ.filter (fun k : Fin g => (repl k).isSome), cost (P.lines k).op =
       P.cost cost := by
-  rw [Program.cost_eq_sum, Program.cost_eq_sum]
-  have hline (k : Fin g) :
-      cost ((bypassProgram P repl hrepl).lines k).op =
-        if (repl k).isSome then 0 else cost (P.lines k).op := by
-    rw [bypassProgram, buildProgram_lines]
-    by_cases h : (repl k).isSome <;> simp [h, Line.mapWires, hfalse]
-  simp_rw [hline, ← Finset.sum_filter_not_add_sum_filter (s := Finset.univ)
-    (p := fun k : Fin g => (repl k).isSome) (f := fun k => cost (P.lines k).op)]
+  rw [Program.cost_eq_sum, Program.cost_eq_sum,
+    ← Finset.sum_filter_not_add_sum_filter (s := Finset.univ)
+      (p := fun k : Fin g => (repl k).isSome) (f := fun k => cost (P.lines k).op)]
   congr 1
   rw [Finset.sum_filter]
   refine Finset.sum_congr rfl fun k _ => ?_
-  by_cases h : (repl k).isSome <;> simp [h]
+  rw [bypassProgram, buildProgram_lines]
+  by_cases h : (repl k).isSome <;> simp only [h, ↓reduceIte, Line.mapWires_op, hfalse,
+    Bool.false_eq_true, not_true_eq_false, not_false_eq_true]
 
 private theorem trace_bypassProgram_rel {n g : ℕ} (P : Program signature n g)
     (repl : Fin g → Option (Wire n g))
@@ -231,55 +214,21 @@ private theorem trace_bypassProgram_rel {n g : ℕ} (P : Program signature n g)
       · rename_i h
         rw [Program.trace_gate, Program.trace_gate]
         have hlin : (bypassProgram P repl hrepl).lines k =
-            ⟨(P.lines k).op, fun a => resolveWire repl hrepl ((P.lines k).wires a)⟩ := by
+            { op := (P.lines k).op
+              wires := fun a => resolveWire repl hrepl ((P.lines k).wires a) } := by
           rw [bypassProgram, buildProgram_lines]
           simp only [h, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-          simp only [Line.mapWires, Line.mk.injEq, heq_eq_eq, true_and]
-          funext a
-          exact castWire_lowerWire (Nat.le_of_lt k.isLt) _ _
+          exact Line.ext rfl (funext fun a => castWire_lowerWire (Nat.le_of_lt k.isLt) _ _)
         rw [hlin]
         exact hR_op (P.lines k).op fun a => ih _ (hr ▸ wireRank_child_lt P k a) _ rfl
       · rename_i w' h
         exact hR_trans (hstep k w' h) (ih _ (hr ▸ hrepl k w' h) w' rfl)
 
-private theorem le_eval_bypassCircuit {n o : ℕ} (C : Circuit signature n o)
-    (repl : Fin C.size → Option (Wire n C.size))
-    (hrepl : ∀ k w, repl k = some w → wireRank w < wireRank (Wire.gate (inputCount := n) k))
-    (x : Fin n → Bool)
-    (hstep : ∀ k w, repl k = some w →
-      C.program.trace interpretation x (.gate k) ≤ C.program.trace interpretation x w)
-    (j : Fin o) :
-    C.eval interpretation x j ≤ (bypassCircuit C repl hrepl).eval interpretation x j :=
-  trace_bypassProgram_rel C.program repl hrepl (· ≤ ·) Bool.le_refl le_trans
-    (fun op _ _ h => interpretation_mono op h) x hstep (C.outputs j)
-
-private theorem eval_bypassCircuit_le {n o : ℕ} (C : Circuit signature n o)
-    (repl : Fin C.size → Option (Wire n C.size))
-    (hrepl : ∀ k w, repl k = some w → wireRank w < wireRank (Wire.gate (inputCount := n) k))
-    (x : Fin n → Bool)
-    (hstep : ∀ k w, repl k = some w →
-      C.program.trace interpretation x w ≤ C.program.trace interpretation x (.gate k))
-    (j : Fin o) :
-    (bypassCircuit C repl hrepl).eval interpretation x j ≤ C.eval interpretation x j :=
-  trace_bypassProgram_rel C.program repl hrepl (fun a b => b ≤ a) Bool.le_refl
-    (fun h₁ h₂ => le_trans h₂ h₁) (fun op _ _ h => interpretation_mono op h) x hstep (C.outputs j)
-
-private theorem eval_bypassCircuit_eq_of_eq {n o : ℕ} (C : Circuit signature n o)
-    (repl : Fin C.size → Option (Wire n C.size))
-    (hrepl : ∀ k w, repl k = some w → wireRank w < wireRank (Wire.gate (inputCount := n) k))
-    (x : Fin n → Bool)
-    (hstep : ∀ k w, repl k = some w →
-      C.program.trace interpretation x (.gate k) = C.program.trace interpretation x w) :
-    (bypassCircuit C repl hrepl).eval interpretation x = C.eval interpretation x :=
-  funext fun j =>
-    (trace_bypassProgram_rel C.program repl hrepl (· = ·) (fun _ => rfl) Eq.trans
-      (fun op _ _ h => by congr; exact funext h) x hstep (C.outputs j)).symm
-
 private def fixInputCircuit {n o : ℕ} (C : Circuit signature n o) (v₀ : Fin n) (b : Bool) :
     Circuit signature n o :=
   C.comp
     { size := 1
-      program := Program.empty.gate ⟨.const b, Fin.elim0⟩
+      program := Program.empty.gate { op := .const b, wires := Fin.elim0 }
       outputs := fun v => if v = v₀ then .gate 0 else .input v }
 
 private theorem eval_fixInputCircuit {n o : ℕ} (C : Circuit signature n o) (v₀ : Fin n) (b : Bool)
@@ -292,69 +241,16 @@ private theorem eval_fixInputCircuit {n o : ℕ} (C : Circuit signature n o) (v�
   by_cases hv : v = v₀
   · subst hv
     simp only [Circuit.eval, Function.comp_apply, ↓reduceIte, Function.update_self]
-    change (Program.empty (σ := signature) |>.gate ⟨Op.const b, Fin.elim0⟩).trace
-      interpretation x (.gate (Fin.last 0)) = b
-    rw [Program.trace_gate, Program.lines_gate_last]
-    rfl
-  · simp [Circuit.eval, Program.trace_input, hv]
+    exact Program.trace_gate_last (Program.empty (σ := signature))
+      { op := Op.const b, wires := Fin.elim0 } interpretation x
+  · simp only [Circuit.eval, Function.comp_apply, hv, ↓reduceIte, Program.trace_input,
+      Function.update_of_ne hv]
 
 private theorem cost_fixInputCircuit {n o : ℕ} (C : Circuit signature n o) (v₀ : Fin n) (b : Bool)
     (cost : Op → ℕ) (hconst : cost (.const b) = 0) :
     (fixInputCircuit C v₀ b).program.cost cost = C.program.cost cost := by
-  rw [fixInputCircuit, Circuit.cost_program_comp, Program.cost_gate, Program.cost_empty, hconst]
-  omega
-
-private theorem trace_gate_const {N g : ℕ} (P : Program signature N g) (x : Fin N → Bool)
-    {k : Fin g} {b : Bool} (hop : (P.lines k).op = .const b) :
-    P.trace interpretation x (.gate k) = b := by
-  rw [Program.trace_gate]
-  have h : ∀ (l : Line signature N g), l.op = .const b →
-      interpretation l.op (fun a => P.trace interpretation x (l.wires a)) = b := by
-    rintro ⟨op, wires⟩ h
-    dsimp only at h
-    subst h
-    rfl
-  exact h (P.lines k) hop
-
-private theorem trace_gate_and {N g : ℕ} (P : Program signature N g) (x : Fin N → Bool)
-    {k : Fin g} (hop : (P.lines k).op = .and) {a_u a_v : Fin 2} (hne : a_u ≠ a_v) :
-    P.trace interpretation x (.gate k) =
-      (P.trace interpretation x ((P.lines k).wires (hop ▸ a_u)) &&
-       P.trace interpretation x ((P.lines k).wires (hop ▸ a_v))) := by
-  rw [Program.trace_gate]
-  have h : ∀ (l : Line signature N g) (hl : l.op = .and),
-      interpretation l.op (fun a => P.trace interpretation x (l.wires a)) =
-        (P.trace interpretation x (l.wires (hl ▸ a_u)) &&
-         P.trace interpretation x (l.wires (hl ▸ a_v))) := by
-    rintro ⟨op, wires⟩ hl
-    dsimp only at hl
-    subst hl
-    fin_cases a_u <;> fin_cases a_v
-    · exact absurd rfl hne
-    · rfl
-    · exact Bool.and_comm _ _
-    · exact absurd rfl hne
-  exact h (P.lines k) hop
-
-private theorem trace_gate_or {N g : ℕ} (P : Program signature N g) (x : Fin N → Bool)
-    {k : Fin g} (hop : (P.lines k).op = .or) {a_u a_v : Fin 2} (hne : a_u ≠ a_v) :
-    P.trace interpretation x (.gate k) =
-      (P.trace interpretation x ((P.lines k).wires (hop ▸ a_u)) ||
-       P.trace interpretation x ((P.lines k).wires (hop ▸ a_v))) := by
-  rw [Program.trace_gate]
-  have h : ∀ (l : Line signature N g) (hl : l.op = .or),
-      interpretation l.op (fun a => P.trace interpretation x (l.wires a)) =
-        (P.trace interpretation x (l.wires (hl ▸ a_u)) ||
-         P.trace interpretation x (l.wires (hl ▸ a_v))) := by
-    rintro ⟨op, wires⟩ hl
-    dsimp only at hl
-    subst hl
-    fin_cases a_u <;> fin_cases a_v
-    · exact absurd rfl hne
-    · rfl
-    · exact Bool.or_comm _ _
-    · exact absurd rfl hne
-  exact h (P.lines k) hop
+  rw [fixInputCircuit, Circuit.cost_program_comp, Program.cost_gate, Program.cost_empty, hconst,
+    Nat.zero_add]
 
 end Helpers
 
@@ -364,9 +260,11 @@ section PartialProducts
 
 variable {m p q : ℕ}
 
-/-- Input with only `A_{i, k}` set to `true`. -/
-private def singleAInput (i : Fin m) (k : Fin p) : Fin (m * p + p * q) → Bool :=
-  fun v => decide (v = idxA m p q i k)
+/-- Auxiliary input setting `A_{i₀, k₀} = b` and every other entry to `!b`. For `b = true` this is
+`e_A` (only `A_{i₀, k₀} = true`), and for `b = false` it is `t₀` (all-`true` except
+`A_{i₀, k₀} = false`). -/
+private def auxInput (b : Bool) (i₀ : Fin m) (k₀ : Fin p) : Fin (m * p + p * q) → Bool :=
+  fun v => cond b (decide (v = idxA m p q i₀ k₀)) (decide (v ≠ idxA m p q i₀ k₀))
 
 /-- Input with only `B_{k, j}` set to `true`. -/
 private def singleBInput (k : Fin p) (j : Fin q) : Fin (m * p + p * q) → Bool :=
@@ -383,54 +281,8 @@ private def zeroPivotInput (i₀ : Fin m) (k₀ : Fin p) (j : Fin q) : Fin (m * 
     (fun i k => decide (¬(i = i₀ ∧ k = k₀)))
     (fun k j' => decide (j' ≠ j ∨ k = k₀))
 
-/-- All-`true` input except `A_{i₀, k₀} = false`. -/
-private def topWithoutA (i₀ : Fin m) (k₀ : Fin p) : Fin (m * p + p * q) → Bool :=
-  fun v => decide (v ≠ idxA m p q i₀ k₀)
-
-private theorem singleAInput_idxB (i₀ : Fin m) (k₀ k : Fin p) (j : Fin q) :
-    singleAInput (q := q) i₀ k₀ (idxB m p q k j) = false := by
-  simp only [singleAInput, decide_eq_false_iff_not]
-  exact (idxA_ne_idxB i₀ k₀ k j).symm
-
-private theorem singleAInput_le_of_eq_true {i₀ : Fin m} {k₀ : Fin p}
-    {x : Fin (m * p + p * q) → Bool} (hx : x (idxA m p q i₀ k₀) = true) (v : Fin (m * p + p * q)) :
-    singleAInput (q := q) i₀ k₀ v ≤ x v := by
-  by_cases hv : v = idxA m p q i₀ k₀
-  · subst hv
-    simp [singleAInput, hx]
-  · simp [singleAInput, hv]
-
-private theorem le_topWithoutA_of_eq_false {i₀ : Fin m} {k₀ : Fin p}
-    {x : Fin (m * p + p * q) → Bool} (hx : x (idxA m p q i₀ k₀) = false)
-    (v : Fin (m * p + p * q)) :
-    x v ≤ topWithoutA (q := q) i₀ k₀ v := by
-  by_cases hv : v = idxA m p q i₀ k₀
-  · subst hv
-    simp [topWithoutA, hx]
-  · simp [topWithoutA, hv]
-
-private theorem singleBInput_le_zeroPivotInput {i₀ : Fin m} {k₀ k : Fin p} {j j' : Fin q}
-    (hne : j' ≠ j) (v : Fin (m * p + p * q)) :
-    singleBInput (m := m) k j' v ≤ zeroPivotInput i₀ k₀ j v := by
-  by_cases hv : v = idxB m p q k j'
-  · subst hv
-    simp [singleBInput, zeroPivotInput, hne]
-  · simp [singleBInput, hv]
-
-private theorem pairInput_le_zeroPivotInput {i₀ i : Fin m} {k₀ k : Fin p} {j j' : Fin q}
-    (hik : ¬(i = i₀ ∧ k = k₀)) (hjj : j' ≠ j) (v : Fin (m * p + p * q)) :
-    pairInput i k j' v ≤ zeroPivotInput i₀ k₀ j v := by
-  by_cases hvA : v = idxA m p q i k
-  · subst hvA
-    simp only [pairInput, zeroPivotInput, mkBoolMatMulInput_idxA, decide_eq_true hik, true_or,
-      decide_true, le_refl]
-  · by_cases hvB : v = idxB m p q k j'
-    · subst hvB
-      simp [pairInput, zeroPivotInput, hjj]
-    · simp [pairInput, hvA, hvB]
-
 /-- Unified partial matrix product after setting `A_{i, k} := b` for all `(i, k) ∉ S`.
-For `b = true` this gives `F_S` (the AND-gate induction invariant); for `b = false` this gives
+For `b = true` this gives `F_S` (the AND-gate induction invariant), and for `b = false` this gives
 `G_S` (the OR-gate induction invariant). -/
 private def partialFn (b : Bool) (S : Finset (Fin m × Fin p))
     (x : Fin (m * p + p * q) → Bool) : Fin (m * q) → Bool :=
@@ -449,32 +301,27 @@ private theorem partialFn_outIdx (b : Bool) (S : Finset (Fin m × Fin p))
 private theorem partialFn_univ (b : Bool) :
     partialFn b (Finset.univ : Finset (Fin m × Fin p)) = boolMatMulFn m p q := by
   funext x out
-  rcases hout : finProdFinEquiv.symm out with ⟨i, j⟩
-  have hout' : out = outIdx m q i j := by rw [outIdx, ← hout, Equiv.apply_symm_apply]
-  rw [hout', partialFn_outIdx, boolMatMulFn_outIdx]
-  simp
+  obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective out
+  change partialFn b Finset.univ x (outIdx m q i j) = boolMatMulFn m p q x (outIdx m q i j)
+  simp only [partialFn_outIdx, boolMatMulFn_outIdx, Finset.mem_univ, ↓reduceIte]
 
 private theorem partialFn_update (b : Bool) (S : Finset (Fin m × Fin p)) (i₀ : Fin m) (k₀ : Fin p)
     (x : Fin (m * p + p * q) → Bool) :
     partialFn b S (Function.update x (idxA m p q i₀ k₀) b) =
       partialFn b (S.erase (i₀, k₀)) x := by
-  funext out
-  rcases hout : finProdFinEquiv.symm out with ⟨i, j⟩
-  have hout' : out = outIdx m q i j := by rw [outIdx, ← hout, Equiv.apply_symm_apply]
-  rw [hout', partialFn_outIdx, partialFn_outIdx]
-  apply Bool.eq_iff_iff.mpr
-  simp only [decide_eq_true_eq]
-  refine exists_congr fun k => ?_
-  have hB : Function.update x (idxA m p q i₀ k₀) b (idxB m p q k j) = x (idxB m p q k j) :=
-    Function.update_of_ne (idxA_ne_idxB i₀ k₀ k j).symm _ _
-  by_cases hik : i = i₀ ∧ k = k₀
-  · rcases hik with ⟨rfl, rfl⟩
-    simp [Function.update_self, hB]
-  · have hne : idxA m p q i k ≠ idxA m p q i₀ k₀ := fun h => hik (idxA_injective h)
-    have hA : Function.update x (idxA m p q i₀ k₀) b (idxA m p q i k) = x (idxA m p q i k) :=
-      Function.update_of_ne hne _ _
-    have hpair : (i, k) ≠ (i₀, k₀) := fun h => hik (Prod.mk.inj h)
-    simp [hA, hB, hpair]
+  unfold partialFn
+  congr 1
+  congr 1
+  · funext i k
+    by_cases hik : (i, k) = (i₀, k₀)
+    · rcases Prod.mk.inj hik with ⟨rfl, rfl⟩
+      simp only [Function.update_self, ite_self, Finset.notMem_erase, ↓reduceIte]
+    · have hne : idxA m p q i k ≠ idxA m p q i₀ k₀ :=
+        fun h => hik (Prod.ext (idxA_injective h).1 (idxA_injective h).2)
+      simp only [Function.update_of_ne hne, Finset.mem_erase, ne_eq, hik, not_false_eq_true,
+        true_and]
+  · funext k j
+    exact Function.update_of_ne (idxA_ne_idxB i₀ k₀ k j).symm _ _
 
 /-- Explicit maximal zero of `partialFn b S (·) (outIdx m q i j)` dominating `x`. -/
 private def maxZeroPartial (b : Bool) (S : Finset (Fin m × Fin p)) (i : Fin m) (j : Fin q)
@@ -488,29 +335,23 @@ private theorem le_maxZeroPartial {b : Bool} {S : Finset (Fin m × Fin p)} {i : 
     {x : Fin (m * p + p * q) → Bool} (hx : partialFn b S x (outIdx m q i j) = false)
     (v : Fin (m * p + p * q)) :
     x v ≤ maxZeroPartial b S i j x v := by
-  rw [partialFn_outIdx, decide_eq_false_iff_not] at hx
-  rcases eq_idxA_or_eq_idxB v with ⟨i', k', rfl⟩ | ⟨k', j', rfl⟩
-  · simp only [maxZeroPartial, mkBoolMatMulInput_idxA]
-    by_cases hi' : i' = i
-    · subst hi'
-      cases x (idxA m p q i' k') <;> simp
-    · simp [hi']
-  · simp only [maxZeroPartial, mkBoolMatMulInput_idxB]
-    by_cases hj' : j' = j
-    · subst hj'
-      cases hB : x (idxB m p q k' j') with
-      | false => simp
-      | true =>
-        by_cases hS : (i, k') ∈ S
-        · have hA : x (idxA m p q i k') = false := by
-            cases hA' : x (idxA m p q i k') with
-            | false => rfl
-            | true => exact absurd ⟨k', by simp [hS, hA'], hB⟩ hx
-          simp [hS, hA]
-        · cases b with
-          | false => simp [hS]
-          | true => exact absurd ⟨k', by simp [hS], hB⟩ hx
-    · simp [hj']
+  cases hxv : x v
+  · exact Bool.false_le _
+  · rw [partialFn_outIdx, decide_eq_false_iff_not] at hx
+    suffices h : maxZeroPartial b S i j x v = true by rw [h]
+    rcases eq_idxA_or_eq_idxB v with ⟨i', k', rfl⟩ | ⟨k', j', rfl⟩
+    · simp only [maxZeroPartial, mkBoolMatMulInput_idxA, decide_eq_true_eq]
+      exact (em (i' = i)).elim (fun hi => Or.inr (Or.inr (hi ▸ hxv))) Or.inl
+    · simp only [maxZeroPartial, mkBoolMatMulInput_idxB, decide_eq_true_eq]
+      refine (em (j' = j)).elim (fun hj => Or.inr ?_) Or.inl
+      subst hj
+      by_cases hS : (i, k') ∈ S
+      · cases hA : x (idxA m p q i k')
+        · exact Or.inr ⟨hS, rfl⟩
+        · exact absurd ⟨k', by simp only [hS, ↓reduceIte, hA], hxv⟩ hx
+      · cases b
+        · exact Or.inl ⟨rfl, hS⟩
+        · exact absurd ⟨k', by simp only [hS, ↓reduceIte], hxv⟩ hx
 
 private theorem partialFn_maxZeroPartial_eq_false (b : Bool) (S : Finset (Fin m × Fin p))
     (i : Fin m) (j : Fin q) (x : Fin (m * p + p * q) → Bool) :
@@ -521,46 +362,34 @@ private theorem partialFn_maxZeroPartial_eq_false (b : Bool) (S : Finset (Fin m 
     decide_eq_true_eq] at hB
   by_cases hS : (i, k) ∈ S
   · simp only [hS, ↓reduceIte, maxZeroPartial, mkBoolMatMulInput_idxA, ne_eq, not_true_eq_false,
-      false_or, not_true_eq_false, decide_eq_true_eq] at hA
+      false_or, decide_eq_true_eq] at hA
     rcases hB with ⟨_, hnot⟩ | ⟨_, hA0⟩
     · exact hnot hS
-    · rw [hA] at hA0
-      exact Bool.noConfusion hA0
+    · exact Bool.noConfusion (hA.symm.trans hA0)
   · simp only [hS, ↓reduceIte] at hA
     rcases hB with ⟨hb0, _⟩ | ⟨hmem, _⟩
-    · rw [hb0] at hA
-      exact Bool.noConfusion hA
+    · exact Bool.noConfusion (hA.symm.trans hb0)
     · exact hS hmem
-
-private theorem pairInput_le_maxZeroPartial {b : Bool} {S : Finset (Fin m × Fin p)}
-    {i i₀ : Fin m} {k₀ : Fin p} {j j' : Fin q} {x : Fin (m * p + p * q) → Bool}
-    (hA : maxZeroPartial b S i j x (idxA m p q i₀ k₀) = true) (hne : j' ≠ j)
-    (v : Fin (m * p + p * q)) :
-    pairInput i₀ k₀ j' v ≤ maxZeroPartial b S i j x v := by
-  by_cases hvA : v = idxA m p q i₀ k₀
-  · subst hvA
-    simp [pairInput, hA]
-  · by_cases hvB : v = idxB m p q k₀ j'
-    · subst hvB
-      simp [pairInput, maxZeroPartial, hne]
-    · simp [pairInput, hvA, hvB]
 
 private theorem pairInput_le_of_eq_true {i : Fin m} {k : Fin p} {j : Fin q}
     {x : Fin (m * p + p * q) → Bool}
     (hA : x (idxA m p q i k) = true) (hB : x (idxB m p q k j) = true)
     (w : Fin (m * p + p * q)) : pairInput i k j w ≤ x w := by
   by_cases hwA : w = idxA m p q i k
-  · subst hwA; simp [pairInput, hA]
+  · subst hwA
+    simp only [pairInput, true_or, decide_true, hA, le_refl]
   · by_cases hwB : w = idxB m p q k j
-    · subst hwB; simp [pairInput, hB]
-    · simp [pairInput, hwA, hwB]
+    · subst hwB
+      simp only [pairInput, or_true, decide_true, hB, le_refl]
+    · simp only [pairInput, hwA, hwB, or_self, decide_false, Bool.false_le]
 
 private theorem singleBInput_le_of_eq_true {k : Fin p} {j : Fin q}
     {x : Fin (m * p + p * q) → Bool} (hB : x (idxB m p q k j) = true)
     (w : Fin (m * p + p * q)) : singleBInput (m := m) k j w ≤ x w := by
   by_cases hw : w = idxB m p q k j
-  · subst hw; simp [singleBInput, hB]
-  · simp [singleBInput, hw]
+  · subst hw
+    simp only [singleBInput, decide_true, hB, le_refl]
+  · simp only [singleBInput, hw, decide_false, Bool.false_le]
 
 private theorem trace_eq_false_of_le_zeroPivot {g : ℕ}
     {P : Program signature (m * p + p * q) g} {i₀ : Fin m} {k₀ : Fin p}
@@ -571,12 +400,9 @@ private theorem trace_eq_false_of_le_zeroPivot {g : ℕ}
     (hz2 : P.trace interpretation (zeroPivotInput i₀ k₀ j₂) (.gate k) = false) :
     P.trace interpretation x₀ (.gate k) = false := by
   by_cases hj1 : j = j₁
-  · have h := Program.trace_mono P (hle j₂ fun h => hne (hj1.symm.trans h)) (.gate k)
-    rw [hz2] at h
-    exact Bool.eq_false_of_le_false h
-  · have h := Program.trace_mono P (hle j₁ hj1) (.gate k)
-    rw [hz1] at h
-    exact Bool.eq_false_of_le_false h
+  · exact Bool.eq_false_of_le_false
+      (hz2 ▸ Program.trace_mono P (hle j₂ fun h => hne (hj1.symm.trans h)) (.gate k))
+  · exact Bool.eq_false_of_le_false (hz1 ▸ Program.trace_mono P (hle j₁ hj1) (.gate k))
 
 /-- **Unified single-gate sandwich replacement (Paterson 1975 / Mehlhorn–Galil 1976):**
 if a gate `g` of positive `cost` (with `cost (.const false) = 0`) evaluates to `true` on both
@@ -599,112 +425,79 @@ private theorem exists_lt_cost_of_collision {b : Bool} {S : Finset (Fin m × Fin
       C'.program.cost cost < C.program.cost cost := by
   let repl : Fin C.size → Option (Wire (m * p + p * q) C.size) :=
     fun k => if k = g then some (.input (idxA m p q i₀ k₀)) else none
-  have hrepl : ∀ k w, repl k = some w →
-      wireRank w < wireRank (Wire.gate (inputCount := m * p + p * q) k) := by
-    intro k w h
-    dsimp only [repl] at h
-    split_ifs at h with hk
-    · cases Option.some.inj h; simp [wireRank]
+  have hrepl_eq {k w} (h : repl k = some w) : k = g ∧ w = .input (idxA m p q i₀ k₀) := by
+    by_cases hk : k = g <;> simp only [repl, hk, ↓reduceIte, Option.some.injEq, reduceCtorEq] at h
+    exact ⟨hk, h.symm⟩
+  have hrepl k w (h : repl k = some w) :
+      wireRank w < wireRank (Wire.gate (inputCount := m * p + p * q) k) :=
+    (hrepl_eq h).2.symm ▸ Nat.succ_pos _
   let C' := bypassCircuit C repl hrepl
-  have hcost : C'.program.cost cost < C.program.cost cost := by
-    have hadd := cost_bypassProgram_add C.program repl hrepl cost hfalse
-    change C'.program.cost cost + _ = C.program.cost cost at hadd
-    have hge1 : 1 ≤ ∑ k ∈ Finset.univ.filter (fun k : Fin C.size => (repl k).isSome),
-        cost (C.program.lines k).op :=
-      hpos.trans (Finset.single_le_sum (f := fun k => cost (C.program.lines k).op)
-        (fun _ _ => Nat.zero_le _) (by simp [repl]))
-    omega
+  have hcost : C'.program.cost cost < C.program.cost cost :=
+    (Nat.lt_add_of_pos_right (hpos.trans (Finset.single_le_sum
+      (f := fun k => cost (C.program.lines k).op) (fun _ _ => Nat.zero_le _)
+      (Finset.mem_filter.mpr ⟨Finset.mem_univ g,
+        (by simp only [repl, ↓reduceIte, Option.isSome_some] : (repl g).isSome = true)⟩)))).trans_le
+      (cost_bypassProgram_add C.program repl hrepl cost hfalse).le
   refine ⟨C', fun x => funext fun out => ?_, hcost⟩
-  rcases hout : finProdFinEquiv.symm out with ⟨i, j⟩
-  have hout' : out = outIdx m q i j := by rw [outIdx, ← hout, Equiv.apply_symm_apply]
-  rw [hout']
+  obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective out
+  change C'.eval interpretation x (outIdx m q i j) = partialFn b S x (outIdx m q i j)
+  have heval (y) : C.eval interpretation y (outIdx m q i j) = partialFn b S y (outIdx m q i j) :=
+    congrFun (hC y) (outIdx m q i j)
   cases hval : partialFn b S x (outIdx m q i j) with
   | true =>
-    have htrue : ∀ x₀ : Fin (m * p + p * q) → Bool, (∀ w, x₀ w ≤ x w) →
-        C.program.trace interpretation x₀ (.gate g) ≤ x₀ (idxA m p q i₀ k₀) →
-        C.eval interpretation x₀ (outIdx m q i j) = true →
+    have htrue (x₀ : Fin (m * p + p * q) → Bool) (hle_x : ∀ w, x₀ w ≤ x w)
+        (hgle : C.program.trace interpretation x₀ (.gate g) ≤ x₀ (idxA m p q i₀ k₀))
+        (horig : partialFn b S x₀ (outIdx m q i j) = true) :
         C'.eval interpretation x (outIdx m q i j) = true := by
-      intro x₀ hle_x hgle horig
-      have hstep := le_eval_bypassCircuit C repl hrepl x₀ (fun r w h => by
-        dsimp only [repl] at h
-        split_ifs at h with hr
-        · subst hr
-          cases Option.some.inj h
-          simpa [Program.trace_input] using hgle) (outIdx m q i j)
-      rw [horig] at hstep
-      exact Bool.eq_true_of_true_le (hstep.trans (Circuit.eval_mono C' hle_x (outIdx m q i j)))
+      have hstep : C.eval interpretation x₀ (outIdx m q i j) ≤
+          C'.eval interpretation x₀ (outIdx m q i j) :=
+        trace_bypassProgram_rel C.program repl hrepl (· ≤ ·) Bool.le_refl le_trans
+          (fun op _ _ h => interpretation_mono op h) x₀
+          (fun _ _ h => (hrepl_eq h).1.symm ▸ (hrepl_eq h).2.symm ▸ hgle)
+          (C.outputs (outIdx m q i j))
+      exact Bool.eq_true_of_true_le
+        ((((heval x₀).trans horig) ▸ hstep).trans (Circuit.eval_mono C' hle_x _))
     rw [partialFn_outIdx, decide_eq_true_eq] at hval
     rcases hval with ⟨k, hA, hB⟩
-    by_cases hS : (i, k) ∈ S
-    · simp only [hS, ↓reduceIte] at hA
-      refine htrue (pairInput i k j) (pairInput_le_of_eq_true hA hB) ?_ ?_
-      · by_cases hik : i = i₀ ∧ k = k₀
-        · rcases hik with ⟨rfl, rfl⟩; simp [pairInput]
-        · rw [trace_eq_false_of_le_zeroPivot hne
-            (fun _ hj' => pairInput_le_zeroPivotInput hik hj') hz1 hz2]
-          exact Bool.false_le _
-      · rw [hC, partialFn_outIdx, decide_eq_true_eq]
-        exact ⟨k, by simp [hS, pairInput], by simp [pairInput]⟩
-    · simp only [hS, ↓reduceIte] at hA
-      refine htrue (singleBInput (m := m) k j) (singleBInput_le_of_eq_true hB) ?_ ?_
-      · rw [trace_eq_false_of_le_zeroPivot hne
-          (fun _ hj' => singleBInput_le_zeroPivotInput (i₀ := i₀) (k₀ := k₀) (k := k) hj') hz1 hz2]
-        exact Bool.false_le _
-      · rw [hC, partialFn_outIdx, decide_eq_true_eq]
-        exact ⟨k, by simp [hS, hA], by simp [singleBInput]⟩
+    have hBz {j'} (hj' : j ≠ j') : zeroPivotInput i₀ k₀ j' (idxB m p q k j) = true :=
+      (mkBoolMatMulInput_idxB _ _ k j).trans (decide_eq_true (Or.inl hj'))
+    by_cases hS : (i, k) ∈ S <;> simp only [hS, ↓reduceIte] at hA
+    · refine htrue (pairInput i k j) (pairInput_le_of_eq_true hA hB) ?_
+        ((partialFn_outIdx b S _ i j).trans (decide_eq_true ⟨k,
+          by simp only [hS, ↓reduceIte, pairInput, true_or, decide_true],
+          decide_eq_true (Or.inr rfl)⟩))
+      by_cases hik : i = i₀ ∧ k = k₀
+      · rcases hik with ⟨rfl, rfl⟩
+        exact le_of_le_of_eq (Bool.le_true _)
+          (decide_eq_true (Or.inl rfl) : pairInput i k j (idxA m p q i k) = true).symm
+      · exact (trace_eq_false_of_le_zeroPivot hne (fun _ hj' => pairInput_le_of_eq_true
+          ((mkBoolMatMulInput_idxA _ _ i k).trans (decide_eq_true hik)) (hBz hj')) hz1 hz2).symm ▸
+          Bool.false_le _
+    · exact htrue (singleBInput (m := m) k j) (singleBInput_le_of_eq_true hB)
+        ((trace_eq_false_of_le_zeroPivot hne (fun _ hj' =>
+          singleBInput_le_of_eq_true (hBz hj')) hz1 hz2).symm ▸ Bool.false_le _)
+        ((partialFn_outIdx b S _ i j).trans (decide_eq_true
+          ⟨k, by simp only [hS, ↓reduceIte, hA], decide_eq_true rfl⟩))
   | false =>
     let z := maxZeroPartial b S i j x
-    have hleg : z (idxA m p q i₀ k₀) ≤ C.program.trace interpretation z (.gate g) := by
-      cases hAz : z (idxA m p q i₀ k₀) with
-      | false => exact Bool.false_le _
+    have hleg : z (idxA m p q i₀ k₀) ≤ C.program.trace interpretation z (.gate g) :=
+      match hAz : z (idxA m p q i₀ k₀) with
+      | false => Bool.false_le _
       | true =>
-        by_cases hj1 : j₁ = j
-        · have hmono := Program.trace_mono C.program
-            (pairInput_le_maxZeroPartial hAz fun h => hne (hj1.trans h.symm)) (.gate g)
-          rwa [hp2] at hmono
-        · have hmono := Program.trace_mono C.program
-            (pairInput_le_maxZeroPartial hAz hj1) (.gate g)
-          rwa [hp1] at hmono
-    have hstep := eval_bypassCircuit_le C repl hrepl z (fun r w h => by
-      dsimp only [repl] at h
-      split_ifs at h with hr
-      · subst hr; cases Option.some.inj h; simpa [Program.trace_input] using hleg) (outIdx m q i j)
-    rw [hC, partialFn_maxZeroPartial_eq_false] at hstep
-    exact Bool.eq_false_of_le_false
-      ((Circuit.eval_mono C' (le_maxZeroPartial hval) (outIdx m q i j)).trans hstep)
-
-/-- Bypassing `q` distinct unit-cost gates and fixing an input drops `cost` by at least `q`. -/
-private theorem cost_fixInput_bypass_add_le {n o : ℕ} (C : Circuit signature n o)
-    (repl : Fin C.size → Option (Wire n C.size))
-    (hrepl : ∀ k w, repl k = some w → wireRank w < wireRank (Wire.gate (inputCount := n) k))
-    (v₀ : Fin n) (b : Bool) (cost : Op → ℕ)
-    (hconst_b : cost (.const b) = 0) (hconst_f : cost (.const false) = 0)
-    (g : Fin q → Fin C.size) (hinj : Function.Injective g)
-    (hmem : ∀ j, (repl (g j)).isSome = true)
-    (hunit : ∀ j, cost (C.program.lines (g j)).op = 1) :
-    (fixInputCircuit (bypassCircuit C repl hrepl) v₀ b).program.cost cost + q ≤
-      C.program.cost cost := by
-  rw [cost_fixInputCircuit _ _ _ cost hconst_b]
-  have hadd := cost_bypassProgram_add C.program repl hrepl cost hconst_f
-  change (bypassCircuit C repl hrepl).program.cost cost + _ = C.program.cost cost at hadd
-  have hsub : Finset.univ.image g ⊆
-      Finset.univ.filter (fun k : Fin C.size => (repl k).isSome) := by
-    intro k hk
-    obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp hk
-    simp [hmem j]
-  have hq_le : q ≤ ∑ k ∈ Finset.univ.filter (fun k : Fin C.size => (repl k).isSome),
-      cost (C.program.lines k).op := by
-    calc q = (Finset.univ : Finset (Fin q)).card := (Fintype.card_fin q).symm
-      _ = (Finset.univ.image g).card := (Finset.card_image_of_injective _ hinj).symm
-      _ = ∑ _k ∈ Finset.univ.image g, 1 := by simp
-      _ = ∑ k ∈ Finset.univ.image g, cost (C.program.lines k).op := by
-          refine Finset.sum_congr rfl fun k hk => ?_
-          obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp hk
-          exact (hunit j).symm
-      _ ≤ ∑ k ∈ Finset.univ.filter (fun k : Fin C.size => (repl k).isSome),
-            cost (C.program.lines k).op :=
-          Finset.sum_le_sum_of_subset hsub
-  omega
+        let hpick (j' : Fin q) (hj' : j' ≠ j)
+            (hp : C.program.trace interpretation (pairInput i₀ k₀ j') (.gate g) = true) :=
+          hp ▸ Program.trace_mono C.program (pairInput_le_of_eq_true hAz
+            ((mkBoolMatMulInput_idxB _ _ k₀ j').trans (decide_eq_true (Or.inl hj')))) (.gate g)
+        if hj1 : j₁ = j then hpick j₂ (fun h => hne (hj1.trans h.symm)) hp2
+        else hpick j₁ hj1 hp1
+    have hstep : C'.eval interpretation z (outIdx m q i j) ≤
+        C.eval interpretation z (outIdx m q i j) :=
+      trace_bypassProgram_rel C.program repl hrepl (fun a b => b ≤ a) Bool.le_refl
+        (fun h₁ h₂ => le_trans h₂ h₁) (fun op _ _ h => interpretation_mono op h) z
+        (fun _ _ h => (hrepl_eq h).1.symm ▸ (hrepl_eq h).2.symm ▸ hleg)
+        (C.outputs (outIdx m q i j))
+    exact Bool.eq_false_of_le_false ((Circuit.eval_mono C' (le_maxZeroPartial hval) _).trans
+      (((heval z).trans (partialFn_maxZeroPartial_eq_false b S i j x)) ▸ hstep))
 
 /-- Injectively bypassing `q` unit-cost gates that collapse to lower-ranked wires once
 `A_{i₀, k₀}` is fixed to `b` yields a circuit for `partialFn b (S.erase (i₀, k₀))` whose `cost`
@@ -726,188 +519,152 @@ private theorem exists_erased_of_injective_collapse {b : Bool} {S : Finset (Fin 
       C'.program.cost cost + q ≤ C.program.cost cost := by
   let repl : Fin C.size → Option (Wire (m * p + p * q) C.size) :=
     Function.extend g (fun j => some (child j)) (fun _ => none)
-  have hrepl_eq : ∀ k w, repl k = some w → ∃ j, g j = k ∧ w = child j := by
-    intro k w h
+  have hrepl_eq {k w} (h : repl k = some w) : ∃ j, g j = k ∧ w = child j := by
     by_cases hk : k ∈ Set.range g
     · obtain ⟨j, rfl⟩ := hk
-      have hgj : repl (g j) = some (child j) := hinj.extend_apply _ _ j
-      rw [hgj] at h
-      exact ⟨j, rfl, (Option.some.inj h).symm⟩
-    · have hnone : repl k = none := Function.extend_apply' _ _ _ hk
-      rw [hnone] at h
-      exact absurd h (by simp)
-  have hrepl : ∀ k w, repl k = some w →
-      wireRank w < wireRank (Wire.gate (inputCount := m * p + p * q) k) := by
-    intro k w h
-    obtain ⟨j, rfl, rfl⟩ := hrepl_eq k w h
-    exact hrank j
+      have hgj : repl (g j) = some (child j) := hinj.extend_apply (fun j => some (child j)) _ j
+      exact ⟨j, rfl, (Option.some.inj (hgj.symm.trans h)).symm⟩
+    · exact nomatch (Function.extend_apply' _ _ _ hk).symm.trans h
+  have hrepl k w (h : repl k = some w) :
+      wireRank w < wireRank (Wire.gate (inputCount := m * p + p * q) k) :=
+    (hrepl_eq h).elim fun j hj => hj.1 ▸ hj.2 ▸ hrank j
   refine ⟨fixInputCircuit (bypassCircuit C repl hrepl) (idxA m p q i₀ k₀) b, fun x => ?_, ?_⟩
   · rw [eval_fixInputCircuit, ← partialFn_update b S i₀ k₀ x, ← hC]
-    refine eval_bypassCircuit_eq_of_eq C repl hrepl _ fun k w h => ?_
-    obtain ⟨j, rfl, rfl⟩ := hrepl_eq k w h
-    exact hcoll x j
-  · exact cost_fixInput_bypass_add_le C repl hrepl (idxA m p q i₀ k₀) b cost hconst_b hconst_f
-      g hinj (fun j => by rw [show repl (g j) = some (child j) from hinj.extend_apply _ _ j]; rfl)
-      hunit
+    exact funext fun j => (trace_bypassProgram_rel C.program repl hrepl (· = ·) (fun _ => rfl)
+      Eq.trans (fun op _ _ h => congrArg (interpretation op) (funext h)) _
+      (fun _ _ h => (hrepl_eq h).elim fun j hj => hj.1 ▸ hj.2 ▸ hcoll x j) (C.outputs j)).symm
+  · rw [cost_fixInputCircuit _ _ _ cost hconst_b]
+    refine (Nat.add_le_add_left ?_ _).trans
+      (cost_bypassProgram_add C.program repl hrepl cost hconst_f).le
+    have hcard : q = ∑ k ∈ Finset.univ.image g, cost (C.program.lines k).op := by
+      rw [Finset.sum_image fun _ _ _ _ h => hinj h]
+      simp only [hunit, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
+    exact hcard.le.trans (Finset.sum_le_sum_of_subset (Finset.image_subset_iff.mpr fun j _ =>
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+        congrArg Option.isSome (hinj.extend_apply (fun j => some (child j)) (fun _ => none) j)⟩))
 
 end PartialProducts
 
-/-! ### Part 1: Paterson / Mehlhorn–Galil exact `m * p * q` AND-gate lower bound -/
+/-! ### Unified AND/OR inductive lower bound (Paterson 1975 / Mehlhorn–Galil 1976) -/
 
-section AndLowerBound
+section GateLowerBounds
 
 variable {m p q : ℕ}
 
-/-- Backward trace predicate for the AND-gate lower bound at pivot `(i₀, k₀, j)`. -/
-private def AndWitness {g : ℕ} (P : Program signature (m * p + p * q) g)
-    (i₀ : Fin m) (k₀ : Fin p) (j : Fin q) (w : Wire (m * p + p * q) g) : Prop :=
-  P.trace interpretation (pairInput i₀ k₀ j) w = true ∧
-  P.trace interpretation (singleAInput (q := q) i₀ k₀) w = false ∧
-  P.trace interpretation (zeroPivotInput i₀ k₀ j) w = false
-
-/-- Every wire satisfying `AndWitness` traces back to a minimal AND gate `g_j` whose child `u`
-evaluates to `true` on `singleAInput i₀ k₀` (so `g_j` collapses to its other child `v` when
-`A_{i₀, k₀} := true`). -/
-private theorem exists_minimal_andGate {g : ℕ} (P : Program signature (m * p + p * q) g)
-    (i₀ : Fin m) (k₀ : Fin p) (j : Fin q) {w : Wire (m * p + p * q) g}
-    (hw : AndWitness P i₀ k₀ j w) :
-    ∃ (k : Fin g) (hop : (P.lines k).op = .and) (a_u a_v : Fin 2),
-      a_u ≠ a_v ∧
-      AndWitness P i₀ k₀ j (.gate k) ∧
-      P.trace interpretation (singleAInput (q := q) i₀ k₀)
-        ((P.lines k).wires (hop ▸ a_u)) = true := by
-  induction hr : wireRank w using Nat.strong_induction_on generalizing w with
-  | _ r ih =>
-    rcases hw with ⟨hp1, heA, hz⟩
-    cases w with
-    | input v =>
-      simp only [Program.trace_input] at hp1 heA hz
-      simp only [pairInput, decide_eq_true_eq] at hp1
-      rcases hp1 with rfl | rfl
-      · simp [singleAInput] at heA
-      · simp [zeroPivotInput] at hz
-    | gate k =>
-      cases hop : (P.lines k).op with
-      | const b =>
-        cases b
-        · rw [trace_gate_const P _ hop] at hp1
-          exact Bool.noConfusion hp1
-        · rw [trace_gate_const P _ hop] at hz
-          exact Bool.noConfusion hz
-      | or =>
-        rw [trace_gate_or P _ hop (a_u := 0) (a_v := 1) (by decide)] at hp1 heA hz
-        simp only [Bool.or_eq_true, Bool.or_eq_false_iff] at hp1 heA hz
-        rcases hp1 with h0 | h1
-        · exact ih _ (hr ▸ wireRank_child_lt P k (hop ▸ 0)) ⟨h0, heA.1, hz.1⟩ rfl
-        · exact ih _ (hr ▸ wireRank_child_lt P k (hop ▸ 1)) ⟨h1, heA.2, hz.2⟩ rfl
-      | and =>
-        have hp1' := hp1
-        have heA' := heA
-        have hz' := hz
-        rw [trace_gate_and P _ hop (a_u := 0) (a_v := 1) (by decide)] at hp1' heA' hz'
-        simp only [Bool.and_eq_true, Bool.and_eq_false_iff] at hp1' heA' hz'
-        by_cases hw₀ : AndWitness P i₀ k₀ j ((P.lines k).wires (hop ▸ (0 : Fin 2)))
-        · exact ih _ (hr ▸ wireRank_child_lt P k (hop ▸ 0)) hw₀ rfl
-        · by_cases hw₁ : AndWitness P i₀ k₀ j ((P.lines k).wires (hop ▸ (1 : Fin 2)))
-          · exact ih _ (hr ▸ wireRank_child_lt P k (hop ▸ 1)) hw₁ rfl
-          · cases h0A : P.trace interpretation (singleAInput (q := q) i₀ k₀)
-                ((P.lines k).wires (hop ▸ (0 : Fin 2))) with
-            | true =>
-              exact ⟨k, hop, 0, 1, by decide, ⟨hp1, heA, hz⟩, h0A⟩
-            | false =>
-              cases h1A : P.trace interpretation (singleAInput (q := q) i₀ k₀)
-                  ((P.lines k).wires (hop ▸ (1 : Fin 2))) with
-              | true =>
-                exact ⟨k, hop, 1, 0, by decide, ⟨hp1, heA, hz⟩, h1A⟩
-              | false =>
-                rcases hz' with h0 | h1
-                · exact absurd ⟨hp1'.1, h0A, h0⟩ hw₀
-                · exact absurd ⟨hp1'.2, h1A, h1⟩ hw₁
-
-/-- General inductive AND-gate lower bound for `partialFn true S`. -/
-private theorem card_mul_le_andCost_of_computes_partialFn :
-    ∀ (s : ℕ) (S : Finset (Fin m × Fin p)), S.card = s →
-      ∀ (a : ℕ) (C : Circuit signature (m * p + p * q) (m * q)),
-        C.program.cost andCost = a →
-        C.Computes interpretation (partialFn true S) →
-        s * q ≤ a := by
-  intro s
-  induction s using Nat.strong_induction_on with
+/-- Unified inductive lower bound for `andCost` (`b = true`) and `orCost` (`b = false`) on
+`partialFn b S`. Whenever a potential `pot S` either vanishes or exposes a pivot `(i₀, k₀) ∈ S`
+whose erasure drops `pot` by `1` while `partialFn b S (auxInput b i₀ k₀)` vanishes on row `i₀`
+(with value `!b`), any monotone circuit computing `partialFn b S` has at least `pot S * q`
+gates of type `cond b .and .or`. -/
+private theorem potential_mul_le_gateCost_of_computes_partialFn
+    (b : Bool) (pot : Finset (Fin m × Fin p) → ℕ)
+    (hstep : ∀ S : Finset (Fin m × Fin p), pot S = 0 ∨
+      ∃ (i₀ : Fin m) (k₀ : Fin p), (i₀, k₀) ∈ S ∧
+        pot S = pot (S.erase (i₀, k₀)) + 1 ∧
+        ∀ j : Fin q, partialFn b S (auxInput (q := q) b i₀ k₀) (outIdx m q i₀ j) = !b)
+    (S : Finset (Fin m × Fin p)) (C : Circuit signature (m * p + p * q) (m * q))
+    (hC : C.Computes interpretation (partialFn b S)) :
+    pot S * q ≤ C.program.cost (cond b andCost orCost) := by
+  let cost := cond b andCost orCost
+  induction hs : S.card using Nat.strong_induction_on generalizing S C with
   | _ s ihS =>
-    intro S hS a
-    induction a using Nat.strong_induction_on with
-    | _ a ihA =>
-      intro C hcost hC
-      by_cases hEmpty : S = ∅
-      · subst hEmpty
-        simp only [Finset.card_empty] at hS
-        subst hS
-        simp
-      · obtain ⟨⟨i₀, k₀⟩, hik⟩ := Finset.ne_empty_iff_nonempty.mp hEmpty
-        have hex : ∀ j : Fin q,
-            ∃ (g : Fin C.size) (hop : (C.program.lines g).op = .and) (a_u a_v : Fin 2),
-              a_u ≠ a_v ∧
-              AndWitness C.program i₀ k₀ j (.gate g) ∧
-              C.program.trace interpretation (singleAInput (q := q) i₀ k₀)
-                ((C.program.lines g).wires (hop ▸ a_u)) = true := by
-          intro j
-          refine exists_minimal_andGate C.program i₀ k₀ j (w := C.outputs (outIdx m q i₀ j)) ?_
-          refine ⟨?_, ?_, ?_⟩
-          · change C.eval interpretation (pairInput i₀ k₀ j) (outIdx m q i₀ j) = true
-            rw [hC, partialFn_outIdx, decide_eq_true_eq]
-            exact ⟨k₀, by simp [hik, pairInput], by simp [pairInput]⟩
-          · change C.eval interpretation (singleAInput (q := q) i₀ k₀) (outIdx m q i₀ j) = false
-            rw [hC, partialFn_outIdx, decide_eq_false_iff_not]
-            rintro ⟨k, _, hB⟩
-            rw [singleAInput_idxB] at hB
-            exact Bool.noConfusion hB
-          · change C.eval interpretation (zeroPivotInput i₀ k₀ j) (outIdx m q i₀ j) = false
-            rw [hC, partialFn_outIdx, decide_eq_false_iff_not]
-            rintro ⟨k, hA, hB⟩
-            simp only [zeroPivotInput, mkBoolMatMulInput_idxB, ne_eq, not_true_eq_false, false_or,
-              decide_eq_true_eq] at hB
-            subst hB
-            simp [hik, zeroPivotInput] at hA
-        choose g hop a_u a_v hauv hwit huA using hex
+    induction hc : C.program.cost cost using Nat.strong_induction_on generalizing C with
+    | _ c ihC =>
+      rcases hstep S with hzero | ⟨i₀, k₀, hik, hpot_er, haux_out⟩
+      · exact (by rw [hzero, Nat.zero_mul] : pot S * q = 0) ▸ Nat.zero_le _
+      · let tr := C.program.trace interpretation
+        let a₀ := idxA m p q i₀ k₀
+        let aux := auxInput (q := q) b i₀ k₀
+        have hmono_aux {w x} (hx : x a₀ = b) (hw : tr aux w = b) : tr x w = b := by
+          cases b
+          · exact Bool.eq_false_of_le_false (hw ▸ Program.trace_mono C.program (fun v =>
+              if hv : v = a₀ then hv.symm ▸ hx.symm ▸ Bool.false_le _
+              else le_of_le_of_eq (Bool.le_true _) (decide_eq_true hv).symm) w)
+          · exact Bool.eq_true_of_true_le (hw ▸ Program.trace_mono C.program (fun v =>
+              if hv : v = a₀ then hv.symm ▸ hx.symm ▸ Bool.le_true _
+              else le_of_eq_of_le (decide_eq_false hv) (Bool.false_le _)) w)
+        let Goal (j : Fin q) : Prop :=
+          ∃ (g : Fin C.size) (v : Wire (m * p + p * q) C.size),
+            (C.program.lines g).op = cond b .and .or ∧ wireRank v < g.val + 1 ∧
+            tr (pairInput i₀ k₀ j) (.gate g) = true ∧
+            tr (zeroPivotInput i₀ k₀ j) (.gate g) = false ∧
+            ∀ x, x a₀ = b → tr x (.gate g) = tr x v
+        have hex : ∀ j : Fin q, Goal j := fun j =>
+          let Wit (w : Wire (m * p + p * q) C.size) : Prop :=
+            tr (pairInput i₀ k₀ j) w = true ∧ tr aux w = !b ∧ tr (zeroPivotInput i₀ k₀ j) w = false
+          C.program.wire_induction (P := fun w => Wit w → Goal j)
+            (fun v ⟨hp1, haux, hz⟩ => by
+              rcases of_decide_eq_true hp1 with rfl | rfl
+              · cases b
+                · exact False.elim (of_decide_eq_true (haux : decide (a₀ ≠ a₀) = true) rfl)
+                · exact False.elim (of_decide_eq_false (haux : decide (a₀ = a₀) = false) rfl)
+              · simp only [tr, Program.trace_input, zeroPivotInput, mkBoolMatMulInput_idxB,
+                  or_true, decide_true, Bool.true_eq_false] at hz)
+            (fun k ih ⟨hp1, haux, hz⟩ => by
+              have hgate (x) : tr x (.gate k) = _ := C.program.trace_gate interpretation x k
+              have hlt := wireRank_child_lt C.program k
+              revert ih hgate hlt
+              generalize hline : C.program.lines k = l
+              rcases l with ⟨op, wires⟩
+              intro ih hgate hlt
+              have hbin (c' : Bool) (wires : Fin 2 → _)
+                  (hop : (C.program.lines k).op = cond c' .and .or)
+                  (ih : ∀ a : Fin 2, Wit (wires a) → Goal j)
+                  (hlt : ∀ a : Fin 2, wireRank (wires a) < k.val + 1)
+                  (hg : ∀ x, tr x (.gate k) = cond c' and or (tr x (wires 0)) (tr x (wires 1))) :
+                  Goal j := by
+                have hdesc (h0 : tr aux (wires 0) = !b) (h1 : tr aux (wires 1) = !b) : Goal j := by
+                  have hp1' := hg (pairInput i₀ k₀ j) ▸ hp1
+                  have hz' := hg (zeroPivotInput i₀ k₀ j) ▸ hz
+                  cases c' <;> simp only [Bool.cond_true, Bool.cond_false, Bool.and_eq_true,
+                      Bool.and_eq_false_iff, Bool.or_eq_true, Bool.or_eq_false_iff] at hp1' hz'
+                  · exact hp1'.elim (fun h => ih 0 ⟨h, h0, hz'.1⟩) (fun h => ih 1 ⟨h, h1, hz'.2⟩)
+                  · exact hz'.elim (fun h => ih 0 ⟨hp1'.1, h0, h⟩) (fun h => ih 1 ⟨hp1'.2, h1, h⟩)
+                by_cases hcb : c' = b
+                · subst hcb
+                  by_cases h0 : tr aux (wires 0) = c'
+                  · exact ⟨k, wires 1, hop, hlt 1, hp1, hz, fun x hx =>
+                      (hg x).trans ((hmono_aux hx h0).symm ▸ by cases c' <;> rfl)⟩
+                  · by_cases h1 : tr aux (wires 1) = c'
+                    · exact ⟨k, wires 0, hop, hlt 0, hp1, hz, fun x hx => (hg x).trans
+                        ((hmono_aux hx h1).symm ▸ by cases c' <;> cases tr x (wires 0) <;> rfl)⟩
+                    · exact hdesc (Bool.eq_not_iff.mpr h0) (Bool.eq_not_iff.mpr h1)
+                · obtain rfl : c' = !b := Bool.eq_not_iff.mpr hcb
+                  have haux' := hg aux ▸ haux
+                  cases b <;> simp only [Bool.not_false, Bool.not_true, Bool.cond_true,
+                      Bool.cond_false, Bool.and_eq_true, Bool.or_eq_false_iff] at haux' <;>
+                    exact hdesc haux'.1 haux'.2
+              rcases op with (_ | _) | _ | _
+              · exact Bool.noConfusion (hgate (pairInput i₀ k₀ j) ▸ hp1)
+              · exact Bool.noConfusion (hgate (zeroPivotInput i₀ k₀ j) ▸ hz)
+              · exact hbin true wires (congrArg Line.op hline) ih hlt hgate
+              · exact hbin false wires (congrArg Line.op hline) ih hlt hgate)
+            (C.outputs (outIdx m q i₀ j))
+            ⟨(congrFun (hC _) _).trans ((partialFn_outIdx b S _ i₀ j).trans (decide_eq_true ⟨k₀,
+                by simp only [hik, ↓reduceIte, pairInput, true_or, decide_true],
+                decide_eq_true (Or.inr rfl)⟩)),
+              (congrFun (hC _) _).trans (haux_out j),
+              (congrFun (hC _) _).trans ((partialFn_outIdx b S _ i₀ j).trans (decide_eq_false
+                fun ⟨k, hA, hB⟩ => by
+                  obtain rfl := (of_decide_eq_true
+                    ((mkBoolMatMulInput_idxB _ _ k j).symm.trans hB)).resolve_left (not_not.mpr rfl)
+                  simp only [hik, ↓reduceIte, zeroPivotInput, mkBoolMatMulInput_idxA, and_self,
+                    not_true_eq_false, decide_false, Bool.false_eq_true] at hA))⟩
+        choose g child hop hrank hp1 hz hcoll using hex
         by_cases hinj : Function.Injective g
         · obtain ⟨C_next, hC_next, hcost_next⟩ :=
-            exists_erased_of_injective_collapse hC (cost := andCost) rfl rfl (i₀ := i₀) (k₀ := k₀)
-              hinj (fun j => (C.program.lines (g j)).wires (hop j ▸ a_v j))
-              (fun j => wireRank_child_lt C.program (g j) _)
-              (fun j => by rw [hop j]; rfl)
-              (fun x j => by
-                have hu1 : C.program.trace interpretation
-                    (Function.update x (idxA m p q i₀ k₀) true)
-                    ((C.program.lines (g j)).wires (hop j ▸ a_u j)) = true := by
-                  have hmono := Program.trace_mono C.program
-                    (singleAInput_le_of_eq_true (i₀ := i₀) (k₀ := k₀)
-                      (Function.update_self (idxA m p q i₀ k₀) true x))
-                    ((C.program.lines (g j)).wires (hop j ▸ a_u j))
-                  rw [huA j] at hmono
-                  exact Bool.eq_true_of_true_le hmono
-                rw [trace_gate_and C.program _ (hop j) (hauv j), hu1, Bool.true_and])
-          have hcard_er : (S.erase (i₀, k₀)).card = s - 1 := by
-            rw [Finset.card_erase_of_mem hik, hS]
-          have hs_pos : 0 < s := by
-            rw [← hS]
-            exact Finset.card_pos.mpr ⟨(i₀, k₀), hik⟩
-          have hih := ihS (s - 1) (by omega) (S.erase (i₀, k₀)) hcard_er
-            (C_next.program.cost andCost) C_next rfl hC_next
-          have halg : s * q = (s - 1) * q + q := by
-            cases s with
-            | zero => omega
-            | succ s' => simp [Nat.add_mul]
-          omega
-        · unfold Function.Injective at hinj
-          push Not at hinj
-          obtain ⟨j₁, j₂, hgeq, hne⟩ := hinj
-          have hw2' : AndWitness C.program i₀ k₀ j₂ (.gate (g j₁)) := by
-            rw [hgeq]
-            exact hwit j₂
-          obtain ⟨C', hC', hlt⟩ := exists_lt_cost_of_collision hC (cost := andCost) rfl hne
-            (by rw [hop j₁]; decide) (hwit j₁).1 hw2'.1 (hwit j₁).2.2 hw2'.2.2
-          have hih := ihA (C'.program.cost andCost) (hcost ▸ hlt) C' rfl hC'
-          omega
+            exists_erased_of_injective_collapse hC (cost := cost) (by cases b <;> rfl)
+              (by cases b <;> rfl) (i₀ := i₀) (k₀ := k₀) hinj child hrank
+              (fun j => hop j ▸ by cases b <;> rfl)
+              (fun x j => hcoll j _ (Function.update_self _ b x))
+          rw [hpot_er, Nat.add_mul, one_mul]
+          exact hc ▸ (Nat.add_le_add_right (ihS _ (hs ▸ Finset.card_erase_lt_of_mem hik) _ C_next
+            hC_next rfl) q).trans hcost_next
+        · obtain ⟨j₁, j₂, hgeq, hne⟩ := Function.not_injective_iff.mp hinj
+          obtain ⟨C', hC', hlt⟩ := exists_lt_cost_of_collision hC (cost := cost)
+            (by cases b <;> rfl) hne (hop j₁ ▸ by cases b <;> decide)
+            (hp1 j₁) (hgeq ▸ hp1 j₂) (hz j₁) (hgeq ▸ hz j₂)
+          exact hc ▸ (ihC _ (hc ▸ hlt) C' hC' rfl).trans hlt.le
 
 /-- **Paterson (1975) / Mehlhorn–Galil (1976) exact AND-gate lower bound** [Paterson1975],
 [MehlhornGalil1976]: every monotone Boolean circuit computing `m × p × q` Boolean matrix
@@ -917,84 +674,19 @@ theorem le_andCost_of_computes_boolMatMul {m p q : ℕ}
     (C : Circuit signature (m * p + p * q) (m * q))
     (hC : C.Computes interpretation (boolMatMulFn m p q)) :
     m * p * q ≤ C.program.cost andCost := by
-  have hS : (Finset.univ : Finset (Fin m × Fin p)).card = m * p := by
-    simp [Fintype.card_prod, Fintype.card_fin]
   rw [← partialFn_univ true] at hC
-  exact card_mul_le_andCost_of_computes_partialFn (m * p) Finset.univ hS
-    (C.program.cost andCost) C rfl hC
-
-end AndLowerBound
-
-/-! ### Part 2: Paterson / Mehlhorn–Galil exact `m * q * (p - 1)` OR-gate lower bound -/
-
-section OrLowerBound
-
-variable {m p q : ℕ}
-
-/-- Backward trace predicate for the OR-gate lower bound at pivot `(i₀, k₀, j)`. -/
-private def OrWitness {g : ℕ} (P : Program signature (m * p + p * q) g)
-    (i₀ : Fin m) (k₀ : Fin p) (j : Fin q) (w : Wire (m * p + p * q) g) : Prop :=
-  P.trace interpretation (pairInput i₀ k₀ j) w = true ∧
-  P.trace interpretation (topWithoutA (q := q) i₀ k₀) w = true ∧
-  P.trace interpretation (zeroPivotInput i₀ k₀ j) w = false
-
-/-- Every wire satisfying `OrWitness` traces back to a minimal OR gate `g_j` with a child `u`
-vanishing on `topWithoutA i₀ k₀` (so `g_j` collapses when `A_{i₀, k₀} := false`). -/
-private theorem exists_minimal_orGate {g : ℕ} (P : Program signature (m * p + p * q) g)
-    (i₀ : Fin m) (k₀ : Fin p) (j : Fin q) {w : Wire (m * p + p * q) g}
-    (hw : OrWitness P i₀ k₀ j w) :
-    ∃ (k : Fin g) (hop : (P.lines k).op = .or) (a_u a_v : Fin 2),
-      a_u ≠ a_v ∧
-      OrWitness P i₀ k₀ j (.gate k) ∧
-      P.trace interpretation (topWithoutA (q := q) i₀ k₀)
-        ((P.lines k).wires (hop ▸ a_u)) = false := by
-  induction hr : wireRank w using Nat.strong_induction_on generalizing w with
-  | _ r ih =>
-    rcases hw with ⟨hp1, ht0, hz⟩
-    cases w with
-    | input v =>
-      simp only [Program.trace_input] at hp1 ht0 hz
-      simp only [pairInput, decide_eq_true_eq] at hp1
-      rcases hp1 with rfl | rfl
-      · simp [topWithoutA] at ht0
-      · simp [zeroPivotInput] at hz
-    | gate k =>
-      cases hop : (P.lines k).op with
-      | const b =>
-        cases b
-        · rw [trace_gate_const P _ hop] at hp1
-          exact Bool.noConfusion hp1
-        · rw [trace_gate_const P _ hop] at hz
-          exact Bool.noConfusion hz
-      | and =>
-        rw [trace_gate_and P _ hop (a_u := 0) (a_v := 1) (by decide)] at hp1 ht0 hz
-        simp only [Bool.and_eq_true, Bool.and_eq_false_iff] at hp1 ht0 hz
-        rcases hz with h0 | h1
-        · exact ih _ (hr ▸ wireRank_child_lt P k (hop ▸ 0)) ⟨hp1.1, ht0.1, h0⟩ rfl
-        · exact ih _ (hr ▸ wireRank_child_lt P k (hop ▸ 1)) ⟨hp1.2, ht0.2, h1⟩ rfl
-      | or =>
-        have hp1' := hp1
-        have ht0' := ht0
-        have hz' := hz
-        rw [trace_gate_or P _ hop (a_u := 0) (a_v := 1) (by decide)] at hp1' ht0' hz'
-        simp only [Bool.or_eq_true, Bool.or_eq_false_iff] at hp1' ht0' hz'
-        by_cases hw₀ : OrWitness P i₀ k₀ j ((P.lines k).wires (hop ▸ (0 : Fin 2)))
-        · exact ih _ (hr ▸ wireRank_child_lt P k (hop ▸ 0)) hw₀ rfl
-        · by_cases hw₁ : OrWitness P i₀ k₀ j ((P.lines k).wires (hop ▸ (1 : Fin 2)))
-          · exact ih _ (hr ▸ wireRank_child_lt P k (hop ▸ 1)) hw₁ rfl
-          · cases h0t : P.trace interpretation (topWithoutA (q := q) i₀ k₀)
-                ((P.lines k).wires (hop ▸ (0 : Fin 2))) with
-            | false =>
-              exact ⟨k, hop, 0, 1, by decide, ⟨hp1, ht0, hz⟩, h0t⟩
-            | true =>
-              cases h1t : P.trace interpretation (topWithoutA (q := q) i₀ k₀)
-                  ((P.lines k).wires (hop ▸ (1 : Fin 2))) with
-              | false =>
-                exact ⟨k, hop, 1, 0, by decide, ⟨hp1, ht0, hz⟩, h1t⟩
-              | true =>
-                rcases hp1' with h0 | h1
-                · exact absurd ⟨h0, h0t, hz'.1⟩ hw₀
-                · exact absurd ⟨h1, h1t, hz'.2⟩ hw₁
+  have h := potential_mul_le_gateCost_of_computes_partialFn true Finset.card (fun S => by
+    by_cases hEmpty : S = ∅
+    · exact Or.inl (hEmpty ▸ Finset.card_empty)
+    · obtain ⟨⟨i₀, k₀⟩, hik⟩ := Finset.ne_empty_iff_nonempty.mp hEmpty
+      refine Or.inr ⟨i₀, k₀, hik, (Finset.card_erase_add_one hik).symm, fun j => ?_⟩
+      rw [partialFn_outIdx, Bool.not_true, decide_eq_false_iff_not]
+      rintro ⟨k, _, hB⟩
+      simp only [auxInput, Bool.cond_true, decide_eq_true_eq] at hB
+      exact idxA_ne_idxB i₀ k₀ k j hB.symm) Finset.univ C hC
+  have hS : (Finset.univ : Finset (Fin m × Fin p)).card = m * p := by
+    rw [Finset.card_univ, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
+  rwa [hS] at h
 
 /-- Row-wise OR-gate potential `∑ i : Fin m, (|{k | (i, k) ∈ S}| - 1)`. -/
 private def orPotential (S : Finset (Fin m × Fin p)) : ℕ :=
@@ -1014,105 +706,20 @@ private theorem orPotential_erase_of_two_le {S : Finset (Fin m × Fin p)}
         ((Finset.univ.filter fun k : Fin p => (i, k) ∈ S.erase (i₀, k₀)).card - 1) := by
     refine Finset.sum_congr rfl fun i hi => ?_
     have hne : i ≠ i₀ := (Finset.mem_erase.mp hi).1
-    congr 2; ext k; simp [Finset.mem_erase, hne]
-  have hrow_eq :
-      (Finset.univ.filter fun k : Fin p => (i₀, k) ∈ S.erase (i₀, k₀)) =
-        (Finset.univ.filter fun k : Fin p => (i₀, k) ∈ S).erase k₀ := by
-    ext k; simp [Finset.mem_erase]
+    congr 2
+    ext k
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase, ne_eq,
+      Prod.mk.injEq, hne, false_and, not_false_eq_true]
   have hrow_card :
       (Finset.univ.filter fun k : Fin p => (i₀, k) ∈ S.erase (i₀, k₀)).card =
         (Finset.univ.filter fun k : Fin p => (i₀, k) ∈ S).card - 1 := by
-    rw [hrow_eq, Finset.card_erase_of_mem (by simp [hk₀])]
+    rw [← Finset.card_erase_of_mem (a := k₀) (Finset.mem_filter.mpr ⟨Finset.mem_univ k₀, hk₀⟩)]
+    congr 1
+    ext k
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase, ne_eq,
+      Prod.mk.injEq, true_and]
   rw [hrest, hrow_card]
   omega
-
-/-- General inductive OR-gate lower bound for `partialFn false S`. -/
-private theorem orPotential_mul_le_orCost_of_computes_partialFn :
-    ∀ (s : ℕ) (S : Finset (Fin m × Fin p)), S.card = s →
-      ∀ (o : ℕ) (C : Circuit signature (m * p + p * q) (m * q)),
-        C.program.cost orCost = o →
-        C.Computes interpretation (partialFn false S) →
-        orPotential S * q ≤ o := by
-  intro s
-  induction s using Nat.strong_induction_on with
-  | _ s ihS =>
-    intro S hS o
-    induction o using Nat.strong_induction_on with
-    | _ o ihO =>
-      intro C hcost hC
-      by_cases hrow : ∃ i₀ : Fin m, 2 ≤ (Finset.univ.filter fun k : Fin p => (i₀, k) ∈ S).card
-      · obtain ⟨i₀, hi₀⟩ := hrow
-        obtain ⟨k₀, hk₀, k₁, hk₁, hk01⟩ :=
-          Finset.one_lt_card.mp (Nat.lt_of_lt_of_le Nat.one_lt_two hi₀)
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk₀ hk₁
-        have hex : ∀ j : Fin q,
-            ∃ (g : Fin C.size) (hop : (C.program.lines g).op = .or) (a_u a_v : Fin 2),
-              a_u ≠ a_v ∧
-              OrWitness C.program i₀ k₀ j (.gate g) ∧
-              C.program.trace interpretation (topWithoutA (q := q) i₀ k₀)
-                ((C.program.lines g).wires (hop ▸ a_u)) = false := by
-          intro j
-          refine exists_minimal_orGate C.program i₀ k₀ j (w := C.outputs (outIdx m q i₀ j)) ?_
-          refine ⟨?_, ?_, ?_⟩
-          · change C.eval interpretation (pairInput i₀ k₀ j) (outIdx m q i₀ j) = true
-            rw [hC, partialFn_outIdx, decide_eq_true_eq]
-            exact ⟨k₀, by simp [hk₀, pairInput], by simp [pairInput]⟩
-          · change C.eval interpretation (topWithoutA (q := q) i₀ k₀) (outIdx m q i₀ j) = true
-            rw [hC, partialFn_outIdx, decide_eq_true_eq]
-            refine ⟨k₁, ?_, ?_⟩
-            · simp only [hk₁, ↓reduceIte, topWithoutA, decide_eq_true_eq]
-              exact fun h => hk01 (idxA_injective h).2.symm
-            · simp only [topWithoutA, decide_eq_true_eq]
-              exact (idxA_ne_idxB i₀ k₀ k₁ j).symm
-          · change C.eval interpretation (zeroPivotInput i₀ k₀ j) (outIdx m q i₀ j) = false
-            rw [hC, partialFn_outIdx, decide_eq_false_iff_not]
-            rintro ⟨k, hA, hB⟩
-            simp only [zeroPivotInput, mkBoolMatMulInput_idxB, ne_eq, not_true_eq_false, false_or,
-              decide_eq_true_eq] at hB
-            subst hB
-            simp [hk₀, zeroPivotInput] at hA
-        choose g hop a_u a_v hauv hwit hu0 using hex
-        by_cases hinj : Function.Injective g
-        · obtain ⟨C_next, hC_next, hcost_next⟩ :=
-            exists_erased_of_injective_collapse hC (cost := orCost) rfl rfl (i₀ := i₀) (k₀ := k₀)
-              hinj (fun j => (C.program.lines (g j)).wires (hop j ▸ a_v j))
-              (fun j => wireRank_child_lt C.program (g j) _)
-              (fun j => by rw [hop j]; rfl)
-              (fun x j => by
-                have hu_false : C.program.trace interpretation
-                    (Function.update x (idxA m p q i₀ k₀) false)
-                    ((C.program.lines (g j)).wires (hop j ▸ a_u j)) = false := by
-                  have hmono := Program.trace_mono C.program
-                    (le_topWithoutA_of_eq_false (i₀ := i₀) (k₀ := k₀)
-                      (Function.update_self (idxA m p q i₀ k₀) false x))
-                    ((C.program.lines (g j)).wires (hop j ▸ a_u j))
-                  rw [hu0 j] at hmono
-                  exact Bool.eq_false_of_le_false hmono
-                rw [trace_gate_or C.program _ (hop j) (hauv j), hu_false, Bool.false_or])
-          have hcard_er : (S.erase (i₀, k₀)).card = s - 1 := by
-            rw [Finset.card_erase_of_mem hk₀, hS]
-          have hs_pos : 0 < s := by
-            rw [← hS]
-            exact Finset.card_pos.mpr ⟨(i₀, k₀), hk₀⟩
-          have hih := ihS (s - 1) (by omega) (S.erase (i₀, k₀)) hcard_er
-            (C_next.program.cost orCost) C_next rfl hC_next
-          rw [orPotential_erase_of_two_le hk₀ hi₀, Nat.add_mul, one_mul]
-          omega
-        · unfold Function.Injective at hinj
-          push Not at hinj
-          obtain ⟨j₁, j₂, hgeq, hne⟩ := hinj
-          have hw2' : OrWitness C.program i₀ k₀ j₂ (.gate (g j₁)) := by
-            rw [hgeq]
-            exact hwit j₂
-          obtain ⟨C', hC', hlt⟩ := exists_lt_cost_of_collision hC (cost := orCost) rfl hne
-            (by rw [hop j₁]; decide) (hwit j₁).1 hw2'.1 (hwit j₁).2.2 hw2'.2.2
-          have hih := ihO (C'.program.cost orCost) (hcost ▸ hlt) C' rfl hC'
-          omega
-      · push Not at hrow
-        have hzero : orPotential S = 0 :=
-          Finset.sum_eq_zero fun i _ => by have hi := hrow i; omega
-        rw [hzero, zero_mul]
-        exact Nat.zero_le _
 
 /-- **Paterson (1975) / Mehlhorn–Galil (1976) exact OR-gate lower bound** [Paterson1975],
 [MehlhornGalil1976]: every monotone Boolean circuit computing `m × p × q` Boolean matrix
@@ -1122,36 +729,35 @@ theorem le_orCost_of_computes_boolMatMul {m p q : ℕ}
     (C : Circuit signature (m * p + p * q) (m * q))
     (hC : C.Computes interpretation (boolMatMulFn m p q)) :
     m * q * (p - 1) ≤ C.program.cost orCost := by
-  have hpot : orPotential (Finset.univ : Finset (Fin m × Fin p)) = m * (p - 1) := by
-    unfold orPotential
-    simp [Finset.sum_const, Fintype.card_fin]
   rw [← partialFn_univ false] at hC
-  have h := orPotential_mul_le_orCost_of_computes_partialFn _ Finset.univ rfl
-    (C.program.cost orCost) C rfl hC
-  rw [hpot] at h
-  have hmul : m * q * (p - 1) = m * (p - 1) * q := by ring
-  rwa [hmul]
+  have h := potential_mul_le_gateCost_of_computes_partialFn false orPotential (fun S => by
+    by_cases hrow : ∃ i₀ : Fin m, 2 ≤ (Finset.univ.filter fun k : Fin p => (i₀, k) ∈ S).card
+    · obtain ⟨i₀, hi₀⟩ := hrow
+      obtain ⟨k₀, hk₀, k₁, hk₁, hk01⟩ :=
+        Finset.one_lt_card.mp (Nat.lt_of_lt_of_le Nat.one_lt_two hi₀)
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk₀ hk₁
+      refine Or.inr ⟨i₀, k₀, hk₀, orPotential_erase_of_two_le hk₀ hi₀, fun j => ?_⟩
+      rw [partialFn_outIdx, Bool.not_false, decide_eq_true_eq]
+      refine ⟨k₁, ?_, ?_⟩
+      · simp only [hk₁, ↓reduceIte, auxInput, Bool.cond_false, ne_eq, decide_eq_true_eq]
+        exact fun h => hk01 (idxA_injective h).2.symm
+      · simp only [auxInput, Bool.cond_false, ne_eq, decide_eq_true_eq]
+        exact (idxA_ne_idxB i₀ k₀ k₁ j).symm
+    · push Not at hrow
+      exact Or.inl (Finset.sum_eq_zero fun i _ =>
+        Nat.sub_eq_zero_of_le (Nat.le_of_lt_succ (hrow i))))
+    Finset.univ C hC
+  have hpot : orPotential (Finset.univ : Finset (Fin m × Fin p)) = m * (p - 1) := by
+    simp only [orPotential, Finset.mem_univ, Finset.filter_true, Finset.card_univ,
+      Fintype.card_fin, Finset.sum_const, smul_eq_mul]
+  rw [hpot, ← Nat.mul_right_comm] at h
+  exact h
 
-end OrLowerBound
+end GateLowerBounds
 
 /-! ### Part 3: Combined exact monotone circuit complexity `m * q * (2 * p - 1)` and `2 n³ - n²` -/
 
 section ExactComplexity
-
-private theorem two_mul_cube_sub_sq_eq (n : ℕ) (hn : 0 < n) :
-    2 * n ^ 3 - n ^ 2 = n * n * (2 * n - 1) := by
-  cases n with
-  | zero => exact absurd hn (lt_irrefl 0)
-  | succ k =>
-    have h2 : 2 * (k + 1) - 1 = 2 * k + 1 := by omega
-    rw [h2]
-    have hge : (k + 1) ^ 2 ≤ 2 * (k + 1) ^ 3 := by
-      have : 1 ≤ 2 * (k + 1) := by omega
-      calc (k + 1) ^ 2 = (k + 1) ^ 2 * 1 := (Nat.mul_one _).symm
-        _ ≤ (k + 1) ^ 2 * (2 * (k + 1)) := Nat.mul_le_mul_left _ this
-        _ = 2 * (k + 1) ^ 3 := by ring
-    zify [hge]
-    ring
 
 /-- Every monotone circuit computing `m × p × q` Boolean matrix multiplication uses at least
 `m * q * (2 * p - 1)` binary (`AND` + `OR`) gates, even when Boolean constants are free. -/
@@ -1163,7 +769,7 @@ theorem le_binaryCost_of_computes_boolMatMul {m p q : ℕ}
   have hor := le_orCost_of_computes_boolMatMul C hC
   rw [← Circuit.cost_andCost_add_cost_orCost]
   cases p with
-  | zero => simp
+  | zero => exact Nat.zero_le _
   | succ p' =>
     have halg : m * q * (2 * (p' + 1) - 1) = m * (p' + 1) * q + m * q * (p' + 1 - 1) := by
       have h2 : 2 * (p' + 1) - 1 = (p' + 1) + p' := by omega
@@ -1192,7 +798,14 @@ theorem ecomplexity_boolMatMulFn (m p q : ℕ) (hp : 0 < p) :
 Boolean matrix multiplication (`0 < n`) is `2 * n ^ 3 - n ^ 2`. -/
 theorem ecomplexity_boolMatMulFn_square (n : ℕ) (hn : 0 < n) :
     ecomplexity interpretation (boolMatMulFn n n n) = (2 * n ^ 3 - n ^ 2 : ℕ) := by
-  rw [ecomplexity_boolMatMulFn n n n hn, ← two_mul_cube_sub_sq_eq n hn]
+  rw [ecomplexity_boolMatMulFn n n n hn]
+  congr 1
+  cases n with
+  | zero => exact absurd hn (lt_irrefl 0)
+  | succ k =>
+    have h2 : 2 * (k + 1) - 1 = 2 * k + 1 := by omega
+    rw [h2]
+    exact (Nat.sub_eq_of_eq_add (by ring)).symm
 
 end ExactComplexity
 

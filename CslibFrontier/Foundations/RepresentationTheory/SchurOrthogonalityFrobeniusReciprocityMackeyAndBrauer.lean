@@ -12,6 +12,7 @@ public import Mathlib.GroupTheory.SpecificGroups.Quaternion
 public import Mathlib.RepresentationTheory.Character
 public import Mathlib.RepresentationTheory.Coinduced
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.ZMod.Units
 import Mathlib.FieldTheory.Minpoly.IsIntegrallyClosed
@@ -28,7 +29,9 @@ Mathlib's `Representation`, `Representation.character`, `Representation.Intertwi
 and `DihedralGroup 4`/`QuaternionGroup 2`:
 
 1. **Schur's (1905) matrix-coefficient & second character orthogonality relations:**
-   defines `charInner`, `piGroupRep`, and iterated tensor powers `tensorPowRep`, proves
+   defines `charInner`, `piGroupRep`, iterated tensor powers `tensorPowRep`, and shared
+   representation helpers (`isIrreducible_iff`, `isIrreducible_of_equiv`, `intertwinerCongrEquiv`,
+   `equivProdOfIsCompl`), proves
    `character_prod`, `character_pi`, `tensorPowRep_zero_succ_and_character`,
    `schur_matrix_coeff_and_first_orthogonality` (including `(finrank K V₁ : K) ≠ 0` and
    matrix-coefficient orthogonality across all coprime algebraically closed characteristics),
@@ -157,6 +160,85 @@ noncomputable def tensorPowRep {K : Type u} {G : Type v} {V : Type u} [Field K] 
       (repTensorPowBundle K V k).module
     Representation.tprod ρ (tensorPowRep ρ k)
 
+/-- A representation `ρ` is irreducible iff `V` is nontrivial and has no proper nonzero
+`G`-invariant `K`-submodules. -/
+theorem isIrreducible_iff {K : Type u} {G : Type v} {V : Type*} [Field K] [Monoid G]
+    [AddCommGroup V] [Module K V] (ρ : Representation K G V) :
+    ρ.IsIrreducible ↔
+      Nontrivial V ∧ ∀ W : Submodule K V, (∀ g : G, ∀ w ∈ W, ρ g w ∈ W) → W = ⊥ ∨ W = ⊤ := by
+  constructor
+  · intro h
+    have hbot_ne_top : (⊥ : Subrepresentation ρ) ≠ ⊤ := h.bot_ne_top
+    have hnt : Nontrivial V := by
+      by_contra hnot
+      rw [not_nontrivial_iff_subsingleton] at hnot
+      apply hbot_ne_top
+      ext v
+      exact ⟨fun _ => trivial, fun _ => Subsingleton.elim v 0 ▸ Submodule.zero_mem _⟩
+    refine ⟨hnt, fun W hW => ?_⟩
+    let S : Subrepresentation ρ := ⟨W, fun g _ hw => hW g _ hw⟩
+    rcases h.eq_bot_or_eq_top S with hbot | htop
+    · left; exact congrArg Subrepresentation.toSubmodule hbot
+    · right; exact congrArg Subrepresentation.toSubmodule htop
+  · rintro ⟨hnt, hsub⟩
+    have : Nontrivial (Subrepresentation ρ) :=
+      ⟨⟨⊥, ⊤, fun hbot_top => by
+        obtain ⟨v, hv⟩ := exists_ne (0 : V)
+        have hmem : v ∈ (⊥ : Subrepresentation ρ) :=
+          hbot_top.symm ▸ (trivial : v ∈ (⊤ : Subrepresentation ρ))
+        exact hv ((Submodule.mem_bot K).mp hmem)⟩⟩
+    exact ⟨fun S => by
+      rcases hsub S.toSubmodule (fun g w hw => S.apply_mem_toSubmodule g hw) with hbot | htop
+      · left; exact Subrepresentation.toSubmodule_injective hbot
+      · right; exact Subrepresentation.toSubmodule_injective htop⟩
+
+/-- Irreducibility is preserved along an equivalence of representations. -/
+theorem isIrreducible_of_equiv {K : Type u} {G : Type v} {V₁ V₂ : Type*} [Field K] [Monoid G]
+    [AddCommGroup V₁] [Module K V₁] [AddCommGroup V₂] [Module K V₂]
+    {ρ₁ : Representation K G V₁} {ρ₂ : Representation K G V₂}
+    (e : ρ₁.Equiv ρ₂) (h₁ : ρ₁.IsIrreducible) : ρ₂.IsIrreducible := by
+  rw [Representation.irreducible_iff_isSimpleModule_asModule] at h₁ ⊢
+  exact (LinearMap.isSimpleModule_iff_of_bijective
+    (Representation.IntertwiningMap.equivLinearMapAsModule ρ₁ ρ₂ e.toIntertwiningMap)
+    e.toLinearEquiv.bijective).mp h₁
+
+/-- Linear equivalence on intertwining spaces induced by equivalences on domain and codomain. -/
+@[expose] def intertwinerCongrEquiv {K : Type u} {G : Type v} {V₁ V₂ W₁ W₂ : Type*}
+    [CommSemiring K] [Monoid G]
+    [AddCommMonoid V₁] [Module K V₁] [AddCommMonoid V₂] [Module K V₂]
+    [AddCommMonoid W₁] [Module K W₁] [AddCommMonoid W₂] [Module K W₂]
+    {ρ₁ : Representation K G V₁} {ρ₂ : Representation K G V₂}
+    {σ₁ : Representation K G W₁} {σ₂ : Representation K G W₂}
+    (e₁ : ρ₁.Equiv σ₁) (e₂ : ρ₂.Equiv σ₂) :
+    (ρ₁.IntertwiningMap ρ₂) ≃ₗ[K] (σ₁.IntertwiningMap σ₂) where
+  toFun T := (e₂.toIntertwiningMap.comp T).comp e₁.symm.toIntertwiningMap
+  invFun S := (e₂.symm.toIntertwiningMap.comp S).comp e₁.toIntertwiningMap
+  map_add' _ _ := Representation.IntertwiningMap.ext (LinearMap.ext fun v => map_add e₂ _ _)
+  map_smul' _ _ := Representation.IntertwiningMap.ext (LinearMap.ext fun v => map_smul e₂ _ _)
+  left_inv T := Representation.IntertwiningMap.ext (LinearMap.ext fun v => by
+    change e₂.symm (e₂ (T (e₁.symm (e₁ v)))) = T v
+    rw [e₁.symm_apply_apply, e₂.symm_apply_apply])
+  right_inv S := Representation.IntertwiningMap.ext (LinearMap.ext fun v => by
+    change e₂ (e₂.symm (S (e₁ (e₁.symm v)))) = S v
+    rw [e₁.apply_symm_apply, e₂.apply_symm_apply])
+
+/-- Equivalence between a representation and the product of two complementary invariant
+subrepresentations. -/
+@[expose] noncomputable def equivProdOfIsCompl {K : Type u} {G : Type v} {V : Type*}
+    [Ring K] [Monoid G] [AddCommGroup V] [Module K V] (ρ : Representation K G V)
+    {W₁ W₂ : Submodule K V} (hW₁ : ∀ g w, w ∈ W₁ → ρ g w ∈ W₁)
+    (hW₂ : ∀ g w, w ∈ W₂ → ρ g w ∈ W₂) (hcompl : IsCompl W₁ W₂) :
+    ρ.Equiv ((ρ.subrepresentation W₁ hW₁).prod (ρ.subrepresentation W₂ hW₂)) :=
+  Representation.Equiv.mk (Submodule.prodEquivOfIsCompl W₁ W₂ hcompl).symm fun g =>
+    LinearMap.ext fun v => (Submodule.prodEquivOfIsCompl W₁ W₂ hcompl).injective (by
+      have hl := (Submodule.prodEquivOfIsCompl W₁ W₂ hcompl).apply_symm_apply (ρ g v)
+      have hp := (Submodule.prodEquivOfIsCompl W₁ W₂ hcompl).apply_symm_apply v
+      change (Submodule.prodEquivOfIsCompl W₁ W₂ hcompl)
+          ((Submodule.prodEquivOfIsCompl W₁ W₂ hcompl).symm (ρ g v)) =
+        ρ g ((Submodule.prodEquivOfIsCompl W₁ W₂ hcompl).symm v).1.val +
+          ρ g ((Submodule.prodEquivOfIsCompl W₁ W₂ hcompl).symm v).2.val
+      rw [hl, ← map_add]; exact congrArg (ρ g) hp.symm)
+
 section Part1Private
 
 private abbrev IsIsoRep {K : Type u} {G : Type v} {V₁ V₂ : Type*} [Field K] [Group G]
@@ -222,36 +304,6 @@ private theorem nonempty_equiv_iff {K : Type u} {G : Type v} {V₁ V₂ : Type*}
   ⟨fun ⟨φ⟩ => ⟨φ.toLinearEquiv, fun g v => LinearMap.congr_fun (φ.isIntertwining' g) v⟩,
    fun ⟨e, he⟩ => ⟨mkEquivRep e he⟩⟩
 
-private theorem isIrreducible_iff {K : Type u} {G : Type v} {V : Type*} [Field K] [Group G]
-    [AddCommGroup V] [Module K V] (ρ : Representation K G V) :
-    ρ.IsIrreducible ↔
-      Nontrivial V ∧ ∀ W : Submodule K V, (∀ g : G, ∀ w ∈ W, ρ g w ∈ W) → W = ⊥ ∨ W = ⊤ := by
-  constructor
-  · intro h
-    have hbot_ne_top : (⊥ : Subrepresentation ρ) ≠ ⊤ := h.bot_ne_top
-    have hnt : Nontrivial V := by
-      by_contra hnot
-      rw [not_nontrivial_iff_subsingleton] at hnot
-      apply hbot_ne_top
-      ext v
-      exact ⟨fun _ => trivial, fun _ => Subsingleton.elim v 0 ▸ Submodule.zero_mem _⟩
-    refine ⟨hnt, fun W hW => ?_⟩
-    let S : Subrepresentation ρ := ⟨W, fun g _ hw => hW g _ hw⟩
-    rcases h.eq_bot_or_eq_top S with hbot | htop
-    · left; exact congrArg Subrepresentation.toSubmodule hbot
-    · right; exact congrArg Subrepresentation.toSubmodule htop
-  · rintro ⟨hnt, hsub⟩
-    have : Nontrivial (Subrepresentation ρ) :=
-      ⟨⟨⊥, ⊤, fun hbot_top => by
-        obtain ⟨v, hv⟩ := exists_ne (0 : V)
-        have hmem : v ∈ (⊥ : Subrepresentation ρ) :=
-          hbot_top.symm ▸ (trivial : v ∈ (⊤ : Subrepresentation ρ))
-        exact hv ((Submodule.mem_bot K).mp hmem)⟩⟩
-    exact ⟨fun S => by
-      rcases hsub S.toSubmodule (fun g w hw => S.apply_mem_toSubmodule g hw) with hbot | htop
-      · left; exact Subrepresentation.toSubmodule_injective hbot
-      · right; exact Subrepresentation.toSubmodule_injective htop⟩
-
 private theorem isIsoGroupRep_refl {K : Type u} {G : Type v} {V : Type*} [Field K] [Group G]
     [AddCommGroup V] [Module K V] (ρ : Representation K G V) : IsIsoRep ρ ρ :=
   ⟨Representation.Equiv.refl ρ⟩
@@ -269,34 +321,6 @@ private theorem isIsoGroupRep_trans {K : Type u} {G : Type v} {V₁ V₂ V₃ : 
     (h₁₂ : IsIsoRep ρ₁ ρ₂) (h₂₃ : IsIsoRep ρ₂ ρ₃) :
     IsIsoRep ρ₁ ρ₃ :=
   h₁₂.elim fun e₁ => h₂₃.elim fun e₂ => ⟨e₁.trans e₂⟩
-
-private theorem isIrredGroupRep_of_iso {K : Type u} {G : Type v} {V₁ V₂ : Type*} [Field K]
-    [Group G] [AddCommGroup V₁] [Module K V₁] [AddCommGroup V₂] [Module K V₂]
-    {ρ₁ : Representation K G V₁} {ρ₂ : Representation K G V₂}
-    (h : IsIsoRep ρ₁ ρ₂) (h₁ : ρ₁.IsIrreducible) : ρ₂.IsIrreducible := by
-  obtain ⟨e, he⟩ := nonempty_equiv_iff.mp h
-  obtain ⟨hnt, hsub⟩ := (isIrreducible_iff ρ₁).mp h₁
-  rw [isIrreducible_iff]
-  refine ⟨e.injective.nontrivial, fun W hW => ?_⟩
-  have hinv : ∀ g : G, ∀ w ∈ W.comap e.toLinearMap, ρ₁ g w ∈ W.comap e.toLinearMap := by
-    intro g w hw
-    change e (ρ₁ g w) ∈ W
-    rw [he]
-    exact hW g (e w) hw
-  rcases hsub (W.comap e.toLinearMap) hinv with hbot | htop
-  · left
-    rw [Submodule.eq_bot_iff]
-    intro w hw
-    have hpre : e.symm w ∈ W.comap e.toLinearMap := by
-      change e (e.symm w) ∈ W; rwa [e.apply_symm_apply]
-    rw [hbot, Submodule.mem_bot] at hpre
-    exact (e.symm.map_eq_zero_iff).mp hpre
-  · right
-    rw [Submodule.eq_top_iff']
-    intro w
-    have hpre : e.symm w ∈ W.comap e.toLinearMap := htop ▸ Submodule.mem_top
-    change e (e.symm w) ∈ W at hpre
-    rwa [e.apply_symm_apply] at hpre
 
 private theorem repChar_eq_of_isIso {K : Type u} {G : Type v} {V₁ V₂ : Type*} [Field K] [Group G]
     [AddCommGroup V₁] [Module K V₁] [AddCommGroup V₂] [Module K V₂]
@@ -354,13 +378,6 @@ private theorem finrank_intertwiner_eq_charInner {K : Type u} {G : Type v} {V₁
   refine Fintype.sum_equiv (Equiv.inv G) _ _ fun g => ?_
   simp only [Equiv.inv_apply, inv_inv, mul_comm]
 
-private instance instFiniteDimensionalGroupIntertwiner {K : Type u} {G : Type v} {V₁ V₂ : Type*}
-    [Field K] [Group G] [AddCommGroup V₁] [Module K V₁] [FiniteDimensional K V₁]
-    [AddCommGroup V₂] [Module K V₂] [FiniteDimensional K V₂]
-    (ρ₁ : Representation K G V₁) (ρ₂ : Representation K G V₂) :
-    FiniteDimensional K (ρ₁.IntertwiningMap ρ₂) :=
-  (Representation.invariantsEquivIntertwiningMap ρ₁ ρ₂).finiteDimensional
-
 private theorem schur_intertwiner_zero_or_bijective {K : Type u} {G : Type v} {V₁ V₂ : Type*}
     [Field K] [Group G] [AddCommGroup V₁] [Module K V₁] [AddCommGroup V₂] [Module K V₂]
     {ρ₁ : Representation K G V₁} {ρ₂ : Representation K G V₂}
@@ -385,36 +402,6 @@ private theorem finrank_intertwiner_irred_self {K : Type u} {G : Type v} {V : Ty
     Module.finrank K (ρ.IntertwiningMap ρ) = 1 := by
   have := hρ
   exact Representation.IsIrreducible.finrank_intertwiningMap_self ρ
-
-private noncomputable def intertwinerCongrEquiv {K : Type u} {G : Type v} {V₁ V₂ W₁ W₂ : Type*}
-    [Field K] [Group G]
-    [AddCommGroup V₁] [Module K V₁] [AddCommGroup V₂] [Module K V₂]
-    [AddCommGroup W₁] [Module K W₁] [AddCommGroup W₂] [Module K W₂]
-    {ρ₁ : Representation K G V₁} {ρ₂ : Representation K G V₂}
-    {σ₁ : Representation K G W₁} {σ₂ : Representation K G W₂}
-    (h₁ : IsIsoRep ρ₁ σ₁) (h₂ : IsIsoRep ρ₂ σ₂) :
-    (ρ₁.IntertwiningMap ρ₂) ≃ₗ[K] (σ₁.IntertwiningMap σ₂) := by
-  let φ₁ : ρ₁.Equiv σ₁ := Classical.choice h₁
-  let φ₂ : ρ₂.Equiv σ₂ := Classical.choice h₂
-  exact
-    { toFun := fun T => (φ₂.toIntertwiningMap.comp T).comp φ₁.symm.toIntertwiningMap
-      invFun := fun S => (φ₂.symm.toIntertwiningMap.comp S).comp φ₁.toIntertwiningMap
-      map_add' := fun T₁ T₂ => Representation.IntertwiningMap.ext (by
-        ext v
-        change φ₂ (T₁ (φ₁.symm v) + T₂ (φ₁.symm v)) = φ₂ (T₁ (φ₁.symm v)) + φ₂ (T₂ (φ₁.symm v))
-        exact map_add φ₂ _ _)
-      map_smul' := fun c T => Representation.IntertwiningMap.ext (by
-        ext v
-        change φ₂ (c • T (φ₁.symm v)) = c • φ₂ (T (φ₁.symm v))
-        exact map_smul φ₂ c _)
-      left_inv := fun T => Representation.IntertwiningMap.ext (by
-        ext v
-        change φ₂.symm (φ₂ (T (φ₁.symm (φ₁ v)))) = T v
-        rw [φ₁.symm_apply_apply, φ₂.symm_apply_apply])
-      right_inv := fun S => Representation.IntertwiningMap.ext (by
-        ext v
-        change φ₂ (φ₂.symm (S (φ₁ (φ₁.symm v)))) = S v
-        rw [φ₁.apply_symm_apply, φ₂.apply_symm_apply]) }
 
 private theorem repChar_prod_aux {K : Type u} {G : Type v} {V₁ V₂ : Type*} [Field K] [Group G]
     [AddCommGroup V₁] [Module K V₁] [FiniteDimensional K V₁]
@@ -546,23 +533,6 @@ private theorem maschke_exists_invariant_compl {K : Type u} {G : Type v} {V : Ty
       refine Submodule.add_mem_sup (hP_mem v) ?_
       rw [LinearMap.mem_ker, map_sub, hP_fix _ (hP_mem v), sub_self]
 
-
-private theorem isIso_prod_of_isCompl {K : Type u} {G : Type v} {V : Type*} [Field K] [Group G]
-    [AddCommGroup V] [Module K V] (ρ : Representation K G V)
-    {W₁ W₂ : Submodule K V}
-    (hW₁ : ∀ g : G, ∀ w ∈ W₁, ρ g w ∈ W₁)
-    (hW₂ : ∀ g : G, ∀ w ∈ W₂, ρ g w ∈ W₂) (hc : IsCompl W₁ W₂) :
-    IsIsoRep ρ (Representation.prod (subRep ρ W₁ hW₁) (subRep ρ W₂ hW₂)) := by
-  refine ⟨mkEquivRep (Submodule.prodEquivOfIsCompl W₁ W₂ hc).symm fun g v => ?_⟩
-  apply (Submodule.prodEquivOfIsCompl W₁ W₂ hc).injective
-  rw [LinearEquiv.apply_symm_apply]
-  let p := (Submodule.prodEquivOfIsCompl W₁ W₂ hc).symm v
-  have hp : p.fst.val + p.snd.val = v := by
-    have := (Submodule.prodEquivOfIsCompl W₁ W₂ hc).apply_symm_apply v
-    exact this
-  change ρ g v = ρ g p.fst.val + ρ g p.snd.val
-  rw [← map_add, hp]
-
 private def finCastLinearEquiv (K : Type u) [Field K] {n m : ℕ} (h : n = m) :
     (Fin n → K) ≃ₗ[K] (Fin m → K) where
   toFun f k := f (k.cast h.symm)
@@ -628,7 +598,7 @@ private theorem exists_fin_irred_decomposition {K : Type u} {G : Type v} [Field 
               apply LinearMap.ext; intro f; funext i; simp }
         have hiso0 : IsIsoRep ρ σ0 :=
           ⟨mkEquivRep b.equivFun fun g v => by change b.equivFun (ρ g v) = _; simp [σ0]⟩
-        have hirr0 : Representation.IsIrreducible σ0 := isIrredGroupRep_of_iso hiso0 hirr
+        have hirr0 : Representation.IsIrreducible σ0 := hiso0.elim (isIrreducible_of_equiv · hirr)
         refine ⟨1, fun _ => n, fun _ => σ0, fun _ => hirr0, ?_⟩
         let e1 : (Fin n → K) ≃ₗ[K] (Fin 1 → (Fin n → K)) :=
           { toFun := fun v _ => v
@@ -681,11 +651,11 @@ private theorem exists_fin_irred_decomposition {K : Type u} {G : Type v} [Field 
           · intro j
             dsimp only [σ]
             rw [Fin.addCases_left]
-            exact isIrredGroupRep_of_iso (isIso_finCastGroupRep _ _) (hσ₁ j)
+            exact (isIso_finCastGroupRep _ _).elim (isIrreducible_of_equiv · (hσ₁ j))
           · intro j
             dsimp only [σ]
             rw [Fin.addCases_right]
-            exact isIrredGroupRep_of_iso (isIso_finCastGroupRep _ _) (hσ₂ j)
+            exact (isIso_finCastGroupRep _ _).elim (isIrreducible_of_equiv · (hσ₂ j))
         let eProd : ((∀ j : Fin m₁, Fin (d₁ j) → K) × (∀ j : Fin m₂, Fin (d₂ j) → K)) ≃ₗ[K]
             (∀ j : Fin (m₁ + m₂), Fin (d j) → K) :=
           { toFun := fun p => Fin.addCases (motive := fun j => Fin (d j) → K)
@@ -730,7 +700,7 @@ private theorem exists_fin_irred_decomposition {K : Type u} {G : Type v} [Field 
             (Representation.prod (piGroupRep σ₁) (piGroupRep σ₂)) :=
           ⟨mkEquivRep (e₁.prodCongr e₂) fun g v => Prod.ext (he₁ g v.fst) (he₂ g v.snd)⟩
         exact ⟨m₁ + m₂, d, σ, hσ_irred,
-          isIsoGroupRep_trans (isIso_prod_of_isCompl ρ hW₁ hW₂ hcompl)
+          isIsoGroupRep_trans ⟨equivProdOfIsCompl ρ hW₁ hW₂ hcompl⟩
             (isIsoGroupRep_trans hiso_mid hiso_prod)⟩
 
 private def intertwinerPiEquiv {K : Type u} {G : Type v} {ι : Type*} {V : ι → Type*}
@@ -1249,7 +1219,7 @@ private theorem finrank_intertwiner_irred_iso {K : Type u} {G : Type v} {V₁ V�
     {ρ₁ : Representation K G V₁} {ρ₂ : Representation K G V₂}
     (h₁ : Representation.IsIrreducible ρ₁) (hiso : IsIsoRep ρ₁ ρ₂) :
     Module.finrank K (Representation.IntertwiningMap ρ₁ ρ₂) = 1 := by
-  rw [(intertwinerCongrEquiv (isIsoGroupRep_refl ρ₁) hiso).symm.finrank_eq]
+  rw [(intertwinerCongrEquiv (.refl ρ₁) (Classical.choice hiso)).symm.finrank_eq]
   exact finrank_intertwiner_irred_self h₁
 
 private theorem charInner_irred_self {K : Type u} {G : Type v} {V : Type*}
@@ -1303,7 +1273,7 @@ private theorem exists_mult_decomp_in_system {K : Type u} {G : Type v} {V : Type
   have hmult_eq : ∀ i : Fin r,
     mult i = Module.finrank K (Representation.IntertwiningMap ρ (S.rep i)) := by
     intro i
-    rw [(intertwinerCongrEquiv hiso_m (isIsoGroupRep_refl (S.rep i))).finrank_eq,
+    rw [(intertwinerCongrEquiv (Classical.choice hiso_m) (.refl (S.rep i))).finrank_eq,
       (intertwinerPiLeftEquiv σ (S.rep i)).finrank_eq, Module.finrank_pi_fintype]
     have hterm : ∀ j : Fin m,
         Module.finrank K (Representation.IntertwiningMap (σ j) (S.rep i)) = if idx j =
@@ -1470,21 +1440,17 @@ private theorem charInner_sum_mul_irred {K : Type u} {G : Type v} [Field K] [IsA
     {r : ℕ} {d : Fin r → ℕ} (S : CompleteIrrepSystem K G r d) (c : Fin r → K) (i : Fin r) :
     (Fintype.card G : K)⁻¹ * ∑ g : G,
         (∑ j : Fin r, c j * (S.rep j).character g) * (S.rep i).character g⁻¹ = c i := by
-  simp_rw [Finset.sum_mul, mul_assoc]
-  rw [Finset.sum_comm, Finset.mul_sum, Finset.sum_eq_single i]
-  · have hp : (Fintype.card G : K)⁻¹ * ∑ g : G, c i *
-        ((S.rep i).character g * (S.rep i).character g⁻¹) =
-        c i * charInner (S.rep i).character (S.rep i).character := by
-      dsimp only [charInner]; rw [← Finset.mul_sum]; ring
-    rw [hp, charInner_irred_self hcard (S.irred i), mul_one]
-  · intro j _ hji
-    have hp : (Fintype.card G : K)⁻¹ * ∑ g : G, c j *
-        ((S.rep j).character g * (S.rep i).character g⁻¹) =
-        c j * charInner (S.rep j).character (S.rep i).character := by
-      dsimp only [charInner]; rw [← Finset.mul_sum]; ring
-    rw [hp, charInner_irred_noniso hcard (S.irred j) (S.irred i) (S.pairwise_noniso j i hji),
-      mul_zero]
-  · intro hnot; exact absurd (Finset.mem_univ i) hnot
+  calc (Fintype.card G : K)⁻¹ * ∑ g : G,
+        (∑ j : Fin r, c j * (S.rep j).character g) * (S.rep i).character g⁻¹
+      = ∑ j : Fin r, c j * charInner (S.rep j).character (S.rep i).character := by
+          sum_ring [charInner]
+    _ = c i := by
+          rw [Finset.sum_eq_single i]
+          · rw [charInner_irred_self hcard (S.irred i), mul_one]
+          · intro j _ hji
+            rw [charInner_irred_noniso hcard (S.irred j) (S.irred i) (S.pairwise_noniso j i hji),
+              mul_zero]
+          · intro hnot; exact absurd (Finset.mem_univ i) hnot
 
 end Part1SecondOrthHelpers
 
@@ -1562,15 +1528,10 @@ theorem schur_second_orthogonality_and_class_functions {K : Type u} {G : Type v}
       rw [Representation.char_conj]
     have hf'_orth : ∀ i : Fin r, charInner f' (Representation.character (S.rep i)) = 0 := by
       intro i
-      dsimp only [charInner, f']
-      simp_rw [sub_mul, Finset.sum_sub_distrib, mul_sub]
-      rw [sub_eq_zero]
-      have hrhs : (Fintype.card G : K)⁻¹ * ∑ g : G,
-          (∑ j : Fin r, charInner f (S.rep j).character * (S.rep j).character g) *
-            (S.rep i).character g⁻¹ =
-          charInner f (S.rep i).character :=
-        charInner_sum_mul_irred hcard S (fun j => charInner f (S.rep j).character) i
-      exact hrhs.symm
+      have hrhs := charInner_sum_mul_irred hcard S (fun j => charInner f (S.rep j).character) i
+      rw [← sub_self (charInner f (S.rep i).character)]
+      nth_rw 2 [← hrhs]
+      sum_ring [charInner, f']
     -- Central operator `zOp ρ := ∑ g : G, f' g⁻¹ • ρ g` vanishes on every `S.rep i`.
     have hz_zero_irred : ∀ i : Fin r, (∑ g : G, f' g⁻¹ • (S.rep i) g) = 0 := by
       intro i
@@ -1780,8 +1741,7 @@ theorem schur_second_orthogonality_and_class_functions {K : Type u} {G : Type v}
         (Fintype.card G : K)⁻¹ * ((conjClassFinset h).card : K) *
           ∑ i : Fin r,
             Representation.character (S.rep i) g * Representation.character (S.rep i) h⁻¹ := by
-      rw [hf_g, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => by ring
+      sum_ring [hf_g]
     have horb := card_centralizer_mul_card_conjClass h
     have horbK : ((Finset.univ.filter fun x : G => x * h = h * x).card : K) *
         ((conjClassFinset h).card : K) = (Fintype.card G : K) := by
@@ -1846,14 +1806,7 @@ theorem nonempty_equiv_iff_character_eq_and_isIrreducible_iff {K : Type u} {G : 
           (∑ j : Fin r, (m j : K) * Representation.character (S.rep j) g⁻¹) =
         ∑ i : Fin r, ∑ j : Fin r, (m i : K) * (m j : K) *
           charInner (Representation.character (S.rep i)) (Representation.character (S.rep j)) := by
-      simp_rw [Finset.sum_mul, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      dsimp only [charInner]
-      rw [Finset.mul_sum, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun g _ => by ring
+      sum_ring [charInner]
     rw [hsplit, Nat.cast_sum]
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [Finset.sum_eq_single i]
@@ -1930,8 +1883,8 @@ theorem nonempty_equiv_iff_character_eq_and_isIrreducible_iff {K : Type u} {G : 
       have hiso_i0 : IsIsoRep
           (piGroupRep fun i : Fin r => piGroupRep fun _ : Fin (m₁ i) => S.rep i) (S.rep i₀) :=
         ⟨mkEquivRep eSingle fun _ _ => rfl⟩
-      exact isIrredGroupRep_of_iso (isIsoGroupRep_symm (isIsoGroupRep_trans hiso₁ hiso_i0))
-        (S.irred i₀)
+      exact (isIsoGroupRep_symm (isIsoGroupRep_trans hiso₁ hiso_i0)).elim
+        (isIrreducible_of_equiv · (S.irred i₀))
 
 
 
@@ -2657,7 +2610,7 @@ private theorem isIrredGroupRep_iff_finrank_end_eq_one {K : Type u} {G : Type v}
       exists_fin_irred_decomposition hcard (Module.finrank K V) ρ rfl
     have hfin_eq : Module.finrank K (Representation.IntertwiningMap (piGroupRep σ) (piGroupRep σ))
       = 1 := by
-      rw [← (intertwinerCongrEquiv hiso hiso).finrank_eq, h1]
+      rw [← (intertwinerCongrEquiv (Classical.choice hiso) (Classical.choice hiso)).finrank_eq, h1]
     have hsum_eq : ∑ i : Fin m, ∑ j : Fin m,
         Module.finrank K (Representation.IntertwiningMap (σ i) (σ j)) = 1 := by
       rw [(intertwinerPiLeftEquiv σ (piGroupRep σ)).finrank_eq,
@@ -2691,8 +2644,8 @@ private theorem isIrredGroupRep_iff_finrank_end_eq_one {K : Type u} {G : Type v}
         left_inv := fun f => funext fun j => by fin_cases j; funext k; rfl
         right_inv := fun v => funext fun k => rfl }
     have hiso0 : IsIsoRep (piGroupRep σ) (σ 0) := ⟨mkEquivRep e1 fun _ _ => rfl⟩
-    exact isIrredGroupRep_of_iso (isIsoGroupRep_symm (isIsoGroupRep_trans hiso hiso0))
-      (hσ_irred 0)
+    exact (isIsoGroupRep_symm (isIsoGroupRep_trans hiso hiso0)).elim
+      (isIrreducible_of_equiv · (hσ_irred 0))
 
 private def intertwiner_conjTwist_doubleCoset_equiv {K : Type u} {G : Type v} {W : Type w}
     [Field K] [Group G] [AddCommGroup W] [Module K W]
@@ -2942,7 +2895,7 @@ theorem mackey_irreducibility_iff {K : Type u} {G : Type v} {W : Type w}
         (∀ i : Fin k, Representation.IntertwiningMap
           (resRep ((conjSub H (s i)).subgroupOf H) ρW) (conjTwistRep H H (s i) ρW)) :=
       (frobeniusReciprocityLeft H ρW (coindRep H ρW)).trans <|
-        (intertwinerCongrEquiv (isIsoGroupRep_refl ρW) hM).trans <|
+        (intertwinerCongrEquiv (.refl ρW) (Classical.choice hM)).trans <|
           (intertwinerPiEquiv _ ρW).trans <|
             LinearEquiv.piCongrRight fun i =>
               frobeniusReciprocityRight ((conjSub H (s i)).subgroupOf H) ρW
@@ -3812,18 +3765,13 @@ theorem frobenius_schur_indicator_and_involution_count {K : Type u} {G : Type v}
                 map_add' := fun v₁ v₂ => by
                   simp only [map_add, Finsupp.add_apply, mul_add, Finset.sum_add_distrib]
                 map_smul' := fun c v => by
-                  simp only [map_smul, Finsupp.smul_apply, smul_eq_mul, Finset.mul_sum,
-                    RingHom.id_apply]
-                  exact Finset.sum_congr rfl fun i _ =>
-                    Finset.sum_congr rfl fun j _ => by ring }
+                  sum_ring [map_smul, Finsupp.smul_apply, smul_eq_mul, RingHom.id_apply] }
             map_add' := fun u₁ u₂ => LinearMap.ext fun v => by
               simp only [LinearMap.coe_mk, AddHom.coe_mk, LinearMap.add_apply, map_add,
                 Finsupp.add_apply, add_mul, Finset.sum_add_distrib]
             map_smul' := fun c u => LinearMap.ext fun v => by
-              simp only [LinearMap.coe_mk, AddHom.coe_mk, LinearMap.smul_apply, map_smul,
-                Finsupp.smul_apply, smul_eq_mul, Finset.mul_sum, RingHom.id_apply]
-              exact Finset.sum_congr rfl fun i _ =>
-                Finset.sum_congr rfl fun j _ => by ring }
+              sum_ring [LinearMap.coe_mk, AddHom.coe_mk, LinearMap.smul_apply, map_smul,
+                Finsupp.smul_apply, smul_eq_mul, RingHom.id_apply] }
         map_add' := fun _ _ => rfl
         map_smul' := fun _ _ => rfl
         left_inv := fun B => by
@@ -3875,15 +3823,9 @@ theorem frobenius_schur_indicator_and_involution_count {K : Type u} {G : Type v}
       change B (ρ g⁻¹ (b i)) (ρ g⁻¹ (b j)) =
         ((M_act g⁻¹).transpose * eMat B * M_act g⁻¹) i j
       conv_lhs => rw [← b.sum_repr (ρ g⁻¹ (b i)), ← b.sum_repr (ρ g⁻¹ (b j))]
-      simp only [map_sum, LinearMap.sum_apply, map_smul, LinearMap.smul_apply, smul_eq_mul,
-        Matrix.mul_apply, Matrix.transpose_apply]
-      simp_rw [Finset.mul_sum, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun l _ => Finset.sum_congr rfl fun k _ => ?_
-      have heMat : eMat B k l = B (b k) (b l) := rfl
-      rw [heMat,
-        show M_act g⁻¹ k i = b.repr (ρ g⁻¹ (b i)) k from LinearMap.toMatrix_apply b b _ k i,
-        show M_act g⁻¹ l j = b.repr (ρ g⁻¹ (b j)) l from LinearMap.toMatrix_apply b b _ l j]
-      ring
+      have heMat (k l) : eMat B k l = B (b k) (b l) := rfl
+      sum_ring [map_sum, LinearMap.sum_apply, map_smul, LinearMap.smul_apply, smul_eq_mul,
+        Matrix.mul_apply, Matrix.transpose_apply, heMat, M_act, LinearMap.toMatrix_apply]
     let SymM : Submodule K (Matrix (Fin d) (Fin d) K) :=
       { carrier := {A | A.transpose = A}
         zero_mem' := Matrix.transpose_zero
@@ -4329,11 +4271,7 @@ theorem frobenius_schur_indicator_and_involution_count {K : Type u} {G : Type v}
     calc ∑ i : Fin r, frobeniusSchurInd (S.rep i) * (d i : K)
         = (Fintype.card G : K)⁻¹ * ∑ g : G,
             ∑ i : Fin r, (d i : K) * Representation.character (S.rep i) (g ^ 2) := by
-          dsimp only [frobeniusSchurInd]
-          simp_rw [Finset.mul_sum, Finset.sum_mul]
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun g _ => ?_
-          refine Finset.sum_congr rfl fun i _ => by ring
+          sum_ring [frobeniusSchurInd]
       _ = (Fintype.card G : K)⁻¹ * ∑ g : G, Representation.character (regRepFun K G) (g ^ 2) := by
           congr 1
           refine Finset.sum_congr rfl fun g _ => ?_
@@ -6118,21 +6056,11 @@ theorem burnside_brauer_faithful_tensor_power {K : Type u} {G : Type v} {V W : T
         Q.coeff k * ((Fintype.card G : K) *
           charInner (Representation.character (tensorPowRep ρ k)) (Representation.character σ)) :=
             by
-    have hterm : ∀ g : G, Q.eval (Representation.character ρ g) * Representation.character σ g⁻¹ =
-        ∑ k ∈ Finset.range (Q.natDegree + 1),
-          Q.coeff k * (Representation.character (tensorPowRep ρ k) g *
-            Representation.character σ g⁻¹) := by
-      intro g
-      rw [Polynomial.eval_eq_sum_range, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      rw [hpow_char k g, mul_assoc]
-    simp_rw [hterm]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [← Finset.mul_sum]
-    congr 1
-    dsimp only [charInner]
-    rw [← mul_assoc, mul_inv_cancel₀ hcard, one_mul]
+    have hcard_mul (f₁ f₂ : G → K) :
+        (Fintype.card G : K) * charInner f₁ f₂ = ∑ g : G, f₁ g * f₂ g⁻¹ := by
+      dsimp only [charInner]
+      rw [← mul_assoc, mul_inv_cancel₀ hcard, one_mul]
+    sum_ring [Polynomial.eval_eq_sum_range, hpow_char, hcard_mul]
   rw [hsum_expand] at hsum_Q_ne
   have hex_k : ∃ k ∈ Finset.range (Q.natDegree + 1),
       charInner (Representation.character (tensorPowRep ρ k)) (Representation.character σ) ≠ 0 := by

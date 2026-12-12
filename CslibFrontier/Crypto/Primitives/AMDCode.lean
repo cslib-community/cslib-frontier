@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.PolynomialAgreement
 import CslibFrontier.Probability.PMF.Subsingleton
@@ -172,12 +173,8 @@ theorem IsStrongAMDNonBot.isStrongAMD {S G : Type*} [AddCommGroup G]
   intro s Δ
   by_cases hΔ : Δ = 0
   · subst hΔ
-    have hz : (C.encode s).toOuterMeasure
-        {c | C.decode (c + 0) ≠ none ∧ C.decode (c + 0) ≠ some s} = 0 := by
-      rw [PMF.toOuterMeasure_apply_eq_zero_iff]
-      refine Set.disjoint_left.mpr fun c hc hmem => ?_
-      simp [C.correct s c hc] at hmem
-    rw [hz]
+    rw [toOuterMeasure_eq_zero_of_forall_notMem_support _ fun c hc hmem => by
+      simp [C.correct s c hc] at hmem]
     exact zero_le
   · refine (MeasureTheory.measure_mono (μ := (C.encode s).toOuterMeasure) ?_).trans (h s Δ hΔ)
     exact fun _ hc => hc.1

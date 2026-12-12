@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Probability.SmallBias.Correlation
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Nat.Log
@@ -67,7 +68,6 @@ supermartingales (without `MeasureTheory` or Azuma–Hoeffding filtrations):
 
 ## Main definitions
 
-* `Cslib.Circuits.Formula.Hastad.DMFormula.occ`: number of literal leaves labelled by a variable.
 * `Cslib.Circuits.Formula.Hastad.DMFormula.restrictSimplify`: single-variable restriction with
   constant propagation.
 * `Cslib.Circuits.Formula.Hastad.DMFormula.IsSiblingClean`: sibling-variable cleanliness predicate
@@ -110,72 +110,6 @@ open Cslib.BitString Finset Function
 
 variable {m : ℕ}
 
-/-- Number of literal leaves of `F` labelled by variable `v`. -/
-@[expose] def occ (v : Fin m) : DMFormula m → ℕ
-  | const _ => 0
-  | lit i _ => if i = v then 1 else 0
-  | and A B => occ v A + occ v B
-  | or A B => occ v A + occ v B
-
-@[simp] theorem occ_const (v : Fin m) (c : Bool) : (const c : DMFormula m).occ v = 0 := rfl
-
-@[simp] theorem occ_lit (v i : Fin m) (pos : Bool) :
-    (lit i pos).occ v = if i = v then 1 else 0 := rfl
-
-@[simp] theorem occ_and (v : Fin m) (A B : DMFormula m) :
-    (and A B).occ v = A.occ v + B.occ v := rfl
-
-@[simp] theorem occ_or (v : Fin m) (A B : DMFormula m) :
-    (or A B).occ v = A.occ v + B.occ v := rfl
-
-/-- The sum of variable occurrence counts across all variables equals `leafSize`. -/
-theorem sum_occ_eq_leafSize (F : DMFormula m) : ∑ v : Fin m, F.occ v = F.leafSize := by
-  induction F with
-  | const _ => simp
-  | lit i pos => simp [occ_lit]
-  | and A B ihA ihB => simp [sum_add_distrib, ihA, ihB]
-  | or A B ihA ihB => simp [sum_add_distrib, ihA, ihB]
-
-/-- Constant-propagating conjunction for single-variable restriction and cleaning. -/
-private def cleanMkAnd : DMFormula m → DMFormula m → DMFormula m
-  | const false, _ => const false
-  | const true, B => B
-  | _, const false => const false
-  | A, const true => A
-  | A, B => and A B
-
-/-- Constant-propagating disjunction for single-variable restriction and cleaning. -/
-private def cleanMkOr : DMFormula m → DMFormula m → DMFormula m
-  | const true, _ => const true
-  | const false, B => B
-  | _, const true => const true
-  | A, const false => A
-  | A, B => or A B
-
-private theorem eval_cleanMkAnd (A B : DMFormula m) (x : BitString m) :
-    (cleanMkAnd A B).eval x = (A.eval x && B.eval x) := by
-  unfold cleanMkAnd; split <;> simp
-
-private theorem eval_cleanMkOr (A B : DMFormula m) (x : BitString m) :
-    (cleanMkOr A B).eval x = (A.eval x || B.eval x) := by
-  unfold cleanMkOr; split <;> simp
-
-private theorem leafSize_cleanMkAnd_le (A B : DMFormula m) :
-    (cleanMkAnd A B).leafSize ≤ A.leafSize + B.leafSize := by
-  unfold cleanMkAnd; split <;> simp
-
-private theorem leafSize_cleanMkOr_le (A B : DMFormula m) :
-    (cleanMkOr A B).leafSize ≤ A.leafSize + B.leafSize := by
-  unfold cleanMkOr; split <;> simp
-
-private theorem occ_cleanMkAnd_le (v : Fin m) (A B : DMFormula m) :
-    (cleanMkAnd A B).occ v ≤ A.occ v + B.occ v := by
-  unfold cleanMkAnd; split <;> simp
-
-private theorem occ_cleanMkOr_le (v : Fin m) (A B : DMFormula m) :
-    (cleanMkOr A B).occ v ≤ A.occ v + B.occ v := by
-  unfold cleanMkOr; split <;> simp
-
 /-- Restrict a single variable `v` to `val` and propagate constants bottom-up. -/
 @[expose] def restrictSimplify (F : DMFormula m) (v : Fin m) (val : Bool) : DMFormula m :=
   match F with
@@ -198,11 +132,25 @@ private theorem occ_cleanMkOr_le (v : Fin m) (A B : DMFormula m) :
 
 private theorem restrictSimplify_and (A B : DMFormula m) (v : Fin m) (val : Bool) :
     (and A B).restrictSimplify v val =
-      cleanMkAnd (A.restrictSimplify v val) (B.restrictSimplify v val) := rfl
+      mkAndConst (A.restrictSimplify v val) (B.restrictSimplify v val) := by
+  dsimp only [restrictSimplify, mkAndConst]
+  cases A.restrictSimplify v val with
+  | const c => cases c <;> rfl
+  | lit _ _ | and _ _ | or _ _ =>
+    cases B.restrictSimplify v val with
+    | const d => cases d <;> rfl
+    | lit _ _ | and _ _ | or _ _ => rfl
 
 private theorem restrictSimplify_or (A B : DMFormula m) (v : Fin m) (val : Bool) :
     (or A B).restrictSimplify v val =
-      cleanMkOr (A.restrictSimplify v val) (B.restrictSimplify v val) := rfl
+      mkOrConst (A.restrictSimplify v val) (B.restrictSimplify v val) := by
+  dsimp only [restrictSimplify, mkOrConst]
+  cases A.restrictSimplify v val with
+  | const c => cases c <;> rfl
+  | lit _ _ | and _ _ | or _ _ =>
+    cases B.restrictSimplify v val with
+    | const d => cases d <;> rfl
+    | lit _ _ | and _ _ | or _ _ => rfl
 
 /-- Evaluating `F.restrictSimplify v val` at `x` equals evaluating `F` at `update x v val`. -/
 @[simp] theorem eval_restrictSimplify (F : DMFormula m) (v : Fin m) (val : Bool)
@@ -216,9 +164,9 @@ private theorem restrictSimplify_or (A B : DMFormula m) (v : Fin m) (val : Bool)
     · subst h; simp
     · simp [Function.update_of_ne h]
   | and A B ihA ihB =>
-    simp only [restrictSimplify_and, eval_cleanMkAnd, eval_and, ihA, ihB]
+    simp only [restrictSimplify_and, eval_mkAndConst, eval_and, ihA, ihB]
   | or A B ihA ihB =>
-    simp only [restrictSimplify_or, eval_cleanMkOr, eval_or, ihA, ihB]
+    simp only [restrictSimplify_or, eval_mkOrConst, eval_or, ihA, ihB]
 
 /-- Restricting `v` removes every leaf labelled by `v`, decreasing `leafSize` by at least
 `occ v`. -/
@@ -230,11 +178,11 @@ theorem leafSize_restrictSimplify_add_occ_le (F : DMFormula m) (v : Fin m) (val 
     simp only [restrictSimplify, occ_lit, leafSize_lit]
     split_ifs <;> simp
   | and A B ihA ihB =>
-    have hmk := leafSize_cleanMkAnd_le (A.restrictSimplify v val) (B.restrictSimplify v val)
+    have hmk := leafSize_mkAndConst_le (A.restrictSimplify v val) (B.restrictSimplify v val)
     simp only [restrictSimplify_and, occ_and, leafSize_and]
     omega
   | or A B ihA ihB =>
-    have hmk := leafSize_cleanMkOr_le (A.restrictSimplify v val) (B.restrictSimplify v val)
+    have hmk := leafSize_mkOrConst_le (A.restrictSimplify v val) (B.restrictSimplify v val)
     simp only [restrictSimplify_or, occ_or, leafSize_or]
     omega
 
@@ -255,11 +203,11 @@ private theorem leafSize_restrictSimplify_le (F : DMFormula m) (v : Fin m) (val 
     · rfl
     · simp [occ_lit, h]
   | and A B ihA ihB =>
-    have hmk := occ_cleanMkAnd_le v (A.restrictSimplify v val) (B.restrictSimplify v val)
+    have hmk := occ_mkAndConst_le v (A.restrictSimplify v val) (B.restrictSimplify v val)
     simp only [restrictSimplify_and]
     omega
   | or A B ihA ihB =>
-    have hmk := occ_cleanMkOr_le v (A.restrictSimplify v val) (B.restrictSimplify v val)
+    have hmk := occ_mkOrConst_le v (A.restrictSimplify v val) (B.restrictSimplify v val)
     simp only [restrictSimplify_or]
     omega
 
@@ -272,11 +220,11 @@ theorem occ_restrictSimplify_le (F : DMFormula m) (v w : Fin m) (val : Bool) :
     simp only [restrictSimplify]
     split_ifs <;> simp [occ_lit]
   | and A B ihA ihB =>
-    have hmk := occ_cleanMkAnd_le w (A.restrictSimplify v val) (B.restrictSimplify v val)
+    have hmk := occ_mkAndConst_le w (A.restrictSimplify v val) (B.restrictSimplify v val)
     simp only [restrictSimplify_and, occ_and]
     omega
   | or A B ihA ihB =>
-    have hmk := occ_cleanMkOr_le w (A.restrictSimplify v val) (B.restrictSimplify v val)
+    have hmk := occ_mkOrConst_le w (A.restrictSimplify v val) (B.restrictSimplify v val)
     simp only [restrictSimplify_or, occ_or]
     omega
 
@@ -315,7 +263,7 @@ private abbrev mkGate (isOr : Bool) (A B : DMFormula m) : DMFormula m :=
   if isOr then or A B else and A B
 
 private abbrev cleanMkGate (isOr : Bool) (A B : DMFormula m) : DMFormula m :=
-  if isOr then cleanMkOr A B else cleanMkAnd A B
+  if isOr then mkOrConst A B else mkAndConst A B
 
 private theorem leafSize_mkGate (isOr : Bool) (A B : DMFormula m) :
     (mkGate isOr A B).leafSize = A.leafSize + B.leafSize := by
@@ -548,8 +496,8 @@ theorem isSiblingClean_siblingClean (F : DMFormula m) : F.siblingClean.IsSibling
 private theorem leafSize_cleanMkGate_comm (isOr : Bool) (A B : DMFormula m) :
     (cleanMkGate isOr A B).leafSize = (cleanMkGate isOr B A).leafSize := by
   have h : ∀ A B : DMFormula m,
-      (cleanMkAnd A B).leafSize = (cleanMkAnd B A).leafSize ∧
-      (cleanMkOr A B).leafSize = (cleanMkOr B A).leafSize := by
+      (mkAndConst A B).leafSize = (mkAndConst B A).leafSize ∧
+      (mkOrConst A B).leafSize = (mkOrConst B A).leafSize := by
     intro A B; cases A with
     | const c => cases c <;> cases B with
       | const d => cases d <;> exact ⟨rfl, rfl⟩
@@ -557,7 +505,7 @@ private theorem leafSize_cleanMkGate_comm (isOr : Bool) (A B : DMFormula m) :
     | lit _ _ | and _ _ | or _ _ => cases B with
       | const d => cases d <;> exact ⟨rfl, rfl⟩
       | lit _ _ | and _ _ | or _ _ =>
-        exact ⟨by simp [cleanMkAnd, Nat.add_comm], by simp [cleanMkOr, Nat.add_comm]⟩
+        exact ⟨by simp [mkAndConst, Nat.add_comm], by simp [mkOrConst, Nat.add_comm]⟩
   cases isOr
   · exact (h A B).1
   · exact (h A B).2
@@ -569,8 +517,10 @@ private theorem drop_cleanMkGate_ge (isOr : Bool) (A B : DMFormula m) (v : Fin m
   have hmk : ((mkGate isOr A B).restrictSimplify v b).leafSize ≤
       (A.restrictSimplify v b).leafSize + (B.restrictSimplify v b).leafSize := by
     cases isOr
-    · exact leafSize_cleanMkAnd_le _ _
-    · exact leafSize_cleanMkOr_le _ _
+    · simpa only [mkGate, Bool.false_eq_true, ↓reduceIte, restrictSimplify_and] using
+        leafSize_mkAndConst_le (A.restrictSimplify v b) (B.restrictSimplify v b)
+    · simpa only [mkGate, ↓reduceIte, restrictSimplify_or] using
+        leafSize_mkOrConst_le (A.restrictSimplify v b) (B.restrictSimplify v b)
   have hA := leafSize_restrictSimplify_le A v b
   have hB := leafSize_restrictSimplify_le B v b
   rw [leafSize_mkGate]; omega
@@ -594,8 +544,8 @@ private theorem min_drop_gate_lit_left (isOr : Bool) {B : DMFormula m} {i : Fin 
     · simp [mkGate, cleanMkGate, restrictSimplify_or, restrictSimplify]
   rw [hocc, hl false, hl true, leafSize_mkGate, leafSize_lit]
   cases isOr
-  · cases p <;> simp [cleanMkGate, cleanMkAnd] <;> omega
-  · cases p <;> simp [cleanMkGate, cleanMkOr] <;> omega
+  · cases p <;> simp [cleanMkGate, mkAndConst] <;> omega
+  · cases p <;> simp [cleanMkGate, mkOrConst] <;> omega
 
 private theorem min_drop_gate_lit_right (isOr : Bool) {A : DMFormula m} {j : Fin m} {q : Bool}
     (hA1 : 1 ≤ A.leafSize) (hAo : A.occ j = 0) :
@@ -613,8 +563,10 @@ private theorem min_drop_gate_lit_right (isOr : Bool) {A : DMFormula m} {j : Fin
   have hR : ∀ b : Bool, ((mkGate isOr A (lit j q)).restrictSimplify j b).leafSize =
       ((mkGate isOr (lit j q) A).restrictSimplify j b).leafSize := by
     intro b; cases isOr
-    · exact leafSize_cleanMkGate_comm false _ _
-    · exact leafSize_cleanMkGate_comm true _ _
+    · simp only [mkGate, Bool.false_eq_true, ↓reduceIte, restrictSimplify_and]
+      exact leafSize_cleanMkGate_comm false _ _
+    · simp only [mkGate, ↓reduceIte, restrictSimplify_or]
+      exact leafSize_cleanMkGate_comm true _ _
   rw [hL, hO, hR false, hR true]
   exact min_drop_gate_lit_left isOr hA1 hAo
 
@@ -973,15 +925,7 @@ private theorem exp_neg_div_mul_rpow_le {n : ℕ} (hn : 1 ≤ n) {γ : ℝ} (hγ
       push_cast; field_simp; ring
     rw [hEq]
     exact Real.add_one_le_exp _
-  have hpow : (((n + 1 : ℕ) : ℝ) / (n : ℝ)) ^ γ ≤ Real.exp (γ / (n : ℝ)) := by
-    calc (((n + 1 : ℕ) : ℝ) / (n : ℝ)) ^ γ
-        ≤ (Real.exp (1 / (n : ℝ))) ^ γ := Real.rpow_le_rpow (by positivity) hstep hγ
-      _ = Real.exp (1 / (n : ℝ) * γ) := (Real.exp_mul _ _).symm
-      _ = Real.exp (γ / (n : ℝ)) := by ring_nf
-  rw [Real.div_rpow hn1.le hn0.le, div_le_iff₀ (Real.rpow_pos_of_pos hn0 γ)] at hpow
-  rw [Real.rpow_neg hn0.le, Real.rpow_neg hn1.le, neg_div, Real.exp_neg]
-  rw [← mul_inv, inv_le_inv₀ (by positivity) (Real.rpow_pos_of_pos hn1 γ)]
-  linarith
+  real_log [hstep]
 
 /-- Bernoulli tangent inequality: `u ^ (A - 1) * (u + A * δ) ≤ (u + δ) ^ A` for `u, δ ≥ 0` and
 `A ≥ 1`. -/
@@ -1155,8 +1099,7 @@ private theorem stateInv_heavyStep {m L₀ M K_live : ℕ} (hL₀ : 2 ≤ L₀) 
     have hexp1 : 1 - 1 / (M : ℝ) ≤ Real.exp (-(1 / (M : ℝ))) := by
       linarith [Real.add_one_le_exp (-(1 / (M : ℝ)))]
     have hprod : Real.exp (-(1 / (M : ℝ))) * Real.exp (((H + 1 : ℕ) : ℝ) / (M : ℝ)) =
-        Real.exp ((H : ℝ) / (M : ℝ)) := by
-      rw [← Real.exp_add]; congr 1; push_cast; ring
+        Real.exp ((H : ℝ) / (M : ℝ)) := by real_log
     calc ((F.restrictSimplify v b).leafSize : ℝ) * Real.exp (((H + 1 : ℕ) : ℝ) / (M : ℝ))
         ≤ (1 - 1 / (M : ℝ)) * (F.leafSize : ℝ) * Real.exp (((H + 1 : ℕ) : ℝ) / (M : ℝ)) :=
           mul_le_mul_of_nonneg_right hdrop (Real.exp_pos _).le
@@ -1170,14 +1113,12 @@ private theorem stateInv_heavyStep {m L₀ M K_live : ℕ} (hL₀ : 2 ≤ L₀) 
     have h2e : (2 : ℝ) * Real.exp ((H : ℝ) / (M : ℝ)) ≤ (L₀ : ℝ) :=
       (mul_le_mul_of_nonneg_right (Nat.ofNat_le_cast.mpr hF2) (Real.exp_pos _).le).trans hshrink
     have hL₀pos : (0 : ℝ) < L₀ := Nat.cast_pos.mpr (by omega)
-    have hlog := Real.log_le_log (by positivity) h2e
-    rw [Real.log_mul (by norm_num) (Real.exp_pos _).ne', Real.log_exp] at hlog
-    have hlog2 : (1 / 2 : ℝ) < Real.log 2 := by linarith [Real.log_two_gt_d9]
-    have hMlog2 : (1 : ℝ) ≤ (M : ℝ) * Real.log 2 := by nlinarith
-    have hmul := mul_le_mul_of_nonneg_left hlog hMpos.le
-    have hsimp : (M : ℝ) * (Real.log 2 + (H : ℝ) / (M : ℝ)) = (M : ℝ) * Real.log 2 + (H : ℝ) := by
-      field_simp
-    have hbound : ((H + 1 : ℕ) : ℝ) ≤ (M : ℝ) * Real.log L₀ := by push_cast; linarith
+    have hbound : ((H + 1 : ℕ) : ℝ) ≤ (M : ℝ) * Real.log L₀ := by
+      have hlog : Real.log 2 + (H : ℝ) / (M : ℝ) ≤ Real.log L₀ := by real_log [h2e]
+      have hMpos : (0 : ℝ) < M := Nat.cast_pos.mpr (by omega)
+      have hmul := mul_le_mul_of_nonneg_left hlog hMpos.le
+      field_simp at hmul
+      cast_nlinarith [Real.log_two_gt_d9]
     exact_mod_cast hbound.trans (Nat.le_ceil _)
   exact ⟨hbase.1, hbase.2.1, hshrink', hH', hbase.2.2.2.2⟩
 
@@ -2393,10 +2334,7 @@ private theorem finishUniform_agree_le_of_good_msg {n k ℓ M K_live L_T : ℕ} 
           mul_le_mul_of_nonneg_left hsp_le hcShrink_pos.le
       _ = ((L₀ : ℝ) / (L_T : ℝ)) ^ lam *
             (((2 * K_live + 1 : ℕ) : ℝ) / ((k * ℓ + 1 : ℕ) : ℝ)) ^ γ := by
-          simp only [cShrink]
-          rw [Real.div_rpow hL₀pos.le hLTpos.le, Real.div_rpow hKpos.le hNypos.le,
-            Real.rpow_neg hKpos.le, Real.rpow_neg hNypos.le]
-          field_simp
+          real_log [cShrink]
       _ ≤ (1 / 8 : ℝ) * ε := hshrink
   have hE_block := (sum_adaptiveExpect_blockPot_le hk hℓ hL₀2 hM hK hK2 hinv0).trans hblock
   have hE_shrink' := (mul_le_mul_of_nonneg_left hE_shrink hcShrink_pos.le).trans hshrink_val
@@ -2531,11 +2469,6 @@ private theorem nat_clog_le_two_mul_log_add_one {k : ℕ} (hk : 1 ≤ k) :
     rw [Real.log_pow, Nat.cast_sub hc, Nat.cast_one] at hlog
     cast_nlinarith [Real.log_two_gt_d9]
 
-private theorem exp_neg_three_r_add_three_log_two (r : ℕ) :
-    Real.exp (-(((3 * r + 3 : ℕ) : ℝ) * Real.log 2)) = (1 / 8 : ℝ) * (1 / 2 : ℝ) ^ (3 * r) := by
-  rw [Real.exp_neg, ← Real.log_pow, Real.exp_log (by positivity), pow_add]
-  norm_num [one_div_pow]
-
 private theorem mul_log_le_rpow_of_le_half_rpow {c β x : ℝ} (hc : 0 ≤ c) (hβ : 0 < β)
     (hx : 0 < x) (h : 2 * c / β ≤ x ^ (β / 2)) :
     c * Real.log x ≤ x ^ β := by
@@ -2571,15 +2504,12 @@ private theorem asymp_shrink_ratio_le
     nlinarith
   have hCK_pos : 0 < 66 * (C_K : ℝ) := by linarith
   have hp_rpow : x ^ ((1 - 2 * β) * a) / (66 * (C_K : ℝ)) ^ a ≤ p_inv ^ a := by
-    rw [Real.rpow_mul hxpos.le, ← Real.div_rpow (Real.rpow_nonneg hxpos.le _) hCK_pos.le]
-    exact Real.rpow_le_rpow (by positivity) hp_inv_ge_full ha_pos.le
+    real_log [hp_inv_ge_full]
   have hexp_ge : 5 / 2 - 3 * β - δ' + 3 / 8 * δ' ≤ (1 - η) + (1 - 2 * β) * a := by
     simp only [a, hη, hε₀]
     nlinarith
   have hpow_ge : x ^ (5 / 2 - 3 * β - δ') * x ^ (3 / 8 * δ') ≤
-      x ^ (1 - η) * x ^ ((1 - 2 * β) * a) := by
-    rw [← Real.rpow_add hxpos, ← Real.rpow_add hxpos]
-    exact Real.rpow_le_rpow_of_exponent_le hx1 hexp_ge
+      x ^ (1 - η) * x ^ ((1 - 2 * β) * a) := by real_log [hexp_ge]
   have hprod_ge : 8 * x ^ (5 / 2 - 3 * β - δ') ≤
       (x ^ (1 - η) / (8 * C_log)) * (x ^ ((1 - 2 * β) * a) / (66 * (C_K : ℝ)) ^ a) := by
     have hden_pos : 0 < (8 * C_log) * (66 * (C_K : ℝ)) ^ a := by positivity
@@ -2604,38 +2534,18 @@ private theorem asymp_shrink_tail_le {x β ε₀ θ p : ℝ} {r M : ℕ}
   have hxpos : 0 < x := by linarith
   have hlogx : 0 < Real.log x := Real.log_pos (by linarith)
   have h12β : 0 < 1 - 2 * β := by linarith
-  have hp_le : p ≤ (x ^ θ)⁻¹ := by
-    rw [← inv_inv p, inv_le_inv₀ (inv_pos.mpr hp_pos) (Real.rpow_pos_of_pos hxpos θ)]
-    exact hp_inv_ge_pow
   have hexp_ge : ((3 * r + 3 : ℕ) : ℝ) * Real.log 2 ≤
       (3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ) * (θ * Real.log x) := by
-    have hMmul : 8 * (r : ℝ) ≤ ε₀ ^ 2 * (1 - 2 * β) * Real.log x * (M : ℝ) := by
-      have hden : 0 < ε₀ ^ 2 * (1 - 2 * β) * Real.log x := by positivity
-      exact (div_le_iff₀' hden).mp hM_ge
+    have hMmul : 8 * (r : ℝ) ≤ ε₀ ^ 2 * (1 - 2 * β) * Real.log x * (M : ℝ) :=
+      (div_le_iff₀' (by positivity)).mp hM_ge
     have h6r : 6 * (r : ℝ) ≤ (3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ) * (θ * Real.log x) := by
-      rw [hθ]
-      have hEq : (3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ) * ((1 - 2 * β) / 2 * Real.log x) =
-          (3 / 4 : ℝ) * (ε₀ ^ 2 * (1 - 2 * β) * Real.log x * (M : ℝ)) := by ring
-      rw [hEq]
-      linarith
+      rw [hθ]; linarith
     have hlog2 : Real.log 2 < 1 := by linarith [Real.log_two_lt_d9]
     have hrR : (10 : ℝ) ≤ r := Nat.ofNat_le_cast.mpr hr10
     have h3r : ((3 * r + 3 : ℕ) : ℝ) * Real.log 2 ≤ 6 * (r : ℝ) := by
       cast_nlinarith [Real.log_pos (by norm_num : (1 : ℝ) < 2)]
     linarith
-  have hexp_nn : 0 ≤ (3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ) := by positivity
-  have h1 : p ^ ((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ)) ≤
-      Real.exp (-((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ) * (θ * Real.log x))) := by
-    calc p ^ ((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ))
-        ≤ ((x ^ θ)⁻¹) ^ ((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ)) :=
-          Real.rpow_le_rpow hp_pos.le hp_le hexp_nn
-      _ = (Real.exp (-(θ * Real.log x))) ^ ((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ)) := by
-          rw [Real.rpow_def_of_pos hxpos, ← Real.exp_neg, mul_comm]
-      _ = Real.exp (-(θ * Real.log x) * ((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ))) :=
-          (Real.exp_mul _ _).symm
-      _ = Real.exp (-((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ) * (θ * Real.log x))) := by ring_nf
-  exact h1.trans ((Real.exp_le_exp.mpr (neg_le_neg hexp_ge)).trans_eq
-    (exp_neg_three_r_add_three_log_two r))
+  real_log [hp_inv_ge_pow, hexp_ge, show (0 : ℝ) ≤ (3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ) by positivity]
 
 /-- Helper: verify the shrinkage-failure inequality of
 `card_agree_kaneWilliamsB_lt_of_adaptiveShrinkage` under the asymptotic parameter choices. -/
@@ -2673,30 +2583,15 @@ private theorem asymp_shrink_bound
   have hL0_div_le : (L₀ : ℝ) / (L_T : ℝ) ≤ p⁻¹ ^ ((3 / 2 : ℝ) * (1 - 2 * ε₀)) :=
     asymp_shrink_ratio_le hβ0 hδ' hδ'le hε₀ hη hClog hCsh hx16 hLTpos
       hCKpos hL₀_le hLT_ge (hp_inv_eq ▸ hp_inv_ge_full) hT7
-  have h1 : ((L₀ : ℝ) / (L_T : ℝ)) ^ (ε₀ * (M : ℝ)) ≤
-      p ^ (-((3 / 2 : ℝ) * (1 - 2 * ε₀) * (ε₀ * (M : ℝ)))) := by
-    have hpinv : p⁻¹ ^ ((3 / 2 : ℝ) * (1 - 2 * ε₀)) = p ^ (-((3 / 2 : ℝ) * (1 - 2 * ε₀))) := by
-      rw [Real.inv_rpow hp_pos.le, Real.rpow_neg hp_pos.le]
-    calc ((L₀ : ℝ) / (L_T : ℝ)) ^ (ε₀ * (M : ℝ))
-        ≤ (p⁻¹ ^ ((3 / 2 : ℝ) * (1 - 2 * ε₀))) ^ (ε₀ * (M : ℝ)) :=
-          Real.rpow_le_rpow (by positivity) hL0_div_le hlam_pos.le
-      _ = (p ^ (-((3 / 2 : ℝ) * (1 - 2 * ε₀)))) ^ (ε₀ * (M : ℝ)) := by rw [hpinv]
-      _ = p ^ (-((3 / 2 : ℝ) * (1 - 2 * ε₀)) * (ε₀ * (M : ℝ))) :=
-          (Real.rpow_mul hp_pos.le _ _).symm
-      _ = p ^ (-((3 / 2 : ℝ) * (1 - 2 * ε₀) * (ε₀ * (M : ℝ)))) := by ring_nf
   have hcomb : ((L₀ : ℝ) / (L_T : ℝ)) ^ (ε₀ * (M : ℝ)) *
       p ^ ((3 / 2 : ℝ) * (1 - ε₀) * (ε₀ * (M : ℝ))) ≤
       p ^ ((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ)) := by
-    calc ((L₀ : ℝ) / (L_T : ℝ)) ^ (ε₀ * (M : ℝ)) *
-          p ^ ((3 / 2 : ℝ) * (1 - ε₀) * (ε₀ * (M : ℝ)))
-        ≤ p ^ (-((3 / 2 : ℝ) * (1 - 2 * ε₀) * (ε₀ * (M : ℝ)))) *
-            p ^ ((3 / 2 : ℝ) * (1 - ε₀) * (ε₀ * (M : ℝ))) :=
-          mul_le_mul_of_nonneg_right h1 (Real.rpow_nonneg hp_pos.le _)
-      _ = p ^ (-((3 / 2 : ℝ) * (1 - 2 * ε₀) * (ε₀ * (M : ℝ))) +
-            (3 / 2 : ℝ) * (1 - ε₀) * (ε₀ * (M : ℝ))) := (Real.rpow_add hp_pos _ _).symm
-      _ = p ^ ((3 / 2 : ℝ) * ε₀ ^ 2 * (M : ℝ)) := by
-          congr 1
-          ring
+    rcases Nat.eq_zero_or_pos L₀ with rfl | hL₀pos
+    · simp only [Nat.cast_zero, zero_div, Real.zero_rpow hlam_pos.ne', zero_mul]
+      positivity
+    · have hL₀r : (0 : ℝ) < L₀ := Nat.cast_pos.mpr hL₀pos
+      have hLTr : (0 : ℝ) < L_T := Nat.cast_pos.mpr hLTpos
+      real_log [hL0_div_le]
   exact hcomb.trans (asymp_shrink_tail_le hβhalf hε₀pos hθ hx16 hr10 hp_pos
     (hp_inv_eq ▸ hp_inv_ge_pow) hM_ge)
 
@@ -2719,11 +2614,7 @@ private theorem asymp_block_bound
   have hlog2_lt : Real.log 2 < 1 := by linarith [Real.log_two_lt_d9]
   have hrR : (10 : ℝ) ≤ r := Nat.ofNat_le_cast.mpr hr10
   have hL₀pos : (0 : ℝ) < L₀ := Nat.cast_pos.mpr (by omega)
-  have hlogL₀ : Real.log (L₀ : ℝ) ≤ 4 * Real.log x := by
-    calc Real.log (L₀ : ℝ) ≤ Real.log (x ^ (4 : ℕ)) := Real.log_le_log hL₀pos hL₀_le
-      _ = 4 * Real.log x := by
-          rw [Real.log_pow]
-          norm_num
+  have hlogL₀ : Real.log (L₀ : ℝ) ≤ 4 * Real.log x := by real_log [hL₀_le]
   have hlogL₀_nn : 0 ≤ Real.log (L₀ : ℝ) :=
     Real.log_nonneg (by exact_mod_cast (show 1 ≤ L₀ by omega))
   have hMlog : (M : ℝ) * Real.log (L₀ : ℝ) ≤ (4 * A_M + 1) * (r : ℝ) := by
@@ -2757,14 +2648,7 @@ private theorem asymp_block_bound
         mul_le_mul_of_nonneg_left hlog2_lt.le (Nat.cast_nonneg _)
       cast_linarith
     nlinarith
-  have hexp_eq : ((16 * r : ℕ) : ℝ) * (2 : ℝ) ^ ⌈(M : ℝ) * Real.log (L₀ : ℝ)⌉₊ *
-      Real.exp (-((C_K : ℝ) * (r : ℝ))) =
-      Real.exp (Real.log ((16 * r : ℕ) : ℝ) +
-        (⌈(M : ℝ) * Real.log (L₀ : ℝ)⌉₊ : ℝ) * Real.log 2 - (C_K : ℝ) * (r : ℝ)) := by
-    rw [sub_eq_add_neg, Real.exp_add, Real.exp_add, Real.exp_log hk_pos,
-      ← Real.log_pow (2 : ℝ) ⌈(M : ℝ) * Real.log (L₀ : ℝ)⌉₊, Real.exp_log (by positivity)]
-  rw [hexp_eq, ← exp_neg_three_r_add_three_log_two r]
-  exact Real.exp_le_exp.mpr (by linarith)
+  real_log [hlog_sum]
 
 private theorem asymp_verify_LT_bounds {β η C_log : ℝ} {n r : ℕ}
     (hη0 : 0 < η) (hClog : C_log = 1 + 2 / η) (hx16 : 16 ≤ (n : ℝ)) (hr10 : 10 ≤ r)

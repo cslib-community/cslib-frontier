@@ -11,14 +11,14 @@ public import CslibFrontier.GameTheory.Bayesian.Basic
 public import CslibFrontier.GameTheory.Strategic.Correlated
 public import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Expect
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Option
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Mediated games and `k`-resilient correlated equilibria
@@ -425,22 +425,13 @@ theorem ofPayoffGame_isExAnteKResilientCE_one_iff (G₀ : PayoffGame ι S)
         exact Finset.mem_singleton.mp j.property
       · intro h'; exact absurd (Finset.mem_univ _) h'
     rw [hprod]
-    simp only [devEA, PMF.map_apply]
+    simp only [devEA]
     have hs_eq : (fun m : ({i} : Finset ι) =>
         (Finset.mem_singleton.mp m.property).symm ▸ s i) = fun m => s m.val := by
       funext m; obtain ⟨m, hm⟩ := m; obtain rfl := Finset.mem_singleton.mp hm; rfl
     rw [hs_eq]
-    rw [tsum_eq_single aC]
-    · simp
-    · intro b hb
-      have hne : aC ⟨i, Finset.mem_singleton_self i⟩ ≠ b ⟨i, Finset.mem_singleton_self i⟩ := by
-        intro heq
-        apply hb
-        funext j
-        obtain ⟨j, hj⟩ := j
-        obtain rfl := Finset.mem_singleton.mp hj
-        exact heq.symm
-      simp [hne]
+    refine (Cslib.Probability.PMF.map_apply_eq_of_unique _ (a₀ := aC) rfl fun b _ heq => ?_).symm
+    funext ⟨j, hj⟩; obtain rfl := Finset.mem_singleton.mp hj; exact heq
   rw [hkern]
   exact h {i} (by simp) devEA i (Finset.mem_singleton_self i)
 
@@ -620,11 +611,7 @@ theorem evenParityUniform_isExAnte2ResilientCE :
         ((1 / 4 : ℝ) * ∑ p : Bool × Bool,
           parityAntiCoordGame.payoff i
             (patchCoalition C (fun j : C => δ j (recVec p j.val)) (recVec p))) := by
-    simp_rw [hpi_eq, PMF.sum_map_mul]
-    rw [Finset.sum_comm, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun δ _ => ?_
-    rw [← Finset.mul_sum]
-    ring
+    sum_ring [hpi_eq, PMF.sum_map_mul]
   rw [havg]
   exact PMF.sum_mul_le tablePMF _ (3 / 2) hdet
 

@@ -1,13 +1,16 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF
+import Mathlib.Algebra.Algebra.Bilinear
 import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Negligible.Basic
@@ -17,29 +20,186 @@ import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Dodis–Yampolskiy VRF security and `q`-DBDHI assumption clients
+# Dodis–Yampolskiy VRF Correctness, Encoding, and Security Tests
 
-An ordinary `module` client of `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security`:
-
-1. **Checked `rfl` encoding layouts & `fun_prop` certificates:** verifies that
-   `encWordSecretKey`, `encWordPublicKey`, `encWordKeyPair`, `encWordEvalOutput`,
-   `encWordChooseInput`, `encWordChoice`, and `encWordGuessInput` preserve the exact encoded bit
-   strings of the former nested `encProd` tuple encodings, and checks `fun_prop` synthesis for
-   `dyWordKeyGen`, `dyWordEvalWithProof`, and `dyWordVerify`.
-2. **Pairing fixture (`primePairing`):** instantiates `PairingGroupFamily` over the additive
-   prime-order residue groups `ZMod p` from `CslibFrontierTests.Crypto.PrimeFieldGroups`.
-3. **Concrete word-level execution & boundary checks (`d5`, `d7`):** tests `dyWordEvalWithProof`,
-   `dyWordVerify`, rejection at the undefined input `(s + x) ≡ 0 (mod q)`, rejection of tampered
-   outputs/proofs, `dyWordVerify_dyWordEvalWithProof`, and identity-base rejection at `g₀' = 0`.
-4. **Nonvacuity witness (`not_qDbdhi_const`):** derives `¬ P.QDBDHI degree fun _ => PMF.pure d`
-   directly from `PairingGroupFamily.QDBDHI.negligible_expected_inv_order` for every pairing
-   family `P`, degree bound `degree`, and fixed group descriptor `d`.
-5. **Bertrand-prime asymptotic instantiation:** certifies an adaptive oracle-querying
-   `VRFAdversary.IsPPT` witness (`queryVrfAdversary`) and instantiates
-   `PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure` on Bertrand primes `2 ^ n < p ≤ 2 * 2 ^ n`.
+Consolidated concrete VRF evaluation, `enc_structure` layout checks, and security tests.
 -/
 
 set_option linter.privateModule false
+
+section
+
+namespace CslibFrontierTests.Crypto.DodisYampolskiyVRF
+
+open Cslib.Crypto.DodisYampolskiyVRF
+open Cslib.Probability
+open scoped ENNReal
+
+/-- Concrete multiplicative pairing parameters over `ZMod q` with `g₁ = 1` and `g₂ = 1`. -/
+def multParams (q : ℕ) : Params q (ZMod q) (ZMod q) (ZMod q) where
+  pair := LinearMap.mul (ZMod q) (ZMod q)
+  g₁ := 1
+  g₂ := 1
+
+/-- Degenerate zero-pairing parameters over `ZMod q` (`pair = 0`, violating left
+non-degeneracy). -/
+def zeroPairParams (q : ℕ) : Params q (ZMod q) (ZMod q) (ZMod q) where
+  pair := 0
+  g₁ := 1
+  g₂ := 1
+
+/-- Left-nondegenerate parameters over `ZMod q` with `g₁ = 0`, making `target = 0`. -/
+def zeroG1Params (q : ℕ) : Params q (ZMod q) (ZMod q) (ZMod q) where
+  pair := LinearMap.mul (ZMod q) (ZMod q)
+  g₁ := 0
+  g₂ := 1
+
+private theorem multParams_leftNondegenerate (q : ℕ) : (multParams q).LeftNondegenerate := by
+  intro a ha
+  simpa [multParams] using ha
+
+private theorem zeroG1Params_leftNondegenerate (q : ℕ) : (zeroG1Params q).LeftNondegenerate := by
+  intro a ha
+  simpa [zeroG1Params] using ha
+
+private theorem multParams_target_ne_zero (q : ℕ) (hq : 1 < q) :
+    (multParams q).target ≠ 0 := by
+  have : Nontrivial (ZMod q) := ZMod.nontrivial_iff.mpr hq.ne'
+  simp [multParams, Params.target]
+
+/- ### Exhaustive `ZMod 7` completeness, injectivity, and negative witnesses -/
+
+/-- Exhaustive check over all `49` `(s, x)` pairs in `ZMod 7`: completeness of `verify` and
+specification of `evalWithProof`. -/
+theorem zmod7_exhaustive_completeness :
+    ∀ s x : ZMod 7,
+      (s + x ≠ 0 →
+        (multParams 7).verify ((multParams 7).pk s) x ((multParams 7).eval s x)
+            ((multParams 7).proof s x) ∧
+          (multParams 7).evalWithProof s x =
+            some ⟨(multParams 7).eval s x, (multParams 7).proof s x⟩) ∧
+      (s + x = 0 →
+        (multParams 7).evalWithProof s x = none ∧
+          ∀ y π : ZMod 7, ¬ (multParams 7).verify ((multParams 7).pk s) x y π) := by
+  decide +kernel
+
+/-- Exhaustive check over `ZMod 7`: `eval s` is injective on `ZMod 7`. -/
+theorem zmod7_exhaustive_injectivity :
+    ∀ s x₁ x₂ : ZMod 7,
+      (multParams 7).eval s x₁ = (multParams 7).eval s x₂ → x₁ = x₂ := by
+  decide +kernel
+
+/-- Exact `PMF` output uniformity over `ZMod 7`: `eval 3` maps uniform valid inputs to the
+uniform distribution on `(ZMod 7) \ {0}` with mass `6⁻¹` on nonzero outputs and `0` on `0`. -/
+theorem zmod7_pmf_uniformity :
+    (((PMF.uniformOfFinset (validInputs (3 : ZMod 7))
+          (@validInputs_nonempty 7 ⟨by decide⟩ 3)).map
+        ((multParams 7).eval 3)) 4 = (6 : ℝ≥0∞)⁻¹) ∧
+    (((PMF.uniformOfFinset (validInputs (3 : ZMod 7))
+          (@validInputs_nonempty 7 ⟨by decide⟩ 3)).map
+        ((multParams 7).eval 3)) 0 = 0) := by
+  have hcard : ((Finset.univ : Finset (ZMod 7)).erase 0).card = 6 := by decide
+  have h4' : (4 : ZMod 7) ∈ (Finset.univ : Finset (ZMod 7)).erase 0 := by decide
+  have h0' : (0 : ZMod 7) ∉ (Finset.univ : Finset (ZMod 7)).erase 0 := by decide
+  have : Fact (Nat.Prime 7) := ⟨by decide⟩
+  have hz : (multParams 7).target ≠ 0 := multParams_target_ne_zero 7 (by decide)
+  have hspan : (multParams 7).nonzeroTargetSpan = (Finset.univ : Finset (ZMod 7)).erase 0 :=
+    (multParams 7).nonzeroTargetSpan_eq_erase_zero (ZMod.card 7) hz
+  have hmap := (multParams 7).map_eval_validInputs hz (3 : ZMod 7)
+  rw [hmap]
+  constructor
+  · have h4 : (4 : ZMod 7) ∈ (multParams 7).nonzeroTargetSpan := hspan ▸ h4'
+    rw [PMF.uniformOfFinset_apply, ite_eq_left h4, hspan, hcard]
+    norm_num
+  · have h0 : (0 : ZMod 7) ∉ (multParams 7).nonzeroTargetSpan := hspan ▸ h0'
+    rw [PMF.uniformOfFinset_apply, ite_eq_right h0]
+
+/- ### `ZMod 11` evaluations, witness checks, and secret-key `PMF` uniformity -/
+
+/-- Exhaustive completeness over all `x : ZMod 11` at `s = 3`, concrete `eval`/`proof` values at
+`x = 5` (`(3 + 5)⁻¹ = 7` in `ZMod 11`), and `q`-DBDHI / `q`-SDH algebraic witness identities. -/
+theorem zmod11_completeness_and_witnesses :
+    (∀ x : ZMod 11, x ≠ 8 →
+      (multParams 11).verify ((multParams 11).pk 3) x ((multParams 11).eval 3 x)
+        ((multParams 11).proof 3 x)) ∧
+    (multParams 11).eval 3 5 = 7 ∧
+    (multParams 11).proof 3 5 = 7 ∧
+    ((3 + 5 : ZMod 11) • (multParams 11).eval 3 5 = (multParams 11).target) ∧
+    ((3 + 5 : ZMod 11) • (multParams 11).proof 3 5 = (multParams 11).g₁) := by
+  have hdec :
+      (∀ x : ZMod 11, x ≠ 8 →
+        (multParams 11).verify ((multParams 11).pk 3) x ((multParams 11).eval 3 x)
+          ((multParams 11).proof 3 x)) ∧
+      (multParams 11).eval 3 5 = 7 ∧
+      (multParams 11).proof 3 5 = 7 := by
+    decide +kernel
+  refine ⟨hdec.left, hdec.right.left, hdec.right.right, ?_⟩
+  have hv := hdec.left 5 (by decide)
+  exact ⟨(multParams 11).dbdhi_witness_of_verify hv,
+    (multParams 11).sdh_witness_of_verify (multParams_leftNondegenerate 11) hv⟩
+
+/-- `PMF` output uniformity over secret keys for `ZMod 11` at input `x = 5`: uniform `s ≠ 6`
+induces mass `10⁻¹` on `y = 2` and `0` on `y = 0`. -/
+theorem zmod11_secret_pmf :
+    (((PMF.uniformOfFinset (validInputs (5 : ZMod 11))
+          (@validInputs_nonempty 11 ⟨by decide⟩ 5)).map
+        (fun s => (multParams 11).eval s 5)) 2 = (10 : ℝ≥0∞)⁻¹) ∧
+    (((PMF.uniformOfFinset (validInputs (5 : ZMod 11))
+          (@validInputs_nonempty 11 ⟨by decide⟩ 5)).map
+        (fun s => (multParams 11).eval s 5)) 0 = 0) := by
+  have hcard : ((Finset.univ : Finset (ZMod 11)).erase 0).card = 10 := by decide
+  have h2' : (2 : ZMod 11) ∈ (Finset.univ : Finset (ZMod 11)).erase 0 := by decide
+  have h0' : (0 : ZMod 11) ∉ (Finset.univ : Finset (ZMod 11)).erase 0 := by decide
+  have : Fact (Nat.Prime 11) := ⟨by decide⟩
+  have hz : (multParams 11).target ≠ 0 := multParams_target_ne_zero 11 (by decide)
+  have hspan : (multParams 11).nonzeroTargetSpan = (Finset.univ : Finset (ZMod 11)).erase 0 :=
+    (multParams 11).nonzeroTargetSpan_eq_erase_zero (ZMod.card 11) hz
+  have hmap := (multParams 11).map_eval_validSecrets hz (5 : ZMod 11)
+  rw [hmap]
+  constructor
+  · have h2 : (2 : ZMod 11) ∈ (multParams 11).nonzeroTargetSpan := hspan ▸ h2'
+    rw [PMF.uniformOfFinset_apply, ite_eq_left h2, hspan, hcard]
+    norm_num
+  · have h0 : (0 : ZMod 11) ∉ (multParams 11).nonzeroTargetSpan := hspan ▸ h0'
+    rw [PMF.uniformOfFinset_apply, ite_eq_right h0]
+
+/- ### Negative and boundary witnesses -/
+
+/-- Negative witnesses in `ZMod 11`: forbidden point `s = 5, x = 6` (`5 + 6 = 0`) rejects all
+`(y, π)`, and tampering with either `y` or `π` at `s = 3, x = 5` is rejected. -/
+theorem zmod11_negative_witnesses :
+    (multParams 11).evalWithProof 5 6 = none ∧
+    (∀ y π : ZMod 11, ¬ (multParams 11).verify ((multParams 11).pk 5) 6 y π) ∧
+    ¬ (multParams 11).verify ((multParams 11).pk 3) 5 6 7 ∧
+    ¬ (multParams 11).verify ((multParams 11).pk 3) 5 7 6 := by
+  decide +kernel
+
+/-- Degenerate `zeroPairParams 7` fails `LeftNondegenerate` and breaks uniqueness even at an
+admissible point `s = 1, x = 2` (`1 + 2 ≠ 0`): both `(0, 1)` and `(0, 2)` verify. -/
+theorem zeroPair_breaks_uniqueness_at_admissible_input :
+    ¬ (zeroPairParams 7).LeftNondegenerate ∧
+    (zeroPairParams 7).verify ((zeroPairParams 7).pk 1) 2 0 1 ∧
+    (zeroPairParams 7).verify ((zeroPairParams 7).pk 1) 2 0 2 := by
+  refine ⟨?_, by decide, by decide⟩
+  intro hnd
+  have h1 : (1 : ZMod 7) = 0 := hnd 1 (by simp [zeroPairParams])
+  exact (by decide : (1 : ZMod 7) ≠ 0) h1
+
+/-- Left-nondegenerate `zeroG1Params 7` satisfies `LeftNondegenerate` with `target = 0` and breaks
+uniqueness at the forbidden point `s = 3, x = 4` (`3 + 4 = 0`): both `(0, 0)` and `(1, 1)` verify,
+demonstrating that `P.target ≠ 0` is strictly needed alongside `LeftNondegenerate`. -/
+theorem zeroG1_leftNondegenerate_breaks_uniqueness_at_forbidden_input :
+    (zeroG1Params 7).LeftNondegenerate ∧
+    (zeroG1Params 7).target = 0 ∧
+    (zeroG1Params 7).verify ((zeroG1Params 7).pk 3) 4 0 0 ∧
+    (zeroG1Params 7).verify ((zeroG1Params 7).pk 3) 4 1 1 :=
+  ⟨zeroG1Params_leftNondegenerate 7, by decide, by decide, by decide⟩
+
+end CslibFrontierTests.Crypto.DodisYampolskiyVRF
+
+end
+
+section
 
 noncomputable section
 
@@ -50,7 +210,7 @@ open Cslib.Crypto.PairingGroupFamily Cslib.Crypto.DodisYampolskiyVRF Turing.Mult
 open CslibFrontierTests.Crypto.PrimeFieldGroups
 open scoped ENNReal NNReal
 
-/-! ### Checked encoding-layout equalities and `fun_prop` composition -/
+/- ### Checked encoding-layout equalities and `fun_prop` composition -/
 
 example (δ s : ℕ) : encWordSecretKey ⟨δ, s⟩ = encProd encNat encNat (δ, s) := rfl
 
@@ -89,7 +249,7 @@ example (P : PairingGroupFamily) (pk : WordPublicKey) (x : ℕ) :
     ComputableInPolyTime (fun p : P.G₀.Desc × WordEvalOutput => dyWordVerify P p.1 pk x p.2)
       (encProd P.G₀.encDesc encWordEvalOutput) encBool := by fun_prop
 
-/-! ### Pairing fixture over `primeFields` -/
+/- ### Pairing fixture over `primeFields` -/
 
 /-- Multiplication modulo `p` of encoded residues. -/
 private def primePairEncoded : PrimeDesc × List Bool × List Bool → List Bool
@@ -116,7 +276,7 @@ private abbrev primePairing : PairingGroupFamily where
         (Decoder.nat.computableInPolyTime.comp hxy.snd'))
       (computableInPolyTime_val.comp hp.fst')).encoding_comp
 
-/-! ### Concrete word-level VRF execution, rejection, and uniqueness on `d5` and `d7` -/
+/- ### Concrete word-level VRF execution, rejection, and uniqueness on `d5` and `d7` -/
 
 private abbrev d5 : PrimeDesc := ⟨5, by norm_num⟩
 private abbrev d7 : PrimeDesc := ⟨7, by norm_num⟩
@@ -212,7 +372,7 @@ example :
     Bool.eq_false_iff.mpr <| (dyWordVerify_iff_verify primePairing d5 0 _ 2 _ _).not.mpr
     (fun ⟨h0, _⟩ => h0 rfl)⟩
 
-/-! ### Nonvacuity of `PairingGroupFamily.QDBDHI` -/
+/- ### Nonvacuity of `PairingGroupFamily.QDBDHI` -/
 
 /-- **`q`-DBDHI fails for every fixed pairing group**, as an immediate corollary of
 `QDBDHI.negligible_expected_inv_order`. -/
@@ -222,7 +382,7 @@ private theorem not_qDbdhi_const (P : PairingGroupFamily) (degree : ℕ → ℕ)
     hQDBDHI.negligible_expected_inv_order.congr fun _ => by
       simp [PMF.pure_apply, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
 
-/-! ### Adaptive PPT VRF adversary and Bertrand-prime asymptotic instantiation -/
+/- ### Adaptive PPT VRF adversary and Bertrand-prime asymptotic instantiation -/
 
 /-- Adaptive VRF adversary making one evaluation oracle query on `0`, adapting `xStar ∈ {1, 2}`
 from the oracle reply, threading `pk.baseWord` and oracle response bits into `stateWord`, and
@@ -260,4 +420,332 @@ example
   exact QDBDHI.dyVrfPreChallengeSecure primePairing hB hdeg hQDBDHI
     queryVrfAdversary queryVrfAdversary_isPPT
 
+-- Exposed `dyVrfToQDBDHIDistinguisher` boundary witnesses and `qDbdhiGame_eq_bind_qDbdhiAtDesc`
+-- under ordinary `import` (without `import all`):
+example (powers₀ : List (primePairing.G₀.Carrier d5)) (u₁ : primePairing.G₁.Carrier d5)
+    (z : primePairing.GT.Carrier d5) :
+    dyVrfToQDBDHIDistinguisher primePairing (fun _ => 0) queryVrfAdversary 0 d5 powers₀ u₁ z =
+      pure false ∧
+    dyVrfToQDBDHIDistinguisher primePairing (fun _ => 6) queryVrfAdversary 0 d5 powers₀ u₁ z =
+      pure false :=
+  ⟨by simp [dyVrfToQDBDHIDistinguisher],
+    dyVrfToQDBDHIDistinguisher_eq_pure_false_of_not_bounds primePairing (fun _ => 6)
+      queryVrfAdversary 0 d5 powers₀ u₁ z (by decide)⟩
+
+example :
+    primePairing.qDbdhiRealGame (fun n => n + 1) (fun _ => PMF.pure d5)
+        (dyVrfToQDBDHIDistinguisher primePairing (fun _ => 0) queryVrfAdversary) 0 =
+      PMF.pure false := by
+  have h := qDbdhiGame_eq_bind_qDbdhiAtDesc primePairing (fun n => n + 1) (fun _ => 0)
+    (fun _ => PMF.pure d5) queryVrfAdversary 0 true
+  simp only [↓reduceIte, PMF.pure_bind] at h
+  rw [h]
+  simp [qDbdhiAtDesc, PMF.bind_const]
+
+/- ### In-range ordinary-`import` unfolding checks for `dyVrfToQDBDHIDistinguisher` and
+`Detail.*` -/
+
+private def simWitnessAdv : VRFAdversary primePairing where
+  choose _ _ pk := do
+    let resp ← ProbOracleComp.query ((), encNat 1)
+    pure ⟨0, resp ++ pk.baseWord⟩
+  guess _ yStarWord stateWord := pure (!(yStarWord.isEmpty || stateWord.isEmpty))
+
+private lemma zmod5_one_eval_powers_one (m : ℕ) :
+    let powers₀ : List (primePairing.G₀.Carrier d5) :=
+      List.ofFn fun i : Fin (m + 1) => ((1 : ZMod 5) ^ i.val) • primePairing.G₀.generator d5
+    let powersWords := powers₀.map (primePairing.G₀.encode d5)
+    ∀ coeffs : List ℕ, coeffs.length ≤ m + 1 →
+      Polynomial.evalCoeffList (1 : ZMod 5) (coeffs.map Nat.cast) = 1 →
+      primePairing.G₀.evalPowers (primePairing.G₀.elemLenBound d5) d5 coeffs powersWords =
+        primePairing.G₀.encode d5 (1 : ZMod 5) := by
+  intro powers₀ powersWords coeffs hlen heval
+  rw [primePairing.G₀.evalPowers_ofFn (primePairing.G₀.elemLenBound d5) d5
+    (primePairing.G₀.length_encode_le_elemLenBound d5) (1 : ZMod 5)
+    (primePairing.G₀.generator d5) (m + 1) coeffs hlen, heval]
+  rfl
+
+example :
+    let powers₀ : List (primePairing.G₀.Carrier d5) :=
+      List.ofFn fun i : Fin 3 => ((1 : ZMod 5) ^ i.val) • primePairing.G₀.generator d5
+    let powersWords := powers₀.map (primePairing.G₀.encode d5)
+    Detail.dyVrfSimReply primePairing 2 d5 0 1 powersWords 1 =
+      encWordEvalOutput ⟨Nat.bits 1, Nat.bits 1⟩ ∧
+    Detail.dyVrfSimOracle primePairing 2 d5 0 1 powersWords ((), encNat 1) false =
+      pure (encWordEvalOutput ⟨Nat.bits 1, Nat.bits 1⟩, false) ∧
+    Detail.dyVrfSimOracle primePairing 2 d5 0 1 powersWords ((), encNat 0) false =
+      pure ([], true) ∧
+    Detail.dyVrfSimOracle primePairing 2 d5 0 1 powersWords ((), encNat 2) false =
+      pure ([], false) := by
+  intro powers₀ powersWords
+  have h2ne : (2 : ZMod 5) ≠ 0 := by decide
+  have : NeZero (primePairing.G₀.order d5) := ⟨by decide⟩
+  have hNone :
+      Polynomial.evalCoeffList (1 : ZMod 5) ((shiftedLinearPoly 5 2 0 none).map Nat.cast) = 2 := by
+    rw [evalCoeffList_shiftedLinearPoly_none]
+    decide
+  have hSome :
+      Polynomial.evalCoeffList (1 : ZMod 5)
+        ((shiftedLinearPoly 5 2 0 (some 1)).map Nat.cast) = 1 := by
+    have : Fact (Nat.Prime 5) := ⟨by norm_num⟩
+    have hmul := evalCoeffList_shiftedLinearPoly_some (q := 5) (bound := 2) (xGuess := 0) (x := 1)
+      (by decide) (by decide) (1 : ZMod 5)
+    rw [hNone] at hmul
+    have h2 : (1 : ZMod 5) + (((1 : ℕ) : ZMod 5) - ((0 : ℕ) : ZMod 5)) = 2 := by ring
+    rw [h2] at hmul
+    exact mul_left_cancel₀ h2ne hmul
+  have hlen : (shiftedLinearPoly 5 2 0 (some (min 2 1))).length ≤ 3 :=
+    (length_shiftedLinearPoly_le _ _ _ _).trans (by decide)
+  have hSmul := primePairing.G₀.smul_encode d5 1 (1 : ZMod 5)
+  have hPair := primePairing.pairEncoded_encode d5 (1 : ZMod 5) (1 : ZMod 5)
+  have hReply :
+      Detail.dyVrfSimReply primePairing 2 d5 0 1 powersWords 1 =
+        encWordEvalOutput ⟨Nat.bits 1, Nat.bits 1⟩ := by
+    dsimp only [Detail.dyVrfSimReply]
+    rw [zmod5_one_eval_powers_one 2 _ hlen hSome]
+    dsimp only [primePairing, primeFields, self] at hSmul hPair ⊢
+    rw [hSmul]
+    simp only [Nat.cast_one, one_smul]
+    rw [show (ZMod.val (1 : ZMod 5)).bits = (1 : ZMod 5).val.bits from rfl,
+      hPair, LinearMap.mul_apply', one_mul]
+    rfl
+  refine ⟨hReply, ?_, ?_, ?_⟩
+  · dsimp only [Detail.dyVrfSimOracle]
+    rw [show ofBits (encNat 1) = 1 from ofBits_bits 1]
+    simp [hReply]
+  · dsimp only [Detail.dyVrfSimOracle]
+    rw [show ofBits (encNat 0) = 0 from ofBits_bits 0]
+    simp
+  · dsimp only [Detail.dyVrfSimOracle]
+    rw [show ofBits (encNat 2) = 2 from ofBits_bits 2]
+    simp
+
+private lemma simWitness_bad_pk {r : ℕ} (hr5 : r < 5) (z : ZMod 5) :
+    let powers₀ : List (primePairing.G₀.Carrier d5) :=
+      List.ofFn fun i : Fin 2 => ((1 : ZMod 5) ^ i.val) • primePairing.G₀.generator d5
+    let x : QDBDHIInput primePairing :=
+      ⟨0, d5, powers₀, (1 : ZMod 5) • primePairing.G₁.generator d5,
+        z • primePairing.GT.generator d5⟩
+    Detail.dyVrfSimBad primePairing (fun _ => 1) x 0 = false ∧
+    Detail.dyVrfSimPublicKey primePairing (fun _ => 1) x 0 r = ⟨r.bits, Nat.bits 1⟩ := by
+  intro powers₀ x
+  have : NeZero (primePairing.G₀.order d5) := ⟨by decide⟩
+  have hf :
+      Polynomial.evalCoeffList (1 : ZMod 5) ((shiftedLinearPoly 5 1 0 none).map Nat.cast) = 1 := by
+    rw [evalCoeffList_shiftedLinearPoly_none]
+    decide
+  have hflen : (shiftedLinearPoly (primePairing.G₀.order d5) 1 0 none).length ≤ 2 :=
+    length_shiftedLinearPoly_le _ _ _ _
+  have hevalBase := zmod5_one_eval_powers_one 1 _ hflen hf
+  have hBad : Detail.dyVrfSimBad primePairing (fun _ => 1) x 0 = false := by
+    dsimp only [Detail.dyVrfSimBad, x]
+    rw [hevalBase]
+    exact show ((Nat.bits 1 == (0 : ZMod 5).val.bits) ||
+      ((1 : ZMod 5).val.bits == (0 : ZMod 5).val.bits)) = false by decide
+  have hSmul0 := primePairing.G₀.smul_encode d5 r (1 : ZMod 5)
+  have hSmul1 := primePairing.G₁.smul_encode d5 ((5 - 0 % 5) % 5) (1 : ZMod 5)
+  have hAdd1 := primePairing.G₁.add_encode d5 (1 : ZMod 5)
+    ((((5 - 0 % 5) % 5 : ℕ) : ZMod 5) • (1 : ZMod 5))
+  refine ⟨hBad, ?_⟩
+  dsimp only [Detail.dyVrfSimPublicKey, x]
+  rw [hevalBase]
+  dsimp only [primePairing, primeFields, self] at hSmul0 hSmul1 hAdd1 ⊢
+  rw [hSmul0, show ((1 : ZMod 5) • (1 : ZMod 5)) = 1 from by simp,
+    show (ZMod.val (1 : ZMod 5)).bits = (1 : ZMod 5).val.bits from rfl, hSmul1, hAdd1,
+    WordPublicKey.mk.injEq]
+  refine ⟨?_, ?_⟩
+  · simp [ZMod.val_natCast, Nat.mod_eq_of_lt hr5]
+  · change ((1 : ZMod 5) + (((5 - 0 % 5) % 5 : ℕ) : ZMod 5) • (1 : ZMod 5)).val.bits = Nat.bits 1
+    have h1 : (1 : ZMod 5) + (((5 - 0 % 5) % 5 : ℕ) : ZMod 5) • (1 : ZMod 5) = 1 := by decide
+    rw [h1]
+    rfl
+
+private lemma simWitness_chal {r : ℕ} (hr5 : r < 5) :
+    let powers₀ : List (primePairing.G₀.Carrier d5) :=
+      List.ofFn fun i : Fin 2 => ((1 : ZMod 5) ^ i.val) • primePairing.G₀.generator d5
+    let x : QDBDHIInput primePairing :=
+      ⟨0, d5, powers₀, (1 : ZMod 5) • primePairing.G₁.generator d5,
+        (1 : ZMod 5)⁻¹ • primePairing.GT.generator d5⟩
+    Detail.dyVrfSimChallengeWord primePairing (fun _ => 1) x 0 r = r.bits := by
+  intro powers₀ x
+  let fCoeffs := shiftedLinearPoly 5 1 0 none
+  have hflen : fCoeffs.length ≤ 2 := length_shiftedLinearPoly_le _ _ _ _
+  have htailLen : fCoeffs.tail.length ≤ 2 := by
+    rw [List.length_tail]
+    exact (Nat.sub_le _ 1).trans hflen
+  have : NeZero (primePairing.G₀.order d5) := ⟨by decide⟩
+  have hf : Polynomial.evalCoeffList (1 : ZMod 5) (fCoeffs.map Nat.cast) = 1 := by
+    rw [evalCoeffList_shiftedLinearPoly_none]
+    decide
+  have : Fact (Nat.Prime 5) := ⟨by norm_num⟩
+  have hPair := primePairing.pairEncoded_encode d5
+    (Polynomial.evalCoeffList (1 : ZMod 5) (fCoeffs.tail.map Nat.cast) • (1 : ZMod 5)) (1 : ZMod 5)
+  have hSmA := primePairing.GT.smul_encode d5 (r * fCoeffs.headD 0 % 5) ((1 : ZMod 5)⁻¹ • 1)
+  have hSmB := primePairing.GT.smul_encode d5 r
+    ((Polynomial.evalCoeffList (1 : ZMod 5) (fCoeffs.tail.map Nat.cast) • (1 : ZMod 5)) * 1)
+  have hAdd := primePairing.GT.add_encode d5
+    (((r * fCoeffs.headD 0 % 5 : ℕ) : ZMod 5) • ((1 : ZMod 5)⁻¹ • (1 : ZMod 5)))
+    ((r : ZMod 5) •
+      ((Polynomial.evalCoeffList (1 : ZMod 5) (fCoeffs.tail.map Nat.cast) • (1 : ZMod 5)) * 1))
+  dsimp only [Detail.dyVrfSimChallengeWord, x]
+  rw [primePairing.G₀.evalPowers_ofFn (primePairing.G₀.elemLenBound d5) d5
+    (primePairing.G₀.length_encode_le_elemLenBound d5) (1 : ZMod 5)
+    (primePairing.G₀.generator d5) 2 fCoeffs.tail htailLen]
+  dsimp only [primePairing, primeFields, self] at hPair hSmA hSmB hAdd ⊢
+  rw [show (ZMod.val (1 : ZMod 5)).bits = (1 : ZMod 5).val.bits from rfl, hPair,
+    LinearMap.mul_apply', hSmA, hSmB, hAdd]
+  have hheadD : (fCoeffs.map (Nat.cast : ℕ → ZMod 5)).headD 0 = (fCoeffs.headD 0 : ZMod 5) := by
+    cases fCoeffs <;> simp
+  have htail : (fCoeffs.map (Nat.cast : ℕ → ZMod 5)).tail = fCoeffs.tail.map Nat.cast := by
+    cases fCoeffs <;> rfl
+  have hs := Polynomial.evalCoeffList_headD_add_tail (1 : ZMod 5)
+    (fCoeffs.map (Nat.cast : ℕ → ZMod 5))
+  rw [hheadD, htail, one_mul, hf] at hs
+  have hZ : (r : ZMod 5) * (fCoeffs.headD 0 : ZMod 5) +
+      (r : ZMod 5) * Polynomial.evalCoeffList (1 : ZMod 5) (fCoeffs.tail.map Nat.cast) =
+      (r : ZMod 5) := by
+    rw [← mul_add, ← hs, mul_one]
+  congr 1
+  simp only [smul_eq_mul, inv_one, mul_one, ZMod.natCast_mod, Nat.cast_mul, hZ]
+  rw [ZMod.val_natCast, Nat.mod_eq_of_lt hr5]
+
+private lemma simWitness_dyVrfSimRunWithR_true {r : ℕ} (hr0 : 0 < r) (hr5 : r < 5) :
+    let powers₀ : List (primePairing.G₀.Carrier d5) :=
+      List.ofFn fun i : Fin 2 => ((1 : ZMod 5) ^ i.val) • primePairing.G₀.generator d5
+    Detail.dyVrfSimRunWithR primePairing (fun _ => 1) simWitnessAdv
+      ⟨0, d5, powers₀, (1 : ZMod 5) • primePairing.G₁.generator d5,
+        (1 : ZMod 5)⁻¹ • primePairing.GT.generator d5⟩ 0 r = pure true := by
+  intro powers₀
+  obtain ⟨hBad, hPk⟩ := simWitness_bad_pk hr5 ((1 : ZMod 5)⁻¹)
+  have hChal := simWitness_chal hr5
+  have hrBitsNe : r.bits ≠ [] := by
+    intro h
+    have := congrArg ofBits h
+    rw [ofBits_bits] at this
+    exact hr0.ne' this
+  have hAfter :
+      Detail.dyVrfSimAfterChoose primePairing (fun _ => 1) simWitnessAdv
+        ⟨0, d5, powers₀, (1 : ZMod 5) • primePairing.G₁.generator d5,
+          (1 : ZMod 5)⁻¹ • primePairing.GT.generator d5⟩ 0 r (⟨0, r.bits⟩, false) = pure true := by
+    dsimp only [Detail.dyVrfSimAfterChoose, simWitnessAdv]
+    rw [hChal]
+    simp [hrBitsNe]
+  dsimp only [Detail.dyVrfSimRunWithR]
+  rw [hBad, hPk]
+  simp only [Bool.false_eq_true, ↓reduceIte, simWitnessAdv, ProbOracleComp.runState_bind,
+    ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure]
+  dsimp only [Detail.dyVrfSimOracle, StateT.run]
+  rw [show ofBits (encNat 1) = 1 from ofBits_bits 1]
+  simp only [Nat.not_lt_of_le (le_refl 1), ↓reduceIte, pure_bind, List.nil_append]
+  simpa [simWitnessAdv] using hAfter
+
+private lemma simWitness_qDbdhiCore_true {r : ℕ} (hr0 : 0 < r) (hr5 : r < 5) (β : ZMod 5) :
+    Detail.qDbdhiCore primePairing (fun _ => 1) (fun _ => 1) simWitnessAdv 0 d5 true 0 r 1 β =
+      PMF.pure true := by
+  dsimp only [Detail.qDbdhiCore]
+  simp only [↓reduceIte]
+  rw [simWitness_dyVrfSimRunWithR_true hr0 hr5, ProbComp.eval_pure]
+
+private lemma simWitness_withGuess_true :
+    let powers₀ : List (primePairing.G₀.Carrier d5) :=
+      List.ofFn fun i : Fin 2 => ((1 : ZMod 5) ^ i.val) • primePairing.G₀.generator d5
+    ProbComp.eval (Detail.dyVrfSimWithGuess primePairing (fun _ => 1) simWitnessAdv
+      ⟨0, d5, powers₀, (1 : ZMod 5) • primePairing.G₁.generator d5,
+        (1 : ZMod 5)⁻¹ • primePairing.GT.generator d5⟩ 0) = PMF.pure true := by
+  intro powers₀
+  dsimp only [Detail.dyVrfSimWithGuess]
+  rw [ProbComp.eval_bind]
+  have hsupp : ∀ rRaw, (ProbComp.eval (primePairing.G₀.sampleExp 0 d5)) rRaw ≠ 0 →
+      ProbComp.eval (Detail.dyVrfSimRunWithR primePairing (fun _ => 1) simWitnessAdv
+        ⟨0, d5, powers₀, (1 : ZMod 5) • primePairing.G₁.generator d5,
+          (1 : ZMod 5)⁻¹ • primePairing.GT.generator d5⟩
+        0 (if rRaw = 0 then 1 else rRaw)) = PMF.pure true := by
+    intro rRaw hrRaw
+    have hrlt : rRaw < 5 :=
+      primePairing.G₀.lt_order_of_mem_support_sampleExp (Iff.mpr (PMF.mem_support_iff _ _) hrRaw)
+    have hpos : 0 < (if rRaw = 0 then 1 else rRaw) := by split_ifs <;> omega
+    have hlt : (if rRaw = 0 then 1 else rRaw) < 5 := by split_ifs <;> omega
+    rw [simWitness_dyVrfSimRunWithR_true hpos hlt, ProbComp.eval_pure]
+  ext b
+  rw [PMF.bind_apply]
+  have hcongr :
+      (∑' rRaw, (ProbComp.eval (primePairing.G₀.sampleExp 0 d5)) rRaw *
+        (ProbComp.eval (Detail.dyVrfSimRunWithR primePairing (fun _ => 1) simWitnessAdv
+          ⟨0, d5, powers₀, (1 : ZMod 5) • primePairing.G₁.generator d5,
+            (1 : ZMod 5)⁻¹ • primePairing.GT.generator d5⟩
+          0 (if rRaw = 0 then 1 else rRaw))) b) =
+        ∑' rRaw, (ProbComp.eval (primePairing.G₀.sampleExp 0 d5)) rRaw * (PMF.pure true) b := by
+    refine tsum_congr fun rRaw => ?_
+    by_cases h : (ProbComp.eval (primePairing.G₀.sampleExp 0 d5)) rRaw = 0
+    · simp [h]
+    · rw [hsupp rRaw h]
+  rw [hcongr, ← PMF.bind_apply, PMF.bind_const]
+
+example :
+    let powers₀ : List (primePairing.G₀.Carrier d5) :=
+      List.ofFn fun i : Fin 2 => ((1 : ZMod 5) ^ i.val) • primePairing.G₀.generator d5
+    ProbComp.eval (dyVrfToQDBDHIDistinguisher primePairing (fun _ => 1) simWitnessAdv 0 d5
+      powers₀ ((1 : ZMod 5) • primePairing.G₁.generator d5)
+      ((1 : ZMod 5)⁻¹ • primePairing.GT.generator d5)) true = (1 / 2 : ℝ≥0∞) := by
+  intro powers₀
+  have hWithGuess := simWitness_withGuess_true
+  have hds : dyadicSize (1 - 1) = 2 := by simp [dyadicSize]
+  rw [dyVrfToQDBDHIDistinguisher]
+  have hc : (0 < (1 : ℕ) && 1 ≤ primePairing.G₀.order d5) = true := by decide
+  simp only [hc, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
+    ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def]
+  rw [PMF.bind_apply, tsum_eq_single (0 : Fin (dyadicSize (1 - 1)))]
+  · dsimp only at hWithGuess
+    rw [show powers₀ = List.ofFn fun i : Fin 2 => ((1 : ZMod 5) ^ i.val) • (1 : ZMod 5) from rfl]
+    simp only [smul_eq_mul, mul_one] at hWithGuess ⊢
+    have h0 : (!( (0 : Fin (dyadicSize (1 - 1))).val < 1 )) = false := by simp
+    rw [h0]
+    simp only [Bool.false_eq_true, ↓reduceIte, Fin.val_zero]
+    rw [hWithGuess]
+    simp [PMF.uniformOfFintype_apply, hds]
+  · intro a ha
+    simp [ha, ProbComp.eval_pure]
+
+example :
+    primePairing.qDbdhiRealGame (fun _ => 1) (fun _ => PMF.pure d5)
+        (dyVrfToQDBDHIDistinguisher primePairing (fun _ => 1) simWitnessAdv) 0 ≠
+      PMF.pure false := by
+  intro hzero
+  have hbind := qDbdhiGame_eq_bind_qDbdhiAtDesc primePairing (fun _ => 1) (fun _ => 1)
+    (fun _ => PMF.pure d5) simWitnessAdv 0 true
+  simp only [↓reduceIte, PMF.pure_bind] at hbind
+  have hmem : true ∈
+      (qDbdhiAtDesc primePairing (fun _ => 1) (fun _ => 1) simWitnessAdv 0 d5 true).support := by
+    let μ := ProbComp.eval (primePairing.G₀.sampleExp 0 d5)
+    obtain ⟨rRaw, hrRaw⟩ := μ.support_nonempty
+    have hrlt : rRaw < 5 := primePairing.G₀.lt_order_of_mem_support_sampleExp hrRaw
+    have hpos : 0 < (if rRaw = 0 then 1 else rRaw) := by split_ifs <;> omega
+    have hlt : (if rRaw = 0 then 1 else rRaw) < 5 := by split_ifs <;> omega
+    dsimp only [qDbdhiAtDesc]
+    rw [PMF.mem_support_bind_iff]
+    refine ⟨(1 : ZMod 5), ?_, ?_⟩
+    · simp [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
+    · rw [PMF.mem_support_bind_iff]
+      refine ⟨(0 : ZMod 5), ?_, ?_⟩
+      · simp [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
+      · have hc0 : (!(0 < 1 && 1 ≤ primePairing.G₀.order d5)) = false := by decide
+        simp only [hc0, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_sampleDyadicIndex,
+          PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff]
+        refine ⟨0, ?_, ?_⟩
+        · simp [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
+        · have hxlt : (!(0 < (1 : ℕ))) = false := by decide
+          rw [Fin.val_zero]
+          simp only [hxlt, Bool.false_eq_true, ↓reduceIte, PMF.mem_support_bind_iff]
+          have hcore : true ∈ (Detail.qDbdhiCore primePairing (fun _ => 1) (fun _ => 1)
+              simWitnessAdv 0 d5 true 0 (if rRaw = 0 then 1 else rRaw) 1 0).support := by
+            rw [simWitness_qDbdhiCore_true hpos hlt 0]
+            simp
+          exact ⟨rRaw, hrRaw, hcore⟩
+  rw [← hbind, hzero, PMF.support_pure] at hmem
+  simp at hmem
+
 end CslibFrontierTests.Crypto.DodisYampolskiyVRFSecurity
+
+end
+
+end

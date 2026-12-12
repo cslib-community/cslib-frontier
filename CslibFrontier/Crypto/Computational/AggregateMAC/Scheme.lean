@@ -233,11 +233,8 @@ theorem computableInPolyTime_aggMacVerifyWord
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime
       (fun p : AggVerifyInput => aggMacVerifyWord family p.param p.key p.attempt)
-      encAggVerifyInput encBool :=
-  computableInPolyTime_aggMacVerifyWith (msgOf := fun _ msg => msg)
-    (tagOf := fun p : AggVerifyInput => prfOracle family p.param p.key) (.snd _ _)
-    (computableInPolyTime_prfOracle_comp hfamily (by fun_prop) (by fun_prop) (.snd _ _))
-    (by fun_prop) (by fun_prop)
+      encAggVerifyInput encBool := by
+  realize_ppt [aggMacVerifyWord, aggMacVerifyWith]
 
 /-- `aggMacMultiTagWord` is computable in deterministic polynomial time when `family` is. -/
 @[program_certificate]
@@ -266,13 +263,8 @@ theorem computableInPolyTime_aggMacMultiVerifyWord {t : ℕ}
     ComputableInPolyTime
       (fun p : MultiAggVerifyInput t =>
         aggMacMultiVerifyWord family p.param p.keys p.attempt)
-      (encMultiAggVerifyInput t) encBool :=
-  computableInPolyTime_aggMacVerifyWith (encα := encMultiAggEntry t)
-    (msgOf := fun (_ : MultiAggVerifyInput t) (e : Entry (Fin t) (List Bool)) => e.msg)
-    (tagOf := fun p : MultiAggVerifyInput t => aggMacMultiTagWord family p.param p.keys)
-    (n := fun p => p.param) (attempt := fun p => p.attempt) (by fun_prop)
-    (computableInPolyTime_aggMacMultiTagWord hfamily (by fun_prop) (by fun_prop) (.snd _ _))
-    (by fun_prop) (by fun_prop)
+      (encMultiAggVerifyInput t) encBool := by
+  realize_ppt [aggMacMultiVerifyWord, aggMacVerifyWith]
 
 /-- `hasOddFreshEntry` is computable in deterministic polynomial time for any encoded entry
 type `encA : α ↪ List Bool`. -/
@@ -283,16 +275,7 @@ theorem computableInPolyTime_hasOddFreshEntry {γ α : Type} [DecidableEq α]
     (hqueried : ComputableInPolyTime queried encIn (encList encA))
     (hbatch : ComputableInPolyTime batch encIn (encList encA)) :
     ComputableInPolyTime (fun a => hasOddFreshEntry (queried a) (batch a)) encIn encBool := by
-  unfold hasOddFreshEntry
-  refine ComputableInPolyTime.anyWithInput hbatch ?_
-  have _ : ComputableInPolyTime (fun q : γ × α => decide (q.2 ∈ queried q.1))
-      (encProd encIn encA) encBool :=
-    ComputableInPolyTime.decide_mem (by realize_ppt) (by realize_ppt)
-  have _ : ComputableInPolyTime
-      (fun q : γ × α => (batch q.1).countP (fun x => decide (x = q.2)))
-      (encProd encIn encA) encUnary :=
-    ComputableInPolyTime.countPWithInput (by realize_ppt) (by realize_ppt)
-  realize_ppt
+  realize_ppt [hasOddFreshEntry]
 
 /-! ### Completeness and correspondence with `Primitives.AggregateMAC` -/
 

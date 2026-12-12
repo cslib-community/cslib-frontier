@@ -143,48 +143,47 @@ private theorem queryMachine_passNext_inO {σ : Type} {encS : σ ↪ List Bool}
     ComputableInO (QueryMachine.Simulation.passNext M)
       (encProd (QueryMachine.Simulation.encPass encS) encBool)
       (QueryMachine.Simulation.encPass encS)
-      (fun p => Tq p.1.1 + ((QueryMachine.Simulation.encPass encS p.1).length + 1) ^ 2)
-      (fun p => Sq p.1.1 + (QueryMachine.Simulation.encPass encS p.1).length) := by
-  let encP := QueryMachine.Simulation.encPass encS
+      (fun p => Tq p.1.state + ((QueryMachine.Simulation.encPass encS p.1).length + 1) ^ 2)
+      (fun p => Sq p.1.state + (QueryMachine.Simulation.encPass encS p.1).length) := by
+  open QueryMachine.Simulation in
+  let encP := encPass encS
   let encIn := encProd encP encBool
   have hq1 : ComputableInO Prod.fst encIn encP (fun p => (encIn p).length)
       (fun p => (encIn p).length) := ComputableInO.fst encP encBool
-  have hs := hq1.fst'
-  have hrest := hq1.snd'
-  have hpos := hrest.fst'
-  have hfd := hrest.snd'
+  have hs := (encPass_state_inO encS).comp_linear hq1
+  have hpos := (encPass_pos_inO encS).comp_linear hq1
+  have hfd := (encPass_fetched_inO encS).comp_linear hq1
   have hb := ComputableInO.snd encP encBool
   have hpos1 := ComputableInO.natSucc.comp hpos
   have hq := hquery.comp hs
   have heq := (ComputableInO.of_linear ComputableInDegree.natEq).comp_linear (hpos.prod hq)
   have hsome := (ComputableInO.of_linear
-    (ComputableInDegree.optionSome (enc₁ := encBool) (enc := encOption encBool))).comp_linear hb
+    (ComputableInDegree.optionSome (enc₁ := encBool)
+      (enc := encSilentOption encBool))).comp_linear hb
   have hopt := heq.ite hsome hfd
-  have hall := hs.prod (hpos1.prod hopt)
-  have hlen_in (p : QueryMachine.Simulation.PassState σ × Bool) :
-      (encIn p).length = 2 * (QueryMachine.Simulation.encPass encS p.1).length + 2 := by
+  have hall := encPass_mk_inO encS hs hpos1 hopt
+  have hlen_in (p : PassState σ × Bool) :
+      (encIn p).length = 2 * (encPass encS p.1).length + 2 := by
     simp only [encIn, encP, length_encProd, encBool_apply, List.length_singleton]
-  have hpos_le (p : QueryMachine.Simulation.PassState σ × Bool) :
-      (encNat p.1.2.1).length ≤ (QueryMachine.Simulation.encPass encS p.1).length := by
-    enc_len [QueryMachine.Simulation.encPass]
   refine hall.mono 20 (fun p => ?_) (fun p => ?_)
-  · have hsq1 : ((encNat p.1.2.1).length + 1) ^ 2 ≤
-        ((QueryMachine.Simulation.encPass encS p.1).length + 1) ^ 2 :=
-      Nat.pow_le_pow_left (Nat.add_le_add_right (hpos_le p) 1) 2
-    have hlin : (QueryMachine.Simulation.encPass encS p.1).length + 1 ≤
-        ((QueryMachine.Simulation.encPass encS p.1).length + 1) ^ 2 :=
+  · have hpos_le := encPass_pos_length_le encS p.1
+    have hsq1 : ((encNat p.1.pos).length + 1) ^ 2 ≤ ((encPass encS p.1).length + 1) ^ 2 :=
+      Nat.pow_le_pow_left (Nat.add_le_add_right hpos_le 1) 2
+    have hlin : (encPass encS p.1).length + 1 ≤ ((encPass encS p.1).length + 1) ^ 2 :=
       Nat.le_self_pow two_ne_zero _
     dsimp only [Function.comp_apply]
-    change (encIn p).length + ((encIn p).length + ((encNat p.1.2.1).length + 1) ^ 2 +
-      ((encIn p).length + ((encIn p).length + Tq p.1.1) +
-        if decide (p.1.2.1 = M.query p.1.1) = true then (encIn p).length else (encIn p).length)) ≤ _
+    change (encIn p).length + ((encIn p).length + ((encNat p.1.pos).length + 1) ^ 2 +
+      ((encIn p).length + ((encIn p).length + Tq p.1.state) +
+        if decide (p.1.pos = M.query p.1.state) = true then
+          (encIn p).length else (encIn p).length)) ≤ _
     rw [hlen_in p]
     split_ifs <;> omega
-  · have := hpos_le p
+  · have hpos_le := encPass_pos_length_le encS p.1
     dsimp only [Function.comp_apply]
-    change (encIn p).length + ((encIn p).length + ((encNat p.1.2.1).length + 1) +
-      ((encIn p).length + ((encIn p).length + Sq p.1.1) +
-        if decide (p.1.2.1 = M.query p.1.1) = true then (encIn p).length else (encIn p).length)) ≤ _
+    change (encIn p).length + ((encIn p).length + ((encNat p.1.pos).length + 1) +
+      ((encIn p).length + ((encIn p).length + Sq p.1.state) +
+        if decide (p.1.pos = M.query p.1.state) = true then
+          (encIn p).length else (encIn p).length)) ≤ _
     rw [hlen_in p]
     split_ifs <;> omega
 
@@ -194,44 +193,42 @@ private theorem queryMachine_passEnd_inO {σ : Type} {encS : σ ↪ List Bool}
     (hhalted : ComputableInO M.halted encS encBool Th Sh) :
     ComputableInO (QueryMachine.Simulation.passEnd M)
       (QueryMachine.Simulation.encPass encS) (QueryMachine.Simulation.encPass encS)
-      (fun q => Th q.1 + (if M.halted q.1 then 0 else Tn (q.1, q.2.2)) +
+      (fun q => Th q.state + (if M.halted q.state then 0 else Tn (q.state, q.fetched)) +
         (QueryMachine.Simulation.encPass encS q).length)
-      (fun q => Sh q.1 + (if M.halted q.1 then 0 else Sn (q.1, q.2.2)) +
+      (fun q => Sh q.state + (if M.halted q.state then 0 else Sn (q.state, q.fetched)) +
         (QueryMachine.Simulation.encPass encS q).length) := by
-  let encP := QueryMachine.Simulation.encPass encS
-  have hs := ComputableInO.fst encS (encProd encNat (encOption encBool))
-  have hfd := (ComputableInO.snd encS (encProd encNat (encOption encBool))).snd'
+  open QueryMachine.Simulation in
+  let encP := encPass encS
+  have hs := encPass_state_inO encS
+  have hfd := encPass_fetched_inO encS
   have hh := hhalted.comp hs
   have hn := hnext.comp (hs.prod hfd)
   have hst := hh.ite hs hn
-  have hzero := (ComputableInO.constZero (encIn := encP) (encMid := encNat) 0).prod
-    (ComputableInO.constZero (encIn := encP) (encMid := encOption encBool) (none : Option Bool))
-  refine (hst.prod hzero).mono 6 (fun q => ?_) (fun q => ?_) <;>
-    (dsimp only [Function.comp_apply, encP, QueryMachine.Simulation.encPass]; split_ifs <;> omega)
+  refine (encPass_mk_inO encS hst
+    (ComputableInO.constZero (encIn := encP) (encMid := encNat) 0)
+    (ComputableInO.constZero (encIn := encP) (encMid := encSilentOption encBool)
+      (none : Option Bool))).mono 6 (fun q => ?_) (fun q => ?_) <;>
+    (dsimp only [Function.comp_apply, encP]; split_ifs <;> omega)
 
 private theorem queryMachine_passCont_inO {σ : Type} {encS : σ ↪ List Bool}
     (M : QueryMachine σ) {Th Sh : σ → ℕ}
     (hhalted : ComputableInO M.halted encS encBool Th Sh) :
     ComputableInO (QueryMachine.Simulation.passCont M)
       (QueryMachine.Simulation.encPass encS) encBool
-      (fun q => Th q.1 + (QueryMachine.Simulation.encPass encS q).length)
-      (fun q => Sh q.1 + (QueryMachine.Simulation.encPass encS q).length) := by
-  have hs := ComputableInO.fst encS (encProd encNat (encOption encBool))
-  refine ((hhalted.comp hs).not').mono 2
-    (fun _ => by dsimp only [Function.comp_apply, QueryMachine.Simulation.encPass]; omega)
-    (fun _ => by dsimp only [Function.comp_apply, QueryMachine.Simulation.encPass]; omega)
+      (fun q => Th q.state + (QueryMachine.Simulation.encPass encS q).length)
+      (fun q => Sh q.state + (QueryMachine.Simulation.encPass encS q).length) :=
+  ((hhalted.comp (QueryMachine.Simulation.encPass_state_inO encS)).not').mono 2
+    (fun _ => by omega) (fun _ => by omega)
 
 private theorem queryMachine_passFinish_inO {σ : Type} {encS : σ ↪ List Bool}
     (M : QueryMachine σ) {Tf Sf : σ → ℕ}
     (hfinish : ComputableInO M.finish encS encBits Tf Sf) :
     ComputableInO (QueryMachine.Simulation.passFinish M)
       (QueryMachine.Simulation.encPass encS) encBits
-      (fun q => Tf q.1 + (QueryMachine.Simulation.encPass encS q).length)
-      (fun q => Sf q.1 + (QueryMachine.Simulation.encPass encS q).length) := by
-  have hs := ComputableInO.fst encS (encProd encNat (encOption encBool))
-  refine (hfinish.comp hs).mono 2
-    (fun _ => by dsimp only [Function.comp_apply, QueryMachine.Simulation.encPass]; omega)
-    (fun _ => by dsimp only [Function.comp_apply, QueryMachine.Simulation.encPass]; omega)
+      (fun q => Tf q.state + (QueryMachine.Simulation.encPass encS q).length)
+      (fun q => Sf q.state + (QueryMachine.Simulation.encPass encS q).length) :=
+  (hfinish.comp (QueryMachine.Simulation.encPass_state_inO encS)).mono 2
+    (fun _ => by omega) (fun _ => by omega)
 
 /-- Trivial single-bit `InputReader` for feeding an encoded bit string into `multiPassFold`. -/
 private def boolInputReader : InputReader Bool Unit :=
@@ -243,20 +240,22 @@ private theorem queryMachine_passEnd_bound {σ : Type} {encS : σ ↪ List Bool}
     (fh : σ → ℕ) (fn : σ × Option Bool → ℕ)
     (q p1 : QueryMachine.Simulation.PassState σ) (c0 cPN cC K B Lval i : ℕ)
     (hK : c0 + 8 * (cPN + cC) ≤ K)
-    (hst : q = (M.runFrom w start i, w.length, M.read w (M.runFrom w start i)))
-    (hp1 : p1 = (M.runFrom w start (i + 1), 0, none))
+    (hst : q = ⟨M.runFrom w start i, w.length, M.read w (M.runFrom w start i)⟩)
+    (hp1 : p1 = ⟨M.runFrom w start (i + 1), 0, none⟩)
     (hlq : (QueryMachine.Simulation.encPass encS q).length ≤ 8 * Lval)
     (hlp : (QueryMachine.Simulation.encPass encS p1).length ≤ 8 * Lval)
     (hfh0 : fh (M.runFrom w start i) ≤ B)
     (hfh1 : fh (M.runFrom w start (i + 1)) ≤ B)
     (hfn : fn (M.runFrom w start i, M.read w (M.runFrom w start i)) ≤ B) :
-    c0 + cPN * (fh q.1 + (if M.halted q.1 then 0 else fn (q.1, q.2.2)) +
+    c0 + cPN * (fh q.state + (if M.halted q.state then 0 else fn (q.state, q.fetched)) +
         (QueryMachine.Simulation.encPass encS q).length + 1) +
-      cC * (fh p1.1 + (QueryMachine.Simulation.encPass encS p1).length + 1) ≤
+      cC * (fh p1.state + (QueryMachine.Simulation.encPass encS p1).length + 1) ≤
       K * (B + Lval + 1) := by
-  have hq1 : q.1 = M.runFrom w start i := congrArg Prod.fst hst
-  have hq2 : q.2.2 = M.read w (M.runFrom w start i) := congrArg (fun p => p.2.2) hst
-  have hp1_1 : p1.1 = M.runFrom w start (i + 1) := congrArg Prod.fst hp1
+  have hq1 : q.state = M.runFrom w start i := congrArg QueryMachine.Simulation.PassState.state hst
+  have hq2 : q.fetched = M.read w (M.runFrom w start i) :=
+    congrArg QueryMachine.Simulation.PassState.fetched hst
+  have hp1_1 : p1.state = M.runFrom w start (i + 1) :=
+    congrArg QueryMachine.Simulation.PassState.state hp1
   rw [hq1, hq2, hp1_1]
   have hPN_bd : cPN * (fh (M.runFrom w start i) +
       (if M.halted (M.runFrom w start i) then 0 else
@@ -345,12 +344,12 @@ private theorem queryMachine_encPass_len_le {σ : Type} {encS : σ ↪ List Bool
     (hsize : ∀ t ≤ time, (encS (M.runFrom w start t)).length ≤ L)
     {i j : ℕ} (hi : i ≤ time) (hj : j ≤ w.length) :
     (QueryMachine.Simulation.encPass encS (streamState
-      (passState (start, 0, none) (QueryMachine.Simulation.passNext M)
+      (passState ⟨start, 0, none⟩ (QueryMachine.Simulation.passNext M)
         (QueryMachine.Simulation.passEnd M) w i)
       (QueryMachine.Simulation.passNext M) w j)).length ≤ 8 * L := by
   open QueryMachine.Simulation in
-  have hP : passState (start, 0, none) (passNext M) (passEnd M) w i =
-      (M.runFrom w start i, 0, none) := passState_eq { M with init := start } w i
+  have hP : passState ⟨start, 0, none⟩ (passNext M) (passEnd M) w i =
+      ⟨M.runFrom w start i, 0, none⟩ := passState_eq { M with init := start } w i
   rw [hP, streamState_passNext M _ _ hj]
   refine (length_encPass_le encS _).trans ?_
   have h1 := hsize i hi
@@ -363,21 +362,21 @@ private theorem queryMachine_passNext_bounds {σ : Type} {encS : σ ↪ List Boo
     (q : QueryMachine.Simulation.PassState σ) {Tq Sq : σ → ℕ}
     (cN cE K R Q L : ℕ) (hK : 81 * cN + cE ≤ K) (hL : 1 ≤ L)
     (hlq : (QueryMachine.Simulation.encPass encS q).length ≤ 8 * L)
-    (hRq : Tq q.1 ≤ R) (hQq : Sq q.1 ≤ Q) :
-    (cN * (Tq q.1 + ((QueryMachine.Simulation.encPass encS q).length + 1) ^ 2 + 1) + cE ≤
+    (hRq : Tq q.state ≤ R) (hQq : Sq q.state ≤ Q) :
+    (cN * (Tq q.state + ((QueryMachine.Simulation.encPass encS q).length + 1) ^ 2 + 1) + cE ≤
         K * (R + L ^ 2 + 1)) ∧
-    (cN * (Sq q.1 + (QueryMachine.Simulation.encPass encS q).length + 1) + 0 ≤
+    (cN * (Sq q.state + (QueryMachine.Simulation.encPass encS q).length + 1) + 0 ≤
         K * (Q + L + 1)) := by
   constructor
   · have hsq : ((QueryMachine.Simulation.encPass encS q).length + 1) ^ 2 ≤ 81 * L ^ 2 :=
       (Nat.pow_le_pow_left (by omega : _ ≤ 9 * L) 2).trans_eq (by ring)
-    have h1 : cN * (Tq q.1 + ((QueryMachine.Simulation.encPass encS q).length + 1) ^ 2 + 1) ≤
+    have h1 : cN * (Tq q.state + ((QueryMachine.Simulation.encPass encS q).length + 1) ^ 2 + 1) ≤
         81 * cN * (R + L ^ 2 + 1) :=
       (Nat.mul_le_mul_left cN (by omega : _ ≤ 81 * (R + L ^ 2 + 1))).trans_eq (by ring)
     have h2 : cE ≤ cE * (R + L ^ 2 + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
     exact (Nat.add_le_add h1 h2).trans
       ((Nat.add_mul ..).symm.le.trans (Nat.mul_le_mul_right _ hK))
-  · have h1 : cN * (Sq q.1 + (QueryMachine.Simulation.encPass encS q).length + 1) ≤
+  · have h1 : cN * (Sq q.state + (QueryMachine.Simulation.encPass encS q).length + 1) ≤
         81 * cN * (Q + L + 1) :=
       (Nat.mul_le_mul_left cN (by omega : _ ≤ 81 * (Q + L + 1))).trans_eq (by ring)
     exact (Nat.add_zero _).le.trans
@@ -389,20 +388,20 @@ private theorem queryMachine_pass_output {σ : Type} (M : QueryMachine σ)
     (hhalt : M.halted (M.runFrom w start time) = true)
     (hpre : ∀ t < time, M.halted (M.runFrom w start t) = false) :
     (∀ i ≤ time - 1, QueryMachine.Simulation.passCont M
-      (passState (start, 0, none) (QueryMachine.Simulation.passNext M)
+      (passState ⟨start, 0, none⟩ (QueryMachine.Simulation.passNext M)
         (QueryMachine.Simulation.passEnd M) w (i + 1)) = decide (i < time - 1)) ∧
     M.outputFrom w start time =
       ((List.range (time - 1 + 1)).map fun i =>
         streamEmit (QueryMachine.Simulation.passNext M) (fun _ => encBits ([] : List Bool))
-          (passState (start, 0, none) (QueryMachine.Simulation.passNext M)
+          (passState ⟨start, 0, none⟩ (QueryMachine.Simulation.passNext M)
             (QueryMachine.Simulation.passEnd M) w i) w ++
         encBits ([] : List Bool)).flatten ++
       encBits (QueryMachine.Simulation.passFinish M
-        (passState (start, 0, none) (QueryMachine.Simulation.passNext M)
+        (passState ⟨start, 0, none⟩ (QueryMachine.Simulation.passNext M)
           (QueryMachine.Simulation.passEnd M) w (time - 1 + 1))) := by
   open QueryMachine.Simulation in
-  have hP (i : ℕ) : passState (start, 0, none) (passNext M) (passEnd M) w i =
-      (M.runFrom w start i, 0, none) := passState_eq { M with init := start } w i
+  have hP (i : ℕ) : passState ⟨start, 0, none⟩ (passNext M) (passEnd M) w i =
+      ⟨M.runFrom w start i, 0, none⟩ := passState_eq { M with init := start } w i
   refine ⟨fun i hi => ?_, ?_⟩
   · rw [hP, passCont]
     by_cases hlt : i < time - 1
@@ -420,17 +419,17 @@ private theorem queryMachine_multiPass_finish {α β σ : Type}
     {Tf Sf : σ → ℕ} (time R Q L : α → ℕ) (cm cI cF K : ℕ)
     (hkey : ComputableInTimeAndSpace f enc encOut
       (fun x => cm * (cI * (Ti x + (enc x).length + 1) +
-        cF * (Tf (passState (start x, 0, none) (QueryMachine.Simulation.passNext M)
-            (QueryMachine.Simulation.passEnd M) (enc x) (time x - 1 + 1)).1 +
-          (QueryMachine.Simulation.encPass encS (passState (start x, 0, none)
+        cF * (Tf (passState ⟨start x, 0, none⟩ (QueryMachine.Simulation.passNext M)
+            (QueryMachine.Simulation.passEnd M) (enc x) (time x - 1 + 1)).state +
+          (QueryMachine.Simulation.encPass encS (passState ⟨start x, 0, none⟩
             (QueryMachine.Simulation.passNext M) (QueryMachine.Simulation.passEnd M) (enc x)
             (time x - 1 + 1))).length + 1) +
         (time x - 1 + 1) * ((enc x).length + ((enc x).length + 1) *
           (K * (R x + L x ^ 2 + 1) + 8 * L x + 1))))
       (fun x => cm * (cI * (Si x + 1) +
-        cF * (Sf (passState (start x, 0, none) (QueryMachine.Simulation.passNext M)
-            (QueryMachine.Simulation.passEnd M) (enc x) (time x - 1 + 1)).1 +
-          (QueryMachine.Simulation.encPass encS (passState (start x, 0, none)
+        cF * (Sf (passState ⟨start x, 0, none⟩ (QueryMachine.Simulation.passNext M)
+            (QueryMachine.Simulation.passEnd M) (enc x) (time x - 1 + 1)).state +
+          (QueryMachine.Simulation.encPass encS (passState ⟨start x, 0, none⟩
             (QueryMachine.Simulation.passNext M) (QueryMachine.Simulation.passEnd M) (enc x)
             (time x - 1 + 1))).length + 1) +
         K * (Q x + L x + 1) + 8 * L x + 1)))
@@ -443,11 +442,11 @@ private theorem queryMachine_multiPass_finish {α β σ : Type}
       (fun a => Ti a + R a + time a * ((enc a).length + 1) * (R a + L a ^ 2 + 1))
       (fun a => Si a + Q a + L a) := by
   open QueryMachine.Simulation in
-  have hP (a : α) : passState (start a, 0, none) (passNext M) (passEnd M) (enc a) (time a) =
-      (M.runFrom (enc a) (start a) (time a), 0, none) :=
+  have hP (a : α) : passState ⟨start a, 0, none⟩ (passNext M) (passEnd M) (enc a) (time a) =
+      ⟨M.runFrom (enc a) (start a) (time a), 0, none⟩ :=
     passState_eq { M with init := start a } (enc a) (time a)
   have hlenP (a : α) :
-      (encPass encS (M.runFrom (enc a) (start a) (time a), 0, none)).length ≤ 8 * L a := by
+      (encPass encS ⟨M.runFrom (enc a) (start a) (time a), 0, none⟩).length ≤ 8 * L a := by
     rw [← hP a]
     simpa only [streamState_zero] using
       queryMachine_encPass_len_le M (enc a) (start a) (hlog a) (hsize a) le_rfl (Nat.zero_le _)
@@ -470,8 +469,9 @@ private theorem queryMachine_multiPass_unpacked {α β σ : Type}
     {start : α → σ} {f : α → β} {Ti Si : α → ℕ}
     {Tq Sq Th Sh Tf Sf : σ → ℕ} {Tn Sn : σ × Option Bool → ℕ}
     {cI cE cPE cN cPN cC cF : ℕ}
-    (hI : ComputableInTimeAndSpace (fun a => (start a, 0, none)) enc
-      (QueryMachine.Simulation.encPass encS) (fun a => cI * (Ti a + (enc a).length + 1))
+    (hI : ComputableInTimeAndSpace
+      (fun a => (⟨start a, 0, none⟩ : QueryMachine.Simulation.PassState σ))
+      enc (QueryMachine.Simulation.encPass encS) (fun a => cI * (Ti a + (enc a).length + 1))
       (fun a => cI * (Si a + 1)))
     (hE : ComputableInTimeAndSpace (fun _ : QueryMachine.Simulation.PassState σ × Bool => [])
       (encProd (QueryMachine.Simulation.encPass encS) encBool) encBits (fun _ => cE) (fun _ => 0))
@@ -480,22 +480,23 @@ private theorem queryMachine_multiPass_unpacked {α β σ : Type}
     (hN : ComputableInTimeAndSpace (QueryMachine.Simulation.passNext M)
       (encProd (QueryMachine.Simulation.encPass encS) encBool)
       (QueryMachine.Simulation.encPass encS)
-      (fun p => cN * (Tq p.1.1 + ((QueryMachine.Simulation.encPass encS p.1).length + 1) ^ 2 + 1))
-      (fun p => cN * (Sq p.1.1 + (QueryMachine.Simulation.encPass encS p.1).length + 1)))
+      (fun p => cN * (Tq p.1.state +
+        ((QueryMachine.Simulation.encPass encS p.1).length + 1) ^ 2 + 1))
+      (fun p => cN * (Sq p.1.state + (QueryMachine.Simulation.encPass encS p.1).length + 1)))
     (hPN : ComputableInTimeAndSpace (QueryMachine.Simulation.passEnd M)
       (QueryMachine.Simulation.encPass encS) (QueryMachine.Simulation.encPass encS)
-      (fun p => cPN * (Th p.1 + (if M.halted p.1 then 0 else Tn (p.1, p.2.2)) +
+      (fun p => cPN * (Th p.state + (if M.halted p.state then 0 else Tn (p.state, p.fetched)) +
         (QueryMachine.Simulation.encPass encS p).length + 1))
-      (fun p => cPN * (Sh p.1 + (if M.halted p.1 then 0 else Sn (p.1, p.2.2)) +
+      (fun p => cPN * (Sh p.state + (if M.halted p.state then 0 else Sn (p.state, p.fetched)) +
         (QueryMachine.Simulation.encPass encS p).length + 1)))
     (hC : ComputableInTimeAndSpace (QueryMachine.Simulation.passCont M)
       (QueryMachine.Simulation.encPass encS) encBool
-      (fun p => cC * (Th p.1 + (QueryMachine.Simulation.encPass encS p).length + 1))
-      (fun p => cC * (Sh p.1 + (QueryMachine.Simulation.encPass encS p).length + 1)))
+      (fun p => cC * (Th p.state + (QueryMachine.Simulation.encPass encS p).length + 1))
+      (fun p => cC * (Sh p.state + (QueryMachine.Simulation.encPass encS p).length + 1)))
     (hF : ComputableInTimeAndSpace (QueryMachine.Simulation.passFinish M)
       (QueryMachine.Simulation.encPass encS) encBits
-      (fun p => cF * (Tf p.1 + (QueryMachine.Simulation.encPass encS p).length + 1))
-      (fun p => cF * (Sf p.1 + (QueryMachine.Simulation.encPass encS p).length + 1)))
+      (fun p => cF * (Tf p.state + (QueryMachine.Simulation.encPass encS p).length + 1))
+      (fun p => cF * (Sf p.state + (QueryMachine.Simulation.encPass encS p).length + 1)))
     (time R Q L : α → ℕ)
     (htime_pos : ∀ a, 1 ≤ time a)
     (hhalt : ∀ a, M.halted (M.runFrom (enc a) (start a) (time a)) = true)
@@ -516,21 +517,21 @@ private theorem queryMachine_multiPass_unpacked {α β σ : Type}
       (fun a => Ti a + R a + time a * ((enc a).length + 1) * (R a + L a ^ 2 + 1))
       (fun a => Si a + Q a + L a) := by
   open QueryMachine.Simulation in
-  let initial (a : α) : PassState σ := (start a, 0, none)
+  let initial (a : α) : PassState σ := ⟨start a, 0, none⟩
   have hL1 (a : α) : 1 ≤ L a := (Nat.le_add_left _ _).trans (hlog a)
   have hle (a : α) {i : ℕ} (hi : i ≤ time a - 1) : i ≤ time a := hi.trans (Nat.sub_le _ 1)
   have hlt (a : α) {i : ℕ} (hi : i ≤ time a - 1) : i < time a :=
     Nat.lt_of_le_of_lt hi (Nat.sub_lt (htime_pos a) Nat.one_pos)
   have hP (a : α) (i : ℕ) : passState (initial a) (passNext M) (passEnd M) (enc a) i =
-      (M.runFrom (enc a) (start a) i, 0, none) := passState_eq { M with init := start a } (enc a) i
+      ⟨M.runFrom (enc a) (start a) i, 0, none⟩ := passState_eq { M with init := start a } (enc a) i
   have hQ1 (a : α) {i j : ℕ} (hj : j ≤ (enc a).length) :
       (streamState (passState (initial a) (passNext M) (passEnd M) (enc a) i) (passNext M)
-        (enc a) j).1 = M.runFrom (enc a) (start a) i := by
+        (enc a) j).state = M.runFrom (enc a) (start a) i := by
     rw [hP, streamState_passNext M _ _ hj]
   have hQend (a : α) (i : ℕ) :
       streamState (passState (initial a) (passNext M) (passEnd M) (enc a) i) (passNext M) (enc a)
-        (enc a).length = (M.runFrom (enc a) (start a) i, (enc a).length,
-          M.read (enc a) (M.runFrom (enc a) (start a) i)) := by
+        (enc a).length = ⟨M.runFrom (enc a) (start a) i, (enc a).length,
+          M.read (enc a) (M.runFrom (enc a) (start a) i)⟩ := by
     rw [hP, streamState_passNext M _ _ le_rfl, List.take_length]
     rfl
   have hlenQ (a : α) {i j : ℕ} (hi : i ≤ time a) (hj : j ≤ (enc a).length) :=
@@ -612,13 +613,11 @@ private theorem queryMachine_computableInOFrom {α β σ : Type}
       (fun a => Ti a + R a + time a * ((enc a).length + 1) * (R a + L a ^ 2 + 1))
       (fun a => Si a + Q a + L a) := by
   open QueryMachine.Simulation in
-  have hrest : ComputableInO (fun _ : α => ((0, none) : ℕ × Option Bool)) enc
-      (encProd encNat (encOption encBool)) (fun a => (enc a).length) (fun _ => 0) :=
-    ((ComputableInO.constZero 0).prod (ComputableInO.constZero none)).mono 2
-      (fun _ => by omega) (fun _ => by omega)
   obtain ⟨_, hI, -⟩ := Internal.NormalForm.inO
-    ((hinit.prod hrest).mono 1 (fun _ => by omega) (fun _ => by omega) :
-      ComputableInO (fun a => (start a, 0, none)) enc (encPass encS)
+    ((encPass_mk_inO encS hinit (ComputableInO.constZero 0)
+        (ComputableInO.constZero (none : Option Bool))).mono 2
+      (fun _ => by omega) (fun _ => by omega) :
+      ComputableInO (fun a => (⟨start a, 0, none⟩ : PassState σ)) enc (encPass encS)
         (fun a => Ti a + (enc a).length) Si)
   obtain ⟨_, hE⟩ := computableInTimeAndSpace_of_const
     (encIn := encProd (encPass encS) encBool) (encOut := encBits) ([] : List Bool)

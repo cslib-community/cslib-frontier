@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.ElimVar
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
 
@@ -144,19 +145,15 @@ private theorem elimOrderStep_spec {w : ℕ} (env : ElimLoopEnv) {R M SW W B x :
         (stepStats env.dom x es).bucketFactors * stepBucketUnitCost SW env.dom W := by
   obtain ⟨hwf, hord, hes, hM, hR, hSW, hW, hcap, hfit⟩ := hinv
   obtain ⟨hrd_lt, hm_x, hord_tail⟩ := hord.cons
-  simp only [traceOrder, List.forall_mem_cons, List.length_cons] at hW hcap hfit
+  simp only [traceOrder, List.forall_mem_cons, List.length_cons, Nat.add_one_mul] at hW hcap hfit
   obtain ⟨hcap_step, hcap₁⟩ := cap_split hcap
-  have hvp := elimVarProg_spec (w := w)
+  obtain ⟨hvp_val, hvp_pres, hvp_fr, hvp_es, hvp_cost⟩ := elimVarProg_spec (w := w)
     (args := ⟨env.dom, x, st.scalar, st.livePtr, st.liveLen, st.remPtr, st.remLen⟩) hwf hes hM
-    hR hSW hW.1 hW_SW hcap_step hB h1 hpowSW
-    (hfit.of_le (by dsimp only; rw [Nat.add_one_mul]; omega))
-  dsimp only at hvp ⊢
-  obtain ⟨hvp_val, hvp_pres, hvp_fr, hvp_es, hvp_cost⟩ := hvp
+    hR hSW hW.1 hW_SW hcap_step hB h1 hpowSW (by fits)
+  dsimp only at hvp_val hvp_pres hvp_fr hvp_es hvp_cost ⊢
   unfold elimOrderStep
+  refine ⟨by dsimp only; valid_prog; simpa only [hm_x] using hvp_val, ?_⟩
   dsimp only
-  refine ⟨?_, ?_⟩
-  · valid_prog
-    simpa only [hm_x] using hvp_val
   rw [clientState_bind_read, clientResult_bind_read, hm_x, StateTransitionSpec.clientState_bind,
     StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_pure,
     StateTransitionSpec.clientResult_pure]
@@ -164,8 +161,8 @@ private theorem elimOrderStep_spec {w : ℕ} (env : ElimLoopEnv) {R M SW W B x :
     (length_elimVar_live_le env.dom x es).trans hM,
     (length_elimVar_remaining_le env.dom x es).trans hR,
     scope_elimVar_le_of_le env.dom x es hSW hW.1 hW_SW, hW.2,
-    (Nat.mul_le_mul_left _ (stateCap_elimVar_le env.dom x es)).trans hcap₁,
-    hfit.of_le (by rw [Nat.add_one_mul]; omega)⟩, by prog_cost [hm_x]⟩
+    (Nat.mul_le_mul_left _ (stateCap_elimVar_le env.dom x es)).trans hcap₁, by fits⟩,
+    by prog_cost [hm_x]⟩
   simpa only [Nat.add_assoc] using hord_tail.mono_frontier hvp_pres
 
 private theorem elimOrderLoop_aux {w : ℕ} (env : ElimLoopEnv) {R M SW W B : ℕ}
@@ -278,11 +275,12 @@ theorem elimOrderLoop_realizes :
   obtain ⟨hwf_t, hord_t, hes_t, hM_t, hR_t, hSW_t, hW_t, hcap_t, hfit_t⟩ := hinv
   obtain ⟨hrd_lt, hm_x, -⟩ := hord_t.cons
   have hbd := hord_t.1
-  simp only [traceOrder, List.forall_mem_cons, List.length_cons] at hW_t hcap_t hfit_t hbd
-  refine ⟨⟨hwf_t.frontier_fits.of_le hrd_lt.le, ?_, hwf_t.frontier_fits.of_le (by omega)⟩,
+  simp only [traceOrder, List.forall_mem_cons, List.length_cons, Nat.add_one_mul]
+    at hW_t hcap_t hfit_t hbd
+  refine ⟨⟨by fits [hwf_t.frontier_fits], ?_, by fits [hwf_t.frontier_fits]⟩,
     by omega, xs, _, rfl, hinv₁⟩
   simp only [hm_x]
   exact ⟨h1, es, R, M, SW, W, B, hes_t, hM_t, hR_t, hSW_t, hW_t.1, hW_SW, (cap_split hcap_t).1, hB,
-    hpowSW, hfit_t.of_le (by rw [Nat.add_one_mul]; omega)⟩
+    hpowSW, by fits⟩
 
 end Cslib.Algorithms.WordRAM.VariableElimination

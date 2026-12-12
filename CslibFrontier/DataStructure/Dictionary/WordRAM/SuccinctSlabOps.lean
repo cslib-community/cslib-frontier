@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabDemote
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
@@ -19,8 +18,6 @@ import CslibFrontier.Tactic.WramOmega
 This module combines the tail-item operations (`appendTailItemProg`, `removeLastTailItemProg`) and
 the `K`-step slab promotion/demotion loops (`promoteSlabProg`, `demoteSlabProg`) into the high-level
 bucket-local slot operations:
-* `lastSlotOfProg`: resolves the last logical slot `bCount n_max gm b - 1` of a non-empty bucket `b`
-  in `O(1)` worst-case memory accesses;
 * `pushBackSlotProg`: appends `(q_val, v_val)` at logical slot `bCount n_max gm b` of bucket `b`,
   promoting `K` tail items into a full slab when `r_b + 1 = 2 * K`, with `O(1)` amortized cost
   against `66 * slotPotential n_max gm`;
@@ -33,8 +30,6 @@ bucket-local slot operations:
 * `Cslib.DataStructure.Dictionary.WordRAM.Succinct.totalSlots`: total active slots across all
   buckets (`gm 0` in the single-bucket regime, `gm 0 * slabSize n_max + gm 1` in the multi-bucket
   regime).
-* `Cslib.DataStructure.Dictionary.WordRAM.Succinct.lastSlotOfProg`: `Memory.Prog` operation
-  resolving `slotOf n_max gm b (bCount n_max gm b - 1)`.
 * `Cslib.DataStructure.Dictionary.WordRAM.Succinct.pushBackSlotProg`: `Memory.Prog` operation
   appending `(q_val, v_val)` to bucket `b` with hysteresis promotion.
 * `Cslib.DataStructure.Dictionary.WordRAM.Succinct.popBackSlotProg`: `Memory.Prog` operation
@@ -68,7 +63,7 @@ open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Finset
 
-/-! ## Section 1: `totalSlots`, hysteresis potential bounds, and `lastSlotOfProg` -/
+/-! ## Section 1: `totalSlots` and hysteresis potential bounds -/
 
 /-- Total number of active slots across all buckets in `GlobalMeta`:
 * `gm 0` in the single-bucket regime (`bucketBits n_max = 0`);
@@ -127,13 +122,6 @@ private theorem gmRIdx_fits {U V w₀ n_max h_space w base b : ℕ}
     (hb : b < numBuckets n_max) : Fits w (4 + 3 * b + 1) :=
   fits_of_le_globalMetaLen henv hb_pos hw hnU hU (le_of_lt (gmRIdx_lt hb_pos hb))
 
-private theorem lastTailPtrIdx_lt {n_max b : ℕ} {gm : ℕ → ℕ}
-    (hb_pos : 0 < bucketBits n_max) (hinv : SlotStoreInv n_max gm)
-    (hb : b < numBuckets n_max) :
-    gmTailPtrBase n_max + (b * tailCapPerBucket n_max + (gm (gmRIdx b) - 1)) <
-      globalMetaLen n_max :=
-  gmTailPtrIdx_lt hb_pos hb (Nat.sub_lt_of_lt (hinv.multi_r_bounds hb_pos b hb).1)
-
 private theorem bCount_multi_eq {n_max b : ℕ} {gm : ℕ → ℕ}
     (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max) :
     bCount n_max gm b = gm (gmQIdx b) * slabSize n_max + gm (gmRIdx b) := by
@@ -163,15 +151,6 @@ theorem bCount_le_totalSlots {n_max : ℕ} {gm : ℕ → ℕ} (hinv : SlotStoreI
   · rw [bCount_multi_eq hb_pos hb, totalSlots_multi_eq hb_pos]
     stride_omega [q_le_nslabs_of_slabBijection (hinv.multi_slab hb_pos) hb,
       r_le_ntails_of_tailBijection (hinv.multi_tail hb_pos) hb]
-
-theorem pos_gmRIdx_of_pos_bCount {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
-    (hb_pos : 0 < bucketBits n_max) (hinv : SlotStoreInv n_max gm)
-    (hb : b < numBuckets n_max) (hbc : 1 ≤ bCount n_max gm b) :
-    1 ≤ gm (gmRIdx b) := by
-  rw [bCount_multi_eq hb_pos hb] at hbc
-  by_cases hq : 0 < gm (gmQIdx b)
-  · exact (hinv.multi_r_bounds hb_pos b hb).2 hq
-  · simpa [show gm (gmQIdx b) = 0 by omega] using hbc
 
 private theorem slotPotential_single_bucket_le {n_max b work : ℕ} {gm gm' : ℕ → ℕ}
     (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max)
@@ -328,126 +307,10 @@ theorem demoteSlabProg_tot_eq {U V w n_max h_space base b : ℕ}
     total_eq_sum_bCount hb_pos hpre.2.1 hpre.2.2.1]
   exact Finset.sum_congr rfl fun b' hb' => hbc b' (Finset.mem_range.mp hb')
 
-/-- Parameter-free `Memory.Prog` operation resolving the physical slot
-`slotOf n_max gm b (bCount n_max gm b - 1)` of the last item in a non-empty bucket `b = d.2.2`
-at `base = d.2.1` (`1 ≤ bCount n_max gm b`). -/
-@[expose]
-def lastSlotOfGenProg : DictParams × (ℕ × ℕ) → Memory.Prog ℕ := fun (dp, (base, b)) =>
-  if dpBucketBits dp = 0 then do
-    let c ← readGMGenProg (dp, (base, 0))
-    pure (c - 1)
-  else do
-    let r_b ← readGMGenProg (dp, (base, 4 + 3 * b + 1))
-    let t_last ← readGMGenProg (dp, (base, dpGmTailPtrBase dp + (b * dpTailCap dp + (r_b - 1))))
-    pure (dpNMaxSubOne dp - t_last)
-
-/-- `Memory.Prog` operation resolving the physical slot `slotOf n_max gm b (bCount n_max gm b - 1)`
-of the last item in a non-empty bucket `b = d.2` at `base = d.1` (`1 ≤ bCount n_max gm b`). -/
-@[expose]
-def lastSlotOfProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ) : Memory.Prog ℕ :=
-  lastSlotOfGenProg (mkDictParams U V w n_max h_space, d)
-
-@[simp] theorem lastSlotOfGenProg_mk (U V w n_max h_space : ℕ) (d : ℕ × ℕ) :
-    lastSlotOfGenProg (mkDictParams U V w n_max h_space, d) =
-      lastSlotOfProg U V w n_max h_space d := by
-  rfl
-
-/-- Parameter-free precondition for `lastSlotOfGenProg`. -/
-@[expose]
-def LastSlotOfGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
-  fun (dp, (base, b)) s =>
-  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
-  DictEnvGen w dp base ∧ SlotStoreInv (dpNMax dp) gm ∧ b < numBuckets (dpNMax dp) ∧
-  1 ≤ bCount (dpNMax dp) gm b
-
-@[simp] theorem lastSlotOfGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
-    LastSlotOfGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      (DictEnvGen w (mkDictParams U V w₀ n_max h_space) d.1 ∧
-        SlotStoreInv n_max (gmAt d.1 U V w₀ n_max h_space s.mem) ∧
-        d.2 < numBuckets n_max ∧
-        1 ≤ bCount n_max (gmAt d.1 U V w₀ n_max h_space s.mem) d.2) := Iff.rfl
-
 /-- Specialize a packed bucket guard together with its decision instance. -/
 theorem ite_bucketBits_mk {α : Sort*} (U V w n_max h_space : ℕ) (t e : α) :
     (if dpBucketBits (mkDictParams U V w n_max h_space) = 0 then t else e) =
       (if bucketBits n_max = 0 then t else e) := rfl
-
-theorem clientState_lastSlotOfProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientState s (lastSlotOfProg U V w n_max h_space d) = s := by
-  simp only [lastSlotOfProg, lastSlotOfGenProg, ite_bucketBits_mk, readGMGenProg_mk,
-    p_gmTailPtrBase_mk, p_tailCap_mk, p_nMaxSubOne_mk]
-  split_ifs <;> rfl
-
-theorem memoryCost_lastSlotOfProg_le (U V w n_max h_space : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
-    memoryCost (lastSlotOfProg U V w n_max h_space d) s ≤ 4 := by
-  simp only [lastSlotOfProg, lastSlotOfGenProg, ite_bucketBits_mk, readGMGenProg_mk,
-    p_gmTailPtrBase_mk, p_tailCap_mk, p_nMaxSubOne_mk]
-  split_ifs <;> exact Nat.le_of_ble_eq_true rfl
-
-theorem clientResult_lastSlotOfProg {U V w n_max h_space : ℕ} (d : ℕ × ℕ) (s : Memory.State)
-    (hinv : SlotStoreInv n_max (gmAt d.1 U V w n_max h_space s.mem))
-    (hb : d.2 < numBuckets n_max)
-    (hbc : 1 ≤ bCount n_max (gmAt d.1 U V w n_max h_space s.mem) d.2) :
-    (Memory.spec 0).clientResult s (lastSlotOfProg U V w n_max h_space d) =
-      slotOf n_max (gmAt d.1 U V w n_max h_space s.mem) d.2
-        (bCount n_max (gmAt d.1 U V w n_max h_space s.mem) d.2 - 1) := by
-  let gm := gmAt d.1 U V w n_max h_space s.mem
-  simp only [lastSlotOfProg, lastSlotOfGenProg, ite_bucketBits_mk, readGMGenProg_mk,
-    p_gmTailPtrBase_mk, p_tailCap_mk, p_nMaxSubOne_mk]
-  rcases Nat.eq_zero_or_pos (bucketBits n_max) with hb0 | hb_pos
-  · simp only [hb0, ↓reduceIte, StateTransitionSpec.clientResult_bind,
-      clientResult_readGMProg s (by wram_omega : 0 < globalMetaLen n_max)]
-    unfold slotOf bCount
-    simp only [hb0, ↓reduceIte, bucket_eq_zero_of_bits_eq_zero hb0 hb]
-    rfl
-  · have hr_pos := pos_gmRIdx_of_pos_bCount hb_pos hinv hb hbc
-    have hnot_zero : bucketBits n_max ≠ 0 := Nat.ne_of_gt hb_pos
-    simp only [hnot_zero, ↓reduceIte]
-    rw [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-      readGM_r_result hb_pos hb s,
-      StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-      clientResult_readGMProg s (lastTailPtrIdx_lt hb_pos hinv hb), bCount_multi_eq hb_pos hb]
-    unfold slotOf
-    have hsub : gm (gmQIdx d.2) * slabSize n_max + gm (gmRIdx d.2) - 1 -
-        gm (gmQIdx d.2) * slabSize n_max = gm (gmRIdx d.2) - 1 := by omega
-    rw [ite_eq_right hnot_zero, ite_eq_right (by omega), hsub]
-    rfl
-
-private theorem single_gm0_pos_of_bCount {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
-    (hb0 : bucketBits n_max = 0) (hb : d.2 < numBuckets n_max)
-    (hbc : 1 ≤ bCount n_max (gmAt d.1 U V w₀ n_max h_space s.mem) d.2) :
-    1 ≤ (Memory.spec 0).clientResult s (readGMProg U V w₀ n_max h_space (d.1, 0)) := by
-  rw [clientResult_readGMProg _ (by wram_omega : 0 < globalMetaLen n_max)]
-  have hd2 := bucket_eq_zero_of_bits_eq_zero hb0 hb
-  unfold bCount at hbc; simpa only [hb0, ↓reduceIte, hd2] using hbc
-
-theorem realizes_lastSlotOfGen :
-    Realizes .exact lastSlotOfGenProg
-      (WordEncoding.encode (α := DictParams × (ℕ × ℕ))) (WordEncoding.encode (α := ℕ))
-      LastSlotOfGenPre
-      (fun _ _ => 0) := by
-  realizeDictWith [lastSlotOfGenPre_mk] using [realizes_readGMGen]
-  · exact h.1
-  · wram_omega
-  · exact single_gm0_pos_of_bCount hc h.2.2.1 h.2.2.2
-  · exact gmRIdx_fits h.1 (Nat.pos_of_ne_zero hc) hw hnU hU h.2.2.1
-  · exact h.1
-  · exact gmRIdx_lt (Nat.pos_of_ne_zero hc) h.2.2.1
-  · rw [readGM_r_result (Nat.pos_of_ne_zero hc) h.2.2.1 s]
-    exact pos_gmRIdx_of_pos_bCount (Nat.pos_of_ne_zero hc) h.2.1 h.2.2.1 h.2.2.2
-  · rw [readGM_r_result (Nat.pos_of_ne_zero hc) h.2.2.1 s]
-    exact fits_of_le_globalMetaLen h.1 (Nat.pos_of_ne_zero hc) hw hnU hU
-      (le_of_lt (lastTailPtrIdx_lt (Nat.pos_of_ne_zero hc) h.2.1 h.2.2.1))
-  · rw [readGM_r_result (Nat.pos_of_ne_zero hc) h.2.2.1 s]
-    exact lastTailPtrIdx_lt (Nat.pos_of_ne_zero hc) h.2.1 h.2.2.1
-  · have hb_pos := Nat.pos_of_ne_zero hc
-    have hr_pos := pos_gmRIdx_of_pos_bCount hb_pos h.2.1 h.2.2.1 h.2.2.2
-    rw [clientState_readGMProg, readGM_r_result hb_pos h.2.2.1 s,
-      clientResult_readGMProg s (lastTailPtrIdx_lt hb_pos h.2.1 h.2.2.1)]
-    have ht_lt := (h.2.1.multi_tail hb_pos).ptr_lt d.2 h.2.2.1
-      (gmAt d.1 U V w₀ n_max h_space s.mem (gmRIdx d.2) - 1) (by omega)
-    have htot := h.2.1.multi_total_le hb_pos
-    wram_omega [ht_lt]
 
 /-! ## Section 2: `pushBackSlotProg` via `realize` -/
 
@@ -1295,6 +1158,14 @@ theorem popBackSlotProg_effect {U V w n_max h_space base b : ℕ}
   rcases Nat.eq_zero_or_pos (bucketBits n_max) with hb0 | hb_pos
   · exact popBackSlotProg_effect_single hw hb0 s hinv hb hbc
   · exact (popBackSlotProg_effect_multi hw hb_pos s hinv hb hbc _ rfl).1
+
+private theorem single_gm0_pos_of_bCount {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
+    (hb0 : bucketBits n_max = 0) (hb : d.2 < numBuckets n_max)
+    (hbc : 1 ≤ bCount n_max (gmAt d.1 U V w₀ n_max h_space s.mem) d.2) :
+    1 ≤ (Memory.spec 0).clientResult s (readGMProg U V w₀ n_max h_space (d.1, 0)) := by
+  rw [clientResult_readGMProg _ (by wram_omega : 0 < globalMetaLen n_max)]
+  have hd2 := bucket_eq_zero_of_bits_eq_zero hb0 hb
+  simpa [bCount, hb0, hd2] using hbc
 
 theorem realizes_popBackSlotGen :
     Realizes .exact popBackSlotGenProg

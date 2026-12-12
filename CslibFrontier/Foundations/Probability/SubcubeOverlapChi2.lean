@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 public import Mathlib.Data.Nat.Choose.Sum
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Data.Fintype.Pi
@@ -540,61 +541,14 @@ private theorem sum_shiftedBinom_ratio_prod_eq {M kPos kNeg kPos' kNeg' : ℕ}
   set s' := kPos' + kNeg'
   set F1 := subcubeFamily M kPos kNeg
   set F2 := subcubeFamily M kPos' kNeg'
-  calc
-    ∑ ξ : Fin M → Bool,
-        (shiftedBinomProb M kPos kNeg (onesSet ξ).card / binomProb M (onesSet ξ).card) *
-        (shiftedBinomProb M kPos' kNeg' (onesSet ξ).card / binomProb M (onesSet ξ).card)
-      = ∑ ξ : Fin M → Bool,
-          (((2 : ℝ) ^ s / F1.card) *
-            ∑ p ∈ F1, if p.1 ⊆ onesSet ξ ∧ p.2 ⊆ (onesSet ξ)ᶜ then (1 : ℝ) else 0) *
-          (((2 : ℝ) ^ s' / F2.card) *
-            ∑ q ∈ F2, if q.1 ⊆ onesSet ξ ∧ q.2 ⊆ (onesSet ξ)ᶜ then (1 : ℝ) else 0) := by
-          refine sum_congr rfl fun ξ _ => ?_
-          rw [shiftedBinomProb_div_binomProb_eq hs ξ, shiftedBinomProb_div_binomProb_eq hs' ξ]
-    _ = ((2 : ℝ) ^ (s + s') / ((F1.card : ℝ) * (F2.card : ℝ))) *
-          ∑ ξ : Fin M → Bool, ∑ p ∈ F1, ∑ q ∈ F2,
-            if (p.1 ∪ q.1) ⊆ onesSet ξ ∧ (p.2 ∪ q.2) ⊆ (onesSet ξ)ᶜ then (1 : ℝ) else 0 := by
-          rw [mul_sum]
-          refine sum_congr rfl fun ξ _ => ?_
-          have hcoeff : ((2 : ℝ) ^ s / F1.card) * ((2 : ℝ) ^ s' / F2.card) =
-              (2 : ℝ) ^ (s + s') / ((F1.card : ℝ) * (F2.card : ℝ)) := by
-            rw [pow_add]; ring
-          calc
-            (((2 : ℝ) ^ s / F1.card) *
-                ∑ p ∈ F1, if p.1 ⊆ onesSet ξ ∧ p.2 ⊆ (onesSet ξ)ᶜ then (1 : ℝ) else 0) *
-              (((2 : ℝ) ^ s' / F2.card) *
-                ∑ q ∈ F2, if q.1 ⊆ onesSet ξ ∧ q.2 ⊆ (onesSet ξ)ᶜ then (1 : ℝ) else 0)
-              = (((2 : ℝ) ^ s / F1.card) * ((2 : ℝ) ^ s' / F2.card)) *
-                  ((∑ p ∈ F1, if p.1 ⊆ onesSet ξ ∧ p.2 ⊆ (onesSet ξ)ᶜ then (1 : ℝ) else 0) *
-                   (∑ q ∈ F2,
-                      if q.1 ⊆ onesSet ξ ∧ q.2 ⊆ (onesSet ξ)ᶜ then (1 : ℝ) else 0)) := by ring
-            _ = ((2 : ℝ) ^ (s + s') / ((F1.card : ℝ) * (F2.card : ℝ))) *
-                  ∑ p ∈ F1, ∑ q ∈ F2,
-                    if (p.1 ∪ q.1) ⊆ onesSet ξ ∧ (p.2 ∪ q.2) ⊆ (onesSet ξ)ᶜ then (1 : ℝ)
-                    else 0 := by
-                  rw [hcoeff, sum_mul_sum]
-                  congr 1
-                  refine sum_congr rfl fun p _ => sum_congr rfl fun q _ => ?_
-                  by_cases h1 : p.1 ⊆ onesSet ξ ∧ p.2 ⊆ (onesSet ξ)ᶜ <;>
-                    by_cases h2 : q.1 ⊆ onesSet ξ ∧ q.2 ⊆ (onesSet ξ)ᶜ
-                  · simp only [union_subset_iff, h1.1, h1.2, h2.1, h2.2, and_self, ↓reduceIte,
-                      mul_one]
-                  · simp only [union_subset_iff, h1, h2, ↓reduceIte, mul_zero]
-                    rw [ite_eq_right (fun hc => h2 ⟨hc.1.2, hc.2.2⟩)]
-                  · simp only [union_subset_iff, h1, h2, ↓reduceIte, zero_mul]
-                    rw [ite_eq_right (fun hc => h1 ⟨hc.1.1, hc.2.1⟩)]
-                  · simp only [union_subset_iff, h1, h2, ↓reduceIte, mul_zero]
-                    rw [ite_eq_right (fun hc => h1 ⟨hc.1.1, hc.2.1⟩)]
-    _ = ((2 : ℝ) ^ (s + s') / ((F1.card : ℝ) * (F2.card : ℝ))) *
-          ∑ p ∈ F1, ∑ q ∈ F2,
-            ((univ.filter fun ξ : Fin M → Bool =>
-              (p.1 ∪ q.1) ⊆ onesSet ξ ∧ (p.2 ∪ q.2) ⊆ (onesSet ξ)ᶜ).card : ℝ) := by
-          congr 1
-          rw [sum_comm]
-          refine sum_congr rfl fun p _ => ?_
-          rw [sum_comm]
-          refine sum_congr rfl fun q _ => ?_
-          rw [sum_boole]
+  have hind (ξ : Fin M → Bool) (p q : Finset (Fin M) × Finset (Fin M)) :
+      (if p.1 ⊆ onesSet ξ ∧ p.2 ⊆ (onesSet ξ)ᶜ then (1 : ℝ) else 0) *
+        (if q.1 ⊆ onesSet ξ ∧ q.2 ⊆ (onesSet ξ)ᶜ then (1 : ℝ) else 0) =
+      if (p.1 ∪ q.1) ⊆ onesSet ξ ∧ (p.2 ∪ q.2) ⊆ (onesSet ξ)ᶜ then (1 : ℝ) else 0 := by
+    split_ifs <;> simp_all [union_subset_iff]
+  simp_rw [shiftedBinomProb_div_binomProb_eq hs, shiftedBinomProb_div_binomProb_eq hs',
+    ← sum_boole, ← hind]
+  sum_ring [pow_add]
 
 private theorem subcubeOverlapChi2_fubini {M kPos kNeg kPos' kNeg' : ℕ}
     (hs : kPos + kNeg ≤ M) (hs' : kPos' + kNeg' ≤ M) :
@@ -720,8 +674,7 @@ private theorem subcubeOverlapChi2_inner_le {M kPos kNeg kPos' kNeg' : ℕ}
       ≤ (1 / (F2.card : ℝ)) * ∑ q ∈ F2, (2 : ℝ) ^ (S ∩ (q.1 ∪ q.2)).card :=
           mul_le_mul_of_nonneg_left hdrop (by positivity)
     _ = ∑ A ∈ S.powerset, ((F2.filter fun q => A ⊆ q.1 ∪ q.2).card : ℝ) / (F2.card : ℝ) := by
-          rw [hpow_expand, mul_sum]
-          refine sum_congr rfl fun A _ => by ring
+          sum_ring [hpow_expand]
     _ ≤ ∑ A ∈ S.powerset, ((s' : ℝ) / M) ^ A.card := sum_le_sum hterm_le
     _ = (1 + (s' : ℝ) / M) ^ s := hbinom
 

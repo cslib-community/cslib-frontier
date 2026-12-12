@@ -13,13 +13,13 @@ import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 /-!
 # Tests for `CslibFrontier.Algorithms.WordRAM.SparseLinearAlgebra.KrylovWiedemann`
 
-Exercises `krylov_solvable_iff`, `inputFits_encodeWiedemannInput`,
-`inputFits_encodeAdaptiveInput`, `wiedemannStreamCode_exec`,
-`wiedemannStreamProgram_executesList`, `wiedemannStreamProgram_computesListInTime`,
+Exercises `krylov_solvable_iff`, `inputFits_encodeProjectedKrylovInput`,
+`inputFits_encodeAdaptiveInput`, `projectedKrylovStepCode_exec`,
+`projectedKrylovStepProgram_executesList`, `projectedKrylovStepProgram_computesListInTime`,
 `adaptiveKrylovCode_exec`, `adaptiveKrylovProgram_executesList`,
 `adaptiveKrylovProgram_computesListInTime`, and the public output-list decoders and specification
-theorems (`wiedemannStreamOutput_*`, `adaptiveKrylovOutput_*`, `decodeWiedemann*`,
-`decodeAdaptive*`) on concrete finite-field witnesses (including `WiedemannInstance` and
+theorems (`projectedKrylovStepOutput_*`, `adaptiveKrylovOutput_*`, `decodeProjectedKrylov*`,
+`decodeAdaptive*`) on concrete finite-field witnesses (including `ProjectedSparseSystem` and
 `PrimeSparseSystem` in characteristic `2` and `5`).
 -/
 
@@ -53,20 +53,21 @@ theorem krylov_kernel_nilpotent_zmod2 :
   refine hker ?_; by_contra hne; obtain ⟨x, _, hAx⟩ := hiff.mp hne
   have h1 := congr_fun hAx 1; simp [A, b, Matrix.mulVec, dotProduct] at h1
 
-/-- Two-pass streaming Wiedemann solves a concrete `2 × 2` sparse system over `ZMod 5` from
-`Data.init` / `State.init` with canonical `< 5` outputs and halting `ExecutesList`. -/
-theorem wiedemann_stream_zmod5 :
+/-- Deterministic single-projection Krylov step solves a concrete `2 × 2` sparse system over
+`ZMod 5` from `Data.init` / `State.init` given a caller-supplied separating projection `u`, with
+canonical `< 5` outputs and halting `ExecutesList`. -/
+theorem projected_krylov_step_zmod5 :
     let S : SparseModPSystem :=
       { dim := 2, modulus := 5, rows := ![[(0, 2), (1, 1)], [(1, 3)]], rhs := ![1, 2] }
     let u : Fin 2 → ℕ := ![1, 0]
-    (∃ y, ExecWithin 16 wiedemannStreamCode (Data.init (encodeWiedemannInput S u)) y
-        (wiedemannStreamTime S.dim (CSR.m S.dim S.rows) S.modulus) ∧
-        outputList y.mem (y.regs rOut) = wiedemannStreamOutput S u ∧
+    (∃ y, ExecWithin 16 projectedKrylovStepCode (Data.init (encodeProjectedKrylovInput S u)) y
+        (projectedKrylovStepTime S.dim (CSR.m S.dim S.rows) S.modulus) ∧
+        outputList y.mem (y.regs rOut) = projectedKrylovStepOutput S u ∧
         (∀ i : Fin 2, y.mem (CSR.dbase S.dim S.rows + 2 * S.dim + i.val) < S.modulus) ∧
         y.regs rStatus = 1 ∧ S.toMatrix *ᵥ decodeVec S y = S.toRhs) ∧
-    (∃ steps ≤ wiedemannStreamTime S.dim (CSR.m S.dim S.rows) S.modulus + 1,
-        ExecutesList 16 wiedemannStreamProgram (State.init (encodeWiedemannInput S u))
-          (wiedemannStreamOutput S u) steps) := by
+    (∃ steps ≤ projectedKrylovStepTime S.dim (CSR.m S.dim S.rows) S.modulus + 1,
+        ExecutesList 16 projectedKrylovStepProgram (State.init (encodeProjectedKrylovInput S u))
+          (projectedKrylovStepOutput S u) steps) := by
   intro S u
   have hcan : S.IsCanonical :=
     ⟨fun i => by fin_cases i <;> decide, fun i => by fin_cases i <;> decide⟩
@@ -76,7 +77,7 @@ theorem wiedemann_stream_zmod5 :
     change CSR.dbase 2 S.rows + 10 * 2 + 24 < 2 ^ 16; decide
   constructor
   · obtain ⟨y, hexec, -, -, hlist, hlt, hst1, -, hok⟩ :=
-      wiedemannStreamCode_exec S u hcan hu_lt hmod hspace
+      projectedKrylovStepCode_exec S u hcan hu_lt hmod hspace
     have hdet : IsUnit S.toMatrix.det := by
       rw [show S.toMatrix.det = 1 by simp [S, SparseModPSystem.toMatrix, Matrix.det_fin_two]; rfl]
       exact isUnit_one
@@ -94,7 +95,7 @@ theorem wiedemann_stream_zmod5 :
         rw [hrow, hv0, mul_zero, zero_add] at h1'; exact h1'
       ext i; fin_cases i <;> assumption
     exact ⟨y, hexec, hlist, hlt, hok hdet hsep, hst1 (hok hdet hsep)⟩
-  · exact wiedemannStreamProgram_executesList S u hcan hu_lt hmod hspace
+  · exact projectedKrylovStepProgram_executesList S u hcan hu_lt hmod hspace
 
 /-- Deterministic coordinate-adaptive Krylov solves invertible and singular `ZMod 2` systems from
 `Data.init` / `State.init` with exact `rDeg`, canonical `< 2` outputs, and halting
@@ -153,36 +154,37 @@ theorem adaptive_krylov_zmod2 :
     obtain ⟨hs2, hne, hker⟩ := hzero hc0
     exact ⟨y, hexec, hlist, hdeg, hpoly, hlt, hs2, hne, hker⟩
 
-/-- Concrete non-vacuity witnesses for `WiedemannInstance`, `inputFits_encodeWiedemannInput`,
-`wiedemannStreamProgram_computesListInTime`, and public decoding of `wiedemannStreamOutput`
-directly on the `Program` output lists (both invertible solution `status = 1` over `ZMod 5` and
-singular kernel witness `status = 2` over `ZMod 2`). -/
-theorem wiedemann_computesListInTime_witness :
-    let inst₁ : WiedemannInstance :=
+/-- Concrete non-vacuity witnesses for `ProjectedSparseSystem`,
+`inputFits_encodeProjectedKrylovInput`, `projectedKrylovStepProgram_computesListInTime`, and
+public decoding of `projectedKrylovStepOutput` directly on the `Program` output lists (both
+invertible solution `status = 1` over `ZMod 5` and singular kernel witness `status = 2` over
+`ZMod 2`, under explicit `IsKrylovSeparating` certificates). -/
+theorem projected_krylov_step_computesListInTime_witness :
+    let inst₁ : ProjectedSparseSystem :=
       { system := { dim := 2, modulus := 5, rows := ![[(0, 2), (1, 1)], [(1, 3)]], rhs := ![1, 2] }
         modulusPrime := by decide
         proj := ![1, 0] }
-    let inst₂ : WiedemannInstance :=
+    let inst₂ : ProjectedSparseSystem :=
       { system := { dim := 2, modulus := 2, rows := ![[(1, 1)], []], rhs := ![0, 1] }
         modulusPrime := by decide
         proj := ![1, 0] }
     (∃ ws steps,
-        ExecutesList 16 wiedemannStreamProgram
-          (State.init (encodeWiedemannInput inst₁.system inst₁.proj)) ws steps ∧
-        steps ≤ wiedemannStreamTime inst₁.system.dim (CSR.m inst₁.system.dim inst₁.system.rows)
+        ExecutesList 16 projectedKrylovStepProgram
+          (State.init (encodeProjectedKrylovInput inst₁.system inst₁.proj)) ws steps ∧
+        steps ≤ projectedKrylovStepTime inst₁.system.dim (CSR.m inst₁.system.dim inst₁.system.rows)
           inst₁.system.modulus + 1 ∧
         ws.length = inst₁.system.dim + 1 ∧
-        decodeWiedemannStatus ws = 1 ∧
-        inst₁.system.toMatrix *ᵥ decodeWiedemannVec inst₁.system ws = inst₁.system.toRhs) ∧
+        decodeProjectedKrylovStatus ws = 1 ∧
+        inst₁.system.toMatrix *ᵥ decodeProjectedKrylovVec inst₁.system ws = inst₁.system.toRhs) ∧
     (∃ ws steps,
-        ExecutesList 16 wiedemannStreamProgram
-          (State.init (encodeWiedemannInput inst₂.system inst₂.proj)) ws steps ∧
-        steps ≤ wiedemannStreamTime inst₂.system.dim (CSR.m inst₂.system.dim inst₂.system.rows)
+        ExecutesList 16 projectedKrylovStepProgram
+          (State.init (encodeProjectedKrylovInput inst₂.system inst₂.proj)) ws steps ∧
+        steps ≤ projectedKrylovStepTime inst₂.system.dim (CSR.m inst₂.system.dim inst₂.system.rows)
           inst₂.system.modulus + 1 ∧
         ws.length = inst₂.system.dim + 1 ∧
-        decodeWiedemannStatus ws = 2 ∧
-        decodeWiedemannVec inst₂.system ws ≠ 0 ∧
-        inst₂.system.toMatrix *ᵥ decodeWiedemannVec inst₂.system ws = 0) := by
+        decodeProjectedKrylovStatus ws = 2 ∧
+        decodeProjectedKrylovVec inst₂.system ws ≠ 0 ∧
+        inst₂.system.toMatrix *ᵥ decodeProjectedKrylovVec inst₂.system ws = 0) := by
   intro inst₁ inst₂
   constructor
   · have hcan : inst₁.system.IsCanonical :=
@@ -194,10 +196,10 @@ theorem wiedemann_computesListInTime_witness :
     have hspace :
         Fits 16 (CSR.dbase inst₁.system.dim inst₁.system.rows + 10 * inst₁.system.dim + 24) := by
       change CSR.dbase 2 inst₁.system.rows + 10 * 2 + 24 < 2 ^ 16; decide
-    have hfits : InputFits 16 (encodeWiedemannInput inst₁.system inst₁.proj) :=
-      inputFits_encodeWiedemannInput inst₁.system inst₁.proj hcan hu_lt hmod hspace
+    have hfits : InputFits 16 (encodeProjectedKrylovInput inst₁.system inst₁.proj) :=
+      inputFits_encodeProjectedKrylovInput inst₁.system inst₁.proj hcan hu_lt hmod hspace
     obtain ⟨steps, hexec, hle⟩ :=
-      wiedemannStreamProgram_computesListInTime inst₁ 16 ⟨hcan, hu_lt, hmod, hspace⟩ hfits
+      projectedKrylovStepProgram_computesListInTime inst₁ 16 ⟨hcan, hu_lt, hmod, hspace⟩ hfits
     have : Fact inst₁.system.modulus.Prime := ⟨inst₁.modulusPrime⟩
     have hdet : IsUnit inst₁.system.toMatrix.det := by
       rw [show inst₁.system.toMatrix.det = 1 by
@@ -217,11 +219,13 @@ theorem wiedemann_computesListInTime_witness :
           simp [inst₁, SparseModPSystem.toMatrix, Matrix.mulVec, dotProduct, Fin.sum_univ_two]
         rw [hrow, hv0, mul_zero, zero_add] at h1'; exact h1'
       ext i; fin_cases i <;> assumption
-    have hst : decodeWiedemannStatus (wiedemannStreamOutput inst₁.system inst₁.proj) = 1 :=
-      wiedemannStreamOutput_status_eq_one_of_isUnit_det inst₁.system inst₁.proj hdet hsep
-    exact ⟨wiedemannStreamOutput inst₁.system inst₁.proj, steps, hexec, hle,
-      wiedemannStreamOutput_length inst₁.system inst₁.proj, hst,
-      wiedemannStreamOutput_sol_of_status_eq_one inst₁.system inst₁.proj hst⟩
+    have hst :
+        decodeProjectedKrylovStatus (projectedKrylovStepOutput inst₁.system inst₁.proj) = 1 :=
+      projectedKrylovStepOutput_status_eq_one_of_isKrylovSeparating
+        inst₁.system inst₁.proj hdet hsep
+    exact ⟨projectedKrylovStepOutput inst₁.system inst₁.proj, steps, hexec, hle,
+      projectedKrylovStepOutput_length inst₁.system inst₁.proj, hst,
+      projectedKrylovStepOutput_sol_of_status_eq_one inst₁.system inst₁.proj hst⟩
   · have hcan : inst₂.system.IsCanonical :=
       ⟨fun i => by fin_cases i <;> decide, fun i => by fin_cases i <;> decide⟩
     have hu_lt : ∀ i : Fin inst₂.system.dim, inst₂.proj i < inst₂.system.modulus :=
@@ -231,10 +235,10 @@ theorem wiedemann_computesListInTime_witness :
     have hspace :
         Fits 16 (CSR.dbase inst₂.system.dim inst₂.system.rows + 10 * inst₂.system.dim + 24) := by
       change CSR.dbase 2 inst₂.system.rows + 10 * 2 + 24 < 2 ^ 16; decide
-    have hfits : InputFits 16 (encodeWiedemannInput inst₂.system inst₂.proj) :=
-      inputFits_encodeWiedemannInput inst₂.system inst₂.proj hcan hu_lt hmod hspace
+    have hfits : InputFits 16 (encodeProjectedKrylovInput inst₂.system inst₂.proj) :=
+      inputFits_encodeProjectedKrylovInput inst₂.system inst₂.proj hcan hu_lt hmod hspace
     obtain ⟨steps, hexec, hle⟩ :=
-      wiedemannStreamProgram_computesListInTime inst₂ 16 ⟨hcan, hu_lt, hmod, hspace⟩ hfits
+      projectedKrylovStepProgram_computesListInTime inst₂ 16 ⟨hcan, hu_lt, hmod, hspace⟩ hfits
     have : Fact inst₂.system.modulus.Prime := ⟨inst₂.modulusPrime⟩
     have hc0 : (minpolyVec inst₂.system.toMatrix inst₂.system.toRhs).coeff 0 = 0 := by
       obtain ⟨hiff, _⟩ := krylov_solvable_iff inst₂.system.toMatrix inst₂.system.toRhs
@@ -255,12 +259,13 @@ theorem wiedemann_computesListInTime_witness :
           simp [inst₂, SparseModPSystem.toMatrix, Matrix.mulVec, dotProduct, Fin.sum_univ_two]
         rwa [hrow] at h1'
       ext i; fin_cases i <;> assumption
-    have hst : decodeWiedemannStatus (wiedemannStreamOutput inst₂.system inst₂.proj) = 2 :=
-      wiedemannStreamOutput_status_eq_two_of_isKrylovSeparating inst₂.system inst₂.proj hc0 hsep
+    have hst :
+        decodeProjectedKrylovStatus (projectedKrylovStepOutput inst₂.system inst₂.proj) = 2 :=
+      projectedKrylovStepOutput_status_eq_two_of_isKrylovSeparating inst₂.system inst₂.proj hc0 hsep
     obtain ⟨hne, hker⟩ :=
-      wiedemannStreamOutput_kernel_of_status_eq_two inst₂.system inst₂.proj hst
-    exact ⟨wiedemannStreamOutput inst₂.system inst₂.proj, steps, hexec, hle,
-      wiedemannStreamOutput_length inst₂.system inst₂.proj, hst, hne, hker⟩
+      projectedKrylovStepOutput_kernel_of_status_eq_two inst₂.system inst₂.proj hst
+    exact ⟨projectedKrylovStepOutput inst₂.system inst₂.proj, steps, hexec, hle,
+      projectedKrylovStepOutput_length inst₂.system inst₂.proj, hst, hne, hker⟩
 
 /-- Concrete non-vacuity witnesses for `PrimeSparseSystem`, `inputFits_encodeAdaptiveInput`,
 `adaptiveKrylovProgram_computesListInTime`, and public decoding of `adaptiveKrylovOutput` directly
@@ -338,6 +343,37 @@ theorem adaptive_krylov_computesListInTime_witness :
       adaptiveKrylovOutput_length P₂.system,
       decodeAdaptiveDeg_adaptiveKrylovOutput P₂.system,
       decodeAdaptivePoly_adaptiveKrylovOutput P₂.system, hst, hne, hker⟩
+
+/-- Concrete boundary witness: `IsKrylovSeparating` is genuinely non-trivial even on an invertible
+system — on `A = diag(1, 2)` and `b = ![1, 1]` over `ZMod 5`, the projection `u = ![1, 0]` is not
+Krylov-separating. -/
+theorem not_isKrylovSeparating_invertible_zmod5 :
+    let A : Matrix (Fin 2) (Fin 2) (ZMod 5) := !![1, 0; 0, 2]
+    let b : Fin 2 → ZMod 5 := ![1, 1]
+    let u : Fin 2 → ZMod 5 := ![1, 0]
+    IsUnit A.det ∧ ¬ IsKrylovSeparating A b u := by
+  intro A b u
+  refine ⟨?_, ?_⟩
+  · rw [show A.det = 2 by simp [A, Matrix.det_fin_two]]
+    exact isUnit_iff_ne_zero.mpr (by decide)
+  · intro hsep
+    have hpow0 : ∀ k : ℕ, ((A ^ k) *ᵥ b) 0 = 1 := by
+      intro k
+      induction k with
+      | zero => simp [b]
+      | succ k ih =>
+        rw [pow_succ', ← mulVec_mulVec]
+        simpa [A, Matrix.mulVec, dotProduct, Fin.sum_univ_two] using ih
+    have hproj : ∀ k : ℕ, u ⬝ᵥ ((A ^ k) *ᵥ b) = 1 := fun k => by
+      simpa [u, dotProduct, Fin.sum_univ_two] using hpow0 k
+    have hdeg : (Polynomial.X - 1 : Polynomial (ZMod 5)).natDegree = 1 :=
+      Polynomial.natDegree_X_sub_C 1
+    have hann := hsep (Polynomial.X - 1) fun k _ => by
+      rw [hdeg, Finset.sum_range_succ, Finset.sum_range_one, hproj, hproj]
+      simp [Polynomial.coeff_X, Polynomial.coeff_one]
+    have h1 : (2 : ZMod 5) - 1 = 0 := by
+      simpa [A, b, Matrix.mulVec, dotProduct, Fin.sum_univ_two] using congr_fun hann 1
+    exact absurd h1 (by decide)
 
 end
 

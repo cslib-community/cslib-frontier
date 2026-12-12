@@ -319,11 +319,10 @@ private theorem computableInPolyTime_replyVals {ev : List Bool → Bool}
 private theorem computableInPolyTime_encodeReply {p : γ → ℕ} {l : γ → List ℕ}
     (hp : ComputableInPolyTime p encIn encUnary)
     (hl : ComputableInPolyTime l encIn (encList encUnary)) :
-    ComputableInPolyTime (fun x => encodeReply (p x) (l x)) encIn encBits := by
-  unfold encodeReply
-  refine ComputableInPolyTime.flatMapToBitsWithInput (enc := encUnary) hl ?_
-  exact Cslib.Complexity.binaryWord_polyTime (computableInPolyTime_width (hp.comp (.fst _ _)))
-    (ComputableInPolyTime.unary_to_binary.comp (.snd _ _))
+    ComputableInPolyTime (fun x => encodeReply (p x) (l x)) encIn encBits :=
+  ComputableInPolyTime.flatMapToBitsWithInput (enc := encUnary) hl
+    (Cslib.Complexity.binaryWord_polyTime (computableInPolyTime_width (hp.comp (.fst _ _)))
+      (by polytime))
 
 /-- The reply of the oracle prover for a given instance is computable in polynomial time. -/
 private theorem computableInPolyTime_oracleBody :
@@ -354,22 +353,12 @@ private theorem computableInPolyTime_claimOf {ψ : γ → QBF ℕ} {s l v : γ �
     (hv : ComputableInPolyTime v encIn encUnary) :
     ComputableInPolyTime (fun x => claimOf (ψ x) (s x) (l x) (pt x) (v x)) encIn
       encClaimInput := by
-  unfold claimOf
-  have hL := computableInPolyTime_loopInput hψ
-  have _ := encLoopInput_tokens_polyTime hL
-  refine encClaimInput_mk_polyTime ?_ ?_
-  · exact encLoopInput_mk_polyTime (x0 := fun x => (loopInput (ψ x)).toParams)
-      (x1 := fun x => ((loopInput (ψ x)).tokens.drop (s x)).take (l x))
-      (encLoopInput_toParams_polyTime hL) (by polytime)
-  · refine encClaim_mk_polyTime (x0 := fun x => (loopInput (ψ x)).xs.map fun a =>
-      (a, lookupPt ((loopInput (ψ x)).xs.zip (pt x)) a % modulus (ψ x))) ?_ hv
-    refine ComputableInPolyTime.mapWithInput (f := fun x a =>
-      (a, lookupPt ((loopInput (ψ x)).xs.zip (pt x)) a % modulus (ψ x))) (by polytime) ?_
-    have _ := computableInPolyTime_lookupPt
-      (by polytime : ComputableInPolyTime (fun p : γ × ℕ => (loopInput (ψ p.1)).xs.zip (pt p.1))
-        (encProd encIn encNat) encPt) (.snd _ _)
-    have _ := computableInPolyTime_modulus (hψ.comp (.fst encIn encNat))
-    polytime
+  have _ := computableInPolyTime_loopInput hψ
+  have _ := computableInPolyTime_lookupPt
+    (by polytime : ComputableInPolyTime (fun p : γ × ℕ => (loopInput (ψ p.1)).xs.zip (pt p.1))
+      (encProd encIn encNat) encPt) (.snd _ _)
+  have _ := computableInPolyTime_modulus (hψ.comp (.fst encIn encNat))
+  polytime [claimOf]
 
 section Checker
 
@@ -422,17 +411,12 @@ private theorem computableInPolyTime_chkRun :
         (p.args.coins.take (coinCount cc d p.args p.inst))) encChkIn encBool := by
   have _ := computableInPolyTime_claimWord
   have _ := computableInPolyTime_coinCount cc d
+  have _ := computableInPolyTime_runAccepts M
   have _ : ComputableInPolyTime
       (fun p : ChkIn => encProd encBits encBits (p.args.word, p.args.code)) encChkIn encBits :=
     ComputableInPolyTime.encoding_comp (f := fun p : ChkIn => (p.args.word, p.args.code))
       (by polytime)
-  exact ComputableInPolyTime.comp (f := fun p : List Bool × List Bool × List Bool =>
-      runAccepts M p.2.2 p.1 p.2.1)
-    (g := fun p : ChkIn => (encClaimInput (claimOf p.inst.formula p.inst.start p.inst.len
-        p.inst.point (readValue p.args p.inst)),
-      p.args.coins.take (coinCount cc d p.args p.inst),
-      encProd encBits encBits (p.args.word, p.args.code)))
-    (computableInPolyTime_runAccepts M) (by polytime)
+  polytime
 
 /-- The verdict of the checker on the instance is computable in polynomial time. -/
 private theorem computableInPolyTime_chkOnInstance :

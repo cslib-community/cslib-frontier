@@ -7,16 +7,12 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Init
-public import Mathlib.Combinatorics.Matroid.Basic
-public import Mathlib.Combinatorics.SimpleGraph.Acyclic
-public import Mathlib.Combinatorics.SimpleGraph.Basic
+public import CslibFrontier.Foundations.Combinatorics.Matroid.Graphic
 public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Data.Set.Card
 public import Mathlib.Data.Sym.Sym2
 
 import CslibFrontier.Foundations.Combinatorics.Matroid.MatroidAtlas
-import Mathlib.Combinatorics.Matroid.IndepAxioms
-import Mathlib.Combinatorics.Matroid.Rank.ENat
 import Mathlib.Tactic.Ring
 
 /-!
@@ -25,9 +21,9 @@ import Mathlib.Tactic.Ring
 Proves **Mason's second conjecture** (ultra-log-concavity of independent-set counts) for all finite
 matroids `M : Matroid α` (`[M.Finite]`) via the elementary rational combinatorial-atlas method of
 [ChanPak2022] (Section 4), derives independent-set log-concavity ([AdiprasitoHuhKatz2018],
-Theorem 9.9(3)), constructs the graphic (cycle) matroid `SimpleGraph.cycleMatroid` on Mathlib's
-`Matroid`, and deduces ultra-log-concavity and log-concavity for spanning-forest counts of all
-finite simple graphs.
+Theorem 9.9(3)), and applies the graphic (cycle) matroid `SimpleGraph.cycleMatroid` from
+`CslibFrontier.Foundations.Combinatorics.Matroid.Graphic` to deduce ultra-log-concavity and
+log-concavity for spanning-forest counts of all finite simple graphs.
 
 The matroid headline `Matroid.mason_ultra_log_concave` establishes **Mason's second conjecture**
 `(k + 1) * I_{k+1}(M) * I_{k-1}(M) ≤ k * I_k(M)^2` ([HuhSchroterWang2022], Corollary 9;
@@ -39,7 +35,6 @@ forests in `CslibFrontier.Algorithms.Lean.Kruskal.Basic`).
 ## Main definitions
 
 * `Matroid.indepCount`: number `I_k(M)` of `k`-element independent subsets of a matroid `M`.
-* `SimpleGraph.cycleMatroid`: the graphic (cycle) matroid of a finite simple graph `G`.
 * `SimpleGraph.spanningForestCount`: number `τ_k(G)` of `k`-edge acyclic spanning subgraphs of `G`.
 
 ## Main results
@@ -180,108 +175,9 @@ theorem indepCount_log_concave {α : Type*} (M : Matroid α) [M.Finite]
 
 end Matroid
 
-/-! ### 2. Graphic (Cycle) Matroid and Spanning-Forest Log-Concavity -/
+/-! ### 2. Spanning-Forest Log-Concavity -/
 
 namespace SimpleGraph
-
-open Classical in
-private theorem cycleMatroid_indep_aug {V : Type*} [Finite V] (G : SimpleGraph V)
-    (I J : Finset (Sym2 V))
-    (hI : (I : Set (Sym2 V)) ⊆ G.edgeSet ∧ (SimpleGraph.fromEdgeSet (I : Set (Sym2 V))).IsAcyclic)
-    (hJ : (J : Set (Sym2 V)) ⊆ G.edgeSet ∧ (SimpleGraph.fromEdgeSet (J : Set (Sym2 V))).IsAcyclic)
-    (hlt : I.card < J.card) :
-    ∃ e ∈ J, e ∉ I ∧
-      ((insert e I : Finset (Sym2 V)) : Set (Sym2 V)) ⊆ G.edgeSet ∧
-        (SimpleGraph.fromEdgeSet ((insert e I : Finset (Sym2 V)) : Set (Sym2 V))).IsAcyclic := by
-  let GI := SimpleGraph.fromEdgeSet (I : Set (Sym2 V))
-  let GJ := SimpleGraph.fromEdgeSet (J : Set (Sym2 V))
-  have hEdge_eq : ∀ {K : Finset (Sym2 V)}, (K : Set (Sym2 V)) ⊆ G.edgeSet →
-      (SimpleGraph.fromEdgeSet (K : Set (Sym2 V))).edgeSet = (K : Set (Sym2 V)) := by
-    intro K hK
-    rw [SimpleGraph.edgeSet_fromEdgeSet, sdiff_eq_left]
-    rw [Set.disjoint_left]
-    intro e heK heD
-    exact G.not_isDiag_of_mem_edgeSet (hK heK) heD
-  have hcI : I.card + Nat.card GI.ConnectedComponent = Nat.card V := by
-    have h := hI.2.ncard_edgeSet_add_card_connectedComponent
-    rwa [hEdge_eq hI.1, Set.ncard_coe_finset] at h
-  have hcJ : J.card + Nat.card GJ.ConnectedComponent = Nat.card V := by
-    have h := hJ.2.ncard_edgeSet_add_card_connectedComponent
-    rwa [hEdge_eq hJ.1, Set.ncard_coe_finset] at h
-  have hcc_lt : Nat.card GJ.ConnectedComponent < Nat.card GI.ConnectedComponent := by omega
-  have hex : ∃ e ∈ J, ∃ u v : V, e = s(u, v) ∧ ¬ GI.Reachable u v := by
-    by_contra hnone
-    push Not at hnone
-    have hreach_imp : ∀ x y : V, GJ.Reachable x y → GI.Reachable x y := by
-      intro x y ⟨p⟩
-      induction p with
-      | nil => exact SimpleGraph.Reachable.rfl
-      | @cons a b c hadj _ ih =>
-        rw [SimpleGraph.fromEdgeSet_adj] at hadj
-        exact (hnone s(a, b) hadj.1 a b rfl).trans ih
-    let φ : GJ.ConnectedComponent → GI.ConnectedComponent :=
-      Quot.lift (fun x => GI.connectedComponentMk x) fun x y hxy =>
-        SimpleGraph.ConnectedComponent.eq.mpr (hreach_imp x y hxy)
-    have hsurj : Function.Surjective φ := fun c => by
-      obtain ⟨x, rfl⟩ := c.exists_rep
-      exact ⟨GJ.connectedComponentMk x, rfl⟩
-    have : Finite GJ.ConnectedComponent :=
-      Finite.of_surjective GJ.connectedComponentMk fun c => c.exists_rep
-    have hle := Nat.card_le_card_of_surjective φ hsurj
-    omega
-  obtain ⟨e, heJ, u, v, rfl, hnotreach⟩ := hex
-  have huv : u ≠ v := fun h => hnotreach (h ▸ SimpleGraph.Reachable.rfl)
-  have heI : s(u, v) ∉ I := fun hmem => by
-    have hadj : GI.Adj u v := by
-      rw [SimpleGraph.fromEdgeSet_adj]
-      exact ⟨hmem, huv⟩
-    exact hnotreach hadj.reachable
-  refine ⟨s(u, v), heJ, heI, ?_, ?_⟩
-  · rw [Finset.coe_insert]
-    exact Set.insert_subset (hJ.1 heJ) hI.1
-  · have hsup : SimpleGraph.fromEdgeSet ((insert s(u, v) I : Finset (Sym2 V)) : Set (Sym2 V)) =
-        GI ⊔ SimpleGraph.edge u v := by
-      rw [Finset.coe_insert, Set.insert_eq, SimpleGraph.fromEdgeSet_union, sup_comm]
-      rfl
-    rw [hsup]
-    exact hI.2.sup_edge_of_not_reachable hnotreach
-
-/-- The cycle (graphic) matroid of a finite simple graph `G` on ground set `G.edgeSet`:
-an edge set `I : Set (Sym2 V)` is independent iff `I ⊆ G.edgeSet` and
-`SimpleGraph.fromEdgeSet I` is acyclic. -/
-noncomputable def cycleMatroid {V : Type*} [Finite V] (G : SimpleGraph V) : Matroid (Sym2 V) :=
-  letI := Classical.decEq V
-  (IndepMatroid.ofFinset G.edgeSet
-    (fun I : Finset (Sym2 V) =>
-      (I : Set (Sym2 V)) ⊆ G.edgeSet ∧ (SimpleGraph.fromEdgeSet (I : Set (Sym2 V))).IsAcyclic)
-    ⟨by simp, by simp⟩
-    (fun _ _ hJ hsub =>
-      ⟨(Finset.coe_subset.mpr hsub).trans hJ.1,
-        hJ.2.anti (SimpleGraph.fromEdgeSet_mono (Finset.coe_subset.mpr hsub))⟩)
-    (fun I J hI hJ hlt => by exact cycleMatroid_indep_aug G I J hI hJ hlt)
-    (fun _ hI => hI.1)).matroid
-
-/-- The ground set of `G.cycleMatroid` is `G.edgeSet`. -/
-@[simp] theorem cycleMatroid_ground {V : Type*} [Finite V] (G : SimpleGraph V) :
-    G.cycleMatroid.E = G.edgeSet := by
-  classical
-  dsimp only [cycleMatroid]
-  rw [IndepMatroid.matroid_E, IndepMatroid.ofFinset_E]
-
-/-- An edge set `I` is independent in `G.cycleMatroid` iff `I ⊆ G.edgeSet` and
-`SimpleGraph.fromEdgeSet I` is acyclic. -/
-@[simp] theorem cycleMatroid_indep_iff {V : Type*} [Finite V] (G : SimpleGraph V)
-    {I : Set (Sym2 V)} :
-    G.cycleMatroid.Indep I ↔ I ⊆ G.edgeSet ∧ (SimpleGraph.fromEdgeSet I).IsAcyclic := by
-  classical
-  dsimp only [cycleMatroid]
-  rw [IndepMatroid.matroid_Indep, IndepMatroid.ofFinset_indep']
-  constructor
-  · intro h
-    have hfin : I.Finite := Set.toFinite I
-    simpa only [Set.Finite.coe_toFinset] using h hfin.toFinset (by simp)
-  · intro ⟨hsub, hacyc⟩ J hJI
-    exact ⟨hJI.trans hsub, hacyc.anti (SimpleGraph.fromEdgeSet_mono hJI)⟩
 
 /-- The number `τ_k(G)` of `k`-edge acyclic spanning subgraphs (spanning forests with `k` edges)
 of a simple graph `G`. Unlike maximal spanning forests (`Maximal (fun H => H ≤ G ∧ H.IsAcyclic)`

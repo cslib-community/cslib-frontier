@@ -11,65 +11,40 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Intervals
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Data.Fintype.Card
-public import Mathlib.Data.Nat.Prime.Defs
-public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+import CslibFrontier.Foundations.Combinatorics.SetFamily.FranklWilsonInclusion
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Rat.Cast.CharZero
-import Mathlib.LinearAlgebra.Dimension.Finite
 
 /-!
-# Ray-Chaudhuri–Wilson and Frankl–Wilson bounds
+# Deza–Frankl–Singhi and Ray-Chaudhuri–Wilson bounds
 
 Bounds on families of subsets of a finite set `κ`, `n = |κ|`, whose pairwise intersection sizes
-are restricted to a set `L` of `s` values, proved by the multilinear polynomial method of Alon,
-Babai and Suzuki [AlonBabaiSuzuki1991]. A family `A : ι → Finset κ` is indexed; the hypotheses force
-`A` to be injective, so the bounds are on the number of distinct sets.
+are restricted to a set `L` of `s` values. A family `A : ι → Finset κ` is indexed; the hypotheses
+force `A` to be injective, so the bounds are on the number of distinct sets.
 
-To each member `A i` attach the function `x ↦ ∏_{l ∈ L} (|A i ∩ X| - l)` on the cube
-`κ → Bool`, where `X` is the set of coordinates of `x` that are true, with values in a field `K`.
-It has degree at most `s` in the sense of `Cslib.BitString.lowDegree`, whose dimension bound
-`Cslib.BitString.finrank_lowDegree_le` counts the sets of at most `s` coordinates. Evaluated at the
-indicator vectors of the members, these functions form a diagonal matrix with nonzero diagonal, so
-they are linearly independent and number at most `∑_{i ≤ s} C(n, i)`
-(`Fintype.card_le_sum_choose_of_card_inter_mem`). For a `d`-uniform family, Alon, Babai and Suzuki
-adjoin the functions `x ↦ x_I (|X| - d)` for `|I| < s`, which vanish on every member. The combined
-family is triangular at the indicator vectors of the sets `I`, so it is still independent when
-`(j : K) ≠ d` for `j < s`; this brings the bound down to `C(n, s)`
-(`Fintype.card_le_choose_of_card_inter_mem`). Two specializations:
+For the nonuniform bound, following the multilinear polynomial method of Alon, Babai and Suzuki
+[AlonBabaiSuzuki1991], we attach to each member `A i` the function `x ↦ ∏_{l ∈ L} (|A i ∩ X| - l)`
+on the cube `κ → Bool`, where `X` is the set of coordinates of `x` that are true, with values in a
+field `K`. It has degree at most `s` in the sense of `Cslib.BitString.lowDegree`, whose dimension
+bound `Cslib.BitString.finrank_lowDegree_le` counts the sets of at most `s` coordinates. Evaluated
+at the indicator vectors of the members, these functions form a diagonal matrix with nonzero
+diagonal, so they are linearly independent and number at most `∑_{i ≤ s} C(n, i)`
+(`Fintype.card_le_sum_choose_of_card_inter_mem`). Over `ZMod p` this nonuniform form is due to
+Deza, Frankl and Singhi [DezaFranklSinghi1983].
 
-* **Ray-Chaudhuri–Wilson** (`Fintype.card_le_choose_of_card_inter_mem_of_lt`): a `d`-uniform
-  family whose pairwise intersection sizes lie in a set `L` of `s` naturals, all below `d`, has at
-  most `C(n, s)` members [RayChaudhuriWilson1975] [AlonBabaiSuzuki1991] [Jukna2011, Chapter 13].
-* **Modular Frankl–Wilson**, restricted form (`Fintype.card_le_choose_of_card_inter_mem_zmod`):
-  for a prime `p` and a set `L` of `s` residues mod `p`, a `d`-uniform family with `d mod p ∉ L`
-  and all pairwise intersection sizes mod `p` in `L` has at most `C(n, s)` members, provided
-  `s ≤ d mod p` [FranklWilson1981] [AlonBabaiSuzuki1991].
-
-The condition `s ≤ d mod p` is what the triangular argument above needs over `ZMod p`: it is the
-condition `(j : K) ≠ d` for `j < s`. It holds for the Frankl–Wilson Ramsey graph
-(`CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.FranklWilson`), where `d = p² - 1` and
-`s = p - 1`. Some side condition is necessary: with `n = 4`, `d = 2`, `p = 5` and
-`L = {0, 1, 3, 4}`, the six `2`-subsets of a `4`-set satisfy the other hypotheses but
-`C(4, 4) = 1`. Frankl and Wilson's modular theorem is proved with inclusion matrices and reportedly
-needs only `s ≤ d` (not checked against the paper). That form is strictly stronger (for instance
-`p = 3`, `d = 4`, `L = {0, 2}` satisfies `s ≤ d` but not `s ≤ d mod p`) and is not formalized here.
-Without uniformity the bound `∑_{i ≤ s} C(n, i)` needs no side condition; over `ZMod p` this
-nonuniform form is due to Deza, Frankl and Singhi [DezaFranklSinghi1983]. The nonuniform theorem of
-Frankl and Wilson over the rationals, which needs no hypothesis on the member sizes, is not
-formalized.
+For a `d`-uniform family, the general bound `C(n, s)` over an arbitrary field under `s ≤ d`
+(`Fintype.card_le_choose_of_card_inter_mem`) and its modular Frankl–Wilson specialization over
+`ZMod p` (`Fintype.card_le_choose_of_card_inter_mem_zmod`) [FranklWilson1981] live in
+`CslibFrontier.Foundations.Combinatorics.SetFamily.FranklWilsonInclusion`. Specializing to `K = ℚ`
+yields the **Ray-Chaudhuri–Wilson theorem** (`Fintype.card_le_choose_of_card_inter_mem_of_lt`): a
+`d`-uniform family whose pairwise intersection sizes lie in a set `L` of `s` naturals below `d` has
+at most `C(n, s)` members [RayChaudhuriWilson1975] [Jukna2011, Chapter 13].
 
 ## Main results
 
 * `Fintype.card_le_sum_choose_of_card_inter_mem`: the nonuniform bound `∑_{i ≤ s} C(n, i)` over any
   field.
-* `Fintype.card_le_choose_of_card_inter_mem`: the uniform bound `C(n, s)` over any field.
 * `Fintype.card_le_choose_of_card_inter_mem_of_lt`: the Ray-Chaudhuri–Wilson theorem.
-* `Fintype.card_le_choose_of_card_inter_mem_zmod`: the modular Frankl–Wilson bound, restricted
-  to `s ≤ d mod p`.
 
 ## References
 
@@ -144,15 +119,6 @@ private theorem card_le_of_linearIndependent {ι : Type*} [Fintype ι] [Fintype 
 
 end Polynomials
 
-/-- The sets of at most `s` points are those of fewer than `s` points and the `s`-sets. -/
-private theorem card_filter_card_le_eq_add {κ : Type*} [Fintype κ] (s : ℕ) :
-    #{S : Finset κ | #S ≤ s} =
-      Fintype.card {I : Finset κ // #I < s} + (Fintype.card κ).choose s := by
-  classical
-  rw [Fintype.card_subtype, ← Fintype.card_finset_len s, Fintype.card_subtype,
-    ← card_union_of_disjoint (disjoint_filter.2 fun _ _ _ _ => by omega), ← filter_or]
-  exact congrArg card (ext fun _ => by simp [le_iff_lt_or_eq])
-
 variable {K ι κ : Type*} [Field K] [Fintype ι] [Fintype κ] [DecidableEq κ]
 
 /-- **The nonuniform bound**: if no member size lies in `L ⊆ K` and every pairwise intersection
@@ -175,61 +141,6 @@ theorem Fintype.card_le_sum_choose_of_card_inter_mem (A : ι → Finset κ) (L :
   exact (mul_eq_zero.1 h).resolve_right
     (prod_ne_zero_iff.2 fun l hl => sub_ne_zero.2 fun h => hself i (h ▸ hl))
 
-/-- **The uniform bound**: a `d`-uniform family whose distinct members meet in a number of points
-lying in `L ⊆ K`, with `d ∉ L` and `(j : K) ≠ d` for `j < |L|`, has at most `C(|κ|, |L|)` members.
-This is the multilinear polynomial method of Alon, Babai and Suzuki [AlonBabaiSuzuki1991]. -/
-theorem Fintype.card_le_choose_of_card_inter_mem (A : ι → Finset κ) {d : ℕ} (L : Finset K)
-    (hcard : ∀ i, #(A i) = d) (hinter : ∀ i j, i ≠ j → (#(A i ∩ A j) : K) ∈ L)
-    (hd : (d : K) ∉ L) (hL : ∀ j < #L, (j : K) ≠ d) :
-    Fintype.card ι ≤ (Fintype.card κ).choose #L := by
-  classical
-  set s := #L
-  -- The functions of the members, and `x ↦ x_I (|X| - d)` for `|I| < s`, which vanish on them.
-  let f : ι ⊕ {I : Finset κ // #I < s} → (κ → Bool) → K := Sum.elim
-    (fun i => ∏ l ∈ L, cardInterSub (A i) l)
-    (fun I => Cslib.BitString.monomial K I.val * cardInterSub univ (d : K))
-  have hmem : ∀ t, f t ∈ Cslib.BitString.lowDegree K κ s := by
-    rintro (i | I)
-    · exact prod_cardInterSub_mem (A i) L
-    · exact Cslib.BitString.lowDegree_mono (by have := I.property; omega)
-        (Cslib.BitString.mul_mem_lowDegree (Cslib.BitString.monomial_mem_lowDegree le_rfl)
-          (cardInterSub_mem univ (d : K)))
-  have hli : LinearIndependent K f := Fintype.linearIndependent_iff.2 fun g hg => by
-    have hev (X) : ∑ t, g t * f t (ind X) = 0 := by
-      simpa only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply] using
-        congrFun hg (ind X)
-    -- Evaluating at the members kills the coefficients of the `f (inl i)`.
-    have hF (i) : g (Sum.inl i) = 0 := by
-      have h := hev (A i)
-      rw [Fintype.sum_sum_type, Finset.sum_eq_zero fun (I : {I : Finset κ // #I < s}) _ => by
-          simp [f, Pi.mul_apply, cardInterSub_ind, hcard], add_zero,
-        Finset.sum_eq_single i (fun j _ hj => by
-          simp only [f, Sum.elim_inl, prod_cardInterSub_ind]
-          rw [prod_eq_zero (hinter j i hj) (sub_self _), mul_zero])
-        (fun h => absurd (mem_univ i) h)] at h
-      simp only [f, Sum.elim_inl, prod_cardInterSub_ind, inter_self, hcard] at h
-      exact (mul_eq_zero.1 h).resolve_right
-        (prod_ne_zero_iff.2 fun l hl => sub_ne_zero.2 fun h => hd (h ▸ hl))
-    -- Evaluating at `I` itself, by induction on `|I|`, kills the coefficient of `f (inr I)`.
-    have hI (I : {I : Finset κ // #I < s}) : g (Sum.inr I) = 0 := by
-      induction I using (measure fun I : {I : Finset κ // #I < s} => #I.val).wf.induction
-      rename_i I ih
-      have h := hev I.val
-      rw [Fintype.sum_sum_type] at h
-      simp only [hF, zero_mul, sum_const_zero, zero_add, f, Sum.elim_inr, Pi.mul_apply,
-        cardInterSub_ind, univ_inter] at h
-      rw [Finset.sum_eq_single I (fun J _ hJI => ?_) (fun h => absurd (mem_univ I) h),
-        monomial_ind_of_subset Subset.rfl, one_mul] at h
-      · exact (mul_eq_zero.1 h).resolve_right (sub_ne_zero.2 (hL _ I.property))
-      · by_cases hsub : J.val ⊆ I.val
-        · rw [ih J (card_lt_card (Finset.ssubset_iff_subset_ne.2
-            ⟨hsub, mt Subtype.ext hJI⟩)), zero_mul]
-        · rw [monomial_ind_of_not_subset hsub, zero_mul, mul_zero]
-    rintro (i | I)
-    exacts [hF i, hI I]
-  have h1 := card_le_of_linearIndependent f hmem hli
-  rw [card_filter_card_le_eq_add, Fintype.card_sum] at h1; omega
-
 /-- **Ray-Chaudhuri–Wilson**: a `d`-uniform family whose distinct members meet in a number of
 points lying in a set `L` of naturals below `d` has at most `C(|κ|, |L|)` members
 [RayChaudhuriWilson1975] [AlonBabaiSuzuki1991] [Jukna2011, Chapter 13]. -/
@@ -244,26 +155,8 @@ theorem Fintype.card_le_choose_of_card_inter_mem_of_lt (A : ι → Finset κ) {d
         obtain ⟨l, hl, hld⟩ := mem_map.1 hd
         rw [Nat.castEmbedding_apply, Nat.cast_inj] at hld
         exact (hL l hl).ne hld)
-      fun j hj hjd => by
-        rw [Finset.card_map] at hj
-        cases Nat.cast_inj.1 hjd
-        have := card_le_card (s := L) (t := range d) fun l hl => mem_range.2 (hL l hl)
-        rw [Finset.card_range] at this
-        omega
-
-/-- **Modular Frankl–Wilson**, uniform case: for a prime `p` and a set `L` of residues mod `p`, a
-`d`-uniform family with `d mod p ∉ L` whose distinct members meet in a number of points lying in
-`L` mod `p` has at most `C(|κ|, |L|)` members, provided `|L| ≤ d mod p` [FranklWilson1981]
-[AlonBabaiSuzuki1991]. This is a restricted form: the condition `|L| ≤ d mod p` is the one the
-triangular polynomial argument needs, while Frankl and Wilson's inclusion-matrix theorem reportedly
-needs only `|L| ≤ d`. -/
-theorem Fintype.card_le_choose_of_card_inter_mem_zmod {p : ℕ} [Fact p.Prime] (A : ι → Finset κ)
-    {d : ℕ} (L : Finset (ZMod p)) (hcard : ∀ i, #(A i) = d)
-    (hinter : ∀ i j, i ≠ j → (#(A i ∩ A j) : ZMod p) ∈ L) (hd : (d : ZMod p) ∉ L)
-    (hL : #L ≤ d % p) :
-    Fintype.card ι ≤ (Fintype.card κ).choose #L := by
-  refine Fintype.card_le_choose_of_card_inter_mem A L hcard hinter hd fun j hj hjd => ?_
-  have := Nat.mod_lt d (Fact.out : p.Prime).pos
-  rw [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt (by omega : j < p)] at hjd; omega
+      (by
+        rw [Finset.card_map, ← Finset.card_range d]
+        exact card_le_card fun l hl => mem_range.2 (hL l hl))
 
 end

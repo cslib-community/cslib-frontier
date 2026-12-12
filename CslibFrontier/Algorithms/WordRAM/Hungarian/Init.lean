@@ -54,12 +54,9 @@ private theorem exec_rowMinCode {w n bC M W : ℕ} {C : Fin n × Fin n → ℕ}
       (y.regs acc : ℤ) = ((List.finRange n).take k).foldl (fun a v => min a (c (u, v))) (c (u, u))
   have hpres : ∀ i : Fin 28, i.val < 22 → rowMinBody.Preserves i := by decide
   have hmul_uu : u.val * n + u.val < n * n := Cslib.Matrix.pairIndex_lt (u, u)
-  refine WP.exists_execWithin ?_
   wram_exec * [rowMinCode, hC u u]
-  refine WP.loop_count (N := n) (T := 8) P (by decide) (by wram_simp [hb.hrn])
-    (by wram_simp [Nat.zero_le]) ⟨rfl, by wram_simp [hCW u u], by wram_simp [c]; rfl⟩ ?_ ?_
+  wram_loop_count P limit n cost 8 [hb.hrn, Nat.zero_le, hCW u u, c, List.take_zero, List.foldl_nil]
   · intro k hk v m hidx ⟨hmem, haccW, haccEq⟩
-    wram_simp [P, Data.havoc_mem] at hidx hmem haccW haccEq
     let v' : Fin n := ⟨k, hk⟩
     have hmul_lt : u.val * n + k < n * n := Cslib.Matrix.pairIndex_lt (u, v')
     have hload : x.mem (bC + (u.val * n + k)) = C (u, v') := hC u v'
@@ -74,7 +71,6 @@ private theorem exec_rowMinCode {w n bC M W : ℕ} {C : Fin n × Fin n → ℕ}
         simp only [min_def]
         split_ifs <;> omega
   · intro v m _ ⟨hmem, _, haccEq⟩
-    wram_simp [P, Data.havoc_mem] at hmem haccEq ⊢
     refine ⟨by omega, fun i hi => by rw [Data.havoc_regs_of_preserves (hpres i hi)]; wram_simp,
       hmem, ?_⟩
     rw [List.take_of_length_le (by simp)] at haccEq
@@ -192,7 +188,6 @@ private theorem exec_initMinvCode {w n bC M W : ℕ} {C : Fin n × Fin n → ℕ
     (fun a _ ha => hf a (by dsimp only [d]; omega)) r j (hCW r j) (hOB.y_bounds r)
     (hOB.z_bounds j) (hOB.feas r j)
   dsimp only [j] at hle_sub hsum hred
-  refine WP.exists_execWithin ?_
   wram_exec * [initMinvBody, hle_sub]
   exact ⟨by wram_simp [d, hred, j], fun i hi => by wram_simp [hr i hi], by wram_simp⟩
 

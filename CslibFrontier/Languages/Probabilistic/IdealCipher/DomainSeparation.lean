@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.UniformSubset
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # The Domain Separation Lemma for the ideal cipher
@@ -447,24 +448,22 @@ private lemma coalescedExperiment_eq_game1 (f : U → V)
     (fun ν => ⟨1, agreesWith_fiberCache_iff.mpr fun μ _ => agreesWith_nil 1⟩)
   have hfiber_nil : fiberCache f (fun _ : U => ([] : Cache X)) = fun _ => [] :=
     funext fun ν => by simp [fiberCache]
-  have hconst {β : Type} (p : PMF β) (y : α) : p.map (fun _ => y) = .pure y := PMF.map_const p y
   have hfst := congrArg (PMF.map Prod.fst) hsim
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, hconst,
+  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_map_const,
     hfiber_nil, IdealCipher.complete_nil] at hfst
   rw [coalescedExperiment]
   refine Eq.trans (congrArg _ (funext fun P => ?_)) hfst.symm
   dsimp only [target]
-  rw [ProbOracleComp.runWith_readOnly, PMF.map_comp]
-  exact (PMF.map_id _).symm
+  rw [ProbOracleComp.runWith_readOnly]
+  exact (PMF.map_map_eq_self _ fun _ => rfl).symm
 
 /-! ### Game 2 simulates the split experiment -/
 
 omit [Fintype V] in
 private lemma game2Step_map_fst (f : U → V) (q : IdealCipher.Query U X)
     (uCache : U → Cache X) :
-    (game2Step f q uCache).map (Prod.map id Prod.fst) = IdealCipher.answer q uCache := by
-  simp only [game2Step, PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq]
-  exact PMF.map_id _
+    (game2Step f q uCache).map (Prod.map id Prod.fst) = IdealCipher.answer q uCache :=
+  PMF.map_map_eq_self _ fun ⟨_, _⟩ => rfl
 
 omit [Fintype V] in
 private lemma game2_map_fst (f : U → V) (A : ProbOracleComp (IdealCipher.Spec U X) α) :
@@ -514,9 +513,8 @@ private lemma splitExperiment_eq_answer (A : ProbOracleComp (IdealCipher.Spec U 
           by_cases hμ : μ = q.1 <;> simp [recordQueryDomain, cacheDomains_cons, hμ]
       simp [PMF.map_comp, Function.comp_def, hdom])
     A (fun _ => []) (fun _ => isPartialBijection_nil)
-  have hconst {β γ : Type} (p : PMF β) (y : γ) : p.map (fun _ => y) = .pure y := PMF.map_const p y
   have hfst := congrArg (PMF.map fun (a, πFam, dom) => (a, dom)) hsim
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, hconst,
+  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_map_const,
     IdealCipher.complete_nil] at hfst
   have hdrop' : ∀ πFam : U → Equiv.Perm X,
       (runWith target A (πFam, fun _ => (∅, ∅))).map (fun (a, _, dom) => (a, dom)) =

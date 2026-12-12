@@ -14,6 +14,7 @@ public import Mathlib.LinearAlgebra.Matrix.Permanent
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 
 import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
@@ -1729,13 +1730,9 @@ private theorem afkPoly_sum_totalDegree_le {m N p k : ℕ} (hp : p.Prime)
     _ = ∑ pair : Fin N × Fin k, (p - 1) * p ^ pair.snd.val :=
           Fintype.sum_equiv finProdFinEquiv.symm _ _ fun _ => rfl
     _ = ∑ _iv : Fin N, ∑ r : Fin k, (p - 1) * p ^ r.val := Fintype.sum_prod_type _
-    _ = N * ∑ r ∈ Finset.range k, (p - 1) * p ^ r := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
-            Fin.sum_univ_eq_sum_range (fun r => (p - 1) * p ^ r) k]
     _ = N * ((∑ r ∈ Finset.range k, p ^ r) * (p - 1)) := by
-          rw [Finset.sum_mul]
-          congr 1
-          exact Finset.sum_congr rfl fun r _ => mul_comm (p - 1) (p ^ r)
+          rw [Fin.sum_univ_eq_sum_range (fun r => (p - 1) * p ^ r) k]
+          sum_ring [Fintype.card_fin]
     _ = (p ^ k - 1) * N := by
           rw [geom_sum_mul_of_one_le hp.one_lt.le k, mul_comm]
 
@@ -1918,15 +1915,10 @@ private theorem sum_filter_eq_card_of_unique {α β : Type*} [Fintype α]
     (E : Finset β) (P : α → β → Prop) [∀ a b, Decidable (P a b)]
     (huniq : ∀ b ∈ E, (Finset.univ.filter fun a : α => P a b).card = 1) :
     (∑ a : α, (E.filter fun b => P a b).card) = E.card := by
-  calc
-    ∑ a : α, (E.filter fun b => P a b).card
-        = ∑ a : α, ∑ b ∈ E, if P a b then 1 else 0 :=
-          Finset.sum_congr rfl fun _ _ => Finset.card_filter _ _
-    _ = ∑ b ∈ E, ∑ a : α, if P a b then 1 else 0 := Finset.sum_comm
-    _ = ∑ b ∈ E, (Finset.univ.filter fun a : α => P a b).card :=
-          Finset.sum_congr rfl fun _ _ => (Finset.card_filter _ _).symm
-    _ = ∑ _b ∈ E, 1 := Finset.sum_congr rfl huniq
-    _ = E.card := by rw [Finset.sum_const, smul_eq_mul, mul_one]
+  have hswap : (∑ a : α, (E.filter fun b => P a b).card) =
+      ∑ b ∈ E, (Finset.univ.filter fun a : α => P a b).card := by
+    sum_ring [Finset.card_filter]
+  rw [hswap, Finset.sum_congr rfl huniq, Finset.sum_const, smul_eq_mul, mul_one]
 
 private theorem sum_deg_eq_active_mul {α : Type*} [Fintype α]
     (d : α → ℕ) (q : ℕ) (hd : ∀ a : α, d a = 0 ∨ d a = q) :

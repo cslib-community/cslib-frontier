@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Algebra.Polynomial.Krawtchouk
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.QuantumSingleton
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
@@ -40,7 +42,6 @@ of local dimension `q` (`[NeZero q]`) using the multi-qudit Weyl-Heisenberg unit
 
 ## Main definitions
 
-* `Cslib.Quantum.ErrorCorrection.krawtchoukQ`: the `Q`-ary Krawtchouk polynomial `K_k(j; n, Q)`.
 * `Cslib.Quantum.ErrorCorrection.quantumPrimalSubsetSum`: subset-indexed primal two-operator
   Weyl-Heisenberg sum `∑_{supp(σ) = S} Tr(E_σ P) Tr(E_σᴴ Q)`.
 * `Cslib.Quantum.ErrorCorrection.quantumDualSubsetSum`: subset-indexed dual two-operator
@@ -65,7 +66,7 @@ of local dimension `q` (`[NeZero q]`) using the multi-qudit Weyl-Heisenberg unit
 * `Cslib.Quantum.ErrorCorrection.quantumDualSubsetSum_eq`: closed-form subset-level transform via
   Boolean Möbius inversion.
 * `Cslib.Quantum.ErrorCorrection.quantumDualWeightSum_eq_krawtchouk`: general two-operator
-  `q^2`-ary Krawtchouk transform.
+  `q^2`-ary Krawtchouk transform (using `Polynomial.krawtchoukPoly`).
 * `Cslib.Quantum.ErrorCorrection.quantumMacWilliams_krawtchouk`,
   `Cslib.Quantum.ErrorCorrection.quantumMacWilliams_transform`: Shor-Laflamme quantum MacWilliams
   identities in Krawtchouk coefficient and bivariate polynomial form.
@@ -89,170 +90,6 @@ public section
 namespace Cslib.Quantum.ErrorCorrection
 
 open Matrix Finset Cslib.Quantum
-
-/-! ### `Q`-ary Krawtchouk polynomials -/
-
-section KrawtchoukQ
-
-/-- The `Q`-ary Krawtchouk polynomial
-`K_k(j; n, Q) = ∑_{r=0}^k (-1)^r (Q - 1)^{k - r} C(j, r) C(n - j, k - r)`
-([MacWilliams and Sloane][MacWilliamsSloane1977]; [Shor and Laflamme][ShorLaflamme1997]). -/
-@[expose] noncomputable def krawtchoukQ (Q n k j : ℕ) : ℝ :=
-  ∑ r ∈ Finset.range (k + 1),
-    (-1 : ℝ) ^ r * ((Q : ℝ) - 1) ^ (k - r) * (j.choose r : ℝ) * ((n - j).choose (k - r) : ℝ)
-
-private theorem sum_powersetCard_sign_mul_pow_eq_krawtchoukQ_complex {n : ℕ}
-    (Q k : ℕ) (V : Finset (Fin n)) :
-    ∑ W ∈ Finset.powersetCard k (Finset.univ : Finset (Fin n)),
-      (-1 : ℂ) ^ (V ∩ W).card * ((Q : ℂ) - 1) ^ (W \ V).card =
-    (krawtchoukQ Q n k V.card : ℂ) := by
-  have hmaps : ∀ W ∈ Finset.powersetCard k (Finset.univ : Finset (Fin n)),
-      (V ∩ W).card ∈ Finset.range (k + 1) := fun W hW =>
-    Finset.mem_range.mpr <| Nat.lt_succ_of_le <|
-      (Finset.mem_powersetCard.mp hW).right ▸ Finset.card_le_card Finset.inter_subset_right
-  rw [← Finset.sum_fiberwise_of_maps_to hmaps, krawtchoukQ]
-  simp only [Complex.ofReal_sum, Complex.ofReal_mul, Complex.ofReal_pow, Complex.ofReal_sub,
-    Complex.ofReal_neg, Complex.ofReal_one, Complex.ofReal_natCast]
-  refine Finset.sum_congr rfl fun r hr => ?_
-  have hrk : r ≤ k := Nat.lt_succ_iff.mp (Finset.mem_range.mp hr)
-  have hsplit_card (W : Finset (Fin n)) : (V ∩ W).card + (W \ V).card = W.card := by
-    rw [Finset.inter_comm, Finset.card_inter_add_card_sdiff]
-  have hconst :
-      ∑ W ∈ (Finset.powersetCard k (Finset.univ : Finset (Fin n))).filter
-          (fun W => (V ∩ W).card = r),
-        (-1 : ℂ) ^ (V ∩ W).card * ((Q : ℂ) - 1) ^ (W \ V).card =
-      ∑ _W ∈ (Finset.powersetCard k (Finset.univ : Finset (Fin n))).filter
-          (fun W => (V ∩ W).card = r),
-        (-1 : ℂ) ^ r * ((Q : ℂ) - 1) ^ (k - r) :=
-    Finset.sum_congr rfl fun W hW => by
-      obtain ⟨hWk, hVr⟩ := Finset.mem_filter.mp hW
-      have hWcard : W.card = k := (Finset.mem_powersetCard.mp hWk).right
-      have hsdiff : (W \ V).card = k - r := by have := hsplit_card W; omega
-      rw [hVr, hsdiff]
-  rw [hconst, Finset.sum_const, nsmul_eq_mul]
-  have hbij :
-      (Finset.powersetCard k (Finset.univ : Finset (Fin n))).filter (fun W => (V ∩ W).card = r) =
-      (V.powersetCard r ×ˢ Vᶜ.powersetCard (k - r)).image (fun p => p.1 ∪ p.2) := by
-    ext W
-    simp only [Finset.mem_filter, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-      Finset.mem_image, Finset.mem_product]
-    constructor
-    · rintro ⟨hWcard, hVr⟩
-      refine ⟨(V ∩ W, W \ V), ⟨⟨Finset.inter_subset_left, hVr⟩,
-        fun x hx => Finset.mem_compl.mpr (Finset.mem_sdiff.mp hx).right,
-        by dsimp only; have := hsplit_card W; omega⟩, ?_⟩
-      ext x; simp only [Finset.mem_union, Finset.mem_inter, Finset.mem_sdiff]; tauto
-    · rintro ⟨⟨A, B⟩, ⟨⟨hAV, hAr⟩, ⟨hBVc, hBkr⟩⟩, rfl⟩
-      have hdisj : Disjoint A B :=
-        Finset.disjoint_left.mpr fun x hxA hxB => Finset.mem_compl.mp (hBVc hxB) (hAV hxA)
-      have hinter : V ∩ (A ∪ B) = A := by
-        ext x; simp only [Finset.mem_inter, Finset.mem_union]
-        exact ⟨fun ⟨hxV, h⟩ => h.elim id fun hxB => absurd hxV (Finset.mem_compl.mp (hBVc hxB)),
-          fun hxA => ⟨hAV hxA, Or.inl hxA⟩⟩
-      exact ⟨by rw [Finset.card_union_of_disjoint hdisj, hAr, hBkr]; omega, by rw [hinter, hAr]⟩
-  have hinj : Set.InjOn (fun p : Finset (Fin n) × Finset (Fin n) => p.1 ∪ p.2)
-      ↑(V.powersetCard r ×ˢ Vᶜ.powersetCard (k - r)) := by
-    rintro ⟨A₁, B₁⟩ h₁ ⟨A₂, B₂⟩ h₂ heq
-    simp only [Finset.mem_coe, Finset.mem_product, Finset.mem_powersetCard] at h₁ h₂
-    have hproj : ∀ {A B : Finset (Fin n)}, A ⊆ V → B ⊆ Vᶜ →
-        V ∩ (A ∪ B) = A ∧ Vᶜ ∩ (A ∪ B) = B := fun hA hB => by
-      constructor <;> ext x <;> simp only [Finset.mem_inter, Finset.mem_union]
-      · exact ⟨fun ⟨hxV, h⟩ => h.elim id fun hxB => absurd hxV (Finset.mem_compl.mp (hB hxB)),
-          fun hxA => ⟨hA hxA, Or.inl hxA⟩⟩
-      · exact ⟨fun ⟨hxVc, h⟩ => h.elim (fun hxA => absurd (hA hxA) (Finset.mem_compl.mp hxVc)) id,
-          fun hxB => ⟨hB hxB, Or.inr hxB⟩⟩
-    have p1 := hproj h₁.1.1 h₁.2.1
-    have p2 := hproj h₂.1.1 h₂.2.1
-    exact Prod.ext (p1.1.symm.trans (congrArg (V ∩ ·) heq |>.trans p2.1))
-      (p1.2.symm.trans (congrArg (Vᶜ ∩ ·) heq |>.trans p2.2))
-  have hVc : Vᶜ.card = n - V.card := by
-    have := Finset.card_add_card_compl V
-    simp only [Fintype.card_fin] at this
-    omega
-  rw [hbij, Finset.card_image_of_injOn hinj, Finset.card_product, Finset.card_powersetCard,
-    Finset.card_powersetCard, hVc, Nat.cast_mul]
-  ring
-
-private theorem sum_krawtchoukQ_bivariate_term (Q n j : ℕ) (hj : j ≤ n) (x y : ℝ) :
-    ∑ k ∈ Finset.range (n + 1), krawtchoukQ Q n k j * x ^ (n - k) * y ^ k =
-      (x + ((Q : ℝ) - 1) * y) ^ (n - j) * (x - y) ^ j := by
-  have hmaps : ∀ p ∈ Finset.range (j + 1) ×ˢ Finset.range (n - j + 1),
-      p.1 + p.2 ∈ Finset.range (n + 1) := by
-    intro ⟨r, s⟩ hp
-    simp only [Finset.mem_product, Finset.mem_range] at hp ⊢
-    omega
-  have hlhs :
-      ∑ k ∈ Finset.range (n + 1), krawtchoukQ Q n k j * x ^ (n - k) * y ^ k =
-      ∑ p ∈ Finset.range (j + 1) ×ˢ Finset.range (n - j + 1),
-        (-1 : ℝ) ^ p.1 * ((Q : ℝ) - 1) ^ p.2 * (j.choose p.1 : ℝ) *
-          ((n - j).choose p.2 : ℝ) * x ^ (n - (p.1 + p.2)) * y ^ (p.1 + p.2) := by
-    rw [← Finset.sum_fiberwise_of_maps_to hmaps]
-    refine Finset.sum_congr rfl fun k hk => ?_
-    rw [krawtchoukQ, Finset.sum_mul, Finset.sum_mul]
-    rw [← Finset.sum_filter_of_ne (p := fun r => r ≤ j ∧ k - r ≤ n - j)]
-    · refine Finset.sum_bij (fun r _ => (r, k - r)) ?_ ?_ ?_ ?_
-      · intro r hr
-        simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_product] at hr ⊢
-        refine ⟨⟨by omega, by omega⟩, by omega⟩
-      · intro r₁ _ r₂ _ h
-        exact congrArg Prod.fst h
-      · intro ⟨r, s⟩ hp
-        simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_range] at hp
-        refine ⟨r, ?_, Prod.ext rfl (by omega)⟩
-        simp only [Finset.mem_filter, Finset.mem_range]
-        omega
-      · intro r hr
-        simp only [Finset.mem_filter, Finset.mem_range] at hr
-        have hsum : r + (k - r) = k := by omega
-        rw [hsum]
-    · intro r _ hne
-      by_contra hnot
-      have hor : j < r ∨ n - j < k - r := by omega
-      rcases hor with hlt | hlt
-      · exact hne (by rw [Nat.choose_eq_zero_of_lt hlt]; simp)
-      · exact hne (by rw [Nat.choose_eq_zero_of_lt hlt]; simp)
-  rw [hlhs, Finset.sum_product]
-  have hfactor :
-      ∑ r ∈ Finset.range (j + 1), ∑ s ∈ Finset.range (n - j + 1),
-        (-1 : ℝ) ^ r * ((Q : ℝ) - 1) ^ s * (j.choose r : ℝ) *
-          ((n - j).choose s : ℝ) * x ^ (n - (r + s)) * y ^ (r + s) =
-      (∑ r ∈ Finset.range (j + 1), (-y) ^ r * x ^ (j - r) * (j.choose r : ℝ)) *
-        ∑ s ∈ Finset.range (n - j + 1),
-          (((Q : ℝ) - 1) * y) ^ s * x ^ (n - j - s) * ((n - j).choose s : ℝ) := by
-    rw [Finset.sum_mul]
-    refine Finset.sum_congr rfl fun r hr => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun s hs => ?_
-    have hrj : r ≤ j := Nat.lt_succ_iff.mp (Finset.mem_range.mp hr)
-    have hsnj : s ≤ n - j := Nat.lt_succ_iff.mp (Finset.mem_range.mp hs)
-    have hexp : n - (r + s) = (j - r) + (n - j - s) := by omega
-    rw [hexp, pow_add, pow_add, neg_eq_neg_one_mul, mul_pow, mul_pow]
-    ring
-  rw [hfactor, ← add_pow (-y) x j, ← add_pow (((Q : ℝ) - 1) * y) x (n - j)]
-  ring
-
-private theorem sum_krawtchoukQ_bivariate (Q n : ℕ) (c : ℝ) (a : ℕ → ℝ) (x y : ℝ) :
-    ∑ k ∈ Finset.range (n + 1),
-      (c * ∑ j ∈ Finset.range (n + 1), a j * krawtchoukQ Q n k j) * x ^ (n - k) * y ^ k =
-    c * ∑ j ∈ Finset.range (n + 1),
-      a j * (x + ((Q : ℝ) - 1) * y) ^ (n - j) * (x - y) ^ j := by
-  have hpull :
-      ∑ k ∈ Finset.range (n + 1),
-        (c * ∑ j ∈ Finset.range (n + 1), a j * krawtchoukQ Q n k j) * x ^ (n - k) * y ^ k =
-      c * ∑ k ∈ Finset.range (n + 1),
-        ∑ j ∈ Finset.range (n + 1), a j * (krawtchoukQ Q n k j * x ^ (n - k) * y ^ k) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [mul_assoc, mul_assoc, Finset.sum_mul]
-    congr 1
-    refine Finset.sum_congr rfl fun j _ => by ring
-  rw [hpull, Finset.sum_comm]
-  congr 1
-  refine Finset.sum_congr rfl fun j hj => ?_
-  rw [← Finset.mul_sum, sum_krawtchoukQ_bivariate_term Q n j
-    (Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)) x y, mul_assoc]
-
-end KrawtchoukQ
 
 /-! ### Weyl-Heisenberg trace orthogonality and completeness -/
 
@@ -377,13 +214,8 @@ theorem sum_weylHeisenberg_mul_conj (q : ℕ) [NeZero q] (x y u v : Fin q) :
           weylHeisenberg q p.fst p.snd xy.fst xy.snd *
             ((q : ℂ)⁻¹ * star (weylHeisenberg q r.fst r.snd xy.fst xy.snd)) =
         (q : ℂ)⁻¹ * ((weylHeisenberg q r.fst r.snd)ᴴ * weylHeisenberg q p.fst p.snd).trace := by
-      simp only [Matrix.trace, Matrix.diag_apply]
-      rw [Fintype.sum_prod_type, Finset.mul_sum, Finset.sum_comm]
-      refine Finset.sum_congr rfl fun b _ => ?_
-      rw [Matrix.mul_apply, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun a _ => ?_
-      rw [conjTranspose_apply]
-      ring
+      rw [Fintype.sum_prod_type]
+      sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, conjTranspose_apply]
     rw [hsum, trace_weylHeisenberg_conjTranspose_mul]
     by_cases hpr : p = r
     · subst hpr
@@ -401,8 +233,8 @@ theorem sum_weylHeisenberg_mul_conj (q : ℕ) [NeZero q] (x y u v : Fin q) :
       (q : ℂ)⁻¹ * ∑ p : Fin q × Fin q,
         weylHeisenberg q p.fst p.snd x y * star (weylHeisenberg q p.fst p.snd u v) =
       if u = x ∧ v = y then (1 : ℂ) else 0 := by
-    rw [← hentry, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun p _ => by ring
+    rw [← hentry]
+    sum_ring
   have hmul := congrArg ((q : ℂ) * ·) hpull
   rw [← mul_assoc, mul_inv_cancel₀ hq0, one_mul] at hmul
   rw [hmul]
@@ -559,23 +391,7 @@ theorem liftOp_eq_sum_weylHeisenbergN {n q : ℕ} [NeZero q] (S : Finset (Fin n)
           liftOp S A u v *
             ∑ σ ∈ Finset.univ.filter (fun σ => errorSupport σ ⊆ S),
               weylHeisenbergN n q σ x y * star (weylHeisenbergN n q σ u v) := by
-    have hterm (σ : Fin n → Fin q × Fin q) :
-        ((q : ℂ) ^ n)⁻¹ * ((weylHeisenbergN n q σ)ᴴ * liftOp S A).trace *
-          weylHeisenbergN n q σ x y =
-        ((q : ℂ) ^ n)⁻¹ * ∑ u : QuditConfig n q, ∑ v : QuditConfig n q,
-          liftOp S A u v * (weylHeisenbergN n q σ x y * star (weylHeisenbergN n q σ u v)) := by
-      simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, conjTranspose_apply]
-      rw [mul_assoc, Finset.sum_comm, Finset.sum_mul]
-      congr 1
-      refine Finset.sum_congr rfl fun u _ => ?_
-      rw [Finset.sum_mul]
-      exact Finset.sum_congr rfl fun v _ => by ring
-    simp_rw [hterm]
-    rw [← Finset.mul_sum, Finset.sum_comm]
-    congr 1
-    refine Finset.sum_congr rfl fun u _ => ?_
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun v _ => (Finset.mul_sum ..).symm
+    sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, conjTranspose_apply]
   rw [hswap]
   simp_rw [sum_weylHeisenbergN_mul_conj_of_subset]
   by_cases hout : ∀ i, i ∉ S → x i = y i
@@ -696,14 +512,7 @@ private theorem sum_weylHeisenbergN_subset_quad {n q : ℕ} [NeZero q]
         ∑ u : QuditConfig n q, ∑ v : QuditConfig n q,
           (∑ σ ∈ Finset.univ.filter (fun σ => errorSupport σ ⊆ U),
             weylHeisenbergN n q σ x y * star (weylHeisenbergN n q σ u v)) * F x y u v := by
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun y _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    rw [Finset.sum_mul]
+    sum_ring
   rw [hswap]
   simp_rw [sum_weylHeisenbergN_mul_conj_of_subset, Finset.mul_sum]
   refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ =>
@@ -736,14 +545,8 @@ theorem quantumDualSubsetSum_subset_duality {n q : ℕ} [NeZero q]
           ∑ x, ∑ y, ∑ u, ∑ v,
             (weylHeisenbergN n q σ x y * star (weylHeisenbergN n q σ u v)) *
               (P y v * Q u x) := by
-      simp only [Matrix.trace, Matrix.diag_apply]
-      refine Finset.sum_congr rfl fun x _ => ?_
-      rw [Matrix.mul_assoc (weylHeisenbergN n q σ * P), Matrix.mul_apply]
-      simp_rw [Matrix.mul_apply, conjTranspose_apply, Finset.sum_mul, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun y _ => ?_
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by ring
+      simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_assoc]
+      sum_ring [Matrix.mul_apply, conjTranspose_apply]
     simp_rw [hexpand]
     exact sum_weylHeisenbergN_subset_quad T _ (fun x y u v => P y v * Q u x) hlhs_pow
   have hrhs :
@@ -781,15 +584,14 @@ theorem quantumDualSubsetSum_subset_duality {n q : ℕ} [NeZero q]
     else 0
   have hswap :
       (∑ x, ∑ y, ∑ u, ∑ v, f x y u v) = ∑ v, ∑ y, ∑ u, ∑ x, f x y u v := by
-    trans (∑ x, ∑ v, ∑ y, ∑ u, f x y u v)
-    · refine Finset.sum_congr rfl fun x _ => ?_
-      trans (∑ y, ∑ v, ∑ u, f x y u v)
-      · exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      · exact Finset.sum_comm
-    · rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun v _ => ?_
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+    calc (∑ x, ∑ y, ∑ u, ∑ v, f x y u v)
+        = ∑ x, ∑ y, ∑ v, ∑ u, f x y u v :=
+          Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+      _ = ∑ x, ∑ v, ∑ y, ∑ u, f x y u v := Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+      _ = ∑ v, ∑ x, ∑ y, ∑ u, f x y u v := Finset.sum_comm
+      _ = ∑ v, ∑ y, ∑ x, ∑ u, f x y u v := Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+      _ = ∑ v, ∑ y, ∑ u, ∑ x, f x y u v :=
+          Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => Finset.sum_comm
   change (∑ x, ∑ y, ∑ u, ∑ v, f x y u v) = _
   rw [hswap]
   refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ =>
@@ -953,8 +755,7 @@ theorem quantumDualSubsetSum_eq {n q : ℕ} [NeZero q]
           rw [boolean_mobius_inversion]
       _ = ∑ T ∈ W.powerset, (-1 : ℂ) ^ (W \ T).card *
             ((q : ℂ) ^ n * ∑ U ∈ T.powerset, quantumDualSubsetSum P Q U) := by
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun T _ => by ring
+          sum_ring
       _ = ∑ T ∈ W.powerset, (-1 : ℂ) ^ (W \ T).card *
             (((q : ℂ) ^ 2) ^ T.card * ∑ V ∈ Tᶜ.powerset, quantumPrimalSubsetSum P Q V) := by
           refine Finset.sum_congr rfl fun T _ => by rw [hscaled T]
@@ -1043,7 +844,8 @@ theorem quantumDualWeightSum_eq_krawtchouk {n q : ℕ} [NeZero q]
     (P Q : QuditOp n q) (k : ℕ) :
     quantumDualWeightSum P Q k =
       ((q : ℂ) ^ n)⁻¹ * ∑ j ∈ Finset.range (n + 1),
-        quantumPrimalWeightSum P Q j * (krawtchoukQ (q ^ 2) n k j : ℂ) := by
+        quantumPrimalWeightSum P Q j *
+          (Polynomial.krawtchoukPoly ℂ ((q : ℂ) ^ 2) n k).eval (j : ℂ) := by
   rw [quantumDualWeightSum]
   simp_rw [quantumDualSubsetSum_eq]
   rw [← Finset.mul_sum]
@@ -1053,7 +855,8 @@ theorem quantumDualWeightSum_eq_krawtchouk {n q : ℕ} [NeZero q]
       ∑ W ∈ Finset.powersetCard k (Finset.univ : Finset (Fin n)),
         quantumPrimalSubsetSum P Q V * (-1 : ℂ) ^ (V ∩ W).card *
           ((q : ℂ) ^ 2 - 1) ^ (W \ V).card =
-      quantumPrimalSubsetSum P Q V * (krawtchoukQ (q ^ 2) n k V.card : ℂ) := by
+      quantumPrimalSubsetSum P Q V *
+        (Polynomial.krawtchoukPoly ℂ ((q : ℂ) ^ 2) n k).eval (V.card : ℂ) := by
     intro V
     have hmul :
         ∑ W ∈ Finset.powersetCard k (Finset.univ : Finset (Fin n)),
@@ -1061,10 +864,17 @@ theorem quantumDualWeightSum_eq_krawtchouk {n q : ℕ} [NeZero q]
             ((q : ℂ) ^ 2 - 1) ^ (W \ V).card =
         quantumPrimalSubsetSum P Q V *
           ∑ W ∈ Finset.powersetCard k (Finset.univ : Finset (Fin n)),
-            (-1 : ℂ) ^ (V ∩ W).card * (((q ^ 2 : ℕ) : ℂ) - 1) ^ (W \ V).card := by
+            (-1 : ℂ) ^ (V ∩ W).card * ((q : ℂ) ^ 2 - 1) ^ (k - (V ∩ W).card) := by
       rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun W _ => by push_cast; ring
-    rw [hmul, sum_powersetCard_sign_mul_pow_eq_krawtchoukQ_complex (q ^ 2) k V]
+      refine Finset.sum_congr rfl fun W hW => ?_
+      have hWcard : W.card = k := (Finset.mem_powersetCard.mp hW).right
+      have hsplit : (V ∩ W).card + (W \ V).card = W.card := by
+        rw [Finset.inter_comm, Finset.card_inter_add_card_sdiff]
+      rw [show (W \ V).card = k - (V ∩ W).card by omega, mul_assoc]
+    rw [hmul]
+    congr 1
+    simpa only [Fintype.card_fin] using
+      Polynomial.sum_powersetCard_eq_eval_krawtchoukPoly ((q : ℂ) ^ 2) V k
   simp_rw [hinner]
   have hmaps : ∀ V ∈ (Finset.univ : Finset (Finset (Fin n))), V.card ∈ Finset.range (n + 1) := by
     intro V _
@@ -1232,7 +1042,8 @@ theorem quantumMacWilliams_krawtchouk {n q : ℕ} [NeZero q] {P : QuditOp n q}
     shorLaflammeB P k =
       ((codeDim P : ℝ) / (q : ℝ) ^ n) *
         ∑ j ∈ Finset.range (n + 1),
-          shorLaflammeA P j * krawtchoukQ (q ^ 2) n k j := by
+          shorLaflammeA P j *
+            (Polynomial.krawtchoukPoly ℝ ((q : ℝ) ^ 2) n k).eval (j : ℝ) := by
   have hK0 : (codeDim P : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.ne_of_gt hK)
   apply Complex.ofReal_injective
   rw [shorLaflammeB_eq_complex hP k]
@@ -1240,6 +1051,13 @@ theorem quantumMacWilliams_krawtchouk {n q : ℕ} [NeZero q] {P : QuditOp n q}
   rw [quantumDualWeightSum_eq_krawtchouk P P k]
   simp only [Complex.ofReal_mul, Complex.ofReal_div, Complex.ofReal_natCast, Complex.ofReal_pow,
     Complex.ofReal_sum]
+  have hKraw : ∀ j : ℕ,
+      (Polynomial.krawtchoukPoly ℂ ((q : ℂ) ^ 2) n k).eval (j : ℂ) =
+        (((Polynomial.krawtchoukPoly ℝ ((q : ℝ) ^ 2) n k).eval (j : ℝ) : ℝ) : ℂ) := fun j => by
+    have h := (Polynomial.krawtchoukPoly ℝ ((q : ℝ) ^ 2) n k).eval_map_apply
+      Complex.ofRealHom (j : ℝ)
+    rw [Polynomial.map_krawtchoukPoly] at h
+    simpa using h
   have hA : ∀ j : ℕ, quantumPrimalWeightSum P P j = (codeDim P : ℂ) ^ 2 * (shorLaflammeA P j : ℂ) :=
     by
     intro j
@@ -1247,16 +1065,16 @@ theorem quantumMacWilliams_krawtchouk {n q : ℕ} [NeZero q] {P : QuditOp n q}
     change quantumPrimalWeightSum P P j =
       (codeDim P : ℂ) ^ 2 * (((codeDim P : ℂ) ^ 2)⁻¹ * quantumPrimalWeightSum P P j)
     rw [← mul_assoc, mul_inv_cancel₀ (pow_ne_zero 2 hK0), one_mul]
-  simp_rw [hA]
+  simp_rw [hA, hKraw]
   have hpull :
       ∑ j ∈ Finset.range (n + 1),
         (codeDim P : ℂ) ^ 2 * (shorLaflammeA P j : ℂ) *
-          (krawtchoukQ (q ^ 2) n k j : ℂ) =
+          (((Polynomial.krawtchoukPoly ℝ ((q : ℝ) ^ 2) n k).eval (j : ℝ) : ℝ) : ℂ) =
       (codeDim P : ℂ) ^ 2 *
         ∑ j ∈ Finset.range (n + 1),
-          (shorLaflammeA P j : ℂ) * (krawtchoukQ (q ^ 2) n k j : ℂ) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => by ring
+          (shorLaflammeA P j : ℂ) *
+            (((Polynomial.krawtchoukPoly ℝ ((q : ℝ) ^ 2) n k).eval (j : ℝ) : ℝ) : ℂ) := by
+    sum_ring
   rw [hpull, ← mul_assoc, ← mul_assoc]
   congr 1
   rw [div_eq_mul_inv, sq]
@@ -1275,9 +1093,25 @@ theorem quantumMacWilliams_transform {n q : ℕ} [NeZero q] {P : QuditOp n q}
         shorLaflammeAPoly P (x + ((q : ℝ) ^ 2 - 1) * y) (x - y) := by
   rw [shorLaflammeBPoly, shorLaflammeAPoly]
   simp_rw [quantumMacWilliams_krawtchouk hP hK]
-  rw [sum_krawtchoukQ_bivariate]
-  push_cast
-  rfl
+  have hpull :
+      ∑ k ∈ Finset.range (n + 1),
+        (((codeDim P : ℝ) / (q : ℝ) ^ n) *
+          ∑ j ∈ Finset.range (n + 1),
+            shorLaflammeA P j *
+              (Polynomial.krawtchoukPoly ℝ ((q : ℝ) ^ 2) n k).eval (j : ℝ)) *
+          x ^ (n - k) * y ^ k =
+      ((codeDim P : ℝ) / (q : ℝ) ^ n) * ∑ k ∈ Finset.range (n + 1),
+        ∑ j ∈ Finset.range (n + 1),
+          shorLaflammeA P j *
+            ((Polynomial.krawtchoukPoly ℝ ((q : ℝ) ^ 2) n k).eval (j : ℝ) *
+              x ^ (n - k) * y ^ k) := by
+    sum_ring
+  rw [hpull, Finset.sum_comm]
+  congr 1
+  refine Finset.sum_congr rfl fun j hj => ?_
+  rw [← Finset.mul_sum,
+    Polynomial.krawtchoukPoly_genfun_eval ((q : ℝ) ^ 2)
+      (Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)) x y, mul_assoc]
 
 private theorem frobenius_norm_sq_proj_mul_sub {n q : ℕ} {P : QuditOp n q}
     (hP : IsCodeProjector P) (hK : 0 < codeDim P) (E : QuditOp n q) :
@@ -1404,12 +1238,13 @@ theorem shorLaflamme_ineq {n q : ℕ} [NeZero q] {P : QuditOp n q}
     exact Finset.sum_le_sum fun σ _ =>
       inv_codeDim_mul_norm_sq_trace_le hP hK (weylHeisenbergN n q σ)
 
-/-- **Exact QECC distance characterization** ([Shor and Laflamme][ShorLaflamme1997]): a nonempty
-quantum code `P` has distance `d` if and only if its primal and dual Shor-Laflamme weight
-enumerators agree on all weights strictly below `d`. -/
+/-- **Exact QECC distance characterization** ([Shor and Laflamme][ShorLaflamme1997]): a nontrivial
+quantum code `P` (`2 ≤ codeDim P`) has distance `d` if and only if its primal and dual
+Shor-Laflamme weight enumerators agree on all weights strictly below `d`. -/
 theorem hasDistance_iff_weightEnumerator_eq {n q d : ℕ} [NeZero q] {P : QuditOp n q}
-    (hP : IsCodeProjector P) (hK : 0 < codeDim P) :
+    (hP : IsCodeProjector P) (hK2 : 2 ≤ codeDim P) :
     HasDistance P d ↔ ∀ j < d, shorLaflammeA P j = shorLaflammeB P j := by
+  have hK : 0 < codeDim P := by omega
   have hKpos : (0 : ℝ) < (codeDim P : ℝ) := by exact_mod_cast hK
   constructor
   · intro hd j hj
@@ -1419,9 +1254,11 @@ theorem hasDistance_iff_weightEnumerator_eq {n q d : ℕ} [NeZero q] {P : QuditO
     refine Finset.sum_congr rfl fun σ hσ => ?_
     have hwt : errorWeight σ = j := (Finset.mem_filter.mp hσ).right
     have hcard : (errorSupport σ).card < d := by rwa [← errorWeight, hwt]
-    have hkl := hd (errorSupport σ) hcard (weylHeisenbergN n q σ) (weylHeisenbergN_isSupportedOn σ)
+    have hkl := hd.2 (errorSupport σ) hcard (weylHeisenbergN n q σ)
+      (weylHeisenbergN_isSupportedOn σ)
     exact (inv_codeDim_mul_norm_sq_trace_eq_iff hP hK (weylHeisenbergN n q σ)).mpr hkl
-  · intro heq S hS O hO
+  · intro heq
+    refine ⟨hK2, fun S hS O hO => ?_⟩
     have hweyl_kl : ∀ σ : Fin n → Fin q × Fin q, errorWeight σ < d →
         ∃ c : ℂ, P * weylHeisenbergN n q σ * P = c • P := by
       intro σ hσ

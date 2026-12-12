@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.XORGame
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Grothendieck
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Grothendieck-constant bound on quantum advantage in XOR games
@@ -117,10 +118,7 @@ theorem xorWeightMatrix_inftyToOneNorm [Fintype X] [Fintype Y]
         (if σ x then (1 : ℝ) else -1) * (if τ y then (1 : ℝ) else -1)) =
         B (fun x => !σ x) τ := by
       rw [hpos]
-      simp only [B, ← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-      rw [Cslib.BitString.signVal_not (τ y)]
-      ring
+      sum_ring [B, Cslib.BitString.signVal_not]
     rw [abs_le, ← hval]
     exact ⟨by linarith [hB_le (fun x => !σ x) τ], hpos ▸ hB_le _ _⟩
   · refine ciSup_le fun ha => ciSup_le fun hb => ?_
@@ -267,10 +265,8 @@ private theorem exists_fin_unit_vectors_of_norm_le_one {m n : Type*} [Fintype m]
     rw [Matrix.posSemidef_iff_dotProduct_mulVec]
     refine ⟨by ext p q; simp [G₀, real_inner_comm], fun c => ?_⟩
     have heq : star c ⬝ᵥ (G₀ *ᵥ c) = ‖∑ p : m ⊕ n, c p • w p‖ ^ 2 := by
-      rw [← real_inner_self_eq_norm_sq, sum_inner]
-      simp only [inner_sum, real_inner_smul_left, real_inner_smul_right, dotProduct, star_trivial,
-        Matrix.mulVec, G₀, Matrix.of_apply, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun p _ => Finset.sum_congr rfl fun q _ => by ring
+      sum_ring [← real_inner_self_eq_norm_sq, sum_inner, inner_sum, real_inner_smul_left,
+        real_inner_smul_right, dotProduct, star_trivial, Matrix.mulVec, G₀, Matrix.of_apply]
     rw [heq]; exact sq_nonneg _
   let D : Matrix (m ⊕ n) (m ⊕ n) ℝ := Matrix.diagonal fun p => 1 - ‖w p‖ ^ 2
   have hD_psd : D.PosSemidef := Matrix.PosSemidef.diagonal fun p =>
@@ -306,10 +302,7 @@ private theorem abs_sum_inner_le_of_vectors {m n : Type*} [Fintype m] [Fintype n
   simp_rw [hstep]
   have hmul : (∑ i, ∑ j, A i j * (sgn * inner ℝ (u i) (v j))) =
       sgn * ∑ i, ∑ j, A i j * inner ℝ (u i) (v j) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => by ring
+    sum_ring
   rw [hmul]
   dsimp only [sgn]
   split_ifs with hs
@@ -334,11 +327,7 @@ private theorem inftyToOneNorm_smul_pos {m n : Type*} [Fintype m] [Fintype n]
           (if τ j then (1 : ℝ) else -1)| := by
     rw [← abs_of_pos hc, ← abs_mul, abs_of_pos hc]
     congr 1
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [Matrix.smul_apply, smul_eq_mul]; ring
+    sum_ring [Matrix.smul_apply, smul_eq_mul]
   apply le_antisymm
   · rw [Matrix.inftyToOneNorm_le_iff]
     intro σ τ

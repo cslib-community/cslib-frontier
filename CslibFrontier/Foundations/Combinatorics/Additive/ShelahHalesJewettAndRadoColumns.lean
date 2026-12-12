@@ -23,6 +23,7 @@ public import Mathlib.Data.Rat.Defs
 public import Mathlib.LinearAlgebra.Span.Defs
 
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Basic
@@ -1239,12 +1240,7 @@ private theorem deuber_mpc_step_hit {m' p c r'' d₀ d₁ : ℕ} (hc : 1 ≤ c)
       rw [Fin.sum_univ_castSucc, hy_cast]
       simp only [x, Fin.snoc_castSucc, Fin.snoc_last, yZ, lam₀, w]
       push_cast
-      rw [add_mul, Finset.sum_mul, mul_add, mul_add, mul_add, Finset.mul_sum]
-      have hterm : ∀ j : Fin (m' + 1),
-          lam j.castSucc * ((c : ℤ) * (z j : ℤ) * (d₀ : ℤ)) =
-            (c : ℤ) * (lam j.castSucc * (z j : ℤ) * (d₀ : ℤ)) := fun j => by ring
-      rw [Finset.sum_congr rfl fun j _ => hterm j]
-      ring
+      sum_ring
     dsimp only
     rw [hval_eq]
     exact ⟨hv_pos, hv_ub, hv_gt, hv_col.trans hy_col⟩
@@ -1318,11 +1314,7 @@ private theorem deuber_mpc_step_miss {m' p c r'' d₁ : ℕ} (hc : 1 ≤ c) (hd�
     rw [hrhs]
     dsimp only [v', x]
     push_cast
-    have hterm : ∀ j : Fin (m' + 2),
-        lam j * ((c : ℤ) ^ 2 * (d₁ : ℤ) * (x' j : ℤ)) =
-          (c : ℤ) ^ 2 * (d₁ : ℤ) * (lam j * (x' j : ℤ)) := fun j => by ring
-    rw [mul_add, Finset.mul_sum, Finset.sum_congr rfl fun j _ => hterm j]
-    ring
+    sum_ring
   dsimp only
   rw [hval_eq, Int.toNat_natCast]
   refine ⟨(ht_bound t).left, (ht_bound t).right, by positivity, ?_⟩
@@ -1787,8 +1779,7 @@ private theorem rado_ordPart_witness {s t : ℕ} {A : Matrix (Fin s) (Fin t) ℤ
       rw [hzero, Int.cast_zero]
     rw [← hcast]
     push_cast
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun i _ => Finset.mul_sum _ _ _
+    sum_ring
   · push Not at h0
     rcases h0 with ⟨u, hu0, i₀, hi₀⟩
     refine ⟨u, Pi.single (M := fun _ => ℤ) i₀ (1 : ℤ), fun v hv _ _ => by
@@ -1870,15 +1861,7 @@ private theorem rado_prime_pow_dvd_block {s t p : ℕ}
       rw [hAx]
       simp
     rw [← h0]
-    simp only [Matrix.mulVec, dotProduct, coeff]
-    calc (∑ j : Fin t, (∑ i : Fin s, α i * A i j) * (x j : ℤ))
-        = ∑ j : Fin t, ∑ i : Fin s, α i * (A i j * (x j : ℤ)) :=
-          Finset.sum_congr rfl fun j _ => by
-            rw [Finset.sum_mul]
-            exact Finset.sum_congr rfl fun i _ => mul_assoc _ _ _
-      _ = ∑ i : Fin s, ∑ j : Fin t, α i * (A i j * (x j : ℤ)) := Finset.sum_comm
-      _ = ∑ i : Fin s, α i * ∑ j : Fin t, A i j * (x j : ℤ) :=
-          Finset.sum_congr rfl fun i _ => (Finset.mul_sum _ _ _).symm
+    sum_ring [Matrix.mulVec, dotProduct, coeff]
   have hdvd_hi : ((p : ℤ) ^ (val u₀ + 1)) ∣
       ∑ u ∈ univ.filter (fun u : Fin π.fst.val => u₀ < u), ∑ j ∈ P u, coeff j * (x j : ℤ) :=
     Finset.dvd_sum fun u hu => Finset.dvd_sum fun j hj => by
@@ -1931,9 +1914,7 @@ private theorem rado_prime_divides_block_sum {s t p d : ℕ} (hp : p.Prime)
   have hp_dvd_diff : (p : ℤ) ∣
       (∑ j ∈ P u₀, coeff j * (m j : ℤ)) - (d : ℤ) * ∑ j ∈ P u₀, coeff j := by
     rw [show (∑ j ∈ P u₀, coeff j * (m j : ℤ)) - (d : ℤ) * ∑ j ∈ P u₀, coeff j =
-        ∑ j ∈ P u₀, coeff j * ((m j : ℤ) - (d : ℤ)) by
-      rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun j _ => by ring]
+        ∑ j ∈ P u₀, coeff j * ((m j : ℤ) - (d : ℤ)) by sum_ring]
     exact Finset.dvd_sum fun j _ => dvd_mul_of_dvd_right
       ⟨((m j / p : ℕ) : ℤ), by
         have hdiv := Nat.div_add_mod (m j) p
@@ -2076,11 +2057,7 @@ private theorem rado_mulVec_zero_of_mpc {s t m c : ℕ} {A : Matrix (Fin s) (Fin
         ∑ u : Fin (m + 1), (c : ℚ) * (y u : ℚ) * (ρ u k * (A i k : ℚ)) := fun k => by
       rw [hx_cast k]
       push_cast
-      rw [mul_add, Finset.mul_sum]
-      congr 1
-      exact Finset.sum_congr rfl fun u _ => by
-        rw [hb_cast k u]
-        ring
+      sum_ring [hb_cast k]
     rw [Finset.sum_congr rfl fun k _ => hexp k, Finset.sum_add_distrib]
     congr 1
     · rw [← hPcov, Finset.sum_biUnion fun u _ v _ hne => hPdisj hne]
@@ -2089,8 +2066,7 @@ private theorem rado_mulVec_zero_of_mpc {s t m c : ℕ} {A : Matrix (Fin s) (Fin
       exact Finset.sum_congr rfl fun j hj => by
         rw [hblk_eq hj]
         ring
-    · rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun u _ => (Finset.mul_sum _ _ _).symm
+    · sum_ring
   rw [hstep1, ← Finset.sum_add_distrib]
   refine Finset.sum_eq_zero fun u _ => ?_
   rw [← mul_add]

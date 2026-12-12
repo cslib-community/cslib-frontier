@@ -133,17 +133,17 @@ open scoped NNReal
 /-- One step of `queryNoise`: ask the oracle for the word of counter `N`, keep the first `width N`
 bits of the reply and append them to the bits read so far. -/
 private def queryNoiseStep (P : Params) (width : ℕ → ℕ) (state : ℕ × List Bool) :
-    WordOracleComp Unit (ℕ × List Bool) :=
+    FunctionOracleComp Unit (ℕ × List Bool) :=
   (fun reply => (state.1 + 1, state.2 ++ reply)) <$>
     (List.take (width state.1) <$> ProbOracleComp.query ((), nonceWord P state.1))
 
 /-- Read the noise of the counters `0, …, count − 1` from the oracle: the first `width N` bits of
 the reply to the word of each counter `N`, concatenated. Against `F` under a key this is
 `expandNoise` (`run_queryNoise_prfOracle`). -/
-def queryNoise (P : Params) (count : ℕ) (width : ℕ → ℕ) : WordOracleComp Unit (List Bool) :=
+def queryNoise (P : Params) (count : ℕ) (width : ℕ → ℕ) : FunctionOracleComp Unit (List Bool) :=
   Prod.snd <$> OracleComp.iterate count (queryNoiseStep P width) (0, [])
 
-/-- Against a word oracle answering each request word `x` by `oracle x`, `queryNoise` reads the
+/-- Against a function oracle answering each request word `x` by `oracle x`, `queryNoise` reads the
 first `width N` bits of `oracle` at each counter word. -/
 theorem run_queryNoise (P : Params) (count : ℕ) (width : ℕ → ℕ)
     (oracle : List Bool → List Bool) :
@@ -210,12 +210,11 @@ theorem isOraclePPTOn_queryNoise {P : α → Params} {count : α → ℕ} {width
   let S := encProd encUnary encBits
   have hstep : IsOraclePPTOn (encProd input S) S
       (fun pair : α × (ℕ × List Bool) => queryNoiseStep (P pair.1) (width pair.1) pair.2) := by
-    have _ : ComputableInPolyTime (fun p : Params × ℕ => nonceWord p.1 p.2)
-        (encProd encParams encUnary) encBits :=
-      ComputableInPolyTime.nonceWord (.fst _ _) (.snd _ _)
+    have _ := @ComputableInPolyTime.nonceWord
     realize_ppt [queryNoiseStep, S]
   refine (IsOraclePPTOn.iterateWith_of_bounded_growth hcount (.const (0, [])) hstep
-    (((PolyBounded.const 2).mul hbound.polyBounded).add (.const 4)) fun a ⟨N, acc⟩ next hnext =>
+    (show ComputableInPolyTime (fun a => 2 * bound a + 4) input encUnary by
+      realize_ppt).polyBounded fun a ⟨N, acc⟩ next hnext =>
       ?_).map (ComputableInPolyTime.snd encUnary encBits)
   obtain ⟨reply, hreply, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
   obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
@@ -283,11 +282,7 @@ private theorem isPPTOn_afterKeyPRF (hP : ComputableInPolyTime P encUnary encPar
       (encProd encBits encBits) encBits)
     {A : Encryption.WordAdversary} (hA : A.IsPPT) (b : Bool) :
     IsPPTOn (encProd encUnary encBits) encBool (fun x => afterKeyPRF P F A b x.1 x.2) := by
-  have _ : ComputableInPolyTime (fun p : Params × List Bool => encNoise p.1 F p.2)
-      (encProd encParams encBits) encBits :=
-    ComputableInPolyTime.encNoise (by realize_ppt) hF (by realize_ppt)
-  have _ := hA.choose.on
-  have _ := hA.guess
+  have _ := @ComputableInPolyTime.encNoise
   cases b <;> realize_ppt [afterKeyPRF, WordPKE.IsMessagePair, kpke]
 
 /-- **The key-generation hop is uniform strict oracle PPT** when the parameters are computable in
@@ -311,8 +306,6 @@ theorem isOraclePPT_encPRFReduction (hP : ComputableInPolyTime P encUnary encPar
     {A : Encryption.WordAdversary} (hA : A.IsPPT) (b : Bool) :
     IsOraclePPT encBool (encPRFReduction P A b) := by
   have _ := isPPTOn_keyGenWord
-  have _ := hA.choose.on
-  have _ := hA.guess
   have _ : IsOraclePPTOn encParams encBits
       (fun p : Params => queryNoise p (2 * p.k + 1) (encWidth p)) :=
     isOraclePPTOn_queryNoise .id' (by realize_ppt)

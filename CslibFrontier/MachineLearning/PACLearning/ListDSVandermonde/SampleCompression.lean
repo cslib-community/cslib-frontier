@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.Defs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Ring
 
@@ -227,13 +228,8 @@ theorem listCompression_ds_bound {α β : Type*} [DecidableEq α] [DecidableEq �
       _ ≤ ∑ p ∈ subK ×ˢ (Finset.univ : Finset (Fin B)),
             P.card * (L' ^ (W.card - p.1.card) * (L + 1) ^ p.1.card) :=
             Finset.sum_le_sum fun p _ => compression_cell_mul_le κ hPcube p.1 p.2
-      _ = ∑ S ∈ subK, B * (P.card * (L' ^ (W.card - S.card) * (L + 1) ^ S.card)) := by
-            rw [Finset.sum_product]
-            refine Finset.sum_congr rfl fun _ _ => ?_
-            dsimp only
-            rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
       _ = P.card * (B * ∑ S ∈ subK, L' ^ (W.card - S.card) * (L + 1) ^ S.card) := by
-            rw [Finset.mul_sum, Finset.mul_sum]; exact Finset.sum_congr rfl fun _ _ => by ring
+            sum_ring [Finset.sum_product, Fintype.card_fin]
       _ = _ := by rw [hsum_subK]
   exact Nat.le_of_mul_le_mul_left hmain (Finset.card_pos.mpr hPcube.1)
 

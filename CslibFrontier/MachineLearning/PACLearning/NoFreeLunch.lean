@@ -14,6 +14,7 @@ public import CslibFrontier.MachineLearning.PACLearning.Realizable
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 public import Mathlib.SetTheory.Cardinal.ENat
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fintype.BigOperators
@@ -262,11 +263,9 @@ theorem exists_realizable_uniformOfFinset_prob_error_ge [MeasurableSpace α]
   refine ⟨c, hc, PMF.toMeasure.isProbabilityMeasure _, herr0, ⟨c, hc, herr0⟩,
     half_le_pi_of_two_mul_card hW_ne (fun w => (w.val, c w.val))
       (fun _ _ h => Subtype.ext (congrArg Prod.fst h)) (fun w => ?_) hGood fun xs hxs => ?_⟩
-  · rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _), PMF.map_apply,
-      tsum_eq_single w.val]
-    · simp [PMF.uniformOfFinset_apply, w.property]
-    · intro a ha
-      simp [Prod.ext_iff, ha.symm]
+  · rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _),
+      PMF.map_apply_eq_of_unique _ (a₀ := w.val) rfl fun _ _ h => (Prod.mk.inj h).1]
+    simp [PMF.uniformOfFinset_apply, w.property]
   · simp only [Set.mem_ofPred_eq, error_uniformOfFinset_map_graph hW_ne]
     exact quarter_le_div_of_le_four_mul (Finset.card_pos.mpr hW_ne) (Finset.mem_filter.mp hxs).right
 

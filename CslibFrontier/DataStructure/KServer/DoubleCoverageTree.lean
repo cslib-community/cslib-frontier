@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.KServer.LowerBound
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 public import Mathlib.Combinatorics.SimpleGraph.Metric
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -507,12 +508,10 @@ private theorem pairSum_dcTreeUnitStep_active_active {T : SimpleGraph V} (hT : T
         (active_not_between hT hi hjA hji.symm) (active_not_between hT hjA hi hji)
       simp only [hs' i, hs' j, ite_eq_left hi, ite_eq_left hjA]
       omega
-    rw [← Finset.add_sum_erase _ _ hi, Finset.sum_congr rfl hterm, Finset.sum_const,
-      Finset.card_erase_of_mem hi, nsmul_eq_mul, SimpleGraph.dist_self, SimpleGraph.dist_self,
-      sub_self, zero_add]
     have hpos : 1 ≤ A.card := Finset.card_pos.2 ⟨i, hi⟩
-    rw [Nat.cast_sub hpos, Nat.cast_one]
-    ring
+    rw [← Finset.add_sum_erase _ _ hi, Finset.sum_congr rfl hterm, SimpleGraph.dist_self,
+      SimpleGraph.dist_self]
+    sum_ring [Finset.card_erase_of_mem hi, Nat.cast_sub hpos]
   rw [Finset.sum_congr rfl hrow, Finset.sum_const, nsmul_eq_mul]
   ring
 
@@ -548,11 +547,9 @@ private theorem pairSum_dcTreeUnitStep_inactive_active {T : SimpleGraph V} (hT :
         have h1 := dist_treeStep_of_not_between hT (huncov i) hnot
         simp only [hs' i, hs' j, ite_eq_left hiA, ite_eq_right hjA]
         omega
-      rw [← Finset.add_sum_erase _ _ hi₀A', hterm_i₀, Finset.sum_congr rfl hterm_er,
-        Finset.sum_const, Finset.card_erase_of_mem hi₀A', nsmul_eq_mul]
       have hpos : 1 ≤ A.card := Finset.card_pos.2 ⟨i₀, hi₀A'⟩
-      rw [Nat.cast_sub hpos, Nat.cast_one]
-      ring
+      rw [← Finset.add_sum_erase _ _ hi₀A', hterm_i₀, Finset.sum_congr rfl hterm_er]
+      sum_ring [Finset.card_erase_of_mem hi₀A', Nat.cast_sub hpos]
   rw [Finset.sum_congr rfl hcol, Finset.sum_const, nsmul_eq_mul, Finset.card_compl,
     Fintype.card_fin]
   have hle : A.card ≤ k := by
@@ -567,16 +564,7 @@ private theorem sum_fin_split_compl {k : Nat} (A : Finset (Fin k)) (g : Fin k �
   have houter : ∀ f : Fin k → Int, ∑ i : Fin k, f i = (∑ i ∈ A, f i) + (∑ i ∈ Aᶜ, f i) :=
     fun f => (Finset.sum_add_sum_compl A f).symm
   rw [houter]
-  have h1 : ∑ i ∈ A, ∑ j : Fin k, g i j =
-      (∑ i ∈ A, ∑ j ∈ A, g i j) + (∑ i ∈ A, ∑ j ∈ Aᶜ, g i j) := by
-    rw [← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun i _ => houter (g i)
-  have h2 : ∑ i ∈ Aᶜ, ∑ j : Fin k, g i j =
-      (∑ i ∈ Aᶜ, ∑ j ∈ A, g i j) + (∑ i ∈ Aᶜ, ∑ j ∈ Aᶜ, g i j) := by
-    rw [← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun i _ => houter (g i)
-  rw [h1, h2]
-  ring
+  sum_ring [houter]
 
 /-- Exact change in `pairSum` under one unit step of Double Coverage on a tree:
 `Δ(pairSum) = 4 * k - 2 * k * q - 2 * q`, where `q = (activeServers T s r).card`. -/

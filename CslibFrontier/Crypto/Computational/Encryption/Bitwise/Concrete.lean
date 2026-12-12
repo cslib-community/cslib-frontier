@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.Bitwise
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Converse reduction for bitwise public-key encryption
@@ -64,31 +63,13 @@ def singleToWordAdversary (D : Adversary) : WordAdversary where
 theorem isPPT_singleToWordAdversary {D : Adversary} (hD : D.IsPPT) :
     (singleToWordAdversary D).IsPPT where
   choose := by
-    have hpost : ComputableInPolyTime
-        (fun c : ChoiceOut Bool =>
-          (([ChoiceOut.msg₀ c], [ChoiceOut.msg₁ c]), ChoiceOut.state c))
-        (encChoiceOut encBool) (encChoiceOut encBits) := by
-      dsimp only [encChoiceOut, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ChoiceOut.state]
-      polytime
-    exact (hD.choose.on.bind hpost.isPPTOn).congr fun ⟨_, _⟩ => by
-      simp only [singleToWordAdversary, ProbComp.eval_bind, ProbComp.eval_pure]
+    have _ := hD.choose.on
+    realize_ppt [singleToWordAdversary, encChoiceOut, ChoiceOut.msg₀, ChoiceOut.msg₁,
+      ChoiceOut.msgs, ChoiceOut.state]
   guess := by
-    have hframes : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => frames x.2.2)
-        encGuessInput (encList encBits) :=
-      computableInPolyTime_frames.comp (by dsimp only [encGuessInput]; fun_prop)
-    have hhead : ComputableInPolyTime
-        (fun x : ℕ × List Bool × List Bool => (frames x.2.2).headD [])
-        encGuessInput encBits :=
-      ComputableInPolyTime.listHeadDWithInput hframes (ComputableInPolyTime.const [])
-    have hprep : ComputableInPolyTime
-        (fun x : ℕ × List Bool × List Bool => (x.1, x.2.1, (frames x.2.2).headD []))
-        encGuessInput encGuessInput := by
-      dsimp only [encGuessInput]
-      exact (by fun_prop : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => x.1)
-        (encProd encUnary (encProd encBits encBits)) encUnary).prod
-        ((by fun_prop : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => x.2.1)
-          (encProd encUnary (encProd encBits encBits)) encBits).prod hhead)
-    exact hD.guess.preprocess hprep
+    have _ := computableInPolyTime_frames
+    have _ := hD.guess
+    realize_ppt [singleToWordAdversary, encGuessInput]
 
 /-- On any scheme where `valid` accepts every `1`-bit pair `([b₀], [b₁])` on `(keyGen n).support`,
 playing `gameOn valid keyGen (bitwiseEncrypt encrypt)` with `singleToWordAdversary D` has the exact

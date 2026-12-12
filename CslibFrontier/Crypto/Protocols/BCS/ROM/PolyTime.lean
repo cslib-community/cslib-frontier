@@ -143,15 +143,12 @@ theorem computableInPolyTime_bcsFindTraceConflict
       (fun a => bcsFindTraceConflict iop encSym hFS (tr_MT a) (x a) (prf a))
       encIn
       (encSilentOption (encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym))) := by
-  refine ComputableInPolyTime.findWithInput (by realize_ppt) ?_
+  have _ := @computableInPolyTime_extractLeafFromTrace
   have _ : ComputableInPolyTime
-      (fun p : γ × ((Fin r × Fin (2 ^ d)) × MerkleOpening Sym) =>
-        extractLeafFromTrace (tr_MT p.1) d ((prf p.1).roots p.2.1.1) p.2.1.2.val)
-      (encProd encIn (encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym)))
-      (encSilentOption encBits) :=
-    computableInPolyTime_extractLeafFromTrace d (by realize_ppt)
-      (ComputableInPolyTime.finFn_apply' (by realize_ppt) (by realize_ppt)) (by realize_ppt)
-  realize_ppt
+      (fun p : γ × ((Fin r × Fin (2 ^ d)) × MerkleOpening Sym) => (prf p.1).roots p.2.1.1)
+      (encProd encIn (encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym))) encBits :=
+    ComputableInPolyTime.finFn_apply' (by realize_ppt) (by realize_ppt)
+  realize_ppt [bcsFindTraceConflict]
 
 /-- Deterministic trace collision extraction for the BCS transform (`bcsExtractTraceCollision`)
 runs in polynomial time. -/
@@ -178,13 +175,7 @@ theorem computableInPolyTime_bcsExtractTraceCollision
       (fun a => bcsExtractTraceCollision iop H (k a) encSym hFS (tr_MT a) (x a) (prf a))
       encIn (encProd encBits encBits) := by
   have _ := computableInPolyTime_bcsFindTraceConflict hqueries hhFS htr hx hprf
-  have _ : ComputableInPolyTime
-      (fun p : γ × ((Fin r × Fin (2 ^ d)) × MerkleOpening Sym) =>
-        extractTraceCollision H (k p.1) (tr_MT p.1) p.2.1.2.val (encSym p.2.2.leaf) p.2.2.path)
-      (encProd encIn (encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym)))
-      (encProd encBits encBits) :=
-    computableInPolyTime_extractTraceCollision hH hlen (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have _ := @computableInPolyTime_extractTraceCollision
   refine (by realize_ppt : ComputableInPolyTime
       (fun a => (bcsFindTraceConflict iop encSym hFS (tr_MT a) (x a) (prf a)).elim ([], [])
         fun e => extractTraceCollision H (k a) (tr_MT a) e.1.2.val (encSym e.2.leaf) e.2.path)

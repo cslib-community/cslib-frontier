@@ -10,14 +10,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.Controlled
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoordinateCandidates
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.FingerprintRootLabelEvaluation
-public import Mathlib.Algebra.MvPolynomial.Equiv
 public import Mathlib.Algebra.Polynomial.Derivative
 import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.BoundedSearch
 import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.ResidueSign
 import CslibFrontier.Computability.Complexity.RealAlgebraic.RootLabelPrecision
 import CslibFrontier.Computability.Complexity.RealAlgebraic.UnivariateDerivativeEvaluation
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
-import CslibFrontier.Tactic.PolyTime
+import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Tactic.GCongr
 
 /-!
@@ -52,9 +51,6 @@ namespace Cslib.Complexity.RealAlgebraic.Controlled
 
 open Turing.MultiTapeTM ComputableInPolyTime MvPolynomial MvPolynomial.CriticalSystem
 
-attribute [local fun_prop] binary_mul' binary_pow' binary_max'
-  coordinateParameterDegreeBound_polyTime parametricCoordinateCoeffNormExponent_polyTime
-
 private theorem candidateCoefficientResidue_mem {α : Type} {n : α → ℕ}
     {enc : α ↪ List Bool} {a : ℕ} {F : (w : α) → MvPolynomial (Fin (n w)) ℤ}
     (C : Controlled F enc a) (E : Decoder enc) {d i j k : α → ℕ}
@@ -65,19 +61,25 @@ private theorem candidateCoefficientResidue_mem {α : Type} {n : α → ℕ}
         (fun z => C.evaluate (w, p, z)))) ∈
           CountingFunction (a + 12) (encProd enc encNat) encNat := by
   let queryEnc := encProd enc encNat
+  let hq0 := (fst queryEnc encNat).comp (fst (encProd queryEnc encNat) (encList encNat))
   have hvalue := CountingFunction.preprocess C.evaluate_mem
     (input := encProd (encProd queryEnc encNat) (encList encNat))
-    (g := fun (((w, p), _), z) => (w, p, z)) (by polytime)
+    (g := fun (((w, p), _), z) => (w, p, z))
+    (((fst enc encNat).comp hq0).prod
+      (((snd enc encNat).comp hq0).prod (snd (encProd queryEnc encNat) (encList encNat))))
   let evaluate (q : (α × ℕ) × ℕ) :=
     criticalCoordinateCandidateValue q.1.2 (n q.1.1) (d q.1.1) (i q.1.1) (j q.1.1) q.2
       (fun z => C.evaluate (q.1.1, q.1.2, z))
+  let hq := fst queryEnc encNat
+  let hw := (fst enc encNat).comp hq
   have hc : evaluate ∈ CountingFunction (a + 11) (encProd queryEnc encNat) encNat :=
     criticalCoordinateCandidateValue_mem (a := a)
       (Decoder.pair (Decoder.pair E Decoder.nat) Decoder.nat)
-      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) hvalue
+      ((snd enc encNat).comp hq) (C.arity_computable.comp hw) (hd.comp hw) (hi.comp hw)
+      (hj.comp hw) (snd queryEnc encNat) hvalue
   exact coefficientResidue_mem (p := fun q : α × ℕ => q.2)
     (k := fun q => k q.1) (value := evaluate) (Decoder.pair E Decoder.nat)
-    (by polytime) (by polytime) hc
+    (snd enc encNat) (hk.comp (fst enc encNat)) hc
 
 private theorem addressedCoordinateCoefficientResidue_mem {α : Type} {n : α → ℕ}
     {enc : α ↪ List Bool} {a : ℕ} {F : (w : α) → MvPolynomial (Fin (n w)) ℤ}
@@ -154,10 +156,21 @@ theorem criticalCoordinateCandidateCoefficientSign_mem {α : Type} {n : α → �
       simpa only [φ, Int.coe_castRingHom, Int.toNat_natCast] using
         congrArg Int.toNat (ZMod.val_intCast (n := p) ((Q w).coeff (k w)))
   }
-  have hcutoff : ComputableInPolyTime cutoff enc encNat := by
-    polytime [cutoff, indexBound, D]
+  have hD : ComputableInPolyTime D enc encNat :=
+    binary_pow' (binary_add' hd (.const 1)) C.arity_computable
+  have hindex : ComputableInPolyTime indexBound enc encNat :=
+    binary_max' (binary_max' (binary_mul' hD hD)
+      (coordinateParameterDegreeBound_polyTime C.arity_computable hd)) (binary_max' hj hk)
+  have hcutoff : ComputableInPolyTime cutoff enc encNat :=
+    binary_max' C.cutoff_computable (binary_max'
+      (binary_add' (binary_mul' (binary_add' hd (.const 1))
+        (binary_add' (binary_add' hD (binary_mul' (unary_to_binary.comp C.arity_computable) hd))
+          (.const 1))) (.const 1))
+      (binary_add' hindex (.const 1)))
+  have hres := candidateCoefficientResidue_mem C E hd hi hj hk
   have hR : R.InCountingFunction (a + 12) enc :=
-    ⟨by polytime [R], candidateCoefficientResidue_mem C E hd hi hj hk⟩
+    ⟨parametricCoordinateCoeffNormExponent_polyTime C.arity_computable (binary_add' hd (.const 1))
+      C.mass_computable, hres⟩
   have hsign := R.sign_mem_CountingFunction E hR hcutoff (fun _ _ hp =>
     let h := Nat.mem_primesLE_sdiff_primesLE_iff.mp hp
     ⟨h.1, h.2.1⟩)
@@ -185,28 +198,30 @@ theorem criticalCoordinateParameterNatDegree_mem {α : Type} {n : α → ℕ}
   let decCoeff := Decoder.pair decAddr Decoder.nat
   let rowEnd (w : α) := (d w + 1) ^ n w + 1
   let degreeBound (w : α) := coordinateParameterDegreeBound (n w) (d w)
-  have hrowEnd : ComputableInPolyTime rowEnd enc encNat := by polytime [rowEnd]
+  have hrowEnd : ComputableInPolyTime rowEnd enc encNat :=
+    binary_add' (binary_pow' (binary_add' hd (.const 1)) C.arity_computable) (.const 1)
   have hbound : ComputableInPolyTime degreeBound enc encNat :=
     coordinateParameterDegreeBound_polyTime C.arity_computable hd
-  have hbase : ComputableInPolyTime (fun q : (α × ℕ) × ℕ => q.1.1) encCoeff enc := by polytime
+  have hbase : ComputableInPolyTime (fun q : (α × ℕ) × ℕ => q.1.1) encCoeff enc :=
+    (fst enc encNat).comp (fst encAddr encNat)
   let C' := C.preprocess (fun q : (α × ℕ) × ℕ => q.1.1) hbase
   have hsign := C'.criticalCoordinateCandidateCoefficientSign_mem
     (d := fun q : (α × ℕ) × ℕ => d q.1.1) decCoeff
     (fun q => i q.1.1) (fun q => hdpos q.1.1) (fun q => hF q.1.1)
     (j := fun q => q.1.2) (k := fun q => q.2)
-    (by fun_prop) (hi.comp hbase) (by fun_prop) (by fun_prop)
+    (hd.comp hbase) (hi.comp hbase) ((snd enc encNat).comp (fst encAddr encNat))
+    (snd encAddr encNat)
   have hnonzero : (fun ((w, j), k) => decide (((Q w).coeff j).coeff k ≠ 0)) ∈
       CountingFunction (a + 15) encCoeff encBool := by
-    have htest : ComputableInPolyTime (fun x : ℤ => decide (0 < x.natAbs)) encIntBin encBool := by
-      have := intBin_natAbs
-      fun_prop
+    have htest : ComputableInPolyTime (fun x : ℤ => decide (0 < x.natAbs)) encIntBin encBool :=
+      binary_lt' (.const 0) intBin_natAbs
     have hsignNonzero (x : ℤ) : 0 < x.sign.natAbs ↔ x ≠ 0 :=
       Int.natAbs_pos.trans (not_congr Int.sign_eq_zero_iff_zero)
     simpa only [Function.comp_apply, hsignNonzero, Q, P] using CountingFunction.map hsign htest
   let rowNonzero (q : α × ℕ) :=
     decide (∃ k < rowEnd q.1, decide (((Q q.1).coeff q.2).coeff k ≠ 0) = true)
   have hrow : rowNonzero ∈ CountingFunction (a + 16) encAddr encBool :=
-    CountingFunction.exists_range decAddr hnonzero (by fun_prop)
+    CountingFunction.exists_range decAddr hnonzero (hrowEnd.comp (fst enc encNat))
   have hrowEq (w : α) (j : ℕ) : rowNonzero (w, j) = true ↔ (Q w).coeff j ≠ 0 := by
     simp only [rowNonzero, decide_eq_true_eq]
     constructor
@@ -221,11 +236,14 @@ theorem criticalCoordinateParameterNatDegree_mem {α : Type} {n : α → ℕ}
         rwa [Polynomial.coeff_natDegree, Polynomial.leadingCoeff_ne_zero]⟩
   let above (q : (α × ℕ) × ℕ) := decide (q.1.2 < q.2) && rowNonzero (q.1.1, q.2)
   have habove : above ∈ CountingFunction (a + 16) encCoeff encBool :=
-    CountingFunction.map (CountingFunction.prod (CountingFunction.of_polyTime (by fun_prop))
-      (CountingFunction.preprocess hrow (by fun_prop))) bool_and
+    CountingFunction.map (CountingFunction.prod
+      (CountingFunction.of_polyTime
+        (binary_lt' ((snd enc encNat).comp (fst encAddr encNat)) (snd encAddr encNat)))
+      (CountingFunction.preprocess hrow (hbase.prod (snd encAddr encNat)))) bool_and
   let hasAbove (q : α × ℕ) := decide (∃ j < degreeBound q.1 + 1, above (q, j) = true)
   have hhas : hasAbove ∈ CountingFunction (a + 17) encAddr encBool :=
-    CountingFunction.exists_range decAddr habove (by fun_prop)
+    CountingFunction.exists_range decAddr habove
+      (binary_add' (hbound.comp (fst enc encNat)) (.const 1))
   have hdegBound (w : α) : (Q w).natDegree ≤ degreeBound w :=
     parametricCoordinatePolynomial_natDegree_swap_le _ (hdpos w) _ _ _
   have hhasEq (w : α) (t : ℕ) : hasAbove (w, t) = true ↔ t < (Q w).natDegree := by
@@ -281,15 +299,23 @@ theorem criticalCoordinateLeadingValue_mem {α : Type} {n : α → ℕ}
   let encQuery := encProd enc encArgs
   let encIndexed := encProd encQuery encNat
   let decQuery := Decoder.pair E (Decoder.pair Decoder.nat Decoder.nat)
+  let hq0 := (fst encQuery encNat).comp (fst encIndexed (encList encNat))
   have hvalue := CountingFunction.preprocess C.evaluate_mem
     (input := encProd encIndexed (encList encNat))
-    (g := fun (((w, p, _), _), z) => (w, p, z)) (by polytime)
+    (g := fun (((w, p, _), _), z) => (w, p, z))
+    (((fst enc encArgs).comp hq0).prod
+      (((fst encNat encNat).comp ((snd enc encArgs).comp hq0)).prod
+        (snd encIndexed (encList encNat))))
+  let hq := fst encQuery encNat
+  let hw := (fst enc encArgs).comp hq
+  let ha := (snd enc encArgs).comp hq
   have haddressed := criticalCoordinateCandidateValue_mem (a := a)
     (Decoder.pair decQuery Decoder.nat)
     (p := fun q : (α × (ℕ × ℕ)) × ℕ => q.1.2.1) (n := fun q => n q.1.1)
     (d := fun q => d q.1.1) (i := fun q => (i q.1.1).val)
     (j := fun q => q.2) (t := fun q => q.1.2.2)
-    (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) hvalue
+    ((fst encNat encNat).comp ha) (C.arity_computable.comp hw) (hd.comp hw) (hi.comp hw)
+    (snd encQuery encNat) ((snd encNat encNat).comp ha) hvalue
   have hdegree := C.criticalCoordinateParameterNatDegree_mem E i hdpos hF hd hi
   exact CountingFunction.comp_with (CountingFunction.mono (by omega) haddressed)
     (CountingFunction.preprocess hdegree (fst enc encArgs))
@@ -343,13 +369,17 @@ theorem criticalCoordinateLeadingCoefficientResidue_mem {α : Type} {n : α → 
   let encArgs := encProd encNat encNat
   let encQuery := encProd enc encArgs
   let decQuery := Decoder.pair E (Decoder.pair Decoder.nat Decoder.nat)
+  let hq := fst encQuery encNat
+  let hw := (fst enc encArgs).comp hq
+  let ha := (snd enc encArgs).comp hq
   let C' := C.preprocess (enc' := encProd encQuery encNat)
-    (fun (((w, _, _), _) : (α × (ℕ × ℕ)) × ℕ) => w) (by polytime)
+    (fun (((w, _, _), _) : (α × (ℕ × ℕ)) × ℕ) => w) hw
   have haddressed := addressedCoordinateCoefficientResidue_mem C'
     (Decoder.pair decQuery Decoder.nat)
     (p := fun q : (α × (ℕ × ℕ)) × ℕ => q.1.2.1) (d := fun q => d q.1.1)
     (i := fun q => (i q.1.1).val) (j := fun q => q.2) (k := fun q => q.1.2.2)
-    (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
+    ((fst encNat encNat).comp ha) (hd.comp hw) (hi.comp hw) (snd encQuery encNat)
+    ((snd encNat encNat).comp ha)
   have hdegree := C.criticalCoordinateParameterNatDegree_mem E i hdpos hF hd hi
   exact CountingFunction.comp_with (CountingFunction.mono (by omega) haddressed)
     (CountingFunction.preprocess hdegree (fst enc encArgs))
@@ -407,7 +437,8 @@ private theorem addressedCoordinateDerivativeResidue_mem {α : Type} {n : α →
   have hc := addressedCoordinateCoefficientResidue_mem C' (Decoder.pair E Decoder.nat)
     (hp.comp hw) (hd.comp hw) (hi.comp hw) (hj.comp hw) (snd enc encNat)
   have hderivative := univariateDerivativeResidue_mem E hp
-    (D := fun w => (d w + 1) ^ n w) (by polytime) hk hz hc
+    (D := fun w => (d w + 1) ^ n w) (binary_pow' (binary_add' hd (.const 1)) C.arity_computable)
+    hk hz hc
   rw [max_eq_left (show 3 ≤ a + 12 by omega)] at hderivative
   exact hderivative
 
@@ -500,19 +531,26 @@ theorem criticalCoordinateFingerprintLabelResidue_mem {α : Type} {n : α → �
     (fun w => C.criticalCoordinateFingerprintLabelResidue i hF w (p w) (μ w) (t w) (z w)
       (target w)) ∈ CountingFunction (a + 20) enc encNat := by
   let decIndexed := Decoder.pair E Decoder.nat
+  let hq := fst (encProd enc encNat) encNat
+  let hw := (fst enc encNat).comp hq
   let C' := C.preprocess (enc' := encProd (encProd enc encNat) encNat)
-    (fun (q : (α × ℕ) × ℕ) => q.1.1) (by polytime)
+    (fun (q : (α × ℕ) × ℕ) => q.1.1) hw
   have hderivative := addressedCoordinateDerivativeResidue_mem C'
     (Decoder.pair decIndexed Decoder.nat) (p := fun q => p q.1.1) (d := fun q => d q.1.1)
     (i := fun q => (i q.1.1).val) (j := fun q => q.1.2) (k := fun q => q.2) (z := fun q => z q.1.1)
-    (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
+    (hp.comp hw) (hd.comp hw) (hi.comp hw) ((snd enc encNat).comp hq)
+    (snd (encProd enc encNat) encNat) (hz.comp hw)
+  let hw₁ := fst enc encNat
   have hb := parametricCoordinateCoeffNormExponent_polyTime (enc := encProd enc encNat)
     (n := fun q : α × ℕ => n q.1) (ell := fun q => d q.1 + 1) (b := fun q => C.massExponent q.1)
-    (by polytime) (by polytime) (by polytime)
+    (C.arity_computable.comp hw₁) (binary_add' (hd.comp hw₁) (.const 1))
+    (C.mass_computable.comp hw₁)
   have hlabel := fingerprintRootLabelResidue_mem decIndexed (p := fun q => p q.1)
     (D := fun q => (d q.1 + 1) ^ n q.1) (μ := fun q => μ q.1) (t := fun q => t q.1)
-    (target := fun q => target q.1) (by polytime) (by polytime) hb (by polytime) (by polytime)
-    (by polytime) (CountingFunction.of_polyTime (.const 1)) hderivative
+    (target := fun q => target q.1) (hp.comp hw₁)
+    (binary_pow' (binary_add' (hd.comp hw₁) (.const 1)) (C.arity_computable.comp hw₁)) hb
+    (hμ.comp hw₁) (ht.comp hw₁) (htarget.comp hw₁) (CountingFunction.of_polyTime (.const 1))
+    hderivative
   exact CountingFunction.comp_with hlabel (CountingFunction.mono (by omega)
     (C.criticalCoordinateParameterNatDegree_mem E i hdpos hF hd hi))
 
@@ -576,8 +614,14 @@ private def leadingCoordinateCutoff (n d source : ℕ) : ℕ :=
 private theorem leadingCoordinateCutoff_polyTime {α : Type} {enc : α ↪ List Bool}
     {n d source : α → ℕ} (hn : ComputableInPolyTime n enc encUnary)
     (hd : ComputableInPolyTime d enc encNat) (hs : ComputableInPolyTime source enc encNat) :
-    ComputableInPolyTime (fun w => leadingCoordinateCutoff (n w) (d w) (source w)) enc encNat := by
-  polytime [leadingCoordinateCutoff]
+    ComputableInPolyTime (fun w => leadingCoordinateCutoff (n w) (d w) (source w)) enc encNat :=
+  let hD := binary_pow' (binary_add' hd (.const 1)) hn
+  binary_max' hs (binary_max'
+    (binary_add' (binary_mul' (binary_add' hd (.const 1))
+      (binary_add' (binary_add' hD (binary_mul' (unary_to_binary.comp hn) hd)) (.const 1)))
+      (.const 1))
+    (binary_add' (binary_max' (binary_mul' hD hD) (coordinateParameterDegreeBound_polyTime hn hd))
+      (.const 1)))
 
 private theorem leadingCoordinateCutoff_spec {n d source p : ℕ}
     (h : leadingCoordinateCutoff n d source < p) :
@@ -626,11 +670,13 @@ noncomputable def criticalCoordinateEquations {α : Type} {n : α → ℕ}
     evaluate := fun (w, p, z) => C.criticalCoordinateLeadingValue i hF (w, p, z.getD 0 0) % p
     evaluate_mem :=
       let args := encProd encNat (encList encNat)
+      let hw := fst enc args
+      let ha := snd enc args
+      let hp := (fst encNat (encList encNat)).comp ha
+      let hz := listGetDWithInput ((snd encNat (encList encNat)).comp ha) (.const 0) 0
       have hres := CountingFunction.preprocess (C.criticalCoordinateLeadingValue_mem E i hdpos hF
-        hd hi) (by polytime : ComputableInPolyTime
-          (fun q : α × ℕ × List ℕ => (q.1, q.2.1, q.2.2.getD 0 0)) (encProd enc args)
-          (encProd enc (encProd encNat encNat)))
-      CountingFunction.map (CountingFunction.prod hres (CountingFunction.of_polyTime (by polytime)))
+        hd hi) (hw.prod (hp.prod hz))
+      CountingFunction.map (CountingFunction.prod hres (CountingFunction.of_polyTime hp))
         binary_mod
     evaluate_eq := fun w p z hp hc => by
       let : Fact p.Prime := ⟨hp⟩
@@ -660,16 +706,24 @@ private theorem fingerprintLabelDegreeBound_polyTime {α : Type} {enc : α ↪ L
     {D B M : α → ℕ} (hD : ComputableInPolyTime D enc encNat)
     (hB : ComputableInPolyTime B enc encNat) (hM : ComputableInPolyTime M enc encNat) :
     ComputableInPolyTime (fun w => Polynomial.fingerprintLabelDegreeBound (D w) (B w) (M w) (D w))
-      enc encNat := by
-  polytime [Polynomial.fingerprintLabelDegreeBound]
+      enc encNat :=
+  binary_mul' (.const 2) (binary_mul' (binary_add' hD (.const 1))
+    (binary_mul' (binary_mul' (binary_mul' (.const 2) (binary_add' hM (.const 1)))
+      (binary_add' (binary_mul' (.const 2) hB) (.const 1))) hD))
 
 private theorem fingerprintLabelNormExponent_polyTime {α : Type} {enc : α ↪ List Bool}
     {D B M β : α → ℕ} (hD : ComputableInPolyTime D enc encNat)
     (hB : ComputableInPolyTime B enc encNat) (hM : ComputableInPolyTime M enc encNat)
     (hβ : ComputableInPolyTime β enc encNat) :
     ComputableInPolyTime
-      (fun w => Polynomial.fingerprintLabelNormExponent (D w) (B w) (M w) (β w)) enc encNat := by
-  polytime [Polynomial.fingerprintLabelNormExponent]
+      (fun w => Polynomial.fingerprintLabelNormExponent (D w) (B w) (M w) (β w)) enc encNat :=
+  let h2B1 := binary_add' (binary_mul' (.const 2) hB) (.const 1)
+  binary_add' (binary_mul' (.const 2) (binary_add' (binary_add'
+    (unary_to_binary.comp (binary_size.comp hM))
+    (binary_mul' (binary_add' hD (.const 1))
+      (binary_add' (binary_mul'
+        (binary_mul' (binary_mul' (.const 2) (binary_add' hM (.const 1))) h2B1)
+        (binary_add' h2B1 hβ)) (.const 1)))) (.const 1))) (.const 4)
 
 /-- Package the coordinate fingerprint polynomials for supplied binary parameters as a controlled
 univariate family. The degree and norm bounds use a supplied upper bound on the modulus.
@@ -736,13 +790,16 @@ noncomputable def criticalCoordinateFingerprintLabels {α : Type} {n : α → �
       C.criticalCoordinateFingerprintLabelResidue i hF w p (μ w) (t w) (z.getD 0 0) (target w) % p
     evaluate_mem :=
       let args := encProd encNat (encList encNat)
-      let CQ := C.preprocess (fun q : α × (ℕ × List ℕ) => q.1) (fst enc args)
+      let hw := fst enc args
+      let ha := snd enc args
+      let hp := (fst encNat (encList encNat)).comp ha
+      let hz := listGetDWithInput ((snd encNat (encList encNat)).comp ha) (.const 0) 0
+      let CQ := C.preprocess (fun q : α × (ℕ × List ℕ) => q.1) hw
       have hres := CQ.criticalCoordinateFingerprintLabelResidue_mem
         (Decoder.pair E (Decoder.pair Decoder.nat (Decoder.list Decoder.nat)))
         (fun q => i q.1) (fun q => hdpos q.1) (fun q => hF q.1)
-        (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
-        (by polytime)
-      CountingFunction.map (CountingFunction.prod hres (CountingFunction.of_polyTime (by polytime)))
+        (hd.comp hw) (hi.comp hw) hp (hμ.comp hw) (ht.comp hw) hz (htarget.comp hw)
+      CountingFunction.map (CountingFunction.prod hres (CountingFunction.of_polyTime hp))
         binary_mod
     evaluate_eq := fun w p z hp hc => by
       let : Fact p.Prime := ⟨hp⟩

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.Function
 import CslibFrontier.Computability.Complexity.Classes.PP.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Decision and function levels of the counting hierarchy
@@ -124,11 +125,7 @@ theorem taggedUnion_mem_CountingLevel {A B : Set (List Bool)}
   | zero =>
     obtain ⟨f, hf, hA⟩ := hA
     obtain ⟨g, hg, hB⟩ := hB
-    refine ⟨fun w => if w.headD false then g w.tail else f w.tail,
-      ComputableInPolyTime.ite'
-        (by fun_prop : ComputableInPolyTime (fun w : List Bool => w.headD false) encBits encBool)
-        (hg.comp (by fun_prop)) (hf.comp (by fun_prop)),
-      fun w => ?_⟩
+    refine ⟨fun w => if w.headD false then g w.tail else f w.tail, by polytime, fun w => ?_⟩
     change (if w.headD false then w.tail ∈ B else w.tail ∈ A) ↔
       (if w.headD false then g w.tail else f w.tail) = true
     cases ht : w.headD false
@@ -240,8 +237,7 @@ theorem ite {c : α → Bool} {f g : α → β}
     (hf : f ∈ CountingFunction a input middle) (hg : g ∈ CountingFunction a input middle) :
     (fun x => if c x then f x else g x) ∈ CountingFunction a input middle := by
   obtain ⟨A, hA, hpair⟩ := prod hc (prod hf hg)
-  have hbranches := ComputableInPolyTime.snd encBool (encProd middle middle)
-  exact ⟨A, hA, hpair.map <| ComputableInPolyTime.ite' (.fst _ _) hbranches.fst' hbranches.snd'⟩
+  exact ⟨A, hA, hpair.map (g := fun p : Bool × β × β => if p.1 then p.2.1 else p.2.2) (by polytime)⟩
 
 /-- Polynomial-time postprocessing preserves the function level. -/
 theorem map {f : α → β} {g : β → γ}

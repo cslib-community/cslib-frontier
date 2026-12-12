@@ -15,19 +15,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Sp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
-import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The time–space speedup for a machine on a virtual input
@@ -52,7 +44,8 @@ padding.
 each step copies the whole configuration of `O(s + log n)` bits, so a block of `√T` steps costs
 `√T · s` rather than `√T + s`. For a machine that reads its own instance,
 `Cslib.Complexity.TISP_subset_SigmaTwoTIME_windowed` replaces the block check by the windowed
-simulation and gets `√(t (n + s))` up to a logarithm, the textbook `√(t s)` for `n ≤ s ≤ t`.
+simulation and gets `√(t · (min s t + min (log n) (log t))) · log t`, which matches the textbook
+`√(t s)` up to a logarithmic factor when `log n ≤ s ≤ t`.
 
 ## Main results
 
@@ -124,6 +117,23 @@ lemma length_encList_output_stepOut_le {y : List Bool} {b : Bool} {T s : ℕ}
         (inv_iterate (desc eS eBit M) (y.map eBit) j).2.2 o ho
   have := Nat.mul_le_mul_right (2 * descLen (desc eS eBit M) + 1) hlen
   omega
+
+/-- Combined encoded configuration-output, tape-count, input-position, and output-length bounds
+along any honest run of a `MultiTapeTM` deciding a Boolean predicate in space `s`. -/
+theorem honest_cfg_bounds {y : List Bool} {b : Bool} {T s : ℕ}
+    (hM : M.ComputesInTimeAndSpace y [b] T s) (j : ℕ) :
+    let d := desc eS eBit M
+    let c := (stepOut d (y.map eBit))^[j] (init d, [])
+    (encProd eCfg (encList encUnary) c).length ≤
+        (26 * descLen d + 84) * (s + (encNat y.length).length + 2) ∧
+      c.1.workTapes.length ≤ descLen d ∧
+      c.1.inputPos ≤ y.length + 1 ∧
+      c.2.length ≤ 1 := by
+  obtain ⟨hcfg, hout_len, hpos⟩ := honest_bounds eS M hM j
+  have hlist := length_encList_output_stepOut_le eS M hM j
+  refine ⟨?_, (inv_iterate (desc eS eBit M) (y.map eBit) j).1.tapes, hpos, hout_len⟩
+  simp only [length_encProd]
+  nlinarith
 
 /-- The constant of the cost of honest steps, for a description of length `D`. -/
 private def honestK (D : ℕ) : ℕ :=
@@ -409,7 +419,8 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
       rw [hsim, ((hM a).runFrom_of_le hJ).2, ha]
       rfl
     · -- a checked block
-      apply hfin
+      refine (hfin _ ?_).trans
+        (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.le_add_left _ _)) _)
       rw [hiter]
       dsimp only
       rw [hob]
@@ -426,7 +437,8 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
         Nat.mul_le_mul_left _ (by omega)
       enc_len at hblk ⊢
     · -- the final test
-      apply hfin
+      refine (hfin _ ?_).trans
+        (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.le_add_left _ _)) _)
       refine le_trans ?_ hKW
       change (encProd eP (encProd eCfg (encList encUnary)) (P a, _)).length ≤ K * W
       rw [hiter]
@@ -471,22 +483,12 @@ theorem sq_le_eight_mul_of_le_mul_size_succ {a D n : ℕ}
 /-- Binary length of `A * (n + 1) ^ d + A` is linear in `n.size + 1`. -/
 theorem size_mul_pow_add_le (A d n : ℕ) :
     (A * (n + 1) ^ d + A).size + 1 ≤ (2 * A + d + 2) * (n.size + 1) := by
-  have h1 : (n + 1).size ≤ n.size + 1 :=
-    Nat.size_le.mpr (by rw [pow_succ]; have := Nat.lt_size_self n; omega)
-  have h2 : ((n + 1) ^ d).size ≤ d * (n + 1).size + 1 := by
-    rcases Nat.eq_zero_or_pos d with rfl | hd
-    · simp
-    · exact (Nat.size_le.mpr (by
-        rw [pow_mul']; exact Nat.pow_lt_pow_left (Nat.lt_size_self _) hd.ne')).trans
-        (Nat.le_succ _)
+  have h1 : (n + 1).size ≤ n.size + 1 := by nat_log
+  have h2 : ((n + 1) ^ d).size ≤ d * (n + 1).size + 1 := by nat_log
   have h3 : (A * (n + 1) ^ d + A).size ≤ ((n + 1) ^ d).size + A + A := by
-    have ha : A * (n + 1) ^ d + 1 ≤ 2 ^ ((n + 1) ^ d).size * 2 ^ A := by
-      rw [mul_comm (2 ^ _)]
-      exact Nat.mul_lt_mul'' Nat.lt_two_pow_self (Nat.lt_size_self _)
-    have hb := Nat.mul_le_mul ha (show A + 1 ≤ 2 ^ A from Nat.lt_two_pow_self)
-    have hc : (A * (n + 1) ^ d + 1) * (A + 1) =
-        A * (n + 1) ^ d * A + A * (n + 1) ^ d + A + 1 := by ring
-    rw [Nat.size_le, pow_add, pow_add]; omega
+    rcases Nat.eq_zero_or_pos A with rfl | hA
+    · simp
+    · nat_log
   have hd1 := Nat.mul_le_mul_left d h1
   have hA1 := Nat.le_mul_of_pos_right (2 * A + 2) (by omega : 0 < n.size + 1)
   have hr : (2 * A + d + 2) * (n.size + 1) = d * (n.size + 1) + (2 * A + 2) * (n.size + 1) := by
@@ -752,10 +754,8 @@ theorem mem_TISP_succ_pow_of_virtualRun : ∃ c : ℕ, ∀ {k : ℕ} {State : Ty
     set n := x.length with hn
     have h1 := ofBits_replicate_true (u * (n + 1).size + s₁)
     have h2 := (polynomialPaddingPower_bounds u n).1
-    have h3 : Kt + 1 ≤ 2 ^ s₁ := Nat.lt_size_self Kt
-    have h4 : (n + 1) ^ u * (Kt + 1) ≤ 2 ^ (u * (n + 1).size + s₁) := by
-      rw [pow_add]
-      exact Nat.mul_le_mul h2 h3
+    have : Kt + 1 ≤ 2 ^ s₁ := Nat.lt_size_self Kt
+    have h4 : (n + 1) ^ u * (Kt + 1) ≤ 2 ^ (u * (n + 1).size + s₁) := by nat_log
     have h5 : 1 ≤ (n + 1) ^ u := Nat.pow_pos (Nat.succ_pos _)
     have := hT x
     nlinarith

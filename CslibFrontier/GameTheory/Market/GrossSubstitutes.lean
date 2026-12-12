@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.ReverseHolder
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.WeightedGeomMean
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.MeanInequalities
@@ -389,21 +390,8 @@ private theorem hybridPrice_step_identity {Z : (G → ℝ) → G → ℝ} (hW : 
       rw [hybridPrice_sorted_of_ge (p := p) hpHat hs't,
         hybridPrice_sorted_of_ge (p := p) hpHat hst.le]
   rw [hhead, htail] at hdiff0
-  have hhead_sub :
-      (∑ t ∈ univ.filter (· ≤ s), α s' * (pHat (σ t) * (Z (q s') (σ t) - Z (q s) (σ t)))) -
-      (∑ t ∈ univ.filter (· ≤ s), p (σ t) * (Z (q s') (σ t) - Z (q s) (σ t))) =
-      ∑ t ∈ univ.filter (· ≤ s),
-        (α s' * pHat (σ t) - p (σ t)) * (Z (q s') (σ t) - Z (q s) (σ t)) := by
-    rw [← sum_sub_distrib]
-    exact sum_congr rfl fun _ _ => by ring
-  have htail_sub :
-      (∑ t ∈ univ.filter (s < ·), α s' * (pHat (σ t) * (Z (q s') (σ t) - Z (q s) (σ t)))) -
-      (∑ t ∈ univ.filter (s < ·),
-        (α s' * pHat (σ t) * Z (q s') (σ t) - α s * pHat (σ t) * Z (q s) (σ t))) =
-      - (∑ t ∈ univ.filter (s < ·), (α s' - α s) * pHat (σ t) * Z (q s) (σ t)) := by
-    rw [← sum_neg_distrib, ← sum_sub_distrib]
-    exact sum_congr rfl fun _ _ => by ring
-  linarith
+  rw [← sub_zero ((∑ t ∈ _, _) + _), ← hdiff0]
+  sum_ring
 
 /-- **Equation `(6.5)`** of [CodenottiVaradarajan2007], Lemma 6.7, p. 145: for consecutive sorted
 indices `s` and `s'` (`s'.val = s.val + 1`),

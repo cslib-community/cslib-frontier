@@ -101,7 +101,6 @@ theorem not_productRelation_succWithin_of_relations {Resource : Type*} (q m : �
     (hsupp : d n₀ ∈ (ProbComp.eval (deal t₁ t₂)).support)
     (hW : Within n₀ r₀ d) (hε : ε n₀ r₀ < 1) :
     ¬ Game.SuccWithin (productRelationSoundnessGame q m hm) Within ε := by
-  intro hsec
   have hpure := eval_honestProtocol_eq_pure (hm n₀) hrel
   rw [ProbComp.eval_bind] at hpure
   have hsupp_eq := congrArg PMF.support hpure
@@ -114,10 +113,9 @@ theorem not_productRelation_succWithin_of_relations {Resource : Type*} (q m : �
       exact Set.mem_biUnion hsupp hres
     simp only [Set.mem_singleton_iff] at hmem
     simp [hmem]
-  have hone : Game.succProbability (productRelationSoundnessGame q m hm d n₀) = 1 := by
-    rw [productRelationSoundnessGame, Game.succProbability_map_eq_toOuterMeasure,
-      (PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr hsub, ENNReal.toNNReal_one]
-  exact not_lt_of_ge (hone ▸ hsec n₀ r₀ d hW) hε
+  refine Game.SuccWithin.not_of_lt n₀ r₀ d hW ?_
+  rwa [productRelationSoundnessGame, Game.succProbability_map_eq_toOuterMeasure,
+    (PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr hsub, ENNReal.toNNReal_one]
 
 /-- Single-element MAC verification game over uniform key `key : ZMod (q n)`. -/
 @[expose] noncomputable def macVerifyOpeningGame (q : ℕ → ℕ) [∀ n, NeZero (q n)]

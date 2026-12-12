@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA.FromSingle
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -168,11 +168,10 @@ theorem lorCPA_indistinguishableWithin_of_cut_reduction_le
     refine Game.IndistinguishableWithin.hybrid
       (fun i adv n => ProbComp.eval (lorHybridGameOn valid keyGen encrypt Q adv i n))
       Q (stepErr := fun n r i => ε n (mapRes n r i)) fun n r i hi adv hw => ?_
-    have hgap := lorHybridGameOn_step_gap valid keyGen encrypt Q adv i n
-    have hs := hsingle n (mapRes n r i) (lorToSingleAt valid encrypt Q adv i) (hcut n r adv i hi hw)
-    apply NNReal.coe_le_coe.mp
-    rw [Game.coe_advantage, hgap, ← Game.coe_advantage]
-    exact NNReal.coe_le_coe.mpr hs
+    refine ((Game.advantage_eq_mul_of_sub_eq (c := 1) <| by
+      simpa only [NNReal.coe_one, one_mul] using
+        lorHybridGameOn_step_gap valid keyGen encrypt Q adv i n).trans (one_mul _)).trans_le ?_
+    exact hsingle n (mapRes n r i) (lorToSingleAt valid encrypt Q adv i) (hcut n r adv i hi hw)
   intro n r adv hw
   simpa only [eval_lorHybridGameOn_zero,
     eval_lorHybridGameOn_of_le valid keyGen encrypt Q adv le_rfl] using hhyb n r adv hw
@@ -286,20 +285,11 @@ theorem leakyBitEncrypt_singleChallenge_indistinguishableWithin (k : ℕ)
         _ ≤ (eps : ℝ≥0∞) + ((eps : ℝ≥0∞) * _ + ∑ r ∈ _, _) := by
             gcongr
             exact le_add_self
-    have hle_nn (b₁ b₂ : Bool) :
-        Game.succProbability ((ProbComp.eval (leakyBitEncrypt k n [] b₁)).bind
-            fun ct => ProbComp.eval (adv.guess n (ChoiceOut.state c) ct)) ≤
-          ((2 : ℝ≥0) ^ k)⁻¹ + Game.succProbability ((ProbComp.eval (leakyBitEncrypt k n [] b₂)).bind
-            fun ct => ProbComp.eval (adv.guess n (ChoiceOut.state c) ct)) := by
-      ennreal_to_nnreal [Game.succProbability] using hle_dir b₁ b₂
-    rw [← NNReal.coe_le_coe, Game.coe_advantage, abs_sub_le_iff]
-    exact
-      ⟨sub_le_iff_le_add.mpr (by
-        simpa only [← NNReal.coe_add, NNReal.coe_le_coe, ProbComp.eval_bind] using
-          hle_nn (ChoiceOut.msg₀ c) (ChoiceOut.msg₁ c)),
-       sub_le_iff_le_add.mpr (by
-        simpa only [← NNReal.coe_add, NNReal.coe_le_coe, ProbComp.eval_bind] using
-          hle_nn (ChoiceOut.msg₁ c) (ChoiceOut.msg₀ c))⟩
+    exact NNReal.coe_le_coe.mp <| by
+      simpa only [ProbComp.eval_bind, ENNReal.coe_toReal, eps, NNReal.coe_inv, NNReal.coe_pow,
+        NNReal.coe_ofNat] using
+        Game.advantage_le_of_apply_le (B := eps) (by simp [eps])
+          ((hle_dir _ _).trans_eq (add_comm _ _)) ((hle_dir _ _).trans_eq (add_comm _ _))
   · simp [hv]
 
 /-- Explicit `q`-query OR-detector for `leakyBitEncrypt k`: always queries `(false, true)` and

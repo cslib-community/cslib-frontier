@@ -21,9 +21,9 @@ public import Mathlib.Logic.Equiv.Fin.Basic
 
 import CslibFrontier.Foundations.Combinatorics.KovariSosTuran
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.LinearCode
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.NumberTheory.FiniteField.QuadraticChar
+import CslibFrontier.Tactic.SumRing
 import Mathlib.FieldTheory.Finite.GaloisField
-import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
 
 /-!
 # All-rank totally regular, Galois-subfield Cauchy, and cross-characteristic Paley rigidity
@@ -408,10 +408,7 @@ theorem rigidity_le_galoisRowExpand {F E α β : Type*} [Field F] [Field E] [Alg
       ∑ t : Fin B.rank, (∑ k : Fin e, U (k, i) t • b k) * algebraMap F E (V t j)
     have hij : ∀ k : Fin e, B (k, i) j = ∑ t : Fin B.rank, U (k, i) t * V t j := fun k => by
       simpa only [Matrix.mul_apply] using congr_fun₂ hB_fac (k, i) j
-    simp_rw [hij, Algebra.smul_def, map_sum, map_mul, Finset.sum_mul]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    exact Finset.sum_congr rfl fun k _ => by ring
+    sum_ring [hij, Algebra.smul_def, map_sum, map_mul]
   have hBE_rank : B_E.rank ≤ r := by
     rw [hBE_fac]
     exact (rank_mul_le_left U_E V_E).trans
@@ -548,68 +545,6 @@ theorem galoisCauchySquare_rigidity_lb (p e : ℕ) [Fact p.Prime] (he : 2 ≤ e)
 
 /-! ### 3. Over-`ℤ` Paley character orthogonality and `RCLike` Frobenius / bounded-entry rigidity -/
 
-/-- Shifted autocorrelation `∑ x : F, quadraticChar F x * quadraticChar F (x + d) = q δ_{d, 0} - 1`
-over `ℤ` for any finite field `F` of odd characteristic. -/
-private theorem sum_quadraticChar_mul_add {F : Type*} [Field F] [Fintype F] [DecidableEq F]
-    (hchar : ringChar F ≠ 2) (d : F) :
-    ∑ x : F, quadraticChar F x * quadraticChar F (x + d) =
-      (if d = 0 then (Fintype.card F : ℤ) else 0) - 1 := by
-  by_cases hd : d = 0
-  · subst hd
-    simp only [add_zero, ite_true]
-    have hsplit : ∑ x : F, quadraticChar F x * quadraticChar F x =
-        quadraticChar F (0 : F) * quadraticChar F (0 : F) +
-          ∑ x ∈ Finset.univ.erase (0 : F), quadraticChar F x * quadraticChar F x :=
-      (Finset.add_sum_erase Finset.univ _ (Finset.mem_univ (0 : F))).symm
-    rw [hsplit, quadraticChar_zero, mul_zero, zero_add]
-    have hones : ∑ x ∈ Finset.univ.erase (0 : F), quadraticChar F x * quadraticChar F x =
-        ∑ _x ∈ Finset.univ.erase (0 : F), (1 : ℤ) :=
-      Finset.sum_congr rfl fun x hx => by
-        rw [← sq]
-        exact quadraticChar_sq_one (Finset.ne_of_mem_erase hx)
-    rw [hones, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
-      nsmul_eq_mul, mul_one]
-    have hpos : 1 ≤ Fintype.card F := Fintype.card_pos
-    omega
-  · simp only [hd, ↓reduceIte, zero_sub]
-    have hsplit : ∑ x : F, quadraticChar F x * quadraticChar F (x + d) =
-        quadraticChar F (0 : F) * quadraticChar F (0 + d) +
-          ∑ x ∈ Finset.univ.erase (0 : F), quadraticChar F x * quadraticChar F (x + d) :=
-      (Finset.add_sum_erase Finset.univ _ (Finset.mem_univ (0 : F))).symm
-    rw [hsplit, quadraticChar_zero, zero_mul, zero_add]
-    have hrewrite : ∑ x ∈ Finset.univ.erase (0 : F), quadraticChar F x * quadraticChar F (x + d) =
-        ∑ x ∈ Finset.univ.erase (0 : F), quadraticChar F (1 + d * x⁻¹) := by
-      refine Finset.sum_congr rfl fun x hx => ?_
-      have hx0 : x ≠ 0 := Finset.ne_of_mem_erase hx
-      have hxd : x + d = x * (1 + d * x⁻¹) := by
-        rw [mul_add, mul_one, ← mul_assoc, mul_comm x d, mul_assoc, mul_inv_cancel₀ hx0, mul_one]
-      have hsq1 : quadraticChar F x * quadraticChar F x = 1 := by
-        rw [← sq]
-        exact quadraticChar_sq_one hx0
-      rw [hxd, map_mul, ← mul_assoc, hsq1, one_mul]
-    rw [hrewrite]
-    have hbij : ∑ x ∈ Finset.univ.erase (0 : F), quadraticChar F (1 + d * x⁻¹) =
-        ∑ w ∈ Finset.univ.erase (1 : F), quadraticChar F w := by
-      refine Finset.sum_bij (fun x _ => 1 + d * x⁻¹) (fun x hx => ?_)
-        (fun _ _ _ _ heq => ?_) (fun w hw => ?_) (fun _ _ => rfl)
-      · have hx0 : x ≠ 0 := Finset.ne_of_mem_erase hx
-        refine Finset.mem_erase.mpr ⟨?_, Finset.mem_univ _⟩
-        intro h1
-        have hmul0 : d * x⁻¹ = 0 := by
-          have := congrArg (fun z => z - 1) h1
-          simpa only [add_sub_cancel_left, sub_self] using this
-        exact mul_ne_zero hd (inv_ne_zero hx0) hmul0
-      · exact inv_injective (mul_left_cancel₀ hd (add_left_cancel heq))
-      · have hw1 : w - 1 ≠ 0 := sub_ne_zero.mpr (Finset.ne_of_mem_erase hw)
-        refine ⟨d * (w - 1)⁻¹, Finset.mem_erase.mpr ⟨mul_ne_zero hd (inv_ne_zero hw1),
-          Finset.mem_univ _⟩, ?_⟩
-        field_simp [hd, hw1]
-        ring
-    rw [hbij]
-    have hsum1 := Finset.add_sum_erase Finset.univ (quadraticChar F) (Finset.mem_univ (1 : F))
-    rw [quadraticChar_sum_zero hchar, map_one] at hsum1
-    omega
-
 /-- Coerces a sum of squared norms from `ℝ` to `K` as `∑ i ∈ s, star (f i) * f i`. -/
 private theorem ofReal_sum_norm_sq {ι K : Type*} [RCLike K] (s : Finset ι) (f : ι → K) :
     (((∑ i ∈ s, ‖f i‖ ^ 2 : ℝ) : K)) = ∑ i ∈ s, star (f i) * f i := by
@@ -652,73 +587,40 @@ private theorem paley_mulVec_norm_sq_ge {F K : Type*} [Field F] [Fintype F] [RCL
         norm_num
   -- On `∑ y, u y = 0`, we have `2 * (P *ᵥ u) x = (Q *ᵥ u) x - u x`.
   have h2P_vec : ∀ x : F, (2 : K) * (P *ᵥ u) x = (Q *ᵥ u) x - u x := fun x => by
-    simp only [mulVec, dotProduct]
-    rw [Finset.mul_sum]
-    calc ∑ y : F, (2 : K) * (P x y * u y)
-        = ∑ y : F, ((Q x y + 1 - if y = x then 1 else 0) * u y) :=
-          Finset.sum_congr rfl fun y _ => by rw [← mul_assoc, h2P_entry x y]
-      _ = (∑ y : F, Q x y * u y) + (∑ y : F, u y) -
-            ∑ y : F, (if y = x then (1 : K) else 0) * u y := by
-          simp_rw [sub_mul, add_mul, one_mul, Finset.sum_sub_distrib, Finset.sum_add_distrib]
-      _ = (∑ y : F, Q x y * u y) - u x := by
-          rw [hsum0, add_zero]
-          congr 1
-          simp only [ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+    calc (2 : K) * (P *ᵥ u) x
+        = ∑ y : F, (2 : K) * P x y * u y := by sum_ring [mulVec, dotProduct]
+      _ = ∑ y : F, (Q x y + 1 - if y = x then 1 else 0) * u y := by simp_rw [h2P_entry]
+      _ = (Q *ᵥ u) x - u x := by
+          sum_ring [mulVec, dotProduct, add_mul, sub_mul, one_mul, hsum0, ite_mul, zero_mul,
+            Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
   -- Exact Gram norm `∑ x, ‖(Q *ᵥ u) x‖ ^ 2 = q * ∑ y, ‖u y‖ ^ 2`.
   have hQ_norm_K : (((∑ x : F, ‖(Q *ᵥ u) x‖ ^ 2 : ℝ) : K)) =
       (((q : ℝ) * ∑ y : F, ‖u y‖ ^ 2 : ℝ) : K) := by
     rw [ofReal_sum_norm_sq, RCLike.ofReal_mul, RCLike.ofReal_natCast, ofReal_sum_norm_sq]
     simp_rw [RCLike.star_def]
-    have hexp : ∀ x : F, starRingEnd K ((Q *ᵥ u) x) * (Q *ᵥ u) x =
-        ∑ y₁ : F, ∑ y₂ : F, starRingEnd K (u y₁) * u y₂ *
-          ((quadraticChar F (y₁ - x) * quadraticChar F (y₂ - x) : ℤ) : K) := fun x => by
-      simp only [Q, mulVec, dotProduct, of_apply, map_sum, map_mul, map_intCast, Int.cast_mul,
-        Finset.sum_mul]
-      refine Finset.sum_congr rfl fun y₁ _ => ?_
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun y₂ _ => by ring
-    simp_rw [hexp]
-    rw [Finset.sum_comm]
-    calc ∑ y₁ : F, ∑ x : F, ∑ y₂ : F, starRingEnd K (u y₁) * u y₂ *
-            ((quadraticChar F (y₁ - x) * quadraticChar F (y₂ - x) : ℤ) : K)
+    calc ∑ x : F, starRingEnd K ((Q *ᵥ u) x) * (Q *ᵥ u) x
         = ∑ y₁ : F, ∑ y₂ : F, starRingEnd K (u y₁) * u y₂ *
             ((∑ x : F, quadraticChar F (y₁ - x) * quadraticChar F (y₂ - x) : ℤ) : K) := by
-          refine Finset.sum_congr rfl fun y₁ _ => ?_
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun y₂ _ => ?_
-          rw [Int.cast_sum, Finset.mul_sum]
+          sum_ring [Q, mulVec, dotProduct, of_apply, map_sum, map_mul, map_intCast, Int.cast_mul,
+            Int.cast_sum]
       _ = ∑ y₁ : F, ∑ y₂ : F, starRingEnd K (u y₁) * u y₂ *
             ((if y₂ = y₁ then (q : K) else 0) - 1) := by
           refine Finset.sum_congr rfl fun y₁ _ => Finset.sum_congr rfl fun y₂ _ => ?_
           congr 1
-          have hshift : ∑ x : F, quadraticChar F (y₁ - x) * quadraticChar F (y₂ - x) =
-              ∑ z : F, quadraticChar F z * quadraticChar F (z + (y₂ - y₁)) := by
-            refine (Finset.sum_congr rfl fun x _ => ?_).trans
-              (Equiv.sum_comp (Equiv.subLeft y₁)
-                fun z => quadraticChar F z * quadraticChar F (z + (y₂ - y₁)))
-            simp only [Equiv.subLeft_apply]
-            congr 2
-            ring
-          rw [hshift, sum_quadraticChar_mul_add hchar (y₂ - y₁), sub_eq_zero]
-          by_cases hy : y₂ = y₁ <;> simp [hy, q]
-      _ = (q : K) * (∑ y₁ : F, starRingEnd K (u y₁) * u y₁) -
-            (∑ y₁ : F, starRingEnd K (u y₁)) * (∑ y₂ : F, u y₂) := by
-          simp_rw [mul_sub, mul_one, Finset.sum_sub_distrib]
-          congr 1
-          · rw [Finset.mul_sum]
-            refine Finset.sum_congr rfl fun y₁ _ => ?_
-            have hite : ∑ y₂ : F, starRingEnd K (u y₁) * u y₂ *
-                (if y₂ = y₁ then (q : K) else 0) =
-                starRingEnd K (u y₁) * u y₁ * (q : K) := by
-              simp_rw [mul_ite, mul_zero]
-              simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-            rw [hite]
-            ring
-          · rw [Finset.sum_mul]
-            refine Finset.sum_congr rfl fun y₁ _ => ?_
-            rw [Finset.mul_sum]
+          rw [Cslib.NumberTheory.FiniteField.sum_quadraticChar_sub_left_mul_sub_left hchar y₁ y₂]
+          by_cases hy : y₁ = y₂
+          · subst hy
+            simp [q]
+          · simp [hy, Ne.symm hy]
       _ = (q : K) * ∑ y₁ : F, starRingEnd K (u y₁) * u y₁ := by
-          rw [hsum0, mul_zero, sub_zero]
+          have h1 : ∑ y₁ : F, ∑ y₂ : F, starRingEnd K (u y₁) * u y₂ *
+                ((if y₂ = y₁ then (q : K) else 0) - 1) =
+              (q : K) * (∑ y₁ : F, starRingEnd K (u y₁) * u y₁) -
+                (∑ y₁ : F, starRingEnd K (u y₁)) * (∑ y₂ : F, u y₂) := by
+            sum_ring [mul_sub, mul_one, mul_ite, mul_zero, Finset.sum_sub_distrib,
+              Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+          rw [h1, hsum0]
+          ring
   have hQ_norm : ∑ x : F, ‖(Q *ᵥ u) x‖ ^ 2 = (q : ℝ) * ∑ y : F, ‖u y‖ ^ 2 :=
     RCLike.ofReal_inj.mp hQ_norm_K
   set U_sq : ℝ := ∑ y : F, ‖u y‖ ^ 2
@@ -760,12 +662,8 @@ private theorem paley_mulVec_norm_sq_ge {F K : Type*} [Field F] [Fintype F] [RCL
       exact Finset.sum_le_sum fun x _ => hdiff_pt x
     have hexp_lhs : ∑ x : F, (‖(Q *ᵥ u) x‖ - ‖u x‖) ^ 2 =
         (q : ℝ) * U_sq - 2 * (∑ x : F, ‖(Q *ᵥ u) x‖ * ‖u x‖) + U_sq := by
-      simp_rw [sub_sq, Finset.sum_add_distrib, Finset.sum_sub_distrib]
-      have hmul2 : ∑ x : F, 2 * ‖(Q *ᵥ u) x‖ * ‖u x‖ =
-          2 * ∑ x : F, ‖(Q *ᵥ u) x‖ * ‖u x‖ := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun _ _ => by ring
-      rw [hQ_norm, hmul2]
+      rw [← hQ_norm]
+      sum_ring [sub_sq, U_sq]
     have hsq_sqrt : (Real.sqrt q - 1) ^ 2 * U_sq =
         (q : ℝ) * U_sq - 2 * (Real.sqrt q * U_sq) + U_sq := by
       have hq_sq : (Real.sqrt q) ^ 2 = (q : ℝ) := Real.sq_sqrt (Nat.cast_nonneg q)
@@ -791,12 +689,7 @@ private theorem exists_orth_decomp_rclike {α K : Type*} [Fintype α] [RCLike K]
     have hperp : ∀ a₀ : Fin k, ∑ y : α, star (q₀ a₀ y) * w_perp y = 0 := fun a₀ => by
       have hexp : ∑ y : α, star (q₀ a₀ y) * w_perp y =
           c a₀ - ∑ a : Fin k, c a * (∑ y : α, star (q₀ a₀ y) * q₀ a y) := by
-        dsimp only [w_perp, c]
-        simp_rw [mul_sub, Finset.sum_sub_distrib]
-        congr 1
-        simp_rw [Finset.mul_sum]
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun y _ => by ring
+        sum_ring [w_perp, c]
       rw [hexp, Finset.sum_eq_single a₀]
       · rcases hnorm₀ a₀ with hunit | hzero
         · have h1 := (ofReal_sum_norm_sq Finset.univ (q₀ a₀)).symm
@@ -869,10 +762,7 @@ private theorem exists_orth_decomp_rclike {α K : Type*} [Fintype α] [RCLike K]
             simp only [q, Fin.lastCases_last, Fin.lastCases_castSucc, q_last]
             have hpull : ∑ y : α, star (inv_nw * w_perp y) * q₀ b' y =
                 star inv_nw * star (∑ y : α, star (q₀ b' y) * w_perp y) := by
-              rw [star_sum, Finset.mul_sum]
-              refine Finset.sum_congr rfl fun y _ => ?_
-              rw [star_mul, star_mul, star_star]
-              ring
+              sum_ring [star_sum, star_mul, star_star]
             rw [hpull, hperp b', star_zero, mul_zero]
         | cast a' =>
           induction b using Fin.lastCases with
@@ -880,8 +770,7 @@ private theorem exists_orth_decomp_rclike {α K : Type*} [Fintype α] [RCLike K]
             simp only [q, Fin.lastCases_last, Fin.lastCases_castSucc, q_last]
             have hpull : ∑ y : α, star (q₀ a' y) * (inv_nw * w_perp y) =
                 inv_nw * ∑ y : α, star (q₀ a' y) * w_perp y := by
-              rw [Finset.mul_sum]
-              exact Finset.sum_congr rfl fun y _ => by ring
+              sum_ring
             rw [hpull, hperp a', mul_zero]
           | cast b' =>
             simpa only [q, Fin.lastCases_castSucc] using
@@ -923,52 +812,14 @@ private theorem bessel_residual_norm_sq {α K : Type*} [Fintype α] [RCLike K] {
       star (m y) * m y - (∑ a : Fin k, star (c a) * (m y * q a y)) -
         (∑ b : Fin k, c b * (star (m y) * star (q b y))) +
         ∑ a : Fin k, ∑ b : Fin k, star (c a) * c b * (q a y * star (q b y)) := fun y => by
-    have hstar_res : star (res y) = star (m y) - ∑ a : Fin k, star (c a) * q a y := by
-      dsimp only [res]
-      rw [star_sub, star_sum]
-      congr 1
-      refine Finset.sum_congr rfl fun a _ => ?_
-      rw [star_mul, star_star]
-      ring
-    have hring : (star (m y) - ∑ a : Fin k, star (c a) * q a y) *
-        (m y - ∑ b : Fin k, c b * star (q b y)) =
-        star (m y) * m y - (∑ a : Fin k, star (c a) * q a y) * m y -
-          star (m y) * (∑ b : Fin k, c b * star (q b y)) +
-          (∑ a : Fin k, star (c a) * q a y) * (∑ b : Fin k, c b * star (q b y)) := by
-      ring
-    have h1a : (∑ a : Fin k, star (c a) * q a y) * m y =
-        ∑ a : Fin k, star (c a) * (m y * q a y) := by
-      rw [Finset.sum_mul]
-      exact Finset.sum_congr rfl fun _ _ => by ring
-    have h1b : star (m y) * (∑ b : Fin k, c b * star (q b y)) =
-        ∑ b : Fin k, c b * (star (m y) * star (q b y)) := by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => by ring
-    have h1ab : (∑ a : Fin k, star (c a) * q a y) * (∑ b : Fin k, c b * star (q b y)) =
-        ∑ a : Fin k, ∑ b : Fin k, star (c a) * c b * (q a y * star (q b y)) := by
-      rw [Finset.sum_mul]
-      refine Finset.sum_congr rfl fun a _ => ?_
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun b _ => by ring
-    rw [hstar_res]
-    dsimp only [res]
-    rw [hring, h1a, h1b, h1ab]
+    sum_ring [res, star_sub, star_sum, star_mul, star_star]
   simp_rw [h1, Finset.sum_add_distrib, Finset.sum_sub_distrib]
   have ha : ∑ y : α, ∑ a : Fin k, star (c a) * (m y * q a y) =
       ∑ a : Fin k, star (c a) * c a := by
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun a _ => (Finset.mul_sum _ _ _).symm
+    sum_ring [c]
   have hb : ∑ y : α, ∑ b : Fin k, c b * (star (m y) * star (q b y)) =
       ∑ b : Fin k, star (c b) * c b := by
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    have hconj : star (c b) = ∑ y : α, star (m y) * star (q b y) := by
-      dsimp only [c]
-      rw [star_sum]
-      refine Finset.sum_congr rfl fun y _ => ?_
-      rw [star_mul]
-      ring
-    rw [← Finset.mul_sum, ← hconj, mul_comm]
+    sum_ring [c, star_sum, star_mul]
   have hab : ∑ y : α, ∑ a : Fin k, ∑ b : Fin k, star (c a) * c b * (q a y * star (q b y)) =
       ∑ a : Fin k, star (c a) * c a := by
     rw [Finset.sum_comm]
@@ -977,13 +828,7 @@ private theorem bessel_residual_norm_sq {α K : Type*} [Fintype α] [RCLike K] {
     have hinner : ∀ b : Fin k,
         ∑ y : α, star (c a) * c b * (q a y * star (q b y)) =
           star (c a) * c b * star (∑ y : α, star (q a y) * q b y) := fun b => by
-      have hst : star (∑ y : α, star (q a y) * q b y) = ∑ y : α, q a y * star (q b y) := by
-        rw [star_sum]
-        refine Finset.sum_congr rfl fun y _ => ?_
-        rw [star_mul, star_star]
-        ring
-      rw [hst]
-      exact (Finset.mul_sum _ _ _).symm
+      sum_ring [star_sum, star_mul, star_star]
     simp_rw [hinner]
     rw [Finset.sum_eq_single a]
     · rcases hq_norm a with hunit | hzero
@@ -1032,13 +877,8 @@ theorem paley_frobSq_and_bounded_rigidity {F K : Type*} [Field F] [Fintype F] [R
       have hexp : ∑ y : F, star (q_con a₀ y) * u z y =
           star (q_con a₀ z) -
             ∑ a : Fin k, star (q_con a z) * (∑ y : F, star (q_con a₀ y) * q_con a y) := by
-        dsimp only [u]
-        simp_rw [mul_sub, Finset.sum_sub_distrib, mul_ite, mul_one, mul_zero]
-        congr 1
-        · simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-        · simp_rw [Finset.mul_sum]
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun y _ => by ring
+        sum_ring [u, mul_sub, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ,
+          ↓reduceIte]
       rw [hexp, Finset.sum_eq_single a₀]
       · rcases hq_norm a₀ with hunit | hzero
         · have h1 := (ofReal_sum_norm_sq Finset.univ (q_con a₀)).symm
@@ -1053,15 +893,7 @@ theorem paley_frobSq_and_bounded_rigidity {F K : Type*} [Field F] [Fintype F] [R
     fun z b => by
       have hexp : ∑ y : F, star (v_con b y) * u z y =
           ∑ a : Fin k, star (R_con a b) * (∑ y : F, star (q_con a y) * u z y) := by
-        have hv_star : ∀ y : F, star (v_con b y) * u z y =
-            ∑ a : Fin k, star (R_con a b) * (star (q_con a y) * u z y) := fun y => by
-          rw [hq_span b y, star_sum, Finset.sum_mul]
-          refine Finset.sum_congr rfl fun a _ => ?_
-          rw [star_mul]
-          ring
-        simp_rw [hv_star]
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun a _ => (Finset.mul_sum _ _ _).symm
+        sum_ring [hq_span, star_sum, star_mul]
       rw [hexp]
       exact Finset.sum_eq_zero fun a _ => by rw [hu_orth_q z a, mul_zero]
   have hu_sum0 : ∀ z : F, ∑ y : F, u z y = 0 := fun z => by
@@ -1110,8 +942,7 @@ theorem paley_frobSq_and_bounded_rigidity {F K : Type*} [Field F] [Fintype F] [R
       Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
     have hsum_eq : ∑ z : F, ∑ y : F, ‖u z y‖ ^ 2 =
         (q : ℝ) - ∑ a : Fin k, ∑ z : F, ‖q_con a z‖ ^ 2 := by
-      simp_rw [hcol_norm, Finset.sum_sub_distrib]
-      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one, Finset.sum_comm]
+      sum_ring [hcol_norm, q]
     have hq_le : ∑ a : Fin k, ∑ z : F, ‖q_con a z‖ ^ 2 ≤ (r : ℝ) + 1 := by
       have ha_le : ∀ a : Fin k, ∑ z : F, ‖q_con a z‖ ^ 2 ≤ 1 := fun a => by
         rcases hq_norm a with h1 | h0
@@ -1146,15 +977,8 @@ theorem paley_frobSq_and_bounded_rigidity {F K : Type*} [Field F] [Fintype F] [R
     have hres_eq : ∀ z : F,
         ((P - L) *ᵥ u z) x =
           m_x z - ∑ a : Fin k, (∑ y : F, m_x y * q_con a y) * star (q_con a z) := fun z => by
-      simp only [mulVec, dotProduct, u, m_x]
-      simp_rw [Matrix.sub_apply, mul_sub, Finset.sum_sub_distrib, mul_ite, mul_one, mul_zero]
-      congr 1
-      · simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-      · simp_rw [Finset.mul_sum]
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun a _ => ?_
-        rw [Finset.sum_mul]
-        exact Finset.sum_congr rfl fun y _ => by ring
+      sum_ring [mulVec, dotProduct, u, m_x, Matrix.sub_apply, mul_sub, mul_ite, mul_one, mul_zero,
+        Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
     simp_rw [hres_eq]
     rw [hb]
     have hnn : 0 ≤ ∑ a : Fin k, ‖∑ y : F, m_x y * q_con a y‖ ^ 2 :=

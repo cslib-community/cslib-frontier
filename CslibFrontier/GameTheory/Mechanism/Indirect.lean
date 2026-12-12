@@ -35,15 +35,15 @@ choose actions `xᵢ ∈ Xᵢ`:
   restricting each player's action space `X i` to the actual range `Set.range (s i)` turns any
   ex-post Nash equilibrium `s` into a dominant-strategy equilibrium.
 * **Indirect mechanisms and the Dominant-Strategy / Ex-Post-Nash Revelation Principles**
-  (`IndirectMechanism`, Definition 9.24, Proposition 9.25 and Corollary 9.26): an indirect
-  mechanism chooses an outcome `outcome x : Ω` and payments `payment x : ι → ℝ` from action
-  profiles `x : ∀ i, X i`. Composing `M` with a dominant-strategy or ex-post-Nash equilibrium `s`
-  yields the direct mechanism `M.revelation s` (`X' = T`) implementing the same social choice
-  function `t ↦ M.outcome (fun j => s j (t j))` truthfully (`revelation_isTruthful`,
-  `revelation_isTruthful_of_isExPostNash`, `exists_truthful_of_implementsInDominantStrategies`,
-  `exists_truthful_of_implementsInExPostNash`) with identical equilibrium payments, and likewise
-  yields a DSIC direct `Mechanism ι Ω` on valuation domains `V`
-  (`IndirectMechanism.toMechanism_isDSICOn_of_isExPostNash`).
+  (`IndirectMechanism`, defined in `CslibFrontier.GameTheory.Mechanism.VCG`, Definition 9.24,
+  Proposition 9.25 and Corollary 9.26): an indirect mechanism chooses an outcome `outcome x : Ω`
+  and payments `payment x : ι → ℝ` from action profiles `x : ∀ i, X i`. Composing `M` with a
+  dominant-strategy or ex-post-Nash equilibrium `s` yields the direct mechanism `M.revelation s`
+  (`X' = T`) implementing the same social choice function `t ↦ M.outcome (fun j => s j (t j))`
+  truthfully (`revelation_isTruthful`, `revelation_isTruthful_of_isExPostNash`,
+  `exists_truthful_of_implementsInDominantStrategies`, `exists_truthful_of_implementsInExPostNash`)
+  with identical equilibrium payments, and likewise yields a DSIC direct mechanism on restricted
+  type or valuation domains (`IndirectMechanism.revelation_isDSICOn_of_isExPostNash`).
 * **Bayesian games, Bayesian truthfulness (`IsBICOn`), and the Bayesian Revelation Principle**
   (`BayesianGame`, `BayesianMechanism`, `Mechanism.IsBICOn`, [Nisan2007], Definitions 9.40–9.43 and
   Proposition 9.44; [Harsanyi1967]; [Myerson1981]): adding independent prior measures
@@ -62,7 +62,7 @@ choose actions `xᵢ ∈ Xᵢ`:
   `BayesianMechanism.exists_truthful_hasIntegrableInterimPayment` for all-types interim-payment
   slice integrability), derived from the general measure-theoretic integral-preservation steps
   (`BayesianMechanism.revelation_isTruthful`, `BayesianMechanism.revelation_interimPayment_eq`,
-  and `IndirectMechanism.toMechanism_isBICOn`).
+  and `IndirectMechanism.revelation_isBICOn`).
 
 ## Main definitions
 
@@ -71,11 +71,10 @@ choose actions `xᵢ ∈ Xᵢ`:
   `IncompleteInfoGame.IsExPostNash`: equilibrium concepts ([Nisan2007], Definition 9.22).
 * `IncompleteInfoGame.fullInfoCostGame`, `IncompleteInfoGame.restrictRange`: full-information slice
   and range-restricted game ([Nisan2007], Proposition 9.23).
-* `IndirectMechanism`, `IndirectMechanism.toIncompleteInfoGame`,
-  `IndirectMechanism.ImplementsInDominantStrategies`, `IndirectMechanism.ImplementsInExPostNash`,
-  `IndirectMechanism.revelation`, `IndirectMechanism.IsTruthful`,
-  `IndirectMechanism.toMechanism`: indirect mechanisms and direct-revelation simulation
-  ([Nisan2007], Definition 9.24 and Proposition 9.25).
+* `IndirectMechanism.toIncompleteInfoGame`, `IndirectMechanism.ImplementsInDominantStrategies`,
+  `IndirectMechanism.ImplementsInExPostNash`, `IndirectMechanism.IsTruthful`: game-theoretic
+  semantics and implementation predicates on `IndirectMechanism` ([Nisan2007], Definition 9.24 and
+  Proposition 9.25).
 * `BayesianGame`, `BayesianGame.ofPMF`, `BayesianGame.interimUtility`,
   `BayesianGame.HasIntegrableUtilityOn`, `BayesianGame.HasIntegrableUtility`,
   `BayesianGame.IsBayesNashOn`, `BayesianGame.IsBayesNash`: multi-parameter Bayesian games
@@ -100,7 +99,7 @@ choose actions `xᵢ ∈ Xᵢ`:
   (Dominant-Strategy Revelation Principle)** of [Nisan2007].
 * `IndirectMechanism.revelation_isTruthful_of_isExPostNash`,
   `IndirectMechanism.exists_truthful_of_implementsInExPostNash`,
-  `IndirectMechanism.toMechanism_isDSICOn_of_isExPostNash`: **Corollary 9.26 (Ex-Post-Nash
+  `IndirectMechanism.revelation_isDSICOn_of_isExPostNash`: **Corollary 9.26 (Ex-Post-Nash
   Revelation Principle)** of [Nisan2007].
 * `BayesianGame.isBayesNash_of_isExPostNash`: ex-post Nash equilibria are Bayes–Nash under
   integrability ([Nisan2007], §9.6.1).
@@ -109,8 +108,8 @@ choose actions `xᵢ ∈ Xᵢ`:
 * `BayesianMechanism.revelation_isTruthful`, `BayesianMechanism.revelation_interimPayment_eq`,
   `BayesianMechanism.revelation_hasIntegrableUtility`,
   `BayesianMechanism.revelation_hasIntegrableInterimPayment_iff`,
-  `IndirectMechanism.toMechanism_hasIntegrableUtilityOn`,
-  `IndirectMechanism.toMechanism_isBICOn`: general measure-theoretic integral- and
+  `IndirectMechanism.revelation_hasIntegrableUtilityOn`,
+  `IndirectMechanism.revelation_isBICOn`: general measure-theoretic integral- and
   integrability-preservation steps for direct simulation.
 * `BayesianMechanism.interimUtility_eq_sub_interimPayment`,
   `BayesianMechanism.integral_payment_eq_integral_interimPayment`,
@@ -250,15 +249,6 @@ end IncompleteInfoGame
 
 /-! ### Indirect mechanisms and Dominant-Strategy / Ex-Post Revelation Principles (§9.4.2–9.4.3) -/
 
-/-- A general (possibly indirect / nondirect) mechanism with players `ι`, action spaces `X i`, and
-outcome set `Ω` ([Nisan2007], Definition 9.24): given an action profile `x : ∀ i, X i`, it chooses
-`outcome x` and charges player `i` the payment `payment x i`. -/
-structure IndirectMechanism (ι : Type*) (X : ι → Type*) (Ω : Type*) where
-  /-- Outcome rule mapping action profiles to outcomes in `Ω`. -/
-  outcome : (∀ i, X i) → Ω
-  /-- Payment rule: `payment x i` is the payment charged to player `i`. -/
-  payment : (∀ i, X i) → ι → ℝ
-
 namespace IndirectMechanism
 
 variable {ι Ω : Type*} {T X : ι → Type*}
@@ -272,36 +262,6 @@ def toIncompleteInfoGame (M : IndirectMechanism ι X Ω) (val : ∀ i, T i → �
 @[simp] theorem toIncompleteInfoGame_utility (M : IndirectMechanism ι X Ω)
     (val : ∀ i, T i → Ω → ℝ) (i : ι) (ti : T i) (x : ∀ j, X j) :
     (M.toIncompleteInfoGame val).utility i ti x = val i ti (M.outcome x) - M.payment x i := by
-  rfl
-
-/-- Simulate strategies `s : ∀ i, T i → X i` inside `M` to obtain a direct-revelation mechanism
-(`X' = T`, [Nisan2007], proof of Proposition 9.25). -/
-def revelation (M : IndirectMechanism ι X Ω) (s : ∀ i, T i → X i) :
-    IndirectMechanism ι T Ω where
-  outcome t := M.outcome fun j => s j (t j)
-  payment t := M.payment fun j => s j (t j)
-
-@[simp] theorem revelation_outcome (M : IndirectMechanism ι X Ω) (s : ∀ i, T i → X i)
-    (t : ∀ i, T i) : (M.revelation s).outcome t = M.outcome fun j => s j (t j) := by
-  rfl
-
-@[simp] theorem revelation_payment (M : IndirectMechanism ι X Ω) (s : ∀ i, T i → X i)
-    (t : ∀ i, T i) : (M.revelation s).payment t = M.payment fun j => s j (t j) := by
-  rfl
-
-/-- Convert an indirect mechanism `M` and valuation-indexed strategies `s : ∀ i, (Ω → ℝ) → X i`
-into a `Cslib.GameTheory.Mechanism ι Ω`. -/
-def toMechanism (M : IndirectMechanism ι X Ω) (s : ∀ i, (Ω → ℝ) → X i) :
-    Mechanism ι Ω where
-  outcome b := M.outcome fun j => s j (b j)
-  payment b := M.payment fun j => s j (b j)
-
-@[simp] theorem toMechanism_outcome (M : IndirectMechanism ι X Ω) (s : ∀ i, (Ω → ℝ) → X i)
-    (b : ι → Ω → ℝ) : (M.toMechanism s).outcome b = M.outcome fun j => s j (b j) := by
-  rfl
-
-@[simp] theorem toMechanism_payment (M : IndirectMechanism ι X Ω) (s : ∀ i, (Ω → ℝ) → X i)
-    (b : ι → Ω → ℝ) : (M.toMechanism s).payment b = M.payment fun j => s j (b j) := by
   rfl
 
 section Implementation
@@ -331,6 +291,11 @@ equilibrium `s` of `M.toIncompleteInfoGame val` satisfies `M.outcome (s t) = f t
 equilibrium. -/
 @[expose] def IsTruthful (D : IndirectMechanism ι T Ω) (val : ∀ i, T i → Ω → ℝ) : Prop :=
   (D.toIncompleteInfoGame val).IsDominantStrategyEquilibrium fun _ => id
+
+/-- `D.IsTruthful val` is equivalent to `D.IsDSICOn val (fun _ => Set.univ)`. -/
+theorem isTruthful_iff_isDSICOn_univ {D : IndirectMechanism ι T Ω} {val : ∀ i, T i → Ω → ℝ} :
+    D.IsTruthful val ↔ D.IsDSICOn val (fun _ => Set.univ) :=
+  ⟨fun h i t ti _ _ => h i ti t, fun h i ti t => h i t ti (fun _ => trivial) trivial⟩
 
 /-- **Corollary 9.26 (Ex-Post-Nash Revelation Principle, direct form)** ([Nisan2007], p. 225):
 if `s` is an ex-post Nash equilibrium of `M` under `val`, then restricting action spaces to
@@ -392,25 +357,26 @@ theorem exists_truthful_of_implementsInExPostNash {M : IndirectMechanism ι X Ω
   obtain ⟨s, hs, hf⟩ := h
   exact ⟨s, hs, M.revelation s, revelation_isTruthful_of_isExPostNash hs, funext hf, fun _ => rfl⟩
 
-/-- **Valuation-domain Ex-Post / Dominant Revelation Principle**: if `s : ∀ i, (Ω → ℝ) → X i`
-restricted to valuation domains `V : ι → Set (Ω → ℝ)` is an ex-post Nash equilibrium of `M`, then
-`M.toMechanism s : Mechanism ι Ω` is DSIC on `V` (`IsDSICOn V`). -/
-theorem toMechanism_isDSICOn_of_isExPostNash {M : IndirectMechanism ι X Ω}
-    {V : ι → Set (Ω → ℝ)} {s : ∀ i, (Ω → ℝ) → X i}
-    (hs : (M.toIncompleteInfoGame (T := fun i => V i) (fun _ v => v.val)).IsExPostNash
-      (fun i v => s i v.val)) :
-    (M.toMechanism s).IsDSICOn V := by
+/-- **Restricted-domain Ex-Post / Dominant Revelation Principle**: if `s : ∀ i, T i → X i`
+restricted to type domains `S : ∀ i, Set (T i)` is an ex-post Nash equilibrium of `M` under
+valuations `val`, then `M.revelation s` is DSIC on `S` (`IsDSICOn val S`). Specializing to
+`T _ = Ω → ℝ` and `val _ v = v` yields `Mechanism.IsDSICOn (M.revelation s) V` on valuation
+domains `V`. -/
+theorem revelation_isDSICOn_of_isExPostNash {M : IndirectMechanism ι X Ω}
+    {val : ∀ i, T i → Ω → ℝ} {S : ∀ i, Set (T i)} {s : ∀ i, T i → X i}
+    (hs : (M.toIncompleteInfoGame (T := fun i => S i) (fun i t => val i t.val)).IsExPostNash
+      (fun i t => s i t.val)) :
+    (M.revelation s).IsDSICOn val S := by
   have hD := revelation_isTruthful_of_isExPostNash hs
-  intro i b v hb hv
-  have h := hD i ⟨v, hv⟩ (fun j => ⟨b j, hb j⟩)
-  have hupd : (fun j => s j ((Function.update (fun k => (⟨b k, hb k⟩ : V k)) i ⟨v, hv⟩ j : V j) :
-      Ω → ℝ)) = fun j => s j (Function.update b i v j) := by
+  intro i t ti ht hti
+  have h := hD i ⟨ti, hti⟩ (fun j => ⟨t j, ht j⟩)
+  have hupd : (fun j => s j ((Function.update (fun k => (⟨t k, ht k⟩ : S k)) i ⟨ti, hti⟩ j : S j) :
+      T j)) = fun j => s j (Function.update t i ti j) := by
     funext j
     rcases eq_or_ne j i with rfl | hj
     · simp only [Function.update_self]
     · simp only [Function.update_of_ne hj]
-  simpa only [toIncompleteInfoGame, revelation, Mechanism.utility, toMechanism, id_eq, hupd]
-    using h
+  simpa only [toIncompleteInfoGame, revelation, id_eq, hupd] using h
 
 end Implementation
 
@@ -961,41 +927,41 @@ end Mechanism
 
 namespace IndirectMechanism
 
-/-- Simulating `s` via `M.toMechanism s` preserves integrability of interim utilities on valuation
-domains `V`. -/
-theorem toMechanism_hasIntegrableUtilityOn {ι Ω : Type*} {X : ι → Type*}
+/-- Simulating `s` via `M.revelation s : Mechanism ι Ω` preserves integrability of interim utilities
+on valuation domains `V`. -/
+theorem revelation_hasIntegrableUtilityOn {ι Ω : Type*} {X : ι → Type*}
     [Fintype ι] [DecidableEq ι] [MeasurableSpace (Ω → ℝ)]
     (M : IndirectMechanism ι X Ω) (μ : ι → Measure (Ω → ℝ))
     (V : ι → Set (Ω → ℝ)) {s : ∀ i, (Ω → ℝ) → X i}
     (hint : ({ toIncompleteInfoGame := M.toIncompleteInfoGame (fun _ (v : Ω → ℝ) => v)
                prior := μ } : BayesianGame ι (fun _ => Ω → ℝ) X).HasIntegrableUtilityOn V s) :
-    (M.toMechanism s).HasIntegrableUtilityOn μ V := by
+    Mechanism.HasIntegrableUtilityOn (M.revelation s) μ V := by
   intro i v w hv hw
   have h := hint i v hv (s i w)
   have hupd : ∀ b : ι → Ω → ℝ,
       (fun j => s j (Function.update b i w j)) =
         Function.update (fun j => s j (b j)) i (s i w) := fun b =>
     funext (Function.apply_update s b i w)
-  simpa only [Mechanism.utility, toMechanism, toIncompleteInfoGame, hupd] using h
+  simpa only [Mechanism.utility, revelation, toIncompleteInfoGame, hupd] using h
 
 /-- General measure-theoretic integral-preservation step for valuation-domain direct simulation: if
 `s : ∀ i, (Ω → ℝ) → X i` satisfies `IsBayesNashOn V` under priors `μ`, then the simulated direct
-`M.toMechanism s : Mechanism ι Ω` satisfies `IsBICOn μ V`. Pair with
-`[∀ i, IsProbabilityMeasure (μ i)]` and `toMechanism_hasIntegrableUtilityOn` for genuine
+mechanism `M.revelation s : Mechanism ι Ω` satisfies `IsBICOn μ V`. Pair with
+`[∀ i, IsProbabilityMeasure (μ i)]` and `revelation_hasIntegrableUtilityOn` for genuine
 probability expectations. -/
-theorem toMechanism_isBICOn {ι Ω : Type*} {X : ι → Type*} [Fintype ι] [DecidableEq ι]
+theorem revelation_isBICOn {ι Ω : Type*} {X : ι → Type*} [Fintype ι] [DecidableEq ι]
     [MeasurableSpace (Ω → ℝ)] (M : IndirectMechanism ι X Ω) (μ : ι → Measure (Ω → ℝ))
     (V : ι → Set (Ω → ℝ)) {s : ∀ i, (Ω → ℝ) → X i}
     (hs : ({ toIncompleteInfoGame := M.toIncompleteInfoGame (fun _ (v : Ω → ℝ) => v)
              prior := μ } : BayesianGame ι (fun _ => Ω → ℝ) X).IsBayesNashOn V s) :
-    (M.toMechanism s).IsBICOn μ V := by
+    Mechanism.IsBICOn (M.revelation s) μ V := by
   intro i v w hv hw
   have h := hs i v hv (s i w)
   have hupd : ∀ (b : ι → Ω → ℝ) (z : Ω → ℝ),
       (fun j => s j (Function.update b i z j)) =
         Function.update (fun j => s j (b j)) i (s i z) := fun b z =>
     funext (Function.apply_update s b i z)
-  simpa only [Mechanism.interimUtility, Mechanism.utility, toMechanism,
+  simpa only [Mechanism.interimUtility, Mechanism.utility, revelation,
     BayesianGame.interimUtility, toIncompleteInfoGame, hupd] using h
 
 end IndirectMechanism

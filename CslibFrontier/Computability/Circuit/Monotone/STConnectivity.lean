@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Communication.Lifting.Simulation
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import Mathlib.Order.Sym2
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -207,14 +208,11 @@ private theorem reachable_aliceGraph (x : Fin n → Fin m) : (aliceGraph s t v x
 
 /-- Bob's graph keeps `s` away from `t`: the two ends of a walk in it have the same colour. -/
 private theorem not_reachable_bobGraph (y : Fin n → Fin m → Bool) :
-    ¬(bobGraph t v y).Reachable s t := by
-  have h {a b : Fin N} (w : (bobGraph t v y).Walk a b) : colour t v y a = colour t v y b := by
-    induction w with
-    | nil => rfl
-    | cons hab _ ih => exact (((SimpleGraph.fromRel_adj _ _ _).1 hab).2.elim id Eq.symm).trans ih
-  rintro ⟨w⟩
-  simpa [colour, Function.extend_apply' _ _ _ (not_exists.2 hs),
-    Function.extend_apply' _ _ _ (not_exists.2 ht), hst] using h w
+    ¬(bobGraph t v y).Reachable s t := fun h => by
+  have heq := h.apply_eq_of_adj (f := colour t v y) fun _ _ hab =>
+    ((SimpleGraph.fromRel_adj _ _ _).1 hab).2.elim id Eq.symm
+  simp [colour, Function.extend_apply' _ _ _ (not_exists.2 hs),
+    Function.extend_apply' _ _ _ (not_exists.2 ht), hst] at heq
 
 /-- An edge of Alice's graph that is missing from Bob's graph is a step of her path at which the
 colour changes, and the answer read off it is the position of this step. -/

@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Ring.Rat
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Defs
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.QuadraticAlgebra.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Tactic.TypeStar
@@ -386,22 +387,13 @@ private theorem sum_smul_mulVec_eq {R : Type u} [CommSemiring R] {r n : ℕ}
     (B : Fin r → Matrix (Fin n) (Fin n) R) (x : Fin r → R) (y : Fin n → R) :
     (∑ i : Fin r, x i • B i).mulVec y = ∑ i : Fin r, x i • (B i).mulVec y := by
   ext k
-  simp only [Matrix.mulVec, dotProduct, Finset.sum_apply, Pi.smul_apply, Matrix.sum_apply,
-    Matrix.smul_apply, smul_eq_mul, Finset.sum_mul, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-  ring
+  sum_ring [Matrix.mulVec, dotProduct, Finset.sum_apply, Pi.smul_apply, Matrix.sum_apply,
+    Matrix.smul_apply, smul_eq_mul]
 
 private theorem sum_sq_mulVec_eq_dot {R : Type u} [CommSemiring R] {n : ℕ}
     (M : Matrix (Fin n) (Fin n) R) (y : Fin n → R) :
     ∑ k : Fin n, (M.mulVec y k) ^ 2 = dotProduct y ((M.transpose * M).mulVec y) := by
-  simp only [sq, Matrix.mulVec, dotProduct, Matrix.mul_apply, Matrix.transpose_apply,
-    Finset.sum_mul, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun l _ => ?_
-  ring
+  sum_ring [sq, Matrix.mulVec, dotProduct, Matrix.mul_apply, Matrix.transpose_apply]
 
 /-- Universal sufficiency of a Hurwitz system over any commutative ring (all characteristics). -/
 theorem hasSumSqComposition_of_isHurwitzSystem {R : Type u} [CommRing R] {s n : ℕ}
@@ -762,11 +754,7 @@ private theorem kronFin_mul {m n : ℕ} (A₁ A₂ : Matrix (Fin m) (Fin m) ℤ)
   simp only [Matrix.mul_apply, kronFin, Matrix.submatrix_apply, Matrix.kroneckerMap_apply]
   rw [← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type]
   simp only [Equiv.symm_apply_apply]
-  rw [Finset.sum_mul]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun b _ => ?_
-  ring
+  sum_ring
 
 private def reindexMat {m n : ℕ} (h : m = n) (M : Matrix (Fin m) (Fin m) ℤ) :
     Matrix (Fin n) (Fin n) ℤ :=
@@ -2319,8 +2307,7 @@ private theorem pfisterEval_mul_all {K : Type u} [Field K] :
           pfisterEval d x =
             dotProduct x ((Matrix.diagonal (pfisterWeight d)).mulVec x) := by
         intro x
-        simp only [pfisterEval, dotProduct, Matrix.mulVec_diagonal, sq]
-        refine Finset.sum_congr rfl fun i _ => by ring
+        sum_ring [pfisterEval, dotProduct, Matrix.mulVec_diagonal, sq]
       rw [hquad (M.mulVec b), dotProduct_mulVec_left, Matrix.mulVec_mulVec, Matrix.mulVec_mulVec,
         hM, Matrix.smul_mulVec, dotProduct_smul, smul_eq_mul, ← hquad b]
     · have hex : ∃ r : Fin (m + 1), d r = 0 := by
@@ -2375,10 +2362,7 @@ theorem pfister_form_mul_and_universal {K : Type u} [Field K] {m : ℕ} (d : Fin
   · set q := pfisterEval d a
     refine ⟨fun i => q⁻¹ * a i, ?_⟩
     have hpull : pfisterEval d (fun i => q⁻¹ * a i) = q⁻¹ ^ 2 * q := by
-      change (∑ i : Fin (2 ^ m), pfisterWeight d i * (q⁻¹ * a i) ^ 2) =
-        q⁻¹ ^ 2 * ∑ i : Fin (2 ^ m), pfisterWeight d i * a i ^ 2
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => by ring
+      sum_ring [pfisterEval, q, mul_pow]
     rw [hpull]
     field_simp
   · have hexj : ∃ j : Fin (2 ^ m), x j ≠ 0 := by
@@ -2516,9 +2500,7 @@ theorem pfister_stufe_eq_two_pow {K : Type u} [Field K] {s₀ : ℕ}
   have hY_neg : Y = -X := eq_neg_of_add_eq_zero_right hXY
   have hcsum : (∑ j : Fin (2 ^ m), (c j * X⁻¹) ^ 2) = -1 := by
     have hpull : (∑ j : Fin (2 ^ m), (c j * X⁻¹) ^ 2) =
-        (∑ j : Fin (2 ^ m), c j ^ 2) * (X⁻¹) ^ 2 := by
-      rw [Finset.sum_mul]
-      refine Finset.sum_congr rfl fun j _ => by ring
+        (∑ j : Fin (2 ^ m), c j ^ 2) * (X⁻¹) ^ 2 := by sum_ring [mul_pow]
     rw [hpull, ← hc]
     change (X * Y) * (X⁻¹) ^ 2 = -1
     rw [hY_neg]

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.Threshold.DKG
 public import Mathlib.Data.Finset.Density
 
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.LinarithCast
@@ -874,13 +875,9 @@ theorem newDKGPhase1_viewDist_eq_simDist_of_keepsHonest [Fintype G]
     realViewKeyDist params g h I adv (v, y) =
       (Fintype.card G : ℝ≥0∞)⁻¹ * simViewDist params g h I J i₀ adv y v := by
   rw [newDKGPhase1_realViewKeyDist_eq_simulated_of_keepsHonest params g h hg hh hIJ hJ hi₀ adv hadv,
-    PMF.bind_apply, tsum_eq_single y]
-  · rw [PMF.uniformOfFintype_apply, PMF.map_apply, tsum_eq_single v]
-    · simp
-    · intro v' hv'
-      simp [Ne.symm hv']
-  · intro y' hy'
-    simp [PMF.map_apply, Ne.symm hy']
+    Probability.PMF.bind_map_apply_eq_of_unique (a₀ := y) (b₀ := v) _ rfl
+      fun _ _ _ _ h => (Prod.mk.inj h).symm,
+    PMF.uniformOfFintype_apply]
 
 end Experiment
 

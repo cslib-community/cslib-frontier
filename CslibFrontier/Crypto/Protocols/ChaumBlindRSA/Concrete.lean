@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.ChaumBlindRSA
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -202,14 +203,9 @@ and outputs signed pairs for `m₁`, `m₂`, and `m₁ * m₂`. -/
 /-- `homomorphicOneMoreAdversary m₁ m₂` makes at most `q` queries whenever `2 ≤ q`. -/
 theorem withinQueries_homomorphicOneMoreAdversary {G : Type} [CommGroup G]
     (m₁ m₂ : G) {n q : ℕ} (hq : 2 ≤ q) :
-    Game.WithinQueries n q (homomorphicOneMoreAdversary m₁ m₂) := by
-  have hb : (homomorphicOneMoreAdversary m₁ m₂ n []).IsQueryBounded 2 := by
-    change OracleComp.IsCostBounded _ (homomorphicOneMoreAdversary m₁ m₂ n []) (1 + (1 + 0))
-    refine (ProbOracleComp.IsQueryBounded.query m₁).bind fun s₁ => ?_
-    refine (ProbOracleComp.IsQueryBounded.query m₂).bind fun s₂ => ?_
-    exact OracleComp.IsCostBounded.pure
-      ([⟨m₁, s₁⟩, ⟨m₂, s₂⟩, ⟨m₁ * m₂, s₁ * s₂⟩] : List (SignedMessage G)) 0
-  exact hb.mono hq
+    Game.WithinQueries n q (homomorphicOneMoreAdversary m₁ m₂) :=
+  (ProbOracleComp.isCostBounded_query_bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query m₂).bind_pure).mono hq
 
 /-- **Exact `= 1` 2-query homomorphic forgery on `oneMoreGame`**: under `ValidKey e d`, for any
 non-identity distinct messages `m₁ ≠ m₂`, `m₁ ≠ 1`, `m₂ ≠ 1`, `homomorphicOneMoreAdversary m₁ m₂`

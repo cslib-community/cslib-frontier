@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.ResourceAllocation.SSVCG
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -389,10 +390,8 @@ theorem exists_divisibleVCG_ne_perUnitPrice :
     rw [DivisibleGrovesMechanism.payment, hpiv0, halloc, her0, Finset.sum_singleton]
     have hval : (![2, 1] : Fin 2 → ℝ) 1 = 1 := rfl
     rw [hval, show U 1 1 = 2 * Real.log (1 + 1) by rw [show U = priceDiscrimUtilities from rfl,
-      priceDiscrimUtilities_one]]
-    have h4 : (4 : ℝ) = 2 * 2 := by norm_num
-    rw [show (1 : ℝ) + 1 = 2 by norm_num, h4, Real.log_mul two_ne_zero two_ne_zero]
-    ring
+      priceDiscrimUtilities_one], show (1 : ℝ) + 1 = 2 by norm_num]
+    real_log
   have hpay1 : M.payment U 1 = 3 * Real.log (4 / 3) := by
     rw [DivisibleGrovesMechanism.payment, hpiv1, halloc, her1, Finset.sum_singleton]
     have hval : (![2, 1] : Fin 2 → ℝ) 0 = 2 := rfl
@@ -411,10 +410,8 @@ theorem exists_divisibleVCG_ne_perUnitPrice :
     rw [hval, div_one]
   have hlt : M.perUnitPrice U 0 < M.perUnitPrice U 1 := by
     rw [hpu0, hpu1]
-    have hpow : 3 * Real.log (4 / 3) = Real.log ((4 / 3 : ℝ) ^ (3 : ℕ)) := by
-      rw [Real.log_pow]; norm_num
-    rw [hpow]
-    exact Real.log_lt_log two_pos (by norm_num)
+    have h : (2 : ℝ) < (4 / 3 : ℝ) ^ (3 : ℕ) := by norm_num
+    real_log [h]
   exact ⟨hU, halloc, hpay0, hpay1, hpu0, hpu1, hlt⟩
 
 /-- The logarithmic SSVCG mechanism likewise charges strictly distinct per-unit prices on the same

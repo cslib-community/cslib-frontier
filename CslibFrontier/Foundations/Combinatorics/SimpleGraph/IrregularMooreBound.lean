@@ -13,6 +13,7 @@ public import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 public import Mathlib.Combinatorics.SimpleGraph.Girth
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogSum
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Inv
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Convex.Deriv
@@ -88,10 +89,7 @@ open Finset
 private theorem mooreBound_two_mul_add_one_eq_add_sums (d : ℝ) (r : ℕ) :
     mooreBound d (2 * r + 1) =
       (∑ i ∈ range (r + 1), (d - 1) ^ i) + ∑ i ∈ range r, (d - 1) ^ i := by
-  rw [mooreBound_two_mul_add_one, sum_range_succ', pow_zero, add_comm _ (1 : ℝ), add_assoc,
-    ← sum_add_distrib, mul_sum]
-  congr 1
-  exact sum_congr rfl fun i _ => by rw [pow_succ]; ring
+  sum_ring [mooreBound_two_mul_add_one, sum_range_succ', pow_succ]
 
 /-! ### Convexity of `x ↦ x * log (x - 1)` on `[2, ∞)` -/
 

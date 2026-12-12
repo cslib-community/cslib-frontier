@@ -29,9 +29,9 @@ we construct a Boolean matrix `reducedMatrix n E k` of dimensions
   if and only if `(n, E)` has a vertex cover of size at most `k`
   (`ecomplexityFun_reducedMatrix_le_iff`).
 
-This module establishes the combinatorial reduction step toward `NP`-hardness of `MinCC`;
-certifying multi-tape Turing-machine polynomial-time computability of the encoding map is tracked
-in #12320.
+This module establishes the combinatorial reduction step toward `NP`-hardness of `MinCC`. The
+polynomial-time reduction on the encoded problem is
+`CslibFrontier.Computability.Complexity.Problems.MinCC.Hardness`.
 
 The matrix is the block-diagonal sum `diag(f_G, T_r, I_s)` of three blocks:
 

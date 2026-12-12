@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.SubsetQRAC
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -257,15 +258,9 @@ private theorem trace_edgeProj_mul_codewordDensity [Fintype P] [DecidableEq P] [
     let β (i : P) : ℝ := (Real.sqrt (Fintype.card P))⁻¹ * signVal (y i)
     have htr : (edgeProj u v c * codewordDensity y).trace =
         (∑ i : P, ((α i * β i : ℝ) : ℂ)) ^ 2 := by
-      simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, edgeProj, codewordDensity,
-        pureState_apply, codewordState, α, β]
-      rw [sq, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      simp only [Complex.star_def, Complex.conj_ofReal]
-      push_cast
-      ring
+      sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, edgeProj, codewordDensity,
+        pureState_apply, codewordState, α, β, Complex.star_def, map_mul, map_add,
+        Complex.conj_ofReal, Complex.ofReal_mul, Complex.ofReal_add]
     rw [htr, ← Complex.ofReal_sum, ← Complex.ofReal_pow]
     congr 1
     have hterm (i : P) : α i * β i =
@@ -684,9 +679,7 @@ private theorem qracProb_matchingPOVM_optSigns [Fintype ι] [DecidableEq ι]
   congr 2
   have hrearr (x : ι → Bool) :
       signVal (x i) * ∑ e ∈ E, σ e * ∏ u ∈ e, signVal (C x u) =
-        ∑ e ∈ E, σ e * (signVal (x i) * ∏ u ∈ e, signVal (C x u)) := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun e _ => by ring
+        ∑ e ∈ E, σ e * (signVal (x i) * ∏ u ∈ e, signVal (C x u)) := by sum_ring
   simp_rw [hrearr]
   rw [Finset.expect_sum_comm]
   refine Finset.sum_congr rfl fun e _ => ?_

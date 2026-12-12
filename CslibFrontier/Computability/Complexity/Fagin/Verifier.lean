@@ -11,9 +11,8 @@ public import CslibFrontier.Logics.FirstOrder.Encoding
 public import CslibFrontier.Logics.SecondOrder.Existential
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import Mathlib.SetTheory.Cardinal.NatCard
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Existential second-order definable classes are in NP
@@ -364,7 +363,9 @@ theorem exists_verifier_eq_true_iff (a : EncodedStructure) :
 class defined by the sentence. -/
 theorem isVerifier {K : Set (Bundled.{0} L.Structure)}
     (hK : ∀ (M : Bundled.{0} L.Structure) [Finite M], M ∈ K ↔ Φ.Realize M) :
-    IsVerifier encStructure ℓ.polynomial (ℓ.verifier v) (v.queryLanguage K) := by
+    ∀ a, a ∈ v.queryLanguage K ↔
+      ∃ w : List Bool, w.length = ℓ.polynomial.eval (encStructure a).length ∧ (ℓ.verifier v)
+      (a, w) = true := by
   intro a
   have : Finite (v.decoded a) := inferInstanceAs (Finite (Fin a.1))
   rw [exists_verifier_eq_true_iff, Vocabulary.mem_queryLanguage, hK (v.decoded a)]
@@ -379,12 +380,6 @@ section PolyTime
 open ComputableInPolyTime
 
 variable {v} {γ : Type} {encIn : γ ↪ List Bool}
-
-/-- The cardinality of the input, in unary. -/
-private theorem computableInPolyTime_card {a : γ → EncodedStructure}
-    (ha : ComputableInPolyTime a encIn encStructure) :
-    ComputableInPolyTime (fun x => (a x).1) encIn encUnary :=
-  (fst encUnary (encList encBits)).comp ha
 
 @[fun_prop]
 theorem computableInPolyTime_termValue {k : ℕ} {σ : γ → List ℕ}
@@ -412,11 +407,10 @@ theorem computableInPolyTime_relBit {l : ℕ}
     (hN : ComputableInPolyTime N encIn encUnary)
     (hw : ComputableInPolyTime w encIn encBits)
     (hidx : ComputableInPolyTime idx encIn encUnary) :
-    ComputableInPolyTime (fun x => ℓ.relBit v (a x) (N x) (w x) R (idx x)) encIn encBool :=
-  match R with
-  | .inl r => bitsGetDWithInput (v.computableInPolyTime_table ⟨_, r⟩ ha) hidx false
-  | .inr r => bitsGetDWithInput hw (unary_add'
-      (unary_mul' (const (ℓ.block r.val : ℕ)) ((unary_pow _).comp hN)) hidx) false
+    ComputableInPolyTime (fun x => ℓ.relBit v (a x) (N x) (w x) R (idx x)) encIn encBool := by
+  cases R with
+  | inl r => polytime [relBit]
+  | inr r => polytime [relBit, Layout.position]
 
 /-- **The evaluator is polynomial-time** for each fixed formula, by induction on the formula. The
 input type is generalized, as the body of a quantifier takes the current element as well. -/
@@ -431,30 +425,21 @@ theorem computableInPolyTime_eval {k : ℕ}
     ComputableInPolyTime (fun x => ℓ.eval v (a x) (N x) (w x) φ (σ x)) encIn encBool := by
   induction φ generalizing γ with
   | falsum => exact const false
-  | equal t₁ t₂ =>
-    exact unary_beq (computableInPolyTime_termValue hσ t₁)
-      (computableInPolyTime_termValue hσ t₂)
+  | equal t₁ t₂ => polytime [eval]
   | rel R ts =>
     exact ℓ.computableInPolyTime_relBit R ha hN hw
-      (computableInPolyTime_termsIndex (computableInPolyTime_card ha) hσ ts)
+      (computableInPolyTime_termsIndex (by polytime) hσ ts)
   | imp φ ψ ih₁ ih₂ =>
-    exact bool_or.comp ((bool_not.comp (ih₁ ha hN hw hσ)).prod (ih₂ ha hN hw hσ))
+    polytime [eval]
   | all φ ih =>
-    exact allWithInput (range.comp (computableInPolyTime_card ha))
-      (ih (ha.comp (fst encIn encUnary))
-        (hN.comp (fst encIn encUnary))
-        (hw.comp (fst encIn encUnary))
-        (listAppend' (hσ.comp (fst encIn encUnary))
-          (cons' (snd encIn encUnary) (const []))))
+    exact allWithInput (by polytime)
+      (ih (by polytime) (by polytime) (by polytime) (by polytime))
 
 /-- **The verifier is polynomial-time.** -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime (ℓ.verifier v) (encProd encStructure encBits) encBool :=
-  bool_and' (v.computableInPolyTime_checkShape.comp (fst encStructure encBits))
-    (ℓ.computableInPolyTime_eval Φ.matrix (fst encStructure encBits)
-      ((encoding_length encStructure).comp (fst encStructure encBits))
-      (snd encStructure encBits) (const []))
+    ComputableInPolyTime (ℓ.verifier v) (encProd encStructure encBits) encBool := by
+  polytime [verifier]
 
 end PolyTime
 
@@ -469,7 +454,7 @@ the finite structures satisfying `Φ`, with respect to the encoding of structure
 vocabulary. -/
 theorem queryLanguage_mem_NP : v.queryLanguage {M | Φ.Realize M} ∈ NP encStructure :=
   let ℓ := Layout.ofFinite Φ
-  ⟨ℓ.polynomial, ℓ.verifier v, ℓ.computableInPolyTime_verifier,
+  mem_NP.2 ⟨ℓ.polynomial, ℓ.verifier v, ℓ.computableInPolyTime_verifier,
     ℓ.isVerifier fun _ _ => Iff.rfl⟩
 
 end Sentence
@@ -483,6 +468,6 @@ theorem Definable.queryLanguage_mem_NP {L : Language.{u, v}} [L.IsRelational] (v
     v.queryLanguage K ∈ NP encStructure :=
   let ⟨Φ, hΦ⟩ := hK
   let ℓ := Sentence.Layout.ofFinite Φ
-  ⟨ℓ.polynomial, ℓ.verifier v, ℓ.computableInPolyTime_verifier, ℓ.isVerifier hΦ⟩
+  mem_NP.2 ⟨ℓ.polynomial, ℓ.verifier v, ℓ.computableInPolyTime_verifier, ℓ.isVerifier hΦ⟩
 
 end Cslib.Logic.ESO

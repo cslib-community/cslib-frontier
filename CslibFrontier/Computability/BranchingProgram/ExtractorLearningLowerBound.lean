@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Mul
@@ -115,9 +116,11 @@ open Finset Cslib.BitString
 
 /-- Success probability of a read-once branching program `P : ReadOnceProgram m S (A × Bool)`
 equipped with a final-state decoder `guess : S → X` learning a uniformly random secret `x : X`
-from `m` independent uniformly random labeled samples `(a_i, M a_i x)`. -/
-@[expose] noncomputable def learningSuccProb {m : ℕ} {S A X : Type*}
-    [Fintype A] [Fintype X] [DecidableEq X]
+from `m` independent uniformly random labeled samples `(a_i, M a_i x)` over nonempty finite spaces
+`A` and `X`. -/
+-- Nonemptiness restricts the public domain so division by `Fintype.card` is never `0 / 0`.
+@[expose, nolint unusedArguments] noncomputable def learningSuccProb {m : ℕ} {S A X : Type*}
+    [Fintype A] [Fintype X] [Nonempty A] [Nonempty X] [DecidableEq X]
     (P : ReadOnceProgram m S (A × Bool)) (guess : S → X) (M : A → X → Bool) : ℝ :=
   (#{p : X × (Fin m → A) |
     guess (P.finalState fun i => (p.2 i, M (p.2 i) p.1)) = p.1} : ℝ) /
@@ -125,37 +128,39 @@ from `m` independent uniformly random labeled samples `(a_i, M a_i x)`. -/
 
 open Classical in
 /-- Three-parameter `(k, ℓ)`-`L₂`-extractor with error `2 ^ (-r)` ([GargRazTal2018, Definition
-2.1], written in probability-distribution form via `q x = f x / ∑ y, f y`): for every probability
-distribution `q : X → ℝ` with collision probability `∑ x, q x ^ 2 ≤ 2 ^ (2 * ℓ) / |X|`
-(equivalently `‖f‖₂ / ‖f‖₁ ≤ 2 ^ ℓ` under uniform-expectation norms
-`‖f‖_p = (𝔼_x |f x| ^ p) ^ (1 / p)`), at most `2 ^ (-k) * |A|` rows `a : A` satisfy
+2.1], written in probability-distribution form via `q x = f x / ∑ y, f y`) over nonempty finite
+spaces `A` and `X`: for every probability distribution `q : X → ℝ` with collision probability
+`∑ x, q x ^ 2 ≤ 2 ^ (2 * ℓ) / |X|` (equivalently `‖f‖₂ / ‖f‖₁ ≤ 2 ^ ℓ` under uniform-expectation
+norms `‖f‖_p = (𝔼_x |f x| ^ p) ^ (1 / p)`), at most `2 ^ (-k) * |A|` rows `a : A` satisfy
 `|∑ x, q x * signVal (M a x)| ≥ 2 ^ (-r)`.
 
 The full three-parameter `Ω(k * ℓ)`-memory / `2 ^ Ω(r)`-sample lower bound of
 [GargRazTal2018, Theorem 1] is tracked in `#11937`; this module proves the specialization under
 the strictly stronger two-parameter second-moment condition `IsSecondMomentExtractor`
 (`learningSuccProb_le_of_isSecondMomentExtractor`). -/
-@[expose] def IsL2Extractor {A X : Type*} [Fintype A] [Fintype X]
-    (M : A → X → Bool) (k ℓ r : ℝ) : Prop :=
+-- Nonemptiness restricts the public domain so division by `Fintype.card` is never `0 / 0`.
+@[expose, nolint unusedArguments] def IsL2Extractor {A X : Type*} [Fintype A] [Fintype X]
+    [Nonempty A] [Nonempty X] (M : A → X → Bool) (k ℓ r : ℝ) : Prop :=
   ∀ q : X → ℝ,
     (∀ x, 0 ≤ q x) → (∑ x, q x = 1) →
     (∑ x, q x ^ 2 ≤ (2 : ℝ) ^ (2 * ℓ) / Fintype.card X) →
     (#{a : A | (2 : ℝ) ^ (-r) ≤ |∑ x : X, q x * signVal (M a x)|} : ℝ) / Fintype.card A ≤
       (2 : ℝ) ^ (-k)
 
-/-- Two-parameter second-moment extractor condition — a strictly stronger specialization of the
-three-parameter `(k, ℓ)`-`L₂`-extractor with error `2 ^ (-r)` (`IsL2Extractor`,
-[GargRazTal2018, Definition 2.1]): for every probability distribution `q : X → ℝ` with collision
-probability `∑ x, q x ^ 2 ≤ 2 ^ ℓ_def / |X|`, the mean squared signed bias
-`(∑ a, (∑ x, q x * signVal (M a x)) ^ 2) / |A|` over uniform `a : A` is at most
+/-- Two-parameter second-moment extractor condition over nonempty finite spaces `A` and `X` — a
+strictly stronger specialization of the three-parameter `(k, ℓ)`-`L₂`-extractor with error
+`2 ^ (-r)` (`IsL2Extractor`, [GargRazTal2018, Definition 2.1]): for every probability distribution
+`q : X → ℝ` with collision probability `∑ x, q x ^ 2 ≤ 2 ^ ℓ_def / |X|`, the mean squared signed
+bias `(∑ a, (∑ x, q x * signVal (M a x)) ^ 2) / |A|` over uniform `a : A` is at most
 `2 ^ (-(2 * r_exp))`.
 
 By Markov's inequality (`IsSecondMomentExtractor.toL2Extractor`), `IsSecondMomentExtractor M
 ℓ_def r_exp` implies `IsL2Extractor M (2 * (r_exp - r')) (ℓ_def / 2) r'` for every `r' : ℝ`;
 conversely, `IsL2Extractor M k (ℓ_def / 2) r` only bounds the second moment with exponent
 roughly `min k (2 * r) / 2`. -/
-@[expose] def IsSecondMomentExtractor {A X : Type*} [Fintype A] [Fintype X]
-    (M : A → X → Bool) (ℓ_def r_exp : ℝ) : Prop :=
+-- Nonemptiness restricts the public domain so division by `Fintype.card` is never `0 / 0`.
+@[expose, nolint unusedArguments] def IsSecondMomentExtractor {A X : Type*} [Fintype A] [Fintype X]
+    [Nonempty A] [Nonempty X] (M : A → X → Bool) (ℓ_def r_exp : ℝ) : Prop :=
   ∀ q : X → ℝ,
     (∀ x, 0 ≤ q x) → (∑ x, q x = 1) →
     (∑ x, q x ^ 2 ≤ (2 : ℝ) ^ ℓ_def / Fintype.card X) →
@@ -166,7 +171,7 @@ roughly `min k (2 * r) / 2`. -/
 `(ℓ_def, r_exp)`-second-moment extractor is a `(2 * (r_exp - r'), ℓ_def / 2, r')`-`L₂`-extractor
 in the three-parameter sense of [GargRazTal2018, Definition 2.1] for every `r' : ℝ`. -/
 theorem IsSecondMomentExtractor.toL2Extractor {A X : Type*} [Fintype A] [Fintype X]
-    {M : A → X → Bool} {ℓ_def r_exp : ℝ}
+    [Nonempty A] [Nonempty X] {M : A → X → Bool} {ℓ_def r_exp : ℝ}
     (hExt : IsSecondMomentExtractor M ℓ_def r_exp) (r' : ℝ) :
     IsL2Extractor M (2 * (r_exp - r')) (ℓ_def / 2) r' := by
   classical
@@ -174,38 +179,29 @@ theorem IsSecondMomentExtractor.toL2Extractor {A X : Type*} [Fintype A] [Fintype
   have hq2' : ∑ x, q x ^ 2 ≤ (2 : ℝ) ^ ℓ_def / Fintype.card X := by
     have h2 : 2 * (ℓ_def / 2) = ℓ_def := by ring
     rwa [h2] at hq2
-  by_cases hA : Fintype.card A = 0
-  · simp only [hA, Nat.cast_zero, div_zero]
-    positivity
-  · have hApos : (0 : ℝ) < Fintype.card A := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hA)
-    have hExt_q := hExt q hq0 hq1 hq2'
-    have hmarkov :
-        ((2 : ℝ) ^ (-r')) ^ 2 *
-          (#{a : A | (2 : ℝ) ^ (-r') ≤ |∑ x : X, q x * signVal (M a x)|} : ℝ) ≤
-        ∑ a : A, (∑ x : X, q x * signVal (M a x)) ^ 2 := by
-      rw [Finset.card_filter, Nat.cast_sum, Finset.mul_sum]
-      refine Finset.sum_le_sum fun a _ => ?_
-      split_ifs with ha
-      · rw [Nat.cast_one, mul_one]
-        conv_rhs => rw [← sq_abs]
-        exact pow_le_pow_left₀ (by positivity) ha 2
-      · simp only [Nat.cast_zero, mul_zero]
-        exact sq_nonneg _
-    have hthr2 : (0 : ℝ) < ((2 : ℝ) ^ (-r')) ^ 2 := by positivity
-    have hdiv :
-        (#{a : A | (2 : ℝ) ^ (-r') ≤ |∑ x : X, q x * signVal (M a x)|} : ℝ) / Fintype.card A ≤
-        (2 : ℝ) ^ (-(2 * r_exp)) / ((2 : ℝ) ^ (-r')) ^ 2 := by
-      rw [le_div_iff₀' hthr2, ← mul_div_assoc]
-      exact (div_le_div_of_nonneg_right hmarkov hApos.le).trans hExt_q
-    have hsimp : (2 : ℝ) ^ (-(2 * r_exp)) / ((2 : ℝ) ^ (-r')) ^ 2 =
-        (2 : ℝ) ^ (-(2 * (r_exp - r'))) := by
-      rw [← Real.rpow_natCast ((2 : ℝ) ^ (-r')) 2,
-        ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2),
-        ← Real.rpow_sub (by norm_num : (0 : ℝ) < 2)]
-      congr 1
-      push_cast
-      ring
-    exact hdiv.trans_eq hsimp
+  have hApos : (0 : ℝ) < Fintype.card A := Nat.cast_pos.mpr Fintype.card_pos
+  have hExt_q := hExt q hq0 hq1 hq2'
+  have hmarkov :
+      ((2 : ℝ) ^ (-r')) ^ 2 *
+        (#{a : A | (2 : ℝ) ^ (-r') ≤ |∑ x : X, q x * signVal (M a x)|} : ℝ) ≤
+      ∑ a : A, (∑ x : X, q x * signVal (M a x)) ^ 2 := by
+    rw [Finset.card_filter, Nat.cast_sum, Finset.mul_sum]
+    refine Finset.sum_le_sum fun a _ => ?_
+    split_ifs with ha
+    · rw [Nat.cast_one, mul_one]
+      conv_rhs => rw [← sq_abs]
+      exact pow_le_pow_left₀ (by positivity) ha 2
+    · simp only [Nat.cast_zero, mul_zero]
+      exact sq_nonneg _
+  have hthr2 : (0 : ℝ) < ((2 : ℝ) ^ (-r')) ^ 2 := by positivity
+  have hdiv :
+      (#{a : A | (2 : ℝ) ^ (-r') ≤ |∑ x : X, q x * signVal (M a x)|} : ℝ) / Fintype.card A ≤
+      (2 : ℝ) ^ (-(2 * r_exp)) / ((2 : ℝ) ^ (-r')) ^ 2 := by
+    rw [le_div_iff₀' hthr2, ← mul_div_assoc]
+    exact (div_le_div_of_nonneg_right hmarkov hApos.le).trans hExt_q
+  have hsimp : (2 : ℝ) ^ (-(2 * r_exp)) / ((2 : ℝ) ^ (-r')) ^ 2 =
+      (2 : ℝ) ^ (-(2 * (r_exp - r'))) := by real_log
+  exact hdiv.trans_eq hsimp
 
 /-- **Hadamard second-moment extractor**: for every `n : ℕ` and `c : ℝ`, inner product modulo two
 `fun a x : BitString n => a ⬝ᵥ x` satisfies `IsSecondMomentExtractor` with collision-entropy
@@ -229,35 +225,23 @@ theorem isSecondMomentExtractor_dotProduct (n : ℕ) (c : ℝ) :
   rw [hparseval, hcard, mul_div_cancel_left₀ _ (by positivity : (2 : ℝ) ^ n ≠ 0)]
   calc ∑ x : BitString n, q x ^ 2
       ≤ (2 : ℝ) ^ (c * n) / (2 : ℝ) ^ n := by rwa [hcard] at hq2
-    _ = (2 : ℝ) ^ (c * n) / (2 : ℝ) ^ (n : ℝ) := by rw [Real.rpow_natCast]
-    _ = (2 : ℝ) ^ (c * n - n) := (Real.rpow_sub (by norm_num : (0 : ℝ) < 2) _ _).symm
-    _ = (2 : ℝ) ^ (-(2 * ((1 - c) * n / 2))) := by
-        congr 1
-        ring
+    _ = (2 : ℝ) ^ (-(2 * ((1 - c) * n / 2))) := by real_log
 
 private theorem learningSuccProb_le_of_card_le {m : ℕ} {S A X : Type*}
-    [Fintype A] [Fintype X] [DecidableEq X]
+    [Fintype A] [Fintype X] [Nonempty A] [Nonempty X] [DecidableEq X]
     (P : ReadOnceProgram m S (A × Bool)) (guess : S → X) (M : A → X → Bool) {c : ℕ}
     (hcard_le :
       #{p : X × (Fin m → A) | guess (P.finalState fun i => (p.2 i, M (p.2 i) p.1)) = p.1} ≤
       Fintype.card (Fin m → A) * c) :
     learningSuccProb P guess M ≤ (c : ℝ) / Fintype.card X := by
-  by_cases hzero : Fintype.card X = 0 ∨ Fintype.card (Fin m → A) = 0
-  · unfold learningSuccProb
-    rw [Fintype.card_prod, Nat.cast_mul]
-    rcases hzero with hX | hA
-    · simp only [hX, Nat.cast_zero, zero_mul, div_zero, le_rfl]
-    · simp only [hA, Nat.cast_zero, mul_zero, div_zero]
-      positivity
-  push Not at hzero
-  have hA_pos : (0 : ℝ) < Fintype.card (Fin m → A) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hzero.2)
-  have hX_pos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hzero.1)
+  have hA_pos : (0 : ℝ) < Fintype.card (Fin m → A) := Nat.cast_pos.mpr Fintype.card_pos
+  have hX_pos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr Fintype.card_pos
   unfold learningSuccProb
   rw [Fintype.card_prod, Nat.cast_mul, div_le_div_iff₀ (mul_pos hX_pos hA_pos) hX_pos]
   cast_nlinarith [hcard_le]
 
 private theorem learningSuccProb_le_inv_card_of_subsingleton {m : ℕ} {S A X : Type*}
-    [Subsingleton S] [Fintype A] [Fintype X] [DecidableEq X]
+    [Subsingleton S] [Fintype A] [Fintype X] [Nonempty A] [Nonempty X] [DecidableEq X]
     (P : ReadOnceProgram m S (A × Bool)) (guess : S → X) (M : A → X → Bool) :
     learningSuccProb P guess M ≤ 1 / Fintype.card X := by
   have hinj : Set.InjOn (fun p : X × (Fin m → A) => p.2)
@@ -281,7 +265,7 @@ private theorem learningSuccProb_le_inv_card_of_subsingleton {m : ℕ} {S A X : 
 `ReadOnceProgram m S (A × Bool)` with final-state decoder `guess : S → X` (of arbitrary width)
 achieves success probability at most `2 ^ m / |X|`. -/
 theorem learningSuccProb_le_two_pow_div_card {m : ℕ} {S A X : Type*}
-    [Fintype A] [Fintype X] [DecidableEq X]
+    [Fintype A] [Fintype X] [Nonempty A] [Nonempty X] [DecidableEq X]
     (P : ReadOnceProgram m S (A × Bool)) (guess : S → X) (M : A → X → Bool) :
     learningSuccProb P guess M ≤ (2 : ℝ) ^ m / Fintype.card X := by
   have hfiber : ∀ samples : Fin m → A,
@@ -483,19 +467,13 @@ private theorem four_mul_le_two_rpow_two_thirds {ρ : ℝ} (hρ : 8 ≤ ρ) :
     dsimp only [d]
     linarith
   have hlog2 : (1 / 2 : ℝ) ≤ Real.log 2 := by linarith [Real.log_two_gt_d9]
-  have h1 : (32 : ℝ) ≤ (2 : ℝ) ^ (16 / 3 : ℝ) := by
-    calc (32 : ℝ) = (2 : ℝ) ^ (5 : ℝ) := by norm_num
-      _ ≤ (2 : ℝ) ^ (16 / 3 : ℝ) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by norm_num)
+  have h1 : (32 : ℝ) ≤ (2 : ℝ) ^ (16 / 3 : ℝ) := by real_log
   have h2 : 1 + d / 3 ≤ (2 : ℝ) ^ (2 * d / 3) := by
     rw [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2)]
     have hexp := Real.add_one_le_exp (Real.log 2 * (2 * d / 3))
     nlinarith
   have hsplit : (2 : ℝ) ^ (2 * ρ / 3) = (2 : ℝ) ^ (16 / 3 : ℝ) * (2 : ℝ) ^ (2 * d / 3) := by
-    rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-    congr 1
-    dsimp only [d]
-    ring
+    real_log [d]
   rw [hsplit]
   have hmul : (32 : ℝ) * (1 + d / 3) ≤ (2 : ℝ) ^ (16 / 3 : ℝ) * (2 : ℝ) ^ (2 * d / 3) :=
     mul_le_mul h1 h2 (by linarith) (by positivity)
@@ -503,13 +481,7 @@ private theorem four_mul_le_two_rpow_two_thirds {ρ : ℝ} (hρ : 8 ≤ ρ) :
   linarith
 
 private theorem exp_five_fourths_le_four : Real.exp (5 / 4 : ℝ) ≤ 4 := by
-  have hlog : (5 / 4 : ℝ) ≤ ((2 : ℕ) : ℝ) * Real.log 2 := by
-    cast_linarith [Real.log_two_gt_d9]
-  calc Real.exp (5 / 4 : ℝ) ≤ Real.exp (((2 : ℕ) : ℝ) * Real.log 2) := Real.exp_le_exp.mpr hlog
-    _ = Real.exp (Real.log 2) ^ 2 := Real.exp_natCast_mul 2 (Real.log 2)
-    _ = 4 := by
-        rw [Real.exp_log (by norm_num : (0 : ℝ) < 2)]
-        norm_num
+  real_log [Real.log_two_gt_d9]
 
 end AuxInequalities
 
@@ -1097,12 +1069,8 @@ private theorem sum_sigVal_post_le [Nonempty X]
       ((2 : ℝ) ^ ℓ₀ / Fintype.card X) / ((2 : ℝ) ^ ℓ₁ / Fintype.card X) := by
     rw [le_div_iff₀' hthr_pos]
     exact hmul.trans hL2
-  have hXpos : (Fintype.card X : ℝ) ≠ 0 := by positivity
   have hsimp : ((2 : ℝ) ^ ℓ₀ / Fintype.card X) / ((2 : ℝ) ^ ℓ₁ / Fintype.card X) =
-      (2 : ℝ) ^ (-(ℓ₁ - ℓ₀)) := by
-    rw [div_div_div_cancel_right₀ hXpos, ← Real.rpow_sub (by norm_num : (0 : ℝ) < 2)]
-    congr 1
-    ring
+      (2 : ℝ) ^ (-(ℓ₁ - ℓ₀)) := by real_log
   exact hdiv.trans_eq hsimp
 
 private theorem sum_truncPost_ge [Nonempty X]
@@ -1127,12 +1095,7 @@ private theorem l2_truncPost_div_le [Nonempty X]
       ∑ x : X, (truncPost L M ℓ₀ ℓ₁ r' t s x / α) ^ 2 ≤
         (2 : ℝ) ^ (2 * (ℓ_def / 2)) / Fintype.card X := by
   intro α
-  have hpow2 : (2 : ℝ) ^ (-(ℓ₁ - ℓ₀)) ≤ 1 / 4 := by
-    calc (2 : ℝ) ^ (-(ℓ₁ - ℓ₀)) ≤ (2 : ℝ) ^ (-((2 : ℕ) : ℝ)) :=
-          Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_linarith)
-      _ = 1 / 4 := by
-          rw [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), Real.rpow_natCast]
-          norm_num
+  have hpow2 : (2 : ℝ) ^ (-(ℓ₁ - ℓ₀)) ≤ 1 / 4 := by real_log
   have hα_ge : (3 / 4 : ℝ) ≤ α := by
     linarith [sum_truncPost_ge L M ℓ₀ ℓ₁ r' t s hpos hns]
   refine ⟨hα_ge, ?_⟩
@@ -1154,20 +1117,11 @@ private theorem l2_truncPost_div_le [Nonempty X]
     rw [inv_le_comm₀ (sq_pos_of_pos hα_pos) (by norm_num)]
     linarith
   have h2' : ((2 : ℝ) ^ ℓ₀ / Fintype.card X) / α ^ 2 ≤ (2 : ℝ) ^ ℓ_def / Fintype.card X := by
-    calc ((2 : ℝ) ^ ℓ₀ / Fintype.card X) / α ^ 2
-        = ((2 : ℝ) ^ ℓ₀ / Fintype.card X) * (α ^ 2)⁻¹ := div_eq_mul_inv _ _
-      _ ≤ ((2 : ℝ) ^ ℓ₀ / Fintype.card X) * 2 :=
-          mul_le_mul_of_nonneg_left hinv (by positivity)
-      _ = (2 : ℝ) ^ (ℓ₀ + 1) / Fintype.card X := by
-          rw [Real.rpow_add (by norm_num : (0 : ℝ) < 2), Real.rpow_one]
-          ring
-      _ ≤ (2 : ℝ) ^ ℓ_def / Fintype.card X :=
-          div_le_div_of_nonneg_right
-            (Real.rpow_le_rpow_of_exponent_le (by norm_num) hℓdef) (Nat.cast_nonneg _)
+    real_log [hinv, hℓdef]
   exact hsq.trans ((div_le_div_of_nonneg_right hL2_post (sq_nonneg α)).trans h2')
 
 open Classical in
-private theorem card_badEdge_div_le [Nonempty X]
+private theorem card_badEdge_div_le [Nonempty A] [Nonempty X]
     (L : ReadOnceProgram m S (A × Bool)) {M : A → X → Bool} {ℓ_def r_exp ℓ₀ ℓ₁ r' : ℝ}
     (hExt : IsSecondMomentExtractor M ℓ_def r_exp) (hℓ01 : 2 ≤ ℓ₁ - ℓ₀) (hℓdef : ℓ₀ + 1 ≤ ℓ_def)
     (t : ℕ) (s : S) (hpos : 0 < vProb L M ℓ₀ ℓ₁ r' t s) (hns : ¬ isSigVert L M ℓ₀ ℓ₁ r' t s) :
@@ -1568,7 +1522,7 @@ private theorem l2_truncPost_mul_le [Nonempty X]
         div_le_div_of_nonneg_right
           (Real.rpow_le_rpow_of_exponent_le (by norm_num) hℓ1_def) (Nat.cast_nonneg _)
 
-private theorem avg_secondMoment_sq_le [Nonempty X]
+private theorem avg_secondMoment_sq_le [Nonempty A] [Nonempty X]
     (L : ReadOnceProgram m S (A × Bool)) {M : A → X → Bool} {ℓ_def r_exp ℓ₀ ℓ₁ r' : ℝ}
     (hExt : IsSecondMomentExtractor M ℓ_def r_exp) (hℓ1_def : 2 * ℓ₁ + 3 ≤ ℓ_def)
     {f : X → ℝ} (hf0 : ∀ x, 0 ≤ f x) (hf_ub : ∀ x, f x ≤ 4 * (2 : ℝ) ^ ℓ₁)
@@ -2391,15 +2345,9 @@ private theorem momentRatio_pow_le_four {m k : ℕ} {r_exp ρ δ : ℝ}
       _ = Real.exp ((m : ℝ) * ((2 : ℝ) ^ ((k : ℝ) - 2 * r_exp) + 2 * (k : ℝ) * δ)) :=
           (Real.exp_natCast_mul _ _).symm
   have ha : (m : ℝ) * (2 : ℝ) ^ ((k : ℝ) - 2 * r_exp) ≤ 1 / 4 := by
-    calc (m : ℝ) * (2 : ℝ) ^ ((k : ℝ) - 2 * r_exp)
-        ≤ (2 : ℝ) ^ (ρ / 3) * (2 : ℝ) ^ ((k : ℝ) - 2 * r_exp) :=
-          mul_le_mul_of_nonneg_right hm (by positivity)
-      _ = (2 : ℝ) ^ (ρ / 3 + ((k : ℝ) - 2 * r_exp)) :=
-          (Real.rpow_add (by norm_num : (0 : ℝ) < 2) _ _).symm
-      _ ≤ (2 : ℝ) ^ (-2 : ℝ) := Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
-      _ = 1 / 4 := by
-          rw [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2)]
-          norm_num
+    rcases Nat.eq_zero_or_pos m with rfl | hm0
+    · simp
+    · real_log [hm]
   have hb : (m : ℝ) * (2 * (k : ℝ) * δ) ≤ 1 := by
     have h1 : 2 * (k : ℝ) * δ ≤ 4 * ρ * (2 : ℝ) ^ (-ρ) := by
       calc 2 * (k : ℝ) * δ ≤ 2 * ρ * (2 * (2 : ℝ) ^ (-ρ)) :=
@@ -2408,13 +2356,7 @@ private theorem momentRatio_pow_le_four {m k : ℕ} {r_exp ρ δ : ℝ}
     calc (m : ℝ) * (2 * (k : ℝ) * δ)
         ≤ (2 : ℝ) ^ (ρ / 3) * (4 * ρ * (2 : ℝ) ^ (-ρ)) :=
           mul_le_mul hm h1 (by positivity) (by positivity)
-      _ = 4 * ρ * ((2 : ℝ) ^ (ρ / 3) * (2 : ℝ) ^ (-ρ)) := by ring
-      _ = 4 * ρ * (2 : ℝ) ^ (-(2 * ρ / 3)) := by
-          rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-          congr 2
-          ring
-      _ = (4 * ρ) / (2 : ℝ) ^ (2 * ρ / 3) := by
-          rw [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), ← div_eq_mul_inv]
+      _ = (4 * ρ) / (2 : ℝ) ^ (2 * ρ / 3) := by real_log
       _ ≤ 1 := (div_le_one (by positivity)).mpr (four_mul_le_two_rpow_two_thirds hρ8)
   exact hRm_exp.trans ((Real.exp_le_exp.mpr (by linarith)).trans exp_five_fourths_le_four)
 
@@ -2435,15 +2377,10 @@ private theorem sigVertTerm_le {m k : ℕ} {S : Type*} [Fintype S] {ℓ_def ρ R
     calc (m : ℝ) * (m + 1 : ℝ) ≤ 2 * (m : ℝ) ^ 2 := hcast
       _ ≤ 2 * ((2 : ℝ) ^ (ρ / 3)) ^ 2 :=
           mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (Nat.cast_nonneg m) hm 2) zero_le_two
-      _ = 2 * (2 : ℝ) ^ (2 * ρ / 3) := by
-          rw [← Real.rpow_natCast _ 2, ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2)]
-          congr 2
-          push_cast
-          ring
+      _ = 2 * (2 : ℝ) ^ (2 * ρ / 3) := by real_log
   have hprod_le :
       (m : ℝ) * Fintype.card S * (m + 1 : ℝ) * R ^ m * (2 : ℝ) ^ (-(k : ℝ) * (ℓ_def / 6)) ≤
       (2 : ℝ) ^ (2 * ρ / 3 + ρ * ℓ_def / 12 + 3 - (k : ℝ) * (ℓ_def / 6)) := by
-    have h8 : (8 : ℝ) = (2 : ℝ) ^ (3 : ℝ) := by norm_num
     calc (m : ℝ) * Fintype.card S * (m + 1 : ℝ) * R ^ m * (2 : ℝ) ^ (-(k : ℝ) * (ℓ_def / 6))
         = ((m : ℝ) * (m + 1 : ℝ)) * (Fintype.card S : ℝ) * R ^ m *
             (2 : ℝ) ^ (-(k : ℝ) * (ℓ_def / 6)) := by ring
@@ -2451,85 +2388,20 @@ private theorem sigVertTerm_le {m k : ℕ} {S : Type*} [Fintype S] {ℓ_def ρ R
             (2 : ℝ) ^ (-(k : ℝ) * (ℓ_def / 6)) := by
           have hRm0 : 0 ≤ R ^ m := pow_nonneg hR0 m
           gcongr
-      _ = (2 : ℝ) ^ (3 : ℝ) * (2 : ℝ) ^ (2 * ρ / 3) * (2 : ℝ) ^ (ρ * ℓ_def / 12) *
-            (2 : ℝ) ^ (-(k : ℝ) * (ℓ_def / 6)) := by
-          rw [← h8]
-          ring
-      _ = (2 : ℝ) ^ (2 * ρ / 3 + ρ * ℓ_def / 12 + 3 - (k : ℝ) * (ℓ_def / 6)) := by
-          rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2),
-            ← Real.rpow_add (by norm_num : (0 : ℝ) < 2),
-            ← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-          congr 1
-          ring
+      _ = (2 : ℝ) ^ (2 * ρ / 3 + ρ * ℓ_def / 12 + 3 - (k : ℝ) * (ℓ_def / 6)) := by real_log
   have hexp_le : 2 * ρ / 3 + ρ * ℓ_def / 12 + 3 - (k : ℝ) * (ℓ_def / 6) ≤ -(ρ / 3) - 2 := by
     have hk_78 : 7 / 8 * ρ ≤ (k : ℝ) := by linarith
     have hkℓ : 7 / 48 * (ρ * ℓ_def) ≤ (k : ℝ) * (ℓ_def / 6) := by nlinarith
     nlinarith
-  calc _ ≤ (2 : ℝ) ^ (-(ρ / 3) - 2) :=
-        hprod_le.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp_le)
-    _ = (1 / 4 : ℝ) * (2 : ℝ) ^ (-(ρ / 3)) := by
-        rw [sub_eq_add_neg, Real.rpow_add (by norm_num : (0 : ℝ) < 2), mul_comm,
-          Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2)]
-        norm_num
+  exact hprod_le.trans (by real_log [hexp_le])
 
 private theorem mul_rpow_neg_le_quarter {m : ℕ} {ρ e : ℝ}
     (hρ8 : 8 ≤ ρ) (hm : (m : ℝ) ≤ (2 : ℝ) ^ (ρ / 3)) (he : ρ ≤ e) :
     (m : ℝ) * (2 : ℝ) ^ (-e) ≤ (1 / 4 : ℝ) * (2 : ℝ) ^ (-(ρ / 3)) := by
-  calc (m : ℝ) * (2 : ℝ) ^ (-e)
-      ≤ (2 : ℝ) ^ (ρ / 3) * (2 : ℝ) ^ (-ρ) :=
-        mul_le_mul hm (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith))
-          (by positivity) (by positivity)
-    _ = (2 : ℝ) ^ (ρ / 3 + -ρ) := (Real.rpow_add (by norm_num : (0 : ℝ) < 2) _ _).symm
-    _ ≤ (2 : ℝ) ^ (-(ρ / 3) - 2) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
-    _ = (1 / 4 : ℝ) * (2 : ℝ) ^ (-(ρ / 3)) := by
-        rw [sub_eq_add_neg, Real.rpow_add (by norm_num : (0 : ℝ) < 2), mul_comm,
-          Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2)]
-        norm_num
-
-private theorem learningSuccProb_le_of_empty {m : ℕ} {S A X : Type*}
-    [Fintype A] [Fintype X] [DecidableEq X]
-    {ℓ_def ρ : ℝ} (hℓ0 : 0 ≤ ℓ_def)
-    (P : ReadOnceProgram m S (A × Bool)) (guess : S → X) (M : A → X → Bool)
-    (hempty : IsEmpty X ∨ IsEmpty A) :
-    learningSuccProb P guess M ≤
-      (3 / 4 : ℝ) * (2 : ℝ) ^ (-(ρ / 3)) + (2 : ℝ) ^ (ℓ_def / 12) / Real.sqrt (Fintype.card X) := by
-  have h1 : (0 : ℝ) ≤ (3 / 4 : ℝ) * (2 : ℝ) ^ (-(ρ / 3)) := by positivity
-  have h2 : (0 : ℝ) ≤ (2 : ℝ) ^ (ℓ_def / 12) / Real.sqrt (Fintype.card X) := by positivity
-  rcases hempty with hX | hA
-  · have hzero : learningSuccProb P guess M = 0 := by
-      unfold learningSuccProb
-      rw [Fintype.card_prod, Fintype.card_eq_zero, zero_mul, Nat.cast_zero, div_zero]
-    linarith
-  · rcases m with _ | m'
-    · by_cases hX0 : Fintype.card X = 0
-      · have hzero : learningSuccProb P guess M = 0 := by
-          unfold learningSuccProb
-          rw [Fintype.card_prod, hX0, zero_mul, Nat.cast_zero, div_zero]
-        linarith
-      · have hX_pos : 0 < Fintype.card X := Nat.pos_of_ne_zero hX0
-        have hX1 : (1 : ℝ) ≤ Fintype.card X := by cast_linarith
-        have hsqrt_le : Real.sqrt (Fintype.card X) ≤ Fintype.card X := by
-          have hsq : Real.sqrt (Fintype.card X) ^ 2 ≤ (Fintype.card X : ℝ) ^ 2 := by
-            rw [Real.sq_sqrt (by positivity)]
-            nlinarith
-          nlinarith [Real.sqrt_nonneg (Fintype.card X)]
-        have hqb := learningSuccProb_le_two_pow_div_card P guess M
-        rw [pow_zero] at hqb
-        have hinv : (1 : ℝ) / Fintype.card X ≤ 1 / Real.sqrt (Fintype.card X) :=
-          one_div_le_one_div_of_le (Real.sqrt_pos.mpr (by linarith)) hsqrt_le
-        have hpow1 : (1 : ℝ) ≤ (2 : ℝ) ^ (ℓ_def / 12) :=
-          Real.one_le_rpow (by norm_num) (by linarith)
-        have hdiv : (1 : ℝ) / Real.sqrt (Fintype.card X) ≤
-            (2 : ℝ) ^ (ℓ_def / 12) / Real.sqrt (Fintype.card X) :=
-          div_le_div_of_nonneg_right hpow1 (Real.sqrt_nonneg _)
-        linarith
-    · have hzero : learningSuccProb P guess M = 0 := by
-        unfold learningSuccProb
-        have : IsEmpty (Fin (m' + 1) → A) := ⟨fun f => hA.false (f 0)⟩
-        rw [Fintype.card_prod, Fintype.card_eq_zero (α := Fin (m' + 1) → A), mul_zero,
-          Nat.cast_zero, div_zero]
-      linarith
+  rcases Nat.eq_zero_or_pos m with rfl | hm0
+  · simp only [Nat.cast_zero, zero_mul]
+    positivity
+  · real_log [hm]
 
 /-- **Second-moment extractor memory-sample lower bound** (a step toward
 [GargRazTal2018, Theorem 1], tracked in `#11937`): under the strictly stronger two-parameter
@@ -2544,7 +2416,7 @@ memory `Ω(k * ℓ)` or `2 ^ Ω(r)` samples, this second-moment specialization b
 exponent by `Θ(min ℓ_def r_exp * ℓ_def)` and does not recover `Ω(k * ℓ)` when `k ≫ ℓ` or
 `k ≫ r` (tracked in `#11937`). -/
 theorem learningSuccProb_le_of_isSecondMomentExtractor {m : ℕ} {S A X : Type*}
-    [Fintype S] [Fintype A] [Fintype X] [DecidableEq X]
+    [Fintype S] [Fintype A] [Fintype X] [Nonempty A] [Nonempty X] [DecidableEq X]
     {M : A → X → Bool} {ℓ_def r_exp : ℝ}
     (hExt : IsSecondMomentExtractor M ℓ_def r_exp) (hℓ : 36 ≤ ℓ_def) (hr : 16 ≤ r_exp)
     (P : ReadOnceProgram m S (A × Bool)) (guess : S → X)
@@ -2553,12 +2425,6 @@ theorem learningSuccProb_le_of_isSecondMomentExtractor {m : ℕ} {S A X : Type*}
     learningSuccProb P guess M ≤
       (3 / 4 : ℝ) * (2 : ℝ) ^ (-(min (ℓ_def / 4) (r_exp / 2) / 3)) +
         (2 : ℝ) ^ (ℓ_def / 12) / Real.sqrt (Fintype.card X) := by
-  by_cases hX : IsEmpty X
-  · exact learningSuccProb_le_of_empty (by linarith) P guess M (Or.inl hX)
-  by_cases hA : IsEmpty A
-  · exact learningSuccProb_le_of_empty (by linarith) P guess M (Or.inr hA)
-  have : Nonempty X := not_isEmpty_iff.mp hX
-  have : Nonempty A := not_isEmpty_iff.mp hA
   set ρ : ℝ := min (ℓ_def / 4) (r_exp / 2)
   have hρ_le_ℓ : ρ ≤ ℓ_def / 4 := min_le_left _ _
   have hρ_le_r : ρ ≤ r_exp / 2 := min_le_right _ _
@@ -2575,12 +2441,7 @@ theorem learningSuccProb_le_of_isSecondMomentExtractor {m : ℕ} {S A X : Type*}
       Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
     linarith
   have hδ : (2 : ℝ) ^ (-(5 * ℓ_def / 12 - ℓ_def / 6)) + (2 : ℝ) ^ (-(r_exp / 2)) ≤ 1 / 2 := by
-    have h2rho : (2 : ℝ) ^ (-ρ) ≤ (2 : ℝ) ^ (-((8 : ℕ) : ℝ)) :=
-      Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_linarith)
-    have h28 : (2 : ℝ) ^ (-((8 : ℕ) : ℝ)) = 1 / 256 := by
-      rw [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), Real.rpow_natCast]
-      norm_num
-    rw [h28] at h2rho
+    have h2rho : (2 : ℝ) ^ (-ρ) ≤ 1 / 256 := by real_log
     linarith
   have hmaster := succProb_le_master P guess hExt (ℓ₀ := ℓ_def / 6) (ℓ₁ := 5 * ℓ_def / 12)
     (r' := r_exp / 2) (by linarith) (by linarith) (by linarith) (by linarith) hδ (by omega : 2 ≤ k)
@@ -2608,10 +2469,7 @@ private theorem parityLearning_lt_twenty_le {n m : ℕ} {S : Type*} [Fintype S]
     have hn_lt : (n : ℝ) < 20 := by cast_linarith
     have hn_nn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
     nlinarith
-  have h2_lt : (2 : ℝ) ^ ((n : ℝ) ^ 2 / 400) < 2 := by
-    calc (2 : ℝ) ^ ((n : ℝ) ^ 2 / 400)
-        < (2 : ℝ) ^ (1 : ℝ) := Real.rpow_lt_rpow_of_exponent_lt (by norm_num) hsq_lt
-      _ = 2 := Real.rpow_one 2
+  have h2_lt : (2 : ℝ) ^ ((n : ℝ) ^ 2 / 400) < 2 := by real_log
   have hS_le1 : Fintype.card S ≤ 1 := by
     have hlt2 : Fintype.card S < 2 := by exact_mod_cast (hS_lt.trans h2_lt)
     omega
@@ -2688,19 +2546,7 @@ theorem parityLearning_memory_sample_lower_bound {n m : ℕ} {S : Type*} [Fintyp
       mul_le_mul_of_nonneg_left
         (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)) (by norm_num)
     have hpart2 : (2 : ℝ) ^ ((3 / 5 : ℝ) * n / 12) / Real.sqrt ((2 : ℝ) ^ n) ≤
-        (1 / 4 : ℝ) * (2 : ℝ) ^ (-(n : ℝ) / 40) := by
-      have hsqrt : Real.sqrt ((2 : ℝ) ^ n) = (2 : ℝ) ^ ((n : ℝ) / 2) := by
-        rw [Real.sqrt_eq_rpow, ← Real.rpow_natCast (2 : ℝ) n,
-          ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2)]
-        congr 1
-        ring
-      rw [hsqrt, ← Real.rpow_sub (by norm_num : (0 : ℝ) < 2)]
-      have h14 : (1 / 4 : ℝ) * (2 : ℝ) ^ (-(n : ℝ) / 40) = (2 : ℝ) ^ (-(n : ℝ) / 40 - 2) := by
-        rw [sub_eq_add_neg, Real.rpow_add (by norm_num : (0 : ℝ) < 2), mul_comm,
-          Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2)]
-        norm_num
-      rw [h14]
-      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
+        (1 / 4 : ℝ) * (2 : ℝ) ^ (-(n : ℝ) / 40) := by real_log
     linarith
 
 /-! ### Part 5: Bit-by-bit `ReadOnceProgram` specialization via `ReadOnceProgram.blocks` -/

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.DataStructure.Dictionary.WordRAM.CuckooHashing.Analysis
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -463,7 +464,7 @@ private theorem opCode_coupled_step_spec {w base c_exp n_max U V : ℕ}
       (opCode_execCodeDist o hreh (Classical.choose_spec hp.1)
         hv hp.2 hfit_ev hw hfit_end hfit_V hfit_q)
     refine ⟨?_, fun q hq => ?_⟩
-    · have hsnd : (μ_step p).map Prod.snd = μ_raw p := (PMF.map_comp _ _ _).trans (PMF.map_id _)
+    · have hsnd : (μ_step p).map Prod.snd = μ_raw p := map_map_eq_self _ fun _ => rfl
       simpa only [cuckooCode, T_step, hsnd, μ_raw, hp, and_self, ↓reduceDIte] using
         hex.mono (opSeedSteps_le_stepWorstCharge _ _ _ _ _ _ _)
     · obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hq
@@ -471,10 +472,8 @@ private theorem opCode_coupled_step_spec {w base c_exp n_max U V : ℕ}
         hpost y (by simpa only [μ_raw, hp, and_self, ↓reduceDIte] using hy)
       exact ⟨hdec, hrep'.toRep, hmod⟩
   · intro θ'
-    have hfst : (ν.bind μ_step).map Prod.fst = ν.map Prod.fst :=
-      (PMF.map_bind ..).trans <|
-        congrArg ν.bind (funext fun p => (PMF.map_comp _ _ _).trans (PMF.map_const _ _))
-    exact hfst ▸ hseed θ'
+    simpa only [μ_step, PMF.map_bind, PMF.map_comp, Function.comp_def, bind_map_const] using
+      hseed θ'
   · simp only [T_step, Nat.cast_zero, mul_zero, tsum_zero, add_zero]
     rw [Cslib.Probability.PMF.tsum_mul_const]
 
@@ -741,7 +740,7 @@ theorem cuckoo_steps_expected_amortized (w base c_exp n_max U V : ℕ)
     have hrep₀ := (hsupp p₀ hp₀).2
     have hcard := (survivingSeeds_card_and_nonempty hfam.rehash_prob_le_half
       hrep₀.2.2.2.2.1.1 hrep₀.2.2.2.2.1.2.1).1
-    exact ⟨ν, 0, Randomized.StateTransitionImpl.ExecStepsOfFn.nil (C := C) s ν,
+    exact ⟨ν, 0, .nil (D := Dictionary.spec U V n_max) s ν,
       fun θ => hseed ▸ uniformOfFinset_le_two_mul_uniformOfFintype hE hcard θ,
       fun p hp => (hsupp p hp).2.toRep, by simp⟩
   | cons o os ih =>
@@ -840,7 +839,7 @@ theorem cuckoo_steps_expected_amortized (w base c_exp n_max U V : ℕ)
     obtain ⟨ν_final, T_rest, hex_rest, hseed_final, hrep_final, hamort_rest⟩ :=
       ih ν₁ hvos hE' hseed₁ hsupp₁
     have hex_cons : C.ExecStepsOfFn s (o :: os) ν ν_final ((∑' p, ν p * T_step p) + T_rest) :=
-      Randomized.StateTransitionImpl.ExecStepsOfFn.cons (C := C) (μ_step := μ_step)
+      .cons (μ_step := μ_step)
         (T_step := T_step) (fun p hp =>
           let ⟨hex, _, hpost⟩ := hstep_spec p hp
           ⟨hex, fun q hq =>

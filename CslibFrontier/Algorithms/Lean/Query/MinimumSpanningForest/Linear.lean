@@ -15,6 +15,7 @@ import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Boruvka
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.PathMaxima
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Accounting
 import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -219,8 +220,7 @@ private theorem countQueries_unsupportedEdges_le {ends : E → Sym2 V} {F : Fins
       (FreeM.tabulateList (unsupportedTest ends pm) S.toList).countQueries
         (LEQuery.keyOracle w) ≤ #S := fun pm => by
     rw [FreeM.countQueries_eq_cost_one, FreeM.cost_tabulateList, ← length_toList]
-    refine (List.sum_le_length_nsmul _ 1 fun x hx => ?_).trans (by simp)
-    obtain ⟨e, -, rfl⟩ := List.mem_map.1 hx
+    refine (List.sum_map_le_length_mul (c := 1) fun e _ => ?_).trans (by simp)
     rw [← FreeM.countQueries_eq_cost_one, unsupportedTest]
     split <;> simp
   simp only [unsupportedEdges, FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero]
@@ -395,9 +395,9 @@ theorem countQueries_linearMsf_le : ∃ D : ℝ, ∀ {V E W : Type} [DecidableEq
     have hpos : (0 : ℝ) < #S := Nat.cast_pos.2 <| card_pos.2 <|
       (ne_empty_iff_nonempty.1 hne).mono hrest.rest_subset
     let sz cl := ((msfInputs cfg (LEQuery.keyOracle w) cl).map fun S' => (#S' : ℝ)).sum
-    have hsz : ∀ cl, 0 ≤ sz cl := fun _ => List.sum_nonneg (by simp)
+    have hsz : ∀ cl, 0 ≤ sz cl := fun _ => List.sum_map_nonneg fun _ _ => Nat.cast_nonneg _
     set tot := ((calls cfg (LEQuery.keyOracle w) root).map sz).sum
-    have htot0 : 0 ≤ tot := List.sum_nonneg (by simp [hsz])
+    have htot0 : 0 ≤ tot := List.sum_map_nonneg fun cl _ => hsz cl
     simp only [Nat.cast_ofNat] at hsize
     have htot_le : (#F : ℝ) + #U + tot ≤ #S / 2 :=
       hsize.trans (bound_le_half (C := certC) linearMsfSteps_spec (Nat.cast_nonneg _) hρ
@@ -408,8 +408,8 @@ theorem countQueries_linearMsf_le : ∃ D : ℝ, ∀ {V E W : Type} [DecidableEq
       simp only [tot, sz, ← List.sum_map_mul_left]
       refine List.sum_le_sum fun cl hcl => List.sum_le_sum fun S' hS' => ?_
       have hle : (#S' : ℝ) ≤ tot :=
-        (List.single_le_sum (by simp) _ (List.mem_map_of_mem (f := fun S' => (#S' : ℝ)) hS')).trans
-          (List.single_le_sum (by simp [hsz]) _ (List.mem_map_of_mem (f := sz) hcl))
+        (List.single_le_sum_map (fun _ _ => Nat.cast_nonneg _) hS').trans
+          (List.single_le_sum_map (fun cl _ => hsz cl) hcl)
       have h' : #S' < #S := Nat.cast_lt (α := ℝ).1 (by cast_linarith only [hle, htot_le, hpos])
       simpa only [msfSub, h', ↓reduceDIte] using ih _ h' cl.ends S' rfl
     have hfin : #(F ∪ U) < #S := Nat.cast_lt (α := ℝ).1 (by

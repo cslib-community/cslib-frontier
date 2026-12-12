@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -287,10 +288,7 @@ private theorem dirichlet_eq_two_mul_sub {V D : Type*} [Fintype V] [Fintype D]
   have hexp : ∑ v : V, ∑ i : D, (g v - g (G.neighbor v i)) ^ 2 =
       (∑ v : V, ∑ _i : D, g v ^ 2) - 2 * (∑ v : V, ∑ i : D, g v * g (G.neighbor v i)) +
         ∑ v : V, ∑ i : D, g (G.neighbor v i) ^ 2 := by
-    have hsub (v : V) (i : D) :
-        (g v - g (G.neighbor v i)) ^ 2 =
-          g v ^ 2 - 2 * (g v * g (G.neighbor v i)) + g (G.neighbor v i) ^ 2 := by ring
-    simp only [hsub, sum_add_distrib, sum_sub_distrib, ← mul_sum]
+    sum_ring [sub_sq]
   have hleft : ∑ v : V, ∑ _i : D, g v ^ 2 = (Fintype.card D : ℝ) * ∑ v : V, g v ^ 2 := by
     simp only [sum_const, card_univ, nsmul_eq_mul, ← mul_sum]
   rw [hexp, hsum_neighbor_sq, hleft]; ring
@@ -527,22 +525,11 @@ private theorem radialTest_dirichlet_eq {V D : Type*} [Fintype V] [Fintype D] [D
         if p ∈ G.interedges (layerFinset G S k) (ballFinset G S k)ᶜ then w k ^ 2 else 0) +
        (∑ p : V × D,
         if p ∈ G.interedges (ballFinset G S k)ᶜ (layerFinset G S k) then w k ^ 2 else 0)) := by
-    simp_rw [g, radialTest_sq_diff_eq G S k w]
-    rw [sum_add_distrib, sum_add_distrib]
-    congr 1
-    rw [sum_comm]
-    exact sum_congr rfl fun _ _ => sum_add_distrib
+    sum_ring [g, radialTest_sq_diff_eq G S k w]
   rw [h1]
   simp_rw [hsum_ite, G.card_interedges_comm (layerFinset G S (_ + 1)),
-    G.card_interedges_comm (ballFinset G S k)ᶜ, mul_sum]
-  have h2 : ∀ j ∈ range k,
-      (#(G.interedges (layerFinset G S j) (layerFinset G S (j + 1))) : ℝ) *
-        (w j - w (j + 1)) ^ 2 +
-      (#(G.interedges (layerFinset G S j) (layerFinset G S (j + 1))) : ℝ) *
-        (w j - w (j + 1)) ^ 2 =
-      2 * ((#(G.interedges (layerFinset G S j) (layerFinset G S (j + 1))) : ℝ) *
-        (w j - w (j + 1)) ^ 2) := fun _ _ => by ring
-  rw [sum_congr rfl h2]; ring
+    G.card_interedges_comm (ballFinset G S k)ᶜ]
+  sum_ring
 
 /-- Single-ball Nilli (1991) quadratic-form lower bound on a regular multigraph. -/
 private theorem single_ball_quad_ge {V D : Type*} [Fintype V] [Fintype D] [DecidableEq V]
@@ -675,11 +662,7 @@ private theorem secondEigenvalue_ge_of_disjoint_test_funcs {V D : Type*} [Fintyp
       𝔼 v, f v * G.walk f v =
         (∑ v : V, ∑ i : D, f v * f (G.neighbor v i)) /
           ((Fintype.card V : ℝ) * (Fintype.card D : ℝ)) := by
-    rw [Fintype.expect_eq_sum_div_card]
-    have hinner (v : V) :
-        f v * G.walk f v = (∑ i : D, f v * f (G.neighbor v i)) / (Fintype.card D : ℝ) := by
-      rw [walk_apply, Fintype.expect_eq_sum_div_card, ← mul_div_assoc, mul_sum]
-    simp_rw [hinner, ← sum_div, div_div, mul_comm (Fintype.card D : ℝ)]
+    sum_ring [Fintype.expect_eq_sum_div_card, walk_apply, div_eq_mul_inv, mul_inv]
   rw [hexp_walk, Fintype.expect_eq_sum_div_card] at hray
   have hmul :
       ∑ v : V, ∑ i : D, f v * f (G.neighbor v i) ≤

@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Analysis.InnerProductSpace.Spectrum
 import Mathlib.Analysis.SpecialFunctions.Exp
@@ -230,8 +231,7 @@ noncomputable def stepOp : MarkovChain S →* Module.End ℝ (S → ℝ) where
     { toFun f x := ∑ y, (P x y).toReal * f y
       map_add' f g := funext fun x => by simp only [Pi.add_apply, mul_add, sum_add_distrib]
       map_smul' c f := funext fun x => by
-        simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_sum]
-        exact sum_congr rfl fun y _ => by ring }
+        sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply] }
   map_one' := LinearMap.ext fun f => funext fun x => sum_pure_toReal_mul (mem_univ x) f
   map_mul' P Q := LinearMap.ext fun f => funext fun x => sum_bind_mul (P x) Q f
 
@@ -446,10 +446,6 @@ theorem IsReversible.dirichletForm_eq_sub {P : MarkovChain S} {π : PMF S}
     (hrev : P.IsReversible π) (f : S → ℝ) :
     P.dirichletForm π f =
       (∑ x, (π x).toReal * f x ^ 2) - ∑ x, (π x).toReal * f x * P.stepOp f x := by
-  have hexp (x y : S) : (π x).toReal * (P x y).toReal * (f x - f y) ^ 2 =
-      (π x).toReal * (P x y).toReal * f x ^ 2 -
-        2 * ((π x).toReal * f x * ((P x y).toReal * f y)) +
-        (π x).toReal * (P x y).toReal * f y ^ 2 := by ring
   have h1 : ∑ x, ∑ y, (π x).toReal * (P x y).toReal * f x ^ 2 =
       ∑ x, (π x).toReal * f x ^ 2 := by
     refine sum_congr rfl fun x _ => ?_
@@ -459,13 +455,12 @@ theorem IsReversible.dirichletForm_eq_sub {P : MarkovChain S} {π : PMF S}
     rw [sum_comm]
     refine sum_congr rfl fun y _ => ?_
     simp_rw [hrev.toReal_mul_eq _ y, mul_assoc, ← mul_sum, ← sum_mul, sum_toReal, one_mul]
-  have hcross : ∑ x, ∑ y, 2 * ((π x).toReal * f x * ((P x y).toReal * f y)) =
-      2 * ∑ x, (π x).toReal * f x * P.stepOp f x := by
-    rw [mul_sum]
-    refine sum_congr rfl fun x _ => ?_
-    rw [← mul_sum, stepOp_apply, ← mul_sum]
-  unfold dirichletForm
-  simp_rw [hexp, sum_add_distrib, sum_sub_distrib, h1, h2, hcross]
+  have h : P.dirichletForm π f =
+      (1 / 2) * (∑ x, ∑ y, (π x).toReal * (P x y).toReal * f x ^ 2 +
+        ∑ x, ∑ y, (π x).toReal * (P x y).toReal * f y ^ 2) -
+        ∑ x, (π x).toReal * f x * P.stepOp f x := by
+    sum_ring [dirichletForm, stepOp_apply]
+  rw [h, h1, h2]
   ring
 
 theorem IsReversible.dirichletForm_le_two_mul {P : MarkovChain S} {π : PMF S}
@@ -702,21 +697,16 @@ private theorem IsReversible.spectralContraction_le_of_abs_sum_mul_stepOp_le
     have hdiff : 4 * t * ∑ x, (π x).toReal * P.stepOp f x ^ 2 =
         (∑ x, (π x).toReal * u x * P.stepOp u x) -
           ∑ x, (π x).toReal * v x * P.stepOp v x := by
-      rw [← sum_sub_distrib, show 4 * t * ∑ x, (π x).toReal * P.stepOp f x ^ 2 =
-          2 * t * ∑ x, (π x).toReal * f x * P.stepOp (P.stepOp f) x +
-            2 * t * ∑ x, (π x).toReal * P.stepOp f x ^ 2 by rw [hcomm]; ring,
-        mul_sum, mul_sum, ← sum_add_distrib]
-      refine sum_congr rfl fun x _ => ?_
-      simp only [u, v, map_add, map_sub, map_smul, Pi.add_apply, Pi.sub_apply, Pi.smul_apply,
-        smul_eq_mul]
-      ring
+      trans 2 * t * (∑ x, (π x).toReal * f x * P.stepOp (P.stepOp f) x) +
+          2 * t * ∑ x, (π x).toReal * P.stepOp f x ^ 2
+      · rw [hcomm]
+        ring
+      · sum_ring [u, v, map_add, map_sub, map_smul, Pi.add_apply, Pi.sub_apply, Pi.smul_apply,
+          smul_eq_mul]
     have hsum_sq : (∑ x, (π x).toReal * u x ^ 2) + ∑ x, (π x).toReal * v x ^ 2 =
         2 * (t ^ 2 * ∑ x, (π x).toReal * f x ^ 2 +
           ∑ x, (π x).toReal * P.stepOp f x ^ 2) := by
-      rw [← sum_add_distrib, mul_sum, ← sum_add_distrib, mul_sum]
-      refine sum_congr rfl fun x _ => ?_
-      simp only [u, v, Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-      ring
+      sum_ring [u, v, Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
     calc 4 * t * ∑ x, (π x).toReal * P.stepOp f x ^ 2
         ≤ |∑ x, (π x).toReal * u x * P.stepOp u x| +
             |∑ x, (π x).toReal * v x * P.stepOp v x| := by

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Family
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Security
 public import CslibFrontier.Crypto.Computational.LWE.Module.Native
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -212,26 +211,6 @@ attribute [local fun_prop]
   ComputableInPolyTime.addResidues
   ComputableInPolyTime.messageResidues
 
-private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.keySamplePublicKey {P : α → Params}
-    {sample : α → List Bool} (hP : ComputableInPolyTime P input encParams)
-    (hsample : ComputableInPolyTime sample input encBits) :
-    ComputableInPolyTime (fun x => keySamplePublicKey (P x) (sample x)) input encBits := by
-  realize_ppt [Cslib.Crypto.MLKEM.keySamplePublicKey]
-
-private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.extendedSamplePublicKey
-    {P : α → Params} {sample : α → List Bool} (hP : ComputableInPolyTime P input encParams)
-    (hsample : ComputableInPolyTime sample input encBits) :
-    ComputableInPolyTime (fun x => extendedSamplePublicKey (P x) (sample x)) input encBits := by
-  realize_ppt [Cslib.Crypto.MLKEM.extendedSamplePublicKey]
-
-private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.extendedSampleCiphertext
-    {P : α → Params} {sample m : α → List Bool} (hP : ComputableInPolyTime P input encParams)
-    (hsample : ComputableInPolyTime sample input encBits)
-    (hm : ComputableInPolyTime m input encBits) :
-    ComputableInPolyTime (fun x => extendedSampleCiphertext (P x) (sample x) (m x)) input
-      encBits := by
-  realize_ppt [Cslib.Crypto.MLKEM.extendedSampleCiphertext]
-
 end PolyTime
 
 /-! ### The reductions -/
@@ -311,9 +290,7 @@ private theorem isPPT_mlweWordReduction [∀ κ, NeZero (P κ).q] {r : ℕ → �
     (ComputableInPolyTime.of_eq fun _ => rfl)).congr
     fun x => (heval x.secParam x.matrix x.target).symm
 
-attribute [local fun_prop]
-  ComputableInPolyTime.encDetWord
-  ComputableInPolyTime.keySamplePublicKey
+attribute [local fun_prop] ComputableInPolyTime.encDetWord
 
 /-- **The public-key hop is uniform strict PPT** when the parameters are computable in polynomial
 time and `A` is uniform strict PPT. -/
@@ -324,8 +301,8 @@ theorem isPPT_keyReduction [∀ κ, NeZero (P κ).q] (hP : ComputableInPolyTime 
     let coins ← BitString.sampleList (coinLength (P x.1))
     return encDetWord (P x.1) (keySamplePublicKey (P x.1) x.2) msg coins
   refine isPPT_mlweWordReduction hP hA b keySamplePublicKey
-    (ComputableInPolyTime.keySamplePublicKey (hP.comp (by fun_prop)) (by fun_prop))
-    ctOf (by realize_ppt [ctOf, coinLength]) (keyReduction P A b) ?_
+    (by realize_ppt [keySamplePublicKey])
+    ctOf (by realize_ppt [ctOf, coinLength, keySamplePublicKey]) (keyReduction P A b) ?_
   intro κ M t
   simp only [keyReduction, mlweKeyReduction, mlweWordReduction, keySamplePublicKey_encodeSample,
     wordAdversary, pmf_norm]
@@ -345,10 +322,9 @@ theorem isPPT_ciphertextReduction [∀ κ, NeZero (P κ).q]
     (hP : ComputableInPolyTime P encUnary encParams) {A : Encryption.WordAdversary}
     (hA : A.IsPPT) (b : Bool) : (ciphertextReduction P A b).IsPPT := by
   refine isPPT_mlweWordReduction hP hA b extendedSamplePublicKey
-    (ComputableInPolyTime.extendedSamplePublicKey (hP.comp (by fun_prop)) (by fun_prop))
+    (by realize_ppt [extendedSamplePublicKey])
     (fun x msg => pure (extendedSampleCiphertext (P x.1) x.2 msg))
-    (ComputableInPolyTime.extendedSampleCiphertext
-      (hP.comp (by fun_prop)) (by fun_prop) (by fun_prop)).isPPTOn
+    (by realize_ppt [extendedSampleCiphertext])
     (ciphertextReduction P A b) ?_
   intro κ M w
   simp only [ciphertextReduction, mlweReduction, mlweWordReduction,

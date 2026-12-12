@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Advice
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.Finset.Tournament
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Set.Finite.List
@@ -113,11 +114,8 @@ theorem exists_advice_polyTime_of_mem_PSel {α : Type} {enc : α ↪ List Bool} 
   refine ⟨fun p => p.1.any fun y => decide (f p.2 y = p.2 ∨ f y p.2 = p.2), by polytime, adv,
     fun n => ?_, fun a => ?_⟩
   · rw [length_encList]
-    refine (List.sum_le_length_nsmul _ (2 * n + 1) fun x hx => ?_).trans
-      ((List.length_map _).symm ▸ smul_eq_mul ((adv n).length) _ ▸
-        Nat.mul_le_mul_right (2 * n + 1) (hadv n).1)
-    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-    rw [((hadv n).2.1 y hy).2]
+    exact (List.sum_map_le_length_mul fun y hy => by rw [((hadv n).2.1 y hy).2]).trans
+      (Nat.mul_le_mul_right (2 * n + 1) (hadv n).1)
   · simp only [(hadv _).2.2 a rfl, List.any_eq_true, decide_eq_true_eq]
 
 open Circuits.Boolean in

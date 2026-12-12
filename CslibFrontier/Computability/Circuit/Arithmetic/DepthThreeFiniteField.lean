@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.FieldTheory.Finite.Basic
@@ -325,13 +326,7 @@ private theorem exists_affine_of_productDepth_eq_zero {K : Type u} [CommRing K] 
         exact Nat.eq_zero_of_le_zero ((Finset.le_sup (Finset.mem_univ j)).trans hF.le)
       choose coeff c₀ hc using fun j => ih j (harg j)
       refine ⟨fun i => ∑ j : Fin m, c j * coeff j i, ∑ j : Fin m, c j * c₀ j, ?_⟩
-      rw [SPFormula.polynomial_add]
-      simp_rw [hc, mul_add, Finset.mul_sum, Finset.sum_add_distrib, map_sum, Finset.sum_mul]
-      congr 1
-      · rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by
-          simp [map_mul, mul_assoc]
-      · simp [map_mul]
+      sum_ring [SPFormula.polynomial_add, hc, map_sum, map_mul]
     | mul m =>
       simp [SPFormula.productDepth_mul] at hF
     | const a =>
@@ -534,17 +529,11 @@ private theorem exists_ofAffine_eq_linSupport_sum {K : Type u} [CommRing K] {N :
   refine ⟨DepthThreeTerm.ofAffine (fun i => ∑ H ∈ linSupport, f H * (hcoeff H).1 i)
     (∑ H ∈ linSupport, f H * (hcoeff H).2), ?_⟩
   rw [DepthThreeTerm.polynomial_ofAffine]
-  have hsum1 : ∑ i : Fin N, C (∑ H ∈ linSupport, f H * (hcoeff H).1 i) * X i =
-      ∑ H ∈ linSupport, ∑ i : Fin N, C (f H) * (C ((hcoeff H).1 i) * X i) := by
-    simp_rw [map_sum, map_mul, Finset.sum_mul]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun H _ => Finset.sum_congr rfl fun i _ => mul_assoc _ _ _
-  have hsum2 : (C (σ := Fin N) (∑ H ∈ linSupport, f H * (hcoeff H).2)) =
-      ∑ H ∈ linSupport, C (f H) * C ((hcoeff H).2) := by
-    simp [map_sum, map_mul]
-  rw [hsum1, hsum2, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun H hH => ?_
-  rw [smul_eq_C_mul, hhcoeff H hH, mul_add, Finset.mul_sum]
+  have hrhs : ∑ H ∈ linSupport, f H • H.polynomial =
+      ∑ H ∈ linSupport, C (f H) * ((∑ i : Fin N, C ((hcoeff H).1 i) * X i) + C ((hcoeff H).2)) :=
+    Finset.sum_congr rfl fun H hH => by rw [smul_eq_C_mul, hhcoeff H hH]
+  rw [hrhs]
+  sum_ring [map_sum, map_mul]
 
 /-- Any `SPCircuit` of `productDepth ≤ 1` collapses into a `DepthThreeCircuit` of top fan-in at
 most `circ.size + 1` computing the exact same formal polynomial. -/
@@ -719,9 +708,7 @@ private def dotLinMap {K : Type u} [Field K] {σ : Type v} [Fintype σ] {t : ℕ
   toFun x a := ∑ i : σ, w a i * x i
   map_add' x y := funext fun a => by
     simp only [Pi.add_apply, mul_add, Finset.sum_add_distrib]
-  map_smul' r x := funext fun a => by
-    simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun i _ => by ring
+  map_smul' r x := funext fun a => by sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
 
 private theorem surjective_dotLin_of_linearIndependent {K : Type u} [Field K]
     {σ : Type v} [Fintype σ] {t : ℕ} {w : Fin t → σ → K} (hw : LinearIndependent K w) :
@@ -867,12 +854,10 @@ private theorem exists_aeval_linBasis_eq_polynomial {K : Type u} [Field K]
     rw [map_sum] at hcoe
     simpa [c, map_smul] using hcoe.symm
   have hlin : (∑ a : Fin r, C (c j a) * Y a) = ∑ i : σ, C (T.term.coefficients j i) * X i := by
-    simp only [Y, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    have hci : T.term.coefficients j i = ∑ a : Fin r, c j a * ((b a : T.linSpace) : σ → K) i := by
+    have hci (i : σ) : T.term.coefficients j i =
+        ∑ a : Fin r, c j a * ((b a : T.linSpace) : σ → K) i := by
       simpa [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using congrFun hj_vec i
-    simp_rw [← mul_assoc, ← C_mul, ← Finset.sum_mul, ← map_sum, ← hci]
+    sum_ring [Y, hci, map_sum, map_mul]
   rw [hlin]
 
 /-- **Low-rank degree reduction**: a `DepthThreeTerm` of linear rank strictly less than `t` agrees
@@ -1722,16 +1707,9 @@ private theorem hankel_weighted_moment_eq_zero (K : Type u) [Field K] [Fintype K
       rw [Polynomial.eval_sub, Polynomial.eval_pow, Polynomial.eval_X, eval_finset_sum_poly]
       congr 1
       exact Finset.sum_congr rfl fun j _ => by simp
-    simp_rw [hB_eval]
-    simp only [mul_sub, sub_mul, Finset.sum_sub_distrib, Finset.sum_mul, Finset.mul_sum]
-    congr 1
-    · exact Finset.sum_congr rfl fun s _ => by rw [mul_assoc, ← pow_add, add_comm k m]
-    · rw [Finset.sum_comm]
-      simp only [Matrix.mulVec, dotProduct, Hk, Matrix.map_apply, Matrix.mul_apply,
-        hankelMatLeft, hankelMatRight, Matrix.of_apply, map_sum, map_mul, eval_C, eval_X]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [Finset.sum_mul]
-      exact Finset.sum_congr rfl fun s _ => by simp only [m']; ring
+    sum_ring [hB_eval, rhs, pow_add, Matrix.mulVec, dotProduct, Hk, Matrix.map_apply,
+      Matrix.mul_apply, hankelMatLeft, hankelMatRight, Matrix.of_apply, map_sum, map_mul,
+      eval_C, eval_X, m']
   exact hsum_eq.trans (by rw [hHu, sub_self])
 
 /-- **Hankel–Nullstellensatz dual basis theorem** ([GrigorievKarpinski1998],
@@ -1899,8 +1877,7 @@ private theorem evalTail_eq_zero_of_tensor_sum_eq_zero (K : Type u) [Field K] [F
       simp only [Polynomial.eval_smul, smul_eq_mul]
     rw [hP_eval]
     convert hy' using 1
-    simp only [evalTail, Finset.sum_mul, Gp]
-    exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun d' _ => by ring
+    sum_ring [evalTail, Gp]
   have hP_zero : P = 0 := by
     by_contra hPne
     have hle := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero (s := (Finset.univ : Finset K))
@@ -2035,8 +2012,7 @@ private theorem card_le_of_span_range_eq_top {L ι α : Type*} [Field L] [Fintyp
       map_add' := fun c₁ c₂ => funext fun y => by
         simp only [Pi.add_apply, add_mul, Finset.sum_add_distrib]
       map_smul' := fun r c => funext fun y => by
-        simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-        exact Finset.sum_congr rfl fun i _ => by ring }
+        sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply] }
   have hT_surj : Function.Surjective T := fun f => by
     obtain ⟨c, hc⟩ := (Submodule.mem_span_range_iff_exists_fun L).mp (hspan ▸ Submodule.mem_top)
     exact ⟨c, funext fun y => by simpa [T] using congrFun hc y⟩
@@ -2113,23 +2089,20 @@ private theorem three_mul_sum_range_centered_sq (n : ℕ) :
     | succ k ihk =>
       rw [Finset.sum_range_succ]
       push_cast
-      have hs : ∀ a ∈ Finset.range k,
-          (2 * (a : ℤ) + 1 - ((k : ℤ) + 1)) = (2 * (a : ℤ) + 1 - (k : ℤ)) - 1 := fun a _ => by
-        ring
-      rw [Finset.sum_congr rfl hs, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_range,
-        nsmul_eq_mul, mul_one, ihk]
-      ring
+      have hstep : ∑ a ∈ Finset.range k, (2 * (a : ℤ) + 1 - ((k : ℤ) + 1)) =
+          (∑ a ∈ Finset.range k, (2 * (a : ℤ) + 1 - (k : ℤ))) - (k : ℤ) := by
+        sum_ring [Finset.card_range]
+      linarith
   induction n with
   | zero => simp
   | succ n ih =>
     rw [Finset.sum_range_succ]
     push_cast
-    have hshift : ∀ a ∈ Finset.range n,
-        (2 * (a : ℤ) + 1 - ((n : ℤ) + 1)) ^ 2 =
-          (2 * (a : ℤ) + 1 - (n : ℤ)) ^ 2 - 2 * (2 * (a : ℤ) + 1 - (n : ℤ)) + 1 := fun a _ => by
-      ring
-    rw [Finset.sum_congr rfl hshift, Finset.sum_add_distrib, Finset.sum_sub_distrib,
-      ← Finset.mul_sum, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one, hzero n]
+    have hshift : ∑ a ∈ Finset.range n, (2 * (a : ℤ) + 1 - ((n : ℤ) + 1)) ^ 2 =
+        (∑ a ∈ Finset.range n, (2 * (a : ℤ) + 1 - (n : ℤ)) ^ 2) -
+          2 * (∑ a ∈ Finset.range n, (2 * (a : ℤ) + 1 - (n : ℤ))) + (n : ℤ) := by
+      sum_ring [← sub_sub, sub_sq, mul_one, mul_sub, mul_add, Finset.card_range]
+    rw [hshift, hzero n]
     linear_combination ih
 
 private theorem three_mul_sum_centeredWeight_sq (q : ℕ) :
@@ -2199,20 +2172,12 @@ private theorem q_mul_sum_blockSum_sq (q B : ℕ) :
     rw [sum_blockSum_cons_eq q B (fun z => z ^ 2)]
     have hsplit : ∑ a : Fin q, ∑ v : Fin B → Fin q, (centeredWeight q a + blockSum q B v) ^ 2 =
         (q : ℤ) ^ B * M₂ + (q : ℤ) * ∑ v : Fin B → Fin q, (blockSum q B v) ^ 2 := by
-      have hexp : ∀ a : Fin q,
-          (∑ v : Fin B → Fin q, (centeredWeight q a + blockSum q B v) ^ 2) =
-            (q : ℤ) ^ B * (centeredWeight q a) ^ 2 + ∑ v : Fin B → Fin q, (blockSum q B v) ^ 2 := by
-        intro a
-        have he1 : ∑ v : Fin B → Fin q, (centeredWeight q a + blockSum q B v) ^ 2 =
-            ∑ v : Fin B → Fin q, ((centeredWeight q a) ^ 2 +
-              2 * centeredWeight q a * blockSum q B v + (blockSum q B v) ^ 2) :=
-          Finset.sum_congr rfl fun v _ => by ring
-        rw [he1, Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-          Fintype.card_fun, Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow,
-          ← Finset.mul_sum, sum_blockSum_eq_zero, mul_zero, add_zero]
-        simp
-      rw [Finset.sum_congr rfl (fun a _ => hexp a), Finset.sum_add_distrib, ← Finset.mul_sum,
-        Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+      have hexp : ∑ a : Fin q, ∑ v : Fin B → Fin q, (centeredWeight q a + blockSum q B v) ^ 2 =
+          (q : ℤ) ^ B * M₂ + 2 * (∑ a : Fin q, centeredWeight q a) *
+            (∑ v : Fin B → Fin q, blockSum q B v) +
+          (q : ℤ) * ∑ v : Fin B → Fin q, (blockSum q B v) ^ 2 := by
+        sum_ring [add_sq, M₂, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]
+      rw [hexp, sum_blockSum_eq_zero, mul_zero, add_zero]
     rw [hsplit, mul_add, ih]
     push_cast
     ring
@@ -2224,29 +2189,19 @@ private theorem sum_blockSum_cons_pow_four (q B : ℕ) :
           (∑ v : Fin B → Fin q, (blockSum q B v) ^ 2) +
         (q : ℤ) * ∑ v : Fin B → Fin q, (blockSum q B v) ^ 4 := by
   rw [sum_blockSum_cons_eq q B (fun z => z ^ 4)]
-  have hexp : ∀ a : Fin q,
-      (∑ v : Fin B → Fin q, (centeredWeight q a + blockSum q B v) ^ 4) =
-        (q : ℤ) ^ B * (centeredWeight q a) ^ 4 +
-          6 * (centeredWeight q a) ^ 2 * ∑ v : Fin B → Fin q, (blockSum q B v) ^ 2 +
-          ∑ v : Fin B → Fin q, (blockSum q B v) ^ 4 := by
-    intro a
-    have he1 : ∑ v : Fin B → Fin q, (centeredWeight q a + blockSum q B v) ^ 4 =
-        ∑ v : Fin B → Fin q, ((centeredWeight q a) ^ 4 +
-          4 * (centeredWeight q a) ^ 3 * blockSum q B v +
-          6 * (centeredWeight q a) ^ 2 * (blockSum q B v) ^ 2 +
-          4 * centeredWeight q a * (blockSum q B v) ^ 3 +
-          (blockSum q B v) ^ 4) :=
-      Finset.sum_congr rfl fun v _ => by ring
-    rw [he1, Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_add_distrib,
-      Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fun,
-      Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, ← Finset.mul_sum, ← Finset.mul_sum,
-      ← Finset.mul_sum, sum_blockSum_eq_zero, sum_blockSum_cube_eq_zero, mul_zero, mul_zero,
-      add_zero, add_zero]
-    simp
-  rw [Finset.sum_congr rfl (fun a _ => hexp a), Finset.sum_add_distrib, Finset.sum_add_distrib,
-    ← Finset.mul_sum, ← Finset.sum_mul, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-    nsmul_eq_mul]
-  simp_rw [← Finset.mul_sum]
+  have hpow4 : ∀ x y : ℤ,
+      (x + y) ^ 4 = x ^ 4 + 4 * x ^ 3 * y + 6 * x ^ 2 * y ^ 2 + 4 * x * y ^ 3 + y ^ 4 :=
+    fun x y => by ring
+  have hexp : ∑ a : Fin q, ∑ v : Fin B → Fin q, (centeredWeight q a + blockSum q B v) ^ 4 =
+      (q : ℤ) ^ B * (∑ a : Fin q, (centeredWeight q a) ^ 4) +
+        4 * (∑ a : Fin q, (centeredWeight q a) ^ 3) * (∑ v : Fin B → Fin q, blockSum q B v) +
+        6 * (∑ a : Fin q, (centeredWeight q a) ^ 2) *
+          (∑ v : Fin B → Fin q, (blockSum q B v) ^ 2) +
+        4 * (∑ a : Fin q, centeredWeight q a) * (∑ v : Fin B → Fin q, (blockSum q B v) ^ 3) +
+        (q : ℤ) * ∑ v : Fin B → Fin q, (blockSum q B v) ^ 4 := by
+    sum_ring [hpow4, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]
+  rw [hexp, sum_blockSum_eq_zero, sum_blockSum_cube_eq_zero]
+  ring
 
 private theorem q_sq_mul_sum_blockSum_pow_four_le (q B : ℕ) :
     (q : ℤ) ^ 2 * ∑ u : Fin B → Fin q, (blockSum q B u) ^ 4 ≤
@@ -2431,9 +2386,7 @@ private theorem sq_sum_le_card_mul_sum_sq_int {α : Type*} (S : Finset α) (f : 
     Finset.sum_nonneg fun x _ => Finset.sum_nonneg fun y _ => sq_nonneg _
   have hid : ∑ x ∈ S, ∑ y ∈ S, (f x - f y) ^ 2 =
       2 * ((S.card : ℤ) * ∑ x ∈ S, (f x) ^ 2) - 2 * (∑ x ∈ S, f x) ^ 2 := by
-    simp_rw [sub_sq, Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_const,
-      nsmul_eq_mul, mul_assoc, ← Finset.mul_sum, ← Finset.sum_mul, sq]
-    ring
+    sum_ring [sub_sq]
   linarith
 
 private theorem paleyZygmund_block_tail (q : ℕ) (hq : 2 ≤ q) :
@@ -2663,9 +2616,7 @@ private theorem disjoint_goodMonoms_tailSet (q m : ℕ) (hq : 2 ≤ q) (hm : 100
   have hd2 := (Finset.mem_filter.mp h2).2
   have hsum_rel : blockSum q m d =
       2 * (∑ i : Fin m, (d i : ℤ)) - ((q : ℤ) - 1) * (m : ℤ) := by
-    simp only [blockSum, centeredWeight, Finset.sum_sub_distrib, Finset.sum_const,
-      Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← Finset.mul_sum]
-    ring
+    sum_ring [blockSum, centeredWeight, Fintype.card_fin]
   have hd1_int : 2 * (∑ i : Fin m, (d i : ℤ)) ≤
       ((q : ℤ) - 1) * (m : ℤ) + 2 * (((q : ℤ) - 1) * (t : ℤ)) := by
     have hcast : ((2 * (∑ i : Fin m, (d i : ℕ)) : ℕ) : ℤ) ≤

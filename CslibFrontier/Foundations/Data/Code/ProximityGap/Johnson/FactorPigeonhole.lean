@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Siegel
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.RingTheory.Polynomial.UniqueFactorization
 
@@ -163,10 +164,8 @@ theorem exists_irreducible_factor_pigeonhole {ι : Type*} [Fintype ι] [Decidabl
       ((Multiset.toFinset_prod_dvd_prod fs).trans ⟨C c, by rw [hQ_eq, mul_comm]⟩) hQ0).trans hQdeg
   let T_nz := T.filter fun z => evZ₂ z Q ≠ 0
   have hT_nz_card : #T - B_Z ≤ #T_nz := by
-    have h := Finset.card_filter_add_card_filter_not (s := T) (p := fun z => evZ₂ z Q = 0)
-    have hbad := (card_filter_evZ₂_eq_zero_le hQ0 T).trans hQdegZ
-    change #(T.filter fun z => evZ₂ z Q = 0) + #T_nz = #T at h
-    omega
+    rw [show #T_nz = #T - #(T.filter fun z => evZ₂ z Q = 0) from Finset.card_filter_not T _]
+    exact Nat.sub_le_sub_left ((card_filter_evZ₂_eq_zero_le hQ0 T).trans hQdegZ) #T
   let T_of : F[X][X][X] → Finset F := fun R =>
     T.filter fun z => ∃ P : F[X], P.natDegree ≤ d ∧ (evZ₂ z R).eval P = 0 ∧
       B_W ≤ ∑ i ∈ Finset.univ.filter (fun i => P.eval (α i) = (curveWord u i).eval z), W i

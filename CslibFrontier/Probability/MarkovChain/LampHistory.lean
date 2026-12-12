@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MarkovChain.LampChain
 public import CslibFrontier.Probability.MarkovChain.PathLaw
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.PMFSwap
 
@@ -248,29 +249,10 @@ private theorem map_project_histWalk [NeZero r] [NeZero m] (P : V → PMF V) (ha
 private theorem pi_fin_succ {W : Type} [Finite W] (ν : PMF W) (t : ℕ) :
     PMF.pi (fun _ : Fin (t + 1) => ν) =
       (PMF.pi fun _ : Fin t => ν).bind fun ω => ν.map (Fin.snoc ω) := by
-  classical
-  have := Fintype.ofFinite W
   ext ω'
-  rw [PMF.pi_apply, PMF.bind_apply, tsum_fintype, Fin.prod_univ_castSucc]
-  have h : ∀ ω : Fin t → W, (PMF.pi fun _ : Fin t => ν) ω * (ν.map (Fin.snoc ω)) ω' =
-      if ω = Fin.init ω' then (∏ i, ν (ω i)) * ν (ω' (Fin.last t)) else 0 := by
-    intro ω
-    rw [PMF.pi_apply, PMF.map_apply, tsum_fintype]
-    split_ifs with hω
-    · subst hω
-      rw [sum_eq_single (ω' (Fin.last t))]
-      · rw [ite_eq_left (Fin.snoc_init_self ω').symm]
-      · intro x _ hx
-        rw [ite_eq_right]
-        intro h
-        exact hx (by rw [h]; simp)
-      · simp
-    · rw [sum_eq_zero fun x _ => ?_, mul_zero]
-      rw [ite_eq_right]
-      intro h
-      exact hω (by rw [h]; simp)
-  simp only [h, sum_ite_eq', mem_univ, ite_true]
-  rfl
+  rw [PMF.bind_map_apply_eq_of_unique _ (a₀ := Fin.init ω') (b₀ := ω' (Fin.last t))
+    (Fin.snoc_init_self ω') fun _ _ _ _ h => ⟨by rw [← h]; simp, by rw [← h]; simp⟩,
+    PMF.pi_apply, PMF.pi_apply, Fin.prod_univ_castSucc]; rfl
 
 /-- The deterministic schedule `ω` of moves, applied in order. -/
 private noncomputable def detWalk (P : V → PMF V) (hash : (Fin r → V) → A) :

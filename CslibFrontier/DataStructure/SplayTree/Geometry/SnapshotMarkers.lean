@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.SplayTree.Geometry.CoarseProfile
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SevenMarker
 import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotConflicts
 import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGridCounting
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -246,17 +247,13 @@ private theorem card_markerVirtualRows_le {n : ℕ} {X : List (Fin n)} {G : Hist
   let M := fun v : ℕ × ℕ => (E.filter fun p => sourceVertex X D G p = v).image Prod.fst
   let C := fun v : ℕ × ℕ => (M v).image (Finset.orderedChunkIndex (W v) k)
   let R := fun v : ℕ × ℕ => (C v).image fun i => toLex (v.1, toLex (v.2, i))
-  have hsub : markerVirtualRows X G D k region E ⊆ V.biUnion R := fun r hr => by
-    obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hr
-    let v := sourceVertex X D G p
-    refine Finset.mem_biUnion.mpr ⟨v, Finset.mem_image.mpr ⟨p, hp, rfl⟩,
-      Finset.mem_image.mpr ⟨Finset.orderedChunkIndex (W v) k p.1, Finset.mem_image.mpr
-        ⟨p.1, Finset.mem_image.mpr ⟨p, Finset.mem_filter.mpr ⟨hp, rfl⟩, rfl⟩, rfl⟩, rfl⟩⟩
-  calc
-    _ ≤ (V.biUnion R).card := Finset.card_le_card hsub
-    _ ≤ ∑ v ∈ V, (R v).card := Finset.card_biUnion_le
-    _ ≤ ∑ v ∈ V, (C v).card := Finset.sum_le_sum fun _ _ => Finset.card_image_le
-    _ ≤ _ := Finset.sum_card_image_orderedChunkIndex_le V W M k
+  refine (Finset.card_le_sum_of_forall_exists R (fun r hr => ?_)
+    fun _ _ => Finset.card_image_le).trans (Finset.sum_card_image_orderedChunkIndex_le V W M k)
+  obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hr
+  let v := sourceVertex X D G p
+  exact ⟨v, Finset.mem_image.mpr ⟨p, hp, rfl⟩,
+    Finset.mem_image.mpr ⟨Finset.orderedChunkIndex (W v) k p.1, Finset.mem_image.mpr
+      ⟨p.1, Finset.mem_image.mpr ⟨p, Finset.mem_filter.mpr ⟨hp, rfl⟩, rfl⟩, rfl⟩, rfl⟩⟩
 
 /-- The groups indexed by the constructed virtual rows partition the input family. -/
 private theorem sum_card_markerRowGroups {n : ℕ} (X : List (Fin n)) (G : History n)

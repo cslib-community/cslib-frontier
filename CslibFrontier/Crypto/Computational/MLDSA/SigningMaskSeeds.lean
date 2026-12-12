@@ -370,7 +370,7 @@ background table, and the signer and scorer use the shared table. With `deviceSe
 the device reads the shared table. With `false` it reads the background throughout its execution.
 The same setup seed and tape determine the installed addresses and the actual signing run. -/
 @[expose] noncomputable def maskSeedGame (C : QuantumSigningForger) (s : Level) (base : Xofs)
-    {a b n : ℕ} (ha : 1024 ≤ a) (hb : 64 ≤ b) (_hn : C.SigningCallsLe n)
+    {a b n : ℕ} (ha : 1024 ≤ a) (hb : 64 ≤ b)
     (hsize : n ≤ 2 ^ 256) (deviceSeesRows : Bool) (score : SignedMatrixTrial s → Bool) : Game :=
   withMaskSeedOracles s base ha hb hsize fun t seed pair =>
     C.scoreWithSetup s (if deviceSeesRows then pair.shared else pair.background)
@@ -380,10 +380,10 @@ The same setup seed and tape determine the installed addresses and the actual si
 signed-trial event law of the distinct-hedge game. This is the shared-device side of the
 comparison with a background-only device. -/
 theorem shared_maskSeedGame_eq_distinctHedgeGame (C : QuantumSigningForger) (s : Level)
-    (base : Xofs) {a b n : ℕ} (ha : 1024 ≤ a) (hb : 64 ≤ b) (hn : C.SigningCallsLe n)
+    (base : Xofs) {a b n : ℕ} (ha : 1024 ≤ a) (hb : 64 ≤ b)
     (hsize : n ≤ 2 ^ 256) (score : SignedMatrixTrial s → Bool) :
-    C.maskSeedGame s base ha hb hn hsize true score =
-      C.distinctHedgeGame s base a b hn hsize score := by
+    C.maskSeedGame s base ha hb hsize true score =
+      C.distinctHedgeGame s base a b n hsize score := by
   simp only [maskSeedGame, withMaskSeedOracles, distinctHedgeGame, fixedHedgeGame, pmf_norm,
     ↓reduceIte]
   pmf_swap with t seed

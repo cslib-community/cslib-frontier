@@ -17,7 +17,6 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
@@ -153,8 +152,6 @@ private theorem isPPTOn_sigToOwfForgerBody (S : SignatureScheme)
     {adversary : Inverter} (hadversary : IsPPT encBits adversary) :
     IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p : ℕ × List Bool => sigToOwfForgerBody S evaluate schedule adversary p.1 p.2) := by
-  have := isPPTOn_sampleDyadicIndex (input := encProd encUnary encBits)
-    (bound := fun p : ℕ × List Bool => schedule (p.1 + 1)) (by realize_ppt)
   realize_ppt [sigToOwfForgerBody]
 
 /-- Any digital signature scheme that is existentially unforgeable under one-time chosen-message
@@ -289,7 +286,7 @@ attribute [local fun_prop] computableInPolyTime_frames IsPPTOn.replicate
 theorem isPPTOn_lamportKeyGen {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits) :
     IsPPTOn encUnary (encProd encBits encBits) (lamportKeyGen f) := by
-  ppt [lamportKeyGen]
+  realize_ppt [lamportKeyGen]
 
 @[program_certificate]
 theorem isPPTOn_lamportSign :
@@ -459,13 +456,7 @@ theorem isPPT_lamportInverter {f : List Bool → List Bool}
     IsPPT encBits (lamportInverter f hf adversary) := by
   have := (lamportScheme f hf).isPPTOn_run_oneTimeSigningOracle hadversary
   have := isPPTOn_lamportSimKeys hf
-  have hj := isPPTOn_sampleDyadicIndex (input := encProd encUnary encBits)
-    (bound := fun p : ℕ × List Bool => 2 * p.1) (by realize_ppt)
-  have := ComputableInPolyTime.unary_div_const 2
-  unfold lamportInverter
-  exact (hj.bind_with
-    (IsPPTOn.ite (ComputableInPolyTime.unary_lt' (by realize_ppt) (by realize_ppt))
-      (by realize_ppt) (by realize_ppt))).isPPT
+  realize_ppt [lamportInverter]
 
 private theorem map_true_le_sum_of_pointwise {β : Type*} {m : ℕ}
     (p : PMF β) (win : β → Bool) (q : ℕ → PMF β) (invWin : ℕ → β → Bool)

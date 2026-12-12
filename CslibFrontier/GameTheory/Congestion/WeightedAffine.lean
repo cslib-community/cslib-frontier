@@ -12,6 +12,7 @@ public import CslibFrontier.GameTheory.Congestion.Weighted
 public import CslibFrontier.GameTheory.Strategic.Nash
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FinCases
@@ -208,9 +209,8 @@ theorem sum_cost_update_le_socialCost_add [Fintype E] {a b : E → ℝ} (ha : �
   have hdev (i : ι) : W.toCostGame.cost i (Function.update s i (s' i)) ≤
       (W.weight i * ∑ e ∈ W.resources i (s' i), (a e * W.load s e + b e)) +
         ∑ e ∈ W.resources i (s' i), a e * W.weight i ^ 2 := by
-    refine (mul_le_mul_of_nonneg_left (W.unitCost_update_le ha hl (hw i) (s' i)) (hw i)).trans_eq ?_
-    rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun _ _ => by ring
+    refine (mul_le_mul_of_nonneg_left (W.unitCost_update_le ha hl (hw i) (s' i)) (hw i)).trans_eq
+      (by sum_ring)
   have hexch_sq : (∑ i, ∑ e ∈ W.resources i (s' i), a e * W.weight i ^ 2) =
       ∑ e, a e * ∑ i with e ∈ W.resources i (s' i), W.weight i ^ 2 := by
     simp_rw [Finset.mul_sum, Finset.sum_filter]
@@ -228,8 +228,7 @@ theorem sum_cost_update_le_socialCost_add [Fintype E] {a b : E → ℝ} (ha : �
           add_le_add_right (Finset.sum_le_sum fun e _ =>
             mul_le_mul_of_nonneg_left (W.sum_sq_weight_le_sq_load hw s' e) (ha e)) _
     _ = W.toCostGame.socialCost s' + ∑ e, a e * W.load s e * W.load s' e := by
-          rw [W.socialCost_toCostGame s', ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
-          exact Finset.sum_congr rfl fun e _ => by rw [hl]; ring
+          sum_ring [W.socialCost_toCostGame s', hl]
 
 /-- **Equilibrium inequality for weighted affine congestion games** ([Roughgarden2007Routing],
 §18.4.2, Lemma 18.25, Eq. (18.9), pp. 476–477): at any pure Nash equilibrium `s`,
@@ -256,8 +255,7 @@ theorem isSmooth_of_hasAffineLatencies (h : W.HasAffineLatencies) (hw : ∀ i, 0
     _ ≤ W.toCostGame.socialCost s' + ∑ e, a e * W.load s e * W.load s' e :=
           W.sum_cost_update_le_socialCost_add ha hl hw s s'
     _ = ∑ e, (a e * (W.load s' e ^ 2 + W.load s' e * W.load s e) + b e * W.load s' e) := by
-          rw [W.socialCost_toCostGame s', ← Finset.sum_add_distrib]
-          exact Finset.sum_congr rfl fun e _ => by rw [hl]; ring
+          sum_ring [W.socialCost_toCostGame s', hl]
     _ ≤ ∑ e, ((5 + Real.sqrt 5) / 4 * (W.load s' e * W.latency e (W.load s' e)) +
             (Real.sqrt 5 - 1) / 4 * (W.load s e * W.latency e (W.load s e))) :=
           Finset.sum_le_sum fun e _ => by
@@ -267,8 +265,7 @@ theorem isSmooth_of_hasAffineLatencies (h : W.HasAffineLatencies) (hw : ∀ i, 0
               mul_nonneg (hb e) (W.load_nonneg hw s' e), mul_nonneg (hb e) (W.load_nonneg hw s e)]
     _ = (5 + Real.sqrt 5) / 4 * W.toCostGame.socialCost s' +
           (Real.sqrt 5 - 1) / 4 * W.toCostGame.socialCost s := by
-          rw [W.socialCost_toCostGame s', W.socialCost_toCostGame s, Finset.sum_add_distrib,
-            Finset.mul_sum, Finset.mul_sum]
+          sum_ring [W.socialCost_toCostGame s', W.socialCost_toCostGame s]
 
 /-- **Awerbuch–Azar–Epstein theorem: pure Price of Anarchy at most `(3 + √5) / 2`**
 ([AwerbuchAzarEpstein2005]; [Roughgarden2007Routing], §18.4.2, Theorem 18.23, pp. 476–477). -/

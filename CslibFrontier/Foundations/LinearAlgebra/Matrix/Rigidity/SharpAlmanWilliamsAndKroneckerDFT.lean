@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.Data.Code.HammingBound
+import CslibFrontier.Foundations.Data.MvPolynomial.ConsecutiveLayers
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.AlmanWilliams
 import CslibFrontier.Probability.Concentration
@@ -23,6 +24,7 @@ import CslibFrontier.Probability.PMF.UniformBridge
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -357,7 +359,8 @@ private theorem walsh_off_band_hoeffding_le {n : ℕ} {τ : ℝ} (hτ0 : 0 < τ)
         dsimp only [t]; cast_linarith
       have hj_gt : (1 / 4 + 2 * τ) * (n : ℝ) < (j : ℝ) := by cast_linarith
       rw [abs_of_pos (by nlinarith)]; nlinarith
-  have hhoeff := Cslib.sum_filter_le_abs_sub_choose_mul_pow_le n (p := 1 / 4) (t := τ * n)
+  have hhoeff := Cslib.sum_filter_le_abs_sub_choose_mul_pow_le n (Nat.cast_pos.mp hn_pos)
+    (p := 1 / 4) (t := τ * n)
     (by norm_num) (by norm_num) (by positivity)
   rw [sum_congr rfl hfactor, ← mul_sum]
   have hbound := mul_le_mul_of_nonneg_left
@@ -771,19 +774,16 @@ private theorem exists_choose_interpolant_ring {K : Type*} [CommRing K] (k t : �
   choose c hc using hbasis
   let S : Finset ℕ := (range (k + t)).filter (k ≤ ·)
   refine ⟨fun j => ∑ u ∈ S, value u * (c u j : K), fun w hw hwt => ?_⟩
-  simp_rw [sum_mul]
-  rw [sum_comm]
+  have hswap : ∑ j : Fin t, (∑ u ∈ S, value u * (c u j : K)) * (w.choose j.val : K) =
+      ∑ u ∈ S, value u * ∑ j : Fin t, (c u j : K) * (w.choose j.val : K) := by sum_ring
   have hterm : ∀ u ∈ S,
-      (∑ j : Fin t, value u * (c u j : K) * (w.choose j.val : K)) =
+      value u * (∑ j : Fin t, (c u j : K) * (w.choose j.val : K)) =
         value u * if w = u then 1 else 0 := fun u _ => by
     have hcast : (∑ j : Fin t, (c u j : K) * (w.choose j.val : K)) =
         ((∑ j : Fin t, c u j * (w.choose j.val : ℤ) : ℤ) : K) := by push_cast; rfl
-    calc (∑ j : Fin t, value u * (c u j : K) * (w.choose j.val : K))
-        = value u * ∑ j : Fin t, (c u j : K) * (w.choose j.val : K) := by
-          rw [mul_sum]; exact sum_congr rfl fun _ _ => mul_assoc _ _ _
-      _ = value u * if w = u then 1 else 0 := by
-          rw [hcast, hc u w hw hwt]; by_cases hwu : w = u <;> simp [hwu]
-  rw [sum_congr rfl hterm, Finset.sum_eq_single w]
+    rw [hcast, hc u w hw hwt]
+    by_cases hwu : w = u <;> simp [hwu]
+  rw [hswap, sum_congr rfl hterm, Finset.sum_eq_single w]
   · simp
   · intro u _ hne; simp [hne.symm]
   · intro hnot; exact absurd (mem_filter.mpr ⟨mem_range.mpr hwt, hw⟩) hnot
@@ -1102,7 +1102,7 @@ private theorem card_filter_uniform_indicator_le {q n : ℕ} (hq : 1 ≤ q)
         (∑ i : Fin n, (#(univ.filter fun v : Fin q => f i v = true) : ℝ) / (q : ℝ))) h
   simpa only [Fintype.card_fin, Nat.cast_pow] using hcnt
 
-private theorem card_filter_sum_indicator_sub_ge_le {q n : ℕ} (hq : 1 ≤ q)
+private theorem card_filter_sum_indicator_sub_ge_le {q n : ℕ} (hq : 1 ≤ q) (hn : 0 < n)
     (f : Fin n → Fin q → Bool) {t : ℝ} (ht : 0 ≤ t) :
     let p (i : Fin n) : ℝ := (#(univ.filter fun v : Fin q => f i v = true) : ℝ) / (q : ℝ)
     let μ : ℝ := ∑ i : Fin n, p i
@@ -1110,6 +1110,7 @@ private theorem card_filter_sum_indicator_sub_ge_le {q n : ℕ} (hq : 1 ≤ q)
       t ≤ (∑ i : Fin n, if f i (y i) = true then (1 : ℝ) else 0) - μ) : ℕ) : ℝ) ≤
       ((q ^ n : ℕ) : ℝ) * Real.exp (-2 * t ^ 2 / (n : ℝ)) := by
   classical
+  have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp hn
   intro p μ
   have hset : (univ.filter fun y : Fin n → Fin q =>
         t ≤ (∑ i : Fin n, if f i (y i) = true then (1 : ℝ) else 0) - μ) =
@@ -1122,11 +1123,11 @@ private theorem card_filter_sum_indicator_sub_ge_le {q n : ℕ} (hq : 1 ≤ q)
   have h := card_filter_uniform_indicator_le hq f (fun s m => m + t ≤ s) fun [_] =>
     Cslib.Probability.PMF.pi_sum_ge_mean_add
       (fun _ : Fin n => Cslib.Probability.PMF.uniformOfFintype (Fin q))
-      (fun i v => if f i v = true then (1 : ℝ) else 0) zero_le_one
+      (fun i v => if f i v = true then (1 : ℝ) else 0) zero_lt_one
       (fun i v _ => indicator_score_mem_Icc f i v) ht
   simpa only [Fintype.card_fin, one_pow, mul_one, p, μ] using h
 
-private theorem card_filter_sum_indicator_abs_ge_le {q n : ℕ} (hq : 1 ≤ q)
+private theorem card_filter_sum_indicator_abs_ge_le {q n : ℕ} (hq : 1 ≤ q) (hn : 0 < n)
     (f : Fin n → Fin q → Bool) {t : ℝ} (ht : 0 ≤ t) :
     let p (i : Fin n) : ℝ := (#(univ.filter fun v : Fin q => f i v = true) : ℝ) / (q : ℝ)
     let μ : ℝ := ∑ i : Fin n, p i
@@ -1134,10 +1135,11 @@ private theorem card_filter_sum_indicator_abs_ge_le {q n : ℕ} (hq : 1 ≤ q)
       t ≤ |(∑ i : Fin n, if f i (y i) = true then (1 : ℝ) else 0) - μ|) : ℕ) : ℝ) ≤
       2 * ((q ^ n : ℕ) : ℝ) * Real.exp (-2 * t ^ 2 / (n : ℝ)) := by
   classical
+  have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp hn
   have h := card_filter_uniform_indicator_le hq f (fun s m => t ≤ |s - m|) fun [_] =>
     Cslib.Probability.PMF.pi_sum_abs_sub_mean_ge
       (fun _ : Fin n => Cslib.Probability.PMF.uniformOfFintype (Fin q))
-      (fun i v => if f i v = true then (1 : ℝ) else 0) zero_le_one
+      (fun i v => if f i v = true then (1 : ℝ) else 0) zero_lt_one
       (fun i v _ => indicator_score_mem_Icc f i v) ht
   simpa only [Fintype.card_fin, one_pow, mul_one, mul_left_comm (2 : ℝ), mul_assoc] using h
 
@@ -1212,7 +1214,8 @@ private theorem card_filter_exists_nonzero_fin_le {α : Type*} [Fintype α]
     _ ≤ ∑ _ ∈ univ.filter (fun a : Fin q => a.val ≠ 0), B := sum_le_sum fun a _ => hper a
     _ = ((q - 1 : ℕ) : ℝ) * B := by rw [sum_const, card_fin_val_ne_zero hq, nsmul_eq_mul]
 
-private theorem card_filter_rowCount_gt_le {q n : ℕ} (hq : 1 ≤ q) {γ : ℝ} (hγ : 0 ≤ γ) :
+private theorem card_filter_rowCount_gt_le {q n : ℕ} (hq : 1 ≤ q) (hn : 0 < n) {γ : ℝ}
+    (hγ : 0 ≤ γ) :
     ((#(univ.filter fun x : Fin n → Fin q =>
       ∃ a : Fin q, a.val ≠ 0 ∧ (1 / (q : ℝ) + γ) * (n : ℝ) < (rowCount a x : ℝ)) : ℕ) : ℝ) ≤
       ((q - 1 : ℕ) : ℝ) * ((q ^ n : ℕ) : ℝ) *
@@ -1222,7 +1225,7 @@ private theorem card_filter_rowCount_gt_le {q n : ℕ} (hq : 1 ≤ q) {γ : ℝ}
   refine card_filter_exists_nonzero_fin_le hq
     (fun a (x : Fin n → Fin q) => (1 / (q : ℝ) + γ) * (n : ℝ) < (rowCount a x : ℝ)) fun a => ?_
   let fa : Fin n → Fin q → Bool := fun _ v => decide (v = a)
-  have hhoeff := card_filter_sum_indicator_sub_ge_le hq fa (t := γ * n) (by positivity)
+  have hhoeff := card_filter_sum_indicator_sub_ge_le hq hn fa (t := γ * n) (by positivity)
   dsimp only at hhoeff
   have hsub_a : (univ.filter fun x : Fin n → Fin q =>
         (1 / (q : ℝ) + γ) * (n : ℝ) < (rowCount a x : ℝ)) ⊆
@@ -1238,7 +1241,8 @@ private theorem card_filter_rowCount_gt_le {q n : ℕ} (hq : 1 ≤ q) {γ : ℝ}
     linarith [show (1 / (q : ℝ) + γ) * (n : ℝ) = (n : ℝ) / (q : ℝ) + γ * (n : ℝ) by ring]
   exact (by exact_mod_cast card_le_card hsub_a : _ ≤ _).trans hhoeff
 
-private theorem card_filter_abs_rowCount_sub_gt_le {q n : ℕ} (hq : 1 ≤ q) {γ : ℝ} (hγ : 0 ≤ γ) :
+private theorem card_filter_abs_rowCount_sub_gt_le {q n : ℕ} (hq : 1 ≤ q) (hn : 0 < n) {γ : ℝ}
+    (hγ : 0 ≤ γ) :
     ((#(univ.filter fun x : Fin n → Fin q =>
       ∃ a : Fin q, a.val ≠ 0 ∧ γ * (n : ℝ) < |(rowCount a x : ℝ) - (n : ℝ) / (q : ℝ)|) : ℕ) : ℝ) ≤
       2 * ((q - 1 : ℕ) : ℝ) * ((q ^ n : ℕ) : ℝ) *
@@ -1248,7 +1252,7 @@ private theorem card_filter_abs_rowCount_sub_gt_le {q n : ℕ} (hq : 1 ≤ q) {�
     (fun a (x : Fin n → Fin q) => γ * (n : ℝ) < |(rowCount a x : ℝ) - (n : ℝ) / (q : ℝ)|)
     fun a => by
     let fa : Fin n → Fin q → Bool := fun _ v => decide (v = a)
-    have hhoeff := card_filter_sum_indicator_abs_ge_le hq fa (t := γ * n) (by positivity)
+    have hhoeff := card_filter_sum_indicator_abs_ge_le hq hn fa (t := γ * n) (by positivity)
     dsimp only at hhoeff
     have hsub_a : (univ.filter fun x : Fin n → Fin q =>
           γ * (n : ℝ) < |(rowCount a x : ℝ) - (n : ℝ) / (q : ℝ)|) ⊆
@@ -1355,7 +1359,7 @@ private theorem sum_choose_mul_pow_le_qpow_mul_exp {q n D : ℕ} {γ : ℝ} (hq 
     have hmD : m ≤ D := Nat.lt_succ_iff.mp (mem_range.mp hm)
     exact mem_filter.mpr ⟨mem_range.mpr (Nat.lt_succ_of_le (hmD.trans hDn)), by cast_linarith⟩
   have hhoeff :=
-    Cslib.sum_filter_le_mul_sub_choose_mul_pow_le n hp0 hp1 (t := γ * n) (by positivity)
+    Cslib.sum_filter_le_mul_sub_choose_mul_pow_le n hn hp0 hp1 (t := γ * n) (by positivity)
   refine (sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by
     have : 0 ≤ 1 - p := sub_nonneg.mpr hp1
     positivity).trans (hhoeff.trans_eq ?_)
@@ -1456,10 +1460,7 @@ private theorem kroneckerDFT_expDrop_mean_le {q n : ℕ} (hq : 2 ≤ q) (hn : 1 
     · exact mul_le_mul_of_nonneg_right (hx_good a ha0) (by positivity)
   have h2 : (∑ a : Fin q, ((1 / (q : ℝ) + γ) * (n : ℝ)) * ((mulModCount q a r : ℝ) / (q : ℝ))) =
       pStar * (n : ℝ) + γ * ((mulModTotal q r : ℝ) / (q : ℝ)) * (n : ℝ) := by
-    rw [← mul_sum, ← sum_div]
-    dsimp only [pStar, mulModTotal]
-    rw [Nat.cast_sum]
-    field_simp [hq_pos.ne']
+    sum_ring [pStar, mulModTotal, Nat.cast_sum]
   have hM_le : (mulModTotal q r : ℝ) ≤ (q : ℝ) ^ 2 := by exact_mod_cast mulModTotal_le_sq q r
   have h3 : γ * ((mulModTotal q r : ℝ) / (q : ℝ)) ≤ δ / 2 := by
     dsimp only [γ, δ]
@@ -1498,7 +1499,7 @@ private theorem kroneckerDFT_expDrop_per_residue_le {q n : ℕ} (hq : 2 ≤ q) (
       exact Nat.lt_floor_add_one _
     have hge := (mem_filter.mp hy).2
     cast_linarith
-  have hhoeff := card_filter_sum_indicator_sub_ge_le (by omega : 1 ≤ q)
+  have hhoeff := card_filter_sum_indicator_sub_ge_le (by omega : 1 ≤ q) hn
     (fun i v => decide (((x i).val * v.val) % q = r.val + 1)) (t := (δ / 2) * n) (by positivity)
   dsimp only at hhoeff
   rw [← filter_modResidue_eq r x (fun s μ => (δ / 2) * (n : ℝ) ≤ s - μ),
@@ -1557,7 +1558,8 @@ private theorem exists_patch_bad_rows {α K : Type*} [Finite α] [Field K]
       Function.support_subset_iff'.2 fun x hx => funext fun y => by
         change (if x ∈ bad then H x y - A x y else 0) = 0
         exact ite_eq_right hx
-  refine ⟨A + R, (Matrix.rank_add_le A R).trans (Nat.add_le_add_left hR_rank _), ?_, ?_⟩
+  refine ⟨A + R,
+    (Cslib.ForMathlib.Matrix.rank_add_le A R).trans (Nat.add_le_add_left hR_rank _), ?_, ?_⟩
   · intro x hx y
     change A x y + (if x ∈ bad then H x y - A x y else 0) = H x y
     simp [hx]
@@ -1603,7 +1605,8 @@ theorem exists_rank_le_kroneckerDFTMatrix_expDrop (K : Type*) [Field K] {q n : �
     (Nat.cast_le.mpr hArank).trans (kroneckerDFT_expDrop_deg_and_rank_le hq hn1)
   have hbad_bound : (bad.card : ℝ) ≤
       ((q - 1 : ℕ) : ℝ) * ((q ^ n : ℕ) : ℝ) * Real.exp (-(n : ℝ) / (32 * (q : ℝ) ^ 6)) := by
-    have h := card_filter_rowCount_gt_le (n := n) (by omega : 1 ≤ q) (γ := γ) (by positivity)
+    have h := card_filter_rowCount_gt_le (n := n) (by omega : 1 ≤ q) (by exact_mod_cast hn_pos)
+      (γ := γ) (by positivity)
     rwa [show -2 * (γ * (n : ℝ)) ^ 2 / (n : ℝ) = -(n : ℝ) / (32 * (q : ℝ) ^ 6) by
       dsimp only [γ]
       field_simp [hq_pos.ne', hn_pos.ne']
@@ -1668,10 +1671,7 @@ private theorem kroneckerDFT_subpoly_mean_shift_le {q n : ℕ} (hq : 2 ≤ q) (h
   set pStar : ℝ := (mulModTotal q r : ℝ) / (q : ℝ) ^ 2
   have hpStar_eq : pStar * (n : ℝ) =
       ∑ a : Fin q, ((n : ℝ) / (q : ℝ)) * ((mulModCount q a r : ℝ) / (q : ℝ)) := by
-    rw [← mul_sum, ← sum_div]
-    dsimp only [pStar, mulModTotal]
-    rw [Nat.cast_sum]
-    field_simp [hq_pos.ne']
+    sum_ring [pStar, mulModTotal, Nat.cast_sum]
   rw [hpStar_eq, modResidueMean, ← Finset.sum_sub_distrib]
   have h1 : |∑ a : Fin q, ((rowCount a x : ℝ) * ((mulModCount q a r : ℝ) / (q : ℝ)) -
         ((n : ℝ) / (q : ℝ)) * ((mulModCount q a r : ℝ) / (q : ℝ)))| ≤
@@ -1689,9 +1689,7 @@ private theorem kroneckerDFT_subpoly_mean_shift_le {q n : ℕ} (hq : 2 ≤ q) (h
     · exact mul_le_mul_of_nonneg_right (hx_good a ha0) (by positivity)
   have h3 : (∑ a : Fin q, (τ / (2 * (q : ℝ)) * (n : ℝ)) * ((mulModCount q a r : ℝ) / (q : ℝ))) =
       τ / (2 * (q : ℝ)) * (n : ℝ) * ((mulModTotal q r : ℝ) / (q : ℝ)) := by
-    rw [← mul_sum, ← sum_div]
-    dsimp only [mulModTotal]
-    rw [Nat.cast_sum]
+    sum_ring [mulModTotal, Nat.cast_sum]
   have hM_le : (mulModTotal q r : ℝ) ≤ (q : ℝ) ^ 2 := by exact_mod_cast mulModTotal_le_sq q r
   have h4 : τ / (2 * (q : ℝ)) * (n : ℝ) * ((mulModTotal q r : ℝ) / (q : ℝ)) ≤
       (τ / 2) * (n : ℝ) := by
@@ -1723,7 +1721,7 @@ private theorem kroneckerDFT_subpoly_per_residue_le {q n : ℕ} (hq : 2 ≤ q) (
     have hgt := (mem_filter.mp hy).2
     have htri := abs_sub_le (modResidueCount r x y : ℝ) (modResidueMean r x) (pStar * (n : ℝ))
     linarith
-  have hhoeff := card_filter_sum_indicator_abs_ge_le (by omega : 1 ≤ q)
+  have hhoeff := card_filter_sum_indicator_abs_ge_le (by omega : 1 ≤ q) (by exact_mod_cast hn_pos)
     (fun i v => decide (((x i).val * v.val) % q = r.val + 1)) (t := (τ / 2) * n) (by positivity)
   dsimp only at hhoeff
   rw [← filter_modResidue_eq r x (fun s μ => (τ / 2) * (n : ℝ) ≤ |s - μ|)] at hhoeff
@@ -1877,8 +1875,8 @@ theorem rigidity_kroneckerDFTMatrix_subpoly_le (K : Type*) [Field K] {q n : ℕ}
   have hbad_bound : (bad.card : ℝ) ≤
       2 * ((q - 1 : ℕ) : ℝ) * ((q ^ n : ℕ) : ℝ) *
         Real.exp (-(τ ^ 2) * (n : ℝ) / (2 * (q : ℝ) ^ 2)) := by
-    have h := card_filter_abs_rowCount_sub_gt_le (n := n) (by omega : 1 ≤ q) (γ := γ)
-      (by positivity)
+    have h := card_filter_abs_rowCount_sub_gt_le (n := n) (by omega : 1 ≤ q)
+      (by exact_mod_cast hn_pos) (γ := γ) (by positivity)
     rwa [show -2 * (γ * (n : ℝ)) ^ 2 / (n : ℝ) = -(τ ^ 2) * (n : ℝ) / (2 * (q : ℝ) ^ 2) by
       dsimp only [γ]; field_simp [hq_pos.ne', hn_pos.ne']] at h
   have hgood_row : ∀ x : Fin n → Fin q, x ∉ bad →

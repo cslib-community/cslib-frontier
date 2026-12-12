@@ -46,7 +46,7 @@ open Cslib.Interactive.Sumcheck
 open scoped ENNReal
 
 private noncomputable def verifyChallenges (x : Succinct3CNFInstance) (p precision : ℕ)
-    (r z : List ℕ) : WordOracleComp Unit Bool := do
+    (r z : List ℕ) : FunctionOracleComp Unit Bool := do
   let t ← SumcheckProof.verifyRounds p r x.sumcheckDegree p.size z
   if t.ok then checkTerminal x p precision r z t.claim else pure false
 
@@ -57,12 +57,11 @@ private theorem isOraclePPTOn_verifyChallenges {α : Type} {e : α ↪ List Bool
     (hr : ComputableInPolyTime r e (encList encUnary))
     (hz : ComputableInPolyTime z e (encList encUnary)) :
     IsOraclePPTOn e encBool (fun a => verifyChallenges (x a) (p a) (precision a) (r a) (z a)) := by
-  have pb := ComputableInPolyTime.unary_to_binary.comp hp
   have hsnd := ComputableInPolyTime.snd e encWordState
   unfold verifyChallenges
-  apply (SumcheckProof.isOraclePPTOn_verifyRounds pb (hr.reencodeList .unary_to_binary)
+  apply (SumcheckProof.isOraclePPTOn_verifyRounds (by polytime) (hr.reencodeList .unary_to_binary)
     (Succinct3CNFInstance.computableInPolyTime_sumcheckDegree.comp hx)
-    (ComputableInPolyTime.binary_size.comp pb) (hz.reencodeList .unary_to_binary)).bind_with
+    (.comp .binary_size (by polytime)) (hz.reencodeList .unary_to_binary)).bind_with
   apply IsOraclePPTOn.cond (encWordState_ok_polyTime hsnd)
   · exact isOraclePPTOn_checkTerminal (by polytime) (by polytime) (by polytime)
       (by polytime) (by polytime) (encWordState_claim_polyTime hsnd)
@@ -71,7 +70,7 @@ private theorem isOraclePPTOn_verifyChallenges {α : Type} {e : α ↪ List Bool
 /-- The arithmetic phase samples both vectors before running the static prefix-indexed
 sumcheck verifier. The last comparison uses three independently corrected literal values. -/
 noncomputable def arithmeticRound (x : Succinct3CNFInstance) (p precision : ℕ) :
-    WordOracleComp Unit Bool := do
+    FunctionOracleComp Unit Bool := do
   let ⟨r, z⟩ ← ProbOracleComp.sample (sampleTableauChallenges x.sumcheckVars p precision)
   verifyChallenges x p precision r z
 

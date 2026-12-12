@@ -732,14 +732,15 @@ private theorem exec_bstCode {w : ℕ} (I : OptimalBSTInstance) (hw : I.FitsWidt
   have hfix_diag v m : FixedRegs I (x₀.havoc (diagBody winCode) v m) := by
     have (r : Fin 22) (hr : r.val < 7) := Data.havoc_regs_of_preserves (hpres_diag r hr) x₀ v m
     regs_frame
-  apply WP.seq
-  refine WP.loop_count (N := I.numKeys)
-    (T := 17 * diagWinSumBound + (Tw + 13) * I.numKeys + 6)
-    (fun d st => DiagBoundaryMem I d st.mem) (hpres_diag regN (by decide)) hfix₀.n
-    (by omega) (by simpa only [hd₀, hmem₀] using diagBoundaryMem_init I) ?_ ?_
+  wram_loop_count (fun d st => DiagBoundaryMem I d st.mem) limit I.numKeys
+    cost (17 * diagWinSumBound + (Tw + 13) * I.numKeys + 6) [hfix₀.n, hd₀]
+  · exact hpres_diag regN (by decide)
+  · simpa only [hd₀, hmem₀] using diagBoundaryMem_init I
   · intro d hd_lt v₁ m₁ hd_r hdb
     have hfix_st := hfix_diag v₁ m₁
-    generalize x₀.havoc (diagBody winCode) v₁ m₁ = st at hd_r hdb hfix_st ⊢
+    have hst_mem : (x₀.havoc (diagBody winCode) v₁ m₁).mem = m₁ := Data.havoc_mem ..
+    generalize x₀.havoc (diagBody winCode) v₁ m₁ = st at hd_r hfix_st hst_mem ⊢
+    rw [← hst_mem] at hdb
     let T₀ := memTable I st.mem
     let cellCost i := 17 * (W.hi T₀ i (i + d + 1) - W.lo T₀ i (i + d + 1) + 1) + (Tw + 13)
     wram_exec * [diagBody, diagPreCode]
@@ -798,15 +799,12 @@ private theorem exec_bstCode {w : ℕ} (I : OptimalBSTInstance) (hw : I.FitsWidt
       nlinarith [hsum d T₀ hd_lt hdb.2, Nat.sub_le I.numKeys d]
   · intro v₁ m₁ _ hdb₁
     have hfix_st := hfix_diag v₁ m₁
-    wram_simp [Data.havoc_mem] at hdb₁
     have hmem_out : m₁ (costBase I + I.numKeys) = optCost I.weightFn 0 I.numKeys := by
       simpa only [costAddr, Nat.zero_mul, Nat.add_zero] using
         congrArg Entry.cost ((memTable_in_bounds I m₁ (Nat.zero_le _) le_rfl).symm.trans
           (hdb₁.2 0 I.numKeys le_rfl (by omega)))
     wram_exec * [bstFinalRead, hmem_out]
-    refine ⟨?_, by wram_simp * [hmem_out]⟩
-    rw [hd₀, Nat.sub_zero]
-    nlinarith
+    exact ⟨by nlinarith, by wram_simp * [hmem_out]⟩
 
 /-! ## Cubic algorithm (`plainBSTProgram`) and Knuth's quadratic algorithm (`knuthBSTProgram`) -/
 

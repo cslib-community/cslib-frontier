@@ -53,8 +53,7 @@ theorem computableInPolyTime_carry {depths : α → List ℕ} {level wire : α �
     (hlevel : ComputableInPolyTime level input encUnary)
     (hwire : ComputableInPolyTime wire input encUnary) :
     ComputableInPolyTime (fun a => carry (depths a) (level a) (wire a)) input encNode := by
-  have hcopy : ComputableInPolyTime (fun a => Node.copy (wire a)) input encNode :=
-    computableInPolyTime_nodeCopy.comp (unary_to_binary.comp hwire)
+  have := computableInPolyTime_nodeCopy
   polytime [carry]
 
 /-- Prepare the first intermediate, retaining binary source references. -/
@@ -86,12 +85,6 @@ theorem computableInPolyTime_finish {inputCount gateCount gateIndex : α → ℕ
     (hop : ComputableInPolyTime op input encOp) :
     ComputableInPolyTime
       (fun a => finish (inputCount a) (gateCount a) (gateIndex a) (op a)) input encNode := by
-  have hfirst : ComputableInPolyTime
-      (fun a => inputCount a + gateCount a + gateIndex a) input encNat :=
-    unary_to_binary.comp (by polytime)
-  have hsecond : ComputableInPolyTime
-      (fun a => inputCount a + 2 * gateCount a + gateIndex a) input encNat :=
-    unary_to_binary.comp (by polytime)
   have := computableInPolyTime_nodeCopy
   have := computableInPolyTime_nodeNand
   apply finite_cases

@@ -176,7 +176,7 @@ theorem computableInPolyTime_withInputsCode {a : α → ℕ}
     (hc : ComputableInPolyTime code enc (Circuit.encCode encExtOp)) :
     ComputableInPolyTime (fun z => withInputsCode (a z) (code z)) enc
       (Circuit.encCode encExtOp) :=
-  Circuit.computableInPolyTime_appendCode (unary_to_binary.comp ha) hc <| by
+  Circuit.computableInPolyTime_appendCode (by polytime) hc <| by
     have := range_binary.comp ha
     polytime
 
@@ -196,9 +196,8 @@ theorem computableInPolyTime_evalTableCode {a : α → ℕ}
     (hG : ComputableInPolyTime Gcode enc (Circuit.encCode encExtOp))
     (hbits : ComputableInPolyTime bits enc (encList encBits)) :
     ComputableInPolyTime (fun z => evalTableCode (a z) (Gcode z) (bits z)) enc
-      (Circuit.encCode encExtOp) := by
-  have hbin : ComputableInPolyTime a enc encNat := unary_to_binary.comp ha
-  exact Circuit.computableInPolyTime_appendCodes hbin <|
+      (Circuit.encCode encExtOp) :=
+  Circuit.computableInPolyTime_appendCodes (by polytime) <|
     mapWithInput hbits <|
       Circuit.computableInPolyTime_compCode (by polytime) (by polytime)
         (computableInPolyTime_withInputsCode (by polytime)

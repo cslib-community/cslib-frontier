@@ -224,22 +224,20 @@ private theorem two_mul_card_parityOn_eq {N : ℕ} {x y : BitString N} (hxy : x 
 /-- The blocks of `t` supports on which `x` has the same parities as some word of `Y`. -/
 private abbrev confused {N : ℕ} (Y : Finset (BitString N)) (t : ℕ) (x : BitString N) :
     Finset (Fin t → Finset (Fin N)) :=
-  Y.biUnion fun y => Fintype.piFinset fun _ => {S | parityOn S x = parityOn S y}
+  Fintype.confusedTuples (fun x S => parityOn S x) Y t x
+
+/-- Two distinct words have the same parity on at most half of the sets of positions. -/
+private theorem two_mul_card_parityOn_eq_le {N : ℕ} (x y : BitString N) (hxy : x ≠ y) :
+    2 * #{S : Finset (Fin N) | parityOn S x = parityOn S y} ≤ Fintype.card (Finset (Fin N)) := by
+  rw [two_mul_card_parityOn_eq hxy, Fintype.card_finset, Fintype.card_fin]
 
 /-- A word outside a set of at most `2 ^ k` words has the same `k + j` parities as some word of
 the set for at most a `2 ^ -j` share of the choices of supports. -/
 private theorem two_pow_mul_card_confused_le {N k j : ℕ} (Y : Finset (BitString N))
     (hY : #Y ≤ 2 ^ k) {x : BitString N} (hx : x ∉ Y) :
     2 ^ j * #(confused Y (k + j) x) ≤ 2 ^ (N * (k + j)) := by
-  refine Nat.le_of_mul_le_mul_left (c := 2 ^ k) ?_ (Nat.two_pow_pos k)
-  have hy : ∀ y ∈ Y, 2 ^ (k + j) * #(Fintype.piFinset fun _ : Fin (k + j) =>
-      {S : Finset (Fin N) | parityOn S x = parityOn S y}) = 2 ^ (N * (k + j)) := fun y hy => by
-    rw [Fintype.card_piFinset_const, ← mul_pow,
-      two_mul_card_parityOn_eq (ne_of_mem_of_not_mem hy hx).symm, ← pow_mul]
-  rw [← mul_assoc, ← pow_add]
-  refine (Nat.mul_le_mul_left _ card_biUnion_le).trans ?_
-  rw [mul_sum, sum_congr rfl hy, sum_const, smul_eq_mul]
-  exact Nat.mul_le_mul_right _ hY
+  have h := Fintype.two_pow_mul_card_confusedTuples_le two_mul_card_parityOn_eq_le hY hx (j := j)
+  rwa [Fintype.card_finset, Fintype.card_fin, ← pow_mul] at h
 
 /-- **Random parities.** For a set `Y` of at most `2 ^ k` words of length `N < 2 R`, there are `R`
 blocks of `k + 2` sets of positions such that every word outside `Y` is told apart from all of `Y`
@@ -277,46 +275,8 @@ told apart from all of `Y` by the parities of all blocks but at most a tenth. -/
 private theorem exists_mostly_separating_parities {N k R : ℕ} (Y : Finset (BitString N))
     (hY : #Y ≤ 2 ^ k) (hR : N < R) :
     ∃ A : Fin R → Fin (k + 20) → Finset (Fin N),
-      ∀ x ∉ Y, 10 * #{r | A r ∈ confused Y (k + 20) x} ≤ R := by
-  by_contra! h
-  let G : Finset (Fin (k + 20) → Finset (Fin N)) := univ
-  have hG : #G = 2 ^ (N * (k + 20)) := by
-    rw [card_univ, Fintype.card_fun, Fintype.card_finset, Fintype.card_fin, Fintype.card_fin,
-      ← pow_mul]
-  let bad (x : BitString N) : Finset (Fin R → Fin (k + 20) → Finset (Fin N)) :=
-    {A ∈ Fintype.piFinset fun _ => G | R / 10 + 1 ≤ #{r | A r ∈ confused Y (k + 20) x}}
-  have hbad (x : BitString N) (hx : x ∉ Y) :
-      2 ^ (20 * (R / 10 + 1)) * #(bad x) ≤ 2 ^ R * #G ^ R := by
-    have hcount : #(bad x) ≤ 2 ^ R * #(confused Y (k + 20) x) ^ (R / 10 + 1) *
-        #G ^ (R - (R / 10 + 1)) := by
-      simpa only [Fintype.card_fin] using
-        Fintype.card_filter_le_card_apply_mem_le (ι := Fin R) (R / 10 + 1) G
-          (confused Y (k + 20) x)
-    have hD : 2 ^ 20 * #(confused Y (k + 20) x) ≤ #G :=
-      (two_pow_mul_card_confused_le Y hY hx).trans_eq hG.symm
-    calc 2 ^ (20 * (R / 10 + 1)) * #(bad x)
-        ≤ 2 ^ (20 * (R / 10 + 1)) * _ := Nat.mul_le_mul_left _ hcount
-      _ = 2 ^ R * (2 ^ 20 * #(confused Y (k + 20) x)) ^ (R / 10 + 1) *
-            #G ^ (R - (R / 10 + 1)) := by rw [mul_pow, ← pow_mul]; ring
-      _ ≤ 2 ^ R * #G ^ (R / 10 + 1) * #G ^ (R - (R / 10 + 1)) :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hD _))
-      _ = 2 ^ R * #G ^ R := by rw [mul_assoc, ← pow_add, Nat.add_sub_cancel' (by omega)]
-  have hcover : (Fintype.piFinset fun _ : Fin R => G) ⊆
-      ({x | x ∉ Y} : Finset (BitString N)).biUnion bad := by
-    intro A hA
-    obtain ⟨x, hx, hA'⟩ := h A
-    exact mem_biUnion.2 ⟨x, by simpa using hx, mem_filter.2 ⟨hA, by omega⟩⟩
-  have htot : 2 ^ (20 * (R / 10 + 1)) * #G ^ R ≤ 2 ^ N * (2 ^ R * #G ^ R) := by
-    rw [← Fintype.card_piFinset_const G R]
-    refine (Nat.mul_le_mul_left _ ((card_le_card hcover).trans card_biUnion_le)).trans ?_
-    rw [mul_sum, Fintype.card_piFinset_const]
-    refine (sum_le_card_nsmul _ _ (2 ^ R * #G ^ R) fun x hx => hbad x (by simpa using hx)).trans ?_
-    exact Nat.mul_le_mul_right _ ((card_le_univ _).trans_eq (by simp))
-  rw [← mul_assoc, ← pow_add] at htot
-  have hpos : 0 < #G := by rw [hG]; exact Nat.two_pow_pos _
-  have := Nat.le_of_mul_le_mul_right htot (Nat.pow_pos hpos)
-  rw [Nat.pow_le_pow_iff_right one_lt_two] at this
-  omega
+      ∀ x ∉ Y, 10 * #{r | A r ∈ confused Y (k + 20) x} ≤ R :=
+  Fintype.exists_mostly_separating two_mul_card_parityOn_eq_le hY (by simp) hR
 
 /-! ### The oracle formula of a sparse promise problem -/
 

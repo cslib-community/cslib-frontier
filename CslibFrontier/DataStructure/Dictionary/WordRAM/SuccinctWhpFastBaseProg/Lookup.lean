@@ -61,10 +61,6 @@ private theorem CostBoundedStep.of_readOnly {α : Type} {w F C : ℕ} {s : Memor
       memoryCost p s ≤ C ∧ ValidProg w F s p) : CostBoundedStep w F s p s r C :=
   ⟨h.1, h.2.1, h.2.2.1, h.2.2.2⟩
 
-private theorem mkWhpParams_fst (c U V w n_max : ℕ) :
-    (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-  unfold mkWhpParams; split <;> rfl
-
 /-! ## Section 1: Key Verification and Candidate Probe Helpers -/
 
 /-- Check `fs.matchesKey n_max b q_val b_cand loc`

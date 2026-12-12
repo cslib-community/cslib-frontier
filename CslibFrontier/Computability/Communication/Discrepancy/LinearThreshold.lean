@@ -10,7 +10,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF
 public import CslibFrontier.Computability.Communication.Discrepancy
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 import CslibFrontier.Foundations.Data.BitString.Discriminator
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fin.Tuple.Sort
@@ -173,6 +173,20 @@ private theorem indicator_le_decomp :
       · simp [show ¬ (a % 2 = 1 ∧ b % 2 = 0) by omega, show (b ≤ a ↔ a = b) by omega]
     · simp [hq, show a ≠ b by omega, show (b ≤ a ↔ b / 2 ≤ a / 2) by omega]
 
+/-- Binary-prefix disjoint decomposition of `1_{b < a}` for `a < 2 ^ K` and arbitrary `b : ℕ`. -/
+theorem indicator_lt_decomp {K a b : ℕ} (ha : a < 2 ^ K) :
+    (if b < a then (1 : ℝ) else 0) =
+      ∑ l : Fin K,
+        if (a / 2 ^ l.val) % 2 = 1 ∧ (b / 2 ^ l.val) % 2 = 0 ∧
+            a / 2 ^ (l.val + 1) = b / 2 ^ (l.val + 1) then (1 : ℝ) else 0 := by
+  have h := indicator_le_decomp K a b ha
+  have hsplit : (if b ≤ a then (1 : ℝ) else 0) =
+      (if a = b then (1 : ℝ) else 0) + (if b < a then (1 : ℝ) else 0) := by
+    by_cases hlt : b < a
+    · simp [hlt, hlt.le, hlt.ne']
+    · by_cases heq : a = b <;> simp [hlt, heq, show b ≤ a ↔ a = b by omega]
+  linarith
+
 /-- **Linear-threshold correlation bound via discrepancy**: for finite `X, Y` with `|X| = 2 ^ K`,
 any distribution `ν` on `X × Y`, any `g : X → Y → Bool`, and any separable real linear threshold
 predicate `θ ≤ A x + B y`,
@@ -278,14 +292,9 @@ theorem one_le_majOfLtf_size_mul_discrepancy {mA mB S : ℕ}
   have havg : (1 / 2 : ℝ) ≤
       ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal *
         (signVal (g x y) * ((∑ k : Fin S, signVal (f k x y)) - 1 / 2)) := by
-    calc (1 / 2 : ℝ) = (∑ p : BitString mA × BitString mB, (ν p).toReal) * (1 / 2) := by
-          rw [Cslib.Probability.PMF.sum_toReal ν, one_mul]
-      _ = ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal * (1 / 2) := by
-          rw [Fintype.sum_prod_type]; simp_rw [sum_mul]
-      _ ≤ _ := sum_le_sum fun x _ => sum_le_sum fun y _ =>
-          mul_le_mul_of_nonneg_left
-            (hC_xy x y ▸ half_le_signVal_majority_mul_sum_sub_half (fun k => f k x y))
-            ENNReal.toReal_nonneg
+    rw [← Fintype.sum_prod_type']
+    exact Cslib.Probability.PMF.le_sum_toReal_mul_of_support ν fun ⟨x, y⟩ _ =>
+      hC_xy x y ▸ half_le_signVal_majority_mul_sum_sub_half (fun k => f k x y)
   let T : ℝ := ∑ k : Fin S, ∑ x : BitString mA, ∑ y : BitString mB,
     (ν (x, y)).toReal * signVal (g x y) * signVal (f k x y)
   let U : ℝ := ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal * signVal (g x y)

@@ -33,8 +33,6 @@ this is a structural BST rotation cost, not a Word-RAM or Turing-machine running
 
 * `subtreeWeight`, `nodeRank`, `potential`: parameterized subtree weight, base-2 logarithmic node
   rank, and rank-sum potential ([SleatorTarjan1985b], Section 2, p. 658).
-* `splayCost`, `splaySeq`, `splaySeqCost`, `splaySeqRotations`: single-splay and multi-access
-  sequence rotation-cost measures.
 * `unitWeight`, `unitPotential`: unit-weight specialization (`w = fun _ => 1`) used for the
   Balance Theorem and dynamic dictionary updates ([SleatorTarjan1985b], Section 2, Theorem 1,
   p. 659; Section 3, Lemma 2 and Theorem 6, pp. 663–665).
@@ -215,18 +213,6 @@ theorem potential_plug_sub_eq (w : α → ℝ) {t₁ t₂ : BinaryTree α} (ctx 
     cases f <;>
       simp only [plug_left, plug_right, plug_nil] at hr ⊢ <;>
       simp only [potential_node, hr, add_sub_add_left_eq_sub, add_sub_add_right_eq_sub]
-
-/-- Sleator–Tarjan rotation-plus-one access cost for a single splay ([SleatorTarjan1985b],
-Section 2, p. 658): the number of edge rotations performed, or `1` when zero rotations are
-performed. Counts BST rotations (plus `1` at `0`), not machine instructions. -/
-@[expose] def splayCost (res : SplayResult α) : ℕ :=
-  max res.rotations 1
-
-theorem rotations_le_splayCost (res : SplayResult α) : res.rotations ≤ splayCost res :=
-  le_max_left _ _
-
-theorem one_le_splayCost (res : SplayResult α) : 1 ≤ splayCost res :=
-  le_max_right _ _
 
 /-- An amortized `splayCost` bound gives the same amortized bound on rotations. -/
 private theorem rotations_amortized_le {res : SplayResult α} {a c b : ℝ}
@@ -592,47 +578,6 @@ theorem potential_sub_potential_le_sum_logb {w : α → ℝ} (hw : ∀ y, 0 < w 
     rw [← Finset.sum_sub_distrib]
     exact Finset.sum_congr rfl fun y _ => (Real.logb_div hWpos.ne' (hw y).ne').symm
   linarith
-
-/-- Execute a sequence of `splay` operations `xs` starting from `t`, returning the final tree
-and the list of per-operation `SplayResult`s. -/
-@[expose] def splaySeq : List α → BinaryTree α → BinaryTree α × List (SplayResult α)
-  | [], t => (t, [])
-  | x :: xs, t =>
-      let res := splay x t
-      let rest := splaySeq xs res.tree
-      (rest.1, res :: rest.2)
-
-/-- Total Sleator–Tarjan rotation-plus-one access cost (`∑ max rotations 1`) across an access
-sequence `xs` ([SleatorTarjan1985b], Section 2, p. 658). -/
-@[expose] def splaySeqCost (xs : List α) (t : BinaryTree α) : ℕ :=
-  ((splaySeq xs t).2.map splayCost).sum
-
-/-- Total edge rotations across an access sequence `xs`. -/
-@[expose] def splaySeqRotations (xs : List α) (t : BinaryTree α) : ℕ :=
-  ((splaySeq xs t).2.map SplayResult.rotations).sum
-
-@[simp] theorem splaySeq_nil (t : BinaryTree α) : splaySeq [] t = (t, []) := rfl
-
-@[simp] theorem splaySeqCost_nil (t : BinaryTree α) : splaySeqCost [] t = 0 := rfl
-
-@[simp] theorem splaySeqCost_cons (x : α) (xs : List α) (t : BinaryTree α) :
-    splaySeqCost (x :: xs) t = splayCost (splay x t) + splaySeqCost xs (splay x t).tree := rfl
-
-theorem splaySeqRotations_le_splaySeqCost (xs : List α) (t : BinaryTree α) :
-    splaySeqRotations xs t ≤ splaySeqCost xs t := by
-  induction xs generalizing t with
-  | nil => exact le_rfl
-  | cons x xs ih =>
-    simp only [splaySeqRotations, splaySeqCost, splaySeq, List.map_cons, List.sum_cons]
-    exact Nat.add_le_add (rotations_le_splayCost _) (ih _)
-
-theorem splaySeq_ordered_and_elements (xs : List α) {t : BinaryTree α} (ht : Ordered t) :
-    Ordered (splaySeq xs t).1 ∧ elements (splaySeq xs t).1 = elements t := by
-  fun_induction splaySeq xs t with
-  | case1 => exact ⟨ht, rfl⟩
-  | case2 x xs t _ _ ih =>
-    obtain ⟨ho, he⟩ := ih (ordered_splay ht x)
-    exact ⟨ho, he.trans (elements_splay x t)⟩
 
 @[simp] theorem subtreeWeight_splaySeq (w : α → ℝ) (xs : List α) (t : BinaryTree α) :
     subtreeWeight w (splaySeq xs t).1 = subtreeWeight w t := by

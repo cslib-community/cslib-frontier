@@ -13,6 +13,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.GroupTheory.Index
@@ -157,13 +158,8 @@ private theorem sum_sq_sum_bilinear_eq [Fintype α] [Fintype β] [DecidableEq α
         (if B *ᵥ q' = B *ᵥ q then (2 : ℝ) ^ Fintype.card α else 0) := by
   -- Expanding the square and summing over `p` first.
   calc ∑ p : α → ZMod 2, (∑ q, h q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val) ^ 2
-      = ∑ p, ∑ q, ∑ q', h q * h q' * (-1 : ℝ) ^ (p ⬝ᵥ (B *ᵥ q + B *ᵥ q')).val :=
-        Fintype.sum_congr _ _ fun _ => by
-          simp only [sq, Finset.sum_mul_sum, dotProduct_add, ZMod.neg_one_pow_val_add]
-          exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-    _ = ∑ q, ∑ q', ∑ p, h q * h q' * (-1 : ℝ) ^ (p ⬝ᵥ (B *ᵥ q + B *ᵥ q')).val := by
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+      = ∑ q, ∑ q', ∑ p, h q * h q' * (-1 : ℝ) ^ (p ⬝ᵥ (B *ᵥ q + B *ᵥ q')).val := by
+        sum_ring [dotProduct_add, ZMod.neg_one_pow_val_add]
     _ = _ := Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by
         rw [← Finset.mul_sum, sum_neg_one_pow_val_dotProduct]
         congr 1
@@ -221,8 +217,7 @@ theorem sq_sum_bilinear_mul_two_pow_rank_le [Fintype α] [Fintype β]
   have hK : (K : ℝ) * 2 ^ B.rank = 2 ^ Fintype.card β := by
     exact_mod_cast card_ker_mul_two_pow_rank B
   have hsum : ∑ p ∈ P, ∑ q ∈ Q, g p * h q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val =
-      ∑ p ∈ P, g p * H p :=
-    Finset.sum_congr rfl fun _ _ => by simp only [H, Finset.mul_sum, mul_assoc]
+      ∑ p ∈ P, g p * H p := by sum_ring [H]
   rw [hsum]
   calc (∑ p ∈ P, g p * H p) ^ 2 * 2 ^ B.rank
       ≤ #P * (#Q * K * (2 : ℝ) ^ Fintype.card α) * 2 ^ B.rank :=

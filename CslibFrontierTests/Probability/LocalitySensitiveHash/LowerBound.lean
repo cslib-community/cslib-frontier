@@ -27,7 +27,8 @@ End-to-end non-vacuity and concrete-family client witnesses for all public theor
 
 * Finite-dimension collision-probability bounds (`isLocalitySensitive_hamming_rpow_le`,
   `isLocalitySensitive_hamming_zero_rpow_le`) instantiated on bit sampling
-  (`isLocalitySensitive_bitSampling`), including a negative-`p₁` boundary witness.
+  (`isLocalitySensitive_bitSampling`), including a negative-`p₁` boundary witness and an
+  `ι = Empty` exclusion check for the `[Nonempty ι]` guard.
 * Explicit finite-dimension exponent bound (`lshExponent_hamming_ge`) on bit sampling at general
   radii `(r₁, r₂)`.
 * O'Donnell–Wu–Zhou optimal `1 / c - η` (`lshExponent_hamming_ge_inv_sub`) and hypercontractive
@@ -178,6 +179,28 @@ example :
     (by simp; norm_num) (by simp; norm_num)
   simp only [Fintype.card_fin, Nat.cast_ofNat] at h1 h2 h3
   exact ⟨h1, h2, h3⟩
+
+/-- Boundary check for `[Nonempty ι]`: the degenerate `ι = Empty` witness satisfies every other
+hypothesis of `isLocalitySensitive_hamming_rpow_le` and `isLocalitySensitive_hamming_zero_rpow_le`,
+and both theorems reject it because `Empty` has no `Nonempty` instance. -/
+example : ¬ Nonempty Empty := by
+  have hLSH : IsLocalitySensitive
+      (collisionProb (PMF.pure ()) (fun (_ : Unit) (_ : Empty → Bool) => ()))
+      (fun x y => (hammingDist x y : ℝ) ≤ 1) (fun x y => (0 : ℝ) ≤ (hammingDist x y : ℝ)) 1 1 :=
+    { le_of_near := fun x y _ => by simp [collisionProb]
+      le_of_far := fun x y _ => by simp [collisionProb] }
+  have hρ_pos : (0 : ℝ) < 1 / 2 := by norm_num
+  have hρ_lt : (1 / 2 : ℝ) < 1 := by norm_num
+  have hr₁ : (Fintype.card Empty : ℝ) * ((1 - (1 / 2 : ℝ)) / 2) ≤ 1 := by norm_num
+  have hr₂ : (0 : ℝ) ≤ (Fintype.card Empty : ℝ) * ((1 - (1 / 2 : ℝ)) / 2) := by norm_num
+  have hr₂_zero : (0 : ℝ) ≤ (Fintype.card Empty : ℝ) / 2 := by norm_num
+  fail_if_success
+    have _ := isLocalitySensitive_hamming_rpow_le hLSH (ρ₁ := 1 / 2) (ρ₂ := 1 / 2)
+      hρ_pos hρ_lt le_rfl hρ_lt.le hr₁ hr₂
+  fail_if_success
+    have _ := isLocalitySensitive_hamming_zero_rpow_le hLSH (ρ₁ := 1 / 2)
+      hρ_pos.le hρ_lt.le hr₁ hr₂_zero
+  exact not_nonempty_iff.mpr inferInstance
 
 /-- Explicit finite-dimension exponent bound (`lshExponent_hamming_ge`) applied to bit sampling at
 general radii `r₁ = d / 4`, `r₂ = 3 d / 8` with `ρ₁ = 3 / 4`, `ρ₂ = 1 / 8`. -/

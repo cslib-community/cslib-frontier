@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestGames
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
@@ -428,10 +429,7 @@ variable {σA α : Type} {κ : ℕ} {C : Finset (Fin 2)}
 the functionality as it is. -/
 private theorem idealRun_pure (a : α) (sA : σA) (sF : CommitmentState) :
     idealRun κ C (pure (a, sA)) sF = PMF.pure (a, (sA, sF)) := by
-  unfold idealRun
-  simp only [Machine.liftRightProgram_pure]
-  erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  rfl
+  uc_norm [idealRun]
 
 /-- The simulator asks the functionality on its backdoor and goes on with the reply: the
 functionality takes the pure step `ValComState.stepBackdoor`. -/
@@ -443,8 +441,7 @@ private theorem idealRun_backdoor (q : CommitmentBackdoor)
     idealRun κ C (queryNet (.inr q) >>= k) sF =
       idealRun κ C (k (.inr (sF.stepBackdoor q).1)) (sF.stepBackdoor q).2 := by
   refine congrArg (PMF.map _) ?_
-  rw [Machine.liftRightProgram_bind]
-  erw [Machine.runFrom_bind, Machine.closeEval_bind, closeEval_ideal_queryNet_inr fcom κ C]
+  erw [Machine.closeEval_runFrom_liftRightProgram_bind, closeEval_ideal_queryNet_inr fcom κ C]
 
 /-- The simulator draws a private sample and goes on with it: the functionality is not asked. -/
 private theorem idealRun_sample {β : Type} (d : ProbComp β)
@@ -453,12 +450,7 @@ private theorem idealRun_sample {β : Type} (d : ProbComp β)
     (sF : CommitmentState) :
     idealRun κ C (ProbOracleComp.sample d >>= k) sF =
       d.eval.bind fun v => idealRun κ C (k v) sF := by
-  unfold idealRun
-  rw [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
-  erw [Machine.runFrom_bind, Machine.runFrom_sample]
-  simp only [Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample, PMF.map,
-    PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-  exact PMF.bind_bind _ _ _
+  erw [idealRun, Machine.closeEval_runFrom_liftRightProgram_sample_bind, PMF.map_bind]
 
 /-- The simulator asks the functionality on its backdoor only if `c` holds, and returns in
 either case. -/
@@ -493,19 +485,13 @@ theorem g2_to_ideal (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)}
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
   · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
     · erw [closeEval_execMachine_ideal_inl_of_notMem fcom (roCommitSim saltBits outBits) κ h0]
-      cases x <;> cases fs <;>
-        simp only [g2Step, ↓reduceIte, fcom, fcomVal, StateT.run, ProbComp.eval_pure,
-          PMF.pure_map] <;>
-        rfl
+      cases x <;> cases fs <;> uc_norm [g2Step, ↓reduceIte, fcom, fcomVal, StateT.run]
     · by_cases h1c : (1 : Fin 2) ∈ C
-      · rw [execMachine_handle_inl_of_mem _ _ _ _ h1c]
-        erw [StateT.run_pure, Machine.closeEval_pure]
-        simp only [g2Step, one_ne_zero, h1c, ↓reduceIte, PMF.pure_map]
+      · uc_norm [execMachine_handle_inl_of_mem _ _ _ _ h1c, g2Step, one_ne_zero, h1c, ↓reduceIte]
       · erw [closeEval_execMachine_ideal_inl_of_notMem fcom (roCommitSim saltBits outBits) κ h1c]
         rcases fs with _ | ⟨b, ⟨op, _ | _, _ | _⟩⟩ <;> cases x <;>
-          simp only [g2Step, one_ne_zero, h1c, ↓reduceIte, Bool.false_eq_true, fcom, fcomVal,
-            StateT.run, ProbComp.eval_pure, PMF.pure_map] <;>
-          rfl
+          uc_norm [g2Step, one_ne_zero, h1c, ↓reduceIte, Bool.false_eq_true, fcom, fcomVal,
+            StateT.run]
   · erw [closeEval_ideal_inr_inl]
     simp only [g2Step, PMF.pure_map]
     rfl

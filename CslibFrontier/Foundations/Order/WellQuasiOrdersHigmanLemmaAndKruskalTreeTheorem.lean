@@ -853,6 +853,49 @@ theorem TreeHomeoEmbed.labTreeSize_le {α : Type u} {le : α → α → Prop}
       Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
     omega
 
+private theorem treeEmbed_trans_of {α : Type u} {le : α → α → Prop} [IsPreorder α le]
+    {E : LabRootedTree α → LabRootedTree α → Prop}
+    {P : ∀ {m n : ℕ}, (Fin m → Fin n) → Prop}
+    (hP_comp : ∀ {k m n} {σ : Fin k → Fin m} {τ : Fin m → Fin n}, P σ → P τ → P (τ ∘ σ))
+    (hInto : ∀ {t a cs} (c : LabRootedTree α), c ∈ cs → E t c → E t (.node a cs))
+    (hMatch : ∀ {a₁ a₂ cs₁ cs₂} (σ : Fin cs₁.length → Fin cs₂.length), P σ → le a₁ a₂ →
+      (∀ i, E cs₁[i.val] cs₂[(σ i).val]) → E (.node a₁ cs₁) (.node a₂ cs₂))
+    (hElim : ∀ {t₁ a₂ cs₂}, E t₁ (.node a₂ cs₂) →
+      (∃ c ∈ cs₂, E t₁ c) ∨
+        ∃ (a₁ : α) (cs₁ : List (LabRootedTree α)), t₁ = .node a₁ cs₁ ∧
+          ∃ (σ : Fin cs₁.length → Fin cs₂.length), P σ ∧ le a₁ a₂ ∧
+            ∀ i, E cs₁[i.val] cs₂[(σ i).val])
+    {t₁ t₂ t₃ : LabRootedTree α} (h12 : E t₁ t₂) (h23 : E t₂ t₃) : E t₁ t₃ := by
+  have haux : ∀ n : ℕ, ∀ t₁ t₂ t₃ : LabRootedTree α, labTreeSize t₃ ≤ n →
+      E t₁ t₂ → E t₂ t₃ → E t₁ t₃ := by
+    intro n
+    induction n with
+    | zero =>
+      intro _ _ t₃ ht₃ _ _
+      have := labTreeSize_pos t₃
+      omega
+    | succ n ih =>
+      intro t₁ t₂ t₃ ht₃ h12 h23
+      cases t₃ with
+      | node a₃ cs₃ =>
+        rcases hElim h23 with ⟨c, hc, h2c⟩ | ⟨a₂, cs₂, rfl, τ, hτ, ha23, hchild23⟩
+        · have hle := child_size_le_sum hc
+          rw [labTreeSize_node] at ht₃
+          exact hInto c hc (ih t₁ t₂ c (by omega) h12 h2c)
+        · rcases hElim h12 with ⟨c, hc, h1c⟩ | ⟨a₁, cs₁, rfl, σ, hσ, ha12, hchild12⟩
+          · obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hc
+            have hmem₃ : cs₃[(τ ⟨i, hi⟩).val] ∈ cs₃ := List.getElem_mem (τ ⟨i, hi⟩).isLt
+            have hle := child_size_le_sum hmem₃
+            rw [labTreeSize_node] at ht₃
+            exact hInto _ hmem₃
+              (ih t₁ cs₂[i] cs₃[(τ ⟨i, hi⟩).val] (by omega) h1c (hchild23 ⟨i, hi⟩))
+          · refine hMatch (τ ∘ σ) (hP_comp hσ hτ) (trans_of le ha12 ha23) fun i => ?_
+            have hle := child_size_le_sum (List.getElem_mem (τ (σ i)).isLt)
+            rw [labTreeSize_node] at ht₃
+            exact ih cs₁[i.val] cs₂[(σ i).val] cs₃[(τ (σ i)).val] (by omega)
+              (hchild12 i) (hchild23 (σ i))
+  exact haux (labTreeSize t₃) t₁ t₂ t₃ le_rfl h12 h23
+
 /-- `PlaneTreeEmbed le` is a preorder whenever `le` is a preorder. -/
 theorem isPreorder_planeTreeEmbed {α : Type u} {le : α → α → Prop} [IsPreorder α le] :
     IsPreorder (LabRootedTree α) (PlaneTreeEmbed le) := by
@@ -871,78 +914,25 @@ theorem isPreorder_planeTreeEmbed {α : Type u} {le : α → α → Prop} [IsPre
           rw [labTreeSize_node] at ht
           exact ih cs[i.val] (by omega)
     exact haux (labTreeSize t) t le_rfl
-  have htrans : ∀ n : ℕ, ∀ t₁ t₂ t₃ : LabRootedTree α, labTreeSize t₃ ≤ n →
-      PlaneTreeEmbed le t₁ t₂ → PlaneTreeEmbed le t₂ t₃ → PlaneTreeEmbed le t₁ t₃ := by
-    intro n
-    induction n with
-    | zero => intro _ _ t₃ ht₃ _ _; have := labTreeSize_pos t₃; omega
-    | succ n ih =>
-      intro t₁ t₂ t₃ ht₃ h12 h23
-      cases h23 with
-      | @intoChild _ a₃ cs₃ c hc h2c =>
-        have hle := child_size_le_sum hc
-        rw [labTreeSize_node] at ht₃
-        exact PlaneTreeEmbed.intoChild c hc (ih t₁ t₂ c (by omega) h12 h2c)
-      | @matchRoot a₂ a₃ cs₂ cs₃ τ hτ_mono ha23 hchild23 =>
-        cases h12 with
-        | @intoChild _ _ _ c hc h1c =>
-          obtain ⟨i, hi_eq⟩ := List.mem_iff_getElem.mp hc
-          let iFin : Fin cs₂.length := ⟨i, hi_eq.fst⟩
-          have hc_eq : cs₂[iFin.val] = c := hi_eq.snd
-          have hmem₃ : cs₃[(τ iFin).val] ∈ cs₃ := List.getElem_mem (τ iFin).isLt
-          have hle := child_size_le_sum hmem₃
-          rw [labTreeSize_node] at ht₃
-          have h1c' : PlaneTreeEmbed le t₁ cs₂[iFin.val] := hc_eq.symm ▸ h1c
-          exact PlaneTreeEmbed.intoChild cs₃[(τ iFin).val] hmem₃
-            (ih t₁ cs₂[iFin.val] cs₃[(τ iFin).val] (by omega) h1c' (hchild23 iFin))
-        | @matchRoot a₁ _ cs₁ _ σ hσ_mono ha12 hchild12 =>
-          refine PlaneTreeEmbed.matchRoot (τ ∘ σ) (hτ_mono.comp hσ_mono)
-            (trans_of le ha12 ha23) fun i => ?_
-          have hle := child_size_le_sum (List.getElem_mem (τ (σ i)).isLt)
-          rw [labTreeSize_node] at ht₃
-          exact ih cs₁[i.val] cs₂[(σ i).val] cs₃[(τ (σ i)).val] (by omega)
-            (hchild12 i) (hchild23 (σ i))
-  exact { refl := hrefl
-          trans := fun t₁ t₂ t₃ h12 h23 => htrans (labTreeSize t₃) t₁ t₂ t₃ le_rfl h12 h23 }
+  exact {
+    refl := hrefl
+    trans := fun _ _ _ => treeEmbed_trans_of (E := PlaneTreeEmbed le) (P := fun σ => StrictMono σ)
+      (fun hσ hτ => hτ.comp hσ) PlaneTreeEmbed.intoChild PlaneTreeEmbed.matchRoot
+      fun {t₁ _ _} h => by
+        cases h with
+        | intoChild c hc h' => exact Or.inl ⟨c, hc, h'⟩
+        | matchRoot σ hσ ha hchild => exact Or.inr ⟨_, _, rfl, σ, hσ, ha, hchild⟩ }
 
 /-- `TreeHomeoEmbed le` is a preorder whenever `le` is a preorder. -/
 theorem isPreorder_treeHomeoEmbed {α : Type u} {le : α → α → Prop} [IsPreorder α le] :
-    IsPreorder (LabRootedTree α) (TreeHomeoEmbed le) := by
-  have hrefl : ∀ t : LabRootedTree α, TreeHomeoEmbed le t t := fun t =>
-    (isPreorder_planeTreeEmbed.refl t).toTreeHomeoEmbed
-  have htrans : ∀ n : ℕ, ∀ t₁ t₂ t₃ : LabRootedTree α, labTreeSize t₃ ≤ n →
-      TreeHomeoEmbed le t₁ t₂ → TreeHomeoEmbed le t₂ t₃ → TreeHomeoEmbed le t₁ t₃ := by
-    intro n
-    induction n with
-    | zero => intro _ _ t₃ ht₃ _ _; have := labTreeSize_pos t₃; omega
-    | succ n ih =>
-      intro t₁ t₂ t₃ ht₃ h12 h23
-      cases h23 with
-      | @intoChild _ a₃ cs₃ c hc h2c =>
-        have hle := child_size_le_sum hc
-        rw [labTreeSize_node] at ht₃
-        exact TreeHomeoEmbed.intoChild c hc (ih t₁ t₂ c (by omega) h12 h2c)
-      | @matchRoot a₂ a₃ cs₂ cs₃ τ hτ_inj ha23 hchild23 =>
-        cases h12 with
-        | @intoChild _ _ _ c hc h1c =>
-          obtain ⟨i, hi_eq⟩ := List.mem_iff_getElem.mp hc
-          let iFin : Fin cs₂.length := ⟨i, hi_eq.fst⟩
-          have hc_eq : cs₂[iFin.val] = c := hi_eq.snd
-          have hmem₃ : cs₃[(τ iFin).val] ∈ cs₃ := List.getElem_mem (τ iFin).isLt
-          have hle := child_size_le_sum hmem₃
-          rw [labTreeSize_node] at ht₃
-          have h1c' : TreeHomeoEmbed le t₁ cs₂[iFin.val] := hc_eq.symm ▸ h1c
-          exact TreeHomeoEmbed.intoChild cs₃[(τ iFin).val] hmem₃
-            (ih t₁ cs₂[iFin.val] cs₃[(τ iFin).val] (by omega) h1c' (hchild23 iFin))
-        | @matchRoot a₁ _ cs₁ _ σ hσ_inj ha12 hchild12 =>
-          refine TreeHomeoEmbed.matchRoot (τ ∘ σ) (hτ_inj.comp hσ_inj)
-            (trans_of le ha12 ha23) fun i => ?_
-          have hle := child_size_le_sum (List.getElem_mem (τ (σ i)).isLt)
-          rw [labTreeSize_node] at ht₃
-          exact ih cs₁[i.val] cs₂[(σ i).val] cs₃[(τ (σ i)).val] (by omega)
-            (hchild12 i) (hchild23 (σ i))
-  exact { refl := hrefl
-          trans := fun t₁ t₂ t₃ h12 h23 => htrans (labTreeSize t₃) t₁ t₂ t₃ le_rfl h12 h23 }
+    IsPreorder (LabRootedTree α) (TreeHomeoEmbed le) :=
+  { refl := fun t => (isPreorder_planeTreeEmbed.refl t).toTreeHomeoEmbed
+    trans := fun _ _ _ => treeEmbed_trans_of (E := TreeHomeoEmbed le)
+      (P := fun σ => Function.Injective σ) (fun hσ hτ => hτ.comp hσ) TreeHomeoEmbed.intoChild
+      TreeHomeoEmbed.matchRoot fun {t₁ _ _} h => by
+        cases h with
+        | intoChild c hc h' => exact Or.inl ⟨c, hc, h'⟩
+        | matchRoot σ hσ ha hchild => exact Or.inr ⟨_, _, rfl, σ, hσ, ha, hchild⟩ }
 
 /-- Unfolding characterization of `PlaneTreeEmbed` via `List.SublistForall₂` on children. -/
 theorem planeTreeEmbed_node_iff {α : Type u} (le : α → α → Prop)

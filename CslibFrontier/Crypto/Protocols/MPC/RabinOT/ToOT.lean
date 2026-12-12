@@ -22,6 +22,7 @@ import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Ring.BooleanRing
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # 1-out-of-2 Oblivious Transfer from Rabin Oblivious Transfer
@@ -124,12 +125,9 @@ private theorem evalWith_seqRabinSteps {Out : Fin 2 → Type} (n : ℕ) {State :
       PMF.map_bind]
     congr 1
     funext b
-    rw [PMF.map_comp]
-    congr 1
-    funext u i
-    refine Prod.ext (funext fun s => funext fun hs => ?_) rfl
-    subst hs
-    rfl
+    symm
+    apply PMF.map_map_eq_map
+    exact fun _ => funext fun _ => Prod.ext (funext fun _ => funext fun | rfl => rfl) rfl
 
 private theorem outputAt_seqRabinSteps {Out : Fin 2 → Type} (n : ℕ) {State : Fin 2 → Type}
     (query : Fin n → (s : Fin 2) → State s → rabinOTSpec.Query () s)
@@ -393,13 +391,17 @@ private theorem crepeau_badEvent_le (k : ℕ) :
       {u | (Finset.univ.filter fun j => u j = true).card < k ∨
         2 * k ≤ (Finset.univ.filter fun j => u j = true).card}).toReal ≤
       2 * Real.exp (-(k : ℝ) / 6) := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · simp only [Nat.cast_zero, neg_zero, zero_div, Real.exp_zero, mul_one]
+    linarith [PMF.toOuterMeasure_toReal_le_one (PMF.uniformOfFintype (Fin (3 * 0) → Bool))
+      {u | (Finset.univ.filter fun j => u j = true).card < 0 ∨
+        2 * 0 ≤ (Finset.univ.filter fun j => u j = true).card}]
   rw [← PMF.pi_uniformOfFintype]
-  have h := Cslib.Probability.PMF.iid_bool_count_far_le (N := 3 * k)
+  have h := Cslib.Probability.PMF.iid_bool_count_far_le (N := 3 * k) (by omega)
     (PMF.uniformOfFintype Bool) (ε := (k : ℝ) / 2) (by positivity)
   have hexp : -2 * ((k : ℝ) / 2) ^ 2 / (3 * k : ℕ) = -(k : ℝ) / 6 := by
-    rcases eq_or_ne k 0 with rfl | hk
-    · simp
-    · push_cast; field_simp; ring
+    have hk0 : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hk.ne'
+    push_cast; field_simp; ring
   rw [hexp] at h
   refine le_trans (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
     (MeasureTheory.OuterMeasure.mono _ fun u hu => ?_)) h

@@ -23,6 +23,7 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Choose.Basic
 
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Convex.Basic
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Analysis.Normed.Module.FiniteDimension
@@ -1331,10 +1332,7 @@ theorem not_isPTFOn_iff_exists_nonneg_orthogonal_dual {ι : Type*} [Fintype ι] 
           · intro hz; exact (hz (mem_univ z)).elim
         have hrew : ∑ S : ↥T, c S * (Φ wz) S =
             (signVal (f z) * p z) / (2 : ℝ) ^ Fintype.card ι := by
-          simp_rw [hfc]
-          dsimp only [p]
-          rw [mul_sum, sum_div]
-          exact sum_congr rfl fun S _ => by ring
+          sum_ring [hfc, p]
         rw [hrew, div_pos_iff_of_pos_right (by positivity)] at hpos
         exact hpos
   · rintro ⟨ψ, hl1, hsign, horth⟩ ⟨p, hpT, hp_pos⟩
@@ -1489,11 +1487,7 @@ theorem signRank_ge_of_twoSided_corrupted_witness {α β : Type*} [Fintype α] [
     intro p q
     have hsplit : ∑ x : α, ∑ y : β, p x * W' x y * q y =
         (∑ x : α, ∑ y : β, p x * W x y * q y) + (∑ x : α, ∑ y : β, p x * E x y * q y) := by
-      simp only [W', Matrix.add_apply]
-      rw [← sum_add_distrib]
-      refine sum_congr rfl fun x _ => ?_
-      rw [← sum_add_distrib]
-      exact sum_congr rfl fun y _ => by ring
+      sum_ring [W', Matrix.add_apply]
     rw [hsplit]
     calc |(∑ x : α, ∑ y : β, p x * W x y * q y) + (∑ x : α, ∑ y : β, p x * E x y * q y)|
         ≤ |∑ x : α, ∑ y : β, p x * W x y * q y| + |∑ x : α, ∑ y : β, p x * E x y * q y| :=

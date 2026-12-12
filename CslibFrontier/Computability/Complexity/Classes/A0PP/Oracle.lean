@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.A0PP
 public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle.Space
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Products
 
 /-!
 # Relativized counting class `A₀PP^A`
@@ -59,14 +60,8 @@ members. -/
 theorem A0PPWithOracle_subset_PPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
     A0PPWithOracle A enc ⊆ PPWithOracle A enc := by
   rintro L ⟨g, hg, T, hT, hL⟩
-  obtain ⟨g₁, hg₁, g₂, hg₂, hg_eq⟩ := hg
-  obtain ⟨t₁, ht₁, t₂, ht₂, ht_eq⟩ := mem_GapPWithOracle_of_polyTime hT
-  have hsub : g - T ∈ GapPWithOracle A enc :=
-    ⟨g₁ + t₂, SharpPWithOracle.add_mem hg₁ ht₂,
-      g₂ + t₁, SharpPWithOracle.add_mem hg₂ ht₁, fun a => by
-        simp only [Pi.sub_apply, Pi.add_apply, hg_eq a, ht_eq a, Nat.cast_add]
-        omega⟩
-  refine mem_PPWithOracle_iff_exists_GapPWithOracle.mpr ⟨g - T, hsub, fun a => ?_⟩
+  refine mem_PPWithOracle_iff_exists_GapPWithOracle.mpr
+    ⟨g - T, GapPWithOracle.sub_mem hg (mem_GapPWithOracle_of_polyTime hT), fun a => ?_⟩
   change a ∈ L ↔ 0 < g a - T a
   refine ⟨fun ha => sub_pos.mpr ((hL a).1 ha), fun h => by_contra fun ha => ?_⟩
   obtain ⟨hn, ht⟩ := (hL a).2 ha

@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
 import CslibFrontier.Foundations.Data.Nat.RecursionTree
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -230,14 +231,12 @@ decreasing_by all_goals omega
 
 private theorem clog_half_le {m : ℕ} (hm : 2 ≤ m) :
     Nat.clog 2 ((m + 1) / 2) + 1 ≤ Nat.clog 2 m := by
-  have hk : 1 ≤ Nat.clog 2 m := Nat.clog_pos (by decide) (by omega)
-  have hpow : m ≤ 2 ^ Nat.clog 2 m := Nat.le_pow_clog (by decide) m
-  have hhalf : (m + 1) / 2 ≤ 2 ^ (Nat.clog 2 m - 1) := by
-    have : 2 ^ Nat.clog 2 m = 2 * 2 ^ (Nat.clog 2 m - 1) := by
-      rw [← pow_succ', Nat.sub_add_cancel hk]
-    omega
-  have hc : Nat.clog 2 ((m + 1) / 2) ≤ Nat.clog 2 m - 1 :=
-    (Nat.clog_le_iff_le_pow (by decide)).2 hhalf
+  have hk : 1 ≤ Nat.clog 2 m := by nat_log
+  have hpow : m ≤ 2 ^ Nat.clog 2 m := by nat_log
+  have h2 : 2 ^ Nat.clog 2 m = 2 * 2 ^ (Nat.clog 2 m - 1) := by
+    rw [← pow_succ', Nat.sub_add_cancel hk]
+  have hhalf : (m + 1) / 2 ≤ 2 ^ (Nat.clog 2 m - 1) := by omega
+  have hc : Nat.clog 2 ((m + 1) / 2) ≤ Nat.clog 2 m - 1 := by nat_log
   omega
 
 private theorem orTree_spec (m : ℕ) :
@@ -1501,17 +1500,10 @@ private def stage2Bit (w j : ℕ) (hj : j < Nat.clog 2 w) :
 private theorem clog_tLen_le {w j : ℕ} (hj : j < Nat.clog 2 w) :
     Nat.clog 2 (tLen w j) ≤ Nat.clog 2 w - j - 1 := by
   refine (Nat.clog_le_iff_le_pow (by decide)).2 ?_
-  have hpow : w ≤ 2 ^ Nat.clog 2 w := Nat.le_pow_clog (by decide) w
-  have hsplit : 2 ^ (j + 1) * 2 ^ (Nat.clog 2 w - j - 1) = 2 ^ Nat.clog 2 w := by
-    rw [← pow_add]
-    congr 1
-    omega
   unfold tLen
-  rw [Nat.div_le_iff_le_mul_add_pred (by positivity), hsplit]
-  have : 2 ^ j < 2 ^ (j + 1) := by
-    have : 0 < 2 ^ j := by positivity
-    rw [pow_succ, Nat.mul_two]
-    omega
+  rw [Nat.div_le_iff_le_mul_add_pred (by positivity)]
+  have : w ≤ 2 ^ (j + 1) * 2 ^ (Nat.clog 2 w - j - 1) := by nat_log
+  have : 2 ^ j < 2 ^ (j + 1) := by nat_log
   omega
 
 private theorem stage2Bit_spec {w j : ℕ} (hj : j < Nat.clog 2 w) :

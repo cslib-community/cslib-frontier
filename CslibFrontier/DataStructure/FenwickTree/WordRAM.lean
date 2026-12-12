@@ -974,24 +974,23 @@ theorem buildCode_spec {w b : ℕ} {s : List ℕ} {x : Data 12}
     exact hmem i hi₁
   refine WP.exists_execWithin (WP.bounded hbdd ?_)
   wram_exec * [buildCode]
-  refine WP.loop_count (T := 15) (N := n)
-    (fun j z => Modifies (Block.mk b n).footprint x.mem z.mem ∧
-      BuildInv s (j + 1) (treeOfMem b n z.mem).tree)
-    (by decide) (by wram_simp [hsz]) (Nat.zero_le _)
-    ⟨Modifies.refl _ _, by
-      simpa only [Data.set_mem, Data.set_regs_self, htree_init, List.toList_toArray] using
-        buildInv_init s.toArray⟩
-    (fun j hj_lt v m hidx ⟨hmod_z, hinv_z⟩ => ?_) fun v m _ ⟨hmod_y, hinv_n⟩ => ?_
-  · set z := Data.havoc buildBody (((x.set rZero 0).set rOne 1).set rIdx 0) v m
+  wram_loop_count (fun j z => Modifies (Block.mk b n).footprint x.mem z.mem ∧
+    BuildInv s (j + 1) (treeOfMem b n z.mem).tree) limit n cost 15 [hsz]
+  · exact ⟨Modifies.refl _ _, by
+      simpa only [htree_init, List.toList_toArray] using buildInv_init s.toArray⟩
+  · intro j hj_lt v m hidx ⟨hmod_z, hinv_z⟩
+    set z := Data.havoc buildBody (((x.set rZero 0).set rOne 1).set rIdx 0) v m
+    have hzm : z.mem = m := Data.havoc_mem ..
     have ho_z : z.regs rOne = 1 := by wram_simp [z]
     have hb_z : z.regs rBase = b := by wram_simp [z, hb]
     have hsz_z : z.regs rLen = n := by wram_simp [z, hsz]
-    have he_b := buildBody_exec ho_z hb_z hsz_z hidx hj_lt hfit_addr hfit_sum hinv_z
+    have hidx_z : z.regs rIdx = j := by wram_simp [z, hidx]
+    have he_b := buildBody_exec ho_z hb_z hsz_z hidx_z hj_lt hfit_addr hfit_sum (hzm ▸ hinv_z)
     let z' := buildNext z b n j
     have hidx' : z'.regs rIdx = j + 1 := rfl
     have hlb_eq : (j + 1) - ((j + 1) &&& j) = lowbit (j + 1) := by
       simpa only [Nat.add_sub_cancel] using sub_and_pred_eq_lowbit (j + 1)
-    have hstep_inv := hinv_z.step (by omega : 1 ≤ j + 1) (by omega : j + 1 ≤ s.length)
+    have hstep_inv := (hzm ▸ hinv_z).step (by omega : 1 ≤ j + 1) (by omega : j + 1 ≤ s.length)
     refine WP.of_execWithin he_b ⟨le_rfl, hidx', ?_⟩
     by_cases hlt : n - (j + 1) < (j + 1) - ((j + 1) &&& j)
     · have hp_not : ¬ (j + 1 + lowbit (j + 1) ≤ s.length) := by omega
@@ -1000,7 +999,7 @@ theorem buildCode_spec {w b : ℕ} {s : List ℕ} {x : Data 12}
         dsimp only [z', buildNext]
         rw [ite_eq_left_iff.mpr fun h => (h hlt).elim]
         rfl
-      exact ⟨hmem_eq ▸ hmod_z, hmem_eq ▸ hstep_inv⟩
+      exact ⟨hmem_eq ▸ hzm ▸ hmod_z, hmem_eq ▸ hstep_inv⟩
     · have hp_le : j + 1 + lowbit (j + 1) ≤ s.length := by omega
       simp only [hp_le, ↓reduceIte] at hstep_inv
       set p := j + 1 + lowbit (j + 1)
@@ -1020,13 +1019,13 @@ theorem buildCode_spec {w b : ℕ} {s : List ℕ} {x : Data 12}
             (· + (treeOfMem b n z.mem).tree[j]'(by rw [size_tree_treeOfMem]; omega)) := by
         rw [hmem_eq]
         simpa only [getElem_treeOfMem] using tree_treeOfMem_update_add (idx := p - 1)
-      exact ⟨fun a ha => (hmod_step a ha).trans (hmod_z a ha),
+      exact ⟨fun a ha => (hmod_step a ha).trans (hzm ▸ hmod_z a ha),
         by simpa only [Nat.add_sub_cancel, ← htree_eq] using hstep_inv⟩
-  · intro hbdd_y
-    have hvalid_y : Valid (treeOfMem b n _) s := hinv_n.to_valid
-    refine ⟨by wram_simp; omega,
-      ⟨hbdd_y, by wram_simp [hb], by wram_simp [hsz], hfit_sum, hvalid_y⟩,
-      hvalid_y.unique (valid_ofList s), hmod_y, by wram_simp⟩
+  · intro v m _ ⟨hmod_y, hinv_n⟩ hbdd_y
+    have hvalid_y : Valid (treeOfMem b n m) s := hinv_n.to_valid
+    refine ⟨by omega,
+      ⟨hbdd_y, by wram_simp [hb], by wram_simp [hsz], hfit_sum, by wram_simp [hvalid_y]⟩,
+      by wram_simp [hvalid_y.unique (valid_ofList s)], hmod_y⟩
 
 end WordRAM
 

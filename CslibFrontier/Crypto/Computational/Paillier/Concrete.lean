@@ -84,19 +84,6 @@ private def dcrPost :
   fun ⟨⟨⟨⟨n, N, _⟩, choice⟩, _⟩, b⟩ =>
     validMessages n (encNat N) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) && b
 
-private theorem computableInPolyTime_dcrPrepChoose :
-    ComputableInPolyTime dcrPrepChoose encModulusChallengeInput (encProd encUnary encBits) := by
-  realize_ppt [dcrPrepChoose]
-
-attribute [local fun_prop] computableInPolyTime_powMod
-
-private theorem computableInPolyTime_dcrPrepGuess (bit : Bool) :
-    ComputableInPolyTime (dcrPrepGuess bit)
-      (encProd (encProd encModulusChallengeInput (encChoiceOut encNat)) (encFinEnum Unit))
-      encGuessInput := by
-  cases bit <;>
-    realize_ppt [dcrPrepGuess, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state]
-
 private theorem computableInPolyTime_dcrPost :
     ComputableInPolyTime dcrPost
       (encProd (encProd (encProd encModulusChallengeInput (encChoiceOut encNat))
@@ -110,6 +97,8 @@ private theorem computableInPolyTime_dcrPost :
 
 end Timing
 
+attribute [local fun_prop] computableInPolyTime_powMod
+
 /-- Explicit finite-control bound for `dcrDistinguisher adversary bit`: fixed reduction overheads
 `(kGlue, sGlue, c, d)` independent of `adversary`, `n`, and `bit` lift any `WithinStageControl`
 adversary to `WithinDCRControl`. -/
@@ -119,10 +108,11 @@ theorem exists_withinControlProfile_dcrDistinguisher :
         WithinStageControl encNat n B adversary →
         WithinDCRControl n (twoStageWrapperControlProfile kGlue sGlue c d B)
           (dcrDistinguisher adversary bit) := by
-  have hwrap (bit : Bool) := exists_twoStageWrapper_controlTime (encΓ := encFinEnum Unit)
-    (glue := fun _ => (pure () : ProbComp Unit)) computableInPolyTime_dcrPrepChoose
-    (ComputableInPolyTime.const ()).isPPTOn (computableInPolyTime_dcrPrepGuess bit)
-    computableInPolyTime_dcrPost
+  have hwrap (bit : Bool) := exists_twoStageWrapper_controlTime
+    (hpost := computableInPolyTime_dcrPost) (prepChoose := dcrPrepChoose)
+    (glue := fun _ => (pure () : ProbComp Unit)) (prepGuess := dcrPrepGuess bit)
+    (by realize_ppt [dcrPrepChoose]) (by realize_ppt)
+    (by cases bit <;> realize_ppt [dcrPrepGuess, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state])
   obtain ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, h₀⟩ := hwrap false
   obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, h₁⟩ := hwrap true
   refine ⟨k₀ + k₁, s₀ + s₁, c₀ + c₁, d₀ + d₁, by omega, by omega,

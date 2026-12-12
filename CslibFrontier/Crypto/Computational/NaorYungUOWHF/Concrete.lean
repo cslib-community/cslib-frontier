@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Crypto.Computational.NaorYungUOWHF
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 
@@ -146,6 +148,7 @@ theorem succWithin_targetCollisionGame_naorYungCompression_of_reduction
 
 /-- End-to-end inverter composing `uowhfTreeAdversary`, `naorYungCascadeAdversary`, and
 `naorYungStepInverter` for `(naorYungHash hf).eval` at block cap `maxBlocks`. -/
+@[expose]
 noncomputable def naorYungHashInverter
     (f : List Bool → List Bool) (maxBlocks : ℕ → ℕ)
     (adversary : TargetCollisionFinder) : Inverter :=
@@ -186,18 +189,13 @@ theorem succProbability_targetCollisionGame_naorYungHash_le
       (dyadicSize ((n + 1) * maxBlocks n) : ℝ≥0) * (dyadicSize (n + 1) : ℝ≥0) *
         Game.succProbability
           (ProbComp.eval (inversionGame f (naorYungHashInverter f maxBlocks A) (n + 2))) := by
-  have hn : 1 ≤ n := by
-    rcases Nat.eq_zero_or_pos n with rfl | hpos
-    · norm_num at hmax_lt
-      omega
-    · exact hpos
   have hpow_pos : 1 ≤ 2 ^ n := Nat.one_le_two_pow
   let htreeAdv := uowhfTreeAdversary (naorYungCompressionEval f)
     (fun m => (m + 1) * (m + 2)) (fun m => m + 1) maxBlocks A
   have htree := succProbability_targetCollisionGame_uowhfTreeHash_le
     (h := naorYungCompressionEval f)
     (keyLen := fun m => (m + 1) * (m + 2)) (blockLen := fun m => m + 1)
-    (maxBlocks := maxBlocks) A n hn (Nat.le_succ n) hB
+    (maxBlocks := maxBlocks) A n (Nat.le_succ n) hB
     (fun k x _ _ => length_naorYungCompressionEval f n k x)
     (fun choice hc => ⟨hlen.1 choice hc, (hlen.1 choice hc).trans_lt hmax_lt⟩)
     (fun choice hc K hK m₁ hm => (hlen.2 choice hc K hK m₁ hm).trans_lt (by omega))
@@ -263,6 +261,7 @@ theorem succWithin_targetCollisionGame_naorYungHash_of_reduction
 
 /-- Explicit two-stage target-collision breaker for `naorYungStep f` using a right inverse `inv`:
 Stage 1 commits to `0^{n+2}`, and Stage 2 outputs `inv (f (0^{n+2}) ⊕ δ)`. -/
+@[expose]
 def naorYungStepInvertBreak (f inv : List Bool → List Bool) : TargetCollisionFinder where
   choose n := pure (List.replicate (n + 2) false, [])
   find n _ δ := pure (inv (BitString.listXor (n + 2) [f (List.replicate (n + 2) false), δ]))
@@ -365,18 +364,11 @@ theorem succProbability_targetCollisionGame_naorYungStep_invertBreak_ge
   have hone := Probability.PMF.apply_true_add_apply_false ((BitString.uniformList (n + 2)).map pred)
   have hfalse_le :
       ((BitString.uniformList (n + 2)).map pred) false ≤ (1 : ℝ≥0∞) / 2 ^ (n + 2) := by
-    rw [PMF.map_apply, tsum_eq_single z]
-    · split_ifs
-      · exact BitString.uniformList_apply_le (n + 2) z
-      · exact zero_le
-    · intro δ hδ
-      by_cases hlen : δ.length = n + 2
-      · have hpred : pred δ = true := naorYungStepInvertBreak_wins_nonzero hinv hlen hδ
-        simp only [hpred, Bool.false_eq_true, ↓reduceIte]
-      · have hz0 : BitString.uniformList (n + 2) δ = 0 := by
-          by_contra hne
-          exact hlen (BitString.length_of_mem_support_uniformList hne)
-        simp only [hz0, ite_self]
+    refine le_trans (PMF.map_apply_le_toOuterMeasure (s := {z}) _ _ _
+      fun δ hmem hpred => by_contra fun hδ => Bool.noConfusion <| hpred.symm.trans <|
+        naorYungStepInvertBreak_wins_nonzero hinv
+          (BitString.length_of_mem_support_uniformList hmem) hδ) ?_
+    simpa [PMF.toOuterMeasure_apply_singleton] using BitString.uniformList_apply_le (n + 2) z
   have hfalse_nn :
       (((BitString.uniformList (n + 2)).map pred) false).toNNReal ≤
         (1 : ℝ≥0) / (2 ^ (n + 2) : ℝ≥0) := by
@@ -390,6 +382,7 @@ theorem succProbability_targetCollisionGame_naorYungStep_invertBreak_ge
 
 /-- Explicit two-stage strict-PPT breaker for `naorYungStep f` when `f` collapses the leading bit:
 Stage 1 commits to `0^{n+2}` and Stage 2 outputs `flipHeadBit (0^{n+2})`. -/
+@[expose]
 def naorYungStepHeadFlipFinder : TargetCollisionFinder where
   choose n := pure (List.replicate (n + 2) false, [])
   find n _ _ := pure (flipHeadBit (List.replicate (n + 2) false))
@@ -420,21 +413,16 @@ theorem succProbability_targetCollisionGame_naorYungStep_headFlip_eq_one
     rw [BitString.listRow_zero, BitString.ofFn_ofList hw₀_len]
   have hrow₁ : BitString.listRow (n + 2) 0 w₁ = w₁ := by
     rw [BitString.listRow_zero, BitString.ofFn_ofList hw₁_len]
-  have heval :
-      ProbComp.eval
-        (targetCollisionGame (fun m => m + 2) (naorYungStep f)
-          (fun m w => w.length == m + 2) naorYungStepHeadFlipFinder n) =
-        PMF.pure true := by
-    simp only [targetCollisionGame, naorYungStepHeadFlipFinder, ProbComp.eval_bind,
-      ProbComp.eval_pure, pure_bind, BitString.eval_sampleList]
-    trans (BitString.uniformList (n + 2)).bind fun _ => PMF.pure true
-    · refine PMF.bind_congr_on_support _ _ _ fun δ _ => ?_
-      congr 1
-      rw [isCollision_eq_true_iff]
-      refine ⟨beq_iff_eq.mpr hw₀_len, beq_iff_eq.mpr hw₁_len, (flipHeadBit_ne_self w₀).symm, ?_⟩
-      change naorYungStep f n δ w₀ = naorYungStep f n δ w₁
-      rw [naorYungStep, naorYungStep, hrow₀, hrow₁, hcol]
-    · exact PMF.bind_const _ _
-  simp [Game.succProbability, heval]
+  rw [Game.succProbability_eq_one_iff]
+  simp only [targetCollisionGame, naorYungStepHeadFlipFinder, ProbComp.eval_bind,
+    ProbComp.eval_pure, pure_bind, BitString.eval_sampleList]
+  trans (BitString.uniformList (n + 2)).bind fun _ => PMF.pure true
+  · refine PMF.bind_congr_on_support _ _ _ fun δ _ => ?_
+    congr 1
+    rw [isCollision_eq_true_iff]
+    refine ⟨beq_iff_eq.mpr hw₀_len, beq_iff_eq.mpr hw₁_len, (flipHeadBit_ne_self w₀).symm, ?_⟩
+    change naorYungStep f n δ w₀ = naorYungStep f n δ w₁
+    rw [naorYungStep, naorYungStep, hrow₀, hrow₁, hcol]
+  · exact PMF.bind_const _ _
 
 end Cslib.Crypto

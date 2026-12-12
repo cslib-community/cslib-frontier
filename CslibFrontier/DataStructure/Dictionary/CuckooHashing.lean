@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation.Parameters
 import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -1274,9 +1275,6 @@ private theorem sum_range_le_of_two_pow_mul_le {f : ℕ → ℕ} {M K : ℕ}
   (Nat.sum_range_le_of_pow_mul_le (by decide) hle).trans (by
     simpa only [pow_one, Nat.reduceSub, Nat.div_one] using Nat.div_mul_le_self M 2)
 
-private theorem two_pow_le_thirty_two_pow {e ℓ : ℕ} (h : e ≤ 5 * ℓ) : 2 ^ e ≤ 32 ^ ℓ :=
-  (Nat.pow_le_pow_right two_pos h).trans_eq (pow_mul 2 5 ℓ)
-
 /-- Elementary polynomial-vs-exponential bound `(d + 3) ^ 3 ≤ 27 * 4 ^ d` for all `d : ℕ`. -/
 private theorem add_three_pow_three_le : ∀ d : ℕ, (d + 3) ^ 3 ≤ 27 * 4 ^ d
   | 0 => by decide
@@ -1373,8 +1371,7 @@ private theorem sum_walkBadAt_le {Θ₁ Θ₂ : Type*} [Fintype Θ₁] [Fintype 
     intro i hi
     have hstep := thirty_two_pow_mul_card_hasAltPath_le hk₁ hk₂ hm hS u
       (ℓ := (2 * (1 + i) + 2) / 3) (by omega)
-    have hpow : 4 * 2 ^ (i + 1) ≤ 32 ^ ((2 * (1 + i) + 2) / 3) :=
-      (by ring : 4 * 2 ^ (i + 1) = 2 ^ (i + 3)).trans_le (two_pow_le_thirty_two_pow (by omega))
+    have hpow : 4 * 2 ^ (i + 1) ≤ 32 ^ ((2 * (1 + i) + 2) / 3) := by nat_log
     generalize #{θ : Θ₁ × Θ₂ | HasAltPath (h₁ θ.1) (h₂ θ.2) S u ((2 * (1 + i) + 2) / 3)} = A
       at hstep ⊢
     linarith [Nat.mul_le_mul_right A hpow]
@@ -1460,14 +1457,8 @@ private theorem two_mul_walkBadAt_maxLoop_le {Θ₁ Θ₂ : Type*} [Fintype Θ�
     (ℓ := (2 * MaxLoop + 2) / 3) (by omega)
   have hbic := four_mul_m_sq_card_hasSomeBicyclicPrefix_le hk₁ hk₂ hm hS u (r := MaxLoop)
     (by omega)
-  have hpow : 8 * (max n_max 1 * max MaxLoop 1) ≤ 32 ^ ((2 * MaxLoop + 2) / 3) :=
-    calc 8 * (max n_max 1 * max MaxLoop 1)
-        ≤ 2 ^ 3 * (2 ^ Nat.clog 2 (max n_max 2) * 2 ^ MaxLoop) :=
-          Nat.mul_le_mul_left _ (Nat.mul_le_mul
-            ((max_le_max_left _ one_le_two).trans (Nat.le_pow_clog one_lt_two _))
-            (max_le Nat.lt_two_pow_self.le Nat.one_le_two_pow))
-      _ = 2 ^ (3 + (Nat.clog 2 (max n_max 2) + MaxLoop)) := by rw [pow_add, pow_add]
-      _ ≤ 32 ^ ((2 * MaxLoop + 2) / 3) := two_pow_le_thirty_two_pow (by omega)
+  have : Nat.clog 2 (max n_max 1) ≤ Nat.clog 2 (max n_max 2) := Nat.clog_mono_right 2 (by omega)
+  have hpow : 8 * (max n_max 1 * max MaxLoop 1) ≤ 32 ^ ((2 * MaxLoop + 2) / 3) := by nat_log
   have hprod : max n_max 1 * max MaxLoop 1 ≤ m ^ 2 :=
     (Nat.mul_le_mul (by omega) (by omega)).trans_eq (sq m).symm
   generalize max n_max 1 * max MaxLoop 1 = B at hpow hprod ⊢

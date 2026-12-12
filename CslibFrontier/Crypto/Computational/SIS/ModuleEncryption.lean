@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.LWE.Module
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -539,12 +540,8 @@ theorem uniformKeyEncryptionLaw_eq_sampleLaw_map (k n q : ℕ) [NeZero q]
   unfold uniformKeyEncryptionLaw ModuleLWE.sampleLaw
   simp only [pmf_norm]
   congr 1 with r : 1
-  have hpk :
-      PMF.uniformOfFintype (Matrix (Fin (k + 1)) (Fin k) (Fin n → ZMod q)) =
-        (PMF.uniformOfFintype (ModuleLWEPublicKey k n q)).map (extendPublicKeyEquiv k n q) :=
-    (PMF.uniformOfFintype_map_equiv (extendPublicKeyEquiv k n q)).symm
-  rw [hpk, PMF.bind_map, PMF.pi_fin_succ k noise]
-  congr 1 with pk : 1
+  rw [PMF.pi_fin_succ k noise]
+  relabel_uniform (extendPublicKeyEquiv k n q) with pk
   simp only [pmf_norm, extendPublicKeyEquiv, Equiv.coe_fn_mk, extendCiphertext_moduleLWEEncrypt]
   rfl
 

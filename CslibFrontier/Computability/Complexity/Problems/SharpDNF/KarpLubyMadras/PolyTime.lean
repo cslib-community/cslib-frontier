@@ -14,6 +14,7 @@ public import CslibFrontier.Logics.Propositional.DNF.Encoding
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
@@ -60,13 +61,22 @@ open Cslib.Probability
 
 /-! ### Forced evaluation -/
 
-/-- The data of a forced assignment: a term, a list of variables and a word. -/
-private abbrev Ctx := (Term ℕ × List ℕ) × List Bool
+/-- The data of a forced assignment: a term, a list of variables, and a coin word. -/
+private structure Ctx where
+  /-- Term whose literals are forced on the assignment. -/
+  term : Term ℕ
+  /-- Distinct variables of the enclosing DNF formula. -/
+  vars : List ℕ
+  /-- Bit word supplying values for the variables not forced by `term`. -/
+  word : List Bool
 
-private abbrev encCtx : Ctx ↪ List Bool := encProd (encProd encTerm (encList encNat)) encBits
+/-- Purely private right-nested `encProd` layout of `Ctx`: `(term, (vars, word))` encoded with
+`encTerm`, `encList encNat`, and `encBits`. -/
+private enc_structure encCtx : Ctx where
+  term : encTerm, vars : (encList encNat), word : encBits
 
 private def ctxValue (c : Ctx) (v : ℕ) : Bool :=
-  c.1.1.force (wordAssignment c.1.2 c.2) v
+  c.term.force (wordAssignment c.vars c.word) v
 
 @[local fun_prop]
 private theorem computableInPolyTime_ctxValue : ComputableInPolyTime
@@ -94,8 +104,8 @@ private theorem computableInPolyTime_dnfValue : ComputableInPolyTime
   show ComputableInPolyTime (fun p : Ctx × DNF ℕ => p.2.any (termValue p.1)) _ _ by fun_prop
 
 /-- The context of term `i` of `φ` on the word `w`. -/
-private def context (q : DNF ℕ × ℕ × List Bool) : Ctx :=
-  ((q.1.getD q.2.1 [], CNF.distinctVars q.1), q.2.2)
+private def context : DNF ℕ × ℕ × List Bool → Ctx
+  | (φ, i, w) => ⟨φ.getD i [], CNF.distinctVars φ, w⟩
 
 @[local fun_prop]
 private theorem computableInPolyTime_context : ComputableInPolyTime context
@@ -164,10 +174,10 @@ theorem computableInPolyTime_accepts : ComputableInPolyTime
 /-- **One trial is a strict probabilistic polynomial-time program.** -/
 theorem isPPTOn_trial : IsPPTOn encDNF encBool (trial (V := ℕ)) := by
   have _ := CNF.computableInPolyTime_numVars encNat
-  have _ : ComputableInPolyTime (fun r : (DNF ℕ × ℕ) × List Bool => accepts r.1.1 r.1.2 r.2)
+  have _ : ComputableInPolyTime (fun ((φ, i), w) => accepts φ i w)
       (encProd (encProd encDNF encUnary) encBits) encBool :=
     computableInPolyTime_accepts.comp
-      (g := fun r : (DNF ℕ × ℕ) × List Bool => (r.1.1, r.1.2, r.2)) (by realize_ppt)
+      (g := fun ((φ, i), w) => (φ, i, w)) (by realize_ppt)
   realize_ppt [trial]
 
 /-- The number of trials, in unary. -/

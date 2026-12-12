@@ -15,9 +15,9 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Game.Inversion
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
@@ -61,10 +61,10 @@ arbitrary natural numbers and proved mutually inverse on all residues `x < N`
 (`rsaEval_bijective_fin`, including nonunits) and on the multiplicative unit group `(ZMod N)ˣ`
 (`rsaEval_bijective_units`). The inversion experiment `rsaInversionGame` runs
 `Cslib.Crypto.inversionExperiment` on `x` drawn uniformly from `Fin N` (differing from
-Katz–Lindell Definition 9.46, which samples uniformly from `(ZMod N)ˣ`; for valid RSA moduli
-`N = p * q`, the nonunit fraction in `Fin N` is at most `(p + q) / N`) under an arbitrary
-generator family `RSAGen := ℕ → PMF RSADesc` (efficient key generation and bit-length bounds in
-`n` are not bundled).
+Katz–Lindell Definition 9.46 (locator not verified), which samples uniformly from `(ZMod N)ˣ`; for
+valid RSA moduli `N = p * q`, the nonunit fraction in `Fin N` is at most `(p + q) / N`) under an
+arbitrary generator family `RSAGen := ℕ → PMF RSADesc` (efficient key generation and bit-length
+bounds in `n` are not bundled).
 
 An `RSAInverter` receives the public key and a challenge residue `y : Fin N` and returns a
 residue. `RSAInverter.IsPPT` asks for one uniform strict PPT machine that reads `encRSAInput`, the
@@ -81,7 +81,7 @@ to all words (`IsPPTOn.exists_extension`).
   Section 10.3, Attack Game 10.3 and Definition 10.5 (pp. 404–405).
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020],
   Section 9.2.4, Definition 9.46 (The RSA Assumption) and Section 15.1.1, Definition 15.1
-  (Trapdoor Permutations; RSA example on p. 526).
+  (Trapdoor Permutations; RSA example on p. 526; locator not verified).
 -/
 
 @[expose] public section
@@ -364,16 +364,15 @@ theorem rsaOneWay_iff_encoded (gen : RSAGen) :
         (by realize_ppt)).congr fun x => by simp only [A, Functor.map_map]
     refine negligible_of_le (h A hA) fun n => ?_
     rw [rsaInversionGame_eq]
-    refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-    refine PMF.bind_apply_mono_on_support _ _ fun desc _ => ?_
-    refine PMF.bind_apply_mono_on_support _ _ fun x _ => ?_
+    refine Game.succProbability_bind_mono_on_support _ fun desc _ =>
+      Game.succProbability_bind_mono_on_support _ fun x _ => ?_
     simp only [A, ProbComp.eval_map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
       PMF.bind_map, RSAPublicKey.val_eval]
-    refine PMF.bind_apply_mono_on_support _ _ fun z _ => ?_
+    refine Game.succProbability_bind_mono_on_support _ fun z _ => ?_
     by_cases hz : z = (x : ℕ)
     · subst hz
       simp [Nat.mod_eq_of_lt x.isLt]
-    · simp [hz]
+    · simp [Game.succProbability, hz]
   · intro h A hA
     obtain ⟨E, hEppt, hE⟩ := hA.exists_extension ComputableInPolyTime.bitsToNat ofBits_encNat
     set E' := encProd encUnary (encProd

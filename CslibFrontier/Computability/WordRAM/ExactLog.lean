@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Structured
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.Fits
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -100,12 +101,11 @@ theorem log2Loop_exec {w : ℕ} (rem : ℕ) {acc : ℕ} {x : Data 3}
     by_cases hlt : 1 < rem
     · have hlog : Nat.log 2 rem = Nat.log 2 (rem / 2) + 1 :=
         Nat.log_of_one_lt_of_le (by decide) (by omega)
-      have hfit_div : Fits w (rem / 2) := hfit_rem.of_le (Nat.div_le_self rem 2)
       refine WP.Exact.exec (WP.Exact.loop_iter (by simp [Cond.Holds, hrem, hone, hlt]) ?_)
-      wram_exec [log2Body, hrem, hacc, hone, Nat.shiftRight_eq_div_pow]
+      wram_exec [log2Body, hrem, hacc, hone, Nat.shiftRight_eq_div_pow,
+        show Fits w (rem / 2) by fits]
       refine WP.Exact.of_exec (ih (rem / 2) (by omega) (acc := acc + 1) (by wram_simp)
-        (by wram_simp) (by wram_simp [hone]) hfit_div (hfit_acc.of_le (by omega)))
-        ⟨by omega, ?_⟩
+        (by wram_simp) (by wram_simp [hone]) (by fits) (by fits)) ⟨by omega, ?_⟩
       ext i : 2
       · fin_cases i <;> wram_simp [log2LoopData, hlog, show rem ≠ 0 by omega,
           show rem / 2 ≠ 0 by omega]
@@ -145,13 +145,11 @@ theorem clog2Loop_exec {w : ℕ} (rem : ℕ) {acc : ℕ} {x : Data 3}
     by_cases hlt : 1 < rem
     · have hclog : Nat.clog 2 rem = Nat.clog 2 ((rem + 1) / 2) + 1 :=
         Nat.clog_of_one_lt (by decide) hlt
-      have hfit_div1 : Fits w ((rem + 1) / 2 + 1) := hfit_rem1.of_le (by omega)
-      have hfit_div : Fits w ((rem + 1) / 2) := hfit_div1.of_le (by omega)
       refine WP.Exact.exec (WP.Exact.loop_iter (by simp [Cond.Holds, hrem, hone, hlt]) ?_)
-      wram_exec [clog2Body, hrem, hacc, hone, Nat.shiftRight_eq_div_pow]
+      wram_exec [clog2Body, hrem, hacc, hone, Nat.shiftRight_eq_div_pow,
+        show Fits w ((rem + 1) / 2) by fits]
       refine WP.Exact.of_exec (ih ((rem + 1) / 2) (by omega) (acc := acc + 1) (by wram_simp)
-        (by wram_simp) (by wram_simp [hone]) hfit_div1 (hfit_acc.of_le (by omega)))
-        ⟨by omega, ?_⟩
+        (by wram_simp) (by wram_simp [hone]) (by fits) (by fits)) ⟨by omega, ?_⟩
       ext i : 2
       · fin_cases i <;> wram_simp [clog2LoopData, hclog, show rem ≠ 0 by omega,
           show (rem + 1) / 2 ≠ 0 by omega]

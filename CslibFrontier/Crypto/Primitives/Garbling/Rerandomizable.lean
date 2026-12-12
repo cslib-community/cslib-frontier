@@ -570,8 +570,7 @@ theorem eval_explainGbRealExperiment (rc : G.RandomnessComposition) (hinv : rc.I
   simp only [explainGbRealExperiment, explainGbRealView, explainGbFixedRealView,
     rerandRealExperiment, rerandRealView, explainGbReduction, bind_assoc, pure_bind,
     ProbComp.eval_bind, ProbComp.eval_uniform]
-  relabel_uniform
-      (fun p : G.Coins × G.RerandCoins => (rc.explainGb p.1 p.2, hinv.invRerand p.2)) with p
+  relabel_uniform (fun p => (rc.explainGb p.1 p.2, hinv.invRerand p.2)) with p
   · rintro ⟨r₁, r'₁⟩ ⟨r₂, r'₂⟩ h
     obtain rfl := hinv.invRerand.injective (Prod.mk.inj h).2
     exact Prod.ext ((hinv.explainGb_bijective _).injective (Prod.mk.inj h).1) rfl
@@ -642,8 +641,7 @@ theorem eval_rerandIdealExperiment_explainRerandReductionRight (rc : G.Randomnes
   simp only [rerandIdealExperiment, rerandIdealView, explainRerandReductionRight,
     explainRerandReductionLeft, bind_assoc, pure_bind, ProbComp.eval_bind,
     ProbComp.eval_uniform]
-  relabel_uniform (fun p : G.Coins × G.Coins × G.RerandCoins =>
-    (rc.explainGb p.1 p.2.2, p.2.1, p.2.2)) with p
+  relabel_uniform (fun p => (rc.explainGb p.1 p.2.2, p.2.1, p.2.2)) with p
   · rintro ⟨r₁, t₁, s₁⟩ ⟨r₂, t₂, s₂⟩ h
     simp only [Prod.mk.injEq] at h
     rcases h with ⟨hr, rfl, rfl⟩

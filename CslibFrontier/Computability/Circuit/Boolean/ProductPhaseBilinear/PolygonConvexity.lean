@@ -14,6 +14,7 @@ public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Complex.Trigonometric
 import Mathlib.Analysis.Convex.Caratheodory
@@ -295,13 +296,9 @@ private theorem norm_affine_le_max_of_mem_convexHull {S : Finset ℂ} (hS : S.No
   obtain ⟨v₀, hv₀S, hv₀max⟩ := S.exists_max_image (fun v => ‖A + B * v‖) hS
   refine ⟨v₀, hv₀S, ?_⟩
   have hlin : A + B * S.centerMass w id = ∑ v ∈ S, (w v : ℂ) * (A + B * v) := by
-    rw [Finset.centerMass_eq_of_sum_1 _ _ hw1, Finset.mul_sum]
-    have hA : A = ∑ v ∈ S, (w v : ℂ) * A := by
-      rw [← Finset.sum_mul, ← Complex.ofReal_sum, hw1, Complex.ofReal_one, one_mul]
-    conv_lhs => rw [hA]
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    simp only [id, Complex.real_smul]; ring
+    rw [Finset.centerMass_eq_of_sum_1 _ _ hw1]
+    conv_lhs => rw [← one_mul A, ← Complex.ofReal_one, ← hw1, Complex.ofReal_sum]
+    sum_ring [id, Complex.real_smul]
   calc ‖A + B * S.centerMass w id‖
       = ‖∑ v ∈ S, (w v : ℂ) * (A + B * v)‖ := by rw [hlin]
     _ ≤ ∑ v ∈ S, ‖(w v : ℂ) * (A + B * v)‖ := norm_sum_le _ _
@@ -353,13 +350,9 @@ private theorem productPhaseBilinear_affine_left {k : ℕ} (z w : Fin k → ℂ)
 private theorem productPhaseBilinear_transpose {k : ℕ} (z w : Fin k → ℂ)
     (M : Matrix (Fin k) (Fin k) (ZMod 2)) :
     productPhaseBilinear w z Mᵀ = productPhaseBilinear z w M := by
-  unfold productPhaseBilinear
-  congr 1
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-  have hdp : dotProduct y (Mᵀ.mulVec x) = dotProduct x (M.mulVec y) := by
+  have hdp (x y : Fin k → ZMod 2) : dotProduct y (Mᵀ.mulVec x) = dotProduct x (M.mulVec y) := by
     rw [Matrix.dotProduct_mulVec, Matrix.vecMul_transpose, dotProduct_comm]
-  rw [hdp]; ring
+  sum_ring [productPhaseBilinear, hdp]
 
 private theorem multilinear_replace_left {k : ℕ} {S : Finset ℂ} (hS : S.Nonempty)
     (hcov : ∀ ζ : ℂ, ‖ζ‖ ≤ 1 → ζ ∈ convexHull ℝ (S : Set ℂ))

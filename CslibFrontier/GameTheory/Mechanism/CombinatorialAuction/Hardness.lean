@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.PCP.Approximation.IndependentSet
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.SingleMinded
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Finset.Card
 import Mathlib.Data.List.GetD
 
 /-!
@@ -346,20 +346,15 @@ private theorem maskSelect_value_sum (x : SingleMindedWDPInstance) (w : List Boo
     ((maskSelect x.bids w).map Bid.value).sum =
       x.winnerWelfare
         (Finset.univ.filter fun i : Fin x.bids.length => w.getD i.val false = true) := by
-  rw [maskSelect_eq_finRange_map, List.map_map]
-  set fl := (List.finRange x.bids.length).filter fun i => w.getD i.val false
-  have hnodup : fl.Nodup := (List.nodup_finRange _).filter _
-  have htoFinset : fl.toFinset =
-      Finset.univ.filter fun i : Fin x.bids.length => w.getD i.val false = true := by
-    ext i
-    simp [fl]
-  rw [SingleMindedWDPInstance.winnerWelfare, ← htoFinset, ← List.sum_toFinset _ hnodup]
-  rfl
+  rw [maskSelect_eq_finRange_map, List.map_map, SingleMindedWDPInstance.winnerWelfare]
+  exact ((List.nodup_finRange _).filter _).sum_map_eq_sum_of_mem_iff fun i => by simp
 
 /-- `SingleMindedWDP.verifier` verifies `SingleMindedWDP` with certificates of length equal to the
 encoded instance length (`Polynomial.X`). -/
 theorem isVerifier :
-    IsVerifier encSingleMindedWDP Polynomial.X verifier SingleMindedWDP := by
+    ∀ a, a ∈ SingleMindedWDP ↔
+      ∃ w : List Bool, w.length = Polynomial.X.eval (encSingleMindedWDP a).length ∧
+      verifier (a, w) = true := by
   intro x
   rw [Polynomial.eval_X, mem_SingleMindedWDP_iff]
   constructor
@@ -413,7 +408,7 @@ theorem computableInPolyTime_verifier :
 
 /-- **`SingleMindedWDP` belongs to `NP`** ([BlumrosenNisan2007], Proposition 11.5, p. 271). -/
 theorem mem_NP : SingleMindedWDP ∈ NP encSingleMindedWDP :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end SingleMindedWDP
 

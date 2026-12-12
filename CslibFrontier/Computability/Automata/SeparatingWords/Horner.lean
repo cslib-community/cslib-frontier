@@ -17,6 +17,7 @@ public import Mathlib.Computability.DFA
 public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
@@ -800,17 +801,13 @@ theorem hornerSepDist_lower_bound :
   have hlog2_pos : 0 < Real.log 2 := Real.log_pos one_lt_two
   have hlogn_pos : 0 < Real.log (n : ℝ) := Real.log_pos (by exact_mod_cast hn)
   have hlog_card : (n : ℝ) * Real.log 2 ≤ ((M : ℝ) + 1) ^ 2 * Real.log ((M : ℝ) + 1) := by
-    have h1 := Real.log_le_log (by positivity) hcard_real
-    rw [Real.log_pow, Real.log_pow] at h1
-    simpa [sq, Nat.cast_mul, Nat.cast_add, Nat.cast_one, mul_assoc] using h1
+    real_log [hcard_real]
   have hM1_le_3M : (M : ℝ) + 1 ≤ 3 / 2 * (M : ℝ) := by cast_linarith
   have hlog_M1 : Real.log ((M : ℝ) + 1) ≤ 3 * Real.log (n : ℝ) := by
     have hM1_le_n3 : (M : ℝ) + 1 ≤ (n : ℝ) ^ 3 := by
       have hn2sq : (4 : ℝ) ≤ (n : ℝ) ^ 2 := by cast_nlinarith
       cast_nlinarith
-    calc Real.log ((M : ℝ) + 1) ≤ Real.log ((n : ℝ) ^ 3) :=
-          Real.log_le_log (by positivity) hM1_le_n3
-      _ = 3 * Real.log (n : ℝ) := by rw [Real.log_pow]; ring
+    real_log [hM1_le_n3]
   have hineq : (n : ℝ) * Real.log 2 ≤ (27 / 4 : ℝ) * (M : ℝ) ^ 2 * Real.log (n : ℝ) := by
     calc (n : ℝ) * Real.log 2 ≤ ((M : ℝ) + 1) ^ 2 * Real.log ((M : ℝ) + 1) := hlog_card
       _ ≤ (3 / 2 * (M : ℝ)) ^ 2 * (3 * Real.log (n : ℝ)) := by
@@ -836,11 +833,9 @@ theorem hornerSepDist_isBigOmega :
   refine IsBigO.of_bound (Real.sqrt (Real.log 2) / c) ?_
   filter_upwards [eventually_ge_atTop 2] with n hn
   have hlogn_pos : 0 < Real.log (n : ℝ) := Real.log_pos (by exact_mod_cast hn)
-  have hlogb_eq : Real.logb 2 (n : ℝ) = Real.log (n : ℝ) / Real.log 2 := rfl
   have hsqrt_eq : Real.sqrt ((n : ℝ) / Real.logb 2 (n : ℝ)) =
       Real.sqrt (Real.log 2) * Real.sqrt ((n : ℝ) / Real.log (n : ℝ)) := by
-    rw [hlogb_eq, div_div_eq_mul_div, mul_comm (n : ℝ) (Real.log 2), mul_div_assoc,
-      Real.sqrt_mul hlog2_pos.le]
+    real_log [Real.logb, Real.log_pos one_lt_two]
   rw [Real.norm_of_nonneg (Real.sqrt_nonneg _), Real.norm_of_nonneg (Nat.cast_nonneg _),
     hsqrt_eq]
   have h1 := hbound n hn

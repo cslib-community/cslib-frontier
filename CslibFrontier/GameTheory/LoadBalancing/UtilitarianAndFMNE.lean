@@ -12,6 +12,7 @@ public import CslibFrontier.GameTheory.LoadBalancing.PurePoA
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Fintype.Sum
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -645,9 +646,7 @@ theorem expectedMakespan_fischerVockingFullyMixed_le {k : ℕ} (hk : 1 ≤ k) :
     have hdiv1 : (m : ℝ) / (n₁ : ℝ) = (n₁ : ℝ) := by
       rw [hm_sq, mul_div_cancel_right₀ _ hn₁_pos.ne']
     have hlog_ge : Real.log (m : ℝ) / 2 ≤ Real.log (1 + (m : ℝ) / (n₁ : ℝ) * Real.log (m : ℝ)) := by
-      have hlogn1 : Real.log (n₁ : ℝ) = Real.log (m : ℝ) / 2 := by
-        rw [hm_sq, Real.log_mul hn₁_pos.ne' hn₁_pos.ne']
-        ring
+      have hlogn1 : Real.log (n₁ : ℝ) = Real.log (m : ℝ) / 2 := by real_log [hm_sq]
       rw [← hlogn1, hdiv1]
       exact Real.log_le_log hn₁_pos (by nlinarith)
     have hratio : Real.log (m : ℝ) / Real.log (1 + (m : ℝ) / (n₁ : ℝ) * Real.log (m : ℝ)) ≤ 2 := by
@@ -833,16 +832,9 @@ theorem expectedMakespan_fischerVockingSegregated_ge {k : ℕ} (hk : 2 ≤ k) :
   rw [optMakespan_unitIdenticalGame, mul_one] at hbib_ge
   -- Compare `log m / log (log m) ≤ 2 * (log r / log (log r))` using `log m = 2 * log r`.
   have hlogm_eq : Real.log (m : ℝ) = 2 * Real.log (r : ℝ) := by
-    have hm_sq : (m : ℝ) = (r : ℝ) * (r : ℝ) := by
-      exact_mod_cast (show m = r * r by simp only [m, r, two_mul, pow_add])
-    rw [hm_sq, Real.log_mul (by positivity) (by positivity)]
-    ring
+    simp only [m, r]; push_cast; real_log
   have hlogr_gt1 : 1 < Real.log (r : ℝ) := by
-    have hr4 : (4 : ℝ) ≤ (r : ℝ) := by exact_mod_cast hr_ge4
-    have hlog4 : Real.log (4 : ℝ) = 2 * Real.log 2 := by
-      rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.log_pow]; norm_num
-    have hle := Real.log_le_log (by norm_num) hr4
-    linarith [Real.log_two_gt_d9]
+    real_log [show (4 : ℝ) ≤ (r : ℝ) by exact_mod_cast hr_ge4, Real.log_two_gt_d9]
   have hloglogr_pos : 0 < Real.log (Real.log (r : ℝ)) := Real.log_pos hlogr_gt1
   have hloglog_le : Real.log (Real.log (r : ℝ)) ≤ Real.log (Real.log (m : ℝ)) :=
     Real.log_le_log (by linarith) (by linarith)
@@ -870,9 +862,7 @@ theorem expectedMakespan_fischerVockingSegregated_ge_mul_fullyMixed {k : ℕ} (h
     exact_mod_cast (show 4 ≤ 2 ^ (2 * k) from
       (by norm_num : 4 = 2 ^ (2 * 1)).le.trans (Nat.pow_le_pow_right (by omega) (by omega)))
   have hlogm_gt1 : 1 < Real.log ((2 ^ (2 * k) : ℕ) : ℝ) := by
-    have hlog4 : Real.log (4 : ℝ) = 2 * Real.log 2 := by
-      rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.log_pow]; norm_num
-    linarith [Real.log_le_log (by norm_num) hm_ge4, Real.log_two_gt_d9]
+    real_log [hm_ge4, Real.log_two_gt_d9]
   have hratio_nn : 0 ≤ Real.log ((2 ^ (2 * k) : ℕ) : ℝ) /
       Real.log (Real.log ((2 ^ (2 * k) : ℕ) : ℝ)) :=
     div_nonneg (by linarith) (Real.log_pos hlogm_gt1).le
@@ -917,18 +907,12 @@ theorem exists_mixedNash_expectedMakespan_gt_mul_fullyMixed (C : ℝ) :
   have hx_gt1 : 1 < x := by cast_linarith only [hk2, hx_ge_k]
   have hsqrt_pos : 0 < √x := Real.sqrt_pos.mpr (by linarith)
   have hlogx_pos : 0 < Real.log x := Real.log_pos hx_gt1
-  have hlogx_lt : Real.log x < 2 * √x := by
-    have h1 : Real.log (√x) ≤ √x - 1 := Real.log_le_sub_one_of_pos hsqrt_pos
-    have h2 : Real.log (√x) = Real.log x / 2 := Real.log_sqrt (by linarith)
-    linarith
+  have hlogx_lt : Real.log x < 2 * √x := by real_log [Real.log_le_sub_one_of_pos hsqrt_pos]
   have hratio_gt : (1 / 2 : ℝ) * √x < x / Real.log x := by
     rw [lt_div_iff₀ hlogx_pos]
     have hsq : √x * √x = x := Real.mul_self_sqrt (by linarith)
     nlinarith
-  have hsqrt_gt : 4800 * B + 1 < √x := by
-    have hsq : (4800 * B + 1) ^ 2 < x := hk_gt.trans_le hx_ge_k
-    have h1 := Real.sqrt_lt_sqrt (by positivity) hsq
-    rwa [Real.sqrt_sq (by positivity)] at h1
+  have hsqrt_gt : 4800 * B + 1 < √x := by real_log [hk_gt.trans_le hx_ge_k]
   have hcoef_gt : B < (1 / 2400 : ℝ) * (x / Real.log x) := by linarith
   have hfm_ge1 := one_le_expectedMakespan_fischerVockingFullyMixed k
   have hsep := expectedMakespan_fischerVockingSegregated_ge_mul_fullyMixed hk2

@@ -11,7 +11,7 @@ public import Mathlib.Algebra.Polynomial.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
@@ -78,9 +78,7 @@ theorem gramInner_add_left (n : ℕ) (p₁ p₂ q : ℝ[X]) :
 
 theorem gramInner_smul_left (n : ℕ) (c : ℝ) (p q : ℝ[X]) :
     gramInner n (C c * p) q = c * gramInner n p q := by
-  simp only [gramInner, eval_mul, eval_C]
-  rw [Finset.mul_sum, Finset.mul_sum, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun _ _ ↦ by ring
+  sum_ring [gramInner, eval_mul, eval_C]
 
 /-- Normalization constant `‖R_d‖` for the `d`-th discrete Rodrigues polynomial. -/
 noncomputable def gramNormFactor (n d : ℕ) : ℝ :=
@@ -130,10 +128,8 @@ theorem gramInner_gramPoly {n i j : ℕ} (hn : 1 ≤ n) (hi : i < n) (hj : j < n
           (gramPoly n a).eval (dinPoint n k) * (gramPoly n b).eval (dinPoint n k) =
         (gramNormFactor n a)⁻¹ * (gramNormFactor n b)⁻¹ *
           ∑ k ∈ range n, (rodriguesJ n a).eval (k : ℝ) * (rodriguesJ n b).eval (k : ℝ) := by
-      rw [← hsum_eq, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun k _ ↦ ?_
-      rw [gramPoly_eval_dinPoint hn k, gramPoly_eval_dinPoint hn k]
-      ring
+      rw [← hsum_eq]
+      sum_ring [gramPoly_eval_dinPoint hn]
     rw [heval]
     have hdeg_lt : (rodriguesJ n a).natDegree < b := by
       rw [(rodriguesJ_natDegree_and_leadingCoeff n a).1]
@@ -147,10 +143,8 @@ theorem gramInner_gramPoly {n i j : ℕ} (hn : 1 ≤ n) (hi : i < n) (hj : j < n
           (gramPoly n i).eval (dinPoint n k) * (gramPoly n i).eval (dinPoint n k) =
         ((gramNormFactor n i)⁻¹) ^ 2 *
           ∑ k ∈ range n, ((rodriguesJ n i).eval (k : ℝ)) ^ 2 := by
-      rw [← Fin.sum_univ_eq_sum_range (fun k ↦ ((rodriguesJ n i).eval (k : ℝ)) ^ 2), Finset.mul_sum]
-      refine Finset.sum_congr rfl fun k _ ↦ ?_
-      rw [gramPoly_eval_dinPoint hn k]
-      ring
+      rw [← Fin.sum_univ_eq_sum_range (fun k ↦ ((rodriguesJ n i).eval (k : ℝ)) ^ 2)]
+      sum_ring [gramPoly_eval_dinPoint hn]
     rw [heval, sum_rodriguesJ_sq hn hi]
     have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
     have hpos : 0 < gramNormFactor n i := gramNormFactor_pos hn hi
@@ -497,14 +491,10 @@ theorem gramPoly_recurrence {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < n) :
           -(∑ i : Fin n, dinPoint n i * (gramPoly n d).eval (dinPoint n i) *
             (gramPoly n d).eval (dinPoint n i)) := by
         conv_lhs => rw [← Fintype.sum_equiv Fin.revPerm _ _ fun _ ↦ rfl]
-        rw [← Finset.sum_neg_distrib]
-        refine Finset.sum_congr rfl fun i _ ↦ ?_
-        rw [dinPoint_revPerm, gramPoly_eval_neg_dinPoint hn (Nat.lt_of_succ_lt hd)]
         have hsq : (-1 : ℝ) ^ d * (-1 : ℝ) ^ d = 1 := by
           rw [← pow_add, ← two_mul, Even.neg_one_pow (even_two_mul d)]
-        calc _ = -(dinPoint n i * (gramPoly n d).eval (dinPoint n i) *
-              (gramPoly n d).eval (dinPoint n i)) * ((-1 : ℝ) ^ d * (-1 : ℝ) ^ d) := by ring
-          _ = _ := by rw [hsq, mul_one]
+        conv_rhs => rw [← mul_one (-_), ← hsq]
+        sum_ring [dinPoint_revPerm, gramPoly_eval_neg_dinPoint hn (Nat.lt_of_succ_lt hd)]
       have hs0 : ∑ i : Fin n, dinPoint n i * (gramPoly n d).eval (dinPoint n i) *
             (gramPoly n d).eval (dinPoint n i) = 0 := by linarith
       rw [hs0, mul_zero]

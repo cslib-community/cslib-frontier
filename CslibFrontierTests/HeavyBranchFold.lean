@@ -42,7 +42,7 @@ example :
 -- Streaming `BooleanFold` count matches `rootCount` and `SparseEquations.commonZeroCount` (`= 8`).
 example : rootCount 4 sys4 = 8 ∧
     commonZeroCount Finset.univ (fun i : Fin sys4.length => toFinsetEquation 4 sys4[i]) = 8 ∧
-    streamBranches rootCount ⟨4, [1, 3], sys4⟩ = (4, (2, (⟨4, [1, 3], sys4⟩, 8))) ∧
+    streamBranches rootCount ⟨4, [1, 3], sys4⟩ = (4, (2, ⟨⟨4, [1, 3], sys4⟩, 8⟩)) ∧
     countByBranching rootCount ⟨4, [1, 3], sys4⟩ = rootCount 4 sys4 := by decide
 
 /-- Poison-value oracle testing short-circuiting and reduced-system invariants (`b₀ = 1, k = 1`). -/
@@ -67,7 +67,7 @@ example : relabelFreeVar [1, 3] 0 = 0 ∧ relabelFreeVar [1, 3] 2 = 1 ∧
     prepareBranch 5 [1, 3] [true, true] sys5 =
       .reduced 3 [[[0, 2], [1], []], [[1, 2]], [[0], [2]]] ∧
     rootCount 5 sys5 = 6 ∧ countByBranching rootCount ⟨5, [1, 3], sys5⟩ = 6 ∧
-    streamBranches rootCount ⟨3, [], [[[0, 1]]]⟩ = (1, (0, (⟨3, [], [[[0, 1]]]⟩, 6))) := by decide
+    streamBranches rootCount ⟨3, [], [[[0, 1]]]⟩ = (1, (0, ⟨⟨3, [], [[[0, 1]]]⟩, 6⟩)) := by decide
 
 -- Compositional `ComputableInPolyTime` checks (`@[fun_prop]`).
 example : ComputableInPolyTime
@@ -110,5 +110,21 @@ example (inp : BranchInput) :
       encProd encUnary (encProd (encList encNat) encSparseSystem)
         (inp.numVars, inp.vars, inp.system) :=
   rfl
+
+/-- `encBranchAcc`, `BooleanFold.encStreamState encBranchAcc`, and
+`BooleanFold.encCallbackInput encBranchAcc` preserve the exact bit-strings of the former tuple
+encodings. -/
+example (acc : BranchAcc) :
+    encBranchAcc acc = encProd encBranchInput encNat (acc.input, acc.totalCount) := rfl
+
+example (idx width : ℕ) (acc : BranchAcc) :
+    BooleanFold.encStreamState encBranchAcc (idx, (width, acc)) =
+      BooleanFold.encStreamState (encProd encBranchInput encNat)
+        (idx, (width, (acc.input, acc.totalCount))) := rfl
+
+example (width : ℕ) (vals : List Bool) (acc : BranchAcc) :
+    BooleanFold.encCallbackInput encBranchAcc ((width, vals), acc) =
+      BooleanFold.encCallbackInput (encProd encBranchInput encNat)
+        ((width, vals), (acc.input, acc.totalCount)) := rfl
 
 end Cslib.GenericRAM.HeavyBranchFold.Tests

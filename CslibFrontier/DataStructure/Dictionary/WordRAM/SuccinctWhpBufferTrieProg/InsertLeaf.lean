@@ -342,8 +342,7 @@ private theorem bufInsertLeafRt_fresh {w leaf b loc : ℕ} {rt : BufRt} {tr1 : B
         itemLoc := Function.update tr1.itemLoc id loc })
       hna (show id + 1 ≤ rt.qEp by omega) (fun _ _ _ _ => rfl) (fun u hu1 hu => ?_)
       (fun u hu => ?_) (fun j hj => ?_)
-    · update_simp
-      exact hpar u hu1 hu
+    · update_simp using hpar u hu1 hu
     · rcases eq_or_ne u leaf with rfl | hne <;> update_simp
       exacts [⟨rfl, fun _ => rfl⟩, hlf u hu]
     · rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj' | rfl <;> update_simp
@@ -400,8 +399,7 @@ private theorem bufInsertLeafRt_upd {w leaf b loc : ℕ} {rt : BufRt} {tr1 : Buf
         itemBucket := Function.update tr1.itemBucket (tr1.nodeLeafItem leaf - 1) b
         itemLoc := Function.update tr1.itemLoc (tr1.nodeLeafItem leaf - 1) loc })
       hna hia (fun _ _ _ _ => rfl) (fun u hu1 hu => ?_) (fun u hu => ?_) (fun j hj => ?_)
-    · update_simp
-      exact hpar u hu1 hu
+    · update_simp using hpar u hu1 hu
     · rcases eq_or_ne u leaf with rfl | hne <;> update_simp
       exacts [⟨(hlf u hu).1, fun _ => rfl⟩, hlf u hu]
     · dsimp only at hj

@@ -12,9 +12,11 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.LinearCombination
 
@@ -641,13 +643,8 @@ theorem eval_vecLinearCombCheckGame_eq {q k : ℕ} [Fact (Nat.Prime q)]
             exact decide_eq_decide.mpr
               (LinearCombAuthVec2.tamper1_isValidFor_iff hval δ δ_t)
       _ = PMF.pure (decide (∑ j : Fin k, r j * δ j = δ_t)) := PMF.map_const _ _
-  rw [heval, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  have hpre :
-      ((fun r : Fin k → ZMod q => decide (∑ j : Fin k, r j * δ j = δ_t)) ⁻¹' {true}) =
-      {r : Fin k → ZMod q | ∑ j : Fin k, r j * δ j = δ_t} := by
-    ext r
-    simp
-  rw [hpre, toOuterMeasure_uniform_linearComb_eq hj₀ δ_t, ZMod.card, one_div]
+  rw [heval, Probability.PMF.map_decide_apply_true,
+    toOuterMeasure_uniform_linearComb_eq hj₀ δ_t, ZMod.card, one_div]
 
 /-- Real-valued exact `1 / q` soundness for `vecLinearCombCheckGame` when `δ ≠ 0`. -/
 theorem probability_vecLinearCombCheckGame_eq {q k : ℕ} [Fact (Nat.Prime q)]
@@ -680,13 +677,10 @@ theorem batchMacCheckPasses_tamperParty_iff {p n k : ℕ} {alpha : ZMod p}
     rw [Finset.mul_sum]
     exact Finset.sum_congr rfl fun j _ => by rw [hs j]; ring
   have htag : ∑ j : Fin k, r j * ((s j).macSum + δ_t j) =
-      ∑ j : Fin k, r j * (s j).macSum + ∑ j : Fin k, r j * δ_t j := by
-    simp only [mul_add, Finset.sum_add_distrib]
+      ∑ j : Fin k, r j * (s j).macSum + ∑ j : Fin k, r j * δ_t j := by sum_ring
   have hval : alpha * ∑ j : Fin k, r j * ((s j).secret + δ_x j + (s j).delta) =
       alpha * ∑ j : Fin k, r j * ((s j).secret + (s j).delta) +
-        alpha * ∑ j : Fin k, r j * δ_x j := by
-    rw [← mul_add, ← Finset.sum_add_distrib]
-    exact congrArg _ (Finset.sum_congr rfl fun j _ => by ring)
+        alpha * ∑ j : Fin k, r j * δ_x j := by sum_ring
   simp only [batchMacCheckPasses, SPDZ.AuthShare.macSum_tamperParty,
     SPDZ.AuthShare.secret_tamperParty, SPDZ.AuthShare.delta_tamperParty]
   rw [htag, hval, hsum]

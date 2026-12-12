@@ -14,6 +14,7 @@ public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
@@ -51,9 +52,14 @@ Relaxed locally decodable codes were introduced by Ben-Sasson, Goldreich, Harsha
 Vadhan (2006). `IsNonadaptiveRelaxedTargetDecoder` uses the **two-condition** (completeness +
 relaxed soundness) RLDC formulation and omits the third non-triviality / global success-rate clause
 of Ben-Sasson–Goldreich–Harsha–Sudan–Vadhan (2006). Because the third clause is omitted from the
-hypotheses, the reduction, canonicalization, and amplification theorems proved here from
-`IsNonadaptiveRLDC` / `IsNonadaptiveRLCC` apply strictly more generally (and in particular hold
-for any code satisfying the three-condition definition).
+hypotheses, the reduction theorems proved here from `IsNonadaptiveRLDC` / `IsNonadaptiveRLCC` to
+standard LDCs / LCCs (`nonadaptive_relaxed_to_local_imperfect`, `rldc_to_ldc_imperfect`,
+`rlcc_to_lcc_imperfect`) apply strictly more generally (and in particular hold for any code
+satisfying the three-condition definition). By contrast, `canonical_nonadaptive_target`,
+`canonical_nonadaptive_rldc`, `canonical_nonadaptive_rlcc`, and the amplification theorems
+`nonadaptive_relaxed_target_amplification`, `nonadaptive_rldc_amplification`,
+`nonadaptive_rlcc_amplification` only re-establish the two-condition predicate and do not preserve
+BGHSV06's third global-decoding condition.
 
 The same-budget (`q`-query) heavy/light coordinate smoothing reduction and explicit finite-alphabet
 error bound `ε + s * |Γ| ^ q * (1 - 1 / |Γ|) + r * q / δ` formalized here are an original
@@ -160,7 +166,7 @@ private theorem eval_tuple {n q t : ℕ} {Γ : Type u} {β : Type v}
 enumerating its query set in the first `r.querySet.card` slots and leaving the remaining slots as
 `none`. This connects the standard Boolean case of `NonadaptiveRule` directly to the smoothing and
 decoding-matching API in `CslibFrontier.Computability.LocallyDecodable.Smoothing`. -/
-noncomputable def toNonadaptivePlan {n q : ℕ} {Γ : Type} [Nonempty Γ]
+@[expose] noncomputable def toNonadaptivePlan {n q : ℕ} {Γ : Type} [Nonempty Γ]
     (r : NonadaptiveRule n Γ Bool q) : NonadaptivePlan (Fin n) Γ q :=
   let e : Fin r.querySet.card ≃ r.querySet := r.querySet.equivFin.symm
   { queries := fun k =>
@@ -169,6 +175,26 @@ noncomputable def toNonadaptivePlan {n q : ℕ} {Γ : Type} [Nonempty Γ]
       r.table fun j =>
         let idx := r.querySet.equivFin j
         (vals ⟨idx.val, lt_of_lt_of_le idx.isLt r.card_le⟩).getD (Classical.arbitrary Γ) }
+
+/-- Slot `k` of `r.toNonadaptivePlan` queries `(r.querySet.equivFin.symm ⟨k.val, hk⟩).val` when
+`k.val < r.querySet.card`, and `none` otherwise. -/
+theorem toNonadaptivePlan_queries {n q : ℕ} {Γ : Type} [Nonempty Γ]
+    (r : NonadaptiveRule n Γ Bool q) (k : Fin q) :
+    r.toNonadaptivePlan.queries k =
+      if hk : k.val < r.querySet.card then
+        some (r.querySet.equivFin.symm ⟨k.val, hk⟩).val
+      else none :=
+  rfl
+
+/-- Decision rule of `r.toNonadaptivePlan` feeds `r.table` the slot values read at
+`r.querySet.equivFin j` (defaulting `none` to `Classical.arbitrary Γ`). -/
+theorem toNonadaptivePlan_decide {n q : ℕ} {Γ : Type} [Nonempty Γ]
+    (r : NonadaptiveRule n Γ Bool q) (vals : Fin q → Option Γ) :
+    r.toNonadaptivePlan.decide vals =
+      r.table fun j =>
+        let idx := r.querySet.equivFin j
+        (vals ⟨idx.val, lt_of_lt_of_le idx.isLt r.card_le⟩).getD (Classical.arbitrary Γ) :=
+  rfl
 
 /-- The queried positions of `r.toNonadaptivePlan` agree with `r.querySet`. -/
 theorem querySet_toNonadaptivePlan {n q : ℕ} {Γ : Type} [Nonempty Γ]
@@ -202,15 +228,15 @@ theorem eval_toNonadaptivePlan {n q : ℕ} {Γ : Type} [Nonempty Γ]
 
 /-- Over a finite alphabet `Γ` and finite output type `β`, `NonadaptiveRule n Γ β q` is finite. -/
 noncomputable instance instFintype {n q : ℕ} {Γ : Type u} {β : Type v}
-    [Fintype Γ] [Fintype β] : Fintype (NonadaptiveRule n Γ β q) := by
-  classical
+    [Fintype Γ] [Fintype β] : Fintype (NonadaptiveRule n Γ β q) :=
+  open Classical in
   let e : NonadaptiveRule n Γ β q ≃
       Σ Q : {Q : Finset (Fin n) // Q.card ≤ q}, (Q.val → Γ) → β :=
     { toFun := fun r => ⟨⟨r.querySet, r.card_le⟩, r.table⟩
       invFun := fun p => ⟨p.1.val, p.1.property, p.2⟩
-      left_inv := fun r => by cases r; rfl
-      right_inv := fun p => by rcases p with ⟨⟨Q, hQ⟩, f⟩; rfl }
-  exact Fintype.ofEquiv _ e.symm
+      left_inv := fun _ => rfl
+      right_inv := fun ⟨⟨_, _⟩, _⟩ => rfl }
+  Fintype.ofEquiv _ e.symm
 
 end NonadaptiveRule
 
@@ -486,8 +512,8 @@ theorem canonical_nonadaptive_target [DecidableEq Γ]
     rcases hr' with ⟨r, hr, rfl⟩
     exact hcanon_rule i r hr
 
-/-- Every nonadaptive `(q, δ, 1, s)`-RLDC admits a canonical nonadaptive `(q, δ, 1, s)`-RLDC
-decoder. -/
+/-- Every two-condition nonadaptive `(q, δ, 1, s)`-RLDC admits a canonical two-condition
+nonadaptive `(q, δ, 1, s)`-RLDC decoder. -/
 theorem canonical_nonadaptive_rldc [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n → Γ)} {δ s : ℝ}
     (h : IsNonadaptiveRLDC C q δ 1 s) :
     ∃ D : NonadaptiveRelaxedLocalDecoder n k Γ q,
@@ -496,8 +522,8 @@ theorem canonical_nonadaptive_rldc [DecidableEq Γ] {C : (Fin k → Γ) → (Fin
   let ⟨_, hD⟩ := isNonadaptiveRLDC_iff.mp h
   canonical_nonadaptive_target hD
 
-/-- Every nonadaptive `(q, δ, 1, s)`-RLCC admits a canonical nonadaptive `(q, δ, 1, s)`-RLCC
-decoder. -/
+/-- Every two-condition nonadaptive `(q, δ, 1, s)`-RLCC admits a canonical two-condition
+nonadaptive `(q, δ, 1, s)`-RLCC decoder. -/
 theorem canonical_nonadaptive_rlcc [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n → Γ)} {δ s : ℝ}
     (h : IsNonadaptiveRLCC C q δ 1 s) :
     ∃ D : NonadaptiveRelaxedLocalDecoder n n Γ q,
@@ -764,28 +790,17 @@ private theorem rule_nonsmoothable_mass_le [Fintype Γ] [Nonempty Γ] [Decidable
   have hHcard : (H.card : ℝ) ≤ δ * (n : ℝ) := card_heavyCoords_le D hδ i
   have hupper : ∑ w : Fin n → Γ, (μ w).toReal *
       ∑ r : NonadaptiveRule n Γ (Option Γ) q, ((D i) r).toReal * bad r w ≤ s := by
-    calc
-      ∑ w : Fin n → Γ, (μ w).toReal *
-          ∑ r : NonadaptiveRule n Γ (Option Γ) q, ((D i) r).toReal * bad r w
-          ≤ ∑ w : Fin n → Γ, (μ w).toReal * s := by
-            refine Finset.sum_le_sum fun w _ ↦ ?_
-            by_cases hw : w ∈ μ.support
-            · have hdist : (hammingDist w (C b) : ℝ) ≤ δ * (n : ℝ) :=
-                (Nat.cast_le.mpr (hammingDist_le_of_mem_support_heavyResample hw)).trans hHcard
-              have hsnd :
-                  ∑ r : NonadaptiveRule n Γ (Option Γ) q, ((D i) r).toReal * bad r w ≤ s := by
-                have hmeas : ∑ r : NonadaptiveRule n Γ (Option Γ) q, ((D i) r).toReal * bad r w =
-                    ((evalNonadaptiveRelaxedDecoder D w i).toOuterMeasure
-                      {o : Option Γ | o ≠ some (target b i) ∧ o ≠ none}).toReal := by
-                  simp only [evalNonadaptiveRelaxedDecoder_eq_map, PMF.toOuterMeasure_map_apply]
-                  rw [Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
-                  refine Finset.sum_congr rfl fun r _ ↦ ?_
-                  simp [bad]
-                rw [hmeas]
-                exact hD.soundness b i w hdist
-              exact mul_le_mul_of_nonneg_left hsnd ENNReal.toReal_nonneg
-            · simp [(μ.apply_eq_zero_iff w).mpr hw]
-      _ = s := by rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
+    refine Cslib.Probability.PMF.sum_toReal_mul_le_of_support μ fun w hw ↦ ?_
+    have hdist : (hammingDist w (C b) : ℝ) ≤ δ * (n : ℝ) :=
+      (Nat.cast_le.mpr (hammingDist_le_of_mem_support_heavyResample hw)).trans hHcard
+    have hmeas : ∑ r : NonadaptiveRule n Γ (Option Γ) q, ((D i) r).toReal * bad r w =
+        ((evalNonadaptiveRelaxedDecoder D w i).toOuterMeasure
+          {o : Option Γ | o ≠ some (target b i) ∧ o ≠ none}).toReal := by
+      simp only [evalNonadaptiveRelaxedDecoder_eq_map, PMF.toOuterMeasure_map_apply]
+      rw [Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
+      exact Finset.sum_congr rfl fun r _ ↦ by simp [bad]
+    rw [hmeas]
+    exact hD.soundness b i w hdist
   have hlower :
       ((D i).toOuterMeasure {r | IsRuleNonsmoothable C target L i b r}).toReal *
         (Fintype.card Γ : ℝ)⁻¹ ^ q ≤
@@ -1139,14 +1154,14 @@ theorem nonadaptive_relaxed_target_amplification [Finite Γ] [DecidableEq Γ]
             Finset.prod_le_prod₀ (fun _ _ ↦ ENNReal.toReal_nonneg) fun _ _ ↦ hbad_le
       _ = s ^ t := by simp
 
-/-- Soundness amplification for perfect-completeness nonadaptive RLDCs. -/
+/-- Soundness amplification for two-condition perfect-completeness nonadaptive RLDCs. -/
 theorem nonadaptive_rldc_amplification [Finite Γ] [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n → Γ)}
     {δ s : ℝ} (hC : IsNonadaptiveRLDC C q δ 1 s) {t : ℕ} (ht : 1 ≤ t) :
     IsNonadaptiveRLDC C (t * q) δ 1 (s ^ t) :=
   let ⟨_, hD⟩ := isNonadaptiveRLDC_iff.mp hC
   isNonadaptiveRLDC_iff.mpr (nonadaptive_relaxed_target_amplification hD ht)
 
-/-- Soundness amplification for perfect-completeness nonadaptive RLCCs. -/
+/-- Soundness amplification for two-condition perfect-completeness nonadaptive RLCCs. -/
 theorem nonadaptive_rlcc_amplification [Finite Γ] [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n → Γ)}
     {δ s : ℝ} (hC : IsNonadaptiveRLCC C q δ 1 s) {t : ℕ} (ht : 1 ≤ t) :
     IsNonadaptiveRLCC C (t * q) δ 1 (s ^ t) :=

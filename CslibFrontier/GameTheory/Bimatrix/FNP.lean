@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.List.GetD
 
 /-!
@@ -572,8 +573,7 @@ private lemma rowPayoffs_scaleVecNum_getD_cast {m n : ℕ} {M_int : List (List �
         Finset.sum_congr rfl fun j _ => by
           rw [hentry i j, scaleVecNum_getD_cast hvl_c hvl_len j]
     _ = C * (vecProdDen vl : ℚ) * ∑ j : Fin n, entry i j * (vl.map mkRatOfPair).getD j.val 0 := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun j _ => by ring
+        sum_ring
 
 private lemma pay1Vec_getD_cast {c : BimatrixCode} (hc : c.WellFormed)
     {yl : List (ℤ × ℕ)} (hyl_c : yl.all isCanonicalNonnegPair = true) (hyl_len : yl.length = c.cols)
@@ -631,8 +631,7 @@ private lemma bilinear_dotProduct_eq_cast {m n : ℕ} (xl yl : List (ℤ × ℕ)
     _ = (vecProdDen xl : ℚ) * C * (vecProdDen yl : ℚ) *
           ∑ a : Fin m, ∑ j : Fin n,
             (xl.map mkRatOfPair).getD a.val 0 * M a j * (yl.map mkRatOfPair).getD j.val 0 := by
-          simp only [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun j _ => by ring
+          sum_ring
 
 private lemma mix1_eq_cast {c : BimatrixCode} (hc : c.WellFormed)
     {xl yl : List (ℤ × ℕ)} (hxl_c : xl.all isCanonicalNonnegPair = true)
@@ -658,9 +657,8 @@ private lemma mix2_eq_cast {c : BimatrixCode} (hc : c.WellFormed)
   rw [bilinear_dotProduct_eq_cast yl xl (pay2Vec c xl) (clearScale c) (fun b i => c.toMatB i b)
       hyl_c hyl_len (fun b => by
         rw [pay2Vec_getD_cast hc hxl_c hxl_len b]
-        refine congrArg _ (Finset.sum_congr rfl fun i _ => mul_comm _ _)),
-      Finset.sum_comm]
-  refine congrArg _ (Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun b _ => by ring)
+        sum_ring)]
+  sum_ring
 
 private lemma all_mkRatOfPair_nonneg {l : List (ℤ × ℕ)}
     (hl : l.all isCanonicalNonnegPair = true) : ∀ q ∈ l.map mkRatOfPair, 0 ≤ q := by

@@ -81,7 +81,7 @@ open scoped NNReal
 `strongBitStringCodec (blockLen n)`. -/
 @[expose] noncomputable def strongPRPForgetfulGame (blockLen : ℕ → ℕ)
     (adversary : StrongPRPDistinguisher) (n : ℕ) : Game :=
-  (ProbOracleComp.runWith ((strongBitStringCodec (blockLen n)).wordOracle forgetfulAnswer)
+  (ProbOracleComp.runWith ((strongBitStringCodec (blockLen n)).functionOracle forgetfulAnswer)
     (adversary n []) []).map Prod.fst
 
 /-- **Concrete `(q, ε)` bidirectional switching against the forgetful sampler** (generalizing

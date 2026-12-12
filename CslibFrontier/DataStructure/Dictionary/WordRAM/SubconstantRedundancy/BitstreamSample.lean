@@ -15,8 +15,10 @@ public import Mathlib.Algebra.BigOperators.Fin
 import CslibFrontier.Computability.WordRAM.Realization.RandomLoop
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.RealizeRand
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Bit-Level Bitstream View and Uniform Bitstream Sampler on the Word RAM
@@ -276,10 +278,9 @@ private theorem realizesRand_sampleBitStepGen :
       SampleBitStepPre (fun _ _ => 6) (fun _ _ => 1) := by
   realize [realizes_writeSampledBitDet]
   · exact fun _ _ => h
-  · refine Finset.sup_le fun i _ => ?_
-    simp only [writeSampledBitDetProg, memoryCost_bind', memoryCost_writeBitsAtGenProg,
-      memoryCost_pure]
-    omega
+  · refine Finset.sup_le fun i _ => by
+      unfold writeSampledBitDetProg
+      prog_cost [memoryCost_writeBitsAtGenProg]
 
 /-- Runtime-bounded loop sampling `fuel` independent bits into `[curBit, curBit + fuel)`. -/
 def sampleBitsLoop (env : SampleBitEnv) :
@@ -501,8 +502,7 @@ theorem realizesRand_sampleBitsLoopGen :
   refine ⟨fun j hj b s' hsup => ?_, le_rfl, by simp⟩
   obtain ⟨hb_eq, hfr_eq, _, _, _⟩ :=
     (sampleBitsLoop_support hw_eq j bitOff₀ s₀ hwf₀ (by omega) hfr_st).2 b s' hsup
-  exact ⟨⟨totalBits, hw_eq, by omega, hfit_end.of_le (by omega), hfr_eq.symm ▸ hfr_st⟩,
-    le_rfl, le_rfl⟩
+  exact ⟨⟨totalBits, hw_eq, by omega, by fits, hfr_eq.symm ▸ hfr_st⟩, le_rfl, le_rfl⟩
 
 /-- Exact product-uniformity law of `sampleBitsLoop`: sampling `fuel` bits into
 `[bitOff₀, bitOff₀ + fuel)` induces `PMF.uniformOfFintype (Fin fuel → Fin 2)`. -/
@@ -514,10 +514,8 @@ theorem sampleBitsLoop_law {w : ℕ} {env : SampleBitEnv}
   induction fuel generalizing bitOff₀ s₀ with
   | zero =>
     ext f
-    have hf : f = default := Subsingleton.elim f default
-    subst hf
-    have hcard : Fintype.card (Fin 0 → Fin 2) = 1 := Fintype.card_unique
-    rw [PMF.uniformOfFintype_apply, hcard, Nat.cast_one, inv_one, PMF.map_apply]
+    rw [Subsingleton.elim f default, PMF.uniformOfFintype_apply, Fintype.card_unique, Nat.cast_one,
+      inv_one, PMF.map_apply]
     convert ((Memory.spec w).toRandomized.withCoins.run (sampleBitsLoop env 0 bitOff₀) s₀).tsum_coe
       using 1
     exact tsum_congr fun _ => ite_eq_left (Subsingleton.elim _ _)

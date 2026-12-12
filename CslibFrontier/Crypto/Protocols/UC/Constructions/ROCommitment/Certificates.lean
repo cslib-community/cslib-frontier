@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.SimStep
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -85,9 +86,9 @@ private abbrev idealIf := WordInterface.net fcomIdealNetPort
 private abbrev IdProg := ProbOracleComp (netSpec ComIdealNetQ ComIdealNetR)
 
 private abbrev OPPT {α β : Type} (ea : α ↪ List Bool) (eb : β ↪ List Bool)
-    (f : α → WordOracleComp Unit β) := IsOraclePPTOn ea eb f
+    (f : α → FunctionOracleComp Unit β) := IsOraclePPTOn ea eb f
 
-private abbrev low {α : Type} (b : ℕ) (p : IdProg α) : WordOracleComp Unit α :=
+private abbrev low {α : Type} (b : ℕ) (p : IdProg α) : FunctionOracleComp Unit α :=
   ProbOracleComp.lowerWith idealIf b p
 
 private abbrev rlen (r : ROCommitRoutedR) := (roCommitRealNetPort.reply r).length
@@ -106,15 +107,12 @@ variable {α β γ δ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool} {e
 private theorem eval_dyadicSample_eq_sampleBinaryNat (bits : ℕ → ℕ) (κ : ℕ) :
     (dyadicSample bits κ).eval = (ProbComp.sampleBinaryNat (bits κ)).eval := by
   ext y
-  rw [eval_dyadicSample_apply, ProbComp.eval_sampleBinaryNat, PMF.map_apply]
+  rw [eval_dyadicSample_apply, ProbComp.eval_sampleBinaryNat]
   split_ifs with hy
-  · rw [tsum_eq_single (⟨y, hy⟩ : Fin (2 ^ bits κ))]
-    · simp [PMF.uniformOfFintype_apply]
-    · intro x hx
-      simp [show y ≠ x.val from fun h => hx (Fin.ext h.symm)]
-  · symm
-    rw [tsum_fintype]
-    exact Finset.sum_eq_zero fun x _ => by simp [show y ≠ x.val by omega]
+  · rw [PMF.map_apply_eq_of_unique _ (a₀ := ⟨y, hy⟩) rfl fun _ _ h => Fin.ext h,
+      PMF.uniformOfFintype_apply]
+    simp
+  · exact (PMF.map_apply_eq_zero_of_forall_ne _ fun x _ h => by omega).symm
 
 @[local fun_prop] private theorem isPPTOn_dyadicSample {bits : ℕ → ℕ} {f : α → ℕ}
     (hb : CPT bits encUnary encUnary) (hf : CPT f ea encUnary) :
@@ -283,7 +281,7 @@ attribute [local fun_prop] encCtx_param_polyTime encCtx_state_polyTime encCtx_mk
 private abbrev encOut := encProd roCommitRealNetPort.reply encS
 
 private abbrev hStep (sb ob : ℕ → ℕ) (C : Finset (Fin 2)) (x : SimCtx) (q : ROCommitRoutedQ) :
-    WordOracleComp Unit (ROCommitRoutedR × ROCommitSimState) :=
+    FunctionOracleComp Unit (ROCommitRoutedR × ROCommitSimState) :=
   low x.param.replyBound (((roCommitSim sb ob x.param.secParam C).handle q).run x.state)
 
 private theorem oppt_simReadCommit {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient sb ob)

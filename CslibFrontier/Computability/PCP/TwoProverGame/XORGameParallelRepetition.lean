@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign.Parity
 public import CslibFrontier.Foundations.Quantum.POVM.Postprocessing
 import CslibFrontier.Computability.PCP.TwoProverGame.EntangledRepetition
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Analysis.Matrix.Order
@@ -381,27 +382,7 @@ private theorem sdpDualMat_dotProduct_mulVec [Fintype X] [Fintype Y]
     · intro y' _ hy'; simp [Matrix.diagonal_apply_ne _ (Ne.symm hy')]
     · simp
   simp_rw [hdiagX, hdiagY]
-  have h1 : (∑ x : X, f x * (a x * f x + ∑ y : Y, -W x y * g y)) =
-      (∑ x : X, a x * f x ^ 2) - ∑ x : X, ∑ y : Y, W x y * f x * g y := by
-    simp only [mul_add, Finset.sum_add_distrib, Finset.mul_sum]
-    rw [sub_eq_add_neg, ← Finset.sum_neg_distrib]
-    congr 1
-    · refine Finset.sum_congr rfl fun x _ => by ring
-    · refine Finset.sum_congr rfl fun x _ => ?_
-      rw [← Finset.sum_neg_distrib]
-      exact Finset.sum_congr rfl fun y _ => by ring
-  have h2 : (∑ y : Y, g y * ((∑ x : X, -W x y * f x) + b y * g y)) =
-      (∑ y : Y, b y * g y ^ 2) - ∑ x : X, ∑ y : Y, W x y * f x * g y := by
-    simp only [mul_add, Finset.sum_add_distrib, Finset.mul_sum]
-    rw [sub_eq_add_neg, add_comm]
-    congr 1
-    · refine Finset.sum_congr rfl fun y _ => by ring
-    · rw [Finset.sum_comm, ← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun x _ => ?_
-      rw [← Finset.sum_neg_distrib]
-      exact Finset.sum_congr rfl fun y _ => by ring
-  rw [h1, h2]
-  ring
+  sum_ring
 
 private theorem sdpDualFeasible.eval_nonneg [Fintype X] [Fintype Y]
     {W : Matrix X Y ℝ} {a : X → ℝ} {b : Y → ℝ}
@@ -463,15 +444,7 @@ theorem sdpPrimalObj_le_sdpDual [Fintype X] [Fintype Y]
   have hsum := Finset.sum_le_sum fun k (_ : k ∈ Finset.univ) => hcoord k
   have hlhs : (∑ k : Fin m, 2 * ∑ x : X, ∑ y : Y, W x y * (u x).ofLp k * (v y).ofLp k) =
       2 * sdpPrimalObj W u v := by
-    rw [← Finset.mul_sum]
-    congr 1
-    simp only [sdpPrimalObj, PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun y _ => ?_
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun k _ => by ring
+    sum_ring [sdpPrimalObj, PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
   have hrhs_x := sum_le_of_norm_le_one h.nonneg_left u hu
   have hrhs_y := sum_le_of_norm_le_one h.nonneg_right v hv
   rw [hlhs, Finset.sum_add_distrib] at hsum
@@ -836,9 +809,8 @@ theorem sdpPrimalObj_le_bilinearOpt (W : Matrix X Y ℝ) {m : ℕ}
     refine ⟨by ext p q; simp [G₀, real_inner_comm], fun c => ?_⟩
     have heq : star c ⬝ᵥ (G₀ *ᵥ c) = ‖∑ p : X ⊕ Y, c p • w p‖ ^ 2 := by
       rw [← real_inner_self_eq_norm_sq, sum_inner]
-      simp only [inner_sum, real_inner_smul_left, real_inner_smul_right, dotProduct, star_trivial,
-        Matrix.mulVec, G₀, Matrix.of_apply, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun p _ => Finset.sum_congr rfl fun q _ => by ring
+      sum_ring [inner_sum, real_inner_smul_left, real_inner_smul_right, dotProduct, star_trivial,
+        Matrix.mulVec, G₀, Matrix.of_apply]
     rw [heq]
     exact sq_nonneg _
   let D : Matrix (X ⊕ Y) (X ⊕ Y) ℝ := Matrix.diagonal fun p => 1 - ‖w p‖ ^ 2
@@ -1013,11 +985,7 @@ theorem exists_sdpDual_lt_of_gt (W : Matrix X Y ℝ) {t : ℝ} (ht : bilinearOpt
       map_smul' := fun c Z => by
         ext
         · simp
-        · simp only [Prod.smul_snd, RingHom.id_apply, smul_eq_mul, Pi.smul_apply]
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun x _ => ?_
-          rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun y _ => by ring
+        · sum_ring [Prod.smul_snd, RingHom.id_apply, smul_eq_mul, Pi.smul_apply]
       cont := Continuous.prodMk (continuous_pi fun i => continuous_apply (i, i)) <|
         continuous_finsetSum Finset.univ fun x _ =>
           continuous_finsetSum Finset.univ fun y _ =>
@@ -1042,11 +1010,7 @@ theorem exists_sdpDual_lt_of_gt (W : Matrix X Y ℝ) {t : ℝ} (ht : bilinearOpt
     have hM_obj : (∑ x : X, ∑ y : Y, W x y * M (Sum.inl x) (Sum.inr y)) = t := by
       have hmul : (∑ x : X, ∑ y : Y, W x y * M (Sum.inl x) (Sum.inr y)) =
           n * ∑ x : X, ∑ y : Y, W x y * Z (Sum.inl x, Sum.inr y) := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun x _ => ?_
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun y _ => ?_
-        simp [M, toMat]; ring
+        sum_ring [M, toMat, Matrix.smul_apply, Matrix.of_apply, smul_eq_mul]
       rw [hmul, hZ_obj, mul_comm t n⁻¹, ← mul_assoc, mul_inv_cancel₀ hn_pos.ne', one_mul]
     linarith
   obtain ⟨f, s, hfS, hfq⟩ := geometric_hahn_banach_closed_point hS_conv hS_closed hq_not
@@ -1106,13 +1070,7 @@ theorem exists_sdpDual_lt_of_gt (W : Matrix X Y ℝ) {t : ℝ} (ht : bilinearOpt
         · rw [Matrix.posSemidef_iff_dotProduct_mulVec]
           refine ⟨by ext i j; simp [toMat, Zv, mul_comm], fun w => ?_⟩
           have hsq : star w ⬝ᵥ (toMat Zv *ᵥ w) = (∑ i : ι, v i * w i) ^ 2 / nv := by
-            simp only [star_trivial, dotProduct, mulVec, toMat, Matrix.of_apply, Zv, sq,
-              Finset.sum_mul, Finset.mul_sum]
-            rw [div_eq_mul_inv, Finset.sum_mul]
-            refine Finset.sum_congr rfl fun i _ => ?_
-            rw [Finset.sum_mul]
-            refine Finset.sum_congr rfl fun j _ => ?_
-            ring
+            sum_ring [star_trivial, dotProduct, mulVec, toMat, Matrix.of_apply, Zv]
           rw [hsq]
           exact div_nonneg (sq_nonneg _) hnv_pos.le
         · simp only [Zv, ← sq, ← Finset.sum_div, nv, div_self hnv_pos.ne']
@@ -1151,18 +1109,12 @@ theorem exists_sdpDual_lt_of_gt (W : Matrix X Y ℝ) {t : ℝ} (ht : bilinearOpt
           (∑ y : Y, 2 * m (Sum.inr y) * g y ^ 2) =
           2 * ((∑ x : X, m (Sum.inl x) * f x ^ 2) +
             ∑ y : Y, m (Sum.inr y) * g y ^ 2) := by
-        rw [mul_add, Finset.mul_sum, Finset.mul_sum]
-        congr 1 <;> refine Finset.sum_congr rfl fun _ _ => by ring
+        sum_ring
       rw [h2]
       linarith
   · have hsum_ab : ((∑ x : X, a x) + ∑ y : Y, b y) / 2 = ∑ i : ι, m i := by
       rw [Fintype.sum_sum_type]
-      dsimp only [a, b]
-      have hx : ∑ x : X, 2 * m (Sum.inl x) = 2 * ∑ x : X, m (Sum.inl x) :=
-        (Finset.mul_sum _ _ _).symm
-      have hy : ∑ y : Y, 2 * m (Sum.inr y) = 2 * ∑ y : Y, m (Sum.inr y) :=
-        (Finset.mul_sum _ _ _).symm
-      rw [hx, hy]; ring
+      sum_ring [a, b]
     rw [hsum_ab]
     have hsum_m : (∑ i : ι, m i) = (n * s - ∑ i : ι, c i) / α := by
       simp only [m, ← Finset.sum_div, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
@@ -1306,12 +1258,7 @@ private theorem sum_kronecker_mul {X₁ Y₁ X₂ Y₂ : Type*}
     (∑ x : X₁ × X₂, ∑ y : Y₁ × Y₂, (W₁ ⊗ₖ W₂) x y * (c₁ x.1 y.1 * c₂ x.2 y.2)) =
       (∑ x₁ : X₁, ∑ y₁ : Y₁, W₁ x₁ y₁ * c₁ x₁ y₁) *
         (∑ x₂ : X₂, ∑ y₂ : Y₂, W₂ x₂ y₂ * c₂ x₂ y₂) := by
-  simp only [Matrix.kroneckerMap_apply, Fintype.sum_prod_type]
-  symm
-  rw [Finset.sum_mul_sum]
-  refine Finset.sum_congr rfl fun x₁ _ => Finset.sum_congr rfl fun x₂ _ => ?_
-  rw [Finset.sum_mul_sum]
-  exact Finset.sum_congr rfl fun y₁ _ => Finset.sum_congr rfl fun y₂ _ => by ring
+  sum_ring [Matrix.kroneckerMap_apply, Fintype.sum_prod_type]
 
 /-- **Tensor-product multiplicativity of bipartite correlation optimization**:
 `bilinearOpt (W₁ ⊗ₖ W₂) = bilinearOpt W₁ · bilinearOpt W₂` for any real matrices `W₁, W₂` on
@@ -1371,9 +1318,7 @@ theorem bilinearOpt_kronecker {X₁ Y₁ X₂ Y₂ : Type*}
       rw [PiLp.inner_apply, Fintype.sum_equiv e.symm _
         (fun p => (a₁.ofLp p.1 * a₂.ofLp p.2) * (b₁.ofLp p.1 * b₂.ofLp p.2)) (fun k => by
           simp [tens, RCLike.inner_apply, conj_trivial]; ring)]
-      rw [Fintype.sum_prod_type, PiLp.inner_apply, PiLp.inner_apply, Finset.sum_mul_sum]
-      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-      simp [RCLike.inner_apply, conj_trivial]; ring
+      sum_ring [Fintype.sum_prod_type, PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
     have htens_norm {a : EuclideanSpace ℝ (Fin d₁)} {b : EuclideanSpace ℝ (Fin d₂)}
         (ha : ‖a‖ = 1) (hb : ‖b‖ = 1) : ‖tens a b‖ = 1 := by
       rw [← sq_eq_sq₀ (norm_nonneg _) zero_le_one, one_pow, ← real_inner_self_eq_norm_sq,
@@ -1747,25 +1692,7 @@ private theorem quantumWinProb_mapAnswers {X Y A B A' B' ι κ : Type*}
         · exact (Finset.sum_eq_zero fun b _ => by simp [ha]).symm
       · exact (Finset.sum_eq_zero fun a _ => Finset.sum_eq_zero fun b _ => by simp).symm
     simp_rw [hsplit]
-    calc ∑ a' : A', ∑ b' : B', ∑ a : A, ∑ b : B,
-          (if fA a = a' ∧ fB b = b' then
-            (if G'.accepts x y a' b' then S.prob x y a b else 0) else 0)
-        = ∑ a' : A', ∑ a : A, ∑ b' : B', ∑ b : B,
-            (if fA a = a' ∧ fB b = b' then
-              (if G'.accepts x y a' b' then S.prob x y a b else 0) else 0) :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      _ = ∑ a : A, ∑ a' : A', ∑ b' : B', ∑ b : B,
-            (if fA a = a' ∧ fB b = b' then
-              (if G'.accepts x y a' b' then S.prob x y a b else 0) else 0) :=
-          Finset.sum_comm
-      _ = ∑ a : A, ∑ a' : A', ∑ b : B, ∑ b' : B',
-            (if fA a = a' ∧ fB b = b' then
-              (if G'.accepts x y a' b' then S.prob x y a b else 0) else 0) :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      _ = ∑ a : A, ∑ b : B, ∑ a' : A', ∑ b' : B',
-            (if fA a = a' ∧ fB b = b' then
-              (if G'.accepts x y a' b' then S.prob x y a b else 0) else 0) :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+    sum_ring
   have hinner_ab : ∀ a : A, ∀ b : B,
       (∑ a' : A', ∑ b' : B',
         if fA a = a' ∧ fB b = b' then
@@ -2032,21 +1959,7 @@ private theorem subset_term_le_xorBias_pow {X Y ι κ : Type*}
               (T xC yC).correlation xM yM := by
     rw [← Fintype.sum_equiv splitX _ _ (fun _ => rfl)]
     simp_rw [← Fintype.sum_equiv splitY _ _ (fun _ => rfl), Fintype.sum_prod_type]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun xC _ => ?_
-    trans ∑ xM : Fin m → X, ∑ yC : C → Y, ∑ yM : Fin m → Y,
-        wC xC yC * (((G.pow m).questions (xM, yM)).toReal * (G.xorPow m).xorCoeff xM yM *
-          (T xC yC).correlation xM yM)
-    · refine Finset.sum_congr rfl fun xM _ => ?_
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun yC _ => Finset.sum_congr rfl fun yM _ => ?_
-      rw [hq, hsgn, hcorr]
-      ring
-    · rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun yC _ => ?_
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun xM _ => ?_
-      rw [Finset.mul_sum]
+    sum_ring [hq, hsgn, hcorr]
   rw [hrew]
   calc ∑ xC : C → X, ∑ yC : C → Y, wC xC yC *
         ∑ xM : Fin m → X, ∑ yM : Fin m → Y,
@@ -2106,35 +2019,10 @@ theorem quantumValue_pow_of_isStrictXORGame {X Y : Type*} [Finite X] [Finite Y]
         rw [hmul, indicator_pow_eq_sum_subsets hG k x y a b, mul_assoc, Finset.sum_mul]
         congr 1
         refine Finset.sum_congr rfl fun M _ => by ring
-      simp_rw [hterm, ← Finset.mul_sum]
-      congr 1
-      calc ∑ a : Fin k → Bool, ∑ b : Fin k → Bool, ∑ M : Finset (Fin k),
-              (∏ i ∈ M, signVal (decide (G.accepts (x i) (y i) true false))) *
-                (signVal (Cslib.parityOn M a) * signVal (Cslib.parityOn M b) * S.prob x y a b)
-          = ∑ a : Fin k → Bool, ∑ M : Finset (Fin k), ∑ b : Fin k → Bool,
-              (∏ i ∈ M, signVal (decide (G.accepts (x i) (y i) true false))) *
-                (signVal (Cslib.parityOn M a) * signVal (Cslib.parityOn M b) * S.prob x y a b) :=
-            Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-        _ = ∑ M : Finset (Fin k), ∑ a : Fin k → Bool, ∑ b : Fin k → Bool,
-              (∏ i ∈ M, signVal (decide (G.accepts (x i) (y i) true false))) *
-                (signVal (Cslib.parityOn M a) * signVal (Cslib.parityOn M b) * S.prob x y a b) :=
-            Finset.sum_comm
-        _ = ∑ M : Finset (Fin k), fS M x y := by
-            refine Finset.sum_congr rfl fun M _ => ?_
-            dsimp only [fS]
-            rw [Finset.mul_sum]
-            refine Finset.sum_congr rfl fun a _ => (Finset.mul_sum _ _ _).symm
-    simp_rw [hinner, mul_left_comm _ ((1 / 2 : ℝ) ^ k), ← Finset.mul_sum]
-    congr 1
-    calc ∑ x : Fin k → X, ∑ y : Fin k → Y,
-            ((G.pow k).questions (x, y)).toReal * ∑ M : Finset (Fin k), fS M x y
-        = ∑ x : Fin k → X, ∑ y : Fin k → Y, ∑ M : Finset (Fin k),
-            ((G.pow k).questions (x, y)).toReal * fS M x y :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => Finset.mul_sum _ _ _
-      _ = ∑ x : Fin k → X, ∑ M : Finset (Fin k), ∑ y : Fin k → Y,
-            ((G.pow k).questions (x, y)).toReal * fS M x y :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      _ = _ := Finset.sum_comm
+      simp_rw [hterm]
+      sum_ring [fS]
+    simp_rw [hinner]
+    sum_ring
   rw [hexpand]
   have hsum_bias : (∑ M : Finset (Fin k), G.xorBias ^ M.card) = (1 + G.xorBias) ^ k := by
     have h := Finset.prod_add (fun _ : Fin k => G.xorBias) (fun _ : Fin k => (1 : ℝ)) Finset.univ

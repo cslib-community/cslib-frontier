@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
@@ -626,9 +627,7 @@ private theorem card_primeFactors_gt_le {n : ℕ} (hn : 0 < n) {y : ℝ} (hy : 1
           gcongr with p hp
           exact le_of_not_ge (Finset.mem_filter.mp hp).2
       _ ≤ n := hprod_le_n
-  have hlog_pow : (S₂.card : ℝ) * Real.log y ≤ Real.log (n : ℝ) := by
-    calc (S₂.card : ℝ) * Real.log y = Real.log (y ^ S₂.card) := by rw [Real.log_pow]
-      _ ≤ Real.log (n : ℝ) := Real.log_le_log (by positivity) hpow_le_n
+  have hlog_pow : (S₂.card : ℝ) * Real.log y ≤ Real.log (n : ℝ) := by real_log [hpow_le_n]
   exact (le_div_iff₀ (Real.log_pos hy)).mpr hlog_pow
 
 private theorem one_half_le_prod_primeFactors_gt {n : ℕ} (hn : 0 < n)
@@ -661,14 +660,8 @@ private theorem totient_ge_large :
   have hn_real : (20000 : ℝ) ≤ n := by exact_mod_cast hn
   have hexp_exp2 : Real.exp (Real.exp 2) ≤ 20000 := by
     have hexp1 : Real.exp 1 < 3 := Real.exp_one_lt_d9.trans (by norm_num)
-    have hexp2 : Real.exp 2 < 9 := by
-      calc Real.exp 2 = Real.exp 1 * Real.exp 1 := by rw [← Real.exp_add]; norm_num
-        _ < 3 * 3 := mul_lt_mul' hexp1.le hexp1 (Real.exp_pos 1).le (by norm_num)
-        _ = 9 := by norm_num
-    calc Real.exp (Real.exp 2) ≤ Real.exp 9 := Real.exp_le_exp.mpr hexp2.le
-      _ = (Real.exp 1) ^ 9 := by rw [← Real.exp_natCast_mul]; norm_num
-      _ ≤ (3 : ℝ) ^ 9 := by gcongr
-      _ ≤ 20000 := by norm_num
+    have hexp2 : Real.exp 2 < 9 := by real_log [hexp1]
+    real_log [hexp1, hexp2, show (3 : ℝ) ^ 9 ≤ 20000 by norm_num]
   set y : ℝ := Real.log (n : ℝ)
   have hy_ge_exp2 : Real.exp 2 ≤ y :=
     (Real.le_log_iff_exp_le (by positivity)).mpr (hexp_exp2.trans hn_real)
@@ -776,8 +769,7 @@ private theorem primeCounting_sqrt_add_one_le {n : ℕ} {X₀ : ℝ}
     (Nat.primeCounting (⌊Real.sqrt n⌋₊ + 1) : ℝ) ≤ 6 * Real.sqrt n / Real.log (n : ℝ) := by
   have hn_pos : (0 : ℝ) < n := by positivity
   have hsqrt_ge16 : (16 : ℝ) ≤ Real.sqrt n := by
-    calc (16 : ℝ) = Real.sqrt ((16 : ℝ) ^ 2) := (Real.sqrt_sq (by norm_num)).symm
-      _ ≤ Real.sqrt n := Real.sqrt_le_sqrt (by norm_num; exact_mod_cast hn256)
+    real_log [show (16 : ℝ) ^ 2 ≤ n by norm_num; exact_mod_cast hn256]
   have hsqrt1_ge_X0 : X₀ ≤ Real.sqrt n + 1 := by
     have hX_le_sqrt : X₀ ≤ Real.sqrt n := by
       by_cases hX_nonneg : 0 ≤ X₀
@@ -791,9 +783,7 @@ private theorem primeCounting_sqrt_add_one_le {n : ℕ} {X₀ : ℝ}
   rw [Nat.floor_add_one (Real.sqrt_nonneg n)] at hcheb
   have hlogn_pos : 0 < Real.log (n : ℝ) := Real.log_pos (by exact_mod_cast (by omega : 1 < n))
   have hlog_sq1 : (1 / 2 : ℝ) * Real.log n ≤ Real.log (Real.sqrt n + 1) := by
-    rw [show (1 / 2 : ℝ) * Real.log n = Real.log (Real.sqrt n) by
-      rw [Real.sqrt_eq_rpow, Real.log_rpow hn_pos]]
-    exact Real.log_le_log (Real.sqrt_pos.mpr hn_pos) (by linarith)
+    real_log [show Real.sqrt n ≤ Real.sqrt n + 1 by linarith]
   calc (Nat.primeCounting (⌊Real.sqrt n⌋₊ + 1) : ℝ)
       ≤ (Real.log 4 + (2 - Real.log 4)) * (Real.sqrt n + 1) / Real.log (Real.sqrt n + 1) := hcheb
     _ = 2 * (Real.sqrt n + 1) / Real.log (Real.sqrt n + 1) := by ring
@@ -809,14 +799,11 @@ private theorem card_primes_sdiff_sqrt_ge {n K : ℕ} (hn256 : 256 ≤ n) (hK_le
   have hlog2_gt : (0.69 : ℝ) < Real.log 2 := Real.log_two_gt_d9.trans' (by norm_num)
   have hlogn_pos : 0 < Real.log (n : ℝ) := Real.log_pos (by exact_mod_cast (by omega : 1 < n))
   have hsqrt_ge16 : (16 : ℝ) ≤ Real.sqrt n := by
-    calc (16 : ℝ) = Real.sqrt ((16 : ℝ) ^ 2) := (Real.sqrt_sq (by norm_num)).symm
-      _ ≤ Real.sqrt n := Real.sqrt_le_sqrt (by norm_num; exact_mod_cast hn256)
+    real_log [show (16 : ℝ) ^ 2 ≤ n by norm_num; exact_mod_cast hn256]
   have hK_ge4 : 4 ≤ K := by exact_mod_cast (by linarith : (4 : ℝ) ≤ K)
   have hpi_lower : (Real.log 2 / 2) * (K : ℝ) / Real.log n ≤ (Nat.primeCounting K : ℝ) := by
     have hKn2 : (K : ℝ) ≤ (n : ℝ) ^ 2 := by cast_nlinarith
-    have hlogK_le : Real.log (K : ℝ) ≤ 2 * Real.log n := by
-      calc Real.log (K : ℝ) ≤ Real.log ((n : ℝ) ^ 2) := Real.log_le_log (by positivity) hKn2
-        _ = 2 * Real.log n := by rw [Real.log_pow]; ring
+    have hlogK_le : Real.log (K : ℝ) ≤ 2 * Real.log n := by real_log [hKn2]
     have hlogK_pos : 0 < Real.log (K : ℝ) := Real.log_pos (by exact_mod_cast (by omega : 1 < K))
     calc (Real.log 2 / 2) * (K : ℝ) / Real.log n
         = (K : ℝ) * Real.log 2 / (2 * Real.log n) := by ring
@@ -850,8 +837,7 @@ private theorem totient_prime_sub_one_ge {c_phi : ℝ} (hc_phi : 0 < c_phi)
     (hloglog_ge1 : 1 ≤ Real.log (Real.log (n : ℝ))) :
     (c_phi / 2) * Real.sqrt n / Real.log (Real.log n) ≤ (Nat.totient (p - 1) : ℝ) := by
   have hsqrt_ge16 : (16 : ℝ) ≤ Real.sqrt n := by
-    calc (16 : ℝ) = Real.sqrt ((16 : ℝ) ^ 2) := (Real.sqrt_sq (by norm_num)).symm
-      _ ≤ Real.sqrt n := Real.sqrt_le_sqrt (by norm_num; exact_mod_cast hn256)
+    real_log [show (16 : ℝ) ^ 2 ≤ n by norm_num; exact_mod_cast hn256]
   have hp1_ge_sqrt : Real.sqrt n ≤ ((p - 1 : ℕ) : ℝ) := by
     rw [Nat.cast_sub hp.one_lt.le, Nat.cast_one]
     linarith
@@ -866,15 +852,8 @@ private theorem totient_prime_sub_one_ge {c_phi : ℝ} (hc_phi : 0 < c_phi)
     have hn16 : (16 : ℝ) ≤ n := by cast_linarith
     nlinarith
   have hloglog_le : Real.log (Real.log ((p - 1 : ℕ) : ℝ)) ≤ 2 * Real.log (Real.log n) := by
-    have hlogp_le : Real.log ((p - 1 : ℕ) : ℝ) ≤ 2 * Real.log n := by
-      calc Real.log ((p - 1 : ℕ) : ℝ) ≤ Real.log ((n : ℝ) ^ 2) :=
-            Real.log_le_log hp1_pos hp1_le_n2
-        _ = 2 * Real.log n := by rw [Real.log_pow]; ring
-    have h1 := Real.log_le_log (by linarith) hlogp_le
-    have h2 : Real.log (2 * Real.log n) = Real.log 2 + Real.log (Real.log n) :=
-      Real.log_mul two_ne_zero (by linarith)
-    have hlog2_le1 : Real.log 2 ≤ 1 := (Real.log_two_lt_d9.trans (by norm_num)).le
-    linarith
+    have hlogp_le : Real.log ((p - 1 : ℕ) : ℝ) ≤ 2 * Real.log n := by real_log [hp1_le_n2]
+    real_log [hlogp_le, Real.log_two_lt_d9]
   have hloglog_p_pos : 0 < Real.log (Real.log ((p - 1 : ℕ) : ℝ)) := Real.log_pos hlogp_gt1
   calc (c_phi / 2) * Real.sqrt n / Real.log (Real.log n)
       = c_phi * Real.sqrt n / (2 * Real.log (Real.log n)) := by ring
@@ -966,12 +945,7 @@ private theorem hornerDist_upper_bound_large :
       ∀ s t : List Bool, s.length = n → t.length = n → s ≠ t →
         (hornerDist s t : ℝ) ≤ C * Real.sqrt n * Real.log n * Real.log (Real.log n) := by
   obtain ⟨c_phi, hc_phi, h_tot⟩ := exists_pos_mul_div_log_log_le_totient
-  have h_eps_pos : (0 : ℝ) < 2 - Real.log 4 := by
-    have hlog2 : Real.log 2 < 0.7 := Real.log_two_lt_d9.trans (by norm_num)
-    have hlog4 : Real.log 4 = 2 * Real.log 2 := by
-      rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.log_pow]
-      ring
-    linarith
+  have h_eps_pos : (0 : ℝ) < 2 - Real.log 4 := by real_log [Real.log_two_lt_d9]
   obtain ⟨X₀, hX₀⟩ := eventually_atTop.mp (Chebyshev.eventually_primeCounting_le h_eps_pos)
   set N₀ : ℕ := max 256 (Nat.ceil (X₀ ^ 2))
   set C : ℝ := max (8 / (c_phi * Real.log 2) + 1) 42
@@ -979,12 +953,8 @@ private theorem hornerDist_upper_bound_large :
   have hn256 : 256 ≤ n := (le_max_left _ _).trans hn
   have hn_pos : (0 : ℝ) < n := by positivity
   have hlogn_ge4 : 4 ≤ Real.log (n : ℝ) := by
-    have hexp4 : Real.exp 4 ≤ 256 := by
-      have hexp1 : Real.exp 1 < 3 := Real.exp_one_lt_d9.trans (by norm_num)
-      calc Real.exp 4 = (Real.exp 1) ^ 4 := by rw [← Real.exp_natCast_mul]; norm_num
-        _ ≤ (3 : ℝ) ^ 4 := by gcongr
-        _ ≤ 256 := by norm_num
-    exact (Real.le_log_iff_exp_le hn_pos).mpr (hexp4.trans (by exact_mod_cast hn256))
+    real_log [Real.exp_one_lt_d9, show (2.7182818286 : ℝ) ^ 4 ≤ 256 by norm_num,
+      show (256 : ℝ) ≤ n by exact_mod_cast hn256]
   have hloglog_ge1 : 1 ≤ Real.log (Real.log (n : ℝ)) :=
     (Real.le_log_iff_exp_le (by linarith)).mpr
       ((Real.exp_one_lt_d9.le.trans (by norm_num : (2.7182818286 : ℝ) ≤ 4)).trans hlogn_ge4)

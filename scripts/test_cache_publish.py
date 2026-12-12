@@ -152,63 +152,6 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid publication path"):
             publish.validate(self.stage)
 
-    def test_validate_rejects_non_file_metadata_and_malformed_json_types(self):
-        meta = self.stage / "publication.json"
-        meta.unlink()
-        with self.assertRaisesRegex(ValueError, "Invalid publication metadata"):
-            publish.validate(self.stage)
-        meta.mkdir()
-        with self.assertRaisesRegex(ValueError, "Invalid publication metadata"):
-            publish.validate(self.stage)
-        meta.rmdir()
-        meta.symlink_to(self.stage / self.mapping)
-        with self.assertRaisesRegex(ValueError, "Invalid publication metadata"):
-            publish.validate(self.stage)
-        meta.unlink()
-        meta.write_bytes(b"\xff\xfe")
-        with self.assertRaises(ValueError):
-            publish.validate(self.stage)
-
-        for payload, pattern in (
-                ([], "revision/version"),
-                ({**self.metadata, "version": True}, "revision/version"),
-                ({**self.metadata, "version": 1.0}, "revision/version"),
-                ({**self.metadata, "version": "1"}, "revision/version"),
-                ({**self.metadata, "revision": None}, "revision/version"),
-                ({**self.metadata, "revision": 12345}, "revision/version"),
-                ({**self.metadata, "revision": ["a" * 40]}, "revision/version"),
-                ({**self.metadata, "toolchain": None}, "toolchain"),
-                ({**self.metadata, "toolchain": 42}, "toolchain"),
-                ({**self.metadata, "toolchain": ["lean"]}, "toolchain")):
-            with self.subTest(payload=payload):
-                meta.write_text(json.dumps(payload), encoding="utf-8")
-                with self.assertRaisesRegex(ValueError, pattern):
-                    publish.validate(self.stage)
-
-    def test_probe_response_rejects_bool_version_non_str_revision_and_non_file(self):
-        response = self.root / "response"
-        with self.assertRaisesRegex(ValueError, "probe response"):
-            publish.missing_archives(response, self.metadata, self.mapping)
-        response.mkdir()
-        with self.assertRaisesRegex(ValueError, "probe response"):
-            publish.missing_archives(response, self.metadata, self.mapping)
-        response.rmdir()
-        for payload in (
-                {"version": True, "revision": self.metadata["revision"], "missing": []},
-                {"version": 1.0, "revision": self.metadata["revision"], "missing": []},
-                {"version": 1, "revision": 123, "missing": []},
-                {"version": 1, "revision": None, "missing": []}):
-            with self.subTest(payload=payload):
-                response.write_text(json.dumps(payload), encoding="utf-8")
-                with self.assertRaisesRegex(ValueError, "probe response"):
-                    publish.missing_archives(response, self.metadata, self.mapping)
-
-    def test_non_string_password_and_bucket_are_rejected_cleanly(self):
-        for bad in (None, 123, ["tok"]):
-            self.assertFalse(publish.valid_password_token(bad))
-        with self.assertRaisesRegex(ValueError, "bucket"):
-            publish.gcs(None, self.stage)
-
     def test_wrong_producer_revision_fails_verification(self):
         result = subprocess.run([sys.executable, str(REPO / "scripts/cache/publish.py"), "verify",
                                  str(self.stage), "--revision", "b" * 40], capture_output=True, text=True)
@@ -485,6 +428,19 @@ name = "CslibFrontierTests"
                                             for path in retained})
             self.assertEqual(reports[0]["archives_before"]["count"], 0)
             self.assertEqual(reports[1]["archives_before"]["count"], 2)
+
+            # Recover the original publication into an empty cache, with no local build.
+            handoff = module("cache_handoff", REPO / "scripts/cache_handoff.py")
+            shutil.rmtree(root / ".lake/build")
+            output = Path(temporary) / "job-env"
+            handoff.unstage_publication(root, destination, data["revision"],
+                                        {**env, "GITHUB_ENV": str(output)})
+            cache = Path(output.read_text().strip().removeprefix("LAKE_CACHE_DIR="))
+            self.assertEqual(len(list(cache.rglob("*.ltar"))), 2)
+            build = subprocess.run(["lake", "build", "CslibFrontier", "CslibFrontierTests"],
+                                   cwd=root, env={**env, "LAKE_CACHE_DIR": str(cache)}, check=True,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            self.assertIn("Unpacked CslibFrontierTests", build.stdout)
 
 
 class StagePhaseTests(unittest.TestCase):

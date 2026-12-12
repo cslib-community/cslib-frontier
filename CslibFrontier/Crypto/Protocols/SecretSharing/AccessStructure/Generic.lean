@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Sources
 import CslibFrontier.Languages.Probabilistic.Sharing
-import CslibFrontier.Probability.Uniform
 
 /-!
 # Generic Secret-Sharing Construction for Monotone Access Structures
@@ -61,7 +60,7 @@ Differences from [BonehShoup2023], Section 22.5.1:
   `A^(i) = {J ∈ A : i ∈ J}` of authorized coalitions containing party `i`.
 * `Cslib.Crypto.Protocols.SecretSharing.GenericKey`,
   `Cslib.Crypto.Protocols.SecretSharing.GenericShare`: key and party-indexed share types for
-  Construction 22.1.
+  Construction 22.1 (with cardinality lemmas `card_genericKey` and `card_genericView`).
 * `Cslib.Crypto.Protocols.SecretSharing.genericShare`,
   `Cslib.Crypto.Protocols.SecretSharing.genericReconstruct`: sharing and reconstruction maps of
   Construction 22.1.
@@ -73,8 +72,8 @@ Differences from [BonehShoup2023], Section 22.5.1:
 
 * `Cslib.Crypto.Protocols.SecretSharing.genericReconstruct_genericShare`: universal correctness of
   Construction 22.1 on every authorized coalition when `¬ A.authorized ∅`.
-* `Cslib.Crypto.Protocols.SecretSharing.genericUniform_viewDist_eq`: under uniform key pads, every
-  unauthorized coalition's view distribution is uniform on `(i : s) → GenericShare A G i.1`.
+* `Cslib.Crypto.Protocols.SecretSharing.genericUniform_viewDist_eq`: under uniform key pads,
+  every unauthorized coalition's view distribution is uniform on `(i : s) → GenericShare A G i.1`.
 
 ## References
 
@@ -130,12 +129,32 @@ coalition `J ∈ A.authorizedSets`, `J.card - 1` random pads in `G`. -/
 abbrev GenericKey (A : AccessStructure Party) [DecidablePred A.authorized] (G : Type*) : Type _ :=
   (J : A.authorizedSets) → Fin (J.val.card - 1) → G
 
+/-- Cardinality of the generic key space `GenericKey A G`:
+`|G| ^ (∑ J ∈ A.authorizedSets, (J.card - 1))`. -/
+theorem card_genericKey (A : AccessStructure Party) [DecidablePred A.authorized]
+    (G : Type*) [Fintype G] :
+    Fintype.card (GenericKey A G) =
+      Fintype.card G ^ ∑ J ∈ A.authorizedSets, (J.card - 1) := by
+  rw [Fintype.card_pi]
+  simp only [Fintype.card_fun, Fintype.card_fin, Finset.prod_pow_eq_pow_sum]
+  rw [Finset.sum_coe_sort A.authorizedSets fun J => J.card - 1]
+
 /-- Share type for party `i` in Construction 22.1 ([BonehShoup2023], p. 977): one element of `G`
 for each authorized coalition `J ∈ A^(i) = A.authorizedContaining i` (so `|A^(i)|` elements of `G`
 in total). -/
 abbrev GenericShare (A : AccessStructure Party) [DecidablePred A.authorized]
     (G : Type*) (i : Party) : Type _ :=
   (J : A.authorizedContaining i) → G
+
+/-- Cardinality of a coalition `s`'s view space `(i : s) → GenericShare A G i.val` in
+Construction 22.1: `|G| ^ (∑ i ∈ s, |A^(i)|)`. -/
+theorem card_genericView (A : AccessStructure Party) [DecidablePred A.authorized]
+    (G : Type*) [Fintype G] (s : Finset Party) :
+    Fintype.card ((i : s) → GenericShare A G i.val) =
+      Fintype.card G ^ ∑ i ∈ s, (A.authorizedContaining i).card := by
+  rw [Fintype.card_pi]
+  simp only [Fintype.card_fun, Fintype.card_coe, Finset.prod_pow_eq_pow_sum]
+  rw [Finset.sum_coe_sort s fun i => (A.authorizedContaining i).card]
 
 /-- Sharing map `G(α)` of Construction 22.1 ([BonehShoup2023], p. 977): for each authorized
 coalition `J ∈ A^(i)`, party `i` receives its coordinate of the `|J|`-out-of-`|J|` additive

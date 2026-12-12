@@ -14,7 +14,9 @@ import CslibFrontier.Computability.GenericRAM.Native.ExpTimePolySpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The native certificate of the entries of the incidence network
@@ -110,11 +112,9 @@ theorem rowDim_polyTime :
 theorem rowInit_polyTime :
     ComputableInPolyTime
       (fun (⟨P, ℓ, tests, sel⟩ : RowCtx) => (⟨P, ℓ, tests, sel⟩, zero (truncFl ℓ))) encRowCtx
-      encRowState := by
-  have hfl := truncFl_polyTime.comp (encRowCtx_ℓ_polyTime ComputableInPolyTime.id')
-  have hz := computableInPolyTime_tabulate (g := fun (_ : RowCtx) (_ : ℕ) => 0)
-    ((ComputableInPolyTime.length_list encNat).comp hfl) (ComputableInPolyTime.const 0)
-  exact (ComputableInPolyTime.id'.prod (hz.of_enc_eq fun _ => rfl)).of_enc_eq
+      encRowState :=
+  (by polytime [zero] : ComputableInPolyTime
+    (fun ctx : RowCtx => (ctx, zero (truncFl ctx.ℓ))) encRowCtx encRowState).of_enc_eq
     fun ⟨_, _, _, _⟩ => rfl
 
 /-- The streaming fold of the sum of a row. -/
@@ -208,9 +208,7 @@ theorem rowSumCertificate_bounds :
     (NativeCertificate.ofPolyTime_isPolynomial _) (NativeCertificate.ofPolyTime_isPolynomial _)
     (NativeCertificate.ofPolyTime_isPolynomial _)
     (B := fun ctx => 2 * (encRowCtx ctx).length + 1 +
-      (encRowCtx ctx).length * (2 * (encRowCtx ctx).length + 1))
-    ((((PolyBounded.const 2).mul .self).add (.const 1)).add
-      (PolyBounded.self.mul (((PolyBounded.const 2).mul .self).add (.const 1))))
+      (encRowCtx ctx).length * (2 * (encRowCtx ctx).length + 1)) (by growth_poly)
     (fun ⟨P, ℓ, tests, sel⟩ j _ => by
       rw [BooleanFold.prefix_accumulator]
       have hz' : ∀ x ∈ zero (truncFl ℓ), x < 2 ^ P := fun _ hx => by

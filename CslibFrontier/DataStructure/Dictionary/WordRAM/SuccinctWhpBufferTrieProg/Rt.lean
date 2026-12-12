@@ -325,30 +325,18 @@ theorem fits_encode (hv : rt.Valid wM) (hcTab : Fits wM rt.cTab) :
     have : 1 ≤ 2 ^ rt.bChar := Nat.one_le_pow _ _ (by decide)
     omega
   refine encBufRt_fits (a := rt)
-    (hv.hfitEnd.of_le (by
-      have := rt.items_seg_le_end
-      omega))
+    (by wram_omega [hv.hfitEnd, rt.items_seg_le_end])
     (hv.hwEq ▸ Nat.lt_two_pow_self)
     (hv.hgBits.trans_lt Nat.lt_two_pow_self)
     (hv.bChar_lt.trans Nat.lt_two_pow_self)
     hpow hmask hcTab
-    (hv.fits_three_qEp.of_le (by omega))
-    (hv.fits_four_maxNodes.of_le (by omega))
-    (hv.hfitEnd.of_le (by
-      have := hv.child_seg_le_end
-      omega))
-    (hv.hfitEnd.of_le (by
-      have := hv.meta_seg_le_end
-      omega))
-    (hv.hfitEnd.of_le (by
-      have := rt.items_seg_le_end
-      omega))
-    (hv.hfitEnd.of_le (by
-      have := hv.hdrNA_lt_end
-      omega))
-    (hv.hfitEnd.of_le (by
-      have := hv.hdrIA_lt_end
-      omega))
+    (by wram_omega [hv.fits_three_qEp])
+    (by wram_omega [hv.fits_four_maxNodes])
+    (by wram_omega [hv.hfitEnd, hv.child_seg_le_end])
+    (by wram_omega [hv.hfitEnd, hv.meta_seg_le_end])
+    (by wram_omega [hv.hfitEnd, rt.items_seg_le_end])
+    (by wram_omega [hv.hfitEnd, hv.hdrNA_lt_end])
+    (by wram_omega [hv.hfitEnd, hv.hdrIA_lt_end])
 
 theorem child_safe (hv : rt.Valid wM) {idx : ℕ} (hidx : idx < rt.childEntries) :
     ∃ N, wM = rt.w ∧ 0 < wM ∧ rt.gBits ≤ wM ∧ idx < N ∧

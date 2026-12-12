@@ -16,6 +16,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Dual.Defs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -113,30 +114,17 @@ theorem normInner_comm (f g : X → ℝ) : normInner f g = normInner g f := by
   refine Finset.sum_congr rfl fun x _ => mul_comm _ _
 
 theorem normInner_smul_left (c : ℝ) (f g : X → ℝ) :
-    normInner (fun x => c * f x) g = c * normInner f g := by
-  unfold normInner
-  have h : ∑ x : X, c * f x * g x = c * ∑ x : X, f x * g x := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun x _ => mul_assoc c (f x) (g x)
-  rw [h, mul_div_assoc]
+    normInner (fun x => c * f x) g = c * normInner f g := by sum_ring [normInner]
 
 theorem normInner_add_left (f₁ f₂ g : X → ℝ) :
-    normInner (fun x => f₁ x + f₂ x) g = normInner f₁ g + normInner f₂ g := by
-  unfold normInner
-  rw [← add_div, ← Finset.sum_add_distrib]
-  congr 1
-  refine Finset.sum_congr rfl fun x _ => add_mul _ _ _
+    normInner (fun x => f₁ x + f₂ x) g = normInner f₁ g + normInner f₂ g := by sum_ring [normInner]
 
 theorem normInner_add_right (f g₁ g₂ : X → ℝ) :
     normInner f (fun x => g₁ x + g₂ x) = normInner f g₁ + normInner f g₂ := by
   rw [normInner_comm, normInner_add_left, normInner_comm g₁ f, normInner_comm g₂ f]
 
 theorem normL2Sq_smul (c : ℝ) (f : X → ℝ) : normL2Sq (fun x => c * f x) = c ^ 2 * normL2Sq f := by
-  unfold normL2Sq
-  have h : ∑ x : X, (c * f x) ^ 2 = c ^ 2 * ∑ x : X, f x ^ 2 := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun x _ => mul_pow c (f x) 2
-  rw [h, mul_div_assoc]
+  sum_ring [normL2Sq]
 
 theorem normL2_smul (c : ℝ) (f : X → ℝ) : normL2 (fun x => c * f x) = |c| * normL2 f := by
   unfold normL2

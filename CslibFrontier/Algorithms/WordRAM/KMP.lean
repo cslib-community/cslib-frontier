@@ -281,7 +281,6 @@ private theorem advanceCode_spec {w : ℕ} (pat : List ℕ) (pi : Array ℕ)
       y.regs regk = advance pat.toArray pi (x.regs regk) (x.regs regch) ∧
       y.regs regk ≤ x.regs regk + 1 ∧
       y.mem = x.mem := by
-  refine WP.exists_execWithin ?_
   wram_exec * [advanceCode]
   wram_call (while_fallback_spec pat pi hdec (x.regs regk)) with y₁ T₁ ⟨hpot₁, hk₁_lt, hadv₁, hmem₁⟩
   wram_simp at hadv₁ hmem₁
@@ -318,7 +317,6 @@ private theorem buildPrefixNonempty_spec {w : ℕ} (pat : List ℕ) (hpos : 0 < 
       s.regs regk = borderLen pat (s.regs regidx) ∧
       (∀ j < s.regs regidx, s.mem (pib + j) = borderLen pat (j + 1)) ∧
       (∀ a, (a < pib ∨ pib + pat.length ≤ a) → s.mem a = x.mem a)
-  refine WP.exists_execWithin ?_
   wram_exec * [buildPrefixNonempty]
   wram_loop_potential I potential (prefixPotential pat.length) [hlen]
   · refine ⟨hpos, (borderLen_one pat).symm, fun j hj => ?_, fun a ha => by update_simp⟩
@@ -382,7 +380,6 @@ theorem prefixCode_exec {w : ℕ} (p : List ℕ) (hw : Fits w (2 * p.length + 1)
     (outputList_eq_iff.mp (outputList_init p)).2
   have hcp_len : (computePrefix p.toArray).toList.length = p.length := by
     rw [Array.length_toList, computePrefix_size, List.size_toArray]
-  refine WP.exists_execWithin ?_
   wram_exec * [prefixCode, Data.init_regs, Data.init_mem_zero]
   · wram_call (buildPrefixNonempty_spec p hc _ ..) framed with v m ⟨hy_pi, hy_mem_fr⟩
     · wram_simp [outputList_eq_iff, hcp_len, Data.havoc_mem]
@@ -425,7 +422,6 @@ private theorem emptyPatCode_spec {w : ℕ} (txt : List ℕ) (hw : Fits w (2 * t
     s.mem (3 + txt.length) = txt.length + 1 ∧
       (∀ i < j, s.mem (4 + txt.length + i) = i) ∧
       Block.HoldsList 3 txt s.mem
-  refine WP.exists_execWithin ?_
   wram_exec * [emptyPatCode]
   wram_loop_count P limit (txt.length + 1) cost 4
   · ram_keep htxt
@@ -499,10 +495,9 @@ private theorem searchBody_spec {w : ℕ} (I : PatternTextInput) (hp : 0 < I.pat
     hadv_k.trans (advance_eq_maxPrefixSuffixUpTo_take_succ (p := I.pat.toArray) (t := I.txt.toArray)
       (by simpa using hp) (by simpa using hpi_sz) hpi_tab hi_arr hs.k_eq)
   by_cases hfull : v regk = I.pat.length
-  · have hpsuf : I.pat.toArray.toList <:+ I.txt.toArray.toList.take (s.regs regidx + 1) := by
-      have h :=
-        take_maxPrefixSuffixUpTo_isSuffix I.pat (I.txt.take (s.regs regidx + 1)) I.pat.length
-      rwa [← hk'_max, hfull, List.take_length] at h
+  · have hpsuf : I.pat.toArray.toList <:+ I.txt.toArray.toList.take (s.regs regidx + 1) :=
+      (maxPrefixSuffixUpTo_eq_length_iff I.pat (I.txt.take (s.regs regidx + 1))).mp
+        (hk'_max.symm.trans hfull)
     obtain ⟨hm_le_i1, hmatch_here⟩ := (toList_isSuffix_take_iff_isMatchAt hi_arr).mp hpsuf
     rw [List.size_toArray] at hm_le_i1
     have hpi_idx : I.pat.length - 1 < pi.size := by omega
@@ -563,8 +558,7 @@ private theorem searchBody_spec {w : ℕ} (I : PatternTextInput) (hp : 0 < I.pat
         ⟨by rw [List.size_toArray]; omega,
           by rwa [show s.regs regidx + 1 - I.pat.toArray.size = sh by
             rw [List.size_toArray]; omega]⟩
-      have := le_maxPrefixSuffixUpTo (B := I.pat.length) le_rfl le_rfl
-        (by simpa only [List.take_length] using hsuf)
+      have := (maxPrefixSuffixUpTo_eq_length_iff I.pat (I.txt.take (s.regs regidx + 1))).mpr hsuf
       omega
     wram_exec * [searchPostBranch, hfull]
     refine ⟨?_, ?_⟩
@@ -600,14 +594,10 @@ private theorem nonemptyPatCode_spec {w : ℕ} (I : PatternTextInput) (hp : 0 < 
   wram_loop_potential (SearchInv I pi) potential (searchPotential I.txt.length) [hrx.tn_eq]
   · have hnil : matchesUpTo I 0 = [] :=
       List.filter_eq_nil_iff.mpr fun _ _ => by simp only [decide_eq_true_eq]; omega
-    have hk0 : 0 = maxPrefixSuffixUpTo I.pat (I.txt.take 0) (I.pat.length - 1) := by
-      have := (take_maxPrefixSuffixUpTo_isSuffix I.pat [] (I.pat.length - 1)).length_le
-      simp only [List.take_zero, List.length_take, List.length_nil] at *
-      omega
     constructor <;> wram_simp [Data.set_mem, Data.havoc_mem, hnil, List.length_nil, hpi_holds₁,
       Block.holdsList_nil]
     · exact Nat.zero_le _
-    · exact hk0
+    · simp only [List.take_zero, maxPrefixSuffixUpTo_nil]
     · ram_keep hpat using hmem_fr₁
     · ram_keep htxt using hmem_fr₁
   · intro _ _ hinv hc
@@ -651,7 +641,6 @@ theorem searchCode_exec {w : ℕ} (I : PatternTextInput)
   rcases I with ⟨pat, txt⟩
   obtain ⟨hm1, hm2, -, hpat, htxt⟩ := PatternTextInput.init_blocks ⟨pat, txt⟩ (r := 15)
   dsimp only at hw hpat htxt ⊢
-  refine WP.exists_execWithin ?_
   wram_exec * [searchCode, searchSetup, Data.init_regs, hm1, hm2]
   · wram_call (nonemptyPatCode_spec ⟨pat, txt⟩ hc hw _ ..) framed [hpat, htxt] with v m
       ⟨hout_list, hlen_le, hpat', htxt'⟩

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.GameTheory.LoadBalancing.Basic
 public import CslibFrontier.GameTheory.Strategic.Nash
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Basic
 import Mathlib.Tactic.FieldSimp
@@ -191,15 +191,8 @@ theorem eq_of_isTotallyMixedNash (G : LoadBalancingGame ι M) (hw : ∀ i, 0 < G
         (∑ k, G.weight k) + ((Fintype.card M : ℝ) - 1) * G.weight i := by
     intro r hr i
     have hr1 : ∀ k, ∑ m, r k m = 1 := fun k => (hr.1.1 k).sum_eq_one
-    calc (∑ j : M, G.speed j) * G.toCostGame.expectedCost r i
-        = ∑ j : M, G.speed j * G.toCostGame.expectedCost r i := sum_mul _ _ _
-      _ = ∑ j : M, (G.speed j * G.expectedLoad r j + (1 - r i j) * G.weight i) :=
-          sum_congr rfl fun j _ => heq_j hr i j
-      _ = (∑ j : M, G.speed j * G.expectedLoad r j) +
-            ∑ j : M, (1 - r i j) * G.weight i := sum_add_distrib
-      _ = (∑ k, G.weight k) + ((Fintype.card M : ℝ) - 1) * G.weight i := by
-          rw [G.sum_speed_mul_expectedLoad hr1, ← sum_mul, sum_sub_distrib, sum_const, card_univ,
-            nsmul_eq_mul, mul_one, hr1 i]
+    rw [sum_mul, ← G.sum_speed_mul_expectedLoad hr1, ← hr1 i]
+    sum_ring [heq_j hr i, sub_mul]
   have hCi : ∀ i, G.toCostGame.expectedCost p i = G.toCostGame.expectedCost q i := fun i =>
     mul_left_cancel₀ hS_pos.ne' ((hcost_eq p hp i).trans (hcost_eq q hq i).symm)
   -- Express `p i j - q i j` in terms of `expectedLoad p j - expectedLoad q j`.
@@ -327,11 +320,10 @@ theorem IsIdentical.expectedMakespan_le_three_halves_mul_optMakespan
             (productWeight_nonneg hp0 A)
       _ = 1 := by simp [sum_productWeight hp1]
   have hEM_eq : G.expectedMakespan p = ∑ i, q i * G.weight i := by
-    simp only [expectedMakespan, q, sum_mul]
-    rw [sum_comm]
-    refine sum_congr rfl fun A _ => ?_
-    rw [hms_eq A, G.load_eq_sum_div, hId (heaviest A), div_one, sum_filter, mul_sum]
-    exact sum_congr rfl fun i _ => by split_ifs <;> ring
+    have hA (A : ι → Fin 2) :
+        G.makespan A = ∑ i : ι, if A i = heaviest A then G.weight i else 0 := by
+      rw [hms_eq A, G.load_eq_sum_div, hId (heaviest A), div_one, sum_filter]
+    sum_ring [expectedMakespan, q, hA, mul_ite, ite_mul, mul_one, mul_zero, zero_mul]
   by_cases hall : ∀ i, q i ≤ 3 / 4
   · calc G.expectedMakespan p
         = ∑ i, q i * G.weight i := hEM_eq

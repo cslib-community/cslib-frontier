@@ -13,6 +13,7 @@ public import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
@@ -120,9 +121,8 @@ private theorem sq_add_one_pow_le {n t u : ℕ} (hn : 1 ≤ n) (htu : t ≤ u) :
         pow_le_pow_left₀ (by positivity) (by linarith only [hsq1]) _
     _ ≤ (2 * (n : ℝ) ^ 2) ^ u := pow_le_pow_right₀ (by linarith only [hsq1]) htu
     _ = (2 : ℝ) ^ u * (n : ℝ) ^ (2 * (u : ℝ)) := by
-        rw [mul_pow, ← Real.rpow_natCast (n : ℝ), ← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
-        push_cast
-        ring
+        have hn0 : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+        real_log
 
 /-- For any `C`, `e < 0`, `t > 0`, eventually `C * n ^ e ≤ t`. -/
 private theorem eventually_mul_rpow_le {C e t : ℝ} (he : e < 0) (ht : 0 < t) :
@@ -149,9 +149,7 @@ private theorem eventually_rpow_exp_neg_le {C b c₁ a t : ℝ} (hc₁ : 0 < c�
         exact mul_le_mul_of_nonneg_right
           (mul_le_mul (le_max_left C 1) h (Real.rpow_nonneg hn0.le _) hM.le)
           (Real.exp_pos _).le
-    _ = t := by
-        rw [mul_assoc, mul_assoc (t / max C 1), ← Real.exp_add, add_neg_cancel,
-          Real.exp_zero, mul_one, mul_div_cancel₀ _ hM.ne']
+    _ = t := by real_log
 
 /-- Parameter-minimum helper: `a ≤ b` and `x ≤ c / (d * b)` imply `a * x ≤ c / d`. -/
 private theorem mul_le_div_of_le_div_mul {a b c d x : ℝ} (hab : a ≤ b) (hb : 0 < b) (hd : 0 < d)
@@ -293,11 +291,10 @@ private theorem ParamSetup.τ_inv_pow_le {k d : ℕ} {η ε : ℝ} (S : ParamSet
     (S.mkP n).τ⁻¹ ^ ((S.s + 1) * widthAt S.s ℓ) ≤
       (n : ℝ) ^ ((S.rPos : ℝ) * (S.δ / 2)) := by
   have lb := S.layerBounds hn1 hℓ
-  dsimp only [ParamSetup.mkP, mkApproxParams]
-  rw [← Real.rpow_neg (Nat.cast_nonneg n), neg_neg, ← Real.rpow_mul_natCast (Nat.cast_nonneg n),
-    mul_comm]
-  exact Real.rpow_le_rpow_of_exponent_le lb.hn_one
-    (mul_le_mul_of_nonneg_right (by exact_mod_cast lb.hrp_le) (by linarith only [S.hδ_pos]))
+  have := lb.hn_one
+  have := S.hδ_pos
+  have hle : (((S.s + 1) * widthAt S.s ℓ : ℕ) : ℝ) ≤ S.rPos := by exact_mod_cast lb.hrp_le
+  real_log [ParamSetup.mkP, mkApproxParams, hle]
 
 /-- Deterministic upper bound on `cleanSpreadBound` for any `n ≥ 1` and layer `ℓ < d`. -/
 private theorem ParamSetup.cleanSpreadBound_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
@@ -334,12 +331,10 @@ private theorem ParamSetup.cleanSpreadBound_le {k d : ℕ} {η ε : ℝ} (S : Pa
             (pow_le_pow_right₀ hbase1 lb.hrp_le))
           (by positivity) (by positivity)
     _ = S.C_M * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-        rw [mul_pow, ← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
-        dsimp only [ParamSetup.C_M]
-        rw [show (S.rPos : ℝ) * S.δ * (S.rPos : ℝ) = ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ by
-          push_cast
-          ring]
-        ring
+        have := lb.hn_pos
+        have : (0 : ℝ) < S.rPos :=
+          Nat.cast_pos.mpr (Nat.mul_pos (Nat.succ_pos S.s) (widthAt_pos S.hs1 d))
+        real_log [ParamSetup.C_M]
 
 private theorem ParamSetup.one_add_cleanSpreadBound_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
     {n ℓ : ℕ} (hn1 : 1 ≤ n) (hℓ : ℓ < d) :
@@ -401,19 +396,14 @@ private theorem ParamSetup.eval_budget_combine_le {k d : ℕ} {η ε : ℝ} (S :
           (n : ℝ) ^ a * (c * (n : ℝ) ^ b) := by gcongr
     _ = ((2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k * c) *
           ((n : ℝ) ^ (((k : ℝ) + 1) / 4 - S.η₀) * (n : ℝ) ^ a * (n : ℝ) ^ b) := by ring
-    _ ≤ ((2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k * c) * (n : ℝ) ^ target := by
-          have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-          rw [← Real.rpow_add hn_pos, ← Real.rpow_add hn_pos]
-          exact mul_le_mul_of_nonneg_left
-            (Real.rpow_le_rpow_of_exponent_le hn_one hexp) (by positivity)
+    _ ≤ ((2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k * c) * (n : ℝ) ^ target :=
+          mul_le_mul_of_nonneg_left (by real_log [hexp]) (by positivity)
 
 private theorem ParamSetup.pow_s_le_neg_k_add_4 {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
     {n : ℕ} {e : ℝ} (hn1 : 1 ≤ n) (he : S.ε_γ / 2 ≤ e) :
     ((n : ℝ) ^ (-e)) ^ S.s ≤ (n : ℝ) ^ (-((k : ℝ) + 4)) := by
-  rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
-  refine Real.rpow_le_rpow_of_exponent_le (Nat.one_le_cast.mpr hn1) ?_
-  have h1 := mul_le_mul_of_nonneg_left he (Nat.cast_nonneg S.s)
-  linarith only [S.hs_γ, h1]
+  have : (1 : ℝ) ≤ n := Nat.one_le_cast.mpr hn1
+  real_log [S.hs_γ, mul_le_mul_of_nonneg_left he (Nat.cast_nonneg S.s)]
 
 /-- Core layer-uniform asymptotic facts holding for all sufficiently large `n` independently of
 circuit size `g`. -/
@@ -531,9 +521,7 @@ private theorem ParamSetup.eventually_asympCore {k d : ℕ} {η ε : ℝ} (S : P
           change (1 + _) * (2 : ℝ) ^ _ * (n : ℝ) ^ (-S.ε_γ) * (S.mkP n).τ⁻¹ ^ _ ≤ _
           gcongr
       _ = C_W * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ + (-S.ε_γ) + (S.rPos : ℝ) * (S.δ / 2)) := by
-          dsimp only [C_W]
-          rw [Real.rpow_add hn_pos, Real.rpow_add hn_pos]
-          ring
+          real_log [C_W]
       _ ≤ (n : ℝ) ^ (-(S.ε_γ / 2)) := hN_W
   have hW_clean : ∀ ℓ < d, let r := widthAt S.s ℓ; let rPos := (S.s + 1) * r
       (2 : ℝ) ^ (S.s * r + S.s * (rPos + r) + rPos) * (S.mkP n).γ *
@@ -602,28 +590,15 @@ private theorem ParamSetup.eventually_stepOK_core {k d : ℕ} {η ε : ℝ} (S :
   · unfold sizeThresh
     rw [one_div_pow, one_div_mul_eq_div, le_div_iff₀ (by positivity)]
     exact hN₂
-  · unfold sizeThresh
-    dsimp only [ParamSetup.mkP, mkApproxParams]
-    rw [one_div_pow, mul_assoc, ← Real.rpow_add hn_pos,
-      show (1 - (d : ℝ) * S.βStep) + (-S.βStep) = 1 - ((d + 1 : ℕ) : ℝ) * S.βStep by
-        push_cast
-        ring,
-      show 8 / (1 / (4 : ℝ) ^ d * (n : ℝ) ^ (1 - ((d + 1 : ℕ) : ℝ) * S.βStep)) =
-        (8 * (4 : ℝ) ^ d) * (n : ℝ) ^ (-(1 - ((d + 1 : ℕ) : ℝ) * S.βStep)) by
-          rw [Real.rpow_neg hn_pos.le]
-          field_simp [ne_of_gt (Real.rpow_pos_of_pos hn_pos _),
-            ne_of_gt (pow_pos (by norm_num : (0 : ℝ) < 4) d)]]
-    exact hN₃
+  · refine (le_of_eq ?_).trans hN₃
+    unfold sizeThresh
+    real_log [ParamSetup.mkP, mkApproxParams]
   · intro ℓ hℓ
     have lb := S.layerBounds hn1 hℓ
     constructor
     · calc (((S.s + 1) * widthAt S.s ℓ : ℕ) : ℝ) ≤ (S.rPos : ℝ) := by exact_mod_cast lb.hrp_le
         _ ≤ (n : ℝ) ^ (S.δ / 2) := hN₆
-        _ = (S.mkP n).τ * (S.mkP n).L := by
-            dsimp only [ParamSetup.mkP, mkApproxParams]
-            rw [← Real.rpow_add hn_pos]
-            congr 1
-            ring
+        _ = (S.mkP n).τ * (S.mkP n).L := by real_log [ParamSetup.mkP, mkApproxParams]
     · have hτp := S.τ_inv_pow_le hn1 hℓ
       have h2p : (2 : ℝ) ^ (rRaw S.s (widthAt S.s ℓ) + (S.s + 1) * widthAt S.s ℓ) ≤
           (2 : ℝ) ^ (S.rRawMax + S.rPos) :=
@@ -636,8 +611,7 @@ private theorem ParamSetup.eventually_stepOK_core {k d : ℕ} {η ε : ℝ} (S :
             change (2 : ℝ) ^ _ * (n : ℝ) ^ (-S.ε_γ) * (S.mkP n).τ⁻¹ ^ _ ≤ _
             gcongr
         _ = (2 : ℝ) ^ (S.rRawMax + S.rPos) * (n : ℝ) ^ (-S.ε_γ + (S.rPos : ℝ) * (S.δ / 2)) := by
-            rw [Real.rpow_add hn_pos]
-            ring
+            real_log
         _ ≤ (S.mkP n).τ := hN₇
   · exact (mul_le_of_le_one_right (by positivity) hCore.hStepOK.hγ1).trans hN₂₃
 
@@ -690,13 +664,8 @@ private theorem ParamSetup.shrink_M_both_le {k d : ℕ} {η ε : ℝ} (S : Param
             ((1 + S.C_M) * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ))) ^ S.s *
             ((2 : ℝ) ^ S.rRawMax * 2) := by gcongr
       _ = C_Mraw * (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-            rw [mul_pow, mul_pow, ← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
-            dsimp only [C_Mraw]
-            rw [mul_pow, show ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ * (S.s : ℝ) =
-              ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ by
-                push_cast
-                ring]
-            ring
+            have := lb.hn_pos
+            real_log [C_Mraw]
   dsimp only [ParamSetup.C_Mboth]
   refine max_le (max_le (hγ_le.trans ?_) (hdom_le.trans ?_))
     (max_le (hγ_le.trans ?_)
@@ -745,15 +714,14 @@ private theorem ParamSetup.shrink_inner_le {k d : ℕ} {η ε : ℝ} (S : ParamS
             (3 * S.C_Mboth * (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) :=
           mul_le_mul_of_nonneg_left (by linarith only [hMb_le, h1n]) (Real.rpow_nonneg hn_pos.le _)
       _ = 3 * S.C_Mboth * (n : ℝ) ^ (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-          rw [Real.rpow_add hn_pos]; ring
+          real_log
   have hsc0 := shrinkConst_nonneg S.m rOut
   have hscR0 := shrinkConst_nonneg S.m S.rRawMax
   have hpq0 : 0 ≤ P.q * M_both + P.p * (1 + M_both) :=
     add_nonneg (mul_nonneg (Real.rpow_nonneg hn_pos.le _) hMb0)
       (mul_nonneg (Real.rpow_nonneg hn_pos.le _) (by linarith only [hMb0]))
   rw [div_eq_mul_inv, show P.γShrunk⁻¹ = (n : ℝ) ^ S.ε_sh by
-    dsimp only [P, ParamSetup.mkP, mkApproxParams]
-    rw [← Real.rpow_neg (Nat.cast_nonneg n), neg_neg]]
+    real_log [P, ParamSetup.mkP, mkApproxParams]]
   calc shrinkConst S.m rOut * (P.q * M_both + P.p * (1 + M_both)) * (n : ℝ) ^ S.ε_sh
       ≤ shrinkConst S.m S.rRawMax *
           (3 * S.C_Mboth * (n : ℝ) ^ (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) *
@@ -788,10 +756,7 @@ private theorem ParamSetup.shrink_planted_of_raw_le {k d : ℕ} {η ε : ℝ} (S
       _ ≤ ((n - k : ℕ) : ℝ) ^ k / (k.factorial : ℝ) := by gcongr
       _ ≤ (n.choose k : ℝ) := choose_ge_sub_pow_div_factorial (by omega)
   have hqkd : (P.q ^ k) ^ d = (n : ℝ) ^ (-((d : ℝ) * S.βStep * (k : ℝ))) := by
-    dsimp only [P, ParamSetup.mkP, mkApproxParams]
-    rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n), ← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
-    congr 1
-    ring
+    real_log [P, ParamSetup.mkP, mkApproxParams]
   have hexp_sh : ((d : ℝ) * S.βStep * (k : ℝ)) + (((k : ℝ) + 1) / 4 + 4 * (S.rRawMax : ℝ) -
       (S.m : ℝ) * (S.βStep / 4)) ≤ -1 := by
     have hm1 : 3 * (k : ℝ) + 4 * (S.rRawMax : ℝ) + 4 * (S.rPos : ℝ) + 10 ≤
@@ -810,10 +775,8 @@ private theorem ParamSetup.shrink_planted_of_raw_le {k d : ℕ} {η ε : ℝ} (S
         ((n : ℝ) ^ k / ((2 : ℝ) ^ k * (k.factorial : ℝ)))) =
         (n : ℝ) ^ k * ((2 * (2 : ℝ) ^ S.rRawMax * (2 : ℝ) ^ S.rRawMax) *
           (n : ℝ) ^ (-1 - (d : ℝ) * S.βStep * (k : ℝ))) := by
-      dsimp only [C_shFin]
-      rw [sub_eq_add_neg, Real.rpow_add hn_pos]
-      have hfac : (2 : ℝ) ^ k * (k.factorial : ℝ) ≠ 0 := by positivity
-      field_simp [hfac]
+      have : (0 : ℝ) < k.factorial := by exact_mod_cast Nat.factorial_pos k
+      real_log [C_shFin]
     have hq0 := hStepOK.hq0
     calc _ ≤ (n : ℝ) ^ k * ((2 * (2 : ℝ) ^ S.rRawMax * (2 : ℝ) ^ S.rRawMax) *
             (n : ℝ) ^ (((k : ℝ) + 1) / 4 + 4 * (S.rRawMax : ℝ) - (S.m : ℝ) * (S.βStep / 4))) :=
@@ -878,11 +841,8 @@ private theorem ParamSetup.eventually_shrink_err {k d : ℕ} {η ε : ℝ} (S : 
   have hγsh0 := hCore.hStepOK.hγsh0
   have hsc0 := shrinkConst_nonneg S.m rOut
   have hpow_m : (shrinkConst S.m rOut * (P.q * M_both + P.p * (1 + M_both)) / P.γShrunk) ^ S.m ≤
-      (n : ℝ) ^ (-((S.m : ℝ) * (S.βStep / 4))) := by
-    refine (pow_le_pow_left₀ (by positivity) hinner S.m).trans_eq ?_
-    rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
-    congr 1
-    ring
+      (n : ℝ) ^ (-((S.m : ℝ) * (S.βStep / 4))) :=
+    (pow_le_pow_left₀ (by positivity) hinner S.m).trans_eq (by have := lb.hn_pos; real_log)
   have hg1 : (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4) :=
     hg.trans (Real.rpow_le_rpow_of_exponent_le lb.hn_one (by linarith only [S.hη₀_pos, S.hη₀_le]))
   have hsh_raw : shProb ≤ (2 * (2 : ℝ) ^ S.rRawMax * (2 : ℝ) ^ S.rRawMax) *
@@ -895,11 +855,8 @@ private theorem ParamSetup.eventually_shrink_err {k d : ℕ} {η ε : ℝ} (S : 
           gcongr
       _ = (2 * (2 : ℝ) ^ S.rRawMax * (2 : ℝ) ^ S.rRawMax) *
             (n : ℝ) ^ (((k : ℝ) + 1) / 4 + 4 * (S.rRawMax : ℝ) - (S.m : ℝ) * (S.βStep / 4)) := by
-          rw [show ((k : ℝ) + 1) / 4 + 4 * (S.rRawMax : ℝ) - (S.m : ℝ) * (S.βStep / 4) =
-              (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rRawMax : ℝ)) +
-                (-((S.m : ℝ) * (S.βStep / 4))) by ring,
-            Real.rpow_add lb.hn_pos, Real.rpow_add lb.hn_pos, Real.rpow_add lb.hn_pos]
-          ring
+          have := lb.hn_pos
+          real_log
   exact S.shrink_planted_of_raw_le hCore.h2k hCore.hStepOK hsh_raw hN₁₄
 
 /-- Nonnegativity of the layer-`ℓ` raw-gate weight `W` under `ParamsStepOK`. -/
@@ -978,11 +935,7 @@ private theorem ParamSetup.raw_batch_moment_le {k d : ℕ} {η ε : ℝ} (S : Pa
     refine mul_le_mul (pow_le_pow_left₀ (by positivity) (pow_le_pow_right₀ (by norm_num) (by
       have := Nat.mul_le_mul_left S.m (Nat.add_le_add lb.hrp_le lb.hr_le)
       dsimp only [rPos, r]; omega)) S.m)
-      (le_of_eq (by
-        dsimp only [ParamSetup.mkP, mkApproxParams]
-        rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
-        congr 1
-        ring))
+      (le_of_eq (by have := lb.hn_pos; real_log [ParamSetup.mkP, mkApproxParams]))
       (by positivity) (by positivity)
   have hexp : ((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ) +
       (-((S.m : ℝ) * (S.δ / 2))) ≤ -1 := by
@@ -995,9 +948,9 @@ private theorem ParamSetup.raw_batch_moment_le {k d : ℕ} {η ε : ℝ} (S : Pa
     _ = C_bMom * ((n : ℝ) ^ (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ)) *
           (n : ℝ) ^ (-((S.m : ℝ) * (S.δ / 2)))) := by dsimp only [C_bMom]; ring
     _ ≤ C_bMom * (n : ℝ) ^ (-1 : ℝ) := by
-        rw [← Real.rpow_add lb.hn_pos]
-        exact mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le lb.hn_one hexp)
-          (by dsimp only [C_bMom]; positivity)
+        have := lb.hn_pos
+        have := lb.hn_one
+        real_log [C_bMom, hexp]
     _ ≤ δLayer d ε / 72 := hN₁₈
 
 /-- Asymptotic raw-gate batch-failure error bound (second part of `hraw_eval_err`). -/
@@ -1039,9 +992,8 @@ private theorem ParamSetup.eventually_raw_batch_err {k d : ℕ} {η ε : ℝ} (S
           have := sq_add_one_pow_le hCore.hn1 lb.hrp_le
           gcongr
       _ = C_bCnt * (n : ℝ) ^ (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ)) := by
-          dsimp only [C_bCnt]
-          rw [pow_add, Real.rpow_add lb.hn_pos, Real.rpow_add lb.hn_pos]
-          ring
+          have := lb.hn_pos
+          real_log [C_bCnt]
   have hden_le : 8 * (rPos : ℝ) * (1 + (2 : ℝ) ^ rPos) ≤
       8 * (S.rPos : ℝ) * (1 + (2 : ℝ) ^ S.rPos) := by
     have : (rPos : ℝ) ≤ (S.rPos : ℝ) := by exact_mod_cast lb.hrp_le
@@ -1070,10 +1022,8 @@ private theorem ParamSetup.eventually_raw_batch_err {k d : ℕ} {η ε : ℝ} (S
   have hb3 : (g : ℝ) * bCnt * (((n ^ 2 + 1 : ℝ) ^ r) *
       Real.exp (-(P.τ * P.L) / (8 * (rPos : ℝ) * (1 + (2 : ℝ) ^ rPos)))) ≤ δLayer d ε / 72 := by
     have hτL : P.τ * P.L = (n : ℝ) ^ (S.δ / 2) := by
-      dsimp only [P, ParamSetup.mkP, mkApproxParams]
-      rw [← Real.rpow_add lb.hn_pos]
-      congr 1
-      ring
+      have := lb.hn_pos
+      real_log [P, ParamSetup.mkP, mkApproxParams]
     have hexp : Real.exp (-(P.τ * P.L) / (8 * (rPos : ℝ) * (1 + (2 : ℝ) ^ rPos))) ≤
         Real.exp (-c_exp * (n : ℝ) ^ (S.δ / 2)) := by
       rw [hτL]
@@ -1086,9 +1036,8 @@ private theorem ParamSetup.eventually_raw_batch_err {k d : ℕ} {η ε : ℝ} (S
       _ = (C_bCnt * (2 : ℝ) ^ S.rD) *
             (n : ℝ) ^ (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ) +
               2 * (S.rD : ℝ)) * Real.exp (-c_exp * (n : ℝ) ^ (S.δ / 2)) := by
-          rw [Real.rpow_add lb.hn_pos (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ))
-            (2 * (S.rD : ℝ))]
-          ring
+          have := lb.hn_pos
+          real_log [C_bCnt]
       _ ≤ δLayer d ε / 72 := hN₁₇
   dsimp only [bErr]
   linarith only [hb1, hb2, hb3]
@@ -1522,9 +1471,7 @@ private theorem weight_concentrates {k : ℕ} {β_tot ε : ℝ} (hk : 2 ≤ k) (
   set Q : ℝ := (n : ℝ) ^ (-β_tot)
   have hQ0 : 0 < Q := Real.rpow_pos_of_pos hn_pos _
   have hQ1 : Q ≤ 1 := Real.rpow_le_one_of_one_le_of_nonpos hn_one (by linarith only [hβ0])
-  have hnQ_eq : (n : ℝ) * Q = (n : ℝ) ^ (1 - β_tot) := by
-    dsimp only [Q]
-    rw [sub_eq_add_neg, Real.rpow_add hn_pos, Real.rpow_one]
+  have hnQ_eq : (n : ℝ) * Q = (n : ℝ) ^ (1 - β_tot) := by real_log [Q]
   have hnQ_ge : 2 * (k : ℝ) / δ ≤ (n : ℝ) * Q := hnQ_eq ▸ hN₁
   have hk_le_half : (k : ℝ) ≤ (δ / 2) * ((n : ℝ) * Q) := by
     have h1 : 2 * (k : ℝ) ≤ ((n : ℝ) * Q) * δ := (div_le_iff₀ hδ_pos).mp hnQ_ge
@@ -2195,11 +2142,7 @@ theorem rossman_avg_distinguish_le {k d : ℕ} {η ε : ℝ}
   have hout_dep : C.program.wireDepthsWith Unbounded.andOrCost (C.outputs 0) ≤ d := by
     rw [Circuit.depthWith_le_iff] at hCd
     exact hCd 0
-  have hQ_eq : P.q ^ d = (n : ℝ) ^ (-((d : ℝ) * βStep)) := by
-    dsimp only [P, mkApproxParams]
-    rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
-    congr 1
-    ring
+  have hQ_eq : P.q ^ d = (n : ℝ) ^ (-((d : ℝ) * βStep)) := by real_log [P, mkApproxParams]
   have hQ_pos : 0 < P.q ^ d := hQ_eq.symm ▸ Real.rpow_pos_of_pos hn_pos _
   have hch_pos : (0 : ℝ) < (n.choose k : ℝ) := by exact_mod_cast Nat.choose_pos hkn
   have hden_pos : 0 < (P.q ^ k) ^ d * (n.choose k : ℝ) := by

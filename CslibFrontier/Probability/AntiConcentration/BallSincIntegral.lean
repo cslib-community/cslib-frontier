@@ -16,6 +16,7 @@ public import Mathlib.MeasureTheory.Function.L1Space.Integrable
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.Complex.Trigonometric
 import Mathlib.Analysis.Fourier.Inversion
@@ -464,10 +465,7 @@ private theorem sinc_le_exp_neg_sq_div_six_sub_pow_four (t : ℝ)
       mul_nonpos_of_nonneg_of_nonpos (by positivity) (auxP_nonpos hx0.le hxpi.le))
     ht
   have hneg : Real.exp (-(t ^ 2) / 6 - (t ^ 4) / 180) =
-      (Real.exp (t ^ 2 / 6 + t ^ 4 / 180))⁻¹ := by
-    rw [← Real.exp_neg]
-    congr 1
-    ring
+      (Real.exp (t ^ 2 / 6 + t ^ 4 / 180))⁻¹ := by real_log
   rw [hneg, ← one_div, le_div_iff₀ (Real.exp_pos _)]
   linarith [hH]
 
@@ -583,11 +581,7 @@ private theorem ball_p_ge_three_algebra {p : ℝ} (hp : 3 ≤ p) :
   have htail_bound {k : ℕ} {c r u : ℝ} (hk : (k : ℝ) ≤ p) (hc : 0 < c) (hpk : c ≤ Real.pi ^ k)
       (hr : Real.sqrt (2 * p) / (p - 1) ≤ r) (hu : r ≤ u * c) :
       Real.sqrt (2 * p) / ((p - 1) * Real.pi ^ p) ≤ u := by
-    have hpip : c ≤ Real.pi ^ p := by
-      have h1 : Real.pi ^ (k : ℝ) ≤ Real.pi ^ p :=
-        Real.rpow_le_rpow_of_exponent_le (by linarith) hk
-      rw [Real.rpow_natCast] at h1
-      linarith
+    have hpip : c ≤ Real.pi ^ p := by real_log [hpk]
     rw [div_mul_eq_div_div, div_le_iff₀ (by positivity : 0 < Real.pi ^ p)]
     nlinarith [div_nonneg (Real.sqrt_nonneg (2 * p)) (by linarith : 0 ≤ p - 1)]
   by_cases hp4 : p ≤ 4
@@ -739,19 +733,7 @@ private theorem ball_sinc_integral_le_of_three_le {p : ℝ} (hp : 3 ≤ p) :
         integral_const_mul, integral_const_mul]
     rw [hg_split, hI0, hI4_val, hI8_val]
     have hsqrt : (2 / Real.pi) * (Real.sqrt (Real.pi / b) / 2) =
-        Real.sqrt (2 / p) * Real.sqrt (3 / Real.pi) := by
-      rw [← Real.sqrt_mul (by positivity)]
-      have h1 : (2 / Real.pi) * (Real.sqrt (Real.pi / b) / 2) =
-          Real.sqrt (Real.pi / b) / Real.pi := by ring
-      rw [h1]
-      have h2 : Real.sqrt (Real.pi / b) / Real.pi = Real.sqrt (Real.pi / b / Real.pi ^ 2) := by
-        symm
-        rw [Real.sqrt_div (by positivity), Real.sqrt_sq hpi.le]
-      rw [h2]
-      congr 1
-      simp only [b]
-      field_simp [hpi.ne', hp0.ne']
-      ring
+        Real.sqrt (2 / p) * Real.sqrt (3 / Real.pi) := by real_log [b]
     have hfactor : (2 / Real.pi) * (Real.sqrt (Real.pi / b) / 2 -
         p / 180 * (27 / p ^ 2 * (Real.sqrt (Real.pi / b) / 2)) +
         p ^ 2 / 64800 * (8505 / p ^ 4 * (Real.sqrt (Real.pi / b) / 2))) =
@@ -772,12 +754,7 @@ private theorem ball_sinc_integral_le_of_three_le {p : ℝ} (hp : 3 ≤ p) :
   -- Reduce to checking the dimensionless factor ≤ 1.
   have hsq2p : 0 < Real.sqrt (2 / p) := Real.sqrt_pos.mpr (by positivity)
   have htail_rew : 2 / ((p - 1) * Real.pi ^ p) =
-      Real.sqrt (2 / p) * (Real.sqrt (2 * p) / ((p - 1) * Real.pi ^ p)) := by
-    have hmul : Real.sqrt (2 / p) * Real.sqrt (2 * p) = 2 := by
-      rw [← Real.sqrt_mul (by positivity)]
-      have h2 : (2 / p) * (2 * p) = 2 ^ 2 := by field_simp [hp0.ne']
-      rw [h2, Real.sqrt_sq (by norm_num)]
-    rw [mul_div_assoc', hmul]
+      Real.sqrt (2 / p) * (Real.sqrt (2 * p) / ((p - 1) * Real.pi ^ p)) := by real_log
   rw [htail_rew, ← mul_add]
   exact mul_le_of_le_one_right hsq2p.le (ball_p_ge_three_algebra hp)
 
@@ -1211,28 +1188,13 @@ private theorem ball_sinc_integral_le_of_between_two_three {p : ℝ} (hp2 : 2 < 
             (mul_le_mul_of_nonneg_left ?_ (by positivity)) (by positivity)
           exact Real.rpow_le_rpow
             (integral_nonneg fun _ => Real.rpow_nonneg (abs_nonneg _) _) hI3 hθ0.le
-      _ = Real.exp (-(θ / 4)) := by
-          rw [Real.mul_rpow hpi.le (Real.exp_pos _).le,
-            show (1 / Real.pi) * (Real.pi ^ (1 - θ) *
-                (Real.pi ^ θ * Real.exp (-(1 / 4 : ℝ)) ^ θ)) =
-              (1 / Real.pi) * (Real.pi ^ (1 - θ) * Real.pi ^ θ) *
-                Real.exp (-(1 / 4 : ℝ)) ^ θ by ring,
-            ← Real.rpow_add hpi, show (1 - θ) + θ = 1 by ring, Real.rpow_one,
-            one_div_mul_cancel hpi.ne', one_mul, ← Real.exp_mul]
-          congr 1
-          ring
+      _ = Real.exp (-(θ / 4)) := by real_log
   refine hstep.trans ?_
-  rw [Real.le_sqrt (Real.exp_pos _).le (by positivity), sq, ← Real.exp_add]
   have hlin : p / 2 ≤ Real.exp (θ / 2) := by
     have h := Real.add_one_le_exp (θ / 2)
     have hrew : θ / 2 + 1 = p / 2 := by simp only [θ]; ring
     linarith
-  have hinv : Real.exp (-(θ / 4) + -(θ / 4)) = (Real.exp (θ / 2))⁻¹ := by
-    rw [← Real.exp_neg]
-    congr 1
-    ring
-  rw [hinv, ← one_div, div_le_div_iff₀ (Real.exp_pos _) (by linarith)]
-  linarith
+  real_log [hlin]
 
 /-- Keith Ball's sharp `L^p` sinc integral inequality [Ball1986] (Proc. Amer. Math. Soc.
 97(3):465–473; exact lemma/page locator unverified against the journal PDF): for all `p ≥ 2`,

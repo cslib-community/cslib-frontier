@@ -15,6 +15,7 @@ public import Mathlib.RingTheory.Ideal.Quotient.Operations
 public import Mathlib.RingTheory.MvPolynomial.MonomialOrder
 
 import CslibFrontier.Foundations.Algebra.Polynomial.BinomialBasis
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Finsupp.PWO
 import Mathlib.RingTheory.MvPolynomial.Groebner
 import Mathlib.Tactic.Lemma
@@ -695,9 +696,7 @@ private lemma exists_finset_sum_mul_of_mem_span {n : ℕ} {K : Type u} [Field K]
   · rintro _ _ _ _ ⟨h1, rfl⟩ ⟨h2, rfl⟩
     exact ⟨fun g => h1 g + h2 g, by simp only [add_mul, Finset.sum_add_distrib]⟩
   · rintro c _ _ ⟨h, rfl⟩
-    refine ⟨fun g => c * h g, ?_⟩
-    rw [smul_eq_mul, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun g _ => (mul_assoc c (h g) g).symm
+    exact ⟨fun g => c * h g, by sum_ring⟩
 
 private lemma sPolynomial_mem_span {n : ℕ} {K : Type u} [Field K] (ord : MonomialOrder (Fin n))
     {G : Finset (MvPolynomial (Fin n) K)} {g₁ g₂ : MvPolynomial (Fin n) K}
@@ -854,8 +853,7 @@ theorem buchberger_sPoly_criterion_iff {n : ℕ} {K : Type u} [Field K]
           have hsp_lt : ord.degree (ord.sPolynomial g₁ g₂) ≺[ord] γ :=
             ord.degree_sPolynomial_lt_sup_degree hsp0
           refine ⟨fun k => MvPolynomial.monomial β coeff * q0 k, ?_, ?_⟩
-          · rw [hterm_eq, hq0_eq, Finset.mul_sum]
-            exact Finset.sum_congr rfl fun k _ => (mul_assoc _ _ _).symm
+          · rw [hterm_eq, hq0_eq]; sum_ring
           · intro k hkG
             rw [mul_assoc]
             by_cases hq0k0 : q0 k * k = 0
@@ -888,26 +886,13 @@ theorem buchberger_sPoly_criterion_iff {n : ℕ} {K : Type u} [Field K]
       have hf_eq' : f = ∑ k ∈ G, h' k * k := by
         have hsum_q : (∑ k ∈ G, (∑ g₁ ∈ T, ∑ g₂ ∈ T, qpair g₁ g₂ k) * k) =
             ∑ g ∈ T, ord.leadingTerm (h g) * g := by
-          rw [hc]
-          calc (∑ k ∈ G, (∑ g₁ ∈ T, ∑ g₂ ∈ T, qpair g₁ g₂ k) * k)
-              = ∑ k ∈ G, ∑ g₁ ∈ T, ∑ g₂ ∈ T, qpair g₁ g₂ k * k := by
-                  refine Finset.sum_congr rfl fun k _ => ?_
-                  rw [Finset.sum_mul]
-                  exact Finset.sum_congr rfl fun g₁ _ => Finset.sum_mul _ _ _
-            _ = ∑ g₁ ∈ T, ∑ k ∈ G, ∑ g₂ ∈ T, qpair g₁ g₂ k * k := Finset.sum_comm
-            _ = ∑ g₁ ∈ T, ∑ g₂ ∈ T, ∑ k ∈ G, qpair g₁ g₂ k * k :=
-                  Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-            _ = ∑ g₁ ∈ T, ∑ g₂ ∈ T,
-                  c g₁ g₂ • ord.sPolynomial (ord.leadingTerm (h g₁) * g₁)
-                    (ord.leadingTerm (h g₂) * g₂) :=
-                  Finset.sum_congr rfl fun g₁ hg₁ =>
-                    Finset.sum_congr rfl fun g₂ hg₂ => (hqpair_spec g₁ hg₁ g₂ hg₂).left.symm
-        have hsplit : (∑ k ∈ G, h' k * k) =
-            (∑ k ∈ G, (if k ∈ T then h k - ord.leadingTerm (h k) else h k) * k) +
-              ∑ k ∈ G, (∑ g₁ ∈ T, ∑ g₂ ∈ T, qpair g₁ g₂ k) * k := by
-          simp only [h', add_mul, Finset.sum_add_distrib]
-        rw [hsplit, hsum_q, hsum_T_eq]
-        ring
+          rw [hc, show (∑ k ∈ G, (∑ g₁ ∈ T, ∑ g₂ ∈ T, qpair g₁ g₂ k) * k) =
+              ∑ g₁ ∈ T, ∑ g₂ ∈ T, ∑ k ∈ G, qpair g₁ g₂ k * k by sum_ring]
+          exact Finset.sum_congr rfl fun g₁ hg₁ =>
+            Finset.sum_congr rfl fun g₂ hg₂ => (hqpair_spec g₁ hg₁ g₂ hg₂).left.symm
+        rw [show f = (∑ g ∈ G, (if g ∈ T then h g - ord.leadingTerm (h g) else h g) * g) +
+            ∑ g ∈ T, ord.leadingTerm (h g) * g by rw [hsum_T_eq]; ring, ← hsum_q]
+        sum_ring [h', add_mul]
       have hlt_all : ∀ k ∈ G, ord.toSyn (ord.degree (h' k * k)) < δ := by
         intro k hkG
         dsimp only [h']

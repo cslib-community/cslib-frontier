@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
+import CslibFrontier.Probability.PMF.EventCalculus
 import Cslib.Foundations.Control.Monad.IsMonadHom.List
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.Negligible
@@ -188,7 +190,7 @@ theorem permComHiding_indistinguishableWithin_family
   fun n Q A hQ => permComHiding_indistinguishableWithin (spec n) (m₀ n) (m₁ n) n Q (A n) hQ
 
 /-- Concrete-to-asymptotic static hiding bridge for fixed messages `m₀, m₁`: if every adversary in
-`Admissible` obeys a polynomially bounded per-digest query count schedule under
+`Admissible` eventually obeys a polynomially bounded per-digest query count schedule under
 `HidingFamilyWithinQueries`, and both `|Opening n|⁻¹` and `|Tail n|⁻¹` are negligible, then
 `permComHidingWorld` is asymptotically `Indistinguishable` against `Admissible`. -/
 theorem permComHiding_indistinguishable_of_queryBounded
@@ -199,7 +201,8 @@ theorem permComHiding_indistinguishable_of_queryBounded
     (m₀ m₁ : ∀ n, Msg n)
     {Admissible : (∀ n, Digest n → ProbOracleComp (PermOracleSpec (State n)) Bool) → Prop}
     (hsched : ∀ A, Admissible A →
-      ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, HidingFamilyWithinQueries n (Q n) A)
+      ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧
+        ∀ᶠ n in Filter.atTop, HidingFamilyWithinQueries n (Q n) A)
     (hopen : Negligible fun n => (Fintype.card (Opening n) : ℝ≥0)⁻¹)
     (htail : Negligible fun n => (Fintype.card (Tail n) : ℝ≥0)⁻¹) :
     Game.Indistinguishable
@@ -207,9 +210,7 @@ theorem permComHiding_indistinguishable_of_queryBounded
       (fun A n => permComHidingWorld (spec n) (m₁ n) (A n))
       Admissible := by
   refine (permComHiding_indistinguishableWithin_family spec m₀ m₁).indistinguishable
-    PolynomiallyBounded
-    (fun A hA => let ⟨Q, hQ, hW⟩ := hsched A hA; ⟨Q, hQ, Filter.Eventually.of_forall hW⟩)
-    fun _ _ => by negligible
+    PolynomiallyBounded hsched fun _ _ => by negligible
 
 /-- Nonnegative real (`ℝ≥0`) fixed-target preimage success bound clamping at `1` once
 `qFwd + qInv + 1` reaches `stateCard`. -/
@@ -351,8 +352,8 @@ private theorem eventually_le_half_of_negligible_inv
   omega
 
 /-- Concrete-to-asymptotic fixed-target preimage binding bridge: if every adversary in `Admissible`
-obeys a polynomially bounded forward/inverse query count schedule `(qFwd, qInv)`, and both
-`|Tail n| / |State n|` and `|Valid n| / |State n|` are negligible on nonempty `State n`, then
+eventually obeys a polynomially bounded forward/inverse query count schedule `(qFwd, qInv)`, and
+both `|Tail n| / |State n|` and `|Valid n| / |State n|` are negligible on nonempty `State n`, then
 `permComTargetPreimageGame` against fixed targets `cStar n` is asymptotically indistinguishable from
 `PMF.pure false` against `Admissible`. -/
 theorem permComTargetPreimage_indistinguishable_pure_false_of_queryBounded
@@ -365,7 +366,7 @@ theorem permComTargetPreimage_indistinguishable_pure_false_of_queryBounded
     (hsched : ∀ A, Admissible A →
       ∃ r : ℕ → ℕ × ℕ,
         (PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2)) ∧
-          ∀ n, TargetPreimageFamilyWithinQueries n (r n) A)
+          ∀ᶠ n in Filter.atTop, TargetPreimageFamilyWithinQueries n (r n) A)
     (htail : Negligible fun n => (Fintype.card (Tail n) : ℝ≥0) / (Fintype.card (State n) : ℝ≥0))
     (hvalid : Negligible fun n => ((Valid n).card : ℝ≥0) / (Fintype.card (State n) : ℝ≥0)) :
     Game.Indistinguishable
@@ -377,10 +378,10 @@ theorem permComTargetPreimage_indistinguishable_pure_false_of_queryBounded
     have h1 : (1 : ℝ≥0) ≤ (Fintype.card (Tail n) : ℝ≥0) := by exact_mod_cast Fintype.card_pos
     rw [← one_div]
     exact div_le_div_of_nonneg_right h1 zero_le
-  refine
-    (permComTargetPreimage_succWithin_family stateEquiv Valid cStar).indistinguishable_pure_false
+  refine ((Game.indistinguishableWithin_pure_false_iff _ _ _).mpr
+    (permComTargetPreimage_succWithin_family stateEquiv Valid cStar)).indistinguishable
       (fun r => PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
-    hsched fun r ⟨hfwd, hinv⟩ => ?_
+      hsched fun r ⟨hfwd, hinv⟩ => ?_
   have heventuallyHalf := eventually_le_half_of_negligible_inv ((hfwd.add hinv).add (.const 1))
     hstate
   clear hstate
@@ -469,9 +470,7 @@ private theorem perm_digest_collision_prob
     rw [answer_of_cachedAnswer_eq_none hmiss (hne1 y₀), PMF.bind_map, Function.comp_def]
     change ((PMF.uniformOfFinset (freshAnswers [(x₀, y₀)] (.forward x₁)) (hne1 y₀)).map
       fun y₁ => decide ((stateEquiv y₀).1 = (stateEquiv y₁).1)) true = _
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
-      show (fun y₁ : State => decide ((stateEquiv y₀).1 = (stateEquiv y₁).1)) ⁻¹' {true} =
-        {y₁ | decide ((stateEquiv y₀).1 = (stateEquiv y₁).1) = true} from rfl,
+    rw [Probability.PMF.map_apply_eq_toOuterMeasure,
       Probability.PMF.toOuterMeasure_uniformOfFinset]
     rw [freshAnswers, hunused1, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
     have hfilt :
@@ -627,8 +626,7 @@ theorem advantage_hidingZeroTailAttack
     simp only [Probability.PMF.monad_bind_eq_bind, OracleComp.interpret_bind,
       OracleComp.interpret_pure]
     simp [ht, hdisj, PMF.bind_const]
-  rw [hm0, hm1]
-  simp [Game.advantage, Game.succProbability]
+  rw [hm0, hm1, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- Short-circuiting forward scan over `xs : List α`, querying `forward (f x)` until `pred y`
 succeeds. Deterministic evaluation reduces `List.findM?` to `List.find?`. -/
@@ -719,8 +717,7 @@ theorem advantage_hidingExhaustOpeningAttack
           spec.stateEquiv (π (spec.encode m₁ r)) := Prod.ext hd (Subsingleton.elim _ _)
       exact hdisj r' r (π.injective (spec.stateEquiv.injective hpair))
     simp [hfalse, PMF.bind_const]
-  rw [hm0, hm1]
-  simp [Game.advantage, Game.succProbability]
+  rw [hm0, hm1, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- `1`-inverse-query target-preimage attack querying `inverse (stateEquiv.symm (cStar, t₀))`. -/
 @[expose] def targetPreimageInverseAttack {Digest Tail State : Type}
@@ -774,9 +771,9 @@ theorem succProbability_targetPreimageInverseAttack
       simp [Probability.PMF.monad_bind_eq_bind, evalPerm_inverse, Equiv.apply_symm_apply,
         PMF.map, Function.comp_def]
     rw [h0, uniformPerm_map_symm_apply_eq_uniform]
-  rw [heq, Game.succProbability, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply, show (fun x : State => decide (x ∈ Valid)) ⁻¹' {true} = ↑Valid
-      from by ext x; simp, Probability.PMF.toOuterMeasure_uniformOfFintype]
+  rw [heq, Game.succProbability, Probability.PMF.map_decide_apply_true,
+    show {x : State | x ∈ Valid} = ↑Valid from rfl,
+    Probability.PMF.toOuterMeasure_uniformOfFintype]
   simp [ENNReal.toNNReal_inv, div_eq_mul_inv]
 
 /-- For fixed target `cStar` and `x₀ ∈ Valid`, the zero-query guess `pure x₀` succeeds in
@@ -852,40 +849,18 @@ theorem succProbability_targetPreimageExhaustForwardAttack
     (fallback : State) (xs : List State) (hcover : ∀ x : State, x ∈ xs) :
     Game.succProbability (permComTargetPreimageGame stateEquiv Finset.univ cStar
       (targetPreimageExhaustForwardAttack stateEquiv cStar fallback xs)) = 1 := by
-  have heq : permComTargetPreimageGame stateEquiv Finset.univ cStar
-      (targetPreimageExhaustForwardAttack stateEquiv cStar fallback xs) = PMF.pure true := by
-    dsimp only [permComTargetPreimageGame]
-    rw [targetPreimageExhaustForwardAttack]
-    have hpi : ∀ π : Equiv.Perm State,
-        (OracleComp.interpret
-          (OracleComp.sumHandler ProbComp.unifOracle fun q => PMF.pure (evalPerm π q))
-          ((·.getD fallback) <$> xs.findM? fun x =>
-            (fun y => decide ((stateEquiv y).1 = cStar)) <$>
-              ProbOracleComp.query (spec := PermOracleSpec State) (PermQuery.forward x))).bind
-          (fun x => PMF.pure (decide (x ∈ Finset.univ ∧ (stateEquiv (π x)).1 = cStar))) =
-        PMF.pure true := by
-      intro π
-      rw [OracleComp.interpret_map, interpret_findM?_forward, ← Probability.PMF.monad_pure_eq_pure,
-        map_pure, Probability.PMF.monad_pure_eq_pure, PMF.pure_bind]
-      have hex : (xs.find? fun x => decide ((stateEquiv (π x)).1 = cStar)).isSome :=
-        List.find?_isSome.mpr
-          ⟨π.symm (stateEquiv.symm (cStar, (stateEquiv fallback).2)), hcover _, by simp⟩
-      rcases Option.isSome_iff_exists.mp hex with ⟨z, hz⟩
-      have hhit := List.find?_some hz
-      rw [decide_eq_true_eq] at hhit
-      simp [hz, hhit]
-    simpa [Probability.PMF.monad_bind_eq_bind] using
-      (by simp_rw [hpi, PMF.bind_const] :
-        ((PMF.uniformOfFintype (Equiv.Perm State)).bind fun π =>
-          (OracleComp.interpret
-            (OracleComp.sumHandler ProbComp.unifOracle fun q => PMF.pure (evalPerm π q))
-            ((·.getD fallback) <$> xs.findM? fun x =>
-              (fun y => decide ((stateEquiv y).1 = cStar)) <$>
-                ProbOracleComp.query (spec := PermOracleSpec State)
-                  (PermQuery.forward x))).bind
-            fun x => PMF.pure (decide (x ∈ Finset.univ ∧ (stateEquiv (π x)).1 = cStar))) =
-        PMF.pure true)
-  rw [heq]
-  simp [Game.succProbability]
+  dsimp only [permComTargetPreimageGame]
+  rw [targetPreimageExhaustForwardAttack]
+  simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure]
+  refine Game.succProbability_bind_eq_of_support _ fun π _ => Game.succProbability_eq_one_iff.mpr ?_
+  rw [OracleComp.interpret_map, interpret_findM?_forward, ← Probability.PMF.monad_pure_eq_pure,
+    map_pure, Probability.PMF.monad_pure_eq_pure, PMF.pure_bind]
+  have hex : (xs.find? fun x => decide ((stateEquiv (π x)).1 = cStar)).isSome :=
+    List.find?_isSome.mpr
+      ⟨π.symm (stateEquiv.symm (cStar, (stateEquiv fallback).2)), hcover _, by simp⟩
+  rcases Option.isSome_iff_exists.mp hex with ⟨z, hz⟩
+  have hhit := List.find?_some hz
+  rw [decide_eq_true_eq] at hhit
+  simp [hz, hhit]
 
 end Cslib.Crypto.Protocols.Commitment.IdealPerm

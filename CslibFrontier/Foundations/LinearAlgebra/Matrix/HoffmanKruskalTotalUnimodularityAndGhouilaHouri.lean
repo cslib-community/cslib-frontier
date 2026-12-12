@@ -12,6 +12,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Bipartite
 public import Mathlib.LinearAlgebra.Matrix.Adjugate
 public import Mathlib.LinearAlgebra.Matrix.Determinant.TotallyUnimodular
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Rat.Floor
 import Mathlib.LinearAlgebra.Matrix.Block
 
@@ -782,9 +783,7 @@ private theorem rowKer_dichotomy {m k₀ : ℕ} :
           simp only [M', Matrix.mulVec, dotProduct] at hk
           have hdist : M i 0 * (-q * ∑ j : Fin n, M i₀ j.succ * d' j) +
               ∑ j : Fin n, M i j.succ * d' j =
-              ∑ j : Fin n, (M i j.succ - q * M i 0 * M i₀ j.succ) * d' j := by
-            rw [← mul_assoc, Finset.mul_sum, ← Finset.sum_add_distrib]
-            exact Finset.sum_congr rfl fun j _ => by ring
+              ∑ j : Fin n, (M i j.succ - q * M i 0 * M i₀ j.succ) * d' j := by sum_ring
           rw [hdist, hk]
       · refine Or.inr ⟨fun d hd => ?_, Fin.cons i₀ r', ?_, ?_, ?_⟩
         · have hd' : d ∘ Fin.succ = 0 := by
@@ -800,9 +799,7 @@ private theorem rowKer_dichotomy {m k₀ : ℕ} :
                   (q * M i₀ 0 - 1) * M i 0 * d 0 := by
               have h1 : ∑ j : Fin n, (M i j.succ - q * M i 0 * M i₀ j.succ) * d j.succ =
                   ∑ j : Fin n, M i j.succ * d j.succ -
-                    q * M i 0 * ∑ j : Fin n, M i₀ j.succ * d j.succ := by
-                rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-                exact Finset.sum_congr rfl fun j _ => by ring
+                    q * M i 0 * ∑ j : Fin n, M i₀ j.succ * d j.succ := by sum_ring
               rw [h1]
               ring
             rw [hlin, hd_i, hd_i₀, hq]
@@ -1182,9 +1179,7 @@ private theorem ghouila_houri_row_iff {m n : ℕ} (A : Matrix (Fin m) (Fin n) �
         constructor <;> norm_num
       · have hmv : (B.map (Int.cast : ℤ → ℚ)).mulVec (fun _ => (1 / 2 : ℚ)) j =
             (1 / 2 : ℚ) * (σ j : ℚ) := by
-          simp only [σ, Matrix.mulVec, dotProduct, Matrix.map_apply, Int.cast_sum]
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun a _ => by ring
+          sum_ring [σ, Matrix.mulVec, dotProduct, Matrix.map_apply, Int.cast_sum]
         rw [hmv]
         have hc_le : 2 * c j ≤ σ j := by dsimp only [c]; omega
         have hd_ge : σ j ≤ 2 * d j := by dsimp only [d]; omega
@@ -1227,14 +1222,7 @@ private theorem ghouila_houri_row_iff {m n : ℕ} (A : Matrix (Fin m) (Fin n) �
         rw [Finset.sum_image fun a _ b _ hab => e.injective hab]
         exact Finset.sum_congr rfl fun a _ => by rw [hs_on_e a]
       have hsum_alg : ∑ a : Fin R.card, (2 * z a - 1) * B j a =
-          2 * (∑ a : Fin R.card, B j a * z a) - σ j := by
-        simp only [σ]
-        calc
-          ∑ a : Fin R.card, (2 * z a - 1) * B j a =
-              ∑ a : Fin R.card, (2 * (B j a * z a) - B j a) :=
-            Finset.sum_congr rfl fun a _ => by ring
-          _ = 2 * (∑ a : Fin R.card, B j a * z a) - ∑ a : Fin R.card, B j a := by
-            rw [Finset.sum_sub_distrib, ← Finset.mul_sum]
+          2 * (∑ a : Fin R.card, B j a * z a) - σ j := by sum_ring [σ]
       have hBz_eq : ((∑ a : Fin R.card, B j a * z a : ℤ) : ℚ) =
           (B.map (Int.cast : ℤ → ℚ)).mulVec (fun a => (z a : ℚ)) j := by
         simp only [Matrix.mulVec, dotProduct, Matrix.map_apply, Int.cast_sum, Int.cast_mul]
@@ -1324,8 +1312,7 @@ private theorem ghouila_houri_row_iff {m n : ℕ} (A : Matrix (Fin m) (Fin n) �
         have hdvd_v : (2 : ℤ) ∣ ∑ a : Fin (k + 1), v a * M a b := by
           have heq : ∑ a : Fin (k + 1), v a * M a b =
               ∑ a : Fin (k + 1), (v a - u a) * M a b + ∑ a : Fin (k + 1), u a * M a b := by
-            rw [← Finset.sum_add_distrib]
-            refine Finset.sum_congr rfl fun a _ => by ring
+            sum_ring
           rw [heq, hu_zero, add_zero]
           exact hdvd_diff
         rcases htri_b with h | h | h
@@ -1547,11 +1534,8 @@ private theorem even_sum_of_pm_dot_zero {k : ℕ} (u v : Fin k → ℤ)
     (hu : ∀ i : Fin k, u i = 1 ∨ u i = -1) (h0 : ∑ i : Fin k, u i * v i = 0) :
     Even (∑ i : Fin k, v i) := by
   have heq : ∑ i : Fin k, v i = ∑ i : Fin k, (1 - u i) * v i := by
-    calc
-      ∑ i : Fin k, v i = ∑ i : Fin k, v i - ∑ i : Fin k, u i * v i := by rw [h0, sub_zero]
-      _ = ∑ i : Fin k, (1 - u i) * v i := by
-        rw [← Finset.sum_sub_distrib]
-        exact Finset.sum_congr rfl fun _ _ => by ring
+    calc ∑ i : Fin k, v i = ∑ i : Fin k, v i - ∑ i : Fin k, u i * v i := by rw [h0, sub_zero]
+      _ = ∑ i : Fin k, (1 - u i) * v i := by sum_ring
   rw [heq, even_iff_two_dvd]
   refine Finset.dvd_sum fun i _ => ?_
   have hd2 : (2 : ℤ) ∣ 1 - u i := by
@@ -1654,8 +1638,7 @@ theorem gomory_camion_minimal_nonTU_structure {k : ℕ} (M : Matrix (Fin k) (Fin
         have hdvd_sM : (2 : ℤ) ∣ ∑ a : Fin (k' + 1), s a * M a b := by
           have heq : ∑ a : Fin (k' + 1), s a * M a b =
               ∑ a : Fin (k' + 1), (s a - u a) * M a b + ∑ a : Fin (k' + 1), u a * M a b := by
-            rw [← Finset.sum_add_distrib]
-            exact Finset.sum_congr rfl fun _ _ => by ring
+            sum_ring
           rw [heq]
           exact dvd_add hdvd_diff hdvd_uM
         rcases htri with h | h | h
@@ -1724,9 +1707,7 @@ theorem gomory_camion_minimal_nonTU_structure {k : ℕ} (M : Matrix (Fin k) (Fin
   have hsum_det : ∑ i : Fin k, M.adjugate r0 i * (∑ j : Fin k, M i j) = M.det := by
     calc
       ∑ i : Fin k, M.adjugate r0 i * (∑ j : Fin k, M i j) =
-          ∑ j : Fin k, ∑ i : Fin k, M.adjugate r0 i * M i j := by
-        simp_rw [Finset.mul_sum]
-        exact Finset.sum_comm
+          ∑ j : Fin k, ∑ i : Fin k, M.adjugate r0 i * M i j := by sum_ring
       _ = ∑ j : Fin k, (if r0 = j then M.det else 0) := by
         refine Finset.sum_congr rfl fun j _ => ?_
         have h := congrArg (fun X => X r0 j) (Matrix.adjugate_mul M)
@@ -1736,8 +1717,8 @@ theorem gomory_camion_minimal_nonTU_structure {k : ℕ} (M : Matrix (Fin k) (Fin
   have hdvd4_diff : (4 : ℤ) ∣ (∑ i : Fin k, ∑ j : Fin k, M i j) - M.det := by
     have heq : (∑ i : Fin k, ∑ j : Fin k, M i j) - M.det =
         ∑ i : Fin k, (1 - M.adjugate r0 i) * (∑ j : Fin k, M i j) := by
-      rw [← hsum_det, ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun _ _ => by ring
+      rw [← hsum_det]
+      sum_ring
     rw [heq]
     refine Finset.dvd_sum fun i _ => ?_
     have hd2_a : (2 : ℤ) ∣ 1 - M.adjugate r0 i := by
@@ -1784,9 +1765,7 @@ theorem camion_eulerian_submatrix_iff {m n : ℕ} (A : Matrix (Fin m) (Fin n) �
       have hdvd_col : (2 : ℤ) ∣ ∑ i ∈ R, A i j := even_iff_two_dvd.mp (hcol j hjC)
       have hdvd_s : (2 : ℤ) ∣ ∑ i ∈ R, s i * A i j := by
         have heq : ∑ i ∈ R, s i * A i j =
-            ∑ i ∈ R, A i j - ∑ i ∈ R, (1 - s i) * A i j := by
-          rw [← Finset.sum_sub_distrib]
-          exact Finset.sum_congr rfl fun _ _ => by ring
+            ∑ i ∈ R, A i j - ∑ i ∈ R, (1 - s i) * A i j := by sum_ring
         rw [heq]
         exact dvd_sub hdvd_col hdvd_diff
       rcases htri with h | h | h
@@ -1795,18 +1774,13 @@ theorem camion_eulerian_submatrix_iff {m n : ℕ} (A : Matrix (Fin m) (Fin n) �
       · exfalso; rw [h] at hdvd_s; omega
     have hsum_zero : ∑ i ∈ R, s i * (∑ j ∈ C, A i j) = 0 := by
       calc
-        ∑ i ∈ R, s i * (∑ j ∈ C, A i j) = ∑ j ∈ C, ∑ i ∈ R, s i * A i j := by
-          simp_rw [Finset.mul_sum]
-          exact Finset.sum_comm
+        ∑ i ∈ R, s i * (∑ j ∈ C, A i j) = ∑ j ∈ C, ∑ i ∈ R, s i * A i j := by sum_ring
         _ = 0 := Finset.sum_eq_zero fun j hjC => hs_col_zero j hjC
     have heq4 : ∑ i ∈ R, ∑ j ∈ C, A i j = ∑ i ∈ R, (1 - s i) * (∑ j ∈ C, A i j) := by
-      calc
-        ∑ i ∈ R, ∑ j ∈ C, A i j =
+      calc ∑ i ∈ R, ∑ j ∈ C, A i j =
             ∑ i ∈ R, ∑ j ∈ C, A i j - ∑ i ∈ R, s i * (∑ j ∈ C, A i j) := by
-          rw [hsum_zero, sub_zero]
-        _ = ∑ i ∈ R, (1 - s i) * (∑ j ∈ C, A i j) := by
-          rw [← Finset.sum_sub_distrib]
-          exact Finset.sum_congr rfl fun _ _ => by ring
+            rw [hsum_zero, sub_zero]
+        _ = ∑ i ∈ R, (1 - s i) * (∑ j ∈ C, A i j) := by sum_ring
     rw [heq4]
     refine Finset.dvd_sum fun i hiR => ?_
     have hd2_s : (2 : ℤ) ∣ 1 - s i := by

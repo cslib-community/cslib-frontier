@@ -10,15 +10,12 @@ module
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.UntilBad
 public import Mathlib.Data.Fintype.Perm
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Nat.Choose.Basic
 
 /-!
 # Lazy sampling of random permutations and the PRP/PRF switching lemma
@@ -1032,16 +1029,8 @@ theorem answer_complete (q : PermQuery α) (cache : Cache α) (hcache : IsPartia
     rw [answer_of_cachedAnswer_eq_none hq hne]
     simp only [PMF.bind_map, Function.comp_def]
     ext ⟨a, π⟩
-    rw [map_pair_apply, PMF.bind_apply]
-    have hterm (b : α) :
-        PMF.uniformOfFinset _ hne b *
-          ((complete (PermQuery.toCacheEntry ⟨q, b⟩ :: cache)).map (b, ·)) (a, π) =
-        if b = a then
-          PMF.uniformOfFinset _ hne a * complete (PermQuery.toCacheEntry ⟨q, a⟩ :: cache) π
-        else 0 := by
-      rw [map_pair_apply]
-      split_ifs with hba <;> simp_all [eq_comm]
-    simp_rw [hterm, tsum_ite_eq]
+    rw [map_pair_apply, Probability.PMF.bind_apply_eq_of_unique _ (a₀ := a) fun b _ hba => by
+      rw [map_pair_apply, ite_eq_right fun h => hba h.symm], map_pair_apply, ite_eq_left rfl]
     by_cases hπ : π ∈ extPerms cache ∧ a = evalPerm π q
     · obtain ⟨hπ_mem, rfl⟩ := hπ
       have ha := (mem_extPerms_iff.mp hπ_mem).evalPerm_mem_freshAnswers hq
@@ -1305,34 +1294,33 @@ theorem exactWithBad_preserve_isPartialBijection (q : PermQuery α) (st : Cache 
   · exact hst.cons_toCacheEntry hq hfresh
   · exact answer_preserve_isPartialBijection q cache hst a cache' hmem'
 
-theorem exactWithBad_map_fst (q : PermQuery α) (st : Cache α × Bool)
-    (hst : IsPartialBijection st.1) :
+theorem exactWithBad_map_fst (q : PermQuery α) (st : Cache α × Bool) :
     (exactWithBad q st).map (fun (a, st') => (a, st'.1)) = answer q st.1 := by
   rcases st with ⟨cache, bad⟩
   cases hq : cachedAnswer cache q with
   | some a => simp [exactWithBad, answer_of_cachedAnswer_eq_some hq, hq, PMF.pure_map]
   | none =>
-    have hne := hst.freshAnswers_nonempty hq
-    have hans := answer_of_cachedAnswer_eq_none hq hne
-    simp only [exactWithBad, hq, Probability.PMF.monad_bind_eq_bind]
-    conv_rhs =>
-      rw [hans, ← PMF.unifOn_rehash_eq (Finset.subset_univ _) Finset.univ_nonempty hne,
-        PMF.map_bind]
-    rw [PMF.map_bind]
-    congr 1 with a₀ : 1
-    by_cases ha₀ : a₀ ∈ freshAnswers cache q
-    · simp [ha₀, PMF.pure_map]
-    · simp [ha₀, hans, PMF.map_comp, Function.comp_def]
+    simp only [exactWithBad, hq, Probability.PMF.monad_bind_eq_bind, PMF.map_bind]
+    by_cases hne : (freshAnswers cache q).Nonempty
+    · have hans := answer_of_cachedAnswer_eq_none hq hne
+      conv_rhs =>
+        rw [hans, ← PMF.unifOn_rehash_eq (Finset.subset_univ _) Finset.univ_nonempty hne,
+          PMF.map_bind]
+      congr 1 with a₀ : 1
+      by_cases ha₀ : a₀ ∈ freshAnswers cache q
+      · simp [ha₀, PMF.pure_map]
+      · simp [ha₀, hans, PMF.map_comp, Function.comp_def]
+    · have hnot : ∀ a₀, a₀ ∉ freshAnswers cache q := fun a₀ ha₀ => hne ⟨a₀, ha₀⟩
+      simp only [hnot, ↓reduceIte, PMF.map_comp, Function.comp_def, PMF.bind_const]
+      exact PMF.map_id _
 
 private theorem run_interpret_exactWithBad_map_fst {β : Type}
-    (program : OracleComp (PermOracleSpec α) β) (cache : Cache α) (bad : Bool)
-    (hcache : IsPartialBijection cache) :
+    (program : OracleComp (PermOracleSpec α) β) (cache : Cache α) (bad : Bool) :
     ((OracleComp.interpret exactWithBad program).run (cache, bad)).map
       (fun (a, st') => (a, st'.1)) =
     (OracleComp.interpret answer program).run cache :=
-  OracleComp.run_interpret_map_state_of_invariant exactWithBad answer Prod.fst
-    (fun st => IsPartialBijection st.1) exactWithBad_preserve_isPartialBijection
-    exactWithBad_map_fst program (cache, bad) hcache
+  OracleComp.run_interpret_map_state exactWithBad answer Prod.fst
+    exactWithBad_map_fst program (cache, bad)
 
 /-- `exactWithBad` and `forgetfulWithBad` are identical until `bad = true`. -/
 theorem identicalUntilBad_exactWithBad_forgetfulWithBad :
@@ -1413,7 +1401,7 @@ theorem uniformPerm_bind_apply_le_forgetful {β γ : Type}
     ((((OracleComp.interpret forgetfulAnswer program).run []).map Prod.fst).bind next) c +
       (Q.choose 2 : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ := by
   rw [uniform_interpret_eq_lazy,
-    ← run_interpret_exactWithBad_map_fst program [] false isPartialBijection_nil,
+    ← run_interpret_exactWithBad_map_fst program [] false,
     ← run_interpret_forgetfulWithBad_map_fst program [] false]
   simp only [pmf_norm]
   have hdiff := identicalUntilBad_exactWithBad_forgetfulWithBad.bind_apply_le
@@ -1435,7 +1423,7 @@ theorem forgetfulAnswer_bind_apply_le_uniformPerm {β γ : Type}
       OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) program).bind next) c +
       (Q.choose 2 : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ := by
   rw [uniform_interpret_eq_lazy,
-    ← run_interpret_exactWithBad_map_fst program [] false isPartialBijection_nil,
+    ← run_interpret_exactWithBad_map_fst program [] false,
     ← run_interpret_forgetfulWithBad_map_fst program [] false]
   simp only [pmf_norm]
   have hdiff := identicalUntilBad_exactWithBad_forgetfulWithBad.symm.bind_apply_le
@@ -1538,7 +1526,7 @@ theorem abs_sub_uniformPerm_forgetful_le {β γ : Type}
         Prod.fst).bind next) c).toReal| ≤
       (Q.choose 2 : ℝ) * (Fintype.card α : ℝ)⁻¹ := by
   rw [uniform_interpret_eq_lazy,
-    ← run_interpret_exactWithBad_map_fst program [] false isPartialBijection_nil,
+    ← run_interpret_exactWithBad_map_fst program [] false,
     ← run_interpret_forgetfulWithBad_map_fst program [] false]
   simp only [pmf_norm]
   have hdiff := identicalUntilBad_exactWithBad_forgetfulWithBad.abs_sub_le
@@ -1581,33 +1569,18 @@ theorem uniformPerm_swap_eq_uniform (x₀ : α) :
       (PMF.uniformOfFintype α).map fun y => Equiv.swap (π x₀) y * π) =
       PMF.uniformOfFintype (Equiv.Perm α) := by
   ext σ
-  simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply]
   have hfiber (π : Equiv.Perm α) :
-      (∑' y : α, (if σ = Equiv.swap (π x₀) y * π then
-          (Fintype.card α : ℝ≥0∞)⁻¹ else 0)) =
+      ((PMF.uniformOfFintype α).map fun y => Equiv.swap (π x₀) y * π) σ =
         if Equiv.swap (π x₀) (σ x₀) * π = σ then (Fintype.card α : ℝ≥0∞)⁻¹ else 0 := by
-    rw [tsum_fintype]
-    refine (Finset.sum_eq_single (σ x₀) ?_ ?_).trans ?_
-    · intro y _ hy
-      have hne : σ ≠ Equiv.swap (π x₀) y * π := fun h => by
-        have hx := congrArg (fun p : Equiv.Perm α => p x₀) h
-        simp only [Equiv.Perm.mul_apply, Equiv.swap_apply_left] at hx
-        exact hy hx.symm
-      simp [hne]
-    · intro hmem
-      exact absurd (Finset.mem_univ _) hmem
-    · have hiff : (σ = Equiv.swap (π x₀) (σ x₀) * π) ↔ (Equiv.swap (π x₀) (σ x₀) * π = σ) := eq_comm
-      simp only [hiff]
-  have hsum :
-      (∑' π : Equiv.Perm α,
-        (Fintype.card (Equiv.Perm α) : ℝ≥0∞)⁻¹ *
-          ∑' y : α, (if σ = Equiv.swap (π x₀) y * π then
-            (Fintype.card α : ℝ≥0∞)⁻¹ else 0)) =
-      (∑' π : Equiv.Perm α,
-        (Fintype.card (Equiv.Perm α) : ℝ≥0∞)⁻¹ *
-          (if Equiv.swap (π x₀) (σ x₀) * π = σ then (Fintype.card α : ℝ≥0∞)⁻¹ else 0)) :=
-    tsum_congr fun π => congrArg _ (hfiber π)
-  rw [hsum, ENNReal.tsum_mul_left, tsum_fintype]
+    have hinj (y : α) (hy : Equiv.swap (π x₀) y * π = σ) : y = σ x₀ := by
+      simpa [Equiv.Perm.mul_apply] using congrArg (fun p : Equiv.Perm α => p x₀) hy
+    split_ifs with h
+    · rw [Probability.PMF.map_apply_eq_of_unique _ (a₀ := σ x₀) h fun y _ hy => hinj y hy,
+        PMF.uniformOfFintype_apply]
+    · exact Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun y _ hy => h (hinj y hy ▸ hy)
+  rw [PMF.bind_apply]
+  simp_rw [hfiber, PMF.uniformOfFintype_apply]
+  rw [ENNReal.tsum_mul_left, tsum_fintype]
   have hcount :
       (∑ π ∈ Finset.univ,
         if Equiv.swap (π x₀) (σ x₀) * π = σ then (Fintype.card α : ℝ≥0∞)⁻¹ else 0) = 1 := by

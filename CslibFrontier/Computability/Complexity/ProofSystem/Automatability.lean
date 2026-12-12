@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.ProofSystem.Razborov
 public import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.P.Complement
+import CslibFrontier.Computability.Complexity.Classes.TFNP
 import CslibFrontier.Computability.Complexity.ProofSystem.Exhaustive
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -294,14 +295,25 @@ theorem ofDecider_isAutomatable {d : CNF ℕ → Bool}
   obtain ⟨π, hπ, _⟩ := hx
   exact ofDecider_enc cnfDecoder hd hL hφ₀ (hπ ▸ (ofDecider cnfDecoder hd hL hφ₀).mem π)
 
-private theorem isVerifier_UNSAT_compl :
-    IsVerifier encCNF Polynomial.X SAT.verifier UNSATᶜ := by
-  simpa only [← compl_SAT, compl_compl] using SAT.isVerifier
+/-- The certificates of `SAT.verifier`, as long as the encoded formula: the witness set of the
+complement of `UNSAT`. -/
+private abbrev satWitnesses : Set (CNF ℕ × List Bool) :=
+  searchGraph (verifierSearch encCNF Polynomial.X SAT.verifier)
+
+private theorem satWitnesses_mem_P : satWitnesses ∈ P (encProd encCNF encBits) :=
+  (verifierSearch_mem_FNP SAT.computableInPolyTime_verifier).2
+
+private theorem length_eq_of_mem_satWitnesses :
+    ∀ x ∈ satWitnesses, x.2.length = Polynomial.X.eval (encCNF x.1).length := fun _ hx => hx.1
+
+private theorem image_fst_satWitnesses : Prod.fst '' satWitnesses = UNSATᶜ := by
+  rw [image_fst_searchGraph, ← compl_SAT, compl_compl]
+  exact Set.ext fun φ => (SAT.isVerifier φ).symm
 
 /-- The canonical exhaustive truth-table refutation system on `UNSAT`, instantiating
 `Cslib.Complexity.ProofSystem.exhaustive`. -/
 noncomputable def unsatExhaustive : ProofSystem encCNF UNSAT :=
-  exhaustive cnfDecoder SAT.computableInPolyTime_verifier isVerifier_UNSAT_compl
+  exhaustive cnfDecoder satWitnesses_mem_P length_eq_of_mem_satWitnesses image_fst_satWitnesses
     empty_clause_mem_UNSAT
 
 /-- **Unconditional automatability of `unsatExhaustive`**: because `x.bound` is given in unary and
@@ -338,8 +350,8 @@ theorem unsatExhaustive_isAutomatable : unsatExhaustive.IsAutomatable := by
     rw [htriv]
     by_contra hne
     have hlog := eval_length_le_log_of_exhaustive_eq_of_ne cnfDecoder
-      SAT.computableInPolyTime_verifier isVerifier_UNSAT_compl empty_clause_mem_UNSAT
-      (π := []) rfl hne
+      satWitnesses_mem_P length_eq_of_mem_satWitnesses image_fst_satWitnesses
+      empty_clause_mem_UNSAT (π := []) rfl hne
     simp only [Polynomial.eval_X, List.length_nil, Nat.log_zero_right, Nat.le_zero,
       List.length_eq_zero_iff] at hlog
     have hnil : unsatExhaustive [] = [] := encCNF.injective hlog
@@ -347,14 +359,15 @@ theorem unsatExhaustive_isAutomatable : unsatExhaustive.IsAutomatable := by
   · rw [decide_eq_true_eq] at htriv
     have hlog : (encCNF x.formula).length ≤ Nat.log 2 π.length := by
       simpa only [Polynomial.eval_X] using eval_length_le_log_of_exhaustive_eq_of_ne cnfDecoder
-        SAT.computableInPolyTime_verifier isVerifier_UNSAT_compl empty_clause_mem_UNSAT hπ htriv
+        satWitnesses_mem_P length_eq_of_mem_satWitnesses image_fst_satWitnesses
+        empty_clause_mem_UNSAT hπ htriv
     have hcap_eq : cap x = (encCNF x.formula).length :=
       min_eq_left (hlog.trans (Nat.log_mono_right hlen))
     have hmem : x.formula ∈ UNSAT := hπ ▸ unsatExhaustive.mem π
     rw [hcap_eq]
     simpa only [unsatExhaustive, Polynomial.eval_X] using exhaustive_delimit_append_replicate
-      cnfDecoder SAT.computableInPolyTime_verifier isVerifier_UNSAT_compl empty_clause_mem_UNSAT
-      hmem
+      cnfDecoder satWitnesses_mem_P length_eq_of_mem_satWitnesses image_fst_satWitnesses
+      empty_clause_mem_UNSAT hmem
 
 end ProofSystem
 

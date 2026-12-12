@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.DecisionTree.Cost
 import CslibFrontier.Computability.QueryComplexity.Relations
 import CslibFrontier.Computability.QueryComplexity.Threshold
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Lower bounds on randomized decision tree complexity
@@ -152,13 +153,9 @@ theorem Computes.exists_one_sub_two_mul_mul_blockSensitivity_le_cost (h : μ.Com
       μ.weights t * (t.cost x + ∑ B ∈ F, (e t x + e t (flipBlock B x))) =
       ∑ t ∈ μ.weights.support, μ.weights t * t.cost x +
         ∑ B ∈ F, (μ.errorProb f x + μ.errorProb f (flipBlock B x)) := by
-    simp only [mul_add, Finset.mul_sum]
-    rw [Finset.sum_add_distrib, Finset.sum_comm]
-    simp only [Finset.sum_add_distrib, errorProb_eq_sum, Finsupp.sum, e]
-  have herr : ∑ B ∈ F, (μ.errorProb f x + μ.errorProb f (flipBlock B x)) ≤ 2 * ε * #F := by
-    refine (sum_le_sum fun B _ => add_le_add (h x) (h (flipBlock B x))).trans_eq ?_
-    rw [sum_const, nsmul_eq_mul]
-    ring
+    sum_ring [mul_add, errorProb_eq_sum, Finsupp.sum, e]
+  have herr : ∑ B ∈ F, (μ.errorProb f x + μ.errorProb f (flipBlock B x)) ≤ 2 * ε * #F :=
+    (sum_le_sum fun B _ => add_le_add (h x) (h (flipBlock B x))).trans_eq (by sum_ring)
   -- the average cost is at most the largest cost of a tree that `μ` can draw
   obtain ⟨t₀, ht₀, hmax⟩ := Finset.exists_max_image μ.weights.support
     (fun t => (t.cost x : ℝ)) μ.support_weights_nonempty

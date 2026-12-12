@@ -15,15 +15,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.Data.BitString.Combination
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Ring
 
@@ -140,8 +137,7 @@ private theorem encCombinationQuery_bounds (L m x : ℕ) :
     L ≤ (encCombinationQuery ((L, m), x)).length ∧
     m ≤ (encCombinationQuery ((L, m), x)).length ∧
     (encNat x).length ≤ (encCombinationQuery ((L, m), x)).length := by
-  simp only [encCombinationQuery, length_encProd, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encCombinationQuery]
 
 /-! ### Polynomial-time certificate for `unrankCombination` and `unrankCombinationMask` -/
 
@@ -195,32 +191,10 @@ private theorem unrankBitsStep_bounds (L m r i : ℕ) :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => unrankCombination p.1.1 p.1.2 p.2)
       encCombinationQuery encBits := by
   have hstep : ComputableInPolyTime unrankBitsStep encUnrankBitsState encUnrankBitsState := by
-    have hL := encUnrankBitsState_remL_polyTime ComputableInPolyTime.id'
-    have hM := encUnrankBitsState_remM_polyTime ComputableInPolyTime.id'
-    have hR := encUnrankBitsState_remR_polyTime ComputableInPolyTime.id'
-    have hout := encUnrankBitsState_out_polyTime ComputableInPolyTime.id'
-    have hL' := ComputableInPolyTime.unary_sub' hL (ComputableInPolyTime.const 1)
-    have hc := ComputableInPolyTime.binary_choose' hL' hM
-    have h0 := ComputableInPolyTime.unary_decide_eq hL (ComputableInPolyTime.const 0)
-    have hlt := ComputableInPolyTime.binary_lt' hR hc
-    have hb1 := encUnrankBitsState_mk_polyTime hL' hM hR
-      (ComputableInPolyTime.bitsAppend hout (ComputableInPolyTime.const [false]))
-    have hb2 := encUnrankBitsState_mk_polyTime hL'
-      (ComputableInPolyTime.unary_sub' hM (ComputableInPolyTime.const 1))
-      (ComputableInPolyTime.binary_sub' hR hc)
-      (ComputableInPolyTime.bitsAppend hout (ComputableInPolyTime.const [true]))
-    exact (h0.ite' ComputableInPolyTime.id' (hlt.ite' hb1 hb2)).of_enc_eq fun st => by
-      dsimp only [unrankBitsStep]; simp
-  have hcount : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.1)
-      encCombinationQuery encUnary :=
-    (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)
-  have hinit : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℕ => (⟨p.1.1, p.1.2, p.2, []⟩ : UnrankBitsState))
-      encCombinationQuery encUnrankBitsState :=
-    encUnrankBitsState_mk_polyTime hcount
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.snd _ _) (ComputableInPolyTime.const [])
-  have hit := ComputableInPolyTime.iterate hcount hinit hstep
+    polytime [unrankBitsStep]
+  have hit := ComputableInPolyTime.iterate (encIn := encCombinationQuery)
+    (count := fun p : (ℕ × ℕ) × ℕ => p.1.1) (by polytime)
+    (init := fun p : (ℕ × ℕ) × ℕ => (⟨p.1.1, p.1.2, p.2, []⟩ : UnrankBitsState)) (by polytime) hstep
     (bound := fun p => 32 * (encCombinationQuery p).length + 32)
     (PolyBounded.of_forall_le 32 1 fun _ => by rw [pow_one]; omega)
     fun ⟨⟨L, m⟩, r⟩ i hi => by
@@ -233,10 +207,7 @@ private theorem unrankBitsStep_bounds (L m r i : ℕ) :
         exact Nat.size_le_size hR
       change (encUnrankBitsState st).length ≤
         32 * (encCombinationQuery ((L, m), r)).length + 32
-      rw [encUnrankBitsState_apply]
-      dsimp only [encUnrankBitsStateFields]
-      simp only [length_encProd, encUnary_apply, encBits_apply, List.length_replicate]
-      omega
+      enc_len [encUnrankBitsState_apply, encUnrankBitsStateFields]
   exact (encUnrankBitsState_out_polyTime hit).of_enc_eq fun ⟨⟨L, m⟩, r⟩ =>
     congrArg encBits (by simpa only [List.nil_append] using (unrankBitsStep_iter_eq L m r []).symm)
 
@@ -320,42 +291,11 @@ theorem computableInPolyTime_rankCombinationMask :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => rankCombinationMask p.1.1 p.1.2 p.2)
       encCombinationQuery encNat := by
   have hstep : ComputableInPolyTime rankMaskStep encRankMaskState encRankMaskState := by
-    have hL := encRankMaskState_remL_polyTime ComputableInPolyTime.id'
-    have hM := encRankMaskState_remM_polyTime ComputableInPolyTime.id'
-    have hA := encRankMaskState_remA_polyTime ComputableInPolyTime.id'
-    have hacc := encRankMaskState_acc_polyTime ComputableInPolyTime.id'
-    have hdone := encRankMaskState_done_polyTime ComputableInPolyTime.id'
-    have hL' := ComputableInPolyTime.unary_sub' hL (ComputableInPolyTime.const 1)
-    have hp2 := ComputableInPolyTime.binary_pow' (ComputableInPolyTime.const 2) hL'
-    have hch := ComputableInPolyTime.binary_choose' hL' hM
-    have hch0 := ComputableInPolyTime.binary_choose' hL' (ComputableInPolyTime.const 0)
-    have hcond0 := ComputableInPolyTime.bool_or' hdone
-      (ComputableInPolyTime.unary_decide_eq hL (ComputableInPolyTime.const 0))
-    have hlt := ComputableInPolyTime.binary_lt' hA hp2
-    have hm0 := ComputableInPolyTime.unary_decide_eq hM (ComputableInPolyTime.const 0)
-    have hb1 := encRankMaskState_mk_polyTime hL' hM hA hacc (ComputableInPolyTime.const false)
-    have hb2 := encRankMaskState_mk_polyTime hL' (ComputableInPolyTime.const 0)
-      (ComputableInPolyTime.const 0) (ComputableInPolyTime.binary_add' hacc hch0)
-      (ComputableInPolyTime.const true)
-    have hb3 := encRankMaskState_mk_polyTime hL'
-      (ComputableInPolyTime.unary_sub' hM (ComputableInPolyTime.const 1))
-      (ComputableInPolyTime.binary_sub' hA hp2)
-      (ComputableInPolyTime.binary_add' hacc hch) (ComputableInPolyTime.const false)
-    exact (hcond0.ite' ComputableInPolyTime.id' (hlt.ite' hb1 (hm0.ite' hb2 hb3))).of_enc_eq
-      fun st => by
-        dsimp only [rankMaskStep]
-        cases h0 : (st.done || decide (st.remL = 0)) <;> simp
-  have hcount : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.1)
-      encCombinationQuery encUnary :=
-    (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)
-  have hinit : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℕ => (⟨p.1.1, p.1.2, p.2, 0, false⟩ : RankMaskState))
-      encCombinationQuery encRankMaskState :=
-    encRankMaskState_mk_polyTime hcount
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.snd _ _) (ComputableInPolyTime.const 0)
-      (ComputableInPolyTime.const false)
-  have hit := ComputableInPolyTime.iterate hcount hinit hstep
+    polytime [rankMaskStep]
+  have hit := ComputableInPolyTime.iterate (encIn := encCombinationQuery)
+    (count := fun p : (ℕ × ℕ) × ℕ => p.1.1) (by polytime)
+    (init := fun p : (ℕ × ℕ) × ℕ => (⟨p.1.1, p.1.2, p.2, 0, false⟩ : RankMaskState)) (by polytime)
+    hstep
     (bound := fun p => 32 * (encCombinationQuery p).length + 32)
     (PolyBounded.of_forall_le 32 1 fun _ => by rw [pow_one]; omega)
     fun ⟨⟨L, m⟩, a⟩ i hi => by
@@ -376,10 +316,7 @@ theorem computableInPolyTime_rankCombinationMask :
       have hb : (encBool st.done).length ≤ 1 := by cases st.done <;> decide
       change (encRankMaskState st).length ≤
         32 * (encCombinationQuery ((L, m), a)).length + 32
-      rw [encRankMaskState_apply]
-      dsimp only [encRankMaskStateFields]
-      simp only [length_encProd, encUnary_apply, List.length_replicate]
-      omega
+      enc_len [encRankMaskState_apply, encRankMaskStateFields]
   exact (encRankMaskState_acc_polyTime hit).of_enc_eq fun ⟨⟨L, m⟩, a⟩ =>
     congrArg encNat (by simpa only [Nat.zero_add] using (rankMaskStep_iter_eq L m a 0).symm)
 

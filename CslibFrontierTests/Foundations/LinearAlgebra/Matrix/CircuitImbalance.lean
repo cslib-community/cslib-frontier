@@ -24,7 +24,9 @@ Closed finite witnesses instantiating every hypothesis simultaneously for:
 * `optimal_eq_zero_of_circuit_slack_gt` and `optimal_slack_eq_zero_of_cocircuit_primal_gt`
   (paired with closed KKT-optimal witness `(![0, 1], ![10, 0])`),
 * `tardos_ceil_round_fixes_variable` on a `10 ^ 6`-scale objective rounded to `±8` (paired with
-  closed KKT-optimal witness `(![0, 1], ![1000000, 0], ![0])`).
+  closed KKT-optimal witness `(![0, 1], ![1000000, 0], ![0])`), as well as standalone concrete
+  checks for `HasMaxSubdetLe.one_le`, `tardosCeilObj_rem_bounds`, `tardosCeilObj_abs_le`, and
+  `exists_tardos_dual_slack_ge`.
 -/
 
 open Matrix Finset
@@ -41,7 +43,7 @@ private def mat1x2Int : Matrix (Fin 1) (Fin 2) ℤ :=
   Matrix.of fun _ _ => 1
 
 private theorem mat1x2Int_hasMaxSubdetLe : HasMaxSubdetLe mat1x2Int 1 := by
-  refine ⟨le_rfl, fun k rSub cSub hrSub _ => ?_⟩
+  intro k rSub cSub hrSub _
   have hk : k ≤ 1 := by
     simpa using Fintype.card_le_of_injective rSub hrSub
   rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hk with rfl | rfl
@@ -312,5 +314,69 @@ example :
       hxStar hsStar hAxStar hDualStar hCompStar
     exact hTardos.right.right 0 (by simp [sTilde]; norm_num)
 
+section Regression14502
+
+/-- Concrete refutation showing `mat1x2Int` cannot satisfy `HasMaxSubdetLe _ 0` via
+`HasMaxSubdetLe.one_le`. -/
+example : ¬ HasMaxSubdetLe mat1x2Int 0 := fun h => by
+  have h1 : 1 ≤ 0 := h.one_le
+  omega
+
+/-- Concrete standalone Tardos rounding and dual-slack checks on `p = ![1, -1]` exercising
+`tardosCeilObj_rem_bounds` (fractional scale `1 / 3`), `tardosCeilObj_abs_le` (`κBound = 0`),
+and `exists_tardos_dual_slack_ge` (dual feasibility without primal optimality at `κBound = 0` and
+`κBound = -1`). -/
+example :
+    let p : Fin 2 → ℚ := ![1, -1]
+    let sTilde : Fin 2 → ℚ := ![8, 0]
+    let r := (tardosCeilObj (1 / 3 : ℚ) p 0 : ℚ) -
+      (tardosScale (Fintype.card (Fin 2)) (1 / 3 : ℚ) / vecInfNorm p) * p 0
+    (0 ≤ r ∧ r < 1) ∧
+      |(tardosCeilObj (0 : ℚ) p 0 : ℚ)| ≤ tardosScale (Fintype.card (Fin 2)) (0 : ℚ) + 1 ∧
+      (∃ i : Fin 2, (Fintype.card (Fin 2) : ℚ) * (0 : ℚ) + 1 ≤ sTilde i) ∧
+      (∃ i : Fin 2, (Fintype.card (Fin 2) : ℚ) * (-1 : ℚ) + 1 ≤ (![(0 : ℚ), 0]) i) := by
+  intro p sTilde r
+  let yTilde : Fin 1 → ℚ := ![-4]
+  have hp_ker : mat1x2Rat *ᵥ p = 0 := by
+    ext i
+    fin_cases i
+    simp [mat1x2Rat, p, mulVec, dotProduct, Fin.sum_univ_two]
+  have hp_ne : p ≠ 0 := fun h => by simpa [p] using congrFun h 0
+  have hs_nonneg : (0 : Fin 2 → ℚ) ≤ sTilde := fun j => by
+    fin_cases j <;> norm_num [sTilde]
+  have hp_norm : vecInfNorm p = 1 := by
+    refine le_antisymm ?_ (by simpa [p] using abs_le_vecInfNorm p 0)
+    unfold vecInfNorm
+    refine Finset.max'_le _ _ _ fun v hv => ?_
+    rcases Finset.mem_insert.mp hv with rfl | himg
+    · norm_num
+    · obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp himg
+      fin_cases j <;> norm_num [p]
+  have hc0 : (fun j : Fin 2 => (tardosCeilObj (0 : ℚ) p j : ℚ)) = ![(4 : ℚ), -4] := by
+    ext j
+    fin_cases j <;> simp [tardosCeilObj, tardosScale, hp_norm, p] <;> norm_num
+  have hDual0 : mat1x2Ratᵀ *ᵥ yTilde + sTilde =
+      fun j : Fin 2 => (tardosCeilObj (0 : ℚ) p j : ℚ) := by
+    rw [hc0]
+    ext j
+    fin_cases j <;>
+      simp only [mat1x2Rat, yTilde, sTilde, mulVec, dotProduct, Fin.sum_univ_one,
+        transpose_apply, of_apply, Pi.add_apply] <;> norm_num
+  have hcNeg : (fun j : Fin 2 => (tardosCeilObj (-1 : ℚ) p j : ℚ)) = ![(0 : ℚ), 0] := by
+    ext j
+    fin_cases j <;> simp [tardosCeilObj, tardosScale, hp_norm, p] <;> norm_num
+  have hDualNeg : mat1x2Ratᵀ *ᵥ (![(0 : ℚ)]) + ![(0 : ℚ), 0] =
+      fun j : Fin 2 => (tardosCeilObj (-1 : ℚ) p j : ℚ) := by
+    rw [hcNeg]
+    ext j
+    fin_cases j <;>
+      simp only [mat1x2Rat, mulVec, dotProduct, Fin.sum_univ_one,
+        transpose_apply, of_apply, Pi.add_apply] <;> norm_num
+  exact ⟨tardosCeilObj_rem_bounds (1 / 3 : ℚ) p 0,
+    tardosCeilObj_abs_le (le_refl (0 : ℚ)) hp_ne 0,
+    exists_tardos_dual_slack_ge hp_ker hp_ne hs_nonneg hDual0,
+    exists_tardos_dual_slack_ge hp_ker hp_ne (fun j => by fin_cases j <;> simp) hDualNeg⟩
+
+end Regression14502
 
 end CslibFrontierTests.Foundations.LinearAlgebra.Matrix.CircuitImbalance

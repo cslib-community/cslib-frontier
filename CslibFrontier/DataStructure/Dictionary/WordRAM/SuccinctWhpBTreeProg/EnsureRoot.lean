@@ -578,34 +578,28 @@ private theorem initEmptyRoot_validHistory {r : BTreeSliceRef} {B : BTreePoolBou
     Memory.WellFormed w ((Memory.spec 0).clientState s (initEmptyRootLayoutOpProg r)) := by
   have hm_cap := hv.hmetaCap
   have := hv.htMin
-  have h1 : (1 : ℕ) < 2 ^ r.wMeta := by omega
-  have ftN := framedTriple_writeBTreeNodeLayout (u := 0) (nd := ⟨1, 0, 0⟩) hv hwf hfr hns h1
-    (Nat.two_pow_pos _) (Nat.two_pow_pos _)
-  have subN : r.nodeOwnedSet B ⊆ r.ownedSet B := Set.subset_union_right
-  have subH : r.hdrOwnedSet B ⊆ r.ownedSet B := Set.subset_union_left
-  have ftAll : Memory.FramedTriple w s (initEmptyRootLayoutOpProg r) (12 + (8 + 0))
+  obtain ⟨_, t1, -, -, ftN, hm1, ht1_nd, _, hwf1⟩ := (framedTriple_writeBTreeNodeLayout (u := 0)
+    (nd := ⟨1, 0, 0⟩) hv hwf hfr hns (by omega : 1 < 2 ^ r.wMeta)
+    (Nat.two_pow_pos _) (Nat.two_pow_pos _)).exists_eq
+  obtain ⟨_, _, -, -, ftH, -, _, _, hwf2⟩ := (framedTriple_writeSliceHeaderLayout (newR := 0) hv
+    hwf1 (hfr.trans hm1.1) hns (Nat.zero_le _) (nodes := fun _ => ⟨1, 0, 0⟩) fun u hu => by
+      obtain rfl : u = 0 := by omega
+      exact ht1_nd).exists_eq
+  have ftAll : Memory.FramedTriple w s (initEmptyRootLayoutOpProg r) 20
       (r.ownedSet B) fun _ t => Memory.WellFormed w t := by
     rw [initEmptyRootLayoutOpProg_eq]
-    refine Memory.FramedTriple.call ftN subN fun _ t1 ⟨ht1_nd, _, hwf1⟩ hm1 => ?_
-    have ftH := framedTriple_writeSliceHeaderLayout (newR := 0) hv hwf1 (hfr.trans hm1.1) hns
-      (Nat.zero_le _) (nodes := fun _ => ⟨1, 0, 0⟩) fun u hu => by
-        obtain rfl : u = 0 := by omega
-        exact ht1_nd
-    exact Memory.FramedTriple.call ftH subH fun _ _ h _ => Memory.FramedTriple.pure h.2.2
-  obtain ⟨hvh, _, _, hwf'⟩ := framedTriple_iff_realization.mp ftAll
-  exact ⟨hvh, hwf'⟩
+    framed_triple
+    · exact Set.subset_union_right
+    · exact Set.subset_union_left
+  exact ⟨ftAll.validHistory, clientState_width w _ s ▸ ftAll.post⟩
 
 private theorem splitFullRoot_validHistory {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
-    (sl : BTreeSlice) {T : BTreeTree} {mf : ℕ → Option ℕ} {s : Memory.State}
+    (sl : BTreeSlice) {s : Memory.State}
     (hv : r.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r.inFrontier B s.frontier)
-    (hrt : T.rootIdx = sl.root)
-    (hT : ValidSubtree true r.fpBits r.wValLane r.tMin sl.alloc sl.nodes 0 (2 ^ r.fpBits - 1) mf T)
-    (halloc : sl.alloc + 2 ≤ B.nSlice) :
+    (hrt_lt : sl.root < sl.alloc) (halloc : sl.alloc + 2 ≤ B.nSlice) :
     let prog := splitFullRootLayoutOpProg (r, ((sl.alloc, sl.root), sl.nodes sl.root))
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
     Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
-  obtain ⟨_, _, hlM, hlK, hlV, _, hrM, hrK, hrV, hm3, hk3, hv3⟩ :=
-    splitFullRoot_setup hv hrt hT halloc
   set sp := splitFullNode r.fpBits r.wValLane r.tMin (sl.nodes sl.root)
   dsimp only
   rw [splitFullRootLayoutOpProg_eq, splitNodeLayoutOpProg, splitFullNodeScalarProg_eq_pure,
@@ -614,7 +608,7 @@ private theorem splitFullRoot_validHistory {r : BTreeSliceRef} {B : BTreePoolBou
     (newA := sl.alloc + 2) (idx1 := sl.alloc) (idx2 := sl.alloc + 1) (idx3 := sl.root)
     (nd1 := sp.left) (nd2 := sp.right)
     (nd3 := ⟨2, sp.sep, sl.alloc + ((sl.alloc + 1) <<< r.wValLane)⟩)
-    (by omega) (by omega) (by omega) (by omega) hlM hlK hlV hrM hrK hrV hm3 hk3 hv3
+    (by omega) (by omega) (by omega)
   refine ⟨(validHistory_bind' w _ _ _).mpr ⟨hvh4, trivial⟩, ?_⟩
   rw [clientState_bind, StateTransitionSpec.clientState_pure]
   exact hwf4
@@ -646,7 +640,7 @@ theorem ensureAndSplitRootLayout_validHistory {r : BTreeSliceRef} {B : BTreePool
       ite_eq_right ha_ne, clientState_bind, hcsN, hresN]
     have hm_div : (sl.nodes sl.root).metaWord / 2 = metaCount (sl.nodes sl.root).metaWord := rfl
     by_cases hfull : metaCount (sl.nodes sl.root).metaWord = 2 * r.tMin - 1
-    · have hsp := splitFullRoot_validHistory sl hv hwf hfr hrt hT halloc
+    · have hsp := splitFullRoot_validHistory sl hv hwf hfr hrt_lt halloc
       rw [hm_div, ite_eq_left hfull]
       exact ⟨⟨hvhH, hvhN, hsp.1⟩, hsp.2⟩
     · rw [hm_div, ite_eq_right hfull]

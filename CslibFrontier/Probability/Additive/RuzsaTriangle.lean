@@ -15,6 +15,7 @@ import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
@@ -401,18 +402,13 @@ theorem condRuzsaDist_eq_sum [Fintype α] [Fintype β] [Sub G] [Finite G]
             ((entropy (conditionalSnd j₁ u) + entropy (conditionalSnd j₂ v)) / 2) =
         (∑ u : α, ((j₁.map Prod.fst) u).toReal * entropy (conditionalSnd j₁ u) +
           ∑ v : β, ((j₂.map Prod.fst) v).toReal * entropy (conditionalSnd j₂ v)) / 2 := by
-    have hsplit : ∀ u : α,
-        ∑ v : β, ((j₂.map Prod.fst) v).toReal *
-          ((entropy (conditionalSnd j₁ u) + entropy (conditionalSnd j₂ v)) / 2) =
-        entropy (conditionalSnd j₁ u) / 2 +
-          (∑ v : β, ((j₂.map Prod.fst) v).toReal * entropy (conditionalSnd j₂ v)) / 2 := by
-      intro u
-      simp only [add_div, mul_add, Finset.sum_add_distrib, sum_toReal_mul_const,
-        ← mul_div_assoc, ← Finset.sum_div]
-    simp_rw [hsplit]
-    simp only [mul_add, Finset.sum_add_distrib, sum_toReal_mul_const,
-      ← mul_div_assoc, ← Finset.sum_div]
-    ring
+    conv_rhs =>
+      enter [1, 1]
+      rw [← mul_one (∑ u, _), ← sum_toReal (j₂.map Prod.fst)]
+    conv_rhs =>
+      enter [1, 2]
+      rw [← mul_one (∑ v, _), ← sum_toReal (j₁.map Prod.fst)]
+    sum_ring
   rw [hleft]
 
 /-- Symmetry of conditional Ruzsa distance: `d[X | U; Y | V] = d[Y | V; X | U]`. -/
@@ -422,11 +418,10 @@ theorem condRuzsaDist_symm [Finite α] [Finite β] [AddGroup G] [Finite G]
   let := Fintype.ofFinite α
   let := Fintype.ofFinite β
   rw [condRuzsaDist_eq_sum, condRuzsaDist_eq_sum]
-  simp only [Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun v _ => Finset.sum_congr rfl fun u _ => ?_
-  rw [ruzsaDist_symm]
-  ring
+  conv_lhs =>
+    enter [2, u, 2, 2, v, 2]
+    rw [ruzsaDist_symm]
+  sum_ring
 
 /-- Nonnegativity of conditional Ruzsa distance. -/
 theorem condRuzsaDist_nonneg [Finite α] [Finite β] [AddGroup G] [Finite G]

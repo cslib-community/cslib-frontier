@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Congestion.Affine
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.GameTheory.Strategic.Stability
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.EquivFin
@@ -278,8 +279,7 @@ theorem socialCost_le_one_add_inv_sqrt_three_mul_of_rosenthalPotential_le [Finty
         b e * (C.load u e : ℝ)) =
         ∑ e, (a e * (C.load u e : ℝ) * ((C.load u e : ℝ) + 1) +
           2 * b e * (C.load u e : ℝ)) := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun e _ => by ring
+      sum_ring
     linarith
   have h1 : ∑ e, (a e * ((C.load s e : ℝ) ^ 2 - (C.load s' e : ℝ) * ((C.load s e : ℝ) + 1)) +
       b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) ≤ 0 := by
@@ -288,10 +288,7 @@ theorem socialCost_le_one_add_inv_sqrt_three_mul_of_rosenthalPotential_le [Finty
         ∑ e, (C.load s' e : ℝ) * C.latency e (C.load s e + 1) =
         ∑ e, (a e * ((C.load s e : ℝ) ^ 2 - (C.load s' e : ℝ) * ((C.load s e : ℝ) + 1)) +
           b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) := by
-      rw [← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun e _ => ?_
-      simp only [hl, Nat.cast_add, Nat.cast_one]
-      ring
+      sum_ring [hl, Nat.cast_add, Nat.cast_one]
     linarith
   have h2 : ∑ e, (a e * (((C.load s e : ℝ) * ((C.load s e : ℝ) + 1) -
         (C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1)) / 2) +
@@ -304,8 +301,7 @@ theorem socialCost_le_one_add_inv_sqrt_three_mul_of_rosenthalPotential_le [Finty
         ∑ e, (a e * (((C.load s e : ℝ) * ((C.load s e : ℝ) + 1) -
             (C.load s' e : ℝ) * ((C.load s' e : ℝ) + 1)) / 2) +
           b e * ((C.load s e : ℝ) - (C.load s' e : ℝ))) := by
-      rw [← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun e _ => by ring
+      sum_ring
     linarith
   rw [socialCost_toCostGame, socialCost_toCostGame, Finset.mul_sum]
   have hsum : ∑ e, (C.load s e : ℝ) * C.latency e (C.load s e) -

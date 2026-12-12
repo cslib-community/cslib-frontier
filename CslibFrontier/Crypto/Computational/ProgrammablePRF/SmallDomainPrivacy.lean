@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.BinPuncture
 import CslibFrontier.Crypto.Computational.ProgrammablePRF.BinPunctureCertificates
 import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainEfficiency
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -204,7 +204,7 @@ theorem PseudorandomGenerator.ggmBinPuncture {generator : List Bool → List Boo
     exact hdouble _
   have hD := hgenerator.indistinguishable_ballLeaves hdouble hballBits hballs
     (deficitDistinguisher (fun n => min (binBits n) (ballBits n + 2)) ballBits)
-    (isPPT_deficitDistinguisher (by polytime) hballBits
+    (isPPT_deficitDistinguisher (by realize_ppt) hballBits
       (h4.mono_of_le fun n => Nat.pow_le_pow_right two_pos (min_le_right _ _)) hballs)
   have hsel := hgenerator.ggmSelectivePuncturedSecure hdouble (inLen := fun n => n)
     ComputableInPolyTime.id' (encProd encσ encBits)
@@ -380,16 +380,6 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM GGM
 open scoped NNReal
 
-/-- **Efficiency certificate** of the simulator `smallDomainSim`: it samples a GGM key, an offset,
-a ball and a padding key, and punctures the key at the padded ball. -/
-private theorem isPPTOn_smallDomainSim {generator : List Bool → List Bool}
-    (hgenerator : ComputableInPolyTime generator encBits encBits) {binBits ballBits : ℕ → ℕ}
-    (hbinBits : ComputableInPolyTime binBits encUnary encUnary)
-    (hballBits : ComputableInPolyTime ballBits encUnary encUnary) :
-    IsPPTOn encUnary encSmallDomainProgKey (smallDomainSim generator binBits ballBits) := by
-  have hpuncture := computableInPolyTime_ggmPunctureWord hgenerator
-  ppt [smallDomainSim]
-
 /-- **Efficiency certificate** of the reduction `privacyToBinPuncture`: its first stage runs the
 adversary's first stage and computes `xorTarget`, its second stage samples a padding key and runs
 the adversary's second stage on the completed challenge. -/
@@ -401,8 +391,8 @@ theorem isPPT_privacyToBinPuncture {binBits : ℕ → ℕ}
       (encOption encSmallDomainProgKey) encBool encσ adversary) :
     TwoStage.IsPPT encUnit encBits (encOption encPuncturedOffset) encBool encσ
       (privacyToBinPuncture binBits adversary) where
-  choose := by ppt [privacyToBinPuncture, xorTarget]
-  guess := by ppt [privacyToBinPuncture]
+  choose := by realize_ppt [privacyToBinPuncture, xorTarget]
+  guess := by realize_ppt [privacyToBinPuncture]
 
 /-- **Theorem 5.1, privacy** ([GhoshalZhouShiPeng2025], Section 5.1) for Figure 2 on GGM:
 with `n = 2 ^ binBits` bins and `m = 2 ^ ballBits` balls, the small-domain programmable PRF has
@@ -431,7 +421,8 @@ theorem PseudorandomGenerator.smallDomainPRF_xorFunctionalProgPrivate
       (binBallError binBits ballBits) := by
   unfold ProgrammablePRF.XorFunctionalProgPrivate ProgrammablePRF.FunctionalProgPrivate
   refine ⟨smallDomainSim generator binBits ballBits,
-    isPPTOn_smallDomainSim hgenerator.polyTime hbinBits hballBits,
+    by have _ := computableInPolyTime_ggmPunctureWord hgenerator.polyTime
+       realize_ppt [smallDomainSim],
     fun encσ adversary hadversary => ?_⟩
   obtain ⟨ν, hν, hbound⟩ := hgenerator.ggmBinPuncture hdouble hbinBits hballBits hballs encσ
     (privacyToBinPuncture binBits adversary)

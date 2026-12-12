@@ -9,10 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Basic
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.FieldTheory.Finite.Basic
 public import Mathlib.LinearAlgebra.BilinearMap
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformSubset
+import CslibFrontier.Probability.StatisticalDistance.Filter
 
 /-!
 # Boneh–Boyen Short Signatures Without Random Oracles
@@ -80,6 +83,9 @@ J. Cryptology 2008).
   `Cslib.Crypto.BonehBoyenSig.fullVerify_of_mem_support_fullSignProb`,
   `Cslib.Crypto.BonehBoyenSig.toOuterMeasure_fullSignProb_salt_mem_le`: exact `(q - 1)`-uniformity,
   support soundness, and subset hitting bound of `fullSignProb`.
+* `Cslib.Crypto.BonehBoyenSig.closeTo_fullSignProb_uniform`,
+  `Cslib.Crypto.BonehBoyenSig.closeTo_fullSignProb_units`: statistical closeness (`CloseTo`) of
+  `fullSignProb` to uniform `ZMod q` salt (`q⁻¹`) and uniform `(ZMod q)ˣ` salt (`(q - 1)⁻¹`).
 * `Cslib.Crypto.BonehBoyenSig.recoverY_of_sig_eq`,
   `Cslib.Crypto.BonehBoyenSig.fullVerify_retargetSig`,
   `Cslib.Crypto.BonehBoyenSig.sdh_or_keyRecovery_of_forgery`: algebraic `y`-recovery from
@@ -390,6 +396,111 @@ theorem toOuterMeasure_fullSignProb_salt_mem_le [Fact q.Prime] {G₁ : Type} [Ad
   exact Finset.card_le_card_of_injOn Subtype.val
     (fun _ hr => (Finset.mem_filter.mp hr).2)
     (fun _ _ _ _ h => Subtype.ext h)
+
+private theorem eval_fullSignProb_eq_map [Fact q.Prime] {G₁ : Type} [AddCommGroup G₁]
+    [Module (ZMod q) G₁] (g₁ : G₁) (x y : ZMod q) (hy : y ≠ 0) (m : ZMod q) :
+    ProbComp.eval (fullSignProb g₁ x y m hy) =
+      ((@PMF.uniformOfFintype (ValidSalt x y m) _ (nonempty_validSalt hy)).map Subtype.val).map
+        (fullSignVal g₁ x y m) := by
+  have : Nonempty (ValidSalt x y m) := nonempty_validSalt hy
+  simp only [fullSignProb, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    PMF.map_comp, Function.comp_def]
+  exact PMF.bind_pure_comp _ _
+
+/-- `fullSignProb` is within statistical distance `q⁻¹` of signing with a uniform salt in
+`ZMod q`. -/
+theorem closeTo_fullSignProb_uniform [Fact q.Prime] {G₁ : Type} [AddCommGroup G₁]
+    [Module (ZMod q) G₁] (g₁ : G₁) {x y : ZMod q} (hy : y ≠ 0) (m : ZMod q) :
+    Probability.CloseTo (ProbComp.eval (fullSignProb g₁ x y m hy))
+      ((PMF.uniformOfFintype (ZMod q)).map (fullSignVal g₁ x y m))
+      ((q : ℝ≥0∞)⁻¹) := by
+  have : Nonempty (ValidSalt x y m) := nonempty_validSalt hy
+  let E : Set (ZMod q) := {r | x + m + y * r ≠ 0}
+  let S : Finset (ZMod q) := Finset.univ.erase (-(x + m) * y⁻¹)
+  have hS : S.Nonempty := by
+    obtain ⟨r, hr⟩ := nonempty_validSalt hy (x := x) (m := m)
+    exact ⟨r, Finset.mem_erase.mpr ⟨(validSalt_iff_ne hy).mp hr, Finset.mem_univ _⟩⟩
+  have hE : ∃ r ∈ E, r ∈ (PMF.uniformOfFintype (ZMod q)).support := by
+    obtain ⟨r, hr⟩ := nonempty_validSalt hy (x := x) (m := m)
+    exact ⟨r, hr, Probability.PMF.mem_support_uniformOfFintype _⟩
+  have hfilter : (PMF.uniformOfFintype (ZMod q)).filter E hE =
+      (@PMF.uniformOfFintype (ValidSalt x y m) _ _).map Subtype.val := by
+    have hmap : (@PMF.uniformOfFintype (ValidSalt x y m) _ _).map Subtype.val =
+        PMF.uniformOfFinset S hS := by
+      let e : ValidSalt x y m ≃ S :=
+        { toFun := fun r => ⟨r.val, Finset.mem_erase.mpr
+            ⟨(validSalt_iff_ne hy).mp r.property, Finset.mem_univ _⟩⟩
+          invFun := fun r => ⟨r.val, (validSalt_iff_ne hy).mpr (Finset.mem_erase.mp r.property).1⟩
+          left_inv := fun _ => rfl
+          right_inv := fun _ => rfl }
+      rw [show (Subtype.val : ValidSalt x y m → ZMod q) = Subtype.val ∘ e from rfl, ← PMF.map_comp,
+        Probability.PMF.uniformOfFintype_map_equiv e,
+        Probability.PMF.uniformOfFintype_finset_map_val]
+    rw [hmap]
+    refine Probability.PMF.pmf_eq_uniformOfFinset_of_ite_const hS
+      (c := (Fintype.card (ZMod q) : ℝ≥0∞)⁻¹ *
+        (∑' a, E.indicator (PMF.uniformOfFintype (ZMod q)) a)⁻¹) fun r => ?_
+    have hmem : r ∈ S ↔ r ∈ E := by simp [S, E, validSalt_iff_ne hy]
+    by_cases hr : r ∈ S
+    · simp [PMF.filter_apply, Set.indicator_apply, PMF.uniformOfFintype_apply, hr, hmem.mp hr]
+    · simp [PMF.filter_apply, Set.indicator_apply, PMF.uniformOfFintype_apply, hr, mt hmem.mpr hr]
+  have hcompl : (PMF.uniformOfFintype (ZMod q)).toOuterMeasure Eᶜ ≤ (q : ℝ≥0∞)⁻¹ := by
+    have hset : Eᶜ = {-(x + m) * y⁻¹} := by
+      ext r; simp [E, validSalt_iff_ne hy]
+    rw [hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply, ZMod.card]
+  have hsalt := (Probability.closeTo_self_filter_of_le (PMF.uniformOfFintype (ZMod q)) E hE
+    hcompl).symm
+  rw [hfilter] at hsalt
+  rw [eval_fullSignProb_eq_map]
+  exact hsalt.map (fullSignVal g₁ x y m)
+
+/-- `fullSignProb` is within statistical distance `(q - 1)⁻¹` of signing with a uniform nonzero salt
+in `(ZMod q)ˣ`. -/
+theorem closeTo_fullSignProb_units [Fact q.Prime] {G₁ : Type} [AddCommGroup G₁]
+    [Module (ZMod q) G₁] (g₁ : G₁) {x y : ZMod q} (hy : y ≠ 0) (m : ZMod q) :
+    Probability.CloseTo (ProbComp.eval (fullSignProb g₁ x y m hy))
+      ((PMF.uniformOfFintype (ZMod q)ˣ).map fun r : (ZMod q)ˣ =>
+        fullSignVal g₁ x y m (r : ZMod q))
+      (((q - 1 : ℕ) : ℝ≥0∞)⁻¹) := by
+  have : Nonempty (ValidSalt x y m) := nonempty_validSalt hy
+  have hsalt : Probability.CloseTo
+      ((@PMF.uniformOfFintype (ValidSalt x y m) _ _).map Subtype.val)
+      ((PMF.uniformOfFintype (ZMod q)ˣ).map Units.val)
+      (((q - 1 : ℕ) : ℝ≥0∞)⁻¹) := by
+    refine (Probability.CloseTo.of_le_off_event ({(0 : ZMod q)} : Set (ZMod q)) fun r hr => ?_).mono
+      ?_
+    · by_cases hmem : r ∈ ((@PMF.uniformOfFintype (ValidSalt x y m) _ _).map Subtype.val).support
+      · obtain ⟨v, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
+        have hr0 : v.val ≠ 0 := fun h0 => hr (Set.mem_singleton_iff.mpr h0)
+        rw [PMF.map_apply,
+          tsum_eq_single v (fun a ha => by
+            have hne : v.val ≠ a.val := fun h => ha (Subtype.ext h.symm)
+            simp [hne]),
+          PMF.map_apply,
+          tsum_eq_single (Units.mk0 v.val hr0) (fun a ha => by
+            have hne : v.val ≠ (a : ZMod q) := fun h => ha (Units.ext h.symm)
+            simp [hne])]
+        simp [PMF.uniformOfFintype_apply, card_validSalt hy, Fintype.card_units, ZMod.card]
+      · rw [(PMF.apply_eq_zero_iff _ _).mpr hmem]; exact zero_le
+    · rw [PMF.toOuterMeasure_apply_singleton]
+      by_cases h0 : x + m + y * 0 ≠ 0
+      · rw [PMF.map_apply,
+          tsum_eq_single (⟨0, h0⟩ : ValidSalt x y m) (fun a ha => by
+            have hne : (0 : ZMod q) ≠ a.val := fun h => ha (Subtype.ext h.symm)
+            simp [hne])]
+        simp [PMF.uniformOfFintype_apply, card_validSalt hy]
+      · rw [(PMF.apply_eq_zero_iff _ _).mpr fun hm => by
+          obtain ⟨a, -, ha⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
+          have hp := a.property
+          rw [ha] at hp
+          exact h0 hp]
+        exact zero_le
+  rw [eval_fullSignProb_eq_map,
+    show ((PMF.uniformOfFintype (ZMod q)ˣ).map fun r : (ZMod q)ˣ =>
+        fullSignVal g₁ x y m (r : ZMod q)) =
+      ((PMF.uniformOfFintype (ZMod q)ˣ).map Units.val).map (fullSignVal g₁ x y m) by
+      rw [PMF.map_comp]; rfl]
+  exact hsalt.map (fullSignVal g₁ x y m)
 
 end FullBB
 

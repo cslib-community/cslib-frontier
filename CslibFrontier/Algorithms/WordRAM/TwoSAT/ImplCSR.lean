@@ -60,7 +60,6 @@ theorem buildImplCSRCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBoun
   -- The encoded clauses lie below `G.workBase`, which no stage writes.
   have hcm_of {m : ℕ → ℕ} (hm : ∀ a < G.workBase, m a = x.mem a) : ClauseMemAt m 3 G.φ :=
     fun k hk => (hm _ (by wram_omega)).trans (hcm k hk)
-  refine WP.exists_execWithin ?_
   wram_exec * [buildImplCSRCode]
   have himpl : G.φ = [] ∨ G.φ.foldl addClauseEdges (fun _ => []) = implicationAdj G.φ := .inr rfl
   wram_call (zeroBlockCode_spec curB) with x₁ ⟨hx₁_zero, hx₁_out, hx₁_fr⟩

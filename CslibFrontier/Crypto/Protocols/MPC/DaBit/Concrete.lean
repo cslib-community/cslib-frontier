@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Advantage.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.DaBit
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.Fin.NeZero
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
@@ -352,18 +353,13 @@ theorem advantage_floodRange_tight {q len x : ℕ}
     Game.advantage (edaBitMaskRealGame q len x (floodRangeDistinguisher q len) n)
       (edaBitMaskZeroGame q len (floodRangeDistinguisher q len) n) =
       (x : ℝ≥0) / (2 : ℝ≥0) ^ len := by
-  rw [Game.advantage, succProbability_edaBitMaskReal_floodRange hle hq n,
-    succProbability_edaBitMaskZero_floodRange (by omega) n]
-  apply NNReal.eq
-  have h1 : ((2 ^ len - x : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ len ≤ 1 := by
-    rw [div_le_one (by positivity)]
-    exact_mod_cast Nat.sub_le (2 ^ len) x
-  rw [coe_nnDist, NNReal.dist_eq, abs_sub_comm,
-    abs_of_nonneg (sub_nonneg.mpr (by exact_mod_cast h1))]
-  rw [NNReal.coe_div, NNReal.coe_natCast, Nat.cast_sub hle]
-  push_cast
-  have hpos : (2 : ℝ) ^ len ≠ 0 := by positivity
-  field_simp [hpos]
-  ring
+  have hreal := succProbability_edaBitMaskReal_floodRange hle hq n
+  have hzero := succProbability_edaBitMaskZero_floodRange (q := q) (len := len) (by omega) n
+  have hsum : ((2 ^ len - x : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ len + (x : ℝ≥0) / (2 : ℝ≥0) ^ len = 1 := by
+    rw [← add_div, ← Nat.cast_add, Nat.sub_add_cancel hle, Nat.cast_pow, Nat.cast_ofNat,
+      div_self (by positivity)]
+  rw [Game.advantage_comm,
+    Game.advantage_eq_tsub_of_le (hreal.symm ▸ hzero.symm ▸ le_of_add_le_left hsum.le),
+    hreal, hzero, ← hsum, add_tsub_cancel_left]
 
 end Cslib.Crypto.Protocols.MPC

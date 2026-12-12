@@ -16,8 +16,7 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Computability.Circuit.Monotone.STConnectivity
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Monotone Span Program Rank Lower Bounds, Connectivity Separation, and Submodular Rank Ceiling
@@ -35,8 +34,9 @@ connectivity separation, and a submodular matrix-rank upper bound for monotone s
    - Conversely, any such partition for a predicate `f` with `¬ f ∅` compiles into a
      `MonotoneSpanProgram` computing `f` of size at most `∑ i, (R i).rank` over every field `F`
      (`exists_monotoneSpanProgram_of_gal_partition`).
-   - Taking Hadamard products (`Matrix.rank_hadamard_le`) with an arbitrary matrix `A` yields the
-     lower-bound criterion `A.rank ≤ ∑ i, P.rowDim i * (posWitnessSlice x y A i).rank`
+   - Taking Hadamard products (`Cslib.ForMathlib.Matrix.rank_hadamard_le`) with an arbitrary matrix
+     `A` yields the lower-bound criterion
+     `A.rank ≤ ∑ i, P.rowDim i * (posWitnessSlice x y A i).rank`
      (`rank_le_sum_rowDim_mul_rank_posWitnessSlice`,
      `rank_le_size_mul_sup_rank_posWitnessSlice`).
 2. **Monotone formula simulation (`mFormula ≤ mSP`)** (after Karchmer–Wigderson
@@ -85,8 +85,6 @@ ratio are outside the scope of this module.
 
 ## Main definitions
 
-* `Cslib.Circuits.MonotoneSpanProgram.size`: total row count `∑ i, P.rowDim i` of a monotone span
-  program.
 * `Cslib.Circuits.MonotoneSpanProgram.witnessMatrix`: witness matrix for a Boolean predicate `g`,
   retaining `(u, v)` with `g (x u) = true ∧ g (y v) = false`.
 * `Cslib.Circuits.MonotoneSpanProgram.posWitnessSlice`,
@@ -139,12 +137,7 @@ open scoped Matrix
 
 namespace Cslib.Circuits.MonotoneSpanProgram
 
-/-! ### Size, witness matrices, and slices -/
-
-/-- The size of a monotone span program `P` over a finite party set: the total number of matrix
-rows `∑ i, P.rowDim i` ([Gal2001]; [Jukna2012]). -/
-@[expose] def size {F Party : Type*} [Fintype Party] (P : MonotoneSpanProgram F Party) : ℕ :=
-  ∑ i : Party, P.rowDim i
+/-! ### Witness matrices and slices -/
 
 /-- The witness matrix of a Boolean predicate `g : Finset Party → Bool` on `A : Matrix U V F`:
 retains `(u, v)` when `g (x u) = true` and `g (y v) = false`, and zeros all other entries. -/
@@ -372,7 +365,8 @@ theorem rank_le_sum_rowDim_mul_rank_posWitnessSlice [Fintype Party] [DecidableEq
       ≤ ∑ i : Party, (Matrix.of fun u v => posWitnessSlice x y A i u v * R i u v).rank :=
         Matrix.rank_finset_sum_le Finset.univ _
     _ ≤ ∑ i : Party, (posWitnessSlice x y A i).rank * (R i).rank :=
-        Finset.sum_le_sum fun i _ => Matrix.rank_hadamard_le (posWitnessSlice x y A i) (R i)
+        Finset.sum_le_sum fun i _ =>
+          Cslib.ForMathlib.Matrix.rank_hadamard_le (posWitnessSlice x y A i) (R i)
     _ ≤ ∑ i : Party, P.rowDim i * (posWitnessSlice x y A i).rank :=
         Finset.sum_le_sum fun i _ =>
           (Nat.mul_le_mul_left _ (hrank i)).trans_eq (Nat.mul_comm _ _)
@@ -1116,10 +1110,7 @@ private theorem two_mul_sum_submodular_le (μ : (Finset Party → Bool) → ℕ)
             Fintype.card ((↥S → Bool) → Bool) * Fintype.card ((↥S → Bool) → Bool) * litSum := by
       have hle := hpair_sum.le.trans (Finset.sum_le_sum fun p _ => hpoint p)
       refine hle.trans_eq ?_
-      simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_prod,
-        smul_eq_mul, Fintype.sum_prod_type]
-      rw [← Finset.mul_sum]
-      ring
+      sum_ring [Finset.card_univ, Fintype.card_prod, smul_eq_mul, Fintype.sum_prod_type]
     rw [hcard_eq, Finset.sum_insert hi]
     calc 2 * ∑ h : (↥(insert i S) → Bool) → Bool, μ (liftT (insert i S) h)
         ≤ Fintype.card ((↥S → Bool) → Bool) * (2 * ∑ h : (↥S → Bool) → Bool, μ (liftT S h)) +
@@ -1199,10 +1190,7 @@ theorem submodular_le_two_mul_sum_literals [Fintype Party] (μ : (Finset Party �
   have hlit_eq :
       (∑ i ∈ Uset, (ν (fun s => decide (i ∈ s)) + ν (fun s => !decide (i ∈ s)))) =
         2 * ∑ i : Party, (μ (fun s => decide (i ∈ s)) + μ (fun s => !decide (i ∈ s))) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp only [ν, Bool.not_not]
-    ring
+    sum_ring [ν, Bool.not_not]
   rw [hlit_eq] at havg
   have hsum_ν : ∑ g : Finset Party → Bool, ν g ≤
       Fintype.card (Finset Party → Bool) *

@@ -13,6 +13,7 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.StatisticalDistance
@@ -222,13 +223,10 @@ theorem dist_mixture_of_dist_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
       · exact absurd (Finset.mem_filter.mpr ⟨Finset.mem_univ i₀, h⟩) hi₀
       · exact h
     have hQ_shift : η₂ ≤ ∑ x, (Q x).toReal * (φ x - a) := by
-      have hPi₀ : a ≤ ∑ x, (P i₀ x).toReal * φ x := by
-        calc a = ∑ x, (P i₀ x).toReal * a := by rw [← Finset.sum_mul, sum_toReal, one_mul]
-          _ ≤ ∑ x, (P i₀ x).toReal * φ x :=
-              Finset.sum_le_sum fun x _ ↦
-                mul_le_mul_of_nonneg_left (hφ x).1 ENNReal.toReal_nonneg
+      have hPi₀ : a ≤ ∑ x, (P i₀ x).toReal * φ x :=
+        le_sum_toReal_mul_of_support (P i₀) fun x _ ↦ (hφ x).1
       have hQsub : ∑ x, (Q x).toReal * (φ x - a) = (∑ x, (Q x).toReal * φ x) - a := by
-        simp [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, sum_toReal]
+        simp [mul_sub, Finset.sum_sub_distrib, sum_toReal_mul_const]
       linarith
     let ψ : α → ℝ := fun x ↦ if x ∈ E then φ x - a else 0
     have hψ0 (x : α) : 0 ≤ ψ x := by
@@ -283,7 +281,7 @@ theorem dist_mixture_of_dist_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
         have hshift_eq :
             (∑ x, (Q x).toReal * (φ x - a)) - (∑ x, (P i x).toReal * (φ x - a)) =
               (∑ x, (Q x).toReal * φ x) - (∑ x, (P i x).toReal * φ x) := by
-          simp [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, sum_toReal]
+          simp [mul_sub, Finset.sum_sub_distrib, sum_toReal_mul_const]
         have hηba : 0 ≤ η₁ * (b - a) := mul_nonneg hη₁ hba.le
         linarith
     have hmix_gap :
@@ -292,14 +290,9 @@ theorem dist_mixture_of_dist_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
       rw [sum_bind_mul w P ψ]
       have hrew : (∑ x, (Q x).toReal * ψ x) - (∑ i, (w i).toReal * ∑ x, (P i x).toReal * ψ x) =
           ∑ i, (w i).toReal * ((∑ x, (Q x).toReal * ψ x) - (∑ x, (P i x).toReal * ψ x)) := by
-        simp [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, sum_toReal]
+        simp [mul_sub, Finset.sum_sub_distrib, sum_toReal_mul_const]
       rw [hrew]
-      calc η₂ - ((Fintype.card ι : ℝ) + 1) * η₁ * (b - a)
-          = ∑ i, (w i).toReal * (η₂ - ((Fintype.card ι : ℝ) + 1) * η₁ * (b - a)) := by
-            rw [← Finset.sum_mul, sum_toReal, one_mul]
-        _ ≤ ∑ i, (w i).toReal * ((∑ x, (Q x).toReal * ψ x) - (∑ x, (P i x).toReal * ψ x)) :=
-            Finset.sum_le_sum fun i _ ↦
-              mul_le_mul_of_nonneg_left (hcomp i) ENNReal.toReal_nonneg
+      exact le_sum_toReal_mul_of_support w fun i _ ↦ hcomp i
     have hdist_mul := sum_sub_le_mul_dist (w.bind P) Q ψ hψ0 hψM
     have hdiv := (div_le_iff₀ hba).mpr (show η₂ - ((Fintype.card ι : ℝ) + 1) * η₁ * (b - a) ≤
         dist (w.bind P) Q * (b - a) by linarith)
@@ -316,11 +309,7 @@ theorem dist_mixture_of_dist_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
         refine Finset.sum_congr rfl fun x _ ↦ ?_
         by_cases hx : x ∈ E <;> simp [hx]
       rw [hEq]
-      calc ∑ i, (w i).toReal * ((P i).toOuterMeasure E).toReal
-          ≤ ∑ i, (w i).toReal * η₁ :=
-            Finset.sum_le_sum fun i _ ↦
-              mul_le_mul_of_nonneg_left (hP_E i (hI₂ i)) ENNReal.toReal_nonneg
-        _ = η₁ := by rw [← Finset.sum_mul, sum_toReal, one_mul]
+      exact sum_toReal_mul_le_of_support w fun i _ ↦ hP_E i (hI₂ i)
     have hQ_E : 1 - (Fintype.card ι : ℝ) * η₁ ≤ (Q.toOuterMeasure E).toReal := by
       linarith [toOuterMeasure_toReal_add_compl Q E]
     have hdist_E : (Q.toOuterMeasure E).toReal - ((w.bind P).toOuterMeasure E).toReal ≤

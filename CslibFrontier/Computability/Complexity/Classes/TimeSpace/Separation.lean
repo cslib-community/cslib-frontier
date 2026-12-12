@@ -34,13 +34,14 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# `MultiTapeTM` time–space lower bounds for nondeterministic linear time
+# Sequential `MultiTapeTM` time–space lower bounds for nondeterministic linear time
 
 Combines the virtual-run alternating speedup (`Cslib.Complexity.mem_SigmaTwoTIME_of_virtualRun`),
 the `Σ₂TIME` slowdown (`Cslib.Complexity.SigmaTwoTIME_succ_pow_subset_NTIME_succ_pow`), and the
-polynomial `NTIME` hierarchy (`Cslib.Complexity.NTIME_succ_pow_ssubset_NTIME_succ_pow`) to prove
-the sequential binary multi-tape Turing machine (`Cslib.Complexity.TISP`) specializations of the
-Fortnow / Lipton–Viglas / Arora–Barak §5.4 time–space lower bounds for `NTIME encBits id`:
+polynomial `NTIME` hierarchy (`Cslib.Complexity.NTIME_succ_pow_ssubset_NTIME_succ_pow`) as an
+intermediate sequential binary multi-tape Turing machine (`Cslib.Complexity.TISP`) step toward
+the random-access TM time–space lower bounds of [AroraBarak09] §5.4, [Fortnow2000], and
+[LiptonViglas1999] (whose random-access `TISP` objective remains open in #2896):
 
 **Model scope & literature comparison (`MultiTapeTM` vs. random-access `TISP`):** The cited
 time–space lower bounds ([AroraBarak09] §5.4, [Fortnow2000], [LiptonViglas1999],
@@ -48,12 +49,12 @@ time–space lower bounds ([AroraBarak09] §5.4, [Fortnow2000], [LiptonViglas199
 input access). Here `Cslib.Complexity.TISP` models sequential binary **multi-tape Turing
 machines** (`MultiTapeTM`) with a single-head sequential read-only input tape, for which sequential
 time–space is a strictly weaker lower-bound model, so a `MultiTapeTM` lower bound does not imply
-the random-access lower bound (which remains open here).
+the random-access lower bound (which remains open in #2896).
 Moreover, for sequential single-head read-only input tapes (`MultiTapeTM`), elementary
 crossing-sequence arguments (Cobham; e.g., on `PALINDROME ∈ DTIME(n) ⊆ NTIME(n)`) already yield
-`T · S = Ω(n²)` (subsuming all exponents `< 2`), so `(6/5, 1/5)` and `√2 - ε` are formalized here
-as the `MultiTapeTM` specialization of the alternation-trading proof rather than a frontier lower
-bound for sequential-input TMs.
+`T · S = Ω(n²)` (subsuming all exponents `< 2`), so the `(6/5, 1/5)` and `√2 - ε` corollaries
+below are formalized as intermediate sequential `MultiTapeTM` alternation-trading steps rather
+than the cited random-access TM theorems or frontier sequential-input lower bounds.
 
 1. **Virtual-padding speedup (`NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP`):**
    if `NTIME(n) ⊆ TISP(t, s)` with `t(m) = O(m ^ (p / q))` and `s(m) = O(m ^ (r / q))`, any
@@ -65,9 +66,11 @@ bound for sequential-input TMs.
    `NTIME_id_not_subset_TISP_rpow`):** whenever `α + 2 * β < 2` and `α * (α + 2 * β) < 2` (`β ≥ 0`),
    composing virtual-padding speedup with `Σ₂TIME` slowdown collapses `NTIME((n + 1) ^ k)` into a
    strictly smaller degree `b < k`, yielding `NTIME(n) ⊄ TISP(⌊n ^ α⌋₊, ⌊n ^ β⌋₊)`.
-3. **Arora–Barak / Fortnow and Lipton–Viglas corollaries:** `NTIME(n) ⊄ TISP(n^{6/5}, n^{1/5})`
-   ([AroraBarak09], §5.4; [Fortnow2000]) and `NTIME(n) ⊄ TISP(n^{√2 - ε}, s(n))` for small
-   polynomial or arbitrary polylogarithmic space ([LiptonViglas1999]).
+3. **Sequential `MultiTapeTM` alternation-trading steps (not the random-access TM theorems;
+   #2896):** `NTIME(n) ⊄ TISP(n^{6/5}, n^{1/5})` (a step after [AroraBarak09], §5.4;
+   [Fortnow2000]) and `NTIME(n) ⊄ TISP(n^{√2 - ε}, s(n))` for small polynomial or arbitrary
+   polylogarithmic space (steps after [LiptonViglas1999]), on sequential `MultiTapeTM` rather than
+   random-access TMs.
 
 **Exponent region note:** Because `Speedup` proves
 `TISP(t, s) ⊆ Σ₂TIME(√t · (s + n log² n + log² t))` rather than `√(t · s)`, the general tradeoff
@@ -86,10 +89,13 @@ region.
 * `Cslib.Complexity.exists_nat_bounds_of_rpow`: real exponents of the region reduce to rational
   ones.
 * `Cslib.Complexity.NTIME_id_not_subset_TISP_rpow`: real-exponent form for `α * (α + 2 * β) < 2`.
-* `Cslib.Complexity.NTIME_id_not_subset_TISP_six_fifths`: `NTIME(n) ⊄ TISP(n^{1.2}, n^{0.2})`.
-* `Cslib.Complexity.NTIME_id_not_subset_TISP_sqrt_two_sub`,
-  `Cslib.Complexity.NTIME_id_not_subset_TISP_sqrt_two_sub_polylog`: Lipton–Viglas `n^(√2 - ε)`
-  lower bounds for small polynomial and polylogarithmic space.
+* `Cslib.Complexity.NTIME_id_not_subset_TISP_sequentialMultiTape_six_fifths`: sequential
+  `MultiTapeTM` step (`NTIME(n) ⊄ TISP(n^{1.2}, n^{0.2})`, after [AroraBarak09] §5.4 /
+  [Fortnow2000]; not the random-access TM theorem, #2896).
+* `Cslib.Complexity.NTIME_id_not_subset_TISP_sequentialMultiTape_sqrt_two_sub`,
+  `Cslib.Complexity.NTIME_id_not_subset_TISP_sequentialMultiTape_sqrt_two_sub_polylog`: sequential
+  `MultiTapeTM` steps (`n^(√2 - ε)` with small polynomial and polylogarithmic space, after
+  [LiptonViglas1999]; not the random-access TM theorems, #2896).
 
 ## References
 
@@ -666,11 +672,12 @@ theorem exists_nat_bounds_of_rpow {α β : ℝ} (hβ : 0 ≤ β) (hlin : α + 2 
       fun m => (floor_rpow_pow_le_succ_pow hβ hr m).trans_eq (Nat.one_mul _).symm,
       hq, hlin', hquad', fun _ => subset_rfl⟩
 
-/-- **Real-exponent `MultiTapeTM` time–space lower bound for `NTIME(n)`:** for `0 ≤ β`,
+/-- **Real-exponent sequential `MultiTapeTM` time–space lower bound for `NTIME(n)`:** for `0 ≤ β`,
 `α + 2 * β < 2`, and `α * (α + 2 * β) < 2`,
 `NTIME encBits id ⊄ TISP encBits (⌊n ^ α⌋₊) (⌊n ^ β⌋₊)` on sequential single-head read-only binary
-multi-tape Turing machines (see module doc for the `MultiTapeTM` vs. random-access
-caveat). -/
+multi-tape Turing machines (not the random-access TM model, which remains open in #2896; on
+sequential multi-tape TMs, Cobham's crossing-sequence argument already yields `T · S = Ω(n²)` even
+for `DTIME(n)`). -/
 theorem NTIME_id_not_subset_TISP_rpow {α β : ℝ} (hβ : 0 ≤ β)
     (hlin : α + 2 * β < 2) (hquad : α * (α + 2 * β) < 2) :
     ¬ NTIME encBits id ⊆
@@ -679,21 +686,26 @@ theorem NTIME_id_not_subset_TISP_rpow {α β : ℝ} (hβ : 0 ≤ β)
     exists_nat_bounds_of_rpow hβ hlin hquad
   exact fun hN => NTIME_id_not_subset_TISP_of_mul_add_lt ht hs hq hlin' hquad' (hN.trans (hsub _))
 
-/-- **`MultiTapeTM` specialization of the Arora–Barak §5.4 / Fortnow (2000) lower bound:**
-`NTIME(n) ⊄ TISP(n^{1.2}, n^{0.2})` on sequential single-head read-only binary multi-tape Turing
-machines (after [AroraBarak09], §5.4; [Fortnow2000], which work on random-access machines; see
-module doc for the sequential `MultiTapeTM` vs. random-access caveat). -/
-theorem NTIME_id_not_subset_TISP_six_fifths :
+/-- Intermediate sequential `MultiTapeTM` step, not the random-access TM lower bound of
+[AroraBarak09] §5.4 / [Fortnow2000] (which remains open in #2896). Because `Cslib.Complexity.TISP`
+models sequential single-head read-only binary multi-tape Turing machines, Cobham's
+crossing-sequence argument already gives `T · S = Ω(n²)` even for `DTIME(n) ⊆ NTIME(n)`, strictly
+subsuming `n^{6/5} · n^{1/5} = n^{7/5}`. Instantiates the alternation-trading bound
+`NTIME_id_not_subset_TISP_rpow` at `(6/5, 1/5)` on sequential `MultiTapeTM` (after [AroraBarak09],
+§5.4; [Fortnow2000]). -/
+theorem NTIME_id_not_subset_TISP_sequentialMultiTape_six_fifths :
     ¬ NTIME encBits id ⊆
       TISP encBits (fun n => ⌊(n : ℝ) ^ (6 / 5 : ℝ)⌋₊) (fun n => ⌊(n : ℝ) ^ (1 / 5 : ℝ)⌋₊) :=
   NTIME_id_not_subset_TISP_rpow (by norm_num) (by norm_num) (by norm_num)
 
-/-- **`MultiTapeTM` specialization of the Lipton–Viglas (1999) lower bound (polynomial space):**
-for every `ε > 0`, some `δ > 0` satisfies `NTIME(n) ⊄ TISP(n^{√2 - ε}, n^δ)` on sequential
-single-head read-only binary multi-tape Turing machines (after [LiptonViglas1999], which works on
-random-access machines; see module doc for the sequential `MultiTapeTM` vs. random-access
-caveat). -/
-theorem NTIME_id_not_subset_TISP_sqrt_two_sub {ε : ℝ} (hε : 0 < ε) :
+/-- Intermediate sequential `MultiTapeTM` step, not the random-access TM lower bound of
+[LiptonViglas1999] (which remains open in #2896). Because `Cslib.Complexity.TISP` models
+sequential single-head read-only binary multi-tape Turing machines, Cobham's crossing-sequence
+argument already gives `T · S = Ω(n²)` even for `DTIME(n) ⊆ NTIME(n)`, strictly subsuming
+`n^{√2 - ε} · n^δ`. Instantiates the alternation-trading bound `NTIME_id_not_subset_TISP_rpow` in
+the sequential `MultiTapeTM` model (polynomial space, after [LiptonViglas1999]): for every `ε > 0`,
+some `δ > 0` satisfies `NTIME(n) ⊄ TISP(n^{√2 - ε}, n^δ)`. -/
+theorem NTIME_id_not_subset_TISP_sequentialMultiTape_sqrt_two_sub {ε : ℝ} (hε : 0 < ε) :
     ∃ δ : ℝ, 0 < δ ∧
       ¬ NTIME encBits id ⊆
         TISP encBits (fun n => ⌊(n : ℝ) ^ (Real.sqrt 2 - ε)⌋₊) (fun n => ⌊(n : ℝ) ^ δ⌋₊) := by
@@ -703,16 +715,19 @@ theorem NTIME_id_not_subset_TISP_sqrt_two_sub {ε : ℝ} (hε : 0 < ε) :
     obtain ⟨δ, hδ, hlin, hquad⟩ := exists_delta_sqrt_two_sub hε hα
     exact ⟨δ, hδ, NTIME_id_not_subset_TISP_rpow hδ.le hlin hquad⟩
 
-/-- **`MultiTapeTM` specialization of the Lipton–Viglas (1999) lower bound (polylogarithmic
-space):** for every `ε > 0` and `d : ℕ`, `NTIME(n) ⊄ TISP(n^{√2 - ε}, (⌊log₂ n⌋ + 1) ^ d)` on
-sequential single-head read-only binary multi-tape Turing machines (after [LiptonViglas1999],
-which works on random-access machines; see module doc for the sequential `MultiTapeTM`
-vs. random-access caveat). -/
-theorem NTIME_id_not_subset_TISP_sqrt_two_sub_polylog {ε : ℝ} (hε : 0 < ε) (d : ℕ) :
+/-- Intermediate sequential `MultiTapeTM` step, not the random-access TM lower bound of
+[LiptonViglas1999] (which remains open in #2896). Because `Cslib.Complexity.TISP` models
+sequential single-head read-only binary multi-tape Turing machines, Cobham's crossing-sequence
+argument already gives `T · S = Ω(n²)` even for `DTIME(n) ⊆ NTIME(n)`. Instantiates
+`NTIME_id_not_subset_TISP_sequentialMultiTape_sqrt_two_sub` for polylogarithmic space (after
+[LiptonViglas1999]): for every `ε > 0` and `d : ℕ`,
+`NTIME(n) ⊄ TISP(n^{√2 - ε}, (⌊log₂ n⌋ + 1) ^ d)`. -/
+theorem NTIME_id_not_subset_TISP_sequentialMultiTape_sqrt_two_sub_polylog {ε : ℝ} (hε : 0 < ε)
+    (d : ℕ) :
     ¬ NTIME encBits id ⊆
       TISP encBits (fun n => ⌊(n : ℝ) ^ (Real.sqrt 2 - ε)⌋₊)
         (fun n => (Nat.log2 n + 1) ^ d) := by
-  obtain ⟨δ, hδ, hnot⟩ := NTIME_id_not_subset_TISP_sqrt_two_sub hε
+  obtain ⟨δ, hδ, hnot⟩ := NTIME_id_not_subset_TISP_sequentialMultiTape_sqrt_two_sub hε
   exact fun hN => hnot (hN.trans (TISP_polylog_subset_rpow hδ d))
 
 end Cslib.Complexity

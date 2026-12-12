@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.OpenState
 import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Two-qubit gadget splicing for degree-3 and degree-4 wire networks
@@ -547,14 +548,7 @@ private theorem openStateTwoDegThree_contract {W : Type} [Fintype W] [DecidableE
     simp only [Fintype.prod_bool]
     exact Fintype.sum_equiv (Equiv.funUnique Unit Bool) _ _ fun _ => mul_comm _ _
   refine hprod_unit.trans ?_
-  simp only [Finset.sum_mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun z₀ _ => ?_
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun z₁ _ => ?_
-  rw [hg_eq z₀ z₁]
-  simp only [Finset.sum_mul]
-  exact Finset.sum_congr rfl fun _ _ => by dsimp only [q₀, q₁]; ring
+  sum_ring [hg_eq, q₀, q₁]
 
 private theorem openStateTwoDegThree_loc {W : Type} [Fintype W] [DecidableEq W]
     {M : Matrix (W → Bool) (W → Bool) ℂ} {s : ℕ} (S : OpenState 3 W M s)

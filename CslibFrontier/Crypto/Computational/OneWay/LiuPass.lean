@@ -197,13 +197,9 @@ private def thresholdValue (γ d c n : ℕ) : ℕ :=
   let m := n + γ * Nat.log 2 n - c
   m - (2 * Nat.log 2 n + 3) - d * (Nat.log 2 m + 1)
 
-private theorem computableInPolyTime_thresholdValue (γ d c : ℕ) :
-    ComputableInPolyTime (thresholdValue γ d c) encUnary encUnary := by
-  realize_ppt [thresholdValue]
-
 private theorem computableInPolyTime_mul_log_two_succ (d : ℕ) :
-    ComputableInPolyTime (fun x : List Bool => d * (Nat.log 2 x.length + 1)) encBits encNat :=
-  ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+    ComputableInPolyTime (fun x : List Bool => d * (Nat.log 2 x.length + 1)) encBits encNat := by
+  realize_ppt
 
 private noncomputable def thresholdDistinguisher (γ d c : ℕ) (H : List Bool → ProbComp ℕ) :
     Distinguisher := fun n y =>
@@ -213,14 +209,7 @@ private noncomputable def thresholdDistinguisher (γ d c : ℕ) (H : List Bool �
 private theorem isPPT_thresholdDistinguisher (γ d c : ℕ) {H : List Bool → ProbComp ℕ}
     (hH : IsPPTOn encBits encNat H) :
     IsPPT encBool (thresholdDistinguisher γ d c H) := by
-  have hthr : ComputableInPolyTime
-      (fun pair : (ℕ × List Bool) × ℕ => thresholdValue γ d c pair.1.1)
-      (encProd (encProd encUnary encBits) encNat) encUnary :=
-    (computableInPolyTime_thresholdValue γ d c).comp (by realize_ppt)
-  refine (hH.preprocess
-    (prepare := fun p : ℕ × List Bool => p.2.take (p.1 + γ * Nat.log 2 p.1 - c))
-    (by realize_ppt)).map_with ?_
-  simpa using hthr.unary_le' (hthr.binary_min_unary' (.snd _ _))
+  realize_ppt [thresholdDistinguisher, thresholdValue]
 
 /-! ### Theorem 5.2: Conditional EP-PRGs imply $K^t$ is mildly hard on average
 (M2a polynomial-threshold form) -/

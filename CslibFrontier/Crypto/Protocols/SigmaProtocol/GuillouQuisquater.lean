@@ -191,8 +191,7 @@ theorem gq_specialHVZK :
     rw [gq_accepts_iff, div_mul_cancel]
   transcript_eq x y hxy c := by
     rw [gq_transcript, gqSimulate]
-    symm
-    relabel_uniform (Equiv.mulRight (x ^ ι c)) with r
+    relabel_uniform ← (Equiv.mulRight (x ^ ι c)) with r
     simp only [Equiv.coe_mulRight, ← hxy, mul_pow, ← pow_mul, mul_comm e (ι c),
       mul_div_cancel_right]
 
@@ -301,8 +300,7 @@ theorem feigeFiatShamir_specialHVZK :
     rw [feigeFiatShamir_accepts_iff, div_mul_cancel]
   transcript_eq x y hxy c := by
     rw [feigeFiatShamir_transcript, ffsSimulate]
-    symm
-    relabel_uniform (Equiv.mulRight (∏ i with c i, x i)) with r
+    relabel_uniform ← (Equiv.mulRight (∏ i with c i, x i)) with r
     have hy : y = fun i => x i ^ 2 := funext fun i => (hxy i).symm
     simp only [Equiv.coe_mulRight, hy, mul_pow, Finset.prod_pow, mul_div_cancel_right]
 

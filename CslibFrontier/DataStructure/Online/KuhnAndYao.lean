@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Online.Randomized
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Lattice.Fold
 
@@ -345,10 +346,8 @@ private theorem not_forall_expectedCost_le_of_yao {P : Problem} {s₀ : P.State}
             rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
       _ ≤ ∑' A, μ A * ((q : ℝ≥0∞) * ∑ i, ν i * (A.cost s₀ (reqs i) : ℝ≥0∞)) :=
             tsum_le_tsum fun A => mul_le_mul_of_nonneg_left (hdet A) zero_le
-      _ = ∑' A, ∑' i, (q : ℝ≥0∞) * (ν i * (μ A * (A.cost s₀ (reqs i) : ℝ≥0∞))) := by
-            refine tsum_congr fun A => ?_
-            rw [tsum_fintype, Finset.mul_sum, Finset.mul_sum]
-            exact Finset.sum_congr rfl fun i _ => by ring
+      _ = ∑' A, ∑' i, (q : ℝ≥0∞) * (ν i * (μ A * (A.cost s₀ (reqs i) : ℝ≥0∞))) :=
+            tsum_congr fun A => by rw [tsum_fintype]; sum_ring
       _ = ∑' i, ∑' A, (q : ℝ≥0∞) * (ν i * (μ A * (A.cost s₀ (reqs i) : ℝ≥0∞))) := tsum_comm
       _ = (q : ℝ≥0∞) * ∑ i, ν i * RandStrategy.expectedCost μ s₀ (reqs i) := by
             rw [tsum_fintype, Finset.mul_sum]
@@ -359,10 +358,8 @@ private theorem not_forall_expectedCost_le_of_yao {P : Problem} {s₀ : P.State}
         ≤ ∑ i, ν i * (c * (P.scheduleCost s₀ (reqs i) (states i) : ℝ≥0∞) + b) :=
             Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hle i) zero_le
       _ = c * opt + b := by
-            simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, hν1, one_mul]
-            congr 1
-            rw [Finset.mul_sum]
-            exact Finset.sum_congr rfl fun i _ => by ring
+            conv_rhs => rw [← one_mul b, ← hν1]
+            sum_ring [opt, mul_add]
   have hcomb : (p : ℝ≥0∞) * opt ≤ c * (q : ℝ≥0∞) * opt + (q : ℝ≥0∞) * b := by
     calc (p : ℝ≥0∞) * opt
         ≤ (q : ℝ≥0∞) * (c * opt + b) := hmean_lb.trans (mul_le_mul_of_nonneg_left hmean_ub zero_le)

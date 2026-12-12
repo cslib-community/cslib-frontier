@@ -611,7 +611,8 @@ private def checkOptWitnesses (pA : Polynomial ℕ) (VA : List Bool × List Bool
 /-- If every `some` entry of `ws` passes `checkOptWitnesses` against `VA`, then every index where
 `ws` is `some` corresponds to a member of `A`. -/
 private theorem mem_of_checkOptWitnesses {A : Set (List Bool)} {pA : Polynomial ℕ}
-    {VA : List Bool × List Bool → Bool} (hVerA : IsVerifier encBits pA VA A)
+    {VA : List Bool × List Bool → Bool} (hVerA : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = pA.eval (encBits a).length ∧ VA (a, w) = true)
     {qs : List (List Bool)} {ws : List (Option (List Bool))}
     (hchk : checkOptWitnesses pA VA qs ws = true) :
     ws.length = qs.length ∧
@@ -664,7 +665,8 @@ private theorem countP_le_and_eq_map_of_imp {β : Type*} (P : β → Bool) :
 
 /-- Construct an option-witness list restricted to a valid subset `mask` of `qs`. -/
 private theorem exists_optWitnesses_of_mask {A : Set (List Bool)} {pA : Polynomial ℕ}
-    {VA : List Bool × List Bool → Bool} (hVerA : IsVerifier encBits pA VA A)
+    {VA : List Bool × List Bool → Bool} (hVerA : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = pA.eval (encBits a).length ∧ VA (a, w) = true)
     (qs : List (List Bool)) (mask : List Bool) (hmlen : mask.length = qs.length)
     (hmimp : ∀ (i : ℕ) (hi : i < qs.length), mask.getD i false = true → qs[i] ∈ A)
     {B : ℕ} (hB : ∀ q ∈ qs, q.length ≤ B) :
@@ -714,7 +716,8 @@ open Classical in
 /-- Construct a witness list `ws : List (Option (List Bool))` certifying every `A`-member in `qs`,
 with encoded length bounded polynomially in `qs.length` and the max word length `B`. -/
 private theorem exists_optWitnesses_of_queries {A : Set (List Bool)} {pA : Polynomial ℕ}
-    {VA : List Bool × List Bool → Bool} (hVerA : IsVerifier encBits pA VA A)
+    {VA : List Bool × List Bool → Bool} (hVerA : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = pA.eval (encBits a).length ∧ VA (a, w) = true)
     (qs : List (List Bool)) {B : ℕ} (hB : ∀ q ∈ qs, q.length ≤ B) :
     ∃ ws : List (Option (List Bool)),
       checkOptWitnesses pA VA qs ws = true ∧
@@ -732,7 +735,8 @@ open Classical in
 every `true` entry certifies membership in `A`, its `id`-count equals `ws.countP Option.isSome`,
 and this count never exceeds the true number of `A`-members in `qs`. -/
 private theorem mask_of_checkOptWitnesses {A : Set (List Bool)} {pA : Polynomial ℕ}
-    {VA : List Bool × List Bool → Bool} (hVerA : IsVerifier encBits pA VA A)
+    {VA : List Bool × List Bool → Bool} (hVerA : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = pA.eval (encBits a).length ∧ VA (a, w) = true)
     {qs : List (List Bool)} {ws : List (Option (List Bool))}
     (hchk : checkOptWitnesses pA VA qs ws = true) :
     (ws.map Option.isSome).length = qs.length ∧
@@ -1309,13 +1313,6 @@ private theorem computableInPolyTime_wagnerBlock {α : Type} {enc : α ↪ List 
     ComputableInPolyTime
       (fun x : α × ℕ => gapBoost (shiftCNF (stride x.1) x.2 (redW x)) x.2)
       (encProd enc encUnary) encCNF := by
-  have _ : ComputableInPolyTime (fun x : α × ℕ => stride x.1) (encProd enc encUnary) encNat :=
-    hstride.comp (.fst _ _)
-  have _ : ComputableInPolyTime (fun x : α × ℕ => x.2) (encProd enc encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (.snd _ _)
-  have _ : ComputableInPolyTime redW (encProd enc encUnary)
-      (encList (encList (encProd encNat encBool))) :=
-    hredW_u.of_enc_eq fun _ => rfl
   have _ := computableInPolyTime_boostClause
   refine (by realize_ppt : ComputableInPolyTime
     (fun x : α × ℕ =>
@@ -1497,12 +1494,9 @@ theorem OddMaxSAT_PNPLogComplete : PolyTimeComplete @PNPLog encCNF OddMaxSAT := 
       if (totalClauses a).testBit 0 then [[(numBlocks a, true)]] else []
   have hnumBlocks : ComputableInPolyTime numBlocks enc encUnary := by
     realize_ppt [numBlocks]
-  have hstride : ComputableInPolyTime stride enc encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
+  have hstride : ComputableInPolyTime stride enc encNat := by realize_ppt [stride]
   have hredW_u : ComputableInPolyTime (fun x : α × ℕ => redW x)
-      (encProd enc encUnary) encCNF :=
-    hredW.comp ((ComputableInPolyTime.fst _ _).prod
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)))
+      (encProd enc encUnary) encCNF := by realize_ppt
   have hblockCNF : ComputableInPolyTime blockCNF (encProd enc encUnary) encCNF :=
     computableInPolyTime_wagnerBlock hstride hredW_u
   have hF : ComputableInPolyTime F enc encCNF := by

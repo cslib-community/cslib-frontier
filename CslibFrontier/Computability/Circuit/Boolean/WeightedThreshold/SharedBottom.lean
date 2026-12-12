@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ThresholdCounting
+import CslibFrontier.Foundations.Data.Finset.CardCover
 
 /-!
 # Restricting depth-two threshold circuits with several outputs
@@ -149,12 +150,10 @@ theorem card_circuitBottomGates_le_size (c : Circuit signature n t) :
 gate. -/
 theorem card_circuitBottomGates_le_wireCount (c : Circuit signature n t) :
     #(circuitBottomGates c) ≤ c.wireCount := by
-  classical
-  have hsub : circuitBottomGates c ⊆ univ.biUnion (gateSupport c.program) := fun k hk => by
-    obtain ⟨o, top, -, hk⟩ := exists_mem_gateSupport_of_mem_circuitBottomGates c hk
-    exact mem_biUnion.mpr ⟨top, mem_univ top, hk⟩
   calc #(circuitBottomGates c) ≤ ∑ gate, #(gateSupport c.program gate) :=
-        (card_le_card hsub).trans card_biUnion_le
+        card_le_sum_card fun k hk =>
+          let ⟨_, top, _, hk⟩ := exists_mem_gateSupport_of_mem_circuitBottomGates c hk
+          ⟨top, mem_univ top, hk⟩
     _ ≤ c.wireCount := by
         rw [Circuit.wireCount, wireCount_eq_inputWireCount_add]
         exact Nat.le_add_left _ _
@@ -175,7 +174,7 @@ theorem card_circuitBottomWeights_le {κ : Type*} [Fintype κ] (c : Circuit sign
 
 /-- The number of bottom gates whose linear threshold function is not forced to a constant outside
 `B` by `w`. -/
-noncomputable def circuitBottomUnforcedConstCount (c : Circuit signature n t)
+@[expose] noncomputable def circuitBottomUnforcedConstCount (c : Circuit signature n t)
     (B : Finset (Fin n)) (w : Fin n → Bool) : ℕ :=
   #{k ∈ circuitBottomGates c |
     ¬ ForcedToConst (ltfEval (inputWeight c.program k) (c.program.lines k).op.threshold) B w}
@@ -191,8 +190,7 @@ noncomputable def circuitBottomUnforcedAtMostOneCount (c : Circuit signature n t
 theorem circuitBottomUnforcedAtMostOneCount_le_circuitBottomUnforcedConstCount
     (c : Circuit signature n t) (B : Finset (Fin n)) (w : Fin n → Bool) :
     circuitBottomUnforcedAtMostOneCount c B w ≤ circuitBottomUnforcedConstCount c B w :=
-  card_le_card fun _ hk => mem_filter.mpr
-    ⟨(mem_filter.mp hk).1, fun h => (mem_filter.mp hk).2 h.forcedToAtMostOne⟩
+  card_filter_le_card_filter fun _ _ hk h => hk h.forcedToAtMostOne
 
 /-! ### Collapse of every output over the shared bottom weights -/
 

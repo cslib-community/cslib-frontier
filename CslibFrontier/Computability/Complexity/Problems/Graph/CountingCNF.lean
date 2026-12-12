@@ -854,10 +854,7 @@ private theorem polyTime_perfectMatchingBlock :
         let cl := seqExactlyOneClause q.1.edgeList.length curBase q.2.1
         cl.gates ++ [(.and, [curAcc, cl.outWire])])
       (encProd encGraph (encProd (encList encUnary) encUnary)) (encList encGate) := by
-  let E := encProd encGraph (encProd (encList encUnary) encUnary)
-  have hE := computableInPolyTime_edgeList
-  have hfl : ComputableInPolyTime (fun q : Graph × (List ℕ × ℕ) =>
-      (q.1.perfectMatchingWires.take q.2.2).flatten.length) E encUnary := by fun_prop
+  have _ := computableInPolyTime_edgeList
   refine ComputableInPolyTime.of_enc_eq (encMid := encList encGate)
     (f := fun q : Graph × (List ℕ × ℕ) =>
       let curBase := 1 + (3 * (q.1.perfectMatchingWires.take q.2.2).flatten.length +
@@ -871,7 +868,6 @@ private theorem polyTime_perfectMatchingBlock :
 private theorem polyTime_perfectMatchingGates :
     ComputableInPolyTime (fun G : Graph => G.perfectMatchingCircuit.gates)
       encGraph (encList encGate) := by
-  have hzip := (zipIdx (encList encUnary)).comp polyTime_perfectMatchingWires
   have hfold : ComputableInPolyTime
       (fun G : Graph => (Op.const true, ([] : List ℕ)) ::
         (G.perfectMatchingWires.zipIdx.flatMap fun p =>
@@ -882,7 +878,7 @@ private theorem polyTime_perfectMatchingGates :
           cl.gates ++ [(.and, [curAcc, cl.outWire])]))
       encGraph (encList encGate) :=
     (const (Op.const true, ([] : List ℕ))).cons'
-      (flatMapWithInput hzip polyTime_perfectMatchingBlock)
+      (flatMapWithInput (by polytime) polyTime_perfectMatchingBlock)
   refine hfold.of_enc_eq fun G => congrArg (encList encGate) ?_
   rw [perfectMatchingCircuit, seqExactlyOneAll]
   dsimp only

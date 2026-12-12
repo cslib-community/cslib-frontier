@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Algebra.CentralSimpleAlgebrasBrauerGroupAndFrobeniusDivAlg
+import CslibFrontier.Foundations.FieldTheory.HilbertNullstellensatzAxGrothendieckAndArtinSchreier
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import Mathlib.RingTheory.SimpleRing.Congr
 
@@ -32,13 +33,13 @@ an ordinary `module` client (plain `import` only, zero `Real`, zero `Complex`, z
    counterexample over `ZMod 2`, full 3-way dichotomy on both division `ℍ[ℚ]` and split
    `ℍ[ℚ, 1, 1]`, `2`-torsion and Hilbert-symbol bilinearity, Hamilton `ℍ[ℚ]` nontriviality, and
    Albert's isotropic witness proving `¬ IsDivisionRingProp (ℍ[ℚ] ⊗[ℚ] ℍ[ℚ])`.
-4. **Witt's (1931) theorem, trivial Brauer groups, Artin–Schreier real closure, & Frobenius's
-   (1878) real-closed classification:** concrete `ZMod 5` and `AlgebraicClosure ℚ` Brauer-triviality
-   witnesses, `QuadraticAlgebra ℚ (-1) 0` arithmetic + `¬ IsRealClosed ℚ`, and a binder-free
-   concrete real-closed field witness via `exists_isRealClosed_field` exercising all conjuncts of
-   `quadraticAlgebra_neg_one_isAlgClosed`, `frobenius_real_closed_div_alg_classification`, and
-   `brauerGroupRealClosedMulEquiv_apply`.
-5. **100% `#guard_msgs #print axioms` audit** covering all `30` public declarations in
+4. **Trivial Brauer groups and real-closed generalization of Frobenius's (1878) classification:**
+   concrete `ZMod 5` and `AlgebraicClosure ℚ` Brauer-triviality witnesses,
+   `QuadraticAlgebra ℚ (-1) 0` arithmetic + `¬ IsRealClosed ℚ`, and a binder-free concrete
+   real-closed field witness via `artin_schreier_exists_realClosure` on `ℚ` exercising all
+   conjuncts of `frobenius_real_closed_div_alg_classification`, `brauerGroupRealClosedMulEquiv`,
+   and `brauerGroupRealClosedMulEquiv_apply`.
+5. **100% `#guard_msgs #print axioms` audit** covering all `27` public declarations in
    `Cslib.Algebra.BrauerAndCentralSimple`.
 -/
 
@@ -341,10 +342,10 @@ example :
     norm_num at h10
   exact ⟨hu0, hnotdiv⟩
 
-/-! ### 4. Witt (1931), trivial Brauer groups, Artin–Schreier, and Frobenius (1878) -/
+/-! ### 4. Trivial Brauer groups and Frobenius (1878) -/
 
-/-- Concrete `wedderburn_finite_division_ring_comm` and `instSubsingletonBrauerGroupOfFinite` over
-`ZMod 5`: `ℍ[ZMod 5, 2, 3]` has trivial Brauer class `1`. -/
+/-- Concrete `instSubsingletonBrauerGroupOfFinite` over `ZMod 5`:
+`ℍ[ZMod 5, 2, 3]` has trivial Brauer class `1`. -/
 example :
     let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
     let _ : IsSimpleRing ℍ[ZMod 5, (2 : ZMod 5), (3 : ZMod 5)] :=
@@ -353,10 +354,9 @@ example :
     let _ : Algebra.IsCentral (ZMod 5) ℍ[ZMod 5, (2 : ZMod 5), (3 : ZMod 5)] :=
       (quaternionAlgebra_csa_and_norm_mul (K := ZMod 5) (a := 2) (b := 3)
         (by decide) (by decide) (by decide)).right.left
-    (∀ x y : ZMod 5, x * y = y * x) ∧
-      brauerClass (ZMod 5) ℍ[ZMod 5, (2 : ZMod 5), (3 : ZMod 5)] = 1 := by
+    brauerClass (ZMod 5) ℍ[ZMod 5, (2 : ZMod 5), (3 : ZMod 5)] = 1 := by
   let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
-  exact ⟨wedderburn_finite_division_ring_comm, Subsingleton.elim _ _⟩
+  exact Subsingleton.elim _ _
 
 /-- Concrete `instSubsingletonBrauerGroupOfIsAlgClosed` on `AlgebraicClosure ℚ`:
 `[ℍ[AlgebraicClosure ℚ]] = 1` in `BrauerGroup (AlgebraicClosure ℚ)`. -/
@@ -410,14 +410,14 @@ example :
     have h2dvd1 : 2 ∣ 1 := hcop ▸ Nat.dvd_gcd ⟨k, hk⟩ hev_den
     omega
 
-/-- **100% binder-free** witness unpacking `exists_isRealClosed_field` to exercise full-conjunct
-`quadraticAlgebra_neg_one_isAlgClosed`, `frobenius_real_closed_div_alg_classification`,
-`brauerGroupRealClosedMulEquiv`, and `brauerGroupRealClosedMulEquiv_apply` without `Real`. -/
+/-- **100% binder-free** witness instantiating a concrete real-closed field via
+`artin_schreier_exists_realClosure` on `ℚ` to exercise full-conjunct
+`frobenius_real_closed_div_alg_classification`, `brauerGroupRealClosedMulEquiv`, and
+`brauerGroupRealClosedMulEquiv_apply` without `Real`. -/
 example :
     ∃ (R : Type) (instF : Field R) (instRC : IsRealClosed R),
       let _ : Field R := instF
       let _ : IsRealClosed R := instRC
-      IsAlgClosed (QuadraticAlgebra R (-1) 0) ∧
       ((Nonempty (QuadraticAlgebra R (-1) 0 ≃ₐ[R] R) ∨
         Nonempty (QuadraticAlgebra R (-1) 0 ≃ₐ[R] QuadraticAlgebra R (-1) 0) ∨
         Nonempty (QuadraticAlgebra R (-1) 0 ≃ₐ[R] ℍ[R])) ∧
@@ -429,18 +429,20 @@ example :
         brauerGroupRealClosedMulEquiv (R := R) 1 = Multiplicative.ofAdd (0 : ZMod 2) ∧
         brauerGroupRealClosedMulEquiv (R := R) (brauerClass R ℍ[R]) =
           Multiplicative.ofAdd (1 : ZMod 2) := by
-  obtain ⟨R, instF, instRC⟩ := exists_isRealClosed_field
-  let _ : Field R := instF
-  let _ : IsRealClosed R := instRC
-  have h2R : (2 : R) ≠ 0 := by norm_num
-  have hm1R : (-1 : R) ≠ 0 := by norm_num
-  obtain ⟨hHsimp, hHcent, _⟩ := quaternionAlgebra_csa_and_norm_mul h2R hm1R hm1R
-  exact ⟨R, instF, instRC,
-    quadraticAlgebra_neg_one_isAlgClosed,
-    frobenius_real_closed_div_alg_classification (R := R) (QuadraticAlgebra R (-1) 0),
-    hHsimp, hHcent, brauerGroupRealClosedMulEquiv_apply (R := R)⟩
+  have hQord : (Subsemiring.nonneg ℚ).IsOrdering :=
+    (Cslib.FieldTheory.NullstellensatzAndArtinSchreier.rat_and_ratFunc_artin_positivity.left
+      (Subsemiring.nonneg ℚ)).mpr rfl
+  obtain ⟨E, instRC, _, _, _⟩ :=
+    Cslib.FieldTheory.NullstellensatzAndArtinSchreier.artin_schreier_exists_realClosure hQord
+  let _ : IsRealClosed E := instRC
+  have h2E : (2 : E) ≠ 0 := by norm_num
+  have hm1E : (-1 : E) ≠ 0 := by norm_num
+  obtain ⟨hHsimp, hHcent, _⟩ := quaternionAlgebra_csa_and_norm_mul h2E hm1E hm1E
+  exact ⟨E, inferInstance, instRC,
+    frobenius_real_closed_div_alg_classification (R := E) (QuadraticAlgebra E (-1) 0),
+    hHsimp, hHcent, brauerGroupRealClosedMulEquiv_apply (R := E)⟩
 
-/-! ### 5. Exhaustive `#print axioms` audit (`100%` of all `30` public declarations) -/
+/-! ### 5. Exhaustive `#print axioms` audit (`100%` of all `27` public declarations) -/
 
 /--
 info: 'Cslib.Algebra.BrauerAndCentralSimple.IsDivisionRingProp'
@@ -590,13 +592,6 @@ depends on axioms: [propext, Classical.choice, Quot.sound]
 #print axioms albert_biquaternion_division_iff
 
 /--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.wedderburn_finite_division_ring_comm'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms wedderburn_finite_division_ring_comm
-
-/--
 info: 'Cslib.Algebra.BrauerAndCentralSimple.instSubsingletonBrauerGroupOfIsAlgClosed'
 depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
@@ -616,20 +611,6 @@ depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms instFactNotSqNegOne
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.exists_isRealClosed_field'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_isRealClosed_field
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.quadraticAlgebra_neg_one_isAlgClosed'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms quadraticAlgebra_neg_one_isAlgClosed
 
 /--
 info: 'Cslib.Algebra.BrauerAndCentralSimple.frobenius_real_closed_div_alg_classification'

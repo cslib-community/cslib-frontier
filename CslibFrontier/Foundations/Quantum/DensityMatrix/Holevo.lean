@@ -17,11 +17,11 @@ import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDataProcessing
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDomination
 import CslibFrontier.Probability.Divergence
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Data.Matrix.Block
 import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Von Neumann entropy, Holevo's bound, and superdense-coding optimality
@@ -289,13 +289,8 @@ private theorem cfc_diagonal_real (f : ℝ → ℝ) (d : ι → ℝ) :
 theorem vonNeumannEntropy_diagonal (d : ι → ℝ) :
     vonNeumannEntropy (diagonal fun i => (d i : ℂ)) =
       (∑ i, Real.negMulLog (d i)) / Real.log 2 := by
-  unfold vonNeumannEntropy
-  rw [cfc_diagonal_real Real.log d, diagonal_mul_diagonal, trace_diagonal, Complex.re_sum]
-  congr 1
-  rw [← Finset.sum_neg_distrib]
-  refine sum_congr rfl fun i _ => ?_
-  rw [← Complex.ofReal_mul, Complex.ofReal_re, Real.negMulLog]
-  ring
+  sum_ring [vonNeumannEntropy, cfc_diagonal_real Real.log d, diagonal_mul_diagonal, trace_diagonal,
+    Complex.re_sum, ← Complex.ofReal_mul, Complex.ofReal_re, Real.negMulLog]
 
 /-- Rectangular isometries preserve von Neumann entropy. -/
 theorem vonNeumannEntropy_conj_isometry {V : Matrix κ ι ℂ} (hV : Vᴴ * V = 1)
@@ -863,17 +858,8 @@ theorem holevoInformation_kraus_le [Fintype X] [Fintype ι'] [DecidableEq ι']
   have hΦ_avg : partialTraceRight (classicalQuantumState p (fun x => Φ (ρ x))) =
       Φ (partialTraceRight (classicalQuantumState p ρ)) := by
     rw [partialTraceRight_classicalQuantumState, partialTraceRight_classicalQuantumState]
-    dsimp only [Φ]
-    simp only [Finset.smul_sum]
-    rw [Finset.sum_comm]
-    refine sum_congr rfl fun a _ => ?_
     ext i' j'
-    simp only [Matrix.sum_apply, Matrix.smul_apply, Matrix.mul_apply, Complex.real_smul,
-      Finset.mul_sum, Finset.sum_mul]
-    rw [Finset.sum_comm]
-    refine sum_congr rfl fun _ _ => ?_
-    rw [Finset.sum_comm]
-    exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+    sum_ring [Φ, Matrix.sum_apply, Matrix.smul_apply, Matrix.mul_apply, Complex.real_smul]
   refine le_of_mul_le_mul_left ?_ (Real.log_pos (by norm_num : (1 : ℝ) < 2))
   rw [log_two_mul_holevoInformation_eq_sum p hΦ_dens, log_two_mul_holevoInformation_eq_sum p hρ]
   refine Finset.sum_le_sum fun x _ => ?_

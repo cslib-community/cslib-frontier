@@ -8,43 +8,45 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.MedianTrick
-public import Mathlib.Algebra.BigOperators.Expect
-import CslibFrontier.Foundations.Data.Finset.Expect.Chebyshev
-import CslibFrontier.Probability.KWiseIndependent.SecondMoment
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.FieldSimp
+public import CslibFrontier.Probability.PMF.Variance
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Union
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
 /-!
 # The median-of-means estimator
 
-Given an estimator `g : Ω → ℝ` of its mean `𝔼 g`, with sample `x` drawn uniformly from a finite
-type `Ω`, the **median-of-means** estimator `Cslib.Probability.medianOfMeans g ω` draws `2 r`
-groups of `k` independent samples `ω i l`, averages each group, and reports the median of the
-`2 r` averages. An average of `k` samples has `k` times smaller variance
-(`Cslib.Probability.expect_expect_sub_sq`), so by Chebyshev's inequality at most a third of the
-groups miss `𝔼 g` by more than `t` once the variance of `g` is at most `k t² / 3`; the median
-misses only when at least half of the groups do, which happens for at most an `(8 / 9) ^ r`
-fraction of the samples (`Cslib.Probability.dens_abs_medianOfMeans_sub_gt_le`). This is the
-amplification step of the frequency moment estimators of Alon, Matias and Szegedy
-[AlonMatiasSzegedy1999, Theorem 2.2]. Probabilities over the samples are densities `Finset.dens`.
-
-The last step is the **median trick** [Chakrabarti2025, Section 2.4]
-(`Cslib.Probability.dens_abs_median_sub_gt_le`, in `CslibFrontier.Probability.MedianTrick`), which
-holds for any estimate that misses by more than `t` with probability at most `1 / 3`, whatever its
-distribution; the Count-Sketch uses it for estimates that are not averages.
+Given an estimator `g : Ω → ℝ` under a finite distribution `p : PMF Ω`, the **median-of-means**
+estimator `Cslib.Probability.medianOfMeans g ω` draws `2 r` independent groups of `k` independent
+samples `ω i l` (`Cslib.Probability.medianOfMeansPMF p r k`), averages each group, and reports the
+median of the `2 r` averages. Each group average has `k` times smaller variance
+(`Cslib.Probability.PMF.variance_iid_expect`, specialized to uniform averages as
+`Cslib.Probability.expect_expect_sub_sq`), so by Chebyshev's inequality at most a third of the
+groups miss the mean by more than `ε` once `3 * PMF.variance p g ≤ k * ε ^ 2`; the median trick
+(`Cslib.Probability.pmf_iid_abs_median_sub_gt_le`) then gives failure probability at most
+`(8 / 9) ^ r` (`Cslib.Probability.pmf_medianOfMeans_abs_sub_gt_le`, with simultaneous union bound
+`pmf_medianOfMeans_simultaneous_le`, and uniform density form `dens_abs_medianOfMeans_sub_gt_le`).
+This is the amplification step of the frequency
+moment estimators of Alon, Matias and Szegedy [AlonMatiasSzegedy1999, Theorem 2.2].
 
 ## Main definitions
 
 * `Cslib.Probability.medianOfMeans`: the median of `2 r` averages of `k` samples.
+* `Cslib.Probability.medianOfMeansPMF`: joint `PMF` of `2 r` independent groups of `k` i.i.d.
+  samples.
 
 ## Main results
 
-* `Cslib.Probability.expect_expect_sub_sq`: the variance of an average of `k` independent samples.
-* `Cslib.Probability.dens_abs_medianOfMeans_sub_gt_le`: the median of means misses the mean by
-  more than `t` with probability at most `(8 / 9) ^ r`.
+* `Cslib.Probability.pmf_medianOfMeans_abs_sub_gt_le`: weighted-`PMF` median-of-means misses the
+  mean by more than `ε` with probability at most `(8 / 9) ^ r`.
+* `Cslib.Probability.pmf_medianOfMeans_simultaneous_le`: simultaneous union bound over finitely
+  many observables.
+* `Cslib.Probability.expect_expect_sub_sq`: the variance of an average of `k` independent uniform
+  samples.
+* `Cslib.Probability.dens_abs_medianOfMeans_sub_gt_le`: uniform density median-of-means tail bound.
 
 ## References
 
@@ -60,28 +62,81 @@ namespace Cslib.Probability
 open Finset Fintype
 open scoped BigOperators
 
-variable {Ω : Type*} [Fintype Ω]
-
 /-- The **median-of-means** estimate from `2 r` groups of `k` samples of `g`: the median of the
 `2 r` group averages. -/
-@[expose] noncomputable def medianOfMeans {r k : ℕ} (g : Ω → ℝ) (ω : Fin (2 * r) → Fin k → Ω) : ℝ :=
+@[expose] noncomputable def medianOfMeans {Ω : Type*} {r k : ℕ} (g : Ω → ℝ)
+    (ω : Fin (2 * r) → Fin k → Ω) : ℝ :=
   median fun i => 𝔼 l, g (ω i l)
+
+/-- Joint sampling distribution of `2 r` independent groups, each consisting of `K` i.i.d. draws
+from `p`, matching the sample space of `medianOfMeans`. -/
+@[expose] noncomputable def medianOfMeansPMF {α : Type*} (p : PMF α) (r K : ℕ) :
+    PMF (Fin (2 * r) → Fin K → α) :=
+  PMF.iid (PMF.iid p K) (2 * r)
+
+/-- **Median of means for finite `PMF`** [AlonMatiasSzegedy1999, Theorem 2.2]: if `0 < K`,
+`0 ≤ ε`, and `3 * PMF.variance p g ≤ K * ε ^ 2`, then `medianOfMeans g` misses `PMF.expect p g`
+by more than `ε` under `medianOfMeansPMF p r K` with probability at most `(8 / 9) ^ r`. -/
+theorem pmf_medianOfMeans_abs_sub_gt_le {α : Type*} [Fintype α] (p : PMF α)
+    {r K : ℕ} (hK : 0 < K) (g : α → ℝ) {ε : ℝ} (hε : 0 ≤ ε)
+    (hvar : 3 * PMF.variance p g ≤ (K : ℝ) * ε ^ 2) :
+    ((medianOfMeansPMF p r K).toOuterMeasure
+      {ω | ε < |medianOfMeans g ω - PMF.expect p g|}).toReal ≤ (8 / 9) ^ r := by
+  have hbatch :
+      ((PMF.iid p K).toOuterMeasure
+        {v | ε < |(𝔼 l, g (v l)) - PMF.expect p g|}).toReal ≤ 1 / 3 := by
+    rcases hε.eq_or_lt with rfl | hε'
+    · have h0 : PMF.variance p g = 0 := le_antisymm (by linarith) (PMF.variance_nonneg p g)
+      have hconst : ∀ x ∈ p.support, g x = PMF.expect p g := fun x hx => by
+        have hterm := (Finset.sum_eq_zero_iff_of_nonneg fun _ _ =>
+          mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)).mp h0 x (mem_univ x)
+        have hpos : (p x).toReal ≠ 0 :=
+          ENNReal.toReal_ne_zero.mpr ⟨(p.mem_support_iff x).mp hx, p.apply_ne_top x⟩
+        exact sub_eq_zero.mp <| (pow_eq_zero_iff two_ne_zero).mp <|
+          (mul_eq_zero.mp hterm).resolve_left hpos
+      have : Nonempty (Fin K) := ⟨⟨0, hK⟩⟩
+      have hzero : (PMF.iid p K).toOuterMeasure
+          {v | (0 : ℝ) < |(𝔼 l, g (v l)) - PMF.expect p g|} = 0 :=
+        PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun v hv => by
+          have hv' : ∀ l, g (v l) = PMF.expect p g :=
+            fun l => hconst (v l) ((PMF.mem_support_iid_iff p v).mp hv l)
+          simp [hv']
+      rw [hzero, ENNReal.toReal_zero]
+      positivity
+    · have hdenom : 0 < (K : ℝ) * ε ^ 2 := mul_pos (Nat.cast_pos.mpr hK) (sq_pos_of_pos hε')
+      refine (PMF.iid_expect_abs_sub_gt_le p hK g hε').trans ?_
+      rw [div_le_div_iff₀ hdenom (by norm_num : (0 : ℝ) < 3)]
+      linarith
+  have hmed := pmf_iid_abs_median_sub_gt_le (PMF.iid p K)
+    (fun v => 𝔼 l, g (v l)) hbatch (by norm_num) r
+  simpa only [medianOfMeansPMF, medianOfMeans,
+    show (4 * (1 / 3 : ℝ) * (1 - 1 / 3)) = 8 / 9 by norm_num] using hmed
+
+/-- Simultaneous weighted-`PMF` median-of-means bound over a finite index type `β`: if every
+`j : β` satisfies `3 * PMF.variance p (g j) ≤ K * ε ^ 2`, then the probability that any `j : β`
+misses its mean by more than `ε` is at most `Fintype.card β * (8 / 9) ^ r`. -/
+theorem pmf_medianOfMeans_simultaneous_le {α β : Type*} [Fintype α] [Fintype β]
+    (p : PMF α) (g : β → α → ℝ) {r K : ℕ} (hK : 0 < K) {ε : ℝ} (hε : 0 ≤ ε)
+    (hvar : ∀ j : β, 3 * PMF.variance p (g j) ≤ (K : ℝ) * ε ^ 2) :
+    ((medianOfMeansPMF p r K).toOuterMeasure
+      {ω | ∃ j : β, ε < |medianOfMeans (g j) ω - PMF.expect p (g j)|}).toReal ≤
+      (Fintype.card β : ℝ) * (8 / 9) ^ r := by
+  rw [← Finset.card_univ]
+  exact PMF.toOuterMeasure_toReal_le_card_mul (medianOfMeansPMF p r K) Finset.univ
+    (fun j => {ω | ε < |medianOfMeans (g j) ω - PMF.expect p (g j)|})
+    (fun _ ⟨j, hj⟩ => ⟨j, Finset.mem_univ j, hj⟩)
+    (fun j _ => pmf_medianOfMeans_abs_sub_gt_le p hK (g j) hε (hvar j))
+
+variable {Ω : Type*} [Fintype Ω]
 
 /-- The average of `k` independent samples of `g` has `k` times smaller variance. -/
 theorem expect_expect_sub_sq [Nonempty Ω] {k : ℕ} [NeZero k] (g : Ω → ℝ) :
     𝔼 ω : Fin k → Ω, (𝔼 l, g (ω l) - 𝔼 x, g x) ^ 2 = (𝔼 x, (g x - 𝔼 y, g y) ^ 2) / k := by
-  classical
-  have hk : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne k)
-  have key := (isKWiseIndependentHash_id (X := Fin k) (Y := Ω) 2).expect_sq_sum univ
-    (fun _ y => (g y - 𝔼 x, g x) / k) fun l _ => by
-      simp only [← expect_div, expect_sub_distrib, Fintype.expect_const, sub_self, zero_div]
-  simp only [id] at key
-  have hrw (ω : Fin k → Ω) : 𝔼 l, g (ω l) - 𝔼 x, g x = ∑ l, (g (ω l) - 𝔼 x, g x) / k := by
-    rw [← sum_div, sum_sub_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
-      Fintype.expect_eq_sum_div_card (fun l => g (ω l)), Fintype.card_fin]
-    field_simp
-  simp only [hrw, key, div_pow, ← expect_div, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-  field_simp
+  have h := PMF.variance_iid_expect (PMF.uniformOfFintype Ω) (NeZero.pos k) g
+  rw [PMF.variance, PMF.expect_iid_expect _ (NeZero.pos k), PMF.iid_uniformOfFintype,
+    PMF.expect_uniformOfFintype, PMF.variance_uniformOfFintype] at h
+  rw [← PMF.expect_uniformOfFintype]
+  exact h
 
 /-- **Median of means** [AlonMatiasSzegedy1999, Theorem 2.2]: if `g` has variance at most
 `k t² / 3` (`0 ≤ t`), the median of `2 r` averages of `k` independent samples of `g` is farther
@@ -91,23 +146,10 @@ theorem dens_abs_medianOfMeans_sub_gt_le [Nonempty Ω] {r k : ℕ} [NeZero k] (g
     (dens {ω : Fin (2 * r) → Fin k → Ω | t < |medianOfMeans g ω - 𝔼 x, g x|} : ℝ) ≤
       (8 / 9) ^ r := by
   classical
-  set μ := 𝔼 x, g x
-  have hk : (0 : ℝ) < k := Nat.cast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne k))
-  have hbad : (dens {ω : Fin k → Ω | t < |𝔼 l, g (ω l) - μ|} : ℝ) ≤ 1 / 3 := by
-    rcases ht.eq_or_lt with rfl | ht
-    · have h0 : 𝔼 x, (g x - μ) ^ 2 = 0 :=
-        le_antisymm (by linarith) (Finset.expect_nonneg fun _ _ => sq_nonneg _)
-      have hconst (x : Ω) : g x = μ :=
-        sub_eq_zero.1 <| (pow_eq_zero_iff two_ne_zero).1 <|
-          (Finset.expect_eq_zero_iff_of_nonneg (fun _ _ => sq_nonneg _)).1 h0 x (mem_univ x)
-      have : Nonempty (Fin k) := ⟨⟨0, Nat.pos_of_ne_zero (NeZero.ne k)⟩⟩
-      rw [filter_false_of_mem fun ω _ => by simp [hconst],
-        dens_empty, NNRat.cast_zero]
-      positivity
-    · refine (Fintype.dens_lt_abs_le_expect_sq_div_sq
-        (fun ω : Fin k → Ω => 𝔼 l, g (ω l) - μ) ht).trans ?_
-      rw [expect_expect_sub_sq, div_le_iff₀ (sq_pos_of_pos ht), div_le_iff₀ hk]
-      nlinarith [hvar]
-  exact dens_abs_median_sub_gt_le (fun ω : Fin k → Ω => 𝔼 l, g (ω l)) hbad r
+  have h := pmf_medianOfMeans_abs_sub_gt_le (PMF.uniformOfFintype Ω) (r := r) (NeZero.pos k) g
+    ht (by rwa [PMF.variance_uniformOfFintype])
+  rw [medianOfMeansPMF, PMF.iid_uniformOfFintype, PMF.iid_uniformOfFintype,
+    PMF.expect_uniformOfFintype, PMF.toOuterMeasure_uniformOfFintype_toReal] at h
+  simpa only [Finset.nnratCast_dens, Set.mem_ofPred_eq] using h
 
 end Cslib.Probability

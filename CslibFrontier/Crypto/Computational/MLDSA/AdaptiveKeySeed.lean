@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.Hellinger
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Adaptive key-seed prediction and the signed ML-DSA forgery bound
@@ -69,10 +70,7 @@ private theorem amps_bind_le {β : Type} [Finite β] (p : PMF β)
         simp only [PMF.bind_apply_toReal]
         exact mul_le_mul_of_nonneg_left (PMF.sq_sqrt_mean_sub_le p _ _
           (fun _ => ENNReal.toReal_nonneg) (fun _ => ENNReal.toReal_nonneg)) ENNReal.toReal_nonneg
-    _ = ∑ a, (p a).toReal * ‖amps (f a) - amps (g a)‖ ^ 2 := by
-      simp only [amps_sq, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun i _ => mul_left_comm ..
+    _ = ∑ a, (p a).toReal * ‖amps (f a) - amps (g a)‖ ^ 2 := by sum_ring [amps_sq]
     _ ≤ ∑ a, (p a).toReal * r ^ 2 := Finset.sum_le_sum fun a _ =>
       mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (norm_nonneg _) (h a) 2) ENNReal.toReal_nonneg
     _ = r ^ 2 := by rw [← Finset.sum_mul, PMF.sum_toReal, one_mul]
@@ -112,10 +110,7 @@ private theorem scored_bound {C : QuantumSigningForger} {α : Type} {prog : Prog
     _ ≤ ∑ seed, w seed * (4 * j * ∑ i ∈ Finset.range j, h seed i) :=
       Finset.sum_le_sum fun seed _ => mul_le_mul_of_nonneg_left
         (scored_gap_le cost (G seed) H sign test d log tape) ENNReal.toReal_nonneg
-    _ = 4 * j * ∑ i ∈ Finset.range j, ∑ seed, w seed * h seed i := by
-      simp only [Finset.mul_sum]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun seed _ => mul_left_comm ..
+    _ = 4 * j * ∑ i ∈ Finset.range j, ∑ seed, w seed * h seed i := by sum_ring
     _ ≤ 4 * j * ∑ _i ∈ Finset.range j, (1 / 2 ^ 256 : ℝ) := by
       gcongr with i
       exact mean_keySeed_hit prog s H out sign d log tape i
@@ -228,7 +223,7 @@ query. The background success term includes every classical signing request. -/
 theorem sqrt_maskSeedGame_le (C : QuantumSigningForger) (s : Level) (base : Xofs)
     {a b n m : ℕ} (ha : 1024 ≤ a) (hb : 128 ≤ b) (hn : C.SigningCallsLe n)
     (hsize : n ≤ 2 ^ 256) (hm : C.XofCallsLe m) (score : SignedMatrixTrial s → Bool) :
-    let view := C.maskSeedGame s base ha ((by decide : 64 ≤ 128).trans hb) hn hsize
+    let view := C.maskSeedGame s base ha ((by decide : 64 ≤ 128).trans hb) hsize
     √(Game.succProbability (view true score) : ℝ) ≤
       √(Game.succProbability (view false score) : ℝ) +
       2 * m * √(2 * n / 2 ^ 256) * (√(2 / 2 ^ 256) + m * (2 / 2 ^ 128)) := by
@@ -248,15 +243,12 @@ theorem sqrt_maskSeedGame_le (C : QuantumSigningForger) (s : Level) (base : Xofs
   have sq : (√(Game.succProbability (view true score) : ℝ) -
       √(Game.succProbability (view false score) : ℝ)) ^ 2 ≤ loss ^ 2 := by
     refine (C.maskSeedGame_sq_sqrt_sub_le s base ha ((by decide : 64 ≤ 128).trans hb)
-      hn hsize hm score).trans ?_
+      hsize hm score).trans ?_
     calc
       _ ≤ 4 * m * ∑ _i ∈ Finset.range m, (rate * pred m ^ 2) :=
         mul_le_mul_of_nonneg_left (Finset.sum_le_sum bound) (by positivity)
       _ = _ := by
-        have hrate : 0 ≤ rate := by positivity
-        simp only [loss, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_pow,
-          Real.sq_sqrt hrate]
-        ring
+        sum_ring [loss, Finset.card_range, mul_pow, Real.sq_sqrt (by positivity : 0 ≤ rate)]
   exact sub_le_iff_le_add'.mp ((le_abs_self _).trans ((sq_le_sq₀ (abs_nonneg _)
     (by positivity)).mp (by simpa only [sq_abs] using sq)))
 
@@ -282,7 +274,7 @@ theorem randomPrefixGame_forgery_le_of_query_budget (C : QuantumSigningForger) (
   let fresh := trial.map (·.any SignedMatrixTrial.newDigestWin)
   let priv := C.privateMaskSeedGame s base a b
   let view (shared : Bool) := C.maskSeedGame s base ha ((by decide : 64 ≤ 894).trans hb)
-    hn hsize shared SignedMatrixTrial.newDigestWin
+    hsize shared SignedMatrixTrial.newDigestWin
   have birthday : dist fresh (view true) ≤ ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 257 :=
     C.dist_matrixTrial_sharedMaskSeedGame s base ha hb hn hsize _
   have ref : dist (view false) priv ≤ n / 2 ^ 256 :=

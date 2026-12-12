@@ -12,9 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
@@ -91,20 +90,9 @@ coefficients charged in binary. -/
     (hp : ComputableInPolyTime p encIn encNat)
     (hz : ComputableInPolyTime z encIn (encList encIntBin)) :
     ComputableInPolyTime (fun x => normalize (p x) (z x)) encIn encRationalVector := by
-  have hcast := ComputableInPolyTime.intBin_natCast.comp hp
-  have hdot : ComputableInPolyTime
-      (fun x => ListMatrix.dotProduct (z x).length (z x) (z x)) encIn encIntBin := by
-    have hargs : ComputableInPolyTime (fun x => ((z x).length, z x, z x)) encIn
-        (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))) := by fun_prop
-    exact ComputableInPolyTime.listDotProduct.comp hargs
-  have habs := ComputableInPolyTime.intBin_natAbs.comp hdot
-  have hsquare : ComputableInPolyTime
-      (fun x => (p x) ^ 2 * (ListMatrix.dotProduct (z x).length (z x) (z x)).natAbs)
-      encIn encNat := by
-    fun_prop
-  have hroot := ComputableInPolyTime.binary_sqrt.comp hsquare
-  unfold normalize
-  fun_prop
+  have _ := ComputableInPolyTime.listDotProduct
+  have _ := ComputableInPolyTime.binary_sqrt
+  polytime [normalize]
 
 private theorem sqrt_scale_error {p q : ℕ} (hp : 0 < p) {r : ℝ}
     (hr : 1 ≤ r) (hq : r ^ 2 = (q : ℝ)) :

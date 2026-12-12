@@ -17,6 +17,7 @@ public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.CardEmbedding
@@ -51,8 +52,6 @@ De Morgan circuits augmented with black-box `n`-to-`n` permutation oracle gates.
   `Fin N` `N! - 1` times equals its inverse.
 * `Cslib.Circuits.Boolean.Iteration.oracle_batch_inversion_finite_lower_bound`: exact finite
   advice–query compression lower bound for `1 ≤ k < N` and `m = r * k ≤ N`.
-* `Cslib.Circuits.Boolean.Iteration.oracle_batch_inversion_finite_lower_bound_single_batch`: exact
-  finite lower bound for a single batch `m = k ≤ N` (including `k = N`, with zero Case-2 term).
 * `Cslib.Circuits.Boolean.Iteration.oracle_batch_inversion_tradeoff`: asymptotic advice–query
   tradeoff `S + 1 ≥ (3ε / 16) n 2^n ∨ (1 ≤ Q ∧ (S + 1) Q ≥ (ε² / 8) k n 2^n)`.
 * `Cslib.Circuits.Boolean.Iteration.permOracleCircuit_wires_ge_mul`: the `x ↦ !x` lower bound
@@ -1100,70 +1099,6 @@ theorem oracle_batch_inversion_finite_lower_bound {N k r S Q : ℕ}
   have hcancel := le_of_mul_le_mul_left htotal (mul_pos hY_card_pos hN_fac_pos)
   linarith
 
-/-- **Theorem 4 (Part 1, single-batch boundary `m = k ≤ N`, including `k = N`)**: When `r = 1`
-(`m = k`), every element of `Y` lies in the single batch `B`, so zero Case-2 hints are emitted
-and `S + 1 ≥ log₂(k!) - k * (1 + ⌈log₂ k⌉)` without requiring `k < N`. -/
-theorem oracle_batch_inversion_finite_lower_bound_single_batch {N k S Q : ℕ}
-    (hkN : k ≤ N)
-    (advice : Equiv.Perm (Fin N) → BitString S)
-    (alg : BitString S → (Fin k ↪ Fin N) → QueryTree N (Fin k → Fin N) Q)
-    (halg : ∀ π B j, (alg (advice π) B).eval π j = π.symm (B j)) :
-    Real.logb 2 (k.factorial : ℝ) - (k : ℝ) * (1 + (Nat.clog 2 k : ℝ)) ≤ (S : ℝ) + 1 := by
-  classical
-  have hm : 1 * k ≤ N := by simpa only [Nat.one_mul] using hkN
-  let Y : Fin (1 * k) ↪ Fin N := ⟨Fin.castLE hm, Fin.castLE_injective hm⟩
-  have hperm_card : Fintype.card (Equiv.Perm (Fin N)) = N.factorial := by
-    rw [Fintype.card_perm, Fintype.card_fin]
-  have hN_fac_pos : (0 : ℝ) < (N.factorial : ℝ) := by exact_mod_cast Nat.factorial_pos N
-  have hkraft : (N.factorial : ℝ) * Real.logb 2 (N.factorial : ℝ) ≤
-      ∑ π : Equiv.Perm (Fin N), ((encodePerm advice alg Y π).length : ℝ) :=
-    sum_encodePerm_length_ge_kraft advice alg halg Y
-  have hother_empty : ∀ (π : Equiv.Perm (Fin N)) (i : Fin 1), otherPreimage Y π i = ∅ := by
-    intro π i
-    ext x
-    simp only [mem_otherPreimage_iff, Finset.notMem_empty, iff_false, not_and, not_not]
-    rintro ⟨p, hp⟩
-    refine ⟨(finProdFinEquiv.symm p).2, ?_⟩
-    have hi : (finProdFinEquiv.symm p).1 = i := Subsingleton.elim _ _
-    change Y (finProdFinEquiv (i, (finProdFinEquiv.symm p).2)) = π x
-    rwa [← hi, Prod.mk.eta, Equiv.apply_symm_apply]
-  have hlen : ∀ π : Equiv.Perm (Fin N),
-      ((encodePerm advice alg Y π).length : ℝ) ≤
-        (S : ℝ) + (Real.logb 2 (N.factorial : ℝ) - Real.logb 2 (k.factorial : ℝ) + 1) +
-          (k : ℝ) * (1 + (Nat.clog 2 k : ℝ)) := by
-    intro π
-    have hlen_split : (encodePerm advice alg Y π).length =
-        S + (Cslib.BitString.encodeFintype (extMap Y π)).length +
-          (encodeBatches advice alg Y π 1 le_rfl (initKnown Y π)).1.length := by
-      simp only [encodePerm, List.length_append, List.length_ofFn]
-    have hfield2 : ((Cslib.BitString.encodeFintype (extMap Y π)).length : ℝ) ≤
-        Real.logb 2 (N.factorial : ℝ) - Real.logb 2 (k.factorial : ℝ) + 1 := by
-      simpa only [Nat.one_mul] using length_encodeFintype_extMap_le hm Y π
-    have hfield3_nat :
-        (encodeBatches advice alg Y π 1 le_rfl (initKnown Y π)).1.length ≤
-          k * (1 + Nat.clog 2 k) := by
-      have h3 := encodeBatches_length_le advice alg Y π 1 le_rfl (initKnown Y π)
-      simp only [Nat.one_mul, hother_empty, Finset.inter_empty, Finset.card_empty,
-        Finset.sum_const_zero, zero_mul, add_zero] at h3
-      exact h3
-    have hfield3 : ((encodeBatches advice alg Y π 1 le_rfl (initKnown Y π)).1.length : ℝ) ≤
-        (k : ℝ) * (1 + (Nat.clog 2 k : ℝ)) := by
-      exact_mod_cast hfield3_nat
-    have hsplit_real : ((encodePerm advice alg Y π).length : ℝ) =
-        (S : ℝ) + ((Cslib.BitString.encodeFintype (extMap Y π)).length : ℝ) +
-          ((encodeBatches advice alg Y π 1 le_rfl (initKnown Y π)).1.length : ℝ) := by
-      exact_mod_cast hlen_split
-    linarith
-  have htotal : (N.factorial : ℝ) * Real.logb 2 (N.factorial : ℝ) ≤
-      (N.factorial : ℝ) *
-        ((S : ℝ) + (Real.logb 2 (N.factorial : ℝ) - Real.logb 2 (k.factorial : ℝ) + 1) +
-          (k : ℝ) * (1 + (Nat.clog 2 k : ℝ))) := by
-    calc _ ≤ ∑ π : Equiv.Perm (Fin N), ((encodePerm advice alg Y π).length : ℝ) := hkraft
-      _ ≤ ∑ _π : Equiv.Perm (Fin N), _ := Finset.sum_le_sum fun π _ => hlen π
-      _ = _ := by rw [Finset.sum_const, Finset.card_univ, hperm_card, nsmul_eq_mul]
-  have hcancel := le_of_mul_le_mul_left htotal hN_fac_pos
-  linarith
-
 /-! ### Part 2: Asymptotic advice–query tradeoff -/
 
 /-- Elementary factorial lower bound `m * log₂(m / e) ≤ log₂(m!)` for `m ≥ 1`, derived directly
@@ -1172,19 +1107,7 @@ private theorem mul_logb_div_exp_le_logb_factorial {m : ℕ} (hm : 1 ≤ m) :
     (m : ℝ) * Real.logb 2 ((m : ℝ) / Real.exp 1) ≤ Real.logb 2 (m.factorial : ℝ) := by
   have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
   have hfac_pos : (0 : ℝ) < (m.factorial : ℝ) := by exact_mod_cast Nat.factorial_pos m
-  have hexp_pos : (0 : ℝ) < Real.exp 1 := Real.exp_pos 1
-  have hterm : (m : ℝ) ^ m / (m.factorial : ℝ) ≤ (Real.exp 1) ^ m := by
-    have h := Real.pow_div_factorial_le_exp (m : ℝ) hm_pos.le m
-    rw [← Real.exp_natCast_mul, mul_one]
-    exact h
-  have hpow : ((m : ℝ) / Real.exp 1) ^ m ≤ (m.factorial : ℝ) := by
-    rw [div_pow, div_le_iff₀ (pow_pos hexp_pos m)]
-    have hmul := mul_le_mul_of_nonneg_right hterm hfac_pos.le
-    rw [div_mul_cancel₀ _ hfac_pos.ne'] at hmul
-    linarith [mul_comm ((Real.exp 1) ^ m) (m.factorial : ℝ)]
-  have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
-    (pow_pos (div_pos hm_pos hexp_pos) m) hpow
-  rwa [Real.logb_pow] at hlog
+  real_log [Real.logb, Real.pow_div_factorial_le_exp (m : ℝ) hm_pos.le m]
 
 /-- Simplified finite lower bound at `N = 2 ^ n` using `m! ≥ (m / e)^m`, `⌈log₂ k⌉ < log₂ k + 1`,
 and `⌈log₂ m⌉ ≤ n`. -/
@@ -1214,17 +1137,7 @@ private theorem finite_lower_bound_simplified {n k r S Q : ℕ}
   have hclog_m : (Nat.clog 2 m : ℝ) ≤ (n : ℝ) := by exact_mod_cast hclog_m_nat
   have hlog_eq :
       Real.logb 2 ((m : ℝ) / Real.exp 1) - (Real.logb 2 (k : ℝ) + 2) =
-        Real.logb 2 ((r : ℝ) / (4 * Real.exp 1)) := by
-    have hm_real : (m : ℝ) = (r : ℝ) * (k : ℝ) := by exact_mod_cast rfl
-    have h4 : Real.logb 2 (4 : ℝ) = 2 := by
-      rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.logb_pow,
-        Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
-      norm_num
-    rw [hm_real, Real.logb_div (mul_pos hr_pos hk_pos).ne' (Real.exp_pos 1).ne',
-      Real.logb_mul hr_pos.ne' hk_pos.ne',
-      Real.logb_div hr_pos.ne' (mul_pos (by norm_num : (0 : ℝ) < 4) (Real.exp_pos 1)).ne',
-      Real.logb_mul (by norm_num : (4 : ℝ) ≠ 0) (Real.exp_pos 1).ne', h4]
-    ring
+        Real.logb 2 ((r : ℝ) / (4 * Real.exp 1)) := by real_log [m, Real.logb]
   have hterm1 : (m : ℝ) * Real.logb 2 ((r : ℝ) / (4 * Real.exp 1)) ≤
       Real.logb 2 (m.factorial : ℝ) - (m : ℝ) * (1 + (Nat.clog 2 k : ℝ)) := by
     have h1 : (m : ℝ) * (1 + (Nat.clog 2 k : ℝ)) ≤ (m : ℝ) * (Real.logb 2 (k : ℝ) + 2) :=
@@ -1287,10 +1200,8 @@ private theorem large_n_bounds_of_eps {n : ℕ} {ε : ℝ}
 private theorem eps_mul_le_logb_div_four_exp {x r : ℝ}
     (hr : 4 * Real.exp 1 * (2 : ℝ) ^ x ≤ r) :
     x ≤ Real.logb 2 (r / (4 * Real.exp 1)) := by
-  have hdiv : (2 : ℝ) ^ x ≤ r / (4 * Real.exp 1) :=
-    (le_div_iff₀ (by positivity)).mpr (by linarith)
-  have h := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) (by positivity) hdiv
-  rwa [Real.logb_rpow (by norm_num) (by norm_num)] at h
+  have : 0 < r := lt_of_lt_of_le (by positivity) hr
+  real_log [Real.logb, hr]
 
 /-- **Theorem 4 (Part 2, asymptotic advice–query tradeoff)**: For `0 < ε < 1 / 4`, `n` with
 `2^(ε * n) ≥ 32 * e / ε`, `1 ≤ k ≤ 2^((1 - 2ε) n)`, and `Q ≤ (ε / (32 * e)) * 2^((1 - ε) n)`
@@ -1318,14 +1229,8 @@ theorem oracle_batch_inversion_tradeoff {n k S Q : ℕ} {ε : ℝ}
   have hk_real_pos : (0 : ℝ) < (k : ℝ) := by exact_mod_cast hk_pos
   -- Relate `2^((1 - 2ε) n)` and `2^((1 - ε) n)` to `2^n` and `2^(ε n)`.
   have hpow2 : (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ)) * ((2 : ℝ) ^ (ε * (n : ℝ))) ^ 2 = (2 : ℝ) ^ n := by
-    rw [sq, ← Real.rpow_add (by norm_num : (0 : ℝ) < 2),
-      ← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-    have hexp : (1 - 2 * ε) * (n : ℝ) + (ε * (n : ℝ) + ε * (n : ℝ)) = (n : ℝ) := by ring
-    rw [hexp, Real.rpow_natCast]
-  have hpow1 : (2 : ℝ) ^ ((1 - ε) * (n : ℝ)) * (2 : ℝ) ^ (ε * (n : ℝ)) = (2 : ℝ) ^ n := by
-    rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-    have hexp : (1 - ε) * (n : ℝ) + ε * (n : ℝ) = (n : ℝ) := by ring
-    rw [hexp, Real.rpow_natCast]
+    real_log
+  have hpow1 : (2 : ℝ) ^ ((1 - ε) * (n : ℝ)) * (2 : ℝ) ^ (ε * (n : ℝ)) = (2 : ℝ) ^ n := by real_log
   have hk_mul_sq : (k : ℝ) * ((2 : ℝ) ^ (ε * (n : ℝ))) ^ 2 ≤ (2 : ℝ) ^ n := by
     calc (k : ℝ) * ((2 : ℝ) ^ (ε * (n : ℝ))) ^ 2
         ≤ (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ)) * ((2 : ℝ) ^ (ε * (n : ℝ))) ^ 2 := by gcongr
@@ -2143,25 +2048,9 @@ theorem permOracleCircuit_batch_inversion_lower_bound {n k s G : ℕ} {ε : ℝ}
         linarith
       have hsqrt_le : Real.sqrt ((k : ℝ) * (s : ℝ) * (2 : ℝ) ^ n) ≤
           (s : ℝ) * (2 : ℝ) ^ ((1 - ε) * (n : ℝ)) := by
-        rw [Real.sqrt_le_left (by positivity)]
-        have hpow : ((2 : ℝ) ^ ((1 - ε) * (n : ℝ))) ^ 2 =
-            (2 : ℝ) ^ n * (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ)) := by
-          rw [sq, ← Real.rpow_add (by norm_num : (0 : ℝ) < 2),
-            ← Real.rpow_natCast (2 : ℝ) n, ← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-          congr 1
-          ring
-        have hs_ge1 : (1 : ℝ) ≤ (s : ℝ) := by exact_mod_cast hs_pos_nat
-        have hks : (k : ℝ) ≤ (s : ℝ) * (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ)) := by
-          calc (k : ℝ) ≤ (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ)) := hk_le
-            _ = 1 * (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ)) := (one_mul _).symm
-            _ ≤ (s : ℝ) * (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ)) :=
-                mul_le_mul_of_nonneg_right hs_ge1 (by positivity)
-        calc (k : ℝ) * (s : ℝ) * (2 : ℝ) ^ n
-            ≤ ((s : ℝ) * (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ))) * ((s : ℝ) * (2 : ℝ) ^ n) := by
-              have := mul_le_mul_of_nonneg_right hks (by positivity : 0 ≤ (s : ℝ) * (2 : ℝ) ^ n)
-              linarith
-          _ = (s : ℝ) ^ 2 * ((2 : ℝ) ^ n * (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ))) := by ring
-          _ = ((s : ℝ) * (2 : ℝ) ^ ((1 - ε) * (n : ℝ))) ^ 2 := by rw [← hpow]; ring
+        have hk0 : (0 : ℝ) < k := by exact_mod_cast hk_pos
+        have hs1 : (1 : ℝ) ≤ s := by exact_mod_cast hs_pos_nat
+        real_log [hk_le]
       have hconst : ε / 100 ≤ ε / (32 * Real.exp 1) := by
         rw [div_le_div_iff₀ (by norm_num : (0 : ℝ) < 100) (by positivity)]
         have : 32 * Real.exp 1 ≤ 100 := by linarith

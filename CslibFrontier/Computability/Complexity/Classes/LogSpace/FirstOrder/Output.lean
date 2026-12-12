@@ -64,11 +64,11 @@ of the tuple into block `m`, changing no other register. -/
 theorem reaches_coordinatesCode {d m b n u : ℕ} (hP : P.CodeAt b (coordinatesCode d m b))
     (hu : u < n ^ d) (hnB : n ≤ B) (regs : List ℕ) (h0 : regs.getD 0 0 = n)
     (h4 : regs.getD 4 0 = u) (hlen : tupleReg d m d ≤ regs.length) (hB : ∀ r ∈ regs, r ≤ B) :
-    ∃ regs', P.Reaches w (P.Running B) (b, regs) (b + d, regs') ∧
+    ∃ regs', P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨b + d, regs'⟩ ∧
       regs'.length = regs.length ∧ (∀ i < d, regs'.getD (tupleReg d m i) 0 = u / n ^ i % n) ∧
       (∀ r, (∀ i < d, r ≠ tupleReg d m i) → regs'.getD r 0 = regs.getD r 0) ∧
       ∀ r ∈ regs', r ≤ B := by
-  have key : ∀ k ≤ d, ∃ regs', P.Reaches w (P.Running B) (b, regs) (b + k, regs') ∧
+  have key : ∀ k ≤ d, ∃ regs', P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨b + k, regs'⟩ ∧
       regs'.length = regs.length ∧ (∀ i < k, regs'.getD (tupleReg d m i) 0 = u / n ^ i % n) ∧
       (∀ r, (∀ i < k, r ≠ tupleReg d m i) → regs'.getD r 0 = regs.getD r 0) ∧
       ∀ r ∈ regs', r ≤ B := by
@@ -130,12 +130,12 @@ variable {v'} in
 /-- The rejection routine emits exactly the fixed malformed target and halts. -/
 theorem reachesOut_rejectCode {b : ℕ} (hP : P.CodeAt b (rejectCode v' b)) (regs : List ℕ)
     (hB : ∀ r ∈ regs, r ≤ B) :
-    P.ReachesOut w (P.Active B) (b, regs) (b + (v'.count + 2), regs)
+    P.ReachesOut w (P.Active B) ⟨b, regs⟩ ⟨b + (v'.count + 2), regs⟩
       (List.replicate (v'.count + 2) false) ∧ P.instr (b + (v'.count + 2)) = .halt [] := by
   rw [rejectCode, codeAt_append, List.length_ofFn] at hP
   refine ⟨?_, (codeAt_cons.mp hP.2).1⟩
   have key : ∀ k ≤ v'.count + 2, P.ReachesOut w (P.Active B)
-      (b + (v'.count + 2 - k), regs) (b + (v'.count + 2), regs) (List.replicate k false) := by
+      ⟨b + (v'.count + 2 - k), regs⟩ ⟨b + (v'.count + 2), regs⟩ (List.replicate k false) := by
     intro k
     induction k with
     | zero => exact fun _ => by simpa using ReachesOut.refl _

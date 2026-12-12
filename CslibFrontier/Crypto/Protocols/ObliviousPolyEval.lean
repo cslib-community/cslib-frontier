@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
@@ -289,16 +290,12 @@ theorem simCurveDist_apply_of_mem [Fintype F] {dR : ℕ} {y : F} {U : Polynomial
 theorem simCurveDist_apply_of_not_mem [Fintype F] {dR : ℕ} {y : F} {U : Polynomial F}
     (h : ¬ (U.degree < (dR + 1 : ℕ) ∧ U.eval 0 = y)) :
     simCurveDist dR y U = 0 := by
-  classical
-  rw [simCurveDist, PMF.map_apply, tsum_eq_zero_iff]
-  intro u
-  have hneq : ¬ U = Shamir.Polynomial.sharingPolynomial y
-      (Shamir.Polynomial.tailPolynomial dR u) := by
-    rintro rfl
-    refine h ⟨?_, ?_⟩
-    · exact_mod_cast Shamir.Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ y dR u
-    · simp only [Shamir.Polynomial.sharingPolynomial_eval, zero_mul, add_zero]
-  simp only [hneq, ↓reduceIte]
+  rw [simCurveDist]
+  refine Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun u _ hu => ?_
+  rw [← hu] at h
+  exact h ⟨by exact_mod_cast
+      Shamir.Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ y dR u,
+    by simp only [Shamir.Polynomial.sharingPolynomial_eval, zero_mul, add_zero]⟩
 
 /-- **Exact polynomial-level sender privacy (simulation):** whenever `(P.comp S).degree < dR + 1`,
 `maskedCurveDist dR P S` equals `simCurveDist dR (P.eval (S.eval 0))`, depending only on `dR` and

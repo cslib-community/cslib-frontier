@@ -38,6 +38,7 @@ import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Strict-PPT discrete-grid Gaussian and HNF-free quotient samplers
@@ -1051,11 +1052,8 @@ private theorem closeTo_decodeGridPair_idealGridSample {n q : ℕ}
           fun r => gridReduceInt n q T (List.ofFn r)) δ) :
     CloseTo (μ.map (decodeGridPair B q)) (idealGridSample B hB q hq s hs t) δ := by
   have h1 := hclose.map (decodeGridPair B q)
-  rw [map_gridReduceInt_piFin_eq_map_idealGridSample T B hrows hcols hmat hB hq s hs t,
-    PMF.map_comp] at h1
-  have hid : (decodeGridPair B q ∘ gridPairToLists (B := B) (q := q)) = id :=
-    funext decodeGridPair_gridPairToLists
-  rwa [hid, PMF.map_id] at h1
+  rwa [map_gridReduceInt_piFin_eq_map_idealGridSample T B hrows hcols hmat hB hq s hs t,
+    PMF.map_map_eq_self _ decodeGridPair_gridPairToLists] at h1
 
 /-- `CloseTo` guarantee for `sampleGridGaussian` decoded into the typed
 `GridRep B inp.modulus × intLattice B` law `idealGridSample`. -/

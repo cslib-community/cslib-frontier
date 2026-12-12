@@ -49,9 +49,6 @@ SOURCE_CHECK_NAMES = frozenset({
     "Forbid TimeM",
     "Encoding readability ratchet (changed modules)",
     "Encoding readability report",
-    "Projection chain ratchet (changed modules)",
-    "Projection chain report",
-    "Dead code (changed files)",
     "Hardness assumptions locator ratchet",
     "Documentation pins",
     "Dependency pins follow upstream cslib",
@@ -61,11 +58,9 @@ SOURCE_CHECK_NAMES = frozenset({
 PR_NOTICE_NAMES = frozenset({
     "Repeated-proof-block notice (advisory)",
     "Long-proof notice (advisory)",
-    "Tactic adoption and hygiene notice (advisory)",
     "High-fan-in module impact (advisory)",
     "PR description names (advisory)",
     "Quality pass notice (advisory)",
-    "Unused pure-lemma imports (advisory)",
 })
 # The only `run` lines of a mirrored step that the local run does not repeat: they compute CI's
 # base commit, which `full_check.py` passes as `BASE` instead.
@@ -270,7 +265,9 @@ class WorkflowParityTests(unittest.TestCase):
 
     def test_post_build_audits_follow_the_build(self):
         names = [step.name for step in full.STEPS]
-        for audit in ("Tidy statement ratchet", "Result registry references", "Changed-file lints"):
+        for audit in ("Tidy statement ratchet", "Result registry references",
+                      "Changed-file lints", "Dead code (changed files)",
+                      "Projection chain ratchet (changed modules)"):
             self.assertGreater(names.index(audit), names.index("lake build"))
 
     def test_only_pull_requests_and_manual_runs_lint(self):
@@ -485,10 +482,16 @@ class AncestorHandoffFailurePolicyTests(unittest.TestCase):
         readers = [step for step in self.steps
                    if step.get("run", "").find("scripts/cache_handoff.py restore") >= 0]
         self.assertEqual([step.get("id") for step in readers],
-                         ["ancestor-handoff", "pr-handoff", "main-handoff"])
+                         ["ancestor-handoff", "pr-handoff", "main-handoff", "pr-publication"])
         for step in readers:
-            self.assertIn("HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}", step["env"])
             self.assertIn("GH_TOKEN: ${{ github.token }}", step["env"])
+            if step["id"] == "pr-publication":  # Uses gh only, never the ranged build downloader.
+                self.assertIn("steps.remote-cache.outputs.miss == 'true'", step["if"])
+                self.assertIn("runner.environment == 'github-hosted'", step["if"])
+                self.assertIn("github.base_ref == 'main'", step["if"])
+                self.assertNotIn("continue-on-error", step)
+            else:
+                self.assertIn("HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}", step["env"])
 
     def test_no_later_step_runs_after_the_guard_fails(self):
         # A failed step skips every later step whose condition has no status function. Those that
@@ -614,7 +617,8 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertEqual(step.get("id"), "packages-cache")
         self.assertEqual(step["continue-on-error"], "true")
         self.assertEqual(step["if"], self.ENABLED)
-        self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}")
+        self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}\n"
+                         "lookup-only: ${{ steps.lake-volume.outputs.hit == 'true' }}")
 
     def test_merge_group_handoff_staging_requires_restored_packages_cache(self):
         stage = self.step("Stage merge-group build outputs")
@@ -696,12 +700,15 @@ class SplitLakeRestoreTests(unittest.TestCase):
 
     def test_only_main_pushes_save_the_packages_entry_once_per_pins(self):
         save = self.step("Save .lake/packages to the Actions cache")
+        self.assertEqual(save.get("id"), "save-packages")
         self.assertEqual(save["if"], "${{ !cancelled() && " + self.MAIN + " && " + self.ENABLED
                          + " && steps.packages-cache.outputs.cache-primary-key != ''"
                          " && steps.packages-cache.outputs.cache-hit != 'true'"
                          # Later jobs skip the Mathlib download after a hit, so they never repair
                          # an entry saved after a failed download (#12389).
-                         " && steps.mathlib-cache.outputs.restored == 'true'"
+                         # A hit on the cache volume has the same guarantee (#12122).
+                         " && (steps.mathlib-cache.outputs.restored == 'true' ||"
+                         " steps.lake-volume.outputs.hit == 'true')"
                          " && steps.build.outcome == 'success' }}")
         self.assertEqual(save["continue-on-error"], "true")
         self.assertEqual(save["with"], "\n".join([
@@ -713,7 +720,9 @@ class SplitLakeRestoreTests(unittest.TestCase):
     def test_superseded_entries_are_deleted_by_a_main_push_job_after_the_snapshot_save(self):
         name = "Delete superseded .lake entries from the Actions cache"
         self.assertNotIn(name, self.names)
-        self.assertEqual(self.step("Save .lake/build to the Actions cache").get("id"), "save-build")
+        save_build = self.step("Save .lake/build to the Actions cache")
+        self.assertEqual(save_build.get("id"), "save-build")
+        self.assertIn("vars.ENABLE_ACTIONS_BUILD_SNAPSHOT == 'true'", save_build["if"])
         # The job that builds pull requests and merge groups cannot write to Actions.
         build = job_lines(self.text, "lean-checks")
         build = build[:build.index("    steps:")]
@@ -721,13 +730,18 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertNotIn("      actions: write", build)
         self.assertIn("      packages-key: ${{ steps.packages-cache.outputs.cache-primary-key }}",
                       build)
+        self.assertIn(
+            "      packages-ready: ${{ (steps.packages-cache.outputs.cache-hit == 'true' || "
+            "steps.save-packages.outcome == 'success') && 'true' || '' }}", build)
         self.assertIn("      snapshot-key: ${{ steps.save-build.outcome == 'success' && "
                       "steps.lake-cache.outputs.cache-primary-key || '' }}", build)
         job = job_lines(self.text, "prune-lake-caches")
         job = [line.strip() for line in job[:job.index("    steps:")]]
         for line in ("needs: lean-checks", "continue-on-error: true", "actions: write",
                      "${{ !cancelled() && " + self.MAIN + " &&",
-                     "needs.lean-checks.outputs.snapshot-key != '' }}"):
+                     "needs.lean-checks.outputs.packages-key != '' &&",
+                     "(needs.lean-checks.outputs.snapshot-key != '' ||",
+                     "needs.lean-checks.outputs.packages-ready == 'true') }}"):
             self.assertIn(line, job)
         checkout, prune = job_steps(self.text, "prune-lake-caches")
         self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
@@ -742,6 +756,11 @@ class SplitLakeRestoreTests(unittest.TestCase):
         gate = job_steps(self.text, "cold-cache-gate")
         env = next(step["env"] for step in gate if "env" in step)
         self.assertIn(f"LAKE_KEY_PREFIX: {self.PACKAGES_KEY}", env)
+        select = job_steps(self.text, "select-checks")
+        probe = next(step for step in select if step.get("id") == "cold-cache")
+        self.assertIn(f"LAKE_KEY_PREFIX: {self.PACKAGES_KEY}", probe["env"])
+        self.assertEqual(probe.get("continue-on-error"), "true")
+        self.assertIn("timeout-minutes", probe)
 
     def test_other_workflows_read_both_entries_with_the_same_keys(self):
         for name in ("guide.yml", "daily-lint.yml"):
@@ -902,18 +921,27 @@ class AdvisoryNoticeTests(unittest.TestCase):
         lean_steps = job_steps(self.text, "lean-checks")
         names = [s.get("name") for s in lean_steps]
         parallel_idx = names.index("Parallel-definition and duplicate-statement notices (advisory)")
+        tactic_idx = names.index("Tactic adoption and hygiene notice (advisory)")
+        pure_idx = names.index("Unused private and pure-lemma imports (advisory)")
         upload_idx = names.index("Upload early Lean advisory notices")
         self.assertGreater(parallel_idx, names.index("lake lint"))
-        self.assertEqual(upload_idx, parallel_idx + 1)
+        self.assertEqual(tactic_idx, parallel_idx + 1)
+        self.assertEqual(pure_idx, tactic_idx + 1)
+        self.assertEqual(upload_idx, pure_idx + 1)
         self.assertLess(upload_idx, names.index("Tidy statement ratchet"))
         self.assertLess(upload_idx, names.index("Changed-file lints"))
         parallel_step = lean_steps[parallel_idx]
+        tactic_step = lean_steps[tactic_idx]
+        pure_step = lean_steps[pure_idx]
         upload_step = lean_steps[upload_idx]
-        self.assertEqual(parallel_step.get("if"), "github.event_name == 'pull_request'")
-        self.assertEqual(parallel_step.get("continue-on-error"), "true")
-        self.assertIn("lean-advisory-notices.md", parallel_step["run"])
-        self.assertIn("--summary-file", parallel_step["run"])
-        self.assertNotIn("| tee", parallel_step["run"])
+        for step in (parallel_step, tactic_step, pure_step):
+            self.assertEqual(step.get("if"), "github.event_name == 'pull_request'")
+            self.assertEqual(step.get("continue-on-error"), "true")
+            self.assertIn("lean-advisory-notices.md", step["run"])
+            self.assertIn("--summary-file", step["run"])
+            self.assertNotIn("| tee", step["run"])
+        self.assertIn("scripts/frontier_lint.py tactics", tactic_step["run"])
+        self.assertIn("scripts/frontier_lint.py dead-code --pure-imports", pure_step["run"])
         self.assertEqual(upload_step.get("if"), "github.event_name == 'pull_request'")
         self.assertEqual(upload_step.get("continue-on-error"), "true")
 

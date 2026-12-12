@@ -60,27 +60,9 @@ open scoped ENNReal NNReal
 
 variable (F : PrimeOrderGroupFamily)
 
-attribute [local fun_prop] isPPTOn_sampleExp computableInPolyTime_decodeCramerShoupPublicKeyWords
-  computableInPolyTime_splitCramerShoupQuery
-
-@[local fun_prop]
-private theorem computableInPolyTime_extractCramerShoupTuple_comp
-    {γ : Type} {encIn : γ ↪ List Bool} {ct ad : γ → List Bool}
-    (hct : ComputableInPolyTime ct encIn encBits)
-    (had : ComputableInPolyTime ad encIn encBits) :
-    ComputableInPolyTime (fun a => extractCramerShoupTuple (ct a) (ad a)) encIn encBits :=
-  computableInPolyTime_extractCramerShoupTuple.comp (hct.prod had)
-
-@[local fun_prop]
-private theorem computableInPolyTime_encodeCramerShoupPublicKey_comp
-    {γ : Type} {encIn : γ ↪ List Bool} {d : γ → F.Desc} {u : γ → List Bool}
-    {sk : γ → CramerShoupSK ℕ}
-    (hd : ComputableInPolyTime d encIn F.encDesc)
-    (hu : ComputableInPolyTime u encIn encBits)
-    (hsk : ComputableInPolyTime sk encIn encCramerShoupSK) :
-    ComputableInPolyTime (fun a => F.encodeCramerShoupPublicKey (d a) (u a) (sk a))
-      encIn encBits :=
-  F.computableInPolyTime_encodeCramerShoupPublicKey.comp (hd.prod (hu.prod hsk))
+attribute [local fun_prop] computableInPolyTime_decodeCramerShoupPublicKeyWords
+  computableInPolyTime_splitCramerShoupQuery computableInPolyTime_extractCramerShoupTuple
+  computableInPolyTime_encodeCramerShoupPublicKey
 
 @[local fun_prop]
 private theorem computableInPolyTime_decodeCramerShoup_comp
@@ -122,31 +104,6 @@ noncomputable def sampleCramerShoupSK (n : ℕ) (d : F.Desc) :
   let p₁ ← F.sampleCramerShoupPair n d
   let p₂ ← F.sampleCramerShoupPair n d
   return ⟨p.1, p.2, p₁.1, p₁.2, p₂.1, p₂.2⟩
-
-@[local fun_prop]
-private theorem isPPTOn_sampleCramerShoupPair {γ : Type} {encIn : γ ↪ List Bool}
-    {n : γ → ℕ} {d : γ → F.Desc}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hd : ComputableInPolyTime d encIn F.encDesc) :
-    IsPPTOn encIn (encProd encNat encNat) (fun a => F.sampleCramerShoupPair (n a) (d a)) := by
-  realize_ppt [sampleCramerShoupPair]
-
-@[local fun_prop]
-private theorem isPPTOn_sampleCramerShoupTripleExponents {γ : Type} {encIn : γ ↪ List Bool}
-    {n : γ → ℕ} {d : γ → F.Desc}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hd : ComputableInPolyTime d encIn F.encDesc) :
-    IsPPTOn encIn encCramerShoupTripleExponents
-      (fun a => F.sampleCramerShoupTripleExponents (n a) (d a)) := by
-  realize_ppt [sampleCramerShoupTripleExponents]
-
-@[local fun_prop]
-private theorem isPPTOn_sampleCramerShoupSK {γ : Type} {encIn : γ ↪ List Bool}
-    {n : γ → ℕ} {d : γ → F.Desc}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hd : ComputableInPolyTime d encIn F.encDesc) :
-    IsPPTOn encIn encCramerShoupSK (fun a => F.sampleCramerShoupSK (n a) (d a)) := by
-  realize_ppt [sampleCramerShoupSK]
 
 /-- Replacing `sampleCramerShoupPair n d` by two independent uniform draws on `ZMod (F.order d)`
 changes `Game.advantage` by at most `2 / 2 ^ n`. -/
@@ -239,22 +196,6 @@ theorem advantage_bind_sampleCramerShoupSK_le (n : ℕ) (d : F.Desc)
       dsimp only [u, mid2Cont]
       peel_binds σ τ σ₁ τ₁
       exact F.advantage_bind_sampleCramerShoupPair_le n d (kZMod σ τ σ₁ τ₁)]
-
-
-@[local fun_prop]
-private theorem computableInPolyTime_isCramerShoupCollision
-    {H : F.Desc × List Bool → List Bool}
-    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
-    {γ : Type} {encIn : γ ↪ List Bool} {d : γ → F.Desc} {ct_q ad_q ct ad : γ → List Bool}
-    (hd : ComputableInPolyTime d encIn F.encDesc)
-    (hct_q : ComputableInPolyTime ct_q encIn encBits)
-    (had_q : ComputableInPolyTime ad_q encIn encBits)
-    (hct : ComputableInPolyTime ct encIn encBits)
-    (had : ComputableInPolyTime ad encIn encBits) :
-    ComputableInPolyTime
-      (fun a => F.isCramerShoupCollision H (d a) (ct_q a) (ad_q a) (ct a) (ad a))
-      encIn encBool := by
-  realize_ppt [isCramerShoupCollision]
 
 /-- Phase 1 decryption oracle handler for Cramer–Shoup (`hasAD = true` for `cca2ADPhase1Oracle`,
 `hasAD = false` for `cca2Phase1Oracle`). -/
@@ -349,7 +290,7 @@ private theorem computableInPolyTime_cramerShoupCollisionPhase2Reply
     ComputableInPolyTime
       (fun a => F.cramerShoupCollisionPhase2Reply hasAD H isElem (d a) (sk a) (ct a) (ad a) (req a))
       encIn encBits := by
-  realize_ppt [cramerShoupCollisionPhase2Reply]
+  realize_ppt [cramerShoupCollisionPhase2Reply, isCramerShoupCollision]
 
 @[local fun_prop]
 private theorem isPPTOn_run_cramerShoupPhase1Oracle
@@ -454,7 +395,7 @@ private theorem isPPTOn_run_cramerShoupCollisionPhase2Oracle
       refine ⟨trivial, Nat.le_add_right _ _, ?_⟩
       dsimp only
       split_ifs <;> omega)
-  realize_ppt [cramerShoupCollisionPhase2Oracle, finderPhase2Oracle]
+  realize_ppt [cramerShoupCollisionPhase2Oracle, finderPhase2Oracle, isCramerShoupCollision]
 
 /-- The DDH distinguisher constructed from an `ADCCA2AdversaryOf Msg AD` with message-to-group-word
 encoding `encodeMsg : F.Desc × Msg → List Bool` and associated-data encoding
@@ -517,8 +458,9 @@ theorem isPPT_cramerShoupMsgToDDHDistinguisher
     (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hA : adversary.IsPPT encMsg encAD) (bit : Bool) :
     (F.cramerShoupMsgToDDHDistinguisher hasAD encodeMsg encodeAD H isElem adversary bit).IsPPT := by
-  have := F.computableInPolyTime_encodeCramerShoupChallenge hH
-  realize_ppt [DDHDistinguisher.IsPPT, cramerShoupMsgToDDHDistinguisher]
+  have _ := F.computableInPolyTime_encodeCramerShoupChallenge hH
+  realize_ppt [DDHDistinguisher.IsPPT, cramerShoupMsgToDDHDistinguisher,
+    sampleCramerShoupSK, sampleCramerShoupPair]
 
 /-- `cramerShoupADToDDHDistinguisher` is uniform strict PPT whenever `H` and `isElem` are
 computable in polynomial time and `adversary` is a strict oracle PPT 1CCA adversary with associated
@@ -619,8 +561,9 @@ theorem isPPTOn_cramerShoupMsgToCollisionFinder
       (fun p =>
         F.cramerShoupMsgToCollisionFinder hasAD encodeMsg encodeAD H isElem adversary bit
           p.1 p.2) := by
-  have := F.computableInPolyTime_encodeCramerShoupChallenge hH
-  realize_ppt [cramerShoupMsgToCollisionFinder]
+  have _ := F.computableInPolyTime_encodeCramerShoupChallenge hH
+  realize_ppt [cramerShoupMsgToCollisionFinder, sampleCramerShoupTripleExponents,
+    sampleCramerShoupSK, sampleCramerShoupPair]
 
 /-- `cramerShoupADToCollisionFinder` is uniform strict PPT whenever `H` and `isElem` are computable
 in polynomial time and `adversary` is a strict oracle PPT 1CCA adversary with associated data. -/
@@ -772,11 +715,6 @@ theorem decodeCramerShoupSK_encCramerShoupSK (sk : CramerShoupSK ℕ) :
   simp [encCramerShoupSK_apply, decodeCramerShoupSK, encProd_apply, encNat_apply,
     undelimit_delimit_append, dropDelimited_delimit_append]
 
-@[local fun_prop]
-private theorem computableInPolyTime_decodeCramerShoupSK :
-    ComputableInPolyTime decodeCramerShoupSK encBits encCramerShoupSK := by
-  realize_ppt [decodeCramerShoupSK]
-
 /-! #### Native keyed scheme
 
 [CramerShoup2003] (Section 6.1, Figure 1) draws the key `hk` of the hash function at key
@@ -895,7 +833,7 @@ theorem isPPTOn_cramerShoupKeyGenProb {d : ℕ → F.Desc} {keyLen : ℕ → ℕ
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     IsPPTOn encUnary (encProd encBits encBits) (F.cramerShoupKeyGenProb d keyLen) := by
-  realize_ppt [cramerShoupKeyGenProb]
+  realize_ppt [cramerShoupKeyGenProb, sampleCramerShoupSK, sampleCramerShoupPair]
 
 /-- `cramerShoupADEncryptProb` is uniformly strict PPT whenever `H` and `d` are computable in
 polynomial time. -/
@@ -932,7 +870,7 @@ theorem computableInPolyTime_cramerShoupADDecryptOpt
       (fun ⟨n, skBits, ct, ad⟩ => F.cramerShoupADDecryptOpt H isElem d n skBits ct ad)
       (encProd encUnary (encProd encBits (encProd encBits encBits))) (encSilentOption encBits) := by
   have := F.computableInPolyTime_isElemWithKey hisElem
-  realize_ppt [cramerShoupADDecryptOpt]
+  realize_ppt [cramerShoupADDecryptOpt, decodeCramerShoupSK]
 
 /-- `cramerShoupDecryptOpt` is computable in polynomial time whenever `H`, `isElem`, and `d`
 are. -/
