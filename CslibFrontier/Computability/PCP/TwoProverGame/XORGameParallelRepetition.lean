@@ -9,15 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameGrothendieck
-public import CslibFrontier.Computability.PCP.TwoProverGame.TensorStrategy
 public import CslibFrontier.Foundations.Data.BitString.Sign.Parity
-public import CslibFrontier.Foundations.Quantum.POVM.Postprocessing
 import CslibFrontier.Computability.PCP.TwoProverGame.EntangledRepetition
+import CslibFrontier.Foundations.Quantum.POVM.Postprocessing
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.Matrix.Order
 
 /-!
 # Perfect parallel repetition for entangled XOR games (CSUU)
@@ -192,7 +188,7 @@ noncomputable def xorProd (G₁ : TwoProverGame X₁ Y₁ Bool Bool)
   accepts x y a b := open scoped Classical in
     (a ^^ b) = (decide (G₁.accepts x.1 y.1 true false) ^^ decide (G₂.accepts x.2 y.2 true false))
 
-theorem xorProd_questions (G₁ : TwoProverGame X₁ Y₁ Bool Bool)
+@[simp] theorem xorProd_questions (G₁ : TwoProverGame X₁ Y₁ Bool Bool)
     (G₂ : TwoProverGame X₂ Y₂ Bool Bool) :
     (G₁.xorProd G₂).questions =
       G₁.questions.bind fun p₁ => G₂.questions.map fun p₂ => ((p₁.1, p₂.1), (p₁.2, p₂.2)) := by
@@ -352,6 +348,15 @@ def sdpDualFeasible [Finite X] [Finite Y] (W : Matrix X Y ℝ) (a : X → ℝ) (
   let _ := Fintype.ofFinite Y
   (sdpDualMat W a b).PosSemidef
 
+theorem sdpDualFeasible_iff_posSemidef [Finite X] [Finite Y]
+    {W : Matrix X Y ℝ} {a : X → ℝ} {b : Y → ℝ} :
+    sdpDualFeasible W a b ↔
+      let _ := Fintype.ofFinite X
+      let _ := Fintype.ofFinite Y
+      open scoped Classical in
+      (Matrix.fromBlocks (Matrix.diagonal a) (-W) (-Wᵀ) (Matrix.diagonal b)).PosSemidef := by
+  rfl
+
 /-- Primal correlation objective `∑ x y, W x y * ⟪u x, v y⟫`. -/
 noncomputable def sdpPrimalObj [Fintype X] [Fintype Y] (W : Matrix X Y ℝ) {m : ℕ}
     (u : X → EuclideanSpace ℝ (Fin m)) (v : Y → EuclideanSpace ℝ (Fin m)) : ℝ :=
@@ -395,7 +400,7 @@ private theorem sdpDualFeasible.eval_nonneg [Fintype X] [Fintype Y]
   have hq := (Matrix.posSemidef_iff_dotProduct_mulVec.mp hpsd).2 (Sum.elim f g)
   rwa [sdpDualMat_dotProduct_mulVec] at hq
 
-private theorem sdpDualFeasible.nonneg_left [Finite X] [Finite Y]
+theorem sdpDualFeasible.nonneg_left [Finite X] [Finite Y]
     {W : Matrix X Y ℝ} {a : X → ℝ} {b : Y → ℝ}
     (h : sdpDualFeasible W a b) (x : X) : 0 ≤ a x := by
   classical
@@ -404,7 +409,7 @@ private theorem sdpDualFeasible.nonneg_left [Finite X] [Finite Y]
   simpa [Pi.single_apply, mul_ite, ite_pow] using
     h.eval_nonneg (Pi.single (M := fun _ => ℝ) x (1 : ℝ)) 0
 
-private theorem sdpDualFeasible.nonneg_right [Finite X] [Finite Y]
+theorem sdpDualFeasible.nonneg_right [Finite X] [Finite Y]
     {W : Matrix X Y ℝ} {a : X → ℝ} {b : Y → ℝ}
     (h : sdpDualFeasible W a b) (y : Y) : 0 ≤ b y := by
   classical
@@ -490,7 +495,7 @@ theorem sdpDualFeasible_iff_eval_nonneg [Fintype X] [Fintype Y]
           2 * ∑ x : X, ∑ y : Y, W x y * f x * g y :=
   ⟨fun h => h.eval_nonneg, sdpDualFeasible.of_eval_nonneg⟩
 
-private theorem sdpDualFeasible.neg [Finite X] [Finite Y]
+theorem sdpDualFeasible.neg [Finite X] [Finite Y]
     {W : Matrix X Y ℝ} {a : X → ℝ} {b : Y → ℝ}
     (h : sdpDualFeasible W a b) : sdpDualFeasible (-W) a b := by
   classical
@@ -499,7 +504,7 @@ private theorem sdpDualFeasible.neg [Finite X] [Finite Y]
   refine sdpDualFeasible.of_eval_nonneg fun f g => ?_
   simpa [neg_mul, mul_neg, neg_sq] using h.eval_nonneg f (-g)
 
-private theorem sdpDualFeasible.kronecker {X₁ Y₁ X₂ Y₂ : Type*}
+theorem sdpDualFeasible.kronecker {X₁ Y₁ X₂ Y₂ : Type*}
     [Finite X₁] [Finite Y₁] [Finite X₂] [Finite Y₂]
     {W₁ : Matrix X₁ Y₁ ℝ} {a₁ : X₁ → ℝ} {b₁ : Y₁ → ℝ}
     {W₂ : Matrix X₂ Y₂ ℝ} {a₂ : X₂ → ℝ} {b₂ : Y₂ → ℝ}
@@ -558,7 +563,7 @@ private theorem sdpDualFeasible.kronecker {X₁ Y₁ X₂ Y₂ : Type*}
   rw [sdpDualFeasible, ← heq]
   exact hsub
 
-private theorem sdpDualFeasible.rescale [Finite X] [Finite Y]
+theorem sdpDualFeasible.rescale [Finite X] [Finite Y]
     {W : Matrix X Y ℝ} {a : X → ℝ} {b : Y → ℝ}
     (h : sdpDualFeasible W a b) {c : ℝ} (hc : 0 < c) :
     sdpDualFeasible W (c • a) (c⁻¹ • b) := by
@@ -590,7 +595,25 @@ private theorem sdpDualFeasible.rescale [Finite X] [Finite Y]
 ([Cleve, Slofstra, Unger, Upadhyay, §3][CleveSlofstraUngerUpadhyay2008]):
 any dual certificate with objective at most `t > 0` rescales to a balanced certificate with
 `∑ a' ≤ t` and `∑ b' ≤ t`. -/
-private theorem exists_balanced_sdpDual [Fintype X] [Fintype Y]
+private theorem sq_le_mul_of_quad_nonneg {a b w : ℝ} (hb : 0 ≤ b)
+    (hq : ∀ s : ℝ, 0 ≤ a + b * s ^ 2 - 2 * w * s) : w ^ 2 ≤ a * b := by
+  by_cases hb0 : b = 0
+  · subst hb0
+    by_contra hw
+    have hw0 : w ≠ 0 := by intro h; simp [h] at hw
+    have h0 := hq ((a + 1) / (2 * w))
+    have hmul : 2 * w * ((a + 1) / (2 * w)) = a + 1 := by field_simp [hw0]
+    linarith
+  · have h0 := mul_le_mul_of_nonneg_left (hq (w / b)) hb
+    have hid : b * (a + b * (w / b) ^ 2 - 2 * w * (w / b)) = a * b - w ^ 2 := by
+      field_simp [hb0]; ring
+    linarith
+
+/-- **AM–GM dual balancing**
+([Cleve, Slofstra, Unger, Upadhyay, §3][CleveSlofstraUngerUpadhyay2008]):
+any dual certificate with objective at most `t > 0` rescales to a balanced certificate with
+`∑ a' ≤ t` and `∑ b' ≤ t`. -/
+theorem exists_balanced_sdpDual [Fintype X] [Fintype Y]
     {W : Matrix X Y ℝ} {a : X → ℝ} {b : Y → ℝ}
     (h : sdpDualFeasible W a b) {t : ℝ} (ht : 0 < t)
     (hle : ((∑ x : X, a x) + ∑ y : Y, b y) / 2 ≤ t) :
@@ -601,72 +624,30 @@ private theorem exists_balanced_sdpDual [Fintype X] [Fintype Y]
   set B : ℝ := ∑ y : Y, b y
   have hA_nn : 0 ≤ A := Finset.sum_nonneg fun x _ => h.nonneg_left x
   have hB_nn : 0 ≤ B := Finset.sum_nonneg fun y _ => h.nonneg_right y
-  have hW_zero_of_sum_zero (h0 : A = 0 ∨ B = 0) : W = 0 := by
+  have hW_zero (h0 : A = 0 ∨ B = 0) : W = 0 := by
     ext x y
-    have hquad (f : X → ℝ) (g : Y → ℝ) :
-        2 * ∑ x', ∑ y', W x' y' * f x' * g y' ≤ ∑ x', a x' * f x' ^ 2 + ∑ y', b y' * g y' ^ 2 := by
-      have hq := (Matrix.posSemidef_iff_dotProduct_mulVec.mp h).2 (Sum.elim f g)
-      rw [sdpDualMat_dotProduct_mulVec] at hq
-      linarith
-    have hxy (s : ℝ) : 2 * (W x y * s) ≤ a x + b y * s ^ 2 := by
-      have hq := hquad (Pi.single (M := fun _ => ℝ) x (1 : ℝ)) (Pi.single (M := fun _ => ℝ) y s)
-      have hL1 (x' : X) :
-          (∑ y', W x' y' * Pi.single (M := fun _ => ℝ) x (1 : ℝ) x' *
-            Pi.single (M := fun _ => ℝ) y s y') =
-            if x' = x then W x y * s else 0 := by
-        by_cases hx : x' = x
-        · subst hx
-          have hinner (y' : Y) :
-              W x' y' * Pi.single (M := fun _ => ℝ) y s y' =
-                if y' = y then W x' y * s else 0 := by
-            by_cases hy : y' = y <;> simp [hy]
-          simp [hinner]
-        · simp [hx]
-      have hR1 (x' : X) :
-          a x' * Pi.single (M := fun _ => ℝ) x (1 : ℝ) x' ^ 2 = if x' = x then a x else 0 := by
-        by_cases hx : x' = x <;> simp [hx]
-      have hR2 (y' : Y) :
-          b y' * Pi.single (M := fun _ => ℝ) y s y' ^ 2 =
-            if y' = y then b y * s ^ 2 else 0 := by
-        by_cases hy : y' = y <;> simp [hy]
-      simp only [hL1, hR1, hR2, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] at hq
-      exact hq
-    rcases h0 with hA0 | hB0
-    · have hax : a x = 0 := le_antisymm
-        ((Finset.single_le_sum (fun x' _ => h.nonneg_left x') (Finset.mem_univ x)).trans hA0.le)
-        (h.nonneg_left x)
-      by_contra hWxy
-      have hby := h.nonneg_right y
-      have hq := hxy ((b y + 1)⁻¹ * W x y)
-      rw [hax, zero_add] at hq
-      have hcancel : b y * ((b y + 1)⁻¹ * W x y) ^ 2 ≤ (b y + 1) * ((b y + 1)⁻¹ * W x y) ^ 2 := by
-        nlinarith [sq_nonneg ((b y + 1)⁻¹ * W x y)]
-      have hsq : (b y + 1) * ((b y + 1)⁻¹ * W x y) ^ 2 = (b y + 1)⁻¹ * W x y ^ 2 := by
-        have hne : b y + 1 ≠ 0 := by linarith
-        field_simp [hne]
-      have hpos : 0 < (b y + 1)⁻¹ * W x y ^ 2 :=
-        mul_pos (inv_pos.mpr (by linarith)) (sq_pos_of_ne_zero hWxy)
-      have hmul : 2 * (W x y * ((b y + 1)⁻¹ * W x y)) = 2 * ((b y + 1)⁻¹ * W x y ^ 2) := by ring
-      linarith
-    · have hby : b y = 0 := le_antisymm
-        ((Finset.single_le_sum (fun y' _ => h.nonneg_right y') (Finset.mem_univ y)).trans hB0.le)
-        (h.nonneg_right y)
-      by_contra hWxy
-      have hq := hxy ((W x y)⁻¹ * (a x + 1))
-      rw [hby, zero_mul, add_zero] at hq
-      have hmul : 2 * (W x y * ((W x y)⁻¹ * (a x + 1))) = 2 * (a x + 1) := by
-        rw [← mul_assoc (W x y), mul_inv_cancel₀ hWxy, one_mul]
-      have hax := h.nonneg_left x
-      linarith
+    have hxy (s : ℝ) : 0 ≤ a x + b y * s ^ 2 - 2 * W x y * s := by
+      simpa [Pi.single_apply, mul_ite, ite_mul, ite_pow, mul_assoc] using
+        h.eval_nonneg (Pi.single (M := fun _ => ℝ) x (1 : ℝ)) (Pi.single (M := fun _ => ℝ) y s)
+    have hsq : W x y ^ 2 ≤ a x * b y := sq_le_mul_of_quad_nonneg (h.nonneg_right y) hxy
+    have hprod0 : a x * b y = 0 := by
+      rcases h0 with hA0 | hB0
+      · have hax := (Finset.sum_eq_zero_iff_of_nonneg fun x' _ => h.nonneg_left x').mp
+          hA0 x (Finset.mem_univ x)
+        rw [hax, zero_mul]
+      · have hby := (Finset.sum_eq_zero_iff_of_nonneg fun y' _ => h.nonneg_right y').mp
+          hB0 y (Finset.mem_univ y)
+        rw [hby, mul_zero]
+    exact sq_eq_zero_iff.mp (le_antisymm (hsq.trans_eq hprod0) (sq_nonneg _))
   have hz_mat : sdpDualMat (0 : Matrix X Y ℝ) 0 0 = 0 := by
     ext p q; cases p <;> cases q <;> simp [sdpDualMat]
   rcases hA_nn.eq_or_lt with hA0 | hA_pos
-  · have hW0 : W = 0 := hW_zero_of_sum_zero (Or.inl hA0.symm)
+  · have hW0 : W = 0 := hW_zero (Or.inl hA0.symm)
     refine ⟨0, 0, ?_, by simp [ht.le], by simp [ht.le]⟩
     rw [sdpDualFeasible, hW0, hz_mat]
     exact Matrix.PosSemidef.zero
   · rcases hB_nn.eq_or_lt with hB0 | hB_pos
-    · have hW0 : W = 0 := hW_zero_of_sum_zero (Or.inr hB0.symm)
+    · have hW0 : W = 0 := hW_zero (Or.inr hB0.symm)
       refine ⟨0, 0, ?_, by simp [ht.le], by simp [ht.le]⟩
       rw [sdpDualFeasible, hW0, hz_mat]
       exact Matrix.PosSemidef.zero
@@ -698,7 +679,7 @@ private theorem exists_balanced_sdpDual [Fintype X] [Fintype Y]
         rw [hsum_b, Real.sqrt_le_left ht.le]
         nlinarith [sq_nonneg (A - B)]
 
-variable [Fintype X] [Fintype Y] [Nonempty X] [Nonempty Y]
+variable [Fintype X] [Fintype Y]
 
 /-- Maximum bipartite correlation value `β*(W) = sup_{‖u_x‖ = 1, ‖v_y‖ = 1} ∑ x y, W x y ⟪u_x, v_y⟫`
 realized over Euclidean space of dimension `|X| + |Y|`. -/
@@ -708,11 +689,18 @@ noncomputable def bilinearOpt (W : Matrix X Y ℝ) : ℝ :=
     ∑ x : X, ∑ y : Y, W x y * inner ℝ (p.1 x : EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y))))
       (p.2 y)
 
+theorem bilinearOpt_eq_ciSup (W : Matrix X Y ℝ) :
+    bilinearOpt W =
+      ⨆ (p : (X → Metric.sphere (0 : EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y)))) 1) ×
+          (Y → Metric.sphere (0 : EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y)))) 1)),
+        ∑ x : X, ∑ y : Y, W x y *
+          inner ℝ (p.1 x : EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y)))) (p.2 y) := by
+  rfl
+
 private theorem sphere_nonempty (m : ℕ) (hm : 0 < m) :
     Nonempty (Metric.sphere (0 : EuclideanSpace ℝ (Fin m)) 1) :=
   ⟨⟨EuclideanSpace.single ⟨0, hm⟩ 1, mem_sphere_zero_iff_norm.mpr (by simp)⟩⟩
 
-omit [Nonempty X] [Nonempty Y] in
 private theorem continuous_bilinear_sphere (W : Matrix X Y ℝ) :
     Continuous fun p :
         (X → Metric.sphere (0 : EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y)))) 1) ×
@@ -725,8 +713,7 @@ private theorem continuous_bilinear_sphere (W : Matrix X Y ℝ) :
         (continuous_subtypeVal.comp ((continuous_apply x).comp continuous_fst))
         (continuous_subtypeVal.comp ((continuous_apply y).comp continuous_snd))
 
-omit [Nonempty X] in
-theorem exists_bilinearOpt_attained (W : Matrix X Y ℝ) :
+theorem exists_bilinearOpt_attained [Nonempty (X ⊕ Y)] (W : Matrix X Y ℝ) :
     ∃ (u : X → EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y))))
       (v : Y → EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y)))),
       (∀ x, ‖u x‖ = 1) ∧ (∀ y, ‖v y‖ = 1) ∧ sdpPrimalObj W u v = bilinearOpt W := by
@@ -749,7 +736,6 @@ theorem exists_bilinearOpt_attained (W : Matrix X Y ℝ) :
     fun x => mem_sphere_zero_iff_norm.mp (u₀ x).property,
     fun y => mem_sphere_zero_iff_norm.mp (v₀ y).property, hF_eq⟩
 
-omit [Nonempty X] [Nonempty Y] in
 private theorem sdpPrimalObj_unit_le_bilinearOpt (W : Matrix X Y ℝ)
     (u : X → EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y))))
     (v : Y → EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y))))
@@ -767,68 +753,16 @@ private theorem sdpPrimalObj_unit_le_bilinearOpt (W : Matrix X Y ℝ)
     (Set.image_univ ▸ isCompact_univ.image (continuous_bilinear_sphere W)).bddAbove
   exact le_ciSup hbdd p0
 
-omit [Nonempty X] [Nonempty Y] in
-private theorem sdpPrimalObj_posSemidef_le_bilinearOpt (W : Matrix X Y ℝ)
-    {M : Matrix (X ⊕ Y) (X ⊕ Y) ℝ} (hM : M.PosSemidef) (hdiag : ∀ p, M p p = 1) :
-    ∑ x : X, ∑ y : Y, W x y * M (Sum.inl x) (Sum.inr y) ≤ bilinearOpt W := by
-  classical
-  let d := Fintype.card (X ⊕ Y)
-  let e : (X ⊕ Y) ≃ Fin d := Fintype.equivFin (X ⊕ Y)
-  obtain ⟨C, hC⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp hM.nonneg
-  let vec (p : X ⊕ Y) : EuclideanSpace ℝ (Fin d) :=
-    WithLp.toLp 2 fun k => C (e.symm k) p
-  have hvec_inner (p q : X ⊕ Y) : inner ℝ (vec p) (vec q) = M p q := by
-    rw [PiLp.inner_apply, Fintype.sum_equiv e.symm _ (fun k => C k p * C k q) (fun k => by
-      simp [vec, RCLike.inner_apply, conj_trivial, mul_comm])]
-    have hpq : (star C * C) p q = M p q := by rw [← hC]
-    simpa [Matrix.mul_apply, Matrix.star_apply, star_trivial] using hpq
-  have hnorm (p : X ⊕ Y) : ‖vec p‖ = 1 := by
-    rw [← sq_eq_sq₀ (norm_nonneg _) zero_le_one, one_pow, ← real_inner_self_eq_norm_sq,
-      hvec_inner, hdiag p]
-  have hsum : (∑ x : X, ∑ y : Y, W x y * M (Sum.inl x) (Sum.inr y)) =
-      sdpPrimalObj W (fun x => vec (Sum.inl x)) (fun y => vec (Sum.inr y)) :=
-    Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => by
-      rw [hvec_inner (Sum.inl x) (Sum.inr y)]
-  exact hsum ▸ sdpPrimalObj_unit_le_bilinearOpt W (fun x => vec (Sum.inl x))
-    (fun y => vec (Sum.inr y)) (fun x => hnorm (Sum.inl x)) (fun y => hnorm (Sum.inr y))
-
-omit [Nonempty X] [Nonempty Y] in
 theorem sdpPrimalObj_le_bilinearOpt (W : Matrix X Y ℝ) {m : ℕ}
     (u : X → EuclideanSpace ℝ (Fin m)) (v : Y → EuclideanSpace ℝ (Fin m))
     (hu : ∀ x, ‖u x‖ ≤ 1) (hv : ∀ y, ‖v y‖ ≤ 1) :
     sdpPrimalObj W u v ≤ bilinearOpt W := by
-  classical
-  let w : X ⊕ Y → EuclideanSpace ℝ (Fin m) := Sum.elim u v
-  have hw_le (p : X ⊕ Y) : ‖w p‖ ≤ 1 := by
-    cases p with
-    | inl x => exact hu x
-    | inr y => exact hv y
-  let G₀ : Matrix (X ⊕ Y) (X ⊕ Y) ℝ := Matrix.of fun p q => inner ℝ (w p) (w q)
-  have hG₀_psd : G₀.PosSemidef := by
-    rw [Matrix.posSemidef_iff_dotProduct_mulVec]
-    refine ⟨by ext p q; simp [G₀, real_inner_comm], fun c => ?_⟩
-    have heq : star c ⬝ᵥ (G₀ *ᵥ c) = ‖∑ p : X ⊕ Y, c p • w p‖ ^ 2 := by
-      rw [← real_inner_self_eq_norm_sq, sum_inner]
-      sum_ring [inner_sum, real_inner_smul_left, real_inner_smul_right, dotProduct, star_trivial,
-        Matrix.mulVec, G₀, Matrix.of_apply]
-    rw [heq]
-    exact sq_nonneg _
-  let D : Matrix (X ⊕ Y) (X ⊕ Y) ℝ := Matrix.diagonal fun p => 1 - ‖w p‖ ^ 2
-  have hD_psd : D.PosSemidef := Matrix.PosSemidef.diagonal fun p =>
-    sub_nonneg.mpr (by nlinarith [hw_le p, norm_nonneg (w p)])
-  have hG_diag (p : X ⊕ Y) : (G₀ + D) p p = 1 := by
-    simp only [Matrix.add_apply, G₀, Matrix.of_apply, D, Matrix.diagonal_apply_eq,
-      real_inner_self_eq_norm_sq]
-    ring
-  have hsum : sdpPrimalObj W u v =
-      ∑ x : X, ∑ y : Y, W x y * (G₀ + D) (Sum.inl x) (Sum.inr y) :=
-    Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => by
-      simp only [Matrix.add_apply, G₀, Matrix.of_apply, D,
-        Matrix.diagonal_apply_ne _ Sum.inl_ne_inr, add_zero, w, Sum.elim_inl, Sum.elim_inr]
-  exact hsum ▸ sdpPrimalObj_posSemidef_le_bilinearOpt W (hG₀_psd.add hD_psd) hG_diag
+  obtain ⟨u', v', hu', hv', hinner⟩ := exists_fin_unit_vectors_of_norm_le_one u v hu hv
+  have hsum : sdpPrimalObj W u v = sdpPrimalObj W u' v' :=
+    Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => by rw [hinner x y]
+  exact hsum ▸ sdpPrimalObj_unit_le_bilinearOpt W u' v' hu' hv'
 
-omit [Nonempty X] in
-theorem bilinearOpt_nonneg (W : Matrix X Y ℝ) : 0 ≤ bilinearOpt W := by
+theorem bilinearOpt_nonneg [Nonempty (X ⊕ Y)] (W : Matrix X Y ℝ) : 0 ≤ bilinearOpt W := by
   let d := Fintype.card (X ⊕ Y)
   have hd_pos : 0 < d := Fintype.card_pos
   let e : EuclideanSpace ℝ (Fin d) := EuclideanSpace.single ⟨0, hd_pos⟩ 1
@@ -842,15 +776,11 @@ theorem bilinearOpt_nonneg (W : Matrix X Y ℝ) : 0 ≤ bilinearOpt W := by
     simp only [sdpPrimalObj, inner_neg_left, mul_neg, Finset.sum_neg_distrib]
   linarith
 
-omit [Nonempty X] in
-/-- **SDP strong duality (strictly separating above `β*(W)`)** via Hahn–Banach separation on the
-compact convex trace-1 slice of the positive semidefinite cone: for every `t > bilinearOpt W`,
-there exists a dual certificate `(a, b)` with `(∑ a + ∑ b) / 2 < t`. -/
-theorem exists_sdpDual_lt_of_gt (W : Matrix X Y ℝ) {t : ℝ} (ht : bilinearOpt W < t) :
-    ∃ (a : X → ℝ) (b : Y → ℝ), sdpDualFeasible W a b ∧ ((∑ x : X, a x) + ∑ y : Y, b y) / 2 < t := by
+private theorem isCompact_traceOne_posSemidef (ι : Type*) [Fintype ι] :
+    let Bset : Set ((ι × ι) → ℝ) :=
+      {Z | (Matrix.of fun i j => Z (i, j)).PosSemidef ∧ ∑ i : ι, Z (i, i) = 1}
+    Convex ℝ Bset ∧ IsCompact Bset := by
   classical
-  have ht_pos : 0 < t := (bilinearOpt_nonneg W).trans_lt ht
-  let ι := X ⊕ Y
   let toMat (Z : (ι × ι) → ℝ) : Matrix ι ι ℝ := Matrix.of fun i j => Z (i, j)
   let Bset : Set ((ι × ι) → ℝ) := {Z | (toMat Z).PosSemidef ∧ ∑ i : ι, Z (i, i) = 1}
   have hB_conv : Convex ℝ Bset := by
@@ -865,15 +795,12 @@ theorem exists_sdpDual_lt_of_gt (W : Matrix X Y ℝ) {t : ℝ} (ht : bilinearOpt
       linarith
   have hB_closed : IsClosed Bset := by
     have hsym : IsClosed {Z : (ι × ι) → ℝ | ∀ i j : ι, Z (j, i) = Z (i, j)} := by
-      rw [show {Z : (ι × ι) → ℝ | ∀ i j : ι, Z (j, i) = Z (i, j)} =
-          ⋂ i : ι, ⋂ j : ι, {Z : (ι × ι) → ℝ | Z (j, i) = Z (i, j)} by ext Z; simp]
+      simp_rw [Set.ofPred_forall]
       exact isClosed_iInter fun i => isClosed_iInter fun j =>
         isClosed_eq (continuous_apply (j, i)) (continuous_apply (i, j))
     have hquad : IsClosed
         {Z : (ι × ι) → ℝ | ∀ w : ι → ℝ, 0 ≤ ∑ i : ι, ∑ j : ι, w i * Z (i, j) * w j} := by
-      rw [show {Z : (ι × ι) → ℝ | ∀ w : ι → ℝ, 0 ≤ ∑ i : ι, ∑ j : ι, w i * Z (i, j) * w j} =
-          ⋂ w : ι → ℝ, {Z : (ι × ι) → ℝ | 0 ≤ ∑ i : ι, ∑ j : ι, w i * Z (i, j) * w j} by
-        ext Z; simp]
+      simp_rw [Set.ofPred_forall]
       refine isClosed_iInter fun w => isClosed_le continuous_const ?_
       exact continuous_finsetSum Finset.univ fun i _ =>
         continuous_finsetSum Finset.univ fun j _ =>
@@ -890,92 +817,45 @@ theorem exists_sdpDual_lt_of_gt (W : Matrix X Y ℝ) {t : ℝ} (ht : bilinearOpt
       constructor
       · rintro ⟨⟨hh, hq⟩, htrZ⟩
         refine ⟨⟨fun i j => ?_, fun w => ?_⟩, htrZ⟩
-        · have hij := congrFun (congrFun hh.eq i) j
-          simpa [toMat, Matrix.conjTranspose_apply, star_trivial] using hij
+        · simpa [toMat, Matrix.conjTranspose_apply] using congrFun (congrFun hh.eq i) j
         · simpa [star_trivial, dotProduct, mulVec, toMat, Finset.mul_sum, mul_assoc] using hq w
       · rintro ⟨⟨hsymZ, hqZ⟩, htrZ⟩
         refine ⟨⟨?_, fun w => ?_⟩, htrZ⟩
-        · ext i j; simpa [toMat, Matrix.conjTranspose_apply, star_trivial] using hsymZ i j
+        · ext i j; simpa [toMat, Matrix.conjTranspose_apply] using hsymZ i j
         · simpa [star_trivial, dotProduct, mulVec, toMat, Finset.mul_sum, mul_assoc] using hqZ w
     rw [hB_eq]
     exact (hsym.inter hquad).inter htr
   have hB_sub : Bset ⊆ Set.pi Set.univ fun _ => Set.Icc (-1 : ℝ) 1 := by
-    intro Z ⟨hZ_psd, hZ_tr⟩ p _
-    have hquad (w : ι → ℝ) : 0 ≤ ∑ i : ι, ∑ j : ι, w i * Z (i, j) * w j := by
-      simpa [star_trivial, dotProduct, mulVec, toMat, Finset.mul_sum, mul_assoc] using
-        (Matrix.posSemidef_iff_dotProduct_mulVec.mp hZ_psd).2 w
-    have hdiag_nn (i : ι) : 0 ≤ Z (i, i) := by
-      have h := hquad (Pi.single (M := fun _ => ℝ) i (1 : ℝ))
-      have hsum : (∑ a : ι, ∑ b : ι,
-          Pi.single (M := fun _ => ℝ) i (1 : ℝ) a * Z (a, b) *
-            Pi.single (M := fun _ => ℝ) i (1 : ℝ) b) = Z (i, i) := by
-        rw [Finset.sum_eq_single i]
-        · rw [Finset.sum_eq_single i]
-          · simp
-          · intro b _ hb; simp [hb]
-          · intro hi; exact (hi (Finset.mem_univ i)).elim
-        · intro a _ ha
-          exact Finset.sum_eq_zero fun b _ => by simp [ha]
-        · intro hi; exact (hi (Finset.mem_univ i)).elim
+    rintro Z ⟨hZ_psd, hZ_tr⟩ ⟨i, j⟩ _
+    have hdiag_nn (k : ι) : 0 ≤ Z (k, k) := hZ_psd.diag_nonneg
+    have hdiag_le (k : ι) : Z (k, k) ≤ 1 :=
+      hZ_tr ▸ Finset.single_le_sum (fun k' _ => hdiag_nn k') (Finset.mem_univ k)
+    have hsym : Z (j, i) = Z (i, j) := by
+      simpa [toMat, Matrix.conjTranspose_apply] using congrFun (congrFun hZ_psd.isHermitian.eq i) j
+    have eval_pair (s : ℝ) : 0 ≤ Z (i, i) + s ^ 2 * Z (j, j) + 2 * s * Z (i, j) := by
+      let v : ι → ℝ := fun k => (if k = i then 1 else 0) + (if k = j then s else 0)
+      have hq := (Matrix.posSemidef_iff_dotProduct_mulVec.mp hZ_psd).2 v
+      simp only [v, star_trivial, dotProduct, Matrix.mulVec, toMat, Matrix.of_apply,
+        mul_add, add_mul, mul_ite, mul_zero, mul_one, ite_mul, zero_mul, one_mul,
+        Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, hsym] at hq
       linarith
-    have hdiag_le (i : ι) : Z (i, i) ≤ 1 := by
-      rw [← hZ_tr]
-      exact Finset.single_le_sum (fun k _ => hdiag_nn k) (Finset.mem_univ i)
-    have hsym (i j : ι) : Z (j, i) = Z (i, j) := by
-      have hij := congrFun (congrFun hZ_psd.isHermitian.eq i) j
-      simpa [toMat, Matrix.conjTranspose_apply, star_trivial] using hij
-    rcases p with ⟨i, j⟩
-    by_cases hij : i = j
-    · subst hij
-      exact ⟨by linarith [hdiag_nn i], hdiag_le i⟩
-    · have eval_pair (s : ℝ) :
-          (∑ a : ι, ∑ b : ι,
-            (Pi.single (M := fun _ => ℝ) i (1 : ℝ) a +
-              s * Pi.single (M := fun _ => ℝ) j (1 : ℝ) a) *
-            Z (a, b) *
-            (Pi.single (M := fun _ => ℝ) i (1 : ℝ) b +
-              s * Pi.single (M := fun _ => ℝ) j (1 : ℝ) b)) =
-          Z (i, i) + s ^ 2 * Z (j, j) + 2 * s * Z (i, j) := by
-        have h1 : ∀ a b : ι,
-            (Pi.single (M := fun _ => ℝ) i (1 : ℝ) a +
-              s * Pi.single (M := fun _ => ℝ) j (1 : ℝ) a) *
-            Z (a, b) *
-            (Pi.single (M := fun _ => ℝ) i (1 : ℝ) b +
-              s * Pi.single (M := fun _ => ℝ) j (1 : ℝ) b) =
-            (if a = i ∧ b = i then Z (i, i) else 0) +
-            (if a = j ∧ b = j then s ^ 2 * Z (j, j) else 0) +
-            (if a = i ∧ b = j then s * Z (i, j) else 0) +
-            (if a = j ∧ b = i then s * Z (j, i) else 0) := by
-          intro a b
-          by_cases hai : a = i <;> by_cases haj : a = j <;>
-            by_cases hbi : b = i <;> by_cases hbj : b = j <;>
-            simp [hai, haj, hbi, hbj, hij, Ne.symm hij] <;> ring
-        simp_rw [h1, Finset.sum_add_distrib]
-        have hsum_eq (a0 b0 : ι) (v : ℝ) :
-            (∑ a : ι, ∑ b : ι, if a = a0 ∧ b = b0 then v else 0) = v := by
-          rw [Finset.sum_eq_single a0]
-          · rw [Finset.sum_eq_single b0]
-            · simp
-            · intro b _ hb; simp [hb]
-            · intro hb; exact (hb (Finset.mem_univ b0)).elim
-          · intro a _ ha
-            exact Finset.sum_eq_zero fun b _ => by simp [ha]
-          · intro ha; exact (ha (Finset.mem_univ a0)).elim
-        rw [hsum_eq i i, hsum_eq j j, hsum_eq i j, hsum_eq j i, hsym i j]
-        ring
-      have hp1 : 0 ≤ Z (i, i) + Z (j, j) + 2 * Z (i, j) := by
-        have h := hquad (fun a => Pi.single (M := fun _ => ℝ) i (1 : ℝ) a +
-          1 * Pi.single (M := fun _ => ℝ) j (1 : ℝ) a)
-        have hev := eval_pair 1
-        linarith
-      have hm1 : 0 ≤ Z (i, i) + Z (j, j) - 2 * Z (i, j) := by
-        have h := hquad (fun a => Pi.single (M := fun _ => ℝ) i (1 : ℝ) a +
-          (-1) * Pi.single (M := fun _ => ℝ) j (1 : ℝ) a)
-        have hev := eval_pair (-1)
-        linarith
-      exact ⟨by linarith [hdiag_le i, hdiag_le j], by linarith [hdiag_le i, hdiag_le j]⟩
-  have hB_compact : IsCompact Bset :=
-    (isCompact_univ_pi fun _ => isCompact_Icc).of_isClosed_subset hB_closed hB_sub
+    have hp := eval_pair 1
+    have hm := eval_pair (-1)
+    exact ⟨by linarith [hdiag_le i, hdiag_le j], by linarith [hdiag_le i, hdiag_le j]⟩
+  exact ⟨hB_conv, (isCompact_univ_pi fun _ => isCompact_Icc).of_isClosed_subset hB_closed hB_sub⟩
+
+/-- **SDP strong duality (strictly separating above `β*(W)`)** via Hahn–Banach separation on the
+compact convex trace-1 slice of the positive semidefinite cone: for every `t > bilinearOpt W`,
+there exists a dual certificate `(a, b)` with `(∑ a + ∑ b) / 2 < t`. -/
+theorem exists_sdpDual_lt_of_gt [Nonempty (X ⊕ Y)] (W : Matrix X Y ℝ) {t : ℝ}
+    (ht : bilinearOpt W < t) :
+    ∃ (a : X → ℝ) (b : Y → ℝ), sdpDualFeasible W a b ∧ ((∑ x : X, a x) + ∑ y : Y, b y) / 2 < t := by
+  classical
+  have ht_pos : 0 < t := (bilinearOpt_nonneg W).trans_lt ht
+  let ι := X ⊕ Y
+  let toMat (Z : (ι × ι) → ℝ) : Matrix ι ι ℝ := Matrix.of fun i j => Z (i, j)
+  let Bset : Set ((ι × ι) → ℝ) := {Z | (toMat Z).PosSemidef ∧ ∑ i : ι, Z (i, i) = 1}
+  obtain ⟨hB_conv, hB_compact⟩ := isCompact_traceOne_posSemidef ι
   let Φ : ((ι × ι) → ℝ) →L[ℝ] ((ι → ℝ) × ℝ) :=
     { toFun := fun Z => (fun i => Z (i, i), ∑ x : X, ∑ y : Y, W x y * Z (Sum.inl x, Sum.inr y))
       map_add' := fun Z₁ Z₂ => by
@@ -1006,12 +886,15 @@ theorem exists_sdpDual_lt_of_gt (W : Matrix X Y ℝ) {t : ℝ} (ht : bilinearOpt
     have hM_psd : M.PosSemidef := hZ_psd.smul hn_pos.le
     have hM_diag (i : ι) : M i i = 1 := by
       simp [M, toMat, hZ_diag i, mul_inv_cancel₀ hn_pos.ne']
-    have hle := sdpPrimalObj_posSemidef_le_bilinearOpt W hM_psd hM_diag
-    have hM_obj : (∑ x : X, ∑ y : Y, W x y * M (Sum.inl x) (Sum.inr y)) = t := by
+    obtain ⟨u, v, hu, hv, huv⟩ := exists_fin_unit_vectors_of_posSemidef hM_psd hM_diag
+    have hle : sdpPrimalObj W u v ≤ bilinearOpt W := sdpPrimalObj_unit_le_bilinearOpt W u v hu hv
+    have hM_obj : sdpPrimalObj W u v = t := by
       have hmul : (∑ x : X, ∑ y : Y, W x y * M (Sum.inl x) (Sum.inr y)) =
           n * ∑ x : X, ∑ y : Y, W x y * Z (Sum.inl x, Sum.inr y) := by
         sum_ring [M, toMat, Matrix.smul_apply, Matrix.of_apply, smul_eq_mul]
-      rw [hmul, hZ_obj, mul_comm t n⁻¹, ← mul_assoc, mul_inv_cancel₀ hn_pos.ne', one_mul]
+      rw [show sdpPrimalObj W u v = ∑ x : X, ∑ y : Y, W x y * M (Sum.inl x) (Sum.inr y) from
+        Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => by rw [huv x y],
+        hmul, hZ_obj, mul_comm t n⁻¹, ← mul_assoc, mul_inv_cancel₀ hn_pos.ne', one_mul]
     linarith
   obtain ⟨f, s, hfS, hfq⟩ := geometric_hahn_banach_closed_point hS_conv hS_closed hq_not
   let c : ι → ℝ := fun i => f (Pi.single (M := fun _ => ℝ) i (1 : ℝ), 0)
@@ -1127,10 +1010,9 @@ theorem exists_sdpDual_lt_of_gt (W : Matrix X Y ℝ) {t : ℝ} (ht : bilinearOpt
     rw [hc_mul] at hfq_mul
     linarith
 
-omit [Nonempty X] in
 /-- **SDP strong duality with dual attainment** for bipartite correlation optimization: there exists
 a dual certificate `(a, b)` achieving exact objective `bilinearOpt W`. -/
-theorem exists_sdpDual_eq_bilinearOpt (W : Matrix X Y ℝ) :
+theorem exists_sdpDual_eq_bilinearOpt [Nonempty (X ⊕ Y)] (W : Matrix X Y ℝ) :
     ∃ (a : X → ℝ) (b : Y → ℝ),
       sdpDualFeasible W a b ∧ ((∑ x : X, a x) + ∑ y : Y, b y) / 2 = bilinearOpt W := by
   classical
@@ -1142,30 +1024,9 @@ theorem exists_sdpDual_eq_bilinearOpt (W : Matrix X Y ℝ) :
   have hD_nonempty : D.Nonempty := ⟨(a₀, b₀), h0_feas, by linarith⟩
   have hD_closed : IsClosed D := by
     have hfeas : IsClosed {ab : (X → ℝ) × (Y → ℝ) | sdpDualFeasible W ab.1 ab.2} := by
-      have hsub : {ab : (X → ℝ) × (Y → ℝ) | sdpDualFeasible W ab.1 ab.2} =
-          ⋂ w : X ⊕ Y → ℝ, {ab : (X → ℝ) × (Y → ℝ) |
-            0 ≤ ∑ x : X, ab.1 x * w (Sum.inl x) ^ 2 + ∑ y : Y, ab.2 y * w (Sum.inr y) ^ 2 -
-              2 * ∑ x : X, ∑ y : Y, W x y * w (Sum.inl x) * w (Sum.inr y)} := by
-        ext ⟨a, b⟩
-        simp only [Set.mem_ofPred_eq, Set.mem_iInter, sdpDualFeasible,
-          Matrix.posSemidef_iff_dotProduct_mulVec]
-        constructor
-        · rintro ⟨_, hq⟩ w
-          have hrep : w = Sum.elim (fun x => w (Sum.inl x)) (fun y => w (Sum.inr y)) := by
-            ext p; cases p <;> rfl
-          have hqw := hq w
-          rw [hrep, sdpDualMat_dotProduct_mulVec] at hqw
-          exact hqw
-        · intro h
-          refine ⟨sdpDualMat_isSymm W a b, fun w => ?_⟩
-          have hrep : w = Sum.elim (fun x => w (Sum.inl x)) (fun y => w (Sum.inr y)) := by
-            ext p; cases p <;> rfl
-          rw [hrep, sdpDualMat_dotProduct_mulVec]
-          exact h w
-      rw [hsub]
-      refine isClosed_iInter fun w => isClosed_le continuous_const ?_
-      refine Continuous.sub ?_ continuous_const
-      refine Continuous.add ?_ ?_
+      simp_rw [sdpDualFeasible_iff_eval_nonneg, Set.ofPred_forall]
+      refine isClosed_iInter fun f => isClosed_iInter fun g => isClosed_le continuous_const ?_
+      refine Continuous.sub (Continuous.add ?_ ?_) continuous_const
       · exact continuous_finsetSum Finset.univ fun x _ =>
           ((continuous_apply x).comp continuous_fst).mul continuous_const
       · exact continuous_finsetSum Finset.univ fun y _ =>
@@ -1209,9 +1070,7 @@ theorem exists_sdpDual_eq_bilinearOpt (W : Matrix X Y ℝ) :
       exists_sdpDual_lt_of_gt W (by linarith : bilinearOpt W < bilinearOpt W + ε)
     by_cases hM_le : (∑ x : X, a' x) + ∑ y : Y, b' y ≤ M
     · exact (isMinOn_iff.mp hmin (a', b') ⟨h'_feas, hM_le⟩).trans h'_lt.le
-    · obtain ⟨u, v, hu, hv, hopt⟩ := exists_bilinearOpt_attained W
-      have hweak := sdpPrimalObj_le_sdpDual hab_feas u v (fun x => (hu x).le) (fun y => (hv y).le)
-      have hM_gt' : M / 2 < bilinearOpt W + ε := by
+    · have hM_gt' : M / 2 < bilinearOpt W + ε := by
         have := not_le.mp hM_le
         linarith
       linarith
@@ -1219,9 +1078,8 @@ theorem exists_sdpDual_eq_bilinearOpt (W : Matrix X Y ℝ) :
     rw [← hopt]
     exact sdpPrimalObj_le_sdpDual hab_feas u v (fun x => (hu x).le) (fun y => (hv y).le)
 
-omit [Nonempty X] in
-theorem bilinearOpt_submatrix {X' Y' : Type*} [Fintype X'] [Fintype Y'] [Nonempty Y']
-    (W : Matrix X Y ℝ) (eX : X' ≃ X) (eY : Y' ≃ Y) :
+theorem bilinearOpt_submatrix [Nonempty (X ⊕ Y)] {X' Y' : Type*} [Fintype X'] [Fintype Y']
+    [Nonempty (X' ⊕ Y')] (W : Matrix X Y ℝ) (eX : X' ≃ X) (eY : Y' ≃ Y) :
     bilinearOpt (W.submatrix eX eY) = bilinearOpt W := by
   obtain ⟨u, v, hu, hv, hopt⟩ := exists_bilinearOpt_attained W
   obtain ⟨u', v', hu', hv', hopt'⟩ := exists_bilinearOpt_attained (W.submatrix eX eY)
@@ -1260,15 +1118,39 @@ private theorem sum_kronecker_mul {X₁ Y₁ X₂ Y₂ : Type*}
         (∑ x₂ : X₂, ∑ y₂ : Y₂, W₂ x₂ y₂ * c₂ x₂ y₂) := by
   sum_ring [Matrix.kroneckerMap_apply, Fintype.sum_prod_type]
 
+private theorem bilinearOpt_eq_zero_of_empty {X Y : Type*} [Fintype X] [Fintype Y]
+    (h : IsEmpty X ∨ IsEmpty Y) (W : Matrix X Y ℝ) : bilinearOpt W = 0 := by
+  let Sph := Metric.sphere (0 : EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y)))) 1
+  have hne : Nonempty ((X → Sph) × (Y → Sph)) := by
+    by_cases hXY : Nonempty (X ⊕ Y)
+    · obtain ⟨s⟩ := sphere_nonempty (Fintype.card (X ⊕ Y)) Fintype.card_pos
+      exact ⟨(fun _ => s, fun _ => s)⟩
+    · exact ⟨(fun x => (hXY ⟨Sum.inl x⟩).elim, fun y => (hXY ⟨Sum.inr y⟩).elim)⟩
+  rw [bilinearOpt]
+  have h0 : ∀ p : (X → Sph) × (Y → Sph),
+      ∑ x : X, ∑ y : Y, W x y *
+        inner ℝ (p.1 x : EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y)))) (p.2 y) = 0 := by
+    intro p
+    rcases h with _ | _ <;> simp
+  simp only [h0, ciSup_const]
+
 /-- **Tensor-product multiplicativity of bipartite correlation optimization**:
-`bilinearOpt (W₁ ⊗ₖ W₂) = bilinearOpt W₁ · bilinearOpt W₂` for any real matrices `W₁, W₂` on
-nonempty finite index sets
+`bilinearOpt (W₁ ⊗ₖ W₂) = bilinearOpt W₁ · bilinearOpt W₂` for any finite real matrices `W₁, W₂`
 ([Cleve, Slofstra, Unger, Upadhyay, §3][CleveSlofstraUngerUpadhyay2008]). -/
 theorem bilinearOpt_kronecker {X₁ Y₁ X₂ Y₂ : Type*}
-    [Fintype X₁] [Fintype Y₁] [Nonempty Y₁]
-    [Fintype X₂] [Fintype Y₂] [Nonempty Y₂]
+    [Fintype X₁] [Fintype Y₁] [Fintype X₂] [Fintype Y₂]
     (W₁ : Matrix X₁ Y₁ ℝ) (W₂ : Matrix X₂ Y₂ ℝ) :
     bilinearOpt (W₁ ⊗ₖ W₂) = bilinearOpt W₁ * bilinearOpt W₂ := by
+  by_cases h₁ : Nonempty X₁ ∧ Nonempty Y₁; swap
+  · rw [not_and_or, not_nonempty_iff, not_nonempty_iff] at h₁
+    rw [bilinearOpt_eq_zero_of_empty h₁ W₁, zero_mul, bilinearOpt_eq_zero_of_empty
+      (h₁.elim (fun h => Or.inl ⟨fun p => h.false p.1⟩) (fun h => Or.inr ⟨fun p => h.false p.1⟩))]
+  by_cases h₂ : Nonempty X₂ ∧ Nonempty Y₂; swap
+  · rw [not_and_or, not_nonempty_iff, not_nonempty_iff] at h₂
+    rw [bilinearOpt_eq_zero_of_empty h₂ W₂, mul_zero, bilinearOpt_eq_zero_of_empty
+      (h₂.elim (fun h => Or.inl ⟨fun p => h.false p.2⟩) (fun h => Or.inr ⟨fun p => h.false p.2⟩))]
+  obtain ⟨_, _⟩ := h₁
+  obtain ⟨_, _⟩ := h₂
   apply le_antisymm
   · obtain ⟨u, v, hu, hv, hopt⟩ := exists_bilinearOpt_attained (W₁ ⊗ₖ W₂)
     rw [← hopt]
@@ -1337,7 +1219,7 @@ theorem bilinearOpt_kronecker {X₁ Y₁ X₂ Y₂ : Type*}
     rw [hmul, hopt₁, hopt₂] at hle
     exact hle
 
-theorem bilinearOpt_xorWeightMatrix {G : TwoProverGame X Y Bool Bool}
+theorem bilinearOpt_xorWeightMatrix [Nonempty X] [Nonempty Y] {G : TwoProverGame X Y Bool Bool}
     [∀ x y a b, Decidable (G.accepts x y a b)] (hG : G.IsXORGame) :
     bilinearOpt G.xorWeightMatrix = G.xorBias := by
   obtain ⟨u, v, hu, hv, hmax, hopt⟩ := exists_max_unit_vectors_xorGame hG
@@ -1538,6 +1420,13 @@ noncomputable def mapAnswers {X Y A B A' B' ι κ : Type*}
   alice x := (S.alice x).map fA
   bob y := (S.bob y).map fB
 
+@[simp] theorem mapAnswers_state {X Y A B A' B' ι κ : Type*}
+    [Fintype A] [Fintype B] [Fintype A'] [Fintype B'] [DecidableEq A'] [DecidableEq B']
+    [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
+    (S : QuantumStrategy X Y A B ι κ) (fA : A → A') (fB : B → B') :
+    (S.mapAnswers fA fB).state = S.state := by
+  rfl
+
 theorem answers_mapAnswers {X Y A B A' B' ι κ : Type*}
     [Fintype A] [Fintype B] [Fintype A'] [Fintype B'] [DecidableEq A'] [DecidableEq B']
     [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
@@ -1574,6 +1463,17 @@ noncomputable def xorTensor {X₁ Y₁ X₂ Y₂ ι₁ κ₁ ι₂ κ₂ : Type*
     QuantumStrategy (X₁ × X₂) (Y₁ × Y₂) Bool Bool (ι₁ × ι₂) (κ₁ × κ₂) :=
   (S₁.tensor S₂).mapAnswers (fun p => p.1 ^^ p.2) (fun p => p.1 ^^ p.2)
 
+theorem answers_xorTensor {X₁ Y₁ X₂ Y₂ ι₁ κ₁ ι₂ κ₂ : Type*}
+    [Fintype ι₁] [DecidableEq ι₁] [Fintype κ₁] [DecidableEq κ₁]
+    [Fintype ι₂] [DecidableEq ι₂] [Fintype κ₂] [DecidableEq κ₂]
+    (S₁ : QuantumStrategy X₁ Y₁ Bool Bool ι₁ κ₁) (S₂ : QuantumStrategy X₂ Y₂ Bool Bool ι₂ κ₂)
+    (x : X₁ × X₂) (y : Y₁ × Y₂) :
+    (S₁.xorTensor S₂).answers x y =
+      (S₁.answers x.1 y.1).bind fun ab₁ =>
+        (S₂.answers x.2 y.2).map fun ab₂ => (ab₁.1 ^^ ab₂.1, ab₁.2 ^^ ab₂.2) := by
+  rw [xorTensor, answers_mapAnswers, answers_tensor, PMF.map_comp, PMF.map_bind]
+  congr 1; funext ab₁; exact PMF.map_comp _ _ _
+
 private theorem correlation_eq_sum_signVal {X Y ι κ : Type*}
     [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
     (S : QuantumStrategy X Y Bool Bool ι κ) (x : X) (y : Y) :
@@ -1594,7 +1494,7 @@ theorem correlation_xorTensor {X₁ Y₁ X₂ Y₂ ι₁ κ₁ ι₂ κ₂ : Typ
     Fintype.sum_prod_type, signVal]
   ring
 
-private theorem correlation_mapAnswers {X Y A B ι κ : Type*}
+theorem correlation_mapAnswers {X Y A B ι κ : Type*}
     [Fintype A] [Fintype B] [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
     (S : QuantumStrategy X Y A B ι κ) (fA : A → Bool) (fB : B → Bool) (x : X) (y : Y) :
     (S.mapAnswers fA fB).correlation x y =
@@ -1654,8 +1554,8 @@ theorem quantumWinProb_xorProd_xorTensor {X₁ Y₁ X₂ Y₂ ι₁ κ₁ ι₂ 
   rw [hW]
   ring
 
-private theorem quantumWinProb_mapAnswers {X Y A B A' B' ι κ : Type*}
-    [Finite X] [Finite Y] [Fintype A] [Fintype B] [Fintype A'] [Fintype B']
+theorem quantumWinProb_mapAnswers {X Y A B A' B' ι κ : Type*}
+    [Fintype A] [Fintype B] [Fintype A'] [Fintype B']
     [DecidableEq A'] [DecidableEq B'] [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
     (G' : TwoProverGame X Y A' B') (P : X → Y → A → B → Prop)
     (fA : A → A') (fB : B → B')
@@ -1663,73 +1563,25 @@ private theorem quantumWinProb_mapAnswers {X Y A B A' B' ι κ : Type*}
     (S : QuantumStrategy X Y A B ι κ) :
     ({ questions := G'.questions, accepts := P } : TwoProverGame X Y A B).quantumWinProb S =
       G'.quantumWinProb (S.mapAnswers fA fB) := by
-  classical
-  let _ := Fintype.ofFinite X
-  let _ := Fintype.ofFinite Y
-  simp only [quantumWinProb_eq_sum]
-  refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-  congr 1
-  simp_rw [← QuantumStrategy.prob_eq]
-  simp only [QuantumStrategy.prob_mapAnswers, Finset.sum_filter]
-  have hrhs : (∑ a' : A', ∑ b' : B',
-      if G'.accepts x y a' b' then
-        ∑ a : A, (if fA a = a' then ∑ b : B, (if fB b = b' then S.prob x y a b else 0) else 0)
-      else 0) =
-      ∑ a : A, ∑ b : B, ∑ a' : A', ∑ b' : B',
-        if fA a = a' ∧ fB b = b' then
-          (if G'.accepts x y a' b' then S.prob x y a b else 0) else 0 := by
-    have hsplit (a' : A') (b' : B') :
-        (if G'.accepts x y a' b' then
-          ∑ a : A, (if fA a = a' then ∑ b : B, (if fB b = b' then S.prob x y a b else 0) else 0)
-        else 0) =
-        ∑ a : A, ∑ b : B,
-          if fA a = a' ∧ fB b = b' then
-            (if G'.accepts x y a' b' then S.prob x y a b else 0) else 0 := by
-      split_ifs with h
-      · refine Finset.sum_congr rfl fun a _ => ?_
-        split_ifs with ha
-        · exact Finset.sum_congr rfl fun b _ => by simp [ha]
-        · exact (Finset.sum_eq_zero fun b _ => by simp [ha]).symm
-      · exact (Finset.sum_eq_zero fun a _ => Finset.sum_eq_zero fun b _ => by simp).symm
-    simp_rw [hsplit]
-    sum_ring
-  have hinner_ab : ∀ a : A, ∀ b : B,
-      (∑ a' : A', ∑ b' : B',
-        if fA a = a' ∧ fB b = b' then
-          (if G'.accepts x y a' b' then S.prob x y a b else 0) else 0) =
-      if G'.accepts x y (fA a) (fB b) then S.prob x y a b else 0 := by
-    intro a b
-    have h1 : ∀ a' : A', (∑ b' : B',
-        if fA a = a' ∧ fB b = b' then
-          (if G'.accepts x y a' b' then S.prob x y a b else 0) else 0) =
-        if a' = fA a then
-          (if G'.accepts x y a' (fB b) then S.prob x y a b else 0) else 0 := by
-      intro a'
-      by_cases ha : a' = fA a
-      · subst ha
-        simp only [true_and, ↓reduceIte]
-        rw [Finset.sum_eq_single (fB b)]
-        · simp
-        · intro b' _ hb'; simp [Ne.symm hb']
-        · intro h; exact (h (Finset.mem_univ _)).elim
-      · simp [ha, Ne.symm ha]
-    simp_rw [h1]
-    simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  have hrhs2 : (∑ a' : A', ∑ b' : B',
-      if G'.accepts x y a' b' then
-        ∑ a : A, (if fA a = a' then ∑ b : B, (if fB b = b' then S.prob x y a b else 0) else 0)
-      else 0) =
-      ∑ a : A, ∑ b : B, if P x y a b then S.prob x y a b else 0 := by
-    rw [hrhs]
-    calc ∑ a : A, ∑ b : B, ∑ a' : A', ∑ b' : B',
-          (if fA a = a' ∧ fB b = b' then
-            (if G'.accepts x y a' b' then S.prob x y a b else 0) else 0)
-        = ∑ a : A, ∑ b : B, if G'.accepts x y (fA a) (fB b) then S.prob x y a b else 0 := by
-          refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => hinner_ab a b
-      _ = ∑ a : A, ∑ b : B, if P x y a b then S.prob x y a b else 0 := by
-          refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => by
-            simp only [hiff x y a b]
-  exact hrhs2.symm
+  let G : TwoProverGame X Y A B := { questions := G'.questions, accepts := P }
+  have hmap : (G'.questions.bind fun q =>
+      ((S.mapAnswers fA fB).answers q.1 q.2).map fun ab => (q, ab)) =
+      (G'.questions.bind fun q => (S.answers q.1 q.2).map fun ab => (q, ab)).map
+        (Prod.map id (Prod.map fA fB)) := by
+    rw [PMF.map_bind]
+    congr 1; funext q
+    simp only [QuantumStrategy.answers_mapAnswers, PMF.map_comp]
+    rfl
+  have hpre : Prod.map id (Prod.map fA fB) ⁻¹' {z | G'.AcceptsRound z} =
+      {z | G.AcceptsRound z} := by
+    ext ⟨⟨x, y⟩, a, b⟩
+    simpa only [Set.mem_preimage, Set.mem_ofPred_eq, Prod.map_apply, id_eq,
+      TwoProverGame.acceptsRound_eq] using (hiff x y a b).symm
+  change G.quantumWinProb S = G'.quantumWinProb (S.mapAnswers fA fB)
+  rw [TwoProverGame.quantumWinProb, TwoProverGame.quantumWinProb,
+    G.answersWinProb_eq, G'.answersWinProb_eq]
+  dsimp only [G]
+  rw [hmap, PMF.toOuterMeasure_map_apply, hpre]
 
 /-- The multi-bit answer parity game `xorParityPow G k` (`Fin k → Bool` answers) has the **exact
 same entangled value** as the single-bit XOR power game `xorPow G k`. -/
@@ -2102,11 +1954,33 @@ private theorem avg_chsh_winProb_le (ha : Bool → Bool → Bool) (hb : Bool →
           mul_le_mul_of_nonneg_left (winProb_chsh_le _ _) (by norm_num)
     _ = 3 / 4 := by simp; norm_num
 
+private theorem sum_accepts_fst_le (ha hb : Bool × Bool → Bool) :
+    (∑ x : Bool × Bool, ∑ y : Bool × Bool,
+      if chsh.accepts x.1 y.1 (ha x) (hb y) then (1 / 16 : ℝ) else 0) ≤ 3 / 4 := by
+  have heq : (∑ x : Bool × Bool, ∑ y : Bool × Bool,
+      if chsh.accepts x.1 y.1 (ha x) (hb y) then (1 / 16 : ℝ) else 0) =
+      ∑ x₂ : Bool, ∑ y₂ : Bool, (1 / 4 : ℝ) *
+        chsh.winProb (fun x₁ => ha (x₁, x₂)) (fun y₁ => hb (y₁, y₂)) := by
+    simp only [TwoProverGame.winProb, Cslib.Probability.PMF.toOuterMeasure_apply_toReal,
+      Set.mem_ofPred_eq, Fintype.sum_prod_type, chsh_questions_apply, Finset.mul_sum]
+    exact sum_bool_swap_mid fun x₁ x₂ y₁ y₂ => chsh.accepts x₁ y₁ (ha (x₁, x₂)) (hb (y₁, y₂))
+  rw [heq]
+  exact avg_chsh_winProb_le (fun x₂ x₁ => ha (x₁, x₂)) fun _ y₂ y₁ => hb (y₁, y₂)
+
+private theorem chsh_decide_true_false (x y : Bool)
+    [Decidable (chsh.accepts x y true false)] :
+    decide (chsh.accepts x y true false) = (x && y) := by
+  rw [Bool.eq_iff_iff, decide_eq_true_iff]
+  cases x <;> cases y <;> simp [chsh]
+
 private theorem chsh_xorProd_accepts_iff (x₁ x₂ y₁ y₂ a b : Bool) :
     (chsh.xorProd chsh).accepts (x₁, x₂) (y₁, y₂) a b ↔
       chsh.accepts x₁ y₁ a (b ^^ (x₂ && y₂)) := by
-  simp only [xorProd, chsh]
-  cases a <;> cases b <;> cases x₁ <;> cases y₁ <;> cases x₂ <;> cases y₂ <;> simp
+  have hbool : ∀ u v p q : Bool, ((u ^^ v) = (p ^^ q)) ↔ ((u ^^ (v ^^ q)) = p) := by decide
+  rw [xorProd]
+  dsimp only
+  rw [chsh_decide_true_false, chsh_decide_true_false]
+  simpa only [chsh] using hbool a b (x₁ && y₁) (x₂ && y₂)
 
 /-- Every deterministic strategy for `chsh.xorProd chsh` wins with probability at most `3 / 4`,
 averaging `winProb_chsh_le` over the second-coordinate questions `(x₂, y₂)`. -/
@@ -2207,33 +2081,22 @@ theorem winProb_chsh_pow_two_le (ha hb : (Fin 2 → Bool) → (Fin 2 → Bool)) 
     simp only [mul_add, mul_one, Finset.sum_add_distrib, hcard, hsplit]
   have hP_le : (∑ x : Bool × Bool, ∑ y : Bool × Bool,
       (if P x y = true then (1 / 16 : ℝ) else 0)) ≤ 3 / 4 := by
-    have hP_eq : (∑ x : Bool × Bool, ∑ y : Bool × Bool,
-        (if P x y = true then (1 / 16 : ℝ) else 0)) =
-        ∑ x₂ : Bool, ∑ y₂ : Bool, (1 / 4 : ℝ) *
-          chsh.winProb (fun x₁ => ha₁ (x₁, x₂)) (fun y₁ => hb₁ (y₁, y₂)) := by
-      simp only [TwoProverGame.winProb, Cslib.Probability.PMF.toOuterMeasure_apply_toReal,
-        Set.mem_ofPred_eq, Fintype.sum_prod_type, chsh_questions_apply, P, ha₁, hb₁,
-        decide_eq_true_eq, Finset.mul_sum]
-      exact sum_bool_swap_mid fun x₁ x₂ y₁ y₂ =>
-        chsh.accepts x₁ y₁ (ha (fin2BoolEquiv.symm (x₁, x₂)) 0) (hb (fin2BoolEquiv.symm (y₁, y₂)) 0)
-    rw [hP_eq]
-    exact avg_chsh_winProb_le (fun x₂ x₁ => ha₁ (x₁, x₂)) fun _ y₂ y₁ => hb₁ (y₁, y₂)
+    simpa only [P, decide_eq_true_eq] using sum_accepts_fst_le ha₁ hb₁
   have hQ_le : (∑ x : Bool × Bool, ∑ y : Bool × Bool,
       (if Q x y = true then (1 / 16 : ℝ) else 0)) ≤ 3 / 4 := by
-    have hQ_eq : (∑ x : Bool × Bool, ∑ y : Bool × Bool,
-        (if Q x y = true then (1 / 16 : ℝ) else 0)) =
-        ∑ x₁ : Bool, ∑ y₁ : Bool, (1 / 4 : ℝ) *
-          chsh.winProb (fun x₂ => ha₂ (x₁, x₂)) (fun y₂ => hb₂ (y₁, y₂)) := by
-      simp only [TwoProverGame.winProb, Cslib.Probability.PMF.toOuterMeasure_apply_toReal,
-        Set.mem_ofPred_eq, Fintype.sum_prod_type, chsh_questions_apply, Q, ha₂, hb₂,
-        decide_eq_true_eq, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun x₁ _ => ?_
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun y₁ _ => Finset.sum_congr rfl fun _ _ =>
-        Finset.sum_congr rfl fun _ _ => ?_
-      split_ifs <;> norm_num
-    rw [hQ_eq]
-    exact avg_chsh_winProb_le (fun x₁ x₂ => ha₂ (x₁, x₂)) fun _ y₁ y₂ => hb₂ (y₁, y₂)
+    have hswap (x : Bool × Bool) : (∑ y : Bool × Bool,
+        if Q x y = true then (1 / 16 : ℝ) else 0) =
+        ∑ y : Bool × Bool,
+          if chsh.accepts x.2 y.1 (ha₂ x) (hb₂ y.swap) then (1 / 16 : ℝ) else 0 :=
+      Fintype.sum_equiv (Equiv.prodComm Bool Bool) _
+        (fun y => if chsh.accepts x.2 y.1 (ha₂ x) (hb₂ y.swap) then (1 / 16 : ℝ) else 0)
+        fun y => by simp [Q, ha₂, hb₂]
+    simp_rw [hswap]
+    rw [Fintype.sum_equiv (Equiv.prodComm Bool Bool) _
+      (fun x => ∑ y : Bool × Bool,
+        if chsh.accepts x.1 y.1 (ha₂ x.swap) (hb₂ y.swap) then (1 / 16 : ℝ) else 0)
+      fun x => by simp]
+    exact sum_accepts_fst_le (fun x => ha₂ x.swap) (fun y => hb₂ y.swap)
   have hPQ_le : (∑ x : Bool × Bool, ∑ y : Bool × Bool,
       (if (P x y == Q x y) = true then (1 / 16 : ℝ) else 0)) ≤ 3 / 4 := by
     have hPQ_eq : (∑ x : Bool × Bool, ∑ y : Bool × Bool,
@@ -2244,12 +2107,19 @@ theorem winProb_chsh_pow_two_le (ha hb : (Fin 2 → Bool) → (Fin 2 → Bool)) 
           Fintype.sum_prod_type]
       simp only [Set.mem_ofPred_eq, chsh_xorProd_questions_toReal]
       refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
+      have hbool : ∀ a₁ a₂ b₁ b₂ p q : Bool,
+          (((a₁ ^^ b₁) = p) ↔ ((a₂ ^^ b₂) = q)) ↔
+            ((a₁ ^^ a₂) ^^ (b₁ ^^ b₂)) = (p ^^ q) := by
+        decide
       have hiff : (P x y == Q x y) = true ↔
           (chsh.xorProd chsh).accepts x y (ha₁ x ^^ ha₂ x) (hb₁ y ^^ hb₂ y) := by
-        simp only [P, Q, ha₁, ha₂, hb₁, hb₂, xorProd, chsh, beq_iff_eq]
-        cases ha (fin2BoolEquiv.symm x) 0 <;> cases ha (fin2BoolEquiv.symm x) 1 <;>
-          cases hb (fin2BoolEquiv.symm y) 0 <;> cases hb (fin2BoolEquiv.symm y) 1 <;>
-          cases x.1 <;> cases y.1 <;> cases x.2 <;> cases y.2 <;> simp
+        rw [xorProd]
+        dsimp only
+        rw [chsh_decide_true_false, chsh_decide_true_false, beq_iff_eq, Bool.eq_iff_iff]
+        dsimp only [P, Q]
+        rw [decide_eq_true_eq, decide_eq_true_eq]
+        simp only [ha₁, ha₂, hb₁, hb₂, chsh]
+        exact hbool (ha₁ x) (ha₂ x) (hb₁ y) (hb₂ y) (x.1 && y.1) (x.2 && y.2)
       split_ifs <;> simp_all
     rw [hPQ_eq]
     exact winProb_chsh_xorProd_le _ _

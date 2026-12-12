@@ -48,7 +48,7 @@ applied to the correlations: a winning probability of `cos²(π/8) - ε` is a CH
   singlet*][McKagueYangScarani2012]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP
 
@@ -57,7 +57,7 @@ open scoped Real
 
 /-- The error of CHSH rigidity, `(4 + 2√2) √(8√2 ε)`, for strategies within `ε` of Tsirelson's
 bound. -/
-noncomputable def chshRigidityError (ε : ℝ) : ℝ :=
+@[expose] noncomputable def chshRigidityError (ε : ℝ) : ℝ :=
   (4 + 2 * √2) * √(√2 * (8 * ε))
 
 /-- The error of CHSH rigidity is a polynomial error function. -/
