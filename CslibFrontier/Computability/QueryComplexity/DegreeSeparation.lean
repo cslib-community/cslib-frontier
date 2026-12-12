@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.QueryComplexity.Degree
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.DecisionTree.Sensitivity
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 
 /-!
 # Query complexity versus real polynomial degree separation
@@ -397,8 +398,6 @@ theorem complexity_eq_degree_rpow_kushilevitzIter (t : ℕ) :
       (degree (kushilevitzIter t) : ℝ) ^ Real.logb 3 6 := by
   rw [complexity_kushilevitzIter, degree_kushilevitzIter]
   push_cast
-  rw [← Real.rpow_natCast (3 : ℝ) t, ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 3), mul_comm,
-    Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 3),
-    Real.rpow_logb (by norm_num) (by norm_num) (by norm_num), Real.rpow_natCast]
+  exact (Real.pow_rpow_logb (by norm_num) (by norm_num) (by norm_num) t).symm
 
 end Cslib.QueryComplexity
