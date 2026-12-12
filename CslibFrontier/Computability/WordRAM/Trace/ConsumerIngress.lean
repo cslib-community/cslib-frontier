@@ -22,7 +22,7 @@ The loop treats every arity word above one as a two-operand row. The destination
 must follow the source for the output agreement theorem.
 
 * `code_exec`: the fixed loop takes at most 23 ticks per circuit row and two to finish.
-* `final_words`: every emitted literal wire/port word is read from its original row.
+* `final_words`: the output agrees with the expansion of the original rows into wire and port pairs.
 -/
 
 public section
