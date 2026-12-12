@@ -133,6 +133,20 @@ theorem pageSizeWhp_sq_le {c N : ℕ} (hth : whpThreshold c ≤ N) :
     _ ≤ 2 ^ (3 * bCharWhp N) := Nat.pow_le_pow_right (by decide) (by omega)
     _ ≤ N := two_pow_three_mul_bCharWhp_le hth
 
+/-- Whenever `whpThreshold c ≤ N`, the slab capacity satisfies `64 ≤ slabSize N`. -/
+theorem sixtyFour_le_slabSize {c N : ℕ} (hth : whpThreshold c ≤ N) :
+    64 ≤ slabSize N := by
+  have h8 : 8 ≤ Nat.log 2 N := (by decide : 8 ≤ 6553600).trans
+    ((le_bMinWhp c).trans (bMinWhp_le_log hth))
+  have hell3 : 3 ≤ Dynamic.logLogFactor N :=
+    (by decide : 3 ≤ Nat.clog 2 8).trans <|
+      Nat.clog_mono_right 2 ((h8.trans (Nat.log_mono_right (le_max_left N 4))).trans
+        (Nat.log_le_clog 2 _))
+  have hL8 : 8 ≤ slabScale N :=
+    (by decide : 8 ≤ 2 ^ 3).trans (Nat.pow_le_pow_right (by decide) hell3)
+  rw [(slabSize_eq_sq_of_pos (bucketBits_pos_of_whpThreshold hth)).1]
+  nlinarith
+
 private theorem largeEpoch_bucket_bounds {c N : ℕ} (hth : whpThreshold c ≤ N)
     (hN_1024 : 1024 ≤ N) :
     64 ≤ slabSize N ∧
@@ -140,16 +154,7 @@ private theorem largeEpoch_bucket_bounds {c N : ℕ} (hth : whpThreshold c ≤ N
     8 * numBucketsWhp N * slabSize N ≤ N ∧
     16 * maxTailWhp N ≤ N := by
   have hslab := (slabSize_eq_sq_of_pos (bucketBits_pos_of_whpThreshold hth)).1
-  have hK64 : 64 ≤ slabSize N := by
-    have h8 : 8 ≤ Nat.log 2 N := (by decide : 8 ≤ 6553600).trans
-      ((le_bMinWhp c).trans (bMinWhp_le_log hth))
-    have hell3 : 3 ≤ Dynamic.logLogFactor N :=
-      (by decide : 3 ≤ Nat.clog 2 8).trans <|
-        Nat.clog_mono_right 2 ((h8.trans (Nat.log_mono_right (le_max_left N 4))).trans
-          (Nat.log_le_clog 2 _))
-    have hL8 : 8 ≤ slabScale N :=
-      (by decide : 8 ≤ 2 ^ 3).trans (Nat.pow_le_pow_right (by decide) hell3)
-    nlinarith
+  have hK64 : 64 ≤ slabSize N := sixtyFour_le_slabSize hth
   have hM_L12 := numBucketsWhp_mul_scale_pow12_le hth
   have hML2 : numBucketsWhp N * slabScale N ^ 2 ≤ N / 1024 :=
     Nat.le_div_iff_mul_le (by decide : 0 < 1024) |>.mpr <| by
