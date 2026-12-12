@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Basic
-public import CslibFrontier.Crypto.Negligible.Dyadic
+public import CslibFrontier.Crypto.Negligible.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Probability.BitString.SubsetSum.Matrix
@@ -61,10 +61,26 @@ in `CslibFrontier/Crypto/Computational/LWE/Trapdoor/Basic.lean`).
 * `Cslib.Crypto.LWE.Trapdoor.negligible_lhlBound`: `lhlBound (n κ) (mbar κ) (w κ)` is negligible
   when `n κ * w κ` is polynomially bounded and `w κ * n κ + 2 * κ ≤ mbar κ` eventually.
 
+## Scope
+
+* All regularity bounds are concrete at fixed parameters over `ProbComp` and `PMF` (with
+  asymptotic negligibility of `lhlBound` in `negligible_lhlBound`).
+* Material deviations from [MicciancioPeikert2012], Section 5.2 (Algorithm 1 and Theorem 5.1;
+  numbering following IACR ePrint 2011/501; `manual/sources.md` records bibliographic metadata
+  only):
+  1. The modulus is fixed to a power of two `q = 2 ^ w` rather than a general modulus `q`.
+  2. Trapdoor matrices `R` are drawn uniformly from `{0, 1}` (`sampleBinaryTrapdoor`) or from
+     independent centered binomials (`sampleTrapdoorMatrix mbar n w η` with `1 ≤ η`), rather than
+     discrete Gaussians, and regularity is proved via the GSW-style row-subset-sum leftover hash
+     lemma (`Cslib.BitString.SubsetSum.dist_mul_le`), yielding `lhlBound n mbar w` with a linear
+     `n * w` factor (`mbar ≥ w * n + 2 * κ`).
+  3. No singular-value / spectral-norm (`s_1(R)`) trapdoor-quality bound is formalized here.
+
 ## References
 
 * [D. Micciancio, C. Peikert, *Trapdoors for Lattices: Simpler, Tighter, Faster,
-  Smaller*][MicciancioPeikert2012], Section 5.2 (Algorithm 1).
+  Smaller*][MicciancioPeikert2012], Section 5.2 (Algorithm 1, numbering following IACR ePrint
+  2011/501).
 * [C. Gentry, A. Sahai and B. Waters, *Homomorphic Encryption from Learning with Errors:
   Conceptually-Simpler, Asymptotically-Faster, Attribute-Based*, Section 3.2]
   [GentrySahaiWaters2013].
@@ -269,11 +285,6 @@ private theorem eval_sampleCenteredBinomial_succ (k : ℕ) :
       List.count_cons_self]
     omega
 
-private theorem eval_replicateFin_congr {α : Type} (m : ℕ) {p q : ProbComp α}
-    (h : ProbComp.eval p = ProbComp.eval q) :
-    ProbComp.eval (OracleComp.replicateFin m p) = ProbComp.eval (OracleComp.replicateFin m q) := by
-  simp only [OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_eq_piFin, h]
-
 private theorem eval_sampleTrapdoorMatrix_succ (mbar n w k : ℕ) :
     ProbComp.eval (sampleTrapdoorMatrix mbar n w (k + 1)) =
       (PMF.uniformOfFintype
@@ -284,14 +295,17 @@ private theorem eval_sampleTrapdoorMatrix_succ (mbar n w k : ℕ) :
   have hinner :
       ProbComp.eval (OracleComp.replicateFin w (ProbComp.sampleCenteredBinomial (k + 1))) =
         ProbComp.eval ((fun (v : Fin w → α) j => g (v j)) <$> ProbComp.uniform (Fin w → α)) := by
-    rw [eval_replicateFin_congr w (eval_sampleCenteredBinomial_succ k),
-      ProbComp.eval_replicateFin_map_coords, OracleComp.replicateFin_eq_pi,
-      ProbComp.eval_pi_uniform, ProbComp.eval_map, ProbComp.eval_uniform]
+    rw [OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_congr fun _ =>
+        eval_sampleCenteredBinomial_succ k,
+      ← OracleComp.replicateFin_eq_pi, ProbComp.eval_replicateFin_map_coords,
+      OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_uniform, ProbComp.eval_map,
+      ProbComp.eval_uniform]
   have hrow : ProbComp.eval (sampleTrapdoorRow n w (k + 1)) =
       ProbComp.eval ((fun (row : Fin n × Fin w → α) p => g (row p)) <$>
         ProbComp.uniform (Fin n × Fin w → α)) := by
     unfold sampleTrapdoorRow
-    rw [ProbComp.eval_map, eval_replicateFin_congr n hinner,
+    rw [ProbComp.eval_map, OracleComp.replicateFin_eq_pi,
+      ProbComp.eval_pi_congr fun _ => hinner, ← OracleComp.replicateFin_eq_pi,
       ProbComp.eval_replicateFin_map_coords, OracleComp.replicateFin_eq_pi,
       ProbComp.eval_pi_uniform, PMF.map_comp, ProbComp.eval_map, ProbComp.eval_uniform]
     rw [← PMF.uniformOfFintype_map_equiv (Equiv.curry (Fin n) (Fin w) α).symm, PMF.map_comp]
@@ -300,7 +314,8 @@ private theorem eval_sampleTrapdoorMatrix_succ (mbar n w k : ℕ) :
       (PMF.uniformOfFintype (_root_.Matrix (Fin mbar) (Fin n × Fin w) α)).map
         (fun M j p => g (M j p)) := by
     unfold sampleTrapdoorMatrix _root_.Matrix
-    rw [eval_replicateFin_congr mbar hrow, ProbComp.eval_replicateFin_map_coords,
+    rw [OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_congr fun _ => hrow,
+      ← OracleComp.replicateFin_eq_pi, ProbComp.eval_replicateFin_map_coords,
       OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_uniform]
     rfl
   let splitEquiv :
@@ -337,9 +352,9 @@ theorem closeTo_mul_sampleTrapdoorMatrix_uniform (n mbar w : ℕ) {η : ℕ} (h�
   rw [eval_sampleTrapdoorMatrix_succ, PMF.bind_map]
   rfl
 
-/-- Statistical regularity of `GenTrap` ([MicciancioPeikert2012], Section 5.2, Algorithm 1):
-for every `1 ≤ η` and every tag `H`, the public matrix of `genTrap n mbar w η H` is within
-`lhlBound n mbar w` of the uniform distribution. -/
+/-- Statistical regularity of `GenTrap` ([MicciancioPeikert2012], Section 5.2, Algorithm 1,
+numbering following IACR ePrint 2011/501): for every `1 ≤ η` and every tag `H`, the public matrix
+of `genTrap n mbar w η H` is within `lhlBound n mbar w` of the uniform distribution. -/
 theorem closeTo_genTrap_fst_uniform (n mbar w : ℕ) {η : ℕ} (hη : 1 ≤ η)
     (H : _root_.Matrix (Fin n) (Fin n) (ZMod (2 ^ w))) :
     CloseTo
@@ -374,8 +389,7 @@ theorem closeTo_genTrap_fst_genTrapIdeal (n mbar w : ℕ) {η : ℕ} (hη : 1 �
       ((ProbComp.eval (genTrap n mbar w η H)).map Prod.fst)
       (ProbComp.eval (genTrapIdeal n mbar w H))
       (lhlBound n mbar w) := by
-  rw [eval_genTrapIdeal_eq_uniform]
-  exact closeTo_genTrap_fst_uniform n mbar w hη H
+  simpa only [eval_genTrapIdeal_eq_uniform] using closeTo_genTrap_fst_uniform n mbar w hη H
 
 open Filter in
 /-- Asymptotic negligibility of `lhlBound`: if `n κ * w κ` is polynomially bounded and

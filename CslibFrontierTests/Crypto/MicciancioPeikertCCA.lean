@@ -181,57 +181,45 @@ example :
     unfold mp12Decrypt mp12DecryptWith
     simp only [hu, ite_false, zero_add, hcols, hinv, hnot, and_false]
 
-private noncomputable def lhlParamsBinary : MP12Params 2 42 14 where
+private noncomputable def lhlParams
+    (trapS : ProbComp (Matrix (Fin 42) (Fin 2 × Fin 14) ℤ)) : MP12Params 2 42 14 where
   f := X ^ 2 + X + 1
   Be := 1
   B1 := 2000
-  trapS := sampleBinaryTrapdoor 42 2 14
+  trapS := trapS
   ebarS := sampleBox (Fin 42) 1
   e0S := (fun e => e ()) <$> sampleBox Unit 1
 
-private noncomputable def lhlParamsCBD : MP12Params 2 42 14 where
-  f := X ^ 2 + X + 1
-  Be := 1
-  B1 := 2000
-  trapS := sampleTrapdoorMatrix 42 2 14 1
-  ebarS := sampleBox (Fin 42) 1
-  e0S := (fun e => e ()) <$> sampleBox Unit 1
-
-private theorem lhlParamsBinary_valid : lhlParamsBinary.Valid 1 where
+private theorem lhlParams_valid {trapS : ProbComp (Matrix (Fin 42) (Fin 2 × Fin 14) ℤ)}
+    (htrap : ∀ R ∈ (ProbComp.eval trapS).support, ∀ j p, (R j p).natAbs ≤ 1) :
+    (lhlParams trapS).Valid 1 where
   hw := by norm_num
   irreducible := irreducible_X_sq_add_X_add_one
   natDegree := natDegree_X_sq_add_X_add_one
-  trap_le _ hR := natAbs_le_one_of_mem_support_sampleBinaryTrapdoor hR
+  trap_le := htrap
   ebar_le _ he := natAbs_le_of_mem_support_sampleBox (ι := Fin 42) (B := 1) he
   e0_le e he := by
-    simp only [lhlParamsBinary, ProbComp.eval_map, PMF.support_map, Set.mem_image] at he
+    simp only [lhlParams, ProbComp.eval_map, PMF.support_map, Set.mem_image] at he
     obtain ⟨x, hx, rfl⟩ := he
     exact natAbs_le_of_mem_support_sampleBox (ι := Unit) (B := 1) hx ()
-  margin := by dsimp only [lhlParamsBinary]; norm_num
-  margin_e := by dsimp only [lhlParamsBinary]; norm_num
-
-private theorem lhlParamsCBD_valid : lhlParamsCBD.Valid 1 where
-  hw := by norm_num
-  irreducible := irreducible_X_sq_add_X_add_one
-  natDegree := natDegree_X_sq_add_X_add_one
-  trap_le R hR := (mem_support_sampleTrapdoorMatrix_iff 42 2 14 1 R).mp hR
-  ebar_le _ he := natAbs_le_of_mem_support_sampleBox (ι := Fin 42) (B := 1) he
-  e0_le e he := by
-    simp only [lhlParamsCBD, ProbComp.eval_map, PMF.support_map, Set.mem_image] at he
-    obtain ⟨x, hx, rfl⟩ := he
-    exact natAbs_le_of_mem_support_sampleBox (ι := Unit) (B := 1) hx ()
-  margin := by dsimp only [lhlParamsCBD]; norm_num
-  margin_e := by dsimp only [lhlParamsCBD]; norm_num
+  margin := by
+    dsimp only [lhlParams]
+    norm_num
+  margin_e := by
+    dsimp only [lhlParams]
+    norm_num
 
 /-- Concrete LHL-discharged regime check: at `n = 2`, `w = 14`, `mbar = 42`, `B_R = 1`, `B_e = 1`,
 `B₁ = 2000`, both binary and centered-binomial (`η = 1`) trapdoor samplers satisfy `Valid 1`,
 `CloseTo (lhlReal _) uniform (lhlBound 2 42 14)`, and the total non-LWE statistical error is
 `2 * lhlBound + smudgingBound = 7 / 32 + 1176 / 4001 < 1`. -/
 example :
-    lhlParamsBinary.Valid 1 ∧
-    lhlParamsCBD.Valid 1 ∧
-    CloseTo (lhlReal lhlParamsBinary) (PMF.uniformOfFintype _) (lhlBound 2 42 14) ∧
-    CloseTo (lhlReal lhlParamsCBD) (PMF.uniformOfFintype _) (lhlBound 2 42 14) ∧
+    (lhlParams (sampleBinaryTrapdoor 42 2 14)).Valid 1 ∧
+    (lhlParams (sampleTrapdoorMatrix 42 2 14 1)).Valid 1 ∧
+    CloseTo (lhlReal (lhlParams (sampleBinaryTrapdoor 42 2 14))) (PMF.uniformOfFintype _)
+      (lhlBound 2 42 14) ∧
+    CloseTo (lhlReal (lhlParams (sampleTrapdoorMatrix 42 2 14 1))) (PMF.uniformOfFintype _)
+      (lhlBound 2 42 14) ∧
     (2 * (lhlBound 2 42 14 : ℝ) + (smudgingBound 2 14 42 1 1 2000 : ℝ)) = 7 / 32 + 1176 / 4001 ∧
     (2 * (lhlBound 2 42 14 : ℝ) + (smudgingBound 2 14 42 1 1 2000 : ℝ)) < 1 := by
   have hlhl : (lhlBound 2 42 14 : ℝ) = 7 / 64 := by
@@ -246,8 +234,9 @@ example :
     simp only [smudgingBound, NNReal.coe_div, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_natCast,
       NNReal.coe_one]
     norm_num
-  refine ⟨lhlParamsBinary_valid, lhlParamsCBD_valid,
-    closeTo_lhlReal_of_binaryTrapdoor lhlParamsBinary rfl,
-    closeTo_lhlReal_of_sampleTrapdoorMatrix lhlParamsCBD le_rfl rfl, ?_, ?_⟩ <;>
+  refine ⟨lhlParams_valid fun _ hR => natAbs_le_one_of_mem_support_sampleBinaryTrapdoor hR,
+    lhlParams_valid fun R hR => (mem_support_sampleTrapdoorMatrix_iff 42 2 14 1 R).mp hR,
+    closeTo_lhlReal_of_binaryTrapdoor _ rfl,
+    closeTo_lhlReal_of_sampleTrapdoorMatrix _ le_rfl rfl, ?_, ?_⟩ <;>
   · rw [hlhl, hsm]
     norm_num
