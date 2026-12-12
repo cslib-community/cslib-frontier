@@ -28,8 +28,8 @@ used in Online Newton Step and linear-bandit analyses [Hazan2022, HazanAgarwalKa
   `(M - vecMulVec v v).det = (1 - v ⬝ᵥ (M⁻¹ *ᵥ v)) * M.det` for positive definite `M`.
 * `log_det_le_card_mul_log_trace_div`: eigenvalue AM–GM inequality in logarithmic form,
   `Real.log A.det ≤ d * Real.log (A.trace / d)` for positive definite `d × d` matrices `A`.
-* `regularizedGram_posDef`, `trace_regularizedGram_eq`: positive definiteness and exact trace of the
-  regularized outer-product matrix `ε • 1 + ∑ s < t, vecMulVec (g s) (g s)`.
+* `regularizedGram_posDef`: positive definiteness of the regularized outer-product matrix
+  `ε • 1 + ∑ s < t, vecMulVec (g s) (g s)`.
 * `elliptical_potential_le_log_det_sub`: telescoping step bounding
   `∑ t < T, g_tᵀ A_{t+1}⁻¹ g_t ≤ log det(A_T) - log det(A_0)`.
 * `elliptical_potential_le`: closed-form elliptical potential lemma
@@ -42,8 +42,7 @@ used in Online Newton Step and linear-bandit analyses [Hazan2022, HazanAgarwalKa
   lemma.
 * `Cslib.MachineLearning.OnlineLearning.OCO.log_det_le_card_mul_log_trace_div`: log-determinant /
   trace AM–GM bound.
-* `Cslib.MachineLearning.OnlineLearning.OCO.regularizedGram_posDef`,
-  `Cslib.MachineLearning.OnlineLearning.OCO.trace_regularizedGram_eq`: basic properties of
+* `Cslib.MachineLearning.OnlineLearning.OCO.regularizedGram_posDef`: positive definiteness of
   regularized Gram matrices.
 * `Cslib.MachineLearning.OnlineLearning.OCO.elliptical_potential_le_log_det_sub`,
   `Cslib.MachineLearning.OnlineLearning.OCO.elliptical_potential_le`: elliptical potential bounds.
@@ -122,7 +121,7 @@ theorem regularizedGram_posDef {ε : ℝ} (hε : 0 < ε) (g : ℕ → EuclideanS
       simpa only [star_trivial] using posSemidef_vecMulVec_self_star (g s).ofLp
 
 /-- Exact trace of the regularized outer-product Gram matrix `ε • 1 + ∑ s < T, g_s g_sᵀ`. -/
-theorem trace_regularizedGram_eq (ε : ℝ) (g : ℕ → EuclideanSpace ℝ (Fin d)) (T : ℕ) :
+private theorem trace_regularizedGram_eq (ε : ℝ) (g : ℕ → EuclideanSpace ℝ (Fin d)) (T : ℕ) :
     (ε • (1 : Matrix (Fin d) (Fin d) ℝ) +
       ∑ s ∈ range T, vecMulVec (g s).ofLp (g s).ofLp).trace =
       (d : ℝ) * ε + ∑ s ∈ range T, ‖g s‖ ^ 2 := by

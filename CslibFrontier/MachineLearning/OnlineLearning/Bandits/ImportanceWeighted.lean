@@ -8,11 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.Oblivious
-public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Importance-weighted single-arm estimators and tower-property identities
@@ -31,8 +28,7 @@ inner-product second moment `∑_a f(a)²` (`sum_expected_sq_importanceWeightedE
 Averaging across sequential bandit trajectories (`trajectoryPMF`) via the tower property yields the
 cumulative unbiasedness and second-moment identities (`expected_sum_importanceWeightedEst_eq`,
 `expected_sum_sq_div_probFn_eq`) shared by both loss-based `EXP3` (`Bandits.EXP3`) and reward-based
-`γ`-mixed `Exp3` (`Bandits.EXP3Gamma`), together with the AM–GM tuning identity
-`mul_sqrt_div_add_div_sqrt_div`.
+`γ`-mixed `Exp3` (`Bandits.EXP3Gamma`).
 
 ## Main definitions
 
@@ -46,12 +42,9 @@ cumulative unbiasedness and second-moment identities (`expected_sum_importanceWe
   `Cslib.MachineLearning.OnlineLearning.Bandits.sum_mul_sq_importanceWeightedEst`,
   `Cslib.MachineLearning.OnlineLearning.Bandits.sum_expected_sq_importanceWeightedEst`: one-step
   unbiasedness and second-moment identities.
-* `Cslib.MachineLearning.OnlineLearning.Bandits.expected_sum_prefix_eq`,
-  `Cslib.MachineLearning.OnlineLearning.Bandits.expected_sum_importanceWeightedEst_eq`,
+* `Cslib.MachineLearning.OnlineLearning.Bandits.expected_sum_importanceWeightedEst_eq`,
   `Cslib.MachineLearning.OnlineLearning.Bandits.expected_sum_sq_div_probFn_eq`: tower-property
   cumulative expectation identities along `trajectoryPMF`.
-* `Cslib.MachineLearning.OnlineLearning.Bandits.mul_sqrt_div_add_div_sqrt_div`: balanced AM–GM
-  tuning identity `a * √(b / a) + b / √(b / a) = 2 * √(a * b)`.
 
 ## References
 
@@ -65,7 +58,7 @@ public section
 
 namespace Cslib.MachineLearning.OnlineLearning.Bandits
 
-open Finset Real
+open Finset
 open scoped BigOperators
 
 /-! ### Importance-weighted single-arm estimator -/
@@ -143,7 +136,7 @@ variable {ι : Type*} [Fintype ι]
 /-- General tower-property expectation along `trajectoryPMF`: if each round's observable
 `f t hist a` has constant conditional expectation `c t` under `pol.play hist`, then the expected
 cumulative sum of `f t (prefixHistory env traj t) (traj t)` equals `∑ t < T, c t`. -/
-theorem expected_sum_prefix_eq (pol : RandomizedPolicy ι) (env : ℕ → ι → ℝ)
+private theorem expected_sum_prefix_eq (pol : RandomizedPolicy ι) (env : ℕ → ι → ℝ)
     (f : ℕ → List (BanditStep ι) → ι → ℝ) (c : ℕ → ℝ)
     (hcond : ∀ (t : ℕ) (hist : List (BanditStep ι)),
       ∑ a : ι, (pol.play hist a).toReal * f t hist a = c t)
@@ -217,24 +210,5 @@ theorem expected_sum_sq_div_probFn_eq (pol : RandomizedPolicy ι)
     T
 
 end Tower
-
-/-! ### Balanced AM–GM rate tuning -/
-
-/-- Balanced AM–GM tuning identity: for `a > 0` and `b > 0`, choosing `η = √(b / a)` balances
-`a * η + b / η = 2 * √(a * b)`. -/
-theorem mul_sqrt_div_add_div_sqrt_div {a b : ℝ} (ha : 0 < a) (hb : 0 < b) :
-    a * √(b / a) + b / √(b / a) = 2 * √(a * b) := by
-  set η := √(b / a)
-  have hη : 0 < η := sqrt_pos.mpr (div_pos hb ha)
-  have hηsq : η * η = b / a := mul_self_sqrt (div_nonneg hb.le ha.le)
-  have hprod : η * √(a * b) = b := by
-    rw [← sqrt_mul (div_nonneg hb.le ha.le)]
-    have h1 : b / a * (a * b) = b ^ 2 := by field_simp
-    rw [h1, sqrt_sq hb.le]
-  apply mul_left_cancel₀ hη.ne'
-  calc η * (a * η + b / η)
-      = a * (η * η) + b := by field_simp
-    _ = 2 * b := by rw [hηsq]; field_simp; ring
-    _ = η * (2 * √(a * b)) := by linarith [hprod]
 
 end Cslib.MachineLearning.OnlineLearning.Bandits

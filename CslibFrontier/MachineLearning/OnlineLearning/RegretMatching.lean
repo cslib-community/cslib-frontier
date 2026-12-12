@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 import CslibFrontier.MachineLearning.OnlineLearning.Blackwell
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -254,12 +255,6 @@ theorem blackwell_orthant_coord_le {r : ℕ → L → ℝ} {T : ℕ}
     _ ≤ √(∑ t ∈ range T, ∑ l, r t l ^ 2) := sqrt_le_sqrt <|
         (single_le_sum (f := fun l => max 0 (∑ t ∈ range T, r t l) ^ 2)
           (fun _ _ => sq_nonneg _) (mem_univ l₀)).trans (blackwell_orthant_potential_le hB)
-
-/-- Finite Cauchy–Schwarz inequality `(∑ l, f l) ^ 2 ≤ |L| * ∑ l, f l ^ 2`. -/
-private theorem sq_sum_le_card_mul_sum_sq (f : L → ℝ) :
-    (∑ l, f l) ^ 2 ≤ Fintype.card L * ∑ l, f l ^ 2 := by
-  simpa [mul_one, sum_const, nsmul_eq_mul] using
-    Finset.sum_mul_sq_le_sq_mul_sq univ (fun _ : L => (1 : ℝ)) f
 
 end BlackwellPotential
 
@@ -673,7 +668,8 @@ theorem internalRegretMatching_swapRegret_le [Nonempty ι] {ℓ : ℕ → ι →
         (sum_max_pairInternalRegret_sq_le hℓ)
   have hsq_bd : (∑ j, rPos j) ^ 2 ≤ B ^ 2 * (Fintype.card ι * (Fintype.card ι - 1 : ℕ) * T) :=
     calc (∑ j, rPos j) ^ 2
-        ≤ Fintype.card ι * ∑ j, rPos j ^ 2 := sq_sum_le_card_mul_sum_sq rPos
+        ≤ Fintype.card ι * ∑ j, rPos j ^ 2 := by
+          simpa only [card_univ] using _root_.sq_sum_le_card_mul_sum_sq (s := univ) (f := rPos)
       _ ≤ Fintype.card ι * (B ^ 2 * ((Fintype.card ι - 1 : ℕ) * T)) :=
           mul_le_mul_of_nonneg_left hsub_sq (Nat.cast_nonneg _)
       _ = B ^ 2 * (Fintype.card ι * (Fintype.card ι - 1 : ℕ) * T) := by ring

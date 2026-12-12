@@ -10,6 +10,8 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.EXP3Gamma
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.ImportanceWeighted
 public import CslibFrontier.MachineLearning.OnlineLearning.Hedge
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Probability.PMF.Simplex
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
@@ -127,12 +129,12 @@ theorem sum_exp3Prob [Nonempty ι] (η : ℝ) (hist : List (BanditStep ι)) :
 /-- Loss-based `EXP3` as a partial-information `RandomizedPolicy`
 ([BubeckCesaBianchi2012, §3.1], locator not re-verified against primary PDF). -/
 noncomputable def exp3Policy [Nonempty ι] (η : ℝ) : RandomizedPolicy ι where
-  play hist := ofRealProbPMF (exp3Prob η hist) (exp3Prob_nonneg η hist) (sum_exp3Prob η hist)
+  play hist := Cslib.Probability.PMF.ofRealWeights ⟨exp3Prob_nonneg η hist, sum_exp3Prob η hist⟩
 
 @[simp]
 theorem toReal_exp3Policy_play [Nonempty ι] (η : ℝ) (hist : List (BanditStep ι)) (i : ι) :
     ((exp3Policy η).play hist i).toReal = exp3Prob η hist i :=
-  toReal_ofRealProbPMF_apply _ _ _ i
+  Cslib.Probability.PMF.ofRealWeights_toReal _ i
 
 /-- Sequence of importance-weighted loss vectors reconstructed along an infinite arm sequence
 `I : ℕ → ι` on loss table `ℓ : ℕ → ι → ℝ`. -/
@@ -299,8 +301,7 @@ theorem exp3_pseudoRegret_le_sqrt [Nonempty ι] (E : ObliviousBandit ι) (T : �
     have hη : 0 < √(2 * log K / (T * K)) := sqrt_pos.mpr (div_pos (by positivity) hTK)
     refine (exp3_pseudoRegret_le E hη T).trans_eq ?_
     rw [← hKdef, hη_eq]
-    have hbal := mul_sqrt_div_add_div_sqrt_div (a := (T * K : ℝ) / 2) (b := log K)
-      (by positivity) hL
+    have hbal := Real.sqrt_div_mul_add_div_sqrt_div hL (by positivity : (0 : ℝ) < (T * K : ℝ) / 2)
     have hrhs : 2 * √((T * K : ℝ) / 2 * log K) = √(2 * T * K * log K) := by
       have h2 : (2 : ℝ) = √4 := by rw [show (4 : ℝ) = 2 ^ 2 by norm_num, sqrt_sq zero_le_two]
       calc 2 * √((T * K : ℝ) / 2 * log K)

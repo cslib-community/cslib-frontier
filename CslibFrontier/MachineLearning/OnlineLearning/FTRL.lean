@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 public import CslibFrontier.MachineLearning.OnlineLearning.FTRL.Core
-import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Tactic.FieldSimp
 
 /-!

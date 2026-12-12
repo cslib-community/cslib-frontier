@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandit.BlockSchedule
+public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
@@ -400,47 +401,54 @@ private theorem mabBlock_two_thirds_error_le {N T : ℕ} (hN : 2 ≤ N) (hT : N 
   have hKr_pos : (0 : ℝ) < K := Nat.cast_pos.mpr hK_pos
   set x : ℝ := ((T : ℝ) / N) ^ ((2 : ℝ) / 3)
   set B : ℝ := (T : ℝ) ^ ((2 : ℝ) / 3) * (N : ℝ) ^ ((1 : ℝ) / 3)
-  have hx_ge : 1 ≤ x := one_le_rpow ((one_le_div hNpos).mpr (Nat.cast_le.mpr hT)) (by norm_num)
   have hK_le_x : (K : ℝ) ≤ x := Nat.floor_le (by positivity)
   have hx_half_le_K : x / 2 ≤ (K : ℝ) := by
     have h1 : (1 : ℝ) ≤ K := Nat.one_le_cast.mpr hK_pos
     have hlt : x < (K : ℝ) + 1 := Nat.lt_floor_add_one x
     rcases lt_or_ge x 2 with hx2 | hx2 <;> linarith
   have hNx_eq_B : (N : ℝ) * x = B := mul_div_rpow_two_thirds hNpos hTpos.le
-  have hT_div_eq : (T : ℝ) / √x = B := div_sqrt_div_rpow_two_thirds hNpos hTpos
   have hterm1 : (N : ℝ) * K ≤ B :=
     (mul_le_mul_of_nonneg_left hK_le_x hNpos.le).trans_eq hNx_eq_B
   have hterm2 : ((T - K * m : ℕ) : ℝ) ≤ (1 / 2) * B := by
-    have hrem : T - K * m < K := (Nat.mod_def T K).symm ▸ Nat.mod_lt T hK_pos
-    calc ((T - K * m : ℕ) : ℝ) ≤ x := (Nat.cast_le.mpr hrem.le).trans hK_le_x
-      _ = (1 / N) * B := by rw [← hNx_eq_B]; field_simp
+    calc ((T - K * m : ℕ) : ℝ) ≤ x :=
+          (Nat.cast_le.mpr ((Nat.mod_def T K).symm ▸ Nat.mod_lt T hK_pos).le).trans hK_le_x
+      _ = (1 / N) * B := by
+          rw [← hNx_eq_B]
+          field_simp
       _ ≤ (1 / 2) * B := mul_le_mul_of_nonneg_right (one_div_le_one_div_of_le (by norm_num) hNr)
           (by positivity)
   have hterm3 : (m : ℝ) * (C * √((K : ℝ) * log N)) ≤ C * √2 * √(log N) * B := by
-    have hm_le : (m : ℝ) ≤ (T : ℝ) / K :=
-      (le_div_iff₀ hKr_pos).mpr (by
-        exact_mod_cast mul_comm K m ▸ mabBlockCount_mul_mabBlockLen_le N T)
+    have hm_le : (m : ℝ) ≤ (T : ℝ) / K := (le_div_iff₀ hKr_pos).mpr <| by
+      exact_mod_cast mul_comm K m ▸ mabBlockCount_mul_mabBlockLen_le N T
     have hinv : 1 / √(K : ℝ) ≤ √2 / √x := by
-      rw [div_le_div_iff₀ (sqrt_pos.mpr hKr_pos) (sqrt_pos.mpr (by linarith)), one_mul,
-        show √x = √2 * √(x / 2) by rw [← sqrt_mul (by norm_num)]; congr 1; ring]
+      have hx2 : √x = √2 * √(x / 2) := by
+        rw [← sqrt_mul (by norm_num)]
+        congr 1
+        ring
+      rw [div_le_div_iff₀ (sqrt_pos.mpr hKr_pos) (sqrt_pos.mpr (by positivity)), one_mul, hx2]
       gcongr
     have hcore : (m : ℝ) * √((K : ℝ) * log N) ≤ √2 * √(log N) * B := calc
       (m : ℝ) * √((K : ℝ) * log N) ≤ ((T : ℝ) / K) * (√(K : ℝ) * √(log N)) := by
-        rw [← sqrt_mul hKr_pos.le]; gcongr
+        rw [← sqrt_mul hKr_pos.le]
+        gcongr
       _ = (T : ℝ) * √(log N) * (1 / √(K : ℝ)) := by
         have hsqrtK : (0 : ℝ) < √(K : ℝ) := sqrt_pos.mpr hKr_pos
-        field_simp [hsqrtK.ne']; rw [sq_sqrt hKr_pos.le]
+        field_simp [hsqrtK.ne']
+        rw [sq_sqrt hKr_pos.le]
       _ ≤ (T : ℝ) * √(log N) * (√2 / √x) := by gcongr
-      _ = √2 * √(log N) * B := by rw [← hT_div_eq]; ring
-    nlinarith [mul_le_mul_of_nonneg_left hcore hC]
+      _ = √2 * √(log N) * B := by
+        rw [show B = (T : ℝ) / √x from (div_sqrt_div_rpow_two_thirds hNpos hTpos).symm]
+        ring
+    rw [mul_left_comm]
+    exact (mul_le_mul_of_nonneg_left hcore hC).trans_eq (by ring)
   have hL_gt : (1 / 2 : ℝ) ≤ log (N : ℝ) := by
     linarith [log_two_gt_d9, log_le_log zero_lt_two hNr]
   have hcoef2 : √2 * √(log (N : ℝ)) ≤ 2 * log (N : ℝ) := by
     refine le_of_sq_le_sq ?_ (by positivity)
     rw [mul_pow, sq_sqrt (by norm_num), sq_sqrt (by linarith)]
-    nlinarith
+    nlinarith only [hL_gt]
   have hfactor : 3 / 2 + C * √2 * √(log (N : ℝ)) ≤ (3 + 2 * C) * log (N : ℝ) := by
-    nlinarith [mul_le_mul_of_nonneg_left hcoef2 hC]
+    linarith [mul_le_mul_of_nonneg_left hcoef2 hC, mul_assoc C √2 (√(log (N : ℝ)))]
   have hmul := mul_le_mul_of_nonneg_right hfactor (show (0 : ℝ) ≤ B by positivity)
   dsimp only [B] at hterm1 hterm2 hterm3 hmul
   rw [mul_right_comm, ← mul_assoc] at hmul

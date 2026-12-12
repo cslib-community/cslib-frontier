@@ -25,14 +25,12 @@ cumulative feedback `expectedTotal pol env T` ([AuerCesaBianchiFreundSchapire200
 
 Since the best single-arm comparator is deterministic against an oblivious environment, expected
 regret coincides with pseudo-regret (`ObliviousBandit.pseudoRegret_eq_expectedRegret`,
-`ObliviousBandit.pseudoRegret_eq_sup_regretAt`). This module also provides the shared
-`ofRealProbPMF` constructor, trajectory prefix helper `prefixHistory`, and reward-table regret
-definitions `bestCumReward` / `obliviousRewardRegret` used by loss-based and reward-based `EXP3`.
+`ObliviousBandit.pseudoRegret_eq_sup_regretAt`). This module also provides the trajectory prefix
+helper `prefixHistory` and reward-table regret definitions `bestCumReward` /
+`obliviousRewardRegret` used by loss-based and reward-based `EXP3`.
 
 ## Main definitions
 
-* `Cslib.MachineLearning.OnlineLearning.Bandits.ofRealProbPMF`: construct a `PMF ι` from a
-  nonnegative real weight vector summing to `1`.
 * `Cslib.MachineLearning.OnlineLearning.Bandits.historyOfArms`,
   `Cslib.MachineLearning.OnlineLearning.Bandits.prefixHistory`: transcript reconstruction along an
   oblivious feedback table.
@@ -69,20 +67,6 @@ namespace Cslib.MachineLearning.OnlineLearning.Bandits
 
 open Finset
 open scoped BigOperators
-
-/-! ### Real probability vectors as discrete `PMF`s -/
-
-/-- Build a discrete `PMF ι` from a nonnegative real weight vector summing to `1`. -/
-noncomputable def ofRealProbPMF {ι : Type*} [Fintype ι] (p : ι → ℝ)
-    (hnn : ∀ i, 0 ≤ p i) (hsum : ∑ i, p i = 1) : PMF ι :=
-  PMF.ofFintype (fun i => ENNReal.ofReal (p i)) (by
-    rw [← ENNReal.ofReal_sum_of_nonneg fun i _ => hnn i, hsum, ENNReal.ofReal_one])
-
-@[simp]
-theorem toReal_ofRealProbPMF_apply {ι : Type*} [Fintype ι] (p : ι → ℝ)
-    (hnn : ∀ i, 0 ≤ p i) (hsum : ∑ i, p i = 1) (i : ι) :
-    (ofRealProbPMF p hnn hsum i).toReal = p i := by
-  rw [ofRealProbPMF, PMF.ofFintype_apply, ENNReal.toReal_ofReal (hnn i)]
 
 /-! ### Oblivious-adversarial bandit protocol -/
 

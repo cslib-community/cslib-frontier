@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Agnostic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.HoeffdingStep
-import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -110,8 +110,10 @@ private theorem hedge_regret_le_hoeffding {ι : Type*} [Fintype ι] [Nonempty ι
 
 private theorem sqrt_eight_div_mul_add_div {L T : ℝ} (hL : 0 < L) (hT : 0 < T) :
     √(8 * L / T) * T / 8 + L / √(8 * L / T) = √(T * L / 2) := by
-  have h1 : √(8 * L / T) * T / 8 = √(T * L / 2) / 2 := by real_log
-  have h2 : L / √(8 * L / T) = √(T * L / 2) / 2 := by real_log
+  have h := Real.sqrt_div_mul_add_div_sqrt_div hL (by positivity : (0 : ℝ) < T / 8)
+  rw [show L / (T / 8) = 8 * L / T by ring, ← Real.sqrt_sq zero_le_two,
+    ← Real.sqrt_mul (sq_nonneg 2),
+    show (2 : ℝ) ^ 2 * (T / 8 * L) = T * L / 2 by ring] at h
   linarith
 
 /-- **Hoeffding-sharpened regret of Hedge over deterministic experts**

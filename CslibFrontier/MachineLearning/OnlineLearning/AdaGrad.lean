@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.OnlineLearning.DynamicRegret
 public import Mathlib.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -172,32 +173,6 @@ theorem adaGradNorm_mem {K : Set E} {proj : E → E} (hP : IsPythagoreanProjecti
   | 0 => hx₀
   | _ + 1 => hP.mem _
 
-/-- One step of scalar `AdaGrad-Norm` satisfies the scaled Euclidean Bregman descent inequality
-for `w t = √(S (t + 1)) / γ`, handling zero-gradient prefix rounds (`S (t + 1) = 0`) cleanly. -/
-private theorem adaGradNorm_step_bregman_le {K : Set E} {proj : E → E}
-    (hP : IsPythagoreanProjection K proj) {γ ε : ℝ} (hγ : 0 < γ) (hε : 0 ≤ ε)
-    (grad : ℕ → E → E) (x₀ : E) {u : E} (hu : u ∈ K) (t : ℕ) :
-    let x := adaGradNorm proj grad γ ε x₀
-    let S := adaGradNormSqSum proj grad γ ε x₀
-    let w := √(S (t + 1)) / γ
-    ⟪grad t (x t), x t - u⟫ ≤
-      bregmanDiv (fun z => w * (‖z‖ ^ 2 / 2)) (fun z => w • z) u (x t) -
-        bregmanDiv (fun z => w * (‖z‖ ^ 2 / 2)) (fun z => w • z) u (x (t + 1)) +
-        (γ / 2) * (‖grad t (x t)‖ ^ 2 / √(S (t + 1))) := by
-  intro x S w
-  have h0 : w = 0 → grad t (x t) = 0 := fun hw0 =>
-    norm_eq_zero.mp <| eq_zero_of_sqrt_cumsum_sq_div_eq_zero hε hγ <| by
-      simpa only [w, S, adaGradNormSqSum_eq] using hw0
-  refine (projected_step_bregman_le hP (x := x t) (g := grad t (x t)) hu
-    (div_nonneg (sqrt_nonneg _) hγ.le) h0).trans_eq ?_
-  have hstab : (1 / 2 : ℝ) * (‖grad t (x t)‖ ^ 2 / w) =
-      (γ / 2) * (‖grad t (x t)‖ ^ 2 / √(S (t + 1))) := by
-    dsimp only [w]
-    rw [div_div_eq_mul_div]
-    ring
-  rw [one_div_div, hstab]
-  rfl
-
 /-- Linearized dynamic regret for scalar `AdaGrad-Norm` with each comparator move priced at the
 inverse step size `√(adaGradNormSqSum ... (t + 1)) / γ` of the corresponding update. No movement
 after the last round is charged. -/
@@ -228,8 +203,7 @@ theorem adaGradNorm_dynamic_sum_inner_le_weighted {K : Set E} {proj : E → E}
       (g := fun t => grad t (x t)) (x := x) (u := u)
       (stab := fun t => (γ / 2) * (‖grad t (x t)‖ ^ 2 / √(S (t + 1))))
       (drift := fun t => D / γ * (√(S (t + 1)) * ‖u (t + 1) - u t‖))
-      (D := D ^ 2 / 2) T
-      (hw 0)
+      (D := D ^ 2 / 2) T (hw 0)
       (fun t _ =>
         div_le_div_of_nonneg_right (sqrt_le_sqrt (le_add_of_nonneg_right (sq_nonneg _))) hγ.le)
       (bregmanDiv_sq_norm_half (u T) (x (T + 1)) ▸ div_nonneg (sq_nonneg _) zero_le_two)
@@ -245,7 +219,19 @@ theorem adaGradNorm_dynamic_sum_inner_le_weighted {K : Set E} {proj : E → E}
           (hw t)).trans_eq ?_
         dsimp only [w]
         ring)
-      (fun t ht => adaGradNorm_step_bregman_le hP hγ hε grad x₀ (hu t (Nat.lt_succ_of_le ht)) t)
+      (fun t ht => by
+        have h0 : w t = 0 → grad t (x t) = 0 := fun hw0 =>
+          norm_eq_zero.mp <| eq_zero_of_sqrt_cumsum_sq_div_eq_zero hε hγ <| by
+            simpa only [w, S, adaGradNormSqSum_eq] using hw0
+        have hstab : (1 / 2 : ℝ) * (‖grad t (x t)‖ ^ 2 / w t) =
+            (γ / 2) * (‖grad t (x t)‖ ^ 2 / √(S (t + 1))) := by
+          dsimp only [w]
+          rw [div_div_eq_mul_div]
+          ring
+        refine (projected_step_bregman_le hP (x := x t) (g := grad t (x t))
+          (hu t (Nat.lt_succ_of_le ht)) (hw t) h0).trans_eq ?_
+        rw [one_div_div, hstab]
+        rfl)
     have hsum := sum_div_sqrt_cumsum_le (fun t => sq_nonneg ‖grad t (x t)‖) hε (T + 1)
     simp only [show ∀ t, ε + ∑ s ∈ range t, ‖grad s (x s)‖ ^ 2 = S t from
       fun t => (adaGradNormSqSum_eq _ _ _ _ _ t).symm] at hsum
@@ -443,20 +429,18 @@ weights when the corresponding dual coordinate vanishes. -/
 private theorem diag_inner_le_dual_mul_primal {ι : Type*} [Fintype ι] {w : ι → ℝ}
     (hw : ∀ i, 0 ≤ w i) (g v : EuclideanSpace ℝ ι) (h0 : ∀ i, w i = 0 → g i = 0) :
     ⟪g, v⟫ ≤ √(∑ i : ι, (g i) ^ 2 / w i) * √(∑ i : ι, w i * (v i) ^ 2) := by
-  let p (i : ι) := g i / √(w i)
-  let q (i : ι) := √(w i) * v i
-  have hpq (i : ι) : g i * v i = p i * q i := by
-    rcases (hw i).eq_or_lt with hw0 | hpos
-    · simp [p, h0 i hw0.symm]
-    · have hrt : √(w i) ≠ 0 := (sqrt_pos.mpr hpos).ne'
-      dsimp only [p, q]
-      field_simp
   rw [← Real.sqrt_mul (sum_nonneg fun i _ => div_nonneg (sq_nonneg _) (hw i))]
   refine Real.le_sqrt_of_sq_le ?_
-  rw [euclideanSpace_inner_eq, sum_congr rfl fun i _ => hpq i]
-  refine (Finset.sum_mul_sq_le_sq_mul_sq (univ : Finset ι) p q).trans_eq ?_
+  have hpq : ∑ i : ι, g i * v i = ∑ i : ι, (g i / √(w i)) * (√(w i) * v i) :=
+    sum_congr rfl fun i _ => by
+      rcases (hw i).eq_or_lt with hw0 | hpos
+      · simp [h0 i hw0.symm]
+      · have hrt : √(w i) ≠ 0 := (sqrt_pos.mpr hpos).ne'
+        field_simp
+  rw [euclideanSpace_inner_eq, hpq]
+  refine (Finset.sum_mul_sq_le_sq_mul_sq univ _ _).trans_eq ?_
   congr 1 <;> exact sum_congr rfl fun i _ => by
-    simp only [p, q, div_pow, mul_pow, sq_sqrt (hw i)]
+    simp only [div_pow, mul_pow, sq_sqrt (hw i)]
 
 /-- Telescoping diagonal quadratic potential bound for nondecreasing nonnegative coordinate weights
 `w t i` and coordinate-bounded errors `(u i - x t i) ^ 2 ≤ (D i) ^ 2`. -/
@@ -468,54 +452,28 @@ private theorem diag_quad_telescope_le {ι : Type*} [Fintype ι] {w : ℕ → ι
       ∑ t ∈ range m,
         ((1 / 2) * ∑ i : ι, w (t + 1) i * (u i - x (t + 1) i) ^ 2 -
           (1 / 2) * ∑ i : ι, w t i * (u i - x (t + 1) i) ^ 2) ≤
-      (1 / 2) * ∑ i : ι, w m i * (D i) ^ 2 :=
-  calc _ = ∑ i : ι, (1 / 2) * (w 0 i * (u i - x 0 i) ^ 2) +
-          ∑ i : ι, (1 / 2) * ∑ t ∈ range m,
-            (w (t + 1) i - w t i) * (u i - x (t + 1) i) ^ 2 := by sum_ring
-    _ ≤ ∑ i : ι, (1 / 2) * (w 0 i * (D i) ^ 2) +
-          ∑ i : ι, (1 / 2) * ∑ t ∈ range m, (w (t + 1) i - w t i) * (D i) ^ 2 :=
-        add_le_add
-          (sum_le_sum fun i _ => mul_le_mul_of_nonneg_left
-            (mul_le_mul_of_nonneg_left (hsq 0 (Nat.zero_le _) i) (hw0 i)) (by norm_num))
-          (sum_le_sum fun i _ => mul_le_mul_of_nonneg_left
+      (1 / 2) * ∑ i : ι, w m i * (D i) ^ 2 := by
+  have hi (i : ι) : w 0 i * (u i - x 0 i) ^ 2 +
+      ∑ t ∈ range m, (w (t + 1) i - w t i) * (u i - x (t + 1) i) ^ 2 ≤ w m i * (D i) ^ 2 := by
+    calc _ ≤ w 0 i * (D i) ^ 2 + ∑ t ∈ range m, (w (t + 1) i - w t i) * (D i) ^ 2 :=
+          add_le_add (mul_le_mul_of_nonneg_left (hsq 0 (Nat.zero_le _) i) (hw0 i))
             (sum_le_sum fun t ht => mul_le_mul_of_nonneg_left
-              (hsq (t + 1) (mem_range.mp ht) i)
-              (sub_nonneg.mpr (hmono t (mem_range.mp ht) i))) (by norm_num))
-    _ = (1 / 2) * ∑ i : ι, w m i * (D i) ^ 2 := by
-        rw [← sum_add_distrib, mul_sum]
-        refine sum_congr rfl fun i _ => ?_
-        rw [← sum_mul, sum_range_sub (fun t => w t i) m]
-        ring
+              (hsq (t + 1) (mem_range.mp ht) i) (sub_nonneg.mpr (hmono t (mem_range.mp ht) i)))
+      _ = w m i * (D i) ^ 2 := by
+          rw [← sum_mul, sum_range_sub (fun t => w t i) m]
+          ring
+  calc _ = (1 / 2) * ∑ i : ι, (w 0 i * (u i - x 0 i) ^ 2 +
+          ∑ t ∈ range m, (w (t + 1) i - w t i) * (u i - x (t + 1) i) ^ 2) := by sum_ring
+    _ ≤ (1 / 2) * ∑ i : ι, w m i * (D i) ^ 2 :=
+          mul_le_mul_of_nonneg_left (sum_le_sum fun i _ => hi i) (by norm_num)
 
-/-- Coordinatewise cumulative dual-norm bound for diagonal AdaGrad:
-`(1 / 2) * ∑ t < T, ∑ i, (g t i) ^ 2 / (√(ε + ∑ k ≤ t, (g k i) ^ 2) / γ)` is at most
-`∑ i, γ * (√(ε + ∑ t < T, (g t i) ^ 2) - √ε)`. -/
-private theorem adaGradDiag_dual_sum_le {ι : Type*} [Fintype ι] (g : ℕ → EuclideanSpace ℝ ι)
-    {γ ε : ℝ} (hγ : 0 < γ) (hε : 0 ≤ ε) (T : ℕ) :
-    (1 / 2) * ∑ t ∈ range T, ∑ i : ι,
-        (g t i) ^ 2 / (√(ε + ∑ k ∈ range (t + 1), (g k i) ^ 2) / γ) ≤
-      ∑ i : ι, γ * (√(ε + ∑ t ∈ range T, (g t i) ^ 2) - √ε) :=
-  calc (1 / 2) * ∑ t ∈ range T, ∑ i : ι,
-        (g t i) ^ 2 / (√(ε + ∑ k ∈ range (t + 1), (g k i) ^ 2) / γ)
-      = ∑ i : ι, (γ / 2) * ∑ t ∈ range T,
-          (g t i) ^ 2 / √(ε + ∑ k ∈ range (t + 1), (g k i) ^ 2) := by
-        sum_ring [div_div_eq_mul_div]
-    _ ≤ ∑ i : ι, γ * (√(ε + ∑ t ∈ range T, (g t i) ^ 2) - √ε) := sum_le_sum fun i _ =>
-        (mul_le_mul_of_nonneg_left
-          (sum_div_sqrt_cumsum_le (a := fun t => (g t i) ^ 2) (fun _ => sq_nonneg _) hε T)
-          (by positivity : 0 ≤ γ / 2)).trans_eq (by ring)
-
-/-- **General monotone diagonal-quadratic OMD regret bound**: for any nonnegative coordinatewise
-nondecreasing diagonal weight schedule `w t i`, any convex set `K` of coordinate widths `D i`, and
-any iterates `x` satisfying the diagonal adaptive OMD step with weights `w t`, the `(m + 1)`-round
-regret against any `u ∈ K` is bounded by
-`(1 / 2) * ∑ i, w m i * (D i) ^ 2 + (1 / 2) * ∑ t ≤ m, ∑ i, (grad t (x t) i) ^ 2 / w t i`. -/
-theorem omd_diagQuad_regret_le {ι : Type*} [Fintype ι] {K : Set (EuclideanSpace ℝ ι)}
+/-- Monotone diagonal-quadratic OMD regret bound over `m + 1` rounds. -/
+private theorem omd_diagQuad_regret_le {ι : Type*} [Fintype ι] {K : Set (EuclideanSpace ℝ ι)}
     {D : ι → ℝ} (hD : ∀ a ∈ K, ∀ b ∈ K, ∀ i, |a i - b i| ≤ D i)
-    {w : ℕ → ι → ℝ} (hw : ∀ t i, 0 ≤ w t i)
+    {w : ℕ → ι → ℝ} {m : ℕ} (hw : ∀ t < m + 1, ∀ i, 0 ≤ w t i)
     {f : ℕ → EuclideanSpace ℝ ι → ℝ} {grad : ℕ → EuclideanSpace ℝ ι → EuclideanSpace ℝ ι}
     {x : ℕ → EuclideanSpace ℝ ι} {u : EuclideanSpace ℝ ι}
-    (hx₀ : x 0 ∈ K) (hu : u ∈ K) (m : ℕ)
+    (hx₀ : x 0 ∈ K) (hu : u ∈ K)
     (hmono : ∀ t < m, ∀ i, w t i ≤ w (t + 1) i)
     (hzero : ∀ t < m + 1, ∀ i, w t i = 0 → grad t (x t) i = 0)
     (hstep : ∀ t < m + 1, IsAdaptiveOMDStep K
@@ -528,34 +486,42 @@ theorem omd_diagQuad_regret_le {ι : Type*} [Fintype ι] {K : Set (EuclideanSpac
   let ψ (t : ℕ) (z : EuclideanSpace ℝ ι) := (1 / 2) * ∑ i : ι, w t i * (z i) ^ 2
   let gradψ (t : ℕ) (z : EuclideanSpace ℝ ι) : EuclideanSpace ℝ ι :=
     WithLp.toLp 2 fun i => w t i * z i
-  have hB (t : ℕ) (a b : EuclideanSpace ℝ ι) :
+  have hB {t : ℕ} (ht : t < m + 1) (a b : EuclideanSpace ℝ ι) :
       bregmanDiv (ψ t) (gradψ t) a b = (1 / 2) * ∑ i : ι, w t i * (a i - b i) ^ 2 :=
-    bregmanDiv_diagQuad (hw t) a b
+    bregmanDiv_diagQuad (hw t ht) a b
   have hbase := omd_adaptive_regret_le (K := K) (ψ := ψ) (gradψ := gradψ)
     (primal := fun t v => √(∑ i : ι, w t i * (v i) ^ 2))
     (dual := fun t a => √(∑ i : ι, (a i) ^ 2 / w t i))
     (μ := fun _ _ _ => 0) (f := f) (g := fun t => grad t (x t)) (x := x)
     (u := fun _ => u) (m + 1) (fun _ _ => hu) (fun h => absurd h (Nat.succ_ne_zero m))
-    (fun _ => hB .. ▸ mul_nonneg (by norm_num)
-      (sum_nonneg fun i _ => mul_nonneg (hw _ i) (sq_nonneg _)))
-    (fun t ht => diag_inner_le_dual_mul_primal (hw t) _ _ (hzero t ht))
-    (fun t _ => by
-      rw [hB, sq_sqrt (sum_nonneg fun i _ => mul_nonneg (hw t i) (sq_nonneg _))]
+    (fun _ => hB (Nat.lt_succ_self m) .. ▸ mul_nonneg (by norm_num)
+      (sum_nonneg fun i _ => mul_nonneg (hw m (Nat.lt_succ_self m) i) (sq_nonneg _)))
+    (fun t ht => diag_inner_le_dual_mul_primal (hw t ht) _ _ (hzero t ht))
+    (fun t ht => by
+      rw [hB ht, sq_sqrt (sum_nonneg fun i _ => mul_nonneg (hw t ht i) (sq_nonneg _))]
       exact le_of_eq (congrArg ((1 / 2 : ℝ) * ·) (sum_congr rfl fun i _ => by
-        simp only [PiLp.sub_apply]
-        ring)))
+        simp only [PiLp.sub_apply, sub_sq_comm])))
     hstep (fun t hlt => by
       have hs := hsub t hlt (x t) (hx_mem t hlt.le) u hu
       rw [← neg_sub (x t) u, inner_neg_right] at hs
       linarith)
-  simp only [Nat.add_sub_cancel, sum_const_zero, sub_zero, hB] at hbase
-  have hpot := diag_quad_telescope_le (hw 0) hmono (x := x) (u := u) (D := D)
-    fun t ht i => (sq_abs (u i - x t i)) ▸
-      pow_le_pow_left₀ (abs_nonneg _) (hD u hu (x t) (hx_mem t (by omega)) i) 2
+  simp only [Nat.add_sub_cancel, sum_const_zero, sub_zero, hB (Nat.zero_lt_succ m)] at hbase
+  have hmid : ∑ t ∈ range m,
+        (bregmanDiv (ψ (t + 1)) (gradψ (t + 1)) u (x (t + 1)) -
+          bregmanDiv (ψ t) (gradψ t) u (x (t + 1))) =
+      ∑ t ∈ range m,
+        ((1 / 2) * ∑ i : ι, w (t + 1) i * (u i - x (t + 1) i) ^ 2 -
+          (1 / 2) * ∑ i : ι, w t i * (u i - x (t + 1) i) ^ 2) :=
+    sum_congr rfl fun t ht => by
+      rw [hB (Nat.succ_lt_succ (mem_range.mp ht)), hB (Nat.lt_succ_of_lt (mem_range.mp ht))]
   have hsq : ∑ t ∈ range (m + 1), (√(∑ i : ι, (grad t (x t) i) ^ 2 / w t i)) ^ 2 =
       ∑ t ∈ range (m + 1), ∑ i : ι, (grad t (x t) i) ^ 2 / w t i :=
-    sum_congr rfl fun t _ => sq_sqrt (sum_nonneg fun i _ => div_nonneg (sq_nonneg _) (hw t i))
-  rw [hsq] at hbase
+    sum_congr rfl fun t ht =>
+      sq_sqrt (sum_nonneg fun i _ => div_nonneg (sq_nonneg _) (hw t (mem_range.mp ht) i))
+  rw [hmid, hsq] at hbase
+  have hpot := diag_quad_telescope_le (hw 0 (Nat.zero_lt_succ m)) hmono (x := x) (u := u) (D := D)
+    fun t ht i => (sq_abs (u i - x t i)) ▸
+      pow_le_pow_left₀ (abs_nonneg _) (hD u hu (x t) (hx_mem t (by omega)) i) 2
   linarith
 
 /-- **General diagonal `AdaGrad` regret on an arbitrary coordinate-bounded convex set**
@@ -588,26 +554,26 @@ theorem adaGradDiag_regret_le {ι : Type*} [Fintype ι] {K : Set (EuclideanSpace
     linarith
   | succ m =>
     let w (t : ℕ) (i : ι) := √(ε + ∑ k ∈ range (t + 1), (grad k (x k) i) ^ 2) / γ
-    have homd := omd_diagQuad_regret_le hD (w := w) (fun _ _ => div_nonneg (sqrt_nonneg _) hγ.le)
-      hx₀ hu m
+    have homd := omd_diagQuad_regret_le hD (w := w) (m := m)
+      (fun _ _ _ => div_nonneg (sqrt_nonneg _) hγ.le) hx₀ hu
       (fun t _ i => div_le_div_of_nonneg_right (sqrt_le_sqrt (by
         rw [sum_range_succ (n := t + 1), ← add_assoc]
         exact le_add_of_nonneg_right (sq_nonneg _))) hγ.le)
       (fun _ _ _ hw0 => eq_zero_of_sqrt_cumsum_sq_div_eq_zero hε hγ hw0) hstep hsub
-    have hdual := adaGradDiag_dual_sum_le (fun t => grad t (x t)) hγ hε (m + 1)
-    have hpot : (1 / 2) * ∑ i : ι, w m i * (D i) ^ 2 =
-        ∑ i : ι, (D i) ^ 2 / (2 * γ) * √(ε + ∑ t ∈ range (m + 1), (grad t (x t) i) ^ 2) := by
-      rw [mul_sum]
-      exact sum_congr rfl fun i _ => by
-        dsimp only [w]
-        ring
-    have hrhs : ∑ i : ι, (D i) ^ 2 / (2 * γ) * √(ε + ∑ t ∈ range (m + 1), (grad t (x t) i) ^ 2) +
-        ∑ i : ι, γ * (√(ε + ∑ t ∈ range (m + 1), (grad t (x t) i) ^ 2) - √ε) =
-        ∑ i : ι, ((D i) ^ 2 / (2 * γ) + γ) * √(ε + ∑ t ∈ range (m + 1), (grad t (x t) i) ^ 2) -
-          γ * (Fintype.card ι : ℝ) * √ε := by
-      sum_ring [mul_sub]
-    dsimp only [w] at homd hpot
-    linarith
+    calc _ ≤ ∑ i : ι, (D i) ^ 2 / (2 * γ) * √(ε + ∑ t ∈ range (m + 1), (grad t (x t) i) ^ 2) +
+            ∑ i : ι, (γ / 2) * ∑ t ∈ range (m + 1),
+              (grad t (x t) i) ^ 2 / √(ε + ∑ k ∈ range (t + 1), (grad k (x k) i) ^ 2) :=
+          homd.trans_eq (by
+            dsimp only [w]
+            sum_ring [div_div_eq_mul_div])
+      _ ≤ ∑ i : ι, (D i) ^ 2 / (2 * γ) * √(ε + ∑ t ∈ range (m + 1), (grad t (x t) i) ^ 2) +
+            ∑ i : ι, γ * (√(ε + ∑ t ∈ range (m + 1), (grad t (x t) i) ^ 2) - √ε) :=
+          add_le_add le_rfl (sum_le_sum fun i _ =>
+            (mul_le_mul_of_nonneg_left
+              (sum_div_sqrt_cumsum_le (a := fun t => (grad t (x t) i) ^ 2)
+                (fun _ => sq_nonneg _) hε (m + 1))
+              (by positivity : (0 : ℝ) ≤ γ / 2)).trans_eq (by ring))
+      _ = _ := by sum_ring [mul_sub]
 
 /-- **Optimally scaled general diagonal `AdaGrad` on an `ℓ∞`-bounded convex domain**: whenever
 `|a i - b i| ≤ D` for all `a, b ∈ K` and `i : ι` with `D > 0`, choosing `γ = D / √2` gives

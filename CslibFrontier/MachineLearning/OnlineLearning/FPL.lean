@@ -270,21 +270,21 @@ private theorem volume_Icc_diff_shift_le (δ : ι → ℝ) :
     have h0i : 0 ≤ u i := hu01.1 i
     have h1i : u i ≤ 1 := hu01.2 i
     unfold coordSlab
-    split_ifs with hδi
-    · refine ⟨hu01.1, fun j => ?_⟩
-      by_cases hji : j = i
-      · subst hji
-        rw [Function.update_self, abs_of_nonneg hδi]
-        by_contra! h
-        exact hi ⟨h.le, by linarith⟩
+    rcases not_and_or.mp hi with hlt | hgt
+    · have hδi : 0 ≤ δ i := by linarith
+      rw [ite_eq_left hδi]
+      refine ⟨hu01.1, fun j => ?_⟩
+      rcases eq_or_ne j i with rfl | hji
+      · rw [Function.update_self, abs_of_nonneg hδi]
+        linarith
       · rw [Function.update_of_ne hji]
         exact hu01.2 j
-    · refine ⟨fun j => ?_, hu01.2⟩
-      by_cases hji : j = i
-      · subst hji
-        rw [Function.update_self, abs_of_neg (lt_of_not_ge hδi)]
-        by_contra! h
-        exact hi ⟨by linarith, by linarith⟩
+    · have hδi : ¬ 0 ≤ δ i := by linarith
+      rw [ite_eq_right hδi]
+      refine ⟨fun j => ?_, hu01.2⟩
+      rcases eq_or_ne j i with rfl | hji
+      · rw [Function.update_self, abs_of_neg (not_le.mp hδi)]
+        linarith
       · rw [Function.update_of_ne hji]
         exact hu01.1 j
   calc volume (Set.Icc (0 : ι → ℝ) 1 \ Set.Icc δ (1 + δ))
@@ -329,21 +329,16 @@ private theorem fplProb_sub_succ_le_volume_sdiff (v : α → ι → ℝ) (ε : �
   set S := Set.Icc (0 : ι → ℝ) 1
   set S' := Set.Icc (ε • ℓ t) (1 + ε • ℓ t)
   set A := {z | fplLeader v (ε • ∑ s ∈ range t, ℓ s + z) = a}
-  have hS_fin : volume S ≠ ⊤ := by rw [volume_unitIcc]; exact ENNReal.one_ne_top
-  have hS'_fin : volume S' ≠ ⊤ := by
-    have hv : volume S' = 1 := by
-      simp only [S', Real.volume_Icc_pi, Pi.add_apply, Pi.one_apply, add_sub_cancel_right,
-        ENNReal.ofReal_one, prod_const_one]
-    rw [hv]; exact ENNReal.one_ne_top
   rw [fplProb_succ_eq_volume_shift]
   change (volume (S ∩ A)).toReal - (volume (S' ∩ A)).toReal ≤ _
   have hsub : S ∩ A ⊆ (S' ∩ A) ∪ ((S \ S') ∩ A) := fun u ⟨huS, huA⟩ =>
     if huS' : u ∈ S' then Or.inl ⟨huS', huA⟩ else Or.inr ⟨⟨huS, huS'⟩, huA⟩
   have hvol := (measure_mono (μ := volume) hsub).trans (measure_union_le _ _)
   have hfin1 : volume (S' ∩ A) ≠ ⊤ :=
-    ne_top_of_le_ne_top hS'_fin (measure_mono Set.inter_subset_left)
+    ne_top_of_le_ne_top isCompact_Icc.measure_ne_top (measure_mono Set.inter_subset_left)
   have hfin2 : volume ((S \ S') ∩ A) ≠ ⊤ :=
-    ne_top_of_le_ne_top hS_fin (measure_mono (Set.inter_subset_left.trans Set.sdiff_subset))
+    ne_top_of_le_ne_top isCompact_Icc.measure_ne_top
+      (measure_mono (Set.inter_subset_left.trans Set.sdiff_subset))
   ennreal_to_real at hvol
   linarith
 
@@ -372,7 +367,6 @@ theorem fpl_stability_step (v : α → ι → ℝ) {ε R : ℝ} (hε : 0 ≤ ε)
         rw [sum_fplProb, sum_fplProb, sub_self, zero_mul]]
     sum_ring [h, sub_mul, mul_sub]
   rw [hshift_m]
-  have hS_fin : volume S ≠ ⊤ := by rw [volume_unitIcc]; exact ENNReal.one_ne_top
   calc ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * h a
       ≤ ∑ a : α, (volume ((S \ S') ∩ {z | fplLeader v (c₀ + z) = a})).toReal * h a :=
         sum_le_sum fun a _ =>
@@ -384,7 +378,7 @@ theorem fpl_stability_step (v : α → ι → ℝ) {ε R : ℝ} (hε : 0 ≤ ε)
     _ = (volume (S \ S')).toReal * R := by
         rw [sum_volume_inter_fplLeader_toReal v c₀
           (isClosed_Icc.measurableSet.diff isClosed_Icc.measurableSet)
-          (ne_top_of_le_ne_top hS_fin (measure_mono Set.sdiff_subset))]
+          (ne_top_of_le_ne_top isCompact_Icc.measure_ne_top (measure_mono Set.sdiff_subset))]
     _ ≤ (∑ i : ι, |δ i|) * R :=
         mul_le_mul_of_nonneg_right (by ennreal_to_real using volume_Icc_diff_shift_le δ) hR
     _ = ε * R * ∑ i : ι, |ℓ t i| := by

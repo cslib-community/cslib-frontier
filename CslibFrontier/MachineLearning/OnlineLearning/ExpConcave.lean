@@ -30,9 +30,8 @@ diameter `D`, and gradients of norm at most `G`,
 
   `f x + ⟪g, y - x⟫ + (β / 2) * ⟪g, y - x⟫ ^ 2 ≤ f y`.
 
-This module also establishes a general one-dimensional quadratic exp-concavity criterion
-(`concaveOn_exp_neg_quadratic`) and derives `1 / (2 * B ^ 2)`-exp-concavity of squared Euclidean
-distance `x ↦ ‖x - c‖ ^ 2` on convex subsets of the closed `B`-ball around `c`
+This module also derives `1 / (2 * B ^ 2)`-exp-concavity of squared Euclidean distance
+`x ↦ ‖x - c‖ ^ 2` on convex subsets of the closed `B`-ball around `c`
 (`isExpConcaveOn_sq_norm_sub`).
 
 ## Main definitions
@@ -45,8 +44,6 @@ distance `x ↦ ‖x - c‖ ^ 2` on convex subsets of the closed `B`-ball around
   monotonicity in the exp-concavity parameter `α`.
 * `Cslib.MachineLearning.OnlineLearning.OCO.IsExpConcaveOn.quadratic_lower_bound`,
   `.quadratic_lower_bound_of_bounds`: directional quadratic lower bounds for exp-concave functions.
-* `Cslib.MachineLearning.OnlineLearning.OCO.concaveOn_exp_neg_quadratic`: one-dimensional
-  second-derivative criterion for `t ↦ exp (-α * (c₀ + 2 * c₁ * t + c₂ * t ^ 2))` on `[0, 1]`.
 * `Cslib.MachineLearning.OnlineLearning.OCO.isExpConcaveOn_sq_norm_sub`: exp-concavity of squared
   Euclidean distance on bounded convex domains.
 
@@ -161,10 +158,10 @@ theorem IsExpConcaveOn.quadratic_lower_bound_of_bounds {E : Type*} [NormedAddCom
   have hlo : -(G * D) ≤ ⟪g, y - x⟫ := (abs_le.mp habs).1
   nlinarith
 
-/-- One-dimensional quadratic exp-concavity criterion on `[0, 1]`: if `α > 0` and
+/-- One-dimensional quadratic exp-concavity criterion on `[0, 1]`: if `α ≥ 0` and
 `2 * α * (c₁ + c₂ * t) ^ 2 ≤ c₂` for all `t ∈ [0, 1]`, then
 `t ↦ exp (-α * (c₀ + 2 * c₁ * t + c₂ * t ^ 2))` is concave on `[0, 1]`. -/
-theorem concaveOn_exp_neg_quadratic {α c₀ c₁ c₂ : ℝ} (hα : 0 < α)
+private theorem concaveOn_exp_neg_quadratic {α c₀ c₁ c₂ : ℝ} (hα : 0 ≤ α)
     (hcurv : ∀ t ∈ Icc (0 : ℝ) 1, 2 * α * (c₁ + c₂ * t) ^ 2 ≤ c₂) :
     ConcaveOn ℝ (Icc (0 : ℝ) 1) (fun t => Real.exp (-α * (c₀ + 2 * c₁ * t + c₂ * t ^ 2))) := by
   let q (t : ℝ) := c₀ + 2 * c₁ * t + c₂ * t ^ 2
@@ -177,28 +174,26 @@ theorem concaveOn_exp_neg_quadratic {α c₀ c₁ c₂ : ℝ} (hα : 0 < α)
     convert (hq1.const_mul (-α)).exp using 1
     dsimp only [ψ]
     ring
-  have hψ2 (t : ℝ) : HasDerivAt (fun s => -2 * α * (c₁ + c₂ * s) * ψ s)
+  have hψ2 (t : ℝ) : HasDerivAt (deriv ψ)
       (2 * α * ψ t * (2 * α * (c₁ + c₂ * t) ^ 2 - c₂)) t := by
+    have heq : deriv ψ = fun s => -2 * α * (c₁ + c₂ * s) * ψ s := funext fun s => (hψ1 s).deriv
     have hlin : HasDerivAt (fun s => -2 * α * (c₁ + c₂ * s)) (-2 * α * c₂) t := by
       convert (((hasDerivAt_const t c₁).add ((hasDerivAt_id' t).const_mul c₂)).const_mul
         (-2 * α)) using 1
       ring
+    rw [heq]
     convert hlin.mul (hψ1 t) using 1
     ring
-  have hanti : AntitoneOn (deriv ψ) (Icc 0 1) := by
-    have heq : deriv ψ = fun s => -2 * α * (c₁ + c₂ * s) * ψ s := funext fun s => (hψ1 s).deriv
-    refine antitoneOn_of_deriv_nonpos (convex_Icc 0 1)
-      (heq ▸ (continuous_iff_continuousAt.mpr fun s =>
-        (hψ2 s).differentiableAt.continuousAt).continuousOn)
-      (heq ▸ fun t _ => (hψ2 t).differentiableAt.differentiableWithinAt) fun t ht => ?_
-    rw [heq, (hψ2 t).deriv]
-    exact mul_nonpos_of_nonneg_of_nonpos (by positivity)
-      (sub_nonpos.mpr (hcurv t (interior_subset ht)))
-  exact AntitoneOn.concaveOn_of_deriv (convex_Icc 0 1)
-    ((continuous_iff_continuousAt.mpr fun t =>
-      (hψ1 t).differentiableAt.continuousAt).continuousOn)
-    (fun t _ => (hψ1 t).differentiableAt.differentiableWithinAt)
-    (hanti.mono interior_subset)
+  have hψ1_diff : Differentiable ℝ ψ := fun t => (hψ1 t).differentiableAt
+  have hψ2_diff : Differentiable ℝ (deriv ψ) := fun t => (hψ2 t).differentiableAt
+  have hanti : AntitoneOn (deriv ψ) (Icc 0 1) :=
+    antitoneOn_of_deriv_nonpos (convex_Icc 0 1) hψ2_diff.continuous.continuousOn
+      hψ2_diff.differentiableOn fun t ht => by
+        rw [(hψ2 t).deriv]
+        exact mul_nonpos_of_nonneg_of_nonpos (by positivity)
+          (sub_nonpos.mpr (hcurv t (interior_subset ht)))
+  exact AntitoneOn.concaveOn_of_deriv (convex_Icc 0 1) hψ1_diff.continuous.continuousOn
+    hψ1_diff.differentiableOn (hanti.mono interior_subset)
 
 /-- Squared Euclidean distance `x ↦ ‖x - c‖ ^ 2` is `1 / (2 * B ^ 2)`-exp-concave on any convex
 set `K` contained in the closed ball of radius `B > 0` around `c`. -/
@@ -211,33 +206,30 @@ theorem isExpConcaveOn_sq_norm_sub {E : Type*} [NormedAddCommGroup E] [InnerProd
   refine ⟨hα, hK, fun x hx y hy a b ha hb hab => ?_⟩
   set v := y - x
   set u := x - c
+  have hpt (t : ℝ) : u + t • v = (1 - t) • x + t • y - c := by
+    dsimp only [u, v]
+    module
   have hq_norm (t : ℝ) : ‖u‖ ^ 2 + 2 * ⟪u, v⟫ * t + ‖v‖ ^ 2 * t ^ 2 = ‖u + t • v‖ ^ 2 := by
     rw [norm_add_sq_real, real_inner_smul_right, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs]
     ring
-  have hconc := concaveOn_exp_neg_quadratic (c₀ := ‖u‖ ^ 2) (c₁ := ⟪u, v⟫) (c₂ := ‖v‖ ^ 2) hα
+  have hconc := concaveOn_exp_neg_quadratic (c₀ := ‖u‖ ^ 2) (c₁ := ⟪u, v⟫) (c₂ := ‖v‖ ^ 2) hα.le
     fun t ht => by
-      have ht_mem : (1 - t) • x + t • y ∈ K := hK hx hy (sub_nonneg.mpr ht.2) ht.1 (by ring)
       have hnorm : ‖u + t • v‖ ≤ B :=
-        (show u + t • v = (1 - t) • x + t • y - c by dsimp only [u, v]; module) ▸ hbound _ ht_mem
+        hpt t ▸ hbound _ (hK hx hy (sub_nonneg.mpr ht.2) ht.1 (by ring))
       have hinner : ⟪u, v⟫ + ‖v‖ ^ 2 * t = ⟪u + t • v, v⟫ := by
-        rw [inner_add_left, real_inner_smul_left, real_inner_self_eq_norm_sq]; ring
+        rw [inner_add_left, real_inner_smul_left, real_inner_self_eq_norm_sq]
+        ring
       have hcs : (⟪u, v⟫ + ‖v‖ ^ 2 * t) ^ 2 ≤ B ^ 2 * ‖v‖ ^ 2 := by
         rw [hinner, ← sq_abs ⟪u + t • v, v⟫, ← mul_pow]
         exact pow_le_pow_left₀ (abs_nonneg _)
           ((abs_real_inner_le_norm _ _).trans (mul_le_mul_of_nonneg_right hnorm (norm_nonneg v))) 2
-      have h2α : 2 * α * B ^ 2 = 1 := by dsimp only [α]; field_simp
-      calc 2 * α * (⟪u, v⟫ + ‖v‖ ^ 2 * t) ^ 2
-          ≤ 2 * α * (B ^ 2 * ‖v‖ ^ 2) := mul_le_mul_of_nonneg_left hcs (by positivity)
-        _ = (2 * α * B ^ 2) * ‖v‖ ^ 2 := by ring
-        _ = ‖v‖ ^ 2 := by rw [h2α, one_mul]
+      refine (mul_le_mul_of_nonneg_left hcs (by positivity)).trans_eq ?_
+      dsimp only [α]
+      field_simp
   have hval := hconc.2 (left_mem_Icc.mpr zero_le_one) (right_mem_Icc.mpr zero_le_one) ha hb hab
-  have h0 : u + (0 : ℝ) • v = x - c := by simp [u]
-  have h1 : u + (1 : ℝ) • v = y - c := by dsimp only [u, v]; module
-  have hmid : u + (a • (0 : ℝ) + b • (1 : ℝ)) • v = a • x + b • y - c := by
-    simp only [smul_eq_mul, mul_zero, mul_one, zero_add]
-    rw [show a = 1 - b by linarith]
-    dsimp only [u, v]
-    module
-  simpa only [hq_norm, h0, h1, hmid] using hval
+  simpa only [hq_norm, show u + (0 : ℝ) • v = x - c by simpa using hpt 0,
+    show u + (1 : ℝ) • v = y - c by simpa using hpt 1,
+    show u + (a • (0 : ℝ) + b • (1 : ℝ)) • v = a • x + b • y - c by
+      simpa [show 1 - b = a by linarith] using hpt b] using hval
 
 end Cslib.MachineLearning.OnlineLearning.OCO

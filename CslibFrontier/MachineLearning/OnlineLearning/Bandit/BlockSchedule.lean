@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.OnlineLearning.Greedy
-public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
+public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeUpdate
 public import Mathlib.Data.Fintype.CardEmbedding
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Finset.Expect

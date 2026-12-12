@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
-import CslibFrontier.Tactic.RealLog
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
@@ -252,10 +252,8 @@ theorem isOnlineAlgorithm_prob [Nonempty ι] {φ : ℝ → ℝ}
 /-- The tuned learning rate `η = √(L / T)` balances the two terms `η T + L / η` of a regret bound:
 their sum is then `2 √(T L)`. -/
 theorem sqrt_div_mul_add_div_sqrt_div {L T : ℝ} (hL : 0 < L) (hT : 0 < T) :
-    √(L / T) * T + L / √(L / T) = 2 * √(T * L) := by
-  have h1 : √(L / T) * T = √(T * L) := by real_log
-  have h2 : L / √(L / T) = √(T * L) := by real_log
-  linarith
+    √(L / T) * T + L / √(L / T) = 2 * √(T * L) :=
+  Real.sqrt_div_mul_add_div_sqrt_div hL hT
 
 /-! ### Adaptive adversaries -/
 

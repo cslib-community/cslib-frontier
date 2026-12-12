@@ -177,7 +177,7 @@ theorem ucb1Policy_choose_le_of_unpulled_empty [Nonempty ι] {hist : List (Bandi
 omit [Fintype ι] in
 /-- For any measurable family of real-valued scores indexed by a finite linear order `ι`, the fiber
 where `i` is the least maximizer is measurable. -/
-theorem measurableSet_least_argmax {α : Type*} [MeasurableSpace α] [Finite ι]
+private theorem measurableSet_least_argmax {α : Type*} [MeasurableSpace α] [Finite ι]
     (score : α → ι → ℝ) (hscore : ∀ j : ι, Measurable fun x => score x j)
     (choose : α → ι) (hmax : ∀ x j, score x j ≤ score x (choose x))
     (hle : ∀ x k, (∀ j, score x j ≤ score x k) → choose x ≤ k) (i : ι) :
