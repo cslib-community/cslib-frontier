@@ -115,12 +115,6 @@ theorem numMicroPerBucket_le_totalMicroBuckets (n_max : ℕ) :
   rw [totalMicroBuckets_eq_mul]
   exact Nat.le_mul_of_pos_left _ (numBuckets_pos n_max)
 
-/-- Base address `base` in a `LocalMeta` slot input `((base, b), idx)`. -/
-abbrev lmSlotBase (d : (ℕ × ℕ) × ℕ) : ℕ := d.1.1
-
-/-- Bucket index `b` in a `LocalMeta` slot input `((base, b), idx)`. -/
-abbrev lmSlotBucket (d : (ℕ × ℕ) × ℕ) : ℕ := d.1.2
-
 /-- Base address `base` in a four-field `LocalMeta` entry/query input
 `(((base, b), idx), val)`. -/
 abbrev lmEntryBase (d : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ := d.1.1.1
@@ -1516,11 +1510,6 @@ abbrev microStepGenLoc {β : Type}
 abbrev microStepGenBase {β : Type}
     (x : ((DictParams × ((ℕ × ℕ) × ℕ)) × ℕ) × β) : ℕ := x.1.1.2.1.1
 
-/-- Bucket index `b` in a parameter-free Phase 1 step input
-`(((dp, ((base, b), q_target)), z0), extra)`. -/
-abbrev microStepGenBucket {β : Type}
-    (x : ((DictParams × ((ℕ × ℕ) × ℕ)) × ℕ) × β) : ℕ := x.1.1.2.1.2
-
 /-- Target quotient `q_target` in a parameter-free Phase 1 step input
 `(((dp, ((base, b), q_target)), z0), extra)`. -/
 abbrev microStepGenQuot {β : Type}
@@ -1717,7 +1706,7 @@ theorem realizes_microStepGen :
     obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
     simpDictParamsWith [microStepGenPre_mk, MicroStepPre, readLMNextGenProg_mk,
       lmReadBase, lmReadBucket, lmReadIdx, microLoopCtxParams, microStepGenLoc,
-      microStepGenBase, microStepGenBucket, microStepGenQuot, microStepBase, microStepBucket,
+      microStepGenBase, microStepGenQuot, microStepBase, microStepBucket,
       microStepPtr, microStepMatchIdx, microStepPhys]
     try rw [clientState_readLMNextProg]
   )
@@ -2058,7 +2047,7 @@ theorem realizes_searchMicroChainGen :
       (fun _ _ => 0) := by
   realizeDictWith [searchMicroChainGenPre_mk, SearchMicroChainPre,
     readLMHeadGenProg_mk, microLoopGenProg_mk, whileSafe_microStepGenProg_mk,
-    lmReadBase, lmReadBucket, lmReadIdx, lmWriteBase, lmWriteBucket, lmWriteLoc, lmWriteVal,
+    lmReadBase, lmReadBucket, lmReadIdx, lmWriteBase, lmWriteLoc, lmWriteVal,
     lmWriteHeadArg, lmEntryBase, lmEntryBucket, lmEntryIdx, microLoopCtxParams] using
     [realizes_readLMHeadGen, realizes_microLoopGen]
   · exact h.1
