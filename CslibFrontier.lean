@@ -1610,6 +1610,7 @@ public import CslibFrontier.Foundations.Probability.SpectralPayment
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
 public import CslibFrontier.Crypto.Primitives.SDitH.ExpandSeed
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Schutzenberger
+public import CslibFrontier.Crypto.Protocols.BBS04GroupSig.Security
 public import CslibFrontier.Foundations.Data.Nat.Radix.Unique
 public import CslibFrontier.DataStructure.SplayTree.Geometry.Greedy
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime
