@@ -21906,6 +21906,19 @@ def replayValuePlace (origin : ℕ) (offset : IndexedDigitOffset) : Option ℕ :
   (decodeOperand origin (some offset)).bind fun (value, place) =>
     if value then some place else none
 
+/-- A freshly encoded value address recovers its original digit place. -/
+theorem replayValuePlace_ofRequest (origin place : ℕ) :
+    (IndexedDigitOffset.ofRequest origin (some (1, place))).bind (replayValuePlace origin) =
+      some place := by
+  have decoded := decodeOperand_encode origin (some (true, place))
+  change decodeOperand origin (IndexedDigitOffset.ofRequest origin (some (1, place))) =
+    some (true, place) at decoded
+  cases h : IndexedDigitOffset.ofRequest origin (some (1, place)) with
+  | none => simp [h, decodeOperand] at decoded
+  | some offset =>
+    rw [h] at decoded
+    simp [replayValuePlace, decoded]
+
 /-- Replaying the digit place needs space linear in the origin and displacement. -/
 theorem replayValuePlace_inSpace {β : Type} {e : β ↪ List Bool} {V place : β → ℕ}
     {offset : β → IndexedDigitOffset} (hp : ComputableInSpace place e encNat V)

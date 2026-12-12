@@ -640,69 +640,91 @@ theorem ordinaryWaiting_erase (waiting : List (detectorStack).Frame) :
   funext f
   cases baseRequest f.1 <;> rfl
 
-/-- The copy prefix starts on the moved child row. All three scope requests remain
-suspended in the ordinary projection, so a later rank call can replay them.
-The source group's rank drop pays for the scheduled digit displacement and
-a supplied allowance for the copy and detector frames. -/
-theorem system_copy_entry_replay
-    (layout : portLayout terminalEnc terminalReplyEnc capacity)
-    (p : EstimatorParams) (l N rate : ℕ) (a : α) (waiting : List (detectorStack).Frame)
+/-- A scoped detector callback of the combined copy evaluator replays the
+selected lower row, including its clock and environment. Its concrete prefix
+site uses the decoded callback place. -/
+theorem copiedDetector_copyCallback_replay
+    (p : EstimatorParams) (l N rate : ℕ)
+    (arithmetic : RPar → ContributionStack.Parameters m capacity)
+    (hArithmetic : ComputableInSpace arithmetic ep (ContributionStack.encParameters m capacity)
+      fun x => (ep x).length)
     (replay : Context.ScopeReplay p rounds N
       (fun frames input => owner (P.par ((idle, frames), input)))
-      (fun r => (.inl (layout.scope r), none)))
-    {i : ContributionStack.Parameters m capacity} {origin : ContributionStack.Call}
-    {read : ContributionStack.CopyValueRead m}
-    (howner : i.call = some origin) (hread : i.copyValueRead p rounds l N rate = some read)
-    (hcontext : owner (P.par ((idle, ordinaryFrames waiting), a)) = i.context)
-    (valid : i.forward.base.ValidGroup)
-    (index place : ℕ) :
-    let route := (copyLayout (e := e) (K := K) (capacity := capacity) (k := k) layout).detectorEntry
-      (index, place)
-    let scope := copyValueScope (K := capacity) origin.descriptor read.child.port
-    let frames : List (detectorStack).Frame :=
-      scope.map fun r => (.inl (.inl (layout.scope r)), none)
-    let (_, _, context, site, current) := (detectorStack).par ((route, frames ++ waiting), a)
-    ∃ r : Row m, i.context.row = some r ∧
-      ordinaryFrames (frames ++ waiting) =
-        scope.map (fun r => (.inl (layout.scope r), none)) ++ ordinaryFrames waiting ∧
-      context = ⟨i.context.modulus, i.context.roof, some (Row.ofCall read.child)⟩ ∧
-      site = ⟨false, index⟩ ∧ current.clock = read.child.clock ∧ current.place = place ∧
-      ∀ tier : Fin 2048, r.slack + context.rankAt tier ≤ i.rank ∧
-        ∀ scale coefficient fee gap : ℕ, place ≤ read.place + gap →
-          fee + scale * (20 + gap) ≤ coefficient * r.slack →
-          fee + (scale * place + coefficient * context.rankAt tier) ≤
-            scale * origin.place + coefficient * i.rank := by
-  intro route scope frames
-  obtain ⟨r, source, _, row, own, _, _, _, installed, allowance⟩ :=
-    ContributionStack.Parameters.copyValueRead_rank p rounds l N rate hread valid
-  have sourceEq : source = origin := Option.some.inj (own.symm.trans howner)
-  subst source
-  refine ⟨r, row, ?_⟩
-  have projection : ordinaryFrames (frames ++ waiting) =
-      scope.map (fun r => (.inl (layout.scope r), none)) ++ ordinaryFrames waiting := by
-    simp [ordinaryWaiting, frames, baseRequest, List.filterMap_map]
-  let context := owner (P.par ((idle, ordinaryFrames (frames ++ waiting)), a))
-  have restored : context =
-      ⟨i.context.modulus, i.context.roof, some (Row.ofCall read.child)⟩ := by
-    dsimp only [context]
-    rw [projection, replay.prepend, hcontext]
-    exact installed
-  change _ ∧ context = _ ∧ (⟨false, index⟩ : DetectorSite) = _ ∧
-    (seedContext context ⟨⟨false, index⟩, place⟩).clock = _ ∧ place = _ ∧
-    ∀ tier : Fin 2048, r.slack + context.rankAt tier ≤ i.rank ∧
-      ∀ scale coefficient fee gap : ℕ, place ≤ read.place + gap →
-        fee + scale * (20 + gap) ≤ coefficient * r.slack →
-        fee + (scale * place + coefficient * context.rankAt tier) ≤
-          scale * origin.place + coefficient * i.rank
-  rw [restored]
-  refine ⟨projection, rfl, rfl, rfl, rfl, fun tier => ?_⟩
-  obtain ⟨drop, pay⟩ := allowance tier
-  refine ⟨drop, fun scale coefficient fee gap hplace hfee => ?_⟩
-  rw [Nat.mul_add] at hfee
-  have paid := pay scale coefficient (fee + scale * gap) (by omega)
-  have shifted := Nat.mul_le_mul_left scale hplace
-  rw [Nat.mul_add] at shifted
-  omega
+      (fun r => (.inl ((scoredOperandLayout e (K := K) (capacity := capacity)).scope r), none)))
+    (a : α) :
+    let installed := withCopiedDetectors (m := m) (walk := walk) (scale := scale)
+      (rounds := rounds) ec e P idle owner ownerSpace roof roofSpace
+      p l N rate arithmetic hArithmetic
+    let copy := installed.2
+    let outer := copy.outer
+    let layout := copyLayout (e := e) (k := k)
+      (scoredOperandLayout e (K := K) (capacity := capacity))
+    let motion := liftCopyMotion ec k (scoredCopyMotion ec)
+    let args := fst ep (RankTallyParams.encDetectorReplay m)
+    let liftArithmetic := budget_comp_linear (g := arithmetic) hArithmetic args
+    let base := RowOutputStack.ValueOperand.dispatchSystem (detectorStack) layout p rounds l N rate
+      (arithmetic ∘ Prod.fst) liftArithmetic true (some motion)
+    ∀ (waiting : List installed.1.Frame)
+      {i : ContributionStack.Parameters m capacity} {origin : ContributionStack.Call}
+      {read : ContributionStack.CopyValueRead m},
+      i.call = some origin → i.copyValueRead p rounds l N rate = some read →
+      i.forward.base.ValidGroup →
+      let owners := outer.waiting waiting
+      let history := RowOutputStack.ValueOperand.ordinaryWaiting
+        (detectorStack) layout p rounds l N rate (arithmetic ∘ Prod.fst) liftArithmetic owners
+      owner (P.par ((idle, ordinaryFrames history), a)) = i.context →
+      RowOutputStack.ValueOperand.waitingPlace (detectorStack) layout p rounds l N rate
+        (arithmetic ∘ Prod.fst) liftArithmetic true (some motion) owners = some read.place →
+      ∀ index place : ℕ,
+        let child := (RowOutputStack.ValueOperand.ScopedPort.copy
+          origin.descriptor read.child.port read.place place).withDetector index
+        let (_, _, context, site, current) :=
+          (base.par ((.inr (.inr child), owners), a)).1
+        context = ⟨i.context.modulus, i.context.roof, some (Row.ofCall read.child)⟩ ∧
+          site = ⟨false, index⟩ ∧ current.clock = read.child.clock ∧
+          current.place = place ∧
+          ∃ r : Row m, i.context.row = some r ∧
+            ∀ tier : Fin 2048, r.slack + context.rankAt tier ≤ i.rank ∧
+              ∀ scale coefficient fee gap : ℕ, place ≤ read.place + gap →
+                fee + scale * (20 + gap) ≤ coefficient * r.slack →
+                fee + (scale * place + coefficient * context.rankAt tier) ≤
+                  scale * origin.place + coefficient * i.rank := by
+  intro installed copy outer layout motion args liftArithmetic base waiting i origin read owned
+    selected valid owners history hcontext clock index place child
+  let rowContext (frames : List (detectorStack).Frame) (a : α) :=
+    owner (P.par ((idle, ordinaryFrames frames), a))
+  have scopeReplay : Context.ScopeReplay p rounds N rowContext (fun r => (layout.scope r, none)) :=
+    replay.transport ordinaryFrames (fun _ _ => rfl) (fun _ _ => rfl)
+  let scope : List (detectorStack).Frame :=
+    (copyValueScope (K := capacity) origin.descriptor read.child.port).map
+      fun r => (layout.scope r, none)
+  obtain ⟨replayed, entered, r, row, allowance⟩ :=
+    RowOutputStack.ValueOperand.system_copyCallback_rank (detectorStack) layout p rounds l N rate
+      (arithmetic ∘ Prod.fst) liftArithmetic rowContext scopeReplay a owners owned selected
+      hcontext valid (some index) place clock
+  have route : layout.scopedEntry (some index, ⟨origin.descriptor, read.child.port, place⟩) =
+      .inr (.inl ⟨⟨false, index⟩, place⟩) := by
+    rw [RowOutputStack.ValueOperand.Layout.scopedEntry_some]
+    rfl
+  have actual : (base.par ((.inr (.inr child), owners), a)).1 =
+      (detectorStack).par ((.inr (.inl ⟨⟨false, index⟩, place⟩), scope ++ history), a) := by
+    rw [← route]
+    simpa only [child, RowOutputStack.ValueOperand.ScopedPort.withDetector_eq] using replayed
+  rw [actual]
+  let target : Context m := ⟨i.context.modulus, i.context.roof, some (Row.ofCall read.child)⟩
+  have context : rowContext (scope ++ history) a = target := entered
+  change rowContext (scope ++ history) a = target ∧ (⟨false, index⟩ : DetectorSite) = _ ∧
+      (seedContext (rowContext (scope ++ history) a) ⟨⟨false, index⟩, place⟩).clock =
+        read.child.clock ∧ place = place ∧
+      ∃ r : Row m, i.context.row = some r ∧
+        ∀ tier : Fin 2048,
+          r.slack + (rowContext (scope ++ history) a).rankAt tier ≤ i.rank ∧
+          ∀ scale coefficient fee gap : ℕ, place ≤ read.place + gap →
+            fee + scale * (20 + gap) ≤ coefficient * r.slack →
+            fee + (scale * place + coefficient * (rowContext (scope ++ history) a).rankAt tier) ≤
+              scale * origin.place + coefficient * i.rank
+  rw [context]
+  exact ⟨rfl, rfl, rfl, rfl, r, row, allowance⟩
 
 private def ordinaryKind : P.κ ↪ (detectorStack).κ :=
   ⟨fun tag => by change kindType; exact .inl tag, fun _ _ h => Sum.inl.inj h⟩
