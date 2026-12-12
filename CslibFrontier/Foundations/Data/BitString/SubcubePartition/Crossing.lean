@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
-public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
+public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
+public import Mathlib.Combinatorics.SimpleGraph.Basic
 
 /-!
 # Crossing coordinates of a subcube partition

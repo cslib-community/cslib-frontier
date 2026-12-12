@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Cover
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.DegreeBound
-import Mathlib.Data.Fin.Tuple.Basic
 
 /-!
 # Eliminating a singular coordinate

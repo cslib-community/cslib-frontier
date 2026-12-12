@@ -37,7 +37,7 @@ variable {k n d : ℕ} {P : Finset (PartialAssignment (Fin n))}
 
 /-- Reduce to a nonsingular partition without changing the deficiency or losing a common
 degree lower bound. The reduced partition may have no coordinates if `k = 1`. -/
-theorem exists_nonsingular_of_degree (h : IsPartition P) (ht : Tight P)
+private theorem exists_nonsingular_of_degree (h : IsPartition P) (ht : Tight P)
     (hc : P.card = n + k) (hd : ∀ i, d ≤ degree P i) :
     ∃ (m : ℕ) (Q : Finset (PartialAssignment (Fin m))), m ≤ n ∧ IsPartition Q ∧
       Nonsingular Q ∧ Q.card = m + k ∧ ∀ i, d ≤ degree Q i := by
@@ -106,12 +106,17 @@ theorem isGreatest_hittingDegree (hk : 2 ≤ k) :
     obtain ⟨i, hi⟩ := (isLeast_minimumDegree (pos hmem) Q).1
     exact Finset.le_sup_of_le hmem ((hdeg i).trans_eq hi)
 
-/-- In every tight partition of deficiency at least two, some coordinate has degree
+/-- In every partition of deficiency at least two, some coordinate has degree
 at most the value computed by the search. -/
-theorem IsPartition.exists_degree_le_hittingDegree (h : IsPartition P) (ht : Tight P)
+theorem IsPartition.exists_degree_le_hittingDegree (h : IsPartition P)
     (hc : P.card = n + k) (hk : 2 ≤ k) (hn : 0 < n) : ∃ i, degree P i ≤ hittingDegree k := by
-  have hm := isLeast_minimumDegree hn P
-  obtain ⟨i, hi⟩ := hm.1
-  exact ⟨i, hi.le.trans ((isGreatest_hittingDegree hk).2 ⟨n, P, h, ht, hc, hm⟩)⟩
+  by_cases ht : Tight P
+  · have hm := isLeast_minimumDegree hn P
+    obtain ⟨i, hi⟩ := hm.1
+    exact ⟨i, hi.le.trans ((isGreatest_hittingDegree hk).2 ⟨n, P, h, ht, hc, hm⟩)⟩
+  · rw [tight_iff_degree_pos] at ht
+    push Not at ht
+    obtain ⟨i, hi⟩ := ht
+    exact ⟨i, hi.trans (Nat.zero_le _)⟩
 
 end Cslib.BitString.SubcubePartition

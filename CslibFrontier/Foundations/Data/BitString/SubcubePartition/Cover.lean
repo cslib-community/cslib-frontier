@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Reindex
 
 /-!
 # Minimal covers by Boolean subcubes
@@ -81,5 +81,37 @@ theorem tight_iff_degree_pos : Tight P ↔ ∀ i, 0 < degree P i := by
 /-- Each variable is counted at most once per row. -/
 theorem degree_le_card (P : Finset (PartialAssignment ι)) (i : ι) : degree P i ≤ P.card :=
   card_filter_le _ _
+
+/-- A point cell contributes to every variable's degree. -/
+theorem pointCount_le_degree [Fintype ι] [DecidableEq ι]
+    (P : Finset (PartialAssignment ι)) (i : ι) : pointCount P ≤ degree P i := by
+  apply card_le_card
+  intro ρ hr
+  obtain ⟨hρ, he⟩ := mem_filter.mp hr
+  exact mem_filter.mpr ⟨hρ, fun hi => by
+    have := PartialAssignment.mem_free.mpr hi
+    simp [he] at this⟩
+
+/-- Renaming coordinates preserves minimality of a cover of the entire cube. -/
+theorem IsMinimalCover.reindex {κ : Type*} (h : IsMinimalCover P) (e : ι ≃ κ) :
+    IsMinimalCover (reindex e P) := by
+  have agrees (ρ : PartialAssignment κ) (x : κ → Bool) :
+      Agrees (ρ ∘ e) (x ∘ e) ↔ ρ.Agrees x := e.forall_congr fun _ => Iff.rfl
+  constructor
+  · intro x _
+    obtain ⟨ρ, hρ, ha⟩ := h.covers (x ∘ e) (agrees_empty _)
+    refine ⟨ρ ∘ e.symm, mem_reindex.mpr ?_, (agrees _ _).mp ?_⟩
+    · simpa [Function.comp_def] using hρ
+    · simpa [Function.comp_def] using ha
+  · intro ρ hρ
+    obtain ⟨x, _, ha, hu⟩ := h.witness _ (mem_reindex.mp hρ)
+    refine ⟨x ∘ e.symm, agrees_empty _, (agrees _ _).mp ?_, fun σ hσ hb => ?_⟩
+    · simpa [Function.comp_def] using ha
+    · have hs := (agrees _ _).mpr hb
+      simp only [Function.comp_def, e.symm_apply_apply] at hs
+      have he := hu _ (mem_reindex.mp hσ) hs
+      ext1 i
+      obtain ⟨j, rfl⟩ := e.surjective i
+      exact congrFun he j
 
 end Cslib.BitString.SubcubePartition

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Foundations.Data.BitString.Agree
-import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Partitions of the Boolean cube by partial assignments
@@ -84,6 +83,14 @@ theorem isPartition_iff_card_filter :
   (P.filter fun ρ => ρ.free = ∅).card
 
 variable [DecidableEq ι]
+
+/-- Any singleton cell fixes every coordinate, so a positive point count implies tightness. -/
+theorem tight_of_pointCount_pos (hp : 0 < pointCount P) : Tight P := by
+  obtain ⟨ρ, hρ⟩ := card_pos.mp hp
+  obtain ⟨hP, hf⟩ := mem_filter.mp hρ
+  exact fun i => ⟨ρ, hP, fun hi => by
+    have := PartialAssignment.mem_free.mpr hi
+    simp [hf] at this⟩
 
 /-- Precisely the free bits can be chosen independently in a cell. -/
 theorem card_filter_agrees (ρ : PartialAssignment ι) :

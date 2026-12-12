@@ -43,7 +43,7 @@ the Krawtchouk polynomial library and Delsarte's linear programming bound in
    orthogonality implies strict interlacing `r₁(n, t + 1) < r₁(n, t)`
    (`krawtchoukSmallestRoot_succ_lt`), negativity `K_{t + 1}(a; n) < 0` throughout
    `(r₁(n, t + 1), r₁(n, t))` (`krawtchouk_eval_neg_of_mem_Ioo_smallestRoot`), and the lower bound
-   `1 ≤ r₁(n, k)` whenever `2 k ≤ n` (`one_le_krawtchoukSmallestRoot`).
+   `1 ≤ r₁(n, k)` whenever `1 ≤ k` and `2 k ≤ n` (`one_le_krawtchoukSmallestRoot`).
 2. **Jacobi tridiagonal Rayleigh-quotient bound on the smallest root:**
    Viewing the orthonormalized Krawtchouk evaluations at the `t` distinct roots of `K_t` as an
    orthogonal eigenbasis of the symmetric `t × t` Jacobi tridiagonal matrix gives the variational
@@ -81,7 +81,7 @@ the Krawtchouk polynomial library and Delsarte's linear programming bound in
 * `Cslib.Code.krawtchoukSmallestRoot_succ_lt`,
   `Cslib.Code.krawtchouk_eval_neg_of_mem_Ioo_smallestRoot`,
   `Cslib.Code.one_le_krawtchoukSmallestRoot`: strict interlacing, sign between smallest roots, and
-  `1 ≤ r₁(n, k)` for `2 k ≤ n`.
+  `1 ≤ r₁(n, k)` for `1 ≤ k` and `2 k ≤ n`.
 * `Cslib.Code.krawtchouk_rayleigh_bound`, `Cslib.Code.krawtchoukSmallestRoot_le_window`:
   tridiagonal Rayleigh-quotient upper bound on `r₁(n, t)`.
 * `Cslib.Code.mrrw1_card_le`, `Cslib.Code.mrrw1_rate_le`: finite MRRW1 code-size and rate bounds.
@@ -126,7 +126,7 @@ theorem mem_Ioo_of_mem_krawtchouk_roots {n k : ℕ} (hk : k ≤ n) {r : ℝ}
 
 /-- The smallest real root `r₁(n, k)` of `krawtchouk n k` (defaulting to `0` when the root set is
 empty) [McElieceRodemichRumseyWelch1977]. -/
-noncomputable def krawtchoukSmallestRoot (n k : ℕ) : ℝ :=
+@[expose] noncomputable def krawtchoukSmallestRoot (n k : ℕ) : ℝ :=
   Cslib.ThreeTermOrthogonal.smallestRoot (krawtchouk n) k
 
 /-- `krawtchoukSmallestRoot n k` is a root of `krawtchouk n k` for `1 ≤ k ≤ n`. -/

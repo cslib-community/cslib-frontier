@@ -1,33 +1,40 @@
 /-
-Copyright (c) 2026 Edward Lockhart. All rights reserved.
+Copyright (c) 2026 Edward Lockhart, Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Edward Lockhart
+Authors: Edward Lockhart, Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Computable.Defs
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RE
 public import Mathlib.Computability.Partrec
+public import Mathlib.Computability.RE
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Computable
 import CslibFrontier.Computability.Machines.Turing.TM2.Computable
-import CslibFrontier.Computability.Machines.Turing.TM2.PartrecToTM2
+import CslibFrontier.Foundations.Computability.ComputablePred
 import CslibFrontier.Foundations.Data.Nat.Primrec
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Encoding-Level `Computable → IsComputable` Bridge
+# Encoding-Level `Computable → IsComputable` and `REPred → IsRE` Bridges
 
 Shows that any function `f : α → β` whose action on arbitrary bitstring encodings `encA, encB`
 is realized by a Mathlib-`Computable` function `g : List Bool → List Bool` is multi-tape
-Turing-machine `IsComputable`.
+Turing-machine `IsComputable`, and any set `L : Set α` whose membership on an arbitrary bitstring
+encoding `enc` is realized by a Mathlib-`REPred` predicate `P : List Bool → Prop` is multi-tape
+Turing-machine `IsRE`.
 
 ## Main results
 
 * `Turing.MultiTapeTM.isComputable_of_computable_enc`: lifts `Computable g` on
   `List Bool → List Bool` with `g (encA a) = encB (f a)` to `IsComputable f encA encB`.
+* `Turing.MultiTapeTM.isRE_of_rePred_enc`: lifts `REPred P` on `List Bool` with
+  `a ∈ L ↔ P (enc a)` to `IsRE L enc`.
+* `Turing.MultiTapeTM.isRE_bits_iff_rePred`: on `List Bool` under `encBits`, `IsRE L encBits`
+  is equivalent to Mathlib's `REPred (· ∈ L)`.
 -/
 
 public section
@@ -73,5 +80,24 @@ theorem isComputable_of_computable_enc {α β : Type} {f : α → β}
     isComputable_iff.mp (poly_natToBits.isComputable.comp (hh_tm.comp poly_bitsToNat.isComputable))
   exact isComputable_iff.mpr ⟨k, State, hfin, tm, fun a ↦ by
     simpa [Function.comp_def, h, natToBits_bitsToNat, encBits_apply, hfg a] using htm (encA a)⟩
+
+/-- Any set `L : Set α` whose membership on an arbitrary bitstring encoding `enc` is realized by
+a Mathlib-`REPred` predicate `P : List Bool → Prop` is multi-tape Turing-machine `IsRE`. -/
+theorem isRE_of_rePred_enc {α : Type*} {L : Set α} {enc : α ↪ List Bool}
+    (P : List Bool → Prop) (hP : REPred P) (hLP : ∀ a, a ∈ L ↔ P (enc a)) :
+    IsRE L enc := by
+  have hQ : REPred fun n : ℕ => P (natToBits n) := hP.comp primrec_natToBits.to_comp
+  have hEncNat : ((Encodable.encode' ℕ).trans encNat) = encNat := by ext n; rfl
+  have hbits : ComputableInPolyTime bitsToNat encBits ((Encodable.encode' ℕ).trans encNat) := by
+    simpa [hEncNat] using poly_bitsToNat
+  obtain ⟨k, State, hfin, tm, htm⟩ := hQ.isRE_comp hbits
+  exact ⟨k, State, hfin, tm, fun a => by
+    simpa [natToBits_bitsToNat, hLP a] using htm (enc a)⟩
+
+/-- On bitstrings under `encBits`, native recursive enumerability `IsRE` is equivalent to
+Mathlib's `REPred`. -/
+theorem isRE_bits_iff_rePred {L : Set (List Bool)} :
+    IsRE L encBits ↔ REPred (· ∈ L) :=
+  ⟨IsRE.rePred_bits, fun h => isRE_of_rePred_enc (· ∈ L) h fun _ => Iff.rfl⟩
 
 end Turing.MultiTapeTM

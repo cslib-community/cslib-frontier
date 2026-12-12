@@ -11,6 +11,9 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Cover
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Witness
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.DegreeBound
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.PointDeletion
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
 
 /-!
 # The four extremal values at deficiency 47
@@ -24,6 +27,27 @@ public section
 
 namespace Cslib.BitString.SubcubePartition
 
+private theorem pointCount_le_fifty {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {P : Finset (PartialAssignment ι)} (h : IsMinimalCover P)
+    (hk : P.card = Fintype.card ι + 47) : pointCount P ≤ 50 := by
+  have hl := h.pointCount_lt hk.le (by decide : 0 < 53) (by norm_num)
+  by_contra! hv
+  have he := h.normalized_nonpoints hk
+  rcases (by omega : pointCount P = 51 ∨ pointCount P = 52) with hf | hf
+  · apply normalizedCount_ne_51_div_16 (nonpoints P)
+    rw [he, hf]
+    norm_num
+  · have hval : normalizedCount (nonpoints P) = 13 / 8 := by rw [he, hf]; norm_num
+    have hm : (models (nonpoints P)).Nonempty :=
+      Finset.card_pos.mp (by rw [h.card_models_nonpoints, hf]; decide)
+    rcases normalizedCount_lt hm (by rw [hval]; norm_num) with h₁ | h₂ | ⟨a, _, ha⟩
+    · linarith
+    · linarith
+    · have h1 : (2 : ℚ) / 2 ^ a = 3 / 8 := by linarith
+      have h2 : (3 : ℚ) * 2 ^ a = 16 := by field_simp at h1; linarith
+      have h3 : 3 * 2 ^ a = 16 := by exact_mod_cast h2
+      omega
+
 private theorem sandwich (C : ∀ n : ℕ, Finset (PartialAssignment (Fin n)) → Prop)
     (hl : ∀ n P, IsPartition P → C n P) (hu : ∀ n P, C n P → IsMinimalCover P) :
     IsGreatest (pointCounts C 47) 50 ∧ IsGreatest (minimumDegrees C 47) 52 := by
@@ -31,13 +55,18 @@ private theorem sandwich (C : ∀ n : ℕ, Finset (PartialAssignment (Fin n)) �
   constructor
   · refine ⟨⟨6, P, hl 6 P hp, ht, hm, hf⟩, ?_⟩
     rintro _ ⟨n, Q, hq, _, hc, rfl⟩
-    exact (hu n Q hq).pointCount_le_fifty (by simpa using hc)
+    exact pointCount_le_fifty (hu n Q hq) (by simpa using hc)
   · have hn : IsLeast (Set.range (degree P)) 52 :=
       ⟨⟨0, hd 0⟩, by rintro _ ⟨i, rfl⟩; exact (hd i).ge⟩
     refine ⟨⟨6, P, hl 6 P hp, ht, hm, hn⟩, ?_⟩
     rintro d ⟨n, Q, hq, _, hc, ⟨⟨i, _⟩, hmin⟩⟩
     have : Nonempty (Fin n) := ⟨i⟩
-    obtain ⟨j, hj⟩ := (hu n Q hq).exists_degree_le_52 (by simpa using hc)
+    have hex : ∃ j, degree Q j ≤ 52 := by
+      by_contra! hf
+      have := (hu n Q hq).degree_bound (by decide : 0 < 53) (by decide : 53 < 2 ^ (5 + 1)) hf
+      simp only [Fintype.card_fin] at this
+      omega
+    obtain ⟨j, hj⟩ := hex
     exact (hmin (Set.mem_range_self j)).trans hj
 
 /-- At deficiency 47, both classes have a two-unit gap between their maximum

@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Models
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.NarrowClauses
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.WideClauses
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Finset.Max
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -61,15 +60,14 @@ private theorem narrow_factor (r : ℕ) :
   · apply le_trans _ (main r hr)
     have hq : ((r ^ 2 / 2 : ℕ) : ℚ) * 2 ≤ (r : ℚ) ^ 2 := by
       exact_mod_cast Nat.div_mul_le_self (r ^ 2) 2
-    push_cast
-    linarith
+    cast_linarith
   rcases (by omega : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3) with rfl | rfl | rfl | rfl <;> norm_num
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
   {P : Finset (PartialAssignment ι)} {d : PartialAssignment ι}
 
 private theorem NoSplit.linear (h : NoSplit d P) (hne : (slice d P).Nonempty) :
-    (signedWeight (slice d P).card : ℚ) ≤ 2 * ratio d P := by
+    (Nat.signedWeight (slice d P).card : ℚ) ≤ 2 * ratio d P := by
   classical
   let S := P.powerset.filter fun A => ∀ c ∈ A, sliceWidth d c ≤ A.card
   have hs : S.Nonempty := ⟨∅, by simp [S]⟩
@@ -80,10 +78,11 @@ private theorem NoSplit.linear (h : NoSplit d P) (hne : (slice d P).Nonempty) :
       ∃ c ∈ B, B.card < sliceWidth d c := by
     by_contra! hb
     exact hlt.not_ge (hmax B (mem_filter.mpr ⟨mem_powerset.mpr hB, hb⟩))
-  have hweight : signedWeight (slice d P).card ≤ 2 ^ (P.card - A.card) * (A.card ^ 2 / 2 + 1) := by
+  have hweight :
+      Nat.signedWeight (slice d P).card ≤ 2 ^ (P.card - A.card) * (A.card ^ 2 / 2 + 1) := by
     rw [← card_sdiff_of_subset hA]
     have he (e : PartialAssignment ι) (he : e.free ⊆ d.free) :
-        signedWeight (slice e A).card ≤ A.card ^ 2 / 2 + 1 := by
+        Nat.signedWeight (slice e A).card ≤ A.card ^ 2 / 2 + 1 := by
       apply signedWeight_slice_le_of_narrow
       exact fun c hc => (card_le_card (sdiff_subset_sdiff he Subset.rfl)).trans (hn c hc)
     simpa only [sdiff_union_of_subset hA] using signedWeight_slice_union_le d (P \ A) A he
@@ -98,19 +97,19 @@ private theorem NoSplit.linear (h : NoSplit d P) (hne : (slice d P).Nonempty) :
 /-- The signed weight of the model count is at most twice its normalized count.
 This uses every declared bit, including unused ones, and allows overlapping cells. -/
 public theorem signedWeight_le_twice_normalizedCount (P : Finset (PartialAssignment ι)) :
-    (signedWeight (models P).card : ℚ) ≤ 2 * normalizedCount P := by
-  refine model_induction (M := fun m r => (signedWeight m : ℚ) ≤ 2 * r)
+    (Nat.signedWeight (models P).card : ℚ) ≤ 2 * normalizedCount P := by
+  refine model_induction (M := fun m r => (Nat.signedWeight m : ℚ) ≤ 2 * r)
     (by simp) ?_ (fun h hne => h.linear hne) P
   intro m n r s _ _ hm hn
-  have h : (signedWeight (m + n) : ℚ) ≤ signedWeight m + (signedWeight n : ℚ) := by
-    exact_mod_cast signedWeight_add_le m n
+  have h : (Nat.signedWeight (m + n) : ℚ) ≤ Nat.signedWeight m + (Nat.signedWeight n : ℚ) := by
+    exact_mod_cast Nat.signedWeight_add_le m n
   linarith
 
 /-- The number of maximal runs of ones in the binary model count satisfies
 the same linear bound as its signed weight. -/
 public theorem binaryRuns_le_twice_normalizedCount (P : Finset (PartialAssignment ι)) :
-    (binaryRuns (models P).card : ℚ) ≤ 2 * normalizedCount P :=
-  (Nat.cast_le.mpr (binaryRuns_le_signedWeight _)).trans
+    (Nat.binaryRuns (models P).card : ℚ) ≤ 2 * normalizedCount P :=
+  (Nat.cast_le.mpr (Nat.binaryRuns_le_signedWeight _)).trans
     (signedWeight_le_twice_normalizedCount P)
 
 end Cslib.BitString.SubcubePartition

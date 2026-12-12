@@ -8,8 +8,6 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Init
-import CslibFrontier.Algorithms.Lean.KMP.Basic
-import CslibFrontier.Algorithms.Lean.KMP.Search
 import CslibFrontier.Algorithms.WordRAM.KMP
 meta import CslibFrontier.Algorithms.WordRAM.KMP
 meta import CslibFrontier.Computability.WordRAM.Structured.FastEval
@@ -52,11 +50,11 @@ example : computePrefix #['a', 'b', 'a', 'b', 'a', 'c', 'a'] = #[0, 0, 1, 2, 3, 
 #guard borderChain "ababaca".toList 0 = []
 #guard borderChain "ababababca".toList 8 = [6, 4, 2, 0]
 
--- Minimum period checks (`minPeriod w + maxBorderLen w = w.length`).
+-- Minimum period checks (`w.minPeriod + maxBorderLen w = w.length`).
 #guard maxBorderLen "ababab".toList = 4
-#guard minPeriod "ababab".toList = 2
+#guard "ababab".toList.minPeriod = 2
 #guard maxBorderLen "ababaca".toList = 1
-#guard minPeriod "ababaca".toList = 6
+#guard "ababaca".toList.minPeriod = 6
 
 /-! ## Pure edge cases: empty pattern, empty text, singleton, and overlapping matches -/
 
@@ -105,19 +103,27 @@ example : IsMatchAt advPat advTxt 6 ∧
     pairwise_lt_kmpMatches advPat advTxt,
     nodup_kmpMatches advPat advTxt⟩
 
--- Concrete witness for border-period duality, `minPeriod_le_of_isPeriod`, and `borderChain`.
-example : IsPeriod "ababab".toList 2 ∧
-    minPeriod "ababab".toList ≤ 4 ∧
-    minPeriod "ababab".toList ≤ 10 ∧
+-- Concrete witness for border-period duality, `List.minPeriod_le_of_hasPeriod`, and `borderChain`.
+example : "ababab".toList.HasPeriod 2 ∧
+    "ababab".toList.minPeriod = 2 ∧
+    "ababab".toList.minPeriod ≤ 4 ∧
+    "ababab".toList.minPeriod ≤ 10 ∧
     (3 ∈ borderChain "ababaca".toList 5 ↔
       IsProperBorderLen ("ababaca".toList.take 5) 3) :=
-  have hper4 : IsPeriod "ababab".toList 4 :=
-    ((isProperBorderLen_iff_isPeriod (w := "ababab".toList) (k := 2)).mp ⟨by decide, by decide⟩).2
-  have hper10 : IsPeriod "ababab".toList 10 :=
-    fun _ h => absurd (Nat.lt_of_add_left_lt h) (by decide)
-  ⟨isPeriod_minPeriod (w := "ababab".toList) (by decide),
-    minPeriod_le_of_isPeriod (by decide) hper4,
-    minPeriod_le_of_isPeriod (by decide) hper10,
+  have hper4 : "ababab".toList.HasPeriod 4 :=
+    ((isProperBorderLen_iff_hasPeriod (w := "ababab".toList) (k := 2)).mp
+      ⟨by decide, by decide⟩).2
+  have hper10 : "ababab".toList.HasPeriod 10 :=
+    List.hasPeriod_of_length_le "ababab".toList 10 (by decide)
+  have hmin2 : "ababab".toList.minPeriod = 2 := by
+    have hsum := minPeriod_add_maxBorderLen "ababab".toList
+    have hb : maxBorderLen "ababab".toList = 4 := by decide
+    have hl : "ababab".toList.length = 6 := by decide
+    omega
+  ⟨hmin2 ▸ List.hasPeriod_minPeriod "ababab".toList,
+    hmin2,
+    List.minPeriod_le_of_hasPeriod (by decide) hper4,
+    List.minPeriod_le_of_hasPeriod (by decide) hper10,
     mem_borderChain_iff (p := "ababaca".toList) (q := 5) (j := 3) (by decide) (by decide)⟩
 
 -- Universe-polymorphic instantiation (`Type 1` via `ULift.{1} Nat`).

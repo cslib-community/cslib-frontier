@@ -7,8 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Crossing
+public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MatchingDeletion
 import Mathlib.Basic.Finite.Sum
 import Mathlib.Data.Set.Finite.Lemmas
 import Mathlib.SetTheory.Cardinal.NatCard
@@ -36,14 +39,6 @@ namespace Cslib.BitString.SubcubePartition
 open Finset
 
 variable {ι : Type*} {P : Finset (PartialAssignment ι)} {U : Set ι}
-
-/-- Restricting to the full vertex set leaves the number of isolated vertices unchanged. -/
-public theorem ncard_isolated_univ (G : SimpleGraph ι) :
-    {i | (G.induce Set.univ).IsIsolated i}.ncard = {i | G.IsIsolated i}.ncard := by
-  apply Set.ncard_congr (fun i _ => i.val)
-  · exact fun i hi j => hi ⟨j, trivial⟩
-  · exact fun _ _ _ _ h => Subtype.ext h
-  · exact fun i hi => ⟨⟨i, trivial⟩, fun j => hi j, rfl⟩
 
 /-- The support of a column, indexed by the rows that fix it. -/
 private def column (P : Finset (PartialAssignment ι)) (i : ι) :=
@@ -261,7 +256,8 @@ private theorem exists_largest_isolate [Finite ι] (h : Nonsingular P)
   have hc : Nat.card (Region P U) = Nat.card (G.ConnectedComponent ⊕ ↥(P \ P)) := by
     dsimp only [G, U]
     rw [card_region, Nat.card_sum, Nat.card_eq_finsetCard, Finset.sdiff_self, card_empty,
-      ncard_isolated_univ, Nat.card_congr (SimpleGraph.induceUnivIso _).connectedComponentEquiv,
+      SimpleGraph.ncard_isolated_univ,
+      Nat.card_congr (SimpleGraph.induceUnivIso _).connectedComponentEquiv,
       heq, Nat.add_zero]
   have hA : A.Nonempty := ⟨⟨u, Set.mem_univ _⟩, fun j => hu j⟩
   obtain ⟨i, hi, hmax⟩ := A.exists_max_image (fun i => (column P i).card) A.toFinite hA

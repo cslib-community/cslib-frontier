@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Models
 import CslibFrontier.Foundations.Data.BitString.Agree
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Signed weight of model counts for narrow clauses
@@ -27,33 +28,6 @@ multiple of four takes at most one signed power of two for each pair of remainin
 namespace Cslib.BitString.SubcubePartition
 
 open Finset PartialAssignment
-
--- The shift accounts for the coordinates omitted by projection.
-private theorem signedWeight_shift_le {m n : ℕ} (k : ℕ) (h : n ≤ 2 ^ m) :
-    signedWeight (n * 2 ^ k) ≤ m / 2 + 1 := by
-  have digit (j r : ℕ) (hr : r ≤ 2) : signedWeight (r * 2 ^ j) ≤ 1 := by
-    rcases (by omega : r = 0 ∨ r = 1 ∨ r = 2) with rfl | rfl | rfl
-    · simp
-    · simpa using signedWeight_pow_le j
-    · rw [← Nat.pow_succ']
-      exact signedWeight_pow_le _
-  induction m using Nat.twoStepInduction generalizing n k with
-  | zero => exact digit k n (by omega)
-  | one => exact digit k n h
-  | more m ih _ =>
-    rw [pow_add] at h
-    have block (a : ℕ) (ha : a ≤ 2 ^ m) :
-        signedWeight (4 * a * 2 ^ k) ≤ m / 2 + 1 := by
-      rw [mul_comm 4, mul_assoc, show (4 : ℕ) = 2 ^ 2 by decide, ← pow_add]
-      exact ih _ ha
-    by_cases hr : n % 4 ≤ 2
-    · rw [show n = 4 * (n / 4) + n % 4 by omega, add_mul]
-      exact (signedWeight_add_le ..).trans
-        ((Nat.add_le_add (block (n / 4) (by omega)) (digit k _ hr)).trans (by omega))
-    · rw [show n = 4 * (n / 4 + 1) - 1 by omega, Nat.sub_mul, one_mul]
-      exact (signedWeight_sub_le ..).trans
-        ((Nat.add_le_add (block (n / 4 + 1) (by omega)) (signedWeight_pow_le k)).trans
-          (by omega))
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι] {d : PartialAssignment ι}
   {P : Finset (PartialAssignment ι)}
@@ -95,7 +69,7 @@ private theorem card_slice_eq_mul_pow {U : Finset ι} (hU : ∀ c ∈ P, d.free 
 /-- If each of the `r` forbidden cells fixes at most `r` free coordinates of `d`,
 the number of models in the slice is a sum of at most `r² / 2 + 1` signed powers of two. -/
 public theorem signedWeight_slice_le_of_narrow (h : ∀ c ∈ P, sliceWidth d c ≤ P.card) :
-    signedWeight (slice d P).card ≤ P.card ^ 2 / 2 + 1 := by
+    Nat.signedWeight (slice d P).card ≤ P.card ^ 2 / 2 + 1 := by
   let U := P.biUnion fun c => d.free \ c.free
   have hu : U.card ≤ P.card ^ 2 := by
     rw [sq]
@@ -103,7 +77,7 @@ public theorem signedWeight_slice_le_of_narrow (h : ∀ c ∈ P, sliceWidth d c 
   have hU : ∀ c ∈ P, d.free \ c.free ⊆ U :=
     fun _ hc => subset_biUnion_of_mem (fun a => d.free \ a.free) hc
   rw [card_slice_eq_mul_pow hU]
-  apply signedWeight_shift_le
+  apply Nat.signedWeight_shift_le
   refine (card_le_univ _).trans ?_
   rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_coe]
   exact Nat.pow_le_pow_right (by decide) hu

@@ -630,7 +630,7 @@ theorem boundary_occurrence_step_unique {φ : CNF ℕ}
 /-- A raw variable's incidence-graph index resolves to its actual geometric position. -/
 theorem drawingPosition_raw_variable (φ : CNF ℕ) {v : Variable}
     (hv : v ∈ (rawFormula φ).vars) :
-    Graph.drawingPosition (SAT.incidenceGraph (rawFormula φ)) (positions φ, routes φ)
+    Graph.drawingPosition (SAT.incidenceGraph (rawFormula φ)) ⟨positions φ, routes φ⟩
       ((rawFormula φ).distinctVars.idxOf v) = variablePosition v := by
   have hi := List.idxOf_lt_length_of_mem (CNF.mem_distinctVars.mpr hv)
   have hlen : (rawFormula φ).distinctVars.idxOf v <
@@ -641,7 +641,7 @@ theorem drawingPosition_raw_variable (φ : CNF ℕ) {v : Variable}
 
 /-- A raw clause's incidence-graph index resolves to its actual placed clause position. -/
 theorem drawingPosition_raw_clause (φ : CNF ℕ) {i : ℕ} (hi : i < (placedClauses φ).length) :
-    Graph.drawingPosition (SAT.incidenceGraph (rawFormula φ)) (positions φ, routes φ)
+    Graph.drawingPosition (SAT.incidenceGraph (rawFormula φ)) ⟨positions φ, routes φ⟩
       ((rawFormula φ).distinctVars.length + i) = ((placedClauses φ)[i]).position := by
   change (positions φ).getD ((List.range _).idxOf ((rawFormula φ).distinctVars.length + i))
     (0, 0) = _
@@ -669,9 +669,9 @@ private theorem raw_edges_eq (φ : CNF ℕ) :
 private theorem raw_routes_endpoints (φ : CNF ℕ) :
     List.Forall₂ (fun e r =>
       r.head? = some (Graph.drawingPosition (SAT.incidenceGraph (rawFormula φ))
-        (positions φ, routes φ) e.2) ∧
+        ⟨positions φ, routes φ⟩ e.2) ∧
       r.getLast? = some (Graph.drawingPosition (SAT.incidenceGraph (rawFormula φ))
-        (positions φ, routes φ) e.1))
+        ⟨positions φ, routes φ⟩ e.1))
       (SAT.incidenceGraph (rawFormula φ)).edges (routes φ) := by
   have hroutes : routes φ = (placedClauses φ).zipIdx.flatMap (·.1.routes) := by
     simpa only [routes, List.flatMap_map] using (congrArg (List.flatMap PlacedClause.routes)
@@ -696,9 +696,9 @@ theorem routes_endpoints (φ : CNF ℕ) {i : ℕ}
     (hi : i < (SAT.incidenceGraph (formula φ)).edges.length) :
     let r := (routes φ).getD i []
     r.head? = some (Graph.drawingPosition (SAT.incidenceGraph (formula φ))
-      (positions φ, routes φ) (SAT.incidenceGraph (formula φ)).edges[i].2) ∧
+      ⟨positions φ, routes φ⟩ (SAT.incidenceGraph (formula φ)).edges[i].2) ∧
     r.getLast? = some (Graph.drawingPosition (SAT.incidenceGraph (formula φ))
-      (positions φ, routes φ) (SAT.incidenceGraph (formula φ)).edges[i].1) := by
+      ⟨positions φ, routes φ⟩ (SAT.incidenceGraph (formula φ)).edges[i].1) := by
   simp only [incidenceGraph_formula] at hi ⊢
   have hir : i < (routes φ).length := by rwa [routes_length, incidenceGraph_formula]
   simpa only [List.get_eq_getElem, List.getD_eq_getElem _ _ hir] using
@@ -1518,7 +1518,7 @@ theorem route_clause_contact {φ : CNF ℕ}
 
 private theorem drawingPosition_eq_getD {φ : CNF ℕ} {v : ℕ}
     (hv : v ∈ (SAT.incidenceGraph (formula φ)).vertices) :
-    Graph.drawingPosition (SAT.incidenceGraph (formula φ)) (positions φ, routes φ) v =
+    Graph.drawingPosition (SAT.incidenceGraph (formula φ)) ⟨positions φ, routes φ⟩ v =
       (positions φ).getD v (0, 0) := by
   simp only [Graph.drawingPosition, SAT.incidenceGraph]
   rw [List.idxOf_range_of_lt (by simpa only [SAT.incidenceGraph, List.mem_range] using hv)]
@@ -1527,8 +1527,8 @@ private theorem drawingPosition_injective {φ : CNF ℕ}
     (hw : ∀ c ∈ φ, c.length ≤ 3) (hv : ∀ v, φ.vars.count v ≤ 3)
     {a b : ℕ} (ha : a ∈ (SAT.incidenceGraph (formula φ)).vertices)
     (hb : b ∈ (SAT.incidenceGraph (formula φ)).vertices)
-    (heq : Graph.drawingPosition (SAT.incidenceGraph (formula φ)) (positions φ, routes φ) a =
-      Graph.drawingPosition (SAT.incidenceGraph (formula φ)) (positions φ, routes φ) b) :
+    (heq : Graph.drawingPosition (SAT.incidenceGraph (formula φ)) ⟨positions φ, routes φ⟩ a =
+      Graph.drawingPosition (SAT.incidenceGraph (formula φ)) ⟨positions φ, routes φ⟩ b) :
     a = b := by
   have hlt {x} (hx : x ∈ (SAT.incidenceGraph (formula φ)).vertices) : x < (positions φ).length := by
     rw [positions_length]
@@ -1548,7 +1548,7 @@ theorem routes_avoid_vertices {φ : CNF ℕ}
     {i : ℕ} (hi : i < (SAT.incidenceGraph (formula φ)).edges.length)
     {v : ℕ} (hvertex : v ∈ (SAT.incidenceGraph (formula φ)).vertices)
     (hp : realPoint (Graph.drawingPosition (SAT.incidenceGraph (formula φ))
-      (positions φ, routes φ) v) ∈ support ((routes φ).getD i [])) :
+      ⟨positions φ, routes φ⟩ v) ∈ support ((routes φ).getD i [])) :
     v = (SAT.incidenceGraph (formula φ)).edges[i].1 ∨
       v = (SAT.incidenceGraph (formula φ)).edges[i].2 := by
   have hend := routes_endpoints φ hi
@@ -1556,7 +1556,7 @@ theorem routes_avoid_vertices {φ : CNF ℕ}
   have hlt : v < (positions φ).length := by
     rw [positions_length]
     simpa only [SAT.incidenceGraph, List.mem_range, List.length_range] using hvertex
-  have hmem : Graph.drawingPosition (SAT.incidenceGraph (formula φ)) (positions φ, routes φ) v ∈
+  have hmem : Graph.drawingPosition (SAT.incidenceGraph (formula φ)) ⟨positions φ, routes φ⟩ v ∈
       positions φ := drawingPosition_eq_getD hvertex ▸ List.getD_mem (0, 0) hlt
   simp only [positions, List.mem_append, List.mem_map] at hmem
   rcases hmem with ⟨_, hwmem, heq⟩ | ⟨_, hpc, heq⟩
@@ -1580,7 +1580,7 @@ theorem routes_contacts {φ : CNF ℕ}
       (v = (SAT.incidenceGraph (formula φ)).edges[j].1 ∨
         v = (SAT.incidenceGraph (formula φ)).edges[j].2) ∧
       p = realPoint (Graph.drawingPosition (SAT.incidenceGraph (formula φ))
-        (positions φ, routes φ) v) := by
+        ⟨positions φ, routes φ⟩ v) := by
   have hir : i < (routes φ).length := by rwa [routes_length]
   have hjr : j < (routes φ).length := by rwa [routes_length]
   have hne : (routes φ).getD i [] ≠ (routes φ).getD j [] := by
@@ -1591,7 +1591,7 @@ theorem routes_contacts {φ : CNF ℕ}
       ∃ v ∈ (SAT.incidenceGraph (formula φ)).vertices,
         (v = (SAT.incidenceGraph (formula φ)).edges[k].1 ∨
           v = (SAT.incidenceGraph (formula φ)).edges[k].2) ∧
-        a = Graph.drawingPosition (SAT.incidenceGraph (formula φ)) (positions φ, routes φ) v := by
+        a = Graph.drawingPosition (SAT.incidenceGraph (formula φ)) ⟨positions φ, routes φ⟩ v := by
     rcases ha with ha | ha
     · exact ⟨_, (SAT.incidenceGraph_endpoints (List.getElem_mem hk)).2, Or.inr rfl,
         Option.some.inj (ha.symm.trans (routes_endpoints φ hk).1)⟩
@@ -1608,7 +1608,7 @@ theorem routes_contacts {φ : CNF ℕ}
 The only assumptions are source width and literal-occurrence bounds of three. -/
 theorem isPlanarOrthogonalDrawing {φ : CNF ℕ}
     (hw : ∀ c ∈ φ, c.length ≤ 3) (hv : ∀ v, φ.vars.count v ≤ 3) :
-    Graph.IsPlanarOrthogonalDrawing (SAT.incidenceGraph (formula φ)) (positions φ, routes φ) where
+    Graph.IsPlanarOrthogonalDrawing (SAT.incidenceGraph (formula φ)) ⟨positions φ, routes φ⟩ where
   vertexCount := positions_length φ
   edgeCount := routes_length φ
   labelsNodup := List.nodup_range
