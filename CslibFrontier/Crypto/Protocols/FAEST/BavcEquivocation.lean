@@ -56,8 +56,9 @@ In particular:
   `Cslib.Crypto.FAEST.bavcFoldComPoly_collision_of_ne_eq`,
   `Cslib.Crypto.FAEST.multiTreeBavcFoldRoot_collision_of_ne_eq`: unconditional soundness,
   completeness, self-`none` property, and deterministic two-level fold-trace collision extraction.
-* `Cslib.Crypto.FAEST.oneTreeBavc_opening_collision_or_agree`: deterministic OneTree opening
-  collision-or-agreement disjunction.
+* `Cslib.Crypto.FAEST.oneTreeOpeningComs_honest_eq`,
+  `Cslib.Crypto.FAEST.oneTreeBavc_opening_collision_or_agree`: honest OneTree opening completeness
+  and deterministic OneTree opening collision-or-agreement disjunction.
 
 ## References
 
@@ -115,25 +116,6 @@ by `active x`. False whenever `seedPair` pairs identical seeds. -/
     leafCommit salt (treeIdx x) (leafIdx x) (seedPair x).1 =
       leafCommit salt (treeIdx x) (leafIdx x) (seedPair x).2
 
-/-- Computable single-pass linear-scan fold-trace collision finder returning the first colliding
-input pair `(p₁, p₂) : (D × C) × (D × C)` encountered along the execution traces of `coms₁` and
-`coms₂` over `Fin n`. -/
-@[expose] def findFoldHashCollision {D C : Type*} [DecidableEq D] [DecidableEq C] {n : ℕ}
-    (combine : D → C → D) (iv : D) (coms₁ coms₂ : Fin n → C) :
-    Option ((D × C) × (D × C)) :=
-  match Fin.foldl n (fun (st : D × D × Option ((D × C) × (D × C))) j =>
-    let (acc₁, acc₂, found) := st
-    let acc₁' := combine acc₁ (coms₁ j)
-    let acc₂' := combine acc₂ (coms₂ j)
-    match found with
-    | some res => (acc₁', acc₂', some res)
-    | none =>
-      let p₁ : D × C := (acc₁, coms₁ j)
-      let p₂ : D × C := (acc₂, coms₂ j)
-      if p₁ ≠ p₂ ∧ acc₁' = acc₂' then (acc₁', acc₂', some (p₁, p₂))
-      else (acc₁', acc₂', none)) (iv, iv, none) with
-  | (_, _, found) => found
-
 private def findFoldStep {D C : Type*} [DecidableEq D] [DecidableEq C]
     (combine : D → C → D) (c₁ c₂ : C)
     (st : D × D × Option ((D × C) × (D × C))) :
@@ -148,6 +130,15 @@ private def findFoldStep {D C : Type*} [DecidableEq D] [DecidableEq C]
     let p₂ : D × C := (acc₂, c₂)
     if p₁ ≠ p₂ ∧ acc₁' = acc₂' then (acc₁', acc₂', some (p₁, p₂))
     else (acc₁', acc₂', none)
+
+/-- Computable single-pass linear-scan fold-trace collision finder returning the first colliding
+input pair `(p₁, p₂) : (D × C) × (D × C)` encountered along the execution traces of `coms₁` and
+`coms₂` over `Fin n`. -/
+def findFoldHashCollision {D C : Type*} [DecidableEq D] [DecidableEq C] {n : ℕ}
+    (combine : D → C → D) (iv : D) (coms₁ coms₂ : Fin n → C) :
+    Option ((D × C) × (D × C)) :=
+  match Fin.foldl n (fun st j => findFoldStep combine (coms₁ j) (coms₂ j) st) (iv, iv, none) with
+  | (_, _, found) => found
 
 private theorem bavcFoldPrefix_succ_of_lt {D C : Type*} {n : ℕ} (combine : D → C → D) (iv : D)
     (coms : Fin n → C) {k : ℕ} (hk : k < n) :
@@ -232,11 +223,7 @@ theorem findFoldHashCollision_sound {D C : Type*} [DecidableEq D] [DecidableEq C
         p₁ = bavcFoldStepPair combine iv coms₁ j ∧
         p₂ = bavcFoldStepPair combine iv coms₂ j := by
   have hinv := findFoldHashCollision_fold_inv combine iv coms₁ coms₂ n le_rfl
-  change (match Fin.foldl n
-    (fun st (j : Fin n) =>
-      findFoldStep combine (coms₁ ⟨j.val, lt_of_lt_of_le j.isLt le_rfl⟩)
-        (coms₂ ⟨j.val, lt_of_lt_of_le j.isLt le_rfl⟩) st) (iv, iv, none) with
-    | (_, _, found) => found) = some (p₁, p₂) at hsome
+  dsimp only [findFoldHashCollision] at hsome
   rcases hfold : Fin.foldl n _ (iv, iv, none) with ⟨acc₁, acc₂, found⟩
   rw [hfold] at hinv hsome
   exact hinv.2.2.1 p₁ p₂ hsome
@@ -259,11 +246,7 @@ theorem findFoldHashCollision_some_of_ne_eq {D C : Type*} [DecidableEq D] [Decid
   | none =>
     exfalso
     have hinv := findFoldHashCollision_fold_inv combine iv coms₁ coms₂ n le_rfl
-    change (match Fin.foldl n
-      (fun st (j : Fin n) =>
-        findFoldStep combine (coms₁ ⟨j.val, lt_of_lt_of_le j.isLt le_rfl⟩)
-          (coms₂ ⟨j.val, lt_of_lt_of_le j.isLt le_rfl⟩) st) (iv, iv, none) with
-      | (_, _, found) => found) = none at hres
+    dsimp only [findFoldHashCollision] at hres
     rcases hfold : Fin.foldl n _ (iv, iv, none) with ⟨acc₁, acc₂, found⟩
     rw [hfold] at hinv hres
     obtain ⟨h1, h2, _, hcomp⟩ := hinv
@@ -327,13 +310,7 @@ theorem multiTreeBavcFoldRoot_collision_of_ne_eq {Digest Com : Type*} (p : Faest
     bavcFoldComPoly combineTree (ivTree i) (coms₂ i)
   by_cases hroots : h1 = h2
   · right
-    have hex : ∃ i : Fin p.tau, coms₁ i ≠ coms₂ i := by
-      by_contra hall
-      apply hne
-      funext i
-      by_contra hci
-      exact hall ⟨i, hci⟩
-    obtain ⟨i, hi⟩ := hex
+    obtain ⟨i, hi⟩ := Function.ne_iff.mp hne
     exact ⟨i, bavcFoldComPoly_collision_of_ne_eq combineTree (ivTree i) (coms₁ i) (coms₂ i) hi
       (congrFun hroots i)⟩
   · left
@@ -362,6 +339,35 @@ structure OneTreeOpening (p : FaestBavcParams) (Seed Com : Type*) where
     else
       let sd := reconstructOneTreeSeed expand M op.copathVal (posInTreeFin p i j)
       leafCommit salt i.val j.val sd
+
+/-- **Honest OneTree opening completeness**: when `op.copathVal` agrees with `oneTreeSeed` on
+`copathSiblings` and `op.hiddenCom` supplies the honest leaf commitments at `op.iDelta`,
+`oneTreeOpeningComs` reproduces the full honest leaf-commitment table at every `(i, j)`. -/
+theorem oneTreeOpeningComs_honest_eq {Seed Com Salt : Type*} (p : FaestBavcParams)
+    (expand : Seed → ℕ → Seed × Seed) (rootSeed : Seed)
+    (leafCommit : Salt → ℕ → ℕ → Seed → Com) (salt : Salt)
+    (op : OneTreeOpening p Seed Com)
+    (hcop : ∀ x ∈ copathSiblings p.totalLeavesL
+      (markedSet p.totalLeavesL (challengedLeafSet p op.iDelta)),
+      op.copathVal x = oneTreeSeed expand rootSeed x)
+    (hhid : ∀ i : Fin p.tau,
+      op.hiddenCom i = leafCommit salt i.val (op.iDelta i).val
+        (oneTreeSeed expand rootSeed (posInTreeFin p i (op.iDelta i)))) :
+    ∀ (i : Fin p.tau) (j : Fin (2 ^ p.treeDepth i.val)),
+      oneTreeOpeningComs p expand leafCommit salt op i j =
+        leafCommit salt i.val j.val (oneTreeSeed expand rootSeed (posInTreeFin p i j)) := by
+  intro i j
+  dsimp only [oneTreeOpeningComs]
+  split_ifs with hji
+  · subst hji
+    exact hhid i
+  · congr 1
+    exact reconstructOneTreeSeed_eq_oneTreeSeed expand rootSeed
+      (fun _ => root_mem_of_isMarkedClosure
+        (isMarkedClosure_markedSet (challengedLeafSet_leaves p op.iDelta))
+        (challengedLeafSet_nonempty p op.iDelta))
+      op.copathVal hcop (posInTreeFin p i j)
+      (posInTreeFin_not_mem_markedSet p op.iDelta hji)
 
 /-- Deterministic OneTree opening collision-or-agreement disjunction: if two `OneTreeOpening`
 payloads `op₁` and `op₂` yield the same sequential-fold `multiTreeBavcFoldRoot`, then either an
