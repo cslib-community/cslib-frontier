@@ -2124,6 +2124,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Session
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.CompleteSender.PolyTime
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.Katona
 public import CslibFrontier.Crypto.Primitives.PRF.HashThenPRF
+public import CslibFrontier.Computability.SymbolicDynamics.BlockLanguage
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.CompileReachability
 public import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdversary
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Nisan
@@ -2585,6 +2586,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.D
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BirkhoffMarcusRee
 public import CslibFrontier.Computability.Communication.Information
 public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.Eta
+public import CslibFrontier.Computability.SymbolicDynamics.SoficShift
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.RowLabels
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PricedSources
@@ -7366,6 +7368,7 @@ public import CslibFrontier.Computability.Complexity.Problems.TSP.Christofides
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Registers
 public import CslibFrontier.Foundations.Relation.Layered
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
+public import CslibFrontier.Computability.Automata.NA.Trim
 public import CslibFrontier.Computability.Complexity.Problems.GeneralIntegerProgramming.Hardness
 public import CslibFrontier.GameTheory.InterdomainRouting.WelfareHardness
 public import CslibFrontier.Crypto.Computational.Paillier
