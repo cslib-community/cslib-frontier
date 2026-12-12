@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Distributed.ChandyLamport.Snapshot
 public import Cslib.Foundations.Semantics.LTS.OmegaExecution
 public import Mathlib.Logic.Relation
 import CslibFrontier.Computability.Distributed.AsyncNet
-import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Fintype.Prod
 
 /-!

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.ChandyLamport.Snapshot
-import Mathlib.Data.List.Perm.Basic
 
 /-!
 # Chandy–Lamport Consistent-Cut Permutation and Stable-Property Detection

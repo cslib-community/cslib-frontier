@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.Basic
 public import Mathlib.Combinatorics.Digraph.Basic
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # Asynchronous point-to-point FIFO message-passing networks

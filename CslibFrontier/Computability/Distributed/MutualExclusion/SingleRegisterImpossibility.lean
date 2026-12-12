@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.OmegaExecution
 import CslibFrontier.Foundations.Semantics.LTS.PartialStep
-import Mathlib.Data.Fintype.Card
 
 /-!
 # Single-Register Covering-Write Mutual Exclusion Impossibility
