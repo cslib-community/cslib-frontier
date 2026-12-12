@@ -74,14 +74,6 @@ theorem length_famCons_le (D : MachineData) (X : ℕ → Option Bool) (fam : Fam
 /-- The finite part fits in a record. -/
 theorem C_le_RB : Λ.C ≤ Λ.RB := by unfold RB; omega
 
-/-- The position of work head `j` fits in a record. -/
-private theorem offPos_add_W_le_RB {j : ℕ} (hj : j < Λ.k) : Λ.offPos j + Λ.W ≤ Λ.RB := by
-  have h1 : Λ.W * j + Λ.W ≤ Λ.W * Λ.k := by
-    rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hj
-  have h2 := Nat.mul_comm Λ.k Λ.W
-  unfold offPos RB
-  omega
-
 /-- The bits of work tape `j` fit in the finite part. -/
 private theorem offTape_add_le_C {j : ℕ} (hj : j < Λ.k) : Λ.offTape j + 8 ≤ Λ.C := by
   unfold offTape C; omega

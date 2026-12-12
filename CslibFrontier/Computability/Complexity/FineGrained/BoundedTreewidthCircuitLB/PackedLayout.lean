@@ -279,15 +279,6 @@ private theorem lt_packedHighBound_of_eq {Λ : Layout} {R x k : ℕ} (heq : x = 
     x < packedHighBound Λ R :=
   heq ▸ hk
 
-private theorem offPos_add_W_le_RB (Λ : Layout) {j : ℕ} (hj : j < Λ.k) :
-    Λ.offPos j + Λ.W ≤ Λ.RB := by
-  have : Λ.W * j + Λ.W ≤ Λ.W * Λ.k := by
-    rw [← Nat.mul_succ]
-    exact Nat.mul_le_mul_left _ hj
-  unfold Layout.offPos Layout.RB
-  rw [Nat.mul_comm Λ.k] at *
-  omega
-
 private theorem unpackVar_packVar_vAux (Λ : Layout) (R : ℕ) {fam : Family} (hsw : fam ≠ .switch)
     {inst i : ℕ} (hinst : inst < Λ.count fam) (hi : i < Λ.A R) :
     unpackVar Λ R (packVar Λ R (Λ.vAux R fam inst i)) = Λ.vAux R fam inst i ∧
@@ -550,8 +541,8 @@ private theorem isValidLayoutVar_pay0 (Λ : Layout) (R : ℕ) {j t b : ℕ}
     IsValidLayoutVar Λ R (Λ.pay0 j t b) := by
   have hW_pos : 0 < Λ.W := by unfold Layout.W Layout.τ; omega
   have hpos : Λ.offPos j + (Λ.W - 1) < Λ.RB := by
-    have : Λ.W * j + Λ.W ≤ Λ.W * Λ.k := by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hj
-    unfold Layout.offPos Layout.RB; rw [Nat.mul_comm Λ.k] at *; omega
+    have := Λ.offPos_add_W_le_RB hj
+    omega
   have htape : Λ.offTape j + 7 < Λ.RB := by unfold Layout.offTape Layout.RB Layout.C; omega
   unfold Layout.pay0 Layout.vTT Layout.vFF
   split_ifs
@@ -774,7 +765,7 @@ private theorem gateVarsValid_famGates (Λ : Layout) (D : MachineData) (X : ℕ 
       rcases hl with (hl | ⟨j, hj, hl⟩) | hl
       · exact isValidLayoutVar_fieldLits Λ R Λ.N_pos (by omega) l hl
       · exact isValidLayoutVar_fieldLits Λ R Λ.N_pos
-          (by simpa only [BitString.length_lowBits] using offPos_add_W_le_RB Λ hj) l hl
+          (by simpa only [BitString.length_lowBits] using Λ.offPos_add_W_le_RB hj) l hl
       · exact isValidLayoutVar_fieldLits Λ R Λ.N_pos
           (by simpa only [Layout.length_two] using (by omega : Λ.S + 6 + 2 ≤ Λ.RB)) l hl
     have hlen : (Λ.initLits D).length = Λ.S + Λ.k * Λ.W + 2 := by
@@ -815,7 +806,7 @@ private theorem gateVarsValid_famGates (Λ : Layout) (D : MachineData) (X : ℕ 
     have hk_pos : 0 < Λ.k := Nat.pos_of_ne_zero fun h => by simp [h] at hinst
     have ht : inst / Λ.k < Λ.N - 1 := (Nat.div_lt_iff_lt_mul hk_pos).2 hinst
     have hj : inst % Λ.k < Λ.k := Nat.mod_lt _ hk_pos
-    have hpos := offPos_add_W_le_RB Λ hj
+    have hpos := Λ.offPos_add_W_le_RB hj
     have htape : Λ.offTape (inst % Λ.k) + 8 ≤ Λ.C := by
       unfold Layout.offTape Layout.C
       omega
@@ -1462,7 +1453,7 @@ theorem famGates_workMove_shift (Λ : Layout) (D : MachineData) (X : ℕ → Opt
   have hN0 := Λ.N_pos
   have hC := Λ.C_le_RB
   have htape : Λ.offTape j + 8 ≤ Λ.C := by unfold Layout.offTape Layout.C; omega
-  have hpos := offPos_add_W_le_RB Λ hj
+  have hpos := Λ.offPos_add_W_le_RB hj
   have hA : Λ.A R = 2 * (Λ.S + Λ.k * Λ.W + 2) + 4 * Λ.C * R + R + 4 + 9 * Λ.W +
       5 * (Λ.τ + Λ.W) + 2 * Λ.W + 4 := rfl
   obtain ⟨h0, _⟩ := packVar_shift_consts Λ R t
@@ -1672,7 +1663,7 @@ theorem packed_low_le_one_of_template (Λ : Layout) (D : MachineData)
       have htape : Λ.offTape j + 8 ≤ Λ.C := by
         unfold Layout.offTape Layout.C
         omega
-      have hpos := offPos_add_W_le_RB Λ hj
+      have hpos := Λ.offPos_add_W_le_RB hj
       refine GateVarsValid.mono (P := fun v => packVar Λ R v % Λ.N ≤ 1)
         (fun _ h => ⟨h, fun h' => nomatch h'⟩)
         (gateVarsValid_famGates_workMove_of (P := fun v => packVar Λ R v % Λ.N ≤ 1)

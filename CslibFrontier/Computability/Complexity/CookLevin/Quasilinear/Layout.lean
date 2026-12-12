@@ -571,6 +571,15 @@ theorem P_pos : 0 < Λ.P := by
   unfold P W τ
   omega
 
+/-- The position of work head `j` fits in a record. -/
+theorem offPos_add_W_le_RB {j : ℕ} (hj : j < Λ.k) : Λ.offPos j + Λ.W ≤ Λ.RB := by
+  have h1 : Λ.W * j + Λ.W ≤ Λ.W * Λ.k := by
+    rw [← Nat.mul_succ]
+    exact Nat.mul_le_mul_left _ hj
+  have h2 := Nat.mul_comm Λ.k Λ.W
+  unfold offPos RB
+  omega
+
 /-- The work-head positions are offset by `N`, with room for `4 * N`. -/
 theorem four_mul_N_eq_two_pow_W : 4 * Λ.N = 2 ^ Λ.W := by
   unfold N W

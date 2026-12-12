@@ -12,11 +12,11 @@ public import CslibFrontier.Computability.Circuit.TreewidthSeparator
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
 public import CslibFrontier.Computability.Complexity.FineGrained.NondeterministicSETH
 import CslibFrontier.Computability.Circuit.Encoding.Check
+import CslibFrontier.Computability.Circuit.Encoding.PartialDecoder
 import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 import CslibFrontier.Computability.Complexity.Classes.Oracle.WitnessBit
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
-import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Reduction
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Satisfiable
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Size
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.WitnessLanguage
@@ -90,11 +90,7 @@ open Cslib.Complexity.CookLevin.Quasilinear Cslib.Complexity.BoundedTreewidthCir
 private def partialDecoderHeader :
     PartialDecoder (encProd encFullCode (encList encNat)) :=
   PartialDecoder.pair
-    (PartialDecoder.pair
-      (PartialDecoder.list
-        (PartialDecoder.pair partialDecoderFullOp2
-          (PartialDecoder.list (PartialDecoder.ofDecoder Decoder.nat))))
-      (PartialDecoder.list (PartialDecoder.ofDecoder Decoder.nat)))
+    (Circuit.partialDecoderCode partialDecoderFullOp2)
     (PartialDecoder.list (PartialDecoder.ofDecoder Decoder.nat))
 
 private def witnessSizeBudget (spec : PackedSpec) (c_W : ℕ) (x : List Bool) : ℕ :=
@@ -441,19 +437,6 @@ private theorem foldl_verifyStreamStep_complete (ℓ_u : CNF ℕ → ℕ) (V_u :
         dropDelimited_delimit_append]
     rw [hstep]
     exact ih fun ψ hψ => hcerts ψ (List.mem_cons_of_mem φ hψ)
-
-private theorem computableInPolyTime_any_eq :
-    ∀ L : List (List Bool),
-      ComputableInPolyTime (fun x : List Bool => L.any fun y => decide (x = y)) encBits encBool
-  | [] => (ComputableInPolyTime.const false).of_enc_eq fun _ => rfl
-  | y :: ys =>
-    ((ComputableInPolyTime.decide_eq' ComputableInPolyTime.id'
-        (ComputableInPolyTime.const y)).ite
-      (ComputableInPolyTime.const true)
-      (computableInPolyTime_any_eq ys)).of_enc_eq fun x =>
-      congrArg encBool (by
-        simp only [List.any_cons, decide_eq_true_eq]
-        by_cases h : x = y <;> simp [h])
 
 private theorem computableInO_space_le_time {α β : Type*} {encIn : α ↪ List Bool}
     {encOut : β ↪ List Bool} {f : α → β} {T S : α → ℕ}
@@ -1240,7 +1223,9 @@ private theorem mem_NTIME_small_cutoff_O (H : Set (List Bool)) (M₀ : ℕ) :
       List.mem_range, BitString.mem_enumList, decide_eq_true_eq]
     exact ⟨fun ⟨_, ⟨_, hy⟩, hxy⟩ => hxy ▸ hy, fun hxH => ⟨x, ⟨⟨x.length, hx, rfl⟩, hxH⟩, rfl⟩⟩
   obtain ⟨Tsm, Ssm, hTsm, _, hisSmallO⟩ :=
-    (computableInPolyTime_any_eq smallList).exists_computableInO
+    (ComputableInPolyTime.anyConst (encIn := encBits) smallList fun y _ =>
+      ComputableInPolyTime.decide_eq' ComputableInPolyTime.id'
+        (ComputableInPolyTime.const y)).exists_computableInO
   obtain ⟨Tlt, Slt, hTlt, _, hltM0O⟩ :=
     (by polytime :
       ComputableInPolyTime (fun x : List Bool => decide (x.length < M₀)) encBits encBool

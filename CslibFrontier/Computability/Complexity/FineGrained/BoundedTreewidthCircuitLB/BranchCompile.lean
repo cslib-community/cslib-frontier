@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.BoundedTreewidthCircuitLB.CutCNF
 public import CslibFrontier.Computability.Complexity.FineGrained.BoundedTreewidthCircuitLB.PackedLayout
 public import CslibFrontier.Computability.Complexity.FineGrained
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -508,9 +507,7 @@ private theorem pay0Field_lt_RB (Λ : Layout) {j b : ℕ} (hj : j < Λ.k) (hb : 
   have hW : 0 < Λ.W := by unfold Layout.W; omega
   have hC := Λ.C_le_RB
   have htape : Λ.offTape j + 8 ≤ Λ.C := by unfold Layout.offTape Layout.C; omega
-  have hpos : Λ.offPos j + Λ.W ≤ Λ.RB := by
-    have : Λ.W * j + Λ.W ≤ Λ.W * Λ.k := by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hj
-    unfold Layout.offPos Layout.RB; rw [Nat.mul_comm Λ.k] at *; omega
+  have hpos := Λ.offPos_add_W_le_RB hj
   unfold pay0Field; split_ifs <;> omega
 
 private theorem packVar_pay0_of_ge (Λ : Layout) (R : ℕ) {j w b : ℕ} (hj : j < Λ.k) (hw : w < Λ.N)
@@ -1706,15 +1703,13 @@ private enc_structure encBranchCtx : BranchCtx where
 
 private theorem poly_boolBeq {γ : Type} {encIn : γ ↪ List Bool} {a b : γ → Bool}
     (ha : ComputableInPolyTime a encIn encBool) (hb : ComputableInPolyTime b encIn encBool) :
-    ComputableInPolyTime (fun x => a x == b x) encIn encBool :=
-  (ComputableInPolyTime.of_finite (f := fun p : Bool × Bool => p.1 == p.2)
-    (encIn := encProd encBool encBool) (encOut := encBool)).comp (ha.prod hb)
+    ComputableInPolyTime (fun x => a x == b x) encIn encBool := by
+  simpa only [Bool.beq_eq_decide_eq] using ComputableInPolyTime.decide_eq' ha hb
 
 private theorem poly_boolXor {γ : Type} {encIn : γ ↪ List Bool} {a b : γ → Bool}
     (ha : ComputableInPolyTime a encIn encBool) (hb : ComputableInPolyTime b encIn encBool) :
     ComputableInPolyTime (fun x => a x ^^ b x) encIn encBool :=
-  (ComputableInPolyTime.of_finite (f := fun p : Bool × Bool => p.1 ^^ p.2)
-    (encIn := encProd encBool encBool) (encOut := encBool)).comp (ha.prod hb)
+  ComputableInPolyTime.bool_xor.comp (ha.prod hb)
 
 attribute [local fun_prop] poly_boolBeq poly_boolXor
   Cslib.Tactic.PolyTime.Internal.plain_unary_to_binary
