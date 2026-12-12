@@ -3976,6 +3976,159 @@ theorem withSchedule_leaf_calls
       simpa only [Nat.zero_add] using Nat.add_le_add_right paid remaining
     exact ⟨by omega, rfl, remaining, cost, read z⟩
 
+/-- Evaluate an installed copy expression on the forwarded stack. Arithmetic
+calls replay their destination and decrease the numeric rank. The caller
+certifies only the lower row and detector reads. -/
+theorem withSchedule_calls
+    {TargetPar TargetReq : Type} {etp : TargetPar ↪ List Bool} {etr : TargetReq ↪ List Bool}
+    {target : ProcSystem ea etp etr eb es}
+    (lift : (installed).Forwarding target) (a : α) (row : RowCallData m)
+    (read : CopyWeightedInput → ℕ → Dig) (s : S)
+    (W coefficient reserve : ℕ) (AnswerOk : B → Prop) :
+    let T := installed
+    let tag := numericKind primary rounds entry entrySpace P idle decode decodeSpace encode
+      encodeSpace lower lowerSpace configure configureSpace
+    let fuel (q : Req) (ctx : (expr).ScheduleContext) :=
+      lift.factor * (2 * (er q).length + 66 * ctx.place + coefficient * ctx.rank) + reserve
+    (∀ r, lift.admits (.inr r)) →
+    (∀ d, decode (encode d) = some d) → (∀ d, AnswerOk (encode d)) →
+    (es s).length ≤ W → 2 * lift.factor ≤ reserve →
+    (∀ n : (expr).ScheduledNode,
+      n.val.slack + 4 * n.val.gap + 4 * Nat.card (expr).ScheduledNode + 16 +
+        2 * Nat.card T.κ + 6 ≤ coefficient) →
+    (∀ frames trail ctx r, configure ((frames, trail), a) = some (row, ctx) →
+      configure ((frames, r :: trail), a) = some (row, ctx.stepTagged r)) →
+    (∀ (q : Req) (waiting : List target.Frame) (ctx : (expr).ScheduleContext)
+      (n : (expr).ScheduledNode) (i : CopyWeightedInput),
+      n.val.leaf? = some i →
+      ctx.Legal ctx.cap (gapBound expr) →
+      ctx.node = some n →
+      T.kind q = some (tag n) →
+      (T.par ((q, lift.waiting waiting), a)).2 = some (row, ctx) →
+      fuel q ctx ≤ W →
+      ∀ z : (T.proc (tag n)).Z,
+        let saved := lift.frame (q, some ⟨tag n, z⟩)
+        let args := T.par ((q, lift.waiting waiting), a)
+        let child : Req := .inl (lower (args.1, (i.lowerAddress row, ctx.place)))
+        Calls target.body target.encFrame es a W (saved :: waiting)
+          ((lift.frame (child, none), none), s) reserve (encode (read i ctx.place), s) AnswerOk) →
+    ∀ q waiting ctx n,
+      lift.admits q → T.kind q = some (tag n) →
+      (T.par ((q, lift.waiting waiting), a)).2 = some (row, ctx) →
+      ctx.node = some n → ctx.Legal ctx.cap (gapBound expr) → fuel q ctx ≤ W →
+      Calls target.body target.encFrame es a W waiting ((lift.frame (q, none), none), s)
+        (fuel q ctx) (encode (NumCtx.dig read ⟨n.val, ctx.place, ctx.outer⟩), s) AnswerOk := by
+  intro T tag fuel admitOperand codec good stateRoom idleRoom allowance descend callback
+  have entryRoom (q : Req) (ctx : (expr).ScheduleContext) (room : fuel q ctx ≤ W) :
+      (target.encFrame (lift.frame (q, none))).length ≤ W := by
+    have charged := lift.charge (q, none)
+    have size : (T.encFrame (q, none)).length = 2 * (er q).length + 1 := by
+      change (encPair er (encOption T.encZ) (q, none)).length = _
+      simp only [length_encPair, encOption_none, List.length_nil, Nat.add_zero]
+    rw [size, Nat.mul_add, Nat.mul_add, Nat.mul_one] at charged
+    have extra := Nat.mul_le_mul_left lift.factor
+      (show 2 * (er q).length ≤ 2 * (er q).length + 66 * ctx.place + coefficient * ctx.rank by
+        omega)
+    dsimp only [fuel] at room
+    omega
+  intro q waiting ctx n
+  generalize measured : ctx.rank = rank
+  induction rank using Nat.strong_induction_on generalizing q waiting ctx n with
+  | ind rank ih =>
+    intro admitted kind configured hnode legal room
+    cases type : n.val.leaf? with
+    | some i =>
+      have isLeaf : n.val.leaf?.isSome = true := by simp [type]
+      have readDigit : NumCtx.dig read ⟨n.val, ctx.place, ctx.outer⟩ = read i ctx.place := by
+        let live := fun i j (state : S) => (read i j, state)
+        have ran := NumCtx.run_leaf live (c := ⟨n.val, ctx.place, ctx.outer⟩) type s
+        rw [NumCtx.run_eq_dig read (fun _ _ => rfl)] at ran
+        exact congrArg Prod.fst ran
+      let _ := T.finite
+      have kindFits : (encFinite T.κ (tag n)).length ≤ Nat.card T.κ :=
+        (length_encFinite_lt (α := T.κ) (tag n)).le
+      have positive : 0 < ctx.rank := by rw [ScheduleContext.rank_of_node hnode]; omega
+      have fee : 2 * (er q).length + 2 * (encFinite T.κ (tag n)).length + 4 ≤
+          2 * (er q).length + 66 * ctx.place + coefficient * ctx.rank := by
+        have rankFee := Nat.le_mul_of_pos_right coefficient positive
+        have enough := allowance n
+        omega
+      have total := Nat.add_le_add_right (Nat.mul_le_mul_left lift.factor fee) reserve
+      have node : (T.par ((q, lift.waiting waiting), a)).2.bind (fun x => x.2.node) = some n := by
+        rw [configured]
+        exact hnode
+      have address : copyReadLeaf primary rounds (T.par ((q, lift.waiting waiting), a)).2 =
+          some (i.lowerAddress row, ctx.place) := by
+        simp [configured, copyReadLeaf, hnode, type]
+      rw [readDigit]
+      exact (withSchedule_leaf_calls primary rounds entry entrySpace P idle decode decodeSpace
+        encode encodeSpace lower lowerSpace configure configureSpace lift a waiting q n isLeaf
+        (i.lowerAddress row, ctx.place) s (encode (read i ctx.place)) W reserve AnswerOk
+        admitted kind node address (entryRoom q ctx room) stateRoom (total.trans room)
+        (good _) (callback q waiting ctx n i type legal hnode kind configured room)).weaken_budget
+          total
+    | none =>
+      let logical := fun r => ScheduledNode.answer n ctx.place ctx.outer
+        (fun i j (state : S) => (read i j, state)) (ctx.resolveTagged r) s
+      let oracle : Req → S → B × S := fun q state =>
+        ((q.elim (fun _ => encode zeroDig) (fun r => encode (logical r).1)), state)
+      refine withSchedule_node_calls primary rounds entry entrySpace P idle decode decodeSpace
+        encode encodeSpace lower lowerSpace configure configureSpace lift a waiting q n row ctx
+        hnode type legal read s oracle W coefficient reserve AnswerOk admitted kind configured
+        (allowance n) (entryRoom q ctx room) stateRoom room (good _) ?_ ?_
+      · intro _ _ _
+        exact ⟨codec _, rfl⟩
+      · intro z r _ child remaining childLegal drop destination fits
+        let saved := lift.frame (q, some ⟨tag n, z⟩)
+        have childRoom : fuel (.inr r) child ≤ W := fits
+        cases resolved : ctx.resolveTagged r with
+        | none =>
+          have idle : r = none := by
+            cases r with
+            | none => rfl
+            | some _ => simp [child, ScheduleContext.step_node, resolved] at destination
+          subst r
+          have step := lift.step a (saved :: waiting) ((.inr none, none), none) s
+            (admitOperand none)
+          rw [T.body_leaf_of_kind (show T.kind (.inr none) = none from rfl)] at step
+          have idleRun : target.body ((((lift.frame (.inr none, none), none),
+              saved :: waiting), s), a) = (.inr (encode zeroDig), s) := step
+          have same : oracle (.inr none) s = (encode zeroDig, s) := by
+            simp only [oracle, Sum.elim_inr, logical, resolved, ScheduledNode.answer]
+          rw [same]
+          exact .ret idleRun (entryRoom (.inr none) child childRoom) stateRoom (good _)
+        | some operand =>
+          have nodeEq : child.node = some operand.node := by
+            simp [child, ScheduleContext.step_node, resolved]
+          have chosen : T.kind (.inr r) = some (tag operand.node) := by
+            change (r.map RelativeOperandCall.node).map (Sum.inr (α := P.κ)) =
+              some (Sum.inr operand.node)
+            rw [← destination, nodeEq]
+            rfl
+          have childConfig : (T.par ((.inr r, lift.waiting (saved :: waiting)), a)).2 =
+              some (row, child) := by
+            rw [lift.push]
+            have next := withSchedule_child_par primary rounds entry entrySpace P idle
+              decode decodeSpace encode encodeSpace lower lowerSpace configure configureSpace
+              a (lift.waiting waiting) q none r configured (fun fs ts => descend fs ts ctx r)
+            rw [next, ScheduleContext.stepTagged_of_legal childLegal]
+          have ran := ih child.rank (drop.trans_eq measured) (.inr r) (saved :: waiting)
+            child operand.node rfl (admitOperand r) chosen childConfig nodeEq
+            (show child.Legal child.cap (gapBound expr) from by
+              rw [show child.cap = ctx.cap from ScheduleContext.step_cap _ _]
+              exact childLegal) childRoom
+          have context : operand.context ⟨n.val, ctx.place, ctx.outer⟩ =
+              ⟨operand.node.val, child.place, child.outer⟩ := by
+            dsimp only [child]
+            rw [resolved, ScheduleContext.step_place, ScheduleContext.step_outer hnode]
+            rfl
+          have same : oracle (.inr r) s =
+              (encode (NumCtx.dig read ⟨operand.node.val, child.place, child.outer⟩), s) := by
+            simp only [oracle, Sum.elim_inr, logical, resolved, ScheduledNode.answer, context]
+            rw [NumCtx.run_eq_dig read (fun _ _ => rfl)]
+          rw [same]
+          exact ran
+
 end Forwarding
 
 /-- A numeric leaf on the shared stack queries the lower host route. The host
