@@ -96,13 +96,16 @@ example :
       PublicCoin.ppComplexityFun (gip : (Fin 3 → BitString 100) → Bool) ≤
         ENNReal.ofReal (5 + (100 : ℝ) * Real.logb 2 (1 / Real.cos (Real.pi / 8))) ∧
       ∃ μ : PublicCoin (fun _ : Fin 3 => BitString 100) Bool,
+        μ.IsSimultaneous ∧
         μ.depth ≤ 3 ∧
         μ.Solves (1 / 2 - (1 / 8) * Real.cos (Real.pi / 8) ^ 100)
           (fun x b => gip x = b) Set.univ := by
   have hs := PublicCoin.ppComplexityFun_gip_sandwich (k := 3) (by omega) 100
-  have hp := PublicCoin.exists_simultaneous_gip_protocol (k := 3) (by omega) 100
-  norm_num at hs hp ⊢
-  exact ⟨hs.1, hs.2, hp⟩
+  have hsim := PublicCoin.simultaneousGipProtocol_isSimultaneous 3 100
+  have hdep := PublicCoin.simultaneousGipProtocol_depth_le 3 100
+  have hsol := PublicCoin.simultaneousGipProtocol_solves (k := 3) (by omega) 100
+  norm_num at hs hsol ⊢
+  exact ⟨hs.1, hs.2, PublicCoin.simultaneousGipProtocol 3 100, hsim, hdep, hsol⟩
 
 /-- Negative boundary witness: a non-constant `1`-party tensor has no cylinder-intersection
 decomposition, so `complexCylinderNorm` returns `⊤` (rather than `0`). -/
