@@ -39,7 +39,7 @@ result here is narrower:
   counts, not efficient machine realizations.
 Impossibility for this statistical, call-bounded notion does not by itself give impossibility of
 computational UC commitment; general bilateral protocols and the computational setting remain
-open here.
+open here (#8377, #11047).
 
 The Canetti–Fischlin impossibility proof proceeds by combining two environments against the dummy
 adversary:
@@ -163,9 +163,11 @@ while `fcom` is in state `ValComState.committed b recDel` (independent of `b`). 
   init := pure false
   handle q recDel := pure (fcomCommittedStep q recDel)
 
-private def fcomCommittedState (recDel : Bool) : fcomCommittedView.State := recDel
+/-- Lift a Boolean receipt-delivery flag into the state of `fcomCommittedView`. -/
+@[expose] def fcomCommittedState (recDel : Bool) : fcomCommittedView.State := recDel
 
-private def fcomRouterState (κ : ℕ) (C : Finset (Fin 2)) (s : CommitmentState) :
+/-- Lift a `CommitmentState` into the state of `corruptRouter C (fcom.toProtocol κ C)`. -/
+@[expose] def fcomRouterState (κ : ℕ) (C : Finset (Fin 2)) (s : CommitmentState) :
     (corruptRouter C (fcom.toProtocol κ C)).State := s
 
 /-- `fcomCommittedView` makes zero oracle calls per activation. -/
@@ -478,7 +480,7 @@ theorem eval_exec_real_corruptReceiverEnv [DecidableEq CommitMsg] [DecidableEq O
 /-- Pre-open commit simulation of a simulator `S₁` for `C = {1}` against the bit-independent
 functionality view `fcomCommittedView`: initializes `S₁ κ {1}` and runs its activation on
 `.inr .readCommit` from `recDel = false`. -/
-def simCommit (S₁ : PlainCommitmentSim CommitMsg OpenMsg) (κ : ℕ) :
+@[expose] def simCommit (S₁ : PlainCommitmentSim CommitMsg OpenMsg) (κ : ℕ) :
     ProbComp ((RoutedNetR CommitmentOutput (PlainNetR CommitMsg OpenMsg) × (S₁ κ {1}).State) ×
       Bool) := do
   let st₀ ← (S₁ κ {1}).init
@@ -488,7 +490,7 @@ def simCommit (S₁ : PlainCommitmentSim CommitMsg OpenMsg) (κ : ℕ) :
 
 /-- Post-open opening simulation of `S₁` for `C = {1}` from post-commit state `(st₁, recDel₁)` when
 `fcom` has opened bit `b`. -/
-def simOpen (S₁ : PlainCommitmentSim CommitMsg OpenMsg)
+@[expose] def simOpen (S₁ : PlainCommitmentSim CommitMsg OpenMsg)
     (b : Bool) (κ : ℕ) (st₁ : (S₁ κ {1}).State) (recDel₁ : Bool) :
     ProbComp (RoutedNetR CommitmentOutput (PlainNetR CommitMsg OpenMsg)) :=
   (Prod.fst ∘ Prod.fst) <$> Machine.closeProgram
