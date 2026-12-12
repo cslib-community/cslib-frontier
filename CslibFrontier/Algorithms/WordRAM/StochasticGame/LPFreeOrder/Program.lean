@@ -39,6 +39,8 @@ Simple Stochastic Game (SSG) algorithm on top of `LPFreeOrder.Theory`:
    (`realizes_initRandAndRevCSR`, `realizes_runNestedAttrBFS`, `realizes_nextPermProg`), and
    their functional and time specifications (`initRandAndRevCSR_spec`, `runNestedAttrBFS_spec`,
    `nextPermProg_spec`).
+4. `buildRevCSR_spec` isolates reverse CSR construction. Its buckets preserve the exact order
+   and multiplicities of `revAdj`, including parallel arcs.
 -/
 
 public section
@@ -1188,6 +1190,12 @@ private def scatterRevOuter (d : SSGParams × ℕ) : Memory.Prog ℕ := do
   let _ ← iterate scatterRevInner (p, u) (s1 - s0) s0
   pure (u + 1)
 
+/-- Count, prefix and scatter reverse edges, returning the number of rows processed. -/
+def buildRevCSR (p : SSGParams) : Memory.Prog ℕ := do
+  let _ ← iterate countInDegStep p p.m 0
+  let _ ← iterate prefixRevStep p p.n 0
+  iterate scatterRevOuter p p.n 0
+
 private def initPermStep (d : SSGParams × ℕ) : Memory.Prog ℕ := do
   let p := d.1
   let i := d.2
@@ -1198,9 +1206,7 @@ private def initPermStep (d : SSGParams × ℕ) : Memory.Prog ℕ := do
 `perm`, and build the reverse CSR `(revOff, revEdge)` in `O(n + m)` operations. -/
 def initRandAndRevCSR (p : SSGParams) : Memory.Prog Unit := do
   let _ ← iterate collectRandStep p p.n (0, 0)
-  let _ ← iterate countInDegStep p p.m 0
-  let _ ← iterate prefixRevStep p p.n 0
-  let _ ← iterate scatterRevOuter p p.n 0
+  let _ ← buildRevCSR p
   let _ ← iterate initPermStep p p.r 0
   pure ()
 
@@ -1372,17 +1378,21 @@ private abbrev ScatterRevOuterSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.
 private abbrev InitPermSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) : Prop :=
   ssgBaseSafe w d.1 s ∧ d.2 < d.1.r
 
+/-- Width and address safety for the three reverse CSR loops. -/
+def BuildRevSafe (w : ℕ) (p : SSGParams) (s : Memory.State) : Prop :=
+  let s2 := runState s (iterate countInDegStep p p.m 0)
+  let s3 := runState s2 (iterate prefixRevStep p p.n 0)
+  iterationSafe countInDegStep CountInDegSafe w p p.m 0 s ∧
+    iterationSafe prefixRevStep PrefixRevSafe w p p.n 0 s2 ∧
+    iterationSafe scatterRevOuter ScatterRevOuterSafe w p p.n 0 s3
+
 /-- Word-width and address safety precondition for `initRandAndRevCSR`. -/
 def InitRandSafe (w : ℕ) (p : SSGParams) (s : Memory.State) : Prop :=
   let s1 := runState s (iterate collectRandStep p p.n (0, 0))
-  let s2 := runState s1 (iterate countInDegStep p p.m 0)
-  let s3 := runState s2 (iterate prefixRevStep p p.n 0)
-  let s4 := runState s3 (iterate scatterRevOuter p p.n 0)
+  let s4 := runState s1 (buildRevCSR p)
   ssgBaseSafe w p s ∧
     iterationSafe collectRandStep CollectRandSafe w p p.n (0, 0) s ∧
-    iterationSafe countInDegStep CountInDegSafe w p p.m 0 s1 ∧
-    iterationSafe prefixRevStep PrefixRevSafe w p p.n 0 s2 ∧
-    iterationSafe scatterRevOuter ScatterRevOuterSafe w p p.n 0 s3 ∧
+    BuildRevSafe w p s1 ∧
     iterationSafe initPermStep InitPermSafe w p p.r 0 s4
 
 private abbrev AttrResetSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) : Prop :=
@@ -1902,19 +1912,29 @@ private theorem realizes_revSufStep :
     | omega
     | exact hw.of_le (by ssg_omega)
 
+/-- Exact-basis realization of the independent reverse CSR block. -/
+theorem realizes_buildRevCSR :
+    Realizes .exact buildRevCSR WordEncoding.encode WordEncoding.encode
+      BuildRevSafe (fun _ _ => 0) := by
+  unfold buildRevCSR
+  realize [realizes_countInDegStep, realizes_prefixRevStep, realizes_scatterRevOuter]
+  all_goals
+    obtain ⟨h2, h3, h4⟩ := h
+    first
+    | exact iterationSafe_imp h2 (fun _ => rfl) (fun _ _ hx => hx)
+    | exact iterationSafe_imp h3 (fun _ => rfl) (fun _ _ hx => hx)
+    | exact iterationSafe_imp h4 (fun _ => rfl) (fun _ _ hx => hx)
+
 theorem realizes_initRandAndRevCSR :
     Realizes .exact initRandAndRevCSR WordEncoding.encode WordEncoding.encode
       InitRandSafe (fun _ _ => 0) := by
   unfold initRandAndRevCSR
-  realize [realizes_collectRandStep, realizes_countInDegStep, realizes_prefixRevStep,
-    realizes_scatterRevOuter, realizes_initPermStep]
+  realize [realizes_collectRandStep, realizes_buildRevCSR, realizes_initPermStep]
   all_goals
-    obtain ⟨⟨hw, hwpow, hrn, hsn, hfr⟩, h1, h2, h3, h4, h5⟩ := h
+    obtain ⟨_, h1, hrev, h5⟩ := h
     first
     | exact h1
-    | exact iterationSafe_imp h2 (fun _ => rfl) (fun _ _ hx => hx)
-    | exact iterationSafe_imp h3 (fun _ => rfl) (fun _ _ hx => hx)
-    | exact iterationSafe_imp h4 (fun _ => rfl) (fun _ _ hx => hx)
+    | exact hrev
     | exact iterationSafe_imp h5 (fun _ => rfl) (fun _ _ hx => hx)
 
 private theorem realizes_attrLevelStep :
@@ -2575,118 +2595,25 @@ private theorem count_edges_eq_revAdj_length {inst : SSGInstance} {s : Memory.St
   rw [huniv, ← sum_count_fin_eq_length (revAdj inst.game v)]
   refine Finset.sum_congr rfl fun u _ => (revAdj_count inst.game u v).symm
 
-theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.State}
-    (hbase : ssgBaseSafe w (pInst inst) s₀) (hin : InputIntact inst s₀)
-    (hzero : ∀ a, inEnd (pInst inst) ≤ a → a < memEnd (pInst inst) → s₀.mem a = 0) :
-    InitRandSafe w (pInst inst) s₀ ∧
-      Memory.FramedTriple w s₀ (initRandAndRevCSR (pInst inst))
-        (8 * inst.game.n + 7 * inst.game.m + inst.game.r)
-        (Set.Ico (inEnd (pInst inst)) (rankBase (pInst inst)))
-        fun _ t =>
-          InputIntact inst t ∧ RandListIntact inst t ∧ RevCSRIntact inst t ∧
-            PermIntact inst (List.range inst.game.r) t := by
+/-- Build the reverse adjacency independently of the random-vertex table. Only the offset
+cells need to start at zero. The scatter spends two reads per row and four accesses per arc.
+The entire block modifies just offsets, cursors and reverse edges. -/
+theorem buildRevCSR_spec {inst : SSGInstance} {w : ℕ} {s1 : Memory.State}
+    (hs1_base : ssgBaseSafe w (pInst inst) s1) (hs1_in : InputIntact inst s1)
+    (hs1_z : ∀ a, revOffBase (pInst inst) ≤ a → a < revCurBase (pInst inst) → s1.mem a = 0) :
+    BuildRevSafe w (pInst inst) s1 ∧
+      Memory.FramedTriple w s1 (buildRevCSR (pInst inst))
+        (6 * inst.game.n + 7 * inst.game.m)
+        (Set.Ico (revOffBase (pInst inst)) (permBase (pInst inst))) fun _ t =>
+          RevCSRIntact inst t ∧ ∀ v : Fin inst.game.n,
+            let start := t.mem (revOffBase (pInst inst) + v.val)
+            (List.range (revAdj inst.game v).length).map
+              (fun d => t.mem (revEdgeBase (pInst inst) + (start + d))) =
+                (revAdj inst.game v).map Fin.val := by
   set p := pInst inst
   have hpn : p.n = inst.game.n := rfl
   have hpm : p.m = inst.game.m := rfl
-  have hpr : p.r = inst.game.r := rfl
-  have hps : p.start = inst.start.val := rfl
-  have ⟨hw, hwpow, hrn, hsn, hfr⟩ := hbase
-  let prefRand : ℕ → List (Fin inst.game.n) := fun k =>
-    ((List.finRange inst.game.n).take k).filter fun u => inst.game.vtype u == .avg
-  have hpref_len : ∀ k ≤ inst.game.n, (prefRand k).length ≤ inst.game.r := fun k _ => by
-    have hsub : (prefRand k).Sublist inst.game.randomVertices :=
-      (List.take_sublist k (List.finRange inst.game.n)).filter _
-    exact hsub.length_le
-  have hpref_succ : ∀ k (hk : k < inst.game.n),
-      prefRand (k + 1) =
-        if inst.game.vtype ⟨k, hk⟩ == .avg then prefRand k ++ [⟨k, hk⟩] else prefRand k := by
-    intro k hk
-    have htake : (List.finRange inst.game.n).take (k + 1) =
-        (List.finRange inst.game.n).take k ++ [⟨k, hk⟩] := by
-      rw [List.take_add_one, List.getElem?_eq_getElem (by rw [List.length_finRange]; exact hk)]
-      simp [List.getElem_finRange]
-    simp only [prefRand, htake, List.filter_append, List.filter_cons, List.filter_nil]
-    split_ifs <;> simp
-  -- Loop 1: `collectRandStep`
-  have hL1 := Memory.FramedTriple.iterate (w := w) (s := s₀) (d := p) (n := p.n)
-    (a₀ := (0, 0)) (body := collectRandStep) (safe := CollectRandSafe) (c := 2)
-    (S := Set.Ico (randBase p) (revOffBase p))
-    (Q := fun _ t => RandListIntact inst t)
-    (fun k st t => st = (k, (prefRand k).length) ∧
-      ∀ j (hj : j < (prefRand k).length), t.mem (randBase p + j) = ((prefRand k)[j]'hj).val)
-    ⟨by simp [prefRand], fun j hj => by simp [prefRand] at hj⟩
-    (fun k hk st t ⟨hst, hrand⟩ hmod => by
-      subst hst
-      have ht_base := ssgBaseSafe_of_modifies hbase hmod
-      have hfr_t : memEnd p ≤ t.frontier := ht_base.2.2.2.2
-      have ht_in := hin.of_modifies_Ico hfr hmod (by ssg_omega)
-      have hcnt_le := hpref_len k (Nat.le_of_lt hk)
-      refine ⟨⟨ht_base, hk, hcnt_le⟩, ?_⟩
-      unfold collectRandStep
-      have hvt : t.mem (vtypeAddr k) = (inst.game.vtype ⟨k, hk⟩).tag := ht_in.vtype ⟨k, hk⟩
-      have hvt_iff : (inst.game.vtype ⟨k, hk⟩).tag = 4 ↔ inst.game.vtype ⟨k, hk⟩ = .avg := by
-        cases inst.game.vtype ⟨k, hk⟩ <;> decide
-      have hlt_r_if : (inst.game.vtype ⟨k, hk⟩).tag = 4 → (prefRand k).length < p.r := by
-        intro h4
-        have havg : (inst.game.vtype ⟨k, hk⟩ == .avg) = true := by simp [hvt_iff.mp h4]
-        have hs := hpref_succ k hk
-        rw [ite_eq_left havg] at hs
-        have hle := hpref_len (k + 1) hk
-        rw [hs, List.length_append] at hle; simp at hle; omega
-      refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr_t) ?_
-      by_cases h4 : t.mem (vtypeAddr k) = 4
-      · rw [ite_eq_left h4]
-        have hlt_r := hlt_r_if (hvt.symm.trans h4)
-        refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr_t)
-          (hw.of_le (by ssg_omega)) (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
-        have havg : (inst.game.vtype ⟨k, hk⟩ == .avg) = true := by
-          simp [hvt_iff.mp (hvt.symm.trans h4)]
-        have hs := hpref_succ k hk; rw [ite_eq_left havg] at hs
-        refine Memory.FramedTriple.pure ⟨by rw [hs, List.length_append]; simp, fun j hj => ?_⟩
-        dsimp only
-        by_cases hlast : j = (prefRand k).length
-        · subst hlast
-          simp only [Function.update_self]
-          have hget : (prefRand (k + 1))[((prefRand k).length)]'hj = ⟨k, hk⟩ := by
-            simp [hs]
-          rw [hget]
-        · rw [Function.update_of_ne (by omega)]
-          have hj' : j < (prefRand k).length := by
-            rw [hs, List.length_append] at hj; simp at hj; omega
-          rw [hrand j hj']
-          have hget : (prefRand (k + 1))[j]'hj = (prefRand k)[j]'hj' := by
-            simp [hs, List.getElem_append_left hj']
-          rw [hget]
-      · rw [ite_eq_right h4]
-        have hnavg : ¬((inst.game.vtype ⟨k, hk⟩ == .avg) = true) := by
-          simp [beq_iff_eq, ← hvt_iff, ← hvt, h4]
-        have hs := hpref_succ k hk; rw [ite_eq_right hnavg] at hs
-        refine Memory.FramedTriple.pure ⟨by rw [hs], fun j hj => ?_⟩
-        have hj' : j < (prefRand k).length := by rwa [hs] at hj
-        rw [hrand j hj']
-        have hget : (prefRand (k + 1))[j]'hj = (prefRand k)[j]'hj' := by simp [hs]
-        rw [hget])
-    (fun _ t ⟨_, hrand⟩ _ => by
-      have hfull : prefRand p.n = inst.game.randomVertices := by
-        simp only [prefRand, SimpleStochasticGame.randomVertices, hpn]
-        rw [List.take_of_length_le (by simp)]
-      have hget_eq : ∀ (l₁ l₂ : List (Fin inst.game.n)) (h : l₁ = l₂) (i : ℕ) (h1 : i < l₁.length),
-          l₁[i]'h1 = l₂[i]'(h ▸ h1) := fun _ _ h _ _ => by subst h; rfl
-      intro k
-      have hk : k.val < (prefRand p.n).length := by rw [hfull]; exact k.isLt
-      rw [hrand k.val hk]
-      simp only [SimpleStochasticGame.randomVertex]
-      exact congrArg Fin.val (hget_eq _ _ hfull k.val hk))
-  -- Loop 2: `countInDegStep`
-  let s1 := runState s₀ (iterate collectRandStep p p.n (0, 0))
-  have hs1_base : ssgBaseSafe w p s1 :=
-    ssgBaseSafe_of_modifies hbase (framedTriple_iff_realization.mp hL1.2).2.2.1
-  have hfr1 : memEnd p ≤ s1.frontier := hs1_base.2.2.2.2
-  have hs1_in : InputIntact inst s1 :=
-    hin.of_modifies_Ico hfr (framedTriple_iff_realization.mp hL1.2).2.2.1 (by ssg_omega)
-  have hs1_z : ∀ a, revOffBase p ≤ a → a < memEnd p → s1.mem a = 0 := fun a h1 h2 => by
-    rw [mem_eq_of_modifies_Ico_ge hfr (framedTriple_iff_realization.mp hL1.2).2.2.1 h2 h1]
-    exact hzero a (le_trans (by ssg_omega) h1) h2
+  have ⟨hw, _, _, _, hfr1⟩ := hs1_base
   have hL2 := Memory.FramedTriple.iterate (w := w) (s := s1) (d := p) (n := p.m)
     (a₀ := 0) (body := countInDegStep) (safe := CountInDegSafe) (c := 3)
     (S := Set.Ico (revOffBase p) (revCurBase p))
@@ -2830,53 +2757,56 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
   have hs3_in : InputIntact inst s3 :=
     hs2_in.of_modifies_Ico hfr2 (framedTriple_iff_realization.mp hL3.2).2.2.1 (by ssg_omega)
   have hs3_post := (framedTriple_iff_realization.mp hL3.2).2.2.2
-  let writtenBefore : ℕ → ℕ → Fin inst.game.n → ℕ := fun u k v =>
-    (∑ w ∈ Finset.univ.filter (fun w : Fin inst.game.n => w.val < u), (inst.game.adj w).count v) +
-      if hu : u < inst.game.n then ((inst.game.adj ⟨u, hu⟩).take k).count v else 0
+  -- Each bucket contains all matching arcs of rows below u, then those of the
+  -- first k entries of row u. Its length simultaneously determines the cursor.
+  let chunkAt (v x : Fin inst.game.n) (l : List (Fin inst.game.n)) :=
+    l.filterMap fun y => if y = v then some x else none
+  let written (u k : ℕ) (v : Fin inst.game.n) :=
+    ((List.finRange inst.game.n).take u).flatMap (fun x => chunkAt v x (inst.game.adj x)) ++
+      if hu : u < inst.game.n then
+        chunkAt v ⟨u, hu⟩ ((inst.game.adj ⟨u, hu⟩).take k) else []
+  let writtenBefore (u k : ℕ) (v : Fin inst.game.n) := (written u k v).length
   let scatInv : ℕ → ℕ → Memory.State → Prop := fun u k t =>
     (∀ v : Fin inst.game.n, t.mem (revCurBase p + v.val) = revPref v.val + writtenBefore u k v) ∧
-    (∀ v : Fin inst.game.n, ∀ d < writtenBefore u k v,
-      t.mem (revEdgeBase p + (revPref v.val + d)) < p.n) ∧
-    (∀ v w : Fin inst.game.n,
-      ((List.range (writtenBefore u k v)).map fun d =>
-        t.mem (revEdgeBase p + (revPref v.val + d))).count w.val =
-      if w.val < u then (inst.game.adj w).count v
-      else if hu : w.val = u then ((inst.game.adj w).take k).count v else 0)
-  have hwritten_le : ∀ u (hu : u ≤ inst.game.n) k (v : Fin inst.game.n),
+    (∀ v : Fin inst.game.n,
+      (List.range (writtenBefore u k v)).map
+        (fun d => t.mem (revEdgeBase p + (revPref v.val + d))) = (written u k v).map Fin.val)
+  have htake (u : ℕ) (hu : u < inst.game.n) :
+      (List.finRange inst.game.n).take (u + 1) =
+        (List.finRange inst.game.n).take u ++ [⟨u, hu⟩] := by
+    rw [List.take_add_one, List.getElem?_eq_getElem (by simpa using hu)]
+    simp [List.getElem_finRange]
+  have hshift (u : ℕ) (hu : u < inst.game.n) (v : Fin inst.game.n) :
+      written (u + 1) 0 v = written u (inst.game.adj ⟨u, hu⟩).length v := by
+    simp only [written, htake u hu, dif_pos hu, List.take_length, List.flatMap_append]
+    split_ifs <;> simp [chunkAt]
+  have hwritten_le (u k : ℕ) (v : Fin inst.game.n) :
       writtenBefore u k v ≤ (revAdj inst.game v).length := by
-    intro u hu k v
-    have hrev_eq :
-        (revAdj inst.game v).length = ∑ w : Fin inst.game.n, (inst.game.adj w).count v := by
-      rw [← sum_count_fin_eq_length (revAdj inst.game v)]
-      exact Finset.sum_congr rfl fun w _ => revAdj_count inst.game w v
-    rw [hrev_eq]
-    dsimp only [writtenBefore]
-    split_ifs with hlt
-    · have htake_le :
-          ((inst.game.adj ⟨u, hlt⟩).take k).count v ≤ (inst.game.adj ⟨u, hlt⟩).count v :=
-        (List.take_sublist k _).count_le v
-      have hfilt : Finset.univ.filter (fun w : Fin inst.game.n => w.val < u + 1) =
-          insert ⟨u, hlt⟩ (Finset.univ.filter (fun w : Fin inst.game.n => w.val < u)) := by
-        ext w; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-          Fin.ext_iff]; omega
-      have hle_univ := Finset.sum_le_univ_sum_of_nonneg
-        (f := fun w : Fin inst.game.n => (inst.game.adj w).count v) (fun _ => Nat.zero_le _)
-        (s := Finset.univ.filter fun w : Fin inst.game.n => w.val < u + 1)
-      rw [hfilt, Finset.sum_insert (by simp)] at hle_univ
-      omega
-    · rw [Nat.add_zero]
-      exact Finset.sum_le_univ_sum_of_nonneg (fun _ => Nat.zero_le _)
+    by_cases hu : u < inst.game.n
+    · have hsub := ((List.take_sublist (u + 1) (List.finRange inst.game.n)).flatMap
+        (fun x => chunkAt v x (inst.game.adj x))).length_le
+      rw [htake u hu, List.flatMap_append, List.flatMap_singleton] at hsub
+      refine le_trans ?_ hsub
+      simp only [writtenBefore, written, dif_pos hu, List.length_append]
+      exact Nat.add_le_add_left ((List.take_sublist k (inst.game.adj ⟨u, hu⟩)).filterMap
+        (fun y => if y = v then some (⟨u, hu⟩ : Fin inst.game.n) else none)).length_le _
+    · have hlen : (List.finRange inst.game.n).length ≤ u := by
+        simpa using Nat.le_of_not_gt hu
+      simp only [writtenBefore, written, dif_neg hu, List.append_nil,
+        List.take_of_length_le hlen, revAdj, chunkAt, le_refl]
   have hL4 := Memory.FramedTriple.iterate_sum (w := w) (s := s3) (d := p) (n := p.n)
     (a₀ := 0) (body := scatterRevOuter) (safe := ScatterRevOuterSafe)
     (cost := fun u => if hu : u < inst.game.n then 2 + 4 * (inst.game.adj ⟨u, hu⟩).length else 2)
     (S := Set.Ico (revCurBase p) (permBase p))
-    (Q := fun _ t => RevCSRIntact inst t)
+    (Q := fun _ t => RevCSRIntact inst t ∧ ∀ v : Fin inst.game.n,
+      let start := t.mem (revOffBase p + v.val)
+      (List.range (revAdj inst.game v).length).map
+        (fun d => t.mem (revEdgeBase p + (start + d))) = (revAdj inst.game v).map Fin.val)
     (fun u idx t => idx = u ∧ scatInv u 0 t)
     ⟨rfl,
-      fun v => by simpa [writtenBefore] using hs3_post.2 v.val v.isLt,
-      fun v d hd => by simp [writtenBefore] at hd,
-      fun v w => by simp [writtenBefore]⟩
-    (fun u hu idx t ⟨hidx, hcur, hed_lt, hcnt⟩ hmod => by
+      fun v => by simpa [writtenBefore, written, chunkAt] using hs3_post.2 v.val v.isLt,
+      fun v => by simp [writtenBefore, written, chunkAt]⟩
+    (fun u hu idx t ⟨hidx, hcur, hcnt⟩ hmod => by
       subst idx
       have ht_base := ssgBaseSafe_of_modifies hs3_base hmod
       have hfr_t : memEnd p ≤ t.frontier := ht_base.2.2.2.2
@@ -2892,8 +2822,8 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
         (S := Set.Ico (revCurBase p) (permBase p))
         (Q := fun _ t' => scatInv u (inst.game.adj ⟨u, hu⟩).length t')
         (fun k e t' => e = ssgOffset inst.game u + k ∧ scatInv u k t')
-        ⟨by omega, hcur, hed_lt, hcnt⟩
-        (fun k hk e t' ⟨he, hcur', hed_lt', hcnt'⟩ hmod' => by
+        ⟨by omega, hcur, hcnt⟩
+        (fun k hk e t' ⟨he, hcur', hcnt'⟩ hmod' => by
           subst e
           have ht'_base := ssgBaseSafe_of_modifies ht_base hmod'
           have hfr_t' : memEnd p ≤ t'.frontier := ht'_base.2.2.2.2
@@ -2905,15 +2835,22 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
           let v : Fin inst.game.n := (inst.game.adj ⟨u, hu⟩)[k]'hk
           have hv_eq : t'.mem (edgeAddr p (ssgOffset inst.game u + k)) = v.val :=
             ht'_in.edge ⟨u, hu⟩ k hk
-          have hwb_lt : writtenBefore u k v < (revAdj inst.game v).length := by
-            have htake_lt : ((inst.game.adj ⟨u, hu⟩).take k).count v <
-                ((inst.game.adj ⟨u, hu⟩).take (k + 1)).count v := by
-              rw [List.take_add_one, List.getElem?_eq_getElem hk, Option.toList_some,
-                List.count_append, List.count_singleton]
+          have hstep (x : Fin inst.game.n) :
+              written u (k + 1) x = written u k x ++ if x = v then [⟨u, hu⟩] else [] := by
+            simp only [written, dif_pos hu, chunkAt, List.take_add_one,
+              List.getElem?_eq_getElem hk, Option.toList_some, List.filterMap_append,
+              List.append_assoc]
+            by_cases hx : x = v
+            · subst x
               simp [v]
-            have hle := hwritten_le u (Nat.le_of_lt hu) (k + 1) v
-            dsimp only [writtenBefore] at hle ⊢
-            rw [dite_eq_left hu] at hle ⊢; omega
+            · have hne : (inst.game.adj ⟨u, hu⟩)[k]'hk ≠ x := Ne.symm hx
+              simp [hx, hne]
+          have hwb_step (x : Fin inst.game.n) :
+              writtenBefore u (k + 1) x = writtenBefore u k x + if x = v then 1 else 0 := by
+            by_cases hx : x = v <;> simp [writtenBefore, hstep, hx]
+          have hwb_lt : writtenBefore u k v < (revAdj inst.game v).length := by
+            have hle := hwritten_le u (k + 1) v
+            rwa [hwb_step, if_pos rfl] at hle
           have hpos_eq : t'.mem (revCurBase p + v.val) = revPref v.val + writtenBefore u k v :=
             hcur' v
           have hpos_lt_m : t'.mem (revCurBase p + v.val) < p.m := by
@@ -2937,7 +2874,7 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
                 revEdgeBase p + (revPref v.val + writtenBefore u k v) := by
             intro v' d hvv hd
             have hd' : d < (revAdj inst.game v').length :=
-              lt_of_lt_of_le hd (hwritten_le u (Nat.le_of_lt hu) k v')
+              lt_of_lt_of_le hd (hwritten_le u k v')
             have hne_val : v'.val ≠ v.val := fun h => hvv (Fin.ext h)
             rcases lt_or_gt_of_ne hne_val with hlt | hlt
             · have h1 := hrevPref_succ v'.val v'.isLt; rw [Fin.eta v' v'.isLt] at h1
@@ -2963,36 +2900,13 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
           refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr_t')
             (hw.of_le ((Nat.succ_le_of_lt hpos_lt_m).trans (by ssg_omega)))
             (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
-          have hwb_step : ∀ v' : Fin inst.game.n,
-              writtenBefore u (k + 1) v' =
-                writtenBefore u k v' + if v' = v then 1 else 0 := fun v' => by
-            dsimp only [writtenBefore]
-            rw [dite_eq_left hu, dite_eq_left hu, List.take_add_one, List.getElem?_eq_getElem hk]
-            simp only [Option.toList_some, List.count_append, List.count_singleton]
-            by_cases hvv : v' = v
-            · subst hvv; simp [v]; omega
-            · have : (v == v') = false := by simp [Ne.symm hvv]
-              simp [v, hvv, this]
-          refine Memory.FramedTriple.pure
-            ⟨by omega, fun v' => ?_, fun v' d hd => ?_, fun v' w' => ?_⟩
+          refine Memory.FramedTriple.pure ⟨by omega, fun v' => ?_, fun v' => ?_⟩
           · dsimp only; rw [hwb_step v']
             by_cases hvv : v' = v
             · subst hvv; simp [hpos_eq]; omega
             · rw [Function.update_of_ne (by intro h; apply hvv; exact Fin.ext (by omega)),
                 Function.update_of_ne (by ssg_omega), hcur' v']
               simp [hvv]
-          · dsimp only
-            rw [Function.update_of_ne (by ssg_omega)]
-            rw [hwb_step v'] at hd
-            by_cases hvv : v' = v
-            · subst hvv
-              by_cases hlast : d = writtenBefore u k v
-              · subst hlast; rw [hpos_eq, Function.update_self]; exact hu
-              · rw [Function.update_of_ne (by rw [hpos_eq]; omega)]
-                exact hed_lt' v d (by simp at hd; omega)
-            · simp only [hvv, ite_false, Nat.add_zero] at hd
-              rw [Function.update_of_ne (hpos_eq ▸ hdisj_slot hvv hd)]
-              exact hed_lt' v' d hd
           · dsimp only
             rw [hwb_step v']
             have hupd_eq : ∀ d < writtenBefore u k v',
@@ -3005,82 +2919,26 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
               by_cases hvv : v' = v
               · subst hvv; rw [Function.update_of_ne (by rw [hpos_eq]; omega)]
               · rw [Function.update_of_ne (hpos_eq ▸ hdisj_slot hvv hd)]
+            have hpref_map : ((List.range (writtenBefore u k v')).map fun d =>
+                  Function.update
+                    (Function.update t'.mem (revEdgeBase p + t'.mem (revCurBase p + v.val)) u)
+                    (revCurBase p + v.val) (t'.mem (revCurBase p + v.val) + 1)
+                    (revEdgeBase p + (revPref v'.val + d))) =
+                ((List.range (writtenBefore u k v')).map fun d =>
+                  t'.mem (revEdgeBase p + (revPref v'.val + d))) :=
+              List.map_congr_left fun d hd => hupd_eq d (List.mem_range.mp hd)
+            rw [hstep v']
             by_cases hvv : v' = v
             · subst hvv
-              simp only [ite_true, List.range_succ, List.map_append, List.count_append,
-                List.map_cons, List.map_nil, List.count_singleton]
-              have hpref_map : ((List.range (writtenBefore u k v)).map fun d =>
-                    Function.update
-                      (Function.update t'.mem (revEdgeBase p + t'.mem (revCurBase p + v.val)) u)
-                      (revCurBase p + v.val) (t'.mem (revCurBase p + v.val) + 1)
-                      (revEdgeBase p + (revPref v.val + d))) =
-                  ((List.range (writtenBefore u k v)).map fun d =>
-                    t'.mem (revEdgeBase p + (revPref v.val + d))) :=
-                List.map_congr_left fun d hd => hupd_eq d (List.mem_range.mp hd)
-              rw [hpref_map, hcnt' v w', Function.update_of_ne (by ssg_omega), hpos_eq,
+              simp only [ite_true, List.range_succ, List.map_append, List.map_cons, List.map_nil]
+              rw [hpref_map, hcnt' v, Function.update_of_ne (by ssg_omega), hpos_eq,
                 Function.update_self]
-              by_cases hw_lt : w'.val < u
-              · rw [ite_eq_left hw_lt, ite_eq_left hw_lt]
-                have : (u == w'.val) = false := by simp; omega
-                simp [this]
-              · rw [ite_eq_right hw_lt, ite_eq_right hw_lt]
-                by_cases hw_eq : w'.val = u
-                · rw [dite_eq_left hw_eq, dite_eq_left hw_eq]
-                  have hw_fin : w' = ⟨u, hu⟩ := Fin.ext hw_eq
-                  rw [hw_fin, List.take_add_one, List.getElem?_eq_getElem hk, Option.toList_some,
-                    List.count_append, List.count_singleton]
-                  simp [v]
-                · rw [dite_eq_right hw_eq, dite_eq_right hw_eq]
-                  have : (u == w'.val) = false := by simp; omega
-                  simp [this]
-            · simp only [hvv, ite_false, Nat.add_zero]
-              have hpref_map : ((List.range (writtenBefore u k v')).map fun d =>
-                    Function.update
-                      (Function.update t'.mem (revEdgeBase p + t'.mem (revCurBase p + v.val)) u)
-                      (revCurBase p + v.val) (t'.mem (revCurBase p + v.val) + 1)
-                      (revEdgeBase p + (revPref v'.val + d))) =
-                  ((List.range (writtenBefore u k v')).map fun d =>
-                    t'.mem (revEdgeBase p + (revPref v'.val + d))) :=
-                List.map_congr_left fun d hd => hupd_eq d (List.mem_range.mp hd)
-              rw [hpref_map, hcnt' v' w']
-              by_cases hw_lt : w'.val < u
-              · simp [hw_lt]
-              · rw [ite_eq_right hw_lt, ite_eq_right hw_lt]
-                by_cases hw_eq : w'.val = u
-                · rw [dite_eq_left hw_eq, dite_eq_left hw_eq]
-                  have hw_fin : w' = ⟨u, hu⟩ := Fin.ext hw_eq
-                  rw [hw_fin, List.take_add_one, List.getElem?_eq_getElem hk, Option.toList_some,
-                    List.count_append, List.count_singleton]
-                  have hneq : ((inst.game.adj ⟨u, hu⟩)[k]'hk == v') = false :=
-                    beq_eq_false_iff_ne.mpr (Ne.symm hvv)
-                  simp [hneq]
-                · simp [hw_eq])
+            · simp only [hvv, ite_false, Nat.add_zero, List.append_nil]
+              rw [hpref_map, hcnt' v'])
         (fun _ t' ⟨_, hsc⟩ _ => hsc)
-      have hwb_shift : ∀ v : Fin inst.game.n,
-          writtenBefore (u + 1) 0 v = writtenBefore u (inst.game.adj ⟨u, hu⟩).length v :=
-        fun v => by
-        dsimp only [writtenBefore]
-        have hfilt : Finset.univ.filter (fun w : Fin inst.game.n => w.val < u + 1) =
-            insert ⟨u, hu⟩ (Finset.univ.filter (fun w : Fin inst.game.n => w.val < u)) := by
-          ext w; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-            Fin.ext_iff]; omega
-        rw [hfilt, Finset.sum_insert (by simp), dite_eq_left hu, List.take_length]
-        split_ifs <;> simp [Nat.add_comm]
-      have hsc_shift : ∀ t',
+      have hsc_shift (t' : Memory.State) :
           scatInv u (inst.game.adj ⟨u, hu⟩).length t' → scatInv (u + 1) 0 t' := by
-        intro t' ⟨h1, h2, h3⟩
-        refine ⟨fun v => by rw [hwb_shift v]; exact h1 v,
-          fun v d hd => h2 v d (by rwa [← hwb_shift v]), fun v w => ?_⟩
-        rw [hwb_shift v, h3 v w]
-        by_cases hw_lt : w.val < u
-        · rw [ite_eq_left hw_lt, ite_eq_left (by omega : w.val < u + 1)]
-        · rw [ite_eq_right hw_lt]
-          by_cases hw_eq : w.val = u
-          · rw [dite_eq_left hw_eq, ite_eq_left (by omega : w.val < u + 1)]
-            have hw_fin : w = ⟨u, hu⟩ := Fin.ext hw_eq
-            rw [hw_fin, List.take_length]
-          · rw [dite_eq_right hw_eq, ite_eq_right (by omega : ¬w.val < u + 1)]
-            split_ifs <;> simp
+        simp only [scatInv, writtenBefore, hshift u hu, imp_self]
       refine ⟨⟨ht_base, hu, by rw [hs0_eq, hs1_eq]; exact ssgOffset_mono (by omega),
         by rw [hs1_eq]; exact ssgOffset_le_m hu,
         by rw [hs0_eq, hs1_eq, hdiff]; exact hinner.1⟩, ?_⟩
@@ -3097,24 +2955,28 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
         fun _ t' hsc _ => ?_).mono (by omega) fun _ _ h => h
       exact Memory.FramedTriple.pure (S := Set.Ico (revCurBase p) (permBase p))
         ⟨rfl, hsc_shift t' hsc⟩)
-    (fun _ t ⟨_, _, hed_lt, hcnt⟩ hmod => by
+    (fun _ t ⟨_, _, hcnt⟩ hmod => by
       have hoff : ∀ u ≤ p.n, t.mem (revOffBase p + u) = revPref u := fun u hu => by
         rw [mem_eq_of_modifies_Ico_lt hfr3 hmod (by ssg_omega) (by ssg_omega)]
         exact hs3_post.1 u hu
-      have hwb_full : ∀ v : Fin inst.game.n,
-          writtenBefore p.n 0 v = (revAdj inst.game v).length := by
-        intro v
-        dsimp only [writtenBefore]
-        rw [dite_eq_right (by omega : ¬p.n < inst.game.n), Nat.add_zero]
-        have huniv : Finset.univ.filter (fun w : Fin inst.game.n => w.val < p.n) = Finset.univ := by
-          ext w; simp [p]
-        rw [huniv, ← sum_count_fin_eq_length (revAdj inst.game v)]
-        exact Finset.sum_congr rfl fun w _ => (revAdj_count inst.game w v).symm
+      have hfull (v : Fin inst.game.n) :
+          (List.range (revAdj inst.game v).length).map
+            (fun d => t.mem (revEdgeBase p + (revPref v.val + d))) =
+              (revAdj inst.game v).map Fin.val := by
+        have hdone : written p.n 0 v = revAdj inst.game v := by
+          simp only [written, hpn, lt_self_iff_false, ↓reduceDIte, List.append_nil,
+            List.take_of_length_le (show (List.finRange inst.game.n).length ≤ inst.game.n by simp),
+            revAdj, chunkAt]
+        simpa only [writtenBefore, hdone] using hcnt v
       have hrev_n : revPref p.n = p.m := by
         have huniv : Finset.univ.filter (fun v : Fin inst.game.n => v.val < p.n) = Finset.univ := by
           ext v; simp [p]
         simp only [revPref, huniv, p]
         exact sum_revAdj_length inst.game
+      refine ⟨?_, fun v => by
+        dsimp only
+        rw [hoff v.val v.isLt.le]
+        exact hfull v⟩
       refine ⟨by simpa [revPref] using hoff 0 (Nat.zero_le _),
         fun v => by
           rw [hoff (v.val + 1) v.isLt, hoff v.val (Nat.le_of_lt v.isLt),
@@ -3137,18 +2999,157 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
                 exact ⟨⟨n', hlt'⟩, e - revPref n', Nat.sub_lt_left_of_lt_add hge hlt,
                   Nat.add_sub_of_le hge⟩
           obtain ⟨v, d, hd, rfl⟩ := hslot inst.game.n le_rfl (by rwa [hrev_n])
-          exact hed_lt v d (by rw [hwb_full v]; exact hd),
+          have hmem := List.mem_map_of_mem
+            (f := fun j => t.mem (revEdgeBase p + (revPref v.val + j))) (List.mem_range.mpr hd)
+          rw [hfull v] at hmem
+          obtain ⟨x, _, hx⟩ := List.mem_map.mp hmem
+          exact hx ▸ x.isLt,
         fun v u => by
           dsimp only
           rw [hoff v.val (Nat.le_of_lt v.isLt), hoff (v.val + 1) v.isLt,
             hrevPref_succ v.val v.isLt, Nat.add_sub_cancel_left]
-          have h := hcnt v u
-          rw [hwb_full v, ite_eq_left u.isLt] at h
-          exact h⟩)
-  -- Loop 5: `initPermStep`
-  let s4 := runState s3 (iterate scatterRevOuter p p.n 0)
-  have hs4_base : ssgBaseSafe w p s4 :=
-    ssgBaseSafe_of_modifies hs3_base (framedTriple_iff_realization.mp hL4.2).2.2.1
+          rw [hfull v, List.count_map_of_injective _ _ Fin.val_injective, revAdj_count]⟩)
+  -- Sum cost of Loop 4: `∑ u ∈ range n, (2 + 4 * |adj u|) = 2 * n + 4 * m`.
+  have hsum_L4 : (∑ u ∈ Finset.range p.n,
+      if hu : u < inst.game.n then 2 + 4 * (inst.game.adj ⟨u, hu⟩).length else 2) =
+      2 * p.n + 4 * p.m := by
+    have h1 : (∑ u ∈ Finset.range p.n,
+        if hu : u < inst.game.n then 2 + 4 * (inst.game.adj ⟨u, hu⟩).length else 2) =
+        ∑ u : Fin inst.game.n, (2 + 4 * (inst.game.adj u).length) := by
+      rw [← Fin.sum_univ_eq_sum_range (fun u =>
+        if hu : u < inst.game.n then 2 + 4 * (inst.game.adj ⟨u, hu⟩).length else 2) inst.game.n]
+      exact Finset.sum_congr rfl fun u _ => by simp [u.isLt]
+    rw [h1, Finset.sum_add_distrib, Finset.sum_const, Finset.card_fin, smul_eq_mul,
+      ← Finset.mul_sum]
+    simp [SimpleStochasticGame.m, p, Nat.mul_comm]
+  refine ⟨⟨hL2.1, hL3.1, hL4.1⟩, ?_⟩
+  have hseq4 := hL4.2.frame_mono (S' := Set.Ico (revOffBase p) (permBase p))
+    (Set.Ico_subset_Ico (by ssg_omega) le_rfl)
+  have hseq3 := Memory.FramedTriple.seq (k := fun _ => iterate scatterRevOuter p p.n 0)
+    hL3.2 (Set.Ico_subset_Ico le_rfl (by ssg_omega)) hseq4
+  have hseq2 := Memory.FramedTriple.seq (k := fun _ => do
+    let _ ← iterate prefixRevStep p p.n 0
+    iterate scatterRevOuter p p.n 0)
+    hL2.2 (Set.Ico_subset_Ico le_rfl (by ssg_omega)) hseq3
+  exact hseq2.mono (by rw [hsum_L4]; omega) fun _ _ h => h
+
+theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.State}
+    (hbase : ssgBaseSafe w (pInst inst) s₀) (hin : InputIntact inst s₀)
+    (hzero : ∀ a, inEnd (pInst inst) ≤ a → a < memEnd (pInst inst) → s₀.mem a = 0) :
+    InitRandSafe w (pInst inst) s₀ ∧
+      Memory.FramedTriple w s₀ (initRandAndRevCSR (pInst inst))
+        (8 * inst.game.n + 7 * inst.game.m + inst.game.r)
+        (Set.Ico (inEnd (pInst inst)) (rankBase (pInst inst)))
+        fun _ t =>
+          InputIntact inst t ∧ RandListIntact inst t ∧ RevCSRIntact inst t ∧
+            PermIntact inst (List.range inst.game.r) t := by
+  set p := pInst inst
+  have hpn : p.n = inst.game.n := rfl
+  have hpm : p.m = inst.game.m := rfl
+  have hpr : p.r = inst.game.r := rfl
+  have hps : p.start = inst.start.val := rfl
+  have ⟨hw, hwpow, hrn, hsn, hfr⟩ := hbase
+  let prefRand : ℕ → List (Fin inst.game.n) := fun k =>
+    ((List.finRange inst.game.n).take k).filter fun u => inst.game.vtype u == .avg
+  have hpref_len : ∀ k ≤ inst.game.n, (prefRand k).length ≤ inst.game.r := fun k _ => by
+    have hsub : (prefRand k).Sublist inst.game.randomVertices :=
+      (List.take_sublist k (List.finRange inst.game.n)).filter _
+    exact hsub.length_le
+  have hpref_succ : ∀ k (hk : k < inst.game.n),
+      prefRand (k + 1) =
+        if inst.game.vtype ⟨k, hk⟩ == .avg then prefRand k ++ [⟨k, hk⟩] else prefRand k := by
+    intro k hk
+    have htake : (List.finRange inst.game.n).take (k + 1) =
+        (List.finRange inst.game.n).take k ++ [⟨k, hk⟩] := by
+      rw [List.take_add_one, List.getElem?_eq_getElem (by rw [List.length_finRange]; exact hk)]
+      simp [List.getElem_finRange]
+    simp only [prefRand, htake, List.filter_append, List.filter_cons, List.filter_nil]
+    split_ifs <;> simp
+  -- Loop 1: `collectRandStep`
+  have hL1 := Memory.FramedTriple.iterate (w := w) (s := s₀) (d := p) (n := p.n)
+    (a₀ := (0, 0)) (body := collectRandStep) (safe := CollectRandSafe) (c := 2)
+    (S := Set.Ico (randBase p) (revOffBase p))
+    (Q := fun _ t => RandListIntact inst t)
+    (fun k st t => st = (k, (prefRand k).length) ∧
+      ∀ j (hj : j < (prefRand k).length), t.mem (randBase p + j) = ((prefRand k)[j]'hj).val)
+    ⟨by simp [prefRand], fun j hj => by simp [prefRand] at hj⟩
+    (fun k hk st t ⟨hst, hrand⟩ hmod => by
+      subst hst
+      have ht_base := ssgBaseSafe_of_modifies hbase hmod
+      have hfr_t : memEnd p ≤ t.frontier := ht_base.2.2.2.2
+      have ht_in := hin.of_modifies_Ico hfr hmod (by ssg_omega)
+      have hcnt_le := hpref_len k (Nat.le_of_lt hk)
+      refine ⟨⟨ht_base, hk, hcnt_le⟩, ?_⟩
+      unfold collectRandStep
+      have hvt : t.mem (vtypeAddr k) = (inst.game.vtype ⟨k, hk⟩).tag := ht_in.vtype ⟨k, hk⟩
+      have hvt_iff : (inst.game.vtype ⟨k, hk⟩).tag = 4 ↔ inst.game.vtype ⟨k, hk⟩ = .avg := by
+        cases inst.game.vtype ⟨k, hk⟩ <;> decide
+      have hlt_r_if : (inst.game.vtype ⟨k, hk⟩).tag = 4 → (prefRand k).length < p.r := by
+        intro h4
+        have havg : (inst.game.vtype ⟨k, hk⟩ == .avg) = true := by simp [hvt_iff.mp h4]
+        have hs := hpref_succ k hk
+        rw [ite_eq_left havg] at hs
+        have hle := hpref_len (k + 1) hk
+        rw [hs, List.length_append] at hle; simp at hle; omega
+      refine Memory.FramedTriple.read_bind (lt_of_lt_of_le (by ssg_omega) hfr_t) ?_
+      by_cases h4 : t.mem (vtypeAddr k) = 4
+      · rw [ite_eq_left h4]
+        have hlt_r := hlt_r_if (hvt.symm.trans h4)
+        refine Memory.FramedTriple.write_bind_of_mem (lt_of_lt_of_le (by ssg_omega) hfr_t)
+          (hw.of_le (by ssg_omega)) (Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩) ?_
+        have havg : (inst.game.vtype ⟨k, hk⟩ == .avg) = true := by
+          simp [hvt_iff.mp (hvt.symm.trans h4)]
+        have hs := hpref_succ k hk; rw [ite_eq_left havg] at hs
+        refine Memory.FramedTriple.pure ⟨by rw [hs, List.length_append]; simp, fun j hj => ?_⟩
+        dsimp only
+        by_cases hlast : j = (prefRand k).length
+        · subst hlast
+          simp only [Function.update_self]
+          have hget : (prefRand (k + 1))[((prefRand k).length)]'hj = ⟨k, hk⟩ := by
+            simp [hs]
+          rw [hget]
+        · rw [Function.update_of_ne (by omega)]
+          have hj' : j < (prefRand k).length := by
+            rw [hs, List.length_append] at hj; simp at hj; omega
+          rw [hrand j hj']
+          have hget : (prefRand (k + 1))[j]'hj = (prefRand k)[j]'hj' := by
+            simp [hs, List.getElem_append_left hj']
+          rw [hget]
+      · rw [ite_eq_right h4]
+        have hnavg : ¬((inst.game.vtype ⟨k, hk⟩ == .avg) = true) := by
+          simp [beq_iff_eq, ← hvt_iff, ← hvt, h4]
+        have hs := hpref_succ k hk; rw [ite_eq_right hnavg] at hs
+        refine Memory.FramedTriple.pure ⟨by rw [hs], fun j hj => ?_⟩
+        have hj' : j < (prefRand k).length := by rwa [hs] at hj
+        rw [hrand j hj']
+        have hget : (prefRand (k + 1))[j]'hj = (prefRand k)[j]'hj' := by simp [hs]
+        rw [hget])
+    (fun _ t ⟨_, hrand⟩ _ => by
+      have hfull : prefRand p.n = inst.game.randomVertices := by
+        simp only [prefRand, SimpleStochasticGame.randomVertices, hpn]
+        rw [List.take_of_length_le (by simp)]
+      have hget_eq : ∀ (l₁ l₂ : List (Fin inst.game.n)) (h : l₁ = l₂) (i : ℕ) (h1 : i < l₁.length),
+          l₁[i]'h1 = l₂[i]'(h ▸ h1) := fun _ _ h _ _ => by subst h; rfl
+      intro k
+      have hk : k.val < (prefRand p.n).length := by rw [hfull]; exact k.isLt
+      rw [hrand k.val hk]
+      simp only [SimpleStochasticGame.randomVertex]
+      exact congrArg Fin.val (hget_eq _ _ hfull k.val hk))
+  -- Build the complete reverse CSR between the two random-vertex loops.
+  let s1 := runState s₀ (iterate collectRandStep p p.n (0, 0))
+  have hs1_base : ssgBaseSafe w p s1 :=
+    ssgBaseSafe_of_modifies hbase (framedTriple_iff_realization.mp hL1.2).2.2.1
+  have hfr1 : memEnd p ≤ s1.frontier := hs1_base.2.2.2.2
+  have hs1_in : InputIntact inst s1 :=
+    hin.of_modifies_Ico hfr (framedTriple_iff_realization.mp hL1.2).2.2.1 (by ssg_omega)
+  have hs1_z : ∀ a, revOffBase p ≤ a → a < memEnd p → s1.mem a = 0 := fun a h1 h2 => by
+    rw [mem_eq_of_modifies_Ico_ge hfr (framedTriple_iff_realization.mp hL1.2).2.2.1 h2 h1]
+    exact hzero a (le_trans (by ssg_omega) h1) h2
+  have hrev := buildRevCSR_spec hs1_base hs1_in
+    (fun a h₁ h₂ => hs1_z a h₁ (h₂.trans_le (by ssg_omega)))
+  let s4 := runState s1 (buildRevCSR p)
+  have hmod4 := (framedTriple_iff_realization.mp hrev.2).2.2.1
+  have hs4_base : ssgBaseSafe w p s4 := ssgBaseSafe_of_modifies hs1_base hmod4
   have hfr4 : memEnd p ≤ s4.frontier := hs4_base.2.2.2.2
   have hL5 := Memory.FramedTriple.iterate (w := w) (s := s4) (d := p) (n := p.r)
     (a₀ := 0) (body := initPermStep) (safe := InitPermSafe) (c := 1)
@@ -3173,44 +3174,22 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
       rw [hdone i hi, List.getD_eq_getElem?_getD,
         List.getElem?_eq_getElem (by rw [List.length_range]; exact hi)]
       simp⟩)
-  -- Sum cost of Loop 4: `∑ u ∈ range n, (2 + 4 * |adj u|) = 2 * n + 4 * m`.
-  have hsum_L4 : (∑ u ∈ Finset.range p.n,
-      if hu : u < inst.game.n then 2 + 4 * (inst.game.adj ⟨u, hu⟩).length else 2) =
-      2 * p.n + 4 * p.m := by
-    have h1 : (∑ u ∈ Finset.range p.n,
-        if hu : u < inst.game.n then 2 + 4 * (inst.game.adj ⟨u, hu⟩).length else 2) =
-        ∑ u : Fin inst.game.n, (2 + 4 * (inst.game.adj u).length) := by
-      rw [← Fin.sum_univ_eq_sum_range (fun u =>
-        if hu : u < inst.game.n then 2 + 4 * (inst.game.adj ⟨u, hu⟩).length else 2) inst.game.n]
-      exact Finset.sum_congr rfl fun u _ => by simp [u.isLt]
-    rw [h1, Finset.sum_add_distrib, Finset.sum_const, Finset.card_fin, smul_eq_mul,
-      ← Finset.mul_sum]
-    simp [SimpleStochasticGame.m, p, Nat.mul_comm]
-  refine ⟨⟨hbase, hL1.1, hL2.1, hL3.1, hL4.1, hL5.1⟩, ?_⟩
+  refine ⟨⟨hbase, hL1.1, hrev.1, hL5.1⟩, ?_⟩
   unfold initRandAndRevCSR
   have hsub1 : Set.Ico (randBase p) (revOffBase p) ⊆ Set.Ico (inEnd p) (rankBase p) :=
     Set.Ico_subset_Ico (by ssg_omega) (by ssg_omega)
-  have hsub2 : Set.Ico (revOffBase p) (revCurBase p) ⊆ Set.Ico (inEnd p) (rankBase p) :=
-    Set.Ico_subset_Ico (by ssg_omega) (by ssg_omega)
-  have hsub3 : Set.Ico (revOffBase p) (revEdgeBase p) ⊆ Set.Ico (inEnd p) (rankBase p) :=
-    Set.Ico_subset_Ico (by ssg_omega) (by ssg_omega)
-  have hsub4 : Set.Ico (revCurBase p) (permBase p) ⊆ Set.Ico (inEnd p) (rankBase p) :=
+  have hsub4 : Set.Ico (revOffBase p) (permBase p) ⊆ Set.Ico (inEnd p) (rankBase p) :=
     Set.Ico_subset_Ico (by ssg_omega) (by ssg_omega)
   have hsub5 : Set.Ico (permBase p) (rankBase p) ⊆ Set.Ico (inEnd p) (rankBase p) :=
     Set.Ico_subset_Ico (by ssg_omega) le_rfl
   have hpost1 := (framedTriple_iff_realization.mp hL1.2).2.2.2
-  have hmod2 := (framedTriple_iff_realization.mp hL2.2).2.2.1
-  have hmod3 := (framedTriple_iff_realization.mp hL3.2).2.2.1
-  have hmod4 := (framedTriple_iff_realization.mp hL4.2).2.2.1
-  have hpost4 := (framedTriple_iff_realization.mp hL4.2).2.2.2
+  have hpost4 := (framedTriple_iff_realization.mp hrev.2).2.2.2.1
   have hmod5 := (framedTriple_iff_realization.mp hL5.2).2.2.1
   have hpost5 := (framedTriple_iff_realization.mp hL5.2).2.2.2
-  have h_in4 : InputIntact inst s4 := hs3_in.of_modifies_Ico hfr3 hmod4 (by ssg_omega)
+  have h_in4 : InputIntact inst s4 := hs1_in.of_modifies_Ico hfr1 hmod4 (by ssg_omega)
   have h_in5 : InputIntact inst (runState s4 (iterate initPermStep p p.r 0)) :=
     h_in4.of_modifies_Ico hfr4 hmod5 (by ssg_omega)
-  have h_rl2 : RandListIntact inst s2 := hpost1.of_modifies_Ico hfr1 hmod2 le_rfl
-  have h_rl3 : RandListIntact inst s3 := h_rl2.of_modifies_Ico hfr2 hmod3 le_rfl
-  have h_rl4 : RandListIntact inst s4 := h_rl3.of_modifies_Ico hfr3 hmod4 (by ssg_omega)
+  have h_rl4 : RandListIntact inst s4 := hpost1.of_modifies_Ico hfr1 hmod4 le_rfl
   have h_rl5 : RandListIntact inst (runState s4 (iterate initPermStep p p.r 0)) :=
     h_rl4.of_modifies_Ico hfr4 hmod5 (by ssg_omega)
   have h_rev5 : RevCSRIntact inst (runState s4 (iterate initPermStep p p.r 0)) :=
@@ -3222,23 +3201,12 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
       ⟨h_in5, h_rl5, h_rev5, hpost5⟩)
   have hseq4 := Memory.FramedTriple.seq (k := fun _ => do
     let _ ← iterate initPermStep p p.r 0
-    pure ()) hL4.2 hsub4 hseq5
-  have hseq3 := Memory.FramedTriple.seq (k := fun _ => do
-    let _ ← iterate scatterRevOuter p p.n 0
-    let _ ← iterate initPermStep p p.r 0
-    pure ()) hL3.2 hsub3 hseq4
-  have hseq2 := Memory.FramedTriple.seq (k := fun _ => do
-    let _ ← iterate prefixRevStep p p.n 0
-    let _ ← iterate scatterRevOuter p p.n 0
-    let _ ← iterate initPermStep p p.r 0
-    pure ()) hL2.2 hsub2 hseq3
+    pure ()) hrev.2 hsub4 hseq5
   have hseq1 := Memory.FramedTriple.seq (k := fun _ => do
-    let _ ← iterate countInDegStep p p.m 0
-    let _ ← iterate prefixRevStep p p.n 0
-    let _ ← iterate scatterRevOuter p p.n 0
+    let _ ← buildRevCSR p
     let _ ← iterate initPermStep p p.r 0
-    pure ()) hL1.2 hsub1 hseq2
-  exact hseq1.mono (by rw [hsum_L4]; omega) fun _ _ h => h
+    pure ()) hL1.2 hsub1 hseq4
+  exact hseq1.mono (by omega) fun _ _ h => h
 
 /-! ##### Phase 2 (`runNestedAttrBFS`) specification -/
 
