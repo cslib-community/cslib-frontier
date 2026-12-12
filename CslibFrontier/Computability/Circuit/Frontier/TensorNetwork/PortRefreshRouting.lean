@@ -20,12 +20,18 @@ Only external arcs translate the remaining lane by an old base displacement.
 This is the routing step in degree restoration
 [OpenAI2026EuclideanSpectrum, Restoring the degree].
 
+## Main definitions
+
+* `Cslib.Circuits.Frontier.PortRefresh.Slot`, `Cslib.Circuits.Frontier.PortRefresh.route`: the
+  three slot types and their combined permutation.
+* `Cslib.Circuits.Frontier.PortRefresh.oldLaneRoute` and
+  `Cslib.Circuits.Frontier.PortRefresh.laneRoute`: the old and restored lane permutations.
+
 ## Main results
 
+* `Cslib.Circuits.Frontier.PortRefresh.card_slot`: the exact restored degree.
 * `Cslib.Circuits.Frontier.PortRefresh.route_ne`: the slot routes avoid loops when
   the constituent routes do.
-* `Cslib.Circuits.Frontier.PortRefresh.bundle_arrival`: the old ports in one bundled
-  external arc reach each port in its destination block exactly once.
 * `Cslib.Circuits.Frontier.PortRefresh.laneRoute_translate`: all slots commute with
   translation of the remaining lane.
 
@@ -38,10 +44,10 @@ public section
 
 namespace Cslib.Circuits.Frontier.PortRefresh
 
-variable {X J D L : Type}
+variable {X J D L : Type*}
 
 /-- One external slot, the expander slots, and the padding slots. -/
-abbrev Slot (D : Type) (pad : ℕ) := Unit ⊕ D ⊕ Fin pad
+abbrev Slot (D : Type*) (pad : ℕ) := Unit ⊕ D ⊕ Fin pad
 
 /-- Route the external slot by the old base, the internal slots by the expander rotation,
 and the padding slots by the padding permutation. -/
@@ -62,8 +68,9 @@ theorem card_slot [Fintype D] {degree : ℕ} (h : 1 + Fintype.card D ≤ degree)
   simp only [Slot, Fintype.card_sum, Fintype.card_unit, Fintype.card_fin]
   omega
 
-/-- A slot does not return to its starting base vertex when its constituent route is loop-free.
-The padding permutation need only be loop-free when a padding slot exists. -/
+/-- A slot does not return to its starting restored vertex `(x, j)` when its constituent route is
+loop-free. For external slots it suffices that the old base vertex `x` changes, as in the
+degree-restoration construction. The padding condition applies only when a padding slot exists. -/
 theorem route_ne (base : Equiv.Perm (X × J)) (G : RotationMap J D) (next : Equiv.Perm J)
     (pad : ℕ) (hbase : ∀ a, base a ≠ a) (hG : ∀ j d, G.neighbor j d ≠ j)
     (hnext : ∀ (_ : Fin pad) j, next j ≠ j) (a : X × J) (s : Slot D pad) :
@@ -74,7 +81,9 @@ theorem route_ne (base : Equiv.Perm (X × J)) (G : RotationMap J D) (next : Equi
   · exact fun h => hG j d (congrArg Prod.snd h)
   · exact fun h => hnext t j (congrArg Prod.snd h)
 
-variable [AddCommGroup L]
+section
+
+variable [AddGroup L]
 
 /-- The old route acts on the port and remaining lane separately within each old base dart. -/
 @[expose] def oldLaneRoute (base : Equiv.Perm (X × J)) (port : X × J → Equiv.Perm J)
@@ -89,15 +98,16 @@ an old base displacement. -/
   Equiv.prodShear (route base G next pad) fun (a, s) =>
     Equiv.addRight (s.elim (fun _ => shift a) (fun _ => 0))
 
-/-- For each destination port in the block reached by the external slot, there is exactly one
-old source port that reaches it at the same base dart and remaining lane. -/
-theorem bundle_arrival (base : Equiv.Perm (X × J)) (port : X × J → Equiv.Perm J)
-    (G : RotationMap J D) (next : Equiv.Perm J) (pad : ℕ) (shift : X × J → L)
-    (a : X × J) (g : L) (j : J) :
-    let dest := laneRoute base G next pad shift ((a, .inl ()), g)
-    ∃! i, oldLaneRoute base port shift (a, i, g) = (dest.1.1, j, dest.2) := by
-  change ∃! i : J, (base a, port a i, g + shift a) = (base a, j, g + shift a)
-  simpa only [Prod.mk.injEq, true_and, and_true] using (port a).bijective.existsUnique j
+/-- The external slot follows the old base dart and shifts the remaining lane. -/
+theorem laneRoute_external (base : Equiv.Perm (X × J)) (G : RotationMap J D)
+    (next : Equiv.Perm J) (pad : ℕ) (shift : X × J → L) (a : X × J) (g : L) :
+    laneRoute base G next pad shift ((a, .inl ()), g) =
+      ((base a, .inl ()), g + shift a) :=
+  rfl
+
+end
+
+variable [AddCommGroup L]
 
 /-- Translating every remaining lane commutes with each of the three slot routes. -/
 theorem laneRoute_translate (base : Equiv.Perm (X × J)) (G : RotationMap J D)
