@@ -27,9 +27,10 @@ threshold-violation breaks.
 
 * **Ideal-oracle hybrid model and uncertified simulator:**
   The positive `dn07MulProtocol` privacy statements run in the ideal `doubleShareWorld` oracle
-  model with the uncertified `noncomputable` `ProbComp` simulator `dn07MulSim`, and the
-  concrete guessing/indistinguishability bounds hold information-theoretically against arbitrary
-  (including unbounded) `Within`-admissible adversaries (`#5285`).
+  model with the uncertified `noncomputable` `ProbComp` simulators `dn07MulSim` and
+  `dn07MulSharedInputSim`, and the concrete guessing/indistinguishability bounds hold
+  information-theoretically against arbitrary (including unbounded) `Within`-admissible
+  adversaries (`#5285`).
 
 ## Main definitions
 
@@ -64,8 +65,8 @@ threshold-violation breaks.
   `I.card ≤ threshold`.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.vandermondeExtract_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.sampleDoubleShareBatch_indistinguishableWithin`,
-  `MPC.DamgardNielsen.succProbability_vandermondeExtractCoordGuessGame_eq_inv`,
-  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.vandermondeExtractCoordGuess_succWithin`:
+`Cslib.Crypto.Protocols.MPC.DamgardNielsen.succProbability_vandermondeExtractCoordGuessGame_eq_inv`
+  and `Cslib.Crypto.Protocols.MPC.DamgardNielsen.vandermondeExtractCoordGuess_succWithin`:
   `0`-error batch extraction equivalence and exact `(Fintype.card (F κ) : ℝ≥0)⁻¹` per-coordinate
   guessing bounds after Vandermonde extraction.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07Mul_of_shares_indistinguishableWithin`,
@@ -74,13 +75,13 @@ threshold-violation breaks.
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulSharedInput_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulReconFailure_succWithin`: `0`-error DN07
   privacy and `0`-error output reconstruction when `2 * threshold < m`.
-* `MPC.DamgardNielsen.succProbability_doubleShareGuessGame_reconstruct_eq_one`,
+* Threshold-violation lower bounds (`Shamir.authorized`, `threshold + 1 ≤ I.card`, giving `1`
+  guessing probability, `1 - |F|⁻¹` view-simulation advantage, and `1` shared-input separation; and
+  `2 * threshold ≥ m` at `t = 1, m = 2`, giving failure probability `1`):
+`Cslib.Crypto.Protocols.MPC.DamgardNielsen.succProbability_doubleShareGuessGame_reconstruct_eq_one`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.advantage_doubleShareJoint_reconstruct_of_authorized`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.advantage_dn07MulSharedInputReal_eq_one`,
-  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.succProbability_dn07MulTwoOneFailureGame_eq_one`:
-  sharp lower bounds above the corruption threshold (`I.card = threshold + 1`, giving `1` guessing
-  probability, `1 - |F|⁻¹` view-simulation advantage, and `1` shared-input separation) and at
-  `2 * threshold ≥ m` (`t = 1, m = 2`, giving failure probability `1`).
+  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.succProbability_dn07MulTwoOneFailureGame_eq_one`.
 -/
 
 public section
@@ -228,9 +229,9 @@ theorem doubleShareGuess_succWithin {Resource : Type*}
 /-! ### 2. Batched double-sharing and Vandermonde extraction concrete security -/
 
 /-- **Concrete `0`-error Vandermonde corruption extraction:** for `I.card ≤ threshold`
-and arbitrary corrupted double-sharings `adv`, `vandermondeExtract` applied to `dealWithCorrupt`
-is `0`-indistinguishable from honest `sampleDoubleShareBatch` over arbitrary
-`{Resource, Within}`. -/
+and fixed, valid (`DealtDoubleShare`) double-sharings `adv` dealt by the corrupt coalition `I`,
+`vandermondeExtract` applied to `dealWithCorrupt` is `0`-indistinguishable from honest
+`sampleDoubleShareBatch` over arbitrary `{Resource, Within}`. -/
 theorem vandermondeExtract_indistinguishableWithin {Resource : Type*}
     {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ)))
@@ -417,7 +418,8 @@ theorem vandermondeExtractCoordGuess_succWithin {Resource : Type*}
 /-- **Concrete `0`-error privacy of `dn07MulProtocol` on degree-`t` shares:** whenever
 `2 * (params κ).threshold < m κ` and inputs are degree-`t` Shamir sharings of `(a κ, b κ)`,
 the ideal joint execution with `dn07MulSim` and real joint execution in `doubleShareWorld` are
-`0`-indistinguishable over arbitrary `{Resource, Within}`. -/
+`0`-indistinguishable for every static coalition `I κ` (no threshold bound on `I κ` needed) over
+arbitrary `{Resource, Within}`. -/
 theorem dn07Mul_of_shares_indistinguishableWithin {Resource : Type*}
     {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ)))
@@ -450,7 +452,6 @@ over arbitrary `{Resource, Within}`. -/
 theorem dn07Mul_indistinguishableWithin {Resource : Type*}
     {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ)))
-    (h2t : ∀ κ, 2 * (params κ).threshold < m κ)
     (h2t1 : ∀ κ, 2 * (params κ).threshold + 1 = m κ)
     (I : ∀ κ, Finset (Fin (m κ))) (xy : ∀ κ, Fin (m κ) → F κ × F κ)
     (Within : ℕ → Resource →
@@ -459,14 +460,16 @@ theorem dn07Mul_indistinguishableWithin {Resource : Type*}
     Game.IndistinguishableWithin
       (fun D κ =>
         ProbComp.eval (idealJoint (dn07MulFunctionality (params κ)) (I κ)
-          (dn07MulSim (params κ) (h2t κ) (I κ)) (xy κ) >>= D κ))
+          (dn07MulSim (params κ) (Nat.lt_of_succ_le (h2t1 κ).le) (I κ)) (xy κ) >>= D κ))
       (fun D κ =>
-        ((dn07MulProtocol (params κ)).realJoint (doubleShareWorld (params κ) (h2t κ)) (I κ)
+        ((dn07MulProtocol (params κ)).realJoint
+          (doubleShareWorld (params κ) (Nat.lt_of_succ_le (h2t1 κ).le)) (I κ)
           (xy κ)).bind fun res => (D κ res).eval)
       Within (fun _ _ => 0) := fun κ _ D _ => by
   dsimp only
   rw [ProbComp.eval_bind,
-    perfectSemiHonestPrivate_dn07Mul (params κ) (h2t κ) (h2t1 κ) (I κ) (xy κ)]
+    perfectSemiHonestPrivate_dn07Mul (params κ) (Nat.lt_of_succ_le (h2t1 κ).le)
+      (h2t1 κ) (I κ) (xy κ)]
   exact (Game.advantage_self _).le
 
 /-- Ideal output-share distribution for multiplying `a` and `b`: uniformly shared `prod` under
@@ -575,7 +578,9 @@ private theorem realJoint_dn07Mul_sharedInput_eq_ideal {F : Type} [Field F] [Fin
   rfl
 
 /-- Canonical secret-level simulator when `(I κ).card ≤ (params κ).threshold`: samples uniform
-coalition input shares `(xI, yI)` and delegates to `dn07MulSim`. -/
+coalition input shares `(xI, yI)` and delegates to `dn07MulSim` using only `I.restrict out`
+(the full output vector `out : Fin m → F` is passed to match `dn07MulSharedInputOutputSimGame`,
+which leaves `out` unrestricted so lower-bound games can quantify over arbitrary simulators). -/
 @[expose] noncomputable def dn07MulSharedInputSim {F : Type} [Field F] [Fintype F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)
     (I : Finset (Fin m)) (out : Fin m → F) :
@@ -669,7 +674,7 @@ theorem dn07MulReconFailure_succWithin {Resource : Type*}
   exact congrArg PMF.pure (decide_eq_false (not_not.mpr
     (reconstruct_output_dn07MulProtocol (params κ) (h2t κ) (r₁ κ) (r₂ κ) (a κ) (b κ) hmem)))
 
-/-! ### 4. Sharp concrete threshold-violation separations (`I.card = t + 1` and `2 * t ≥ m`) -/
+/-! ### 4. Sharp concrete threshold-violation separations (`t + 1 ≤ I.card` and `2 * t ≥ m`) -/
 
 /-- Reconstructing guesser for `sampleDoubleShare` that interpolates `(v i).degT` across an
 authorized coalition `I`. -/
@@ -735,15 +740,19 @@ theorem advantage_doubleShareJoint_reconstruct_of_authorized
       (doubleShareIdealJointGame I S
         (fun κ' => doubleShareJointReconstructTest (params κ') (I κ')) κ) =
       1 - (Fintype.card (F κ) : ℝ≥0)⁻¹ := by
-  classical
   have hreal :
       Game.succProbability (doubleShareRealJointGame params h2t I
         (fun κ' => doubleShareJointReconstructTest (params κ') (I κ')) κ) = 1 := by
-    rw [doubleShareRealJointGame]
-    refine Game.succProbability_bind_eq_of_support _ fun sh hmem => ?_
-    have hrec := reconstruct_degT_eq_secret_on_support (params κ) (h2t κ) hI hmem
-    dsimp only [Finset.restrict] at hrec
-    simp [Game.succProbability, doubleShareJointReconstructTest, hrec]
+    rw [show doubleShareRealJointGame params h2t I
+        (fun κ' => doubleShareJointReconstructTest (params κ') (I κ')) κ =
+        doubleShareGuessGame params h2t I
+          (fun κ' => doubleShareReconstructGuesser (params κ') (I κ')) κ by
+      simp only [doubleShareRealJointGame, doubleShareJointReconstructTest,
+        doubleShareGuessGame, doubleShareReconstructGuesser, ProbComp.eval_pure, PMF.pure_map,
+        Finset.restrict]
+      congr 1]
+    exact succProbability_doubleShareGuessGame_reconstruct_eq_one params h2t I κ hI
+  classical
   have hideal :
       Game.succProbability (doubleShareIdealJointGame I S
         (fun κ' => doubleShareJointReconstructTest (params κ') (I κ')) κ) =
@@ -828,9 +837,9 @@ theorem advantage_dn07MulSharedInputReal_eq_one
     · exact one_ne_zero
     · exact h2
 
-/-- Trivial valid `(0, 0)` double-sharing oracle world for `m = 2`. -/
-@[expose] def zeroDoubleShareWorld (F : Type) [Zero F] :
-    MultiOracleWorld (doubleShareSpec F 2) :=
+/-- Trivial valid `(0, 0)` double-sharing oracle world for `m` parties. -/
+@[expose] def zeroDoubleShareWorld (F : Type) [Zero F] (m : ℕ) :
+    MultiOracleWorld (doubleShareSpec F m) :=
   fun _ _ => pure fun _ => ⟨0, 0⟩
 
 /-- Reconstruction-failure game at the `2 * t = m = 2` boundary (`a = 1, b = 1`). -/
@@ -838,7 +847,7 @@ theorem advantage_dn07MulSharedInputReal_eq_one
     {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, DecidableEq (F κ)]
     (h2 : ∀ κ, (2 : F κ) ≠ 0) (κ : ℕ) : Game :=
   let p := paramsTwoOne (F κ) (h2 κ)
-  ((dn07MulProtocol p).evalWith (zeroDoubleShareWorld (F κ)) fun j =>
+  ((dn07MulProtocol p).evalWith (zeroDoubleShareWorld (F κ) 2) fun j =>
     (Shamir.share p (fun _ => 1) 1 j, Shamir.share p (fun _ => 1) 1 j)).map
     fun res => decide (Shamir.Polynomial.reconstruct p.point res.2 ≠ (1 : F κ) * 1)
 

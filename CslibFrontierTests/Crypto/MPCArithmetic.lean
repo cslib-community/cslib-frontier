@@ -292,27 +292,24 @@ private noncomputable def corruptShare3 :
   randT := fun _ => 3
   rand2T := fun i => if i.val = 0 then 2 else 4
 
-private noncomputable def constGuesser7 :
+private def constGuesser7 :
     (smallCoalition → DoubleShare (ZMod 7)) → ProbComp (ZMod 7) :=
   fun _ => pure 0
 
-private noncomputable def constBatchGuesser7 :
+private def constBatchGuesser7 :
     (Fin 2 → smallCoalition → DoubleShare (ZMod 7)) → ProbComp (ZMod 7) :=
   fun _ => pure 0
-
-private noncomputable def zeroWorld3 : MultiOracleWorld (doubleShareSpec (ZMod 7) 3) :=
-  fun _ _ => pure fun _ => ⟨0, 0⟩
 
 -- Non-vacuous step predicate and live protocol evaluation via `evalWith_dn07MulProtocol`.
 example (r₁ r₂ : Shamir.Randomness params3) (a b : ZMod 7) :
     positiveSteps 0 1 () ∧ ¬ positiveSteps 0 0 () ∧
-    ((dn07MulProtocol params3).evalWith zeroWorld3 fun j =>
+    ((dn07MulProtocol params3).evalWith (zeroDoubleShareWorld (ZMod 7) 3) fun j =>
       (Shamir.share params3 r₁ a j, Shamir.share params3 r₂ b j)).map
         (fun res => Shamir.Polynomial.reconstruct params3.point res.2) =
       PMF.pure (a * b) := by
   refine ⟨positiveSteps_nonvacuous.1, positiveSteps_nonvacuous.2, ?_⟩
   rw [evalWith_dn07MulProtocol]
-  simp only [zeroWorld3, ProbComp.eval_pure, PMF.pure_map]
+  simp only [zeroDoubleShareWorld, ProbComp.eval_pure, PMF.pure_map]
   congr 1
   have hmul :
       (fun j : Fin 3 =>
@@ -342,18 +339,18 @@ example (r₁ r₂ : Shamir.Randomness params3) (a b : ZMod 7) :
   exact Shamir.Polynomial.reconstruct_share_eq_secret params3 0 (a * b)
 
 -- Tight `1/7` guessing refutations (`doubleShareGuessGame` and `vandermondeExtractCoordGuessGame`).
-example :
+example (ε : ℝ≥0) (hε : ε < (7 : ℝ≥0)⁻¹) :
     ¬ Game.SuccWithin
         (doubleShareGuessGame (fun _ => params3) (fun _ => by simpa using h2t3)
           (fun _ => smallCoalition))
         (WithinViewTime (encFinite (smallCoalition → DoubleShare (ZMod 7))) (encFinite (ZMod 7)))
-        (fun _ _ => (1 / 10 : ℝ≥0)) ∧
+        (fun _ _ => ε) ∧
       ¬ Game.SuccWithin
           (vandermondeExtractCoordGuessGame (fun _ => params3) (fun _ => h2t3)
             (fun _ => smallCoalition) (fun _ _ => corruptShare3) (fun _ => (0 : Fin 2)))
           (WithinViewTime (encFinite (Fin 2 → smallCoalition → DoubleShare (ZMod 7)))
             (encFinite (ZMod 7)))
-          (fun _ _ => (1 / 10 : ℝ≥0)) := by
+          (fun _ _ => ε) := by
   obtain ⟨c₁, hc₁⟩ := withinViewTime_of_finite
     (encFinite (smallCoalition → DoubleShare (ZMod 7))) (encFinite (ZMod 7))
     (fun _ => constGuesser7) (fun _ => (0 : ZMod 7)) (fun _ _ => rfl)
@@ -368,9 +365,7 @@ example :
       simpa using succProbability_doubleShareGuessGame_eq_inv
         (fun _ => params3) (fun _ => by simpa using h2t3) (fun _ => smallCoalition)
         (fun _ => constGuesser7) 0 hSmall]
-    rw [← NNReal.coe_lt_coe]
-    push_cast
-    norm_num
+    exact hε
   · rw [show Game.succProbability
         (vandermondeExtractCoordGuessGame (fun _ => params3) (fun _ => h2t3)
           (fun _ => smallCoalition) (fun _ _ => corruptShare3) (fun _ => (0 : Fin 2))
@@ -378,9 +373,7 @@ example :
       simpa using succProbability_vandermondeExtractCoordGuessGame_eq_inv
         (fun _ => params3) (fun _ => h2t3) (fun _ => smallCoalition) (fun _ _ => corruptShare3)
         (fun _ => (0 : Fin 2)) (fun _ => constBatchGuesser7) 0 hSmall]
-    rw [← NNReal.coe_lt_coe]
-    push_cast
-    norm_num
+    exact hε
 
 -- Above-threshold `I.card = t + 1` separations on `sampleDoubleShare`.
 example (S : ProbComp (authCoalition → DoubleShare (ZMod 7))) :
