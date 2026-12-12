@@ -15,7 +15,6 @@ public import CslibFrontier.DataStructure.WordRAM.Randomized.HighProbability
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -27,7 +26,7 @@ the 68-word runtime parameter vector `WhpCoreParams` (paired with the two `HashP
 the 100-word `WhpParams` input record), and the
 concrete memory representation invariants (`SmallMemRep`, `CsrMemRep`, `BTreeSliceMemRep`,
 `BufTrieMemRep`, `FastMemRep`, `SeedWhpMemRep`, and `WhpMemRep`) linking Word-RAM memory `x.mem` to
-the pure state machine `WhpDictState` of `SuccinctWhpModel`.
+the pure state machine `WhpDictState` of `SuccinctWhpModel.State`.
 
 ## Main definitions
 
@@ -121,11 +120,11 @@ theorem smallOffsets_eq (U V w n_max : ℕ) :
     offSmallVals U w n_max + packedWords n_max (valBits V) w = smallSpaceWhp U V w n_max := by
   wram_omega
 
-/-- Word count of `θ.1 : BktSeed c U n_max` (`BitPackedDoubleTabulation.space`). -/
+/-- Word count of `θ.bkt : BktSeed c U n_max` (`BitPackedDoubleTabulation.space`). -/
 @[expose] def bktHashWords (c w n_max : ℕ) : ℕ :=
   BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (bWhp n_max)
 
-/-- Word count of `θ.2 : FpSeed c U n_max` (`BitPackedDoubleTabulation.space`). -/
+/-- Word count of `θ.fp : FpSeed c U n_max` (`BitPackedDoubleTabulation.space`). -/
 @[expose] def fpHashWords (c w n_max : ℕ) : ℕ :=
   BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max)
 
@@ -549,14 +548,14 @@ allocated prefix `0 .. sl.alloc - 1`. -/
   (∀ j < fs.dirtyCount,
     readPacked (base + offTrieItems0 c U V w n_max) gBits w mem (3 * qEp + j) = fs.dirtyBuckets j)
 
-/-- Memory representation of the two static double-tabulation seeds `(θ.1, θ.2)` in the large
+/-- Memory representation of the two static double-tabulation seeds `θ.bkt` and `θ.fp` in the large
 regime. -/
 @[expose] def SeedWhpMemRep (base c U w n_max : ℕ) (θ : SeedWhp c U n_max)
     (mem : ℕ → ℕ) : Prop :=
   BitPackedDoubleTabulation.SeedRep (base + offHashBkt) w (w0Whp U)
-    (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (bWhp n_max) θ.1 mem ∧
+    (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (bWhp n_max) θ.bkt mem ∧
   BitPackedDoubleTabulation.SeedRep (base + offHashFp c w n_max) w (w0Whp U)
-    (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max) θ.2 mem
+    (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max) θ.fp mem
 
 /-- Combined memory representation linking `θ` and `st : WhpDictState` to `mem` across all
 capacities `n_max`. -/

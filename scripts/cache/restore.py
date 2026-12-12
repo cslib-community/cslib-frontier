@@ -529,7 +529,12 @@ def main():
         parser.error("--from-branch needs --origin")
     try:
         with interruptible():
-            restore(args.checkout, os.environ, args.missing, args.origin, args.from_branch)
+            restored = restore(args.checkout, os.environ, args.missing, args.origin, args.from_branch)
+            if (not restored and args.missing and not args.from_branch
+                    and os.environ.get("COMPLEXITYLIB_CACHE_BASE_FIRST") == "true"
+                    and os.environ.get("GITHUB_OUTPUT")):
+                with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                    print("miss=true", file=output)
     except UnsafeShutdown as error:
         print(f"error: {error}", file=sys.stderr)
         return 125

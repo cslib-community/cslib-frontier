@@ -300,6 +300,16 @@ class MirrorTests(MirrorFixture):
                          [self.base + "/partial/a0", self.base + "/fallback/a0"])
         self.assertEqual(len(list(self.artifacts.iterdir())), 2)
 
+    def test_only_a_missed_pr_top_up_signals_the_publication_fallback(self):
+        output = self.root / "outputs"
+        for path, missing, base_first in (("/primary", True, "true"), ("/miss", False, "true"),
+                                          ("/miss", True, "false"), ("/miss", True, "true")):
+            output.write_text("")
+            self.fetch(path, missing=missing, GITHUB_OUTPUT=str(output),
+                       COMPLEXITYLIB_CACHE_BASE_FIRST=base_first)
+            signal = missing and base_first == "true" and path == "/miss"
+            self.assertEqual(output.read_text(), "miss=true\n" if signal else "")
+
     def test_all_misses_report_source_fallback(self):
         result = self.fetch("/miss", "/other/miss")
         self.assertIn("lake build will compile missing outputs", result.stderr)
@@ -916,6 +926,9 @@ class CandidateRevisionsTests(unittest.TestCase):
                         GIT_AUTHOR_EMAIL="fixture@example.invalid",
                         GIT_COMMITTER_EMAIL="fixture@example.invalid")
         self.git("init", "-q", "-b", "main")
+        # No background writers during the long commit sequences or fixture teardown.
+        self.git("config", "maintenance.auto", "false")
+        self.git("config", "gc.auto", "0")
 
     def git(self, *args, timestamp=None):
         return run_git(self.root, self.env, *args, timestamp=timestamp)

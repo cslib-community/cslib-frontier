@@ -10,7 +10,8 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Crypto.Protocols.PIR.Computational.Family
+import CslibFrontier.Crypto.Protocols.PIR.Computational.Nonuniform
+import CslibFrontier.Crypto.Protocols.PIR.Computational.TwoParam
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
 
@@ -22,7 +23,8 @@ Unconditional joint non-vacuity witnesses for `SingleServerCPIR` and `SingleServ
 `Fin ((n + 1) ^ 2)` databases under binary index encodings), negative correctness check, and
 concrete index-leaking refutations (`not_isCompPrivate_leakIndex`,
 `not_isChosenIndexPrivate_leakIndex`, and empty-`n = 0`-fiber growing-family refutations
-`not_isCompPrivate_leakIndexFamily`, `not_isChosenIndexPrivate_leakIndexFamily`) linked from
+`not_isCompPrivate_leakIndexFamily`, `not_isChosenIndexPrivate_leakIndexFamily`, and the
+nonuniform `not_isNonuniformPrivate_leakIndexFamily`) linked from
 `manual/programs-crypto-and-probability/assumptions.md`, using plain module imports (no
 `import all`).
 -/
@@ -308,6 +310,40 @@ private theorem not_isChosenIndexPrivate_leakIndexFamily :
   dsimp only
   rw [h0, h1, Game.advantage_comm, Game.advantage_pure_false]
   simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+
+/-- Negative privacy witness for `SingleServerCPIRFamily.IsNonuniformPrivate` (#13761): the
+index-leaking `leakIndexCPIRFamily` is not even uniformly private
+(`not_isCompPrivate_leakIndexFamily`), and nonuniform privacy implies uniform privacy. -/
+private theorem not_isNonuniformPrivate_leakIndexFamily :
+    ¬ leakIndexCPIRFamily.IsNonuniformPrivate (fun n => encFinNat (n ^ 2)) := fun h =>
+  not_isCompPrivate_leakIndexFamily h.isCompPrivate
+
+/-- Insecure two-parameter protocol leaking whether the target index is nonzero. -/
+private def leakIndexTwoParam : SingleServerCPIRTwoParam where
+  query _ _ i := pure ([], [decide (i.val ≠ 0)])
+  answer _ _ x _ := List.ofFn x
+  reconstruct _ _ i _ ans := ans.getD i.val false
+
+/-- External-`module` unfolding witness for `SingleServerCPIRTwoParam.run_eq`: `leakIndexTwoParam`
+satisfies `IsCorrect` directly without `import all`. -/
+private example : leakIndexTwoParam.IsCorrect := fun κ N x i => by
+  simp [SingleServerCPIRTwoParam.run_eq, leakIndexTwoParam, pmf_norm, List.getD_eq_getElem?_getD]
+
+/-- Negative privacy witness for `SingleServerCPIRTwoParam.IsCompPrivate` (#13761): restricting
+`leakIndexTwoParam` to the unary polynomial-time schedule `n ↦ n ^ 2` gives `leakIndexCPIRFamily`
+definitionally, discharging via `not_isCompPrivate_leakIndexFamily`. -/
+private theorem not_isCompPrivate_leakIndexTwoParam : ¬ leakIndexTwoParam.IsCompPrivate :=
+  fun hpriv => not_isCompPrivate_leakIndexFamily (hpriv (fun n => n ^ 2) (by realize_ppt))
+
+/-- Negative privacy witness for `SingleServerCPIRTwoParam.IsChosenIndexPrivate` (#13761). -/
+private theorem not_isChosenIndexPrivate_leakIndexTwoParam :
+    ¬ leakIndexTwoParam.IsChosenIndexPrivate := fun h =>
+  not_isCompPrivate_leakIndexTwoParam h.isCompPrivate
+
+/-- Negative privacy witness for `SingleServerCPIRTwoParam.IsNonuniformPrivate` (#13761). -/
+private theorem not_isNonuniformPrivate_leakIndexTwoParam :
+    ¬ leakIndexTwoParam.IsNonuniformPrivate := fun h =>
+  not_isCompPrivate_leakIndexTwoParam h.isCompPrivate
 
 /-- Negative correctness check: a protocol that ignores the answer and always outputs `false` is
 not `IsCorrect` on non-empty databases. -/

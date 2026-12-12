@@ -30,6 +30,8 @@ Reed–Solomon checks on a shared random tape.
   a quantitative rejection bound for the compiled wrapped coloring instance.
 * `Cslib.PCP.wrappedDeBruijnCompiledAffineVerifier_selectedClock_correct` specializes completeness
   and inverse-polylogarithmic rejection to a requested layer count.
+* `Cslib.PCP.wrappedDeBruijnCNFVerifier_correct` gives both probability bounds for CNFs whose
+  clauses are supported on successor triples.
 * `Cslib.PCP.isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier_selectedClock` certifies strict
   oracle time from a unary layer request and a polynomial bound on the requested vertex count.
 * `Cslib.PCP.isCostBounded_wrappedDeBruijnCompiledAffineVerifier` bounds the shared tape and
@@ -70,7 +72,7 @@ private theorem packedSize_selectedClock_le (layers k : ℕ) :
     2 ^ ((wrappedDeBruijnClockTail layers).length + k + 2) ≤
       (2 ^ (k + 1) * max layers 2) * 4 := by
   let width := (wrappedDeBruijnClockTail layers).length
-  obtain ⟨_, _, g, _, hfull, _, _, hlt⟩ := wrappedDeBruijnClockTail_spec layers
+  obtain ⟨_, _, g, _, hfull, _, _, hlt, _⟩ := wrappedDeBruijnClockTail_spec layers
   have hpad : 2 ^ width ≤ 2 * max layers 2 := by
     rw [show 2 ^ width = orderOf g + 1 from hfull.symm]
     exact hlt.le
@@ -395,5 +397,44 @@ theorem wrappedDeBruijnCompiledAffineVerifier_selectedClock_correct {A : Type}
   dsimp only at hbound
   rw [hlen] at hbound
   exact hbound.trans (hreject hbad reply)
+
+/-- For CNFs supported on successor triples of the selected wrapped graph, the encoded
+callback gives perfect completeness and inverse-polylogarithmic rejection. The two Boolean
+symbols decode to distinct field elements. The supplied clauses lie on the padded graph. -/
+theorem wrappedDeBruijnCNFVerifier_correct {A : Type} (layers k : A → ℕ)
+    (clauses : (x : A) → List (WrappedDeBruijnClause (k x) (wrappedDeBruijnClockOrder (layers x))))
+    (a : A) (labelingWidth quotientWidth : ℕ) :
+    let prepare x := wrappedDeBruijnCompiledAffineInput (wrappedDeBruijnClockTail (layers x)) (k x)
+      (wrappedDeBruijnClockOrder (layers x)) [[false], [true]]
+      (wrappedDeBruijnEncodedCNFAccepts ((clauses x).map wrappedDeBruijnEncodedClauseOf) (k x)
+        (wrappedDeBruijnClockOrder (layers x))) labelingWidth quotientWidth
+    let verifier := binaryAffineCanonicalPairedReedSolomonRandomCheck prepare (fun _ => 2) a
+    let Reply := AffineProximityWordOp Bool Bool × List Bool → List Bool
+    let points := 2 ^ (Nat.clog 2 (max (layers a) 2) + k a + 2)
+    let threshold := 3700 * (points - 1)
+    ((wrappedDeBruijnCNFOfClauses (clauses a)).Satisfiable → ∃ reply : Reply,
+      ProbComp.eval (verifier.run (fun x => pure (reply x))) = PMF.pure true) ∧
+    (¬ (wrappedDeBruijnCNFOfClauses (clauses a)).Satisfiable → ∀ reply : Reply,
+      (1 : ℝ≥0∞) / (380 * (2 * ((Nat.log 2 threshold + 2 : ℕ) : ℝ≥0∞)) ^ 10) ≤
+        (ProbComp.eval (verifier.run (fun x => pure (reply x)))) false) := by
+  intro prepare verifier Reply points threshold
+  let accepts x := wrappedDeBruijnEncodedCNFAccepts
+    ((clauses x).map wrappedDeBruijnEncodedClauseOf) (k x) (wrappedDeBruijnClockOrder (layers x))
+  let tail := (prepare a).modulusTail
+  let _ : Fact (Irreducible (polyOfBits (tail ++ [true]))) :=
+    ⟨irreducible_wrappedDeBruijnCompiledAffineInput (wrappedDeBruijnClockTail (layers a)) (k a)
+      (wrappedDeBruijnClockOrder (layers a)) [[false], [true]] (accepts a)
+      labelingWidth quotientWidth⟩
+  have h := wrappedDeBruijnCompiledAffineVerifier_selectedClock_correct layers k
+    (fun _ => [[false], [true]]) accepts a labelingWidth quotientWidth
+    (injective_wrappedDeBruijnCNFAlphabet (modulusTail := tail))
+  have hsat :
+      (⟨k a, wrappedDeBruijnClockOrder (layers a), fun v (colors : Fin 3 → Fin 2) =>
+        accepts a v.2.val (List.ofFn fun j => BitString.bitEquiv (v.1 j))
+          (fun j => (colors j).val) = true⟩ : WrappedDeBruijnColoringInstance (Fin 2)).Satisfiable ↔
+        (wrappedDeBruijnCNFOfClauses (clauses a)).Satisfiable := by
+    simp only [accepts, wrappedDeBruijnEncodedCNFAccepts_ofClause,
+      satisfiable_wrappedDeBruijnCNFAccepts_iff]
+  exact ⟨fun hgood => h.1 (hsat.mpr hgood), fun hbad => h.2 (mt hsat.mp hbad)⟩
 
 end Cslib.PCP

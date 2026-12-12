@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
-import CslibFrontier.Foundations.Data.List.RowMajor
 public import CslibFrontier.Algorithms.WordRAM.ResidualBfs
+public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Linarith
 
@@ -19,8 +20,8 @@ import Mathlib.Tactic.Linarith
 
 Cross-submodule internal subroutines (`capAddr`, `flowAddr`, `readResCap`,
 `bfsInnerStep`..`cutOuterStep`), exact-basis realization proofs, state-preservation lemmas, and
-the `DistRel` distance invariant for `Cslib.Algorithms.WordRAM.EdmondsKarp`. Imported privately
-by `Bounds`, `BfsSemantics`, `Spec`, and `UniformBipartite` so none of these helpers enter
+the `DistRel` distance invariant for `Cslib.Algorithms.WordRAM.EdmondsKarp`. Imported by `Bounds`
+and privately by `Spec` so none of these helpers enter
 `CslibFrontier.Algorithms.WordRAM.EdmondsKarp`'s public API.
 -/
 
@@ -56,8 +57,10 @@ local macro "ek_side" : tactic => `(tactic| (
   | assumption
   | (constructor <;> first | assumption | (constructor <;> assumption))
   | omega
-  | (apply Fits.of_le ‹Fits _ (_ + (_ * _ + 2 * _))›; first | omega | nlinarith)
-  | (apply Fits.of_le ‹Fits _ (_ * _ * _ + _ * _ * _ + 3 * _ + 1)›; first | omega | nlinarith)))
+  | (apply Fits.of_le ‹Fits _ (_ + (_ * _ + 2 * _))›
+     first | omega | nlinarith)
+  | (apply Fits.of_le ‹Fits _ (_ * _ * _ + _ * _ * _ + 3 * _ + 1)›
+     first | omega | nlinarith)))
 
 /-- Residual capacity `W u v - f u v + f v u` of the arc `(u, v)` (`d = ((c, u), v)`), guarded to
 be at most `2 * B`. -/
@@ -241,7 +244,10 @@ theorem bfsProg_realizes :
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hs⟩ := h
     try ek_side
-  exact iterationSafe_of_stateless_step _ _ (fun _ hl _ => ⟨⟨hlay, hws, hwb⟩, by dsimp only; omega⟩)
+  exact iterationSafe_of_stateless_step _ _
+    (fun _ hl _ => ⟨⟨hlay, hws, hwb⟩, by
+      dsimp only
+      omega⟩)
     (fun _ _ _ => by simp only [bfsLayerStep, ResidualBfs.visitLayer, client_simps])
     _ _ _ (Nat.zero_add _).le
 
@@ -302,8 +308,12 @@ theorem cutOuterStep_realizes :
     obtain ⟨⟨hlay, hws, hwb⟩, hu⟩ := h
     try ek_side
   exact iterationSafe_of_stepInv _ _ w _ (fun rem (va : ℕ × ℕ) _ => va.1 + rem = d.1.n)
-    (fun _ _ _ h => ⟨⟨⟨hlay, hws, hwb⟩, hu, by dsimp only; omega⟩,
-      by rw [clientResult_cutInnerStep_fst]; omega⟩) (Nat.zero_add _)
+    (fun _ _ _ h => ⟨⟨⟨hlay, hws, hwb⟩, hu, by
+        dsimp only
+        omega⟩,
+      by
+        rw [clientResult_cutInnerStep_fst]
+        omega⟩) (Nat.zero_add _)
 
 /-! ### State preservation and distance-monotonicity relation -/
 
@@ -330,7 +340,8 @@ theorem cutOuterStep_state (d : Ctx × (ℕ × ℕ)) (s : Memory.State) :
   unfold cutOuterStep
   rw [clientState_bind_read]
   split_ifs <;> try rfl
-  rw [clientState_bind, clientState_iterate_eq_of _ _ (fun _ t => cutInnerStep_state _ t)]; rfl
+  rw [clientState_bind, clientState_iterate_eq_of _ _ (fun _ t => cutInnerStep_state _ t)]
+  rfl
 
 theorem preservesAt_bfsProg {a : ℕ} {d : Ctx × ℕ} (hs : d.2 < d.1.n)
     (ha : a < distAddr d.1 0 ∨ predAddr d.1 d.1.n ≤ a) : PreservesAt a (bfsProg d) := by

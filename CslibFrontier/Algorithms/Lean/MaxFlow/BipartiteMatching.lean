@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
 public import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 public import CslibFrontier.Computability.Circuit.BipartiteMatching
 public import Mathlib.Algebra.Group.Action.Defs
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -547,6 +546,11 @@ section ExecutableBipartite
     (G : Fin m × Fin r → Bool) : Network (Fin (2 + (m + r))) :=
   (bipartiteNetwork G).reindex (bipartiteFinEquiv m r)
 
+/-- The source and sink of `bipartiteFinNetwork G` are distinct. -/
+theorem bipartiteFinNetwork_s_ne_t {m r : ℕ} (G : Fin m × Fin r → Bool) :
+    (bipartiteFinNetwork G).s ≠ (bipartiteFinNetwork G).t := fun h =>
+  capacitatedBipartiteNetwork_s_ne_t G _ _ ((bipartiteFinEquiv m r).injective h)
+
 /-- Output of `bipartiteMatching` on `G : Fin m × Fin r → Bool`. -/
 structure BipartiteOutput (m r : ℕ) where
   /-- Maximum-cardinality matching in `G`. -/
@@ -575,9 +579,8 @@ theorem bipartiteMatching_correct {m r : ℕ} (G : Fin m × Fin r → Bool) :
     IsMaxMatching G res.matching ∧
       IsMinVertexCover G res.cover ∧
       res.matching.card = res.cover.size := by
-  have hst : (bipartiteFinNetwork G).s ≠ (bipartiteFinNetwork G).t := fun h =>
-    capacitatedBipartiteNetwork_s_ne_t G _ _ ((bipartiteFinEquiv m r).injective h)
-  obtain ⟨_, hmin_cut, hval, _, _, _⟩ := edmondsKarpDense_correct (N := bipartiteFinNetwork G) hst
+  obtain ⟨_, hmin_cut, hval, _, _, _⟩ :=
+    edmondsKarpDense_correct (N := bipartiteFinNetwork G) (bipartiteFinNetwork_s_ne_t G)
   exact bipartiteMatching_of_maxFlow_minCut (Network.isCut_cutOfReindex _ hmin_cut.1)
     ((Network.Flow.value_ofReindex _ _).trans
       (hval.trans (congrArg _ (Network.cutCapacity_cutOfReindex _ _ _).symm)))

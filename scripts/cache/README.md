@@ -435,6 +435,20 @@ producer just as a main push does. A miss leaves the snapshot in place. The PR b
 all validation and compiles its changes. Stacked PRs targeting another branch skip this step.
 Set the repository variable `DISABLE_PR_BUILD_HANDOFF=1` to disable only this consumer.
 
+After a miss on every ordinary mirror, a GitHub-hosted PR with no local Frontier library
+can recover from the per-module publication that a successful push to `main` already uploaded.
+This path needs no extra upload. It considers the nearest of up to 100 first-parent revisions
+of the PR base found among the 100 most recent successful pushes in the Lean workflow.
+The toolchain, manifest and lakefile must match. It checks the repository, run, latest
+successful attempt and artifact identity, then rechecks the source after the download.
+
+The download is limited to one artifact of at most 4 GiB and 180 seconds. The reader verifies
+the inventory, SHA-256 digests and mapping before giving `lake cache unstage` up to 120 seconds
+to populate a private cache without the GitHub token. Only a successful import sets
+`LAKE_CACHE_DIR` for later steps. The ordinary build and checks still run on a hit or a miss.
+The same disable switches apply, including `DISABLE_PR_BUILD_HANDOFF`. Publications carry no
+recovery generation, so this path runs only at generation zero.
+
 ### Later merge groups
 
 A merge-group build also restores a handoff: that of its **nearest first-parent ancestor with a

@@ -12,7 +12,7 @@ public import CslibFrontier.Foundations.Data.Hamming
 public import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Foundations.Data.Code.Johnson
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.UniqueAffine
-import CslibFrontier.Foundations.Data.Nat.Choose
+import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.FinsetCard

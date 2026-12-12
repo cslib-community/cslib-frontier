@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.RotationCertificate
-public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem
-public import CslibFrontier.Computability.PolyTime.Graph.OrthogonalRoutes
 import CslibFrontier.Computability.Geometry.Orthogonal.PointPolyTime
+import CslibFrontier.Computability.PolyTime.Graph.OrthogonalRoutes
+import CslibFrontier.Computability.PolyTime.Graph.RotationSystem
 import CslibFrontier.Tactic.PolyTime
 
 /-!

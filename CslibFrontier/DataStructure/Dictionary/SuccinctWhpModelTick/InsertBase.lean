@@ -9,20 +9,18 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep
--- `import all`: reads private helpers from `Common` (`BufMapRel.insert_skip`, `curEp_ne_oldEp`,
--- `lt_update_succ_iff`, `fastInsertFresh_locState`, `fastInsertFresh_tag`,
--- `ValidEpochStage.fastInsertFresh`).
-import all CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
+import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Backyard-Pool Allocation and Shared Fresh-Insertion Invariants
 
-Internal backyard-pool slot allocation (`pool_alloc_new`) and common `CoreFastInv` field proofs
-(`FastInsertFreshBase`, `fastInsertFresh_base`, `FastInsertFreshBase.spec_of_live_cur`) shared by
-both the colliding-fingerprint buffer branch and the collision-free live-slice branch of
-`fastInsert` [BenderFarachColtonKuszmaulKuszmaul2024].
+Internal backyard-pool slot allocation (`pool_alloc_new`), fresh-insertion `locState` / `BufMapRel`
+helpers (`BufMapRel.insert_skip`, `fastInsertFresh_locState`, `fastInsertFresh_locState_of_lt`),
+and common `CoreFastInv` field proofs (`FastInsertFreshBase`, `fastInsertFresh_base`,
+`FastInsertFreshBase.spec_of_live_cur`) shared by both the colliding-fingerprint buffer branch and
+the collision-free live-slice branch of `fastInsert` [BenderFarachColtonKuszmaulKuszmaul2024].
 
 ## Main definitions
 
@@ -31,6 +29,11 @@ both the colliding-fingerprint buffer branch and the collision-free live-slice b
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.BufMapRel.insert_skip`: preserves `BufMapRel` when
+  incrementing a bucket count with a coordinate whose state differs from `tag`.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.fastInsertFresh_locState`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.fastInsertFresh_locState_of_lt`: `locState` update
+  and preservation laws for `fastInsertFresh`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.fastInsertFresh_base`: establishes
   `FastInsertFreshBase` whenever `fastFindLoc` misses and capacity/buffer-lookup guards pass.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.FastInsertFreshBase.spec_of_live_cur`: the invariant
@@ -50,6 +53,126 @@ open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Finset
 open scoped BigOperators
+
+/-- The coordinates below a bucket count incremented at `b` are the old ones and the new
+`(b, f b)`. -/
+private theorem lt_update_succ_iff {f : ℕ → ℕ} {b b' l : ℕ} :
+    l < Function.update f b (f b + 1) b' ↔ l < f b' ∨ (b' = b ∧ l = f b) := by
+  rcases eq_or_ne b' b with rfl | hne
+  · simp [le_iff_lt_or_eq]
+  · simp [hne]
+
+/-- Incrementing bucket `b₀`'s count with a new coordinate whose state differs from `tag` preserves
+`BufMapRel` without changing the map `m`. -/
+theorem BufMapRel.insert_skip {M tag b₀ : ℕ} {bktCnt : ℕ → ℕ}
+    {locSt locSt' rKeyOf rKeyOf' : ℕ → ℕ → ℕ} {m : ℕ → Option (ℕ × ℕ)}
+    (hrel : BufMapRel M tag bktCnt locSt rKeyOf m)
+    (hst_new : locSt' b₀ (bktCnt b₀) ≠ tag)
+    (hst_pres : ∀ b < M, ∀ loc < bktCnt b, locSt' b loc = locSt b loc)
+    (hrk_pres : ∀ b < M, ∀ loc < bktCnt b, rKeyOf' b loc = rKeyOf b loc) :
+    BufMapRel M tag (Function.update bktCnt b₀ (bktCnt b₀ + 1)) locSt' rKeyOf' m := by
+  refine BufMapRel.of_some_iff fun rk b loc => ?_
+  rw [hrel.2 rk b loc]
+  refine ⟨fun ⟨hb, hloc, hst0, hrk0⟩ => ?_, fun ⟨hb, hloc_upd, hst', hrk'⟩ => ?_⟩
+  · exact ⟨hb, lt_update_succ_iff.mpr (.inl hloc), (hst_pres b hb loc hloc).trans hst0,
+      (hrk_pres b hb loc hloc).trans hrk0⟩
+  · have hlt : loc < bktCnt b := (lt_update_succ_iff.mp hloc_upd).resolve_right
+      fun ⟨hbb, hl⟩ => by subst hbb hl; exact hst_new hst'
+    exact ⟨hb, hlt, (hst_pres b hb loc hlt).symm.trans hst',
+      (hrk_pres b hb loc hlt).symm.trans hrk'⟩
+
+/-- `fastInsertFresh` writes the new coordinate `(b, fs.bktCount b)` with state `2 + curEp` in the
+collision branch and `1` in the live branch, and leaves every other `locState` entry unchanged. -/
+theorem fastInsertFresh_locState {c n_max b q v rk fp lIdx : ℕ} {col : Bool}
+    {fs : FastState} (b' l' : ℕ) :
+    (fastInsertFresh c n_max b (fs.bktCount b) q v rk fp lIdx col
+      (fastInsertAlloc n_max b (fs.bktCount b) fs)).locState b' l' =
+      if b' = b ∧ l' = fs.bktCount b then (if col then 2 + fs.curEp else 1)
+      else fs.locState b' l' := by
+  rcases eq_or_ne b' b with rfl | hne <;> cases col <;>
+    simp [fastInsertFresh, fastInsertAlloc, Function.update_apply, *]
+
+/-- `fastInsertFresh` leaves the `locState` of every existing coordinate unchanged. -/
+theorem fastInsertFresh_locState_of_lt {c n_max b q v rk fp lIdx : ℕ} {col : Bool}
+    {fs : FastState} {b' l' : ℕ} (hl : l' < fs.bktCount b') :
+    (fastInsertFresh c n_max b (fs.bktCount b) q v rk fp lIdx col
+      (fastInsertAlloc n_max b (fs.bktCount b) fs)).locState b' l' = fs.locState b' l' := by
+  rw [fastInsertFresh_locState, ite_eq_right]
+  rintro ⟨rfl, rfl⟩
+  exact lt_irrefl _ hl
+
+/-- The state `fastInsertFresh` gives the new coordinate is active and never the old-epoch tag. -/
+private theorem fastInsertFresh_tag {fs : FastState} (hep : fs.curEp = 0 ∨ fs.curEp = 1)
+    (col : Bool) :
+    1 ≤ (if col then 2 + fs.curEp else 1) ∧ (if col then 2 + fs.curEp else 1) ≤ 3 ∧
+      (if col then 2 + fs.curEp else 1) ≠ 2 + fs.oldEp := by
+  rcases hep with h | h <;> cases col <;> simp [FastState.oldEp, h]
+
+/-- Fresh insertion preserves the epoch scan and the rebuilding bucket's scanned prefix.
+The new coordinate is never an old-epoch item, and both insertion branches preserve the old
+buffer, the existing fingerprints, and the rebuild slice. -/
+private theorem ValidEpochStage.fastInsertFresh {c U n_max : ℕ} {θ : SeedWhp c U n_max}
+    {fs fs' : FastState} {b q v rk fp : ℕ} {collision : Bool}
+    (h : ValidEpochStage c U n_max θ fs) (hep : fs.curEp = 0 ∨ fs.curEp = 1)
+    (hins : fs' = fastInsertFresh c n_max b (fs.bktCount b) q v rk fp (fs.liveSliceIdx b)
+      collision (fastInsertAlloc n_max b (fs.bktCount b) fs))
+    (hfp : ∀ salt, ∀ b' < numBucketsWhp n_max, ∀ loc < fs.bktCount b',
+      fs'.fpAt c U n_max θ salt b' loc = fs.fpAt c U n_max θ salt b' loc)
+    (hsl : ∀ bc < numBucketsWhp n_max,
+      fs'.slices (fs'.rebSliceIdx bc) = fs.slices (fs.rebSliceIdx bc)) :
+    ValidEpochStage c U n_max θ fs' := by
+  obtain ⟨hcnt, hold, hst, hsc, hdc, hdb, hdi, hdf, hrq, hcs, hrc, hri, hbuf⟩ :
+      fs'.bktCount = Function.update fs.bktCount b (fs.bktCount b + 1) ∧
+      fs'.oldEp = fs.oldEp ∧ fs'.rebStage = fs.rebStage ∧ fs'.stageCursor = fs.stageCursor ∧
+      fs'.dirtyCount = fs.dirtyCount ∧ fs'.dirtyBuckets = fs.dirtyBuckets ∧
+      fs'.dirtyIdx = fs.dirtyIdx ∧ fs'.rebDoneFlag = fs.rebDoneFlag ∧
+      fs'.rebQueued = fs.rebQueued ∧ fs'.rebCandSalt = fs.rebCandSalt ∧
+      fs'.rebScanCursor = fs.rebScanCursor ∧ fs'.rebInsCount = fs.rebInsCount ∧
+      fs'.buf fs'.oldEp = fs.buf fs.oldEp := by
+    subst fs'
+    cases collision <;> refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+    · rfl
+    · exact Function.update_of_ne (curEp_ne_oldEp hep).symm _ _
+  have hloc_pres {b' loc : ℕ} (hl : loc < fs.bktCount b') :
+      fs'.locState b' loc = fs.locState b' loc := hins ▸ fastInsertFresh_locState_of_lt hl
+  have hcnt_le (bc : ℕ) : fs.bktCount bc ≤ fs'.bktCount bc :=
+    le_of_forall_lt fun _ h => by rw [hcnt]; exact lt_update_succ_iff.mpr (.inl h)
+  dsimp only [ValidEpochStage] at h ⊢
+  rw [hbuf, hold, hst, hsc, hdc, hdb, hdi, hdf, hrq, hcs, hrc, hri]
+  split_ifs at h ⊢
+  · exact h
+  · exact h
+  · obtain ⟨hd1, hd2, hd3, hd4, hd5, hd6, hreb⟩ := h
+    refine ⟨hd1, hd2, hd3, hd4, hd5, ?_, fun hs => ?_⟩
+    · intro b' hb' loc hlt hst'
+      rcases lt_update_succ_iff.mp (hcnt ▸ hlt) with hlt | ⟨rfl, rfl⟩
+      · exact hd6 _ hb' loc hlt ((hloc_pres hlt).symm ▸ hst')
+      · rw [hins, fastInsertFresh_locState, ite_eq_left ⟨rfl, rfl⟩] at hst'
+        exact ((fastInsertFresh_tag hep collision).2.2 hst').elim
+    · obtain ⟨hcur, hinj, rm, hvalid, hrel⟩ := hreb hs
+      let bc := fs.dirtyBuckets fs.dirtyIdx
+      have hbc := hd3 _ hd2
+      have hmin : min (fs'.bktCount bc) fs.rebScanCursor =
+          min (fs.bktCount bc) fs.rebScanCursor := by
+        rcases hcur with ⟨hc0, _⟩ | ⟨_, hc, _⟩
+        · simp [hc0]
+        · rw [Nat.min_eq_right (hc.le.trans (hcnt_le bc)), Nat.min_eq_right hc.le]
+      rw [hmin, hsl _ hbc]
+      have hfp_pres {l : ℕ} (hl : l < min (fs.bktCount bc) fs.rebScanCursor) :=
+        hfp fs.rebCandSalt bc hbc l (hl.trans_le (Nat.min_le_left _ _))
+      have hls_pres {l : ℕ} (hl : l < min (fs.bktCount bc) fs.rebScanCursor) :=
+        hloc_pres (hl.trans_le (Nat.min_le_left _ _))
+      refine ⟨?_, ?_, rm, hvalid, hrel.congr (fun _ hl => hfp_pres hl)
+        (fun _ hl => by rw [hls_pres hl])⟩
+      · rcases hcur with ⟨hc0, hi0⟩ | ⟨h16, hc, hi⟩
+        · exact Or.inl ⟨hc0, hi0⟩
+        · exact Or.inr ⟨h16, hc.trans_le (hcnt_le bc), hi⟩
+      · intro l₁ hl₁ l₂ hl₂ hp₁ hp₂ heq
+        rw [hls_pres hl₁] at hp₁
+        rw [hls_pres hl₂] at hp₂
+        rw [hfp_pres hl₁, hfp_pres hl₂] at heq
+        exact hinj _ hl₁ _ hl₂ hp₁ hp₂ heq
+  · exact h
 
 /-- Any projection of `fastInsertFresh` that reduces to the same value `y` in both `hasFpCollision`
 branches equals `y` uniformly. -/
@@ -190,106 +313,106 @@ structure FastInsertFreshBase (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
     (fs : FastState) (dict : State U) (u : Fin U) (v : ℕ) (hasFpCollision : Bool) : Prop where
   /-- Updated `bktCount` increments bucket `b` by `1`. -/
   hfsIns_bkt :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     fsIns.bktCount = Function.update fs.bktCount b (X + 1)
   /-- Fingerprints at all pre-existing active coordinates are preserved. -/
   hfp_pres :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     ∀ salt, ∀ b' < numBucketsWhp n_max, ∀ loc < fs.bktCount b',
       fsIns.fpAt c U n_max θ salt b' loc = fs.fpAt c U n_max θ salt b' loc
   /-- Reduced keys at all pre-existing active coordinates are preserved. -/
   hrk_pres :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     ∀ b' < numBucketsWhp n_max, ∀ loc < fs.bktCount b',
       fsIns.rKeyAt c U n_max θ b' loc = fs.rKeyAt c U n_max θ b' loc
   /-- Fingerprint at the newly allocated coordinate `(b, X)` equals `fpOfSalt`. -/
   hfp_new :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
-    ∀ salt, fsIns.fpAt c U n_max θ salt b X = fpOfSalt c U n_max θ.2 salt u
+    ∀ salt, fsIns.fpAt c U n_max θ salt b X = fpOfSalt c U n_max θ.fp salt u
   /-- Reduced key at the newly allocated coordinate `(b, X)` equals `fpReducedKey`. -/
   hrk_new :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
-    fsIns.rKeyAt c U n_max θ b X = fpReducedKey c U n_max θ.2 u
+    fsIns.rKeyAt c U n_max θ b X = fpReducedKey c U n_max θ.fp u
   /-- No pre-existing `curEp`-buffered coordinate shares `u`'s reduced key. -/
   hno_rk_cur : ∀ b' < numBucketsWhp n_max, ∀ l' < fs.bktCount b',
-    fs.locState b' l' = 2 + fs.curEp → fs.rKeyAt c U n_max θ b' l' ≠ fpReducedKey c U n_max θ.2 u
+    fs.locState b' l' = 2 + fs.curEp → fs.rKeyAt c U n_max θ b' l' ≠ fpReducedKey c U n_max θ.fp u
   /-- No pre-existing buffered coordinate (`2 ≤ locState`) shares `u`'s reduced key. -/
   hno_rk_any : ∀ b' < numBucketsWhp n_max, ∀ l' < fs.bktCount b',
-    2 ≤ fs.locState b' l' → fs.rKeyAt c U n_max θ b' l' ≠ fpReducedKey c U n_max θ.2 u
+    2 ≤ fs.locState b' l' → fs.rKeyAt c U n_max θ b' l' ≠ fpReducedKey c U n_max θ.fp u
   /-- Global quotient/value word bounds on `fsIns`. -/
   hqv_glob' :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     ∀ p, fsIns.quotArr p < 2 ^ quotBitsWhp U n_max ∧ fsIns.valArr p < max V 1
   /-- Active coordinate count bound on `fsIns`. -/
   hbkt_le' :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     ∀ b' < numBucketsWhp n_max, fsIns.bktCount b' ≤ totalLocalCoordsWhp n_max
   /-- Out-of-range bucket counts remain `0` on `fsIns`. -/
   hbkt_ge0' :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     ∀ b', numBucketsWhp n_max ≤ b' → fsIns.bktCount b' = 0
   /-- Active item reconstruction validity on `fsIns`. -/
   hact_item' :
-    let h1 := bktHash c U n_max θ.1
+    let h1 := bktHash c U n_max θ.bkt
     let b := feistelBucket (bWhp n_max) h1 u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     ∀ b' < numBucketsWhp n_max, ∀ l' < fsIns.bktCount b',
-      let kv := fsIns.keyValAt c U n_max θ.1 b' l'
+      let kv := fsIns.keyValAt c U n_max θ.bkt b' l'
       kv < U ∧ feistelBucket (bWhp n_max) h1 kv = b' ∧
       keyQuotient (bWhp n_max) kv = fsIns.quotArr (fsIns.physSlot n_max b' l') ∧
       fsIns.valArr (fsIns.physSlot n_max b' l') < V
   /-- Intra-bucket quotient injectivity on `fsIns`. -/
   hquot_inj' :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     ∀ b' < numBucketsWhp n_max, ∀ l₁ < fsIns.bktCount b', ∀ l₂ < fsIns.bktCount b',
       fsIns.quotArr (fsIns.physSlot n_max b' l₁) = fsIns.quotArr (fsIns.physSlot n_max b' l₂) →
       l₁ = l₂
   /-- Exact `Function.update dict u (some v)` refinement on `fsIns`. -/
   hdict_map' :
-    let h1 := bktHash c U n_max θ.1
+    let h1 := bktHash c U n_max θ.bkt
     let b := feistelBucket (bWhp n_max) h1 u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     ∀ u' : Fin U,
       let b' := feistelBucket (bWhp n_max) h1 u'.val
@@ -302,64 +425,64 @@ structure FastInsertFreshBase (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
           fsIns.valArr (fsIns.physSlot n_max b' loc) = v')
   /-- Backyard pool top bound on `fsIns`. -/
   hpoolTop' :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     fsIns.poolFreeTop ≤ poolSizeWhp n_max
   /-- Backyard pointer/owner correspondence on `fsIns`. -/
   hbp_val' :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     ∀ b' < numBucketsWhp n_max, ∀ k < fsIns.bktCount b' - capFrontWhp n_max,
       fsIns.backPtr b' k < poolSizeWhp n_max ∧
       fsIns.poolOwner (fsIns.backPtr b' k) = b' * capBackWhp n_max + k
   /-- Free-stack slot bounds on `fsIns`. -/
   hfree_lt' :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     ∀ j < fsIns.poolFreeTop, fsIns.poolFreeStack j < poolSizeWhp n_max
   /-- Backyard pointer injectivity on `fsIns`. -/
   hbp_inj' :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     ∀ b₁ < numBucketsWhp n_max, ∀ k₁ < fsIns.bktCount b₁ - capFrontWhp n_max,
     ∀ b₂ < numBucketsWhp n_max, ∀ k₂ < fsIns.bktCount b₂ - capFrontWhp n_max,
       fsIns.backPtr b₁ k₁ = fsIns.backPtr b₂ k₂ → b₁ = b₂ ∧ k₁ = k₂
   /-- Free-stack injectivity on `fsIns`. -/
   hfree_inj' :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     ∀ j₁ < fsIns.poolFreeTop, ∀ j₂ < fsIns.poolFreeTop,
       fsIns.poolFreeStack j₁ = fsIns.poolFreeStack j₂ → j₁ = j₂
   /-- Disjointness of allocated backyard slots and free-stack slots on `fsIns`. -/
   hdisj' :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     ∀ b' < numBucketsWhp n_max, ∀ k < fsIns.bktCount b' - capFrontWhp n_max,
     ∀ j < fsIns.poolFreeTop, fsIns.backPtr b' k ≠ fsIns.poolFreeStack j
   /-- Backyard pool slot conservation on `fsIns`. -/
   hcons' :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     fsIns.poolFreeTop +
       ∑ b' ∈ range (numBucketsWhp n_max), (fsIns.bktCount b' - capFrontWhp n_max) =
@@ -371,33 +494,33 @@ theorem fastInsertFresh_base {c U V n_max : ℕ} (hnU : n_max ≤ U)
     {θ : SeedWhp c U n_max} {fs : FastState} {dict : State U}
     (hv : ValidFastState c U V n_max θ fs dict) {u : Fin U} {v : ℕ}
     (hv_lt : v < V)
-    (hno_q : ∀ loc < fs.bktCount (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val),
+    (hno_q : ∀ loc < fs.bktCount (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val),
       fs.quotArr (fs.physSlot n_max
-        (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val) loc) ≠
+        (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val) loc) ≠
         keyQuotient (bWhp n_max) u.val)
-    (hX_lt : fs.bktCount (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val) <
+    (hX_lt : fs.bktCount (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val) <
       totalLocalCoordsWhp n_max)
     (htop_pos : capFrontWhp n_max ≤
-      fs.bktCount (feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val) →
+      fs.bktCount (feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val) →
       0 < fs.poolFreeTop)
     (hcur_lk_none : bufLookup (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp)
-      (fpReducedKey c U n_max θ.2 u) = none)
+      (fpReducedKey c U n_max θ.fp u) = none)
     (hold_lk_none : fs.rebStage ≤ 3 →
       bufLookup (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp)
-        (fpReducedKey c U n_max θ.2 u) = none)
+        (fpReducedKey c U n_max θ.fp u) = none)
     (hasFpCollision : Bool) :
     FastInsertFreshBase c U V n_max θ fs dict u v hasFpCollision := by
   have hv_max : v < max V 1 := hv_lt.trans_le (le_max_left V 1)
-  set h1 := bktHash c U n_max θ.1
+  set h1 := bktHash c U n_max θ.bkt
   set b := feistelBucket (bWhp n_max) h1 u.val
   set q_val := keyQuotient (bWhp n_max) u.val
   have hb : b < numBucketsWhp n_max := feistelBucket_lt _ _ _
   set X := fs.bktCount b
-  set rKey := fpReducedKey c U n_max θ.2 u
-  have hrk_lt : rKey < 2 ^ (cTabWhp c * bCharWhp n_max) := fpReducedKey_lt c U n_max θ.2 u
+  set rKey := fpReducedKey c U n_max θ.fp u
+  have hrk_lt : rKey < 2 ^ (cTabWhp c * bCharWhp n_max) := fpReducedKey_lt c U n_max θ.fp u
   set fsAlloc := fastInsertAlloc n_max b X fs
   set fsIns := fastInsertFresh c n_max b X q_val v rKey
-    (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u) (fs.liveSliceIdx b) hasFpCollision fsAlloc
+    (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u) (fs.liveSliceIdx b) hasFpCollision fsAlloc
   set p_new := fsAlloc.physSlot n_max b X
   have hfsIns_bkt : fsIns.bktCount = Function.update fs.bktCount b (X + 1) :=
     fastInsertFresh_eq (·.bktCount) _
@@ -418,9 +541,9 @@ theorem fastInsertFresh_base {c U V n_max : ℕ} (hnU : n_max ≤ U)
   have hq_new : fsIns.quotArr (fsIns.physSlot n_max b X) = q_val := by simp [hp_new_eq, hfsIns_q]
   have hv_new : fsIns.valArr (fsIns.physSlot n_max b X) = v := by simp [hp_new_eq, hfsIns_v]
   have hkv_pres : ∀ b' < numBucketsWhp n_max, ∀ loc < fs.bktCount b',
-      fsIns.keyValAt c U n_max θ.1 b' loc = fs.keyValAt c U n_max θ.1 b' loc :=
+      fsIns.keyValAt c U n_max θ.bkt b' loc = fs.keyValAt c U n_max θ.bkt b' loc :=
     fun b' hb' loc hloc => congrArg (feistelReconstruct _ _ b') (hqv_pres b' hb' loc hloc).1
-  have hkv_new : fsIns.keyValAt c U n_max θ.1 b X = u.val := by
+  have hkv_new : fsIns.keyValAt c U n_max θ.bkt b X = u.val := by
     dsimp only [FastState.keyValAt]
     rw [hq_new]
     exact feistelReconstruct_feistelBucket ..
@@ -446,7 +569,7 @@ theorem fastInsertFresh_base {c U V n_max : ℕ} (hnU : n_max ≤ U)
       hrk_pres := fun b' hb' loc hloc => by
         dsimp only [FastState.rKeyAt]; rw [hkv_pres b' hb' loc hloc]
       hfp_new := fun salt => by
-        change fsIns.fpAt c U n_max θ salt b X = fpOfSalt c U n_max θ.2 salt u
+        change fsIns.fpAt c U n_max θ salt b X = fpOfSalt c U n_max θ.fp salt u
         dsimp only [FastState.fpAt]
         rw [hkv_new]
         simp [fpOfSalt, u.isLt]
@@ -528,10 +651,10 @@ theorem FastInsertFreshBase.spec_of_live_cur {c U V n_max : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {dict : State U}
     (hv : ValidFastState c U V n_max θ fs dict) {u : Fin U} {v : ℕ} {hasFpCollision : Bool}
     (hbase : FastInsertFreshBase c U V n_max θ fs dict u v hasFpCollision) :
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
     let X := fs.bktCount b
     let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u)
       (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
     (∃ liveMap,
       ValidWhpSlice n_max (fsIns.liveInsCount b) (fsIns.slices (fs.liveSliceIdx b)) liveMap ∧
@@ -553,16 +676,16 @@ theorem FastInsertFreshBase.spec_of_live_cur {c U V n_max : ℕ}
     hfree_inj', hdisj', hcons'⟩ := hbase
   dsimp only at *
   have hep := hv.curEp_or
-  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
   have hb : b < numBucketsWhp n_max := feistelBucket_lt _ _ _
   set X := fs.bktCount b
   set lIdx := fs.liveSliceIdx b
   set fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-    (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u) lIdx
+    (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u) lIdx
     hasFpCollision (fastInsertAlloc n_max b X fs)
   have hpres {α : Type} (f : FastState → α)
       (h : ∀ col, f (fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
-        (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u) lIdx col
+        (fpReducedKey c U n_max θ.fp u) (fpOfSalt c U n_max θ.fp (fs.bktSalt b) u) lIdx col
         (fastInsertAlloc n_max b X fs)) = f fs := by rintro (_ | _) <;> rfl) :
       f fsIns = f fs := h hasFpCollision
   obtain ⟨hbuf_old, hsl_off, hlic_le, hlic_off⟩ :

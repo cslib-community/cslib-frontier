@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 
@@ -29,6 +28,10 @@ is independent of the callback.
 
 ## Main results
 
+* `Turing.MultiTapeTM.length_encList_map_le_listMax`: framed length bound for a mapped list in
+  terms of the list length and maximum encoded image length.
+* `Turing.MultiTapeTM.ComputableInPolyTime.exists_symmetric_computableInO`: a single polynomial
+  in the encoded input length bounds both time and workspace.
 * `Turing.MultiTapeTM.ComputableInO.exists_map_queries_bound`: separate callback time,
   workspace and answer sizes on polynomial-time prepared queries.
 * `Turing.MultiTapeTM.ComputableInO.exists_mapRange`: map a `ComputableInO` callback with
@@ -41,7 +44,36 @@ is independent of the callback.
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM
+
+/-- The framed encoding of a mapped list is bounded in terms of the list length and the maximum
+encoded image length over the list. -/
+theorem length_encList_map_le_listMax {α : Type*} {β : Type} (enc : β ↪ List Bool)
+    (f : α → β) (xs : List α) :
+    (encList enc (xs.map f)).length ≤
+      xs.length * (2 * listMax (fun x => (enc (f x)).length) xs + 1) := by
+  have h := length_encList_le enc (xs.map f)
+    (b := listMax (fun x => (enc (f x)).length) xs) fun y hy => by
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hy
+      exact le_listMax (f := fun x => (enc (f x)).length) hx
+  simpa only [List.length_map] using h
+
+/-- A polynomial-time function is computable within a single polynomial bound `P` in the encoded
+input length for both time and workspace. -/
+theorem ComputableInPolyTime.exists_symmetric_computableInO {α β : Type*}
+    {f : α → β} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+    (h : ComputableInPolyTime f encIn encOut) :
+    ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧
+      ComputableInO f encIn encOut
+        (fun a => P (encIn a).length) (fun a => P (encIn a).length) := by
+  obtain ⟨T, S, hT, hS, hcomp⟩ := h.exists_computableInO
+  obtain ⟨c, d, hcd⟩ := (hT.add hS).exists_le
+  exact ⟨fun size => c * (size + 1) ^ d,
+    Cslib.polynomiallyBounded_iff_le.mpr ⟨c, d, fun _ => le_rfl⟩,
+    hcomp.mono_le (fun a => (Nat.le_add_right _ _).trans (hcd a))
+      (fun a => (Nat.le_add_left _ _).trans (hcd a))⟩
+
+namespace ComputableInO
 
 variable {α β γ : Type} {ei : α ↪ List Bool} {eq : β ↪ List Bool} {eo : γ ↪ List Bool}
 
@@ -250,4 +282,6 @@ theorem polynomial_postprocessing {f : α → β} {g : β → γ} {T : α → �
   rw [Nat.mul_add]
   exact Nat.add_le_add_left (Nat.le_mul_of_pos_left _ (hT x)) _
 
-end Turing.MultiTapeTM.ComputableInO
+end ComputableInO
+
+end Turing.MultiTapeTM

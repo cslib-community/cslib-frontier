@@ -37,7 +37,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ComputationalPIRReInsPIRe
 
-open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.Protocols.PIR.Computational
+open Cslib Cslib.Negacyclic Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.Protocols.PIR.Computational
 open scoped BigOperators
 
 /-- Concrete ReInsPIRe (`t = 1` / `2D`) witness parameters

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCrossing.SchattenBounds
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Basic
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -72,8 +73,9 @@ both the Frobenius and Schatten-`∞` crossing lower bounds:
 ## Implementation notes
 
 The PSD-to-SoS direction spectral-decomposes each rank-`≤ R` PSD matrix via
-`exists_psd_sum_vecMulVec_of_rank_le` (reusing `sum_fin_pad_zero` from `Triality`) and reduces
-both the real and complex cases (taking real and imaginary parts) to the ring-level identity
+`exists_psd_sum_vecMulVec_of_rank_le` (reusing `Fin.sum_pad_zero` from
+`CslibFrontier.Foundations.Data.Fin.Prefix`) and reduces both the real and complex cases (taking
+real and imaginary parts) to the ring-level identity
 `isBilinearSosDecomp_of_sum_outer_eq_one`. The reverse SoS-to-PSD direction polarizes the
 polynomial identity on basis vectors and pairwise sums, while all three concrete witnesses share
 `scaledOrthogonalOuterSum` and `IsCrossingSaturation`.
@@ -256,7 +258,7 @@ private theorem exists_psd_sum_vecMulVec_of_rank_le {ι 𝕜 : Type*} [Finite ι
     · simp only [u, hα, ↓reduceDIte, star_zero, mul_zero]
   -- Drop zero-padded terms and match against the full spectral sum over `ι`.
   simp only [hrhs]
-  rw [sum_fin_pad_zero hR (fun k : Fin A.rank =>
+  rw [Fin.sum_pad_zero hR (fun k : Fin A.rank =>
     hH.eigenvectorUnitary p (e k).val * ((hH.eigenvalues (e k).val : ℝ) : 𝕜) *
       star (hH.eigenvectorUnitary q (e k).val)),
     Equiv.sum_comp e fun x : S =>
