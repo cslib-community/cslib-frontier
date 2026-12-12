@@ -264,6 +264,63 @@ example :
     succProbability_multiQueryGame_xorHashWordFamily_le (ℓ := ℓ) (blockWidth := blockWidth)
       (width := width) F (fun _ _ _ => rfl) A 0 hcap
 
+/-- For `Q = 1`, `eval_prfIdealGame_xorHashWordMultiQueryReduction_le` gives ideal-table loss `0`,
+and `succProbability_multiQueryGame_xorHashWordFamily_choose_le` eliminates the `+ Q²/(2|Y|)` term
+entirely. -/
+example :
+    let ℓ : ℕ → ℕ := fun _ => 2
+    let blockWidth : ℕ → ℕ := fun _ => 1
+    let width : ℕ → ℕ := fun _ => 3
+    let Q : ℕ → ℕ := fun _ => 1
+    let A : ℕ × ℕ → ProbComp (List (List (List Bool))) := fun _ => pure [[[false]]]
+    let F : List Bool → List Bool → List Bool := fun _ _ => [false, false, false]
+    let B := xorHashWordMultiQueryReduction ℓ blockWidth width Q A
+    ProbComp.eval (prfIdealGame (fun k => ℓ k + blockWidth k) width B 0) true = 0 ∧
+      Game.succProbability
+          (multiQueryGame (fun n => pure n) (fun _ n => xorHashWordValid (ℓ n) (blockWidth n))
+            (fun _ => xorHashWordFamily ℓ blockWidth width F) A 0) ≤
+        Game.advantage (ProbComp.eval (prfRealGame (fun n => ℓ n + blockWidth n) F B 0))
+          (ProbComp.eval (prfIdealGame (fun n => ℓ n + blockWidth n) width B 0)) := by
+  intro ℓ blockWidth width Q A F B
+  have hideal :
+      ProbComp.eval (prfIdealGame (fun k => ℓ k + blockWidth k) width B 0) true = 0 := by
+    refine le_antisymm ?_ zero_le
+    simpa [Q] using eval_prfIdealGame_xorHashWordMultiQueryReduction_le ℓ blockWidth width Q A 0
+  have hcap : ∀ ms ∈ (ProbComp.eval (A (0, 0))).support, ms.length ≤ Q 0 := by
+    intro ms hms
+    simp only [A, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hms
+    subst ms
+    decide
+  refine ⟨hideal, ?_⟩
+  simpa [Q] using succProbability_multiQueryGame_xorHashWordFamily_choose_le
+    (ℓ := ℓ) (blockWidth := blockWidth) (width := width) F (fun _ _ _ => rfl) A 0 hcap
+
+/-- For `Q = 2` and 3-bit digests, `succProbability_multiQueryGame_xorHashWordFamily_choose_le`
+gives the sharper `1 / 8` unordered-pair ideal-table bound (half of `Q²/(2|Y|) = 1/4`). -/
+example :
+    let ℓ : ℕ → ℕ := fun _ => 2
+    let blockWidth : ℕ → ℕ := fun _ => 1
+    let width : ℕ → ℕ := fun _ => 3
+    let Q : ℕ → ℕ := fun _ => 2
+    let A : ℕ × ℕ → ProbComp (List (List (List Bool))) := fun _ => pure [[[false]], [[true]]]
+    let F : List Bool → List Bool → List Bool := fun _ _ => [false, false, false]
+    let B := xorHashWordMultiQueryReduction ℓ blockWidth width Q A
+    Game.succProbability
+        (multiQueryGame (fun n => pure n) (fun _ n => xorHashWordValid (ℓ n) (blockWidth n))
+          (fun _ => xorHashWordFamily ℓ blockWidth width F) A 0) ≤
+      Game.advantage (ProbComp.eval (prfRealGame (fun n => ℓ n + blockWidth n) F B 0))
+        (ProbComp.eval (prfIdealGame (fun n => ℓ n + blockWidth n) width B 0)) + 1 / 8 := by
+  intro ℓ blockWidth width Q A F B
+  have heigth : ((Q 0).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ width 0)⁻¹ = 1 / 8 := by
+    norm_num [Q, width]
+  have hcap : ∀ ms ∈ (ProbComp.eval (A (0, 0))).support, ms.length ≤ Q 0 := by
+    intro ms hms
+    simp only [A, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hms
+    subst ms
+    decide
+  simpa only [heigth] using succProbability_multiQueryGame_xorHashWordFamily_choose_le
+    (ℓ := ℓ) (blockWidth := blockWidth) (width := width) F (fun _ _ _ => rfl) A 0 hcap
+
 private def echoGuess (target : Bool) : PredictionAdversary Bool Bool Unit where
   choose _ := pure (false, ())
   guess _ digest := pure ⟨target, digest⟩

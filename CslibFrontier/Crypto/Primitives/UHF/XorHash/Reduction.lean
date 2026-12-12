@@ -40,7 +40,8 @@ tagged blocks, giving the statistical collision bound. The resulting uniform str
 reduction proves the single-pair guarantee in Boneh–Shoup v0.6, §7.2.3, Theorem 7.6
 (printed pp. 261–262), including equation (7.12).
 For Exercise 7.28, the direct multi-query wrapper retains at most `Q` messages, uses at most
-`Q * ℓ` queries, and incurs an ideal-table loss of at most `Q.choose 2 / |Y|`.
+`Q * ℓ` queries, and incurs an ideal-table loss of at most `Q.choose 2 / |Y|` (and hence at most
+`Q² / (2 |Y|)`).
 
 ## Main results
 
@@ -54,8 +55,12 @@ For Exercise 7.28, the direct multi-query wrapper retains at most `Q` messages, 
 * `Cslib.Crypto.UHF.interpret_xorHashWordMultiQueryReduction_eq_xorHashMultiQueryReduction`: law
   agreement with `xorHashMultiQueryReduction` against any oracle table.
 * `Cslib.Crypto.UHF.isQueryBounded_xorHashWordMultiQueryReduction`: its `Q * ℓ` query budget.
-* `Cslib.Crypto.UHF.succProbability_multiQueryGame_xorHashWordFamily_le`: the direct
-  multi-query advantage bound with an unordered-pair ideal term (Boneh–Shoup Exercise 7.28).
+* `Cslib.Crypto.UHF.eval_prfIdealGame_xorHashWordMultiQueryReduction_le`: the unordered-pair
+  ideal-table bound `Q.choose 2 / |Y|` on `prfIdealGame`.
+* `Cslib.Crypto.UHF.succProbability_multiQueryGame_xorHashWordFamily_choose_le`: the direct
+  multi-query advantage bound with the unordered-pair ideal term `Q.choose 2 / |Y|`.
+* `Cslib.Crypto.UHF.succProbability_multiQueryGame_xorHashWordFamily_le`: the relaxed
+  `Q² / (2 |Y|)` multi-query advantage bound (Boneh–Shoup Exercise 7.28).
 * `Cslib.Crypto.UHF.randomFunctionOracle_xorHashTaggedWord`: the table reply on a tagged block.
 * `Cslib.Crypto.UHF.ofFn_xorHashWordFromTable_eq_listXor`: the table digest as a word XOR.
 -/
@@ -536,7 +541,7 @@ private theorem eval_prfIdealGame_xorHashWordCollisionReduction_le
   · refine (MeasureTheory.measure_mono ?_).trans (hU (decode guess.first) (decode guess.second) hd)
     exact fun _ ⟨_hne, _h₁, _h₂, heq⟩ => heq
 
-private theorem eval_prfIdealGame_xorHashWordMultiQueryReduction_le
+theorem eval_prfIdealGame_xorHashWordMultiQueryReduction_le
     (ℓ blockWidth width Q : ℕ → ℕ)
     (A : ℕ × ℕ → ProbComp (List (List (List Bool)))) (n : ℕ) :
     ProbComp.eval (prfIdealGame (fun k => ℓ k + blockWidth k) width
@@ -591,10 +596,39 @@ theorem succProbability_xorHashWordFamily_le {ℓ blockWidth width : ℕ → ℕ
   rw [← eval_prfRealGame_xorHashWordCollisionReduction family hlength A n]
   game_trans using [le_rfl, hideal]
 
+/-- Sharp unordered-pair bound for Boneh–Shoup v0.6, Exercise 7.28, printed p. 285. A
+`Q`-message adversary's collision success is at most the advantage of the direct word PRF wrapper
+plus `Q.choose 2 / |Y|`. The wrapper uses at most `Q * ℓ` calls and is strict oracle PPT for a
+strict PPT adversary and unary polynomial-time schedules. -/
+theorem succProbability_multiQueryGame_xorHashWordFamily_choose_le
+    {ℓ blockWidth width Q : ℕ → ℕ}
+    (family : List Bool → List Bool → List Bool)
+    (hlength : ∀ key query, query.length = ℓ key.length + blockWidth key.length →
+      (family key query).length = width key.length)
+    (A : ℕ × ℕ → ProbComp (List (List (List Bool)))) (n : ℕ)
+    (hQ : ∀ ms ∈ (ProbComp.eval (A (n, n))).support, ms.length ≤ Q n) :
+    Game.succProbability
+        (multiQueryGame (fun k => pure k) (fun _ k => xorHashWordValid (ℓ k) (blockWidth k))
+          (fun _ => xorHashWordFamily ℓ blockWidth width family) A n) ≤
+      Game.advantage
+        (ProbComp.eval (prfRealGame (fun k => ℓ k + blockWidth k) family
+          (xorHashWordMultiQueryReduction ℓ blockWidth width Q A) n))
+        (ProbComp.eval (prfIdealGame (fun k => ℓ k + blockWidth k) width
+          (xorHashWordMultiQueryReduction ℓ blockWidth width Q A) n)) +
+      ((Q n).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ width n)⁻¹ := by
+  let I : Game := ProbComp.eval (prfIdealGame (fun k => ℓ k + blockWidth k) width
+    (xorHashWordMultiQueryReduction ℓ blockWidth width Q A) n)
+  have hideal : I.succProbability ≤ ((Q n).choose 2 : ℕ) * ((2 : ℝ≥0) ^ width n)⁻¹ := by
+    ennreal_to_nnreal [I, Game.succProbability, BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
+      eval_prfIdealGame_xorHashWordMultiQueryReduction_le ℓ blockWidth width Q A n
+  rw [← eval_prfRealGame_xorHashWordMultiQueryReduction family hlength A n hQ]
+  game_trans using [le_rfl, hideal]
+
 /-- Boneh–Shoup v0.6, Exercise 7.28, printed p. 285. A `Q`-message adversary's collision success
-is at most the advantage of the direct word PRF wrapper plus `Q² / (2 |Y|)`. The wrapper
-uses at most `Q * ℓ` calls and is strict oracle PPT for a strict PPT adversary and
-unary polynomial-time schedules. Its ideal-table bound counts unordered pairs. -/
+is at most the advantage of the direct word PRF wrapper plus `Q² / (2 |Y|)` (relaxed from
+`succProbability_multiQueryGame_xorHashWordFamily_choose_le` via `Q.choose 2 ≤ Q² / 2`). The
+wrapper uses at most `Q * ℓ` calls and is strict oracle PPT for a strict PPT adversary and unary
+polynomial-time schedules. -/
 theorem succProbability_multiQueryGame_xorHashWordFamily_le
     {ℓ blockWidth width Q : ℕ → ℕ}
     (family : List Bool → List Bool → List Bool)
@@ -611,15 +645,10 @@ theorem succProbability_multiQueryGame_xorHashWordFamily_le
         (ProbComp.eval (prfIdealGame (fun k => ℓ k + blockWidth k) width
           (xorHashWordMultiQueryReduction ℓ blockWidth width Q A) n)) +
       ((Q n : ℝ≥0) ^ 2 / 2) * ((2 : ℝ≥0) ^ width n)⁻¹ := by
-  let I : Game := ProbComp.eval (prfIdealGame (fun k => ℓ k + blockWidth k) width
-    (xorHashWordMultiQueryReduction ℓ blockWidth width Q A) n)
-  have hideal : I.succProbability ≤ ((Q n).choose 2 : ℕ) * ((2 : ℝ≥0) ^ width n)⁻¹ := by
-    ennreal_to_nnreal [I, Game.succProbability, BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
-      eval_prfIdealGame_xorHashWordMultiQueryReduction_le ℓ blockWidth width Q A n
   have hchoose : ((Q n).choose 2 : ℝ≥0) ≤ (Q n : ℝ≥0) ^ 2 / 2 := by
     simpa using Nat.choose_le_pow_div (α := ℝ≥0) 2 (Q n)
-  rw [← eval_prfRealGame_xorHashWordMultiQueryReduction family hlength A n hQ]
-  game_trans using [le_rfl, hideal.trans (mul_le_mul_of_nonneg_right hchoose zero_le)]
+  exact (succProbability_multiQueryGame_xorHashWordFamily_choose_le family hlength A n hQ).trans
+    (add_le_add_right (mul_le_mul_of_nonneg_right hchoose zero_le) _)
 
 /-- Boneh–Shoup v0.6, Theorem 7.6, §7.2.3, printed pp. 261–262, for word PRFs with
 `n`-bit keys, fixed-width bit blocks, and a fixed-width unary position prefix. If
