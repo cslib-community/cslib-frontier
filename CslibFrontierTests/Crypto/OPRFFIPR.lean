@@ -103,7 +103,7 @@ example (F : PrimeOrderGroupFamily) (d : F.Desc) (L : ℕ)
         let d' ← setup n
         let k ← PMF.uniformOfFintype (NRUnitKey (F.order d') (inLen n))
         OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun request =>
-            PMF.pure (F.naorReingoldWordOracle d' (nrUnitEval (F.generator d') k) request.2))
+            PMF.pure (F.naorReingoldFunctionOracle d' (nrUnitEval (F.generator d') k) request.2))
           (adv n (F.encDesc d'))) :=
   ⟨rfl, rfl, rfl⟩
 

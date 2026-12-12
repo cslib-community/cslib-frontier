@@ -1433,8 +1433,8 @@ theorem blackPebblingPrice_le_rank_add_one_orPebblingCNF
     (hpreds : ∀ u v, G.Adj u v → u ∈ preds v)
     {t : Cslib.DecisionTree (V × Bool) (Cslib.Logic.PL.Clause (V × Bool))}
     (ht : t.FindsFalsifiedClause (orPebblingCNF verts preds sink)) :
-    Cslib.Pebbling.blackPebblingPrice G sink ≤ t.rank + 1 :=
-  Cslib.Pebbling.blackPebblingPrice_le
+    Cslib.Pebbling.blackPebblingPrice G sink ≤ t.rank + 1 := by
+  exact_mod_cast Cslib.Pebbling.blackPebblingPrice_le
     (blackPebblable_of_findsFalsifiedClause_orPebblingCNF hpreds ht)
 
 /-- The black pebbling price of `sink` is at most `d.strahler + 1` for every tree-like Resolution
@@ -1450,29 +1450,38 @@ theorem blackPebblingPrice_le_strahler_add_one_orPebblingCNF
     blackPebblingPrice_le_rank_add_one_orPebblingCNF hpreds d.findsFalsifiedClause_toDecisionTree
   rwa [← d.strahler_eq_rank_toDecisionTree] at hprice
 
-/-- Every tree-like Resolution refutation `d` of `orPebblingCNF verts preds sink` satisfies
-`2 ^ blackPebblingPrice G sink ≤ d.size + 1`
-[BonetEstebanGalesiJohannsen2000, BenSassonImpagliazzoWigderson2004]. -/
+/-- Every tree-like Resolution refutation `d` of `orPebblingCNF verts preds sink` certifies that
+`blackPebblingPrice G sink` is finite and satisfies `2 ^ (blackPebblingPrice G sink).toNat ≤
+d.size + 1` [BonetEstebanGalesiJohannsen2000, BenSassonImpagliazzoWigderson2004]. -/
 theorem two_pow_blackPebblingPrice_le_size_add_one_orPebblingCNF
     {V : Type*} [DecidableEq V] {G : Digraph V}
     {verts : List V} {preds : V → List V} {sink : V}
     (hpreds : ∀ u v, G.Adj u v → u ∈ preds v)
     (d : (orPebblingCNF verts preds sink).Derivation []) :
-    2 ^ Cslib.Pebbling.blackPebblingPrice G sink ≤ d.size + 1 := by
-  have hle := blackPebblingPrice_le_strahler_add_one_orPebblingCNF hpreds d
-  exact (Nat.pow_le_pow_right (by omega) hle).trans d.two_pow_strahler_add_one_le
+    Cslib.Pebbling.blackPebblingPrice G sink ≠ ⊤ ∧
+      2 ^ (Cslib.Pebbling.blackPebblingPrice G sink).toNat ≤ d.size + 1 := by
+  have hle : Cslib.Pebbling.blackPebblingPrice G sink ≤ ((d.strahler + 1 : ℕ) : ℕ∞) := by
+    exact_mod_cast blackPebblingPrice_le_strahler_add_one_orPebblingCNF hpreds d
+  refine ⟨ne_top_of_le_ne_top (ENat.natCast_ne_top _) hle, ?_⟩
+  exact (Nat.pow_le_pow_right (by omega) (ENat.toNat_le_of_le_natCast hle)).trans
+    d.two_pow_strahler_add_one_le
 
 /-- Every DPLL decision tree `t` finding a falsified clause of `orPebblingCNF verts preds sink`
-has at least `2 ^ (blackPebblingPrice G sink - 1)` leaves [BenSassonImpagliazzoWigderson2004]. -/
+certifies that `blackPebblingPrice G sink` is finite and has at least
+`2 ^ ((blackPebblingPrice G sink).toNat - 1)` leaves [BenSassonImpagliazzoWigderson2004]. -/
 theorem two_pow_blackPebblingPrice_sub_one_le_leafCount_orPebblingCNF
     {V : Type*} [DecidableEq V] {G : Digraph V}
     {verts : List V} {preds : V → List V} {sink : V}
     (hpreds : ∀ u v, G.Adj u v → u ∈ preds v)
     {t : Cslib.DecisionTree (V × Bool) (Cslib.Logic.PL.Clause (V × Bool))}
     (ht : t.FindsFalsifiedClause (orPebblingCNF verts preds sink)) :
-    2 ^ (Cslib.Pebbling.blackPebblingPrice G sink - 1) ≤ t.leafCount := by
-  have hle := blackPebblingPrice_le_rank_add_one_orPebblingCNF hpreds ht
-  have hsub : Cslib.Pebbling.blackPebblingPrice G sink - 1 ≤ t.rank := by omega
+    Cslib.Pebbling.blackPebblingPrice G sink ≠ ⊤ ∧
+      2 ^ ((Cslib.Pebbling.blackPebblingPrice G sink).toNat - 1) ≤ t.leafCount := by
+  have hle : Cslib.Pebbling.blackPebblingPrice G sink ≤ ((t.rank + 1 : ℕ) : ℕ∞) := by
+    exact_mod_cast blackPebblingPrice_le_rank_add_one_orPebblingCNF hpreds ht
+  refine ⟨ne_top_of_le_ne_top (ENat.natCast_ne_top _) hle, ?_⟩
+  have hle_nat := ENat.toNat_le_of_le_natCast hle
+  have hsub : (Cslib.Pebbling.blackPebblingPrice G sink).toNat - 1 ≤ t.rank := by omega
   exact (Nat.pow_le_pow_right (by omega) hsub).trans t.two_pow_rank_le_leafCount
 
 /-- Base-case DPLL leaf lower bound at `h = 0`: every vertex clause is satisfied by `fun _ => true`
@@ -1515,10 +1524,13 @@ theorem two_pow_le_size_add_one_pyramidOrPebblingCNF {h : ℕ}
     have h2 := d.two_mul_leafCount_toDecisionTree
     omega
   | succ h' =>
-    have hlb := two_pow_blackPebblingPrice_le_size_add_one_orPebblingCNF
+    have hlb := (two_pow_blackPebblingPrice_le_size_add_one_orPebblingCNF
       (G := Cslib.Pebbling.pyramid (h' + 1))
-      (fun u v hadj => (PyramidVertex.mem_preds_iff_adj (h' + 1) u v).2 hadj) d
-    rwa [Cslib.Pebbling.blackPebblingPrice_pyramid_top (Nat.succ_ne_zero h')] at hlb
+      (fun u v hadj => (PyramidVertex.mem_preds_iff_adj (h' + 1) u v).2 hadj) d).2
+    rw [Cslib.Pebbling.blackPebblingPrice_pyramid_top (Nat.succ_ne_zero h'),
+      show ((h' + 1 : ℕ) : ℕ∞) + 2 = ((h' + 1 + 2 : ℕ) : ℕ∞) by norm_cast,
+      ENat.toNat_natCast] at hlb
+    exact hlb
 
 /-- DPLL search-tree leaf lower bound on Cook's height-`h` pyramid `Π_h`: for every `h : ℕ`, every
 decision tree `t` finding a falsified clause of `pyramidOrPebblingCNF h` satisfies
@@ -1531,10 +1543,12 @@ theorem two_pow_le_leafCount_pyramidOrPebblingCNF {h : ℕ}
   cases h with
   | zero => exact two_le_leafCount_pyramidOrPebblingCNF_zero ht
   | succ h' =>
-    have hlb := two_pow_blackPebblingPrice_sub_one_le_leafCount_orPebblingCNF
+    have hlb := (two_pow_blackPebblingPrice_sub_one_le_leafCount_orPebblingCNF
       (G := Cslib.Pebbling.pyramid (h' + 1))
-      (fun u v hadj => (PyramidVertex.mem_preds_iff_adj (h' + 1) u v).2 hadj) ht
-    rw [Cslib.Pebbling.blackPebblingPrice_pyramid_top (Nat.succ_ne_zero h')] at hlb
+      (fun u v hadj => (PyramidVertex.mem_preds_iff_adj (h' + 1) u v).2 hadj) ht).2
+    rw [Cslib.Pebbling.blackPebblingPrice_pyramid_top (Nat.succ_ne_zero h'),
+      show ((h' + 1 : ℕ) : ℕ∞) + 2 = ((h' + 1 + 2 : ℕ) : ℕ∞) by norm_cast,
+      ENat.toNat_natCast] at hlb
     have hsub : h' + 1 + 2 - 1 = h' + 1 + 1 := by omega
     rwa [hsub] at hlb
 
@@ -1666,19 +1680,18 @@ private theorem cnf_separation_relabel_of_equiv {V W : Type*} [DecidableEq V] [D
     (hunsat : ¬ φ.Satisfiable)
     (hlen : φ.length = m)
     (hwid : ∀ c ∈ φ, c.width ≤ w)
-    (hsize : φ.RefutableInSize s)
-    (hrwid : φ.RefutableInWidth r)
+    (href : ∃ ls : List (Clause V), φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ s ∧ ∀ c ∈ ls, c.width ≤ r)
     (htree : ∀ d : φ.Derivation [], B_tree ≤ d.size + 1)
     (hdpll : ∀ t : DecisionTree V (Clause V), t.FindsFalsifiedClause φ → B_dpll ≤ t.leafCount) :
     ¬ (φ.relabel e).Satisfiable ∧
     (φ.relabel e).length = m ∧
     (∀ c ∈ φ.relabel e, c.width ≤ w) ∧
-    (φ.relabel e).RefutableInSize s ∧
-    (φ.relabel e).RefutableInWidth r ∧
+    (∃ ls : List (Clause W),
+      (φ.relabel e).IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ s ∧ ∀ c ∈ ls, c.width ≤ r) ∧
     (∀ d : (φ.relabel e).Derivation [], B_tree ≤ d.size + 1) ∧
     (∀ t : DecisionTree W (Clause W),
       t.FindsFalsifiedClause (φ.relabel e) → B_dpll ≤ t.leafCount) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hsat
     exact hunsat ((CNF.satisfiable_relabel e.injective φ).mp hsat)
   · exact (List.length_map _).trans hlen
@@ -1686,8 +1699,12 @@ private theorem cnf_separation_relabel_of_equiv {V W : Type*} [DecidableEq V] [D
     rcases List.mem_map.mp hc with ⟨c₀, hc₀, rfl⟩
     rw [Clause.width_relabel e.injective]
     exact hwid c₀ hc₀
-  · exact hsize.relabel e
-  · exact hrwid.relabel e
+  · obtain ⟨ls, hp, hnil, hlen', hrwid⟩ := href
+    refine ⟨ls.map (Clause.relabel e), hp.relabel e.injective,
+      List.mem_map.2 ⟨[], hnil, rfl⟩, (List.length_map _).trans_le hlen', fun c hc => ?_⟩
+    rcases List.mem_map.mp hc with ⟨c₀, hc₀, rfl⟩
+    rw [Clause.width_relabel e.injective]
+    exact hrwid c₀ hc₀
   · exact treeLike_size_lb_relabel_of_injective e.injective htree
   · exact dpll_leafCount_lb_relabel_of_injective e.injective hdpll
 
@@ -1701,8 +1718,9 @@ theorem pyramid_or_pebbling_tree_vs_general_resolution_separation (h : ℕ) :
     ¬ (pyramidOrPebblingCNF h).Satisfiable ∧
     (pyramidOrPebblingCNF h).length = 2 * h ^ 2 + 3 * h + 3 ∧
     (∀ c ∈ pyramidOrPebblingCNF h, c.width ≤ 4) ∧
-    (pyramidOrPebblingCNF h).RefutableInSize (5 * h ^ 2 + 6 * h + 5) ∧
-    (pyramidOrPebblingCNF h).RefutableInWidth 4 ∧
+    (∃ ls : List (Clause (PyramidVertex h × Bool)),
+      (pyramidOrPebblingCNF h).IsProof ls ∧ [] ∈ ls ∧
+      ls.length ≤ 5 * h ^ 2 + 6 * h + 5 ∧ ∀ c ∈ ls, c.width ≤ 4) ∧
     (∀ d : (pyramidOrPebblingCNF h).Derivation [], 2 ^ (h + 2) ≤ d.size + 1) ∧
     (∀ t : Cslib.DecisionTree (Cslib.Pebbling.PyramidVertex h × Bool)
             (Cslib.Logic.PL.Clause (Cslib.Pebbling.PyramidVertex h × Bool)),
@@ -1710,33 +1728,34 @@ theorem pyramid_or_pebbling_tree_vs_general_resolution_separation (h : ℕ) :
   ⟨not_satisfiable_pyramidOrPebblingCNF h,
     pyramidOrPebblingCNF_length h,
     fun _ hc => width_le_four_pyramidOrPebblingCNF h hc,
-    refutableInSize_pyramidOrPebblingCNF h,
-    refutableInWidth_pyramidOrPebblingCNF h,
+    exists_refutation_pyramidOrPebblingCNF h,
     two_pow_le_size_add_one_pyramidOrPebblingCNF,
     two_pow_le_leafCount_pyramidOrPebblingCNF⟩
 
 /-- Unconditional `Fin ((h + 1) * (h + 2))`-indexed separation theorem for
-`pyramidOrPebblingCNFFin h`
+`pyramidOrPebblingCNFFin h`, bundling a single simultaneous linear-size (`≤ 5 * h ^ 2 + 6 * h + 5`),
+width-`4` general Resolution refutation
 [Cook1974, BonetEstebanGalesiJohannsen2000, BenSassonImpagliazzoWigderson2004, Nordstrom2015]. -/
 theorem pyramidOrPebblingCNFFin_separation (h : ℕ) :
     ¬ (pyramidOrPebblingCNFFin h).Satisfiable ∧
     (pyramidOrPebblingCNFFin h).length = 2 * h ^ 2 + 3 * h + 3 ∧
     (∀ c ∈ pyramidOrPebblingCNFFin h, c.width ≤ 4) ∧
-    (pyramidOrPebblingCNFFin h).RefutableInSize (5 * h ^ 2 + 6 * h + 5) ∧
-    (pyramidOrPebblingCNFFin h).RefutableInWidth 4 ∧
+    (∃ ls : List (Clause (Fin ((h + 1) * (h + 2)))),
+      (pyramidOrPebblingCNFFin h).IsProof ls ∧ [] ∈ ls ∧
+      ls.length ≤ 5 * h ^ 2 + 6 * h + 5 ∧ ∀ c ∈ ls, c.width ≤ 4) ∧
     (∀ d : (pyramidOrPebblingCNFFin h).Derivation [], 2 ^ (h + 2) ≤ d.size + 1) ∧
     (∀ t : DecisionTree (Fin ((h + 1) * (h + 2))) (Clause (Fin ((h + 1) * (h + 2)))),
       t.FindsFalsifiedClause (pyramidOrPebblingCNFFin h) → 2 ^ (h + 1) ≤ t.leafCount) := by
-  obtain ⟨hunsat, hlen, hwid, hsize, hrwid, htree, hdpll⟩ :=
+  obtain ⟨hunsat, hlen, hwid, href, htree, hdpll⟩ :=
     pyramid_or_pebbling_tree_vs_general_resolution_separation h
   exact cnf_separation_relabel_of_equiv (pyramidOrVarEquiv h)
-    hunsat hlen hwid hsize hrwid htree hdpll
+    hunsat hlen hwid href htree hdpll
 
 /-- Unconditional asymptotic superpolynomial separation on `Fin ((h + 1) * (h + 2))`:
 for every polynomial `C * N ^ k`, all sufficiently large pyramids yield unsatisfiable 4-CNFs on
-`N = (h + 1) * (h + 2)` variables with `≤ 2 * N` clauses and general Resolution refutations of
-size `≤ 5 * N` and width `≤ 4`, while every tree-like Resolution refutation has size `> C * N ^ k`
-and every DPLL search tree has leaf count `> C * N ^ k`
+`N = (h + 1) * (h + 2)` variables with `≤ 2 * N` clauses and a general Resolution refutation of
+simultaneous size `≤ 5 * N` and width `≤ 4`, while every tree-like Resolution refutation has size
+`> C * N ^ k` and every DPLL search tree has leaf count `> C * N ^ k`
 [Cook1974, BonetEstebanGalesiJohannsen2000, BenSassonImpagliazzoWigderson2004, Nordstrom2015]. -/
 theorem pyramidOrPebblingCNFFin_superpolynomial_separation (k C : ℕ) :
     ∃ h₀ : ℕ, 1 ≤ h₀ ∧ ∀ h : ℕ, h₀ ≤ h →
@@ -1745,20 +1764,21 @@ theorem pyramidOrPebblingCNFFin_superpolynomial_separation (k C : ℕ) :
       ¬ φ.Satisfiable ∧
       φ.length ≤ 2 * N ∧
       (∀ c ∈ φ, c.width ≤ 4) ∧
-      φ.RefutableInSize (5 * N) ∧
-      φ.RefutableInWidth 4 ∧
+      (∃ ls : List (Clause (Fin N)),
+        φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 5 * N ∧ ∀ c ∈ ls, c.width ≤ 4) ∧
       (∀ d : φ.Derivation [], C * N ^ k < d.size) ∧
       (∀ t : DecisionTree (Fin N) (Clause (Fin N)),
         t.FindsFalsifiedClause φ → C * N ^ k < t.leafCount) := by
   rcases exists_superpoly_pyramid_threshold k C with ⟨h₀, hh₀, hdom⟩
   refine ⟨h₀, hh₀, ?_⟩
   intro h hh
-  obtain ⟨hunsat, hlen, hwid, hsize, hrwid, htree, hdpll⟩ := pyramidOrPebblingCNFFin_separation h
+  obtain ⟨hunsat, hlen, hwid, ⟨ls, hp, hnil, hsz, hrwid⟩, htree, hdpll⟩ :=
+    pyramidOrPebblingCNFFin_separation h
   have hgt := hdom h hh
-  refine ⟨hunsat, ?_, hwid, ?_, hrwid, ?_, ?_⟩
+  refine ⟨hunsat, ?_, hwid, ⟨ls, hp, hnil, hsz.trans (pyramid_res_size_le_five_mul_vars h), hrwid⟩,
+    ?_, ?_⟩
   · rw [hlen]
     exact pyramid_clause_count_le_two_mul_vars h
-  · exact hsize.mono (pyramid_res_size_le_five_mul_vars h)
   · intro d
     have hd := htree d
     have hpow : 2 ^ (h + 2) = 2 * 2 ^ (h + 1) := by

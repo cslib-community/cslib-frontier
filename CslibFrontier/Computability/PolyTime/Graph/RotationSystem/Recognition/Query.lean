@@ -35,8 +35,6 @@ open scoped RotationCertificate
 
 attribute [fun_prop] encFixedRotationInput_graph_polyTime encFixedRotationInput_orders_polyTime
   encFixedRotationInput_mk_polyTime
-attribute [local fun_prop] encFrame_vertexCount_polyTime encFrame_segments_polyTime
-  encFrame_order_polyTime encFrame_mk_polyTime
 
 /-- Binary-indexed endpoint fibers are computed from the actual edge count on all graphs. -/
 theorem fiber_polyTime :
@@ -60,7 +58,7 @@ theorem validate_polyTime :
 /-- Twice subdivision preserves list occurrence identity and is native on every raw input. -/
 theorem subdivide_polyTime :
     ComputableInPolyTime subdivide encFixedRotationInput (encList encSegment) := by
-  polytime [subdivide, encSegment]
+  polytime [subdivide]
 
 private theorem centerBlocks_polyTime :
     ComputableInPolyTime centerBlocks encFixedRotationInput (encList encNat) := by
@@ -108,10 +106,7 @@ private theorem row_polyTime :
       row p.1.1 p.1.2 p.2)
       (encProd (encProd encFrame (encProd encSegment encUnary)) (encProd encSegment encUnary))
       (encAffineEquation encNat) := by
-  refine ComputableInPolyTime.of_enc_eq (encMid := encProd (encList encNat) encBool)
-    (f := fun p : (Frame × (Segment × ℕ)) × (Segment × ℕ) =>
-      ((row p.1.1 p.1.2 p.2).vars, (row p.1.1 p.1.2 p.2).rhs)) ?_ fun _ => rfl
-  polytime [row, encSegment]
+  polytime [row]
 
 attribute [local fun_prop] row_polyTime
 

@@ -69,9 +69,11 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.loop_invariant`: decreasing-measure `while`-loop rule
   with a per-address-space peak frontier bound checked when exiting immediately from the initial
   state.
-* `Cslib.WordRAM.AddressSpace.CodeExecPeak.weaken`,
-  `Cslib.WordRAM.AddressSpace.CodeExecPeak.mapSimulates`: zero-overhead transport along pointwise
-  `≤` on `AddressSpaceSig` and `Basis.Simulates`.
+* `Cslib.WordRAM.AddressSpace.CodeExecPeak.map`,
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.weaken`,
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.mapSimulates`: zero-overhead transport along atom,
+  condition, and address-space-preserving state maps, specialized to pointwise `≤` on
+  `AddressSpaceSig` and `Basis.Simulates`.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.of_program_exec`: lifting deterministic, grow-free and
   `rand`-free `Cslib.Program.Exec` derivations into `CodeExecPeak` with exact initial peak
   frontiers.
@@ -610,31 +612,49 @@ theorem CodeExecPeak.loop_invariant [DecidableEq ι] {w stepBound : ℕ}
         (post := fun y peak => inv y ∧ ¬cond.Holds ⟨y.regs, fun _ => 0⟩ ∧ ∀ t, peak t ≤ peakBound t)
         hc ⟨hx, hc, hfront hc⟩).mono (fun _ _ hp => hp) (Nat.le_add_left _ _)
 
-private theorem CodeExecPeak.mapAtoms [DecidableEq ι] {w bound : ℕ} {c : Code σ₁ B r}
-    {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop}
-    (f : Atom σ₁ B r → Atom σ₂ B' r)
-    (hop : ∀ (o : Op σ₁ B r) (a b : Data ι r), o.eval w a = some b →
-      ∃ o' : Op σ₂ B' r, f (.op o) = .op o' ∧ o'.eval w a = some b)
-    (hgrow : ∀ (d : Fin r) (t : ι) (ht : (σ₁ t).canGrow = true),
-      ∃ ht' : (σ₂ t).canGrow = true, f (.grow d t ht) = .grow d t ht')
+/-- Transport `CodeExecPeak` along atom, condition, and address-space-preserving state maps with
+zero step overhead. -/
+theorem CodeExecPeak.map [DecidableEq ι] {w bound r₁ r₂ : ℕ} {c : Code σ₁ B r₁}
+    {x : Data ι r₁} {post : Data ι r₁ → (ι → ℕ) → Prop}
+    (fAtom : Atom σ₁ B r₁ → Atom σ₂ B' r₂) (fCond : Cond r₁ → Cond r₂)
+    (state : Data ι r₁ → Data ι r₂)
+    (hstore : ∀ a, (state a).addressSpaces = a.addressSpaces)
+    (hop : ∀ (o : Op σ₁ B r₁) (a b : Data ι r₁), o.eval w a = some b →
+      ∃ o' : Op σ₂ B' r₂, fAtom (.op o) = .op o' ∧ o'.eval w (state a) = some (state b))
+    (hgrow : ∀ (d : Fin r₁) (t : ι) (ht : (σ₁ t).canGrow = true),
+      ∃ (d' : Fin r₂) (ht' : (σ₂ t).canGrow = true),
+        fAtom (.grow d t ht) = .grow d' t ht' ∧
+        ∀ (a : Data ι r₁) (t' : AddressSpace),
+          state ((a.setAddressSpace t t').set d (a.addressSpaces t).frontier) =
+            ((state a).setAddressSpace t t').set d' (a.addressSpaces t).frontier)
+    (hcond : ∀ (cd : Cond r₁) (a : Data ι r₁),
+      (fCond cd).Holds ⟨(state a).regs, fun _ => 0⟩ ↔ cd.Holds ⟨a.regs, fun _ => 0⟩)
     (h : CodeExecPeak w c x post bound) :
-    CodeExecPeak w (c.map f id) x post bound := by
+    CodeExecPeak w (c.map fAtom fCond) (state x)
+      (fun z peak => ∃ y, post y peak ∧ z = state y) bound := by
   induction h with
-  | skip hp => exact .skip hp
+  | skip hp => exact .skip ⟨_, hstore _ ▸ hp, rfl⟩
   | @op o _ _ _ heval hp =>
     obtain ⟨o', hf, heval'⟩ := hop o _ _ heval
-    simpa only [Cslib.Program.Code.map, hf] using CodeExecPeak.op heval' hp
-  | @grow d t ht _ _ hfit hp =>
-    obtain ⟨ht', hf⟩ := hgrow d t ht
-    simpa only [Cslib.Program.Code.map, hf] using CodeExecPeak.grow (ht := ht') hfit hp
-  | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
-  | branch_pos hc _ ih => exact .branch_pos hc ih
-  | branch_neg hc _ ih => exact .branch_neg hc ih
-  | loop_exit hc hp => exact .loop_exit hc hp
-  | loop_iter hc _ _ ihb ihl => exact .loop_iter hc ihb ihl
-  | loopUntil_exit hc hp => exact .loopUntil_exit hc hp
-  | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc ihb ihl
-  | mono _ hpost hb ih => exact ih.mono hpost hb
+    simpa only [Cslib.Program.Code.map, hf] using
+      CodeExecPeak.op heval' ⟨_, hstore _ ▸ hp, rfl⟩
+  | @grow d t ht a _ hfit hp =>
+    obtain ⟨d', ht', hf, hst⟩ := hgrow d t ht
+    rw [Cslib.Program.Code.map, hf]
+    refine .grow (hstore a ▸ hfit) fun v t' hpush => ?_
+    have heq := hst a t'
+    rw [hstore a] at hpush ⊢
+    exact ⟨_, by simpa only [← heq, hstore] using hp v t' hpush, heq.symm⟩
+  | seq _ _ ih₁ ih₂ => exact .seq ih₁ fun _ peak₁ ⟨y, hy, hz⟩ => hz ▸ ih₂ y peak₁ hy
+  | branch_pos hc _ ih => exact .branch_pos ((hcond _ _).mpr hc) ih
+  | branch_neg hc _ ih => exact .branch_neg (mt (hcond _ _).mp hc) ih
+  | loop_exit hc hp => exact .loop_exit (mt (hcond _ _).mp hc) ⟨_, hstore _ ▸ hp, rfl⟩
+  | loop_iter hc _ _ ihb ihl =>
+    exact .loop_iter ((hcond _ _).mpr hc) ihb fun _ peak₁ ⟨y, hy, hz⟩ => hz ▸ ihl y peak₁ hy
+  | loopUntil_exit hc hp => exact .loopUntil_exit ((hcond _ _).mpr hc) ⟨_, hstore _ ▸ hp, rfl⟩
+  | loopUntil_iter hc _ _ ihb ihl =>
+    exact .loopUntil_iter (mt (hcond _ _).mp hc) ihb fun _ peak₁ ⟨y, hy, hz⟩ => hz ▸ ihl y peak₁ hy
+  | mono _ hpost hb ih => exact ih.mono (fun _ _ ⟨y, hy, hz⟩ => ⟨y, hpost y _ hy, hz⟩) hb
 
 /-- Weakening a structured program's address space signature preserves `CodeExecPeak` with zero step
 overhead. -/
@@ -642,11 +662,12 @@ theorem CodeExecPeak.weaken [DecidableEq ι] {w bound : ℕ} {c : Code σ₁ B r
     {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop}
     (hσ : σ₁ ≤ σ₂) (h : CodeExecPeak w c x post bound) :
     CodeExecPeak w (c.weaken hσ) x post bound :=
-  h.mapAtoms (Atom.weaken hσ)
+  (h.map (Atom.weaken hσ) id id (fun _ => rfl)
     (fun o _ _ he => ⟨o.weaken hσ, rfl, by simpa using he⟩)
-    (fun _ t ht =>
+    (fun d t ht =>
       let ⟨_, hgrow, _⟩ := hσ t
-      ⟨hgrow ht, rfl⟩)
+      ⟨d, hgrow ht, rfl, fun _ _ => rfl⟩)
+    (fun _ _ => Iff.rfl)).mono (fun _ _ ⟨_, hp, rfl⟩ => hp) le_rfl
 
 /-- Translating a structured program along a basis simulation preserves `CodeExecPeak` with zero
 step overhead. -/
@@ -654,9 +675,10 @@ theorem CodeExecPeak.mapSimulates [DecidableEq ι] {w bound : ℕ} {c : Code σ 
     {x : Data ι r} {post : Data ι r → (ι → ℕ) → Prop}
     (φ : B.Simulates B') (h : CodeExecPeak w c x post bound) :
     CodeExecPeak w (c.mapSimulates φ) x post bound :=
-  h.mapAtoms (Atom.mapSimulates φ)
+  (h.map (Atom.mapSimulates φ) id id (fun _ => rfl)
     (fun o _ _ he => ⟨o.mapSimulates φ, rfl, Op.eval_mapSimulates_of_some φ he⟩)
-    (fun _ _ ht => ⟨ht, rfl⟩)
+    (fun d _ ht => ⟨d, ht, rfl, fun _ _ => rfl⟩)
+    (fun _ _ => Iff.rfl)).mono (fun _ _ ⟨_, hp, rfl⟩ => hp) le_rfl
 
 /-- Lift a deterministic, grow-free and `rand`-free `Cslib.Program.Exec` derivation into
 `CodeExecPeak`, preserving the initial per-address-space frontiers as exact peaks. -/

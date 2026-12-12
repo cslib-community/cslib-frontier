@@ -138,7 +138,8 @@ noncomputable abbrev coinFlipFunc : OptFunctionality (Fin 2) (fun _ => PUnit) (f
 adversary learns the unbiased coin `b` first, outputs `b`, and delivers `some true` to honest
 parties when `b = true` while aborting (`none`) when `b = false`. When `C = ∅`, honest parties
 receive `some b`. -/
-noncomputable abbrev unfairCoinModel : RealModel (Fin 2) (fun _ => PUnit) (fun _ => Bool) where
+noncomputable abbrev unfairCoinModel :
+    RealModel.{0, 0} (Fin 2) (fun _ => PUnit) (fun _ => Bool) where
   Adv _ := PUnit
   AdvOut _ := Bool
   exec {C} _ _ :=
@@ -271,7 +272,8 @@ noncomputable abbrev constFalseFunc : OptFunctionality (Fin 2) (fun _ => PUnit) 
 
 /-- Protocol that delivers `some false` with probability `3 / 4` and `some true` with probability
 `1 / 4` (built from a uniform draw on `Fin 4`). -/
-noncomputable abbrev noisyConstModel : RealModel (Fin 2) (fun _ => PUnit) (fun _ => Bool) where
+noncomputable abbrev noisyConstModel :
+    RealModel.{0, 0} (Fin 2) (fun _ => PUnit) (fun _ => Bool) where
   Adv _ := PUnit
   AdvOut _ := PUnit
   exec _ _ :=
@@ -324,7 +326,7 @@ noncomputable abbrev ignoreInputFunc : OptFunctionality (Fin 2) (fun _ => Bool) 
   OptFunctionality.ofDeterministic fun _ _ => false
 
 /-- Leaky protocol that hands honest party `1`'s private input `t 1` directly to adversary `{0}`. -/
-noncomputable abbrev leakyRealModel : RealModel (Fin 2) (fun _ => Bool) (fun _ => Bool) where
+noncomputable abbrev leakyRealModel : RealModel.{0, 0} (Fin 2) (fun _ => Bool) (fun _ => Bool) where
   Adv _ := PUnit
   AdvOut _ := Bool
   exec _ t := PMF.pure ⟨fun _ _ => some false, t 1⟩
@@ -468,7 +470,8 @@ end BGWBridge
 
 /-- Trivial do-nothing protocol that never evaluates any functionality and unconditionally aborts
 for every coalition `C`, including the empty coalition `C = ∅`. -/
-noncomputable abbrev alwaysAbortModel : RealModel (Fin 2) (fun _ => Bool) (fun _ => Bool) where
+noncomputable abbrev alwaysAbortModel :
+    RealModel.{0, 0} (Fin 2) (fun _ => Bool) (fun _ => Bool) where
   Adv _ := PUnit
   AdvOut _ := PUnit
   exec _ _ := PMF.pure ⟨fun _ _ => none, PUnit.unit⟩

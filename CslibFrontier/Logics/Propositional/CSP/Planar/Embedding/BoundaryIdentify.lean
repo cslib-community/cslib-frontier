@@ -51,7 +51,7 @@ private theorem identifyFirstTwo_o_var (F : CSP Rel V) {n : ℕ} (v : Fin (n + 2
   have he : (appendOfFnOccurrenceEquiv (F.map (fun c => Constraint.mk (some c.rel) c.scope)) none
       (fun i : Fin (n + 2) => v i.rev) (Sum.inr (Fin.last (n + 1)))).var =
       v (Fin.last (n + 1)).rev :=
-    congrArg (fun record => record.2.2)
+    congrArg OccurrenceRecord.var
       (record_appendOfFnOccurrenceEquiv_inr (F.map (fun c => Constraint.mk (some c.rel) c.scope))
         none (fun i : Fin (n + 2) => v i.rev) (Fin.last (n + 1)))
   rw [he]
@@ -66,7 +66,7 @@ private theorem identifyFirstTwo_p_var (F : CSP Rel V) {n : ℕ} (v : Fin (n + 2
   have he : (appendOfFnOccurrenceEquiv (F.map (fun c => Constraint.mk (some c.rel) c.scope)) none
       (fun i : Fin (n + 2) => v i.rev) (Sum.inr ⟨n, by omega⟩)).var =
       v (⟨n, by omega⟩ : Fin (n + 2)).rev :=
-    congrArg (fun record => record.2.2)
+    congrArg OccurrenceRecord.var
       (record_appendOfFnOccurrenceEquiv_inr (F.map (fun c => Constraint.mk (some c.rel) c.scope))
         none (fun i : Fin (n + 2) => v i.rev) ⟨n, by omega⟩)
   rw [he]
@@ -97,7 +97,7 @@ private theorem identifyFirstTwo_kernel {F : CSP Rel V} {n : ℕ} {v : Fin (n + 
       f a = f b ↔ Function.update id p.var o.var a = Function.update id p.var o.var b := by
   intro B scope S o p a ha b hb
   have hsource : S = probeBody F (List.ofFn v) := by
-    simp only [S, B, scope, probeBody, List.reverse_ofFn]
+    simp only [S, B, scope, probeBody, Cslib.ForMathlib.List.reverse_ofFn]
   rw [identifyFirstTwo_o_var F v, identifyFirstTwo_p_var F v]
   apply hk
   · simpa only [hsource, vars_probeBody, List.mem_append, List.mem_reverse] using ha
@@ -120,7 +120,7 @@ noncomputable def Witness.identifyFirstTwoOfFn {F : CSP Rel V} {n : ℕ}
   let hne : o.var ≠ p.var := by
     rwa [identifyFirstTwo_o_var F v, identifyFirstTwo_p_var F v]
   let hsource : S = probeBody F (List.ofFn v) := by
-    simp only [S, B, scope, probeBody, List.reverse_ofFn]
+    simp only [S, B, scope, probeBody, Cslib.ForMathlib.List.reverse_ofFn]
   let hkernel := identifyFirstTwo_kernel hk
   let hs : verifyRotationCertificate S w.certificate = true := by
     rw [hsource]; exact w.probe_accepted

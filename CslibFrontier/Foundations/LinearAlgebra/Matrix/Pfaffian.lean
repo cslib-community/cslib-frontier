@@ -13,45 +13,44 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.GroupTheory.Perm.Sign
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.LinearAlgebra.Matrix.Transvection
-import Mathlib.RingTheory.Localization.FractionRing
 
 /-!
 # Pfaffian of an alternating matrix and Cayley's identity
 
-Defines the Pfaffian `Matrix.pfaffian` of a `(2 * m) × (2 * m)` matrix over any commutative ring
-`R` via the Wick expansion `Cslib.Pfaffian.wick` along `List.finRange (2 * m)`, and proves:
+Defines the Pfaffian `Cslib.ForMathlib.Matrix.pfaffian` of a `(2 * m) × (2 * m)` matrix over any
+commutative ring `R` via the Wick expansion `Cslib.Pfaffian.wick` along `List.finRange (2 * m)`, and
+proves:
 
 1. **Cayley's identity (`Matrix.pfaffian_sq`)**: for every alternating matrix `A` (`Aᵀ = -A` and
    `∀ i, A i i = 0`) over every commutative ring `R` (including characteristic `2`),
-   `A.pfaffian ^ 2 = A.det` [Cayley1849].
+   `pfaffian A ^ 2 = A.det` [Cayley1849].
 2. **Standard symplectic block matrix (`Matrix.stdSkew`)**: `Matrix.pfaffian_stdSkew` proves
-   `(Matrix.stdSkew m).pfaffian = 1`.
-3. **Congruence and functoriality**: `Matrix.pfaffian_map` and `Matrix.pfaffian_submatrix_perm`
-   lift `Cslib.Pfaffian.map_wick` and `Cslib.Pfaffian.wick_ofFn_comp_perm` to matrices.
+   `pfaffian (Matrix.stdSkew m) = 1`.
+3. **Congruence and functoriality**: `Cslib.ForMathlib.Matrix.pfaffian_map` and
+   `Cslib.ForMathlib.Matrix.pfaffian_submatrix_perm` lift `Cslib.Pfaffian.map_wick` and
+   `Cslib.Pfaffian.wick_ofFn_comp_perm` to matrices.
 
 ## Main definitions
 
-* `Matrix.pfaffian`: the Pfaffian of a `(2 * m) × (2 * m)` matrix over any `[CommRing R]`,
-  defined via `Cslib.Pfaffian.wick`.
+* `Cslib.ForMathlib.Matrix.pfaffian`: the Pfaffian of a `(2 * m) × (2 * m)` matrix over any
+  `[CommRing R]`, defined via `Cslib.Pfaffian.wick`.
 * `Matrix.stdSkew`: block-diagonal `[[0, 1], [-1, 0]]` alternating matrix of order `2 * m`.
 
 ## Main results
 
 * `Matrix.pfaffian_zero`: the Pfaffian of a `0 × 0` matrix is `1`.
-* `Matrix.pfaffian_map`: `pfaffian` commutes with ring homomorphisms.
-* `Matrix.pfaffian_submatrix_perm`: congruent permutation scales `pfaffian` by the permutation sign.
-* `Matrix.pfaffian_stdSkew`: `(Matrix.stdSkew m).pfaffian = 1`.
+* `Cslib.ForMathlib.Matrix.pfaffian_map`: `pfaffian` commutes with ring homomorphisms.
+* `Cslib.ForMathlib.Matrix.pfaffian_submatrix_perm`: congruent permutation scales `pfaffian` by the
+  permutation sign.
+* `Matrix.pfaffian_stdSkew`: `pfaffian (Matrix.stdSkew m) = 1`.
 * `Matrix.skewPerturb`, `Matrix.skewPerturb_pfaffian_recurrence`: polynomial perturbation and
   quadratic recurrence for `J_{2m} + X • B`.
 * `Matrix.lagrangePolyInt`: division-free `N!`-scaled integer Lagrange basis polynomials.
-* `Matrix.pfaffian_sq`: `A.pfaffian ^ 2 = A.det` for alternating matrices over every `CommRing`.
+* `Matrix.pfaffian_sq`: `pfaffian A ^ 2 = A.det` for alternating matrices over every `CommRing`.
 
 ## References
 
@@ -60,9 +59,9 @@ Defines the Pfaffian `Matrix.pfaffian` of a `(2 * m) × (2 * m)` matrix over any
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Equiv Equiv.Perm Finset
+open _root_.Matrix Equiv Equiv.Perm
 
 /-! ### Definition and basic properties via `Cslib.Pfaffian.wick` -/
 
@@ -72,15 +71,10 @@ Wick expansion (`Cslib.Pfaffian.wick`) along `List.finRange (2 * m)`. -/
     (A : Matrix (Fin (2 * m)) (Fin (2 * m)) R) : R :=
   Cslib.Pfaffian.wick (fun i j => A i j) (List.finRange (2 * m))
 
-/-- `Matrix.pfaffian` of the empty `0 × 0` matrix is `1`. -/
-@[simp] theorem pfaffian_zero {R : Type*} [CommRing R]
-    (A : Matrix (Fin (2 * 0)) (Fin (2 * 0)) R) : A.pfaffian = 1 :=
-  Cslib.Pfaffian.wick_nil _
-
-/-- `Matrix.pfaffian` commutes with every ring homomorphism. -/
+/-- `Cslib.ForMathlib.Matrix.pfaffian` commutes with every ring homomorphism. -/
 theorem pfaffian_map {R S : Type*} [CommRing R] [CommRing S] {m : ℕ}
     (f : R →+* S) (A : Matrix (Fin (2 * m)) (Fin (2 * m)) R) :
-    (A.map f).pfaffian = f A.pfaffian :=
+    pfaffian (A.map f) = f (pfaffian A) :=
   (Cslib.Pfaffian.map_wick f (fun i j => A i j) (List.finRange (2 * m))).symm
 
 /-- Congruent permutation of rows and columns scales the Pfaffian of a skew-symmetric matrix by
@@ -88,13 +82,24 @@ the sign of the permutation. -/
 theorem pfaffian_submatrix_perm {R : Type*} [CommRing R] {m : ℕ}
     {A : Matrix (Fin (2 * m)) (Fin (2 * m)) R} (hA : Aᵀ = -A)
     (σ : Perm (Fin (2 * m))) :
-    (A.submatrix σ σ).pfaffian = (Perm.sign σ : ℤ) * A.pfaffian := by
+    pfaffian (A.submatrix σ σ) = (Perm.sign σ : ℤ) * pfaffian A := by
   have hskew : ∀ x y, A y x = -A x y := fun x y => by
     simpa only [transpose_apply, Matrix.neg_apply] using congrFun (congrFun hA x) y
   unfold pfaffian
   rw [show (fun x y => A.submatrix σ σ x y) = fun x y => A (σ x) (σ y) from rfl,
     ← Cslib.Pfaffian.wick_map (fun x y => A x y) σ, ← List.ofFn_id (n := 2 * m), List.map_ofFn]
   exact Cslib.Pfaffian.wick_ofFn_comp_perm hskew id σ
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+open Equiv Equiv.Perm Finset Cslib.ForMathlib.Matrix
+
+/-- `Cslib.ForMathlib.Matrix.pfaffian` of the empty `0 × 0` matrix is `1`. -/
+@[simp] theorem pfaffian_zero {R : Type*} [CommRing R]
+    (A : Matrix (Fin (2 * 0)) (Fin (2 * 0)) R) : pfaffian A = 1 :=
+  Cslib.Pfaffian.wick_nil _
 
 /-! ### Transvection invariance and block-diagonal expansion -/
 
@@ -137,7 +142,7 @@ private theorem not_nodup_map_some_replace {α : Type*} {i j : α} {p q : List �
 private theorem pfaffian_transvection {R : Type*} [CommRing R] {m : ℕ}
     {A : Matrix (Fin (2 * m)) (Fin (2 * m)) R} (hA : Aᵀ = -A) (hdiag : ∀ k, A k k = 0)
     {i j : Fin (2 * m)} (hij : i ≠ j) (c : R) :
-    (transvection i j c * A * (transvection i j c)ᵀ).pfaffian = A.pfaffian := by
+    pfaffian (transvection i j c * A * (transvection i j c)ᵀ) = pfaffian A := by
   have hskew : ∀ x y, A y x = -A x y := fun x y => by
     simpa only [transpose_apply, Matrix.neg_apply] using congrFun (congrFun hA x) y
   let k : Option (Fin (2 * m)) → Option (Fin (2 * m)) → R
@@ -211,7 +216,7 @@ private theorem finRange_two_mul_succ (m : ℕ) :
 private theorem pfaffian_blockDiag {R : Type*} [CommRing R] {m : ℕ}
     {A : Matrix (Fin (2 * (m + 1))) (Fin (2 * (m + 1))) R}
     (h0 : ∀ k : Fin (2 * m), A ⟨0, by omega⟩ (shiftTwo k) = 0) :
-    A.pfaffian = A ⟨0, by omega⟩ ⟨1, by omega⟩ * (A.submatrix shiftTwo shiftTwo).pfaffian := by
+    pfaffian A = A ⟨0, by omega⟩ ⟨1, by omega⟩ * pfaffian (A.submatrix shiftTwo shiftTwo) := by
   unfold pfaffian
   rw [finRange_two_mul_succ, Cslib.Pfaffian.wick_cons, Cslib.Pfaffian.contract_cons,
     Cslib.Pfaffian.contract_eq_zero _ _ fun y hy => by
@@ -249,7 +254,7 @@ theorem stdSkew_diag {R : Type*} [CommRing R] (m : ℕ) (i : Fin (2 * m)) :
 
 /-- The Pfaffian of the standard symplectic block matrix `stdSkew m` is `1`. -/
 @[simp] theorem pfaffian_stdSkew {R : Type*} [CommRing R] (m : ℕ) :
-    (stdSkew (R := R) m).pfaffian = 1 := by
+    pfaffian (stdSkew (R := R) m) = 1 := by
   induction m with
   | zero => exact pfaffian_zero _
   | succ m ih =>
@@ -270,7 +275,7 @@ theorem stdSkew_diag {R : Type*} [CommRing R] (m : ℕ) (i : Fin (2 * m)) :
       split_ifs <;> first | rfl | (exfalso; omega)
     rw [h01, one_mul, hsub, ih]
 
-/-! ### Cayley's identity `A.pfaffian ^ 2 = A.det` -/
+/-! ### Cayley's identity `pfaffian A ^ 2 = A.det` -/
 
 private theorem det_blockDiag_two {R : Type*} [CommRing R] {m : ℕ}
     {A : Matrix (Fin (2 * (m + 1))) (Fin (2 * (m + 1))) R}
@@ -309,7 +314,7 @@ private theorem transvection_conj_alternating {R : Type*} [CommRing R] {m : ℕ}
     {r u : Fin (2 * m)} (hru : r ≠ u) (c : R)
     {N : Matrix (Fin (2 * m)) (Fin (2 * m)) R} (hN_skew : Nᵀ = -N) (hN_diag : ∀ i, N i i = 0) :
     let N' := transvection r u c * N * (transvection r u c)ᵀ
-    N'ᵀ = -N' ∧ (∀ i, N' i i = 0) ∧ N'.pfaffian = N.pfaffian ∧ N'.det = N.det ∧
+    N'ᵀ = -N' ∧ (∀ i, N' i i = 0) ∧ pfaffian N' = pfaffian N ∧ N'.det = N.det ∧
     (∀ p q, p ≠ r → q ≠ r → N' p q = N p q) ∧
     (∀ p, p ≠ r → N' p r = N p r + c * N p u) := by
   refine ⟨?_, ?_, pfaffian_transvection hN_skew hN_diag hru c, ?_, ?_, ?_⟩
@@ -337,7 +342,7 @@ private theorem exists_clear_first_two_rows {F : Type*} [Field F] {m : ℕ}
       ∃ M : Matrix (Fin (2 * (m + 1))) (Fin (2 * (m + 1))) F,
         Mᵀ = -M ∧ (∀ i, M i i = 0) ∧
         M ⟨0, by omega⟩ ⟨1, by omega⟩ = A₁ ⟨0, by omega⟩ ⟨1, by omega⟩ ∧
-        M.pfaffian = A₁.pfaffian ∧ M.det = A₁.det ∧
+        pfaffian M = pfaffian A₁ ∧ M.det = A₁.det ∧
         (∀ k : Fin (2 * m), k.val < t →
           M ⟨0, by omega⟩ (shiftTwo k) = 0 ∧ M ⟨1, by omega⟩ (shiftTwo k) = 0) := by
   set a : F := A₁ ⟨0, by omega⟩ ⟨1, by omega⟩
@@ -354,7 +359,7 @@ private theorem exists_clear_first_two_rows {F : Type*} [Field F] {m : ℕ}
     let M₁ := transvection r ⟨1, by omega⟩ (-(M ⟨0, by omega⟩ r) / a) * M *
       (transvection r ⟨1, by omega⟩ (-(M ⟨0, by omega⟩ r) / a))ᵀ
     obtain ⟨hM₁_skew, hM₁_diag, hM₁_pf, hM₁_det, hM₁_eq, hM₁_col⟩ :
-        M₁ᵀ = -M₁ ∧ (∀ i, M₁ i i = 0) ∧ M₁.pfaffian = M.pfaffian ∧ M₁.det = M.det ∧
+        M₁ᵀ = -M₁ ∧ (∀ i, M₁ i i = 0) ∧ pfaffian M₁ = pfaffian M ∧ M₁.det = M.det ∧
         (∀ p q, p ≠ r → q ≠ r → M₁ p q = M p q) ∧
         (∀ p, p ≠ r → M₁ p r = M p r + (-(M ⟨0, by omega⟩ r) / a) * M p ⟨1, by omega⟩) :=
       transvection_conj_alternating hr1 (-(M ⟨0, by omega⟩ r) / a) hM_skew hM_diag
@@ -365,7 +370,7 @@ private theorem exists_clear_first_two_rows {F : Type*} [Field F] {m : ℕ}
     let M₂ := transvection r ⟨0, by omega⟩ (M₁ ⟨1, by omega⟩ r / a) * M₁ *
       (transvection r ⟨0, by omega⟩ (M₁ ⟨1, by omega⟩ r / a))ᵀ
     obtain ⟨hM₂_skew, hM₂_diag, hM₂_pf, hM₂_det, hM₂_eq, hM₂_col⟩ :
-        M₂ᵀ = -M₂ ∧ (∀ i, M₂ i i = 0) ∧ M₂.pfaffian = M₁.pfaffian ∧ M₂.det = M₁.det ∧
+        M₂ᵀ = -M₂ ∧ (∀ i, M₂ i i = 0) ∧ pfaffian M₂ = pfaffian M₁ ∧ M₂.det = M₁.det ∧
         (∀ p q, p ≠ r → q ≠ r → M₂ p q = M₁ p q) ∧
         (∀ p, p ≠ r → M₂ p r = M₁ p r + (M₁ ⟨1, by omega⟩ r / a) * M₁ p ⟨0, by omega⟩) :=
       transvection_conj_alternating hr0 (M₁ ⟨1, by omega⟩ r / a) hM₁_skew hM₁_diag
@@ -388,7 +393,7 @@ private theorem exists_clear_first_two_rows {F : Type*} [Field F] {m : ℕ}
 
 private theorem pfaffian_sq_of_field {F : Type*} [Field F] :
     ∀ {m : ℕ} (A : Matrix (Fin (2 * m)) (Fin (2 * m)) F),
-      Aᵀ = -A → (∀ i, A i i = 0) → A.pfaffian ^ 2 = A.det
+      Aᵀ = -A → (∀ i, A i i = 0) → pfaffian A ^ 2 = A.det
   | 0, A, _, _ => by simp [pfaffian_zero]
   | m + 1, A, hA, hdiag => by
     by_cases hrow : ∀ j : Fin (2 * (m + 1)), A ⟨0, by omega⟩ j = 0
@@ -399,7 +404,7 @@ private theorem pfaffian_sq_of_field {F : Type*} [Field F] :
       have hj₀_ne0 : j₀ ≠ ⟨0, by omega⟩ := fun h => hj₀ (h ▸ hdiag _)
       have hswap_step : ∃ A₁ : Matrix (Fin (2 * (m + 1))) (Fin (2 * (m + 1))) F,
           A₁ᵀ = -A₁ ∧ (∀ i, A₁ i i = 0) ∧ A₁ ⟨0, by omega⟩ ⟨1, by omega⟩ ≠ 0 ∧
-          A₁.pfaffian ^ 2 = A.pfaffian ^ 2 ∧ A₁.det = A.det := by
+          pfaffian A₁ ^ 2 = pfaffian A ^ 2 ∧ A₁.det = A.det := by
         by_cases h1 : j₀ = ⟨1, by omega⟩
         · exact ⟨A, hA, hdiag, h1 ▸ hj₀, rfl, rfl⟩
         · let sw : Perm (Fin (2 * (m + 1))) := Equiv.swap ⟨1, by omega⟩ j₀
@@ -434,10 +439,10 @@ private theorem pfaffian_sq_of_field {F : Type*} [Field F] :
 
 /-- **Cayley's Pfaffian identity** [Cayley1849]: for every alternating `(2 * m) × (2 * m)` matrix
 `A` (`Aᵀ = -A` and `∀ i, A i i = 0`) over any commutative ring `R` (including characteristic `2`),
-`A.pfaffian ^ 2 = A.det`. -/
+`pfaffian A ^ 2 = A.det`. -/
 theorem pfaffian_sq {R : Type*} [CommRing R] {m : ℕ}
     {A : Matrix (Fin (2 * m)) (Fin (2 * m)) R} (hA : Aᵀ = -A) (hdiag : ∀ i, A i i = 0) :
-    A.pfaffian ^ 2 = A.det := by
+    pfaffian A ^ 2 = A.det := by
   let σ := Fin (2 * m) × Fin (2 * m)
   let G : Matrix (Fin (2 * m)) (Fin (2 * m)) (MvPolynomial σ ℤ) :=
     Matrix.of fun i j =>
@@ -454,16 +459,16 @@ theorem pfaffian_sq {R : Type*} [CommRing R] {m : ℕ}
   have hG_diag : ∀ i, G i i = 0 := fun i => by simp [G]
   let K := FractionRing (MvPolynomial σ ℤ)
   let ι : MvPolynomial σ ℤ →+* K := algebraMap (MvPolynomial σ ℤ) K
-  have hK : (G.map ι).pfaffian ^ 2 = (G.map ι).det := by
+  have hK : pfaffian (G.map ι) ^ 2 = (G.map ι).det := by
     refine pfaffian_sq_of_field (G.map ι) ?_ (fun i => by simp [hG_diag])
     ext i j
     simp only [transpose_apply, map_apply, Matrix.neg_apply, ← map_neg]
     simpa only [transpose_apply, Matrix.neg_apply] using
       congrArg ι (congrFun (congrFun hG_skew i) j)
-  have hK' : ι (G.pfaffian ^ 2) = ι G.det := by
+  have hK' : ι (pfaffian G ^ 2) = ι G.det := by
     rw [map_pow, ← pfaffian_map, RingHom.map_det]
     exact hK
-  have hG_id : G.pfaffian ^ 2 = G.det := IsFractionRing.injective (MvPolynomial σ ℤ) K hK'
+  have hG_id : pfaffian G ^ 2 = G.det := IsFractionRing.injective (MvPolynomial σ ℤ) K hK'
   let ev : MvPolynomial σ ℤ →+* R := MvPolynomial.eval₂Hom (Int.castRingHom R) fun p => A p.1 p.2
   have hmapG : G.map ev = A := by
     ext i j
@@ -489,7 +494,7 @@ theorem pfaffian_sq {R : Type*} [CommRing R] {m : ℕ}
 
 theorem skewPerturb_pfaffian_sq {R : Type*} [CommRing R] {m : ℕ}
     {B : Matrix (Fin (2 * m)) (Fin (2 * m)) R} (hB : Bᵀ = -B) (hdiag : ∀ i, B i i = 0) :
-    (skewPerturb B).pfaffian ^ 2 = (skewPerturb B).det := by
+    pfaffian (skewPerturb B) ^ 2 = (skewPerturb B).det := by
   refine pfaffian_sq ?_ ?_
   · apply Matrix.ext
     intro i j
@@ -505,9 +510,9 @@ theorem skewPerturb_pfaffian_sq {R : Type*} [CommRing R] {m : ℕ}
 
 theorem skewPerturb_pfaffian_coeff_zero {R : Type*} [CommRing R] {m : ℕ}
     (B : Matrix (Fin (2 * m)) (Fin (2 * m)) R) :
-    (skewPerturb B).pfaffian.coeff 0 = 1 := by
+    (pfaffian (skewPerturb B)).coeff 0 = 1 := by
   rw [Polynomial.coeff_zero_eq_eval_zero]
-  change Polynomial.evalRingHom (0 : R) (skewPerturb B).pfaffian = 1
+  change Polynomial.evalRingHom (0 : R) (pfaffian (skewPerturb B)) = 1
   rw [← pfaffian_map (Polynomial.evalRingHom (0 : R))]
   have h0 : (skewPerturb B).map (Polynomial.evalRingHom (0 : R)) = stdSkew m := by
     ext i j
@@ -599,10 +604,10 @@ private theorem wick_linear_perturb_natDegree_le_and_coeff {R : Type*} [CommRing
             have hW0 : W.coeff (k + 1) = 0 := Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)
             rw [hW0, mul_zero, zero_add, hWcoeff, mul_assoc]
 
-/-- The degree-`m` coefficient of `(skewPerturb B).pfaffian` is `B.pfaffian`. -/
+/-- The degree-`m` coefficient of `pfaffian (skewPerturb B)` is `pfaffian B`. -/
 theorem skewPerturb_pfaffian_coeff_top {R : Type*} [CommRing R] {m : ℕ}
     (B : Matrix (Fin (2 * m)) (Fin (2 * m)) R) :
-    (skewPerturb B).pfaffian.coeff m = B.pfaffian := by
+    (pfaffian (skewPerturb B)).coeff m = pfaffian B := by
   unfold pfaffian
   have hentry (r s : Fin (2 * m)) :
       skewPerturb B r s = Polynomial.C (stdSkew m r s) + Polynomial.X * Polynomial.C (B r s) := by
@@ -612,17 +617,17 @@ theorem skewPerturb_pfaffian_coeff_top {R : Type*} [CommRing R] {m : ℕ}
     (List.finRange (2 * m)) (by simp)).2 (by simp)
   simpa using h
 
-/-- The quadratic coefficient recurrence for `Q = (skewPerturb B).pfaffian` and
+/-- The quadratic coefficient recurrence for `Q = pfaffian (skewPerturb B)` and
 `P = (skewPerturb B).det`: `2 * Q.coeff j + ∑ i ∈ Ico 1 j, Q.coeff i * Q.coeff (j - i) =
 P.coeff j` for every `j ≥ 1`. -/
 theorem skewPerturb_pfaffian_recurrence {R : Type*} [CommRing R] {m : ℕ}
     {B : Matrix (Fin (2 * m)) (Fin (2 * m)) R} (hB : Bᵀ = -B) (hdiag : ∀ i, B i i = 0)
     {j : ℕ} (hj : 1 ≤ j) :
-    2 * (skewPerturb B).pfaffian.coeff j +
-      ∑ i ∈ Finset.Ico 1 j, (skewPerturb B).pfaffian.coeff i *
-        (skewPerturb B).pfaffian.coeff (j - i) =
+    2 * (pfaffian (skewPerturb B)).coeff j +
+      ∑ i ∈ Finset.Ico 1 j, (pfaffian (skewPerturb B)).coeff i *
+        (pfaffian (skewPerturb B)).coeff (j - i) =
       (skewPerturb B).det.coeff j := by
-  set Q := (skewPerturb B).pfaffian
+  set Q := pfaffian (skewPerturb B)
   have hsq : Q * Q = (skewPerturb B).det := by
     rw [← sq]; exact skewPerturb_pfaffian_sq hB hdiag
   rw [← hsq, Polynomial.coeff_mul,

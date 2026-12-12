@@ -255,25 +255,22 @@ theorem pmac0MessageWordValid_iff {p ℓ width : ℕ} [NeZero p]
       obtain ⟨b, _, rfl⟩ := List.mem_map.mp hrow
       simpa only [BitString.binaryValue_binaryWord] using ZMod.val_lt b
 
-/-- The flat residue domain is decidable in polynomial time from a binary modulus schedule
-and unary block width and cap schedules. -/
-theorem computableInPolyTime_pmac0MessageWordValid {p ℓ width : ℕ → ℕ}
-    (hp : ComputableInPolyTime p encUnary encNat)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    (hwidth : ComputableInPolyTime width encUnary encUnary) :
+/-- The flat residue domain is decidable in polynomial time when the encoded parameters
+compute a binary modulus and unary block cap and width in polynomial time. -/
+theorem computableInPolyTime_pmac0MessageWordValid {α : Type} {enc : α ↪ List Bool}
+    {p ℓ width : α → ℕ}
+    (hp : ComputableInPolyTime p enc encNat)
+    (hℓ : ComputableInPolyTime ℓ enc encUnary)
+    (hwidth : ComputableInPolyTime width enc encUnary) :
     ComputableInPolyTime (fun x => pmac0MessageWordValid (p x.1) (ℓ x.1) (width x.1) x.2)
-      (encProd encUnary encBits) encBool := by
-  have _ : ComputableInPolyTime
-      (fun x : ℕ × List Bool => boundedBlockWordValid (fun _ => width x.1) (fun _ => ℓ x.1) 0 x.2)
-      (encProd encUnary encBits) encBool :=
-    computableInPolyTime_boundedBlockWordValid hwidth hℓ
+      (encProd enc encBits) encBool := by
   have _ := ComputableInPolyTime.bitsBinaryValue
-  realize_ppt [pmac0MessageWordValid]
+  realize_ppt [pmac0MessageWordValid, boundedBlockWordValid]
 
 /-- Split a flat message and evaluate the XOR digest through position-tagged calls.
 The caller checks the message domain; this program takes only complete blocks up to the cap. -/
 @[expose] def pmac0DigestQueries (ℓ width digestWidth : ℕ) (word : List Bool) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   UHF.xorHashWordQueries ℓ digestWidth (BitString.listRows (word.length / width) width word)
 
 /-- A retained block and its index produce a tag and block of the scheduled total width. -/
@@ -294,12 +291,14 @@ theorem queriesSatisfy_pmac0DigestQueries_length (ℓ width digestWidth : ℕ) (
   UHF.queriesSatisfy_xorHashWordQueries (valid := fun q => q.length = ℓ + width)
     (fun _ hpair => length_xorHashTaggedWord_of_mem_pmac0Rows hpair)
 
-/-- The flat-word digest runs in strict oracle polynomial time, including for short replies. -/
-theorem isOraclePPTOn_pmac0DigestQueries {ℓ width digestWidth : ℕ → ℕ}
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (hdigest : ComputableInPolyTime digestWidth encUnary encUnary) :
-    IsOraclePPTOn (encProd encUnary encBits) encBits
+/-- The flat-word digest runs in strict oracle polynomial time, including for short replies.
+The encoded parameters compute unary block cap, block width and digest width in polynomial time. -/
+theorem isOraclePPTOn_pmac0DigestQueries {α : Type} {enc : α ↪ List Bool}
+    {ℓ width digestWidth : α → ℕ}
+    (hℓ : ComputableInPolyTime ℓ enc encUnary)
+    (hwidth : ComputableInPolyTime width enc encUnary)
+    (hdigest : ComputableInPolyTime digestWidth enc encUnary) :
+    IsOraclePPTOn (encProd enc encBits) encBits
       (fun x => pmac0DigestQueries (ℓ x.1) (width x.1) (digestWidth x.1) x.2) := by
   have _ := UHF.isOraclePPTOn_xorHashWordQueries
   realize_ppt [pmac0DigestQueries]
@@ -346,7 +345,7 @@ private theorem boundedBlockWordRows {ℓ width : ℕ} {word : List Bool}
   simpa only [rows, BitString.length_listRows] using
     boundedBlockWordValid_blockCount_le hword
 
-/-- With the fixed-table word oracle the digest program computes the table digest of
+/-- With the fixed-table function oracle the digest program computes the table digest of
 the first `ℓ` complete blocks, including on words outside the PMAC0 message domain. -/
 theorem run_pmac0DigestQueries_randomFunctionOracle {ℓ width digestWidth : ℕ}
     {word : List Bool}

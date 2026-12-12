@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.UC.PushProperties
+import CslibFrontier.Crypto.Protocols.UC.PushPropertiesConcrete
 
 /-!
 # Tests for Fuel Properties and Pull-to-Push Bridge of UC Push Execution
@@ -31,6 +31,13 @@ Concrete witnesses exercising `Cslib.Crypto.Protocols.UC.Push`:
   direct environment-to-protocol `.backdoor` writes (and returns control to `initial` with
   `.resume`), and that even if `control` is bypassed, delivering a `.netQuery` envelope from
   sender `0` directly to node `2` yields `(.yield, sP)` without mutating protocol state.
+* **Concrete fuel games, pull-to-push transfers, and sharpness separations**: exercises
+  `CslibFrontier.Crypto.Protocols.UC.PushPropertiesConcrete` on `thresholdSystem 3` (`fuel = 3` vs
+  `fuel = 4`, `0`-error stability at `fuel = 6`, `3 / 4` refutations at fixed `fuel = 3`),
+  `tailSharpSystem 3 7` and `tailSharpSystem 1 1` (`3 / 8` exact truncation bound vs `1 / 4` /
+  `1 / 3` refutations), and the
+  `testProto`/`testAdv`/`testEnv` pull-to-push bridge (`fuel = 33`, corruption-scoped `fuel = 25`,
+  `0`-timeout at `fuel = 28`, and `1 / 5 < 1 / 4` separation at `fuel = 0`).
 -/
 
 set_option linter.privateModule false
@@ -263,7 +270,7 @@ private theorem testEnv_totalBounded (κ : ℕ) (z : List Bool) :
         (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
           OracleComp.IsCostBounded.pure _ 0
 
-private theorem testAdv_bounded (κ : ℕ) : (testAdv κ {1}).IsBounded 3 := by
+private theorem testAdv_bounded (κ : ℕ) (C : Finset (Fin 2)) : (testAdv κ C).IsBounded 3 := by
   refine ⟨?_, fun q () => ?_⟩
   · dsimp only [testAdv]
     exact OracleComp.IsCostBounded.pure _ 3
@@ -378,8 +385,8 @@ theorem ucBridge_properties (κ : ℕ) (z : List Bool) :
       (exec testProto testAdv {1} testEnv κ z).eval.map some := by
   have hpZ : testEnv.PolyBounded (Polynomial.C 4) := fun κ z => by
     simpa only [Polynomial.eval_C] using testEnv_totalBounded κ z
-  have hpA : testAdv.PolyBounded (Polynomial.C 3) := fun κ _ => by
-    simpa only [Polynomial.eval_C] using testAdv_bounded κ
+  have hpA : testAdv.PolyBounded (Polynomial.C 3) := fun κ C => by
+    simpa only [Polynomial.eval_C] using testAdv_bounded κ C
   have hTrue : (exec testProto testAdv {1} testEnv κ z).eval true = 1 / 4 := by
     rw [exec_test_eval, PMF.bind_apply, tsum_fintype, Fin.sum_univ_two]
     simp only [PMF.map_apply, tsum_fintype, Fin.sum_univ_two, PMF.uniformOfFintype_apply,
@@ -400,13 +407,13 @@ theorem ucBridge_properties (κ : ℕ) (z : List Bool) :
     eval_pushRun_zero (ucPushSystem testProto testAdv {1} testEnv) κ z
   refine ⟨fun fuel hfuel => ?_, fun fuel hfuel => ?_, hfuel0, ?_⟩
   · refine ⟨eval_pushRun_ucPushSystem testProto testAdv {1} testEnv κ z
-        (testEnv_bounded κ z) (testAdv_bounded κ) (by omega),
+        (testEnv_bounded κ z) (testAdv_bounded κ _) (by omega),
       eval_pushExec_ucPushSystem testProto testAdv {1} testEnv κ z
-        (testEnv_bounded κ z) (testAdv_bounded κ) (by omega), ?_, ?_⟩
+        (testEnv_bounded κ z) (testAdv_bounded κ _) (by omega), ?_, ?_⟩
     · rw [eval_pushExec_ucPushSystem testProto testAdv {1} testEnv κ z
-        (testEnv_bounded κ z) (testAdv_bounded κ) (by omega), hTrue]
+        (testEnv_bounded κ z) (testAdv_bounded κ _) (by omega), hTrue]
     · rw [eval_pushExec_ucPushSystem testProto testAdv {1} testEnv κ z
-        (testEnv_bounded κ z) (testAdv_bounded κ) (by omega), hFalse]
+        (testEnv_bounded κ z) (testAdv_bounded κ _) (by omega), hFalse]
   · exact eval_pushExec_ucPushSystem_of_polyBounded testProto testAdv {1} testEnv
       hpZ hpA κ z (by simp only [Polynomial.eval_C]; omega)
   · intro heq
@@ -444,5 +451,134 @@ private theorem ucPushSystem_enforces_port_separation (κ : ℕ)
       testProto testAdv {1} testEnv κ 0 2 .input rq (Or.inl (by decide)) sP,
     ucPushSystem_node_2_handle_deliver_partyQuery_of_ne
       testProto testAdv {1} testEnv κ 1 2 .backdoor i x (Or.inl (by decide)) sP⟩
+
+/-! ### Concrete Fuel Games, Pull-to-Push Transfers, and Sharpness Separations -/
+
+section ConcretePushBounds
+
+open Cslib.Crypto
+open scoped NNReal
+
+/-- Concrete `thresholdSystem 3` separation at the exact boundary: `fuel = 3` outputs
+`PMF.pure false`, times out with probability `1`, and refutes `Game.IndistinguishableWithin`
+(against `fuel = 4`) and `Game.SuccWithin` at error `3 / 4`, while `fuel = 4` outputs
+`PMF.pure true`, has timeout bound `0`, and is `0`-close to `fuel = 6`. -/
+example (κ : ℕ) (z : List Bool) :
+    pushGame (thresholdSystem 3) (fun _ => 3) z κ = PMF.pure false ∧
+      pushGame (thresholdSystem 3) (fun _ => 4) z κ = PMF.pure true ∧
+      pushTimeoutGame (thresholdSystem 3) (fun _ => 3) z κ true = 1 ∧
+      Game.SuccWithin (pushTimeoutGame (thresholdSystem 3) (fun _ => 4))
+        (fun _ (r : Unit) z' => r = () ∧ z' = z) (fun _ _ => 0) ∧
+      Game.IndistinguishableWithin (pushGame (thresholdSystem 3) (fun _ => 6))
+        (pushGame (thresholdSystem 3) (fun _ => 4))
+        (fun _ (r : Unit) z' => r = () ∧ z' = z) (fun _ _ => 0) ∧
+      ¬ Game.IndistinguishableWithin (pushGame (thresholdSystem 3) (fun _ => 3))
+        (pushGame (thresholdSystem 3) (fun _ => 4))
+        (fun _ (r : Unit) z' => r = () ∧ z' = z) (fun _ _ => (3 / 4 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin (pushTimeoutGame (thresholdSystem 3) (fun _ => 3))
+        (fun _ (r : Unit) z' => r = () ∧ z' = z) (fun _ _ => (3 / 4 : ℝ≥0)) := by
+  obtain ⟨hadv, htout⟩ := advantage_thresholdSystem 3 κ z (f₁ := 3) (f₂ := 4)
+    (le_refl 3) (le_refl 4)
+  have hnone4 : ∀ κ' z', (pushRun (thresholdSystem 3) κ' z' 4).eval none = 0 := fun κ' z' => by
+    rw [eval_pushRun_thresholdSystem_of_gt 3 κ' z' (le_refl 4), PMF.pure_apply]
+    simp
+  have htout3 : pushTimeoutGame (thresholdSystem 3) (fun _ => 3) z κ true = 1 := by
+    rw [pushTimeoutGame_apply_true, eval_pushRun_thresholdSystem_of_le 3 κ z (le_refl 3),
+      PMF.pure_apply]
+    simp
+  have hsucc4 : Game.SuccWithin (pushTimeoutGame (thresholdSystem 3) (fun _ => 4))
+      (fun _ (r : Unit) z' => r = () ∧ z' = z) (fun _ _ => 0) := fun κ' _ z' _ => by
+    refine le_of_eq (NNReal.eq ?_)
+    rw [Game.coe_succProbability, pushTimeoutGame_apply_true, hnone4]
+    rfl
+  exact ⟨eval_pushExec_thresholdSystem_of_le 3 κ z (le_refl 3),
+    eval_pushExec_thresholdSystem_of_gt 3 κ z (le_refl 4), htout3, hsucc4,
+    pushGame_indistinguishableWithin_zero_of_timeout_zero (thresholdSystem 3)
+      (f₀ := fun _ => 4) (f := fun _ => 6) (fun _ => by omega) fun κ' _ z' _ => hnone4 κ' z',
+    Game.IndistinguishableWithin.not_of_lt κ () z ⟨rfl, rfl⟩ (by rw [hadv]; norm_num),
+    Game.SuccWithin.not_of_lt κ () z ⟨rfl, rfl⟩ (by rw [htout]; norm_num)⟩
+
+/-- Concrete tail-sharpness witness: `tailSharpSystem 3 7` is `(3 / 8)`-indistinguishable from
+`fuel = 2` (which halts with `PMF.pure true`) yet refutes `1 / 4`, and `tailSharpSystem 1 1`
+refutes `Game.SuccWithin` at `1 / 3`. -/
+example (κ : ℕ) (z : List Bool) :
+    Game.IndistinguishableWithin (pushGame (tailSharpSystem 3 7) (fun _ => 1))
+        (pushGame (tailSharpSystem 3 7) (fun _ => 2))
+        (fun _ (r : Unit) z' => r = () ∧ z' = z) (fun _ _ => (3 / 8 : ℝ≥0)) ∧
+      pushGame (tailSharpSystem 3 7) (fun _ => 2) z κ = PMF.pure true ∧
+      ¬ Game.IndistinguishableWithin (pushGame (tailSharpSystem 3 7) (fun _ => 1))
+        (pushGame (tailSharpSystem 3 7) (fun _ => 2))
+        (fun _ (r : Unit) z' => r = () ∧ z' = z) (fun _ _ => (1 / 4 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin (pushTimeoutGame (tailSharpSystem 1 1) (fun _ => 1))
+        (fun _ (r : Unit) z' => r = () ∧ z' = z) (fun _ _ => (1 / 3 : ℝ≥0)) := by
+  have hsucc37 : Game.SuccWithin (pushTimeoutGame (tailSharpSystem 3 7) (fun _ => 1))
+      (fun _ (r : Unit) z' => r = () ∧ z' = z) (fun _ _ => (3 / 8 : ℝ≥0)) := by
+    intro κ' _ z' _
+    apply le_of_eq
+    apply NNReal.eq
+    rw [Game.coe_succProbability, pushTimeoutGame_apply_true,
+      eval_pushRun_tailSharpSystem_one 3 7 (by omega) κ' z']
+    norm_num
+  have htrunc37 := pushGame_indistinguishableWithin_of_timeout (tailSharpSystem 3 7)
+    (f₂ := fun _ => 2) (fun _ => by omega) hsucc37
+  obtain ⟨hadv37, _⟩ := advantage_tailSharpSystem 3 7 (by omega) κ z
+  obtain ⟨_, htout11⟩ := advantage_tailSharpSystem 1 1 (by omega) κ z
+  exact ⟨htrunc37, eval_pushExec_tailSharpSystem_two 3 7 κ z,
+    Game.IndistinguishableWithin.not_of_lt κ () z ⟨rfl, rfl⟩ (by rw [hadv37]; norm_num),
+    Game.SuccWithin.not_of_lt κ () z ⟨rfl, rfl⟩ (by rw [htout11]; norm_num)⟩
+
+/-- Concrete pull-to-push transfers on `testProto`/`testAdv`/`testEnv` (`bZ = 3`, `qZ = 4`,
+`tA = 3`): `ucPushGame` agrees with `ucGame` at `fuel = 33` on all `4`-call tests, at the tight
+`fuel = 25 = 2 * 3 * (3 + 1) + 1` on the fixed test through its corruption-scoped bounds, and at
+`fuel = 28` via zero timeout mass, while `fuel = 0` times out w.p. `1` and refutes `1 / 5`. -/
+example (κ : ℕ) (z : List Bool) :
+    Game.IndistinguishableWithin (ucPushGame testProto testAdv (fun _ => 33))
+        (ucGame testProto testAdv)
+        (fun κ' qZ test => qZ ≤ 4 ∧ ucWithinCalls κ' qZ test) (fun _ _ => 0) ∧
+      Game.IndistinguishableWithin (ucPushGame testProto testAdv (fun _ => 25))
+        (ucGame testProto testAdv)
+        (fun _ (_ : Unit) test => test = ⟨{1}, testEnv, z⟩) (fun _ _ => 0) ∧
+      Game.IndistinguishableWithin (ucPushGame testProto testAdv (fun _ => 28))
+        (ucGame testProto testAdv)
+        (fun _ (_ : Unit) test => test = ⟨{1}, testEnv, z⟩) (fun _ _ => 0) ∧
+      ucPushTimeoutGame testProto testAdv (fun _ => 0) ⟨{1}, testEnv, z⟩ κ true = 1 ∧
+      ¬ Game.IndistinguishableWithin (ucPushGame testProto testAdv (fun _ => 0))
+        (ucGame testProto testAdv)
+        (fun κ' qZ test => qZ ≤ 4 ∧ ucWithinCalls κ' qZ test)
+        (fun _ _ => (1 / 5 : ℝ≥0)) := by
+  have hprob := (ucBridge_properties κ z).1 25 (le_refl 25)
+  have htout0 : ucPushTimeoutGame testProto testAdv (fun _ => 0) ⟨{1}, testEnv, z⟩ κ true = 1 := by
+    rw [ucPushTimeoutGame_apply_true, eval_pushRun_zero, PMF.pure_apply]
+    simp
+  have hadv0 : (1 / 5 : ℝ≥0) <
+      Game.advantage (ucPushGame testProto testAdv (fun _ => 0) ⟨{1}, testEnv, z⟩ κ)
+        (ucGame testProto testAdv ⟨{1}, testEnv, z⟩ κ) := by
+    have hfalse0 : ucPushGame testProto testAdv (fun _ => 0) ⟨{1}, testEnv, z⟩ κ =
+        PMF.pure false := by
+      rw [ucPushGame, pushExec, ProbComp.eval_map, eval_pushRun_zero, PMF.pure_map]
+      rfl
+    rw [hfalse0, Game.advantage_pure_false_left]
+    refine lt_of_lt_of_eq (by norm_num : (1 / 5 : ℝ≥0) < 1 / 4) (NNReal.eq ?_).symm
+    rw [Game.coe_succProbability, ucGame, ← hprob.2.1, hprob.2.2.1]
+    norm_num
+  refine ⟨ucPushGame_indistinguishableWithin_ucGame_of_ucWithinCalls testProto testAdv
+      testAdv_bounded (fun _ => by omega),
+    ucPushGame_indistinguishableWithin_ucGame_of_within testProto testAdv
+      (fun κ' _ _ hw => hw ▸ ⟨3, 3, testEnv_bounded κ' z, testAdv_bounded κ' {1}, le_refl 25⟩),
+    ucPushGame_indistinguishableWithin_ucGame_of_timeout_zero testProto testAdv
+      (f₀ := fun _ => 25) (f := fun _ => 28) (fun _ => by omega)
+      (fun κ' _ _ hw => hw ▸ ⟨⟨3, testEnv_bounded κ' z⟩, ⟨3, testAdv_bounded κ' {1}⟩⟩)
+      (fun κ' _ _ hw => by
+        subst hw
+        rw [eval_pushRun_ucPushSystem testProto testAdv {1} testEnv κ' z
+          (testEnv_bounded κ' z) (testAdv_bounded κ' _) (le_refl 25), PMF.map_apply,
+          tsum_eq_zero_iff]
+        intro b
+        simp),
+    htout0,
+    Game.IndistinguishableWithin.not_of_lt κ 4 ⟨{1}, testEnv, z⟩
+      ⟨le_refl 4, testEnv_totalBounded κ z⟩ hadv0⟩
+
+end ConcretePushBounds
 
 end CslibFrontierTests.Crypto.UCPushProperties

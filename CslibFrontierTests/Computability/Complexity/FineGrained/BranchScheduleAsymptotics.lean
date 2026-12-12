@@ -141,10 +141,9 @@ example :
       binomTail_lt := binomTail_lt_tailBudget le_rfl hr hR hRQ le_rfl (by rw [hcl_n]; norm_num)
       rowCost_bound := hrc
     }
-  obtain ⟨D⟩ := hF.exists_replacementDesign (singletonScope n) le_rfl le_rfl
+  obtain ⟨D⟩ := hF.exists_replacementDesign (singletonScope n) le_rfl
     (var_deg_singletonScope n)
     (fun f => by simp [singletonScope])
-    (by rw [sum_card_singletonScope, one_mul])
   refine ⟨m, n, hm, hn, hrc_lt, hF, D, ?_⟩
   have hq : ((0 : ℕ) : ℝ) ≤ (0 : ℝ) * (n : ℝ) * ((rowBound 1 n : ℝ) / numNodes n) := by
     simp only [Nat.cast_zero, zero_mul, le_refl]

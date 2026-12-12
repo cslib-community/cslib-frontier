@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.AffineWordComparison
 public import CslibFrontier.Computability.PCP.BinaryEvaluationRuntime
+import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
+import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
@@ -76,9 +78,9 @@ section
 
 variable {Op α : Type} (labelChannel comparisonChannel quotientChannel : Op)
   (prepare : α → BinaryAffineVerifierInput)
-  (checkLabeling checkQuotient : α × List Bool → WordOracleComp Op Bool)
+  (checkLabeling checkQuotient : α × List Bool → FunctionOracleComp Op Bool)
 
-private def binaryAffineCheckOnTape (a : α) (tape : List Bool) : WordOracleComp Op Bool := do
+private def binaryAffineCheckOnTape (a : α) (tape : List Bool) : FunctionOracleComp Op Bool := do
   let p := prepare a
   if ← checkLabeling (a, tape.take p.labelingWidth) then
     if ← (p.evaluationInput tape).checkVanishing comparisonChannel quotientChannel
@@ -92,7 +94,7 @@ private def binaryAffineCheckOnTape (a : α) (tape : List Bool) : WordOracleComp
 /-- Sample a fair-bit tape of the longest of the three prefix lengths, then run the labeling,
 vanishing and affine comparison phases. The supplied labeling and quotient callbacks receive
 their respective prefixes. -/
-noncomputable def binaryAffineRandomCheck (a : α) : WordOracleComp Op Bool := do
+noncomputable def binaryAffineRandomCheck (a : α) : FunctionOracleComp Op Bool := do
   let p := prepare a
   let tape ← ProbOracleComp.sample
     (BitString.sampleList (max p.labelingWidth (max p.quotientWidth p.pointWidth)))
@@ -103,7 +105,7 @@ noncomputable def binaryAffineRandomCheck (a : α) : WordOracleComp Op Bool := d
 program, even when the instance families have different index types. -/
 theorem binaryAffineRandomCheck_congr {β : Type}
     (prepare' : β → BinaryAffineVerifierInput)
-    (checkLabeling' checkQuotient' : β × List Bool → WordOracleComp Op Bool)
+    (checkLabeling' checkQuotient' : β × List Bool → FunctionOracleComp Op Bool)
     {a : α} {b : β} (hprepare : prepare a = prepare' b)
     (hlabeling : ∀ tape, checkLabeling (a, tape) = checkLabeling' (b, tape))
     (hquotient : ∀ tape, checkQuotient (a, tape) = checkQuotient' (b, tape)) :
@@ -112,6 +114,45 @@ theorem binaryAffineRandomCheck_congr {β : Type}
       binaryAffineRandomCheck labelChannel comparisonChannel quotientChannel prepare'
         checkLabeling' checkQuotient' b := by
   simp only [binaryAffineRandomCheck, binaryAffineCheckOnTape, hprepare, hlabeling, hquotient]
+
+/-- The verifier charges for one shared tape and for both subchecks, the ordered labels, and
+three comparison and quotient queries. Each external query pays the same word price. -/
+theorem isCostBounded_binaryAffineRandomCheck (a : α) (coinCost : ℕ → ℕ)
+    (queryCost qLabel qQuotient : ℕ)
+    (hlabel : ∀ tape, OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (checkLabeling (a, tape)) (qLabel * queryCost))
+    (hquotient : ∀ tape, OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (checkQuotient (a, tape)) (qQuotient * queryCost)) :
+    let p := prepare a
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (binaryAffineRandomCheck labelChannel comparisonChannel quotientChannel prepare
+        checkLabeling checkQuotient a)
+      (max p.labelingWidth (max p.quotientWidth p.pointWidth) * coinCost 1 +
+        (qLabel + qQuotient + p.slots.length + 3) * queryCost) := by
+  intro p
+  dsimp only [binaryAffineRandomCheck]
+  rw [ProbOracleComp.sample_eq_liftLeft]
+  refine ((BitString.isCostBounded_sampleList coinCost _).liftLeft
+    (fun _ => le_rfl)).bind fun tape => ?_
+  have htail : OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (binaryAffineCheckOnTape labelChannel comparisonChannel quotientChannel prepare
+        checkLabeling checkQuotient a tape)
+      (qLabel * queryCost + (qQuotient * queryCost + 2 * queryCost +
+        (p.slots.length + 1) * queryCost)) := by
+    dsimp only [binaryAffineCheckOnTape]
+    refine (hlabel (tape.take p.labelingWidth)).bind fun acceptsLabeling => ?_
+    cases acceptsLabeling
+    · exact .pure _ _
+    · refine ((p.evaluationInput tape).isCostBounded_checkVanishing coinCost queryCost
+        comparisonChannel quotientChannel (hquotient (tape.take p.quotientWidth))).bind
+          fun acceptsVanishing => ?_
+      cases acceptsVanishing
+      · exact .pure _ _
+      · exact (p.comparisonInput tape).isCostBounded_check coinCost queryCost labelChannel
+          comparisonChannel
+  exact htail.mono (by
+    simp only [Nat.add_mul, Nat.one_mul]
+    omega)
 
 private theorem fieldOfBits_getD_labels {F : Type*} [AddCommMonoid F] [Module (ZMod 2) F]
     {n : ℕ} (B : Module.Basis (Fin n) (ZMod 2) F)

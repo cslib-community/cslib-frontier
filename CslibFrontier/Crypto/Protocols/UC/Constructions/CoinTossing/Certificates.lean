@@ -116,7 +116,7 @@ private theorem isOraclePPTOn_lowerWith_of_fairCoins {α : Type} {out : α ↪ L
   have : Finite CoinTossOutput := finite_coinTossOutput
   have : Finite CoinTossStatus := finite_coinTossStatus
   have hbindFin : ∀ {β : Type} [Finite β] {mid : β ↪ List Bool}
-      {first : ℕ → WordOracleComp Unit β} {cont : β → ProbOracleComp FcoinRoutedSpec α},
+      {first : ℕ → FunctionOracleComp Unit β} {cont : β → ProbOracleComp FcoinRoutedSpec α},
       IsOraclePPTOn (Operation := Unit) encUnary mid first →
       (∀ b, IsOraclePPTOn (Operation := Unit) encUnary out
         (fun limit => ProbOracleComp.lowerWith (WordInterface.net coinTossIdealNetPort) limit

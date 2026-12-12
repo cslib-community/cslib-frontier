@@ -12,6 +12,7 @@ public import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Game.CloseTo
@@ -266,13 +267,13 @@ open Cslib.Probability Turing.MultiTapeTM
 
 private def pmac0DigestHandler (p ℓ width digestWidth outWidth : ℕ)
     (outer : List Bool → List Bool → List Bool) (key : List Bool) (request : Unit × List Bool) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   if pmac0MessageWordValid p ℓ width request.2 then
     (fun digest => (prfOracle outer digestWidth key digest).take outWidth) <$>
       pmac0DigestQueries ℓ width digestWidth request.2
   else pure []
 
-/-- Simulate the PMAC0 word oracle with an independent uniform `n`-bit outer key.
+/-- Simulate the PMAC0 function oracle with an independent uniform `n`-bit outer key.
 Reject invalid messages without making calls. Apply the outer function to a full-width
 digest and return at most `outWidth n` bits. A short digest gives the empty reply. -/
 noncomputable def pmac0DigestReduction (p ℓ width digestWidth outWidth : ℕ → ℕ)
@@ -453,7 +454,7 @@ private noncomputable def pmac0SampledDigest (ℓ width digestWidth : ℕ) (word
 
 private noncomputable def pmac0OuterHandler (p ℓ width digestWidth outWidth : ℕ)
     (req : Unit × List Bool) :
-    StateT (List (List Bool × List Bool)) (WordOracleComp Unit) (List Bool) :=
+    StateT (List (List Bool × List Bool)) (FunctionOracleComp Unit) (List Bool) :=
   fun cache =>
     if pmac0MessageWordValid p ℓ width req.2 then do
       let (digest, cache') ← ProbOracleComp.sample
@@ -488,7 +489,8 @@ theorem run_pmac0OuterReduction (p ℓ width digestWidth outWidth : ℕ → ℕ)
           StateT.lift (List.take (outWidth n) <$> outer digest)
         else pure []).run [] := by
   let oracle : Unit × List Bool → ProbComp (List Bool) := fun q => outer q.2
-  have hrun : IsMonadHom (WordOracleComp Unit) ProbComp (fun {_} program => program.run oracle) :=
+  have hrun : IsMonadHom (FunctionOracleComp Unit) ProbComp
+      (fun {_} program => program.run oracle) :=
     .mk' (fun a => ProbOracleComp.run_pure a oracle)
       (fun program next => ProbOracleComp.run_bind program next oracle)
   simp only [pmac0OuterReduction, ProbOracleComp.run_map]

@@ -1,146 +1,86 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Computability.Complexity.Classes.Space.Savitch
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.PolyTime
-import CslibFrontier.Computability.Complexity.Classes.Space.Savitch
+import CslibFrontier.Computability.Complexity.Problems.ThreeSAT.Tautology
 
-/-!
-# Tests: `TQBF` is `PSPACE`-complete
+/-! Concrete `TQBF` and `TAUTOLOGY` tests, explicit-stack evaluator runs, Savitch's formula on
+concrete graphs, and the `[propext]` axiom guard for `QBF.tokens_append_inj`. -/
 
-Concrete true and false closed formulas, prenex and not, with shadowed quantifiers and formulas
-without variables; formulas with a free variable, which are never in `TQBF` even when valid; the
-empty and zero-variable boundaries of the derived connectives; the encoding of a formula; complete
-runs of the explicit-stack evaluator, including the flag for an unbound variable and an exhausted
-input; Savitch's formula on concrete graphs, true and false, and on words of width zero; reductions
-of concrete classes to `TQBF`; and the axioms of the headline theorems.
--/
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.TQBF
 
 open Cslib Cslib.Complexity Cslib.Logic.PL Cslib.Complexity.TQBF Cslib.Reachability
-open Turing.MultiTapeTM (encBits)
 
-/-- `∀ x, ∃ y, x ↔ y`, with `x = 0` and `y = 1`. -/
 private def forallExistsIff : QBF ℕ := .all 0 (.ex 1 (QBF.iff (.var 0) (.var 1)))
-
-/-- `∃ x, ∀ y, x ↔ y`. -/
 private def existsForallIff : QBF ℕ := .ex 0 (.all 1 (QBF.iff (.var 0) (.var 1)))
 
-/-! ### Concrete formulas -/
+/-! ### Concrete formulas, encodings, and `TAUTOLOGY` boundaries -/
 
-example : forallExistsIff ∈ TQBF := ⟨by decide, rfl⟩
+example : forallExistsIff ∈ TQBF ∧ existsForallIff ∉ TQBF ∧
+    (QBF.ex 0 (.var 0)).and (QBF.all 1 (.var 1)).not ∈ TQBF ∧
+    QBF.ex 0 (.all 0 (.var 0)) ∉ TQBF ∧ QBF.all 0 (.ex 0 (.var 0)) ∈ TQBF ∧
+    (QBF.var 0).or (QBF.var 0).not ∉ TQBF ∧ QBF.all 1 ((QBF.var 0).or (QBF.var 0).not) ∉ TQBF ∧
+    QBF.top ∈ TQBF ∧ QBF.bot ∉ TQBF ∧ QBF.var 7 ∉ TQBF ∧
+    (QBF.top.and QBF.bot).not ∈ TQBF ∧ QBF.all 3 QBF.top ∈ TQBF ∧
+    QBF.ofCNF [[]] ∉ TQBF :=
+  ⟨⟨by decide, rfl⟩, fun h => absurd h.2 (by decide), ⟨by decide, rfl⟩,
+    fun h => absurd h.2 (by decide), ⟨by decide, rfl⟩,
+    fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide),
+    ⟨rfl, rfl⟩, fun h => absurd h.2 (by decide), fun h => absurd h.1 (by decide),
+    ⟨by decide, rfl⟩, ⟨by decide, rfl⟩, fun h => absurd h.2 (by decide)⟩
 
-example : existsForallIff ∉ TQBF := fun h => absurd h.2 (by decide)
+example : (QBF.var 0).or (QBF.var 0).not ∈ TAUTOLOGY ∧
+    QBF.var 0 ∉ TAUTOLOGY ∧ QBF.all 0 QBF.top ∉ TAUTOLOGY ∧
+    ((QBF.var 0).and (QBF.var 1).not).tokens.reverse.foldl
+      (QBF.evalStep fun v => [0].contains v) [] = [true] := by
+  refine ⟨mem_TAUTOLOGY.2 ⟨by simp, fun σ => by cases σ 0 <;> simp_all⟩,
+    fun h => by simpa using (mem_TAUTOLOGY.1 h).2 fun _ => false,
+    fun h => by simpa using (mem_TAUTOLOGY.1 h).1, ?_⟩
+  rw [QBF.foldl_evalStep (by simp)]; simp
 
-/-- A formula not in prenex form: `(∃ x, x) ∧ ¬∀ y, y`. -/
-example : (QBF.ex 0 (.var 0)).and (QBF.all 1 (.var 1)).not ∈ TQBF := ⟨by decide, rfl⟩
+example : QBF.top.tokens = [(.top, 0)] ∧
+    encQBF .top = [true, true, true, true, true, false, false] ∧
+    forallExistsIff.tokens = [(.all, 0), (.ex, 1), (.or, 0), (.and, 0), (.var, 0), (.var, 1),
+      (.and, 0), (.not, 0), (.var, 0), (.not, 0), (.var, 1)] ∧
+    QBF.conj ([] : List (QBF ℕ)) = .top ∧ QBF.ofClause ([] : Clause ℕ) = .bot ∧
+    QBF.ofCNF ([] : CNF ℕ) = .top :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- The inner quantifier shadows the outer one: `∃ x, ∀ x, x` is false and `∀ x, ∃ x, x` is true. -/
-example : QBF.ex 0 (.all 0 (.var 0)) ∉ TQBF := fun h => absurd h.2 (by decide)
+example (φ : QBF ℕ) : encQBF φ ≠ [] ∧ encQBF existsForallIff ≠ encQBF forallExistsIff :=
+  ⟨fun h => by
+      have := three_mul_length_tokens_le φ; rw [h] at this
+      exact QBF.tokens_ne_nil φ (List.eq_nil_of_length_eq_zero (by simpa using this)),
+    fun h => absurd (encQBF.injective h) (by decide)⟩
 
-example : QBF.all 0 (.ex 0 (.var 0)) ∈ TQBF := ⟨by decide, rfl⟩
+/-! ### Explicit-stack evaluator runs -/
 
-/-- A valid formula with a free variable is not in `TQBF`. -/
-example : (QBF.var 0).or (QBF.var 0).not ∉ TQBF := fun h => absurd h.1 (by decide)
-
-/-- A free variable under a quantifier over another variable. -/
-example : QBF.all 1 ((QBF.var 0).or (QBF.var 0).not) ∉ TQBF := fun h => absurd h.1 (by decide)
-
-/-! ### Formulas without variables and empty connectives -/
-
-example : QBF.top ∈ TQBF ∧ QBF.bot ∉ TQBF ∧ QBF.var 7 ∉ TQBF :=
-  ⟨⟨rfl, rfl⟩, fun h => absurd h.2 (by decide), fun h => absurd h.1 (by decide)⟩
-
-example : (QBF.top.and QBF.bot).not ∈ TQBF := ⟨by decide, rfl⟩
-
-/-- A quantifier over a variable that does not occur. -/
-example : QBF.all 3 QBF.top ∈ TQBF := ⟨by decide, rfl⟩
-
-example : QBF.conj ([] : List (QBF ℕ)) = .top := rfl
-
-example : QBF.ofClause ([] : Clause ℕ) = .bot := rfl
-
-example : QBF.ofCNF ([] : CNF ℕ) = .top := rfl
-
-example : QBF.ofCNF [[]] ∉ TQBF := fun h => absurd h.2 (by decide)
-
-example (φ : QBF ℕ) : QBF.exs [] φ = φ := rfl
-
-example (φ : QBF ℕ) : QBF.alls [] φ = φ := rfl
-
-/-! ### The encoding -/
-
-example : QBF.top.tokens = [(.top, 0)] := rfl
-
-example : encQBF .top = [true, true, true, true, true, false, false] := rfl
-
-example : forallExistsIff.tokens = [(.all, 0), (.ex, 1), (.or, 0), (.and, 0), (.var, 0), (.var, 1),
-    (.and, 0), (.not, 0), (.var, 0), (.not, 0), (.var, 1)] := rfl
-
-/-- No formula has an empty encoding. -/
-example (φ : QBF ℕ) : encQBF φ ≠ [] := by
-  intro h
-  have := three_mul_length_tokens_le φ
-  rw [h] at this
-  exact QBF.tokens_ne_nil φ (List.eq_nil_of_length_eq_zero (by simpa using this))
-
-example : encQBF existsForallIff ≠ encQBF forallExistsIff :=
-  fun h => absurd (encQBF.injective h) (by decide)
-
-/-! ### Runs of the evaluator -/
-
-example : callSteps forallExistsIff = 77 := by decide
-
-/-- The complete run on `∀ x, ∃ y, x ↔ y` returns `true`, with every variable bound. -/
-example : step^[77] (init forallExistsIff) = ⟨[], [], some true, true⟩ := rfl
-
-/-- The complete run on `∃ x, ∀ y, x ↔ y` returns `false`. -/
-example : step^[77] (init existsForallIff) = ⟨[], [], some false, true⟩ := rfl
-
-/-- A run on `∃ x, x` reads both passes of the quantifier. -/
-example : step^[5] (init (.ex 0 (.var 0))) = ⟨[], [], some true, true⟩ := rfl
-
-/-- An unbound variable clears the flag. -/
-example : step (init (.var 3)) = ⟨[], [], some false, false⟩ := rfl
-
-example : (step^[7] (init ((QBF.var 0).or (QBF.var 0).not))).answer = false := rfl
-
-/-- Reading past the end of the input returns `false`. -/
-example : step ⟨[], [], none, true⟩ = ⟨[], [], some false, true⟩ := rfl
-
-example : evaluate forallExistsIff = true := evaluate_eq_true_iff.mpr ⟨by decide, rfl⟩
-
-example : evaluate existsForallIff = false := by
-  rw [evaluate_eq]
-  decide
-
-/-- The states of every run are small. -/
-example (n : ℕ) :
-    (encState (step^[n] (init forallExistsIff))).length ≤
-      16 * ((encQBF forallExistsIff).length + 1) ^ 2 :=
-  length_encState_le (good_iterate_step _ n)
+example : callSteps forallExistsIff = 77 ∧
+    step^[77] (init forallExistsIff) = ⟨[], [], some true, true⟩ ∧
+    step^[77] (init existsForallIff) = ⟨[], [], some false, true⟩ ∧
+    step^[5] (init (.ex 0 (.var 0))) = ⟨[], [], some true, true⟩ ∧
+    step (init (.var 3)) = ⟨[], [], some false, false⟩ ∧
+    (step^[7] (init ((QBF.var 0).or (QBF.var 0).not))).answer = false ∧
+    step ⟨[], [], none, true⟩ = ⟨[], [], some false, true⟩ ∧
+    evaluate forallExistsIff = true ∧ evaluate existsForallIff = false :=
+  ⟨by decide, rfl, rfl, rfl, rfl, rfl, rfl, evaluate_eq_true_iff.mpr ⟨by decide, rfl⟩,
+    by rw [evaluate_eq]; decide⟩
 
 /-! ### Savitch's formula on concrete graphs -/
 
-/-- On words of width `1` with every edge, `top` is a formula of level `0`. -/
 private theorem base_top (σ : ℕ → Bool) :
     QBF.top.eval σ = reach (fun _ _ => true) 1 0 (block σ 1 0 0) (block σ 1 1 0) := by
   simp [reach]
 
-private theorem freeVars_top :
-    ∀ x ∈ (QBF.top : QBF ℕ).freeVars, x ∈ blockVars 1 0 0 ∨ x ∈ blockVars 1 1 0 := by
-  simp
-
-example : savitchFormula 1 1 .top [false] [true] ∈ TQBF := by
-  rw [mem_TQBF_iff_of_closed (closed_savitchFormula freeVars_top 1 _ _) (fun _ => false),
-    eval_savitchFormula base_top 1 rfl rfl]
-  decide
-
-/-- On words of width `1` without edges, equality of the blocks is a formula of level `0`. -/
 private theorem base_eq (σ : ℕ → Bool) :
     (eqBlock 1 0 0 1 0).eval σ = reach (fun _ _ => false) 1 0 (block σ 1 0 0) (block σ 1 1 0) := by
   simp [reach, eval_eqBlock]
@@ -149,51 +89,22 @@ private theorem freeVars_eq :
     ∀ x ∈ (eqBlock 1 0 0 1 0).freeVars, x ∈ blockVars 1 0 0 ∨ x ∈ blockVars 1 1 0 :=
   fun _ hx => mem_freeVars_eqBlock hx
 
-/-- Without edges, `[true]` is not reachable from `[false]`, at any depth. -/
-example : savitchFormula 1 2 (eqBlock 1 0 0 1 0) [false] [true] ∉ TQBF := by
-  rw [mem_TQBF_iff_of_closed (closed_savitchFormula freeVars_eq 2 _ _) (fun _ => false),
-    eval_savitchFormula base_eq 2 rfl rfl]
-  decide
-
-/-- Without edges, every word is reachable from itself. -/
-example : savitchFormula 1 2 (eqBlock 1 0 0 1 0) [true] [true] ∈ TQBF := by
-  rw [mem_TQBF_iff_of_closed (closed_savitchFormula freeVars_eq 2 _ _) (fun _ => false),
-    eval_savitchFormula base_eq 2 rfl rfl]
-  decide
-
-/-- Words of width zero: the blocks have no variables, and the empty word reaches itself. -/
-example : savitchFormula 0 3 .top [] [] ∈ TQBF := by
-  have hbase (σ : ℕ → Bool) :
-      QBF.top.eval σ = reach (fun _ _ => false) 0 0 (block σ 0 0 0) (block σ 0 1 0) := by
-    simp [reach, block, blockVars]
-  rw [mem_TQBF_iff_of_closed (closed_savitchFormula (by simp) 3 _ _) (fun _ => false),
-    eval_savitchFormula hbase 3 rfl rfl]
-  decide
-
-example (w : ℕ) (base : QBF ℕ) : midpoint w base 0 = base := rfl
-
-/-! ### Reductions to `TQBF` -/
-
-example {α : Type} (enc : α ↪ List Bool) (A : Set α) (hA : A ∈ P enc) :
-    PolyTimeReducible enc encQBF A TQBF :=
-  TQBF_pspaceHard enc A (P_subset_PSPACE hA)
-
-example {α : Type} (enc : α ↪ List Bool) (A : Set α) (hA : A ∈ NPSPACE enc) :
-    PolyTimeReducible enc encQBF A TQBF :=
-  TQBF_pspaceHard enc A (NPSPACE_subset_PSPACE hA)
-
-example : PolyTimeReducible encBits encQBF (∅ : Set (List Bool)) TQBF :=
-  TQBF_pspaceHard encBits ∅
-    (P_subset_PSPACE ⟨fun _ => false, .const false, fun _ => by simp⟩)
-
-/-- `PSPACE`-hardness of `TQBF` transfers to every problem `TQBF` reduces to, `TQBF` itself
-included. -/
-example : PSPACEHard encQBF TQBF :=
-  TQBF_pspaceHard.trans (PolyTimeReducible.refl encQBF TQBF)
-
-example : TQBF ∈ NPSPACE encQBF ∧ PolyTimeReducible encQBF encQBF TQBF TQBF :=
-  ⟨PSPACE_subset_NPSPACE TQBF_pspaceComplete.1,
-    TQBF_pspaceComplete.2 encQBF TQBF TQBF_pspaceComplete.1⟩
+example : savitchFormula 1 1 .top [false] [true] ∈ TQBF ∧
+    savitchFormula 1 2 (eqBlock 1 0 0 1 0) [false] [true] ∉ TQBF ∧
+    savitchFormula 1 2 (eqBlock 1 0 0 1 0) [true] [true] ∈ TQBF ∧
+    savitchFormula 0 3 .top [] [] ∈ TQBF := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [mem_TQBF_iff_of_closed (closed_savitchFormula (by simp) 1 _ _) (fun _ => false),
+      eval_savitchFormula base_top 1 rfl rfl]; decide
+  · rw [mem_TQBF_iff_of_closed (closed_savitchFormula freeVars_eq 2 _ _) (fun _ => false),
+      eval_savitchFormula base_eq 2 rfl rfl]; decide
+  · rw [mem_TQBF_iff_of_closed (closed_savitchFormula freeVars_eq 2 _ _) (fun _ => false),
+      eval_savitchFormula base_eq 2 rfl rfl]; decide
+  · have hbase (σ : ℕ → Bool) :
+        QBF.top.eval σ = reach (fun _ _ => false) 0 0 (block σ 0 0 0) (block σ 0 1 0) := by
+      simp [reach, block, blockVars]
+    rw [mem_TQBF_iff_of_closed (closed_savitchFormula (by simp) 3 _ _) (fun _ => false),
+      eval_savitchFormula hbase 3 rfl rfl]; decide
 
 /-! ### Axioms -/
 

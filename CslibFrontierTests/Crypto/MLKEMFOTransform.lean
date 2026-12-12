@@ -72,8 +72,8 @@ private noncomputable def probeAdv :
     return r.isNone
 
 private theorem probeAdv_queryBounds : probeAdv.QueryBounds 1 1 := by
-  intro () ch
-  refine ⟨?_, ?_⟩ <;>
+  intro ()
+  refine ⟨fun ch => ?_, fun ch => ?_⟩ <;>
   · refine ((OracleComp.IsCostBounded.query _).bind fun _ =>
       (OracleComp.IsCostBounded.query _).bind fun _ =>
       (OracleComp.IsCostBounded.query _).bind fun _ =>

@@ -58,6 +58,7 @@ public section
 namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Encoding
 
 open Cslib.WordRAM Cslib.WordRAM.Signed
+open Cslib.Algorithms.MatrixMultiplication.Schonhage.DigitCodes
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 open CoordinateTransform
 

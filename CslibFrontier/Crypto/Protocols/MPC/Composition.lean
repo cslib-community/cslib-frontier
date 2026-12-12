@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Parity
 public import CslibFrontier.Computability.Circuit.Pi
 public import CslibFrontier.Crypto.Protocols.MPC.CircuitEval
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -141,6 +142,14 @@ open Cslib.Probability Cslib.ProbComp Cslib.Circuits
   | .message s r Msg => .message (parties s) (parties r) Msg
   | .oracle op subParties => .oracle op (subParties.trans parties)
 
+/-- Lifting a schedule via `Round.embed parties` preserves `Schedule.oracleCost`. -/
+@[simp] theorem Schedule.oracleCost_map_embed {k m : ℕ} {spec : MultiOracleSpec}
+    (cost : spec.Op → ℕ) (parties : Fin k ↪ Fin m) (sc : Schedule k spec) :
+    Schedule.oracleCost cost (sc.map (Round.embed parties)) = Schedule.oracleCost cost sc := by
+  induction sc with
+  | nil => rfl
+  | cons r _ ih => cases r <;> simp [Round.embed, ih]
+
 /-- Replace each `.oracle op parties` round in `sc₁` with the lifted schedule
 `(sc₂ op).map (Round.embed parties)`, taking `sc₂` first and matching `sc₁` after the colon
 (Goldreich Definitions 7.5.5–7.5.6 and Theorem 7.5.7, pp. 701–703). -/
@@ -231,6 +240,11 @@ remain computable. -/
     s ∈ subCoalition parties I ↔ parties s ∈ I := by
   simp [subCoalition]
 
+/-- The identity party embedding leaves a coalition unchanged. -/
+theorem subCoalition_refl {m : ℕ} (I : Finset (Fin m)) :
+    subCoalition (Function.Embedding.refl (Fin m)) I = I :=
+  Finset.ext fun _ => mem_subCoalition
+
 /-- Push a `k`-party tuple `c_k : (s : Fin k) → F s` forward along `parties : Fin k ↪ Fin m` to the
 proof-domain indexed `m`-party family `fun i s _ => c_k s`. -/
 @[expose] def pushTuple {k m : ℕ} (parties : Fin k ↪ Fin m) {F : Fin k → Type}
@@ -244,12 +258,6 @@ along `parties : Fin k ↪ Fin m` to `(i : I) → (s : Fin k) → (parties s = i
     {F : Fin k → Type} (c_J : (s : subCoalition parties I) → F s.val) (i : I) :
     (s : Fin k) → (parties s = i.val) → F s :=
   fun s hs => c_J ⟨s, mem_subCoalition.2 (hs.symm ▸ i.property)⟩
-
-private theorem restrict_pushTuple {k m : ℕ} (parties : Fin k ↪ Fin m) (I : Finset (Fin m))
-    {F : Fin k → Type} (c_k : (s : Fin k) → F s) :
-    I.restrict (pushTuple parties c_k) =
-      pushTupleRestrict parties I ((subCoalition parties I).restrict c_k) :=
-  rfl
 
 /-- Sample party `i`'s proof-domain indexed subcoins `(s : Fin k) → (parties s = i) → Coins_k s`
 from `sample_k : (s : Fin k) → ProbComp (Coins_k s)`. -/
@@ -274,6 +282,31 @@ theorem eval_pi_sampleSlotCoins {k m : ℕ} (parties : Fin k ↪ Fin m)
     (eval_pi_single (parties s) (sample_k s)).trans (ProbComp.eval_map _ _).symm
   rw [hpi, ProbComp.eval_pi_map, PMF.map_comp]
   rfl
+
+/-- Sampling embedded slot coins along `parties : Fin k ↪ Fin m` preserves uniform per-slot coin
+budgets `cCoin` (in particular `0` when `sampleCoins` is pure), since `parties` is injective so at
+most one slot satisfies `parties s = i`. -/
+theorem isCostBounded_sampleSlotCoins {k m : ℕ} (parties : Fin k ↪ Fin m)
+    {Coins : Fin k → Type} (sampleCoins : (s : Fin k) → ProbComp (Coins s))
+    (coinCost : ℕ → ℕ) {cCoin : ℕ}
+    (hc : ∀ s, OracleComp.IsCostBounded coinCost (sampleCoins s) cCoin) (i : Fin m) :
+    OracleComp.IsCostBounded coinCost (sampleSlotCoins parties sampleCoins i) cCoin := by
+  dsimp only [sampleSlotCoins]
+  refine (OracleComp.isCostBounded_pi_sum (c := fun s => if parties s = i then cCoin else 0)
+    fun s => ?_).mono ?_
+  · split_ifs
+    · rw [OracleComp.isCostBounded_map_iff]
+      exact hc s
+    · exact OracleComp.IsCostBounded.pure _ 0
+  · by_cases h : ∃ s₀ : Fin k, parties s₀ = i
+    · obtain ⟨s₀, hs₀⟩ := h
+      have hsum : (∑ s : Fin k, if parties s = i then cCoin else 0) =
+          ∑ s : Fin k, if s = s₀ then cCoin else 0 :=
+        Finset.sum_congr rfl fun s _ => by simp [← hs₀, parties.injective.eq_iff]
+      rw [hsum, Finset.sum_ite_eq' Finset.univ s₀ (fun _ => cCoin)]
+      simp [Finset.mem_univ]
+    · have h' : ∀ s : Fin k, parties s ≠ i := fun s hs => h ⟨s, hs⟩
+      simp [h']
 
 /-- Sample party `i`'s sequence of subprotocol coins along an outer schedule `sc₁`. -/
 @[expose] noncomputable def sampleSubCoins {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
@@ -398,6 +431,33 @@ private theorem restrict_pushScheduleReceived {k m : ℕ} {spec : MultiOracleSpe
     rfl
   | cons r sc ih =>
     simp [pullScheduleReceived, pushScheduleReceived, ih (fun s' => (recv_k s').2)]
+
+/-- Pulling back a coalition-restricted pushed transcript `pushScheduleReceivedRestrict` at
+`parties s ∈ I` recovers `recv ⟨s, ...⟩`. -/
+@[simp] theorem pullScheduleReceived_pushScheduleReceivedRestrict {k m : ℕ}
+    {spec : MultiOracleSpec} (parties : Fin k ↪ Fin m) (I : Finset (Fin m))
+    (sc : Schedule k spec)
+    (recv : (i : subCoalition parties I) → sc.Received i.val)
+    {s : Fin k} (hsI : parties s ∈ I) :
+    pullScheduleReceived parties sc rfl
+        (pushScheduleReceivedRestrict parties I sc recv ⟨parties s, hsI⟩) =
+      recv ⟨s, mem_subCoalition.mpr hsI⟩ := by
+  induction sc with
+  | nil => rfl
+  | cons r rest ih =>
+    cases r with
+    | message a b Msg =>
+      dsimp only [pullScheduleReceived, pushScheduleReceivedRestrict]
+      refine Prod.ext (funext fun h => ?_) (ih (fun i => (recv i).2))
+      dsimp only [pullRoundReceived, pushRoundReceivedRestrict]
+      cases h
+      rfl
+    | oracle op p =>
+      dsimp only [pullScheduleReceived, pushScheduleReceivedRestrict]
+      refine Prod.ext (funext fun idx => funext fun h => ?_) (ih (fun i => (recv i).2))
+      dsimp only [pullRoundReceived, pushRoundReceivedRestrict]
+      cases h
+      rfl
 
 /-- Embed a `k`-party step computation `steps : Steps State_k Out_k sc` along `parties : Fin k ↪
 Fin m`, threading an arbitrary `m`-party outer state `Outer : Fin m → Type` unchanged through the

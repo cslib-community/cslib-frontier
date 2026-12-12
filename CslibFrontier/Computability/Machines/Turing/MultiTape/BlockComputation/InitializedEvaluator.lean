@@ -96,14 +96,16 @@ theorem machine_linearSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 omit [Finite Q] in
 /-- Decode only returned active evaluator banks; incomplete or suspended states give no decision. -/
 @[expose] def outcome (e : Q ≃ Fin s) : ScheduleSearch.Args × State k Q → Option Bool
-  | (args, .inr (.inl ((_, _, _, _, m, _, _), (p, _, r), bank, _, _))) =>
-    RootDecision.classify k e (args.blockWidth,
+  | (args, .inr (.inl q)) =>
+    RootDecision.classify k e ⟨args.blockWidth,
       Cslib.TreeEval.Ary.Packed.RawController.Output.decode
-        ⟨⟨Encoding.width k s args.blockWidth, m, p, r, 0⟩, bank⟩)
+        ⟨⟨Encoding.width k s args.blockWidth, q.reader.chunkWidth, q.params.modulus,
+          q.params.width, 0⟩, q.state.bank⟩⟩
   | _ => none
 
 open Cslib.TreeEval.Ary.Packed in
-open scoped ScheduleSearch RawController.Output in
+open scoped ScheduleSearch ConcreteSupplier RootDecision RawController RawController.Query
+  RawController.Output in
 /-- Returned-bank extraction and header-only root classification are native. -/
 theorem outcome_inSpace (e : Q ≃ Fin s) : ComputableInSpace (outcome (k := k) e)
     (encProd ScheduleSearch.encArgs encState) (encSilentOption encBool)

@@ -8,10 +8,11 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Languages.Electrical.Port
+import CslibFrontier.Languages.Electrical.PhasorCircuit
 import CslibFrontier.Languages.Electrical.TwoPort
 
 /-!
-# Ports of linear circuits: Thévenin–Norton and two-port parameters
+# Ports of linear circuits: Thévenin–Norton, two-port parameters, Tellegen and complex power
 -/
 
 register_result "dc-thevenin-norton-n-port" where
@@ -92,3 +93,55 @@ register_result "two-port-cascade-transmission-product" where
     through the second's port 1; the second stage's current is whatever it draws, so loading is \
     included. A pair (V, I) satisfies the transmission matrix M * N exactly when it is in the \
     cascade of the behaviours with transmission matrices M and N."
+
+register_result "tellegen-theorem" where
+  title := "Tellegen's theorem for netlists"
+  topic := "circuit theory"
+  sources := [
+    { paper := DesoerKuh1969, theorem := "Tellegen's theorem",
+      locator := "Ch. 9, §4, p. 392ff" }
+  ]
+  theorems := [
+    Cslib.Electrical.Netlist.sum_branchVoltage_mul_eq_zero
+  ]
+  review := .recorded
+  reviewNote := "The author checked the locator against the book. The non-author reviews \
+    schoppmp-rev-14141-r2 and -r3 checked the statements, hypotheses and sign conventions (r3 at \
+    7033b3b5e9) and spot-checked the chapter and sections by web search, not in the book. The \
+    weakening from a field of characteristic 0 to a division ring was made after r3, at its \
+    request. \
+    https://github.com/cslib-community/cslib-frontier/pull/14141#pullrequestreview-6297075956"
+  scope := "For a netlist (LinearCircuit.lean), any node potentials φ and any branch quantities j \
+    with values in a division ring (for example ℝ, ℂ or ZMod 2) that satisfy KCL at every \
+    non-ground node, Σ_b (φ_pos - φ_neg) j_b = 0. The book states it for branch voltages \
+    satisfying KVL and branch currents satisfying KCL in any lumped network; here KVL holds by \
+    construction (branch voltages are potential differences), nodes outside the netlist count as \
+    ground, and the two vectors may come from different solutions or be complex conjugates."
+
+register_result "rlc-complex-power-identity" where
+  title := "Complex power of an RLC network: dissipated power and stored energies"
+  topic := "circuit theory"
+  sources := [
+    { paper := DesoerKuh1969,
+      theorem := "Driving-point impedance, power dissipated and energy stored",
+      locator := "Ch. 9, §5.3–§5.4, pp. 399–402, Eqs. (5.3), (5.5), (5.6)" }
+  ]
+  theorems := [
+    Cslib.Electrical.Netlist.IsPhasor.sum_port_mul_conj,
+    Cslib.Electrical.Netlist.PhasorPortBehavior.re_sum_mul_conj_nonneg,
+    Cslib.Electrical.Netlist.PhasorPortBehavior.re_sum_mul_conj_eq_zero
+  ]
+  review := .recorded
+  reviewNote := "The author checked the locators against the book. The non-author reviews \
+    schoppmp-rev-14141-r2 and -r3 checked the statements, hypotheses and sign conventions (r3 at \
+    7033b3b5e9) and spot-checked the chapter and sections by web search, not in the book. \
+    https://github.com/cslib-community/cslib-frontier/pull/14141#pullrequestreview-6297075956"
+  scope := "For a netlist of positive resistors, capacitors and inductors with n driven ports \
+    (withPorts) and a phasor solution at any complex frequency s (PhasorCircuit.lean, the \
+    Laplace-domain form of the Kirchhoff semantics with constant sources dropped): \
+    Σ_k V_k conj(I_k) = Σ_R R|i|² + s Σ_L L|i|² + conj(s) Σ_C C|v|². The book states it for one \
+    port driven by a sinusoidal current at s = jω, with (1/jω) Σ_C |I_C|²/C in place of \
+    conj(s) Σ_C C|V_C|² (equal for ω ≠ 0), and reads the terms as 2 P_av and 4 jω(E_M - E_E) \
+    for peak phasors. Corollaries: the real part is nonnegative for Re s ≥ 0 (passivity) and \
+    zero on the imaginary axis for an LC netlist (Case 4, Eq. (5.3)). No mutual inductances or \
+    ideal transformers, which the book allows."

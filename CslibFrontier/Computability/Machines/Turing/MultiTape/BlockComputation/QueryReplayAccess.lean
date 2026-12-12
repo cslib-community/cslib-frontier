@@ -50,7 +50,7 @@ abbrev RawResult (k : ℕ) (Q : Type) :=
 /-- Interpret explicit returned data at a positive block width. -/
 @[expose] def RawResult.toView (width : ℕ) : RawResult k Q → View k Q width :=
   fun (control, residues, track, cells) =>
-    ((control, fun h => (residues h : ZMod width), track),
+    (⟨control, fun h => (residues h : ZMod width), track⟩,
       fun h d r => cellOfCode ((cells h).getD (d * width + r.val) 0))
 
 @[simp] theorem workResidue_cast (width position : ℕ) [NeZero width] :
@@ -69,7 +69,7 @@ boundaries and every explicitly stored work-window cell. -/
 theorem toView_rawResult (s : Config k Q) (width : ℕ) [NeZero width]
     (hwidth : s.width = width) :
     (rawResult s).toView width = result width s := by
-  refine Prod.ext (Prod.ext rfl (Prod.ext (funext fun h => ?_) rfl)) rfl
+  refine Prod.ext (BlockControl.ext rfl (funext fun h => ?_) rfl) rfl
   cases h <;> simp [RawResult.toView, rawResult, result, hwidth]
 
 /-- The guarded work residue never exceeds the runtime block width. -/
@@ -99,19 +99,16 @@ variable [Finite Q]
 theorem rawResult_inSpace : ComputableInSpace (rawResult (k := k) (Q := Q)) encConfig
     encRawResult (fun s => (encConfig s).length) := by
   classical
-  have htail := (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'
-  have := width_inSpace (k := k) (Q := Q)
-  have := inputPos_inSpace (k := k) (Q := Q)
   have hres (h : Option (Fin k)) : ComputableInSpace
       (fun s : Config k Q => (rawResult s).2.1 h) encConfig encNat
       (fun s => (encConfig s).length) := by
-    have : ComputableInSpace (Config.heads (k := k) (Q := Q)) encConfig (encPi encNat)
-        (fun s => (encConfig s).length) := htail.snd'.fst'
     cases h with
     | none => space [rawResult, inputResidue]
     | some _ => space [rawResult, workResidue]
-  exact (budget_prod htail.fst' (budget_prod (pi_linear hres)
-    (budget_prod htail.snd'.snd'.snd' htail.snd'.snd'.fst'))).of_enc_eq fun _ => rfl
+  exact (budget_prod (encConfig_control_budget (k := k) (Q := Q) (budget_id (.refl _)))
+    (budget_prod (pi_linear hres)
+      (budget_prod (encConfig_track_budget (k := k) (Q := Q) (budget_id (.refl _)))
+        (encConfig_cells_budget (k := k) (Q := Q) (budget_id (.refl _)))))).of_enc_eq fun _ => rfl
 
 /-- Returned data fits in linear local-window space. Its type and encoding do not contain the
 original input, and all head residues are bounded by the runtime width. -/

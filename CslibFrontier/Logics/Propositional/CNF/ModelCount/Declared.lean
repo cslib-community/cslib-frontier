@@ -37,6 +37,7 @@ counting development in #1226. They do not implement a counting algorithm or ass
 ## Main results
 
 * `Cslib.Logic.PL.CNF.modelCountOn_vars`: recover the original occurring-variable count.
+* `Cslib.Logic.PL.CNF.modelCountOn_le_two_pow_card`: at most `2 ^ declared.card` assignments.
 * `Cslib.Logic.PL.CNF.modelCountOn_eq_mul_modelCount`: unused variables give independent choices.
 * `Cslib.Logic.PL.CNF.vars_dense_relabel`: dense renaming has exactly the expected variable range.
 * `Cslib.Logic.PL.CNF.modelCountOn_dense_relabel`: dense renaming preserves the declared count.
@@ -69,6 +70,13 @@ theorem modelCountOn_vars (φ : CNF V) :
 theorem modelCountOn_nil (declared : Finset V) :
     modelCountOn ([] : CNF V) declared = 2 ^ declared.card := by
   simp [modelCountOn]
+
+/-- A formula has at most `2 ^ declared.card` satisfying assignments on `declared`. -/
+theorem modelCountOn_le_two_pow_card (φ : CNF V) (declared : Finset V) :
+    φ.modelCountOn declared ≤ 2 ^ declared.card := by
+  rw [modelCountOn]
+  refine (Finset.card_filter_le _ _).trans ?_
+  simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_coe, le_rfl]
 
 /-- An empty clause rules out every assignment, regardless of the declared variables. -/
 theorem modelCountOn_eq_zero_of_nil_mem {φ : CNF V} (h : [] ∈ φ) (declared : Finset V) :

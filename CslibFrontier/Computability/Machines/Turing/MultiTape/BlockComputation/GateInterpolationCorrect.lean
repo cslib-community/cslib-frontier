@@ -33,9 +33,9 @@ theorem start_sumState {p r m : ℕ} (e : Q ≃ Fin s) (N b σ i chunk stride : 
     (x : Fin (k * 3 + 1) → Fin r → ZMod p) (table : ℕ → ℕ) (j : ℕ) :
     start (k := k) e (QueryGate.sumState
       (QueryGate.gateParams (s := 2 ^ m) (⟨N, b, σ, i, m, chunk, stride⟩ : Context) x) table j) =
-      SupplierChunk.prepare e ⟨(m, chunk),
+      SupplierChunk.prepare e ⟨⟨m, chunk⟩,
         ⟨N, b, σ, i, (2 ^ m) ^ ((k * 3 + 1) * r), j, stride⟩⟩ := by
-  change SupplierChunk.prepare e ⟨(m, chunk),
+  change SupplierChunk.prepare e ⟨⟨m, chunk⟩,
     ⟨N, b, σ, i, (2 ^ m) ^ ((k * 3 + 1) * r),
       (QueryGate.sumState
         (QueryGate.gateParams (s := 2 ^ m)

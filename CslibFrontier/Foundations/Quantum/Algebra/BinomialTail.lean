@@ -132,7 +132,7 @@ private theorem one_sub_binomialTail_real_le {k d : ℕ} (hk : 0 < k) {θ p : �
     have hgap : θ * k / 2 ≤ (k : ℝ) * p - d := by linarith
     have hθk0 : 0 ≤ θ * k / 2 := by positivity
     have hgap₀ : 0 ≤ (k : ℝ) * p - d := hθk0.trans hgap
-    have htail := Cslib.sum_filter_le_mul_sub_choose_mul_pow_le k hp₀ hp₁ hgap₀
+    have htail := Cslib.sum_filter_le_mul_sub_choose_mul_pow_le k hk hp₀ hp₁ hgap₀
     have hfilter : (range (k + 1)).filter (fun i => i ≤ d) =
         (range (k + 1)).filter (fun i : ℕ => k * p - d ≤ k * p - (i : ℝ)) :=
       Finset.filter_congr fun _ _ => by simp only [sub_le_sub_iff_left, Nat.cast_le]

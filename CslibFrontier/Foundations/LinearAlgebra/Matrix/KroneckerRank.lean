@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 public import Mathlib.Data.Fintype.Pi
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
 /-!
 # Exact Kronecker product rank and flat Kronecker powers
@@ -39,6 +38,7 @@ eigenvectors (`Matrix.kroneckerPow_mulVec_prod`, `Matrix.kroneckerPow_mulVec_smu
   if both factors are nonzero ([AroraBarak07, Chapter 16, Exercise 14]).
 * `Matrix.rank_kronecker`: `(A ⊗ₖ B).rank = A.rank * B.rank` over any field.
 * `Matrix.kroneckerPow_succ_eq_submatrix`, `Matrix.kroneckerPow_mul`, `Matrix.kroneckerPow_pow`,
+  `Matrix.kroneckerPow_conjTranspose`, `Matrix.kroneckerPow_smul`,
   `Matrix.trace_kroneckerPow`, `Matrix.trace_kroneckerPow_pow`,
   `Matrix.kroneckerPow_mulVec_prod`, `Matrix.kroneckerPow_mulVec_smul`,
   `Matrix.prod_vec_ne_zero_iff`, `Matrix.rank_kroneckerPow`: structure, powers, traces, action,
@@ -75,7 +75,7 @@ theorem kronecker_mulVec_smul {m n R : Type*} [CommSemiring R] [Fintype m] [Fint
     (A : Matrix m m R) (B : Matrix n n R) (u : m → R) (v : n → R) (μ ν : R)
     (hA : A *ᵥ u = μ • u) (hB : B *ᵥ v = ν • v) :
     (A ⊗ₖ B) *ᵥ (fun q => u q.1 * v q.2) = (μ * ν) • (fun q => u q.1 * v q.2) := by
-  rw [kronecker_mulVec_mul, hA, hB]
+  rw [Cslib.ForMathlib.Matrix.kronecker_mulVec_mul, hA, hB]
   funext q
   simp [mul_mul_mul_comm]
 
@@ -201,6 +201,21 @@ theorem trace_kroneckerPow_pow {m R : Type*} [CommSemiring R] [Fintype m] [Decid
 theorem transpose_kroneckerPow {m n R : Type*} [CommMonoid R] (A : Matrix m n R) (k : ℕ) :
     (kroneckerPow A k)ᵀ = kroneckerPow Aᵀ k :=
   rfl
+
+/-- Conjugate transpose commutes with `kroneckerPow`. -/
+@[simp]
+theorem kroneckerPow_conjTranspose {m n R : Type*} [CommMonoid R] [StarMul R]
+    (A : Matrix m n R) (k : ℕ) :
+    (kroneckerPow A k)ᴴ = kroneckerPow Aᴴ k := by
+  ext x y
+  simp only [conjTranspose_apply, kroneckerPow_apply, star_prod]
+
+/-- Scalar multiplication pulls out of `kroneckerPow` as the `k`-th power. -/
+theorem kroneckerPow_smul {m n R : Type*} [CommSemiring R] (c : R) (A : Matrix m n R) (k : ℕ) :
+    kroneckerPow (c • A) k = c ^ k • kroneckerPow A k := by
+  ext x y
+  simp only [kroneckerPow_apply, Matrix.smul_apply, smul_eq_mul, Finset.prod_mul_distrib,
+    Finset.prod_const, Finset.card_univ, Fintype.card_fin]
 
 /-- Mapping along a monoid homomorphism commutes with `kroneckerPow`. -/
 theorem map_kroneckerPow {m n R S : Type*} [CommMonoid R] [CommMonoid S]

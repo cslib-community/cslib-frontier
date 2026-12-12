@@ -104,7 +104,7 @@ private def KeyOracle.IsLogging (O : KeyOracle) : Prop :=
   ∀ q s, ∀ r ∈ (O q s).support, r.2 = q.2 :: s
 
 private theorem runWith_query_inl (O : KeyOracle) (m : ℕ)
-    (cont : Fin (m + 1) → WordOracleComp Unit β) (s : List (List Bool)) :
+    (cont : Fin (m + 1) → FunctionOracleComp Unit β) (s : List (List Bool)) :
     ProbOracleComp.runWith O (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont) s =
       (ProbComp.unifOracle m).bind fun i => ProbOracleComp.runWith O (cont i) s := by
   simp only [ProbOracleComp.runWith, OracleComp.runWith_freeMBind, OracleComp.runWith_query,
@@ -112,7 +112,7 @@ private theorem runWith_query_inl (O : KeyOracle) (m : ℕ)
   rfl
 
 private theorem runWith_query_inr (O : KeyOracle) (q : Unit × List Bool)
-    (cont : List Bool → WordOracleComp Unit β) (s : List (List Bool)) :
+    (cont : List Bool → FunctionOracleComp Unit β) (s : List (List Bool)) :
     ProbOracleComp.runWith O (PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) cont) s =
       (O q s).bind fun r => ProbOracleComp.runWith O (cont r.1) r.2 := by
   simp only [ProbOracleComp.runWith, OracleComp.runWith_freeMBind, OracleComp.runWith_query,
@@ -122,7 +122,7 @@ private theorem runWith_query_inr (O : KeyOracle) (q : Unit × List Bool)
 after any further run of a logging oracle. -/
 private theorem runWith_bind_eq_pure_false {O : KeyOracle} (hO : O.IsLogging) (x : List Bool)
     {K : β × List (List Bool) → PMF Bool} (hK : ∀ b l, x ∈ l → K (b, l) = PMF.pure false)
-    (prog : WordOracleComp Unit β) (s : List (List Bool)) (hs : x ∈ s) :
+    (prog : FunctionOracleComp Unit β) (s : List (List Bool)) (hs : x ∈ s) :
     (ProbOracleComp.runWith O prog s).bind K = PMF.pure false := by
   induction prog using OracleComp.induction generalizing s with
   | pure a => rw [ProbOracleComp.runWith_pure, PMF.pure_bind, hK a s hs]
@@ -143,7 +143,7 @@ private theorem runWith_bind_eq_of_agree {O O' : KeyOracle} (hO : O.IsLogging) (
     {K K' : β × List (List Bool) → PMF Bool} (hKK' : ∀ b l, x ∉ l → K (b, l) = K' (b, l))
     (hK : ∀ b l, x ∈ l → K (b, l) = PMF.pure false)
     (hK' : ∀ b l, x ∈ l → K' (b, l) = PMF.pure false)
-    (prog : WordOracleComp Unit β) (s : List (List Bool)) :
+    (prog : FunctionOracleComp Unit β) (s : List (List Bool)) :
     (ProbOracleComp.runWith O prog s).bind K = (ProbOracleComp.runWith O' prog s).bind K' := by
   induction prog using OracleComp.induction generalizing s with
   | pure a =>

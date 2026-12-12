@@ -33,10 +33,11 @@ import Mathlib.Tactic.Ring
 # Approximate bimatrix Nash equilibria beyond `1 / 2` via zero-sum difference mixing
 
 In a finite two-player bimatrix game `G : BimatrixGame M N` with payoffs normalized to `[0, 1]`
-([TardosVazirani2007]), two-step best-response support search (`isApproxNash_half_dmp` in
-`CslibFrontier.GameTheory.Strategic.ApproxNash`, formalizing [DaskalakisMehtaPapadimitriou2006],
-Section 3, Theorem 1; [Papadimitriou2007], Section 2.6.6, p. 45) achieves an additive `(1 / 2)`
-approximation on supports of sizes `(2, 1)`. Reaching strictly smaller additive regret requires
+([TardosVazirani2007]), the two-step best-response output bound (`isApproxNash_half_dmp` in
+`CslibFrontier.GameTheory.Strategic.ApproxNash`, after [DaskalakisMehtaPapadimitriou2006], full
+WINE 2006 text paywalled / internal locator unverified; cf. [Papadimitriou2007], Section 2.6.6,
+p. 45) achieves an additive `(1 / 2)` approximation on supports of sizes `(2, 1)`. Reaching
+strictly smaller additive regret requires
 departing from `(2, 1)` pure-column profiles and exploiting an equilibrium `(xStar, yStar)` of the
 auxiliary zero-sum difference game `zeroSum (G.A - G.B)`.
 

@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational
@@ -34,7 +35,8 @@ register_result "random-oracle-kdf-theorem-8-10" where
   ]
   scope := "Over general encoded finite nonempty secret families S n and digest/key families T n, \
     with side information info n : S n → X n and arbitrary source laws sample n : PMF (S n). \
-    Word-oracle distinguishers D : WordRODistinguisher X are uniform strict oracle-PPT machines \
+    Function-oracle distinguishers D : WordRODistinguisher X are uniform strict oracle-PPT \
+    machines \
     reading (1^n, encX n x, z) (WordRODistinguisher.IsPPT encX) and are adapted to the typed \
     random-oracle KDF game on S n → T n by toRODistinguisher decS encT D n, which answers \
     canonical queries (decS n q = some s, where decS n w = some s ↔ encS n s = w) with \

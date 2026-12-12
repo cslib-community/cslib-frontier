@@ -39,7 +39,7 @@ polynomials from Descartes' rule of signs (`Polynomial.roots_countP_pos_le_signV
 * `Polynomial.real_roots_bound_k_eq_one`: a nonzero product of `m` real polynomials
   each with at most `t` monomials has at most `2 * m * (t - 1) + 1` distinct real roots.
 * `Polynomial.real_roots_bound_general`: a nonzero sum of `k` products of `m` real
-  polynomials each with at most `t` monomials (`k, t ≥ 1`) has at most `2 * k * t ^ m - 1`
+  polynomials each with at most `t` monomials has at most `2 * k * t ^ m - 1`
   distinct real roots.
 -/
 
@@ -235,10 +235,10 @@ private theorem card_support_prod_le {m t : ℕ} (g : Fin m → Polynomial ℝ)
     have h2 := hg (Fin.last m)
     exact Polynomial.card_support_mul_le.trans (Nat.mul_le_mul h1 h2)
 
-/-- Every nonzero sum of `k` products of `m` real polynomials, each with at most `t` monomials
-(`k, t ≥ 1`), has at most `2 * k * t ^ m - 1` distinct real roots. -/
+/-- Every nonzero sum of `k` products of `m` real polynomials, each with at most `t` monomials,
+has at most `2 * k * t ^ m - 1` distinct real roots. -/
 theorem real_roots_bound_general {k m t : ℕ} {f : Polynomial ℝ} (hf : InRealSPS k m t f)
-    (hf0 : f ≠ 0) (hk : 1 ≤ k) (ht : 1 ≤ t) :
+    (hf0 : f ≠ 0) :
     f.roots.toFinset.card ≤ 2 * k * t ^ m - 1 := by
   obtain ⟨g, hfeq, hsupp⟩ := inRealSPS_iff.mp hf
   have hfSupp : f.support.card ≤ k * t ^ m := by
@@ -258,7 +258,8 @@ theorem real_roots_bound_general {k m t : ℕ} {f : Polynomial ℝ} (hf : InReal
       _ ≤ ∑ _i : Fin k, t ^ m := Finset.sum_le_sum fun i _ ↦ card_support_prod_le (g i) (hsupp i)
       _ = k * t ^ m := by simp
   have h1 := card_roots_toFinset_le_of_support_card hf0
-  have hkt : 1 ≤ k * t ^ m := Nat.mul_pos hk (Nat.pow_pos ht)
+  have hkt : 1 ≤ k * t ^ m :=
+    (Finset.card_pos.mpr (Polynomial.support_nonempty.mpr hf0)).trans_le hfSupp
   have hmul : 2 * f.support.card ≤ 2 * (k * t ^ m) := Nat.mul_le_mul_left 2 hfSupp
   have hassoc : 2 * (k * t ^ m) = 2 * k * t ^ m := by ring
   omega
