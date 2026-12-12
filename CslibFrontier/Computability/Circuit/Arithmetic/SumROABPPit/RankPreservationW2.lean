@@ -928,7 +928,7 @@ private theorem prod_rank_one_of_list {E : Type*} [Field E] {n d : ℕ}
               rw [Matrix.mul_assoc]; exact (rank_eq_of_isUnit_mul_left hU_unit).trans hMch.left
     intro hs hr hm hne'; obtain ⟨M, hMne, hMprod, hMr, hMch, _⟩ := haux l a hs hr hm hne'
     rw [← hMprod]
-    exact (rank_list_prod_eq_of_adjacent M hMne hMr (List.isChain_iff_getElem.mp hMch)).left
+    exact (rank_list_prod_eq_iff_isChain M hMne hMr).mpr hMch
   exact hbuild t₀ rest hsort hr1 hmid hne
 
 /-- **Width-2 padded interval rank preservation (all fields `F`):** Over **every** field `F` and
