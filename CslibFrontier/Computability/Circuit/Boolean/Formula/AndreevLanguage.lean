@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Boolean.BarringtonClass
 import CslibFrontier.Computability.Circuit.Boolean.Formula.TalAndreev
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Step
+import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Positivity
@@ -30,7 +31,7 @@ logarithmic space `L`:
 * `Cslib.Circuits.Boolean.andreevWordEval` evaluates `Boolean.andreev b m` at every input length
   `N ≥ 8` with `b = ⌊log₂(N / 2)⌋` and `m = ⌊(N - 2 ^ b) / b⌋` (ignoring the `< b` trailing
   padding bits).
-* A 22-instruction `Turing.CounterProgram` with 9 registers bounded by `N + 1` places
+* A 21-instruction `Turing.CounterProgram` with 8 registers bounded by `N + 1` places
   `Cslib.Circuits.Boolean.andreevLanguage` in `L encBits` (`andreevLanguage_mem_L`).
 * Zero-padding excess block coordinates onto `andreev b (2 ^ b / b)` eliminates power-of-two slice
   sparsity and yields an unconditional **everywhere** (`∀ N ≥ N₀`) `Ω(N³ / log⁴ N)` De Morgan
@@ -88,54 +89,45 @@ section AndreevLogSpace
 
 open CounterProgram CounterProgram.Instr CounterProgram.Expr
 
-/-- 22-instruction counter program evaluating `andreevWordEval` on an input bitstring `w` with all
-9 registers bounded by `w.length + 1`:
+/-- 21-instruction counter program evaluating `andreevWordEval` on an input bitstring `w` with all
+8 registers bounded by `w.length + 1`:
 - `r0 = N` (length of `w`)
 - `r1 = b = Nat.log 2 (N / 2)`
 - `r2 = p = 2 ^ b`
 - `r3 = m = (N - p) / b`
-- `r4 = j` (outer block index `0 .. b`)
-- `r5 = bitPow = 2 ^ j`
-- `r6 = idx` (accumulated `b`-bit truth-table index)
-- `r7 = t` (inner block offset `0 .. m`)
-- `r8 = par` (current block parity in `{0, 1}`). -/
+- `r4 = j` (outer block counter counting down `b .. 0`)
+- `r5 = idx` (accumulated `b`-bit truth-table index via Horner's rule)
+- `r6 = t` (inner block counter counting down `m .. 0`)
+- `r7 = par` (current block parity in `{0, 1}`). -/
 private def andreevCounterProgram : CounterProgram where
   code :=
     [ read (reg 0) 1 1 2,
       assign 0 (add (reg 0) (const 1)) 0,
-      lt (reg 0) (const 8) 21 3,
+      lt (reg 0) (const 8) 20 3,
       assign 2 (const 1) 4,
       lt (div (reg 0) (const 2)) (mul (const 2) (reg 2)) 7 5,
       assign 2 (mul (const 2) (reg 2)) 6,
       assign 1 (add (reg 1) (const 1)) 4,
       assign 3 (div (sub (reg 0) (reg 2)) (reg 1)) 8,
-      assign 5 (const 1) 9,
-      lt (reg 4) (reg 1) 10 19,
-      assign 7 (const 0) 11,
-      assign 8 (const 0) 12,
-      lt (reg 7) (reg 3) 13 16,
-      read (add (reg 2) (add (mul (reg 4) (reg 3)) (reg 7))) 14 15 15,
-      assign 8 (sub (const 1) (reg 8)) 15,
-      assign 7 (add (reg 7) (const 1)) 12,
-      assign 6 (add (reg 6) (mul (reg 8) (reg 5))) 17,
-      assign 5 (mul (const 2) (reg 5)) 18,
-      assign 4 (add (reg 4) (const 1)) 9,
-      read (reg 6) 20 21 21,
+      assign 4 (reg 1) 9,
+      lt (const 0) (reg 4) 10 18,
+      assign 4 (sub (reg 4) (const 1)) 11,
+      assign 6 (reg 3) 12,
+      assign 7 (const 0) 13,
+      lt (const 0) (reg 6) 14 17,
+      assign 6 (sub (reg 6) (const 1)) 15,
+      read (add (reg 2) (add (mul (reg 4) (reg 3)) (reg 6))) 16 13 13,
+      assign 7 (sub (const 1) (reg 7)) 13,
+      assign 5 (add (mul (const 2) (reg 5)) (reg 7)) 9,
+      read (reg 5) 19 20 20,
       halt [true],
       halt [false] ]
-  registers := 9
+  registers := 8
 
 /-- Partial parity of the first `t` positions of block `j` in `w`. -/
 private def blockParPrefix (p m : ℕ) (w : List Bool) (j : ℕ) : ℕ → Bool
   | 0 => false
   | t + 1 => blockParPrefix p m w j t ^^ w.getD (p + (j * m + t)) false
-
-private theorem filter_lt_succ {n k : ℕ} (hk : k < n) :
-    (Finset.univ.filter fun t : Fin n => t.val < k + 1) =
-      insert ⟨k, hk⟩ (Finset.univ.filter fun t : Fin n => t.val < k) := by
-  ext t
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.ext_iff]
-  omega
 
 private theorem blockParPrefix_eq_parity {b m : ℕ} (w : List Bool) (j : Fin b) :
     blockParPrefix (2 ^ b) m w j.val m =
@@ -150,8 +142,8 @@ private theorem blockParPrefix_eq_parity {b m : ℕ} (w : List Bool) (j : Fin b)
   | succ k ih =>
     have hval : (andreevBlockVar b m j ⟨k, hk⟩).val = 2 ^ b + (j.val * m + k) := by
       change 2 ^ b + (k + m * j.val) = _; ring
-    rw [blockParPrefix, ih (by omega), filter_lt_succ hk, parityOn_insert (by simp), hval,
-      Bool.xor_comm]
+    rw [blockParPrefix, ih (by omega), Finset.filter_fin_lt_succ hk, parityOn_insert (by simp),
+      hval, Bool.xor_comm]
 
 /-- Partial truth-table index accumulated over the first `j` blocks. -/
 private def idxPrefix (b m : ℕ) (w : List Bool) : ℕ → ℕ
@@ -182,175 +174,111 @@ private theorem idxPrefix_eq_equivFin (b m : ℕ) (w : List Bool) :
   induction k with
   | zero => simp [idxPrefix]
   | succ k ih =>
-    rw [idxPrefix, ih (by omega), filter_lt_succ hk, Finset.sum_insert (by simp),
+    rw [idxPrefix, ih (by omega), Finset.filter_fin_lt_succ hk, Finset.sum_insert (by simp),
       ← blockParPrefix_eq_parity w ⟨k, hk⟩, add_comm]
 
-private theorem andreevCounterProgram_run (w : List Bool) :
-    ∃ s, andreevCounterProgram.Reaches w (andreevCounterProgram.Running (w.length + 1))
-      andreevCounterProgram.init s ∧
-      andreevCounterProgram.instr s.label = .halt (encBool (andreevWordEval w)) ∧
-      ∀ r ∈ s.regs, r ≤ w.length + 1 := by
+/-- **`andreevLanguage ∈ L`** (deterministic logarithmic space on canonical `MultiTapeTM`),
+witnessed by the 8-register counter program `andreevCounterProgram`. -/
+theorem andreevLanguage_mem_L : (andreevLanguage : Set (List Bool)) ∈ L encBits := by
+  refine ⟨andreevWordEval, andreevCounterProgram.computableInLogSpace_of_reaches 1 fun w => ?_,
+    fun _ => Iff.rfl⟩
+  simp only [pow_one, encBits_apply]
   set N := w.length
-  set B := N + 1
-  -- Phase 1: scan `w` to compute `r0 = N`.
-  have hscan : ∀ k ≤ N,
-      andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
-        ⟨0, [k, 0, 0, 0, 0, 0, 0, 0, 0]⟩ ⟨2, [N, 0, 0, 0, 0, 0, 0, 0, 0]⟩ := by
-    intro k hk
-    induction hd : N - k generalizing k with
-    | zero =>
-      obtain rfl : k = N := by omega
-      have hnone : w[N]? = none := List.getElem?_eq_none le_rfl
-      cp_step [hnone]
-    | succ d ih =>
-      have hget? : w[k]? = some w[k] := List.getElem?_eq_getElem (by omega : k < N)
-      cases hbit : w[k] <;> (
-        cp_step [hget?, hbit]
-        cp_step
-        exact ih (k + 1) (by omega) (by omega))
-  change ∃ s, andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
-    ⟨0, [0, 0, 0, 0, 0, 0, 0, 0, 0]⟩ s ∧ _
+  let R := andreevCounterProgram.Reaches w (andreevCounterProgram.Running (N + 1))
+  let rec hscan : ∀ d ≤ N,
+      R ⟨0, [N - d, 0, 0, 0, 0, 0, 0, 0]⟩ ⟨2, [N, 0, 0, 0, 0, 0, 0, 0]⟩
+    | 0, _ => by
+      simp only [Nat.sub_zero]
+      cp_step [show w[N]? = none from List.getElem?_eq_none le_rfl]
+    | d + 1, hd => by
+      have hget? : w[N - (d + 1)]? = some w[N - (d + 1)] := List.getElem?_eq_getElem (by omega)
+      refine (by cases hbit : w[N - (d + 1)] <;> cp_step [hget?, hbit] :
+        R _ ⟨1, [N - (d + 1), 0, 0, 0, 0, 0, 0, 0]⟩).trans ?_
+      cp_step [show N - (d + 1) + 1 = N - d by omega]
+      exact hscan d (by omega)
+  change ∃ s, R ⟨0, [0, 0, 0, 0, 0, 0, 0, 0]⟩ s ∧ _
   by_cases hlt8 : N < 8
-  · refine ⟨⟨21, [N, 0, 0, 0, 0, 0, 0, 0, 0]⟩, (hscan 0 (Nat.zero_le _)).trans ?_,
-      by rw [andreevWordEval, ite_eq_left hlt8]; rfl, by simp [B]⟩
+  · refine ⟨⟨20, [N, 0, 0, 0, 0, 0, 0, 0]⟩,
+      (by simpa only [Nat.sub_self] using hscan N le_rfl : R _ _).trans ?_,
+      by rw [andreevWordEval, ite_eq_left hlt8]; rfl, by simp⟩
     cp_step [hlt8]
   · set b := Nat.log 2 (N / 2)
     set p := 2 ^ b
     set m := (N - p) / b
-    have hb_ge2 : 2 ≤ b :=
-      (Nat.le_log_iff_pow_le one_lt_two (by omega)).mpr (by omega : 2 ^ 2 ≤ N / 2)
     have hp_le : p ≤ N / 2 := Nat.pow_log_le_self 2 (by omega)
-    have hlt_2p : N / 2 < 2 * p := by
-      have := Nat.lt_pow_succ_log_self one_lt_two (N / 2)
-      rw [pow_succ, mul_comm] at this
-      exact this
+    have hlt_2p : N / 2 < 2 * p := (pow_succ' 2 _).symm ▸ Nat.lt_pow_succ_log_self one_lt_two _
     have hb_le_p : b ≤ p := b.lt_two_pow_self.le
     have hm_le : m ≤ N := (Nat.div_le_self _ _).trans (Nat.sub_le _ _)
     have hbm_le : b * m ≤ N - p := Nat.mul_div_le (N - p) b
-    -- Phase 2: doubling loop computes `(r1, r2) = (b, 2 ^ b)`.
-    have hlogLoop : ∀ k ≤ b,
-        andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
-          ⟨4, [N, k, 2 ^ k, 0, 0, 0, 0, 0, 0]⟩ ⟨7, [N, b, p, 0, 0, 0, 0, 0, 0]⟩ := by
-      intro k hk
-      induction hd : b - k generalizing k with
-      | zero =>
-        obtain rfl : k = b := by omega
+    let rec hlogLoop : ∀ d ≤ b,
+        R ⟨4, [N, b - d, 2 ^ (b - d), 0, 0, 0, 0, 0]⟩ ⟨7, [N, b, p, 0, 0, 0, 0, 0]⟩
+      | 0, _ => by
+        simp only [Nat.sub_zero]
         cp_step [hlt_2p]
-      | succ d ih =>
-        have h2k_le : 2 ^ (k + 1) ≤ p := Nat.pow_le_pow_right two_pos (by omega)
-        have hmul : 2 * 2 ^ k = 2 ^ (k + 1) := by rw [pow_succ, mul_comm]
-        have h2k_le_N : 2 ^ k ≤ N := (Nat.pow_le_pow_right two_pos hk).trans (by omega)
-        cp_step [show ¬ N / 2 < 2 * 2 ^ k by omega]
-        cp_step [hmul]
-        cp_step
-        exact ih (k + 1) (by omega) (by omega)
-    -- Phase 3: inner loop computing `blockParPrefix p m w j m` in `r8`.
-    have hinner : ∀ j < b, ∀ t ≤ m,
-        andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
-          ⟨12, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, t, (blockParPrefix p m w j t).toNat]⟩
-          ⟨16, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, m,
-            (blockParPrefix p m w j m).toNat]⟩ := by
-      intro j hjb t ht
-      have h2j_le : 2 ^ j ≤ p := Nat.pow_le_pow_right two_pos hjb.le
-      have hidx_le : idxPrefix b m w j ≤ p := (idxPrefix_lt_two_pow b m w j).le.trans h2j_le
-      induction hd : m - t generalizing t with
-      | zero =>
-        obtain rfl : t = m := by omega
-        have := Bool.toNat_le (blockParPrefix p m w j m)
-        cp_step
-      | succ d ih =>
-        have hpar_t := Bool.toNat_le (blockParPrefix p m w j t)
-        have hpar_t1 := Bool.toNat_le (blockParPrefix p m w j (t + 1))
-        have hpos_lt : p + (j * m + t) < N := by
-          have := Nat.mul_le_mul_right m hjb
-          rw [Nat.succ_mul] at this
-          omega
-        have hget? := List.getElem?_eq_getElem hpos_lt
-        have hgetD : w.getD (p + (j * m + t)) false = w[p + (j * m + t)] := by
-          simp [List.getD_eq_getElem?_getD, hget?]
-        cp_step
-        cp_step [hget?]
-        cases hbit : w[p + (j * m + t)] with
-        | true =>
-          have hflip : 1 - (blockParPrefix p m w j t).toNat =
-              (blockParPrefix p m w j (t + 1)).toNat := by
-            simp only [blockParPrefix, hgetD, hbit]
-            cases blockParPrefix p m w j t <;> rfl
-          cp_step [hflip]
-          cp_step
-          exact ih (t + 1) (by omega) (by omega)
-        | false =>
-          have hsame : (blockParPrefix p m w j t).toNat =
-              (blockParPrefix p m w j (t + 1)).toNat := by
-            simp only [blockParPrefix, hgetD, hbit, Bool.xor_false]
-          cp_step [hsame]
-          exact ih (t + 1) (by omega) (by omega)
-    -- Phase 4: outer loop over `j = 0 .. b`.
-    have houter : ∀ j ≤ b, ∀ r7 r8, r7 ≤ m → r8 ≤ 1 → ∃ r7' r8', r7' ≤ m ∧ r8' ≤ 1 ∧
-        andreevCounterProgram.Reaches w (andreevCounterProgram.Running B)
-          ⟨9, [N, b, p, m, j, 2 ^ j, idxPrefix b m w j, r7, r8]⟩
-          ⟨19, [N, b, p, m, b, p, idxPrefix b m w b, r7', r8']⟩ := by
-      intro j hj
-      induction hd : b - j generalizing j with
-      | zero =>
-        intro r7 r8 hr7 hr8
-        obtain rfl : j = b := by omega
-        have hidx_le : idxPrefix b m w b ≤ p := (idxPrefix_lt_two_pow b m w b).le
-        exact ⟨r7, r8, hr7, hr8, by cp_step⟩
-      | succ d ih =>
-        intro r7 r8 hr7 hr8
-        have h2j_le : 2 ^ j ≤ p := Nat.pow_le_pow_right two_pos (by omega)
-        have h2j1_le : 2 ^ (j + 1) ≤ p := Nat.pow_le_pow_right two_pos (by omega)
-        have hidx_le : idxPrefix b m w j ≤ p := (idxPrefix_lt_two_pow b m w j).le.trans h2j_le
-        have hidx1_le : idxPrefix b m w (j + 1) ≤ p :=
-          (idxPrefix_lt_two_pow b m w (j + 1)).le.trans h2j1_le
-        have hparj := Bool.toNat_le (blockParPrefix p m w j m)
-        obtain ⟨r7', r8', hr7', hr8', hih⟩ :=
-          ih (j + 1) (by omega) (by omega) m (blockParPrefix p m w j m).toNat le_rfl hparj
-        refine ⟨r7', r8', hr7', hr8', ?_⟩
-        cp_step
-        cp_step
-        cp_step
-        refine (hinner j (by omega) 0 (Nat.zero_le _)).trans ?_
-        cp_step [show idxPrefix b m w j + (blockParPrefix p m w j m).toNat * 2 ^ j =
-          idxPrefix b m w (j + 1) from rfl]
-        cp_step [show 2 * 2 ^ j = 2 ^ (j + 1) by rw [pow_succ, mul_comm]]
-        cp_step
-    -- Phase 5: final lookup at `r6 = idxPrefix b m w b` and halt.
-    have hidx_lt : idxPrefix b m w b < N := (idxPrefix_lt_two_pow b m w b).trans_le (by omega)
-    obtain ⟨r7', r8', hr7', hr8', houter0⟩ :=
-      houter 0 (Nat.zero_le _) 0 0 (Nat.zero_le _) (Nat.zero_le _)
-    simp only [pow_zero, idxPrefix] at houter0
-    refine ⟨⟨if w[idxPrefix b m w b] then 20 else 21,
-        [N, b, p, m, b, p, idxPrefix b m w b, r7', r8']⟩, ?_, ?_, by simp [B]; omega⟩
-    · refine (hscan 0 (Nat.zero_le _)).trans ?_
-      cp_step [hlt8]
-      cp_step
-      refine (hlogLoop 0 (Nat.zero_le _)).trans ?_
-      cp_step
-      cp_step
+      | d + 1, hd => by
+        have hsub : b - (d + 1) + 1 = b - d := by omega
+        have h2d : 2 ^ (b - d) ≤ p := Nat.pow_le_pow_right two_pos (Nat.sub_le b d)
+        have h2k : 2 * 2 ^ (b - (d + 1)) ≤ p := (pow_succ' 2 _).symm ▸ hsub.symm ▸ h2d
+        iterate 3 cp_step [← pow_succ', hsub]
+        exact hlogLoop d (by omega)
+    let rec hinner (j idx : ℕ) (hjb : j < b) (hidx : idx ≤ p) : ∀ d ≤ m, ∀ acc : Bool,
+        R ⟨13, [N, b, p, m, j, idx, d, acc.toNat]⟩
+          ⟨17, [N, b, p, m, j, idx, 0, (acc ^^ blockParPrefix p m w j d).toNat]⟩
+      | 0, _, acc => by
+        have := Bool.toNat_le acc
+        cp_step [blockParPrefix, Bool.xor_false]
+      | d + 1, hd, acc => by
+        have hjm : j * m + m ≤ b * m := Nat.succ_mul j m ▸ Nat.mul_le_mul_right m hjb
+        have hget? := List.getElem?_eq_getElem (by omega : p + (j * m + d) < N)
+        have hacc := Bool.toNat_le acc
+        have hih := (show ((acc ^^ w[p + (j * m + d)]) ^^ blockParPrefix p m w j d) =
+            (acc ^^ blockParPrefix p m w j (d + 1)) by
+          rw [blockParPrefix, List.getD_eq_getElem?_getD, hget?, Option.getD_some,
+            Bool.xor_assoc, Bool.xor_comm w[p + (j * m + d)]]) ▸
+          hinner j idx hjb hidx d (by omega) (acc ^^ w[p + (j * m + d)])
+        iterate 2 cp_step [Nat.add_sub_cancel]
+        cases hbit : w[p + (j * m + d)]
+        · simp only [hbit, Bool.xor_false] at hih
+          cp_step [hget?, hbit]
+        · simp only [hbit] at hih
+          cp_step [hget?, hbit]
+          cp_step [show 1 - acc.toNat = (acc ^^ true).toNat by cases acc <;> rfl]
+    let rec houter : ∀ d ≤ b, ∀ acc r7, acc < 2 ^ (b - d) → r7 ≤ 1 →
+        ∃ r7' ≤ 1, R ⟨9, [N, b, p, m, d, acc, 0, r7]⟩
+          ⟨18, [N, b, p, m, 0, acc * 2 ^ d + idxPrefix b m w d, 0, r7']⟩
+      | 0, _, acc, r7, hacc, hr7 => by
+        have : acc ≤ p := hacc.le.trans (Nat.pow_le_pow_right two_pos (Nat.sub_le b 0))
+        exact ⟨r7, hr7, by cp_step [pow_zero, mul_one, idxPrefix, add_zero]⟩
+      | d + 1, hd, acc, r7, hacc, hr7 => by
+        have hacc_le : acc ≤ p := hacc.le.trans (Nat.pow_le_pow_right two_pos (Nat.sub_le b _))
+        have hpar := Bool.toNat_le (blockParPrefix p m w d m)
+        have hpow := (pow_succ' 2 (b - (d + 1))).symm.trans
+          (congrArg (2 ^ ·) (by omega : b - (d + 1) + 1 = b - d))
+        have hacc' : 2 * acc + (blockParPrefix p m w d m).toNat < 2 ^ (b - d) := by omega
+        have := hacc'.le.trans (Nat.pow_le_pow_right two_pos (Nat.sub_le b d))
+        obtain ⟨r7', hr7', hih⟩ := houter d (by omega) _ _ hacc' hpar
+        refine ⟨r7', hr7', ?_⟩
+        iterate 4 cp_step [Nat.add_sub_cancel]
+        refine (by simpa only [Bool.false_xor, Bool.toNat_false] using
+          (hinner d acc (by omega) hacc_le m le_rfl false) : R _ _).trans ?_
+        cp_step [← show (2 * acc + (blockParPrefix p m w d m).toNat) * 2 ^ d + idxPrefix b m w d =
+          acc * 2 ^ (d + 1) + idxPrefix b m w (d + 1) by grind [idxPrefix, pow_succ']]
+    obtain ⟨r7', hr7', houter0⟩ := houter b le_rfl 0 0 (by simp) (Nat.zero_le _)
+    set idx := idxPrefix b m w b
+    have hidx_lt : idx < N := (idxPrefix_lt_two_pow b m w b).trans_le (by omega)
+    simp only [zero_mul, zero_add] at houter0
+    refine ⟨⟨if w[idx] then 19 else 20, [N, b, p, m, 0, idx, 0, r7']⟩, ?_, ?_, by simp; omega⟩
+    · refine (by simpa only [Nat.sub_self] using hscan N le_rfl : R _ _).trans ?_
+      iterate 2 cp_step [hlt8]
+      refine (by simpa only [Nat.sub_self, pow_zero] using hlogLoop b le_rfl : R _ _).trans ?_
+      iterate 2 cp_step
       refine houter0.trans ?_
-      have hget? : w[idxPrefix b m w b]? = some w[idxPrefix b m w b] :=
-        List.getElem?_eq_getElem hidx_lt
-      cases hbit : w[idxPrefix b m w b]
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        cp_step [hget?, hbit]
-      · simp only [↓reduceIte]
-        cp_step [hget?, hbit]
-    · have heval_eq : andreevWordEval w = w[idxPrefix b m w b] := by
-        rw [andreevWordEval, ite_eq_right hlt8]
-        dsimp only
-        rw [andreev, andreevTableIndex, Fin.val_castAdd, ← idxPrefix_eq_equivFin b m w,
-          List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx_lt, Option.getD_some]
-      rw [heval_eq]
-      cases w[idxPrefix b m w b] <;> rfl
-
-/-- **`andreevLanguage ∈ L`** (deterministic logarithmic space on canonical `MultiTapeTM`),
-witnessed by the 9-register counter program `andreevCounterProgram`. -/
-theorem andreevLanguage_mem_L : (andreevLanguage : Set (List Bool)) ∈ L encBits := by
-  refine ⟨andreevWordEval, ?_, fun _ => Iff.rfl⟩
-  refine andreevCounterProgram.computableInLogSpace_of_reaches 1 fun w => ?_
-  simpa only [pow_one, encBits_apply] using andreevCounterProgram_run w
+      cases hbit : w[idx] <;> cp_step [List.getElem?_eq_getElem hidx_lt, hbit, Bool.false_eq_true]
+    · rw [andreevWordEval, ite_eq_right hlt8]
+      dsimp only
+      rw [andreev, andreevTableIndex, Fin.val_castAdd, ← idxPrefix_eq_equivFin b m w,
+        List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx_lt, Option.getD_some]
+      cases w[idx] <;> rfl
 
 end AndreevLogSpace
 
