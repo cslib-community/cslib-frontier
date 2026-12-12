@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Budget
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Round
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Budget
 
 /-!
 # Recursive simulation with a limited stack of calls
@@ -94,8 +94,8 @@ private theorem history_adds {A : Queries ι F d m} {s : Snapshot ι d Q}
       have := hu (.previous p)
       rw [Nat.succ_mul] at this
       omega
-    · intro i x j
-      refine reserve_adds (fun a c p => ?_) (h.cell i x j)
+    · intro q y i t u
+      refine reserve_adds (fun a c p => ?_) (h.cell i _ _)
       have := hu (.fetch p)
       rw [Nat.succ_mul, Nat.succ_mul] at this
       omega
@@ -108,20 +108,20 @@ private noncomputable def advance (R cap : ℕ) (A : Queries ι F d m) : Queries
     (reserve w (C.history A cap R) u) (fun l => reserve w (A.cell i x l) u)
 
 private theorem advance_correct {A : Queries ι F d m} {s : Snapshot ι d Q}
-    (h : C.Correct R e A s) (cap : ℕ) (hR : L ≤ R * (n * b)) :
+    (h : C.Correct R e A s) (cap : ℕ) (hR : min cap L ≤ R * (n * b)) :
     C.Correct R (e + 1) (C.advance R cap A) (C.machine.step^[min cap L] s) := by
   have eq : Snapshot.mk (C.machine.control (C.trace s cap R))
       (fun i x => C.machine.patch (C.trace s cap R) i x (s.tape i x)) =
       C.machine.step^[min cap L] s := by
     have ht := C.machine.run_start cap L s (R * (n * b))
-    rw [min_eq_right ((min_le_right cap L).trans hR)] at ht
+    rw [min_eq_right hR] at ht
     exact ht
   rw [← eq]
   constructor
   · intro u hu
     refine C.checkpoint_adds (fun a _ => C.word (History.start L (C.machine.control a)))
       (prev := reserve w (C.history A cap R) u) (old := fun j => direct (bitAt j false))
-      (a := C.trace s cap R) (x := false) ?_ (fun _ _ _ => rfl)
+      (a := C.trace s cap R) (x := false) ?_ (fun _ _ => rfl)
     refine reserve_adds (fun i j p => ?_) (C.history_adds h cap R)
     have := hu (.start p)
     rw [Nat.succ_mul] at this
@@ -134,8 +134,7 @@ private theorem advance_correct {A : Queries ι F d m} {s : Snapshot ι d Q}
       have := hu (.replay p)
       rw [Nat.succ_mul] at this
       omega
-    · intro l
-      refine reserve_adds (fun a c p => ?_) (h.cell i x l)
+    · refine reserve_adds (fun a c p => ?_) (h.cell i x C.single.1)
       have := hu (.carry p)
       rw [Nat.succ_mul] at this
       omega
@@ -146,7 +145,7 @@ private noncomputable def epochs (R T : ℕ) (s : Snapshot ι d Q) : ℕ → Que
   | e + 1 => C.advance R (T - e * L) (epochs R T s e)
 
 private theorem epochs_correct (R T : ℕ) (s : Snapshot ι d Q) (e : ℕ)
-    (hR : L ≤ R * (n * b)) :
+    (hR : min T L ≤ R * (n * b)) :
     C.Correct R e (C.epochs R T s e) (C.machine.step^[min T (e * L)] s) := by
   induction e with
   | zero =>
@@ -155,7 +154,7 @@ private theorem epochs_correct (R T : ℕ) (s : Snapshot ι d Q) (e : ℕ)
   | succ e ih =>
     rw [epochs, Nat.succ_mul, show min T (e * L + L) = min (T - e * L) L + min T (e * L)
       by omega, Function.iterate_add_apply]
-    exact C.advance_correct ih _ hR
+    exact C.advance_correct ih _ ((min_le_min_right L (Nat.sub_le T _)).trans hR)
 
 -- Observe just one clean destination at a time. The other registers may be reused.
 private def extract (f : F → Bank F m → Bank F m) : Fin m → F :=
@@ -191,7 +190,7 @@ private theorem fits_boundary {v : Option ℕ} (hv : v.getD 0 = 0)
 /-- Pointwise execution theorem for the guarded register program. The epoch and
 round counts may overshoot. Even if the final epoch is partial the result is at the
 specified step, including every tape cell, for every possible initial input. -/
-theorem simulate_eq (R T e u : ℕ) (s : Snapshot ι d Q) (hR : L ≤ R * (n * b))
+theorem simulate_eq (R T e u : ℕ) (s : Snapshot ι d Q) (hR : min T L ≤ R * (n * b))
     (he : T ≤ e * L) (hu : e * (R + 1) * w + e * n ≤ u) :
     C.simulate R T e u s = C.machine.step^[T] s := by
   have h := C.epochs_correct R T s e hR

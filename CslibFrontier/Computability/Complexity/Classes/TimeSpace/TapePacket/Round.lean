@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Packing
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Writable
-public import Mathlib.Data.Fintype.Prod
+import Mathlib.Algebra.BigOperators.Pi
 
 /-!
 # One register call for a simultaneous writable round
@@ -112,13 +112,17 @@ including stationary padding after the cap. -/
 theorem round_adds (cap : ℕ) {a : History ι Q L} {x : ι → (Fin d → ℤ) → Bool}
     {prev : F → Bank F m → Bank F m}
     {fetch : ι → (Fin d → ℤ) → Fin m → F → Bank F m → Bank F m}
-    (hp : Adds prev (C.word a)) (hf : ∀ i z j, Adds (fetch i z j) (bitAt j (x i z))) :
+    (hp : Adds prev (C.word a))
+    (hf : ∀ (q : Q) (y : Fin n → ι → Fin d → Fin 3) (i : ι) (t : Fin n)
+      (u : Fin d → Fin (3 * b)),
+      let z := address b (C.machine.pos q) y i t u
+      Adds (fetch i z (C.slot (i, t, u)).1) (bitAt (C.slot (i, t, u)).1 (x i z))) :
     Adds (C.round cap prev fetch) (C.word
       (run (fun v => C.machine.pos (C.machine.control v)) (C.machine.push cap) a x (n * b))) := by
   have h := gate_adds C.layout.grid C.nodes C.enough (C.table cap) (a := C.code a)
     (b := fun y => pack C.slot (C.readPacket x y)) hp
     (fun y => load_adds C.layout C.slot (cell := C.readPacket fetch y)
-      (fun _ j => hf _ _ j))
+      (x := C.readPacket x y) (fun ⟨i, t, u⟩ => hf y.1 y.2 i t u))
   simpa only [round, sum_table] using h
 
 end
@@ -140,7 +144,7 @@ noncomputable def checkpoint (f : History ι Q L → Bool → Fin m → F)
 theorem checkpoint_adds (f : History ι Q L → Bool → Fin m → F)
     {prev : F → Bank F m → Bank F m} {old : Fin m → F → Bank F m → Bank F m}
     {a : History ι Q L} {x : Bool}
-    (hp : Adds prev (C.word a)) (ho : ∀ j, Adds (old j) (bitAt j x)) :
+    (hp : Adds prev (C.word a)) (ho : Adds (old C.single.1) (bitAt C.single.1 x)) :
     Adds (C.checkpoint f prev old) (f a x) := by
   unfold checkpoint
   have h := gate_adds C.layout.grid C.nodes C.enough

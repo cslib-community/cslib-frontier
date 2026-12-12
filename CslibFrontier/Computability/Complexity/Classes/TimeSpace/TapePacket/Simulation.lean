@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Descriptors
-public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Evaluator
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Evaluator
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Capacity
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 
@@ -126,7 +126,8 @@ theorem execute_eq (M : Heads ι d Q) (h : P.source = M.bounded T)
     (Nat.le_ceilDiv_mul hq).trans (Nat.mul_le_mul_left _ (Nat.le_ceilDiv_mul P.positive))
   unfold execute
   dsimp only
-  rw [P.kernel.simulate_eq _ T _ P.credit _ hr (Nat.le_ceilDiv_mul hL) le_rfl, h]
+  rw [P.kernel.simulate_eq _ T _ P.credit _ ((min_le_right T P.length).trans hr)
+    (Nat.le_ceilDiv_mul hL) le_rfl, h]
   exact M.run_bounded T q x
 
 end Program
@@ -186,7 +187,7 @@ theorem Heads.exists_simulation [Fintype ι] [DecidableEq ι] [Fintype Q]
     refine (History.card_le _ _ _).trans ?_
     unfold BoxControl
     rw [Controller.card, Fintype.card_fun, Fintype.card_fun, Fintype.card_bool,
-      Fintype.card_fin, Fintype.card_fin, ← Nat.pow_mul, Nat.mul_comm w m]
+      Fintype.card_fin, Fintype.card_fin, Fintype.card_fin, ← Nat.pow_mul, Nat.mul_comm w m]
     exact hhist
   obtain ⟨enc⟩ := Function.Embedding.nonempty_of_card_le hc
   have hi : Fintype.card (Slots ι d (q ⌈/⌉ b) b) ≤ Fintype.card (Fin m × Fin w) := by

@@ -7,7 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.TreeEval.LagrangeUnmasking
+public import CslibFrontier.Init
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Algebra.Field.Defs
+public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Computability.TreeEval.LagrangeUnmasking
 
 /-!
 # Nested shifts for joint tape packets

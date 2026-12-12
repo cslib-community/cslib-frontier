@@ -21,7 +21,7 @@ at the origin. This reduction bounds the coordinates without restricting the tap
 
 * `Heads.run_bounded` identifies the decoded state and every tape cell with the direct
   run on the full integer lattice.
-* `Controller.card` counts all possible bounded controllers, including unreachable ones.
+* `Controller.card` counts all possible controllers over a finite coordinate type.
 -/
 
 public section
@@ -55,13 +55,13 @@ noncomputable instance {X : Type*} [Fintype ι] [Fintype Q] [Fintype X] :
   Fintype.ofEquiv (Q × (ι → Fin d → X))
     ⟨fun p => ⟨p.1, p.2⟩, fun c => (c.control, c.head), fun _ => rfl, fun _ => rfl⟩
 
-/-- The exact controller count for a box of radius `T`. -/
-theorem card (ι : Type*) (d : ℕ) (Q : Type*) [Fintype ι] [Fintype Q] (T : ℕ) :
-    Fintype.card (Controller ι d Q (Fin (2 * T + 1))) =
-      Fintype.card Q * (2 * T + 1) ^ (d * Fintype.card ι) := by
+/-- The exact controller count over a finite coordinate type `X`. -/
+theorem card (ι : Type*) (d : ℕ) (Q X : Type*) [Fintype ι] [Fintype Q] [Fintype X] :
+    Fintype.card (Controller ι d Q X) =
+      Fintype.card Q * Fintype.card X ^ (d * Fintype.card ι) := by
   classical
   rw [Fintype.ofEquiv_card, Fintype.card_prod, Fintype.card_fun,
-    Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, Nat.pow_mul]
+    Fintype.card_fun, Fintype.card_fin, Nat.pow_mul]
 
 /-- The center of the box represents zero in each coordinate. -/
 @[expose] def initial (T : ℕ) (q : Q) : Controller ι d Q (Fin (2 * T + 1)) :=

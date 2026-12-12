@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Replay
-public import Mathlib.Logic.Function.Iterate
-public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.BigOperators
 

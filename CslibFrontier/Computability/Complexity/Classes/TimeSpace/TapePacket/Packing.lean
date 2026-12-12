@@ -138,10 +138,10 @@ noncomputable def load (L : Layout F w) (slot : I ↪ Fin m × Fin w)
 registers. Bit translations are invoked separately even when two slots read the same site. -/
 theorem load_adds (L : Layout F w) (slot : I ↪ Fin m × Fin w)
     {cell : I → Fin m → F → Bank F m → Bank F m} {x : I → Bool}
-    (hc : ∀ i j, Adds (cell i j) (bitAt j (x i))) :
+    (hc : ∀ i, Adds (cell i (slot i).1) (bitAt (slot i).1 (x i))) :
     Adds (load L slot cell) (fun j => L.grid (pack slot x j)) := by
   simp only [← sum_slot L slot x]
   refine Adds.fold (v := fun i j => L.weight (slot i).2 * bitAt (slot i).1 (x i) j) ?_
-  exact fun i => (hc i (slot i).1).scale (L.weight (slot i).2)
+  exact fun i => (hc i).scale (L.weight (slot i).2)
 
 end Cslib.TapePacket

@@ -39,12 +39,13 @@ namespace Cslib.TapePacket
 
 variable {ι : Type*} {d n b : ℕ}
 
-private theorem drift (p : ℕ → ℤ) (h : ∀ t, (p (t + 1) - p t).natAbs ≤ 1)
-    (t r : ℕ) : (p (t + r) - p t).natAbs ≤ r := by
+private theorem drift (p : ℕ → ℤ) (t r : ℕ)
+    (h : ∀ s < r, (p (t + s + 1) - p (t + s)).natAbs ≤ 1) : (p (t + r) - p t).natAbs ≤ r := by
   induction r with
   | zero => simp
   | succ r ih =>
-    have := h (t + r)
+    have := h r (Nat.lt_succ_self r)
+    have := ih fun s hs => h s (Nat.lt_succ_of_lt hs)
     rw [← Nat.add_assoc]
     omega
 
@@ -69,16 +70,17 @@ are clipped so the test has a value even for a malformed speculative trace. -/
   | k + 1, i, j =>
     origin b start y k i j + if hk : k < n then ((y ⟨k, hk⟩ i j).val : ℤ) - 1 else 0
 
-/-- Decoding a genuine unit walk recovers each floor-divided coordinate, also below zero. -/
-theorem origin_describe (p : ℕ → ι → Fin d → ℤ) (hb : 0 < b)
-    (h : ∀ t i j, (p (t + 1) i j - p t i j).natAbs ≤ 1)
-    {k : ℕ} (hk : k ≤ n) (i : ι) (j : Fin d) :
+private theorem origin_describe (p : ℕ → ι → Fin d → ℤ) (hb : 0 < b)
+    {k : ℕ} (hk : k ≤ n) (i : ι) (j : Fin d)
+    (h : ∀ s < k * b, (p (s + 1) i j - p s i j).natAbs ≤ 1) :
     origin b (p 0) (describe n b p) k i j = p (k * b) i j / b := by
   induction k with
   | zero => simp [origin]
   | succ k ih =>
-    rw [origin, dite_eq_left (show k < n from hk), ih (by omega)]
-    have hd := drift (fun t => p t i j) (fun t => h t i j) (k * b) b
+    rw [origin, dite_eq_left (show k < n from hk), ih (by omega) fun s hs =>
+      h s (hs.trans (Nat.mul_lt_mul_of_pos_right (Nat.lt_succ_self k) hb))]
+    have hd := drift (fun t => p t i j) (k * b) b fun s hs =>
+      h (k * b + s) (by rw [Nat.succ_mul]; omega)
     rw [← Nat.succ_mul, Nat.succ_eq_add_one] at hd
     have := index_le (p ((k + 1) * b) i j) (p (k * b) i j) hb (by omega)
     have := index_le (p (k * b) i j) (p ((k + 1) * b) i j) hb (by omega)
@@ -96,9 +98,8 @@ theorem origin_describe (p : ℕ → ι → Fin d → ℤ) (hb : 0 < b)
   ∃ k u, x = address b start y i k u
 
 /-- Every simultaneous query of a unit walk occurs among the candidate's slots. -/
-theorem mem_packet (p : ℕ → ι → Fin d → ℤ)
-    (h : ∀ t i j, (p (t + 1) i j - p t i j).natAbs ≤ 1)
-    {t : ℕ} (ht : t < n * b) (i : ι) :
+theorem mem_packet (p : ℕ → ι → Fin d → ℤ) {t : ℕ} (ht : t < n * b) (i : ι)
+    (h : ∀ s < t, ∀ j, (p (s + 1) i j - p s i j).natAbs ≤ 1) :
     InPacket b (p 0) (describe n b p) i (p t i) := by
   have hb : 0 < b := by
     apply Nat.pos_of_ne_zero
@@ -109,7 +110,7 @@ theorem mem_packet (p : ℕ → ι → Fin d → ℤ)
   have hq : k * b + t % b = t := Nat.div_add_mod' t b
   let off := fun j => p t i j - (p (k * b) i j / b * b - b)
   have bound (j : Fin d) : 0 ≤ off j ∧ off j < (↑(3 * b : ℕ) : ℤ) := by
-    have hd := drift (fun s => p s i j) (fun s => h s i j) (k * b) (t % b)
+    have hd := drift (fun s => p s i j) (k * b) (t % b) fun s hs => h (k * b + s) (by omega) j
     rw [hq] at hd
     have := Nat.mod_lt t hb
     have := Int.ediv_mul_add_emod (p (k * b) i j) b
@@ -120,7 +121,7 @@ theorem mem_packet (p : ℕ → ι → Fin d → ℤ)
   refine ⟨⟨k, hk⟩, fun j => ⟨(off j).toNat, by
     have := bound j
     omega⟩, funext fun j => ?_⟩
-  rw [address, origin_describe p hb h (Nat.le_of_lt hk)]
+  rw [address, origin_describe p hb (Nat.le_of_lt hk) i j fun s hs => h s (by omega) j]
   have := bound j
   dsimp only [off] at *
   omega
@@ -148,8 +149,8 @@ private theorem run_agree (y : Fin n → ι → Fin d → Fin 3)
   have hp (t : ℕ) (ht : t < n * b) (i : ι) :
       InPacket b (pos init) y i (pos (run pos next init oracle t) i) := by
     rw [← hy]
-    exact mem_packet (fun t => pos (run pos next init oracle t))
-      (fun t i j => hstep _ _ i j) ht i
+    exact mem_packet (fun t => pos (run pos next init oracle t)) ht i
+      fun _ _ j => hstep _ _ i j
   intro t ht
   induction t with
   | zero => rfl
