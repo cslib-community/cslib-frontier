@@ -6514,6 +6514,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.LinearSpace
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.NegTriangleSubcubic
 public import CslibFrontier.Computability.Circuit.Boolean.Parity
+public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol.MinorityContraction
 public import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt.RandomPads
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Recursive
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.OrderedFamily
@@ -7620,6 +7621,7 @@ public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.
 public import CslibFrontier.Foundations.Data.List.StairRefinement
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Scheduler
 public import CslibFrontier.Computability.Complexity.Classes.Time.AcceptCount
+public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol.SpectralDiscrepancy
 public import CslibFrontier.Computability.Communication.NOF.Discrepancy
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingSurvival
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Certificates
@@ -10430,6 +10432,7 @@ public import CslibFrontier.Crypto.Computational.CramerShoup.Interleaved
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.GramSchmidtOrtho
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.CNFCheck
 public import CslibFrontier.MachineLearning.StatisticalQuery.Parity
+public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol.GavinskyLovett
 public import CslibFrontier.Computability.Automata.MPDA.Emptiness
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Node
 public import CslibFrontier.Algorithms.Lean.GomoryHu.Oracles
@@ -11628,6 +11631,7 @@ public import CslibFrontier.Foundations.Data.Finset.Expect.Chebyshev
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Computability.Communication.OnePartitionBound
 public import CslibFrontier.Probability.Quantile
+public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol.BasisZeroing
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingPolyTime
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.ImplCSR
 public import CslibFrontier.Logics.Propositional.CNF.ParitySearch
@@ -15442,6 +15446,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Plinko
 public import CslibFrontier.Computability.Circuit.Rational.Deformation
 public import CslibFrontier.Algorithms.PointerMachine.MergeSort
 public import CslibFrontier.Computability.Circuit.Boolean.PUniform
+public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol.GaussianRounding
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Request
 public import CslibFrontier.Probability.PMF.UniformEval
