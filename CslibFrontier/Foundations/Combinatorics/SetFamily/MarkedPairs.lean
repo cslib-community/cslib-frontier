@@ -7,14 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.SetFamily.Bollobas
+public import CslibFrontier.Init
+public import Mathlib.Data.Finset.Card
+public import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Foundations.Combinatorics.SetFamily.Bollobas
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -22,7 +20,7 @@ import Mathlib.Tactic.Ring
 /-!
 # Set pairs with distinct singleton intersections
 
-Suppose every left set meets every right set, and the diagonal intersections are distinct
+Suppose every left set meets every other right set, and the diagonal intersections are distinct
 singletons. How many pairs of total size at most k can there be? The theorem below gives
 a constant times the middle layer of the k-cube. The proof uses the two-families inequality
 [Bollobas1965]. It bounds the number of variables witnessed by small certificates in
@@ -147,10 +145,7 @@ private theorem card_meeting_le {D : α → Finset α} {I t : Finset α} {i : α
   let N := {j ∈ t | ¬ Disjoint (D i) (D j)}
   let L (z j : α) := if z ∈ D j then charge #(D j) else 0
   have hL (z j : α) : 0 ≤ L z j := by
-    unfold L
-    split
-    · exact charge_nonneg _
-    · exact le_rfl
+    by_cases h : z ∈ D j <;> simp [L, h, charge_nonneg]
   have ha (j) (hj : j ∈ N) : charge #(D i) ≤ ∑ z ∈ D i, L z j := by
     obtain ⟨hj', hd⟩ := mem_filter.mp hj
     obtain ⟨z, hzi, hzj⟩ := not_disjoint_iff.mp hd
@@ -165,19 +160,15 @@ private theorem card_meeting_le {D : α → Finset α} {I t : Finset α} {i : α
     refine (sum_le_sum ha).trans ?_
     rw [sum_comm]
     exact sum_le_sum hb
-  have hpos : (0 : ℚ) < charge #(D i) := by
-    have := card_pos.mpr hne
-    unfold charge
-    positivity
-  apply (mul_le_mul_iff_left₀ hpos).mp
-  refine hsum.trans_eq ?_
-  unfold charge
-  have hcancel : (3 / 2 : ℚ) ^ #(D i) * (2 / 3 : ℚ) ^ #(D i) = 1 := by
-    rw [← mul_pow, show (3 / 2 : ℚ) * (2 / 3) = 1 by norm_num, one_pow]
+  have hpos : (0 : ℚ) < charge #(D i) :=
+    mul_pos (Nat.cast_pos.mpr (card_pos.mpr hne)) (by positivity)
+  refine (mul_le_mul_iff_left₀ hpos).mp (hsum.trans_eq ?_)
   calc
-    _ = (#(D i) : ℚ) * 15 * ((3 / 2 : ℚ) ^ #(D i) * (2 / 3 : ℚ) ^ #(D i)) := by
-      rw [hcancel, mul_one]
-    _ = _ := by ring
+    (#(D i) : ℚ) * 15 = 15 * #(D i) * ((3 / 2 : ℚ) * (2 / 3)) ^ #(D i) := by
+      rw [show (3 / 2 : ℚ) * (2 / 3) = 1 by norm_num, one_pow, mul_one, mul_comm]
+    _ = 15 * (3 / 2 : ℚ) ^ #(D i) * charge #(D i) := by
+      rw [mul_pow, charge]
+      ring
 
 -- Keep a subfamily with pairwise disjoint traces on I. Every choice pays for its
 -- discarded neighbours, including the chosen pair itself.
@@ -256,12 +247,12 @@ end MarkedPairs
 
 open MarkedPairs
 
-/-- If all left sets meet all right sets, and the diagonal intersections are distinct
+/-- If every left set meets every other right set, and the diagonal intersections are distinct
 singletons (used to index the pairs), then the family has size at most a constant times
 the middle layer at the maximum total size of a pair. -/
 theorem card_le_choose_of_singleton_inter {s : Finset α} {A B : α → Finset α} {k : ℕ}
     (hd : ∀ i ∈ s, A i ∩ B i = {i})
-    (hc : ∀ i ∈ s, ∀ j ∈ s, ¬ Disjoint (A i) (B j))
+    (hc : ∀ i ∈ s, ∀ j ∈ s, i ≠ j → ¬ Disjoint (A i) (B j))
     (hk : ∀ i ∈ s, #(A i) + #(B i) ≤ k) :
     #s ≤ 30 * k.choose (k / 2) := by
   let D (i : α) := A i ∪ B i
@@ -280,7 +271,7 @@ theorem card_le_choose_of_singleton_inter {s : Finset α} {A B : α → Finset �
     exact (mem_sdiff.mp hz).2 (he.symm ▸ hu hi)
   have hc' (i) (hi : i ∈ u) (j) (hj : j ∈ u) (hne : i ≠ j) :
       ¬ Disjoint (A i \ I) (B j \ I) := by
-    obtain ⟨z, ha, hb⟩ := not_disjoint_iff.mp (hc i (hI (hu hi)) j (hI (hu hj)))
+    obtain ⟨z, ha, hb⟩ := not_disjoint_iff.mp (hc i (hI (hu hi)) j (hI (hu hj)) hne)
     have hz : z ∉ I := fun hz => disjoint_left.mp (hdis i hi j hj hne)
       (mem_inter.mpr ⟨mem_union_left _ ha, hz⟩) (mem_inter.mpr ⟨mem_union_right _ hb, hz⟩)
     exact not_disjoint_iff.mpr ⟨z, mem_sdiff.mpr ⟨ha, hz⟩, mem_sdiff.mpr ⟨hb, hz⟩⟩
@@ -296,8 +287,7 @@ theorem card_le_choose_of_singleton_inter {s : Finset α} {A B : α → Finset �
     rw [← mul_sum]
     exact mul_le_of_le_one_right (by positivity) h
   have hfinal : (#s : ℚ) ≤ 30 * k.choose (k / 2) := by
-    have hs' : (#s : ℚ) ≤ 2 * #I := by exact_mod_cast hs
-    linarith
+    cast_linarith [hs, hcount, hpay]
   exact_mod_cast hfinal
 
 end Finset

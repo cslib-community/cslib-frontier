@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.Monotone
+public import Cslib.Computability.QueryComplexity.Measures
+public import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Computability.QueryComplexity.Monotone
 import CslibFrontier.Computability.QueryComplexity.Threshold
-import Mathlib.Data.Bool.Basic
 import Mathlib.Tactic.FinCases
 
 /-!

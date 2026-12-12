@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.Monotone
+public import CslibFrontier.Computability.QueryComplexity.OneSided
+public import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Computability.QueryComplexity.Monotone
 import CslibFrontier.Foundations.Combinatorics.SetFamily.MarkedPairs
-import Mathlib.Data.Bool.Basic
 
 /-!
 # The number of relevant coordinates in terms of certificate complexity
@@ -36,6 +37,8 @@ the sum of the two sizes at each edge is bounded.
 
 * `card_le_choose_of_certificate_edges` needs one short pair of certificates per coordinate.
 * `card_relevant_le_choose_of_certificateComplexityFor` applies to arbitrary Boolean functions.
+* `card_relevant_le_choose_of_certificateComplexity` specializes to symmetric certificate
+  complexity.
 * `card_relevant_le_choose_of_sensitivity` applies to monotone Boolean functions.
 
 ## References
@@ -103,7 +106,7 @@ theorem card_le_choose_of_certificate_edges
   · intro z hz
     obtain ⟨i, hi, rfl⟩ := mem_image.mp hz
     exact literal_inter (hx i hi) (hy i hi) (hS i) (hT i) (he i hi)
-  · intro z hz w hw
+  · intro z hz w hw _
     obtain ⟨i, hi, rfl⟩ := mem_image.mp hz
     obtain ⟨j, hj, rfl⟩ := mem_image.mp hw
     exact literal_conflict (hx i hi) (hy j hj) (hS i) (hT j)
