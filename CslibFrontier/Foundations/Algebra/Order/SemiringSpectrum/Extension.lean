@@ -13,7 +13,6 @@ import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Catalyst
 import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Character
 import CslibFrontier.Foundations.Analysis.SpecificLimits.TensorPower
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.RingTheory.Congruence.Defs
 import Mathlib.Topology.Order.Compact
 
