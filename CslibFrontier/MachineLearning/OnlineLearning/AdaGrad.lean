@@ -10,13 +10,11 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.DynamicRegret
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # Adaptive online gradient descent (AdaGrad)
@@ -62,8 +60,11 @@ regret bounds below are derived from the adaptive local-norm OMD framework in
 
 * `Cslib.MachineLearning.OnlineLearning.OCO.sum_div_sqrt_cumsum_le`: elementary telescoping
   bound `∑ t < T, a t / √(ε + ∑ s ≤ t, a s) ≤ 2 * (√(ε + ∑ t < T, a t) - √ε)`.
-* `Cslib.MachineLearning.OnlineLearning.OCO.adaGradNorm_dynamic_regret_le`: data-dependent dynamic
-  regret bound against any comparator sequence `u : ℕ → E` in `K`.
+* `Cslib.MachineLearning.OnlineLearning.OCO.adaGradNorm_dynamic_regret_le_weighted`,
+  `Cslib.MachineLearning.OnlineLearning.OCO.adaGradNorm_dynamic_regret_le`: data-dependent dynamic
+  regret bounds against any comparator sequence `u : ℕ → E` in `K`, pricing each move at the
+  inverse step size `√(adaGradNormSqSum ... (t + 1)) / γ` of that round (or bounding by
+  `pathLength u T` at the terminal scale).
 * `Cslib.MachineLearning.OnlineLearning.OCO.adaGradNorm_regret_le`,
   `Cslib.MachineLearning.OnlineLearning.OCO.adaGradNorm_regret_le_optimal`: static `AdaGrad-Norm`
   regret bounds (`√2 * D * √(ε + ∑ ‖g t‖ ^ 2)`).
@@ -185,91 +186,117 @@ theorem adaGradNorm_mem {K : Set E} {proj : E → E} (hP : IsPythagoreanProjecti
   | 0 => hx₀
   | _ + 1 => hP.mem _
 
-/-- Linearized dynamic regret with each comparator move priced at the inverse step
-size of the corresponding update. No movement after the last round is charged. -/
+/-- Linearized dynamic regret for scalar `AdaGrad-Norm` with each comparator move priced at the
+inverse step size `√(adaGradNormSqSum ... (t + 1)) / γ` of the corresponding update. No movement
+after the last round is charged. -/
 theorem adaGradNorm_dynamic_sum_inner_le_weighted {K : Set E} {proj : E → E}
     (hP : IsPythagoreanProjection K proj) {x₀ : E} (hx₀ : x₀ ∈ K) {D γ ε : ℝ}
     (hD : ∀ x ∈ K, ∀ y ∈ K, ‖x - y‖ ≤ D) (hγ : 0 < γ) (hε : 0 ≤ ε)
-    {grad : ℕ → E → E} {u : ℕ → E} (hu : ∀ t, u t ∈ K) (T : ℕ) :
+    {grad : ℕ → E → E} {u : ℕ → E} (T : ℕ) (hu : ∀ t < T, u t ∈ K) :
     ∑ t ∈ range T, ⟪grad t (adaGradNorm proj grad γ ε x₀ t),
         adaGradNorm proj grad γ ε x₀ t - u t⟫ ≤
-      √(adaGradNormSqSum proj grad γ ε x₀ T) / γ * (D ^ 2 / 2) +
-        (∑ t ∈ range (T - 1), √(adaGradNormSqSum proj grad γ ε x₀ (t + 1)) / γ *
-          (D * ‖u (t + 1) - u t‖)) +
-        γ * (√(adaGradNormSqSum proj grad γ ε x₀ T) - √ε) := by
+      (D ^ 2 / (2 * γ) + γ) * √(adaGradNormSqSum proj grad γ ε x₀ T) +
+        D / γ * ∑ t ∈ range (T - 1),
+          √(adaGradNormSqSum proj grad γ ε x₀ (t + 1)) * ‖u (t + 1) - u t‖ -
+        γ * √ε := by
   set x := adaGradNorm proj grad γ ε x₀
   set S := adaGradNormSqSum proj grad γ ε x₀
-  have hd (t s : ℕ) : ‖x t - u s‖ ≤ D := hD _ (adaGradNorm_mem hP hx₀ grad γ ε t) _ (hu s)
   cases T with
   | zero =>
-    simp only [range_zero, sum_empty, Nat.zero_sub, adaGradNormSqSum_zero, sub_self,
-      mul_zero, add_zero]
+    simp only [range_zero, sum_empty, Nat.zero_sub, S, adaGradNormSqSum_zero, mul_zero, add_zero,
+      add_mul, add_sub_cancel_right]
     positivity
   | succ T =>
+    have hd (t s : ℕ) (hs : s < T + 1) : ‖x t - u s‖ ≤ D :=
+      hD _ (adaGradNorm_mem hP hx₀ grad γ ε t) _ (hu s hs)
     let w (t : ℕ) := √(S (t + 1)) / γ
     have hw (t : ℕ) : 0 ≤ w t := div_nonneg (sqrt_nonneg _) hγ.le
-    have hw_mono : Monotone w := monotone_nat_of_le_succ fun t =>
-      div_le_div_of_nonneg_right (sqrt_le_sqrt (le_add_of_nonneg_right (sq_nonneg _))) hγ.le
     have hSn (t : ℕ) : 0 ≤ S t := (add_nonneg hε (sum_nonneg fun _ _ => sq_nonneg _)).trans_eq
       (adaGradNormSqSum_eq proj grad γ ε x₀ t).symm
     have hbase := bregman_scaled_dynamic_sum_inner_le
       (ψ₀ := fun z : E => ‖z‖ ^ 2 / 2) (gradψ₀ := id) (w := w)
       (g := fun t => grad t (x t)) (x := x) (u := u)
       (stab := fun t => (γ / 2) * (‖grad t (x t)‖ ^ 2 / √(S (t + 1))))
-      (drift := fun t => w t * (D * ‖u (t + 1) - u t‖))
+      (drift := fun t => D / γ * (√(S (t + 1)) * ‖u (t + 1) - u t‖))
       (D := D ^ 2 / 2) T
       (hw 0)
-      (fun t _ => hw_mono (Nat.le_succ t))
-      (by
-        rw [bregmanDiv_sq_norm_half]
-        positivity)
-      (fun t _ => by
+      (fun t _ =>
+        div_le_div_of_nonneg_right (sqrt_le_sqrt (le_add_of_nonneg_right (sq_nonneg _))) hγ.le)
+      (bregmanDiv_sq_norm_half (u T) (x (T + 1)) ▸ div_nonneg (sq_nonneg _) zero_le_two)
+      (fun t ht => by
         rw [bregmanDiv_sq_norm_half, norm_sub_rev]
         exact div_le_div_of_nonneg_right
-          (pow_le_pow_left₀ (norm_nonneg _) (hd t t) 2) zero_le_two)
-      (fun t _ => by
+          (pow_le_pow_left₀ (norm_nonneg _) (hd t t (Nat.lt_succ_of_le ht)) 2) zero_le_two)
+      (fun t ht => by
         simp only [bregmanDiv_sq_norm_half, norm_sub_rev _ (x (t + 1)), ← sub_div]
-        have hsq := norm_sub_sq_sub_le (hd (t + 1) t) (hd (t + 1) (t + 1))
-        exact (mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right hsq zero_le_two)
-          (hw t)).trans_eq (by ring))
-      (fun t _ => by
+        have hsq := norm_sub_sq_sub_le (hd (t + 1) t (Nat.lt_succ_of_lt ht))
+          (hd (t + 1) (t + 1) (Nat.succ_lt_succ ht))
+        refine (mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right hsq zero_le_two)
+          (hw t)).trans_eq ?_
+        dsimp only [w]
+        ring)
+      (fun t ht => by
         have h0 : w t = 0 → grad t (x t) = 0 := fun hw0 =>
           norm_eq_zero.mp <| eq_zero_of_add_sq_eq_zero (hSn t) <|
             (sqrt_eq_zero (add_nonneg (hSn t) (sq_nonneg _))).mp
               ((div_eq_zero_iff.mp hw0).resolve_right hγ.ne')
         refine (projected_step_bregman_le hP (x := x t) (g := grad t (x t))
-          (hu t) (hw t) h0).trans_eq ?_
-        have hstab : (1 / 2 : ℝ) * (‖grad t (x t)‖ ^ 2 / w t) =
-            (γ / 2) * (‖grad t (x t)‖ ^ 2 / √(S (t + 1))) := by
-          dsimp only [w]
-          rw [div_div_eq_mul_div]
-          ring
-        rw [one_div_div, hstab]
-        rfl)
-    have heq (t : ℕ) : ε + ∑ s ∈ range t, ‖grad s (x s)‖ ^ 2 = S t :=
-      (adaGradNormSqSum_eq _ _ _ _ _ t).symm
-    have hcs : ∑ t ∈ range (T + 1), (γ / 2) * (‖grad t (x t)‖ ^ 2 / √(S (t + 1))) ≤
-        γ * (√(S (T + 1)) - √ε) := by
-      rw [← mul_sum]
-      have hsum := sum_div_sqrt_cumsum_le (fun t => sq_nonneg ‖grad t (x t)‖) hε (T + 1)
-      simp only [heq] at hsum
-      linarith [mul_le_mul_of_nonneg_left hsum (div_nonneg hγ.le zero_le_two)]
-    exact hbase.trans (add_le_add le_rfl hcs)
+          (hu t (Nat.lt_succ_of_le ht)) (hw t) h0).trans_eq ?_
+        dsimp only [w]
+        rw [one_div_div]
+        congr 1
+        rw [div_div_eq_mul_div]
+        ring)
+    have hsum := sum_div_sqrt_cumsum_le (fun t => sq_nonneg ‖grad t (x t)‖) hε (T + 1)
+    simp only [show ∀ t, ε + ∑ s ∈ range t, ‖grad s (x s)‖ ^ 2 = S t from
+      fun t => (adaGradNormSqSum_eq _ _ _ _ _ t).symm] at hsum
+    rw [← mul_sum, ← mul_sum] at hbase
+    rw [Nat.add_sub_cancel]
+    have halg : w T * (D ^ 2 / 2) + γ / 2 * (2 * (√(S (T + 1)) - √ε)) =
+        (D ^ 2 / (2 * γ) + γ) * √(S (T + 1)) - γ * √ε := by
+      dsimp only [w]
+      ring
+    linarith [mul_le_mul_of_nonneg_left hsum (div_nonneg hγ.le zero_le_two)]
 
-/-- Dynamic regret with the actual cumulative squared gradient at each move.
-A constant path has zero movement cost, including when the offset vanishes. -/
+/-- **Weighted dynamic regret of `AdaGrad-Norm`**: without knowing a gradient bound `G` or horizon
+`T`, scalar `AdaGrad-Norm` charges each comparator move `‖u (t + 1) - u t‖` at the inverse step
+size `√(adaGradNormSqSum ... (t + 1)) / γ` at round `t` rather than at the terminal scale. -/
 theorem adaGradNorm_dynamic_regret_le_weighted {K : Set E} {proj : E → E} {f : ℕ → E → ℝ}
     {grad : ℕ → E → E} (hP : IsPythagoreanProjection K proj) {x₀ : E} (hx₀ : x₀ ∈ K)
     {D γ ε : ℝ} (hD : ∀ x ∈ K, ∀ y ∈ K, ‖x - y‖ ≤ D) (hγ : 0 < γ) (hε : 0 ≤ ε)
-    (hsub : ∀ t, ∀ x ∈ K, ∀ y ∈ K, f t x + ⟪grad t x, y - x⟫ ≤ f t y)
-    {u : ℕ → E} (hu : ∀ t, u t ∈ K) (T : ℕ) :
+    {u : ℕ → E} (T : ℕ)
+    (hsub : ∀ t < T, ∀ x ∈ K, ∀ y ∈ K, f t x + ⟪grad t x, y - x⟫ ≤ f t y)
+    (hu : ∀ t < T, u t ∈ K) :
     ∑ t ∈ range T, (f t (adaGradNorm proj grad γ ε x₀ t) - f t (u t)) ≤
-      √(adaGradNormSqSum proj grad γ ε x₀ T) / γ * (D ^ 2 / 2) +
-        (∑ t ∈ range (T - 1), √(adaGradNormSqSum proj grad γ ε x₀ (t + 1)) / γ *
-          (D * ‖u (t + 1) - u t‖)) +
-        γ * (√(adaGradNormSqSum proj grad γ ε x₀ T) - √ε) :=
-  (sum_sub_le_sum_inner_dynamic hsub (adaGradNorm_mem hP hx₀ grad γ ε) hu T).trans
-    (adaGradNorm_dynamic_sum_inner_le_weighted hP hx₀ hD hγ hε hu T)
+      (D ^ 2 / (2 * γ) + γ) * √(adaGradNormSqSum proj grad γ ε x₀ T) +
+        D / γ * ∑ t ∈ range (T - 1),
+          √(adaGradNormSqSum proj grad γ ε x₀ (t + 1)) * ‖u (t + 1) - u t‖ -
+        γ * √ε := by
+  refine (sum_le_sum fun t ht => ?_).trans
+    (adaGradNorm_dynamic_sum_inner_le_weighted hP hx₀ hD hγ hε T hu)
+  have ht' := mem_range.mp ht
+  have h := hsub t ht' _ (adaGradNorm_mem hP hx₀ grad γ ε t) _ (hu t ht')
+  rw [← neg_sub (adaGradNorm proj grad γ ε x₀ t) (u t), inner_neg_right] at h
+  linarith
+
+private theorem adaGradNorm_weighted_bound_le {proj : E → E} {grad : ℕ → E → E}
+    {D γ ε : ℝ} (hD0 : 0 ≤ D) (hγ : 0 < γ) (x₀ : E) (u : ℕ → E) (T : ℕ) :
+    (D ^ 2 / (2 * γ) + γ) * √(adaGradNormSqSum proj grad γ ε x₀ T) +
+        D / γ * ∑ t ∈ range (T - 1),
+          √(adaGradNormSqSum proj grad γ ε x₀ (t + 1)) * ‖u (t + 1) - u t‖ - γ * √ε ≤
+      (D ^ 2 / (2 * γ) + D / γ * pathLength u T + γ) *
+        √(ε + ∑ t ∈ range T, ‖grad t (adaGradNorm proj grad γ ε x₀ t)‖ ^ 2) - γ * √ε := by
+  let S := adaGradNormSqSum proj grad γ ε x₀
+  have hmono : Monotone S := monotone_nat_of_le_succ fun t => le_add_of_nonneg_right (sq_nonneg _)
+  have hpath : ∑ t ∈ range (T - 1), √(S (t + 1)) * ‖u (t + 1) - u t‖ ≤
+      √(S T) * pathLength u T := by
+    simp only [pathLength, mul_sum]
+    refine sum_le_sum fun t ht =>
+      mul_le_mul_of_nonneg_right (sqrt_le_sqrt (hmono ?_)) (norm_nonneg _)
+    have ht' := mem_range.mp ht
+    omega
+  rw [← adaGradNormSqSum_eq proj grad γ ε x₀ T]
+  linarith [mul_le_mul_of_nonneg_left hpath (div_nonneg hD0 hγ.le)]
 
 /-- Linearized dynamic regret bound for scalar `AdaGrad-Norm` against any sequence of comparators
 `u : ℕ → E` in `K`. -/
@@ -280,24 +307,9 @@ theorem adaGradNorm_dynamic_sum_inner_le {K : Set E} {proj : E → E}
     ∑ t ∈ range T, ⟪grad t (adaGradNorm proj grad γ ε x₀ t),
         adaGradNorm proj grad γ ε x₀ t - u t⟫ ≤
       (D ^ 2 / (2 * γ) + D / γ * pathLength u T + γ) *
-        √(ε + ∑ t ∈ range T, ‖grad t (adaGradNorm proj grad γ ε x₀ t)‖ ^ 2) - γ * √ε := by
-  let S := adaGradNormSqSum proj grad γ ε x₀
-  have hmono : Monotone S := monotone_nat_of_le_succ fun t => by
-    dsimp only [S]
-    rw [adaGradNormSqSum_succ]
-    exact le_add_of_nonneg_right (sq_nonneg _)
-  have hD0 := (norm_nonneg _).trans (hD x₀ hx₀ x₀ hx₀)
-  have hpath : (∑ t ∈ range (T - 1), √(S (t + 1)) / γ * (D * ‖u (t + 1) - u t‖)) ≤
-      √(S T) / γ * (D * pathLength u T) := by
-    simp only [pathLength, mul_sum]
-    refine sum_le_sum fun t ht => mul_le_mul_of_nonneg_right ?_ (mul_nonneg hD0 (norm_nonneg _))
-    have ht' := mem_range.mp ht
-    exact div_le_div_of_nonneg_right (sqrt_le_sqrt (hmono (by omega))) hγ.le
-  refine (adaGradNorm_dynamic_sum_inner_le_weighted hP hx₀ hD hγ hε hu T).trans ?_
-  rw [← adaGradNormSqSum_eq proj grad γ ε x₀ T]
-  refine (add_le_add (add_le_add le_rfl hpath) le_rfl).trans_eq ?_
-  dsimp only [S]
-  ring
+        √(ε + ∑ t ∈ range T, ‖grad t (adaGradNorm proj grad γ ε x₀ t)‖ ^ 2) - γ * √ε :=
+  (adaGradNorm_dynamic_sum_inner_le_weighted hP hx₀ hD hγ hε T fun t _ => hu t).trans
+    (adaGradNorm_weighted_bound_le ((norm_nonneg _).trans (hD x₀ hx₀ x₀ hx₀)) hγ x₀ u T)
 
 /-- **Dynamic regret of `AdaGrad-Norm`**: without knowing a gradient bound `G` or horizon `T`,
 scalar `AdaGrad-Norm` incurs data-dependent regret against any sequence `u` in `K`. -/
@@ -309,8 +321,9 @@ theorem adaGradNorm_dynamic_regret_le {K : Set E} {proj : E → E} {f : ℕ → 
     ∑ t ∈ range T, (f t (adaGradNorm proj grad γ ε x₀ t) - f t (u t)) ≤
       (D ^ 2 / (2 * γ) + D / γ * pathLength u T + γ) *
         √(ε + ∑ t ∈ range T, ‖grad t (adaGradNorm proj grad γ ε x₀ t)‖ ^ 2) - γ * √ε :=
-  (sum_sub_le_sum_inner_dynamic hsub (adaGradNorm_mem hP hx₀ grad γ ε) hu T).trans
-    (adaGradNorm_dynamic_sum_inner_le hP hx₀ hD hγ hε hu T)
+  (adaGradNorm_dynamic_regret_le_weighted hP hx₀ hD hγ hε T (fun t _ => hsub t)
+      fun t _ => hu t).trans
+    (adaGradNorm_weighted_bound_le ((norm_nonneg _).trans (hD x₀ hx₀ x₀ hx₀)) hγ x₀ u T)
 
 /-- **Static regret of `AdaGrad-Norm`** [Orabona2019]: for any scale `γ > 0` and offset
 `ε ≥ 0`, regret against every comparator `u ∈ K` is at most
@@ -737,5 +750,56 @@ theorem adaGradBox_regret_le_optimal {ι : Type*} [Fintype ι] {l r : ι → ℝ
         rw [optimal_scale_eq hD0, ← mul_sum]
 
 end DiagonalAdaGrad
+
+/-- Concrete regime witness: on `K = [0, 1]` (`D = 1`, `γ = 1`, `ε = 0`, `T = 2`) with gradients
+`(1, 100)` and a single unit comparator move `0 → 1` before the spike, the weighted dynamic regret
+bound charges `1` (not `√10001`) for the move, strictly improving the terminal-scale `pathLength`
+bound. -/
+private example :
+    let grad : ℕ → ℝ → ℝ := fun t _ => if t = 0 then 1 else 100
+    let f : ℕ → ℝ → ℝ := fun t x => grad t x * x
+    let u : ℕ → ℝ := fun t => if t = 0 then 0 else 1
+    ∑ t ∈ range 2, (f t (adaGradNorm (clampProj 0 1) grad 1 0 0 t) - f t (u t)) ≤
+      (3 / 2) * √10001 + 1 ∧
+    (3 / 2) * √10001 + 1 <
+      (1 ^ 2 / (2 * 1) + 1 / 1 * pathLength u 2 + 1) *
+        √(0 + ∑ t ∈ range 2, ‖grad t (adaGradNorm (clampProj 0 1) grad 1 0 0 t)‖ ^ 2) -
+        1 * √0 := by
+  intro grad f u
+  have hS1 : adaGradNormSqSum (clampProj 0 1) grad 1 0 0 1 = 1 := by
+    simp only [adaGradNormSqSum_succ, adaGradNormSqSum_zero, grad, ↓reduceIte, Real.norm_eq_abs]
+    norm_num
+  have hS2 : adaGradNormSqSum (clampProj 0 1) grad 1 0 0 2 = 10001 := by
+    simp only [adaGradNormSqSum_succ, adaGradNormSqSum_zero, grad, one_ne_zero, ↓reduceIte,
+      Real.norm_eq_abs]
+    norm_num
+  constructor
+  · have h := adaGradNorm_dynamic_regret_le_weighted (K := Set.Icc (0 : ℝ) 1)
+      (isPythagoreanProjection_clampProj zero_le_one) (x₀ := 0) (by norm_num) (D := 1)
+      (fun x hx y hy => by
+        rw [Real.norm_eq_abs, abs_le]
+        constructor <;> linarith [hx.1, hx.2, hy.1, hy.2])
+      one_pos le_rfl (f := f) (grad := grad) (u := u) 2
+      (fun t _ x _ y _ => le_of_eq (by
+        rw [RCLike.inner_apply, conj_trivial]
+        ring))
+      (fun t _ => by
+        dsimp only [u]
+        split_ifs <;> norm_num)
+    refine h.trans_eq ?_
+    simp only [Nat.reduceSub, sum_range_one, hS1, hS2, u, ↓reduceIte, sub_zero, Real.norm_eq_abs]
+    norm_num
+  · have hpath : pathLength u 2 = 1 := by
+      simp only [pathLength, Nat.reduceSub, sum_range_one, u, ↓reduceIte, sub_zero,
+        Real.norm_eq_abs]
+      norm_num
+    have hsum : 0 + ∑ t ∈ range 2, ‖grad t (adaGradNorm (clampProj 0 1) grad 1 0 0 t)‖ ^ 2 =
+        10001 := by
+      rw [← adaGradNormSqSum_eq, hS2]
+    have hlt : (1 : ℝ) < √10001 := by
+      rw [lt_sqrt zero_le_one]
+      norm_num
+    rw [hpath, hsum, sqrt_zero]
+    linarith
 
 end Cslib.MachineLearning.OnlineLearning.OCO
