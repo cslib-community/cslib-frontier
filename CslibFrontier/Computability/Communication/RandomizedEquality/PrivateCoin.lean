@@ -270,11 +270,14 @@ theorem PrivateCoin.card_le_pow_two_pow_depth_of_solves_equality {a b : ℕ} {X 
               (hpA_nn y ℓ) (hpA_le1 y ℓ) (congrArg Fin.val (congrFun hxy_eq ⟨ℓ, hℓ⟩))
         _ = (#T : ℝ) / (M : ℝ) := by rw [sum_const, nsmul_eq_mul, mul_one_div]
     have hlt_M : (#T : ℝ) / (1 - 2 * ε) < (M : ℝ) := by
-      dsimp only [M]; push_cast; exact Nat.lt_floor_add_one _
+      dsimp only [M]
+      push_cast
+      exact Nat.lt_floor_add_one _
     have hMpos : (0 : ℝ) < M := Nat.cast_pos.mpr hM1
     have hγpos : (0 : ℝ) < 1 - 2 * ε := by linarith
     have hlt_γ : (#T : ℝ) / (M : ℝ) < 1 - 2 * ε := by
-      rw [div_lt_iff₀ hMpos]; linarith [(div_lt_iff₀ hγpos).1 hlt_M]
+      rw [div_lt_iff₀ hMpos]
+      linarith [(div_lt_iff₀ hγpos).1 hlt_M]
     linarith [hsep hne]
   have hcard_le : Fintype.card X ≤ M ^ #T := by
     simpa only [Fintype.card_fun, Fintype.card_fin, Fintype.card_coe] using

@@ -13,10 +13,11 @@ public import CslibFrontier.Computability.Communication.NOF.BNSChung.Bounds
 /-!
 # The sharp `(k - 1)`-cube BNS–Chung discrepancy criterion
 
-Barrel re-exporting the weighted `(k - 1)`-cube correlation bound and discrepancy criterion
-(`NOF.BNSChung.Criterion`) together with the resulting communication-complexity lower bounds and
-sharper `4 ^ (k - 1)` bounds for `NOF.gip` (`NOF.BNSChung.Bounds`) [Raz2000], [Jukna2012],
-[BabaiNisanSzegedy1992], [Chung1990].
+Barrel re-exporting the anchor `(k - 1)`-cube expectations and weighted correlation core
+(`NOF.BNSChung.Criterion`) together with the `(k - 1)`-cube discrepancy criterion
+(`discrepancy_pi_pow_pred_le`, `discrepancy_uniformOfFintype_pow_pred_le`), resulting
+communication-complexity lower bounds, and sharper `4 ^ (k - 1)` bounds for `NOF.gip`
+(`NOF.BNSChung.Bounds`) [Raz2000], [Jukna2012], [BabaiNisanSzegedy1992], [Chung1990].
 
 ## Main definitions
 

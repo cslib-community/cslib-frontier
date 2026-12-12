@@ -21,10 +21,11 @@ function `Cslib.Communication.equality` (`O(log n)` qubits vs. `Ω(√n)` classi
 [KushilevitzNisan1997]:
 
 1. `QuantumFingerprinting.SwapTest`: exact quantum SWAP test (`swapTestCircuit`,
-   `swapTest_acceptProb_eq`, `swapTest_rejectProb_eq`).
-2. `QuantumFingerprinting.Fingerprinting`: Reed–Solomon basis-index quantum fingerprinting
-   (`rsFingerprint`, `rsFingerprint_swapTest_completeness`, `rsFingerprint_swapTest_soundness`,
-   `exists_prime_quantumFingerprint_equality`).
+   `swapTestCircuit_eval_apply`, `norm_sq_swapInitState`).
+2. `QuantumFingerprinting.Fingerprinting`: SWAP-test acceptance/rejection probabilities and
+   Reed–Solomon basis-index quantum fingerprinting (`swapTest_acceptProb_eq`,
+   `swapTest_rejectProb_eq`, `rsFingerprint`, `rsFingerprint_swapTest_completeness`,
+   `rsFingerprint_swapTest_soundness`, `exists_prime_quantumFingerprint_equality`).
 3. `QuantumFingerprinting.PrivateCoinSMP`: Babai–Kimmel `Ω(√n)` classical private-coin SMP lower
    bound (`PrivateCoinSMP`, `PrivateCoinSMP.card_image_le_two_pow_mul`,
    `PrivateCoinSMP.sqrt_lower_bound_equality`,

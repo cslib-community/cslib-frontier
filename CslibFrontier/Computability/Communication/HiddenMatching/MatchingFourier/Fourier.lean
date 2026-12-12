@@ -25,19 +25,17 @@ import Mathlib.Tactic.Ring
 # Boolean Fourier level-weight bounds for Hidden Matching
 
 Proves the pure Boolean-Fourier, Parseval, and real-analytic level-sum inequalities
-(`sum_fourierCoeff_sq_indicator`, `levelWeight_two_indicator_le`, `expect_indicator_finset_eq`,
-`bhm_levelWeight_pow_sum_le`) used by `MatchingFourier` to establish the `HM_n` and `BHM_{n, m}`
-bias bounds [BarYossefJayramKerenidis2004], [GavinskyKempeKerenidisRazDeWolf2007],
+(`levelWeight_two_indicator_le`, `expect_indicator_finset_eq`,
+`bhm_levelWeight_indicator_pow_sum_le`) used by `MatchingFourier` to establish the `HM_n` and
+`BHM_{n, m}` bias bounds [BarYossefJayramKerenidis2004], [GavinskyKempeKerenidisRazDeWolf2007],
 [ODonnell2014].
 
 ## Main results
 
-* `Cslib.Communication.sum_fourierCoeff_sq_indicator`: Parseval identity for Boolean indicators.
 * `Cslib.Communication.levelWeight_two_indicator_le`: level-2 Fourier weight bound
   `W²[1_A] ≤ (9 * (log α⁻¹)² + 3) * α²`.
 * `Cslib.Communication.expect_indicator_finset_eq`: density of a `Finset (BitString k)`.
-* `Cslib.Communication.bhm_levelWeight_pow_sum_le`,
-  `Cslib.Communication.bhm_levelWeight_indicator_pow_sum_le`: weighted level-sum bounds combining
+* `Cslib.Communication.bhm_levelWeight_indicator_pow_sum_le`: weighted level-sum bound combining
   the low-degree Level-`2k` geometric sum and the high-degree Parseval tail bound.
 
 ## References
@@ -106,7 +104,7 @@ private theorem exp_mul_div_pow_le_three_div {n k : ℕ} (hk : 1 ≤ k) (hkn : 2
 
 /-- Parseval bound on the sum of squared Fourier coefficients of an indicator `1_A`:
 `∑ S, fourierCoeff (A.indicator 1) S ^ 2 = α`. -/
-theorem sum_fourierCoeff_sq_indicator {ι : Type*} [Fintype ι] [DecidableEq ι]
+private theorem sum_fourierCoeff_sq_indicator {ι : Type*} [Fintype ι] [DecidableEq ι]
     (A : Set (ι → Bool)) :
     ∑ S : Finset ι, BitString.fourierCoeff (A.indicator 1) S ^ 2 =
       𝔼 x, A.indicator (1 : (ι → Bool) → ℝ) x := by
@@ -259,7 +257,7 @@ private theorem bhm_levelWeight_low_le {n m : ℕ} (hn : 1 ≤ n) {α L : ℝ} (
 
 /-- Pure real-analytic level-sum bound combining the low-degree Level-`2k` geometric sum and the
 high-degree Parseval tail bound. -/
-theorem bhm_levelWeight_pow_sum_le {n m : ℕ} (hn : 1 ≤ n) (hmn : 2 * m ≤ n) {α L : ℝ}
+private theorem bhm_levelWeight_pow_sum_le {n m : ℕ} (hn : 1 ≤ n) (hmn : 2 * m ≤ n) {α L : ℝ}
     (hα_pos : 0 < α) (hL_def : L = Real.log α⁻¹) (hL_nonneg : 0 ≤ L)
     (hL : 3 * L ≤ Real.sqrt n) (W : ℕ → ℝ) (hW0 : ∀ k, 0 ≤ W k)
     (hW_low : ∀ k ∈ Icc 1 m, (k : ℝ) ≤ L →
@@ -304,8 +302,8 @@ theorem bhm_levelWeight_pow_sum_le {n m : ℕ} (hn : 1 ≤ n) (hmn : 2 * m ≤ n
         mul_le_mul_of_nonneg_left hcomb (by positivity)
     _ = (9 * L ^ 2 + 3) / (4 * n) := by field_simp
 
-/-- Indicator-function specialization of `bhm_levelWeight_pow_sum_le` using the Level-`2k`
-inequality and Parseval's identity for a nonempty finset `A : Finset (BitString (2 * n))`. -/
+/-- Weighted level-sum bound combining the Level-`2k` inequality and Parseval's identity for a
+nonempty finset `A : Finset (BitString (2 * n))`. -/
 theorem bhm_levelWeight_indicator_pow_sum_le {n m : ℕ} (hn : 1 ≤ n) (hmn : 2 * m ≤ n)
     (A : Finset (BitString (2 * n))) (hA : A.Nonempty)
     (hL : 3 * Real.log (𝔼 x, (A : Set (BitString (2 * n))).indicator
