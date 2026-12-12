@@ -62,7 +62,7 @@ variable {ι V E : Type*}
 variable (N : Network Bool ι V E) (L : Set V)
 
 /-- Each possible cut assignment is feasible on a rectangle, even in an ambiguous network. -/
-private theorem feasibleCutStates_iff (s : N.edgeCut L → Bool) (z : ι → Bool) :
+theorem mem_feasibleCutStates_iff (s : N.edgeCut L → Bool) (z : ι → Bool) :
     s ∈ N.feasibleCutStates L z ↔
       (∃ x, (N.readIn L).domRestrict x = (N.readIn L).domRestrict z ∧
         s ∈ N.feasibleCutStates L x) ∧
@@ -103,7 +103,7 @@ private theorem rank_cutMultiplicity [Finite ι] :
     change ((N.feasibleCutStates L z).ncard : ℝ) = _
     rw [ncard_eq_toFinset_card', hc, ← Finset.sum_boole, Matrix.mul_apply]
     refine Finset.sum_congr rfl fun s _ => ?_
-    have hs := N.feasibleCutStates_iff L s z
+    have hs := N.mem_feasibleCutStates_iff L s z
     rw [hp, hq] at hs
     simp only [A, B, X, Matrix.of_apply, hs, ite_mul, one_mul, zero_mul, ite_and]
   dsimp only
