@@ -1373,11 +1373,18 @@ theorem dispatchList_exec_next {r_p w₀ w pc out : ℕ} {p : Program .standard 
 /-- Execute one halting step of `p` via `dispatchList 0 p` within `2 * p.length + 3`
 instructions, preserving `Fits w v`. -/
 theorem dispatchList_exec_halt {r_p w₀ w L pc out v : ℕ} {p : Program .standard r_p} {d : Data r_p}
-    {i : Instr .standard r_p} (hw : 1 ≤ w) (hw0 : w₀ ≤ w) (hlen : p.length ≤ 2 ^ w)
-    (hd : d.Bounded w₀) (hp : p[pc]? = some i) (hhalt : step w₀ p ⟨pc, d⟩ = .halt v) :
+    (hw : 1 ≤ w) (hw0 : w₀ ≤ w) (hlen : p.length ≤ 2 ^ w)
+    (hd : d.Bounded w₀) (hhalt : step w₀ p ⟨pc, d⟩ = .halt v) :
     ExecBounded w L (dispatchList 0 p) (embedData ![pc, 0, out] d)
         (embedData ![0, 1, v] d) (2 * p.length + 3) ∧
       Fits w v := by
+  have hpc_ex : ∃ i, p[pc]? = some i := by
+    cases hp : p[pc]? with
+    | none =>
+      simp only [step, hp] at hhalt
+      cases hhalt
+    | some i => exact ⟨i, rfl⟩
+  obtain ⟨i, hp⟩ := hpc_ex
   have hpc : pc < p.length := (List.getElem?_eq_some_iff.mp hp).1
   obtain ⟨_, ⟨rfl, hfv⟩, hbody⟩ := dispatchList_exec (L := L) hlen 0 p (Nat.zero_add p.length).le
     (pc := pc) (out := out) (pc' := 0) (halt' := 1) (d := d) (d' := d)
@@ -1417,7 +1424,7 @@ private theorem ofProgramCode_loop_aux {r_p w₀ w v : ℕ} {p : Program .standa
     cases m with
     | zero =>
       cases hr
-      obtain ⟨hbody, hfv⟩ := dispatchList_exec_halt (L := 2 ^ w₀) (out := out) hw hw0 hlen hd hp
+      obtain ⟨hbody, hfv⟩ := dispatchList_exec_halt (L := 2 ^ w₀) (out := out) hw hw0 hlen hd
         hhalt
       refine ⟨embedData ![0, 1, v] s.data, .mono (Cslib.Program.ExecWithin.loopUntil_iter hnot
           hbody (Cslib.Program.ExecWithin.loopUntil_exit (by simp [Cond.Holds, embedData])))

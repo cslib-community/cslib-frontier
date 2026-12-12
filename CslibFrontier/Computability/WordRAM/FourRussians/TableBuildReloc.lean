@@ -275,10 +275,10 @@ theorem relocateDispatchStep_next_execBounded {r_p w₀ w L scrBase pc out : ℕ
 /-- Execute one halting step of `p` via relocated `dispatchList 0 p` within
 `3 * (2 * p.length + 3)` instructions, leaving memory unchanged and setting `[0, 1, v]`. -/
 theorem relocateDispatchStep_halt_execBounded {r_p w₀ w L scrBase pc out v : ℕ}
-    {p : Program .standard r_p} {d : Data r_p} {i : Instr .standard r_p}
+    {p : Program .standard r_p} {d : Data r_p}
     (hw : 1 ≤ w) (hlen : p.length ≤ 2 ^ w)
     (hbound : scrBase + 2 ^ w₀ ≤ L) (htop : scrBase + 2 ^ w₀ ≤ 2 ^ w)
-    (hd0 : d.Bounded w₀) (hp : p[pc]? = some i)
+    (hd0 : d.Bounded w₀)
     (hhalt : step w₀ p ⟨pc, d⟩ = .halt v) (baseMem : ℕ → ℕ)
     (hmem : ∀ a < 2 ^ w₀, baseMem (scrBase + a) = d.mem a) :
     ExecBounded w L
@@ -288,7 +288,7 @@ theorem relocateDispatchStep_halt_execBounded {r_p w₀ w L scrBase pc out v : �
         (3 * (2 * p.length + 3)) ∧
       Fits w v := by
   have hw0 : w₀ ≤ w := (Nat.pow_le_pow_iff_right one_lt_two).mp ((Nat.le_add_left _ _).trans htop)
-  obtain ⟨hbody, hfv⟩ := dispatchList_exec_halt (L := 2 ^ w₀) (out := out) hw hw0 hlen hd0 hp hhalt
+  obtain ⟨hbody, hfv⟩ := dispatchList_exec_halt (L := 2 ^ w₀) (out := out) hw hw0 hlen hd0 hhalt
   have hy := expandCode_execBounded (relocEvalEmb scrBase (2 ^ w₀) baseMem)
     (by decide : 1 ≤ 3) (relocEvalEmb_cond scrBase (2 ^ w₀) baseMem)
     (relocEvalOp_execBounded baseMem hbound htop) hbody
