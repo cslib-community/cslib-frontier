@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.OKVS
 public import CslibFrontier.Crypto.Protocols.VOLE.World
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -300,45 +300,39 @@ theorem voleIdealDist_receiverOPRF_eq_receiverOPRF_prob {x y : K} (hrow : O.row 
     ← PMF.toOuterMeasure_map_apply, hmapv]
   exact receiverOPRF_collision_prob O hrow
 
-/-- A nonzero linear functional of a uniform vector is uniform. -/
-private theorem uniformOfFintype_map_dotProduct {a : Fin m → F} (ha : a ≠ 0) :
-    (PMF.uniformOfFintype (Fin m → F)).map (fun v => a ⬝ᵥ v) = PMF.uniformOfFintype F := by
-  obtain ⟨j, hj⟩ := Function.ne_iff.mp ha
-  exact PMF.uniformOfFintype_map_addHom ⟨⟨fun v => a ⬝ᵥ v, dotProduct_zero a⟩, dotProduct_add a⟩
-    fun t => ⟨Pi.single j (t / a j), by simp [dotProduct_single, mul_div_cancel₀ _ hj]⟩
-
 /-- **Sender self-collision.** For any store `P` and keys `x₁, x₂` with distinct rows, the sender's
 outputs at `x₁` and `x₂` agree with probability exactly `1 / |F|` over `c ← voleIdealDist F m`. -/
 theorem voleIdealDist_senderOPRF_eq_senderOPRF_prob (P : Fin m → F) {x₁ x₂ : K}
     (hrow : O.row x₁ ≠ O.row x₂) :
     (voleIdealDist F m).toOuterMeasure {c | senderOPRF O H c P x₁ = senderOPRF O H c P x₂} =
       (Fintype.card F : ℝ≥0∞)⁻¹ := by
-  let g : VOLECorrelation F m → F := fun c => senderOPRF O H c P x₁ - senderOPRF O H c P x₂
-  have hmap : (voleIdealDist F m).map g = PMF.uniformOfFintype F := by
-    have h1 : (voleIdealDist F m).map g =
-        (PMF.uniformOfFintype (Fin m → F)).bind fun u => (PMF.uniformOfFintype F).bind fun Δ =>
-          (PMF.uniformOfFintype (Fin m → F)).map fun v => g (voleSample u v Δ) := by
-      simp only [voleIdealDist, pmf_norm, PMF.map]
-      pmf_swap
-    have h2 : ∀ (u : Fin m → F) (Δ : F),
-        (PMF.uniformOfFintype (Fin m → F)).map (fun v => g (voleSample u v Δ)) =
-          PMF.uniformOfFintype F := fun u Δ => by
-      let c₀ : F := Δ * ((O.decode P x₁ - H x₁) - (O.decode P x₂ - H x₂))
-      have hfun : (fun v : Fin m → F => g (voleSample u v Δ)) =
-          Equiv.addRight c₀ ∘ fun v => (O.row x₁ - O.row x₂) ⬝ᵥ v := by
-        funext v
-        simp only [g, c₀, Function.comp_apply, Equiv.coe_addRight,
-          senderOPRF_eq O H (valid_voleSample u v Δ), receiverOPRF, voleSample_v,
-          voleSample_delta, LinearOKVS.decode, sub_dotProduct]
-        ring
-      rw [hfun, ← PMF.map_comp, uniformOfFintype_map_dotProduct (sub_ne_zero.mpr hrow),
-        PMF.uniformOfFintype_map_equiv]
-    simp only [h1, h2, PMF.bind_const]
-  rw [show {c | senderOPRF O H c P x₁ = senderOPRF O H c P x₂} = g ⁻¹' {0} from
-      Set.ext fun c => by simp [g, sub_eq_zero],
-    ← PMF.toOuterMeasure_map_apply, hmap, PMF.toOuterMeasure_apply_singleton,
-    PMF.uniformOfFintype_apply]
-
+  obtain ⟨j, hj⟩ := Function.ne_iff.mp hrow
+  have hswap : voleIdealDist F m =
+      (PMF.uniformOfFintype (Fin m → F)).bind fun u => (PMF.uniformOfFintype F).bind fun Δ =>
+        (PMF.uniformOfFintype (Fin m → F)).map fun v => voleSample u v Δ := by
+    simp only [voleIdealDist, pmf_norm, PMF.map]
+    pmf_swap
+  have hv (u : Fin m → F) (Δ : F) :
+      ((PMF.uniformOfFintype (Fin m → F)).map (fun v => voleSample u v Δ)).toOuterMeasure
+          {c | senderOPRF O H c P x₁ = senderOPRF O H c P x₂} = (Fintype.card F : ℝ≥0∞)⁻¹ := by
+    rw [PMF.toOuterMeasure_map_apply]
+    have hset : (fun v => voleSample u v Δ) ⁻¹'
+        {c | senderOPRF O H c P x₁ = senderOPRF O H c P x₂} =
+        {v | ∑ i, v i * (O.row x₁ i - O.row x₂ i) =
+          Δ * ((O.decode P x₂ - H x₂) - (O.decode P x₁ - H x₁))} := by
+      ext v
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq,
+        senderOPRF_eq O H (valid_voleSample u v Δ), receiverOPRF, voleSample_v, voleSample_delta,
+        LinearOKVS.decode, dotProduct, mul_sub, Finset.sum_sub_distrib]
+      have hcomm (k : K) : ∑ i, v i * O.row k i = ∑ i, O.row k i * v i :=
+        Finset.sum_congr rfl fun i _ => mul_comm _ _
+      rw [hcomm x₁, hcomm x₂]
+      exact ⟨fun h => by linear_combination h, fun h => by linear_combination h⟩
+    rw [hset,
+      toOuterMeasure_uniform_linearComb_eq (d := fun i => O.row x₁ i - O.row x₂ i)
+        (sub_ne_zero.mpr hj), one_div]
+  rw [hswap]
+  simp only [PMF.toOuterMeasure_bind_apply, hv, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
 /-- **Pair collision probability under `voleIdealDist`**: for any pair `(x, y)` such that either
 `O.decode P x ≠ H x` (collision randomness from `Δ`) or `O.row x ≠ O.row y` (collision randomness
