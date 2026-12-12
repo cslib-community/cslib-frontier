@@ -792,14 +792,14 @@ theorem absorbHybrid_polyBounded (C : Finset (Fin n))
   (Machine.isQueryBounded_link (isBounded_routeCorrupt C (isBounded_hybridWrap (hρ κ C)))
     (hZ κ z)).mono (eval_absorbPoly pZ pρ κ).ge
 
-/-- Pointwise-at-`κ` call budget of `hybridSim`: if `S κ C` has budget `qS` for every `C`, then
-`hybridSim S κ C` has budget `qS + 1`. -/
+/-- Pointwise call budget of `hybridSim` at one security parameter `κ` and corruption set `C`:
+if `S κ C` has budget `qS`, then `hybridSim S κ C` has budget `qS + 1`. -/
 theorem hybridSim_isBounded_at
     {S : Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁) (RoutedNetQ n SubIn NQ₂)
-      (RoutedNetR SubOut NR₂)} {κ qS : ℕ} (hS : ∀ C, (S κ C).IsBounded qS) :
-    ∀ C, (hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S κ C).IsBounded
-      (qS + 1) := fun C => by
-  refine ⟨(hS C).1.mono (Nat.le_succ _), fun q s => ?_⟩
+      (RoutedNetR SubOut NR₂)} {κ qS : ℕ} {C : Finset (Fin n)} (hS : (S κ C).IsBounded qS) :
+    (hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S κ C).IsBounded
+      (qS + 1) := by
+  refine ⟨hS.1.mono (Nat.le_succ _), fun q s => ?_⟩
   rcases q with p | q | q
   · exact (ProbOracleComp.isQueryBounded_run_lift_map_query
       (E := netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
@@ -810,7 +810,7 @@ theorem hybridSim_isBounded_at
       (by omega)
   · erw [hybridSimMachine_handle_inr_inr]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((isQueryBounded_liftSubNet ((hS C).2 q s)).mono (Nat.le_succ _))
+      ((isQueryBounded_liftSubNet (hS.2 q s)).mono (Nat.le_succ _))
 
 /-- The composed simulator of a subroutine simulator with budget `pS` has budget `pS + 1`. -/
 theorem hybridSim_polyBounded
@@ -819,7 +819,7 @@ theorem hybridSim_polyBounded
     (hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S).PolyBounded
       (pS + 1) := fun κ C => by
   rw [Polynomial.eval_add, Polynomial.eval_one]
-  exact hybridSim_isBounded_at (hS κ) C
+  exact hybridSim_isBounded_at (hS κ C)
 
 /-- Subroutine replacement preserves polynomial budgets. -/
 theorem compose_polyBounded {ρ : HybridProtocol n In Out NetQ NetR SubIn SubOut}

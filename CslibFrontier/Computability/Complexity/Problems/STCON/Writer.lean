@@ -82,15 +82,15 @@ local notation "W" => stconWriter numV src tgt guard₁ pos₁ guard₂ pos₂ t
 
 /-- Writing the entry `(r, c)` of the matrix. -/
 private theorem reachesOut_entry {r c : ℕ} (hb : ∀ z ∈ [I.n, (I.s : ℕ), (I.t : ℕ), r, c], z ≤ B) :
-    (W).ReachesOut I.encode ((W).Active B) (27, [I.n, I.s, I.t, r, c])
-      (26, [I.n, I.s, I.t, r, c]) [entryOf guard₁ pos₁ guard₂ pos₂ test I r c] := by
+    (W).ReachesOut I.encode ((W).Active B) ⟨27, [I.n, I.s, I.t, r, c]⟩
+      ⟨26, [I.n, I.s, I.t, r, c]⟩ [entryOf guard₁ pos₁ guard₂ pos₂ test I r c] := by
   set regs := [I.n, (I.s : ℕ), (I.t : ℕ), r, c]
-  have htrue : (W).ReachesOut I.encode ((W).Active B) (32, regs) (26, regs) [true] :=
+  have htrue : (W).ReachesOut I.encode ((W).Active B) ⟨32, regs⟩ ⟨26, regs⟩ [true] :=
     ReachesOut.emit (show (W).instr 32 = _ from rfl) hb (ReachesOut.refl _)
-  have hfalse : (W).ReachesOut I.encode ((W).Active B) (33, regs) (26, regs) [false] :=
+  have hfalse : (W).ReachesOut I.encode ((W).Active B) ⟨33, regs⟩ ⟨26, regs⟩ [false] :=
     ReachesOut.emit (show (W).instr 33 = _ from rfl) hb (ReachesOut.refl _)
   -- the arithmetic test, at label `31`
-  have h31 : (W).ReachesOut I.encode ((W).Active B) (31, regs) (26, regs)
+  have h31 : (W).ReachesOut I.encode ((W).Active B) ⟨31, regs⟩ ⟨26, regs⟩
       [decide (0 < test.eval regs)] := by
     refine ReachesOut.lt (show (W).instr 31 = _ from rfl) hb ?_
     rw [eval_const]
@@ -101,8 +101,8 @@ private theorem reachesOut_entry {r c : ℕ} (hb : ∀ z ∈ [I.n, (I.s : ℕ), 
   have hguard {l₁ l₂ : ℕ} {guard pos : Expr} {fall : Bool}
       (hlt : (W).instr l₁ = lt (const 0) guard (l₁ + 1) l₂)
       (hread : (W).instr (l₁ + 1) = read pos 32 l₂ l₂)
-      (hfall : (W).ReachesOut I.encode ((W).Active B) (l₂, regs) (26, regs) [fall]) :
-      (W).ReachesOut I.encode ((W).Active B) (l₁, regs) (26, regs)
+      (hfall : (W).ReachesOut I.encode ((W).Active B) ⟨l₂, regs⟩ ⟨26, regs⟩ [fall]) :
+      (W).ReachesOut I.encode ((W).Active B) ⟨l₁, regs⟩ ⟨26, regs⟩
         [(decide (0 < guard.eval regs) && I.encode[pos.eval regs]?.getD false) || fall] := by
     refine ReachesOut.lt hlt hb ?_
     rw [eval_const]
@@ -122,7 +122,7 @@ private theorem reachesOut_entry {r c : ℕ} (hb : ∀ z ∈ [I.n, (I.s : ℕ), 
 private theorem reachesOut_rows {N : ℕ}
     (hN : ∀ r c, numV.eval [I.n, I.s, I.t, r, c] = N) (hnB : I.n ≤ B) (hB : N ≤ B)
     {i₀ : ℕ} (hi₀ : i₀ ≤ B) :
-    ∃ regs, (W).ReachesOut I.encode ((W).Active B) (21, [I.n, I.s, I.t, i₀, 0]) (34, regs)
+    ∃ regs, (W).ReachesOut I.encode ((W).Active B) ⟨21, [I.n, I.s, I.t, i₀, 0]⟩ ⟨34, regs⟩
       ((List.range N).flatMap fun r =>
         (List.range N).map (entryOf guard₁ pos₁ guard₂ pos₂ test I r)) ∧
       ∀ x ∈ regs, x ≤ B := by
@@ -140,22 +140,11 @@ private theorem reachesOut_ones {b M : ℕ} {e : Expr} (hc : (W).CodeAt b (forCo
     (b + 4))) (hemit : (W).instr (b + 3) = emit true (b + 2))
     (he : ∀ u, e.eval [I.n, I.s, I.t, u, 0] = M) (hnB : I.n ≤ B) (hM : M ≤ B) {i : ℕ}
     (hi : i ≤ B) :
-    (W).ReachesOut I.encode ((W).Active B) (b, [I.n, I.s, I.t, i, 0])
-      (b + 4, [I.n, I.s, I.t, M, 0]) (List.replicate M true) := by
-  have hreg : ∀ {u : ℕ}, u ≤ B → ∀ z ∈ [I.n, (I.s : ℕ), (I.t : ℕ), u, 0], z ≤ B :=
-    fun hu => I.regs_le hnB hu (Nat.zero_le _)
-  obtain ⟨_, hr, rfl, -⟩ := reachesOut_forCode (w := I.encode) (N := M)
-    (o := fun _ => [true]) hc (fun u regs => regs = [I.n, I.s, I.t, u, 0] ∧ u ≤ M) hM
-    (by
-      rintro u regs ⟨rfl, hu⟩
-      exact ⟨rfl, he u, by simp, hreg (hu.trans hM)⟩)
-    (by
-      rintro u hu regs ⟨rfl, -⟩
-      exact ⟨_, ReachesOut.emit hemit (hreg (hu.le.trans hM)) (ReachesOut.refl _), rfl,
-        hreg (hu.le.trans hM), by simp, by omega⟩)
-    [I.n, I.s, I.t, i, 0] (hreg hi) ⟨by simp, by omega⟩
-  simpa only [List.flatMap_def, List.map_const', List.length_range,
-    List.flatten_replicate_singleton] using hr
+    (W).ReachesOut I.encode ((W).Active B) ⟨b, [I.n, I.s, I.t, i, 0]⟩
+      ⟨b + 4, [I.n, I.s, I.t, M, 0]⟩ (List.replicate M true) :=
+  reachesOut_forCode_emit (fun u => [I.n, I.s, I.t, u, 0]) hc hemit (fun _ => rfl)
+    (fun _ _ => rfl) he (fun hu => I.regs_le hnB (hu.trans hM) (Nat.zero_le _))
+    (I.regs_le hnB hi (Nat.zero_le _))
 
 /-- **Instances whose header and entries are given by expressions are computed in logarithmic
 space.** Let `F` map connectivity instances to connectivity instances on at most `(m + 1) ^ k`
@@ -198,7 +187,7 @@ theorem computableInLogSpace_of_entryExprs {F : STCONInstance → STCONInstance}
     (ReachesOut.emit (show (W).instr 10 = _ from rfl) (hreg hB) (h₂.trans
       (ReachesOut.emit (show (W).instr 15 = _ from rfl) (hreg hsB) (h₃.trans
         (ReachesOut.emit (show (W).instr 20 = _ from rfl) (hreg htB) hrows))))))
-  refine ⟨(34, regs), _, [], hchain, rfl, ?_, hregs⟩
+  refine ⟨⟨34, regs⟩, _, [], hchain, rfl, ?_, hregs⟩
   rw [encode, matrix_eq_flatMap _ (entryOf guard₁ pos₁ guard₂ pos₂ test I)
     (hentry I)]
   simp

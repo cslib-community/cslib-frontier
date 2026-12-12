@@ -451,30 +451,6 @@ private theorem mem_compl_language {β : Type*} {L : _root_.Language β} {w : Li
 private theorem mem_top_language {β : Type*} (w : List β) : w ∈ (⊤ : _root_.Language β) :=
   trivial
 
-/-- Over a finite alphabet, the words using only letters satisfying `p` form a star-free
-language. -/
-private theorem isStarFree_allMem [Finite A] (p : A → Prop) : IsStarFree (allMem p) := by
-  have h : allMem p =
-      (⊤ * (⨆ a : {a // ¬ p a}, ({[a.val]} : _root_.Language A)) * ⊤)ᶜ := by
-    refine Set.ext fun w => ?_
-    change w ∈ allMem p ↔ w ∈ (_ : _root_.Language A)ᶜ
-    rw [mem_allMem, mem_compl_language]
-    constructor
-    · intro hw hmem
-      obtain ⟨s, hs, t, -, rfl⟩ := Language.mem_mul.1 hmem
-      obtain ⟨s₁, -, s₂, hs₂, rfl⟩ := Language.mem_mul.1 hs
-      obtain ⟨a, ha⟩ := Language.mem_iSup.1 hs₂
-      rw [(_root_.Language.mem_singleton _ _).1 ha] at hw
-      exact a.property (hw a.val (by simp))
-    · intro hw a ha
-      by_contra hpa
-      obtain ⟨s, t, rfl⟩ := List.append_of_mem ha
-      exact hw (Language.mem_mul.2 ⟨s ++ [a], Language.mem_mul.2 ⟨s, mem_top_language s, [a],
-        Language.mem_iSup.2 ⟨⟨a, hpa⟩, rfl⟩, rfl⟩, t, mem_top_language t, by simp⟩)
-  rw [h]
-  exact ((IsStarFree.top.mul (IsStarFree.iSup fun a : {a // ¬ p a} =>
-    IsStarFree.char a.val)).mul IsStarFree.top).compl
-
 /-- Over a finite alphabet, a star-free language over a sub-alphabet is star-free over the
 alphabet. -/
 private theorem isStarFree_liftLang [Finite A] {p : A → Prop} :
@@ -545,7 +521,7 @@ private theorem isStarFree_liftLang [Finite A] {p : A → Prop} :
         obtain ⟨v, rfl⟩ := exists_map_val_eq w hw
         exact ⟨v, fun hv => hne ⟨v, hv, rfl⟩, rfl⟩
     rw [h]
-    exact (isStarFree_allMem p).inf (isStarFree_liftLang e).compl
+    exact (IsStarFree.setOf_forall_mem p).inf (isStarFree_liftLang e).compl
 
 /-! #### Blocks ending in a marker letter -/
 

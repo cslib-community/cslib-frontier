@@ -46,6 +46,11 @@ private theorem fixedList {α β ι : Type} (encA : α ↪ List Bool) (encB : β
 enc_structure encChildArgs : Args where
   schedule : encNat, horizon : encNat, index : encNat, child : encNat
 
+/-- Binary encoding of `(schedule, (horizon, path))`: framed binary schedule (`encNat`),
+framed binary horizon (`encNat`), and stored child-number path (`encList encNat`). -/
+enc_structure encWalkArgs : WalkArgs where
+  schedule : encNat, horizon : encNat, path : (encList encNat)
+
 /-- One fixed work-head provider is computed in native linear space. -/
 theorem provider_inSpace (k : ℕ) (p : Fin (k * 3)) :
     ComputableInSpace (fun a => provider k a p) encProviderArgs encNat
@@ -90,26 +95,6 @@ theorem child_inSpace (k : ℕ) :
     by_cases hn : n < q <;> by_cases hj : j < k * 3 + 1 <;>
       simp [child, hn, hj]
 
-/-- The actual path and its binary schedule/horizon storage. -/
-@[expose] noncomputable def encWalkArgs : WalkArgs ↪ List Bool :=
-  encProd encNat (encProd encNat (encList encNat))
-
-/-- Private structured view of `WalkArgs` `(schedule, horizon, path)`. -/
-private structure WalkView where
-  /-- Binary schedule index (`encNat`). -/
-  schedule : ℕ
-  /-- Binary horizon / initial interval cursor (`encNat`). -/
-  horizon : ℕ
-  /-- Path of binary child indices to follow (`encList encNat`). -/
-  path : List ℕ
-
-/-- Bit-for-bit encoding of `WalkView` matching `encWalkArgs`: framed binary `schedule`, framed
-binary `horizon`, then `encList encNat` `path`. -/
-private enc_structure encWalkView : WalkView where
-  schedule : encNat,
-  horizon : encNat,
-  path : (encList encNat)
-
 private theorem pathStep_inSpace (k : ℕ) :
     ComputableInSpace (fun p : ((ℕ × ℕ) × ℕ) × ℕ =>
       child k ⟨p.1.1.1, p.1.1.2, p.1.2, p.2⟩)
@@ -121,38 +106,31 @@ private theorem pathStep_inSpace (k : ℕ) :
 /-- Walking a stored path keeps only its decreasing binary interval cursor and fixed metadata. -/
 theorem walk_inSpace (k : ℕ) :
     ComputableInSpace (walk k) encWalkArgs encNat (fun a => (encWalkArgs a).length) := by
-  have hstates (a : WalkView) (i : ℕ) (_hi : i ≤ a.path.length) :
+  have hstates (a : WalkArgs) (i : ℕ) (_hi : i ≤ a.path.length) :
       (encNat ((a.path.take i).foldl (fun n j => child k ⟨a.schedule, a.horizon, n, j⟩)
         a.horizon)).length ≤ (encNat a.horizon).length :=
     length_encNat_mono (walk_le k a.schedule a.horizon (a.path.take i))
-  have hspace (a : WalkView) (i : ℕ) (hi : i < a.path.length) :
+  have hspace (a : WalkArgs) (i : ℕ) (hi : i < a.path.length) :
       (encProd (encProd encProviderArgs encNat) encNat
         (((a.schedule, a.horizon), (a.path.take i).foldl
           (fun n j => child k ⟨a.schedule, a.horizon, n, j⟩) a.horizon), a.path[i])).length ≤
-            16 * ((encWalkView a).length + 1) := by
+            16 * ((encWalkArgs a).length + 1) := by
     have hc := hstates a i hi.le
     have hm := length_le_encList_of_mem encNat (List.getElem_mem hi)
-    enc_len [encWalkView_apply, encWalkViewFields, encProviderArgs] at *
+    enc_len [encWalkArgs_apply, encWalkArgsFields, encProviderArgs] at *
   have hfold := ComputableInSpace.foldlWith
-    (encIn := encWalkView) (encP := encProviderArgs) (encB := encNat)
+    (encIn := encWalkArgs) (encP := encProviderArgs) (encB := encNat)
     (encA := encNat) (encL := encList encNat)
-    (par := fun a : WalkView => (a.schedule, a.horizon))
-    (list := fun a : WalkView => a.path) (init := fun a : WalkView => a.horizon)
-    (Sp := fun a => (encWalkView a).length) (Sl := fun a => (encWalkView a).length)
-    (Si := fun a => (encWalkView a).length)
-    (Q := fun a => 16 * ((encWalkView a).length + 1))
+    (par := fun a : WalkArgs => (a.schedule, a.horizon))
+    (list := fun a : WalkArgs => a.path) (init := fun a : WalkArgs => a.horizon)
+    (Sp := fun a => (encWalkArgs a).length) (Sl := fun a => (encWalkArgs a).length)
+    (Si := fun a => (encWalkArgs a).length)
+    (Q := fun a => 16 * ((encWalkArgs a).length + 1))
     (B := fun a => (encNat a.horizon).length)
     (step := fun par n j => child k ⟨par.1, par.2, n, j⟩)
     (by space) (by space) (by space) (pathStep_inSpace k)
     hspace hstates
-  let toView : WalkArgs → WalkView := fun (σ, q, p) => ⟨σ, q, p⟩
-  have henc (a : WalkArgs) : encWalkArgs a = encWalkView (toView a) := by
-    rcases a with ⟨_, _, _⟩
-    simp only [toView, encWalkArgs, encWalkView_apply, encWalkViewFields, encProd_apply]
-  exact ((hfold.of_encIn_eq (encIn' := encWalkArgs) toView henc).weaken
-    (.of_le_linear 100 100 fun ⟨σ, q, p⟩ => by
-      dsimp only [toView]
-      enc_len [encWalkView_apply, encWalkViewFields, encWalkArgs, encProviderArgs])).of_enc_eq
-    fun ⟨_, _, _⟩ => rfl
+  exact (hfold.weaken (.of_le_linear 100 100 fun a => by
+    enc_len [encWalkArgs_apply, encWalkArgsFields, encProviderArgs])).of_enc_eq fun _ => rfl
 
 end Turing.MultiTapePTM.BlockComputation.ImplicitPath

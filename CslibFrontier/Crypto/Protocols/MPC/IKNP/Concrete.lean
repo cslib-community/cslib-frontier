@@ -125,7 +125,8 @@ corrupted sender (`{0}`), every environment has advantage `0` under any resource
 theorem iknpFamily_sender_semiHonestWithin {Resource : Type*} (hash : List Bool → Bool)
     (m : ℕ → ℕ)
     (Within : ℕ → Resource → Environment (iknpFamily hash m) {0} → Prop) :
-    (iknpFamily hash m).SemiHonestWithin (fun _ => PMF.pure ()) {0} (iknpEncoding hash m)
+    (iknpFamily hash m).SemiHonestWithin (fun n _ => batchOTWorld n (BitString (m n)))
+      (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {0} (iknpEncoding hash m)
       Within (fun _ _ => 0) :=
   ProtocolFamily.SemiHonestWithin.of_perfect (isPPT_iknpSenderSim hash m) Within
     fun _ _ x => idealJoint_iknp_sender _ x
@@ -146,8 +147,10 @@ theorem iknpFamily_receiver_indistinguishableWithin_of_reduction {OTRes CRRes : 
       (fun D k => CorrelationRobust.idealGame (D k)) WithinCR εCR)
     (hMap : ∀ k r Z, WithinOT k r Z → WithinCR k (mapRes k r) (iknpReceiverToCR hash m Z)) :
     Game.IndistinguishableWithin
-      ((iknpFamily hash m).realGame (fun _ => PMF.pure ()) {1})
-      ((iknpFamily hash m).idealGame (fun _ => PMF.pure ()) {1}
+      ((iknpFamily hash m).realGame (fun n _ => batchOTWorld n (BitString (m n)))
+        (fun _ => PMF.pure ()) {1})
+      ((iknpFamily hash m).idealGame (fun n _ => batchOTFunctionality (m n) Bool)
+        (fun _ => PMF.pure ()) {1}
         fun k _ => iknpReceiverSim (CorrelationRobust.atLevel hash k (m k)))
       WithinOT (fun k r => εCR k (mapRes k r)) := by
   intro k r Z hZ
@@ -171,7 +174,8 @@ theorem iknpFamily_receiver_semiHonestWithin_of_reduction {OTRes CRRes : Type*}
         CorrelationRobust.realGame (CorrelationRobust.atLevel hash k (m k)) (D k))
       (fun D k => CorrelationRobust.idealGame (D k)) WithinCR εCR)
     (hMap : ∀ k r Z, WithinOT k r Z → WithinCR k (mapRes k r) (iknpReceiverToCR hash m Z)) :
-    (iknpFamily hash m).SemiHonestWithin (fun _ => PMF.pure ()) {1} (iknpEncoding hash m)
+    (iknpFamily hash m).SemiHonestWithin (fun n _ => batchOTWorld n (BitString (m n)))
+      (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {1} (iknpEncoding hash m)
       WithinOT (fun k r => εCR k (mapRes k r)) :=
   ⟨fun k _ => iknpReceiverSim (CorrelationRobust.atLevel hash k (m k)),
     isPPT_iknpReceiverSim hash m hh,

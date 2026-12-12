@@ -29,10 +29,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 import Mathlib.Data.List.GetD
+import Mathlib.Data.List.Sigma
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import CslibFrontier.Foundations.Data.Rat.Approximation
 
 /-!
@@ -131,19 +131,12 @@ private theorem card_filter_Ico_fin (n a b : ℕ) (h : a + b ≤ n) :
 
 private theorem card_filter_ge_fin (n a b : ℕ) (h : n = a + b) :
     (Finset.univ.filter fun v : Fin n => a ≤ v.val).card = b := by
-  simpa only [h, Nat.add_sub_cancel_left] using (Fin.card_filter_le_val (n := n) a)
+  simpa only [h, Nat.add_sub_cancel_left] using (Cslib.ForMathlib.Fin.card_filter_le_val (n := n) a)
 
 private theorem mem_zipIdx_getElem {α : Type*} (l : List α) {j : ℕ} (hj : j < l.length) :
     (l[j], j) ∈ l.zipIdx := by
   refine List.mem_iff_getElem.2 ⟨j, by simp [hj], ?_⟩
   simp
-
-private theorem nodup_zipIdx_list {α : Type*} (l : List α) : l.zipIdx.Nodup :=
-  List.Nodup.of_map Prod.snd (by
-    have hmap : l.zipIdx.map Prod.snd = List.range l.length := by
-      refine List.ext_getElem (by simp) fun i hi _ => by simp
-    rw [hmap]
-    exact List.nodup_range)
 
 /-! ## Part 1: Independent Cascade Influence Maximization (Exercise 24.3(a)) -/
 
@@ -577,7 +570,7 @@ private theorem vertexCoverToIC_isValidIC (x : VertexCoverInstance) :
           rw [← h1, ← h2]
           simp [h])
       simp [hne]
-    · refine List.Pairwise.imp_of_mem ?_ (nodup_zipIdx_list es)
+    · refine List.Pairwise.imp_of_mem ?_ (List.Nodup.of_map Prod.snd (List.nodup_zipIdx_map_snd es))
       intro p₁ p₂ hp₁ hp₂ hne
       have hdisj : p₁.2 ≠ p₂.2 := by
         obtain ⟨h1, hg1⟩ := List.mem_zipIdx' hp₁

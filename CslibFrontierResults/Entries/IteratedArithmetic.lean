@@ -19,15 +19,19 @@ register_result "tc0-iterated-addition" where
   sources := [
     { paper := ReifTate1992,
       theorem := "Section 5.1, Lemma 5.1 (iterated sum by constant-depth threshold circuits)",
-      locator := "Author PDF (thresh.pdf, Duke CS / srtate.github.io), §5.1, p. 6" }
+      locator := "Author PDF (https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf, \
+        SHA-256 7790120e), §5.1 Lemma 5.1, p. 6" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.Threshold.exists_iteratedAdd_circuit
   ]
-  review := .recorded
-  reviewNote := "Primary open-access PDF for ReifTate1992 (thresh.pdf, SHA-256 7790120e) inspected \
-    by author for locator recording; historical credits ChandraStockmeyerVishkin1984 and \
-    Vollmer1999 are paywalled and omitted from sources; awaits independent non-author source check."
+  review := .agentReviewed
+  reviewNote := "Independent agent source and statement audit by reviewer-t1-1c-shard7 on \
+    2026-12-11 at commit 6234d7e3c2 (not human review). Checked iteratedAddVal and \
+    exists_iteratedAdd_circuit against ReifTate1992 author PDF \
+    (https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf, 13 pp., SHA-256 7790120e), §5.1 \
+    Lemma 5.1 (p. 6). SIAM J. Comput. 21(5) pagination and paywalled historical credits \
+    ChandraStockmeyerVishkin1984 / Vollmer1999 were not inspected."
   scope := "Nonuniform unweighted threshold circuits over Threshold.signature (tracking both \
     Circuit.size and Circuit.totalFanIn). For all m, w, outW : ℕ, computes the first outW bits of \
     the sum of m unsigned w-bit integers (iteratedAddVal m w) in fixed depth ≤ 14 with explicit \
@@ -41,71 +45,84 @@ register_result "tc0-iterated-multiplication" where
   topic := "circuit complexity"
   sources := [
     { paper := ReifTate1992,
-      theorem := "Theorem 3.2, Corollary 3.3, and Section 5.1, Lemma 5.5 (constant-depth \
-        threshold circuits for iterated integer product)",
-      locator := "Author PDF (thresh.pdf, Duke CS / srtate.github.io), §3 p. 4, §5.1 pp. 8–9" },
+      theorem := "Section 5.1, Lemma 5.5 (constant-depth threshold circuit for iterated product; \
+        adapted here to exact integer iterated product)",
+      locator := "Author PDF (https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf, \
+        SHA-256 7790120e), §5.1 Lemma 5.5, pp. 8–9" },
     { paper := BeameCookHoover1986,
-      theorem := "Section 4 Theorem 4.2, Section 5 Lemma 5.1 and Theorems 5.2–5.3, and Section 8 \
-        Theorem 8.2 (CRT iterated integer product)",
-      locator := "SIAM J. Comput. 15(4):994–1003 (1986), author copy \
-        (homes.cs.washington.edu/~beame/papers/division.pdf), §4 pp. 996–997, §5 pp. 997–999, \
-        §8 p. 1001" }
+      theorem := "Section 5, Theorem 5.3 (CRT iterated integer product)",
+      locator := "Author copy of SIAM J. Comput. 15(4):994–1003 \
+        (https://homes.cs.washington.edu/~beame/papers/division.pdf, SHA-256 ea9036f7), §5 \
+        Theorem 5.3 printed p. 999 (PDF p. 6)" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.Threshold.exists_iteratedMul_circuit,
     Cslib.Circuits.Boolean.iteratedMulLanguage_mem_TC0Wires,
     Cslib.Circuits.Boolean.iteratedMulLanguage_mem_TC0
   ]
-  review := .recorded
-  reviewNote := "Primary open-access PDFs for ReifTate1992 (thresh.pdf, SHA-256 7790120e) and \
-    BeameCookHoover1986 (division.pdf, SHA-256 ea9036f7) inspected by author for locator \
-    recording; awaits independent non-author source check."
+  review := .agentReviewed
+  reviewNote := "Independent agent source and statement audit by reviewer-t1-1c-shard7 on \
+    2026-12-11 at commit 6234d7e3c2 (not human review). Checked iteratedMulVal, \
+    iteratedMulWireBound, iteratedMulLanguage, exists_iteratedMul_circuit, \
+    iteratedMulLanguage_mem_TC0Wires, and iteratedMulLanguage_mem_TC0 against ReifTate1992 \
+    (https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf, 13 pp., SHA-256 7790120e, §5.1 \
+    Lemma 5.5 pp. 8–9) and BeameCookHoover1986 \
+    (https://homes.cs.washington.edu/~beame/papers/division.pdf, 10 pp., SHA-256 ea9036f7, \
+    §5 Theorem 5.3 printed p. 999 / PDF p. 6; §8 Theorem 8.2's sharpened O(n^5 log^2 n) size \
+    bound on p. 1001 is excluded from sources)."
   scope := "Nonuniform unweighted threshold/majority circuits (Threshold.signature, TC0Wires \
     bounding Circuit.totalFanIn, and TC0 bounding Circuit.size). For all m, w, outW : ℕ, \
     exists_iteratedMul_circuit computes the first outW bits of the product of m unsigned w-bit \
-    integers (iteratedMulVal m w) in fixed depth ≤ 48 and polynomial gates and wires via the first \
-    m * w + 1 primes (Nat.le_card_primesLE_mul_log), discrete-log tables modulo each prime, and \
-    CRT reconstruction. iteratedMulLanguage_mem_TC0Wires and iteratedMulLanguage_mem_TC0 prove \
-    TC0Wires / TC0 membership (depth ≤ 52) for the square-block bit-indexed decision encoding \
-    iteratedMulLanguage (k = Nat.sqrt (N / 2), rejecting out-of-range bit indices). \
-    BeameCookHoover1986 proves P-uniform O(log n)-depth fan-in-2 Boolean circuits and ReifTate1992 \
-    proves P-uniform constant-depth threshold circuits; the Lean circuit family iteratedMulCircuit \
-    is noncomputable and nonuniform with no uniformity or running-time claim."
+    integers (iteratedMulVal m w) in fixed depth ≤ 48 and coarse polynomial gates and wires via \
+    the first m * w + 1 primes (Nat.le_card_primesLE_mul_log), discrete-log tables modulo each \
+    prime, and CRT reconstruction (following the CRT proof structure of BeameCookHoover1986 §4 \
+    Theorem 4.2 and §5 Lemma 5.1 / Theorem 5.2; §8 Theorem 8.2's sharpened O(n^5 log^2 n) size \
+    bound is not formalized here). iteratedMulLanguage_mem_TC0Wires and \
+    iteratedMulLanguage_mem_TC0 prove TC0Wires / TC0 membership (depth ≤ 52) for the square-block \
+    bit-indexed decision encoding iteratedMulLanguage (k = Nat.sqrt (N / 2), rejecting \
+    out-of-range bit indices). BeameCookHoover1986 proves P-uniform O(log n)-depth fan-in-2 \
+    Boolean circuits and ReifTate1992 proves P-uniform constant-depth threshold circuits (its \
+    broader §3 Theorem 3.2 finite-field simulation and Corollary 3.3 analytic-function \
+    approximation are not formalized here); the Lean circuit family iteratedMulCircuit is \
+    noncomputable and nonuniform with no uniformity or running-time claim."
 
 register_result "tc0-fixed-modulus-subset-product" where
   title := "Fixed-modulus Barrett reduction and fixed-modulus subset products in fixed-depth TC⁰"
   topic := "circuit complexity"
   sources := [
     { paper := ReifTate1992,
-      theorem := "Corollary 3.3 and Section 5.1, Lemma 5.5 (constant-depth threshold circuits for \
-        fixed-modulus reduction and modular iterated product)",
-      locator := "Author PDF (thresh.pdf, Duke CS / srtate.github.io), §3 p. 4, §5.1 pp. 8–9" },
-    { paper := BeameCookHoover1986,
-      theorem := "Section 8, Theorem 8.1 steps (e), (5)–(6) (precomputed-reciprocal modular \
-        reduction)",
-      locator := "SIAM J. Comput. 15(4):994–1003 (1986), author copy \
-        (homes.cs.washington.edu/~beame/papers/division.pdf), §8 p. 1001" },
-    { paper := NaorReingold2004,
-      theorem := "Section 4.3, single fixed-modulus subset-product TC⁰ arithmetic core of \
-        Theorem 4.5",
-      locator := "Author PDF (gdh.pdf, omereingold.wordpress.com), §4.3, printed p. 21 \
-        (PDF p. 22)" }
+      theorem := "Section 5.1, Lemma 5.5 (fixed-modulus reduction and fixed-constant \
+        subset-product specialization)",
+      locator := "Author PDF (https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf, \
+        SHA-256 7790120e), §5.1 Lemma 5.5, pp. 8–9" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.Threshold.exists_modConst_circuit,
     Cslib.Circuits.Boolean.Threshold.exists_modSubsetProd_circuit
   ]
-  review := .recorded
-  reviewNote := "Primary open-access PDFs for ReifTate1992 (thresh.pdf, SHA-256 7790120e), \
-    BeameCookHoover1986 (division.pdf, SHA-256 ea9036f7), and NaorReingold2004 (gdh.pdf, SHA-256 \
-    1aacf6b5) inspected by author for locator recording; awaits independent non-author source \
-    check."
+  review := .agentReviewed
+  reviewNote := "Independent agent source and statement audit by reviewer-t1-1c-shard7 on \
+    2026-12-11 at commit 6234d7e3c2 (not human review). Checked modConstWireBound, \
+    modSubsetProdVal, modSubsetProdWireBound, exists_modConst_circuit, and \
+    exists_modSubsetProd_circuit against ReifTate1992 \
+    (https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf, 13 pp., SHA-256 7790120e, §5.1 \
+    Lemma 5.5 pp. 8–9). Related technique and application references BeameCookHoover1986 (§8 \
+    Thm. 8.1 proof steps (e), (5)–(6)) and NaorReingold2004 (§4.3 Thm. 4.5) are cited in scope \
+    rather than sources because neither full theorem is proved here. SIAM 21(5) publisher PDF \
+    was not inspected."
   scope := "Nonuniform unweighted threshold circuits over Threshold.signature with explicit \
     polynomial gate (Circuit.size) and wire (Circuit.totalFanIn) bounds for every positive \
     modulus M (hM : 1 ≤ M). exists_modConst_circuit computes P % M on B-bit inputs in fixed depth \
-    ≤ 48 via precomputed scaled reciprocal ⌈2^B / M⌉. exists_modSubsetProd_circuit computes a \
-    single fixed-modulus subset product x ↦ (α₀ * ∏_{i, x i} α_i) % M in fixed depth ≤ 97, which \
-    is the modular-arithmetic core invoked twice in NaorReingold2004 §4.3 Theorem 4.5. The \
-    circuits are noncomputable and nonuniform with no uniformity or runtime claim; full \
-    two-subset-product PRF evaluation and cryptographic security are outside this module (DDH \
-    security is formalized separately in CslibFrontier/Crypto/Computational/NaorReingold/)."
+    ≤ 48 via precomputed scaled reciprocal ⌈2^B / M⌉ (the precomputed-reciprocal modular \
+    reduction technique of BeameCookHoover1986 §8 Theorem 8.1 proof steps (e), (5)–(6); \
+    BeameCookHoover1986 Theorem 8.1 itself is for powering and is not proved here). \
+    exists_modSubsetProd_circuit computes a single fixed-modulus subset product \
+    x ↦ (α₀ * ∏_{i, x i} α_i) % M in fixed depth ≤ 97, which is the modular-arithmetic core \
+    invoked twice in NaorReingold2004 §4.3 Theorem 4.5 (neither full two-subset-product PRF \
+    evaluation nor ReifTate1992 §3 Corollary 3.3 variable-divisor division is formalized here). \
+    Compared with ReifTate1992 §5.1 Lemma 5.5 (polytime-uniform constant-depth threshold \
+    circuits of size O(ε^{-2} (m log p)^{1+ε}) for arbitrary-input ∏_{i=1}^m a_i mod p over \
+    prime ℤ_p), this entry proves fixed-modulus reduction and fixed-constant subset products \
+    for arbitrary M ≥ 1 with nonuniform circuits and coarse polynomial wire bounds (no \
+    uniformity or runtime claim). DDH security is formalized separately in \
+    CslibFrontier/Crypto/Computational/NaorReingold/."

@@ -32,9 +32,17 @@ and `Mathlib.Analysis.Matrix.Order`.
   `Matrix.sq_re_trace_mul_conjTranspose_le`.
 * **Quadratic forms, coercivity, and Gram vectors:**
   `Matrix.IsHermitian.re_star_dotProduct_cfc_mulVec`,
+  `Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg`,
   `Matrix.PosDef.exists_pos_mul_re_dotProduct_self_le`,
   `LinearMap.IsSymmetric.re_inner_apply_self_eq_sum_eigenvalues`,
-  `Matrix.PosSemidef.exists_gram_vectors`.
+  `Matrix.PosSemidef.exists_gram_vectors`,
+  `Matrix.PosSemidef.norm_apply_le_sqrt_mul_sqrt`.
+* **Rectangular Rayleigh and singular-value bounds:**
+  `Matrix.re_star_dotProduct_self`,
+  `Matrix.sum_norm_sq_mulVec_eq_re_dotProduct`,
+  `Matrix.sum_norm_sq_mulVec_le_sup_eigenvalues`,
+  `Matrix.exists_unit_sum_norm_sq_mulVec_eq_sup_eigenvalues`,
+  `Matrix.sup_eigenvalues_mul_conjTranspose_eq`.
 -/
 
 public section
@@ -82,15 +90,21 @@ private theorem star_vecMul_eq_star_conjTranspose_mulVec (V : Matrix m n 𝕜) (
     star_star]
   exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
 
+/-- The real part of the Hermitian self-inner product `star v ⬝ᵥ v` equals
+`∑ i, ‖v i‖ ^ 2`. -/
+theorem re_star_dotProduct_self (v : m → 𝕜) :
+    RCLike.re (star v ⬝ᵥ v) = ∑ i : m, ‖v i‖ ^ 2 := by
+  rw [dotProduct, map_sum]
+  exact Finset.sum_congr rfl fun i _ => by
+    rw [Pi.star_apply, RCLike.star_def, RCLike.conj_mul, ← RCLike.ofReal_pow, RCLike.ofReal_re]
+
 /-- A left isometry `Vᴴ * V = 1` preserves the Euclidean squared norm of vectors. -/
 theorem sum_norm_sq_isometry_mulVec [DecidableEq n] {V : Matrix m n 𝕜} (hV : Vᴴ * V = 1)
     (v : n → 𝕜) :
     ∑ i : m, ‖(V *ᵥ v) i‖ ^ 2 = RCLike.re (star v ⬝ᵥ v) := by
   have h1 : star (V *ᵥ v) ⬝ᵥ (V *ᵥ v) = star v ⬝ᵥ v := by
     rw [star_mulVec, dotProduct_mulVec, vecMul_vecMul, hV, vecMul_one]
-  rw [← h1, dotProduct, map_sum]
-  exact Finset.sum_congr rfl fun i _ => by
-    rw [Pi.star_apply, RCLike.star_def, RCLike.conj_mul, ← RCLike.ofReal_pow, RCLike.ofReal_re]
+  rw [← re_star_dotProduct_self (V *ᵥ v), h1]
 
 /-- The trace of a Hermitian matrix is real: `((RCLike.re A.trace : ℝ) : 𝕜) = A.trace`. -/
 theorem IsHermitian.ofReal_re_trace {A : Matrix n n 𝕜} (hA : A.IsHermitian) :
@@ -257,6 +271,17 @@ theorem PosDef.exists_pos_mul_re_dotProduct_self_le {n 𝕜 : Type*} [Fintype n]
       RCLike.smul_re] at hnn
     linarith
 
+/-- A Hermitian matrix over an `RCLike` field whose real quadratic form is everywhere nonnegative
+is positive semidefinite. -/
+theorem PosSemidef.of_re_dotProduct_mulVec_nonneg {n 𝕜 : Type*} [Fintype n] [RCLike 𝕜]
+    {A : Matrix n n 𝕜} (hA : A.IsHermitian)
+    (hquad : ∀ x : n → 𝕜, 0 ≤ RCLike.re (star x ⬝ᵥ (A *ᵥ x))) : A.PosSemidef := by
+  rw [Matrix.posSemidef_iff_dotProduct_mulVec]
+  refine ⟨hA, fun x => RCLike.nonneg_iff.mpr ⟨hquad x, ?_⟩⟩
+  have hstar : star (star x ⬝ᵥ (A *ᵥ x)) = star x ⬝ᵥ (A *ᵥ x) := by
+    rw [← star_dotProduct, star_mulVec, hA.eq, dotProduct_mulVec]
+  exact RCLike.conj_eq_iff_im.mp (by simpa only [RCLike.star_def] using hstar)
+
 end SpectralCFC
 
 /-! ### Gram realization -/
@@ -278,7 +303,128 @@ theorem PosSemidef.exists_gram_vectors (e : n ≃ m) {M : Matrix n n 𝕜} (hM :
   refine Finset.sum_congr rfl fun k _ => ?_
   simp only [Equiv.symm_apply_apply, Pi.star_apply, conjTranspose_apply, mul_comm]
 
+/-- Entrywise Cauchy–Schwarz bound for any positive semidefinite matrix over an `RCLike` field:
+`‖A i j‖ ≤ √(Re (A i i)) * √(Re (A j j))`. -/
+theorem PosSemidef.norm_apply_le_sqrt_mul_sqrt {X 𝕜 : Type*} [RCLike 𝕜]
+    {A : Matrix X X 𝕜} (hA : A.PosSemidef) (i j : X) :
+    ‖A i j‖ ≤ Real.sqrt (RCLike.re (A i i)) * Real.sqrt (RCLike.re (A j j)) := by
+  have hB : (A.submatrix ![i, j] ![i, j]).PosSemidef := hA.submatrix ![i, j]
+  have hdet : 0 ≤ (A.submatrix ![i, j] ![i, j]).det := hB.det_nonneg
+  have hji : A j i = star (A i j) := by
+    simpa only [conjTranspose_apply] using (congrFun (congrFun hA.isHermitian.eq j) i).symm
+  have hdi := RCLike.nonneg_iff.mp (hA.diag_nonneg (i := i))
+  have hdj := RCLike.nonneg_iff.mp (hA.diag_nonneg (i := j))
+  have hdi_eq : ((RCLike.re (A i i) : ℝ) : 𝕜) = A i i :=
+    RCLike.conj_eq_iff_re.mp (RCLike.conj_eq_iff_im.mpr hdi.2)
+  have hdj_eq : ((RCLike.re (A j j) : ℝ) : 𝕜) = A j j :=
+    RCLike.conj_eq_iff_re.mp (RCLike.conj_eq_iff_im.mpr hdj.2)
+  have hdet_eq : (A.submatrix ![i, j] ![i, j]).det =
+      ((RCLike.re (A i i) * RCLike.re (A j j) - ‖A i j‖ ^ 2 : ℝ) : 𝕜) := by
+    rw [Matrix.det_fin_two]
+    simp only [submatrix_apply, Matrix.cons_val_zero, Matrix.cons_val_one, hji,
+      RCLike.star_def, RCLike.mul_conj, ← RCLike.ofReal_pow]
+    rw [← hdi_eq, ← hdj_eq]
+    push_cast
+    rfl
+  have hre : 0 ≤ RCLike.re (A i i) * RCLike.re (A j j) - ‖A i j‖ ^ 2 := by
+    have h := (RCLike.nonneg_iff.mp (hdet_eq ▸ hdet)).1
+    rwa [RCLike.ofReal_re] at h
+  rw [← Real.sqrt_sq (norm_nonneg (A i j)), ← Real.sqrt_mul hdi.1]
+  exact Real.sqrt_le_sqrt (sub_nonneg.mp hre)
+
 end Gram
+
+/-! ### Rectangular Rayleigh and largest singular-value bounds -/
+
+section SingularValue
+
+variable {m n 𝕜 : Type*} [Fintype m] [Fintype n] [RCLike 𝕜]
+
+/-- For any matrix `M` over `𝕜` and vector `x`,
+`∑ i, ‖(M *ᵥ x) i‖ ^ 2 = RCLike.re (star x ⬝ᵥ ((Mᴴ * M) *ᵥ x))`. -/
+theorem sum_norm_sq_mulVec_eq_re_dotProduct (M : Matrix m n 𝕜) (x : n → 𝕜) :
+    ∑ i : m, ‖(M *ᵥ x) i‖ ^ 2 = RCLike.re (star x ⬝ᵥ ((Mᴴ * M) *ᵥ x)) := by
+  rw [← re_star_dotProduct_self (M *ᵥ x), star_mulVec, dotProduct_mulVec, vecMul_vecMul,
+    ← dotProduct_mulVec]
+
+/-- Rayleigh upper bound for rectangular matrices: `∑ i, ‖(M *ᵥ x) i‖ ^ 2` is at most
+`λ_max(Mᴴ * M) * ∑ j, ‖x j‖ ^ 2`. -/
+theorem sum_norm_sq_mulVec_le_sup_eigenvalues [Nonempty n] [DecidableEq n]
+    (M : Matrix m n 𝕜) (x : n → 𝕜) :
+    ∑ i : m, ‖(M *ᵥ x) i‖ ^ 2 ≤
+      univ.sup' univ_nonempty (Matrix.isHermitian_conjTranspose_mul_self M).eigenvalues *
+        ∑ j : n, ‖x j‖ ^ 2 := by
+  have hH : (Mᴴ * M).IsHermitian := Matrix.isHermitian_conjTranspose_mul_self M
+  let U : Matrix n n 𝕜 := hH.eigenvectorUnitary
+  have hUU : (Uᴴ)ᴴ * Uᴴ = 1 := by
+    rw [Matrix.conjTranspose_conjTranspose]
+    exact Unitary.coe_mul_star_self hH.eigenvectorUnitary
+  have hexpand : RCLike.re (star x ⬝ᵥ ((Mᴴ * M) *ᵥ x)) =
+      ∑ k : n, hH.eigenvalues k * ‖(Uᴴ *ᵥ x) k‖ ^ 2 := by
+    have h := hH.re_star_dotProduct_cfc_mulVec id x
+    rwa [cfc_id ℝ _ hH.isSelfAdjoint] at h
+  have hparseval : ∑ k : n, ‖(Uᴴ *ᵥ x) k‖ ^ 2 = ∑ j : n, ‖x j‖ ^ 2 := by
+    rw [Matrix.sum_norm_sq_isometry_mulVec hUU x, re_star_dotProduct_self]
+  rw [sum_norm_sq_mulVec_eq_re_dotProduct, hexpand, ← hparseval, mul_sum]
+  exact sum_le_sum fun k _ =>
+    mul_le_mul_of_nonneg_right (le_sup' hH.eigenvalues (mem_univ k)) (sq_nonneg _)
+
+/-- Attainment of `λ_max(Mᴴ * M)`: there exists a unit vector `x` with
+`∑ i, ‖(M *ᵥ x) i‖ ^ 2 = λ_max(Mᴴ * M)`. -/
+theorem exists_unit_sum_norm_sq_mulVec_eq_sup_eigenvalues [Nonempty n] [DecidableEq n]
+    (M : Matrix m n 𝕜) :
+    ∃ x : n → 𝕜, (∑ j : n, ‖x j‖ ^ 2) = 1 ∧
+      ∑ i : m, ‖(M *ᵥ x) i‖ ^ 2 =
+        univ.sup' univ_nonempty (Matrix.isHermitian_conjTranspose_mul_self M).eigenvalues := by
+  have hH : (Mᴴ * M).IsHermitian := Matrix.isHermitian_conjTranspose_mul_self M
+  obtain ⟨k, _, hk⟩ := exists_mem_eq_sup' univ_nonempty hH.eigenvalues
+  let x : n → 𝕜 := ⇑(hH.eigenvectorBasis k)
+  refine ⟨x, ?_, ?_⟩
+  · have h1 := hH.eigenvectorBasis.orthonormal.1 k
+    rw [← sq_eq_one_iff.mpr (Or.inl h1), EuclideanSpace.norm_sq_eq]
+  · rw [sum_norm_sq_mulVec_eq_re_dotProduct, hk, hH.eigenvalues_eq k]
+
+private theorem sup_eigenvalues_conjTranspose_mul_le [Nonempty m] [Nonempty n]
+    [DecidableEq m] [DecidableEq n] (M : Matrix m n 𝕜) :
+    univ.sup' univ_nonempty (Matrix.isHermitian_conjTranspose_mul_self M).eigenvalues ≤
+      univ.sup' univ_nonempty (Matrix.isHermitian_mul_conjTranspose_self M).eigenvalues := by
+  obtain ⟨x, hx1, hxeq⟩ := exists_unit_sum_norm_sq_mulVec_eq_sup_eigenvalues M
+  rw [← hxeq]
+  let y : m → 𝕜 := M *ᵥ x
+  rcases eq_or_lt_of_le (sum_nonneg fun i _ => sq_nonneg ‖y i‖) with hy0 | hypos
+  · rw [← hy0]
+    exact (Matrix.eigenvalues_self_mul_conjTranspose_nonneg M (Classical.arbitrary m)).trans
+      (le_sup' _ (mem_univ _))
+  · have habs : ∑ i : m, ‖y i‖ ^ 2 ≤ ∑ j : n, ‖(Mᴴ *ᵥ y) j‖ * ‖x j‖ := by
+      have hid : ∑ i : m, ‖y i‖ ^ 2 = RCLike.re (star (Mᴴ *ᵥ y) ⬝ᵥ x) := by
+        rw [← re_star_dotProduct_self y, show y = M *ᵥ x from rfl, dotProduct_mulVec,
+          star_vecMul_eq_star_conjTranspose_mulVec]
+      rw [hid, dotProduct, map_sum]
+      exact sum_le_sum fun j _ =>
+        (RCLike.re_le_norm _).trans_eq (by rw [norm_mul, Pi.star_apply, norm_star])
+    have hcs : (∑ i : m, ‖y i‖ ^ 2) ^ 2 ≤
+        (∑ j : n, ‖(Mᴴ *ᵥ y) j‖ ^ 2) * (∑ j : n, ‖x j‖ ^ 2) :=
+      (pow_le_pow_left₀ (sum_nonneg fun _ _ => sq_nonneg _) habs 2).trans
+        (Finset.sum_mul_sq_le_sq_mul_sq univ (fun j => ‖(Mᴴ *ᵥ y) j‖) (fun j => ‖x j‖))
+    rw [hx1, mul_one] at hcs
+    have hbound : ∑ j : n, ‖(Mᴴ *ᵥ y) j‖ ^ 2 ≤
+        univ.sup' univ_nonempty (Matrix.isHermitian_mul_conjTranspose_self M).eigenvalues *
+          ∑ i : m, ‖y i‖ ^ 2 := by
+      simpa only [Matrix.conjTranspose_conjTranspose] using
+        sum_norm_sq_mulVec_le_sup_eigenvalues Mᴴ y
+    exact le_of_mul_le_mul_right ((sq (∑ i : m, ‖y i‖ ^ 2)).symm ▸ hcs.trans hbound) hypos
+
+/-- The largest eigenvalues of `M * Mᴴ` and `Mᴴ * M` coincide for any matrix `M` over `𝕜`. -/
+theorem sup_eigenvalues_mul_conjTranspose_eq [Nonempty m] [Nonempty n]
+    [DecidableEq m] [DecidableEq n] (M : Matrix m n 𝕜) :
+    univ.sup' univ_nonempty (Matrix.isHermitian_mul_conjTranspose_self M).eigenvalues =
+      univ.sup' univ_nonempty (Matrix.isHermitian_conjTranspose_mul_self M).eigenvalues :=
+  le_antisymm
+    (by simpa only [Matrix.conjTranspose_conjTranspose] using
+      sup_eigenvalues_conjTranspose_mul_le Mᴴ)
+    (sup_eigenvalues_conjTranspose_mul_le M)
+
+end SingularValue
 
 end Matrix
 
