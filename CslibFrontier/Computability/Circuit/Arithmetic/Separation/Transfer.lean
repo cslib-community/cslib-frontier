@@ -86,7 +86,7 @@ theorem lem_transfer_approx (p : ℕ) [CharP F p] [CharP KK p] (q : MvPolynomial
   refine ⟨map (AddMonoidAlgebra.mapRingHom ℤ ψ) L, hL.map _, fun d i hi => ?_⟩
   have hP₀c : (P₀.coeff d).coeff i = if i = 0 then (map (Int.castRingHom F) q).coeff d else 0 := by
     have := hc₀ d i hi
-    rwa [coeff_map, LaurentPolynomial.coeff_toLaurentSeries] at this
+    rwa [coeff_map, RingTheory.LaurentSeries.coeff_ofLaurentPolynomial] at this
   have e1 : (L.coeff d).coeff i = if i = 0 then ((q.coeff d : ℤ) : A) else 0 := by
     apply A.subtype_injective
     have := congrArg (fun P => (P.coeff d).coeff i) hm

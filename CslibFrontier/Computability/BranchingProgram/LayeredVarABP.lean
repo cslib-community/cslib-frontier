@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.BranchingProgram.Algebraic
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import CslibFrontier.Foundations.Data.List.FilterMap
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -2343,15 +2344,6 @@ theorem edgeCount_toABP (F : Type*) [Semiring F] {N : ℕ} (A : LayeredVarABP (F
   dsimp only [eu, ev, finCongr_apply, Fin.revPerm_apply]
   congr 3
 
-private theorem sum_map_filterMap_option {α β S : Type*} [AddCommMonoid S] (l : List α)
-    (g : α → Option β) (f : β → S) :
-    ((l.filterMap g).map f).sum = (l.map fun a => Option.elim (g a) 0 f).sum := by
-  induction l with
-  | nil => rfl
-  | cons a t ih =>
-      cases h : g a <;>
-        simp only [List.filterMap_cons, h, List.map_cons, List.sum_cons, Option.elim, zero_add, ih]
-
 private theorem sums_toABPPrefix {F : Type*} [CommSemiring F] {S : Type*} [CommSemiring S]
     [Algebra F S] {N : ℕ} (A : LayeredVarABP (Fin N)) (x : Fin N → S) :
     ∀ (d : ℕ) (hd : d ≤ A.length)
@@ -2368,7 +2360,7 @@ private theorem sums_toABPPrefix {F : Type*} [CommSemiring F] {S : Type*} [CommS
                   (ABP.Label.test i Polynomial.X, layerNode A d (Nat.le_of_succ_le hd) v)).sums
         (fun l => l.value x) (Fin.natAdd (suffixNodes A d (Nat.le_of_succ_le hd)) u) =
         suffixVecAt x A (d + 1) hd u
-      rw [sums_addNodes_natAdd, suffixVecAt, sum_map_filterMap_option, Fin.sum_univ_def]
+      rw [sums_addNodes_natAdd, suffixVecAt, List.sum_map_filterMap, Fin.sum_univ_def]
       congr 1
       refine List.map_congr_left fun v _ => ?_
       cases h : A.edgeLabel ⟨A.length - (d + 1), sub_succ_lt hd⟩ u
