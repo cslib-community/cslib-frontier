@@ -8666,6 +8666,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Decoder
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.KDF
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Time
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ReducedLaplacian
+public import CslibFrontier.Foundations.Algebra.MvPolynomial.WarrenZeroPatterns.ZeroPatterns
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Checker
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Util
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.RowIndexPolyTime
@@ -13527,6 +13528,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Logics.RealArithmetic.TermTokenDecoding
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Advantage
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.SimonStep
+public import CslibFrontier.Foundations.Algebra.MvPolynomial.WarrenZeroPatterns.StrictSignPatterns
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage1
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.PermMatching
@@ -14989,6 +14991,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PairStreamProg
 public import CslibFrontier.Crypto.Computational.DualLPN
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT
+public import CslibFrontier.Foundations.Algebra.MvPolynomial.WarrenZeroPatterns.RealComponents
 public import CslibFrontier.Algorithms.Lean.VertexCover.Matching
 public import CslibFrontier.Foundations.Combinatorics.CompositionMomentLinear
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
@@ -15269,6 +15272,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ShiftedPartial.Basi
 public import CslibFrontier.Computability.PolyTime.GreedySlotScore.ClearedScore
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.PackedTable
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BestEntryExitSpec
+public import CslibFrontier.Foundations.Algebra.MvPolynomial.WarrenZeroPatterns.MayerVietoris
 public import CslibFrontier.Foundations.Data.Code.HammingCode
 public import CslibFrontier.Languages.Electrical.SparseDecoupling
 public import CslibFrontier.Crypto.Computational.Homomorphic.Evaluation
