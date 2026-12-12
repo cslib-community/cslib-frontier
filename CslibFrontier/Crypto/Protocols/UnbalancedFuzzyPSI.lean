@@ -32,12 +32,10 @@ and Liang ([MengWangZhouLiang2026], USENIX Security 2026):
      cPIR, faithful keys, and no overloaded partition (`≤ R` real keys per partition;
      `R = n * 2 ^ d` always suffices), the client outputs `fuzzyMatch δ X Y` with probability one
      (zero false negatives and zero false positives).
-   - `unbalancedFPSI_comm_bound` / `unbalancedFPSI_comm_lt`: worst-case communication is at most
-     `R * ∑ c, B c κ` bits, yielding strict sublinear communication `< M` when `R * (P * b) < M`.
+   - `unbalancedFPSI_comm_bound`: worst-case communication is at most `R * ∑ c, B c κ` bits.
 3. **Computational client privacy and retrieval-level sender privacy**:
-   - `unbalancedFPSI_client_advantage_le_sum` / `unbalancedFPSI_client_advantage_le_mul`: concrete
-     `R * P`-slot hybrid advantage bound for any pair of client sets `Y₀, Y₁` (even of different
-     sizes).
+   - `unbalancedFPSI_client_advantage_le_sum`: concrete `R * P`-slot hybrid advantage bound for any
+     pair of client sets `Y₀, Y₁` (even of different sizes).
    - `unbalancedFPSI_client_private`: uniform strict-PPT `ComputationallyIndistinguishable` server
      views from per-partition `SingleServerCPIR.IsCompPrivate` and PPT query sampling.
    - `unbalancedFPSI_retrieval_sender_private`: storing exact ball-membership bits ensures identical
@@ -53,10 +51,16 @@ and Liang ([MengWangZhouLiang2026], USENIX Security 2026):
 
 ## Scope
 
-* Original formalization motivated by [MengWangZhouLiang2026]; primary paper PDFs were not locally
-  inspected for internal theorem or section locators.
+* Original formalization motivated by [MengWangZhouLiang2026] (#14000); primary paper PDFs were not
+  locally inspected for internal theorem or section locators.
 * **Fixed protocol dimensions**: `d`, `P`, `R`, `n`, `N`, and the key space `K` are fixed outside
-  the security parameter `κ`, inherited from `SingleServerCPIR` and `PartitionedCPIR`.
+  the security parameter `κ`, inherited from `SingleServerCPIR` and `PartitionedCPIR` (#12909).
+* **Global ball-membership payload vs. cover-cell schedule**: `UFPSIParams.ballBitDB` evaluates the
+  global union bit `ballBit pp.δ X (pp.point k)` (independent of `pp.cell k`), so on faithful keys
+  all `2 ^ d` cover-cell queries for `Y b` address `Y b` and retrieve the same bit; accordingly
+  `clientOutput_retrieved` needs only one cover selector and does not assume `IsSeparated`. By
+  contrast, the `2 ^ d`-cell cover schedule matches the cell-local spatial-hash layout where the
+  insecure `rawCenterDB` stores cell-local centers `rawCenterAt pp.δ X (pp.cell k)`.
 * **Honest-but-curious server (client privacy)**: `unbalancedFPSI_client_private` bounds passive
   server distinguishability of the framed batch query word `Transcript.queryWord` across all
   `R * P` slots.
@@ -78,11 +82,11 @@ and Liang ([MengWangZhouLiang2026], USENIX Security 2026):
 
 * `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_correct`,
   `.unbalancedFPSI_correct_of_le`: exact zero-error fuzzy-PSI correctness.
-* `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_comm_bound`,
-  `.unbalancedFPSI_comm_lt`: worst-case and strict sublinear communication bounds.
+* `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_comm_bound`: worst-case bit
+  communication bound `≤ R * ∑ c, B c κ`.
 * `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_client_advantage_le_sum`,
-  `.unbalancedFPSI_client_advantage_le_mul`, `.unbalancedFPSI_client_private`: concrete `R * P`-slot
-  hybrid bound and uniform strict-PPT client privacy.
+  `.unbalancedFPSI_client_private`: concrete `R * P`-slot hybrid bound and uniform strict-PPT
+  client privacy.
 * `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_retrieval_sender_private`:
   retrieval-level sender privacy of exact ball-membership bits.
 * `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_rawCenter_leakage`,
@@ -200,8 +204,9 @@ theorem unbalancedFPSI_retrieved (pp : UFPSIParams d P K)
       PMF.pure fun j => pp.ballBitDB X (scheduleIdx pp Y j).val :=
   isCorrect_partitionedCPIR (repeatCPIR S pp.R) (fun j => hS (slotColor j)) κ _ _
 
-/-- Exact decoding of the retrieved bits: zero false negatives (every match has a scheduled real
-slot when no partition is overloaded) and zero false positives (exact ball-membership bits). -/
+/-- Exact decoding of the retrieved global ball bits: zero false negatives (on faithful keys any
+scheduled cover slot for `Y b` addresses `Y b` when no partition is overloaded, without requiring
+`IsSeparated`) and zero false positives (exact ball-membership bits). -/
 theorem clientOutput_retrieved (pp : UFPSIParams d P K) {N n : ℕ} (X : Fin N → Fin d → ℤ)
     {Y : Fin n → Fin d → ℤ} (hfaith : pp.IsFaithfulOn Y)
     (hload : ∀ c, (keysOfColor pp Y c).length ≤ pp.R) :
@@ -261,18 +266,6 @@ theorem unbalancedFPSI_comm_bound (pp : UFPSIParams d P K)
     hB (slotColor j) κ (repeatDB (spatialPartitionDB pp X) pp.R j) (scheduleIdx pp Y j)
       (r j).1 (r j).2 (hr j)
 
-/-- **Sublinear communication**: if every partition's cPIR costs at most `b` bits and
-`R * (P * b) < M`, every execution exchanges strictly fewer than `M` bits (e.g., `M = N`). -/
-theorem unbalancedFPSI_comm_lt (pp : UFPSIParams d P K)
-    (S : PartitionedCPIR P (colorFiber pp.color)) {B : Fin P → ℕ → ℕ}
-    (hB : ∀ c, (S.proto c).HasCommBound (B c)) {N n : ℕ} (X : Fin N → Fin d → ℤ)
-    (Y : Fin n → Fin d → ℤ) (κ : ℕ) {b M : ℕ} (hb : ∀ c, B c κ ≤ b) (hM : pp.R * (P * b) < M)
-    {t : Transcript n} (ht : t ∈ (ProbComp.eval (unbalancedFPSI pp S X Y κ)).support) :
-    t.comm < M := by
-  refine lt_of_le_of_lt ((unbalancedFPSI_comm_bound pp S hB X Y κ ht).trans ?_) hM
-  refine Nat.mul_le_mul_left _ ((Finset.sum_le_sum fun c _ => hb c).trans_eq ?_)
-  simp
-
 /-! ### 3. Computational Client Privacy and Retrieval-Level Sender Privacy -/
 
 private theorem bind_queryWord_eq (pp : UFPSIParams d P K)
@@ -307,29 +300,6 @@ theorem unbalancedFPSI_client_advantage_le_sum (pp : UFPSIParams d P K)
               (fun qs => A (encFinFn (pp.R * P) encBits qs)) κ j)) := by
   rw [bind_queryWord_eq, bind_queryWord_eq]
   exact partitionedCPIR_parallel_advantage_le_sum _ _ _ κ _
-
-/-- Uniform corollary: if every slot advantage is at most `ε`, the server's advantage in telling
-`Y₀` from `Y₁` is at most `(pp.R * P : ℕ) * ε`. -/
-theorem unbalancedFPSI_client_advantage_le_mul (pp : UFPSIParams d P K)
-    (S : PartitionedCPIR P (colorFiber pp.color)) {N n₀ n₁ : ℕ} (X : Fin N → Fin d → ℤ)
-    (Y₀ : Fin n₀ → Fin d → ℤ) (Y₁ : Fin n₁ → Fin d → ℤ) (κ : ℕ) (A : List Bool → Experiment)
-    {ε : ℝ≥0}
-    (hslot : ∀ j : Fin (pp.R * P),
-      Game.advantage
-        (ProbComp.eval (((repeatCPIR S pp.R).proto j).serverQuery κ (scheduleIdx pp Y₀ j) >>=
-          slotDistinguisher (repeatCPIR S pp.R) (scheduleIdx pp Y₀) (scheduleIdx pp Y₁)
-            (fun qs => A (encFinFn (pp.R * P) encBits qs)) κ j))
-        (ProbComp.eval (((repeatCPIR S pp.R).proto j).serverQuery κ (scheduleIdx pp Y₁ j) >>=
-          slotDistinguisher (repeatCPIR S pp.R) (scheduleIdx pp Y₀) (scheduleIdx pp Y₁)
-            (fun qs => A (encFinFn (pp.R * P) encBits qs)) κ j)) ≤ ε) :
-    Game.advantage
-        ((ProbComp.eval (unbalancedFPSI pp S X Y₀ κ)).bind fun t => ProbComp.eval (A t.queryWord))
-        ((ProbComp.eval (unbalancedFPSI pp S X Y₁ κ)).bind fun t => ProbComp.eval (A t.queryWord))
-      ≤ (pp.R * P : ℕ) * ε := by
-  refine (unbalancedFPSI_client_advantage_le_sum pp S X Y₀ Y₁ κ A).trans ?_
-  calc
-    _ ≤ ∑ _ : Fin (pp.R * P), ε := Finset.sum_le_sum fun j _ => hslot j
-    _ = (pp.R * P : ℕ) * ε := by simp
 
 /-- **Computational client privacy (`unbalancedFPSI_client_private`)**: if every per-partition
 cPIR is `IsCompPrivate` with uniform strict-PPT query samplers, then for any two client sets
@@ -412,11 +382,6 @@ private theorem distLinf_const (hd : 0 < d) (a b : ℤ) :
   le_antisymm (distLinf_le_iff.mpr fun _ => le_rfl)
     ((distLinf_le_iff (x := fun _ : Fin d => a) (y := fun _ => b)).mp le_rfl ⟨0, hd⟩)
 
-private theorem ediv_eq_of_le_of_lt {a w q : ℤ} (hw : 0 < w) (h₁ : w * q ≤ a)
-    (h₂ : a < w * q + w) : a / w = q :=
-  ((Int.ediv_emod_unique (r := a - w * q) hw).mpr
-    ⟨sub_add_cancel a (w * q), sub_nonneg.mpr h₁, sub_lt_iff_lt_add'.mpr h₂⟩).1
-
 /-- **Raw-center leakage (`unbalancedFPSI_rawCenter_leakage`)**: in every dimension `d > 0` and
 radius `δ > 0`, the client point `y = (2δ, …, 2δ)` matches neither `X = {(4δ, …, 4δ)}` nor
 `X' = {(8δ + 4, …)}` (identical ideal outputs), yet the raw-center payload of the cover cell
@@ -437,13 +402,16 @@ theorem unbalancedFPSI_rawCenter_leakage (hd : 0 < d) {δ : ℕ} (hδ : 0 < δ) 
   have hcast : ((2 * δ + 1 : ℕ) : ℤ) = 2 * (δ : ℤ) + 1 := by omega
   have hcov : coverCell δ y (fun _ => true) = fun _ => 1 := funext fun _ => by
     simp only [coverCell, ↓reduceIte, y]
-    exact ediv_eq_of_le_of_lt hw (by rw [hcast]; omega) (by rw [hcast]; omega)
+    rw [Int.ediv_eq_iff_of_pos hw, hcast]
+    omega
   have hX : gridCell δ (X 0) = fun _ => 1 := funext fun _ => by
     simp only [gridCell, X]
-    exact ediv_eq_of_le_of_lt hw (by rw [hcast]; omega) (by rw [hcast]; omega)
+    rw [Int.ediv_eq_iff_of_pos hw, hcast]
+    omega
   have hX' : gridCell δ (X' 0) = fun _ => 4 := funext fun _ => by
     simp only [gridCell, X']
-    exact ediv_eq_of_le_of_lt hw (by rw [hcast]; omega) (by rw [hcast]; omega)
+    rw [Int.ediv_eq_iff_of_pos hw, hcast]
+    omega
   have hd₀ : distLinf y (X 0) = 2 * δ := by
     simp only [y, X, distLinf_const hd]
     omega
