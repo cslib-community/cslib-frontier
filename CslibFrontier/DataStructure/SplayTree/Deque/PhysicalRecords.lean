@@ -35,8 +35,11 @@ physical weak and strict previous-date records to the lifted split-column grid (
 
 * `Cslib.DataStructure.SplayTree.Deque.Physical.Lift.grid_card`: exact point-count preservation
   between the physical and lifted grids.
-* `Cslib.DataStructure.SplayTree.Deque.Physical.Lift.height_nonraw`: exact equality of
-  `colHeightBelow` between the lifted and physical grids on non-request columns.
+* `Cslib.DataStructure.SplayTree.Deque.Physical.Lift.label_endpoint`,
+  `Lift.label_before`: endpoint and pre-operation key correspondence for `Lift.label`.
+* `Cslib.DataStructure.SplayTree.Deque.Physical.Lift.height_core`,
+  `Lift.height_nonraw`: exact equality of `colHeightBelow` between the lifted and physical grids
+  on surviving core and non-request columns.
 * `Cslib.DataStructure.SplayTree.Deque.Physical.Lift.weakRecord`,
   `Lift.strictRecord`: weak and strict previous-date records on the lifted grid from physical
   ray dominance.
@@ -79,18 +82,21 @@ theorem length_eq : ops.length = rs.length := by
   (L.atOp i).live (before s ops i)
 
 include L in
-private theorem targetLive (i : Fin rs.length) :
+/-- The active live set computed for row `i`'s command from
+`before u (rs.map LifetimeRow.cmd) i` equals the recorded `rs[i].live`. -/
+theorem targetLive (i : Fin rs.length) :
     ((rs.map LifetimeRow.cmd)[i.val]'(by simp)).live
       (before u (rs.map LifetimeRow.cmd) i) = rs[i].live := by
   rw [before_of_labeled L.labeled i i.isLt, List.getElem_map]
   rfl
 
 /-- Order isomorphism sending active physical keys at row `i` to signed lifetime labels. -/
-noncomputable def label (i : Fin rs.length) : L.activeKeys i ≃o rs[i].live :=
+@[expose] noncomputable def label (i : Fin rs.length) : L.activeKeys i ≃o rs[i].live :=
   (L.same.rowEquiv i (L.length_eq.symm ▸ i.isLt)).trans
     (Set.orderIsoOfEq _ _ (congrArg (fun F : Finset ℤ => (F : Set ℤ)) (L.targetLive i)))
 
-private theorem label_endpoint (i : Fin rs.length) :
+/-- `L.label i` maps the active physical endpoint `(L.atOp i).key` to `rs[i].key`. -/
+theorem label_endpoint (i : Fin rs.length) :
     (L.label i ⟨(L.atOp i).key, Finset.mem_insert_self ..⟩).val = rs[i].key :=
   (L.same.endpoint i (L.length_eq.symm ▸ i.isLt)).trans (by simp [LifetimeRow.cmd])
 
@@ -249,7 +255,7 @@ private theorem point_of_fits {z : Fin rs.length} {t : ℤ} {j : Fin rs.length} 
 include hraw in
 /-- On every surviving physical key `y` at step `j`, the previous contact date in the lifted
 split-column grid equals the physical previous contact date. -/
-private theorem height_core (j : Fin rs.length) (y : before s ops j) {z : Fin rs.length}
+theorem height_core (j : Fin rs.length) (y : before s ops j) {z : Fin rs.length}
     (hz : L.labeled.dateColumns.address z = coreAddress rs (L.same.stateEquiv j y).val) :
     colHeightBelow (L.grid X hX) z (time j) = colHeightBelow (physicalGrid X) y.val (time j) := by
   let key := (L.same.stateEquiv j y).val
@@ -300,7 +306,9 @@ private theorem height_core (j : Fin rs.length) (y : before s ops j) {z : Fin rs
       exact le_colHeightBelow_of_mem hlift ht
     · exact (le_of_not_gt hp).trans (colHeightBelow_nonneg ..)
 
-private theorem label_before (j : Fin rs.length) (y : before s ops j) :
+/-- On pre-operation surviving keys `y : before s ops j`, `L.label j` agrees with
+`L.same.stateEquiv j`. -/
+theorem label_before (j : Fin rs.length) (y : before s ops j) :
     (L.same.stateEquiv j y).val =
       (L.label j ⟨y.val, Finset.mem_insert_of_mem y.property⟩).val :=
   L.same.agrees_before j (L.length_eq.symm ▸ j.isLt) y.property
