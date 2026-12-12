@@ -14,7 +14,6 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Logic.Equiv.Basic
 
 /-!
 # Shared Pool Refinement and Unified Small-Regime Epoch (`SmallEpochProg`)
@@ -166,21 +165,12 @@ theorem apply_swap {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
     (h : PoolItemsRefines U V bBits hBkt nSide ow pr s_abs)
     {sw : PhysSwap} (hp₁ : sw.p₁ < nSide) (hp₂ : sw.p₂ < nSide) :
     PoolItemsRefines U V bBits hBkt nSide (sw.apply ow) (sw.apply pr) s_abs :=
-  have heq : ∀ {α : Type} (f : ℕ → α) (p : ℕ),
-      sw.apply f p = f (Equiv.swap sw.p₁ sw.p₂ p) := fun f p => by
-    by_cases h1 : p = sw.p₁
-    · subst h1
-      rw [sw.apply_p₁, Equiv.swap_apply_left]
-    · by_cases h2 : p = sw.p₂
-      · subst h2
-        rw [sw.apply_p₂, Equiv.swap_apply_right]
-      · rw [sw.apply_of_ne _ h1 h2, Equiv.swap_apply_of_ne_of_ne h1 h2]
   h.comp_involution (Equiv.swap sw.p₁ sw.p₂)
     (fun p _ => Equiv.swap_apply_self ..)
     (fun p hp => by
       dsimp only [Equiv.swap_apply_def]
       split_ifs <;> assumption)
-    (fun p _ => heq ow p) (fun p _ => heq pr p)
+    (fun p _ => sw.apply_eq_swap ow p) (fun p _ => sw.apply_eq_swap pr p)
 
 /-- Reconstruct the unique live key-value pair `(u, v)` at `p < nSide`. -/
 theorem slot_key_val {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}

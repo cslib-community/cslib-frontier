@@ -42,6 +42,7 @@ open Cslib.WordRAM.Realization
 open Cslib.DataStructure
 open Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
+open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 open CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaAppend
@@ -541,7 +542,7 @@ example :
   have hy_ot (i : ℕ) : (extractFallback testSysL.mp y.mem).ownerTail i =
       (extractFallback testSysL.mp swapTestMem).ownerTail (Equiv.swap 0 1 i) :=
     (congrArg (fun m => (extractFallback testSysL.mp m).ownerTail i) hst).trans
-      ((congrArg (fun fb => fb.ownerTail i) hsw_fb).trans (physSwap_apply_eq_swap 0 1 _ i))
+      ((congrArg (fun fb => fb.ownerTail i) hsw_fb).trans (PhysSwap.apply_eq_swap ⟨0, 1⟩ _ i))
   have hy_ot0 := (hy_ot 0).trans ((congrArg _ (Equiv.swap_apply_left 0 1)).trans hot1)
   exact ⟨(Nat.eq_or_lt_of_le (Nat.lt_succ_iff.mp hfm_lt)).resolve_right fun h0 =>
       (by decide : (0 : ℕ) ≠ 1) (hot0.symm.trans ((Nat.lt_one_iff.mp h0) ▸ hfm_eq)),
@@ -551,7 +552,7 @@ example :
     r, C, c, fr, src, x, y, hnw, hxmem, hxfr, hsrc, hy, hy_ot0,
     (hy_ot 1).trans ((congrArg _ (Equiv.swap_apply_right 0 1)).trans hot0),
     (congrArg (fun m => slotIoPairAt testSysL.io m 64) hst).trans ((hsw_arr 64 (by decide)).trans
-      ((physSwap_apply_eq_swap 64 65 _ 64).trans ((Equiv.swap_apply_left 64 65).symm ▸ hp65))),
+      ((PhysSwap.apply_eq_swap ⟨64, 65⟩ _ 64).trans ((Equiv.swap_apply_left 64 65).symm ▸ hp65))),
     fun heq => (by decide : (1 : ℕ) ≠ 0) (hy_ot0.symm.trans ((congrArg (fun m =>
       (extractFallback testSysL.mp m).ownerTail 0) (heq.trans hxmem)).trans hot0)),
     (congrArg (fun m => m 2450) hst).trans

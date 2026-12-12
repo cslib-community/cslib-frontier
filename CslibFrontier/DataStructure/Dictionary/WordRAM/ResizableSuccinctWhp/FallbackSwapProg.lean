@@ -19,10 +19,8 @@ resizable succinct dictionary realizations ([BenderFarachColtonKuszmaulKuszmaul2
 `FallbackBaseProg`. Full fallback block promotion, demotion, deletion, and in-place transition from
 `BlockPoolState` consume these primitives under `#3167` and `#5356`.
 
-1. **Index-involution helpers (`swapRangeIdx`, `physSwap_apply_eq_swap`):**
-   Provides the range-swap involution `swapRangeIdx` (`swapRangeIdx_lt`, `swapRangeIdx_involutive`)
-   alongside pointwise evaluation `physSwap_apply_eq_swap` of `PhysSwap.apply` via Mathlib's
-   `Equiv.swap`.
+1. **Index-involution helper (`swapRangeIdx`):**
+   Provides the range-swap involution `swapRangeIdx` (`swapRangeIdx_lt`, `swapRangeIdx_involutive`).
 2. **Range-swap primitive (`FbSwapRangeArgs`, `fbSwapRangeProg`):**
    Swaps `len` consecutive virtual slots `[b₁, b₁ + len)` and `[b₂, b₂ + len)` in `sysL.io`
    (`RealizesBounded .exact`, `¬ReadsWidth`, upper-bound cost `81 * len`, frame `sysL.io.ownedSet`),
@@ -53,7 +51,7 @@ resizable succinct dictionary realizations ([BenderFarachColtonKuszmaulKuszmaul2
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.swapRangeIdx_lt`,
-  `swapRangeIdx_involutive`, `physSwap_apply_eq_swap`.
+  `swapRangeIdx_involutive`.
 * `frontier_fbSwapRangeProg`, `realizesBounded_fbSwapRange`, `fbSwapRangeProg_spec`.
 * `clientState_fbFindHeavyBktLoopProg`, `realizesBounded_fbFindHeavyBktLoop`,
   `fbFindHeavyBktLoop_spec`.
@@ -129,20 +127,11 @@ theorem swapRangeIdx_involutive {b₁ b₂ len p : ℕ}
       omega
     · rw [ite_eq_right h2, ite_eq_right h1, ite_eq_right h2]
 
-/-- Pointwise evaluation of `(PhysSwap.mk i j).apply f` via Mathlib's `Equiv.swap i j`. -/
-theorem physSwap_apply_eq_swap {α : Type*} (i j : ℕ) (f : ℕ → α) (x : ℕ) :
-    (PhysSwap.mk i j).apply f x = f (Equiv.swap i j x) := by
-  rcases eq_or_ne i x with rfl | h1
-  · rw [PhysSwap.apply_p₁, Equiv.swap_apply_left]
-  · rcases eq_or_ne j x with rfl | h2
-    · rw [PhysSwap.apply_p₂, Equiv.swap_apply_right]
-    · rw [PhysSwap.apply_of_ne _ _ h1.symm h2.symm, Equiv.swap_apply_of_ne_of_ne h1.symm h2.symm]
-
 private theorem swapRangeIdx_step {α : Type*} {b₁ b₂ k : ℕ} {arr : ℕ → α}
     (hdisj : b₁ = b₂ ∨ b₁ + (k + 1) ≤ b₂ ∨ b₂ + (k + 1) ≤ b₁) (p : ℕ) :
     (PhysSwap.mk (b₁ + k) (b₂ + k)).apply (fun q => arr (swapRangeIdx b₁ b₂ k q)) p =
       arr (swapRangeIdx b₁ b₂ (k + 1) p) := by
-  rw [physSwap_apply_eq_swap]
+  rw [PhysSwap.apply_eq_swap]
   refine congrArg arr ?_
   unfold swapRangeIdx
   dsimp only [Equiv.swap_apply_def]
@@ -346,8 +335,8 @@ theorem fbSwapRangeProg_spec {args : FbSwapRangeArgs} {w nSide slack : ℕ}
       · have hsw_lt : Equiv.swap (b₁ + cur) (b₂ + cur) p < nSide := by
           dsimp only [Equiv.swap_apply_def]
           split_ifs <;> omega
-        rw [harr₁ p hp, physSwap_apply_eq_swap, harrt _ hsw_lt, ← physSwap_apply_eq_swap
-          (b₁ + cur) (b₂ + cur) (fun q => slotIoPairAt L.io s₀.mem (swapRangeIdx b₁ b₂ cur q)) p]
+        rw [harr₁ p hp, PhysSwap.apply_eq_swap, harrt _ hsw_lt, ← PhysSwap.apply_eq_swap
+          ⟨b₁ + cur, b₂ + cur⟩ (fun q => slotIoPairAt L.io s₀.mem (swapRangeIdx b₁ b₂ cur q)) p]
         exact swapRangeIdx_step (by omega) p
       · exact ⟨(hpart₁ hnz).1.trans (hpartt hnz).1, fun idx hi =>
           ((hpart₁ hnz).2 idx ((congrArg (fun u => u.st.virtLen L.io.partner.side)
