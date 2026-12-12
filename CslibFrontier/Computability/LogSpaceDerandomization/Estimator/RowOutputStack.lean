@@ -528,7 +528,8 @@ theorem scoreProc_saves_bound (e : NumExpr RowOutputInput) (m walk capacity N K 
         let charge := (p.enc z).length + 2 * (encRequest e capacity r).length + 4
         match source with
         | .retention req =>
-          ∃ f, SourceTour.retainedAddress k = some f ∧ ∃ lag ≤ f.groupLag,
+          ∃ f, SourceTour.retainedAddress k = some f ∧ f.groupLag ≤ q.producingGroup ∧
+            ∃ lag ≤ f.groupLag,
             (req = none ∨ ∃ i, req = some ⟨lag, i⟩ ∧
               ((⟨lag, i⟩ : OrdinalRequest).replay q).validCandidate
                 m walk capacity N = true) ∧
@@ -553,8 +554,8 @@ theorem scoreProc_saves_bound (e : NumExpr RowOutputInput) (m walk capacity N K 
   refine ⟨source, rfl, ?_⟩
   cases source with
   | retention req =>
-    obtain ⟨f, hf, _, lag, hlag, hv, hl⟩ := hsrc
-    refine ⟨f, hf, lag, hlag, hv, ?_⟩
+    obtain ⟨f, hf, horizon, lag, hlag, hv, hl⟩ := hsrc
+    refine ⟨f, hf, horizon, lag, hlag, hv, ?_⟩
     have hpos := dyadicSlack_pos (groups q.budget) (q.producingGroup - lag)
     have hstep := Nat.le_mul_of_pos_right extra hpos
     simp only [p, C, extra, SourceTour.retainedScoreRoute, Nat.add_zero, Nat.add_mul] at he hl ⊢
@@ -602,14 +603,14 @@ open Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
 /-- Native call certificates for the requests of a retained score read. Retention
 may replay an older producing group. The exposure and numeric calls read the
 current clamped row, and the idle request supplies signed zero. -/
-structure ScoreRowCalls (m walk capacity N K : ℕ) (q : KeptVisitInput)
-    (node : SourceTour.Node K) (place precision : ℕ)
+structure ScoreRowCalls (m walk capacity N : ℕ) (q : KeptVisitInput)
+    (place precision : ℕ)
     (native : Request e capacity → Prop)
     (numericNode : Option e.ScheduledNode := none) : Prop where
   /-- Read the retained ordinal in an addressed group of the recovered source. -/
   retention : ∀ address : Option OrdinalRequest,
-    (∀ a, address = some a → ∃ f, SourceTour.retainedAddress node = some f ∧
-      a.lag ≤ f.groupLag ∧ (a.replay q).validCandidate m walk capacity N = true) →
+    (∀ a, address = some a → a.lag ≤ q.producingGroup ∧
+      (a.replay q).validCandidate m walk capacity N = true) →
     native (.inl (.inr (.inl address)))
   /-- Return signed zero without a row read. -/
   idle : native (.inl (.inr (.inr (.inl (.inr none)))))
@@ -641,12 +642,12 @@ theorem scoreRowReply_state {S ι : Type} (e : NumExpr RowOutputInput)
 
 open Cslib.LogSpaceEstimation TerminalFrame in
 /-- Changing the certificate for each row request preserves the route coverage. -/
-theorem ScoreRowCalls.imp {m walk capacity N K : ℕ} {q : KeptVisitInput}
-    {node : SourceTour.Node K} {place precision : ℕ} {native other : Request e capacity → Prop}
+theorem ScoreRowCalls.imp {m walk capacity N : ℕ} {q : KeptVisitInput}
+    {place precision : ℕ} {native other : Request e capacity → Prop}
     {numericNode : Option e.ScheduledNode}
-    (calls : ScoreRowCalls m walk capacity N K q node place precision native numericNode)
+    (calls : ScoreRowCalls m walk capacity N q place precision native numericNode)
     (h : ∀ r, native r → other r) :
-    ScoreRowCalls m walk capacity N K q node place precision other numericNode where
+    ScoreRowCalls m walk capacity N q place precision other numericNode where
   retention address haddr := h _ (calls.retention address haddr)
   idle := h _ calls.idle
   coordinate i hi j hj := h _ (calls.coordinate i hi j hj)
@@ -658,7 +659,7 @@ open Cslib.LogSpaceEstimation TerminalFrame in
 theorem ScoreRowCalls.saved {m walk capacity N K : ℕ} {q : KeptVisitInput}
     {node : SourceTour.Node K} {place precision : ℕ} {native : Request e capacity → Prop}
     {numericNode : Option e.ScheduledNode}
-    (calls : ScoreRowCalls m walk capacity N K q node place precision native numericNode)
+    (calls : ScoreRowCalls m walk capacity N q place precision native numericNode)
     (c : RowAccessClass) (θ : ℝ) (b : ℕ) :
     let score := scoreProc e m walk capacity N K c θ b precision numericNode
     ∀ {z r}, score.Saves ((q, node), place) z r → native r := by
@@ -667,13 +668,14 @@ theorem ScoreRowCalls.saved {m walk capacity N K : ℕ} {q : KeptVisitInput}
   obtain ⟨source, rfl, next⟩ := bound saved
   cases source with
   | retention address =>
-    obtain ⟨f, hf, lag, hlag, valid, _⟩ := next
+    obtain ⟨_, _, horizon, lag, hlag, valid, _⟩ := next
     apply calls.retention address
     intro a ha
     rcases valid with rfl | ⟨i, he, hv⟩
     · cases ha
     · have ea : a = ⟨lag, i⟩ := (Option.some.inj (ha.symm.trans he))
-      exact ⟨f, hf, ea.symm ▸ hlag, ea.symm ▸ hv⟩
+      subst a
+      exact ⟨hlag.trans horizon, hv⟩
   | idle => exact calls.idle
   | exposure i read =>
     obtain ⟨hi, hread, _⟩ := next
@@ -704,7 +706,7 @@ theorem scoreProc_row_calls {α Par S ι : Type} {capacity : ℕ}
       keep x pos numericNode
     let native (r : Request e capacity) := Calls P.body P.encFrame encS a W waiting
       (((r, none), none), s) (need r) (reply r s) AnswerOk
-    ScoreRowCalls m walk capacity N K q node place precision native numericNode →
+    ScoreRowCalls m walk capacity N q place precision native numericNode →
     let input := ((q, node), place)
     let readRow := fun r (state : ℕ × S) => (reply r state.2).map id (state.1, ·)
     (∀ word d, d = digit →
@@ -751,7 +753,7 @@ theorem scoreProc_saved_stack_charge (e : NumExpr RowOutputInput) (m walk capaci
   have full : C ≤ C * (q.budget + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
   cases source with
   | retention req =>
-    obtain ⟨_, _, lag, _, _, paid⟩ := charge
+    obtain ⟨_, _, _, lag, _, _, paid⟩ := charge
     exact paid.trans ((Nat.mul_le_mul_left C (dyadicSlack_groups_le _ _)).trans
       (Nat.le_add_right ..))
   | idle => exact charge.trans (full.trans (Nat.le_add_right ..))
@@ -1813,7 +1815,7 @@ private theorem system_baseArithmetic_calls :
 /-- Read an ordinal at the score reader's replayed group. An empty request is a
 leaf. A present request runs the native retention scan in the arithmetic meaning. -/
 theorem system_scoreRetention_calls :
-    ∃ G D : ℕ, ∀ (a : α) (X : P.Meaning a),
+    ∃ G D : ℕ, 0 < D ∧ ∀ (a : α) (X : P.Meaning a),
       (∀ i, X.Occurs i → ∀ k, X.kind i = some k → ∀ s, X.Inv s → ∃ t,
         (P.proc k).RunsTo i (fun q => X.value (X.step i q))
           ((P.proc k).start i, none) s t) →
@@ -1847,9 +1849,9 @@ theorem system_scoreRetention_calls :
       Calls (rowSys).body (rowSys).encFrame encState a W waiting
         (((.inl request, none), none), state) ((2 * Nat.card (rowSys).κ + 3) * fuel)
         (result, state) AnswerOk := by
-  obtain ⟨G, D, _, scan⟩ :=
+  obtain ⟨G, D, positive, scan⟩ :=
     OrdinalStack.sharedSystem_group_calls m walk K N init hinit P rowContext hcontext
-  refine ⟨G, D, ?_⟩
+  refine ⟨G, D, positive, ?_⟩
   intro a X runs AnswerOk admit q address keep waiting state W budget request lower history
     inner fuel result present room accepted
   apply system_shared_calls init hinit P rowContext hcontext cap hcap a request waiting room
@@ -2175,7 +2177,8 @@ theorem system_scoreRow_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputI
     let count := compatibleCapacity K 1 0
     let meaning := ContributionStack.systemMeaning F m l K N b ηBits rounds p widths hw
       hwidth init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
-    ∃ exposureFactor entryFactor placeCharge groupCharge ordinalFactor : ℕ,
+    ∃ (exposureFactor entryFactor placeCharge : ℕ)
+      (groupCharge ordinalFactor probeFactor ordinalRequestFactor : ℕ),
     ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (capacity live : ℕ)
       (hlive : ∀ s, Inv s → (encState s).length ≤ live)
       (hforward : ∀ (i : Invocation m K) s, i.base.ValidGroup → (P).kind i.request = none →
@@ -2183,8 +2186,8 @@ theorem system_scoreRow_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputI
       (hoperandInv : ∀ (i : Parameters m K) s, i.forward.base.ValidGroup → Inv s →
         Inv (readOperand ((i, s), a)).2)
       (waiting : List out.Frame) (row : Row m) (digits : ClampedRowDigits ι)
-      (source : SourceTour.Node K) (keep : ℕ → ℕ → Bool) (state : ℕ × VertexMemory)
-      (place precision W : ℕ) (retentionBudget : OrdinalRequest → ℕ)
+      (keep : ℕ → ℕ → Bool) (state : ℕ × VertexMemory)
+      (place precision W : ℕ)
       {AnswerOk : OrdinalStack.Reply K → Prop},
       let X := (meaning.2 a Inv capacity live hlive hforward hoperandInv).val
       let rowFrames := OrdinalStack.sharedWaiting m l K N start hstart (base) rowContext hcontext
@@ -2196,10 +2199,11 @@ theorem system_scoreRow_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputI
       let factor := 2 * Nat.card out.κ + 3
       let arithmeticFuel := max (factor * (exposureFactor * exposureFuel))
         ((factor * entryFactor * meaning.1) * root.rank + placeCharge * (place + 1))
+      let retentionBudget := probeFactor * (row.query.budget + 1)
       let ordinalFuel (address : Option OrdinalRequest) :=
         address.elim 0 fun addr =>
           2 * (OrdinalStack.encRequest K (.inr (.inl address))).length +
-            groupCharge * (addr.replay row.query).slack + ordinalFactor * retentionBudget addr
+            groupCharge * (addr.replay row.query).slack + ordinalFactor * retentionBudget
       let need : Request e K → ℕ
         | .inl (.inr (.inl address)) => factor * ordinalFuel address
         | _ => arithmeticFuel
@@ -2220,8 +2224,10 @@ theorem system_scoreRow_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputI
         (encState state).length + 1) ≤ W →
       row.query.producingGroup < groups row.query.budget →
       exposureFuel ≤ capacity → entryFuel ≤ capacity →
-      root.forward.context.row = some row →
-      ((base).par ((.inl (.inl (.row .enter)), rowFrames), a)).context.row = some row →
+      (let (_, _, params) := out.par ((.inl (.inr (.inl none)), waiting), a);
+        params.context.row = some row) →
+      (ordinalRequestFactor + groupCharge + ordinalFactor * probeFactor + 1) *
+        (row.query.budget + 1) ≤ capacity →
       (∀ ordinal input j, ordinal < count → j ≤ max precision limit →
         let i := (base).par ((rowOutputLeafRoute ordinal input j, rowFrames), a)
         X.Occurs i →
@@ -2231,19 +2237,16 @@ theorem system_scoreRow_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputI
       (∀ address : Option OrdinalRequest, AnswerOk
         (scoreRowReply e m l K N row.query keep stream digits.position
           (.inl (.inr (.inl address))) state).1) →
-      (∀ addr : OrdinalRequest, ∀ f, SourceTour.retainedAddress source = some f →
-        addr.lag ≤ f.groupLag → (addr.replay row.query).validCandidate m l K N = true →
+      (∀ addr : OrdinalRequest, addr.lag ≤ row.query.producingGroup →
+        (addr.replay row.query).validCandidate m l K N = true →
         let group := addr.replay row.query
         let projected := (.inl (.inl (.ordinalGroup addr)), none) :: rowFrames
-        addr.lag ≤ row.query.producingGroup ∧
-        ordinalFuel (some addr) + 1 ≤ ordinalFactor * (X.W + 1) ∧
         ∀ i : Option ℕ, (i.elim True fun i =>
           i < descriptorCandidateCount m l K N (groups group.budget) group.producingGroup) →
           let child := (base).par ((keepProbe i, projected), a)
-          X.Legal child ∧ X.need child ≤ retentionBudget addr ∧
-            X.value child state =
+          X.Occurs child → X.value child state =
               (.inl (.inr (.inr (i.elim false (keep group.producingGroup)))), state)) →
-      ScoreRowCalls m l K N K row.query source place precision native node := by
+      ScoreRowCalls m l K N row.query place precision native node := by
   intro rowContext hcontext ord out count meaning
   obtain ⟨E, exposure⟩ :=
     system_exposure_calls_of_rowOperands (ι := ι) F m l K N b ηBits rounds p widths hw
@@ -2255,15 +2258,33 @@ theorem system_scoreRow_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputI
       hwidth init hinit depth hN hdepth henv hgroup hkind read hread readOperand hoperand rate
       start hstart cap hcap
       e rowContext hcontext node
-  obtain ⟨G, R, ordinal⟩ :=
+  obtain ⟨G, R, hR, ordinal⟩ :=
     system_scoreRetention_calls (e := e) (m := m) (walk := l) (K := K) (N := N)
       start hstart (base) rowContext hcontext cap hcap
-  refine ⟨E, D, B, G, R, ?_⟩
-  intro a Inv capacity live hlive hforward hoperandInv waiting row digits source keep state
-    place precision W retentionBudget AnswerOk X rowFrames root limit exposureFuel entryFuel
-    factor arithmeticFuel ordinalFuel need stream native numeric admit digitOk
+  obtain ⟨P₀, legalProbe⟩ :=
+    ContributionStack.system_ordinalKeepProbe_entry F m l K N b ηBits rounds p widths hw
+      hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+      (hoperand := hoperand) rate meaning.1
+  obtain ⟨Q, requestCharge⟩ := OrdinalStack.groupRequest_charge m l K N
+  refine ⟨E, D, B, G, R, P₀, Q, ?_⟩
+  intro a Inv capacity live hlive hforward hoperandInv waiting row digits keep state
+    place precision W AnswerOk X rowFrames root limit exposureFuel entryFuel
+    factor arithmeticFuel retentionBudget ordinalFuel need stream native numeric admit digitOk
     hcapLimit clock nonleaf inv stateSize idleSize hW workspace ordinalIdleSpace group
-    exposureSpace entrySpace replay owner operand ordinalOk probes
+    exposureSpace entrySpace ownerRow probeSpace operand ordinalOk probes
+  have owner : ((base).par ((.inl (.inl (.row .enter)), rowFrames), a)).context.row =
+      some row := by
+    change ((out.par ((.inl (.inr (.inl none)), waiting), a)).2.2).context.row =
+      some row at ownerRow
+    rw [system_base_context, OrdinalStack.sharedSystem_idle_parameters] at ownerRow
+    exact ownerRow
+  have replay : root.context.row = some row := by
+    have rootEq := ContributionStack.system_finalRank_owner F m l K N b ηBits rounds p
+      widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+      (hoperand := hoperand) rate a false 0 rowFrames
+    change ((base).par ((finalRankRoute false 0, rowFrames), a)).context.row = some row
+    rw [rootEq]
+    exact owner
   have room (A : ℕ) (hA : A ≤ max (max E D) R) :
       factor * (A * (max (capacity + 1) live + 1) + 1) ≤ W := by
     exact (Nat.mul_le_mul_left factor
@@ -2282,7 +2303,7 @@ theorem system_scoreRow_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputI
       ((leafFuel i hi precision).trans exposureSpace)
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro address legal
-    obtain ⟨_, _, invEq, workspaceEq, _⟩ :=
+    obtain ⟨_, needEq, invEq, workspaceEq, legalEq⟩ :=
       (meaning.2 a Inv capacity live hlive hforward hoperandInv).property
     have ran := ContributionStack.system_controller_runsTo F m l K N b ηBits rounds p
       widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread rate a X
@@ -2290,7 +2311,7 @@ theorem system_scoreRow_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputI
       rw [workspaceEq]
       exact room R (Nat.le_max_right ..)
     have run := ordinal a X ran admit row.query address keep waiting state W
-      (address.elim 0 retentionBudget) ?_ ?_ (ordinalOk address)
+      retentionBudget ?_ ?_ (ordinalOk address)
     · let q : Request e K := .inl (.inr (.inl address))
       let reply := scoreRowReply e m l K N row.query keep stream digits.position q state
       have restored : reply = (reply.1, state) :=
@@ -2301,9 +2322,43 @@ theorem system_scoreRow_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputI
       cases address <;> exact run
     · intro addr ha
       subst address
-      obtain ⟨f, origin, lag, valid⟩ := legal addr rfl
-      obtain ⟨owned, cost, probe⟩ := probes addr f origin lag valid
-      refine ⟨?_, cost, invEq ▸ inv, probe⟩
+      obtain ⟨owned, valid⟩ := legal addr rfl
+      have ordinalSpace : capacity ≤ R * (X.W + 1) := by
+        rw [workspaceEq]
+        exact ((Nat.le_succ _).trans ((Nat.le_max_left ..).trans (Nat.le_succ _))).trans
+          (Nat.le_mul_of_pos_left _ hR)
+      have requestPaid := requestCharge group owned valid
+      have slack : (addr.replay row.query).slack ≤ row.query.budget + 1 := by
+        rw [OrdinalRequest.replay_slack]
+        exact dyadicSlack_groups_le _ _
+      have budgetScale : P₀ * (row.query.budget + 1) ≤ R * retentionBudget :=
+        Nat.le_mul_of_pos_left _ hR
+      have budgetFits : R * retentionBudget ≤ capacity := by
+        have h := (Nat.le_add_left (R * P₀) (Q + G)).trans (Nat.le_succ _)
+        change R * (P₀ * (row.query.budget + 1)) ≤ capacity
+        rw [← Nat.mul_assoc]
+        exact (Nat.mul_le_mul_right _ h).trans probeSpace
+      have scanFits : ordinalFuel (some addr) + 1 ≤ R * (X.W + 1) := by
+        apply Nat.le_trans ?_ (probeSpace.trans ordinalSpace)
+        have headroom : 1 ≤ row.query.budget + 1 := Nat.succ_pos _
+        have req := requestPaid.trans (Nat.mul_le_mul_left Q slack)
+        have groupCredit := Nat.mul_le_mul_left G slack
+        change 2 * (OrdinalStack.encRequest K (.inr (.inl (some addr)))).length +
+          G * (addr.replay row.query).slack + R * retentionBudget + 1 ≤ _
+        simp only [retentionBudget, Nat.add_mul, Nat.one_mul, Nat.mul_assoc]
+        exact Nat.add_le_add (Nat.add_le_add (Nat.add_le_add req groupCredit) le_rfl) headroom
+      refine ⟨?_, scanFits, invEq ▸ inv, ?_⟩
+      swap
+      · intro i hi
+        let child := (base).par
+          ((keepProbe i, (.inl (.inl (.ordinalGroup addr)), none) :: rowFrames), a)
+        obtain ⟨validGroup, agrees, cost⟩ :=
+          legalProbe a rowFrames row addr i owner group owned hi
+        have fits := cost.trans (budgetScale.trans budgetFits)
+        have hlegal := (legalEq child).2 ⟨validGroup, fits, agrees⟩
+        refine ⟨hlegal, ?_, probes addr owned valid i hi ⟨hlegal, _, _, rfl⟩⟩
+        rw [needEq]
+        exact cost
       change (ord.par ((.inr (.inl (some addr)), baseWaiting ord cap hcap waiting), a)).1.2 =
         some (addr.replay row.query)
       have query := OrdinalStack.sharedSystem_group_query (m := m) (walk := l) (K := K) (N := N)

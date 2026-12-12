@@ -1616,7 +1616,7 @@ theorem system_unitScore_digit_calls_of_rows {ι : Type} (hθ : 0 ≤ θ)
     AnswerOk (.inl (.inr (.inr digit))) →
     (∀ frame r, score.Saves scoreInput frame r →
       (score.enc frame).length + 1 + rowFactor * need r ≤ fuel) →
-    RowOutputStack.ScoreRowCalls m walk capacity N K q origin j precision native (some node) →
+    RowOutputStack.ScoreRowCalls m walk capacity N q j precision native (some node) →
     Calls evaluator.body evaluator.encFrame (encPair encNat encS) a W waiting
       (((.inl digitCall, none), none), (0, live)) (overhead + fuel)
       (.inl (.inr (.inr digit)), (0, live)) AnswerOk := by

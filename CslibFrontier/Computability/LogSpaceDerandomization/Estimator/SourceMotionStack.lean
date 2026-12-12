@@ -17568,7 +17568,7 @@ theorem scoredTerminal_unitScore_digit_calls_of_rows {ι : Type} (hθ : 0 ≤ θ
     rowFactor * (rowBound + 1) + 2 * (encNat 0).length + 1 ≤ W →
     (∀ frame r, score.Saves scoreInput frame r →
       frameFactor * ((score.enc frame).length + 1) + rowFactor * need r ≤ localFuel) →
-    RowOutputStack.ScoreRowCalls m p.walk capacity N K query origin j precision native
+    RowOutputStack.ScoreRowCalls m p.walk capacity N query j precision native
       (some node) →
     Calls terminal.body terminal.encFrame (encMotionState ec) a W waiting
       (((entry, none), none), (0, live)) (credit + localFuel)
@@ -17875,7 +17875,7 @@ private theorem scoredTerminal_canonical_digit_calls {ι : Type} (hθ : 0 ≤ θ
     rowFactor * (rowBound + 1) + 2 * (encNat 0).length + 1 ≤ W →
     (∀ frame r, score.Saves scoreInput frame r →
       frameFactor * ((score.enc frame).length + 1) + rowFactor * need r ≤ localFuel) →
-    RowOutputStack.ScoreRowCalls m p.walk capacity N K query origin j precision native
+    RowOutputStack.ScoreRowCalls m p.walk capacity N query j precision native
       unitScore →
     Calls terminal.body terminal.encFrame (encMotionState ec) a W waiting
       (((entry, none), none), (0, live)) (credit + localFuel)
@@ -18730,7 +18730,7 @@ theorem scoredTerminal_replayedProbe_calls_of_rows {φ β ι : Type} (hθ : 0 �
           precision rowQuery node j keep x pos unitScore ∧
         (∀ z r, score.Saves scoreInput z r →
           frameFactor * ((score.enc z).length + 1) + rowFactor * need r ≤ localFuel) ∧
-        RowOutputStack.ScoreRowCalls m p.walk capacity N K rowQuery node j precision native
+        RowOutputStack.ScoreRowCalls m p.walk capacity N rowQuery j precision native
           unitScore) →
     Calls sysHere.body sysHere.encFrame (encMotionState ec) a W waiting
       (((route queryCall, none), none), s) fuel
@@ -18796,7 +18796,7 @@ theorem scoredTerminal_replayedProbe_calls_of_rows {φ β ι : Type} (hθ : 0 �
         r.task.kind = .score i := by
     rw [rowSame]
     exact owner value chosen
-  have calls' : RowOutputStack.ScoreRowCalls m p.walk capacity N K rowQuery node
+  have calls' : RowOutputStack.ScoreRowCalls m p.walk capacity N rowQuery
       (t + 4 - offset) precision
       (fun r => Calls row.body row.encFrame (encPair encNat ec) a rowBound
         (rowWaiting (historyOf (phase true :: waiting))) (((r, none), none), s.2)
@@ -18932,7 +18932,7 @@ theorem scoredTerminal_bucketTally_calls {ι : Type} (hθ : 0 ≤ θ)
         rowFactor * (rowBound + 1) + 2 * (encNat 0).length + 1 ≤ W ∧
         read node live.2 j = RowOutputStack.scoreRowDigit e m p.walk capacity N K classify θ b
           precision rowQuery node j (keep live.2) (streams live.2) (positions live.2) unitScore ∧
-        RowOutputStack.ScoreRowCalls m p.walk capacity N K rowQuery node j precision native
+        RowOutputStack.ScoreRowCalls m p.walk capacity N rowQuery j precision native
           unitScore) →
     (∀ z q live, raw.Saves scopedParams z q → Active live → ∀ r, scoredMotionQuery q = some r →
       let frame := scoredTerminalMotionFrame ec e F scoping readContext contextSpace forwardProc
@@ -19103,7 +19103,7 @@ theorem scoredTerminal_bucketTally_calls {ι : Type} (hθ : 0 ≤ θ)
       exact Nat.add_le_add (Nat.mul_le_mul_left E frameFits) (Nat.mul_le_mul_left D work)
     · let reply := RowOutputStack.scoreRowReply (S := ℕ × C) e m p.walk capacity N rowQuery
         (keep live.2) (streams live.2) (positions live.2)
-      change RowOutputStack.ScoreRowCalls m p.walk capacity N K rowQuery node
+      change RowOutputStack.ScoreRowCalls m p.walk capacity N rowQuery
         (place params + 4 - j) precision (fun r =>
           Calls row.body row.encFrame (encPair encNat ec) a rowBound
             (projectRows (historyOf (suspend z :: waiting))) (((r, none), none), live.2)
@@ -20437,7 +20437,7 @@ The reader uses the row controller, and the motion proof uses its guarded callba
                 (positions rowState) unitScore ∧
               (∀ f r, score.Saves ((rowQuery, node), j) f r →
                 frameFactor * ((score.enc f).length + 1) + rowFactor * need r ≤ localFuel) ∧
-              RowOutputStack.ScoreRowCalls m p.walk capacity N K rowQuery node j precision
+              RowOutputStack.ScoreRowCalls m p.walk capacity N rowQuery j precision
                 native unitScore) ∧
       (∀ r, scoredMotionQuery q = some r →
         let frame := scoredTerminalMotionFrame ec e F (nativeRowWith unitScore) nativeRoot
@@ -20603,7 +20603,7 @@ theorem nativeScoredRankPass_calls_of_retained {ι : Type} (hθ : 0 ≤ θ)
     let j := params.place + 4 - offset
     let reply := RowOutputStack.scoreRowReply (S := ℕ × C) e m p.walk capacity N rowQuery
       (keep live.2) (streams live.2) (positions live.2)
-    change RowOutputStack.ScoreRowCalls m p.walk capacity N K rowQuery node j precision
+    change RowOutputStack.ScoreRowCalls m p.walk capacity N rowQuery j precision
       (fun r => Calls row.body row.encFrame (encPair encNat ec) a rowBound
         (projectRows projected) (((r, none), none), live.2) (need r) (reply r live.2)
         (fun v => AnswerOk (.inl (.inl (.inr v))))) unitScore

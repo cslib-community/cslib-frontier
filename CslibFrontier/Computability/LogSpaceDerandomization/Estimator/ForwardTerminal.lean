@@ -31051,6 +31051,89 @@ private def leafAt (rate : ℕ) (a : α)
 @[expose] def Parameters.need {m K : ℕ} (i : Parameters m K) (charge : ℕ) : ℕ :=
   2 * (encRoute K i.current).length + charge * i.rank + 66 * i.precision
 
+/-- A padded-rank request reconstructs the same row as the neutral row entry. -/
+theorem system_finalRank_owner (rate : ℕ) (a : α) (statistic : Bool) (place : ℕ) :
+    let sys := system (P) l N rate readOperand hoperand
+    ∀ waiting : List sys.Frame,
+      (sys.par ((finalRankRoute statistic place, waiting), a)).context =
+        (sys.par ((.inl (.inl (.row .enter)), waiting), a)).context := by
+  intro sys waiting
+  rfl
+
+/-- An ordinal scan's retention probes enter legal forward groups on the shared
+stack. Their request lengths are charged to the group's slack, and the recursive
+evaluation is charged to the row clock. -/
+theorem system_ordinalKeepProbe_entry (rate charge : ℕ) :
+    let sys := system (P) l N rate readOperand hoperand
+    ∃ B, ∀ (a : α) (waiting : List sys.Frame) (r : Row m)
+      (addr : TerminalFrame.OrdinalRequest) (index : Option ℕ),
+      let owner := (sys.par ((.inl (.inl (.row .enter)), waiting), a)).context
+      let group := addr.replay r.query
+      let saved : sys.Frame := (.inl (.inl (.ordinalGroup addr)), none)
+      let child := sys.par ((keepProbe index, saved :: waiting), a)
+      owner.row = some r → r.query.producingGroup < groups r.query.budget →
+      addr.lag ≤ r.query.producingGroup →
+      (index.elim True fun i =>
+        i < descriptorCandidateCount m l K N (groups group.budget) group.producingGroup) →
+      child.forward.base.ValidGroup ∧
+        (∀ q, child.current = .inl (.inl q) → child.forward.request = q) ∧
+        child.need charge ≤ B * (r.query.budget + 1) := by
+  intro sys
+  obtain ⟨C, hC⟩ := length_encNat_le_of_le_descriptorCandidateCount m l K N
+  refine ⟨4098 * charge + 2 * (C + 5), ?_⟩
+  intro a waiting r addr index owner group saved child hrow hgroup hlag hindex
+  have groupValid : group.producingGroup < groups group.budget :=
+    (Nat.sub_le r.query.producingGroup addr.lag).trans_lt hgroup
+  obtain present := TerminalFrame.OrdinalRequest.groupContext_row hrow hlag
+  let selected : Row m := {r with query := keptMotionContext group (.inl index)}
+  have replay : child.forward.base.row = some selected := by
+    change (Invocation.reconstruct p rounds init
+      (((.kept (.inl index) : Request K), (.ordinalGroup addr, none) ::
+        waiting.filterMap (projectFrame (P) l N rate)), a)).base.row = _
+    rw [Invocation.reconstruct_cons]
+    change ((addr.groupContext owner).step p rounds N (.kept (.inl index) : Request K)).row = _
+    simp [Context.step, Request.onReplay, Context.replay, Context.replayKept, present,
+      Row.kept, earlierList, selected, group]
+  have budgetEq : selected.query.budget = r.query.budget :=
+    keptMotionContext_budget group (.inl index)
+  have groupEq : selected.query.producingGroup = group.producingGroup :=
+    keptMotionContext_producingGroup group (.inl index)
+  have valid : selected.query.producingGroup < groups selected.query.budget := by
+    rwa [budgetEq, groupEq]
+  have agrees (q : Request K) (h : child.current = .inl (.inl q)) :
+      child.forward.request = q := by
+    change keepProbe index = .inl (.inl q) at h
+    change (.kept (.inl index) : Request K) = q
+    exact Sum.inl.inj (Sum.inl.inj h)
+  have rankBound : child.rank ≤ 4098 * (r.query.budget + 1) := by
+    unfold Parameters.rank Context.rankAt
+    rw [replay]
+    simp only [Option.elim_some, dite_eq_left valid, RowCallLevel.rank]
+    exact (Nat.sub_le _ _).trans_eq (congrArg (fun k => 4098 * (k + 1)) budgetEq)
+  have encIndex : (encOption encNat index).length ≤ (C + 1) * group.slack := by
+    cases index with
+    | none => exact Nat.zero_le _
+    | some i =>
+      rw [encOption_some, List.length_cons, Nat.add_mul, Nat.one_mul]
+      exact Nat.add_le_add (hC groupValid (Nat.le_of_lt hindex)) group.slack_pos
+  have encRequest : (encRoute K (keepProbe index)).length ≤ (C + 5) * group.slack := by
+    have length_eq : (encRoute K (keepProbe index)).length =
+        (encOption encNat index).length + 4 := rfl
+    rw [length_eq, show C + 5 = C + 1 + 4 by omega, Nat.add_mul]
+    exact Nat.add_le_add encIndex (Nat.le_mul_of_pos_right _ group.slack_pos)
+  have slackBound : group.slack ≤ r.query.budget + 1 := dyadicSlack_groups_le _ _
+  refine ⟨(Context.validGroup_iff_of_row replay).2 valid, agrees, ?_⟩
+  have precision : child.precision = 0 := rfl
+  change 2 * (encRoute K (keepProbe index)).length + charge * child.rank +
+    66 * child.precision ≤ _
+  rw [precision, Nat.mul_zero, Nat.add_zero, Nat.add_mul]
+  have cost := Nat.mul_le_mul_left charge rankBound
+  rw [← Nat.mul_assoc, Nat.mul_comm charge 4098] at cost
+  have storage := Nat.mul_le_mul_left 2
+    (encRequest.trans (Nat.mul_le_mul_left (C + 5) slackBound))
+  rw [← Nat.mul_assoc] at storage
+  exact (Nat.add_le_add storage cost).trans_eq (Nat.add_comm _ _)
+
 /-- A common workspace allowance for the three numeric operands. The encoded
 request is bounded through the digit limit. The row rank is that of its padded-rank request. -/
 @[expose] def rowOutputLeafBudget (ordinal limit rank charge : ℕ) : ℕ :=
