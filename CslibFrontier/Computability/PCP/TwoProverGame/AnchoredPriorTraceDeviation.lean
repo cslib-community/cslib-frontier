@@ -78,7 +78,7 @@ variable (G : TwoProverGame X Y A B) (α : I)
 
 /-- The squared change on an independently redrawn trial uses the same conditional
 states as the winning law. The read function selects the relevant player's question. -/
-noncomputable def priorConditionalTraceNormSq (Q : PMF Transcript) (read : PairQ → U)
+@[expose] noncomputable def priorConditionalTraceNormSq (Q : PMF Transcript) (read : PairQ → U)
     (e : Fin m ≃ Free) (ρ : Label × (Fin m → U) → Matrix D D ℂ) : ℝ :=
   let P := Q.map (questionTranscriptProjection C read e)
   ∑ i : Fin m, ∑ z, ((priorTrialAndRest G α C Q (e i)) z).toReal *
@@ -153,7 +153,7 @@ theorem priorConditionalTraceNormSq_le (S : RepeatedStrategy)
 
 /-- Average over the anchored question pair and the remaining winning transcript, setting
 the noisy message to the indicated player's question. -/
-noncomputable def taggedPairConditionalTraceNormSq (Q : PMF Transcript) (read : PairQ → U)
+@[expose] noncomputable def taggedPairConditionalTraceNormSq (Q : PMF Transcript) (read : PairQ → U)
     (tag : PairQ → Message) (e : Fin m ≃ Free) (ρ : Label × (Fin m → U) → Matrix D D ℂ) : ℝ :=
   let P := Q.map (questionTranscriptProjection C read e)
   ∑ i : Fin m, ∑ q, ((G.anchored α).questions q).toReal * ∑ r,
