@@ -440,9 +440,86 @@ private def gateQueryEmbedding {IV : Type} {nMult lam kGates : ℕ}
     (iv : IV) (sub : Fin kGates ↪ Fin nMult) (cand : Fin nMult → Fin lam → ZMod 2) :
     Fin kGates ↪ H5Query IV nMult lam where
   toFun i := ⟨iv, sub i, cand (sub i)⟩
-  inj' i j hij := by
-    have hsub : sub i = sub j := congrArg H5Query.gate hij
-    exact sub.injective hsub
+  inj' _ _ hij := sub.injective (congrArg H5Query.gate hij)
+
+/-- Any function `f` differing pointwise from `candFun` avoids the `gateQueryEmbedding` image. -/
+private theorem not_mem_gateQueryEmbedding_image {IV : Type} [DecidableEq IV]
+    {nMult lam kGates : ℕ}
+    (iv : IV) (sub : Fin kGates ↪ Fin nMult) (candFun f : Fin nMult → Fin lam → ZMod 2)
+    (hf : ∀ e, candFun e ≠ f e) (e : Fin nMult) :
+    (⟨iv, e, f e⟩ : H5Query IV nMult lam) ∉
+      Finset.univ.image (gateQueryEmbedding iv sub candFun) := by
+  intro hmem
+  obtain ⟨i, -, hi⟩ := Finset.mem_image.mp hmem
+  exact hf (sub i) ((congrArg H5Query.label hi).trans (congrArg f (congrArg H5Query.gate hi).symm))
+
+/-- Bijection between `Fin kGates` and the finite image of `gateQueryEmbedding`. -/
+private noncomputable def gateQueryEmbeddingEquiv {IV : Type} [DecidableEq IV]
+    {nMult lam kGates : ℕ}
+    (iv : IV) (sub : Fin kGates ↪ Fin nMult) (candFun : Fin nMult → Fin lam → ZMod 2) :
+    Fin kGates ≃ Finset.univ.image (gateQueryEmbedding iv sub candFun) :=
+  Equiv.ofBijective
+    (fun i => ⟨gateQueryEmbedding iv sub candFun i,
+      Finset.mem_image_of_mem _ (Finset.mem_univ i)⟩)
+    (by
+      rw [Fintype.bijective_iff_injective_and_card, Fintype.card_coe,
+        Finset.card_image_of_injective _ (gateQueryEmbedding iv sub candFun).injective,
+        Finset.card_univ]
+      exact ⟨fun _ _ h => (gateQueryEmbedding iv sub candFun).injective (congrArg Subtype.val h),
+        rfl⟩)
+
+/-- Shared parity-check acceptance bound: whenever a uniform sample `x : α` induces uniformly
+distributed evaluation vectors `extract x` shifted by a fixed `base`, `crtPrefixTest` accepts with
+probability `2⁻¹ ^ (nMask * rSub)`. -/
+private theorem crtPrefixTest_uniform_shift_prob {IV α : Type} [Fintype α] [Nonempty α]
+    {nMult lam nMask kGates rSub : ℕ}
+    (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
+    (hsurj : Function.Surjective Hsub.mulVecLin)
+    (tblOf : α → CRTMaskTable IV nMult lam nMask)
+    (hActiveOf : α → Fin kGates → Fin nMask → ZMod 2)
+    (h5Of : α → H5Query IV nMult lam → Fin nMask → ZMod 2)
+    (wStar : Fin lam → ZMod 2)
+    (extract : α → Fin nMask → Fin kGates → ZMod 2)
+    (hextract : (uniformOfFintype α).map extract =
+      uniformOfFintype (Fin nMask → Fin kGates → ZMod 2))
+    (base : Fin nMask → Fin kGates → ZMod 2)
+    (hcol : ∀ x mask i,
+      (tblOf x).cmult mask (sub i) + hActiveOf x i mask +
+        h5Of x ⟨(tblOf x).iv, sub i, candidateLabel (tblOf x) wStar (sub i)⟩ mask =
+        extract x mask i + base mask i) :
+    ((uniformOfFintype α).bind fun x =>
+      ProbComp.eval ((crtPrefixTest sub Hsub (tblOf x) (hActiveOf x) wStar).run
+        (fun q => pure (h5Of x q)))) true =
+      (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) := by
+  have hrun : ∀ x,
+      ProbComp.eval ((crtPrefixTest sub Hsub (tblOf x) (hActiveOf x) wStar).run
+        (fun q => pure (h5Of x q))) =
+        PMF.pure (decide (∀ mask, Hsub *ᵥ (fun i => extract x mask i + base mask i) = 0)) := by
+    intro x
+    rw [crtPrefixTest_run, ProbComp.eval_pure]
+    simp only [crtPrefixEval, hcol x]
+  simp_rw [hrun]
+  change ((uniformOfFintype α).map
+    ((fun y => decide (∀ mask, Hsub *ᵥ (fun i => y mask i + base mask i) = 0)) ∘
+      extract)) true = _
+  rw [← _root_.PMF.map_comp, hextract]
+  have hshift : (fun y : Fin nMask → Fin kGates → ZMod 2 =>
+        decide (∀ mask, Hsub *ᵥ (fun i => y mask i + base mask i) = 0)) =
+      (fun y => decide (∀ mask, Hsub *ᵥ y mask = 0)) ∘ Equiv.addRight base := by
+    funext y
+    rfl
+  rw [hshift, ← _root_.PMF.map_comp, uniformOfFintype_map_equiv (Equiv.addRight base),
+    multiMask_parityCheck_uniform_zero_prob hsurj]
+
+private def gateQueryRowEquiv {IV : Type} [DecidableEq IV] {nMult lam kGates : ℕ}
+    (nMask : ℕ) {iv : IV} {sub : Fin kGates ↪ Fin nMult} {candFun : Fin nMult → Fin lam → ZMod 2}
+    (eIdx : Fin kGates ≃ Finset.univ.image (gateQueryEmbedding iv sub candFun)) :
+    (∀ _ : Finset.univ.image (gateQueryEmbedding iv sub candFun), Fin nMask → ZMod 2) ≃
+      (Fin nMask → Fin kGates → ZMod 2) :=
+  { toFun := fun hIn mask i => hIn (eIdx i) mask
+    invFun := fun y q mask => y mask (eIdx.symm q)
+    left_inv := fun hIn => funext fun q => by simp
+    right_inv := fun y => funext fun mask => funext fun i => by simp }
 
 /-- Soundness against wrong guesses: in the uniform `H5` random-oracle model, conditioned on fixed
 non-queried entries (outside the candidate labels), a wrong guess `wStar ≠ wPrefix` with
@@ -469,106 +546,58 @@ theorem crtPrefixTest_wrong_guess_prob {IV : Type} [Fintype IV] [DecidableEq IV]
   let candFun : Fin nMult → Fin lam → ZMod 2 := fun e =>
     (if active e then L0 e + uPrefix else L0 e) + (wPrefix + uPrefix) + wStar
   let emb := gateQueryEmbedding iv sub candFun
-  -- Split `H5` along the finite image `I = range emb` vs complement `Iᶜ`. Since neither `L0 e`,
-  -- `L0 e + uPrefix`, nor `activeLabel e` lands in `I`, `tbl` and `hActive` depend only on `Iᶜ`.
   set I : Finset (H5Query IV nMult lam) :=
     Finset.univ.image (emb : Fin kGates → H5Query IV nMult lam)
   let eSplit := Equiv.piEquivPiSubtypeProd (fun q => q ∈ I)
     (fun _ : H5Query IV nMult lam => Fin nMask → ZMod 2)
-  let unsplit : (∀ q : I, Fin nMask → ZMod 2) × (∀ q : {q // q ∉ I}, Fin nMask → ZMod 2) →
-      H5Query IV nMult lam → Fin nMask → ZMod 2 := eSplit.symm
+  let unsplit := eSplit.symm
+  let eIdx := gateQueryEmbeddingEquiv iv sub candFun
+  let eIn := gateQueryRowEquiv nMask eIdx
+  let test : (H5Query IV nMult lam → Fin nMask → ZMod 2) → Game := fun h5 =>
+    let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
+    let hActive : Fin kGates → Fin nMask → ZMod 2 :=
+      fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
+    ProbComp.eval ((crtPrefixTest sub Hsub tbl hActive wStar).run (fun q => pure (h5 q)))
   have hcand_ne (e : Fin nMult) := candidateLabel_ne_of_ne iv L0 uPrefix wPrefix wStar active F
     maskInput (fun _ _ => 0) hne hnonzero e
-  have hnotMem {f : Fin nMult → Fin lam → ZMod 2} (hf : ∀ e, candFun e ≠ f e) (e : Fin nMult) :
-      (⟨iv, e, f e⟩ : H5Query IV nMult lam) ∉ I := by
-    intro hmem
-    obtain ⟨i, -, hi⟩ := Finset.mem_image.mp hmem
-    exact hf (sub i)
-      ((congrArg H5Query.label hi).trans (congrArg f (congrArg H5Query.gate hi).symm))
-  have hnotMem₀ := hnotMem (f := L0) fun e => (hcand_ne e).1
-  have hnotMem₁ := hnotMem (f := fun e => L0 e + uPrefix) fun e => (hcand_ne e).2
-  have hnotMemAct (e : Fin nMult) :
+  have hnot₀ (e : Fin nMult) : (⟨iv, e, L0 e⟩ : H5Query IV nMult lam) ∉ I :=
+    not_mem_gateQueryEmbedding_image iv sub candFun L0 (fun e => (hcand_ne e).1) e
+  have hnot₁ (e : Fin nMult) : (⟨iv, e, L0 e + uPrefix⟩ : H5Query IV nMult lam) ∉ I :=
+    not_mem_gateQueryEmbedding_image iv sub candFun (fun e => L0 e + uPrefix)
+      (fun e => (hcand_ne e).2) e
+  have hnotAct (e : Fin nMult) :
       (⟨iv, e, if active e then L0 e + uPrefix else L0 e⟩ : H5Query IV nMult lam) ∉ I := by
-    cases active e <;> simp [hnotMem₀, hnotMem₁]
+    cases active e <;> simp [hnot₀, hnot₁]
   have hbindSplit :
-      ((uniformOfFintype (H5Query IV nMult lam → Fin nMask → ZMod 2)).bind fun h5 =>
-        let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-        let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-          fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-        ProbComp.eval ((crtPrefixTest sub Hsub tbl hActive wStar).run (fun q => pure (h5 q)))) =
-      (uniformOfFintype ((∀ q : {q // q ∉ I}, Fin nMask → ZMod 2))).bind fun hOut =>
-        (uniformOfFintype (∀ q : I, Fin nMask → ZMod 2)).bind fun hIn =>
-          let h5 := unsplit (hIn, hOut)
-          let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-          let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-            fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-          ProbComp.eval
-            ((crtPrefixTest sub Hsub tbl hActive wStar).run (fun q => pure (h5 q))) := by
+      (uniformOfFintype (H5Query IV nMult lam → Fin nMask → ZMod 2)).bind test =
+        (uniformOfFintype (∀ q : {q // q ∉ I}, Fin nMask → ZMod 2)).bind fun hOut =>
+          (uniformOfFintype (∀ q : I, Fin nMask → ZMod 2)).bind fun hIn =>
+            test (unsplit (hIn, hOut)) := by
     relabel_uniform ((Equiv.prodComm _ _).trans eSplit.symm)
+  change ((uniformOfFintype _).bind test) true = _
   rw [hbindSplit, PMF.bind_apply]
-  have hconst : ∀ hOut : ∀ q : {q // q ∉ I}, Fin nMask → ZMod 2,
+  have hconst (hOut : ∀ q : {q // q ∉ I}, Fin nMask → ZMod 2) :
       ((uniformOfFintype (∀ q : I, Fin nMask → ZMod 2)).bind fun hIn =>
-        let h5 := unsplit (hIn, hOut)
-        let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-        let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-          fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-        ProbComp.eval ((crtPrefixTest sub Hsub tbl hActive wStar).run (fun q => pure (h5 q))))
-          true =
-        (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) := by
-    intro hOut
+        test (unsplit (hIn, hOut))) true = (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) := by
     let base : Fin nMask → Fin kGates → ZMod 2 := fun mask i =>
-      hOut ⟨⟨iv, sub i, L0 (sub i)⟩, hnotMem₀ _⟩ mask +
-      hOut ⟨⟨iv, sub i, L0 (sub i) + uPrefix⟩, hnotMem₁ _⟩ mask +
+      hOut ⟨⟨iv, sub i, L0 (sub i)⟩, hnot₀ _⟩ mask +
+      hOut ⟨⟨iv, sub i, L0 (sub i) + uPrefix⟩, hnot₁ _⟩ mask +
       (F *ᵥ maskInput mask) (sub i) +
       hOut ⟨⟨iv, sub i, if active (sub i) then L0 (sub i) + uPrefix else L0 (sub i)⟩,
-        hnotMemAct _⟩ mask
-    let eIdx : Fin kGates ≃ I := Equiv.ofBijective
-      (fun i => ⟨emb i, Finset.mem_image_of_mem emb (Finset.mem_univ i)⟩) (by
-        rw [Fintype.bijective_iff_injective_and_card, Fintype.card_coe,
-          Finset.card_image_of_injective _ emb.injective, Finset.card_univ]
-        exact ⟨fun _ _ h => emb.injective (congrArg Subtype.val h), rfl⟩)
-    let eFlip : (∀ q : I, Fin nMask → ZMod 2) ≃ (Fin nMask → Fin kGates → ZMod 2) :=
-      { toFun := fun hIn mask i => base mask i + hIn (eIdx i) mask
-        invFun := fun y q => fun mask => base mask (eIdx.symm q) + y mask (eIdx.symm q)
-        left_inv := fun hIn => funext fun q => funext fun mask => by
-          simp [← add_assoc, CharTwo.add_self_eq_zero]
-        right_inv := fun y => funext fun mask => funext fun i => by
-          simp [← add_assoc, CharTwo.add_self_eq_zero] }
-    have hinner : ∀ hIn : ∀ q : I, Fin nMask → ZMod 2,
-        (let h5 := unsplit (hIn, hOut)
-        let tbl := honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput h5
-        let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-          fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
-        ProbComp.eval ((crtPrefixTest sub Hsub tbl hActive wStar).run (fun q => pure (h5 q)))) =
-          PMF.pure (decide (∀ mask, Hsub *ᵥ eFlip hIn mask = 0)) := by
-      intro hIn
-      dsimp only
-      rw [crtPrefixTest_run, ProbComp.eval_pure]
-      have hcol : ∀ mask i,
-          (honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput (unsplit (hIn, hOut))).cmult
-              mask (sub i) +
-            unsplit (hIn, hOut) ⟨iv, sub i,
-              (honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput
-                (unsplit (hIn, hOut))).activeLabel (sub i)⟩ mask +
-            unsplit (hIn, hOut) ⟨(honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput
-                (unsplit (hIn, hOut))).iv, sub i,
-              candidateLabel (honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput
-                (unsplit (hIn, hOut))) wStar (sub i)⟩ mask =
-            eFlip hIn mask i := by
-        intro mask i
-        have hsubMem : emb i ∈ I := Finset.mem_image_of_mem emb (Finset.mem_univ i)
-        change unsplit (hIn, hOut) ⟨iv, sub i, L0 (sub i)⟩ mask +
-            unsplit (hIn, hOut) ⟨iv, sub i, L0 (sub i) + uPrefix⟩ mask +
-            (F *ᵥ maskInput mask) (sub i) +
-            unsplit (hIn, hOut) ⟨iv, sub i,
-              if active (sub i) then L0 (sub i) + uPrefix else L0 (sub i)⟩ mask +
-            unsplit (hIn, hOut) (emb i) mask = eFlip hIn mask i
-        simp [unsplit, eSplit, eFlip, eIdx, base, hnotMem₀, hnotMem₁, hnotMemAct, hsubMem]
-      simp only [crtPrefixEval, hcol]
-    simp_rw [hinner]
-    rw [← multiMask_parityCheck_uniform_zero_prob hsurj, ← uniformOfFintype_map_equiv eFlip,
-      _root_.PMF.map_comp]
-    rfl
+        hnotAct _⟩ mask
+    refine crtPrefixTest_uniform_shift_prob sub Hsub hsurj
+      (fun hIn => honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput (unsplit (hIn, hOut)))
+      (fun hIn i => unsplit (hIn, hOut)
+        ⟨iv, sub i, if active (sub i) then L0 (sub i) + uPrefix else L0 (sub i)⟩)
+      (fun hIn => unsplit (hIn, hOut)) wStar (fun hIn mask i => hIn (eIdx i) mask)
+      (uniformOfFintype_map_equiv eIn) base fun hIn mask i => ?_
+    have hsubMem : emb i ∈ I := Finset.mem_image_of_mem emb (Finset.mem_univ i)
+    change unsplit (hIn, hOut) ⟨iv, sub i, L0 (sub i)⟩ mask +
+        unsplit (hIn, hOut) ⟨iv, sub i, L0 (sub i) + uPrefix⟩ mask + (F *ᵥ maskInput mask) (sub i) +
+        unsplit (hIn, hOut) ⟨iv, sub i, if active (sub i) then L0 (sub i) + uPrefix else L0 (sub i)⟩
+          mask + unsplit (hIn, hOut) (emb i) mask = hIn (eIdx i) mask + base mask i
+    rw [add_comm (hIn (eIdx i) mask) (base mask i)]
+    simp [unsplit, eSplit, eIdx, gateQueryEmbeddingEquiv, emb, base, hnot₀, hnot₁, hnotAct, hsubMem]
   simp_rw [hconst]
   rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
@@ -1037,8 +1066,8 @@ theorem rFirst_breaks_witnessKnowingZK {IV : Type} [Fintype IV] [DecidableEq IV]
     simp [gReal, h1, PMF.bind_const, Game.succProbability]
   -- Under `gSim`, `cmultSim` is uniform and independent of `(hActive, h5 at L*)`.
   have hsim_val : gSim true ≤ (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) := by
-    have hinner : ∀ (dSim : Fin lam → ZMod 2)
-        (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2),
+    have hinner (dSim : Fin lam → ZMod 2)
+        (h5 : H5Query IV nMult lam → Fin nMask → ZMod 2) :
         ((uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).bind fun cmultSim =>
           let actL : Fin nMult → Fin lam → ZMod 2 :=
             fun e => if active e then L0 e + uPrefix else L0 e
@@ -1047,51 +1076,25 @@ theorem rFirst_breaks_witnessKnowingZK {IV : Type} [Fintype IV] [DecidableEq IV]
             fun i => h5 ⟨iv, sub i, actL (sub i)⟩
           ProbComp.eval ((crtPrefixTest sub Hsub tbl hActive r).run (fun q => pure (h5 q))))
             true = (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) := by
-      intro dSim h5
       let actL : Fin nMult → Fin lam → ZMod 2 :=
         fun e => if active e then L0 e + uPrefix else L0 e
-      let hActive : Fin kGates → Fin nMask → ZMod 2 :=
-        fun i => h5 ⟨iv, sub i, actL (sub i)⟩
+      let hAct : Fin kGates → Fin nMask → ZMod 2 := fun i => h5 ⟨iv, sub i, actL (sub i)⟩
       let base : Fin nMask → Fin kGates → ZMod 2 := fun mask i =>
-        hActive i mask + h5 ⟨iv, sub i, actL (sub i) + dSim + r⟩ mask
-      have hres : ∀ cmultSim : Fin nMask → Fin nMult → ZMod 2,
-          ProbComp.eval ((crtPrefixTest sub Hsub ⟨iv, actL, dSim, cmultSim⟩ hActive r).run
-            (fun q => pure (h5 q))) =
-          PMF.pure
-            (decide (∀ mask, Hsub *ᵥ (fun i => cmultSim mask (sub i) + base mask i) = 0)) := by
-        intro cmultSim
-        rw [crtPrefixTest_run, ProbComp.eval_pure]
-        have hcol : ∀ mask i,
-            cmultSim mask (sub i) + hActive i mask +
-              h5 ⟨iv, sub i, candidateLabel ⟨iv, actL, dSim, cmultSim⟩ r (sub i)⟩ mask =
-              cmultSim mask (sub i) + base mask i := fun mask i => by
+        hAct i mask + h5 ⟨iv, sub i, actL (sub i) + dSim + r⟩ mask
+      have hperm :
+          ((uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).map
+            fun cmultSim mask i => cmultSim mask (sub i)) =
+          uniformOfFintype (Fin nMask → Fin kGates → ZMod 2) := by
+        change ((uniformOfFintype _).map
+          (Equiv.piComm _ ∘ (fun f i => f (sub i)) ∘ Equiv.piComm _)) = _
+        rw [← _root_.PMF.map_comp, ← _root_.PMF.map_comp,
+          uniformOfFintype_map_equiv (Equiv.piComm _),
+          uniformOfFintype_pi_map_comp_embedding (α := Fin nMask → ZMod 2) sub,
+          uniformOfFintype_map_equiv (Equiv.piComm _)]
+      exact crtPrefixTest_uniform_shift_prob sub Hsub hsurj
+        (fun cmultSim => ⟨iv, actL, dSim, cmultSim⟩) (fun _ => hAct) (fun _ => h5) r
+        (fun cmultSim mask i => cmultSim mask (sub i)) hperm base fun cmultSim mask i => by
           simp only [candidateLabel, actL, base, add_assoc]
-        simp only [crtPrefixEval, hcol]
-      dsimp only [actL, hActive] at hres ⊢
-      simp_rw [hres]
-      have hmap :
-          ((uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).bind fun cmultSim =>
-            PMF.pure
-              (decide (∀ mask, Hsub *ᵥ (fun i => cmultSim mask (sub i) + base mask i) = 0))) =
-          ((uniformOfFintype (Fin nMask → Fin kGates → ZMod 2)).map
-            fun y => decide (∀ mask, Hsub *ᵥ y mask = 0)) := by
-        -- Restrict each `cmultSim mask` to `sub` via `uniformOfFintype_pi_map_comp_embedding`.
-        have hperm :
-            ((uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).map
-              fun cmultSim mask i => cmultSim mask (sub i)) =
-            uniformOfFintype (Fin nMask → Fin kGates → ZMod 2) := by
-          change ((uniformOfFintype _).map
-            (Equiv.piComm _ ∘ (fun f i => f (sub i)) ∘ Equiv.piComm _)) = _
-          rw [← _root_.PMF.map_comp, ← _root_.PMF.map_comp,
-            uniformOfFintype_map_equiv (Equiv.piComm _),
-            uniformOfFintype_pi_map_comp_embedding (α := Fin nMask → ZMod 2) sub,
-            uniformOfFintype_map_equiv (Equiv.piComm _)]
-        change ((uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).map
-            ((fun y => decide (∀ mask, Hsub *ᵥ (fun i => y mask i + base mask i) = 0)) ∘
-              fun cmultSim mask i => cmultSim mask (sub i))) = _
-        rw [← _root_.PMF.map_comp, hperm]
-        relabel_uniform (Equiv.addRight base)
-      rw [hmap, multiMask_parityCheck_uniform_zero_prob hsurj]
     dsimp only [gSim]
     rw [PMF.bind_comm]
     simp only [PMF.bind_comm (uniformOfFintype (Fin nMask → Fin nMult → ZMod 2))]

@@ -27,6 +27,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.UniformRelabel
@@ -323,7 +324,8 @@ theorem canonicalizeFSQuery_eq_iff {Stmt : Type} (d comLen rowLen : ℕ)
       funext i
       simp only [normWordBits_eq_encBitString]
       exact congrArg (fun x => encBitString comLen (x.coms i)) h
-    cases q₁; cases q₂
+    cases q₁
+    cases q₂
     simp only [canonicalizeFSQuery] at hst hiv hpm hdc hcoms ⊢
     congr
 
@@ -696,7 +698,9 @@ private theorem collectOpenRowsWord_support (d : ℕ) (sdLen comLen rowLen : ℕ
     by_cases h0 : (⟨k, hk⟩ : Fin (2 ^ d)) = 0
     · supp_cases hrem [h0]
       refine ⟨ih.1, ?_⟩
-      have := ih.2; rw [Nat.add_mul, Nat.one_mul]; omega
+      have := ih.2
+      rw [Nat.add_mul, Nat.one_mul]
+      omega
     · simp only [h0, ↓reduceIte] at hrem
       supp_cases hrem with ⟨⟨out, tr₁Next⟩, hleaf, hfin⟩
       have hleafSupp := memoizeLeafWord_support d sdLen comLen n _ tr₁Mid ih.1 hleaf
@@ -792,6 +796,80 @@ theorem voleithVerifyWord_support (d : ℕ) (sdLen comLen rowLen chalLen : ℕ �
   have h1 := hcolSupp.2
   have h2 := hfsSupp.2.2
   enc_len [encWordVOLETraceState, length_encProd]
+
+/-- Encoded trace-growth upper bound for one `voleithVerifyWord` call at security parameter `n`,
+public statement `stmt`, opening proof `prf`, and statement normalizer `normStmt`. -/
+def voleithVerifyWordGrowth (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (normStmt : List Bool → List Bool) (n : ℕ) (stmt : List Bool) (prf : WordVOLEITHProof) :
+    ℕ :=
+  2 ^ d * (2 * (2 * (2 * (encList encBits prf.openKeys).length + 2 * prf.iv.length +
+    4 * 2 ^ d + 12) + 2 * (2 * sdLen n + 2 * comLen n + 2) + 2) + 1) * 2 +
+  (2 * (2 * (encWordFSQuery (canonicalizeFSQuery d (comLen n) (rowLen n) normStmt
+    ⟨stmt, prf.iv, prf.coms, prf.dCorr, prf.preMsg⟩)).length + 2 * chalLen n + 2) + 1) * 2
+
+/-- `voleithVerifyWordGrowth` is polynomially bounded whenever `sdLen`, `comLen`, `rowLen`,
+`chalLen`, `normStmt`, `stmt`, and `prf` are computable in polynomial time. -/
+theorem polyBounded_voleithVerifyWordGrowth (d : ℕ) {sdLen comLen rowLen chalLen : ℕ → ℕ}
+    (hsdLen : ComputableInPolyTime sdLen encUnary encUnary)
+    (hcomLen : ComputableInPolyTime comLen encUnary encUnary)
+    (hrowLen : ComputableInPolyTime rowLen encUnary encUnary)
+    (hchalLen : ComputableInPolyTime chalLen encUnary encUnary)
+    {normStmt : List Bool → List Bool}
+    (hnormStmt : ComputableInPolyTime normStmt encBits encBits)
+    (stmt : (ℕ × List Bool) → List Bool → List Bool)
+    (hstmt : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => stmt p.1 p.2)
+      (encProd encParamInput encBits) encBits)
+    (prf : List Bool → WordVOLEITHProof)
+    (hprf : ComputableInPolyTime prf encBits encWordVOLEITHProof) :
+    PolyBounded
+      (fun p : (ℕ × List Bool) × List Bool => (encProd encParamInput encBits p).length)
+      fun ⟨⟨n, pk⟩, w⟩ => voleithVerifyWordGrowth d sdLen comLen rowLen chalLen normStmt
+        n (stmt (n, pk) w) (prf w) := by
+  change PolyBounded
+      (fun p : (ℕ × List Bool) × List Bool => (encProd encParamInput encBits p).length)
+      fun p => voleithVerifyWordGrowth d sdLen comLen rowLen chalLen normStmt
+        p.1.1 (stmt p.1 p.2) (prf p.2)
+  have _ : ComputableInPolyTime
+      (fun p : (ℕ × List Bool) × List Bool => prf p.2)
+      (encProd encParamInput encBits) encWordVOLEITHProof :=
+    hprf.comp (.snd _ _)
+  have _ : ComputableInPolyTime
+      (fun p : (ℕ × List Bool) × List Bool => stmt p.1 p.2)
+      (encProd encParamInput encBits) encBits :=
+    hstmt
+  have _ : ComputableInPolyTime
+      (fun p : (ℕ × List Bool) × List Bool =>
+        canonicalizeFSQuery d (comLen p.1.1) (rowLen p.1.1) normStmt
+          ⟨stmt p.1 p.2, (prf p.2).iv, (prf p.2).coms, (prf p.2).dCorr, (prf p.2).preMsg⟩)
+      (encProd encParamInput encBits) encWordFSQuery :=
+    computableInPolyTime_canonicalizeFSQuery (d := d)
+      (by realize_ppt) (by realize_ppt) hnormStmt (by realize_ppt)
+  have _ : ComputableInPolyTime
+      (fun p : (ℕ × List Bool) × List Bool => (prf p.2).iv)
+      (encProd encParamInput encBits) encBits := by realize_ppt
+  have _ : ComputableInPolyTime
+      (fun p : (ℕ × List Bool) × List Bool => (prf p.2).openKeys)
+      (encProd encParamInput encBits) (encList encBits) := by realize_ppt
+  growth_poly [voleithVerifyWordGrowth]
+
+/-- Support preservation and `voleithVerifyWordGrowth` bound for `voleithVerifyWord`. -/
+theorem voleithVerifyWord_support_growth (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (expand : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
+    (normStmt : List Bool → List Bool) (hnormIdem : ∀ w, normStmt (normStmt w) = normStmt w)
+    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
+      List Bool → List Bool → List Bool → Bool)
+    (n : ℕ) (ck stmt : List Bool) (prf : WordVOLEITHProof) (roSt : WordVOLETraceState d)
+    (hinv : WordTraceLenInv d sdLen comLen rowLen chalLen normStmt n roSt)
+    {ok : Bool} {roSt' : WordVOLETraceState d}
+    (hmem : (ok, roSt') ∈ (ProbComp.eval (voleithVerifyWord d sdLen comLen rowLen chalLen expand
+      chalToIdx normStmt checkRel n ck stmt prf roSt)).support) :
+    WordTraceLenInv d sdLen comLen rowLen chalLen normStmt n roSt' ∧
+      (encWordVOLETraceState d roSt').length ≤
+        (encWordVOLETraceState d roSt).length +
+          voleithVerifyWordGrowth d sdLen comLen rowLen chalLen normStmt n stmt prf := by
+  simpa only [voleithVerifyWordGrowth, Nat.add_assoc] using
+    voleithVerifyWord_support d sdLen comLen rowLen chalLen expand chalToIdx normStmt hnormIdem
+      checkRel n ck stmt prf roSt hinv hmem
 
 private theorem computableInPolyTime_extractVOLEBitsFromTrace (d : ℕ)
     {sdLen comLen rowLen : ℕ → ℕ} {expand : ℕ → List Bool → List Bool}
@@ -1009,13 +1087,15 @@ private theorem eval_memoizeLeafWord_eq (d : ℕ) (sdLen comLen : ℕ → ℕ) (
   | some p =>
     have hlook' : List.lookup q (repWordLeafTrace d (sdLen n) (comLen n) tr₁) =
         some ⟨BitString.ofList (sdLen n) p.1, BitString.ofList (comLen n) p.2⟩ := by
-      rw [repWordLeafTrace_lookup, hlook]; rfl
+      rw [repWordLeafTrace_lookup, hlook]
+      rfl
     rw [Cslib.memoize_of_some _ q tr₁ p hlook,
       Cslib.memoize_of_some _ q (repWordLeafTrace d (sdLen n) (comLen n) tr₁) _ hlook']
     simp [ProbComp.eval_pure, PMF.pure_map]
   | none =>
     have hlook' : List.lookup q (repWordLeafTrace d (sdLen n) (comLen n) tr₁) = none := by
-      rw [repWordLeafTrace_lookup, hlook]; rfl
+      rw [repWordLeafTrace_lookup, hlook]
+      rfl
     rw [Cslib.memoize_of_none _ q tr₁ hlook,
       Cslib.memoize_of_none _ q (repWordLeafTrace d (sdLen n) (comLen n) tr₁) hlook']
     simp only [ProbComp.eval_bind, ProbComp.eval_pure,
@@ -1046,14 +1126,16 @@ private theorem eval_memoizeFSWord_eq {Stmt : Type} {encStmt : Stmt ↪ List Boo
     have hlook' : List.lookup qt
         (repWordFSTrace d (comLen n) (rowLen n) (chalLen n) D.decode tr₂) =
         some (BitString.ofList (chalLen n) delta) := by
-      rw [repWordFSTrace_lookup D d (comLen n) (rowLen n) (chalLen n) tr₂ hcanon q, hlook]; rfl
+      rw [repWordFSTrace_lookup D d (comLen n) (rowLen n) (chalLen n) tr₂ hcanon q, hlook]
+      rfl
     rw [Cslib.memoize_of_some _ qc tr₂ delta hlook,
       Cslib.memoize_of_some _ qt _ _ hlook']
     simp [ProbComp.eval_pure, PMF.pure_map]
   | none =>
     have hlook' : List.lookup qt
         (repWordFSTrace d (comLen n) (rowLen n) (chalLen n) D.decode tr₂) = none := by
-      rw [repWordFSTrace_lookup D d (comLen n) (rowLen n) (chalLen n) tr₂ hcanon q, hlook]; rfl
+      rw [repWordFSTrace_lookup D d (comLen n) (rowLen n) (chalLen n) tr₂ hcanon q, hlook]
+      rfl
     rw [Cslib.memoize_of_none _ qc tr₂ hlook,
       Cslib.memoize_of_none _ qt _ hlook']
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map,
@@ -1063,6 +1145,22 @@ private theorem eval_memoizeFSWord_eq {Stmt : Type} {encStmt : Stmt ↪ List Boo
         wordFSQueryToTyped d (comLen n) (rowLen n) D.decode qc = qt :=
       wordFSQueryToTyped_canonicalize d (comLen n) (rowLen n) D q
     simp only [repWordFSTrace, List.map_cons, repWordFSEntry, hqeq]
+
+private theorem bitString_ofList_replicate_false (L : ℕ) :
+    BitString.ofList L (List.replicate L false) = 0 := by
+  funext i
+  simp only [BitString.ofList, List.getD_eq_getElem?_getD, List.getElem?_replicate,
+    i.isLt, ↓reduceIte]
+  rfl
+
+private theorem ofList_eq_listToFinBits_iff {k L : ℕ} {out : List Bool}
+    (hout : out.length = L) (coms : List (List Bool)) (idx : Fin k) :
+    out = normWordBits L (coms.getD idx.val []) ↔
+      BitString.ofList L out = listToFinBits k L coms idx := by
+  have hnorm : encBitString L (BitString.ofList L out) = out := BitString.ofFn_ofList hout
+  rw [normWordBits_eq_encBitString]
+  exact ⟨fun heq => (encBitString L).injective (hnorm.trans heq),
+    fun heq => hnorm.symm.trans (congrArg (encBitString L) heq)⟩
 
 private theorem eval_collectOpenRowsWord_eq (d : ℕ) (sdLen comLen rowLen : ℕ → ℕ)
     (expand : ℕ → List Bool → List Bool) (n : ℕ) (iv : List Bool)
@@ -1083,21 +1181,12 @@ private theorem eval_collectOpenRowsWord_eq (d : ℕ) (sdLen comLen rowLen : ℕ
           hidden k hk)).run (repWordLeafTrace d (sdLen n) (comLen n) tr₁)).eval := by
   induction k generalizing tr₁ with
   | zero =>
-    change PMF.map _
-        ((pure (some fun _ => List.replicate (rowLen n) false, tr₁) :
-          ProbComp (Option (Fin (2 ^ d) → List Bool) × WordLeafTrace d)).eval) =
+    change PMF.map _ ((pure (some fun _ => List.replicate (rowLen n) false, tr₁) :
+      ProbComp (Option (Fin (2 ^ d) → List Bool) × WordLeafTrace d)).eval) =
       ((pure (some fun _ => (0 : BitString (rowLen n)),
-        repWordLeafTrace d (sdLen n) (comLen n) tr₁) :
-          ProbComp _).eval)
+        repWordLeafTrace d (sdLen n) (comLen n) tr₁) : ProbComp _).eval)
     simp only [ProbComp.eval_pure, PMF.pure_map]
-    have hzero : (fun _ : Fin (2 ^ d) =>
-        BitString.ofList (rowLen n) (List.replicate (rowLen n) false)) =
-        fun _ : Fin (2 ^ d) => (0 : BitString (rowLen n)) := by
-      funext _ i
-      simp only [BitString.ofList, List.getD_eq_getElem?_getD, List.getElem?_replicate,
-        i.isLt, ↓reduceIte]
-      rfl
-    simp [hzero]
+    simp [bitString_ofList_replicate_false]
   | succ k ih =>
     have hk' : k ≤ 2 ^ d := Nat.le_of_lt hk
     unfold collectOpenRowsWord Protocols.VOLE.collectOpenRows
@@ -1115,25 +1204,10 @@ private theorem eval_collectOpenRowsWord_eq (d : ℕ) (sdLen comLen rowLen : ℕ
       refine PMF.bind_congr_on_support _ _ _ fun ⟨out, tr₁''⟩ hmemOut => ?_
       rcases memoizeLeafWord_support d sdLen comLen n _ tr₁' htr' hmemOut with
         ⟨_, hlen1, hlen2, _⟩
-      have hchk :
-          (out.2 = normWordBits (comLen n) (coms.getD (FAEST.xorIndex ⟨k, hk⟩ hidden).val [])) ↔
-            (BitString.ofList (comLen n) out.2 =
-              listToFinBits (2 ^ d) (comLen n) coms (FAEST.xorIndex ⟨k, hk⟩ hidden)) := by
-        have hout2 : encBitString (comLen n) (BitString.ofList (comLen n) out.2) = out.2 :=
-          BitString.ofFn_ofList hlen2
-        rw [normWordBits_eq_encBitString]
-        constructor
-        · intro heq
-          apply encBitString (comLen n) |>.injective
-          exact hout2.trans heq
-        · intro heq
-          exact hout2.symm.trans (congrArg (encBitString (comLen n)) heq)
+      have hchk := ofList_eq_listToFinBits_iff hlen2 coms (FAEST.xorIndex ⟨k, hk⟩ hidden)
       by_cases hok :
           out.2 = normWordBits (comLen n) (coms.getD (FAEST.xorIndex ⟨k, hk⟩ hidden).val [])
-      · have hok' : BitString.ofList (comLen n) out.2 =
-            listToFinBits (2 ^ d) (comLen n) coms (FAEST.xorIndex ⟨k, hk⟩ hidden) :=
-          hchk.mp hok
-        simp only [hok']
+      · simp only [hchk.mp hok]
         simp only [hok, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
         congr 2
         cases rest with
@@ -1310,10 +1384,8 @@ theorem extractWitnessBitsFromTrace_eq {Wit : Type} (d : ℕ)
       tr = res
   cases res with
   | none =>
-    ext i
-    simp only [Option.map_none, Option.elim_none, BitString.ofList,
-      List.getD_eq_getElem?_getD, List.getElem?_replicate, i.isLt, ↓reduceIte]
-    rfl
+    simp only [Option.map_none, Option.elim_none]
+    exact bitString_ofList_replicate_false (rowLen n)
   | some hd =>
     rcases hd with ⟨q, sd, com⟩
     simp only [Option.elim_some, Option.map_some, repWordLeafEntry,
@@ -1577,6 +1649,38 @@ theorem runWith_romVOLEWord_bisim
     simp [represent, repWordVOLETraceState, repWordLeafTrace, repWordFSTrace]
   rwa [hRep0] at hBisim
 
+/-- Evaluation of `runWith` over the `.leaf` channel of `romVOLEHandlerWord` delegates directly to
+`memoizeLeafWord`, ignoring any outer oracle `extOracle`. -/
+theorem runWith_romVOLEHandlerWord_leaf {d : ℕ} {sdLen comLen rowLen chalLen : ℕ → ℕ}
+    {normStmt : List Bool → List Bool}
+    {signBranch : (ℕ × List Bool) → List Bool → WordVOLETraceState d →
+      FunctionOracleComp Unit (List Bool × WordVOLETraceState d)}
+    {State : Type} (extOracle : Unit × List Bool → StateT State PMF (List Bool))
+    (caller : ℕ × List Bool) (arg : List Bool) (roSt : WordVOLETraceState d) (st : State) :
+    (ProbOracleComp.runWith extOracle
+      (romVOLEHandlerWord d sdLen comLen rowLen chalLen normStmt signBranch
+        caller (.leaf, arg) roSt) st).map (fun ⟨⟨y, ro'⟩, st'⟩ => (y, (ro', st'))) =
+      PMF.map (fun outSt => (encProd encBits encBits outSt.1, ((outSt.2, roSt.2), st)))
+        (memoizeLeafWord d sdLen comLen caller.1 ((wordLeafQueryDecoder d).decode arg)
+          roSt.1).eval := by
+  simp only [romVOLEHandlerWord, runWith_norm, pmf_norm, Function.comp_def, PMF.map]
+
+/-- Evaluation of `runWith` over the `.fs` channel of `romVOLEHandlerWord` delegates directly to
+`memoizeFSWord`, ignoring any outer oracle `extOracle`. -/
+theorem runWith_romVOLEHandlerWord_fs {d : ℕ} {sdLen comLen rowLen chalLen : ℕ → ℕ}
+    {normStmt : List Bool → List Bool}
+    {signBranch : (ℕ × List Bool) → List Bool → WordVOLETraceState d →
+      FunctionOracleComp Unit (List Bool × WordVOLETraceState d)}
+    {State : Type} (extOracle : Unit × List Bool → StateT State PMF (List Bool))
+    (caller : ℕ × List Bool) (arg : List Bool) (roSt : WordVOLETraceState d) (st : State) :
+    (ProbOracleComp.runWith extOracle
+      (romVOLEHandlerWord d sdLen comLen rowLen chalLen normStmt signBranch
+        caller (.fs, arg) roSt) st).map (fun ⟨⟨y, ro'⟩, st'⟩ => (y, (ro', st'))) =
+      PMF.map (fun outSt => (outSt.1, ((roSt.1, outSt.2), st)))
+        (memoizeFSWord d comLen rowLen chalLen normStmt caller.1
+          (wordFSQueryDecoder.decode arg) roSt.2).eval := by
+  simp only [romVOLEHandlerWord, runWith_norm, pmf_norm, Function.comp_def, PMF.map]
+
 private theorem verifierRows_update {d L : ℕ} (rows : Fin (2 ^ d) → BitString L)
     (i : Fin (2 ^ d)) (r : BitString L) :
     FAEST.verifierRows (Function.update rows i r) i = FAEST.verifierRows rows i := by
@@ -1659,7 +1763,7 @@ theorem accept_le_of_soundnessError {d rowLen : ℕ} {Stmt PreMsg Chal Wit : Typ
     _ ≤ ∑ i, (PMF.uniformOfFintype Chal).toOuterMeasure (acc (rows' i)) :=
         MeasureTheory.measure_iUnion_fintype_le _ _
     _ ≤ ∑ _i : Fin (2 ^ d), (ε : ℝ≥0∞) :=
-        Finset.sum_le_sum fun i _ => hSound stmt (rows' i) dCorr preMsg (by rw [hu]; exact hy)
+        Finset.sum_le_sum fun i _ => hSound stmt (rows' i) dCorr preMsg (hu i ▸ hy)
     _ = (2 ^ d : ℝ≥0∞) * (ε : ℝ≥0∞) := by simp
 
 /-- Decompose `voleithKSBound d comLen (Q_leaf + m * (2 ^ d - 1)) (Q_FS + m) ε` into its
@@ -1680,6 +1784,29 @@ theorem succProbability_le_add_of_ennreal {p : PMF Bool} {rhs : ENNReal} (hrhs :
     {a b : ℝ≥0} (h : p true ≤ rhs + (((a + b : ℝ≥0) : ENNReal))) :
     Game.succProbability p ≤ (rhs.toNNReal + a) + b := by
   ennreal_to_nnreal [Game.succProbability, add_assoc] using h
+
+/-- Extract a polynomial public-key bit-length bound `pk.length ≤ pkBound n` from
+`S.keyGen_ppt`. -/
+theorem exists_keyGen_pk_length_bound (S : WordSignatureScheme) :
+    ∃ pkBound : ℕ → ℕ,
+      ∀ n pk sk, (pk, sk) ∈ (ProbComp.eval (S.keyGen n)).support → pk.length ≤ pkBound n := by
+  obtain ⟨cpk, dpk, hpkRaw⟩ := S.keyGen_ppt.length_le
+  refine ⟨fun n => cpk * (n + 1) ^ dpk, fun n pk sk hmem => ?_⟩
+  have hle := hpkRaw n (pk, sk) hmem
+  enc_len at hle ⊢
+
+/-- Lift a pointwise `PMF.bind` event bound `∀ a ∈ μ.support, f a true ≤ g₁ a true + g₂ a true + c`
+through `μ.bind`. -/
+theorem pmf_bind_le_add_add_const {α : Type} (μ : PMF α) (f g₁ g₂ : α → PMF Bool)
+    (c : ENNReal) (h : ∀ a ∈ μ.support, f a true ≤ g₁ a true + g₂ a true + c) :
+    (μ.bind f) true ≤ (μ.bind g₁) true + (μ.bind g₂) true + c := by
+  simp only [PMF.bind_apply]
+  have hsum : ∑' a, μ a * f a true ≤ ∑' a, μ a * (g₁ a true + g₂ a true + c) := by
+    refine tsum_le_tsum fun a => ?_
+    by_cases ha : a ∈ μ.support
+    · exact mul_le_mul_of_nonneg_left (h a ha) bot_le
+    · rw [(PMF.apply_eq_zero_iff _ _).mpr ha, zero_mul, zero_mul]
+  simpa only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul] using hsum
 
 end
 
