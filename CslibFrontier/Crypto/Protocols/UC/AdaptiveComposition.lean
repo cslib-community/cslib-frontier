@@ -297,7 +297,7 @@ subroutine queries. -/
     trace := fun i => [ρ.view κ i (ρ.applyInitialCorruptions κ C s₀)] }
 
 /-- Corrupt party `i` in `ρ`'s hybrid router state, preserving state when already corrupted. -/
-def corruptHybridState
+@[expose] def corruptHybridState
     (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
     (κ : ℕ) (i : Fin n) (s : AdaptiveRouterState (ρ.machine κ).State Viewρ n) :
     AdaptiveRouterState (ρ.machine κ).State Viewρ n :=
@@ -307,7 +307,8 @@ def corruptHybridState
       corrupted := insert i s.corrupted
       trace := s.trace }
 
-private theorem corrupted_corruptHybridState
+/-- Corrupting party `i` in `ρ`'s hybrid router state inserts `i` into `corrupted`. -/
+@[simp] theorem corrupted_corruptHybridState
     (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
     (κ : ℕ) (i : Fin n) (s : AdaptiveRouterState (ρ.machine κ).State Viewρ n) :
     (corruptHybridState ρ κ i s).corrupted = insert i s.corrupted := by
@@ -315,7 +316,7 @@ private theorem corrupted_corruptHybridState
   by_cases hi : i ∈ s.corrupted <;> simp [hi, Finset.insert_eq_of_mem]
 
 /-- Combine outer hybrid corruption report `outerRep` with a subroutine `.corrupt` reply. -/
-def combineHybridCorruptRep {SubOut NR Viewρ View₁ : Type}
+@[expose] def combineHybridCorruptRep {SubOut NR Viewρ View₁ : Type}
     (outerRep : CorruptionReport Viewρ) :
     AdaptiveNetR SubOut NR View₁ → Option (CorruptionReport (AdaptiveHybridView Viewρ View₁))
   | .corrupt (some repSub) =>
@@ -324,7 +325,7 @@ def combineHybridCorruptRep {SubOut NR Viewρ View₁ : Type}
 
 /-- Combine a simulated subroutine `.corrupt` reply `r` with an outer composed `.corrupt` reply
 `outerRep`. -/
-def combineSimCorruptRep {Out NetR SubOut NR₁ NR₂ Viewρ View₁ View₂ : Type}
+@[expose] def combineSimCorruptRep {Out NetR SubOut NR₁ NR₂ Viewρ View₁ View₂ : Type}
     (r : AdaptiveNetR SubOut NR₁ View₁)
     (outerRep : AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) (AdaptiveHybridView Viewρ View₂)) :
     Option (CorruptionReport (AdaptiveHybridView Viewρ View₁)) :=
@@ -367,7 +368,7 @@ subroutine party activations to `.inl (.party ...)`. -/
   OracleComp.interpret_query _ _
 
 /-- Translate a routed subroutine network query into a subroutine `AdaptiveNetQ`. -/
-def routedToAdaptiveNetQ : RoutedNetQ n SubIn NQ → AdaptiveNetQ n SubIn NQ
+@[expose] def routedToAdaptiveNetQ : RoutedNetQ n SubIn NQ → AdaptiveNetQ n SubIn NQ
   | .inl (j, subX) => .party j subX
   | .inr nq => .net nq
 
@@ -473,14 +474,14 @@ private theorem absorbAdaptiveMachine_handle_inr_corrupt (mode : CorruptionMode)
     simp [absorbAdaptiveMachine, corruptHybridState, StateT.run, hi]
 
 /-- Project an outer `.party` reply from a composed `AdaptiveNetR`. -/
-def toOuterPartyReply {View : Type} :
+@[expose] def toOuterPartyReply {View : Type} :
     AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR) View →
       AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) View₁
   | .party out => .party out
   | _ => .party none
 
 /-- Project an outer `.net (.inl _)` reply from a composed `AdaptiveNetR`. -/
-def toOuterNetReply {View : Type} :
+@[expose] def toOuterNetReply {View : Type} :
     AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR) View →
       AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) View₁
   | .net (.inl r) => .net (.inl r)
@@ -536,6 +537,92 @@ def liftSimSubNet (expectedC : Finset (Fin n))
                 (.corrupt j)
             else pure (.corrupt none))
     program
+
+/-- A returned value passes through `liftSimSubNet` unchanged. -/
+@[simp] theorem liftSimSubNet_pure (expectedC : Finset (Fin n)) (a : α) :
+    liftSimSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+      (SubIn := SubIn) (SubOut := SubOut) (NQ₂ := NQ₂) (NR₂ := NR₂) (Viewρ := Viewρ)
+      (View₂ := View₂) expectedC (pure a) = pure a := by
+  rfl
+
+/-- Sequencing a subroutine-simulator network computation commutes with `liftSimSubNet`. -/
+@[simp] theorem liftSimSubNet_bind (expectedC : Finset (Fin n))
+    (program :
+      ProbOracleComp (netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂)) α)
+    (next : α →
+      ProbOracleComp (netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂)) β) :
+    liftSimSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+      (Viewρ := Viewρ) expectedC (program >>= next) =
+      liftSimSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+        (Viewρ := Viewρ) expectedC program >>= fun a =>
+          liftSimSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+            (Viewρ := Viewρ) expectedC (next a) := by
+  exact OracleComp.interpret_bind _ _ _
+
+/-- A subroutine `.party` query under `liftSimSubNet` routes through `.net (.inr (.inl _))`. -/
+@[simp] theorem liftSimSubNet_query_party (expectedC : Finset (Fin n))
+    (j : Fin n) (subX : SubIn) :
+    liftSimSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+      (NQ₂ := NQ₂) (NR₂ := NR₂) (Viewρ := Viewρ) (View₂ := View₂) expectedC
+      (ProbOracleComp.query
+        (spec := netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂))
+        (.party j subX)) =
+      ((fun r => match r with | .net (.inr (.inl out)) => .party out | _ => .party none) <$>
+        ProbOracleComp.query
+          (spec := netSpec (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
+            (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) (AdaptiveHybridView Viewρ View₂)))
+          (.net (.inr (.inl (j, subX))))) := by
+  erw [liftSimSubNet, OracleComp.interpret_query]
+  exact congrArg (· <$> _) (funext fun r => by
+    cases r with
+    | net x => cases x with | inl _ => rfl | inr y => cases y <;> rfl
+    | _ => rfl)
+
+/-- A subroutine `.net` query under `liftSimSubNet` routes through `.net (.inr (.inr _))`. -/
+@[simp] theorem liftSimSubNet_query_net (expectedC : Finset (Fin n)) (nq : NQ₂) :
+    liftSimSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+      (SubIn := SubIn) (SubOut := SubOut) (NR₂ := NR₂) (Viewρ := Viewρ) (View₂ := View₂)
+      expectedC
+      (ProbOracleComp.query
+        (spec := netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂))
+        (.net nq)) =
+      ((fun r => match r with | .net (.inr (.inr r')) => .net r' | _ => .party none) <$>
+        ProbOracleComp.query
+          (spec := netSpec (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
+            (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) (AdaptiveHybridView Viewρ View₂)))
+          (.net (.inr (.inr nq)))) := by
+  erw [liftSimSubNet, OracleComp.interpret_query]
+  exact congrArg (· <$> _) (funext fun r => by
+    cases r with
+    | net x => cases x with | inl _ => rfl | inr y => cases y <;> rfl
+    | _ => rfl)
+
+/-- A `.corrupt` query under `liftSimSubNet` forwards `.corrupt j` when `j ∈ expectedC` and
+returns `.corrupt none` otherwise. -/
+@[simp] theorem liftSimSubNet_query_corrupt (expectedC : Finset (Fin n)) (j : Fin n) :
+    liftSimSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+      (SubIn := SubIn) (SubOut := SubOut) (NQ₂ := NQ₂) (NR₂ := NR₂) (Viewρ := Viewρ)
+      (View₂ := View₂) expectedC
+      (ProbOracleComp.query
+        (spec := netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂))
+        (.corrupt j)) =
+      (if j ∈ expectedC then
+        (fun r => match r with
+          | .corrupt (some rep) => .corrupt (some rep.current.sub)
+          | _ => .corrupt none) <$>
+          ProbOracleComp.query
+            (spec := netSpec (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
+              (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) (AdaptiveHybridView Viewρ View₂)))
+            (.corrupt j)
+      else pure (.corrupt none)) := by
+  erw [liftSimSubNet, OracleComp.interpret_query]
+  by_cases hj : j ∈ expectedC
+  · simp only [sumHandler, hj, ↓reduceIte]
+    exact congrArg (· <$> _) (funext fun r => by
+      cases r with
+      | corrupt rep => cases rep <;> rfl
+      | _ => rfl)
+  · simp [sumHandler, hj]
 
 /-- Composed simulator machine wrapping subroutine dummy simulator `S_D` and tracking expected
 corruptions starting from `C₀`. -/
