@@ -32,11 +32,9 @@ namespace Cslib.Circuits.Frontier
 
 open Cslib.BitString
 
-variable {I V E : Type*} [Finite I] [Fintype V] [Fintype E] [DecidableEq E]
-  {k : ℕ} {Z : ℝ} {p : PMF (I → Bool)}
+variable {I V E : Type*} [Finite I] {k : ℕ} {Z : ℝ} {p : PMF (I → Bool)}
 
-omit [DecidableEq E] in
-private theorem scope_bound {S : Set I} {T : Set E} {w : ((I ⊕ E) → Bool) → ℝ}
+private theorem scope_bound [Finite E] {S : Set I} {T : Set E} {w : ((I ⊕ E) → Bool) → ℝ}
     (h : T.ncard + S.ncard ≤ k)
     (hw : ∀ x y : (I ⊕ E) → Bool, (∀ i ∈ S, x (Sum.inl i) = y (Sum.inl i)) →
       (∀ e ∈ T, x (Sum.inr e) = y (Sum.inr e)) → w x = w y) :
@@ -50,7 +48,8 @@ private theorem scope_bound {S : Set I} {T : Set E} {w : ((I ⊕ E) → Bool) �
 /-- At most `k` ports per vertex and one latent bit per internal edge suffice.
 The port count charges a loop twice, as in `OpenBitNetwork.Trivalent`. It is the weight of
 each full assignment that must be nonnegative after normalization. -/
-theorem OpenBitNetwork.localizationComplexity_le (N : OpenBitNetwork ℝ I V E)
+theorem OpenBitNetwork.localizationComplexity_le [Fintype V] [Fintype E] [DecidableEq E]
+    (N : OpenBitNetwork ℝ I V E)
     (hk : ∀ v, {e | N.src e = v}.ncard + {e | N.tgt e = v}.ncard +
       {i | N.site i = v}.ncard ≤ k)
     (hn : ∀ a x, 0 ≤ (∏ v, N.tensor v a x) / Z)
@@ -70,12 +69,14 @@ theorem OpenBitNetwork.localizationComplexity_le (N : OpenBitNetwork ℝ I V E)
 
 /-- For indicator tensors the visible weights are exact counts. In particular the law
 on the accepted set need not be uniform. -/
-theorem Network.localizationComplexity_le_of_counts (N : Network Bool I V E)
+theorem Network.localizationComplexity_le_of_counts [Finite V] [Finite E] (N : Network Bool I V E)
     (hk : ∀ v, (N.incidenceSet v).ncard + (N.readAt v).ncard ≤ k)
     (hZ : 0 < Z)
     (hp : ∀ x, (p x).toReal = ({a | N.Satisfies x a} : Set (E → Bool)).ncard / Z) :
     localizationComplexity k p ≤ (Nat.card E : ℕ∞) := by
   classical
+  let := Fintype.ofFinite V
+  let := Fintype.ofFinite E
   refine localizationComplexity_le_of_sum_prod (H := E) (Z := Z)
     (fun v z => (N.toTensorNetwork ℝ (z ∘ Sum.inl)).tensor v (z ∘ Sum.inr))
     (fun v => scope_bound (hk v) ?_) (fun z => ?_) (fun x => ?_)
