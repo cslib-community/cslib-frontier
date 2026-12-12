@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Field.Defs
+public import Mathlib.Algebra.Ring.Hom.Defs
 public import Mathlib.Algebra.Order.Monoid.Unbundled.Defs
 public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Fintype.Pi
@@ -168,6 +169,39 @@ theorem prod_entry {κ : Type} [Fintype κ] [DecidableEq κ] (b : κ → PartyTe
 
 theorem unit_entry [Fintype J] (r : ℕ) (x : J → Fin r) :
     (unit K J r).entry x = if ∀ i j, x i = x j then 1 else 0 := rfl
+
+variable {L : Type*} [CommSemiring L]
+
+/-- Apply a homomorphism to the coefficients, preserving every party's index set. -/
+@[expose] def mapEntries (φ : K →+* L) (t : PartyTensor K I) : PartyTensor L I where
+  Index := t.Index
+  fintype := t.fintype
+  decEq := t.decEq
+  entry x := φ (t.entry x)
+
+private theorem mapEntries_eq (φ : K →+* L) (t : PartyTensor K I)
+    (v : (∀ i, t.Index i) → L) (h : ∀ x, φ (t.entry x) = v x) :
+    mapEntries φ t = { Index := t.Index, fintype := t.fintype, decEq := t.decEq, entry := v } :=
+  congrArg (fun e : (∀ i, t.Index i) → L =>
+    ({ Index := t.Index, fintype := t.fintype, decEq := t.decEq, entry := e } : PartyTensor L I))
+    (funext h)
+
+@[simp] theorem mapEntries_one (φ : K →+* L) : mapEntries φ (1 : PartyTensor K I) = 1 :=
+  mapEntries_eq φ 1 (fun _ => 1) (fun _ => φ.map_one)
+
+@[simp] theorem mapEntries_mul (φ : K →+* L) (s t : PartyTensor K I) :
+    mapEntries φ (s * t) = mapEntries φ s * mapEntries φ t :=
+  mapEntries_eq φ (s * t) (mapEntries φ s * mapEntries φ t).entry
+    (fun x => φ.map_mul (s.entry fun p => (x p).1) (t.entry fun p => (x p).2))
+
+@[simp] theorem mapEntries_wire [DecidableEq I] (φ : K →+* L) (n : ℕ) (p q : I) :
+    mapEntries φ (wire K n p q) = wire L n p q := by
+  have hu : mapEntries φ (unit K (Fin 2) n) = unit L (Fin 2) n := by
+    refine mapEntries_eq φ _ (unit L (Fin 2) n).entry ?_
+    intro x
+    simp only [unit]
+    split <;> simp
+  exact congrArg (push ![p, q]) hu
 
 end Constructions
 
@@ -335,6 +369,17 @@ theorem one_le_of_entry_ne_zero {K : Type*} [Field K] [Nonempty I] {t : PartyTen
 restriction of each `b k` (which may be `0`). -/
 def CoveredBy {κ : Type} [Fintype κ] (s : PartyTensor K I) (b : κ → PartyTensor K I) : Prop :=
   ∃ L : ∀ k p, s.Index p → (b k).Index p → K, ∀ x, s.entry x = ∑ k, localApply (L k) (b k).entry x
+
+/-- A cover survives a coefficient change by mapping each local restriction matrix. -/
+theorem CoveredBy.mapEntries {L : Type*} [CommSemiring L] (φ : K →+* L)
+    {κ : Type} [Fintype κ] {s : PartyTensor K I} {b : κ → PartyTensor K I}
+    (h : s.CoveredBy b) :
+    (s.mapEntries φ).CoveredBy (fun k => (b k).mapEntries φ) := by
+  obtain ⟨A, hA⟩ := h
+  refine ⟨fun k i x y => φ (A k i x y), fun x => ?_⟩
+  change φ (s.entry x) = _
+  rw [hA]
+  simp only [PartyTensor.mapEntries, localApply, map_sum, map_mul, map_prod]
 
 section Cover
 

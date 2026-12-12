@@ -52,6 +52,12 @@ structure HadamardPriceSpace (K : Type) [Field K] where
 
 attribute [instance] HadamardPriceSpace.metric HadamardPriceSpace.cat0
 
+/-- Binary wire prices survive a coefficient embedding exactly, even on a repeated party. -/
+@[simp] theorem SpectralPoint.wireExponent_comapScalars {K L : Type} [Field K] [Field L]
+    {I : Type} [Fintype I] [DecidableEq I] (F : SpectralPoint L I) (φ : K →+* L)
+    (i j : I) : (F.comapScalars φ).wireExponent i j = F.wireExponent i j := by
+  simp only [SpectralPoint.wireExponent, SpectralPoint.comapScalars_apply, mapEntries_wire]
+
 end PartyTensor
 
 namespace RotationMap
@@ -65,6 +71,14 @@ identify parties. -/
   ∀ (I : Type) [Fintype I] [DecidableEq I] (F : PartyTensor.SpectralPoint K I) (f : V → I),
     (𝔼 i, 𝔼 j, F.wireExponent (f i) (f j) ^ 2) ≤
       b * 𝔼 p : V × D, F.wireExponent (f p.1) (f (G.rot p).1) ^ 2
+
+/-- A graph passing the wire test over the smaller field passes it over every
+extension, with the same constant and the same number of parties. -/
+theorem HasWirePoincareBound.of_ringHom {L : Type} [Field L] {b : ℝ}
+    (h : G.HasWirePoincareBound K b) (φ : K →+* L) : G.HasWirePoincareBound L b := by
+  intro I _ _ F f
+  simpa only [PartyTensor.SpectralPoint.wireExponent_comapScalars] using
+    h I (F.comapScalars φ) f
 
 /-- Passing from wire exponents to finite price tables preserves a squared Poincaré bound.
 This applies to placements in price metrics of any cardinality and universe. -/
@@ -125,6 +139,14 @@ on all finite binary-wire exponents over `K`. This implies the port condition of
   ∃ (D : Type) (_ : Fintype D) (_ : Nonempty D) (b : ℝ), 0 ≤ b ∧
     ∀ n : ℕ, ∃ (V : Type) (_ : Fintype V) (_ : Nonempty V) (G : RotationMap V D),
       n ≤ Fintype.card V ∧ G.HasWirePoincareBound K b
+
+/-- Library ports ascend along arbitrary field embeddings without changing the graphs. -/
+theorem HasPorts.of_ringHom {K L : Type} [Field K] [Field L]
+    (h : HasPorts K) (φ : K →+* L) : HasPorts L := by
+  obtain ⟨D, dD, nD, b, hb, h⟩ := h
+  refine ⟨D, dD, nD, b, hb, fun n => ?_⟩
+  obtain ⟨V, fV, nV, G, hv, hG⟩ := h n
+  exact ⟨V, fV, nV, G, hv, hG.of_ringHom G K φ⟩
 
 /-- The same port graphs and constants work for finite spectral points and the family of
 complete CAT(0) price spaces over the field. -/
