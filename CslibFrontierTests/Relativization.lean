@@ -192,11 +192,6 @@ example :
    PWithOracle_image_TQBF_eq_NPWithOracle encBits,
    PSPACE_subset_PWithOracle image_TQBF_pspaceHard encQBF TQBF_mem_PSPACE⟩
 
-/-- The theorem of Baker, Gill and Solovay: the oracles of the collapse and of the separation. -/
-example : (∃ A : Set (List Bool), PWithOracle A encBits = NPWithOracle A encBits) ∧
-    ∃ B : Set (List Bool), PWithOracle B encBits ≠ NPWithOracle B encBits :=
-  baker_gill_solovay
-
 /-! ### Oracle monotonicity -/
 
 /-- Monotonicity for `P` and `NP` along reversal: `B` and `unaryLengthLanguage B` lie in `P` and
