@@ -2876,6 +2876,7 @@ public import CslibFrontier.Probability.MarkovChain.LampComparison
 public import CslibFrontier.Computability.Complexity.FineGrained.SatisfiabilityHypothesis
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Key
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.FirstOrderHierarchy
+public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.DeMorganVerifyExt
 public import CslibFrontier.Foundations.Data.Code.Sudan
 public import CslibFrontier.Probability.Fooling.CohenPolyPRG.ExpanderWalk
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM.FunctionOracle

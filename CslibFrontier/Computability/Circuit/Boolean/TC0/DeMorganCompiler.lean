@@ -19,7 +19,6 @@ import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -49,8 +48,6 @@ state-carrying folds:
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.compileMajorityToDeMorgan_eq`: `compileMajorityToDeMorgan` packages
-  `compileMajorityToDeMorganCircuit` at the same arity.
 * `Cslib.Circuits.Boolean.compileMajorityToDeMorganCircuit_spec`: circuit-level preservation of
   size bound (`≤ c.size * (K ^ 2 + K + 2)` under `c.FanInAtMost K`), pointwise evaluation, and
   `satCount`.

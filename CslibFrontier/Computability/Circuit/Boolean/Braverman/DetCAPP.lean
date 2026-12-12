@@ -233,44 +233,6 @@ private theorem eventually_ac0_braverman_time {d Δ r C_pad D_pad : ℕ} (hr0 : 
   exact (((QuasipolynomiallyBounded.const C_pad).mul hkw_qp).mul
     (.of_polynomiallyBounded (by fun_prop))).eventually_le_two_pow_nthRoot (Nat.pos_of_ne_zero hr0)
 
-/-- Polynomial encoding-length upper bound for bounded-size, bounded-fan-in `AC⁰` circuits. -/
-private theorem length_encAC0Circuit_le {m s F : ℕ} (c : Circuit Unbounded.signature m 1)
-    (hsz : c.size ≤ s) (hfan : c.FanInAtMost F) :
-    (Unbounded.encCircuit 1 ⟨m, c⟩).length ≤
-      2 * m + 1 + 32 * (F + 1) * (m + s + 1) * (s + 2) := by
-  have hop (op : Unbounded.Op) :
-      (Unbounded.encOp op).length ≤ (Unbounded.encExtOp (Unbounded.ExtOp.ac op)).length := by
-    cases op <;> simp only [Unbounded.encOp, Unbounded.encExtOp, Function.Embedding.coeFn_mk,
-      encUnary_apply, List.length_replicate, Unbounded.Op.toNat, Unbounded.ExtOp.toNat] <;> omega
-  have hle_ext : (Unbounded.encCircuit 1 ⟨m, c⟩).length ≤
-      (Unbounded.encExtCircuit 1 ⟨m, c.mapOp Unbounded.toExt⟩).length := by
-    simp only [Unbounded.encCircuit, Unbounded.encExtCircuit, Circuit.encCircuit_apply,
-      Circuit.code_mapOp, Circuit.encCode, length_encProd, length_encList, List.map_map]
-    have hsum := List.sum_le_sum (l := c.code.1) fun g _ =>
-      show 2 * (2 * (Unbounded.encOp g.1).length + 1 +
-          (g.2.map fun a => 2 * (encNat a).length + 1).sum) + 1 ≤
-        2 * (2 * (Unbounded.encExtOp (Unbounded.toExt g.1)).length + 1 +
-          (g.2.map fun a => 2 * (encNat a).length + 1).sum) + 1 by
-      have : (Unbounded.encOp g.1).length ≤ (Unbounded.encExtOp (Unbounded.toExt g.1)).length :=
-        hop g.1
-      omega
-    exact Nat.add_le_add_left
-      (Nat.add_le_add_right (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hsum) 1) _) _
-  have hfan_ext : (c.mapOp Unbounded.toExt).FanInAtMost F := by
-    change (c.program.mapOp Unbounded.toExt).FanInAtMost F
-    rw [Program.fanInAtMost_iff]
-    intro k
-    rw [Program.lines_mapOp]
-    exact Program.fanInAtMost_iff.1 hfan k
-  have h1 := Unbounded.length_encCode_le_of_arity_le (c.mapOp Unbounded.toExt)
-    (Program.fanInAtMost_iff.1 hfan_ext)
-  refine hle_ext.trans ?_
-  rw [Unbounded.encExtCircuit, Circuit.encCircuit_apply, length_encProd, encUnary_apply,
-    List.length_replicate]
-  have hsz' : (c.mapOp Unbounded.toExt).size ≤ s := hsz
-  exact Nat.add_le_add_left
-    (h1.trans (Nat.mul_le_mul (Nat.mul_le_mul_left _ (by omega)) (by omega))) _
-
 /-- Braverman `k`-wise independent polynomial-hash soundness bound for `ac0CappPad`. -/
 private theorem ac0CappPad_err_le_one_twelfth {d Δ m : ℕ} (c : Circuit Unbounded.signature m 1)
     (hc : c.size ≤ (m + 1) ^ d ∧ c.depth ≤ Δ ∧ c.FanInAtMost ((m + 1) ^ d)) :
@@ -300,10 +262,16 @@ private theorem ac0CappPad_err_le_one_twelfth {d Δ m : ℕ} (c : Circuit Unboun
       Rat.cast_ofNat, Rat.cast_one, Nat.cast_pow, Nat.cast_ofNat] using
       Braverman.polyHashBits_fools c hc)
 
-/-- **Unconditional zero-advice deterministic subexponential `AC⁰`-`CAPP`** ([Braverman2010];
-[Vadhan2012], Section 3.5.5): polynomial-size, polynomial-fan-in, constant-depth `AC⁰` circuits
-admit zero-advice deterministic `±1/12`-`CAPP` in time `O(2 ^ Nat.nthRoot r m)` for every `r ≥ 1`
-(in fact quasipolynomial time `2 ^ polylog(m)` for all sufficiently large `m`). -/
+/-- **Unconditional zero-advice deterministic infinitely-often subexponential `AC⁰`-`CAPP`**
+([Braverman2010]; [Vadhan2012], Section 3.5.5).
+
+The exported Lean conclusion (`HasIOSubexpDetCAPPForAC0`) gives, for every `d, Δ` and root `r ≥ 1`,
+a zero-advice deterministic `±1/12`-`CAPP` algorithm running in time `O(2 ^ Nat.nthRoot r m)` on
+infinitely many input arities `m` (`∃ᶠ m in atTop`) for all `AC⁰` circuits of size `≤ (m + 1) ^ d`,
+depth `≤ Δ`, and fan-in `≤ (m + 1) ^ d`. Internally, the proof establishes the stronger
+almost-everywhere (`∀ᶠ m in atTop`) quasipolynomial time bound
+`2 ^ polylog(m) ≤ 2 ^ Nat.nthRoot r m` via `eventually_ac0_braverman_time` and weakens it to the
+`HasIOSubexpDetCAPPForAC0` interface. -/
 theorem hasIOSubexpDetCAPP_AC0_unconditional : HasIOSubexpDetCAPPForAC0 := by
   intro d Δ r hr
   have hr0 : r ≠ 0 := by omega
@@ -324,7 +292,9 @@ theorem hasIOSubexpDetCAPP_AC0_unconditional : HasIOSubexpDetCAPPForAC0 := by
   refine ⟨fun p => ac0CappPad d Δ (p, 2 ^ ν p), _, _, 1, hpadO, ?_⟩
   refine (htime_ev.and (eventually_ge_atTop 1)).frequently.mono fun m ⟨htime_m, _⟩ c hc => ?_
   have hclen : (Unbounded.encCircuit 1 ⟨m, c⟩).length ≤ E_ac0 m :=
-    length_encAC0Circuit_le c hc.1 hc.2.2
+    (Unbounded.length_encCircuit_le_of_fanInAtMost c hc.2.2).trans (Nat.add_le_add_left
+      (Nat.mul_le_mul (Nat.mul_le_mul_left _ (by have := hc.1; omega))
+        (by have := hc.1; omega)) _)
   refine ⟨?_, ac0CappPad_err_le_one_twelfth c hc⟩
   have hstep :=
     (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hclen 1) D_pad)).trans htime_m

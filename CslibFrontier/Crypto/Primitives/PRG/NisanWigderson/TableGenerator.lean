@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.PolySchedule
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.BitPolynomial
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Derandomization
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # The Nisan–Wigderson generator of a truth table
@@ -224,10 +224,9 @@ theorem exists_tableGenerator_foolsWith {ε : ℝ} (hε : (1 : ℝ) / 20 ≤ ε)
     have h2 : 20 * m < tableHardness S m := by
       unfold tableHardness
       omega
-    have h3 : (20 * m : ℝ) < (tableHardness S m : ℕ) := by exact_mod_cast h2
     have h4 : (1 / 20 : ℝ) * (tableHardness S m : ℕ) ≤ ε * (tableHardness S m : ℕ) :=
       mul_le_mul_of_nonneg_right hε (Nat.cast_nonneg _)
-    linarith
+    cast_linarith
   exact abs_card_div_sub_card_div_lt (tableDesign n S m) hf hsum hmε test htest
 
 /-- **The generator of a hard table fools small tests** (`TableGeneratorFools`) within error
