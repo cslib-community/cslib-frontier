@@ -68,7 +68,7 @@ private theorem other_block (z : E → Z) (edge : E → J ↪ I) (P : E → B �
   by_cases hall : ∀ j, ∃ f, z f = w ∧ edge e j ∈ Set.range (edge f)
   · let g := fun j => (hall j).choose
     have hg (j : J) : z (g j) = w ∧ edge e j ∈ Set.range (edge (g j)) := (hall j).choose_spec
-    have hF (j : J) : F j = P (g j) := by simp [F, blockMap, hall j, g]
+    have hF (j : J) : F j = P (g j) := dite_eq_left (hall j)
     let j := Classical.arbitrary J
     have : ∃ l, g j ≠ g l := by
       by_contra! hn
@@ -87,7 +87,7 @@ private theorem other_block (z : E → Z) (edge : E → J ↪ I) (P : E → B �
     rw [hF, hF, huv]
   · obtain ⟨j, hj⟩ := not_forall.mp hall
     obtain ⟨y, hy⟩ := single_term F j b
-    have hF : F j = LinearMap.id := by simp [F, blockMap, hj]
+    have hF : F j = LinearMap.id := dite_eq_right hj
     exact ⟨y, hy.trans (by rw [hF]; rfl)⟩
 
 private noncomputable def vertexMap (z : E → Z) (edge : E → J ↪ I)
