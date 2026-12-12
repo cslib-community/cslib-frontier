@@ -87,8 +87,7 @@ private def bijectiveDraftHonestAdv :
     return 1
 
 example : ROMDraftExtractedCallBounded bijectiveDraftHonestAdv 2 0 := by
-  intro _
-  refine ⟨?_, ?_⟩
+  refine ⟨fun _ => ?_, fun _ => ?_⟩
   · rw [← Nat.zero_add 2]
     refine (ProbOracleComp.isCostBounded_query romDraftRequestCost
       (.inl (.agreeIssue 1 10))).bind fun _ => ?_
@@ -262,8 +261,7 @@ private def bijectiveDraftForger :
   return 1
 
 example : ROMDraftExtractedCallBounded bijectiveDraftForger 1 1 := by
-  intro _
-  refine ⟨?_, ?_⟩
+  refine ⟨fun _ => ?_, fun _ => ?_⟩
   · rw [← Nat.zero_add 1]
     refine (ProbOracleComp.isCostBounded_query romDraftRequestCost
       (.inr ((1, 1, 10), 0))).bind fun y => ?_
