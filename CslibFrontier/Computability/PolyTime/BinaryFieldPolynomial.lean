@@ -35,6 +35,8 @@ See #12028 for the underlying affine verifier.
   time in the explicit table, term list and variable words.
 * `Cslib.BinaryField.polynomialOfTerms_ofCoefficients`: converting constant-first coefficients
   to terms represents the corresponding polynomial in one chosen variable.
+* `Cslib.BinaryField.PolynomialTerm.length_ofCoefficients`, `Cslib.BinaryField.length_mulTerms`:
+  converting coefficients preserves term count and multiplying term lists takes the product count.
 * `Cslib.BinaryField.polynomialOfTerms_mulTerms`: multiplying two lists of terms represents the
   product in the same basis.
 -/
@@ -60,10 +62,24 @@ the rest of the encoding. -/
 enc_structure enc : PolynomialTerm where
   coefficient : encBits, factors : (encList encNat)
 
-private def evalWord (table : List (List (List Bool))) (values : List (List Bool))
+/-- Evaluate one term in the supplied multiplication table, multiplying its coefficient word by
+the coordinate words at its factor indices. Out-of-range variable indices evaluate to zero. -/
+@[expose] def evalWord (table : List (List (List Bool))) (values : List (List Bool))
     (term : PolynomialTerm) : List Bool :=
   term.factors.foldl (fun acc i => fieldMul table acc (values.getD i []))
     (listXor table.length [term.coefficient])
+
+/-- Evaluating one term returns one bit per row of the multiplication table. -/
+theorem length_evalWord (table : List (List (List Bool))) (values : List (List Bool))
+    (term : PolynomialTerm) : (evalWord table values term).length = table.length := by
+  unfold evalWord
+  have hstep (acc : List Bool) (factors : List ℕ) (hacc : acc.length = table.length) :
+      (factors.foldl (fun acc i => fieldMul table acc (values.getD i [])) acc).length =
+        table.length := by
+    induction factors generalizing acc with
+    | nil => exact hacc
+    | cons _ rest ih => exact ih _ (length_fieldMul _ _ _)
+  exact hstep _ _ (length_listXor _ _)
 
 private theorem polyTime_evalWord {α : Type} {input : α ↪ List Bool}
     {table : α → List (List (List Bool))} {values : α → List (List Bool)}
@@ -97,7 +113,7 @@ attribute [local fun_prop] PolynomialTerm.enc_mk_polyTime PolynomialTerm.enc_coe
 
 /-- Evaluate the list of terms using the supplied multiplication table. Replies and coefficients
 are interpreted as basis coordinates, with missing bits treated as zero. -/
-def evalPolynomialWords (table : List (List (List Bool))) (terms : List PolynomialTerm)
+@[expose] def evalPolynomialWords (table : List (List (List Bool))) (terms : List PolynomialTerm)
     (values : List (List Bool)) : List Bool :=
   listXor table.length (terms.map (PolynomialTerm.evalWord table values))
 
@@ -130,10 +146,33 @@ theorem polynomialOfTerms_flatMap {F : Type*} [Field F] [Algebra (ZMod 2) F] {n 
 
 /-- Turn constant-first coefficients into terms in one variable. The term for degree `i`
 contains `i` copies of the binary variable index. -/
-def PolynomialTerm.ofCoefficients (index : ℕ) (coefficients : List (List Bool)) :
+@[expose] def PolynomialTerm.ofCoefficients (index : ℕ) (coefficients : List (List Bool)) :
     List PolynomialTerm :=
   coefficients.zipIdx.map fun (coefficient, degree) =>
     ⟨coefficient, List.replicate degree index⟩
+
+/-- Converting a coefficient list preserves its length, producing one term per degree. -/
+theorem PolynomialTerm.length_ofCoefficients (index : ℕ) (coefficients : List (List Bool)) :
+    (PolynomialTerm.ofCoefficients index coefficients).length = coefficients.length := by
+  simp [PolynomialTerm.ofCoefficients]
+
+/-- Reading `PolynomialTerm.ofCoefficients` at `degree` pairs `coefficients[degree]?` with
+`degree` copies of `index`. -/
+theorem PolynomialTerm.getElem?_ofCoefficients (index : ℕ) (coefficients : List (List Bool))
+    (degree : ℕ) :
+    (PolynomialTerm.ofCoefficients index coefficients)[degree]? =
+      coefficients[degree]?.map fun coefficient => ⟨coefficient, List.replicate degree index⟩ := by
+  simp [PolynomialTerm.ofCoefficients, Function.comp_def]
+
+/-- A term belongs to `PolynomialTerm.ofCoefficients index coefficients` iff it pairs some
+entry `coefficients[degree]` with `degree` copies of `index`. -/
+theorem PolynomialTerm.mem_ofCoefficients_iff {index : ℕ} {coefficients : List (List Bool)}
+    {term : PolynomialTerm} :
+    term ∈ PolynomialTerm.ofCoefficients index coefficients ↔
+      ∃ (degree : ℕ) (hd : degree < coefficients.length),
+        term = ⟨coefficients[degree], List.replicate degree index⟩ := by
+  simp only [List.mem_iff_getElem, PolynomialTerm.ofCoefficients, List.length_map,
+    List.length_zipIdx, List.getElem_map, List.getElem_zipIdx, Nat.zero_add, eq_comm]
 
 /-- The converted terms represent the coefficient-list polynomial in the chosen variable. -/
 theorem polynomialOfTerms_ofCoefficients {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
@@ -171,10 +210,32 @@ theorem computableInPolyTime_ofCoefficients {I : Type} {enc : I ↪ List Bool}
 
 /-- Multiply two term lists in the supplied multiplication table. One term is emitted per
 pair, with multiplied coefficients and concatenated factor lists. -/
-def mulTerms (table : List (List (List Bool))) (left right : List PolynomialTerm) :
+@[expose] def mulTerms (table : List (List (List Bool))) (left right : List PolynomialTerm) :
     List PolynomialTerm :=
   left.flatMap fun a => right.map fun b =>
     ⟨fieldMul table a.coefficient b.coefficient, a.factors ++ b.factors⟩
+
+/-- Multiplying two term lists emits one term per pair of input terms. -/
+theorem length_mulTerms (table : List (List (List Bool))) (left right : List PolynomialTerm) :
+    (mulTerms table left right).length = left.length * right.length := by
+  simp [mulTerms, List.length_flatMap, List.map_const', List.sum_replicate]
+
+/-- Every coefficient word produced by `mulTerms` has one bit per row of the table. -/
+theorem length_coefficient_of_mem_mulTerms {table : List (List (List Bool))}
+    {left right : List PolynomialTerm} {term : PolynomialTerm}
+    (hterm : term ∈ mulTerms table left right) : term.coefficient.length = table.length := by
+  simp only [mulTerms, List.mem_flatMap, List.mem_map] at hterm
+  obtain ⟨_, _, _, _, rfl⟩ := hterm
+  exact length_fieldMul _ _ _
+
+/-- A term belongs to `mulTerms table left right` iff it multiplies the coefficient words and
+concatenates the factor indices of some pair of terms from `left` and `right`. -/
+theorem mem_mulTerms_iff {table : List (List (List Bool))} {left right : List PolynomialTerm}
+    {term : PolynomialTerm} :
+    term ∈ mulTerms table left right ↔
+      ∃ a ∈ left, ∃ b ∈ right,
+        term = ⟨fieldMul table a.coefficient b.coefficient, a.factors ++ b.factors⟩ := by
+  simp [mulTerms, eq_comm]
 
 /-- In the basis represented by the table, the output represents the product of the inputs. -/
 theorem polynomialOfTerms_mulTerms {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}

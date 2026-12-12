@@ -16,7 +16,6 @@ import CslibFrontier.Computability.PCP.TernaryPredicateTable
 import CslibFrontier.Computability.PolyTime.BinaryFieldAddressTerms
 import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
 import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
-meta import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Map
 import Mathlib.Algebra.Field.ZMod
@@ -42,17 +41,21 @@ open scoped Polynomial.Bivariate
 /-! ### Binary-field polynomial evaluation, interpolation, and constraint compilation -/
 
 -- In GF(4), at variables X and 1, evaluate x₀² + x₁ + 1 + x₃₀₀.
-set_option linter.hashCommand false in
-#guard evalPolynomialWords (powerMulTable [true, true, true])
-    [⟨[true], [0, 0]⟩, ⟨[true], [1]⟩, ⟨[true], []⟩, ⟨[true], [300]⟩]
-    [[false, true], [true]] == [true, true]
+example :
+    evalPolynomialWords (powerMulTable [true, true, true])
+      [⟨[true], [0, 0]⟩, ⟨[true], [1]⟩, ⟨[true], []⟩, ⟨[true], [300]⟩]
+      [[false, true], [true]] = [true, true] := rfl
 
 -- In GF(4), multiplying (X x₀ + 1) by X x₁ replaces X² with X + 1.
-set_option linter.hashCommand false in
-#guard (mulTerms (powerMulTable [true, true, true])
-    [⟨[false, true], [0]⟩, ⟨[true], []⟩] [⟨[false, true], [1]⟩]).map
-      (fun t => (t.coefficient, t.factors)) ==
-    [([true, true], [0, 1]), ([false, true], [1])]
+example :
+    mulTerms (powerMulTable [true, true, true])
+      [⟨[false, true], [0]⟩, ⟨[true], []⟩] [⟨[false, true], [1]⟩] =
+      [⟨[true, true], [0, 1]⟩, ⟨[false, true], [1]⟩] := rfl
+
+-- Converting constant-first coefficients expands degree powers in variable 4.
+example :
+    PolynomialTerm.ofCoefficients 4 [[true], [false, true]] =
+      [⟨[true], []⟩, ⟨[false, true], [4]⟩] := rfl
 
 private noncomputable abbrev gf4Modulus := polyOfBits ([true, true] ++ [true])
 
@@ -110,23 +113,33 @@ example :
 -- Interpolate at zero and the generator of GF(4), including missing value and over-width alias.
 example :
     let coefficients := interpolateWords [true, true] [[], [false, true]] [[true]]
-    fieldOfBits (modulusBasis [true, true])
-      (evalCoefficientWords [true, true] coefficients [false, true]) = 0 ∧
-    fieldOfBits (modulusBasis [true, true])
-      (evalCoefficientWords [true, true] coefficients [false, false, true]) = 1 := by
+    evalCoefficientWords [true, true] coefficients [false, true] = [false, false] ∧
+    evalCoefficientWords [true, true] coefficients [false, false, true] = [true, false] := by
   intro coefficients
   have heval := eval_interpolateWords [true, true] [[], [false, true]] [[true]] distinct_gf4_nodes
+  have hbits {a b : List Bool} (hab : ∀ i : Fin 2, a.getD i false = b.getD i false) :
+      fieldOfBits (modulusBasis [true, true]) a = fieldOfBits (modulusBasis [true, true]) b := by
+    apply (modulusBasis [true, true]).repr.injective
+    apply DFunLike.ext _ _
+    intro i
+    rw [repr_fieldOfBits, repr_fieldOfBits, hab i]
   refine ⟨?_, ?_⟩
   · have hmissing := heval 1
-    change _ = fieldOfBits (modulusBasis [true, true]) [] at hmissing
-    rw [fieldOfBits_nil] at hmissing
-    rw [fieldOfBits_evalCoefficientWords]
-    exact hmissing
+    change eval (fieldOfBits (modulusBasis [true, true]) [false, true])
+      (ofCoeffList (coefficients.map (fieldOfBits (modulusBasis [true, true])))) =
+      fieldOfBits (modulusBasis [true, true]) [] at hmissing
+    rw [← fieldOfBits_eq_iff_of_length (modulusBasis [true, true])
+      (length_evalCoefficientWords _ _ _) (b := [false, false]) rfl,
+      fieldOfBits_evalCoefficientWords, hmissing]
+    exact hbits (fun i => by fin_cases i <;> rfl)
   · have hsupplied := heval 0
-    change _ = fieldOfBits (modulusBasis [true, true]) [true] at hsupplied
-    rw [fieldOfBits_modulusBasis_one] at hsupplied
-    rw [fieldOfBits_evalCoefficientWords, decode_overWidth_zero]
-    exact hsupplied
+    change eval (fieldOfBits (modulusBasis [true, true]) [])
+      (ofCoeffList (coefficients.map (fieldOfBits (modulusBasis [true, true])))) =
+      fieldOfBits (modulusBasis [true, true]) [true] at hsupplied
+    rw [← fieldOfBits_eq_iff_of_length (modulusBasis [true, true])
+      (length_evalCoefficientWords _ _ _) (b := [true, false]) rfl,
+      fieldOfBits_evalCoefficientWords, decode_overWidth_zero, hsupplied]
+    exact hbits (fun i => by fin_cases i <;> rfl)
 
 -- Over-width X² word decodes as zero: accepts slot 17, rejects X + 1 in slot 18.
 example :
