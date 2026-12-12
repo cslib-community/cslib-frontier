@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Dept
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.MajorityInnerProduct
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
+import CslibFrontier.Computability.Circuit.Boolean.ACC0.Gadgets
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Communication.Forster
 import CslibFrontier.Foundations.Data.BitString.Discriminator
@@ -732,58 +733,29 @@ a depth-2 `MOD_2 ∘ AND_2` circuit of size `n / 2 + 1`, and on odd lengths by c
 theorem innerProduct_mem_AC0Mod_two : Cslib.Language.innerProduct ∈ AC0Mod 2 := by
   refine ConstDepth.mem_iff.2 ⟨2, fun n => n / 2 + 1, by fun_prop, fun n => ?_⟩
   by_cases hpar : n % 2 = 0
-  · let andGate (i : Fin (n / 2)) : Circuit Unbounded.extSignature n 1 :=
-      Circuit.oneGate (σ := Unbounded.extSignature) (.ac (.and 2))
-        ![⟨i.val, by omega⟩, ⟨n / 2 + i.val, by omega⟩]
-    let C : Circuit Unbounded.extSignature n 1 :=
-      (Circuit.oneGate (σ := Unbounded.extSignature) (.gate (n / 2)) id).comp (Circuit.pi andGate)
-    refine ⟨C, fun x => ?_, ?_, ?_⟩
-    · funext o
-      rw [Subsingleton.elim o 0, single_apply]
-      have hslice : Cslib.Language.innerProduct.slice n x =
-          (fun i : Fin (n / 2) => x ⟨i.val, by omega⟩) ⬝ᵥ
-            (fun i : Fin (n / 2) => x ⟨n / 2 + i.val, by omega⟩) := by
-        let a : BitString (n / 2) := fun i => x ⟨i.val, by omega⟩
-        let b : BitString (n / 2) := fun i => x ⟨n / 2 + i.val, by omega⟩
-        have hlist : List.ofFn x = List.ofFn a ++ List.ofFn b := by
-          apply List.ext_getElem
-          · simp only [List.length_append, List.length_ofFn]; omega
-          · intro i h₁ h₂
-            rw [List.getElem_ofFn]
-            by_cases hi : i < n / 2
-            · rw [List.getElem_append_left (by simp [hi]), List.getElem_ofFn]
-            · rw [List.getElem_append_right (by simp only [List.length_ofFn]; omega),
-                List.getElem_ofFn]
-              simp only [List.length_ofFn, b]; exact congrArg x (Fin.ext (by dsimp; omega))
-        rw [Language.slice, Bool.eq_iff_iff, @decide_eq_true_iff _ (Classical.propDecidable _),
-          hlist, Cslib.Language.ofFn_append_mem_innerProduct_iff]
-      rw [hslice]
-      simp only [C, andGate, Circuit.eval_comp, Circuit.eval_oneGate, Circuit.eval_pi, id_eq,
-        Unbounded.extInterpretation_gate, Unbounded.extInterpretation_ac,
-        Unbounded.interpretation_and, modGate_two_eq_parity, parity, parityOn_eq_sum, dotProduct]
-      refine sum_congr rfl fun i _ => ?_
-      simp only [Fin.forall_fin_two, Matrix.cons_val_zero, Matrix.cons_val_one,
-        Matrix.cons_val_fin_one, Bool.mul_eq_and]
-      cases x ⟨i.val, by omega⟩ <;> cases x ⟨n / 2 + i.val, by omega⟩ <;> decide
-    · refine (Circuit.depth_comp_le _ _).trans ?_
-      rw [Circuit.depth_oneGate]
-      have hpi : (Circuit.pi andGate).depth ≤ 1 :=
-        Circuit.depth_pi_le andGate fun _ => (Circuit.depth_oneGate _ _).le
-      omega
-    · simp only [C, andGate, Circuit.size_comp, Circuit.size_oneGate, Circuit.size_pi,
-        Unbounded.ExtOp.arity, sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-      omega
-  · refine ⟨Unbounded.constCircuit Unbounded.toExt false, fun x => ?_, ?_, ?_⟩
-    · funext o
-      rw [Subsingleton.elim o 0, single_apply, Unbounded.eval_constCircuit]
-      symm
-      rw [Language.slice, decide_eq_false_iff_not]
-      intro hmem
-      have hlen : (List.ofFn x).length % 2 = 0 := hmem.1
-      rw [List.length_ofFn] at hlen
-      exact hpar hlen
-    · exact (Unbounded.depth_constCircuit_le false).trans (by omega)
-    · exact (Unbounded.size_constCircuit false).le.trans (Nat.le_add_left 1 _)
+  · obtain ⟨m, rfl⟩ : ∃ m, n = m + m := ⟨n / 2, by omega⟩
+    refine ⟨Unbounded.innerProductCircuit m, fun x => ?_,
+      Unbounded.depth_innerProductCircuit_le m,
+      by simp only [Unbounded.size_innerProductCircuit]; omega⟩
+    funext o
+    rw [Subsingleton.elim o 0, single_apply]
+    let a : BitString m := fun i => x (Fin.castAdd m i)
+    let b : BitString m := fun i => x (Fin.natAdd m i)
+    have hx : x = Fin.append a b :=
+      funext (Fin.addCases (fun j => (Fin.append_left a b j).symm)
+        (fun j => (Fin.append_right a b j).symm))
+    rw [hx, Unbounded.eval_innerProductCircuit, Language.slice, Bool.eq_iff_iff,
+      @decide_eq_true_iff _ (Classical.propDecidable _), List.ofFn_fin_append,
+      Cslib.Language.ofFn_append_mem_innerProduct_iff]
+  · refine ⟨Unbounded.constCircuit Unbounded.toExt false, fun x => ?_,
+      (Unbounded.depth_constCircuit_le false).trans (by omega),
+      (Unbounded.size_constCircuit false).le.trans (Nat.le_add_left 1 _)⟩
+    funext o
+    rw [Subsingleton.elim o 0, single_apply, Unbounded.eval_constCircuit]
+    symm
+    rw [Language.slice, decide_eq_false_iff_not]
+    intro hmem
+    exact hpar (by simpa only [List.length_ofFn] using hmem.1)
 
 /-- **`Cslib.Language.innerProduct ∉ THR_∞ ∘ SYM`**: no polynomial-size, polynomial-fan-in
 `THR_∞ ∘ SYM` family (even with completely unrestricted real top weights and threshold) decides

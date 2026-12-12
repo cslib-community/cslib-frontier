@@ -8,7 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.MajorityInnerProduct
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF
+public import Mathlib.Analysis.Real.Sqrt
+public import Mathlib.Data.Matrix.Mul
+public import Mathlib.Data.Nat.Factorial.Basic
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.MajorityInnerProduct
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import Mathlib.Tactic.Linarith

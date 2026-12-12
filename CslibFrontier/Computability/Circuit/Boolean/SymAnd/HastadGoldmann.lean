@@ -30,8 +30,9 @@ instantiations on the `k`-party generalized inner product `NOF.gip`:
 1. **Product-type circuit models (`SymAnyGateOn`, `MajOfAnyGateOn`, `MajOfSymAnyGateOn`):**
    Parameterized by an arbitrary `k`-party forehead type family `X : Fin k → Type u` (specializing
    to `SymAnyGate k m`, `MajOfAnyGate k m`, and `MajOfSymAnyGate k m` when `X _ = BitString m`).
-   Every `MajOfAnyGateOn X` embeds constructively into a `SymAnyGateOn X` of `gateCount =
-   topWeightL1` (`MajOfAnyGateOn.toSymAnyGateOn`), so `MajOfSymAnyGateOn` subsumes
+   Every `MajOfAnyGateOn X` embeds into a `SymAnyGateOn X` of `gateCount =
+   topWeightL1` (`MajOfAnyGateOn.toSymAnyGateOn`, defined noncomputably via `Fintype.equivFin`),
+   so `MajOfSymAnyGateOn` subsumes
    `MAJ ∘ MAJ ∘ ANY_{k-1}`. Every canonical `SymAnd (Fin k × β)` of fan-in `< k` over any
    per-player bit encoding `enc : ∀ i, X i → (β → Bool)` embeds into `SymAnyGateOn X` of the same
    size (`exists_symAnyGateOn_of_symAnd`).
@@ -56,7 +57,7 @@ instantiations on the `k`-party generalized inner product `NOF.gip`:
 
 4. **`NOF.gip` exponential lower bounds (`MAJ ∘ ANY_{k-1}`, `MAJ ∘ SYM ∘ ANY_{k-1}`):**
    Combining `one_le_mul_discrepancy_of_nof_corr_bound` with `NOF.discrepancy_gip_pow_le` yields
-   `two_mul_le_four_pow_mul_of_nof_corr_bound`, `two_mul_le_four_pow_mul_majOfAny_gip_approx`, and
+   `two_mul_le_four_pow_mul_majOfAny_gip_approx` and
    `two_mul_le_four_pow_mul_majOfSymAny_gip_approx`.
 
 ## Main definitions
@@ -68,7 +69,7 @@ instantiations on the `k`-party generalized inner product `NOF.gip`:
 * `Cslib.Circuits.Boolean.MajOfSymAnyGateOn`, `Cslib.Circuits.Boolean.MajOfSymAnyGate`:
   `MAJ ∘ SYM ∘ ANY_{k-1}` circuits with signed integer top weights over middle `SYM ∘ ANY_{k-1}`
   gates.
-* `Cslib.Circuits.Boolean.MajOfAnyGateOn.toSymAnyGateOn`: constructive embedding of integer-weight
+* `Cslib.Circuits.Boolean.MajOfAnyGateOn.toSymAnyGateOn`: noncomputable embedding of integer-weight
   `MAJ ∘ ANY_{k-1}` into `SYM ∘ ANY_{k-1}` of size `topWeightL1`.
 
 ## Main results
@@ -87,7 +88,6 @@ instantiations on the `k`-party generalized inner product `NOF.gip`:
   discrepancy lower-bound bridges for arbitrary finite product domains.
 * `Cslib.Circuits.Boolean.two_mul_le_four_pow_mul_symAny_gip`,
   `Cslib.Circuits.Boolean.two_mul_le_four_pow_mul_symAnd_gip`,
-  `Cslib.Circuits.Boolean.two_mul_le_four_pow_mul_of_nof_corr_bound`,
   `Cslib.Circuits.Boolean.two_mul_le_four_pow_mul_majOfAny_gip_approx`,
   `Cslib.Circuits.Boolean.two_mul_le_four_pow_mul_majOfAny_gip`,
   `Cslib.Circuits.Boolean.two_mul_le_four_pow_mul_majOfSymAny_gip_approx`,
@@ -804,32 +804,8 @@ private theorem two_mul_le_four_pow_mul_gip_of_discrepancy_lb {k m R : ℕ} (hk 
       NOF.discrepancy (PMF.uniformOfFintype (Fin k → BitString m)) NOF.gip :=
     hD.trans (mul_le_mul_of_nonneg_right
       (by exact_mod_cast Nat.le_pow_clog one_lt_two R) ViewProtocol.discrepancy_nonneg)
-  have hcube := by
-    simpa only [Fintype.card_fin] using NOF.discrepancy_gip_pow_le (ι := Fin k) m
-  exact NOF.two_mul_le_four_pow_mul_of_cube_discrepancy (by omega) h1 hcube
-
-/-- **Master signed-top NOF discrepancy lower bound on `NOF.gip`**:
-if a signed integer-weight top threshold gate of `ℓ₁`-weight `W` over gates `h j` agrees with
-`NOF.gip` on at least a `1 - 1 / (4 * (W + 1))` fraction of inputs, and each `h j` has uniform
-`{0, 1}`-correlation with `NOF.gip` at most `M_fac * disc(GIP) + err`, where `16 * W * err ≤ 1`,
-then `2 * m ≤ 4 ^ k * Nat.clog 2 (16 * W * M_fac + 8)`. -/
-theorem two_mul_le_four_pow_mul_of_nof_corr_bound {k m S M_fac : ℕ} (hk : 1 ≤ k) (hM : 1 ≤ M_fac)
-    (c : Fin S → ℤ) (θ : ℤ) (h : Fin S → (Fin k → BitString m) → Bool)
-    {err : ℝ}
-    (hcorr : ∀ j : Fin S,
-      |∑ x : Fin k → BitString m,
-          (PMF.uniformOfFintype (Fin k → BitString m) x).toReal *
-            signVal (NOF.gip x) * ((h j x).toNat : ℝ)| ≤
-        (M_fac : ℝ) * NOF.discrepancy (PMF.uniformOfFintype (Fin k → BitString m)) NOF.gip + err)
-    (herr_small : 16 * ((∑ j : Fin S, (c j).natAbs : ℕ) : ℝ) * err ≤ 1)
-    (hE : #(univ.filter fun x : Fin k → BitString m =>
-        intLtfEval c θ (fun j => h j x) ≠ NOF.gip x) *
-        (4 * ((∑ j : Fin S, (c j).natAbs) + 1)) ≤
-      Fintype.card (Fin k → BitString m)) :
-    2 * m ≤ 4 ^ k * Nat.clog 2 (16 * (∑ j : Fin S, (c j).natAbs) * M_fac + 8) :=
-  two_mul_le_four_pow_mul_gip_of_discrepancy_lb hk (by
-    simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] using
-      one_le_mul_discrepancy_of_nof_corr_bound hM NOF.gip c θ h hcorr herr_small hE)
+  exact NOF.two_mul_le_four_pow_mul_of_cube_discrepancy (by omega) h1
+    (by simpa only [Fintype.card_fin] using NOF.discrepancy_gip_pow_le (ι := Fin k) m)
 
 /-- **High-agreement Håstad–Goldmann lower bound for `MAJ ∘ ANY_{k-1}` on `NOF.gip`**:
 any `MajOfAnyGate k m` (`k ≥ 1`) with top `ℓ₁`-weight `W_top` disagreeing with `NOF.gip` on at

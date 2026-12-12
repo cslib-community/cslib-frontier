@@ -16,7 +16,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Cslib.Foundations.Data.Nat.PolynomialBound
 public import Mathlib.Analysis.Real.Sqrt
-public import Mathlib.Data.Matrix.Basic
 import CslibFrontier.Computability.Communication.Discrepancy.LinearThreshold
 import CslibFrontier.Computability.Communication.Forster
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
@@ -49,7 +48,7 @@ three classical depth-two threshold circuit classes:
    1992 [GoldmannHastadRazborov1992] / Forster 2002 [Forster2002]):** Sorting `X` via `Tuple.sort`
    turns every two-party comparison predicate `0 ≤ u x + v y` into `rk x < cut y`; reusing
    `Communication.indicator_lt_decomp` gives the dyadic-prefix Lindsey lemma
-   (`abs_sum_mul_halfspace_le`, `abs_sum_signVal_dotProduct_mul_gt_le`,
+   (`abs_sum_signVal_dotProduct_mul_gt_le`,
    `abs_sum_signVal_dotProduct_mul_signVal_gt_le`), bounding the correlation of every real-weight
    LTF with `IP₂(m)` by `√2 * m * 2 ^ m * √(2 ^ m) + 3 * 2 ^ m`
    (`abs_sum_signVal_dotProduct_mul_signVal_ltfEval_le`). This yields the sharp lower bounds
@@ -97,8 +96,6 @@ three classical depth-two threshold circuit classes:
   `Cslib.Circuits.Boolean.WeightedThreshold.majOfMaj_dotProduct_topWeightL1_ge`,
   `Cslib.Circuits.Boolean.WeightedThreshold.majOfMaj_dotProduct_approx_topWeightL1_ge`:
   exact (`m ≥ 1`) and high-agreement (`m ≥ 2`) HMPST lower bounds for `MAJ ∘ MAJ_W`.
-* `Cslib.Circuits.Boolean.WeightedThreshold.abs_sum_mul_halfspace_le`:
-  generic dyadic-prefix Lindsey bound for two-party halfspaces.
 * `Cslib.Circuits.Boolean.WeightedThreshold.abs_sum_signVal_dotProduct_mul_gt_le`,
   `Cslib.Circuits.Boolean.WeightedThreshold.abs_sum_signVal_dotProduct_mul_signVal_gt_le`,
   `Cslib.Circuits.Boolean.WeightedThreshold.abs_sum_signVal_dotProduct_mul_signVal_ltfEval_le`:
@@ -761,40 +758,6 @@ private theorem abs_sum_mul_halfspace_core {X Y : Type*} [Fintype X] [Fintype Y]
   refine (abs_add_le _ _).trans (add_le_add ?_ le_rfl)
   exact ((abs_sum_le_sum_abs _ _).trans (sum_le_sum fun j _ => hlevel j)).trans_eq <| by
     rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_assoc]
-
-/-- **Generic dyadic-prefix Lindsey lemma for halfspaces**: for any finite `X, Y`, matrix
-`M : Matrix X Y ℝ` obeying `|∑_{x∈A, y∈B} M x y| ≤ lam * √(#A * #B)`, and arbitrary real functions
-`u : X → ℝ`, `v : Y → ℝ`,
-`|∑ x y, M x y * 1[0 ≤ u x + v y]| ≤ (Nat.clog 2 |X| + 1) * lam * √(|X| * |Y|)`. -/
-theorem abs_sum_mul_halfspace_le {X Y : Type*} [Fintype X] [Fintype Y]
-    (M : Matrix X Y ℝ) {lam : ℝ}
-    (hM : ∀ A : Finset X, ∀ B : Finset Y,
-      |∑ x ∈ A, ∑ y ∈ B, M x y| ≤ lam * √((A.card : ℝ) * (B.card : ℝ)))
-    (u : X → ℝ) (v : Y → ℝ) :
-    |∑ x : X, ∑ y : Y, M x y * ((decide (0 ≤ u x + v y)).toNat : ℝ)| ≤
-      ((Nat.clog 2 (Fintype.card X) : ℝ) + 1) * lam *
-        √((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) := by
-  by_cases hX : IsEmpty X
-  · simp
-  by_cases hY : IsEmpty Y
-  · simp
-  obtain ⟨x₀⟩ := not_isEmpty_iff.mp hX
-  obtain ⟨y₀⟩ := not_isEmpty_iff.mp hY
-  have hlam : 0 ≤ lam := by
-    have h1 := hM {x₀} {y₀}
-    simp only [sum_singleton, card_singleton, Nat.cast_one, mul_one, Real.sqrt_one] at h1
-    exact (abs_nonneg _).trans h1
-  have hcore := abs_sum_mul_halfspace_core M hlam hM u v (Acap := (Fintype.card X : ℝ))
-    (fun _ _ => by exact_mod_cast (card_filter_le _ _).trans_eq card_univ)
-    (Nat.cast_nonneg _)
-  have hfull :
-      |∑ x : X, ∑ y ∈ univ.filter (fun y : Y => ∀ x : X, 0 ≤ u x + v y), M x y| ≤
-        lam * √((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) :=
-    (hM univ _).trans (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt <| by
-      rw [card_univ]
-      exact mul_le_mul_of_nonneg_left
-        (by exact_mod_cast (card_filter_le _ _).trans_eq card_univ) (Nat.cast_nonneg _)) hlam)
-  linarith
 
 /-- **Dyadic-prefix Lindsey bound for a two-party comparison gate on `IP₂(m)`**:
 for every `m : ℕ` and arbitrary `u, v : BitString m → ℝ`,
