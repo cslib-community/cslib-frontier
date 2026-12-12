@@ -34,7 +34,8 @@ abbrev Tag (V : Type) := V × Bool
 namespace SlotGraph
 
 def Uses (g : SlotGraph V) (pick : V → Bool) : Prop :=
-  (∀ u, g.enabled u (pick u) = true) ∧ Tour.HamiltonianCycle (fun u v => g.dest u (pick u) = v) g.root
+  (∀ u, g.enabled u (pick u) = true) ∧ Tour.HamiltonianCycle (fun u v => g.dest u (pick u) = v)
+    g.root
 
 def adj (g : SlotGraph V) (u v : V) : Prop := ∃ b, g.enabled u b = true ∧ g.dest u b = v
 
@@ -43,7 +44,8 @@ private theorem map_steps {D E : V → V → Prop} {root u : V} {xs : List V}
     (imp : ∀ w ∈ u :: xs, ∀ z, D w z → E w z) : Tour.TourSteps E root u xs := by
   induction h with
   | close e => exact .close (imp _ (by simp) _ e)
-  | hop e _ ih => exact .hop (imp _ (by simp) _ e) (ih (fun w hw => imp w (List.mem_cons_of_mem _ hw)))
+  | hop e _ ih => exact .hop (imp _ (by simp) _ e) (ih (fun w hw => imp w (List.mem_cons_of_mem _
+    hw)))
 
 private theorem pick_steps {R : V → Bool → V → Prop} {root u : V} {xs : List V}
     (h : Tour.TourSteps (fun w z => ∃ b, R w b z) root u xs) (nd : (u :: xs).Nodup) :
@@ -148,16 +150,23 @@ private theorem encode_admissible [DecidableEq V] (g : SlotGraph V) (a b : Tag V
     · cases e; exact congrArg Prod.fst h
     · contradiction
 
-private theorem encode_bit [DecidableEq V] (g : SlotGraph V) (a b : Tag V) (ne : a ≠ b) (p : V → Bool) (s : Bool) :
+private theorem encode_bit [DecidableEq V] (g : SlotGraph V) (a b : Tag V) (ne : a ≠ b)
+    (p : V → Bool) (s : Bool) :
     g.encode a b (port a b s).1 (p (port a b s).1) = .inr s ↔ selected p (port a b s) := by
   obtain ⟨ua, ba⟩ := a; obtain ⟨ub, bb⟩ := b
-  cases s <;> simp [encode, port, selected, Prod.ext_iff] at *
-  all_goals split <;> simp_all
+  cases s <;>
+    simp only [ne_eq, Prod.ext_iff, not_and, encode, port, Bool.false_eq_true, ↓reduceIte,
+      true_and, ite_eq_left_iff, selected] at ne ⊢
+  all_goals
+    split <;> simp_all only [forall_const, Sum.inr.injEq, Bool.true_eq_false,
+      Bool.false_eq_true, false_iff, not_and, ite_eq_left_iff, reduceCtorEq, imp_false,
+      Decidable.not_not]
   rename_i other
   obtain ⟨rfl, same⟩ := other
   exact fun h => ne (same.symm.trans h)
 
-private theorem encode_target [DecidableEq V] (g : SlotGraph V) (a b : Tag V) (p : V → Bool) (u : V) :
+private theorem encode_target [DecidableEq V] (g : SlotGraph V) (a b : Tag V)
+    (p : V → Bool) (u : V) :
     ExclusiveOr.target (fun w => g.encode a b w (p w))
       (fun s => g.dest (port a b s).1 (port a b s).2) u = g.dest u (p u) := by
   dsimp only [ExclusiveOr.target, encode]
@@ -188,21 +197,24 @@ private theorem frozen_edges [DecidableEq V] (g : SlotGraph V) (a b : Tag V) (p 
     | inl v =>
       simp only [ExclusiveOr.fixed]
       cases q : g.encode a b u (p u) with
-      | inl t => simp [enabled, q]
-      | inr t => cases t <;> simp [enabled, q]
+      | inl t => simp
+      | inr t => cases t <;> simp
     | inr i =>
       cases q : g.encode a b u (p u) with
-      | inl t => simp [ExclusiveOr.fixed, enabled, q]
+      | inl t => simp [ExclusiveOr.fixed, q]
       | inr t =>
         have src := enc t q
-        cases t <;> simp only [ExclusiveOr.fixed, q, Sum.inr.injEq, Sum.inl.injEq] <;>
-          simp only [Bool.false_eq_true, Bool.true_eq_false, ite_eq_left, ite_false, ite_true, and_false,
-            false_and, and_true, true_and, or_false, false_or] <;> rw [src] <;> simp <;> exact eq_comm
+        cases t <;>
+          simp only [ExclusiveOr.fixed, q, Sum.inr.injEq, Bool.false_eq_true, Bool.true_eq_false,
+            ite_eq_left, ite_false, and_false, false_and, true_and, or_false,
+            false_or] <;>
+          rw [src] <;> simp only [Fin.isValue, true_and] <;> exact eq_comm
   | inr i =>
-    have split : ∀ k:Fin 8, k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 := by decide
+    have split : ∀ k:Fin 8, k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 := by
+      decide
     rcases split i with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> cases v <;>
-      simp +decide [adj, freeze, xor, ExclusiveOr.fixed, innerEnabled, innerDest, ExclusiveOr.next, Bool.exists_bool] <;>
-      first | exact eq_comm | exact or_congr eq_comm eq_comm
+      simp +decide [adj, freeze, xor, ExclusiveOr.fixed, innerEnabled, innerDest,
+        ExclusiveOr.next, Bool.exists_bool] <;> grind
 
 /-- One-step elimination of an XOR constraint while all previous arc choices
     remain fixed. Only the eight new vertices receive newly chosen slots. -/

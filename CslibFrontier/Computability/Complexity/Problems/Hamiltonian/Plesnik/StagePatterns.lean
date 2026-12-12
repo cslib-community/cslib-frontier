@@ -53,8 +53,10 @@ private theorem scan {p : Fin 24 → Bool} {u : Fin 24} {xs : List (Fin 24)}
     (r : Tour.Route (clauseStation.step p) 17 u xs) (i : Fin 3) (found : site i ∈ u :: xs) :
     usesArc (site i) (innerEntry i) (u :: xs) = p (site i) := by
   have different : site i ≠ 17 := (by decide : ∀ i:Fin 3, site i ≠ 17) i
-  have value : ∀ (i : Fin 3) (b : Bool), (clauseStation.dest (site i) b == innerEntry i) = b := by decide
-  have no {u : Fin 24} {xs} (absent : site i ∉ u :: xs) : usesArc (site i) (innerEntry i) (u :: xs) = false := by
+  have value : ∀ (i : Fin 3) (b : Bool), (clauseStation.dest (site i) b == innerEntry i) = b := by
+    decide
+  have no {u : Fin 24} {xs} (absent : site i ∉ u :: xs) : usesArc (site i) (innerEntry i) (u ::
+    xs) = false := by
     induction xs generalizing u with
     | nil => rfl
     | cons v xs ih =>
@@ -81,8 +83,8 @@ private theorem count_unique {α} [DecidableEq α] {xs : List α} (nd : xs.Nodup
   | cons a xs ih =>
     obtain ⟨fresh, next⟩ := List.nodup_cons.mp nd
     by_cases e : a = x
-    · subst a; simp [List.count_cons, List.count_eq_zero.mpr fresh]
-    · simp [List.count_cons, e, Ne.symm e, ih next]
+    · subst a; simp [List.count_eq_zero.mpr fresh]
+    · simp [e, Ne.symm e, ih next]
 
 private theorem fin_all : ∀ (v : Fin 24), v ∈ List.finRange 24 := by decide
 private theorem fin_nd : (List.finRange 24).Nodup := by decide
@@ -136,18 +138,21 @@ private theorem checked_route {p : Fin 24 → Bool} {u : Fin 24} {xs : List (Fin
 -- Evaluate the finite station route along each of the twelve clause paths.
 private theorem table :
     spanningPaths.all (fun w => let p := choose w
-      decide (w.head? = some 0 ∧ checkRoute p 0 w.tail = true ∧ (∀ u, clauseStation.enabled u (p u) = true) ∧
+      decide (w.head? = some 0 ∧ checkRoute p 0 w.tail = true ∧ (∀ u,
+        clauseStation.enabled u (p u) = true) ∧
         (∀ i, p (site i) = bit (entry w) i))) = true := by decide +kernel
 
 theorem pick_of_path {w} (h : Spanning w) :
     ∃ p, clauseStation.Uses p ∧ ∀ i, p (site i) = bit (entry w) i := by
-  obtain ⟨head, ok, en, bits⟩ := of_decide_eq_true (List.all_eq_true.mp table w ((checked_paths w).mpr h))
+  obtain ⟨head, ok, en, bits⟩ := of_decide_eq_true (List.all_eq_true.mp table w ((checked_paths
+    w).mpr h))
   cases w with
   | nil => contradiction
   | cons x xs =>
     have e : x = 0 := Option.some.inj head
     subst x
-    exact ⟨_, ⟨en, xs, checked_route ok, h.2.nodup_iff.mpr fin_nd, fun u => h.2.mem_iff.mpr (fin_all u)⟩, bits⟩
+    exact ⟨_, ⟨en, xs, checked_route ok, h.2.nodup_iff.mpr fin_nd,
+      fun u => h.2.mem_iff.mpr (fin_all u)⟩, bits⟩
 
 end ThreeOr
 end Cslib.Complexity.Plesnik

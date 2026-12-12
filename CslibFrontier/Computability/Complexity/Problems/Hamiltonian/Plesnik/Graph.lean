@@ -31,7 +31,7 @@ open SlotGraph
 
 private def listed (g : SlotGraph (Fin k)) : Graph where
   vertices := (List.finRange k).map Fin.val
-  edges := (arcs g).map fun e => (e.1.1.val, e.2.val)
+  edges := (arcs g).map fun ((u, _), v) => (u.val, v.val)
 
 private theorem mem_listed_arc {g : SlotGraph (Fin k)} {u v : Fin k} :
     (u.val, v.val) ∈ (listed g).edges ↔ g.adj u v := by

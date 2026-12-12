@@ -63,7 +63,8 @@ private theorem cut {V} [DecidableEq V] {g : Station V} {p : V → Bool} {u : V}
       have eq : g.entry = v := by simpa [close] using e
       exact fresh (List.mem_cons.mpr (Or.inl eq))
     have more := (List.mem_cons.mp endpoint).resolve_left (Ne.symm ne)
-    exact .move ⟨ne, by simpa [close, ne] using e⟩ (ih (fun h => fresh (List.mem_cons_of_mem _ h)) more)
+    exact .move ⟨ne, by simpa [close, ne] using e⟩ (ih (fun h => fresh (List.mem_cons_of_mem _
+      h)) more)
 
 theorem close_iff [DecidableEq V] (g : Station V) (p : V → Bool) : g.close.Uses p ↔ g.Uses p := by
   apply and_congr_right
@@ -82,7 +83,8 @@ def append [DecidableEq V] (g : Station V) (h : Station W) : Station (Sum V W) w
     | .inr w, s => .inr (h.dest w s)
   enabled := Sum.elim g.enabled h.enabled
 
-private theorem second {V W} [DecidableEq V] {g : Station V} {h : Station W} {p : V → Bool} {q : W → Bool}
+private theorem second {V W} [DecidableEq V] {g : Station V} {h : Station W} {p : V →
+  Bool} {q : W → Bool}
     {u : W} {ys : List (Sum V W)}
     (r : Tour.Route ((g.append h).step (Sum.elim p q)) (.inr h.exit) (.inr u) ys) :
     ∃ xs, ys = xs.map Sum.inr ∧ Tour.Route (h.step q) h.exit u xs := by
@@ -98,7 +100,8 @@ private theorem second {V W} [DecidableEq V] {g : Station V} {h : Station W} {p 
       obtain ⟨xs, rfl, hr⟩ := second rest
       exact ⟨_ :: xs, rfl, .move ⟨fun f => ne (congrArg Sum.inr f), rfl⟩ hr⟩
 
-private theorem split_route {V W} [DecidableEq V] {g : Station V} {h : Station W} {p : V → Bool} {q : W → Bool}
+private theorem split_route {V W} [DecidableEq V] {g : Station V} {h : Station W} {p : V →
+  Bool} {q : W → Bool}
     {u : V} {ys : List (Sum V W)}
     (r : Tour.Route ((g.append h).step (Sum.elim p q)) (.inr h.exit) (.inl u) ys) :
     ∃ before after, ys = before.map Sum.inl ++ .inr h.entry :: after.map Sum.inr ∧
@@ -118,7 +121,8 @@ private theorem split_route {V W} [DecidableEq V] {g : Station V} {h : Station W
         obtain ⟨before, after, rfl, ra, rb⟩ := split_route rest
         exact ⟨_ :: before, after, rfl, .move ⟨cond, rfl⟩ ra, rb⟩
 
-private theorem link_route {V W} [DecidableEq V] {g : Station V} {h : Station W} {p : V → Bool} {q : W → Bool}
+private theorem link_route {V W} [DecidableEq V] {g : Station V} {h : Station W} {p : V →
+  Bool} {q : W → Bool}
     {u : V} {xs : List V} {ys : List W}
     (a : Tour.Route (g.step p) g.exit u xs) (b : Tour.Route (h.step q) h.exit h.entry ys) :
     Tour.Route ((g.append h).step (Sum.elim p q)) (.inr h.exit) (.inl u)
@@ -144,7 +148,8 @@ theorem append_iff [DecidableEq V] (g : Station V) (h : Station W) (p : V → Bo
   · rintro ⟨enabled, xs, r, nd, cover⟩
     obtain ⟨before, after, rfl, ra, rb⟩ := split_route r
     obtain ⟨nda, ndb⟩ := (joined_nodup (g.entry :: before) (h.entry :: after)).mp nd
-    refine ⟨⟨fun u => enabled (.inl u), before, ra, nda,?_⟩, ⟨fun v => enabled (.inr v), after, rb, ndb,?_⟩⟩
+    refine ⟨⟨fun u => enabled (.inl u), before, ra, nda,?_⟩, ⟨fun v => enabled (.inr v), after,
+      rb, ndb,?_⟩⟩
     · intro u
       simpa [append] using cover (.inl u)
     · intro v

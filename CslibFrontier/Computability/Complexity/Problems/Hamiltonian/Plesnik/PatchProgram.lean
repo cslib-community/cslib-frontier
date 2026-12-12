@@ -48,10 +48,11 @@ structure Expansion (V : Type) where
   Vertex : Type
   graph : SlotGraph Vertex
   original : V → Vertex
-  injective : ∀{u v}, original u = original v → u = v
+  injective : ∀ {u v}, original u = original v → u = v
   decEq : DecidableEq Vertex
 
-theorem old_injective {V : Type} (n : Nat) {u v : V} (h : oldVertex n u = oldVertex n v) : u = v := by
+theorem old_injective {V : Type} (n : Nat) {u v : V} (h : oldVertex n u = oldVertex n v) : u = v
+  := by
   match n with
   | 0 => exact h
   | n + 1 => exact Sum.inl.inj (old_injective n h)
@@ -61,7 +62,8 @@ def install [DecidableEq V] (g : SlotGraph V) : Patch V → Expansion V
   | .crossing a b => ⟨_, crossed g a b, crossedOld,
     fun eq => Sum.inl.inj (Sum.inl.inj (old_injective 5 eq)), inferInstance⟩
 
-theorem install_fixed [DecidableEq V] (g : SlotGraph V) (op : Patch V) (valid : op.Valid) (p : V → Bool) :
+theorem install_fixed [DecidableEq V] (g : SlotGraph V) (op : Patch V) (valid : op.Valid) (p : V
+  → Bool) :
     let out := install g op
     (∃ q, out.graph.Uses q ∧ ∀ u, q (out.original u) = p u) ↔ g.Uses p ∧ op.Satisfied p := by
   cases op with
@@ -78,7 +80,8 @@ theorem install_fixed [DecidableEq V] (g : SlotGraph V) (op : Patch V) (valid : 
       exact ⟨Sum.elim p tail, used, fun _ => rfl⟩
   | crossing a b => exact crossed_fixed_iff g a b valid p
 
-private theorem map_valid (f : V → W) (inj : ∀{a b}, f a = f b → a = b) (op : Patch V) (v : op.Valid) :
+private theorem map_valid (f : V → W) (inj : ∀ {a b}, f a = f b → a = b) (op : Patch V) (v :
+  op.Valid) :
     (op.map f).Valid := by
   cases op <;> intro same <;> apply v
   all_goals exact Prod.ext (inj (congrArg Prod.fst same)) (congrArg (Prod.snd : Tag W → Bool) same)
@@ -86,7 +89,8 @@ private theorem map_valid (f : V → W) (inj : ∀{a b}, f a = f b → a = b) (o
 private theorem map_sat (f : V → W) (p : W → Bool) (op : Patch V) :
     (op.map f).Satisfied p ↔ op.Satisfied (p ∘ f) := by cases op <;> rfl
 
-def patchProgram {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V → W) : List (Patch V) → Expansion W
+def patchProgram {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V → W) : List (Patch V) →
+  Expansion W
   | [] => ⟨_, g, id, fun e => e, inferInstance⟩
   | op :: rest =>
     let a := install g (op.map loc)
@@ -95,9 +99,11 @@ def patchProgram {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V → W) : 
     ⟨b.Vertex, b.graph, b.original ∘ a.original, fun eq => a.injective (b.injective eq), b.decEq⟩
 
 theorem patchProgram_fixed {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V → W)
-    (inj : ∀{a b}, loc a = loc b → a = b) (ops : List (Patch V)) (valid : ∀ op ∈ ops, op.Valid) (p : W → Bool) :
+    (inj : ∀ {a b}, loc a = loc b → a = b) (ops : List (Patch V)) (valid : ∀ op ∈ ops,
+      op.Valid) (p : W → Bool) :
     let out := patchProgram g loc ops
-    (∃ q, out.graph.Uses q ∧ ∀ u, q (out.original u) = p u) ↔ g.Uses p ∧ ∀ op ∈ ops, op.Satisfied (p ∘ loc) := by
+    (∃ q, out.graph.Uses q ∧ ∀ u, q (out.original u) = p u) ↔ g.Uses p ∧ ∀ op ∈ ops,
+      op.Satisfied (p ∘ loc) := by
   match ops with
   | [] =>
     constructor
@@ -105,7 +111,7 @@ theorem patchProgram_fixed {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V
     · rintro ⟨h, _⟩;exact ⟨p, h, fun _ => rfl⟩
   | op :: ops =>
     let a := install g (op.map loc)
-    letI := a.decEq
+    let _ := a.decEq
     let b := patchProgram a.graph (a.original ∘ loc) ops
     have first := install_fixed g (op.map loc) (map_valid loc inj _ (valid _ (by simp))) p
     have ihResult (q : a.Vertex → Bool) := patchProgram_fixed a.graph (a.original ∘ loc)
@@ -128,13 +134,15 @@ theorem patchProgram_fixed {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V
 theorem patchProgram_hamiltonian [DecidableEq V] (g : SlotGraph V) (ops : List (Patch V))
     (valid : ∀ op ∈ ops, op.Valid) :
     let out := patchProgram g id ops
-    Tour.HamiltonianCycle out.graph.adj out.graph.root ↔ ∃ p, g.Uses p ∧ ∀ op ∈ ops, op.Satisfied p := by
+    Tour.HamiltonianCycle out.graph.adj out.graph.root ↔ ∃ p, g.Uses p ∧ ∀ op ∈ ops,
+      op.Satisfied p := by
   dsimp only
   rw [has_choice_iff]
   constructor
   · rintro ⟨out, used⟩
     let original := (patchProgram g id ops).original
-    exact ⟨out ∘ original, (patchProgram_fixed g id (fun e => e) ops valid _).mp ⟨out, used, fun _ => rfl⟩⟩
+    exact ⟨out ∘ original, (patchProgram_fixed g id (fun e => e) ops valid _).mp ⟨out, used,
+      fun _ => rfl⟩⟩
   · rintro ⟨p, h⟩
     obtain ⟨out, used, _⟩ := (patchProgram_fixed g id (fun e => e) ops valid p).mpr h
     exact ⟨out, used⟩

@@ -37,7 +37,8 @@ private theorem pair_uses (f : Bool → Bool) : varPair.Uses (pairPick f) := by
   apply (append_iff doubleStation doubleStation _ _).mpr
   exact ⟨(double_iff _).mpr rfl, (double_iff _).mpr rfl⟩
 
-private theorem pair_bits (f : Bool → Bool) (s : Bool) : pairPick f (pairSite s) = f s := by cases s <;> rfl
+private theorem pair_bits (f : Bool → Bool) (s : Bool) : pairPick f (pairSite s) = f s := by
+  cases s <;> rfl
 
 abbrev Tail (n : Nat) := Line Pair Pair n
 abbrev Middle (r n : Nat) := Line (Fin 2) (Tail n) r
@@ -76,7 +77,8 @@ private theorem clause_pick (f : Fin 3 → Bool) (nonzero : ∃ i, f i = true) :
   rw [bits, e]
   rcases tab i with rfl|rfl|rfl <;> rfl
 
-private theorem clause_bits {p} (h : ThreeOr.clauseStation.Uses p) : ∃ i, p (ThreeOr.site i) = true := by
+private theorem clause_bits {p} (h : ThreeOr.clauseStation.Uses p) :
+    ∃ i, p (ThreeOr.site i) = true := by
   obtain ⟨w, ok, bits⟩ := ThreeOr.path_of_pick h
   generalize eq : ThreeOr.entry w = s at bits
   obtain ⟨a, b, c⟩ := s
@@ -115,7 +117,8 @@ theorem base_modes (bits : Branch m r n → Bool) :
     | «variable» x s => simp [p, vertex, mid, tail, vars, pair_bits]
     | spare s => simp [p, vertex, mid, tail, spare, pair_bits]
 
-private theorem tail_inj {V W} (k : Nat) {x y : W} (e : atTail (V := V) k x = atTail k y) : x = y := by
+private theorem tail_inj {V W} (k : Nat) {x y : W}
+    (e : atTail (V := V) k x = atTail k y) : x = y := by
   induction k with
   | zero => exact e
   | succ k ih => exact ih (Sum.inr.inj e)
@@ -125,7 +128,8 @@ private theorem cell_inj {V W} (k : Nat) (i j : Fin k) {x y : V}
   induction k with
   | zero => exact Fin.elim0 i
   | succ k ih =>
-    refine Fin.cases (motive := fun i => ∀ j : Fin (k + 1), atCell (W := W) _ i x = atCell _ j y → i = j ∧ x = y)
+    refine Fin.cases (motive := fun i => ∀ j : Fin (k + 1),
+      atCell (W := W) _ i x = atCell _ j y → i = j ∧ x = y)
       ?_ ?_ i j e
     · refine Fin.cases (fun h => ⟨rfl, Sum.inl.inj h⟩) (fun j h => nomatch h)
     · intro i
@@ -144,7 +148,7 @@ theorem vertex_inj {u v : Branch m r n} (eq : vertex u = vertex v) : u = v := by
   have places : ∀ i j : Fin 3, ThreeOr.site i = ThreeOr.site j → i = j := by decide
   have signs : ∀ a b : Bool, pairSite a = pairSite b → a = b := by decide
   cases u <;> cases v <;> dsimp only [vertex] at eq
-  all_goals repeat first | replace eq := tail_inj _ eq | fail
+  all_goals repeat replace eq := tail_inj _ eq
   all_goals first
     | exact (cell_ne_tail _ _ _ _ eq).elim
     | exact (cell_ne_tail _ _ _ _ eq.symm).elim
@@ -169,7 +173,8 @@ theorem graph_iff_modes (ops : List (Patch (Branch m r n))) (valid : ∀ op ∈ 
   · rintro ⟨bits, nonzero, all⟩
     obtain ⟨p, orig, read⟩ := (base_modes bits).mpr nonzero
     have eq : p ∘ vertex = bits := funext read
-    obtain ⟨q, run, _⟩ := (patchProgram_fixed _ vertex (@vertex_inj _ _ _) ops valid p).mpr ⟨orig, eq ▸ all⟩
+    obtain ⟨q, run, _⟩ := (patchProgram_fixed _ vertex (@vertex_inj _ _ _) ops valid p).mpr
+      ⟨orig, eq ▸ all⟩
     exact ⟨q, run⟩
 
 end Cslib.Complexity.Plesnik.Base

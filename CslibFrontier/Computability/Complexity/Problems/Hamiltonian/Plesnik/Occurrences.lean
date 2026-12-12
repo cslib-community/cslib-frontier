@@ -29,9 +29,11 @@ def occurrences (F : Formula n) : List (Occurrence F) :=
 
 def target (F : Formula n) (o : Occurrence F) : Fin n × Bool := F[o.1.val] o.2
 
-def buckets (n : Nat) : List (Fin n × Bool) := (List.finRange n).flatMap fun i => [(i, true), (i, false)]
+def buckets (n : Nat) : List (Fin n × Bool) := (List.finRange n).flatMap fun i => [(i, true), (i,
+  false)]
 
-def grouped (F : Formula n) := (buckets n).flatMap fun key => (occurrences F).filter (fun o => decide (target F o = key))
+def grouped (F : Formula n) := (buckets n).flatMap fun key => (occurrences F).filter (fun o =>
+  decide (target F o = key))
 
 theorem bucket_nodup (n : Nat) : (buckets n).Nodup := by
   apply List.pairwise_flatMap.mpr
@@ -59,7 +61,8 @@ private theorem partition_perm [DecidableEq B] (keys : List B) (nd : keys.Nodup)
   | cons k ks ih =>
     let p := fun x => decide (f x = k)
     let rest := xs.filter (fun x => !(p x))
-    have keep (j : B) (hj : j ∈ ks) : rest.filter (fun x => decide (f x = j)) = xs.filter (fun x => decide (f x = j)) := by
+    have keep (j : B) (hj : j ∈ ks) : rest.filter (fun x => decide (f x = j)) = xs.filter (fun x
+      => decide (f x = j)) := by
       have neq : j ≠ k := fun eq => (List.nodup_cons.mp nd).1 (eq ▸ hj)
       rw [show rest = xs.filter (fun x => !(p x)) from rfl, List.filter_filter]
       apply List.filter_congr

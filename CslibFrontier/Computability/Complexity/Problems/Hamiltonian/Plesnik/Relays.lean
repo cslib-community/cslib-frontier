@@ -55,7 +55,8 @@ private def dyn (s : RelaySites V I) (succ : V → V) : RelayVertex V I → Rela
   | .inr (i, false) => .inr (i, true)
   | .inr (i, true) => .inl (succ (s.home i))
 
-private theorem segment_rule (s : RelaySites V I) (succ : V → V) (u : V) (p : List (I × Bool)) (v : V) :
+private theorem segment_rule (s : RelaySites V I) (succ : V → V) (u : V) (p : List (I × Bool)) (v
+  : V) :
     segment (fun x y => dyn s succ x = y) u p v ↔ succ u = v ∧ p = cells s u := by
   cases site : s.site u with
   | none =>
@@ -75,14 +76,15 @@ private theorem segment_rule (s : RelaySites V I) (succ : V → V) (u : V) (p : 
           · simp [segment, dyn, site, cells, Follow, ksame, Ne.symm ksame]
         · simp [segment, dyn, site, cells, Follow, hsame, Ne.symm hsame]
 
-private theorem links_rule (s : RelaySites V I) (succ : V → V) (root : V) (bs : List (Block V (I × Bool))) :
+private theorem links_rule (s : RelaySites V I) (succ : V → V) (root : V) (bs : List (Block V (I
+  × Bool))) :
     links (segment (fun x y => dyn s succ x = y)) root bs ↔
       round (fun x y => succ x = y) root (hostVertices bs) ∧ ∀ b ∈ bs, b.2 = cells s b.1 := by
   induction bs with
   | nil => simp [links, round, hostVertices]
   | cons b bs ih =>
     simp only [links, segment_rule, ih, List.forall_mem_cons, hostVertices, List.map_cons]
-    cases bs <;> simp [round, Follow, hostVertices, and_assoc, and_comm, and_left_comm]
+    cases bs <;> simp [round, Follow, and_assoc, and_comm, and_left_comm]
 
 private theorem cells_mem (s : RelaySites V I) (u : V) (z : I × Bool) :
     z ∈ cells s u ↔ s.home z.1 = u := by
@@ -118,9 +120,10 @@ private theorem relay_tour (s : RelaySites V I) (succ : V → V) (root : V) :
       exact ⟨_, tourSteps_iff.mpr walk, nd, full⟩
   · rintro ⟨us, walk, nd, full⟩
     let vs := root :: us
-    have hosts : hostVertices (filled s vs) = vs := by simp [hostVertices, filled, List.map_map, Function.comp_def]
+    have hosts : hostVertices (filled s vs) = vs := by simp [hostVertices, filled, List.map_map,
+      Function.comp_def]
     have internal : internalVertices (filled s vs) = vs.flatMap (cells s) := by
-      simp [internalVertices, filled, List.flatMap_map, Function.comp_def]
+      simp [internalVertices, filled, List.flatMap_map]
     refine ⟨filled s vs, ⟨rfl, (links_rule ..).mpr ⟨by rw [hosts]; exact tourSteps_iff.mp walk,?_⟩,
       by rw [hosts]; exact nd, by rw [hosts]; exact full,?_,?_⟩⟩
     · intro b hb; obtain ⟨v, _, rfl⟩ := List.mem_map.mp hb; rfl

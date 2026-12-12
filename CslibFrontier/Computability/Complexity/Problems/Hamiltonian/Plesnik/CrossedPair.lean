@@ -78,7 +78,8 @@ private theorem mini_diff (across : Coupling V) : ∀ j, (mini across j).1 ≠ (
 
 private theorem mini_modes (p : V → Bool) (vertical : Fin 8 → Bool) (across : Coupling V)
     (side : Fin 4 → Bool) :
-    (∀ j, agrees (Sum.elim (Sum.elim p vertical) (fun (i, b) => if b then false else side i)) (mini across j)) ↔
+    (∀ j, agrees (Sum.elim (Sum.elim p vertical) (fun (i, b) => if b then false else side i))
+      (mini across j)) ↔
     (selected p across.1 ↔ ¬(side 0 = true)) ∧ ((side 0 = false) ↔ ¬(side 1 = true)) ∧
     ((side 1 = false) ↔ ¬(side 2 = true)) ∧ ((side 2 = false) ↔ ¬(side 3 = true)) ∧
     ((side 3 = false) ↔ ¬selected p across.2) := by
@@ -98,7 +99,8 @@ private theorem propagated (p : V → Bool) (q : Fin 8 → Bool) (across : Coupl
     · exact ⟨fun _ => true, (mini_modes p q across (fun _ => true)).mpr (by simp_all [agrees])⟩
 
 private theorem rung_uniform [DecidableEq V] (g : SlotGraph V) (u v : Tag V) :
-    ∀ i b, (g.xor u v).dest ((rungSites V).home i) b = (g.xor u v).dest ((rungSites V).home i) false := by
+    ∀ i b, (g.xor u v).dest ((rungSites V).home i) b = (g.xor u v).dest ((rungSites V).home i)
+      false := by
   rintro ⟨i, h⟩ b
   match i with
   | 0 | 1 | 2 | 3 => rfl

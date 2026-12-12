@@ -57,14 +57,16 @@ def assign {V W : Type} : (n : Nat) → (Fin n → V → Bool) → (W → Bool) 
   | zero => exact Fin.elim0 i
   | succ n ih => exact Fin.cases rfl (fun j => ih (fun k => rows k.succ) j) i
 
-@[simp] theorem assign_tail {V W : Type} (n : Nat) (rows : Fin n → V → Bool) (last : W → Bool) (w : W) :
+@[simp] theorem assign_tail {V W : Type} (n : Nat) (rows : Fin n → V → Bool) (last : W →
+  Bool) (w : W) :
     assign n rows last (atTail n w) = last w := by
   induction n with
   | zero => rfl
   | succ n ih => exact ih (fun k => rows k.succ)
 
 theorem line_iff [DecidableEq V] (a : Station V) (b : Station W) (n : Nat) (p : Line V W n → Bool) :
-    (line a b n).Uses p ↔ (∀ j, a.Uses (fun v => p (atCell n j v))) ∧ b.Uses (fun w => p (atTail n w)) := by
+    (line a b n).Uses p ↔ (∀ j, a.Uses (fun v => p (atCell n j v))) ∧
+      b.Uses (fun w => p (atTail n w)) := by
   induction n with
   | zero =>
     exact ⟨fun h => ⟨fun j => Fin.elim0 j, h⟩, And.right⟩
@@ -78,7 +80,8 @@ theorem line_iff [DecidableEq V] (a : Station V) (b : Station W) (n : Nat) (p : 
       fun ⟨rows, last⟩ => ⟨rows 0, (fun j => rows j.succ), last⟩⟩
 
 theorem line_assign [DecidableEq V] (a : Station V) (b : Station W) (n : Nat)
-    (rows : Fin n → V → Bool) (last : W → Bool) (first : ∀ j, a.Uses (rows j)) (final : b.Uses last) :
+    (rows : Fin n → V → Bool) (last : W → Bool) (first : ∀ j, a.Uses (rows j)) (final : b.Uses
+      last) :
     (line a b n).Uses (assign n rows last) := by
   rw [line_iff]; simpa using And.intro first final
 

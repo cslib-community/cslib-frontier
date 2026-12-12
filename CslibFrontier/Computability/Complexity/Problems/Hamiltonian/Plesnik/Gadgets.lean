@@ -83,14 +83,20 @@ abbrev State := Bool × Bool × Bool
 def entry (p : List (Fin 24)) : State := (usesArc 0 2 p, usesArc 8 10 p, usesArc 16 18 p)
 def exit (p : List (Fin 24)) : State := (usesArc 3 1 p, usesArc 11 9 p, usesArc 19 17 p)
 
-def bit (state : State) : Fin 3 → Bool
-  | 0 => state.1 | 1 => state.2.1 | _ => state.2.2
+def bit (state : State) : Fin 3 → Bool :=
+  let (low, middle, high) := state
+  fun
+  | 0 => low
+  | 1 => middle
+  | _ => high
 
 def bypass (p : List (Fin 24)) : State := (usesArc 0 1 p, usesArc 8 9 p, usesArc 16 17 p)
 
 -- The finite path enumerator recurses through the 24 gadget vertices.
-private theorem check : spanningPaths.length = 12 ∧ (spanningPaths.all (fun p => entry p == exit p)) = true ∧
-    ∀ a b c : Bool, (spanningPaths.map entry).contains (a, b, c) = (a || b || c) := by decide +kernel
+private theorem check :
+    spanningPaths.length = 12 ∧ (spanningPaths.all (fun p => entry p == exit p)) = true ∧
+    ∀ a b c : Bool, (spanningPaths.map entry).contains (a, b, c) = (a || b || c) := by
+  decide +kernel
 
 theorem literal_endpoints {p} (h : Spanning p) : entry p = exit p :=
   beq_iff_eq.mp ((List.all_eq_true.mp check.2.1) p ((checked_paths p).mpr h))
@@ -113,8 +119,10 @@ theorem exact_patterns (a b c : Bool) :
     exact ⟨p, (checked_paths p).mp hp, pat⟩
 
 -- The finite check evaluates the selected arc along each enumerated spanning path.
-theorem bypass_opposite {p} (h : Spanning p) (i : Fin 3) : bit (bypass p) i = !(bit (entry p) i) := by
-  have table : ∀ k : Fin 3, spanningPaths.all (fun v => bit (bypass v) k == !(bit (entry v) k)) = true := by decide
+theorem bypass_opposite {p} (h : Spanning p) (i : Fin 3) :
+    bit (bypass p) i = !(bit (entry p) i) := by
+  have table : ∀ k : Fin 3,
+      spanningPaths.all (fun v => bit (bypass v) k == !(bit (entry v) k)) = true := by decide
   exact beq_iff_eq.mp (List.all_eq_true.mp (table i) p ((checked_paths p).mpr h))
 
 end ThreeOr

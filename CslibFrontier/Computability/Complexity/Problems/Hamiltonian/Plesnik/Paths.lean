@@ -55,8 +55,11 @@ theorem mem_traces {V : Type} [DecidableEq V] {next : V → List V} {terminal : 
     · rw [traces, ite_eq_right visited, List.mem_append]
       constructor
       · rintro (stop|move)
-        · cases ends : terminal v <;> simp [ends] at stop
-          subst p; exact ⟨.stop visited ends, by simp⟩
+        · cases ends : terminal v
+          · simp only [ends, Bool.false_eq_true, ite_false, List.not_mem_nil] at stop
+          · simp only [ends, ite_true, List.mem_singleton] at stop
+            subst p
+            exact ⟨.stop visited ends, by simp⟩
         · obtain ⟨w, edge, added⟩ := List.mem_flatMap.mp move
           obtain ⟨tail, ht, rfl⟩ := List.mem_map.mp added
           obtain ⟨ok, len⟩ := (ih _ _ _).mp ht
@@ -84,7 +87,8 @@ structure TwoCover {n : Nat} (next : Fin n → List (Fin n)) (terminal : Fin n �
 def twoCovers {n : Nat} (next : Fin n → List (Fin n)) (terminal : Fin n → Bool) (a b : Fin n) :
     List (List (Fin n) × List (Fin n)) :=
   ([] :: traces next terminal n [] a).flatMap fun p =>
-    (([] :: traces next terminal n [] b).filter fun q => decide ((p++q).Perm (List.finRange n))).map (p,·)
+    (([] :: traces next terminal n [] b).filter fun q => decide ((p++q).Perm (List.finRange
+      n))).map (p,·)
 
 theorem mem_twoCovers {n : Nat} {next : Fin n → List (Fin n)} {terminal : Fin n → Bool}
     {a b : Fin n} {p q : List (Fin n)} :
@@ -96,7 +100,8 @@ theorem mem_twoCovers {n : Nat} {next : Fin n → List (Fin n)} {terminal : Fin 
     cases e
     obtain ⟨hq, perm⟩ := List.mem_filter.mp hv
     exact ⟨(List.mem_cons.mp hu).imp_right (fun z => ((mem_traces _ _ _ _).mp z).1),
-      (List.mem_cons.mp hq).imp_right (fun z => ((mem_traces _ _ _ _).mp z).1), of_decide_eq_true perm⟩
+      (List.mem_cons.mp hq).imp_right (fun z => ((mem_traces _ _ _ _).mp z).1),
+        of_decide_eq_true perm⟩
   · intro h
     have size := h.cover.length_eq
     simp only [List.length_append, List.length_finRange] at size

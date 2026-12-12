@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Graph
 public import CslibFrontier.Computability.Complexity.Problems.ExactThreeSAT
 import CslibFrontier.Logics.Propositional.CNF.Compact
-import Mathlib.Tactic.Ring
 
 /-!
 # Width-three CNF inputs to the routed Hamiltonian construction

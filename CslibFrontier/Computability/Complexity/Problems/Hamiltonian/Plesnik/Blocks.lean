@@ -75,25 +75,30 @@ def links {V I} (legal : V → List I → V → Prop) (root : V) : List (Block V
 def segment {V I} (D : Sum V I → Sum V I → Prop) (u : V) (p : List I) (v : V) :=
   Follow D (.inl v) (.inl u) (p.map Sum.inr)
 
-theorem links_expand {V I} (D : Sum V I → Sum V I → Prop) (root u : V) (p : List I) (xs : List (Block V I)) :
-    Follow D (.inl root) (.inl u) (p.map Sum.inr ++ expandBlocks xs) ↔ links (segment D) root ((u, p) :: xs) := by
+theorem links_expand {V I} (D : Sum V I → Sum V I → Prop) (root u : V)
+    (p : List I) (xs : List (Block V I)) :
+    Follow D (.inl root) (.inl u) (p.map Sum.inr ++ expandBlocks xs) ↔
+      links (segment D) root ((u, p) :: xs) := by
   induction xs generalizing u p with
   | nil => simp [expandBlocks, links, segment]
   | cons b xs ih =>
     obtain ⟨v, q⟩ := b
-    simp only [expandBlocks, follow_append, ih, links, List.head?_cons, Option.map_some, Option.getD_some]
+    simp only [expandBlocks, follow_append, ih, links, List.head?_cons, Option.map_some,
+      Option.getD_some]
     rfl
 
 def hostVertices {V I} (bs : List (Block V I)) := bs.map Prod.fst
 def internalVertices {V I} (bs : List (Block V I)) := bs.flatMap Prod.snd
 
 private theorem separate {V I} (bs : List (Block V I)) :
-    (expandBlocks bs).Perm ((hostVertices bs).map Sum.inl ++ (internalVertices bs).map Sum.inr) := by
+    (expandBlocks bs).Perm
+      ((hostVertices bs).map Sum.inl ++ (internalVertices bs).map Sum.inr) := by
   induction bs with
   | nil => exact .nil
   | cons b bs ih =>
     obtain ⟨u, p⟩ := b
-    simp only [expandBlocks, hostVertices, List.map_cons, internalVertices, List.flatMap_cons, List.map_append,
+    simp only [expandBlocks, hostVertices, List.map_cons, internalVertices, List.flatMap_cons,
+      List.map_append,
       List.cons_append]
     apply List.Perm.cons
     apply (ih.append_left _).trans
@@ -114,7 +119,8 @@ private theorem separate_covers {V I} (bs : List (Block V I)) :
   · intro h; exact ⟨fun v => by simpa using h (.inl v), fun i => by simpa using h (.inr i)⟩
   · rintro ⟨hv, hi⟩ (v|i) <;> simp_all
 
-structure BlockTour {V I} (D : Sum V I → Sum V I → Prop) (root : V) (bs : List (Block V I)) : Prop where
+structure BlockTour {V I} (D : Sum V I → Sum V I → Prop) (root : V)
+    (bs : List (Block V I)) : Prop where
   rootFirst : (bs.head?.map Prod.fst) = some root
   steps : links (segment D) root bs
   hostNodup : (hostVertices bs).Nodup
@@ -130,7 +136,8 @@ theorem block_tour_iff {V I} (D : Sum V I → Sum V I → Prop) (root : V) :
   constructor
   · rintro ⟨xs, t, nd, cov⟩
     let bs := splitBlocks root ([] : List I) xs
-    have eq : expandBlocks bs = .inl root :: xs := by simpa [bs] using expand_split root ([] : List I) xs
+    have eq : expandBlocks bs = .inl root :: xs := by
+      simpa [bs] using expand_split root ([] : List I) xs
     have unique := (separate_nodup bs).mp (eq ▸ nd)
     have full := (separate_covers bs).mp (eq ▸ cov)
     refine ⟨bs,?_,?_, unique.1, full.1, unique.2, full.2⟩

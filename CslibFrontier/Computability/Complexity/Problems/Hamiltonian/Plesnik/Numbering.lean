@@ -41,7 +41,8 @@ def fin (n : Nat) : Numbering (Fin n) := ⟨n, id, id, fun _ => rfl, fun _ => rf
 
 def sum (a : Numbering V) (b : Numbering W) : Numbering (Sum V W) where
   size := a.size + b.size
-  encode := Sum.elim (fun v => (a.encode v).castAdd b.size) (fun w => Fin.natAdd a.size (b.encode w))
+  encode := Sum.elim (fun v => (a.encode v).castAdd b.size)
+    (fun w => Fin.natAdd a.size (b.encode w))
   decode := Fin.addCases (fun i => Sum.inl (a.decode i)) (fun j => Sum.inr (b.decode j))
   left := by rintro (v|w) <;> simp [a.left, b.left]
   right := Fin.addCases (fun i => by simp [a.right]) (fun j => by simp [b.right])
@@ -128,7 +129,8 @@ def expandedNumbering {V : Type} (a : Numbering V) : (n : Nat) → Numbering (ex
   | 0 => a
   | n + 1 => expandedNumbering (a.sum (fin 8)) n
 
-theorem expanded_size {V : Type} (a : Numbering V) (n : Nat) : (expandedNumbering a n).size = a.size + 8 * n := by
+theorem expanded_size {V : Type} (a : Numbering V) (n : Nat) :
+    (expandedNumbering a n).size = a.size + 8 * n := by
   match n with
   | 0 => simp [expandedNumbering]
   | k + 1 =>
@@ -172,7 +174,8 @@ def program {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V → W) (a : Nu
     letI := step.decEq
     program step.graph (step.original ∘ loc) (installNumbering g a (op.map loc)) ops
 
-theorem program_size {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V → W) (a : Numbering W) (ops : List (Patch V)) :
+theorem program_size {W : Type} [DecidableEq W] (g : SlotGraph W) (loc : V → W)
+    (a : Numbering W) (ops : List (Patch V)) :
     (program g loc a ops).size = a.size + (ops.map added).sum := by
   match ops with
   | [] => simp [program]
@@ -273,7 +276,8 @@ private theorem mapTour {V W} {D : V → V → Prop} {E : W → W → Prop} (f :
     fun v => List.mem_map.mpr ⟨g v, all _, right v⟩⟩
 
 theorem renumber_cycle (num : Numbering V) (g : SlotGraph V) :
-    Tour.HamiltonianCycle (renumber num g).adj (renumber num g).root ↔ Tour.HamiltonianCycle g.adj g.root := by
+    Tour.HamiltonianCycle (renumber num g).adj (renumber num g).root ↔
+      Tour.HamiltonianCycle g.adj g.root := by
   constructor
   · intro cert
     have e (u v) (ok : (renumber num g).adj u v) : g.adj (num.decode u) (num.decode v) := by
@@ -304,7 +308,8 @@ theorem numbered_hamiltonian (F : Formula n) :
   ((numbering F).renumber_cycle _).trans (routed_hamiltonian F)
 
 theorem exact_size (F : Formula n) :
-    (numbering F).size = 24 * F.length + 2 * (relayNames F).length + 4 * n + 4 + ((routedProgram F).map Numbering.added).sum :=
+    (numbering F).size = 24 * F.length + 2 * (relayNames F).length + 4 * n + 4 +
+      ((routedProgram F).map Numbering.added).sum :=
   (Numbering.program_size _ _ _ _).trans (by rw [Numbering.base_size])
 
 end Layout

@@ -84,7 +84,8 @@ def admissible {V} (pick : V → Sum V Bool) (src : Bool → V) :=
 
 def target {V} (pick : V → Sum V Bool) (dst : Bool → V) (u : V) := (pick u).elim id dst
 
-private theorem forget_fixed {V} (pick : V → Sum V Bool) (src dst : Bool → V) (a b : Sum V (Fin 8)) :
+private theorem forget_fixed {V} (pick : V → Sum V Bool) (src dst : Bool →
+  V) (a b : Sum V (Fin 8)) :
     fixed pick src dst a b → insert (fun u v => pick u = .inl v) src dst a b := by
   cases a <;> cases b <;> try exact id
   rintro (⟨e, _, i⟩|⟨e, _, i⟩)
@@ -94,7 +95,9 @@ private theorem forget_fixed {V} (pick : V → Sum V Bool) (src dst : Bool → V
 private theorem fixed_body {V} (pick : V → Sum V Bool) (src dst : Bool → V) (u v : V) (s : Bool)
     (ok : admissible pick src) : segment (fixed pick src dst) u (body s) v ↔
       target pick dst u = v ∧ pick u = .inr s := by
-  cases s <;> simp +decide [body, top, bottom, segment, fixed, next, Follow]
+  cases s <;>
+    simp +decide only [segment, body, ↓reduceIte, top, bottom, Fin.isValue, List.map_cons,
+      List.map_nil, Follow, fixed, and_false, and_true, false_or, or_false, false_and, true_and]
   all_goals
     constructor
     · rintro ⟨⟨_, p⟩, rfl⟩
@@ -125,7 +128,8 @@ private theorem fixed_shape {V} (pick : V → Sum V Bool) (src dst : Bool → V)
       change pick b.1 = .inl v ↔ target pick dst b.1 = v ∧ ∃ z, pick b.1 = .inl z
       cases e : pick b.1 <;> simp [target, e]
     · simpa [allowed, nonempty] using fixed_body pick src dst u v s ok
-  rw [links_congr (s := fun x p v => target pick dst x = v ∧ allowed x p) norm, links_local, step_hosts]
+  rw [links_congr (s := fun x p v => target pick dst x = v ∧ allowed x p) norm, links_local,
+    step_hosts]
   apply and_congr_right
   intro _
   simp only [withStep, vacant, List.mem_append, List.mem_map, List.mem_cons, Prod.forall,
@@ -176,7 +180,8 @@ theorem fixed_iff {V} (pick : V → Sum V Bool) (src dst : Bool → V) (root : V
         · obtain ⟨_, eq⟩ := others _ (List.mem_append_left _ left); rw [bad] at eq; contradiction
         · rcases List.mem_cons.mp mid with same|right
           · rw [same, chosen] at bad; exact ne (Sum.inr.inj bad).symm
-          · obtain ⟨_, eq⟩ := others _ (List.mem_append_right _ right); rw [bad] at eq; contradiction
+          · obtain ⟨_, eq⟩ := others _ (List.mem_append_right _ right); rw [bad] at eq;
+            contradiction
       have named : pick (src s) = .inr s := ok u s chosen ▸ chosen
       cases s <;> simp [named, unchosen]
   · rintro ⟨⟨vs, steps, nd, covers⟩, xor⟩

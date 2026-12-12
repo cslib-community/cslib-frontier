@@ -55,7 +55,8 @@ def VarConsistency (p : Branch m r n → Bool) : Prop :=
   (∀ x, p (.variable x true) ≠ p (.variable x false)) ∧ p (.spare true) ≠ p (.spare false)
 
 theorem literal_link_iff (F : Formula n) (o : Occurrence F) (p : Branch F.length r n → Bool) :
-    agrees p (literalLink F o) ↔ p (.literal o.1 o.2) = p (.variable (target F o).1 (target F o).2) := by
+    agrees p (literalLink F o) ↔ p (.literal o.1 o.2) = p (.variable (target F o).1 (target F
+      o).2) := by
   dsimp [agrees, selected, literalLink]
   cases p (.literal o.1 o.2) <;> cases p (.variable (target F o).1 (target F o).2) <;> decide
 
@@ -94,7 +95,8 @@ theorem formula_modes (F : Formula n) (r : Nat) :
     have diff := opposite l.1
     refine ⟨i,?_⟩
     change p (.variable l.1 true) = l.2
-    cases s : l.2 <;> cases a : p (.variable l.1 true) <;> cases b : p (.variable l.1 false) <;> simp_all
+    cases s : l.2 <;> cases a : p (.variable l.1 true) <;> cases b : p (.variable l.1 false) <;>
+      simp_all
   · rintro ⟨v, yes⟩
     let p : Branch F.length r n → Bool
       | .literal j i => v (F[j.val] i).1 == (F[j.val] i).2

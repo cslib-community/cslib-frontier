@@ -33,22 +33,6 @@ def insert {V : Type} (ordinary : V → V → Prop) (src dst : Bool → V) :
   | .inr i, .inl v => (i = 3 ∧ v = dst true) ∨ (i = 4 ∧ v = dst false)
   | .inr i, .inr j => j ∈ next i
 
-private theorem length_le {α : Type} [DecidableEq α] {xs ys : List α} (nd : xs.Nodup)
-    (sub : ∀ a ∈ xs, a ∈ ys) : xs.length ≤ ys.length := by
-  induction xs generalizing ys with
-  | nil => simp
-  | cons a xs ih =>
-    obtain ⟨fresh, unique⟩ := List.nodup_cons.mp nd
-    have present := sub a (by simp)
-    have ihResult := ih (ys := ys.erase a) unique (by
-      intro x hx
-      have diff : x ≠ a := fun e => fresh (e ▸ hx)
-      rw [List.mem_erase_of_ne diff]
-      exact sub _ (by simp [hx]))
-    have e := List.length_erase_of_mem present
-    have pos := List.length_pos_iff.mpr (List.ne_nil_of_mem present)
-    simp; omega
-
 private theorem trace_inside {V : Type} {D : V → V → Prop} {src dst : Bool → V}
     {v : V} {i : Fin 8} {xs : List (Fin 8)}
     (walk : Follow (insert D src dst) (.inl v) (.inr i) (xs.map Sum.inr))
@@ -74,7 +58,8 @@ private theorem containing_one {V : Type} {D : V → V → Prop} {src dst : Bool
   | nil => contradiction
   | cons i xs =>
     obtain ⟨ingress, t⟩ := legal
-    have bounded := length_le (ys := List.finRange 8) nd (fun a _ => (by decide : ∀ z:Fin 8, z ∈ List.finRange 8) a)
+    have bounded := nd.length_le_of_subset (l₂ := List.finRange 8)
+      (fun a _ => List.mem_finRange a)
     simp only [List.length_finRange] at bounded
     have h := (mem_traces _ _ _ _).mpr ⟨trace_inside t nd [] (by simp), bounded⟩
     rcases ingress with ⟨_, rfl⟩|⟨_, rfl⟩
@@ -87,9 +72,10 @@ private theorem containing_one {V : Type} {D : V → V → Prop} {src dst : Bool
 
 def body (side : Bool) := if side then top else bottom
 
-private theorem body_legal {V : Type} (D : V → V → Prop) (src dst : Bool → V) (u v : V) (side : Bool) :
+private theorem body_legal {V : Type} (D : V → V → Prop) (src dst : Bool →
+  V) (u v : V) (side : Bool) :
     segment (insert D src dst) u (body side) v ↔ u = src side ∧ v = dst side := by
-  cases side <;> simp +decide [body, top, bottom, segment, insert, next, Follow]
+  cases side <;> simp +decide [body, top, bottom, segment, insert, Follow]
 
 private theorem body_all (side : Bool) : ∀ i : Fin 8, i ∈ body side := by cases side <;> decide
 private theorem body_nodup (side : Bool) : (body side).Nodup := by cases side <;> decide
@@ -111,7 +97,8 @@ def vacant {V I : Type} (xs : List V) : List (Block V I) := xs.map (fun u => (u,
 def withStep {V I : Type} (pre : List V) (u : V) (payload : List I) (post : List V) :=
   vacant pre ++ (u, payload) :: vacant post
 
-def old {V : Type} (D : V → V → Prop) (src dst : Bool → V) (u : V) (token : List Bool) (v : V) : Prop :=
+def old {V : Type} (D : V → V → Prop) (src dst : Bool → V) (u : V) (token : List Bool) (v : V) :
+  Prop :=
   (token = [] ∧ D u v) ∨ ∃ side, token = [side] ∧ u = src side ∧ v = dst side
 
 def CoupledHamiltonian {V : Type} (D : V → V → Prop) (src dst : Bool → V) (root : V) : Prop :=
@@ -135,7 +122,8 @@ theorem only_block {V : Type} {D : V → V → Prop} {src dst : Bool → V}
     apply List.eq_nil_iff_forall_not_mem.mpr
     intro i here
     exact apart i (e ▸ body_all side i) i (List.mem_flatMap.mpr ⟨t, ht, here⟩) rfl
-  have vac (xs : List (Block V (Fin 8))) (hs : ∀ t ∈ xs, t ∈ pre++post) : xs = vacant (xs.map Prod.fst) := by
+  have vac (xs : List (Block V (Fin 8))) (hs : ∀ t ∈ xs, t ∈ pre++post) : xs = vacant (xs.map
+    Prod.fst) := by
     unfold vacant
     rw [List.map_map]
     calc
@@ -166,7 +154,8 @@ theorem step_hosts {V I} (xs : List V) (u : V) (p : List I) (ys : List V) :
 
 theorem step_inside {V I} (xs : List V) (u : V) (p : List I) (ys : List V) :
     internalVertices (withStep xs u p ys) = p := by
-  have empty (as : List V) : as.flatMap (fun _ => ([] : List I)) = [] := by induction as <;> simp_all
+  have empty (as : List V) : as.flatMap (fun _ => ([] : List I)) = [] := by induction as <;>
+    simp_all
   simp [withStep, internalVertices, vacant, List.flatMap_map, empty]
 
 private theorem filled_iff {V : Type} (D : V → V → Prop) (src dst : Bool → V) (root : V)
@@ -176,7 +165,8 @@ private theorem filled_iff {V : Type} (D : V → V → Prop) (src dst : Bool →
   have nilStep (a b : V) : segment (insert D src dst) a [] b ↔ old D src dst a [] b := by
     change D a b ↔ _
     simp [old]
-  have filled (a b : V) : segment (insert D src dst) a (body side) b ↔ old D src dst a [side] b := by
+  have filled (a b : V) : segment (insert D src dst) a (body side) b ↔
+    old D src dst a [side] b := by
     rw [body_legal]
     simp [old]
   have outer (xs : List V) : links (segment (insert D src dst)) root (vacant xs) ↔
@@ -185,15 +175,16 @@ private theorem filled_iff {V : Type} (D : V → V → Prop) (src dst : Bool →
     | nil => rfl
     | cons a xs ih =>
       change (_ ∧ links _ _ (vacant xs)) ↔ (_ ∧ links _ _ (vacant xs))
-      simp only [vacant_head, nilStep, ih]
+      simp only [nilStep, ih]
       cases xs <;> rfl
   induction pre with
   | nil =>
     change (_ ∧ links _ _ (vacant post)) ↔ (_ ∧ links _ _ (vacant post))
     simp only [vacant_head, filled, outer]
   | cons a pre ih =>
-    change (_ ∧ links _ _ (withStep pre u (body side) post)) ↔ (_ ∧ links _ _ (withStep pre u [side] post))
-    simp only [step_head, nilStep, ih]
+    change (_ ∧ links _ _ (withStep pre u (body side) post)) ↔ (_ ∧
+      links _ _ (withStep pre u [side] post))
+    simp only [nilStep, ih]
     cases pre <;> rfl
 
 /-- Substitution in an arbitrary host. A Hamiltonian tour of the expanded

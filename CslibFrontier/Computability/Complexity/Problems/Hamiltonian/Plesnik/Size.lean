@@ -48,18 +48,21 @@ theorem program_length (F : Formula n) :
   let ops := fun j : Fin (columns F) =>
     slabOps (j.val % 2 == 0) (spanLink F j) ((scheduleLayers F)[j.val]?.getD []) (orderAt F j.val)
   have bound (j) : (ops j).length ≤ width F := by
-    have eq : (orderAt F j.val).length = width F := (route_perm _ _).length_eq.trans (occurrence_count F)
+    have eq : (orderAt F j.val).length = width F := (route_perm _ _).length_eq.trans
+      (occurrence_count F)
     rw [←eq];exact slab_length _ _ _ _
   have size (xs : List (Fin (columns F))) : (xs.flatMap ops).length ≤ xs.length * width F := by
     induction xs with
     | nil => simp
-    | cons a xs ih => simp only [List.flatMap_cons, List.length_append, List.length_cons, Nat.succ_mul]
+    | cons a xs ih => simp only [List.flatMap_cons, List.length_append, List.length_cons,
+      Nat.succ_mul]
                       have := bound a;omega
   have union := size (List.finRange (columns F))
   have targets := (grouped_perm F).length_eq.trans (occurrence_count F)
   simp only [List.length_finRange] at union
   dsimp only [ops] at union
-  simp only [routedProgram, List.length_append, List.length_map, List.length_reverse, List.length_finRange, targets, List.length_singleton]
+  simp only [routedProgram, List.length_append, List.length_map, List.length_reverse,
+    List.length_finRange, targets, List.length_singleton]
   omega
 
 /-- A polynomial in the two explicit input parameters, the number of variable
@@ -108,18 +111,21 @@ theorem mem_arcs (g : SlotGraph (Fin k)) (u v : Fin k) (b : Bool) :
       List.mem_map.mpr ⟨b, List.mem_filter.mpr ⟨by cases b <;> simp, en⟩, rfl⟩⟩
 
 theorem arc_bound (g : SlotGraph (Fin k)) : (arcs g).length ≤ 2 * k := by
-  let outgoing := fun u : Fin k => ([false, true].filter (fun b => g.enabled u b)).map (fun b => ((u, b), g.dest u b))
+  let outgoing := fun u : Fin k => ([false, true].filter (fun b => g.enabled u b)).map (fun b =>
+    ((u, b), g.dest u b))
   have bound (xs : List (Fin k)) : (xs.flatMap outgoing).length ≤ 2 * xs.length := by
     induction xs with
     | nil => simp
     | cons u rest ih =>
       have size := List.length_filter_le (fun b => g.enabled u b) [false, true]
       change _ ≤ 2 at size
-      simp only [List.flatMap_cons, List.length_append, List.length_cons, Nat.mul_succ, outgoing, List.length_map] at *
+      simp only [List.flatMap_cons, List.length_append, List.length_cons, Nat.mul_succ, outgoing,
+        List.length_map] at *
       omega
   simpa [arcs, outgoing] using bound (List.finRange k)
 
-theorem output_arc_bound (F : Formula n) : (arcs (numberedGraph F)).length ≤ 2 * vertexBound n F.length :=
+theorem output_arc_bound (F : Formula n) : (arcs (numberedGraph F)).length ≤ 2 * vertexBound n
+  F.length :=
   Nat.le_trans (arc_bound _) (Nat.mul_le_mul_left 2 (numbered_vertex_bound F))
 
 end Layout
