@@ -266,7 +266,7 @@ example :
   have hsound := bdlop_linProof_relaxedSound (B_c := 1) sampleKey com₁ com₂ com₃
     (poly1 2) (poly1 3) (poly1 1) msg
     (fun i => by fin_cases i; simp [c₁]) (fun i => by fin_cases i; simp [c₂]) hunit hcomp₁ hcomp₂
-  exact ⟨hcomp₁, hsim, hunit, hsound.2.2.2⟩
+  exact ⟨hcomp₁, hsim, hunit, hsound.relation⟩
 
 private theorem vec3_abs_le_one {a b c : ℤ}
     (ha : |a| ≤ 1 := by decide) (hb : |b| ≤ 1 := by decide) (hc : |c| ≤ 1 := by decide) :
@@ -444,8 +444,8 @@ example :
   have hsound := bdlop_mulProof_relaxedSound (B_c := 1) sampleKey com₁ com₂ com₃ msg
     hc1 hc2 hc3 hu₁₂ hu₁₃ hu₂₃ hv1 hv2 hv3
   have hleft := hsound.resolve_right (by simpa using no_small_sis_16)
-  exact ⟨mulWitness_nonzero.1, mulWitness_nonzero.2.1, mulWitness_nonzero.2.2.1,
-    mulWitness_nonzero.2.2.2.1, mulWitness_nonzero.2.2.2.2, hv1, hsim, hu₁₂, hleft.2.2.2⟩
+  obtain ⟨hct₁, hct₂, hw₁, hw₀, hv⟩ := mulWitness_nonzero
+  exact ⟨hct₁, hct₂, hw₁, hw₀, hv, hv1, hsim, hu₁₂, hleft.relation⟩
 
 /-- Positive witness for `bdlop_relaxedOpening_of_augmentedSolution`: embedding `r₁ = ![1, 1, 0]`
 for `com₁` as `w = Fin.snoc r₁ 1` yields a `ModuleSIS.IsSolution` of
@@ -537,8 +537,8 @@ example :
           (bdlopMulRespond y₁ y₂ y₃ y₀ r₁ r₂ r₃ r₀ c) := by
   intro r₁ r₂ r₃ r₀ y₁ y₂ y₃ y₀ com₁ com₂ com₃Bad msg c
   refine ⟨?_, ?_⟩
-  · intro ⟨hu, _⟩
-    obtain ⟨u, hu'⟩ := hu
+  · intro h
+    obtain ⟨u, hu'⟩ := h.isUnit_fBar
     have h1 : (0 : Negacyclic (ZMod 65537) 1) * ↑u⁻¹ = 1 := by
       have h0 : Negacyclic.castPoly (q := 65537) (Negacyclic.ofCoeffs (0 : Fin 1 → ℤ)) = 0 := by
         ext i
@@ -551,7 +551,7 @@ example :
     revert h01
     decide
   · intro hv
-    have heq := congrArg (fun p : Negacyclic (ZMod 65537) 1 => p.coeffs 0) hv.2.2.2.2
+    have heq := congrArg (fun p : Negacyclic (ZMod 65537) 1 => p.coeffs 0) hv.relation_eq
     change (bdlopMaskedEval sampleKey com₁ c _ * bdlopMaskedEval sampleKey com₂ c _).coeffs 0 -
       (Negacyclic.castPoly (q := 65537) (Negacyclic.ofCoeffs c) *
         bdlopMaskedEval sampleKey com₃Bad c _).coeffs 0 -
@@ -571,3 +571,24 @@ example :
       moduleSISMap_sampleA2_vec3, moduleSISMap_sampleA2_vec3] at heq
     revert heq
     decide
+
+/-- External-`module` unfolding and non-vacuity witnesses for `BDLOPBindingAdversary.IsPPT`:
+downstream modules can unfold `𝒜.IsPPT` definitionally and construct a concrete PPT adversary. -/
+example :
+    let zeroOp : BDLOPRelaxedOpening 1 65537 1 1 3 :=
+      { fBar := 0, r := 0, m := 0 }
+    let zeroOut : BDLOPBindingOutput 1 65537 1 1 3 :=
+      { com := { t₁ := 0, t₂ := 0 }, opening₁ := zeroOp, opening₂ := zeroOp }
+    let 𝒜 : BDLOPBindingAdversary (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+        (fun _ => 65537) := fun _ _ => pure zeroOut
+    (𝒜.IsPPT ↔
+      Cslib.Probability.IsPPTOn
+        (BDLOPBindingInput.encInput (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1)
+          (fun _ => 65537))
+        Turing.MultiTapeTM.encBits fun x => encodeBDLOPBindingOutput <$> 𝒜 x.secParam x.key) ∧
+      𝒜.IsPPT := by
+  intro zeroOp zeroOut 𝒜
+  refine ⟨Iff.rfl, ?_⟩
+  change Cslib.Probability.IsPPTOn _ _ fun _ => pure (encodeBDLOPBindingOutput zeroOut)
+  exact (Turing.MultiTapeTM.ComputableInPolyTime.const
+    (encodeBDLOPBindingOutput zeroOut)).isPPTOn

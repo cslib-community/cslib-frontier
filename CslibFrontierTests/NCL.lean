@@ -240,4 +240,20 @@ example : Emit.program ⟨⟨[vertex], 9⟩, [], []⟩ [] =
 -- The routing and cap loops use the input bit list rather than the binary edge-count field.
 example : Emit.program ⟨⟨[], 1000000⟩, [], []⟩ [] = [] := rfl
 
+-- Cross-module definitional unfolding checks for exposed planarization helpers.
+example (g : AndOrGraph) (h : g.Valid) (hl : g.graph.LoopFree) (e : Fin g.edgeCount)
+    (v : (Planar.planarizeDiagram g h).Vtx Prim.interp) :
+    Planar.planarizeDiagramEdge g h e =
+      planeEdge (List.ofFn g.graph) (Planar.ofFn_wellFormed g.graph h.2.2) e ∧
+    Planar.planarizeEdge g h e =
+      compileEdgeEquiv Prim.interp (Planar.planarizeDiagram g h)
+        (Planar.planarizeDiagramEdge g h e) ∧
+    Planar.planarizeSimulation g h hl =
+      (Planar.planarizeDiagramSimulation g h hl).trans
+        (compileSimulation Prim.interp (Planar.planarizeDiagram g h)) ∧
+    Planar.planarizeVertexOrigin g h v =
+      VertexOrigin.mapVertices (Planar.vertexEquiv g.graph)
+        (planeVertexOrigin (List.ofFn g.graph) (Planar.ofFn_wellFormed g.graph h.2.2) v) :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
 end CslibFrontierTests.NCLPlanarEmission

@@ -24,6 +24,8 @@ public section
 
 namespace Cslib.Complexity.Graph.RotationCertificate
 
+open Cslib.PermutationTable (walk)
+
 /-- List a cycle from its chosen start, stopping before its first return. The table length
 funds every walk, including malformed tables and oversized binary starts. -/
 @[expose] def cycleWord (c : RotationCertificate) (start : ℕ) : List ℕ :=
@@ -34,10 +36,9 @@ funds every walk, including malformed tables and oversized binary starts. -/
 /-- Iterating an accepted raw table agrees with iterating the existing decoded rotation. -/
 theorem walk_index {G : Graph} {c : RotationCertificate}
     (h : verifyRotation G c = true) (d : Dart G) (steps : ℕ) :
-    walk c.successor steps d.index = (((decode G c h).rotate)^[steps] d).index := by
-  have hs : Function.Semiconj (Dart.index (G := G)) (decode G c h).rotate
-      (fun i => c.successor.getD i 0) := index_decode_rotate h
-  exact (hs.iterate_right steps d).symm
+    walk c.successor steps d.index = (((decode G c h).rotate)^[steps] d).index :=
+  PermutationTable.walk_eq_iterate (decode G c h).rotate c.successor
+    (fun a => (index_decode_rotate h a).symm) steps d
 
 /-- A computed word is precisely one directed decoded vertex cycle, with no repeated start
 at its end. The period is proved bounded by the accepted table's actual dart count. -/

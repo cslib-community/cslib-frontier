@@ -264,22 +264,29 @@ formula size is at most `(19 / P³) * formulaSize f + 4`, with shrinkage exponen
 theorem expect_formulaSize_comp_hashFill_le {ι Y : Type*} [Fintype ι] [Fintype Y]
     [DecidableEq Y] [Nonempty Y] {h : ι → Fin n → Y} {d : ℕ}
     (hh : Probability.IsKWiseIndependentHash d h) (decode : Y → Option Bool)
-    {P q : ℚ≥0} (hP : 1 ≤ P) (hn : P ^ 2 ≤ n) (hdP : P ^ 3 ≤ d)
+    {P q : ℚ≥0} (hP : 0 < P) (hn : P ^ 2 ≤ n) (hdP : P ^ 3 ≤ d)
     (hp : (𝔼 y, if decode y = none then (1 : ℚ≥0) else 0) = (P ^ 2)⁻¹)
     (hq : ∀ b : Bool, (𝔼 y, if decode y = some b then (1 : ℚ≥0) else 0) = q)
     (f : BooleanFunction n) :
     (𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0)) ≤
       (19 / P ^ 3) * formulaSize f + 4 := by
-  have hc : (1 : ℚ≥0) ≤ P ^ 3 := by
-    simpa using pow_le_pow_left₀ (by decide : (0 : ℚ≥0) ≤ 1) hP 3
+  have hP2_pos : (0 : ℚ≥0) < P ^ 2 := pow_pos hP 2
+  have hP2_inv_le : (P ^ 2)⁻¹ ≤ 1 := by
+    rw [← hp, ← Fintype.expect_const (ι := Y) (1 : ℚ≥0)]
+    refine Finset.expect_le_expect fun y _ => ?_
+    split_ifs <;> norm_num
+  have hP2_ge : (1 : ℚ≥0) ≤ P ^ 2 := by
+    rwa [inv_le_one₀ hP2_pos] at hP2_inv_le
+  have hP1 : (1 : ℚ≥0) ≤ P :=
+    (one_le_pow_iff_of_nonneg hP.le (by decide : (2 : ℕ) ≠ 0)).mp hP2_ge
+  have hc : (1 : ℚ≥0) ≤ P ^ 3 := one_le_pow₀ hP1
   have hd : 1 ≤ d := by exact_mod_cast hc.trans hdP
-  have hP0 : (0 : ℚ≥0) < P := (by decide : (0 : ℚ≥0) < 1).trans_le hP
   have hind : ∀ G : Formula signature n,
       (𝔼 y : Fin n → Y, (formulaSize (G.eval interpretation ∘
         PartialAssignment.fill (fun j => decode (y j))) : ℝ)) ≤
         (3 / (P : ℝ) ^ 3) * (G.leafSize : ℝ) + 1 := by
     intro G
-    have hQ := expect_formulaSize_comp_independent_le decode hP0 hn hp hq (G.eval interpretation)
+    have hQ := expect_formulaSize_comp_independent_le decode hP hn hp hq (G.eval interpretation)
     have hG : (formulaSize (G.eval interpretation) : ℚ≥0) ≤ G.leafSize := by
       exact_mod_cast formulaSize_le (F := G) (fun _ => rfl)
     have hQ' : (𝔼 y : Fin n → Y, (formulaSize (G.eval interpretation ∘
@@ -299,7 +306,7 @@ theorem expect_formulaSize_comp_hashFill_le {ι Y : Type*} [Fintype ι] [Fintype
   have hR := expect_formulaSize_comp_hashFill_le_of_independent (n := n) hd hh decode
     (by positivity) hind f
   have hdP_R : (P : ℝ) ^ 3 ≤ (d : ℝ) := by exact_mod_cast hdP
-  have hP3_pos : (0 : ℝ) < (P : ℝ) ^ 3 := by exact_mod_cast pow_pos hP0 3
+  have hP3_pos : (0 : ℝ) < (P : ℝ) ^ 3 := by exact_mod_cast pow_pos hP 3
   have h8 : (8 : ℝ) / (d : ℝ) ≤ 8 / (P : ℝ) ^ 3 :=
     div_le_div_of_nonneg_left (by norm_num) hP3_pos hdP_R
   have hL0 : (0 : ℝ) ≤ (formulaSize f : ℝ) := Nat.cast_nonneg _
