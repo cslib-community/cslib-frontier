@@ -1454,8 +1454,9 @@ private theorem isHeavy_of_bridge_shatter {ends : E → Sym2 V}
       (hCab_eq ▸ self_mem_compOf ends F a)).1
   have hrk_eq_Fc : cycleRank ends Fc = cycleRank ends (insert e Fc) := by
     have hle := numComponents_le_card_add_one hG Fc
+    have h0 := numComponents_empty hG
     have hnc := (insert_edge_of_not_reachable heNotFc hab hreach_ab_Fc).1
-    simp only [cycleRank, Finset.card_insert_of_notMem heNotFc, hnc]
+    simp only [cycleRank, Finset.card_insert_of_notMem heNotFc, hnc, h0]
     omega
   rwa [hrk_eq_Fc]
 
@@ -1668,9 +1669,8 @@ private theorem count_step_bridge {ends : E → Sym2 V}
           fun σ hσ => hHeavy σ hHeavyU hσ
   · exact count_step_bridge_small heF hab hreach hUbig hCab_eq hUcard hUodd hUeven hstep_branch
 
-private theorem heavy_union_bound {ends : E → Sym2 V} (hG : (toSimpleGraph ends).Connected)
-    {χ : V → Bool} {k : ℕ} {W : Finset V} (hWcard : W.card = 3 * k + 1)
-    (P : CNF.ResolutionDAG (CNF.tseitinFormula ends χ)) :
+private theorem heavy_union_bound {ends : E → Sym2 V} {χ : V → Bool} {k : ℕ} {W : Finset V}
+    (hWcard : W.card = 3 * k + 1) (P : CNF.ResolutionDAG (CNF.tseitinFormula ends χ)) :
     let IsHeavy (w : Fin P.size) : Prop := k < 3 * cycleRank ends (CNF.clauseVars (P.clause w))
     let hitsHeavy (σ : E → Bool) : Prop := ∃ w : Fin P.size, IsHeavy w ∧ (P.clause w).eval σ = false
     2 ^ (k / 3 + 1) *
@@ -1715,7 +1715,7 @@ private theorem heavy_union_bound {ends : E → Sym2 V} (hG : (toSimpleGraph end
                       (cycleSpace ends (CNF.clauseVars (P.clause w))).card :=
                     Nat.mul_le_mul (Nat.pow_le_pow_right two_pos (by omega))
                       (singleDefectExt_subset_of_eval_false v₀ (P.clause w))
-                _ = (cycleSpace ends ∅).card := two_pow_cycleRank_mul_card_cycleSpace hG _
+                _ = (cycleSpace ends ∅).card := two_pow_cycleRank_mul_card_cycleSpace _
           _ = (Finset.univ.filter IsHeavy).card * (cycleSpace ends ∅).card := by simp
           _ ≤ P.size * (cycleSpace ends ∅).card :=
               Nat.mul_le_mul_right _ ((Finset.card_filter_le _ _).trans (by simp))
@@ -1825,7 +1825,7 @@ private theorem two_pow_le_of_bridgeless_regular {ends : E → Sym2 V}
       obtain ⟨x, -, rfl⟩ := Finset.mem_image.1 hU
       exact absurd (huniv_comp x) hne)
   simp only [List.toFinset_nil, Finset.univ_inter] at hlow
-  have hup := heavy_union_bound hG hW.1 P
+  have hup := heavy_union_bound hW.1 P
   have hcomb : (2 * k + 1) * 2 ^ (k / 3 + 1) * (cycleSpace ends ∅).card ≤
       (3 * k + 1) * P.size * (cycleSpace ends ∅).card := by
     calc (2 * k + 1) * 2 ^ (k / 3 + 1) * (cycleSpace ends ∅).card

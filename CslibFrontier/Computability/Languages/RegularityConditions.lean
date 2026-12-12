@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Computability.Languages.SyntacticMonoid
 public import Mathlib.Order.WellQuasiOrder
 
+import CslibFrontier.Computability.Languages.RegularLanguage
 import CslibFrontier.Foundations.Order.WellQuasiOrdersHigmanLemmaAndKruskalTreeTheorem
 import Mathlib.Computability.MyhillNerode
 
@@ -117,19 +118,6 @@ variable {α : Type u}
   ∃ p : ℕ, 1 ≤ p ∧ ∀ x ∈ L, p ≤ x.length →
     ∃ a b c : List α, x = a ++ b ++ c ∧ a.length + b.length ≤ p ∧ b ≠ [] ∧
       ({a} * {b}∗ * {c} : _root_.Language α) ≤ L
-
-/-- Membership in the Kleene-star singleton `{b}∗` is equivalent to being an iterated copy
-`(List.replicate k b).flatten`. -/
-private theorem mem_kstar_singleton_iff {b y : List α} :
-    y ∈ ({b} : _root_.Language α)∗ ↔ ∃ k : ℕ, y = (List.replicate k b).flatten := by
-  rw [Language.mem_kstar]
-  constructor
-  · rintro ⟨S, rfl, hS⟩
-    refine ⟨S.length, congrArg List.flatten ?_⟩
-    exact List.eq_replicate_iff.mpr ⟨rfl, fun z hz => Set.mem_singleton_iff.mp (hS z hz)⟩
-  · rintro ⟨k, rfl⟩
-    exact ⟨List.replicate k b, rfl, fun z hz =>
-      Set.mem_singleton_iff.mpr (List.eq_of_mem_replicate hz)⟩
 
 /-- Membership in `{a} * {b}∗ * {c}` is equivalent to being `a ++ (List.replicate k b).flatten ++ c`
 for some `k : ℕ`. -/

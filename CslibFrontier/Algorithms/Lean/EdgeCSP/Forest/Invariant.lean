@@ -181,12 +181,12 @@ theorem copy_unique (hg : Grown sem f rs es) {a b : Arc F}
   | nil => simp [Log.arcs] at ha
   | @cons es e hp hv hu hf hn hfe hs ih =>
     have hcase : ∀ c ∈ Log.arcs (e :: es),
-        c ∈ es.arcs ∨ (c.time = es.length ∧ c.copy = (e.input.1, es.length)) := by
+        c ∈ es.arcs ∨ (c.time = es.length ∧ c.copy = ⟨e.input.1, es.length⟩) := by
       intro c hc
       simp only [Log.arcs, List.mem_cons, List.mem_append, List.mem_map] at hc
       rcases hc with rfl | ⟨o, ho, rfl⟩ | hc
       · exact Or.inr ⟨rfl, rfl⟩
-      · exact Or.inr ⟨rfl, Prod.ext ((mem_partners sem f _ _).mp (hfe o ho)).1.symm rfl⟩
+      · exact Or.inr ⟨rfl, Copy.ext ((mem_partners sem f _ _).mp (hfe o ho)).1.symm rfl⟩
       · exact Or.inl hc
     rcases hcase a ha with ha | ⟨hat, hac⟩ <;>
       rcases hcase b hb with hb | ⟨hbt, hbc⟩
@@ -198,7 +198,7 @@ theorem copy_unique (hg : Grown sem f rs es) {a b : Arc F}
 /-- The source's timestamp-compatible topological order, witnessed by an explicit finite
 rank. Equal ranks of unrelated roots are harmless and can be broken by the existing DAG API. -/
 theorem ordered (hg : Grown sem f rs es) : (es.toDAG rs).Ordered := by
-  refine ⟨?_, ⟨Sum.elim es.birth (fun c => 2 * c.2 + 1), ?_⟩⟩
+  refine ⟨?_, ⟨Sum.elim es.birth (fun c => 2 * c.time + 1), ?_⟩⟩
   · intro c hc d hd ht
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hc)
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hd)
@@ -217,7 +217,7 @@ theorem feasible (hg : Grown sem f rs es) (hf : ValidLabeling sem f)
   induction hg with
   | nil => simp [Log.arcs] at ha
   | @cons es e _ _ _ _ _ hfe _ ih =>
-    have ht : a.time = b.time := congrArg Prod.snd hc
+    have ht : a.time = b.time := congrArg Copy.time hc
     simp only [Log.arcs, List.mem_cons, List.mem_append, List.mem_map] at ha hb
     rcases ha with rfl | ⟨o, ho, rfl⟩ | ha
     · rcases hb with rfl | ⟨o, ho, rfl⟩ | hb

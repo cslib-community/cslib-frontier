@@ -235,6 +235,27 @@ example {w : ℕ} (x : Data 4) (n : ℕ) (ha : x.regs a = n) (hfit : Fits w (n +
   wram_exec * [hfit, h1]
   wram_simp
 
+/-- `regs_frame` projection-reduces `{ x with mem := mb }.regs` via the `Simp.main` fallback,
+including when the RHS is an open metavariable. -/
+example (x : Data 4) (mb : ℕ → ℕ) (n : ℕ) (ha : x.regs a = n) :
+    ({ x with mem := mb }).regs a = n ∧ ∃ z : Data 4, z.regs a = n + 1 := by
+  refine ⟨by regs_frame, ?_⟩
+  obtain ⟨z, hz⟩ := exists_succ { x with mem := mb } (by regs_frame)
+  exact ⟨z, hz⟩
+
+/-- `regs_frame` and `wram_exec *` peel `Data.set` chains when the frame's register count (`23 + 9`)
+is definitionally equal to, rather than syntactically identical to, the state's count (`32`). -/
+example {w : ℕ} (x : Data 32) (v : Data (23 + 9)) (n : ℕ)
+    (hacc : x.regs (10 : Fin 32) = n)
+    (hfr : ∀ (i : Fin (23 + 9)), i.val < 2 ∨ 9 ≤ i.val →
+      v.regs i = ((x.set (2 : Fin 32) 1).set (3 : Fin 32) 2).regs i) :
+    v.regs (10 : Fin (23 + 9)) = n ∧
+      WP (B := .standard) w (.op (.copy (11 : Fin (23 + 9)) (10 : Fin (23 + 9)))) v
+        (fun z _ => z.regs (11 : Fin (23 + 9)) = n) := by
+  refine ⟨by regs_frame, ?_⟩
+  wram_exec *
+  rfl
+
 /-! ## Nothing is left behind
 
 Whether a code preserves a register is decided by the kernel, on a lemma added for the purpose.
