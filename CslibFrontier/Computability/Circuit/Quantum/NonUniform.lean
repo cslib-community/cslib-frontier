@@ -11,18 +11,18 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Circuit.Quantum.Code
 public import CslibFrontier.Computability.Complexity.Classes.BQP
-public import CslibFrontier.Computability.Complexity.Classes.BQP.Amplification
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
+import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Computability.Circuit.Quantum.Reversible.Resources
 import CslibFrontier.Computability.Circuit.Quantum.WidthCompaction
+import CslibFrontier.Computability.Complexity.Classes.BQP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.BQP.Time
+import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Substitution
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Oracle
-import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
@@ -52,10 +52,6 @@ finite Hadamard–Toffoli gate set `Cslib.Quantum.GateCode` (`{H, NOT, CNOT, Tof
   `Cslib.Complexity.BQPPolyOn.compl`: complement closure.
 * `Cslib.Complexity.exists_compact_gateCodes_of_mem_BQPSIZE`: width compaction to
   `w ≤ max n 1 + 3 * s n` via `Cslib.Quantum.compactGateCodes_exists`.
-* `Cslib.Complexity.exists_amplified_gateCodes`: non-uniform error reduction to `≤ 2 ^ (-m)` via
-  `Cslib.Quantum.Amplify.codes`.
-* `Cslib.Complexity.paddedLang_mem_BQPPoly`: fixed-length prefix-padded union `paddedLang A` lies
-  in `BQPPoly` whenever `A ∈ BQPPoly`.
 * `Cslib.Complexity.PWithOracle_subset_BQPPoly`,
   `Cslib.Complexity.PWithOracle_subset_BQPPolyOn_of_mem_BQPPolyOn`: **Turing closure of
   `BQP/poly`**: if `A ∈ BQP/poly`, then `P^A ⊆ BQP/poly`.
@@ -206,7 +202,7 @@ theorem BQP_subset_BQPPoly : BQP encBits ⊆ BQPPoly := by
   simp only [UniformCircuitFamily.acceptProb, encBits_apply, hx] at h
   exact h
 
-/-! ### 2. Width compaction and non-uniform error amplification -/
+/-! ### 2. Width compaction -/
 
 /-- **Active-qubit width compaction for `BQPSIZE`**: every circuit of size `≤ s n` on unconstrained
 width compresses to width `w ≤ max n 1 + 3 * s n` with the same gate count and acceptance
@@ -221,97 +217,94 @@ theorem exists_compact_gateCodes_of_mem_BQPSIZE {s : ℕ → ℕ} {L : Language 
         (x ∉ L → Quantum.acceptProb w gs x ≤ 1 / 3) := by
   obtain ⟨w, gs, hw, hlen, hwf, hdec⟩ := hL n
   obtain ⟨w', gs', hw'1, hw'2, hglen, hwf', hprob⟩ :=
-    Quantum.compactGateCodes_exists hw hwf
+    Quantum.compactGateCodes_exists (le_trans (le_max_right n 1) hw) hwf
   refine ⟨w', gs', hw'1, hw'2.trans (by omega), hglen.symm ▸ hlen, hwf', fun x hx => ?_⟩
   have heq : Quantum.acceptProb w' gs' x = Quantum.acceptProb w gs x := hprob x hx
   rw [heq]
   exact hdec x hx
 
-/-- **Non-uniform quantum error reduction**: amplifies any well-formed `(2/3, 1/3)` quantum circuit
-`(w, gs)` on length-`n` inputs to error at most `2 ^ (-m)` using `12 * m` parallel copies and a
-reversible majority vote (`Cslib.Quantum.Amplify.codes`). -/
-theorem exists_amplified_gateCodes {n w m : ℕ} {gs : List GateCode} {L : Language Bool}
-    (hw : max n 1 ≤ w) (hwf : ∀ g ∈ gs, g.WellFormed w)
-    (hdec : ∀ x : List Bool, x.length = n →
-      (x ∈ L → 2 / 3 ≤ Quantum.acceptProb w gs x) ∧
-      (x ∉ L → Quantum.acceptProb w gs x ≤ 1 / 3)) :
-    let w' := Amplify.width w (12 * m) (6 * m)
-    let gs' := Amplify.codes n w (12 * m) (6 * m) gs
-    max n 1 ≤ w' ∧
-    gs'.length = 12 * m * n + 12 * m * gs.length + 36 * m * (6 * m + 1) + 4 ∧
-    (∀ g ∈ gs', g.WellFormed w') ∧
-    ∀ x : List Bool, x.length = n →
-      (x ∈ L → 1 - ((2 : ℝ) ^ m)⁻¹ ≤ Quantum.acceptProb w' gs' x) ∧
-      (x ∉ L → Quantum.acceptProb w' gs' x ≤ ((2 : ℝ) ^ m)⁻¹) := by
-  have hn : n ≤ w := le_trans (le_max_left n 1) hw
-  have hw0 : 0 < w := lt_of_lt_of_le (by omega) hw
-  refine ⟨?_, ?_, ?_, fun x hx => ?_⟩
-  · have h1 : w ≤ Amplify.base w (12 * m) := Amplify.le_base
-    have h2 : Amplify.base w (12 * m) < Amplify.width w (12 * m) (6 * m) := Amplify.base_lt_width
-    omega
-  · simpa only [show 3 * (12 * m) = 36 * m by ring] using
-      Amplify.length_codes n w (12 * m) (6 * m) gs
-  · intro g hg
-    unfold Amplify.codes at hg
-    rcases List.mem_append.mp hg with hg | hg
-    · exact (Amplify.isClassical_copyCodes hn Amplify.base_lt_width.le g hg).2
-    rcases List.mem_append.mp hg with hg | hg
-    · obtain ⟨j, hj, hg⟩ := List.mem_flatMap.mp hg
-      obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
-      exact (hwf g₀ hg₀).shift (Amplify.block_le_width (List.mem_range.mp hj))
-    · exact (Amplify.isClassical_counter_swap hw0 g hg).2
-  · have hprob := acceptProb_threshold_codes (t := 6 * m) (k := 2 * (6 * m)) hw0 hn hwf x hx
-    have hsum_bern (p : ℝ) : ∑ c : Bool, (if c then p else 1 - p) = 1 := by simp
-    set p := Quantum.acceptProb w gs x
-    have hp0 : 0 ≤ p := acceptProb_nonneg w gs x
-    have hp1 : p ≤ 1 := acceptProb_le_one w gs x
-    have hq : ∀ c : Bool, 0 ≤ if c then p else 1 - p := fun c => by cases c <;> simp <;> linarith
-    have he8 := eight_ninths_pow_le m
-    have h12 : 12 * m = 2 * (6 * m) := by ring
-    constructor
-    · intro hxL
-      have hge : 2 / 3 ≤ p := (hdec x hx).1 hxL
-      have hbad := sum_prod_le_of_card_filter_le (fun c : Bool => if c then p else 1 - p) hq
-        (hsum_bern p) {true} (by simpa using (by linarith : (2 : ℝ) ≤ 3 * p)) (6 * m)
-      simp only [Finset.mem_singleton] at hbad
-      have htotal := (Fintype.sum_pow (fun c : Bool => if c then p else 1 - p) (2 * (6 * m))).symm
-      rw [hsum_bern, one_pow, ← Finset.sum_filter_add_sum_filter_not Finset.univ
-        (fun b : Fin (2 * (6 * m)) → Bool => 6 * m < (Finset.univ.filter fun j => b j = true).card)]
-        at htotal
-      simp only [not_lt] at htotal
-      rw [h12, hprob]
-      linarith
-    · intro hxL
-      have hle : p ≤ 1 / 3 := (hdec x hx).2 hxL
-      have hbad := sum_prod_le_of_card_filter_le (fun c : Bool => if c then p else 1 - p) hq
-        (hsum_bern p) {false} (by simpa using (by linarith : (2 : ℝ) ≤ 3 * (1 - p))) (6 * m)
-      simp only [Finset.mem_singleton] at hbad
-      rw [h12, hprob]
-      refine (le_trans (Finset.sum_le_sum_of_subset_of_nonneg (fun b hb => ?_)
-        fun b _ _ => Finset.prod_nonneg fun j _ => hq _) hbad).trans he8
-      rw [Finset.mem_filter] at hb ⊢
-      refine ⟨Finset.mem_univ _, ?_⟩
-      have hsum := Finset.card_filter_add_card_filter_not
-        (s := (Finset.univ : Finset (Fin (2 * (6 * m))))) (fun j => b j = true)
-      have he : (Finset.univ.filter fun j => ¬b j = true) =
-          Finset.univ.filter fun j => b j = false := by ext j; simp
-      rw [he, Finset.card_univ, Fintype.card_fin] at hsum
-      omega
-
-/-! ### 3. Fixed-length `10*`-delimited padding `paddedLang` and `P^A ⊆ BQP/poly` -/
+/-! ### 3. Turing closure `P^{BQP/poly} ⊆ BQP/poly` -/
 
 /-- Fixed-length `10*`-delimited padded language of `A`: bitstrings whose canonical query
 decoding `Cslib.Quantum.decodeQueryWord` yields `some w` with `w ∈ A`. -/
-@[expose] def paddedLang (A : Language Bool) : Language Bool :=
+private def paddedLang (A : Language Bool) : Language Bool :=
   {u | ∃ w ∈ A, decodeQueryWord u = some w}
 
-theorem encodeQueryWord_mem_paddedLang_iff {A : Language Bool} {a : ℕ} {w : List Bool}
+private theorem encodeQueryWord_mem_paddedLang_iff {A : Language Bool} {a : ℕ} {w : List Bool}
     (hw : w.length < a) :
     encodeQueryWord a w ∈ paddedLang A ↔ w ∈ A := by
   change (∃ w' ∈ A, decodeQueryWord (encodeQueryWord a w) = some w') ↔ w ∈ A
   simp [decodeQueryWord_encodeQueryWord hw]
 
-/-! #### Internal reversible-circuit and padding plumbing -/
+private theorem decodeQueryWord_eq_iff_pad (u : List Bool) :
+    match decodeQueryWord u with
+    | none => u = List.replicate u.length false
+    | some w => ∃ k, u = w ++ true :: List.replicate k false := by
+  induction u with
+  | nil => rfl
+  | cons b bs ih =>
+    cases h : decodeQueryWord bs with
+    | none =>
+      rw [h] at ih
+      cases b
+      · simp only [decodeQueryWord_cons, decodeQueryStep, h, Option.elim_none,
+          Bool.false_eq_true, ↓reduceIte, List.length_cons, List.replicate_succ]
+        exact congrArg (false :: ·) ih
+      · simp only [decodeQueryWord_cons, decodeQueryStep, h, Option.elim_none, ↓reduceIte]
+        exact ⟨bs.length, by simpa using congrArg (true :: ·) ih⟩
+    | some w =>
+      rw [h] at ih
+      simp only [decodeQueryWord_cons, decodeQueryStep, h, Option.elim_some]
+      obtain ⟨k, hk⟩ := ih
+      exact ⟨k, by rw [hk]; rfl⟩
+
+private theorem decodeQueryWord_some_spec {u w : List Bool} (h : decodeQueryWord u = some w) :
+    w.length < u.length ∧ u.take w.length = w ∧ u.getD w.length false = true ∧
+    ∀ r, w.length < r → r < u.length → u.getD r false = false := by
+  have hpad := decodeQueryWord_eq_iff_pad u
+  rw [h] at hpad
+  obtain ⟨k, hu_eq⟩ := hpad
+  have hlen : u.length = w.length + 1 + k := by
+    rw [hu_eq]
+    simp only [List.length_append, List.length_cons, List.length_replicate]
+    omega
+  refine ⟨by omega, by rw [hu_eq, List.take_left], ?_, fun r hr1 hr2 => ?_⟩
+  · rw [List.getD_eq_getElem _ _ (by omega)]
+    simp [hu_eq]
+  · rw [List.getD_eq_getElem _ _ hr2]
+    simp only [hu_eq, List.getElem_append_right (by omega : w.length ≤ r), List.getElem_cons,
+      show r - w.length ≠ 0 by omega, ↓reduceDIte, List.getElem_replicate]
+
+private theorem toffoli_branch_step {N raw : ℕ} (dst ctrl : ℕ) (hdst : dst < N) (hctrl : ctrl < N)
+    (hraw : raw < N) (h1 : dst ≠ ctrl) (h2 : dst ≠ raw) (h3 : ctrl ≠ raw)
+    (rest : List GateCode) (X1 : Fin N → Bool) (hX1_raw : X1 ⟨raw, hraw⟩ = false) (b : Bool) :
+    let Xb := if b then Function.update X1 ⟨raw, hraw⟩ true else X1
+    let Yb := classicalRun [(false, dst, [ctrl, raw])] Xb
+    Circuit.eval (Circuit.ofCodes N ((false, dst, [ctrl, raw]) :: rest)) (ket Xb) =
+      Circuit.eval (Circuit.ofCodes N rest) (ket Yb) ∧
+    readBit Yb dst = (readBit X1 dst ^^ (readBit X1 ctrl && b)) ∧
+    (∀ p, p ≠ dst → p ≠ raw → readBit Yb p = readBit X1 p) := by
+  dsimp only
+  set Xb := if b then Function.update X1 ⟨raw, hraw⟩ true else X1
+  have hcl : IsClassical N [(false, dst, [ctrl, raw])] := fun g hg => by
+    rw [List.mem_singleton.mp hg]
+    exact ⟨rfl, wellFormed_toffoli hdst hctrl hraw h1 h2 h3⟩
+  have hXb (p : ℕ) : readBit Xb p = if p = raw then b else readBit X1 p := by
+    cases b
+    · change readBit X1 p = if p = raw then false else readBit X1 p
+      split_ifs with hp
+      · rw [hp, readBit_of_lt X1 hraw, hX1_raw]
+      · rfl
+    · change readBit (Function.update X1 ⟨raw, hraw⟩ true) p = _
+      simp [readBit_update]
+  refine ⟨?_, ?_, fun p hp1 hp2 => ?_⟩
+  · rw [show (false, dst, [ctrl, raw]) :: rest = [(false, dst, [ctrl, raw])] ++ rest from rfl,
+      Circuit.ofCodes_append, Quantum.Circuit.eval_append, Circuit.eval_ofCodes_ket hcl]
+  · simp only [classicalRun_cons, classicalRun_nil, readBit_classicalStep, target_mk, controls_mk,
+      List.all_cons, List.all_nil, Bool.and_true, hdst, and_true, decide_true, Bool.true_and, hXb,
+      h2, h3, ↓reduceIte]
+  · simp only [classicalRun_cons, classicalRun_nil, readBit_classicalStep, target_mk, controls_mk,
+      hp1, false_and, decide_false, Bool.false_and, Bool.xor_false, hXb, hp2, ↓reduceIte]
 
 private theorem range_map_add_cons (m ℓ : ℕ) :
     (List.range (m + 1)).map (· + ℓ) = ℓ :: (List.range m).map (· + (ℓ + 1)) := by
@@ -322,721 +315,585 @@ private theorem range_map_add_cons (m ℓ : ℕ) :
     simp only [List.getElem_map, List.getElem_range, List.getElem_cons_succ]
     omega
 
-/-- Shifted multi-output reversible compilation of a De Morgan circuit code. -/
-private def shiftRevCodes (inWires outWires : List ℕ) (ws : ℕ)
-    (code : List (Op × List ℕ) × List ℕ) : List GateCode :=
-  let m := inWires.length
-  let z := m + code.1.length
-  ((List.range m).map fun i => (false, ws + i, [inWires.getD i 0])) ++
-    (Reversible.codes m z code.1).map (shift ws) ++
-    ((List.range outWires.length).map fun j =>
-      (false, outWires.getD j 0, [ws + Reversible.outQubit z (code.2.getD j 0)]))
+private theorem length_flatMap_range_le {α : Type*} (k c : ℕ) (f : ℕ → List α)
+    (hf : ∀ i < k, (f i).length ≤ c) :
+    ((List.range k).flatMap f).length ≤ k * c := by
+  rw [List.length_flatMap]
+  calc ((List.range k).map fun i => (f i).length).sum
+      ≤ ((List.range k).map fun _ => c).sum :=
+        List.sum_le_sum fun i hi => hf i (List.mem_range.mp hi)
+    _ = k * c := by simp [List.map_const', List.sum_replicate]
 
-private theorem length_shiftRevCodes_le (inWires outWires : List ℕ) (ws : ℕ)
-    (code : List (Op × List ℕ) × List ℕ) :
-    (shiftRevCodes inWires outWires ws code).length ≤
-      inWires.length + 3 * code.1.length + outWires.length := by
-  unfold shiftRevCodes
-  have h := Reversible.length_codes_le inWires.length (inWires.length + code.1.length) code.1
-  simp only [List.length_append, List.length_map, List.length_range]
+private theorem comp_blockEmb_eq_inputState {N o W : ℕ} (ho : o + W ≤ N)
+    {X : Fin N → Bool} {w : List Bool} (hw : w.length ≤ W)
+    (hblk : ∀ r < W, readBit X (o + r) = w.getD r false) :
+    X ∘ blockEmb o ho = inputState W w := by
+  refine funext_readBit fun r => ?_
+  by_cases hr : r < W
+  · rw [readBit_of_lt _ hr, Function.comp_apply,
+      ← readBit_fin X (blockEmb o ho ⟨r, hr⟩), blockEmb_apply_val, Nat.add_comm,
+      hblk r hr, readBit_inputState hw]
+  · rw [readBit_of_le _ (not_lt.mp hr), readBit_of_le _ (not_lt.mp hr)]
+
+private theorem qubits_disj_map_shift {gs : List GateCode} {o base W : ℕ} (h : base + W ≤ o) :
+    ∀ g ∈ gs.map (shift o), ∀ q ∈ GateCode.qubits g, q < base ∨ base + W ≤ q := by
+  intro g hg q hq
+  obtain ⟨g₀, _, rfl⟩ := List.mem_map.mp hg
+  rw [qubits_shift] at hq
+  obtain ⟨q₀, _, rfl⟩ := List.mem_map.mp hq
   omega
 
-private theorem isClassical_shiftRevCodes {N : ℕ} (inWires outWires : List ℕ) (ws : ℕ)
-    (code : List (Op × List ℕ) × List ℕ)
-    (hws : ws + inWires.length + code.1.length < N)
-    (hin : ∀ i < inWires.length, inWires.getD i 0 < N ∧
-      ∀ k ≤ inWires.length + code.1.length, inWires.getD i 0 ≠ ws + k)
-    (hout : ∀ j < outWires.length, outWires.getD j 0 < N ∧
-      ∀ k ≤ inWires.length + code.1.length, outWires.getD j 0 ≠ ws + k) :
-    IsClassical N (shiftRevCodes inWires outWires ws code) := by
-  unfold shiftRevCodes
-  refine IsClassical.append.mpr ⟨IsClassical.append.mpr ⟨?_, ?_⟩, ?_⟩
-  · intro g hg
-    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
-    have hi' := List.mem_range.mp hi
-    obtain ⟨h1, h2⟩ := hin i hi'
-    exact ⟨rfl, wellFormed_cnot (by omega) h1 (h2 i (by omega)).symm⟩
-  · intro g hg
-    obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
-    have hcl := Reversible.isClassical_codes (W := inWires.length + code.1.length + 1) le_rfl
-      (by omega) g₀ hg₀
-    refine ⟨by rcases g₀ with ⟨b, t, cs⟩; exact hcl.1, ?_⟩
-    exact hcl.2.shift (by omega : ws + (inWires.length + code.1.length + 1) ≤ N)
-  · intro g hg
-    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg
-    obtain ⟨h1, h2⟩ := hout j (List.mem_range.mp hj)
-    have hle : Reversible.outQubit (inWires.length + code.1.length) (code.2.getD j 0) ≤
-        inWires.length + code.1.length := Nat.min_le_left _ _
-    exact ⟨rfl, wellFormed_cnot h1 (by omega) (h2 _ hle)⟩
+private theorem qubits_disj_swapCodes {a base W : ℕ} (h0 : 0 < base)
+    (ha : a < base ∨ base + W ≤ a) :
+    ∀ g ∈ swapCodes a, ∀ q ∈ GateCode.qubits g, q < base ∨ base + W ≤ q := by
+  intro g hg q hq
+  simp only [swapCodes, swapWireCodes, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl | rfl | rfl <;>
+    (simp only [GateCode.qubits, List.mem_cons, List.not_mem_nil, or_false] at hq; omega)
 
-private theorem readBit_classicalRun_shiftRevCodes {N : ℕ} (inWires outWires : List ℕ) (ws : ℕ)
-    (code : List (Op × List ℕ) × List ℕ)
-    (hws : ws + inWires.length + code.1.length < N)
-    (hin : ∀ i < inWires.length, inWires.getD i 0 < N ∧
-      ∀ k ≤ inWires.length + code.1.length, inWires.getD i 0 ≠ ws + k)
-    (hout : ∀ j < outWires.length, outWires.getD j 0 < N ∧
-      ∀ k ≤ inWires.length + code.1.length, outWires.getD j 0 ≠ ws + k)
-    (hout_nd : outWires.Nodup) (X : Fin N → Bool)
-    (hXws : ∀ k ≤ inWires.length + code.1.length, readBit X (ws + k) = false)
-    (hXout : ∀ j < outWires.length, readBit X (outWires.getD j 0) = false) :
-    let Y := classicalRun (shiftRevCodes inWires outWires ws code) X
-    (∀ j < outWires.length, readBit Y (outWires.getD j 0) =
-      evalOutput (inWires.map (readBit X)) code.1 (code.2.getD j 0)) ∧
-    (∀ p, p ∉ outWires → (p < ws ∨ ws + inWires.length + code.1.length < p) →
-      readBit Y p = readBit X p) := by
-  set m := inWires.length
-  set z := m + code.1.length
-  have hcopyIn := readBit_classicalRun_cnotCopy (m := N) (k := m)
-    (fun i => ws + i) (fun i => inWires.getD i 0) (fun i hi => by omega)
-    (fun i hi => (hin i hi).1) (fun _ _ _ _ h => by omega)
-    (fun i hi j hj => ((hin j hj).2 i (by omega)).symm) X
-  set X1 := classicalRun ((List.range m).map fun i => (false, ws + i, [inWires.getD i 0])) X
-  set X2 := classicalRun ((Reversible.codes m z code.1).map (shift ws)) X1
-  have hX1 (p : ℕ) : readBit X1 p =
-      if ws ≤ p ∧ p < ws + m then readBit X (inWires.getD (p - ws) 0) else readBit X p := by
-    split_ifs with hp
-    · have h := hcopyIn.2.1 (p - ws) (by omega)
-      have hXp : readBit X p = false := by
-        simpa [show ws + (p - ws) = p by omega] using hXws (p - ws) (by omega)
-      rw [show ws + (p - ws) = p by omega, hXp, Bool.false_xor] at h
-      exact h
-    · exact hcopyIn.2.2 p fun i hi => by omega
-  have hX2 (p : ℕ) : readBit X2 p =
-      if ws ≤ p ∧ p < ws + (z + 1) then
-        (evalCode interpretation false (inWires.map (readBit X)) code.1).getD (p - ws) false
-      else readBit X p := by
-    rw [readBit_classicalRun_map_shift (m := z + 1) (o := ws) (by omega)
-      (Reversible.isClassical_codes le_rfl (by omega)) X1 p]
-    split_ifs with hp
-    · refine Reversible.readBit_classicalRun_codes (n := m) (z := z) (W := z + 1) le_rfl
-        (by omega) (xs := inWires.map (readBit X)) (by simp [m]) (fun q => ?_) (p - ws)
-      by_cases hqW : q < z + 1
-      · rw [readBit_of_lt _ hqW, Function.comp_apply,
-          ← readBit_fin X1 (blockEmb ws (by omega) ⟨q, hqW⟩), blockEmb_apply_val, hX1]
-        simp only
-        by_cases hqm : q < m
-        · rw [ite_eq_left (by omega), show q + ws - ws = q by omega,
-            List.getD_eq_getElem (inWires.map (readBit X)) false (by simp [m, hqm]),
-            List.getElem_map, List.getD_eq_getElem inWires 0 hqm]
-        · rw [ite_eq_right (by omega), show q + ws = ws + q by omega, hXws q (by omega),
-            List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp; omega)]
-          rfl
-      · rw [readBit_of_le _ (not_lt.mp hqW), List.getD_eq_getElem?_getD,
-          List.getElem?_eq_none (by simp; omega)]
-        rfl
-    · rw [hX1 p, ite_eq_right (by omega)]
-  have hcopyOut := readBit_classicalRun_cnotCopy (m := N) (k := outWires.length)
-    (fun j => outWires.getD j 0) (fun j => ws + Reversible.outQubit z (code.2.getD j 0))
-    (fun j hj => (hout j hj).1)
-    (fun j _ => by
-      have : Reversible.outQubit z (code.2.getD j 0) ≤ z := Nat.min_le_left z _
-      omega)
-    (fun i hi j hj heq => by
-      rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj] at heq
-      exact (List.Nodup.getElem_inj_iff hout_nd).mp heq)
-    (fun i hi j _ => (hout i hi).2 _ (Nat.min_le_left _ _)) X2
-  dsimp only
-  rw [shiftRevCodes, classicalRun_append, classicalRun_append]
-  refine ⟨fun j hj => ?_, fun p hp_out hp_ws => ?_⟩
-  · have hX2_oj : readBit X2 (outWires.getD j 0) = false := by
-      rw [hX2, ite_eq_right (fun ⟨h1, h2⟩ =>
-        (hout j hj).2 (outWires.getD j 0 - ws) (by omega) (by omega))]
-      exact hXout j hj
-    have hle : Reversible.outQubit z (code.2.getD j 0) ≤ z := Nat.min_le_left _ _
-    have hlen_eval : (evalCode interpretation false (inWires.map (readBit X)) code.1).length = z :=
-      by simp [z, m]
-    rw [hcopyOut.2.1 j hj, hX2_oj, Bool.false_xor, hX2, ite_eq_left (by omega),
-      Nat.add_sub_cancel_left]
-    unfold evalOutput Reversible.outQubit
-    rcases le_or_gt z (code.2.getD j 0) with h | h
-    · rw [min_eq_left h, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
-    · rw [min_eq_right h.le]
-  · rw [hcopyOut.2.2 p fun j hj heq =>
-      hp_out (by rw [heq, List.getD_eq_getElem _ _ hj]; exact List.getElem_mem hj),
-      hX2 p, ite_eq_right (by omega)]
+/-! #### Direct `4n`-gate backward last-`true` mask and `paddedLang_mem_BQPPoly` -/
 
-private theorem shiftRevCodes_disj {inWires outWires : List ℕ} {ws base W : ℕ}
-    {code : List (Op × List ℕ) × List ℕ}
-    (hin_lt : ∀ a ∈ inWires, a < base) (hws_ge : base + W ≤ ws)
-    (hout_ge : ∀ a ∈ outWires, base + W ≤ a) :
-    ∀ g ∈ shiftRevCodes inWires outWires ws code,
-      (∀ r < W, target g ≠ base + r) ∧ ∀ c ∈ controls g, ∀ r < W, c ≠ base + r := by
-  intro g hg
-  unfold shiftRevCodes at hg
-  rcases List.mem_append.mp hg with hg | hg
-  · rcases List.mem_append.mp hg with hg | hg
-    · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hg
-      have ha' := List.mem_range.mp ha
-      have hlt : inWires.getD a 0 < base := by
-        rw [List.getD_eq_getElem _ _ ha']
-        exact hin_lt _ (List.getElem_mem ha')
-      exact ⟨fun r hr => by dsimp only [target_mk]; omega,
-        fun c hc r hr => by rw [List.mem_singleton.mp hc]; omega⟩
-    · obtain ⟨g₀, _, rfl⟩ := List.mem_map.mp hg
-      rcases g₀ with ⟨b, t, cs⟩
-      exact ⟨fun r hr => by simp [shift, GateCode.relabel]; omega, fun c hc r hr => by
-        simp only [shift, GateCode.relabel, controls_mk, List.mem_map] at hc
-        obtain ⟨c', _, rfl⟩ := hc
-        omega⟩
-  · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hg
-    have ha' := List.mem_range.mp ha
-    have hge : base + W ≤ outWires.getD a 0 := by
-      rw [List.getD_eq_getElem _ _ ha']
-      exact hout_ge _ (List.getElem_mem ha')
-    exact ⟨fun r hr => by dsimp only [target_mk]; omega,
-      fun c hc r hr => by rw [List.mem_singleton.mp hc]; omega⟩
+/-- Four classical gates updating the backward last-`true` scan at position `ℓ < n`:
+with `seen` at wire `2 * n` and `flag[ℓ]` at wire `n + ℓ`, sets `flag[ℓ] := u[ℓ] ∧ ¬seen`
+and then `seen := seen ∨ u[ℓ]`. -/
+private def padMaskStep (n ℓ : ℕ) : List GateCode :=
+  [(false, 2 * n, []), (false, n + ℓ, [ℓ, 2 * n]), (false, 2 * n, []), (false, 2 * n, [n + ℓ])]
 
-private theorem shiftRevCodes_swapCodes_disj {inWires : List ℕ} {ws outW base W : ℕ}
-    {code : List (Op × List ℕ) × List ℕ}
-    (hin_lt : ∀ a ∈ inWires, a < base) (hws_ge : base + W ≤ ws) (hout_ge : base + W ≤ outW)
-    (hbase_pos : 1 ≤ base) :
-    ∀ g ∈ shiftRevCodes inWires [outW] ws code ++ swapCodes outW,
-      (∀ r < W, target g ≠ base + r) ∧ ∀ c ∈ controls g, ∀ r < W, c ≠ base + r := by
-  intro g hg
-  rcases List.mem_append.mp hg with hg | hg
-  · exact shiftRevCodes_disj hin_lt hws_ge (by simpa using hout_ge) g hg
-  · simp only [swapCodes, swapWireCodes, List.mem_cons, List.not_mem_nil, or_false] at hg
-    rcases hg with rfl | rfl | rfl <;>
-      exact ⟨fun r hr => by dsimp only [target_mk]; omega,
-        fun c hc r hr => by rw [List.mem_singleton.mp hc]; omega⟩
+/-- `4 * n`-gate classical circuit computing the one-hot indicator `flag[ℓ]` (at wire `n + ℓ`) of
+the last `true` bit in wires `0 .. n - 1`, using scratch wire `2 * n`. -/
+private def padMaskCodes (n : ℕ) : List GateCode :=
+  (List.range n).flatMap fun k => padMaskStep n (n - 1 - k)
 
-private theorem isClassical_shiftRevCodes_range_swap {N M ws outW : ℕ}
-    {code : List (Op × List ℕ) × List ℕ}
-    (hM_ws : M ≤ ws) (hws_out : ws + M + code.1.length < outW) (hout_N : outW < N) :
-    IsClassical N (shiftRevCodes (List.range M) [outW] ws code ++ swapCodes outW) := by
-  refine IsClassical.append.mpr ⟨isClassical_shiftRevCodes _ _ _ _ (by simp; omega)
-    (fun i hi => by
-      simp only [List.length_range] at hi
-      rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_range]
-      exact ⟨by omega, fun k _ => by omega⟩)
-    (fun j hj => by
-      simp only [List.length_singleton] at hj
-      obtain rfl : j = 0 := by omega
-      simp only [List.getD_cons_zero]
-      exact ⟨by omega, fun k hk => by simp only [List.length_range] at hk; omega⟩),
-    isClassical_swapCodes (by omega) hout_N⟩
-
-private theorem eval_shiftRevCodes_range_swap {N M ws outW : ℕ}
-    (C : Circuits.Circuit signature M 1)
-    (hM_ws : M ≤ ws) (hws_out : ws + M + C.code.1.length < outW) (hout_N : outW < N)
-    (X : Fin N → Bool) (hXws : ∀ p, ws ≤ p → p < N → readBit X p = false)
-    (xFin : Fin M → Bool) (hxFin : (List.range M).map (readBit X) = List.ofFn xFin) :
-    measureProb (Circuit.eval (Circuit.ofCodes N
-        (shiftRevCodes (List.range M) [outW] ws C.code ++ swapCodes outW)) (ket X)) (accepting N) =
-      if C.eval interpretation xFin 0 then 1 else 0 := by
-  have hcl := isClassical_shiftRevCodes_range_swap hM_ws hws_out hout_N
-  rw [Circuit.eval_ofCodes_ket hcl, measureProb_ket]
-  refine if_congr ?_ rfl rfl
-  have hN0 : 0 < N := by omega
-  rw [mem_accepting hN0, ← readBit_fin (classicalRun _ X) ⟨0, hN0⟩, classicalRun_append,
-    readBit_classicalRun_swapCodes (by omega) hout_N]
-  have hrev := readBit_classicalRun_shiftRevCodes (N := N) (List.range M) [outW] ws C.code
-    (by simp; omega)
-    (fun i hi => by
-      simp only [List.length_range] at hi
-      rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_range]
-      exact ⟨by omega, fun k _ => by omega⟩)
-    (fun j hj => by
-      simp only [List.length_singleton] at hj
-      obtain rfl : j = 0 := by omega
-      simp only [List.getD_cons_zero]
-      exact ⟨by omega, fun k hk => by simp only [List.length_range] at hk; omega⟩)
-    (List.nodup_singleton outW) X
-    (fun k hk => hXws _ (by omega) (by simp only [List.length_range] at hk; omega))
-    (fun j hj => by
-      simp only [List.length_singleton] at hj
-      obtain rfl : j = 0 := by omega
-      simp only [List.getD_cons_zero]
-      exact hXws outW (by omega) hout_N)
-  have hout := hrev.1 0 (by simp)
-  simp only [List.getD_cons_zero] at hout
-  rw [hout, hxFin, show C.code.2.getD 0 0 = (C.outputs 0).toNat by simp [Circuits.Circuit.code],
-    ← Circuits.Circuit.eval_eq_evalOutput]
-
-/-- Classical selector for `paddedLang`: finds the unique index `ℓ < n` of the last `true` bit in
-the first `n` bits of `ur` and returns bit `n + ℓ` (`false` if none exists). -/
-private def padSelect (n : ℕ) (ur : List Bool) : Bool :=
-  ((List.range n).find? fun ℓ =>
-    ur.getD ℓ false && ((List.range n).all fun j => decide (j ≤ ℓ) || !ur.getD j false)).elim
-    false fun ℓ => ur.getD (n + ℓ) false
-
-private theorem computableInPolyTime_padSelect :
-    ComputableInPolyTime (fun p : ℕ × List Bool => [padSelect p.1 p.2])
-      (encProd encUnary encBits) encBits := by
-  polytime [padSelect]
-
-private theorem padSelect_eq_of_padWord {n : ℕ} {w res : List Bool} {k : ℕ}
-    (hu : (w ++ true :: List.replicate k false).length = n) :
-    padSelect n ((w ++ true :: List.replicate k false) ++ res) = res.getD w.length false := by
-  set u := w ++ true :: List.replicate k false
-  have hwlt : w.length < n := by simp [u] at hu; omega
-  have hget_u (j : ℕ) (hj : j < n) : (u ++ res).getD j false = u.getD j false := by
-    rw [List.getD_eq_getElem _ _ (by simp [hu]; omega),
-      List.getElem_append_left (by omega), ← List.getD_eq_getElem _ _ (by omega)]
-  have hgt_false (j : ℕ) (hj1 : w.length < j) (hj2 : j < n) : u.getD j false = false := by
-    rw [List.getD_eq_getElem _ _ (by omega)]
-    simp only [u, List.getElem_append_right (by omega : w.length ≤ j), List.getElem_cons,
-      show j - w.length ≠ 0 by omega, ↓reduceDIte, List.getElem_replicate]
-  have hpred (ℓ : ℕ) (hℓ : ℓ < n) :
-      ((u ++ res).getD ℓ false &&
-        ((List.range n).all fun j => decide (j ≤ ℓ) || !(u ++ res).getD j false)) =
-      decide (ℓ = w.length) := by
-    rw [Bool.eq_iff_iff, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]
-    constructor
-    · rintro ⟨h1, hall⟩
-      rw [hget_u ℓ hℓ] at h1
-      by_contra hne
-      rcases lt_or_gt_of_ne hne with hlt | hgt
-      · have htrue : (u ++ res).getD w.length false = true := by
-          rw [hget_u w.length hwlt]
-          simp [u, List.getD_eq_getElem?_getD]
-        have h := hall w.length (List.mem_range.mpr hwlt)
-        rw [htrue, Bool.not_true, Bool.or_false, decide_eq_true_eq] at h
-        omega
-      · rw [hgt_false ℓ hgt hℓ] at h1
-        exact Bool.false_ne_true h1
-    · rintro rfl
-      refine ⟨by rw [hget_u w.length hwlt]; simp [u, List.getD_eq_getElem?_getD], fun j hj => ?_⟩
-      by_cases hle : j ≤ w.length
-      · simp [hle]
-      · rw [hget_u j (List.mem_range.mp hj), hgt_false j (by omega) (List.mem_range.mp hj)]
-        simp
-  have hfind : ((List.range n).find? fun ℓ =>
-      (u ++ res).getD ℓ false &&
-        ((List.range n).all fun j => decide (j ≤ ℓ) || !(u ++ res).getD j false)) =
-      some w.length :=
-    List.find?_range_eq_some.mpr ⟨by rw [hpred w.length hwlt]; simp, List.mem_range.mpr hwlt,
-      fun j hj => by rw [hpred j (by omega), decide_eq_false (by omega)]; rfl⟩
-  unfold padSelect
-  rw [hfind, Option.elim_some]
-  by_cases hwr : w.length < res.length
-  · rw [List.getD_eq_getElem _ _ (by simp [hu]; omega),
-      List.getElem_append_right (by omega), List.getD_eq_getElem _ _ hwr]
-    congr 1
+private theorem isClassical_padMaskCodes {N n : ℕ} (hN : 2 * n < N) :
+    IsClassical N (padMaskCodes n) := by
+  refine IsClassical.flatMap fun k hk g hg => ?_
+  have hℓ : n - 1 - k < n := by
+    have := List.mem_range.mp hk
     omega
-  · rw [List.getD_eq_default _ _ (by simp [hu]; omega), List.getD_eq_default _ _ (by omega)]
+  simp only [padMaskStep, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl | rfl | rfl | rfl
+  · exact ⟨rfl, by simp [WellFormed, hN]⟩
+  · exact ⟨rfl, wellFormed_toffoli (by omega) (by omega) hN (by omega) (by omega) (by omega)⟩
+  · exact ⟨rfl, by simp [WellFormed, hN]⟩
+  · exact ⟨rfl, wellFormed_cnot hN (by omega) (by omega)⟩
 
-private theorem padSelect_eq_false_of_all_false {n : ℕ} {u res : List Bool}
-    (hu : u.length = n) (hfalse : ∀ i < n, u.getD i false = false) :
-    padSelect n (u ++ res) = false := by
-  have hfind : ((List.range n).find? fun ℓ =>
-      (u ++ res).getD ℓ false &&
-        ((List.range n).all fun j => decide (j ≤ ℓ) || !(u ++ res).getD j false)) = none := by
-    rw [List.find?_eq_none]
-    intro ℓ hℓ
-    have hℓ' := List.mem_range.mp hℓ
-    have hget : (u ++ res).getD ℓ false = false := by
-      rw [List.getD_eq_getElem _ _ (by simp [hu]; omega),
-        List.getElem_append_left (by omega), ← List.getD_eq_getElem _ _ (by omega)]
-      exact hfalse ℓ hℓ'
-    rw [hget]
-    simp only [Bool.false_and, Bool.false_eq_true, not_false_eq_true]
-  unfold padSelect
-  rw [hfind]
-  rfl
-
-private theorem eq_replicate_false_of_not_padWord {u : List Bool}
-    (h : ¬ ∃ (w : List Bool) (k : ℕ), u = w ++ true :: List.replicate k false) :
-    (∀ i < u.length, u.getD i false = false) ∧ ∀ (A : Language Bool), u ∉ paddedLang A := by
-  have hall_f : ∀ i < u.length, u.getD i false = false := by
-    intro i hi
+private theorem readBit_classicalRun_padMaskCodes {N n : ℕ} (hN : 2 * n < N) {u : List Bool}
+    (hu : u.length = n) :
+    let Y := classicalRun (padMaskCodes n) (inputState N u)
+    (∀ i < n, readBit Y i = u.getD i false) ∧
+    (∀ p, 2 * n < p → readBit Y p = false) ∧
+    (∀ ℓ < n, readBit Y (n + ℓ) = decide ((decodeQueryWord u).map List.length = some ℓ)) := by
+  have hstep_sem (ℓ : ℕ) (hℓ : ℓ < n) (X : Fin N → Bool) (hfl : readBit X (n + ℓ) = false)
+      (p : ℕ) :
+      readBit (classicalRun (padMaskStep n ℓ) X) p =
+        if p = n + ℓ then readBit X ℓ && !readBit X (2 * n)
+        else if p = 2 * n then readBit X (2 * n) || readBit X ℓ
+        else readBit X p := by
+    simp only [padMaskStep, classicalRun_cons, classicalRun_nil, readBit_classicalStep, target_mk,
+      controls_mk, List.all_nil, List.all_cons, Bool.and_true, hN, show n + ℓ < N by omega,
+      and_true, show n + ℓ ≠ 2 * n by omega, show ℓ ≠ 2 * n by omega,
+      decide_true, decide_false, Bool.true_and, Bool.xor_false, Bool.xor_true,
+      hfl, Bool.false_xor]
+    split_ifs with h1 h2
+    · subst h1
+      simp [show n + ℓ ≠ 2 * n by omega, hfl]
+    · subst h2
+      have hne : 2 * n ≠ n + ℓ := by omega
+      cases readBit X (2 * n) <;> cases readBit X ℓ <;> simp [hne]
+    · simp [h1, h2]
+  have hpref (k : ℕ) (hk : k ≤ n) :
+      let Y := classicalRun ((List.range k).flatMap fun r => padMaskStep n (n - 1 - r))
+        (inputState N u)
+      (∀ i < n, readBit Y i = u.getD i false) ∧
+      (∀ p, 2 * n < p → readBit Y p = false) ∧
+      (∀ ℓ < n - k, readBit Y (n + ℓ) = false) ∧
+      readBit Y (2 * n) = decide (∃ r < n, n - k ≤ r ∧ u.getD r false = true) ∧
+      (∀ ℓ, n - k ≤ ℓ → ℓ < n → readBit Y (n + ℓ) =
+        decide (u.getD ℓ false = true ∧ ∀ r < n, ℓ < r → u.getD r false = false)) := by
+    induction k with
+    | zero =>
+      refine ⟨fun i _ => readBit_inputState (by omega) i,
+        fun p hp => readBit_inputState_of_le (by omega),
+        fun ℓ _ => readBit_inputState_of_le (by omega), ?_, fun _ h1 h2 => by omega⟩
+      rw [List.range_zero, List.flatMap_nil, classicalRun_nil,
+        readBit_inputState_of_le (by omega : u.length ≤ 2 * n)]
+      exact (decide_eq_false (by rintro ⟨r, hr1, hr2, _⟩; omega)).symm
+    | succ k ih =>
+      obtain ⟨hXu, hXhi, hXfl, hXseen, hXdone⟩ := ih (by omega)
+      set ℓ := n - 1 - k
+      have hℓn : ℓ < n := by omega
+      rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, classicalRun_append]
+      have hstep := hstep_sem ℓ hℓn _ (hXfl ℓ (by omega))
+      refine ⟨fun i hi => by rw [hstep, ite_eq_right (by omega), ite_eq_right (by omega), hXu i hi],
+        fun p hp => by rw [hstep, ite_eq_right (by omega), ite_eq_right (by omega), hXhi p hp],
+        fun j hj => by
+          rw [hstep, ite_eq_right (by omega), ite_eq_right (by omega), hXfl j (by omega)],
+        ?_, fun j hj1 hj2 => ?_⟩
+      · rw [hstep, ite_eq_right (by omega), ite_eq_left rfl, hXseen, hXu ℓ hℓn]
+        apply Bool.eq_iff_iff.mpr
+        simp only [Bool.or_eq_true, decide_eq_true_eq]
+        exact ⟨fun h => h.elim (fun ⟨r, hr1, hr2, hr3⟩ => ⟨r, hr1, by omega, hr3⟩)
+            (fun h => ⟨ℓ, hℓn, by omega, h⟩),
+          fun ⟨r, hr1, hr2, hr3⟩ => if hEq : r = ℓ then Or.inr (hEq ▸ hr3)
+            else Or.inl ⟨r, hr1, by omega, hr3⟩⟩
+      · by_cases hEq : j = ℓ
+        · subst hEq
+          rw [hstep, ite_eq_left rfl, hXu ℓ hℓn, hXseen]
+          apply Bool.eq_iff_iff.mpr
+          simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,
+            decide_eq_true_eq, not_exists, not_and, Bool.not_eq_true]
+          exact ⟨fun ⟨h1, h2⟩ => ⟨h1, fun r hr1 hr2 => h2 r hr1 (by omega)⟩,
+            fun ⟨h1, h2⟩ => ⟨h1, fun r hr1 hr2 => h2 r hr1 (by omega)⟩⟩
+        · rw [hstep, ite_eq_right (by omega), ite_eq_right (by omega), hXdone j (by omega) hj2]
+  obtain ⟨h1, h2, _, _, h5⟩ := hpref n le_rfl
+  refine ⟨h1, h2, fun ℓ hℓ => ?_⟩
+  dsimp only [padMaskCodes]
+  rw [h5 ℓ (by omega) hℓ, decide_eq_decide]
+  have hpad := decodeQueryWord_eq_iff_pad u
+  cases hdec : decodeQueryWord u with
+  | none =>
+    rw [hdec] at hpad
+    simp only [Option.map_none, reduceCtorEq, iff_false, not_and]
+    intro ht
+    rw [hpad, List.getD_eq_getElem _ _ (by simp [hu, hℓ]), List.getElem_replicate] at ht
+    exact (Bool.false_ne_true ht).elim
+  | some w =>
+    obtain ⟨hw_lt, _, heq, hgt⟩ := decodeQueryWord_some_spec hdec
+    simp only [Option.map_some, Option.some.injEq]
+    refine ⟨fun ⟨ht, hall⟩ => ?_, fun h => h ▸ ⟨heq, fun _ hr2 hr1 => hgt _ hr1 (hu ▸ hr2)⟩⟩
     by_contra hne
-    let S := Finset.univ.filter fun j : Fin u.length => u.getD j.val false = true
-    have hSne : S.Nonempty := ⟨⟨i, hi⟩, Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, Bool.eq_true_of_not_eq_false hne⟩⟩
-    let jmax := S.max' hSne
-    have hjmax : u.getD jmax.val false = true := (Finset.mem_filter.mp (Finset.max'_mem S hSne)).2
-    apply h
-    refine ⟨u.take jmax.val, u.length - 1 - jmax.val,
-      List.ext_getElem (by simp; omega) fun r hr _ => ?_⟩
-    by_cases h1 : r < jmax.val
-    · rw [List.getElem_append_left (by simp; omega), List.getElem_take]
-    · rw [List.getElem_append_right (by simp; omega)]
-      simp only [List.length_take, Nat.min_eq_left jmax.isLt.le, List.getElem_cons]
-      split_ifs with h0
-      · have hrj : r = jmax.val := by omega
-        subst hrj
-        simpa only [List.getD_eq_getElem u false (by omega)] using hjmax
-      · rw [List.getElem_replicate]
-        by_contra hr_t
-        have htr : u.getD r false = true := by
-          rw [List.getD_eq_getElem _ _ (by omega)]
-          exact Bool.eq_true_of_not_eq_false hr_t
-        have hle := Finset.le_max' S ⟨r, by omega⟩
-          (Finset.mem_filter.mpr ⟨Finset.mem_univ _, htr⟩)
-        exact absurd hle (not_le.mpr (show jmax < ⟨r, by omega⟩ from by simp [Fin.lt_def]; omega))
-  have hu_rep : u = List.replicate u.length false :=
-    List.ext_getElem (by simp) fun i hi _ => by
-      rw [List.getElem_replicate, ← List.getD_eq_getElem u false hi]
-      exact hall_f i hi
-  refine ⟨hall_f, fun _ ⟨_, _, hdec⟩ => ?_⟩
-  rw [hu_rep, decodeQueryWord_replicate_false] at hdec
-  simp at hdec
+    rcases lt_or_gt_of_ne hne with hlt | hgt'
+    · exact Bool.false_ne_true ((hgt _ hlt (hu ▸ hℓ)).symm.trans ht)
+    · exact Bool.false_ne_true ((hall w.length (hu ▸ hw_lt) hgt').symm.trans heq)
 
 /-- **Fixed-length prefix-padded closure of `BQP/poly`**: if `A ∈ BQP/poly`, then
 `paddedLang A ∈ BQP/poly`. -/
-theorem paddedLang_mem_BQPPoly {A : Language Bool} (hA : A ∈ BQPPoly) :
+private theorem paddedLang_mem_BQPPoly {A : Language Bool} (hA : A ∈ BQPPoly) :
     paddedLang A ∈ BQPPoly := by
   obtain ⟨c, hc⟩ := mem_BQPPoly_iff_exists_mem_BQPSIZE.mp hA
   set s : ℕ → ℕ := fun n => c * (n + 1) ^ c
   have hs_mono : Monotone s := fun a b hab =>
     Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.succ_le_succ hab) c)
-  obtain ⟨selC, hselC_pt, hselC_sem⟩ := CircuitValue.exists_uniformCircuitFamily
-    (n := fun n => 2 * n) (m := fun _ => 1) (F := fun p : ℕ × List Bool => [padSelect p.1 p.2])
-    (by fun_prop) (by fun_prop) computableInPolyTime_padSelect
-  have hsel_poly : PolynomiallyBounded fun n => (selC n).code.1.length := by
-    have hpt : ComputableInPolyTime (fun n => (selC n).code.1.length) encUnary encUnary := by
-      fun_prop
-    obtain ⟨cs, ds, hbd⟩ := hpt.polyBounded_length.exists_le
-    exact PolynomiallyBounded.mono_of_le (g := fun n => cs * (n + 1) ^ ds) (by fun_prop) fun n => by
-      simpa [encUnary_apply] using hbd n
-  refine ⟨fun n => n * (n + s n + 1) + (2 * n + 3 * (selC n).code.1.length + 1 + 3),
-    by
-      have hs_pb : PolynomiallyBounded s := by
-        dsimp only [s]
-        fun_prop
-      exact (PolynomiallyBounded.id.mul ((PolynomiallyBounded.id.add hs_pb).add (.const 1))).add
-        ((((PolynomiallyBounded.const 2).mul .id).add
-          ((PolynomiallyBounded.const 3).mul hsel_poly)).add (.const 4)),
-    fun n => ?_⟩
+  have hpb : PolynomiallyBounded fun n => 4 * n + n * (n + s n + 2) + 3 := by
+    dsimp only [s]
+    fun_prop
+  refine ⟨fun n => 4 * n + n * (n + s n + 2) + 3, hpb, fun n => ?_⟩
   rcases n with _ | n'
   · refine ⟨1, [], by omega, by simp, fun _ hg => by simp at hg, fun x hx => ?_⟩
     obtain rfl : x = [] := List.eq_nil_of_length_eq_zero hx
     refine ⟨fun ⟨_, _, hdec⟩ => by simp at hdec, fun _ => ?_⟩
     simp [Quantum.acceptProb, Circuit.run, measureProb_ket, mem_accepting, inputState]
   set n := n' + 1
-  have hex (ℓ : ℕ) : ∃ p : ℕ × List GateCode,
-      max ℓ 1 ≤ p.1 ∧ p.1 ≤ max ℓ 1 + 3 * s ℓ ∧ p.2.length ≤ s ℓ ∧
-      (∀ g ∈ p.2, g.WellFormed p.1) ∧
-      ∀ y : List Bool, y.length = ℓ →
-        (y ∈ A → 2 / 3 ≤ Quantum.acceptProb p.1 p.2 y) ∧
-        (y ∉ A → Quantum.acceptProb p.1 p.2 y ≤ 1 / 3) := by
-    obtain ⟨w, gs, h1, h2, h3, h4, h5⟩ := exists_compact_gateCodes_of_mem_BQPSIZE hc ℓ
-    exact ⟨(w, gs), h1, h2, h3, h4, h5⟩
-  choose circ hcirc using hex
-  let wB : ℕ → ℕ := fun ℓ => (circ ℓ).1
-  let gB : ℕ → List GateCode := fun ℓ => (circ ℓ).2
-  set W : ℕ := n + 3 * s n + 1
-  have hwB_le (ℓ : ℕ) (hℓ : ℓ < n) : wB ℓ ≤ W := by
-    have h1 : wB ℓ ≤ max ℓ 1 + 3 * s ℓ := (hcirc ℓ).2.1
-    have h2 := hs_mono hℓ.le
-    omega
-  let off : ℕ → ℕ := fun ℓ => 2 * n + ℓ * W
-  set ws : ℕ := 2 * n + n * W
-  set outW : ℕ := ws + 2 * n + (selC n).code.1.length + 1
-  set N : ℕ := outW + 1
-  have hoff_ge (ℓ : ℕ) : 2 * n ≤ off ℓ := Nat.le_add_right _ _
+  choose wB gB hcirc using exists_compact_gateCodes_of_mem_BQPSIZE hc
+  set W : ℕ := n + 3 * s n + 2
+  set outW : ℕ := 2 * n + 1
+  let off : ℕ → ℕ := fun ℓ => 2 * n + 2 + ℓ * W
+  set N : ℕ := 2 * n + 2 + n * W
+  have hoff_ge (ℓ : ℕ) : 2 * n + 2 ≤ off ℓ := Nat.le_add_right _ _
   have hoff_step (ℓ : ℕ) : off (ℓ + 1) = off ℓ + W := by
     dsimp only [off]
     rw [Nat.add_mul, one_mul]
     omega
-  have hoff_le_ws (ℓ : ℕ) (hℓ : ℓ ≤ n) : off ℓ ≤ ws :=
+  have hoff_le (ℓ : ℕ) (hℓ : ℓ ≤ n) : off ℓ ≤ N :=
     Nat.add_le_add_left (Nat.mul_le_mul_right W hℓ) _
-  have hoff_bw (ℓ : ℕ) (hℓ : ℓ < n) : off ℓ + wB ℓ ≤ off (ℓ + 1) := by
-    have := hwB_le ℓ hℓ
+  have hoff_end (ℓ : ℕ) (hℓ : ℓ < n) : off ℓ + wB ℓ < off (ℓ + 1) := by
+    have := (hcirc ℓ).2.1
+    have := hs_mono hℓ.le
     have := hoff_step ℓ
     omega
-  have hoff_end_ws (ℓ : ℕ) (hℓ : ℓ < n) : off ℓ + wB ℓ ≤ ws :=
-    (hoff_bw ℓ hℓ).trans (hoff_le_ws (ℓ + 1) hℓ)
   let stepCodes (ℓ : ℕ) : List GateCode :=
     ((List.range ℓ).map fun i => (false, off ℓ + i, [i])) ++
-      (gB ℓ).map (shift (off ℓ)) ++ [(false, n + ℓ, [off ℓ])]
-  let postCodes : List GateCode :=
-    shiftRevCodes (List.range (2 * n)) [outW] ws (selC n).code ++ swapCodes outW
-  let allCodes : List GateCode := (List.range n).flatMap stepCodes ++ postCodes
-  have hpost_cl : IsClassical N postCodes :=
-    isClassical_shiftRevCodes_range_swap (by omega) (by omega) (by omega)
-  have hstep_wf (ℓ : ℕ) (hℓ : ℓ < n) : ∀ g ∈ stepCodes ℓ, g.WellFormed N := by
-    have hbw := hoff_end_ws ℓ hℓ
-    have hge := hoff_ge ℓ
-    have hstep := hoff_step ℓ
-    have hle_ws := hoff_le_ws (ℓ + 1) hℓ
-    intro g hg
-    rcases List.mem_append.mp hg with hg | hg
-    · rcases List.mem_append.mp hg with hg | hg
-      · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
-        have := List.mem_range.mp hi
-        exact wellFormed_cnot (by omega) (by omega) (by omega)
-      · obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
-        have hwB_def : wB ℓ = (circ ℓ).1 := rfl
-        exact ((hcirc ℓ).2.2.2.1 g₀ hg₀).shift (by omega)
-    · rw [List.mem_singleton.mp hg]
-      have hw0 : 0 < wB ℓ := lt_of_lt_of_le (by omega) (hcirc ℓ).1
-      exact wellFormed_cnot (by omega) (by omega) (by omega)
-  have hlen_all : allCodes.length ≤
-      n * (n + s n + 1) + (2 * n + 3 * (selC n).code.1.length + 1 + 3) := by
-    have hflat : ((List.range n).flatMap stepCodes).length ≤ n * (n + s n + 1) := by
-      rw [List.length_flatMap]
-      calc ((List.range n).map fun ℓ => (stepCodes ℓ).length).sum
-          ≤ ((List.range n).map fun _ => n + s n + 1).sum := List.sum_le_sum fun ℓ hℓ => by
-            have hℓ' := List.mem_range.mp hℓ
-            have h1 : (gB ℓ).length ≤ s ℓ := (hcirc ℓ).2.2.1
-            have := hs_mono hℓ'.le
-            simp only [stepCodes, List.length_append, List.length_map, List.length_range,
-              List.length_singleton]
-            omega
-        _ = n * (n + s n + 1) := by simp [List.map_const', List.sum_replicate]
-    have hpost_len : postCodes.length ≤ 2 * n + 3 * (selC n).code.1.length + 1 + 3 := by
-      have h1 := length_shiftRevCodes_le (List.range (2 * n)) [outW] ws (selC n).code
-      simp only [postCodes, List.length_append, List.length_range, List.length_singleton,
-        swapCodes, length_swapWireCodes] at h1 ⊢
-      omega
-    rw [List.length_append]
-    omega
-  refine ⟨N, allCodes, by omega, hlen_all, fun g hg => ?_, fun u hu => ?_⟩
-  · rcases List.mem_append.mp hg with hg | hg
-    · obtain ⟨ℓ, hℓ, hg⟩ := List.mem_flatMap.mp hg
-      exact hstep_wf ℓ (List.mem_range.mp hℓ) g hg
-    · exact (hpost_cl g hg).2
-  -- Unified backward induction over `w? : Option (List Bool)`.
+      (gB ℓ).map (shift (off ℓ)) ++
+      [(false, off ℓ + wB ℓ, [off ℓ]), (false, outW, [n + ℓ, off ℓ + wB ℓ])]
   let suffixCodes (k : ℕ) : List GateCode :=
-    ((List.range (n - k)).map (· + k)).flatMap stepCodes ++ postCodes
-  have hsuf_disj_at (ℓ : ℕ) (hℓn : ℓ < n) :
-      ∀ g ∈ suffixCodes (ℓ + 1),
-        (∀ i < wB ℓ, target g ≠ off ℓ + i) ∧ ∀ c ∈ controls g, ∀ i < wB ℓ, c ≠ off ℓ + i := by
-    have hge := hoff_ge ℓ
-    have hbw := hoff_bw ℓ hℓn
-    have hws_bw := hoff_end_ws ℓ hℓn
+    ((List.range (n - k)).map (· + k)).flatMap stepCodes ++ swapCodes outW
+  let allCodes : List GateCode := padMaskCodes n ++ suffixCodes 0
+  have hlen_all : allCodes.length ≤ 4 * n + n * (n + s n + 2) + 3 := by
+    have hmask : (padMaskCodes n).length = 4 * n := by
+      rw [padMaskCodes, List.length_flatMap]
+      simp [padMaskStep, List.map_const', List.sum_replicate, Nat.mul_comm]
+    have hflat := length_flatMap_range_le n (n + s n + 2) stepCodes fun ℓ hℓ => by
+      have := (hcirc ℓ).2.2.1
+      have := hs_mono hℓ.le
+      simp only [stepCodes, List.length_append, List.length_map, List.length_range,
+        List.length_cons, List.length_nil]
+      omega
+    simp only [allCodes, suffixCodes, Nat.sub_zero, List.length_append, hmask, swapCodes,
+      length_swapWireCodes]
+    rw [show (List.range n).map (· + 0) = List.range n by simp]
+    omega
+  have hwf_all : ∀ g ∈ allCodes, g.WellFormed N := by
     intro g hg
     rcases List.mem_append.mp hg with hg | hg
-    · obtain ⟨j, hj, hg⟩ := List.mem_flatMap.mp hg
-      obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hj
-      have hle : off (ℓ + 1) ≤ off (r + (ℓ + 1)) :=
-        Nat.add_le_add_left (Nat.mul_le_mul_right W (by omega)) _
-      have hr_lt := List.mem_range.mp hr
-      rcases List.mem_append.mp hg with hg | hg
-      · rcases List.mem_append.mp hg with hg | hg
-        · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
-          have := List.mem_range.mp hi
-          exact ⟨fun q hq => by simp only [target_mk]; omega, fun c hc q hq => by
-            rw [List.mem_singleton.mp hc]
-            omega⟩
-        · obtain ⟨g₀, _, rfl⟩ := List.mem_map.mp hg
-          rcases g₀ with ⟨b, t, cs⟩
-          exact ⟨fun q hq => by
-              simp only [shift, GateCode.relabel, target_mk]
-              omega,
-            fun c hc q hq => by
-              simp only [shift, GateCode.relabel, controls_mk, List.mem_map] at hc
-              obtain ⟨c', _, rfl⟩ := hc
-              omega⟩
-      · rw [List.mem_singleton.mp hg]
-        exact ⟨fun q hq => by simp only [target_mk]; omega, fun c hc q hq => by
-          rw [List.mem_singleton.mp hc]
-          omega⟩
-    · exact shiftRevCodes_swapCodes_disj (fun a ha => lt_of_lt_of_le (List.mem_range.mp ha) hge)
-        hws_bw (by omega) (by omega) g hg
-  have hmain (w? : Option (List Bool))
-      (hw_ok : match w? with
-        | none => ∀ i < n, u.getD i false = false
-        | some w => ∃ k, u = w ++ true :: List.replicate k false) :
-      ∀ (m : ℕ) (hm : m ≤ n) (X : Fin N → Bool),
-        (∀ i < n, readBit X i = u.getD i false) →
-        (∀ ℓ, n - m ≤ ℓ → ℓ < n → readBit X (n + ℓ) = false) →
-        (∀ p, off (n - m) ≤ p → p < N → readBit X p = false) →
-        measureProb (Circuit.eval (Circuit.ofCodes N (suffixCodes (n - m))) (ket X))
-            (accepting N) =
-          match w? with
-          | none => 0
-          | some w =>
-            if n - m ≤ w.length then Quantum.acceptProb (wB w.length) (gB w.length) w
-            else if readBit X (n + w.length) then 1 else 0 := by
+    · exact (isClassical_padMaskCodes (by omega) g hg).2
+    · rcases List.mem_append.mp hg with hg | hg
+      · obtain ⟨ℓ, hℓ, hg⟩ := List.mem_flatMap.mp hg
+        obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hℓ
+        have hr' : r + 0 < n := by
+          have := List.mem_range.mp hr
+          omega
+        have hend := (hoff_end (r + 0) hr').trans_le (hoff_le (r + 0 + 1) hr')
+        have hw0 : max (r + 0) 1 ≤ wB (r + 0) := (hcirc (r + 0)).1
+        have hge0 := hoff_ge (r + 0)
+        rcases List.mem_append.mp hg with hg | hg
+        · rcases List.mem_append.mp hg with hg | hg
+          · exact (isClassical_cnotCopy (fun i => off (r + 0) + i) (fun i => i)
+              (fun _ hi => by omega) (fun _ hi => by omega) (fun _ hi => by omega) g hg).2
+          · obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
+            exact ((hcirc _).2.2.2.1 g₀ hg₀).shift (by omega)
+        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
+          rcases hg with rfl | rfl
+          · exact wellFormed_cnot hend (by omega) (by omega)
+          · exact wellFormed_toffoli (by omega) (by omega) hend (by omega) (by omega) (by omega)
+      · exact (isClassical_swapCodes (by omega) (by omega) g hg).2
+  refine ⟨N, allCodes, by omega, hlen_all, hwf_all, fun u hu => ?_⟩
+  have hsuf_disj (ℓ : ℕ) (hℓn : ℓ < n) :
+      ∀ g ∈ (false, outW, [n + ℓ, off ℓ + wB ℓ]) :: suffixCodes (ℓ + 1),
+        ∀ q ∈ GateCode.qubits g, q < off ℓ ∨ off ℓ + wB ℓ ≤ q := by
+    have hbw := hoff_end ℓ hℓn
+    have hgeℓ := hoff_ge ℓ
+    intro g hg q hq
+    rcases List.mem_cons.mp hg with rfl | hg
+    · simp only [GateCode.qubits, List.mem_cons, List.not_mem_nil, or_false] at hq
+      omega
+    · rcases List.mem_append.mp hg with hg | hg
+      · obtain ⟨j, hj, hg⟩ := List.mem_flatMap.mp hg
+        obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hj
+        have hr' := List.mem_range.mp hr
+        have hle : off (ℓ + 1) ≤ off (r + (ℓ + 1)) :=
+          Nat.add_le_add_left (Nat.mul_le_mul_right W (by omega)) _
+        rcases List.mem_append.mp hg with hg | hg
+        · rcases List.mem_append.mp hg with hg | hg
+          · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
+            have := List.mem_range.mp hi
+            simp only [GateCode.qubits, List.mem_cons, List.not_mem_nil, or_false] at hq
+            omega
+          · exact qubits_disj_map_shift (by omega) g hg q hq
+        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
+          rcases hg with rfl | rfl <;>
+            (simp only [GateCode.qubits, List.mem_cons, List.not_mem_nil, or_false] at hq
+             omega)
+      · exact qubits_disj_swapCodes (by omega) (Or.inl (by omega)) g hg q hq
+  have hmain : ∀ (m : ℕ) (hm : m ≤ n) (X : Fin N → Bool),
+      (∀ i < n, readBit X i = u.getD i false) →
+      (∀ ℓ < n, readBit X (n + ℓ) = decide ((decodeQueryWord u).map List.length = some ℓ)) →
+      (∀ w, decodeQueryWord u = some w → n - m ≤ w.length → readBit X outW = false) →
+      (∀ p, off (n - m) ≤ p → p < N → readBit X p = false) →
+      measureProb (Circuit.eval (Circuit.ofCodes N (suffixCodes (n - m))) (ket X))
+          (accepting N) =
+        match decodeQueryWord u with
+        | none => if readBit X outW then 1 else 0
+        | some w =>
+          if n - m ≤ w.length then Quantum.acceptProb (wB w.length) (gB w.length) w
+          else if readBit X outW then 1 else 0 := by
     intro m
     induction m with
     | zero =>
-      intro _ X hXu _ hXws
-      have hsuf0 : suffixCodes (n - 0) = postCodes := by simp [suffixCodes]
-      have hlen_u_ofFn :
-          (u ++ List.ofFn fun ℓ : Fin n => readBit X (n + ℓ.val)).length = 2 * n := by
-        simp only [List.length_append, List.length_ofFn, hu]
-        omega
-      let xFin : Fin (2 * n) → Bool := fun i =>
-        (u ++ List.ofFn fun ℓ : Fin n => readBit X (n + ℓ.val))[i.val]'(by omega)
-      have hxFin : (List.range (2 * n)).map (readBit X) = List.ofFn xFin := by
-        refine List.ext_getElem (by simp only [List.length_map, List.length_range,
-          List.length_ofFn]) fun i hi _ => ?_
-        simp only [List.length_map, List.length_range] at hi
-        simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, xFin]
-        by_cases h1 : i < n
-        · rw [List.getElem_append_left (by omega), hXu i h1, List.getD_eq_getElem _ _ (by omega)]
-        · rw [List.getElem_append_right (by omega), List.getElem_ofFn]
-          congr 1
-          simp only [hu]
-          omega
-      have hxof : List.ofFn xFin = u ++ List.ofFn fun ℓ : Fin n => readBit X (n + ℓ.val) :=
-        List.ext_getElem (by simp only [List.length_ofFn, hlen_u_ofFn]) fun i hi _ => by
-          simp only [List.getElem_ofFn, xFin]
-      rw [hsuf0, eval_shiftRevCodes_range_swap (selC n) (by omega) (by omega) (by omega) X
-        (fun p hp1 hp2 => hXws p (by simpa [ws, off] using hp1) hp2) xFin hxFin,
-        hselC_sem n xFin 0, hxof]
-      cases w? with
-      | none =>
-        rw [show ((0 : Fin 1) : ℕ) = 0 from rfl, List.getD_cons_zero,
-          padSelect_eq_false_of_all_false hu hw_ok]
-        simp
+      intro _ X _ _ _ _
+      have h0 : suffixCodes (n - 0) = swapCodes outW := by simp [suffixCodes]
+      have hswap : IsClassical N (swapCodes outW) := isClassical_swapCodes (by omega) (by omega)
+      have hacc : classicalRun (swapCodes outW) X ∈ accepting N ↔ readBit X outW = true := by
+        rw [mem_accepting (by omega),
+          ← readBit_fin (classicalRun (swapCodes outW) X) ⟨0, by omega⟩,
+          readBit_classicalRun_swapCodes (by omega) (by omega)]
+      rw [h0, Circuit.eval_ofCodes_ket hswap, measureProb_ket, if_congr hacc rfl rfl]
+      cases hdec : decodeQueryWord u with
+      | none => rfl
       | some w =>
-        dsimp only
-        obtain ⟨k, hu_eq⟩ := hw_ok
-        have hwlt : w.length < n := by
-          rw [hu_eq] at hu
-          simp only [List.length_append, List.length_cons, List.length_replicate] at hu
-          omega
-        have hlen_eq : (w ++ true :: List.replicate k false).length = n := hu_eq ▸ hu
-        have hnot : ¬n - 0 ≤ w.length := by omega
-        have hlen_ofFn : (List.ofFn fun ℓ : Fin n => readBit X (n + ℓ.val)).length = n :=
-          List.length_ofFn
-        rw [ite_eq_right hnot, show ((0 : Fin 1) : ℕ) = 0 from rfl,
-          List.getD_cons_zero, hu_eq, padSelect_eq_of_padWord hlen_eq,
-          List.getD_eq_getElem _ _ (by omega), List.getElem_ofFn]
+        have := (decodeQueryWord_some_spec hdec).1
+        simp only [Nat.sub_zero, show ¬n ≤ w.length by omega, ↓reduceIte]
     | succ m ih =>
-      intro hm X hXu hXres hXoff
+      intro hm X hXu hXfl hXout hXoff
       set ℓ := n - (m + 1)
       have hℓn : ℓ < n := by omega
       have hsucc : n - m = ℓ + 1 := by omega
-      have hge := hoff_ge ℓ
-      have hbw := hoff_bw ℓ hℓn
-      have hws_bw := hoff_end_ws ℓ hℓn
-      have hstep := hoff_step ℓ
+      have hbw := hoff_end ℓ hℓn
+      have hgeℓ := hoff_ge ℓ
+      have hwℓ : max ℓ 1 ≤ wB ℓ := (hcirc ℓ).1
+      have hend : off ℓ + wB ℓ < N := hbw.trans_le (hoff_le (ℓ + 1) hℓn)
       have hsplit : suffixCodes ℓ =
           ((List.range ℓ).map fun i => (false, off ℓ + i, [i])) ++
-          ((gB ℓ).map (shift (off ℓ)) ++ (false, n + ℓ, [off ℓ]) :: suffixCodes (ℓ + 1)) := by
+          ((gB ℓ).map (shift (off ℓ)) ++ (false, off ℓ + wB ℓ, [off ℓ]) ::
+            (false, outW, [n + ℓ, off ℓ + wB ℓ]) :: suffixCodes (ℓ + 1)) := by
         simp only [suffixCodes, show n - ℓ = m + 1 by omega, show n - (ℓ + 1) = m by omega,
           range_map_add_cons, List.flatMap_cons, stepCodes, List.append_assoc, List.cons_append,
           List.nil_append]
-      have hle_ws := hoff_le_ws (ℓ + 1) hℓn
-      have hcopy := readBit_classicalRun_cnotCopy (m := N) (k := ℓ)
-        (fun i => off ℓ + i) (fun i => i) (fun i hi => by omega) (fun i hi => by omega)
-        (fun _ _ _ _ h => by omega) (fun i _ j hj => by omega) X
+      have hcopy_cl := isClassical_cnotCopy (m := N) (k := ℓ) (fun i => off ℓ + i) (fun i => i)
+        (fun _ hi => by omega) (fun _ hi => by omega) (fun _ hi => by omega)
+      have hcopy := readBit_classicalRun_cnotCopy (m := N) (k := ℓ) (fun i => off ℓ + i)
+        (fun i => i) (fun _ hi => by omega) (fun _ _ _ _ h => by omega) (fun _ _ _ hi => by omega) X
       rw [hsplit, Circuit.ofCodes_append, Quantum.Circuit.eval_append,
-        Circuit.eval_ofCodes_ket hcopy.1]
+        Circuit.eval_ofCodes_ket hcopy_cl]
       set X1 := classicalRun ((List.range ℓ).map fun i => (false, off ℓ + i, [i])) X
       have hX1 (p : ℕ) : readBit X1 p =
           if off ℓ ≤ p ∧ p < off ℓ + ℓ then u.getD (p - off ℓ) false else readBit X p := by
         split_ifs with hp
-        · have h := hcopy.2.1 (p - off ℓ) (by omega)
-          have hle_ws := hoff_le_ws (ℓ + 1) hℓn
+        · have h := hcopy.1 (p - off ℓ) (by omega)
           rw [show off ℓ + (p - off ℓ) = p by omega, hXoff p hp.1 (by omega),
             Bool.false_xor, hXu _ (by omega)] at h
           exact h
-        · exact hcopy.2.2 p fun i hi => by omega
-      have hoff_end : off ℓ + wB ℓ ≤ N := by omega
-      have hX1_dst : X1 ⟨n + ℓ, by omega⟩ = false := by
-        rw [← readBit_of_lt X1 (by omega), hX1, ite_eq_right (by omega)]
-        exact hXres ℓ le_rfl hℓn
-      rw [measureProb_disjoint_oracle_step (lt_of_lt_of_le (by omega) (hcirc ℓ).1)
-        (by omega) hoff_end (by omega) (fun i _ => by omega) (hcirc ℓ).2.2.2.1
-        (hsuf_disj_at ℓ hℓn) X1 hX1_dst]
-      have hX1_in : X1 ∘ blockEmb (off ℓ) hoff_end = inputState (wB ℓ) (u.take ℓ) := by
-        have hlen_take : (u.take ℓ).length = ℓ := by
-          rw [List.length_take]
-          omega
-        have htake_le : (u.take ℓ).length ≤ wB ℓ :=
-          hlen_take.le.trans (le_trans (le_max_left _ _) (hcirc ℓ).1)
-        refine funext_readBit fun i => ?_
-        by_cases hi : i < wB ℓ
-        · rw [readBit_of_lt _ hi, Function.comp_apply,
-            ← readBit_fin X1 (blockEmb (off ℓ) hoff_end ⟨i, hi⟩), blockEmb_apply_val,
-            hX1, readBit_inputState htake_le]
-          simp only
-          by_cases hiℓ : i < ℓ
-          · rw [ite_eq_left (by omega), show i + off ℓ - off ℓ = i by omega,
-              List.getD_eq_getElem (u.take ℓ) false (by omega), List.getElem_take,
-              List.getD_eq_getElem u false (by omega)]
-          · rw [ite_eq_right (by omega), hXoff (i + off ℓ) (by omega) (by omega),
-              List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
-            rfl
-        · rw [readBit_of_le _ (not_lt.mp hi), readBit_of_le _ (not_lt.mp hi)]
+        · exact hcopy.2 p fun i hi => by omega
+      have hX1_raw : X1 ⟨off ℓ + wB ℓ, hend⟩ = false := by
+        rw [← readBit_of_lt X1 hend, hX1, ite_eq_right (by omega), hXoff _ (by omega) hend]
+      rw [measureProb_disjoint_oracle_step (lt_of_lt_of_le (by omega) hwℓ)
+        (by omega) hend.le hend (hcirc ℓ).2.2.2.1 (hsuf_disj ℓ hℓn) X1 hX1_raw]
+      have htk : (u.take ℓ).length = ℓ := by rw [List.length_take, hu, min_eq_left hℓn.le]
+      have hX1_in : X1 ∘ blockEmb (off ℓ) hend.le = inputState (wB ℓ) (u.take ℓ) :=
+        comp_blockEmb_eq_inputState hend.le (by omega) fun r hr => by
+          rw [hX1]
+          by_cases hrℓ : r < ℓ
+          · rw [ite_eq_left (by omega), Nat.add_sub_cancel_left,
+              List.getD_eq_getElem (u.take ℓ) false (by omega),
+              List.getElem_take, List.getD_eq_getElem u false (by omega)]
+          · rw [ite_eq_right (by omega), hXoff _ (by omega) (by omega),
+              List.getD_eq_default _ _ (by omega)]
       have hstep_ih (b : Bool) :
-          let Xb := if b then Function.update X1 ⟨n + ℓ, by omega⟩ true else X1
-          measureProb (Circuit.eval (Circuit.ofCodes N (suffixCodes (ℓ + 1))) (ket Xb))
+          let Xb := if b then Function.update X1 ⟨off ℓ + wB ℓ, hend⟩ true else X1
+          measureProb (Circuit.eval (Circuit.ofCodes N
+              ((false, outW, [n + ℓ, off ℓ + wB ℓ]) :: suffixCodes (ℓ + 1))) (ket Xb))
               (accepting N) =
-            match w? with
-            | none => 0
+            match decodeQueryWord u with
+            | none => if readBit X outW then 1 else 0
             | some w =>
               if ℓ + 1 ≤ w.length then Quantum.acceptProb (wB w.length) (gB w.length) w
-              else if readBit Xb (n + w.length) then 1 else 0 := by
-        dsimp only
-        have hread_b (p : ℕ) (hp : p ≠ n + ℓ) :
-            readBit (if b then Function.update X1 ⟨n + ℓ, by omega⟩ true else X1) p =
-              readBit X1 p := by
-          cases b
-          · rfl
-          · by_cases hpN : p < N
-            · have hne : (⟨p, hpN⟩ : Fin N) ≠ ⟨n + ℓ, by omega⟩ := by simp [Fin.ext_iff, hp]
-              simp only [↓reduceIte, readBit_of_lt _ hpN, Function.update_of_ne hne]
-            · simp only [↓reduceIte, readBit_of_le _ (not_lt.mp hpN)]
-        have h := ih (by omega) (if b then Function.update X1 ⟨n + ℓ, by omega⟩ true else X1)
-          (fun i hi => by rw [hread_b i (by omega), hX1, ite_eq_right (by omega), hXu i hi])
-          (fun j hj1 hj2 => by
-            rw [hread_b (n + j) (by omega), hX1, ite_eq_right (by omega), hXres j (by omega) hj2])
+              else if (readBit X outW ^^ (decide (w.length = ℓ) && b)) then 1 else 0 := by
+        obtain ⟨heval, hYout, hYother⟩ := toffoli_branch_step outW (n + ℓ) (by omega) (by omega)
+          hend (by omega) (by omega) (by omega) (suffixCodes (ℓ + 1)) X1 hX1_raw b
+        dsimp only at heval hYout hYother ⊢
+        set Yb := classicalRun [(false, outW, [n + ℓ, off ℓ + wB ℓ])]
+          (if b then Function.update X1 ⟨off ℓ + wB ℓ, hend⟩ true else X1)
+        have hYout' : readBit Yb outW =
+            (readBit X outW ^^ (decide ((decodeQueryWord u).map List.length = some ℓ) && b)) := by
+          rw [hYout, hX1 outW, ite_eq_right (by omega), hX1 (n + ℓ), ite_eq_right (by omega),
+            hXfl ℓ hℓn]
+        have hYold (p : ℕ) (hp1 : p ≠ outW) (hp2 : p < off ℓ ∨ off ℓ + wB ℓ < p) :
+            readBit Yb p = readBit X p := by
+          rw [hYother p hp1 (by omega), hX1, ite_eq_right (by omega)]
+        have h := ih (by omega) Yb
+          (fun i hi => by rw [hYold i (by omega) (Or.inl (by omega)), hXu i hi])
+          (fun j hj => by rw [hYold (n + j) (by omega) (Or.inl (by omega)), hXfl j hj])
+          (fun w hw hle => by
+            rw [hYout', hXout w hw (by omega), hw]
+            simp [show w.length ≠ ℓ by omega])
           (fun p hp1 hp2 => by
             rw [hsucc] at hp1
-            rw [hread_b p (by omega), hX1, ite_eq_right (by omega), hXoff p (by omega) hp2])
-        cases w? <;> simpa only [hsucc] using h
+            rw [hYold p (by omega) (Or.inr (by omega)), hXoff p (by omega) hp2])
+        rw [heval]
+        rw [hsucc, hYout'] at h
+        cases hdec : decodeQueryWord u <;> simpa [hdec] using h
       have hT := hstep_ih true
       have hF := hstep_ih false
       simp only [↓reduceIte, Bool.false_eq_true] at hT hF
       rw [hX1_in, hT, hF]
-      cases w? with
+      cases hdec : decodeQueryWord u with
       | none => ring
       | some w =>
-        obtain ⟨k, hu_eq⟩ := hw_ok
         by_cases hℓw : ℓ = w.length
-        · have htake : u.take ℓ = w := by rw [hℓw, hu_eq, List.take_left]
-          have ht1 : readBit (Function.update X1 ⟨n + ℓ, by omega⟩ true) (n + w.length) = true := by
-            rw [← hℓw, readBit_of_lt _ (by omega), Function.update_self]
-          have hf0 : readBit X1 (n + w.length) = false := by
-            rw [← hℓw, readBit_of_lt _ (by omega)]
-            exact hX1_dst
-          simp only [htake, show ℓ ≤ w.length by omega, show ¬ℓ + 1 ≤ w.length by omega,
-            ↓reduceIte, ht1, hf0, Bool.false_eq_true, mul_one, mul_zero, add_zero]
+        · have htake : u.take w.length = w := (decodeQueryWord_some_spec hdec).2.1
+          have hout0 : readBit X outW = false := hXout w hdec (by omega)
           rw [hℓw]
-          rfl
-        · by_cases hlt : ℓ < w.length
-          · simp only [show ℓ ≤ w.length by omega, show ℓ + 1 ≤ w.length by omega, ↓reduceIte]
-            ring
-          · have hne_nw : (⟨n + w.length, by omega⟩ : Fin N) ≠ ⟨n + ℓ, by omega⟩ := by
-              simp only [ne_eq, Fin.ext_iff]
-              omega
-            have hsame : readBit (Function.update X1 ⟨n + ℓ, by omega⟩ true) (n + w.length) =
-                readBit X (n + w.length) := by
-              rw [readBit_of_lt _ (by omega), Function.update_of_ne hne_nw,
-                ← readBit_of_lt X1 (by omega), hX1, ite_eq_right (by omega)]
-            have hsame2 : readBit X1 (n + w.length) = readBit X (n + w.length) := by
-              rw [hX1, ite_eq_right (by omega)]
-            simp only [show ¬ℓ ≤ w.length by omega, show ¬ℓ + 1 ≤ w.length by omega, ↓reduceIte,
-              hsame, hsame2]
-            ring
-  have hinit (w? : Option (List Bool))
-      (hw_ok : match w? with
-        | none => ∀ i < n, u.getD i false = false
-        | some w => ∃ k, u = w ++ true :: List.replicate k false) :
-      Quantum.acceptProb N allCodes u =
-        match w? with
-        | none => 0
-        | some w => Quantum.acceptProb (wB w.length) (gB w.length) w := by
-    have hge0 := hoff_ge (n - n)
-    have h0 := hmain w? hw_ok n le_rfl (inputState N u)
-      (fun i hi => by rw [readBit_inputState (by omega)])
-      (fun ℓ _ hℓ => readBit_inputState_of_le (by omega))
-      (fun p hp1 _ => readBit_inputState_of_le (by omega))
-    have hfull : suffixCodes (n - n) = allCodes := by simp [suffixCodes, allCodes]
-    rw [hfull, Nat.sub_self] at h0
-    cases w? <;> simpa [Quantum.acceptProb, Circuit.run] using h0
-  by_cases hex1 : ∃ (w : List Bool) (k : ℕ), u = w ++ true :: List.replicate k false
-  · obtain ⟨w, k, hu_eq⟩ := hex1
-    have hmem_iff : u ∈ paddedLang A ↔ w ∈ A := by
-      rw [hu_eq]
-      exact ⟨fun ⟨w', hw'A, hdec⟩ => by
-          rw [decodeQueryWord_append_true_replicate] at hdec
-          exact Option.some.inj hdec ▸ hw'A,
-        fun hwA => ⟨w, hwA, decodeQueryWord_append_true_replicate w k⟩⟩
-    rw [hinit (some w) ⟨k, hu_eq⟩, hmem_iff]
+          simp only [htake, le_rfl, show ¬w.length + 1 ≤ w.length by omega, hout0, ↓reduceIte,
+            Bool.false_xor, decide_true, Bool.true_and, Bool.and_false, Bool.false_eq_true,
+            mul_one, mul_zero, add_zero, Quantum.acceptProb]
+        · simp only [show w.length ≠ ℓ by omega, decide_false, Bool.false_and, Bool.xor_false,
+            show (ℓ ≤ w.length) ↔ (ℓ + 1 ≤ w.length) by omega]
+          ring
+  obtain ⟨hYu, hYhi, hYfl⟩ := readBit_classicalRun_padMaskCodes (N := N) (by omega) hu
+  have hoff0 := hoff_ge (n - n)
+  have h0 := hmain n le_rfl _ hYu hYfl (fun _ _ _ => hYhi outW (by omega))
+    (fun p hp _ => hYhi p (by omega))
+  rw [Nat.sub_self, hYhi outW (by omega)] at h0
+  rw [Quantum.acceptProb, Circuit.run, show allCodes = padMaskCodes n ++ suffixCodes 0 from rfl,
+    Circuit.ofCodes_append, Quantum.Circuit.eval_append,
+    Circuit.eval_ofCodes_ket (isClassical_padMaskCodes (by omega)), h0]
+  cases hdec : decodeQueryWord u with
+  | none =>
+    exact ⟨fun ⟨_, _, hd⟩ => by simp [hdec] at hd, fun _ => by norm_num⟩
+  | some w =>
+    simp only [Nat.zero_le, ↓reduceIte]
+    have hmem : u ∈ paddedLang A ↔ w ∈ A :=
+      ⟨fun ⟨w', hw', h'⟩ => Option.some.inj (hdec.symm.trans h') ▸ hw', fun hw => ⟨w, hw, hdec⟩⟩
+    rw [hmem]
     exact (hcirc w.length).2.2.2.2 w rfl
-  · obtain ⟨hall_f', hnot_mem⟩ := eq_replicate_false_of_not_padWord hex1
-    rw [hinit none (fun i hi => hall_f' i (hu ▸ hi))]
-    exact ⟨fun h => absurd h (hnot_mem A), fun _ => by norm_num⟩
+
+/-! #### Shifted reversible circuit evaluation on wires `0 .. M - 1` -/
+
+/-- Shifted multi-output reversible compilation of a De Morgan circuit reading inputs `0 .. M - 1`,
+using workspace `ws .. ws + M + code.1.length`, and XORing outputs into `outWires`. -/
+private def evalRevCodes (M : ℕ) (outWires : List ℕ) (ws : ℕ)
+    (code : List (Op × List ℕ) × List ℕ) : List GateCode :=
+  let z := M + code.1.length
+  ((List.range M).map fun i => (false, ws + i, [i])) ++
+    (Reversible.codes M z code.1).map (shift ws) ++
+    ((List.range outWires.length).map fun j =>
+      (false, outWires.getD j 0, [ws + Reversible.outQubit z (code.2.getD j 0)]))
+
+private theorem length_evalRevCodes_le (M : ℕ) (outWires : List ℕ) (ws : ℕ)
+    (code : List (Op × List ℕ) × List ℕ) :
+    (evalRevCodes M outWires ws code).length ≤ M + 3 * code.1.length + outWires.length := by
+  unfold evalRevCodes
+  have := Reversible.length_codes_le M (M + code.1.length) code.1
+  simp only [List.length_append, List.length_map, List.length_range]
+  omega
+
+private theorem isClassical_evalRevCodes {N M : ℕ} (outWires : List ℕ) (ws : ℕ)
+    (code : List (Op × List ℕ) × List ℕ)
+    (hM_ws : M ≤ ws) (hws : ws + M + code.1.length < N)
+    (hout : ∀ a ∈ outWires, a < N ∧ (a < ws ∨ ws + M + code.1.length < a)) :
+    IsClassical N (evalRevCodes M outWires ws code) := by
+  unfold evalRevCodes
+  have hmem {j : ℕ} (hj : j < outWires.length) : outWires.getD j 0 ∈ outWires := by
+    rw [List.getD_eq_getElem _ _ hj]
+    exact List.getElem_mem hj
+  refine IsClassical.append.mpr ⟨IsClassical.append.mpr ⟨?_, ?_⟩, ?_⟩
+  · exact isClassical_cnotCopy (fun i => ws + i) (fun i => i) (fun _ hi => by omega)
+      (fun _ hi => by omega) (fun _ hi => by omega)
+  · intro g hg
+    obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
+    have hcl := Reversible.isClassical_codes (W := M + code.1.length + 1) le_rfl (by omega) g₀ hg₀
+    exact ⟨by rcases g₀ with ⟨_, _, _⟩; exact hcl.1, hcl.2.shift (by omega)⟩
+  · exact isClassical_cnotCopy _ _ (fun j hj => (hout _ (hmem hj)).1)
+      (fun j _ => by
+        have : Reversible.outQubit (M + code.1.length) (code.2.getD j 0) ≤
+          M + code.1.length := Nat.min_le_left _ _
+        omega)
+      (fun j hj => by
+        have h1 := (hout _ (hmem hj)).2
+        have : Reversible.outQubit (M + code.1.length) (code.2.getD j 0) ≤
+          M + code.1.length := Nat.min_le_left _ _
+        omega)
+
+private theorem qubits_disj_evalRevCodes {M ws base W : ℕ} {outWires : List ℕ}
+    {code : List (Op × List ℕ) × List ℕ}
+    (hM : M ≤ base) (hws : base + W ≤ ws) (hout : ∀ a ∈ outWires, base + W ≤ a) :
+    ∀ g ∈ evalRevCodes M outWires ws code, ∀ q ∈ GateCode.qubits g, q < base ∨ base + W ≤ q := by
+  intro g hg q hq
+  rcases List.mem_append.mp hg with hg | hg
+  · rcases List.mem_append.mp hg with hg | hg
+    · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
+      have := List.mem_range.mp hi
+      simp only [GateCode.qubits, List.mem_cons, List.not_mem_nil, or_false] at hq
+      omega
+    · exact qubits_disj_map_shift hws g hg q hq
+  · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg
+    have hj' := List.mem_range.mp hj
+    have hge := hout (outWires.getD j 0) (by
+      rw [List.getD_eq_getElem _ _ hj']
+      exact List.getElem_mem hj')
+    simp only [GateCode.qubits, List.mem_cons, List.not_mem_nil, or_false] at hq
+    omega
+
+private theorem readBit_classicalRun_evalRevCodes {N M outW ws : ℕ}
+    (C : Circuits.Circuit signature M outW) (outWires : List ℕ)
+    (hlen : outWires.length = outW) (hnd : outWires.Nodup)
+    (hM_ws : M ≤ ws) (hws : ws + M + C.code.1.length < N)
+    (hout : ∀ a ∈ outWires, a < N ∧ (a < ws ∨ ws + M + C.code.1.length < a))
+    (X : Fin N → Bool)
+    (hXws : ∀ k ≤ M + C.code.1.length, readBit X (ws + k) = false)
+    (hXout : ∀ a ∈ outWires, readBit X a = false) :
+    let Y := classicalRun (evalRevCodes M outWires ws C.code) X
+    (∀ j : Fin outW, readBit Y (outWires.getD j.val 0) =
+      C.eval interpretation (fun i : Fin M => readBit X i.val) j) ∧
+    (∀ p, p ∉ outWires → (p < ws ∨ ws + M + C.code.1.length < p) →
+      readBit Y p = readBit X p) := by
+  set z := M + C.code.1.length
+  have hmem {j : ℕ} (hj : j < outWires.length) : outWires.getD j 0 ∈ outWires := by
+    rw [List.getD_eq_getElem _ _ hj]
+    exact List.getElem_mem hj
+  have hcopyIn := readBit_classicalRun_cnotCopy (m := N) (k := M) (fun i => ws + i) (fun i => i)
+    (fun _ hi => by omega) (fun _ _ _ _ h => by omega) (fun _ _ _ hi => by omega) X
+  set X1 := classicalRun ((List.range M).map fun i => (false, ws + i, [i])) X
+  set X2 := classicalRun ((Reversible.codes M z C.code.1).map (shift ws)) X1
+  have hX1 (p : ℕ) : readBit X1 p =
+      if ws ≤ p ∧ p < ws + M then readBit X (p - ws) else readBit X p := by
+    split_ifs with hp
+    · have h := hcopyIn.1 (p - ws) (by omega)
+      have hXp : readBit X p = false := by
+        simpa [show ws + (p - ws) = p by omega] using hXws (p - ws) (by omega)
+      rw [show ws + (p - ws) = p by omega, hXp, Bool.false_xor] at h
+      exact h
+    · exact hcopyIn.2 p fun i hi => by omega
+  have hws' : ws + (z + 1) ≤ N := by omega
+  have hX2_eq : X2 = glue (blockEmb ws hws')
+      (classicalRun (Reversible.codes M z C.code.1) (X1 ∘ blockEmb ws hws')) X1 :=
+    classicalRun_map_shift hws' (Reversible.isClassical_codes le_rfl (Nat.lt_succ_self z)) X1
+  let w : List Bool := List.ofFn fun i : Fin M => readBit X i.val
+  have hX1_blk (q : ℕ) : readBit (X1 ∘ blockEmb ws hws') q = w.getD q false := by
+    by_cases hq : q < z + 1
+    · rw [readBit_of_lt _ hq, Function.comp_apply,
+        ← readBit_fin X1 (blockEmb ws hws' ⟨q, hq⟩), blockEmb_apply_val, hX1]
+      dsimp only
+      by_cases hqm : q < M
+      · rw [ite_eq_left (by omega), show q + ws - ws = q by omega,
+          List.getD_eq_getElem w false (by simp [w, hqm]), List.getElem_ofFn]
+      · rw [ite_eq_right (by omega), show q + ws = ws + q by omega, hXws q (by omega),
+          List.getD_eq_default w false (by simp [w]; omega)]
+    · rw [readBit_of_le _ (not_lt.mp hq), List.getD_eq_default w false (by simp [w]; omega)]
+  have hX2_blk (q : ℕ) (hq : q < z + 1) :
+      readBit X2 (ws + q) = (evalCode interpretation false w C.code.1).getD q false := by
+    rw [hX2_eq, readBit_of_lt _ (by omega), glue_blockEmb_apply hws']
+    dsimp only
+    rw [dite_eq_left (by omega)]
+    have hfin : (⟨ws + q - ws, by omega⟩ : Fin (z + 1)) = ⟨q, hq⟩ :=
+      Fin.ext (Nat.add_sub_cancel_left ws q)
+    rw [hfin, ← readBit_fin (classicalRun (Reversible.codes M z C.code.1) (X1 ∘ blockEmb ws hws'))
+        ⟨q, hq⟩,
+      Reversible.readBit_classicalRun_codes le_rfl (Nat.lt_succ_self z) (by simp [w]) hX1_blk q]
+  have hX2_out (p : ℕ) (hp : p < ws ∨ ws + M + C.code.1.length < p) :
+      readBit X2 p = readBit X p := by
+    by_cases hpN : p < N
+    · rw [hX2_eq, readBit_of_lt _ hpN, glue_blockEmb_apply hws']
+      dsimp only
+      rw [dite_eq_right (by omega), ← readBit_of_lt X1 hpN, hX1, ite_eq_right (by omega)]
+    · rw [readBit_of_le _ (not_lt.mp hpN), readBit_of_le _ (not_lt.mp hpN)]
+  have hcopyOut := readBit_classicalRun_cnotCopy (m := N) (k := outWires.length)
+    (fun j => outWires.getD j 0) (fun j => ws + Reversible.outQubit z (C.code.2.getD j 0))
+    (fun j hj => (hout _ (hmem hj)).1)
+    (fun i hi j hj heq => by
+      rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj] at heq
+      exact (List.Nodup.getElem_inj_iff hnd).mp heq)
+    (fun i hi j _ => by
+      have h1 := (hout _ (hmem hi)).2
+      have : Reversible.outQubit z (C.code.2.getD j 0) ≤ z := Nat.min_le_left _ _
+      omega) X2
+  dsimp only
+  rw [evalRevCodes, classicalRun_append, classicalRun_append]
+  refine ⟨fun j => ?_, fun p hp_out hp_ws => ?_⟩
+  · have hmj := hmem (show j.val < outWires.length by omega)
+    have hout_le : (C.outputs j).toNat ≤ z := by
+      dsimp only [z]
+      rw [Circuits.Circuit.length_code_fst]
+      exact (C.outputs j).toNat_lt.le
+    have hj_c2 : C.code.2.getD j.val 0 = (C.outputs j).toNat := by
+      simp [Circuits.Circuit.code, List.getD_eq_getElem?_getD, j.isLt]
+    rw [hcopyOut.1 j.val (by omega), hX2_out _ (hout _ hmj).2, hXout _ hmj, Bool.false_xor,
+      hj_c2, Reversible.outQubit, min_eq_right hout_le, hX2_blk _ (by omega),
+      Circuits.Circuit.eval_eq_evalOutput]
+    rfl
+  · rw [hcopyOut.2 p fun j hj heq => hp_out (heq ▸ hmem hj), hX2_out p hp_ws]
+
+private theorem eval_evalRevCodes_swap {N M ws outW : ℕ}
+    (C : Circuits.Circuit signature M 1)
+    (hM_ws : M ≤ ws) (hws_out : ws + M + C.code.1.length < outW) (hout_N : outW < N)
+    (X : Fin N → Bool) (hXws : ∀ p, ws ≤ p → p < N → readBit X p = false) :
+    measureProb (Circuit.eval (Circuit.ofCodes N
+        (evalRevCodes M [outW] ws C.code ++ swapCodes outW)) (ket X)) (accepting N) =
+      if C.eval interpretation (fun i : Fin M => readBit X i.val) 0 then 1 else 0 := by
+  have hcl : IsClassical N (evalRevCodes M [outW] ws C.code ++ swapCodes outW) :=
+    IsClassical.append.mpr ⟨isClassical_evalRevCodes [outW] ws C.code hM_ws (by omega)
+      (by simp; omega), isClassical_swapCodes (by omega) hout_N⟩
+  rw [Circuit.eval_ofCodes_ket hcl, measureProb_ket]
+  refine if_congr ?_ rfl rfl
+  have hrev := readBit_classicalRun_evalRevCodes C [outW] rfl (List.nodup_singleton outW) hM_ws
+    (by omega) (by simp; omega) X (fun k hk => hXws _ (by omega) (by omega))
+    (by simp [hXws outW (by omega) hout_N])
+  rw [mem_accepting (by omega),
+    ← readBit_fin (classicalRun (evalRevCodes M [outW] ws C.code ++ swapCodes outW) X)
+      ⟨0, by omega⟩,
+    classicalRun_append, readBit_classicalRun_swapCodes (by omega) hout_N]
+  exact iff_of_eq (congrArg (· = true) (hrev.1 0))
+
+/-! #### Oracle-replay simulation for `P^{BQP/poly} ⊆ BQP/poly` -/
 
 /-- Single-step Bernoulli error accumulation unifying non-query and `req ∈ A`/`req ∉ A` steps. -/
 private theorem abs_bernoulli_sub_le {p At Af target ε : ℝ} {m : ℕ}
@@ -1113,181 +970,167 @@ private theorem pWithOracle_circuit_at_length {k : ℕ} {Control : Type}
     36 * (T n + 3) * (6 * (T n + 3) + 1) + 4
   obtain ⟨w0, gs0, hw0_lo, _, hgs0_len, hgs0_wf, hgs0_dec⟩ :=
     exists_compact_gateCodes_of_mem_BQPSIZE hpadA (T n + 1)
-  obtain ⟨hWq_lo, hgsq_len, hgsq_wf, hgsq_dec⟩ :=
-    exists_amplified_gateCodes (m := T n + 3) hw0_lo hgs0_wf hgs0_dec
-  set Wq := Amplify.width w0 (12 * (T n + 3)) (6 * (T n + 3))
-  set gsq := Amplify.codes (T n + 1) w0 (12 * (T n + 3)) (6 * (T n + 3)) gs0
+  have hw0_pos : 0 < w0 := lt_of_lt_of_le (by omega) hw0_lo
+  have hTn1_le : T n + 1 ≤ w0 := le_trans (le_max_left _ _) hw0_lo
+  set rAmp := 6 * (T n + 3)
+  set Wq := Amplify.width w0 (2 * rAmp) rAmp
+  set gsq := Amplify.codes (T n + 1) w0 (2 * rAmp) rAmp gs0
+  have hWq_ge : T n + 1 ≤ Wq := by
+    have : w0 ≤ Amplify.base w0 (2 * rAmp) := Amplify.le_base
+    have : Amplify.base w0 (2 * rAmp) < Wq := Amplify.base_lt_width
+    omega
+  have hgsq_wf : ∀ g ∈ gsq, g.WellFormed Wq := Amplify.wellFormed_codes hw0_pos hTn1_le hgs0_wf
   have hgsq_le : gsq.length ≤ sAmp := by
-    rw [hgsq_len]
+    have hlen := Amplify.length_codes (T n + 1) w0 (2 * rAmp) rAmp gs0
+    have h2r : 2 * rAmp = 12 * (T n + 3) := by
+      dsimp only [rAmp]
+      omega
+    have h3r : 3 * (12 * (T n + 3)) = 36 * (T n + 3) := by omega
     have := Nat.mul_le_mul_left (12 * (T n + 3)) hgs0_len
+    dsimp only [gsq, sAmp]
+    rw [hlen, h2r, h3r]
+    dsimp only [rAmp]
     omega
   set Wp := n + T n + Gp n + 1
   set Sstep := Wp + Wq + 2
-  let base : ℕ → ℕ := fun i => n + T n + i * Sstep
-  let qOff : ℕ → ℕ := fun i => base i + Wp
-  let isQWire : ℕ → ℕ := fun i => base i + Wp + Wq
-  let rawAns : ℕ → ℕ := fun i => base i + Wp + Wq + 1
+  let base (i : ℕ) : ℕ := n + T n + i * Sstep
   set finBase : ℕ := n + T n + T n * Sstep
   set finOut : ℕ := finBase + Wp
   set N : ℕ := finOut + 1
-  have hbase_ge (i : ℕ) : n + T n ≤ base i := Nat.le_add_right _ _
-  have hWq_ge : T n + 1 ≤ Wq := le_trans (le_max_left _ _) hWq_lo
   have hbase_step (i : ℕ) : base (i + 1) = base i + Sstep := by
     dsimp only [base]
     rw [Nat.add_mul, one_mul]
     omega
   have hbase_le (i : ℕ) (hi : i ≤ T n) : base i ≤ finBase :=
     Nat.add_le_add_left (Nat.mul_le_mul_right Sstep hi) _
-  have hqOff_eq (i : ℕ) : qOff i = base i + Wp := rfl
-  have hisQ_eq (i : ℕ) : isQWire i = base i + Wp + Wq := rfl
-  have hraw_eq (i : ℕ) : rawAns i = base i + Wp + Wq + 1 := rfl
-  have hfin_ge : n + T n ≤ finBase := Nat.le_add_right _ _
-  let outL (i : ℕ) : List ℕ := (List.range (T n + 1)).map (· + qOff i) ++ [isQWire i]
+  let outL (i : ℕ) : List ℕ := (List.range (T n + 1)).map (· + (base i + Wp)) ++ [base i + Wp + Wq]
   let stepPrep (i : ℕ) : List GateCode :=
-    shiftRevCodes (List.range (n + T n)) (outL i) (base i) (prepC (n, i)).code
+    evalRevCodes (n + T n) (outL i) (base i) (prepC (n, i)).code
   let stepCodes (i : ℕ) : List GateCode :=
-    stepPrep i ++ gsq.map (shift (qOff i)) ++
-      [(false, rawAns i, [qOff i]), (false, n + i, [isQWire i, rawAns i])]
+    stepPrep i ++ gsq.map (shift (base i + Wp)) ++
+      [(false, base i + Wp + Wq + 1, [base i + Wp]),
+        (false, n + i, [base i + Wp + Wq, base i + Wp + Wq + 1])]
   let finCodes : List GateCode :=
-    shiftRevCodes (List.range (n + T n)) [finOut] finBase (finC n).code ++ swapCodes finOut
+    evalRevCodes (n + T n) [finOut] finBase (finC n).code ++ swapCodes finOut
+  let suffixCodes (i : ℕ) : List GateCode :=
+    ((List.range (T n - i)).map (· + i)).flatMap stepCodes ++ finCodes
   let allCodes : List GateCode := (List.range (T n)).flatMap stepCodes ++ finCodes
-  have hfin_cl : IsClassical N finCodes :=
-    isClassical_shiftRevCodes_range_swap hfin_ge
-      (by have := hfin_le n; omega) (by omega)
-  have houtL_get (i j : ℕ) (hj : j < T n + 2) :
-      (outL i).getD j 0 = if j < T n + 1 then j + qOff i else isQWire i := by
-    dsimp only [outL]
-    split_ifs with h1
-    · rw [List.getD_eq_getElem _ _ (by simp; omega), List.getElem_append_left (by simp [h1]),
-        List.getElem_map, List.getElem_range]
-    · obtain rfl : j = T n + 1 := by omega
-      rw [List.getD_eq_getElem _ _ (by simp), List.getElem_append_right (by simp)]
-      simp
-  have houtL_bounds (i : ℕ) (hi : i < T n) :
-      ∀ j < (outL i).length, (outL i).getD j 0 < N ∧
-        ∀ r ≤ (List.range (n + T n)).length + (prepC (n, i)).code.1.length,
-          (outL i).getD j 0 ≠ base i + r := by
-    have hbi1 : base i + Sstep ≤ finBase := by
-      rw [← hbase_step]
-      exact hbase_le (i + 1) hi
-    have hgp := hprep_le n i hi
-    have hq := hqOff_eq i
-    have hisQ := hisQ_eq i
-    intro j hj
-    simp only [outL, List.length_append, List.length_map, List.length_range,
-      List.length_singleton] at hj
-    rw [houtL_get i j hj]
-    split_ifs with h1 <;>
-      exact ⟨by omega, fun r hr => by
-        rw [List.length_range] at hr
-        omega⟩
+  have houtL_mem (i : ℕ) {a : ℕ} (ha : a ∈ outL i) :
+      base i + Wp ≤ a ∧ a ≤ base i + Wp + Wq := by
+    rcases List.mem_append.mp ha with ha | ha
+    · obtain ⟨r, hr, rfl⟩ := List.mem_map.mp ha
+      have := List.mem_range.mp hr
+      omega
+    · rw [List.mem_singleton.mp ha]
+      omega
   have hprep_cl (i : ℕ) (hi : i < T n) : IsClassical N (stepPrep i) := by
-    have hbi1 : base i + Sstep ≤ finBase := by
-      rw [← hbase_step]
-      exact hbase_le (i + 1) hi
-    have hgp := hprep_le n i hi
-    have hbi_ge := hbase_ge i
-    have hlen_r : (List.range (n + T n)).length = n + T n := List.length_range
-    refine isClassical_shiftRevCodes _ _ _ _ (by omega)
-      (fun j hj => by
-        simp only [List.length_range] at hj
-        rw [List.getD_eq_getElem _ _ (by simp [hj]), List.getElem_range]
-        exact ⟨by omega, fun r _ => by omega⟩)
-      (houtL_bounds i hi)
-  have hstep_wf (i : ℕ) (hi : i < T n) : ∀ g ∈ stepCodes i, g.WellFormed N := by
-    have hbi_ge := hbase_ge i
-    have hbi1 : base i + Sstep ≤ finBase := by
-      rw [← hbase_step]
-      exact hbase_le (i + 1) hi
-    have hq := hqOff_eq i
-    have hisQ := hisQ_eq i
-    have hraw := hraw_eq i
+    have hbi1 : base i + Sstep ≤ finBase := hbase_step i ▸ hbase_le (i + 1) hi
+    have := hprep_le n i hi
+    exact isClassical_evalRevCodes (outL i) (base i) (prepC (n, i)).code
+      (Nat.le_add_right _ _) (by omega) fun a ha => by
+        have := houtL_mem i ha
+        exact ⟨by omega, Or.inr (by omega)⟩
+  have hwf_all : ∀ g ∈ allCodes, g.WellFormed N := by
     intro g hg
     rcases List.mem_append.mp hg with hg | hg
-    · rcases List.mem_append.mp hg with hg | hg
-      · exact (hprep_cl i hi g hg).2
-      · obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
-        exact (hgsq_wf g₀ hg₀).shift (by omega)
-    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
-      rcases hg with rfl | rfl
-      · exact wellFormed_cnot (by omega) (by omega) (by omega)
-      · exact wellFormed_toffoli (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    · obtain ⟨i, hi, hg⟩ := List.mem_flatMap.mp hg
+      have hin := List.mem_range.mp hi
+      have hbi1 : base i + Sstep ≤ finBase := hbase_step i ▸ hbase_le (i + 1) hin
+      rcases List.mem_append.mp hg with hg | hg
+      · rcases List.mem_append.mp hg with hg | hg
+        · exact (hprep_cl i hin g hg).2
+        · obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
+          exact (hgsq_wf g₀ hg₀).shift (by omega)
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
+        rcases hg with rfl | rfl
+        · exact wellFormed_cnot (by omega) (by omega) (by omega)
+        · exact wellFormed_toffoli (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    · have := hfin_le n
+      have hfin_cl : IsClassical N finCodes := IsClassical.append.mpr
+        ⟨isClassical_evalRevCodes [finOut] finBase (finC n).code (Nat.le_add_right _ _)
+          (by omega) (fun a ha => by
+            rw [List.mem_singleton.mp ha]
+            exact ⟨by omega, Or.inr (by omega)⟩),
+         isClassical_swapCodes (by omega) (by omega)⟩
+      exact (hfin_cl g hg).2
   have hlen_all : allCodes.length ≤
       T n * ((n + T n + 3 * Gp n + (T n + 2)) + sAmp + 2) + (n + T n + 3 * Gp n + 1 + 3) := by
-    have hflat : ((List.range (T n)).flatMap stepCodes).length ≤
-        T n * ((n + T n + 3 * Gp n + (T n + 2)) + sAmp + 2) := by
-      rw [List.length_flatMap]
-      calc ((List.range (T n)).map fun i => (stepCodes i).length).sum
-          ≤ ((List.range (T n)).map fun _ =>
-              (n + T n + 3 * Gp n + (T n + 2)) + sAmp + 2).sum := List.sum_le_sum fun i hi => by
-            have h1 := length_shiftRevCodes_le (List.range (n + T n)) (outL i) (base i)
-              (prepC (n, i)).code
-            have := hprep_le n i (List.mem_range.mp hi)
-            simp only [stepCodes, stepPrep, outL, List.length_append, List.length_map,
-              List.length_range, List.length_cons, List.length_nil] at h1 ⊢
-            omega
-        _ = T n * ((n + T n + 3 * Gp n + (T n + 2)) + sAmp + 2) := by
-            simp [List.map_const', List.sum_replicate]
-    have hfin_len : finCodes.length ≤ n + T n + 3 * Gp n + 1 + 3 := by
-      have h1 := length_shiftRevCodes_le (List.range (n + T n)) [finOut] finBase (finC n).code
-      have := hfin_le n
-      simp only [finCodes, List.length_append, List.length_range, List.length_singleton,
-        swapCodes, length_swapWireCodes] at h1 ⊢
-      omega
-    rw [List.length_append]
+    have hflat := length_flatMap_range_le (T n) ((n + T n + 3 * Gp n + (T n + 2)) + sAmp + 2)
+      stepCodes fun i hi => by
+        have h1 := length_evalRevCodes_le (n + T n) (outL i) (base i) (prepC (n, i)).code
+        have := hprep_le n i hi
+        simp only [stepCodes, stepPrep, outL, List.length_append, List.length_map,
+          List.length_range, List.length_cons, List.length_nil] at h1 ⊢
+        omega
+    have hfin_len := length_evalRevCodes_le (n + T n) [finOut] finBase (finC n).code
+    have := hfin_le n
+    simp only [allCodes, finCodes, List.length_append, List.length_singleton, swapCodes,
+      length_swapWireCodes] at hfin_len ⊢
     omega
-  refine ⟨N, allCodes, by omega, hlen_all, fun g hg => ?_, fun x hx => ?_⟩
-  · rcases List.mem_append.mp hg with hg | hg
-    · obtain ⟨i, hi, hg⟩ := List.mem_flatMap.mp hg
-      exact hstep_wf i (List.mem_range.mp hi) g hg
-    · exact (hfin_cl g hg).2
+  refine ⟨N, allCodes, by omega, hlen_all, hwf_all, fun x hx => ?_⟩
   set canon := M.oracleReplies g (T n) x
   have hcanon_len : canon.length = T n := M.length_oracleReplies g (T n) x
   set goalVal : ℝ := if x ∈ L then 1 else 0
   set ε : ℝ := ((2 : ℝ) ^ (T n + 3))⁻¹
-  have hε_nn : 0 ≤ ε := by positivity
-  let suffixCodes (i : ℕ) : List GateCode :=
-    ((List.range (T n - i)).map (· + i)).flatMap stepCodes ++ finCodes
-  have hstep_disj (i : ℕ) (hi : i < T n) (j : ℕ) (hj : i < j) (hjn : j < T n) :
-      ∀ g ∈ stepCodes j, (∀ r < Wq, target g ≠ qOff i + r) ∧
-        ∀ c ∈ controls g, ∀ r < Wq, c ≠ qOff i + r := by
-    have hq_i := hqOff_eq i
-    have hq_j := hqOff_eq j
-    have hisQ_j := hisQ_eq j
-    have hraw_j := hraw_eq j
-    have hbi_ge := hbase_ge i
-    have hlt : qOff i + Wq ≤ base j := by
-      have h1 : base (i + 1) ≤ base j := Nat.add_le_add_left (Nat.mul_le_mul_right Sstep hj) _
-      rw [hbase_step] at h1
+  have hrest_disj (i : ℕ) (hi : i < T n) :
+      ∀ g ∈ (false, n + i, [base i + Wp + Wq, base i + Wp + Wq + 1]) :: suffixCodes (i + 1),
+        ∀ q ∈ GateCode.qubits g, q < base i + Wp ∨ base i + Wp + Wq ≤ q := by
+    have hbi_ge : n + T n ≤ base i := Nat.le_add_right _ _
+    have hbi1 : base i + Sstep ≤ finBase := hbase_step i ▸ hbase_le (i + 1) hi
+    intro g hg q hq
+    rcases List.mem_cons.mp hg with rfl | hg
+    · simp only [GateCode.qubits, List.mem_cons, List.not_mem_nil, or_false] at hq
       omega
-    intro g hg
-    rcases List.mem_append.mp hg with hg | hg
     · rcases List.mem_append.mp hg with hg | hg
-      · refine shiftRevCodes_disj (fun a ha => by
-            have := List.mem_range.mp ha
-            omega) hlt (fun a ha => ?_) g hg
-        rcases List.mem_append.mp ha with ha | ha
-        · obtain ⟨r, _, rfl⟩ := List.mem_map.mp ha
+      · obtain ⟨j, hj, hg⟩ := List.mem_flatMap.mp hg
+        obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hj
+        have hr' := List.mem_range.mp hr
+        have hlt : base i + Wp + Wq ≤ base (r + (i + 1)) := by
+          have := hbase_step i
+          have : base (i + 1) ≤ base (r + (i + 1)) :=
+            Nat.add_le_add_left (Nat.mul_le_mul_right Sstep (by omega)) _
           omega
-        · rw [List.mem_singleton.mp ha]
-          omega
-      · obtain ⟨g₀, _, rfl⟩ := List.mem_map.mp hg
-        rcases g₀ with ⟨b, t, cs⟩
-        exact ⟨fun r hr => by
-            simp only [shift, GateCode.relabel, target_mk]
-            omega,
-          fun c hc r hr => by
-            simp only [shift, GateCode.relabel, controls_mk, List.mem_map] at hc
-            obtain ⟨c', _, rfl⟩ := hc
-            omega⟩
-    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
-      rcases hg with rfl | rfl
-      · exact ⟨fun r hr => by simp only [target_mk]; omega, fun c hc r hr => by
-          rw [List.mem_singleton.mp hc]
-          omega⟩
-      · exact ⟨fun r hr => by simp only [target_mk]; omega, fun c hc r hr => by
-          simp only [controls_mk, List.mem_cons, List.not_mem_nil, or_false] at hc
-          rcases hc with rfl | rfl <;> omega⟩
+        rcases List.mem_append.mp hg with hg | hg
+        · rcases List.mem_append.mp hg with hg | hg
+          · exact qubits_disj_evalRevCodes (by omega) hlt
+              (fun a ha => by
+                have := houtL_mem _ ha
+                omega) g hg q hq
+          · exact qubits_disj_map_shift (by omega) g hg q hq
+        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
+          rcases hg with rfl | rfl <;>
+            (simp only [GateCode.qubits, List.mem_cons, List.not_mem_nil, or_false] at hq
+             omega)
+      · rcases List.mem_append.mp hg with hg | hg
+        · exact qubits_disj_evalRevCodes (by omega) (by omega)
+            (List.forall_mem_singleton.mpr (by omega)) g hg q hq
+        · exact qubits_disj_swapCodes (by omega) (Or.inr (by omega)) g hg q hq
+  have hof_state (i : ℕ) (hi : i ≤ T n) (X : Fin N → Bool)
+      (hXx : ∀ j < n, readBit X j = x.getD j false)
+      (hXc : ∀ j < i, readBit X (n + j) = canon.getD j false)
+      (hXrem : ∀ j, i ≤ j → j < T n → readBit X (n + j) = false) :
+      List.ofFn (fun a : Fin (n + T n) => readBit X a.val) =
+        x ++ (canon.take i ++ List.replicate (T n - i) false) := by
+    have htk : (canon.take i).length = i := by rw [List.length_take, hcanon_len, min_eq_left hi]
+    have hlen : (canon.take i ++ List.replicate (T n - i) false).length = T n := by
+      rw [List.length_append, htk, List.length_replicate]
+      omega
+    refine List.ext_getElem (by simp [hx, hlen]) fun j hj _ => ?_
+    simp only [List.length_ofFn] at hj
+    rw [List.getElem_ofFn]
+    by_cases h1 : j < n
+    · rw [List.getElem_append_left (by omega), hXx j h1, List.getD_eq_getElem _ _ (by omega)]
+    · rw [List.getElem_append_right (by omega)]
+      by_cases h2 : j - n < i
+      · have hXc' : readBit X j = canon.getD (j - n) false := by
+          simpa only [show n + (j - n) = j by omega] using hXc (j - n) h2
+        rw [hXc', List.getElem_append_left (by omega), List.getElem_take,
+          List.getD_eq_getElem canon false (by omega)]
+        congr 1
+        omega
+      · have hXr' : readBit X j = false := by
+          simpa only [show n + (j - n) = j by omega] using hXrem (j - n) (by omega) (by omega)
+        rw [hXr', List.getElem_append_right (by omega), List.getElem_replicate]
   have hind : ∀ (m : ℕ) (hm : m ≤ T n) (X : Fin N → Bool),
       (∀ j < n, readBit X j = x.getD j false) →
       (∀ j < T n - m, readBit X (n + j) = canon.getD j false) →
@@ -1298,31 +1141,15 @@ private theorem pWithOracle_circuit_at_length {k : ℕ} {Control : Type}
     intro m
     induction m with
     | zero =>
-      intro _ X hXx hXc _ hXbase
+      intro _ X hXx hXc hXrem hXbase
       have hsuf0 : suffixCodes (T n - 0) = finCodes := by simp [suffixCodes]
-      have hbase0 : base (T n - 0) = finBase := by simp [base, finBase]
-      let xFin : Fin (n + T n) → Bool := fun j => (x ++ canon)[j.val]'(by simp [hx, hcanon_len])
-      have hxof : List.ofFn xFin = x ++ canon :=
-        List.ext_getElem (by simp [hx, hcanon_len]) fun j hj _ => by
-          simp only [List.getElem_ofFn, xFin]
-      have hxFin : (List.range (n + T n)).map (readBit X) = List.ofFn xFin := by
-        rw [hxof]
-        refine List.ext_getElem (by simp [hx, hcanon_len]) fun j hj _ => ?_
-        simp only [List.length_map, List.length_range] at hj
-        simp only [List.getElem_map, List.getElem_range]
-        by_cases h1 : j < n
-        · rw [List.getElem_append_left (by omega), hXx j h1, List.getD_eq_getElem _ _ (by omega)]
-        · have hXc' : readBit X j = canon.getD (j - n) false := by
-            simpa only [show n + (j - n) = j by omega] using hXc (j - n) (by omega)
-          rw [List.getElem_append_right (by omega), hXc',
-            List.getD_eq_getElem canon false (by omega)]
-          congr 1
-          simp only [hx]
-      have hfin_len := hfin_le n
-      rw [hsuf0, eval_shiftRevCodes_range_swap (finC n) hfin_ge (by omega) (by omega) X
-        (fun p hp1 hp2 => hXbase p (by rw [hbase0]; exact hp1) hp2) xFin hxFin,
-        hfinC_sem n xFin 0, hxof]
-      simp only [List.take_left' hx, List.drop_left' hx, List.take_of_length_le hcanon_len.le,
+      have hof := hof_state (T n) le_rfl X hXx hXc (by simpa using hXrem)
+      have := hfin_le n
+      rw [hsuf0, eval_evalRevCodes_swap (finC n) (Nat.le_add_right _ _) (by omega) (by omega) X
+          (fun p hp1 hp2 => hXbase p (by simpa [base, finBase] using hp1) hp2),
+        hfinC_sem n _ 0, hof]
+      simp only [Nat.sub_self, List.replicate_zero, List.append_nil,
+        List.take_of_length_le hcanon_len.le, List.take_left' hx, List.drop_left' hx,
         hL_iff x, hx, show ((0 : Fin 1) : ℕ) = 0 from rfl, List.getD_cons_zero,
         decide_eq_true_eq, canon, goalVal]
       split_ifs <;> simp
@@ -1331,24 +1158,18 @@ private theorem pWithOracle_circuit_at_length {k : ℕ} {Control : Type}
       set i := T n - (m + 1)
       have hin : i < T n := by omega
       have hsucc : T n - m = i + 1 := by omega
-      have hbi_ge := hbase_ge i
-      have hbi1 : base i + Sstep ≤ finBase := by
-        rw [← hbase_step]
-        exact hbase_le (i + 1) hin
+      have hbi_ge : n + T n ≤ base i := Nat.le_add_right _ _
+      have hbi1 : base i + Sstep ≤ finBase := hbase_step i ▸ hbase_le (i + 1) hin
       have hgp := hprep_le n i hin
-      have hq := hqOff_eq i
-      have hisQ_w := hisQ_eq i
-      have hraw := hraw_eq i
-      have hsplit : suffixCodes i = stepPrep i ++ (gsq.map (shift (qOff i)) ++
-          (false, rawAns i, [qOff i]) :: (false, n + i, [isQWire i, rawAns i]) ::
-          suffixCodes (i + 1)) := by
+      have hsplit : suffixCodes i = stepPrep i ++ (gsq.map (shift (base i + Wp)) ++
+          (false, base i + Wp + Wq + 1, [base i + Wp]) ::
+          (false, n + i, [base i + Wp + Wq, base i + Wp + Wq + 1]) :: suffixCodes (i + 1)) := by
         simp only [suffixCodes, show T n - i = m + 1 by omega, show T n - (i + 1) = m by omega,
           range_map_add_cons, List.flatMap_cons, stepCodes, List.append_assoc, List.cons_append,
           List.nil_append]
       rw [hsplit, Circuit.ofCodes_append, Quantum.Circuit.eval_append,
         Circuit.eval_ofCodes_ket (hprep_cl i hin)]
       set X1 := classicalRun (stepPrep i) X
-      have houtL_len : (outL i).length = T n + 2 := by simp [outL]
       have houtL_nd : (outL i).Nodup := by
         rw [List.nodup_append]
         refine ⟨List.nodup_range.map (fun _ _ h => Nat.add_right_cancel h),
@@ -1357,198 +1178,116 @@ private theorem pWithOracle_circuit_at_length {k : ℕ} {Control : Type}
         rw [List.mem_singleton.mp hb]
         have := List.mem_range.mp hr
         omega
-      have hlen_range : (List.range (n + T n)).length = n + T n := List.length_range
-      have hrev := readBit_classicalRun_shiftRevCodes (N := N) (List.range (n + T n)) (outL i)
-        (base i) (prepC (n, i)).code (by omega)
-        (fun j hj => by
-          simp only [List.length_range] at hj
-          rw [List.getD_eq_getElem _ _ (by simp [hj]), List.getElem_range]
-          exact ⟨by omega, fun r _ => by omega⟩)
-        (houtL_bounds i hin) houtL_nd X (fun r hr => hXbase _ (by omega) (by omega))
-        (fun j hj => by
-          rw [houtL_len] at hj
-          rw [houtL_get i j hj]
-          split_ifs <;> exact hXbase _ (by omega) (by omega))
-      set ansCur : List Bool := canon.take i ++ List.replicate (T n - i) false
-      have htake_len : (canon.take i).length = i := by
-        rw [List.length_take]
-        omega
-      have hansCur_len : ansCur.length = T n := by
-        simp only [ansCur, List.length_append, htake_len, List.length_replicate]
-        omega
-      let xFin : Fin (n + T n) → Bool := fun a => (x ++ ansCur)[a.val]'(by simp [hx, hansCur_len])
-      have hxof : List.ofFn xFin = x ++ ansCur :=
-        List.ext_getElem (by simp [hx, hansCur_len]) fun a ha _ => by simp [xFin]
-      have hin_eq : (List.range (n + T n)).map (readBit X) = x ++ ansCur := by
-        refine List.ext_getElem (by simp [hx, hansCur_len]) fun j hj _ => ?_
-        simp only [List.length_map, List.length_range] at hj
-        simp only [List.getElem_map, List.getElem_range]
-        by_cases h1 : j < n
-        · rw [List.getElem_append_left (by omega), hXx j h1, List.getD_eq_getElem _ _ (by omega)]
-        · rw [List.getElem_append_right (by omega)]
-          by_cases h2 : j - n < i
-          · have hXc' : readBit X j = canon.getD (j - n) false := by
-              simpa only [show n + (j - n) = j by omega] using hXc (j - n) h2
-            rw [hXc', List.getElem_append_left (by omega),
-              List.getElem_take, List.getD_eq_getElem canon false (by omega)]
-            congr 1
-            omega
-          · have hXr' : readBit X j = false := by
-              simpa only [show n + (j - n) = j by omega] using hXrem (j - n) (by omega) (by omega)
-            rw [hXr', List.getElem_append_right (by omega), List.getElem_replicate]
-      have htake_ans : ansCur.take i = canon.take i := by
-        rw [List.take_append_of_le_length (by omega), List.take_take, min_self]
+      have hrev := readBit_classicalRun_evalRevCodes (M := n + T n) (ws := base i)
+        (prepC (n, i)) (outL i) (by simp [outL]) houtL_nd hbi_ge (by omega)
+        (fun a ha => by
+          have := houtL_mem i ha
+          exact ⟨by omega, Or.inr (by omega)⟩) X
+        (fun r hr => hXbase _ (by omega) (by omega))
+        (fun a ha => by
+          have := houtL_mem i ha
+          exact hXbase _ (by omega) (by omega))
       set cfg := M.replayPrefix x (canon.take i) i
-      have hcfg_eq : cfg = M.replayPrefix x canon i := by
-        dsimp only [cfg]
-        rw [Turing.MultiTapePTM.replayPrefix, Turing.MultiTapePTM.replayPrefix, List.take_take,
-          min_self]
       set req := M.pendingRequest cfg
-      have hreq_len : req.length ≤ T n := by
-        have h1 := M.length_pendingRequest_replayPrefix_le x (canon.take i) i
-        exact h1.trans (by simp [htake_len]; omega)
       set isQ := (M.pendingQuery cfg).isSome
       have hprep_out (j : ℕ) (hj : j < T n + 2) :
           readBit X1 ((outL i).getD j 0) =
             (encodeQueryWord (T n + 1) req ++ [isQ]).getD j false := by
-        have hlen_j : j < (outL i).length := by omega
-        rw [hrev.1 j hlen_j, hin_eq,
-          show (prepC (n, i)).code.2.getD j 0 = ((prepC (n, i)).outputs ⟨j, hj⟩).toNat from by
-            rw [show (prepC (n, i)).code.2 =
-                List.ofFn fun a : Fin (T n + 2) => ((prepC (n, i)).outputs a).toNat from rfl,
-              List.getD_eq_getElem _ _ (by simp [hj]), List.getElem_ofFn],
-          ← hxof, ← Circuits.Circuit.eval_eq_evalOutput, hprepC_sem (n, i) xFin ⟨j, hj⟩, hxof]
-        simp only [List.take_left' hx, List.drop_left' hx, List.take_of_length_le hansCur_len.le,
-          htake_ans, cfg, req, isQ]
-      have hX1_isQ : readBit X1 (isQWire i) = isQ := by
+        have htk : (canon.take i).length = i := by
+          rw [List.length_take, hcanon_len, min_eq_left hin.le]
+        have hans_len : (canon.take i ++ List.replicate (T n - i) false).length = T n := by
+          rw [List.length_append, htk, List.length_replicate]
+          omega
+        rw [hrev.1 ⟨j, hj⟩, hprepC_sem (n, i) _ ⟨j, hj⟩, hof_state i hin.le X hXx hXc hXrem]
+        simp only [List.take_left' hx, List.drop_left' hx, List.take_of_length_le hans_len.le,
+          List.take_append_of_le_length (by omega : i ≤ (canon.take i).length),
+          List.take_take, min_self, cfg, req, isQ]
+      have houtL_len : (outL i).length = T n + 2 := by simp [outL]
+      have houtL_get (j : ℕ) (hj : j < T n + 2) :
+          (outL i).getD j 0 = if j < T n + 1 then j + (base i + Wp) else base i + Wp + Wq := by
+        rw [List.getD_eq_getElem _ _ (by omega)]
+        dsimp only [outL]
+        split_ifs with h1
+        · rw [List.getElem_append_left (by simp [h1]), List.getElem_map, List.getElem_range]
+        · obtain rfl : j = T n + 1 := by omega
+          rw [List.getElem_append_right (by simp)]
+          simp
+      have hX1_isQ : readBit X1 (base i + Wp + Wq) = isQ := by
         have h := hprep_out (T n + 1) (by omega)
-        rw [houtL_get i (T n + 1) (by omega), ite_eq_right (by omega),
+        rw [houtL_get (T n + 1) (by omega), ite_eq_right (by omega),
           List.getD_eq_getElem _ _ (by simp [length_encodeQueryWord]),
           List.getElem_append_right (by rw [length_encodeQueryWord])] at h
         simpa [length_encodeQueryWord] using h
-      have hX1_off (p : ℕ) (hp : p < base i ∨ rawAns i ≤ p ∨
-          (qOff i + (T n + 1) ≤ p ∧ p < isQWire i)) : readBit X1 p = readBit X p := by
-        refine hrev.2 p (fun hmem => ?_) (by
-          rcases hp with h | h | ⟨h1, h2⟩
-          · exact Or.inl h
-          · exact Or.inr (by omega)
-          · exact Or.inr (by omega))
+      have hX1_off (p : ℕ) (hp : p < base i ∨ base i + Wp + Wq + 1 ≤ p ∨
+          (base i + Wp + (T n + 1) ≤ p ∧ p < base i + Wp + Wq)) : readBit X1 p = readBit X p := by
+        refine hrev.2 p (fun hmem => ?_) (by omega)
         rcases List.mem_append.mp hmem with hmem | hmem
         · obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hmem
           have := List.mem_range.mp hr
           omega
         · rw [List.mem_singleton.mp hmem] at hp
           omega
-      have hraw_lt : rawAns i < N := by omega
-      have hX1_raw : X1 ⟨rawAns i, hraw_lt⟩ = false := by
-        rw [← readBit_of_lt X1 hraw_lt, hX1_off _ (Or.inr (Or.inl le_rfl))]
-        exact hXbase _ (by omega) hraw_lt
-      set restCodes : List GateCode :=
-        (false, n + i, [isQWire i, rawAns i]) :: suffixCodes (i + 1)
-      have hrest_disj : ∀ g ∈ restCodes,
-          (∀ r < Wq, target g ≠ qOff i + r) ∧ ∀ c ∈ controls g, ∀ r < Wq, c ≠ qOff i + r := by
-        intro g hg
-        rcases List.mem_cons.mp hg with rfl | hg
-        · exact ⟨fun r hr => by simp only [target_mk]; omega, fun c hc r hr => by
-            simp only [controls_mk, List.mem_cons, List.not_mem_nil, or_false] at hc
-            rcases hc with rfl | rfl <;> omega⟩
-        · rcases List.mem_append.mp hg with hg | hg
-          · obtain ⟨j, hj, hg⟩ := List.mem_flatMap.mp hg
-            obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hj
-            have := List.mem_range.mp hr
-            exact hstep_disj i hin _ (by omega) (by omega) g hg
-          · exact shiftRevCodes_swapCodes_disj (fun a ha => by
-                have := List.mem_range.mp ha
-                omega)
-              (by omega) (by omega) (by omega) g hg
-      have hqOff_end : qOff i + Wq ≤ N := by omega
-      rw [measureProb_disjoint_oracle_step (lt_of_lt_of_le (by omega) hWq_lo)
-        (by omega) hqOff_end hraw_lt (fun r hr => by omega) hgsq_wf hrest_disj X1 hX1_raw]
-      have hX1_qIn : X1 ∘ blockEmb (qOff i) hqOff_end =
-          inputState Wq (encodeQueryWord (T n + 1) req) := by
-        have hlen_enc : (encodeQueryWord (T n + 1) req).length = T n + 1 :=
-          length_encodeQueryWord (T n + 1) req
-        have hpad_le : (encodeQueryWord (T n + 1) req).length ≤ Wq := hlen_enc.le.trans hWq_ge
-        refine funext_readBit fun r => ?_
-        by_cases hr : r < Wq
-        · rw [readBit_of_lt _ hr, Function.comp_apply,
-            ← readBit_fin X1 (blockEmb (qOff i) hqOff_end ⟨r, hr⟩), blockEmb_apply_val,
-            readBit_inputState hpad_le]
-          dsimp only
+      have hraw_lt : base i + Wp + Wq + 1 < N := by omega
+      have hX1_raw : X1 ⟨base i + Wp + Wq + 1, hraw_lt⟩ = false := by
+        rw [← readBit_of_lt X1 hraw_lt, hX1_off _ (Or.inr (Or.inl le_rfl)),
+          hXbase _ (by omega) hraw_lt]
+      have hqOff_end : base i + Wp + Wq ≤ N := by omega
+      rw [measureProb_disjoint_oracle_step (by omega) (by omega) hqOff_end hraw_lt hgsq_wf
+        (hrest_disj i hin) X1 hX1_raw]
+      have hqlen : (encodeQueryWord (T n + 1) req).length = T n + 1 :=
+        length_encodeQueryWord (T n + 1) req
+      have hq1 : (encodeQueryWord (T n + 1) req ++ [isQ]).length = T n + 2 := by
+        rw [List.length_append, hqlen, List.length_singleton]
+      have hX1_qIn : X1 ∘ blockEmb (base i + Wp) hqOff_end =
+          inputState Wq (encodeQueryWord (T n + 1) req) :=
+        comp_blockEmb_eq_inputState hqOff_end (by omega) fun r hr => by
           by_cases hr1 : r < T n + 1
           · have h := hprep_out r (by omega)
-            have hlen_app : (encodeQueryWord (T n + 1) req ++ [isQ]).length = T n + 2 := by
-              rw [List.length_append, hlen_enc, List.length_singleton]
-            rw [houtL_get i r (by omega), ite_eq_left hr1,
+            rw [houtL_get r (by omega), ite_eq_left hr1, Nat.add_comm r,
               List.getD_eq_getElem _ _ (by omega),
               List.getElem_append_left (by omega),
               ← List.getD_eq_getElem _ _ (by omega)] at h
-            simpa only [Nat.add_comm (qOff i) r] using h
+            exact h
           · rw [hX1_off _ (Or.inr (Or.inr ⟨by omega, by omega⟩)), hXbase _ (by omega) (by omega),
-              List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
-            rfl
-        · rw [readBit_of_le _ (not_lt.mp hr), readBit_of_le _ (not_lt.mp hr)]
+              List.getD_eq_default _ _ (by omega)]
       rw [hX1_qIn]
-      set pQ := Quantum.acceptProb Wq gsq (encodeQueryWord (T n + 1) req)
-      have htof_cl : IsClassical N [(false, n + i, [isQWire i, rawAns i])] := fun g hg => by
-        rw [List.mem_singleton.mp hg]
-        exact ⟨rfl, wellFormed_toffoli (by omega) (by omega) hraw_lt (by omega) (by omega)
-          (by omega)⟩
       have hbranch (b : Bool) :
-          let Xb := if b then Function.update X1 ⟨rawAns i, hraw_lt⟩ true else X1
-          let Yb := classicalRun [(false, n + i, [isQWire i, rawAns i])] Xb
-          measureProb (Circuit.eval (Circuit.ofCodes N restCodes) (ket Xb)) (accepting N) =
+          let Xb := if b then Function.update X1 ⟨base i + Wp + Wq + 1, hraw_lt⟩ true else X1
+          let Yb := classicalRun [(false, n + i, [base i + Wp + Wq, base i + Wp + Wq + 1])] Xb
+          measureProb (Circuit.eval (Circuit.ofCodes N
+              ((false, n + i, [base i + Wp + Wq, base i + Wp + Wq + 1]) :: suffixCodes (i + 1)))
+              (ket Xb)) (accepting N) =
             measureProb (Circuit.eval (Circuit.ofCodes N (suffixCodes (i + 1))) (ket Yb))
               (accepting N) ∧
           ((isQ && b) = canon.getD i false →
             |measureProb (Circuit.eval (Circuit.ofCodes N (suffixCodes (i + 1))) (ket Yb))
               (accepting N) - goalVal| ≤ (m : ℝ) * ε) := by
-        dsimp only
-        set Xb := if b then Function.update X1 ⟨rawAns i, hraw_lt⟩ true else X1
-        set Yb := classicalRun [(false, n + i, [isQWire i, rawAns i])] Xb
-        have hXb_ne (p : ℕ) (hp : p ≠ rawAns i) : readBit Xb p = readBit X1 p := by
-          cases b
-          · rfl
-          · by_cases hpN : p < N
-            · have hne : (⟨p, hpN⟩ : Fin N) ≠ ⟨rawAns i, hraw_lt⟩ := by simp [Fin.ext_iff, hp]
-              simp only [Xb, ↓reduceIte, readBit_of_lt _ hpN, Function.update_of_ne hne]
-            · simp only [Xb, ↓reduceIte, readBit_of_le _ (not_lt.mp hpN)]
-        have hYb_ne (p : ℕ) (hp : p ≠ n + i) : readBit Yb p = readBit Xb p := by
-          simp [Yb, classicalRun_cons, classicalRun_nil, readBit_classicalStep, hp]
-        have hYb_i : readBit Yb (n + i) = (isQ && b) := by
-          have hXb_raw : readBit Xb (rawAns i) = b := by
-            cases b
-            · simp only [Xb, Bool.false_eq_true, ↓reduceIte]
-              rw [readBit_of_lt X1 hraw_lt]
-              exact hX1_raw
-            · simp only [Xb, ↓reduceIte]
-              rw [readBit_of_lt _ hraw_lt, Function.update_self]
-          simp only [Yb, classicalRun_cons, classicalRun_nil, readBit_classicalStep, target_mk,
-            controls_mk, List.all_cons, List.all_nil, Bool.and_true, show n + i < N by omega,
-            and_true, decide_true, Bool.true_and, hXb_ne (isQWire i) (by omega),
-            hX1_isQ, hXb_raw, hXb_ne (n + i) (by omega),
-            hX1_off (n + i) (Or.inl (by omega)), hXrem i le_rfl hin, Bool.false_xor]
-        refine ⟨by rw [show restCodes = [(false, n + i, [isQWire i, rawAns i])] ++
-            suffixCodes (i + 1) from rfl, Circuit.ofCodes_append, Quantum.Circuit.eval_append,
-            Circuit.eval_ofCodes_ket htof_cl], fun hmatch => ?_⟩
+        obtain ⟨heval, hYi, hYother⟩ := toffoli_branch_step (n + i) (base i + Wp + Wq)
+          (by omega) (by omega) hraw_lt (by omega) (by omega) (by omega)
+          (suffixCodes (i + 1)) X1 hX1_raw b
+        dsimp only at heval hYi hYother ⊢
+        set Yb := classicalRun [(false, n + i, [base i + Wp + Wq, base i + Wp + Wq + 1])]
+          (if b then Function.update X1 ⟨base i + Wp + Wq + 1, hraw_lt⟩ true else X1)
+        have hYold (p : ℕ) (hp1 : p ≠ n + i)
+            (hp2 : p < base i ∨ base i + Wp + Wq + 1 < p) : readBit Yb p = readBit X p := by
+          rw [hYother p hp1 (by omega), hX1_off p (by omega)]
+        have hYi' : readBit Yb (n + i) = (isQ && b) := by
+          rw [hYi, hX1_off (n + i) (Or.inl (by omega)), hXrem i le_rfl hin, Bool.false_xor,
+            hX1_isQ]
+        refine ⟨congrArg (measureProb · (accepting N)) heval, fun hmatch => ?_⟩
         have h := ih (by omega) Yb
-          (fun j hj => by
-            rw [hYb_ne j (by omega), hXb_ne j (by omega),
-              hX1_off j (Or.inl (by omega)), hXx j hj])
+          (fun j hj => by rw [hYold j (by omega) (Or.inl (by omega)), hXx j hj])
           (fun j hj => by
             rw [hsucc] at hj
             rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | rfl
-            · rw [hYb_ne (n + j) (by omega), hXb_ne (n + j) (by omega),
-                hX1_off (n + j) (Or.inl (by omega)), hXc j hlt]
-            · rw [hYb_i, hmatch])
+            · rw [hYold (n + j) (by omega) (Or.inl (by omega)), hXc j hlt]
+            · rw [hYi', hmatch])
           (fun j hj1 hj2 => by
             rw [hsucc] at hj1
-            rw [hYb_ne (n + j) (by omega), hXb_ne (n + j) (by omega),
-              hX1_off (n + j) (Or.inl (by omega)), hXrem j (by omega) hj2])
+            rw [hYold (n + j) (by omega) (Or.inl (by omega)), hXrem j (by omega) hj2])
           (fun p hp1 hp2 => by
             rw [hsucc, hbase_step] at hp1
-            rw [hYb_ne p (by omega), hXb_ne p (by omega),
-              hX1_off p (Or.inr (Or.inl (by omega))), hXbase p (by omega) hp2])
+            rw [hYold p (by omega) (Or.inr (by omega)), hXbase p (by omega) hp2])
         rwa [hsucc] at h
       obtain ⟨hbt_eq, hbt_ih⟩ := hbranch true
       obtain ⟨hbf_eq, hbf_ih⟩ := hbranch false
@@ -1562,48 +1301,55 @@ private theorem pWithOracle_circuit_at_length {k : ℕ} {Control : Type}
         have h1 : measureProb (Circuit.eval (Circuit.ofCodes N (suffixCodes (i + 1))) (ket Y))
             (accepting N) ≤ 1 := (measureProb_le_measureProb_univ _ _).trans_eq (by
           rw [measureProb_univ, LinearIsometryEquiv.norm_map, norm_ket, one_pow])
-        have ht0 : 0 ≤ goalVal := by
-          dsimp only [goalVal]
-          split_ifs <;> norm_num
-        have ht1 : goalVal ≤ 1 := by
+        have hgv : 0 ≤ goalVal ∧ goalVal ≤ 1 := by
           dsimp only [goalVal]
           split_ifs <;> norm_num
         rw [abs_le]
-        constructor <;> linarith
+        exact ⟨by linarith, by linarith⟩
       have hcanon_i : canon.getD i false = if isQ then g req else false := by
-        simpa only [canon, isQ, req, hcfg_eq] using M.getD_oracleReplies g (T n) x i hin
-      change |pQ * _ + (1 - pQ) * _ - goalVal| ≤ _
-      refine abs_bernoulli_sub_le (acceptProb_nonneg _ _ _) (acceptProb_le_one _ _ _) hε_nn
-        (hprob_bd _) (hprob_bd _) ?_
+        have hcfg : cfg = M.replayPrefix x canon i := by
+          dsimp only [cfg]
+          rw [Turing.MultiTapePTM.replayPrefix, Turing.MultiTapePTM.replayPrefix, List.take_take,
+            min_self]
+        simpa only [canon, isQ, req, hcfg] using M.getD_oracleReplies g (T n) x i hin
+      refine abs_bernoulli_sub_le (acceptProb_nonneg _ _ _) (acceptProb_le_one _ _ _)
+        (by positivity) (hprob_bd _) (hprob_bd _) ?_
       cases hisQ : isQ
-      · refine Or.inl ⟨hbt_ih ?_, hbf_ih ?_⟩
-        · rw [hcanon_i, hisQ]
-          rfl
-        · rw [hcanon_i, hisQ]
-          rfl
-      · have hdec := hgsq_dec (encodeQueryWord (T n + 1) req) (length_encodeQueryWord (T n + 1) req)
-        have hreq_lt : req.length < T n + 1 := Nat.lt_succ_of_le hreq_len
+      · exact Or.inl
+          ⟨hbt_ih (by simp only [hcanon_i, hisQ, Bool.false_eq_true, ↓reduceIte, Bool.false_and]),
+           hbf_ih (by simp only [hcanon_i, hisQ, Bool.false_eq_true, ↓reduceIte, Bool.false_and])⟩
+      · have hreq_lt : req.length < T n + 1 := by
+          have : req.length ≤ min i (min i (T n)) := by
+            simpa only [req, cfg, List.length_take, hcanon_len] using
+              M.length_pendingRequest_replayPrefix_le x (canon.take i) i
+          omega
+        have hdec := hgs0_dec (encodeQueryWord (T n + 1) req) (length_encodeQueryWord (T n + 1) req)
         refine Or.inr ⟨g req, ?_, ?_⟩
-        · cases hg : g req
-          · refine hbf_ih ?_
-            rw [hcanon_i, hisQ, hg]
-            rfl
-          · refine hbt_ih ?_
-            rw [hcanon_i, hisQ, hg]
-            rfl
+        · cases hgr : g req
+          · exact hbf_ih (by simp only [hcanon_i, hisQ, hgr, ↓reduceIte, Bool.true_and])
+          · exact hbt_ih (by simp only [hcanon_i, hisQ, hgr, ↓reduceIte, Bool.true_and])
         · by_cases hreqA : req ∈ A
-          · have hgt : g req = true := (hg_def req).trans (decide_eq_true hreqA)
-            have hp_ge : 1 - ε ≤ pQ :=
-              hdec.1 ((encodeQueryWord_mem_paddedLang_iff hreq_lt).mpr hreqA)
+          · have hgt : g req = true := by rw [hg_def, decide_eq_true hreqA]
+            have hp_ge := one_sub_le_acceptProb_amplify_codes (r := rAmp) hw0_pos hTn1_le hgs0_wf
+              (length_encodeQueryWord (T n + 1) req)
+              (hdec.1 ((encodeQueryWord_mem_paddedLang_iff hreq_lt).mpr hreqA))
+            have h8 := eight_ninths_pow_le (T n + 3)
+            change 1 - (8 / 9) ^ (6 * (T n + 3)) ≤
+              measureProb ((Circuit.ofCodes Wq gsq).run
+                (inputState Wq (encodeQueryWord (T n + 1) req))) (accepting Wq) at hp_ge
             simp only [hgt, ↓reduceIte]
             linarith
-          · have hgf : g req = false := (hg_def req).trans (decide_eq_false hreqA)
-            have hp_le : pQ ≤ ε := hdec.2 (mt (encodeQueryWord_mem_paddedLang_iff hreq_lt).mp hreqA)
-            simpa only [hgf, Bool.false_eq_true, ↓reduceIte] using hp_le
-  have hbase0_ge := hbase_ge (T n - T n)
+          · have hgf : g req = false := by rw [hg_def, decide_eq_false hreqA]
+            have hp_le := acceptProb_amplify_codes_le (r := rAmp) hw0_pos hTn1_le hgs0_wf
+              (length_encodeQueryWord (T n + 1) req)
+              (hdec.2 (mt (encodeQueryWord_mem_paddedLang_iff hreq_lt).mp hreqA))
+            have h8 := eight_ninths_pow_le (T n + 3)
+            simp only [hgf, Bool.false_eq_true, ↓reduceIte]
+            exact hp_le.trans h8
+  have hbase0 : n + T n ≤ base (T n - T n) := Nat.le_add_right _ _
   have h0 := hind (T n) le_rfl (inputState N x)
-    (fun j hj => by rw [readBit_inputState (by omega)]) (fun j hj => by omega)
-    (fun j _ hj => readBit_inputState_of_le (by omega))
+    (fun j hj => by rw [readBit_inputState (by omega)]) (fun _ hj => by omega)
+    (fun _ _ hj => readBit_inputState_of_le (by omega))
     (fun p hp1 _ => readBit_inputState_of_le (by omega))
   have hfull : suffixCodes (T n - T n) = allCodes := by simp [suffixCodes, allCodes]
   rw [hfull] at h0
@@ -1617,17 +1363,16 @@ private theorem pWithOracle_circuit_at_length {k : ℕ} {Control : Type}
     rw [mul_inv_le_iff₀ (by positivity)]
     cast_linarith [hpow]
   have habs := abs_le.mp (h0.trans herr_le)
-  constructor
-  · intro hxL
-    rw [show goalVal = 1 from ite_eq_left hxL] at habs
-    change 2 / 3 ≤ measureProb (Circuit.eval (Circuit.ofCodes N allCodes)
-      (ket (inputState N x))) (accepting N)
-    linarith
-  · intro hxL
-    rw [show goalVal = 0 from ite_eq_right hxL] at habs
-    change measureProb (Circuit.eval (Circuit.ofCodes N allCodes)
-      (ket (inputState N x))) (accepting N) ≤ 1 / 3
-    linarith
+  exact ⟨fun hxL => by
+      rw [show goalVal = 1 from ite_eq_left hxL] at habs
+      change 2 / 3 ≤ measureProb (Circuit.eval (Circuit.ofCodes N allCodes)
+        (ket (inputState N x))) (accepting N)
+      linarith,
+    fun hxL => by
+      rw [show goalVal = 0 from ite_eq_right hxL] at habs
+      change measureProb (Circuit.eval (Circuit.ofCodes N allCodes)
+        (ket (inputState N x))) (accepting N) ≤ 1 / 3
+      linarith⟩
 
 /-- Polynomial-time uniform Boolean circuit families `(prepC, finC)` and uniform size upper bound
 `Gp` for replaying an oracle machine `M` for `T n` steps. -/
@@ -1740,24 +1485,10 @@ theorem PWithOracle_subset_BQPPoly {A : Set (List Bool)} (hA : A ∈ BQPPoly) :
   set sAmp : ℕ → ℕ := fun n =>
     12 * (T n + 3) * (T n + 1) + 12 * (T n + 3) * sA (T n + 1) +
       36 * (T n + 3) * (6 * (T n + 3) + 1) + 4
-  have hsAmp_pb : PolynomiallyBounded sAmp := by
-    dsimp only [sAmp]
-    have hTm := hT_pb.add (.const 3)
-    have hT1 := hT_pb.add (.const 1)
-    have hsAT := hsA_pb.comp hT1
-    exact ((((PolynomiallyBounded.const 12).mul hTm).mul hT1).add
-      (((PolynomiallyBounded.const 12).mul hTm).mul hsAT)).add
-      ((((PolynomiallyBounded.const 36).mul hTm).mul
-        (((PolynomiallyBounded.const 6).mul hTm).add (.const 1))).add (.const 4))
+  have hsAmp_pb : PolynomiallyBounded sAmp := by dsimp only [sAmp]; fun_prop
   refine ⟨fun n => T n * ((n + T n + 3 * Gp n + (T n + 2)) + sAmp n + 2) +
       (n + T n + 3 * Gp n + 1 + 3),
-    by
-      have hstep_pb := (((PolynomiallyBounded.id.add hT_pb).add
-        ((PolynomiallyBounded.const 3).mul hGp_pb)).add (hT_pb.add (.const 2))).add
-        (hsAmp_pb.add (.const 2))
-      have hfin_pb' := ((PolynomiallyBounded.id.add hT_pb).add
-        ((PolynomiallyBounded.const 3).mul hGp_pb)).add (.const 4)
-      exact (hT_pb.mul hstep_pb).add hfin_pb',
+    by fun_prop,
     fun n => pWithOracle_circuit_at_length M A L T Gp sA g (fun _ => rfl) hL_iff prepC
       hprepC_sem finC hfinC_sem hprep_le hfin_le hpadA n⟩
 

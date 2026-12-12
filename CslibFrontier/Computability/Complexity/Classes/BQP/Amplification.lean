@@ -193,12 +193,7 @@ theorem isClassical_copyCodes {N : ℕ} (hn : n ≤ w) (hN : base w k ≤ N) :
   have hi : i < n := List.mem_range.mp hi
   have hlt := (block_lt (k := k) hj (show i < w by omega)).trans_le hN
   have : 0 < (j + 1) * w := Nat.mul_pos (by omega) (by omega)
-  refine ⟨rfl, by simp, ?_, ?_⟩
-  · simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil,
-      not_false_eq_true, and_true]
-    omega
-  · simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-    omega
+  exact ⟨rfl, wellFormed_cnot hlt (by omega) (by omega)⟩
 
 /-- In each copy block the CNOT gates XOR the first `n` source bits into the destination.
 All other bits retain their initial values. The destination may contain arbitrary data. -/
@@ -379,6 +374,20 @@ theorem sum_accepting_counter_swap (hm : m ≤ w) (hm0 : 0 < m) {X : Fin (width 
     exact if_congr hacc rfl rfl
   · simp [hY]
 
+/-- The threshold circuit `Amplify.codes` is well formed on `Amplify.width w k t` qubits whenever
+`0 < w`, `n ≤ w`, and every gate of `gs` is well formed on `w` qubits. -/
+theorem wellFormed_codes {n w k t : ℕ} {gs : List GateCode} (hw : 0 < w) (hn : n ≤ w)
+    (hgs : ∀ g ∈ gs, WellFormed w g) :
+    ∀ g ∈ codes n w k t gs, WellFormed (width w k t) g := by
+  intro g hg
+  rcases List.mem_append.mp hg with hg | hg
+  · exact (isClassical_copyCodes hn base_lt_width.le g hg).2
+  rcases List.mem_append.mp hg with hg | hg
+  · obtain ⟨j, hj, hg⟩ := List.mem_flatMap.mp hg
+    obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
+    exact (hgs g₀ hg₀).shift (block_le_width (List.mem_range.mp hj))
+  · exact (isClassical_counter_swap hw g hg).2
+
 end Amplify
 
 /-! ### Acceptance probability of the threshold circuit -/
@@ -464,6 +473,57 @@ theorem acceptProb_threshold_codes {n w k t : ℕ} {gs : List GateCode} (hw : 0 
   refine h.trans (sum_congr rfl fun b _ => prod_congr rfl fun j _ => ?_)
   cases b j
   exacts [hfalse, htrue]
+
+/-- The trials of the majority vote: success with probability `p`. -/
+private theorem sum_bernoulli (p : ℝ) : ∑ c : Bool, (if c then p else 1 - p) = 1 := by
+  simp
+
+private theorem trial_nonneg {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (c : Bool) :
+    0 ≤ if c then p else 1 - p := by
+  cases c
+  · exact sub_nonneg.mpr hp1
+  · exact hp0
+
+/-- **Amplifying acceptance of a circuit**: a circuit accepting `x` with probability at least
+`2 / 3` gives an amplified circuit `Amplify.codes n w (2 * r) r gs` accepting `x` with probability
+at least `1 - (8 / 9) ^ r`. -/
+theorem one_sub_le_acceptProb_amplify_codes {n w r : ℕ} {gs : List GateCode}
+    (hw : 0 < w) (hn : n ≤ w) (hgs : ∀ g ∈ gs, WellFormed w g)
+    {x : List Bool} (hx : x.length = n) (hacc : 2 / 3 ≤ acceptProb w gs x) :
+    1 - (8 / 9) ^ r ≤
+      acceptProb (Amplify.width w (2 * r) r) (Amplify.codes n w (2 * r) r gs) x := by
+  set p := acceptProb w gs x
+  have hq := trial_nonneg (acceptProb_nonneg w gs x) (acceptProb_le_one w gs x)
+  have hbad := sum_prod_le_of_card_filter_le (fun c : Bool => if c then p else 1 - p) hq
+    (sum_bernoulli p) {true} (by simpa using (by linarith : (2 : ℝ) ≤ 3 * p)) r
+  simp only [mem_singleton] at hbad
+  have htotal := (Fintype.sum_pow (fun c : Bool => if c then p else 1 - p) (2 * r)).symm
+  rw [sum_bernoulli, one_pow, ← sum_filter_add_sum_filter_not univ
+    (fun b : Fin (2 * r) → Bool => r < (univ.filter fun j => b j = true).card)] at htotal
+  simp only [not_lt] at htotal
+  rw [acceptProb_threshold_codes hw hn hgs x hx]
+  linarith
+
+/-- **Amplifying rejection of a circuit**: a circuit accepting `x` with probability at most `1 / 3`
+gives an amplified circuit `Amplify.codes n w (2 * r) r gs` accepting `x` with probability at most
+`(8 / 9) ^ r`. -/
+theorem acceptProb_amplify_codes_le {n w r : ℕ} {gs : List GateCode}
+    (hw : 0 < w) (hn : n ≤ w) (hgs : ∀ g ∈ gs, WellFormed w g)
+    {x : List Bool} (hx : x.length = n) (hacc : acceptProb w gs x ≤ 1 / 3) :
+    acceptProb (Amplify.width w (2 * r) r) (Amplify.codes n w (2 * r) r gs) x ≤ (8 / 9) ^ r := by
+  set p := acceptProb w gs x
+  have hq := trial_nonneg (acceptProb_nonneg w gs x) (acceptProb_le_one w gs x)
+  have hbad := sum_prod_le_of_card_filter_le (fun c : Bool => if c then p else 1 - p) hq
+    (sum_bernoulli p) {false} (by simpa using (by linarith : (2 : ℝ) ≤ 3 * (1 - p))) r
+  simp only [mem_singleton] at hbad
+  rw [acceptProb_threshold_codes hw hn hgs x hx]
+  refine le_trans (sum_le_sum_of_subset_of_nonneg (fun b hb => ?_)
+    fun b _ _ => prod_nonneg fun j _ => hq _) hbad
+  rw [mem_filter] at hb ⊢
+  refine ⟨mem_univ _, ?_⟩
+  have := card_filter_not (univ : Finset (Fin (2 * r))) (fun j => b j = true)
+  simp only [Bool.not_eq_true, card_univ, Fintype.card_fin] at this
+  omega
 
 namespace Amplify
 
@@ -552,15 +612,7 @@ def threshold (F : UniformCircuitFamily) (k t : ℕ → ℕ)
     have := base_lt_width (w := F.width n) (k := k n) (t := t n)
     omega
   width_pos n := Nat.lt_of_le_of_lt (Nat.zero_le _) base_lt_width
-  wellFormed n g hg := by
-    have hw := F.width_pos n
-    rcases List.mem_append.mp hg with hg | hg
-    · exact (isClassical_copyCodes (F.le_width n) base_lt_width.le g hg).2
-    rcases List.mem_append.mp hg with hg | hg
-    · obtain ⟨j, hj, hg⟩ := List.mem_flatMap.mp hg
-      obtain ⟨g, hg', rfl⟩ := List.mem_map.mp hg
-      exact (F.wellFormed n g hg').shift (block_le_width (List.mem_range.mp hj))
-    · exact (isClassical_counter_swap hw g hg).2
+  wellFormed n := wellFormed_codes (F.width_pos n) (F.le_width n) (F.wellFormed n)
 
 /-- **The acceptance probability of the threshold vote** is the probability that more than `t(n)`
 of `k(n)` independent runs of the family accept, on inputs of length `n`. -/
@@ -587,54 +639,21 @@ theorem acceptProb_amplify (F : UniformCircuitFamily) {r : ℕ → ℕ}
         ∏ j, if b j then F.acceptProb x else 1 - F.acceptProb x :=
   F.acceptProb_threshold _ hr x
 
-/-- The trials of the majority vote: success with probability `p`. -/
-private theorem sum_bernoulli (p : ℝ) : ∑ c : Bool, (if c then p else 1 - p) = 1 := by
-  simp
-
-private theorem trial_nonneg (F : UniformCircuitFamily) (x : List Bool) (c : Bool) :
-    0 ≤ if c then F.acceptProb x else 1 - F.acceptProb x := by
-  cases c
-  · exact sub_nonneg.mpr (F.acceptProb_le_one x)
-  · exact F.acceptProb_nonneg x
-
 /-- **Amplifying acceptance**: a family accepting with probability at least `2 / 3` gives a family
 accepting with probability at least `1 - (8 / 9) ^ r(n)`. -/
 theorem one_sub_le_acceptProb_amplify (F : UniformCircuitFamily) {r : ℕ → ℕ}
     (hr : ComputableInPolyTime r encUnary encUnary) {x : List Bool}
     (hx : 2 / 3 ≤ F.acceptProb x) :
-    1 - (8 / 9) ^ r x.length ≤ (F.amplify r hr).acceptProb x := by
-  set p := F.acceptProb x
-  set R := r x.length
-  have hq := trial_nonneg F x
-  have hbad := sum_prod_le_of_card_filter_le (fun c : Bool => if c then p else 1 - p) hq
-    (sum_bernoulli p) {true} (by simpa using (by linarith : (2 : ℝ) ≤ 3 * p)) R
-  simp only [mem_singleton] at hbad
-  have htotal := (Fintype.sum_pow (fun c : Bool => if c then p else 1 - p) (2 * R)).symm
-  rw [sum_bernoulli, one_pow, ← sum_filter_add_sum_filter_not univ
-    (fun b : Fin (2 * R) → Bool => R < (univ.filter fun j => b j = true).card)] at htotal
-  simp only [not_lt] at htotal
-  rw [acceptProb_amplify]
-  linarith
+    1 - (8 / 9) ^ r x.length ≤ (F.amplify r hr).acceptProb x :=
+  one_sub_le_acceptProb_amplify_codes (F.width_pos _) (F.le_width _) (F.wellFormed _) rfl hx
 
 /-- **Amplifying rejection**: a family accepting with probability at most `1 / 3` gives a family
 accepting with probability at most `(8 / 9) ^ r(n)`. -/
 theorem acceptProb_amplify_le (F : UniformCircuitFamily) {r : ℕ → ℕ}
     (hr : ComputableInPolyTime r encUnary encUnary) {x : List Bool}
     (hx : F.acceptProb x ≤ 1 / 3) :
-    (F.amplify r hr).acceptProb x ≤ (8 / 9) ^ r x.length := by
-  set p := F.acceptProb x
-  have hq := trial_nonneg F x
-  have hbad := sum_prod_le_of_card_filter_le (fun c : Bool => if c then p else 1 - p) hq
-    (sum_bernoulli p) {false} (by simpa using (by linarith : (2 : ℝ) ≤ 3 * (1 - p))) (r x.length)
-  simp only [mem_singleton] at hbad
-  rw [acceptProb_amplify]
-  refine le_trans (sum_le_sum_of_subset_of_nonneg (fun b hb => ?_)
-    fun b _ _ => prod_nonneg fun j _ => hq _) hbad
-  rw [mem_filter] at hb ⊢
-  refine ⟨mem_univ _, ?_⟩
-  have := card_filter_not (univ : Finset (Fin (2 * r x.length))) (fun j => b j = true)
-  simp only [Bool.not_eq_true, card_univ, Fintype.card_fin] at this
-  omega
+    (F.amplify r hr).acceptProb x ≤ (8 / 9) ^ r x.length :=
+  acceptProb_amplify_codes_le (F.width_pos _) (F.le_width _) (F.wellFormed _) rfl hx
 
 end UniformCircuitFamily
 

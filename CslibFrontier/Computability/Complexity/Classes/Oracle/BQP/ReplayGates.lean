@@ -37,7 +37,6 @@ quantum oracle circuit for Simon's problem:
 
 ## Main results
 
-* `Cslib.Quantum.classicalRun_map_shift`: shifted classical gate codes act on `blockEmb o _`.
 * `Cslib.Quantum.classicalRun_update_of_disjoint`: classical runs commute with untouched wire
   updates.
 * `Cslib.Quantum.classicalRun_moveBit`: two-CNOT wire move between two zeroed wires.
@@ -61,67 +60,6 @@ theorem isClassical_map_shift {W' W o : ℕ} {gs : List GateCode} (h : o + W' �
   obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
   obtain ⟨h₁, h₂⟩ := hgs g₀ hg₀
   exact ⟨h₁, h₂.shift h⟩
-
-private theorem classicalStep_shift {W' W o : ℕ} (h : o + W' ≤ W) {g : GateCode}
-    (hg₁ : g.1 = false) (hg₂ : GateCode.WellFormed W' g) (Y : Fin W → Bool) :
-    classicalStep (g.shift o) Y =
-      glue (blockEmb o h) (classicalStep g (Y ∘ blockEmb o h)) Y := by
-  obtain ⟨b, t, cs⟩ := g
-  subst hg₁
-  have ht : t < W' := hg₂.2.2 t List.mem_cons_self
-  have hcs : ∀ c ∈ cs, c < W' := fun c hc => hg₂.2.2 c (List.mem_cons_of_mem _ hc)
-  have hall : (cs.map (· + o)).all (readBit Y) = cs.all (readBit (Y ∘ blockEmb o h)) := by
-    clear hg₂
-    induction cs with
-    | nil => rfl
-    | cons c cs ih =>
-      have hcW' : c < W' := hcs c List.mem_cons_self
-      simp only [List.map_cons, List.all_cons,
-        ih (fun c' hc' => hcs c' (List.mem_cons_of_mem _ hc'))]
-      rw [readBit_of_lt _ hcW', Function.comp_apply,
-        ← readBit_fin Y (blockEmb o h ⟨c, hcW'⟩), blockEmb_apply_val, add_comm]
-  refine funext_readBit fun q => ?_
-  rw [readBit_classicalStep]
-  have ht_eq : target (GateCode.shift o (false, t, cs)) = t + o := rfl
-  have hc_eq : controls (GateCode.shift o (false, t, cs)) = cs.map (· + o) := rfl
-  simp only [ht_eq, hc_eq]
-  rw [hall]
-  by_cases hq : o ≤ q ∧ q < o + W'
-  · have hqW : q < W := by omega
-    rw [readBit_of_lt (glue _ _ _) hqW, glue_blockEmb_apply h, dite_eq_left hq]
-    dsimp only
-    rw [← readBit_of_lt (classicalStep _ _) (by omega), readBit_classicalStep,
-      readBit_of_lt (Y ∘ _) (by omega), Function.comp_apply,
-      ← readBit_fin Y (blockEmb o h ⟨q - o, by omega⟩), blockEmb_apply_val]
-    dsimp only [target_mk, controls_mk]
-    have heq : (q = t + o ∧ t + o < W) ↔ (q - o = t ∧ t < W') := by omega
-    rw [decide_eq_decide.mpr heq, show q - o + o = q by omega]
-  · have hne : ¬(q = t + o ∧ t + o < W) := by omega
-    rw [decide_eq_false hne, Bool.false_and, Bool.xor_false]
-    by_cases hqW : q < W
-    · rw [readBit_of_lt (glue _ _ _) hqW, glue_blockEmb_apply h, dite_eq_right hq,
-        readBit_of_lt Y hqW]
-    · rw [readBit_of_le _ (not_lt.mp hqW), readBit_of_le _ (not_lt.mp hqW)]
-
-/-- **Shifted classical gate codes act on the shifted block `o .. o + W' - 1` and leave outside
-wires unchanged.** -/
-theorem classicalRun_map_shift {W' W o : ℕ} (h : o + W' ≤ W) {gs : List GateCode}
-    (hgs : IsClassical W' gs) (Y : Fin W → Bool) :
-    classicalRun (gs.map (GateCode.shift o)) Y =
-      glue (blockEmb o h) (classicalRun gs (Y ∘ blockEmb o h)) Y := by
-  induction gs generalizing Y with
-  | nil =>
-    symm
-    exact glue_comp_of_agreeOff (.refl _ Y)
-  | cons g gs ih =>
-    obtain ⟨⟨h₁, h₂⟩, hgs'⟩ := IsClassical.cons.mp hgs
-    simp only [List.map_cons, classicalRun_cons]
-    rw [classicalStep_shift h h₁ h₂ Y, ih hgs', glue_comp]
-    funext i
-    by_cases hi : o ≤ (i : ℕ) ∧ (i : ℕ) < o + W'
-    · rw [glue_blockEmb_apply h, dite_eq_left hi, glue_blockEmb_apply h, dite_eq_left hi]
-    · rw [glue_blockEmb_apply h, dite_eq_right hi, glue_blockEmb_apply h, dite_eq_right hi,
-        glue_blockEmb_apply h, dite_eq_right hi]
 
 /-- Classical gate codes that neither target nor read wire `q` commute with updating wire `q`. -/
 theorem classicalRun_update_of_disjoint {W : ℕ} {gs : List GateCode} {q : ℕ} (hq : q < W)
@@ -153,17 +91,8 @@ theorem classicalRun_moveBit {W dst src : ℕ} (hne : dst ≠ src) (hdst : dst <
       (Function.update Y ⟨src, hsrc⟩ b) =
       Function.update Y ⟨dst, hdst⟩ b := by
   set Y' := Function.update Y ⟨src, hsrc⟩ b
-  have hY' (u : ℕ) : readBit Y' u = if u = src then b else readBit Y u := by
-    by_cases hu : u = src
-    · subst u
-      rw [ite_eq_left rfl, readBit_of_lt Y' hsrc]
-      exact Function.update_self _ _ _
-    · rw [ite_eq_right hu]
-      by_cases huW : u < W
-      · rw [readBit_of_lt Y' huW, readBit_of_lt Y huW]
-        exact Function.update_of_ne (show (⟨u, huW⟩ : Fin W) ≠ ⟨src, hsrc⟩ from Fin.ne_of_val_ne hu)
-          b Y
-      · rw [readBit_of_le Y' (not_lt.mp huW), readBit_of_le Y (not_lt.mp huW)]
+  have hY' (u : ℕ) : readBit Y' u = if u = src then b else readBit Y u :=
+    readBit_update Y hsrc b u
   set Z₁ := classicalStep (false, dst, [src]) Y'
   have hZ₁ (u : ℕ) : readBit Z₁ u = if u = dst then b else readBit Y' u := by
     rw [readBit_classicalStep]
@@ -204,38 +133,11 @@ private theorem readBit_classicalRun_cnotBlock {W dst src ℓ : ℕ}
       if dst ≤ p ∧ p < dst + ℓ then
         readBit Y p ^^ readBit Y (src + (p - dst))
       else readBit Y p := by
-  set cs := (List.range ℓ).map fun i => ((false, dst + i, [src + i]) : GateCode)
-  have hlt (g : GateCode) (hg : g ∈ cs) : target g < W := by
-    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
-    have := List.mem_range.mp hi
-    dsimp only [target_mk]
-    omega
-  have hnd : (cs.map target).Nodup := by
-    rw [List.map_map]
-    simpa only [Function.comp_def, target_mk] using
-      List.nodup_range.map fun _ _ h => Nat.add_left_cancel h
-  have hrd (g : GateCode) (hg : g ∈ cs) (g' : GateCode) (hg' : g' ∈ cs) :
-      target g ∉ controls g' := by
-    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
-    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg'
-    have := List.mem_range.mp hi
-    have := List.mem_range.mp hj
-    simp only [target_mk, controls_mk, List.mem_singleton]
-    omega
-  by_cases hp : dst ≤ p ∧ p < dst + ℓ
-  · have hg : ((false, dst + (p - dst), [src + (p - dst)]) : GateCode) ∈ cs :=
-      List.mem_map.mpr ⟨p - dst, List.mem_range.mpr (by omega), rfl⟩
-    have hr := readBit_classicalRun_of_mem hlt hnd hrd Y hg
-    simp only [target_mk, controls_mk, List.all_cons, List.all_nil, Bool.and_true,
-      show dst + (p - dst) = p by omega] at hr
-    rw [hr, ite_eq_left hp]
-  · have hne : ∀ g ∈ cs, target g ≠ p := by
-      intro g hg
-      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
-      have := List.mem_range.mp hi
-      dsimp only [target_mk]
-      omega
-    rw [readBit_classicalRun_of_forall_ne hne, ite_eq_right hp]
+  have h := readBit_classicalRun_cnotCopy (m := W) (k := ℓ) (fun i => dst + i) (fun i => src + i)
+    (fun i hi => by omega) (fun _ _ _ _ heq => by omega) (fun i hi j hj => by omega) Y
+  split_ifs with hp
+  · simpa only [show dst + (p - dst) = p by omega] using h.1 (p - dst) (by omega)
+  · exact h.2 p fun i hi => by omega
 
 /-- Move input word `x` from wires `1 .. ℓ` into `xBase .. xBase + ℓ - 1` and zero `1 .. ℓ`. -/
 @[expose] def moveInputCodes (xBase ℓ : ℕ) : List GateCode :=
@@ -243,14 +145,10 @@ private theorem readBit_classicalRun_cnotBlock {W dst src ℓ : ℕ}
     ((List.range ℓ).map fun i => (false, 1 + i, [xBase + i]))
 
 theorem isClassical_moveInputCodes {W xBase ℓ : ℕ} (h1 : ℓ + 1 ≤ xBase)
-    (h2 : xBase + ℓ ≤ W) : IsClassical W (moveInputCodes xBase ℓ) := by
-  refine IsClassical.append.mpr ⟨fun g hg => ?_, fun g hg => ?_⟩
-  · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
-    have := List.mem_range.mp hi
-    exact ⟨rfl, by simp [GateCode.WellFormed]; omega⟩
-  · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
-    have := List.mem_range.mp hi
-    exact ⟨rfl, by simp [GateCode.WellFormed]; omega⟩
+    (h2 : xBase + ℓ ≤ W) : IsClassical W (moveInputCodes xBase ℓ) :=
+  IsClassical.append.mpr
+    ⟨isClassical_cnotCopy _ _ (fun _ hi => by omega) (fun _ hi => by omega) (fun _ hi => by omega),
+      isClassical_cnotCopy _ _ (fun _ hi => by omega) (fun _ hi => by omega) (fun _ hi => by omega)⟩
 
 /-- **Moving the input block places `x` at `xBase .. xBase + ℓ - 1` and zeroes all other wires.** -/
 theorem classicalRun_moveInputCodes {W xBase ℓ : ℕ} (h1 : ℓ + 1 ≤ xBase)
@@ -293,14 +191,12 @@ theorem classicalRun_moveInputCodes {W xBase ℓ : ℕ} (h1 : ℓ + 1 ≤ xBase)
   (List.range Q).map fun j => (false, j, [xBase + Reversible.outQubit z (outputs.getD j 0)])
 
 theorem isClassical_copyQueryCodes {W xBase z Q : ℕ} (outputs : List ℕ)
-    (hQ : Q ≤ xBase) (hz : xBase + z < W) : IsClassical W (copyQueryCodes xBase z Q outputs) := by
-  intro g hg
-  obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg
-  have := List.mem_range.mp hj
-  set out := outputs.getD j 0
-  have hout : Reversible.outQubit z out ≤ z := by
-    unfold Reversible.outQubit; omega
-  exact ⟨rfl, by simp, by simp; omega, fun x hx => by simp at hx; omega⟩
+    (hQ : Q ≤ xBase) (hz : xBase + z < W) : IsClassical W (copyQueryCodes xBase z Q outputs) :=
+  isClassical_cnotCopy _ _ (fun _ hj => by omega)
+    (fun j _ => by
+      have : Reversible.outQubit z (outputs.getD j 0) ≤ z := Nat.min_le_left _ _
+      omega)
+    (fun _ hj => by omega)
 
 /-- **Copying compiled output wires XORs them into `0 .. Q - 1` and leaves higher wires intact.** -/
 theorem readBit_classicalRun_copyQueryCodes {W xBase z Q : ℕ} (outputs : List ℕ)
@@ -309,36 +205,12 @@ theorem readBit_classicalRun_copyQueryCodes {W xBase z Q : ℕ} (outputs : List 
       if p < Q then
         readBit Y p ^^ readBit Y (xBase + Reversible.outQubit z (outputs.getD p 0))
       else readBit Y p := by
-  set cs := copyQueryCodes xBase z Q outputs
-  have hlt (g : GateCode) (hg : g ∈ cs) : target g < W := by
-    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg
-    have := List.mem_range.mp hj
-    dsimp only [target_mk]
-    omega
-  have hnd : (cs.map target).Nodup := by
-    dsimp only [cs, copyQueryCodes]
-    rw [List.map_map]
-    simpa only [Function.comp_def, target_mk, List.map_id'] using List.nodup_range
-  have hrd (g : GateCode) (hg : g ∈ cs) (g' : GateCode) (hg' : g' ∈ cs) :
-      target g ∉ controls g' := by
-    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg
-    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hg'
-    have := List.mem_range.mp hj
-    simp only [target_mk, controls_mk, List.mem_singleton]
-    omega
-  by_cases hp : p < Q
-  · have hg : ((false, p, [xBase + Reversible.outQubit z (outputs.getD p 0)]) : GateCode) ∈ cs :=
-      List.mem_map.mpr ⟨p, List.mem_range.mpr hp, rfl⟩
-    have hr := readBit_classicalRun_of_mem hlt hnd hrd Y hg
-    simpa only [target_mk, controls_mk, List.all_cons, List.all_nil, Bool.and_true, hp, ↓reduceIte]
-      using hr
-  · have hne : ∀ g ∈ cs, target g ≠ p := by
-      intro g hg
-      obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg
-      have := List.mem_range.mp hj
-      dsimp only [target_mk]
-      omega
-    rw [readBit_classicalRun_of_forall_ne hne, ite_eq_right hp]
+  have h := readBit_classicalRun_cnotCopy (m := W) (k := Q) (fun j => j)
+    (fun j => xBase + Reversible.outQubit z (outputs.getD j 0))
+    (fun _ hj => by omega) (fun _ _ _ _ heq => heq) (fun _ hi _ _ => by omega) Y
+  split_ifs with hp
+  · exact h.1 p hp
+  · exact h.2 p fun i hi => by omega
 
 /-- **Coherent `.query` action on a computational basis ket whose response wire `Q` is `false`.** -/
 theorem eval_query_ket_of_response_false {Q W : ℕ} (A : Set (List Bool))

@@ -139,10 +139,10 @@ theorem isClassical_gateCodes {z t : ℕ} (htz : t < z) (hz : z < W) (g : Op × 
   have hne (i : ℕ) : t ≠ argQubit z t g.2 i := by rcases ha i with h | h <;> omega
   have hnot : WellFormed W ((false, t, []) : GateCode) := ⟨by simp, by simp, by simpa using ht⟩
   have hcnot (i : ℕ) : WellFormed W ((false, t, [argQubit z t g.2 i]) : GateCode) :=
-    ⟨by simp, by simpa using hne i, by simpa [ht] using hlt i⟩
+    wellFormed_cnot ht (hlt i) (hne i)
   have htof (h : argQubit z t g.2 0 ≠ argQubit z t g.2 1) :
       WellFormed W ((false, t, [argQubit z t g.2 0, argQubit z t g.2 1]) : GateCode) :=
-    ⟨by simp, by simp [hne 0, hne 1, h], by simp [ht, hlt 0, hlt 1]⟩
+    wellFormed_toffoli ht (hlt 0) (hlt 1) (hne 0) (hne 1) h
   exact forall_mem_gateCodes ⟨rfl, hnot⟩ (fun i => ⟨rfl, hcnot i⟩) fun h => ⟨rfl, htof h⟩
 
 /-- **One compiled gate appends its value**: if the qubits hold the wire values `vals` computed

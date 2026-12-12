@@ -16,14 +16,14 @@ import CslibFrontier.Computability.Circuit.Quantum.Input
 
 This module proves active-qubit register-width compaction for the library's native
 `{H, NOT, CNOT, Toffoli}` gate codes (`Cslib.Quantum.compactGateCodes_exists`): any well-formed
-circuit of `S` gates on arbitrary register width `width ≥ max N 1` can be relabelled off qubits
-`0, …, max N 1 - 1` into width `width' ≤ max N 1 + 3 * S` while preserving gate count,
-well-formedness, and acceptance probabilities on all `N`-bit inputs.
+circuit of `S` gates on arbitrary positive register width `width ≥ 1` can be relabelled off qubits
+`0, …, max N 1 - 1` into width `width'` satisfying `max N 1 ≤ width' ≤ max N 1 + 3 * S` while
+preserving gate count, well-formedness, and acceptance probabilities on all `N`-bit inputs.
 
 ## Main results
 
 * `Cslib.Quantum.compactGateCodes_exists`: active-qubit width compaction for `GateCode` circuits
-  from arbitrary register width `width ≥ max N 1` to `width' ≤ max N 1 + 3 * gs.length`.
+  from arbitrary register width `width ≥ 1` to `max N 1 ≤ width' ≤ max N 1 + 3 * gs.length`.
 -/
 
 public section
@@ -32,11 +32,37 @@ namespace Cslib.Quantum
 
 open scoped Finset
 
+private theorem onesProb_eq_of_mapWires {w₁ w₂ : ℕ} (h1 : 0 < w₁) (h2 : 0 < w₂)
+    (e : Fin w₁ ↪ Fin w₂) (he0 : e ⟨0, h1⟩ = ⟨0, h2⟩)
+    {gs₁ gs₂ : List GateCode}
+    (hmap : Circuit.ofCodes w₂ gs₂ = Circuit.mapWires e (Circuit.ofCodes w₁ gs₁))
+    {u : List Bool} (hinp : inputState w₂ u ∘ e = inputState w₁ u) :
+    onesProb w₂ gs₂ [0] u = onesProb w₁ gs₁ [0] u := by
+  rw [onesProb, onesProb, Circuit.run, Circuit.run, hmap]
+  conv_lhs => rw [← glue_self e (inputState w₂ u), hinp]
+  rw [← embedState_ket, Circuit.eval_mapWires_embedState, measureProb, measureProb]
+  have hsum_ones {w : ℕ} (f : (Fin w → Bool) → ℝ) :
+      ∑ y ∈ onesAt w [0], f y = ∑ y : Fin w → Bool, if y ∈ onesAt w [0] then f y else 0 := by
+    rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
+  rw [hsum_ones, hsum_ones]
+  have hacc (y : Fin w₂ → Bool) : (y ∈ onesAt w₂ [0]) ↔ (y ∘ e ∈ onesAt w₁ [0]) := by
+    simp only [onesAt, Finset.mem_filter, Finset.mem_univ, true_and, List.mem_singleton,
+      forall_eq, h1, h2, exists_true_left, Function.comp_apply, he0]
+  trans ∑ y : Fin w₂ → Bool, if AgreeOff e y (inputState w₂ u) then
+      (if y ∘ e ∈ onesAt w₁ [0] then ‖(Circuit.eval (Circuit.ofCodes w₁ gs₁)
+        (ket (inputState w₁ u))).ofLp (y ∘ e)‖ ^ 2 else 0) else 0
+  · refine Finset.sum_congr rfl fun y _ => ?_
+    simp only [embedState_apply, hacc y]
+    split_ifs <;> simp
+  · exact sum_agreeOff_comp e (inputState w₂ u) fun z =>
+      if z ∈ onesAt w₁ [0] then ‖(Circuit.eval (Circuit.ofCodes w₁ gs₁)
+        (ket (inputState w₁ u))).ofLp z‖ ^ 2 else 0
+
 /-- **Active-qubit width compaction for `GateCode` circuits:** any well-formed `GateCode` circuit
-`gs` on arbitrary width `width ≥ max N 1` can be relabelled off qubits `0, …, max N 1 - 1` into a
-compact register of width `width' ≤ max N 1 + 3 * gs.length` with identical gate count and
+`gs` on arbitrary width `width ≥ 1` can be relabelled off qubits `0, …, max N 1 - 1` into a compact
+register of width `max N 1 ≤ width' ≤ max N 1 + 3 * gs.length` with identical gate count and
 identical acceptance probability `onesProb width' gs' [0] u` on every `N`-bit input `u`. -/
-theorem compactGateCodes_exists {N width : ℕ} (hN : max N 1 ≤ width) {gs : List GateCode}
+theorem compactGateCodes_exists {N width : ℕ} (hw : 1 ≤ width) {gs : List GateCode}
     (hgs : ∀ g ∈ gs, g.WellFormed width) :
     ∃ (width' : ℕ) (gs' : List GateCode),
       max N 1 ≤ width' ∧
@@ -45,17 +71,29 @@ theorem compactGateCodes_exists {N width : ℕ} (hN : max N 1 ≤ width) {gs : L
       (∀ g ∈ gs', g.WellFormed width') ∧
       ∀ u : List Bool, u.length = N → onesProb width' gs' [0] u = onesProb width gs [0] u := by
   set M := max N 1
-  let extras : List ℕ := ((gs.flatMap GateCode.wires).filter fun q => decide (M ≤ q)).dedup
+  by_cases hlt : width < M
+  · refine ⟨M, gs, le_rfl, Nat.le_add_right _ _, rfl, fun g hg => (hgs g hg).mono hlt.le,
+      fun u _ => ?_⟩
+    have hmap : Circuit.ofCodes M gs =
+        Circuit.mapWires (Fin.castLEEmb hlt.le) (Circuit.ofCodes width gs) := by
+      simp only [Circuit.ofCodes, Circuit.mapWires, List.map_filterMap]
+      refine List.filterMap_congr rfl fun g hg => ?_
+      have hrel := GateCode.toPlacedGate?_relabel (Fin.castLEEmb hlt.le) id (fun _ => rfl)
+        (hgs g hg)
+      have hid : g.relabel id = g := by obtain ⟨_, _, _⟩ := g; simp [GateCode.relabel]
+      rwa [hid] at hrel
+    exact onesProb_eq_of_mapWires hw (by omega) (Fin.castLEEmb hlt.le) rfl hmap rfl
+  let extras : List ℕ := ((gs.flatMap GateCode.qubits).filter fun q => decide (M ≤ q)).dedup
   have hex_ge : ∀ q ∈ extras, M ≤ q := fun q hq =>
     of_decide_eq_true (List.mem_filter.mp (List.mem_dedup.mp hq)).2
   have hex_lt : ∀ q ∈ extras, q < width := fun q hq => by
     obtain ⟨g, hg, hqg⟩ := List.mem_flatMap.mp (List.mem_filter.mp (List.mem_dedup.mp hq)).1
-    exact (hgs g hg).lt_of_mem_wires hqg
+    exact (hgs g hg).lt_of_mem_qubits hqg
   have hex_len : extras.length ≤ 3 * gs.length :=
     ((List.Sublist.length_le (List.dedup_sublist _)).trans (List.length_filter_le _ _)).trans <| by
       rw [List.length_flatMap]
-      calc (gs.map fun g => g.wires.length).sum
-          ≤ (gs.map fun _ => 3).sum := List.sum_le_sum fun g hg => (hgs g hg).length_wires_le
+      calc (gs.map fun g => g.qubits.length).sum
+          ≤ (gs.map fun _ => 3).sum := List.sum_le_sum fun g hg => (hgs g hg).length_qubits_le
         _ = 3 * gs.length := by simp [List.map_const', List.sum_replicate, Nat.mul_comm]
   set width' := M + extras.length
   let e : Fin width' ↪ Fin width :=
@@ -63,13 +101,15 @@ theorem compactGateCodes_exists {N width : ℕ} (hN : max N 1 ≤ width) {gs : L
       else ⟨extras[i.val - M]'(by omega), hex_lt _ (List.getElem_mem _)⟩, fun a b hab => by
       have hv := congrArg Fin.val hab
       dsimp only at hv
+      have hcontra {x y : Fin width'} (hx : x.val < M) (hy : ¬y.val < M)
+          (h : x.val = extras[y.val - M]'(by omega)) : False := by
+        have := hex_ge _ (List.getElem_mem (show y.val - M < extras.length by omega))
+        omega
       split_ifs at hv with ha hb hb
       · exact Fin.ext hv
-      · have := hex_ge _ (List.getElem_mem (show b.val - M < extras.length by omega))
-        exact absurd (show a.val = extras[b.val - M]'(by omega) from hv) (by omega)
-      · have := hex_ge _ (List.getElem_mem (show a.val - M < extras.length by omega))
-        exact absurd (show extras[a.val - M]'(by omega) = b.val from hv) (by omega)
-      · have hidx := (List.Nodup.getElem_inj_iff (List.nodup_dedup _)).mp hv
+      · exact absurd hv (hcontra ha hb)
+      · exact absurd hv.symm (hcontra hb ha)
+      · have := (List.Nodup.getElem_inj_iff (List.nodup_dedup _)).mp hv
         exact Fin.ext (by omega)⟩
   have he_val (i : Fin width') :
       (e i).val = if h : i.val < M then i.val else extras[i.val - M]'(by omega) := by
@@ -78,13 +118,11 @@ theorem compactGateCodes_exists {N width : ℕ} (hN : max N 1 ≤ width) {gs : L
   let f : ℕ → ℕ := fun q => if q < M then q else M + extras.idxOf q
   let ρ : ℕ → ℕ := fun i => if h : i < width' then (e ⟨i, h⟩ : ℕ) else 0
   let gs' : List GateCode := gs.map (GateCode.relabel f)
-  have hf_ok : ∀ g ∈ gs, ∀ q ∈ g.wires, ∃ hlt : f q < width', (e ⟨f q, hlt⟩ : ℕ) = q := by
+  have hf_ok : ∀ g ∈ gs, ∀ q ∈ g.qubits, ∃ hlt' : f q < width', (e ⟨f q, hlt'⟩ : ℕ) = q := by
     intro g hg q hq
     by_cases hqM : q < M
     · have hf : f q = q := ite_eq_left hqM
-      refine ⟨by omega, ?_⟩
-      rw [he_val, dite_eq_left (by simp only [hf]; exact hqM)]
-      exact hf
+      exact ⟨by omega, by rw [he_val, dite_eq_left (by simp only [hf]; exact hqM)]; exact hf⟩
     · have hidx : extras.idxOf q < extras.length := List.idxOf_lt_length_iff.mpr <|
         List.mem_dedup.mpr (List.mem_filter.mpr
           ⟨List.mem_flatMap.mpr ⟨g, hg, hq⟩, decide_eq_true (by omega)⟩)
@@ -101,10 +139,10 @@ theorem compactGateCodes_exists {N width : ℕ} (hN : max N 1 ≤ width) {gs : L
   have hmap : Circuit.ofCodes width gs = Circuit.mapWires e (Circuit.ofCodes width' gs') := by
     simp only [Circuit.ofCodes, Circuit.mapWires, gs', List.filterMap_map, List.map_filterMap]
     refine List.filterMap_congr rfl fun g hg => ?_
-    have hq : ∀ q ∈ g.wires, ρ (f q) = q := fun q hq => by
+    have hq : ∀ q ∈ g.qubits, ρ (f q) = q := fun q hq => by
       simp [ρ, (hf_ok g hg q hq).1, (hf_ok g hg q hq).2]
     have hinv : (g.relabel f).relabel ρ = g := by
-      obtain ⟨b, t, cs⟩ := g
+      obtain ⟨_, t, cs⟩ := g
       simp only [GateCode.relabel, List.map_map, Prod.mk.injEq, true_and]
       exact ⟨hq t List.mem_cons_self,
         (List.map_congr_left fun c hc => hq c (List.mem_cons_of_mem _ hc)).trans (List.map_id _)⟩
@@ -114,41 +152,13 @@ theorem compactGateCodes_exists {N width : ℕ} (hN : max N 1 ≤ width) {gs : L
   refine ⟨width', gs', by omega, by omega, List.length_map .., hwf', fun u hu => ?_⟩
   have he0 : e ⟨0, by omega⟩ = ⟨0, by omega⟩ :=
     Fin.ext (by rw [he_val, dite_eq_left (by simp only [M]; omega)])
-  have hinp : inputState width u = glue e (inputState width' u) (fun _ => false) := by
-    funext j
-    by_cases hj : j.val < M
-    · have hej : e ⟨j.val, by omega⟩ = j := Fin.ext (by rw [he_val, dite_eq_left hj])
-      rw [← hej, glue_apply_emb]
-      simp only [inputState, hej]
-    · have hnone (k : ℕ) (hk : ¬k < M) : u.getD k false = false := by
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
-        rfl
-      rw [inputState, hnone j.val hj]
-      by_cases hex : ∃ i : Fin width', e i = j
-      · obtain ⟨i, rfl⟩ := hex
-        rw [glue_apply_emb, inputState]
-        refine (hnone i.val fun hlt => hj ?_).symm
-        rw [he_val, dite_eq_left hlt]
-        exact hlt
-      · rw [glue_of_not e _ _ (forall_not_of_not_exists hex)]
-  rw [onesProb, onesProb, Circuit.run, Circuit.run, hmap, hinp, ← embedState_ket,
-    Circuit.eval_mapWires_embedState, measureProb, measureProb]
-  simp only [embedState_apply, apply_ite (fun z : ℂ => ‖z‖ ^ 2), norm_zero, ne_eq,
-    OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, ← Finset.sum_filter]
-  refine (Finset.sum_nbij' (· ∘ e) (fun z => glue e z (fun _ => false))
-    (fun y hy => ?_) (fun z hz => ?_)
-    (fun y hy => glue_comp_of_agreeOff (Finset.mem_filter.mp hy).2)
-    (fun z _ => glue_comp e z (fun _ => false)) (fun _ _ => rfl)).symm
-  · simp only [Finset.mem_filter, onesAt, Finset.mem_univ, true_and, List.mem_singleton,
-      forall_eq] at hy ⊢
-    refine ⟨by omega, ?_⟩
-    change y (e ⟨0, by omega⟩) = true
-    rw [he0]
-    exact hy.1.2
-  · simp only [Finset.mem_filter, onesAt, Finset.mem_univ, true_and, List.mem_singleton,
-      forall_eq] at hz ⊢
-    refine ⟨⟨by omega, ?_⟩, agreeOff_glue e z (fun _ => false)⟩
-    rw [← he0, glue_apply_emb]
-    exact hz.2
+  have hinp : inputState width u ∘ e = inputState width' u := funext fun i => by
+    simp only [Function.comp_apply, inputState]
+    by_cases hi : i.val < M
+    · rw [he_val, dite_eq_left hi]
+    · have hge := hex_ge _ (List.getElem_mem (show i.val - M < extras.length by omega))
+      rw [he_val, dite_eq_right hi, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
+  exact (onesProb_eq_of_mapWires (by omega) hw e he0 hmap hinp).symm
 
 end Cslib.Quantum

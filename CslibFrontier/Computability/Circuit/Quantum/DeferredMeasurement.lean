@@ -208,38 +208,26 @@ theorem deferAncillas_map_unitary (gs : List PhaseGateCode) :
 
 private theorem phaseGateCode_wires_lt_of_wf {m : ℕ} {g : PhaseGateCode} (hg : g.WellFormed m) :
     ∀ q ∈ g.qubits, q < m := by
-  rcases g with ⟨isP, inv, t, cs⟩
+  rcases g with ⟨isP, gc⟩
   cases isP with
-  | false =>
-    cases inv with
-    | true =>
-      rcases hg with ⟨ht, rfl⟩
-      intro q hq; simp [PhaseGateCode.qubits, GateCode.qubits] at hq; omega
-    | false => exact hg.2.2
+  | false => exact fun q hq => hg.lt_of_mem_qubits hq
   | true => exact hg.2.2
 
 private theorem phaseGateCode_wellFormed_mono {m n : ℕ} {g : PhaseGateCode}
     (hg : g.WellFormed m) (hmn : m ≤ n) : g.WellFormed n := by
-  rcases g with ⟨isP, inv, t, cs⟩
+  rcases g with ⟨isP, gc⟩
   cases isP with
-  | false =>
-    cases inv with
-    | true => exact ⟨lt_of_lt_of_le hg.1 hmn, hg.2⟩
-    | false => exact ⟨hg.1, hg.2.1, fun i hi => lt_of_lt_of_le (hg.2.2 i hi) hmn⟩
+  | false => exact hg.mono hmn
   | true => exact ⟨hg.1, hg.2.1, fun i hi => lt_of_lt_of_le (hg.2.2 i hi) hmn⟩
 
 private theorem wellFormed_cnotCode {n t c : ℕ} (ht : t < n) (hc : c < n) (hne : t ≠ c) :
-    (cnotCode t c).WellFormed n := by
-  refine ⟨by simp, by simp [hne], fun i hi => ?_⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
-  rcases hi with rfl | rfl <;> assumption
+    (cnotCode t c).WellFormed n :=
+  GateCode.wellFormed_cnot ht hc hne
 
 private theorem wellFormed_toffoliCode {n t c0 c1 : ℕ} (ht : t < n) (hc0 : c0 < n) (hc1 : c1 < n)
     (ht0 : t ≠ c0) (ht1 : t ≠ c1) (h01 : c0 ≠ c1) :
-    (toffoliCode t c0 c1).WellFormed n := by
-  refine ⟨by simp, by simp [ht0, ht1, h01], fun i hi => ?_⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
-  rcases hi with rfl | rfl | rfl <;> assumption
+    (toffoliCode t c0 c1).WellFormed n :=
+  GateCode.wellFormed_toffoli ht hc0 hc1 ht0 ht1 h01
 
 private theorem wellFormed_swapCodes {n a b : ℕ} (ha : a < n) (hb : b < n) (hne : a ≠ b) :
     ∀ g ∈ swapCodes a b, g.WellFormed n := by
