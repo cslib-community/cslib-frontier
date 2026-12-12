@@ -283,7 +283,7 @@ theorem hittingTime_ne_top {S : Set V}
 /-! ### The triangle inequality -/
 
 /-- The Cauchy product formula in `ℝ≥0∞`, where every family is summable. -/
-theorem tsum_mul_tsum_eq_tsum_sum_range (f g : ℕ → ℝ≥0∞) :
+private theorem tsum_mul_tsum_eq_tsum_sum_range (f g : ℕ → ℝ≥0∞) :
     (∑' n, f n) * ∑' n, g n = ∑' n, ∑ k ∈ range (n + 1), f k * g (n - k) := by
   simp_rw [← Nat.sum_antidiagonal_eq_sum_range_succ fun k l => f k * g l,
     ← ENNReal.tsum_mul_right, ← ENNReal.tsum_mul_left]
