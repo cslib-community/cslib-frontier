@@ -7,10 +7,12 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.ExpectedRuns
+public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.Extractor
+import CslibFrontier.Crypto.Protocols.TreeSpecialSound.ExpectedRuns
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -39,10 +41,9 @@ Markov-truncated extraction bounds (`treeExtract_truncated_prob_ge`,
   `∏ (1 - (k_i - 1) / |Chal_i|)`, product-form knowledge error `κ_tree`, and additive union-bound
   knowledge error `∑ (k_i - 1) / |Chal_i|`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.MultiRoundProtocol`,
-  `Cslib.Crypto.Protocols.TreeSpecialSound.MultiRoundProtocol.ValidTree`,
   `Cslib.Crypto.Protocols.TreeSpecialSound.RelaxedSpecialSound`,
-  `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractWith`: protocol record, valid transcript tree
-  predicate, constructive relaxed special soundness, and composed extractor.
+  `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtractWith`: protocol record, constructive relaxed
+  special soundness, and composed extractor.
 
 ## Main results
 
@@ -105,14 +106,10 @@ theorem InteractiveProver.acceptProb_step {Resp : Type} {hd : RoundSpec} {tl : L
     simp only [InteractiveProver.run, monad_bind_eq_bind, monad_pure_eq_pure, PMF.map_bind,
       PMF.pure_map]
     rfl
-  rw [InteractiveProver.acceptProb, hrun, PMF.bind_apply,
-    ENNReal.tsum_toReal_eq fun p =>
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  refine tsum_congr fun p => ?_
-  rw [ENNReal.toReal_mul]
-  congr 1
-  exact toReal_uniformOfFintype_bind_apply
-    (fun c => (next p.2 c).run.map fun (ms, cs, r) => check (p.1, ms) (c, cs) r) true
+  rw [InteractiveProver.acceptProb, hrun, bind_apply_toReal_tsum]
+  exact tsum_congr fun p => congrArg _ <|
+    toReal_uniformOfFintype_bind_apply
+      (fun c => (next p.2 c).run.map fun (ms, cs, r) => check (p.1, ms) (c, cs) r) true
 
 /-- Multiplicative survival factor `∏ (1 - (k_i - 1) / |Chal_i|)`. -/
 @[expose] noncomputable def retainProb : (rs : List RoundSpec) → (ks : List ℕ) → ℝ
@@ -213,31 +210,14 @@ theorem detExtract_succ_true_iff {C : Type} [Fintype C] [Nonempty C]
   classical
   let c0 := π ⟨0, Fintype.card_pos⟩
   have hHead : List.ofFn π = c0 :: (List.ofFn π).tail := by
-    have hne : List.ofFn π ≠ [] := by
-      simp only [ne_eq, List.ofFn_eq_nil_iff]
-      exact Fintype.card_ne_zero
-    cases h : List.ofFn π with
-    | nil => exact absurd h hne
-    | cons a l =>
-      have h0 : a = c0 := by
-        have hget := congrArg (fun xs => xs[0]?) h
-        simp only [List.getElem?_cons_zero, List.getElem?_ofFn, Fintype.card_pos,
-          ↓reduceDIte] at hget
-        exact Option.some.inj hget.symm
-      rw [h0, List.tail_cons]
+    have hne : List.ofFn π ≠ [] := List.ofFn_eq_nil_iff.not.mpr Fintype.card_ne_zero
+    have h0 : (List.ofFn π).head hne = c0 := by
+      rw [List.head_eq_getElem, List.getElem_ofFn]
+    exact h0 ▸ (List.cons_head_tail hne).symm
   have hCountEq : (List.ofFn π).countP (fun c => (ω c).1) =
       (Finset.univ.filter fun c : C => (ω c).1 = true).card := by
-    have hOfFn : ∀ {n : ℕ} (f : Fin n → C),
-        (List.ofFn f).countP (fun c => (ω c).1) = ∑ i : Fin n, if (ω (f i)).1 then 1 else 0 := by
-      intro n
-      induction n with
-      | zero => intro _; simp only [List.ofFn_zero, List.countP_nil, Finset.univ_eq_empty,
-          Finset.sum_empty]
-      | succ n ih =>
-        intro f
-        rw [List.ofFn_succ, List.countP_cons, Fin.sum_univ_succ, ih (fun i => f i.succ)]
-        cases (ω (f 0)).1 <;> simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_comm]
-    rw [hOfFn, Equiv.sum_comp π fun c => if (ω c).1 = true then 1 else 0, Finset.card_filter]
+    rw [List.countP_ofFn]
+    exact Finset.card_equiv π fun i => by simp only [Finset.mem_filter, Finset.mem_univ, true_and]
   simp only [detExtract]
   cases h0 : (ω c0).1 with
   | false =>
@@ -253,43 +233,16 @@ private theorem equiv_eval_zero_uniform (C : Type) [Fintype C] [Nonempty C] [Dec
     (@PMF.uniformOfFintype (Fin (Fintype.card C) ≃ C) _ ⟨(Fintype.equivFin C).symm⟩).map
         (fun π => π ⟨0, Fintype.card_pos⟩) =
       PMF.uniformOfFintype C := by
-  classical
-  let N := Fintype.card C
-  let i0 : Fin N := ⟨0, Fintype.card_pos⟩
-  have hNon : Nonempty (Fin N ≃ C) := ⟨(Fintype.equivFin C).symm⟩
-  let fiber : C → ℕ := fun c => (Finset.univ.filter fun π : Fin N ≃ C => π i0 = c).card
-  have hConst : ∀ c₁ c₂ : C, fiber c₁ = fiber c₂ := fun c₁ c₂ =>
-    Finset.card_equiv (Equiv.equivCongr (Equiv.refl _) (Equiv.swap c₁ c₂)) fun π => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Equiv.equivCongr_apply_apply,
-        Equiv.refl_symm, Equiv.refl_apply, Equiv.swap_apply_eq_iff, Equiv.swap_apply_right]
-  obtain ⟨c0⟩ := ‹Nonempty C›
-  have hsum : N * fiber c0 = Fintype.card (Fin N ≃ C) := by
-    have hcard : ∑ c : C, fiber c = Fintype.card (Fin N ≃ C) := by
-      rw [← Finset.card_univ (α := Fin N ≃ C)]
-      exact (Finset.card_eq_sum_card_fiberwise (f := fun π : Fin N ≃ C => π i0)
-        fun _ _ => Finset.mem_univ _).symm
-    calc N * fiber c0 = ∑ _ : C, fiber c0 := by
-          simp only [N, Finset.sum_const, Finset.card_univ, smul_eq_mul]
-      _ = ∑ c : C, fiber c := Finset.sum_congr rfl fun c _ => (hConst c c0).symm
-      _ = Fintype.card (Fin N ≃ C) := hcard
+  let _ : Nonempty (Fin (Fintype.card C) ≃ C) := ⟨(Fintype.equivFin C).symm⟩
+  refine (uniformOfFintype_map_eq_uniformOfFinset_of_equiv
+    (fun π : Fin (Fintype.card C) ≃ C => π ⟨0, Fintype.card_pos⟩)
+    Finset.univ Finset.univ_nonempty (fun _ => Finset.mem_univ _) fun c₁ _ c₂ _ =>
+      ⟨Equiv.equivCongr (Equiv.refl _) (Equiv.swap c₁ c₂), fun π => by
+        simp only [Equiv.equivCongr_apply_apply, Equiv.refl_symm, Equiv.refl_apply,
+          Equiv.swap_apply_eq_iff, Equiv.swap_apply_right]⟩).trans ?_
   ext c
-  rw [PMF.map_apply, tsum_fintype, uniformOfFintype_apply]
-  trans (fiber c : ℝ≥0∞) * (Fintype.card (Fin N ≃ C) : ℝ≥0∞)⁻¹
-  · trans ∑ π : Fin N ≃ C, if π i0 = c then (Fintype.card (Fin N ≃ C) : ℝ≥0∞)⁻¹ else 0
-    · refine Finset.sum_congr rfl fun π _ => ?_
-      by_cases h : π i0 = c
-      · dsimp only [i0] at h ⊢
-        simp only [h, ↓reduceIte, uniformOfFintype_apply]
-        rfl
-      · dsimp only [i0] at h ⊢
-        simp only [Ne.symm h, h, ↓reduceIte]
-    · rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
-  · rw [hConst c c0, ← hsum, Nat.cast_mul, ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr
-      Fintype.card_ne_zero)) (Or.inl (ENNReal.natCast_ne_top _)), mul_comm (fiber c0 : ℝ≥0∞)]
-    have hf0 : (fiber c0 : ℝ≥0∞) ≠ 0 := by
-      have hpos : 0 < N * fiber c0 := hsum ▸ Fintype.card_pos
-      exact Nat.cast_ne_zero.mpr (Nat.pos_of_mul_pos_left hpos).ne'
-    rw [mul_assoc, ENNReal.inv_mul_cancel hf0 (ENNReal.natCast_ne_top _), mul_one]
+  simp only [PMF.uniformOfFinset_apply, Finset.mem_univ, ↓reduceIte, Finset.card_univ,
+    PMF.uniformOfFintype_apply]
 
 /-- Exact success probability of `detExtract (k' + 1) ω π` over uniform `π`. -/
 theorem detExtract_succ_prob_eq {C : Type} [Fintype C] [Nonempty C] [DecidableEq C]
@@ -312,16 +265,8 @@ theorem detExtract_succ_prob_eq {C : Type} [Fintype C] [Nonempty C] [DecidableEq
     have hDist : uPerm.map (fun π => (detExtract (k' + 1) ω π).1) =
         (PMF.uniformOfFintype C).map fun c => (ω c).1 := by
       rw [hFun, ← Function.comp_def (fun c => (ω c).1), ← PMF.map_comp, equiv_eval_zero_uniform]
-    rw [hDist, PMF.map_apply, tsum_fintype,
-      ENNReal.toReal_sum fun c _ => by
-        split_ifs <;> simp only [ne_eq, PMF.apply_ne_top, not_false_eq_true, ENNReal.zero_ne_top]]
-    trans ∑ c : C, if (ω c).1 = true then (Fintype.card C : ℝ)⁻¹ else 0
-    · refine Finset.sum_congr rfl fun c _ => ?_
-      simp only [eq_comm (a := true)]
-      split_ifs
-      · rw [uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-      · exact ENNReal.toReal_zero.symm
-    · rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
+    rw [hDist, toReal_uniformOfFintype_map_apply_true, Finset.dens, NNRat.cast_div,
+      NNRat.cast_natCast, NNRat.cast_natCast]
   · rw [ite_eq_right_iff.mpr fun h => absurd h hg]
     have hZero : (uPerm.map fun π => (detExtract (k' + 1) ω π).1) true = 0 := by
       rw [PMF.map_apply, tsum_fintype]
@@ -393,37 +338,30 @@ theorem detExtract_pi_succ_prob_ge {C : Type} [Fintype C] [Nonempty C] [Decidabl
     have hEach : ∀ c : C,
         (∑ a : Bool × Fin (M + 1), (pSub c a).toReal * if a.1 = true then (1 : ℝ) else 0) =
           ((pSub c).map Prod.fst true).toReal := fun c => by
-      rw [PMF.map_apply, tsum_fintype,
-        ENNReal.toReal_sum fun a _ => by
-          split_ifs <;> simp only [ne_eq, PMF.apply_ne_top, not_false_eq_true, ENNReal.zero_ne_top]]
-      refine Finset.sum_congr rfl fun a _ => ?_
-      simp only [eq_comm (a := true)]
-      split_ifs <;> simp only [mul_one, mul_zero, ENNReal.toReal_zero]
+      rw [← sum_map_mul (pSub c) Prod.fst (fun b : Bool => if b = true then (1 : ℝ) else 0),
+        Fintype.sum_bool]
+      simp only [↓reduceIte, mul_one, Bool.false_eq_true, mul_zero, add_zero]
     simp_rw [hEach]
     ring
   have hBindEq : (((Probability.PMF.pi pSub).bind fun ω =>
         uPerm.map fun π => detExtract (k' + 1) ω π).map Prod.fst true).toReal =
       ∑ ω, (Probability.PMF.pi pSub ω).toReal *
         ((uPerm.map fun π => (detExtract (k' + 1) ω π).1) true).toReal := by
-    rw [PMF.map_bind, PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum fun ω _ =>
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-    refine Finset.sum_congr rfl fun ω _ => ?_
-    rw [ENNReal.toReal_mul, PMF.map_comp]
-    rfl
-  have hAvgLin : (∑ ω, (Probability.PMF.pi pSub ω).toReal *
-        ((gFun ω - (k' : ℝ) / N) / (1 - (k' : ℝ) / N))) =
-      ((∑ ω, (Probability.PMF.pi pSub ω).toReal * gFun ω) - (k' : ℝ) / N) /
-        (1 - (k' : ℝ) / N) := by
-    have hSplit : (fun ω : C → Bool × Fin (M + 1) =>
-        (Probability.PMF.pi pSub ω).toReal * ((gFun ω - (k' : ℝ) / N) / (1 - (k' : ℝ) / N))) =
-        fun ω => ((1 - (k' : ℝ) / N)⁻¹) * ((Probability.PMF.pi pSub ω).toReal * gFun ω) -
-          (((k' : ℝ) / N) / (1 - (k' : ℝ) / N)) * (Probability.PMF.pi pSub ω).toReal :=
-      funext fun ω => by ring
-    rw [hSplit, Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.mul_sum, sum_toReal]
-    ring
-  rw [← hAvg, ← hAvgLin, hBindEq]
-  exact Finset.sum_le_sum fun ω _ =>
-    mul_le_mul_of_nonneg_left (detExtract_succ_prob_ge k' hk ω) ENNReal.toReal_nonneg
+    rw [PMF.map_bind, bind_apply_toReal]
+    exact Finset.sum_congr rfl fun ω _ => by rw [PMF.map_comp]; rfl
+  rw [← hAvg, hBindEq]
+  calc
+    ((∑ ω, (Probability.PMF.pi pSub ω).toReal * gFun ω) - (k' : ℝ) / N) /
+        (1 - (k' : ℝ) / N)
+      = -((k' : ℝ) / N) / (1 - (k' : ℝ) / N) +
+          (1 - (k' : ℝ) / N)⁻¹ * ∑ ω, (Probability.PMF.pi pSub ω).toReal * gFun ω := by ring
+    _ = ∑ ω, (Probability.PMF.pi pSub ω).toReal *
+          (-((k' : ℝ) / N) / (1 - (k' : ℝ) / N) + (1 - (k' : ℝ) / N)⁻¹ * gFun ω) :=
+        (sum_affine _ _ _ _).symm
+    _ ≤ _ := Finset.sum_le_sum fun ω _ => mul_le_mul_of_nonneg_left
+        ((by ring : -((k' : ℝ) / N) / (1 - (k' : ℝ) / N) + (1 - (k' : ℝ) / N)⁻¹ * gFun ω =
+            (gFun ω - (k' : ℝ) / N) / (1 - (k' : ℝ) / N)) ▸
+          detExtract_succ_prob_ge k' hk ω) ENNReal.toReal_nonneg
 
 /-! ## 3. Multi-Round Exact, Additive, and Markov-Truncated Extraction Theorems -/
 
@@ -465,9 +403,7 @@ theorem treeExtract_prob_step {Resp : Type} {hd : RoundSpec} {tl : List RoundSpe
     rw [PMF.map_comp]
     rfl
   rw [hMap, treeExtract_round_map_eq_detExtract (Nat.succ.inj hLen) first next check, PMF.map_bind,
-    PMF.bind_apply, ENNReal.tsum_toReal_eq fun p =>
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  exact tsum_congr fun _ => ENNReal.toReal_mul
+    bind_apply_toReal_tsum]
 
 /-- **Exact multi-round extraction probability theorem**: under `k_i ≤ |Chal_i|`, `treeExtract`
 recovers an accepting `(k_1, ..., k_μ)` transcript tree with probability at least
@@ -596,6 +532,19 @@ theorem treeExtract_prob_ge_sum {Resp : Type} {rs : List RoundSpec} {ks : List �
     exact (show P.acceptProb check - knowledgeErrorSum rs ks ≤ 0 by linarith).trans
       ENNReal.toReal_nonneg
 
+private theorem treeExtract_prob_ge_outerMeasure {Resp : Type} {rs : List RoundSpec}
+    {ks : List ℕ} (hLen : ks.length = rs.length)
+    (hBounds : ∀ rk ∈ rs.zip ks, rk.2 ≤ Fintype.card rk.1.Chal)
+    (P : InteractiveProver Resp rs) (check : AllMsgs rs → AllChals rs → Resp → Bool) :
+    P.acceptProb check - knowledgeErrorProd rs ks ≤
+      ((treeExtract hLen P check).toOuterMeasure {out | out.1.isSome = true}).toReal := by
+  have hEq : ((treeExtract hLen P check).map fun x => x.1.isSome) true =
+      (treeExtract hLen P check).toOuterMeasure {out | out.1.isSome = true} := by
+    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+    rfl
+  rw [← hEq]
+  exact treeExtract_prob_ge hLen hBounds P check
+
 /-- **Markov-truncated worst-case extraction bound**: truncating `treeExtract` at hard run ceiling
 `1 ≤ maxRuns` yields an accepting transcript tree with probability at least
 `(ε - κ_tree) - K / maxRuns` (`K = ks.prod`). -/
@@ -607,43 +556,32 @@ theorem treeExtract_truncated_prob_ge {Resp : Type} {rs : List RoundSpec} {ks : 
     P.acceptProb check - knowledgeErrorProd rs ks - (ks.prod : ℝ) / maxRuns ≤
       ((treeExtract hLen P check).toOuterMeasure
         {out | out.1.isSome = true ∧ out.2 ≤ maxRuns}).toReal := by
-  let q := treeExtract hLen P check
-  have hS : P.acceptProb check - knowledgeErrorProd rs ks ≤
-      (q.toOuterMeasure {out | out.1.isSome = true}).toReal := by
-    have hEq : (q.map (fun x => x.1.isSome)) true = q.toOuterMeasure {out | out.1.isSome = true} :=
-      by rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]; rfl
-    rw [← hEq]
-    exact treeExtract_prob_ge hLen hBounds P check
-  have hMarkov := markov_truncation_nat_toReal q {out | out.1.isSome = true}
-    (treeExtract_runs_summable hLen P check) (treeExtract_expected_runs_le hLen P check) hM
+  have hS := treeExtract_prob_ge_outerMeasure hLen hBounds P check
+  have hMarkov := markov_truncation_nat_toReal (treeExtract hLen P check)
+    {out | out.1.isSome = true} (treeExtract_runs_summable hLen P check)
+    (treeExtract_expected_runs_le hLen P check) hM
   have hSet : {out | out.1.isSome = true} ∩ {i | i.2 ≤ maxRuns} =
       {out : Option (TranscriptTree Resp rs ks) × ℕ | out.1.isSome = true ∧ out.2 ≤ maxRuns} := rfl
   rw [hSet] at hMarkov
   linarith
 
 /-- **Half-loss Markov truncation corollary**: choosing `maxRuns ≥ 2 * K / ε` (for
-`ε := P.acceptProb check - κ_tree > 0` and `1 ≤ maxRuns`) achieves worst-case truncated extraction
-probability at least `ε / 2`. -/
+`ε := P.acceptProb check - κ_tree > 0`) achieves worst-case truncated extraction probability at
+least `ε / 2`. -/
 theorem treeExtract_truncated_half_loss {Resp : Type} {rs : List RoundSpec} {ks : List ℕ}
     (hLen : ks.length = rs.length)
     (hBounds : ∀ rk ∈ rs.zip ks, rk.2 ≤ Fintype.card rk.1.Chal)
     (P : InteractiveProver Resp rs) (check : AllMsgs rs → AllChals rs → Resp → Bool)
     (hε0 : 0 < P.acceptProb check - knowledgeErrorProd rs ks)
-    {maxRuns : ℕ} (hM : 1 ≤ maxRuns)
+    {maxRuns : ℕ}
     (hcap : 2 * (ks.prod : ℝ) / (P.acceptProb check - knowledgeErrorProd rs ks) ≤ maxRuns) :
     (P.acceptProb check - knowledgeErrorProd rs ks) / 2 ≤
       ((treeExtract hLen P check).toOuterMeasure
-        {out | out.1.isSome = true ∧ out.2 ≤ maxRuns}).toReal := by
-  let q := treeExtract hLen P check
-  have hS : P.acceptProb check - knowledgeErrorProd rs ks ≤
-      (q.toOuterMeasure {out | out.1.isSome = true}).toReal := by
-    have hEq : (q.map (fun x => x.1.isSome)) true = q.toOuterMeasure {out | out.1.isSome = true} :=
-      by rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]; rfl
-    rw [← hEq]
-    exact treeExtract_prob_ge hLen hBounds P check
-  exact markov_truncation_half_loss q {out | out.1.isSome = true}
-    (treeExtract_runs_summable hLen P check) hε0 hS
-    (treeExtract_expected_runs_le hLen P check) hM hcap
+        {out | out.1.isSome = true ∧ out.2 ≤ maxRuns}).toReal :=
+  markov_truncation_half_loss (treeExtract hLen P check) {out | out.1.isSome = true}
+    (treeExtract_runs_summable hLen P check) hε0
+    (treeExtract_prob_ge_outerMeasure hLen hBounds P check)
+    (treeExtract_expected_runs_le hLen P check) hcap
 
 /-! ## 4. Constructive `RelaxedSpecialSound` Composition -/
 
@@ -656,20 +594,14 @@ structure MultiRoundProtocol (X : Type) where
   /-- Deterministic verification predicate on `(instance, messages, challenges, response)`. -/
   verify : X → AllMsgs rounds → AllChals rounds → Resp → Bool
 
-/-- A `TranscriptTree` is valid for protocol `proto`, branching vector `ks`, and instance `x` when
-every root-to-leaf transcript passes `proto.verify x`. -/
-@[expose] def MultiRoundProtocol.ValidTree {X : Type} (proto : MultiRoundProtocol X)
-    (ks : List ℕ) (x : X) (t : TranscriptTree proto.Resp proto.rounds ks) : Prop :=
-  t.AllAccept (proto.verify x)
-
 /-- Constructive relaxed `ks`-tree special soundness with explicit extractor
-`extract : (x : X) → TranscriptTree proto.Resp proto.rounds ks → W ⊕ Bad`: every valid tree yields
-either a witness `w` for `R x w` (`.inl w`) or a break `b` for `B x b` (`.inr b`). -/
+`extract : (x : X) → TranscriptTree proto.Resp proto.rounds ks → W ⊕ Bad`: every accepting tree
+yields either a witness `w` for `R x w` (`.inl w`) or a break `b` for `B x b` (`.inr b`). -/
 @[expose] def RelaxedSpecialSound {X W Bad : Type} (R : X → W → Prop) (B : X → Bad → Prop)
     (proto : MultiRoundProtocol X) (ks : List ℕ)
     (extract : (x : X) → TranscriptTree proto.Resp proto.rounds ks → W ⊕ Bad) : Prop :=
   ∀ (x : X) (t : TranscriptTree proto.Resp proto.rounds ks),
-    proto.ValidTree ks x t →
+    t.AllAccept (proto.verify x) →
       match extract x t with
       | .inl w => R x w
       | .inr b => B x b
@@ -731,7 +663,7 @@ theorem treeExtractWith_truncated_half_loss {X W Bad : Type}
     (extract : (x : X) → TranscriptTree proto.Resp proto.rounds ks → W ⊕ Bad)
     (x : X) (P : InteractiveProver proto.Resp proto.rounds)
     (hε0 : 0 < P.acceptProb (proto.verify x) - knowledgeErrorProd proto.rounds ks)
-    {maxRuns : ℕ} (hM : 1 ≤ maxRuns)
+    {maxRuns : ℕ}
     (hcap : 2 * (ks.prod : ℝ) /
       (P.acceptProb (proto.verify x) - knowledgeErrorProd proto.rounds ks) ≤ maxRuns) :
     (P.acceptProb (proto.verify x) - knowledgeErrorProd proto.rounds ks) / 2 ≤
@@ -749,7 +681,7 @@ theorem treeExtractWith_truncated_half_loss {X W Bad : Type}
       ((treeExtractWith proto hLen extract x P).toOuterMeasure T).toReal := by
     rw [treeExtractWith, PMF.toOuterMeasure_map_apply]
     exact toOuterMeasure_toReal_mono _ hSub
-  exact (treeExtract_truncated_half_loss hLen hBounds P (proto.verify x) hε0 hM hcap).trans hReal
+  exact (treeExtract_truncated_half_loss hLen hBounds P (proto.verify x) hε0 hcap).trans hReal
 
 -- Concrete non-vacuous `0 < κ_tree < ε < 1` witness: `Fin 4` challenges with `k = 2` and a prover
 -- accepting on `{1, 2, 3} ⊂ Fin 4`, giving `κ_tree = 1/4 < ε = 3/4 < 1`, exact lower bound `2/3`,
@@ -797,7 +729,7 @@ private example :
   have hRet : retainProb [r] [2] = 1 - 1 / 4 := by
     simp only [retainProb, r, Fintype.card_fin]; norm_num
   have hTrunc := treeExtract_truncated_half_loss (rfl : [2].length = [r].length) hBounds P check
-    (by rw [hε, hκ]; norm_num) (maxRuns := 8) (by decide)
+    (by rw [hε, hκ]; norm_num) (maxRuns := 8)
     (by rw [hε, hκ]; norm_num [List.prod_cons, List.prod_nil])
   rw [hκ, hε, hRet] at hEx
   rw [hκ, hε] at hTrunc
