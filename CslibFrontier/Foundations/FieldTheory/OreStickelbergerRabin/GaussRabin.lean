@@ -169,7 +169,7 @@ theorem eq_of_monic_dvd_squarefree_of_irred_dvd {F : Type u} [Field F]
       hne1 (Polynomial.eq_one_of_monic_natDegree_zero hQ_monic
         ((isUnit_poly_iff_natDegree_zero Q).mp hu).left)
     obtain ⟨r, hr_mon, hr_irred, hr_dvd_Q⟩ :=
-      exists_monic_irreducible_factor hQ_nu
+      Polynomial.exists_monic_irreducible_factor Q hQ_nu
     have hr_dvd_G : r ∣ G := dvd_trans hr_dvd_Q ⟨P, by rw [hGQ, mul_comm]⟩
     have hr_dvd_P : r ∣ P := hirred r hr_mon hr_irred hr_dvd_G
     have hrr : r * r ∣ G := by

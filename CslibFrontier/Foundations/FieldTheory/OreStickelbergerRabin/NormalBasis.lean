@@ -163,28 +163,6 @@ theorem isUnit_poly_iff_natDegree_zero {F : Type u} [Field F] (g : Polynomial F)
   · rintro ⟨hdeg, hc0⟩
     refine ⟨g.coeff 0, isUnit_iff_ne_zero.mpr hc0, (Polynomial.eq_C_of_natDegree_eq_zero hdeg).symm⟩
 
-/-- Every non-unit polynomial over a field has a monic irreducible factor. -/
-theorem exists_monic_irreducible_factor {F : Type u} [Field F] {f : Polynomial F}
-    (hf_nu : ¬ IsUnit f) :
-    ∃ r : Polynomial F, r.Monic ∧ Irreducible r ∧ r ∣ f := by
-  rcases eq_or_ne f 0 with rfl | hf0
-  · exact ⟨Polynomial.X, Polynomial.monic_X, Polynomial.irreducible_X, dvd_zero _⟩
-  obtain ⟨r₀, hr₀_irred, hr₀_dvd⟩ := WfDvdMonoid.exists_irreducible_factor hf_nu hf0
-  let r : Polynomial F := Polynomial.C r₀.leadingCoeff⁻¹ * r₀
-  have hlc_ne : r₀.leadingCoeff ≠ 0 := Polynomial.leadingCoeff_ne_zero.mpr hr₀_irred.ne_zero
-  have hr_mon : r.Monic := by
-    dsimp only [r]
-    rw [mul_comm]
-    exact Polynomial.monic_mul_leadingCoeff_inv hr₀_irred.ne_zero
-  have hr_assoc : Associated r r₀ := by
-    refine ⟨(Units.mk0 r₀.leadingCoeff hlc_ne).map
-      (Polynomial.C : F →+* Polynomial F).toMonoidHom, ?_⟩
-    dsimp only [r]
-    change (Polynomial.C r₀.leadingCoeff⁻¹ * r₀) * Polynomial.C r₀.leadingCoeff = r₀
-    rw [mul_comm (Polynomial.C r₀.leadingCoeff⁻¹) r₀, mul_assoc, ← map_mul,
-      inv_mul_cancel₀ hlc_ne, map_one, mul_one]
-  exact ⟨r, hr_mon, hr_assoc.symm.irreducible hr₀_irred, hr_assoc.dvd_iff_dvd_left.mpr hr₀_dvd⟩
-
 /-! ### 1. Polynomial Euler totient `Φ_q(P)` -/
 
 /-- Polynomial Euler totient `Φ_q(P)`: number of polynomials `g ∈ F[X]` of degree `< P.natDegree`
@@ -912,7 +890,7 @@ private theorem exists_elem_with_minFrobAnn (F : Type u) (E : Type v) [Field F] 
       have hQ_nu : ¬ IsUnit Q := fun hu =>
         hd0 (hdegQ ▸ ((isUnit_poly_iff_natDegree_zero Q).mp hu).left)
       obtain ⟨P, hP_monic, hP_irred, hP_dvd⟩ :=
-        exists_monic_irreducible_factor hQ_nu
+        Polynomial.exists_monic_irreducible_factor Q hQ_nu
       have hP_deg_pos : 1 ≤ P.natDegree := hP_irred.natDegree_pos
       obtain ⟨e, hPe_dvd_Q, hPe1_ndvd_Q⟩ := exists_max_pow_dvd hP_deg_pos hQ_monic.ne_zero
       have he1 : 1 ≤ e := by
