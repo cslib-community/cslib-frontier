@@ -2080,6 +2080,7 @@ public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Engel
 public import CslibFrontier.Crypto.Computational.TCRSignature.ManyTime
 public import CslibFrontier.Foundations.Data.Nat.SqrtRatio
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PreparePair
+public import CslibFrontier.Computability.Languages.Trace.LexNormalForm
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Session
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.CompleteSender.PolyTime
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.Katona
@@ -3113,6 +3114,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevSharp
 public import CslibFrontier.Algorithms.WordRAM.AKS.PolyMul
 public import CslibFrontier.Logics.Propositional.CNF.Horn
+public import CslibFrontier.Computability.Languages.Trace.LTS
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Layout
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalIntegerSpecialization
 public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorPrecision
@@ -11212,6 +11214,7 @@ public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Range
 public import CslibFrontier.Foundations.Data.Nat.Choose.Central
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
+public import CslibFrontier.Computability.Languages.Trace.Recognizable
 public import CslibFrontier.Computability.WordRAM.NativeDegree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.SampleRegister
 public import CslibFrontier.Probability.Divergence.FisherMixture
