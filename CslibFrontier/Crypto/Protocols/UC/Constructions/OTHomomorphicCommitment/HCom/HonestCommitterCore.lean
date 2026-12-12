@@ -290,17 +290,22 @@ theorem eval_simOpenTagLoop {c κ : ℕ} (ids : List ℕ) (v : Bool)
 @[expose] def mkWord {c κ : ℕ} (p : BitString c × BitString κ) : List Bool :=
   List.ofFn p.1 ++ List.ofFn p.2
 
+/-- List of `4 * κ` OT outputs received by the honest verifier from sampled committer secrets
+`optS` and choice bits `optΔ`, or `[]` when either side has not started setup. -/
+@[expose] def realReadyQs (c κ : ℕ)
+    (optS : Option ((BitString c × BitString κ) × (Fin (4 * κ) → BitString c × BitString κ)))
+    (optΔ : Option (BitString (4 * κ))) : List (List Bool) :=
+  match optS, optΔ with
+  | some (rp, m0), some Δ =>
+    List.ofFn fun j : Fin (4 * κ) =>
+      if Δ j then listXor (c + κ) [mkWord (m0 j), mkWord rp] else mkWord (m0 j)
+  | _, _ => []
+
 /-- Reconstruct the coupled real hybrid state from ideal state `(sS, sF)` and sampled secrets
 `(optS, optΔ)` when committer `0` is honest (`0 ∉ C`). -/
 @[expose] def realStateHC {c κ : ℕ} (C : Finset (Fin 2)) (sS : HComSimState c κ) (sF : HComState)
     (optS : Option ((BitString c × BitString κ) × (Fin (4 * κ) → BitString c × BitString κ)))
     (optΔ : Option (BitString (4 * κ))) : HComHybridState × (ℕ → FixedLenOTState) :=
-  let qsOpt : List (List Bool) :=
-    match optS, optΔ with
-    | some (rp, m0), some Δ =>
-      List.ofFn fun j : Fin (4 * κ) =>
-        if Δ j then listXor (c + κ) [mkWord (m0 j), mkWord rp] else mkWord (m0 j)
-    | _, _ => []
   ({ sender :=
        { bits := sF.bits
          opened := sF.opened
@@ -312,7 +317,7 @@ theorem eval_simOpenTagLoop {c κ : ℕ} (ids : List ℕ) (v : Bool)
        if (1 : Fin 2) ∈ C then {}
        else
          { delta := optΔ.map List.ofFn
-           chal := sS.chalEs.map fun es => (qsOpt, es)
+           chal := sS.chalEs.map fun es => (realReadyQs c κ optS optΔ, es)
            setupPassed := sS.setupPassed
            recvD := sS.recvD
            recvOpen := sS.recvOpen
@@ -503,58 +508,6 @@ theorem dotProduct_openEq_rMain {c : ℕ} {sentD bits : ℕ → Option Bool}
     simp [hri, rMainKnown, Bool.mul_eq_and, Bool.add_eq_xor]
 
 /-! ### Key sampling / disintegration steps (`0 ∉ C`) -/
-
-/-- Split a `(c + κ)`-bit string into its `c`-bit main prefix and `κ`-bit mask suffix. -/
-@[expose] def splitBitString (c κ : ℕ) : BitString (c + κ) ≃ BitString c × BitString κ :=
-  (Equiv.arrowCongr finSumFinEquiv.symm (Equiv.refl Bool)).trans
-    (Equiv.sumArrowEquivProdArrow (Fin c) (Fin κ) Bool)
-
-theorem ofFn_eq_mkWord_split {c κ : ℕ} (w : BitString (c + κ)) :
-    List.ofFn w = mkWord (splitBitString c κ w) := by
-  refine List.ext_getElem (by simp [length_mkWord]) fun i hi _ => ?_
-  have hiL : i < c + κ := by simpa using hi
-  have hget : (mkWord (splitBitString c κ w))[i] =
-      (mkWord (splitBitString c κ w)).getD i false := by
-    simp [List.getD_eq_getElem?_getD, length_mkWord, hiL]
-  rw [List.getElem_ofFn, hget]
-  by_cases hic : i < c
-  · simp only [getD_mkWord_lt _ hic, splitBitString, Equiv.trans_apply,
-      Equiv.sumArrowEquivProdArrow_apply_fst, Equiv.arrowCongr_apply, Function.comp_apply,
-      Equiv.refl_apply]
-    rfl
-  · have ht : i - c < κ := by omega
-    have hiEq : i = c + (i - c) := by omega
-    conv_rhs => rw [hiEq]
-    rw [getD_mkWord_add _ ⟨i - c, ht⟩]
-    dsimp only [splitBitString, Equiv.trans_apply, Equiv.sumArrowEquivProdArrow_apply_snd,
-      Equiv.arrowCongr_apply, Equiv.refl_apply, Equiv.symm_symm]
-    congr 1
-    exact Fin.ext (by simp [finSumFinEquiv_apply_right]; omega)
-
-theorem uniform_splitBitString (c κ : ℕ) :
-    (PMF.uniformOfFintype (BitString (c + κ))).map (splitBitString c κ) =
-      (PMF.uniformOfFintype (BitString c)).bind fun rM =>
-        (PMF.uniformOfFintype (BitString κ)).map fun rK => (rM, rK) := by
-  rw [Probability.PMF.uniformOfFintype_map_equiv]
-  ext ⟨rM, rK⟩
-  rw [PMF.uniformOfFintype_apply, PMF.bind_apply, tsum_eq_single rM]
-  · simp [PMF.uniformOfFintype_apply, Fintype.card_prod, ENNReal.mul_inv]
-  · intro x hx
-    simp [PMF.map_apply, Ne.symm hx]
-
-theorem uniform_splitBitString_bind {α : Type} (c κ : ℕ)
-    (F : BitString c → BitString κ → PMF α) :
-    ((PMF.uniformOfFintype (BitString c)).bind fun rM =>
-      (PMF.uniformOfFintype (BitString κ)).bind fun rK => F rM rK) =
-    (PMF.uniformOfFintype (BitString (c + κ))).bind fun rVec =>
-      F (splitBitString c κ rVec).1 (splitBitString c κ rVec).2 := by
-  have hbm : ((PMF.uniformOfFintype (BitString (c + κ))).map
-      (splitBitString c κ)).bind (fun p => F p.1 p.2) =
-      (PMF.uniformOfFintype (BitString (c + κ))).bind fun rVec =>
-        F (splitBitString c κ rVec).1 (splitBitString c κ rVec).2 := PMF.bind_map ..
-  rw [← hbm, uniform_splitBitString, PMF.bind_bind]
-  simp only [PMF.bind_map]
-  rfl
 
 theorem sendSetupResponse_m0_dis {c κ : ℕ} (es : List (List Bool)) (ys : BitString κ)
     {sS : HComSimState c κ} (hsr : sS.setupResp = none)

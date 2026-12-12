@@ -205,39 +205,42 @@ private theorem stepHC_startCommitterSetup {cap : ℕ → ℕ} {κ : ℕ} {C : F
             (affSet (sentDSet (cap κ) sS.sentD) (rMainKnown (cap κ) sS.sentD sF.bits))
             (affSet_nonempty _ _) = PMF.uniformOfFintype (BitString (cap κ)) := by
         have hU : affSet (sentDSet (cap κ) sS.sentD) (rMainKnown (cap κ) sS.sentD sF.bits) =
-            Finset.univ := by ext x; simp [mem_affSet_iff, sentDSet, hsdNone]
-        ext x
-        simp [hU, PMF.uniformOfFinset_apply, PMF.uniformOfFintype_apply]
+            Finset.univ := Finset.eq_univ_iff_forall.mpr fun _ => by
+          simp [mem_affSet_iff, sentDSet, hsdNone]
+        simp only [hU, PMF.uniformOfFintype]
       have hm0Eq (rM : BitString (cap κ)) (rK : BitString κ) :
           Probability.PMF.pi (m0SessLaw sS' rM rK) =
             (PMF.uniformOfFintype (Fin (4 * κ) → BitString (cap κ + κ))).map
-              (fun f j => splitBitString (cap κ) κ (f j)) := by
+              (fun f j => (Fin.appendEquiv (cap κ) κ).symm (f j)) := by
         rw [← Probability.PMF.pi_uniformOfFintype, ← Probability.PMF.pi_map]
         refine congrArg Probability.PMF.pi (funext fun j => ?_)
-        rw [uniform_splitBitString]
         simp only [m0SessLaw, m0MainLaw, m0MaskLaw, sS', (hoeNil j).1, (hoeNil j).2, hsrNone,
           List.map_nil, linSol_nil, Finset.univ_nonempty, ↓reduceDIte]
-        rfl
-      rw [haffR]
-      simp only [rMaskLaw, hsrNone]
-      dsimp only [sS', sub', dummy] at hm0Eq
-      simp only [hsrNone] at hm0Eq
-      conv_rhs => rw [uniform_splitBitString_bind]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun rVec _ => ?_
-      rw [hm0Eq (splitBitString (cap κ) κ rVec).1 (splitBitString (cap κ) κ rVec).2, PMF.map_comp,
-        PMF.map]
+        change ((PMF.uniformOfFintype (BitString (cap κ))).bind fun m0M =>
+          (PMF.uniformOfFintype (BitString κ)).map fun m0K => (m0M, m0K)) = _
+        relabel_uniform (Fin.appendEquiv (cap κ) κ)
+        exact (Equiv.symm_apply_apply _ _).symm
+      simp only [haffR, rMaskLaw, hsrNone]
+      simp only [sS', sub', dummy, hsrNone] at hm0Eq
+      relabel_uniform ← (Fin.appendEquiv (cap κ) κ) with rP
+      rcases rP with ⟨rM, rK⟩
+      rw [hm0Eq rM rK, PMF.map_comp, PMF.map]
       refine Probability.PMF.bind_congr_on_support _ _ _ fun m0Vec _ => ?_
       dsimp only [Function.comp_def]
       rw [liftDynParty_bind]
       erw [Machine.runFrom_bind, runFrom_eagerFixed_sendLoop h0, pure_bind,
         liftDynParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+      have hrW : List.ofFn (Fin.appendEquiv (cap κ) κ (rM, rK)) = mkWord (rM, rK) :=
+        List.ofFn_fin_append rM rK
       have hm0L : (List.ofFn fun j : Fin (4 * κ) => List.ofFn (m0Vec j)) =
-          (List.ofFn fun j : Fin (4 * κ) => mkWord (splitBitString (cap κ) κ (m0Vec j))) :=
-        congrArg List.ofFn (funext fun j => ofFn_eq_mkWord_split (m0Vec j))
+          (List.ofFn fun j : Fin (4 * κ) =>
+            mkWord ((Fin.appendEquiv (cap κ) κ).symm (m0Vec j))) :=
+        congrArg List.ofFn (funext fun j => by
+          conv_lhs => rw [← (Fin.appendEquiv (cap κ) κ).apply_symm_apply (m0Vec j)]
+          exact List.ofFn_fin_append _ _)
       refine congrArg PMF.pure (Prod.ext rfl (Prod.ext ?_ (funext fun sid => ?_)))
       · dsimp only [realStateHC]
-        refine congrArg₂ HComHybridState.mk
-          (by simp [ofFn_eq_mkWord_split rVec, hm0L, Prod.mk.eta]) ?_
+        refine congrArg₂ HComHybridState.mk (by simp [hrW, hm0L]) ?_
         by_cases h1 : (1 : Fin 2) ∈ C
         · simp [h1]
         · cases hch : sS.chalEs with
@@ -247,24 +250,23 @@ private theorem stepHC_startCommitterSetup {cap : ℕ → ℕ} {κ : ℕ} {C : F
               by_contra hne
               exact hcs ((hI.honVer_chal h1 es hch).1 (Nat.pos_of_ne_zero hne))
             subst hκ0
-            cases optΔ <;> simp [h1]
+            cases optΔ <;> simp [h1, realReadyQs]
       · by_cases hlt : sid < 4 * κ
         · have hfit := fitOTMessages_eq (l := cap κ + κ)
-            (msgs := ⟨mkWord (splitBitString (cap κ) κ (m0Vec ⟨sid, hlt⟩)),
-              listXor (cap κ + κ) [mkWord (splitBitString (cap κ) κ (m0Vec ⟨sid, hlt⟩)),
-                mkWord (splitBitString (cap κ) κ rVec)]⟩)
+            (msgs := ⟨mkWord ((Fin.appendEquiv (cap κ) κ).symm (m0Vec ⟨sid, hlt⟩)),
+              listXor (cap κ + κ) [mkWord ((Fin.appendEquiv (cap κ) κ).symm (m0Vec ⟨sid, hlt⟩)),
+                mkWord (rM, rK)]⟩)
             (length_mkWord _) (by simp)
           simp only [sendFixedLenSubState, realStateHC, hlt, ↓reduceIte, ↓reduceDIte,
             hsmNone ⟨sid, hlt⟩, Option.isNone_none, Option.map_some, hI.msgLen_eq sid, decide_true,
-            Bool.and_self, hm0L, ofFn_eq_mkWord_split rVec, List.getD_eq_getElem?_getD,
-            List.getElem?_ofFn, Option.getD_some, Prod.mk.eta, hfit]
+            Bool.and_self, hm0L, hrW, List.getD_eq_getElem?_getD,
+            List.getElem?_ofFn, Option.getD_some, hfit]
         · simp [sendFixedLenSubState, realStateHC, hlt]
     · rcases y with ⟨r', sS1, sF1⟩
-      rw [idealStep_outer] at hy
-      simp only [simOuter, h0, hcsF, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
-        ProbOracleComp.runWith_pure, PMF.pure_map, PMF.mem_support_pure_iff] at hy
-      rcases Prod.mk.inj hy with ⟨_, hs⟩
-      rcases Prod.mk.inj hs with ⟨rfl, rfl⟩
+      simp only [idealStep_outer, simOuter, h0, hcsF, decide_false, Bool.or_self,
+        Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map,
+        PMF.mem_support_pure_iff, Prod.mk.injEq] at hy
+      rcases hy with ⟨_, rfl, rfl⟩
       exact hI.of_startCommitterSetup hcsF
 
 private theorem stepHC_sendCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
@@ -802,15 +804,6 @@ private theorem stepHC_sub_other {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
       · simp [hlt, p, sS']
       · simp [Function.update_of_ne heq, sS']
 
-private def realReadyQs (c κ : ℕ)
-    (optS : Option ((BitString c × BitString κ) × (Fin (4 * κ) → BitString c × BitString κ)))
-    (optΔ : Option (BitString (4 * κ))) : List (List Bool) :=
-  match optS, optΔ with
-  | some (rp, m0), some Δ =>
-    List.ofFn fun j : Fin (4 * κ) =>
-      if Δ j then listXor (c + κ) [mkWord (m0 j), mkWord rp] else mkWord (m0 j)
-  | _, _ => []
-
 private theorem pollFixedLenSubState_realStateHC {c κ : ℕ} {C : Finset (Fin 2)}
     (h1 : (1 : Fin 2) ∉ C) {sS : HComSimState c κ} {sF : HComState}
     (hI : InvHC c κ C sS sF) (hvsT : sS.verifierSetup = true)
@@ -1076,7 +1069,7 @@ private theorem stepHC_honVer_verifySetup {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
           exact checkSetupResp_honest fun j => by
             rw [List.getD_ofFn, List.getD_ofFn, List.getD_ofFn]
         exact realStep_outer_pure (by
-          simp [hComHybrid0, h0, h1, habF, hspF, hchal, hsr, hpass, sS', StateT.run])
+          simp [hComHybrid0, realReadyQs, h0, h1, habF, hspF, hchal, hsr, hpass, sS', StateT.run])
       · exact stepHC_outer_noop .ack hI
           (by simp [simOuter, h0, h1, habF, hspF, hvsT, hchal, Bool.eq_false_iff.mpr hauth,
             ProbOracleComp.runWith_pure])
@@ -1198,8 +1191,8 @@ private theorem stepHC_honVer_recvOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finse
         exact checkOpenMsg_honest hids_lt hdMatch fun j => by
           rw [List.getD_ofFn, List.getD_ofFn, List.getD_ofFn]
       exact realStep_outer_pure (by
-        simp [hComHybrid0, h0, h1, habF, hspT, hroNone, hallD, hchal, hauth, hpass, sS', sF',
-          StateT.run])
+        simp [hComHybrid0, realReadyQs, h0, h1, habF, hspT, hroNone, hallD, hchal, hauth, hpass,
+          sS', sF', StateT.run])
     · exact stepHC_outer_noop .ack hI
         (by simp [simOuter, h0, h1, habF, hspT, hroNone, hallD, Bool.eq_false_iff.mpr hauth,
           ProbOracleComp.runWith_pure])

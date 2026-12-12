@@ -359,12 +359,12 @@ def nisanBaseWPRG (L w : ℕ) : WeightedPRG (BitString (nisanBaseSeedLen L w)) B
         dsimp only [n₀, nisanBaseBlockLen]
         omega))
   let eSeed : BitString (n₀ + r * (3 * n₀ - 1)) ≃ Nisan.BitSeed n₀ r :=
-    (bitSplitEquiv n₀ (r * (3 * n₀ - 1))).trans <|
+    (Fin.appendEquiv n₀ (r * (3 * n₀ - 1))).symm.trans <|
       Equiv.prodCongr (Equiv.refl (BitString n₀)) <|
         blocksEquiv.trans <|
           Equiv.arrowCongr (Equiv.refl (Fin r)) <|
             (Equiv.arrowCongr (finCongr (by omega : 3 * n₀ - 1 = (n₀ + n₀ - 1) + n₀))
-              (Equiv.refl Bool)).trans (bitSplitEquiv (n₀ + n₀ - 1) n₀)
+              (Equiv.refl Bool)).trans (Fin.appendEquiv (n₀ + n₀ - 1) n₀).symm
   (WeightedPRG.ofGenerator fun z i => Nisan.bitGenerator n₀ r z (Fin.castLE hLL' i)).reindex eSeed
 
 /-- Algebraic / non-uniform finite-function core of the Nisan + Richardson–INW WPRG for Boolean
