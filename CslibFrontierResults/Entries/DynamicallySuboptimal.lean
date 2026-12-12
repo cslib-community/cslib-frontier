@@ -303,7 +303,9 @@ register_result "greedy-bst-deque-linear" where
     zero-based SearchTree.depth, including unsuccessful searches; depth 0 for .nil). Deviation \
     from Abstract.dequeGreedyRow at commit cec89367 (lines 332–337, which additionally required \
     RemainsPresent s ops a d i): Greedy.row retains Physical.Survives only on candidate columns x \
-    and omits it on the accessed key a, leaving legal pops unchanged while preventing legal pushes \
-    (where a ∉ before s ops i) from collapsing Greedy.touches to {a}; the resulting \
-    Greedy.dequeCost values on push-containing sequences differ from and are not pointwise ordered \
-    relative to Abstract.greedy_deque_linear at commit cec89367."
+    and omits it on the accessed key a, leaving the single-step legal-pop rule unchanged given the \
+    same prior history (later pop touches in a run can still differ if an earlier push alters the \
+    history), while preventing legal pushes (where a ∉ before s ops i) from collapsing \
+    Greedy.touches to {a} (a push into an empty state touches only the inserted key in both \
+    versions); the resulting Greedy.dequeCost values on sequences containing pushes can differ \
+    from and are not pointwise ordered relative to Abstract.greedy_deque_linear at commit cec89367."
