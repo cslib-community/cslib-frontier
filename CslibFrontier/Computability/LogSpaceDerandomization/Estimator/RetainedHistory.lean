@@ -12,7 +12,10 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Desc
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DetectorLineDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RetainedScoreProc
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputStack
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorSpace
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ExactMoveSpace
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RecursiveVisit
 
 /-!
 # Retained histories and score buckets
@@ -124,6 +127,88 @@ theorem retainedLookup_eq_some_iff_descriptor
       concreteParams.K N keep selected, selected, (endpoint f).mp hterm⟩
   · rintro ⟨f, _, selected, hvisit⟩
     exact ⟨f, selected, (endpoint f).mpr hvisit⟩
+
+private theorem sourceFits_of_prelude {m : ℕ} (D : Desc m) (p : EstimatorParams)
+    (task : RowTaskData m) (M d P : ℕ) (σ : EnvData 3) (x : ℕ) {visit : DescVisitData}
+    (found : D.visitPrelude p task M d P σ x = some visit) :
+    task.frame.sourceFits P m visit.word σ x = true :=
+  (Option.filter_eq_some_iff.mp found).2
+
+private theorem resolvesOrigin_sourceFits {m K : ℕ} (p : EstimatorParams) (rounds N : ℕ)
+    (left : RowCallData m → ℕ → Option (Fin K × ℕ))
+    (select : Context m → ℕ → Option TerminalFrame)
+    {parent : Context m} {row : Row m} {x u v port : ℕ} {origin : ExactOrigin}
+    (hrow : parent.row = some row) (hsize : F.dim a ≤ parent.modulus)
+    (found : ResolvesOrigin F a p rounds N left select parent x origin u v port) :
+    x < parent.modulus ∧
+      ∃ word, row.task.frame.sourceFits parent.modulus m word row.environment x = true := by
+  have owner_eq (f : TerminalFrame) {owner : Context m}
+      (valid : f.owner p N parent = some owner) :
+      owner = {parent with row := some (f.ownerRow row)} := by
+    simp only [TerminalFrame.owner, hrow, bind, Option.bind_some] at valid
+    split at valid
+    · exact (Option.some.inj valid).symm
+    · cases valid
+  cases found with
+  | exact selected step =>
+    rename_i f
+    cases valid : f.owner p N parent with
+    | none => simp [ExactOrigin.move, ExactOrigin.context, TerminalFrame.replay, valid] at step
+    | some owner =>
+      have ownerEq := owner_eq f valid
+      subst owner
+      let r := f.ownerRow row
+      let D := Desc.ofNat m N r.slack r.query.ordinal
+      have move : D.exactVisit F a {p with roof := parent.roof} row.task N row.query.budget
+          r.slack parent.modulus row.environment x = (some port, v) := by
+        simpa [ExactOrigin.move, ExactOrigin.context, TerminalFrame.replay, valid, r, D,
+          TerminalFrame.ownerRow] using step
+      have edge := D.exactVisit_outPort F a _ _ _ _ _ _ _ _ move
+      refine ⟨(F.bounds_of_outPortNat_eq_some a edge).1.trans_le hsize, ?_⟩
+      cases pre : D.visitPrelude {p with roof := parent.roof} row.task row.query.budget
+          r.slack parent.modulus row.environment x with
+      | none => simp [Desc.exactVisit, pre] at move
+      | some visit => exact ⟨visit.word, sourceFits_of_prelude D _ _ _ _ _ _ _ pre⟩
+  | child selected read entry child =>
+    rename_i f call y token inner
+    cases valid : f.owner p N parent with
+    | none => simp [TerminalFrame.sourceEntry, TerminalFrame.sourceOwner, read, valid] at entry
+    | some owner =>
+      have ownerEq := owner_eq f valid
+      subst owner
+      let r := f.ownerRow row
+      let D := Desc.ofNat m N r.slack r.query.ordinal
+      have enter : (D.sourceEntry {p with roof := parent.roof} row.task rounds N row.query.budget
+          r.slack parent.modulus row.environment left x).isSome = true := by
+        simpa [TerminalFrame.sourceEntry, TerminalFrame.sourceOwner, read, valid, r, D,
+          TerminalFrame.ownerRow] using congrArg Option.isSome entry
+      have fieldRange : x < parent.modulus := by
+        by_contra outside
+        unfold Desc.sourceEntry at enter
+        split at enter
+        · cases chosen : D.productLeftCall {p with roof := parent.roof} row.task rounds N
+              row.query.budget r.slack parent.modulus row.environment with
+          | none => simp [chosen] at enter
+          | some leftCall =>
+            simp [chosen, Desc.pairedSourcePass, outside] at enter
+        · simp [Desc.directSourceEntry, outside] at enter
+      refine ⟨fieldRange, ?_⟩
+      cases pre : D.visitPrelude {p with roof := parent.roof} row.task row.query.budget
+          r.slack parent.modulus row.environment x with
+      | none =>
+        have reject : (D.sourceEntry {p with roof := parent.roof} row.task rounds N row.query.budget
+            r.slack parent.modulus row.environment left x) = none := by
+          unfold Desc.sourceEntry
+          split
+          · cases D.productLeftCall {p with roof := parent.roof} row.task rounds N row.query.budget
+                r.slack parent.modulus row.environment with
+            | none => rfl
+            | some leftCall =>
+              cases left leftCall x <;> simp [Desc.pairedSourcePass, Desc.productVisitSource, pre]
+          · cases kind : D.kind <;>
+              simp [Desc.directSourceEntry, Desc.copyVisitEntry, Desc.singleVisitCall, kind, pre]
+        simp [reject] at enter
+      | some visit => exact ⟨visit.word, sourceFits_of_prelude D _ _ _ _ _ _ _ pre⟩
 
 section RetainedLookup
 
@@ -263,7 +348,8 @@ open Classical in
 /-- The guarded column tour counts distinct sources in a positive score bucket.
 The source stream is the detector score of the final clamped row. Exposure uses the
 first signal and padded rank of that row. At a target-reaching mark the retained
-ordinal identifies the target and selects the same digit stream. Reads through
+ordinal identifies the target and selects the same digit stream. The first
+descriptor certifies the source mask. Reads through
 `T + 4` determine every bucket through precision `T`.
 With `bound = M`, the coverage premise concerns only earlier budgets. -/
 theorem nativeDetectorBucketCount_eq_card
@@ -297,7 +383,7 @@ theorem nativeDetectorBucketCount_eq_card
     let g := SourceTour.retainedGraph p concreteParams.k N root left back F a ordinal
     let height := 2 * TerminalFrame.stackClock p concreteParams.k N root [] + 3
     let state (x : ZMod P) := taskClampedState p (F.hierarchyBase concreteParams a) E M b τ σ x
-    (∀ x ∈ sources, ∀ i : Fin cap, keep (owner i.val) x.val = keep root x.val) →
+    (∀ (s : ℕ) (i : Fin cap), keep (owner i.val) s = keep root s) →
     (∀ x ∈ sources, ∀ j < groups M, (X x).Tests n (fun _ => concreteParams.K)
       (dyadicFloor p.η (groups M)) (clampRange b M) j) →
     (∀ x ∈ sources, ∀ i : Fin cap, lookup (call i.val) x.val = (pos x i.val).map ZMod.val) →
@@ -309,10 +395,9 @@ theorem nativeDetectorBucketCount_eq_card
     (∀ x ∈ sources, U * streamVal (fun j => ((streams x).oldDefault j).val) =
       (state x).defaultValue) →
     (∀ s k, (s, k) ∈ g.marks true height (y.val, .motion (.complete [])) →
-      (exposed (s, k) = true ↔ ∃ x ∈ sources, s = x.val ∧
-        SourceTour.retainedExposure concreteParams.m p.walk concreteParams.K N
-          (Row.ofCall (call 0)).query k .score concreteParams.θ b precision
-          (keep root x.val) (streams x) (pos x) = true)) →
+      exposed (s, k) = SourceTour.retainedExposure concreteParams.m p.walk concreteParams.K N
+        (Row.ofCall (call 0)).query k .score concreteParams.θ b precision
+        (keep root s) (streams (s : ZMod P)) (pos (s : ZMod P))) →
     (∀ x ∈ sources, ∀ k,
       (x.val, k) ∈ g.marks true height (y.val, .motion (.complete [])) →
       exposed (x.val, k) = true → ∀ j ≤ T + 4,
@@ -419,7 +504,7 @@ theorem nativeDetectorBucketCount_eq_card
       (k : SourceTour.Node K) (hm : (x.val, k) ∈ g.marks true height (y.val, sink))
       (selection : selects x i k) : pos x i.val = some y := by
     obtain ⟨f, hf, hk⟩ := selection
-    have hs := hstable x hx i
+    have hs := hstable x.val i
     have htest' : ∀ j < groups M,
         (descriptorCandidateRow Q p τ M (fun {v} hv => hcover v (hv.trans_le hM)) σ x
           (keep (owner i.val) x.val)).Tests n (fun _ => concreteParams.K)
@@ -439,13 +524,13 @@ theorem nativeDetectorBucketCount_eq_card
         rw [← hroot i.val] at hm
         exact hm)
     exact (Option.map_injective (ZMod.val_injective P)) ((hpositions x hx i).symm.trans hresult)
+  have group : (Row.ofCall (call 0)).query.producingGroup <
+      groups (Row.ofCall (call 0)).query.budget := by
+    change groups M - 1 < groups M
+    exact Nat.sub_lt (Nat.succ_pos _) (by decide)
   have selected_iff (x : ZMod P) (i : Fin cap) (k : SourceTour.Node K) :
       selects x i k ↔ SourceTour.retainedOrdinal concreteParams.m p.walk concreteParams.K N
         (Row.ofCall (call 0)).query k (keep root x.val) = some i.val := by
-    have group : (Row.ofCall (call 0)).query.producingGroup <
-        groups (Row.ofCall (call 0)).query.budget := by
-      change groups M - 1 < groups M
-      exact Nat.sub_lt (Nat.succ_pos _) (by decide)
     constructor
     · rintro ⟨f, choose, named⟩
       exact (SourceTour.retainedOrdinal_eq_some_iff concreteParams.m p.walk concreteParams.K N
@@ -456,6 +541,31 @@ theorem nativeDetectorBucketCount_eq_card
       obtain ⟨f, named, _⟩ := Option.bind_eq_some_iff.mp recover
       exact ⟨f, (SourceTour.retainedOrdinal_eq_some_iff concreteParams.m p.walk
         concreteParams.K N _ k _ i.val group named).mp chosen, named⟩
+  have selected_source (s : ℕ) (i : Fin cap) (k : SourceTour.Node K)
+      (hm : (s, k) ∈ g.marks true height (y.val, sink))
+      (selection : SourceTour.retainedOrdinal concreteParams.m p.walk concreteParams.K N
+        (Row.ofCall (call 0)).query k (keep root s) = some i.val) :
+      s < P ∧ (s : ZMod P) ∈ sources := by
+    have sameOwner : root.withOrdinal i.val = owner i.val :=
+      Context.withOrdinal_ofCall P p.roof (call 0) i.val
+    have same : keep (root.withOrdinal i.val) s = keep root s := by
+      rw [sameOwner]
+      exact hstable s i
+    have mark := SourceTour.complete_mark_ordinal_iff p concreteParams.k N root left back F a
+      inverse concreteParams.K keep (Row.ofCall (call 0)).query s y.val i.val true
+      rfl group same
+    obtain ⟨o, u, v, token, origin, _⟩ := mark.1.mpr ⟨k, hm, selection⟩
+    rw [sameOwner] at origin
+    have hdim : F.dim a ≤ (owner i.val).modulus := (F.size_zero concreteParams a) ▸ hP
+    obtain ⟨range, word, fits⟩ := resolvesOrigin_sourceFits p concreteParams.k N left _
+      (row := Row.ofCall (call i.val)) rfl hdim origin
+    have range' : s < P := range
+    have stored : (RowFrameData.ofFrame τ.frame).sourceFits P concreteParams.m
+        word (ofEnv σ) s = true := fits
+    rw [← ZMod.val_natCast_of_lt range'] at stored
+    have admissible := (RowFrameData.sourceFits_ofFrame (HP := concreteParams)
+      τ.frame word σ (s : ZMod P)).mp stored
+    exact ⟨range', mem_filter.mpr ⟨mem_univ _, admissible.1⟩⟩
   let eligible (s : ℕ) (k : SourceTour.Node K) :=
     ∃ x ∈ sources, s = x.val ∧
       RowAccessClass.score.Admits concreteParams.θ (entry x y) (rank x) ∧ ∃ i, selects x i k
@@ -464,19 +574,24 @@ theorem nativeDetectorBucketCount_eq_card
       exposed (s, k) = true ↔ eligible s k := by
     rw [hexposed s k hm]
     constructor
-    · rintro ⟨x, hx, rfl, exposedAt⟩
+    · intro exposedAt
+      let x : ZMod P := s
       obtain ⟨i, z, chosen, endpoint, admits⟩ :=
         (SourceTour.retainedExposure_eq_true_iff concreteParams.m p.walk concreteParams.K N
           _ k .score concreteParams.θ_pos.le b precision _ _ _).mp exposedAt
+      obtain ⟨range, hx⟩ := selected_source s i k hm chosen
+      have cursor_eq : x.val = s := ZMod.val_natCast_of_lt range
+      rw [← cursor_eq] at hm chosen
       have selection := (selected_iff x i k).mpr chosen
       have same := Option.some.inj (endpoint.symm.trans (target_of_selected x hx i k hm selection))
       subst z
-      exact ⟨x, hx, rfl, admits, i, selection⟩
+      exact ⟨x, hx, cursor_eq.symm, admits, i, selection⟩
     · rintro ⟨x, hx, rfl, admits, i, selection⟩
-      refine ⟨x, hx, rfl, (SourceTour.retainedExposure_eq_true_iff concreteParams.m p.walk
-        concreteParams.K N _ k .score concreteParams.θ_pos.le b precision _ _ _).mpr ?_⟩
-      exact ⟨i, y, (selected_iff x i k).mp selection,
-        target_of_selected x hx i k hm selection, admits⟩
+      rw [ZMod.natCast_zmod_val]
+      exact (SourceTour.retainedExposure_eq_true_iff concreteParams.m p.walk
+        concreteParams.K N _ k .score concreteParams.θ_pos.le b precision _ _ _).mpr
+          ⟨i, y, (selected_iff x i k).mp selection,
+            target_of_selected x hx i k hm selection, admits⟩
   have filtered (s : ℕ) (k : SourceTour.Node K) :
       (s, k) ∈ guarded.marks true height (y.val, sink) ↔
         (s, k) ∈ g.marks true height (y.val, sink) ∧ eligible s k := by
@@ -514,7 +629,7 @@ theorem nativeDetectorBucketCount_eq_card
     simp only [hroot i.val] at hm hunique
     have haddress : TerminalFrame.resolveKept concreteParams.m p.walk concreteParams.K N M
         (keep (owner i.val) x.val) (groups M - 1) i.val = some f := by
-      simpa only [hstable x hx i] using hf
+      simpa only [hstable x.val i] using hf
     have sel : selects x i k := ⟨f, hf, hk.trans haddress⟩
     have hg := (filtered x.val k).mpr
       ⟨hm, x, hx, rfl, (RowAccessClass.position_eq_some_iff.mp hi).2, i, sel⟩
@@ -529,9 +644,8 @@ theorem nativeDetectorBucketCount_eq_card
     have native : SourceTour.retainedExposure concreteParams.m p.walk concreteParams.K N
         (Row.ofCall (call 0)).query k .score concreteParams.θ b precision
         (keep root x.val) (streams x) (pos x) = true := by
-      obtain ⟨z, _, same, passes⟩ := (hexposed x.val k hm).mp isExposed
-      obtain rfl := ZMod.val_injective P same
-      exact passes
+      rw [hexposed x.val k hm, ZMod.natCast_zmod_val] at isExposed
+      exact isExposed
     have endpoint := (RowAccessClass.position_eq_some_iff.mp hport).1
     apply scoreWord_congr
     intro j hj
