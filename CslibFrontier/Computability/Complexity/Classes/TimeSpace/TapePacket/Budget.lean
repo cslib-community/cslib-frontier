@@ -170,7 +170,7 @@ private theorem rounded_volume {d e r : ℕ} (hd : 0 < d) (he : 0 < e) (hr : 0 <
 private theorem schedule_of_scale {d T K w S : ℕ} (hd : 0 < d) (hw : 0 < w)
     (hS : 0 < S) (hst : S ≤ T) (htape : T ^ (2 * d - 1) * w ^ d ≤ S ^ (3 * d - 1))
     (hread : T * K * w ≤ S ^ 3) :
-    ∃ b q L z M : ℕ, 0 < b ∧ b ≤ q ∧ q ≤ L ∧ 0 < z ∧ z ≤ M ∧
+    ∃ b q L z M : ℕ, 0 < b ∧ b ≤ q ∧ q ≤ L ∧ L ≤ 2 * T ∧ 0 < z ∧ z ≤ M ∧
       mixedCost d T K w b q L z M ≤ 2 * (6 ^ d + 25) * S := by
   let e := T / S
   let r := S ⌈/⌉ (e * w)
@@ -187,7 +187,7 @@ private theorem schedule_of_scale {d T K w S : ℕ} (hd : 0 < d) (hw : 0 < w)
     calc
       _ = (e * S) ^ (2 * d - 1) * w ^ d := by
         rw [Nat.mul_pow, Nat.mul_pow, show 2 * d - 1 = d - 1 + d by omega, Nat.pow_add e]
-        ac_rfl
+        grind only
       _ ≤ T ^ (2 * d - 1) * w ^ d := Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hfloor _)
       _ ≤ S ^ (3 * d - 1) := htape
       _ = _ := by rw [← Nat.pow_add, show 3 * d - 1 = d + (2 * d - 1) by omega]
@@ -212,12 +212,12 @@ private theorem schedule_of_scale {d T K w S : ℕ} (hd : 0 < d) (hw : 0 < w)
       _ = S ^ 2 * S := Nat.pow_succ S 2
       _ ≤ (r * (e * w)) ^ 2 * S := Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hL _)
       _ = _ := by grind only
+  have h₂ : r * (e * w) < S + e * w := Nat.ceilDiv_mul_lt hq
   refine ⟨b, e * w, r * (e * w), r * w, r * (r * w), hb,
     ((Nat.ceilDiv_le_iff hr).2 (Nat.le_mul_of_pos_right e hr)).trans
-      (Nat.le_mul_of_pos_right e hw), Nat.le_mul_of_pos_left _ hr, Nat.mul_pos hr hw,
+      (Nat.le_mul_of_pos_right e hw), Nat.le_mul_of_pos_left _ hr, by omega, Nat.mul_pos hr hw,
     Nat.le_mul_of_pos_left _ hr, ?_⟩
   refine (mixedCost_le hw he hr hb hcover (rounded_volume hd he hr hvol) hT hK).trans ?_
-  have h₂ : r * (e * w) < S + e * w := Nat.ceilDiv_mul_lt hq
   rw [Nat.mul_comm 2, Nat.mul_assoc]
   exact Nat.mul_le_mul_left _ (by omega)
 
@@ -226,7 +226,7 @@ bound. The disjunction expresses a bound by the maximum of two roots using only
 natural powers. For `K = 0` the second alternative would force a zero charge. -/
 theorem exists_mixed_budget {d T K w : ℕ} (hd : 0 < d) (hw : 0 < w) (hT : w ≤ T)
     (hK : K ≤ T) :
-    ∃ b q L z M : ℕ, 0 < b ∧ b ≤ q ∧ q ≤ L ∧ 0 < z ∧ z ≤ M ∧
+    ∃ b q L z M : ℕ, 0 < b ∧ b ≤ q ∧ q ≤ L ∧ L ≤ 2 * T ∧ 0 < z ∧ z ≤ M ∧
       let C := mixedCost d T K w b q L z M
       C ^ (3 * d - 1) ≤ (4 * (6 ^ d + 25)) ^ (3 * d - 1) * T ^ (2 * d - 1) * w ^ d ∨
         C ^ 3 ≤ (4 * (6 ^ d + 25)) ^ 3 * T * K * w := by
@@ -246,9 +246,9 @@ theorem exists_mixed_budget {d T K w : ℕ} (hd : 0 < d) (hw : 0 < w) (hT : w �
   have hS : 0 < S := by
     have hp : 0 < S ^ (3 * d - 1) := htpos.trans_le htape
     exact (Nat.pow_pos_iff.mp hp).resolve_right (by omega)
-  obtain ⟨b, q, L, z, M, hb, hbq, hqL, hz, hzM, hcost⟩ :=
+  obtain ⟨b, q, L, z, M, hb, hbq, hqL, hLT, hz, hzM, hcost⟩ :=
     schedule_of_scale hd hw hS hst htape hread
-  refine ⟨b, q, L, z, M, hb, hbq, hqL, hz, hzM, ?_⟩
+  refine ⟨b, q, L, z, M, hb, hbq, hqL, hLT, hz, hzM, ?_⟩
   let m := max 1 (S - 1)
   have hnear : m ^ (3 * d - 1) ≤ T ^ (2 * d - 1) * w ^ d ∨ m ^ 3 ≤ T * K * w := by
     by_cases hm : m = 1

@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.TreeEval.CatalyticRegisterStep
+public import CslibFrontier.Computability.TreeEval.LagrangeUnmasking
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 
 /-!

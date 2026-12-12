@@ -71,7 +71,7 @@ private theorem two_pow_le_card_of_choices {X Y : Type*} [Fintype X] [Nonempty X
   have hX : 0 < Fintype.card X ^ m := Nat.pow_pos Fintype.card_pos
   refine Nat.le_of_mul_le_mul_right ?_ hX
   calc
-    _ = 2 ^ m * (univ : Finset (Fin m → X)).card := by simp [Fintype.card_fun]
+    _ = 2 ^ m * (univ : Finset (Fin m → X)).card := by simp
     _ ≤ 2 ^ m * ∑ B ∈ F, (choices B).card :=
       Nat.mul_le_mul_left _ ((card_le_card hfull).trans card_biUnion_le)
     _ ≤ _ := by
@@ -87,7 +87,7 @@ private theorem axisSum (i : Fin d) (a : ℕ) :
     (List.replicate a (Pi.single i 1 : Fin d → ℤ)).sum = Pi.single i (a : ℤ) := by
   rw [List.sum_replicate]
   ext k
-  by_cases h : k = i <;> simp [h, Pi.single_apply]
+  by_cases h : k = i <;> simp [h]
 
 private theorem boxSteps (z : Fin d → Fin a) :
     ∃ p : List (Fin d → ℤ), (∀ v ∈ p, ∃ i : Fin d, v = Pi.single i 1) ∧
@@ -156,7 +156,7 @@ private theorem visitBoxes (i : Fin d) (f : Fin m → Fin d → Fin a) :
         refine ⟨(w ++ p).length, ?_, ?_⟩
         · simp only [List.length_append]
           omega
-        rw [List.append_assoc, List.take_left, List.sum_append, he, hsum]
+        rw [List.append_assoc, List.take_left, List.sum_append, he, hsum, Fin.val_last]
 
 /-- A finite geometric lower bound for covers by sets of at most `P` sites. Each step of
 a walk adds or subtracts one basis vector. For every walk, one member must contain all
@@ -171,7 +171,7 @@ public theorem two_pow_le_card_walkCover {q P : ℕ} (hd : 0 < d) (ha : 0 < a)
         p t = p (t + 1) + Pi.single i 1) → ∃ B ∈ F, ∀ t ≤ q, p t ∈ B) :
     2 ^ m ≤ F.card := by
   let i : Fin d := ⟨0, hd⟩
-  letI : Nonempty (Fin a) := ⟨⟨0, ha⟩⟩
+  let : Nonempty (Fin a) := ⟨⟨0, ha⟩⟩
   let site (j : Fin m) (x : Fin d → Fin a) := corner i a j + fun k => (x k : ℤ)
   apply two_pow_le_card_of_choices F site
   · intro j k x y h
