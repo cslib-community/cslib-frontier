@@ -38,7 +38,7 @@ The pair `(0, 1)` is not available at two addresses: no injective map from the t
 values of a register to the one other address exists, so the outer-cell test needs three.
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.Crypto.UCQuantumFreshPair
 
@@ -78,6 +78,7 @@ def queryFn (T : Table Val) (s : Fin 2 → Bool) : Fin 1 → Bool :=
   | none => fun _ => false
 
 /-- The oracle: a uniform table, a coherent query, a classical read and a table-free port. -/
+@[expose]
 noncomputable def oracle : QMachine Empty (fun _ : Empty => Empty) OracleSpec.empty lend reply where
   State := Table Val × Unit
   init := (fun T => (T, ())) <$> ProbComp.uniform (Table Val)
@@ -127,13 +128,13 @@ theorem handlerTableLocal : oracle.HandlerTableLocal Unit e (PMF.pure ()) cost w
 /-! ### The pair score -/
 
 /-- The admissible pairs. -/
-def adm (z w : Fin 3) : Prop := (z = 0 ∧ w = 1) ∨ (z = 1 ∧ w = 0)
+@[expose] def adm (z w : Fin 3) : Prop := (z = 0 ∧ w = 1) ∨ (z = 1 ∧ w = 0)
 
 instance (z w : Fin 3) : Decidable (adm z w) := by unfold adm; infer_instance
 
 /-- The outer cell of the pair `(z, w)` for the value `y` of register `z`: an address other than
 `z`, different for the two values. -/
-def outer (z _w : Fin 3) (y : Bool) : Fin 3 :=
+@[expose] def outer (z _w : Fin 3) (y : Bool) : Fin 3 :=
   if z = 0 then (if y then 2 else 1) else (if y then 2 else 0)
 
 /-- The pair score: an admissible pair whose outer cell holds `true`. -/

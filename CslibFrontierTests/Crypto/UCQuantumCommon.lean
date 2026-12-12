@@ -18,7 +18,7 @@ table `H : Bool → Bool`. On basis states they are computed by `evolve_basis_of
 (`evolve_setGate`, `evolve_oracleGate`).
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.Crypto.UCQuantumCommon
 
@@ -42,7 +42,7 @@ abbrev echoQ : QProtocol 1 Unit Unit Unit Unit (fun _ => Empty) (fun _ _ => Empt
 /-! ### Classical reversible gates -/
 
 /-- Flip a bit when `a` is set. -/
-def flipIf (a : Bool) (x : Fin 1 → Bool) : Fin 1 → Bool := fun _ => x 0 ^^ a
+@[expose] def flipIf (a : Bool) (x : Fin 1 → Bool) : Fin 1 → Bool := fun _ => x 0 ^^ a
 
 theorem flipIf_involutive (a : Bool) : Function.Involutive (flipIf a) := fun x => by
   funext i
@@ -50,7 +50,7 @@ theorem flipIf_involutive (a : Bool) : Function.Involutive (flipIf a) := fun x =
   simp [flipIf]
 
 /-- XOR `a` into one wire. -/
-noncomputable def setGate (a : Bool) : Gate 1 :=
+@[expose] noncomputable def setGate (a : Bool) : Gate 1 :=
   Gate.ofInvolutive (flipIf a) (flipIf_involutive a)
 
 /-- XOR-ing `a` into the wire `w 0` of a basis state. -/
@@ -65,14 +65,14 @@ theorem evolve_setGate {N : ℕ} (w : Fin 1 ↪ Fin N) (x : Fin N → Bool) (a :
     simp [Function.update_of_ne this]
 
 /-- The oracle permutation `|x, y⟩ ↦ |x, y ⊕ H x⟩` on two bits. -/
-def xorBits (H : Bool → Bool) (x : Fin 2 → Bool) : Fin 2 → Bool := ![x 0, x 1 ^^ H (x 0)]
+@[expose] def xorBits (H : Bool → Bool) (x : Fin 2 → Bool) : Fin 2 → Bool := ![x 0, x 1 ^^ H (x 0)]
 
 theorem xorBits_involutive (H : Bool → Bool) : Function.Involutive (xorBits H) := fun x => by
   funext i
   fin_cases i <;> simp [xorBits]
 
 /-- The oracle unitary of the table `H`. -/
-noncomputable def oracleGate (H : Bool → Bool) : Gate 2 :=
+@[expose] noncomputable def oracleGate (H : Bool → Bool) : Gate 2 :=
   Gate.ofInvolutive (xorBits H) (xorBits_involutive H)
 
 /-- The oracle unitary on two wires of a basis state XORs `H` of the first into the second. -/

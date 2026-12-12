@@ -28,7 +28,7 @@ activation, it swaps them back.
   So the state comes back unchanged, coherences included.
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.Crypto.UCQuantumTransfer
 

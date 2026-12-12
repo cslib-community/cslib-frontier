@@ -139,7 +139,8 @@ differences listed there), with these further differences.
   may lend wires of the caller for the duration of a call (`QMachine`).
 * The environment's wires start in an arbitrary state, chosen with the environment; this models
   quantum advice. Every machine's register starts in `|0⟩`.
-* Functionalities keep classical state (`QFunctionality`).
+* The protocol machine holds one register for all parties. Static corruption reroutes party calls
+  and gives the adversary no separate per-party wires. Ideal functionalities keep classical state.
 * An arbitrary unitary is one call: budgets bound interaction, not quantum running time.
 
 *Status.* This notion is novel to this library. Its execution and advantage reduce exactly to the
@@ -210,20 +211,25 @@ theorem trans {π₁ : QProtocol n In Out NetQ₁ NetR₁ O₁ LP LN₁}
     {π₂ : QProtocol n In Out NetQ₂ NetR₂ O₂ LP LN₂}
     {π₃ : QProtocol n In Out NetQ₃ NetR₃ O₃ LP LN₃}
     {g₁₂ g₂₃ : Polynomial ℕ} {ε₁₂ ε₂₃ : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (h₁₂ : QEmulatesWithin π₁ π₂ g₁₂ ε₁₂) (h₂₃ : QEmulatesWithin π₂ π₃ g₂₃ ε₂₃)
-    (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε₂₃ p pZ κ ≤ ε₂₃ p' pZ κ) :
+    (h₁₂ : QEmulatesWithin π₁ π₂ g₁₂ ε₁₂) (h₂₃ : QEmulatesWithin π₂ π₃ g₂₃ ε₂₃) :
     QEmulatesWithin π₁ π₃ (g₂₃.comp (Polynomial.X + g₁₂))
       (fun pA pZ κ => ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ) := by
   intro AdvQ AdvR LAdv _ A pA hA
   obtain ⟨S₂, pS₂, hS₂, hS₂g, hadv₁₂⟩ := h₁₂ AdvQ AdvR LAdv A pA hA
-  obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ := h₂₃ AdvQ AdvR LAdv S₂ pS₂ hS₂
-  refine ⟨S₃, pS₃, hS₃, hS₂g.trans hS₃g, fun C Z pZ hZ κ z => ?_⟩
+  let pMid := g₁₂.comp (Polynomial.X + pA)
+  obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ :=
+    h₂₃ AdvQ AdvR LAdv S₂ pMid (hS₂.mono hS₂g.le_eval_comp)
+  have hbound : SimPolyBound (g₂₃.comp (Polynomial.X + g₁₂)) pA pS₃ :=
+    SimPolyBound.trans (fun κ => by
+      simp only [pMid, Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl])
+      hS₃g
+  refine ⟨S₃, pS₃, hS₃, hbound, fun C Z pZ hZ κ z => ?_⟩
   calc qAdvantage π₁ π₃ A S₃ C Z κ z
       ≤ qAdvantage π₁ π₂ A S₂ C Z κ z + qAdvantage π₂ π₃ S₂ S₃ C Z κ z :=
         qAdvantage_triangle π₁ π₂ π₃ A S₂ S₃ C Z κ z
     _ ≤ ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ :=
         add_le_add (hadv₁₂ C Z pZ hZ κ z)
-          ((hadv₂₃ C Z pZ hZ κ z).trans (hmono _ _ pZ κ hS₂g.le_eval_comp))
+          (hadv₂₃ C Z pZ hZ κ z)
 
 end QEmulatesWithin
 

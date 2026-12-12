@@ -32,7 +32,7 @@ second wire is not needed for the readout; it returns that wire to a basis state
 computation is a basis state up to the global phase `(-1)^(f 0)` (`evolve_basis_of_col`).
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.Crypto.UCQuantumDeutsch
 

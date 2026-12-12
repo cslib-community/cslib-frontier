@@ -23,7 +23,7 @@ joint state the whole time, so the two Hadamards cancel and the readout is `0` w
 make that readout uniform.
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.Crypto.UCQuantumPhase
 

@@ -37,7 +37,7 @@ network port of the composition. So the oracle is local: it is part of the proto
   the test shows only that a write of the simulator in one activation is seen in a later one.
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.Crypto.UCQuantumSharedOracle
 
@@ -225,6 +225,7 @@ abbrev Sys := Fin 0 ⊕ (Fin 2 ⊕ (Empty ⊕ Empty))
 noncomputable abbrev RealSys (κ : ℕ) := (qExecMachine lookupProtocol asker κ ∅).host (Fin 0)
 
 /-- The state of the real system when the oracle holds the table `H`. -/
+@[expose]
 def realState (κ : ℕ) (H : Bool → Bool) : (qExecMachine lookupProtocol asker κ ∅).State :=
   ((), ((), H))
 

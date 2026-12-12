@@ -52,7 +52,6 @@ distinguishers, is future work. It needs a cost model on device operations, such
 
 ## Main results
 
-* `QGame.adv_eq_dist`: the advantage against a game is the distance of its two worlds.
 * `QGame.adv_linkWith`: the advantage of a linked environment is the environment's advantage in
   telling the reduction composed with the left world from the reduction composed with the right.
 * `QEnvironmentOn.linkWith_polyBounded`: the budget of a linked environment.
@@ -84,7 +83,11 @@ interfaces.
 Module-LWE is an example: each world is the lift (`QMachine.ofMachine`) of a classical
 functionality with a `challenge` port, which samples at `init` the public matrix together with
 noisy products (`left`) or uniform vectors (`right`) and returns them when challenged. An oracle
-offered beside the samples is more ports. -/
+offered beside the samples adds more ports.
+
+A caller with finitely many wires cannot call a port with an infinite loan type. When stating a
+hardness assumption, require finite loans for all intended queries. In an emulation bound,
+restricting access this way can only make the required upper bound harder to establish. -/
 structure QGame : Type 1 where
   /-- The queries of the game's port. -/
   ι : Type
@@ -103,7 +106,7 @@ state, with the world's register in `|0⟩`. It is the distance of the two world
 (`QGame.adv_eq_dist`). -/
 @[expose] noncomputable def QGame.adv (G : QGame) (D : QEnvironmentOn G.L G.spec) (κ : ℕ)
     (z : List Bool) : ℝ≥0 :=
-  Game.advantage ((G.left κ).run (D κ z) (D.init κ z)) ((G.right κ).run (D κ z) (D.init κ z))
+  G.left.dist G.right D κ z
 
 /-- The advantage against a game is the distance of its two worlds. -/
 theorem QGame.adv_eq_dist (G : QGame) (D : QEnvironmentOn G.L G.spec) (κ : ℕ) (z : List Bool) :
@@ -267,8 +270,8 @@ The simulator and the reductions are parameters, not existentials. Budgets count
 arbitrary unitary is one call, so they do not measure computation. A reduction chosen by `∃` could
 therefore break its game by exhaustive search, which would make the notion vacuous, and a simulator
 chosen by `∃` could do the same inside a reduction applied to it (as in `QEmulatesUpTo.trans`).
-The linked
-distinguisher satisfies the call bound of `QEnvironmentOn.linkWith_polyBounded`. Discharging the
+The linked distinguisher satisfies the call bound of `QEnvironmentOn.linkWith_polyBounded`.
+Discharging the
 game advantages against quantum polynomial-time distinguishers also requires a computational cost
 model for the implementations.
 
@@ -276,7 +279,8 @@ model for the implementations.
 security pattern of game-based proofs, a bound by the advantages of explicit reductions in explicit
 hardness games, applied to `QEmulatesWithin`.
 
-*Status.* This notion is novel to this library. With no games, `QEmulatesUpTo` is
+*Status.* This relation takes the games as parameters. To obtain a security bound, the caller
+must bound the linked distinguishers’ advantages in those specific games. With no games, it is
 `QEmulatesWithin` with one simulator per adversary, as classical `Computational.Witness`
 (`QEmulatesUpTo.zero_iff`), so it implies `QEmulatesWithin` (`QEmulatesUpTo.toQEmulatesWithin`).
 It is not equivalent to `QEmulatesWithin`: there the simulator may depend on the adversary's
@@ -308,7 +312,7 @@ protocol. The backdoor lending `LB` is finite.
 *Source.* None: there is no source for this definition in `references.bib`. It is
 `QEmulatesUpTo` of an ideal protocol.
 
-*Status.* This notion is novel to this library. -/
+*Status.* This specializes the same parameterized reduction relation to an ideal protocol. -/
 abbrev QRealizesUpTo {BackQ BackR : Type} {LB : ℕ → BackQ → Type} [∀ κ x, Finite (LP κ x)]
     [∀ κ q, Finite (LN κ q)] [∀ κ q, Finite (LB κ q)] (π : QProtocol n In Out NetQ NetR O LP LN)
     (F : QIdealFunctionality n In Out BackQ BackR LP LB) (g : Polynomial ℕ)
@@ -398,8 +402,7 @@ theorem trans {π₁ : QProtocol n In Out NetQ₁ NetR₁ O₁ LP LN₁}
     {red₁₂ : QReductionMap n In Out NetQ₁ NetR₁ LP LN₁ Gs₁₂}
     {red₂₃ : QReductionMap n In Out NetQ₂ NetR₂ LP LN₂ Gs₂₃}
     (h₁₂ : QEmulatesUpTo π₁ π₂ g₁₂ ε₁₂ Gs₁₂ sim₁₂ red₁₂ r₁₂)
-    (h₂₃ : QEmulatesUpTo π₂ π₃ g₂₃ ε₂₃ Gs₂₃ sim₂₃ red₂₃ r₂₃)
-    (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε₂₃ p pZ κ ≤ ε₂₃ p' pZ κ) :
+    (h₂₃ : QEmulatesUpTo π₂ π₃ g₂₃ ε₂₃ Gs₂₃ sim₂₃ red₂₃ r₂₃) :
     QEmulatesUpTo π₁ π₃ (g₂₃.comp (Polynomial.X + g₁₂))
       (fun pA pZ κ => ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ)
       (Fin.append Gs₁₂ Gs₂₃) (fun A => sim₂₃ (sim₁₂ A))
@@ -407,8 +410,14 @@ theorem trans {π₁ : QProtocol n In Out NetQ₁ NetR₁ O₁ LP LN₁}
       (r₁₂ + r₂₃.comp (Polynomial.X + g₁₂)) := by
   intro AdvQ AdvR LAdv _ A pA hA
   obtain ⟨pS₂, hS₂, hS₂g, hR₁₂, hadv₁₂⟩ := h₁₂ AdvQ AdvR LAdv A pA hA
-  obtain ⟨pS₃, hS₃, hS₃g, hR₂₃, hadv₂₃⟩ := h₂₃ AdvQ AdvR LAdv (sim₁₂ A) pS₂ hS₂
-  refine ⟨pS₃, hS₃, hS₂g.trans hS₃g, fun j κ C => ?_, fun C Z pZ hZ κ z => ?_⟩
+  let pMid := g₁₂.comp (Polynomial.X + pA)
+  obtain ⟨pS₃, hS₃, hS₃g, hR₂₃, hadv₂₃⟩ :=
+    h₂₃ AdvQ AdvR LAdv (sim₁₂ A) pMid (hS₂.mono hS₂g.le_eval_comp)
+  have hbound : SimPolyBound (g₂₃.comp (Polynomial.X + g₁₂)) pA pS₃ :=
+    SimPolyBound.trans (fun κ => by
+      simp only [pMid, Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl])
+      hS₃g
+  refine ⟨pS₃, hS₃, hbound, fun j κ C => ?_, fun C Z pZ hZ κ z => ?_⟩
   · beta_reduce
     cases j using Fin.addCases with
     | left j =>
@@ -419,8 +428,8 @@ theorem trans {π₁ : QProtocol n In Out NetQ₁ NetR₁ O₁ LP LN₁}
     | right j =>
       rw [QReduction.append_right, QReduction.isBounded_cast]
       refine (hR₂₃ j κ C).mono ?_
-      simp only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X]
-      exact (r₂₃.eval_mono (Nat.add_le_add (Nat.le_add_right _ _) (hS₂g κ))).trans
+      simp only [pMid, Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X]
+      exact (r₂₃.eval_mono (Nat.add_le_add_right (Nat.le_add_right _ _) _)).trans
         (Nat.le_add_left _ _)
   · beta_reduce
     calc qAdvantage π₁ π₃ A (sim₂₃ (sim₁₂ A)) C Z κ z
@@ -430,8 +439,7 @@ theorem trans {π₁ : QProtocol n In Out NetQ₁ NetR₁ O₁ LP LN₁}
       _ ≤ (ε₁₂ pA pZ κ + ∑ j, (Gs₁₂ j).adv (Z.linkWith (red₁₂ A j) C) κ z) +
             (ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ +
               ∑ j, (Gs₂₃ j).adv (Z.linkWith (red₂₃ (sim₁₂ A) j) C) κ z) :=
-          add_le_add (hadv₁₂ C Z pZ hZ κ z) ((hadv₂₃ C Z pZ hZ κ z).trans
-            (add_le_add (hmono _ _ pZ κ hS₂g.le_eval_comp) le_rfl))
+          add_le_add (hadv₁₂ C Z pZ hZ κ z) (hadv₂₃ C Z pZ hZ κ z)
       _ = _ := by
           rw [QGame.sum_adv_linkWith_append]
           exact add_add_add_comm _ _ _ _

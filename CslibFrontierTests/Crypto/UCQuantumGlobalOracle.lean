@@ -44,7 +44,7 @@ environment tells `localRelay` from the same programming simulator
 the world of the relaying adversary with the protocol's coin `c`, and the advantage is `0`.
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.Crypto.UCQuantumGlobalOracle
 
@@ -54,6 +54,7 @@ open CslibFrontierTests.Crypto.UCQuantumCommon
 /-! ### Device helpers -/
 
 /-- A wire at a fixed position. -/
+@[expose]
 def cw {V : Type} (v : V) : Fin 1 ↪ V := ⟨fun _ => v, fun _ _ _ => Subsingleton.elim _ _⟩
 
 @[simp] theorem cw_apply {V : Type} (v : V) (i : Fin 1) : cw v i = v := rfl
@@ -135,6 +136,7 @@ theorem uniform_beq_false :
     ENNReal.add_halves, one_mul]
 
 /-- A protocol that does nothing and never calls `G`. -/
+@[expose]
 def idle {L : ℕ → Unit → Type} : QGlobalProtocol 1 Unit Unit Unit Unit L (fun _ : Unit => Unit)
     (fun _ => Empty) (fun _ _ => Empty) (fun _ _ => Empty) := fun _ _ =>
   { State := Unit
@@ -147,6 +149,7 @@ def idle {L : ℕ → Unit → Type} : QGlobalProtocol 1 Unit Unit Unit Unit L (
 
 /-- A global random oracle: a uniform table `H : Bool → Bool`; a call lends two wires and applies
 `|x, y⟩ ↦ |x, y ⊕ H x⟩` to them. -/
+@[expose]
 noncomputable def roOracle : QGlobalSetup (fun _ (_ : Unit) => Fin 2) (fun _ : Unit => Unit) :=
   fun _ =>
   { State := Bool → Bool
@@ -211,10 +214,10 @@ abbrev V₂ := Fin 2 ⊕ ((Fin 2 ⊕ Empty) ⊕ Empty)
 abbrev DevPorts₂ := QPorts V₂ (fun _ : Empty => Empty) OracleSpec.empty
 
 /-- The environment's two wires in the joint register. -/
-def envWires : Fin 2 ↪ V₂ := ⟨fun i => .inl i, fun _ _ h => Sum.inl_injective h⟩
+@[expose] def envWires : Fin 2 ↪ V₂ := ⟨fun i => .inl i, fun _ _ h => Sum.inl_injective h⟩
 
 /-- The adversary's two wires in the joint register. -/
-def advWires : Fin 2 ↪ V₂ :=
+@[expose] def advWires : Fin 2 ↪ V₂ :=
   ⟨fun i => .inr (.inl (.inl i)), fun _ _ h => Sum.inl_injective (Sum.inl_injective
     (Sum.inr_injective h))⟩
 
@@ -372,10 +375,10 @@ abbrev V₃ := Fin 2 ⊕ ((Empty ⊕ Fin 2) ⊕ Empty)
 abbrev DevPorts₃ := QPorts V₃ (fun _ : Empty => Empty) OracleSpec.empty
 
 /-- The environment's two wires in the joint register. -/
-def envWires₃ : Fin 2 ↪ V₃ := ⟨fun i => .inl i, fun _ _ h => Sum.inl_injective h⟩
+@[expose] def envWires₃ : Fin 2 ↪ V₃ := ⟨fun i => .inl i, fun _ _ h => Sum.inl_injective h⟩
 
 /-- The protocol's two wires in the joint register. -/
-def partyWires : Fin 2 ↪ V₃ :=
+@[expose] def partyWires : Fin 2 ↪ V₃ :=
   ⟨fun i => .inr (.inl (.inr i)), fun _ _ h => Sum.inr_injective (Sum.inl_injective
     (Sum.inr_injective h))⟩
 
@@ -465,6 +468,7 @@ theorem honest_shared_agree (a : Bool) (κ : ℕ) (z : List Bool) :
 
 /-- A global oracle holding a uniformly random bit `b`: a call lends one wire and XORs `b` into
 it. -/
+@[expose]
 noncomputable def coinOracle : QGlobalSetup (fun _ (_ : Unit) => Fin 1) (fun _ : Unit => Unit) :=
   fun _ =>
   { State := Bool
@@ -658,6 +662,7 @@ theorem programming_detected (κ : ℕ) (z : List Bool) :
 
 /-- The same coin as part of the protocol: a uniformly random bit `b`; a call of the network port
 lends one wire and XORs `b` into it. -/
+@[expose]
 noncomputable def localCoin : QProtocol 1 Unit Unit Unit Unit (fun _ => Empty) (fun _ _ => Empty)
     (fun _ _ => Fin 1) := fun _ _ =>
   { State := Bool
@@ -786,5 +791,67 @@ theorem local_programming_undetected
       PMF.pure_bind, PMF.bind_const]
   rw [qAdvantage, hexec]
   exact Crypto.Game.advantage_self _
+
+/-! ### An environment can distinguish two ideal protocols even with a shared oracle -/
+
+/-- An ideal functionality with a constant honest reply. -/
+abbrev answer (b : Bool) : QIdealFunctionality 1 Unit Bool Unit Unit
+    (fun _ _ => Empty) (fun _ _ => Empty) where
+  State := Unit
+  init _ _ := pure ()
+  onInput _ _ _ s := pure (some b, s)
+  onBackdoor _ _ s := pure ((), s)
+
+private abbrev noCalls : QGlobalExecAdversary 1 Unit Bool Unit Unit Empty Unit
+    (fun _ (_ : Unit) => Fin 2) (fun _ : Unit => Unit)
+    (fun _ _ => Empty) (fun _ _ => Empty) (fun _ _ => Empty) where
+  Reg _ := Empty
+  machine _ _ := { State := Unit, init := pure (), handle := fun q => q.elim }
+
+private noncomputable abbrev readParty : QGlobalEnvironment 1 Unit Bool Empty Unit
+    (fun _ (_ : Unit) => Fin 2) (fun _ : Unit => Unit) (fun _ _ => Empty) (fun _ _ => Empty) where
+  Reg _ := Empty
+  init _ _ := basis fun _ => false
+  prog _ _ := (fun r : Option Bool => r.getD false) <$>
+    ProbOracleComp.query (spec := QPorts Empty
+      (Sum.elim (Sum.elim (fun _ : Fin 1 × Unit => Empty) (fun _ : Empty => Empty))
+        (fun _ : Unit => Fin 2)) (execSpec 1 Unit Bool Empty Unit ⊕ₒ fun _ : Unit => Unit))
+      (.inr ⟨.inl (.inl (0, ())), Function.Embedding.refl Empty⟩)
+
+private theorem readParty_law (b : Bool)
+    (A : QGlobalExecAdversary 1 Unit Bool Unit Unit Empty Unit
+      (fun _ (_ : Unit) => Fin 2) (fun _ : Unit => Unit)
+      (fun _ _ => Empty) (fun _ _ => Empty) (fun _ _ => Empty)) :
+    qgExec roOracle (answer b).toQGlobalProtocol A ∅ readParty 0 [] = PMF.pure b := by
+  rw [qgExec_eq_bind]
+  calc
+    _ = PMF.bind _ (fun _ => PMF.pure b) := by
+      congr 1 with s : 1
+      dsimp only [readParty]
+      rw [Machine.runFrom_map, Machine.runFrom_query]
+      rcases s with ⟨⟨sA, sP⟩, sG⟩
+      rw [qgExecMachine_host_party_of_notMem roOracle (answer b).toQGlobalProtocol A 0 ∅
+        (i := 0) (by simp) () (Function.Embedding.refl Empty) sA sP sG]
+      simp only [QIdealFunctionality.toQGlobalProtocol, answer, StateT.run]
+      change (ProbOracleComp.runWith _ (pure b) _).map Prod.fst = PMF.pure b
+      rw [ProbOracleComp.runWith_pure, PMF.pure_map]
+    _ = PMF.pure b := PMF.bind_const _ _
+
+open scoped NNReal in
+/-- Every simulator leaves the honest party's answer unchanged. The environment distinguishes
+with advantage one, even though the simulator has access to the same global oracle. -/
+theorem not_globalRealizes_bit (g : Polynomial ℕ) (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0)
+    (hε : ε 0 1 0 < 1) :
+    ¬ QGRealizesWithin roOracle (answer true).toQGlobalProtocol (answer false) g ε := by
+  intro h
+  obtain ⟨S, _, _, _, hadv⟩ := h Empty Unit (fun _ _ => Empty) noCalls 0
+    (fun _ _ => ⟨OracleComp.IsCostBounded.pure _ _, fun q => q.elim⟩)
+  have hZ : readParty.PolyBounded 1 := fun _ _ => by
+    rw [Polynomial.eval_one]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+  have hbit := hadv ∅ readParty 1 hZ 0 []
+  rw [qgAdvantage, readParty_law, readParty_law] at hbit
+  apply hε.not_ge
+  simpa [Crypto.Game.succProbability, PMF.pure_apply] using hbit
 
 end CslibFrontierTests.Crypto.UCQuantumGlobalOracle

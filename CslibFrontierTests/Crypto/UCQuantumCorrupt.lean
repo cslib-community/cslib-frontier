@@ -30,7 +30,7 @@ through the routed network port, and the lent wire is the environment's, passed 
 adversary.
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.Crypto.UCQuantumCorrupt
 

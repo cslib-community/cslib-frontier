@@ -35,7 +35,7 @@ port lends one wire and applies a Hadamard to it.
   composition is found finite.
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.Crypto.UCQuantumPartyLend
 
@@ -191,7 +191,7 @@ theorem fwdProtocol_emulates_self :
 
 /-- A quantum ideal functionality whose party port lends one wire and applies X (`setGate true`) to
 it. It has no register and keeps no state; its backdoor does nothing. -/
-noncomputable def xFunc :
+@[expose] noncomputable def xFunc :
     QIdealFunctionality 1 Unit Unit Unit Unit (fun _ _ => Fin 1) (fun _ _ => Empty) where
   State := Unit
   init _ _ := pure ()

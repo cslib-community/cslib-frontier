@@ -27,7 +27,7 @@ bound it gives, `14/25 ‖φ‖²`, is below the trivial bound `‖φ‖²`, and
 is below the trivial `2 ‖φ‖²`.
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.Crypto.UCQuantumSwap
 
@@ -65,7 +65,7 @@ theorem flipGate_mul_self :
   rwa [star_eq_conjTranspose, flipGate_conjTranspose] at h
 
 /-- The rotation `R = (24/25) 1 + (7/25) i X`. -/
-noncomputable def rotMat : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ :=
+@[expose] noncomputable def rotMat : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ :=
   ((24 / 25 : ℝ) : ℂ) • 1 + (((7 / 25 : ℝ) : ℂ) * Complex.I) • (flipGate : Matrix _ _ ℂ)
 
 theorem rotMat_mem : rotMat ∈ unitaryGroup (Fin 1 → Bool) ℂ := by
@@ -92,7 +92,7 @@ theorem rotMat_mem : rotMat ∈ unitaryGroup (Fin 1 → Bool) ℂ := by
     _ = 1 := by rw [hc, one_smul]
 
 /-- The rotation as a gate. -/
-noncomputable def rotGate : Gate 1 := ⟨rotMat, rotMat_mem⟩
+@[expose] noncomputable def rotGate : Gate 1 := ⟨rotMat, rotMat_mem⟩
 
 theorem rotGate_coe : (rotGate : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) =
     ((24 / 25 : ℝ) : ℂ) • 1 + (((7 / 25 : ℝ) : ℂ) * Complex.I) • (flipGate : Matrix _ _ ℂ) :=

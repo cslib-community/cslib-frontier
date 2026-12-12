@@ -22,7 +22,7 @@ one-party protocol (`Protocol.toQ`). `bell_law` gives the law of the environment
 `qExec`: the two bits are equal, and each is uniform.
 -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.Crypto.UCQuantumBell
 

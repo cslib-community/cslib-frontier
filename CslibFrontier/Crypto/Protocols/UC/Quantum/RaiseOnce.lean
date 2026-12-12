@@ -89,12 +89,12 @@ variable {O OA OP : Type} {ιI ιJ ιE : Type} {LI : ιI → Type} {I : ιI → 
 
 open Classical in
 /-- The potential of a raise point: `1` raised, `δ` armed, `0` otherwise. -/
-noncomputable def raisePot {σ : Type} (armed flag : σ → Prop) (δ : ℝ≥0∞) (s : σ) : ℝ≥0∞ :=
+@[expose] noncomputable def raisePot {σ : Type} (armed flag : σ → Prop) (δ : ℝ≥0∞) (s : σ) : ℝ≥0∞ :=
   if flag s then 1 else if armed s then δ else 0
 
 open Classical in
 /-- The potential of a raise point on the states `Inv`, `⊤` off the invariant. -/
-noncomputable def raisePotInv {σ : Type} (Inv armed flag : σ → Prop) (δ : ℝ≥0∞) (s : σ) :
+@[expose] noncomputable def raisePotInv {σ : Type} (Inv armed flag : σ → Prop) (δ : ℝ≥0∞) (s : σ) :
     ℝ≥0∞ :=
   if Inv s then raisePot armed flag δ s else ⊤
 

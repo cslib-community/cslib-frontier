@@ -1029,19 +1029,19 @@ private theorem bpPopBktBack_swap_post {w b : ℕ} {L : BlockPoolSysLayout} {bp 
     let osw := (bp.prepPopBktBack b).2
     let s₁ := (Memory.spec w).clientState s (prepPopBktBackMetaProg (L.mp, b))
     let s₂ := (Memory.spec w).clientState s₁ (bpExecOptSwapProg (L.io, encOptSwap osw))
-    bp₁.Balanced ∧ bp₁.nSide = bp.nSide ∧ (∀ i, bp₁.bktCount i = bp.bktCount i) ∧
-    0 < bp.nSide ∧ bp₁.toPhys b (bp.bktCount b - 1) = bp.nSide - 1 ∧
+    bp₁.Balanced ∧ (∀ i, bp₁.bktCount i = bp.bktCount i) ∧
+    0 < bp.nSide ∧
     (Memory.spec w).clientResult s (prepPopBktBackMetaProg (L.mp, b)) = encOptSwap osw ∧
     Memory.WellFormed w s₂ ∧ L.inFrontier s₂.frontier ∧
     BlockPoolRep L.mp bp₁ s₂.mem ∧ L.io.StateInvWithSlack s₂.mem bp.nSide 0 := by
-  obtain ⟨hbal₁, _, _, _, hn₁, hbc₁, hn_pos, htp_end, hsw_lt, _⟩ :=
+  obtain ⟨hbal₁, _, _, _, _, hbc₁, hn_pos, _, hsw_lt, _⟩ :=
     hinv.2.1.prepPopBktBack_spec.{0} (hinv.1.M_eq ▸ hb) hcnt
   have hpp := prepPopBktBackMetaProg_framedTriple hv.mp_valid hmem hfr.1 hinv.1 hinv.2.1 hb hcnt
   obtain ⟨hpp_res, hpp_fr, hpp_wf, hpp_rep, _⟩ := hpp.post
   have hsw := bpExecOptSwapProg_framedTriple hpp_wf hv (hpp_fr ▸ hfr) hpp_rep hbal₁.core
     (meta_preserves_io hv hfr.2 hpp.modifies hinv.2.2).1 hsw_lt
   obtain ⟨hsw_wf, hsw_fr, hsw_rep, hsw_io, _⟩ := hsw.post
-  exact ⟨hbal₁, hn₁, hbc₁, hn_pos, htp_end, hpp_res, hsw_wf, hsw_fr ▸ hpp_fr ▸ hfr, hsw_rep, hsw_io⟩
+  exact ⟨hbal₁, hbc₁, hn_pos, hpp_res, hsw_wf, hsw_fr ▸ hpp_fr ▸ hfr, hsw_rep, hsw_io⟩
 
 private theorem realizesBounded_bpPopBktBackPrefix :
     RealizesBounded .exact bpPopBktBackPrefixProg
@@ -1066,7 +1066,7 @@ private theorem realizesBounded_bpPopBktBackPrefix :
     dsimp only
     simp only [← clientState_width w, ← clientResult_width w]
     obtain ⟨bp, hv, hfr, hinv, hb, hcnt⟩ := h
-    obtain ⟨_, _, _, _, _, hpp_res, _, hfr₂, _, _⟩ :=
+    obtain ⟨_, _, _, hpp_res, _, hfr₂, _, _⟩ :=
       bpPopBktBack_swap_post hmem hv hfr hinv hb hcnt
     rw [hpp_res]
     exact hfr₂.2
@@ -1074,7 +1074,7 @@ private theorem realizesBounded_bpPopBktBackPrefix :
     dsimp only
     simp only [← clientState_width w, ← clientResult_width w]
     obtain ⟨bp, hv, hfr, hinv, hb, hcnt⟩ := h
-    obtain ⟨hbal₁, hn₁, hbc₁, hn_pos, htp_end, hpp_res, hsw_wf, hfr₂, hsw_rep, hsw_io⟩ :=
+    obtain ⟨hbal₁, hbc₁, hn_pos, hpp_res, hsw_wf, hfr₂, hsw_rep, hsw_io⟩ :=
       bpPopBktBack_swap_post hmem hv hfr hinv hb hcnt
     rw [hpp_res]
     have hpb := hv.io_valid.hwEq ▸ slotIoPopBackProg_framedTriple (hv.io_valid.hwEq ▸ hsw_wf)
@@ -1082,7 +1082,7 @@ private theorem realizesBounded_bpPopBktBackPrefix :
       hn_pos
     exact ⟨(bp.prepPopBktBack b).1, hv.mp_valid, hpb.post.2.2.1 ▸ hfr₂.1,
       (io_preserves_meta hv hfr₂.1 hpb.modifies hbal₁.core hsw_rep).1,
-      hbal₁, hb, hbc₁ b ▸ hcnt, hn₁ ▸ hbc₁ b ▸ htp_end⟩
+      hbal₁, hb, hbc₁ b ▸ hcnt⟩
 
 /-- `FramedTriple` for `bpPopBktBackProg` (`cost ≤ 8208`, frame `L.OwnsAddr`). -/
 theorem bpPopBktBackProg_framedTriple {w b : ℕ} {L : BlockPoolSysLayout} {bp : BlockPoolState}
