@@ -389,6 +389,97 @@ private theorem pairPermSpec_exhaustForward_refutes :
     rw [hsucc, h2, huniv, h4, pairPermSpec_targetPreimage_bound_clamping.1] at hbound
     exact absurd hbound (by exact_mod_cast (by norm_num : ¬ ((1 : ℝ) ≤ 2 / 3)))
 
+/-- Exponential-width ideal-permutation family with `|Opening n| = |Tail n| = 2 ^ n` and
+`|State n| = 2 * 2 ^ n * 2 ^ n`, witnessing eventually-bounded (`∀ᶠ n`) query schedules. -/
+private def expPermSpec (n : ℕ) :
+    PermCommitmentSpec Bool (Fin (2 ^ n)) (Bool × Fin (2 ^ n)) (Fin (2 ^ n))
+      ((Bool × Fin (2 ^ n)) × Fin (2 ^ n)) where
+  stateEquiv := Equiv.refl _
+  encode := fun m r => ((m, r), ⟨0, Nat.one_le_two_pow⟩)
+  encode_inj := fun _ _ _ h => (Prod.mk.inj (Prod.mk.inj h).1).2
+
+private theorem expPermSpec_eventually_queryBounded_witness :
+    let AdmissibleHiding
+        (A : ∀ n, Bool × Fin (2 ^ n) →
+          Cslib.ProbOracleComp (PermOracleSpec ((Bool × Fin (2 ^ n)) × Fin (2 ^ n))) Bool) :
+        Prop :=
+      ∀ᶠ n in Filter.atTop, HidingFamilyWithinQueries n 0 A
+    let AdmissiblePreimage
+        (A : ∀ n,
+          Cslib.ProbOracleComp (PermOracleSpec ((Bool × Fin (2 ^ n)) × Fin (2 ^ n)))
+            ((Bool × Fin (2 ^ n)) × Fin (2 ^ n))) : Prop :=
+      ∀ᶠ n in Filter.atTop, TargetPreimageFamilyWithinQueries n (0, 0) A
+    let Valid (n : ℕ) : Finset ((Bool × Fin (2 ^ n)) × Fin (2 ^ n)) :=
+      {((false, ⟨0, Nat.one_le_two_pow⟩), ⟨0, Nat.one_le_two_pow⟩)}
+    let cStar (n : ℕ) : Bool × Fin (2 ^ n) := (false, ⟨0, Nat.one_le_two_pow⟩)
+    let hidingAdv : ∀ n, Bool × Fin (2 ^ n) →
+        Cslib.ProbOracleComp (PermOracleSpec ((Bool × Fin (2 ^ n)) × Fin (2 ^ n))) Bool
+      | 0 => hidingZeroOpeningAttack (expPermSpec 0) false ⟨0, by decide⟩
+      | _ + 1 => fun _ => pure false
+    let preimageAdv : ∀ n,
+        Cslib.ProbOracleComp (PermOracleSpec ((Bool × Fin (2 ^ n)) × Fin (2 ^ n)))
+          ((Bool × Fin (2 ^ n)) × Fin (2 ^ n))
+      | 0 => targetPreimageInverseAttack (expPermSpec 0).stateEquiv ⟨0, by decide⟩ (cStar 0)
+      | _ + 1 => pure ((false, ⟨0, Nat.one_le_two_pow⟩), ⟨0, Nat.one_le_two_pow⟩)
+    Game.Indistinguishable
+        (fun A n => permComHidingWorld (expPermSpec n) false (A n))
+        (fun A n => permComHidingWorld (expPermSpec n) true (A n)) AdmissibleHiding ∧
+      AdmissibleHiding hidingAdv ∧ ¬ HidingFamilyWithinQueries 0 0 hidingAdv ∧
+      Game.Indistinguishable
+        (fun A n => permComTargetPreimageGame (expPermSpec n).stateEquiv (Valid n) (cStar n) (A n))
+        (fun _ _ => PMF.pure false) AdmissiblePreimage ∧
+      AdmissiblePreimage preimageAdv ∧
+      ¬ TargetPreimageFamilyWithinQueries 0 (0, 0) preimageAdv := by
+  intro AdmissibleHiding AdmissiblePreimage Valid cStar hidingAdv preimageAdv
+  have hneg_pow : Negligible fun n => (Fintype.card (Fin (2 ^ n)) : ℝ≥0)⁻¹ :=
+    negligible_of_le (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)) fun n => by
+      simp [Fintype.card_fin, one_div, inv_pow]
+  have htail_div :
+      Negligible fun n =>
+        (Fintype.card (Fin (2 ^ n)) : ℝ≥0) /
+          (Fintype.card ((Bool × Fin (2 ^ n)) × Fin (2 ^ n)) : ℝ≥0) := by
+    refine negligible_of_le hneg_pow fun n => ?_
+    have h2pos : (0 : ℝ≥0) < (2 : ℝ≥0) ^ n := by positivity
+    simp only [Fintype.card_prod, Fintype.card_bool, Fintype.card_fin, Nat.cast_mul, Nat.cast_pow,
+      Nat.cast_ofNat]
+    rw [div_le_iff₀ (by positivity), inv_mul_eq_div, le_div_iff₀ h2pos, mul_assoc]
+    simpa only [one_mul] using mul_le_mul_of_nonneg_right (by norm_num : (1 : ℝ≥0) ≤ 2)
+      (zero_le : (0 : ℝ≥0) ≤ (2 : ℝ≥0) ^ n * (2 : ℝ≥0) ^ n)
+  have hvalid_div :
+      Negligible fun n =>
+        ((Valid n).card : ℝ≥0) /
+          (Fintype.card ((Bool × Fin (2 ^ n)) × Fin (2 ^ n)) : ℝ≥0) :=
+    negligible_of_le htail_div fun n => div_le_div_of_nonneg_right
+      (by exact_mod_cast (show 1 ≤ Fintype.card (Fin (2 ^ n)) by simp [Nat.one_le_two_pow])) zero_le
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact permComHiding_indistinguishable_of_queryBounded expPermSpec (fun _ => false)
+      (fun _ => true) (fun A hA => ⟨fun _ => 0, .const 0, hA⟩) hneg_pow hneg_pow
+  · filter_upwards [Filter.eventually_ge_atTop 1] with n hn
+    obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+    exact fun _ => IsCostBounded.pure _ 0
+  · intro h0
+    have hq : Cslib.ProbOracleComp.IsQueryBounded
+        (hidingZeroOpeningAttack (expPermSpec 0) false ⟨0, by decide⟩ (false, ⟨0, by decide⟩)) 0 :=
+      h0 (false, ⟨0, by decide⟩)
+    rw [hidingZeroOpeningAttack, Cslib.ProbOracleComp.IsQueryBounded,
+      Cslib.ProbOracleComp.query] at hq
+    change IsCostBounded _ (PFunctor.FreeM.liftBind _ _) _ at hq
+    rw [IsCostBounded.liftBind_iff] at hq
+    simp at hq
+  · exact permComTargetPreimage_indistinguishable_pure_false_of_queryBounded
+      (fun n => (expPermSpec n).stateEquiv) Valid cStar
+      (fun A hA => ⟨fun _ => (0, 0), ⟨.const 0, .const 0⟩, hA⟩) htail_div hvalid_div
+  · filter_upwards [Filter.eventually_ge_atTop 1] with n hn
+    obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+    exact ⟨IsCostBounded.pure _ 0, IsCostBounded.pure _ 0⟩
+  · intro ⟨_, hinv⟩
+    have hinv' : IsCostBounded (Sum.elim (fun _ => 0) (permInvCost _))
+        (targetPreimageInverseAttack (expPermSpec 0).stateEquiv ⟨0, by decide⟩ (cStar 0)) 0 := hinv
+    rw [targetPreimageInverseAttack, Cslib.ProbOracleComp.query] at hinv'
+    change IsCostBounded _ (PFunctor.FreeM.liftBind _ Pure.pure) _ at hinv'
+    rw [IsCostBounded.liftBind_iff] at hinv'
+    simp [permInvCost] at hinv'
+
 end CslibFrontierTests.Crypto.ConcreteIdealPerm
 
 end ConcreteIdealPermSection
