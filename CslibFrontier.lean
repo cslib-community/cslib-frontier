@@ -353,6 +353,7 @@ public import CslibFrontier.DataStructure.SplayTree.PointerMachine.Access
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceBlockIndex
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.SizeDegree
 public import CslibFrontier.Probability.CorrelatedSampling
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.CutMultiplicity
 public import CslibFrontier.Computability.Circuit.Rational.SmallExpansion
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Program
 public import CslibFrontier.Computability.Circuit.Arithmetic.PoweringCircuit
@@ -378,6 +379,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedC
 public import CslibFrontier.Computability.WordRAM.Realization.LoopCongr
 public import CslibFrontier.Algorithms.WordRAM.Histogram
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputSweep
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.EntrywisePolynomial
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.PPoly
 public import CslibFrontier.Computability.Circuit.SlpCostPow
 public import CslibFrontier.DataStructure.SplayTree.WilberSecond.ArboralSatisfaction
