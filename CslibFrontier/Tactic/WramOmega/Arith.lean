@@ -14,17 +14,16 @@ public import CslibFrontier.Tactic.WramOmega.Init
 
 Provides the common metaprogramming helpers shared by `wram_omega`, `stride_omega`, `fits`, and
 `update_simp`: arithmetic-type and hypothesis classification (`isNumberType`, `isArithmetic`,
-`readByOmega`), binder-safe reducible head unfolding and constructor projection
-(`unfoldReducibleHead`, `reduceField?`), syntactic `Nat` operation matchers (`natLit?`,
-`natAddArgs?`, `natMulArgs?`, `natDivArgs?`, `natModArgs?`, `natPowArgs?`, bitwise/shift matchers),
-dominance facts (`quickDomFacts`).
+`readByOmega`), binder-safe constructor projection reduction (`reduceField?`), syntactic `Nat`
+operation matchers (`natLit?`, `natAddArgs?`, `natMulArgs?`, `natDivArgs?`, `natModArgs?`,
+`natPowArgs?`, bitwise/shift matchers), and target-local dominance facts (`quickDomFacts`).
 
 ## Main definitions
 
 * `Cslib.Tactic.WramOmega.isNumberType` / `isArithmetic` / `readByOmega`: classify arithmetic
   types and propositions recognized by `omega` after unfolding `@[wram_arith]` predicates.
-* `Cslib.Tactic.WramOmega.unfoldReducibleHead` / `reduceField?`: reduce head reducible constants
-  and structure projections on constructors safely under binders.
+* `Cslib.Tactic.WramOmega.reduceField?`: reduce structure projections on constructors (unfolding
+  reducible heads safely under binders).
 * `Cslib.Tactic.WramOmega.natMulArgs?` (and sibling `nat*Args?` matchers): syntactic extractors
   for `Nat` arithmetic and bitwise operators.
 * `Cslib.Tactic.WramOmega.quickDomFacts`: target-local dominance inequalities (`div_le_self`,
@@ -76,7 +75,7 @@ def readByOmega (tagged : NameMap Kind) (type : Expr) : MetaM Bool := do
 
 /-- `e` with the reducible definitions at its head unfolded. Unlike `whnfR`, this accepts a term
 under binders, where bound variables are loose. -/
-partial def unfoldReducibleHead (e : Expr) : MetaM Expr := do
+private partial def unfoldReducibleHead (e : Expr) : MetaM Expr := do
   let .const name us := e.getAppFn | return e
   unless ← isReducible name do return e
   let info ← getConstInfo name

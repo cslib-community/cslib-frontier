@@ -12,7 +12,6 @@ public import CslibFrontier.Tactic.ValidProg.Init
 public import CslibFrontier.Tactic.ValidProg.Cost
 public meta import CslibFrontier.Tactic.ValidProg.Core
 public meta import CslibFrontier.Tactic.ValidProg.Walk
-public meta import Lean.Elab.Tactic.Omega
 
 /-!
 # Automation tactics for monadic `Memory.Prog` programs

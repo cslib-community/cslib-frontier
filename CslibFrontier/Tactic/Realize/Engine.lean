@@ -33,7 +33,7 @@ namespace Cslib.Tactic.Realize
 open Lean Meta Elab Tactic Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 
 /-- Step outcome for simplifying a `bind` inside `PFunctor.FreeM.liftM`. -/
-inductive LiftMBindStep
+private inductive LiftMBindStep
   /-- Continue the `realizeLiftM` normalization loop with an updated source term. -/
   | cont (src : Expr)
   /-- Finish via a certified `Out`. -/
@@ -192,6 +192,42 @@ private def transportWhileClient (ctx : Ctx) (envP : Env) (d Δ σ G inst step D
     mkFunextN #[d, s] (← mkExpectedTypeHint h (← mkEq (work.beta #[d, s]) (work'.beta #[d, s])))
   return { proof := ← transportField proof workEq 9, output := out, safe, work := work' }
 
+/-- Lower a monadic bind `x >>= k` inside `PFunctor.FreeM.liftM interp src`, returning either a
+reduced source expression to continue normalizing or a finished `Out`. -/
+private def stepLiftMBind (ctx : Ctx) (P α β x k srcR : Expr)
+    (mkLift : Expr → Expr → Expr) (congrFrom : Expr → Expr → TermElabM Out)
+    (distributeIte : Expr → Expr → TermElabM Out)
+    (splitLiftMBind : Expr → Expr → Expr → TermElabM Out) : TermElabM LiftMBindStep := do
+  if ← matchesLocalCert ctx (mkLift β x) then
+    return .done (← splitLiftMBind β x k)
+  let xR ← whnfR x
+  if let some a := pureArg? xR then
+    return .cont (mkApp k a).headBeta
+  if xR.isAppOfArity ``PFunctor.FreeM.lift 2 then
+    return .cont (← mkAppOptM ``PFunctor.FreeM.liftBind #[P, α, xR.appArg!, k])
+  if xR.isAppOfArity ``PFunctor.FreeM.liftBind 4 then
+    let cont := xR.getArg! 3
+    let domTy := (← whnf (← inferType cont)).bindingDomain!
+    let cont' ← withLocalDeclD `u domTy fun u => do
+      let bound ← mkAppOptM ``PFunctor.FreeM.bind #[P, β, α, (mkApp cont u).headBeta, k]
+      mkLambdaFVars #[u] bound
+    return .cont (← mkAppOptM ``PFunctor.FreeM.liftBind #[P, α, xR.getArg! 2, cont'])
+  if xR.isAppOfArity ``ite 5 then
+    let bindLift ← withLocalDeclD `p (xR.getArg! 0) fun p => do
+      let bound ← mkAppOptM ``PFunctor.FreeM.bind #[P, β, α, p, k]
+      mkLambdaFVars #[p] (mkLift α bound)
+    return .done (← distributeIte xR bindLift)
+  if let some (_, y, h) := bindArgs? xR then
+    let eqInner ← mkAppM ``bind_assoc #[y, h, k]
+    let some (_, _, innerRhs) := (← inferType eqInner).eq?
+      | throwError "realize: internal error reassociating a linked bind"
+    let liftWrap ← withLocalDeclD `q (← inferType srcR) fun q =>
+      mkLambdaFVars #[q] (mkLift α q)
+    return .done (← congrFrom (mkLift α innerRhs) (← mkAppM ``congrArg #[liftWrap, eqInner]))
+  if let some xNext ← unfoldDefinition? xR then
+    return .cont (← mkAppOptM ``PFunctor.FreeM.bind #[P, β, α, xNext.headBeta, k])
+  return .done (← splitLiftMBind β x k)
+
 mutual
 
 /-- Stage a computed pure value `a` with explicit output encoding `output`. -/
@@ -264,42 +300,6 @@ private partial def realizeLiftMMap (ctx : Ctx) (env : Env) (d body P m α inter
   let eq ← mkExpectedTypeHint (← mkEqTrans eqBind (← mkEqSymm eqOut)) (← mkEq bindForm body)
   let out ← realizeBind ctx env d mapped.appArg! bindForm.appArg! output?
   return { out with proof := ← mkAppM ctx.comb.congr #[out.proof, ← mkLambdaFVars #[d] eq] }
-
-/-- Lower a monadic bind `x >>= k` inside `PFunctor.FreeM.liftM interp src`, returning either a
-reduced source expression to continue normalizing or a finished `Out`. -/
-private partial def stepLiftMBind (ctx : Ctx) (P α β x k srcR : Expr)
-    (mkLift : Expr → Expr → Expr) (congrFrom : Expr → Expr → TermElabM Out)
-    (distributeIte : Expr → Expr → TermElabM Out)
-    (splitLiftMBind : Expr → Expr → Expr → TermElabM Out) : TermElabM LiftMBindStep := do
-  if ← matchesLocalCert ctx (mkLift β x) then
-    return .done (← splitLiftMBind β x k)
-  let xR ← whnfR x
-  if let some a := pureArg? xR then
-    return .cont (mkApp k a).headBeta
-  if xR.isAppOfArity ``PFunctor.FreeM.lift 2 then
-    return .cont (← mkAppOptM ``PFunctor.FreeM.liftBind #[P, α, xR.appArg!, k])
-  if xR.isAppOfArity ``PFunctor.FreeM.liftBind 4 then
-    let cont := xR.getArg! 3
-    let domTy := (← whnf (← inferType cont)).bindingDomain!
-    let cont' ← withLocalDeclD `u domTy fun u => do
-      let bound ← mkAppOptM ``PFunctor.FreeM.bind #[P, β, α, (mkApp cont u).headBeta, k]
-      mkLambdaFVars #[u] bound
-    return .cont (← mkAppOptM ``PFunctor.FreeM.liftBind #[P, α, xR.getArg! 2, cont'])
-  if xR.isAppOfArity ``ite 5 then
-    let bindLift ← withLocalDeclD `p (xR.getArg! 0) fun p => do
-      let bound ← mkAppOptM ``PFunctor.FreeM.bind #[P, β, α, p, k]
-      mkLambdaFVars #[p] (mkLift α bound)
-    return .done (← distributeIte xR bindLift)
-  if let some (_, y, h) := bindArgs? xR then
-    let eqInner ← mkAppM ``bind_assoc #[y, h, k]
-    let some (_, _, innerRhs) := (← inferType eqInner).eq?
-      | throwError "realize: internal error reassociating a linked bind"
-    let liftWrap ← withLocalDeclD `q (← inferType srcR) fun q =>
-      mkLambdaFVars #[q] (mkLift α q)
-    return .done (← congrFrom (mkLift α innerRhs) (← mkAppM ``congrArg #[liftWrap, eqInner]))
-  if let some xNext ← unfoldDefinition? xR then
-    return .cont (← mkAppOptM ``PFunctor.FreeM.bind #[P, β, α, xNext.headBeta, k])
-  return .done (← splitLiftMBind β x k)
 
 /-- Certify a linked free-monad client `PFunctor.FreeM.liftM interp src` without unfolding `liftM`
 to its recursor, preserving local certificate matches and closed-form memory states. -/

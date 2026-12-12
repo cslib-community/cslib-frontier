@@ -35,28 +35,28 @@ open Cslib.Tactic.WramOmega
   (Kind isPowerOfTwo reduceField? natAddArgs? natMulArgs? natDivArgs? natModArgs? natPowArgs?)
 
 /-- Maximum distinct syntactic product occurrences inspected per shared factor. -/
-def maxPerFactor : Nat := 8
+private def maxPerFactor : Nat := 8
 
 /-- Maximum distinct shared factors processed. -/
-def maxFactors : Nat := 12
+private def maxFactors : Nat := 12
 
 /-- Maximum distinct `2 ^ e` atoms collected. -/
-def maxPow2 : Nat := 24
+private def maxPow2 : Nat := 24
 
 /-- Maximum distinct same-exponent `a ^ k` atoms collected. -/
-def maxPowOther : Nat := 10
+private def maxPowOther : Nat := 10
 
 /-- Maximum distinct `a / s` or `a % s` atoms collected. -/
-def maxDivMod : Nat := 16
+private def maxDivMod : Nat := 16
 
 /-- Maximum `omega` probe calls per preprocessing category (`div`, `mul`, `pow2`). -/
-def maxProbes : Nat := 32
+private def maxProbes : Nat := 32
 
 /-- Maximum trichotomy facts added in the branching fallback phase. -/
 def maxTrichotomies : Nat := 4
 
 /-- Internal heartbeat limit (`1000` per option unit) for each side-condition probe. -/
-def probeMaxHeartbeats : Nat := 2_500_000
+private def probeMaxHeartbeats : Nat := 2_500_000
 
 /-- Check if `e` mentions a definition in `defs` or a local binding in `locals`. -/
 def mentionsAny (defs : NameSet) (locals : FVarIdSet) (e : Expr) : Bool :=
@@ -139,7 +139,7 @@ def pushUniq (arr : Array Expr) (x : Expr) : Array Expr :=
   if arr.contains x then arr else arr.push x
 
 /-- Append pair `p` to `arr` if not already present. -/
-def pushUniq2 (arr : Array (Expr × Expr)) (p : Expr × Expr) : Array (Expr × Expr) :=
+private def pushUniq2 (arr : Array (Expr × Expr)) (p : Expr × Expr) : Array (Expr × Expr) :=
   let (a, b) := p
   if arr.any (fun (x, y) => x == a && y == b) then arr else arr.push p
 
@@ -241,11 +241,11 @@ def groupByFactor (muls : Array (Expr × Expr × Expr)) :
   return groups
 
 /-- Make a `Nat` `<` expression `a < b`. -/
-def mkNatLt (a b : Expr) : MetaM Expr :=
+private def mkNatLt (a b : Expr) : MetaM Expr :=
   mkAppM ``LT.lt #[a, b]
 
 /-- Make a `Nat` `≤` expression `a ≤ b`. -/
-def mkNatLe (a b : Expr) : MetaM Expr :=
+private def mkNatLe (a b : Expr) : MetaM Expr :=
   mkAppM ``LE.le #[a, b]
 
 /-- Ground proof of `0 < (2 : ℕ)`. -/

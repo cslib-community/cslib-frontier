@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
-public import CslibFrontier.Tactic.ValidProg.Init
 
 /-!
 # Core term classifiers, leaf closing, and `clientState` rewriting for `valid_prog` and `prog_cost`
@@ -86,7 +85,7 @@ def matchMemPrimOp? (e : Expr) : MetaM (Option MemPrimOp) := do
   return none
 
 /-- Recognize a `Memory.Prog` type (`PFunctor.FreeM _ _`). -/
-def isMemoryProgType (ty : Expr) : MetaM Bool := do
+private def isMemoryProgType (ty : Expr) : MetaM Bool := do
   let ty ← whnfR (← instantiateMVars ty)
   return ty.isAppOfArity ``PFunctor.FreeM 2
 
@@ -333,7 +332,7 @@ def mkCheckedLeaf (ty : Expr) (hints : Array Expr) : MetaM (Expr × List MVarId)
 
 /-- Try applying a concrete rewrite theorem `rwExpr` once in `g`'s target, discharging any simple
 side conditions with `tryCloseLeaf`. -/
-def tryRewriteTargetWith (g : MVarId) (rwExpr : Expr) (hints : Array Expr) :
+private def tryRewriteTargetWith (g : MVarId) (rwExpr : Expr) (hints : Array Expr) :
     MetaM (Option MVarId) := g.withContext do
   let saved ← saveState
   try

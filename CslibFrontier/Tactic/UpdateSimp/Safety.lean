@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Tactic.StrideOmega
-meta import CslibFrontier.Tactic.WramOmega.Arith
 
 /-!
 # Safety guards, ground-power bounds, and proposition provers for `update_simp`

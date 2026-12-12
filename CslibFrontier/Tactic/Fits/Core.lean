@@ -38,7 +38,7 @@ open Lean Meta
 open Cslib.Tactic.WramOmega (isPowerOfTwo proveOmega? natLit?)
 
 /-- Name of `Cslib.GenericRAM.Signed.Fits`, checked without importing `GenericRAM.Signed`. -/
-def signedFitsName : Name := `Cslib.GenericRAM.Signed.Fits
+private def signedFitsName : Name := `Cslib.GenericRAM.Signed.Fits
 
 /-- Name of `Cslib.DataStructure.Memory.WellFormed`, checked without importing
 `DataStructure.Memory`. -/
@@ -57,7 +57,7 @@ def memStateName : Name := `Cslib.DataStructure.Memory.State
 def memStateMemName : Name := `Cslib.DataStructure.Memory.State.mem
 
 /-- Whether `e` is a power of two `(2 : ℤ) ^ k` on integers. -/
-def isIntPowerOfTwo (e : Expr) : Bool :=
+private def isIntPowerOfTwo (e : Expr) : Bool :=
   match_expr e with
   | HPow.hPow α β _ _ b _ =>
     α.isConstOf ``Int && β.isConstOf ``Nat &&
@@ -88,7 +88,7 @@ def mentionsWordFits (e : Expr) : Bool :=
   (e.find? (·.isConstOf ``Cslib.WordRAM.Fits)).isSome
 
 /-- Whether `e` mentions `Cslib.WordRAM.Fits` or `Cslib.GenericRAM.Signed.Fits`. -/
-def mentionsFits (e : Expr) : Bool :=
+private def mentionsFits (e : Expr) : Bool :=
   (e.find? fun t => t.isConstOf ``Cslib.WordRAM.Fits || t.isConstOf signedFitsName).isSome
 
 /-- Whether `e` is a word-size bound: it mentions `Fits`, or is `v < 2 ^ k` (on `ℕ` or `ℤ`), or
@@ -254,10 +254,10 @@ def hasPowTwo (e : Expr) : Bool :=
   (e.find? fun t => isPowerOfTwo t || isIntPowerOfTwo t).isSome
 
 /-- Per-query heartbeat budget (in thousands) for internal side-queries to `Omega.omega`. -/
-def microMaxHeartbeats : ℕ := 2000
+private def microMaxHeartbeats : ℕ := 2000
 
 /-- Total heartbeat budget (in thousands) that Stage 2 side-queries may spend on one `fits` call. -/
-def stage2QueryBudget : ℕ := 30000
+private def stage2QueryBudget : ℕ := 30000
 
 /-- Check whether the elapsed heartbeats since `startHb` remain within `stage2QueryBudget`. -/
 def underBudget (startHb : ℕ) : CoreM Bool := do

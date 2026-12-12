@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Tactic.WramOmega.Init
-meta import CslibFrontier.Tactic.WramOmega.Arith
 public meta import CslibFrontier.Tactic.StrideOmega.Atoms
 
 /-!

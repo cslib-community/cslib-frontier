@@ -7,12 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
-public import CslibFrontier.Computability.WordRAM.Realization.Reindex
-public import CslibFrontier.Computability.WordRAM.Realization.Consequence
-public import CslibFrontier.Computability.WordRAM.Realization.QueryPaid
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
-public import CslibFrontier.Tactic.Realize.Core
 public import CslibFrontier.Tactic.Realize.Goals
 public meta import CslibFrontier.Tactic.Realize.Call
 public meta import CslibFrontier.Tactic.Realize.Normalize

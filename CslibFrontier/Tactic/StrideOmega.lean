@@ -11,7 +11,6 @@ public import CslibFrontier.Tactic.WramOmega.Init
 public import CslibFrontier.Tactic.StrideOmega.Facts
 public meta import CslibFrontier.Tactic.WramOmega.Arith
 public meta import CslibFrontier.Tactic.StrideOmega.Atoms
-public meta import Lean.Elab.Tactic.Omega
 
 /-!
 # Strided product, division, and power-of-two arithmetic for Word-RAM proofs

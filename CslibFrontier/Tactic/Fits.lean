@@ -79,8 +79,11 @@ that `omega` does not settle quickly, for instance through case splits on divisi
 the given simp lemmas rather than slowing every evaluation, which may try hundreds of bounds. -/
 private def maxHeartbeats : ℕ := 200
 
-/-- Implementation of `prove?` isolated behind private `meta import`s. -/
-private def proveImpl (target : Expr) : MetaM (Option Expr) := do
+/-- A proof of the word-size bound `target` by `omega` from the hypotheses that mention `Fits`
+and target-only dominance facts, or `none`. Helper submodules (`Fits.Core`, `Fits.Dominance`,
+`Fits.Nonlinear`) are loaded via `public meta import`, keeping them out of non-meta kernel
+interfaces. -/
+def prove? (target : Expr) : MetaM (Option Expr) := do
   let target ← instantiateMVars target
   unless isWordBound target.cleanupAnnotations do return none
   let target' := target.cleanupAnnotations
@@ -111,10 +114,6 @@ private def proveImpl (target : Expr) : MetaM (Option Expr) := do
   let proofs ← facts.mapM fun h => mkExpectedTypeHint h.value h.type
   let some prf ← proveOmega? maxHeartbeats (proofs ++ extra).toList unfolded | return none
   return some (← mkExpectedTypeHint prf target)
-
-/-- A proof of the word-size bound `target` by `omega` from the hypotheses that mention `Fits`
-and target-only dominance facts, or `none`. -/
-def prove? (target : Expr) : MetaM (Option Expr) := proveImpl target
 
 /-- Rewrite a word-size bound `Fits w v` to `True` when `prove?` proves it. -/
 private def reduceFitsStep : Simp.Simproc := fun e => do
@@ -147,7 +146,8 @@ It fails on a goal that is not a word-size bound, for which plain `omega` is the
 and for a goal of another shape that follows from hypotheses `Fits w v`. -/
 syntax (name := fits) "fits" (" [" term,* "]")? : tactic
 
-/-- Implementation of `fits` isolated behind private `meta import`s. -/
+/-- Implementation of `fits` delegating to `Fits.Core`, `Fits.Dominance`, and `Fits.Nonlinear`
+loaded via `public meta import` (keeping them out of non-meta kernel interfaces). -/
 private def runFits (terms : Option (Syntax.TSepArray `term ",")) : TacticM Unit :=
   focus <| withMainContext do
     let g ← getMainGoal
