@@ -510,30 +510,32 @@ private def checkFlattenedParents (env : Environment) (s : Name)
         $logSpaceEq fun _ => rfl))
   let g ← freshIdent `g
   let c ← freshIdent `c
+  let mut funPropDecls : Array Ident := #[]
   let declareProjectionRules (projection : Name) (fn compFn e degBody : Term) :
-      CommandElabM Unit := do
+      CommandElabM (Array Ident) := do
     let deg := app name s!"_{projection}_deg"
     let degTerm := applied deg
-    elabCommand (← `(@[$funPropAttr:attrInstance] $vis:visibility theorem $deg:ident $params* :
+    elabCommand (← `($vis:visibility theorem $deg:ident $params* :
       ComputableInDegree $fn $encRef $e 1 1 := $degBody))
     let (linear, space, poly) ← liftMacroM <| Internal.linearDegreeViews degTerm
     let inO := app name s!"_{projection}_inO"
-    elabCommand (← `(@[$funPropAttr:attrInstance] $vis:visibility theorem $inO:ident $params* :
+    elabCommand (← `($vis:visibility theorem $inO:ident $params* :
       ComputableInO $fn $encRef $e $linE $linE := $linear))
     let budgetRule := app name s!"_{projection}_budget"
-    elabCommand (← `(@[$funPropAttr:attrInstance] $vis:visibility theorem $budgetRule:ident $params*
+    elabCommand (← `($vis:visibility theorem $budgetRule:ident $params*
       {γ : Type} {encIn : γ ↪ List Bool} {S : γ → ℕ} {$g : γ → $S}
       (h : ComputableInSpace $g encIn $encRef S) :
       ComputableInSpace $compFn encIn $e S :=
         ComputableInSpace.budget_comp_linear (f := $g) (g := $fn)
           $space h))
     let polyRule := app name s!"_{projection}_polyTime"
-    elabCommand (← `(@[$funPropAttr:attrInstance] $vis:visibility theorem $polyRule:ident $params*
+    elabCommand (← `($vis:visibility theorem $polyRule:ident $params*
       {γ : Type} {encIn : γ ↪ List Bool} {$g : γ → $S}
       (h : ComputableInPolyTime $g encIn $encRef) :
       ComputableInPolyTime $compFn encIn $e :=
         ComputableInPolyTime.comp (f := $fn) (g := $g)
           $poly h))
+    return #[deg, inO, budgetRule, polyRule]
   let wordsOfG ← if simple then pure #[] else liftMacroM <| wordsOf (← `(($g $c)))
   -- Suffix tuples for structural `eS_f_length_le` proofs without `simp`, `omega`, or `encProd`.
   let mut suffValRev : Array Term := #[wordsA.back!]
@@ -550,14 +552,14 @@ private def checkFlattenedParents (env : Environment) (s : Name)
     let compFn : Term ← `(fun $c => $ofG)
     let degBody ←
       liftMacroM <| component `Turing.MultiTapeTM.ComputableInDegree fieldsDegTerm i n
-    declareProjectionRules f.getId fn compFn e degBody
+    funPropDecls := funPropDecls ++ (← declareProjectionRules f.getId fn compFn e degBody)
     if logSpaceOpt.isSome then
       let logRule := app name s!"_{f.getId}_logSpace"
       let logBody ← liftMacroM <|
         component `Turing.MultiTapeTM.ComputableInLogSpace fieldsLogSpaceTerm i n
-      elabCommand (← `(@[$funPropAttr:attrInstance]
-        $vis:visibility theorem $logRule:ident $params* :
+      elabCommand (← `($vis:visibility theorem $logRule:ident $params* :
         $logSpace $fn $encRef $e := $logBody))
+      funPropDecls := funPropDecls.push logRule
     -- Size bounds describe encoded words, independently of a realizing machine's constants.
     let lengthRule := app name s!"_{f.getId}_length_le"
     if n == 1 then
@@ -589,7 +591,8 @@ private def checkFlattenedParents (env : Environment) (s : Name)
         component `Turing.MultiTapeTM.ComputableInDegree fieldsDegTerm i n
       parentDeg ← `(ComputableInDegree.prod $fieldDeg $parentDeg)
     let degBody : Term ← `(ComputableInDegree.of_enc_eq $parentDeg fun _ => rfl)
-    declareProjectionRules parent.getId parentFn parentOfG parentEnc degBody
+    funPropDecls := funPropDecls ++
+      (← declareProjectionRules parent.getId parentFn parentOfG parentEnc degBody)
   let p ← plainIdent `p
   let comps ← (List.range n).toArray.mapM fun i => do
     let mut t : Term ← `($p)
@@ -599,10 +602,11 @@ private def checkFlattenedParents (env : Environment) (s : Name)
     return t
   unless dependent do
     let mkApp ← liftMacroM <| nestCtor env s #[] paths fun q => comps[paths.idxOf q]!
-    elabCommand (← `(@[$funPropAttr:attrInstance]
-      $vis:visibility theorem $(app name "_mk_deg"):ident $params* :
+    let mkDeg := app name "_mk_deg"
+    elabCommand (← `($vis:visibility theorem $mkDeg:ident $params* :
       ComputableInDegree (fun $p => $mkApp) $fieldsTerm $encRef 1 1 :=
         ComputableInDegree.of_eq fun _ => rfl))
+    funPropDecls := funPropDecls.push mkDeg
   -- the constructor, adding up the bounds of its arguments
   let names' (stem : String) :=
     (Array.range n).mapM fun i => plainIdent (Name.mkSimple s!"{stem}{i}")
@@ -646,23 +650,26 @@ private def checkFlattenedParents (env : Environment) (s : Name)
   for e in slots, i in Array.range n do
     binders := binders.push (← `(bracketedBinder|
       ($(hN i) : ComputableInO $(← argFun i) $encIn $e $(TN i) $(SN i))))
-  elabCommand (← `(@[$funPropAttr:attrInstance] $vis:visibility theorem $(app name "_mk_inO"):ident
+  let mkInO := app name "_mk_inO"
+  elabCommand (← `($vis:visibility theorem $mkInO:ident
     $params* {$γ : Type}
     {$encIn : $γ ↪ List Bool} $binders* :
     ComputableInO (fun $x => $appl) $encIn $encRef (fun $x => $sumT) fun $x => $sumS :=
       ComputableInO.of_enc_eq $prod fun _ => rfl))
+  funPropDecls := funPropDecls.push mkInO
   let mut polyBinders : TSyntaxArray ``Lean.Parser.Term.bracketedBinder := #[]
   for j in [0:n] do
     polyBinders := polyBinders.push (← xBinder j)
   for e in slots, j in Array.range n do
     polyBinders := polyBinders.push (← `(bracketedBinder|
       ($(hN j) : ComputableInPolyTime $(← argFun j) $encIn $e)))
-  elabCommand (← `(@[$funPropAttr:attrInstance]
-    $vis:visibility theorem $(app name "_mk_polyTime"):ident
+  let mkPoly := app name "_mk_polyTime"
+  elabCommand (← `($vis:visibility theorem $mkPoly:ident
     $params* {$γ : Type}
     {$encIn : $γ ↪ List Bool} $polyBinders* :
     ComputableInPolyTime (fun $x => $appl) $encIn $encRef :=
       ComputableInPolyTime.of_enc_eq $prodPoly fun _ => rfl))
+  funPropDecls := funPropDecls.push mkPoly
   let budget ← plainIdent `budget
   let mut budgetBinders : TSyntaxArray ``Lean.Parser.Term.bracketedBinder := #[]
   for j in [0:n] do
@@ -673,11 +680,15 @@ private def checkFlattenedParents (env : Environment) (s : Name)
   let mut budgetProd : Term := hN last
   for j in (List.range last).reverse do
     budgetProd ← `(ComputableInSpace.budget_prod $(hN j) $budgetProd)
-  elabCommand (← `(@[$funPropAttr:attrInstance]
-    $vis:visibility theorem $(app name "_mk_budget"):ident
+  let mkBudget := app name "_mk_budget"
+  elabCommand (← `($vis:visibility theorem $mkBudget:ident
     $params* {$γ : Type}
     {$encIn : $γ ↪ List Bool} {$budget : $γ → ℕ} $budgetBinders* :
     ComputableInSpace (fun $x => $appl) $encIn $encRef $budget :=
       ComputableInSpace.of_enc_eq $budgetProd fun _ => rfl))
+  funPropDecls := funPropDecls.push mkBudget
+  -- Register all `fun_prop` rules in one batched `attribute` command so dotted encoding names
+  -- (e.g. `State.encoding`) scope to the enclosing namespace rather than the prefix namespace.
+  elabCommand (← `(attribute [$funPropAttr:attrInstance] $funPropDecls*))
 
 end Turing.MultiTapeTM
