@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Semantics
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Spec
+public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Program
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Augmenting
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Ancestry
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Lifting
@@ -120,6 +120,15 @@ funded by the input occurrence list; no binary name or arity is expanded. -/
   let final := step^[2 * (CSP.occurrences input.body).length + 3]
     ⟨input, [], (CSP.occurrences input.body).length + 1, none⟩
   if final.frames.isEmpty then final.status.join else none
+
+/-- Complete internal guard for one improvement input, including its actual buffer width. -/
+@[expose] def inputGuard (input : EdgeForest.Input) : Bool :=
+  checkModel input.body && EdgeAugmenting.valid input.body input.labels &&
+    decide (input.labels.length = (CSP.occurrences input.body).length)
+
+/-- Total guarded one-improvement program. Every row/model/width check is internal. -/
+@[expose] def safeImprove (input : EdgeForest.Input) : Option (List Bool) :=
+  if inputGuard input then improve input else none
 
 /-- Outer optimization state: current original buffer and a flag preserving first exhaustion. -/
 structure OptimizeState where

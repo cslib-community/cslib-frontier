@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Program
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -31,9 +28,7 @@ namespace Cslib.Complexity.CSP.EdgeForest
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
 open EdgeAugmenting (encRecord)
-
-attribute [local fun_prop] EdgeAugmenting.poly_idxOf EdgeAugmenting.poly_flip
-  EdgeAugmenting.poly_validWith EdgeAugmenting.poly_inconsistentWith
+open scoped EdgeAugmenting
 
 @[local fun_prop]
 private theorem poly_eraseDups :

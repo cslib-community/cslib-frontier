@@ -194,6 +194,39 @@ example :
     scheduleMultiPushdownGraph_adj_of_prevSlot σ hprev,
     fun _ hu => le_of_mem_ancestorsAvoiding G _ hu⟩
 
+/-- External `module` callers can eliminate `ancestorsAvoiding` via `mem_ancestorsAvoiding_iff`:
+every proper ancestor `u ≠ v` in `ancestorsAvoiding G J v` avoids `J`. -/
+example {r N : ℕ} (G : MultiPushdownGraph r N) (J : Finset (Fin N)) {u v : Fin N}
+    (hu : u ∈ ancestorsAvoiding G J v) (hne : u ≠ v) : u ∉ J := by
+  induction vn : v.val using Nat.strong_induction_on generalizing v with
+  | ind n ih =>
+    rcases (mem_ancestorsAvoiding_iff G J u v).mp hu with rfl | ⟨w, hadj, hwJ, huw⟩
+    · exact absurd rfl hne
+    · by_cases huw_eq : u = w
+      · exact huw_eq ▸ hwJ
+      · exact ih w.val (vn ▸ G.lt_of_adj hadj) huw huw_eq rfl
+
+/-- External `module` callers can refute non-edges of `scheduleMultiPushdownGraph` via
+`scheduleMultiPushdownGraph_adj_iff` and `scheduleMultiPushdownGraph_edge_iff`: for a rightward
+3-epoch schedule (`k = 1, q = 3`), there is no edge `(0, 2)`, and spine edge `(0, 1)` does not
+appear in non-zero layer `1`. -/
+example :
+    let σ : Schedule 1 3 := fun _ _ => SignType.pos
+    ¬ (scheduleMultiPushdownGraph σ).Adj ⟨0, by decide⟩ ⟨2, by decide⟩ ∧
+      ¬ (scheduleMultiPushdownGraph σ).edge ⟨1, by decide⟩ ⟨0, by decide⟩ ⟨1, by decide⟩ := by
+  intro σ
+  refine ⟨?_, ?_⟩
+  · rw [scheduleMultiPushdownGraph_adj_iff]
+    rintro (h | ⟨ℓ, η, η', hprev⟩)
+    · simp at h
+    · obtain ⟨-, hpb, hbetween⟩ := prevSlot_eq_some_iff.mp hprev
+      have hmid := hbetween ⟨1, by decide⟩ (by decide) (by decide)
+      fin_cases ℓ
+      fin_cases η <;> fin_cases η' <;>
+        simp [InWindow, portBlock, scheduleBlock, σ] at hpb hmid
+  · rw [scheduleMultiPushdownGraph_edge_iff]
+    simp
+
 example : ∃ N₀ : ℕ, ∃ _ : 1 ≤ N₀, ∀ (N : ℕ) (_ : N₀ ≤ N) (G : MultiPushdownGraph 1 N),
     ∃ J : Finset (Fin N),
       ⟨N - 1, by omega⟩ ∈ J ∧

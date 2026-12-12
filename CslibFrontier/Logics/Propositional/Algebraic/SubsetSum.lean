@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PCRTranslation
 import CslibFrontier.Foundations.BooleanAnalysis.AffineDegree
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialEvaluationBounds
@@ -96,6 +97,9 @@ polynomials that agree on the cube with `L * r` for a function `r` of degree at 
   subsets summing to `m` (and for unit weights, subsets whose cardinality casts to `m`).
 * `Cslib.Logic.PL.PC.not_refutableInDegree_subsetSumPoly`: manuscript Theorem 5.1 of
   [ImpagliazzoPudlakSgall1999], extended to fields with `⌈n/2⌉! ≠ 0`.
+* `Cslib.Logic.PL.PC.not_refutableInDegree_pcr_subsetSumPoly`: twin-variable `PCR` transfer of that
+  bound to `PC.toPCRSystem [subsetSumPoly c m]` via the degree-preserving `PCR → PC` projection of
+  [AlekhnovichBenSassonRazborovWigderson2002, §4.1].
 * `Cslib.Logic.PL.NS.not_refutableInDegree_subsetSumPoly`: the same bound for Nullstellensatz.
 * `Cslib.Logic.PL.PC.refutableInDegree_subsetSumPoly_iff`: refutability in degree `n + 1`
   exactly when no subset sums to `m`.
@@ -113,6 +117,8 @@ polynomials that agree on the cube with `L * r` for a function `r` of degree at 
 
 ## References
 
+* [M. Alekhnovich, E. Ben-Sasson, A. A. Razborov, A. Wigderson, *Space complexity in propositional
+  calculus*, §4.1][AlekhnovichBenSassonRazborovWigderson2002]
 * [R. Impagliazzo, P. Pudlák, J. Sgall, *Lower bounds for the polynomial calculus and the Gröbner
   basis algorithm*][ImpagliazzoPudlakSgall1999]
 * [M. A. Forbes, A. Shpilka, I. Tzameret, A. Wigderson, *Proof complexity lower bounds from
@@ -276,6 +282,18 @@ public theorem NS.not_refutableInDegree_subsetSumPoly [Nonempty ι] {c : ι → 
     (hd : d ≤ (Fintype.card ι + 1) / 2) :
     ¬ NS.RefutableInDegree ([subsetSumPoly c m] ++ boolAxioms ι F) d := fun h =>
   PC.not_refutableInDegree_subsetSumPoly hc m hF hd (.of_ns h)
+
+/-- **Twin-variable `PCR` transfer of the subset-sum degree lower bound.** Under the hypotheses of
+`Cslib.Logic.PL.PC.not_refutableInDegree_subsetSumPoly`, the twin-variable subset-sum system
+`PC.toPCRSystem [subsetSumPoly c m]` has no polynomial calculus refutation of degree at most
+`⌈n/2⌉`. Transferred from the single-variable `PC` lower bound (manuscript Theorem 5.1 of
+[ImpagliazzoPudlakSgall1999]) via the degree-preserving `PCR → PC` projection of
+[AlekhnovichBenSassonRazborovWigderson2002, §4.1]. -/
+public theorem PC.not_refutableInDegree_pcr_subsetSumPoly [Nonempty ι] {c : ι → F}
+    (hc : ∀ i, c i ≠ 0) (m : F) (hF : (((Fintype.card ι + 1) / 2).factorial : F) ≠ 0) {d : ℕ}
+    (hd : d ≤ (Fintype.card ι + 1) / 2) :
+    ¬ PC.RefutableInDegree (PC.toPCRSystem [subsetSumPoly c m]) d := fun h =>
+  PC.not_refutableInDegree_subsetSumPoly hc m hF hd (PC.refutableInDegree_toPCRSystem_iff.1 h)
 
 /-- The subset-sum polynomial, with the Boolean axioms, has a polynomial calculus refutation of
 degree `n + 1` exactly when no subset of the coefficients sums to `m`. -/

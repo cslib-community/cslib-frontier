@@ -79,7 +79,7 @@ open Lean Meta Elab Tactic Probability
 additive growth constant. -/
 theorem Internal.oracleIterate_of_length_le {Operation α σ : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {stateEncoding : σ ↪ List Bool}
-    {initial : α → σ} {count : α → ℕ} {step : σ → WordOracleComp Operation σ}
+    {initial : α → σ} {count : α → ℕ} {step : σ → FunctionOracleComp Operation σ}
     (hcount : Turing.MultiTapeTM.ComputableInPolyTime count input Turing.MultiTapeTM.encUnary)
     (hinitial : Turing.MultiTapeTM.ComputableInPolyTime initial input stateEncoding)
     (hstep : IsOraclePPTOn stateEncoding stateEncoding step)
