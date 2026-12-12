@@ -128,7 +128,8 @@ def evalFrame (L R targetA budget : ℕ) (σL : TMCPU) : HPVFrame :=
 theorem evalFrame_eq (L R targetA budget : ℕ) (σL : TMCPU) :
     evalFrame L R targetA budget σL =
       ⟨0, L, R, targetA, budget, σL, false, 0, 0, 0, 0, 0,
-        TMCPU.defaultCPU, WriteInfo.none, 0, false⟩ :=
+        TMCPU.defaultCPU, WriteInfo.none, 0, false⟩ := by
+  unfold evalFrame
   rfl
 
 /-- Construct an oracle frame (`kind = 3`). -/
@@ -159,11 +160,13 @@ def oracleEnv (r twoPowW : ℕ) (l : List HPVFrame) : List (OracleLayer r) :=
 
 /-- Definitional unfolding of `oracleEnv` in terms of `oracleEnvFuel`. -/
 theorem oracleEnv_eq (r twoPowW : ℕ) (l : List HPVFrame) :
-    oracleEnv r twoPowW l = oracleEnvFuel r twoPowW l.length l :=
+    oracleEnv r twoPowW l = oracleEnvFuel r twoPowW l.length l := by
+  unfold oracleEnv
   rfl
 
 /-- `oracleEnv` on the empty waiting frame list is `[]`. -/
-theorem oracleEnv_nil (r twoPowW : ℕ) : oracleEnv r twoPowW [] = [] :=
+theorem oracleEnv_nil (r twoPowW : ℕ) : oracleEnv r twoPowW [] = [] := by
+  unfold oracleEnv
   rfl
 
 /-- `oracleEnvFuel` agrees with `oracleEnv` whenever `l.length ≤ fuel`. -/
@@ -239,7 +242,8 @@ theorem hpvBodyBudget_eq (c : HPVFrame × Option HPVRet) (stack : List HPVFrame)
       (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet)) (encList encHPVFrame))
         (encProd encNat encNat) ((c, stack), s)).length +
       frameExtra c.1 s +
-      Nat.log2 (encProd encBits encNat a).length :=
+      Nat.log2 (encProd encBits encNat a).length := by
+  unfold hpvBodyBudget
   rfl
 
 /-! ### Width-capped `stepAdvanceTMMin` and word-size bounds -/
@@ -3603,7 +3607,8 @@ theorem hpvBody_eq {B : Basis} {r : ℕ} (p : Program B r)
           if r1.wrote then (.inr ⟨true, true, r1.val, TMCPU.defaultCPU⟩, s)
           else oracleDispatch c.1.L c.1.targetA s a.1 l (c.1.i + 1)
         else oracleDispatch c.1.L c.1.targetA s a.1 l 0
-      else (.inr HPVRet.fail, s) :=
+      else (.inr HPVRet.fail, s) := by
+  unfold hpvBody oracleBody
   rfl
 
 end Cslib.WordRAM.HPV

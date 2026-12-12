@@ -199,7 +199,8 @@ def stepQueryTM {B : Basis} {r : ℕ} (p : Program B r) (s : TMCPU) : Option ℕ
 /-- Definitional unfolding of `stepQueryTM` in terms of `stepQueryInstr`. -/
 theorem stepQueryTM_eq_instr {B : Basis} {r : ℕ} (p : Program B r) (s : TMCPU) :
     stepQueryTM p s =
-      if s.faulted || s.halted then none else stepQueryInstr ((p.map some).getD s.pc none) s :=
+      if s.faulted || s.halted then none else stepQueryInstr ((p.map some).getD s.pc none) s := by
+  unfold stepQueryTM
   rfl
 
 /-- Relating `(l.map some).getD i none` to `l[i]?`. -/
@@ -336,7 +337,8 @@ theorem stepAdvanceTM_eq_stepInstr {B : Basis} {r : ℕ} (p : Program B r) (w tw
     (s : TMCPU) (lv : ℕ) :
     stepAdvanceTM p ((w, twoPowW), s, lv) =
       if s.faulted || s.halted then (s, WriteInfo.none)
-      else stepInstrTM ((p.map some).getD s.pc none) ((w, twoPowW), s, lv) :=
+      else stepInstrTM ((p.map some).getD s.pc none) ((w, twoPowW), s, lv) := by
+  unfold stepAdvanceTM
   rfl
 
 private lemma regs_set_toCPU {r : ℕ} (regs : List ℕ) (hlen : regs.length = r) (d : Fin r)
