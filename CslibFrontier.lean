@@ -4410,6 +4410,7 @@ public import CslibFrontier.Computability.Machines.Turing.SingleTape.Palindrome
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.Amplification.Concrete
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterCorrectness
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
+public import CslibFrontier.Probability.KLocality.Addition
 public import CslibFrontier.Computability.Circuit.Arithmetic.DeterminantalComplexity
 public import CslibFrontier.Computability.Circuit.Boolean.Braverman.Approximation
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Memory
