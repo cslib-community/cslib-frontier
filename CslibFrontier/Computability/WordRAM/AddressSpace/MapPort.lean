@@ -13,32 +13,26 @@ import CslibFrontier.Probability.PMF.Expect
 /-!
 # Injective port embeddings for address-space word RAMs
 
-This module lifts address-space word-RAM instructions (`Op`, `Atom`) and structured programs
-(`Code`) along an arbitrary port map `f : ι₁ → ι₂` backed by pointwise capability inclusion
-`hle : ∀ i, σ₁ i ≤ σ₂ (f i)`.
+This module transports address-space word-RAM execution along an injective port map `f : ι₁ → ι₂`
+backed by pointwise capability inclusion `hle : ∀ i, σ₁ i ≤ σ₂ (f i)`, reusing `Op.mapPort` from
+`CslibFrontier.Computability.WordRAM.AddressSpace.Defs` and `Atom.mapPort` and `Code.mapPort` from
+`CslibFrontier.Computability.WordRAM.AddressSpace.Structured`.
 
-When `f` is injective, overlaying `x.addressSpaces` onto an arbitrary host store `base` via
+Overlaying `x.addressSpaces` onto an arbitrary host store `base` via
 `Function.extend f x.addressSpaces base` (`Data.embedPort f base x`) preserves every port outside
 `Set.range f`, matches `Op.eval` exactly, and transports both `CodeExecPeak` and `CodeExecDist`
 with zero step overhead and peak-frontier bound `embedPeak f base peak₁`.
 
 All definitions and theorems are universe-polymorphic over `ι₁ : Type u` and `ι₂ : Type v`, and
 this module stays independent of `CslibFrontier.DataStructure` and
-`CslibFrontier.Computability.WordRAM.Resizable`. This module is original infrastructure for
-tracking issue #13293, serving
-`CslibFrontier/DataStructure/Dictionary/WordRAM/ResizableSuccinct/Migration.lean`. Deterministic
-(`CodeExecPeak.mapPort`) and distributional (`CodeExecDist.mapPort`) transport remain together in
-one small module until a deterministic-only consumer arises, because the sole consumer
-`ResizableSuccinct` requires `CodeExecDist.mapPort`.
+`CslibFrontier.Computability.WordRAM.Resizable`. It is original infrastructure for tracking issue
+`#13293`.
 
 ## Main definitions
 
 * `Cslib.WordRAM.AddressSpace.Data.embedPort`, `Cslib.WordRAM.AddressSpace.embedPeak`: overlay a
   machine state (using `Function.extend f x.addressSpaces base`) or peak-frontier vector onto a
   host `AddressSpaceStore` along `f`.
-* `Cslib.WordRAM.AddressSpace.Op.mapPort`, `Cslib.WordRAM.AddressSpace.Atom.mapPort`,
-  `Cslib.WordRAM.AddressSpace.Code.mapPort`: reindex ports along `f`, transporting write, grow,
-  and shrink permissions via `hle`.
 
 ## Main results
 
@@ -92,7 +86,7 @@ theorem Data.embedPort_injective {f : ι₁ → ι₂} (hf : f.Injective) (base 
   hf.extend_apply peak₁ (fun j => (base j).frontier) i
 
 /-- Reading an embedded peak vector outside `Set.range f` recovers `(base j).frontier`. -/
-theorem embedPeak_apply_not_mem (f : ι₁ → ι₂) (base : AddressSpaceStore ι₂)
+theorem embedPeak_apply_notMem (f : ι₁ → ι₂) (base : AddressSpaceStore ι₂)
     (peak₁ : ι₁ → ℕ) {j : ι₂} (hj : j ∉ Set.range f) :
     embedPeak f base peak₁ j = (base j).frontier :=
   Function.extend_apply' peak₁ (fun j => (base j).frontier) j hj
@@ -125,37 +119,7 @@ private theorem extend_frontier_le (f : ι₁ → ι₂) (base : AddressSpaceSto
     (Function.extend f store₁ base j).frontier ≤ embedPeak f base peakBound j :=
   (congrFun (embedPeak_frontier f base store₁) j).trans_le (embedPeak_mono f base hfr j)
 
-/-! ## Syntax translations -/
-
-/-- Reindex the address space ports referenced by a data instruction along `f`. -/
-@[expose] def Op.mapPort (f : ι₁ → ι₂) (hle : ∀ i, σ₁ i ≤ σ₂ (f i)) :
-    Op σ₁ B r → Op σ₂ B r
-  | .const d v => .const d v
-  | .copy d s => .copy d s
-  | .alu fn d args => .alu fn d args
-  | .load d t a => .load d (f t) a
-  | .store t ht a s =>
-    let ⟨hwrite, _, _⟩ := hle t
-    .store (f t) (hwrite ht) a s
-  | .shrink t ht =>
-    let ⟨_, _, hshrink⟩ := hle t
-    .shrink (f t) (hshrink ht)
-  | .addressSpaceLen d t => .addressSpaceLen d (f t)
-  | .addressSpaceWidth d t => .addressSpaceWidth d (f t)
-
-/-- Reindex the address space ports referenced by a primitive structured atom along `f`. -/
-@[expose] def Atom.mapPort (f : ι₁ → ι₂) (hle : ∀ i, σ₁ i ≤ σ₂ (f i)) :
-    Atom σ₁ B r → Atom σ₂ B r
-  | .op o => .op (o.mapPort f hle)
-  | .grow d t ht =>
-    let ⟨_, hgrow, _⟩ := hle t
-    .grow d (f t) (hgrow ht)
-  | .rand dst src => .rand dst src
-
-/-- Reindex the address space ports referenced by a structured program along `f`. -/
-@[expose] def Code.mapPort (f : ι₁ → ι₂) (hle : ∀ i, σ₁ i ≤ σ₂ (f i))
-    (c : Code σ₁ B r) : Code σ₂ B r :=
-  c.map (Atom.mapPort f hle) id
+/-! ## Syntax properties -/
 
 /-- Port reindexing preserves whether a structured program reads the CPU register width. -/
 @[simp] theorem Code.readsWidth_mapPort (f : ι₁ → ι₂) (hle : ∀ i, σ₁ i ≤ σ₂ (f i))
@@ -213,45 +177,16 @@ theorem CodeExecPeak.mapPort [DecidableEq ι₁] [DecidableEq ι₂]
     {post : Data ι₁ r → (ι₁ → ℕ) → Prop} (h : CodeExecPeak w c x post bound) :
     CodeExecPeak w (c.mapPort f hle) (x.embedPort f base)
       (fun y peak => ∃ y₁ peak₁, post y₁ peak₁ ∧
-        y = y₁.embedPort f base ∧ peak = embedPeak f base peak₁) bound := by
-  have join {c₂ : Code σ₁ B r} {n₂ : ℕ} {mid post' : Data ι₁ r → (ι₁ → ℕ) → Prop}
-      (ih₂ : ∀ y₁ peak₁, mid y₁ peak₁ →
-        CodeExecPeak w (c₂.mapPort f hle) (y₁.embedPort f base)
-          (fun z peak₂ => ∃ z₁ p₂, post' z₁ (fun i => max (peak₁ i) (p₂ i)) ∧
-            z = z₁.embedPort f base ∧ peak₂ = embedPeak f base p₂) n₂) :
-      ∀ y peak₁, (∃ y₁ p₁, mid y₁ p₁ ∧ y = y₁.embedPort f base ∧ peak₁ = embedPeak f base p₁) →
-        CodeExecPeak w (c₂.mapPort f hle) y
-          (fun z peak₂ => ∃ z₁ p, post' z₁ p ∧
-            z = z₁.embedPort f base ∧
-            (fun j => max (peak₁ j) (peak₂ j)) = embedPeak f base p) n₂ := by
-    rintro _ _ ⟨y₁, p₁, hy₁, rfl, rfl⟩
-    exact (ih₂ y₁ p₁ hy₁).mono
-      (fun _ _ ⟨z₁, p₂, hz, hz_eq, hp₂⟩ =>
-        ⟨z₁, _, hz, hz_eq, hp₂ ▸ embedPeak_max f base p₁ p₂⟩) le_rfl
-  induction h with
-  | skip hp => exact .skip ⟨_, _, hp, rfl, embedPeak_frontier f base _⟩
-  | @op o _ _ _ heval hp =>
-    have heval' := (Op.eval_mapPort f hf hle base w o _).trans (congrArg (Option.map _) heval)
-    exact .op heval' ⟨_, _, hp, rfl, embedPeak_frontier f base _⟩
-  | @grow d t ht x₁ _ hfit hp =>
-    have hfit' : Fits w (((x₁.embedPort f base).addressSpaces (f t)).frontier + 1) := by
-      simpa only [Data.embedPort, hf.extend_apply] using hfit
-    refine .grow hfit' fun val bank hpush => ?_
-    simp only [Data.embedPort, hf.extend_apply] at hpush
-    refine ⟨(x₁.setAddressSpace t bank).set d (x₁.addressSpaces t).frontier, _,
-      hp val bank hpush, ?_, ?_⟩
-    · simp only [Data.embedPort, Data.set, Data.setAddressSpace, hf.extend_apply, hf.extend_update]
-    · simp only [Data.embedPort, Data.set, Data.setAddressSpace, ← hf.extend_update,
-        embedPeak_frontier f base]
-  | seq _ _ ih₁ ih₂ => exact .seq ih₁ (join ih₂)
-  | branch_pos hc _ ih => exact .branch_pos hc ih
-  | branch_neg hc _ ih => exact .branch_neg hc ih
-  | loop_exit hc hp => exact .loop_exit hc ⟨_, _, hp, rfl, embedPeak_frontier f base _⟩
-  | loop_iter hc _ _ ihb ihl => exact .loop_iter hc ihb (join ihl)
-  | loopUntil_exit hc hp => exact .loopUntil_exit hc ⟨_, _, hp, rfl, embedPeak_frontier f base _⟩
-  | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc ihb (join ihl)
-  | mono _ hpost hb ih =>
-    exact ih.mono (fun _ _ ⟨y₁, p₁, hp, hy, hpk⟩ => ⟨y₁, p₁, hpost y₁ p₁ hp, hy, hpk⟩) hb
+        y = y₁.embedPort f base ∧ peak = embedPeak f base peak₁) bound :=
+  h.map (Atom.mapPort f hle) id (Data.embedPort f base) (embedPeak f base)
+    (fun a => embedPeak_frontier f base a.addressSpaces) (embedPeak_max f base)
+    (fun o _ _ he => ⟨o.mapPort f hle, rfl,
+      (Op.eval_mapPort f hf hle base w o _).trans (congrArg (Option.map _) he)⟩)
+    (fun d t ht =>
+      let ⟨_, hgrow, _⟩ := hle t
+      ⟨d, f t, hgrow ht, rfl, fun a => hf.extend_apply a.addressSpaces base t, fun a bank => by
+        simp only [Data.embedPort, Data.set, Data.setAddressSpace, hf.extend_update]⟩)
+    (fun _ _ => Iff.rfl)
 
 private theorem bind_embedPort [DecidableEq ι₂] {w : ℕ} {c : Code σ₂ B r}
     {x : Data ι₂ r} {peakBound : ι₂ → ℕ} {prefixTime : ℝ≥0∞}
@@ -277,7 +212,7 @@ private theorem bind_embedPort [DecidableEq ι₂] {w : ℕ} {c : Code σ₂ B r
 private theorem loop_geometric_mapPort [DecidableEq ι₂]
     (f : ι₁ → ι₂) (hf : f.Injective) (hle : ∀ i, σ₁ i ≤ σ₂ (f i))
     (base : AddressSpaceStore ι₂) {w : ℕ} {cond : Cond r} {body : Code σ₁ B r}
-    {peakBound : ι₁ → ℕ} {I : Data ι₁ r → Prop}
+    {peakBound : ι₁ → ℕ} {I Q : Data ι₁ r → Prop}
     {μ_body : Data ι₁ r → PMF (Data ι₁ r)} {T_body : Data ι₁ r → ℝ≥0∞}
     {B_body p_exit : ℝ≥0∞} {x : Data ι₁ r}
     (hp_pos : 0 < p_exit)
@@ -287,11 +222,11 @@ private theorem loop_geometric_mapPort [DecidableEq ι₂]
     (hB : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → T_body z ≤ B_body)
     (hinv : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
       ∀ y ∈ (μ_body z).support,
-        LoopStateInv (fun u : Data ι₁ r => cond.Holds ⟨u.regs, fun _ => 0⟩) I (fun _ => True) y)
+        LoopStateInv (fun u : Data ι₁ r => cond.Holds ⟨u.regs, fun _ => 0⟩) I Q y)
     (hp_exit : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
       p_exit ≤ (μ_body z).toOuterMeasure {y : Data ι₁ r | ¬cond.Holds ⟨y.regs, fun _ => 0⟩})
     (hfr : ¬cond.Holds ⟨x.regs, fun _ => 0⟩ → ∀ i, (x.addressSpaces i).frontier ≤ peakBound i)
-    (hx : LoopStateInv (fun u : Data ι₁ r => cond.Holds ⟨u.regs, fun _ => 0⟩) I (fun _ => True) x) :
+    (hx : LoopStateInv (fun u : Data ι₁ r => cond.Holds ⟨u.regs, fun _ => 0⟩) I Q x) :
     CodeExecDist w (.loop cond (body.mapPort f hle)) (x.embedPort f base)
       (embedPeak f base peakBound) ((B_body + 2) / p_exit + 2)
       ((loopExit (fun u : Data ι₁ r => cond.Holds ⟨u.regs, fun _ => 0⟩) μ_body x).map
@@ -301,13 +236,12 @@ private theorem loop_geometric_mapPort [DecidableEq ι₂]
   let g₁ (u : Data ι₁ r) := cond.Holds ⟨u.regs, fun _ => 0⟩
   let g₂ (z : Data ι₂ r) := cond.Holds ⟨z.regs, fun _ => 0⟩
   let I' (z : Data ι₂ r) := ∃ u, I u ∧ z = emb u
+  let Q' (z : Data ι₂ r) := ∃ u, Q u ∧ z = emb u
   let T' := Function.extend emb T_body 0
   let μ' := Function.extend emb (fun u => (μ_body u).map emb) (fun _ => PMF.pure (emb x))
-  have lift {u} (hu : LoopStateInv g₁ I (fun _ => True) u) :
-      LoopStateInv g₂ I' (fun _ => True) (emb u) :=
-    hu.imp (fun ⟨hc, hI⟩ => ⟨hc, u, hI, rfl⟩) id
-  have hinv' : ∀ z, I' z → g₂ z → ∀ y ∈ (μ' z).support,
-      LoopStateInv g₂ I' (fun _ => True) y := by
+  have lift {u} (hu : LoopStateInv g₁ I Q u) : LoopStateInv g₂ I' Q' (emb u) :=
+    hu.imp (fun ⟨hc, hI⟩ => ⟨hc, u, hI, rfl⟩) (fun ⟨hc, hQ⟩ => ⟨hc, u, hQ, rfl⟩)
+  have hinv' : ∀ z, I' z → g₂ z → ∀ y ∈ (μ' z).support, LoopStateInv g₂ I' Q' y := by
     rintro _ ⟨u, hIu, rfl⟩ hcu y hy
     simp only [μ', hemb.extend_apply] at hy
     obtain ⟨v, hv, rfl⟩ := (PMF.mem_support_map_iff ..).mp hy
@@ -316,7 +250,7 @@ private theorem loop_geometric_mapPort [DecidableEq ι₂]
     rintro _ ⟨u, hIu, rfl⟩ hcu
     simpa only [μ', hemb.extend_apply, PMF.toOuterMeasure_map_apply] using
       show p_exit ≤ (μ_body u).toOuterMeasure (emb ⁻¹' {y | ¬g₂ y}) from hp_exit u hIu hcu
-  refine (CodeExecDist.loop_geometric I' (T_body := T') hp_pos ?_ ?_ hinv' hpe'
+  refine (CodeExecDist.loop_geometric I' Q' (T_body := T') hp_pos ?_ ?_ hinv' hpe'
     (fun hcx => extend_frontier_le f base (hfr hcx)) (lift hx)).congr_dist
     (loopExit_map (fun _ => Iff.rfl) (fun u _ => hemb.extend_apply _ _ u) x) le_rfl
   · rintro _ ⟨u, hIu, rfl⟩ hcu
@@ -360,7 +294,7 @@ theorem CodeExecDist.mapPort [DecidableEq ι₁] [DecidableEq ι₂]
     exact bind_embedPort hemb fun T₂' μ₂' hm => .loopUntil_iter hc ihb fun z hz => by
       obtain ⟨u, hu, rfl, hT, hμ⟩ := hm z hz
       exact hT ▸ hμ ▸ ihr u hu
-  | loop_geometric _ hp_pos _ hB hinv hp_exit hfr hx ih_body =>
+  | loop_geometric _ _ hp_pos _ hB hinv hp_exit hfr hx ih_body =>
     exact loop_geometric_mapPort f hf hle base hp_pos ih_body hB hinv hp_exit hfr hx
 
 end Cslib.WordRAM.AddressSpace

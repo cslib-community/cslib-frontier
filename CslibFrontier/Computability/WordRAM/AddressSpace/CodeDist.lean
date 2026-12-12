@@ -139,7 +139,7 @@ inductive CodeExecDist [DecidableEq ι] (w : ℕ) :
         (T₁ + 2 + ∑' y, μ₁ y * T₂ y) (μ₁.bind μ₂)
   /-- Geometric exit rule for `Code.loop`, whose limiting exit distribution is `loopExit`. -/
   | loop_geometric {cond : Cond r} {body : Code σ B r} {peakBound : ι → ℕ}
-      (I : Data ι r → Prop) {μ_body : Data ι r → PMF (Data ι r)}
+      (I Q : Data ι r → Prop) {μ_body : Data ι r → PMF (Data ι r)}
       {T_body : Data ι r → ℝ≥0∞} {B_body p_exit : ℝ≥0∞} {x : Data ι r} :
       0 < p_exit →
       (∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
@@ -147,11 +147,11 @@ inductive CodeExecDist [DecidableEq ι] (w : ℕ) :
       (∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → T_body z ≤ B_body) →
       (∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
         ∀ y ∈ (μ_body z).support,
-          LoopStateInv (fun u : Data ι r => cond.Holds ⟨u.regs, fun _ => 0⟩) I (fun _ => True) y) →
+          LoopStateInv (fun u : Data ι r => cond.Holds ⟨u.regs, fun _ => 0⟩) I Q y) →
       (∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
         p_exit ≤ (μ_body z).toOuterMeasure {y : Data ι r | ¬cond.Holds ⟨y.regs, fun _ => 0⟩}) →
       (¬cond.Holds ⟨x.regs, fun _ => 0⟩ → ∀ t, (x.addressSpaces t).frontier ≤ peakBound t) →
-      LoopStateInv (fun u : Data ι r => cond.Holds ⟨u.regs, fun _ => 0⟩) I (fun _ => True) x →
+      LoopStateInv (fun u : Data ι r => cond.Holds ⟨u.regs, fun _ => 0⟩) I Q x →
       CodeExecDist w (.loop cond body) x peakBound ((B_body + 2) / p_exit + 2)
         (loopExit (fun u : Data ι r => cond.Holds ⟨u.regs, fun _ => 0⟩) μ_body x)
 
@@ -176,8 +176,8 @@ theorem mono_peak {peak₁ peak₂ : ι → ℕ} (h : CodeExecDist w c x peak₁
   | branch_neg hc _ ih => exact .branch_neg hc (ih hp)
   | loop_iter hc _ _ ihb ihr => exact .loop_iter hc (ihb hp) fun z hz => ihr z hz hp
   | loopUntil_iter hc _ _ ihb ihr => exact .loopUntil_iter hc (ihb hp) fun z hz => ihr z hz hp
-  | loop_geometric I hp_pos _ hB hinv hp_exit hfr hx ih_body =>
-    exact .loop_geometric I hp_pos (fun z hI hc => ih_body z hI hc hp) hB hinv hp_exit
+  | loop_geometric I Q hp_pos _ hB hinv hp_exit hfr hx ih_body =>
+    exact .loop_geometric I Q hp_pos (fun z hI hc => ih_body z hI hc hp) hB hinv hp_exit
       (fun hc t => (hfr hc t).trans (hp t)) hx
 
 /-- Rewrite the post-distribution and relax the expected-time upper bound. -/
@@ -198,7 +198,7 @@ theorem frontier_le (h : CodeExecDist w c x peakBound T μ) :
   | rand hfr _ => exact hfr
   | mono _ _ ih | seq _ _ ih _ | branch_pos _ _ ih | branch_neg _ _ ih
   | loop_iter _ _ _ ih _ | loopUntil_iter _ _ _ ih _ => exact ih
-  | loop_geometric _ _ _ _ _ _ hfr hx ih_body =>
+  | loop_geometric _ _ _ _ _ _ _ hfr hx ih_body =>
     exact hx.elim (fun ⟨hc, hI⟩ => ih_body _ hI hc) (fun ⟨hc, _⟩ => hfr hc)
 
 /-- Every state in the support of `μ` has frontiers pointwise at most `peakBound`. -/
@@ -221,7 +221,7 @@ theorem post_frontier_le (h : CodeExecDist w c x peakBound T μ) :
     intro z hz
     obtain ⟨u, hu, hzu⟩ := (PMF.mem_support_bind_iff _ _ _).mp hz
     exact ih₂ u hu z hzu
-  | loop_geometric _ hp_pos hbody _ hinv hp_exit hfr hx ih_body =>
+  | loop_geometric _ _ hp_pos hbody _ hinv hp_exit hfr hx ih_body =>
     intro z hz
     obtain ⟨_, K, hK⟩ := Cslib.Probability.PMF.mem_support_loopExit hp_pos hinv hp_exit hx hz
     exact Cslib.Probability.PMF.loopIter_support_of_preserves hinv
@@ -266,17 +266,16 @@ theorem seq_pure (h₁ : CodeExecDist w c₁ x peakBound T₁ (PMF.pure y))
     (PMF.pure_bind y _) (by simp only [Cslib.Probability.PMF.tsum_pure_mul, le_rfl])
 
 /-- Ranked worst-case `K`-iteration `Code.loop` rule yielding `loopIter`. -/
-theorem loop_bounded (I : Data ι r → Prop) {μ_body : Data ι r → PMF (Data ι r)}
+theorem loop_bounded (I Q : Data ι r → Prop) {μ_body : Data ι r → PMF (Data ι r)}
     {T_body : Data ι r → ℝ≥0∞} {B_body : ℝ≥0∞} (rank : Data ι r → ℕ) (K : ℕ)
     (hbody : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
       CodeExecDist w body z peakBound (T_body z) (μ_body z))
     (hB : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → T_body z ≤ B_body)
     (hinv : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → ∀ y ∈ (μ_body z).support,
-      LoopStateInv (fun u : Data ι r => cond.Holds ⟨u.regs, fun _ => 0⟩) I (fun _ => True) y ∧
+      LoopStateInv (fun u : Data ι r => cond.Holds ⟨u.regs, fun _ => 0⟩) I Q y ∧
         (cond.Holds ⟨y.regs, fun _ => 0⟩ → rank y < rank z))
     (hfr : ¬cond.Holds ⟨x.regs, fun _ => 0⟩ → ∀ t, (x.addressSpaces t).frontier ≤ peakBound t)
-    (hx_inv :
-      LoopStateInv (fun u : Data ι r => cond.Holds ⟨u.regs, fun _ => 0⟩) I (fun _ => True) x)
+    (hx_inv : LoopStateInv (fun u : Data ι r => cond.Holds ⟨u.regs, fun _ => 0⟩) I Q x)
     (hrank : cond.Holds ⟨x.regs, fun _ => 0⟩ → rank x < K) :
     CodeExecDist w (.loop cond body) x peakBound ((K : ℝ≥0∞) * (B_body + 2) + 2)
       (loopIter (fun u : Data ι r => cond.Holds ⟨u.regs, fun _ => 0⟩) μ_body K x) := by
@@ -314,8 +313,8 @@ theorem mapSimulates (φ : B.Simulates B') (h : CodeExecDist w c x peakBound T �
   | branch_neg hc _ ih => exact .branch_neg hc ih
   | loop_iter hc _ _ ihb ihr => exact .loop_iter hc ihb ihr
   | loopUntil_iter hc _ _ ihb ihr => exact .loopUntil_iter hc ihb ihr
-  | loop_geometric I hp_pos _ hB hinv hp_exit hfr hx ih_body =>
-    exact .loop_geometric I hp_pos ih_body hB hinv hp_exit hfr hx
+  | loop_geometric I Q hp_pos _ hB hinv hp_exit hfr hx ih_body =>
+    exact .loop_geometric I Q hp_pos ih_body hB hinv hp_exit hfr hx
 
 /-! ## Subprogram assembly and compilation soundness -/
 
@@ -331,20 +330,19 @@ private theorem tsum_supExpectedStepsWithin_jump {N pc₁ pc₂ : ℕ} {p : Prog
         simp_rw [mul_add, tsum_add, mul_one, ν.tsum_coe]
 
 private theorem supExpectedStepsWithin_loop_geometric
-    {I : Data ι r → Prop} {μ_body : Data ι r → PMF (Data ι r)} {T_body : Data ι r → ℝ≥0∞}
+    {I Q : Data ι r → Prop} {μ_body : Data ι r → PMF (Data ι r)} {T_body : Data ι r → ℝ≥0∞}
     {B_body p_exit : ℝ≥0∞} {p : Program σ B r} {pc N : ℕ}
     (hp : Cslib.Program.Contains p pc ((Code.loop cond body).assemble pc))
     (hp_pos : 0 < p_exit)
     (hB : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → T_body z ≤ B_body)
     (hinv : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → ∀ u ∈ (μ_body z).support,
-      LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I (fun _ => True) u)
+      LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I Q u)
     (hp_exit : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
       p_exit ≤ (μ_body z).toOuterMeasure {u : Data ι r | ¬cond.Holds ⟨u.regs, fun _ => 0⟩})
     (ih_body : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → ∀ n,
       supExpectedStepsWithin w p n (.next ⟨pc + 2, z⟩) ≤ T_body z +
         ∑' u, μ_body z u * supExpectedStepsWithin w p n (.next ⟨pc + 2 + body.size, u⟩))
-    (hx_inv : LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I (fun _ => True)
-      x) :
+    (hx_inv : LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I Q x) :
     supExpectedStepsWithin w p N (.next ⟨pc, x⟩) ≤
       (B_body + 2) / p_exit + 2 +
         ∑' z, loopExit (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) μ_body x z *
@@ -354,7 +352,7 @@ private theorem supExpectedStepsWithin_loop_geometric
   set K_cont : Data ι r → ℝ≥0∞ := fun z =>
     supExpectedStepsWithin w p N (.next ⟨pc + (Code.loop cond body).size, z⟩)
   set M := (B_body + 2) / p_exit
-  have hmain : ∀ n ≤ N, ∀ z, LoopStateInv g I (fun _ => True) z →
+  have hmain : ∀ n ≤ N, ∀ z, LoopStateInv g I Q z →
       supExpectedStepsWithin w p n (.next ⟨pc, z⟩) ≤
         (if g z then M else 0) + 2 + ∑' u, loopExit g μ_body z u * K_cont u := fun n => by
     induction n with
@@ -469,7 +467,7 @@ theorem supExpectedStepsWithin_assemble (h : CodeExecDist w c x peakBound T μ) 
   | loopUntil_iter hc _ _ ihb ihr =>
     exact supExpectedStepsWithin_iter_step (fun _ => stepRand_branch_neg hp.head hc)
       (contains_loopUntil_back hp) (ihb hp.cons_tail.append_left N) (fun u hu => ihr u hu hp N)
-  | loop_geometric _ hp_pos _ hB hinv hp_exit _ hx_inv ih_body =>
+  | loop_geometric _ _ hp_pos _ hB hinv hp_exit _ hx_inv ih_body =>
     exact supExpectedStepsWithin_loop_geometric hp hp_pos hB hinv hp_exit
       (fun z hIz hcz n => ih_body z hIz hcz (contains_loop_body hp) n) hx_inv
 
@@ -483,12 +481,12 @@ theorem expectedTime_assemble (h : CodeExecDist w c x peakBound T μ) {p : Progr
         mul_le_mul_right (supExpectedStepsWithin_le_expectedTime w p N ⟨pc + c.size, z⟩) _)
 
 private theorem demonicSafeWithin_loop_geometric
-    {I : Data ι r → Prop} {μ_body : Data ι r → PMF (Data ι r)} {p_exit : ℝ≥0∞}
+    {I Q : Data ι r → Prop} {μ_body : Data ι r → PMF (Data ι r)} {p_exit : ℝ≥0∞}
     {p : Program σ B r} {pc horizon : ℕ}
     (hp : Cslib.Program.Contains p pc ((Code.loop cond body).assemble pc))
     (hp_pos : 0 < p_exit)
     (hinv : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → ∀ u ∈ (μ_body z).support,
-      LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I (fun _ => True) u)
+      LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I Q u)
     (hp_exit : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
       p_exit ≤ (μ_body z).toOuterMeasure {u : Data ι r | ¬cond.Holds ⟨u.regs, fun _ => 0⟩})
     (hfr_post : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → ∀ u ∈ (μ_body z).support,
@@ -496,15 +494,14 @@ private theorem demonicSafeWithin_loop_geometric
     (ih_body : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → ∀ k,
       (∀ u ∈ (μ_body z).support, DemonicSafeWithin w p ⟨pc + 2 + body.size, u⟩ peakBound k) →
       DemonicSafeWithin w p ⟨pc + 2, z⟩ peakBound k)
-    (hx_inv :
-      LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I (fun _ => True) x)
+    (hx_inv : LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I Q x)
     (hx_fr : ∀ t, (x.addressSpaces t).frontier ≤ peakBound t)
     (hcont : ∀ z ∈
       (loopExit (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) μ_body x).support,
       DemonicSafeWithin w p ⟨pc + (Code.loop cond body).size, z⟩ peakBound horizon) :
     DemonicSafeWithin w p ⟨pc, x⟩ peakBound horizon := by
   let g : Data ι r → Prop := fun v => cond.Holds ⟨v.regs, fun _ => 0⟩
-  have hmain : ∀ n ≤ horizon, ∀ z, LoopStateInv g I (fun _ => True) z →
+  have hmain : ∀ n ≤ horizon, ∀ z, LoopStateInv g I Q z →
       (∀ t, (z.addressSpaces t).frontier ≤ peakBound t) →
       (∀ v ∈ (loopExit g μ_body z).support,
         DemonicSafeWithin w p ⟨pc + (Code.loop cond body).size, v⟩ peakBound horizon) →
@@ -515,19 +512,19 @@ private theorem demonicSafeWithin_loop_geometric
       rcases hz_inv with ⟨hcz, hIz⟩ | ⟨hcz, _⟩
       · refine demonicSafeWithin_of_pure hz_fr
           (fun _ => stepRand_branch_pos hp.head hcz)
-          fun _ k hk => ih_body z hIz hcz k fun u hu => ?_
+          fun k hk => ih_body z hIz hcz k fun u hu => ?_
         have hu_fr := hfr_post z hIz hcz u hu
         refine demonicSafeWithin_of_pure hu_fr
           (fun _ => stepRand_jump (contains_loop_back hp))
-          fun _ k' hk' => ihn k' (by omega) (by omega) u (hinv z hIz hcz u hu) hu_fr
+          fun k' hk' => ihn k' (by omega) (by omega) u (hinv z hIz hcz u hu) hu_fr
             fun v hv => hcont_z v ?_
         rw [Cslib.Probability.PMF.loopExit_of_holds hp_pos hinv hp_exit hIz hcz,
           PMF.mem_support_bind_iff]
         exact ⟨u, hu, hv⟩
       · refine demonicSafeWithin_of_pure hz_fr
           (fun _ => stepRand_branch_neg hp.head hcz)
-          fun _ _ hk => demonicSafeWithin_of_pure hz_fr
-            (fun _ => stepRand_jump hp.cons_tail.head) fun _ _ hk' => by
+          fun _ hk => demonicSafeWithin_of_pure hz_fr
+            (fun _ => stepRand_jump hp.cons_tail.head) fun _ hk' => by
               simpa [Cslib.Program.Code.size, Nat.add_assoc] using
                 (hcont_z z (by simp [Cslib.Probability.PMF.loopExit_of_not_holds hcz])).anti
                   (by omega)
@@ -547,8 +544,8 @@ private theorem demonicSafeWithin_iter_step {p : Program σ B r}
     (hcont : ∀ z ∈ (μ₁.bind μ₂).support,
       DemonicSafeWithin w p ⟨pc + loopSize, z⟩ peakBound horizon) :
     DemonicSafeWithin w p ⟨pc, x⟩ peakBound horizon :=
-  demonicSafeWithin_of_pure hfrx hstep fun _ k hk => ihb k fun u hu =>
-    demonicSafeWithin_of_pure (hfru u hu) (fun _ => stepRand_jump hback) fun _ k' hk' =>
+  demonicSafeWithin_of_pure hfrx hstep fun k hk => ihb k fun u hu =>
+    demonicSafeWithin_of_pure (hfru u hu) (fun _ => stepRand_jump hback) fun k' hk' =>
       ihr u hu k' fun z hz =>
         (hcont z ((PMF.mem_support_bind_iff _ _ _).mpr ⟨u, hu, hz⟩)).anti (by omega)
 
@@ -575,15 +572,15 @@ theorem demonicSafeWithin_assemble (h : CodeExecDist w c x peakBound T μ)
   | @branch_pos _ pos neg _ _ _ _ hc hpos ih =>
     have hpc : pc + neg.size + 2 + pos.size = pc + (neg.size + pos.size + 2) := by omega
     exact demonicSafeWithin_of_pure hpos.frontier_le
-      (fun _ => stepRand_branch_pos hp.head hc) fun _ _ hk =>
+      (fun _ => stepRand_branch_pos hp.head hc) fun _ hk =>
         ih (contains_branch_pos hp) fun z hz => by
           simpa [Cslib.Program.Code.size, hpc] using (hcont z hz).anti (by omega)
   | branch_neg hc hneg ih =>
     exact demonicSafeWithin_of_pure hneg.frontier_le
-      (fun _ => stepRand_branch_neg hp.head hc) fun _ _ hk =>
+      (fun _ => stepRand_branch_neg hp.head hc) fun _ hk =>
         ih hp.cons_tail.append_left fun z hz =>
           demonicSafeWithin_of_pure (hcont z hz).frontier_le
-            (fun _ => stepRand_jump (contains_branch_jump hp)) fun _ _ hk' => by
+            (fun _ => stepRand_jump (contains_branch_jump hp)) fun _ hk' => by
               simpa [Cslib.Program.Code.size, Nat.add_assoc] using (hcont z hz).anti (by omega)
   | loop_iter hc hbodyExec hrest ihb ihr =>
     exact demonicSafeWithin_iter_step hbodyExec.frontier_le
@@ -595,7 +592,7 @@ theorem demonicSafeWithin_assemble (h : CodeExecDist w c x peakBound T μ)
       (fun _ => stepRand_branch_neg hp.head hc) (contains_loopUntil_back hp)
       (fun u hu => (hrest u hu).frontier_le) (fun _ => ihb hp.cons_tail.append_left)
       (fun u hu _ => ihr u hu hp) hcont
-  | loop_geometric _ hp_pos hbody _ hinv hp_exit hfr hx_inv ih_body =>
+  | loop_geometric _ _ hp_pos hbody _ hinv hp_exit hfr hx_inv ih_body =>
     exact demonicSafeWithin_loop_geometric hp hp_pos hinv hp_exit
       (fun z hIz hcz u hu => (hbody z hIz hcz).post_frontier_le u hu)
       (fun z hIz hcz _ => ih_body z hIz hcz (contains_loop_body hp))
@@ -606,19 +603,18 @@ section HaltedReachCodeDist
 attribute [local irreducible] haltedReach
 
 private theorem le_haltedReach_loop_geometric
-    {I : Data ι r → Prop} {μ_body : Data ι r → PMF (Data ι r)} {p_exit : ℝ≥0∞}
+    {I Q : Data ι r → Prop} {μ_body : Data ι r → PMF (Data ι r)} {p_exit : ℝ≥0∞}
     {p : Program σ B r} {pc : ℕ} {store : AddressSpaceStore ι}
     (hp : Cslib.Program.Contains p pc ((Code.loop cond body).assemble pc))
     (hp_pos : 0 < p_exit)
     (hinv : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ → ∀ u ∈ (μ_body z).support,
-      LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I (fun _ => True) u)
+      LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I Q u)
     (hp_exit : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
       p_exit ≤ (μ_body z).toOuterMeasure {u : Data ι r | ¬cond.Holds ⟨u.regs, fun _ => 0⟩})
     (ih_body : ∀ z, I z → cond.Holds ⟨z.regs, fun _ => 0⟩ →
       (∑' u, μ_body z u * haltedReach w p store (pc + 2 + body.size) u) ≤
         haltedReach w p store (pc + 2) z)
-    (hx_inv : LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I (fun _ => True)
-      x) :
+    (hx_inv : LoopStateInv (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) I Q x) :
     (∑' z, loopExit (fun v : Data ι r => cond.Holds ⟨v.regs, fun _ => 0⟩) μ_body x z *
       haltedReach w p store (pc + (Code.loop cond body).size) z) ≤ haltedReach w p store pc x := by
   let g : Data ι r → Prop := fun v => cond.Holds ⟨v.regs, fun _ => 0⟩
@@ -629,7 +625,7 @@ private theorem le_haltedReach_loop_geometric
       simpa only [H_exit, Cslib.Program.Code.size, Nat.add_assoc] using
         haltedReach_le_of_const fun _ => stepRand_jump hp.cons_tail.head)
       (haltedReach_le_of_const fun _ => stepRand_branch_neg hp.head hcz)
-  have hiter_le : ∀ K z, LoopStateInv g I (fun _ => True) z →
+  have hiter_le : ∀ K z, LoopStateInv g I Q z →
       (∑' u, loopIter g μ_body K z u * H_loop u) ≤ H_loop z := fun K => by
     induction K with
     | zero => simp
@@ -707,7 +703,7 @@ theorem le_haltedReach_assemble (h : CodeExecDist w c x peakBound T μ) {p : Pro
   | loopUntil_iter hc _ _ ihb ihr =>
     exact le_haltedReach_iter_step (fun _ => stepRand_branch_neg hp.head hc)
       (contains_loopUntil_back hp) (ihb hp.cons_tail.append_left) (fun u hu => ihr u hu hp)
-  | loop_geometric _ hp_pos _ _ hinv hp_exit _ hx_inv ih_body =>
+  | loop_geometric _ _ hp_pos _ _ hinv hp_exit _ hx_inv ih_body =>
     exact le_haltedReach_loop_geometric hp hp_pos hinv hp_exit
       (fun z hIz hcz => ih_body z hIz hcz (contains_loop_body hp)) hx_inv
 
