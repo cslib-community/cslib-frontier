@@ -522,8 +522,14 @@ private def sharpSATExactMAVerifier (S W_blk P_adv : Polynomial ℕ)
 
 @[fun_prop]
 private theorem scPrimeAt_pt (P_adv : Polynomial ℕ) :
-    ComputableInPolyTime (scPrimeAt P_adv) (encProd encSharpSATTarget encBits) encUnary :=
-  ComputableInPolyTime.listGetDWithInput (by polytime) (by polytime) 2
+    ComputableInPolyTime (scPrimeAt P_adv) (encProd encSharpSATTarget encBits) encUnary := by
+  unfold scPrimeAt scPrimeOf
+  have hφ : ComputableInPolyTime (fun x : SharpSATTarget × List Bool => x.1.formula)
+      (encProd encSharpSATTarget encBits) encCNF := by
+    polytime
+  exact ComputableInPolyTime.listGetDWithInput
+    (SumCheck.computableInPolyTime_primeList (scPrimeLower_pt hφ) (scPrimeCount_pt hφ))
+    (by polytime) 2
 
 private theorem scChallengesAt_pt (P_adv : Polynomial ℕ) :
     ComputableInPolyTime (scChallengesAt P_adv)
@@ -805,8 +811,8 @@ private theorem scSound_badPrime_sum {φ : CNF ℕ} {Δ : ℕ} (hΔ_pos : 0 < Δ
           simpa only [scPrimeCount, List.length_ofFn] using
             BitString.binaryValue_lt_two_pow (List.ofFn u)⟩ : Fin (scPrimeCount φ)))
       (fun u hu => ?_) (fun u _ v _ huv => ?_)).trans
-      (SumCheck.card_prime_dvd_le_of_le_two_pow (SumCheck.nodup_primeList _ _)
-        (fun p hp => (SumCheck.mem_primeList.1 hp).1) hk_len hΔ_pos hΔ_le)
+      (SumCheck.card_prime_dvd_le_of_le_two_pow (ps := ps) (SumCheck.nodup_primeList _ _)
+        (fun p hp => (SumCheck.mem_primeList.1 hp).1) hΔ_pos hΔ_le)
     · have hu' : scPrimeOf φ (BitString.binaryValue (List.ofFn u)) ∣ Δ := by
         simpa only [scBadPrime, decide_eq_true_eq] using
           (Finset.mem_filter.1 (Finset.mem_coe.1 hu)).2

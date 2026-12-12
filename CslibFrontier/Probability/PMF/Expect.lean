@@ -15,6 +15,7 @@ public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -198,35 +199,13 @@ theorem meanAbsDiffAt_le_toOuterMeasure {ι β : Type*} [Fintype ι] (μ : PMF �
     constructor <;> linarith [toReal_apply_le_one (p y) b, toReal_apply_le_one (q y) b]
   · simp [h, same y h]
 
-/-- A `[0, 1]`-valued score weighted by the real probability masses of `μ` is summable. -/
-theorem summable_toReal_mul_of_nonneg_of_le_one {α : Type*} (μ : PMF α) {f : α → ℝ}
-    (h0 : ∀ a, 0 ≤ f a) (h1 : ∀ a, f a ≤ 1) :
-    Summable fun a => (μ a).toReal * f a :=
-  (summable_toReal μ).of_nonneg_of_le (fun a => mul_nonneg ENNReal.toReal_nonneg (h0 a))
-    fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg (h1 a)
-
 /-- Jensen's inequality `E[g]² ≤ E[g²]` for a function with values in `[0, 1]`. -/
 theorem sq_tsum_le_tsum_sq {α : Type*} (μ : PMF α) {g : α → ℝ} (h0 : ∀ a, 0 ≤ g a)
     (h1 : ∀ a, g a ≤ 1) :
-    (∑' a, (μ a).toReal * g a) ^ 2 ≤ ∑' a, (μ a).toReal * g a ^ 2 := by
-  have hm : Summable fun a => (μ a).toReal := summable_toReal μ
-  have hg := summable_toReal_mul_of_nonneg_of_le_one μ h0 h1
-  have hg2 := summable_toReal_mul_of_nonneg_of_le_one μ
-    (fun a => sq_nonneg (g a)) fun a => pow_le_one₀ (h0 a) (h1 a)
-  set e := ∑' a, (μ a).toReal * g a
-  have hexpand : ∑' a, (μ a).toReal * (g a - e) ^ 2 =
-      ∑' a, (μ a).toReal * g a ^ 2 - e ^ 2 := by
-    have hsplit : (fun a => (μ a).toReal * (g a - e) ^ 2) = fun a =>
-        ((μ a).toReal * g a ^ 2 - 2 * e * ((μ a).toReal * g a)) + e ^ 2 * (μ a).toReal := by
-      funext a
-      ring
-    rw [hsplit, (hg2.sub (hg.mul_left (2 * e))).tsum_add (hm.mul_left (e ^ 2)),
-      hg2.tsum_sub (hg.mul_left (2 * e)), tsum_mul_left, tsum_mul_left,
-      tsum_toReal]
-    ring
-  have hnonneg : 0 ≤ ∑' a, (μ a).toReal * (g a - e) ^ 2 :=
-    tsum_nonneg fun a => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)
-  linarith
+    (∑' a, (μ a).toReal * g a) ^ 2 ≤ ∑' a, (μ a).toReal * g a ^ 2 :=
+  sq_tsum_toReal_mul_le μ (C := 1) fun a _ => by
+    rw [abs_of_nonneg (h0 a)]
+    exact h1 a
 
 variable {α β : Type*} [Fintype α] [Nonempty α]
 

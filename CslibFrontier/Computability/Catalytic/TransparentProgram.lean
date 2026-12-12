@@ -36,10 +36,10 @@ together with prime-free exact `ZMod (2 ^ m)` directed graph reachability:
   (`extractBit`, `extractBit_zmod_add`).
 * `CslibFrontier.Computability.Catalytic.TransparentProgram.BooleanFormula`: uniform De Morgan
   formula compiler (`ofBooleanFormula`) over `ZMod 2`.
-* **Prime-free exact `ZMod (2 ^ m)` directed reachability (defined below):** for `n ≥ 1`,
-  `d := Nat.clog 2 n`, `m := reachBitWidth n = 2 * n * d + 1`, and `reflAdjMat adj`,
-  `(reflAdjMat adj ^ (2 ^ d)) u v < 2 ^ m` in `ℕ`, so non-vanishing in `ZMod (2 ^ m)`
-  characterizes `Relation.ReflTransGen` exactly (`reflAdjMat_zmod_pow_ne_zero_iff`).
+* **Prime-free exact `ZMod (2 ^ m)` directed reachability (defined below):** for `u v : Fin n`
+  (hence `n ≥ 1`), `d := Nat.clog 2 n`, `m := reachBitWidth n = 2 * n * d + 1`, and
+  `reflAdjMat adj`, `(reflAdjMat adj ^ (2 ^ d)) u v < 2 ^ m` in `ℕ`, so non-vanishing in
+  `ZMod (2 ^ m)` characterizes `Relation.ReflTransGen` exactly (`reflAdjMat_zmod_pow_ne_zero_iff`).
 
 ## Main definitions
 
@@ -96,9 +96,10 @@ theorem reflAdjMat_pow_le {n : ℕ} (adj : Fin n → Fin n → Bool) :
           rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one,
             pow_succ']
 
-theorem reflAdjMat_pow_two_clog_lt {n : ℕ} (hn : 1 ≤ n) (adj : Fin n → Fin n → Bool)
+theorem reflAdjMat_pow_two_clog_lt {n : ℕ} (adj : Fin n → Fin n → Bool)
     (u v : Fin n) :
     (reflAdjMat (R := ℕ) adj ^ (2 ^ Nat.clog 2 n)) u v < 2 ^ reachBitWidth n := by
+  have hn : 1 ≤ n := u.pos
   have hLpos : 1 ≤ 2 ^ Nat.clog 2 n := Nat.one_le_pow _ _ (by decide)
   have hLle : 2 ^ Nat.clog 2 n ≤ 2 * n := by nat_log
   have hnle : n ≤ 2 ^ Nat.clog 2 n := Nat.le_pow_clog (by decide) n
@@ -161,15 +162,15 @@ private theorem map_reflAdjMat_pow {n m : ℕ} (adj : Fin n → Fin n → Bool) 
     simp only [reflAdjMat, Matrix.of_apply]
     split_ifs <;> simp
 
-/-- **Exact prime-free `ZMod (2 ^ m)` directed reachability**: for `n ≥ 1`, `d = ⌈log₂ n⌉`, and
-`m = 2 * n * d + 1`, entry `(s, t)` of `(reflAdjMat adj) ^ (2 ^ d)` over `ZMod (2 ^ m)` is nonzero
-iff `t` is reachable from `s` in `adj`. -/
-theorem reflAdjMat_zmod_pow_ne_zero_iff {n : ℕ} (hn : 1 ≤ n) (adj : Fin n → Fin n → Bool)
+/-- **Exact prime-free `ZMod (2 ^ m)` directed reachability**: for `s t : Fin n` (hence
+`n ≥ 1`), `d = ⌈log₂ n⌉`, and `m = 2 * n * d + 1`, entry `(s, t)` of `(reflAdjMat adj) ^ (2 ^ d)`
+over `ZMod (2 ^ m)` is nonzero iff `t` is reachable from `s` in `adj`. -/
+theorem reflAdjMat_zmod_pow_ne_zero_iff {n : ℕ} (adj : Fin n → Fin n → Bool)
     (s t : Fin n) :
     (reflAdjMat (R := ZMod (2 ^ reachBitWidth n)) adj ^ (2 ^ Nat.clog 2 n)) s t ≠ 0 ↔
       Relation.ReflTransGen (fun a b => adj a b = true) s t := by
   rw [map_reflAdjMat_pow, Ne, ZMod.natCast_eq_zero_iff]
-  have hlt := reflAdjMat_pow_two_clog_lt hn adj s t
+  have hlt := reflAdjMat_pow_two_clog_lt adj s t
   have hiff : ¬ 2 ^ reachBitWidth n ∣ (reflAdjMat (R := ℕ) adj ^ (2 ^ Nat.clog 2 n)) s t ↔
       0 < (reflAdjMat (R := ℕ) adj ^ (2 ^ Nat.clog 2 n)) s t := by
     constructor

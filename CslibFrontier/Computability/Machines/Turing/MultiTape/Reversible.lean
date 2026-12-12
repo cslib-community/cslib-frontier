@@ -64,7 +64,9 @@ separation).
 * `Turing.MultiTapeTM.NoInputClamp`: a live step does not clamp the input head at `0` or `n + 1`.
 * `Turing.MultiTapeTM.IsReversible`: global backward determinism on live non-clamping
   configurations together with boundary safety along runs.
-* `Turing.MultiTapeTM.normalizeBoundaryTM`, `Turing.MultiTapeTM.bennett73TM`.
+* `Turing.MultiTapeTM.BdState`, `Turing.MultiTapeTM.normalizeBoundaryTM`.
+* `Turing.MultiTapeTM.histWidth`, `Turing.MultiTapeTM.Bennett73State`,
+  `Turing.MultiTapeTM.bennett73TM`.
 * `Cslib.Complexity.RevComputableInTimeAndSpace`, `Cslib.Complexity.RevDecidableInTimeAndSpace`.
 * `Cslib.Complexity.RevTISP`, `Cslib.Complexity.RevDTIME`.
 
@@ -75,6 +77,7 @@ separation).
 * `Turing.MultiTapeTM.IsReversible.of_local`: local finite-table criterion for `IsReversible`.
 * `Turing.MultiTapeTM.normalizeBoundaryTM_spec`,
   `Turing.MultiTapeTM.normalizeBoundaryTM_noInputClamp`.
+* `Turing.MultiTapeTM.histWidth_pos`, `Turing.MultiTapeTM.histWidth_le`.
 * `Turing.MultiTapeTM.bennett73TM_isReversible`, `Turing.MultiTapeTM.bennett73TM_spec`.
 * `Cslib.Complexity.RevTISP_subset_TISP`, `Cslib.Complexity.RevDTIME_subset_DTIME`,
   `Cslib.Complexity.TISP_subset_RevTISP_timeSpace`, `Cslib.Complexity.RevDTIME_eq_DTIME`:
@@ -313,6 +316,32 @@ private instance {State : Type*} [Finite State] : Finite (BdStateImpl State) :=
 instance {State : Type*} [Finite State] : Finite (BdState State) :=
   inferInstanceAs (Finite (BdStateImpl State))
 
+noncomputable instance {State : Type*} : DecidableEq (BdState State) :=
+  Classical.decEq _
+
+noncomputable instance {State : Type*} [Finite State] : Fintype (BdState State) :=
+  Fintype.ofFinite _
+
+/-- Initial control state of `normalizeBoundaryTM`. -/
+noncomputable def BdState.init {State : Type*} : BdState State := BdStateImpl.init
+
+/-- Halting single-emission control state of `normalizeBoundaryTM`. -/
+noncomputable def BdState.emitHalt {State : Type*} (ans : Bool) : BdState State :=
+  BdStateImpl.emitHalt ans
+
+/-- `BdState.init` is distinct from every `BdState.emitHalt ans`. -/
+theorem BdState.init_ne_emitHalt {State : Type*} (ans : Bool) :
+    (BdState.init : BdState State) ≠ BdState.emitHalt ans := by
+  change (BdStateImpl.init : BdStateImpl State) ≠ BdStateImpl.emitHalt ans
+  intro h; cases h
+
+/-- `BdState.emitHalt` is injective. -/
+theorem BdState.emitHalt_injective {State : Type*} :
+    Function.Injective (BdState.emitHalt (State := State)) := by
+  intro a b h
+  change (BdStateImpl.emitHalt a : BdStateImpl State) = BdStateImpl.emitHalt b at h
+  cases h; rfl
+
 /-- Effective non-clamping input move given known boundary zone `bd : Fin 3`. -/
 @[expose] def clampInputMove (bd : Fin 3) (d : SignType) : SignType :=
   if bd = 0 ∧ d = .neg then 0
@@ -325,7 +354,6 @@ private theorem clampInputMove_eq (bd : Fin 3) (d : SignType) :
       else if bd = 2 ∧ d = .pos then 0
       else d := rfl
 
-/-- Transition function of `normalizeBoundaryTM`. -/
 private noncomputable def normalizeBoundaryTr {k : ℕ} {State : Type*} (M : MultiTapeTM k Bool State)
     (emptyAns : Bool) :
     BdStateImpl State → Option Bool → (Fin k → Option Bool) → Action k Bool (BdStateImpl State)
@@ -386,7 +414,7 @@ private def BdInv {k : ℕ} {State : Type*} {input : List Bool}
       (bd = 1 ↔ 1 ≤ c.inputPos.val ∧ c.inputPos.val ≤ input.length)
   | _ => True
 
-private theorem normalizeBoundaryTM_tr_state_ne_init {k : ℕ} {State : Type*}
+private theorem normalizeBoundaryTM_tr_state_ne_init_impl {k : ℕ} {State : Type*}
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) (q : BdStateImpl State)
     (inp : Option Bool) (w : Fin k → Option Bool) :
     ((normalizeBoundaryTMImpl M emptyAns).tr q inp w).state ≠ some BdStateImpl.init := by
@@ -408,7 +436,7 @@ private theorem normalizeBoundaryTM_tr_state_ne_init {k : ℕ} {State : Type*}
   | checkBd q dir outTag => cases inp <;> simp [normalizeBoundaryTr]
   | emitHalt ans => simp [normalizeBoundaryTr]
 
-private theorem normalizeBoundaryTM_tr_halt_and_out_iff {k : ℕ} {State : Type*}
+private theorem normalizeBoundaryTM_tr_halt_and_out_iff_impl {k : ℕ} {State : Type*}
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) (q : BdStateImpl State)
     (inp : Option Bool) (w : Fin k → Option Bool) :
     (((normalizeBoundaryTMImpl M emptyAns).tr q inp w).state = none ↔
@@ -423,6 +451,76 @@ private theorem normalizeBoundaryTM_tr_halt_and_out_iff {k : ℕ} {State : Type*
     cases (M.tr q inp w).state <;> simp
   | checkBd q dir outTag => cases inp <;> simp [normalizeBoundaryTr]
   | emitHalt ans => simp [normalizeBoundaryTr]
+
+/-- The initial state of `normalizeBoundaryTM M emptyAns` is `BdState.init`. -/
+theorem normalizeBoundaryTM_q₀ {k : ℕ} {State : Type*} (M : MultiTapeTM k Bool State)
+    (emptyAns : Bool) : (normalizeBoundaryTM M emptyAns).q₀ = BdState.init := by
+  change (normalizeBoundaryTMImpl M emptyAns).q₀ = BdStateImpl.init
+  rfl
+
+/-- Transition of `normalizeBoundaryTM M emptyAns` from `BdState.init` on an empty input (`none`)
+jumps to `BdState.emitHalt emptyAns`. -/
+theorem normalizeBoundaryTM_tr_init_none {k : ℕ} {State : Type*}
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool) (w : Fin k → Option Bool) :
+    (normalizeBoundaryTM M emptyAns).tr BdState.init none w =
+      { inputTape := 0, workTapes := fun _ => (none, 0), output := none,
+        state := some (BdState.emitHalt emptyAns) } := by
+  change (normalizeBoundaryTMImpl M emptyAns).tr BdStateImpl.init none w =
+    { inputTape := 0, workTapes := fun _ => (none, 0), output := none,
+      state := some (BdStateImpl.emitHalt emptyAns) }
+  rw [normalizeBoundaryTMImpl, tr_ofTr]
+  rfl
+
+/-- Transition of `normalizeBoundaryTM M emptyAns` from `BdState.init` on a non-empty input
+(`some b`) enters a live non-`init` state without moving heads or emitting output. -/
+theorem normalizeBoundaryTM_tr_init_some {k : ℕ} {State : Type*}
+    (M : MultiTapeTM k Bool State) (emptyAns b : Bool) (w : Fin k → Option Bool) :
+    ((normalizeBoundaryTM M emptyAns).tr BdState.init (some b) w).inputTape = 0 ∧
+      ((normalizeBoundaryTM M emptyAns).tr BdState.init (some b) w).workTapes =
+        (fun _ => (none, 0)) ∧
+      ((normalizeBoundaryTM M emptyAns).tr BdState.init (some b) w).output = none ∧
+      ((normalizeBoundaryTM M emptyAns).tr BdState.init (some b) w).state.isSome = true ∧
+      ((normalizeBoundaryTM M emptyAns).tr BdState.init (some b) w).state ≠ some BdState.init := by
+  change ((normalizeBoundaryTMImpl M emptyAns).tr BdStateImpl.init (some b) w).inputTape = 0 ∧
+    ((normalizeBoundaryTMImpl M emptyAns).tr BdStateImpl.init (some b) w).workTapes =
+      (fun _ => (none, 0)) ∧
+    ((normalizeBoundaryTMImpl M emptyAns).tr BdStateImpl.init (some b) w).output = none ∧
+    ((normalizeBoundaryTMImpl M emptyAns).tr BdStateImpl.init (some b) w).state.isSome = true ∧
+    ((normalizeBoundaryTMImpl M emptyAns).tr BdStateImpl.init (some b) w).state ≠
+      some BdStateImpl.init
+  rw [normalizeBoundaryTMImpl, tr_ofTr]
+  exact ⟨rfl, rfl, rfl, rfl, fun h => by cases h⟩
+
+/-- Transition of `normalizeBoundaryTM M emptyAns` from `BdState.emitHalt ans` emits `ans` and
+halts. -/
+theorem normalizeBoundaryTM_tr_emitHalt {k : ℕ} {State : Type*}
+    (M : MultiTapeTM k Bool State) (emptyAns ans : Bool) (inp : Option Bool)
+    (w : Fin k → Option Bool) :
+    (normalizeBoundaryTM M emptyAns).tr (BdState.emitHalt ans) inp w =
+      { inputTape := 0, workTapes := fun _ => (none, 0), output := some ans,
+        state := none } := by
+  change (normalizeBoundaryTMImpl M emptyAns).tr (BdStateImpl.emitHalt ans) inp w =
+    { inputTape := 0, workTapes := fun _ => (none, 0), output := some ans, state := none }
+  rw [normalizeBoundaryTMImpl, tr_ofTr]
+  rfl
+
+/-- No transition of `normalizeBoundaryTM M emptyAns` returns to `BdState.init`. -/
+theorem normalizeBoundaryTM_tr_state_ne_init {k : ℕ} {State : Type*}
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool) (q : BdState State)
+    (inp : Option Bool) (w : Fin k → Option Bool) :
+    ((normalizeBoundaryTM M emptyAns).tr q inp w).state ≠ some BdState.init :=
+  normalizeBoundaryTM_tr_state_ne_init_impl M emptyAns q inp w
+
+/-- `normalizeBoundaryTM M emptyAns` halts and emits output iff its source state is
+`BdState.emitHalt ans`. -/
+theorem normalizeBoundaryTM_tr_halt_and_out_iff {k : ℕ} {State : Type*}
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool) (q : BdState State)
+    (inp : Option Bool) (w : Fin k → Option Bool) :
+    (((normalizeBoundaryTM M emptyAns).tr q inp w).state = none ↔
+        ∃ ans, q = BdState.emitHalt ans) ∧
+      (((normalizeBoundaryTM M emptyAns).tr q inp w).output.isSome = true ↔
+        ∃ ans, q = BdState.emitHalt ans) :=
+  normalizeBoundaryTM_tr_halt_and_out_iff_impl M emptyAns q inp w
 
 private theorem clampInputMove_noClamp {n : ℕ} {bd : Fin 3} {pos : Fin (n + 2)}
     (h0 : bd = 0 ↔ pos.val = 0) (h2 : bd = 2 ↔ pos.val = n + 1) (d : SignType) :
@@ -1151,6 +1249,40 @@ noncomputable def histWidth (k : ℕ) (State : Type) [Fintype State] : ℕ :=
 theorem histWidth_pos (k : ℕ) (State : Type) [Fintype State] : 1 ≤ histWidth k State :=
   Nat.succ_pos _
 
+/-- Explicit upper bound on `histWidth k State` in terms of `k` and `Fintype.card State`. -/
+theorem histWidth_le (k : ℕ) (State : Type) [Fintype State] :
+    histWidth k State ≤ 2 * k + Nat.log2 (15 * Fintype.card State + 1) + 4 := by
+  let toSum : LiveBd State → Unit ⊕ (State × Fin 3 × Fin 3) ⊕ (State × Bool × Fin 3)
+    | ⟨.init, _⟩ => .inl ()
+    | ⟨.run q b o, _⟩ => .inr (.inl (q, b, o))
+    | ⟨.checkBd q d o, _⟩ => .inr (.inr (q, d, o))
+    | ⟨.emitHalt a, h⟩ => absurd rfl (h a)
+  have hlive : Fintype.card (LiveBd State) ≤ 15 * Fintype.card State + 1 := by
+    have h := Fintype.card_le_of_injective toSum (by
+      rintro ⟨a, ha⟩ ⟨b, hb⟩ hab
+      cases a <;> cases b <;>
+        first | exact absurd rfl (ha _) | exact absurd rfl (hb _) | simp_all [toSum])
+    simp only [Fintype.card_sum, Fintype.card_unit, Fintype.card_prod,
+      Fintype.card_fin, Fintype.card_bool] at h
+    omega
+  have hhist : Fintype.card (HistRecord k State) ≤
+      (15 * Fintype.card State + 1) * 2 ^ (2 * k + 2) := by
+    simp only [HistRecord, Fintype.card_prod, Fintype.card_fun,
+      Fintype.card_option, Fintype.card_bool, Fintype.card_fin]
+    have h3 : 3 * 3 ^ k ≤ 2 ^ (2 * k + 2) := by
+      rw [← Nat.pow_succ', show (2 * k + 2 : ℕ) = 2 * (k + 1) by omega, Nat.pow_mul]
+      exact Nat.pow_le_pow_left (by decide) _
+    exact Nat.mul_le_mul hlive h3
+  have hC : 15 * Fintype.card State + 1 < 2 ^ (Nat.log2 (15 * Fintype.card State + 1) + 1) := by
+    rw [Nat.log2_eq_log_two]
+    exact Nat.lt_pow_succ_log_self one_lt_two _
+  have hp : 2 ^ (Nat.log2 (15 * Fintype.card State + 1) + 1) * 2 ^ (2 * k + 2) =
+      2 ^ (2 * k + Nat.log2 (15 * Fintype.card State + 1) + 3) := by
+    rw [← Nat.pow_add]
+    ring_nf
+  exact Nat.succ_le_succ (Nat.size_le.2 (hp ▸ lt_of_le_of_lt hhist
+    (Nat.mul_lt_mul_of_pos_right hC (by positivity))))
+
 /-- Fixed-width binary encoding of a `HistRecord`. -/
 private noncomputable def encodeHist {k : ℕ} {State : Type} [Fintype State]
     (r : HistRecord k State) : List Bool :=
@@ -1205,20 +1337,20 @@ private theorem decodeHist?_eq_some_iff {k : ℕ} {State : Type} [Fintype State]
     exact decodeHist?_encodeHist r
 
 /-- Every `LiveBd` state has a non-halting, non-initial successor under `normalizeBoundaryTM`. -/
-private noncomputable def liveBdNext {k : ℕ} {State : Type} (M : MultiTapeTM k Bool State)
-    (emptyAns : Bool) : HistRecord k State → NonInitBd State
+private noncomputable def liveBdNext {k : ℕ} {State : Type}
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool) : HistRecord k State → NonInitBd State
   | (⟨q, hlive⟩, inp, w) =>
     let act := (normalizeBoundaryTMImpl M emptyAns).tr q inp w
     have hne_none : act.state ≠ none := by
       intro h
-      obtain ⟨ans, hans⟩ := (normalizeBoundaryTM_tr_halt_and_out_iff M emptyAns q inp w).1.mp h
+      obtain ⟨ans, hans⟩ := (normalizeBoundaryTM_tr_halt_and_out_iff_impl M emptyAns q inp w).1.mp h
       exact hlive ans hans
     ⟨act.state.get (Option.isSome_iff_ne_none.mpr hne_none), fun heq => by
-      apply normalizeBoundaryTM_tr_state_ne_init M emptyAns q inp w
+      apply normalizeBoundaryTM_tr_state_ne_init_impl M emptyAns q inp w
       rw [← heq, Option.some_get]⟩
 
-private theorem liveBdNext_spec {k : ℕ} {State : Type} (M : MultiTapeTM k Bool State)
-    (emptyAns : Bool) : ∀ (r : HistRecord k State),
+private theorem liveBdNext_spec {k : ℕ} {State : Type}
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool) : ∀ (r : HistRecord k State),
     match r with
     | (⟨q, _⟩, inp, w) =>
       ((normalizeBoundaryTMImpl M emptyAns).tr q inp w).state =
@@ -1291,6 +1423,38 @@ private instance {k : ℕ} {State : Type} [Fintype State] : Finite (Bennett73Sta
 instance {k : ℕ} {State : Type} [Fintype State] : Finite (Bennett73State k State) :=
   inferInstanceAs (Finite (Bennett73StateImpl k State))
 
+noncomputable instance {k : ℕ} {State : Type} [Fintype State] :
+    DecidableEq (Bennett73State k State) :=
+  Classical.decEq _
+
+noncomputable instance {k : ℕ} {State : Type} [Fintype State] :
+    Fintype (Bennett73State k State) :=
+  Fintype.ofFinite _
+
+/-- Initial control state of `bennett73TM`. -/
+noncomputable def Bennett73State.boot {k : ℕ} {State : Type} [Fintype State] :
+    Bennett73State k State :=
+  Bennett73StateImpl.boot
+
+/-- Final halting single-emission state of `bennett73TM`. -/
+noncomputable def Bennett73State.finishHalt {k : ℕ} {State : Type} [Fintype State] (v : Bool) :
+    Bennett73State k State :=
+  Bennett73StateImpl.finishHalt v
+
+/-- `Bennett73State.boot` is distinct from every `Bennett73State.finishHalt v`. -/
+theorem Bennett73State.boot_ne_finishHalt {k : ℕ} {State : Type} [Fintype State] (v : Bool) :
+    (Bennett73State.boot : Bennett73State k State) ≠ Bennett73State.finishHalt v := by
+  change (Bennett73StateImpl.boot : Bennett73StateImpl k State) ≠ Bennett73StateImpl.finishHalt v
+  intro h; cases h
+
+/-- `Bennett73State.finishHalt` is injective. -/
+theorem Bennett73State.finishHalt_injective {k : ℕ} {State : Type} [Fintype State] :
+    Function.Injective (Bennett73State.finishHalt (k := k) (State := State)) := by
+  intro a b h
+  change (Bennett73StateImpl.finishHalt a : Bennett73StateImpl k State) =
+    Bennett73StateImpl.finishHalt b at h
+  cases h; rfl
+
 /-- Lift a `Fin k` work-tape action to `Fin (k + 1)` with a specified action on history tape `k`. -/
 private def liftWorkAction {k : ℕ} (w : Fin k → Option (Option Bool) × SignType)
     (h : Option (Option Bool) × SignType) : Fin (k + 1) → Option (Option Bool) × SignType :=
@@ -1321,8 +1485,8 @@ private def histOnlyAction {k : ℕ} {St : Type*} (hWrite : Option (Option Bool)
   state := next
 
 /-- Post-write work symbols after applying `M_bd.tr` to a history record. -/
-private noncomputable def postWork {k : ℕ} {State : Type} (M : MultiTapeTM k Bool State)
-    (emptyAns : Bool) : HistRecord k State → Fin k → Option Bool
+private noncomputable def postWork {k : ℕ} {State : Type}
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool) : HistRecord k State → Fin k → Option Bool
   | (⟨q, _⟩, inp, w), i =>
     (((normalizeBoundaryTMImpl M emptyAns).tr q inp w).workTapes i).1.getD (w i)
 
@@ -1447,6 +1611,125 @@ noncomputable def bennett73TM {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) :
     MultiTapeTM (k + 1) Bool (Bennett73State k State) :=
   bennett73TMImpl M emptyAns
+
+/-- The initial state of `bennett73TM M emptyAns` is `Bennett73State.boot`. -/
+theorem bennett73TM_q₀ {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool) :
+    (bennett73TM M emptyAns).q₀ = Bennett73State.boot := by
+  change (bennett73TMImpl M emptyAns).q₀ = Bennett73StateImpl.boot
+  rfl
+
+/-- Transition of `bennett73TM M emptyAns` from `Bennett73State.boot` leaves the input and work
+tapes `0 .. k - 1` untouched, keeps history head `k` stationary while marking its origin cell,
+emits no output, and steps into a live non-`boot` state. -/
+theorem bennett73TM_tr_boot {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool) (inp : Option Bool)
+    (work : Fin (k + 1) → Option Bool) :
+    ((bennett73TM M emptyAns).tr Bennett73State.boot inp work).inputTape = 0 ∧
+      (∀ i : Fin k,
+        ((bennett73TM M emptyAns).tr Bennett73State.boot inp work).workTapes i.castSucc =
+          (none, 0)) ∧
+      (((bennett73TM M emptyAns).tr Bennett73State.boot inp work).workTapes (Fin.last k)).1.isSome =
+        true ∧
+      (((bennett73TM M emptyAns).tr Bennett73State.boot inp work).workTapes (Fin.last k)).2 = 0 ∧
+      ((bennett73TM M emptyAns).tr Bennett73State.boot inp work).output = none ∧
+      ((bennett73TM M emptyAns).tr Bennett73State.boot inp work).state.isSome = true ∧
+      ((bennett73TM M emptyAns).tr Bennett73State.boot inp work).state ≠
+        some Bennett73State.boot := by
+  change ((bennett73TMImpl M emptyAns).tr Bennett73StateImpl.boot inp work).inputTape = 0 ∧
+    (∀ i : Fin k,
+      ((bennett73TMImpl M emptyAns).tr Bennett73StateImpl.boot inp work).workTapes i.castSucc =
+        (none, 0)) ∧
+    (((bennett73TMImpl M emptyAns).tr Bennett73StateImpl.boot inp work).workTapes
+        (Fin.last k)).1.isSome = true ∧
+    (((bennett73TMImpl M emptyAns).tr Bennett73StateImpl.boot inp work).workTapes
+        (Fin.last k)).2 = 0 ∧
+    ((bennett73TMImpl M emptyAns).tr Bennett73StateImpl.boot inp work).output = none ∧
+    ((bennett73TMImpl M emptyAns).tr Bennett73StateImpl.boot inp work).state.isSome = true ∧
+    ((bennett73TMImpl M emptyAns).tr Bennett73StateImpl.boot inp work).state ≠
+      some Bennett73StateImpl.boot
+  rw [bennett73TMImpl, tr_ofTr]
+  dsimp only [bennett73Tr, histOnlyAction]
+  refine ⟨rfl, fun i => by simp [liftWorkAction], by simp [liftWorkAction],
+    by simp [liftWorkAction], rfl, rfl, fun h => by cases h⟩
+
+/-- Transition of `bennett73TM M emptyAns` from `Bennett73State.finishHalt v` emits `v` and
+halts. -/
+theorem bennett73TM_tr_finishHalt {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapeTM k Bool State) (emptyAns v : Bool) (inp : Option Bool)
+    (work : Fin (k + 1) → Option Bool) :
+    (bennett73TM M emptyAns).tr (Bennett73State.finishHalt v) inp work =
+      { inputTape := 0, workTapes := fun _ => (none, 0), output := some v,
+        state := none } := by
+  change (bennett73TMImpl M emptyAns).tr (Bennett73StateImpl.finishHalt v) inp work =
+    { inputTape := 0, workTapes := fun _ => (none, 0), output := some v, state := none }
+  rw [bennett73TMImpl, tr_ofTr]
+  rfl
+
+private theorem bennett73TM_tr_state_props_impl {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool)
+    (q : Bennett73StateImpl k State) (inp : Option Bool) (w : Fin (k + 1) → Option Bool) :
+    ((bennett73TMImpl M emptyAns).tr q inp w).state ≠ some .boot ∧
+      (((bennett73TMImpl M emptyAns).tr q inp w).state = none ↔ ∃ v, q = .finishHalt v) ∧
+      (((bennett73TMImpl M emptyAns).tr q inp w).output.isSome = true ↔
+        ∃ v, q = .finishHalt v) := by
+  rw [bennett73TMImpl, tr_ofTr]
+  cases q with
+  | finishHalt _ => dsimp only [bennett73Tr]; simp
+  | boot | bootMove | fwdMove _ _ | swapCell _ _ _ _ | finishErase _ =>
+    dsimp only [bennett73Tr]; simp [histOnlyAction, moveOnlyAction]
+  | fwd _ _ =>
+    dsimp only [bennett73Tr]
+    split_ifs
+    · refine ⟨by simp only [moveOnlyAction, ne_eq, Option.some.injEq, reduceCtorEq,
+          not_false_eq_true], ?_⟩
+      simp only [moveOnlyAction, reduceCtorEq, Option.isSome_none, Bool.false_eq_true,
+        false_iff, not_exists]
+      exact ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩
+    · refine ⟨by simp only [writeOnlyAction, ne_eq, Option.some.injEq, reduceCtorEq,
+          not_false_eq_true], ?_⟩
+      simp only [writeOnlyAction, reduceCtorEq, Option.isSome_none, Bool.false_eq_true,
+        false_iff, not_exists]
+      exact ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩
+  | afterSwap _ _ rest outMode =>
+    rcases rest with ⟨restL, _⟩
+    dsimp only [bennett73Tr]
+    cases outMode with
+    | none => cases restL <;> simp [histOnlyAction]
+    | some _ => split_ifs <;> simp [histOnlyAction]
+  | decodePop _ _ bits =>
+    dsimp only [bennett73Tr]
+    cases decodeHist? (k := k) (State := State) bits.val with
+    | none => simp [moveOnlyAction]
+    | some _ => dsimp only; split_ifs <;> simp [moveOnlyAction]
+  | rev _ _ => dsimp only [bennett73Tr]; split_ifs <;> simp [histOnlyAction]
+  | revWrite _ _ => dsimp only [bennett73Tr]; split_ifs <;> simp [writeOnlyAction]
+
+/-- No transition of `bennett73TM M emptyAns` targets `Bennett73State.boot`. -/
+theorem bennett73TM_tr_state_ne_boot {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool) (q : Bennett73State k State)
+    (inp : Option Bool) (work : Fin (k + 1) → Option Bool) :
+    ((bennett73TM M emptyAns).tr q inp work).state ≠ some Bennett73State.boot :=
+  (bennett73TM_tr_state_props_impl M emptyAns q inp work).1
+
+private theorem bennett73TM_tr_halt_and_out_iff_impl {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool)
+    (q : Bennett73StateImpl k State) (inp : Option Bool) (w : Fin (k + 1) → Option Bool) :
+    (((bennett73TMImpl M emptyAns).tr q inp w).state = none ↔ ∃ v, q = .finishHalt v) ∧
+      (((bennett73TMImpl M emptyAns).tr q inp w).output.isSome = true ↔
+        ∃ v, q = .finishHalt v) :=
+  (bennett73TM_tr_state_props_impl M emptyAns q inp w).2
+
+/-- `bennett73TM M emptyAns` halts and emits output iff its source state is
+`Bennett73State.finishHalt v`. -/
+theorem bennett73TM_tr_halt_and_out_iff {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapeTM k Bool State) (emptyAns : Bool) (q : Bennett73State k State)
+    (inp : Option Bool) (work : Fin (k + 1) → Option Bool) :
+    (((bennett73TM M emptyAns).tr q inp work).state = none ↔
+        ∃ v, q = Bennett73State.finishHalt v) ∧
+      (((bennett73TM M emptyAns).tr q inp work).output.isSome = true ↔
+        ∃ v, q = Bennett73State.finishHalt v) :=
+  bennett73TM_tr_halt_and_out_iff_impl M emptyAns q inp work
 
 private theorem liftWorkAction_castSucc {k : ℕ} (w : Fin k → Option (Option Bool) × SignType)
     (h : Option (Option Bool) × SignType) (i : Fin k) :
@@ -1775,37 +2058,6 @@ private theorem bennett73TM_pre_eq {k : ℕ} {State : Type} [Fintype State]
   | revWrite r v => exact bennett73TM_pre_eq_revWrite M emptyAns r v inp w
   | finishHalt v => simp only [bennett73Tr, b73TargetPre, Option.getD_none]; rfl
 
-private theorem bennett73TM_tr_halt_and_out_iff {k : ℕ} {State : Type} [Fintype State]
-    (M : MultiTapeTM k Bool State) (emptyAns : Bool)
-    (q : Bennett73StateImpl k State) (inp : Option Bool) (w : Fin (k + 1) → Option Bool) :
-    (((bennett73TMImpl M emptyAns).tr q inp w).state = none ↔ ∃ v, q = .finishHalt v) ∧
-      (((bennett73TMImpl M emptyAns).tr q inp w).output.isSome = true ↔
-        ∃ v, q = .finishHalt v) := by
-  rw [bennett73TMImpl, tr_ofTr]
-  cases q with
-  | finishHalt _ => dsimp only [bennett73Tr]; simp
-  | boot | bootMove | fwdMove _ _ | swapCell _ _ _ _ | finishErase _ =>
-    dsimp only [bennett73Tr]; simp [histOnlyAction, moveOnlyAction]
-  | fwd _ _ =>
-    dsimp only [bennett73Tr]
-    split_ifs <;>
-      (simp only [moveOnlyAction, writeOnlyAction, reduceCtorEq, Option.isSome_none,
-         Bool.false_eq_true, false_iff, not_exists]
-       exact ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩)
-  | afterSwap _ _ rest outMode =>
-    rcases rest with ⟨restL, _⟩
-    dsimp only [bennett73Tr]
-    cases outMode with
-    | none => cases restL <;> simp [histOnlyAction]
-    | some _ => split_ifs <;> simp [histOnlyAction]
-  | decodePop _ _ bits =>
-    dsimp only [bennett73Tr]
-    cases decodeHist? (k := k) (State := State) bits.val with
-    | none => simp [moveOnlyAction]
-    | some _ => dsimp only; split_ifs <;> simp [moveOnlyAction]
-  | rev _ _ => dsimp only [bennett73Tr]; split_ifs <;> simp [histOnlyAction]
-  | revWrite _ _ => dsimp only [bennett73Tr]; split_ifs <;> simp [writeOnlyAction]
-
 /-- `bennett73TM` satisfies global local transition injectivity (needs only `NoInputClamp` along
 runs to yield `IsReversible`). -/
 private theorem bennett73TM_isReversible_of_noClamp {k : ℕ} {State : Type} [Fintype State]
@@ -1816,8 +2068,8 @@ private theorem bennett73TM_isReversible_of_noClamp {k : ℕ} {State : Type} [Fi
     (bennett73TMImpl M emptyAns).IsReversible :=
   IsReversible.of_local_witness hclamp
     (fun q₁ q₂ inp₁ inp₂ w₁ w₂ hst => by
-      have h₁ := bennett73TM_tr_halt_and_out_iff M emptyAns q₁ inp₁ w₁
-      have h₂ := bennett73TM_tr_halt_and_out_iff M emptyAns q₂ inp₂ w₂
+      have h₁ := bennett73TM_tr_halt_and_out_iff_impl M emptyAns q₁ inp₁ w₁
+      have h₂ := bennett73TM_tr_halt_and_out_iff_impl M emptyAns q₂ inp₂ w₂
       rw [Bool.eq_iff_iff, h₁.2, h₂.2, ← h₁.1, ← h₂.1, hst])
     (b73TargetMoves M emptyAns) (bennett73TM_moves_eq M emptyAns)
     (b73TargetPre M emptyAns) (bennett73TM_pre_eq M emptyAns)
@@ -2569,7 +2821,8 @@ private theorem b73_fwdStep_step1 {k : ℕ} {State : Type} [Fintype State]
       have hso : (Mbd.tr q.val c.inputSymbol c.workTapeSymbols).output.isSome = true := by
         rw [ho]
         rfl
-      exact absurd ((normalizeBoundaryTM_tr_halt_and_out_iff M emptyAns _ _ _).2.mp hso) hne_emit
+      exact absurd ((normalizeBoundaryTM_tr_halt_and_out_iff_impl M emptyAns _ _ _).2.mp hso)
+        hne_emit
   refine ⟨by rw [hc'_eq, Action.apply_state]; exact liveBdNext_spec M emptyAns r, hc'_out, ?_⟩
   rw [step_of_state (q := .fwd q.val v) rfl, b73_tr]
   dsimp only [bennett73Tr]
@@ -2957,7 +3210,7 @@ private theorem normalizeBoundaryTM_live_until_emitHalt {k : ℕ} {State : Type}
       have hst_ne : (Mbd.tr q (Mbd.runFrom (Mbd.initCfg input) m).inputSymbol
           (Mbd.runFrom (Mbd.initCfg input) m).workTapeSymbols).state ≠ none := by
         intro hnone
-        exact hne ((normalizeBoundaryTM_tr_halt_and_out_iff M emptyAns _ _ _).1.mp hnone)
+        exact hne ((normalizeBoundaryTM_tr_halt_and_out_iff_impl M emptyAns _ _ _).1.mp hnone)
       cases hns : (Mbd.tr q (Mbd.runFrom (Mbd.initCfg input) m).inputSymbol
           (Mbd.runFrom (Mbd.initCfg input) m).workTapeSymbols).state with
       | none => exact absurd hns hst_ne
@@ -2973,7 +3226,8 @@ private theorem normalizeBoundaryTM_live_until_emitHalt {k : ℕ} {State : Type}
                 (Mbd.runFrom (Mbd.initCfg input) m).workTapeSymbols).output.isSome = true := by
               change (Mbd.tr q _ _).output.isSome = true
               rw [ho]; rfl
-            exact absurd ((normalizeBoundaryTM_tr_halt_and_out_iff M emptyAns _ _ _).2.mp hso) hne
+            exact absurd
+              ((normalizeBoundaryTM_tr_halt_and_out_iff_impl M emptyAns _ _ _).2.mp hso) hne
         refine ⟨q', ?_, ?_⟩
         · rw [hstep, Action.apply_state, hns]
         · rw [hstep, Action.apply_output, hq_out, hout_none]; rfl
@@ -3628,7 +3882,8 @@ private theorem bennett73TM_spec_impl {k : ℕ} {State : Type} [Fintype State]
       (B.runFrom (B.initCfg input) T).Halted ∧
       (B.runFrom (B.initCfg input) T).output = [b] ∧
       (B.runFrom (B.initCfg input) T).workTapes = (fun _ _ => none) ∧
-      (B.runFrom (B.initCfg input) T).workTapePos = (fun _ => 0) := by
+      (B.runFrom (B.initCfg input) T).workTapePos = (fun _ => 0) ∧
+      (B.runFrom (B.initCfg input) T).inputPos = (B.initCfg input).inputPos := by
   let B := bennett73TMImpl M emptyAns
   let W := histWidth k State
   obtain ⟨hMbd_comp, _⟩ := normalizeBoundaryTM_spec_impl M emptyAns hM hempty
@@ -3645,7 +3900,10 @@ private theorem bennett73TM_spec_impl {k : ℕ} {State : Type} [Fintype State]
       by change (B.runFrom (B.initCfg input) T).output = [b]; rw [hrun_T], hT_le,
       bennett73TM_spec_space M emptyAns hm₀_le hMbd_comp hpos_bound⟩
   exact ⟨hcomp, T, hT_le, by change (B.runFrom (B.initCfg input) T).state = none; rw [hrun_T],
-    by rw [hrun_T], by rw [hrun_T], by rw [hrun_T]⟩
+    by rw [hrun_T], by rw [hrun_T], by rw [hrun_T],
+    by
+      rw [hrun_T]
+      rfl⟩
 
 /-- `normalizeBoundaryTM` unconditionally never clamps the input head on any input and any step
 count (even when `M` does not halt on `input`). -/
@@ -3666,7 +3924,8 @@ theorem bennett73TM_isReversible {k : ℕ} {State : Type} [Fintype State]
 /-- **Bennett (1973) clean reversible simulation specification**: simulating a halting decider `M`
 (running in time `t` and space `s` on `input`) via `bennett73TM M emptyAns` yields a globally
 `IsReversible` decider running in time `O(t)` and space `O(t + s)` that leaves every work tape
-blank and every work head at `0` upon halting [Bennett1973]. -/
+blank, every work head at `0`, and the input head back at its initial position upon halting
+[Bennett1973]. -/
 theorem bennett73TM_spec {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) {input : List Bool} {b : Bool} {t s : ℕ}
     (hM : M.ComputesInTimeAndSpace input [b] t s)
@@ -3680,7 +3939,9 @@ theorem bennett73TM_spec {k : ℕ} {State : Type} [Fintype State]
       ((bennett73TM M emptyAns).runFrom ((bennett73TM M emptyAns).initCfg input) T).workTapes =
         (fun _ _ => none) ∧
       ((bennett73TM M emptyAns).runFrom ((bennett73TM M emptyAns).initCfg input) T).workTapePos =
-        (fun _ => 0) :=
+        (fun _ => 0) ∧
+      ((bennett73TM M emptyAns).runFrom ((bennett73TM M emptyAns).initCfg input) T).inputPos =
+        ((bennett73TM M emptyAns).initCfg input).inputPos :=
   bennett73TM_spec_impl M emptyAns hM hempty
 
 end Bennett1973
