@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.Advice
 public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.SelfReducibilityAmplification
 public import CslibFrontier.Computability.Complexity.Classes.PH
-import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
-import CslibFrontier.Tactic.CircuitBound
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 
 /-!
 # Advice hardwiring and nonuniform quantifier elimination for `TC0Wires` and `NCⁱ`
@@ -174,27 +173,6 @@ theorem ConstDepthWires.of_advice {σ : Signature} (φ : Unbounded.signature.Hom
       simpa only [length_delimit] using hCw
     beta_reduce; omega
 
-/-- Logarithmic bound for a polynomially bounded length: if `m ≤ k * (n + 1) ^ k`, then
-`Nat.log 2 m + 1 ≤ (2 * k + 1) * (Nat.log 2 n + 1)`. -/
-private theorem nat_log_add_one_le_of_le_mul_pow {m n k : ℕ} (h : m ≤ k * (n + 1) ^ k) :
-    Nat.log 2 m + 1 ≤ (2 * k + 1) * (Nat.log 2 n + 1) := by
-  have hk2 : k ≤ 2 ^ k := Nat.lt_two_pow_self.le
-  have hn1 : n + 1 ≤ 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self one_lt_two n
-  have hm_pow : m ≤ 2 ^ (2 * k * (Nat.log 2 n + 1)) := by
-    calc m ≤ k * (n + 1) ^ k := h
-      _ ≤ 2 ^ k * (2 ^ (Nat.log 2 n + 1)) ^ k :=
-          Nat.mul_le_mul hk2 (Nat.pow_le_pow_left hn1 k)
-      _ = 2 ^ (k + k * (Nat.log 2 n + 1)) := by
-          rw [← pow_mul, ← pow_add, mul_comm (Nat.log 2 n + 1) k]
-      _ ≤ 2 ^ (2 * k * (Nat.log 2 n + 1)) := by
-          apply Nat.pow_le_pow_right (by decide)
-          have : 1 ≤ Nat.log 2 n + 1 := Nat.succ_pos _
-          nlinarith
-  have hlog : Nat.log 2 m ≤ 2 * k * (Nat.log 2 n + 1) := by
-    simpa only [Nat.log_pow one_lt_two] using Nat.log_mono_right (b := 2) hm_pow
-  have : 1 ≤ Nat.log 2 n + 1 := Nat.succ_pos _
-  nlinarith
-
 /-- Hardwiring a polynomial-length prefix in `NC i` for every `i : ℕ`, using `substituteCircuit`:
 since the prefixed input length is polynomial in `n`, its logarithm increases by at most a constant
 factor, and `substituteCircuit` adds at most `1` to depth and `2` gates. -/
@@ -204,33 +182,29 @@ theorem NC.of_prefix {i : ℕ} {L M : Language Bool} (hM : M ∈ NC i) (p : ℕ 
     L ∈ NC i := by
   obtain ⟨c, s, hs, hC⟩ := hM
   have hlen_poly : PolynomiallyBounded fun n => (p n).length + n := by fun_prop
-  obtain ⟨c₀, d₀, hcd⟩ := polynomiallyBounded_iff_le.1 hlen_poly
-  let k := max c₀ d₀
-  have hlen_le (n : ℕ) : (p n).length + n ≤ k * (n + 1) ^ k :=
-    (hcd n).trans (Nat.mul_le_mul (le_max_left c₀ d₀)
-      (Nat.pow_le_pow_right (Nat.succ_pos n) (le_max_right c₀ d₀)))
-  refine ⟨c * (2 * k + 1) ^ i + 1, fun n => s ((p n).length + n) + 2, by fun_prop, fun n => ?_⟩
+  obtain ⟨e, he⟩ := hlen_poly.exists_clog_le_mul_log
+  refine ⟨c * (e + 1) ^ i + 1, fun n => s ((p n).length + n) + 2, by fun_prop, fun n => ?_⟩
   let a : Fin (p n).length → Bool := fun j => (p n)[j]
   obtain ⟨C, hCc, hCd, hCs⟩ := hC ((p n).length + n)
   let D : Circuit signature n 1 := C.comp (substituteCircuit (prependInputs a))
   refine ⟨D, fun x => ?_, ?_, ?_⟩
-  · rw [show D.eval interpretation x = C.eval interpretation (substitute (prependInputs a) x) by
-      rw [Circuit.eval_comp, eval_substituteCircuit], hCc (substitute (prependInputs a) x),
-      slice_eq_substitute_prependInputs p h n]
+  · simp only [D, Circuit.eval_comp, eval_substituteCircuit]
+    rw [hCc (substitute (prependInputs a) x), slice_eq_substitute_prependInputs p h n]
     rfl
-  · have hlog := nat_log_add_one_le_of_le_mul_pow (hlen_le n)
+  · have hlog : Nat.log 2 ((p n).length + n) + 1 ≤ (e + 1) * (Nat.log 2 n + 1) := by
+      have hclog := (Nat.log_le_clog 2 _).trans (he n)
+      rw [Nat.add_mul, one_mul]
+      omega
     have hpow : (Nat.log 2 ((p n).length + n) + 1) ^ i ≤
-        (2 * k + 1) ^ i * (Nat.log 2 n + 1) ^ i := by
+        (e + 1) ^ i * (Nat.log 2 n + 1) ^ i := by
       rw [← mul_pow]
       exact Nat.pow_le_pow_left hlog i
     have h1 : 1 ≤ (Nat.log 2 n + 1) ^ i := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    have hDd : D.depth ≤ C.depth + 1 :=
-      (Circuit.depth_comp_le _ _).trans (Nat.add_le_add_left (depth_substituteCircuit_le _) _)
-    calc D.depth ≤ C.depth + 1 := hDd
+    calc D.depth ≤ C.depth + 1 := by circuit_bound [D]
       _ ≤ c * (Nat.log 2 ((p n).length + n) + 1) ^ i + 1 := Nat.add_le_add_right hCd 1
-      _ ≤ c * ((2 * k + 1) ^ i * (Nat.log 2 n + 1) ^ i) + 1 :=
+      _ ≤ c * ((e + 1) ^ i * (Nat.log 2 n + 1) ^ i) + 1 :=
           Nat.add_le_add_right (Nat.mul_le_mul_left c hpow) 1
-      _ ≤ (c * (2 * k + 1) ^ i + 1) * (Nat.log 2 n + 1) ^ i := by
+      _ ≤ (c * (e + 1) ^ i + 1) * (Nat.log 2 n + 1) ^ i := by
           rw [Nat.add_mul, one_mul, mul_assoc]
           exact Nat.add_le_add_left h1 _
   · simp only [D, Circuit.size_comp, size_substituteCircuit]
