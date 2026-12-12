@@ -56,7 +56,7 @@ is exposed so clients can evaluate it in the kernel with an ordinary import.
 * `Cslib.Logic.PL.VeriPB.Graph.parseDIMACSGraph`: the reader.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL.VeriPB.Graph
 
@@ -69,13 +69,13 @@ structure DimacsGraph where
   n : ℕ
   /-- The edges. -/
   edges : List (Fin n × Fin n)
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 namespace DimacsGraph
 
 /-- **The simple graph of a DIMACS graph**: `u` and `v` are adjacent when `u ≠ v` and the edge
 `(u, v)` or `(v, u)` is listed. -/
-def graph (g : DimacsGraph) : SimpleGraph (Fin g.n) :=
+@[expose] def graph (g : DimacsGraph) : SimpleGraph (Fin g.n) :=
   SimpleGraph.fromRel fun u v => (u, v) ∈ g.edges
 
 instance (g : DimacsGraph) : DecidableRel g.graph.Adj :=
@@ -90,7 +90,7 @@ end DimacsGraph
 /-- **Reading a DIMACS graph**: the header `p edge n m` or `p col n m` as the first line that is
 neither empty nor a comment, then the edge lines `e u v` with `1 ≤ u, v ≤ n`, the vertex `u` read
 as `u - 1`. Fails on a missing or malformed header and on any other line. -/
-def parseDIMACSGraph (s : String) : Option DimacsGraph :=
+@[expose] def parseDIMACSGraph (s : String) : Option DimacsGraph :=
   let vertex? (n : ℕ) (w : List Char) : Option (Fin n) :=
     (natOfChars? w).bind fun u => if h : 0 < u ∧ u ≤ n then some ⟨u - 1, by omega⟩ else none
   let edge? (n : ℕ) : List (List Char) → Option (Fin n × Fin n)
