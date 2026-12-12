@@ -72,6 +72,58 @@ open _root_.Turing _root_.Turing.CounterProgram _root_.Turing.CounterProgram.Exp
 open Cslib.Catalytic
 open CatalyticCounterProgram (Reaches)
 
+/-! ### Shared nonnegative-matrix power bounds and block-matrix powering -/
+
+/-- Entrywise upper bound for powers of a nonnegative integer matrix with entries `≤ c`. -/
+theorem natMatrix_pow_le {n c : ℕ} (A : Matrix (Fin n) (Fin n) ℕ)
+    (hA : ∀ u v, A u v ≤ c) :
+    ∀ (L : ℕ) (_ : 1 ≤ L) (u v : Fin n), (A ^ L) u v ≤ c ^ L * n ^ (L - 1)
+  | 0, hL, _, _ => absurd hL (by decide)
+  | 1, _, u, v => by simpa using hA u v
+  | L + 2, _, u, v => by
+    rw [pow_succ, Matrix.mul_apply]
+    calc ∑ w : Fin n, (A ^ (L + 1)) u w * A w v
+        ≤ ∑ _w : Fin n, (c ^ (L + 1) * n ^ L) * c :=
+          Finset.sum_le_sum fun w _ =>
+            Nat.mul_le_mul (natMatrix_pow_le A hA (L + 1) (by omega) u w) (hA w v)
+      _ = c ^ (L + 2) * n ^ (L + 1) := by
+          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, pow_succ,
+            pow_succ]
+          ring
+
+/-- Block-augmented `(K + 1) × (K + 1)` matrix powering: when the bottom row `Fin.last K` of `A`
+is identically zero, for every `L ≥ 1`, `A ^ L` has top-left block `C ^ L`, last column
+`C ^ (L - 1) *ᵥ e`, and bottom row `0`. -/
+theorem blockMatrix_pow_spec {K : ℕ} (A : Matrix (Fin (K + 1)) (Fin (K + 1)) ℕ)
+    (hlast : ∀ v : Fin (K + 1), A (Fin.last K) v = 0) :
+    let C : Matrix (Fin K) (Fin K) ℕ := Matrix.of fun u v => A u.castSucc v.castSucc
+    let e : Fin K → ℕ := fun u => A u.castSucc (Fin.last K)
+    ∀ L : ℕ, 1 ≤ L →
+      (∀ u v : Fin K, (A ^ L) u.castSucc v.castSucc = (C ^ L) u v) ∧
+      (∀ u : Fin K, (A ^ L) u.castSucc (Fin.last K) = Matrix.mulVec (C ^ (L - 1)) e u) ∧
+      (∀ v : Fin (K + 1), (A ^ L) (Fin.last K) v = 0) := by
+  intro C e L
+  induction L with
+  | zero => intro hL; omega
+  | succ L ih =>
+    intro _
+    cases L with
+    | zero =>
+      refine ⟨fun u v => by simp [C], fun u => by simp [e], fun v => by simpa using hlast v⟩
+    | succ L =>
+      obtain ⟨ihCC, ihCL, ihLast⟩ := ih (by omega)
+      refine ⟨fun u v => ?_, fun u => ?_, fun v => ?_⟩
+      · conv_lhs =>
+          rw [pow_succ, Matrix.mul_apply, Fin.sum_univ_castSucc, hlast, mul_zero, add_zero]
+        conv_rhs => rw [pow_succ, Matrix.mul_apply]
+        exact Finset.sum_congr rfl fun w _ => by rw [ihCC u w]; rfl
+      · conv_lhs =>
+          rw [pow_succ, Matrix.mul_apply, Fin.sum_univ_castSucc, hlast, mul_zero, add_zero]
+        simp only [Nat.add_sub_cancel, Matrix.mulVec, dotProduct]
+        exact Finset.sum_congr rfl fun w _ => by rw [ihCC u w]
+      · rw [pow_succ, Matrix.mul_apply]
+        exact Finset.sum_eq_zero fun w _ => by rw [ihLast w, zero_mul]
+
 /-! ### Matrix-power threshold instances, encoding, and `ZMod (2 ^ m)` bounds -/
 
 /-- An instance of the catalytic matrix-power threshold problem: an `n × n` matrix with entries in
@@ -177,33 +229,18 @@ private theorem getElem?_encode_entry (u v : Fin I.n) (b : Fin 2) :
   rw [List.getElem?_eq_getElem hlt]
   simpa [matrixBits, entryNat, u.isLt, v.isLt] using congrArg some hget
 
-private theorem toMatrix_pow_le :
-    ∀ (L : ℕ) (_ : 1 ≤ L) (u v : Fin I.n),
-      (I.toMatrix ℕ ^ L) u v ≤ 2 ^ L * I.n ^ (L - 1)
-  | 0, hL, _, _ => absurd hL (by decide)
-  | 1, _, u, v => by
-    simp only [pow_one, toMatrix, Matrix.of_apply, Nat.sub_self, pow_zero, mul_one]
-    exact Nat.le_of_lt_succ (I.entry u v).isLt
-  | L + 2, _, u, v => by
-    rw [pow_succ, Matrix.mul_apply]
-    calc ∑ w : Fin I.n, (I.toMatrix ℕ ^ (L + 1)) u w * I.toMatrix ℕ w v
-        ≤ ∑ _w : Fin I.n, (2 ^ (L + 1) * I.n ^ L) * 2 := by
-          refine Finset.sum_le_sum fun w _ => Nat.mul_le_mul
-            (toMatrix_pow_le (L + 1) (by omega) u w) ?_
-          simp only [toMatrix, Matrix.of_apply]
-          exact Nat.le_of_lt_succ (I.entry w v).isLt
-      _ = 2 ^ (L + 2) * I.n ^ (L + 1) := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, pow_succ,
-            pow_succ]
-          ring
-
 private theorem toMatrix_pow_lt_two_pow_bitWidth (u v : Fin I.n) :
     (I.toMatrix ℕ ^ (2 ^ Nat.clog 2 I.steps)) u v < 2 ^ I.bitWidth := by
   let L := 2 ^ Nat.clog 2 I.steps
   have hLpos : 1 ≤ L := Nat.one_le_pow _ _ (by decide)
   have hnle : I.n ≤ 2 ^ Nat.clog 2 I.n := Nat.le_pow_clog (by decide) I.n
+  have hle2 : ∀ a b, I.toMatrix ℕ a b ≤ 2 := fun a b => Nat.le_of_lt_succ (I.entry a b).isLt
+  have hpow : ∀ (M : Matrix (Fin I.n) (Fin I.n) ℕ), (∀ a b, M a b ≤ 2) →
+      ∀ (r : ℕ) (_ : 1 ≤ r) (a b : Fin I.n), (M ^ r) a b ≤ 2 ^ r * I.n ^ (r - 1) := by
+    intro M hM r hr a b
+    exact Cslib.Complexity.natMatrix_pow_le M hM r hr a b
   calc (I.toMatrix ℕ ^ L) u v
-      ≤ 2 ^ L * I.n ^ (L - 1) := I.toMatrix_pow_le L hLpos u v
+      ≤ 2 ^ L * I.n ^ (L - 1) := hpow (I.toMatrix ℕ) hle2 L hLpos u v
     _ ≤ 2 ^ L * I.n ^ L := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right I.n_pos (by omega))
     _ ≤ 2 ^ L * (2 ^ Nat.clog 2 I.n) ^ L := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hnle L)
     _ = 2 ^ (L * (Nat.clog 2 I.n + 1)) := by
@@ -213,22 +250,17 @@ private theorem toMatrix_pow_lt_two_pow_bitWidth (u v : Fin I.n) :
     _ < 2 ^ I.bitWidth := by
         exact Nat.pow_lt_pow_right (by decide) (by dsimp only [bitWidth, L]; omega)
 
-private theorem map_toMatrix_pow (m : ℕ) :
-    ∀ (L : ℕ) (u v : Fin I.n),
-      (I.toMatrix (ZMod m) ^ L) u v = ((I.toMatrix ℕ ^ L) u v : ZMod m)
-  | 0, u, v => by simp only [pow_zero, Matrix.one_apply]; split_ifs <;> simp
-  | L + 1, u, v => by
-    rw [pow_succ, pow_succ, Matrix.mul_apply, Matrix.mul_apply, Nat.cast_sum]
-    refine Finset.sum_congr rfl fun w _ => ?_
-    rw [map_toMatrix_pow m L u w, Nat.cast_mul]
-    rfl
-
 private theorem zmod_toMatrix_pow_val (u v : Fin I.n) :
     ((I.toMatrix (ZMod (2 ^ I.bitWidth)) ^ (2 ^ Nat.clog 2 I.steps)) u v).val =
       (I.toMatrix ℕ ^ (2 ^ Nat.clog 2 I.steps)) u v := by
   have : NeZero (2 ^ I.bitWidth) := ⟨(Nat.two_pow_pos _).ne'⟩
-  rw [I.map_toMatrix_pow, ZMod.val_natCast,
-    Nat.mod_eq_of_lt (I.toMatrix_pow_lt_two_pow_bitWidth u v)]
+  have hmat : I.toMatrix (ZMod (2 ^ I.bitWidth)) =
+      (I.toMatrix ℕ).map (Nat.castRingHom (ZMod (2 ^ I.bitWidth))) := by
+    ext a b
+    rfl
+  rw [hmat, ← Matrix.map_pow, Matrix.map_apply]
+  change (((I.toMatrix ℕ ^ (2 ^ Nat.clog 2 I.steps)) u v : ℕ) : ZMod (2 ^ I.bitWidth)).val = _
+  rw [ZMod.val_natCast, Nat.mod_eq_of_lt (I.toMatrix_pow_lt_two_pow_bitWidth u v)]
 
 end MatPowThresholdInstance
 
@@ -250,53 +282,6 @@ end MatPowThresholdInstance
 @[simp] theorem mem_MatPowThreshold (I : MatPowThresholdInstance) :
     I ∈ MatPowThreshold ↔ 2 ^ I.thr < (I.toMatrix ℕ ^ (2 ^ Nat.clog 2 I.steps)) I.s I.t :=
   Iff.rfl
-
-/-! ### Bit-level threshold criterion and arithmetic helpers -/
-
-/-- Exact binary threshold characterization for any `x < 2 ^ m` and `thr < m`:
-`2 ^ thr < x` iff either some bit `j > thr` is set, or bit `thr` is set and some bit `j < thr` is
-set. -/
-private theorem two_pow_lt_iff_testBit {m thr x : ℕ} (hx : x < 2 ^ m) (hthr : thr < m) :
-    2 ^ thr < x ↔
-      (∃ j : Fin m, thr < j.val ∧ x.testBit j.val = true) ∨
-      (x.testBit thr = true ∧ ∃ j : Fin m, j.val < thr ∧ x.testBit j.val = true) := by
-  have hgt_iff : (∃ j : Fin m, thr < j.val ∧ x.testBit j.val = true) ↔ 2 ^ (thr + 1) ≤ x := by
-    refine ⟨fun ⟨j, hj, htb⟩ =>
-      (Nat.pow_le_pow_right (by decide) (by omega)).trans (Nat.ge_two_pow_of_testBit htb),
-      fun hle => ?_⟩
-    have htb := Nat.testBit_log2 (Nat.div_pos hle (Nat.two_pow_pos _)).ne'
-    rw [Nat.testBit_div_two_pow] at htb
-    have hlt_m : (x / 2 ^ (thr + 1)).log2 + (thr + 1) < m :=
-      (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp
-        (lt_of_le_of_lt (Nat.ge_two_pow_of_testBit htb) hx)
-    exact ⟨⟨(x / 2 ^ (thr + 1)).log2 + (thr + 1), hlt_m⟩, by dsimp only; omega, htb⟩
-  have hlo_iff : (∃ j : Fin m, j.val < thr ∧ x.testBit j.val = true) ↔ 0 < x % 2 ^ thr := by
-    refine ⟨fun ⟨j, hj, htb⟩ => Nat.pos_of_ne_zero fun h0 => ?_, fun hpos => ?_⟩
-    · have h : (x % 2 ^ thr).testBit j.val = true := by
-        rwa [Nat.testBit_mod_two_pow, decide_eq_true hj, Bool.true_and]
-      simp [h0] at h
-    · have htb := Nat.testBit_log2 hpos.ne'
-      rw [Nat.testBit_mod_two_pow, Bool.and_eq_true, decide_eq_true_eq] at htb
-      exact ⟨⟨(x % 2 ^ thr).log2, by omega⟩, htb.1, htb.2⟩
-  rw [hgt_iff, hlo_iff]
-  have hdiv : x = 2 ^ thr * (x / 2 ^ thr) + x % 2 ^ thr := (Nat.div_add_mod x (2 ^ thr)).symm
-  have hrem : x % 2 ^ thr < 2 ^ thr := Nat.mod_lt x (Nat.two_pow_pos thr)
-  have htb_thr : x.testBit thr = true ↔ (x / 2 ^ thr) % 2 = 1 := by
-    rw [Nat.testBit, Nat.shiftRight_eq_div_pow]
-    rcases Nat.mod_two_eq_zero_or_one (x / 2 ^ thr) with h | h <;> simp [h]
-  rw [htb_thr, pow_succ]
-  constructor
-  · intro hlt
-    by_cases hge : 2 ^ thr * 2 ≤ x
-    · exact Or.inl hge
-    · right
-      have hq : x / 2 ^ thr = 1 := Nat.div_eq_of_lt_le (by omega) (by omega)
-      exact ⟨by simp [hq], by rw [hq, mul_one] at hdiv; omega⟩
-  · rintro (hge | ⟨hq, hmod⟩)
-    · have := Nat.two_pow_pos thr
-      omega
-    · have hqpos : 1 ≤ x / 2 ^ thr := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hq
-      nlinarith
 
 /-! ### Bit-level layout of `2 * d + 1` catalytic `n × n` matrices over `ZMod (2 ^ m)` -/
 
@@ -366,54 +351,6 @@ private theorem cat_eq_of_decodeMats_eq {n d m : ℕ} (hn : 0 < n) (hm : 0 < m)
       simpa [entryBits, hidx] using congrFun hbits ⟨b, Nat.mod_lt _ hm⟩
     · exact htail idx (by omega)
   simpa [List.getD_eq_getElem?_getD, h1, h2] using hgetD
-
-private def encodeFrame (f : MatPowFrame) : ℕ :=
-  (if f.whichTarget then 18 else 0) + (if f.sign then 9 else 0) + f.phase.val
-
-private def encodeStack : List MatPowFrame → ℕ
-  | [] => 0
-  | f :: rest => encodeStack rest * 37 + (encodeFrame f + 1)
-
-private theorem encodeFrame_lt (f : MatPowFrame) : encodeFrame f < 36 := by
-  have := f.phase.isLt
-  unfold encodeFrame
-  cases f.whichTarget <;> cases f.sign <;> simp <;> omega
-
-private theorem encodeFrame_div_9_mod_2 (f : MatPowFrame) :
-    encodeFrame f / 9 % 2 = if f.sign then 1 else 0 := by
-  have := f.phase.isLt
-  unfold encodeFrame
-  cases f.whichTarget <;> cases f.sign <;> simp <;> omega
-
-private theorem encodeFrame_mod_9 (f : MatPowFrame) : encodeFrame f % 9 = f.phase.val := by
-  have := f.phase.isLt
-  unfold encodeFrame
-  cases f.whichTarget <;> cases f.sign <;> simp <;> omega
-
-private theorem encodeStack_cons_pos (f : MatPowFrame) (rest : List MatPowFrame) :
-    0 < encodeStack (f :: rest) := by
-  simp [encodeStack]
-
-private theorem encodeStack_cons_mod (f : MatPowFrame) (rest : List MatPowFrame) :
-    encodeStack (f :: rest) % 37 - 1 = encodeFrame f := by
-  have hlt := encodeFrame_lt f
-  simp only [encodeStack]
-  rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt (by omega)]
-  omega
-
-private theorem encodeStack_cons_div (f : MatPowFrame) (rest : List MatPowFrame) :
-    encodeStack (f :: rest) / 37 = encodeStack rest := by
-  have hlt := encodeFrame_lt f
-  simp only [encodeStack]
-  rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt (by omega), Nat.add_zero]
-
-private theorem encodeStack_lt_pow : ∀ st : List MatPowFrame, encodeStack st < 37 ^ st.length
-  | [] => by simp [encodeStack]
-  | f :: rest => by
-    have ih := encodeStack_lt_pow rest
-    have hf := encodeFrame_lt f
-    simp only [encodeStack, List.length_cons, pow_succ]
-    nlinarith
 
 /-! ### The 117-instruction, 28-register catalytic counter program for `MatPowThreshold` -/
 
@@ -1352,16 +1289,17 @@ private theorem reaches_addMulBlock {w : List Bool} {B n d m dst regA regB : ℕ
 
 private theorem encodeStack_push_le {B d : ℕ} {f : MatPowFrame} {rest : List MatPowFrame}
     (h37B : 37 ^ (d + 1) ≤ B) (hlen : rest.length ≤ d) :
-    encodeStack (f :: rest) ≤ B := by
-  have h1 := encodeStack_lt_pow (f :: rest)
+    encodeMatPowStack (f :: rest) ≤ B := by
+  have h1 := encodeStackBase_lt_pow (B := 37) (enc := encodeMatPowFrame)
+    (fun g => Nat.succ_lt_succ (encodeMatPowFrame_lt g)) (f :: rest)
   rw [List.length_cons] at h1
   exact (h1.le.trans (Nat.pow_le_pow_right (by omega) (by omega))).trans h37B
 
 private theorem encodeStack_push_next (wT sgn : Bool) {ph : ℕ} (hph : ph < 8)
     (rest : List MatPowFrame) :
-    encodeStack rest * 37 + (encodeFrame ⟨wT, sgn, ⟨ph, by omega⟩⟩ + 2) =
-      encodeStack (⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest) := by
-  cases wT <;> cases sgn <;> simp [encodeStack, encodeFrame] <;> omega
+    encodeMatPowStack rest * 37 + (encodeMatPowFrame ⟨wT, sgn, ⟨ph, by omega⟩⟩ + 2) =
+      encodeMatPowStack (⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest) := by
+  cases wT <;> cases sgn <;> simp [encodeMatPowStack, encodeStackBase, encodeMatPowFrame] <;> omega
 
 /-- Even phase (`ph ∈ {0, 2, 4, 6}`) of `reaches_matPow_oneStep_succ` (`60 → 46`): runs
 `addMulBlock` and advances the frame phase by `+ 1`. -/
@@ -1370,8 +1308,8 @@ private theorem reaches_matPow_succ_even (I : MatPowThresholdInstance) {B k' : �
     (rest : List MatPowFrame)
     (hk : Nat.clog 2 I.steps - rest.length = k' + 1) (r58 : List ℕ) (cat : List Bool)
     (hB58 : ∀ x ∈ r58, x ≤ B) (hlen58 : r58.length = 28) (hI : InstanceRegs I r58)
-    (h58_15 : r58.getD 15 0 = encodeStack rest) (h58_16 : r58.getD 16 0 = rest.length)
-    (h58_17 : r58.getD 17 0 = encodeFrame ⟨wT, sgn, ⟨ph, by omega⟩⟩)
+    (h58_15 : r58.getD 15 0 = encodeMatPowStack rest) (h58_16 : r58.getD 16 0 = rest.length)
+    (h58_17 : r58.getD 17 0 = encodeMatPowFrame ⟨wT, sgn, ⟨ph, by omega⟩⟩)
     (h58_18 : r58.getD 18 0 = (matPowTarget (Nat.clog 2 I.steps) rest.length wT).val)
     (h58_19 : r58.getD 19 0 = 2 * k' + 1) (h58_20 : r58.getD 20 0 = 2 * k' + 2)
     (hclen : (2 * Nat.clog 2 I.steps + 1) * I.n * I.n * I.bitWidth ≤ cat.length) :
@@ -1384,7 +1322,7 @@ private theorem reaches_matPow_succ_even (I : MatPowThresholdInstance) {B k' : �
         ⟨60, r58, cat⟩ ⟨46, regs', cat'⟩ ∧
       (∀ x ∈ regs', x ≤ B) ∧ regs'.length = 28 ∧
       (∀ i < 15, regs'.getD i 0 = r58.getD i 0) ∧
-      regs'.getD 15 0 = encodeStack (⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest) ∧
+      regs'.getD 15 0 = encodeMatPowStack (⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest) ∧
       regs'.getD 16 0 = rest.length ∧
       cat'.length = cat.length ∧
       decodeMats I.n d m cat' =
@@ -1395,12 +1333,12 @@ private theorem reaches_matPow_succ_even (I : MatPowThresholdInstance) {B k' : �
       (∀ idx, (2 * d + 1) * I.n * I.n * m ≤ idx →
         cat'.getD idx false = cat.getD idx false) := by
   intro d m opSgn dstFin
-  have hph_m : encodeFrame ⟨wT, sgn, ⟨ph, by omega⟩⟩ % 9 = ph := encodeFrame_mod_9 _
-  have hsgn_div : encodeFrame ⟨wT, sgn, ⟨ph, by omega⟩⟩ / 9 % 2 = if sgn then 1 else 0 :=
-    encodeFrame_div_9_mod_2 _
+  have hph_m : encodeMatPowFrame ⟨wT, sgn, ⟨ph, by omega⟩⟩ % 9 = ph := encodeMatPowFrame_mod_9 _
+  have hsgn_div : encodeMatPowFrame ⟨wT, sgn, ⟨ph, by omega⟩⟩ / 9 % 2 = if sgn then 1 else 0 :=
+    encodeMatPowFrame_div_9_mod_2 _
   have hdisj : dstFin.val ≠ 2 * k' + 1 ∧ dstFin.val ≠ 2 * k' + 2 := by
-    simp only [dstFin, matPowTarget]
-    split_ifs <;> simp <;> omega
+    have hd := matPowTarget_disjoint wT (by omega) hk
+    exact ⟨fun h => hd.1 (Fin.ext h), fun h => hd.2 (Fin.ext h)⟩
   have hopB : (if opSgn then 1 else 0) ≤ B := by cases opSgn <;> simp [hMB.one_le]
   have hto63 : matPowThresholdCatProgram.Reaches I.encode (matPowThresholdCatProgram.Running B)
       ⟨60, r58, cat⟩ ⟨63, r58.set 21 (if opSgn then 1 else 0), cat⟩ := by
@@ -1429,7 +1367,7 @@ private theorem reaches_matPow_succ_even (I : MatPowThresholdInstance) {B k' : �
   have hlen63 : (r58.set 21 (if opSgn then 1 else 0)).length = 28 := by simp [hlen58]
   obtain ⟨hs63, hB92, hlen92, hne92, hself92⟩ := Reaches.assign_bound
     (P := matPowThresholdCatProgram) (w := I.encode) (cat := cat)
-    (v := encodeStack (⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest)) hB63 hlen63
+    (v := encodeMatPowStack (⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest)) hB63 hlen63
     (show matPowThresholdCatProgram.instr 63 = _ from rfl)
     (by simp only [eval_add, eval_mul, eval_reg, eval_const, List.getD_set_ne (show 21 ≠ 15 by
       decide), List.getD_set_ne (show 21 ≠ 17 by decide), h58_15, h58_17,
@@ -1460,8 +1398,8 @@ private theorem reaches_matPow_succ_odd {w : List Bool} {B d : ℕ}
     (rest : List MatPowFrame) (hrest : rest.length < d)
     (r58 : List ℕ) (cat : List Bool)
     (hB58 : ∀ x ∈ r58, x ≤ B) (hlen58 : r58.length = 28)
-    (h58_15 : r58.getD 15 0 = encodeStack rest) (h58_16 : r58.getD 16 0 = rest.length)
-    (h58_17 : r58.getD 17 0 = encodeFrame ⟨wT, sgn, ⟨ph, by omega⟩⟩) :
+    (h58_15 : r58.getD 15 0 = encodeMatPowStack rest) (h58_16 : r58.getD 16 0 = rest.length)
+    (h58_17 : r58.getD 17 0 = encodeMatPowFrame ⟨wT, sgn, ⟨ph, by omega⟩⟩) :
     let cw := decide (ph = 3 ∨ ph = 7)
     let cs := decide (ph = 1 ∨ ph = 3)
     ∃ regs',
@@ -1470,11 +1408,11 @@ private theorem reaches_matPow_succ_odd {w : List Bool} {B d : ℕ}
       (∀ x ∈ regs', x ≤ B) ∧ regs'.length = 28 ∧
       (∀ i < 15, regs'.getD i 0 = r58.getD i 0) ∧
       regs'.getD 15 0 =
-        encodeStack (⟨cw, cs, ⟨0, by decide⟩⟩ :: ⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest) ∧
+        encodeMatPowStack (⟨cw, cs, ⟨0, by decide⟩⟩ :: ⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest) ∧
       regs'.getD 16 0 = rest.length + 1 := by
   intro cw cs
-  have hph_m : encodeFrame ⟨wT, sgn, ⟨ph, by omega⟩⟩ % 9 = ph := encodeFrame_mod_9 _
-  let s1 := encodeStack (⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest)
+  have hph_m : encodeMatPowFrame ⟨wT, sgn, ⟨ph, by omega⟩⟩ % 9 = ph := encodeMatPowFrame_mod_9 _
+  let s1 := encodeMatPowStack (⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest)
   obtain ⟨hs64, hB65, hlen65, hne65, hself65⟩ := Reaches.assign_bound
     (P := matPowThresholdCatProgram) (w := w) (cat := cat) (v := s1) hB58 hlen58
     (show matPowThresholdCatProgram.instr 64 = _ from rfl)
@@ -1482,7 +1420,7 @@ private theorem reaches_matPow_succ_odd {w : List Bool} {B d : ℕ}
       encodeStack_push_next wT sgn hph8 rest, s1])
     (encodeStack_push_le h37B (by omega))
   let r65 := r58.set 15 s1
-  let s2 := encodeStack (⟨cw, cs, ⟨0, by decide⟩⟩ :: ⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest)
+  let s2 := encodeMatPowStack (⟨cw, cs, ⟨0, by decide⟩⟩ :: ⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest)
   have h65_ph : r65.getD 17 0 % 9 = ph := by rw [hne65 17 (by decide), h58_17, hph_m]
   have hs2_le : s2 ≤ B := encodeStack_push_le h37B (by simp only [List.length_cons]; omega)
   have hto72 : matPowThresholdCatProgram.Reaches w (matPowThresholdCatProgram.Running B)
@@ -1523,39 +1461,13 @@ private theorem reaches_matPow_succ_odd {w : List Bool} {B d : ℕ}
       ((List.getD_set_ne (by omega)).trans (hne65 i (by omega))),
     (hne' 15 (by decide)).trans (List.getD_set_self (by simp [r65, hlen58])), hself' (by decide)⟩
 
-private theorem matPowIterStep_succ_eq {n m : ℕ} (A : Matrix (Fin n) (Fin n) (ZMod (2 ^ m)))
-    (d k' : ℕ) (wT sgn : Bool) {ph : ℕ} (hph : ph < 9) (rest : List MatPowFrame)
-    (hk : d - rest.length = k' + 1) (S : Fin (2 * d + 1) → Matrix (Fin n) (Fin n) (ZMod (2 ^ m))) :
-    matPowIterStep A d (⟨wT, sgn, ⟨ph, hph⟩⟩ :: rest, S) =
-      let dst := matPowTarget d rest.length wT
-      let a : Fin (2 * d + 1) := ⟨2 * k' + 1, by omega⟩
-      let b : Fin (2 * d + 1) := ⟨2 * k' + 2, by omega⟩
-      if h8 : ph < 8 then
-        if ph % 2 = 0 then
-          let opSgn := if ph / 2 % 2 = 0 then sgn else !sgn
-          (⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest,
-           Function.update S dst (S dst + signedOne opSgn * (S a * S b)))
-        else
-          let cw := decide (ph = 3 ∨ ph = 7)
-          let cs := decide (ph = 1 ∨ ph = 3)
-          (⟨cw, cs, ⟨0, by decide⟩⟩ :: ⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest, S)
-      else (rest, S) := by
-  dsimp only [matPowIterStep]
-  split
-  · omega
-  · rename_i k'' hk''
-    obtain rfl : k'' = k' := by omega
-    have hph9 : ph = 0 ∨ ph = 1 ∨ ph = 2 ∨ ph = 3 ∨ ph = 4 ∨
-        ph = 5 ∨ ph = 6 ∨ ph = 7 ∨ ph = 8 := by omega
-    rcases hph9 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
-
 private theorem reaches_matPow_oneStep_succ (I : MatPowThresholdInstance) {B k' : ℕ}
     (hMB : MatPowBounds I B) (f : MatPowFrame) (rest : List MatPowFrame)
     (hk : Nat.clog 2 I.steps - rest.length = k' + 1)
     (r54 : List ℕ) (cat : List Bool)
     (hB54 : ∀ x ∈ r54, x ≤ B) (hlen54 : r54.length = 28) (hI : InstanceRegs I r54)
-    (h54_15 : r54.getD 15 0 = encodeStack rest) (h54_16 : r54.getD 16 0 = rest.length)
-    (h54_17 : r54.getD 17 0 = encodeFrame f)
+    (h54_15 : r54.getD 15 0 = encodeMatPowStack rest) (h54_16 : r54.getD 16 0 = rest.length)
+    (h54_17 : r54.getD 17 0 = encodeMatPowFrame f)
     (h54_18 : r54.getD 18 0 = (matPowTarget (Nat.clog 2 I.steps) rest.length f.whichTarget).val)
     (hclen : (2 * Nat.clog 2 I.steps + 1) * I.n * I.n * I.bitWidth ≤ cat.length) :
     let d := Nat.clog 2 I.steps
@@ -1566,7 +1478,7 @@ private theorem reaches_matPow_oneStep_succ (I : MatPowThresholdInstance) {B k' 
         ⟨54, r54, cat⟩ ⟨46, regs', cat'⟩ ∧
       (∀ x ∈ regs', x ≤ B) ∧ regs'.length = 28 ∧
       (∀ i < 15, regs'.getD i 0 = r54.getD i 0) ∧
-      regs'.getD 15 0 = encodeStack res.1 ∧
+      regs'.getD 15 0 = encodeMatPowStack res.1 ∧
       (res.1 ≠ [] → regs'.getD 16 0 = res.1.length - 1) ∧
       cat'.length = cat.length ∧
       decodeMats I.n d m cat' = res.2 ∧
@@ -1587,9 +1499,9 @@ private theorem reaches_matPow_oneStep_succ (I : MatPowThresholdInstance) {B k' 
       hI.r6, h54_16, hk, Nat.add_sub_cancel]) (by omega)
   have h58_lt15 (i : ℕ) (hi : i < 15) : _ = r54.getD i 0 := h58_ne i (by omega) (by omega)
   have hI58 : InstanceRegs I _ := hI.of_eq 15 (by decide) h58_lt15
-  have h58_15 : _ = encodeStack rest := (h58_ne 15 (by decide) (by decide)).trans h54_15
+  have h58_15 : _ = encodeMatPowStack rest := (h58_ne 15 (by decide) (by decide)).trans h54_15
   have h58_16 : _ = rest.length := (h58_ne 16 (by decide) (by decide)).trans h54_16
-  have h58_17 : _ = encodeFrame f := (h58_ne 17 (by decide) (by decide)).trans h54_17
+  have h58_17 : _ = encodeMatPowFrame f := (h58_ne 17 (by decide) (by decide)).trans h54_17
   have h58_18 : _ = (matPowTarget d rest.length f.whichTarget).val :=
     (h58_ne 18 (by decide) (by decide)).trans h54_18
   have hpre58 := hs54.trans hs567
@@ -1597,7 +1509,7 @@ private theorem reaches_matPow_oneStep_succ (I : MatPowThresholdInstance) {B k' 
   have hres_def := matPowIterStep_succ_eq (I.toMatrix (ZMod (2 ^ m))) d k' wT sgn hph rest hk
     (decodeMats I.n d m cat)
   change res = _ at hres_def
-  have hph_m : encodeFrame ⟨wT, sgn, ⟨ph, hph⟩⟩ % 9 = ph := encodeFrame_mod_9 _
+  have hph_m : encodeMatPowFrame ⟨wT, sgn, ⟨ph, hph⟩⟩ % 9 = ph := encodeMatPowFrame_mod_9 _
   have hs58 := mp_lt (w := I.encode) (cat := cat) hB58 hlen58
     (show matPowThresholdCatProgram.instr 58 = _ from rfl) (dst := if ph < 8 then 59 else 73)
     (by simp only [eval_mod, eval_reg, eval_const, h58_17, hph_m])
@@ -1644,13 +1556,10 @@ private theorem reaches_matPow_target {w : List Bool} {B d : ℕ}
     (r49 : List ℕ) (cat : List Bool)
     (hB49 : ∀ x ∈ r49, x ≤ B) (hlen49 : r49.length = 28)
     (h6 : r49.getD 6 0 = d) (h49_16 : r49.getD 16 0 = rest.length)
-    (h49_17 : r49.getD 17 0 = encodeFrame f) :
+    (h49_17 : r49.getD 17 0 = encodeMatPowFrame f) :
     matPowThresholdCatProgram.Reaches w (matPowThresholdCatProgram.Running B)
       ⟨49, r49, cat⟩ ⟨54, r49.set 18 (matPowTarget d rest.length f.whichTarget).val, cat⟩ := by
-  have hwT_div : encodeFrame f / 18 = if f.whichTarget then 1 else 0 := by
-    have := f.phase.isLt
-    unfold encodeFrame
-    cases f.whichTarget <;> cases f.sign <;> simp <;> omega
+  have hwT_div := encodeMatPowFrame_div_18 f
   by_cases hr0 : rest.length = 0
   · have hs49 := mp_lt (w := w) (cat := cat) hB49 hlen49
       (show matPowThresholdCatProgram.instr 49 = _ from rfl) (dst := 50)
@@ -1682,8 +1591,8 @@ private theorem reaches_matPow_leaf_step (I : MatPowThresholdInstance) {B : ℕ}
     (hMB : MatPowBounds I B) (f : MatPowFrame) (rest : List MatPowFrame)
     (hk : Nat.clog 2 I.steps - rest.length = 0) (r54 : List ℕ) (cat : List Bool)
     (hB54 : ∀ x ∈ r54, x ≤ B) (hlen54 : r54.length = 28) (hI : InstanceRegs I r54)
-    (h54_15 : r54.getD 15 0 = encodeStack rest) (h54_16 : r54.getD 16 0 = rest.length)
-    (h54_17 : r54.getD 17 0 = encodeFrame f)
+    (h54_15 : r54.getD 15 0 = encodeMatPowStack rest) (h54_16 : r54.getD 16 0 = rest.length)
+    (h54_17 : r54.getD 17 0 = encodeMatPowFrame f)
     (h54_18 : r54.getD 18 0 = (matPowTarget (Nat.clog 2 I.steps) rest.length f.whichTarget).val)
     (hclen : (2 * Nat.clog 2 I.steps + 1) * I.n * I.n * I.bitWidth ≤ cat.length) :
     let d := Nat.clog 2 I.steps
@@ -1694,7 +1603,7 @@ private theorem reaches_matPow_leaf_step (I : MatPowThresholdInstance) {B : ℕ}
         ⟨54, r54, cat⟩ ⟨46, regs', cat'⟩ ∧
       (∀ x ∈ regs', x ≤ B) ∧ regs'.length = 28 ∧
       (∀ i < 15, regs'.getD i 0 = r54.getD i 0) ∧
-      regs'.getD 15 0 = encodeStack res.1 ∧
+      regs'.getD 15 0 = encodeMatPowStack res.1 ∧
       (res.1 ≠ [] → regs'.getD 16 0 = res.1.length - 1) ∧
       cat'.length = cat.length ∧
       decodeMats I.n d m cat' = res.2 ∧
@@ -1702,11 +1611,8 @@ private theorem reaches_matPow_leaf_step (I : MatPowThresholdInstance) {B : ℕ}
   intro d m res
   let dstFin := matPowTarget d rest.length f.whichTarget
   have hres_eq : res = (rest, Function.update (decodeMats I.n d m cat) dstFin
-      (decodeMats I.n d m cat dstFin + signedOne f.sign * I.toMatrix (ZMod (2 ^ m)))) := by
-    dsimp only [res, matPowIterStep]
-    split
-    · rfl
-    · omega
+      (decodeMats I.n d m cat dstFin + signedOne f.sign * I.toMatrix (ZMod (2 ^ m)))) :=
+    matPowIterStep_eq_zero _ d f rest _ hk
   have hs54 := mp_lt (w := I.encode) (cat := cat) hB54 hlen54
     (show matPowThresholdCatProgram.instr 54 = _ from rfl) (dst := 55)
     (by simp only [eval_const, eval_sub, eval_reg, hI.r6, h54_16, hk, Nat.lt_irrefl, ↓reduceIte])
@@ -1714,7 +1620,7 @@ private theorem reaches_matPow_leaf_step (I : MatPowThresholdInstance) {B : ℕ}
     (P := matPowThresholdCatProgram) (w := I.encode) (cat := cat)
     (v := if f.sign then 1 else 0) hB54 hlen54
     (show matPowThresholdCatProgram.instr 55 = _ from rfl)
-    (by simp only [eval_mod, eval_div, eval_reg, eval_const, h54_17, encodeFrame_div_9_mod_2])
+    (by simp only [eval_mod, eval_div, eval_reg, eval_const, h54_17, encodeMatPowFrame_div_9_mod_2])
     (by cases f.sign <;> simp [hMB.one_le])
   obtain ⟨r73, cat', hleaf, hB73, hlen73, hreg73, hcl', hmat', hoth'⟩ :=
     reaches_leafBlock I dstFin.isLt hMB.one_le f.sign
@@ -1739,7 +1645,7 @@ private theorem reaches_matPow_oneStep (I : MatPowThresholdInstance) {B : ℕ}
     (hMB : MatPowBounds I B) (f : MatPowFrame) (rest : List MatPowFrame)
     (hrest : rest.length ≤ Nat.clog 2 I.steps) (regs : List ℕ) (cat : List Bool)
     (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = 28) (hI : InstanceRegs I regs)
-    (h15 : regs.getD 15 0 = encodeStack (f :: rest)) (h16 : regs.getD 16 0 = rest.length)
+    (h15 : regs.getD 15 0 = encodeMatPowStack (f :: rest)) (h16 : regs.getD 16 0 = rest.length)
     (hclen : (2 * Nat.clog 2 I.steps + 1) * I.n * I.n * I.bitWidth ≤ cat.length) :
     let d := Nat.clog 2 I.steps
     let m := I.bitWidth
@@ -1749,35 +1655,40 @@ private theorem reaches_matPow_oneStep (I : MatPowThresholdInstance) {B : ℕ}
         ⟨46, regs, cat⟩ ⟨46, regs', cat'⟩ ∧
       (∀ x ∈ regs', x ≤ B) ∧ regs'.length = 28 ∧
       (∀ i < 15, regs'.getD i 0 = regs.getD i 0) ∧
-      regs'.getD 15 0 = encodeStack res.1 ∧
+      regs'.getD 15 0 = encodeMatPowStack res.1 ∧
       (res.1 ≠ [] → regs'.getD 16 0 = res.1.length - 1) ∧
       cat'.length = cat.length ∧
       decodeMats I.n d m cat' = res.2 ∧
       (∀ idx, (2 * d + 1) * I.n * I.n * m ≤ idx → cat'.getD idx false = cat.getD idx false) := by
   intro d m res
-  have hfB : encodeFrame f ≤ B := by
-    have hflt := encodeFrame_lt f
+  have hfB : encodeMatPowFrame f ≤ B := by
+    have hflt := encodeMatPowFrame_lt f
     have h37 : 37 ≤ 37 ^ (Nat.clog 2 I.steps + 1) := Nat.le_self_pow (Nat.succ_ne_zero _) 37
     have := hMB.pow37_le
     omega
-  have hrest_B : encodeStack rest ≤ B :=
-    ((encodeStack_lt_pow rest).le.trans (Nat.pow_le_pow_right (by omega) (by omega))).trans
-      hMB.pow37_le
+  have hrest_B : encodeMatPowStack rest ≤ B :=
+    ((encodeStackBase_lt_pow (B := 37) (enc := encodeMatPowFrame)
+      (fun g => Nat.succ_lt_succ (encodeMatPowFrame_lt g)) rest).le.trans
+        (Nat.pow_le_pow_right (by omega) (by omega))).trans hMB.pow37_le
+  have hf37 : encodeMatPowFrame f + 1 < 37 := Nat.succ_lt_succ (encodeMatPowFrame_lt f)
   have hs46 := mp_lt (w := I.encode) (cat := cat) hB hlen
     (show matPowThresholdCatProgram.instr 46 = _ from rfl) (dst := 47)
-    (by simp only [eval_const, eval_reg, h15, encodeStack_cons_pos, ↓reduceIte])
+    (by simp only [eval_const, eval_reg, h15, encodeMatPowStack, encodeStackBase_cons_pos,
+      ↓reduceIte])
   obtain ⟨hs478, hB49, hlen49, h49_ne, h49_17, h49_15⟩ := Reaches.assign_pair (w := I.encode)
-    (cat := cat) (v₁ := encodeFrame f) (v₂ := encodeStack rest) hB hlen
+    (cat := cat) (v₁ := encodeMatPowFrame f) (v₂ := encodeMatPowStack rest) hB hlen
     (show matPowThresholdCatProgram.instr 47 = _ from rfl)
     (show matPowThresholdCatProgram.instr 48 = _ from rfl)
-    (by simp only [eval_sub, eval_mod, eval_reg, eval_const, h15, encodeStack_cons_mod]) hfB
+    (by simp only [eval_sub, eval_mod, eval_reg, eval_const, h15, encodeMatPowStack,
+      encodeStackBase_cons_mod hf37]) hfB
     (by simp only [eval_div, eval_reg, eval_const, List.getD_set_ne (show 17 ≠ 15 by decide),
-      h15, encodeStack_cons_div]) hrest_B
+      h15, encodeMatPowStack, encodeStackBase_cons_div hf37]) hrest_B
   let dstFin := matPowTarget d rest.length f.whichTarget
   have hto54 := reaches_matPow_target (w := I.encode) f rest hrest _ cat hB49 hlen49
     ((h49_ne 6 (by decide) (by decide)).trans hI.r6)
     ((h49_ne 16 (by decide) (by decide)).trans h16) (h49_17 (by decide) (by decide))
-  let r54 := ((regs.set 17 (encodeFrame f)).set 15 (encodeStack rest)).set 18 dstFin.val
+  let r54 :=
+    ((regs.set 17 (encodeMatPowFrame f)).set 15 (encodeMatPowStack rest)).set 18 dstFin.val
   have hdstB : dstFin.val ≤ B :=
     dstFin.isLt.le.trans (Nat.le_trans (Nat.le_succ _) hMB.two_clog_add_le)
   have hB54 : ∀ x ∈ r54, x ≤ B := List.forall_mem_set_of_forall_mem hB49 hdstB
@@ -1785,11 +1696,11 @@ private theorem reaches_matPow_oneStep (I : MatPowThresholdInstance) {B : ℕ}
   have h54_lt15 (i : ℕ) (hi : i < 15) : r54.getD i 0 = regs.getD i 0 :=
     (List.getD_set_ne (by omega)).trans (h49_ne i (by omega) (by omega))
   have hI54 : InstanceRegs I r54 := hI.of_eq 15 (by decide) h54_lt15
-  have h54_15 : r54.getD 15 0 = encodeStack rest :=
+  have h54_15 : r54.getD 15 0 = encodeMatPowStack rest :=
     (List.getD_set_ne (by decide)).trans (h49_15 (by decide))
   have h54_16 : r54.getD 16 0 = rest.length :=
     (List.getD_set_ne (by decide)).trans ((h49_ne 16 (by decide) (by decide)).trans h16)
-  have h54_17 : r54.getD 17 0 = encodeFrame f :=
+  have h54_17 : r54.getD 17 0 = encodeMatPowFrame f :=
     (List.getD_set_ne (by decide)).trans (h49_17 (by decide) (by decide))
   have h54_18 : r54.getD 18 0 = dstFin.val := List.getD_set_self (by simp [hlen])
   have hpre54 := (hs46.trans hs478).trans hto54
@@ -1810,7 +1721,7 @@ private theorem reaches_matPow_oneStep (I : MatPowThresholdInstance) {B : ℕ}
 private theorem reaches_matPow (I : MatPowThresholdInstance) {B : ℕ}
     (hMB : MatPowBounds I B) (topSign : Bool) (regs : List ℕ) (cat : List Bool)
     (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = 28) (hI : InstanceRegs I regs)
-    (h15 : regs.getD 15 0 = encodeStack [⟨false, topSign, ⟨0, by decide⟩⟩])
+    (h15 : regs.getD 15 0 = encodeMatPowStack [⟨false, topSign, ⟨0, by decide⟩⟩])
     (h16 : regs.getD 16 0 = 0)
     (hclen : (2 * Nat.clog 2 I.steps + 1) * I.n * I.n * I.bitWidth ≤ cat.length) :
     let d := Nat.clog 2 I.steps
@@ -1835,7 +1746,7 @@ private theorem reaches_matPow (I : MatPowThresholdInstance) {B : ℕ}
         ⟨46, regs, cat⟩ ⟨46, rg, ct⟩ ∧
       (∀ x ∈ rg, x ≤ B) ∧ rg.length = 28 ∧
       (∀ i < 15, rg.getD i 0 = regs.getD i 0) ∧
-      rg.getD 15 0 = encodeStack ((matPowIterStep A d)^[t] (st0, S0)).1 ∧
+      rg.getD 15 0 = encodeMatPowStack ((matPowIterStep A d)^[t] (st0, S0)).1 ∧
       (((matPowIterStep A d)^[t] (st0, S0)).1 ≠ [] →
         rg.getD 16 0 = ((matPowIterStep A d)^[t] (st0, S0)).1.length - 1) ∧
       ct.length = cat.length ∧
@@ -1957,7 +1868,7 @@ private theorem reaches_matPow_call (I : MatPowThresholdInstance) {B l0 c15 c14 
     (hi0 : matPowThresholdCatProgram.instr l0 = .assign 15 (const c15) (l0 + 1))
     (hi1 : matPowThresholdCatProgram.instr (l0 + 1) = .assign 16 (const 0) (l0 + 2))
     (hi2 : matPowThresholdCatProgram.instr (l0 + 2) = .assign 14 (const c14) 46)
-    (hc15 : c15 = encodeStack [⟨false, topSign, ⟨0, by decide⟩⟩])
+    (hc15 : c15 = encodeMatPowStack [⟨false, topSign, ⟨0, by decide⟩⟩])
     (hc14B : c14 ≤ B) (rgIn : List ℕ) (ctIn : List Bool)
     (hBIn : ∀ x ∈ rgIn, x ≤ B) (hlenIn : rgIn.length = 28) (hI : InstanceRegs I rgIn)
     (hctIn : (2 * Nat.clog 2 I.steps + 1) * I.n * I.n * I.bitWidth ≤ ctIn.length) :
@@ -2565,11 +2476,11 @@ theorem matPowThresholdCatProgram_reaches (I : MatPowThresholdInstance) (τ : Li
       omega
     have hval_eq : powVal.val = (I.toMatrix ℕ ^ (2 ^ d)) I.s I.t := I.zmod_toMatrix_pow_val I.s I.t
     have hval_lt : powVal.val < 2 ^ m := hval_eq ▸ I.toMatrix_pow_lt_two_pow_bitWidth I.s I.t
-    rw [mem_MatPowThreshold, ← hval_eq, two_pow_lt_iff_testBit hval_lt hthr_lt_m]
-    exact ⟨fun h => h.elim (fun ⟨j, _, h1, h2⟩ => Or.inl ⟨j, h1, h2⟩)
-        (fun ⟨_, h1, h2⟩ => Or.inr ⟨h1, h2⟩),
-      fun h => h.elim (fun ⟨j, h1, h2⟩ => Or.inl ⟨j, j.isLt, h1, h2⟩)
-        (fun ⟨h1, h2⟩ => Or.inr ⟨hthr_lt_m, h1, h2⟩)⟩
+    rw [mem_MatPowThreshold, ← hval_eq, two_pow_lt_iff_testBit hval_lt]
+    exact ⟨fun h => h.elim (fun ⟨j, _, h1, h2⟩ => Or.inl ⟨j.val, j.isLt, h1, h2⟩)
+        (fun ⟨_, h1, j, h2, h3⟩ => Or.inr ⟨h1, j.val, h2, h3⟩),
+      fun h => h.elim (fun ⟨j, hjm, h1, h2⟩ => Or.inl ⟨⟨j, hjm⟩, hjm, h1, h2⟩)
+        (fun ⟨h1, j, h2, h3⟩ => Or.inr ⟨hthr_lt_m, h1, ⟨j, h2.trans hthr_lt_m⟩, h2, h3⟩)⟩
   open scoped Classical in
   have h13_eq : rg43.getD 13 0 = if I ∈ MatPowThreshold then 1 else 0 :=
     h13_43.trans (if_congr hans_iff rfl rfl)

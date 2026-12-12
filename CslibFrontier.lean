@@ -73,6 +73,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Unpredictable
 public import CslibFrontier.DataStructure.Rope.Basic
 public import CslibFrontier.Foundations.Data.BitString.BlockPower
 public import CslibFrontier.Computability.Circuit.FullArithmetic
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSTour
 public import CslibFrontier.Computability.Circuit.Boolean.CarryChainLowerBound
 public import CslibFrontier.Foundations.Data.Finset.UniqueElem
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
@@ -4332,6 +4333,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Lemma64.Approximation
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Reachability
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.IntersectionTail
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSReach
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.MartonTransportationKW
 public import CslibFrontier.Algorithms.Lean.TSP.HamiltonianCount
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalFeasibilityWitness
@@ -9476,7 +9478,6 @@ public import CslibFrontier.Computability.Distributed.SharedMemory.Hierarchy.Cor
 public import CslibFrontier.Computability.Complexity.Classes.Time.ZeroError
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling.Native
 public import CslibFrontier.Computability.Interactive.GKR.Uniform
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSPhases
 public import CslibFrontier.Foundations.Data.List.Subperm
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialTail
 public import CslibFrontier.Crypto.Computational.GPVSignature.Security
@@ -14919,6 +14920,7 @@ public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.NegTriangleFindi
 public import CslibFrontier.Foundations.Order.BoundedPotential.ApproximateProduct
 public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig
 public import CslibFrontier.Probability.KWiseIndependent.VarianceTail
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSQuery
 public import CslibFrontier.Computability.Communication.Protocol.Depth
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet
 public import CslibFrontier.Crypto.Protocols.UC.Linking

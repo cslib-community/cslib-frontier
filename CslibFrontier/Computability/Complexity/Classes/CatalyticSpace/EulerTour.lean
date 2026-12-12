@@ -256,7 +256,7 @@ theorem parent_childVertex {v : Vertex W c} {idx : Fin (2 * W)} (h : F.isChild v
   rw [parent, (F.parentWithIdx_eq_some_iff).mpr ⟨h, rfl⟩]
   rfl
 
-theorem childVertex_inj_on_isChild {v : Vertex W c} {i j : Fin (2 * W)}
+private theorem childVertex_inj_on_isChild {v : Vertex W c} {i j : Fin (2 * W)}
     (hi : F.isChild v i = true) (hj : F.isChild v j = true)
     (heq : F.childVertex v i = F.childVertex v j) : i = j := by
   have h1 := (F.parentWithIdx_eq_some_iff).mpr ⟨hi, rfl⟩
@@ -457,18 +457,12 @@ theorem tourNext_tourPrev (x : Vertex W c × Bool) : F.tourNext (F.tourPrev x) =
         simp [tourNext, hprev, hp', hnext, hcv]
 
 theorem tourPrev_iterate_tourNext (t : ℕ) (x : Vertex W c × Bool) :
-    F.tourPrev^[t] (F.tourNext^[t] x) = x := by
-  induction t generalizing x with
-  | zero => rfl
-  | succ t ih =>
-    rw [Function.iterate_succ_apply', Function.iterate_succ_apply, ih, F.tourPrev_tourNext]
+    F.tourPrev^[t] (F.tourNext^[t] x) = x :=
+  Function.LeftInverse.iterate F.tourPrev_tourNext t x
 
 theorem tourNext_iterate_tourPrev (t : ℕ) (x : Vertex W c × Bool) :
-    F.tourNext^[t] (F.tourPrev^[t] x) = x := by
-  induction t generalizing x with
-  | zero => rfl
-  | succ t ih =>
-    rw [Function.iterate_succ_apply', Function.iterate_succ_apply, ih, F.tourNext_tourPrev]
+    F.tourNext^[t] (F.tourPrev^[t] x) = x :=
+  Function.LeftInverse.iterate F.tourNext_tourPrev t x
 
 /-! ### In-trees, disjointness, and Markov existence of a small tree -/
 
@@ -490,7 +484,7 @@ theorem parentIter_succ_left (d : ℕ) (v : Vertex W c) :
   rw [Nat.add_comm, F.parentIter_add]
   rfl
 
-theorem parentIter_root_eq_none (τ : Fin c → Bool) {d : ℕ} (hd : 0 < d) :
+private theorem parentIter_root_eq_none (τ : Fin c → Bool) {d : ℕ} (hd : 0 < d) :
     F.parentIter d (none, τ) = none := by
   cases d with
   | zero => omega
@@ -603,8 +597,6 @@ private theorem subtreeFinset_child_disjoint {τ : Fin c → Bool} {v : Vertex W
   refine Finset.disjoint_left.mpr fun u hu1 hu2 => ?_
   obtain ⟨d₁, hd₁⟩ := F.mem_subtreeFinset.mp hu1
   obtain ⟨d₂, hd₂⟩ := F.mem_subtreeFinset.mp hu2
-  have hci : F.InTree τ (F.childVertex v i) := F.inTree_of_parent (F.parent_childVertex hi) hv
-  have hcj : F.InTree τ (F.childVertex v j) := F.inTree_of_parent (F.parent_childVertex hj) hv
   rcases lt_trichotomy d₁ d₂ with hlt | rfl | hgt
   · obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_lt hlt
     rw [hk, show d₁ + k + 1 = d₁ + (k + 1) by omega, F.parentIter_add, hd₁, Option.bind_some,
@@ -674,14 +666,10 @@ private theorem subtreeFinset_eq_insert_biUnion {v : Vertex W c} :
     · exact ⟨0, rfl⟩
     · exact ⟨d + 1, by rw [parentIter, hd]; exact F.parent_childVertex hch⟩
 
-private theorem list_mem_le_sum : ∀ {l : List ℕ} {x : ℕ}, x ∈ l → x ≤ l.sum
-  | [], _, h => by cases h
-  | a :: l, x, h => by
-    rcases List.mem_cons.mp h with rfl | hl
-    · simp
-    · have := list_mem_le_sum hl
-      simp only [List.sum_cons]
-      omega
+private theorem iterate_sub_of_eq {α : Type*} {f : α → α} {x y : α} {k t : ℕ}
+    (hk : f^[k] x = y) (ht : k ≤ t) : f^[t] x = f^[t - k] y := by
+  conv_lhs => rw [show t = (t - k) + k by omega]
+  rw [Function.iterate_add_apply, hk]
 
 private theorem le_getLast_of_pairwise_lt {n : ℕ} :
     ∀ (l : List (Fin n)) (hne : l ≠ []),
@@ -801,11 +789,7 @@ private theorem tourNext_children_chain {v : Vertex W c}
       · intro t ht
         by_cases hlt : t < 2 * Sa
         · exact ⟨a, by simp, ha_in t hlt⟩
-        · have heq_t : F.tourNext^[t] (F.childVertex v a, true) =
-              F.tourNext^[t - 2 * Sa] (F.childVertex v b, true) := by
-            conv_lhs => rw [show t = (t - 2 * Sa) + 2 * Sa by omega]
-            rw [Function.iterate_add_apply, hstart_b]
-          rw [heq_t]
+        · rw [iterate_sub_of_eq hstart_b (by omega)]
           obtain ⟨i, hi, hu⟩ := hr_in (t - 2 * Sa) (by omega)
           exact ⟨i, List.mem_cons_of_mem _ hi, hu⟩
       · intro i hi u hu dir
@@ -817,11 +801,7 @@ private theorem tourNext_children_chain {v : Vertex W c}
       · intro t ht hdir
         by_cases hlt : t < 2 * Sa
         · exact ha_ord t hlt hdir
-        · have heq_t : F.tourNext^[t] (F.childVertex v a, true) =
-              F.tourNext^[t - 2 * Sa] (F.childVertex v b, true) := by
-            conv_lhs => rw [show t = (t - 2 * Sa) + 2 * Sa by omega]
-            rw [Function.iterate_add_apply, hstart_b]
-          rw [heq_t] at hdir ⊢
+        · rw [iterate_sub_of_eq hstart_b (by omega)] at hdir ⊢
           obtain ⟨t', ht', ht'eq⟩ := hr_ord (t - 2 * Sa) (by omega) hdir
           exact ⟨t' + 2 * Sa, by omega, by rw [Function.iterate_add_apply, hstart_b, ht'eq]⟩
 
@@ -889,7 +869,7 @@ private theorem tourNext_subtree_cons {v : Vertex W c} {a : Fin (2 * W)}
   · rcases eq_or_ne t 0 with rfl | ht0
     · exact F.mem_subtreeFinset.mpr ⟨0, rfl⟩
     · by_cases hlt : t ≤ T
-      · rw [show t = (t - 1) + 1 by omega, Function.iterate_add_apply, Function.iterate_one, hstep0]
+      · rw [iterate_sub_of_eq (k := 1) (by simpa using hstep0) (by omega)]
         obtain ⟨i, hi, hu⟩ := hch_in (t - 1) (by omega)
         rw [F.subtreeFinset_eq_insert_biUnion]
         exact Finset.mem_insert_of_mem
@@ -909,15 +889,11 @@ private theorem tourNext_subtree_cons {v : Vertex W c} {a : Fin (2 * W)}
   · rcases eq_or_ne t 0 with rfl | ht0
     · exact absurd hdir.symm Bool.false_ne_true
     · by_cases hlt : t ≤ T
-      · have heq_t : F.tourNext^[t] (v, true) = F.tourNext^[t - 1] (F.childVertex v a, true) := by
-          conv_lhs => rw [show t = (t - 1) + 1 by omega]
-          rw [Function.iterate_add_apply, Function.iterate_one, hstep0]
-        rw [heq_t] at hdir ⊢
+      · rw [iterate_sub_of_eq (k := 1) (by simpa using hstep0) (by omega)] at hdir ⊢
         obtain ⟨t', ht', ht'eq⟩ := hch_ord (t - 1) (by omega) hdir
         exact ⟨t' + 1, by omega,
           by rw [Function.iterate_add_apply, Function.iterate_one, hstep0, ht'eq]⟩
-      · have ht_eq : t = 2 * S - 1 := by omega
-        exact ⟨0, by omega, by rw [ht_eq, hfin]; rfl⟩
+      · exact ⟨0, by omega, by rw [show t = 2 * S - 1 by omega, hfin]; rfl⟩
 
 /-- **Subtree Euler-tour traversal**: starting at `(v, true)` for any `v ∈ treeFinset τ` with
 subtree size `S = |subtreeFinset v|`, `tourNext` reaches `(v, false)` in `2 * S - 1` steps,
@@ -953,7 +929,7 @@ private theorem tourNext_subtree_spec {τ : Fin c → Bool} (v : Vertex W c) (hv
       refine F.tourNext_subtree_cons hcs hcard_eq fun i hi => ?_
       have hle : (F.subtreeFinset (F.childVertex v i)).card ≤
           ((F.childrenList v).map fun j => (F.subtreeFinset (F.childVertex v j)).card).sum :=
-        list_mem_le_sum (List.mem_map.mpr ⟨i, hi, rfl⟩)
+        List.le_sum_of_mem (List.mem_map.mpr ⟨i, hi, rfl⟩)
       exact ih _ (by omega) (F.childVertex v i)
         (F.inTree_of_parent (F.parent_childVertex (F.mem_childrenList.mp hi)) hv) rfl
 
@@ -1032,7 +1008,7 @@ theorem enterCount_mono (x : Vertex W c × Bool) {t₁ t₂ : ℕ} (h : t₁ ≤
     rw [← Nat.add_assoc, enterCount]
     exact ih.trans (Nat.le_add_right _ _)
 
-theorem enterCount_strictMono_of_true (x : Vertex W c × Bool) {t₁ t₂ : ℕ}
+private theorem enterCount_strictMono_of_true (x : Vertex W c × Bool) {t₁ t₂ : ℕ}
     (hlt : t₁ < t₂) (ht₂ : (F.tourNext^[t₂] x).2 = true) :
     F.enterCount x t₁ < F.enterCount x t₂ := by
   have hle : t₁ ≤ t₂ - 1 := by omega
@@ -1130,16 +1106,12 @@ theorem step_le_two_mul_enterCount {τ : Fin c → Bool} {t : ℕ}
   let Tset := (Finset.range t).filter fun j => (F.tourNext^[j + 1] x₀).2 = true
   let Fset := (Finset.range t).filter fun j => (F.tourNext^[j + 1] x₀).2 = false
   have hpart : Tset.card + Fset.card = t := by
-    have hdisj : Disjoint Tset Fset := Finset.disjoint_left.mpr fun j hj1 hj2 => by
-      have h1 := (Finset.mem_filter.mp hj1).2
-      have h2 := (Finset.mem_filter.mp hj2).2
-      rw [h1] at h2
-      exact Bool.false_ne_true h2.symm
-    have hunion : Tset ∪ Fset = Finset.range t := by
+    have hFeq : Fset = (Finset.range t).filter fun j => ¬((F.tourNext^[j + 1] x₀).2 = true) := by
       ext j
-      simp only [Tset, Fset, Finset.mem_union, Finset.mem_filter]
-      cases (F.tourNext^[j + 1] x₀).2 <;> simp
-    rw [← Finset.card_union_of_disjoint hdisj, hunion, Finset.card_range]
+      simp only [Fset, Finset.mem_filter, Bool.not_eq_true]
+    rw [hFeq]
+    simpa [Tset, Finset.card_range] using Finset.card_filter_add_card_filter_not
+      (s := Finset.range t) (p := fun j => (F.tourNext^[j + 1] x₀).2 = true)
   have hmatch : ∀ j ∈ Fset, ∃ k ∈ Tset,
       (F.tourNext^[k + 1] x₀).1 = (F.tourNext^[j + 1] x₀).1 := by
     intro j hj
@@ -1266,9 +1238,9 @@ theorem tour_unwind_spec (τ : Fin c → Bool) {t : ℕ}
       have hih := ih (by omega)
       omega
 
-/-- **Pre-order vertex rank bijection on `treeFinset τ`**: every `v ∈ treeFinset τ` has a unique
-rank `r < |treeFinset τ|` realized at a unique tour step `t < 2 * |treeFinset τ|`. -/
-theorem exists_unique_rank_of_mem_treeFinset {τ : Fin c → Bool} {v : Vertex W c}
+/-- **Pre-order vertex rank existence on `treeFinset τ`**: every `v ∈ treeFinset τ` has a
+pre-order rank `r < |treeFinset τ|` realized at a tour step `t < 2 * |treeFinset τ|`. -/
+theorem exists_rank_of_mem_treeFinset {τ : Fin c → Bool} {v : Vertex W c}
     (hv : v ∈ F.treeFinset τ) :
     ∃ r < (F.treeFinset τ).card, ∃ t < 2 * (F.treeFinset τ).card,
       F.tourNext^[t] ((none, τ), true) = (v, true) ∧
@@ -1284,10 +1256,10 @@ theorem exists_unique_rank_of_mem_treeFinset {τ : Fin c → Bool} {v : Vertex W
     omega
   exact ⟨F.enterCount ((none, τ), true) t, hlt, t, ht, hteq, rfl⟩
 
-/-- **Tree-size test via bounded Euler tour**: for any threshold `K ≥ 1`, `|treeFinset τ| < K`
-holds iff walking `tourNext` from `((none, τ), true)` returns to a root-entering state at some
-step `1 ≤ t < 2 * K` (in which case the earliest return is at `t = 2 * |treeFinset τ|`,
-restoring `((none, τ), true)` identically). -/
+/-- **Tree-size test via bounded Euler tour**: for every `K : ℕ`, `|treeFinset τ| < K` holds iff
+walking `tourNext` from `((none, τ), true)` returns to a root-entering state at some step
+`1 ≤ t < 2 * K` (in which case the earliest return is at `t = 2 * |treeFinset τ|`, restoring
+`((none, τ), true)` identically). -/
 theorem treeFinset_card_lt_iff_return (τ : Fin c → Bool) (K : ℕ) :
     (F.treeFinset τ).card < K ↔
       ∃ t, 0 < t ∧ t < 2 * K ∧
