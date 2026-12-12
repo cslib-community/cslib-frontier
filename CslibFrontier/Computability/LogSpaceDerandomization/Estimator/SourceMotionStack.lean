@@ -17281,11 +17281,30 @@ local notation "baseRows" =>
   ScoreStack.rowWaiting (tourScope := tourScope) tally row p.walk N classify θ b precision
     replayRow place replayRowSpace hplace
 
+local notation "scoreReader" =>
+  ScoreStack.isDigitKind (tourScope := tourScope) tally row p.walk N classify θ b precision
+    replayRow place replayRowSpace hplace
+
+local notation "rowBaseWith" node:max =>
+  ScoreStack.withOptionalUnitScore rowBase scoreReader replayRow replayRowSpace node
+
+local notation "rowTerminalWith" node:max =>
+  withScoredTerminalEvaluator ec e F (rowBaseWith node) rootContext rootSpace forward
+    p rounds N depth hN hdepth classify θ b precision
+
+local notation "rowTraceWith" node:max =>
+  scoredTerminalRowWaiting ec e F (rowBaseWith node) rootContext rootSpace forward
+    p rounds N depth hN hdepth classify θ b precision
+
+local notation "rowLiftWith" node:max =>
+  scoredTerminalBaseFrame ec e F (rowBaseWith node) rootContext rootSpace forward
+    p rounds N depth hN hdepth classify θ b precision
+
 /-- An ordinal or arithmetic row call executes natively inside the terminal score
 evaluator. It reads the scoped row from the waiting requests and keeps the score
 word live. The total charge includes all three frame translations. -/
-theorem scoredTerminal_row_calls :
-    let P := rowTerminal
+theorem scoredTerminal_row_calls (unitScore : Option e.ScheduledNode := none) :
+    let P := rowTerminalWith unitScore
     let sysHere := P.withRequestTrace
     ∃ D : ℕ, 0 < D ∧ ∀ (a : α),
       (∀ q waiting, row.par ((q, waiting.map fun f => (f.1, none)), a) =
@@ -17299,7 +17318,7 @@ theorem scoredTerminal_row_calls :
       {AnswerOk : (StackReply ((ScoreTerminalTour.Answer (Node K) ⊕ (Bool ⊕ Dig)) ⊕
         OrdinalStack.Reply capacity) K ⊕ Option (ℕ ⊕ TerminalState K)) → Prop},
       (∀ answer, Ok answer → AnswerOk (.inl (.inl (.inr answer)))) →
-      baseRows (rowTrace waiting) = l.map (fun f => (f.1, none)) →
+      baseRows ((rowTraceWith unitScore) waiting) = l.map (fun f => (f.1, none)) →
       D * (W + 1) + 2 * (encNat word).length + 1 ≤ W' →
       Calls row.body row.encFrame (encPair encNat ec) a W l (((q, none), none), s) n out Ok →
       Calls sysHere.body sysHere.encFrame (encMotionState ec) a W' waiting
@@ -17307,19 +17326,20 @@ theorem scoredTerminal_row_calls :
         (out.map (fun answer => .inl (.inl (.inr answer))) (word, ·)) AnswerOk := by
   intro P sysHere
   let _ := (rowBase).finite
-  obtain ⟨D, D_pos, frameCharge⟩ := scoredTerminal_row_frame_charge ec e F rowBase rootContext
-    rootSpace forward p rounds N depth hN hdepth classify θ b precision
+  obtain ⟨D, D_pos, frameCharge⟩ := scoredTerminal_row_frame_charge ec e F
+    (rowBaseWith unitScore) rootContext rootSpace forward p rounds N depth hN hdepth
+    classify θ b precision
   let E := 2 * Nat.card (rowBase).κ + 5
   have factor_pos : 0 < D * E := Nat.mul_pos D_pos (by dsimp only [E]; omega)
   refine ⟨D * E, factor_pos, ?_⟩
   intro a hpar hleaf l waiting q word s out W W' n Ok AnswerOk hanswer hreplay hW run
-  let frame (f : row.Frame) : sysHere.Frame := rowLift (baseLift f)
+  let frame (f : row.Frame) : sysHere.Frame := (rowLiftWith unitScore) (baseLift f)
   let tag (answer : OrdinalStack.Reply capacity) :
       StackReply ((ScoreTerminalTour.Answer (Node K) ⊕ (Bool ⊕ Dig)) ⊕
         OrdinalStack.Reply capacity) K ⊕ Option (ℕ ⊕ TerminalState K) :=
     .inl (.inl (.inr answer))
   let Related (l : List row.Frame) (waiting : List sysHere.Frame) :=
-    baseRows (rowTrace waiting) = l.map (fun f => (f.1, none))
+    baseRows ((rowTraceWith unitScore) waiting) = l.map (fun f => (f.1, none))
   have liftCost (f : row.Frame) :
       (sysHere.encFrame (frame f)).length + 1 ≤ (D * E) * ((row.encFrame f).length + 1) := by
     refine (frameCharge (baseLift f)).trans ?_
@@ -17327,6 +17347,8 @@ theorem scoredTerminal_row_calls :
         E * ((row.encFrame f).length + 1) :=
       ScoreStack.rowFrame_cost (tourScope := tourScope) tally row p.walk N classify θ b precision
         replayRow place replayRowSpace hplace f
+    change ((rowBaseWith unitScore).encFrame (baseLift f)).length + 1 ≤
+      E * ((row.encFrame f).length + 1) at paid
     simpa only [Nat.mul_assoc] using Nat.mul_le_mul_left D paid
   have total : (D * E) * (W + 1) ≤ W' := by omega
   have stateBound (s : ℕ × C) (hs : ((encPair encNat ec) s).length ≤ W) :
@@ -17343,35 +17365,39 @@ theorem scoredTerminal_row_calls :
     Prod.ext (request f) rfl
   have push {l waiting} (hr : Related l waiting) (f : row.Frame) :
       Related (f :: l) (frame f :: waiting) := by
-    change baseRows (rowTrace (rowLift (baseLift f) :: waiting)) = (f.1, none) :: _
-    have cons := scoredTerminalRowWaiting_cons ec e F rowBase rootContext rootSpace forward
-      p rounds N depth hN hdepth classify θ b precision (baseLift f) waiting
+    change baseRows ((rowTraceWith unitScore) ((rowLiftWith unitScore) (baseLift f) :: waiting)) =
+      (f.1, none) :: _
+    have cons := scoredTerminalRowWaiting_cons ec e F (rowBaseWith unitScore) rootContext
+      rootSpace forward p rounds N depth hN hdepth classify θ b precision (baseLift f) waiting
     refine (congrArg (fun calls => baseRows calls) cons).trans ?_
-    rw [request f, ScoreStack.rowWaiting_cons (tourScope := tourScope)]
+    rw [request f]
+    change (f.1, none) :: baseRows ((rowTraceWith unitScore) waiting) = _
     exact congrArg ((f.1, none) :: ·) hr
   have step {l waiting} (hr : Related l waiting) (c : row.Frame × Option _) (s : ℕ × C) :
       sysHere.body ((((frame c.1, c.2.map tag), waiting), (word, s)), a) =
         (row.body (((c, l), s), a)).map (Sum.map (Prod.map frame frame) tag) (word, ·) := by
     obtain ⟨f, answer⟩ := c
-    have outer := scoredTerminal_base_body ec e F rowBase rootContext rootSpace forward
-      p rounds N depth hN hdepth classify θ b precision a (.inr (.inr f.1)) rfl
+    have outer := scoredTerminal_base_body ec e F (rowBaseWith unitScore) rootContext rootSpace
+      forward p rounds N depth hN hdepth classify θ b precision a (.inr (.inr f.1)) rfl
       waiting (baseLift f).2
       (answer.map Sum.inr) (word, s)
-    have inner := ScoreStack.rowBody_map (tourScope := tourScope) tally row p.walk N classify θ b
-      precision replayRow place replayRowSpace hplace a hpar hleaf hr (f, answer) s word
-    rw [← asFrame f] at outer
+    have inner := ScoreStack.unitScore_rowBody_map (tourScope := tourScope) tally row p.walk N
+      classify θ b precision replayRow place replayRowSpace hplace unitScore a hpar hleaf hr
+      (f, answer) s word
+    erw [← asFrame f] at outer
     have answers : (answer.map
         (Sum.inr : OrdinalStack.Reply capacity → (ScoreTerminalTour.Answer (Node K) ⊕
           (Bool ⊕ Dig)) ⊕ OrdinalStack.Reply capacity)).map (Sum.inl ∘ Sum.inl) =
         answer.map tag := by
       cases answer <;> rfl
-    change sysHere.body ((((rowLift (baseLift f), answer.map tag), waiting), (word, s)), a) = _
+    change sysHere.body (((((rowLiftWith unitScore) (baseLift f), answer.map tag), waiting),
+      (word, s)), a) = _
     rw [← answers]
     refine outer.trans ?_
     rw [inner]
     rcases row.body (((((f, answer), l), s)), a) with ⟨(_ | _), _⟩ <;> rfl
   have fresh : frame (q, none) = (.inl (.inl (.inr (.inr q))), none) := by
-    change rowLift (baseLift (q, none)) = _
+    change (rowLiftWith unitScore) (baseLift (q, none)) = _
     rw [ScoreStack.rowFrame_fresh (tourScope := tourScope)]
     rfl
   have lifted := run.map frame tag (word, ·) Related push step liftCost total stateBound hanswer
@@ -17487,6 +17513,166 @@ theorem scoredTerminal_digit_calls
     exact ⟨rfl, 0, bound, .ret leaf hentryGuard hstate (smallOk _)⟩
   · obtain ⟨restores, child⟩ := hrow z r hsave
     exact ⟨restores, need r, bound, child⟩
+
+/-- Execute the selected score digit under the guarded terminal evaluator.
+Ordinary row certificates supply the selected read, and the terminal tags pay
+for the lifted frames while leaving the cursor and catalyst intact. -/
+theorem scoredTerminal_unitScore_digit_calls_of_rows {ι : Type} (hθ : 0 ≤ θ)
+    (node : e.ScheduledNode) :
+    let base := rowBaseWith (some node)
+    let terminal := (rowTerminalWith (some node)).withRequestTrace
+    let request : ScoreStack.StackRequest e K capacity := .inl ScoreStack.digitCall
+    let entry : TerminalCall (ScoreStack.StackRequest e K capacity) K := .inl (.inl request)
+    let guard : TerminalCall (ScoreStack.StackRequest e K capacity) K :=
+      .inl (.inl (.inr (.inl ())))
+    ∃ rowFactor frameFactor credit : ℕ, 0 < rowFactor ∧ 0 < frameFactor ∧
+    ∀ (waiting : List terminal.Frame) (a : α) (live : ℕ × C)
+      (query : KeptVisitInput) (origin : Node K) (j W rowBound localFuel : ℕ)
+      (need : RowOutputStack.Request e capacity → ℕ)
+      (keep : ℕ → ℕ → Bool) (x : RetentionInputDigits ι) (pos : ℕ → Option ι)
+      (AnswerOk : ScoredTerminalReply K capacity → Prop),
+    let history := (rowTraceWith (some node)) waiting
+    let params := base.par ((request, history), a)
+    let input := (fun (_, _, input) => input) params
+    let score := RowOutputStack.scoreProc e m p.walk capacity N K classify θ b precision
+      (some node)
+    let scoreInput := ((query, origin), j)
+    let digit := RowOutputStack.scoreRowDigit e m p.walk capacity N K classify θ b precision
+      query origin j keep x pos (some node)
+    let reply := RowOutputStack.scoreRowReply e m p.walk capacity N query keep x pos
+    let native (r : RowOutputStack.Request e capacity) :=
+      Calls row.body row.encFrame (encPair encNat ec) a rowBound (baseRows history)
+        (((r, none), none), live) (need r) (reply r live)
+        (fun v => AnswerOk (.inl (.inl (.inr v))))
+    (∃ r i, (replayRow ((fun (_, rp, _) => rp) params)).row = some r ∧
+      r.task.kind = .score i) →
+    input = some scoreInput →
+    (∀ bits, AnswerOk (.inl (.inl (.inl (.inr bits))))) →
+    (∀ r l, row.par ((r, l.map fun f => (f.1, none)), a) = row.par ((r, l), a)) →
+    (∀ r l s, row.leaf (((r, l.map fun f => (f.1, none)), s), a) =
+      row.leaf (((r, l), s), a)) →
+    credit + localFuel ≤ W →
+    (encMotionState ec (0, live)).length ≤ W →
+    (terminal.encFrame (entry, none)).length ≤ W →
+    (terminal.encFrame (guard, none)).length ≤ W →
+    rowFactor * (rowBound + 1) + 2 * (encNat 0).length + 1 ≤ W →
+    (∀ frame r, score.Saves scoreInput frame r →
+      frameFactor * ((score.enc frame).length + 1) + rowFactor * need r ≤ localFuel) →
+    RowOutputStack.ScoreRowCalls m p.walk capacity N K query origin j precision native
+      (some node) →
+    Calls terminal.body terminal.encFrame (encMotionState ec) a W waiting
+      (((entry, none), none), (0, live)) (credit + localFuel)
+      (.inl (.inl (.inl (.inr (.inr digit)))), (0, live)) AnswerOk := by
+  intro base terminal request entry guard
+  let kind := ScoreStack.digitKind (tourScope := tourScope) tally row p.walk N classify θ b
+    precision replayRow place replayRowSpace hplace
+  let _ := base.finite
+  obtain ⟨D, D_pos, runRow⟩ :=
+    scoredTerminal_row_calls (tourScope := tourScope) ec e F tally row replayRow place
+      replayRowSpace hplace forward p rounds N depth hN hdepth classify θ b precision (some node)
+  obtain ⟨E, E_pos, frameCharge⟩ := scoredTerminal_row_frame_charge ec e F base rootContext
+    rootSpace forward p rounds N depth hN hdepth classify θ b precision
+  let overhead := 2 * (ScoreStack.encRequest e K capacity request).length +
+    2 * (encFinite base.κ kind).length + 4
+  refine ⟨D, E, E * overhead, D_pos, E_pos, ?_⟩
+  intro waiting a live query origin j W rowBound localFuel need keep x pos AnswerOk
+    history params input score scoreInput digit reply native owner hinput smallOk hpar hleaf
+    hW hstate hentry hguard hrowBound hcost children
+  obtain ⟨run, rowChildren⟩ := RowOutputStack.scoreProc_row_calls row a (baseRows history)
+    rowBound m p.walk N K classify hθ b precision query origin j live keep x pos need
+    (some node) children
+  let readRow r (state : ℕ × ℕ × C) := (reply r state.2).map id (state.1, ·)
+  let model (q : Unit ⊕ RowOutputStack.Request e capacity) (s : ℕ × ℕ × C) :=
+    q.elim (fun _ => (.inl (decide (s.1 = 0)), s)) (fun r => (readRow r s).map Sum.inr id)
+  let oracle (q : ScoreStack.StackRequest e K capacity) (s : ℕ × ℕ × C) :
+      ((ScoreTerminalTour.Answer (Node K) ⊕ (Bool ⊕ Dig)) ⊕ OrdinalStack.Reply capacity)
+        × (ℕ × ℕ × C) :=
+    q.elim (fun _ => (.inl (.inl none), s))
+      (fun r => (model r s).map (Sum.elim (fun bit => .inl (.inr (.inl bit))) Sum.inr) id)
+  have raw := ScoreStack.system_unitScore_digit_runsTo (tourScope := tourScope) tally row p.walk N
+    classify θ b precision replayRow place replayRowSpace hplace node history a (0, live)
+    (fun _ => digit) model oracle (fun _ _ => rfl) owner (fun _ => rfl) (by
+      intro args hi _
+      obtain rfl : args = scoreInput := Option.some.inj (hi.symm.trans hinput)
+      have agree (r) (s) :
+          (model (.inr r) s).map (Sum.elim (fun _ => .inl false) id) id = readRow r s := by
+        dsimp only [model, Sum.elim_inr]
+        cases readRow r s
+        rfl
+      simpa only [agree] using run 0 digit rfl)
+  let controller := base.proc kind
+  have raw' : controller.RunsTo params oracle (controller.start params, none)
+      (0, live) (.inl (.inr (.inr digit)), (0, live)) := by
+    change controller.RunsTo params oracle (controller.start params, none)
+      (0, live) (.inl (.inr (input.elim (.inl false) (fun _ => .inr digit))), (0, live)) at raw
+    rw [hinput] at raw
+    exact raw
+  have hkind : base.kind request = some kind := by
+    exact ScoreStack.system_digit_kind (tourScope := tourScope) tally row p.walk N classify θ b
+      precision replayRow place replayRowSpace hplace
+  refine scoredTerminal_base_calls ec e F base rootContext rootSpace forward
+    p rounds N depth hN hdepth classify θ b precision request kind (scoredMotionQuery_nop K)
+    hkind waiting a (0, live) (.inl (.inr (.inr digit)), (0, live))
+    W (E * overhead + localFuel) (· = (0, live)) AnswerOk oracle raw' hentry
+    (fun _ h => h ▸ hstate) ?_ rfl (smallOk _)
+  intro z child state hsave hsame
+  subst state
+  let suspend := (rowLiftWith (some node)) (request, some ⟨kind, z⟩)
+  have charge : (terminal.encFrame suspend).length + 1 ≤
+      E * ((base.encFrame (request, some ⟨kind, z⟩)).length + 1) := frameCharge _
+  obtain ⟨args, hi, ⟨rfl, guardCost⟩ | ⟨r, savedFrame, rfl, hs, frameCost⟩⟩ :=
+    ScoreStack.system_unitScore_digit_saves (tourScope := tourScope) tally row p.walk N
+      classify θ b precision replayRow place replayRowSpace hplace node history a child owner
+      hsave
+  · have cost : (terminal.encFrame suspend).length + 1 ≤ E * overhead :=
+      charge.trans (Nat.mul_le_mul_left E guardCost)
+    have fits : (terminal.encFrame suspend).length ≤ W := by omega
+    have pays : (terminal.encFrame suspend).length + 1 + 0 ≤ E * overhead + localFuel := by omega
+    refine ⟨fits, rfl, 0, pays, ?_⟩
+    have replay := scoredTerminalRowWaiting_cons ec e F base rootContext rootSpace forward
+      p rounds N depth hN hdepth classify θ b precision (request, some ⟨kind, z⟩) waiting
+    have leaves := ScoreStack.system_liveGuard (tourScope := tourScope) tally row p.walk N
+      classify θ b precision replayRow place replayRowSpace hplace ((request, none) :: history)
+      a 0 live
+    have leaf := scoredTerminal_base_leaf_body ec e F base rootContext rootSpace forward
+      p rounds N depth hN hdepth classify θ b precision a (.inr (.inl ())) rfl leaves.1
+      (suspend :: waiting) (0, live)
+    dsimp only at leaf
+    erw [replay, leaves.2] at leaf
+    exact .ret leaf hguard hstate (smallOk _)
+  · obtain rfl : args = scoreInput := Option.some.inj (hi.symm.trans hinput)
+    have cost : (terminal.encFrame suspend).length + 1 ≤
+        E * overhead + E * ((score.enc savedFrame).length + 1) := by
+      change (base.encFrame (request, some ⟨kind, z⟩)).length + 1 ≤
+        overhead + (score.enc savedFrame).length + 1 at frameCost
+      have total := charge.trans (Nat.mul_le_mul_left E frameCost)
+      rw [Nat.add_assoc, Nat.mul_add] at total
+      exact total
+    have paid := hcost savedFrame r hs
+    obtain ⟨restore, call⟩ := rowChildren savedFrame r hs
+    have fits : (terminal.encFrame suspend).length ≤ W := by omega
+    have pays : (terminal.encFrame suspend).length + 1 + D * need r ≤
+        E * overhead + localFuel := by omega
+    refine ⟨fits, ?_, D * need r, pays, ?_⟩
+    · change (0, (reply r live).2) = (0, live)
+      rw [restore]
+    · have projected := scoredTerminalRowWaiting_cons ec e F base rootContext rootSpace forward
+        p rounds N depth hN hdepth classify θ b precision (request, some ⟨kind, z⟩) waiting
+      have visible : baseRows ((rowTraceWith (some node)) (suspend :: waiting)) =
+          (baseRows history).map (fun f => (f.1, none)) := by
+        change (rowTraceWith (some node)) (suspend :: waiting) = (request, none) :: history
+          at projected
+        rw [projected]
+        exact (ScoreStack.rowWaiting_erase (tourScope := tourScope) tally row p.walk N classify θ b
+          precision replayRow place replayRowSpace hplace history).symm
+      have forwarded := runRow a hpar hleaf (suspend :: waiting) r 0
+        (fun _ h => h) visible hrowBound call
+      have eq : oracle (.inr (.inr r)) (0, live) = (reply r live).map Sum.inr (0, ·) := by
+        dsimp only [oracle, model, readRow, Sum.elim_inr]
+        cases reply r live
+        rfl
+      rw [eq]
+      exact forwarded
 
 /-- Execute the score reader at the selected source and absolute digit place.
 The row calls use the scope below the digit frame and preserve the cursor and
@@ -19707,10 +19893,8 @@ noncomputable def nativeScoredRow (unitScore : Option e.ScheduledNode := none) :
     (RankTallyParams.initial ∘ cap) (RankTallyParams.initial_space cap hcap)
     RankTallyParams.select RankTallyParams.select_space RankTallyParams.place_bound
     RankTallyParams.scope
-  match unitScore with
-  | none => base
-  | some node => ScoreStack.withUnitScore base
-      (fun | .inr (.inl _) => true | _ => false) node replayRow hcontext
+  ScoreStack.withOptionalUnitScore base (fun | .inr (.inl _) => true | _ => false)
+    replayRow hcontext unitScore
 
 local notation "nativeRow" =>
   nativeScoredRow (K := K) ec e F row replayRow hcontext p rounds N depth hN hdepth

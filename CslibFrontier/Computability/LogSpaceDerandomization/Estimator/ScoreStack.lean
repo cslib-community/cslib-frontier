@@ -491,6 +491,25 @@ and leaf behavior are inherited from the original evaluator. -/
       (unitScoreAsk_space P reader node owner ownerSpace k) }
 
 include ownerSpace in
+/-- Select a score node when one is supplied. Keeping the controller record
+outside the selection makes its state type and encoding independent of the node. -/
+@[expose] def withOptionalUnitScore (node : Option e.ScheduledNode) :
+    ProcSystem encA (encParameters K encT encR) (encRequest e K capacity)
+      (encReply K capacity) (encPair encNat encS) :=
+  { P with
+    proc := fun k =>
+      { P.proc k with
+        view := node.elim (P.proc k).view fun value =>
+          ((withUnitScore P reader value owner ownerSpace).proc k).view
+        Saves := node.elim (P.proc k).Saves fun value =>
+          ((withUnitScore P reader value owner ownerSpace).proc k).Saves
+        view_space := by
+          cases node with
+          | none => exact (P.proc k).view_space
+          | some value =>
+            exact ((withUnitScore P reader value owner ownerSpace).proc k).view_space } }
+
+include ownerSpace in
 /-- The selected-node reader runs with the same local states and the redirected oracle. -/
 theorem withUnitScore_runsTo {k : P.κ} {params}
     {oracle : StackRequest e K capacity → (ℕ × S) → _}
@@ -1163,7 +1182,7 @@ theorem rowBody_map (a : α)
 
 /-- Ordinary row steps on the selected evaluator use the same frame and row
 history as on the original scored evaluator. -/
-theorem unitScore_rowBody_map (node : e.ScheduledNode) (a : α)
+theorem unitScore_rowBody_map (node : Option e.ScheduledNode) (a : α)
     (hpar : ∀ q waiting, row.par ((q, waiting.map fun f => (f.1, none)), a) =
       row.par ((q, waiting), a))
     (hleaf : ∀ q waiting live, row.leaf (((q, waiting.map fun f => (f.1, none)), live), a) =
@@ -1173,25 +1192,30 @@ theorem unitScore_rowBody_map (node : e.ScheduledNode) (a : α)
     (control : row.Frame × Option (OrdinalStack.Reply capacity)) (s : S) (word : ℕ) :
     let reader := isDigitKind tally row walk N classify θ b precision rowContext place
       hcontext hplace tourScope
-    let selected := withUnitScore (sys) reader node rowContext hcontext
+    let selected := withOptionalUnitScore (sys) reader rowContext hcontext node
     selected.body (((((liftRow) control.1, control.2.map Sum.inr), waiting), (word, s)), a) =
       (row.body (((control, l), s), a)).map (Sum.map (Prod.map (liftRow) (liftRow)) Sum.inr)
         (word, ·) := by
-  intro reader selected
-  refine (withUnitScore_body_of_otherKind (sys) reader node rowContext hcontext a
-    ((liftRow control.1).1) ((liftRow control.1).2) (control.2.map Sum.inr) waiting (word, s)
-    ?_).trans (rowBody_map tally row walk N classify θ b precision rowContext place hcontext hplace
-      tourScope a hpar hleaf hwaiting control s word)
-  intro k hk
-  rw [rowFrame_request tally row walk N classify θ b precision rowContext place hcontext hplace
-    tourScope] at hk
-  change (row.kind control.1.1).map (fun i => Sum.inr (Sum.inr i)) = some k at hk
-  cases h : row.kind control.1.1 with
-  | none => rw [h] at hk; cases hk
-  | some i =>
-    rw [h, Option.map_some] at hk
-    obtain rfl := Option.some.inj hk
-    rfl
+  cases node with
+  | none =>
+    exact rowBody_map tally row walk N classify θ b precision rowContext place hcontext hplace
+      tourScope a hpar hleaf hwaiting control s word
+  | some node =>
+    intro reader selected
+    refine (withUnitScore_body_of_otherKind (sys) reader node rowContext hcontext a
+      ((liftRow control.1).1) ((liftRow control.1).2) (control.2.map Sum.inr) waiting (word, s)
+      ?_).trans (rowBody_map tally row walk N classify θ b precision rowContext place
+        hcontext hplace tourScope a hpar hleaf hwaiting control s word)
+    intro k hk
+    rw [rowFrame_request tally row walk N classify θ b precision rowContext place hcontext hplace
+      tourScope] at hk
+    change (row.kind control.1.1).map (fun i => Sum.inr (Sum.inr i)) = some k at hk
+    cases h : row.kind control.1.1 with
+    | none => rw [h] at hk; cases hk
+    | some i =>
+      rw [h, Option.map_some] at hk
+      obtain rfl := Option.some.inj hk
+      rfl
 
 /-- A certified row call executes on the scored evaluator with the same reply and
 row state. The tally word stays live throughout. Each translated waiting frame
@@ -1213,12 +1237,11 @@ theorem system_row_calls (a : α)
     (hanswer : ∀ answer, Ok answer → AnswerOk (.inr answer) := by intros; trivial) :
     let reader := isDigitKind tally row walk N classify θ b precision rowContext place
       hcontext hplace tourScope
-    let body := unitScore.elim (sys).body fun node =>
-      (withUnitScore (sys) reader node rowContext hcontext).body
-    Calls body (sys).encFrame (encPair encNat encS) a W' waiting
+    let evaluator := withOptionalUnitScore (sys) reader rowContext hcontext unitScore
+    Calls evaluator.body evaluator.encFrame (encPair encNat encS) a W' waiting
       (((.inr (.inr q), none), none), (word, s)) (rowFactor * n)
       (out.map Sum.inr (word, ·)) AnswerOk := by
-  intro reader body
+  intro reader evaluator
   have hstate (s : S) (hs : (encS s).length ≤ W) :
       ((encPair encNat encS) (word, s)).length ≤ W' := by
     have hfactor : 0 < rowFactor := by omega
@@ -1226,23 +1249,13 @@ theorem system_row_calls (a : α)
     rw [length_encPair]
     change 2 * (encNat word).length + 1 + (encS s).length ≤ W'
     omega
-  have mapBody {l : List row.Frame} {waiting : List (sys).Frame}
-      (related : (rows) waiting = l.map fun f => (f.1, none))
-      (control : row.Frame × Option (OrdinalStack.Reply capacity)) (s : S) :
-      body (((((liftRow) control.1, control.2.map Sum.inr), waiting), (word, s)), a) =
-        (row.body (((control, l), s), a)).map (Sum.map (Prod.map (liftRow) (liftRow)) Sum.inr)
-          (word, ·) := by
-    cases unitScore with
-    | none =>
-      exact rowBody_map tally row walk N classify θ b precision rowContext place
-        hcontext hplace tourScope a hpar hleaf related control s word
-    | some node =>
-      exact unitScore_rowBody_map tally row walk N classify θ b precision rowContext
-        place hcontext hplace tourScope node a hpar hleaf related control s word
   refine hrun.map (liftRow) Sum.inr (word, ·)
     (fun l waiting => (rows) waiting = l.map fun f => (f.1, none))
     (fun {_ _} h f => by rw [rowFrame_cons, h, List.map_cons])
-    mapBody (rowFrame_cost tally row walk N classify θ b precision rowContext place
+    (fun {_ _} related control live =>
+      unitScore_rowBody_map tally row walk N classify θ b precision rowContext place
+        hcontext hplace tourScope unitScore a hpar hleaf related control live word)
+    (rowFrame_cost tally row walk N classify θ b precision rowContext place
       hcontext hplace tourScope) (by omega) hstate hanswer hwaiting
 
 /-- The suspended digit entry and the routed child cost precisely the inverse-score
