@@ -3850,6 +3850,7 @@ public import CslibFrontier.Probability.PairwiseIndependentHash.Covering
 public import CslibFrontier.Foundations.Probability.SubcubeOverlapChi2
 public import CslibFrontier.Computability.Communication.XORLogRank
 public import CslibFrontier.Foundations.Data.MvPolynomial.MixedOperator
+public import CslibFrontier.Foundations.Data.Code.RegularSyndrome.Counting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Oracle.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Defs
 public import CslibFrontier.MachineLearning.OnlineLearning.FPL
@@ -5602,6 +5603,7 @@ public import CslibFrontier.Languages.SQL.QueryEquiv
 public import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitOrder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 public import CslibFrontier.Computability.Complexity.FineGrained.NondeterministicSETH
+public import CslibFrontier.Foundations.Data.Code.RegularSyndrome.Concentration
 public import CslibFrontier.Computability.Communication.Lifting.Dangerous
 public import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 public import CslibFrontier.GameTheory.Mechanism.GreedyKnapsack
