@@ -130,7 +130,8 @@ theorem kronecker_one_toEuclideanLin_prodState [Fintype κ] [DecidableEq ι] [De
   rw [show (prodState ψ φ).ofLp = (fun q => ψ.ofLp q.1 * φ.ofLp q.2) from
     funext (prodState_apply ψ φ)]
   simpa only [Matrix.one_mulVec] using
-    congrFun (kronecker_mulVec_mul V (1 : Matrix κ κ ℂ) ψ.ofLp φ.ofLp) p
+    congrFun
+      (Cslib.ForMathlib.Matrix.kronecker_mulVec_mul V (1 : Matrix κ κ ℂ) ψ.ofLp φ.ofLp) p
 
 /-- On a product pure state, local conjugation evolves the active vector and retains the
 reference vector. Correlated inputs still use the unrestricted joint-matrix operation. -/

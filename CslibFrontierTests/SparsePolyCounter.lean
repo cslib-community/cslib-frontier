@@ -258,7 +258,6 @@ example :
   let varJets := rawCoeffs.map (taylorShiftZJet 3 1)
   have heq : Cslib.Complexity.IsCanonicalEquation [[], [0, 2], [1]] :=
     ⟨by decide, fun m hm => by unfold Cslib.Complexity.IsCanonicalMonomial; decide +revert⟩
-  have hdeg : ∀ mon ∈ ([[], [0, 2], [1]] : List (List ℕ)), mon.length ≤ 2 := by decide
   have hθ : ∀ mon ∈ ([[], [0, 2], [1]] : List (List ℕ)), ∀ v ∈ mon, ∀ i < 3,
       rowEntry varJets v i =
         (Polynomial.taylor 1 (Polynomial.ofCoeffList (rawCoeffs.getD v []))).coeff i := by
@@ -266,7 +265,7 @@ example :
     have hmap : varJets.getD v [] = taylorShiftZJet 3 1 (rawCoeffs.getD v []) := by decide +revert
     rw [rowEntry, hmap, getD_taylorShiftZJet_of_lt hi]
   exact (evalEquationParityFactorJet_entry_eq_taylor_parityFactorCleared
-    (J := 3) (k := 2) (j := 1) (by decide) 2 1 1 2 heq hdeg hθ).symm.trans rfl
+    (J := 3) (k := 2) (j := 1) (by decide) 2 1 1 2 heq hθ).symm.trans rfl
 
 -- Compositional `fun_prop` synthesis (`encBits` and `encList encBool`) and unary-vs-binary guard.
 example :

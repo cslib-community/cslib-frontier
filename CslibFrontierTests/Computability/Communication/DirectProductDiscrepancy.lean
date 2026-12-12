@@ -87,16 +87,48 @@ example :
   decide
 
 /-- Concrete non-vacuous `PublicCoin.Solves.successProb_tuplePow_le_gamma2Dual` witness on a
-zero-communication protocol for `IP_2^8`. -/
+zero-communication uniform-guess protocol for `IP_2^8`. -/
 example :
     let μ : PublicCoin (Fin 8 → BitString 2) (Fin 8 → BitString 2) (BitString 8) :=
-      PMF.pure (.output (fun _ => false))
-    ∀ s : ℝ, μ.Solves (1 - s)
-      (fun x y out => tuplePow (fun a b : BitString 2 => a ⬝ᵥ b) 8 x y = out) Set.univ Set.univ →
-      s ≤ (81 / 128 : ℝ) ^ 2 + (1 / 2 : ℝ) ^ 3 := by
-  intro μ s hsol
+      (PMF.uniformOfFintype (BitString 8)).map .output
+    μ.depth ≤ 0 ∧
+    μ.Solves (1 - 1 / 256)
+      (fun x y out => tuplePow (fun a b : BitString 2 => a ⬝ᵥ b) 8 x y = out) Set.univ Set.univ ∧
+    (1 / 256 : ℝ) ≤ (81 / 128 : ℝ) ^ 2 + (1 / 2 : ℝ) ^ 3 := by
+  intro μ
   have hdepth : μ.depth ≤ 0 := by
-    simp [μ, PublicCoin.depth, PMF.maxCost_pure, Protocol.depth]
+    refine PublicCoin.depth_le_iff.mpr fun p hp => ?_
+    obtain ⟨z, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hp
+    simp [Protocol.depth]
+  have hsol : μ.Solves (1 - 1 / 256)
+      (fun x y out => tuplePow (fun a b : BitString 2 => a ⬝ᵥ b) 8 x y = out)
+      Set.univ Set.univ := by
+    classical
+    intro x _ y _
+    change PMF.errorProb (fun (p : Protocol _ _ _) (q : _ × _) =>
+        tuplePow (fun a b : BitString 2 => a ⬝ᵥ b) 8 q.1 q.2 = p.run q.1 q.2) μ (x, y) ≤
+      1 - 1 / 256
+    rw [show μ = (PMF.uniformOfFintype (BitString 8)).map .output from rfl, PMF.errorProb_map,
+      PMF.errorProb_eq_sum]
+    simp only [Protocol.run]
+    set target : BitString 8 := tuplePow (fun a b : BitString 2 => a ⬝ᵥ b) 8 x y
+    have hcard : Fintype.card (BitString 8) = 256 := by
+      change Fintype.card (Fin 8 → Bool) = 256
+      simp
+    have hite : ∀ z : BitString 8,
+        (if target = z then (0 : ℝ) else ((PMF.uniformOfFintype (BitString 8)) z).toReal) =
+          (1 / 256 : ℝ) - if z = target then (1 / 256 : ℝ) else 0 := fun z => by
+      by_cases h : z = target
+      · subst h; simp
+      · have h' : target ≠ z := fun hEq => h hEq.symm
+        simp [h, h']
+    have hsum : (∑ z : BitString 8,
+        if target = z then (0 : ℝ)
+        else ((PMF.uniformOfFintype (BitString 8)) z).toReal) = 1 - 1 / 256 := by
+      simp_rw [hite, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, hcard,
+        nsmul_eq_mul, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+      norm_num
+    exact le_of_eq hsum
   have h := hsol.successProb_tuplePow_le_gamma2Dual hdepth
     (PMF.uniformOfFintype (BitString 2 × BitString 2))
   have h2 : gamma2Dual (weightedSign (PMF.uniformOfFintype (BitString 2 × BitString 2))
@@ -107,10 +139,41 @@ example :
   have hpow : gamma2Dual (weightedSign (PMF.uniformOfFintype (BitString 2 × BitString 2))
       (fun x y => x ⬝ᵥ y)) ^ 3 ≤ (1 / 2 : ℝ) ^ 3 :=
     pow_le_pow_left₀ (gamma2Dual_nonneg _) h2 3
-  change s ≤ (81 / 128 : ℝ) ^ 2 + (2 : ℝ) ^ 0 *
+  change (1 / 256 : ℝ) ≤ (81 / 128 : ℝ) ^ 2 + (2 : ℝ) ^ 0 *
     gamma2Dual (weightedSign (PMF.uniformOfFintype (BitString 2 × BitString 2))
       (fun x y => x ⬝ᵥ y)) ^ 3 at h
   have h1 : (2 : ℝ) ^ 0 = 1 := by norm_num
-  linarith
+  exact ⟨hdepth, hsol, by linarith⟩
+
+/-- Boundary checks for SDP duality at equality (`t = gamma2Dual W`, including `t = 0`) and
+bipolar duality without `0 < t` (`t = -1 < 0 = gamma2Norm 0` and `t = 0 < 1 = gamma2Norm I₁`). -/
+example :
+    (∃ (p : Fin 1 → ℝ) (q : Fin 1 → ℝ), (∀ x, 0 ≤ p x) ∧ (∀ y, 0 ≤ q y) ∧
+      (∑ x, p x) + (∑ y, q y) ≤ 2 * 0 ∧
+      (Matrix.fromBlocks (Matrix.diagonal p) (-(0 : Matrix (Fin 1) (Fin 1) ℝ))
+        (-Matrix.transpose (0 : Matrix (Fin 1) (Fin 1) ℝ)) (Matrix.diagonal q)).PosSemidef) ∧
+    (∃ (p : Fin 1 → ℝ) (q : Fin 1 → ℝ), (∀ x, 0 ≤ p x) ∧ (∀ y, 0 ≤ q y) ∧
+      (∑ x, p x) + (∑ y, q y) ≤ 2 * 1 ∧
+      (Matrix.fromBlocks (Matrix.diagonal p) (-(1 : Matrix (Fin 1) (Fin 1) ℝ))
+        (-Matrix.transpose (1 : Matrix (Fin 1) (Fin 1) ℝ)) (Matrix.diagonal q)).PosSemidef) ∧
+    (∃ W : Matrix (Fin 1) (Fin 1) ℝ, gamma2Dual W ≤ 1 ∧
+      (-1 : ℝ) < |∑ x, ∑ y, (0 : Matrix (Fin 1) (Fin 1) ℝ) x y * W x y|) ∧
+    (∃ W : Matrix (Fin 1) (Fin 1) ℝ, gamma2Dual W ≤ 1 ∧
+      (0 : ℝ) < |∑ x, ∑ y, (1 : Matrix (Fin 1) (Fin 1) ℝ) x y * W x y|) := by
+  have hI1_dual : gamma2Dual (1 : Matrix (Fin 1) (Fin 1) ℝ) ≤ 1 :=
+    (gamma2Dual_le_sum_abs _).trans_eq (by simp)
+  have h0_norm : gamma2Norm (0 : Matrix (Fin 1) (Fin 1) ℝ) = 0 :=
+    le_antisymm (gamma2Norm_le HasFactorNorm.zero) (gamma2Norm_nonneg _)
+  have hI1_norm : gamma2Norm (1 : Matrix (Fin 1) (Fin 1) ℝ) = 1 := by
+    apply le_antisymm
+    · refine gamma2Norm_le ?_
+      rw [show (1 : Matrix (Fin 1) (Fin 1) ℝ) = Matrix.of fun _ _ => (1 : ℝ) from by
+        ext i j; fin_cases i; fin_cases j; rfl]
+      simpa using HasFactorNorm.const (X := Fin 1) (Y := Fin 1) (1 : ℝ)
+    · simpa using abs_apply_le_gamma2Norm (F := (1 : Matrix (Fin 1) (Fin 1) ℝ)) 0 0
+  refine ⟨exists_posSemidef_of_gamma2Dual_le 0 ((gamma2Dual_le_sum_abs _).trans_eq (by simp)),
+    exists_posSemidef_of_gamma2Dual_le 1 hI1_dual,
+    exists_gamma2Dual_le_one_lt_abs_sum (0 : Matrix (Fin 1) (Fin 1) ℝ) (by linarith [h0_norm]),
+    exists_gamma2Dual_le_one_lt_abs_sum (1 : Matrix (Fin 1) (Fin 1) ℝ) (by linarith [hI1_norm])⟩
 
 end CslibFrontierTests.Computability.Communication.DirectProductDiscrepancy

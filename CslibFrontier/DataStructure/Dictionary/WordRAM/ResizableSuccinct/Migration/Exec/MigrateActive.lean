@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.WordRAM.AddressSpace.Bridge
+public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Registers
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute
 public import CslibFrontier.Probability.PMF.Uniform
@@ -21,7 +23,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migratio
 Assembles `migrateSetupParamsCode`, `migrateSetupShiftCode`, `resampleHashCode`, and
 `migrateFinishCode` into the parameter-free (`¬ReadsWidth`) native `RCode .exact rResize`
 single-tape `1 · OPT` streaming rebuild `migrateActiveCode`, proving its distributional execution
-and expected potential-amortized instruction bound `migrateActiveCode_execRCodeDist`.
+and expected potential-amortized instruction bound `migrateActiveCode_codeExecDist`.
 
 ## Main definitions
 
@@ -32,7 +34,7 @@ and expected potential-amortized instruction bound `migrateActiveCode_execRCodeD
 ## Main results
 
 * `not_readsWidth_migrateActiveCode`: `migrateActiveCode` does not inspect the ambient word width.
-* `migrateActiveCode_execRCodeDist`: distributional `ExecRCodeDist` specification within hardware
+* `migrateActiveCode_codeExecDist`: distributional `CodeExecDist` specification within hardware
   frontier `base + migratePeakWords U V w N_old n`
   (`≤ base + Dynamic.succinctWords 2699 888 U V w n`), bounding expected instructions plus
   post-migration `inEpochPotential` by `migLinearFactor * n`.
@@ -43,6 +45,7 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
+open Cslib.WordRAM.AddressSpace (CodeExecDist liftRCode ofRData)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
@@ -139,13 +142,13 @@ private theorem migrateSetupCode_exec {U V w N_old n n_init base : ℕ}
   exact Nat.mul_le_mul_right n (by generalize migFactor = F; omega)
 
 
-/-- **Distributional Single-Tape `1 · OPT` Rebuild (`migrateActiveCode_execRCodeDist`):**
+/-- **Distributional Single-Address-Space `1 · OPT` Rebuild (`migrateActiveCode_codeExecDist`):**
 From any active compacted epoch `(N_old, n, n_init_old)` (`1 ≤ n`, `EpochValid U n N_old`),
 `migrateActiveCode` resamples a fresh uniform `QuotHashSeed U (targetCap U n)` and streams all `n`
 entries into `(targetCap U n, n, n)` at `base` without ever exceeding hardware frontier
 `base + migratePeakWords U V w N_old n` (`≤ base + Dynamic.succinctWords 2699 888 U V w n`),
 bounding expected instructions plus post-migration `inEpochPotential` by `migLinearFactor * n`. -/
-theorem migrateActiveCode_execRCodeDist {U V w N_old n n_init base : ℕ}
+theorem migrateActiveCode_codeExecDist {U V w N_old n n_init base : ℕ}
     {θ_old : QuotHashSeed U N_old} {s_abs : Dictionary.State U} {x : RData rResize}
     (hx : x.Bounded w) (hn : 1 ≤ n) (hev : EpochValid U n N_old)
     (hfr : x.frontier = base + compactedEpochWords U V w N_old n)
@@ -156,8 +159,8 @@ theorem migrateActiveCode_execRCodeDist {U V w N_old n n_init base : ℕ}
     let N_new := targetCap U n
     let peakF := base + migratePeakWords U V w N_old n
     ∃ (zOf : QuotHashSeed U N_new → RData rResize) (T_mig : ℝ≥0∞),
-      ExecRCodeDist w migrateActiveCode x
-        ((PMF.uniformOfFintype (QuotHashSeed U N_new)).map zOf) T_mig peakF ∧
+      CodeExecDist w (liftRCode migrateActiveCode) (ofRData w x) (fun _ => peakF) T_mig
+        (((PMF.uniformOfFintype (QuotHashSeed U N_new)).map zOf).map (ofRData w)) ∧
       (∀ θ_new,
         (zOf θ_new).Bounded w ∧
         (zOf θ_new).frontier = base + compactedEpochWords U V w N_new n ∧
@@ -200,7 +203,10 @@ theorem migrateActiveCode_execRCodeDist {U V w N_old n n_init base : ℕ}
         z.regs mArgU = x.regs mArgU ∧
         z.regs mArgV = x.regs mArgV ∧
         (∀ addr < base, z.mem addr = x.mem addr))
-      hw hU hNU_new hex_set hy_set_b hy_set_fr (hfit_peak.of_le hnm_le) hnm_le hr_hb hr_nhp
+      hw hU hNU_new hx (show migrateSetupCode.IsRandFree from
+        ⟨isRandFree_migrateSetupParamsCode, isRandFree_migrateSetupShiftCode⟩)
+      isRandFree_migrateFinishCleanCode
+      hex_set hy_set_b hy_set_fr (hfit_peak.of_le hnm_le) hnm_le hr_hb hr_nhp
       (fun θ_new y_rs hfr_y hseed_y hmem_y hreg_y => by
         obtain ⟨z, stepsClean, hex_cl, hzb, hzf, hsp, habi, hbel, hbd⟩ :=
           migrateFinishCode_exec hn hev hsplit.card_eq hsplit.vals_lt hfit_peak

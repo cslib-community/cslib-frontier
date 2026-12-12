@@ -406,4 +406,20 @@ private theorem test_spoofableAuth_not_within_two :
   refine Game.SuccWithin.not_of_lt 2 2 authSpoofAttack (authSpoofAttack_isQueryBounded 2 []) ?_
   refine lt_of_lt_of_eq (by norm_num) (succProbability_authSpoofAttack_eq_one 2 []).symm
 
+/-- External `module` unfolding of both `authLeakAttack` and `authSpoofAttack`. -/
+example (w₀ : List Bool) (κ : ℕ) (z : List Bool) :
+    authLeakAttack w₀ κ z = (do
+      let _ ← queryParty 0 (.send w₀)
+      let leaked ← queryAdv (.inr AuthBackdoor.leak)
+      return match leaked with
+        | .inr (some w) => decide (w = w₀)
+        | _ => false) ∧
+    authSpoofAttack κ z = (do
+      let _ ← queryAdv (.inr (SpoofBackdoor.inject [true]))
+      let _ ← queryParty 1 .recv
+      return true) := by
+  refine ⟨?_, rfl⟩
+  unfold authLeakAttack
+  congr 1
+
 end CslibFrontierTests.Crypto.UCChannelConcrete
