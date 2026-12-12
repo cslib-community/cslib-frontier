@@ -4088,6 +4088,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Wo
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.JaegerFlowsVeblenTaitAndPetersenTwoFactors
 public import CslibFrontier.Logics.FirstOrder.MultiStructural.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Space.Image
+public import CslibFrontier.Computability.WordRAM.Trace.NativeLookupFramedWord
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Reduction
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.FactoringPPP
 public import CslibFrontier.Computability.Circuit.Pebbling
