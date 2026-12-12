@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Copyright (c) 2026 OpenAI, Aviv Bar Natan, Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: OpenAI, Aviv Bar Natan, Christian Reitwiessner
 -/
 
 module
@@ -140,7 +140,10 @@ public theorem Cheap.comp {h k d e : ℕ} (hf : Cheap R h k f d) (hg : Cheap R h
     _ ≤ 2 ^ h * (100 + k) ^ d + 2 ^ h * (100 + k) ^ e := Nat.sub_le _ _
     _ ≤ 2 ^ h * (100 + k) ^ max d e + 2 ^ h * (100 + k) ^ max d e := by gcongr
     _ = 2 ^ h * (100 + k) ^ max d e * 2 := by rw [mul_two]
-    _ ≤ _ := by rw [pow_succ, ← mul_assoc]; gcongr; omega
+    _ ≤ _ := by
+      rw [pow_succ, ← mul_assoc]
+      gcongr
+      omega
 
 /-- Applying a width-`k` cheap map independently at each of `2 ^ h` positions preserves
 the overhead exponent. -/
