@@ -258,6 +258,22 @@ theorem observable_map {α A : Type*} [Fintype α] [Ring A] [StarRing A] [Partia
   refine sum_congr rfl fun r _ => ?_
   cases g r <;> simp [Cslib.BitString.signVal]
 
+/-- Summing expectations of commuting operators at most `1` weighted by a measurement's effects
+is at most `1`. -/
+theorem sum_re_mul_le_one {α A : Type*} [Fintype α] [Ring A] [StarRing A] [PartialOrder A]
+    [StarOrderedRing A] [Algebra ℂ A] [TopologicalSpace A]
+    [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
+    (φ : AlgState A) (M : Measurement α A) (B : α → A)
+    (hB : ∀ a, B a ≤ 1) (hc : ∀ a, Commute (M.effect a) (B a)) :
+    ∑ a, (φ (M.effect a * B a)).re ≤ 1 := by
+  calc
+    _ ≤ ∑ a, (φ (M.effect a)).re :=
+      sum_le_sum fun a _ => φ.re_apply_mono (by
+        simpa only [mul_sub, mul_one, sub_nonneg] using
+          ((Commute.one_right _).sub_right (hc a)).mul_nonneg (M.nonneg a)
+            (sub_nonneg.mpr (hB a)))
+    _ = 1 := M.sum_prob φ
+
 end Measurement
 
 namespace Measurement

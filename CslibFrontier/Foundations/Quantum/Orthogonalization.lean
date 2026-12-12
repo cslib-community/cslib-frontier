@@ -7,12 +7,17 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Quantum.Algebra.CompletedMeasurement
 public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 public import CslibFrontier.Foundations.Quantum.Algebra.FamApprox
 public import CslibFrontier.Foundations.Quantum.Algebra.CharacterFamily
 import CslibFrontier.Foundations.Algebra.BigOperators.Selection
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Polar
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
+import CslibFrontier.Foundations.Quantum.Algebra.CompletionConsistency
+import CslibFrontier.Foundations.Quantum.Algebra.CStar
+import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
+import CslibFrontier.Foundations.Quantum.Algebra.TensorState
 
 /-!
 # Orthogonalization of measurements
@@ -326,5 +331,69 @@ theorem exists_isProjective_charObs {n : Type*} [Fintype n] [DecidableEq n]
   refine ⟨P, hP, hP.charObs_mem_unitary, hP.charObs_mul, ?_⟩
   simp only [charObs, walshSum_sub, expect_norm_walshSum_sq]
   exact h
+
+open scoped Kronecker Matrix.Norms.L2Operator in
+/-- Orthogonalize a local completed POVM from its symmetric successful-gap bound on a
+swap-invariant bipartite pure state, preserving completeness on the completed alphabet. -/
+theorem exists_projective_approx_of_symmetric_successfulGap
+    {α : Type*} [Fintype α]
+    (ψ : EuclideanSpace ℂ (ι × ι)) (hψ : ‖ψ‖ = 1)
+    (hswap : ∀ a b, ψ.ofLp (a, b) = ψ.ofLp (b, a))
+    (H : POVM (Option α) ι)
+    (L R : Measurement (Option α) (Matrix (ι × ι) (ι × ι) ℂ))
+    (hL : ∀ a, L.effect a = H.effect a ⊗ₖ (1 : Matrix ι ι ℂ))
+    (hR : ∀ a, R.effect a = (1 : Matrix ι ι ℂ) ⊗ₖ H.effect a)
+    {ζ : ℝ}
+    (hgap : let φ := AlgState.vector ψ hψ
+      (φ L.successfulEffect).re - ∑ a, (φ (L.effect (some a) * R.effect (some a))).re ≤ ζ) :
+    ∃ P : POVM (Option α) ι, P.toMeasurement.IsProjective ∧
+      let φ := AlgState.vector ψ hψ
+      1 - 2 * ζ ≤ Measurement.agreement φ L R ∧
+      (∑ a : Option α, φ.norm ((H.effect a - P.effect a) ⊗ₖ (1 : Matrix ι ι ℂ)) ^ 2) ≤ 18 * ζ ∧
+      (∑ a : Option α, φ.norm ((1 : Matrix ι ι ℂ) ⊗ₖ (H.effect a - P.effect a)) ^ 2) ≤
+        18 * ζ := by
+  classical
+  let φ := AlgState.vector ψ hψ
+  have hφ (X Y : Matrix ι ι ℂ) : φ (X ⊗ₖ Y) = φ (Y ⊗ₖ X) :=
+    AlgState.vector_kronecker_swap ψ hψ hswap X Y
+  have hmass : (φ L.successfulEffect).re = (φ R.successfulEffect).re := by
+    suffices φ L.successfulEffect = φ R.successfulEffect by rw [this]
+    rw [Measurement.successfulEffect, Measurement.successfulEffect, map_sum, map_sum]
+    exact sum_congr rfl fun a _ => by rw [hL, hR]; exact hφ (H.effect (some a)) 1
+  have hc (a b : Option α) : Commute (L.effect a) (R.effect b) := by
+    rw [hL, hR]
+    exact commute_kroneckerOne_oneKronecker (H.effect a) (H.effect b)
+  have hcomplete : 1 - 2 * ζ ≤ Measurement.agreement φ L R := by
+    change (φ L.successfulEffect).re - ∑ a, (φ (L.effect (some a) * R.effect (some a))).re ≤
+      ζ at hgap
+    linarith only [Measurement.one_sub_agreement_le_two_mul_successfulGap φ L R hc hmass, hgap]
+  have hsquare (a : Option α) : (φ (L.effect a * L.effect a)).re =
+      (φ (R.effect a * R.effect a)).re := by
+    rw [hL, hR]
+    simpa only [← mul_kronecker_mul, Matrix.one_mul] using
+      congrArg Complex.re (hφ (H.effect a * H.effect a) 1)
+  have hlocal : 1 - 2 * ζ ≤ ∑ a, (φ (kroneckerOne (κ := ι)
+      (H.toMeasurement.effect a * H.toMeasurement.effect a))).re :=
+    hcomplete.trans <| (Measurement.agreement_le_sum_effect_sq_of_equal φ L R
+      (fun a => hc a a) hsquare).trans_eq <| sum_congr rfl fun a _ => by
+        rw [hL, ← kroneckerOne_apply (κ := ι), ← map_mul (kroneckerOne (κ := ι)),
+          POVM.toMeasurement_effect]
+  obtain ⟨P, hP, hround⟩ := Measurement.exists_isProjective_sum_norm_map_sub_sq_le_of_le
+    φ (kroneckerOne (κ := ι)) H.toMeasurement hlocal
+  simp only [← map_sub (kroneckerOne (κ := ι))] at hround
+  simp only [POVM.toMeasurement_effect, kroneckerOne_apply] at hround
+  have hround' := hround.trans_eq (by ring : (9 : ℝ) * (2 * ζ) = 18 * ζ)
+  refine ⟨P.toPOVM, hP, hcomplete, ?_, ?_⟩
+  · simpa only [Measurement.toPOVM_effect] using hround'
+  · have he (a : Option α) :
+        φ.norm ((H.effect a - P.effect a) ⊗ₖ (1 : Matrix ι ι ℂ)) ^ 2 =
+          φ.norm ((1 : Matrix ι ι ℂ) ⊗ₖ (H.effect a - P.effect a)) ^ 2 := by
+      let X := H.effect a - P.effect a
+      change φ.norm (kroneckerOne X) ^ 2 = φ.norm (oneKronecker X) ^ 2
+      rw [AlgState.norm_sq, AlgState.norm_sq, ← map_star (kroneckerOne (κ := ι)),
+        ← map_star (oneKronecker (ι := ι)), ← map_mul (kroneckerOne (κ := ι)),
+        ← map_mul (oneKronecker (ι := ι)), kroneckerOne_apply, oneKronecker_apply]
+      exact congrArg Complex.re (hφ _ _)
+    simpa only [he, Measurement.toPOVM_effect] using hround'
 
 end Cslib.Quantum.Measurement

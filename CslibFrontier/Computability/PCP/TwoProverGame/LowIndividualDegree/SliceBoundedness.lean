@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PastingConsistency
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PointCommutativity
-public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialPointEffect
+import CslibFrontier.Foundations.Quantum.Algebra.GatedAgreement
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Quantum.Algebra.MeasurementMixture
-public import CslibFrontier.Foundations.Quantum.Algebra.GatedAgreement
 
 /-!
 # Transferring point agreement and boundedness to evaluated slices
@@ -98,11 +97,11 @@ theorem abs_average_evaluated_sandwich_failure_le {β : Type*} [Fintype β]
           N.effect (some a) * P.effect none * (B u).effect b)).re) =
         ∑ g, (φ (star (K (a, g)) * K (a, g) * P.effect none *
           (B u).effect (eval u g.val))).re := by
-    simp only [evaluatePolynomialMeasurement_effect_some, mul_sum, sum_mul, map_sum, Complex.re_sum]
-    conv_rhs => rw [← sum_fiberwise univ (fun g : BoundedPolynomial F m d => eval u g.val)]
-    exact sum_congr rfl fun b _ => sum_congr rfl fun g hg => by rw [hKTerm, (mem_filter.mp hg).2]
-  simpa only [Fintype.sum_prod_type, hsum, expect_sum_comm, ← φ.re_apply_uniformAverage,
-    ← mul_sum, ← mul_smul_comm, ← averagePolynomialPointEffect_eq, H] using h
+    simp only [mul_assoc]
+    rw [sum_re_mul_evaluatePolynomialMeasurement_some]
+    exact sum_congr rfl fun g _ => by simp only [← mul_assoc, hKTerm]
+  simpa only [Fintype.sum_prod_type, hsum, expect_sum_comm,
+    expect_re_mul_effect_eq_averagePolynomialPointEffect, H] using h
 
 /-- After moving the varying point effect to the right, the same majorant controls
 the failure term with a second fixed point measurement. -/
@@ -140,11 +139,15 @@ theorem abs_average_evaluated_failure_rightPoint_le {β : Type*} [Fintype β]
         ∑ p, (φ (star (L p) * Y u p)).re := by
     rw [sum_comm, Fintype.sum_prod_type]
     refine sum_congr rfl fun b _ => ?_
-    simp only [evaluatePolynomialMeasurement_effect_some, sum_mul, map_sum, Complex.re_sum]
-    conv_rhs => rw [← sum_fiberwise univ (fun g : BoundedPolynomial F m d => eval u g.val)]
-    refine sum_congr rfl fun a _ => sum_congr rfl fun g hg => ?_
-    simp only [L, Y, K, star_mul, (P.nonneg _).isSelfAdjoint.star_eq,
-      (C.nonneg _).isSelfAdjoint.star_eq, (mem_filter.mp hg).2, mul_assoc]
+    simp only [mul_assoc]
+    conv_lhs =>
+      arg 2
+      ext a
+      rw [← one_mul ((evaluatePolynomialMeasurement P u).effect (some a) * _)]
+    rw [sum_re_mul_evaluatePolynomialMeasurement_some]
+    refine sum_congr rfl fun g _ => congrArg (fun x => (φ x).re) ?_
+    simp only [one_mul, L, Y, K, star_mul, (P.nonneg _).isSelfAdjoint.star_eq,
+      (C.nonneg _).isSelfAdjoint.star_eq, mul_assoc]
     rw [← mul_assoc (P.effect (some g)) (P.effect (some g)), hp,
       (hpC (some g) b).symm.left_comm, (hnC (some b) b).symm.left_comm,
       (hpC none b).symm.left_comm]
@@ -165,12 +168,9 @@ theorem abs_average_evaluated_failure_rightPoint_le {β : Type*} [Fintype β]
       (P.nonneg none).isSelfAdjoint (hp none) hK hZ (fun p => hbound p.2)
       (fun p => (hpZ _).mul_left (hnZ _)) (hpZ none))
   simp only [hsum]
-  calc
-    _ ≤ 𝔼 u : Fin m → F, √(∑ p, φ.norm (Y u p) ^ 2) := by
-      refine (abs_expect_le _ _).trans (expect_le_expect fun u _ => ?_)
-      exact φ.abs_sum_re_star_mul_le_of_normalized L (Y u) hL
-    _ ≤ _ := (Fintype.expect_sqrt_le_sqrt_expect _ (fun u =>
-      sum_nonneg fun p _ => sq_nonneg _)).trans (Real.sqrt_le_sqrt hv)
+  exact (Fintype.abs_expect_le_sqrt_of_expect_le _ _
+    (fun u => sum_nonneg fun p _ => sq_nonneg _)
+    (fun u => φ.abs_sum_re_star_mul_le_of_normalized L (Y u) hL) hv)
 
 /-- Swapping two decoded point effects inside the evaluated-slice failure term is
 controlled by the diagonal verifier's loss. The preceding projective effects may
@@ -198,12 +198,9 @@ theorem abs_average_failure_pointOrder_sub_le_atDegrees {n : ℕ}
       refine (abs_expect_le _ _).trans (expect_le_expect fun v _ => ?_)
       exact Measurement.abs_sum_failure_pointOrder_sub_le S.state (P u) (P v)
         (hP u) (hP v) (decodedPoint S.alice u) (decodedPoint S.alice v)
-    _ ≤ √(𝔼 u : Point F (n + 1), 𝔼 v : Point F (n + 1), f u v) := by
-      simpa only [Fintype.expect_prod_type] using
-        Fintype.expect_sqrt_le_sqrt_expect
-          (fun z : Point F (n + 1) × Point F (n + 1) => f z.1 z.2) (fun z => by
-            unfold f Measurement.pairCommutatorDefect
-            exact sum_nonneg fun _ _ => sum_nonneg fun _ _ => sq_nonneg _)
+    _ ≤ √(𝔼 u : Point F (n + 1), 𝔼 v : Point F (n + 1), f u v) :=
+      Fintype.expect_expect_sqrt_le_sqrt_expect f fun _ _ =>
+        sum_nonneg fun _ _ => sum_nonneg fun _ _ => sq_nonneg _
     _ ≤ _ := Real.sqrt_le_sqrt
       (decodedPoint_pairCommutatorDefect_le_atDegrees S hPoint hLine degree D)
 
@@ -285,11 +282,11 @@ theorem abs_average_evaluated_failure_pointProduct_le_atDegrees
     rw [expect_comm univ univ]
     simp_rw [Fintype.expect_eq_expect_snoc (fun u => reordered u _)]
     refine (abs_expect_le _ _).trans <| (expect_le_expect fun v _ =>
-      (abs_expect_le _ _).trans <| expect_le_expect fun x _ => hfixed x v).trans ?_
+      Fintype.abs_expect_le_sqrt_of_expect_le _ _
+        (fun x => S.state.re_apply_nonneg
+          (Commute.mul_nonneg ((M x).nonneg none) (hZ x) (hMZ x x none)))
+        (fun x => hfixed x v) hfail).trans ?_
     rw [Fintype.expect_const]
-    exact (Fintype.expect_sqrt_le_sqrt_expect _ fun x => S.state.re_apply_nonneg
-      (Commute.mul_nonneg ((M x).nonneg none) (hZ x) (hMZ x x none))).trans
-      (Real.sqrt_le_sqrt hfail)
   change |𝔼 u, 𝔼 v, ordered u v| ≤ _
   linarith [abs_sub_abs_le_abs_sub (𝔼 u, 𝔼 v, ordered u v) (𝔼 u, 𝔼 v, reordered u v)]
 

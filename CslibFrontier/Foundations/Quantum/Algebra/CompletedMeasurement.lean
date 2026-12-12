@@ -178,6 +178,11 @@ theorem sum_successfulEffect_commutator_sq_le (φ : AlgState A)
     (P R : Measurement (Option α) A) : ℝ :=
   ∑ a, φ.norm (P.effect (some a) - R.effect (some a)) ^ 2
 
+/-- The successful copy defect is symmetric in its two completed measurements. -/
+theorem successfulCopyDefect_comm (φ : AlgState A) (P R : Measurement (Option α) A) :
+    successfulCopyDefect φ P R = successfulCopyDefect φ R P :=
+  sum_congr rfl fun _ _ => congrArg (· ^ 2) (φ.norm_sub_comm _ _)
+
 /-- Coarsening a family of successful outcomes cannot increase the squared copy
 defect within that family. Distinct outcomes have nonpositive cross terms. -/
 theorem norm_sum_successful_diff_sq_le (φ : AlgState A)
