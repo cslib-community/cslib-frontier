@@ -24,7 +24,9 @@ Each bucket `b < numBuckets` and slice role `role < 3` occupies packed header pa
 `16 * numBuckets`-entry bucket scalar region `offBkt` and contiguous node interval
 `[(3 * b + role) * nSlice, (3 * b + role + 1) * nSlice)` inside `offMeta`, `offKeys`, `offVals`.
 Because `(alloc, root)` reside in packed `offBkt` rather than the `32`-word epoch header, this
-adapter requires zero extra unpacked header words and zero edits to `SuccinctWhpBTreeProg`.
+intermediate layout adapter requires no extra unpacked header words; top-level epoch layout
+offsets, dynamic epoch operations, and dual-epoch migration remain deferred under `#3167` and
+`#5356`.
 
 ## Main definitions
 
@@ -41,7 +43,7 @@ adapter requires zero extra unpacked header words and zero edits to `SuccinctWhp
 * `BTreeEpochLayout.other_slice_memRep`, `BTreeEpochLayout.other_bkt_slot_eq_of_hdrFrame`,
   `BTreeEpochLayout.nodeOut_other_bkt_slot_eq`, `BTreeEpochLayout.memRep_congr_owned`:
   cross-slice and per-bucket caller-slot frame laws.
-* `resetBTreeSliceLayoutProg_validWhpSlice`, `framedTriple_btreeLookup`,
+* `framedTriple_resetBTreeSlice`, `framedTriple_btreeLookup`,
   `framedTriple_btreeDelete`, `framedTriple_btreeUpdate`, `framedTriple_btreeInsert`:
   `Memory.FramedTriple` specifications pairing `BTreeSliceRef.MemRep`, `ValidWhpSlice`,
   cross-slice non-interference, and bucket-slot preservation.
@@ -189,18 +191,18 @@ structure Valid (L : BTreeEpochLayout) (wM : ℕ) : Prop where
   hwEq : wM = L.w
   /-- Bucket scalar width fits in a machine word. -/
   hptrBits : L.ptrB ≤ wM
-  /-- Minimum internal branching degree is at least `8`. -/
-  htMin : 8 ≤ L.tMin
-  /-- Node metadata width fits strictly inside a machine word. -/
-  hwMeta : L.wMeta < wM
+  /-- Minimum internal branching degree is at least `3`. -/
+  htMin : 3 ≤ L.tMin
+  /-- Node metadata width fits in a machine word. -/
+  hwMeta : L.wMeta ≤ wM
   /-- Keys-word width equals `2 * tMin * (fpBits + 2)`. -/
   hwKeys : L.wKeys = 2 * L.tMin * (L.fpBits + 2)
   /-- Values-word width equals `2 * tMin * wValLane`. -/
   hwVals : L.wVals = 2 * L.tMin * L.wValLane
-  /-- SWAR rank convolution fits strictly below `wM` bits. -/
-  h4key : 4 * L.tMin * (L.fpBits + 2) < wM
-  /-- Fourfold value lanes fit strictly below `wM` bits. -/
-  h4val : 4 * L.tMin * L.wValLane < wM
+  /-- SWAR rank convolution fits in a machine word. -/
+  h4key : 4 * L.tMin * (L.fpBits + 2) ≤ wM
+  /-- Packed value words fit strictly below `wM` bits. -/
+  h2val : 2 * L.tMin * L.wValLane < wM
   /-- Node metadata bits (`wMeta`) represent the `isLeaf` flag bit alongside key counts up to
   `2 * tMin - 1`, explaining the factor of `4`. -/
   hmetaCap : 4 * L.tMin ≤ 2 ^ L.wMeta
@@ -230,16 +232,12 @@ theorem Valid.toSliceRefValid {L : BTreeEpochLayout} {wM b role : ℕ}
     (L.toSliceRef b role).Valid L.toPoolBounds wM where
   hwEq := hv.hwEq
   hhdrBits := hv.hptrBits
-  htMin := by
-    have := hv.htMin
-    dsimp only [toSliceRef]
-    omega
-  hwMeta := hv.hwMeta.le
+  htMin := hv.htMin
+  hwMeta := hv.hwMeta
   hwKeys := hv.hwKeys
   hwVals := hv.hwVals
-  h4key := hv.h4key.le
-  h2val := Nat.lt_of_le_of_lt
-    (Nat.mul_le_mul_right _ (show 2 * L.tMin ≤ 4 * L.tMin by omega)) hv.h4val
+  h4key := hv.h4key
+  h2val := hv.h2val
   hmetaCap := hv.hmetaCap
   hkeyCap := hv.hkeyCap
   hnSliceVal := hv.hnSliceVal
@@ -277,7 +275,7 @@ theorem valid_epochBTreeLayout {c w N metaBase offBkt offMeta offKeys offVals : 
   have hptr_w := globalPtrBits_le_w le_rfl hN
   have hconv := (swarConvBits_lt_log hth).trans hlog_w
   obtain ⟨_, hns_lt, _⟩ := large_bounds_lt_n_max hth
-  obtain ⟨⟨_, hmeta_cap, hkey_cap, hns_val⟩, ht8⟩ := btree_slice_param_bounds hth
+  obtain ⟨ht3, hmeta_cap, hkey_cap, hns_val⟩ := (btree_slice_param_bounds hth).1
   have htot_eq :
       (epochBTreeLayout N w metaBase offBkt offMeta offKeys offVals).totalNodes =
         totalBTreeNodesWhp N := by
@@ -285,18 +283,15 @@ theorem valid_epochBTreeLayout {c w N metaBase offBkt offMeta offKeys offVals : 
   have h16M := sixteen_mul_numBuckets_le_n_max hth
   have htot_le := totalBTreeNodesWhp_le_n_max hth
   have hell := Dynamic.one_le_logLogFactor N
-  have h4val : 4 * tMinWhp N * valLaneBitsWhp N < w := by
-    have hlt : valLaneBitsWhp N < keyLaneBitsWhp N := by
-      unfold valLaneBitsWhp keyLaneBitsWhp fpBitsWhp
-      omega
-    exact (Nat.mul_lt_mul_of_pos_left hlt (by omega)).trans hconv
-  have hnm_w : nodeMetaBitsWhp N < w := by
-    have h32 : 32 * valLaneBitsWhp N < w :=
-      (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 4 ht8)).trans_lt h4val
-    unfold nodeMetaBitsWhp
-    unfold valLaneBitsWhp at h32
+  have h2val : 2 * tMinWhp N * valLaneBitsWhp N < w := by
+    have hlt := (valsWordBitsWhp_lt_log hth).trans hlog_w
+    unfold valsWordBitsWhp at hlt
     omega
-  refine ⟨rfl, ?_, ht8, hnm_w, rfl, rfl, hconv, h4val, hmeta_cap, hkey_cap, hns_val,
+  have hnm_w : nodeMetaBitsWhp N ≤ w := by
+    have hlog := (log_ge_mul_ell hth).trans hlog_w.le
+    unfold nodeMetaBitsWhp
+    omega
+  refine ⟨rfl, ?_, ht3, hnm_w, rfl, rfl, hconv.le, h2val, hmeta_cap, hkey_cap, hns_val,
     lt_two_pow_globalPtrBits_of_le_n_max hns_lt.le, hN.of_le h16M,
     htot_eq ▸ hN.of_le htot_le, hdisj0, htot_eq ▸ hdisj1, htot_eq ▸ hdisj2, ?_⟩
   · simpa only [epochBTreeLayout] using hptr_w
@@ -415,12 +410,14 @@ private theorem nodeOp_framedTriple {w N b role insCount cost : ℕ} {L : BTreeE
         (L.toSliceRef b role).MemRep L.nSlice sl' t.mem ∧
         (L.toSliceRef b role).NodeEntryFrame L.toPoolBounds sl.alloc s.mem t.mem ∧
         Memory.WellFormed w t)
+    (hfr_eq : ((Memory.spec 0).clientState s prog).frontier = s.frontier)
     (hout : ∀ a, a ∉ (L.toSliceRef b role).nodeOwnedSet L.toPoolBounds →
       ((Memory.spec 0).clientState s prog).mem a = s.mem a)
     (hv_sl' : ValidWhpSlice N insCount sl' mapFn') :
     let r := L.toSliceRef b role
     Memory.FramedTriple w s prog cost (r.nodeOwnedSet L.toPoolBounds)
       fun _ t =>
+        t.frontier = s.frontier ∧
         r.MemRep L.nSlice sl' t.mem ∧
         ValidWhpSlice N insCount sl' mapFn' ∧
         (∀ b' < L.numBuckets, ∀ role' < 3, (b' ≠ b ∨ role' ≠ role) →
@@ -438,21 +435,22 @@ private theorem nodeOp_framedTriple {w N b role insCount cost : ℕ} {L : BTreeE
     L.nodeOut_other_bkt_slot_eq hv hs hout
   have hhef : (L.toSliceRef b role).HdrEntryFrame L.toPoolBounds true s.mem
       ((Memory.spec 0).clientState s prog).mem := fun i hi _ _ => hslot_eq i hi
-  exact framedTriple_iff_realization.mpr ⟨hvh, hmc, hmod, hrep', hv_sl',
+  exact framedTriple_iff_realization.mpr ⟨hvh, hmc, hmod, hfr_eq, hrep', hv_sl',
     fun b' hb' role' hrole' hne sl₂ hrep₂ =>
       L.other_slice_memRep hrole hb' hrole' hne hrep.1 hhef hnef hrep₂,
     hslot_eq, hwt⟩
 
 /-- Reset `(b, role)` via `resetBTreeSliceLayoutProg` (`cost ≤ 8`, modifies `hdrOwnedSet`),
-establishing empty `ValidWhpSlice N 0` and preserving all other slices and non-`(b, role)` bucket
-scalars. -/
-theorem resetBTreeSliceLayoutProg_validWhpSlice {w N b role : ℕ} {L : BTreeEpochLayout}
+establishing empty `ValidWhpSlice N 0` and preserving `frontier`, all other slices, and
+non-`(b, role)` bucket scalars. -/
+theorem framedTriple_resetBTreeSlice {w N b role : ℕ} {L : BTreeEpochLayout}
     {s : Memory.State}
     (hv : L.Valid w) (hwf : Memory.WellFormed w s) (hfr : L.inFrontier s.frontier)
     (hb : b < L.numBuckets) (hrole : role < 3) :
     let r := L.toSliceRef b role
     Memory.FramedTriple w s (resetBTreeSliceLayoutProg r) 8 (r.hdrOwnedSet L.toPoolBounds)
       fun _ t =>
+        t.frontier = s.frontier ∧
         r.MemRep L.nSlice zeroBTreeSlice t.mem ∧
         ValidWhpSlice N 0 zeroBTreeSlice (fun _ => none) ∧
         (∀ b' < L.numBuckets, ∀ role' < 3, (b' ≠ b ∨ role' ≠ role) →
@@ -474,7 +472,7 @@ theorem resetBTreeSliceLayoutProg_validWhpSlice {w N b role : ℕ} {L : BTreeEpo
       ((Memory.spec w).clientState s (resetBTreeSliceLayoutProg (L.toSliceRef b role))).mem :=
     fun i hi _ => hr.rdNode_congr_of_hdrOut hi fun a ha =>
       hft.mem_eq_of_frontier_eq hfr_eq a ha
-  refine framedTriple_iff.mpr ⟨hvh, hmc, hmod, hrep, validWhpSlice_zero N 0 _,
+  refine framedTriple_iff.mpr ⟨hvh, hmc, hmod, hfr_eq, hrep, validWhpSlice_zero N 0 _,
     fun b' hb' role' hrole' hne' sl₂ hrep₂ =>
       L.other_slice_memRep hrole hb' hrole' hne' (Nat.zero_le _) hhef hne hrep₂,
     fun slot hslot h0 h1 => L.other_bkt_slot_eq_of_hdrFrame hslot h0 (fun _ => h1) hhef, hwt⟩
@@ -511,6 +509,7 @@ theorem framedTriple_btreeDelete {c w N b role insCount q : ℕ} {L : BTreeEpoch
     let sl' := btreeDelete (fpBitsWhp N) (valLaneBitsWhp N) (tMinWhp N) sl q
     Memory.FramedTriple w s (btreeDeleteLayoutProg (r, q)) 274 (r.nodeOwnedSet L.toPoolBounds)
       fun _ t =>
+        t.frontier = s.frontier ∧
         r.MemRep L.nSlice sl' t.mem ∧
         ValidWhpSlice N insCount sl' (Function.update mapFn q none) ∧
         (∀ b' < L.numBuckets, ∀ role' < 3, (b' ≠ b ∨ role' ≠ role) →
@@ -525,9 +524,10 @@ theorem framedTriple_btreeDelete {c w N b role insCount q : ℕ} {L : BTreeEpoch
   have hwv : (L.toSliceRef b role).wValLane = valLaneBitsWhp N := hm.hwv
   have htm : (L.toSliceRef b role).tMin = tMinWhp N := hm.htm
   have hft := framedTriple_btreeDeleteLayout hr hwf hfr hrep hvalid (hfp ▸ hq)
-  obtain ⟨_, _, _, _, _, hout⟩ := btreeDeleteLayoutProg_spec hr hrep hvalid (hfp ▸ hq) (s := s)
+  obtain ⟨hfr_eq, _, _, _, _, hout⟩ :=
+    btreeDeleteLayoutProg_spec hr hrep hvalid (hfp ▸ hq) (s := s)
   rw [hfp, hwv, htm] at hft
-  exact nodeOp_framedTriple hv hrole hrep hft hout (hv_sl.delete_spec hth hins hq)
+  exact nodeOp_framedTriple hv hrole hrep hft hfr_eq hout (hv_sl.delete_spec hth hins hq)
 
 /-- SOSA `Memory.FramedTriple` specification for `btreeUpdateLayoutProg` (`cost ≤ 274`,
 modifies `nodeOwnedSet`; unlike `framedTriple_btreeInsert`, needs no extra insertion-count
@@ -546,6 +546,7 @@ theorem framedTriple_btreeUpdate {c w N b role insCount q newVal : ℕ} {L : BTr
     Memory.FramedTriple w s (btreeUpdateLayoutProg ((r, q), newVal)) 274
       (r.nodeOwnedSet L.toPoolBounds)
       fun _ t =>
+        t.frontier = s.frontier ∧
         r.MemRep L.nSlice sl' t.mem ∧
         ValidWhpSlice N insCount sl'
           (if (mapFn q).isSome then Function.update mapFn q (some newVal) else mapFn) ∧
@@ -561,10 +562,11 @@ theorem framedTriple_btreeUpdate {c w N b role insCount q newVal : ℕ} {L : BTr
   have hwv : (L.toSliceRef b role).wValLane = valLaneBitsWhp N := hm.hwv
   have htm : (L.toSliceRef b role).tMin = tMinWhp N := hm.htm
   have hft := framedTriple_btreeUpdateLayout hr hwf hfr hrep hvalid (hfp ▸ hq) (hwv ▸ hval)
-  obtain ⟨_, _, _, _, _, hout⟩ :=
+  obtain ⟨hfr_eq, _, _, _, _, hout⟩ :=
     btreeUpdateLayoutProg_spec hr hrep hvalid (hfp ▸ hq) (hwv ▸ hval) (s := s)
   rw [hfp, hwv, htm] at hft
-  exact nodeOp_framedTriple hv hrole hrep hft hout (hv_sl.update_spec hth hins hq hval)
+  exact nodeOp_framedTriple hv hrole hrep hft hfr_eq hout
+    (hv_sl.update_spec hth hins hq hval)
 
 /-- SOSA `Memory.FramedTriple` specification for `btreeInsertLayoutProg` (`cost ≤ 2426`,
 modifies `ownedSet`), producing `ValidWhpSlice N (insCount + 1)` and preserving all other slices
@@ -581,6 +583,7 @@ theorem framedTriple_btreeInsert {c w N b role insCount q val : ℕ} {L : BTreeE
     let sl' := btreeInsert (fpBitsWhp N) (valLaneBitsWhp N) (tMinWhp N) sl q val
     Memory.FramedTriple w s (btreeInsertLayoutProg ((r, q), val)) 2426 (r.ownedSet L.toPoolBounds)
       fun _ t =>
+        t.frontier = s.frontier ∧
         r.MemRep L.nSlice sl' t.mem ∧
         ValidWhpSlice N (insCount + 1) sl' (Function.update mapFn q (some val)) ∧
         (∀ b' < L.numBuckets, ∀ role' < 3, (b' ≠ b ∨ role' ≠ role) →
@@ -600,7 +603,9 @@ theorem framedTriple_btreeInsert {c w N b role insCount q val : ℕ} {L : BTreeE
     omega
   have hft := framedTriple_btreeInsertLayout hr hwf hfr hrep hvalid halloc'
     (hfp ▸ hq) (hwv ▸ hval)
-  obtain ⟨hvh, hmc, hmod, hrep', hnef, hhef, hwt⟩ := framedTriple_iff.mp hft
+  obtain ⟨hvh, hmc, hmod, hrep', hnef, hhef, hwt⟩ := framedTriple_iff_realization.mp hft
+  have hfr_eq := (btreeInsertLayoutProg_spec hr hrep hvalid halloc' (hfp ▸ hq) (hwv ▸ hval)
+    (s := s)).1
   obtain ⟨hsl_lt, hv_sl'⟩ := hv_sl.insert_spec hth hins hq hval
   have hsl'_lt :
       (btreeInsert (L.toSliceRef b role).fpBits (L.toSliceRef b role).wValLane
@@ -608,7 +613,7 @@ theorem framedTriple_btreeInsert {c w N b role insCount q val : ℕ} {L : BTreeE
     rw [hfp, hwv, htm, hm.hns]
     exact hsl_lt.le
   rw [hfp, hwv, htm] at hrep'
-  exact framedTriple_iff.mpr ⟨hvh, hmc, hmod, hrep', hv_sl',
+  exact framedTriple_iff_realization.mpr ⟨hvh, hmc, hmod, hfr_eq, hrep', hv_sl',
     fun b' hb' role' hrole' hne sl₂ hrep₂ =>
       L.other_slice_memRep hrole hb' hrole' hne hsl'_lt hhef hnef hrep₂,
     fun slot hslot h0 h1 => L.other_bkt_slot_eq_of_hdrFrame hslot h0 (fun _ => h1) hhef, hwt⟩
@@ -648,9 +653,9 @@ private example :
   let s₀ : Memory.State := ⟨fun _ => 0, L.endAddr⟩
   have hwf₀ : Memory.WellFormed w s₀ := ⟨hv.hfitEnd, fun _ => Nat.two_pow_pos w⟩
   have hb : 0 < L.numBuckets := Nat.two_pow_pos _
-  have hft0 := resetBTreeSliceLayoutProg_validWhpSlice (N := N) (role := 0) hv hwf₀ le_rfl hb
+  have hft0 := framedTriple_resetBTreeSlice (N := N) (role := 0) hv hwf₀ le_rfl hb
     (by decide)
-  obtain ⟨hrep1, hvsl1, _, _, hwf1⟩ := hft0.post
+  obtain ⟨_, hrep1, hvsl1, _, _, hwf1⟩ := hft0.post
   set s₁ := (Memory.spec w).clientState s₀ (resetBTreeSliceLayoutProg (L.toSliceRef 0 0))
   have hfr₁ : L.inFrontier s₁.frontier := hft0.frontier_le
   have hm : L.MatchesWhp N := ⟨rfl, rfl, rfl, rfl⟩
@@ -660,7 +665,7 @@ private example :
     exact (by decide : 42 < 2 ^ 20).trans_le (Nat.pow_le_pow_right two_pos (by omega))
   have hft1 := framedTriple_btreeInsert (c := 0) (q := 0) hv hm hwf1 hfr₁ hb (by decide) le_rfl
     (Nat.zero_le _) hrep1 hvsl1 (Nat.two_pow_pos _) hval
-  obtain ⟨hrep2, hvsl2, _, _, _⟩ := hft1.post
+  obtain ⟨_, hrep2, hvsl2, _, _, _⟩ := hft1.post
   set s₂ := (Memory.spec w).clientState s₁ (btreeInsertLayoutProg ((L.toSliceRef 0 0, 0), 42))
   have hfr₂ : L.inFrontier s₂.frontier := hfr₁.trans hft1.frontier_le
   have hins₁ : 0 + 1 ≤ 8 * (slabScale N) ^ 12 :=
