@@ -74,23 +74,32 @@ private theorem thin_tr [DecidableEq G] {H : AddSubgroup G} {T : Finset G}
 
 variable [Fintype G]
 
+omit [Fintype G] in
+private theorem spread [Finite G] {H L : AddSubgroup G} (hHL : H ≤ L) (S : Finset G)
+    (hs : thin H S) {z : G} (hS : ∀ a ∈ S, a - z ∈ L) :
+    Nat.card H * #S ≤ Nat.card L := by
+  classical
+  let f : H × ↥S → L := fun ⟨h, a⟩ =>
+    ⟨h.val + (a.val - z), L.add_mem (hHL h.property) (hS _ a.property)⟩
+  have hi : Function.Injective f := by
+    rintro ⟨h, a⟩ ⟨k, b⟩ e
+    have eq : h.val + (a.val - z) = k.val + (b.val - z) := congrArg Subtype.val e
+    rw [← add_sub_assoc, ← add_sub_assoc, sub_left_inj] at eq
+    have he : a.val - b.val = k.val - h.val := by
+      rw [sub_eq_sub_iff_add_eq_add, add_comm a.val, eq]
+    have ha : a = b := Subtype.ext (hs _ a.property _ b.property
+      (he ▸ H.sub_mem k.property h.property))
+    subst b
+    exact Prod.ext (Subtype.ext (add_right_cancel eq)) rfl
+  simpa only [Nat.card_prod, Nat.card_eq_finsetCard] using
+    Nat.card_le_card_of_injective f hi
+
 private theorem coset_size {H : AddSubgroup G} {D p : ℕ} (hp : 0 < p)
     (hc : Fintype.card G = p * D) (hh : Nat.card H = p) (A : Finset G)
     (h : thin H A) : #A ≤ D := by
-  classical
-  let f : H × ↥A → G := fun z => z.1.val + z.2.val
-  have hi : Function.Injective f := by
-    rintro ⟨x, a⟩ ⟨y, b⟩ he
-    change x.val + a.val = y.val + b.val at he
-    have e : a.val - b.val = y.val - x.val := by
-      rw [sub_eq_sub_iff_add_eq_add, add_comm a.val, he]
-    have ha : a = b :=
-      Subtype.ext (h _ a.property _ b.property (e ▸ H.sub_mem y.property x.property))
-    subst b
-    exact Prod.ext (Subtype.ext (add_right_cancel he)) rfl
-  have hle := Fintype.card_le_of_injective f hi
-  rw [Fintype.card_prod, Fintype.card_coe, ← Nat.card_eq_fintype_card, hh, hc] at hle
-  exact Nat.le_of_mul_le_mul_left hle hp
+  have he := spread (L := ⊤) le_top A h (z := 0) (fun _ _ => trivial)
+  rw [AddSubgroup.card_top, hh, Nat.card_eq_fintype_card, hc] at he
+  exact Nat.le_of_mul_le_mul_left he hp
 
 variable [DecidableEq G]
 
@@ -437,30 +446,14 @@ private theorem right_card (A B : Finset G) (y : G) :
   unfold right
   rw [sum_boole]
   congr 1
-  apply card_bij' (fun a _ => y - a) (fun x _ => y - x)
-  · intro a ha
-    exact mem_filter.mpr ⟨(mem_filter.mp ha).2, by simpa using (mem_filter.mp ha).1⟩
-  · intro x hx
-    exact mem_filter.mpr ⟨(mem_filter.mp hx).2, by simpa using (mem_filter.mp hx).1⟩
-  · intro a _
-    exact sub_sub_cancel _ _
-  · intro x _
-    exact sub_sub_cancel _ _
+  exact card_equiv (Equiv.subLeft y) fun a => by simp [and_comm]
 
 private theorem left_card (A T : Finset G) (x : G) :
     left A T x = (#{y ∈ T | y - x ∈ A} : ℤ) := by
   unfold left
   rw [sum_boole]
   congr 1
-  apply card_bij' (fun a _ => x + a) (fun y _ => y - x)
-  · intro a ha
-    exact mem_filter.mpr ⟨(mem_filter.mp ha).2, by simpa using (mem_filter.mp ha).1⟩
-  · intro y hy
-    exact mem_filter.mpr ⟨(mem_filter.mp hy).2, by simpa using (mem_filter.mp hy).1⟩
-  · intro a _
-    exact add_sub_cancel_left _ _
-  · intro y _
-    exact add_sub_cancel _ _
+  exact card_equiv (Equiv.addLeft x) fun a => by simp [and_comm]
 
 private theorem hits_eq (A B T : Finset G) :
     hits A B T = ∑ y ∈ T, right A B y := by
@@ -620,21 +613,13 @@ private theorem degree_bounds (w : Worst A B T u)
   · refine double_degree (A := A) (H := H) (X := T) (fun y a => y - a)
       (fun _ _ _ h => sub_right_inj.mp h) ?_ (fun h => hnt (.inr h)) u hr'
     intro x y hxy a ha' b hb' he
-    have hs : a - b = x - y := by
-      calc
-        a - b = a - b + ((x - a) - (y - b)) := by rw [he, sub_self, add_zero]
-        _ = x - y := by abel
-    have := ha _ ha' _ hb' (by rwa [hs])
-    exact sub_eq_zero.mp (by rw [← hs, this, sub_self])
+    have hs : x - y = a - b := sub_eq_sub_iff_sub_eq_sub.mp he
+    exact sub_eq_zero.mp (hs.trans (sub_eq_zero.mpr (ha _ ha' _ hb' (hs ▸ hxy))))
   · refine double_degree (A := A) (H := H) (X := B) (fun x a => x + a)
       (fun _ _ _ h => add_left_cancel h) ?_ (fun h => hnt (.inl h)) _ hl
     intro x y hxy a ha' b hb' he
-    have hs : b - a = x - y := by
-      calc
-        b - a = b - a + ((x + a) - (y + b)) := by rw [he, sub_self, add_zero]
-        _ = x - y := by abel
-    have := ha _ hb' _ ha' (by rwa [hs])
-    exact sub_eq_zero.mp (by rw [← hs, this, sub_self])
+    have hs : x - y = b - a := sub_eq_sub_iff_add_eq_add.mpr (by rwa [add_comm b])
+    exact sub_eq_zero.mp (hs.trans (sub_eq_zero.mpr (ha _ hb' _ ha' (hs ▸ hxy))))
 
 end
 
@@ -692,7 +677,7 @@ variable {G : Type*} [AddCommGroup G] [DecidableEq G]
 private theorem translate_cost (A B T : Finset G) (u : ℤ) (v : G) :
     cost A (v +ᵥ B) (v +ᵥ T) u = cost A B T u := by
   have h (x a : G) : v + x + a ∈ v +ᵥ T ↔ x + a ∈ T := by
-    rw [← neg_vadd_mem_iff, vadd_eq_add, add_assoc v, neg_add_cancel_left]
+    rw [mem_shift, add_assoc v, add_sub_cancel_left]
   unfold cost hits left
   rw [card_vadd_finset, card_vadd_finset, vadd_finset_def (s := B)]
   simp only [vadd_eq_add]
@@ -752,26 +737,6 @@ end
 section
 
 variable {G : Type*} [AddCommGroup G] [Fintype G]
-
-omit [Fintype G] in
-private theorem spread [Finite G] {H L : AddSubgroup G} (hHL : H ≤ L) (S : Finset G)
-    (hs : thin H S) {z : G} (hS : ∀ a ∈ S, a - z ∈ L) :
-    Nat.card H * #S ≤ Nat.card L := by
-  classical
-  let f : H × ↥S → L := fun ⟨h, a⟩ =>
-    ⟨h.val + (a.val - z), L.add_mem (hHL h.property) (hS _ a.property)⟩
-  have hi : Function.Injective f := by
-    rintro ⟨h, a⟩ ⟨k, b⟩ e
-    have eq : h.val + (a.val - z) = k.val + (b.val - z) := congrArg Subtype.val e
-    rw [← add_sub_assoc, ← add_sub_assoc, sub_left_inj] at eq
-    have he : a.val - b.val = k.val - h.val := by
-      rw [sub_eq_sub_iff_add_eq_add, add_comm a.val, eq]
-    have ha : a = b := Subtype.ext (hs _ a.property _ b.property
-      (he ▸ H.sub_mem k.property h.property))
-    subst b
-    exact Prod.ext (Subtype.ext (add_right_cancel eq)) rfl
-  simpa only [Nat.card_prod, Nat.card_eq_finsetCard] using
-    Nat.card_le_card_of_injective f hi
 
 variable [DecidableEq G]
 
@@ -859,20 +824,15 @@ private theorem stable_dvd [Finite G] {K : AddSubgroup G} {X : Finset G}
   apply dvd_sum
   intro y hy
   obtain ⟨x, hx', rfl⟩ := mem_image.mp hy
-  have hf : (K : Set G).toFinset.image (fun k => k + x) = {a ∈ X | π a = π x} := by
-    ext a
-    rw [mem_image, mem_filter, ← sub_eq_zero, ← map_sub]
-    change _ ↔ a ∈ X ∧ ((a - x : G) : G ⧸ K) = 0
-    rw [QuotientAddGroup.eq_zero_iff]
-    constructor
-    · rintro ⟨z, hz, rfl⟩
-      have hz' : z ∈ K := by simpa using hz
-      refine ⟨?_, by simpa using hz'⟩
-      rw [← hx z hz']
-      exact (add_mem_vadd_finset_iff _).mpr hx'
-    · rintro ⟨_, ha⟩
-      exact ⟨a - x, by simpa using ha, sub_add_cancel a x⟩
-  rw [← hf, card_image_of_injective _ (add_left_injective x)]
+  have hf : #(K : Set G).toFinset = #{a ∈ X | π a = π x} := by
+    refine card_equiv (Equiv.addRight x) fun a => ?_
+    rw [Equiv.coe_addRight, mem_filter, map_add, add_eq_right]
+    change _ ↔ a + x ∈ X ∧ (a : G ⧸ K) = 0
+    rw [QuotientAddGroup.eq_zero_iff, Set.mem_toFinset, SetLike.mem_coe]
+    refine ⟨fun ha => ⟨?_, ha⟩, And.right⟩
+    rw [← hx a ha]
+    exact (add_mem_vadd_finset_iff _).mpr hx'
+  rw [← hf]
   simp [Nat.card_eq_fintype_card]
 
 omit [Fintype G] in
@@ -1009,7 +969,7 @@ private theorem pair_count (U : Finset G) (a c : G) :
   rw [← filter_mem_eq_of_subset (subset_univ (U ∩ ((a - c) +ᵥ U))), ← sum_boole]
   refine Fintype.sum_equiv (Equiv.addRight a) _ _ fun x => ?_
   have hm : x + a ∈ (a - c) +ᵥ U ↔ x + c ∈ U := by
-    rw [← neg_vadd_mem_iff, vadd_eq_add, show -(a - c) + (x + a) = x + c by abel]
+    rw [mem_shift, show x + a - (a - c) = x + c by abel]
   simp only [Equiv.coe_addRight, mem_inter, hm]
   by_cases hx : x + a ∈ U <;> simp [hx]
 
@@ -1148,13 +1108,9 @@ private theorem hits_compl
 private theorem cost_compl
     (B T : Finset G) (u : ℤ) :
     cost A Bᶜ Tᶜ (#A - u) = cost A B T u := by
-  have hb : (#Bᶜ : ℤ) = Fintype.card G - (#B : ℤ) := by
-    have := card_add_card_compl B
-    omega
-  have ht : (#Tᶜ : ℤ) = Fintype.card G - (#T : ℤ) := by
-    have := card_add_card_compl T
-    omega
-  rw [cost, cost, hits_compl A, hb, ht]
+  have hc (S : Finset G) : (#Sᶜ : ℤ) = Fintype.card G - (#S : ℤ) := by
+    rw [card_compl, Nat.cast_sub (card_le_univ S)]
+  rw [cost, cost, hits_compl A, hc, hc]
   ring
 
 -- First minimize the objective, then the number of selected vertices.
