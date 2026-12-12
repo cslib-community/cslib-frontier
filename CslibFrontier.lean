@@ -6426,6 +6426,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.Rever
 public import CslibFrontier.Logics.Propositional.CNF.Planar.CrossoverSplit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierCorrect
 public import CslibFrontier.Algorithms.Lean.DFS.SCC
+public import CslibFrontier.Algorithms.Lean.SimonAutomaton.Basic
 public import CslibFrontier.Foundations.NumberTheory.AKS.IntegerVariant
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildPolyTime
 public import CslibFrontier.Foundations.Quantum.Algebra.Approx
