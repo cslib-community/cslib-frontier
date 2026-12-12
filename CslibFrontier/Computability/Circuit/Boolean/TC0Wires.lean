@@ -8,8 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Boolean.ACC0.UniversalSimulation
 public import CslibFrontier.Computability.Circuit.Boolean.TC0
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.SelfReducibilityAmplification
+public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
+import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
 import CslibFrontier.Computability.Circuit.Boolean.Threshold.IteratedArithmetic
@@ -45,6 +48,9 @@ polynomial-size majority circuit `C` on `n` inputs:
 ## Main results
 
 * `Cslib.Circuits.Boolean.TC0_eq_TC0Wires`: `TC0 = TC0Wires`.
+* `Cslib.Circuits.Boolean.exists_wireEvaluator_of_circuitEvalLanguage_mem_TC0`: if
+  `circuitEvalLanguage ∈ TC0`, then every De Morgan circuit `Q` has a constant-depth polynomial-code
+  `TC⁰` multi-output wire-evaluator circuit computing `Q.program.eval Boolean.interpretation`.
 
 ## References
 
@@ -335,5 +341,89 @@ theorem TC0_eq_TC0Wires : TC0 = TC0Wires := by
     (fun op => (bounds_multToThr op le_rfl).1)
     (fun op => (bounds_multToThr op le_rfl).2.1)
     (fun op => (bounds_multToThr op le_rfl).2.2)
+
+/-- **Universal constant-depth `TC⁰` wire evaluators for De Morgan circuits**: if
+`circuitEvalLanguage ∈ TC0`, then there exist constants `d₀, cE, kE` such that every De Morgan
+circuit `Q` on `q` inputs has an `Unbounded.extSignature` (`majority`) wire-evaluator circuit `E`
+on `q` inputs with `Q.size` outputs computing `Q.program.eval Boolean.interpretation` at depth
+`≤ d₀ + 1` and canonical code length `≤ cE * (q + Q.size + 1) ^ kE`. -/
+theorem exists_wireEvaluator_of_circuitEvalLanguage_mem_TC0
+    (hEval : circuitEvalLanguage ∈ TC0) :
+    ∃ d₀ cE kE : ℕ, ∀ {q m_out : ℕ} (Q : Circuit Boolean.signature q m_out),
+      ∃ E : Circuit Unbounded.extSignature q Q.size,
+        E.eval (Unbounded.extInterpretation majority) = Q.program.eval Boolean.interpretation ∧
+        E.depth ≤ d₀ + 1 ∧
+        (Circuit.encCode Unbounded.encExtOp E.code).length ≤ cE * (q + Q.size + 1) ^ kE := by
+  classical
+  obtain ⟨d₀, s, hs_poly, hU⟩ : circuitEvalLanguage ∈ TC0Wires := TC0_eq_TC0Wires ▸ hEval
+  obtain ⟨Cs, ds, hs_le⟩ := Cslib.polynomiallyBounded_iff_le.1 hs_poly
+  obtain ⟨Cb, db, hbigB_le⟩ := Cslib.polynomiallyBounded_iff_le.1
+    (show Cslib.PolynomiallyBounded fun n => Cs * (n + 124 * (n + 2) ^ 2 + 1) ^ ds + 2 by fun_prop)
+  refine ⟨d₀, 32 * (Cb + 1) * (Cb + 2) * (Cb + 2), (db + 1) * 3, fun {q m_out} Q => ?_⟩
+  have hb_le : Cs * (q + 124 * (Q.size + 1) * (q + Q.size + 2) + 1) ^ ds + 2 ≤
+      Cb * (q + Q.size + 1) ^ db := by
+    refine le_trans ?_ (hbigB_le (q + Q.size))
+    have hpref_sq : 124 * (Q.size + 1) * (q + Q.size + 2) ≤ 124 * (q + Q.size + 2) ^ 2 := by
+      rw [sq, ← mul_assoc]
+      exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 124 (by omega))
+    have hq1 : q ≤ q + Q.size := Nat.le_add_right q Q.size
+    have hq2 : q + Q.size + 2 = (q + Q.size) + 2 := by omega
+    rw [← hq2]
+    gcongr
+  have hgate (k : Fin Q.size) :
+      ∃ Ek : Circuit Unbounded.extSignature q 1,
+        (∀ x, Ek.eval (Unbounded.extInterpretation majority) x 0 =
+          Q.program.eval Boolean.interpretation x k) ∧
+        Ek.depth ≤ d₀ + 1 ∧ Ek.size ≤ Cb * (q + Q.size + 1) ^ db ∧
+        Ek.totalFanIn ≤ Cb * (q + Q.size + 1) ^ db := by
+    let Qk : Circuit Boolean.signature q 1 := ⟨Q.program, fun _ => .gate k⟩
+    obtain ⟨U, hUc, hUd, hUs, hUw⟩ := hU ((evalPrefix Qk).length + q)
+    have hpref : (evalPrefix Qk).length ≤ 124 * (Q.size + 1) * (q + Q.size + 2) :=
+      length_evalPrefix_le_of_le le_rfl Qk le_rfl
+    have hs_b : s ((evalPrefix Qk).length + q) + 2 ≤ Cb * (q + Q.size + 1) ^ db :=
+      (Nat.add_le_add_right ((hs_le _).trans (Nat.mul_le_mul_left Cs
+        (Nat.pow_le_pow_left (by omega) ds))) 2).trans hb_le
+    refine ⟨hardwirePrefix Unbounded.toExt (evalPrefix Qk) U, fun x => ?_,
+      (depth_hardwirePrefix_le Unbounded.toExt _ U).trans (Nat.add_le_add_right hUd 1),
+      (size_hardwirePrefix Unbounded.toExt _ U).trans_le (by omega),
+      (totalFanIn_hardwirePrefix Unbounded.toExt _ U).trans_le (by omega)⟩
+    rw [congrFun (eval_hardwirePrefix (evalPrefix Qk) U x) 0,
+      congrFun (hUc (BitString.ofList _ (evalPrefix Qk ++ List.ofFn x))) 0]
+    simp only [single, Language.slice]
+    rw [BitString.ofFn_ofList (by simp), Bool.eq_iff_iff, decide_eq_true_iff,
+      mem_circuitEvalLanguage_evalPrefix]
+    rfl
+  choose Ek hEk_eval hEk_depth hEk_size hEk_wires using hgate
+  let E : Circuit Unbounded.extSignature q Q.size := Circuit.pi Ek
+  have hsum_le (f : Fin Q.size → ℕ) (hf : ∀ k, f k ≤ Cb * (q + Q.size + 1) ^ db) :
+      ∑ k : Fin Q.size, f k ≤ Cb * (q + Q.size + 1) ^ (db + 1) := by
+    calc ∑ k : Fin Q.size, f k
+        ≤ Q.size * (Cb * (q + Q.size + 1) ^ db) :=
+          (Finset.sum_le_card_nsmul Finset.univ f _ fun k _ => hf k).trans (by simp)
+      _ ≤ (q + Q.size + 1) * (Cb * (q + Q.size + 1) ^ db) := Nat.mul_le_mul_right _ (by omega)
+      _ = Cb * (q + Q.size + 1) ^ (db + 1) := by rw [pow_succ']; ac_rfl
+  have hE_size : E.size ≤ Cb * (q + Q.size + 1) ^ (db + 1) :=
+    (Circuit.size_pi Ek).trans_le (hsum_le _ hEk_size)
+  have hE_wires : E.totalFanIn ≤ Cb * (q + Q.size + 1) ^ (db + 1) :=
+    (Circuit.totalFanIn_pi Ek).trans_le (hsum_le _ hEk_wires)
+  refine ⟨E, funext fun x => funext fun k =>
+    (congrFun (Circuit.eval_pi Ek x) k).trans (hEk_eval k x), Circuit.depth_pi_le Ek hEk_depth, ?_⟩
+  have hpow1 : 1 ≤ (q + Q.size + 1) ^ (db + 1) := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  have hqsz1 : q + Q.size + 1 ≤ (q + Q.size + 1) ^ (db + 1) :=
+    Nat.le_self_pow (Nat.succ_ne_zero db) _
+  have h1 : E.totalFanIn + 1 ≤ (Cb + 1) * (q + Q.size + 1) ^ (db + 1) := by nlinarith
+  have h2 : q + E.size + 1 ≤ (Cb + 2) * (q + Q.size + 1) ^ (db + 1) := by nlinarith
+  have h3 : E.size + Q.size + 1 ≤ (Cb + 2) * (q + Q.size + 1) ^ (db + 1) := by nlinarith
+  calc (Circuit.encCode Unbounded.encExtOp E.code).length
+      ≤ 32 * (E.totalFanIn + 1) * (q + E.size + 1) * (E.size + Q.size + 1) :=
+        Unbounded.length_encCode_le_of_arity_le E
+          (Program.fanInAtMost_iff.1 (Circuit.fanInAtMost_totalFanIn E))
+    _ ≤ 32 * ((Cb + 1) * (q + Q.size + 1) ^ (db + 1)) *
+          ((Cb + 2) * (q + Q.size + 1) ^ (db + 1)) *
+          ((Cb + 2) * (q + Q.size + 1) ^ (db + 1)) := by gcongr
+    _ = 32 * (Cb + 1) * (Cb + 2) * (Cb + 2) * (q + Q.size + 1) ^ ((db + 1) * 3) := by
+        conv_rhs =>
+          rw [show (db + 1) * 3 = (db + 1) + (db + 1) + (db + 1) by omega, pow_add, pow_add]
+        ac_rfl
 
 end Cslib.Circuits.Boolean
