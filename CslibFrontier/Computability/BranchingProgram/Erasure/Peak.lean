@@ -37,6 +37,7 @@ all sufficiently large batches at that same horizon still save states.
 * `trailingOnes.space_bounds` bounds the width by counting histories and rounding losses.
 * `trailingOnes.space_eq_four_pow` gives an upper bound on the time to reach full width.
 * `trailingOnes.delayed_savings` gives a logarithmic window between full width and savings.
+* `trailingOnes.card_small_gains` bounds the time spent making small two-step gains.
 * `trailingOnes.space_eq_four_pow_of_long` removes the linear factor in the time bound.
 * `trailingOnes.constant_window` makes the window independent of the cutoff.
 
@@ -60,6 +61,11 @@ bound on the possible copy counts. Applying `card_le_of_history_bounds` to the e
 layers bounds the total number of increases by `2^22 * 4^k / 3^k`. This gives a
 window of 56 streams regardless of the cutoff. The earlier estimate gives a
 smaller time bound when `40 * k < 2^23`.
+
+Keeping the threshold in the counting argument controls slow progress separately.
+Among even layers before saturation, the number at which the next two steps add
+fewer than `2^b` states is at most a constant times
+`(4/3)^k * (2^b / 3^k + b / 2^m)` whenever `9 * m^2 ≤ k`.
 -/
 
 public section
@@ -509,6 +515,54 @@ theorem space_eq_four_pow {t : ℕ} (ht : 40 * k * 4 ^ k ≤ t * 3 ^ k) :
     ac_rfl] at bad
   exact bad.not_ge ht
 
+private theorem pair_counts (i : ℕ) (y : X k) :
+    0 < mass k (2 * i + 2) y ∧ mass k (2 * i + 2) y ≤ 2 ^ zeros y := by
+  rw [← weight_pow]
+  exact ⟨Nat.pos_of_mul_pos_left ((Nat.mul_pos (total_pos k _) (weight_pos k y)).trans_le
+    (mix_le k (2 * i) y)), mass_le k _ y⟩
+
+private theorem pair_slack (i : ℕ) (y : X k) :
+    4 ^ k * mass k (2 * i + 2) y = total k (2 * i) * 2 ^ zeros y + slack k i y := by
+  rw [← weight_pow, slack, Nat.add_sub_of_le (mix_le k (2 * i) y)]
+
+private theorem ordered (i j : ℕ) (hij : i < j) :
+    total k (2 * i) + jump k i ≤ total k (2 * j) := by
+  rw [jump, Nat.add_sub_of_le (total_mono k (show 2 * i ≤ 2 * i + 2 by omega))]
+  exact total_mono k (by omega)
+
+/-- Count even layers before saturation with two-step gain below `2^b`.
+The bound is uniform in the horizon. Taking `m` of order the square root of
+the batch size makes the second term small even across linearly many scales. -/
+theorem card_small_gains {m b : ℕ} (hm : 9 * m ^ 2 ≤ k) (s : Finset ℕ)
+    (hs : ∀ i ∈ s, space k (2 * i) < 4 ^ k ∧
+      space k (2 * i + 2) - space k (2 * i) < 2 ^ b) :
+    2 ^ m * 3 ^ k * 3 ^ k * s.card ≤
+      3096 * (256 * 2 ^ m * 2 ^ b + 3 ^ k * b) * 4 ^ k := by
+  by_cases hk : k = 0
+  · have he : s = ∅ := eq_empty_of_forall_notMem fun i hi =>
+      (hs i hi).1.ne (space_eq_four_pow k (by simp [hk]))
+    simp [he]
+  have ratio (n : ℕ) (hn : k ≤ 9 * n ^ 2) : 18 * 2 ^ m ≤ 18 * 2 ^ n := by
+    have h : m ≤ n := Nat.le_of_not_gt fun bad => by
+      have := Nat.pow_lt_pow_left bad (show 2 ≠ 0 by decide)
+      omega
+    exact Nat.mul_le_mul_left 18 (Nat.pow_le_pow_right (by decide) h)
+  have bound := card_le_of_gain_bound (k := k)
+    (fun i => total k (2 * i)) (jump k) (fun i => mass k (2 * i + 2)) (slack k)
+    (pair_counts k) (pair_slack k) (slack_sum k) (ordered k) ratio
+    (by simp_rw [← weight_pow]; exact weight_sum k)
+    (Nat.pos_of_ne_zero hk) b s (by
+      intro i hi
+      have h := hs i hi
+      rw [space_eq, space_eq] at h
+      exact ⟨Nat.sub_pos_of_lt (strict k _ h.1), h.2⟩)
+  apply Nat.le_of_mul_le_mul_left _ (show 0 < 18 by decide)
+  rw [show 256 * (18 * 2 ^ m) * 2 ^ b + 18 * 3 ^ k * b =
+      18 * (256 * 2 ^ m * 2 ^ b + 3 ^ k * b) by
+        rw [mul_add]
+        congr 1 <;> ac_rfl] at bound
+  convert bound using 1 <;> ac_rfl
+
 /-- The first time at full width is within a constant factor of `(4/3)^k`.
 This removes the factor of `k` from `space_eq_four_pow` at the cost of a larger
 constant. The lower bound follows from `space_bounds`. -/
@@ -520,16 +574,7 @@ theorem space_eq_four_pow_of_long {t : ℕ} (ht : 2 ^ 23 * 4 ^ k ≤ t * 3 ^ k) 
   refine le_antisymm (total_le k t) (le_of_not_gt fun h => ?_)
   have count := card_le_of_history_bounds (k := k)
     (fun i => total k (2 * i)) (jump k) (fun i => mass k (2 * i + 2)) (slack k)
-    (fun i y => by
-      rw [← weight_pow]
-      exact ⟨Nat.pos_of_mul_pos_left ((Nat.mul_pos (total_pos k _) (weight_pos k y)).trans_le
-        (mix_le k (2 * i) y)), mass_le k _ y⟩)
-    (fun i y => by rw [← weight_pow, slack, Nat.add_sub_of_le (mix_le k (2 * i) y)])
-    (slack_sum k) (fun i j hij => by
-      have hj := total_mono k (show 2 * i + 2 ≤ 2 * j by omega)
-      have hi := total_mono k (show 2 * i ≤ 2 * i + 2 by omega)
-      unfold jump
-      omega)
+    (pair_counts k) (pair_slack k) (slack_sum k) (ordered k)
     (by simp_rw [← weight_pow]; exact weight_sum k)
     (Nat.pos_of_ne_zero hk) (range (t / 2 + 1)) (by
       intro i hi

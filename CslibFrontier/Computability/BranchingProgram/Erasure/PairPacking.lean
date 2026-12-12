@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Positivity
@@ -29,22 +27,26 @@ copy count at a destination to its share of the total width two steps earlier.
 
 ## Main results
 
+* `card_le_of_gain_bound` controls the number of increases below a given threshold
+  using a lower bound on the ratio of history counts for well-separated pairs.
 * `card_le_of_history_bounds` bounds the number of disjoint increases with the
   proportional lower bounds and individual caps supplied by the history counts.
 
 ## Proof idea
 
-At least one twelfth of ordered destination pairs have weights `u ≤ v` with
-`k * u ≤ 18 * v`. To see this, compute the second and fourth moments of the
-difference in zero counts. For any increase in `[a, 2a)`, at least one twenty-fourth
-of pairs have both this separation and small rounding errors at both endpoints.
+At least one twelfth of ordered pairs have a difference in zero counts of at least
+`√k / 3` in the given direction. Their weights satisfy `v / u ≥ 2 ^ (√k / 3)`.
+This follows from the second and fourth moments of the difference in zero counts.
+For any increase in `[a, 2a)`, at least one twenty-fourth of pairs have both this
+separation and small rounding errors at both endpoints.
 
 Fix such a pair and write `v = h * u`. The copy counts `p, q` then satisfy
 `|h * p - q| ≤ 128 * a * h / 3^k`. These two integers together with a quantized
 rounding error at the second destination identify the increase. Summing over
 pairs bounds the number of increases on this scale by a constant times
-`(4/3)^k * (a/3^k + 1/k)`. The first term sums geometrically and the second is
-paid at most `4k` times. This is why the final bound has no extra factor of `k`.
+`(4/3)^k * (a/3^k + 2^(-√k / 3))`. The first term sums geometrically and the
+second is paid at most `4k` times. A weaker ratio `k/18` suffices to bound the
+total number of increases.
 -/
 
 public section
@@ -104,8 +106,8 @@ private theorem moments (k : ℕ) :
     · linarith only [ih.1]
     · linarith only [ih.2, ih.1]
 
--- A positive fraction of ordered pairs have a ratio of weights at least k/18.
-private def far (k a b : ℕ) : ℕ := if a ≤ b ∧ k * 2 ^ a ≤ 18 * 2 ^ b then 1 else 0
+-- Separate by the difference in zero counts before choosing a weight ratio.
+private def far (k a b : ℕ) : ℕ := if a ≤ b ∧ k ≤ 9 * (b - a) ^ 2 then 1 else 0
 
 private theorem sq_le_pow (n : ℕ) : n ^ 2 ≤ 2 * 2 ^ n := by
   induction n with
@@ -119,16 +121,9 @@ private theorem sq_le_pow (n : ℕ) : n ^ 2 ≤ 2 * 2 ^ n := by
 
 private theorem near_bound {a b : ℕ} (hab : a ≤ b) (h : far k a b = 0) :
     9 * ((a : ℤ) - b) ^ 2 ≤ k := by
-  have hh : 18 * 2 ^ (b - a) ≤ k := by
-    apply Nat.le_of_mul_le_mul_right _ (Nat.two_pow_pos a)
-    rw [mul_assoc, Nat.pow_sub_mul_pow 2 hab]
-    have hlt : 18 * 2 ^ b < k * 2 ^ a := by simpa [far, hab] using h
-    exact hlt.le
-  have lt : 9 * (b - a) ^ 2 ≤ k := by
-    have := sq_le_pow (b - a)
-    omega
+  have hlt : 9 * (b - a) ^ 2 < k := by simpa [far, hab] using h
   rw [show ((a : ℤ) - b) ^ 2 = ((b : ℤ) - a) ^ 2 by ring, ← Nat.cast_sub hab]
-  exact_mod_cast lt
+  exact_mod_cast hlt.le
 
 private theorem indicator (k a b : ℕ) :
     36 * (k : ℤ) * ((a : ℤ) - b) ^ 2 ≤
@@ -290,18 +285,23 @@ variable (w g : ℕ → ℕ) (p r : ℕ → (Fin k → Fin 3) → ℕ)
   (hsum : ∀ i, ∑ y, r i y = 4 ^ k * g i)
   (hsep : ∀ i j, i < j → w i + g i ≤ w j)
 
-include hp hr hsep in
+variable {R : ℕ} (hR : ∀ n : ℕ, k ≤ 9 * n ^ 2 → R ≤ 18 * 2 ^ n)
+
+include hp hr hsep hR in
 private theorem few_marked {a : ℕ} (ha : 0 < a) (s : Finset ℕ)
     (hs : ∀ i ∈ s, a ≤ g i) (x y : Dest k) :
-    k * 3 ^ k * 3 ^ k * (∑ i ∈ s, mark k a (zeros x) (zeros y) (r i x) (r i y)) ≤
-      (256 * k * a + 18 * 3 ^ k) * (3 ^ k * 2 ^ zeros y + 128 * 4 ^ k) := by
+    R * 3 ^ k * 3 ^ k * (∑ i ∈ s, mark k a (zeros x) (zeros y) (r i x) (r i y)) ≤
+      (256 * R * a + 18 * 3 ^ k) * (3 ^ k * 2 ^ zeros y + 128 * 4 ^ k) := by
   by_cases hf : far k (zeros x) (zeros y) = 1
-  · have h : zeros x ≤ zeros y ∧ k * 2 ^ zeros x ≤ 18 * 2 ^ zeros y := by
+  · have h : zeros x ≤ zeros y ∧ k ≤ 9 * (zeros y - zeros x) ^ 2 := by
       simpa [far] using hf
+    have ratio : R * 2 ^ zeros x ≤ 18 * 2 ^ zeros y := by
+      have le := Nat.mul_le_mul_right (2 ^ zeros x) (hR _ h.2)
+      rwa [mul_assoc, Nat.pow_sub_mul_pow 2 h.1] at le
     unfold mark
     rw [← card_filter]
     refine count_pair (by positivity) (by positivity) ha (Nat.two_pow_pos (zeros y - zeros x))
-      (Nat.pow_sub_mul_pow 2 h.1).symm (Nat.two_pow_pos _) h.2 _ w (fun i => p i x)
+      (Nat.pow_sub_mul_pow 2 h.1).symm (Nat.two_pow_pos _) ratio _ w (fun i => p i x)
       (fun i => p i y) (fun i => r i x) (fun i => r i y)
       (fun i _ => hp i x) (fun i hi => ⟨hr i x, (mem_filter.mp hi).2.2.1⟩)
       (fun i hi => ⟨hr i y, (mem_filter.mp hi).2.2.2⟩) ?_
@@ -318,19 +318,20 @@ variable (hw : ∑ y : Fin k → Fin 3, 2 ^ zeros y = 4 ^ k) (hk : 0 < k)
 
 include hp hr hsum hsep hw hk
 
+include hR in
 private theorem bound_scale {a : ℕ} (ha : 0 < a) (s : Finset ℕ)
     (hs : ∀ i ∈ s, a ≤ g i ∧ g i < 2 * a) :
-    k * 3 ^ k * 3 ^ k * s.card ≤ 3096 * (256 * k * a + 18 * 3 ^ k) * 4 ^ k := by
+    R * 3 ^ k * 3 ^ k * s.card ≤ 3096 * (256 * R * a + 18 * 3 ^ k) * 4 ^ k := by
   have lo := sum_le_sum (s := s) fun i hi => many_marked hk ha (r i) (by
     rw [hsum]
     exact (Nat.mul_le_mul_left _ (hs i hi).2.le).trans_eq (by ring))
   rw [sum_const, smul_eq_mul, ← mul_sum, sum_comm] at lo
   have hi := sum_le_sum (s := univ) fun x => fun _ =>
     sum_le_sum (s := univ) fun y => fun _ =>
-      few_marked w g p r hp hr hsep ha s (fun i hi => (hs i hi).1) x y
+      few_marked w g p r hp hr hsep hR ha s (fun i hi => (hs i hi).1) x y
   simp only [← mul_sum, sum_add_distrib, hw, sum_const, card_univ, smul_eq_mul] at hi
   simp only [Dest, Fintype.card_fun, Fintype.card_fin] at hi
-  let c := k * 3 ^ k * 3 ^ k
+  let c := R * 3 ^ k * 3 ^ k
   have rearr : ∀ x : Dest k,
       (∑ i ∈ s, ∑ y, mark k a (zeros x) (zeros y) (r i x) (r i y)) =
       ∑ y, ∑ i ∈ s, mark k a (zeros x) (zeros y) (r i x) (r i y) := fun _ => sum_comm
@@ -343,9 +344,14 @@ private theorem bound_scale {a : ℕ} (ha : 0 < a) (s : Finset ℕ)
     _ ≤ _ := Nat.mul_le_mul_left 24 hi
     _ = _ := by ring
 
-private theorem bound_scales (b : ℕ) (s : Finset ℕ)
+include hR in
+/-- Count disjoint positive increases below `2^b`. The parameter `R/18` is a lower
+bound on the ratio of weights when the squared difference of zero counts is at
+least `k/9`. Choosing `R = 18 * 2^m` for `9 * m^2 ≤ k` keeps the accumulated
+cost of the `b` scales small even when the gains are tiny. -/
+theorem card_le_of_gain_bound (b : ℕ) (s : Finset ℕ)
     (hs : ∀ i ∈ s, 0 < g i ∧ g i < 2 ^ b) :
-    k * 3 ^ k * 3 ^ k * s.card ≤ 3096 * (256 * k * 2 ^ b + 18 * 3 ^ k * b) * 4 ^ k := by
+    R * 3 ^ k * 3 ^ k * s.card ≤ 3096 * (256 * R * 2 ^ b + 18 * 3 ^ k * b) * 4 ^ k := by
   induction b generalizing s with
   | zero =>
     have he : s = ∅ := eq_empty_of_forall_notMem fun i hi =>
@@ -356,7 +362,7 @@ private theorem bound_scales (b : ℕ) (s : Finset ℕ)
     rw [← card_filter_add_card_filter_not (s := s) test, mul_add]
     have lo := ih (s.filter test) fun i hi =>
       ⟨(hs i (mem_filter.mp hi).1).1, (mem_filter.mp hi).2⟩
-    have hi := bound_scale w g p r hp hr hsum hsep hw hk (Nat.two_pow_pos b)
+    have hi := bound_scale w g p r hp hr hsum hsep hR hw hk (Nat.two_pow_pos b)
       (s.filter fun i => ¬test i) fun i hi => by
         obtain ⟨hi, ht⟩ := mem_filter.mp hi
         rw [← pow_succ']
@@ -390,7 +396,10 @@ theorem card_le_of_history_bounds (s : Finset ℕ)
     rw [pow_succ]
     have := Nat.log2_self_le (show 2 * 3 ^ k ≠ 0 by positivity)
     omega
-  have bound := bound_scales w g p r hp hr hsum hsep hw hk b s fun i hi =>
+  have ratio (n : ℕ) (hn : k ≤ 9 * n ^ 2) : k ≤ 18 * 2 ^ n := by
+    have := sq_le_pow n
+    omega
+  have bound := card_le_of_gain_bound w g p r hp hr hsum hsep ratio hw hk b s fun i hi =>
     ⟨(hs i hi).1, (hs i hi).2.trans_lt ht⟩
   apply Nat.le_of_mul_le_mul_left _ (show 0 < k * 3 ^ k by positivity)
   have l := Nat.mul_le_mul_right (k * 4 ^ k) hb'
