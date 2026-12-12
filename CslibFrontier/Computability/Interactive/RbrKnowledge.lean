@@ -121,7 +121,7 @@ theorem RbrFrom.mono_wins : ∀ {s : Spec} {smp : PerChallenge ProbComp s}
 per-round errors `ε`: some state function on transcript prefixes is false on the empty prefix of
 every statement and satisfies the round-by-round condition for the event that the verifier outputs
 a statement with a valid output witness for which `E` fails to recover a valid input witness. -/
-def Verifier.RbrKnowledgeSound (V : Verifier OracleSpec.empty s StmtIn StmtOut)
+@[expose] def Verifier.RbrKnowledgeSound (V : Verifier OracleSpec.empty s StmtIn StmtOut)
     (relIn : StmtIn → WitIn → Prop) (relOut : StmtOut → WitOut → Prop)
     (E : StmtIn → Transcript s → WitOut → WitIn)
     (ε : PerChallenge (fun _ => ℝ≥0∞) s) : Prop :=

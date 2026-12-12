@@ -9929,6 +9929,7 @@ public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapsho
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.OuterOps
 public import CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape
+public import CslibFrontier.Crypto.Protocols.Spartan.AffineIOP
 public import CslibFrontier.Algorithms.WordRAM.MergeSort.Local.Pass
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Native
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Resources
