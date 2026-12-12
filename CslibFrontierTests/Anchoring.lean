@@ -147,11 +147,11 @@ private noncomputable def anchoredSteering :
   alice _ := POVM.const (fun _ => false)
   bob y := (POVM.basis : POVM Bool Bool).map (fun b _ => if (y 1).isSome then !b else b)
 
-private theorem acceptingGame_winsOnChecked :
-    winsOnChecked acceptingGame half ({0} : Finset (Fin 2)) = Set.univ := by
+private theorem acceptingGame_winsOnChecked {n : ℕ} {C : Finset (Fin n)} :
+    winsOnChecked acceptingGame half C = Set.univ := by
   rw [Set.eq_univ_iff_forall]
   rintro ⟨⟨t, a⟩, u⟩
-  change ∀ i : ({0} : Finset (Fin 2)),
+  change ∀ i : C,
     (acceptingGame.anchored half).accepts (t.questions i).1 (t.questions i).2 (a i).1 (a i).2
   intro i
   rw [anchored_accepts]
@@ -1104,7 +1104,7 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option
   refine ⟨hW, ρ, hρ, hbranch, ?_⟩
   rintro ⟨t, a, b⟩ ht u hu
   have he := quantumMarginalGivenMap_aliceTranscriptProjection acceptingGame half C S e
-    hW hρ hbranch t a b (fun _ => ()) u ht hu
+    hW t a b (hbranch t a b) (fun _ => ()) u ht hu
   change Cslib.Quantum.quantumMarginalGivenMap (conditionalSnd P (t, a, b))
     (fun x => ρ ((t, a, b), x)) (fun _ => ()) u = _ at he
   rw [← S.partialTraceLeft_pureState_normalizedCheckedVector] at he
@@ -1151,15 +1151,7 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 3 → Option Bool) (Fin 3 → Option
   let T := transcriptLaw acceptingGame half C S
   let W := winsOnChecked acceptingGame half C
   have hW : ∃ z ∈ W, z ∈ T.support := by
-    have hW_univ : W = Set.univ := by
-      rw [Set.eq_univ_iff_forall]
-      rintro ⟨⟨t, a⟩, u⟩
-      change ∀ i : C,
-        (acceptingGame.anchored half).accepts (t.questions i).1 (t.questions i).2 (a i).1 (a i).2
-      intro i
-      rw [anchored_accepts]
-      cases (t.questions i).1 <;> cases (t.questions i).2 <;> trivial
-    rw [hW_univ]
+    rw [show W = Set.univ from acceptingGame_winsOnChecked]
     obtain ⟨z, hz⟩ := T.support_nonempty
     exact ⟨z, Set.mem_univ _, hz⟩
   obtain ⟨ρ, hρ, hbranch, _⟩ := exists_bob_anchored_coordinateInformation_le_after_wins
@@ -1167,4 +1159,4 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 3 → Option Bool) (Fin 3 → Option
   refine ⟨hW, ρ, hρ, hbranch, ?_⟩
   rintro ⟨t, a, b⟩ ht u hu
   exact checkedVectorGivenAlice_purifies_winningMarginal acceptingGame half C S e
-    hW hρ hbranch t a b 0 u ht hu
+    hW t a b (hbranch t a b) 0 u ht hu

@@ -12037,7 +12037,8 @@ register_result "anchored-noisy-question-purifications" where
   title := "Noisy checked-answer purifications for supported selected questions"
   topic := "nonlocal games"
   sources := [
-    { paper := BavarianVidickYuen2022, theorem := "Claims 5.15–5.16",
+    { paper := BavarianVidickYuen2022,
+      theorem := "Supported selected-question purification step in Claims 5.15–5.16",
       locator := "arXiv:1509.07466v2, §5.2, printed pp. 27–28" }
   ]
   theorems := [
