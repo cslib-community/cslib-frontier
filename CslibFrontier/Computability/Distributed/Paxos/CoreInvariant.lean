@@ -131,7 +131,7 @@ lemma mTr_sim_noDrop_learners {s₀ s : SynodState Proposer Acceptor Learner V}
 /-! ### Global inductive invariant over `synodLtsNoDrop` -/
 
 /-- Proposer promise-buffer predicate for active ballot `b`. -/
-def ProposerPromiseInv (msgs : Finset (Msg Proposer Acceptor V))
+@[expose] def ProposerPromiseInv (msgs : Finset (Msg Proposer Acceptor V))
     (b : Ballot Proposer) (promised : Finset Acceptor)
     (maxVote : Option (Vote Proposer V)) : Prop :=
   match maxVote with
@@ -440,48 +440,6 @@ private lemma ite_eq_self {α β : Type*} [DecidableEq α] (f : α → β) (x : 
   funext q
   by_cases h : q = x <;> simp only [h, ↓reduceIte]
 
-omit [LinearOrder Proposer] [DecidableEq Acceptor] [DecidableEq Learner] [DecidableEq V] in
-private lemma ite_proj_eq {α β γ : Type*} [DecidableEq α] (f : α → β) (g : β → γ)
-    (a : α) (b : β) (hb : g b = g (f a)) (q : α) :
-    g (if q = a then b else f q) = g (f q) := by
-  by_cases h : q = a <;> simp only [h, ↓reduceIte, hb]
-
-private structure SameNonCrashed (s' s : SynodState Proposer Acceptor Learner V) : Prop where
-  msgs : s'.msgs = s.msgs
-  prop_input : ∀ q, (s'.proposers q).input = (s.proposers q).input
-  prop_round : ∀ q, (s'.proposers q).round = (s.proposers q).round
-  prop_proposed : ∀ q, (s'.proposers q).proposed = (s.proposers q).proposed
-  prop_promised : ∀ q, (s'.proposers q).promised = (s.proposers q).promised
-  prop_maxVote : ∀ q, (s'.proposers q).maxVote = (s.proposers q).maxVote
-  acc_maxBal : ∀ q, (s'.acceptors q).maxBal = (s.acceptors q).maxBal
-  acc_maxVoted : ∀ q, (s'.acceptors q).maxVoted = (s.acceptors q).maxVoted
-  learn_received : ∀ q, (s'.learners q).received = (s.learners q).received
-
-omit [DecidableEq Learner] [DecidableEq V] in
-private lemma SynodCoreInv.of_sameNonCrashed {inputs : Proposer → V}
-    {s s' : SynodState Proposer Acceptor Learner V} (hinv : SynodCoreInv qs inputs s)
-    (heq : SameNonCrashed s' s) :
-    SynodCoreInv qs inputs s' where
-  prop_input q := (heq.prop_input q).trans (hinv.prop_input q)
-  prop_phase2a_round r q v h := by
-    simpa only [heq.prop_round q, heq.prop_proposed q] using
-      hinv.prop_phase2a_round r q v (heq.msgs ▸ h)
-  phase2a_unique b v₁ v₂ h₁ h₂ := hinv.phase2a_unique b v₁ v₂ (heq.msgs ▸ h₁) (heq.msgs ▸ h₂)
-  phase2a_valid b v h := hinv.phase2a_valid b v (heq.msgs ▸ h)
-  prop_promises q r h := by
-    simpa only [heq.msgs, heq.prop_promised q, heq.prop_maxVote q] using
-      hinv.prop_promises q r (heq.prop_round q ▸ h)
-  phase2a_witness b v h := heq.msgs ▸ hinv.phase2a_witness b v (heq.msgs ▸ h)
-  acc_local a vt h := by
-    simpa only [heq.msgs, heq.acc_maxBal a] using hinv.acc_local a vt (heq.acc_maxVoted a ▸ h)
-  phase1b_inv a b mv h := by
-    simpa only [heq.msgs, heq.acc_maxBal a] using hinv.phase1b_inv a b mv (heq.msgs ▸ h)
-  phase2b_inv a b v h := by
-    simpa only [heq.msgs, heq.acc_maxVoted a] using hinv.phase2b_inv a b v (heq.msgs ▸ h)
-  promise_vote a b₀ v₀ b mv h₁ h₂ hlt :=
-    hinv.promise_vote a b₀ v₀ b mv (heq.msgs ▸ h₁) (heq.msgs ▸ h₂) hlt
-  learner_recv l av h := heq.msgs ▸ hinv.learner_recv l av (heq.learn_received l ▸ h)
-
 private lemma synodCoreInv_tr (inputs : Proposer → V) :
     (synodLtsNoDrop qs (Learner := Learner)).TrInv (SynodCoreInv qs inputs) := by
   rintro s act _ ⟨hen, rfl⟩ hinv
@@ -603,17 +561,16 @@ private lemma synodCoreInv_tr (inputs : Proposer → V) :
       ((Finset.forall_mem_insert _ _ _).2 ⟨hen.2, hinv.learner_recv l⟩)
   | drop _ | stutter => exact hinv
   | crashProposer p =>
-    exact hinv.of_sameNonCrashed qs
-      ⟨rfl, ite_proj_eq _ _ p _ rfl, ite_proj_eq _ _ p _ rfl, ite_proj_eq _ _ p _ rfl,
-        ite_proj_eq _ _ p _ rfl, ite_proj_eq _ _ p _ rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
+    exact hinv.of_proposer_update_no2a qs Finset.Subset.rfl
+      (fun _ _ _ h => h) (fun _ _ _ h => h) (fun _ _ h => h) rfl
+      (fun _ r_cur hr_cur hrel => ⟨r_cur, hr_cur, hrel⟩)
+      (hinv.prop_promises p)
   | crashAcceptor a =>
-    exact hinv.of_sameNonCrashed qs
-      ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
-        ite_proj_eq _ _ a _ rfl, ite_proj_eq _ _ a _ rfl, fun _ => rfl⟩
+    exact hinv.of_acceptor_update qs Finset.Subset.rfl (fun _ _ h => h)
+      (fun mb hmb => ⟨mb, hmb, le_rfl⟩) (fun vt hvt => ⟨vt, hvt, le_rfl⟩)
+      (hinv.acc_local a) (fun _ _ _ h => Or.inl h) (fun _ _ _ h => Or.inl h) hinv.promise_vote
   | crashLearner l =>
-    exact hinv.of_sameNonCrashed qs
-      ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
-        fun _ => rfl, fun _ => rfl, ite_proj_eq _ _ l _ rfl⟩
+    exact hinv.of_learner_update qs (hinv.learner_recv l)
 
 /-- Every finite execution from `initState inputs` preserves `SynodCoreInv` on its non-dropping
 shadow state. -/

@@ -13,8 +13,7 @@ public import CslibFrontier.Computability.Distributed.Paxos.Defs
 # Internal single-step and invariance lemmas for `synodStep`
 
 Internal transition case analyses and backwards invariance helpers shared across `Duelling`,
-`SoleLeaderInvariants`, `SoleLeader`, `SoleLeaderSweep`, and `SoleLeaderWitness`; never
-re-exported through `Liveness`.
+`SoleLeaderInvariants`, `SoleLeader`, and `SoleLeaderSweep`; never re-exported through `Liveness`.
 
 ## Main results
 
