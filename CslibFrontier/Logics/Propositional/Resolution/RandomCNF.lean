@@ -11,12 +11,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.BoundaryExpansion
 import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.CardEmbedding
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Factorial.Basic
-import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -136,7 +131,7 @@ space, and `2 ^ Ω(n)` tree-like resolution size. -/
     (∀ w, φ.RefutableInWidth w → n / 2 ^ 29 ≤ w) ∧
     (∀ s, φ.RefutableInSize s → Real.exp ((n : ℝ) / 2 ^ 63) ≤ s) ∧
     (∀ s, φ.RefutableInSpace s → n / 2 ^ 29 ≤ s) ∧
-    (∀ s, φ.RefutableInVarSpace s → n / 2 ^ 29 ≤ s - 1) ∧
+    (∀ s, φ.RefutableInVarSpace s → n / 2 ^ 29 + 1 ≤ s) ∧
     (∀ t, φ.RefutableInTotalSpace t → (n / 2 ^ 29) ^ 2 ≤ 8 * t) ∧
     (∀ T : φ.Derivation [], 2 ^ (n / 2 ^ 29 - 1) ≤ T.size + 1)
 

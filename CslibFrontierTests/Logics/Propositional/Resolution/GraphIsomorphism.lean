@@ -11,8 +11,9 @@ import CslibFrontier.Init
 import CslibFrontier.Logics.Propositional.Resolution.FusionInterpolation
 import CslibFrontier.Logics.Propositional.Resolution.GraphIsomorphism
 import CslibFrontier.Logics.Propositional.Resolution.PyramidOrPebbling
+import CslibFrontier.Logics.Propositional.Resolution.RandomCNF
 
-/-! # Tests for Resolution on graph isomorphism, fusion, and OR-pebbling -/
+/-! # Tests for Resolution on graph isomorphism, fusion, OR-pebbling, and random 3-CNFs -/
 
 set_option linter.privateModule false
 
@@ -1038,4 +1039,28 @@ theorem diamond_dag_full_witness :
   exact hunsat ((CNF.satisfiable_relabel (finBoolEquiv 4).injective diamondCNF).mp hsat)
 
 end CslibFrontierTests.Logics.Propositional.Resolution.PyramidOrPebbling
+end
+
+/-! ## Logics/Propositional/Resolution/RandomCNF.lean (variable-space boundary) -/
+
+section
+namespace CslibFrontierTests.Logics.Propositional.Resolution.RandomCNF
+
+open Cslib.Logic.PL CNF
+
+/-- Regression witness (`#14509`): `IsHard3CNF`'s variable-space conjunct requires
+`n / 2 ^ 29 + 1 ≤ s` (rather than `n / 2 ^ 29 ≤ s - 1`, which underflowed at `s = 0` when
+`n < 2 ^ 29`), so no `IsHard3CNF n φ` can be refutable in variable space `0` for any `n`. -/
+example :
+    (∀ (n : ℕ) (φ : CNF (Fin n)), IsHard3CNF n φ → ¬ φ.RefutableInVarSpace 0) ∧
+    (∀ (n : ℕ) (φ : CNF (Fin n)) (s : ℕ), IsHard3CNF n φ → φ.RefutableInVarSpace s →
+      n / 2 ^ 29 + 1 ≤ s) := by
+  refine ⟨fun _ _ h h0 => ?_, fun _ _ _ h hs => ?_⟩
+  · rcases h with ⟨_, _, _, _, _, hvar, _, _⟩
+    have := hvar 0 h0
+    omega
+  · rcases h with ⟨_, _, _, _, _, hvar, _, _⟩
+    exact hvar _ hs
+
+end CslibFrontierTests.Logics.Propositional.Resolution.RandomCNF
 end
