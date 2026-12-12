@@ -119,14 +119,7 @@ theorem sum_card_queriesIn_le {κ : Type*} {s : Finset κ} {Y : κ → Finset ι
     cases step with
     | sink b => simpa only [queriesIn_node_sink, Finset.card_map] using ih.trans (Nat.le_succ n)
     | branch i next =>
-      have hcard (k : κ) :
-          #((P.node (.branch i next)).queriesIn (Y k)) =
-            #(P.queriesIn (Y k)) + if i ∈ Y k then 1 else 0 := by
-        rw [queriesIn_node_branch]
-        split_ifs with hk
-        · rw [Finset.card_insert_of_notMem (last_notMem_map_castSucc _), Finset.card_map]
-        · rw [Finset.card_map, Nat.add_zero]
-      simp_rw [hcard, Finset.sum_add_distrib]
+      simp_rw [card_queriesIn_node_branch, Finset.sum_add_distrib]
       have hones : (∑ k ∈ s, if i ∈ Y k then (1 : ℕ) else 0) ≤ 1 := by
         rw [← Finset.card_filter]
         refine Finset.card_le_one.2 fun a ha b hb => ?_

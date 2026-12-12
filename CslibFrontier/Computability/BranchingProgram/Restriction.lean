@@ -101,12 +101,12 @@ namespace Nodes
       else (P.queriesIn Y).map Fin.castSuccEmb :=
   rfl
 
-@[simp] theorem card_queriesIn_node_sink [DecidableEq ι] (Y : Finset ι) {n : ℕ}
+theorem card_queriesIn_node_sink [DecidableEq ι] (Y : Finset ι) {n : ℕ}
     (P : Nodes ι α n) (b : Bool) :
     #((P.node (.sink b)).queriesIn Y) = #(P.queriesIn Y) := by
   rw [queriesIn_node_sink, Finset.card_map]
 
-@[simp] theorem card_queriesIn_node_branch [DecidableEq ι] (Y : Finset ι) {n : ℕ}
+theorem card_queriesIn_node_branch [DecidableEq ι] (Y : Finset ι) {n : ℕ}
     (P : Nodes ι α n) (i : ι) (next : α → Fin n) :
     #((P.node (.branch i next)).queriesIn Y) = #(P.queriesIn Y) + if i ∈ Y then 1 else 0 := by
   rw [queriesIn_node_branch]

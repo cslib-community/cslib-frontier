@@ -17,7 +17,6 @@ import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -105,47 +104,7 @@ variable {n : ℕ}
 private theorem sum_rpWeight_indicator_none (p : ℝ) (i : Fin n) :
     ∑ ρ : PartialAssignment (Fin n),
       (if ρ i = none then rpWeight p ρ else 0) = p := by
-  let e : PartialAssignment (Fin n) ≃ Option Bool × ({j : Fin n // j ≠ i} → Option Bool) :=
-    Equiv.piSplitAt i (fun _ => Option Bool)
-  have hweight : ∀ q : Option Bool × ({j : Fin n // j ≠ i} → Option Bool),
-      rpWeight p (e.symm q) =
-        rpCoordWeight p q.1 * ∏ j : {j : Fin n // j ≠ i}, rpCoordWeight p (q.2 j) := by
-    intro ⟨a, g⟩
-    unfold rpWeight
-    rw [← Finset.mul_prod_erase univ (fun j => rpCoordWeight p (e.symm (a, g) j)) (mem_univ i)]
-    congr 1
-    · simp [e]
-    · rw [← Finset.prod_coe_sort (univ.erase i) (fun j => rpCoordWeight p (e.symm (a, g) j))]
-      refine Fintype.prod_equiv
-        { toFun := fun x => ⟨x.val, (Finset.mem_erase.1 x.property).1⟩
-          invFun := fun j => ⟨j.val, Finset.mem_erase.2 ⟨j.property, mem_univ _⟩⟩
-          left_inv := fun _ => rfl
-          right_inv := fun _ => rfl } _ _ fun x => ?_
-      have hne : x.val ≠ i := (Finset.mem_erase.1 x.property).1
-      exact congrArg (rpCoordWeight p) (by simp [e, hne])
-  rw [← Fintype.sum_equiv e.symm
-    (fun q => if e.symm q i = none then rpWeight p (e.symm q) else 0) _ (fun _ => rfl),
-    Fintype.sum_prod_type]
-  have h1 : ∀ a : Option Bool,
-      (∑ g : {j : Fin n // j ≠ i} → Option Bool,
-        if e.symm (a, g) i = none then rpWeight p (e.symm (a, g)) else 0) =
-      if a = none then p else 0 := by
-    intro a
-    have ha : ∀ g, e.symm (a, g) i = a := fun g => by simp [e]
-    simp_rw [ha]
-    split_ifs with hnone
-    · subst hnone
-      simp_rw [hweight, ← Finset.mul_sum]
-      have hprod : ∑ g : {j : Fin n // j ≠ i} → Option Bool,
-          ∏ j : {j : Fin n // j ≠ i}, rpCoordWeight p (g j) = 1 := by
-        rw [← Fintype.prod_sum]
-        exact Finset.prod_eq_one fun _ _ => sum_rpCoordWeight p
-      rw [hprod, mul_one]
-      rfl
-    · simp
-  simp_rw [h1]
-  rw [Fintype.sum_option]
-  simp
+  simpa [rpProb, Finset.sum_filter] using rpProb_all_free_eq_pow p {i}
 
 /-- **Exact `R_p` random-restriction shrinkage for deterministic branching programs (`Γ_BP = 1`)**:
 the expected surviving query count under `R_p` equals `p * P.branchCount`. -/
@@ -194,56 +153,38 @@ theorem rpExpect_bpQuerySize_le (f : BooleanFunction n) {p : ℝ} (hp0 : 0 ≤ p
 private theorem card_filter_extensions_mem_free (ρ₀ : PartialAssignment (Fin n)) {k : ℕ}
     {i : Fin n} (hi : i ∈ ρ₀.free) :
     #((ρ₀.extensions k).filter fun ρ => i ∈ ρ.free) * #ρ₀.free = k * #(ρ₀.extensions k) := by
-  have hsum_card :
-      ∑ j ∈ ρ₀.free, #((ρ₀.extensions k).filter fun ρ => j ∈ ρ.free) =
-        k * #(ρ₀.extensions k) := by
-    calc ∑ j ∈ ρ₀.free, #((ρ₀.extensions k).filter fun ρ => j ∈ ρ.free)
-        = ∑ j ∈ ρ₀.free, ∑ ρ ∈ ρ₀.extensions k, if j ∈ ρ.free then 1 else 0 :=
-          Finset.sum_congr rfl fun _ _ => Finset.card_filter _ _
-      _ = ∑ ρ ∈ ρ₀.extensions k, ∑ j ∈ ρ₀.free, if j ∈ ρ.free then 1 else 0 := Finset.sum_comm
-      _ = ∑ _ρ ∈ ρ₀.extensions k, k := by
-          refine Finset.sum_congr rfl fun ρ hρ => ?_
-          obtain ⟨hext, hcard⟩ := PartialAssignment.mem_extensions.1 hρ
-          rw [← Finset.card_filter, Finset.filter_mem_eq_inter,
-            Finset.inter_eq_right.2 hext.free_subset, hcard]
-      _ = k * #(ρ₀.extensions k) := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
-  have hswap_mem : ∀ {a b : Fin n}, a ∈ ρ₀.free → b ∈ ρ₀.free →
-      ∀ ρ ∈ (ρ₀.extensions k).filter (fun ρ => a ∈ ρ.free),
-        (ρ ∘ Equiv.swap a b : PartialAssignment (Fin n)) ∈
-          (ρ₀.extensions k).filter (fun ρ => b ∈ ρ.free) := by
-    intro a b ha hb ρ hρ
-    rw [Finset.mem_filter, PartialAssignment.mem_extensions] at hρ ⊢
-    refine ⟨⟨fun u bit hu => ?_, ?_⟩, ?_⟩
-    · by_cases hua : u = a
-      · subst hua
-        simp [PartialAssignment.mem_free.1 ha] at hu
-      · by_cases hub : u = b
-        · subst hub
-          simp [PartialAssignment.mem_free.1 hb] at hu
-        · simpa [Function.comp_apply, Equiv.swap_apply_of_ne_of_ne hua hub] using hρ.1.1 u bit hu
-    · have hfree : PartialAssignment.free (ρ ∘ Equiv.swap a b) =
-          ρ.free.map (Equiv.swap a b).toEmbedding := by
-        ext u
-        simp only [PartialAssignment.mem_free, Function.comp_apply, Finset.mem_map,
-          Equiv.coe_toEmbedding]
-        refine ⟨fun hu => ⟨Equiv.swap a b u, hu, by simp⟩, ?_⟩
-        rintro ⟨v, hv, rfl⟩
-        simpa using hv
-      rw [hfree, Finset.card_map, hρ.1.2]
-    · simp [PartialAssignment.mem_free, PartialAssignment.mem_free.1 hρ.2]
-  have heq : ∀ j ∈ ρ₀.free,
-      #((ρ₀.extensions k).filter fun ρ => j ∈ ρ.free) =
-        #((ρ₀.extensions k).filter fun ρ => i ∈ ρ.free) := by
-    intro j hj
-    refine Finset.card_bij (fun ρ _ => (ρ ∘ Equiv.swap j i : PartialAssignment (Fin n)))
-      (hswap_mem hj hi) ?_ ?_
-    · intro ρ₁ _ ρ₂ _ h
-      funext u
-      simpa [Function.comp_apply] using congrFun h (Equiv.swap j i u)
-    · intro ρ hρ
-      refine ⟨(ρ ∘ Equiv.swap j i : PartialAssignment (Fin n)), ?_, funext fun u => by simp⟩
-      simpa [Equiv.swap_comm] using hswap_mem hi hj ρ hρ
-  rw [← hsum_card, Finset.sum_congr rfl heq, Finset.sum_const, smul_eq_mul, mul_comm]
+  cases k with
+  | zero =>
+    have h0 : (ρ₀.extensions 0).filter (fun ρ => i ∈ ρ.free) = ∅ := by
+      refine Finset.filter_eq_empty_iff.2 fun ρ hρ hi' => ?_
+      have hc := (PartialAssignment.mem_extensions.1 hρ).2
+      exact absurd (Finset.card_pos.2 ⟨i, hi'⟩) (by omega)
+    rw [h0, Finset.card_empty, zero_mul, zero_mul]
+  | succ k =>
+    obtain ⟨m, hm⟩ : ∃ m, #ρ₀.free = m + 1 :=
+      Nat.exists_eq_succ_of_ne_zero (Finset.card_pos.2 ⟨i, hi⟩).ne'
+    have hnot : #((ρ₀.extensions (k + 1)).filter fun ρ => i ∉ ρ.free) =
+        m.choose (k + 1) * 2 ^ (#ρ₀.free - (k + 1)) := by
+      have h := PartialAssignment.card_filter_extensions_not_nonempty_inter ρ₀ (k + 1)
+        (Finset.singleton_subset_iff.2 hi)
+      rw [Finset.card_singleton, hm, Nat.add_sub_cancel] at h
+      rw [hm]
+      convert h using 2
+      ext ρ
+      simp [Finset.Nonempty]
+    have htot := PartialAssignment.card_extensions ρ₀ (k + 1)
+    have hpart := Finset.card_filter_add_card_filter_not
+      (s := ρ₀.extensions (k + 1)) (fun ρ => i ∈ ρ.free)
+    have hmem : #((ρ₀.extensions (k + 1)).filter fun ρ => i ∈ ρ.free) =
+        m.choose k * 2 ^ (m + 1 - (k + 1)) := by
+      rw [hnot, htot, hm, Nat.choose_succ_succ, Nat.succ_eq_add_one, Nat.add_mul] at hpart
+      omega
+    rw [hmem, htot, hm]
+    calc m.choose k * 2 ^ ((m + 1) - (k + 1)) * (m + 1)
+        = (m + 1) * m.choose k * 2 ^ ((m + 1) - (k + 1)) := by ring
+      _ = (m + 1).choose (k + 1) * (k + 1) * 2 ^ ((m + 1) - (k + 1)) := by
+          rw [Nat.add_one_mul_choose_eq]
+      _ = (k + 1) * ((m + 1).choose (k + 1) * 2 ^ ((m + 1) - (k + 1))) := by ring
 
 /-- **Exact fixed-`k` uniform random-restriction shrinkage for branching programs** (pure `ℕ`,
 branching-program counterpart to Subbotovskaya's formula shrinkage). -/
@@ -930,36 +871,20 @@ private theorem sum_sum_agree_restrictBlock {b m : ℕ} (hb : 1 ≤ b)
   have hper_h (h : BooleanFunction b) :
       ∑ z : BitString (b * m),
           (#{u : BitString b | (restrictBlock hb P h t z).eval u = h u} : ℝ) =
-        (2 ^ b : ℝ) *
-          (#{y : BitString (b * m) | P.eval (Fin.append (enc h) y) =
-            andreev b m (Fin.append (enc h) y)} : ℝ) := by
-    calc _ = ∑ z : BitString (b * m), ∑ u : BitString b,
-            (if P.eval (Fin.append (enc h) (blockEmbed t z u)) =
-                andreev b m (Fin.append (enc h) (blockEmbed t z u))
-              then (1 : ℝ) else 0) := by
-          refine Finset.sum_congr rfl fun z _ => ?_
-          rw [Finset.card_filter, Nat.cast_sum]
-          refine Finset.sum_congr rfl fun u _ => ?_
-          rw [eval_restrictBlock hb P h t z u, andreev_append_blockEmbed h t z u]
-          split_ifs <;> simp
-      _ = (2 ^ b : ℝ) * ∑ y : BitString (b * m),
-            (if P.eval (Fin.append (enc h) y) =
-              andreev b m (Fin.append (enc h) y) then (1 : ℝ) else 0) :=
-          sum_sum_blockEmbed t fun y =>
-            if P.eval (Fin.append (enc h) y) = andreev b m (Fin.append (enc h) y)
-            then (1 : ℝ) else 0
-      _ = _ := by
-          rw [Finset.card_filter, Nat.cast_sum]
-          congr 1
-          exact Finset.sum_congr rfl fun _ _ => by split_ifs <;> simp
+        (2 ^ b : ℝ) * ∑ y : BitString (b * m),
+          if P.eval (Fin.append (enc h) y) = andreev b m (Fin.append (enc h) y)
+          then (1 : ℝ) else 0 := by
+    rw [← sum_sum_blockEmbed t]
+    refine Finset.sum_congr rfl fun z _ => ?_
+    rw [← Finset.sum_boole (R := ℝ)]
+    refine Finset.sum_congr rfl fun u _ => ?_
+    rw [eval_restrictBlock hb P h t z u, andreev_append_blockEmbed h t z u]
   simp_rw [hper_h, ← Finset.mul_sum]
   congr 1
-  rw [Finset.card_filter, Nat.cast_sum, ← Fintype.sum_equiv e
-    (fun p => if P.eval (e p) = andreev b m (e p) then (1 : ℝ) else 0) _
-    (fun _ => by split_ifs <;> simp), Fintype.sum_prod_type]
-  refine Finset.sum_congr rfl fun h _ => ?_
-  rw [Finset.card_filter, Nat.cast_sum]
-  refine Finset.sum_congr rfl fun y _ => by simp [e]
+  rw [← Finset.sum_boole (R := ℝ), ← Fintype.sum_equiv e
+    (fun p => if P.eval (e p) = andreev b m (e p) then (1 : ℝ) else 0) _ fun _ => rfl,
+    Fintype.sum_prod_type]
+  rfl
 
 /-- Hoeffding tail for a fixed `b`-bit function `g`: at most an `exp (-ε² 2^b / 2)` fraction of
 all truth tables `h : BooleanFunction b` agree with `g` on at least `1 / 2 + ε / 2` of inputs. -/
@@ -974,39 +899,27 @@ private theorem card_truthTables_agree_ge_le {b : ℕ} (g : BooleanFunction b) {
       left_inv := fun h => funext fun u => by dsimp only; cases h u <;> cases g u <;> rfl
       right_inv := fun k => funext fun u => by dsimp only; cases k u <;> cases g u <;> rfl }
   have huniv : (#(univ : Finset (BitString b)) : ℝ) = (2 ^ b : ℝ) := by simp [BitString]
-  have hagree_σ (h : BooleanFunction b) :
-      (#{u ∈ (univ : Finset (BitString b)) | σ h u = true} : ℝ) =
-        (#{u : BitString b | g u = h u} : ℝ) := by
-    congr 1
-    congr 1
-    ext u
-    simp only [Finset.mem_filter, mem_univ, true_and, σ, Equiv.coe_fn_mk, beq_iff_eq]
-    exact eq_comm
-  have hbij :
+  have hcard :
       #{h : BooleanFunction b |
           (1 / 2 + ε / 2) * (2 ^ b : ℝ) ≤ (#{u : BitString b | g u = h u} : ℝ)} =
       #{k : BooleanFunction b |
-          (ε / 2 * (2 ^ b : ℝ)) ≤
+          ε / 2 * (2 ^ b : ℝ) ≤
             (#{u ∈ (univ : Finset (BitString b)) | k u = true} : ℝ) -
               (#(univ : Finset (BitString b)) : ℝ) / 2} := by
-    refine Finset.card_bij (fun h _ => σ h)
-      (fun h hh => by
-        rw [Finset.mem_filter] at hh ⊢
-        refine ⟨mem_univ _, ?_⟩
-        rw [hagree_σ, huniv]
-        linarith [hh.2])
-      (fun _ _ _ _ h => σ.injective h)
-      (fun k hk => ⟨σ.symm k, by
-        rw [Finset.mem_filter] at hk ⊢
-        refine ⟨mem_univ _, ?_⟩
-        have h' := hagree_σ (σ.symm k)
-        rw [σ.apply_symm_apply] at h'
-        linarith [hk.2, huniv, h'], σ.apply_symm_apply k⟩)
-  rw [hbij]
+    rw [Finset.card_filter, Finset.card_filter]
+    refine Fintype.sum_equiv σ _ _ fun h => ?_
+    have hagree : #{u : BitString b | g u = h u} = #{u ∈ univ | σ h u = true} := by
+      congr 1
+      ext u
+      simp only [Finset.mem_filter, mem_univ, true_and, σ, Equiv.coe_fn_mk, beq_iff_eq]
+      exact eq_comm
+    rw [hagree, huniv]
+    exact if_congr (by constructor <;> intro <;> linarith) rfl rfl
+  rw [hcard]
   have hhoef := card_filter_le_card_filter_sub_half_le (univ : Finset (BitString b))
     Finset.univ_nonempty true (t := ε / 2 * (2 ^ b : ℝ)) (by positivity)
-  have h2b_pos : (0 : ℝ) < (2 ^ b : ℝ) := by positivity
   have hexp_eq : 2 * (ε / 2 * (2 ^ b : ℝ)) ^ 2 / (2 ^ b : ℝ) = ε ^ 2 * (2 ^ b : ℝ) / 2 := by
+    have : (0 : ℝ) < (2 ^ b : ℝ) := by positivity
     field_simp
   simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, BitString, huniv, hexp_eq]
     using hhoef
@@ -1037,46 +950,41 @@ theorem sq_mul_two_pow_le_of_agree_andreev_bp {b m : ℕ} (hb : 1 ≤ b) (hm : 1
   obtain ⟨z₀, -, hz₀_max⟩ := Finset.exists_max_image (univ : Finset (BitString (b * m)))
     (fun z => ∑ h : BooleanFunction b, ag z h) Finset.univ_nonempty
   have hz₀ : (1 / 2 + ε) * (2 ^ (2 ^ b) : ℝ) * (2 ^ b : ℝ) ≤ ∑ h : BooleanFunction b, ag z₀ h := by
-    have hle : ∑ z : BitString (b * m), ∑ h : BooleanFunction b, ag z h ≤
-        (2 ^ (b * m) : ℝ) * ∑ h : BooleanFunction b, ag z₀ h := by
-      calc _ ≤ ∑ _z : BitString (b * m), ∑ h : BooleanFunction b, ag z₀ h :=
-            Finset.sum_le_sum fun z _ => hz₀_max z (mem_univ z)
-        _ = _ := by simp [Finset.sum_const, BitString]
+    have hle := Finset.sum_le_card_nsmul univ (fun z => ∑ h, ag z h) _ fun z _ =>
+      hz₀_max z (mem_univ z)
+    simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, BitString,
+      nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat] at hle
     have h2bm : (0 : ℝ) < (2 ^ (b * m) : ℝ) := by positivity
     nlinarith
   let Good : Finset (BooleanFunction b) :=
     univ.filter fun h => (1 / 2 + ε / 2) * (2 ^ b : ℝ) ≤ ag z₀ h
   have hGood_card : (ε / 2) * (2 ^ (2 ^ b) : ℝ) ≤ (#Good : ℝ) := by
-    have hsplit : ∑ h : BooleanFunction b, ag z₀ h ≤
-        (#Good : ℝ) * (2 ^ b : ℝ) + (2 ^ (2 ^ b) : ℝ) * ((1 / 2 + ε / 2) * (2 ^ b : ℝ)) := by
-      rw [← Finset.sum_filter_add_sum_filter_not univ
-        (fun h => (1 / 2 + ε / 2) * (2 ^ b : ℝ) ≤ ag z₀ h)]
-      refine add_le_add ?_ ?_
-      · calc ∑ h ∈ Good, ag z₀ h ≤ ∑ _h ∈ Good, (2 ^ b : ℝ) := Finset.sum_le_sum fun h _ => by
-              have hle : #{u : BitString b | (restrictBlock hb P h t₀ z₀).eval u = h u} ≤
-                  Fintype.card (BitString b) := Finset.card_le_univ _
-              simpa [ag, BitString] using (Nat.cast_le (α := ℝ)).2 hle
-          _ = (#Good : ℝ) * (2 ^ b : ℝ) := by rw [Finset.sum_const, nsmul_eq_mul]
-      · calc ∑ h ∈ univ.filter (fun h => ¬ (1 / 2 + ε / 2) * (2 ^ b : ℝ) ≤ ag z₀ h), ag z₀ h
-            ≤ ∑ _h ∈ univ.filter (fun h => ¬ (1 / 2 + ε / 2) * (2 ^ b : ℝ) ≤ ag z₀ h),
-                ((1 / 2 + ε / 2) * (2 ^ b : ℝ)) :=
-              Finset.sum_le_sum fun _ hh => le_of_not_ge (Finset.mem_filter.1 hh).2
-          _ ≤ ∑ _h : BooleanFunction b, ((1 / 2 + ε / 2) * (2 ^ b : ℝ)) :=
-              Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
-                fun _ _ _ => by positivity
-          _ = (2 ^ (2 ^ b) : ℝ) * ((1 / 2 + ε / 2) * (2 ^ b : ℝ)) := by
-              simp [Finset.sum_const, BooleanFunction, BitString]
+    have hhi : ∑ h ∈ Good, ag z₀ h ≤ (#Good : ℝ) * (2 ^ b : ℝ) := by
+      simpa [nsmul_eq_mul] using Finset.sum_le_card_nsmul Good (ag z₀) (2 ^ b : ℝ) fun h _ => by
+        have hle : #{u : BitString b | (restrictBlock hb P h t₀ z₀).eval u = h u} ≤
+            Fintype.card (BitString b) := Finset.card_le_univ _
+        simpa [ag, BitString] using (Nat.cast_le (α := ℝ)).2 hle
+    have hlo : ∑ h ∈ univ.filter (fun h => ¬ (1 / 2 + ε / 2) * (2 ^ b : ℝ) ≤ ag z₀ h), ag z₀ h ≤
+        (2 ^ (2 ^ b) : ℝ) * ((1 / 2 + ε / 2) * (2 ^ b : ℝ)) := by
+      refine (Finset.sum_le_card_nsmul _ (ag z₀) ((1 / 2 + ε / 2) * (2 ^ b : ℝ))
+        fun _ hh => le_of_not_ge (Finset.mem_filter.1 hh).2).trans ?_
+      rw [nsmul_eq_mul]
+      refine mul_le_mul_of_nonneg_right ?_ (by positivity)
+      have hle : #{h : BooleanFunction b | ¬ (1 / 2 + ε / 2) * (2 ^ b : ℝ) ≤ ag z₀ h} ≤
+          Fintype.card (BooleanFunction b) := Finset.card_le_univ _
+      simpa [BooleanFunction, BitString] using (Nat.cast_le (α := ℝ)).2 hle
+    have hsplit := Finset.sum_filter_add_sum_filter_not univ
+      (fun h => (1 / 2 + ε / 2) * (2 ^ b : ℝ) ≤ ag z₀ h) (f := ag z₀)
     have h2b : (0 : ℝ) < (2 ^ b : ℝ) := by positivity
     nlinarith
   let Pool : Finset (BooleanFunction b) := univ.filter fun g => bpQuerySize g ≤ q
   have hGood_sub : Good ⊆ Pool.biUnion fun g =>
       univ.filter fun h : BooleanFunction b =>
-        (1 / 2 + ε / 2) * (2 ^ b : ℝ) ≤ (#{u : BitString b | g u = h u} : ℝ) := by
-    intro h hh
-    refine Finset.mem_biUnion.2
-      ⟨(restrictBlock hb P h t₀ z₀).eval, Finset.mem_filter.2 ⟨mem_univ _, ?_⟩,
-        Finset.mem_filter.2 ⟨mem_univ _, (Finset.mem_filter.1 hh).2⟩⟩
-    exact (bpQuerySize_le rfl).trans ((branchCount_restrictBlock hb P h t₀ z₀).le.trans hq_le)
+        (1 / 2 + ε / 2) * (2 ^ b : ℝ) ≤ (#{u : BitString b | g u = h u} : ℝ) := fun h hh =>
+    Finset.mem_biUnion.2 ⟨(restrictBlock hb P h t₀ z₀).eval,
+      Finset.mem_filter.2 ⟨mem_univ _,
+        (bpQuerySize_le rfl).trans ((branchCount_restrictBlock hb P h t₀ z₀).le.trans hq_le)⟩,
+      Finset.mem_filter.2 ⟨mem_univ _, (Finset.mem_filter.1 hh).2⟩⟩
   set M : ℝ := (((q + 2) * (b * (q + 2) ^ 2) ^ q : ℕ) : ℝ)
   have hGood_upper :
       (#Good : ℝ) ≤ M * ((2 ^ (2 ^ b) : ℝ) * Real.exp (-(ε ^ 2 * (2 ^ b : ℝ) / 2))) := by
@@ -1084,33 +992,24 @@ theorem sq_mul_two_pow_le_of_agree_andreev_bp {b m : ℕ} (hb : 1 ≤ b) (hm : 1
         (#{h : BooleanFunction b |
           (1 / 2 + ε / 2) * (2 ^ b : ℝ) ≤ (#{u : BitString b | g u = h u} : ℝ)} : ℝ) := by
       exact_mod_cast (Finset.card_le_card hGood_sub).trans Finset.card_biUnion_le
-    calc (#Good : ℝ) ≤ ∑ _g ∈ Pool, ((2 ^ (2 ^ b) : ℝ) * Real.exp (-(ε ^ 2 * (2 ^ b : ℝ) / 2))) :=
-          hcard_le.trans (Finset.sum_le_sum fun g _ => card_truthTables_agree_ge_le g hε.le)
-      _ = (#Pool : ℝ) * ((2 ^ (2 ^ b) : ℝ) * Real.exp (-(ε ^ 2 * (2 ^ b : ℝ) / 2))) := by
-          rw [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ M * _ := by
-          refine mul_le_mul_of_nonneg_right ?_ (by positivity)
-          dsimp only [M]
-          exact_mod_cast card_bpQuerySize_le (b := b) (q := q) hb
+    refine hcard_le.trans ((Finset.sum_le_sum fun g _ => card_truthTables_agree_ge_le g hε.le).trans
+      ?_)
+    rw [Finset.sum_const, nsmul_eq_mul]
+    refine mul_le_mul_of_nonneg_right ?_ (by positivity)
+    dsimp only [M]
+    exact_mod_cast card_bpQuerySize_le (b := b) (q := q) hb
   have hM_pos : 0 < M := by
     dsimp only [M]
     have : 0 < (q + 2) * (b * (q + 2) ^ 2) ^ q := by positivity
     exact_mod_cast this
-  have h22b : (0 : ℝ) < (2 ^ (2 ^ b) : ℝ) := by positivity
   have hcancel : ε / 2 ≤ M * Real.exp (-(ε ^ 2 * (2 ^ b : ℝ) / 2)) := by
-    have := hGood_card.trans hGood_upper
-    nlinarith
-  have hexp_le : Real.exp (ε ^ 2 * (2 ^ b : ℝ) / 2) ≤ (2 / ε) * M := by
-    rw [Real.exp_neg] at hcancel
-    have hpos_exp := Real.exp_pos (ε ^ 2 * (2 ^ b : ℝ) / 2)
-    have h1 : (ε / 2) * Real.exp (ε ^ 2 * (2 ^ b : ℝ) / 2) ≤ M := by
-      simpa [mul_assoc, inv_mul_cancel₀ hpos_exp.ne'] using
-        mul_le_mul_of_nonneg_right hcancel hpos_exp.le
-    have h2 : Real.exp (ε ^ 2 * (2 ^ b : ℝ) / 2) ≤ M / (ε / 2) :=
-      (le_div_iff₀ (by positivity : (0 : ℝ) < ε / 2)).2 (by linarith)
-    exact h2.trans_eq (by field_simp)
-  have hlog := Real.log_le_log (Real.exp_pos _) hexp_le
-  rwa [Real.log_exp, Real.log_mul (by positivity) hM_pos.ne'] at hlog
+    have h22b : (0 : ℝ) < (2 ^ (2 ^ b) : ℝ) := by positivity
+    nlinarith [hGood_card.trans hGood_upper]
+  have hlog := Real.log_le_log (by positivity) hcancel
+  rw [Real.log_mul hM_pos.ne' (Real.exp_pos _).ne', Real.log_exp] at hlog
+  have hlog_inv : Real.log (2 / ε) = -Real.log (ε / 2) := by
+    rw [← Real.log_inv, inv_div]
+  linarith
 
 /-- **Explicit `Ω(ε² N² / log² N)` average-case Andreev lower bound for deterministic branching
 programs** (original): for every `b ≥ 5` with `m = 2 ^ b / b`, `N = 2 ^ b + b * m`, and `ε > 0`
@@ -1128,11 +1027,11 @@ theorem branchCount_ge_mul_sq_div_log_sq_of_agree_andreev {b : ℕ} (hb : 5 ≤ 
     ε ^ 2 * ((2 ^ b + b * (2 ^ b / b) : ℕ) : ℝ) ^ 2 / (96 * (b : ℝ) ^ 2) ≤
       (P.branchCount : ℝ) := by
   have hε1 : ε ≤ 1 / 2 := by
+    have hnat : #{w : BitString (2 ^ b + b * (2 ^ b / b)) |
+        P.eval w = andreev b (2 ^ b / b) w} ≤
+        Fintype.card (BitString (2 ^ b + b * (2 ^ b / b))) := Finset.card_le_univ _
     have hcard_le : (#{w : BitString (2 ^ b + b * (2 ^ b / b)) |
         P.eval w = andreev b (2 ^ b / b) w} : ℝ) ≤ (2 ^ (2 ^ b + b * (2 ^ b / b)) : ℝ) := by
-      have hnat : #{w : BitString (2 ^ b + b * (2 ^ b / b)) |
-          P.eval w = andreev b (2 ^ b / b) w} ≤
-          Fintype.card (BitString (2 ^ b + b * (2 ^ b / b))) := Finset.card_le_univ _
       simpa [BitString] using (Nat.cast_le (α := ℝ)).2 hnat
     have h2pos : (0 : ℝ) < (2 ^ (2 ^ b + b * (2 ^ b / b)) : ℝ) := by positivity
     nlinarith
@@ -1140,11 +1039,11 @@ theorem branchCount_ge_mul_sq_div_log_sq_of_agree_andreev {b : ℕ} (hb : 5 ≤ 
   have hm : 1 ≤ 2 ^ b / b := Nat.div_pos (by omega) (by omega)
   set q := P.branchCount / (2 ^ b / b)
   have hN_le : ((2 ^ b + b * (2 ^ b / b) : ℕ) : ℝ) ≤ 2 * (2 ^ b : ℝ) := by
-    have hmul := Nat.mul_div_le (2 ^ b) b
+    have := Nat.mul_div_le (2 ^ b) b
     exact_mod_cast (show 2 ^ b + b * (2 ^ b / b) ≤ 2 * 2 ^ b by omega)
   have hbm : (2 ^ b : ℝ) ≤ 2 * ((b : ℝ) * ((2 ^ b / b : ℕ) : ℝ)) := by
-    have hdiv := Nat.div_add_mod (2 ^ b) b
-    have hmod := Nat.mod_lt (2 ^ b) (by omega : 0 < b)
+    have := Nat.div_add_mod (2 ^ b) b
+    have := Nat.mod_lt (2 ^ b) (by omega : 0 < b)
     exact_mod_cast (show 2 ^ b ≤ 2 * (b * (2 ^ b / b)) by omega)
   have hq_mul : (q : ℝ) * ((2 ^ b / b : ℕ) : ℝ) ≤ (P.branchCount : ℝ) := by
     exact_mod_cast Nat.div_mul_le_self P.branchCount (2 ^ b / b)
@@ -1154,26 +1053,21 @@ theorem branchCount_ge_mul_sq_div_log_sq_of_agree_andreev {b : ℕ} (hb : 5 ≤ 
     rw [div_le_iff₀ (by positivity)]
     by_cases hq2 : q + 2 ≤ 2 ^ b
     · have hmain := sq_mul_two_pow_le_of_agree_andreev_bp (by omega) hm P hε0 hagree
-      have hcap : ((((q + 2) * (b * (q + 2) ^ 2) ^ q : ℕ) : ℝ)) ≤ (2 : ℝ) ^ (b + 3 * b * q) := by
-        exact_mod_cast canonBP_bound_le_two_pow hq2
+      change ε ^ 2 * (2 ^ b : ℝ) / 2 ≤
+        Real.log (2 / ε) + Real.log ((((q + 2) * (b * (q + 2) ^ 2) ^ q : ℕ) : ℝ)) at hmain
       have hpos : (0 : ℝ) < (((q + 2) * (b * (q + 2) ^ 2) ^ q : ℕ) : ℝ) := by
         have : 0 < (q + 2) * (b * (q + 2) ^ 2) ^ q := by positivity
         exact_mod_cast this
+      have hcap : ((((q + 2) * (b * (q + 2) ^ 2) ^ q : ℕ) : ℝ)) ≤ (2 : ℝ) ^ (b + 3 * b * q) := by
+        exact_mod_cast canonBP_bound_le_two_pow hq2
       have hlog_cap : Real.log ((((q + 2) * (b * (q + 2) ^ 2) ^ q : ℕ) : ℝ)) ≤
           ((b : ℝ) + 3 * (b : ℝ) * (q : ℝ)) * Real.log 2 := by
         have h1 := (Real.log_le_log hpos hcap).trans_eq (Real.log_pow 2 _)
         simpa [Nat.cast_add, Nat.cast_mul, mul_assoc] using h1
       have hlog2_le : Real.log 2 ≤ 1 := by linarith [Real.log_two_lt_d9]
-      have hlog_bound : Real.log ((((q + 2) * (b * (q + 2) ^ 2) ^ q : ℕ) : ℝ)) ≤
-          (b : ℝ) + 3 * (b : ℝ) * (q : ℝ) := by
-        have hbq_nn : (0 : ℝ) ≤ (b : ℝ) + 3 * (b : ℝ) * (q : ℝ) := by positivity
-        nlinarith [hlog_cap, hlog2_le, hbq_nn]
-      have hcomb : ε ^ 2 * (2 ^ b : ℝ) / 2 ≤
-          Real.log (2 / ε) + ((b : ℝ) + 3 * (b : ℝ) * (q : ℝ)) :=
-        hmain.trans (add_le_add le_rfl hlog_bound)
-      have hcomm : (q : ℝ) * (12 * (b : ℝ)) = 4 * (3 * (b : ℝ) * (q : ℝ)) := by ring
+      have hbq_nn : (0 : ℝ) ≤ (b : ℝ) + 3 * (b : ℝ) * (q : ℝ) := by positivity
       have hpos_rhs : (0 : ℝ) ≤ ε ^ 2 * (2 ^ b : ℝ) := by positivity
-      linarith only [hcomb, hregime, hcomm, hpos_rhs]
+      nlinarith [hmain, hregime, hlog_cap, hlog2_le, hbq_nn, hpos_rhs]
     · have hq_big : (2 ^ b : ℝ) ≤ 2 * (q : ℝ) := by
         exact_mod_cast (show 2 ^ b ≤ 2 * q by omega)
       have hε2 : ε ^ 2 ≤ 1 / 4 := by nlinarith
@@ -1188,6 +1082,22 @@ theorem branchCount_ge_mul_sq_div_log_sq_of_agree_andreev {b : ℕ} (hb : 5 ≤ 
         ring
     _ ≤ (q : ℝ) * ((2 ^ b / b : ℕ) : ℝ) := mul_le_mul_of_nonneg_right hq_lower hm_pos.le
     _ ≤ (P.branchCount : ℝ) := hq_mul
+
+-- Concrete non-vacuity check of `branchCount_ge_mul_sq_div_log_sq_of_agree_andreev` at `b = 10`,
+-- `ε = 1 / 2`: the regime guard holds and the resulting query lower bound exceeds `100`.
+private example :
+    8 * (Real.log (2 / (1 / 2 : ℝ)) + (10 : ℝ)) ≤ (1 / 2 : ℝ) ^ 2 * (2 ^ 10 : ℝ) ∧
+    (100 : ℝ) ≤ (1 / 2 : ℝ) ^ 2 * ((2 ^ 10 + 10 * (2 ^ 10 / 10) : ℕ) : ℝ) ^ 2 /
+      (96 * (10 : ℝ) ^ 2) := by
+  have hlog4 : Real.log (2 / (1 / 2 : ℝ)) = 2 * Real.log 2 := by
+    have h4 : (2 : ℝ) / (1 / 2) = 2 ^ (2 : ℕ) := by ring
+    rw [h4, Real.log_pow]
+    ring
+  have hlog2 := Real.log_two_lt_d9
+  have hN : ((2 ^ 10 + 10 * (2 ^ 10 / 10) : ℕ) : ℝ) = 2044 := by
+    exact_mod_cast (show 2 ^ 10 + 10 * (2 ^ 10 / 10) = 2044 by decide)
+  rw [hlog4, hN]
+  constructor <;> linarith
 
 end AndreevBranchingProgram
 
