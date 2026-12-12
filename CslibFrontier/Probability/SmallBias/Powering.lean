@@ -40,12 +40,15 @@ in `F`, which is not certified here.
 ## Main definitions
 
 * `Cslib.BitString.powering`: the powering sample space.
+* `Cslib.BitString.poweringBits`: the powering sample space on `2 * m`-bit seeds.
 
 ## Main results
 
 * `Cslib.BitString.bias_powering`: the bias of the powering space at `S` is the fraction of roots
   of `∑_{i ∈ S} X ^ i`.
 * `Cslib.BitString.isSmallBias_powering`: the powering space is `((n - 1) / |F|)`-biased.
+* `Cslib.BitString.isSmallBias_poweringBits`: the bit-string powering space is
+  `((n - 1) / 2 ^ m)`-biased.
 * `Cslib.BitString.exists_isSmallBias_uniformOfFintype_map`: `2 m` uniform bits stretch to `n` bits
   with bias at most `(n - 1) / 2 ^ m`.
 
@@ -71,6 +74,13 @@ variable {F : Type*} [Field F] [Fintype F] {m : ℕ}
 strings modulo two. -/
 def powering (bits : F ≃+ BitString m) (n : ℕ) (s : F × F) : BitString n :=
   fun i => bits (s.1 ^ (i : ℕ)) ⬝ᵥ bits s.2
+
+/-- The powering sample space taking a `2 * m`-bit seed, split into its first `m` bits and last
+`m` bits and decoded through `bits : F ≃+ BitString m`. -/
+def poweringBits (bits : F ≃+ BitString m) (n : ℕ) (s : BitString (2 * m)) : BitString n :=
+  powering bits n
+    (bits.symm fun i : Fin m => s ⟨i.val, by omega⟩,
+     bits.symm fun i : Fin m => s ⟨m + i.val, by omega⟩)
 
 variable (bits : F ≃+ BitString m) {n : ℕ}
 
@@ -133,6 +143,32 @@ theorem isSmallBias_powering :
   gcongr
   exact_mod_cast card_filter_sum_pow_eq_zero_le (F := F) hS
 
+omit [Fintype F] in
+/-- **The bit-string powering space has small bias**: mapping uniform `2 * m`-bit seeds through
+`poweringBits bits n` yields an `((n - 1) / 2 ^ m)`-biased distribution. -/
+theorem isSmallBias_poweringBits (n : ℕ) :
+    IsSmallBias (((n - 1 : ℕ) : ℝ) / 2 ^ m)
+      ((PMF.uniformOfFintype (BitString (2 * m))).map (poweringBits bits n)) := by
+  let : Fintype F := Fintype.ofEquiv (BitString m) bits.toEquiv.symm
+  have hcard : Fintype.card F = 2 ^ m := by
+    rw [Fintype.card_congr bits.toEquiv, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+  let e : BitString (2 * m) ≃ F × F :=
+    ((Equiv.arrowCongr (finCongr (two_mul m)) (Equiv.refl Bool)).trans
+      ((Equiv.arrowCongr finSumFinEquiv.symm (Equiv.refl Bool)).trans
+        (Equiv.sumArrowEquivProdArrow _ _ _))).trans
+      (Equiv.prodCongr bits.toEquiv.symm bits.toEquiv.symm)
+  have hcomp : poweringBits bits n = powering bits n ∘ e := by
+    funext s
+    dsimp only [Function.comp_apply, poweringBits]
+    congr 1
+  intro S hS
+  have h := isSmallBias_powering bits (n := n) S hS
+  rw [bias_uniformOfFintype_map, hcard] at h
+  push_cast at h
+  rwa [hcomp, bias_uniformOfFintype_map, Fintype.expect_equiv e
+    (fun s => chi ℝ S ((powering bits n ∘ e) s)) (fun s => chi ℝ S (powering bits n s))
+    fun _ => rfl]
+
 /-- **Small-bias spaces from the powering construction**: for every `m ≠ 0` there is a map from
 `2 m` bits to `n` bits whose image of the uniform distribution is `((n - 1) / 2 ^ m)`-biased. -/
 theorem exists_isSmallBias_uniformOfFintype_map (n : ℕ) {m : ℕ} (hm : m ≠ 0) :
@@ -141,17 +177,6 @@ theorem exists_isSmallBias_uniformOfFintype_map (n : ℕ) {m : ℕ} (hm : m ≠ 
   obtain ⟨F, _, _, _, hF⟩ := exists_field_card_eq_two_pow hm
   classical
   obtain ⟨bits⟩ := nonempty_addEquiv_bitString hF
-  let e : BitString (2 * m) ≃ F × F :=
-    ((Equiv.arrowCongr (finCongr (two_mul m)) (Equiv.refl Bool)).trans
-      ((Equiv.arrowCongr finSumFinEquiv.symm (Equiv.refl Bool)).trans
-        (Equiv.sumArrowEquivProdArrow _ _ _))).trans
-      (Equiv.prodCongr bits.toEquiv.symm bits.toEquiv.symm)
-  refine ⟨powering bits n ∘ e, fun S hS => ?_⟩
-  have h := isSmallBias_powering bits (n := n) S hS
-  rw [bias_uniformOfFintype_map, hF] at h
-  push_cast at h
-  rwa [bias_uniformOfFintype_map, Fintype.expect_equiv e
-    (fun s => chi ℝ S ((powering bits n ∘ e) s)) (fun s => chi ℝ S (powering bits n s))
-    fun _ => rfl]
+  exact ⟨poweringBits bits n, isSmallBias_poweringBits bits n⟩
 
 end Cslib.BitString

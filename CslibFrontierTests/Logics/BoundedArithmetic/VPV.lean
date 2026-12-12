@@ -101,4 +101,32 @@ example :
     fun ⟨z, ⟨hz, hne⟩, _⟩ => by omega,
     fun ⟨z, _, heq⟩ => by omega⟩
 
+/-- `LFPNumTerm.bound`, `LFPStrTerm.lenBound`, and `Sigma0BFormula.toOpen` reduce definitionally
+across an ordinary `module` import, both on base constructors and on `minNum`, `limRec`, `bAll`,
+and `bEx` terms and formulas. -/
+example :
+    (LFPNumTerm.zero (Γ := [])).bound = .zero ∧
+    (LFPNumTerm.minNum (.add (.var .here) .one) (.leNum (.var .here) .zero)
+        (.consNum (.pd (.var .here)) .nil) : LFPNumTerm [.num]).bound =
+      .add (.var .here) .one ∧
+    (LFPStrTerm.limRec (.svar .here) (.svar (.there (.there .here)))
+        (.add (.var .here) (.len (.there .here))) .one
+        (.consStr (.svar .here) .nil) : LFPStrTerm [.str]).lenBound =
+      .add (.len .here) (.add .one (.len .here)) :=
+  ⟨rfl, rfl, rfl⟩
+
+example {Γ : List Sort2} (u : LFPNumTerm Γ) (φ : Sigma0BFormula (.num :: Γ)) :
+    (Sigma0BFormula.bAll u φ).toOpen =
+      .eqNum (.minNum u.bound
+        (.and (.not (.leNum (u.ren fun v => .there v) (.var .here))) (.not φ.toOpen))
+        (TermEnv.id Γ)) u.bound.toLFP ∧
+    (Sigma0BFormula.bEx (.var .here)
+        (.eqNum (.add (.var .here) (.var .here)) (.var (.there .here))) :
+        Sigma0BFormula [.num]).toOpen =
+      .not (.eqNum (.minNum (.var .here)
+        (.and (.not (.leNum (.var (.there .here)) (.var .here)))
+          (.eqNum (.add (.var .here) (.var .here)) (.var (.there .here))))
+        (.consNum (.var .here) .nil)) (.var .here)) :=
+  ⟨rfl, rfl⟩
+
 end CslibFrontierTests.Logics.BoundedArithmetic.VPV

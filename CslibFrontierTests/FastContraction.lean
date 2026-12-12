@@ -4,11 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastAlgorithm
-import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastAnalysis
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionLeaf
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastLeaves
 
 /-!
@@ -17,6 +15,8 @@ import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastLea
 Consolidated checked instances for the fast contraction algorithm, schedule
 analysis, packet leaves, and polynomial-time components.
 -/
+
+set_option linter.privateModule false
 
 /-! ## The fast contraction machine: checked instances -/
 namespace Section_FastContraction
@@ -43,8 +43,37 @@ def tiny : ℕ × ExplicitTensorNetwork ℕ := (1, ⟨1, [([0], [1, 2]), ([0], [
 example : fastGuard tiny = true := by decide
 
 -- The root of `(P, r, G)` at `P = 3`: scale `1`, depth `0`, bound `2`, capped precision `3`.
-example : (root (3, tiny)).1.1 = 1 ∧ (root (3, tiny)).1.2.1 = 0 ∧
-    (root (3, tiny)).1.2.2.1 = 2 ∧ (root (3, tiny)).1.2.2.2.1 = 3 := by decide
+example : (root (3, tiny)).scale = 1 ∧ (root (3, tiny)).depth = 0 ∧
+    (root (3, tiny)).bound = 2 ∧ (root (3, tiny)).prec = 3 := by decide
+
+-- `encParams`, `encCall`, and `encFrame` agree bit-for-bit with the former tuple encodings.
+example (p : Params) :
+    encParams p =
+      Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+          (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+            (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+              (Turing.MultiTapeTM.encProd (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat)
+                Turing.MultiTapeTM.encNat))))
+        (p.scale, p.depth, p.bound, p.prec, p.fl, p.rows) := rfl
+
+example {T : Type} (encT : T ↪ List Bool) (x : Call T) :
+    encCall encT x =
+      Turing.MultiTapeTM.encProd
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+          (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+            (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+              (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+                (Turing.MultiTapeTM.encProd (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat)
+                  Turing.MultiTapeTM.encNat)))))
+        (DescribedNetwork.encDescribed (VertexDesc.enc encT))
+        ((x.scale, x.depth, x.bound, x.prec, x.fl, x.rows), x.net) := rfl
+
+example (f : Frame) :
+    encFrame f =
+      Turing.MultiTapeTM.encProd (Turing.MultiTapeTM.encSilentOption ChildCursor.encState)
+        (ChildCursor.encAcc (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat))
+        (f.cursor, f.acc) := rfl
 
 -- A call this small is a leaf: `leafSize 1 = 1`, so it has no more edges than the leaf size.
 example : active (root (3, tiny)) = false := by decide
@@ -163,7 +192,7 @@ def packetVertex : List ℕ × VertexDesc (List ℕ) :=
   ([0, 1], .inr ⟨ctx, [(true, 0), (false, 1)], [0, 0]⟩)
 
 /-- A call at scale `4` and precision `1` whose network is the packet vertex alone. -/
-def packetCall : Call (List ℕ) := ((4, 1, 3, 1, [1], 0), ⟨2, [packetVertex]⟩)
+def packetCall : Call (List ℕ) := ⟨⟨4, 1, 3, 1, [1], 0⟩, ⟨2, [packetVertex]⟩⟩
 
 -- The packet vertex has one row port, and at most `2 ⬝ 1` target modes.
 example : packetVertex.2.rowPorts [true, false] = 1 := by decide
@@ -179,7 +208,7 @@ example : ¬ PacketShape packetCall := by
 
 -- From scale `2 ^ 32768` on, the same vertex has the packet shape.
 example (s : ℕ) (hs : 32768 ≤ Nat.log 2 s) :
-    PacketShape ((s, 1, 3, 1, [1], 0), ⟨2, [packetVertex]⟩) := by
+    PacketShape ⟨⟨s, 1, 3, 1, [1], 0⟩, ⟨2, [packetVertex]⟩⟩ := by
   intro v hv d hd
   simp only [List.mem_singleton] at hv
   subst hv
