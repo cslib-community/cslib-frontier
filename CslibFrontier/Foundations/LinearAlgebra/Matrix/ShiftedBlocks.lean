@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Probability.Concentration
+import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.UniformBridge
+import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Data.Set.Card.Arithmetic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -32,6 +34,7 @@ arbitrary dependence between different columns.
 * `Matrix.sum_blockRank_le_of_labels` adds contributions on disjoint supports.
 * `Matrix.sum_cutRank_le_shiftedBlocks` sums the polar ranks of the copies.
 * `Matrix.ncard_bad_shiftedBlocks_le` amplifies a rank estimate on small cuts.
+* `Matrix.ncard_bad_shiftedBlocks_mul_le` gives a multiplicative sparse-cut variant.
 -/
 
 public section
@@ -213,6 +216,55 @@ private theorem ncard_shift_deviation (X : Set (Fin m × α)) (e : α ≃ α)
   rw [← Set.fintypeCard_eq_ncard, ← Set.toFinset_card, Set.toFinset_ofPred]
   exact card_filter_univ_le_of_toOuterMeasure_uniformOfFintype_le _ h
 
+open Cslib.Probability.PMF in
+/-- Multiplicative lower tail for independently shifted rows. If a uniformly
+shifted column is expected to meet `X` at least `2 * v` times, fewer than `v`
+hits occur for at most an `exp (-v / 4)` fraction of all row shifts. Unlike the
+additive deviation bound, the exponent is linear in the sparse mean. -/
+theorem ncard_shift_low_le (X : Set (Fin m × α)) (e : α ≃ α) (v : ℕ)
+    (hX : (2 * v : ℝ) * Fintype.card α ≤ X.ncard) :
+    ({s : Fin m → α | {i | (i, e (s i)) ∈ X}.ncard < v}.ncard : ℝ) ≤
+      Fintype.card (Fin m → α) * Real.exp (-(v : ℝ) / 4) := by
+  classical
+  let score (i : Fin m) (a : α) := if (i, e a) ∈ X then (1 : ℝ) else 0
+  let mean := (X.ncard : ℝ) / Fintype.card α
+  have he (s : Fin m → α) :
+      (∑ i, score i (s i)) = ({i | (i, e (s i)) ∈ X}.ncard : ℝ) := by
+    exact indicator_sum_eq_ncard _
+  have hmean :
+      (∑ i, ∑ a, ((uniformOfFintype α) a).toReal * score i a) = mean := by
+    simp only [uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
+    exact mean_hit_count X e
+  have htail := pi_sum_le_one_sub_mul (fun _ : Fin m => uniformOfFintype α) score
+    (fun i a _ => by simp [score, Set.mem_Icc]; split <;> simp) (μ := mean) (δ := (2 : ℝ)⁻¹)
+    (by rw [hmean]) (by positivity)
+  have hsub : {s : Fin m → α | {i | (i, e (s i)) ∈ X}.ncard < v} ⊆
+      {s | ∑ i, score i (s i) ≤ (1 - (2 : ℝ)⁻¹) * mean} := by
+    intro s hs
+    change {i | (i, e (s i)) ∈ X}.ncard < v at hs
+    change (∑ i, score i (s i)) ≤ (1 - (2 : ℝ)⁻¹) * mean
+    rw [he]
+    have hcard : (0 : ℝ) < Fintype.card α := by positivity
+    have hX' : (2 * v : ℝ) ≤ mean := (le_div_iff₀ hcard).mpr hX
+    have hv : (v : ℝ) ≤ mean / 2 := by linarith
+    norm_num
+    exact (Nat.cast_le.mpr (Nat.le_of_lt hs)).trans
+      (by simpa [div_eq_mul_inv, mul_comm] using hv)
+  have hprob :
+      ((pi fun _ : Fin m => uniformOfFintype α).toOuterMeasure
+        {s | {i | (i, e (s i)) ∈ X}.ncard < v}).toReal ≤
+          Real.exp (-(v : ℝ) / 4) := by
+    refine (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ hsub).trans (htail.trans ?_)
+    apply Real.exp_le_exp.mpr
+    have hcard : (0 : ℝ) < Fintype.card α := by positivity
+    have hv : (2 * v : ℝ) ≤ mean := (le_div_iff₀ hcard).mpr hX
+    norm_num
+    linarith
+  rw [← Set.fintypeCard_eq_ncard]
+  simpa [Fintype.card_fun] using
+    card_filter_pi_le_of_toOuterMeasure_le
+      (fun s : Fin m → α => {i | (i, e (s i)) ∈ X}.ncard < v) hprob
+
 private theorem ncard_bad_column (M : β → Matrix (Fin m) (Fin m) K) (X : Set (Fin m × α))
     (e : α ≃ α) {γ δ : ℝ} (hγ : 0 ≤ γ) (hδ : 0 ≤ δ) (r u : ℕ)
     (hX : (u + m * γ) * Fintype.card α ≤ X.ncard)
@@ -227,6 +279,56 @@ private theorem ncard_bad_column (M : β → Matrix (Fin m) (Fin m) K) (X : Set 
   intro s hs
   obtain ⟨hl, hr⟩ := good_fiber_size X hX hY {i | (i, e (s i)) ∈ X} hs
   exact ncard_small_side M r u δ h _ hl hr
+
+private theorem ncard_bad_column_mul (M : β → Matrix (Fin m) (Fin m) K)
+    (X : Set (Fin m × α)) (e : α ≃ α) {δ : ℝ} (hδ : 0 ≤ δ) (r u : ℕ)
+    (hX : (2 * u : ℝ) * Fintype.card α ≤ X.ncard)
+    (hY : (2 * u : ℝ) * Fintype.card α ≤ Xᶜ.ncard)
+    (h : ∀ Y : Set (Fin m), u ≤ Y.ncard → Y.ncard ≤ m / 2 →
+      ({z | (M z + (M z)ᵀ).cutRank Y < r}.ncard : ℝ) ≤ Fintype.card β * δ) :
+    ({w : (Fin m → α) × β |
+      (M w.2 + (M w.2)ᵀ).cutRank {i | (i, e (w.1 i)) ∈ X} < r}.ncard : ℝ) ≤
+        Fintype.card ((Fin m → α) × β) * (2 * Real.exp (-(u : ℝ) / 4) + δ) := by
+  let A := {s : Fin m → α | {i | (i, e (s i)) ∈ X}.ncard < u} ∪
+    {s : Fin m → α | {i | (i, e (s i)) ∈ Xᶜ}.ncard < u}
+  have hA : (A.ncard : ℝ) ≤
+      Fintype.card (Fin m → α) * (2 * Real.exp (-(u : ℝ) / 4)) := by
+    have hx := ncard_shift_low_le X e u hX
+    have hy := ncard_shift_low_le Xᶜ e u hY
+    refine (Nat.cast_le.mpr (ncard_union_le _ _)).trans ?_
+    push_cast
+    linarith
+  refine ncard_bad_product (ι := Fin m → α) (β := β) A (fun s z =>
+    (M z + (M z)ᵀ).cutRank {i | (i, e (s i)) ∈ X} < r) hδ hA ?_
+  intro s hs
+  have hs' : s ∉ {s : Fin m → α | {i | (i, e (s i)) ∈ X}.ncard < u} ∧
+      s ∉ {s : Fin m → α | {i | (i, e (s i)) ∈ Xᶜ}.ncard < u} := by
+    simpa only [A, mem_union, not_or] using hs
+  have hl : u ≤ {i | (i, e (s i)) ∈ X}.ncard := Nat.le_of_not_gt hs'.1
+  have hr : u ≤ {i | (i, e (s i)) ∈ X}ᶜ.ncard := by
+    have := Nat.le_of_not_gt hs'.2
+    rw [show {i | (i, e (s i)) ∈ X}ᶜ = {i | (i, e (s i)) ∈ Xᶜ} by ext; simp]
+    exact this
+  exact ncard_small_side M r u δ h _ hl hr
+
+omit [Fintype β] [Nonempty α] in
+private theorem bad_shiftedBlocks_subset [DecidableEq α]
+    (M : β → Matrix (Fin m) (Fin m) K) (p : α → Equiv.Perm α)
+    (X : Set (Fin m × α)) (r : ℕ) :
+    {w : (Fin m → α) × β |
+      let A := (M w.2).shiftedBlocks (p ∘ w.1)
+      (A + Aᵀ).cutRank X < Fintype.card α * r} ⊆
+        ⋃ a, {w : (Fin m → α) × β |
+          (M w.2 + (M w.2)ᵀ).cutRank {i | (i, (p (w.1 i)).symm a) ∈ X} < r} := by
+  intro w hw
+  by_contra hn
+  simp only [mem_ofPred_eq] at hw
+  apply not_le_of_gt hw
+  refine le_trans ?_ ((M w.2).sum_cutRank_le_shiftedBlocks (p ∘ w.1) X)
+  have hr := Finset.sum_le_sum (s := Finset.univ) (f := fun _ : α => r)
+    (g := fun a => (M w.2 + (M w.2)ᵀ).cutRank {i | (i, (p (w.1 i)).symm a) ∈ X})
+    (fun a _ => le_of_not_gt fun ha => hn (mem_iUnion.mpr ⟨a, ha⟩))
+  simpa using hr
 
 /-- Reuse one seed across randomly permuted columns. Each column label must have a
 uniform preimage when the permutation parameter is uniform. If every cut with
@@ -247,21 +349,35 @@ theorem ncard_bad_shiftedBlocks_le [DecidableEq α]
           (Fintype.card α * (2 * Real.exp (-2 * m * γ ^ 2) + δ)) := by
   let B (a : α) := {w : (Fin m → α) × β |
     (M w.2 + (M w.2)ᵀ).cutRank {i | (i, (p (w.1 i)).symm a) ∈ X} < r}
-  have hu : {w : (Fin m → α) × β |
-      let A := (M w.2).shiftedBlocks (p ∘ w.1)
-      (A + Aᵀ).cutRank X < Fintype.card α * r} ⊆ ⋃ a, B a := by
-    intro w hw
-    by_contra hn
-    simp only [mem_ofPred_eq] at hw
-    apply not_le_of_gt hw
-    refine le_trans ?_ ((M w.2).sum_cutRank_le_shiftedBlocks (p ∘ w.1) X)
-    have hr := Finset.sum_le_sum (s := Finset.univ) (f := fun _ : α => r)
-      (g := fun a => (M w.2 + (M w.2)ᵀ).cutRank {i | (i, (p (w.1 i)).symm a) ∈ X})
-      (fun a _ => le_of_not_gt fun ha => hn (mem_iUnion.mpr ⟨a, ha⟩))
-    simpa using hr
+  have hu := bad_shiftedBlocks_subset M p X r
   refine (Nat.cast_le.mpr ((ncard_le_ncard hu).trans (ncard_iUnion_le_of_fintype B))).trans ?_
   rw [Nat.cast_sum]
   have hb (a : α) := ncard_bad_column M X (Equiv.ofBijective _ (hp a)) hγ hδ r u hX hY h
+  refine (Finset.sum_le_sum fun a _ => hb a).trans_eq ?_
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_left_comm]
+
+/-- Multiplicative variant of `ncard_bad_shiftedBlocks_le`. Requiring expected
+intersection at least `2 * u` on each side gives error `2 * exp (-u / 4)`,
+which is sharper than additive Hoeffding for sparse cuts. -/
+theorem ncard_bad_shiftedBlocks_mul_le [DecidableEq α]
+    (M : β → Matrix (Fin m) (Fin m) K)
+    (p : α → Equiv.Perm α) (hp : ∀ a, Function.Bijective fun b => (p b).symm a)
+    (X : Set (Fin m × α)) {δ : ℝ} (hδ : 0 ≤ δ) (r u : ℕ)
+    (hX : (2 * u : ℝ) * Fintype.card α ≤ X.ncard)
+    (hY : (2 * u : ℝ) * Fintype.card α ≤ Xᶜ.ncard)
+    (h : ∀ Y : Set (Fin m), u ≤ Y.ncard → Y.ncard ≤ m / 2 →
+      ({z | (M z + (M z)ᵀ).cutRank Y < r}.ncard : ℝ) ≤ Fintype.card β * δ) :
+    ({w : (Fin m → α) × β |
+      let A := (M w.2).shiftedBlocks (p ∘ w.1)
+      (A + Aᵀ).cutRank X < Fintype.card α * r}.ncard : ℝ) ≤
+        Fintype.card ((Fin m → α) × β) *
+          (Fintype.card α * (2 * Real.exp (-(u : ℝ) / 4) + δ)) := by
+  let B (a : α) := {w : (Fin m → α) × β |
+    (M w.2 + (M w.2)ᵀ).cutRank {i | (i, (p (w.1 i)).symm a) ∈ X} < r}
+  have hu := bad_shiftedBlocks_subset M p X r
+  refine (Nat.cast_le.mpr ((ncard_le_ncard hu).trans (ncard_iUnion_le_of_fintype B))).trans ?_
+  rw [Nat.cast_sum]
+  have hb (a : α) := ncard_bad_column_mul M X (Equiv.ofBijective _ (hp a)) hδ r u hX hY h
   refine (Finset.sum_le_sum fun a _ => hb a).trans_eq ?_
   rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_left_comm]
 
