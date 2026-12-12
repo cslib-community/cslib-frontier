@@ -3256,6 +3256,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.LowerB
 public import CslibFrontier.Crypto.Computational.Homomorphic.Refresh
 public import CslibFrontier.Foundations.Data.Finset.FiberImage
 public import CslibFrontier.Computability.Communication.NOF.ComplexDiscrepancy
+public import CslibFrontier.Languages.Electrical.PortWiring.OpenSemantics
 public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.GarnerCRT
 public import CslibFrontier.Logics.RealArithmetic.Encoding
 public import CslibFrontier.Computability.DecisionTree.NormalForm
@@ -5966,6 +5967,7 @@ public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Program
 public import CslibFrontier.Computability.Circuit.Boolean.Equality
 public import CslibFrontier.Computability.Communication.GapHamming.Corruption
 public import CslibFrontier.Computability.PCP.ThreeSAT
+public import CslibFrontier.Languages.Electrical.PortWiring.TwoPort
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.FlipAttachment
 public import CslibFrontier.Languages.Probabilistic.Retry
@@ -9855,6 +9857,7 @@ public import CslibFrontier.Logics.BoundedArithmetic.Sazonov
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Routing
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Emit
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
+public import CslibFrontier.Languages.Electrical.PortWiring.GroundReferenced
 public import CslibFrontier.Logics.Propositional.CSP.Table.ParityChain
 public import CslibFrontier.Logics.Propositional.CNF.Compact.ModelCount
 public import CslibFrontier.Computability.Complexity.Problems.CircuitSAT.Levin
@@ -12131,6 +12134,7 @@ public import CslibFrontier.Crypto.Computational.GenericGroup.LinearGame
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.UpdateWorkConc
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.ExtractCheck
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Sound.Backtrack
+public import CslibFrontier.Languages.Electrical.PortWiring.PairedCheck
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.SingleCycle
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.AuxPDACompiler
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch
