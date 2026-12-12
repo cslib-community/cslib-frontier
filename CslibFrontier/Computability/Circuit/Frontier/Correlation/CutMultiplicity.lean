@@ -73,10 +73,14 @@ variable {ι V E : Type*}
     Set (N.edgeCut L → U) :=
   {s | ∃ α, N.Satisfies x α ∧ (N.edgeCut L).domRestrict α = s}
 
-variable (N : Network Bool ι V E) (L : Set V)
+/-- An input is accepted if and only if some crossing-edge assignment is feasible on it. -/
+theorem nonempty_feasibleCutStates_iff {U : Type*} (N : Network U ι V E) (L : Set V)
+    (x : ι → U) : (N.feasibleCutStates L x).Nonempty ↔ x ∈ N.accepted :=
+  ⟨fun ⟨_, α, hα, _⟩ => ⟨α, hα⟩, fun ⟨α, hα⟩ => ⟨_, α, hα, rfl⟩⟩
 
 /-- Each possible cut assignment is feasible on a rectangle, even in an ambiguous network. -/
-private theorem feasibleCutStates_iff (s : N.edgeCut L → Bool) (z : ι → Bool) :
+theorem mem_feasibleCutStates_iff {U : Type*} (N : Network U ι V E) (L : Set V)
+    (s : N.edgeCut L → U) (z : ι → U) :
     s ∈ N.feasibleCutStates L z ↔
       (∃ x, (N.readIn L).domRestrict x = (N.readIn L).domRestrict z ∧
         s ∈ N.feasibleCutStates L x) ∧
@@ -89,6 +93,8 @@ private theorem feasibleCutStates_iff (s : N.edgeCut L → Bool) (z : ι → Boo
     (domRestrict_eq_domRestrict_iff.mp hx.symm) (domRestrict_eq_domRestrict_iff.mp hy.symm)
   exact ⟨γ, hγ, (domRestrict_eq_domRestrict_iff.mpr
     (hγα.mono (N.edgeCut_subset_touching L))).trans ha⟩
+
+variable (N : Network Bool ι V E) (L : Set V)
 
 variable [Finite E]
 
@@ -117,7 +123,7 @@ private theorem rank_cutMultiplicity [Finite ι] :
     change ((N.feasibleCutStates L z).ncard : ℝ) = _
     rw [ncard_eq_toFinset_card', hc, ← Finset.sum_boole, Matrix.mul_apply]
     refine Finset.sum_congr rfl fun s _ => ?_
-    have hs := N.feasibleCutStates_iff L s z
+    have hs := N.mem_feasibleCutStates_iff L s z
     rw [hp, hq] at hs
     simp only [A, B, X, Matrix.of_apply, hs, ite_mul, one_mul, zero_mul, ite_and]
   dsimp only
@@ -184,8 +190,7 @@ theorem sq_correlation_quadForm_mul_le_of_cutMultiplicity [Fintype ι]
   let a (x : ι → Bool) := ((N.feasibleCutStates L x).ncard : ℝ)
   have ha (x) : x ∈ N.accepted ↔ a x ≠ 0 := by
     unfold a
-    rw [Nat.cast_ne_zero, ← Nat.pos_iff_ne_zero, Set.ncard_pos]
-    exact ⟨fun ⟨α, hα⟩ => ⟨_, α, hα, rfl⟩, fun ⟨_, α, hα, _⟩ => ⟨α, hα⟩⟩
+    rw [Nat.cast_ne_zero, ← Nat.pos_iff_ne_zero, Set.ncard_pos, N.nonempty_feasibleCutStates_iff]
   have h := sq_correlation_of_values Q (N.readIn L) a N.accepted ha (D.image Nat.cast)
     (fun x hx => Finset.mem_image_of_mem _ (hD x hx)) (N.rank_cutMultiplicity L)
   rw [Finset.card_image_of_injective D Nat.cast_injective] at h

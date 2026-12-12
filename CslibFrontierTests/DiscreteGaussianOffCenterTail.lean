@@ -7,7 +7,6 @@ Authors: Mayank Rathee
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.MeasureTheory.Group.QuotientDensity
 import CslibFrontier.Foundations.Probability.Gaussian.OffCenterTail
 import CslibFrontier.Foundations.Probability.Gaussian.Quotient
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -34,7 +33,8 @@ private theorem basis_domain_op {E : Type*} [NormedAddCommGroup E] [InnerProduct
     (b : Basis ι ℝ E) :
     IsAddFundamentalDomain (Submodule.span ℤ (Set.range b)).toAddSubgroup.op
       (ZSpan.fundamentalDomain b) volume :=
-  isAddFundamentalDomain_op_iff.mpr (ZSpan.isAddFundamentalDomain' b volume)
+  Cslib.ForMathlib.MeasureTheory.isAddFundamentalDomain_op_iff.mpr
+    (ZSpan.isAddFundamentalDomain' b volume)
 
 /-! ### Dimension 1: non-unit lattice `2ℤ ⊂ ℝ` at off-lattice center `1` -/
 
