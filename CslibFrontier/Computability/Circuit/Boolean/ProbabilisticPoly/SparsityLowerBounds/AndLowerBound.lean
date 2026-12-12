@@ -339,12 +339,12 @@ theorem not_exists_probPoly_andBool {a b : R} (hab : a ≠ b)
       choose_le_pow_of_three_mul_le hDr
     have hkm_le : (k : ℝ) / (m : ℝ) ≤ p := (div_le_iff₀ hm_pos).2 (Nat.floor_le (by positivity))
     have hS_le : (S : ℝ) ≤ ((2 : ℝ) ^ (3 * d' / e)) ^ r := by
-      have hS_bd' : (S : ℝ) ≤ (2 : ℝ) ^ (d' * (m : ℝ) / c) :=
-        hS_bd.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num)
-          (div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right (le_max_right _ _) hm_pos.le)
-            hc_pos.le))
-      simpa only [one_mul] using sparsity_le_mul_rpow_r hd he hc_pos zero_le_one
-        (by simpa only [one_mul] using hS_bd') hr_lower
+      have hS1 : (S : ℝ) ≤ (1 : ℝ) * (2 : ℝ) ^ (d * (m : ℝ) / c) := by
+        simpa only [one_mul] using hS_bd
+      have hS_bd' : (S : ℝ) ≤ (1 : ℝ) * (2 : ℝ) ^ (d' * (m : ℝ) / c) := by
+        simpa only [max_self] using sparsity_le_max_one_rpow hm_pos.le hc_pos hS1
+      simpa only [one_mul] using
+        sparsity_le_mul_rpow_r hd he hc_pos zero_le_one hS_bd' hr_lower
     have hbase : (2 : ℝ) ^ (3 * d' / e) * (9 / e) * p ≤ 1 / 2 := by
       have h1 : (2 : ℝ) ^ (3 * d' / e) * (9 / e) * p = (p * K) / 2 := by
         simp only [K]

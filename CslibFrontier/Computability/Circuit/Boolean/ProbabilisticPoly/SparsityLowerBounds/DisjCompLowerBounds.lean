@@ -33,8 +33,8 @@ and any nonzero `b ≠ 0 : R` representing `true`, and with **no degree restrict
 2. **Bitwise complements `COMP_n` (ITCS 2025, Theorem 5):** every probabilistic polynomial of
    sparsity `≤ S` and error `≤ ε` satisfies
    `1 ≤ (2 ^ r + 1) * ε + S / 2 ^ (D - k) + S * Nat.choose D r * (k / n) ^ r` for all
-   `1 ≤ r ≤ k ≤ n` and arbitrary `D : ℕ` (`compBool_sparsity_error_tradeoff`), likewise ruling
-   out sparsity `≤ f c * 2 ^ (d * n / c)` and error `≤ f c / 2 ^ (e * n / c)` simultaneously
+   `1 ≤ r ≤ k ≤ D ≤ n` (`compBool_sparsity_error_tradeoff`), likewise ruling out sparsity
+   `≤ f c * 2 ^ (d * n / c)` and error `≤ f c / 2 ^ (e * n / c)` simultaneously
    (`not_exists_probPoly_compBool`).
 
 ## Main results
@@ -403,20 +403,10 @@ theorem not_exists_probPoly_disjBool {b : R} (hb : b ≠ 0)
   -- Phase 3: Bound both terms below `1 / 4` and `1 / 8`, contradicting `1 ≤ ...`.
   obtain ⟨h2r_ge, hterm1⟩ := term1_exp_le_quarter_of_rMin hr_ge_min hr_upper hε_bd
   have hterm2 : (S : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r ≤ 1 / 8 := by
-    have hfc0 : 0 ≤ f c := by
-      by_contra hfc
-      push Not at hfc
-      have hpow : (0 : ℝ) < (2 : ℝ) ^ (d * (n : ℝ) / c) := by positivity
-      have : f c * (2 : ℝ) ^ (d * (n : ℝ) / c) < 0 := mul_neg_of_neg_of_pos hfc hpow
-      linarith [show (0 : ℝ) ≤ (S : ℝ) from Nat.cast_nonneg S]
-    have hS_bd' : (S : ℝ) ≤ f c * (2 : ℝ) ^ (d' * (n : ℝ) / c) :=
-      hS_bd.trans (mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le (by norm_num)
-        (div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right (le_max_right _ _) hn_pos.le)
-          hc_pos.le)) hfc0)
     have hkn_le : (k : ℝ) / (n : ℝ) ≤ p := (div_le_iff₀ hn_pos).2 (Nat.floor_le (by positivity))
     have hS_le : (S : ℝ) ≤ F * ((2 : ℝ) ^ (3 * d' / e)) ^ r :=
       sparsity_le_mul_rpow_r hd he hc_pos (le_trans zero_le_one (le_max_left _ _))
-        (hS_bd'.trans (mul_le_mul_of_nonneg_right (le_max_right _ _) (by positivity))) hr_lower
+        (sparsity_le_max_one_rpow hn_pos.le hc_pos hS_bd) hr_lower
     calc (S : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r
         ≤ (F * ((2 : ℝ) ^ (3 * d' / e)) ^ r) * p ^ r := by gcongr
       _ = F * ((2 : ℝ) ^ (3 * d' / e) * p) ^ r := by rw [mul_assoc, ← mul_pow]
@@ -787,16 +777,17 @@ private theorem compBool_goodMass_lb {b : R}
   linarith
 
 /-- **Exact finite degree-free sparsity–error tradeoff for `COMP_n` over any commutative ring `R`**
-with `0` = false and any `b ≠ 0` = true: for every `1 ≤ r ≤ k ≤ n` and arbitrary `D : ℕ`,
+with `0` = false and any `b ≠ 0` = true: for every `1 ≤ r ≤ k ≤ D ≤ n`,
 `1 ≤ (2 ^ r + 1) * ε + S / 2 ^ (D - k) + S * Nat.choose D r * (k / n) ^ r`. -/
 theorem compBool_sparsity_error_tradeoff {b : R} (hb : b ≠ 0)
     {n S D k r : ℕ} {ε : ℝ} (P : ProbPoly R (Fin n ⊕ Fin n))
     (hS : P.SparsityLe S)
     (herr : P.ComputesWithError 0 b (compBool n) ε)
-    (hr1 : 1 ≤ r) (hrk : r ≤ k) (hkn : k ≤ n) :
+    (hr1 : 1 ≤ r) (hrk : r ≤ k) (hkD : k ≤ D) (hDn : D ≤ n) :
     1 ≤ ((2 : ℝ) ^ r + 1) * ε + (S : ℝ) / (2 : ℝ) ^ (D - k) +
       (S : ℝ) * (Nat.choose D r : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r := by
   classical
+  have hkn : k ≤ n := hkD.trans hDn
   let subs : Finset (Finset (Fin n)) := (univ : Finset (Fin n)).powersetCard k
   have hsubs_pos : (0 : ℝ) < (#subs : ℝ) * (2 : ℝ) ^ n :=
     mul_pos (card_powersetCard_fin_pos hkn) (by positivity)
@@ -931,22 +922,11 @@ theorem not_exists_probPoly_compBool {b : R} (hb : b ≠ 0)
   have hDn : D ≤ n := Nat.floor_le_of_le (by
     rw [div_le_iff₀ hc_pos, mul_comm (n : ℝ) c]
     exact mul_le_mul_of_nonneg_right hc_ge_ed hn_pos.le)
-  have hkn : k ≤ n := hkD.trans hDn
-  have htrade := compBool_sparsity_error_tradeoff (D := D) hb P hS herr hr1 hrk hkn
+  have htrade := compBool_sparsity_error_tradeoff hb P hS herr hr1 hrk hkD hDn
   -- Phase 3: Bound all three tradeoff terms below `1 / 4`, `1 / 8`, and `1 / 8`.
   obtain ⟨h2r_ge, hterm1⟩ := term1_exp_le_quarter_of_rMin hr_ge_min hr_upper hε_bd
-  have hfc0 : 0 ≤ f c := by
-    by_contra hfc
-    push Not at hfc
-    have hpow : (0 : ℝ) < (2 : ℝ) ^ (d * (n : ℝ) / c) := by positivity
-    have : f c * (2 : ℝ) ^ (d * (n : ℝ) / c) < 0 := mul_neg_of_neg_of_pos hfc hpow
-    linarith [show (0 : ℝ) ≤ (S : ℝ) from Nat.cast_nonneg S]
-  have hS_bd' : (S : ℝ) ≤ f c * (2 : ℝ) ^ (d' * (n : ℝ) / c) :=
-    hS_bd.trans (mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le (by norm_num)
-      (div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right (le_max_right _ _) hn_pos.le)
-        hc_pos.le)) hfc0)
   have hS_F : (S : ℝ) ≤ F * (2 : ℝ) ^ (d' * (n : ℝ) / c) :=
-    hS_bd'.trans (mul_le_mul_of_nonneg_right (le_max_right _ _) (by positivity))
+    sparsity_le_max_one_rpow hn_pos.le hc_pos hS_bd
   have hterm2 : (S : ℝ) / (2 : ℝ) ^ (D - k) ≤ 1 / 8 :=
     compBool_heavy_term_le (le_max_left _ _) hkD (eight_mul_le_two_pow_rMin F) hdn_ge
       (Nat.sub_one_lt_floor _) (Nat.floor_le (by positivity)) hS_F
