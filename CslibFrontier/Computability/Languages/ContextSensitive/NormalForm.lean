@@ -976,14 +976,6 @@ private inductive CSStage where
   | p1 | p2 | q1
   deriving DecidableEq
 
-private noncomputable def ruleOf (G : PhraseStructureGrammar T) (r : Fin G.rules.card) :
-    Domino (Symbol T G.NT) :=
-  (G.rules.equivFin.symm r).val
-
-private theorem ruleOf_mem (G : PhraseStructureGrammar T) (r : Fin G.rules.card) :
-    ruleOf G r ∈ G.rules :=
-  (G.rules.equivFin.symm r).property
-
 open Classical in
 private noncomputable def csRulesOf (G : PhraseStructureGrammar T) (r : Fin G.rules.card) :
     Finset (Domino (Symbol T (G.NT ⊕ (Fin G.rules.card × CSStage)))) :=

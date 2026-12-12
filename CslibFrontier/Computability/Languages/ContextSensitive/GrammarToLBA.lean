@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.ContextSensitive.Grammar
 public import CslibFrontier.Computability.Languages.ContextSensitive.LinearBoundedAutomaton
+import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Basic.Finite.Sigma
 import Mathlib.Basic.Finite.Sum
@@ -54,14 +55,6 @@ open _root_.Turing Cslib.PostCorrespondence Relation
 section GrammarToLBA
 
 variable {T : Type}
-
-private noncomputable def ruleOf (G : PhraseStructureGrammar T) (r : Fin G.rules.card) :
-    Domino (Symbol T G.NT) :=
-  (G.rules.equivFin.symm r).val
-
-private theorem ruleOf_mem (G : PhraseStructureGrammar T) (r : Fin G.rules.card) :
-    ruleOf G r ∈ G.rules :=
-  (G.rules.equivFin.symm r).property
 
 /-- Tape alphabet of the LBA simulating a grammar `G`. -/
 private inductive SimSym (T N : Type) where
@@ -168,34 +161,34 @@ private def simTr (G : PhraseStructureGrammar T) (q : SimState T G)
   let w := work 0
   match q with
   | .initStart =>
-    inp = some .leftEnd ∧ act = mkAct .pos (some (some .leftEnd)) .zero none (some .initCheckEmpty)
+    inp = some .leftEnd ∧ act = mkAct 1 (some (some .leftEnd)) .zero none (some .initCheckEmpty)
   | .initCheckEmpty =>
     (inp = some .rightEnd ∧ ⟨[.nonterminal G.initial], []⟩ ∈ G.rules ∧
-      act = mkAct .zero none .zero (some .leftEnd) none) ∨
+      act = mkAct 0 none .zero (some .leftEnd) none) ∨
     ((∃ a : T, inp = some (.sym (.terminal a))) ∧
-      act = mkAct .pos none .pos none (some .initWriteStart))
+      act = mkAct 1 none .pos none (some .initWriteStart))
   | .initWriteStart =>
-    act = mkAct .zero (some (some (.sym (.nonterminal G.initial)))) .pos none (some .initPad)
+    act = mkAct 0 (some (some (.sym (.nonterminal G.initial)))) .pos none (some .initPad)
   | .initPad =>
     ((∃ a : T, inp = some (.sym (.terminal a))) ∧
-      act = mkAct .pos (some (some .pad)) .pos none (some .initPad)) ∨
+      act = mkAct 1 (some (some .pad)) .pos none (some .initPad)) ∨
     (inp = some .rightEnd ∧
-      act = mkAct .zero (some (some .rightEnd)) .neg none (some .seek))
+      act = mkAct 0 (some (some .rightEnd)) .neg none (some .seek))
   | .seek =>
-    (w = some .leftEnd ∧ act = mkAct .zero none .pos none (some .seek)) ∨
-    (w = some .rightEnd ∧ act = mkAct .zero none .neg none (some .seek)) ∨
+    (w = some .leftEnd ∧ act = mkAct 0 none .pos none (some .seek)) ∨
+    (w = some .rightEnd ∧ act = mkAct 0 none .neg none (some .seek)) ∨
     (((∃ s, w = some (.sym s)) ∨ w = some .pad) ∧
-      (act = mkAct .zero none .neg none (some .seek) ∨
-       act = mkAct .zero none .pos none (some .seek))) ∨
+      (act = mkAct 0 none .neg none (some .seek) ∨
+       act = mkAct 0 none .pos none (some .seek))) ∨
     ((∃ s, w = some (.sym s)) ∧
       ∃ (r : Fin G.rules.card) (h0 : 0 < (ruleOf G r).top.length),
         (ruleOf G r).top.length ≤ (ruleOf G r).bottom.length ∧
-        act = mkAct .zero none .zero none (some (.matchRule r ⟨0, h0⟩))) ∨
-    act = mkAct .zero none .zero none (some .verifyRewind)
+        act = mkAct 0 none .zero none (some (.matchRule r ⟨0, h0⟩))) ∨
+    act = mkAct 0 none .zero none (some .verifyRewind)
   | .matchRule r i =>
     ∃ hlen : (ruleOf G r).top.length ≤ (ruleOf G r).bottom.length,
       w = some (.sym ((ruleOf G r).top[i])) ∧
-      act = mkAct .zero
+      act = mkAct 0
         (some (some (.sym ((ruleOf G r).bottom[i.val]'(lt_of_lt_of_le i.isLt hlen)))))
         .pos none (some (nextAfterMatch G r i))
   | .insertSym r j =>
@@ -203,34 +196,34 @@ private def simTr (G : PhraseStructureGrammar T) (q : SimState T G)
       have := j.isLt
       omega
     let b := (ruleOf G r).bottom[(ruleOf G r).top.length + j.val]'hidx
-    (w = some .pad ∧ act = mkAct .zero (some (some (.sym b))) .pos none
+    (w = some .pad ∧ act = mkAct 0 (some (some (.sym b))) .pos none
       (some (nextAfterInsert G r j))) ∨
     (∃ old, w = some (.sym old) ∧
-      act = mkAct .zero (some (some (.marked b))) .pos none (some (.shiftRight r j old)))
+      act = mkAct 0 (some (some (.marked b))) .pos none (some (.shiftRight r j old)))
   | .shiftRight r j carry =>
     (∃ next, w = some (.sym next) ∧
-      act = mkAct .zero (some (some (.sym carry))) .pos none (some (.shiftRight r j next))) ∨
+      act = mkAct 0 (some (some (.sym carry))) .pos none (some (.shiftRight r j next))) ∨
     (w = some .pad ∧
-      act = mkAct .zero (some (some (.sym carry))) .neg none (some (.shiftRewind r j)))
+      act = mkAct 0 (some (some (.sym carry))) .neg none (some (.shiftRewind r j)))
   | .shiftRewind r j =>
     (((∃ s, w = some (.sym s)) ∨ w = some .pad) ∧
-      act = mkAct .zero none .neg none (some (.shiftRewind r j))) ∨
+      act = mkAct 0 none .neg none (some (.shiftRewind r j))) ∨
     (∃ b, w = some (.marked b) ∧
-      act = mkAct .zero (some (some (.sym b))) .pos none (some (nextAfterInsert G r j)))
+      act = mkAct 0 (some (some (.sym b))) .pos none (some (nextAfterInsert G r j)))
   | .verifyRewind =>
     (inp = some .leftEnd ∧ w = some .leftEnd ∧
-      act = mkAct .pos none .pos none (some .verifyScan)) ∨
+      act = mkAct 1 none .pos none (some .verifyScan)) ∨
     (inp ≠ some .leftEnd ∧ w ≠ some .leftEnd ∧ w ≠ none ∧
-      act = mkAct .neg none .neg none (some .verifyRewind)) ∨
+      act = mkAct (-1) none .neg none (some .verifyRewind)) ∨
     (inp ≠ some .leftEnd ∧ w = some .leftEnd ∧
-      act = mkAct .neg none .zero none (some .verifyRewind)) ∨
+      act = mkAct (-1) none .zero none (some .verifyRewind)) ∨
     (inp = some .leftEnd ∧ w ≠ some .leftEnd ∧ w ≠ none ∧
-      act = mkAct .zero none .neg none (some .verifyRewind))
+      act = mkAct 0 none .neg none (some .verifyRewind))
   | .verifyScan =>
     (∃ a : T, inp = some (.sym (.terminal a)) ∧ w = some (.sym (.terminal a)) ∧
-      act = mkAct .pos none .pos none (some .verifyScan)) ∨
+      act = mkAct 1 none .pos none (some .verifyScan)) ∨
     (inp = some .rightEnd ∧ w = some .rightEnd ∧
-      act = mkAct .zero none .zero (some .leftEnd) none)
+      act = mkAct 0 none .zero (some .leftEnd) none)
 
 private def simNTM (G : PhraseStructureGrammar T) :
     MultiTapeNTM 1 (SimSym T G.NT) (SimState T G) where
@@ -274,12 +267,6 @@ private theorem endmarked_update_inner {N : Type} {tape : ℤ → Option (SimSym
   · update_simp using he.1
   · update_simp using he.2
 
-private theorem list_set_append_cons {α : Type*} (l₁ : List α) (a b : α) (l₂ : List α) :
-    (l₁ ++ a :: l₂).set l₁.length b = l₁ ++ b :: l₂ := by
-  induction l₁ with
-  | nil => rfl
-  | cons x xs ih => simp [ih]
-
 private theorem tapeWord_get_mid {α : Type*} {tape : ℤ → Option α} {n : ℕ}
     {pref suf : List α} {a : α} (h : TapeWord tape n (pref ++ a :: suf)) :
     tape (1 + (pref.length : ℤ)) = some a := by
@@ -296,7 +283,7 @@ private theorem tapeWord_set_mid {α : Type*} {tape : ℤ → Option α} {n : �
     have := h.1
     simp only [List.length_append, List.length_cons] at this
     omega
-  simpa [list_set_append_cons] using tapeWord_set h hlt b
+  simpa [List.set_append_right] using tapeWord_set h hlt b
 
 private theorem tapeWord_sym_or_pad {N : Type} {tape : ℤ → Option (SimSym T N)} {n : ℕ}
     {u : List (Symbol T N)}
@@ -363,23 +350,9 @@ private theorem inputSymbol_simFramed_right {G : PhraseStructureGrammar T} {w : 
   rw [inputSymbolInner (w.length + 1) (by omega) (by rw [simFramed_getElem]; omega)]
   simp [simFramed, List.getElem_append_right]
 
-private theorem val_moveInputPos_pos {n : ℕ} {p : Fin (n + 2)} (hp : p.val < n + 1) :
-    (moveInputPos p .pos).val = p.val + 1 := by
-  have := moveInputPos_pos_of_ne_right p (by omega)
-  exact congrArg Fin.val this
-
 private theorem moveInputPos_fin_succ {n a : ℕ} (ha : a + 1 < n + 2) :
-    moveInputPos (⟨a, by omega⟩ : Fin (n + 2)) .pos = ⟨a + 1, ha⟩ :=
-  Fin.ext (val_moveInputPos_pos (by dsimp only; omega))
-
-private theorem val_moveInputPos_neg {n : ℕ} {p : Fin (n + 2)} (hp : 0 < p.val) :
-    (moveInputPos p .neg).val = p.val - 1 := by
-  have := moveInputPos_neg_of_ne_left p (fun h => by rw [h] at hp; simp at hp)
-  exact congrArg Fin.val this
-
-private theorem moveInputPos_signZero {n : ℕ} (p : Fin (n + 2)) :
-    moveInputPos p .zero = p :=
-  moveInputPos_zero p
+    moveInputPos (⟨a, by omega⟩ : Fin (n + 2)) 1 = ⟨a + 1, ha⟩ :=
+  Fin.ext (by rw [MultiTapeTM.val_moveInputPos_pos]; dsimp only; omega)
 
 /-! ### Reachability invariant (simultaneously proving space `≤ |w| + 2` and soundness) -/
 
@@ -564,7 +537,9 @@ private theorem reachInv_step_init {G : PhraseStructureGrammar T} {w : List T}
     simp only [ReachInv, Action.apply, mkAct, SignType.cast, add_zero, Option.toList_none,
       List.append_nil]
     refine ⟨hpos, by rw [hpos, Function.update_self], ?_, hout⟩
-    rw [val_moveInputPos_pos (by have := simFramed_getElem G w; omega), hinp]
+    rw [MultiTapeTM.val_moveInputPos_pos, hinp]
+    have := simFramed_getElem G w
+    omega
   · simp only [MultiTapeNTM.Step, hq, simNTM, simTr] at hstep
     obtain ⟨act, ⟨hinp, hrule, rfl⟩ | ⟨⟨a, hinp⟩, rfl⟩, rfl⟩ := hstep
     · rw [ReachInv, hq] at hinv
@@ -587,12 +562,14 @@ private theorem reachInv_step_init {G : PhraseStructureGrammar T} {w : List T}
         cases hinp
       simp only [ReachInv, Action.apply, mkAct, SignType.cast, Option.toList_none, List.append_nil]
       refine ⟨hne, by omega, hleft, ?_, hout⟩
-      rw [val_moveInputPos_pos (by have := simFramed_getElem G w; omega), hinpos]
+      rw [MultiTapeTM.val_moveInputPos_pos, hinpos]
+      have := simFramed_getElem G w
+      omega
   · simp only [MultiTapeNTM.Step, hq, simNTM, simTr] at hstep
     obtain ⟨act, rfl, rfl⟩ := hstep
     rw [ReachInv, hq] at hinv
     rcases hinv with ⟨hne, hpos, hleft, hinpos, hout⟩
-    simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_signZero,
+    simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_zero,
       Option.toList_none, List.append_nil]
     refine ⟨hne, 2, le_rfl, by omega, by omega, hinpos,
       by update_simp using hleft,
@@ -607,7 +584,8 @@ private theorem reachInv_step_init {G : PhraseStructureGrammar T} {w : List T}
         cases hinp
       simp only [ReachInv, Action.apply, mkAct, SignType.cast, Option.toList_none, List.append_nil]
       refine ⟨hne, k + 1, by omega, by omega, by omega, ?_, ?_, ?_, ?_, hout⟩
-      · rw [val_moveInputPos_pos (by have := simFramed_getElem G w; omega)]
+      · rw [MultiTapeTM.val_moveInputPos_pos]
+        have := simFramed_getElem G w
         omega
       · rw [Function.update_of_ne (by omega)]
         exact hleft
@@ -624,7 +602,7 @@ private theorem reachInv_step_init {G : PhraseStructureGrammar T} {w : List T}
         rw [inputSymbol_simFramed_inner (G := G) (w := w) (c := c) (i := k - 1) (by omega)
           (by omega)] at hinp
         cases hinp
-      simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_signZero,
+      simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_zero,
         Option.toList_none, List.append_nil]
       refine ⟨hne, by omega, by omega, ⟨?_, ?_⟩, by omega, hout, [.nonterminal G.initial],
         ReflTransGen.refl, by simp; omega, fun i hi => ?_⟩
@@ -652,11 +630,11 @@ private theorem reachInv_step_seek {G : PhraseStructureGrammar T} {w : List T}
   obtain ⟨act, htr, rfl⟩ := hstep
   rcases htr with ⟨hw, rfl⟩ | ⟨hw, rfl⟩ | ⟨hw, hact⟩ | ⟨⟨s, hw⟩, r, h0, hlen, rfl⟩ | rfl
   · have hpos0 := pos_eq_zero_of_leftEnd htw hend hlo hhi hw
-    simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_signZero,
+    simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_zero,
       Option.toList_none, List.append_nil]
     exact ⟨hne, by omega, by omega, hend, hinpos, hout, u, hder, htw⟩
   · have hposN := pos_eq_end_of_rightEnd htw hend hlo hhi hw
-    simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_signZero,
+    simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_zero,
       Option.toList_none, List.append_nil]
     exact ⟨hne, by omega, by omega, hend, hinpos, hout, u, hder, htw⟩
   · have hinner : 1 ≤ c.workTapePos 0 ∧ c.workTapePos 0 ≤ w.length := by
@@ -669,7 +647,7 @@ private theorem reachInv_step_seek {G : PhraseStructureGrammar T} {w : List T}
         rcases hw with ⟨_, h⟩ | h <;> cases h
       · omega
     rcases hact with rfl | rfl <;>
-      · simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_signZero,
+      · simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_zero,
           Option.toList_none, List.append_nil]
         exact ⟨hne, by omega, by omega, hend, hinpos, hout, u, hder, htw⟩
   · rcases tapeWord_read_of_pos htw hend hlo hhi with ⟨_, hL⟩ | ⟨_, hR⟩ | ⟨idx, hidx, hpos, hget⟩
@@ -690,12 +668,12 @@ private theorem reachInv_step_seek {G : PhraseStructureGrammar T} {w : List T}
           simp
         rw [hpad] at hw
         cases hw
-      simp only [ReachInv, Action.apply, mkAct, SignType.cast, add_zero, moveInputPos_signZero,
+      simp only [ReachInv, Action.apply, mkAct, SignType.cast, add_zero, moveInputPos_zero,
         Option.toList_none, List.append_nil]
       refine ⟨hne, hend, hinpos, hout, hlen, u.take idx, u.drop idx, w.length - u.length,
         by simpa using hder, by simp [hpos, Nat.min_eq_left (Nat.le_of_lt hidx_lt)],
         by simpa using htw⟩
-  · simp only [ReachInv, Action.apply, mkAct, SignType.cast, add_zero, moveInputPos_signZero,
+  · simp only [ReachInv, Action.apply, mkAct, SignType.cast, add_zero, moveInputPos_zero,
       Option.toList_none, List.append_nil]
     exact ⟨hne, hlo, hhi, hend, by omega, by omega, hout, u, hder, htw⟩
 
@@ -765,7 +743,7 @@ private theorem reachInv_step_matchRule {G : PhraseStructureGrammar T} {w : List
       simpa only [Fin.getElem_fin, List.append_assoc, List.cons_append, List.nil_append] using hder
     have hend' := endmarked_update_inner hend hlt_n (some (.sym ((ruleOf G r).bottom[i.val]'hiBot)))
     rw [Nat.cast_add] at hend'
-    simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_signZero,
+    simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_zero,
       Option.toList_none, List.append_nil, hpos]
     unfold nextAfterMatch
     split_ifs with hi hδ
@@ -812,12 +790,12 @@ private theorem reachInv_of_nextAfterInsert {G : PhraseStructureGrammar T} {w : 
       w.length ((p ++ (ruleOf G r).bottom.take ((ruleOf G r).top.length + j.val + 1) ++
         s).map SimSym.sym ++ List.replicate k SimSym.pad)) :
     ReachInv G w
-      ((mkAct .zero (some (some (.sym
+      ((mkAct 0 (some (some (.sym
           ((ruleOf G r).bottom[(ruleOf G r).top.length + j.val]'(rule_insert_lt_bottom j)))))
         .pos none (some (nextAfterInsert G r j))).apply c) := by
   have hend' := endmarked_update_inner hend hlt
     (some (.sym ((ruleOf G r).bottom[(ruleOf G r).top.length + j.val]'(rule_insert_lt_bottom j))))
-  simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_signZero,
+  simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_zero,
     Option.toList_none, List.append_nil, hpos]
   unfold nextAfterInsert
   split_ifs with hj
@@ -917,7 +895,7 @@ private theorem reachInv_step_insert {G : PhraseStructureGrammar T} {w : List T}
       subst x
       have hset := tapeWord_set_mid (b := .marked b) htw'
       have hend' := endmarked_update_inner hend hlt_n (some (.marked b))
-      simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_signZero,
+      simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_zero,
         Option.toList_none, List.append_nil, hposP]
       exact ⟨hne, hend', hinpos, hout, hlen, p, [], s', k, by simpa using hder,
         by simp only [List.length_nil]; omega,
@@ -979,7 +957,7 @@ private theorem reachInv_step_shiftRight {G : PhraseStructureGrammar T} {w : Lis
       subst x
       have hset := tapeWord_set_mid (b := .sym carry) htwS
       have hend' := endmarked_update_inner hend hlt_n (some (.sym carry))
-      simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_signZero,
+      simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_zero,
         Option.toList_none, List.append_nil, hposP]
       refine ⟨hne, hend', hinpos, hout, hlen, p, s₁ ++ [carry], s₂', k,
         by simpa [List.append_assoc] using hder, by simp [hprefLen]; omega,
@@ -995,7 +973,7 @@ private theorem reachInv_step_shiftRight {G : PhraseStructureGrammar T} {w : Lis
         simpa [List.replicate_succ] using htw'
       have hset := tapeWord_set_mid (b := .sym carry) htwP
       have hend' := endmarked_update_inner hend hlt_n (some (.sym carry))
-      simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_signZero,
+      simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_zero,
         Option.toList_none, List.append_nil, hposP]
       exact ⟨hne, hend', hinpos, hout, hlen, p, s₁ ++ [carry], k',
         by simpa [List.append_assoc] using hder, by omega, by omega,
@@ -1032,7 +1010,7 @@ private theorem reachInv_step_shiftRewind {G : PhraseStructureGrammar T} {w : Li
       simp only [Cfg.workTapeSymbols] at hw
       rw [heq, hread] at hw
       rcases hw with ⟨_, h⟩ | h <;> cases h
-    simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_signZero,
+    simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_zero,
       Option.toList_none, List.append_nil]
     exact ⟨hne, hend, hinpos, hout, hlen, p, s, k, hder, by omega, by omega, htw⟩
   · have hposM : c.workTapePos 0 = 1 + ((insertPref p r j).length : ℤ) := by
@@ -1101,19 +1079,21 @@ private theorem reachInv_step_verifyRewind {G : PhraseStructureGrammar T} {w : L
     have h1 := hinOneOfLeft hinp
     simp only [ReachInv, Action.apply, mkAct, SignType.cast, Option.toList_none, List.append_nil]
     refine ⟨hne, hend, hout, 0, u, Nat.zero_le _, by omega, ?_, hder, htw, fun _ hi => by omega⟩
-    rw [val_moveInputPos_pos (by have := simFramed_getElem G w; omega), h1]
+    rw [MultiTapeTM.val_moveInputPos_pos, h1]
+    have := simFramed_getElem G w
+    omega
   · have hposPos := hposPosOfNe hw
     have hinGt := hinGtOfNe hinp
-    have hneg := val_moveInputPos_neg (p := c.inputPos) (by omega)
-    simp only [ReachInv, Action.apply, mkAct, SignType.cast, Option.toList_none, List.append_nil]
+    simp only [ReachInv, Action.apply, mkAct, SignType.cast, MultiTapeTM.val_moveInputPos_neg,
+      Option.toList_none, List.append_nil]
     exact ⟨hne, by omega, by omega, hend, by omega, by omega, hout, u, hder, htw⟩
   · have h0 := pos_eq_zero_of_leftEnd htw hend hlo hhi hw
     have hinGt := hinGtOfNe hinp
-    have hneg := val_moveInputPos_neg (p := c.inputPos) (by omega)
-    simp only [ReachInv, Action.apply, mkAct, SignType.cast, Option.toList_none, List.append_nil]
+    simp only [ReachInv, Action.apply, mkAct, SignType.cast, MultiTapeTM.val_moveInputPos_neg,
+      Option.toList_none, List.append_nil]
     exact ⟨hne, by omega, by omega, hend, by omega, by omega, hout, u, hder, htw⟩
   · have hposPos := hposPosOfNe hw
-    simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_signZero,
+    simp only [ReachInv, Action.apply, mkAct, SignType.cast, moveInputPos_zero,
       Option.toList_none, List.append_nil]
     exact ⟨hne, by omega, by omega, hend, hinLo, hinHi, hout, u, hder, htw⟩
 
@@ -1137,7 +1117,8 @@ private theorem reachInv_step_verifyScan {G : PhraseStructureGrammar T} {w : Lis
     rw [hpos, hread] at hw
     simp only [ReachInv, Action.apply, mkAct, SignType.cast, Option.toList_none, List.append_nil]
     refine ⟨hne, hend, hout, m + 1, u, by omega, by omega, ?_, hder, htw, fun i hi => ?_⟩
-    · rw [val_moveInputPos_pos (by have := simFramed_getElem G w; omega)]
+    · rw [MultiTapeTM.val_moveInputPos_pos]
+      have := simFramed_getElem G w
       omega
     · by_cases him : i = m
       · subst him
@@ -1149,7 +1130,7 @@ private theorem reachInv_step_verifyScan {G : PhraseStructureGrammar T} {w : Lis
       rw [inputSymbol_simFramed_inner (i := m) (by omega) hinpos] at hinp
       cases hinp
     subst hmeq
-    simp only [ReachInv, Action.apply, mkAct, SignType.cast, add_zero, moveInputPos_signZero,
+    simp only [ReachInv, Action.apply, mkAct, SignType.cast, add_zero, moveInputPos_zero,
       Option.toList_some, hout, List.nil_append]
     refine ⟨by omega, by omega, fun _ => ?_⟩
     have hxsEq : u.map SimSym.sym ++ List.replicate (w.length - u.length) .pad =
@@ -1273,7 +1254,7 @@ private theorem step_mkCfg_work {G : PhraseStructureGrammar T} {w : List T}
     {tape tape' : ℤ → Option (SimSym T G.NT)} {wPos wPos' : ℤ}
     {wMove : SignType} {wWrite : Option (Option (SimSym T G.NT))}
     (htr : simTr G q (mkCfg G w (some q) inPos tape wPos []).inputSymbol
-      (fun _ => tape wPos) (mkAct .zero wWrite wMove none q'))
+      (fun _ => tape wPos) (mkAct 0 wWrite wMove none q'))
     (htape : wWrite.elim tape (Function.update tape wPos) = tape')
     (hwpos : wPos + wMove = wPos') :
     (simNTM G).Step (mkCfg G w (some q) inPos tape wPos [])
@@ -1291,7 +1272,7 @@ private theorem step_initStart (G : PhraseStructureGrammar T) (w : List T) :
       (funext fun i => by fin_cases i; rfl) (funext fun i => by fin_cases i; rfl) rfl
   rw [hinit]
   exact step_mkCfg ⟨inputSymbol_simFramed_zero rfl, rfl⟩
-    (Fin.ext (val_moveInputPos_pos (by dsimp only; omega))) rfl (by simp) rfl
+    (moveInputPos_fin_succ _) rfl (by simp) rfl
 
 private theorem reaches_init_to_seek {G : PhraseStructureGrammar T} {w : List T}
     (hne : 1 ≤ w.length) :
@@ -1312,7 +1293,7 @@ private theorem reaches_init_to_seek {G : PhraseStructureGrammar T} {w : List T}
   have hstep2 : (simNTM G).Step (mkCfg G w (some .initCheckEmpty) p2 t1 0 [])
       (mkCfg G w (some .initWriteStart) p3 t1 1 []) :=
     step_mkCfg (Or.inr ⟨⟨w[0]'hne, inputSymbol_simFramed_inner hne rfl⟩, rfl⟩)
-      (Fin.ext (val_moveInputPos_pos (by simp [p2]; omega))) rfl (by simp) rfl
+      (moveInputPos_fin_succ _) rfl (by simp) rfl
   have hstep3 : (simNTM G).Step (mkCfg G w (some .initWriteStart) p3 t1 1 [])
       (mkCfg G w (some .initPad) p3 t2 2 []) :=
     step_mkCfg_work rfl rfl (by simp)
@@ -1701,7 +1682,7 @@ private theorem reaches_insertLoop {G : PhraseStructureGrammar T} {w : List T}
         ReflTransGen (simNTM G).Step c0 (mkCfg G w (some st) inPos tapeX (1 + pref.length : ℕ) []) ∧
         simTr G st (mkCfg G w (some st) inPos tapeX (1 + pref.length : ℕ) []).inputSymbol
           (fun _ => tapeX (1 + pref.length : ℕ))
-          (mkAct .zero (some (some (.sym b))) .pos none (some (nextAfterInsert G r ⟨j, hjlt⟩))) by
+          (mkAct 0 (some (some (.sym b))) .pos none (some (nextAfterInsert G r ⟨j, hjlt⟩))) by
       obtain ⟨st, tapeX, a, hendX, htwX, hreachX, htrX⟩ := this
       let tape₃ := Function.update tapeX (1 + pref.length : ℕ) (some (.sym b))
       refine ⟨tape₃, by simpa [tape₃, Nat.cast_add, Nat.cast_one] using
@@ -1882,19 +1863,19 @@ private theorem reaches_verify {G : PhraseStructureGrammar T} {w : List T}
           exact ReflTransGen.head
             (step_mkCfg (Or.inr (Or.inr (Or.inl ⟨hinNeL a (by omega) ha2 0,
                 by simpa using hend.1, rfl⟩)))
-              (Fin.ext (val_moveInputPos_neg (by dsimp only; omega))) rfl (by simp) rfl)
+              (Fin.ext (MultiTapeTM.val_moveInputPos_neg _)) rfl (by simp) rfl)
             (ih ((a - 1) - 1) (by omega) (a - 1) 0 (by omega) (by omega) (by omega) (Nat.zero_le _))
         · exact ReflTransGen.head
             (step_mkCfg (Or.inr (Or.inl ⟨hinNeL a (by omega) ha2 k,
                 (hneL k (by omega) hk).1, (hneL k (by omega) hk).2, rfl⟩))
-              (Fin.ext (val_moveInputPos_neg (by dsimp only; omega))) rfl (by simp; omega) rfl)
+              (Fin.ext (MultiTapeTM.val_moveInputPos_neg _)) rfl (by simp; omega) rfl)
             (ih (((a - 1) - 1) + (k - 1)) (by omega) (a - 1) (k - 1) rfl
               (by omega) (by omega) (by omega))
   have hStartScan : (simNTM G).Step
       (mkCfg G w (some .verifyRewind) ⟨1, by omega⟩ tape 0 [])
       (mkCfg G w (some .verifyScan) ⟨2, by omega⟩ tape 1 []) :=
     step_mkCfg (Or.inl ⟨inputSymbol_simFramed_zero rfl, by simpa using hend.1, rfl⟩)
-      (Fin.ext (val_moveInputPos_pos (by dsimp only; omega))) rfl (by simp) rfl
+      (moveInputPos_fin_succ _) rfl (by simp) rfl
   have hScanLoop : ∀ m : ℕ, (hm : m ≤ w.length) →
       ReflTransGen (simNTM G).Step
         (mkCfg G w (some .verifyScan) ⟨2, by omega⟩ tape 1 [])
