@@ -230,8 +230,9 @@ register_result "andreev-depth-two-threshold-sign-coherent-lower-bound" where
     IsSignCoherent (andreevBlockVar b m): inside each address block, a bottom gate's input \
     weights are all ≥ 0 or all ≤ 0 (table-bit weights unrestricted). Proves m^b D_0 ≤ \
     (m^b - (m - 1)^b) G and m D_0 ≤ b G with D_0 = max 0 (2^b - b - 1 - log_2(G + 1)) / \
-    (b + log_2(G + 1)), hence G ≥ min (2^(2b)) (m (2^b - 3b - 1) / (3 b^2)), and at balance \
-    b * m = 2^b, G ≥ 2^b (2^b - 3b - 1) / (3 b^3) = Ω(n^2 / log^3 n) (non-trivial for b ≥ 4). \
+    (b + log_2(G + 1)), hence G ≥ min (2^(2b)) (m (2^b - 3b - 1) / (3 b^2)) for 0 < b, and at \
+    balance b * m = 2^b, G ≥ 2^b (2^b - 3b - 1) / (3 b^3) = Ω(n^2 / log^3 n) (non-trivial for \
+    b ≥ 4). \
     Restricted to sign-coherent bottom gates; makes no super-n^(3/2) claim for general \
     non-sign-coherent depth-two threshold circuits."
 
