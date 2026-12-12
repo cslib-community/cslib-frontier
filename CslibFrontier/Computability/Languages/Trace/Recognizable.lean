@@ -405,7 +405,7 @@ theorem exists_not_isRecognizable_mul_infinite :
 
 /-- The language of Cartier–Foata normal forms representing traces in `T`. -/
 @[expose] def foataLanguage (I : SimpleGraph α) (T : Set (Trace I)) : _root_.Language (Step I) :=
-  {steps | IsFoataNormalForm steps ∧ (steps.map Step.toTrace).prod ∈ T}
+  {steps | ∃ h : IsFoataNormalForm steps, (FoataNormalForm.mk steps h).toTrace ∈ T}
 
 /-- Membership in `foataLanguage I T` characterizes the canonical Cartier–Foata normal forms
 (`Trace.foataNormalForm`) of traces in `T`. -/
@@ -414,12 +414,12 @@ theorem mem_foataLanguage_iff_exists {I : SimpleGraph α} {T : Set (Trace I)}
     steps ∈ foataLanguage I T ↔ ∃ t ∈ T, t.foataNormalForm.steps = steps := by
   constructor
   · rintro ⟨hfoata, hmem⟩
-    refine ⟨(steps.map Step.toTrace).prod, hmem, ?_⟩
-    simpa only [FoataNormalForm.toTrace_mk] using
-      congrArg FoataNormalForm.steps (foataNormalForm_toTrace ⟨steps, hfoata⟩)
+    exact ⟨(FoataNormalForm.mk steps hfoata).toTrace, hmem,
+      congrArg FoataNormalForm.steps (foataNormalForm_toTrace ⟨steps, hfoata⟩)⟩
   · rintro ⟨t, ht, rfl⟩
-    exact ⟨t.foataNormalForm.isFoata, by
-      simpa only [← FoataNormalForm.toTrace_eq, toTrace_foataNormalForm] using ht⟩
+    refine ⟨t.foataNormalForm.isFoata, ?_⟩
+    change t.foataNormalForm.toTrace ∈ T
+    rwa [toTrace_foataNormalForm]
 
 /-- The language of all lexicographic normal-form words over `(α, I)`. -/
 @[expose] def lexNFLanguage (I : SimpleGraph α) [LinearOrder α] : _root_.Language α :=
@@ -563,13 +563,15 @@ theorem IsRecognizable.isRegular_foataLanguage [Finite α] {I : SimpleGraph α}
       congr 1
       simpa [stepHom, _root_.Language.Hom.lift_eq_flatMap] using
         Classical.choose_spec (ofList_surjective I s.toTrace)
-  have hpre : ({steps : List (Step I) | (steps.map Step.toTrace).prod ∈ T} :
-      _root_.Language (Step I)) = (wordLanguage I T).preimage stepHom := by
+  have hfoata_eq : foataLanguage I T =
+      foataNFLanguage I ⊓ (wordLanguage I T).preimage stepHom := by
     ext steps
-    change (steps.map Step.toTrace).prod ∈ T ↔ Trace.ofList I (stepHom steps) ∈ T
-    rw [hstepHom]
+    change (∃ h : IsFoataNormalForm steps, (FoataNormalForm.mk steps h).toTrace ∈ T) ↔
+      IsFoataNormalForm steps ∧ Trace.ofList I (stepHom steps) ∈ T
+    simp only [FoataNormalForm.toTrace_mk, hstepHom, exists_prop]
+  rw [hfoata_eq]
   exact (isStarFree_foataNFLanguage I).isRegular.inf
-    (hpre ▸ Cslib.Language.IsRegular.preimage stepHom
+    (Cslib.Language.IsRegular.preimage stepHom
       ((isRecognizable_iff_isRegular_wordLanguage I T).mp h))
 
 /-! ### Métivier's connectedness characterization of cyclic trace languages -/
