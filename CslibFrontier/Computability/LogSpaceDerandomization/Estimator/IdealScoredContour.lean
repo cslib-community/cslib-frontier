@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CanonicalReplay
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.IdealReader
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.NativeScoredContour
 -- The exposure's source is read off the callback tag, whose chooser `routeCallback` hides.
@@ -25,21 +26,87 @@ test on the reads' streams `encodedStreams` and positions `encodedPos`, from the
 machine that `exposureReplies_ideal` describes.
 
 The contracts are discharged at rows of the canonical form `Row.ofCall ⟨.ofTask τ, M, ofEnv σ,
-port⟩`, under the machine's hypotheses of `exposureReplies_ideal` at those rows: the rates, the row
-ceiling and exponent bound, the typed catalytic memory (part of the shared invariant here), and
-the lower-budget descriptor visits and operand digits. The exposure test is applied at every
-admitted root that reaches an outer source, whatever the kind of its task; nothing restricts it
-to correction rows, and none of the lemmas used needs that restriction.
+port⟩`, under the machine's hypotheses of `exposureReplies_ideal` at those rows. The rates are
+fixed by `idealReadRate`; the row ceiling and the exponent bound follow from the bounds on the
+machine's scopes; the typed catalytic memory is part of the shared invariant; the lower-budget
+descriptor visits and operand digits remain premises. The exposure test `encodedExposed` is
+applied at every admitted root that reaches an outer source, whatever the kind of its task;
+nothing restricts it to correction rows, and none of the lemmas used needs that restriction.
 
 ## Main results
 
+* `ForwardTerminal.idealReadRate`: a read rate meeting the rate conditions of
+  `exposureReplies_ideal`.
+* `ForwardTerminal.encodedExposed`, `ForwardTerminal.encodedExposed_ofTask`: the exposure test
+  computed from the reads, and its value at a row of a mathematical task.
 * `PairedTimeLayerFamily.idealScored_contour_graph_calls`: positive-clock contours run on the
   scored stack over the native arithmetic stack, with the reads' retention bits, when the scoped
-  contexts that the contour replays are canonical rows at which the machine's hypotheses hold
-  and the exposure test is the reads' test there.
+  roots are canonical rows and the machine answers the lower-budget visits and digits at the
+  owners replayed from them.
 -/
 
 public section
+
+namespace Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal
+
+open Cslib.Complexity Cslib.Probability Matrix.FourthRootHierarchyParams SourceTour
+  ContributionStack
+
+variable {α : Type} {enc : α ↪ List Bool}
+
+/-- A read rate of the row machine that covers the clamped update overhead, the retention
+expressions at the clamping exponent `r.c + 4 + r.margin` and the exposure precision
+`r.precision + 24`. Twice this rate is a group rate for `exposureReplies_ideal`. -/
+@[expose] noncomputable def idealReadRate (r : ReaderParams) (walk ηBits : ℕ) : ℕ :=
+  max (clampedUpdateOverhead concreteParams.m walk r.N)
+    (max (retentionExpressionRate concreteParams.m walk r.N (r.c + 4 + r.margin) ηBits)
+      (r.precision + 24))
+
+/-- The exposure test `retainedExposure` computed from the reads: at a row, it uses the retention
+bits `encodedKeep` and the streams `encodedStreams` and positions `encodedPos` of the row's task,
+budget and environment, at the cursor taken modulo `P`. A context without a row or with an
+invalid stored frame exposes nothing. -/
+@[expose] noncomputable def encodedExposed (F : PairedTimeLayerFamily enc) (a : α) (N P : ℕ)
+    [Fact P.Prime] (p : EstimatorParams) (read : DescriptorRead concreteParams.m)
+    (ζBits ηBits c margin : ℕ) (classify : RowAccessClass) (θ : ℝ) (bound precision : ℕ)
+    (scope : Context concreteParams.m) (input : ℕ × Node concreteParams.K) : Bool :=
+  match scope.row with
+  | none => false
+  | some r =>
+    if h : r.task.frame.source ≠ r.task.frame.terminal ∧ r.task.frame.a ≤ r.task.frame.t then
+      let τ : RowTask P concreteParams := r.task.toTask h.1 h.2
+      let σ := toEnv P r.environment
+      let x : ZMod P := input.1
+      retainedExposure concreteParams.m p.walk concreteParams.K N r.query input.2 classify θ
+        bound precision (encodedKeep F a N P p read ζBits ηBits c margin scope input.1)
+        (encodedStreams F a N p read ζBits ηBits c margin τ r.query.budget σ x)
+        (encodedPos F a N p ζBits ηBits c margin read τ r.query.budget σ x)
+    else false
+
+/-- At a row of a task `τ` in an environment `σ`, the exposure test computed from the reads is
+`retainedExposure` with the reads' retention bits, streams and positions at the row's budget. -/
+theorem encodedExposed_ofTask (F : PairedTimeLayerFamily enc) (a : α) (N P : ℕ)
+    [Fact P.Prime] (p : EstimatorParams) (read : DescriptorRead concreteParams.m)
+    (ζBits ηBits c margin : ℕ) (classify : RowAccessClass) (θ : ℝ) (bound precision : ℕ)
+    (modulus roof : ℕ) (τ : RowTask P concreteParams) (σ : Environment P 3)
+    (query : KeptVisitInput) (x : ℕ) (node : Node concreteParams.K) :
+    let scope : Context concreteParams.m := ⟨modulus, roof, some ⟨.ofTask τ, ofEnv σ, query⟩⟩
+    encodedExposed F a N P p read ζBits ηBits c margin classify θ bound precision scope
+        (x, node) =
+      retainedExposure concreteParams.m p.walk concreteParams.K N query node classify θ bound
+        precision (encodedKeep F a N P p read ζBits ηBits c margin scope x)
+        (encodedStreams F a N p read ζBits ηBits c margin τ query.budget σ x)
+        (encodedPos F a N p ζBits ηBits c margin read τ query.budget σ x) := by
+  have valid : (RowTaskData.ofTask τ).frame.source ≠ (RowTaskData.ofTask τ).frame.terminal ∧
+      (RowTaskData.ofTask τ).frame.a ≤ (RowTaskData.ofTask τ).frame.t :=
+    ⟨τ.frame.ne, τ.frame.usage_le⟩
+  intro scope
+  unfold encodedExposed
+  dsimp only [scope]
+  rw [dite_eq_left_of_eq_true (eq_true valid)]
+  simp only [RowTaskData.toTask_ofTask, toEnv_ofEnv]
+
+end Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal
 
 namespace Cslib.Complexity.PairedTimeLayerFamily
 
@@ -134,42 +201,43 @@ local notation "idealRoot" =>
 /-- **Positive-clock contours run on the scored stack over the ideal row machine.** This is
 `nativeOperands_contour_graph_calls` with the constants `q` of the reads (`N := q.N`, the clamping
 exponent `q.c + 4 + q.margin`, the exposure precision `q.precision`), the retention bits `keep`
-of the reads `idealReads` (`encodedKeep`), the field `F.modulus s a` with the roof of the
-estimator parameters `p = s.toParams (F.logSize a)`, and the shared invariant: the cursor is in
-the field and the vertex memory is typed (`VertexMemory.ofState`). The value contracts of the
-meaning `X` at the selector scans, the child guards and the exposure checks are discharged with
-`exposureReplies_ideal`.
+of the reads `idealReads` (`encodedKeep`), the exposure test `exposed` of the reads
+(`encodedExposed`), the field `F.modulus s a` with the roof of the estimator parameters
+`p = s.toParams (F.logSize a)`, and the shared invariant: the cursor is in the field and the
+vertex memory is typed (`VertexMemory.ofState`). The value contracts of the meaning `X` at the
+selector scans, the child guards and the exposure checks are discharged with
+`exposureReplies_ideal`, at the read rate `idealReadRate`, the group rate twice that and no
+offset; the machine's clock rate `rate` must be at least the group rate (`hrate`).
+
+The owners that a contour replays from a canonical root are canonical
+(`TerminalFrame.replay_canonical`), and every row in a scope of the machine has at most the
+initial clock and an exponent within the initial allowance
+(`Invocation.context_exponent_le`), which the limit `limit a` must cover.
 
 The premises left are:
-* the machine's rates (`hrate`, `hbackRate`, `hretentionRate`, `hplace`), as in
-  `exposureReplies_ideal`;
 * the invariant's contracts for the forward and digit readers and the workspace bound, as in
   `nativeOperands_contour_graph_calls`;
-* the exposure test `exposed` is the reads' test `retainedExposure` on `encodedStreams` and
-  `encodedPos` at every canonical root context `⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M,
-  ofEnv σ, port⟩)⟩`;
-* every context that the contour replays from an admitted root (the root and the owners of its
-  scans) is such a canonical row context, at whose task, budget and environment the machine's
-  row hypotheses of `exposureReplies_ideal` hold: the row ceiling, the exponent bound, and the
-  lower-budget descriptor visits and operand digits at every cursor.
+* every admitted root `rootOf waiting` is a canonical row context `⟨P, p.roof, some (Row.ofCall
+  ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩`;
+* at every canonical owner replayed from an admitted root, the machine's lower-budget hypotheses
+  of `exposureReplies_ideal`: the descriptor visits and the operand digits at every cursor.
 
-The last premise is where the canonical form of the rows is assumed rather than proved; it covers
-all rows, not only correction rows, since the exposure test runs at every admitted root. -/
+The root premise quantifies over all waiting stacks, not only those reached by a run of the
+machine; it is where the canonical form of the rows is assumed rather than proved. -/
 theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concreteParams) (hθ : 0 ≤ θ)
-    (offset readRate groupRate : ℕ)
-    (hrate : readRate + clampedUpdateOverhead concreteParams.m p.walk q.N ≤ groupRate)
-    (hbackRate : groupRate ≤ 2 * readRate)
-    (hretentionRate : retentionExpressionRate concreteParams.m p.walk q.N (q.c + 4 + q.margin)
-      s.ηBits ≤ groupRate)
-    (hplace : q.precision + 24 ≤ offset + readRate) :
+    (hrate : 2 * idealReadRate q p.walk s.ηBits ≤ rate) :
     ∃ c coeff : ℕ, ∀ (a : α), s.toParams (F.logSize a) = p →
       (init a).modulus = F.modulus s a → (init a).roof = p.roof →
+      (init a).exponentAllowance ≤ limit a →
       ∀ {B digitBits : ℕ}, widths a = vertexWidths B digitBits →
       F.modulus s a ≤ 2 ^ digitBits →
       let P := F.modulus s a
       let K := concreteParams.K
       let read := F.idealReads q s a
       let keep := encodedKeep F a q.N P p read s.ζBits s.ηBits q.c q.margin
+      let exposed := encodedExposed F a q.N P p read s.ζBits s.ηBits q.c q.margin classify θ bound
+        q.precision
+      let groupRate := 2 * idealReadRate q p.walk s.ηBits
       let Inv (live : ℕ × VertexMemory) := live.1 < P ∧
         ∃ memory : VertexCatState B digitBits, live.2 = VertexMemory.ofState memory
       ∀ capacity live : ℕ,
@@ -181,7 +249,7 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
         i.forward.base.ValidGroup → Inv l → Inv (readValue ((i, l), a)).2) →
       c * ((init a).rowBudget + 1) ≤ capacity →
       ∃ X : (idealOps).Meaning a, X.Inv = Inv ∧ X.W = max (capacity + 1) live ∧
-      ∀ (exposed : Context concreteParams.m → ℕ × Node K → Bool) (word W : ℕ),
+      ∀ word W : ℕ,
       let resolve (scope : Context concreteParams.m) (x : ℕ) := scope.query.bind fun row =>
         TerminalFrame.resolveKept concreteParams.m p.walk K q.N row.budget (keep scope x)
           row.producingGroup row.ordinal
@@ -202,17 +270,11 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
       let canonical (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : ℕ) :
           Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩
       c * (X.W + 1) + 2 * (encNat word).length + 1 ≤ W →
-      (∀ τ M σ port (x : ZMod P) node, exposed (canonical τ M σ port) (x.val, node) =
-        retainedExposure concreteParams.m p.walk K q.N
-          (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩).query node classify θ bound q.precision
-          (keep (canonical τ M σ port) x.val)
-          (encodedStreams F a q.N p read s.ζBits s.ηBits q.c q.margin τ M σ x)
-          (encodedPos F a q.N p s.ζBits s.ηBits q.c q.margin read τ M σ x)) →
-      (∀ waiting, Admitted (rootOf waiting) → ∀ frames owner,
-        TerminalFrame.replay p rounds q.N (rootOf waiting) frames = some owner →
-        ∃ τ M σ port, owner = canonical τ M σ port ∧
-          offset + groupRate * (M + 1) ≤ rate * ((init a).rowBudget + 1) ∧
-          τ.frame.a ≤ limit a ∧ ∀ x : ZMod P,
+      (∀ waiting, Admitted (rootOf waiting) →
+        ∃ τ M σ port, rootOf waiting = canonical τ M σ port) →
+      (∀ waiting, Admitted (rootOf waiting) → ∀ frames τ M σ port,
+        TerminalFrame.replay p rounds q.N (rootOf waiting) frames = some (canonical τ M σ port) →
+          τ.frame.a ≤ limit a → ∀ x : ZMod P,
           let row (g i : ℕ) : Row concreteParams.m := ⟨.ofTask τ, ofEnv σ, ⟨M, g, i⟩⟩
           let slack g := dyadicSlack (groups M) g
           let DAt g j := Desc.ofNat concreteParams.m q.N (slack g) j
@@ -232,7 +294,7 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
               X.value child live = (comparisonReply out.1, live.1, out.2)) ∧
           (∀ g < groups M, ∀ c (signal : Fin 2) j, j < count g →
             (DAt g j).kind ≠ .exact → signal = (DAt g j).kind.signal → (endpoint g j).isSome →
-            ∀ t ≤ offset + groupRate * slack g, ∀ u ≤ t + 20,
+            ∀ t ≤ groupRate * slack g, ∀ u ≤ t + 20,
             ∀ (stack : List (idealOps).Frame) (live : ℕ × VertexMemory),
               let operand := (idealOps).par ((operandRoute t true u, stack), a)
               X.Inv live → live.1 = x.val →
@@ -262,14 +324,37 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
     numericCapSpace place placeSpace forward classify θ bound q.precision p.walk s.ζBits q.margin
     q.c limit hlimit hlimitSize readValue hvalue hθ
   refine ⟨c, coeff, ?_⟩
-  intro a hp hmodulus hroof B digitBits hwidths hbits P K read keep Inv capacity live hlive
-    hforward hvalueInv hcapacity
+  intro a hp hmodulus hroof hexponent B digitBits hwidths hbits P K read keep exposed groupRate
+    Inv capacity live hlive hforward hvalueInv hcapacity
   obtain ⟨X, invEq, widthEq, contour⟩ := run (ι := ZMod P) a
     (fun mem => ∃ memory : VertexCatState B digitBits, mem = VertexMemory.ofState memory) P
     capacity live hlive hforward hvalueInv hcapacity
   refine ⟨X, invEq, widthEq, ?_⟩
-  intro exposed word W resolve keptRead accept initialRow moves raw input rootOf Admitted
-    canonical hW exposedEq rows
+  intro word W resolve keptRead accept initialRow moves raw input rootOf Admitted canonical hW
+    rootCanonical machine
+  -- The machine rates: the read rate `R`, the group rate `2 * R` and no offset.
+  let R := idealReadRate q p.walk s.ηBits
+  have overhead : clampedUpdateOverhead concreteParams.m p.walk q.N ≤ R := le_max_left _ _
+  have retention : retentionExpressionRate concreteParams.m p.walk q.N (q.c + 4 + q.margin)
+      s.ηBits ≤ R := (le_max_left _ _).trans (le_max_right _ _)
+  have precision : q.precision + 24 ≤ R := (le_max_right _ _).trans (le_max_right _ _)
+  have hrate' : R + clampedUpdateOverhead concreteParams.m p.walk q.N ≤ 2 * R := by omega
+  have hretention' : retentionExpressionRate concreteParams.m p.walk q.N (q.c + 4 + q.margin)
+      s.ηBits ≤ 2 * R := by omega
+  have hplace' : q.precision + 24 ≤ 0 + R := by omega
+  -- A canonical row in a scope of the machine fits the clock ceiling and the exponent limit.
+  have fits (stack : List (idealOps).Frame) (τ : RowTask P concreteParams) (M : ℕ)
+      (σ : Environment P 3) (port : ℕ)
+      (h : ((idealOps).par ((.inl (.inl (.row .enter)), stack), a)).context.row =
+        (canonical τ M σ port).row) :
+      0 + 2 * R * (M + 1) ≤ rate * ((init a).rowBudget + 1) ∧ τ.frame.a ≤ limit a := by
+    have budget : ((idealOps).par ((.inl (.inl (.row .enter)), stack), a)).context.rowBudget ≤
+        (init a).rowBudget := Invocation.context_budget_le_initial p rounds init _ a
+    have exponent := Invocation.context_exponent_le p rounds init _ a h
+    rw [Context.rowBudget_eq h] at budget
+    refine ⟨?_, exponent.trans hexponent⟩
+    rw [Nat.zero_add]
+    exact Nat.mul_le_mul hrate (Nat.succ_le_succ budget)
   have two : 2 ≤ P := (Fact.out : P.Prime).two_le
   have dim : F.dim a ≤ P := by
     obtain ⟨h0, -⟩ := idealSetup hq hs a
@@ -293,13 +378,18 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
   refine contour keep exposed p.roof word W two dim hW ?_ ?_ ?_
   · intro cmd waiting contour selector req k owner row addr live root admitted contourTag
       selectorTag selected replayed query group history hlag hvalid inv ownerCtx i hi legal
-    obtain ⟨τ, M, σ, port, rfl, ceiling, exponent, machine⟩ :=
-      rows waiting admitted _ owner replayed
+    change TerminalFrame.replay p rounds q.N (rootOf waiting) _ = _ at replayed
+    obtain ⟨τ₀, M₀, σ₀, port₀, rootEq⟩ := rootCanonical waiting admitted
+    obtain ⟨τ, M, σ, port, rfl, -⟩ :=
+      TerminalFrame.replay_canonical p rounds q.N p.roof τ₀ M₀ σ₀ port₀ (rootEq ▸ replayed)
+    obtain ⟨ceiling, exponent⟩ := fits _ τ M σ port (congrArg Context.row ownerCtx)
+    have answers := machine waiting admitted _ τ M σ port replayed exponent
     have xval : (live.1 : ZMod P).val = live.1 := ZMod.val_cast_of_lt inv.1
     obtain ⟨probes, -⟩ := exposureReplies_ideal hq hs a rounds widths hw hwidth init hinit depth
-      hN hdepth henv hgroup hkind lookup hlookup rate offset readRate groupRate hlimit hlimitSize
-      hvalue hp hmodulus hroof hwidths hbits τ M σ (live.1 : ZMod P) port hrate hbackRate
-      hretentionRate ceiling exponent hplace X (typed _) (machine _).1 (machine _).2
+      hN hdepth henv hgroup hkind lookup hlookup rate 0 R (2 * R) hlimit hlimitSize
+      hvalue hp hmodulus hroof hwidths hbits τ M σ (live.1 : ZMod P) port hrate' le_rfl
+      hretention' ceiling exponent hplace' X (typed _) (answers _).1
+      (by simpa only [Nat.zero_add] using (answers _).2)
       history.tail live (invEq ▸ inv) xval.symm (congrArg Context.row ownerCtx)
     obtain ⟨r, ownerRow, hb, hg⟩ := k.selectionContext_query query
     cases ownerRow
@@ -327,22 +417,29 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
     rw [hsite] at hsel' ownerCtx
     obtain ⟨node, -, check⟩ :=
       childOrdinalCheck_of_site p rounds q.N depth valid.1 valid.2.1 valid.2.2 hsite
-    obtain ⟨τ, M, σ, port, rfl, ceiling, exponent, machine⟩ :=
-      rows waiting admitted _ owner (childOrdinalCheck_scope p rounds q.N root check).2
+    have replayed : TerminalFrame.replay p rounds q.N (rootOf waiting) _ = some owner :=
+      (childOrdinalCheck_scope p rounds q.N root check).2
+    obtain ⟨τ₀, M₀, σ₀, port₀, rootEq⟩ := rootCanonical waiting admitted
+    obtain ⟨τ, M, σ, port, rfl, -⟩ :=
+      TerminalFrame.replay_canonical p rounds q.N p.roof τ₀ M₀ σ₀ port₀ (rootEq ▸ replayed)
     cases hsel'
+    obtain ⟨ceiling, exponent⟩ := fits _ τ M σ port (congrArg Context.row ownerCtx)
+    have answers := machine waiting admitted _ τ M σ port replayed exponent
     have xval : (x : ZMod P).val = x := ZMod.val_cast_of_lt inv.1
     obtain ⟨probes, -⟩ := exposureReplies_ideal hq hs a rounds widths hw hwidth init hinit depth
-      hN hdepth henv hgroup hkind lookup hlookup rate offset readRate groupRate hlimit hlimitSize
-      hvalue hp hmodulus hroof hwidths hbits τ M σ (x : ZMod P) port hrate hbackRate
-      hretentionRate ceiling exponent hplace X (typed _) (machine _).1 (machine _).2
+      hN hdepth henv hgroup hkind lookup hlookup rate 0 R (2 * R) hlimit hlimitSize
+      hvalue hp hmodulus hroof hwidths hbits τ M σ (x : ZMod P) port hrate' le_rfl
+      hretention' ceiling exponent hplace' X (typed _) (answers _).1
+      (by simpa only [Nat.zero_add] using (answers _).2)
       probeHistory.tail (x, mem) (invEq ▸ inv) xval.symm (congrArg Context.row ownerCtx)
     have value := probes addr i hlag hi ⟨legal, _, _, rfl⟩
     rw [xval] at value
     exact value
   · intro waiting contour selector query source w x mem root history admitted route sourceTag inv
     -- The root replays itself; it is canonical.
-    obtain ⟨τ, M, σ, port, rootEq, ceiling, exponent, machine⟩ :=
-      rows waiting admitted [] root rfl
+    obtain ⟨τ, M, σ, port, rootEq⟩ := rootCanonical waiting admitted
+    have answers := machine waiting admitted [] τ M σ port (congrArg some rootEq)
+    change root = _ at rootEq
     obtain ⟨node, hnode⟩ : ∃ node, guardedSource query = some node := by
       cases h : guardedSource query with
       | none => simp [routeCallback, chooseCallback, h] at route
@@ -353,12 +450,14 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
     let pos := encodedPos F a q.N p s.ζBits s.ηBits q.c q.margin read τ M σ (x : ZMod P)
     let row := (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩).query
     have ideal (waiting : List (idealOps).Frame) (ctx : ((idealOps).par
-        ((.inl (.inl (.row .enter)), waiting), a)).context = root) :=
-      exposureReplies_ideal hq hs a rounds widths hw hwidth init hinit depth hN hdepth henv hgroup
-        hkind lookup hlookup rate offset readRate groupRate hlimit hlimitSize hvalue hp hmodulus
-        hroof hwidths hbits τ M σ (x : ZMod P) port hrate hbackRate hretentionRate ceiling exponent
-        hplace X (typed _) (machine _).1 (machine _).2 waiting (x, mem) (invEq ▸ inv) xval.symm
-        (congrArg Context.row (ctx.trans rootEq))
+        ((.inl (.inl (.row .enter)), waiting), a)).context = root) := by
+      obtain ⟨ceiling, exponent⟩ := fits _ τ M σ port (congrArg Context.row (ctx.trans rootEq))
+      have answers := (answers exponent (x : ZMod P))
+      exact exposureReplies_ideal hq hs a rounds widths hw hwidth init hinit depth hN hdepth henv
+        hgroup hkind lookup hlookup rate 0 R (2 * R) hlimit hlimitSize hvalue hp hmodulus
+        hroof hwidths hbits τ M σ (x : ZMod P) port hrate' le_rfl hretention' ceiling exponent
+        hplace' X (typed _) answers.1 (by simpa only [Nat.zero_add] using answers.2) waiting
+        (x, mem) (invEq ▸ inv) xval.symm (congrArg Context.row (ctx.trans rootEq))
     have keepRoot : keep root x = keep (canonical τ M σ port) (x : ZMod P).val := by
       rw [rootEq, xval]
     refine ⟨row, node, streams, pos, fun req s => match req with
@@ -373,10 +472,9 @@ theorem idealScored_contour_graph_calls (hq : q.Valid) (hs : s.Valid concretePar
       fun _ _ _ _ => rfl, fun _ _ => rfl, ?_, ?_⟩
     · rw [rootEq]
       rfl
-    · have h := exposedEq τ M σ port (x : ZMod P) node
-      rw [xval] at h
-      rw [keepRoot, xval, ← rootEq] at *
-      exact h
+    · rw [rootEq]
+      exact encodedExposed_ofTask F a q.N P p read s.ζBits s.ηBits q.c q.margin classify θ bound
+        q.precision P p.roof τ σ _ x node
     · intro caller addr _ group probeHistory ownerCtx hlag _ i hi legal
       obtain ⟨probes, -⟩ := ideal _ ownerCtx
       rw [keepRoot]
