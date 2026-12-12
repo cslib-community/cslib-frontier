@@ -2442,6 +2442,7 @@ public import CslibFrontier.Computability.WangTile.Robinson.Realization
 public import CslibFrontier.Probability.PMF.DensityBounds
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.HessianPermanent
 public import CslibFrontier.Foundations.Analysis.Normed.Coercive
+public import CslibFrontier.DataStructure.Dictionary.CuckooPseudoforestAndTabulation.CuckooPseudoforest
 public import CslibFrontier.Foundations.Probability.Gaussian.Standard
 public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.AntiHadamard
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BennettGill
@@ -7093,6 +7094,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSchedule
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition.ExpectedTime
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage2Swap
 public import CslibFrontier.Crypto.Computational.SIS.SelfTargetFork.Concrete
+public import CslibFrontier.DataStructure.Dictionary.CuckooPseudoforestAndTabulation.AffineBitHash
 public import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProductBounds
 public import CslibFrontier.Foundations.Quantum.Algebra.MeasurementAverage
 public import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
@@ -9372,6 +9374,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvatur
 public import CslibFrontier.Crypto.Computational.BGN.Concrete
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree.Reluctant
 public import CslibFrontier.DataStructure.Paging.ResourceAugmentation
+public import CslibFrontier.DataStructure.Dictionary.CuckooPseudoforestAndTabulation.SimpleTabulation
 public import CslibFrontier.Crypto.Protocols.Cipher.EvenMansour
 public import CslibFrontier.Probability.Extractor.RTBounds.Basic
 public import CslibFrontier.Logics.BoundedArithmetic.Sazonov
@@ -11258,6 +11261,7 @@ public import CslibFrontier.Foundations.Algebra.BigOperators.Sym
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnCNF
 public import CslibFrontier.Foundations.Order.BoundedPotential.Repair
 public import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
+public import CslibFrontier.DataStructure.Dictionary.CuckooPseudoforestAndTabulation.LinearProbing
 public import CslibFrontier.Crypto.Primitives.Garbling.Concrete
 public import CslibFrontier.Computability.Interactive.GKR.Summand
 public import CslibFrontier.Algorithms.Reachability.Reingold
