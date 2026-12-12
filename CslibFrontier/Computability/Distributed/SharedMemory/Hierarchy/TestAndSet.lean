@@ -15,9 +15,8 @@ public import CslibFrontier.Computability.Distributed.SharedMemory.Hierarchy.Cor
 This module formalizes the explicit 3-step 2-process `TestAndSet` consensus protocol
 (`testAndSetProtocol`, the concrete `test&set` instance of [Herlihy1991], §3.2, Figure 7, p. 134),
 proves its wait-free consensus correctness (`solvesWaitFreeConsensus_testAndSetProtocol`,
-`solvesWaitFreeConsensus_testAndSet_two`), establishes the 3-process Level-2 impossibility theorem
-for commuting-or-overwriting RMW objects (`not_waitFreeConsensus_rmw_of_three_le`,
-[Herlihy1991], §3.2, Theorem 4, p. 134), and pairs them to obtain the sharp characterization
+`solvesWaitFreeConsensus_testAndSet_two`), and pairs it with the Level-2 impossibility theorem
+`not_waitFreeConsensus_rmw_of_three_le` to obtain the sharp characterization
 `exists_testAndSet_consensus_iff` (`Fintype.card P ≤ 2`).
 
 ## Main definitions
@@ -35,8 +34,6 @@ for commuting-or-overwriting RMW objects (`not_waitFreeConsensus_rmw_of_three_le
 * `Cslib.Distributed.SharedMemory.solvesWaitFreeConsensus_testAndSetProtocol`,
   `Cslib.Distributed.SharedMemory.solvesWaitFreeConsensus_testAndSet_two`: 2-process `TestAndSet`
   consensus sufficiency.
-* `Cslib.Distributed.SharedMemory.not_waitFreeConsensus_rmw_of_three_le`: 3-process impossibility
-  for any family of commuting-or-overwriting objects ([Herlihy1991]).
 * `Cslib.Distributed.SharedMemory.exists_testAndSet_consensus_iff`: `TestAndSet` + registers
   consensus solvable iff `Fintype.card P ≤ 2`.
 
@@ -378,58 +375,6 @@ theorem solvesWaitFreeConsensus_testAndSet_two {P : Type*} {V : Type u} [Fintype
     ∃ other : P → P, (testAndSetProtocol (id : P → P) v₀ other).SolvesWaitFreeConsensus := by
   obtain ⟨other, hother⟩ := exists_other_of_card_le_two hcard
   exact ⟨other, solvesWaitFreeConsensus_testAndSetProtocol id Function.injective_id v₀ other hother⟩
-
-/-- **Herlihy's Level-2 impossibility ([Herlihy1991], §3.2, Theorem 4, p. 134):** when
-`3 ≤ Fintype.card P`, no wait-free deterministic shared-memory protocol over any indexed family of
-commuting-or-overwriting shared objects (including any combination of atomic read/write registers,
-`testAndSetObj`, `swapObj`, and `fetchAndAddObj`) solves binary consensus. -/
-theorem not_waitFreeConsensus_rmw_of_three_le {P I S : Type*} {Op Resp ObjState : I → Type*}
-    [Fintype P] [DecidableEq P] [DecidableEq I]
-    {objs : ∀ i, ObjSpec (Op i) (Resp i) (ObjState i)}
-    (hobj : ∀ i, IsCommutingOrOverwriting (objs i))
-    (π : Protocol P objs S Bool)
-    (hcard : 3 ≤ Fintype.card P) :
-    ¬ π.SolvesWaitFreeConsensus := by
-  intro hcons
-  obtain ⟨inp, hbiv⟩ := π.exists_bivalent_init hcons (by omega)
-  obtain ⟨cstar, p, q, hreach, _, hall_act, hpq, hup, huq⟩ :=
-    π.exists_critical_config hcons (π.reachable_initConfig inp) hbiv
-  have ha_star := ((π.reachable_initConfig inp).trans hreach).acc hcons.waitFree
-  have ha_p : Acc π.StepRel (π.step p cstar) := ha_star.inv ⟨p, hall_act p, rfl⟩
-  have ha_q : Acc π.StepRel (π.step q cstar) := ha_star.inv ⟨q, hall_act q, rfl⟩
-  have hr_pq := π.canReach_step q (π.step p cstar)
-  have hr_qp := π.canReach_step p (π.step q cstar)
-  by_cases htarget : π.target p (cstar.proc p).state = π.target q (cstar.proc q).state
-  · obtain ⟨w, hwp, hwq⟩ : ∃ w : P, w ≠ p ∧ w ≠ q := by
-      obtain ⟨w, -, hw⟩ := Finset.exists_mem_notMem_of_card_lt_card (t := Finset.univ) (s := {p, q})
-        (Finset.card_le_two.trans_lt (by rw [Finset.card_univ]; omega))
-      exact ⟨w, by simpa only [Finset.mem_insert, Finset.mem_singleton, not_or] using hw⟩
-    have hmem {a : P} {c : Config P ObjState S Bool} (ha : c.Active a) :
-        (π.step a c).mem = Function.update c.mem (π.target a (c.proc a).state)
-          ((objs _).step (π.op a (c.proc a).state) (c.mem _)).1 :=
-      congrArg Config.mem (π.step_of_active ha)
-    have hm_p := hmem (hall_act p)
-    have hm_q := hmem (hall_act q)
-    have hm_pq := hmem ((π.active_step_of_ne hpq.symm).mpr (hall_act q))
-    have hm_qp := hmem ((π.active_step_of_ne hpq).mpr (hall_act p))
-    rw [π.step_proc_of_ne cstar hpq.symm] at hm_pq
-    rw [π.step_proc_of_ne cstar hpq] at hm_qp
-    generalize π.target p (cstar.proc p).state = i₁, π.op p (cstar.proc p).state = op₁,
-      π.target q (cstar.proc q).state = i₂, π.op q (cstar.proc q).state = op₂
-      at htarget hm_p hm_q hm_pq hm_qp
-    subst htarget
-    rw [hm_p, Function.update_self, Function.update_idem] at hm_pq
-    rw [hm_q, Function.update_self, Function.update_idem] at hm_qp
-    rcases hobj i₁ op₁ op₂ (cstar.mem i₁) with h | h | h
-    · exact Protocol.not_univalent_of_indistinguishable w ha_p ha_q hup huq hr_pq hr_qp
-        (by rw [hm_pq, hm_qp, h]) (by simp [hwp, hwq])
-    · exact Protocol.not_univalent_of_indistinguishable w ha_p ha_q hup huq hr_pq (.refl _ _)
-        (by rw [hm_pq, hm_q, h]) (by simp [hwp, hwq])
-    · exact Protocol.not_univalent_of_indistinguishable w ha_p ha_q hup huq (.refl _ _) hr_qp
-        (by rw [hm_p, hm_qp, h]) (by simp [hwp, hwq])
-  · have hcomm := π.step_comm_of_ne_target (hall_act p) (hall_act q) hpq htarget
-    exact Protocol.not_univalent_of_indistinguishable p ha_p ha_q hup huq hr_pq hr_qp
-      (congrArg Config.mem hcomm) (congrFun (congrArg Config.proc hcomm) p)
 
 /-- **Sharp Level-2 `TestAndSet` consensus characterization ([Herlihy1991], §3.2, Figure 7 &
 Theorem 4, p. 134):** wait-free binary consensus (`SolvesWaitFreeConsensus`) is solvable using

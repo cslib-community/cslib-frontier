@@ -11428,7 +11428,9 @@ register_result "herlihy-commuting-or-overwriting-rmw-impossibility" where
       locator := "§3.2, printed p. 134" }
   ]
   theorems := [
-    Cslib.Distributed.SharedMemory.not_waitFreeConsensus_rmw_of_three_le,
+    Cslib.Distributed.SharedMemory.not_waitFreeConsensus_rmw_of_three_le
+  ]
+  corollaries := [
     Cslib.Distributed.SharedMemory.exists_testAndSet_consensus_iff
   ]
   scope := "Deterministic asynchronous P-process shared-memory Protocol ([Fintype P] \

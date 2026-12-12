@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Distributed.SharedMemory.Basic
 public import Mathlib.Algebra.Group.Defs
 
 /-!
-# Core levels (`1`, Level `2` primitives, and `∞`) of Herlihy's consensus hierarchy
+# Core levels (`1`, `≤ 2` obstruction, and `∞`) of Herlihy's consensus hierarchy
 
 Building on the bivalence and critical-configuration engine in
 `CslibFrontier/Computability/Distributed/SharedMemory/Basic.lean`, this module establishes the core
@@ -23,11 +23,10 @@ see also [LouiAbuAmara1987] cited in [Herlihy1991], §3.1, p. 132):
 * **Level `1` — Atomic read/write registers ([Herlihy1991], §3.1, Theorem 2, pp. 131–133):**
   `oneProcProtocol` / `solvesWaitFreeConsensus_one`, `not_waitFreeConsensus_registers`, and the
   sharp characterization `exists_register_consensus_iff` (`Fintype.card P ≤ 1`).
-* **Level `2` primitives — Commuting-or-overwriting RMW objects ([Herlihy1991], §3.2, Theorem 4,
-  p. 134):** `IsCommutingOrOverwriting` (exposed for downstream clients) and proofs for
-  `registerObj`, `testAndSetObj`, `swapObj`, and `fetchAndAddObj`. The 3-process impossibility
-  `not_waitFreeConsensus_rmw_of_three_le` lives alongside `exists_testAndSet_consensus_iff` in
-  `SharedMemory.Hierarchy.TestAndSet`.
+* **Level `2` obstruction — Commuting-or-overwriting RMW objects ([Herlihy1991], §3.2, Theorem 4,
+  p. 134):** `IsCommutingOrOverwriting` (exposed for downstream clients), proofs for `registerObj`,
+  `testAndSetObj`, `swapObj`, and `fetchAndAddObj`, and the 3-process impossibility
+  `not_waitFreeConsensus_rmw_of_three_le`.
 * **Level `∞` — `CompareAndSwap` ([Herlihy1991], §3.2, Theorem 5 & Figures 8–9, p. 135):**
   `not_isCommutingOrOverwriting_casObj` / `not_isCommutingOrOverwriting_casObj_option` and the
   1-step `n`-process protocol `casConsensusProtocol` / `solvesWaitFreeConsensus_cas`.
@@ -59,6 +58,8 @@ see also [LouiAbuAmara1987] cited in [Herlihy1991], §3.1, p. 132):
   `Cslib.Distributed.SharedMemory.isCommutingOrOverwriting_swapObj`,
   `Cslib.Distributed.SharedMemory.isCommutingOrOverwriting_fetchAndAddObj`: commuting-or-overwriting
   proofs for registers, `TestAndSet`, `Swap`, and `FetchAndAdd`.
+* `Cslib.Distributed.SharedMemory.not_waitFreeConsensus_rmw_of_three_le`: 3-process impossibility
+  for any family of commuting-or-overwriting objects ([Herlihy1991]).
 * `Cslib.Distributed.SharedMemory.not_isCommutingOrOverwriting_casObj`,
   `Cslib.Distributed.SharedMemory.not_isCommutingOrOverwriting_casObj_option`: `casObj` escapes
   the commuting-or-overwriting barrier on domains of size at least `3`.
@@ -360,6 +361,32 @@ theorem isCommutingOrOverwriting_fetchAndAddObj {G : Type*} [AddCommSemigroup G]
   fun d₁ d₂ s =>
     Or.inl <| (add_assoc s d₁ d₂).trans <|
       (congrArg (s + ·) (add_comm d₁ d₂)).trans (add_assoc s d₂ d₁).symm
+
+/-- **Herlihy's Level-2 impossibility ([Herlihy1991], §3.2, Theorem 4, p. 134):** when
+`3 ≤ Fintype.card P`, no wait-free deterministic shared-memory protocol over any indexed family of
+commuting-or-overwriting shared objects (including any combination of atomic read/write registers,
+`testAndSetObj`, `swapObj`, and `fetchAndAddObj`) solves binary consensus. -/
+theorem not_waitFreeConsensus_rmw_of_three_le {P I S : Type*} {Op Resp ObjState : I → Type*}
+    [Fintype P] [DecidableEq P] [DecidableEq I]
+    {objs : ∀ i, ObjSpec (Op i) (Resp i) (ObjState i)}
+    (hobj : ∀ i, IsCommutingOrOverwriting (objs i))
+    (π : Protocol P objs S Bool)
+    (hcard : 3 ≤ Fintype.card P) :
+    ¬ π.SolvesWaitFreeConsensus := by
+  intro hcons
+  refine false_of_same_object_critical π hcons (by omega) ?_
+  intro cstar p q _ i op_p next_p dec_p op_q next_q dec_q ha_p ha_q huf hut hr_pq hr_qp
+  obtain ⟨w, hwp, hwq⟩ : ∃ w : P, w ≠ p ∧ w ≠ q := by
+    obtain ⟨w, -, hw_notin⟩ := Finset.exists_mem_notMem_of_card_lt_card (t := Finset.univ)
+      (s := {p, q}) (Finset.card_le_two.trans_lt (by rw [Finset.card_univ]; omega))
+    exact ⟨w, by simpa only [Finset.mem_insert, Finset.mem_singleton, not_or] using hw_notin⟩
+  rcases hobj i op_p op_q (cstar.mem i) with h | h | h
+  · exact Protocol.not_univalent_of_indistinguishable w ha_p ha_q huf hut hr_pq hr_qp
+      (by simp [applyAt, h]) (by simp [applyAt, hwp, hwq])
+  · exact Protocol.not_univalent_of_indistinguishable w ha_p ha_q huf hut hr_pq (.refl _ _)
+      (by simp [applyAt, h]) (by simp [applyAt, hwp, hwq])
+  · exact Protocol.not_univalent_of_indistinguishable w ha_p ha_q huf hut (.refl _ _) hr_qp
+      (by simp [applyAt, h]) (by simp [applyAt, hwp, hwq])
 
 /-! ### Level `∞`: `CompareAndSwap` -/
 
