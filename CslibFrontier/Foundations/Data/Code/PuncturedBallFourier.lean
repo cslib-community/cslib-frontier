@@ -1,16 +1,17 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.BooleanAnalysis.KirshnerSamorodnitsky
 public import CslibFrontier.Foundations.Data.Code.OddCircuitFourier
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.Code.BallVolume
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
@@ -19,6 +20,7 @@ import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Sqrt
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 
 /-!
 # Fourier estimates for the punctured Hamming ball
@@ -31,57 +33,36 @@ normalized Fourier transform of its indicator. Lemma 3.1 of [Saglam2027] bounds 
 for one `n` and `w` with moment constant `C`; it is the input of the asymptotic code
 construction in `CslibFrontier.Foundations.Data.Code.OddCircuitAsymptotic`.
 
-Saglam derives Lemma 3.1 from two results of Kirshner and Samorodnitsky [KirshnerSamorodnitsky2021,
-Corollary 1.4 and Theorem 1.5] about polynomials `f` of degree at most `w` on the cube, in the
-specializations quoted in [Saglam2027, Appendix A]. Those results are **not proved here** (tracked
-in `#4666`); they are stated as the hypotheses `Cslib.Code.KSThirdMomentBound` and
-`Cslib.Code.KSTailBound`, in nats:
+This module proves Lemma 3.1 unconditionally (`Cslib.Code.exists_puncturedBallFourierBounds`,
+with explicit moment constant `C = 2`), following [Saglam2027, Appendix A] by applying the
+Kirshner–Samorodnitsky third-moment and upper-tail bounds proved in
+`CslibFrontier.Foundations.BooleanAnalysis.KirshnerSamorodnitsky`
+(`BitString.expect_abs_pow_three_le_of_lowDegree` and
+`BitString.dens_gt_le_exp_binEntropy_sub_log_two`) across the coordinate ring isomorphism
+`BitString.bitEquiv : ZMod 2 ≃+* Bool`.
 
-* third moment: `𝔼|f| ^ 3 ≤ (𝔼 f ^ 2) ^ (3 / 2) exp (n (h(ρ) / 2 - γ(ρ)))` with `ρ = w / n` and
-  `γ = Cslib.Code.ksGamma`;
-* tail: `Pr[|f| > √(𝔼 f ^ 2) exp (n (T(ρ, k / n) - h(ρ) / 2))] ≤ exp (n (h(k / n) - log 2))` for
-  integers `k` with `k / n ≤ 1 / 2 - √(ρ (1 - ρ))`, where `T = Cslib.Code.ksTailExponent`.
-
-Here `h = Real.binEntropy` is the binary entropy in nats. Saglam writes both in bits with base-`2`
-logarithms (`2 ^ (n (H₂(ρ)/2 - γ₂(ρ)))`, `2 ^ (n (H₂(y) - 1))`); multiplying the exponents by
-`log 2` gives the forms above. A polynomial of degree at most `w` is written by its Fourier
-coefficients `a x`, which vanish for `|x| > w`. The hypotheses are only required for `0 < w` and
-`2 w < n`, the range in which they are used.
-
-These forms agree with arXiv:1909.11929v1, which states both bounds for every `n` with no error
-term. Saglam's `γ` is `H₂(ρ) / 2 - ψ(3, ρ)`, by Kirshner–Samorodnitsky Proposition 2.6 at `p = 3`
-with `t = 1 - 2 δ`, which gives Saglam's `1 - 2 u = √(ρ / (2 - 3 ρ))`. Saglam's integral is their
-tail exponent `τ` on `y ≤ 1 / 2 - √(ρ (1 - ρ))` (their §2.1.1–2.1.2).
-
-Everything else in Saglam's Appendix A is proved: `μ̂` has degree at most `w` and
-`𝔼 μ̂ ^ 2 = 1 / V` (`Cslib.Code.sum_charSum_sq`); `γ(ρ) ≥ c ρ` for `0 < ρ ≤ 1 / 2 - ε`
-(`Cslib.Code.exists_mul_le_ksGamma`); `T(ρ, y) ≤ h(ρ) - 2 ρ y` (`Cslib.Code.ksTailExponent_le`);
-`exp (n h(w / n)) ≤ (n + 1) V` (`Cslib.exp_mul_binEntropy_le_succ_mul_choose`); and
-`h(y) ≤ y log (e / y)`. Together they give
-`Cslib.Code.exists_puncturedBallFourierBounds_of_ks`: Lemma 3.1 with explicit constants, the
-moment constant being `C = 2`.
-
-Saglam proves `γ(ρ) = (ρ / 2) log₂ (1 / ρ) + O(ρ)`. The weaker `γ(ρ) ≥ c_ε ρ` suffices because
-`w ≥ K log₂ n` is assumed with `K` at our disposal. Here it follows from
-`(1 - ρ) ^ 4 < ρ (2 - 3 ρ) ^ 3` on `(3 / 20, 1 / 2)`, which makes `γ` strictly decreasing there to
-`γ(1 / 2) = 0`, and from elementary logarithm bounds on `(0, 3 / 20]`.
+The Saglam Appendix A steps proved here are:
+* Parseval: `𝔼 μ̂ ^ 2 = 1 / V` (`Cslib.Code.sum_charSum_sq`);
+* exponent positivity: `γ(ρ) ≥ c ρ` for `0 < ρ ≤ 1 / 2 - ε` (`Cslib.Code.exists_mul_le_ksGamma`),
+  via `(1 - ρ) ^ 4 < ρ (2 - 3 ρ) ^ 3` on `(3 / 20, 1 / 2)` (so `γ` strictly decreases to
+  `γ(1 / 2) = 0`) and elementary logarithm bounds on `(0, 3 / 20]`;
+* tail-integrand bound: `T(ρ, y) ≤ h(ρ) - 2 ρ y` (`Cslib.Code.ksTailExponent_le`);
+* combination with `exp (n h(w / n)) ≤ (n + 1) V` (`Cslib.exp_mul_binEntropy_le_succ_mul_choose`)
+  and `h(y) ≤ y log (e / y)` (`Cslib.binEntropy_le_mul_log_exp_one_div`).
 
 ## Main definitions
 
 * `Cslib.Code.PuncturedBallFourierBounds`: the moment and tail bounds of Lemma 3.1 of
   [Saglam2027] for one `n` and `w`.
-* `Cslib.Code.ksGamma`, `Cslib.Code.ksTailExponent`: the exponents of the Kirshner–Samorodnitsky
-  bounds, in nats.
-* `Cslib.Code.KSThirdMomentBound`, `Cslib.Code.KSTailBound`: the imported Kirshner–Samorodnitsky
-  bounds, as hypotheses.
 
 ## Main results
 
 * `Cslib.Code.sum_charSum_sq`: Parseval, `∑_y charSum B y ^ 2 = 2 ^ n |B|`.
 * `Cslib.Code.exists_mul_le_ksGamma`: `γ(ρ) ≥ c ρ` on `(0, 1 / 2 - ε]`.
 * `Cslib.Code.ksTailExponent_le`: `T(ρ, y) ≤ h(ρ) - 2 ρ y`.
-* `Cslib.Code.exists_puncturedBallFourierBounds_of_ks`: Lemma 3.1 of [Saglam2027] from the
-  Kirshner–Samorodnitsky bounds.
+* `Cslib.Code.moment_le_puncturedBall`, `Cslib.Code.tail_le_puncturedBall`: the individual moment
+  and tail estimates of Lemma 3.1.
+* `Cslib.Code.exists_puncturedBallFourierBounds`: unconditional Lemma 3.1 of [Saglam2027].
 
 ## References
 
@@ -89,7 +70,7 @@ Saglam proves `γ(ρ) = (ρ / 2) log₂ (1 / ρ) + O(ρ)`. The weaker `γ(ρ) �
   submission 1516, Lemma 3.1 and Appendix A.
 * [N. Kirshner and A. Samorodnitsky, *A moment ratio bound for polynomials and some extremal
   properties of Krawtchouk polynomials and Hamming spheres*][KirshnerSamorodnitsky2021],
-  Corollary 1.4 and Theorem 1.5, as quoted in [Saglam2027, Appendix A].
+  arXiv:1909.11929v1, Corollary 1.4 and Theorem 1.5.
 -/
 
 public section
@@ -97,6 +78,7 @@ public section
 namespace Cslib.Code
 
 open Finset Matrix Real Set
+open BitString (ksGamma ksTailIntegrand ksTailExponent)
 
 section Parseval
 
@@ -120,13 +102,6 @@ theorem sum_charSum_sq (B : Finset (ι → ZMod 2)) :
     rw [← sub_eq_zero (a := x), sub_eq_add_neg, hneg]
   simp [heq, hx]
 
-/-- `μ̂ = charSum B / |B|` is the Fourier expansion with coefficients `1 / |B|` on `B`. -/
-theorem charSum_div_card_eq (B : Finset (ι → ZMod 2)) (y : ι → ZMod 2) :
-    charSum B y / #B = ∑ x, (if x ∈ B then (#B : ℝ)⁻¹ else 0) * (-1 : ℝ) ^ (y ⬝ᵥ x).val := by
-  simp only [ite_mul, zero_mul]
-  rw [sum_ite_mem, Finset.univ_inter, charSum, sum_div]
-  exact sum_congr rfl fun x _ => by ring
-
 end Parseval
 
 /-- **Lemma 3.1 of [Saglam2027]** for one `n` and `w`, with moment constant `C`. Let
@@ -141,13 +116,6 @@ probabilities over uniform `y ∈ 𝔽₂ⁿ`. Saglam states the moment bound as
       (2 : ℝ) ^ (-(n : ℝ) + 2 * n * (logb 2 n / w) * logb 2 (exp 1 * w / logb 2 n))
 
 section Exponents
-
-/-- The exponent `γ` of the Kirshner–Samorodnitsky third-moment bound as specialized in
-[Saglam2027, Appendix A], in nats:
-`γ(ρ) = -(ρ / 2) log ρ - 2 (1 - ρ) log (1 - ρ) - log 2 + (1 - 3 ρ / 2) log (2 - 3 ρ)`. Saglam's
-`γ` uses base-`2` logarithms and equals this value divided by `log 2`. -/
-noncomputable def ksGamma (ρ : ℝ) : ℝ :=
-  -(ρ / 2 * log ρ) - 2 * (1 - ρ) * log (1 - ρ) - log 2 + (1 - 3 * ρ / 2) * log (2 - 3 * ρ)
 
 /-- The exponent vanishes at the end of the range: `γ(1 / 2) = 0`. -/
 theorem ksGamma_half : ksGamma (1 / 2) = 0 := by
@@ -204,16 +172,13 @@ private theorem div_le_ksGamma_of_le {ρ : ℝ} (h0 : 0 < ρ) (h1 : ρ ≤ 3 / 2
     ρ / 20 ≤ ksGamma ρ := by
   have hρ1 : 0 < 1 - ρ := by linarith only [h1]
   have ha : 0 < 1 - 3 * ρ / 2 := by linarith only [h1]
-  -- `log (1 - ρ) ≤ -ρ`
   have l1 : log (1 - ρ) ≤ -ρ := by linarith only [log_le_sub_one_of_pos hρ1]
-  -- `(1 - a) log (1 - a) ≥ -a`
   have l2 : -(3 * ρ / 2) ≤ (1 - 3 * ρ / 2) * log (1 - 3 * ρ / 2) := by
     have e : (1 - 3 * ρ / 2) * (1 - (1 - 3 * ρ / 2)⁻¹) = -(3 * ρ / 2) := by
       rw [mul_sub, mul_inv_cancel₀ ha.ne']; ring
     exact e ▸ mul_le_mul_of_nonneg_left (one_sub_inv_le_log_of_pos ha) ha.le
   have hsplit : log (2 - 3 * ρ) = log 2 + log (1 - 3 * ρ / 2) := by
     rw [← log_mul two_ne_zero ha.ne']; ring_nf
-  -- `-log ρ ≥ log (20 / 3) ≥ 3 log 2 - 1 / 5`
   have l3 : 3 * log 2 - 1 / 5 ≤ -log ρ := by
     have h56 : -(1 / 5 : ℝ) ≤ log (5 / 6) :=
       (by norm_num : -(1 / 5 : ℝ) ≤ 1 - (5 / 6 : ℝ)⁻¹).trans
@@ -247,16 +212,6 @@ theorem exists_mul_le_ksGamma {ε : ℝ} (hε : 0 < ε) :
     linarith only [mul_le_mul_of_nonneg_right (min_le_right (1 / 20) (2 * ksGamma ρ₀)) h0.le,
       mul_le_mul_of_nonneg_left hρhalf (mul_nonneg zero_le_two hpos.le),
       strictAntiOn_ksGamma.antitoneOn ⟨hl, hρhalf⟩ hρ₀m (h1.trans (le_max_left _ _))]
-
-/-- The integrand `log ((1 - 2 ρ + √((1 - 2 ρ) ^ 2 - 4 z (1 - z))) / (2 (1 - z)))` of the
-Kirshner–Samorodnitsky tail exponent [Saglam2027, Appendix A], in nats. -/
-noncomputable def ksTailIntegrand (ρ z : ℝ) : ℝ :=
-  log ((1 - 2 * ρ + √((1 - 2 * ρ) ^ 2 - 4 * z * (1 - z))) / (2 * (1 - z)))
-
-/-- The Kirshner–Samorodnitsky tail exponent `T(ρ, y) = h(ρ) + ∫_0^y ksTailIntegrand ρ z dz`
-[Saglam2027, Appendix A], in nats; Saglam's `T` is this value divided by `log 2`. -/
-noncomputable def ksTailExponent (ρ y : ℝ) : ℝ :=
-  binEntropy ρ + ∫ z in (0 : ℝ)..y, ksTailIntegrand ρ z
 
 /-- The argument of the logarithm in the tail integrand lies in `(0, 1 - 2 ρ]` for
 `0 ≤ z ≤ 1 / 2`. -/
@@ -307,46 +262,58 @@ theorem sq_le_half_sub_sqrt {ε ρ : ℝ} (hε : 0 ≤ ε) (hρ0 : 0 ≤ ρ) (h�
 
 end Exponents
 
-section KirshnerSamorodnitsky
+/-! ### `ZMod 2` ↔ `Bool` Fourier bridge and Lemma 3.1 -/
 
-/-- **The Kirshner–Samorodnitsky third-moment bound** [KirshnerSamorodnitsky2021, Corollary 1.4],
-in the specialization quoted in [Saglam2027, Appendix A], **imported as a hypothesis** (formalizing
-this bound unconditionally is tracked in `#4666`): for
-`0 < w`, `2 w < n` and `ρ = w / n`, every `f(y) = ∑_x a x (-1) ^ (y ⬝ᵥ x)` with `a x = 0` for
-`|x| > w` (a polynomial of degree at most `w` in the signs `(-1) ^ y_i`) satisfies
-`𝔼|f| ^ 3 ≤ (𝔼 f ^ 2) ^ (3 / 2) exp (n (h(ρ) / 2 - γ(ρ)))`. -/
-def KSThirdMomentBound (n w : ℕ) : Prop :=
-  0 < w → 2 * w < n → ∀ a : (Fin n → ZMod 2) → ℝ, (∀ x, w < hammingNorm x → a x = 0) →
-    let f : (Fin n → ZMod 2) → ℝ := fun y => ∑ x, a x * (-1 : ℝ) ^ (y ⬝ᵥ x).val
-    (∑ y, |f y| ^ 3) / 2 ^ n ≤
-      ((∑ y, f y ^ 2) / 2 ^ n) ^ (3 / 2 : ℝ) * exp (n * (binEntropy (w / n) / 2 - ksGamma (w / n)))
-
-/-- **The Kirshner–Samorodnitsky tail bound** [KirshnerSamorodnitsky2021, Theorem 1.5], in the
-specialization quoted in [Saglam2027, Appendix A], **imported as a hypothesis** (formalizing this
-bound unconditionally is tracked in `#4666`): for `0 < w`,
-`2 w < n`, `ρ = w / n` and every `f` of degree at most `w` as in `KSThirdMomentBound`, every
-integer `k` with `k / n ≤ 1 / 2 - √(ρ (1 - ρ))` satisfies
-`Pr[|f| > √(𝔼 f ^ 2) exp (n (T(ρ, k / n) - h(ρ) / 2))] ≤ exp (n (h(k / n) - log 2))`.
-Saglam and Kirshner–Samorodnitsky state the event with `≥`. The strict event used here is
-smaller, so this hypothesis is weaker. The weakening, like the restriction `0 < w`, is needed:
-as printed, Theorem 1.5 fails at degree `0`. For `f ≡ 1` and `k = 0` the threshold is
-`‖f‖₂ = 1`, so the `≥` event has probability `1 > 2 ^ (-n)`. -/
-def KSTailBound (n w : ℕ) : Prop :=
-  0 < w → 2 * w < n → ∀ a : (Fin n → ZMod 2) → ℝ, (∀ x, w < hammingNorm x → a x = 0) →
-    ∀ k : ℕ, (k : ℝ) / n ≤ 1 / 2 - √(w / n * (1 - w / n)) →
-    let f : (Fin n → ZMod 2) → ℝ := fun y => ∑ x, a x * (-1 : ℝ) ^ (y ⬝ᵥ x).val
-    (#{y | √((∑ y, f y ^ 2) / 2 ^ n) *
-        exp (n * (ksTailExponent (w / n) (k / n) - binEntropy (w / n) / 2)) < |f y|} : ℝ) /
-      2 ^ n ≤ exp (n * (binEntropy (k / n) - log 2))
+section Lemma31
 
 variable {n w : ℕ}
 
-/-- Facts about the punctured ball used by both estimates: the Fourier coefficients of `μ̂` vanish
-above weight `w`, `𝔼 μ̂ ^ 2 = 1 / V`, and `√(exp (n h(w / n)) / V) ≤ √(n + 1)`. -/
+/-- Reading a bit string as a `ZMod 2` vector turns `(-1) ^ (y' ⬝ᵥ x)` into the Walsh character
+`BitString.chi ℝ {i | x i ≠ 0} y`. -/
+private theorem neg_one_pow_dotProduct_bitEquiv (x : Fin n → ZMod 2) (y : Fin n → Bool) :
+    (-1 : ℝ) ^ ((fun i => BitString.bitEquiv.symm (y i)) ⬝ᵥ x).val =
+      BitString.chi ℝ (univ.filter fun i => x i ≠ 0) y := by
+  have hdot : (fun i => BitString.bitEquiv.symm (y i)) ⬝ᵥ x =
+      ∑ i ∈ univ.filter fun i => x i ≠ 0, BitString.bitEquiv.symm (y i) := by
+    rw [dotProduct, sum_filter]
+    refine sum_congr rfl fun i _ => ?_
+    by_cases hx : x i = 0
+    · simp [hx]
+    · have hx1 : x i = 1 := by revert hx; generalize x i = z; decide +revert
+      simp [hx1]
+  rw [hdot, ZMod.neg_one_pow_val_sum, BitString.chi]
+  refine prod_congr rfl fun i _ => ?_
+  cases y i <;> rfl
+
+/-- For any `B ⊆ {x | hammingNorm x ≤ w}`, the Boolean-cube pullback of `charSum B / |B|` has
+Fourier degree at most `w`. -/
+private theorem charSum_div_card_comp_mem_lowDegree {B : Finset (Fin n → ZMod 2)}
+    (hB : ∀ x ∈ B, hammingNorm x ≤ w) :
+    (fun y : Fin n → Bool => charSum B (fun i => BitString.bitEquiv.symm (y i)) / #B) ∈
+      BitString.lowDegree ℝ (Fin n) w := by
+  have heq : (fun y : Fin n → Bool => charSum B (fun i => BitString.bitEquiv.symm (y i)) / #B) =
+      ∑ x ∈ B, (#B : ℝ)⁻¹ • BitString.chi ℝ (univ.filter fun i => x i ≠ 0) := by
+    funext y
+    simp only [charSum, sum_div, Finset.sum_apply, Pi.smul_apply, smul_eq_mul,
+      ← neg_one_pow_dotProduct_bitEquiv]
+    refine sum_congr rfl fun x _ => by ring
+  rw [heq]
+  refine BitString.sum_mem_lowDegree B fun x hx => Submodule.smul_mem _ _ ?_
+  have hcard : #(univ.filter fun i => x i ≠ 0) ≤ w := hB x hx
+  exact BitString.lowDegree_mono hcard (BitString.chi_mem_lowDegree _)
+
+/-- Pullback of uniform sums from `Fin n → ZMod 2` to `Fin n → Bool` via `bitEquiv`. -/
+private theorem sum_zmodTwo_eq_sum_bool (g : (Fin n → ZMod 2) → ℝ) :
+    ∑ y : Fin n → ZMod 2, g y = ∑ y : Fin n → Bool, g (fun i => BitString.bitEquiv.symm (y i)) :=
+  (Fintype.sum_equiv (Equiv.piCongrRight fun _ => BitString.bitEquiv.symm.toEquiv) _ _
+    fun _ => rfl).symm
+
+/-- Facts about the punctured ball used by both estimates: positivity of `|B|`, Fourier degree
+at most `w`, Parseval `𝔼 μ̂ ^ 2 = 1 / V`, and `√(exp (n h(w / n)) / V) ≤ √(n + 1)`. -/
 private theorem puncturedBall_facts (hw0 : 0 < w) (hwn : w ≤ n) :
     let B : Finset (Fin n → ZMod 2) := {x | x ≠ 0 ∧ hammingNorm x < w + 1}
     (0 : ℝ) < #B ∧
-    (∀ x, w < hammingNorm x → (if x ∈ B then (#B : ℝ)⁻¹ else 0) = 0) ∧
+    (∀ x ∈ B, hammingNorm x ≤ w) ∧
     (∑ y, (charSum B y / #B) ^ 2) / 2 ^ n = (#B : ℝ)⁻¹ ∧
     √((#B : ℝ)⁻¹) * √(exp (n * binEntropy (w / n))) ≤ √(n + 1) := by
   intro B
@@ -357,7 +324,7 @@ private theorem puncturedBall_facts (hw0 : 0 < w) (hwn : w ≤ n) :
   have hpos : (0 : ℝ) < #B :=
     lt_of_lt_of_le (by exact_mod_cast Nat.choose_pos hwn) hchoose
   refine ⟨hpos, fun x hx => ?_, ?_, ?_⟩
-  · simp only [B, ite_eq_right_iff, mem_filter]
+  · have := (mem_filter.1 hx).2.2
     omega
   · simp_rw [div_pow, ← sum_div, sum_charSum_sq B, Fintype.card_fin]
     field_simp
@@ -373,26 +340,31 @@ private theorem log_le_logb_two {x : ℝ} (hx : 1 ≤ x) : log x ≤ logb 2 x :=
   rw [logb, le_div_iff₀ (log_pos one_lt_two)]
   exact mul_le_of_le_one_right (log_nonneg hx) (log_two_lt_d9.le.trans (by norm_num))
 
-/-- **The moment estimate of Lemma 3.1** [Saglam2027, Appendix A] from the Kirshner–Samorodnitsky
-third-moment bound: if `γ(ρ) ≥ c ρ` at `ρ = w / n` and `w ≥ K log₂ n` with `c K ≥ 4`, then
+/-- **The moment estimate of Lemma 3.1** [Saglam2027, Appendix A]: if `0 < w`, `2 w < n`,
+`γ(ρ) ≥ c ρ` at `ρ = w / n`, and `w ≥ K log₂ n` with `c K ≥ 4`, then
 `𝔼|μ̂| ^ 3 ≤ 2 / (V n ^ 3)`. -/
-theorem moment_le_of_ksThirdMomentBound (hKS : KSThirdMomentBound n w) (hw0 : 0 < w)
-    (hwn : 2 * w < n) {c K : ℝ} (hc0 : 0 < c) (hc : c * (w / n) ≤ ksGamma (w / n))
-    (hcK : 4 ≤ c * K)
-    (hK : K * logb 2 n ≤ w) :
+theorem moment_le_puncturedBall (hw0 : 0 < w) (hwn : 2 * w < n) {c K : ℝ} (hc0 : 0 < c)
+    (hc : c * (w / n) ≤ ksGamma (w / n)) (hcK : 4 ≤ c * K) (hK : K * logb 2 n ≤ w) :
     let B : Finset (Fin n → ZMod 2) := {x | x ≠ 0 ∧ hammingNorm x < w + 1}
     (∑ y, |charSum B y / #B| ^ 3) / 2 ^ n ≤ 2 / (#B * n ^ 3) := by
   intro B
-  obtain ⟨hV, hsupp, hpar, hsq⟩ := puncturedBall_facts (n := n) hw0 (by omega)
-  have h := hKS hw0 hwn _ hsupp
-  dsimp only at h
-  simp_rw [← charSum_div_card_eq] at h
-  rw [hpar] at h
+  obtain ⟨hV, hdegB, hpar, hsq⟩ := puncturedBall_facts (n := n) hw0 (by omega)
+  let f : (Fin n → Bool) → ℝ := fun y => charSum B (fun i => BitString.bitEquiv.symm (y i)) / #B
+  have hKS := BitString.expect_abs_pow_three_le_of_lowDegree (ι := Fin n) (by simpa using hwn.le)
+    (charSum_div_card_comp_mem_lowDegree hdegB)
+  have hcardB : (Fintype.card (Fin n → Bool) : ℝ) = 2 ^ n := by simp
+  have hE3 : (Finset.univ.expect fun y => |f y| ^ 3) = (∑ y, |charSum B y / #B| ^ 3) / 2 ^ n := by
+    dsimp only [f]
+    rw [Fintype.expect_eq_sum_div_card, hcardB,
+      ← sum_zmodTwo_eq_sum_bool (fun y => |charSum B y / #B| ^ 3)]
+  have hE2 : (Finset.univ.expect fun y => f y ^ 2) = (#B : ℝ)⁻¹ := by
+    dsimp only [f]
+    rw [Fintype.expect_eq_sum_div_card, hcardB,
+      ← sum_zmodTwo_eq_sum_bool (fun y => (charSum B y / #B) ^ 2), hpar]
+  rw [hE3, hE2, Fintype.card_fin] at hKS
   have hn : (1 : ℝ) ≤ n := by exact_mod_cast (by omega : 1 ≤ n)
   have hnpos : (0 : ℝ) < n := zero_lt_one.trans_le hn
-  -- `(1 / V) ^ (3 / 2) = (1 / V) √(1 / V)`
   have hr : ((#B : ℝ)⁻¹) ^ (3 / 2 : ℝ) = (#B : ℝ)⁻¹ * √((#B : ℝ)⁻¹) := by real_log
-  -- `n γ(ρ) ≥ 4 log n`
   have hγ : 4 * log n ≤ n * ksGamma (w / n) := by
     rw [← mul_div_assoc, div_le_iff₀ hnpos] at hc
     have hlog := log_le_logb_two hn
@@ -401,13 +373,13 @@ theorem moment_le_of_ksThirdMomentBound (hKS : KSThirdMomentBound n w) (hw0 : 0 
   have hexp : exp (-(n * ksGamma (w / n))) ≤ ((n : ℝ) ^ 4)⁻¹ := by real_log [hγ]
   have hsplit : exp (n * (binEntropy (w / n) / 2 - ksGamma (w / n))) =
       √(exp (n * binEntropy (w / n))) * exp (-(n * ksGamma (w / n))) := by real_log
-  rw [hr, hsplit] at h
+  rw [hr, hsplit] at hKS
   have hsqn : √((n : ℝ) + 1) ≤ 2 * n := by
     rw [sqrt_le_left (mul_nonneg zero_le_two hnpos.le), sq, mul_mul_mul_comm]
     linarith only [hn, le_mul_of_one_le_right hnpos.le hn]
   calc (∑ y, |charSum B y / #B| ^ 3) / 2 ^ n
       ≤ (#B : ℝ)⁻¹ * (√((#B : ℝ)⁻¹) * √(exp (n * binEntropy (w / n)))) *
-          exp (-(n * ksGamma (w / n))) := h.trans_eq (by ring)
+          exp (-(n * ksGamma (w / n))) := hKS.trans_eq (by ring)
     _ ≤ (#B : ℝ)⁻¹ * (2 * n) * ((n : ℝ) ^ 4)⁻¹ :=
         mul_le_mul (mul_le_mul_of_nonneg_left (hsq.trans hsqn) (inv_nonneg.2 hV.le)) hexp
           (exp_pos _).le (mul_nonneg (inv_nonneg.2 hV.le) (mul_nonneg zero_le_two hnpos.le))
@@ -474,11 +446,11 @@ private theorem exp_binEntropy_le_rpow {n w y : ℝ} (hw : 0 < w) (hlg : 0 < log
   rw [two_rpow_tail_eq hn1 hw, ← hu]
   exact exp_le_exp.2 (mul_le_mul_of_nonneg_left (sub_le_sub_right hent (log 2)) hn)
 
-/-- **The tail estimate of Lemma 3.1** [Saglam2027, Appendix A] from the Kirshner–Samorodnitsky
-tail bound, with `k = ⌈n log₂ n / w⌉` and `y = k / n`: if `ρ = w / n ≤ 1 / 2 - ε`,
-`w ≥ K log₂ n` with `K ≥ 2 / ε ^ 2`, and `n ≥ 2 / ε ^ 2`, then
+/-- **The tail estimate of Lemma 3.1** [Saglam2027, Appendix A]: with `k = ⌈n log₂ n / w⌉` and
+`y = k / n`, if `0 < w`, `ρ = w / n ≤ 1 / 2 - ε`, `w ≥ K log₂ n` with `K ≥ 2 / ε ^ 2`, and
+`n ≥ 2 / ε ^ 2`, then
 `Pr[|μ̂| > 1 / n] ≤ 2 ^ (-n + 2 n (log₂ n / w) log₂ (e w / log₂ n))`. -/
-theorem tail_le_of_ksTailBound (hKS : KSTailBound n w) (hw0 : 0 < w) {ε K : ℝ} (hε : 0 < ε)
+theorem tail_le_puncturedBall (hw0 : 0 < w) {ε K : ℝ} (hε : 0 < ε)
     (hρ : (w : ℝ) ≤ (1 / 2 - ε) * n) (hK : 2 / ε ^ 2 ≤ K) (hnε : 2 / ε ^ 2 ≤ n)
     (hKw : K * logb 2 n ≤ w) :
     let B : Finset (Fin n → ZMod 2) := {x | x ≠ 0 ∧ hammingNorm x < w + 1}
@@ -490,63 +462,78 @@ theorem tail_le_of_ksTailBound (hKS : KSTailBound n w) (hw0 : 0 < w) {ε K : ℝ
   have hnpos : (0 : ℝ) < n := hε2pos.trans_le hnε
   have hwn' : (2 * w : ℝ) < n := by linarith only [hρ, mul_pos hε hnpos]
   have hwn : 2 * w < n := by exact_mod_cast hwn'
-  obtain ⟨hV, hsupp, hpar, hsq⟩ := puncturedBall_facts (n := n) hw0 (by omega)
+  obtain ⟨-, hdegB, hpar, hsq⟩ := puncturedBall_facts (n := n) hw0 (by omega)
   have hn2 : (2 : ℝ) ≤ n := by exact_mod_cast (show 2 ≤ n by omega)
-  have hlg : 1 ≤ logb 2 n := by rw [le_logb_iff_rpow_le one_lt_two hnpos, rpow_one]; exact hn2
-  have hKpos : 0 < K := hε2pos.trans_le hK
+  have hlg : 1 ≤ logb 2 n := by
+    rw [le_logb_iff_rpow_le one_lt_two hnpos, rpow_one]
+    exact hn2
   have hwpos : (0 : ℝ) < w := zero_lt_one.trans_le hw1
   have hlgpos : 0 < logb 2 n := zero_lt_one.trans_le hlg
-  have hu0 : 0 < logb 2 n / w := div_pos hlgpos hwpos
   have huK : logb 2 n / w ≤ ε ^ 2 / 2 := by
     have h1 : logb 2 n / w ≤ 1 / K := by
-      rw [div_le_div_iff₀ hwpos hKpos, one_mul, mul_comm]; exact hKw
+      rw [div_le_div_iff₀ hwpos (hε2pos.trans_le hK), one_mul, mul_comm]
+      exact hKw
     exact h1.trans ((one_div_le_one_div_of_le hε2pos hK).trans_eq (one_div_div _ _))
   have hnu : 1 / (n : ℝ) ≤ logb 2 n / w := by
     rw [div_le_div_iff₀ hnpos hwpos, one_mul]
     linarith only [hwn', hw1, mul_le_mul_of_nonneg_right hlg hnpos.le]
-  have hεhalf : ε < 1 / 2 :=
-    sub_pos.mp (pos_of_mul_pos_left (hwpos.trans_le hρ) hnpos.le)
-  have hε1 : ε ^ 2 < 1 / 4 := (pow_lt_pow_left₀ hεhalf hε.le two_ne_zero).trans_eq (by norm_num)
-  -- the parameter `y = ⌈n u⌉ / n`
-  have hky1 : logb 2 n / w ≤ (⌈n * (logb 2 n / w)⌉₊ : ℝ) / n := by
-    rw [le_div_iff₀ hnpos, mul_comm]; exact Nat.le_ceil _
-  have hky2 : (⌈n * (logb 2 n / w)⌉₊ : ℝ) / n ≤ 2 * (logb 2 n / w) := by
+  have hε1 : ε ^ 2 < 1 / 4 :=
+    (pow_lt_pow_left₀ (sub_pos.mp (pos_of_mul_pos_left (hwpos.trans_le hρ) hnpos.le)) hε.le
+      two_ne_zero).trans_eq (by norm_num)
+  set y : ℝ := (⌈n * (logb 2 n / w)⌉₊ : ℝ) / n
+  have hky1 : logb 2 n / w ≤ y := by
+    rw [le_div_iff₀ hnpos, mul_comm]
+    exact Nat.le_ceil _
+  have hky2 : y ≤ 2 * (logb 2 n / w) := by
     rw [div_le_iff₀ hnpos]
-    have hceil := Nat.ceil_lt_add_one (mul_nonneg hnpos.le hu0.le)
+    have hceil := Nat.ceil_lt_add_one (mul_nonneg hnpos.le (div_pos hlgpos hwpos).le)
     rw [div_le_iff₀ hnpos] at hnu
     linarith only [hceil, hnu]
-  have hy0 : 0 < (⌈n * (logb 2 n / w)⌉₊ : ℝ) / n := hu0.trans_le hky1
-  have hyε : (⌈n * (logb 2 n / w)⌉₊ : ℝ) / n ≤ ε ^ 2 :=
+  have hy0 : 0 < y := (div_pos hlgpos hwpos).trans_le hky1
+  have hyε : y ≤ ε ^ 2 :=
     hky2.trans
       ((mul_le_mul_of_nonneg_left huK zero_le_two).trans_eq (mul_div_cancel₀ _ two_ne_zero))
-  have hρ0 : 0 ≤ (w : ℝ) / n := div_nonneg hwpos.le hnpos.le
-  have hρε : (w : ℝ) / n ≤ 1 / 2 - ε := by rw [div_le_iff₀ hnpos]; exact hρ
-  have h := hKS hw0 hwn _ hsupp _ (hyε.trans (sq_le_half_sub_sqrt hε.le hρ0 hρε))
-  dsimp only at h
-  simp_rw [← charSum_div_card_eq] at h
-  rw [hpar] at h
-  have hwy : log n ≤ w * ((⌈n * (logb 2 n / w)⌉₊ : ℝ) / n) :=
+  have hρε : (w : ℝ) / n ≤ 1 / 2 - ε := by
+    rw [div_le_iff₀ hnpos]
+    exact hρ
+  let f : (Fin n → Bool) → ℝ := fun z => charSum B (fun i => BitString.bitEquiv.symm (z i)) / #B
+  have hKS := BitString.dens_gt_le_exp_binEntropy_sub_log_two (ι := Fin n) (by simpa using hwn.le)
+    (charSum_div_card_comp_mem_lowDegree hdegB) hy0.le
+    (by
+      simpa only [Fintype.card_fin] using
+        hyε.trans (sq_le_half_sub_sqrt hε.le (by positivity) hρε))
+  have hcardB : (Fintype.card (Fin n → Bool) : ℝ) = 2 ^ n := by simp
+  have hnormf : lpNorm 2 f = √((#B : ℝ)⁻¹) := by
+    dsimp only [f]
+    rw [lpNorm_two, Fintype.expect_eq_sum_div_card, hcardB,
+      ← sum_zmodTwo_eq_sum_bool (fun y => (charSum B y / #B) ^ 2), hpar]
+  rw [hnormf, Fintype.card_fin] at hKS
+  have hwy : log n ≤ w * y :=
     (log_le_logb_two (one_le_two.trans hn2)).trans ((mul_div_cancel₀ _ hwpos.ne').symm.trans_le
       (mul_le_mul_of_nonneg_left hky1 hwpos.le))
-  have hthr := threshold_le hn2 hρ0 (hρε.trans_lt (sub_lt_self _ hε)) hy0.le
+  have hthr := threshold_le hn2 (by positivity) (hρε.trans_lt (sub_lt_self _ hε)) hy0.le
     (hyε.trans (hε1.le.trans (by norm_num))) hwy hsq
-  refine le_trans ?_ (exp_binEntropy_le_rpow hwpos hlgpos
+  refine le_trans (le_trans ?_ hKS) (exp_binEntropy_le_rpow hwpos hlgpos
     (huK.trans ((div_le_iff₀ two_pos).mpr (hε1.le.trans (by norm_num)))) hky1 hky2
     (hyε.trans_lt (hε1.trans (by norm_num))) hnpos.le)
-  refine le_trans (div_le_div_of_nonneg_right ?_ (pow_nonneg zero_le_two n)) h
-  refine Nat.cast_le.2 (card_le_card fun y hy => ?_)
-  rw [mem_filter] at hy ⊢
-  exact ⟨hy.1, hthr.trans_lt hy.2⟩
+  have hcard_eq : #{z : Fin n → ZMod 2 | 1 / (n : ℝ) < |charSum B z / #B|} =
+      #{z : Fin n → Bool | 1 / (n : ℝ) < |f z|} :=
+    card_equiv (Equiv.piCongrRight fun _ => BitString.bitEquiv.toEquiv) fun z => by simp [f]
+  rw [hcard_eq, show ((#{z : Fin n → Bool | 1 / (n : ℝ) < |f z|} : ℝ) / 2 ^ n) =
+      (dens ({z : Fin n → Bool | 1 / (n : ℝ) < |f z|} : Finset _) : ℝ) by
+        rw [Finset.dens, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast, hcardB]]
+  exact_mod_cast dens_le_dens fun z hz => by
+    simp only [mem_filter, Finset.mem_univ, true_and] at hz ⊢
+    exact hthr.trans_lt hz
 
-/-- **Lemma 3.1 of [Saglam2027] from the Kirshner–Samorodnitsky bounds.** For every `ε > 0` there
-are `K` and `N` such that for all `n ≥ N` and `K log₂ n ≤ w ≤ (1 / 2 - ε) n`, the
-Kirshner–Samorodnitsky bounds at `n` and `w` imply the moment and tail estimates of Lemma 3.1 with
-moment constant `C = 2`. -/
-theorem exists_puncturedBallFourierBounds_of_ks {ε : ℝ} (hε : 0 < ε) :
+/-- **Lemma 3.1 of [Saglam2027]** (unconditional): for every `ε > 0` there are `K` and `N` such
+that for all `n ≥ N` and `K log₂ n ≤ w ≤ (1 / 2 - ε) n`, the punctured Hamming ball
+`B = {x ∈ 𝔽₂ⁿ | 0 < |x| ≤ w}` satisfies `PuncturedBallFourierBounds n w 2`. -/
+theorem exists_puncturedBallFourierBounds {ε : ℝ} (hε : 0 < ε) :
     ∃ K : ℝ, ∃ N : ℕ, ∀ n ≥ N, ∀ w : ℕ, K * logb 2 n ≤ w → (w : ℝ) ≤ (1 / 2 - ε) * n →
-      KSThirdMomentBound n w → KSTailBound n w → PuncturedBallFourierBounds n w 2 := by
+      PuncturedBallFourierBounds n w 2 := by
   obtain ⟨c, hc, hγ⟩ := exists_mul_le_ksGamma hε
-  refine ⟨max (4 / c) (2 / ε ^ 2), max 2 ⌈2 / ε ^ 2⌉₊, fun n hn w hKw hρ hM hT => ?_⟩
+  refine ⟨max (4 / c) (2 / ε ^ 2), max 2 ⌈2 / ε ^ 2⌉₊, fun n hn w hKw hρ => ?_⟩
   have hn2 : 2 ≤ n := le_of_max_le_left hn
   have hnε : 2 / ε ^ 2 ≤ n := (Nat.le_ceil _).trans (by exact_mod_cast le_of_max_le_right hn)
   have hnpos : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
@@ -559,11 +546,20 @@ theorem exists_puncturedBallFourierBounds_of_ks {ε : ℝ} (hε : 0 < ε) :
     exact_mod_cast (mul_pos hKpos (zero_lt_one.trans_le hlg)).trans_le hKw
   have hwn : 2 * w < n := by
     exact_mod_cast (by linarith only [hρ, mul_pos hε hnpos] : (2 * w : ℝ) < n)
-  exact ⟨moment_le_of_ksThirdMomentBound hM hw0 hwn hc
+  exact ⟨moment_le_puncturedBall hw0 hwn hc
       (hγ _ (div_pos (mod_cast hw0) hnpos) ((div_le_iff₀ hnpos).2 hρ))
       (((div_le_iff₀ hc).1 hK4).trans_eq (mul_comm _ _)) hKw,
-    tail_le_of_ksTailBound hT hw0 hε hρ hKε hnε hKw⟩
+    tail_le_puncturedBall hw0 hε hρ hKε hnε hKw⟩
 
-end KirshnerSamorodnitsky
+end Lemma31
+
+/-! ### Checked nonvacuous instances -/
+
+/-- Nonvacuous client of unconditional Lemma 3.1 at `ε = 1 / 4`. -/
+private example :
+    ∃ K : ℝ, ∃ N : ℕ, ∀ n ≥ N, ∀ w : ℕ, K * logb 2 n ≤ w → (w : ℝ) ≤ (1 / 4 : ℝ) * n →
+      PuncturedBallFourierBounds n w 2 := by
+  simpa only [show (1 / 2 : ℝ) - 1 / 4 = 1 / 4 by norm_num] using
+    exists_puncturedBallFourierBounds (by norm_num : (0 : ℝ) < 1 / 4)
 
 end Cslib.Code
