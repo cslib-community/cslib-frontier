@@ -654,12 +654,6 @@ private theorem freshExpansionGame_eq_setup (C : QuantumSigningForger) (s : Leve
         (PMF.map fun (f, log) => SignedMatrixTrial.newDigestWin ⟨H, A, keys.publicKey, f, log⟩)
         (C.uniform_expansionTranscript s H hb keys hn)
 
-private theorem succProbability_le_div_two_pow (g : Game) {n k : ℕ} (h : ¬ n ≤ 2 ^ k) :
-    (Game.succProbability g : ℝ) ≤ (n : ℝ) / 2 ^ k := by
-  have hge : (2 ^ k : ℝ) ≤ n := by exact_mod_cast le_of_not_ge h
-  exact (NNReal.coe_le_one.mpr (Game.succProbability_le_one g)).trans
-    ((one_le_div (by positivity)).mpr hge)
-
 /-- Changing Algorithm 34 from a private seeded SHAKE expansion to independent private rows
 for each call costs a coherent-query amplitude loss, two shared-input collision terms, and
 the birthday probability of the 512-bit mask seeds. The reference game still computes
@@ -719,7 +713,10 @@ theorem privateMaskSeedGame_le_freshExpansionGame (C : QuantumSigningForger) (s 
     exact (Game.coe_succProbability_le_add_of_advantage_le collide).trans
       (add_le_add ((Game.coe_succProbability_le_add_of_advantage_le setup).trans
         (add_le_add prob le_rfl)) le_rfl)
-  · have h1 := succProbability_le_div_two_pow (C.privateMaskSeedGame s base a b) hsize
+  · have h1 : (Game.succProbability (C.privateMaskSeedGame s base a b) : ℝ) ≤
+        (n : ℝ) / 2 ^ 512 :=
+      (NNReal.coe_le_one.mpr (Game.succProbability_le_one _)).trans
+        ((one_le_div (by positivity)).mpr (by exact_mod_cast le_of_not_ge hsize))
     have h2 : (n : ℝ) / 2 ^ 512 ≤ 2 * (n : ℝ) / 2 ^ 512 := by
       rw [mul_div_assoc]
       exact le_mul_of_one_le_left (by positivity) one_le_two
@@ -746,24 +743,11 @@ theorem randomPrefixGame_forgery_le_freshExpansionGame (C : QuantumSigningForger
           (ModuleSIS.hermiteMatrix A)
           (max (2 * (s.params.γ₁ - s.params.β)) (4 * s.params.γ₂ + 2)) v)) := by
   intro R trial expansion seedLoss
-  by_cases hsize : n ≤ 2 ^ 256
-  · have width : 32 * (s.params.γ₁.log2 + 1) ≤ 894 := by cases s <;> decide
-    have fresh : (Game.succProbability (C.privateMaskSeedGame s base a b) : ℝ) ≤ expansion :=
-      C.privateMaskSeedGame_le_freshExpansionGame s base ((by decide : 528 ≤ 1024).trans ha)
-        (width.trans hb) hn hm
-    exact (C.randomPrefixGame_forgery_le_of_query_budget s base ha hb hn hsize hm).trans
-      (by gcongr)
-  · have h1 := succProbability_le_div_two_pow (C.randomPrefixGame s base a b) hsize
-    have hsq : expansion + (n : ℝ) / 2 ^ 256 ≤
-        (√(expansion + (n : ℝ) / 2 ^ 256) + seedLoss) ^ 2 :=
-      calc expansion + (n : ℝ) / 2 ^ 256
-          = √(expansion + (n : ℝ) / 2 ^ 256) ^ 2 := (Real.sq_sqrt (by positivity)).symm
-        _ ≤ (√(expansion + (n : ℝ) / 2 ^ 256) + seedLoss) ^ 2 :=
-            pow_le_pow_left₀ (Real.sqrt_nonneg _) (le_add_of_nonneg_right (by positivity)) 2
-    exact ((h1.trans (le_add_of_nonneg_left (by positivity))).trans hsq).trans
-      (((le_add_of_nonneg_right (by positivity)).trans
-        (le_add_of_nonneg_right (NNReal.coe_nonneg _))).trans
-        (le_add_of_nonneg_right (NNReal.coe_nonneg _)))
+  have width : 32 * (s.params.γ₁.log2 + 1) ≤ 894 := by cases s <;> decide
+  have fresh : (Game.succProbability (C.privateMaskSeedGame s base a b) : ℝ) ≤ expansion :=
+    C.privateMaskSeedGame_le_freshExpansionGame s base ((by decide : 528 ≤ 1024).trans ha)
+      (width.trans hb) hn hm
+  exact (C.randomPrefixGame_forgery_le_of_query_budget s base ha hb hn hm).trans (by gcongr)
 
 end QuantumSigningForger
 
