@@ -24,11 +24,6 @@ import CslibFrontier.Computability.Communication.Forster
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Convex.Basic
-import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.Normed.Module.FiniteDimension
-import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
