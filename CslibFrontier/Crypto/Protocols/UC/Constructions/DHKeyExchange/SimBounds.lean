@@ -224,7 +224,7 @@ private theorem mem_support_status_bind {F : DecodablePrimeOrderGroupFamily}
 private theorem dhSim_step_bounds_pure_small {F : DecodablePrimeOrderGroupFamily}
     {descDecoder : Decoder F.encDesc} (B : DhSimBounds F descDecoder) (p : PPTParam 2) (mw : ℕ)
     (s : DhSimState) (r : DhRealR F) {y : DhRealR F × DhSimState}
-    (hy : y ∈ OracleComp.support (pure (r, s) : WordOracleComp Unit _))
+    (hy : y ∈ OracleComp.support (pure (r, s) : FunctionOracleComp Unit _))
     (hr : ((dhRealNetPort F descDecoder).reply r).length ≤ 4) :
     DhSimRel B p mw s y.2 ∧
       ((dhRealNetPort F descDecoder).reply y.1).length ≤

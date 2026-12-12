@@ -231,7 +231,7 @@ theorem WordInterface.isOraclePPTOn_lowerWith_adapt {ιJ ιK α β : Type}
     (hfit : ∀ a c w, (m.replyMap c (List.take (r a) w)).length ≤ capIn a) :
     IsOraclePPTOn input output
       (fun a => ProbOracleComp.lowerWith iK (r a) (m.adapt (program a))) := by
-  let handler (a : α) (req : iJ.Channel × List Bool) : WordOracleComp iK.Channel (List Bool) :=
+  let handler (a : α) (req : iJ.Channel × List Bool) : FunctionOracleComp iK.Channel (List Bool) :=
     m.replyMap req.1 <$> (List.take (r a) <$>
       ProbOracleComp.query (spec := fun _ : iK.Channel × List Bool => List Bool)
         (m.channelMap req.1, m.wordMap req.1 req.2))
@@ -371,7 +371,7 @@ encoded-state growth bound `g` relative to `cert.codec`. -/
 private structure CertifiedStep (cert : PPTCertificate M iJ iE) (iK : WordInterface K)
     {chOut : Type} [Finite chOut] (g : PPTParam n → List Bool → ℕ)
     (step : PPTParam n → chOut → List Bool → List Bool →
-      WordOracleComp iK.Channel (List Bool × List Bool)) : Prop where
+      FunctionOracleComp iK.Channel (List Bool × List Bool)) : Prop where
   ppt : IsOraclePPTOn (Operation := iK.Channel)
     (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encProd encBits encBits)
     (fun x : HandlerCall n chOut => step x.1 x.2.1.1 x.2.1.2 x.2.2)
@@ -384,7 +384,7 @@ variable {cert : PPTCertificate M iJ iE} {g : PPTParam n → List Bool → ℕ}
 
 private theorem CertifiedStep.congr
     {step step' : PPTParam n → chOut → List Bool → List Bool →
-      WordOracleComp iK.Channel (List Bool × List Bool)}
+      FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (h : CertifiedStep cert iK g step)
     (heq : ∀ p ch w state, step' p ch w state = step p ch w state) :
     CertifiedStep cert iK g step' where
@@ -394,7 +394,7 @@ private theorem CertifiedStep.congr
 
 private theorem CertifiedStep.byChannel
     {step : PPTParam n → chOut → List Bool → List Bool →
-      WordOracleComp iK.Channel (List Bool × List Bool)}
+      FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (h : ∀ ch : chOut, CertifiedStep cert iK (chOut := chOut) g
       (fun p _ w state => step p ch w state)) :
     CertifiedStep cert iK g step where
@@ -410,7 +410,7 @@ private theorem CertifiedStep.cond
     (hb : ComputableInPolyTime (fun x : PPTParam n × List Bool => b x.1 x.2)
       (encProd (encPPTParam n) encBits) encBool)
     {stepT stepF : PPTParam n → chOut → List Bool → List Bool →
-      WordOracleComp iK.Channel (List Bool × List Bool)}
+      FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (hT : CertifiedStep cert iK g stepT) (hF : CertifiedStep cert iK g stepF) :
     CertifiedStep cert iK g
       (fun p ch w state => if b p w then stepT p ch w state else stepF p ch w state) where
@@ -422,7 +422,7 @@ private theorem CertifiedStep.cond
 
 private theorem CertifiedStep.condHead
     {stepT stepF : PPTParam n → chOut → List Bool → List Bool →
-      WordOracleComp iK.Channel (List Bool × List Bool)}
+      FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (hT : CertifiedStep cert iK g stepT) (hF : CertifiedStep cert iK g stepF) :
     CertifiedStep cert iK g
       (fun p ch w state => if w.headD false then stepT p ch w state else stepF p ch w state) :=
@@ -431,7 +431,7 @@ private theorem CertifiedStep.condHead
 private theorem CertifiedStep.mapReply
     (f : List Bool → List Bool) (hf : ComputableInPolyTime f encBits encBits)
     {step : PPTParam n → chOut → List Bool → List Bool →
-      WordOracleComp iK.Channel (List Bool × List Bool)}
+      FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (h : CertifiedStep cert iK g step) :
     CertifiedStep cert iK g
       (fun p ch w state => (fun out : List Bool × List Bool => (f out.1, out.2)) <$>
@@ -443,7 +443,7 @@ private theorem CertifiedStep.mapReply
 
 private theorem CertifiedStep.tagReply
     {step : PPTParam n → chOut → List Bool → List Bool →
-      WordOracleComp iK.Channel (List Bool × List Bool)}
+      FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (b : Bool) (h : CertifiedStep cert iK g step) :
     CertifiedStep cert iK g
       (fun p ch w state => (fun out : List Bool × List Bool => (b :: out.1, out.2)) <$>

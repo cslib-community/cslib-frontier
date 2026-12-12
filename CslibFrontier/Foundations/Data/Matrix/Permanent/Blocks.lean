@@ -38,11 +38,11 @@ material is adapted from the saved Complexitylib development at revision `5b8acc
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Equiv Equiv.Perm Finset Fintype
+open _root_.Matrix
 
-variable {m n : Type*} [Fintype m] [DecidableEq m] [Fintype n] [DecidableEq n]
+variable {m : Type*} [Fintype m] [DecidableEq m]
 variable {R : Type*} [CommSemiring R]
 
 /-- Reindexing both rows and columns of a square matrix by the same equivalence preserves its
@@ -54,6 +54,15 @@ permanent. -/
   rw [← e.prod_comp]
   exact Finset.prod_congr rfl fun i _ => by simp [submatrix_apply, Equiv.permCongr_apply]
 
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+open Equiv Equiv.Perm Finset Fintype
+
+variable {m n : Type*} [Fintype m] [DecidableEq m] [Fintype n] [DecidableEq n]
+variable {R : Type*} [CommSemiring R]
+
 /-- Reindexing the rows and columns of a square matrix by any two equivalences preserves its
 permanent. -/
 theorem permanent_submatrix_equiv_equiv {m' : Type*} [Fintype m'] [DecidableEq m']
@@ -61,7 +70,7 @@ theorem permanent_submatrix_equiv_equiv {m' : Type*} [Fintype m'] [DecidableEq m
   have h : A.submatrix e₁ e₂ = (A.submatrix e₂ e₂).submatrix (e₁.trans e₂.symm) id := by
     ext i j
     simp [submatrix_apply]
-  rw [h, permanent_permute_cols, permanent_submatrix_equiv]
+  rw [h, permanent_permute_cols, Cslib.ForMathlib.Matrix.permanent_submatrix_equiv]
 
 /-- Multilinearity of the permanent in a column. -/
 @[simp] theorem permanent_updateCol_add (M : Matrix m m R) (j : m) (u v : m → R) :

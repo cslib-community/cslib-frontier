@@ -32,7 +32,7 @@ register_result "katz-lindell-dhkem-rom-cca-theorem-12-22" where
     Definition 12.13). Key generation and encapsulation are uniform strict (oracle) PPT \
     fair-coin programs sampling exponents with PrimeOrderGroupFamily.sampleExp, within \
     statistical distance 1 / 2 ^ n of uniform, and decapsulation rejects words outside the \
-    subgroup as in Construction 12.23. Adversaries are uniform strict oracle-PPT word-oracle \
+    subgroup as in Construction 12.23. Adversaries are uniform strict oracle-PPT function-oracle \
     machines (IsOraclePPT encBool) with hash and decapsulation queries; the random oracle is a \
     uniform function from the group to keyLen n-bit strings. advantage_dhKEMCCAWordGame_le bounds \
     the two-world advantage by the Gap-CDH success of the explicit reduction dhKEMToGapCDHWord \
