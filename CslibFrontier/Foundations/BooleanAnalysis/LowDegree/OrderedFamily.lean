@@ -9,12 +9,6 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
 public import Mathlib.Order.Preorder.Chain
-import Mathlib.Order.Preorder.Finite
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Choose
 
 /-!
 # Sharp degree bounds for chains of monotone Boolean functions
@@ -193,6 +187,14 @@ private theorem small [Nontrivial R] (o : Nested s F) (hb : Bound R F K)
       False.elim (hn ⟨f, mem_filter.mpr ⟨hf, h0⟩⟩)
     exact hz.trans (by simp)
 
+private theorem Cap.branch {k : ℕ} (h : Cap R F i k) (hne : i ≠ u) (b : Bool) :
+    Cap R (OrderedFamily.branch F u b) i k := by
+  classical
+  intro g hg
+  obtain ⟨f, hf, rfl⟩ := mem_image.mp hg
+  rw [diff_branch hne]
+  exact update_mem_lowDegree (h f hf) u b
+
 /-! If all first differences on the certificate have degree strictly below `K`,
 reconstruct each function from its zero section and one literal at a time. -/
 
@@ -218,11 +220,7 @@ private theorem telescope (o : Nested s F) (h : Kills C F)
       intro u hu
       have hne : u ≠ i := fun e => hi (e ▸ hu)
       obtain ⟨a, ha, hc⟩ := hh u (mem_insert_of_mem hu)
-      refine ⟨a, ha, ?_⟩
-      intro g hg
-      obtain ⟨f, hf, rfl⟩ := mem_image.mp hg
-      rw [diff_branch hne]
-      exact update_mem_lowDegree (hc f hf) i false
+      exact ⟨a, ha, hc.branch hne false⟩
     intro f hf
     obtain ⟨a, ha, pa⟩ := hh i (mem_insert_self _ _)
     have p0 : (fun x => bitVal R (f (update x i false))) ∈ lowDegree R ι K :=
@@ -274,14 +272,6 @@ private theorem Pay.small_bit {w : ι → ℕ} (o : Nested s F)
     rw [show K + 1 - 1 - k = 0 by omega, pow_zero] at hw
     omega
   exact ⟨k, lt, hcap⟩
-
-private theorem Cap.branch {k : ℕ} (h : Cap R F i k) (hne : i ≠ u) (b : Bool) :
-    Cap R (OrderedFamily.branch F u b) i k := by
-  classical
-  intro g hg
-  obtain ⟨f, hf, rfl⟩ := mem_image.mp hg
-  rw [diff_branch hne]
-  exact update_mem_lowDegree (h f hf) u b
 
 private theorem Active.either (h : Active R F i) (hne : i ≠ u) :
     Active R (branch F u false) i ∨ Active R (branch F u true) i := by
@@ -451,15 +441,15 @@ open OrderedFamily
 /-- For a chain of monotone Boolean functions, give each relevant variable `i` of
 local degree at most `d i` the integer weight `2 ^ (K - d i)`. If fixing `C` to
 zero kills every member taking zero to zero, at least `2 ^ (K - C.card)` units
-remain. Even if `C.card > K` this leaves one unit. The set `t` may be any subset
-of the active variables. -/
+remain. Degrees and certificate sizes above `K` still contribute one unit. The set
+`t` may be any subset of the active variables. -/
 theorem sum_pow_le_of_isChain [Nontrivial R]
     (hF : IsChain (· ≤ ·) (F : Set ((ι → Bool) → Bool))) (hm : ∀ f ∈ F, Monotone f)
     (hb : ∀ f ∈ F, bitVal R ∘ f ∈ lowDegree R ι K)
     (hk : ∀ f ∈ F, f ⊥ = false → ∀ x, (∀ i ∈ C, x i = false) → f x = false)
     {t : Finset ι}
     (ha : ∀ i ∈ t, ∃ f ∈ F, ∃ x, f (update x i true) ≠ f (update x i false))
-    (d : ι → ℕ) (hd : ∀ i ∈ t, 0 < d i ∧ d i ≤ K ∧
+    (d : ι → ℕ) (hd : ∀ i ∈ t, 0 < d i ∧
       ∀ f ∈ F, coordDiff i (bitVal R ∘ f) ∈ lowDegree R ι (d i - 1)) :
     (∑ i ∈ t, 2 ^ (K - d i)) + 2 ^ (K - C.card) ≤ 2 ^ K := by
   obtain ⟨s, hs, dep⟩ := commonSupport (R := R) (F := F) (K := K) hb (C ∪ t)
@@ -468,11 +458,17 @@ theorem sum_pow_le_of_isChain [Nontrivial R]
   let w := fun i => if i ∈ t then 2 ^ (K - d i) else 0
   have hp (i : ι) (_ : i ∈ s) : Pay R F K i (w i) := by
     by_cases hi : i ∈ t
-    · obtain ⟨h0, h1, hcap⟩ := hd i hi
+    · obtain ⟨h0, hcap⟩ := hd i hi
       obtain ⟨f, hf, x, hx⟩ := ha i hi
-      refine .inr ⟨⟨f, hf, x, ?_⟩, d i - 1, by omega, ?_, hcap⟩
-      · exact coordDiff_bitVal_ne_zero_iff.mpr hx
-      · simp [w, hi, show K - 1 - (d i - 1) = K - d i by omega]
+      have hn := (coordDiff_bitVal_ne_zero_iff (R := R)).mpr hx
+      have hK : K ≠ 0 := fun e => hn ((coordDiff_mem_lowDegree (hb f hf) i).1 e x)
+      refine .inr ⟨⟨f, hf, x, hn⟩, min (d i) K - 1, by omega, ?_, ?_⟩
+      · simp [w, hi, show K - 1 - (min (d i) K - 1) = K - d i by omega]
+      · rcases le_total (d i) K with h | h
+        · rw [min_eq_left h]
+          exact hcap
+        · rw [min_eq_right h]
+          exact fun g hg => (coordDiff_mem_lowDegree (hb g hg) i).2
     · exact .inl (by simp [w, hi])
   have h := upper ⟨hm, dep, hF⟩ hb hcs hk w hp
   have he : s.filter (· ∈ t) = t := by
@@ -491,10 +487,10 @@ theorem card_le_of_isChain_lowDegree [Nontrivial R]
     t.card + 1 ≤ 2 ^ K := by
   obtain ⟨s, _, dep⟩ := commonSupport (R := R) (F := F) (K := K) hb ∅
   have o : Nested s F := ⟨hm, dep, hF⟩
-  have hd (i : ι) (hi : i ∈ t) : 0 < K ∧ K ≤ K ∧
+  have hd (i : ι) (hi : i ∈ t) : 0 < K ∧
       ∀ f ∈ F, coordDiff i (bitVal R ∘ f) ∈ lowDegree R ι (K - 1) := by
     obtain ⟨f, hf, x, hx⟩ := ha i hi
-    refine ⟨Nat.pos_of_ne_zero fun e => ?_, le_rfl,
+    refine ⟨Nat.pos_of_ne_zero fun e => ?_,
       fun g hg => (coordDiff_mem_lowDegree (hb g hg) i).2⟩
     have he := (coordDiff_mem_lowDegree (hb f hf) i).1 e x
     exact (coordDiff_bitVal_ne_zero_iff.mpr hx) he

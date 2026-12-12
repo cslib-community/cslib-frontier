@@ -39,9 +39,9 @@ open Function Finset
 variable {ι R : Type*} [CommRing R] {d : ℕ} {f : (ι → Bool) → R}
 
 /-- Replacing inputs by constants or input bits preserves a degree bound. -/
-theorem subst_mem_lowDegree (h : f ∈ lowDegree R ι d) (T : (ι → Bool) → ι → Bool)
+theorem subst_mem_lowDegree {κ : Type*} (h : f ∈ lowDegree R ι d) (T : (κ → Bool) → ι → Bool)
     (ht : ∀ i, (∃ c, ∀ x, T x i = c) ∨ (∃ j, ∀ x, T x i = x j)) :
-    (fun x => f (T x)) ∈ lowDegree R ι d := by
+    (fun x => f (T x)) ∈ lowDegree R κ d := by
   refine comp_mem_lowDegree (φ := T) ?_ h
   intro i
   rcases ht i with ⟨c, hc⟩ | ⟨j, hj⟩

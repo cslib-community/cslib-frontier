@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
 import Mathlib.Data.List.Permutation
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Nat.Choose.Basic
 
 /-!
 # Hitting polynomial supports with maximal chains
@@ -117,9 +114,9 @@ private theorem Count.bundle (l : List β) (hl : l.Nodup) (T : β → α → Pro
   exact hm i hi w ht
 
 private theorem all_orders {s : List ι} (hs : s.Nodup) :
-    Count (Nat.factorial s.length) 1 (fun l : List ι => l.Perm s ∧ True) :=
+    Count (Nat.factorial s.length) 1 (fun l : List ι => l.Perm s) :=
   ⟨s.permutations, nodup_permutations s hs,
-    fun _ h => ⟨mem_permutations.mp h, trivial⟩, by simp [length_permutations]⟩
+    fun _ h => mem_permutations.mp h, by simp [length_permutations]⟩
 
 private theorem concatOrders {p q : List ι} (hp : p.Nodup) (hq : q.Nodup) :
     Count (Nat.factorial p.length * Nat.factorial q.length) 1
@@ -131,16 +128,16 @@ private theorem concatOrders {p q : List ι} (hp : p.Nodup) (hq : q.Nodup) :
     apply Count.bundle ws hn T
     · intro a _
       apply (all_orders hq).map (fun b => a ++ b)
-      · exact fun b hb => ⟨b, hb.1, rfl⟩
+      · exact fun b hb => ⟨b, hb, rfl⟩
       · exact fun b c _ _ he => append_inj_right he rfl
     · intro a ha l ht
       obtain ⟨b, hb, hb'⟩ := ht
-      exact ⟨a, b, (hw a ha).1, hb, hb'⟩
+      exact ⟨a, b, hw a ha, hb, hb'⟩
     · intro a ha b hb l ht hu
       obtain ⟨x, _, hx⟩ := ht
       obtain ⟨y, _, hy⟩ := hu
       exact append_inj_left (hx.symm.trans hy)
-        ((hw a ha).1.length_eq.trans (hw b hb).1.length_eq.symm)
+        ((hw a ha).length_eq.trans (hw b hb).length_eq.symm)
   obtain ⟨l, hd, he, hl⟩ := aux
   rw [Nat.one_mul] at hs
   exact ⟨l, hd, he, Nat.le_trans (Nat.mul_le_mul_right _ hs) hl⟩
