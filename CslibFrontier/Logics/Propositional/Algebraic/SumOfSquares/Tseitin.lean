@@ -994,7 +994,12 @@ private theorem scaleSubst_summand_mem_cone [LinearOrder R] [IsStrictOrderedRing
     mul_nonneg hw (pow_nonneg (by norm_num) _)
   have hprod_sos := prod_mem_cone t.factors (fun _ => 2 * K) fun f hf => (hineq f (hfac hf)).2
   rw [Finset.sum_const, nsmul_eq_mul] at hprod_sos
-  have hsmul := mul_mem_cone (nonneg_mul_sq_mem_cone hc_nonneg le_rfl) hprod_sos
+  have hsq_sos :
+      C (t.weight * (2 : R) ^ (d - (2 * b + s) + 2 * K * (d - s))) *
+          (scaleSubst b t.base) ^ 2 ∈
+        cone (∅ : Set (MvPolynomial E R)) {g | g ∈ F} (2 * (scaleSubst b t.base).totalDegree) :=
+    nonneg_mul_sq_mem_cone hc_nonneg le_rfl
+  have hsmul := mul_mem_cone hsq_sos hprod_sos
   have hdeg_final : 2 * (scaleSubst b t.base).totalDegree + s * (2 * K) ≤ 2 * K * d := by
     have hsb := scaleSubst_totalDegree_le b t.base
     have h2K : 2 * b ≤ 2 * K * (2 * b) := Nat.le_mul_of_pos_left _ (by omega)
