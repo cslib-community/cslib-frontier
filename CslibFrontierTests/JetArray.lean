@@ -33,10 +33,16 @@ open Turing MultiTapeTM
 
 /-! ### Shared rectangular table lookup and tabulation (`PolyTime.Int.Table`) -/
 
--- Wire-layout witness for `encTableIndex` (`#4385`, Rule 5).
-example {α : Type} (encCtx : α ↪ List Bool) (p : TableIndex α) :
-    encTableIndex encCtx p =
-      encProd encCtx (encProd encUnary encUnary) (p.ctx, p.row, p.col) := rfl
+-- Bidirectional polynomial-time transport between the pre-migration left-grouped tuple encoding
+-- `encProd (encProd encCtx encUnary) encUnary` and `encTableIndex encCtx` (`#4385`, Rule 5).
+example {α : Type} (encCtx : α ↪ List Bool) :
+    ComputableInPolyTime
+      (fun p : (α × ℕ) × ℕ => (⟨p.1.1, p.1.2, p.2⟩ : TableIndex α))
+      (encProd (encProd encCtx encUnary) encUnary) (encTableIndex encCtx) ∧
+    ComputableInPolyTime
+      (fun p : TableIndex α => ((p.ctx, p.row), p.col))
+      (encTableIndex encCtx) (encProd (encProd encCtx encUnary) encUnary) :=
+  ⟨by fun_prop, by fun_prop⟩
 
 -- Executable `DecidableEq` on `TableIndex ℕ` distinguishes distinct row/column indices.
 example :
