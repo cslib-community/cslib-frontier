@@ -12,7 +12,7 @@ public import Mathlib.Algebra.Ring.Parity
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Combinatorics.Additive.AP.Three.Defs
-public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Data.ZMod.Defs
 
 import CslibFrontier.Foundations.Algebra.Group.AddChar
 import CslibFrontier.Foundations.Analysis.Fourier.Product
@@ -333,12 +333,6 @@ lemma two_mul_halfMod {M : ℕ} (hodd : Odd M) : (2 : ZMod M) * halfMod M = 1 :=
 def halfG {n M : ℕ} (x : Vec n M) : Vec n M := fun i => halfMod M * x i
 
 def twiceG {n M : ℕ} (x : Vec n M) : Vec n M := x + x
-
-lemma halfG_add {n M : ℕ} (x y : Vec n M) : halfG (x + y) = halfG x + halfG y := by
-  ext i; simp only [halfG, Pi.add_apply, mul_add]
-
-lemma halfG_neg {n M : ℕ} (x : Vec n M) : halfG (-x) = -halfG x := by
-  ext i; simp only [halfG, Pi.neg_apply, mul_neg]
 
 lemma halfG_twiceG {n M : ℕ} (hodd : Odd M) (x : Vec n M) : halfG (twiceG x) = x := by
   ext i
@@ -844,7 +838,7 @@ lemma sum_indSet_mul_subset {n M : ℕ} {A B : Finset (Vec n M)} (hsub : A ⊆ B
 
 /-- `L^q` average norm bound `≤ √2` for a scaled indicator `α⁻¹ * indSet A (g x)` when
 `p = 2 * ⌈log₂(2 / α)⌉`, `p.HolderConjugate q`, and `(1 / |S|) ∑_{x ∈ S} 1_A(g x) ≤ α`. -/
-lemma lp_norm_scaled_indSet_le_sqrt_two {n M : ℕ} {ι : Type*} {S : Finset ι} (hS : S.Nonempty)
+lemma lp_norm_scaled_indSet_le_sqrt_two {n M : ℕ} {ι : Type*} {S : Finset ι}
     {A : Finset (Vec n M)} {g : ι → Vec n M} {α q : ℝ}
     (hα_pos : 0 < α) (hα_le1 : α ≤ 1)
     (hpq : (((2 * Nat.ceil (Real.logb 2 (2 / α)) : ℕ) : ℝ)).HolderConjugate q)
@@ -1537,7 +1531,6 @@ lemma lemma_2_2_shift_holder {n M : ℕ} [NeZero M] (hodd : Odd M)
   have hp₁_pos : (0 : ℝ) < (p₁ : ℝ) := Nat.cast_pos.mpr (by omega)
   have hp₁_gt1 : (1 : ℝ) < (p₁ : ℝ) := by exact_mod_cast (by omega : 1 < p₁)
   have hpq := Real.HolderConjugate.conjExponent hp₁_gt1
-  have hprod_ne : (B₄ ×ˢ B₃).Nonempty := hB₄_ne.product hB₃_ne
   have hhold := Finset.expect_mul_le_rpow_mul_rpow (B₄ ×ˢ B₃)
     (f := fun p : Vec n M × Vec n M => |φ (twiceG p.fst + twiceG p.snd)|)
     (g := fun p : Vec n M × Vec n M => α₃⁻¹ * indSet A₃ (p.snd + p.fst))
@@ -1557,7 +1550,7 @@ lemma lemma_2_2_shift_holder {n M : ℕ} [NeZero M] (hodd : Odd M)
           rw [sum_const, nsmul_eq_mul]
           dsimp only [α₃]
           field_simp [hB₄_pos.ne', hB₃_pos.ne']
-  have hLq_le := lp_norm_scaled_indSet_le_sqrt_two hprod_ne hα₃_pos hα₃_le1 hpq havg_ind
+  have hLq_le := lp_norm_scaled_indSet_le_sqrt_two hα₃_pos hα₃_le1 hpq havg_ind
   have hLp_gt : (1 / 2 : ℝ) <
       ((1 / ((B₄ ×ˢ B₃).card : ℝ)) *
           ∑ p ∈ B₄ ×ˢ B₃, |φ (twiceG p.fst + twiceG p.snd)| ^ (p₁ : ℝ)) ^ (1 / (p₁ : ℝ)) := by
@@ -1633,7 +1626,6 @@ lemma lemma_2_2_alignment_and_holder {n M : ℕ} [NeZero M] (hodd : Odd M)
   set B₀ := bohr Γ ρ
   set B₂ := bohr Γ ρ₂
   set B₃ := bohr Γ ρ₃
-  set B₄ := bohr Γ ρ₄
   set d : ℝ := (Γ.card : ℝ)
   set D : ℝ := max (1 : ℝ) d
   set α : ℝ := ((A ∩ B₀).card : ℝ) / (B₀.card : ℝ)
@@ -1641,7 +1633,6 @@ lemma lemma_2_2_alignment_and_holder {n M : ℕ} [NeZero M] (hodd : Odd M)
   obtain ⟨hB₀_ne, hB₀_pos⟩ := bohr_nonempty_and_card_pos Γ hreg.left.le
   obtain ⟨hB₂_ne, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂)
   obtain ⟨hB₃_ne, hB₃_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₃.left.le
-  obtain ⟨hB₄_ne, hB₄_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₄.left.le
   have hα_le1 : α ≤ 1 := subset_density_le_one inter_subset_right hB₀_ne
   -- Check early density increment cases.
   by_cases hinc2 : ∃ x₀ ∈ B₀, (1 + (2 : ℝ) ^ (-22 : ℤ)) * α ≤
@@ -1656,7 +1647,6 @@ lemma lemma_2_2_alignment_and_holder {n M : ℕ} [NeZero M] (hodd : Odd M)
   -- Step 1: Three-scale alignment.
   set η₂ : ℝ := (2 : ℝ) ^ (-25 : ℤ) * α / (200 * D)
   set η₃ : ℝ := (2 : ℝ) ^ (-7 : ℤ) * α / (200 * D)
-  set η₄ : ℝ := (2 : ℝ) ^ (-7 : ℤ) * α ^ 2 / (200 * D)
   have hη₂_le : η₂ ≤ 1 / (100 * D) := by
     dsimp only [η₂]
     rw [div_le_div_iff₀ (by positivity) (by positivity)]
@@ -2895,7 +2885,7 @@ lemma croot_sisask_ap_step {n M : ℕ} [NeZero M]
       simpa only [mul_one, sum_const, nsmul_eq_mul] using
         sum_indSet_mul_subset hS_sub (fun _ => (1 : ℝ))
     rw [hsum, one_div_mul_eq_div]
-  have hLq := lp_norm_scaled_indSet_le_sqrt_two hR_ne hσ_pos hσ_le1 hpq havg_ind
+  have hLq := lp_norm_scaled_indSet_le_sqrt_two hσ_pos hσ_le1 hpq havg_ind
   have hhold := Finset.expect_mul_le_rpow_mul_rpow R
     (f := fun x => |ψ (x + w) - ψ x|) (g := fun x => σ⁻¹ * indSet S x)
     (fun _ _ => abs_nonneg _) (fun _ _ => mul_nonneg (by positivity) (indSet_nonneg _ _)) hpq
@@ -3854,9 +3844,6 @@ lemma bohr_shell_conv_errors {n M : ℕ} [NeZero M] (hodd : Odd M)
   set f₂ : Vec n M → ℝ := fun x => a₂ x - indSet B₂ x
   set F : Vec n M → ℝ := convG f₂ (indProb B_new)
   set Dfn : Vec n M → ℝ := convG a₂ (indProb B_new)
-  set d : ℝ := (Γ.card : ℝ)
-  set D : ℝ := max (1 : ℝ) d
-  obtain ⟨_, hd_le_D, hD_pos⟩ := max_one_card_bounds Γ
   obtain ⟨hB₂_ne, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂)
   obtain ⟨hB_new_ne, _⟩ := bohr_nonempty_and_card_pos (Γ.image halfG ∪ Λ) hreg_new.left.le
     (B := B_new)
@@ -4005,11 +3992,8 @@ lemma lemma_2_6_step3_density_increment {n M : ℕ} [NeZero M] (hodd : Odd M)
   set B₂m := bohr Γ (ρ₂ - 2 * ρ_new)
   set B₂p := bohr Γ (ρ₂ + 2 * ρ_new)
   have hB₂m_sub : B₂m ⊆ B₂p := bohr_mono Γ (by linarith [hreg_new.left])
-  have hshell_err := bohr_shell_conv_errors hodd hreg₂ hreg_new hA₂_sub hα₂_pos hρ_new_shell
-  change (∀ x ∈ B₂m, F x = Dfn x - 1) ∧ (∀ x, x ∉ B₂p → F x = 0) ∧
-      (1 / (B₂.card : ℝ)) * ∑ x ∈ B₂p \ B₂m, (F x) ^ 2 ≤ (2 : ℝ) ^ (-22 : ℤ) ∧
-      -(2 : ℝ) ^ (-22 : ℤ) ≤ (1 / (B₂.card : ℝ)) * ∑ x ∈ B₂m, (Dfn x - 1) at hshell_err
-  obtain ⟨hF_on_B2m, hF_out, hL2_shell, hL1_B2m⟩ := hshell_err
+  obtain ⟨hF_on_B2m, hF_out, hL2_shell, hL1_B2m⟩ :=
+    bohr_shell_conv_errors hodd hreg₂ hreg_new hA₂_sub hα₂_pos hρ_new_shell
   have hDfn_nn : ∀ x, 0 ≤ Dfn x := fun x =>
     convG_nonneg (fun u => mul_nonneg (by positivity) (indSet_nonneg _ _)) (indProb_nonneg B_new) x
   -- Step 3c: Deduce `∑_{x ∈ B₂m} D(x) (D(x) - 1 - 2^{-20}) > 0`, pick `x_* ∈ B₂m`.
@@ -4017,10 +4001,12 @@ lemma lemma_2_6_step3_density_increment {n M : ℕ} [NeZero M] (hodd : Odd M)
       (1 / (B₂.card : ℝ)) * ∑ x ∈ B₂m, (Dfn x - 1) ^ 2 := by
     rw [show ∑ x : Vec n M, (F x) ^ 2 =
         ∑ x ∈ B₂m, (Dfn x - 1) ^ 2 + ∑ x ∈ B₂p \ B₂m, (F x) ^ 2 by
-      rw [← sum_subset (subset_univ B₂p) fun x _ hx => by rw [hF_out x hx, zero_pow (by norm_num)],
+      rw [← sum_subset (subset_univ B₂p) fun x _ hx =>
+          (congrArg (· ^ 2) (hF_out x hx)).trans (zero_pow (by norm_num)),
         ← union_sdiff_of_subset hB₂m_sub, sum_union disjoint_sdiff_self_right,
         union_sdiff_of_subset hB₂m_sub]
-      exact congrArg (· + _) (sum_congr rfl fun x hx => by rw [hF_on_B2m x hx]), mul_add] at hL2_gt
+      exact congrArg (· + _)
+        (sum_congr rfl fun x hx => congrArg (· ^ 2) (hF_on_B2m x hx)), mul_add] at hL2_gt
     linarith
   have hD_avg_le1 : (1 / (B₂.card : ℝ)) * ∑ x ∈ B₂m, Dfn x ≤ 1 := by
     have h2 : ∑ x : Vec n M, Dfn x = (B₂.card : ℝ) := by
@@ -4041,15 +4027,10 @@ lemma lemma_2_6_step3_density_increment {n M : ℕ} [NeZero M] (hodd : Odd M)
         (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (-20 : ℤ))
       linarith [show (2 : ℝ) ^ (-20 : ℤ) < (2 : ℝ) ^ (-19 : ℤ) - 2 * (2 : ℝ) ^ (-22 : ℤ) by
         norm_num]
-    have hmul := mul_pos hB₂_pos hgt0
-    rwa [← mul_assoc, mul_one_div_cancel hB₂_pos.ne', one_mul] at hmul
+    exact pos_of_mul_pos_right hgt0 (by positivity)
   obtain ⟨xStar, _, hxStar_gt⟩ := exists_lt_of_sum_lt (s := B₂m) (f := fun _ => (0 : ℝ))
     (g := fun x => Dfn x * (Dfn x - (1 + (2 : ℝ) ^ (-20 : ℤ)))) (by rwa [sum_const_zero])
-  have hDx_gt : 1 + (2 : ℝ) ^ (-20 : ℤ) < Dfn xStar := by
-    by_contra hle
-    push Not at hle
-    linarith [mul_nonpos_of_nonneg_of_nonpos (hDfn_nn xStar)
-      (show Dfn xStar - (1 + (2 : ℝ) ^ (-20 : ℤ)) ≤ 0 by linarith)]
+  have hDx_gt : 1 + (2 : ℝ) ^ (-20 : ℤ) < Dfn xStar := by nlinarith [hDfn_nn xStar]
   -- Identify `Dfn xStar = α₂⁻¹ * |A₂ ∩ (xStar + B_new)| / |B_new|` using `B_new = -B_new`.
   have hDx_eq : Dfn xStar =
       α₂⁻¹ * (((A₂ ∩ B_new.image (· + xStar)).card : ℝ) / (B_new.card : ℝ)) := by
@@ -4072,14 +4053,10 @@ lemma lemma_2_6_step3_density_increment {n M : ℕ} [NeZero M] (hodd : Odd M)
       simp only [indSet, sum_ite, filter_mem_eq_inter, inter_comm, sum_const, nsmul_eq_mul,
         mul_one, mul_zero, add_zero], one_div_mul_eq_div]
   refine ⟨xStar, ?_⟩
-  rw [hDx_eq] at hDx_gt
-  have hmul := mul_lt_mul_of_pos_left hDx_gt hα₂_pos
+  have hmul := mul_lt_mul_of_pos_left (hDx_eq ▸ hDx_gt) hα₂_pos
   rw [← mul_assoc, mul_inv_cancel₀ hα₂_pos.ne', one_mul] at hmul
-  have hprod : (1 + (2 : ℝ) ^ (-22 : ℤ)) <
-      (1 - (2 : ℝ) ^ (-21 : ℤ)) * (1 + (2 : ℝ) ^ (-20 : ℤ)) := by norm_num
-  have hstep1 := mul_lt_mul_of_pos_right hprod hα_pos
-  have hstep2 := mul_lt_mul_of_pos_right hα₂_lo (by norm_num : (0 : ℝ) < 1 + (2 : ℝ) ^ (-20 : ℤ))
-  exact (hstep1.trans_eq (by ring)).trans (hstep2.trans hmul)
+  norm_num at hmul hα₂_lo ⊢
+  linarith
 
 /-! ### Section 8: Theorem 2.7 — Constant Chain, Density-Increment Iteration, & Master Threshold -/
 
