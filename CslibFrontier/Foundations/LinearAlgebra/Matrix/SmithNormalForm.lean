@@ -8,9 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.LinearAlgebra.HermiteNormalFormPIDModulesAndJordanChevalley
+public import CslibFrontier.Foundations.LinearAlgebra.HermiteNormalForm.HermiteAndSmith
+public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
+import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+import Mathlib.RingTheory.Ideal.BigOperators
 
 /-!
 # Smith Normal Form, Determinantal Divisors, and Lattice Consequences
@@ -21,7 +24,7 @@ characterization and uniqueness up to unit associates, and its classical Diophan
 consequences.
 
 Building on `smith_normal_form_pid` and `smithDiagMatrix` from
-`CslibFrontier.Foundations.LinearAlgebra.HermiteNormalFormPIDModulesAndJordanChevalley` and
+`CslibFrontier.Foundations.LinearAlgebra.HermiteNormalForm.HermiteAndSmith` and
 `Matrix.det_mul_eq_sum_powersetCard` from
 `CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet`,
 this module provides full-length `Fin (min m n)` Smith diagonal factorizations (allowing trailing
