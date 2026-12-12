@@ -13,27 +13,13 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Complexity
-import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LinearNondeterministicTime.FrameCheck
-import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LinearNondeterministicTime.TapeReplay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OOptionPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
-import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -73,7 +59,7 @@ and zero dependence on dishonest frame lengths:
 
 The internal record encodings `encDescTape`, `encInTapeCheckIn`, `encWorkLoopState`, and
 `encValidTranscriptIn` are generated with `enc_structure` and match their right-nested `encProd`
-tuple layouts bit-for-bit (checked by the hierarchy encoding-guard tests).
+tuple layouts bit-for-bit (checked by in-module `rfl` regression guards).
 -/
 
 public section
@@ -424,15 +410,6 @@ private lemma checkCtrl_inO :
 
 /-! ### Streaming input-tape and work-tape verification certificates -/
 
-private lemma streamEmit_const_singleton {α σ β : Type} (encB : β ↪ List Bool)
-    (f : σ × α → β) (s : σ) (xs : List α) :
-    encList encB (xs.map fun a => f (s, a)) =
-      streamEmit Prod.fst (fun q => encList encB [f q]) s xs := by
-  induction xs with
-  | nil => rfl
-  | cons a xs ih =>
-    rw [List.map_cons, encList_cons, streamEmit, encList_cons, encList_nil, List.append_nil, ih]
-
 /-- Shared `16 ^ d` scaling arithmetic for `checkInTape_inO` and `checkWorkTapeAt_inO`. -/
 private lemma stream_lMax16_bounds {d L A len N M : ℕ}
     (hl : L + 1 ≤ 16 * A) (hA : 1 ≤ A) :
@@ -461,45 +438,27 @@ private lemma checkInTape_inO :
       (fun q : Desc × List Bool => [inOpOfFrame q.1 q.2])
       (encProd eDesc encBits) (encList encInOp) := by
     polytime [inOpOfFrame]
-  let lMax (q : Desc × List (List Bool)) : ℕ := (eDesc q.1).length + listMax List.length q.2 + 9
-  obtain ⟨d, hextr⟩ := ComputableInO.streamFold
-    (encA := encBits) (encS := eDesc) (encB := encInOp) (encIn := encProd eDesc (encList encBits))
-    Prod.fst Prod.snd (fun _ => rfl)
-    (next := Prod.fst) (emit := fun q => [inOpOfFrame q.1 q.2])
-    (g := fun q => q.2.map (inOpOfFrame q.1))
-    (ComputableInPolyTime.fst eDesc encBits) hemit
-    (fun q => streamEmit_const_singleton encInOp (fun r => inOpOfFrame r.1 r.2) q.1 q.2)
-    (lMax := lMax) (B := fun q => q.2.length) 1
-    (fun q j _ => by
-      simp only [streamState, List.foldl_fixed, lMax]
-      omega)
-    (fun q j hj => by
-      have h1 : q.2[j].length ≤ listMax List.length q.2 :=
-        le_listMax (f := List.length) (List.getElem_mem hj)
-      enc_len [lMax])
-    ⟨9, fun q => by
-      dsimp only
-      rw [length_encList_encInOp, List.length_map]
-      omega⟩
+  obtain ⟨d, hextr_raw⟩ := computableInO_streamFlatMapWith
+    (encP := eDesc) (encA := encBits) (encB := encInOp)
+    (fun q : Desc × List Bool => [inOpOfFrame q.1 q.2]) hemit
+  have hextr := hextr_raw.of_enc_eq (encC := encList encInOp)
+    (g := fun q : Desc × List (List Bool) => q.2.map (inOpOfFrame q.1)) fun q =>
+      congrArg (encList encInOp) (by
+        induction q.2 with
+        | nil => rfl
+        | cons _ _ ih => simp [ih])
   have hops := hextr.comp ((encInTapeCheckIn_desc_inO.prod encInTapeCheckIn_trace_inO).mono
     (T' := fun p => (encInTapeCheckIn p).length) (S' := fun p => (encInTapeCheckIn p).length)
     4 (fun _ => by omega) (fun _ => by omega))
   have hfull := simInTape_inO.comp_linear (encInTapeCheckIn_rawIn_inO.prod hops)
-  refine ⟨d, (hfull.of_enc_eq fun _ => rfl).mono (16 ^ d + 64) (fun p => ?_) (fun p => ?_)⟩
+  refine ⟨d, (hfull.of_enc_eq fun _ => rfl).mono 16 (fun p => ?_) (fun p => ?_)⟩
   all_goals
-    have hlMax : lMax (p.desc, p.trace) + 1 ≤
-        16 * ((eDesc p.desc).length + listMax List.length p.trace + 1) := by
-      dsimp only [lMax]
-      omega
-    obtain ⟨hmul, hpow_le, hp2_le, h16, hbig⟩ := stream_lMax16_bounds (d := d)
-      (L := lMax (p.desc, p.trace)) (A := (eDesc p.desc).length + listMax List.length p.trace + 1)
-      (len := p.trace.length) (N := (encInTapeCheckIn p).length)
-      (M := 64) hlMax (Nat.succ_pos _)
-    dsimp only at hbig ⊢
-  · have hlen_p : (encProd eDesc (encList encBits) (p.desc, p.trace)).length ≤
+    have hlen_p : (encProd eDesc (encList encBits) (p.desc, p.trace)).length ≤
         2 * (encInTapeCheckIn p).length := by enc_len [encInTapeCheckIn_apply]
+    dsimp only [encStateStream, encBits_apply]
+    have hlm : listMax (fun a : List Bool => a.length) p.trace = listMax List.length p.trace := rfl
+    rw [hlm]
     omega
-  · omega
 
 private lemma computableInPolyTime_workSymAct :
     ComputableInPolyTime
@@ -541,37 +500,29 @@ private lemma checkWorkTapeAt_inO :
       (fun p => (encProd encDescTape (encList encBits) p).length +
         (p.2.length + 1) *
           ((eDesc p.1.desc).length + p.1.tapeIdx + listMax List.length p.2 + 1) ^ d₃) := by
-  let lMax (q : DescTape × List (List Bool)) : ℕ :=
-    2 * (eDesc q.1.desc).length + q.1.tapeIdx + listMax List.length q.2 + 14
-  obtain ⟨d, hextr⟩ := ComputableInO.streamFold
-    (encA := encBits) (encS := encDescTape) (encB := encWorkOp)
-    (encIn := encProd encDescTape (encList encBits))
-    Prod.fst Prod.snd (fun _ => rfl)
-    (next := Prod.fst) (emit := fun q => [workOpOfFrame q.1.desc q.1.tapeIdx q.2])
-    (g := fun q => q.2.map (workOpOfFrame q.1.desc q.1.tapeIdx))
-    (ComputableInPolyTime.fst encDescTape encBits) computableInPolyTime_workOpOfFrame
-    (fun q => streamEmit_const_singleton encWorkOp
-      (fun r => workOpOfFrame r.1.desc r.1.tapeIdx r.2) q.1 q.2)
-    (lMax := lMax) (B := fun q => q.2.length) 1
-    (fun q j _ => by enc_len [encDescTape_apply, streamState, List.foldl_fixed, lMax])
-    (fun q j hj => by
-      have h1 : q.2[j].length ≤ listMax List.length q.2 :=
-        le_listMax (f := List.length) (List.getElem_mem hj)
-      enc_len [encDescTape_apply, lMax])
-    ⟨13, fun q => by
-      dsimp only
-      rw [length_encList_encWorkOp, List.length_map]
-      omega⟩
+  obtain ⟨d, hextr_raw⟩ := computableInO_streamFlatMapWith
+    (encP := encDescTape) (encA := encBits) (encB := encWorkOp)
+    (fun q : DescTape × List Bool => [workOpOfFrame q.1.desc q.1.tapeIdx q.2])
+    computableInPolyTime_workOpOfFrame
+  have hextr := hextr_raw.of_enc_eq (encC := encList encWorkOp)
+    (g := fun q : DescTape × List (List Bool) => q.2.map (workOpOfFrame q.1.desc q.1.tapeIdx))
+    fun q => congrArg (encList encWorkOp) (by
+      induction q.2 with
+      | nil => rfl
+      | cons _ _ ih => simp [ih])
   have hfull := simWorkTape_inO.comp_linear hextr
   refine ⟨d, (hfull.of_enc_eq fun _ => rfl).mono (16 ^ d + 16) (fun p => ?_) (fun p => ?_)⟩
   all_goals
-    clear hextr hfull
-    have hlMax : lMax p + 1 ≤
+    clear hextr hextr_raw hfull
+    dsimp only [encStateStream, encBits_apply]
+    have hlm : listMax (fun a : List Bool => a.length) p.2 = listMax List.length p.2 := rfl
+    rw [hlm]
+    have hlMax : (encDescTape p.1).length + listMax List.length p.2 + 1 ≤
         16 * ((eDesc p.1.desc).length + p.1.tapeIdx + listMax List.length p.2 + 1) := by
-      dsimp only [lMax]
-      omega
+      enc_len [encDescTape_apply]
     obtain ⟨hmul, hpow_le, hp2_le, h16, hbig⟩ := stream_lMax16_bounds (d := d)
-      (L := lMax p) (A := (eDesc p.1.desc).length + p.1.tapeIdx + listMax List.length p.2 + 1)
+      (L := (encDescTape p.1).length + listMax List.length p.2)
+      (A := (eDesc p.1.desc).length + p.1.tapeIdx + listMax List.length p.2 + 1)
       (len := p.2.length) (N := (encProd encDescTape (encList encBits) p).length)
       (M := 16) hlMax (Nat.succ_pos _)
     omega

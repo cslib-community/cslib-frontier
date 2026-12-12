@@ -17,7 +17,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Ba
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Complexity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Correct
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Hardwire
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.DescriptionLookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -226,50 +228,6 @@ control/table/output consistency, input-tape replay, and all `d.tapes` work-tape
 
 /-! ### Soundness: `validTranscript` implies `Universal.simulate` accepts -/
 
-private lemma stepOut_halted_iterate (d : Desc) (x : List ℕ) (r : ℕ) (p : SCfg × List ℕ)
-    (hp : p.1.state = none) :
-    (stepOut d x)^[r] p = p := by
-  induction r with
-  | zero => rfl
-  | succ r ihr =>
-    rw [Function.iterate_succ_apply]
-    have h1 : stepOut d x p = p := by
-      rcases p with ⟨⟨st, ip, wt⟩, out⟩
-      dsimp only at hp
-      subst hp
-      simp only [stepOut, Universal.step, Option.toList_none, List.append_nil]
-    rw [h1, ihr]
-
-private lemma stepOut_halted_of_le (d : Desc) (x : List ℕ) {m T : ℕ} (p : SCfg × List ℕ)
-    (hle : m ≤ T) (hhalt : ((stepOut d x)^[m] p).1.state = none) :
-    (stepOut d x)^[T] p = (stepOut d x)^[m] p := by
-  have hsplit : T = (T - m) + m := by omega
-  rw [hsplit, Function.iterate_add_apply, stepOut_halted_iterate _ _ _ _ hhalt]
-
-private lemma applyTapes_length (ts : List Tape) (as : List (Option (Option ℕ) × SignType)) :
-    (applyTapes ts as).length = ts.length := by
-  induction ts generalizing as with
-  | nil => rfl
-  | cons t ts iht =>
-    cases as with
-    | nil => rfl
-    | cons a as => simp [applyTapes, iht]
-
-private lemma applyTapes_getD (ts : List Tape) (as : List (Option (Option ℕ) × SignType)) (i : ℕ)
-    (hi : i < ts.length) (hia : i < as.length) :
-    (applyTapes ts as).getD i .blank = (ts.getD i .blank).apply (as.getD i (none, 0)) := by
-  induction ts generalizing as i with
-  | nil => exact absurd hi (Nat.not_lt_zero _)
-  | cons t ts iht =>
-    cases as with
-    | nil => exact absurd hia (Nat.not_lt_zero _)
-    | cons a as =>
-      cases i with
-      | zero => rfl
-      | succ i' =>
-        simpa [applyTapes] using iht as i' (Nat.lt_of_succ_lt_succ hi)
-          (Nat.lt_of_succ_lt_succ hia)
-
 private lemma ctrlStep_foldl_ok_false (zs : List (List Bool)) (s : CtrlState) (hs : s.ok = false) :
     (zs.foldl (fun s f => ctrlStep (s, f)) s).ok = false := by
   induction zs generalizing s with
@@ -358,7 +316,7 @@ private lemma simulate_step_workTapes {d : Desc} {raw : List Bool} {sc : SCfg} {
       (sc.workTapes.getD j.val .blank).head + ((act.workTapes.getD j.val (none, 0)).2 : ℤ) := by
   have happly_getD : (act.apply (raw.map eBit) sc).workTapes.getD j.val .blank =
       (sc.workTapes.getD j.val .blank).apply (act.workTapes.getD j.val (none, 0)) :=
-    applyTapes_getD sc.workTapes act.workTapes j.val (by omega) (by omega)
+    getD_applyTapes sc.workTapes act.workTapes (by omega)
   refine ⟨fun z => ?_, ?_⟩
   · simp only [happly_getD, Tape.apply, Tape.cellAt_move, nextWorkTapes]
     have hab : isBitTapeAct (act.workTapes.getD j.val (none, 0)) = true := by
@@ -496,7 +454,7 @@ private lemma simulate_step_of_validTranscript_step {d : Desc} {raw f : List Boo
     rfl
   · rw [hcs.step_eq, ← hinv.out_eq]
     exact OutputSummary.ofList_append out _
-  · simp only [sc', Act.apply, applyTapes_length, hinv.workTapes_len]
+  · simp only [sc', Act.apply, length_applyTapes_eq, hinv.workTapes_len]
   · rw [hpos_next]
     exact hin_s
   · rw [(hwt j).2]
@@ -558,7 +516,7 @@ lemma simulate_eq_accept_of_validTranscript {d : Desc} {raw rawτ : List Bool} {
   have hst_none : ((stepOut d (raw.map eBit))^[τ.length] (init d, [])).1.state = none :=
     hstate_m.trans (Option.isNone_iff_eq_none.mp hnone_fin)
   unfold simulate
-  rw [stepOut_halted_of_le _ _ _ hlen hst_none]
+  rw [Redirect.iterate_stepOut_of_state_eq_none hst_none hlen]
   simp only [List.map_nil] at hout'_eq
   simp only [hout'_eq, hout'_true, hst_none, Option.isNone_none, List.map_cons, List.map_nil]
 
@@ -841,8 +799,7 @@ lemma exists_validTranscript_of_simulate {raw : List Bool} {T : ℕ}
       (init (desc eS eBit tm), [])).1.state = none := Nat.find_spec hex_halt
   have hout_m : ((stepOut (desc eS eBit tm) (raw.map eBit))^[m]
       (init (desc eS eBit tm), [])).2 = [eBit true] := by
-    have h1 := stepOut_halted_of_le (desc eS eBit tm) (raw.map eBit)
-      (init (desc eS eBit tm), []) hm_le hm_halt
+    have h1 := Redirect.iterate_stepOut_of_state_eq_none hm_halt hm_le
     unfold simulate at hsim
     rw [h1] at hsim
     exact congrArg Prod.fst hsim

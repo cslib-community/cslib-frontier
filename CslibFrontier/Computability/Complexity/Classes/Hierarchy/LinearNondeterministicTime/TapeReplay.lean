@@ -126,15 +126,6 @@ lemma encWorkOpFun_inj : Function.Injective encWorkOpFun := by
 /-- Fixed 6-bit embedding of `WorkOp` into `List Bool`. -/
 @[expose] def encWorkOp : WorkOp ↪ List Bool := ⟨encWorkOpFun, encWorkOpFun_inj⟩
 
-/-- Every `encList encWorkOp ops` word has exact length `13 * ops.length`. -/
-lemma length_encList_encWorkOp (ops : List WorkOp) :
-    (encList encWorkOp ops).length = 13 * ops.length := by
-  induction ops with
-  | nil => rfl
-  | cons op ops ih =>
-    have h6 : (encWorkOp op).length = 6 := encWorkOpFun_len op
-    enc_len [ih]
-
 /-- Pure reference semantics for checking a sequence of `WorkOp`s on a single work tape. -/
 @[expose] def simWorkTape : List WorkOp → (ℤ → Option Bool) → ℤ → Bool
   | [], _, _ => true
@@ -465,15 +456,6 @@ lemma encInOpFun_inj : Function.Injective encInOpFun := by
 
 /-- Fixed 4-bit embedding of `InOp` into `List Bool`. -/
 @[expose] def encInOp : InOp ↪ List Bool := ⟨encInOpFun, encInOpFun_inj⟩
-
-/-- Every `encList encInOp ops` word has exact length `9 * ops.length`. -/
-lemma length_encList_encInOp (ops : List InOp) :
-    (encList encInOp ops).length = 9 * ops.length := by
-  induction ops with
-  | nil => rfl
-  | cons op ops ih =>
-    have h4 : (encInOp op).length = 4 := encInOpFun_len op
-    enc_len [ih]
 
 /-- One-step update of the 1-based input-head position on input `raw`. -/
 @[expose] def nextInPos (raw : List Bool) (p : ℕ) : SignType → ℕ

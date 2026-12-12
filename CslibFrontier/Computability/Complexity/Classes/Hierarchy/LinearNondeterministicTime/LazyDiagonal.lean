@@ -591,13 +591,6 @@ private lemma linHorizonAny_inO {g : ℕ → ℕ}
   obtain ⟨Tbf, Sbf, hTbf, hSbf, hbfO⟩ := hbf_test.exists_computableInO
   exact exists_computableInO_any_enumList hbfO hTbf hSbf hℓ_bf
 
-private lemma undelimit_comp_inO {α : Type} {eA : α ↪ List Bool} {f : α → List Bool}
-    (hf : ComputableInO f eA encBits (fun a => (eA a).length) (fun a => (eA a).length)) :
-    ComputableInO (fun a => undelimit (f a)) eA encBits
-      (fun a => (eA a).length) (fun a => (eA a).length) :=
-  ((ComputableInO.of_linear (.of_undelimit fun _ => rfl)).comp_linear hf).mono 2
-    (fun _ => by omega) (fun _ => by omega)
-
 private lemma fst_length_poly_inO {f : ℕ → ℕ} (hf : ComputableInPolyTime f encNat encNat) :
     ComputableInO (fun p : List Bool × List Bool => f p.1.length)
       (encProd encBits encBits) encNat
@@ -661,14 +654,10 @@ private lemma linLazyBelow_inO {g : ℕ → ℕ}
   -- Phase 1: extract framed subwords `w_desc`, `code`, `v`, and `rawτ` in linear time.
   have hx := ComputableInO.fst encBits encBits
   have hw := ComputableInO.snd encBits encBits
-  have hdrp : ComputableInO dropDelimited encBits encBits List.length List.length :=
-    ComputableInO.of_linear (.of_dropDelimited fun _ => rfl)
-  have hw_desc := undelimit_comp_inO hx
-  have hcode_inO := undelimit_comp_inO hw_desc
-  have hv_inO := undelimit_comp_inO hw
-  have hrawτ_inO := undelimit_comp_inO ((hdrp.comp_linear hw).mono
-    (T' := fun p => (encProd encBits encBits p).length)
-    (S' := fun p => (encProd encBits encBits p).length) 2 (fun _ => by omega) (fun _ => by omega))
+  have hw_desc := hx.undelimit'
+  have hcode_inO := hw_desc.undelimit'
+  have hv_inO := hw.undelimit'
+  have hrawτ_inO := hw.dropDelimited'.undelimit'
   -- Phase 2: compute `linCertLen g (|x| + 1)` and `linBudget g (|x| + 1)` in binary and test `|v|`.
   have hL_nat_pt : ComputableInPolyTime (fun n : ℕ => linCertLen g (n + 1)) encNat encNat := by
     have hf1 : ComputableInPolyTime (fun n : ℕ => scaleF g (n + 1)) encNat encNat :=
@@ -749,8 +738,8 @@ private lemma linLazyVerifier_inO {g : ℕ → ℕ} (K_desc c_H : ℕ)
       (linLazyVerifierCost g K_desc c_H d_tr dd K_bf) := by
   let eP := encProd encBits encBits
   have hx := ComputableInO.fst encBits encBits
-  have hw_desc := undelimit_comp_inO hx
-  have hcode_inO := undelimit_comp_inO hw_desc
+  have hw_desc := hx.undelimit'
+  have hcode_inO := hw_desc.undelimit'
   -- Phase 1: linear-time short-description and horizon tests.
   have hshort_pt : ComputableInPolyTime
       (fun q : ℕ × ℕ => !decide ((q.1 + 1) ^ K_desc ≤ scaleF g q.2))
