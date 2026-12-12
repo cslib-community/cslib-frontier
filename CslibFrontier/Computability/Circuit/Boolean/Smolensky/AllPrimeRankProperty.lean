@@ -154,7 +154,8 @@ theorem pow_two_pow_le_two_mul_ncard_rankTestZMod [Fact p.Prime] (n a : ℕ) :
       rw [← h1, ← hsq, ← hsum]
       exact Matrix.rank_mul_le_left _ _
     have hle :=
-      hfull.trans (Matrix.rank_add_le (zeroSumMatrixMod p a F) (zeroSumMatrixMod p a (ψ F)))
+      hfull.trans (Cslib.ForMathlib.Matrix.rank_add_le
+        (zeroSumMatrixMod p a F) (zeroSumMatrixMod p a (ψ F)))
     simp only [mem_rankTestZMod]
     omega
   have hcard := (Set.ncard_le_ncard

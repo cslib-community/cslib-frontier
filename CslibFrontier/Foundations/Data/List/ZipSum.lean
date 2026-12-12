@@ -22,6 +22,8 @@ Rewrite `((la.zip lb).map f).sum` as a `Finset.range` or `Fin` sum using default
 
 ## Main results
 
+* `List.exists_of_mem_zipWith`: every member of `List.zipWith f l₁ l₂` comes from elements of
+  `l₁` and `l₂`.
 * `List.sum_map_zip_eq_sum_range`: `((la.zip lb).map f).sum` as a `Finset.range` sum over
   `min la.length lb.length`.
 * `List.sum_map_zip_eq_sum_fin`: `((la.zip lb).map f).sum` as a `Fin k` sum when both lists have
@@ -32,6 +34,13 @@ Rewrite `((la.zip lb).map f).sum` as a `Finset.range` or `Fin` sum using default
 public section
 
 namespace List
+
+/-- Every element of `List.zipWith f l₁ l₂` is `f a b` for some `a ∈ l₁` and `b ∈ l₂`. -/
+theorem exists_of_mem_zipWith {α β γ : Type*} {f : α → β → γ} {l₁ : List α} {l₂ : List β}
+    {c : γ} (h : c ∈ List.zipWith f l₁ l₂) : ∃ a ∈ l₁, ∃ b ∈ l₂, f a b = c := by
+  rw [← List.map_uncurry_zip_eq_zipWith, List.mem_map] at h
+  obtain ⟨⟨a, b⟩, hab, rfl⟩ := h
+  exact ⟨a, (List.of_mem_zip hab).1, b, (List.of_mem_zip hab).2, rfl⟩
 
 /-- A sum over `la.zip lb` is a `Finset.range` sum over `min la.length lb.length` using
 defaulted lookups. -/

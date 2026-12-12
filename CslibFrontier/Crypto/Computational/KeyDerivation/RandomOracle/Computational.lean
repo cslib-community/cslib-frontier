@@ -50,7 +50,7 @@ Whereas `CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle` states e
 asymptotic transfer for arbitrary finite nonempty `S` and `T`, as steps toward Theorem 8.10,
 this module constructs the elementary lazy-simulation wrappers `lazyROToListGuess` and
 `lazyROToGuess` over associative-list caches (`Cslib.Probability.cachedSamplerOracle`), proves
-their uniform strict PPT certificates from a word-oracle distinguisher's `IsOraclePPTOn`
+their uniform strict PPT certificates from a function-oracle distinguisher's `IsOraclePPTOn`
 certificate, and derives the asymptotic random-oracle KDF security transfer under the standard
 computational unpredictability assumption `SecretGuessHard`.
 
@@ -65,8 +65,8 @@ computational unpredictability assumption `SecretGuessHard`.
    `encX n : X n ↪ List Bool`. Neither `sample n` nor `info n` is required to be efficiently
    computable; `SecretGuessHard.negligible_roAdvantage` requires only that `encX n (info n s)` has
    polynomial length in `n` on `(sample n).support`.
-2. **Word-oracle distinguishers adapted to typed random-oracle games.** Distinguishers operate on
-   words (`WordRODistinguisher X`) and are adapted to `RODistinguisher` by `toRODistinguisher`,
+2. **Function-oracle distinguishers adapted to typed random-oracle games.** Distinguishers operate
+   on words (`WordRODistinguisher X`) and are adapted to `RODistinguisher` by `toRODistinguisher`,
    answering canonical queries `encS n q` from the typed random oracle `S n → T n` via `encT n` and
    returning `[]` on malformed queries outside `Set.range (encS n)`.
 3. **Fair-coin sampling of digests and query indices.** Because strict-PPT Turing machines flip fair
@@ -88,8 +88,8 @@ computational unpredictability assumption `SecretGuessHard`.
 * `Cslib.Crypto.KeyDerivation.SecretGuessHard`: computational unpredictability of an encoded secret
   source given side information ([BonehShoup2023], Attack Game 8.3 and §8.10.1, p. 326).
 * `Cslib.Crypto.KeyDerivation.WordROInput`, `encWordROInput`, `WordRODistinguisher`,
-  `WordRODistinguisher.IsPPT`, `toRODistinguisher`, `toBitStringRODistinguisher`: word-oracle KDF
-  distinguishers and their typed random-oracle adapters.
+  `WordRODistinguisher.IsPPT`, `toRODistinguisher`, `toBitStringRODistinguisher`: function-oracle
+  KDF distinguishers and their typed random-oracle adapters.
 * `Cslib.Crypto.KeyDerivation.lazyROToListGuess`, `lazyROToGuess`: the elementary lazy-simulation
   list-guessing and singleton-guessing wrappers of Theorem 8.10.
 
@@ -163,7 +163,7 @@ guessers are uniform strict PPT machines reading `(1ⁿ, encX n x)` and writing 
   ∀ A : GuessFamilyAdversary X S, A.IsPPT encX encS →
     Negligible fun n => guessAdvantage (sample n) (info n) (A n)
 
-/-! ### 2. Word-oracle KDF distinguishers and typed random-oracle adapter -/
+/-! ### 2. Function-oracle KDF distinguishers and typed random-oracle adapter -/
 
 /-- Input `(1ⁿ, x, z)` of a `WordRODistinguisher`: the security parameter `n`, the public side
 information `x : X n`, and the candidate key word `z : List Bool`. -/
@@ -188,21 +188,21 @@ enc_structure encWordROInput (encX : ∀ n, X n ↪ List Bool) : WordROInput X w
 
 end WordROInputEncoding
 
-/-- A family of word-oracle KDF distinguishers in the random-oracle model: given the security
+/-- A family of function-oracle KDF distinguishers in the random-oracle model: given the security
 parameter `n`, public side information `x : X n`, and candidate key word `z : List Bool`, it queries
-a single word oracle and outputs a bit. -/
+a single function oracle and outputs a bit. -/
 abbrev WordRODistinguisher (X : ℕ → Type) : Type :=
   (n : ℕ) → X n → List Bool → ProbOracleComp (fun _ : Unit × List Bool => List Bool) Bool
 
 /-- One uniform strict oracle-PPT machine reads `(1ⁿ, x, z)` (`encWordROInput encX`) and interacts
-with the word oracle. -/
+with the function oracle. -/
 @[expose] def WordRODistinguisher.IsPPT {X : ℕ → Type} (encX : ∀ n, X n ↪ List Bool)
     (D : WordRODistinguisher X) : Prop :=
   IsOraclePPTOn (encWordROInput encX) encBool fun y => D y.secParam y.sideInfo y.key
 
-/-- Adapt a word-oracle distinguisher to the typed random-oracle KDF game on `S n` and `T n`: pass
-`encT n t` as the candidate key, answer canonical queries (`decS n q = some s`) by querying `s` and
-encoding the reply with `encT n`, and answer malformed queries (`decS n q = none`) with `[]`. -/
+/-- Adapt a function-oracle distinguisher to the typed random-oracle KDF game on `S n` and `T n`:
+pass `encT n t` as the candidate key, answer canonical queries (`decS n q = some s`) by querying `s`
+and encoding the reply with `encT n`, and answer malformed queries (`decS n q = none`) with `[]`. -/
 @[expose] def toRODistinguisher {X S T : ℕ → Type}
     (decS : ∀ n, List Bool → Option (S n)) (encT : ∀ n, T n ↪ List Bool)
     (D : WordRODistinguisher X) (n : ℕ) : RODistinguisher (X n) (S n) (T n) :=

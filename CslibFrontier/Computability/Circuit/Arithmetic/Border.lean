@@ -226,12 +226,12 @@ variable {n g : ℕ}
 
 /-- A constant truncated below `ε ^ T`. -/
 noncomputable def truncate (T : ℤ) (a : K⸨X⸩) : K[T;T⁻¹] :=
-  (LaurentSeries.exists_laurentPolynomial_coeff_eq a T).choose
+  (RingTheory.LaurentSeries.exists_laurentPolynomial_agree_lt a T).choose
 
 /-- Truncating `a` below `ε ^ T` preserves every coefficient of order `< T`. -/
 theorem coeff_truncate {T : ℤ} (a : K⸨X⸩) {i : ℤ} (hi : i < T) :
-    (LaurentPolynomial.toLaurentSeries (truncate T a)).coeff i = a.coeff i :=
-  (LaurentSeries.exists_laurentPolynomial_coeff_eq a T).choose_spec i hi
+    (RingTheory.LaurentSeries.ofLaurentPolynomial (truncate T a)).coeff i = a.coeff i :=
+  (RingTheory.LaurentSeries.exists_laurentPolynomial_agree_lt a T).choose_spec i hi
 
 /-- The position of a wire in the program order: inputs first, then the gates. -/
 private def wireIndex : Wire n g → ℕ
@@ -245,12 +245,14 @@ private theorem ordGe_trace_sub (p : Program (arithSignature K⸨X⸩) n g) {B T
     (hT : B * (g + 1) ≤ T)
     (hpole : ∀ k, OrdGe (-B) (p.trace (arithInterpretationWith _ C) X (.gate k))) (w : Wire n g) :
     OrdGe (T - B * wireIndex w)
-      (p.trace (arithInterpretationWith _ (C ∘ LaurentPolynomial.toLaurentSeries ∘ truncate T)) X
-          w -
+      (p.trace
+          (arithInterpretationWith _
+            (C ∘ RingTheory.LaurentSeries.ofLaurentPolynomial ∘ truncate T)) X w -
         p.trace (arithInterpretationWith _ C) X w) := by
   set I := arithInterpretationWith K⸨X⸩ (C : K⸨X⸩ → MvPolynomial (Fin n) K⸨X⸩)
   set J := arithInterpretationWith K⸨X⸩
-    (C ∘ LaurentPolynomial.toLaurentSeries ∘ truncate T : K⸨X⸩ → MvPolynomial (Fin n) K⸨X⸩)
+    (C ∘ RingTheory.LaurentSeries.ofLaurentPolynomial ∘ truncate T :
+      K⸨X⸩ → MvPolynomial (Fin n) K⸨X⸩)
   have hpole' (w : Wire n g) : OrdGe (-B) (p.trace I X w) := by
     cases w with
     | input i => exact (ordGe_X i).mono (by omega)
@@ -288,7 +290,7 @@ private theorem ordGe_trace_sub (p : Program (arithSignature K⸨X⸩) n g) {B T
     refine (((hk 0).mul (hpole' _)).mono ?_ |>.add (((hpole' _).mul (hk 1)).mono ?_)).add
       (((hk 0).mul (hk 1)).mono ?_) <;> nlinarith
   | const a =>
-    change OrdGe _ (C (LaurentPolynomial.toLaurentSeries (truncate T a)) - C a)
+    change OrdGe _ (C (RingTheory.LaurentSeries.ofLaurentPolynomial (truncate T a)) - C a)
     rw [← map_sub]
     refine (ordGe_C fun i hi => ?_).mono (by simp only [wireIndex]; push_cast; nlinarith)
     rw [HahnSeries.coeff_sub, coeff_truncate a hi, sub_self]
@@ -299,7 +301,7 @@ constants are Laurent polynomials in `ε`. -/
 theorem ApproximatedWithin.exists_laurentPolynomial {P : MvPolynomial σ K} {s : ℕ}
     (h : ApproximatedWithin P s) :
     ∃ Q : MvPolynomial σ K[T;T⁻¹], ComputedWithin Q s ∧
-      Approximates (map LaurentPolynomial.toLaurentSeries Q) P := by
+      Approximates (map RingTheory.LaurentSeries.ofLaurentPolynomial Q) P := by
   obtain ⟨_, hQ, n, x, c, hs, rfl⟩ := h
   set I := arithInterpretationWith K⸨X⸩ (C : K⸨X⸩ → MvPolynomial (Fin n) K⸨X⸩)
   choose B hB hBk using fun k => exists_ordGe (c.program.trace I X (.gate k))
@@ -312,9 +314,10 @@ theorem ApproximatedWithin.exists_laurentPolynomial {P : MvPolynomial σ K} {s :
   refine ⟨rename x ((c.mapOp (ArithOp.map (truncate T))).polynomial 0), ⟨n, x, _, hs, rfl⟩,
     fun d i hi => ?_⟩
   have e :
-      map LaurentPolynomial.toLaurentSeries ((c.mapOp (ArithOp.map (truncate T))).polynomial 0) =
+      map RingTheory.LaurentSeries.ofLaurentPolynomial
+          ((c.mapOp (ArithOp.map (truncate T))).polynomial 0) =
       c.polynomial 0 + (c.program.trace (arithInterpretationWith _
-        (C ∘ LaurentPolynomial.toLaurentSeries ∘ truncate T)) X (c.outputs 0) -
+        (C ∘ RingTheory.LaurentSeries.ofLaurentPolynomial ∘ truncate T)) X (c.outputs 0) -
           c.program.trace I X (c.outputs 0)) := by
     rw [Circuit.polynomial_mapOp, Circuit.map_eval_arith]
     refine Eq.trans ?_ (add_sub_cancel (c.program.trace I X (c.outputs 0)) _).symm

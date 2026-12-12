@@ -257,12 +257,12 @@ theorem wordClaimListDecoder_eq_none_of_mem_ge {N : ℕ} {claims : List WordClai
 /-- A word-level extracted redemption adversary receives `(n, encWordTargetsInput ⟨pk, ys⟩)`,
 queries `Unit × List Bool` for bit-string signatures, and outputs unit-opening word tokens. -/
 abbrev WordRedemptionAdversary :=
-  ℕ → List Bool → WordOracleComp Unit (List (Token (List Bool) Unit (List Bool)))
+  ℕ → List Bool → FunctionOracleComp Unit (List (Token (List Bool) Unit (List Bool)))
 
 /-- A word-level chosen-target one-more adversary receives `(n, encWordTargetsInput ⟨pk, ys⟩)`,
 queries `Unit × List Bool` for bit-string signatures, and outputs an encoded `encWordClaimList`. -/
 abbrev WordOneMoreAdversary :=
-  ℕ → List Bool → WordOracleComp Unit (List Bool)
+  ℕ → List Bool → FunctionOracleComp Unit (List Bool)
 
 /-- Convert a word-level redemption adversary to a typed adversary at security parameter `n` by
 processing every output token message through the total decoder `dec : Decoder encM` (so

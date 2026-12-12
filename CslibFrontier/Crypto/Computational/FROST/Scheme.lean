@@ -484,7 +484,7 @@ theorem frostAggregateWord_encode (d : F.Desc) (R : F.Carrier d) (zs : List (ZMo
 /-- Word-level FROST verification in the ROM: decodes `(R, z)` via the total pair decoder, queries
 `H_sig(R, pk, msg)` truncated to `width` bits, and checks `F.encodeSchnorrVerify`. -/
 def frostVerifyWord (d : F.Desc) (width : ℕ) (pk msg sig : List Bool) :
-    WordOracleComp Unit Bool := do
+    FunctionOracleComp Unit Bool := do
   let tz := (Decoder.bits.pair Decoder.bits).decode sig
   let c ← List.take width <$> ProbOracleComp.query ((), F.frostSigPayload d tz.1 pk msg)
   return F.encodeSchnorrVerify d pk tz.1 c tz.2
@@ -745,7 +745,7 @@ corrupted commitments, samples fresh nonces for honest parties `i ∈ quorum \ c
 noncomputable def frostSignSession (isElem : F.Desc × List Bool → Bool)
     (n : ℕ) (d : F.Desc) (parties threshold width : ℕ) (pk : List Bool)
     (corrupt : List ℕ) (shares : List ℕ) (reqWord : List Bool) :
-    WordOracleComp Unit (List Bool) := do
+    FunctionOracleComp Unit (List Bool) := do
   let req := decFROSTSignReq.decode reqWord
   if frostQuorumValid parties threshold req.quorum &&
       F.frostCorruptCommitsValid isElem d corrupt req.quorum req.corruptCommits then
