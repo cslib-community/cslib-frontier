@@ -145,14 +145,14 @@ open scoped ENNReal NNReal
   deriving DecidableEq, Fintype, Inhabited, Repr
 
 /-- Sample `m`-party additive shares `([r], [r²])` over `ZMod p`. -/
-noncomputable def sampleSquareShares (p m : ℕ) [NeZero p] :
+@[expose] noncomputable def sampleSquareShares (p m : ℕ) [NeZero p] :
     ProbComp (Fin m → SquareShare (ZMod p)) := do
   let r ← ProbComp.uniform (Fin m → ZMod p)
   let s ← ProbComp.sampleAdditiveShares m ((∑ i : Fin m, r i) * (∑ i : Fin m, r i))
   return fun i => ⟨r i, s i⟩
 
 /-- Randomized `m`-party Beaver squaring pair preprocessing functionality over `ZMod p`. -/
-noncomputable def squareTripleFunctionality (p m : ℕ) [NeZero p] :
+@[expose] noncomputable def squareTripleFunctionality (p m : ℕ) [NeZero p] :
     Functionality m (fun _ => Unit) (fun _ => SquareShare (ZMod p)) := fun _ =>
   sampleSquareShares p m
 
@@ -164,7 +164,7 @@ noncomputable def squareTripleFunctionality (p m : ℕ) [NeZero p] :
   Answer _ _ := SquareShare (ZMod p)
 
 /-- Ideal memoryless world for `squareTripleSpec p m` backed by `squareTripleFunctionality p m`. -/
-noncomputable def squareTripleWorld (p m : ℕ) [NeZero p] :
+@[expose] noncomputable def squareTripleWorld (p m : ℕ) [NeZero p] :
     MultiOracleWorld (squareTripleSpec p m) :=
   fun _ q => squareTripleFunctionality p m q
 
@@ -265,7 +265,7 @@ theorem eval_maskedSquareOpening_eq_uniform {p m : ℕ} [NeZero p] [NeZero m]
 
 /-- Randomized `m`-party shared-squaring functionality over `R`: outputs uniform additive shares
 summing to `(∑ i, x i) * (∑ i, x i)`. -/
-noncomputable def sharedSquareFunctionality (m : ℕ) {R : Type} [CommRing R] [Fintype R] :
+@[expose] noncomputable def sharedSquareFunctionality (m : ℕ) {R : Type} [CommRing R] [Fintype R] :
     Functionality m (fun _ => R) (fun _ => R) := fun x =>
   ProbComp.sampleAdditiveShares m ((∑ i : Fin m, x i) * (∑ i : Fin m, x i))
 
@@ -280,7 +280,7 @@ model:
 1. All `m` parties invoke `squareTripleSpec p m` to receive `t_i = (r_i, s_i)`.
 2. Each party `i` broadcasts the single scalar `localMaskedSquareOpening x_i t_i = x_i - r_i`.
 3. Each party `i` sums `d = ∑ j, msgs j` and outputs `beaverSquareShare i d t_i`. -/
-def beaverSquareProtocol (p m : ℕ) :
+@[expose] def beaverSquareProtocol (p m : ℕ) :
     Protocol m (squareTripleSpec p m) (beaverSquareSchedule p m)
       (fun _ => ZMod p) (fun _ => Unit) (fun _ => ZMod p) :=
   oracleBroadcastProtocol (spec := squareTripleSpec p m) ()
@@ -307,7 +307,7 @@ private def beaverSquareBaseTerm {p : ℕ} (m : ℕ) (i : Fin m) (d ri : ZMod p)
 corrupted parties `i ∈ I` and independent uniform masked openings `msgsCompl` for honest parties
 `j ∈ Iᶜ`, computes the public opening `d = ∑ j, msgs j`, and reconstructs each corrupted party's
 `s_i` share so that `beaverSquareShare i d t_i = zI i`. -/
-noncomputable def beaverSquareSim (p m : ℕ) [NeZero p] (I : Finset (Fin m)) :
+@[expose] noncomputable def beaverSquareSim (p m : ℕ) [NeZero p] (I : Finset (Fin m)) :
     CoalitionSimulator (beaverSquareSchedule p m)
       (fun _ => ZMod p) (fun _ => Unit) (fun _ => ZMod p) I :=
   fun xI zI => do
@@ -320,7 +320,7 @@ noncomputable def beaverSquareSim (p m : ℕ) [NeZero p] (I : Finset (Fin m)) :
     return fun i =>
       oracleBroadcastView (spec := squareTripleSpec p m) () i.val (xI i)
         { r := rI i
-          s := zI i - beaverSquareBaseTerm m i.val d (rI i) }
+          s := zI i - ((if i.val.val = 0 then d * d else 0) + 2 * d * rI i) }
         msgs
 
 /-- Perfect semi-honest privacy of `beaverSquareProtocol p m` in `squareTripleWorld p m` against
