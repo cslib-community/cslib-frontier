@@ -1863,7 +1863,8 @@ private theorem sum_mulDlogWeight_le (m w : ℕ) (ν : Fin (m * w + 1)) :
         rw [Fin.sum_univ_eq_sum_range (fun k => 2 ^ k), sum_range_two_pow]
         exact (Nat.sub_le _ 1).trans (two_pow_crtDlogBits_le (m * w + 1))
     refine (sum_le_sum (g := fun _ => 2 * Nat.chebyshevPrimeBound (m * w + 1)) fun a _ =>
-      ?_).trans_eq (by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]; ring)
+        ?_).trans_eq
+      (by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]; ring)
     simpa only [Equiv.symm_apply_apply] using hrow a
   · intro ν' _ hne; simp [hne]
   · intro h; exact absurd (mem_univ ν) h
@@ -2108,8 +2109,8 @@ private theorem eval_mulStage3_stage4 (m w : ℕ) (x : BitString (m * w)) :
       · rw [eval_constGate] at hc
         cases hc
     · intro hbit
-      have hclt :
-          iteratedMulVal m w x % crtPrime (m * w + 1) ν < Nat.chebyshevPrimeBound (m * w + 1) :=
+      have hclt : iteratedMulVal m w x % crtPrime (m * w + 1) ν <
+          Nat.chebyshevPrimeBound (m * w + 1) :=
         (Nat.mod_lt _ (crtPrime_prime (m * w + 1) ν).pos).trans_le (crtPrime_le _ ν)
       refine ⟨⟨_, hclt⟩, ?_⟩
       rw [ite_eq_left hbit, eval_bitWire, show y2 (finProdFinEquiv (ν, _)) = _ from
@@ -2414,7 +2415,7 @@ private theorem mulStage2_bounds (m w : ℕ) :
         nlinarith
       · rw [size_constGate]; nlinarith
     calc _ ≤ ((m * w + 1) * Nat.chebyshevPrimeBound (m * w + 1)) *
-            (60 * (m + 1) * ((m * w + 1) + 1) ^ 2) :=
+          (60 * (m + 1) * ((m * w + 1) + 1) ^ 2) :=
           sum_fin_le hper
       _ ≤ (6 * ((m * w + 1) + 1) ^ 3) * (60 * (m + 1) * ((m * w + 1) + 1) ^ 2) :=
           Nat.mul_le_mul_right _ hcount
@@ -2474,7 +2475,7 @@ private theorem mulStage3_bounds (m w : ℕ) :
     have h2 : Nat.chebyshevPrimeBound (m * w + 1) + 1 ≤ 7 * ((m * w + 1) + 1) ^ 2 := by
       have : 1 ≤ ((m * w + 1) + 1) ^ 2 := Nat.one_le_pow 2 _ (Nat.succ_pos _); omega
     calc _ ≤ ((m * w + 1) * Nat.size (crtMod (m * w + 1))) *
-            (Nat.chebyshevPrimeBound (m * w + 1) + 1) :=
+          (Nat.chebyshevPrimeBound (m * w + 1) + 1) :=
           sum_fin_le fun _ => by
             rw [size_orGate]
             exact Nat.add_le_add_right ((sum_fin_le (c := 1) fun _ => by

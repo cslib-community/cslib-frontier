@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
@@ -10,11 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Computability.RE
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.UnboundedSearch
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Recursively enumerable sets
@@ -37,6 +39,7 @@ computable (`Turing.MultiTapeTM.IsRE.rePred`).
 
 * `Turing.MultiTapeTM.isRE_setOf_exists`: the projection `{a | ∃ t, P a t}` of a polynomial-time
   predicate is recursively enumerable.
+* `Turing.MultiTapeTM.isRE_haltingProblem`: the native halting problem is recursively enumerable.
 * `Turing.MultiTapeTM.IsRE.empty`, `Turing.MultiTapeTM.IsRE.univ`: the empty and universal sets
   are recursively enumerable under every encoding.
 * `Turing.MultiTapeTM.IsRE.rePred`, `Turing.MultiTapeTM.IsRE.rePred_bits`: the bridge to Mathlib's
@@ -67,6 +70,15 @@ theorem isRE_setOf_exists {α : Type} {encIn : α ↪ List Bool} {P : α → ℕ
   obtain ⟨k, State, hfin, tm, _, _, -, h⟩ := exists_unboundedSearch (encOut := encBits)
     (f := fun a t => if P a t then some [] else none) (.ite' hP (.const _) (.const _))
   exact ⟨k, State, hfin, tm, fun a => by rw [h]; simp⟩
+
+/-- **The halting problem is recursively enumerable**: search for a step count at which the
+universal simulator reports halting. -/
+theorem isRE_haltingProblem : IsRE haltingProblem (encProd encBits encBits) := by
+  let P : List Bool × List Bool → ℕ → Bool :=
+    fun p t => (Universal.universal (Universal.decodeDesc p.1, p.2.map Universal.eBit, t)).2
+  have hP : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ => P q.1 q.2)
+      (encProd (encProd encBits encBits) encUnary) encBool := by polytime [P]
+  exact isRE_setOf_exists hP
 
 /-- The empty set is recursively enumerable under every encoding. -/
 theorem IsRE.empty (enc : α ↪ List Bool) : IsRE (∅ : Set α) enc := by

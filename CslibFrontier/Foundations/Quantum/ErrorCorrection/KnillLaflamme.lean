@@ -13,7 +13,6 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Matrix.Spectrum
 
 /-!
 # Knill-Laflamme quantum error-correction characterization
@@ -40,11 +39,11 @@ the Quantum Singleton, Quantum Hamming, and Eastin-Knill modules.
 * `Cslib.Quantum.ErrorCorrection.KnillLaflammeCondition`,
   `Cslib.Quantum.ErrorCorrection.ExistsRecoveryChannel`: the algebraic Knill-Laflamme condition
   and existence of a CPTP recovery channel.
-* `Cslib.Quantum.ErrorCorrection.liftOp`, `Cslib.Quantum.ErrorCorrection.IsSupportedOn`,
-  `Cslib.Quantum.ErrorCorrection.oneLocalOp`, `Cslib.Quantum.ErrorCorrection.HasDistance`,
-  `Cslib.Quantum.ErrorCorrection.transversalMatrix`,
-  `Cslib.Quantum.ErrorCorrection.ActsTriviallyOnCode`: multi-qudit locality, code distance, and
-  transversal operators.
+* `Cslib.Quantum.ErrorCorrection.configSplitEquiv`, `Cslib.Quantum.ErrorCorrection.liftOp`,
+  `Cslib.Quantum.ErrorCorrection.IsSupportedOn`, `Cslib.Quantum.ErrorCorrection.oneLocalOp`,
+  `Cslib.Quantum.ErrorCorrection.HasDistance`, `Cslib.Quantum.ErrorCorrection.transversalMatrix`,
+  `Cslib.Quantum.ErrorCorrection.ActsTriviallyOnCode`: multi-qudit bipartitions, locality, code
+  distance, and transversal operators.
 
 ## Main results
 
@@ -904,6 +903,21 @@ abbrev QuditConfig (n q : ℕ) := Fin n → Fin q
 
 /-- Linear operators on the `n`-qudit state space `(ℂ^q)^{⊗ n}`. -/
 abbrev QuditOp (n q : ℕ) := Matrix (QuditConfig n q) (QuditConfig n q) ℂ
+
+/-- Canonical splitting of `n`-qudit computational basis configurations along a subset `S ⊆ Fin n`
+and its complement `Sᶜ`. -/
+@[expose] def configSplitEquiv (S : Finset (Fin n)) :
+    QuditConfig n q ≃ (S → Fin q) × ((Sᶜ : Finset (Fin n)) → Fin q) where
+  toFun x := (fun i => x i.val, fun i => x i.val)
+  invFun p i := if h : i ∈ S then p.fst ⟨i, h⟩ else p.snd ⟨i, Finset.mem_compl.mpr h⟩
+  left_inv x := by
+    funext i
+    by_cases h : i ∈ S <;> simp [h]
+  right_inv p := by
+    ext i
+    · simp [i.property]
+    · have hi : i.val ∉ S := Finset.mem_compl.mp i.property
+      simp [hi]
 
 /-- Lift an operator `A` on the subsystem `S ⊆ Fin n` to the full `n`-qudit register by acting
 as the identity outside `S`. -/

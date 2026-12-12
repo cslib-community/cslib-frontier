@@ -19,10 +19,33 @@ A Laurent series `η` represents the differential `η ds`. Its residue is the co
 `-1`. For `q = p ^ u`, the Cartier operator extracts the coefficients at `q * (i + 1) - 1`
 and applies inverse Frobenius.
 
+The trace of the residue to the prime field is an `𝔽_p`-linear functional, the traced residue,
+and it is invariant under Cartier. Consequently, if each row of a matrix over `𝔽_p` writes `D`
+times the Cartier transform of a test differential as a combination of the tests, and `D` has
+value `z ∈ 𝔽_p` at the place, then the matrix acts on the vector of traced residues of the tests
+by `z`. The tests may be linearly dependent.
+
+## Main definitions
+
+* `LaurentSeries.cartier`: the iterated Cartier operator on a local differential.
+* `LaurentSeries.tracedResidue`: `η ↦ Tr_{k/𝔽_p} (Res η)`, as an `𝔽_p`-linear map.
+
+## Main results
+
+* `LaurentSeries.tracedResidue_eq_of_orderTop_sub_nonneg`: the traced residue depends only on
+  the principal part.
+* `LaurentSeries.tracedResidue_cartier`: the traced residue is invariant under Cartier.
+* `LaurentSeries.mulVec_tracedResidue`: a matrix whose rows express `D` times the Cartier
+  transforms of the tests acts on their traced residues by the boundary value of `D`.
+
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
-  Section 18][OpenAI2026HamiltonianPermanent]
+  Section 18][OpenAI2026HamiltonianPermanent]. Section 18.2 (p. 73) defines
+  `ℓ(η) = Tr_{κ/𝔽_p}(Res η)` for the finite residue field `κ` and notes `ℓ(C_q η) = ℓ(η)`.
+  The proof of Lemma 18.1 in Section 18.3 (p. 74) computes the action of the matrices on the
+  vector `Ω` of traced residues of the tests `b f η₀`. Here the tests are arbitrary and the
+  rows are a hypothesis.
 -/
 
 public section
@@ -220,5 +243,56 @@ theorem residue_mul_cartier_of_boundary (D η : k⸨X⸩) (z : k)
     (D * cartier p u η).coeff (-1) = z * (cartier p u η).coeff (-1) := by
   rw [← cartier_pow_mul, residue_cartier, residue_pow_mul_of_boundary p u D η z hD hη, map_mul,
     ← iterateFrobeniusEquiv_def, RingEquiv.symm_apply_apply, residue_cartier]
+
+end LaurentSeries
+
+open Matrix
+
+namespace LaurentSeries
+
+section CommRing
+
+variable {k : Type*} [CommRing k] (p : ℕ) [Algebra (ZMod p) k]
+
+/-- The trace to the prime field of the residue of a local differential. If `k` is not a
+finite free `ZMod p`-module, `Algebra.trace` and hence this map are zero. -/
+noncomputable def tracedResidue : k⸨X⸩ →ₗ[ZMod p] ZMod p :=
+  Algebra.trace (ZMod p) k ∘ₗ coeff.linearMap (-1)
+
+/-- The traced residue is the trace of the coefficient at `-1`. -/
+@[simp] theorem tracedResidue_apply (η : k⸨X⸩) :
+    tracedResidue p η = Algebra.trace (ZMod p) k (η.coeff (-1)) := by rfl
+
+/-- Traced residues agree when the difference is regular at the place. -/
+theorem tracedResidue_eq_of_orderTop_sub_nonneg {ξ η : k⸨X⸩}
+    (h : 0 ≤ (ξ - η).orderTop) : tracedResidue p ξ = tracedResidue p η := by
+  rw [← sub_eq_zero, ← map_sub, tracedResidue_apply,
+    coeff_eq_zero_of_lt_orderTop (h.trans_lt' (by norm_cast)), map_zero]
+
+end CommRing
+
+variable {k : Type*} [Field k] (p u : ℕ) [Algebra (ZMod p) k] [ExpChar k p] [PerfectRing k p]
+
+/-- The traced residue is invariant under Cartier, since the trace to the prime field is
+invariant under inverse Frobenius. -/
+theorem tracedResidue_cartier (η : k⸨X⸩) :
+    tracedResidue p (cartier p u η) = tracedResidue p η := by
+  rw [tracedResidue_apply, tracedResidue_apply, residue_cartier]
+  let e := (iterateFrobeniusEquiv k p u).symm
+  exact Algebra.trace_eq_of_algEquiv (.ofCommutes e fun r =>
+    RingHom.congr_fun (RingHom.ext_zmod ((e : k →+* k).comp (algebraMap _ _)) (algebraMap _ _)) r) _
+
+/-- Suppose each row of `W` writes `D` times the Cartier transform of the test `η i` as a
+prime-field combination of the tests, `D - z` vanishes at the place, and every test has pole
+order at most `p ^ u`. Then `W` acts on the traced residues of the tests by `z`. -/
+theorem mulVec_tracedResidue {ι : Type*} [Fintype ι] (W : Matrix ι ι (ZMod p)) (D : k⸨X⸩)
+    (η : ι → k⸨X⸩) (z : ZMod p) (hrow : ∀ i, ∑ j, W i j • η j = D * cartier p u (η i))
+    (hD : 1 ≤ (D - C (algebraMap (ZMod p) k z)).orderTop)
+    (hη : ∀ i, -(p ^ u : ℕ) ≤ (η i).order) :
+    W *ᵥ (fun j => tracedResidue p (η j)) = z • fun j => tracedResidue p (η j) := by
+  ext i
+  simp_rw [mulVec_apply_eq_sum, Pi.smul_apply, ← smul_eq_mul (W i _), ← map_smul, ← map_sum, hrow]
+  rw [map_smul, ← tracedResidue_cartier p u (η i), tracedResidue_apply, tracedResidue_apply,
+    residue_mul_cartier_of_boundary p u D (η i) _ hD (hη i), ← Algebra.smul_def, map_smul]
 
 end LaurentSeries

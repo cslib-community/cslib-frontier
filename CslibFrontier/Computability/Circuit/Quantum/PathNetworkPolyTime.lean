@@ -40,6 +40,8 @@ public section
 
 namespace Cslib.Quantum.PathNetwork
 
+open GateCode (qubits)
+
 open Turing.MultiTapeTM ComputableInPolyTime Cslib.Circuits.Frontier ExplicitTensorNetwork
 
 variable {α : Type} {inp : α ↪ List Bool}
