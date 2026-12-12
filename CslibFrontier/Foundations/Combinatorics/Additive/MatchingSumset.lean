@@ -38,8 +38,11 @@ import Mathlib.Tactic.Linarith
 * `Cslib.haar_represented_degree_cube` includes equality in the size condition
   when `D ⊆ A + B`. Thus it counts the sums lost through deletion. With `d = #D`,
   either `d ≤ 2 * r` or `d ^ 3 ≤ 3221225472 * r ^ 2 * min #A #B`.
-* `Cslib.haar_represented_degree_bound` extends the same logarithmic estimate
-  to equality when `D ⊆ A + B`.
+* `Cslib.haar_represented_degree_bound` extends the logarithmic estimate to equality
+  when `D ⊆ A + B` and also gives the bound
+  `#D ≤ 128 * q * r * (Nat.log 2 (2 * min #A #B / r) + 2)`.
+  This version saves a logarithmic factor when the smaller side is comparable
+  to the deletion degree.
 
 These are original results. Lev's Theorem 3 [Lev2000] and Grynkiewicz–Wang's
 Theorem 3.2 [GrynkiewiczWang2026] give square-root estimates for matchings.
@@ -114,6 +117,15 @@ charging each increase of its cost to all labels still outside. The exponent
 bound controls the loss of arbitrary multiples of each generator. Too many
 labels would therefore give a subgroup of small-loss shifts larger than either
 the proper-subgroup bound or the bound from counting shifts.
+
+To start the doubling argument at order `r`, take a set `S` of at least `r`
+labels whose differences have small loss. Starting with the trivial subgroup
+`H`, track the size of `H + S`. If a sum of two differences escapes
+`H + (S - S)`, adjoining it doubles the tracked size since the new translate
+is disjoint. Otherwise all differences stabilize `H + (S - S)`, giving a
+subgroup of order at least `#S`. Loss control rules out too many doublings.
+This gives the initial subgroup needed to replace the smaller side size in
+the logarithm by its ratio to the degree bound.
 
 ## References
 
@@ -905,12 +917,12 @@ omit [Fintype G] in
 private theorem extend_loss [Finite G] (A : Finset G) (q : ℕ) (hq : 0 < q)
     (he : ∀ x : G, q • x = 0) (H : AddSubgroup G) (x : G) (hx : x ∉ H)
     (b : ℕ) (hb : ∀ g ∈ H, loss A g ≤ b) :
-    ∃ K : AddSubgroup G, 2 * Nat.card H ≤ Nat.card K ∧
-      (∀ g ∈ K, loss A g ≤ b + q * loss A x) ∧ H ≤ K := by
+    2 * Nat.card H ≤ Nat.card (H ⊔ AddSubgroup.zmultiples x : AddSubgroup G) ∧
+      ∀ g ∈ H ⊔ AddSubgroup.zmultiples x, loss A g ≤ b + q * loss A x := by
   let K := H ⊔ AddSubgroup.zmultiples x
   have hK : H < K := lt_of_le_not_ge le_sup_left fun h =>
     hx (h ((show AddSubgroup.zmultiples x ≤ K from le_sup_right) (AddSubgroup.mem_zmultiples x)))
-  refine ⟨K, ?_, ?_, hK.le⟩
+  constructor
   · exact double_card hK
   · intro g hg
     obtain ⟨y, hy, z, hz, rfl⟩ := AddSubgroup.mem_sup.mp hg
@@ -925,6 +937,149 @@ private theorem extend_loss [Finite G] (A : Finset G) (q : ℕ) (hq : 0 < q)
         rw [succ_nsmul, Nat.succ_mul]
         exact (loss_add _ _ _).trans (Nat.add_le_add_right ih _)
     exact (bound _).trans (Nat.mul_le_mul_right _ (Nat.mod_lt n hq).le)
+
+-- Enlarge a subgroup by all translates indexed by a light set of labels.
+open scoped Classical in
+private noncomputable def spread (H : AddSubgroup G) (S : Finset G) : Finset G :=
+  univ.filter fun x => ∃ s ∈ S, x - s ∈ H
+
+omit [DecidableEq G] in
+private theorem mem_spread {H : AddSubgroup G} {S : Finset G} {x : G} :
+    x ∈ spread H S ↔ ∃ s ∈ S, x - s ∈ H := by simp [spread]
+
+private theorem spread_step (H : AddSubgroup G) (S : Finset G) (x : G)
+    (hx : x ∉ spread H (S - S)) :
+    2 * #(spread H S) ≤ #(spread (H ⊔ AddSubgroup.zmultiples x) S) := by
+  let K := H ⊔ AddSubgroup.zmultiples x
+  have hsub : H ≤ K := le_sup_left
+  have h : spread H S ⊆ spread K S := by
+    intro y hy
+    obtain ⟨s, hs, hys⟩ := mem_spread.mp hy
+    exact mem_spread.mpr ⟨s, hs, hsub hys⟩
+  rw [two_mul, ← card_sdiff_add_card_eq_card h]
+  refine Nat.add_le_add_right (card_le_card_of_injOn (x + ·) ?_ (add_right_injective x).injOn) _
+  intro y hy
+  obtain ⟨s, hs, hys⟩ := mem_spread.mp hy
+  refine mem_sdiff.mpr ⟨mem_spread.mpr ⟨s, hs, ?_⟩, ?_⟩
+  · rw [add_sub_assoc]
+    exact K.add_mem ((show AddSubgroup.zmultiples x ≤ K from le_sup_right)
+      (AddSubgroup.mem_zmultiples x)) (hsub hys)
+  · intro hm
+    obtain ⟨t, ht, hxt⟩ := mem_spread.mp hm
+    apply hx
+    refine mem_spread.mpr ⟨t - s, sub_mem_sub ht hs, ?_⟩
+    convert H.sub_mem hxt hys using 1
+    dsimp only
+    rw [add_sub_assoc, add_sub_assoc, sub_sub_sub_cancel_left, sub_eq_add_neg x, neg_sub]
+
+-- If the sums of two light differences do not escape, all light differences
+-- stabilize the enlarged set. Otherwise one more generator doubles its size.
+private theorem seed_group (A S : Finset G) (q k r B : ℕ) (hq : 0 < q) (he : ∀ x : G, q • x = 0)
+    (hr : 0 < r) (hs : r ≤ #S) (ha : 0 < #A)
+    (hl : ∀ x ∈ S - S, loss A x ≤ B)
+    (hb : 16 * (k * (q * (2 * B)) + B) ≤ #A)
+    (hk : Fintype.card G < 2 ^ (k + 1) * r ∨ 2 * #A < 2 ^ k * r) :
+    ∃ K : AddSubgroup G, r ≤ Nat.card K ∧ ∀ g ∈ K, 16 * loss A g ≤ #A := by
+  classical
+  obtain ⟨s, hs'⟩ := card_pos.mp (hr.trans_le hs)
+  have hzero : (0 : G) ∈ S - S := sub_self s ▸ sub_mem_sub hs' hs'
+  by_contra hn
+  have aux (i : ℕ) (hi : i ≤ k + 1) :
+      ∃ H : AddSubgroup G, 2 ^ i * r ≤ #(spread H S) ∧
+        ∀ g ∈ H, loss A g ≤ i * (q * (2 * B)) := by
+    induction i with
+    | zero =>
+      refine ⟨⊥, ?_, fun g hg => by simp [AddSubgroup.mem_bot.mp hg, loss, filter_notMem_eq_sdiff]⟩
+      rw [pow_zero, one_mul]
+      exact hs.trans (card_le_card fun x hx => mem_spread.mpr ⟨x, hx, by simp⟩)
+    | succ i ih =>
+      obtain ⟨H, hh, hH⟩ := ih (by omega)
+      let T := spread H (S - S)
+      have hex : ∃ u ∈ S - S, ∃ v ∈ S - S, u + v ∉ T := by
+        by_contra! h
+        let K := AddAction.stabilizer G T
+        have hsub (u : G) (hu : u ∈ S - S) : u ∈ K := by
+          refine AddAction.mem_stabilizer_finset'.mpr fun y hy => ?_
+          obtain ⟨v, hv, hv'⟩ := mem_spread.mp hy
+          obtain ⟨w, hw, hw'⟩ := mem_spread.mp (h u hu v hv)
+          refine mem_spread.mpr ⟨w, hw, ?_⟩
+          change u + y - w ∈ H
+          rw [← sub_add_cancel y v, add_left_comm, add_sub_assoc]
+          exact H.add_mem hv' hw'
+        apply hn
+        refine ⟨K, ?_, fun g hg => ?_⟩
+        · let _ := Fintype.ofFinite K
+          have hcard : #S ≤ #(K : Set G).toFinset :=
+            card_le_card_of_injOn (· - s) (fun _ hx =>
+              Set.mem_toFinset.mpr (hsub _ (sub_mem_sub hx hs'))) sub_left_injective.injOn
+          simpa [Nat.card_eq_fintype_card] using hs.trans hcard
+        · have hg' : g + 0 ∈ T := AddAction.mem_stabilizer_finset'.mp hg
+            (mem_spread.mpr ⟨0, hzero, by simp⟩)
+          rw [add_zero] at hg'
+          obtain ⟨u, hu, hu'⟩ := mem_spread.mp hg'
+          have := (loss_add A (g - u) u).trans (add_le_add (hH _ hu') (hl u hu))
+          rw [sub_add_cancel] at this
+          have := Nat.mul_le_mul_right (q * (2 * B)) (show i ≤ k by omega)
+          omega
+      obtain ⟨u, hu, v, hv, hn'⟩ := hex
+      have hx : u + v ∉ H := fun h => hn' (mem_spread.mpr ⟨0, hzero, by simpa using h⟩)
+      have hx' := (loss_add A u v).trans (add_le_add (hl _ hu) (hl _ hv))
+      refine ⟨H ⊔ AddSubgroup.zmultiples (u + v), ?_, ?_⟩
+      · rw [pow_succ', mul_assoc]
+        exact (Nat.mul_le_mul_left 2 hh).trans (spread_step H S _ hn')
+      · rw [Nat.succ_mul]
+        exact fun g hg => (extend_loss A q hq he H _ hx _ hH).2 g hg |>.trans
+          (Nat.add_le_add_left (Nat.mul_le_mul_left q (by omega)) _)
+  rcases hk with hk | hk
+  · obtain ⟨H, hh, _⟩ := aux (k + 1) le_rfl
+    exact hk.not_ge (hh.trans (card_le_univ _))
+  obtain ⟨H, hh, hH⟩ := aux k (by omega)
+  let U := (spread H S).image (· - s)
+  have hc : #U = #(spread H S) := card_image_of_injective _ sub_left_injective
+  apply hk.not_ge
+  rw [← hc] at hh
+  refine hh.trans (few_shifts A U ha ?_)
+  intro g hg
+  obtain ⟨x, hx, rfl⟩ := mem_image.mp hg
+  obtain ⟨y, hy, hy'⟩ := mem_spread.mp hx
+  have := (loss_add A (x - y) (y - s)).trans
+    (add_le_add (hH _ hy') (hl _ (sub_mem_sub hy hs')))
+  rw [sub_add_sub_cancel] at this
+  omega
+
+-- The factor p sets the initial scale. A singleton costs nothing. For p = r
+-- we use the light labels to obtain a subgroup of order at least r.
+private theorem start_rank (A B D : Finset G) (q r k p c : ℕ) (hq : 0 < q)
+    (he : ∀ x : G, q • x = 0) (h : Fintype.card G ≤ #A + #B) (hr : 0 < r) (ha : 0 < #A)
+    (hab : Deg A B D r) (hc : (p = 1 ∧ c = 16) ∨ (p = r ∧ c = 128))
+    (hbig : c * q * r * (k + 1) < #D)
+    (hk : Fintype.card G < 2 ^ (k + 1) * p ∨ 2 * #A < 2 ^ k * p) :
+    ∃ (K : AddSubgroup G) (e : ℕ), p ≤ Nat.card K ∧ (∀ g ∈ K, loss A g ≤ e) ∧
+      16 * #A + 8 * c * e ≤ c * #A := by
+  classical
+  rcases hc with ⟨rfl, rfl⟩ | ⟨hpr, rfl⟩
+  · refine ⟨⊥, 0, by simp, ?_, by omega⟩
+    intro g hg
+    simp [AddSubgroup.mem_bot.mp hg, loss, filter_notMem_eq_sdiff]
+  subst p
+  obtain ⟨S, _, hs, hl⟩ := many_small_shifts A B D r hr ha h hab
+  let b := 4 * (r * #A) / #D
+  have hd : 0 < #D := by omega
+  have hsize : r ≤ #S := by
+    rw [Nat.mul_succ, mul_assoc 128 q r] at hbig
+    have := Nat.mul_le_mul_right r hq
+    omega
+  have hcost : ∀ x ∈ S - S, loss A x ≤ b := by
+    intro x hx
+    obtain ⟨u, hu, v, hv, rfl⟩ := mem_sub.mp hx
+    exact (Nat.le_div_iff_mul_le hd).mpr (by rw [mul_comm]; exact hl _ hu _ hv)
+  have hb : 16 * (k * (q * (2 * b)) + b) ≤ #A := by
+    have h₁ : 128 * q * r * (k + 1) * b ≤ 4 * (r * #A) :=
+      (Nat.mul_le_mul_right b hbig.le).trans (Nat.mul_div_le _ _)
+    apply Nat.le_of_mul_le_mul_left _ hr
+    nlinarith only [h₁, Nat.mul_le_mul_right (r * b) hq, Nat.zero_le (r * b)]
+  obtain ⟨K, hh, hK⟩ := seed_group A S q k r b hq he hr hsize ha hcost hb hk
+  exact ⟨K, #A / 16, hh, fun g hg => by have := hK g hg; omega, by omega⟩
 
 -- Raising the cutoff charges every label outside the current coset.
 open scoped Classical in
@@ -946,30 +1101,27 @@ private theorem raise_floor {ι : Type*} (D U : Finset ι) (hu : U ⊆ D)
 -- to labels still outside the subgroup.
 open scoped Classical in
 omit [Fintype G] in
-private theorem grow_rank [Finite G] (A D : Finset G) (z : G) (q c k : ℕ)
+private theorem grow_rank [Finite G] (A D : Finset G) (z : G) (q c k p e : ℕ) (J : AddSubgroup G)
+    (hJ : p ≤ Nat.card J) (heJ : ∀ g ∈ J, loss A g ≤ e)
     (hq : 0 < q) (he : ∀ x : G, q • x = 0)
-    (hout : ∀ i < k, ∀ H : AddSubgroup G, Nat.card H < 2 ^ (i + 1) →
+    (hout : ∀ i < k, ∀ H : AddSubgroup G, Nat.card H < 2 ^ (i + 1) * p →
       c * (k - i) < #{x ∈ D | x - z ∉ H}) :
-    ∃ H : AddSubgroup G, 2 ^ k ≤ Nat.card H ∧
-      ∀ g ∈ H, c * loss A g ≤ ∑ x ∈ D, q * loss A (x - z) := by
+    ∃ H : AddSubgroup G, 2 ^ k * p ≤ Nat.card H ∧
+      ∀ g ∈ H, c * loss A g ≤ c * e + ∑ x ∈ D, q * loss A (x - z) := by
   classical
   let w (x : G) := q * loss A (x - z)
   have aux (i : ℕ) (hi : i ≤ k) :
-      ∃ (H : AddSubgroup G) (b t : ℕ), 2 ^ i ≤ Nat.card H ∧ (∀ g ∈ H, loss A g ≤ b) ∧
+      ∃ (H : AddSubgroup G) (b t : ℕ), 2 ^ i * p ≤ Nat.card H ∧ (∀ g ∈ H, loss A g ≤ b + e) ∧
         c * b + c * (k - i) * t ≤ ∑ x ∈ D, min t (w x) ∧
         (∀ x ∈ D, x - z ∉ H → t ≤ w x) := by
     induction i with
     | zero =>
-      refine ⟨⊥, 0, 0, by simp, ?_,
-        by simp, fun _ _ _ => Nat.zero_le _⟩
-      intro g hg
-      rw [AddSubgroup.mem_bot.mp hg]
-      simp [loss, filter_notMem_eq_sdiff]
+      exact ⟨J, 0, 0, by simpa, by simpa, by simp, fun _ _ _ => Nat.zero_le _⟩
     | succ i ih =>
       obtain ⟨H, b, t, hh, hb, hw, ht⟩ := ih (by omega)
       have hstep : c * (k - i) = c * (k - (i + 1)) + c := by
         rw [show k - i = k - (i + 1) + 1 by omega, Nat.mul_succ]
-      by_cases h : 2 ^ (i + 1) ≤ Nat.card H
+      by_cases h : 2 ^ (i + 1) * p ≤ Nat.card H
       · refine ⟨H, b, t, h, hb, ?_, ht⟩
         rw [hstep, add_mul] at hw
         omega
@@ -979,9 +1131,13 @@ private theorem grow_rank [Finite G] (A D : Finset G) (z : G) (q c k : ℕ)
       obtain ⟨hd, hn⟩ := mem_filter.mp hx
       have hcost := raise_floor D U (filter_subset _ _) w t (w x) _
         (ht x hd hn) hu.le hv
-      obtain ⟨K, hK, hL, hsub⟩ := extend_loss A q hq he H _ hn b hb
-      refine ⟨K, b + w x, w x, ?_, hL, ?_, ?_⟩
-      · rw [pow_succ']; exact (Nat.mul_le_mul_left 2 hh).trans hK
+      obtain ⟨hK, hL⟩ := extend_loss A q hq he H _ hn _ hb
+      let K := H ⊔ AddSubgroup.zmultiples (x - z)
+      have hsub : H ≤ K := le_sup_left
+      refine ⟨K, b + w x, w x, ?_, ?_, ?_, ?_⟩
+      · rw [pow_succ', mul_assoc]; exact (Nat.mul_le_mul_left 2 hh).trans hK
+      · rw [add_right_comm b]
+        exact hL
       · rw [hstep, add_mul, add_mul] at hcost
         rw [hstep, add_mul] at hw
         rw [mul_add]
@@ -989,7 +1145,9 @@ private theorem grow_rank [Finite G] (A D : Finset G) (z : G) (q c k : ℕ)
       · exact fun y hy hny => hv y (mem_filter.mpr ⟨hy, fun e => hny (hsub e)⟩)
   obtain ⟨H, b, t, hh, hb, hw, _⟩ := aux k le_rfl
   refine ⟨H, hh, fun g hg => (Nat.mul_le_mul_left c (hb g hg)).trans ?_⟩
-  exact (le_trans (Nat.le_add_right _ _) hw).trans (sum_le_sum fun _ _ => min_le_right _ _)
+  rw [mul_add, add_comm]
+  exact Nat.add_le_add_left ((le_trans (Nat.le_add_right _ _) hw).trans
+    (sum_le_sum fun _ _ => min_le_right _ _)) _
 
 -- A subgroup moving few points cannot be the whole group when A is the smaller
 -- side and even one label has at most half as many representations as rows.
@@ -1015,12 +1173,14 @@ private theorem period_size (A B : Finset G) (z : G) (H : AddSubgroup G)
 -- Either a small coset captures too many labels, or the greedy procedure
 -- produces a large proper subgroup.
 open scoped Classical in
-private theorem force_large (A B D : Finset G) (q r k : ℕ) (hq : 0 < q)
+private theorem force_large (A B D : Finset G) (q r k p c : ℕ) (hq : 0 < q)
     (he : ∀ x : G, q • x = 0) (h : Fintype.card G ≤ #A + #B) (hr : 0 < r) (hA : 0 < #A)
-    (ha : #A ≤ #B) (hab : Deg A B D r) (hbig : 16 * q * r * (k + 1) < #D)
-    (hsparse : ∀ i < k, ∀ H : AddSubgroup G, Nat.card H < 2 ^ (i + 1) →
-      ∀ z, #{x ∈ D | x - z ∈ H} ≤ 16 * q * r * (i + 1)) :
-    2 ^ (k + 1) ≤ Fintype.card G ∧ 2 ^ k ≤ 2 * #A := by
+    (ha : #A ≤ #B) (hab : Deg A B D r) (hc : (p = 1 ∧ c = 16) ∨ (p = r ∧ c = 128))
+    (hk : Fintype.card G < 2 ^ (k + 1) * p ∨ 2 * #A < 2 ^ k * p)
+    (hbig : c * q * r * (k + 1) < #D)
+    (hsparse : ∀ i < k, ∀ H : AddSubgroup G, Nat.card H < 2 ^ (i + 1) * p →
+      ∀ z, #{x ∈ D | x - z ∈ H} ≤ c * q * r * (i + 1)) :
+    False := by
   classical
   have ht := total_reps A B D r hab
   obtain ⟨z, _, hm⟩ := D.exists_min_image (reps A B) (card_pos.mp (by omega))
@@ -1030,8 +1190,8 @@ private theorem force_large (A B D : Finset G) (q r k : ℕ) (hq : 0 < q)
     have hd : 2 * r ≤ #D := by
       rw [Nat.mul_succ] at hbig
       have hq' := Nat.mul_le_mul_right r hq
-      rw [mul_assoc 16 q r] at hbig
-      omega
+      rw [mul_assoc c q r] at hbig
+      rcases hc with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> omega
     apply Nat.le_of_mul_le_mul_left _ hr
     nlinarith only [hz, Nat.mul_le_mul_right (reps A B z) hd]
   have htotal : (∑ x ∈ D, q * loss A (x - z)) ≤ q * (2 * (r * #A)) := by
@@ -1040,16 +1200,17 @@ private theorem force_large (A B D : Finset G) (q r k : ℕ) (hq : 0 < q)
     have hu := sum_le_sum (s := D) fun x _ => shift_loss A B h x z
     rw [sum_add_distrib, sum_const, smul_eq_mul] at hu
     omega
-  obtain ⟨H, hs, hl⟩ := grow_rank A D z q (16 * q * r) k hq he (by
+  obtain ⟨J, e, hJ, heJ, hec⟩ := start_rank A B D q r k p c hq he h hr hA hab hc hbig hk
+  obtain ⟨H, hs, hl⟩ := grow_rank A D z q (c * q * r) k p e J hJ heJ hq he (by
     intro i hi H hh
     have := hsparse i hi H hh z
     have := card_filter_add_card_filter_not (s := D) (fun x => x - z ∈ H)
     rw [show k + 1 = i + 1 + (k - i) by omega, mul_add] at hbig
     omega)
   obtain ⟨h₁, h₂⟩ := period_size A B z H hA ha hhalf fun g hg => by
-    apply Nat.le_of_mul_le_mul_left _ (Nat.mul_pos hq hr)
-    nlinarith only [(hl g hg).trans htotal]
-  rw [pow_succ']
+    apply Nat.le_of_mul_le_mul_left _ (Nat.mul_pos (Nat.mul_pos (show 0 < c by omega) hq) hr)
+    nlinarith only [hl g hg, htotal, Nat.mul_le_mul_left (q * r) hec]
+  rw [pow_succ', mul_assoc] at hk
   omega
 
 -- If T is carried by a coset of H, each family of labels in the slice
@@ -1072,12 +1233,13 @@ private theorem lift_coset (H : AddSubgroup G) [Fintype H] (T : Finset G) (s : G
 
 -- Induct in the original group. A label need not be represented in the
 -- current slices. Lifting smaller cosets first lets us choose fresh slices.
-private theorem log_bound (k q r : ℕ) (hq : 0 < q) (A B D : Finset G)
+private theorem log_bound (k q r p c : ℕ) (hq : 0 < q) (A B D : Finset G)
     (he : ∀ x : G, q • x = 0) (h : Fintype.card G ≤ #A + #B)
     (hab : Deg A B D r) (hba : Deg B A D r) (hw : D ⊆ A + B)
+    (hc : (p = 1 ∧ c = 16) ∨ (p = r ∧ c = 128))
     (H : AddSubgroup G) (hd : ∀ i ∈ D, ∀ j ∈ D, i - j ∈ H)
-    (hk : Nat.card H < 2 ^ (k + 1) ∨ 2 * min #A #B < 2 ^ k) :
-    #D ≤ 16 * q * r * (k + 1) := by
+    (hk : Nat.card H < 2 ^ (k + 1) * p ∨ 2 * min #A #B < 2 ^ k * p) :
+    #D ≤ c * q * r * (k + 1) := by
   classical
   induction k using Nat.strong_induction_on generalizing D H with
   | ind k ih =>
@@ -1089,8 +1251,8 @@ private theorem log_bound (k q r : ℕ) (hq : 0 < q) (A B D : Finset G)
     obtain ⟨x, hxy, hx, hy, h₁, h₂, ht⟩ :=
       good_slices A B D r 0 h hab hba H s (fun i hi => hd i hi s hs) (by decide)
         (fun _ => mem_add.mp (hw hs))
-    have hsparse (i : ℕ) (hi : i < k) (K : AddSubgroup H) (hh : Nat.card K < 2 ^ (i + 1))
-        (z : H) : #{u ∈ slice H D s | u - z ∈ K} ≤ 16 * q * r * (i + 1) := by
+    have hsparse (i : ℕ) (hi : i < k) (K : AddSubgroup H) (hh : Nat.card K < 2 ^ (i + 1) * p)
+        (z : H) : #{u ∈ slice H D s | u - z ∈ K} ≤ c * q * r * (i + 1) := by
       obtain ⟨J, W, _, hj, hu, hc, hd'⟩ :=
         lift_coset H D s _ (filter_subset (fun u => u - z ∈ K) _)
           K (fun u hu v hv => by
@@ -1107,10 +1269,8 @@ private theorem log_bound (k q r : ℕ) (hq : 0 < q) (A B D : Finset G)
     rw [Nat.card_eq_fintype_card] at hk
     rw [← ht] at hbig
     rcases le_total #(slice H A x) #(slice H B (s - x)) with hl | hl
-    · have := force_large _ _ _ q r k hq hex hxy hr hx hl h₁ hbig hsparse
-      omega
-    · have := force_large _ _ _ q r k hq hex (by omega) hr hy hl h₂ hbig hsparse
-      omega
+    · exact force_large _ _ _ q r k p c hq hex hxy hr hx hl h₁ hc (by omega) hbig hsparse
+    · exact force_large _ _ _ q r k p c hq hex (by omega) hr hy hl h₂ hc (by omega) hbig hsparse
 
 -- Labels absent from a critical slice lie in one coset of its period group.
 omit [DecidableEq G] in
@@ -1328,15 +1488,24 @@ public theorem haar_degree_cube {G : Type*} [AddCommGroup G] [Fintype G] [Decida
 
 /-- The logarithmic estimate also holds at half the vertices, provided every
 label occurs on at least one induced edge. This includes all sums lost after
-a deletion of maximum degree at most `r` on both sides. -/
+a deletion of maximum degree at most `r` on both sides. The second bound
+uses the ratio of the smaller side size to the degree cap inside the logarithm. -/
 public theorem haar_represented_degree_bound {G : Type*} [AddCommGroup G] [Fintype G]
     [DecidableEq G] (A B D : Finset G) (q r : ℕ) (hq : 0 < q) (he : ∀ x : G, q • x = 0)
     (h : Fintype.card G ≤ #A + #B) (hw : D ⊆ A + B)
     (hab : ∀ a ∈ A, #{b ∈ B | a + b ∈ D} ≤ r)
     (hba : ∀ b ∈ B, #{a ∈ A | b + a ∈ D} ≤ r) :
-    #D ≤ 16 * q * r * (Nat.log 2 (2 * min #A #B) + 2) :=
-  MissingSums.log_bound (Nat.log 2 (2 * min #A #B) + 1) q r hq A B D he h hab hba hw
-    ⊤ (by simp) (Or.inr (Nat.lt_pow_succ_log_self (by decide : 1 < 2) _))
+    #D ≤ min (16 * q * r * (Nat.log 2 (2 * min #A #B) + 2))
+      (128 * q * r * (Nat.log 2 (2 * min #A #B / r) + 2)) := by
+  have h₁ := MissingSums.log_bound (Nat.log 2 (2 * min #A #B) + 1) q r 1 16 hq A B D he h hab hba
+      hw (Or.inl ⟨rfl, rfl⟩) ⊤ (by simp)
+      (Or.inr (by rw [mul_one]; exact Nat.lt_pow_succ_log_self (by decide : 1 < 2) _))
+  refine le_min h₁ ?_
+  by_cases hr : 0 < r
+  · exact MissingSums.log_bound (Nat.log 2 (2 * min #A #B / r) + 1) q r r 128 hq A B D he h hab
+      hba hw (Or.inr ⟨rfl, rfl⟩) ⊤ (by simp)
+      (Or.inr ((Nat.div_lt_iff_lt_mul hr).mp (Nat.lt_pow_succ_log_self (by decide : 1 < 2) _)))
+  simpa only [show r = 0 by omega, mul_zero, zero_mul] using h₁
 
 /-- In the bipartite graph on two copies of a finite abelian group with edges
 `a + b ∈ D`, suppose more than half the vertices induce maximum degree at most `r`.
@@ -1349,12 +1518,12 @@ public theorem haar_degree_bound {G : Type*} [AddCommGroup G] [Fintype G] [Decid
     (hab : ∀ a ∈ A, #{b ∈ B | a + b ∈ D} ≤ r)
     (hba : ∀ b ∈ B, #{a ∈ A | b + a ∈ D} ≤ r) :
     #D ≤ 16 * q * r * (Nat.log 2 (2 * min #A #B) + 2) :=
-  haar_represented_degree_bound A B D q r hq he h.le (by
+  (haar_represented_degree_bound A B D q r hq he h.le (by
     intro z _
     have hp := (Nat.zero_le _).trans_lt (MissingSums.holes_lt A B h z)
     obtain ⟨a, ha⟩ := card_pos.mp hp
     obtain ⟨ha, hb⟩ := mem_filter.mp ha
-    exact mem_add.mpr ⟨a, ha, z - a, hb, add_sub_cancel _ _⟩) hab hba
+    exact mem_add.mpr ⟨a, ha, z - a, hb, add_sub_cancel _ _⟩) hab hba).trans (min_le_left _ _)
 
 /-- Let `D` consist of labels represented as sums from `A × B`. Suppose that
 pairs with labels in `D` have degree at most `r` on both sides. The cube-root
