@@ -76,6 +76,71 @@ theorem eventually_mem_infOcc {State : Type*} [Finite State] (ss : ωSequence St
 
 end Cslib.ωSequence
 
+namespace Cslib.LTS
+
+open ωSequence
+
+private def LayeredPath {State Symbol : Type*} (lts : LTS State Symbol) (w : ωSequence Symbol)
+    (P : ℕ → Set State) : ℕ → State → ℕ → Prop
+  | k, q, 0 => q ∈ P k
+  | k, q, d + 1 => q ∈ P k ∧ ∃ q', lts.Tr q (w k) q' ∧ LayeredPath lts w P (k + 1) q' d
+
+private theorem layeredPath_mono {State Symbol : Type*} {lts : LTS State Symbol}
+    {w : ωSequence Symbol} {P : ℕ → Set State} {k : ℕ} {q : State} :
+    ∀ {d₁ d₂ : ℕ}, d₁ ≤ d₂ → LayeredPath lts w P k q d₂ → LayeredPath lts w P k q d₁
+  | 0, 0, _, h => h
+  | 0, _ + 1, _, h => h.1
+  | _ + 1, 0, hle, _ => by omega
+  | _ + 1, _ + 1, hle, ⟨hq, q', htr, hrest⟩ =>
+    ⟨hq, q', htr, layeredPath_mono (Nat.le_of_succ_le_succ hle) hrest⟩
+
+/-- **Finite-state König lemma for layered transition systems:** if each layer `P k` is nonempty
+and every state in `P (k + 1)` has a `w k`-predecessor in `P k`, then `lts` admits an infinite
+execution on `w` staying inside `P`. -/
+theorem exists_omegaExecution_in_pred_closed {State Symbol : Type*} [Finite State]
+    (lts : LTS State Symbol) (w : ωSequence Symbol) (P : ℕ → Set State)
+    (hne : ∀ k, (P k).Nonempty)
+    (hpred : ∀ k q', q' ∈ P (k + 1) → ∃ q ∈ P k, lts.Tr q (w k) q') :
+    ∃ ρ : ωSequence State, (∀ k, ρ k ∈ P k) ∧ lts.OmegaExecution ρ w := by
+  classical
+  have hfin : ∀ {k : ℕ} {Q : State → Prop},
+      (∀ d, ∃ q, Q q ∧ LayeredPath lts w P k q d) →
+      ∃ q, Q q ∧ ∀ d, LayeredPath lts w P k q d := by
+    intro k Q hex
+    choose f hfQ hfP using hex
+    obtain ⟨q, -, hinf⟩ := (ωSequence.frequently_in_finite_type (s := Set.univ) (xs := ⟨f⟩)).mp
+      (Frequently.of_forall fun _ => Set.mem_univ _)
+    simp only [ωSequence.get_fun, frequently_atTop] at hinf
+    obtain ⟨d₀, -, hd₀⟩ := hinf 0
+    refine ⟨q, hd₀ ▸ hfQ d₀, fun d => ?_⟩
+    obtain ⟨d', hd', hfd'⟩ := hinf d
+    exact layeredPath_mono hd' (hfd' ▸ hfP d')
+  have hex : ∀ d k, ∃ q ∈ P k, LayeredPath lts w P k q d := by
+    intro d
+    induction d with
+    | zero =>
+      intro k
+      obtain ⟨q, hq⟩ := hne k
+      exact ⟨q, hq, hq⟩
+    | succ d ih =>
+      intro k
+      obtain ⟨q', hq', hpath⟩ := ih (k + 1)
+      obtain ⟨q, hq, htr⟩ := hpred k q' hq'
+      exact ⟨q, hq, hq, q', htr, hpath⟩
+  obtain ⟨q₀, -, hq₀⟩ := hfin (fun d => hex d 0)
+  have hstep : ∀ (k : ℕ) (s : {q : State // ∀ d, LayeredPath lts w P k q d}),
+      ∃ q', lts.Tr s.val (w k) q' ∧ ∀ d, LayeredPath lts w P (k + 1) q' d := fun k s =>
+    hfin fun d => by
+      obtain ⟨_, q', htr, hrest⟩ := s.property (d + 1)
+      exact ⟨q', htr, hrest⟩
+  let seq : (k : ℕ) → {q : State // ∀ d, LayeredPath lts w P k q d} :=
+    Nat.rec ⟨q₀, hq₀⟩ fun k prev =>
+      ⟨Classical.choose (hstep k prev), (Classical.choose_spec (hstep k prev)).2⟩
+  exact ⟨⟨fun k => (seq k).val⟩, fun k => (seq k).property 0,
+    fun k => (Classical.choose_spec (hstep k (seq k))).1⟩
+
+end Cslib.LTS
+
 namespace Cslib.Automata.NA
 
 open ωSequence ωLanguage ωAcceptor

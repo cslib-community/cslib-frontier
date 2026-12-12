@@ -13,6 +13,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Basic
 public import Mathlib.GroupTheory.Congruence.Hom
 public import Mathlib.Logic.Relation
 import CslibFrontier.Foundations.Data.List.Append
+import Mathlib.Data.List.Permutation
 
 /-!
 # Free partially commutative monoids (Mazurkiewicz trace monoids)
@@ -28,9 +29,14 @@ a finite sequence of adjacent swaps of independent letters (`Trace.ofList_eq_iff
 words have the same projection onto every pairwise-dependent subset of the alphabet
 (`Trace.filter`), and conversely agreement on all dependent pairs `{a, b}` characterizes trace
 equality (`Trace.ofList_eq_iff_filter_pair`, Cori–Perrin projection lemma). As immediate
-consequences, `Trace I` is two-sided cancellative (`IsCancelMul (Trace I)`) and left divisibility
-by a single letter `Trace.of I a ∣ t` characterizes initial letters that commute with every
-preceding letter in a representative word (`Trace.of_dvd_ofList_iff`).
+consequences, `Trace I` is two-sided cancellative (`IsCancelMul (Trace I)`), satisfies Levi's
+equidivisibility lemma (`Trace.mul_eq_mul_iff`), embeds into a direct product of free monoids via
+any dependence-clique cover (`Trace.injective_cliqueCoverFilter`), and admits computable
+decidability of trace equality (`Trace.instDecidableEq`). Left divisibility by a single letter
+`Trace.of I a ∣ t` characterizes initial letters that commute with every preceding letter in a
+representative word (`Trace.of_dvd_ofList_iff`). The extreme graphs recover the free monoid
+(`I = ⊥`, `Trace.ofList_injective_bot`) and the free commutative monoid (`I = ⊤`,
+`Trace.ofList_eq_iff_perm_top`).
 
 ## Main definitions
 
@@ -40,21 +46,28 @@ preceding letter in a representative word (`Trace.of_dvd_ofList_iff`).
 * `Cslib.Language.AdjSwap`: a single adjacent swap of independent letters in a word `List α`.
 * `Cslib.Language.Trace.mk`, `Trace.of`, `Trace.ofList`, `Trace.lift`: canonical quotient
   homomorphism, letter embedding, word evaluation, and universal property.
-* `Cslib.Language.Trace.length`, `Trace.count`, `Trace.filter`: trace length, letter
-  multiplicities, and projection homomorphisms onto pairwise-dependent subsets.
+* `Cslib.Language.Trace.length`, `Trace.count`, `Trace.alphabet`, `Trace.Indep`, `Trace.filter`,
+  `Trace.filterPair`: trace length, letter multiplicities, occurring alphabet, pairwise trace
+  independence, and projection homomorphisms onto pairwise-dependent subsets and pairs.
+* `Cslib.Language.Trace.wordEquivBool`: computable Boolean test for word trace equivalence.
 
 ## Main results
 
 * `Cslib.Language.Trace.ofList_eq_iff`: two words represent the same trace iff they are connected
   by a finite sequence of adjacent swaps of independent letters.
-* `Cslib.Language.Trace.ofList_eq_iff_filter_pair`: Cori–Perrin projection characterization of
-  trace equality by projections onto all dependent letter pairs.
+* `Cslib.Language.Trace.ofList_eq_iff_filter_pair`, `Trace.injective_cliqueCoverFilter`:
+  Cori–Perrin projection characterization of trace equality and dependence-clique cover embedding
+  [CoriPerrin1985; DiekertMetivier1997].
 * `Cslib.Language.Trace.instIsCancelMul`: trace monoids are left- and right-cancellative.
+* `Cslib.Language.Trace.mul_eq_mul_iff`: Levi's equidivisibility lemma for traces
+  [DiekertMetivier1997].
+* `Cslib.Language.Trace.instDecidableEq`: computable decidability of trace equality.
 * `Cslib.Language.Trace.of_dvd_ofList_iff`: left divisibility by `Trace.of I a` holds iff `a`
   occurs after a prefix of letters independent of `a`.
 
 ## References
 
+* [R. Cori and D. Perrin, *Automates et commutations partielles*][CoriPerrin1985]
 * [V. Diekert and Y. Métivier, *Partial Commutation and Traces*][DiekertMetivier1997]
 -/
 
@@ -586,6 +599,308 @@ theorem exists_of_dvd_of_ne_one {t : Trace I} (ht : t ≠ 1) : ∃ a : α, Trace
     | nil => exact (ht ofList_nil).elim
     | cons a ws => exact ⟨a, Trace.ofList I ws, ofList_cons a ws⟩
 
+/-! ### Alphabet, finite fibers, pairwise independence, and clique-cover embeddings -/
+
+/-- Every trace is represented by at least one word. -/
+theorem ofList_surjective (I : SimpleGraph α) : Function.Surjective (Trace.ofList I) := by
+  intro t
+  induction t using Trace.induction_on with
+  | h w => exact ⟨w, rfl⟩
+
+/-- Every trace equivalence class of words is finite, even over an infinite alphabet. -/
+theorem finite_fiber_ofList (I : SimpleGraph α) (t : Trace I) :
+    Set.Finite {w : List α | Trace.ofList I w = t} := by
+  obtain ⟨u, rfl⟩ := ofList_surjective I t
+  refine u.permutations.finite_toSet.subset ?_
+  intro w hw
+  exact List.mem_permutations.mpr (perm_of_ofList_eq hw)
+
+@[simp] theorem count_pow [DecidableEq α] (a : α) (t : Trace I) (n : ℕ) :
+    (t ^ n).count a = n * t.count a := by
+  induction n with
+  | zero => simp only [pow_zero, count_one, Nat.zero_mul]
+  | succ n ih => rw [pow_succ, count_mul, ih, Nat.succ_mul]
+
+/-- The set of letters occurring in a trace. -/
+@[expose] def alphabet (t : Trace I) : Set α := {a | a ∈ t}
+
+@[simp] theorem mem_alphabet {a : α} {t : Trace I} : a ∈ t.alphabet ↔ a ∈ t := Iff.rfl
+
+@[simp] theorem alphabet_one : (1 : Trace I).alphabet = ∅ := by
+  ext a
+  simp only [mem_alphabet, notMem_one, Set.mem_empty_iff_false]
+
+@[simp] theorem alphabet_of (a : α) : (Trace.of I a).alphabet = {a} := by
+  ext b
+  simp only [mem_alphabet, mem_of, Set.mem_singleton_iff]
+
+@[simp] theorem alphabet_mul (x y : Trace I) : (x * y).alphabet = x.alphabet ∪ y.alphabet := by
+  ext a
+  simp only [mem_alphabet, mem_mul, Set.mem_union]
+
+theorem alphabet_ofList (w : List α) : (Trace.ofList I w).alphabet = {a | a ∈ w} := by
+  ext a
+  exact mem_ofList (I := I)
+
+theorem finite_alphabet (t : Trace I) : t.alphabet.Finite := by
+  induction t using Trace.induction_on with
+  | h w =>
+    rw [alphabet_ofList]
+    exact w.finite_toSet
+
+theorem alphabet_eq_empty_iff {t : Trace I} : t.alphabet = ∅ ↔ t = 1 := by
+  constructor
+  · induction t using Trace.induction_on with
+    | h w =>
+      intro h
+      have hw : w = [] := List.eq_nil_iff_forall_not_mem.mpr fun a ha => by
+        have : a ∈ (∅ : Set α) := h ▸ (mem_ofList (I := I)).mpr ha
+        exact this
+      rw [hw, ofList_nil]
+  · rintro rfl
+    exact alphabet_one
+
+/-- Two traces are independent if every letter occurring in the first is independent of every
+letter occurring in the second. -/
+@[expose] def Indep (x y : Trace I) : Prop :=
+  ∀ a ∈ x, ∀ b ∈ y, I.Adj a b
+
+theorem Indep.symm {x y : Trace I} (h : Trace.Indep x y) : Trace.Indep y x :=
+  fun b hb a ha => (h a ha b hb).symm
+
+theorem indep_one_left (y : Trace I) : Trace.Indep (1 : Trace I) y := by
+  intro a ha
+  exact (notMem_one a ha).elim
+
+theorem indep_one_right (x : Trace I) : Trace.Indep x (1 : Trace I) :=
+  (indep_one_left x).symm
+
+theorem indep_mul_left_iff {x₁ x₂ y : Trace I} :
+    Trace.Indep (x₁ * x₂) y ↔ Trace.Indep x₁ y ∧ Trace.Indep x₂ y := by
+  constructor
+  · intro h
+    exact ⟨fun a ha b hb => h a (mem_mul.mpr (Or.inl ha)) b hb,
+      fun a ha b hb => h a (mem_mul.mpr (Or.inr ha)) b hb⟩
+  · rintro ⟨h₁, h₂⟩ a ha b hb
+    exact (mem_mul.mp ha).elim (fun h => h₁ a h b hb) (fun h => h₂ a h b hb)
+
+theorem indep_mul_right_iff {x y₁ y₂ : Trace I} :
+    Trace.Indep x (y₁ * y₂) ↔ Trace.Indep x y₁ ∧ Trace.Indep x y₂ :=
+  ⟨fun h => ⟨(indep_mul_left_iff.mp h.symm).1.symm, (indep_mul_left_iff.mp h.symm).2.symm⟩,
+    fun ⟨h₁, h₂⟩ => (indep_mul_left_iff.mpr ⟨h₁.symm, h₂.symm⟩).symm⟩
+
+/-- Pairwise independent traces commute in `Trace I`. -/
+theorem Indep.commute {x y : Trace I} (h : Trace.Indep x y) : Commute x y := by
+  induction x using Trace.induction_on with | h u =>
+  induction y using Trace.induction_on with | h v =>
+  induction u with
+  | nil => simp only [ofList_nil, Commute.one_left]
+  | cons a u ih =>
+    rw [ofList_cons] at h ⊢
+    obtain ⟨ha, hu⟩ := indep_mul_left_iff.mp h
+    have hcomm_a : Commute (Trace.of I a) (Trace.ofList I v) :=
+      (commute_ofList_of fun b hb => (ha a (mem_of.mpr rfl) b (mem_ofList.mpr hb)).symm).symm
+    exact hcomm_a.mul_left (ih hu)
+
+/-- Projection homomorphism from `Trace I` to `FreeMonoid α` retaining only letters in a dependent
+pair `{a, b}`. -/
+def filterPair [DecidableEq α] (I : SimpleGraph α) {a b : α} (hdep : ¬ I.Adj a b) :
+    Trace I →* FreeMonoid α :=
+  Trace.filter I (fun x => x = a ∨ x = b) (pair_dep hdep)
+
+@[simp] theorem filterPair_of [DecidableEq α] {a b : α} (hdep : ¬ I.Adj a b) (c : α) :
+    Trace.filterPair I hdep (Trace.of I c) = if c = a ∨ c = b then FreeMonoid.of c else 1 :=
+  filter_of _ (pair_dep hdep) c
+
+@[simp] theorem toList_filterPair_ofList [DecidableEq α] {a b : α} (hdep : ¬ I.Adj a b)
+    (w : List α) :
+    (Trace.filterPair I hdep (Trace.ofList I w)).toList =
+      w.filter (fun x => decide (x = a ∨ x = b)) :=
+  toList_filter_ofList _ (pair_dep hdep) w
+
+/-- Trace-level form of the Cori–Perrin projection lemma [CoriPerrin1985; DiekertMetivier1997]. -/
+theorem eq_iff_filterPair [DecidableEq α] {x y : Trace I} :
+    x = y ↔ ∀ a b (hdep : ¬ I.Adj a b), Trace.filterPair I hdep x = Trace.filterPair I hdep y := by
+  induction x using Trace.induction_on with | h u =>
+  induction y using Trace.induction_on with | h v =>
+  rw [ofList_eq_iff_filter_pair]
+  constructor
+  · intro h a b hdep
+    ext1
+    rw [toList_filterPair_ofList, toList_filterPair_ofList]
+    exact h a b hdep
+  · intro h a b hdep
+    have hp := congrArg FreeMonoid.toList (h a b hdep)
+    rwa [toList_filterPair_ofList, toList_filterPair_ofList] at hp
+
+/-- Any clique cover of the dependence graph yields an injective monoid embedding of `Trace I` into
+a direct product of free monoids [CoriPerrin1985; DiekertMetivier1997]. -/
+theorem injective_cliqueCoverFilter {ι : Type*} (P : ι → α → Prop) [∀ i, DecidablePred (P i)]
+    (hdep : ∀ i a b, P i a → P i b → ¬ I.Adj a b)
+    (hcover : ∀ a b, ¬ I.Adj a b → ∃ i, P i a ∧ P i b) :
+    Function.Injective (fun t : Trace I => fun i => Trace.filter I (P i) (hdep i) t) := by
+  classical
+  intro x y hxy
+  rw [eq_iff_filterPair]
+  intro a b hab
+  obtain ⟨i, ha, hb⟩ := hcover a b hab
+  have hi := congrFun hxy i
+  induction x using Trace.induction_on with | h u =>
+  induction y using Trace.induction_on with | h v =>
+  ext1
+  have hfilt : u.filter (fun z => decide (P i z)) = v.filter (fun z => decide (P i z)) := by
+    have hp := congrArg FreeMonoid.toList hi
+    rwa [toList_filter_ofList, toList_filter_ofList] at hp
+  have hsub : ∀ w : List α,
+      (w.filter (fun z => decide (P i z))).filter (fun z => decide (z = a ∨ z = b)) =
+        w.filter (fun z => decide (z = a ∨ z = b)) := by
+    intro w
+    rw [List.filter_filter]
+    congr 1
+    funext z
+    by_cases hz : z = a ∨ z = b
+    · rcases hz with rfl | rfl <;> simp only [ha, hb, true_or, or_true, decide_true, Bool.and_self]
+    · simp only [hz, decide_false, Bool.false_and]
+  rw [toList_filterPair_ofList, toList_filterPair_ofList, ← hsub u, ← hsub v, hfilt]
+
+/-! ### Levi's equidivisibility lemma -/
+
+/-- **Levi's lemma for Mazurkiewicz traces** [DiekertMetivier1997]: `x * y = z * w` if and only if
+there exist `u, r, s, v` with `x = u * r`, `y = s * v`, `z = u * s`, `w = r * v`, and `r`
+independent of `s`. -/
+theorem mul_eq_mul_iff {x y z w : Trace I} :
+    x * y = z * w ↔
+      ∃ u r s v : Trace I,
+        x = u * r ∧ y = s * v ∧ z = u * s ∧ w = r * v ∧ Trace.Indep r s := by
+  constructor
+  · intro h
+    obtain ⟨xs, rfl⟩ := ofList_surjective I x
+    induction xs generalizing y z w with
+    | nil =>
+      refine ⟨1, 1, z, w, by simp only [ofList_nil, one_mul], ?_, by simp only [one_mul],
+        by simp only [one_mul], indep_one_left z⟩
+      simpa only [ofList_nil, one_mul] using h
+    | cons a xs ih =>
+      rw [ofList_cons] at h ⊢
+      have hdvd : Trace.of I a ∣ z * w := ⟨Trace.ofList I xs * y, by rw [← h, mul_assoc]⟩
+      rcases of_dvd_mul_iff.mp hdvd with ⟨z', rfl⟩ | ⟨hz_adj, w', rfl⟩
+      · have h' : Trace.ofList I xs * y = z' * w :=
+          _root_.mul_left_cancel (a := Trace.of I a) (by simpa only [mul_assoc] using h)
+        obtain ⟨u, r, s, v, hx, hy, hz, hw, hrs⟩ := ih h'
+        exact ⟨Trace.of I a * u, r, s, v, by rw [hx, mul_assoc], hy, by rw [hz, mul_assoc], hw, hrs⟩
+      · have hz_indep : Trace.Indep (Trace.of I a) z := fun c hc b hb =>
+          (mem_of.mp hc ▸ hz_adj b hb).symm
+        have h' : Trace.ofList I xs * y = z * w' := by
+          apply _root_.mul_left_cancel (a := Trace.of I a)
+          calc
+            Trace.of I a * (Trace.ofList I xs * y) = z * (Trace.of I a * w') := by
+              simpa only [mul_assoc] using h
+            _ = (z * Trace.of I a) * w' := (mul_assoc _ _ _).symm
+            _ = (Trace.of I a * z) * w' := by rw [hz_indep.commute.eq]
+            _ = Trace.of I a * (z * w') := mul_assoc _ _ _
+        obtain ⟨u, r, s, v, hx, hy, hz, hw, hrs⟩ := ih h'
+        subst hz
+        obtain ⟨hu_indep, hs_indep⟩ := indep_mul_right_iff.mp hz_indep
+        refine ⟨u, Trace.of I a * r, s, v, ?_, hy, rfl, by rw [hw, mul_assoc],
+          indep_mul_left_iff.mpr ⟨hs_indep, hrs⟩⟩
+        rw [hx, ← mul_assoc, hu_indep.commute.eq, mul_assoc]
+  · rintro ⟨u, r, s, v, rfl, rfl, rfl, rfl, hrs⟩
+    calc
+      u * r * (s * v) = u * (r * s) * v := by simp only [mul_assoc]
+      _ = u * (s * r) * v := by rw [hrs.commute.eq]
+      _ = u * s * (r * v) := by simp only [mul_assoc]
+
+/-! ### Computable decidability of trace equality -/
+
+/-- Computable Boolean check for trace equivalence on words via pair projections over the occurring
+letters, avoiding any finiteness assumption on `α`. -/
+@[expose] def wordEquivBool (I : SimpleGraph α) [DecidableEq α] [DecidableRel I.Adj]
+    (u v : List α) : Bool :=
+  (v.all fun c => decide (c ∈ u)) &&
+    u.all fun a => u.all fun b =>
+      if I.Adj a b then true
+      else decide (u.filter (fun x => decide (x = a ∨ x = b)) =
+        v.filter (fun x => decide (x = a ∨ x = b)))
+
+theorem wordEquivBool_eq_true_iff (I : SimpleGraph α) [DecidableEq α] [DecidableRel I.Adj]
+    (u v : List α) : wordEquivBool I u v = true ↔ Trace.ofList I u = Trace.ofList I v := by
+  rw [ofList_eq_iff_filter_pair]
+  simp only [wordEquivBool, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+  have hdrop : ∀ {w : List α} {x y : α}, y ∉ w →
+      w.filter (fun z => decide (z = x ∨ z = y)) = w.filter (fun z => decide (z = x ∨ z = x)) :=
+    fun {_ _ y} hy => List.filter_congr fun z hz => by
+      have hzy : z ≠ y := fun h => hy (h ▸ hz)
+      simp only [hzy, or_false, or_self]
+  have hcomm : ∀ (w : List α) (a b : α),
+      w.filter (fun z => decide (z = a ∨ z = b)) = w.filter (fun z => decide (z = b ∨ z = a)) :=
+    fun _ _ _ => List.filter_congr fun _ _ => by simp only [or_comm]
+  constructor
+  · rintro ⟨hv_sub, hpair⟩ a b hdep
+    by_cases ha : a ∈ u <;> by_cases hb : b ∈ u
+    · simpa only [hdep, ↓reduceIte, decide_eq_true_eq] using hpair a ha b hb
+    · have hbv : b ∉ v := fun h => hb (hv_sub b h)
+      have haa := hpair a ha a ha
+      simp only [I.loopless.irrefl a, ↓reduceIte, decide_eq_true_eq] at haa
+      rw [hdrop hb, hdrop hbv, haa]
+    · have hav : a ∉ v := fun h => ha (hv_sub a h)
+      have hbb := hpair b hb b hb
+      simp only [I.loopless.irrefl b, ↓reduceIte, decide_eq_true_eq] at hbb
+      rw [hcomm u, hcomm v, hdrop ha, hdrop hav, hbb]
+    · have hnil : ∀ {w : List α}, a ∉ w → b ∉ w →
+          w.filter (fun z => decide (z = a ∨ z = b)) = [] := fun haw hbw =>
+        List.filter_eq_nil_iff.mpr fun z hz => by
+          simp only [show z ≠ a from fun h => haw (h ▸ hz),
+            show z ≠ b from fun h => hbw (h ▸ hz), or_self, decide_false, Bool.false_eq_true,
+            not_false_eq_true]
+      rw [hnil ha hb, hnil (fun h => ha (hv_sub a h)) (fun h => hb (hv_sub b h))]
+  · intro h
+    refine ⟨fun c hc => (perm_of_ofList_eq (ofList_eq_iff_filter_pair.mpr h)).mem_iff.mpr hc, ?_⟩
+    intro a _ b _
+    split_ifs with hab
+    · rfl
+    · exact decide_eq_true (h a b hab)
+
+/-- Computable decidability of the trace congruence relation. -/
+instance _root_.Cslib.Language.instDecidableRelTraceCon (I : SimpleGraph α)
+    [DecidableEq α] [DecidableRel I.Adj] : DecidableRel (traceCon I) := fun x y =>
+  decidable_of_iff (wordEquivBool I x.toList y.toList = true) <| by
+    rw [wordEquivBool_eq_true_iff, ← mk_ofList, ← mk_ofList, FreeMonoid.ofList_toList,
+      FreeMonoid.ofList_toList, mk_eq_iff]
+
+/-- Computable decidability of equality in `Trace I`. -/
+instance instDecidableEq (I : SimpleGraph α) [DecidableEq α] [DecidableRel I.Adj] :
+    DecidableEq (Trace I) :=
+  @Quotient.decidableEq _ (traceCon I).toSetoid (instDecidableRelTraceCon I)
+
+/-! ### Extreme boundary cases -/
+
+/-- When `I = ⊥` (no independent letters), `Trace.ofList` is injective: `Trace ⊥` is the free
+monoid. -/
+theorem ofList_injective_bot : Function.Injective (Trace.ofList (⊥ : SimpleGraph α)) := by
+  intro u v h
+  have hr := ofList_eq_iff.mp h
+  induction hr with
+  | refl => rfl
+  | tail _ hstep _ =>
+    rcases hstep with ⟨_, _, _, _, hab, _, _⟩
+    exact False.elim hab
+
+/-- When `I = ⊤` (all distinct letters are independent), two words represent the same trace if and
+only if they are permutations of one another (`Trace ⊤` is the free commutative monoid). -/
+theorem ofList_eq_iff_perm_top {u v : List α} :
+    Trace.ofList (⊤ : SimpleGraph α) u = Trace.ofList (⊤ : SimpleGraph α) v ↔ u.Perm v := by
+  refine ⟨perm_of_ofList_eq, fun h => ?_⟩
+  induction h with
+  | nil => rfl
+  | cons a _ ih => simp only [ofList_cons, ih]
+  | swap x y l =>
+    by_cases hxy : x = y
+    · subst hxy
+      rfl
+    · simp only [ofList_cons, ← mul_assoc]
+      rw [(commute_of (⊤ : SimpleGraph α) (show y ≠ x from Ne.symm hxy)).eq]
+  | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂
+
 end Trace
 
 /-! ### Concrete non-vacuity and boundary witnesses -/
@@ -605,5 +920,16 @@ private example :
       rintro (⟨_, h2⟩ | ⟨h1, _⟩) <;> omega
     have hf := Trace.ofList_eq_iff_filter_pair.mp h 0 2 hdep
     simp at hf
+
+private example :
+    let I : SimpleGraph (Fin 3) :=
+      { Adj := fun x y => (x = 0 ∧ y = 1) ∨ (x = 1 ∧ y = 0)
+        symm := ⟨by rintro x y (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) <;> simp⟩
+        loopless := ⟨by rintro x (⟨h1, h2⟩ | ⟨h1, h2⟩) <;> omega⟩ }
+    Trace.ofList I [0, 1, 2, 0] = Trace.ofList I [1, 0, 2, 0] ∧
+      Trace.ofList I [0, 2] ≠ Trace.ofList I [2, 0] := by
+  intro I
+  let _ : DecidableRel I.Adj := fun x y => by unfold I; infer_instance
+  exact ⟨by decide, by decide⟩
 
 end Cslib.Language

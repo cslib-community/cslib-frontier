@@ -13,6 +13,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Stra
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.Decompositions
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.OffMedian
 import CslibFrontier.Foundations.Data.Set.Card
+import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
+import CslibFrontier.Foundations.Probability.Gaussian.OffMedian
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Foundations.Probability.WeightedSecondMoment

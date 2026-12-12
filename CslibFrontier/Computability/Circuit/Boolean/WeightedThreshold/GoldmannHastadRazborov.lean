@@ -147,17 +147,13 @@ private def ghrLogBound (k : ℕ) : ℕ :=
 def ghrCollisionBound (k : ℕ) : ℕ :=
   ghrShiftCount k * (6 * k + 6) * (4 * k + 3) * ghrLogBound k
 
-/-- Chebyshev upper bound on the `2 t`-th prime (`Nat.le_card_primesLE_mul_log (2 * t)`). -/
-private def ghrPrimeBound (t : ℕ) : ℕ :=
-  (2 * t + 1) * (2 * Nat.log 2 (2 * t + 1) + 4)
-
 /-- Number of bottom polynomial-weight gates per real-weight LTF at precision parameter `t`. -/
 def ghrAtomicGateCount (k t : ℕ) : ℕ :=
   t * ghrShiftCount k * (6 * k + 6) * (4 * k + 3) * (k + 1) * 2
 
 /-- Maximum bottom `ℓ₁`-weight per gate in the precision-`t` simulation on `k` inputs. -/
 def ghrAtomicBottomL1 (k t : ℕ) : ℕ :=
-  k * ghrPrimeBound t ^ 2
+  k * Nat.chebyshevPrimeBound (2 * t) ^ 2
 
 /-- Gate-count and top `ℓ₁`-weight bound for `MAJ ∘ THR ⊆ MAJ ∘ MAJ` on `k` inputs with top
 `ℓ₁`-weight `W`. -/
@@ -191,11 +187,6 @@ theorem ghrCollisionBound_mono {k₁ k₂ : ℕ} (h : k₁ ≤ k₂) :
   Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul (ghrShiftCount_mono h) (by omega)) (by omega))
     (ghrLogBound_mono h)
 
-private theorem ghrPrimeBound_mono {t₁ t₂ : ℕ} (h : t₁ ≤ t₂) :
-    ghrPrimeBound t₁ ≤ ghrPrimeBound t₂ :=
-  Nat.mul_le_mul (by omega)
-    (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.log_mono_right (by omega))) 4)
-
 /-- Monotonicity of `ghrAtomicGateCount` in both arity `k` and precision `t`. -/
 theorem ghrAtomicGateCount_mono {k₁ k₂ t₁ t₂ : ℕ} (hk : k₁ ≤ k₂) (ht : t₁ ≤ t₂) :
     ghrAtomicGateCount k₁ t₁ ≤ ghrAtomicGateCount k₂ t₂ :=
@@ -206,7 +197,7 @@ theorem ghrAtomicGateCount_mono {k₁ k₂ t₁ t₂ : ℕ} (hk : k₁ ≤ k₂)
 /-- Monotonicity of `ghrAtomicBottomL1` in both arity `k` and precision `t`. -/
 theorem ghrAtomicBottomL1_mono {k₁ k₂ t₁ t₂ : ℕ} (hk : k₁ ≤ k₂) (ht : t₁ ≤ t₂) :
     ghrAtomicBottomL1 k₁ t₁ ≤ ghrAtomicBottomL1 k₂ t₂ :=
-  Nat.mul_le_mul hk (Nat.pow_le_pow_left (ghrPrimeBound_mono ht) 2)
+  Nat.mul_le_mul hk (Nat.pow_le_pow_left (Nat.chebyshevPrimeBound_mono (by omega)) 2)
 
 /-- Monotonicity of `ghrMajThrGateCount` in arity `k` and top `ℓ₁`-weight `W`. -/
 theorem ghrMajThrGateCount_mono {k₁ k₂ W₁ W₂ : ℕ} (hk : k₁ ≤ k₂) (hW : W₁ ≤ W₂) :
@@ -237,7 +228,7 @@ theorem polynomiallyBounded_ghrAtomicGateCount {f g : ℕ → ℕ}
 theorem polynomiallyBounded_ghrAtomicBottomL1 {f g : ℕ → ℕ}
     (hf : PolynomiallyBounded f) (hg : PolynomiallyBounded g) :
     PolynomiallyBounded (fun n => ghrAtomicBottomL1 (f n) (g n)) := by
-  unfold ghrAtomicBottomL1 ghrPrimeBound; fun_prop
+  unfold ghrAtomicBottomL1 Nat.chebyshevPrimeBound; fun_prop
 
 /-- `ghrMajThrGateCount (f n) (g n)` is polynomially bounded whenever `f` and `g` are. -/
 @[fun_prop]
@@ -540,12 +531,12 @@ private theorem natAbs_quotSum_sub_lt {k : ℕ} {w : Fin k → ℤ} {θ : ℤ}
 
 /-! ### 3. Disjoint prime pairs and Bézout CRT reduction -/
 
-/-- `t` disjoint pairs of distinct primes, all bounded by `ghrPrimeBound t`. -/
+/-- `t` disjoint pairs of distinct primes, all bounded by `Nat.chebyshevPrimeBound (2 * t)`. -/
 private theorem exists_prime_pairs (t : ℕ) :
     ∃ p₁ p₂ : Fin t → ℕ,
       Function.Injective p₁ ∧ Function.Injective p₂ ∧
       (∀ r : Fin t, (p₁ r).Prime ∧ (p₂ r).Prime ∧ p₁ r ≠ p₂ r ∧
-        p₁ r ≤ ghrPrimeBound t ∧ p₂ r ≤ ghrPrimeBound t) := by
+        p₁ r ≤ Nat.chebyshevPrimeBound (2 * t) ∧ p₂ r ≤ Nat.chebyshevPrimeBound (2 * t)) := by
   obtain ⟨P, hPsub, hPcard⟩ := exists_subset_card_eq (Nat.le_card_primesLE_mul_log (2 * t))
   let e : Fin (2 * t) ≃ P := (P.equivFinOfCardEq hPcard).symm
   let p₁ (r : Fin t) : ℕ := (e ⟨2 * r.val, by omega⟩).val
@@ -703,9 +694,9 @@ private theorem exists_atomic_ltf_sandwich {k t : ℕ} (w_real : Fin k → ℝ) 
     (Fintype.equivFinOfCardEq (card_ghrGateIdx k t)).symm
   refine ⟨fun ι => gw (e ι).pair (e ι).cand (e ι).level (e ι).sign,
     fun ι => gθ (e ι).pair (e ι).cand (e ι).level (e ι).sign,
-    fun ι => (hgL1 _ _ _ _).trans
-      (Nat.mul_le_mul_left k
-        ((sq (ghrPrimeBound t)).symm ▸ Nat.mul_le_mul (hp _).2.2.2.1 (hp _).2.2.2.2)), fun x => ?_⟩
+    fun ι => (hgL1 _ _ _ _).trans (Nat.mul_le_mul_left k
+      ((sq (Nat.chebyshevPrimeBound (2 * t))).symm ▸
+        Nat.mul_le_mul (hp _).2.2.2.1 (hp _).2.2.2.2)), fun x => ?_⟩
   dsimp only
   rw [← heq x]
   let hit (r : Fin t) (c : GhrCand k) : Prop :=

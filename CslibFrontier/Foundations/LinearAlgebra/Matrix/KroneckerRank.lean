@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 public import Mathlib.Data.Fintype.Pi
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
 /-!
 # Exact Kronecker product rank and flat Kronecker powers
@@ -76,7 +75,7 @@ theorem kronecker_mulVec_smul {m n R : Type*} [CommSemiring R] [Fintype m] [Fint
     (A : Matrix m m R) (B : Matrix n n R) (u : m → R) (v : n → R) (μ ν : R)
     (hA : A *ᵥ u = μ • u) (hB : B *ᵥ v = ν • v) :
     (A ⊗ₖ B) *ᵥ (fun q => u q.1 * v q.2) = (μ * ν) • (fun q => u q.1 * v q.2) := by
-  rw [kronecker_mulVec_mul, hA, hB]
+  rw [Cslib.ForMathlib.Matrix.kronecker_mulVec_mul, hA, hB]
   funext q
   simp [mul_mul_mul_comm]
 

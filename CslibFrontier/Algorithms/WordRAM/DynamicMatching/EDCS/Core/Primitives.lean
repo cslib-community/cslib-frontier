@@ -38,6 +38,8 @@ with two reusable Word-RAM data-structure primitives shared by `EDCS.Core` and `
   bound for duplicate-free bounded arrays omitting an element.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.sum_update_inc_sq`, `sum_update_dec_sq`,
   `sum_update_at`: exact finite-sum update identities used in potential accounting.
+* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.StackInv.of_eq`: transport `StackInv` across
+  equal length, active-prefix stack entries, and membership flags.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.ActInv.cnt_lt_of_pos_zero`: strict capacity bound
   for an inactive vertex in an `ActInv` list.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.exec_pushStackCode`, `exec_actAddCode`,
@@ -149,6 +151,29 @@ structure StackInv (cap len : ℕ) (stack flag : ℕ → ℕ) : Prop where
   nodup : ∀ i j, i < len → j < len → stack i = stack j → i = j
   /-- Membership flags are `0`/`1` and characterize stack membership. -/
   flag_iff : ∀ v < cap, (flag v = 0 ∨ flag v = 1) ∧ (flag v = 1 ↔ ∃ i < len, stack i = v)
+
+/-- Transport `StackInv` across equal length, active-prefix stack entries (`i < len`), and
+membership flags (`v < cap`). -/
+theorem StackInv.of_eq {cap len len' : ℕ} {stack stack' flag flag' : ℕ → ℕ}
+    (hs : StackInv cap len stack flag) (hlen : len' = len)
+    (hst : ∀ i < len, stack' i = stack i) (hfl : ∀ v < cap, flag' v = flag v) :
+    StackInv cap len' stack' flag' where
+  len_le := hlen.symm ▸ hs.len_le
+  mem_valid i hi := by
+    rw [hlen] at hi
+    rw [hst i hi]
+    obtain ⟨hsi_lt, hsi_fl⟩ := hs.mem_valid i hi
+    exact ⟨hsi_lt, (hfl _ hsi_lt).trans hsi_fl⟩
+  nodup i j hi hj heq := by
+    rw [hlen] at hi hj
+    rw [hst i hi, hst j hj] at heq
+    exact hs.nodup i j hi hj heq
+  flag_iff v hv := by
+    rw [hfl v hv, hlen]
+    obtain ⟨hbool, hiff⟩ := hs.flag_iff v hv
+    exact ⟨hbool, hiff.trans
+      ⟨fun ⟨i, hi, h⟩ => ⟨i, hi, (hst i hi).trans h⟩,
+       fun ⟨i, hi, h⟩ => ⟨i, hi, (hst i hi).symm.trans h⟩⟩⟩
 
 private theorem StackInv.len_lt_of_flag_zero {cap len : ℕ} {stack flag : ℕ → ℕ}
     (hs : StackInv cap len stack flag) {v : ℕ} (hv : v < cap) (h0 : flag v = 0) :

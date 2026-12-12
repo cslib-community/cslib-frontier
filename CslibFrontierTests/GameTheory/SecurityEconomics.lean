@@ -721,6 +721,60 @@ theorem hkThm3Aligned_positive_checked :
         norm_num [G]) hCrit1
   exact ⟨hCrit1, hCrit0⟩
 
+/-- Tie-breaking boundary witness (`Fin 1` with `directProb = loss = investCost = 1` and
+`contagion = 0`): both `fun _ => false` and `fun _ => true` are pure Nash equilibria, yet
+`bestResponse` maps `fun _ => false` to `fun _ => true`, so iterating `bestResponse` from `⊥` does
+not return the least pure Nash equilibrium. Also verifies external `module` access to exposed
+`contagionProb`, `contagionProb_nonneg`, `toCostGame.cost`, and `bestResponse`. -/
+example :
+    (let G : InterdependentSecuritySpec (Fin 1) :=
+      { directProb := fun _ => 1
+        loss := fun _ => 1
+        investCost := fun _ => 1
+        contagion := fun _ _ => 0 }
+    G.toCostGame.IsPureNash (fun _ => false) ∧
+      G.toCostGame.IsPureNash (fun _ => true) ∧
+      G.bestResponse (fun _ => false) = (fun _ => true) ∧
+      G.bestResponse^[Fintype.card (Fin 1)] (fun _ => false) = (fun _ => true)) ∧
+    (let G2 : InterdependentSecuritySpec (Fin 2) :=
+      { directProb := ![0, 1 / 2]
+        loss := ![4, 4]
+        investCost := ![1, 1]
+        contagion := fun _ _ => 1 / 2 }
+    G2.contagionProb 0 (fun _ => false) = 1 / 2 ∧
+      0 ≤ G2.contagionProb 0 (fun _ => false) ∧
+      G2.toCostGame.cost 0 (fun _ => false) = 2 ∧
+      G2.bestResponse (fun _ => false) 0 = false) := by
+  refine ⟨?_, ?_⟩
+  · intro G
+    have hfalse : G.toCostGame.IsPureNash (fun _ => false) := by
+      rw [G.isPureNash_allFalse_iff]
+      intro i
+      simp [G, InterdependentSecuritySpec.criticalCost, InterdependentSecuritySpec.noContagionProb]
+    have htrue : G.toCostGame.IsPureNash (fun _ => true) := by
+      rw [G.isPureNash_allTrue_iff]
+      intro i
+      norm_num [G]
+    have hbr : G.bestResponse (fun _ => false) = (fun _ => true) := by
+      ext i
+      simp [G, InterdependentSecuritySpec.bestResponse, InterdependentSecuritySpec.criticalCost,
+        InterdependentSecuritySpec.noContagionProb]
+    refine ⟨hfalse, htrue, hbr, ?_⟩
+    simpa [Fintype.card_fin] using hbr
+  · intro G2
+    have hcont : G2.contagionProb 0 (fun _ => false) = 1 / 2 := by
+      simp [G2, InterdependentSecuritySpec.contagionProb,
+        InterdependentSecuritySpec.noContagionProb]
+    have hnn : 0 ≤ G2.contagionProb 0 (fun _ => false) :=
+      G2.contagionProb_nonneg (fun _ _ => by norm_num [G2]) (fun _ _ => by norm_num [G2]) _ _
+    have hcost : G2.toCostGame.cost 0 (fun _ => false) = 2 := by
+      simp [G2, InterdependentSecuritySpec.toCostGame, InterdependentSecuritySpec.contagionProb,
+        InterdependentSecuritySpec.noContagionProb]
+      norm_num
+    have hbr0 : G2.bestResponse (fun _ => false) 0 = false := by
+      simp [G2, InterdependentSecuritySpec.bestResponse, InterdependentSecuritySpec.criticalCost]
+    exact ⟨hcont, hnn, hcost, hbr0⟩
+
 end CslibFrontierTests.GameTheory.SecurityEconomics
 
 /-!
