@@ -463,9 +463,19 @@ theorem acceptProb_universalQuantumVerifier (W S a : ℕ → ℕ)
     rw [map_smul, embedState_ket, Circuit.eval_ofCodes_ket (isClassical_setupCodes (hna x.length)),
       classicalRun_setupCodes_glue (hna x.length) rfl (Universal.length_encodeCircuit _ _ _).le z,
       embedState_ket, embedState_ket]
+  dsimp only at hemb_eq
   dsimp only [N, X0] at hsetup
-  unfold UniformVerifierFamily.acceptProb
-  dsimp only [universalQuantumVerifier, UniformVerifierFamily.witnessQubits]
+  change measureProb
+      (Circuit.eval
+        (Circuit.ofCodes (qWidth x.length (W x.length) (S x.length) (a x.length))
+          (qSimCodes x.length (W x.length) (S x.length) (a x.length)))
+        (embedState
+          (blockEmb x.length
+            ((universalQuantumVerifier W S a hW_pt hS_pt ha_pt hna hW_pos).add_witnessLength_le
+              x.length))
+          (inputState (qWidth x.length (W x.length) (S x.length) (a x.length)) x)
+          (combinedQAdv (W x.length) (S x.length) (a x.length) gs φ)))
+      (accepting (qWidth x.length (W x.length) (S x.length) (a x.length))) = _
   rw [hemb_eq, qSimCodes, List.append_assoc, Circuit.ofCodes_append, Circuit.eval_append, hsetup]
   refine UniversalSim.measureProb_codes_embedState_swap_encodeCircuit (hW_pos x.length)
     (by simp [qRegOff, qAdvOff]) (qLayout x.length (W x.length) (S x.length) (a x.length))

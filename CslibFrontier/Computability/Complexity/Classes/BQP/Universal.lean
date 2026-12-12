@@ -566,7 +566,8 @@ private theorem thresholdPost_accepting_iff {n W S Q t : ℕ}
     readBit_classicalRun_swapCodes (lt_of_le_of_lt (Nat.zero_le _) ctrBase_lt_thresholdAnswer)
       thresholdAnswer_lt_width]
   dsimp only [thresholdAnswer]
-  rw [(Counter.readBit_classicalRun_codes hsrc_lt le_rfl Y hYhigh).2 t (by omega), hcnt]
+  rw [(Counter.readBit_classicalRun_codes (src := fun q => regOff n W S q)
+    hsrc_lt le_rfl Y hYhigh).2 t (by omega), hcnt]
 
 /-- **Exact `Q`-copy threshold universal simulation**: running `thresholdCodes n W S Q t` on
 `x ++ bits` yields the probability that strictly more than `t` of `Q` independent runs of
@@ -910,12 +911,17 @@ theorem acceptProb_appendNot (V : UniformVerifierFamily) (x : List Bool)
     simpa only [List.all_nil, Bool.xor_true] using GateCode.eval_toPlacedGate_ket hg hm z
   have hg1 : Circuit.ofCodes (V.width x.length) [⟨false, 0, []⟩] = [g] := by
     simp [Circuit.ofCodes, hg]
-  unfold UniformVerifierFamily.acceptProb
-  dsimp only [appendNot, UniformCircuitFamily.appendNot, witnessQubits]
+  change measureProb
+      (Circuit.eval (Circuit.ofCodes (V.width x.length) (V.gates x.length ++ [⟨false, 0, []⟩]))
+        (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x) ψ))
+      (accepting (V.width x.length)) =
+    ‖ψ‖ ^ 2 - measureProb
+      (Circuit.eval (Circuit.ofCodes (V.width x.length) (V.gates x.length))
+        (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x) ψ))
+      (accepting (V.width x.length))
   rw [Circuit.ofCodes_append, Circuit.eval_append, hg1, Circuit.eval_cons, Circuit.eval_nil]
   set φ := Circuit.eval (Circuit.ofCodes (V.width x.length) (V.gates x.length))
-    (embedState (blockEmb x.length (V.add_witnessLength_le x.length))
-      (inputState (V.width x.length) x) ψ)
+    (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x) ψ)
   have happly := g.eval_apply_of_involutive hflip hket φ
   have hnorm : ‖φ‖ = ‖ψ‖ := by
     rw [LinearIsometryEquiv.norm_map, LinearIsometry.norm_map]
