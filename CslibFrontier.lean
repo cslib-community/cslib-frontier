@@ -1208,6 +1208,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Syntax
 public import CslibFrontier.Logics.Propositional.Redundancy.SetBlocked
 public import CslibFrontier.Computability.Communication.KRWUniversal
+public import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.AsymptoticRank
 public import CslibFrontier.Algorithms.Lean.DPLL.RefutationSize
 public import CslibFrontier.DataStructure.SplayTree.Geometry.InitialTree

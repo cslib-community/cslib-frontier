@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Evaluate
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
@@ -86,8 +87,6 @@ nested streaming loops, the compiler separates:
 * `Cslib.Circuits.Boolean.SymAnd.SymOutParam.computableInPolyTime_eval`: evaluating the collapsed
   symmetric output gate is polynomial-time in binary.
 * `Cslib.Circuits.Boolean.SymAnd.computableInO_pow2_unary`: `2 ^ k` in unary from binary `k`.
-* `Cslib.Circuits.Boolean.SymAnd.computableInPolyTime_extCircuit_depth`: circuit depth in unary
-  from `Unbounded.encExtCircuit 1`.
 * `Cslib.Circuits.Boolean.SymAnd.compileSymAndFixed_eq_compile`,
   `Cslib.Circuits.Boolean.SymAnd.eval_compileSymAndFixed`,
   `Cslib.Circuits.Boolean.SymAnd.compileToSymAnd_eq_toSymAnd`: exact agreement with
@@ -243,60 +242,6 @@ private theorem computableInPolyTime_subMod {α : Type} {encIn : α ↪ List Boo
     (ComputableInPolyTime.binary_sub' (by fun_prop) (ComputableInPolyTime.binary_mod' hfa hfM))
     hfM
 
-private def depthStep (depths : List ℕ) (gate : Unbounded.ExtOp × List ℕ) : List ℕ :=
-  let d := (gate.2.map fun w => depths.getD w 0).foldl max 0 + 1
-  depths ++ [d]
-
-private theorem foldl_depthStep_program {n g : ℕ} (P : Program Unbounded.extSignature n g) :
-    P.code.foldl depthStep (List.replicate n 0) =
-      List.ofFn (fun i : Fin (n + g) => P.wireDepths (Wire.ofNat i.val i.isLt)) := by
-  induction P with
-  | empty =>
-    refine List.ext_getElem (by simp) fun i hi1 hi2 => ?_
-    simp only [List.getElem_ofFn]
-    cases (Wire.ofNat i (by simpa using hi2) : Wire n 0) with
-    | input _ => simp [Program.wireDepths]
-    | gate k => exact k.elim0
-  | @gate g P line ih =>
-    rw [Program.code_gate, List.foldl_append, ih, List.foldl_cons, List.foldl_nil, depthStep]
-    have hmap : (line.code.2.map fun w =>
-        (List.ofFn fun i : Fin (n + g) => P.wireDepths (Wire.ofNat i.val i.isLt)).getD w 0) =
-        List.ofFn fun a => P.wireDepths (line.wires a) := by
-      simp only [Line.code, List.map_ofFn, Function.comp_def]
-      refine List.ext_getElem (by simp) fun a ha1 _ => ?_
-      simp only [List.getElem_ofFn]
-      have hlt : (line.wires ⟨a, by simpa using ha1⟩).toNat < n + g := Wire.toNat_lt _
-      rw [List.getD_eq_getElem _ 0 (by simpa using hlt), List.getElem_ofFn, Wire.ofNat_toNat]
-    have hd : (line.code.2.map fun w =>
-        (List.ofFn fun i : Fin (n + g) => P.wireDepths (Wire.ofNat i.val i.isLt)).getD w 0).foldl
-        max 0 + 1 = line.depth P.wireDepths := by
-      rw [hmap, List.ofFn_eq_map, List.foldl_map, ← Fin.foldl_eq_finRange_foldl]; rfl
-    rw [hd]
-    refine List.ext_getElem (by simp) fun i hi1 hi2 => ?_
-    simp only [List.length_append, List.length_ofFn, List.length_singleton] at hi1
-    simp only [List.getElem_ofFn]
-    by_cases h : i < n + g
-    · rw [List.getElem_append_left (by simp [h]), List.getElem_ofFn,
-        show Wire.ofNat i (by omega : i < n + (g + 1)) = Wire.castSucc (Wire.ofNat i h) from
-          Wire.toNat_injective (by simp [Wire.toNat_castSucc]), Program.wireDepths_gate_castSucc]
-    · obtain rfl : i = n + g := by omega
-      rw [List.getElem_append_right (by simp), List.getElem_singleton,
-        show Wire.ofNat (n + g) (by omega : n + g < n + (g + 1)) = Wire.gate (Fin.last g) from
-          Wire.toNat_injective (by simp [Wire.toNat_gate]),
-        Program.wireDepths_gateWire, Program.depths_gate_last]
-
-private theorem extCircuit_depth_eq (c : Σ n, Circuit Unbounded.extSignature n 1) :
-    c.2.depth =
-      (c.2.code.1.foldl depthStep (List.replicate c.1 0)).getD (c.2.code.2.getD 0 0) 0 := by
-  rw [Circuit.code, foldl_depthStep_program]
-  have ho : (List.ofFn fun j : Fin 1 => (c.2.outputs j).toNat).getD 0 0 =
-      (c.2.outputs 0).toNat := by
-    simp
-  rw [ho, List.getD_eq_getElem _ 0 (by simpa using Wire.toNat_lt (c.2.outputs 0)),
-    List.getElem_ofFn, Wire.ofNat_toNat]
-  rw [Circuit.depth, Fin.foldl_succ, Fin.foldl_zero, Nat.zero_max]
-  rfl
-
 @[local fun_prop]
 private theorem computableInPolyTime_extCircuit_arity :
     ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 => c.1)
@@ -317,56 +262,6 @@ private theorem computableInPolyTime_extCircuit_outputs :
       (Unbounded.encExtCircuit 1) (encList encNat) :=
   (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
     Unbounded.encExtOp 1).snd'.snd'
-
-/-- Computing `c.2.depth` in unary from an encoded circuit over `Unbounded.extSignature` is
-polynomial-time. -/
-theorem computableInPolyTime_extCircuit_depth :
-    ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 => c.2.depth)
-      (Unbounded.encExtCircuit 1) encUnary := by
-  have hstep : ComputableInPolyTime
-      (fun p : List ℕ × (Unbounded.ExtOp × List ℕ) => depthStep p.1 p.2)
-      (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) (encList encUnary) := by
-    unfold depthStep
-    have hvals := ComputableInPolyTime.mapWithInput (f := fun p w => p.1.getD w 0)
-      (by fun_prop : ComputableInPolyTime
-        (fun p : List ℕ × (Unbounded.ExtOp × List ℕ) => p.2.2)
-        (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) (encList encNat))
-      (ComputableInPolyTime.listGetD_binary (encA := encUnary) (encL := encList encUnary) 0
-        (by fun_prop) (by fun_prop))
-    have hmax := (ComputableInPolyTime.unary_foldl_max 0).comp hvals
-    fun_prop
-  have hfold : ComputableInPolyTime
-      (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
-        c.2.code.1.foldl depthStep (List.replicate c.1 0))
-      (Unbounded.encExtCircuit 1) (encList encUnary) :=
-    (ComputableInPolyTime.foldl_spec
-      computableInPolyTime_extCircuit_gates (by fun_prop) hstep
-      (fun c consumed st =>
-        st.length = c.1 + consumed.length ∧ ∀ d ∈ st, d ≤ consumed.length)
-      (fun _ => ⟨by simp, fun _ hd => by simp [List.mem_replicate.1 hd]⟩)
-      (fun _ consumed st gate _ ⟨hlen, hle⟩ => by
-        refine ⟨by simp [depthStep, hlen, Nat.add_assoc], fun d hd => ?_⟩
-        simp only [depthStep, List.mem_append, List.mem_singleton] at hd
-        rcases hd with hd | rfl
-        · have := hle d hd; simp only [List.length_append, List.length_singleton]; omega
-        · have hmem : ∀ x ∈ gate.2.map fun w => st.getD w 0, x ≤ consumed.length := fun x hx => by
-            obtain ⟨w, _, rfl⟩ := List.mem_map.1 hx
-            by_cases hw : w < st.length
-            · rw [List.getD_eq_getElem _ _ hw]; exact hle _ (List.getElem_mem hw)
-            · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hw)]; exact Nat.zero_le _
-          have hf := (gate.2.map fun w => st.getD w 0).foldlRecOn (op := max)
-            (motive := (· ≤ consumed.length)) (Nat.zero_le _) fun _ ih x hx => max_le ih (hmem x hx)
-          simp only [List.length_append, List.length_singleton]; omega)
-      (size := fun c => (c.1 + c.2.size) * (2 * c.2.size + 1))
-      (by
-        have hg : ∀ c : Σ n, Circuit Unbounded.extSignature n 1, c.2.size = c.2.code.1.length :=
-          fun c => (Circuit.length_code_fst c.2).symm
-        growth_poly [hg])
-      (fun c consumed st hpre ⟨hlen, hle⟩ =>
-        have hc : consumed.length ≤ c.2.size := Circuit.length_code_fst c.2 ▸ hpre.length_le
-        length_encList_unary_le (by omega) fun d hd => (hle d hd).trans hc)).1
-  exact (ComputableInPolyTime.listGetD_binary 0 hfold (by fun_prop)).of_enc_eq fun c =>
-    congrArg encUnary (extCircuit_depth_eq c)
 
 /-! ### 4. Budget-capped polynomial-time compiler internals -/
 
@@ -2689,7 +2584,9 @@ theorem computableInO_compileToSymAnd (d m : ℕ) :
     obtain ⟨C₁, h₁⟩ := ih
     obtain ⟨C₂, h₂⟩ := computableInO_compileSymAndFixed (d + 1) m
     obtain ⟨dc, _, hcondDeg⟩ :=
-      (ComputableInPolyTime.unary_le' computableInPolyTime_extCircuit_depth
+      (ComputableInPolyTime.unary_le'
+        (Circuit.computableInPolyTime_circuitDepth (σ := Unbounded.extSignature)
+          Unbounded.encExtOp 1)
         (ComputableInPolyTime.const d)).exists_degree
     have hite := hcondDeg.inO.ite h₁ h₂
     have heq : (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
