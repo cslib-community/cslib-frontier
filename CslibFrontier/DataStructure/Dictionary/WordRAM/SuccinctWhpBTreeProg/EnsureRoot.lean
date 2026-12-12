@@ -594,15 +594,12 @@ private theorem initEmptyRoot_validHistory {r : BTreeSliceRef} {B : BTreePoolBou
   exact ⟨ftAll.validHistory, clientState_width w _ s ▸ ftAll.post⟩
 
 private theorem splitFullRoot_validHistory {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
-    (sl : BTreeSlice) {T : BTreeTree} {mf : ℕ → Option ℕ} {s : Memory.State}
+    (sl : BTreeSlice) {s : Memory.State}
     (hv : r.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r.inFrontier B s.frontier)
-    (hrt : T.rootIdx = sl.root)
-    (hT : ValidSubtree true r.fpBits r.wValLane r.tMin sl.alloc sl.nodes 0 (2 ^ r.fpBits - 1) mf T)
-    (halloc : sl.alloc + 2 ≤ B.nSlice) :
+    (hrt_lt : sl.root < sl.alloc) (halloc : sl.alloc + 2 ≤ B.nSlice) :
     let prog := splitFullRootLayoutOpProg (r, ((sl.alloc, sl.root), sl.nodes sl.root))
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
     Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
-  have hrt_lt := root_lt_alloc_of_valid hv hrt hT
   set sp := splitFullNode r.fpBits r.wValLane r.tMin (sl.nodes sl.root)
   dsimp only
   rw [splitFullRootLayoutOpProg_eq, splitNodeLayoutOpProg, splitFullNodeScalarProg_eq_pure,
@@ -643,7 +640,7 @@ theorem ensureAndSplitRootLayout_validHistory {r : BTreeSliceRef} {B : BTreePool
       ite_eq_right ha_ne, clientState_bind, hcsN, hresN]
     have hm_div : (sl.nodes sl.root).metaWord / 2 = metaCount (sl.nodes sl.root).metaWord := rfl
     by_cases hfull : metaCount (sl.nodes sl.root).metaWord = 2 * r.tMin - 1
-    · have hsp := splitFullRoot_validHistory sl hv hwf hfr hrt hT halloc
+    · have hsp := splitFullRoot_validHistory sl hv hwf hfr hrt_lt halloc
       rw [hm_div, ite_eq_left hfull]
       exact ⟨⟨hvhH, hvhN, hsp.1⟩, hsp.2⟩
     · rw [hm_div, ite_eq_right hfull]
