@@ -1034,13 +1034,15 @@ theorem oddCycle_angle_diff_self (n : ℕ) (s : ZMod n) :
   unfold oddCycleAliceAngle oddCycleBobAngle
   ring
 
-theorem cos_two_mul_oddCycle_succ {n : ℕ} (hn : Odd n) (hn2 : 2 ≤ n) (s : ZMod n) :
+theorem cos_two_mul_oddCycle_succ {n : ℕ} (hn : Odd n) (s : ZMod n) :
     cos (2 * (oddCycleAliceAngle n s - oddCycleBobAngle n (s + 1))) =
       -cos (π / (2 * (n : ℝ))) := by
-  have hn_ne : (n : ℝ) ≠ 0 := by positivity
-  have : Fact (1 < n) := ⟨by omega⟩
+  obtain ⟨k, hk⟩ := hn
+  have : NeZero n := ⟨by omega⟩
+  have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   by_cases hlt : s.val + 1 < n
-  · have hval : ((s + 1).val : ℝ) = s.val + 1 := by
+  · have : Fact (1 < n) := ⟨by omega⟩
+    have hval : ((s + 1).val : ℝ) = s.val + 1 := by
       exact_mod_cast (by rw [ZMod.val_add, ZMod.val_one, Nat.mod_eq_of_lt hlt] :
         (s + 1).val = s.val + 1)
     have hang : 2 * (oddCycleAliceAngle n s - oddCycleBobAngle n (s + 1)) =
@@ -1052,8 +1054,10 @@ theorem cos_two_mul_oddCycle_succ {n : ℕ} (hn : Odd n) (hn2 : 2 ≤ n) (s : ZM
     rw [hang, cos_neg, cos_pi_sub]
   · have hsv : s.val = n - 1 := by have := s.val_lt; omega
     have hval0 : (s + 1).val = 0 := by
-      rw [ZMod.val_add, ZMod.val_one, hsv, show n - 1 + 1 = n by omega, Nat.mod_self]
-    obtain ⟨k, hk⟩ := hn
+      rcases eq_or_ne n 1 with rfl | hne1
+      · exact Nat.lt_one_iff.mp (s + 1).val_lt
+      · have : Fact (1 < n) := ⟨by omega⟩
+        rw [ZMod.val_add, ZMod.val_one, hsv, show n - 1 + 1 = n by omega, Nat.mod_self]
     have hn_eq : (n : ℝ) = 2 * (k : ℝ) + 1 := by exact_mod_cast hk
     have hn_sub : ((n - 1 : ℕ) : ℝ) = 2 * (k : ℝ) := by
       exact_mod_cast (by omega : n - 1 = 2 * k)
@@ -1093,7 +1097,7 @@ theorem quantumWinProb_oddCycleGame_oddCycleStrategy {n : ℕ} [NeZero n]
     (oddCycleGame n).quantumWinProb (oddCycleStrategy n) = cos (π / (4 * (n : ℝ))) ^ 2 := by
   have hsub := quantumWinProb_sub_trivialWinProb (isXORGame_oddCycleGame n) (oddCycleStrategy n)
   rw [show (oddCycleGame n).trivialWinProb = 1 / 2 from trivialWinProb_xorGame _ _] at hsub
-  have hn_ne : (n : ℝ) ≠ 0 := by positivity
+  have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   have hn2 : 2 ≤ n := by omega
   have hrow (s : ZMod n) :
       (∑ t : ZMod n, ((oddCycleGame n).questions (s, t)).toReal *
@@ -1119,7 +1123,7 @@ theorem quantumWinProb_oddCycleGame_oddCycleStrategy {n : ℕ} [NeZero n]
       rw [oddCycle_angle_diff_self, cos_neg]
     have hcos1 : -cos (2 * (oddCycleAliceAngle n s - oddCycleBobAngle n (s + 1))) =
         cos (π / (2 * (n : ℝ))) := by
-      rw [cos_two_mul_oddCycle_succ hn hn2, neg_neg]
+      rw [cos_two_mul_oddCycle_succ hn, neg_neg]
     simp only [hcos0, mul_inv]
     linear_combination (2⁻¹ * (n : ℝ)⁻¹) * hcos1
   simp_rw [hrow] at hsub

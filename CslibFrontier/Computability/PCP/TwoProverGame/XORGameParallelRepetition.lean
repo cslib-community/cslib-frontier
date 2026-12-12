@@ -593,11 +593,11 @@ theorem sdpDualFeasible.rescale [Finite X] [Finite Y]
 
 /-- **AM–GM dual balancing**
 ([Cleve, Slofstra, Unger, Upadhyay, §3][CleveSlofstraUngerUpadhyay2008]):
-any dual certificate with objective at most `t > 0` rescales to a balanced certificate with
+any dual certificate with objective at most `t` rescales to a balanced certificate with
 `∑ a' ≤ t` and `∑ b' ≤ t`. -/
 theorem exists_balanced_sdpDual [Fintype X] [Fintype Y]
     {W : Matrix X Y ℝ} {a : X → ℝ} {b : Y → ℝ}
-    (h : sdpDualFeasible W a b) {t : ℝ} (ht : 0 < t)
+    (h : sdpDualFeasible W a b) {t : ℝ}
     (hle : ((∑ x : X, a x) + ∑ y : Y, b y) / 2 ≤ t) :
     ∃ a' : X → ℝ, ∃ b' : Y → ℝ,
       sdpDualFeasible W a' b' ∧ (∑ x : X, a' x) ≤ t ∧ (∑ y : Y, b' y) ≤ t := by
@@ -606,6 +606,7 @@ theorem exists_balanced_sdpDual [Fintype X] [Fintype Y]
   set B : ℝ := ∑ y : Y, b y
   have hA_nn : 0 ≤ A := Finset.sum_nonneg fun x _ => h.nonneg_left x
   have hB_nn : 0 ≤ B := Finset.sum_nonneg fun y _ => h.nonneg_right y
+  have ht_nn : 0 ≤ t := by linarith
   have hW_zero (h0 : A = 0 ∨ B = 0) : W = 0 := by
     ext x y
     have hnorm := h.norm_apply_le_sqrt_mul_sqrt (Sum.inl x) (Sum.inr y)
@@ -629,12 +630,12 @@ theorem exists_balanced_sdpDual [Fintype X] [Fintype Y]
     ext p q; cases p <;> cases q <;> simp [sdpDualMat]
   rcases hA_nn.eq_or_lt with hA0 | hA_pos
   · have hW0 : W = 0 := hW_zero (Or.inl hA0.symm)
-    refine ⟨0, 0, ?_, by simp [ht.le], by simp [ht.le]⟩
+    refine ⟨0, 0, ?_, by simp [ht_nn], by simp [ht_nn]⟩
     rw [sdpDualFeasible, hW0, hz_mat]
     exact Matrix.PosSemidef.zero
   · rcases hB_nn.eq_or_lt with hB0 | hB_pos
     · have hW0 : W = 0 := hW_zero (Or.inr hB0.symm)
-      refine ⟨0, 0, ?_, by simp [ht.le], by simp [ht.le]⟩
+      refine ⟨0, 0, ?_, by simp [ht_nn], by simp [ht_nn]⟩
       rw [sdpDualFeasible, hW0, hz_mat]
       exact Matrix.PosSemidef.zero
     · let c : ℝ := √(B / A)
@@ -650,7 +651,7 @@ theorem exists_balanced_sdpDual [Fintype X] [Fintype Y]
             _ = (√B / √A) * (√A * √A) := by rw [hsqA]
             _ = √A * √B := by rw [← mul_assoc, div_mul_cancel₀ _ hsqrtA_ne, mul_comm]
             _ = √(A * B) := (Real.sqrt_mul hA_nn B).symm
-        rw [hsum_a, Real.sqrt_le_left ht.le]
+        rw [hsum_a, Real.sqrt_le_left ht_nn]
         nlinarith [sq_nonneg (A - B)]
       · have hsum_b : ∑ y : Y, (c⁻¹ • b) y = √(A * B) := by
           simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum]
@@ -662,7 +663,7 @@ theorem exists_balanced_sdpDual [Fintype X] [Fintype Y]
             _ = (√A / √B) * (√B * √B) := by rw [hsqB]
             _ = √A * √B := by rw [← mul_assoc, div_mul_cancel₀ _ hsqrtB_ne]
             _ = √(A * B) := (Real.sqrt_mul hA_nn B).symm
-        rw [hsum_b, Real.sqrt_le_left ht.le]
+        rw [hsum_b, Real.sqrt_le_left ht_nn]
         nlinarith [sq_nonneg (A - B)]
 
 variable [Fintype X] [Fintype Y]
@@ -1113,9 +1114,8 @@ theorem bilinearOpt_kronecker {X₁ Y₁ X₂ Y₂ : Type*}
       obtain ⟨a₂, b₂, h₂, hlt₂⟩ :=
         exists_sdpDual_lt_of_gt W₂ (by linarith : bilinearOpt W₂ < bilinearOpt W₂ + ε)
       have ht₁ : 0 < bilinearOpt W₁ + ε := by linarith [bilinearOpt_nonneg W₁]
-      have ht₂ : 0 < bilinearOpt W₂ + ε := by linarith [bilinearOpt_nonneg W₂]
-      obtain ⟨a₁', b₁', h₁', ha₁', hb₁'⟩ := exists_balanced_sdpDual h₁ ht₁ hlt₁.le
-      obtain ⟨a₂', b₂', h₂', ha₂', hb₂'⟩ := exists_balanced_sdpDual h₂ ht₂ hlt₂.le
+      obtain ⟨a₁', b₁', h₁', ha₁', hb₁'⟩ := exists_balanced_sdpDual h₁ hlt₁.le
+      obtain ⟨a₂', b₂', h₂', ha₂', hb₂'⟩ := exists_balanced_sdpDual h₂ hlt₂.le
       have hkr : sdpDualFeasible (W₁ ⊗ₖ W₂) (fun x => a₁' x.1 * a₂' x.2)
           (fun y => b₁' y.1 * b₂' y.2) := h₁'.kronecker h₂'
       have hweak := sdpPrimalObj_le_sdpDual hkr u v (fun x => (hu x).le) (fun y => (hv y).le)
