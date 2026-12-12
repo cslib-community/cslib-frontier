@@ -283,18 +283,93 @@ theorem virt_write_read_native :
   rw [ho0, hxout 0] at h
   exact (by decide : (42 : ℕ) ≠ 0) h
 
-/-- Transparency witness: `WordEncoding PageArenaLayout` reduces by `rfl`, helper `Memory.Prog`
-definitions unfold, and `memoryCost_*` bounds apply across module boundaries. -/
+/-- Transparency witness: `WordEncoding PageArenaLayout` reduces by `rfl`, `@[expose]`d
+`Memory.Prog` definitions unfold definitionally via `rfl` across module boundaries, and all four
+newly public equational/cost theorems apply directly. -/
 example :
     WordEncoding.encode testPgL = encPageArenaLayout testPgL ∧
+    pageReadScalarPairProg (2, 5) =
+      (do
+        let x ← Memory.read 2
+        let y ← Memory.read 5
+        pure (x, y)) ∧
+    pageReadPageOfProg (testPgL, (0, 0)) =
+      (if 0 < testPgL.maxPages then
+        readPackedGenProg (((testPgL.metaBase, testPgL.offDir), (testPgL.ptrB, testPgL.w)),
+          4 * 0 + if 0 = 0 then 0 else 1)
+      else pure 0) ∧
+    pageSwapPhysProg (testPgL, (0, 1)) =
+      (if 0 < testPgL.nCap ∧ 1 < testPgL.nCap then
+        swapPairGenProg (testPgL.pairCfg, (0, 1))
+      else pure ()) ∧
+    pageEffPageDemoteProg (testPgL, (0, 0)) =
+      (do
+        let jk ← Memory.read (testPgL.hdrBase + 9)
+        let ja ← pageReadScalarPairProg (testPgL.hdrBase + 10, testPgL.hdrBase + 11)
+        let fp ← pageReadScalarPairProg (testPgL.hdrBase + 3, testPgL.hdrBase + 4)
+        let qj := if ja.1 = 0 then fp.1 else fp.2
+        if fp.1 ≤ testPgL.nCap / testPgL.pgB then
+          if fp.2 ≤ (testPgL.nCap - fp.1 * testPgL.pgB) / testPgL.pgB then
+            if jk = 2 ∧ 0 < ja.2 ∧ 0 < qj then do
+              let pDem ← pageReadPageOfProg (testPgL, (if ja.1 = 0 then 0 else 1, qj - 1))
+              let pLast := fp.1 + fp.2 - 1
+              pure (if 0 = pDem then pLast else if 0 = pLast then pDem else 0)
+            else pure 0
+          else pure 0
+        else pure 0) ∧
+    pageEffPageProg (testPgL, (0, 0)) =
+      (do
+        let ph ← Memory.read (testPgL.hdrBase + 0)
+        let co ← pageReadScalarPairProg (testPgL.hdrBase + 1, testPgL.hdrBase + 12)
+        if ph = 2 ∧ 0 < co.2 then
+          if 0 < co.2 then do
+            let pCur ← pageReadPageOfProg (testPgL, (1, co.1))
+            pure (if 0 = pCur then co.1 else if 0 = co.1 then pCur else 0)
+          else pure 0
+        else pageEffPageDemoteProg (testPgL, (0, 0))) ∧
+    pageToPhysBoundedProg (testPgL, (0, 0)) =
+      (do
+        let fp ← pageReadScalarPairProg (testPgL.hdrBase + 3, testPgL.hdrBase + 4)
+        if fp.1 ≤ testPgL.nCap / testPgL.pgB then
+          if fp.2 ≤ (testPgL.nCap - fp.1 * testPgL.pgB) / testPgL.pgB then
+            let qs := if (0 : ℕ) = 0 then fp.1 else fp.2
+            if 0 < qs * testPgL.pgB then do
+              let pRaw ← pageReadPageOfProg (testPgL, (0, 0 / testPgL.pgB))
+              let effP ← pageEffPageProg (testPgL, (pRaw, 0 % testPgL.pgB))
+              if effP < fp.1 + fp.2 then pure (effP * testPgL.pgB + 0 % testPgL.pgB) else pure 0
+            else
+              pageTailPhysBoundedProg (testPgL, (0, 0 - qs * testPgL.pgB))
+          else pure 0
+        else pure 0) ∧
+    pageReadVirtBoundedProg (testPgL, (0, 0)) =
+      (do
+        let p ← pageToPhysBoundedProg (testPgL, (0, 0))
+        if p < testPgL.nCap then readPairGenProg (testPgL.pairCfg, p) else pure (0, 0)) ∧
+    pageWriteVirtBoundedProg (testPgL, ((0, 0), (42, 7))) =
+      (do
+        let p ← pageToPhysBoundedProg (testPgL, (0, 0))
+        if p < testPgL.nCap then writePairGenProg ((testPgL.pairCfg, p), (42, 7)) else pure ()) ∧
     memoryCost (pageReadPageOfProg (testPgL, (0, 0))) ⟨oneItemMem, 600⟩ ≤ 2 ∧
     memoryCost (pageTailPhysBoundedProg (testPgL, (0, 0))) ⟨oneItemMem, 600⟩ ≤ 7 ∧
     memoryCost (pageToPhysBoundedProg (testPgL, (0, 0))) ⟨oneItemMem, 600⟩ ≤ 14 ∧
-    (Memory.spec 0).clientResult ⟨oneItemMem, 600⟩ (pageReadScalarPairProg (2, 5)) = (32, 1) :=
-  ⟨rfl, memoryCost_pageReadPageOfProg_le _ _, memoryCost_pageTailPhysBoundedProg_le _ _,
-    memoryCost_pageToPhysBoundedProg_le _ _, by
-    rw [clientResult_pageReadScalarPairProg]
-    decide⟩
+    (Memory.spec 0).clientResult ⟨oneItemMem, 600⟩
+        (pageTailPhysBoundedProg (testPgL, (if false then 1 else 0, 0))) =
+      (extractPagePair testPgL oneItemMem).tailPhys false 0 := by
+  have hps : (extractPagePair testPgL oneItemMem).pageSize = testPgL.pgB := by
+    rw [extractPagePair_oneItemMem]
+    rfl
+  have hti : (extractPagePair testPgL oneItemMem).totalItems ≤ testPgL.nCap := by
+    rw [extractPagePair_oneItemMem]
+    dsimp only [PagePairState.totalItems, PagePairState.virtLen, PagePairState.totalPages]
+    decide
+  have ht0 : 0 < (extractPagePair testPgL oneItemMem).tailCount false := by
+    rw [extractPagePair_oneItemMem]
+    decide
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    memoryCost_pageReadPageOfProg_le _ _, memoryCost_pageTailPhysBoundedProg_le _ _,
+    memoryCost_pageToPhysBoundedProg_le _ _,
+    pageTailPhysBoundedProg_eq (s := ⟨oneItemMem, 600⟩)
+      valid_testPgL pagePairValid_oneItemMem hps hti false ht0⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpPageArenaBase
 

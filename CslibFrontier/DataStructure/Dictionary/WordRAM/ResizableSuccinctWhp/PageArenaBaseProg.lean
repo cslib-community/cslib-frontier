@@ -14,7 +14,7 @@ public import CslibFrontier.DataStructure.WordRAM.Resizable.PageUnperm
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PairStreamProg
 import CslibFrontier.DataStructure.CircularWindow
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
