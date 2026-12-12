@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
+import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Circuit.ReplicationDepth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
@@ -29,11 +30,14 @@ import Mathlib.Tactic.Ring
 /-!
 # Prefix expansion, threshold substitution, and `SYM ∘ AND_K ∘ THR` SAT
 
-Supporting pipeline stages for Williams's faster-than-brute-force satisfiability algorithm for
-`ACC⁰[m] ∘ THR` circuits ([Williams2014Thr], Theorem 1.2, Section 2, pp. 3, 10–11;
-preliminary version in STOC 2014), assembled in
-`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrSAT` as the SAT-algorithm ingredient
-for [MurrayWilliams2018], Theorem 1.3 (the circuit lower bound itself remains open):
+Supporting pipeline stages for the **decision (`SAT`) form** after Williams's
+faster-than-brute-force algorithm for constant-depth `ACC⁰[m] ∘ THR` circuits ([Williams2014Thr],
+Theorem 1.2, p. 3 and Section 2.1, pp. 10–11; conference version in STOC 2014), assembled in
+`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrSAT` (`exists_accThrSAT_decider`).
+[Williams2014Thr], Theorem 1.2 proves the stronger **counting (`#SAT`)** theorem via `2ℓ` symmetric
+`Bit_i` circuits, which remains open; this pipeline implements the decision (`SAT`) form via a
+single prefix OR-expansion, serving as the SAT-algorithm step toward [MurrayWilliams2018],
+Theorem 1.3 (the circuit lower bound itself remains open):
 
 1. **Prefix OR-expansion (`ThrSAT.expandAccThr`)**: fixes the first `k = min ℓ c.1` inputs in all
    `N = 2 ^ k` ways, absorbing each prefix into the bottom threshold gates' thresholds via
@@ -47,8 +51,8 @@ for [MurrayWilliams2018], Theorem 1.3 (the circuit lower bound itself remains op
 3. **`SYM ∘ AND_K ∘ THR` satisfiability (`ThrSAT.symAndThrSAT`)**: combines
    `computableInO_symAndThrCountList` (`SymAnd.ACC0.ThrEval`) with streaming evaluation of
    `SymOutParam.eval` (`ThrSAT.computableInO_symAndThrSAT`), together with the exact compiled SAT
-   equivalence (`ThrSAT.symAndThrSAT_accThrCompiled_iff`) and polynomial-time `MOD_0 → OR`
-   normalization (`ThrSAT.modZeroToModOne`).
+   equivalence (`ThrSAT.symAndThrSAT_eq_true_iff`, `ThrSAT.symAndThrSAT_accThrCompiled_iff`) and
+   polynomial-time `MOD_0 → OR` normalization (`ThrSAT.modZeroToModOne`).
 
 ## Main definitions
 
@@ -67,6 +71,8 @@ for [MurrayWilliams2018], Theorem 1.3 (the circuit lower bound itself remains op
   `compileSymAndFixed`.
 * `Cslib.Circuits.Boolean.SymAnd.ThrSAT.computableInO_accThrCompiled`: multi-tape TM complexity of
   the composed three-stage compiler.
+* `Cslib.Circuits.Boolean.SymAnd.ThrSAT.symAndThrSAT_eq_true_iff`: exact satisfiability
+  characterization of `symAndThrSAT`.
 * `Cslib.Circuits.Boolean.SymAnd.ThrSAT.computableInO_symAndThrSAT`: multi-tape TM complexity of
   `symAndThrSAT`.
 * `Cslib.Circuits.Boolean.SymAnd.ThrSAT.symAndThrSAT_accThrCompiled_iff`: exact satisfiability
@@ -78,7 +84,7 @@ for [MurrayWilliams2018], Theorem 1.3 (the circuit lower bound itself remains op
 
 * [R. Williams, *Nonuniform ACC Circuit Lower Bounds*][Williams2014]
 * [R. R. Williams, *New Algorithms and Lower Bounds for Circuits With Linear Threshold Gates*,
-  Theorem 1.2, Section 2, pp. 3, 10–11][Williams2014Thr]
+  Theorem 1.2, p. 3 and Section 2.1, pp. 10–11][Williams2014Thr]
 * [C. D. Murray, R. R. Williams, *Circuit lower bounds for nondeterministic quasi-polytime: an
   easy witness lemma for NP and NQP*, Theorem 1.3][MurrayWilliams2018]
 -/
@@ -743,10 +749,11 @@ private theorem polyTime_substBottomLTFs :
 
 /-- Satisfiability of a `(SymAndThrInstance, SymOutParam)` pair: checks whether some entry of
 `q.1.countList` is accepted by `q.2.eval`. -/
-def symAndThrSAT (q : SymAndThrInstance × SymOutParam) : Bool :=
+@[expose] def symAndThrSAT (q : SymAndThrInstance × SymOutParam) : Bool :=
   q.1.countList.any q.2.eval
 
-private theorem symAndThrSAT_eq_true_iff (q : SymAndThrInstance × SymOutParam) :
+/-- `symAndThrSAT (x, p)` is `true` iff some `v : BitString x.n` satisfies `p.eval (x.count v)`. -/
+theorem symAndThrSAT_eq_true_iff (q : SymAndThrInstance × SymOutParam) :
     symAndThrSAT q = true ↔ ∃ v : BitString q.1.n, q.2.eval (q.1.count v) = true := by
   simp only [symAndThrSAT, List.any_eq_true]
   constructor
@@ -1047,19 +1054,6 @@ theorem modZeroToModOne_eval {n : ℕ} (C : AccThrCircuit n 1) (x : BitString n)
     (modZeroToModOne C).eval 1 x = C.eval 0 x :=
   Circuit.eval_mapOp (φ := modZeroToExtHom) C.top _
 
-private theorem code_program_mapOp_modZero {n g : ℕ} (p : Program Unbounded.extSignature n g) :
-    (p.mapOp modZeroToExtHom).code = p.code.map fun l => (modZeroToExtHom l.1, l.2) := by
-  induction p with
-  | empty => rfl
-  | gate p line ih =>
-    simp only [Program.mapOp_gate, Program.code_gate, ih, List.map_append, List.map_singleton]
-    congr 1
-    refine congrArg (· :: []) (Prod.ext rfl (List.ext_getElem
-      (by
-        simp only [Line.code, Line.mapOp, List.length_ofFn]
-        cases line.op <;> rfl)
-      fun i h₁ h₂ => by simp [Line.code, Line.mapOp]))
-
 /-- Replacing `MOD_0` gates by `OR` gates does not increase `encAccThrCircuit 1` length. -/
 theorem length_encAccThrCircuit_modZeroToModOne_le (c : Σ n, AccThrCircuit n 1) :
     (encAccThrCircuit 1 ⟨c.1, modZeroToModOne c.2⟩).length ≤ (encAccThrCircuit 1 c).length := by
@@ -1081,7 +1075,7 @@ theorem length_encAccThrCircuit_modZeroToModOne_le (c : Σ n, AccThrCircuit n 1)
     (Circuit.encGate Unbounded.encExtOp) hgate
   have hprog : (c.2.top.mapOp modZeroToExtHom).code.1 =
       c.2.top.program.code.map fun l => (modZeroToExtHom l.1, l.2) :=
-    code_program_mapOp_modZero c.2.top.program
+    Program.code_mapOp modZeroToExtHom c.2.top.program
   have hout : (c.2.top.mapOp modZeroToExtHom).code.2 = c.2.top.code.2 := rfl
   have hcode1 : c.2.top.code.1 = c.2.top.program.code := rfl
   rw [length_encAccThrCircuit_eq, length_encAccThrCircuit_eq, encAccThrCode_apply,
@@ -1131,7 +1125,7 @@ theorem polyTime_modZeroToModOne :
     rw [encAccThrCircuit_apply]
     refine congrArg (encProd encUnary encAccThrCode) (Prod.ext rfl ?_)
     refine congrArg (AccThrCode.mk c.2.code.bottom) (Prod.ext ?_ rfl)
-    exact code_program_mapOp_modZero c.2.top.program
+    exact Program.code_mapOp modZeroToExtHom c.2.top.program
 
 /-- Concrete prefix-hardwiring witness exercising negative weights. -/
 private example :

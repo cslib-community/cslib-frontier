@@ -27,17 +27,35 @@ import Mathlib.Tactic.Ring
 /-!
 # Faster-than-brute-force satisfiability for `ACC⁰[m] ∘ THR` circuits
 
-This module formalizes Williams's faster-than-brute-force satisfiability algorithm for
-constant-depth `ACC⁰[m] ∘ THR` circuits ([Williams2014Thr], Theorem 1.2, Section 2, pp. 3,
-10–11; preliminary version in STOC 2014): for every modulus `m : ℕ` and top-depth bound `d`, there
+This module formalizes the **decision (`SAT`) form** after Williams's faster-than-brute-force
+algorithm for constant-depth `ACC⁰[m] ∘ THR` circuits ([Williams2014Thr], Theorem 1.2, p. 3 and
+Section 2.1, pp. 10–11; conference version in STOC 2014). While [Williams2014Thr], Theorem 1.2
+proves the stronger **counting (`#SAT`)** theorem in time `2 ^ (n - n ^ ε)` via `2ℓ` symmetric
+`Bit_i` circuits (which remains open), `exists_accThrSAT_decider` proves the decision (`SAT`)
+form via a single prefix OR-expansion: for every modulus `m : ℕ` and top-depth bound `d`, there
 exist constants `0 < ε < δ < 1` and `c₀ > 0` and a native multi-tape Turing machine decider
-`decideSAT` (`exists_accThrSAT_decider`) that decides satisfiability of single-output
-`AccThrCircuit` instances of top depth at most `d` and weight-counting encoding length
-`(encAccThrCircuit 1 c).length ≤ 2 ^ (n ^ ε)` on `n` inputs in time `O(2 ^ (n - c₀ * n ^ δ))`.
-This theorem serves as the SAT-algorithm ingredient for [MurrayWilliams2018], Theorem 1.3; the
-circuit lower bound itself remains open. For `m = 0`, `MOD_0` is unbounded disjunction
-(`modGate_zero`), so `ThrSAT.modZeroToModOne` normalizes every `MOD_0` gate to an unbounded `OR`
-gate in polynomial time without increasing depth or encoding length and delegates to `m = 1`.
+`decideSAT` that decides satisfiability of single-output `AccThrCircuit` instances of top depth
+at most `d` and weight-counting encoding length `(encAccThrCircuit 1 c).length ≤ 2 ^ (n ^ ε)` on
+`n` inputs in time `O(2 ^ (n - c₀ * n ^ δ))`. This decision theorem serves as the SAT-algorithm
+step toward [MurrayWilliams2018], Theorem 1.3 (the circuit lower bound itself remains open).
+
+## Source mapping
+
+* **Circuit size and weight convention**: [Williams2014Thr] (Section 1.1, p. 5; Section 2, p. 7
+  and fn. 3) measures circuit size by wire count with `O(n log n)`-bit integer weights (reducing
+  arbitrary real weights on `n` inputs to `O(n log n)`-bit integers). Here `encAccThrCircuit 1`
+  is a weight-counting binary encoding whose length bounds input count, gate count, wire count,
+  and all weight and threshold bit-widths; `RealAccThrCircuit.exists_length_encAccThrCircuit_le`
+  (`ACC0.Threshold`) bridges arbitrary real-weight `ACC⁰ ∘ THR` circuits to `O(n log n)`-bit
+  integer weights with polynomial encoding-length overhead.
+* **Depth and modulus conventions**: `c.2.topDepth` counts the depth of the top `ACC⁰[m]` circuit
+  over `Unbounded.extSignature` (`NOT`, unbounded `AND`/`OR`, `MOD_m`), excluding the single
+  bottom `THR` layer. For `m = 0`, `MOD_0` is unbounded disjunction (`modGate_zero`), so
+  `ThrSAT.modZeroToModOne` normalizes every `MOD_0` gate to an unbounded `OR` gate in polynomial
+  time without increasing depth or encoding length and delegates to `m = 1`.
+* **Asymptotic parameters**: `(ε, δ, c₀, M)` instantiate `ε = (4 * p_root)⁻¹`, `δ = p_root⁻¹`,
+  `c₀ = 1 / 2` (with `p_root = 4 * (5 ^ ((d + 1) * (m + 2)) + 1)`), yielding
+  `(T c : ℝ) ≤ M * 2 ^ (n - c₀ * n ^ δ) + M` on native multi-tape Turing machines (`ComputableInO`).
 
 ## Proof outline
 
@@ -58,15 +76,15 @@ gate in polynomial time without increasing depth or encoding length and delegate
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.SymAnd.exists_accThrSAT_decider`: Williams's faster-than-brute-force
-  `ACC⁰[m] ∘ THR` satisfiability algorithm on native multi-tape Turing machines
-  ([Williams2014Thr], Theorem 1.2).
+* `Cslib.Circuits.Boolean.SymAnd.exists_accThrSAT_decider`: decision (`SAT`) form after
+  [Williams2014Thr], Theorem 1.2 on native multi-tape Turing machines (the `#SAT` counting
+  theorem of [Williams2014Thr], Theorem 1.2 remains open).
 
 ## References
 
 * [R. Williams, *Nonuniform ACC Circuit Lower Bounds*][Williams2014]
 * [R. R. Williams, *New Algorithms and Lower Bounds for Circuits With Linear Threshold Gates*,
-  Theorem 1.2, Section 2, pp. 3, 10–11][Williams2014Thr]
+  Theorem 1.2, p. 3 and Section 2.1, pp. 10–11][Williams2014Thr]
 * [C. D. Murray, R. R. Williams, *Circuit lower bounds for nondeterministic quasi-polytime: an
   easy witness lemma for NP and NQP*, Theorem 1.3][MurrayWilliams2018]
 -/
@@ -364,97 +382,81 @@ private theorem regime_of_large_n (d m : ℕ) :
 
 private theorem pre_stage_exp_bound (K_comp dg dr C_exp C_comp d_pre c_expLen : ℕ)
     (hK2 : 2 ≤ K_comp) :
-    ∃ (C_pre E_pre : ℕ), ∀ (ℓ L s top_len : ℕ),
+    ∃ E_pre : ℕ, ∀ (ℓ L s top_len : ℕ),
       L ≤ 2 ^ (ℓ + 1) → s ≤ L →
       let T_exp := L + (L + 1) ^ dr + (L + 2 ^ ℓ + ℓ + 1) ^ C_exp
       top_len ≤ c_expLen * (T_exp + 1) →
       let T_comp := (top_len + 1) ^ C_comp *
         2 ^ (C_comp * (Nat.log 2 (2 ^ ℓ * s + 1) + 2) ^ K_comp)
-      (L + 1) ^ dg + (T_exp + T_comp + 1) ^ d_pre ≤ C_pre * 2 ^ (E_pre * (ℓ + 1) ^ K_comp) := by
-  let E₁ := C_exp + dr + 1
-  let E₂ := C_comp * E₁ + C_comp * 4 ^ K_comp + E₁ + 1
-  let E_pre := max dg (d_pre * E₂)
-  let B₀ := 2 + 3 ^ dr + 5 ^ C_exp
-  let B₁ := (c_expLen + 1) * (B₀ + 1)
-  let B₂ := B₀ + B₁ ^ C_comp + 1
-  refine ⟨3 ^ dg + B₂ ^ d_pre, E_pre, ?_⟩
+      (L + 1) ^ dg + (T_exp + T_comp + 1) ^ d_pre ≤ 2 ^ (E_pre * (ℓ + 1) ^ K_comp) := by
+  let E₁ := 2 * (dr + C_exp + 2)
+  let E_top := c_expLen.size + E₁ + 1
+  let E₂ := C_comp * E_top + C_comp * 4 ^ K_comp + E₁ + 1
+  let E_pre := 2 * dg + d_pre * E₂ + 1
+  refine ⟨E_pre, ?_⟩
   intro ℓ L s top_len hL hs T_exp htop T_comp
-  have h2ℓ : 1 ≤ 2 ^ ℓ := Nat.one_le_two_pow
-  have hL1 : L + 1 ≤ 3 * 2 ^ ℓ := by rw [pow_succ'] at hL; omega
-  have hpow : ∀ {x a k e : ℕ}, k ≤ e → x ≤ a * 2 ^ ℓ → x ^ k ≤ a ^ k * 2 ^ (e * ℓ) :=
-    fun hk hx => ((Nat.pow_le_pow_left hx _).trans_eq
-      (by rw [Nat.mul_pow, ← pow_mul, mul_comm ℓ])).trans
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right ℓ hk)))
+  have hmono : ∀ {a b : ℕ}, a ≤ b → 2 ^ a ≤ 2 ^ b := Nat.pow_le_pow_right (by decide)
+  have hadd2 : ∀ {a b e : ℕ}, a ≤ 2 ^ e → b ≤ 2 ^ e → a + b ≤ 2 ^ (e + 1) :=
+    fun ha hb => (Nat.add_le_add ha hb).trans_eq (by rw [← two_mul, ← pow_succ'])
+  have hpow2 : ∀ {x k e : ℕ}, x ≤ 2 ^ e → x ^ k ≤ 2 ^ (k * e) :=
+    fun hx => (Nat.pow_le_pow_left hx _).trans_eq (by rw [← pow_mul, mul_comm])
+  have hL2 : L + 2 ^ ℓ + ℓ + 1 ≤ 2 ^ (ℓ + 2) := by
+    have h1 : 2 ^ ℓ + (ℓ + 1) ≤ 2 ^ (ℓ + 1) := hadd2 le_rfl Nat.lt_two_pow_self
+    simpa only [Nat.add_assoc] using hadd2 hL h1
+  have hL1 : L + 1 ≤ 2 ^ (ℓ + 2) := hadd2 hL Nat.one_le_two_pow
+  have hℓ2 : ℓ + 2 ≤ 2 * (ℓ + 1) := by omega
+  have hT_exp1 : T_exp + 1 ≤ 2 ^ (E₁ * (ℓ + 1)) := by
+    let A := 2 * (dr + C_exp + 1) * (ℓ + 1)
+    have h1 : L ≤ 2 ^ A := hL.trans (hmono (by dsimp only [A]; nlinarith))
+    have h2 : (L + 1) ^ dr ≤ 2 ^ A := (hpow2 hL1).trans (hmono (by dsimp only [A]; nlinarith))
+    have h3 : (L + 2 ^ ℓ + ℓ + 1) ^ C_exp ≤ 2 ^ A :=
+      (hpow2 hL2).trans (hmono (by dsimp only [A]; nlinarith))
+    have hsum : T_exp + 1 ≤ 2 ^ (A + 2) := by
+      have h4 := hadd2 (hadd2 h1 h2) (hadd2 h3 Nat.one_le_two_pow)
+      dsimp only [T_exp]
+      omega
+    exact hsum.trans (hmono (by dsimp only [A, E₁]; nlinarith))
+  have htop1 : top_len + 1 ≤ 2 ^ (E_top * (ℓ + 1)) := by
+    have h1 : top_len ≤ 2 ^ (c_expLen.size + E₁ * (ℓ + 1)) :=
+      (htop.trans (Nat.mul_le_mul (Nat.lt_size_self c_expLen).le hT_exp1)).trans_eq
+        (pow_add 2 _ _).symm
+    exact (hadd2 h1 Nat.one_le_two_pow).trans (hmono (by dsimp only [E_top]; nlinarith))
+  have hℓK : ℓ + 1 ≤ (ℓ + 1) ^ K_comp := Nat.le_self_pow (by omega) _
+  have h1K : 1 ≤ (ℓ + 1) ^ K_comp := Nat.one_le_pow _ _ (Nat.succ_pos _)
   have hlog : Nat.log 2 (2 ^ ℓ * s + 1) + 2 ≤ 4 * (ℓ + 1) := by
     have hmul : 2 ^ ℓ * s ≤ 2 ^ (2 * ℓ + 1) :=
       (Nat.mul_le_mul_left _ (hs.trans hL)).trans_eq
         (by rw [← pow_add, show ℓ + (ℓ + 1) = 2 * ℓ + 1 by omega])
-    have hlt : 2 ^ ℓ * s + 1 < 2 ^ (2 * ℓ + 2) := by
-      have : 1 < 2 ^ (2 * ℓ + 1) :=
-        lt_of_lt_of_le (by decide : 1 < 2 ^ 1) (Nat.pow_le_pow_right (by decide) (by omega))
-      rw [pow_succ']
-      omega
+    have hlt : 2 ^ ℓ * s + 1 < 2 ^ (2 * ℓ + 2) :=
+      (Nat.add_lt_add_of_le_of_lt hmul
+        (Nat.one_lt_two_pow (n := 2 * ℓ + 1) (Nat.succ_ne_zero _))).trans_eq
+        (by rw [← two_mul, ← pow_succ'])
     have := (Nat.log_lt_iff_lt_pow (by decide) (by omega : 2 ^ ℓ * s + 1 ≠ 0)).mpr hlt
     omega
-  have hT_exp : T_exp ≤ B₀ * 2 ^ (E₁ * ℓ) := by
-    have hℓ2 : ℓ ≤ 2 ^ ℓ := Nat.lt_two_pow_self.le
-    have h1 : L ≤ 2 * 2 ^ (E₁ * ℓ) := by
-      simpa only [pow_one] using hpow (a := 2) (k := 1) (by omega) (by omega)
-    have h2 : (L + 1) ^ dr ≤ 3 ^ dr * 2 ^ (E₁ * ℓ) := hpow (by omega) hL1
-    have h3 : (L + 2 ^ ℓ + ℓ + 1) ^ C_exp ≤ 5 ^ C_exp * 2 ^ (E₁ * ℓ) := hpow (by omega) (by omega)
-    dsimp only [T_exp, B₀]
-    nlinarith only [h1, h2, h3]
-  have htop1 : top_len + 1 ≤ B₁ * 2 ^ (E₁ * ℓ) := by
-    have h1 := htop.trans (Nat.mul_le_mul_left c_expLen (Nat.add_le_add_right hT_exp 1))
-    have h2 : B₀ * 2 ^ (E₁ * ℓ) + 1 ≤ (B₀ + 1) * 2 ^ (E₁ * ℓ) := by
-      rw [Nat.add_mul B₀ 1, one_mul]
-      exact Nat.add_le_add_left Nat.one_le_two_pow _
-    have h3 := h1.trans (Nat.mul_le_mul_left c_expLen h2)
-    have h4 : 1 ≤ (B₀ + 1) * 2 ^ (E₁ * ℓ) := Nat.mul_pos (Nat.succ_pos _) (Nat.two_pow_pos _)
-    calc top_len + 1 ≤ c_expLen * ((B₀ + 1) * 2 ^ (E₁ * ℓ)) + (B₀ + 1) * 2 ^ (E₁ * ℓ) :=
-          Nat.add_le_add h3 h4
-      _ = B₁ * 2 ^ (E₁ * ℓ) := by dsimp only [B₁]; ring
-  have hℓK : ℓ ≤ (ℓ + 1) ^ K_comp := (Nat.le_succ ℓ).trans (Nat.le_self_pow (by omega) _)
-  have hT_comp : T_comp ≤ B₁ ^ C_comp * 2 ^ (E₂ * (ℓ + 1) ^ K_comp) := by
-    have h1 : (top_len + 1) ^ C_comp ≤ B₁ ^ C_comp * 2 ^ (C_comp * (E₁ * ℓ)) :=
-      (Nat.pow_le_pow_left htop1 C_comp).trans_eq
-        (by rw [Nat.mul_pow, ← pow_mul, mul_comm (E₁ * ℓ)])
-    have h2 : (Nat.log 2 (2 ^ ℓ * s + 1) + 2) ^ K_comp ≤ 4 ^ K_comp * (ℓ + 1) ^ K_comp :=
-      (Nat.pow_le_pow_left hlog K_comp).trans_eq (Nat.mul_pow _ _ _)
-    have hexp : C_comp * (E₁ * ℓ) + C_comp * (Nat.log 2 (2 ^ ℓ * s + 1) + 2) ^ K_comp ≤
-        E₂ * (ℓ + 1) ^ K_comp := by
-      have hA : C_comp * (E₁ * ℓ) ≤ C_comp * E₁ * (ℓ + 1) ^ K_comp := by
-        rw [← Nat.mul_assoc]
-        exact Nat.mul_le_mul_left _ hℓK
-      have hB : C_comp * (Nat.log 2 (2 ^ ℓ * s + 1) + 2) ^ K_comp ≤
-          C_comp * 4 ^ K_comp * (ℓ + 1) ^ K_comp := by
-        rw [Nat.mul_assoc]
-        exact Nat.mul_le_mul_left C_comp h2
-      dsimp only [E₂]
-      exact ((Nat.add_le_add hA hB).trans_eq (Nat.add_mul _ _ _).symm).trans
-        (Nat.mul_le_mul_right _ (by omega))
-    calc T_comp ≤ B₁ ^ C_comp * 2 ^ (C_comp * (E₁ * ℓ) +
-          C_comp * (Nat.log 2 (2 ^ ℓ * s + 1) + 2) ^ K_comp) := by
-          dsimp only [T_comp]
-          rw [pow_add, ← Nat.mul_assoc]
-          exact Nat.mul_le_mul_right _ h1
-      _ ≤ _ := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) hexp)
-  have hsum : T_exp + T_comp + 1 ≤ B₂ * 2 ^ (E₂ * (ℓ + 1) ^ K_comp) := by
-    have hE1_2 : E₁ ≤ E₂ := by dsimp only [E₂]; omega
-    have hT_e' := hT_exp.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide)
-      (Nat.mul_le_mul hE1_2 hℓK)))
-    have hpos : 1 ≤ 2 ^ (E₂ * (ℓ + 1) ^ K_comp) := Nat.one_le_two_pow
-    dsimp only [B₂]
-    nlinarith only [hT_e', hT_comp, hpos]
-  have hpre : (T_exp + T_comp + 1) ^ d_pre ≤ B₂ ^ d_pre * 2 ^ (E_pre * (ℓ + 1) ^ K_comp) :=
-    ((Nat.pow_le_pow_left hsum d_pre).trans_eq
-      (by rw [Nat.mul_pow, ← pow_mul, mul_comm _ d_pre, ← Nat.mul_assoc])).trans
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide)
-          (Nat.mul_le_mul_right _ (le_max_right _ _))))
-  have hdg : (L + 1) ^ dg ≤ 3 ^ dg * 2 ^ (E_pre * (ℓ + 1) ^ K_comp) :=
-    (hpow (e := dg) le_rfl hL1).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide)
-      (Nat.mul_le_mul (le_max_left _ _) hℓK)))
-  nlinarith only [hdg, hpre]
+  have hT_comp : T_comp ≤ 2 ^ ((C_comp * E_top + C_comp * 4 ^ K_comp) * (ℓ + 1) ^ K_comp) := by
+    have h1 : (top_len + 1) ^ C_comp ≤ 2 ^ (C_comp * E_top * (ℓ + 1) ^ K_comp) :=
+      (hpow2 htop1).trans (hmono (by rw [← Nat.mul_assoc]; exact Nat.mul_le_mul_left _ hℓK))
+    have h2 : C_comp * (Nat.log 2 (2 ^ ℓ * s + 1) + 2) ^ K_comp ≤
+        C_comp * 4 ^ K_comp * (ℓ + 1) ^ K_comp := by
+      rw [Nat.mul_assoc]
+      exact Nat.mul_le_mul_left _ ((Nat.pow_le_pow_left hlog K_comp).trans_eq (Nat.mul_pow _ _ _))
+    exact (Nat.mul_le_mul h1 (hmono h2)).trans_eq (by rw [← pow_add, ← Nat.add_mul])
+  have hsum : T_exp + T_comp + 1 ≤ 2 ^ (E₂ * (ℓ + 1) ^ K_comp) := by
+    have hA := hT_exp1.trans (hmono (Nat.mul_le_mul
+      (by omega : E₁ ≤ C_comp * E_top + C_comp * 4 ^ K_comp + E₁) hℓK))
+    have hB := hT_comp.trans (hmono (Nat.mul_le_mul_right _ (Nat.le_add_right _ E₁)))
+    have hC := hadd2 hA hB
+    exact (by omega : T_exp + T_comp + 1 ≤ (T_exp + 1) + T_comp).trans
+      (hC.trans (hmono (by dsimp only [E₂]; nlinarith only [h1K])))
+  have hpre : (T_exp + T_comp + 1) ^ d_pre ≤ 2 ^ ((2 * dg + d_pre * E₂) * (ℓ + 1) ^ K_comp) :=
+    (hpow2 hsum).trans (hmono (by
+      rw [← Nat.mul_assoc]
+      exact Nat.mul_le_mul_right _ (Nat.le_add_left _ _)))
+  have hdg : (L + 1) ^ dg ≤ 2 ^ ((2 * dg + d_pre * E₂) * (ℓ + 1) ^ K_comp) :=
+    (hpow2 (hL1.trans (hmono hℓ2))).trans (hmono (by
+      rw [← Nat.mul_assoc, mul_comm dg 2]
+      exact Nat.mul_le_mul (Nat.le_add_right _ _) hℓK))
+  exact (hadd2 hdg hpre).trans (hmono (by dsimp only [E_pre]; nlinarith only [h1K]))
 
 private theorem two_pow_sub_half_nthRoot_le_real {p_root : ℕ} (hp : 0 < p_root) (n : ℕ) :
     ((2 ^ (n - Nat.nthRoot p_root n / 2) : ℕ) : ℝ) ≤
@@ -470,39 +472,33 @@ private theorem two_pow_sub_half_nthRoot_le_real {p_root : ℕ} (hp : 0 < p_root
     linarith
   real_log [hexp]
 
-private theorem pre_exp_eventually_le_two_pow_sub (d m C_pre E_pre : ℕ) :
+private theorem pre_exp_eventually_le_two_pow_sub (d m E_pre : ℕ) :
     ∃ N_pre : ℕ, ∀ n : ℕ, N_pre ≤ n →
       let ℓ := Nat.nthRoot (thrRootP d m) n
-      C_pre * 2 ^ (E_pre * (ℓ + 1) ^ thrKComp d m) ≤ 2 ^ (n - ℓ / 2) := by
+      2 ^ (E_pre * (ℓ + 1) ^ thrKComp d m) ≤ 2 ^ (n - ℓ / 2) := by
   let K_comp := thrKComp d m
   let p_root := thrRootP d m
-  let C₁ := C_pre.size + E_pre * 2 ^ K_comp + 4
+  let C₁ := E_pre * 2 ^ K_comp + 4
   refine ⟨C₁ ^ p_root, ?_⟩
   intro n hn ℓ
   have hp_pos : 0 < p_root := lt_trans Nat.zero_lt_one (thrRootP_gt_one d m)
   have hK2 : 2 ≤ K_comp := two_le_thrKComp d m
   have hC1_le : C₁ ≤ ℓ := (Nat.le_nthRoot_iff hp_pos.ne').mpr hn
   have hℓ_pow : ℓ ^ p_root ≤ n := Nat.pow_nthRoot_le (Or.inl hp_pos.ne')
-  have hexp_le : C_pre.size + E_pre * (ℓ + 1) ^ K_comp + ℓ ≤ n := by
-    have hℓ1 : ℓ + 1 ≤ 2 * ℓ := by dsimp only [C₁] at hC1_le; omega
-    have h1 : E_pre * (ℓ + 1) ^ K_comp ≤ (E_pre * 2 ^ K_comp) * ℓ ^ K_comp :=
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hℓ1 _)).trans_eq
-        (by rw [Nat.mul_pow]; ring)
-    have h2 : C_pre.size + ℓ ≤ 2 * ℓ ^ K_comp :=
-      (by dsimp only [C₁] at hC1_le; omega : C_pre.size + ℓ ≤ 2 * ℓ).trans
-        (Nat.mul_le_mul_left 2 (Nat.le_self_pow (by omega) ℓ))
-    have h3 : (2 + E_pre * 2 ^ K_comp) * ℓ ^ K_comp ≤ ℓ ^ p_root := by
-      have h4 : (2 + E_pre * 2 ^ K_comp) * ℓ ^ K_comp ≤ ℓ ^ (K_comp + 1) := by
-        rw [pow_succ']
-        exact Nat.mul_le_mul_right _ (by dsimp only [C₁] at hC1_le; omega)
-      exact h4.trans (Nat.pow_le_pow_right (by dsimp only [C₁] at hC1_le; omega)
+  have hℓ1 : ℓ + 1 ≤ 2 * ℓ := by dsimp only [C₁] at hC1_le; omega
+  have h1 : E_pre * (ℓ + 1) ^ K_comp ≤ (E_pre * 2 ^ K_comp) * ℓ ^ K_comp :=
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hℓ1 _)).trans_eq (by rw [Nat.mul_pow]; ring)
+  have h2 : ℓ ≤ ℓ ^ K_comp := Nat.le_self_pow (by omega) ℓ
+  have h3 : (1 + E_pre * 2 ^ K_comp) * ℓ ^ K_comp ≤ ℓ ^ p_root :=
+    ((Nat.mul_le_mul_right _
+      (by dsimp only [C₁] at hC1_le; omega : 1 + E_pre * 2 ^ K_comp ≤ ℓ)).trans_eq
+      (pow_succ' ℓ K_comp).symm).trans
+      (Nat.pow_le_pow_right (by dsimp only [C₁] at hC1_le; omega)
         (by dsimp only [p_root, K_comp]; unfold thrRootP; omega))
+  have hexp_le : E_pre * (ℓ + 1) ^ thrKComp d m + ℓ ≤ n := by
+    dsimp only [K_comp] at h1 h2 h3
     nlinarith only [h1, h2, h3, hℓ_pow]
-  calc C_pre * 2 ^ (E_pre * (ℓ + 1) ^ K_comp)
-      ≤ 2 ^ C_pre.size * 2 ^ (E_pre * (ℓ + 1) ^ K_comp) :=
-        Nat.mul_le_mul_right _ (Nat.lt_size_self C_pre).le
-    _ = 2 ^ (C_pre.size + E_pre * (ℓ + 1) ^ K_comp) := (pow_add _ _ _).symm
-    _ ≤ 2 ^ (n - ℓ / 2) := Nat.pow_le_pow_right (by decide) (by omega)
+  exact Nat.pow_le_pow_right (by decide) (by omega)
 
 private theorem sat_stage_eventually_le (d : ℕ) {m : ℕ} (hm : 0 < m) (C_sat : ℕ) :
     ∃ N_sat : ℕ, ∀ c : Σ n, AccThrCircuit n 1,
@@ -631,9 +627,9 @@ private theorem computableInO_accThrDecider (d : ℕ) {m : ℕ} (hm : 0 < m) :
       (encAccThrCircuit 1) encBool T T :=
     (hguardDeg.inO.ite ((hsat.comp hstage3).of_enc_eq fun _ => rfl)
       (ComputableInO.const false)).of_enc_eq fun _ => rfl
-  obtain ⟨C_pre, E_pre, hpre_exp⟩ :=
+  obtain ⟨E_pre, hpre_exp⟩ :=
     pre_stage_exp_bound (thrKComp d m) dg dr C_exp C_comp d_pre c_expLen (two_le_thrKComp d m)
-  obtain ⟨N_pre, hN_pre⟩ := pre_exp_eventually_le_two_pow_sub d m C_pre E_pre
+  obtain ⟨N_pre, hN_pre⟩ := pre_exp_eventually_le_two_pow_sub d m E_pre
   obtain ⟨N_sat, hN_sat⟩ := sat_stage_eventually_le d hm C_sat
   let N_all := max N_pre N_sat
   obtain ⟨M_small, hM_small⟩ :=
@@ -707,14 +703,78 @@ private theorem exists_accThrSAT_decider_pos {m : ℕ} (hm : 0 < m) (d : ℕ) :
   simp only [accThrDecider, hguard, ↓reduceIte]
   exact symAndThrSAT_accThrCompiled_iff d hm (thrRootP d m) c hd
 
-/-- **Faster-than-brute-force satisfiability for `ACC⁰[m] ∘ THR` circuits**
-([Williams2014Thr], Theorem 1.2, Section 2, pp. 3, 10–11; preliminary version in STOC 2014):
-for every modulus `m : ℕ` and top-depth bound `d`, there exist constants `0 < ε < δ < 1` and
-`c₀ > 0` and a native multi-tape Turing machine decider `decideSAT` (running in time `O(T)` and
-space `O(S)`) that decides satisfiability of single-output `ACC⁰[m] ∘ THR` circuits of top depth
-at most `d` and weight-counting encoding length at most `2 ^ (n ^ ε)` on `n` inputs in time
-`O(2 ^ (n - c₀ * n ^ δ))`. This serves as the SAT-algorithm ingredient for [MurrayWilliams2018],
-Theorem 1.3 (the circuit lower bound itself remains open). -/
+private theorem exists_poly_le_two_pow_sub {ε δ : ℝ} (hε : 0 < ε) (hεδ : ε < δ) (hδ : δ < 1)
+    (c₀ : ℝ) (dp : ℕ) :
+    ∃ M : ℕ, ∀ n L : ℕ, (L : ℝ) ≤ (2 : ℝ) ^ ((n : ℝ) ^ ε) →
+      (((L + 1) ^ dp : ℕ) : ℝ) ≤ M * (2 : ℝ) ^ ((n : ℝ) - c₀ * (n : ℝ) ^ δ) + M := by
+  let B : ℝ := max 1 ((dp : ℝ) + c₀)
+  let N₀ : ℕ := max 1 ⌈B ^ ((1 - δ)⁻¹)⌉₊
+  let M : ℕ := max (2 ^ dp) ⌈((2 : ℝ) ^ ((N₀ : ℝ) ^ ε) + 1) ^ dp⌉₊
+  refine ⟨M, fun n L hL => ?_⟩
+  have h2pos : (0 : ℝ) < (2 : ℝ) ^ ((n : ℝ) - c₀ * (n : ℝ) ^ δ) :=
+    Real.rpow_pos_of_pos (by norm_num) _
+  by_cases hlt : n < N₀
+  · have hpow : (2 : ℝ) ^ ((n : ℝ) ^ ε) ≤ (2 : ℝ) ^ ((N₀ : ℝ) ^ ε) :=
+      Real.rpow_le_rpow_of_exponent_le (by norm_num)
+        (Real.rpow_le_rpow (Nat.cast_nonneg n) (Nat.cast_le.mpr hlt.le) hε.le)
+    have h1 : (((L + 1) ^ dp : ℕ) : ℝ) ≤ ((2 : ℝ) ^ ((N₀ : ℝ) ^ ε) + 1) ^ dp := by
+      push_cast
+      exact pow_le_pow_left₀ (by positivity) (by linarith) dp
+    have hM : ((2 : ℝ) ^ ((N₀ : ℝ) ^ ε) + 1) ^ dp ≤ (M : ℝ) :=
+      (Nat.le_ceil _).trans (Nat.cast_le.mpr (le_max_right _ _))
+    nlinarith only [h1, hM, h2pos, Nat.cast_nonneg (α := ℝ) M]
+  · push Not at hlt
+    have hn1 : (1 : ℝ) ≤ (n : ℝ) := by
+      exact_mod_cast (le_max_left 1 _ : 1 ≤ N₀).trans hlt
+    have h1δ : (0 : ℝ) < 1 - δ := by linarith
+    have hB1 : (1 : ℝ) ≤ B := le_max_left 1 _
+    have hB_le : (dp : ℝ) + c₀ ≤ (n : ℝ) ^ (1 - δ) := by
+      have hN : B ^ ((1 - δ)⁻¹) ≤ (n : ℝ) :=
+        (Nat.le_ceil _).trans (Nat.cast_le.mpr ((le_max_right 1 _).trans hlt))
+      calc (dp : ℝ) + c₀ ≤ B := le_max_right 1 _
+        _ = (B ^ ((1 - δ)⁻¹)) ^ (1 - δ) := by
+            rw [← Real.rpow_mul (by linarith), inv_mul_cancel₀ h1δ.ne', Real.rpow_one]
+        _ ≤ (n : ℝ) ^ (1 - δ) := Real.rpow_le_rpow (by positivity) hN h1δ.le
+    have hε_le : (n : ℝ) ^ ε ≤ (n : ℝ) ^ δ := Real.rpow_le_rpow_of_exponent_le hn1 hεδ.le
+    have hexp : (dp : ℝ) * (n : ℝ) ^ ε ≤ (n : ℝ) - c₀ * (n : ℝ) ^ δ := by
+      have hmul : ((dp : ℝ) + c₀) * (n : ℝ) ^ δ ≤ (n : ℝ) := by
+        calc ((dp : ℝ) + c₀) * (n : ℝ) ^ δ ≤ (n : ℝ) ^ (1 - δ) * (n : ℝ) ^ δ :=
+              mul_le_mul_of_nonneg_right hB_le (by positivity)
+          _ = (n : ℝ) := by rw [← Real.rpow_add (by linarith), sub_add_cancel, Real.rpow_one]
+      nlinarith only [hε_le, hmul, Nat.cast_nonneg (α := ℝ) dp]
+    have hL1 : (L : ℝ) + 1 ≤ 2 * (2 : ℝ) ^ ((n : ℝ) ^ ε) := by
+      have hge1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((n : ℝ) ^ ε) :=
+        Real.one_le_rpow (by norm_num) (by positivity)
+      linarith
+    have hpow : (((L + 1) ^ dp : ℕ) : ℝ) ≤
+        (2 ^ dp : ℕ) * (2 : ℝ) ^ ((n : ℝ) - c₀ * (n : ℝ) ^ δ) := by
+      calc (((L + 1) ^ dp : ℕ) : ℝ) = ((L : ℝ) + 1) ^ dp := by push_cast; rfl
+        _ ≤ (2 * (2 : ℝ) ^ ((n : ℝ) ^ ε)) ^ dp := pow_le_pow_left₀ (by positivity) hL1 dp
+        _ = (2 ^ dp : ℕ) * (2 : ℝ) ^ ((dp : ℝ) * (n : ℝ) ^ ε) := by
+            rw [mul_pow, ← Real.rpow_natCast ((2 : ℝ) ^ _), ← Real.rpow_mul (by norm_num),
+              mul_comm ((n : ℝ) ^ ε)]
+            push_cast
+            rfl
+        _ ≤ _ := mul_le_mul_of_nonneg_left
+            (Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp) (by positivity)
+    have hM : ((2 ^ dp : ℕ) : ℝ) ≤ (M : ℝ) := Nat.cast_le.mpr (le_max_left _ _)
+    nlinarith only [hpow, hM, h2pos, Nat.cast_nonneg (α := ℝ) M]
+
+/-- **Decision (`SAT`) form after Williams's faster-than-brute-force algorithm for `ACC⁰[m] ∘ THR`
+circuits** ([Williams2014Thr], Theorem 1.2, p. 3 and Section 2.1, pp. 10–11; conference version in
+STOC 2014): for every modulus `m : ℕ` and top-depth bound `d` (`AccThrCircuit.topDepth`, excluding
+the bottom `THR` layer), there exist constants `0 < ε < δ < 1` and `c₀ > 0` and a native
+multi-tape Turing machine decider `decideSAT` (running in time `O(T)` and space `O(S)`) that
+decides satisfiability of single-output `ACC⁰[m] ∘ THR` circuits of top depth at most `d` and
+weight-counting encoding length `(encAccThrCircuit 1 c).length ≤ 2 ^ (n ^ ε)` on `n` inputs in
+time `(T c : ℝ) ≤ M * 2 ^ (n - c₀ * n ^ δ) + M`.
+
+Note: [Williams2014Thr], Theorem 1.2 proves the stronger **counting (`#SAT`)** theorem via `2ℓ`
+symmetric `Bit_i` circuits, which remains open; this theorem proves the decision (`SAT`) form via
+a single prefix OR-expansion, serving as the SAT-algorithm step toward [MurrayWilliams2018],
+Theorem 1.3 (the circuit lower bound itself remains open). Arbitrary real-weight `ACC⁰ ∘ THR`
+circuits reduce to `O(n log n)`-bit integer weights with polynomial encoding-length overhead via
+`RealAccThrCircuit.exists_length_encAccThrCircuit_le`. -/
 theorem exists_accThrSAT_decider (m d : ℕ) :
     ∃ (ε δ c₀ : ℝ), 0 < ε ∧ ε < δ ∧ δ < 1 ∧ 0 < c₀ ∧
       ∃ (decideSAT : (Σ n, AccThrCircuit n 1) → Bool)
@@ -729,82 +789,27 @@ theorem exists_accThrSAT_decider (m d : ℕ) :
   cases m with
   | succ m' => exact exists_accThrSAT_decider_pos (Nat.succ_pos m') d
   | zero =>
-    let p_root := thrRootP d 1
-    let q_root := thrRootQ d 1
-    have hp_gt1 : 1 < p_root := thrRootP_gt_one d 1
-    have hp_nat : 0 < p_root := lt_trans Nat.zero_lt_one hp_gt1
-    have hq_nat : 0 < q_root := by change 0 < 4 * p_root; omega
-    obtain ⟨T₁, M₁, hcomp₁, hT₁⟩ := computableInO_accThrDecider d Nat.one_pos
+    obtain ⟨ε, δ, c₀, hε, hεδ, hδ, hc₀, dec₁, T₁, S₁, hcomp₁, hcorr₁, M₁, hT₁⟩ :=
+      exists_accThrSAT_decider_pos Nat.one_pos d
     obtain ⟨dp, _, hdp⟩ := polyTime_modZeroToModOne.exists_degree
-    obtain ⟨N₀, hN₀⟩ := pre_exp_eventually_le_two_pow_sub d 1 (3 ^ dp) dp
-    let M₀ := (2 ^ (N₀ + 1) + 1) ^ dp
+    obtain ⟨M₂, hM₂⟩ := exists_poly_le_two_pow_sub hε hεδ hδ c₀ dp
     let norm : (Σ n, AccThrCircuit n 1) → Σ n, AccThrCircuit n 1 :=
       fun c => ⟨c.1, modZeroToModOne c.2⟩
-    let T₀ : (Σ n, AccThrCircuit n 1) → ℕ := fun c =>
-      ((encAccThrCircuit 1 c).length + 1) ^ dp + T₁ (norm c)
-    have hnorm_guard : ∀ c, c.2.topDepth ≤ d →
-        ((encAccThrCircuit 1 c).length : ℝ) ≤ (2 : ℝ) ^ ((c.1 : ℝ) ^ ((q_root : ℝ)⁻¹)) →
-        (norm c).2.topDepth ≤ d ∧ accThrGuard d q_root (norm c) = true := fun c hd hsize => by
-      have hd' : (norm c).2.topDepth ≤ d := by rwa [modZeroToModOne_topDepth]
-      have hlen_le : ((encAccThrCircuit 1 (norm c)).length : ℝ) ≤
-          (2 : ℝ) ^ ((c.1 : ℝ) ^ ((q_root : ℝ)⁻¹)) :=
+    refine ⟨ε, δ, c₀, hε, hεδ, hδ, hc₀, dec₁ ∘ norm,
+      fun c => ((encAccThrCircuit 1 c).length + 1) ^ dp + T₁ (norm c),
+      fun c => ((encAccThrCircuit 1 c).length + 1) ^ dp + S₁ (norm c),
+      hcomp₁.comp hdp.inO, fun c hd hsize => ?_, M₁ + M₂, fun c hd hsize => ?_⟩
+    · have hd' : (norm c).2.topDepth ≤ d := by rwa [modZeroToModOne_topDepth]
+      have hsize' : ((encAccThrCircuit 1 (norm c)).length : ℝ) ≤ (2 : ℝ) ^ ((c.1 : ℝ) ^ ε) :=
         (Nat.cast_le.mpr (length_encAccThrCircuit_modZeroToModOne_le c)).trans hsize
-      exact ⟨hd', accThrGuard_of_rpow hq_nat.ne' (norm c) hd' hlen_le⟩
-    refine ⟨(q_root : ℝ)⁻¹, (p_root : ℝ)⁻¹, 1 / 2,
-      inv_pos.mpr (Nat.cast_pos.mpr hq_nat),
-      inv_strictAnti₀ (Nat.cast_pos.mpr hp_nat)
-        (Nat.cast_lt.mpr (by change p_root < 4 * p_root; omega)),
-      inv_lt_one_of_one_lt₀ (by exact_mod_cast hp_gt1), by norm_num,
-      accThrDecider d 1 p_root q_root ∘ norm, T₀, T₀, hcomp₁.comp hdp.inO,
-      fun c hd hsize => ?_, M₁ + M₀ + 2, fun c hd hsize => ?_⟩
-    · obtain ⟨hd', hguard⟩ := hnorm_guard c hd hsize
-      simp only [Function.comp_apply, accThrDecider, hguard, ↓reduceIte]
-      rw [symAndThrSAT_accThrCompiled_iff d Nat.one_pos p_root (norm c) hd']
-      simp only [norm, modZeroToModOne_eval]
-    · have hT1_c := hT₁ (norm c) (hnorm_guard c hd hsize).2
-      obtain ⟨_, hL_bound⟩ :=
-        (accThrGuard_eq_true_iff d q_root c).mp (accThrGuard_of_rpow hq_nat.ne' c hd hsize)
-      obtain ⟨hb_a, ha_ℓ, _⟩ := thrRoot_chain d 1 c.1
-      have h2pos : (0 : ℝ) ≤
-          (2 : ℝ) ^ ((c.1 : ℝ) - (1 / 2 : ℝ) * (c.1 : ℝ) ^ ((p_root : ℝ)⁻¹)) := by positivity
-      have hdp_c : ((((encAccThrCircuit 1 c).length + 1) ^ dp : ℕ) : ℝ) ≤
-          2 * (2 : ℝ) ^ ((c.1 : ℝ) - (1 / 2 : ℝ) * (c.1 : ℝ) ^ ((p_root : ℝ)⁻¹)) + M₀ := by
-        by_cases hlt : c.1 < N₀
-        · have hL_le : (encAccThrCircuit 1 c).length ≤ 2 ^ (N₀ + 1) :=
-            hL_bound.trans (Nat.pow_le_pow_right (by decide) (by dsimp only [q_root]; omega))
-          have hR : ((((encAccThrCircuit 1 c).length + 1) ^ dp : ℕ) : ℝ) ≤ (M₀ : ℝ) :=
-            Nat.cast_le.mpr (Nat.pow_le_pow_left (by omega) dp)
-          linarith
-        · push Not at hlt
-          set ℓ := Nat.nthRoot p_root c.1
-          have hL_le : (encAccThrCircuit 1 c).length ≤ 2 ^ (ℓ + 1) :=
-            hL_bound.trans (Nat.pow_le_pow_right (by decide)
-              (by dsimp only [p_root, q_root]; omega))
-          have hL1 : (encAccThrCircuit 1 c).length + 1 ≤ 3 * 2 ^ ℓ := by
-            have := Nat.one_le_two_pow (n := ℓ)
-            rw [pow_succ'] at hL_le
-            omega
-          have hℓK : ℓ ≤ (ℓ + 1) ^ thrKComp d 1 :=
-            (Nat.le_succ ℓ).trans (Nat.le_self_pow (by have := two_le_thrKComp d 1; omega) _)
-          have hnat : ((encAccThrCircuit 1 c).length + 1) ^ dp ≤ 2 ^ (c.1 - ℓ / 2) :=
-            ((Nat.pow_le_pow_left hL1 dp).trans_eq
-              (by rw [Nat.mul_pow, ← pow_mul, mul_comm ℓ])).trans <|
-                (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide)
-                  (Nat.mul_le_mul_left _ hℓK))).trans (hN₀ c.1 hlt)
-          have hreal := two_pow_sub_half_nthRoot_le_real hp_nat c.1
-          have hR : ((((encAccThrCircuit 1 c).length + 1) ^ dp : ℕ) : ℝ) ≤
-              ((2 ^ (c.1 - Nat.nthRoot p_root c.1 / 2) : ℕ) : ℝ) := Nat.cast_le.mpr hnat
-          have hM0_nn : (0 : ℝ) ≤ M₀ := Nat.cast_nonneg _
-          linarith
-      have hT0_cast : (T₀ c : ℝ) =
-          ((((encAccThrCircuit 1 c).length + 1) ^ dp : ℕ) : ℝ) + (T₁ (norm c) : ℝ) :=
-        Nat.cast_add _ _
-      have hM_cast : ((M₁ + M₀ + 2 : ℕ) : ℝ) = (M₁ : ℝ) + (M₀ : ℝ) + 2 := by
-        push_cast
-        ring
-      rw [hT0_cast, hM_cast]
-      nlinarith only [hT1_c, hdp_c, h2pos,
-        Nat.cast_nonneg (α := ℝ) M₁, Nat.cast_nonneg (α := ℝ) M₀]
+      simpa only [Function.comp_apply, norm, modZeroToModOne_eval] using hcorr₁ (norm c) hd' hsize'
+    · have hd' : (norm c).2.topDepth ≤ d := by rwa [modZeroToModOne_topDepth]
+      have hsize' : ((encAccThrCircuit 1 (norm c)).length : ℝ) ≤ (2 : ℝ) ^ ((c.1 : ℝ) ^ ε) :=
+        (Nat.cast_le.mpr (length_encAccThrCircuit_modZeroToModOne_le c)).trans hsize
+      have h1 := hT₁ (norm c) hd' hsize'
+      have h2 := hM₂ c.1 (encAccThrCircuit 1 c).length hsize
+      rw [Nat.cast_add, Nat.cast_add]
+      linarith
 
 /-! ### Checked boundary and semantics witnesses -/
 
