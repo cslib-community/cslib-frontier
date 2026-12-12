@@ -16,7 +16,6 @@ import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Regression tests for tâtonnement map, gross substitutes, and Scarf's counterexample
