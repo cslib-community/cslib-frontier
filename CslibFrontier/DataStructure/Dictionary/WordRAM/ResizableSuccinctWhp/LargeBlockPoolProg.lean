@@ -1090,7 +1090,7 @@ private theorem realizesBounded_bpPopBktBackPrefix :
     dsimp only
     simp only [← clientState_width w, ← clientResult_width w]
     obtain ⟨bp, hv, hfr, hinv, hb, hcnt⟩ := h
-    obtain ⟨hbal₁, hn₁, hbc₁, hn_pos, htp_end, hpp_res, hsw_wf, hfr₂, hsw_rep, hsw_io⟩ :=
+    obtain ⟨hbal₁, _, hbc₁, hn_pos, _, hpp_res, hsw_wf, hfr₂, hsw_rep, hsw_io⟩ :=
       bpPopBktBack_swap_post hmem hv hfr hinv hb hcnt
     rw [hpp_res]
     have hpb := hv.io_valid.hwEq ▸ slotIoPopBackProg_framedTriple (hv.io_valid.hwEq ▸ hsw_wf)
@@ -1098,7 +1098,7 @@ private theorem realizesBounded_bpPopBktBackPrefix :
       hn_pos
     exact ⟨(bp.prepPopBktBack b).1, hv.mp_valid, hpb.post.2.2.1 ▸ hfr₂.1,
       (io_preserves_meta hv hfr₂.1 hpb.modifies hbal₁.core hsw_rep).1,
-      hbal₁, hb, hbc₁ b ▸ hcnt, hn₁ ▸ hbc₁ b ▸ htp_end⟩
+      hbal₁, hb, hbc₁ b ▸ hcnt⟩
 
 /-- `FramedTriple` for `bpPopBktBackProg` (`cost ≤ 8208`, frame `L.OwnsAddr`). -/
 theorem bpPopBktBackProg_framedTriple {w b : ℕ} {L : BlockPoolSysLayout} {bp : BlockPoolState}

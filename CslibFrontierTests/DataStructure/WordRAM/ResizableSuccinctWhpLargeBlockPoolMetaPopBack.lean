@@ -218,7 +218,10 @@ theorem realizesBounded_prepThenCommitPop :
     first
     | exact ⟨bp, hval, hfr, hrep, hbal, hb, hcnt⟩
     | exact ⟨(bp.prepPopBktBack b).1, hval, ft.symm ▸ hfr, hrep', hsp.1,
-        hb, (hsp.2.2.2.2.2.1 b) ▸ hcnt,
-        (hsp.2.2.2.2.2.1 b) ▸ hsp.2.2.2.2.1 ▸ hsp.2.2.2.2.2.2.2.1⟩
+        hb, (hsp.2.2.2.2.2.1 b) ▸ hcnt⟩
+
+/-- `CommitPopBktBackMetaPre` requires only bucket non-emptiness (no post-swap equality). -/
+example (w : ℕ) (x : BlockPoolLayout × ℕ) (s : Memory.State)
+    (h : PrepPopBktBackMetaPre w x s) : CommitPopBktBackMetaPre w x s := h
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaPopBack
