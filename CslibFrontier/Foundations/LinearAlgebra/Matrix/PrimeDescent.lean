@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.NumberTheory.PrimeAvoidance
 import Mathlib.LinearAlgebra.Matrix.Dual
-import Mathlib.LinearAlgebra.Dual.Lemmas
 
 /-!
 # Specializing integer row relations at a small prime
