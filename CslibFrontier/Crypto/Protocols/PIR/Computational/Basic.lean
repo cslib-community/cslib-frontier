@@ -105,7 +105,7 @@ public section
 namespace Cslib.Crypto.Protocols.PIR.Computational
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal
+open scoped ENNReal NNReal Encryption
 
 /-! ### 1. Single-Server Computational PIR Interface -/
 
@@ -319,7 +319,7 @@ theorem pkCiphertextQuery_eq
 
 private def queryDistinguisherToWordAdversary
     (m₀ m₁ : ℕ → List Bool) (D : Distinguisher) : Encryption.WordAdversary where
-  choose n pk := pure ((m₀ n, m₁ n), pk)
+  choose n pk := pure { msg₀ := m₀ n, msg₁ := m₁ n, state := pk }
   guess n pk ct := D n (encProd encBits encBits (pk, ct))
 
 private theorem isPPT_queryDistinguisherToWordAdversary
@@ -328,7 +328,7 @@ private theorem isPPT_queryDistinguisherToWordAdversary
     (hm₁ : ComputableInPolyTime m₁ encUnary encBits)
     (hD : IsPPT encBool D) :
     (queryDistinguisherToWordAdversary m₀ m₁ D).IsPPT where
-  choose := by realize_ppt [queryDistinguisherToWordAdversary, Encryption.encChoiceOut]
+  choose := by realize_ppt [queryDistinguisherToWordAdversary]
   guess := by realize_ppt [queryDistinguisherToWordAdversary, Encryption.encGuessInput]
 
 private theorem eval_gameOn_queryDistinguisherToWordAdversary
@@ -343,8 +343,7 @@ private theorem eval_gameOn_queryDistinguisherToWordAdversary
         (ProbComp.eval (pkCiphertextQuery keyGen encryptWord n (if bit then m₁ n else m₀ n)))
         (D n) := by
   rw [Encryption.eval_gameOn]
-  simp only [queryDistinguisherToWordAdversary, Encryption.ChoiceOut.msg₀_mk,
-    Encryption.ChoiceOut.msg₁_mk, Encryption.ChoiceOut.state_mk, hlen, beq_self_eq_true,
+  simp only [queryDistinguisherToWordAdversary, hlen, beq_self_eq_true,
     ↓reduceIte, distinguishingGame_eq_bind, pkCiphertextQuery, pmf_norm]
 
 /-- If `(keyGen, encryptWord)` is `Encryption.WordINDCPA`-secure, then for any two polynomial-time
@@ -376,7 +375,7 @@ first chooses a challenge index pair `(i₀, i₁)` and state `st`, then receive
 and outputs a distinguishing bit. -/
 structure ChosenIndexAdversary (ι : Type) where
   /-- Choose two challenge indices `(i₀, i₁)` and save a state word `st`. -/
-  choose : ℕ → ProbComp ((ι × ι) × List Bool)
+  choose : ℕ → ProbComp (Encryption.ChoiceOut ι)
   /-- Receive the saved state and server query, then output a distinguishing bit. -/
   guess : ℕ → List Bool → List Bool → ProbComp Bool
 
@@ -390,17 +389,17 @@ structure ChosenIndexAdversary (ι : Type) where
 /-- The adaptive chosen-index privacy experiment for a single-server cPIR protocol `P`. -/
 def SingleServerCPIR.chosenIndexGame {ι β : Type} (P : SingleServerCPIR ι β)
     (A : ChosenIndexAdversary ι) (bit : Bool) (n : ℕ) : ProbComp Bool := do
-  let ((i₀, i₁), st) ← A.choose n
-  let q ← P.serverQuery n (if bit then i₁ else i₀)
-  A.guess n st q
+  let choice ← A.choose n
+  let q ← P.serverQuery n (if bit then choice.msg₁ else choice.msg₀)
+  A.guess n choice.state q
 
 /-- Unfolding equation for `SingleServerCPIR.chosenIndexGame`. -/
 theorem SingleServerCPIR.chosenIndexGame_eq {ι β : Type} (P : SingleServerCPIR ι β)
     (A : ChosenIndexAdversary ι) (bit : Bool) (n : ℕ) :
     P.chosenIndexGame A bit n = (do
-      let ((i₀, i₁), st) ← A.choose n
-      let q ← P.serverQuery n (if bit then i₁ else i₀)
-      A.guess n st q) := by
+      let choice ← A.choose n
+      let q ← P.serverQuery n (if bit then choice.msg₁ else choice.msg₀)
+      A.guess n choice.state q) := by
   rw [chosenIndexGame]
 
 /-- Adaptive chosen-index computational privacy, novel to this library: every uniform strict-PPT
@@ -421,8 +420,10 @@ Plausible: unconditionally satisfied by whole-database download, implies `IsComp
 private def chosenIndexToWordAdversary {ι : Type} (encodeIdx : ℕ → ι → List Bool)
     (A : ChosenIndexAdversary ι) : Encryption.WordAdversary where
   choose n pk := do
-    let ((i₀, i₁), st) ← A.choose n
-    return ((encodeIdx n i₀, encodeIdx n i₁), encProd encBits encBits (pk, st))
+    let choice ← A.choose n
+    return
+      { msg₀ := encodeIdx n choice.msg₀, msg₁ := encodeIdx n choice.msg₁,
+        state := encProd encBits encBits (pk, choice.state) }
   guess n st ct := A.guess n (dropDelimited st) (encProd encBits encBits (undelimit st, ct))
 
 private theorem isPPT_chosenIndexToWordAdversary {ι : Type} {encIdx : ι ↪ List Bool}
@@ -433,7 +434,7 @@ private theorem isPPT_chosenIndexToWordAdversary {ι : Type} {encIdx : ι ↪ Li
     (chosenIndexToWordAdversary encodeIdx A).IsPPT where
   choose := by
     have := hA.1
-    realize_ppt [chosenIndexToWordAdversary, Encryption.encChoiceOut]
+    realize_ppt [chosenIndexToWordAdversary]
   guess := by
     have := hA.2
     realize_ppt [chosenIndexToWordAdversary, Encryption.encGuessInput]
@@ -470,8 +471,7 @@ theorem indcpaOn_chosenIndexPrivate {ι β : Type} {encIdx : ι ↪ List Bool}
   rename_i c
   rcases c with ⟨⟨i₀, i₁⟩, st⟩
   rw [hquery n (if bit then i₁ else i₀)]
-  simp only [pkCiphertextQuery, Encryption.ChoiceOut.msg₀_mk, Encryption.ChoiceOut.msg₁_mk,
-    Encryption.ChoiceOut.state_mk, hvalid n _ i₀ i₁, ↓reduceIte,
+  simp only [pkCiphertextQuery, hvalid n _ i₀ i₁, ↓reduceIte,
     undelimit_encProd_encBits, dropDelimited_encProd_encBits, pmf_norm]
   cases bit <;> rfl
 
@@ -539,13 +539,12 @@ theorem SingleServerCPIR.IsChosenIndexPrivate.comap {ι β ι' β' : Type}
     (P.comap e embed proj).IsChosenIndexPrivate encIdx := by
   intro A hA
   let A' : ChosenIndexAdversary ι' :=
-    { choose := fun n => (fun ((i₀, i₁), st) => ((e i₀, e i₁), st)) <$> A.choose n
+    { choose := fun n =>
+        (fun c => { msg₀ := e c.msg₀, msg₁ := e c.msg₁, state := c.state }) <$> A.choose n
       guess := A.guess }
   have hA' : A'.IsPPT encIdx' := by
     rcases hA with ⟨hchoose, hguess⟩
-    unfold Encryption.encChoiceOut at hchoose
     refine ⟨?_, hguess⟩
-    unfold Encryption.encChoiceOut
     dsimp only [A']
     realize_ppt
   refine Eq.mp ?_ (h A' hA')
@@ -560,12 +559,11 @@ theorem SingleServerCPIR.IsChosenIndexPrivate.isCompPrivate {ι β : Type}
     (h : P.IsChosenIndexPrivate encIdx) : P.IsCompPrivate := by
   intro i₀ i₁ D hD
   let A : ChosenIndexAdversary ι :=
-    { choose := fun _ => pure ((i₀, i₁), [])
+    { choose := fun _ => pure { msg₀ := i₀, msg₁ := i₁, state := [] }
       guess := fun n _ q => D n q }
   have hA : A.IsPPT encIdx := by
     refine ⟨?_, ?_⟩
-    · unfold Encryption.encChoiceOut
-      dsimp only [A]
+    · dsimp only [A]
       realize_ppt
     · unfold Encryption.encGuessInput
       dsimp only [A]

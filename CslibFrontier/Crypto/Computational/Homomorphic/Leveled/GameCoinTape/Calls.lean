@@ -51,7 +51,7 @@ inductive GameCall where
 
 variable (evalK : ℕ → List Bool → List Bool × List Bool)
   (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-  (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+  (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
 
 /-- Participating calls of a modular choice, in the order of the selected branch. -/
 @[expose] def ModLeveledGameParameters.choiceCalls (x : ChoiceInput) : List GameCall :=

@@ -71,7 +71,7 @@ open Probability Turing.MultiTapeTM
 theorem ModLeveledGameParameters.zeroLinkChooseCoins_eq (p : ModLeveledGameParameters)
     (evalK : ℕ → List Bool → List Bool × List Bool)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (pk tape : List Bool) :
     zeroLinkChooseCoins evalK evalE evalCh p.primitive.n p.primitive.depth p.primitive.capacity
       p.primitive.keyCoins p.primitive.encCoins pk tape =
@@ -87,7 +87,7 @@ arguments, separately for time and workspace. -/
 theorem ModLeveledGameParameters.exists_zeroChoice_comp :
     ∃ d : ℕ, ∀ (evalK : ℕ → List Bool → List Bool × List Bool)
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (TA SA : ModLeveledChoiceJob → ℕ) (TC SC : (ℕ × List Bool) × List Bool → ℕ),
       ComputableInO (fun j => j.zeroArtifact evalK evalE) encModLeveledChoiceJob
         (encProd encUnary encPublicKey) TA SA →
@@ -174,7 +174,7 @@ theorem exists_zeroLinkChoose_time_bound :
     ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧ Monotone P ∧
       ∀ (evalK : ℕ → List Bool → List Bool × List Bool)
         (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-        (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+        (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
         (TK SK : ℕ × List Bool → ℕ) (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)
         (TC SC : (ℕ × List Bool) × List Bool → ℕ),
       ComputableInO (fun x => evalK x.1 x.2) (encProd encUnary encBits) (encProd encBits encBits)

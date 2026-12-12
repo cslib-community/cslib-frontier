@@ -100,7 +100,7 @@ open Cslib.BitString (bitsToZMod zmodToBits length_zmodToBits bitsToZMod_zmodToB
   zmodToBits_bitsToZMod zmodToBits_bitsToZMod_eq_listRow bitsToZMod_replicate_false)
 open Cslib.Crypto.AnonymousToken.Unlinkability
 open Cslib.Crypto.AnonymousToken.CRTHazard
-open scoped BigOperators ENNReal NNReal
+open scoped BigOperators ENNReal NNReal Encryption
 
 /-! ### 1. Bit-list sampling and `samplePi` bridge -/
 
@@ -449,11 +449,12 @@ noncomputable def badH5HidingReductionWord (setup : WordG85Setup)
     let jStar ← ProbComp.sampleDyadicIndex q
     if jStar < q then
       let m0 := setup.msgs n ck jStar
-      return ((encCommitMsg m0, encCommitMsg m0.bumpBal),
-        encWordBadH5HidingState ⟨ck, jStar, true⟩)
+      return
+        { msg₀ := encCommitMsg m0, msg₁ := encCommitMsg m0.bumpBal,
+          state := encWordBadH5HidingState ⟨ck, jStar, true⟩ }
     else
       let dummy := encCommitMsg ⟨[], [], 0⟩
-      return ((dummy, dummy), encWordBadH5HidingState ⟨ck, 0, false⟩)
+      return { msg₀ := dummy, msg₁ := dummy, state := encWordBadH5HidingState ⟨ck, 0, false⟩ }
   guess n stateWord cStar := do
     let st := wordBadH5HidingStateDecoder.decode stateWord
     if st.active then

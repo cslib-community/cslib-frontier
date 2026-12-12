@@ -27,7 +27,7 @@ open Probability ModLeveledGameParameters
 variable (E : Scheme) (adv : Encryption.Adversary)
   (evalK : ℕ → List Bool → List Bool × List Bool)
   (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-  (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+  (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
   (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
   (i D C qK qE qCh qGu : ℕ → ℕ)
 
@@ -43,11 +43,12 @@ theorem eval_game_eq_map_of_participating (world : Bool) (n : ℕ)
         (modLeveledGameCoins evalK evalE evalCh evalGu i D C qK qE qCh qGu world n) := by
   let p := (sampleInput i D C qK qE qCh qGu n).1
   let G := leveledGuessCoinBudget (D n) (C n) (qE n) (qCh n) (qGu n)
-  let msg := fun (out : (Bool × Bool) × List Bool) =>
-    if world then Encryption.ChoiceOut.msg₁ out else Encryption.ChoiceOut.msg₀ out
+  let msg := fun (out : Encryption.ChoiceOut Bool) =>
+    if world then out.msg₁ else out.msg₀
   let chosen := fun ks => p.choose evalK evalE evalCh (evalK n ks).1
   let challenge := fun ks cs => evalE (n, (evalK n ks).1, msg (chosen ks cs))
-  let finish := fun ks cs es => p.guess evalCh evalE evalGu (chosen ks cs).2 (challenge ks cs es)
+  let finish := fun ks cs es =>
+    p.guess evalCh evalE evalGu (chosen ks cs).state (challenge ks cs es)
   let fair := GameCall.samplerLaw E adv evalK evalE evalCh evalGu qK qE qCh qGu
   have packed (ks cs es gs : List Bool) (hk : ks.length = qK n)
       (hc : cs.length = p.choiceBudget) (he : es.length = qE n) (hg : gs.length = G) :
@@ -55,7 +56,7 @@ theorem eval_game_eq_map_of_participating (world : Bool) (n : ℕ)
       (∀ c ∈ choiceCalls evalK evalE ⟨p, (evalK n ks).1, cs⟩, fair c) ∧
       fair (.encrypt ((n, (evalK n ks).1, msg (chosen ks cs)), es)) ∧
       ∀ c ∈ ModLeveledGuessInput.guessCalls evalE evalCh
-        ⟨p, (chosen ks cs).2, challenge ks cs es, gs⟩, fair c := by
+        ⟨p, (chosen ks cs).state, challenge ks cs es, gs⟩, fair c := by
     have ht : (ks ++ (cs ++ (es ++ gs))).length = (sampleInput i D C qK qE qCh qGu n).2 := by
       simp only [List.length_append, hk, hc, he, hg]
       rfl

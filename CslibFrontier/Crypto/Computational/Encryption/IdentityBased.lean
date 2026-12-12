@@ -207,7 +207,7 @@ structure SelectiveIBEAdversaryOf (Msg : Type) where
   target : ℕ → ProbComp (List Bool × List Bool)
   /-- Given the security parameter, the saved state and the master public key, make key queries
   and choose the two messages and a new saved state. -/
-  choose : ℕ → List Bool → List Bool → FunctionOracleComp Unit ((Msg × Msg) × List Bool)
+  choose : ℕ → List Bool → List Bool → FunctionOracleComp Unit (ChoiceOut Msg)
   /-- Given the security parameter, the saved state and the challenge ciphertext, make key
   queries and output a guess. -/
   guess : ℕ → List Bool → List Bool → FunctionOracleComp Unit Bool
@@ -288,7 +288,7 @@ def SelectiveIBEAdversaryOf.toAdaptive {Msg : Type} (adversary : SelectiveIBEAdv
   choose n mpk := do
     let t ← ProbOracleComp.sample (adversary.target n)
     let c ← adversary.choose n t.2 mpk
-    return ((t.1, c.1), c.2)
+    return ((t.1, (c.msg₀, c.msg₁)), c.state)
   guess := adversary.guess
 
 /-- The experiment on `adversary.toPrivate` is Attack Game 15.5 ([BonehShoup2023], Section 15.6.1,
@@ -335,7 +335,7 @@ theorem eval_privateIBEGameOn_toAdaptive {Msg : Type}
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
             (ibeKeyOracle E n keys.2)) (adversary.choose n t.2 keys.1)).run []
         match out₁.1 with
-        | ((m₀, m₁), state) =>
+        | ⟨⟨m₀, m₁⟩, state⟩ =>
           if valid n keys.1 (t.1, m₀) (t.1, m₁) then do
             let ct ← (E n).encrypt keys.1 t.1 (if bit then m₁ else m₀)
             let out₂ ← (OracleComp.interpret

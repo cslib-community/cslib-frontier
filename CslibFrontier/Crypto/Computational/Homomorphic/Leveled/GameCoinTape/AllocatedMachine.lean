@@ -52,7 +52,7 @@ is recoverable from the primitive parameters in the frame. -/
 variable {E : Scheme} {adversary : Encryption.Adversary}
   {evalK : ℕ → List Bool → List Bool × List Bool}
   {evalE : (ℕ × List Bool × Bool) → List Bool → List Bool}
-  {evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
+  {evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool}
   {evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool}
   {i D C qK qE qCh qGu : ℕ → ℕ}
 
@@ -83,7 +83,7 @@ theorem exists_modLeveledGameMachine_of_allocated {kp : ℕ} {P : Type}
         ProbComp.eval (adversary.choose n (encPublicKey artifact)) =
           (BitString.uniformList (qCh n)).map (evalCh (n, encPublicKey artifact)) ∧
         ∀ chosen ∈ (ProbComp.eval (adversary.choose n (encPublicKey artifact))).support,
-          chosen.2.length ≤ stateBound) →
+          chosen.state.length ≤ stateBound) →
       (∀ state ciphertext, state.length ≤ stateBound → ciphertext.length ≤ ctBound + 1 →
         ProbComp.eval (adversary.guess n state ciphertext) =
           (BitString.uniformList (qGu n)).map (evalGu (n, state, ciphertext))) →

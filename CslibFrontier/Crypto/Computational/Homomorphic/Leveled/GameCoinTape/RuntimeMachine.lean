@@ -31,7 +31,7 @@ private theorem exists_paid_of_run
     {E : Scheme} {adv : Encryption.Adversary}
     {evalK : ℕ → List Bool → List Bool × List Bool}
     {evalE : (ℕ × List Bool × Bool) → List Bool → List Bool}
-    {evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
+    {evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool}
     {evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool}
     {i D C qK qE qCh qGu tp sp T S : ℕ → ℕ}
     (prep : ComputableInO (sampleInput i D C qK qE qCh qGu) encUnary
@@ -86,7 +86,7 @@ theorem exists_modLeveledGameMachine_of_bounded_domains :
     ∀ (E : Scheme) (adv : Encryption.Adversary)
       (evalK : ℕ → List Bool → List Bool × List Bool)
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
       (i D C qK qE qCh qGu K L V : ℕ → ℕ)
       (TK SK : ℕ × List Bool → ℕ) (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)
@@ -157,7 +157,7 @@ theorem exists_modLeveledGameMachine_of_component_clocks :
     ∀ (E : Scheme) (adv : Encryption.Adversary)
       (evalK : ℕ → List Bool → List Bool × List Bool)
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
       (i D C qK qE qCh qGu K L V : ℕ → ℕ)
       (TK SK : ℕ × List Bool → ℕ) (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)

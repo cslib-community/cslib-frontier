@@ -33,7 +33,7 @@ state and the ciphertext generated from that bit and its reserved random slice. 
 @[expose] def withReplayArgs {α : Type*}
     (evalK : ℕ → List Bool → List Bool × List Bool)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (world : Bool) (x : ModLeveledGameParameters × List Bool)
     (use : (ℕ × List Bool) → ChoiceInput → ((ℕ × List Bool × Bool) × List Bool) →
       ModLeveledGuessInput → α) : α :=
@@ -43,16 +43,17 @@ state and the ciphertext generated from that bit and its reserved random slice. 
   let choiceArg : ChoiceInput := ⟨x.1, target.1, rem.take x.1.choiceBudget⟩
   let choice := x.1.choose evalK evalE evalCh target.1 (rem.take x.1.choiceBudget)
   let rest := rem.drop x.1.choiceBudget
-  let msg := if world then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+  let msg := if world then choice.msg₁ else choice.msg₀
   let encArg := ((m.n, target.1, msg), rest.take m.encCoins)
   let challenge := evalE encArg.1 encArg.2
-  use (m.n, x.2.take m.keyCoins) choiceArg encArg ⟨x.1, choice.2, challenge, rest.drop m.encCoins⟩
+  use (m.n, x.2.take m.keyCoins) choiceArg encArg
+    ⟨x.1, choice.state, challenge, rest.drop m.encCoins⟩
 
 /-- One resource of the outer game, following its actual sequence of component arguments. -/
 @[expose] def replayCost
     (evalK : ℕ → List Bool → List Bool × List Bool)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (K : ℕ × List Bool → ℕ) (E : (ℕ × List Bool × Bool) × List Bool → ℕ)
     (C : ChoiceInput → ℕ) (G : ModLeveledGuessInput → ℕ) (world : Bool)
     (x : ModLeveledGameParameters × List Bool) : ℕ :=
@@ -68,7 +69,7 @@ theorem exists_replayCost :
       PolynomiallyBounded W ∧
     ∀ (evalK : ℕ → List Bool → List Bool × List Bool)
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
       (TK SK : ℕ × List Bool → ℕ) (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)
       (TC SC : (ℕ × List Bool) × List Bool → ℕ)
@@ -104,7 +105,7 @@ under the same target key and selected plaintext bit. -/
 theorem replayCost_le_of_supported (E : Scheme) (adv : Encryption.Adversary)
     (evalK : ℕ → List Bool → List Bool × List Bool)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (i D C qK qE qCh qGu : ℕ → ℕ) (world : Bool) (n K L bound kc kg : ℕ)
     (rk : ℕ × List Bool → ℕ) (re : (ℕ × List Bool × Bool) × List Bool → ℕ)
     (rc : ChoiceInput → ℕ) (rg : ModLeveledGuessInput → ℕ)
@@ -130,10 +131,9 @@ theorem replayCost_le_of_supported (E : Scheme) (adv : Encryption.Adversary)
     (∀ target ∈ (ProbComp.eval (E.keyGen n)).support, ∀ chosen ∈ (ProbComp.eval
       ((modLeveledAdversary E i D C adv).choose n target.1)).support,
       ∀ ct ∈ (ProbComp.eval (E.encrypt n target.1
-        (if world then Encryption.ChoiceOut.msg₁ chosen
-          else Encryption.ChoiceOut.msg₀ chosen))).support,
+        (if world then chosen.msg₁ else chosen.msg₀))).support,
       ∀ seed : List Bool, seed.length = leveledGuessCoinBudget (D n) (C n) (qE n) (qCh n) (qGu n) →
-        rg ⟨p, chosen.2, ct, seed⟩ ≤ kg * (bound + 1)) →
+        rg ⟨p, chosen.state, ct, seed⟩ ≤ kg * (bound + 1)) →
     replayCost evalK evalE evalCh rk re rc rg world (p, tape) ≤ (66 + kc + kg) * (bound + 1) := by
   intro m p hsize hK hE hC hG
   have hdata := length_replay_le m (qCh n) (qGu n) K L tape hlen
@@ -146,7 +146,7 @@ theorem replayCost_le_of_supported (E : Scheme) (adv : Encryption.Adversary)
   let ctape := rem.take p.choiceBudget
   let choice := p.choose evalK evalE evalCh target.1 ctape
   let rest := rem.drop p.choiceBudget
-  let b := if world then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+  let b := if world then choice.msg₁ else choice.msg₀
   let seed := rest.take (qE n)
   let ct := evalE (n,target.1,b) seed
   have e := hE target.1 (hkeys target sK).1 b seed lE
@@ -155,9 +155,9 @@ theorem replayCost_le_of_supported (E : Scheme) (adv : Encryption.Adversary)
   have g := hG target sK choice sC ct sE _ lG
   change (encModLeveledReplay (p, tape)).length + rk (n, tape.take (qK n)) +
     rc ⟨p, target.1, ctape⟩ + re ((n, target.1, b), seed) +
-    rg ⟨p, choice.2, ct, rest.drop (qE n)⟩ ≤ _
+    rg ⟨p, choice.state, ct, rest.drop (qE n)⟩ ≤ _
   change (encModLeveledReplay (p, tape)).length ≤ _ at hdata
-  change rg ⟨p, choice.2, ct, rest.drop (qE n)⟩ ≤ _ at g
+  change rg ⟨p, choice.state, ct, rest.drop (qE n)⟩ ≤ _ at g
   have headroom := hdata.trans (Nat.mul_le_mul_left 64 hsize)
   simp only [Nat.add_mul]
   omega

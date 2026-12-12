@@ -135,7 +135,7 @@ theorem exists_choiceCost :
       PolynomiallyBounded R ∧ Monotone R ∧
     ∀ (evalK : ℕ → List Bool → List Bool × List Bool)
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (TK SK : ℕ × List Bool → ℕ) (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)
       (TC SC : (ℕ × List Bool) × List Bool → ℕ),
     ComputableInO (fun a => evalK a.1 a.2) (encProd encUnary encBits) (encProd encBits encBits)

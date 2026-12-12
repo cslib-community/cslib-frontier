@@ -135,8 +135,8 @@ key-generation support. The selected secret bit bounds the split traversal. -/
 theorem supported_link_context (E : Scheme) (coins depth capacity : ℕ → ℕ)
     (test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool)
     (j : ModLinkGuessJob) (pkBound : ℕ) (target : List Bool × List Bool)
-    (choice : (Bool × Bool) × List Bool)
-    (hsaved : j.saved = choice.2)
+    (choice : Encryption.ChoiceOut Bool)
+    (hsaved : j.saved = choice.state)
     (hchoice : choice ∈ (ProbComp.eval ((E.modLinkAdversary coins depth capacity test).choose
       j.primitive.n target.1)).support)
     (htarget : target ∈ (ProbComp.eval (E.keyGen j.primitive.n)).support)
@@ -286,7 +286,7 @@ link charges the actual spliced artifact and the matching adaptive game. -/
 guess uses the original untagged saved state and the prescribed guessing prefix. -/
 theorem exists_dispatch_time_bound :
     ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧
-      ∀ (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      ∀ (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
         (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
         (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
         (TA SA : ModLinkGuessJob → ℕ)
@@ -351,23 +351,23 @@ theorem exists_dispatch_time_bound :
 
 /-- The three dependent callback arguments of the adaptive public-key test, in call order. -/
 @[expose] def withTestArgs {α : Type*}
-    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (bit : Bool) (p : ModLeveledGuessTestInput)
     (use : ((ℕ × List Bool) × List Bool) → ((ℕ × List Bool × Bool) × List Bool) →
       ((ℕ × List Bool × List Bool) × List Bool) → α) : α :=
   let (n, artifact) := p.instanceArg
   let c := ((n, encPublicKey artifact), p.tape.take p.chooseCoins)
-  let (messages, saved) := evalCh c.1 c.2
+  let choice := evalCh c.1 c.2
   let rest := p.tape.drop p.chooseCoins
-  let e := ((n, artifact.1.getD 0 [], if bit then messages.2 else messages.1),
+  let e := ((n, artifact.1.getD 0 [], if bit then choice.msg₁ else choice.msg₀),
     rest.take p.encCoins)
-  let g := ((n, saved, false :: evalE e.1 e.2), rest.drop p.encCoins)
+  let g := ((n, choice.state, false :: evalE e.1 e.2), rest.drop p.encCoins)
   use c e g
 
 /-- Adaptive primitive, choice and guess clocks at the inputs actually evaluated in one
 public-key test. -/
-@[expose] def testCost (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+@[expose] def testCost (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (C : (ℕ × List Bool) × List Bool → ℕ) (E : (ℕ × List Bool × Bool) × List Bool → ℕ)
     (G : (ℕ × List Bool × List Bool) × List Bool → ℕ)
@@ -385,7 +385,7 @@ public-key test. -/
 
 /-- The original guess's native splice and adaptive test costs in either resource. -/
 @[expose] noncomputable def componentCost (P D : ℕ → ℕ) (time : Bool)
-    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (C : (ℕ × List Bool) × List Bool → ℕ) (E : (ℕ × List Bool × Bool) × List Bool → ℕ)
     (G : (ℕ × List Bool × List Bool) × List Bool → ℕ) (x : ModLeveledGuessInput) : ℕ :=
@@ -396,7 +396,7 @@ The fixed polynomials take only primitive data, and the actual tape and adversar
 the dispatch bound linearly. -/
 theorem exists_guess_time_bound :
     ∃ P D : ℕ → ℕ, PolynomiallyBounded P ∧ PolynomiallyBounded D ∧
-      ∀ (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      ∀ (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
         (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
         (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
         (TC SC : (ℕ × List Bool) × List Bool → ℕ)

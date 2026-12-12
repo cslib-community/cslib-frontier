@@ -39,12 +39,12 @@ is assumed. The challenge-length premise is discharged by encryption support in 
 application. -/
 theorem eval_modLinkAdversary_guess_eq_map_coins_of_bounds (E : Scheme)
     (adversary : Encryption.Adversary) (coins depth capacity : ℕ → ℕ)
-    (evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evaluateChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (evaluateGuess : (ℕ × List Bool × List Bool) → List Bool → Bool)
     (bit : Bool) (n pkBound encCoins chooseCoins guessCoins : ℕ) {ctBound stateBound : ℕ}
     (target : List Bool × List Bool) (challenge : List Bool)
-    (choice : (Bool × Bool) × List Bool)
+    (choice : Encryption.ChoiceOut Bool)
     (hkey : ∀ key ∈ (ProbComp.eval (E.keyGen n)).support,
       key.1.length ≤ pkBound ∧ key.2.length ≤ capacity n)
     (htarget : target ∈ (ProbComp.eval (E.keyGen n)).support)
@@ -63,17 +63,17 @@ theorem eval_modLinkAdversary_guess_eq_map_coins_of_bounds (E : Scheme)
         (BitString.uniformList chooseCoins).map
           (evaluateChoose (n, Leveled.encPublicKey artifact)) ∧
       ∀ chosen ∈ (ProbComp.eval (adversary.choose n (Leveled.encPublicKey artifact))).support,
-        chosen.2.length ≤ stateBound)
+        chosen.state.length ≤ stateBound)
     (hguess : ∀ state ciphertext, state.length ≤ stateBound → ciphertext.length ≤ ctBound + 1 →
       ProbComp.eval (adversary.guess n state ciphertext) =
         (BitString.uniformList guessCoins).map (evaluateGuess (n, state, ciphertext))) :
     ProbComp.eval ((E.modLinkAdversary coins depth capacity
-      (Leveled.publicKeyGame E adversary bit)).guess n choice.2 challenge) =
+      (Leveled.publicKeyGame E adversary bit)).guess n choice.state challenge) =
       (BitString.uniformList (Leveled.leveledGuessCoinBudget (depth n) (capacity n)
         encCoins chooseCoins guessCoins)).map
         (guessLinkCoins evaluateEncrypt
           (Leveled.publicKeyGameCoins evaluateChoose evaluateEncrypt evaluateGuess bit
-            chooseCoins encCoins) n encCoins (capacity n) choice.2 challenge) := by
+            chooseCoins encCoins) n encCoins (capacity n) choice.state challenge) := by
   rcases E.modLinkAdversary_choose_support coins depth capacity _ n target.1 choice hchoice
     with rfl | ⟨before, predecessor, after, cut, hlength, hkeys, _, hcut, rfl⟩
   · simp [modLinkAdversary, rejectLinkChoice, ProbComp.eval_pure,
@@ -113,7 +113,7 @@ theorem eval_modLinkAdversary_guess_eq_map_coins_of_bounds (E : Scheme)
     refine Leveled.eval_publicKeyGame_eq_map_coins E adversary evaluateChoose evaluateEncrypt
       evaluateGuess bit n chooseCoins encCoins guessCoins _ hchosen.1
       (fun message => (hencrypt _ hfirst message).1) fun chosen hcSup ct hct =>
-        hguess chosen.2 (false :: ct) (hchosen.2 chosen hcSup)
+        hguess chosen.state (false :: ct) (hchosen.2 chosen hcSup)
           (Nat.succ_le_succ ((hencrypt _ hfirst _).2 ct hct))
   have hsize : ((before.length + after.length + 1) * capacity n - 1) * encCoins +
       (chooseCoins + (encCoins + guessCoins)) =
@@ -169,10 +169,10 @@ theorem exists_modLinkAdversary_guess_coin_evaluator {E : Scheme}
           capacity (Leveled.publicKeyGame E adversary bit)).choose n target.1)).support →
         ∀ message challenge, challenge ∈ (ProbComp.eval (E.encrypt n target.1 message)).support →
         ProbComp.eval ((E.modLinkAdversary coins (fun n => 2 * budget n) capacity
-          (Leveled.publicKeyGame E adversary bit)).guess n choice.2 challenge) =
+          (Leveled.publicKeyGame E adversary bit)).guess n choice.state challenge) =
           (BitString.uniformList (Leveled.leveledGuessCoinBudget (2 * budget n) (capacity n)
             (encCoins n) (chooseCoins n) (guessCoins n))).map
-              (evaluate (n, choice.2, challenge)) := by
+              (evaluate (n, choice.state, challenge)) := by
   obtain ⟨c_kg, d_kg, c_enc, d_enc, c_ch, d_ch, c_gu, d_gu, _, evalEncrypt, evalChoose, evalGuess,
     _, hevalEncrypt, hevalChoose, hevalGuess, _, hkeys, henc, _, hchoose, hguess, _, hpoly, _, _⟩ :=
       Leveled.exists_leveledAdversary_overhead hkeyGen hencrypt hadversary hwidth hcapacity_le

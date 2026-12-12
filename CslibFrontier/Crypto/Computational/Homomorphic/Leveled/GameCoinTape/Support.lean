@@ -56,7 +56,7 @@ theorem modLeveledGameCoins_intermediate_support (E : Scheme)
     (adversary : Encryption.Adversary)
     (evaluateKey : ℕ → List Bool → List Bool × List Bool)
     (evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evaluateChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (coins depth capacity keyCoins encCoins chooseCoins guessCoins : ℕ → ℕ)
     (bit : Bool) (n pkBound : ℕ) {ctBound : ℕ}
     (hkey : ProbComp.eval (E.keyGen n) =
@@ -85,7 +85,7 @@ theorem modLeveledGameCoins_intermediate_support (E : Scheme)
       n (coins n) (depth n) (capacity n) (keyCoins n) target.1 (remaining.take choiceBudget)
     let rest := remaining.drop choiceBudget
     let message :=
-      if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+      if bit then choice.msg₁ else choice.msg₀
     let challenge := evaluateEncrypt (n, target.1, message) (rest.take (encCoins n))
     target ∈ (ProbComp.eval (E.keyGen n)).support ∧
       choice ∈ (ProbComp.eval

@@ -62,7 +62,7 @@ section Replay
 variable {E : Scheme} {adversary : Encryption.Adversary}
   {evalK : ℕ → List Bool → List Bool × List Bool}
   {evalE : (ℕ × List Bool × Bool) → List Bool → List Bool}
-  {evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
+  {evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool}
   {evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool}
   {i D C qK qE qCh qGu : ℕ → ℕ}
 
@@ -92,7 +92,7 @@ theorem modLeveledGameMachine_spec {kp kr : ℕ} {P R : Type}
       ProbComp.eval (adversary.choose n (encPublicKey artifact)) =
         (BitString.uniformList (qCh n)).map (evalCh (n, encPublicKey artifact)) ∧
       ∀ chosen ∈ (ProbComp.eval (adversary.choose n (encPublicKey artifact))).support,
-        chosen.2.length ≤ stateBound)
+        chosen.state.length ≤ stateBound)
     (hguess : ∀ state ciphertext, state.length ≤ stateBound → ciphertext.length ≤ ctBound + 1 →
       ProbComp.eval (adversary.guess n state ciphertext) =
         (BitString.uniformList (qGu n)).map (evalGu (n, state, ciphertext))) :

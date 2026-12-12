@@ -65,7 +65,7 @@ private theorem exists_scalarCost_le (P Q R U W : ℕ → ℕ)
     ∀ (E : Scheme) (adv : Encryption.Adversary)
       (evalK : ℕ → List Bool → List Bool × List Bool)
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (i D C qK qE qCh qGu K L V : ℕ → ℕ) (world : Bool)
       (a : ModLeveledAllocatedTape i D C qK qE qCh qGu) (time : Bool)
       (rk : ℕ × List Bool → ℕ) (re : (ℕ × List Bool × Bool) × List Bool → ℕ)
@@ -138,7 +138,7 @@ theorem exists_modLeveledGame_replay_bound_of_bounded_domains :
     ∀ (E : Scheme) (adv : Encryption.Adversary)
       (evalK : ℕ → List Bool → List Bool × List Bool)
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
       (i D C qK qE qCh qGu K L V : ℕ → ℕ)
       (TK SK : ℕ × List Bool → ℕ) (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)
@@ -186,18 +186,19 @@ theorem exists_modLeveledGame_replay_bound_of_bounded_domains :
 private theorem exists_bounded_model (m : ModLeveledPrimitiveParameters) (qCh K L V : ℕ)
     (evalK : ℕ → List Bool → List Bool × List Bool)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (keys : ∀ s : List Bool, s.length = m.keyCoins →
       (evalK m.n s).1.length ≤ K ∧ (evalK m.n s).2.length ≤ m.capacity) :
     ∃ (E : Scheme) (adv : Encryption.Adversary)
       (e : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (ch : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool),
+      (ch : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool),
       ProbComp.eval (E.keyGen m.n) = (BitString.uniformList m.keyCoins).map (evalK m.n) ∧
       ModLeveledGuessInput.ComponentLaws E adv m K L qCh V ch e ∧
       ∀ call, GameCall.outputBound evalK evalE evalCh K m.capacity L V call →
         GameCall.sameReply evalE e evalCh ch call := by
   let e := fun a s => (evalE a s).take L
-  let ch := fun a s => ((evalCh a s).1, (evalCh a s).2.take V)
+  let ch : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool :=
+    fun a s => ⟨(evalCh a s).toMessagePair, (evalCh a s).state.take V⟩
   let E : Scheme := {
     keyGen := fun n => evalK n <$> BitString.sampleList m.keyCoins
     encrypt := fun n pk b => e (n, pk, b) <$> BitString.sampleList m.encCoins
@@ -229,7 +230,7 @@ private theorem exists_bounded_model (m : ModLeveledPrimitiveParameters) (qCh K 
     cases call with
     | key | guess => trivial
     | encrypt a => exact (List.take_of_length_le h).symm
-    | choose a => exact Prod.ext rfl (List.take_of_length_le h).symm
+    | choose a => exact Encryption.ChoiceOut.ext rfl rfl (List.take_of_length_le h).symm
 
 /-- Native time and independent workspace of the original modular game. At each allocated tape
 the output lengths and component resource ceilings need only hold on its executed calls. The
@@ -238,7 +239,7 @@ theorem exists_modLeveledGame_replay_bound :
     ∃ F : ℕ → ℕ, PolynomiallyBounded F ∧
     ∀ (evalK : ℕ → List Bool → List Bool × List Bool)
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
       (i D C qK qE qCh qGu K L V : ℕ → ℕ)
       (TK SK : ℕ × List Bool → ℕ) (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)

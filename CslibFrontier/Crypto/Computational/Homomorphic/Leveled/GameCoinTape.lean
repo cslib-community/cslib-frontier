@@ -41,6 +41,7 @@ public section
 namespace Cslib.Crypto.Homomorphic.Leveled
 
 open Probability Turing.MultiTapeTM
+open scoped Encryption
 
 /-- Three modular selector blocks, generated keys, padded zero-link encryptions and one
 adversary choice. This differs from the two-bit selector and logarithmic dyadic allocation. -/
@@ -61,7 +62,7 @@ the same layout. -/
 @[expose] def modLeveledGameCoins
     (evaluateKey : ℕ → List Bool → List Bool × List Bool)
     (evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evaluateChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (evaluateGuess : (ℕ × List Bool × List Bool) → List Bool → Bool)
     (coins depth capacity keyCoins encCoins chooseCoins guessCoins : ℕ → ℕ)
     (bit : Bool) (n : ℕ) (tape : List Bool) : Bool :=
@@ -75,10 +76,10 @@ the same layout. -/
     n (coins n) (depth n) (capacity n) (keyCoins n) target.1 (remaining.take choiceBudget)
   let rest := remaining.drop choiceBudget
   let challenge := evaluateEncrypt (n, target.1,
-    if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice)
+    if bit then choice.msg₁ else choice.msg₀)
     (rest.take (encCoins n))
   modLeveledGuessCoins evaluateChoose evaluateEncrypt evaluateGuess n (capacity n)
-    (encCoins n) (chooseCoins n) (guessCoins n) choice.2 challenge (rest.drop (encCoins n))
+    (encCoins n) (chooseCoins n) (guessCoins n) choice.state challenge (rest.drop (encCoins n))
 
 /-- The actual modular choice law on the complete padded payload, including zero-link fallback.
 The bounded component laws are the same as for the complete game; no replay law for the whole
@@ -87,7 +88,7 @@ theorem eval_modLeveledAdversary_choose_eq_map_full_coins (E : Scheme)
     (adversary : Encryption.Adversary)
     (evaluateKey : ℕ → List Bool → List Bool × List Bool)
     (evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evaluateChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (coins depth capacity keyCoins encCoins chooseCoins : ℕ → ℕ)
     (n pkBound : ℕ) {ctBound : ℕ}
     (hkey : ProbComp.eval (E.keyGen n) =
@@ -129,7 +130,7 @@ theorem eval_game_modLeveledAdversary_eq_map_coins (E : Scheme)
     (adversary : Encryption.Adversary)
     (evaluateKey : ℕ → List Bool → List Bool × List Bool)
     (evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evaluateChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (evaluateGuess : (ℕ × List Bool × List Bool) → List Bool → Bool)
     (coins depth capacity keyCoins encCoins chooseCoins guessCoins : ℕ → ℕ)
     (bit : Bool) (n pkBound : ℕ) {ctBound stateBound : ℕ}
@@ -147,7 +148,7 @@ theorem eval_game_modLeveledAdversary_eq_map_coins (E : Scheme)
       ProbComp.eval (adversary.choose n (encPublicKey artifact)) =
         (BitString.uniformList (chooseCoins n)).map (evaluateChoose (n, encPublicKey artifact)) ∧
       ∀ chosen ∈ (ProbComp.eval (adversary.choose n (encPublicKey artifact))).support,
-        chosen.2.length ≤ stateBound)
+        chosen.state.length ≤ stateBound)
     (hguess : ∀ state ciphertext, state.length ≤ stateBound →
       ciphertext.length ≤ ctBound + 1 →
       ProbComp.eval (adversary.guess n state ciphertext) =
@@ -168,11 +169,11 @@ theorem eval_game_modLeveledAdversary_eq_map_coins (E : Scheme)
       (encCoins input.1) input.2 seed
   let chooseReplay := fun pk => modLeveledChooseCoins evaluateKey evaluateZero n (coins n)
     (depth n) (capacity n) (keyCoins n) pk
-  let finish := fun (target : List Bool × List Bool) (chosen : (Bool × Bool) × List Bool)
+  let finish := fun (target : List Bool × List Bool) (chosen : Encryption.ChoiceOut Bool)
       encSeed guessSeed => modLeveledGuessCoins evaluateChoose evaluateEncrypt evaluateGuess
-        n (capacity n) (encCoins n) (chooseCoins n) (guessCoins n) chosen.2
-        (evaluateEncrypt (n, target.1, if bit then Encryption.ChoiceOut.msg₁ chosen
-          else Encryption.ChoiceOut.msg₀ chosen) encSeed) guessSeed
+        n (capacity n) (encCoins n) (chooseCoins n) (guessCoins n) chosen.state
+        (evaluateEncrypt (n, target.1, if bit then chosen.msg₁ else chosen.msg₀) encSeed)
+        guessSeed
   have hchoiceReplay (target) (htarget : target ∈ (ProbComp.eval (E.keyGen n)).support) :
       ProbComp.eval ((modLeveledAdversary E coins depth capacity adversary).choose n target.1) =
         (BitString.uniformList choiceBudget).map (chooseReplay target.1) :=
@@ -211,7 +212,7 @@ adversary's running time. -/
 @[fun_prop] theorem computableInPolyTime_modLeveledGameCoins
     {evaluateKey : ℕ → List Bool → List Bool × List Bool}
     {evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool}
-    {evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
+    {evaluateChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool}
     {evaluateGuess : (ℕ × List Bool × List Bool) → List Bool → Bool}
     (hkey : ComputableInPolyTime (fun (n, tape) => evaluateKey n tape)
       (encProd encUnary encBits) (encProd encBits encBits))
@@ -252,9 +253,6 @@ adversary's running time. -/
     computableInPolyTime_modLeveledChooseCoins hkey hzero (by realize_ppt) (by realize_ppt)
       (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
   exact computableInPolyTime_modLeveledGuessCoins hchoose hencrypt hguess hchooseCoins hencCoins
-    hguessCoins hcapacity (by realize_ppt) (by realize_ppt)
-    (by realize_ppt [Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁,
-      Encryption.ChoiceOut.msgs])
-    (by realize_ppt)
+    hguessCoins hcapacity (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 end Cslib.Crypto.Homomorphic.Leveled

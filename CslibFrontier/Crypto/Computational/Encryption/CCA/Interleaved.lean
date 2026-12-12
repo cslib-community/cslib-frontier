@@ -656,8 +656,8 @@ abbrev WordINDCCA2Interleaved (keyGen : ℕ → ProbComp (List Bool × List Bool
 ([BonehShoup2023], Section 12.1, Definition 12.2, printed p. 468):
 * In Round 0 (`S = []`), `step` runs `adversary.choose n pk` (which makes Phase 1 decryption queries
   against `interleavedDecryptOracle ... [] = cca2Phase1Oracle`) and submits
-  `.challenge (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice)` along with the saved state
-  `ChoiceOut.state choice`.
+  `.challenge choice.msg₀ choice.msg₁` along with the saved state
+  `choice.state`.
 * In `finish` (`S = [ct]` when `valid n pk m₀ m₁ = true`), if `lastReply` begins with `true`
   (`lastReply = true :: ct`), `finish` runs `adversary.guess n state lastReply.tail` against
   `interleavedDecryptOracle ... [ct] = cca2Phase2Oracle ... ct`; otherwise (`lastReply = []`),
@@ -667,7 +667,7 @@ abbrev WordINDCCA2Interleaved (keyGen : ℕ → ProbComp (List Bool × List Bool
   numRounds _ := 1
   step n pk _ _ := do
     let choice ← adversary.choose n pk
-    return (.challenge (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice), ChoiceOut.state choice)
+    return (.challenge choice.msg₀ choice.msg₁, choice.state)
   finish n _ state lastReply :=
     if lastReply.headD false then
       adversary.guess n state lastReply.tail
@@ -681,8 +681,7 @@ theorem isPPT_toInterleaved {Msg : Type} {encMsg : Msg ↪ List Bool}
   numRounds := ComputableInPolyTime.const 1
   step := by
     have := hA.choose.on
-    dsimp only [CCA2AdversaryOf.toInterleaved, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state,
-      ChoiceOut.msgs]
+    dsimp only [CCA2AdversaryOf.toInterleaved]
     fun_prop
   finish := by
     have := hA.guess
@@ -693,7 +692,7 @@ theorem isPPT_toInterleaved {Msg : Type} {encMsg : Msg ↪ List Bool}
         (encProd (encCCAQuery encMsg) encBits)
         (fun p : ℕ × List Bool => do
           let choice ← adversary.choose p.1 p.2
-          return (CCAQuery.challenge choice.1.1 choice.1.2, choice.2)) := by
+          return (CCAQuery.challenge choice.msg₀ choice.msg₁, choice.state)) := by
       have := hA.choose.on
       fun_prop
     obtain ⟨cs, ds, hlen⟩ := hstepOn.length_le
@@ -737,13 +736,12 @@ theorem eval_interleavedCca2GameOn_toInterleaved {Msg Out : Type}
   simp only [interleavedCca2GameOn, cca2GameOn, CCA2AdversaryOf.toInterleaved,
     OracleComp.iterate_succ, OracleComp.iterate_zero, initInterleavedLoopState,
     interleavedRoundStep, interleavedCcaFunctionOracle, interleavedCcaOracle,
-    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, interleavedDecryptOracle_nil,
-    runWith_norm, pmf_norm]
+    interleavedDecryptOracle_nil, runWith_norm, pmf_norm]
   apply PMF.bind_congr_on_support
   intro keys _
   apply PMF.bind_congr_on_support
   intro choiceOut _
-  by_cases hvalid : valid n keys.1 choiceOut.1.1.1 choiceOut.1.1.2 = true
+  by_cases hvalid : valid n keys.1 choiceOut.1.msg₀ choiceOut.1.msg₁ = true
   · simp only [hvalid, ↓reduceIte, encodeCCAResponseWord_inl_some, List.headD_cons,
       List.tail_cons, interleavedDecryptOracle_singleton, runWith_norm, pmf_norm]
   · simp only [hvalid, Bool.false_eq_true, ↓reduceIte, encodeCCAResponseWord_inl_none,
@@ -1065,13 +1063,14 @@ noncomputable def interleavedToSingleAt {Msg : Type} [Inhabited Msg]
       let state' := stepOut.2
       let pair := q.challengePair
       if q.isChallenge && valid n pk pair.1 pair.2 then
-        return (pair,
-          encInterleavedSingleState
-            ⟨true, pk, adversary.numRounds n - 1 - split, state', stMid.forbidden⟩)
+        return
+          { msg₀ := pair.1, msg₁ := pair.2,
+            state := encInterleavedSingleState
+              ⟨true, pk, adversary.numRounds n - 1 - split, state', stMid.forbidden⟩ }
       else
-        return ((default, default), rejectInterleavedSingleState)
+        return { msg₀ := default, msg₁ := default, state := rejectInterleavedSingleState }
     else
-      return ((default, default), rejectInterleavedSingleState)
+      return { msg₀ := default, msg₁ := default, state := rejectInterleavedSingleState }
   guess n state ct :=
     let decoded := interleavedSingleStateDecoder.decode state
     if decoded.active then do
@@ -1410,7 +1409,7 @@ private theorem isOraclePPTOn_interleavedToSingleAt_choose {Msg : Type} [Inhabit
     (by realize_ppt) hdecBound
     (hA.step.preprocess (prepare := fun p : ((ℕ × List Bool) × ℕ) × InterleavedLoopState =>
       (p.1.1.1, p.1.1.2, p.2.state, p.2.lastReply)) (by realize_ppt))
-  realize_ppt [interleavedToSingleAt, encChoiceOut]
+  realize_ppt [interleavedToSingleAt]
 
 /-- Phase 2 (`guess`) of `interleavedToSingleAt` is uniformly strict oracle PPT in
 `(n, state, ct)`. -/
@@ -1932,9 +1931,8 @@ private theorem eval_cca2GameOn_interleavedToSingleAt_of_lt {Msg Out : Type} [In
     | challenge m₀ m₁ =>
       simp only [CCAQuery.isChallenge, CCAQuery.challengePair] at hval ⊢
       simp only [hval, Bool.and_self, ↓reduceIte, OracleComp.interpret_pure, StateT.run_pure,
-        ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, interleavedHybridAfterStep,
-        interleavedCcaFunctionOracle, interleavedCcaOracle, encodeCCAResponseWord_inl_some,
-            pmf_norm]
+        interleavedHybridAfterStep, interleavedCcaFunctionOracle, interleavedCcaOracle,
+        encodeCCAResponseWord_inl_some, pmf_norm]
       refine PMF.bind_congr_on_support _ _ _ fun ct _ => ?_
       rw [hG]
       simpa only [ProbComp.eval_bind, ProbComp.eval_pure] using
@@ -1943,8 +1941,7 @@ private theorem eval_cca2GameOn_interleavedToSingleAt_of_lt {Msg Out : Type} [In
           stMid.forbidden (hdecBound keys hkeys)
   · rw [hG]
     simp only [hcond, Bool.false_eq_true, ↓reduceIte, OracleComp.interpret_pure, StateT.run_pure,
-      ProbComp.eval_pure, PMF.pure_bind, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state,
-      interleavedToSingleAt_guess_reject]
+      ProbComp.eval_pure, PMF.pure_bind, interleavedToSingleAt_guess_reject]
     by_cases hv : valid n keys.1 default default = true
     · simp only [hv, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
         PMF.bind_const]
@@ -1975,8 +1972,8 @@ private theorem eval_cca2GameOn_interleavedToSingleAt_of_le {Msg Out : Type} [In
   set G := (interleavedToSingleAt valid encrypt decBound adversary split).guess with hG
   dsimp only [interleavedToSingleAt]
   rw [hG]
-  simp only [hltFalse, Bool.false_eq_true, ↓reduceIte, ChoiceOut.msg₀, ChoiceOut.msg₁,
-    ChoiceOut.state, interleavedToSingleAt_guess_reject, runWith_norm, pmf_norm]
+  simp only [hltFalse, Bool.false_eq_true, ↓reduceIte, interleavedToSingleAt_guess_reject,
+    runWith_norm, pmf_norm]
   by_cases hv : valid n keys.1 default default = true
   · simp only [hv, ↓reduceIte, PMF.bind_const, runWith_norm, pmf_norm]
   · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
@@ -2091,7 +2088,7 @@ private theorem remRounds_le_choose_interleavedToSingleAt {Msg : Type} [Inhabite
     (hmem : (choice, ()) ∈ (ProbOracleComp.runWith
       (fun q state => (cca2Phase1Oracle encOut decrypt n sk q state).eval)
       ((interleavedToSingleAt valid encrypt decBound adversary split).choose n pk) ()).support) :
-    (interleavedSingleStateDecoder.decode choice.2).remRounds ≤ Q n := by
+    (interleavedSingleStateDecoder.decode choice.state).remRounds ≤ Q n := by
   dsimp only [interleavedToSingleAt] at hmem
   by_cases hlt : split < adversary.numRounds n
   · simp only [hlt, decide_true, ↓reduceIte, ProbOracleComp.runWith_bind,
@@ -2145,7 +2142,7 @@ theorem eval_cca2GameOn_interleavedToSingle {Msg Out : Type} [Inhabited Msg]
   cases u
   have hrem := remRounds_le_choose_interleavedToSingleAt valid encrypt encOut decrypt decBound Q
     adversary hQ hmem
-  simp only [ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, hguess i.val, hrem, ↓reduceIte]
+  simp only [hguess i.val, hrem, ↓reduceIte]
 
 /-- **Quantitative signed hybrid gap for interleaved multi-challenge CCA** ([BonehShoup2023],
 Theorem 12.1, printed p. 468): when `adversary.numRounds n ≤ Q n`, the signed success-probability

@@ -53,10 +53,9 @@ challenge ciphertext to the guessing stage together with its unchanged saved sta
 def publicKeyGame (E : Scheme) (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ)
     (artifact : List (List Bool) × List (List (List Bool))) : ProbComp Bool := do
   let choice ← adversary.choose n (encPublicKey artifact)
-  let ((m₀, m₁), state) := choice
   let ciphertext ← E.encrypt n (artifact.1.getD 0 [])
-    (if bit then m₁ else m₀)
-  adversary.guess n state (false :: ciphertext)
+    (if bit then choice.msg₁ else choice.msg₀)
+  adversary.guess n choice.state (false :: ciphertext)
 
 /-- Simulate the all-zero chain using the challenge key as its initial public key. The unknown
 challenge secret is never read or saved; only independently generated secrets supply lengths. -/
@@ -70,19 +69,17 @@ def zeroLinkAdversary (E : Scheme) (depth : ℕ → ℕ)
   guess n state ciphertext := adversary.guess n state (false :: ciphertext)
 
 /-- Prefix two selector bits onto the saved state of a chosen-message choice. -/
-def tagLeveledChoice (first second : Bool) (choice : (Bool × Bool) × List Bool) :
-    (Bool × Bool) × List Bool :=
-  (choice.1, first :: second :: choice.2)
+def tagLeveledChoice (first second : Bool) (choice : Encryption.ChoiceOut Bool) :
+    Encryption.ChoiceOut Bool :=
+  ⟨choice.toMessagePair, first :: second :: choice.state⟩
 
 /-- Swap the two challenge messages of a chosen-message choice while keeping its saved state. -/
-def swapLeveledChoice (choice : (Bool × Bool) × List Bool) :
-    (Bool × Bool) × List Bool :=
-  let ((m₀, m₁), state) := choice
-  ((m₁, m₀), state)
+def swapLeveledChoice (choice : Encryption.ChoiceOut Bool) : Encryption.ChoiceOut Bool :=
+  { msg₀ := choice.msg₁, msg₁ := choice.msg₀, state := choice.state }
 
 /-- Fixed inactive choice for rejected dyadic coordinates or the unused selector branch. -/
-def rejectLeveledChoice : (Bool × Bool) × List Bool :=
-  ((false, false), [true, true])
+def rejectLeveledChoice : Encryption.ChoiceOut Bool :=
+  { msg₀ := false, msg₁ := false, state := [true, true] }
 
 /-- Unified two-stage base IND-CPA reduction for the acyclic leveled construction
 ([Gentry2009], Section 2, Theorem 4, p. 171, up to a constant factor in the loss;

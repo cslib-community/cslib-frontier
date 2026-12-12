@@ -46,9 +46,9 @@ At depth zero the first two regions are empty; the adversary still receives the 
 @[expose] def zeroLinkChooseCoins
     (evaluateKey : ℕ → List Bool → List Bool × List Bool)
     (evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evaluateChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (n depth capacity keyCoins encCoins : ℕ) (challengePk tape : List Bool) :
-    (Bool × Bool) × List Bool :=
+    Encryption.ChoiceOut Bool :=
   let rest := (BitString.listRows depth keyCoins (tape.take (depth * keyCoins))).map
     (evaluateKey n)
   let remaining := tape.drop (depth * keyCoins)
@@ -88,7 +88,7 @@ theorem eval_zeroLinkAdversary_choose_eq_map_coins (E : Scheme)
     (adversary : Encryption.Adversary) (depth : ℕ → ℕ)
     (evaluateKey : ℕ → List Bool → List Bool × List Bool)
     (evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evaluateChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (n capacity pkBound encCoins keyCoins chooseCoins : ℕ) {ctBound : ℕ} (challengePk : List Bool)
     (hpk : challengePk.length ≤ pkBound)
     (hkey : ProbComp.eval (E.keyGen n) =
@@ -149,11 +149,11 @@ theorem zeroLinkAdversary_choose_state_length_le (E : Scheme)
     (hchoose : ∀ artifact, (encPublicKey artifact).length ≤
         publicKeyLengthBound (depth n) capacity pkBound ctBound →
       ∀ choice ∈ (ProbComp.eval (adversary.choose n (encPublicKey artifact))).support,
-        choice.2.length ≤ chooseBound)
-    {choice : (Bool × Bool) × List Bool}
+        choice.state.length ≤ chooseBound)
+    {choice : Encryption.ChoiceOut Bool}
     (hchoice : choice ∈ (ProbComp.eval
       ((zeroLinkAdversary E depth adversary).choose n challengePk)).support) :
-    choice.2.length ≤ chooseBound := by
+    choice.state.length ≤ chooseBound := by
   supp_cases hchoice [zeroLinkAdversary, ProbComp.mem_support_replicate_iff] with
     ⟨rest, ⟨hlength, hrestKeys⟩, links, hlinks, hchoice⟩
   exact hchoose _ (hlength ▸ length_encPublicKey_support_zeroLink_le hpk
@@ -164,7 +164,7 @@ It retains the original head-default behavior on an empty generated key list. -/
 @[fun_prop] theorem computableInPolyTime_zeroLinkChooseCoins
     {evaluateKey : ℕ → List Bool → List Bool × List Bool}
     {evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool}
-    {evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
+    {evaluateChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool}
     (hkey : ComputableInPolyTime (fun (n, tape) => evaluateKey n tape)
       (encProd encUnary encBits) (encProd encBits encBits))
     (hencrypt : ComputableInPolyTime (fun (input, tape) => evaluateEncrypt input tape)

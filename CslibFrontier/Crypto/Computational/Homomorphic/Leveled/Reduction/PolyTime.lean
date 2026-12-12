@@ -40,6 +40,7 @@ public section
 namespace Cslib.Crypto.Homomorphic.Leveled
 
 open Probability Turing.MultiTapeTM
+open scoped Encryption
 
 variable {E : Scheme}
   (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
@@ -68,16 +69,16 @@ omit hencrypt hadversary in
 /-- Prepending the two selector bits to a chosen message pair's saved state is polynomial time. -/
 theorem computableInPolyTime_tagLeveledChoice (first second : Bool) :
     ComputableInPolyTime (tagLeveledChoice first second)
-      (encProd (encProd encBool encBool) encBits)
-      (encProd (encProd encBool encBool) encBits) := by
+      (Encryption.encChoiceOut encBool)
+      (Encryption.encChoiceOut encBool) := by
   fun_prop [tagLeveledChoice]
 
 omit hencrypt hadversary in
 /-- Swapping the two chosen messages is polynomial time. -/
 theorem computableInPolyTime_swapLeveledChoice :
     ComputableInPolyTime swapLeveledChoice
-      (encProd (encProd encBool encBool) encBits)
-      (encProd (encProd encBool encBool) encBits) := by
+      (Encryption.encChoiceOut encBool)
+      (Encryption.encChoiceOut encBool) := by
   fun_prop [swapLeveledChoice]
 
 /-- The unified leveled reduction is native strict PPT: its message selection charges both

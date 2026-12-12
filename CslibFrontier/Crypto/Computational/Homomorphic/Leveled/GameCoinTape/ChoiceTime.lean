@@ -245,21 +245,22 @@ private theorem tag_linear (a b : Bool) : ComputableInO (tagLeveledChoice a b)
     (Encryption.encChoiceOut encBool) (Encryption.encChoiceOut encBool)
     (fun x => (Encryption.encChoiceOut encBool x).length)
     (fun x => (Encryption.encChoiceOut encBool x).length) := by
-  have hid := ComputableInO.of_eq (encIn := Encryption.encChoiceOut encBool)
-    (f := id) (fun _ => rfl)
   have htag := (ComputableInO.const (encIn := Encryption.encChoiceOut encBool)
-    (encMid := encBits) [a, b]).append (g := fun x => a :: b :: x.2)
-    (encOut := encBits) hid.snd' (fun _ => rfl)
-  exact (hid.fst'.prod htag).mono 3 (fun _ => by dsimp; omega) (fun _ => by dsimp; omega)
+    (encMid := encBits) [a, b]).append (g := fun x : Encryption.ChoiceOut Bool => a :: b :: x.state)
+    (encOut := encBits) (Encryption.encChoiceOut_state_inO encBool) (fun _ => rfl)
+  exact (Encryption.encChoiceOut_mk_inO encBool
+    (Encryption.encChoiceOut_toMessagePair_inO encBool) htag).mono 3
+    (fun _ => by dsimp; omega) (fun _ => by dsimp; omega)
 
 private theorem swap_linear : ComputableInO swapLeveledChoice
     (Encryption.encChoiceOut encBool) (Encryption.encChoiceOut encBool)
     (fun x => (Encryption.encChoiceOut encBool x).length)
     (fun x => (Encryption.encChoiceOut encBool x).length) := by
-  have hid := ComputableInO.of_eq (encIn := Encryption.encChoiceOut encBool)
-    (f := id) (fun _ => rfl)
-  exact ((hid.fst'.snd'.prod hid.fst'.fst').prod hid.snd').mono 3
-    (fun _ => by dsimp; omega) (fun _ => by dsimp; omega)
+  have hu := ComputableInO.of_eq (encIn := Encryption.encChoiceOut encBool)
+    (encMid := encProd (encProd encBool encBool) encBits)
+    (f := fun x : Encryption.ChoiceOut Bool => ((x.msg₀, x.msg₁), x.state)) fun _ => rfl
+  exact (((hu.fst'.snd'.prod hu.fst'.fst').prod hu.snd').mono 3
+    (fun _ => by dsimp; omega) (fun _ => by dsimp; omega)).of_enc_eq fun _ => rfl
 
 /-- The exact lazy clock of the selected branch of the original choice. -/
 @[expose] def choiceBranchCost (link : ModLeveledChoiceJob → ℕ) (zero : ChoiceInput → ℕ)
@@ -271,7 +272,7 @@ private theorem swap_linear : ComputableInO swapLeveledChoice
 theorem choose_eq_dispatch
     (evalK : ℕ → List Bool → List Bool × List Bool)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool) (x : ChoiceInput) :
+    (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool) (x : ChoiceInput) :
     let z := zeroInput x
     let j := linkJob x
     let m := j.primitive
@@ -298,7 +299,7 @@ theorem exists_choose_dispatch_bound :
     ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧ Monotone P ∧
     ∀ (evalK : ℕ → List Bool → List Bool × List Bool)
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-      (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+      (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (TL SL : ModLeveledChoiceJob → ℕ) (TZ SZ : ChoiceInput → ℕ),
     ComputableInO (fun j : ModLeveledChoiceJob => Scheme.chooseModLinkCoins evalK j.primitive.n
       j.primitive.indexCoins j.primitive.keyCoins j.primitive.depth j.primitive.capacity

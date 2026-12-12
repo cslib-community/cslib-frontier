@@ -115,8 +115,8 @@ private theorem eval_tagLeveledChoice_false_false (E : Scheme) (depth capacity :
       let keys ← E.keyGen n
       let choice ← tagLeveledChoice false false <$>
         (E.linkAdversary depth capacity (publicKeyGame E adversary false)).choose n keys.1
-      let ciphertext ← E.encrypt n keys.1 (if bit then choice.1.2 else choice.1.1)
-      (leveledAdversary E depth capacity adversary).guess n choice.2 ciphertext) =
+      let ciphertext ← E.encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
+      (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     ProbComp.eval (Encryption.game E.keyGen E.encrypt
       (E.linkAdversary depth capacity (publicKeyGame E adversary false)) bit n) := by
   simp [Encryption.game, Encryption.gameOn, leveledAdversary, tagLeveledChoice,
@@ -128,8 +128,8 @@ private theorem eval_tagLeveledChoice_false_true (E : Scheme) (depth capacity : 
       let keys ← E.keyGen n
       let choice ← (tagLeveledChoice false true ∘ swapLeveledChoice) <$>
         (E.linkAdversary depth capacity (publicKeyGame E adversary true)).choose n keys.1
-      let ciphertext ← E.encrypt n keys.1 (if bit then choice.1.2 else choice.1.1)
-      (leveledAdversary E depth capacity adversary).guess n choice.2 ciphertext) =
+      let ciphertext ← E.encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
+      (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     ProbComp.eval (Encryption.game E.keyGen E.encrypt
       (E.linkAdversary depth capacity (publicKeyGame E adversary true)) (!bit) n) := by
   cases bit <;> simp [Encryption.game, Encryption.gameOn, leveledAdversary, tagLeveledChoice,
@@ -141,8 +141,8 @@ private theorem eval_tagLeveledChoice_true_false (E : Scheme) (depth capacity : 
       let keys ← E.keyGen n
       let choice ← tagLeveledChoice true false <$>
         (zeroLinkAdversary E depth adversary).choose n keys.1
-      let ciphertext ← E.encrypt n keys.1 (if bit then choice.1.2 else choice.1.1)
-      (leveledAdversary E depth capacity adversary).guess n choice.2 ciphertext) =
+      let ciphertext ← E.encrypt n keys.1 (if bit then choice.msg₁ else choice.msg₀)
+      (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     ProbComp.eval (Encryption.game E.keyGen E.encrypt
       (zeroLinkAdversary E depth adversary) bit n) := by
   simp [Encryption.game, Encryption.gameOn, leveledAdversary, tagLeveledChoice,
@@ -153,8 +153,8 @@ private theorem eval_rejectLeveledChoice (E : Scheme) (depth capacity : ℕ → 
     ProbComp.eval (do
       let keys ← E.keyGen n
       let ciphertext ← E.encrypt n keys.1
-        (if bit then rejectLeveledChoice.1.2 else rejectLeveledChoice.1.1)
-      (leveledAdversary E depth capacity adversary).guess n rejectLeveledChoice.2 ciphertext) =
+        (if bit then rejectLeveledChoice.msg₁ else rejectLeveledChoice.msg₀)
+      (leveledAdversary E depth capacity adversary).guess n rejectLeveledChoice.state ciphertext) =
     PMF.pure false := by
   simp only [leveledAdversary, rejectLeveledChoice, List.headD_cons, List.tail_cons, ↓reduceIte,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]

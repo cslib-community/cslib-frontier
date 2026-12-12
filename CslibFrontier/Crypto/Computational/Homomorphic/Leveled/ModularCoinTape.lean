@@ -43,12 +43,13 @@ public section
 namespace Cslib.Crypto.Homomorphic.Leveled
 
 open Probability Turing.MultiTapeTM
+open scoped Encryption
 
 /-- The original selector preserves one of the three tagged branch supports, or rejects.
 The second encrypted-link branch swaps its messages before tagging; the saved state is retained. -/
 theorem modLeveledAdversary_choose_support (E : Scheme) (adversary : Encryption.Adversary)
     (coins depth capacity : ℕ → ℕ) (n : ℕ) (challengePk : List Bool)
-    (choice : (Bool × Bool) × List Bool)
+    (choice : Encryption.ChoiceOut Bool)
     (hchoice : choice ∈ (ProbComp.eval
       ((modLeveledAdversary E coins depth capacity adversary).choose n challengePk)).support) :
     choice = rejectLeveledChoice ∨
@@ -82,7 +83,7 @@ theorem modLeveledAdversary_choose_support (E : Scheme) (adversary : Encryption.
 /-- Replay the original tagged dispatch. The zero-link branch uses a prefix of the allocated
 guess tape; the two link branches retain their original internal public-key-game world. -/
 @[expose] def modLeveledGuessCoins
-    (evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evaluateChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (evaluateGuess : (ℕ × List Bool × List Bool) → List Bool → Bool)
     (n capacity encCoins chooseCoins guessCoins : ℕ) (state challenge : List Bool) :
@@ -103,12 +104,12 @@ guess tape; the two link branches retain their original internal public-key-game
 budget on actual supported choices. The supplied challenge only needs its proved size bound. -/
 theorem eval_modLeveledAdversary_guess_eq_map_coins (E : Scheme)
     (adversary : Encryption.Adversary) (coins depth capacity : ℕ → ℕ)
-    (evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evaluateChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (evaluateGuess : (ℕ × List Bool × List Bool) → List Bool → Bool)
     (n pkBound encCoins chooseCoins guessCoins : ℕ) {ctBound stateBound : ℕ}
     (target : List Bool × List Bool)
-    (choice : (Bool × Bool) × List Bool) (challenge : List Bool)
+    (choice : Encryption.ChoiceOut Bool) (challenge : List Bool)
     (hkeys : ∀ key ∈ (ProbComp.eval (E.keyGen n)).support,
       key.1.length ≤ pkBound ∧ key.2.length ≤ capacity n)
     (htarget : target ∈ (ProbComp.eval (E.keyGen n)).support)
@@ -125,16 +126,16 @@ theorem eval_modLeveledAdversary_guess_eq_map_coins (E : Scheme)
       ProbComp.eval (adversary.choose n (encPublicKey artifact)) =
         (BitString.uniformList chooseCoins).map (evaluateChoose (n, encPublicKey artifact)) ∧
       ∀ chosen ∈ (ProbComp.eval (adversary.choose n (encPublicKey artifact))).support,
-        chosen.2.length ≤ stateBound)
+        chosen.state.length ≤ stateBound)
     (hguess : ∀ state ciphertext, state.length ≤ stateBound → ciphertext.length ≤ ctBound + 1 →
       ProbComp.eval (adversary.guess n state ciphertext) =
         (BitString.uniformList guessCoins).map (evaluateGuess (n, state, ciphertext))) :
     ProbComp.eval ((modLeveledAdversary E coins depth capacity adversary).guess n
-      choice.2 challenge) =
+      choice.state challenge) =
       (BitString.uniformList (leveledGuessCoinBudget (depth n) (capacity n)
         encCoins chooseCoins guessCoins)).map
         (modLeveledGuessCoins evaluateChoose evaluateEncrypt evaluateGuess n (capacity n)
-          encCoins chooseCoins guessCoins choice.2 challenge) := by
+          encCoins chooseCoins guessCoins choice.state challenge) := by
   unfold modLeveledGuessCoins
   have hlink {bit : Bool} {chosen}
       (hchosen : chosen ∈ (ProbComp.eval ((E.modLinkAdversary coins depth capacity
@@ -157,7 +158,7 @@ theorem eval_modLeveledAdversary_guess_eq_map_coins (E : Scheme)
       (capacity n) pkBound ctBound stateBound target.1 (hkeys target htarget).1 hkeys
       (fun pk hpk message => (hencrypt pk hpk message).2)
       (fun artifact hbound => (hchoose artifact hbound).2) hchosen
-    have hlaw := hguess chosen.2 (false :: challenge) hstate (Nat.succ_le_succ hchallenge)
+    have hlaw := hguess chosen.state (false :: challenge) hstate (Nat.succ_le_succ hchallenge)
     have hbudget : guessCoins ≤ leveledGuessCoinBudget (depth n) (capacity n)
         encCoins chooseCoins guessCoins := by unfold leveledGuessCoinBudget; omega
     rw [← BitString.uniformList_take hbudget, PMF.map_comp] at hlaw
@@ -168,7 +169,7 @@ theorem eval_modLeveledAdversary_guess_eq_map_coins (E : Scheme)
 /-- Native replay of the tagged dispatch charges the complete saved word, challenge and tape,
 including arbitrary malformed words. The small allocated seed law separately requires support. -/
 @[fun_prop] theorem computableInPolyTime_modLeveledGuessCoins
-    {evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
+    {evaluateChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool}
     {evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool}
     {evaluateGuess : (ℕ × List Bool × List Bool) → List Bool → Bool}
     (hchoose : ComputableInPolyTime (fun (input, tape) => evaluateChoose input tape)
@@ -202,9 +203,9 @@ of the common payload; zero-link branches discard the three selector blocks. No 
 three-way selector replaces binary decoding modulo three. -/
 @[expose] def modLeveledChooseCoins
     (evaluateKey : ℕ → List Bool → List Bool × List Bool)
-    (evaluateZero : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evaluateZero : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (n indexCoins depth capacity keyCoins : ℕ) (challengePk : List Bool) :
-    List Bool → (Bool × Bool) × List Bool := fun tape =>
+    List Bool → Encryption.ChoiceOut Bool := fun tape =>
   if 0 < depth ∧ 0 < capacity then
     let hop := min 3 (BitString.binaryValue (tape.take indexCoins) % 3)
     let remaining := tape.drop indexCoins
@@ -231,7 +232,7 @@ first selector block can select the third hop. An empty depth or capacity always
 theorem eval_modLeveledAdversary_choose_eq_map_coins (E : Scheme)
     (adversary : Encryption.Adversary) (coins depth capacity : ℕ → ℕ)
     (evaluateKey : ℕ → List Bool → List Bool × List Bool)
-    (evaluateZero : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evaluateZero : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (n keyCoins zeroCoins : ℕ) (challengePk : List Bool)
     (hkey : ProbComp.eval (E.keyGen n) =
       (BitString.uniformList keyCoins).map (evaluateKey n))
@@ -287,7 +288,7 @@ theorem eval_modLeveledAdversary_choose_eq_map_coins (E : Scheme)
 unary caps. The zero-link callback supplies its own already-certified actual replay. -/
 @[fun_prop] theorem computableInPolyTime_modLeveledChooseCoins
     {evaluateKey : ℕ → List Bool → List Bool × List Bool}
-    {evaluateZero : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
+    {evaluateZero : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool}
     (hkey : ComputableInPolyTime (fun (n, tape) => evaluateKey n tape)
       (encProd encUnary encBits) (encProd encBits encBits))
     (hzero : ComputableInPolyTime (fun (input, tape) => evaluateZero input tape)

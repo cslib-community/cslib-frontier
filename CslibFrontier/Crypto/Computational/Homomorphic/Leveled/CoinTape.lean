@@ -48,12 +48,13 @@ public section
 namespace Cslib.Crypto.Homomorphic.Scheme
 
 open Probability Turing.MultiTapeTM
+open scoped Encryption
 
 /-- Replay the choice at supplied coordinates. Every key gets its own `keyCoins`-bit block;
 the caller's total evaluator determines the behavior on short or malformed tapes. -/
 @[expose] def chooseLinkAtCoins (evaluateKey : ℕ → List Bool → List Bool × List Bool)
     (n keyCoins beforeCount afterCount bitIndex : ℕ) (challengePk tape : List Bool) :
-    (Bool × Bool) × List Bool :=
+    Encryption.ChoiceOut Bool :=
   let before := (BitString.listRows beforeCount keyCoins
     (tape.take (beforeCount * keyCoins))).map (evaluateKey n)
   let remaining := tape.drop (beforeCount * keyCoins)
@@ -61,15 +62,15 @@ the caller's total evaluator determines the behavior on short or malformed tapes
   let after := (BitString.listRows afterCount keyCoins (remaining.drop keyCoins)).map
     (evaluateKey n)
   if bitIndex < predecessor.2.length then
-    ((predecessor.2.getD bitIndex false, false),
-      activeLinkState before predecessor challengePk after bitIndex)
+    { msg₀ := predecessor.2.getD bitIndex false, msg₁ := false,
+      state := activeLinkState before predecessor challengePk after bitIndex }
   else rejectLinkChoice
 
 /-- Replay the existing modular link selection. The first two blocks supply the reverse-link
 and bit indices; the remaining blocks supply all `depth` known keys in an active branch. -/
 @[expose] def chooseModLinkCoins (evaluateKey : ℕ → List Bool → List Bool × List Bool)
     (n indexCoins keyCoins depth capacity : ℕ) (challengePk tape : List Bool) :
-    (Bool × Bool) × List Bool :=
+    Encryption.ChoiceOut Bool :=
   let reverseIndex := min depth (BitString.binaryValue (tape.take indexCoins) % depth)
   let remaining := tape.drop indexCoins
   let bitIndex := min capacity (BitString.binaryValue (remaining.take indexCoins) % capacity)
@@ -97,11 +98,11 @@ theorem eval_chooseLinkAt_eq_map_coins (E : Scheme)
   rw [BitString.uniformList_map_split3 (beforeCount * keyCoins) keyCoins (afterCount * keyCoins)
     (fun front middle back =>
       if bitIndex < (evaluateKey n middle).2.length then
-        (((evaluateKey n middle).2.getD bitIndex false, false),
-          activeLinkState
+        { msg₀ := (evaluateKey n middle).2.getD bitIndex false, msg₁ := false,
+          state := activeLinkState
             ((BitString.listRows beforeCount keyCoins front).map (evaluateKey n))
             (evaluateKey n middle) challengePk
-            ((BitString.listRows afterCount keyCoins back).map (evaluateKey n)) bitIndex)
+            ((BitString.listRows afterCount keyCoins back).map (evaluateKey n)) bitIndex }
       else rejectLinkChoice)]
   simp only [pmf_norm, chooseLinkAt,
     ProbComp.eval_replicate_of_uniformList beforeCount keyCoins _ _ hkey,

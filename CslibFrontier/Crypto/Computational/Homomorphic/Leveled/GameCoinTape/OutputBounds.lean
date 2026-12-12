@@ -24,25 +24,25 @@ namespace Cslib.Crypto.Homomorphic.Leveled
 open Turing.MultiTapeTM ModLeveledGameParameters
 
 variable {evalE altE : (ℕ × List Bool × Bool) → List Bool → List Bool}
-  {evalCh altCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
+  {evalCh altCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool}
   (evalK : ℕ → List Bool → List Bool × List Bool)
 
 /-- The public key, secret key, ciphertext and saved state length bounds for the output of an
 actual native component call. A Boolean guess requires no variable-length envelope. -/
 @[expose] def GameCall.outputBound (evalK : ℕ → List Bool → List Bool × List Bool)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evalCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
     (K C L V : ℕ) : GameCall → Prop
   | .key (n, s) => let (pk, sk) := evalK n s; pk.length ≤ K ∧ sk.length ≤ C
   | .encrypt (a, s) => (evalE a s).length ≤ L
-  | .choose (a, s) => (evalCh a s).2.length ≤ V
+  | .choose (a, s) => (evalCh a s).state.length ≤ V
   | .guess _ => True
 
 /-- Agreement of the encryption and choice evaluators on the response to this actual input.
 The key generator and guessing routine are fixed on both sides. -/
 @[expose] def GameCall.sameReply
     (evalE altE : (ℕ × List Bool × Bool) → List Bool → List Bool)
-    (evalCh altCh : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool) : GameCall → Prop
+    (evalCh altCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool) : GameCall → Prop
   | .key _ | .guess _ => True
   | .encrypt (a, s) => evalE a s = altE a s
   | .choose (a, s) => evalCh a s = altCh a s
