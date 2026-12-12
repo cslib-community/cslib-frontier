@@ -310,4 +310,49 @@ theorem extractBit_zmod_add {m : ℕ} (τ x : ZMod (2 ^ m)) (i : Fin m) :
   by_cases hc : 2 ^ i.val ≤ τ.val % 2 ^ i.val + x.val % 2 ^ i.val <;>
   simp [Nat.add_mod, h0, h1, hc]
 
+/-- Exact bit-level threshold criterion for any `x < 2 ^ m`: `2 ^ thr < x` iff either some bit
+`j ∈ (thr, m)` is set, or bit `thr` is set together with some lower bit `j < thr`. -/
+theorem two_pow_lt_iff_testBit {m thr x : ℕ} (hx : x < 2 ^ m) :
+    2 ^ thr < x ↔
+      (∃ j < m, thr < j ∧ x.testBit j = true) ∨
+        (x.testBit thr = true ∧ ∃ j < thr, x.testBit j = true) := by
+  have hgt_iff : (∃ j < m, thr < j ∧ x.testBit j = true) ↔ 2 ^ (thr + 1) ≤ x := by
+    refine ⟨fun ⟨j, _, hj, htb⟩ =>
+      (Nat.pow_le_pow_right (by decide) (by omega)).trans (Nat.ge_two_pow_of_testBit htb),
+      fun hle => ?_⟩
+    have htb := Nat.testBit_log2 (Nat.div_pos hle (Nat.two_pow_pos _)).ne'
+    rw [Nat.testBit_div_two_pow] at htb
+    have hlt_m : (x / 2 ^ (thr + 1)).log2 + (thr + 1) < m :=
+      (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp
+        (lt_of_le_of_lt (Nat.ge_two_pow_of_testBit htb) hx)
+    exact ⟨(x / 2 ^ (thr + 1)).log2 + (thr + 1), hlt_m, by omega, htb⟩
+  have hlo_iff : (∃ j < thr, x.testBit j = true) ↔ 0 < x % 2 ^ thr := by
+    refine ⟨fun ⟨j, hj, htb⟩ => Nat.pos_of_ne_zero fun h0 => ?_, fun hpos => ?_⟩
+    · have h : (x % 2 ^ thr).testBit j = true := by
+        rwa [Nat.testBit_mod_two_pow, decide_eq_true hj, Bool.true_and]
+      simp [h0] at h
+    · have htb := Nat.testBit_log2 hpos.ne'
+      rw [Nat.testBit_mod_two_pow, Bool.and_eq_true, decide_eq_true_eq] at htb
+      exact ⟨(x % 2 ^ thr).log2, htb.1, htb.2⟩
+  rw [hgt_iff, hlo_iff]
+  have hdiv : x = 2 ^ thr * (x / 2 ^ thr) + x % 2 ^ thr := (Nat.div_add_mod x (2 ^ thr)).symm
+  have hrem : x % 2 ^ thr < 2 ^ thr := Nat.mod_lt x (Nat.two_pow_pos thr)
+  have htb_thr : x.testBit thr = true ↔ (x / 2 ^ thr) % 2 = 1 := by
+    rw [Nat.testBit, Nat.shiftRight_eq_div_pow]
+    rcases Nat.mod_two_eq_zero_or_one (x / 2 ^ thr) with h | h <;> simp [h]
+  rw [htb_thr, pow_succ]
+  constructor
+  · intro hlt
+    by_cases hge : 2 ^ thr * 2 ≤ x
+    · exact Or.inl hge
+    · right
+      have hq : x / 2 ^ thr = 1 := Nat.div_eq_of_lt_le (by omega) (by omega)
+      exact ⟨by simp [hq], by rw [hq, mul_one] at hdiv; omega⟩
+  · rintro (hge | ⟨hq, hmod⟩)
+    · have := Nat.two_pow_pos thr
+      omega
+    · have hqpos : 1 ≤ x / 2 ^ thr := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hq
+      have : 2 ^ thr * 1 ≤ 2 ^ thr * (x / 2 ^ thr) := Nat.mul_le_mul_left _ hqpos
+      omega
+
 end Cslib.Catalytic

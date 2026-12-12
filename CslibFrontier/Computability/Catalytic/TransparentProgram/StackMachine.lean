@@ -114,7 +114,9 @@ theorem matPowIterSteps_le (k : ℕ) : matPowIterSteps k ≤ 4 * 4 ^ k := by
   simp only [matPowIterSteps, pow_succ']
   omega
 
-private theorem matPowTarget_disjoint {d restLen k' : ℕ} (wT : Bool)
+/-- At any positive level `k' + 1 = d - restLen`, the target register of the active frame is
+disjoint from the two child scratch registers `2 * k' + 1` and `2 * k' + 2`. -/
+theorem matPowTarget_disjoint {d restLen k' : ℕ} (wT : Bool)
     (hle : restLen ≤ d) (hk : d - restLen = k' + 1) :
     matPowTarget d restLen wT ≠ ⟨2 * k' + 1, by omega⟩ ∧
     matPowTarget d restLen wT ≠ ⟨2 * k' + 2, by omega⟩ := by
@@ -122,7 +124,8 @@ private theorem matPowTarget_disjoint {d restLen k' : ℕ} (wT : Bool)
   split_ifs with h0 hle' <;> constructor <;> intro h <;>
     have hv := congrArg Fin.val h <;> dsimp only at hv <;> omega
 
-private theorem matPowIterStep_eq_zero {R : Type*} [Ring R] (A : R) (d : ℕ)
+/-- Base-level (`d - rest.length = 0`) unfolding of `matPowIterStep`. -/
+theorem matPowIterStep_eq_zero {R : Type*} [Ring R] (A : R) (d : ℕ)
     (f : MatPowFrame) (rest : List MatPowFrame) (S : Fin (2 * d + 1) → R)
     (hk : d - rest.length = 0) :
     matPowIterStep A d (f :: rest, S) =
@@ -322,5 +325,58 @@ theorem encodeStackBase_lt_pow {α : Type*} {B : ℕ} {enc : α → ℕ}
     have hf := hB f
     simp only [encodeStackBase, List.length_cons, pow_succ]
     nlinarith
+
+/-- Positive-level (`d - rest.length = k' + 1`) phase-classified unfolding of `matPowIterStep`
+over any ring `R`, grouping even multiply-accumulate phases, odd recursive-push phases, and
+phase `8` pop. -/
+theorem matPowIterStep_succ_eq {R : Type*} [Ring R] (A : R) (d k' : ℕ)
+    (wT sgn : Bool) {ph : ℕ} (hph : ph < 9) (rest : List MatPowFrame)
+    (hk : d - rest.length = k' + 1) (S : Fin (2 * d + 1) → R) :
+    matPowIterStep A d (⟨wT, sgn, ⟨ph, hph⟩⟩ :: rest, S) =
+      let dst := matPowTarget d rest.length wT
+      let a : Fin (2 * d + 1) := ⟨2 * k' + 1, by omega⟩
+      let b : Fin (2 * d + 1) := ⟨2 * k' + 2, by omega⟩
+      if h8 : ph < 8 then
+        if ph % 2 = 0 then
+          let opSgn := if ph / 2 % 2 = 0 then sgn else !sgn
+          (⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest,
+           Function.update S dst (S dst + signedOne opSgn * (S a * S b)))
+        else
+          let cw := decide (ph = 3 ∨ ph = 7)
+          let cs := decide (ph = 1 ∨ ph = 3)
+          (⟨cw, cs, ⟨0, by decide⟩⟩ :: ⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest, S)
+      else (rest, S) := by
+  rw [matPowIterStep_eq_succ A d k' _ rest S hk]
+  interval_cases ph <;> rfl
+
+/-- Base-36 natural-number encoding of a `MatPowFrame` (`18 * whichTarget + 9 * sign + phase`). -/
+@[expose] def encodeMatPowFrame (f : MatPowFrame) : ℕ :=
+  (if f.whichTarget then 18 else 0) + (if f.sign then 9 else 0) + f.phase.val
+
+/-- Base-37 encoding of a `List MatPowFrame` stack (`encodeStackBase 37 encodeMatPowFrame`). -/
+abbrev encodeMatPowStack : List MatPowFrame → ℕ :=
+  encodeStackBase 37 encodeMatPowFrame
+
+theorem encodeMatPowFrame_lt (f : MatPowFrame) : encodeMatPowFrame f < 36 := by
+  have := f.phase.isLt
+  unfold encodeMatPowFrame
+  cases f.whichTarget <;> cases f.sign <;> simp <;> omega
+
+theorem encodeMatPowFrame_div_18 (f : MatPowFrame) :
+    encodeMatPowFrame f / 18 = if f.whichTarget then 1 else 0 := by
+  have := f.phase.isLt
+  unfold encodeMatPowFrame
+  cases f.whichTarget <;> cases f.sign <;> simp <;> omega
+
+theorem encodeMatPowFrame_div_9_mod_2 (f : MatPowFrame) :
+    encodeMatPowFrame f / 9 % 2 = if f.sign then 1 else 0 := by
+  have := f.phase.isLt
+  unfold encodeMatPowFrame
+  cases f.whichTarget <;> cases f.sign <;> simp <;> omega
+
+theorem encodeMatPowFrame_mod_9 (f : MatPowFrame) : encodeMatPowFrame f % 9 = f.phase.val := by
+  have := f.phase.isLt
+  unfold encodeMatPowFrame
+  cases f.whichTarget <;> cases f.sign <;> simp <;> omega
 
 end Cslib.Catalytic
