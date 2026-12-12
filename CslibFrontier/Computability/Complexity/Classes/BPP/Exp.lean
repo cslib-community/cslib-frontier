@@ -10,19 +10,18 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
+public import CslibFrontier.Computability.Complexity.Classes.Padding.Language
 public import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 import Cslib.Foundations.Data.Polynomial.Monotone
-import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Exp
 import CslibFrontier.Computability.Complexity.Classes.BPP.Internal.OracleSim
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
+import CslibFrontier.Computability.Complexity.Classes.Padding
+import CslibFrontier.Computability.Complexity.Classes.Padding.BPTIME
 import CslibFrontier.Computability.Complexity.Classes.Promise.Time.Verifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Bounded-error probabilistic exponential and quasipolynomial time (`BPE`, `BPEXP`, `BPQP`)
@@ -40,8 +39,6 @@ fair-coin multi-tape machines (`Cslib.Complexity.BPTIME`), mirroring `E` and `EX
   `⋃ k, BPTIME enc (2 ^ n ^ k)` [FortnowKlivans2009].
 * `Cslib.Complexity.BPQP`: bounded-error probabilistic quasipolynomial time
   `⋃ k, BPTIME enc (Cslib.quasipolyBound k)`.
-* `Cslib.Complexity.expPadded`: exponentially padded language
-  `{w | 2 ^ (undelimit w).length ≤ w.length ∧ undelimit w ∈ L}`.
 
 ## Main results
 
@@ -49,12 +46,11 @@ fair-coin multi-tape machines (`Cslib.Complexity.BPTIME`), mirroring `E` and `EX
   `Cslib.Complexity.EXP_subset_BPEXP`, `Cslib.Complexity.BPP_subset_BPQP`,
   `Cslib.Complexity.BPQP_subset_BPE`, `Cslib.Complexity.BPP_subset_BPE`,
   `Cslib.Complexity.BPE_subset_BPEXP`: standard inclusions.
-* `Cslib.Complexity.mem_BPTIME_of_verifier`, `Cslib.Complexity.exists_verifier_of_mem_BPTIME`:
-  verifier characterization of `BPTIME` lifted from `PromiseBPTIME`.
 * `Cslib.Complexity.mem_BPE_of_expPad_mem_BPP`, `Cslib.Complexity.mem_BPEXP_of_expPad_mem_BPQP`:
-  unpadding exponential-length inputs from `BPP` to `BPE` and from `BPQP` to `BPEXP`.
-* `Cslib.Complexity.PWithOracle_subset_BPQP`: `P^{BPQP} ⊆ BPQP` on `encBits`, simulating a
-  deterministic polynomial-time oracle computation with a `BPQP` oracle inside `BPQP`.
+  unpadding exponential-length inputs (`Cslib.Complexity.expPadded`) from `BPP` to `BPE` and from
+  `BPQP` to `BPEXP`.
+* `Cslib.Complexity.PWithOracle_subset_BPQP`: `P^{BPQP} ⊆ BPQP` for every instance encoding,
+  simulating a deterministic polynomial-time oracle computation with a `BPQP` oracle inside `BPQP`.
 
 ## References
 
@@ -65,7 +61,7 @@ fair-coin multi-tape machines (`Cslib.Complexity.BPTIME`), mirroring `E` and `EX
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
@@ -79,7 +75,7 @@ variable {α : Type*} {enc : α ↪ List Bool} {A : Set α}
 
 /-- Bounded-error probabilistic linear-exponential time: problems decidable with bounded error
 within time `O(2 ^ (k * n))` for some `k` on encoded inputs of length `n`. -/
-def BPE (enc : α ↪ List Bool) : Set (Set α) :=
+@[expose] def BPE (enc : α ↪ List Bool) : Set (Set α) :=
   ⋃ k, BPTIME enc fun n => 2 ^ (k * n)
 
 theorem mem_BPE_iff : A ∈ BPE enc ↔ ∃ k, A ∈ BPTIME enc fun n => 2 ^ (k * n) :=
@@ -87,7 +83,7 @@ theorem mem_BPE_iff : A ∈ BPE enc ↔ ∃ k, A ∈ BPTIME enc fun n => 2 ^ (k 
 
 /-- Bounded-error probabilistic exponential time: problems decidable with bounded error within time
 `O(2 ^ n ^ k)` for some `k` on encoded inputs of length `n` [FortnowKlivans2009]. -/
-def BPEXP (enc : α ↪ List Bool) : Set (Set α) :=
+@[expose] def BPEXP (enc : α ↪ List Bool) : Set (Set α) :=
   ⋃ k, BPTIME enc fun n => 2 ^ n ^ k
 
 theorem mem_BPEXP_iff : A ∈ BPEXP enc ↔ ∃ k, A ∈ BPTIME enc fun n => 2 ^ n ^ k :=
@@ -95,7 +91,7 @@ theorem mem_BPEXP_iff : A ∈ BPEXP enc ↔ ∃ k, A ∈ BPTIME enc fun n => 2 ^
 
 /-- Bounded-error probabilistic quasipolynomial time: problems decidable with bounded error within
 time `O(2 ^ (k * (⌊log₂(n + 2)⌋ + 1) ^ k))` for some `k` on encoded inputs of length `n`. -/
-def BPQP (enc : α ↪ List Bool) : Set (Set α) :=
+@[expose] def BPQP (enc : α ↪ List Bool) : Set (Set α) :=
   ⋃ k, BPTIME enc (quasipolyBound k)
 
 theorem mem_BPQP_iff : A ∈ BPQP enc ↔ ∃ k, A ∈ BPTIME enc (quasipolyBound k) :=
@@ -178,220 +174,70 @@ theorem BPE_subset_BPEXP : BPE enc ⊆ BPEXP enc := by
   filter_upwards [eventually_ge_atTop k] with n hn
   exact Nat.pow_le_pow_right (by norm_num) (by rw [sq]; exact Nat.mul_le_mul_right n hn)
 
-/-! ### Verifier characterization of `BPTIME` -/
-
-/-- Sample-and-verify membership criterion for `BPTIME`, lifted directly from
-`mem_PromiseBPTIME_of_verifier`. -/
-theorem mem_BPTIME_of_verifier {α : Type} {enc : α ↪ List Bool} {A : Set α}
-    {V : α × List Bool → Bool} {ℓ : α → ℕ} {t : ℕ → ℕ}
-    {Tℓ Sℓ : α → ℕ} {T S : α × List Bool → ℕ} {C : ℕ}
-    (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
-    (hV : ComputableInO V (encProd enc encBits) encBool T S)
-    (ht : ∀ a w, w.length = ℓ a → (enc a).length + Tℓ a + T (a, w) ≤ C * t (enc a).length + C)
-    (hyes : ∀ a ∈ A, 2 * 2 ^ ℓ a ≤ 3 * acceptCount V a (ℓ a))
-    (hno : ∀ a ∉ A, 2 * 2 ^ ℓ a ≤ 3 * acceptCount (fun p => !V p) a (ℓ a)) :
-    A ∈ BPTIME enc t :=
-  ofSet_mem_PromiseBPTIME.mp (mem_PromiseBPTIME_of_verifier hℓ hV ht hyes hno)
-
-/-- Linear-time coin-replay verifier extracted from `BPTIME`, lifted directly from
-`exists_verifier_of_mem_PromiseBPTIME`. -/
-theorem exists_verifier_of_mem_BPTIME {α : Type} {enc : α ↪ List Bool} {A : Set α} {t : ℕ → ℕ}
-    (hA : A ∈ BPTIME enc t) :
-    ∃ (V : α × List Bool → Bool) (c : ℕ),
-      ComputableInO V (encProd enc encBits) encBool (fun p => (encProd enc encBits p).length)
-        (fun p => (encProd enc encBits p).length) ∧
-      ∀ a L, c * t (enc a).length + c ≤ L →
-        (a ∈ A → 2 * 2 ^ L ≤ 3 * acceptCount V a L) ∧
-        (a ∉ A → 2 * 2 ^ L ≤ 3 * acceptCount (fun p => !V p) a L) :=
-  exists_verifier_of_mem_PromiseBPTIME (ofSet_mem_PromiseBPTIME.mpr hA)
-
 /-! ### Exponential unpadding (`BPP → BPE` and `BPQP → BPEXP`) -/
 
-/-- The exponentially padded language of `L`: words `w` with `2 ^ |undelimit w| ≤ |w|` and
-`undelimit w ∈ L`. -/
-def expPadded (L : Set (List Bool)) : Set (List Bool) :=
-  {w | 2 ^ (undelimit w).length ≤ w.length ∧ undelimit w ∈ L}
-
-section ExpUnpad
-
-private theorem expPadWord_one_eq (x : List Bool) :
-    ArthurMerlin.expPadWord 1 x = delimit x ++ List.replicate (2 ^ x.length) true := by
-  simp only [ArthurMerlin.expPadWord, ArthurMerlin.padWordWith, ArthurMerlin.expPadEnc,
-    encProd_apply, encBits_apply, encUnary_apply, pow_one]
-
-private theorem expPadWord_one_mem_expPadded_iff (L : Set (List Bool)) (x : List Bool) :
-    ArthurMerlin.expPadWord 1 x ∈ expPadded L ↔ x ∈ L := by
-  simp only [expPadded, expPadWord_one_eq, Set.mem_ofPred_eq, undelimit_delimit_append,
-    List.length_append, length_delimit, List.length_replicate]
-  exact and_iff_right (by omega)
-
-private theorem length_expPadWord_one (x : List Bool) :
-    (ArthurMerlin.expPadWord 1 x).length = 2 * x.length + 1 + 2 ^ x.length := by
-  simpa only [pow_one] using ArthurMerlin.length_expPadWord 1 x
-
-private theorem exists_computableInO_expPad_verifier {V : List Bool × List Bool → Bool}
-    (hV : ComputableInO V (encProd encBits encBits) encBool
-      (fun p => (encProd encBits encBits p).length)
-      (fun p => (encProd encBits encBits p).length)) :
-    ∃ CV DV : ℕ,
-      ComputableInO (fun p : List Bool × List Bool => V (ArthurMerlin.expPadWord 1 p.1, p.2))
-        (encProd encBits encBits) encBool
-        (fun p => CV * 2 ^ (DV * p.1.length) * ((encProd encBits encBits p).length + 1) ^ DV)
-        (fun p => CV * 2 ^ (DV * p.1.length) * ((encProd encBits encBits p).length + 1) ^ DV) := by
-  have _ : ComputableInPolyTime V (encProd encBits encBits) encBool :=
-    hV.computableInPolyTime
-      (PolyBounded.of_forall_le 1 1 fun _ => by simp)
-      (PolyBounded.of_forall_le 1 1 fun _ => by simp)
-  have hV_pad_pt : ComputableInPolyTime
-      (fun q : (List Bool × List Bool) × ℕ => V (delimit q.1.1 ++ List.replicate q.2 true, q.1.2))
-      (encProd (encProd encBits encBits) encUnary) encBool := by
-    have _ : ComputableInPolyTime delimit encBits encBits :=
-      ComputableInPolyTime.bitsFrame encBits
-    realize_ppt
-  obtain ⟨CV, DV, hO⟩ := hV_pad_pt.exists_computableInO_pad
-    (ν := fun p : List Bool × List Bool => p.1.length) (by realize_ppt)
-  refine ⟨CV, DV, ?_⟩
-  have hfun : (fun p : List Bool × List Bool => V (ArthurMerlin.expPadWord 1 p.1, p.2)) =
-      fun p => V (delimit p.1 ++ List.replicate (2 ^ p.1.length) true, p.2) :=
-    funext fun p => by rw [expPadWord_one_eq]
-  rwa [hfun]
-
-/-- Shared exponential-unpadding time bound: if `n ≤ e n` and `ℓ n ≤ A * 2 ^ (B * e n)`, then
-`n + Cℓ * 2 ^ (Dℓ * e n) * (n + 1) ^ Dℓ + CV * 2 ^ (DV * n) * (2 * n + 1 + ℓ n + 1) ^ DV`
-is absorbed into `Ctot * 2 ^ (M * e n) + Ctot`. -/
-private theorem exists_exp_unpad_time_bound {e ℓ : ℕ → ℕ} {A B Cℓ Dℓ CV DV : ℕ}
-    (hn_le : ∀ n, n ≤ e n) (hℓ : ∀ n, ℓ n ≤ A * 2 ^ (B * e n)) :
-    ∃ M Ctot : ℕ, ∀ n,
-      n + Cℓ * 2 ^ (Dℓ * e n) * (n + 1) ^ Dℓ +
-          CV * 2 ^ (DV * n) * (2 * n + 1 + ℓ n + 1) ^ DV ≤
-        Ctot * 2 ^ (M * e n) + Ctot := by
-  set M := max (2 * Dℓ) (max (DV * (B + 2) + 1) 1)
-  refine ⟨M, 1 + Cℓ + CV * (A + 4) ^ DV, fun n => ?_⟩
-  have hn2 : n + 1 ≤ 2 ^ e n :=
-    Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (hn_le n))
-  have h2e : 2 ^ e n ≤ 2 ^ ((B + 1) * e n) := Nat.pow_le_pow_right two_pos (by nlinarith)
-  have h1 : Cℓ * 2 ^ (Dℓ * e n) * (n + 1) ^ Dℓ ≤ Cℓ * 2 ^ (M * e n) :=
-    calc Cℓ * 2 ^ (Dℓ * e n) * (n + 1) ^ Dℓ
-        ≤ Cℓ * 2 ^ (Dℓ * e n) * (2 ^ e n) ^ Dℓ := by gcongr
-      _ = Cℓ * 2 ^ (2 * Dℓ * e n) := by
-            rw [← pow_mul, mul_comm (e n), mul_assoc, ← pow_add]; congr 2; ring
-      _ ≤ Cℓ * 2 ^ (M * e n) :=
-            Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos
-              (Nat.mul_le_mul_right _ (le_max_left _ _)))
-  have hpair : 2 * n + 1 + ℓ n + 1 ≤ (A + 4) * 2 ^ ((B + 1) * e n) := by
-    have h2 : ℓ n ≤ A * 2 ^ ((B + 1) * e n) :=
-      (hℓ n).trans (Nat.mul_le_mul_left A (Nat.pow_le_pow_right two_pos (by nlinarith)))
-    linarith
-  have h2 : CV * 2 ^ (DV * n) * (2 * n + 1 + ℓ n + 1) ^ DV ≤
-      CV * (A + 4) ^ DV * 2 ^ (M * e n) := by
-    have hp : (2 * n + 1 + ℓ n + 1) ^ DV ≤ (A + 4) ^ DV * 2 ^ (DV * (B + 1) * e n) :=
-      (Nat.pow_le_pow_left hpair DV).trans_eq (by rw [Nat.mul_pow, ← pow_mul]; congr 2; ring)
-    have hpow : 2 ^ (DV * n) * 2 ^ (DV * (B + 1) * e n) ≤ 2 ^ (M * e n) := by
-      rw [← pow_add]
-      refine Nat.pow_le_pow_right two_pos ?_
-      have hM : DV * (B + 2) + 1 ≤ M := (le_max_left _ _).trans (le_max_right _ _)
-      have := hn_le n
-      nlinarith
-    calc CV * 2 ^ (DV * n) * (2 * n + 1 + ℓ n + 1) ^ DV
-        ≤ CV * 2 ^ (DV * n) * ((A + 4) ^ DV * 2 ^ (DV * (B + 1) * e n)) :=
-          Nat.mul_le_mul_left _ hp
-      _ = CV * (A + 4) ^ DV * (2 ^ (DV * n) * 2 ^ (DV * (B + 1) * e n)) := by ring
-      _ ≤ CV * (A + 4) ^ DV * 2 ^ (M * e n) := Nat.mul_le_mul_left _ hpow
-  have hxn : n ≤ 2 ^ (M * e n) :=
-    (Nat.le_succ n).trans (hn2.trans (Nat.pow_le_pow_right two_pos
-      (Nat.le_mul_of_pos_left _ (lt_of_lt_of_le Nat.zero_lt_one
-        ((le_max_right _ _).trans (le_max_right _ _))))))
-  have hsum : n + Cℓ * 2 ^ (Dℓ * e n) * (n + 1) ^ Dℓ +
-      CV * 2 ^ (DV * n) * (2 * n + 1 + ℓ n + 1) ^ DV ≤
-      (1 + Cℓ + CV * (A + 4) ^ DV) * 2 ^ (M * e n) := by linarith
-  exact hsum.trans (Nat.le_add_right _ _)
-
-/-- **Exponential unpadding (`BPP → BPE`):** if `expPadded L ∈ BPP`, then `L ∈ BPE`. -/
-theorem mem_BPE_of_expPad_mem_BPP {L : Set (List Bool)} (hpad : expPadded L ∈ BPP encBits) :
+/-- **Exponential unpadding (`BPP → BPE`):** if `expPadded L 1 ∈ BPP`, then `L ∈ BPE`. -/
+theorem mem_BPE_of_expPad_mem_BPP {L : Set (List Bool)} (hpad : expPadded L 1 ∈ BPP encBits) :
     L ∈ BPE encBits := by
   obtain ⟨k, hk⟩ := mem_BPP_iff_exists_mem_BPTIME.mp hpad
-  obtain ⟨V, c, hV, hVdec⟩ := exists_verifier_of_mem_BPTIME hk
-  let ℓ : List Bool → ℕ := fun x => c * (2 * x.length + 1 + 2 ^ x.length) ^ k + c
-  have hℓ_poly : ComputableInPolyTime
-      (fun p : List Bool × ℕ => c * (2 * p.1.length + 1 + p.2) ^ k + c)
-      (encProd encBits encUnary) encUnary := by
-    have _ : ComputableInPolyTime (fun m : ℕ => m ^ k) encUnary encUnary :=
-      ComputableInPolyTime.unary_pow k
-    realize_ppt
-  obtain ⟨Cℓ, Dℓ, hℓO⟩ := hℓ_poly.exists_computableInO_pad ComputableInPolyTime.length_bits
-  obtain ⟨CV, DV, hV'⟩ := exists_computableInO_expPad_verifier hV
-  have hℓ_le (n : ℕ) : c * (2 * n + 1 + 2 ^ n) ^ k + c ≤ (c * 4 ^ k + c) * 2 ^ (k * n) := by
-    have hn2 : n + 1 ≤ 2 ^ n := Nat.lt_two_pow_self
-    have hp : (2 * n + 1 + 2 ^ n) ^ k ≤ 4 ^ k * 2 ^ (k * n) :=
-      (Nat.pow_le_pow_left (by omega : 2 * n + 1 + 2 ^ n ≤ 4 * 2 ^ n) k).trans_eq
-        (by rw [Nat.mul_pow, ← pow_mul, mul_comm n k])
-    have h1 : 1 ≤ 2 ^ (k * n) := Nat.one_le_two_pow
-    nlinarith
-  obtain ⟨M, Ctot, hbound⟩ := exists_exp_unpad_time_bound (e := id) (Cℓ := Cℓ) (Dℓ := Dℓ)
-    (CV := CV) (DV := DV) (fun _ => le_rfl) hℓ_le
-  have hL (x : List Bool) : c * (encBits (ArthurMerlin.expPadWord 1 x)).length ^ k + c ≤ ℓ x := by
-    simp only [ℓ, encBits_apply, length_expPadWord_one, le_refl]
-  refine mem_BPE_iff.mpr ⟨M, mem_BPTIME_of_verifier (ℓ := ℓ) (C := Ctot) hℓO hV'
-    (fun x w hw => ?_)
-    (fun x hx => (hVdec _ (ℓ x) (hL x)).1 ((expPadWord_one_mem_expPadded_iff L x).mpr hx))
-    (fun x hx => (hVdec _ (ℓ x) (hL x)).2 (fun h =>
-      hx ((expPadWord_one_mem_expPadded_iff L x).mp h)))⟩
-  have hlen : (encProd encBits encBits (x, w)).length + 1 = 2 * x.length + 1 + ℓ x + 1 := by
-    enc_len [hw]
-  rw [hlen]
-  exact hbound x.length
+  obtain ⟨d, S, hg⟩ := exists_computableInO_delimit_append_two_pow (enc := encBits) (f := id)
+    .id' fun _ => le_rfl
+  let g : List Bool → List Bool := fun x => delimit x ++ List.replicate (2 ^ x.length) true
+  have hpre : L = g ⁻¹' expPadded L 1 := Set.ext fun x =>
+    (delimit_append_replicate_mem_expPadded_iff (d := 1) (by rw [pow_one])).symm
+  rw [hpre]
+  refine mem_BPE_iff.mpr ⟨max d k, preimage_mem_BPTIME (C := 1 + 4 ^ k) hk hg fun x => ?_⟩
+  have hlen : (g x).length ≤ 4 * 2 ^ x.length := by
+    have := Nat.lt_two_pow_self (n := x.length)
+    enc_len [g]
+  have hpow : (g x).length ^ k ≤ 4 ^ k * 2 ^ (max d k * x.length) :=
+    calc (g x).length ^ k ≤ (4 * 2 ^ x.length) ^ k := Nat.pow_le_pow_left hlen k
+      _ = 4 ^ k * 2 ^ (k * x.length) := by rw [Nat.mul_pow, ← pow_mul, mul_comm x.length k]
+      _ ≤ 4 ^ k * 2 ^ (max d k * x.length) :=
+        Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos
+          (Nat.mul_le_mul_right _ (le_max_right d k)))
+  have hd : 2 ^ (d * x.length) ≤ 2 ^ (max d k * x.length) :=
+    Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ (le_max_left d k))
+  simp only [encBits_apply, id_eq, Nat.add_mul, one_mul]
+  exact (Nat.add_le_add hd hpow).trans (Nat.le_add_right _ _)
 
-/-- **Exponential unpadding (`BPQP → BPEXP`):** if `expPadded L ∈ BPQP`, then `L ∈ BPEXP`. -/
-theorem mem_BPEXP_of_expPad_mem_BPQP {L : Set (List Bool)} (hpad : expPadded L ∈ BPQP encBits) :
-    L ∈ BPEXP encBits := by
+/-- **Exponential unpadding (`BPQP → BPEXP`):** if `expPadded L d ∈ BPQP`, then `L ∈ BPEXP`. -/
+theorem mem_BPEXP_of_expPad_mem_BPQP {L : Set (List Bool)} {d : ℕ}
+    (hpad : expPadded L d ∈ BPQP encBits) : L ∈ BPEXP encBits := by
   obtain ⟨K, hK⟩ := mem_BPQP_iff.mp hpad
-  obtain ⟨V, c, hV, hVdec⟩ := exists_verifier_of_mem_BPTIME hK
-  let ν : List Bool → ℕ := fun x => K * (x.length + 4) ^ K
-  have hν_poly : ComputableInPolyTime ν encBits encUnary := by
-    have _ : ComputableInPolyTime (fun m : ℕ => m ^ K) encUnary encUnary :=
-      ComputableInPolyTime.unary_pow K
-    realize_ppt [ν]
-  let ℓ : List Bool → ℕ := fun x => c * 2 ^ ν x + c
-  obtain ⟨Cℓ, Dℓ, hℓO⟩ := (by realize_ppt : ComputableInPolyTime
-    (fun p : List Bool × ℕ => c * p.2 + c)
-    (encProd encBits encUnary) encUnary).exists_computableInO_pad hν_poly
-  obtain ⟨CV, DV, hV'⟩ := exists_computableInO_expPad_verifier hV
-  let e : ℕ → ℕ := fun n => K * (n + 4) ^ K + n
-  have hℓ_le (n : ℕ) : c * 2 ^ (K * (n + 4) ^ K) + c ≤ (2 * c) * 2 ^ (1 * e n) := by
-    rw [one_mul]
-    have h1 : 1 ≤ 2 ^ e n := Nat.one_le_two_pow
-    have h2 : 2 ^ (K * (n + 4) ^ K) ≤ 2 ^ e n := Nat.pow_le_pow_right two_pos (Nat.le_add_right _ _)
-    nlinarith
-  obtain ⟨M, Ctot, hbound⟩ := exists_exp_unpad_time_bound (e := e) (Cℓ := Cℓ) (Dℓ := Dℓ)
-    (CV := CV) (DV := DV) (fun n => Nat.le_add_left n _) hℓ_le
-  have hL (x : List Bool) :
-      c * quasipolyBound K (encBits (ArthurMerlin.expPadWord 1 x)).length + c ≤ ℓ x := by
-    have hlt : (ArthurMerlin.expPadWord 1 x).length + 2 < 2 ^ (x.length + 3) := by
-      rw [length_expPadWord_one, pow_add]
-      have : x.length + 1 ≤ 2 ^ x.length := Nat.lt_two_pow_self
+  let f : ℕ → ℕ := fun n => n ^ d + n
+  have hf : ComputableInPolyTime f encUnary encUnary := by
+    have _ : ComputableInPolyTime (fun n : ℕ => n ^ d) encUnary encUnary := .unary_pow d
+    realize_ppt [f]
+  obtain ⟨c, S, hg⟩ := exists_computableInO_delimit_append_two_pow (enc := encBits) hf
+    fun n => Nat.le_add_left n (n ^ d)
+  let g : List Bool → List Bool := fun x => delimit x ++ List.replicate (2 ^ f x.length) true
+  have hpre : L = g ⁻¹' expPadded L d := Set.ext fun x =>
+    (delimit_append_replicate_mem_expPadded_iff
+      (Nat.pow_le_pow_right two_pos (Nat.le_add_right _ _))).symm
+  let e : ℕ → ℕ := fun n => c * f n + K * (f n + 3) ^ K
+  have hmem : L ∈ BPTIME encBits (fun n => 2 ^ e n) := by
+    rw [hpre]
+    refine preimage_mem_BPTIME (C := 2) hK hg fun x => ?_
+    have hlt : (g x).length + 2 < 2 ^ (f x.length + 3) := by
+      have h1 : x.length + 1 ≤ 2 ^ x.length := Nat.lt_two_pow_self
+      have h2 : 2 ^ x.length ≤ 2 ^ f x.length :=
+        Nat.pow_le_pow_right two_pos (Nat.le_add_left _ _)
+      simp only [g, List.length_append, length_delimit, List.length_replicate, pow_add]
       norm_num; omega
-    have hlog := (Nat.log_lt_iff_lt_pow (by norm_num) (by omega)).2 hlt
+    have hlog : Nat.log 2 ((g x).length + 2) + 1 ≤ f x.length + 3 :=
+      (Nat.log_lt_iff_lt_pow (by norm_num) (by omega)).2 hlt
+    have hq : quasipolyBound K (g x).length ≤ 2 ^ e x.length :=
+      Nat.pow_le_pow_right two_pos ((Nat.mul_le_mul_left K
+        (Nat.pow_le_pow_left hlog K)).trans (Nat.le_add_left _ _))
+    have hc : 2 ^ (c * f x.length) ≤ 2 ^ e x.length :=
+      Nat.pow_le_pow_right two_pos (Nat.le_add_right _ _)
     simp only [encBits_apply]
-    exact Nat.add_le_add_right (Nat.mul_le_mul_left c (Nat.pow_le_pow_right (by norm_num)
-      (Nat.mul_le_mul_left K (Nat.pow_le_pow_left (by omega) K)))) c
-  have hmem_tExp : L ∈ BPTIME encBits (fun n => 2 ^ (M * e n)) := by
-    refine mem_BPTIME_of_verifier (ℓ := ℓ) (C := Ctot) hℓO hV' (fun x w hw => ?_)
-      (fun x hx => (hVdec _ (ℓ x) (hL x)).1 ((expPadWord_one_mem_expPadded_iff L x).mpr hx))
-      (fun x hx => (hVdec _ (ℓ x) (hL x)).2 (fun h =>
-        hx ((expPadWord_one_mem_expPadded_iff L x).mp h)))
-    have hlen : (encProd encBits encBits (x, w)).length + 1 = 2 * x.length + 1 + ℓ x + 1 := by
-      enc_len [hw]
-    have hνe : 2 ^ (Dℓ * ν x) ≤ 2 ^ (Dℓ * e x.length) :=
-      Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left Dℓ (Nat.le_add_right _ _))
-    rw [hlen]
-    exact (Nat.add_le_add_right (Nat.add_le_add_left
-      (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left Cℓ hνe)) _) _).trans (hbound x.length)
-  obtain ⟨kExp, hkExp⟩ := (show PolynomiallyBounded (fun n => M * e n) by dsimp only [e]; fun_prop)
-  refine mem_BPEXP_iff.mpr ⟨kExp, BPTIME_mono_of_eventually_le ?_ hmem_tExp⟩
+    omega
+  obtain ⟨kExp, hkExp⟩ := (show PolynomiallyBounded e by dsimp only [e, f]; fun_prop)
+  refine mem_BPEXP_iff.mpr ⟨kExp, BPTIME_mono_of_eventually_le ?_ hmem⟩
   filter_upwards [hkExp] with n hn
   exact Nat.pow_le_pow_right two_pos hn
-
-end ExpUnpad
 
 /-! ### Simulating polynomial-time oracle computations with a `BPQP` oracle -/
 
@@ -411,35 +257,35 @@ private theorem computableInPolyTime_simOracleBPQP {VA : List Bool × List Bool 
       (encProd (encProd (encProd encUnary encUnary) encBits) encBits) encBool := by
   realize_ppt [simOracleBPQP]
 
-private def simVerifierBPQP {k m : ℕ} (machine : MultiTapePTM k Bool (Fin m) Unit)
-    (Tpoly : Polynomial ℕ) (VA : List Bool × List Bool → Bool) (x : List Bool × List Bool) :
-    Bool :=
-  let N := Tpoly.eval x.1.length
+private def simVerifierBPQP {α : Type} (enc : α ↪ List Bool) {k m : ℕ}
+    (machine : MultiTapePTM k Bool (Fin m) Unit) (Tpoly : Polynomial ℕ)
+    (VA : List Bool × List Bool → Bool) (x : α × List Bool) : Bool :=
+  let N := Tpoly.eval (enc x.1).length
   let R := 6 * (N + 4)
   let M := x.2.length / (2 * R)
   let step := machine.answerStep fun q => [simOracleBPQP VA ((R, M), x.2) q.2]
-  let init := FiniteConfig.init machine.initial x.1
+  let init := FiniteConfig.init machine.initial (enc x.1)
   (step^[N] init).tapes.output.headD false
 
-private theorem computableInPolyTime_simVerifierBPQP {k m : ℕ}
+private theorem computableInPolyTime_simVerifierBPQP {α : Type} (enc : α ↪ List Bool) {k m : ℕ}
     (machine : MultiTapePTM k Bool (Fin m) Unit) (Tpoly : Polynomial ℕ)
     {VA : List Bool × List Bool → Bool}
     (hVA : ComputableInPolyTime VA (encProd encBits encBits) encBool) :
-    ComputableInPolyTime (simVerifierBPQP machine Tpoly VA) (encProd encBits encBits) encBool := by
+    ComputableInPolyTime (simVerifierBPQP enc machine Tpoly VA) (encProd enc encBits) encBool := by
   have hM : ComputableInPolyTime
-      (fun x : List Bool × List Bool => x.2.length / (2 * (6 * (Tpoly.eval x.1.length + 4))))
-      (encProd encBits encBits) encUnary :=
+      (fun x : α × List Bool => x.2.length / (2 * (6 * (Tpoly.eval (enc x.1).length + 4))))
+      (encProd enc encBits) encUnary :=
     ComputableInPolyTime.unary_div' (by realize_ppt) (by realize_ppt)
   exact BPP.Internal.computableInPolyTime_iterate_answerStep_output machine
-    (par := fun x : List Bool × List Bool =>
-      ((6 * (Tpoly.eval x.1.length + 4),
-        x.2.length / (2 * (6 * (Tpoly.eval x.1.length + 4)))), x.2))
-    (count := fun x : List Bool × List Bool => Tpoly.eval x.1.length)
-    (initWord := Prod.fst) (by realize_ppt) (by realize_ppt)
-    (ComputableInPolyTime.fst encBits encBits) (computableInPolyTime_simOracleBPQP hVA)
+    (par := fun x : α × List Bool =>
+      ((6 * (Tpoly.eval (enc x.1).length + 4),
+        x.2.length / (2 * (6 * (Tpoly.eval (enc x.1).length + 4)))), x.2))
+    (count := fun x : α × List Bool => Tpoly.eval (enc x.1).length)
+    (initWord := fun x : α × List Bool => enc x.1) (by realize_ppt) (by realize_ppt)
+    (ComputableInPolyTime.encoding_comp (.fst enc encBits)) (computableInPolyTime_simOracleBPQP hVA)
     (Polynomial.X + Tpoly + 2) fun x i hi => by
-      have hlen : x.1.length ≤ (encProd encBits encBits x).length := by enc_len
-      have hT : Tpoly.eval x.1.length ≤ Tpoly.eval (encProd encBits encBits x).length :=
+      have hlen : (enc x.1).length ≤ (encProd enc encBits x).length := by enc_len
+      have hT : Tpoly.eval (enc x.1).length ≤ Tpoly.eval (encProd enc encBits x).length :=
         Polynomial.monotone_eval Tpoly hlen
       simp only [Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_ofNat]
       omega
@@ -498,68 +344,67 @@ private theorem exists_bpqp_sim_clock (K cA c d Cℓ Dℓ cW dW : ℕ) :
   exact (((QuasipolynomiallyBounded.of_polynomiallyBounded (by fun_prop)).add h1).add
     h2).exists_le_quasipolyBound
 
-/-- **`P^{BPQP} ⊆ BPQP` on `encBits`**: simulating a deterministic polynomial-time oracle
-computation with a `BPQP` oracle stays inside `BPQP`, using majority amplification and the shared
-Zachos replay bound (`BPP.Internal.answerStep_sim_match_bound`). -/
-theorem PWithOracle_subset_BPQP {A : Set (List Bool)} (hA : A ∈ BPQP encBits) :
-    PWithOracle A encBits ⊆ BPQP encBits := by
+/-- **`P^{BPQP} ⊆ BPQP`**: simulating a deterministic polynomial-time oracle computation with a
+`BPQP` oracle stays inside `BPQP` for every instance encoding, using majority amplification and the
+shared Zachos replay bound (`BPP.Internal.answerStep_sim_match_bound`). -/
+theorem PWithOracle_subset_BPQP {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)}
+    (hA : A ∈ BPQP encBits) : PWithOracle A enc ⊆ BPQP enc := by
   classical
   rintro L ⟨f, ⟨program, hcert, hprogram⟩, hL⟩
   obtain ⟨K, hAK⟩ := mem_BPQP_iff.mp hA
-  obtain ⟨VA, cA, hVA_O, hVA_dec⟩ := exists_verifier_of_mem_BPTIME hAK
+  obtain ⟨VA, cA, hVA_O, hVA_dec⟩ :=
+    exists_verifier_of_mem_PromiseBPTIME (ofSet_mem_PromiseBPTIME.mpr hAK)
   obtain ⟨k, m, machine, c, d, hrun⟩ := hcert.exists_fin_run_pure_false
   let Tpoly : Polynomial ℕ := Polynomial.C c * (Polynomial.X + 1) ^ d
   have hTpoly_eval (n : ℕ) : Tpoly.eval n = c * (n + 1) ^ d := by simp [Tpoly]
+  have hVA_pt : ComputableInPolyTime VA (encProd encBits encBits) encBool :=
+    let h := PolyBounded.self
+    hVA_O.computableInPolyTime h h
   obtain ⟨TW, SW, hTW, -, hWsim_O⟩ :=
-    (computableInPolyTime_simVerifierBPQP machine Tpoly
-      (hVA_O.computableInPolyTime (PolyBounded.of_forall_le 1 1 fun _ => by simp)
-        (PolyBounded.of_forall_le 1 1 fun _ => by simp))).exists_computableInO
+    (computableInPolyTime_simVerifierBPQP enc machine Tpoly hVA_pt).exists_computableInO
   obtain ⟨cW, dW, hTW_le⟩ := hTW.exists_le
-  let ν : List Bool → ℕ := fun x => K * (Nat.log 2 (Tpoly.eval x.length + 2) + 1) ^ K
-  have hν_poly : ComputableInPolyTime ν encBits encUnary := by
+  let ν : α → ℕ := fun a => K * (Nat.log 2 (Tpoly.eval (enc a).length + 2) + 1) ^ K
+  have hν_poly : ComputableInPolyTime ν enc encUnary := by
     have _ : ComputableInPolyTime (fun m : ℕ => m ^ K) encUnary encUnary := .unary_pow K
     have _ : ComputableInPolyTime (fun m : ℕ => Nat.log 2 m) encUnary encUnary := .unary_log_two
     realize_ppt [ν]
-  let ℓ : List Bool → ℕ := fun x => 2 * (6 * (Tpoly.eval x.length + 4)) * (cA * 2 ^ ν x + cA)
+  let ℓ : α → ℕ := fun a => 2 * (6 * (Tpoly.eval (enc a).length + 4)) * (cA * 2 ^ ν a + cA)
   obtain ⟨Cℓ, Dℓ, hℓO⟩ := (by realize_ppt : ComputableInPolyTime
-    (fun p : List Bool × ℕ => 2 * (6 * (Tpoly.eval p.1.length + 4)) * (cA * p.2 + cA))
-    (encProd encBits encUnary) encUnary).exists_computableInO_pad hν_poly
+    (fun p : α × ℕ => 2 * (6 * (Tpoly.eval (enc p.1).length + 4)) * (cA * p.2 + cA))
+    (encProd enc encUnary) encUnary).exists_computableInO_pad hν_poly
   obtain ⟨Kout, hKout⟩ := exists_bpqp_sim_clock K cA c d Cℓ Dℓ cW dW
-  have hmatch (x : List Bool) :
-      15 * 2 ^ ℓ x ≤
-        16 * acceptCount (fun p => simVerifierBPQP machine Tpoly VA p == f x) x (ℓ x) := by
-    have htrue_out :
-        ((machine.answerStep fun q => [decide (q.2 ∈ A)])^[Tpoly.eval x.length]
-          (FiniteConfig.init machine.initial x)).tapes.output.headD false = f x := by
-      have hr := hrun x (languageOracle A)
-      simp only [encBits_apply] at hr
-      rw [hprogram x, machine.interpret_run_pure_false, ← hTpoly_eval x.length,
-        show languageOracle A = fun q : Unit × List Bool => [decide (q.2 ∈ A)] from
-          funext fun ⟨_, _⟩ => rfl] at hr
-      simpa only [encBool_apply, List.headD_cons] using congrArg (fun l => l.headD false) hr
-    refine (BPP.Internal.answerStep_sim_match_bound machine x (fun w => decide (w ∈ A))
-      (fun s q => simOracleBPQP VA ((6 * (Tpoly.eval x.length + 4), cA * 2 ^ ν x + cA),
+  have hmatch (a : α) :
+      15 * 2 ^ ℓ a ≤
+        16 * acceptCount (fun p => simVerifierBPQP enc machine Tpoly VA p == f a) a (ℓ a) := by
+    have htrue_out := BPP.Internal.answerStep_headD_of_interpret_run machine
+      (fun w => decide (w ∈ A)) (enc a) (by
+        have hr := hrun a (languageOracle A)
+        rw [hprogram a, ← hTpoly_eval (enc a).length] at hr
+        rwa [show languageOracle A = fun q : Unit × List Bool => [decide (q.2 ∈ A)] from
+          funext fun ⟨_, _⟩ => rfl] at hr)
+    refine (BPP.Internal.answerStep_sim_match_bound machine (enc a) (fun w => decide (w ∈ A))
+      (fun s q => simOracleBPQP VA ((6 * (Tpoly.eval (enc a).length + 4), cA * 2 ^ ν a + cA),
         List.ofFn s) q)
-      (fun s => simVerifierBPQP machine Tpoly VA (x, List.ofFn s))
+      (fun s => simVerifierBPQP enc machine Tpoly VA (a, List.ofFn s))
       (fun s => by
         simp only [simVerifierBPQP, List.length_ofFn,
-          Nat.mul_div_cancel_left (cA * 2 ^ ν x + cA)
-            (show 0 < 2 * (6 * (Tpoly.eval x.length + 4)) by omega)])
+          Nat.mul_div_cancel_left (cA * 2 ^ ν a + cA)
+            (show 0 < 2 * (6 * (Tpoly.eval (enc a).length + 4)) by omega)])
       htrue_out (simOracleBPQP_err_bound hVA_dec le_rfl)).trans_eq ?_
     exact congrArg (16 * Finset.card ·) (Finset.filter_congr fun _ _ => by simp)
-  refine mem_BPQP_iff.mpr ⟨Kout, mem_BPTIME_of_verifier (ℓ := ℓ) (C := 1) hℓO hWsim_O
-    (fun x w hw => ?_) (fun x hx => ?_) (fun x hx => ?_)⟩
-  · have hTWx := hTW_le (x, w)
-    have hlen : (encProd encBits encBits (x, w)).length + 1 = 2 * x.length + 1 + ℓ x + 1 := by
+  refine mem_BPQP_iff.mpr ⟨Kout, ofSet_mem_PromiseBPTIME.mp (mem_PromiseBPTIME_of_verifier
+    (ℓ := ℓ) (C := 1) hℓO hWsim_O (fun a w hw => ?_) (fun a ha => ?_) (fun a ha => ?_))⟩
+  · have hTWa := hTW_le (a, w)
+    have hlen : (encProd enc encBits (a, w)).length + 1 = 2 * (enc a).length + 1 + ℓ a + 1 := by
       enc_len [hw]
-    have hb := hKout x.length
-    simp only [hlen, ← hTpoly_eval x.length, ν, ℓ, encBits_apply] at hTWx hb ⊢
+    have hb := hKout (enc a).length
+    simp only [hlen, ← hTpoly_eval (enc a).length, ν, ℓ] at hTWa hb ⊢
     omega
-  · have hm : 15 * 2 ^ ℓ x ≤ 16 * acceptCount (simVerifierBPQP machine Tpoly VA) x (ℓ x) := by
-      simpa only [(hL x).mp hx, beq_true] using hmatch x
+  · have hm : 15 * 2 ^ ℓ a ≤ 16 * acceptCount (simVerifierBPQP enc machine Tpoly VA) a (ℓ a) := by
+      simpa only [(hL a).mp ha, beq_true] using hmatch a
     omega
-  · have hm := hmatch x
-    have hf : f x = false := Bool.eq_false_iff.mpr (mt (hL x).mpr hx)
+  · have hm := hmatch a
+    have hf : f a = false := Bool.eq_false_iff.mpr (mt (hL a).mpr ha)
     simp only [hf, beq_false] at hm
     omega
 

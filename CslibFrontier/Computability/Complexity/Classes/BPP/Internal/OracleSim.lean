@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 public import CslibFrontier.Foundations.Data.BitString.List
@@ -25,6 +24,17 @@ Internal replay, polynomial-time `answerStep`, single-query majority amplificati
 union-bound lemmas shared by `CslibFrontier.Computability.Complexity.Classes.BPP.Oracle`
 (`BPP^{BPP} = BPP`) and `CslibFrontier.Computability.Complexity.Classes.BPP.Exp`
 (`P^{BPQP} ⊆ BPQP`).
+
+## Main results
+
+* `Cslib.Complexity.BPP.Internal.answerStep_headD_of_interpret_run`: converts a coin-fixed
+  `machine.run` equality against a Boolean oracle into an `answerStep` output-bit equality.
+* `Cslib.Complexity.BPP.Internal.majorityListRows_error_bound`: single-query majority
+  amplification bound over `2 * R` blocks of width `M`.
+* `Cslib.Complexity.BPP.Internal.computableInPolyTime_iterate_answerStep_output`: polynomial-time
+  realization of `count x` steps of `machine.answerStep` with a parameterized Boolean oracle.
+* `Cslib.Complexity.BPP.Internal.answerStep_sim_match_bound`: `N`-step union bound showing the
+  simulated run matches the true oracle output on at least `15 / 16` of coin strings.
 -/
 
 public section
@@ -34,9 +44,20 @@ namespace Cslib.Complexity.BPP.Internal
 open Finset _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
   _root_.Turing.MultiTapePTM
 
+/-- Converts a coin-fixed `machine.run` equality returning `encBool v` under a Boolean oracle `g`
+into the corresponding `answerStep`-iteration output-bit equality. -/
+theorem answerStep_headD_of_interpret_run {k m N : ℕ}
+    (machine : MultiTapePTM k Bool (Fin m) Unit) (g : List Bool → Bool) (w : List Bool) {v : Bool}
+    (hrun : OracleComp.interpret (m := Id) (fun q : Unit × List Bool => [g q.2])
+      (machine.run (pure false) (fun op word => OracleComp.query (op, word)) N w) = encBool v) :
+    ((machine.answerStep fun q => [g q.2])^[N]
+      (FiniteConfig.init machine.initial w)).tapes.output.headD false = v := by
+  rw [machine.interpret_run_pure_false] at hrun
+  simpa only [encBool_apply, List.headD_cons] using congrArg (fun l => l.headD false) hrun
+
 /-- If two Boolean oracles agree on every pending request encountered during the first `N` steps
 of `machine`'s coin-fixed run, then both oracles yield identical configurations after `N` steps. -/
-theorem iterate_answerStep_eq_of_forall_lt {k : ℕ} {Control Operation : Type}
+private theorem iterate_answerStep_eq_of_forall_lt {k : ℕ} {Control Operation : Type}
     [DecidableEq Operation] (machine : MultiTapePTM k Bool Control Operation)
     (g₁ g₂ : List Bool → Bool) (init : FiniteConfig k Bool Control Operation) (N : ℕ)
     (hagree : ∀ i < N,
@@ -88,7 +109,7 @@ theorem majorityListRows_error_bound {e R M : ℕ} (hR : R = 6 * e)
 
 /-- One step of `machine.answerStep` with a polynomial-time parameterized Boolean oracle is
 polynomial-time on `(par, cfg)`. -/
-theorem computableInPolyTime_answerStep_bit {k m : ℕ} {Par : Type} {ePar : Par ↪ List Bool}
+private theorem computableInPolyTime_answerStep_bit {k m : ℕ} {Par : Type} {ePar : Par ↪ List Bool}
     (machine : MultiTapePTM k Bool (Fin m) Unit) {ora : Par → List Bool → Bool}
     (hora : ComputableInPolyTime (fun z : Par × List Bool => ora z.1 z.2)
       (encProd ePar encBits) encBool) :

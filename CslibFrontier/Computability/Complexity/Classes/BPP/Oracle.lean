@@ -303,18 +303,12 @@ theorem BPPWithOracle_eq_BPP {A : Set (List Bool)} (hA : A ∈ BPP encBits) (enc
       simp only [Tpoly, length_encProd, encBits_apply, List.length_ofFn,
         Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_add,
         Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]
-    have htrue_out :
-        ((machine.answerStep (fun q => [decide (q.2 ∈ A)]))^[Tpoly.eval (enc a).length]
-          (FiniteConfig.init machine.initial
-            (encProd enc encBits (a, List.ofFn r)))).tapes.output.headD false =
-          V (a, List.ofFn r) := by
-      have hr := hrun (a, List.ofFn r) (languageOracle A)
-      rw [hprogram (a, List.ofFn r), machine.interpret_run_pure_false, hclock] at hr
-      have hlo : languageOracle A = (fun q : Unit × List Bool => [decide (q.2 ∈ A)]) :=
-        funext fun _ => rfl
-      rw [hlo] at hr
-      have hr' := congrArg (fun w => w.headD false) hr
-      simpa only [encBool_apply, List.headD_cons] using hr'
+    have htrue_out := BPP.Internal.answerStep_headD_of_interpret_run machine
+      (fun w => decide (w ∈ A)) (encProd enc encBits (a, List.ofFn r)) (by
+        have hr := hrun (a, List.ofFn r) (languageOracle A)
+        rw [hprogram (a, List.ofFn r), hclock] at hr
+        rwa [show languageOracle A = (fun q : Unit × List Bool => [decide (q.2 ∈ A)]) from
+          funext fun _ => rfl] at hr)
     exact simVerifier_match_bound machine hVA_dec r htrue_out
   refine ⟨2 * (Polynomial.C 8) ^ 2 * (p + Spoly),
     repeatMajority enc ((Polynomial.C 8) ^ 2) (p + Spoly) Wsim,
