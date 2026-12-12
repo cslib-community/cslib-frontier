@@ -163,12 +163,7 @@ while `fcom` is in state `ValComState.committed b recDel` (independent of `b`). 
   init := pure false
   handle q recDel := pure (fcomCommittedStep q recDel)
 
-/-- Lift a Boolean receipt-delivery flag into the state of `fcomCommittedView`. -/
-@[expose] def fcomCommittedState (recDel : Bool) : fcomCommittedView.State := recDel
-
-/-- Lift a `CommitmentState` into the state of `corruptRouter C (fcom.toProtocol κ C)`. -/
-@[expose] def fcomRouterState (κ : ℕ) (C : Finset (Fin 2)) (s : CommitmentState) :
-    (corruptRouter C (fcom.toProtocol κ C)).State := s
+private def fcomCommittedState (recDel : Bool) : fcomCommittedView.State := recDel
 
 /-- `fcomCommittedView` makes zero oracle calls per activation. -/
 theorem fcomCommittedView_isBounded : fcomCommittedView.IsBounded 0 :=
@@ -485,8 +480,7 @@ functionality view `fcomCommittedView`: initializes `S₁ κ {1}` and runs its a
       Bool) := do
   let st₀ ← (S₁ κ {1}).init
   Machine.closeProgram
-    (fcomCommittedView.runFrom (((S₁ κ {1}).handle (.inr .readCommit)).run st₀)
-      (fcomCommittedState false))
+    (fcomCommittedView.runFrom (((S₁ κ {1}).handle (.inr .readCommit)).run st₀) false)
 
 /-- Post-open opening simulation of `S₁` for `C = {1}` from post-commit state `(st₁, recDel₁)` when
 `fcom` has opened bit `b`. -/
@@ -496,7 +490,7 @@ functionality view `fcomCommittedView`: initializes `S₁ κ {1}` and runs its a
   (Prod.fst ∘ Prod.fst) <$> Machine.closeProgram
     ((corruptRouter ({1} : Finset (Fin 2)) (fcom.toProtocol κ {1})).runFrom
       (liftNet (((S₁ κ {1}).handle (.inr .readOpen)).run st₁))
-      (fcomRouterState κ {1} (.opened b recDel₁)))
+      (ValComState.opened b recDel₁))
 
 /-- If `S₁ κ {1}` has per-activation budget `t`, then `simCommit S₁ κ` makes at most `2 * t`
 queries. -/
@@ -505,7 +499,7 @@ theorem isQueryBounded_simCommit {S₁ : PlainCommitmentSim CommitMsg OpenMsg} {
   (hS.1.bind fun st₀ =>
     (Machine.isQueryBounded_closeProgram
       (Machine.isQueryBounded_runFrom fcomCommittedView_isBounded (hS.2 (.inr .readCommit) st₀)
-        (fcomCommittedState false))).mono (by rw [Nat.mul_one])).mono (by omega)
+        false)).mono (by rw [Nat.mul_one])).mono (by omega)
 
 /-- If `S₁ κ {1}` has per-activation budget `t`, then `simOpen S₁ b κ st₁ recDel₁` makes at most `t`
 queries. -/
@@ -516,7 +510,7 @@ theorem isQueryBounded_simOpen {S₁ : PlainCommitmentSim CommitMsg OpenMsg} {κ
   simpa only [Nat.zero_add, Nat.mul_one, liftNet] using Machine.isQueryBounded_runFrom
     (corruptRouter_fcom_isBounded κ {1})
     (Machine.isQueryBounded_liftRightProgram _ (hS.2 (.inr .readOpen) st₁))
-    (fcomRouterState κ {1} (.opened b recDel₁))
+    (ValComState.opened b recDel₁)
 
 /-- First phase of the Canetti–Fischlin corrupted-committer environment (`C = {0}`), completely
 independent of the target bit `b`: run `simCommit S₁ κ` and, if it produces a commit message `c`,

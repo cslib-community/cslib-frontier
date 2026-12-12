@@ -96,7 +96,7 @@ example :
           | _ => pure (.inl none, ()) }
     (simCommit S 0).eval = PMF.pure ((.inr (.commitMsg (some true)), ()), false) ∧
     (simOpen S true 0 () false).eval = PMF.pure (.inr (.openMsg (some ()))) := by
-  dsimp only [simCommit, simOpen, fcomCommittedState, fcomRouterState]
+  dsimp only [simCommit, simOpen]
   refine ⟨?_, ?_⟩
   · uc_norm [fcomCommittedView, Machine.runFrom, Machine.closeProgram]
   · simp only [StateT.run, liftNet]
