@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.LocalitySensitiveHash
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.Data.List.Dedup
 import CslibFrontier.Probability.EventCount
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
@@ -62,6 +63,10 @@ full-list filtering with a Word-RAM hash dictionary, seed storage, and native `O
 is tracked in #3361.
 
 ## Main definitions
+
+* `BucketTable.build`, `bucketQuery`: compact offset directories and capped bucket search.
+  `bucketQuery_build` transfers the filter analysis to this layout, preserving duplicates.
+  The list implementation makes no sublinear lookup or word-RAM cost claim.
 
 * `Cslib.DataStructure.NearNeighbor.candidates`: unbucketed list of points of `P` colliding with
   `q`, filtered table by table.
@@ -190,6 +195,125 @@ theorem length_take_candidates_le (g : ι → X → Y) {L : ℕ} (s : Fin L → 
     (q : X) : ((candidates g s P q).take T).length ≤ min T (L * P.length) := by
   rw [List.length_take]
   exact min_le_min le_rfl (length_candidates_le g s P q)
+
+/-! ### Stable buckets with explicit start offsets and lengths -/
+
+/-- One row per input occurrence, with directory records `(key, start, length)`. -/
+structure BucketTable (X Y : Type*) where
+  /-- All colliding occurrences are consecutive in the payload. -/
+  rows : List X
+  /-- Offsets are zero-based. -/
+  directory : List (Y × ℕ × ℕ)
+
+namespace BucketTable
+
+private def pack (h : X → Y) : List Y → List X → ℕ → BucketTable X Y
+  | [], P, _ => ⟨P, []⟩
+  | y :: ys, P, start =>
+    let matchesKey := fun x => decide (h x = y)
+    let front := P.filter matchesKey
+    let tail := pack h ys (P.filter fun x => !matchesKey x) (start + front.length)
+    ⟨front ++ tail.rows, (y, start, front.length) :: tail.directory⟩
+
+/-- Sort distinct observed keys by the supplied comparator and partition stably in that order.
+The comparator only affects directory order. -/
+def build (h : X → Y) (P : List X) (le : Y → Y → Bool) : BucketTable X Y :=
+  pack h ((P.map h).dedup.mergeSort le) P 0
+
+private def readSlice (rows : List X) (key : Y) : List (Y × ℕ × ℕ) → List X
+  | [] => []
+  | (y, start, len) :: ys =>
+    if y = key then (rows.drop start).take len else readSlice rows key ys
+
+/-- Read one contiguous slice of the stored table. Missing keys give an empty bucket. -/
+def lookup (t : BucketTable X Y) (key : Y) : List X :=
+  readSlice t.rows key t.directory
+
+private theorem pack_spec (h : X → Y) (keys : List Y) (P : List X) (start : ℕ) :
+    (pack h keys P start).rows.Perm P ∧
+      (pack h keys P start).directory.map Prod.fst = keys := by
+  induction keys generalizing P start with
+  | nil => exact ⟨List.Perm.refl _, rfl⟩
+  | cons y ys ih =>
+    let p := fun x => decide (h x = y)
+    obtain ⟨hr, hd⟩ := ih (P.filter fun x => !p x) (start + (P.filter p).length)
+    exact ⟨(hr.append_left (P.filter p)).trans (List.filter_append_perm p P),
+      congrArg (List.cons y) hd⟩
+
+/-- The payload permutes all input occurrences, and its directory contains exactly the
+sorted distinct keys, hence at most one record per input point. -/
+theorem build_spec (h : X → Y) (P : List X) (le : Y → Y → Bool) :
+    (build h P le).rows.Perm P ∧
+      (build h P le).directory.map Prod.fst = (P.map h).dedup.mergeSort le ∧
+      (build h P le).directory.length ≤ P.length := by
+  obtain ⟨hr, hd⟩ := pack_spec h ((P.map h).dedup.mergeSort le) P 0
+  refine ⟨hr, hd, ?_⟩
+  rw [← List.length_map (f := Prod.fst), build, hd, List.length_mergeSort]
+  exact (List.dedup_sublist _).length_le.trans_eq (List.length_map _)
+
+private theorem readSlice_pack (h : X → Y) (key : Y) (keys : List Y) (P pre : List X)
+    (cover : ∀ x ∈ P, h x ∈ keys) :
+    let t := pack h keys P pre.length
+    readSlice (pre ++ t.rows) key t.directory = P.filter fun x => h x = key := by
+  induction keys generalizing P pre with
+  | nil =>
+    cases P with
+    | nil => rfl
+    | cons x xs => exact False.elim (List.not_mem_nil (cover x (List.mem_cons_self ..)))
+  | cons y ys ih =>
+    let p := fun x => decide (h x = y)
+    let front := P.filter p
+    let rest := P.filter fun x => !p x
+    let t := pack h ys rest (pre.length + front.length)
+    change readSlice (pre ++ (front ++ t.rows)) key
+      ((y, pre.length, front.length) :: t.directory) = _
+    rw [readSlice]
+    by_cases he : y = key
+    · rw [if_pos he, List.drop_left, List.take_left, ← he]
+    rw [if_neg he]
+    have hcover : ∀ x ∈ rest, h x ∈ ys := by
+      intro x hx
+      obtain ⟨hx, hy⟩ := List.mem_filter.mp hx
+      exact (List.mem_cons.mp (cover x hx)).resolve_left (fun hxy => by simp [p, hxy] at hy)
+    have ht := ih rest (pre ++ front) hcover
+    dsimp only at ht
+    rw [List.length_append, List.append_assoc] at ht
+    refine ht.trans ?_
+    rw [show rest = P.filter (fun x => !p x) from rfl, List.filter_filter]
+    apply List.filter_congr
+    intro x _
+    by_cases hx : h x = key
+    · simp [p, hx, Ne.symm he]
+    · simp [hx]
+
+/-- Bucket lookup returns the exact stable filter, even for repeated points. -/
+theorem lookup_build (h : X → Y) (P : List X) (le : Y → Y → Bool) (key : Y) :
+    (build h P le).lookup key = P.filter fun x => h x = key :=
+  readSlice_pack h key ((P.map h).dedup.mergeSort le) P [] fun x hx =>
+    List.mem_mergeSort.mpr (List.mem_dedup.mpr (List.mem_map.mpr ⟨x, hx, rfl⟩))
+
+end BucketTable
+
+/-- Cap the list passed to the distance test after concatenating the addressed buckets. -/
+def bucketPrefix (g : ι → X → Y) {L : ℕ} (s : Fin L → ι) (T : ℕ)
+    (tables : Fin L → BucketTable X Y) (q : X) : List X :=
+  ((List.finRange L).flatMap fun j => (tables j).lookup (g (s j) q)).take T
+
+/-- A distance search over stored tables. Each occurrence counts against the cap. -/
+def bucketQuery (g : ι → X → Y) (far : X → X → Prop) [DecidableRel far] {L : ℕ}
+    (s : Fin L → ι) (T : ℕ) (tables : Fin L → BucketTable X Y) (q : X) : Option X :=
+  (bucketPrefix g s T tables q).find? fun x => !decide (far x q)
+
+/-- The stored-bucket search sends at most `T` points to the distance predicate. -/
+theorem length_bucketPrefix_le (g : ι → X → Y) {L : ℕ} (s : Fin L → ι) (T : ℕ)
+    (tables : Fin L → BucketTable X Y) (q : X) : (bucketPrefix g s T tables q).length ≤ T :=
+  List.length_take_le _ _
+
+/-- Exact coupling of the two searches, including the order and multiplicity of collisions. -/
+theorem bucketQuery_build (g : ι → X → Y) (far : X → X → Prop) [DecidableRel far] {L : ℕ}
+    (s : Fin L → ι) (T : ℕ) (P : List X) (le : Y → Y → Bool) (q : X) :
+    bucketQuery g far s T (fun j => BucketTable.build (g (s j)) P le) q = query g far s T P q := by
+  simp only [bucketQuery, bucketPrefix, BucketTable.lookup_build, query, candidates]
 
 end Structure
 

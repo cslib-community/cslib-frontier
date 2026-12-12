@@ -28,6 +28,9 @@ and native `O(n ^ (1 / c))` query running time remain open in #3361.
 
 ## Main results
 
+* `toOuterMeasure_bucketQuery_bitSampling_eq_none_le` transfers the same failure bound
+  to a directory of stable bucket slices with at most `3 L` distance tests.
+
 * `Cslib.DataStructure.NearNeighbor.rho_one_sub_le`: parameter-exponent step
   `ρ(1 - a, 1 - c a) ≤ 1 / c`.
 * `Cslib.DataStructure.NearNeighbor.toOuterMeasure_query_bitSampling_eq_none_le`: probabilistic
@@ -93,6 +96,24 @@ theorem toOuterMeasure_query_bitSampling_eq_none_le {r c : ℝ} (hr : 0 < r) (hc
   refine toOuterMeasure_query_numTables_eq_none_le (isLocalitySensitive_bitSampling r (c * r))
     (sub_pos.2 ((div_lt_one hd).2 hcr)) ?_ (by linarith [div_pos hr hd]) hx₀ hnear
   linarith [div_lt_div_of_pos_right (by nlinarith : r < c * r) hd]
+
+/-- The bit-sampling guarantee for stored buckets. Directory order is arbitrary, so
+sorting the distinct observed projections preserves the failure bound. The cap charges
+duplicates, both within and across tables. -/
+theorem toOuterMeasure_bucketQuery_bitSampling_eq_none_le {r c : ℝ} (hr : 0 < r) (hc : 1 < c)
+    (hcr : c * r < Fintype.card κ) {P : List (κ → β)} {q x₀ : κ → β} (hx₀ : x₀ ∈ P)
+    (hnear : (hammingDist x₀ q : ℝ) ≤ r) :
+    let k := numHashes P.length (1 - c * r / Fintype.card κ)
+    let L := numTables P.length (1 - r / Fintype.card κ) (1 - c * r / Fintype.card κ)
+    let g := andHash (fun i (z : κ → β) => z i) k
+    ∀ le : (Fin k → β) → (Fin k → β) → Bool,
+      ((PMF.iid (PMF.iid (PMF.uniformOfFintype κ) k) L).toOuterMeasure
+        {s | bucketQuery g (fun x y => c * r ≤ (hammingDist x y : ℝ)) s (3 * L)
+          (fun j => BucketTable.build (g (s j)) P le) q = none}).toReal ≤
+            Real.exp (-1) + 1 / 3 := by
+  intro k L g le
+  simp only [bucketQuery_build]
+  exact toOuterMeasure_query_bitSampling_eq_none_le hr hc hcr hx₀ hnear
 
 /-- Parameter table-count step for bit sampling (#3361): `L < n ^ (1 / c) / (1 - r / d) + 1`. -/
 theorem numTables_bitSampling_lt {r c d : ℝ} (hr : 0 < r) (hc : 1 < c) (hcr : c * r < d)
