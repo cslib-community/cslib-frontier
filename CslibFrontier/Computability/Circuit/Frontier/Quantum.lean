@@ -7,13 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.BoundedFanIn
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BijectiveSubmatrixRobust
+import CslibFrontier.Computability.Circuit.Frontier.BoundedFanIn
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.BijectiveSubmatrixRobust
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 
@@ -31,33 +31,34 @@ families of unconditional quantum two-qubit gate lower bounds over `Cslib.Quantu
    `eventually_abs_quantumCorrelation_hardForm_le_pairBound`,
    `eventually_lt_twoQubitCount_bqp_hardForm_pairBound`). Correlation of single-qubit measurement
    acceptance probability with the nonconstructively chosen bilinear form `hardForm n` decays as
-   `2 ^ (-γ n)` below `1.90001 n` bond-rank-two gates
-   (`CNOT`, `CZ`, `Gate.controlled V`) and `(7 / 4 - ε) n` general `U(4)` gates via
-   `layoutBound_four_one_third` (`A₄ = 1 / 3`).
+   `2 ^ (-γ n)` below `(527773 / 277773 - ε) n ≈ 1.900015 n` bond-rank-two gates (`CNOT`, `CZ`,
+   `Gate.controlled V`) via `layoutBound_pairBound` (`A = 277773 / 1000000`) and `(7 / 4 - ε) n`
+   general `U(4)` gates via `layoutBound_four_one_third` (`A₄ = 1 / 3`).
 2. **`UQP` unbounded-error sign-rank**
    (`eventually_lt_twoQubitCount_uqp_hardForm_of_layoutBound`,
-   `eventually_lt_twoQubitCount_uqp_hardForm_pairBound`). Deciding `hardForm n` with strict threshold
-   `θ` (`θ < prob x ↔ hardForm n x`, with arbitrarily small margin) requires more than
-   `1.45 n` bond-rank-two gates and
-   `(11 / 8 - ε) n` general `U(4)` gates.
+   `eventually_lt_twoQubitCount_uqp_hardForm_pairBound`). Deciding `hardForm n` with strict
+   threshold `θ` (`θ < prob x ↔ hardForm n x`, with arbitrarily small margin) requires more than
+   `(402773 / 277773 - ε) n ≈ 1.450008 n` bond-rank-two gates and `(11 / 8 - ε) n` general `U(4)`
+   gates.
 3. **Quadratic phase-state preparation fidelity decay**
    (`eventually_fidelity_phaseState_hardMatrix_le_of_layoutBound`,
    `eventually_fidelity_phaseState_hardMatrix_le_pairBound`). Squared overlap
    `‖⟪ψ_{hardMatrix n}, C |x₀⟩⟫‖²` with the `n`-qubit computational-basis phase state of the
    nonconstructively chosen `hardMatrix n` decays as `2 ^ (-γ n)` below
-   `2.80003 n` bond-rank-two gates and
-   `(5 / 2 - ε) n` general `U(4)` gates.
+   `(777773 / 277773 - ε) n ≈ 2.800031 n` bond-rank-two gates and `(5 / 2 - ε) n` general `U(4)`
+   gates.
 4. **Reversible and quantum `𝔽₂` linear synthesis**
    (`eventually_lt_twoQubitCount_linear_of_layoutBound`,
-   `eventually_lt_twoQubitCount_linear_pairBound`). Coherently computing the nonconstructively chosen
-   invertible submatrix-robust linear bijection `boolMulVec (robustBijectiveMatrix n)` requires more
-   than `4.60006 n` bond-rank-two gates and
-   `(4 - ε) n` general `U(4)` gates, with clean ancillas restored exactly.
+   `eventually_lt_twoQubitCount_linear_pairBound`). Coherently computing the nonconstructively
+   chosen invertible submatrix-robust linear bijection `boolMulVec (robustBijectiveMatrix n)`
+   requires more than `(1277773 / 277773 - ε) n ≈ 4.600062 n` bond-rank-two gates and `(4 - ε) n`
+   general `U(4)` gates, with clean ancillas restored exactly.
 
-For bond rank two, `layoutBound_pairBound` gives `A = 277773 / 1000000`. The four
-coefficients `1 + 1 / (k A)` for `k = 4, 8, 2, 1` strictly exceed the displayed values,
-so the stated rational bounds absorb the layout slack. General two-qubit gates still use
-the degree-four layout.
+For bond rank two, `layoutBound_pairBound` gives `A = 277773 / 1000000`, yielding the exact
+rational thresholds `1 + 1 / (k A)` for `k = 4, 8, 2, 1` (strictly improving on the
+median-switched `layoutBound_switched` bounds `1.893993 n`, `1.446996 n`, `2.787986 n`, and
+`4.575972 n`, which remain available alongside them). General two-qubit gates continue to use the
+degree-four layout `layoutBound_four_one_third`.
 
 The active-qubit wire-segment tensor network compiler and the four quantum frontier lower-bound
 families developed here and in `CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork`
@@ -78,19 +79,19 @@ are original to this library.
   `Cslib.Circuits.Frontier.eventually_abs_quantumCorrelation_hardForm_le_pairBound`,
   `Cslib.Circuits.Frontier.eventually_abs_quantumCorrelation_hardForm_le_twoLocal`,
   `Cslib.Circuits.Frontier.eventually_lt_twoQubitCount_bqp_hardForm_pairBound`: `BQP` single-qubit
-  measurement correlation decay and decision bounds (`1.90001 n` / `1.75 n`).
+  measurement correlation decay and decision bounds (`527773 / 277773 ≈ 1.900015 n` / `1.75 n`).
 * `Cslib.Circuits.Frontier.eventually_lt_twoQubitCount_uqp_hardForm_of_layoutBound`,
   `Cslib.Circuits.Frontier.eventually_lt_twoQubitCount_uqp_hardForm_pairBound`,
   `Cslib.Circuits.Frontier.eventually_lt_twoQubitCount_uqp_hardForm_twoLocal`: `UQP` unbounded-error
-  sign-rank lower bounds (`1.45 n` / `1.375 n`).
+  sign-rank lower bounds (`402773 / 277773 ≈ 1.450008 n` / `1.375 n`).
 * `Cslib.Circuits.Frontier.eventually_fidelity_phaseState_hardMatrix_le_of_layoutBound`,
   `Cslib.Circuits.Frontier.eventually_fidelity_phaseState_hardMatrix_le_pairBound`,
   `Cslib.Circuits.Frontier.eventually_fidelity_phaseState_hardMatrix_le_twoLocal`: quadratic phase
-  state preparation fidelity decay (`2.80003 n` / `2.5 n`).
+  state preparation fidelity decay (`777773 / 277773 ≈ 2.800031 n` / `2.5 n`).
 * `Cslib.Circuits.Frontier.eventually_lt_twoQubitCount_linear_of_layoutBound`,
   `Cslib.Circuits.Frontier.eventually_lt_twoQubitCount_linear_pairBound`,
   `Cslib.Circuits.Frontier.eventually_lt_twoQubitCount_linear_twoLocal`: reversible and quantum
-  linear synthesis lower bounds (`4.60006 n` / `4 n`).
+  linear synthesis lower bounds (`1277773 / 277773 ≈ 4.600062 n` / `4 n`).
 
 ## References
 
@@ -464,7 +465,7 @@ private theorem eventually_hardMatrix_sq_le_of_layoutBound {d : ℕ}
     real_log [hgt, hcut_le P]
   cast_linarith [(Real.rpow_lt_rpow_left_iff one_lt_two).mp hlt]
 
-/-! #### 1. `BQP` single-qubit measurement correlation decay (`1.893993 n` / `1.75 n`) -/
+/-! #### 1. `BQP` single-qubit measurement correlation decay (`1.900015 n` / `1.75 n`) -/
 
 /-- **`BQP` correlation decay with `hardForm n` under `LayoutBound d A` (`d ∈ {3, 4}`).**
 For any `ε > 0`, there is `γ > 0` such that for all large `n`, every quantum circuit `C` on ANY
@@ -523,8 +524,7 @@ theorem eventually_abs_quantumCorrelation_hardForm_le_189399 {ε : ℝ} (hε : 0
     (hsize.trans (rat_sub_mul_le_switched (k := 4) (by norm_num) n (by ring) (by norm_num)))⟩
 
 private theorem eventually_lt_twoQubitCount_bqp_hardForm_of_decay {a : ℝ}
-    (h :
-    ∃ γ : ℝ, 0 < γ ∧ ∀ᶠ n in atTop,
+    (h : ∃ γ : ℝ, 0 < γ ∧ ∀ᶠ n in atTop,
       ∀ (N : ℕ) (e : Fin n ↪ Fin N) (q_out : Fin N) (x₀ : Fin N → Bool) (C : Quantum.Circuit N),
       AllBondRankTwo C →
       (twoQubitCount C : ℝ) ≤ a * n →
@@ -573,30 +573,34 @@ theorem eventually_lt_twoQubitCount_bqp_hardForm_switched {ε : ℝ} (hε : 0 < 
   eventually_lt_twoQubitCount_bqp_hardForm_of_decay
     (eventually_abs_quantumCorrelation_hardForm_le_switched hε)
 
-/-- Correlation decays exponentially below `1.90001 n` bond-rank-two gates. -/
-theorem eventually_abs_quantumCorrelation_hardForm_le_pairBound :
+/-- **Matched-pair `BQP` correlation decay (`527773 / 277773 ≈ 1.900015 n`).** Below
+`(527773 / 277773 - ε) n` bond-rank-two two-qubit gates (with unlimited ancillas `N` and unlimited
+single-qubit `U(2)` gates), single-qubit measurement correlation with `hardForm n` decays
+exponentially as `2 ^ (-γ n)`. Original to this library (via `layoutBound_pairBound`). -/
+theorem eventually_abs_quantumCorrelation_hardForm_le_pairBound {ε : ℝ} (hε : 0 < ε) :
     ∃ γ : ℝ, 0 < γ ∧ ∀ᶠ n in atTop,
       ∀ (N : ℕ) (e : Fin n ↪ Fin N) (q_out : Fin N) (x₀ : Fin N → Bool) (C : Quantum.Circuit N),
       AllBondRankTwo C →
-      (twoQubitCount C : ℝ) ≤ (190001 / 100000 : ℝ) * n →
+      (twoQubitCount C : ℝ) ≤ (527773 / 277773 - ε) * n →
         |quantumCorrelation {x | hardForm n x} (quantumAcceptProb C q_out e x₀)| ≤
           (2 : ℝ) ^ (-γ * n) := by
-  have hε : 0 < 1 + 1 / (4 * (2 * Gaussian.PairBound.pairBoundCoefficient)) -
-      190001 / 100000 := by norm_num [Gaussian.PairBound.pairBoundCoefficient]
-  have h := eventually_abs_quantumCorrelation_hardForm_le_of_layoutBound (Or.inl rfl)
+  rw [show (527773 / 277773 : ℝ) = 1 + 1 / (4 * (2 * Gaussian.PairBound.pairBoundCoefficient)) by
+    norm_num [Gaussian.PairBound.pairBoundCoefficient]]
+  exact eventually_abs_quantumCorrelation_hardForm_le_of_layoutBound (Or.inl rfl)
     (mul_pos two_pos Gaussian.PairBound.pairBoundCoefficient_pos) layoutBound_pairBound hε
-  rw [sub_sub_cancel] at h
-  exact h
 
-/-- Bounded-error decision requires more than `1.90001 n` bond-rank-two gates. -/
-theorem eventually_lt_twoQubitCount_bqp_hardForm_pairBound :
+/-- **Matched-pair bounded-error `BQP` decision lower bound (`527773 / 277773 ≈ 1.900015 n`).**
+Any bond-rank-two quantum circuit `C` deciding `hardForm n` with acceptance probability `≥ 2 / 3`
+on `true` inputs and `≤ 1 / 3` on `false` inputs requires more than `(527773 / 277773 - ε) n`
+two-qubit gates. Original to this library (via `layoutBound_pairBound`). -/
+theorem eventually_lt_twoQubitCount_bqp_hardForm_pairBound {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∀ (N : ℕ) (e : Fin n ↪ Fin N) (q_out : Fin N) (x₀ : Fin N → Bool)
       (C : Quantum.Circuit N), AllBondRankTwo C →
       (∀ x, if hardForm n x then 2 / 3 ≤ quantumAcceptProb C q_out e x₀ x
         else quantumAcceptProb C q_out e x₀ x ≤ 1 / 3) →
-        (190001 / 100000 : ℝ) * n < twoQubitCount C :=
+        (527773 / 277773 - ε) * n < twoQubitCount C :=
   eventually_lt_twoQubitCount_bqp_hardForm_of_decay
-    eventually_abs_quantumCorrelation_hardForm_le_pairBound
+    (eventually_abs_quantumCorrelation_hardForm_le_pairBound hε)
 
 /-- **Unconditional general two-local `U(4)` `BQP` correlation decay below `(7 / 4 - ε) n` gates**
 via `layoutBound_four_one_third` (`A₄ = 1 / 3`). -/
@@ -611,7 +615,7 @@ theorem eventually_abs_quantumCorrelation_hardForm_le_twoLocal {ε : ℝ} (hε :
   exact eventually_abs_quantumCorrelation_hardForm_le_of_layoutBound (Or.inr rfl) (by norm_num)
     layoutBound_four_one_third hε
 
-/-! #### 2. `UQP` unbounded-error sign-rank bounds (`1.446996 n` / `1.375 n`) -/
+/-! #### 2. `UQP` unbounded-error sign-rank bounds (`1.450008 n` / `1.375 n`) -/
 
 /-- **`UQP` unbounded-error lower bound on `hardForm n` under `LayoutBound d A` (`d ∈ {3, 4}`).**
 Every quantum circuit `C` deciding the nonconstructively chosen bilinear form `hardForm n`
@@ -664,19 +668,18 @@ theorem eventually_lt_twoQubitCount_uqp_hardForm_switched {ε : ℝ} (hε : 0 < 
   exact eventually_lt_twoQubitCount_uqp_hardForm_of_layoutBound (Or.inl rfl)
     (mul_pos two_pos Switched.switchedCoefficient_pos) layoutBound_switched hε
 
-/-- Unbounded-error decision requires more than `1.45 n` bond-rank-two gates. -/
-theorem eventually_lt_twoQubitCount_uqp_hardForm_pairBound :
+/-- **Matched-pair `UQP` unbounded-error lower bound (`402773 / 277773 ≈ 1.450008 n`).** Original
+to this library (via `layoutBound_pairBound`). -/
+theorem eventually_lt_twoQubitCount_uqp_hardForm_pairBound {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∀ (N : ℕ) (e : Fin n ↪ Fin N) (q_out : Fin N) (x₀ : Fin N → Bool) (θ : ℝ)
       (C : Quantum.Circuit N), AllBondRankTwo C →
       (∀ x, if hardForm n x then θ < quantumAcceptProb C q_out e x₀ x
         else quantumAcceptProb C q_out e x₀ x < θ) →
-        (29 / 20 : ℝ) * n < twoQubitCount C := by
-  have hε : 0 < 1 + 1 / (8 * (2 * Gaussian.PairBound.pairBoundCoefficient)) -
-      29 / 20 := by norm_num [Gaussian.PairBound.pairBoundCoefficient]
-  have h := eventually_lt_twoQubitCount_uqp_hardForm_of_layoutBound (Or.inl rfl)
+        (402773 / 277773 - ε) * n < twoQubitCount C := by
+  rw [show (402773 / 277773 : ℝ) = 1 + 1 / (8 * (2 * Gaussian.PairBound.pairBoundCoefficient)) by
+    norm_num [Gaussian.PairBound.pairBoundCoefficient]]
+  exact eventually_lt_twoQubitCount_uqp_hardForm_of_layoutBound (Or.inl rfl)
     (mul_pos two_pos Gaussian.PairBound.pairBoundCoefficient_pos) layoutBound_pairBound hε
-  rw [sub_sub_cancel] at h
-  exact h
 
 /-- **Rational `(1.44699 - ε) n` `UQP` unbounded-error lower bound** on `hardForm n`. -/
 theorem eventually_lt_twoQubitCount_uqp_hardForm_144699 {ε : ℝ} (hε : 0 < ε) :
@@ -701,7 +704,7 @@ theorem eventually_lt_twoQubitCount_uqp_hardForm_twoLocal {ε : ℝ} (hε : 0 < 
   exact eventually_lt_twoQubitCount_uqp_hardForm_of_layoutBound (Or.inr rfl) (by norm_num)
     layoutBound_four_one_third hε
 
-/-! #### 3. Quadratic phase-state preparation fidelity decay (`2.787986 n` / `2.5 n`) -/
+/-! #### 3. Quadratic phase-state preparation fidelity decay (`2.800031 n` / `2.5 n`) -/
 
 /-- **Quadratic phase-state preparation fidelity decay under `LayoutBound d A` (`d ∈ {3, 4}`).**
 Below `(1 + 1 / (2 A) - ε) n` two-qubit gates (with unlimited ancillas `N` and unlimited
@@ -735,18 +738,17 @@ theorem eventually_fidelity_phaseState_hardMatrix_le_switched {ε : ℝ} (hε : 
   exact eventually_fidelity_phaseState_hardMatrix_le_of_layoutBound (Or.inl rfl)
     (mul_pos two_pos Switched.switchedCoefficient_pos) layoutBound_switched hε
 
-/-- Phase-state fidelity decays exponentially below `2.80003 n` bond-rank-two gates. -/
-theorem eventually_fidelity_phaseState_hardMatrix_le_pairBound :
+/-- **Matched-pair quadratic phase-state preparation fidelity decay
+(`777773 / 277773 ≈ 2.800031 n`).** Original to this library (via `layoutBound_pairBound`). -/
+theorem eventually_fidelity_phaseState_hardMatrix_le_pairBound {ε : ℝ} (hε : 0 < ε) :
     ∃ γ : ℝ, 0 < γ ∧ ∀ᶠ n in atTop, ∀ (N : ℕ) (e : Fin n ↪ Fin N) (x₀ : Fin N → Bool)
       (C : Quantum.Circuit N), AllBondRankTwo C →
-      (twoQubitCount C : ℝ) ≤ (280003 / 100000 : ℝ) * n →
+      (twoQubitCount C : ℝ) ≤ (777773 / 277773 - ε) * n →
         ‖inner ℂ (phaseState (hardMatrix n) e x₀) (C.run x₀)‖ ^ 2 ≤ (2 : ℝ) ^ (-γ * n) := by
-  have hε : 0 < 1 + 1 / (2 * (2 * Gaussian.PairBound.pairBoundCoefficient)) -
-      280003 / 100000 := by norm_num [Gaussian.PairBound.pairBoundCoefficient]
-  have h := eventually_fidelity_phaseState_hardMatrix_le_of_layoutBound (Or.inl rfl)
+  rw [show (777773 / 277773 : ℝ) = 1 + 1 / (2 * (2 * Gaussian.PairBound.pairBoundCoefficient)) by
+    norm_num [Gaussian.PairBound.pairBoundCoefficient]]
+  exact eventually_fidelity_phaseState_hardMatrix_le_of_layoutBound (Or.inl rfl)
     (mul_pos two_pos Gaussian.PairBound.pairBoundCoefficient_pos) layoutBound_pairBound hε
-  rw [sub_sub_cancel] at h
-  exact h
 
 /-- **Rational `(2.78798 - ε) n` phase-state preparation fidelity decay.** -/
 theorem eventually_fidelity_phaseState_hardMatrix_le_278798 {ε : ℝ} (hε : 0 < ε) :
@@ -769,7 +771,7 @@ theorem eventually_fidelity_phaseState_hardMatrix_le_twoLocal {ε : ℝ} (hε : 
   exact eventually_fidelity_phaseState_hardMatrix_le_of_layoutBound (Or.inr rfl) (by norm_num)
     layoutBound_four_one_third hε
 
-/-! #### 4. Reversible and quantum linear synthesis (`4.575972 n` / `4 n`) -/
+/-! #### 4. Reversible and quantum linear synthesis (`4.600062 n` / `4 n`) -/
 
 /-- **Reversible and quantum linear synthesis lower bound under `LayoutBound d A` (`d ∈ {3, 4}`).**
 Every quantum circuit `C` on ANY number of qubits `N` (with unlimited clean ancillas restored to
@@ -816,19 +818,20 @@ theorem eventually_lt_twoQubitCount_linear_switched {ε : ℝ} (hε : 0 < ε) :
   exact eventually_lt_twoQubitCount_linear_of_layoutBound (Or.inl rfl)
     (mul_pos two_pos Switched.switchedCoefficient_pos) layoutBound_switched hε
 
-/-- Clean linear synthesis requires more than `4.60006 n` bond-rank-two gates. -/
-theorem eventually_lt_twoQubitCount_linear_pairBound :
+/-- **Matched-pair reversible and quantum linear synthesis lower bound
+(`1277773 / 277773 ≈ 4.600062 n`).** Synthesizing `boolMulVec (robustBijectiveMatrix n)` using
+bond-rank-two two-qubit gates plus arbitrary free single-qubit `U(2)` gates and clean ancillas
+requires more than `(1277773 / 277773 - ε) n` two-qubit gates. Original to this library (via
+`layoutBound_pairBound`). -/
+theorem eventually_lt_twoQubitCount_linear_pairBound {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∀ (N : ℕ) (e : Fin n ↪ Fin N) (x₀ : Fin N → Bool)
       (C : Quantum.Circuit N), AllBondRankTwo C →
       (∀ x, C.run (Quantum.glue e x x₀) =
         Quantum.ket (Quantum.glue e (boolMulVec (robustBijectiveMatrix n) x) x₀)) →
-        (460006 / 100000 : ℝ) * n < twoQubitCount C := by
-  have hε : 0 < 1 + 1 / (2 * Gaussian.PairBound.pairBoundCoefficient) -
-      460006 / 100000 := by norm_num [Gaussian.PairBound.pairBoundCoefficient]
-  have h := eventually_lt_twoQubitCount_linear_of_layoutBound (Or.inl rfl)
+        (1277773 / 277773 - ε) * n < twoQubitCount C := by
+  rw [← Gaussian.PairBound.one_add_inv_two_mul_pairBoundCoefficient]
+  exact eventually_lt_twoQubitCount_linear_of_layoutBound (Or.inl rfl)
     (mul_pos two_pos Gaussian.PairBound.pairBoundCoefficient_pos) layoutBound_pairBound hε
-  rw [sub_sub_cancel] at h
-  exact h
 
 /-- **Rational `(4.57597 - ε) n` reversible and quantum linear synthesis lower bound.** -/
 theorem eventually_lt_twoQubitCount_linear_457597 {ε : ℝ} (hε : 0 < ε) :
