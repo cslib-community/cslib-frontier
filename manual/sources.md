@@ -3882,6 +3882,14 @@ Its instrumented run links the evaluator structurally to the source ledger of th
 The module does not cover floating-point conversion.
 Its separate final-scaling bound permits equality at `2^126` for `x = 0`, `ccs = 1`; the module does not claim the reference implementation's endpoint representability or the comment's empirical `2^-50` error observation.
 
+<a id="falzonathanasiouhetzkostermarkatou2026"></a>
+## falzonathanasiouhetzkostermarkatou2026
+
+Francesca Falzon, Andreas Athanasiou, Laura Hetz, Tjitske Ollie Koster, and Evangelia Anna Markatou.
+"Fuzzy Private Set Intersection with Large Databases via Locality-Sensitive Hashing."
+Cryptology ePrint Archive, Paper 2026/2953, 2026 (bibliography key `FalzonAthanasiouHetzKosterMarkatou2026`). https://eprint.iacr.org/2026/2953 . Bibliographic metadata and the open abstract were checked against the IACR ePrint record on 2026-12-11 UTC (LSH combined with compact filters as a fuzzy probabilistic data structure, with OPRF and PIR for the unbalanced setting); the full PDF sits behind an anti-bot challenge and was not opened, so internal theorem, section or page locators are not claimed.
+Motivated the original ideal-OPRF hybrid analysis in [LSHFilterFPSI.lean](../CslibFrontier/Crypto/Protocols/LSHFilterFPSI.lean) (`idealOPRFExecution`: banded LSH, per-band ideal OPRF permutation, partitioned Bloom filters; false-negative and false-positive bounds and exact server-view simulation (client privacy)), which is not a statement of the paper's theorems.
+
 <a id="feffermankimmel2018"></a>
 ## feffermankimmel2018
 

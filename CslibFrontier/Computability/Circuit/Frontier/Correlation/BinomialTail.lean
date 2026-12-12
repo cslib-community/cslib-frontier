@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.CutMultiplicity
 public import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
