@@ -334,7 +334,8 @@ private theorem classicalRun_copyInCodes_inputState_props {N n W S Q : ℕ} (hnW
       rw [hsub, Nat.add_comm (q.val * (W + S + 5)) i.val, Nat.add_mul_mod_self_right,
         Nat.mod_eq_of_lt (by omega : i.val < W + S + 5),
         readBit_inputState_of_le (by simp only [List.length_append, hx, regOff, copyBase]; omega),
-        readBit_inputState hlen_xb, Bool.false_xor, readBit_inputState (by omega),
+        readBit_inputState hlen_xb, Bool.false_xor,
+        ← readBit_fin (inputState W x), readBit_inputState (by omega),
         List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
         List.getElem?_append_left (by omega)]
     · dsimp only [X]
@@ -509,9 +510,8 @@ theorem acceptProb_singleCodes {n W S : ℕ} (hW : 0 < W) (hnW : n ≤ W) {bits 
   rw [Finset.sum_eq_single (fun _ => true)]
   · rw [Fin.prod_univ_one, hXprops.1 0]
     simp only [↓reduceIte, one_mul]
-    rfl
   · intro b _ hb
-    have hb0 : b ⟨0, by decide⟩ = false := by
+    have hb0 : b 0 = false := by
       by_contra h
       exact hb (funext fun q => by fin_cases q; simpa using h)
     simp [hb0]
@@ -562,11 +562,11 @@ private theorem thresholdPost_accepting_iff {n W S Q t : ℕ}
     lt_of_le_of_lt (Nat.zero_le _) ctrBase_lt_thresholdWidth
   rw [mem_accepting h0, ← readBit_fin (classicalRun _ Y) ⟨0, h0⟩]
   change readBit (classicalRun _ Y) 0 = true ↔ _
-  dsimp only [thresholdAnswer]
   rw [classicalRun_append,
     readBit_classicalRun_swapCodes (lt_of_le_of_lt (Nat.zero_le _) ctrBase_lt_thresholdAnswer)
-      thresholdAnswer_lt_width,
-    (Counter.readBit_classicalRun_codes hsrc_lt le_rfl Y hYhigh).2 t (by omega), hcnt]
+      thresholdAnswer_lt_width]
+  dsimp only [thresholdAnswer]
+  rw [(Counter.readBit_classicalRun_codes hsrc_lt le_rfl Y hYhigh).2 t (by omega), hcnt]
 
 /-- **Exact `Q`-copy threshold universal simulation**: running `thresholdCodes n W S Q t` on
 `x ++ bits` yields the probability that strictly more than `t` of `Q` independent runs of
@@ -608,7 +608,6 @@ theorem acceptProb_thresholdCodes {n W S Q t : ℕ} (hW : 0 < W) (hnW : n ≤ W)
   · simp only [hb, ↓reduceIte, one_mul]
     refine Finset.prod_congr rfl fun q _ => ?_
     rw [hXprops.1 q]
-    rfl
   · simp only [hb, ↓reduceIte, zero_mul]
 
 private theorem trial_nonneg {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (c : Bool) :
@@ -785,7 +784,7 @@ theorem eval_codes_embedState_apply {N witOff regOff hAncOff sc0 W S : ℕ}
     split_ifs <;> ring
   refine Eq.trans (Finset.sum_congr rfl fun z _ => hterm z) ?_
   split_ifs with hc
-  · rw [← Finset.mul_sum, mul_comm s _, ← mul_assoc, mul_comm _ (s ^ _)]
+  · rw [← Finset.mul_sum]
     congr 1
     conv_rhs => rw [← sum_smul_ket ψ, map_sum, WithLp.ofLp_sum, Finset.sum_apply]
     simp only [map_smul, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul]
@@ -860,7 +859,7 @@ theorem measureProb_codes_embedState_swap {N witOff regOff hAncOff sc0 W S : ℕ
       u ⟨0, hW⟩ = true) from Finset.ext fun u => by simp [mem_accepting hW],
     Finset.sum_filter]
   refine Finset.sum_congr rfl fun u _ => ?_
-  cases hu : u ⟨0, hW⟩ <;> simp [hu, C]
+  cases u ⟨0, hW⟩ <;> simp [C]
 
 /-- Specialization of `measureProb_codes_embedState_swap` to `encodeCircuit W S gs`. -/
 theorem measureProb_codes_embedState_swap_encodeCircuit {N witOff regOff hAncOff sc0 W S : ℕ}
@@ -900,31 +899,28 @@ open UniversalSim
 theorem acceptProb_appendNot (V : UniformVerifierFamily) (x : List Bool)
     (ψ : Qubits (V.witnessLength x.length)) :
     V.appendNot.acceptProb x ψ = ‖ψ‖ ^ 2 - V.acceptProb x ψ := by
-  set n := x.length
-  set m := V.width n
-  have hm : 0 < m := V.width_pos n
-  obtain ⟨g, hg⟩ : ∃ g, GateCode.toPlacedGate? m ⟨false, 0, []⟩ = some g :=
+  have hm : 0 < V.width x.length := V.width_pos x.length
+  obtain ⟨g, hg⟩ : ∃ g, GateCode.toPlacedGate? (V.width x.length) ⟨false, 0, []⟩ = some g :=
     Option.isSome_iff_exists.mp (GateCode.isSome_toPlacedGate?_iff.mpr (by simp [WellFormed, hm]))
-  let flip : (Fin m → Bool) → Fin m → Bool := fun y => Function.update y ⟨0, hm⟩ (!y ⟨0, hm⟩)
+  let flip : (Fin (V.width x.length) → Bool) → Fin (V.width x.length) → Bool :=
+    fun y => Function.update y ⟨0, hm⟩ (!y ⟨0, hm⟩)
   have hflip : Function.Involutive flip := fun y => funext fun j => by
     by_cases hj : j = ⟨0, hm⟩ <;> simp [flip, hj]
-  have hket (z : Fin m → Bool) : g.eval (ket z) = ket (flip z) := by
+  have hket (z : Fin (V.width x.length) → Bool) : g.eval (ket z) = ket (flip z) := by
     simpa only [List.all_nil, Bool.xor_true] using GateCode.eval_toPlacedGate_ket hg hm z
-  set φ := Circuit.eval (Circuit.ofCodes m (V.gates n))
-    (embedState (V.witnessQubits n) (inputState m x) ψ)
+  have hg1 : Circuit.ofCodes (V.width x.length) [⟨false, 0, []⟩] = [g] := by
+    simp [Circuit.ofCodes, hg]
+  unfold UniformVerifierFamily.acceptProb
+  dsimp only [appendNot, UniformCircuitFamily.appendNot, witnessQubits]
+  rw [Circuit.ofCodes_append, Circuit.eval_append, hg1, Circuit.eval_cons, Circuit.eval_nil]
+  set φ := Circuit.eval (Circuit.ofCodes (V.width x.length) (V.gates x.length))
+    (embedState (blockEmb x.length (V.add_witnessLength_le x.length))
+      (inputState (V.width x.length) x) ψ)
   have happly := g.eval_apply_of_involutive hflip hket φ
-  have hwidth : V.appendNot.width n = m := rfl
-  have hgates : V.appendNot.gates n = V.gates n ++ [⟨false, 0, []⟩] := rfl
-  have hwq : V.appendNot.witnessQubits n = V.witnessQubits n := rfl
-  have hg1 : Circuit.ofCodes m [⟨false, 0, []⟩] = [g] := by simp [Circuit.ofCodes, hg]
   have hnorm : ‖φ‖ = ‖ψ‖ := by
     rw [LinearIsometryEquiv.norm_map, LinearIsometry.norm_map]
-  have hcompl := measureProb_compl φ (accepting m)
+  have hcompl := measureProb_compl φ (accepting (V.width x.length))
   rw [hnorm] at hcompl
-  unfold UniformVerifierFamily.acceptProb
-  rw [show x.length = n from rfl, hwidth, hgates, hwq, Circuit.ofCodes_append, Circuit.eval_append,
-    hg1, Circuit.eval_cons, Circuit.eval_nil]
-  change measureProb (g.eval φ) (accepting m) = ‖ψ‖ ^ 2 - measureProb φ (accepting m)
   rw [← hcompl]
   simp only [measureProb, happly]
   refine Finset.sum_nbij' flip flip (fun y hy => ?_) (fun y hy => ?_) (fun y _ => hflip y)

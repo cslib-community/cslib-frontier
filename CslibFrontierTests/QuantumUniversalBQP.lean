@@ -47,8 +47,9 @@ example : validCircuit 2 1 [] = false := by decide
 private theorem acceptProb_nil_cons {w : ℕ} (hw : 0 < w) (b : Bool) :
     Quantum.acceptProb w [] [b] = if b then 1 else 0 := by
   unfold Quantum.acceptProb
-  simp [Circuit.ofCodes_nil, Circuit.run, Circuit.eval_nil, measureProb_ket,
+  simp only [Circuit.ofCodes_nil, Circuit.run, Circuit.eval_nil, measureProb_ket,
     mem_accepting hw, inputState]
+  cases b <;> rfl
 
 -- Exact single-copy simulation of a NOT gate on qubit `0` starting from `|0⟩` gives `1`.
 example :
