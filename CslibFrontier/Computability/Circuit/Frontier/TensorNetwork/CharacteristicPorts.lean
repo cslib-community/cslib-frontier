@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SpectralPorts
 public import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Rat.Cast.CharZero
 
 /-!
 # Library ports of a characteristic
@@ -45,9 +44,9 @@ passing the library's test also pass the paper's: library ports give the paper's
 converse is not known here: failure of the library test does not show that the characteristic has
 no ports in the paper's sense, so the no-ports branch of [Anonymous][Anonymous2026MonotoneCNF]
 cannot be entered from `¬HasCharPorts p` without that comparison, which stays open in #8623. The
-paper also proves that `𝒳_χ` depends only on `χ`; for the library predicate the prime field suffices, since each
-extension-field spectral point restricts to the prime field without changing wire prices.
-Descent from an arbitrary extension to the prime field is a separate question.
+paper also proves that `𝒳_χ` depends only on `χ`; for the library predicate the prime field
+suffices, since each extension-field spectral point restricts to the prime field without changing
+wire prices. Descent from an arbitrary extension to the prime field remains open in #8623.
 
 ## Main definitions
 
@@ -127,7 +126,7 @@ private theorem hasCharPorts_of_embeddings {p : ℕ} {K : Type} [Field K] (h : H
   obtain ⟨D, dD, nD, b, hb, h⟩ := h
   refine (hasCharPorts_iff p).2 ⟨D, dD, nD, b, hb, fun n => ?_⟩
   obtain ⟨V, fV, nV, G, hv, hG⟩ := h n
-  exact ⟨V, fV, nV, G, hv, fun L _ _ => hG.of_ringHom G K (emb L)⟩
+  exact ⟨V, fV, nV, G, hv, fun L _ _ => hG.of_ringHom (emb L)⟩
 
 /-- In positive prime characteristic, testing library ports over the prime field suffices
 for all fields simultaneously, without changing the graph family or Poincaré constant. -/

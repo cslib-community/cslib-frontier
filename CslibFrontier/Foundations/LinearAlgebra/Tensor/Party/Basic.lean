@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Field.Defs
-public import Mathlib.Algebra.Ring.Hom.Defs
 public import Mathlib.Algebra.Order.Monoid.Unbundled.Defs
+public import Mathlib.Algebra.Ring.Hom.Defs
 public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
@@ -49,6 +49,7 @@ of size `r` and the wire `wire K n p q` of dimension `n` between two parties.
 * `Cslib.PartyTensor.localApply`: one linear map on each leg, applied to an array.
 * `Cslib.PartyTensor.prod`, `Cslib.PartyTensor.push`, `Cslib.PartyTensor.unit`,
   `Cslib.PartyTensor.wire`: products of families, push-forwards, unit tensors and wires.
+* `Cslib.PartyTensor.mapEntries`: changing coefficients along a map.
 * `Cslib.PartyTensor.CoveredBy`: sums of restrictions.
 
 ## Main results
@@ -59,7 +60,8 @@ of size `r` and the wire `wire K n p q` of dimension `n` between two parties.
   the indices, times leg-wise factors, is a restriction of `t`.
 * `Cslib.PartyTensor.CoveredBy.bind`, `Cslib.PartyTensor.CoveredBy.of_le`,
   `Cslib.PartyTensor.CoveredBy.mono`, `Cslib.PartyTensor.CoveredBy.mul`,
-  `Cslib.PartyTensor.CoveredBy.push`: covers compose and are compatible with the operations.
+  `Cslib.PartyTensor.CoveredBy.push`, `Cslib.PartyTensor.CoveredBy.mapEntries`:
+  covers compose and are compatible with the operations.
 * `Cslib.PartyTensor.CoveredBy.exists_entry_ne_zero`: a cover of a tensor with a nonzero entry
   has a member with a nonzero entry.
 * `Cslib.PartyTensor.exists_push_entry_ne_zero_iff`: a push-forward has a nonzero entry exactly
@@ -126,6 +128,17 @@ def withEntry (t : PartyTensor K I) (v : (∀ p, t.Index p) → K) : PartyTensor
 @[simp] theorem withEntry_entry (t : PartyTensor K I) (v : (∀ p, t.Index p) → K) :
     (t.withEntry v).entry = v := rfl
 
+/-- Apply a map to the coefficients, preserving every party's index set. -/
+def mapEntries {L : Type*} (f : K → L) (t : PartyTensor K I) : PartyTensor L I where
+  Index := t.Index
+  entry x := f (t.entry x)
+
+private theorem mapEntries_eq {L : Type*} (f : K → L) (t : PartyTensor K I)
+    (v : (∀ i, t.Index i) → L) (h : ∀ x, f (t.entry x) = v x) :
+    mapEntries f t = { Index := t.Index, entry := v } :=
+  congrArg (fun e : (∀ i, t.Index i) → L =>
+    ({ Index := t.Index, entry := e } : PartyTensor L I)) (funext h)
+
 section Constructions
 
 variable [CommSemiring K]
@@ -172,35 +185,22 @@ theorem unit_entry [Fintype J] (r : ℕ) (x : J → Fin r) :
 
 variable {L : Type*} [CommSemiring L]
 
-/-- Apply a homomorphism to the coefficients, preserving every party's index set. -/
-@[expose] def mapEntries (φ : K →+* L) (t : PartyTensor K I) : PartyTensor L I where
-  Index := t.Index
-  fintype := t.fintype
-  decEq := t.decEq
-  entry x := φ (t.entry x)
-
-private theorem mapEntries_eq (φ : K →+* L) (t : PartyTensor K I)
-    (v : (∀ i, t.Index i) → L) (h : ∀ x, φ (t.entry x) = v x) :
-    mapEntries φ t = { Index := t.Index, fintype := t.fintype, decEq := t.decEq, entry := v } :=
-  congrArg (fun e : (∀ i, t.Index i) → L =>
-    ({ Index := t.Index, fintype := t.fintype, decEq := t.decEq, entry := e } : PartyTensor L I))
-    (funext h)
-
 @[simp] theorem mapEntries_one (φ : K →+* L) : mapEntries φ (1 : PartyTensor K I) = 1 :=
-  mapEntries_eq φ 1 (fun _ => 1) (fun _ => φ.map_one)
+  mapEntries_eq φ 1 (fun _ => 1) fun _ => φ.map_one
 
 @[simp] theorem mapEntries_mul (φ : K →+* L) (s t : PartyTensor K I) :
     mapEntries φ (s * t) = mapEntries φ s * mapEntries φ t :=
   mapEntries_eq φ (s * t) (mapEntries φ s * mapEntries φ t).entry
-    (fun x => φ.map_mul (s.entry fun p => (x p).1) (t.entry fun p => (x p).2))
+    fun x => φ.map_mul (s.entry fun p => (x p).1) (t.entry fun p => (x p).2)
 
 @[simp] theorem mapEntries_wire [DecidableEq I] (φ : K →+* L) (n : ℕ) (p q : I) :
     mapEntries φ (wire K n p q) = wire L n p q := by
-  have hu : mapEntries φ (unit K (Fin 2) n) = unit L (Fin 2) n := by
-    refine mapEntries_eq φ _ (unit L (Fin 2) n).entry ?_
-    intro x
-    simp only [unit]
-    split <;> simp
+  have hu : mapEntries φ (unit K (Fin 2) n) = unit L (Fin 2) n :=
+    mapEntries_eq φ (unit K (Fin 2) n) (unit L (Fin 2) n).entry fun (x : Fin 2 → Fin n) => by
+      dsimp only [unit]
+      split_ifs
+      · exact φ.map_one
+      · exact φ.map_zero
   exact congrArg (push ![p, q]) hu
 
 end Constructions
@@ -376,10 +376,11 @@ theorem CoveredBy.mapEntries {L : Type*} [CommSemiring L] (φ : K →+* L)
     (h : s.CoveredBy b) :
     (s.mapEntries φ).CoveredBy (fun k => (b k).mapEntries φ) := by
   obtain ⟨A, hA⟩ := h
-  refine ⟨fun k i x y => φ (A k i x y), fun x => ?_⟩
+  refine ⟨fun k i a c => φ (A k i a c), fun (x : ∀ p, s.Index p) => ?_⟩
   change φ (s.entry x) = _
   rw [hA]
   simp only [PartyTensor.mapEntries, localApply, map_sum, map_mul, map_prod]
+  rfl
 
 section Cover
 
