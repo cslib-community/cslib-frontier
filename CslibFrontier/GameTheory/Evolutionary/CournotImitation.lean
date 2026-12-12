@@ -585,7 +585,7 @@ private theorem pow_toOuterMeasure_compl_le_of_absorbing {S : Type*} (P : Markov
           · have hz : ((P ^ t) y).toOuterMeasure Mᶜ = 0 := by
               rw [hpow_abs y hy t, (PMF.toOuterMeasure_apply_eq_zero_iff _ _).2]
               exact Set.disjoint_left.2 fun z hsupp hz => by
-                rw [PMF.mem_support_pure_iff.1 hsupp] at hz
+                rw [(PMF.mem_support_pure_iff y z).1 hsupp] at hz
                 exact hz hy
             simp [hz]
           · simp only [Set.indicator_of_mem (Set.mem_compl hy)]
@@ -613,7 +613,7 @@ theorem tendsto_unperturbedChain_monomorphic (G : CournotOligopoly) (inertia : �
       (G.exists_unperturbed_step_to_monomorphic inertia h0 h1 x).choose_spec
       (PMF.apply_ne_top _ _)
   let s₀ : G.State := G.monomorphic ⟨G.grid_nonempty.choose, G.grid_nonempty.choose_spec⟩
-  haveI : Nonempty G.State := ⟨s₀⟩
+  have : Nonempty G.State := ⟨s₀⟩
   let δ : ℝ :=
     Finset.univ.inf' Finset.univ_nonempty fun x : G.State => (P x (G.monomorphic (q₁ x))).toReal
   have hδ_pos : 0 < δ := (Finset.lt_inf'_iff Finset.univ_nonempty).2 fun x _ => hq₁_pos x
@@ -655,7 +655,7 @@ theorem tendsto_unperturbedChain_monomorphic (G : CournotOligopoly) (inertia : �
     ENNReal.eq_sub_of_add_eq (toOuterMeasure_ne_top _ _) (toOuterMeasure_add_compl_ennreal _ _)
   have hsub : Tendsto (fun t : ℕ => 1 - ((P ^ t) s).toOuterMeasure Mᶜ) atTop (𝓝 (1 - 0)) :=
     ENNReal.Tendsto.sub tendsto_const_nhds hzero (Or.inr ENNReal.zero_ne_top)
-  rw [sub_zero] at hsub
+  rw [tsub_zero] at hsub
   exact hsub.congr fun t => (heq t).symm
 
 end UnperturbedDynamics
