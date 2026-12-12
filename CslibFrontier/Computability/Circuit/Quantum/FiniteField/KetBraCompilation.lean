@@ -366,6 +366,7 @@ theorem exists_activeEmb_eq {N : ℕ} (A : Finset (Fin N)) {q : Fin N} (hq : q �
   have hq' : q ∈ Set.range (A.orderEmbOfFin rfl) := hr.symm ▸ hq
   exact hq'
 
+/-- Restrict a placed gate `g` whose wires all lie in `A` to the reduced register `Fin A.card`. -/
 @[expose] noncomputable def restrictGate {N : ℕ} (A : Finset (Fin N)) (g : PlacedGate N)
     (hg : ∀ i, g.wires i ∈ A) : PlacedGate A.card :=
   ⟨g.arity, g.gate,
@@ -871,6 +872,7 @@ theorem card_ketBraEdge {k : ℕ} (C : Circuit k) :
   rw [Fintype.card_sum, card_ketEdge]
   omega
 
+/-- Local port index of qubit `q` in gate `g`, or `none` if `q` is not wired to `g`. -/
 @[expose] noncomputable def wirePort {k : ℕ} (g : PlacedGate k) (q : Fin k) :
     Option (Fin g.arity) :=
   Function.extend g.wires some (fun _ => none) q
@@ -889,11 +891,13 @@ private lemma wirePort_eq_some_iff {k : ℕ} (g : PlacedGate k) (q : Fin k) (i :
   · rintro rfl
     rw [g.wires.injective.extend_apply]
 
+/-- Most recent gate index `< bound` acting on qubit `q`, or `none` if none exists. -/
 @[expose] def prevGate {k : ℕ} (C : Circuit k) (q : Fin k) (bound : ℕ) : Option (Fin C.length) :=
   let s := Finset.univ.filter fun t : Fin C.length =>
     (t : ℕ) < bound ∧ ∃ i, (C.get t).wires i = q
   if h : s.Nonempty then some (s.max' h) else none
 
+/-- Earliest gate index `> t` acting on qubit `q`, or `none` if none exists. -/
 @[expose] def nextGate {k : ℕ} (C : Circuit k) (q : Fin k) (t : Fin C.length) :
     Option (Fin C.length) :=
   let s := Finset.univ.filter fun u : Fin C.length =>
@@ -977,6 +981,7 @@ private lemma lastGate_nextGate_none_duality {k : ℕ} (C : Circuit k) (q : Fin 
     by_contra hlt
     exact hnone u (lt_of_not_ge hlt) i hi
 
+/-- Most recent wire-occurrence edge `(gate, port)` on qubit `q` strictly before `bound`. -/
 @[expose] noncomputable def prevOcc {k : ℕ} (C : Circuit k) (q : Fin k) (bound : ℕ) :
     Option (KetEdge C) :=
   match prevGate C q bound with
@@ -1022,20 +1027,25 @@ private lemma prevOcc_eq_none_iff {k : ℕ} (C : Circuit k) (q : Fin k) (bound :
     rw [(wirePort_eq_some_iff _ _ _).mpr hi]
     simp
 
+/-- Bit value on qubit `q` immediately before gate `bound`, given initial state `x` and edge
+assignment `w`. -/
 @[expose] noncomputable def readWire {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
     (w : KetEdge C → Bool) (q : Fin k) (bound : ℕ) : Bool :=
   match prevOcc C q bound with
   | none => x q
   | some e => w e
 
+/-- Input bit assignment for gate `t` read from previous wire occurrences or `x`. -/
 @[expose] noncomputable def ketInBits {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
     (w : KetEdge C → Bool) (t : Fin C.length) : Fin (C.get t).arity → Bool :=
   fun i => readWire C x w ((C.get t).wires i) t
 
+/-- Output bit assignment for gate `t` read from the wire-occurrence edges `w`. -/
 @[expose] def ketOutBits {k : ℕ} {C : Circuit k} (w : KetEdge C → Bool)
     (t : Fin C.length) : Fin (C.get t).arity → Bool :=
   fun i => w ⟨t, i⟩
 
+/-- Final bit assignment at the end of `C` read from the last occurrence on each qubit or `x`. -/
 @[expose] noncomputable def ketFinalBits {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
     (w : KetEdge C → Bool) : Fin k → Bool :=
   fun q => readWire C x w q C.length
