@@ -2431,10 +2431,6 @@ stage `t₁` precedes every active task in stage `t₂` for `t₁ < t₂`. -/
     (x y : ActiveTask sched) : Prop :=
   x.val.fst < y.val.fst
 
-private theorem wellFounded_crewPrec {P M T : ℕ} (sched : Fin T → CREWStage P M) :
-    WellFounded (crewPrec sched) :=
-  InvImage.wf (fun x : ActiveTask sched => x.val.fst.val) wellFounded_lt
-
 private theorem card_activeTask {P M T : ℕ} (sched : Fin T → CREWStage P M) :
     Fintype.card (ActiveTask sched) = crewActiveWork sched := by
   have h1 : Fintype.card (ActiveTask sched) =
@@ -2483,12 +2479,8 @@ theorem exists_brentSchedule_of_crewSchedule {P M T p : ℕ}
     ∃ s : ActiveTask sched → ℕ,
       IsFeasible p (crewPrec sched) (fun _ => 1) s ∧
       p * makespan (fun _ => 1) s ≤ crewActiveWork sched + (p - 1) * T := by
-  obtain ⟨s, hfeas, hle⟩ := exists_isFeasible_mul_makespan_le p hp (wellFounded_crewPrec sched)
-  rw [card_activeTask] at hle
-  have hbound : ((p * makespan (fun _ => 1) s : ℕ) : ℕ∞) ≤
-      (crewActiveWork sched : ℕ∞) + ((p - 1 : ℕ) : ℕ∞) * (T : ℕ∞) :=
-    hle.trans (add_le_add_right (mul_le_mul_right (span_crewPrec_le sched) _) _)
-  exact ⟨s, hfeas, by exact_mod_cast hbound⟩
+  simpa only [card_activeTask] using exists_isFeasible_mul_makespan_le_of_rank
+    (prec := crewPrec sched) p hp (fun x : ActiveTask sched => x.val.fst) (fun _ _ h => h)
 
 /-- Shared-memory representation invariant: cells `[0, M)` of `WordRAM.Data 12` hold `w`-bit
 words. -/

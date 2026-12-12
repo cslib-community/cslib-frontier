@@ -39,6 +39,8 @@ greedy-scheduler bound and Brent's scheduling lemma.
   `T ≤ ⌊W/m⌋ + D` ([Brent1974], Lemma 2).
 * `exists_isFeasible_mul_makespan_le`: **Brent's scheduling lemma** as an existence statement:
   every unit-time DAG has an `m`-processor schedule with `m · T ≤ W + (m - 1) · D`.
+* `span_unit_le_of_rank` bounds the span by the number of ranks.
+* `exists_isFeasible_mul_makespan_le_of_rank` gives the corresponding schedule bound.
 
 ## References
 
@@ -194,6 +196,19 @@ theorem exists_isFeasible_mul_makespan_le (m : ℕ) (hm : 0 < m) (hwf : WellFoun
         (Fintype.card J : ℕ∞) + ((m - 1 : ℕ) : ℕ∞) * span prec (fun _ => 1) := by
   obtain ⟨s, hs⟩ := exists_isGreedy m hm prec hwf (fun _ => 1) fun _ => Nat.one_pos
   exact ⟨s, hs.toIsFeasible, hs.mul_makespan_le_card_add_span⟩
+
+/-- Brent's scheduling lemma for unit jobs ranked by `t` stages: a strictly increasing rank into
+`Fin t` gives an `m`-processor schedule with `m · T ≤ W + (m - 1) · t`. -/
+theorem exists_isFeasible_mul_makespan_le_of_rank {t : ℕ} (m : ℕ) (hm : 0 < m)
+    (rank : J → Fin t) (increasing : ∀ a b, prec a b → rank a < rank b) :
+    ∃ s, IsFeasible m prec (fun _ => 1) s ∧
+      m * makespan (fun _ => 1) s ≤ Fintype.card J + (m - 1) * t := by
+  obtain ⟨s, hs, h⟩ := exists_isFeasible_mul_makespan_le m hm
+    (Subrelation.wf (increasing _ _) (InvImage.wf rank wellFounded_lt))
+  refine ⟨s, hs, ?_⟩
+  have h' := h.trans (add_le_add_right
+    (mul_le_mul_right (span_unit_le_of_rank rank increasing) _) _)
+  exact_mod_cast h'
 
 end BrentExistence
 
