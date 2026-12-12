@@ -2858,6 +2858,7 @@ public import CslibFrontier.Foundations.Data.Code.Justesen
 public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility
 public import CslibFrontier.Computability.Circuit.Arithmetic.Synthesis
 public import CslibFrontier.Crypto.Protocols.UOV.VinegarRetry
+public import CslibFrontier.Computability.Complexity.Classes.BQP.Universal
 public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Subdrawing
 public import CslibFrontier.Algorithms.Lean.MaxFlow.SeparableHistogramTransport
@@ -11906,6 +11907,7 @@ public import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Majority
 public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Computability.Complexity.Classes.BQP.Advice
 public import CslibFrontier.Probability.StochasticDomination.SequentialSupport
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.PathCount
 public import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.SparsePolyShiftFFT.HypercubeEval
@@ -17369,5 +17371,3 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Polar
 public import CslibFrontier.Foundations.Data.List.Filter
 public import CslibFrontier.Algorithms.ShortestPaths.Walk
 public import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-public import CslibFrontier.Computability.Complexity.Classes.BQP.Universal
-public import CslibFrontier.Computability.Complexity.Classes.BQP.Advice

@@ -953,7 +953,7 @@ private theorem tensorAdvice_ket {k m : ℕ} (z : Fin m → Bool) :
       apply hZ
       exact BitString.blocksEquiv.injective (by simpa [funext_iff] using hall)
     obtain ⟨j, hj⟩ := hne
-    simp [ket_apply, hZ]
+    simp only [ket_apply, hZ, ↓reduceIte]
     exact Finset.prod_eq_zero (Finset.mem_univ j) (by simp [ket_apply, hj])
 
 private theorem acceptProb_amplify_tensorAdvice (V : UniformVerifierFamily) {r : ℕ → ℕ}
