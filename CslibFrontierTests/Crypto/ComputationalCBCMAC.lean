@@ -560,17 +560,18 @@ example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunct
 -- and unmodified `cbcMacFamily` fails `MACSUFCMAOn`, `MACEUFCMAOn`, and `PseudorandomFunctionOn`.
 example :
     ProbComp.eval
-      (macSufCmaGameOn (boundedBlockWordValid id (fun _ => 2)) (cbcMacFamily xnorFamily)
+      (macSufCmaGameOn (nonemptyBlockWordValid id (fun _ => 2)) (cbcMacFamily xnorFamily)
         cbcExtensionForger 2) = PMF.pure true :=
-  eval_macSufCmaGameOn_cbcMacFamily_cbcExtensionForger length_xnorFamily (by decide)
+  eval_macSufCmaGameOn_cbcMacFamily_cbcExtensionForger (by decide)
+    (fun sk hsk => by rw [length_xnorFamily sk _ (by simp [hsk]), hsk])
 
 example :
-    ¬ MACSUFCMAOn (boundedBlockWordValid id (fun _ => 2)) (cbcMacFamily xnorFamily) ∧
-    ¬ MACEUFCMAOn (boundedBlockWordValid id (fun _ => 2)) (cbcMacFamily xnorFamily) ∧
-    ¬ PseudorandomFunctionOn (boundedBlockWordValid id (fun _ => 2))
+    ¬ MACSUFCMAOn (nonemptyBlockWordValid id (fun _ => 2)) (cbcMacFamily xnorFamily) ∧
+    ¬ MACEUFCMAOn (nonemptyBlockWordValid id (fun _ => 2)) (cbcMacFamily xnorFamily) ∧
+    ¬ PseudorandomFunctionOn (nonemptyBlockWordValid id (fun _ => 2))
       id (cbcMacFamily xnorFamily) := by
-  have hnsuf := not_macSufCmaOn_cbcMacFamily length_xnorFamily
+  have hnsuf := not_macSufCmaOn_cbcMacFamily xnorFamily
   exact ⟨hnsuf, fun heuf => hnsuf ((macSufCmaOn_iff_macEufCmaOn _ _).mpr heuf),
-    not_prfOn_cbcMacFamily length_xnorFamily⟩
+    not_prfOn_cbcMacFamily xnorFamily⟩
 
 end CslibFrontierTests.Crypto.ComputationalCBCMAC
