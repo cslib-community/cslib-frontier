@@ -71,7 +71,9 @@ variable {n m s : ℕ}
 
 /-- The position of the key of colour `c` of wire `w` among the keys of the garbler's coins. -/
 private def keyIndex (w : Wire n s) (c : Bool) : Fin ((n + s) * 2) :=
-  ⟨2 * w.toNat + (if c then 1 else 0), by have := w.toNat_lt; split <;> omega⟩
+  ⟨2 * w.toNat + (if c then 1 else 0), by
+    have := w.toNat_lt
+    split <;> omega⟩
 
 private theorem keyIndex_bijective :
     Function.Bijective (fun p : Wire n s × Bool => keyIndex p.1 p.2) := by
@@ -274,12 +276,8 @@ private theorem labelBits_hybridView (k : ℕ) (f : ValidCircuit) {x : List Bool
           (rowOf _ g i)) =
       hybRow family k f.val x j kc sc rs (g.cast (size_toCircuit f)) i := by
   have harity := arity_topology_toCircuit f g
-  have hw₀ : ((toCircuit f).topology.wires g ⟨0, by omega⟩).toNat =
-      f.val.A (g.cast (size_toCircuit f)) - 1 := by
-    rw [toNat_wires_toCircuit]; rfl
-  have hw₁ : ((toCircuit f).topology.wires g ⟨1, by omega⟩).toNat =
-      f.val.B (g.cast (size_toCircuit f)) - 1 := by
-    rw [toNat_wires_toCircuit]; rfl
+  have hw₀ := toNat_wires_toCircuit_zero f g (by omega)
+  have hw₁ := toNat_wires_toCircuit_one f g (by omega)
   have hq : f.val.n + (toCircuit f).size = f.val.n + f.val.q := by rw [size_toCircuit]
   have hg : g.val < f.val.q := size_toCircuit f ▸ g.isLt
   have hreply : ∀ a < 2, labelBits (labelOfWord k (rs.getD (8 * g + 2 * i + a) [])) =
@@ -443,7 +441,6 @@ theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidC
   · simp only [ProbOracleComp.run_sample]
   set f := query.fn
   set x := query.input
-  have hq : f.val.n + (toCircuit f).size = f.val.n + f.val.q := by rw [size_toCircuit]
   have hrs : ∀ w ∈ (List.range (8 * f.val.q)).map (fun idx =>
       labelBits (T (BitString.ofList k (BitString.lowBits k idx)))), w.length = k + 2 := by
     intro w hw
@@ -487,7 +484,8 @@ theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidC
         (fun sc => G key perm (simFillerRows k _ sc)) =
       (PMF.uniformOfFintype (Row (toCircuit f).topology → BitString (k + 1) × Bool)).bind
         (G key perm) := by
-    rw [← hfill, PMF.bind_map]; rfl
+    rw [← hfill, PMF.bind_map]
+    rfl
   change (BitString.uniformList ((f.val.n + (toCircuit f).size) * (2 * (k + 1) + 1))).bind
       (fun kc => (BitString.uniformList (simCoinLen k f.val.n (toCircuit f).size)).bind
         fun sc => G (keyFn k kc) (permFn kc) (simFillerRows k _ sc)) = _
@@ -496,7 +494,8 @@ theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidC
       fun kc => ((keyFn k kc : Wire f.val.n (toCircuit f).size × Bool → _),
         (permFn kc : Wire f.val.n (toCircuit f).size → Bool))).bind
       fun p => (PMF.uniformOfFintype _).bind (G p.1 p.2))
-  · rw [PMF.bind_map]; rfl
+  · rw [PMF.bind_map]
+    rfl
   · rw [uniformList_map_keyFn_permFn, ← Cslib.Probability.PMF.uniformOfFintype_prod]
     simp only [pmf_norm, G]
 
@@ -544,7 +543,9 @@ private theorem eval_prvSimExperiment_false {σ : Type} (B : ℕ → PrvSimAdver
   have hev : (scheme family).ev query.fn query.input = query.fn.val.evalCirc query.input := rfl
   simp only [hin, hev, Bool.false_eq_true, ↓reduceIte]
   split_ifs with hx
-  · rw [hybridGame_of_le _ _ _ _ _ _ (by rw [size_toCircuit]; exact hc query state hmem hx)]
+  · rw [hybridGame_of_le _ _ _ _ _ _ (by
+      rw [size_toCircuit]
+      exact hc query state hmem hx)]
     have hy : BitString.ofList query.fn.val.m (query.fn.val.evalCirc query.input) =
         (toCircuit query.fn).eval fullInterpretation
           (BitString.ofList query.fn.val.n query.input) := by
@@ -689,9 +690,11 @@ private theorem hybViewWord_eq_data (k : ℕ) (f : ValidCircuit) (x : List Bool)
     have hBg := f.property.B_lt_gate g
     simp only [topo] at hA hAB hBg
     have hcapA : min ((f.val.wires x f.val.q).length + 1) (f.val.A g) - 1 = f.val.A g - 1 := by
-      rw [hws]; omega
+      rw [hws]
+      omega
     have hcapB : min ((f.val.wires x f.val.q).length + 1) (f.val.B g) - 1 = f.val.B g - 1 := by
-      rw [hws]; omega
+      rw [hws]
+      omega
     simp only [hcapA, hcapB, hgate, hybRowData, hybRow, hiddenBit, targetBit, actBit, maskWord,
       plainWord, getD_table, add_zero]
     simp only [wireBit, permOf, Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq,
