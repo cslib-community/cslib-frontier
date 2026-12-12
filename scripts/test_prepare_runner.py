@@ -205,6 +205,10 @@ class PrepareRunnerTests(unittest.TestCase):
         control_pr_selected = (
             "${{ github.event_name == 'pull_request' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}"
         )
+        control_cleanup_selected = (
+            "${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || "
+            "github.event_name == 'schedule') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}"
+        )
         docs_selected = (
             "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && "
             "github.ref == 'refs/heads/main' && vars.DOCS_BUILD_RUNNER || 'ubuntu-24.04' }}"
@@ -223,6 +227,7 @@ class PrepareRunnerTests(unittest.TestCase):
                 "publish-mit-cache": control_main_selected,
                 "pr-notices": control_pr_selected,
             },
+            "merge-queue-cleanup.yml": {"cancel-stale-merge-groups": control_cleanup_selected},
             "pr-title.yml": {"check-title": control_pr_selected},
             "docs.yml": {"docs": docs_selected, "deploy": "ubuntu-latest"},
         }
