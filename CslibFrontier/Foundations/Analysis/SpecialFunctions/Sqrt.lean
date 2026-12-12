@@ -110,3 +110,10 @@ theorem Real.natCeil_sqrt_eq (m : ℕ) :
     rwa [← sq] at h
   exact ⟨by exact_mod_cast (Nat.sqrt_le' (m - 1)).trans_lt (Nat.sub_lt hm one_pos),
     ⟨by positivity, by exact_mod_cast (by omega : m ≤ ((m - 1).sqrt + 1) ^ 2)⟩⟩
+
+/-- For `u ∈ [0, 1]`, `1 - √(1 - u) ≤ u` (since `1 - u ≤ √(1 - u)` on `[0, 1]`). -/
+theorem Real.one_sub_sqrt_one_sub_le {u : ℝ} (hu0 : 0 ≤ u) (hu1 : u ≤ 1) :
+    1 - Real.sqrt (1 - u) ≤ u := by
+  have h1u : 0 ≤ 1 - u := sub_nonneg.mpr hu1
+  have hle : 1 - u ≤ Real.sqrt (1 - u) := Real.le_sqrt_of_sq_le (by nlinarith)
+  linarith

@@ -10,12 +10,11 @@ module
 public import CslibFrontier.MachineLearning.PACLearning.RealizableSample
 public import CslibFrontier.MachineLearning.PACLearning.VCDimension
 import CslibFrontier.MachineLearning.PACLearning.DualVCDimension
-import CslibFrontier.MachineLearning.PACLearning.HausslerPacking
+import CslibFrontier.MachineLearning.PACLearning.HypercubeEdgeDensity
 import Mathlib.Combinatorics.Hall.Finite
 import Mathlib.Data.Fintype.Pi
 import Mathlib.MeasureTheory.Constructions.Pi
 import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -122,8 +121,7 @@ theorem card_oneInclusionEdges_le_mul_card [DecidableEq ι] [Fintype ι] {d : �
   have hsupport : {f | 0 < μ f} = (S : Set (ι → Bool)) := by
     ext f
     by_cases hf : f ∈ S <;> simp [μ, hf]
-  have hsum : (∑ f : ι → Bool, μ f) = (S.card : ℝ) := by
-    simp [μ]
+  have hsum : (∑ f : ι → Bool, μ f) = (S.card : ℝ) := by simp [μ]
   have hedges : hypercubeEdgeMinSum μ = ((oneInclusionEdges S).card : ℝ) := by
     let edgeWeight (e : ι × (ι → Bool)) : ℝ := if e ∈ oneInclusionEdges S then 1 else 0
     rw [hypercubeEdgeMinSum_eq_sum]
@@ -151,10 +149,86 @@ def tailEndpoint [DecidableEq ι] (orient : (ι × (ι → Bool)) → Bool)
     (e : ι × (ι → Bool)) : ι → Bool :=
   Function.update e.2 e.1 (!orient e)
 
+/-- On an edge `e` whose `e.1`-bit is `false`, `orient e = true` selects `e.2` as tail. -/
+theorem tailEndpoint_of_true [DecidableEq ι] {orient : (ι × (ι → Bool)) → Bool}
+    {e : ι × (ι → Bool)} (ho : orient e = true) (hfalse : e.2 e.1 = false) :
+    tailEndpoint orient e = e.2 := by
+  simp only [tailEndpoint, ho, Bool.not_true]
+  ext j
+  by_cases hje : j = e.1
+  · subst hje; simp [hfalse]
+  · simp [hje]
+
+/-- When `orient e = false`, `tailEndpoint orient e` is `Function.update e.2 e.1 true`. -/
+theorem tailEndpoint_of_false [DecidableEq ι] {orient : (ι × (ι → Bool)) → Bool}
+    {e : ι × (ι → Bool)} (ho : orient e = false) :
+    tailEndpoint orient e = Function.update e.2 e.1 true := by
+  simp only [tailEndpoint, ho, Bool.not_false]
+
+/-- Value of `tailEndpoint orient e` at the edge coordinate `e.1`. -/
+@[simp]
+theorem tailEndpoint_apply_self [DecidableEq ι] (orient : (ι × (ι → Bool)) → Bool)
+    (e : ι × (ι → Bool)) :
+    tailEndpoint orient e e.1 = !orient e := by
+  simp [tailEndpoint]
+
+/-- Outside the edge coordinate `e.1`, `tailEndpoint orient e` agrees with `e.2`. -/
+theorem tailEndpoint_apply_of_ne [DecidableEq ι] (orient : (ι × (ι → Bool)) → Bool)
+    {e : ι × (ι → Bool)} {j : ι} (hj : j ≠ e.1) :
+    tailEndpoint orient e j = e.2 j := by
+  simp [tailEndpoint, hj]
+
 /-- Outdegree of `g` in `oneInclusionEdges S` under edge orientation `orient`. -/
 def oneInclusionOutdegree [DecidableEq ι] [Fintype ι] (S : Finset (ι → Bool))
     (orient : (ι × (ι → Bool)) → Bool) (g : ι → Bool) : ℕ :=
   ((oneInclusionEdges S).filter fun e => tailEndpoint orient e = g).card
+
+/-- Vertex outdegree is monotone in the vertex subset `S`. -/
+theorem oneInclusionOutdegree_mono [DecidableEq ι] [Fintype ι] {S₁ S₂ : Finset (ι → Bool)}
+    (h : S₁ ⊆ S₂) (orient : (ι × (ι → Bool)) → Bool) (g : ι → Bool) :
+    oneInclusionOutdegree S₁ orient g ≤ oneInclusionOutdegree S₂ orient g :=
+  card_le_card (filter_subset_filter _ (oneInclusionEdges_mono h))
+
+/-- Vertex outdegree is bounded by the total number of edges in `oneInclusionEdges S`. -/
+theorem oneInclusionOutdegree_le_card_edges [DecidableEq ι] [Fintype ι] (S : Finset (ι → Bool))
+    (orient : (ι × (ι → Bool)) → Bool) (g : ι → Bool) :
+    oneInclusionOutdegree S orient g ≤ (oneInclusionEdges S).card :=
+  card_filter_le _ _
+
+private theorem oneInclusion_hall_cond [DecidableEq ι] [Fintype ι] {d : ℕ}
+    {S : Finset (ι → Bool)}
+    (hS : ∀ W : Finset ι, SetShatters (S : Set (ι → Bool)) ↑W → W.card ≤ d) :
+    let E := (oneInclusionEdges S : Set (ι × (ι → Bool)))
+    let slots : E → Finset ((ι → Bool) × Fin d) := fun e =>
+      ({e.val.2, Function.update e.val.2 e.val.1 true} : Finset (ι → Bool)) ×ˢ Finset.univ
+    ∀ A : Finset E, A.card ≤ (A.biUnion slots).card := by
+  classical
+  intro E slots A
+  let U : Finset (ι → Bool) :=
+    A.biUnion fun e => ({e.val.2, Function.update e.val.2 e.val.1 true} : Finset (ι → Bool))
+  have hprod : A.biUnion slots = U ×ˢ (Finset.univ : Finset (Fin d)) := by
+    ext ⟨g, k⟩; simp [slots, U]
+  have hUS : U ⊆ S := by
+    intro g hg
+    rcases mem_biUnion.mp hg with ⟨e, _, hgpair⟩
+    rcases mem_oneInclusionEdges.mp e.property with ⟨he0, _, he1⟩
+    rcases mem_insert.mp hgpair with rfl | hg1
+    · exact he0
+    · exact (mem_singleton.mp hg1) ▸ he1
+  have hsub_edges : A.image Subtype.val ⊆ oneInclusionEdges U := by
+    intro e' he'
+    rcases mem_image.mp he' with ⟨e, heA, rfl⟩
+    rcases mem_oneInclusionEdges.mp e.property with ⟨_, hfalse, _⟩
+    exact mem_oneInclusionEdges.mpr
+      ⟨mem_biUnion.mpr ⟨e, heA, mem_insert_self _ _⟩, hfalse,
+        mem_biUnion.mpr ⟨e, heA, mem_insert_of_mem (mem_singleton_self _)⟩⟩
+  have hU_sh : ∀ W : Finset ι, SetShatters (U : Set (ι → Bool)) ↑W → W.card ≤ d :=
+    fun W hW => hS W (hW.superset (coe_subset.mpr hUS))
+  calc A.card
+      = (A.image Subtype.val).card := (card_image_of_injective A Subtype.coe_injective).symm
+    _ ≤ (oneInclusionEdges U).card := card_le_card hsub_edges
+    _ ≤ d * U.card := card_oneInclusionEdges_le_mul_card hU_sh
+    _ = (A.biUnion slots).card := by rw [hprod, card_product, card_univ, Fintype.card_fin, mul_comm]
 
 /-- **Haussler–Littlestone–Warmuth Bounded-Outdegree Orientation Lemma**
 [HausslerLittlestoneWarmuth1994, §2.3 (locator unverified)]: if `S : Finset (ι → Bool)` shatters no
@@ -168,69 +242,34 @@ theorem exists_orientation_outdegree_le [DecidableEq ι] [Fintype ι] {d : ℕ}
   let E := (oneInclusionEdges S : Set (ι × (ι → Bool)))
   let slots : E → Finset ((ι → Bool) × Fin d) := fun e =>
     ({e.val.2, Function.update e.val.2 e.val.1 true} : Finset (ι → Bool)) ×ˢ Finset.univ
-  have hHall : ∀ A : Finset E, A.card ≤ (A.biUnion slots).card := by
-    intro A
-    let U : Finset (ι → Bool) :=
-      A.biUnion fun e => ({e.val.2, Function.update e.val.2 e.val.1 true} : Finset (ι → Bool))
-    have hprod : A.biUnion slots = U ×ˢ (Finset.univ : Finset (Fin d)) := by
-      ext ⟨g, k⟩
-      simp [slots, U]
-    have hUS : U ⊆ S := by
-      intro g hg
-      rcases mem_biUnion.mp hg with ⟨e, _, hgpair⟩
-      rcases mem_oneInclusionEdges.mp e.property with ⟨he0, _, he1⟩
-      rcases mem_insert.mp hgpair with rfl | hg1
-      · exact he0
-      · exact (mem_singleton.mp hg1) ▸ he1
-    have hsub_edges : A.image Subtype.val ⊆ oneInclusionEdges U := by
-      intro e' he'
-      rcases mem_image.mp he' with ⟨e, heA, rfl⟩
-      rcases mem_oneInclusionEdges.mp e.property with ⟨_, hfalse, _⟩
-      refine mem_oneInclusionEdges.mpr ⟨?_, hfalse, ?_⟩
-      · exact mem_biUnion.mpr ⟨e, heA, mem_insert_self _ _⟩
-      · exact mem_biUnion.mpr ⟨e, heA, mem_insert_of_mem (mem_singleton_self _)⟩
-    have hU_sh : ∀ W : Finset ι, SetShatters (U : Set (ι → Bool)) ↑W → W.card ≤ d :=
-      fun W hW => hS W (hW.superset (coe_subset.mpr hUS))
-    calc A.card
-        = (A.image Subtype.val).card := (card_image_of_injective A Subtype.coe_injective).symm
-      _ ≤ (oneInclusionEdges U).card := card_le_card hsub_edges
-      _ ≤ d * U.card := card_oneInclusionEdges_le_mul_card hU_sh
-      _ = (A.biUnion slots).card := by
-          rw [hprod, card_product, card_univ, Fintype.card_fin, mul_comm]
   obtain ⟨φ, hφ_inj, hφ_mem⟩ :=
-    (Finset.all_card_le_biUnion_card_iff_existsInjective' slots).mp hHall
+    (Finset.all_card_le_biUnion_card_iff_existsInjective' slots).mp (oneInclusion_hall_cond hS)
   let orient : (ι × (ι → Bool)) → Bool := fun e =>
     if he : e ∈ oneInclusionEdges S then decide ((φ ⟨e, he⟩).1 = e.2) else false
   have htail_eq : ∀ (e : ι × (ι → Bool)) (he : e ∈ oneInclusionEdges S),
-      tailEndpoint orient e = (φ ⟨e, he⟩).1 := by
-    intro e he
+      tailEndpoint orient e = (φ ⟨e, he⟩).1 := fun e he => by
     have hmem := (mem_product.mp (hφ_mem ⟨e, he⟩)).1
     have hfalse : e.2 e.1 = false := (mem_oneInclusionEdges.mp he).2.1
-    simp only [tailEndpoint, orient, he, ↓reduceDIte]
     rcases mem_insert.mp hmem with h0 | h1
-    · simp only [h0, decide_true, Bool.not_true]
-      ext j
-      by_cases hje : j = e.1
-      · subst hje; simp [hfalse]
-      · simp [hje]
+    · have htrue : orient e = true := by dsimp only [orient]; split_ifs; exact decide_eq_true h0
+      exact (tailEndpoint_of_true htrue hfalse).trans h0.symm
     · have h1' : (φ ⟨e, he⟩).1 = Function.update e.2 e.1 true := mem_singleton.mp h1
-      have hne : (φ ⟨e, he⟩).1 ≠ e.2 := by
-        intro heq
+      have hne : (φ ⟨e, he⟩).1 ≠ e.2 := fun heq => by
         have hval := congrFun (heq.symm.trans h1') e.1
         rw [hfalse, Function.update_self] at hval
         exact Bool.false_ne_true hval
-      rw [decide_eq_false hne, Bool.not_false, h1']
+      have hfalse' : orient e = false := by
+        dsimp only [orient]; split_ifs; exact decide_eq_false hne
+      exact (tailEndpoint_of_false hfalse').trans h1'.symm
   refine ⟨orient, fun g => ?_⟩
   let outEdges := (oneInclusionEdges S).filter fun e => tailEndpoint orient e = g
   have hinj : Function.Injective
-      (fun x : outEdges => (φ ⟨x.val, (mem_filter.mp x.property).1⟩).2) := by
-    intro x₁ x₂ h2
+      (fun x : outEdges => (φ ⟨x.val, (mem_filter.mp x.property).1⟩).2) := fun x₁ x₂ h2 => by
     rcases mem_filter.mp x₁.property with ⟨he₁, ht₁⟩
     rcases mem_filter.mp x₂.property with ⟨he₂, ht₂⟩
     have h1 : (φ ⟨x₁.val, he₁⟩).1 = (φ ⟨x₂.val, he₂⟩).1 :=
       (htail_eq x₁.val he₁).symm.trans (ht₁.trans (ht₂.symm.trans (htail_eq x₂.val he₂)))
-    have hE : (⟨x₁.val, he₁⟩ : E) = ⟨x₂.val, he₂⟩ := hφ_inj (Prod.ext h1 h2)
-    exact Subtype.ext (congrArg (·.val) hE)
+    exact Subtype.ext (congrArg (·.val) (hφ_inj (Prod.ext h1 h2)))
   have hcard := (Fintype.card_le_of_injective _ hinj).trans_eq (Fintype.card_fin d)
   simpa only [Fintype.card_coe, oneInclusionOutdegree, outEdges] using hcard
 
@@ -321,6 +360,69 @@ private def isOutgoingAt (C : ConceptClass α Bool) (U : Finset α) (c : α → 
     let e : ↑U × (↑U → Bool) := (⟨x, hx⟩, Function.update g ⟨x, hx⟩ false)
     e ∈ oneInclusionEdges (resFinset C U) ∧ tailEndpoint (canonicalOrient C U) e = g
 
+open Classical in
+private theorem consistent_eq_update_of_mem_filter {C : ConceptClass α Bool} {m : ℕ}
+    {S : LabeledSample α Bool m} {x : α} {c : α → Bool}
+    (hS : ∀ j : Fin m, (S j).2 = c (S j).1) :
+    let U : Finset α := insert x (Finset.univ.image fun j : Fin m => (S j).1)
+    let ix : ↑U := ⟨x, mem_insert_self x _⟩
+    let g : ↑U → Bool := fun u => c u.val
+    let VS := (resFinset C U).filter fun f =>
+      ∀ j : Fin m, f ⟨(S j).1, mem_insert_of_mem (mem_image_of_mem _ (mem_univ j))⟩ = (S j).2
+    ∀ f ∈ VS, f = Function.update g ix (f ix) := by
+  intro U ix g VS f hf
+  funext u
+  by_cases hu : u = ix
+  · subst hu; simp
+  · have hux : u.val ≠ x := fun heq => hu (Subtype.ext heq)
+    have hu_img : u.val ∈ Finset.univ.image (fun j : Fin m => (S j).1) :=
+      (mem_insert.mp u.property).resolve_left hux
+    rcases mem_image.mp hu_img with ⟨j, _, hSj⟩
+    have hfS := (mem_filter.mp hf).2 j
+    have huj : (⟨(S j).1, mem_insert_of_mem (mem_image_of_mem _ (mem_univ j))⟩ : ↑U) = u :=
+      Subtype.ext hSj
+    rw [huj] at hfS
+    rw [Function.update_of_ne hu, hfS, hS j, hSj]
+
+open Classical in
+private theorem isOutgoingAt_of_v0_v1 {C : ConceptClass α Bool} {m : ℕ}
+    {S : LabeledSample α Bool m} {x : α} {c : α → Bool}
+    (hS : ∀ j : Fin m, (S j).2 = c (S j).1) :
+    let U : Finset α := insert x (Finset.univ.image fun j : Fin m => (S j).1)
+    let ix : ↑U := ⟨x, mem_insert_self x _⟩
+    let VS := (resFinset C U).filter fun f =>
+      ∀ j : Fin m, f ⟨(S j).1, mem_insert_of_mem (mem_image_of_mem _ (mem_univ j))⟩ = (S j).2
+    ∀ {h0 : (VS.filter fun f => f ix = false).Nonempty},
+      (VS.filter fun f => f ix = true).Nonempty →
+      canonicalOrient C U (ix, h0.choose) ≠ c x →
+      isOutgoingAt C U c x := by
+  intro U ix VS h0 h1 herr
+  let g : ↑U → Bool := fun u => c u.val
+  rcases mem_filter.mp h0.choose_spec with ⟨hf0VS, hf0_false⟩
+  have hf0_eq : h0.choose = Function.update g ix false :=
+    (consistent_eq_update_of_mem_filter (C := C) hS h0.choose hf0VS).trans
+      (by rw [hf0_false])
+  obtain ⟨f₁, hf₁V1⟩ := h1
+  rcases mem_filter.mp hf₁V1 with ⟨hf₁VS, hf₁_true⟩
+  have hf₁_eq : f₁ = Function.update g ix true :=
+    (consistent_eq_update_of_mem_filter (C := C) hS f₁ hf₁VS).trans (by rw [hf₁_true])
+  have hupd_f0 : Function.update (Function.update g ix false) ix true = f₁ := by
+    rw [hf₁_eq]; simp
+  have hedge : (ix, Function.update g ix false) ∈ oneInclusionEdges (resFinset C U) :=
+    mem_oneInclusionEdges.mpr ⟨hf0_eq ▸ (mem_filter.mp hf0VS).1, by simp,
+      hupd_f0.symm ▸ (mem_filter.mp hf₁VS).1⟩
+  rw [hf0_eq] at herr
+  have hnot_or : (!canonicalOrient C U (ix, Function.update g ix false)) = c x := by
+    revert herr
+    cases canonicalOrient C U (ix, Function.update g ix false) <;> cases c x <;> decide
+  refine ⟨mem_insert_self x _, hedge, ?_⟩
+  unfold tailEndpoint
+  rw [Function.update_idem, hnot_or]
+  funext u
+  by_cases hu : u = ix
+  · subst hu; exact Function.update_self ix (c x) g
+  · exact Function.update_of_ne hu (c x) g
+
 private theorem mistake_imp_fresh_and_isOutgoingAt {C : ConceptClass α Bool} {m : ℕ}
     {S : LabeledSample α Bool m} {x : α} {c : α → Bool} (hc : c ∈ C)
     (hS : ∀ j : Fin m, (S j).2 = c (S j).1)
@@ -334,62 +436,24 @@ private theorem mistake_imp_fresh_and_isOutgoingAt {C : ConceptClass α Bool} {m
   · simp only [hmem, ↓reduceDIte] at herr
     exact absurd ((hS hmem.choose).trans (congrArg c hmem.choose_spec)) herr
   simp only [hmem, ↓reduceDIte] at herr
-  have hfresh : ∀ j : Fin m, (S j).1 ≠ x := fun j hj => hmem ⟨j, hj⟩
-  refine ⟨hfresh, mem_insert_self x _, ?_⟩
+  refine ⟨fun j hj => hmem ⟨j, hj⟩, ?_⟩
   let U : Finset α := insert x (Finset.univ.image fun j : Fin m => (S j).1)
-  let R := resFinset C U
   let ix : ↑U := ⟨x, mem_insert_self x _⟩
   let g : ↑U → Bool := fun u => c u.val
-  let VS := R.filter fun f =>
+  let VS := (resFinset C U).filter fun f =>
     ∀ j : Fin m, f ⟨(S j).1, mem_insert_of_mem (mem_image_of_mem _ (mem_univ j))⟩ = (S j).2
-  let V0 := VS.filter fun f => f ix = false
-  let V1 := VS.filter fun f => f ix = true
-  change (if h0 : V0.Nonempty then if V1.Nonempty then canonicalOrient C U (ix, h0.choose)
-    else false else true) ≠ c x at herr
+  change (if h0 : (VS.filter fun f => f ix = false).Nonempty then
+      if (VS.filter fun f => f ix = true).Nonempty then
+        canonicalOrient C U (ix, h0.choose)
+      else false
+    else true) ≠ c x at herr
   have hgVS : g ∈ VS :=
     mem_filter.mpr ⟨mem_resFinset.mpr ⟨c, hc, fun _ => rfl⟩, fun j => (hS j).symm⟩
-  have hVS_eq : ∀ f ∈ VS, f = Function.update g ix (f ix) := by
-    intro f hf
-    funext u
-    by_cases hu : u = ix
-    · subst hu; simp
-    · have hux : u.val ≠ x := fun heq => hu (Subtype.ext heq)
-      have hu_img : u.val ∈ Finset.univ.image (fun j : Fin m => (S j).1) :=
-        (mem_insert.mp u.property).resolve_left hux
-      rcases mem_image.mp hu_img with ⟨j, _, hSj⟩
-      have hfS := (mem_filter.mp hf).2 j
-      have huj : (⟨(S j).1, mem_insert_of_mem (mem_image_of_mem _ (mem_univ j))⟩ : ↑U) = u :=
-        Subtype.ext hSj
-      rw [huj] at hfS
-      rw [Function.update_of_ne hu, hfS, hS j, hSj]
-  by_cases h0 : V0.Nonempty
+  by_cases h0 : (VS.filter fun f => f ix = false).Nonempty
   · simp only [h0, ↓reduceDIte] at herr
-    by_cases h1 : V1.Nonempty
+    by_cases h1 : (VS.filter fun f => f ix = true).Nonempty
     · simp only [h1, ↓reduceIte] at herr
-      have hf0_mem : h0.choose ∈ V0 := h0.choose_spec
-      rcases mem_filter.mp hf0_mem with ⟨hf0VS, hf0_false⟩
-      have hf0_eq : h0.choose = Function.update g ix false := by
-        simpa [hf0_false] using hVS_eq h0.choose hf0VS
-      obtain ⟨f₁, hf₁V1⟩ := h1
-      rcases mem_filter.mp hf₁V1 with ⟨hf₁VS, hf₁_true⟩
-      have hf₁_eq : f₁ = Function.update g ix true := by
-        simpa [hf₁_true] using hVS_eq f₁ hf₁VS
-      have hupd_f0 : Function.update (Function.update g ix false) ix true = f₁ := by
-        rw [hf₁_eq]; simp
-      have hedge : (ix, Function.update g ix false) ∈ oneInclusionEdges R :=
-        mem_oneInclusionEdges.mpr ⟨hf0_eq ▸ (mem_filter.mp hf0VS).1, by simp,
-          hupd_f0.symm ▸ (mem_filter.mp hf₁VS).1⟩
-      rw [hf0_eq] at herr
-      have hnot_or : (!canonicalOrient C U (ix, Function.update g ix false)) = c x := by
-        revert herr
-        cases canonicalOrient C U (ix, Function.update g ix false) <;> cases c x <;> decide
-      refine ⟨hedge, ?_⟩
-      unfold tailEndpoint
-      rw [Function.update_idem, hnot_or]
-      funext u
-      by_cases hu : u = ix
-      · subst hu; exact Function.update_self ix (c x) g
-      · exact Function.update_of_ne hu (c x) g
+      exact isOutgoingAt_of_v0_v1 hS h1 herr
     · simp only [h1, ↓reduceIte] at herr
       cases hgx : c x
       · exact absurd hgx.symm herr
@@ -490,8 +554,7 @@ theorem card_leaveOneOut_mistakes_le {C : ConceptClass α Bool} {d m : ℕ}
       let hx : (Z t.val).1 ∈ UZ := mem_image_of_mem _ (mem_univ t.val)
       let e : ↑UZ × (↑UZ → Bool) := (⟨(Z t.val).1, hx⟩, Function.update gZ ⟨(Z t.val).1, hx⟩ false)
       ⟨e, by
-        rcases (hstep t.val t.property).2 with ⟨hx', he_mem, htail⟩
-        have hsub : (⟨(Z t.val).1, hx'⟩ : ↑UZ) = ⟨(Z t.val).1, hx⟩ := rfl
+        rcases (hstep t.val t.property).2 with ⟨_, he_mem, htail⟩
         exact mem_filter.mpr ⟨he_mem, htail⟩⟩
     have hinj : Function.Injective toEdge := by
       intro t₁ t₂ heq
@@ -551,8 +614,7 @@ private theorem mul_lintegral_error_oneInclusionLearner_le {C : ConceptClass α 
   rw [hsum_eq]
   have hmeas_t : ∀ t : Fin (m + 1),
       MeasurableSet {Z : LabeledSample α Bool (m + 1) |
-        oneInclusionLearner C (t.removeNth Z) (Z t).1 ≠ (Z t).2} := by
-    intro t
+        oneInclusionLearner C (t.removeNth Z) (Z t).1 ≠ (Z t).2} := fun t => by
     have hrem : Measurable fun Z : LabeledSample α Bool (m + 1) => t.removeNth Z :=
       measurable_pi_iff.mpr fun j => measurable_pi_apply (t.succAbove j)
     have hpred : Measurable fun Z : LabeledSample α Bool (m + 1) =>
@@ -661,5 +723,3 @@ theorem sampleComplexity_realizableDistributions_le_div_vcDim
 end Measure
 
 end Cslib.MachineLearning.PACLearning
-
-

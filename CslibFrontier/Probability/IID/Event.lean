@@ -119,4 +119,32 @@ theorem toOuterMeasure_iid_exists (μ : PMF α) (E : Set α) (k : ℕ) :
   rw [toOuterMeasure_iid_forall, hE, add_comm] at h
   exact ENNReal.eq_sub_of_add_eq (ENNReal.pow_ne_top (ENNReal.sub_ne_top ENNReal.one_ne_top)) h
 
+section Measure
+
+open MeasureTheory
+
+/-- Product measure of `m` copies of `p.toMeasure` agrees with `(iid p m).toMeasure` on finite
+types with measurable singletons. -/
+theorem measure_pi_toMeasure_eq_iid_toMeasure {β : Type*} [Finite β]
+    [MeasurableSpace β] [MeasurableSingletonClass β] (p : PMF β) (m : ℕ) :
+    Measure.pi (fun _ : Fin m => p.toMeasure) = (iid p m).toMeasure := by
+  rw [iid_eq_pi, toMeasure_pi]
+
+/-- On finite spaces with measurable singletons, `p.toMeasure` agrees with `p.toOuterMeasure` on
+every subset. -/
+theorem pmf_toMeasure_apply_eq_toOuterMeasure {β : Type*} [Finite β]
+    [MeasurableSpace β] [MeasurableSingletonClass β] (p : PMF β) (E : Set β) :
+    p.toMeasure E = p.toOuterMeasure E :=
+  PMF.toMeasure_apply_eq_toOuterMeasure_apply p E.toFinite.measurableSet
+
+/-- Real-valued probability of a subset `E` under `p.toMeasure` on a finite space equals the finite
+sum of point masses in `E`. -/
+theorem pmf_toMeasure_toReal_eq_sum_ite {β : Type*} [Fintype β]
+    [MeasurableSpace β] [MeasurableSingletonClass β] (p : PMF β) (E : Set β)
+    [DecidablePred (· ∈ E)] :
+    (p.toMeasure E).toReal = ∑ a : β, (p a).toReal * if a ∈ E then (1 : ℝ) else 0 := by
+  rw [pmf_toMeasure_apply_eq_toOuterMeasure, toOuterMeasure_toReal_eq_sum_ite]
+
+end Measure
+
 end Cslib.Probability.PMF

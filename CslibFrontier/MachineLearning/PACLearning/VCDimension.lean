@@ -71,4 +71,24 @@ theorem hasFiniteVCDim_of_finite [Finite α] (C : ConceptClass α Bool) : HasFin
   have := Fintype.ofFinite α
   hasFiniteVCDim_iff.mpr ⟨Fintype.card α, fun W _ => W.card_le_univ⟩
 
+/-- If `c ⁻¹' {true} ∩ W = T`, then membership of `x ∈ W` in `T` coincides with `c x = true`. -/
+theorem eval_eq_bool_of_inter_eq {c : α → Bool} {W T : Set α}
+    (h : c ⁻¹' {true} ∩ W = T) {x : α} (hx : x ∈ W) :
+    (c x = true) ↔ x ∈ T := by
+  have hmem := congrArg (x ∈ ·) h
+  simpa only [Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff, hx, and_true,
+    eq_iff_iff] using hmem
+
+/-- A class of finite VC dimension `vcDim C ≥ k ≥ 1` shatters a finite set of cardinality
+`vcDim C`. -/
+theorem exists_setShatters_card_eq_vcDim {C : ConceptClass α Bool}
+    (hbdd : HasFiniteVCDim C) {k : ℕ} (hk : 1 ≤ k) (hvc : k ≤ vcDim C) :
+    ∃ W : Finset α, W.card = vcDim C ∧ SetShatters C ↑W := by
+  have hne : {n : ℕ | ∃ W : Finset α, W.card = n ∧ SetShatters C ↑W}.Nonempty :=
+    Set.ne_empty_iff_nonempty.mp fun h => by
+      have hle : k ≤ 0 := by simpa [vcDim, h] using hvc
+      omega
+  obtain ⟨W, hWcard, hW⟩ := Nat.sSup_mem hne hbdd
+  exact ⟨W, hWcard, hW⟩
+
 end Cslib.MachineLearning.PACLearning
