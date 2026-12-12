@@ -44,18 +44,14 @@ open Cslib.BitString (bitEquiv)
 @[expose] def lfsr31 : LinearRecurrence (ZMod 2) :=
   ⟨31, fun i => if i.val = 0 ∨ i.val = 3 then 1 else 0⟩
 
-/-- A distinct 31-bit LFSR `u (n + 31) = u (n + 1) + u n` over `𝔽₂`, with characteristic
-polynomial `X ^ 31 + X + 1`. -/
-@[expose] def lfsr31Alt : LinearRecurrence (ZMod 2) :=
-  ⟨31, fun i => if i.val = 0 ∨ i.val = 1 then 1 else 0⟩
-
 /-- Its last tap is nonzero. -/
 theorem lfsr31_charPoly_coeff_zero : lfsr31.charPoly.coeff 0 ≠ 0 :=
   (LinearRecurrence.charPoly_coeff lfsr31 ⟨0, by decide⟩).trans_ne (by decide)
 
-/-- The alternate 31-bit LFSR's last tap is also nonzero. -/
-theorem lfsr31Alt_charPoly_coeff_zero : lfsr31Alt.charPoly.coeff 0 ≠ 0 :=
-  (LinearRecurrence.charPoly_coeff lfsr31Alt ⟨0, by decide⟩).trans_ne (by decide)
+/-- A distinct 31-bit LFSR `u (n + 31) = u (n + 1) + u n` over `𝔽₂`, with characteristic
+polynomial `X ^ 31 + X + 1`. -/
+private def lfsr31Alt : LinearRecurrence (ZMod 2) :=
+  ⟨31, fun i => if i.val = 0 ∨ i.val = 1 then 1 else 0⟩
 
 /-- **31 delay bits suffice for a single 31-bit LFSR**: two delay sequences of the same
 31-bit LFSR that agree on `31` consecutive positions are equal. -/
@@ -81,19 +77,22 @@ example {u v : ℕ → ZMod 2} (hu : lfsr31.IsSolution u) (hv : lfsr31.IsSolutio
     exact fun n => congrFun hz n
   exact sub_eq_zero.1 (eq_zero_of_coeff_zero_ne_zero lfsr31_charPoly_coeff_zero hann hfrom)
 
-/-- **62 delay bits determine equality across two distinct 31-bit LFSRs**: `lfsr31 ≠ lfsr31Alt`,
-yet any `62` consecutive delay bits force equality. -/
-example {u v : ℕ → ZMod 2} (hu : lfsr31.IsSolution u) (hv : lfsr31Alt.IsSolution v)
+/-- The alternate 31-bit recurrence `X ^ 31 + X + 1` differs from `lfsr31`. -/
+private example : lfsr31 ≠ lfsr31Alt := fun heq => by
+  have h1 := congrArg (fun L : LinearRecurrence (ZMod 2) => L.charPoly.coeff 1) heq
+  rw [LinearRecurrence.charPoly_coeff lfsr31 ⟨1, by decide⟩,
+    LinearRecurrence.charPoly_coeff lfsr31Alt ⟨1, by decide⟩] at h1
+  revert h1
+  decide
+
+/-- **62 delay bits determine equality across two distinct 31-bit LFSRs**: any `62` consecutive
+delay bits shared by delay sequences of `lfsr31` and `lfsr31Alt` force equality. -/
+private example {u v : ℕ → ZMod 2} (hu : lfsr31.IsSolution u) (hv : lfsr31Alt.IsSolution v)
     (p q : (ZMod 2)[X]) (m : ℕ) (h : ∀ i < 62, aeval shift p u (m + i) = aeval shift q v (m + i)) :
-    lfsr31 ≠ lfsr31Alt ∧ aeval shift p u = aeval shift q v :=
-  ⟨fun heq => by
-    have h1 := congrArg (fun L : LinearRecurrence (ZMod 2) => L.charPoly.coeff 1) heq
-    rw [LinearRecurrence.charPoly_coeff lfsr31 ⟨1, by decide⟩,
-      LinearRecurrence.charPoly_coeff lfsr31Alt ⟨1, by decide⟩] at h1
-    revert h1
-    decide,
-   eq_of_isSolution_of_forall_lt_two_mul_add lfsr31_charPoly_coeff_zero
-     lfsr31Alt_charPoly_coeff_zero le_rfl le_rfl (hu.aeval_shift p) (hv.aeval_shift q) m h⟩
+    aeval shift p u = aeval shift q v :=
+  eq_of_isSolution_of_forall_lt_two_mul_add lfsr31_charPoly_coeff_zero
+    ((LinearRecurrence.charPoly_coeff lfsr31Alt ⟨0, by decide⟩).trans_ne (by decide))
+    le_rfl le_rfl (hu.aeval_shift p) (hv.aeval_shift q) m h
 
 /-! ### A left-kernel witness for a 4-bit LFSR -/
 
