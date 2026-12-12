@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Mixture
+import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainChallenge
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Simulators
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -342,9 +343,10 @@ theorem advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul
     (hlabel : Gs.HasTokenLength n (c n).fn (msgLen n))
     (hL : (c n).evaluatorLen ≤ 2 ^ L n) :
     Game.advantage
-        ((kdfDDHProbFamily Gs F H c).idealGame (fun n => ProbComp.eval (setup n)) {1}
-          (kdfDDHProbSim F H c T₁ Sm S₂ {1}) Z n)
-        ((kdfDDHProbFamily Gs F H c).realGame (fun n => ProbComp.eval (setup n)) {1} Z n) ≤
+        ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n))
+          (fun n => ProbComp.eval (setup n)) {1} (kdfDDHProbSim F H c T₁ Sm S₂ {1}) Z n)
+        ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld)
+          (fun n => ProbComp.eval (setup n)) {1} Z n) ≤
       prvSimAdvantage Gs Φ n (S n) (kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z n) +
         2 ^ L n *
           (Game.advantage
@@ -645,11 +647,12 @@ private theorem realTransferWordsDet_polyTime {γ : Type} {enc : γ ↪ List Boo
 
 /-- Single-transfer word sampler for a real execution of `maskedOT` over `F.ddhOTProbProtocol`. -/
 private noncomputable def realTransferWords (F : PrimeOrderGroupFamily)
-    (H : F.Desc × List Bool → List Bool) (n : ℕ) (d : F.Desc)
-    (item : (List Bool × List Bool) × Bool) :
-    ProbComp ((List Bool × List (List Bool)) × List Bool) :=
-  realTransferWordsDet F H d item.1.1 item.1.2 item.2 <$>
-    OracleComp.replicate 8 (F.sampleExpBits n d)
+    (H : F.Desc × List Bool → List Bool) (n : ℕ) (d : F.Desc) :
+    (List Bool × List Bool) × Bool →
+    ProbComp ((List Bool × List (List Bool)) × List Bool)
+  | ((m₀, m₁), σ) =>
+    realTransferWordsDet F H d m₀ m₁ σ <$>
+      OracleComp.replicate 8 (F.sampleExpBits n d)
 
 /-- `realTransferWords` is uniform strict PPT on `((1ⁿ, d), ((m₀, m₁), σ))`. -/
 private theorem isPPTOn_realTransferWords (F : PrimeOrderGroupFamily)
@@ -688,8 +691,9 @@ private theorem eval_transferWords_real_maskedOT_evaluator (F : PrimeOrderGroupF
           F.ddhOTProbProtocol n d).realJointProg noOracleWorld J q) =
       ProbComp.eval (realTransferWords F H n d (q 0, q 1)) := by
   subst hJ
-  obtain ⟨m, σ, rfl⟩ : ∃ m σ, q = Fin.cases (motive := OTIn (List Bool)) m (fun _ => σ) :=
+  obtain ⟨⟨m₀, m₁⟩, σ, rfl⟩ : ∃ m σ, q = Fin.cases (motive := OTIn (List Bool)) m (fun _ => σ) :=
     ⟨q 0, q 1, funext fun i => by fin_cases i <;> rfl⟩
+  change _ = ProbComp.eval (realTransferWords F H n d ((m₀, m₁), σ))
   rw [ProbComp.eval_map, Protocol.eval_realJointProg, Protocol.realJoint_compose_eq_kernelRun]
   simp only [Protocol.realJoint]
   rw [eval_pi_two_pure_snd _ (F.kdfPadsProb n d) (fun _ => ())]
@@ -728,6 +732,35 @@ private theorem list_ofFn_otAnsOfList {k : ℕ} {ys : List (List Bool)} (hy : ys
   exact List.ext_getElem (List.length_ofFn.trans hy.symm) fun t _ h₂ => by
     simp only [List.getElem_ofFn, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h₂,
       Option.getD_some]
+
+/-- Prepending one transfer's coins and received messages to a `seqBatchOTSchedule` tail conses
+the transfer's coin word and prepends its received words at party `i`. -/
+private theorem subCoins_receivedWords_cons {spec₂ : MultiOracleSpec} {sc₂ : Schedule 2 spec₂}
+    {Coins₂ : Fin 2 → Type} (e : sc₂.MessageEncodings) (ec : (s : Fin 2) → Coins₂ s ↪ List Bool)
+    (I : Finset (Fin 2)) (i : I) (k : ℕ)
+    (v : (s : subCoalition (Function.Embedding.refl (Fin 2)) I) →
+      PartyView (OTIn (List Bool)) Coins₂ sc₂ s.val)
+    (tailCoins : Schedule.SubCoins (fun _ => Coins₂) (seqBatchOTSchedule k (List Bool)) i.val)
+    (tailRecv : Schedule.Received
+      (Schedule.compose (fun _ => sc₂) (seqBatchOTSchedule k (List Bool))) i.val) :
+    Schedule.subCoinsWords (fun _ => ec) (seqBatchOTSchedule (k + 1) (List Bool))
+        (pushTupleRestrict (Function.Embedding.refl (Fin 2)) I (fun s => (v s).coins) i,
+          tailCoins) =
+      ec i.val (v ⟨i.val, mem_subCoalition.2 i.property⟩).coins ::
+        Schedule.subCoinsWords (fun _ => ec) (seqBatchOTSchedule k (List Bool)) tailCoins ∧
+    Schedule.receivedWords _ (seqBatchOTMessageEncodings e (k + 1))
+        (Schedule.Received.append
+          (pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) I sc₂
+            (fun s => (v s).received) i)
+          tailRecv) =
+      Schedule.receivedWords sc₂ e (v ⟨i.val, mem_subCoalition.2 i.property⟩).received ++
+        Schedule.receivedWords _ (seqBatchOTMessageEncodings e k) tailRecv :=
+  ⟨by
+     change _ ++ _ = _
+     rw [finRange_two_filterMap_eq i.val]
+     rfl,
+   (Schedule.receivedWords_append _ _ _ _ _).trans
+     (congrArg (· ++ _) (receivedWords_pushRestrict_refl I i sc₂ e (fun s => (v s).received)))⟩
 
 /-- Running `kernelProg (otWorld (List Bool)) (fun _ => S₂)` on `seqOTSteps k` and extracting party
 `i`'s coin and received words plus all outputs equals mapping a per-transfer word sampler `simStep`
@@ -786,12 +819,9 @@ private theorem eval_words_kernelProg_seqOTSteps {Out : Fin 2 → Type}
     simp only [ProbComp.eval_map, PMF.map_comp] at h ⊢
     refine Eq.trans ?_ (h.trans (congrArg (PMF.map · _) (funext fun rest =>
       Prod.ext rfl (funext fun s => congrArg (output s (st s)) ?_))))
-    · refine congrArg (PMF.map · _) (funext fun rest => Prod.ext (Prod.ext ?_ ?_) rfl)
-      · change _ ++ _ = _
-        rw [finRange_two_filterMap_eq i.val]
-        rfl
-      · exact (Schedule.receivedWords_append _ _ _ _ _).trans
-          (congrArg (· ++ _) (receivedWords_pushRestrict_refl I i sc₂ e (fun s => (v s).received)))
+    · refine congrArg (PMF.map · _) (funext fun rest =>
+        let h := subCoins_receivedWords_cons e ec I i k v (rest.1 i).1 (rest.1 i).2
+        Prod.ext (Prod.ext h.1 h.2) rfl)
     · refine (otAnsOfList_cons_deliver k _ _ s rfl).trans
         (congrArg (fun l => otAnsOfList (k + 1) l s) ?_)
       let f : Fin (k + 1) → List Bool := fun t => otOutputs (fun r => query t r (st r)) 1
@@ -835,35 +865,6 @@ private theorem roundChallenge_eval_eq {spec₂ : MultiOracleSpec} {sc₂ : Sche
         ((s : Fin ((otSpec (List Bool)).arity op)) → (otSpec (List Bool)).Answer op s) → Game))) ?_
   funext r
   exact hg r
-
-/-- Prepending one transfer's coins and received messages to a `seqBatchOTSchedule` tail conses
-the transfer's coin word and prepends its received words at party `i`. -/
-private theorem subCoins_receivedWords_cons {spec₂ : MultiOracleSpec} {sc₂ : Schedule 2 spec₂}
-    {Coins₂ : Fin 2 → Type} (e : sc₂.MessageEncodings) (ec : (s : Fin 2) → Coins₂ s ↪ List Bool)
-    (I : Finset (Fin 2)) (i : I) (k : ℕ)
-    (v : (s : subCoalition (Function.Embedding.refl (Fin 2)) I) →
-      PartyView (OTIn (List Bool)) Coins₂ sc₂ s.val)
-    (tailCoins : Schedule.SubCoins (fun _ => Coins₂) (seqBatchOTSchedule k (List Bool)) i.val)
-    (tailRecv : Schedule.Received
-      (Schedule.compose (fun _ => sc₂) (seqBatchOTSchedule k (List Bool))) i.val) :
-    Schedule.subCoinsWords (fun _ => ec) (seqBatchOTSchedule (k + 1) (List Bool))
-        (pushTupleRestrict (Function.Embedding.refl (Fin 2)) I (fun s => (v s).coins) i,
-          tailCoins) =
-      ec i.val (v ⟨i.val, mem_subCoalition.2 i.property⟩).coins ::
-        Schedule.subCoinsWords (fun _ => ec) (seqBatchOTSchedule k (List Bool)) tailCoins ∧
-    Schedule.receivedWords _ (seqBatchOTMessageEncodings e (k + 1))
-        (Schedule.Received.append
-          (pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) I sc₂
-            (fun s => (v s).received) i)
-          tailRecv) =
-      Schedule.receivedWords sc₂ e (v ⟨i.val, mem_subCoalition.2 i.property⟩).received ++
-        Schedule.receivedWords _ (seqBatchOTMessageEncodings e k) tailRecv :=
-  ⟨by
-     change _ ++ _ = _
-     rw [finRange_two_filterMap_eq i.val]
-     rfl,
-   (Schedule.receivedWords_append _ _ _ _ _).trans
-     (congrArg (· ++ _) (receivedWords_pushRestrict_refl I i sc₂ e (fun s => (v s).received)))⟩
 
 /-- Combining `otAnsOfList_cons_deliver` with `List.map_map` on `Fin.succ`-shifted index lists. -/
 private theorem otAnsOfList_cons_deliver_map_succ (k : ℕ)
@@ -1132,13 +1133,13 @@ private noncomputable def drawnTransferPause (envState x₁ : List Bool) (g : Sc
     (msgLabels : List (List Bool)) (offers : List ((List Bool × List Bool) × Bool))
     (pref : List ((List Bool × List (List Bool)) × List Bool)) (idx : ℕ) :
     MaskedOTChallengeChoice :=
-  let cur := offers.getD idx (([], []), false)
-  let laterItems := (offers.drop (idx + 1)).map fun item =>
-    (item.2, if item.2 then item.1.2 else item.1.1)
+  let ((m₀, m₁), σ) := offers.getD idx (([], []), false)
+  let laterItems := (offers.drop (idx + 1)).map fun ((a₀, a₁), b) =>
+    (b, if b then a₁ else a₀)
   let st : KDFDDHTransferState :=
     ⟨envState, x₁, g.fn, msgLabels, g.decInfo, (pref.map Prod.fst).map Prod.fst,
       ((pref.map Prod.fst).map Prod.snd).flatten, pref.map Prod.snd, laterItems⟩
-  ⟨false, true, cur.1.1, cur.1.2, cur.2, encKDFDDHTransferState st⟩
+  ⟨false, true, m₀, m₁, σ, encKDFDDHTransferState st⟩
 
 private theorem drawnTransferPause_polyTime {γ : Type} {enc : γ ↪ List Bool}
     {envState x₁ : γ → List Bool} {g : γ → Scheme.Garbled}

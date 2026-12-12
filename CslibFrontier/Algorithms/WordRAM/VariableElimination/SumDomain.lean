@@ -130,6 +130,13 @@ theorem sumDomainValues_le_cap {args : SumDomainArgs} {bucket : List (FactorTabl
         args.idx, args.bucketPtr, args.bucketLen⟩) hb hlen
       exact ⟨rfl, (Nat.add_le_add hle hp).trans_eq (by ring)⟩).2
 
+/-- Under the pure `Memory.spec 0` semantics, `sumDomainValues` sums the bucket factor products
+over all `a : Fin args.dom`.
+
+Unlike `sumDomainValues_realizes` (which carries the Word-RAM hardware precondition
+`0 < args.dom`), this result theorem needs no `0 < args.dom` guard: at `args.dom = 0` the loop
+performs zero iterations and never invokes `evalBucketProd`, while every iteration `k < args.dom`
+supplies `0 < args.dom` to `evalBucketProd_result`. -/
 theorem sumDomainValues_result {args : SumDomainArgs} {outScope : List ℕ}
     {bucket : List (FactorTable ℕ ℕ)} {s : Memory.State}
     (hout : Block.HoldsList args.outPtr outScope s.mem) (hout_len : outScope.length = args.outLen)
@@ -146,10 +153,10 @@ theorem sumDomainValues_result {args : SumDomainArgs} {outScope : List ℕ}
   rw [Fin.sum_univ_eq_sum_range term]
   exact (forRangeFoldProg_inv (body := sumDomainBody) (env := args) (n := args.dom) (init := 0)
     (s := s) (fun k acc t => t = s ∧ acc = ∑ i ∈ Finset.range k, term i) ⟨rfl, by simp⟩
-    fun k _ acc t ⟨ht, hacc⟩ => by
+    fun k hk acc t ⟨ht, hacc⟩ => by
       subst t
       rw [sumDomainBody_state, sumDomainBody_result, hacc, Finset.sum_range_succ,
-        evalBucketProd_result hout hout_len hb hlen]
+        evalBucketProd_result (Nat.zero_lt_of_lt hk) hout hout_len hb hlen]
       exact ⟨rfl, rfl⟩).2
 
 theorem sumDomainValues_realizes :

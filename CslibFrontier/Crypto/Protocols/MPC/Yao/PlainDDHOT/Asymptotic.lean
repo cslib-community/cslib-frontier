@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Mixture
+import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainChallenge
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.DrawnTransfer
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Simulators
 import CslibFrontier.Tactic.GameHop
@@ -102,6 +103,8 @@ so it is polynomially bounded (`ComputableInPolyTime.polynomiallyBounded`), and 
 
 * [Y. Lindell and B. Pinkas, *A Proof of Security of Yao's Protocol for Two-Party
   Computation*][LindellPinkas2009]
+* [M. Bellare, V. T. Hoang, and P. Rogaway, *Foundations of Garbled
+  Circuits*][BellareHoangRogaway2012]
 -/
 
 public section
@@ -159,12 +162,12 @@ theorem negligible_advantage_kdfDDHProbFamily_garbler
     (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n))
     (hk : PolynomiallyBounded fun n => (c n).evaluatorLen) :
     Negligible fun n => Game.advantage
-      ((kdfDDHProbFamily Gs F H c).realGame setup {0} Z n)
-      ((kdfDDHProbFamily Gs F H c).idealGame setup {0}
+      ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld) setup {0} Z n)
+      ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n)) setup {0}
         (kdfDDHProbSim F H c T₁ Sm S₂ {0}) Z n) := by
   have hle : ∀ᶠ n in Filter.atTop, Game.advantage
-      ((kdfDDHProbFamily Gs F H c).realGame setup {0} Z n)
-      ((kdfDDHProbFamily Gs F H c).idealGame setup {0}
+      ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld) setup {0} Z n)
+      ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n)) setup {0}
         (kdfDDHProbSim F H c T₁ Sm S₂ {0}) Z n) ≤
       ((c n).evaluatorLen : ℝ≥0) * (2 / (2 : ℝ≥0) ^ n) := by
     filter_upwards [Filter.eventually_gt_atTop 0] with n hn
@@ -330,12 +333,14 @@ theorem kdfDDHProbFamily_semiHonestSecure_empty
       (H (d, F.encode d r)).length = msgLen n)
     (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n))
     (E : (kdfDDHProbFamily Gs F H c).Encoding) :
-    (kdfDDHProbFamily Gs F H c).SemiHonestSecure setup ∅ E := by
+    (kdfDDHProbFamily Gs F H c).SemiHonestSecure (fun _ _ => noOracleWorld)
+      (fun n _ => functionality Gs (c n)) setup ∅ E := by
   refine ProtocolFamily.SemiHonestSecure.empty_of_forall_negligible
     (I := ∅) (S := SimulatorFamily.empty (kdfDDHProbFamily Gs F H c)) (fun Z => ?_) E
-  have hzero : ∀ᶠ n in Filter.atTop, ((kdfDDHProbFamily Gs F H c).realGame setup ∅ Z n).advantage
-      ((kdfDDHProbFamily Gs F H c).idealGame setup ∅
-        (SimulatorFamily.empty (kdfDDHProbFamily Gs F H c)) Z n) ≤ (0 : ℝ≥0) := by
+  have hzero : ∀ᶠ n in Filter.atTop,
+      ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld) setup ∅ Z n).advantage
+        ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n)) setup ∅
+          (SimulatorFamily.empty (kdfDDHProbFamily Gs F H c)) Z n) ≤ (0 : ℝ≥0) := by
     filter_upwards [Filter.eventually_gt_atTop 0] with n hn
     simp only [ProtocolFamily.realGame, ProtocolFamily.idealGame, pmf_norm]
     peel_binds d ch
@@ -414,7 +419,8 @@ theorem kdfDDHProbFamily_semiHonestSecure_garbler
     (hH : ∀ n, ∀ d ∈ (setup n).support, ∀ r : F.Carrier d,
       (H (d, F.encode d r)).length = msgLen n)
     (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n)) :
-    (kdfDDHProbFamily Gs F H c).SemiHonestSecure setup {0} (kdfDDHProbEncoding Gs F H c) :=
+    (kdfDDHProbFamily Gs F H c).SemiHonestSecure (fun _ _ => noOracleWorld)
+      (fun n _ => functionality Gs (c n)) setup {0} (kdfDDHProbEncoding Gs F H c) :=
   ⟨kdfDDHProbSim F H c (garblerT₁ c) (garblerSm F) (garblerS₂ F) {0},
     isPPT_kdfDDHProbSim_garbler F H c (garblerT₁ c) (garblerSm F) (garblerS₂ F)
       hc hinLen hcoins
@@ -486,8 +492,10 @@ private theorem negligible_advantage_kdfDDHProbFamily_evaluator_of_prvSim
         (kdfDDHProbEnvToPrvSim F setup H c (evaluatorSm F H msgLen) (evaluatorS₂ F) Z n)) :
     Negligible fun n =>
       Game.advantage
-        ((kdfDDHProbFamily Gs F H c).realGame (fun n => ProbComp.eval (setup n)) {1} Z n)
-        ((kdfDDHProbFamily Gs F H c).idealGame (fun n => ProbComp.eval (setup n)) {1}
+        ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld)
+          (fun n => ProbComp.eval (setup n)) {1} Z n)
+        ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n))
+          (fun n => ProbComp.eval (setup n)) {1}
           (kdfDDHProbSim F H c (evaluatorT₁ c Φ S) (evaluatorSm F H msgLen) (evaluatorS₂ F) {1})
           Z n) := by
   let L : ℕ → ℕ := fun n => Nat.log 2 (c n).evaluatorLen + 1
@@ -514,32 +522,26 @@ private theorem negligible_advantage_kdfDDHProbFamily_evaluator_of_prvSim
   have hDDH_neg := hDDH _ (isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv
     (Sm := evaluatorSm F H msgLen) (S₂ := evaluatorS₂ F) hc hinLen hcoins hgb hevalGarbled hdecode
     hH_pt hmsgLen hL_pt (fun _ _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl) hZ)
+  let E := kdfDDHDrawnTransferEnv F H c (evaluatorSm F H msgLen) (evaluatorS₂ F) Z L
+  let Dkdf := F.roundEnvToKDFDistinguisher H (F.padHidingEnv H F.kdfPadsProb (evaluatorS₂ F) E)
+  let Dddh := F.roundEnvToDDHDistinguisher (F.padTransferEnv H F.kdfPadsProb (evaluatorS₂ F) E)
   have hle : ∀ᶠ n in Filter.atTop,
       Game.advantage
-          ((kdfDDHProbFamily Gs F H c).realGame (fun n => ProbComp.eval (setup n)) {1} Z n)
-          ((kdfDDHProbFamily Gs F H c).idealGame (fun n => ProbComp.eval (setup n)) {1}
+          ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld)
+            (fun n => ProbComp.eval (setup n)) {1} Z n)
+          ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n))
+            (fun n => ProbComp.eval (setup n)) {1}
             (kdfDDHProbSim F H c (evaluatorT₁ c Φ S) (evaluatorSm F H msgLen) (evaluatorS₂ F) {1})
             Z n) ≤
         prvSimAdvantage Gs Φ n (S n)
             (kdfDDHProbEnvToPrvSim F setup H c (evaluatorSm F H msgLen) (evaluatorS₂ F) Z n) +
           ((2 ^ L n : ℕ) : ℝ≥0) *
             (Game.advantage
-                (F.kdfRealGame (fun n => ProbComp.eval (setup n)) H
-                  (F.roundEnvToKDFDistinguisher H (F.padHidingEnv H F.kdfPadsProb (evaluatorS₂ F)
-                    (kdfDDHDrawnTransferEnv F H c (evaluatorSm F H msgLen) (evaluatorS₂ F) Z L))) n)
-                (F.kdfIdealGame (fun n => ProbComp.eval (setup n)) msgLen
-                  (F.roundEnvToKDFDistinguisher H (F.padHidingEnv H F.kdfPadsProb (evaluatorS₂ F)
-                    (kdfDDHDrawnTransferEnv F H c (evaluatorSm F H msgLen)
-                      (evaluatorS₂ F) Z L))) n) +
+                (F.kdfRealGame (fun n => ProbComp.eval (setup n)) H Dkdf n)
+                (F.kdfIdealGame (fun n => ProbComp.eval (setup n)) msgLen Dkdf n) +
               (Game.advantage
-                  (F.ddhRealGame (fun n => ProbComp.eval (setup n))
-                    (F.roundEnvToDDHDistinguisher (F.padTransferEnv H F.kdfPadsProb (evaluatorS₂ F)
-                      (kdfDDHDrawnTransferEnv F H c (evaluatorSm F H msgLen)
-                        (evaluatorS₂ F) Z L))) n)
-                  (F.ddhRandomGame (fun n => ProbComp.eval (setup n))
-                    (F.roundEnvToDDHDistinguisher (F.padTransferEnv H F.kdfPadsProb (evaluatorS₂ F)
-                      (kdfDDHDrawnTransferEnv F H c (evaluatorSm F H msgLen)
-                        (evaluatorS₂ F) Z L))) n) +
+                  (F.ddhRealGame (fun n => ProbComp.eval (setup n)) Dddh n)
+                  (F.ddhRandomGame (fun n => ProbComp.eval (setup n)) Dddh n) +
                 (18 : ℝ≥0) / (2 : ℝ≥0) ^ n)) := by
     filter_upwards [Filter.eventually_gt_atTop 0] with n hn
     rw [Game.advantage_comm, Game.advantage_comm (F.kdfRealGame _ _ _ n)]
@@ -598,8 +600,9 @@ theorem Scheme.PrvSimSecure.exists_sim_kdfDDHProbFamily_evaluator
       S_fam.IsPPT (kdfDDHProbEncoding Gs F H c) ∧
       Negligible fun n =>
         Game.advantage
-          ((kdfDDHProbFamily Gs F H c).realGame (fun n => ProbComp.eval (setup n)) {1} Z n)
-          ((kdfDDHProbFamily Gs F H c).idealGame
+          ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld)
+            (fun n => ProbComp.eval (setup n)) {1} Z n)
+          ((kdfDDHProbFamily Gs F H c).idealGame (fun n _ => functionality Gs (c n))
             (fun n => ProbComp.eval (setup n)) {1} S_fam Z n) := by
   have hAdvPPT := isPPT_kdfDDHProbEnvToPrvSim hc hinLen hev hH_pt hmsgLen hsetup
     (Sm := evaluatorSm F H msgLen) (S₂ := evaluatorS₂ F)
@@ -647,7 +650,8 @@ theorem Scheme.PrvSimSecureUniversal.kdfDDHProbFamily_semiHonestSecure_evaluator
     (hH_len : ∀ n, ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ r : F.Carrier d,
       (H (d, F.encode d r)).length = msgLen n)
     (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n)) :
-    (kdfDDHProbFamily Gs F H c).SemiHonestSecure (fun n => ProbComp.eval (setup n)) {1}
+    (kdfDDHProbFamily Gs F H c).SemiHonestSecure (fun _ _ => noOracleWorld)
+      (fun n _ => functionality Gs (c n)) (fun n => ProbComp.eval (setup n)) {1}
       (kdfDDHProbEncoding Gs F H c) := by
   obtain ⟨S, hS_ppt, hS_sec⟩ := hPrv
   refine ⟨kdfDDHProbSim F H c (evaluatorT₁ c Φ S) (evaluatorSm F H msgLen) (evaluatorS₂ F) {1},
