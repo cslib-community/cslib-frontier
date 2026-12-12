@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Scheduling.Precedence
 public import Mathlib.Data.ENat.Lattice
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Order.Lattice.Nat
 
 /-!
 # Work, Span and Brent's Theorem

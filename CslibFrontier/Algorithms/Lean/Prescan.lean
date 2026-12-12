@@ -476,9 +476,7 @@ private def prescanCellValue [Monoid α] (xs : Vector α n) (base : ℕ) (init :
   | .total start count => (xs.toArray.extract start (start + count)).prod
   | .prefix i | .output i => init * (xs.toArray.extract base i).prod
 
-
-
--- All operands use the original scan start, even inside a right subtree.
+/-- All operands use the original scan start, even inside a right subtree. -/
 private theorem prescanSweepJobs_eval [Monoid α] (xs : Vector α n) (base start count : ℕ)
     (valid : start + count ≤ n) (hbase : base ≤ start) (up down : ℕ) (j : PrescanJob n)
     (hj : j ∈ prescanSweepJobs start count valid up down) (init : α) :
