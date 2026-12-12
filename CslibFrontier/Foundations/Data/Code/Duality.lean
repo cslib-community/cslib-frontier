@@ -38,7 +38,8 @@ This module develops general duality and dimension identities connecting
 
 ## Main results
 
-* `Cslib.BitString.orthogonal_antitone`
+* `Cslib.BitString.orthogonal_antitone`, `Cslib.BitString.orthogonal_sup_eq`,
+  `Cslib.BitString.orthogonal_inf_eq`
 * `Cslib.Code.shortenLinear_mono`
 * `Cslib.Code.orthogonal_punctureLinear`
 * `Cslib.Code.orthogonal_shortenLinear`

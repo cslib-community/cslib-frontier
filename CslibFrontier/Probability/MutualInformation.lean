@@ -283,6 +283,14 @@ theorem mutualInfo_map_prodMap {α' β' : Type*} [Finite α] [Finite α'] [Finit
     entropy_map_of_injective _ he₁, entropy_map_of_injective _ he₂,
     entropy_map_of_injective _ (he₁.prodMap he₂)]
 
+/-- Reassociating a triple of observables does not change Shannon entropy. -/
+theorem entropy_map_pair_assoc {δ : Type*} [Finite α] [Finite β] [Finite δ]
+    (ν : PMF Ω) (A : Ω → α) (B : Ω → β) (C : Ω → δ) :
+    entropy (ν.map fun ω => ((A ω, B ω), C ω)) =
+      entropy (ν.map fun ω => (A ω, (B ω, C ω))) :=
+  entropy_map_eq_of_comp ν (e := (Equiv.prodAssoc α β δ).symm)
+    (Equiv.prodAssoc α β δ).symm.injective (fun _ _ => rfl)
+
 /-- Swapping the two parts of the first variable does not change mutual information. -/
 theorem mutualInfo_map_swap_left [Finite α] [Finite β] [Finite γ] (ν : PMF Ω) (A : Ω → α)
     (B : Ω → β) (T : Ω → γ) :
@@ -359,18 +367,12 @@ theorem condMutualInfo_map_eq_add_sum [Fintype δ] [Finite γ] [Finite α] [Fini
 theorem condMutualInfo_eq_sub [Finite γ] [Finite α] [Finite β] (J : PMF (γ × α × β)) :
     condMutualInfo J = conditionalEntropy (J.map fun (c, a, _) => (c, a)) -
       conditionalEntropy (J.map fun (c, a, b) => ((c, b), a)) := by
-  have h1 : (fun t : γ × α × β => (t.1, t.2.1)) = fun (c, a, _) => (c, a) :=
-    funext fun ⟨_, _, _⟩ => rfl
-  have h2 : (fun t : γ × α × β => ((t.1, t.2.2), t.2.1)) = fun (c, a, b) => ((c, b), a) :=
-    funext fun ⟨_, _, _⟩ => rfl
-  rw [← h1, ← h2]
-  have hJ : entropy (J.map fun t => ((t.1, t.2.2), t.2.1)) = entropy J :=
+  have hJ : entropy (J.map fun (c, a, b) => ((c, b), a)) = entropy J :=
     entropy_map_of_injective J fun ⟨_, _, _⟩ ⟨_, _, _⟩ h => by
       cases h
       rfl
-  have hmap := condMutualInfo_map J Prod.fst (fun t => t.2.1) (fun t => t.2.2)
-  have hid : (fun t : γ × α × β => (t.1, t.2.1, t.2.2)) = id := rfl
-  rw [hid, PMF.map_id] at hmap
+  have hmap := condMutualInfo_map J (fun (c, _, _) => c) (fun (_, a, _) => a) (fun (_, _, b) => b)
+  rw [show (fun x : γ × α × β => (x.1, x.2.1, x.2.2)) = id from rfl, PMF.map_id] at hmap
   simp only [hmap, conditionalEntropy, PMF.map_comp, Function.comp_def, hJ]
   ring
 

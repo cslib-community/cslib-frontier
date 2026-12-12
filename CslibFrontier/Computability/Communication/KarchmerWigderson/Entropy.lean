@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Communication.KarchmerWigderson
 public import CslibFrontier.Computability.Communication.Rectangle
-public import CslibFrontier.Foundations.Data.BitString.ZModSpace
 public import CslibFrontier.Probability.MutualInformation
+public import Mathlib.Algebra.Ring.BooleanRing
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Probability.Divergence

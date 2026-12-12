@@ -207,7 +207,9 @@ theorem half_hellingerSq_le_jensenShannon [Finite α] (p q : PMF α) :
   have h := efDiv_mono_gen (f := hellingerSqGen) (g := jensenShannonGen)
     (recF := 1 / 2) (recG := 1 / 2) (c := 2) zero_le_two
     (fun t ht => by linarith [half_hellingerSqGen_le_jensenShannonGen ht])
-    (by ennreal_to_real; norm_num) p q
+    (by
+      ennreal_to_real
+      norm_num) p q
   have := jensenShannon_nonneg p q
   rw [← ofReal_hellingerSq_eq_efDiv, ← ofReal_jensenShannon_eq_efDiv] at h
   ennreal_to_real at h
@@ -223,7 +225,8 @@ private noncomputable def jsGapDeriv (x : ℝ) : ℝ :=
 private lemma hasDerivAt_sqrt_one_sub_sq {x : ℝ} (hsq_pos : 0 < 1 - x ^ 2) :
     HasDerivAt (fun y : ℝ => Real.sqrt (1 - y ^ 2)) (-x / Real.sqrt (1 - x ^ 2)) x := by
   have hd_inner : HasDerivAt (fun y : ℝ => 1 - y ^ 2) (-2 * x) x := by
-    convert (hasDerivAt_pow 2 x).const_sub 1 using 1; ring
+    convert (hasDerivAt_pow 2 x).const_sub 1 using 1
+    ring
   convert hd_inner.sqrt hsq_pos.ne' using 1
   field_simp
 
@@ -251,11 +254,13 @@ private lemma hasDerivAt_jsGap {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x < 1) :
       ((Real.log (1 + x) - Real.log (1 - x)) / (2 * Real.log 2)) x := by
     have hd_num : HasDerivAt (fun y : ℝ => (1 + y) * Real.log (1 + y) + (1 - y) * Real.log (1 - y))
         (Real.log (1 + x) - Real.log (1 - x)) x := by
-      convert hd1.add hd2 using 1; ring
+      convert hd1.add hd2 using 1
+      ring
     exact hd_num.div_const (2 * Real.log 2)
   have hd_sub : HasDerivAt (fun y : ℝ => 1 - Real.sqrt (1 - y ^ 2))
       (x / Real.sqrt (1 - x ^ 2)) x := by
-    convert (hasDerivAt_sqrt_one_sub_sq hsq_pos).const_sub 1 using 1; ring
+    convert (hasDerivAt_sqrt_one_sub_sq hsq_pos).const_sub 1 using 1
+    ring
   exact hd_log.sub hd_sub
 
 private lemma hasDerivAt_jsGapDeriv {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x < 1) :

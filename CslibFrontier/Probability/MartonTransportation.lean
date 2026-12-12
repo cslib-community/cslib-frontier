@@ -281,6 +281,7 @@ theorem isCoupling_map_piCongrLeft {κ ι : Type*} [Fintype κ] [Fintype ι] {α
           rfl
       _ = ((pi p).map ePi).map ePi.symm := by rw [pi_map_piCongrLeft_symm p σ]
       _ = pi p := by rw [PMF.map_comp, Equiv.symm_comp_self, PMF.map_id]
+
 /-- Marginal statistical distance at coordinate `i` is bounded by coordinate disagreement under any
 coupling `ω`. -/
 theorem dist_map_eval_le_disagree {κ : Type*} {β : κ → Type*} (i : κ) [Fintype (β i)]

@@ -276,39 +276,32 @@ theorem sum_dist_filter_sideJoint_le (μ : PMF T) (K : ∀ i, T → PMF (β i))
     simpa only [PMF.map_bind, PMF.map_comp, Function.comp_def] using
       dist_bind_pair_sq_le (Q.map Prod.fst)
         (fun s => (conditionalSnd Q s).map fun u => u j) (fun s => K j s.1)
-  have : Nonempty V := ⟨hW.choose.1.2⟩
-  have hV : 0 < (Fintype.card V : ℝ) := Nat.cast_pos.2 Fintype.card_pos
-  -- Gibbs' inequality against `μ × Unif(V)` combines the slice probabilities.
+  have hV : 0 < (Fintype.card V : ℝ) := Nat.cast_pos.2 (Fintype.card_pos_iff.2 ⟨hW.choose.1.2⟩)
+  -- The logarithm's tangent bound lets us average over all slices, including zero weights.
   have hlog : ∑ s, w s * Real.log (1 / c s) ≤ Real.log (Fintype.card V / Pw) := by
-    let R : PMF (T × V) := μ.bind fun t => (PMF.uniformOfFintype V).map (t, ·)
-    have hR_apply (s : T × V) : R s = μ s.1 * PMF.uniformOfFintype V s.2 :=
-      bind_map_prodMk_apply μ (fun _ => PMF.uniformOfFintype V) s
-    have hR (s : T × V) : (R s).toReal = (μ s.1).toReal / Fintype.card V := by
-      rw [hR_apply, ENNReal.toReal_mul, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-        ENNReal.toReal_natCast, div_eq_mul_inv]
-    have hsupp : (Q.map Prod.fst).support ⊆ R.support := fun s hs => by
-      have hwpos : 0 < w s :=
-        ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hs) (PMF.apply_ne_top _ _)
-      have hμ0 : μ s.1 ≠ 0 := fun h0 => by simp [hw s, h0] at hwpos
-      rw [PMF.mem_support_iff, hR_apply]
-      exact mul_ne_zero hμ0 (by simp [PMF.uniformOfFintype_apply])
-    have hgibbs := sum_mul_log_div_nonneg hsupp
-    have hterm (s : T × V) : ((Q.map Prod.fst) s).toReal *
-        Real.log (((Q.map Prod.fst) s).toReal / (R s).toReal) =
-        w s * Real.log (Fintype.card V / Pw) - w s * Real.log (1 / c s) := by
-      change w s * Real.log (w s / (R s).toReal) = _
-      rcases (hw0 s).eq_or_lt with h0 | hpos
-      · rw [← h0]
-        simp
-      have hc := hcpos s hpos
-      have hμ : 0 < (μ s.1).toReal :=
-        pos_of_mul_pos_left ((div_pos_iff_of_pos_right hPw).mp (hw s ▸ hpos)) hc.le
-      have hratio : w s / (R s).toReal = (Fintype.card V / Pw) / (1 / c s) := by
-        rw [hw, hR]
-        field_simp [hc.ne', hPw.ne', hV.ne', hμ.ne']
-      rw [hratio, Real.log_div (div_ne_zero hV.ne' hPw.ne') (one_div_ne_zero hc.ne'), mul_sub]
-    simp_rw [hterm, sum_sub_distrib, ← sum_mul, hwsum, one_mul] at hgibbs
-    linarith
+    calc
+      _ ≤ ∑ s : T × V, (w s * Real.log (Fintype.card V / Pw) +
+          (μ s.1).toReal / Fintype.card V - w s) := by
+        refine sum_le_sum fun s _ => ?_
+        rcases (hw0 s).eq_or_lt with h0 | hpos
+        · simp only [← h0, zero_mul, zero_add, sub_zero]
+          exact div_nonneg ENNReal.toReal_nonneg hV.le
+        have hc := hcpos s hpos
+        have hratio : w s * ((1 / c s) / (Fintype.card V / Pw)) =
+            (μ s.1).toReal / Fintype.card V := by
+          rw [hw]
+          field_simp [hc.ne', hPw.ne', hV.ne']
+        have htangent := mul_le_mul_of_nonneg_left
+          (Real.log_le_sub_one_of_pos (div_pos (one_div_pos.mpr hc) (div_pos hV hPw)))
+          (hw0 s)
+        rw [Real.log_div (one_div_ne_zero hc.ne') (div_ne_zero hV.ne' hPw.ne')] at htangent
+        simp only [mul_sub, mul_one, hratio] at htangent
+        linarith
+      _ = _ := by
+        rw [sum_sub_distrib, sum_add_distrib, ← sum_mul, hwsum, one_mul,
+          ← sum_div, Fintype.sum_prod_type]
+        simp only [sum_const, card_univ, nsmul_eq_mul]
+        rw [← mul_sum, sum_toReal, mul_one, div_self hV.ne', add_sub_cancel_right]
   have hsum : ∑ j, D j ^ 2 ≤ Real.log (Fintype.card V / Pw) / 2 := by
     calc
       _ ≤ ∑ j, ∑ s, w s * d s j ^ 2 := sum_le_sum fun j _ => hsq j

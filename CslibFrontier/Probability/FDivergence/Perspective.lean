@@ -46,14 +46,6 @@ namespace Cslib.Probability.PMF
 
 variable {X Y ι : Type*}
 
-/-- Positive/negative part decomposition `m = max m 0 - max (-m) 0`. -/
-theorem eq_max_sub_max_neg (m : ℝ) : m = max m 0 - max (-m) 0 := by
-  rcases le_or_gt 0 m with h | h
-  · rw [max_eq_left h, max_eq_right (by linarith)]
-    ring
-  · rw [max_eq_right h.le, max_eq_left (by linarith)]
-    ring
-
 /-- Two discrete probability distributions ordered pointwise are equal. -/
 theorem pmf_eq_of_le {p q : PMF X} (hle : ∀ x, p x ≤ q x) : p = q := by
   have hdiff : ∑' x, (q x - p x) = 0 := by
@@ -99,7 +91,7 @@ theorem efDivTerm₂_of_ne_zero (g : ℝ → ℝ) (zeroVal recTop : ℝ≥0∞) 
   classical
   simp [efDivTerm₂, hu, hv]
 
-theorem efDivTerm₂_mul_right (g : ℝ → ℝ) (zeroVal recTop u v : ℝ≥0∞) {c : ℝ≥0∞}
+private theorem efDivTerm₂_mul_right (g : ℝ → ℝ) (zeroVal recTop u v : ℝ≥0∞) {c : ℝ≥0∞}
     (hc : c ≠ ⊤) :
     efDivTerm₂ g zeroVal recTop (u * c) (v * c) = c * efDivTerm₂ g zeroVal recTop u v := by
   rcases eq_or_ne c 0 with rfl | hc0
@@ -134,7 +126,7 @@ theorem subgradient_Ioi {f : ℝ → ℝ} (hconv : ConvexOn ℝ (Set.Ioi 0) f)
     linarith
 
 /-- Pointwise supporting-line inequality underlying countable subadditivity of `efDivTerm₂`. -/
-theorem efDivTerm₂_subgradient_pt {g : ℝ → ℝ} {zeroVal recTop : ℝ≥0∞}
+private theorem efDivTerm₂_subgradient_pt {g : ℝ → ℝ} {zeroVal recTop : ℝ≥0∞}
     (hg : IsNonnegOpenFDivGen g zeroVal recTop) {r m : ℝ} (hr : 0 < r)
     (hm : ∀ t, 0 < t → g r + m * (t - r) ≤ g t)
     (hmp_rec : ENNReal.ofReal (max m 0) ≤ recTop)
@@ -166,7 +158,7 @@ theorem efDivTerm₂_subgradient_pt {g : ℝ → ℝ} {zeroVal recTop : ℝ≥0�
         have heq : v.toReal * (g r + m * (u.toReal / v.toReal - r)) +
             (mp * r * v.toReal + mn * u.toReal) =
             v.toReal * g r + (mp * u.toReal + mn * r * v.toReal) := by
-          linear_combination m * hdiv + (u.toReal - r * v.toReal) * eq_max_sub_max_neg m
+          linear_combination m * hdiv + (u.toReal - r * v.toReal) * (max_zero_sub_eq_self m).symm
         linarith
       have hgr : 0 ≤ g r := hg.nonneg r hr
       have hgt : 0 ≤ g (u.toReal / v.toReal) := hg.nonneg _ ht

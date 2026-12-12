@@ -66,7 +66,6 @@ protocol-leaf bounds (`CslibFrontier.Computability.Communication.KarchmerWigders
 
 ## References
 
-* [T. M. Cover, J. A. Thomas, *Elements of Information Theory*][CoverThomas2006], Theorem 17.6.1.
 * [G. L. Nemhauser, L. A. Wolsey, M. L. Fisher, *An Analysis of Approximations for Maximizing
   Submodular Set Functions—I*][NemhauserWolseyFisher1978].
 -/
@@ -101,15 +100,6 @@ theorem entropy_triple_add_le [Finite γ] [Finite α] [Finite β]
   have h := condMutualInfo_nonneg (ν.map fun ω => (C ω, A ω, B ω))
   linarith [entropy_triple_add_eq ν C A B]
 
-private lemma entropy_prod_assoc [Finite τ] [Finite γ] [Finite δ]
-    (ν : PMF Ω) (Z : Ω → τ) (C : Ω → γ) (X : Ω → δ) :
-    entropy (ν.map fun ω => ((Z ω, C ω), X ω)) =
-      entropy (ν.map fun ω => (Z ω, (C ω, X ω))) :=
-  entropy_map_eq_of_comp ν
-    (F := fun ω => (Z ω, (C ω, X ω))) (G := fun ω => ((Z ω, C ω), X ω))
-    (e := (Equiv.prodAssoc τ γ δ).symm)
-    (Equiv.prodAssoc τ γ δ).symm.injective (fun _ _ => rfl)
-
 /-- Exact conditional strong subadditivity identity given side information `Z`:
 `H(C, A | Z) + H(C, B | Z) = H(C, A, B | Z) + H(C | Z) + I(A; B | Z, C)`. -/
 theorem conditionalEntropy_triple_add_eq [Finite τ] [Finite γ] [Finite α] [Finite β]
@@ -120,8 +110,8 @@ theorem conditionalEntropy_triple_add_eq [Finite τ] [Finite γ] [Finite α] [Fi
           conditionalEntropy (ν.map fun ω => (Z ω, C ω)) +
         condMutualInfo (ν.map fun ω => ((Z ω, C ω), A ω, B ω)) := by
   simp only [conditionalEntropy, condMutualInfo_map, PMF.map_comp, Function.comp_def]
-  rw [entropy_prod_assoc ν Z C A, entropy_prod_assoc ν Z C B,
-    entropy_prod_assoc ν Z C (fun ω => (A ω, B ω))]
+  rw [entropy_map_pair_assoc ν Z C A, entropy_map_pair_assoc ν Z C B,
+    entropy_map_pair_assoc ν Z C (fun ω => (A ω, B ω))]
   ring
 
 /-- **Conditional strong subadditivity:**

@@ -133,22 +133,6 @@ theorem conditionalSnd_bind_pair (p : PMF α) (kernel : α → PMF β)
   rw [conditionalSnd_apply _ a (by simpa using ha), map_fst_bind_pair, bind_map_prodMk_apply,
     mul_comm, mul_div_assoc, ENNReal.div_self ha (PMF.apply_ne_top _ _), mul_one]
 
-/-- Pushing an observable `g` through the posterior on `Ω` given `f = c` agrees with conditioning
-the joint law of `(f, g)` on `f = c` at every observable value `c`. -/
-theorem map_conditionalSnd_eq {Ω : Type*} (p : PMF Ω) (f : Ω → α) (g : Ω → β)
-    {c : α} (hc : c ∈ (p.map f).support) :
-    (conditionalSnd (p.map fun ω => (f ω, ω)) c).map g =
-      conditionalSnd (p.map fun ω => (f ω, g ω)) c := by
-  have hpair : (p.map fun ω => (f ω, g ω)) =
-      (p.map f).bind fun c' =>
-        ((conditionalSnd (p.map fun ω => (f ω, ω)) c').map g).map (c', ·) := by
-    have hbc := bind_conditionalSnd (p.map fun ω => (f ω, ω))
-    have hfst : (p.map fun ω => (f ω, ω)).map Prod.fst = p.map f := by
-      simp [PMF.map_comp, Function.comp_def]
-    have hmap := congrArg (PMF.map (Prod.map id g)) hbc
-    simpa [hfst, PMF.map_bind, PMF.map_comp, Function.comp_def] using hmap.symm
-  rw [hpair, conditionalSnd_bind_pair _ _ c hc]
-
 /-- A score can be averaged by first revealing a deterministic observation and then resampling
 the input conditionally. The score may depend on both the observation and the hidden input. -/
 theorem sum_conditionalSnd_map [Fintype α] [Finite β] (p : PMF α) (f : α → β)

@@ -34,7 +34,6 @@ Monotonicity reuses Mathlib's `Monotone` (`A ⊆ B → f A ≤ f B`) directly on
 
 ## Main definitions
 
-* `Cslib.Algorithms.Lean.Submodular.IsSubmodular`: `∀ A B, f (A ∪ B) + f (A ∩ B) ≤ f A + f B`.
 * `Cslib.Algorithms.Lean.Submodular.marginalGain`: `f (insert x S) - f S`.
 * `Cslib.Algorithms.Lean.Submodular.modularSum`: additive set function `∑ x ∈ S, w x`.
 * `Cslib.Algorithms.Lean.Submodular.weightedCoverage`: coverage function
@@ -42,12 +41,10 @@ Monotonicity reuses Mathlib's `Monotone` (`A ⊆ B → f A ≤ f B`) directly on
 
 ## Main results
 
-* `isSubmodular_iff_insert_add_le`, `isSubmodular_iff_marginalGain_le`: diminishing-returns
-  characterizations of `IsSubmodular`.
+* `isSubmodular_iff_marginalGain_le`: group-valued diminishing-returns characterization of
+  `IsSubmodular` (extending `CslibFrontier.Foundations.Data.Finset.Submodular`).
 * `IsSubmodular.sub_le_sum_marginalGain_sdiff`, `IsSubmodular.sub_le_sum_marginalGain_of_monotone`:
   upper bounds on `f (S ∪ T) - f S` and `f T - f S` via single-element marginal gains at `S`.
-* `IsSubmodular.add`, `isSubmodular_sum`, `IsSubmodular.nsmul`, `IsSubmodular.min_const`: closure
-  properties.
 * `isSubmodular_modularSum`, `isSubmodular_weightedCoverage`: canonical submodular constructors.
 
 ## References

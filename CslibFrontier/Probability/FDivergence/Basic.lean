@@ -132,7 +132,7 @@ private theorem IsFDivGen.toOpen {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : I
         exact (hm t ht.1).trans hcv
       have hle := le_of_tendsto_of_tendsto h1 h2 hev
       linarith
-    have hm_eq := eq_max_sub_max_neg m
+    have hm_eq := (max_zero_sub_eq_self m).symm
     rw [← ENNReal.ofReal_add (hg.nonneg 0 le_rfl) (mul_nonneg (le_max_right m 0) hr.le)]
     exact ENNReal.ofReal_le_ofReal (by nlinarith)
   recTop_le := fun t h ht hh => hg.recTop_le t h ht.le hh

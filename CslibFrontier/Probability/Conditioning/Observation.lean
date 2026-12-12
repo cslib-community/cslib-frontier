@@ -25,6 +25,8 @@ namespace Cslib.Probability.PMF
 
 variable {Ω β : Type*}
 
+/-- The first marginal of the observation-outcome pair `(f ω, ω)` is the observation law
+`ν.map f`. -/
 theorem map_fst_map_prodMk (ν : PMF Ω) (f : Ω → β) :
     (ν.map fun ω => (f ω, ω)).map Prod.fst = ν.map f := by
   rw [PMF.map_comp]
@@ -70,5 +72,18 @@ theorem bind_pure_eq_bind_conditionalSnd_map {γ : Type*} (ν : PMF Ω) (f : Ω 
   rw [map_fst_map_prodMk, PMF.map_bind] at h
   simp only [PMF.map_comp, Function.comp_def] at h ⊢
   exact h.symm
+
+/-- Pushing an observable `g` through the posterior on `Ω` given `f = c` agrees with conditioning
+the joint law of `(f, g)` on `f = c` at every observable value `c`. -/
+theorem map_conditionalSnd_eq {α : Type*} (p : PMF Ω) (f : Ω → β) (g : Ω → α)
+    {c : β} (hc : c ∈ (p.map f).support) :
+    (conditionalSnd (p.map fun ω => (f ω, ω)) c).map g =
+      conditionalSnd (p.map fun ω => (f ω, g ω)) c := by
+  have hpair : (p.map fun ω => (f ω, g ω)) =
+      (p.map f).bind fun c' =>
+        ((conditionalSnd (p.map fun ω => (f ω, ω)) c').map g).map (c', ·) := by
+    have hmap := congrArg (PMF.map (Prod.map id g)) (bind_conditionalSnd (p.map fun ω => (f ω, ω)))
+    simpa [map_fst_map_prodMk, PMF.map_bind, PMF.map_comp, Function.comp_def] using hmap.symm
+  rw [hpair, conditionalSnd_bind_pair _ _ c hc]
 
 end Cslib.Probability.PMF

@@ -75,17 +75,6 @@ private theorem ereal_iSup_add_coe {α : Type*} (g : α → ℝ) (c : ℝ) :
     have hadd := add_le_add_left hle (c : EReal)
     rwa [EReal.sub_add_cancel] at hadd
 
-/-- Monotonicity of `EReal` suprema under pointwise linear domination `f a ≤ c * g a` (`0 ≤ c`). -/
-theorem ereal_iSup_le_mul_of_le {α : Type*} {f g : α → ℝ} {c : ℝ} (hc : 0 ≤ c)
-    (hfg : ∀ a, f a ≤ c * g a) :
-    (⨆ a : α, (f a : EReal)) ≤ (c : EReal) * (⨆ a : α, (g a : EReal)) := by
-  refine iSup_le fun a => ?_
-  calc (f a : EReal)
-      ≤ ((c * g a : ℝ) : EReal) := EReal.coe_le_coe_iff.mpr (hfg a)
-    _ = (c : EReal) * (g a : EReal) := EReal.coe_mul c (g a)
-    _ ≤ (c : EReal) * (⨆ b : α, (g b : EReal)) :=
-        mul_le_mul_of_nonneg_left (le_iSup (fun b => (g b : EReal)) a) (EReal.coe_nonneg.mpr hc)
-
 /-- Affine-shift transformation of `IsStdFDivGen`: adding `c * (t - 1)` preserves convexity on
 `(0, ∞)` and normalization at `1`. -/
 theorem IsStdFDivGen.add_linear {f : ℝ → ℝ} (hf : IsStdFDivGen f) (c : ℝ) :

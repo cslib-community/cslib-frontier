@@ -316,13 +316,6 @@ private theorem entropy_map_pair_swap {τ : Type*} [Finite γ] [Finite δ] [Fini
       rfl)
     (fun _ _ ↦ rfl)
 
-private theorem entropy_map_pair_assoc {τ : Type*} [Finite δ] [Finite γ] [Finite τ]
-    (ν : PMF Ω) (D : Ω → δ) (C : Ω → γ) (F : Ω → τ) :
-    entropy (ν.map fun ω ↦ ((D ω, C ω), F ω)) =
-      entropy (ν.map fun ω ↦ (D ω, (C ω, F ω))) :=
-  entropy_map_eq_of_comp ν (e := (Equiv.prodAssoc δ γ τ).symm)
-    (Equiv.prodAssoc δ γ τ).symm.injective (fun _ _ ↦ rfl)
-
 /-- Conditioning on an independent variable does not change conditional mutual information. -/
 theorem condMutualInfo_map_indep_cond [Finite γ] [Finite δ] [Finite α] [Finite β]
     (ν : PMF Ω) (C : Ω → γ) (D : Ω → δ) (A : Ω → α) (B : Ω → β)

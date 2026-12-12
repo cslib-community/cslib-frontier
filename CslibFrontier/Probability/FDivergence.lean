@@ -241,12 +241,12 @@ theorem fDivRecSlope_perspective {f : ℝ → ℝ} (hf : IsStdFDivGen f) :
     field_simp [ht.ne']
   rw [← h3, h1]
 
-theorem fDivZeroLim_nonneg {g : ℝ → ℝ} (hg : IsStdFDivGen g)
+private theorem fDivZeroLim_nonneg {g : ℝ → ℝ} (hg : IsStdFDivGen g)
     (hnn : ∀ t, 0 < t → 0 ≤ g t) : 0 ≤ fDivZeroLim g :=
   ge_of_tendsto (tendsto_fDivZeroLim hg.convexOn)
     (Filter.eventually_of_mem self_mem_nhdsWithin fun t ht => EReal.coe_nonneg.mpr (hnn t ht))
 
-theorem fDivRecSlope_nonneg {g : ℝ → ℝ} (hg : IsStdFDivGen g)
+private theorem fDivRecSlope_nonneg {g : ℝ → ℝ} (hg : IsStdFDivGen g)
     (hnn : ∀ t, 0 < t → 0 ≤ g t) : 0 ≤ fDivRecSlope g :=
   ge_of_tendsto (tendsto_fDivRecSlope hg.convexOn)
     ((Filter.eventually_gt_atTop (0 : ℝ)).mono fun t ht =>
@@ -285,7 +285,7 @@ private theorem isNonnegOpenFDivGen_of_nonneg {g : ℝ → ℝ} (hg : IsStdFDivG
       have hz_ereal : (z : EReal) = fDivZeroLim g := by
         rw [← hz_coe, ← hz_ofReal, EReal.coe_ennreal_ofReal, max_eq_left hz_nn]
       have hleR : g r - m * r ≤ z := EReal.coe_le_coe_iff.mp (hz_ereal ▸ hlim_le)
-      have hm_eq := eq_max_sub_max_neg m
+      have hm_eq := (max_zero_sub_eq_self m).symm
       rw [← hz_ofReal, ← ENNReal.ofReal_add hz_nn (mul_nonneg (le_max_right m 0) hr.le)]
       exact ENNReal.ofReal_le_ofReal (by nlinarith)
   recTop_le := fun t h ht hh => by
@@ -663,9 +663,7 @@ theorem stdFDiv_eq_sum [Fintype X] (f : ℝ → ℝ) (p q : PMF X) :
     refine Finset.sum_congr rfl fun x _ => ?_
     conv_rhs => rw [hreal x]
     congr 1
-    rcases le_or_gt 0 (stdFDivTerm f (p x) (q x)).toReal with h | h
-    · rw [max_eq_left h, max_eq_right (by linarith), sub_zero]
-    · rw [max_eq_right h.le, max_eq_left (by linarith), zero_sub, neg_neg]
+    exact max_zero_sub_eq_self _
 
 /-- Bridge to the generalized nonnegative engine `efDiv`: when a standard generator `f` is
 nonnegative on `[0, ∞)` and right-continuous at `0`, `stdFDiv f p q` agrees with
@@ -922,6 +920,15 @@ theorem stdFDiv_bind_le {f : ℝ → ℝ} (hf : IsStdFDivGen f) (p q : PMF X) (K
 theorem stdFDiv_map_le {f : ℝ → ℝ} (hf : IsStdFDivGen f) (p q : PMF X) (g : X → Y) :
     stdFDiv f (p.map g) (q.map g) ≤ stdFDiv f p q := by
   simpa only [_root_.PMF.bind_pure_comp] using stdFDiv_bind_le hf p q (_root_.PMF.pure ∘ g)
+
+private theorem ereal_iSup_le_mul_of_le {α : Type*} {f' g'' : α → ℝ} {c : ℝ} (hc : 0 ≤ c)
+    (hfg'' : ∀ a, f' a ≤ c * g'' a) :
+    (⨆ a : α, (f' a : EReal)) ≤ (c : EReal) * (⨆ a : α, (g'' a : EReal)) :=
+  iSup_le fun a => calc (f' a : EReal)
+    _ ≤ ((c * g'' a : ℝ) : EReal) := EReal.coe_le_coe_iff.mpr (hfg'' a)
+    _ = (c : EReal) * (g'' a : EReal) := EReal.coe_mul c (g'' a)
+    _ ≤ (c : EReal) * (⨆ b : α, (g'' b : EReal)) :=
+        mul_le_mul_of_nonneg_left (le_iSup (fun b => (g'' b : EReal)) a) (EReal.coe_nonneg.mpr hc)
 
 /-- **Pointwise generator monotonicity** for standard Csiszár `f`-divergences [SasonVerdu2016,
 §III, eq. (84)]: if `0 ≤ c` and `f t ≤ c * g t` for all `t > 0`, then

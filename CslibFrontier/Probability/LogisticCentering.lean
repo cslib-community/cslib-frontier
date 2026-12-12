@@ -27,25 +27,17 @@ Let `Y` be a real random variable with the standard logistic law, `P(Y > s) = σ
 (`Cslib.integral_sq_indicator_le_logistic`).
 
 **Centering.** For a threshold `|t| ≤ M/2` and a bias `ξ` uniform on the `n` midpoints of `[-M, M]`
-(`Cslib.midpointGrid`), the indicator `1_{Y > t - ξ}` has conditional mean `Cslib.gridIndicator`
-within `1/n` of the line `c_t + y / (2M)` with `c_t = 1/2 - t/(2M)` when `|y| ≤ M/2`, giving the
-`L²` approximation bound `Cslib.integral_sq_gridIndicator_sub_le` and single-site centering estimate
-`Cslib.integral_centering_one_site_le`. Averaging over sites gives `Cslib.integral_centering_le`,
-the centering step of the one-bias-per-site lemma [Anonymous, Lemma 12][Anonymous2026MonotoneCNF]
-(Section 5.2), applied there to the pair laws of threshold flags
-[OpenAI2026HamiltonianPermanent, §§9–10].
-
-## Main definitions
-
-* `Cslib.gridIndicator`: centered indicator averaged over the midpoint bias grid.
+(`Cslib.midpointGrid`), the indicator `1_{Y > t - ξ}` has conditional mean within `1/n` of the line
+`c_t + y / (2M)` with `c_t = 1/2 - t/(2M)` when `|y| ≤ M/2`. Averaging over sites gives
+`Cslib.integral_centering_le`, the centering step of the one-bias-per-site lemma
+[Anonymous, Lemma 12][Anonymous2026MonotoneCNF] (Section 5.2), applied there to the pair laws of
+threshold flags [OpenAI2026HamiltonianPermanent, §§9–10].
 
 ## Main results
 
 * `Cslib.measure_lt_abs_le_logistic`, `Cslib.integral_exp_abs_half_le_logistic`,
   `Cslib.integral_sq_indicator_le_logistic`: logistic tails.
 * `Cslib.abs_card_lt_midpointGrid_sub_le`: counting midpoints above a level.
-* `Cslib.integral_sq_gridIndicator_sub_le`: `L²` approximation bound for `gridIndicator`.
-* `Cslib.integral_centering_one_site_le`: single-site centering estimate.
 * `Cslib.integral_centering_le`: multi-site centering estimate.
 
 ## References
@@ -330,7 +322,7 @@ private theorem abs_indicator_sub_center_le {M t : ℝ} (hM : 0 < M) (ht : |t| �
   split_ifs <;> rw [abs_le] <;> constructor <;> linarith
 
 /-- The centered indicator averaged over the `n`-point midpoint grid of biases on `[-M, M]`. -/
-@[expose] noncomputable def gridIndicator (n : ℕ) (M t y : ℝ) : ℝ :=
+private noncomputable def gridIndicator (n : ℕ) (M t y : ℝ) : ℝ :=
   𝔼 ℓ : Fin n, ((if t - midpointGrid n M ℓ < y then (1 : ℝ) else 0) - (1 / 2 - t / (2 * M)))
 
 private theorem measurable_gridIndicator (n : ℕ) (M t : ℝ) : Measurable (gridIndicator n M t) := by
@@ -384,7 +376,7 @@ private theorem sq_gridIndicator_sub_le {n : ℕ} (hn : 0 < n) {M t : ℝ} (hM :
 
 /-- Mean-squared approximation error of `gridIndicator n M t` against `y ↦ y / (2M)` under a
 standard logistic law `μ`. -/
-theorem integral_sq_gridIndicator_sub_le {μ : Measure ℝ} [IsProbabilityMeasure μ]
+private theorem integral_sq_gridIndicator_sub_le {μ : Measure ℝ} [IsProbabilityMeasure μ]
     (hμ : ∀ s, μ (Ioi s) = ENNReal.ofReal (sigmoid (-s)))
     {n : ℕ} (hn : 0 < n) {M t : ℝ} (hM : 0 < M) (ht : |t| ≤ M / 2) :
     Integrable (fun y => (gridIndicator n M t y - y / (2 * M)) ^ 2) μ ∧
@@ -416,7 +408,7 @@ theorem integral_sq_gridIndicator_sub_le {μ : Measure ℝ} [IsProbabilityMeasur
 
 /-- Single-site centering estimate for a pair law `ν` whose second marginal is standard logistic
 and whose first marginal has second moment `Xn²`. -/
-theorem integral_centering_one_site_le {n : ℕ} (hn : 0 < n) {M t : ℝ} (hM : 0 < M)
+private theorem integral_centering_one_site_le {n : ℕ} (hn : 0 < n) {M t : ℝ} (hM : 0 < M)
     (ht : |t| ≤ M / 2) (ν : Measure (ℝ × ℝ)) [IsProbabilityMeasure ν]
     (hlog : ∀ s, ν {z | s < z.2} = ENNReal.ofReal (sigmoid (-s)))
     {Xn : ℝ} (hXn : 0 ≤ Xn) (hX : Integrable (fun z => z.1 ^ 2) ν)
@@ -425,96 +417,74 @@ theorem integral_centering_one_site_le {n : ℕ} (hn : 0 < n) {M t : ℝ} (hM : 
         (1 / 2 - t / (2 * M))) ∂ν ≤
       (∫ z, z.1 * z.2 ∂ν) / (2 * M) + √(1 / (n : ℝ) ^ 2 + 864 * exp (-M / 8) / M ^ 2) * Xn := by
   have : NeZero n := ⟨hn.ne'⟩
-  set K := 1 / (n : ℝ) ^ 2 + 864 * exp (-M / 8) / M ^ 2 with hK
-  set μ := ν.map Prod.snd with hμdef
+  set K := 1 / (n : ℝ) ^ 2 + 864 * exp (-M / 8) / M ^ 2
+  set μ := ν.map Prod.snd
   have hμprob : IsProbabilityMeasure μ :=
     (Measure.isProbabilityMeasure_map_iff measurable_snd.aemeasurable).mpr inferInstance
   have hμ (s : ℝ) : μ (Ioi s) = ENNReal.ofReal (sigmoid (-s)) := by
-    rw [hμdef, Measure.map_apply measurable_snd measurableSet_Ioi]
+    rw [Measure.map_apply measurable_snd measurableSet_Ioi]
     exact hlog s
-  have hX1 : Integrable (fun z : ℝ × ℝ => z.1) ν := by
-    refine Integrable.mono' (g := fun z : ℝ × ℝ => z.1 ^ 2 + 1) (hX.add (integrable_const 1))
-      measurable_fst.aestronglyMeasurable (Filter.Eventually.of_forall fun z => ?_)
-    change |z.1| ≤ z.1 ^ 2 + 1
-    nlinarith [abs_nonneg z.1, sq_abs z.1, sq_nonneg (|z.1| - 1)]
+  have hX1 : Integrable (fun z : ℝ × ℝ => z.1) ν :=
+    (hX.add (integrable_const 1)).mono' measurable_fst.aestronglyMeasurable
+      (Filter.Eventually.of_forall fun z => by
+        change |z.1| ≤ z.1 ^ 2 + 1
+        nlinarith [abs_nonneg z.1, sq_abs z.1, sq_nonneg (|z.1| - 1)])
   have hY2 : Integrable (fun z : ℝ × ℝ => z.2 ^ 2) ν := by
     have h := (integral_sq_indicator_le_logistic hμ (-1)).1
-    have huniv : {y : ℝ | -1 < |y|}.indicator (fun y => y ^ 2) = fun y => y ^ 2 :=
-      funext fun y => indicator_of_mem (show -1 < |y| by linarith [abs_nonneg y]) _
-    rw [huniv] at h
+    rw [show {y : ℝ | -1 < |y|}.indicator (fun y => y ^ 2) = fun y => y ^ 2 from
+      funext fun y => indicator_of_mem (show -1 < |y| by linarith [abs_nonneg y]) _] at h
     exact (integrable_map_measure (by fun_prop) measurable_snd.aemeasurable).mp h
-  have hXY : Integrable (fun z : ℝ × ℝ => z.1 * z.2) ν := by
-    refine Integrable.mono' (g := fun z : ℝ × ℝ => (z.1 ^ 2 + z.2 ^ 2) / 2)
-      ((hX.add hY2).div_const 2) (by fun_prop) (Filter.Eventually.of_forall fun z => ?_)
-    change ‖z.1 * z.2‖ ≤ (z.1 ^ 2 + z.2 ^ 2) / 2
-    rw [Real.norm_eq_abs, abs_mul]
-    nlinarith [sq_abs z.1, sq_abs z.2, sq_nonneg (|z.1| - |z.2|)]
-  set φ := gridIndicator n M t with hφ
+  have hXY : Integrable (fun z : ℝ × ℝ => z.1 * z.2) ν :=
+    ((hX.add hY2).div_const 2).mono' (by fun_prop) (Filter.Eventually.of_forall fun z => by
+      change |z.1 * z.2| ≤ (z.1 ^ 2 + z.2 ^ 2) / 2
+      rw [abs_mul]
+      nlinarith [sq_abs z.1, sq_abs z.2, sq_nonneg (|z.1| - |z.2|)])
+  have hint_bdd (g : ℝ → ℝ) (hgm : Measurable g) (hgb : ∀ y, |g y| ≤ 1) :
+      Integrable (fun z : ℝ × ℝ => z.1 * g z.2) ν :=
+    hX1.abs.mono' (measurable_fst.mul (hgm.comp measurable_snd)).aestronglyMeasurable
+      (Filter.Eventually.of_forall fun z => by
+        change |z.1 * g z.2| ≤ |z.1|
+        rw [abs_mul]
+        exact mul_le_of_le_one_right (abs_nonneg _) (hgb z.2))
+  set φ := gridIndicator n M t
   have hφm : Measurable φ := measurable_gridIndicator n M t
-  have hφint : Integrable (fun z : ℝ × ℝ => z.1 * φ z.2) ν := by
-    refine Integrable.mono' (g := fun z : ℝ × ℝ => |z.1|) hX1.abs
-      (measurable_fst.mul (hφm.comp measurable_snd)).aestronglyMeasurable
-      (Filter.Eventually.of_forall fun z => ?_)
-    change ‖z.1 * φ z.2‖ ≤ |z.1|
-    rw [Real.norm_eq_abs, abs_mul]
-    exact mul_le_of_le_one_right (abs_nonneg _) (abs_gridIndicator_le hM ht _)
+  have hφint : Integrable (fun z : ℝ × ℝ => z.1 * φ z.2) ν :=
+    hint_bdd φ hφm (abs_gridIndicator_le hM ht)
   have hswap : 𝔼 ℓ : Fin n, ∫ z, z.1 * ((if t - midpointGrid n M ℓ < z.2 then (1 : ℝ)
       else 0) - (1 / 2 - t / (2 * M))) ∂ν = ∫ z, z.1 * φ z.2 ∂ν := by
-    have hint_f (ℓ : Fin n) : Integrable (fun z : ℝ × ℝ => z.1 * ((if t - midpointGrid n M ℓ <
-        z.2 then (1 : ℝ) else 0) - (1 / 2 - t / (2 * M)))) ν := by
-      refine Integrable.mono' (g := fun z : ℝ × ℝ => |z.1|) hX1.abs ?_
-        (Filter.Eventually.of_forall fun z => ?_)
-      · exact (measurable_fst.mul ((Measurable.ite (measurableSet_lt measurable_const
-          measurable_snd) measurable_const measurable_const).sub
-          measurable_const)).aestronglyMeasurable
-      · change ‖z.1 * ((if t - midpointGrid n M ℓ < z.2 then (1 : ℝ) else 0) -
-          (1 / 2 - t / (2 * M)))‖ ≤ |z.1|
-        rw [Real.norm_eq_abs, abs_mul]
-        exact mul_le_of_le_one_right (abs_nonneg _) (abs_indicator_sub_center_le hM ht _)
     have hfun : (fun z : ℝ × ℝ => z.1 * φ z.2) = fun z => 𝔼 ℓ : Fin n,
         z.1 * ((if t - midpointGrid n M ℓ < z.2 then (1 : ℝ) else 0) -
-          (1 / 2 - t / (2 * M))) := by
-      funext z
-      rw [hφ]
-      unfold gridIndicator
-      rw [mul_expect]
+          (1 / 2 - t / (2 * M))) := funext fun z => by
+      simp only [φ, gridIndicator, mul_expect]
     rw [hfun]
     simp only [Finset.expect_eq_sum_div_card, card_univ, Fintype.card_fin]
-    rw [integral_div, integral_finsetSum _ fun ℓ _ => hint_f ℓ]
-  set e : ℝ → ℝ := fun y => φ y - y / (2 * M) with he
-  have hprod : Integrable (fun z : ℝ × ℝ => z.1 * e z.2) ν := by
-    have hfun : (fun z : ℝ × ℝ => z.1 * e z.2) = fun z => z.1 * φ z.2 - z.1 * z.2 / (2 * M) := by
-      funext z
-      simp only [he]
+    rw [integral_div, integral_finsetSum _ fun ℓ _ =>
+      hint_bdd (fun y => (if t - midpointGrid n M ℓ < y then (1 : ℝ) else 0) -
+          (1 / 2 - t / (2 * M)))
+        ((Measurable.ite (measurableSet_lt measurable_const measurable_id)
+          measurable_const measurable_const).sub measurable_const)
+        fun _ => abs_indicator_sub_center_le hM ht _]
+  set e : ℝ → ℝ := fun y => φ y - y / (2 * M)
+  have hsub : (fun z : ℝ × ℝ => z.1 * e z.2) = fun z => z.1 * φ z.2 - z.1 * z.2 / (2 * M) :=
+    funext fun z => by
+      simp only [e]
       ring
-    rw [hfun]
-    exact hφint.sub (hXY.div_const _)
-  have hsplit : ∫ z, z.1 * φ z.2 ∂ν =
-      (∫ z, z.1 * z.2 ∂ν) / (2 * M) + ∫ z, z.1 * e z.2 ∂ν := by
-    have h1 : (fun z : ℝ × ℝ => z.1 * φ z.2) =
-        fun z => z.1 * z.2 / (2 * M) + z.1 * e z.2 := by
-      funext z
-      simp only [he]
-      ring
-    rw [h1, integral_add (hXY.div_const _) hprod, integral_div]
+  have hprod : Integrable (fun z : ℝ × ℝ => z.1 * e z.2) ν :=
+    hsub ▸ hφint.sub (hXY.div_const _)
+  have hsplit : ∫ z, z.1 * e z.2 ∂ν =
+      ∫ z, z.1 * φ z.2 ∂ν - (∫ z, z.1 * z.2 ∂ν) / (2 * M) := by
+    rw [hsub, integral_sub hφint (hXY.div_const _), integral_div]
   obtain ⟨he2_μ, hint_e_μ⟩ := integral_sq_gridIndicator_sub_le hμ hn hM ht
   have hem : Measurable (fun y => e y ^ 2) := (hφm.sub (measurable_id.div_const _)).pow_const 2
   have he2 : Integrable (fun z : ℝ × ℝ => e z.2 ^ 2) ν :=
     (integrable_map_measure hem.aestronglyMeasurable measurable_snd.aemeasurable).mp he2_μ
   have hint_e : ∫ z, e z.2 ^ 2 ∂ν ≤ K := by
     rwa [← integral_map measurable_snd.aemeasurable hem.aestronglyMeasurable]
-  have hcs := sq_integral_mul_le hX he2 hprod
-  rw [hXsq] at hcs
-  have hK0 : 0 ≤ K := by
-    rw [hK]
-    positivity
-  have h3 : (∫ z, z.1 * e z.2 ∂ν) ^ 2 ≤ (√K * Xn) ^ 2 := by
+  have hcs := hXsq ▸ sq_integral_mul_le hX he2 hprod
+  have hK0 : 0 ≤ K := add_nonneg (by positivity) (by positivity)
+  have hCS : ∫ z, z.1 * e z.2 ∂ν ≤ √K * Xn := (abs_le_of_sq_le_sq' (by
     rw [mul_pow, Real.sq_sqrt hK0]
-    calc (∫ z, z.1 * e z.2 ∂ν) ^ 2 ≤ Xn ^ 2 * ∫ z, e z.2 ^ 2 ∂ν := hcs
-      _ ≤ Xn ^ 2 * K := mul_le_mul_of_nonneg_left hint_e (sq_nonneg _)
-      _ = K * Xn ^ 2 := by ring
-  have hCS : ∫ z, z.1 * e z.2 ∂ν ≤ √K * Xn := (abs_le_of_sq_le_sq' h3 (by positivity)).2
-  rw [hswap, hsplit]
+    nlinarith [sq_nonneg Xn]) (by positivity)).2
   linarith
 
 /-- **Centering logistic indicators with a random bias.** Let `ν i` be pair laws of a variable

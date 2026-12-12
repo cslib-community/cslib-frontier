@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.BinaryKL
 public import CslibFrontier.Probability.MartonTransportation
+import CslibFrontier.Probability.BinaryKL
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
@@ -33,9 +33,6 @@ Re-exported by `CslibFrontier.Probability.MartonConditionalTransport`.
 
 ## Main results
 
-* `Cslib.Probability.PMF.dembo_binary_le_binaryKL`: Dembo's binary KL lower bound
-  `(q - p)² / (2 q (1 - q)) ≤ binaryKL p q` for `0 ≤ p ≤ q ≤ 1 / 2`.
-* `Cslib.Probability.PMF.sum_mul_klFun_div_ge`: discrete log-sum / Jensen inequality for `klFun`.
 * `Cslib.Probability.PMF.dist_sq_le_oneDimT2`, `Cslib.Probability.PMF.dist_sq_le_oneDimT2_swap`:
   Cauchy–Schwarz lower bounds `dist μ ν ^ 2 ≤ oneDimT2 μ ν`.
 * `Cslib.Probability.PMF.oneDimT2_add_swap_le_two_mul_klSum`: 1D Marton–Samson joint $T_2$ bound.
@@ -213,7 +210,7 @@ private theorem dembo_binary_deriv_nonpos {t q : ℝ} (ht0 : 0 < t) (htq : t ≤
 
 /-- Dembo's binary KL quadratic lower bound [Dembo1997]: for `0 ≤ p ≤ q ≤ 1 / 2` with `q > 0`,
 `(q - p) ^ 2 / (2 * q * (1 - q)) ≤ binaryKL p q`. -/
-theorem dembo_binary_le_binaryKL {p q : ℝ} (hp0 : 0 ≤ p) (hpq : p ≤ q)
+private theorem dembo_binary_le_binaryKL {p q : ℝ} (hp0 : 0 ≤ p) (hpq : p ≤ q)
     (hq0 : 0 < q) (hqhalf : q ≤ 1 / 2) :
     (q - p) ^ 2 / (2 * q * (1 - q)) ≤ binaryKL p q := by
   have hq1 : q < 1 := by linarith
@@ -346,55 +343,25 @@ private theorem klExcess_sum_le {ι : Type*} (s : Finset ι) {x : ℝ} (hx : 0 <
 /-- Finite log-sum / perspective Jensen inequality for `klFun`: for nonnegative `a, b` on `s`
 with `b i = 0 → a i = 0` and `0 < ∑ i ∈ s, b i`,
 `(∑ i ∈ s, b i) * klFun ((∑ i ∈ s, a i) / (∑ i ∈ s, b i)) ≤ ∑ i ∈ s, b i * klFun (a i / b i)`. -/
-theorem sum_mul_klFun_div_ge {ι : Type*} (s : Finset ι) {a b : ι → ℝ}
+private theorem sum_mul_klFun_div_ge {ι : Type*} (s : Finset ι) {a b : ι → ℝ}
     (ha : ∀ i ∈ s, 0 ≤ a i) (hb : ∀ i ∈ s, 0 ≤ b i)
     (habs : ∀ i ∈ s, b i = 0 → a i = 0) (hB : 0 < ∑ i ∈ s, b i) :
     (∑ i ∈ s, b i) * klFun ((∑ i ∈ s, a i) / (∑ i ∈ s, b i)) ≤
       ∑ i ∈ s, b i * klFun (a i / b i) := by
-  set A := ∑ i ∈ s, a i
   set B := ∑ i ∈ s, b i
-  set r := A / B
-  have hA_nn : 0 ≤ A := Finset.sum_nonneg ha
-  rcases hA_nn.eq_or_lt with hA0 | hApos
-  · have hai0 : ∀ i ∈ s, a i = 0 := fun i hi =>
-      (Finset.sum_eq_zero_iff_of_nonneg ha).mp hA0.symm i hi
-    have hterm : ∀ i ∈ s, b i * klFun (a i / b i) = b i := fun i hi => by
-      rw [hai0 i hi, zero_div, klFun_zero, mul_one]
-    rw [Finset.sum_congr rfl hterm]
-    simp only [r, ← hA0, zero_div, klFun_zero, mul_one]
-    exact le_rfl
-  have hrpos : 0 < r := div_pos hApos hB
-  have hpt : ∀ i ∈ s, b i * klFun r + Real.log r * (a i - b i * r) ≤ b i * klFun (a i / b i) := by
-    intro i hi
+  have h := InformationTheory.convexOn_klFun.map_sum_le (t := s) (w := fun i => b i / B)
+    (p := fun i => a i / b i) (fun i hi => div_nonneg (hb i hi) hB.le)
+    (by rw [← Finset.sum_div, div_self hB.ne']) (fun i hi => div_nonneg (ha i hi) (hb i hi))
+  have hnum : ∑ i ∈ s, (b i / B) • (a i / b i) = (∑ i ∈ s, a i) / B := by
+    rw [Finset.sum_div]
+    refine Finset.sum_congr rfl fun i hi => ?_
     rcases (hb i hi).eq_or_lt with hb0 | hbpos
-    · rw [← hb0, habs i hi hb0.symm]
-      simp
-    rcases (ha i hi).eq_or_lt with ha0 | hapos
-    · rw [← ha0, zero_div, klFun_zero, klFun_apply]
-      have : b i * (r * Real.log r + 1 - r) + Real.log r * (0 - b i * r) = b i * (1 - r) := by
-        ring
-      rw [this]
-      nlinarith
-    · have hu := Real.log_le_sub_one_of_pos (div_pos (mul_pos hbpos hrpos) hapos)
-      have hlog : Real.log (b i * r / a i) = Real.log r - Real.log (a i / b i) := by
-        rw [Real.log_div (mul_pos hbpos hrpos).ne' hapos.ne', Real.log_mul hbpos.ne' hrpos.ne',
-          Real.log_div hapos.ne' hbpos.ne']
-        ring
-      rw [hlog] at hu
-      have hmul := mul_le_mul_of_nonneg_left hu hapos.le
-      rw [klFun_apply, klFun_apply]
-      have hcancel : a i * (b i * r / a i - 1) = b i * r - a i := by field_simp [hapos.ne']
-      have hsimp : b i * (a i / b i * Real.log (a i / b i) + 1 - a i / b i) =
-          a i * Real.log (a i / b i) + b i - a i := by field_simp [hbpos.ne']
-      rw [hcancel] at hmul
-      rw [hsimp]
-      linarith
-  have hsum := Finset.sum_le_sum hpt
-  rw [Finset.sum_add_distrib, ← Finset.sum_mul, ← Finset.mul_sum, Finset.sum_sub_distrib,
-    ← Finset.sum_mul] at hsum
-  have hzero : A - B * r = 0 := by simp only [r, mul_div_cancel₀ _ hB.ne', sub_self]
-  rw [hzero, mul_zero, add_zero] at hsum
-  exact hsum
+    · simp [← hb0, habs i hi hb0.symm]
+    · simp only [smul_eq_mul]
+      field_simp [hbpos.ne', hB.ne']
+  rw [hnum] at h
+  have hmul := mul_le_mul_of_nonneg_left h hB.le
+  simpa only [smul_eq_mul, Finset.mul_sum, ← mul_assoc, mul_div_cancel₀ _ hB.ne'] using hmul
 
 end ScalarInequalities
 
