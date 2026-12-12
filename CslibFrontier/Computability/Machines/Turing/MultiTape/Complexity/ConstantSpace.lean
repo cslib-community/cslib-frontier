@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Cslib.Computability.Languages.RegularLanguage
+public import Cslib.Computability.Machines.Turing.MultiTape.ConfigBound
 public import Cslib.Computability.Machines.Turing.MultiTape.Deterministic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
-import Cslib.Computability.Machines.Turing.MultiTape.ConfigBound
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
+public import Mathlib.Computability.DFA
+import Cslib.Computability.Languages.RegularLanguage
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
 
 /-!
 # Constant-space multi-tape Turing machines and regular languages
@@ -39,15 +41,16 @@ only if the language is regular (`Language.IsRegular`).
   language is decidable in linear time `n + 1` and zero work-tape space.
 * `Turing.MultiTapeNTM.isRegular_of_constSpace`: any language recognized by a finite-state
   `MultiTapeNTM` within constant work-tape space `B` (halting with output `[yes]`) is regular.
-* `Turing.MultiTapeTM.isRegular_of_constSpace`: specialization to `DecidableInTimeAndSpace` on
-  raw bit words (`encBits`).
 
 ## References
 
-* [J. C. Shepherdson, *The reduction of two-way automata to one-way automata*][Shepherdson1959]
-* [M. Y. Vardi, *A Note on the Reduction of Two-Way Automata to One-Way Automata*][Vardi1989]
-* [C. S. Calude, J. Hromkovič, *Complexity: A Language-Theoretic Point of View*,
-  Section 3][CaludeHromkovic1997]
+* [J. C. Shepherdson, *The reduction of two-way automata to one-way automata*][Shepherdson1959];
+  text not inspected firsthand, so no theorem number or page is cited.
+* [M. Y. Vardi, *A Note on the Reduction of Two-Way Automata to One-Way Automata*][Vardi1989];
+  text not inspected firsthand, so no theorem number or page is cited.
+* [C. S. Calude, J. Hromkovič, *Complexity: A Language-Theoretic Point of
+  View*][CaludeHromkovic1997]; text not inspected firsthand, so no section or theorem number is
+  cited.
 -/
 
 public section
@@ -151,6 +154,18 @@ end MultiTapeTM
 
 namespace MultiTapeNTM
 
+/-- Every intermediate storage along a computation path fits in the windows given by the path's
+per-tape space. -/
+theorem ComputationPath.storage_fitsIn_at {k : ℕ} {Symbol State : Type*}
+    {ntm : MultiTapeNTM k Symbol State} {w : List Symbol}
+    (p : ntm.ComputationPath w) (u : Fin (p.length + 1)) :
+    (p.toRunPath u).storage.FitsIn p.spaceUsedByTape := by
+  let pref : ntm.ComputationPath w :=
+    ⟨p.toRunPath.take u, by rw [RelSeries.head_take]; exact p.head_eq⟩
+  have hmono : ∀ r, pref.spaceUsedByTape r ≤ p.spaceUsedByTape r := fun r =>
+    Finset.card_le_card (RunPath.visitedByTapeHead_take_subset p.toRunPath u r)
+  exact RelSeries.last_take p.toRunPath u ▸ Storage.FitsIn_mono hmono pref.storage_fitsIn
+
 section ConstSpace
 
 /-- Input alphabet augmented with distinct left and right endmarkers. -/
@@ -184,8 +199,7 @@ private lemma getElem?_mark {Symbol : Type*} (w : List Symbol) (p : Fin (w.lengt
   · subst h₀; rfl
   · subst h₁
     simp [mark, List.getElem_append_right]
-  · have hi' : i - 1 < w.length := by omega
-    simp only [mark, List.cons_append]
+  · simp only [mark, List.cons_append]
     cases i with
     | zero => exact absurd rfl h₀
     | succ j =>
@@ -220,12 +234,12 @@ private lemma clampMove_mark {Symbol : Type*} (w : List Symbol) (p : Fin (w.leng
     ((moveInputPos p m).val : ℤ) =
       (p.val : ℤ) + ((Marked.clampMove (markAt w p) m).cast : ℤ) := by
   have hval := val_moveInputPos_eq p m
+  have := p.isLt
   dsimp only [markAt]
   split_ifs with h₀ h₁
-  · cases m <;> simp [Marked.clampMove, h₀]
-  · cases m <;> simp [Marked.clampMove, h₁]
-  · have := p.isLt
-    cases m <;> simp [Marked.clampMove] <;> omega
+  · cases m <;> simp [Marked.clampMove] at hval ⊢ <;> omega
+  · cases m <;> simp [Marked.clampMove] at hval ⊢ <;> omega
+  · cases m <;> simp [Marked.clampMove] at hval ⊢ <;> omega
 
 /-- Output tape contents clamped to length at most one (`[]`, `[s]`, or length `≥ 2`). -/
 private inductive ClampedOut (Symbol : Type*) where
@@ -364,9 +378,7 @@ private lemma simTwoWayNA_sweep_accept {k : ℕ} {Symbol State : Type*}
         ⟨mark w, .sweep, p⟩ μs ⟨mark w, .done, Fin.last _⟩ := by
   intro d
   induction d with
-  | zero =>
-    intro p hp hd
-    omega
+  | zero => intro p hp hd; omega
   | succ d ih =>
     intro p hp hd
     have hlen : (mark w).length = w.length + 2 := length_mark w
@@ -379,9 +391,7 @@ private lemma simTwoWayNA_sweep_accept {k : ℕ} {Symbol State : Type*}
           ⟨mark w, .sweep, p⟩ (.rightEnd, .pos) ⟨mark w, .done, Fin.last _⟩ :=
         ⟨rfl, hget.symm, ⟨rfl, rfl⟩, by simp [Fin.val_last, hlen, hp_eq]; omega⟩
       exact ⟨[(.rightEnd, .pos)], LTS.MTr.stepL htr LTS.MTr.refl⟩
-    · have hp_lt : p.val < w.length + 1 := by omega
-      let x := markAt w ⟨p.val, by omega⟩
-      have hget : (mark w)[p.val]? = some x := getElem?_mark w ⟨p.val, by omega⟩
+    · let x := markAt w ⟨p.val, by omega⟩
       have hx : x = .leftEnd ∨ ∃ a, x = .sym a := by
         dsimp only [x, markAt]
         split_ifs with h₀ h₁
@@ -392,7 +402,7 @@ private lemma simTwoWayNA_sweep_accept {k : ℕ} {Symbol State : Type*}
       obtain ⟨μs, hμs⟩ := ih p' (by simp [p']; omega) (by simp [p']; omega)
       have htr : ((simTwoWayNA ntm B yes).toCfgNA (mark w)).Tr
           ⟨mark w, .sweep, p⟩ (x, .pos) ⟨mark w, .sweep, p'⟩ :=
-        ⟨rfl, hget.symm, ⟨hx, rfl⟩, by simp [p']⟩
+        ⟨rfl, (getElem?_mark w ⟨p.val, by omega⟩).symm, ⟨hx, rfl⟩, by simp [p']⟩
       exact ⟨(x, .pos) :: μs, LTS.MTr.stepL htr hμs⟩
 
 /-- Map a `MultiTapeNTM` configuration on `w` to the corresponding `.run` configuration of
@@ -410,12 +420,9 @@ private lemma simTwoWayNA_forward {k : ℕ} {Symbol State : Type*}
     Acceptor.Accepts (simTwoWayNA ntm B yes) (mark w) := by
   have hfits : ∀ c ∈ p.toRunPath, c.storage.FitsIn (fun _ : Fin k => B) := by
     rintro _ ⟨i, rfl⟩
-    let pref : ntm.ComputationPath w :=
-      ⟨p.toRunPath.take i, by rw [RelSeries.head_take]; exact p.head_eq⟩
-    have hlast : pref.last = p.toRunPath i := RelSeries.last_take _ _
-    have hsp : ∀ j, pref.spaceUsedByTape j ≤ B := fun j =>
-      (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)).trans (hSpace pref)
-    exact hlast ▸ Storage.FitsIn_mono hsp pref.storage_fitsIn
+    exact Storage.FitsIn_mono (fun j =>
+      (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)).trans (hSpace p))
+      (p.storage_fitsIn_at i)
   obtain ⟨q, hq_head, hq_last, -, hq_sub⟩ := RunPath.exists_running p.toRunPath hhalt
   have hrun_mtr : ∀ (r : RelSeries (ntm.runningStepRel w)),
       (∀ c ∈ r, c ∈ p.toRunPath) →
@@ -423,7 +430,7 @@ private lemma simTwoWayNA_forward {k : ℕ} {Symbol State : Type*}
         (toSimCfg (B := B) r.head) μs (toSimCfg (B := B) r.last) := by
     intro r hr
     induction r using RelSeries.inductionOn' with
-    | singleton c => exact ⟨[], LTS.MTr.refl⟩
+    | singleton _ => exact ⟨[], LTS.MTr.refl⟩
     | snoc r c' hstep ih =>
       obtain ⟨μs, hμs⟩ := ih fun d hd => hr d (RelSeries.mem_snoc.mpr (Or.inl hd))
       obtain ⟨hnot_halt, hstep_ntm⟩ := hstep
@@ -436,49 +443,41 @@ private lemma simTwoWayNA_forward {k : ℕ} {Symbol State : Type*}
       have hfits_next := hfits (action.apply r.last)
         (hr _ (RelSeries.mem_snoc.mpr (Or.inr rfl)))
       let x := markAt w r.last.inputPos
-      have hget : (mark w)[r.last.inputPos.val]? = some x := getElem?_mark w r.last.inputPos
-      have hsym : x.toInputSymbol = r.last.inputSymbol := toInputSymbol_mark r.last
-      have hmove := clampMove_mark w r.last.inputPos action.inputTape
+      have hof := Storage.ofBounded_toBounded hfits_last
       have htr_step : ((simTwoWayNA ntm B yes).toCfgNA (mark w)).Tr
           (toSimCfg (B := B) r.last) (x, x.clampMove action.inputTape)
           (toSimCfg (B := B) (action.apply r.last)) := by
-        refine ⟨rfl, hget.symm, ?_, ?_⟩
-        · refine ⟨st, action, ?_, ?_, rfl, ?_, ?_, ?_⟩
-          · rw [Storage.ofBounded_toBounded hfits_last]; exact hst
-          · rw [Storage.ofBounded_toBounded hfits_last, hsym]; exact hTr
-          · rw [Storage.ofBounded_toBounded hfits_last]; exact hfits_next
-          · rw [Storage.ofBounded_toBounded hfits_last]; rfl
-          · exact ClampedOut.ofList_append_toList _ _
-        · simpa only [toSimCfg, Action.apply_inputPos] using hmove
+        refine ⟨rfl, (getElem?_mark w r.last.inputPos).symm, ?_,
+          by simpa only [toSimCfg, Action.apply_inputPos] using
+            clampMove_mark w r.last.inputPos action.inputTape⟩
+        exact ⟨st, action, hof.symm ▸ hst, hof.symm ▸ toInputSymbol_mark r.last ▸ hTr, rfl,
+          hof.symm ▸ hfits_next, hof.symm ▸ rfl, ClampedOut.ofList_append_toList _ _⟩
       refine ⟨μs ++ [(x, x.clampMove action.inputTape)], ?_⟩
       simpa only [RelSeries.head_snoc, RelSeries.last_snoc] using LTS.MTr.stepR _ hμs htr_step
   obtain ⟨μs_run, hμs_run⟩ := hrun_mtr q hq_sub
   rw [hq_head, p.head_eq, hq_last] at hμs_run
   have hstep0 : ((simTwoWayNA ntm B yes).toCfgNA (mark w)).Tr
-      ⟨mark w, .init, 0⟩ (.leftEnd, .pos) (toSimCfg (B := B) (ntm.initCfg w)) := by
-    refine ⟨rfl, ?_, ⟨rfl, rfl, rfl⟩, ?_⟩
-    · change some Marked.leftEnd = (mark w)[0]?
-      rfl
-    · simp [toSimCfg, initCfg, Cfg.init]
+      ⟨mark w, .init, 0⟩ (.leftEnd, .pos) (toSimCfg (B := B) (ntm.initCfg w)) :=
+    ⟨rfl, rfl, ⟨rfl, rfl, rfl⟩, by simp [toSimCfg, initCfg, Cfg.init]⟩
   let xlast := markAt w p.last.inputPos
-  have hget_last : (mark w)[p.last.inputPos.val]? = some xlast := getElem?_mark w p.last.inputPos
+  have hpos_lt : p.last.inputPos.val < (mark w).length + 1 := by
+    rw [length_mark]
+    omega
   have hstep_sweep : ((simTwoWayNA ntm B yes).toCfgNA (mark w)).Tr
       (toSimCfg (B := B) p.last) (xlast, .zero)
-      ⟨mark w, .sweep, ⟨p.last.inputPos.val, by rw [length_mark]; omega⟩⟩ := by
-    refine ⟨rfl, hget_last.symm, ?_, by simp [toSimCfg]⟩
+      ⟨mark w, .sweep, ⟨p.last.inputPos.val, hpos_lt⟩⟩ := by
+    refine ⟨rfl, (getElem?_mark w p.last.inputPos).symm, ?_, by simp [toSimCfg]⟩
     dsimp only [toSimCfg]
-    have hout' : ClampedOut.ofList p.last.output = .single yes :=
-      ClampedOut.ofList_eq_single_iff.mpr hout
-    rw [hout']
+    rw [ClampedOut.ofList_eq_single_iff.mpr hout]
     exact ⟨hhalt, rfl, rfl⟩
-  have hd_pos : p.last.inputPos.val < (mark w).length := by
-    rw [length_mark]; exact p.last.inputPos.isLt
+  have hpos_sum : p.last.inputPos.val + ((mark w).length - p.last.inputPos.val) = (mark w).length :=
+    Nat.add_sub_of_le (le_of_lt (by simp [length_mark]))
   obtain ⟨μs_sw, hμs_sw⟩ := simTwoWayNA_sweep_accept ntm B yes w
-    ((mark w).length - p.last.inputPos.val) ⟨p.last.inputPos.val, by omega⟩ hd_pos
-    (by dsimp only; omega)
-  refine ⟨(.leftEnd, .pos) :: (μs_run ++ (xlast, .zero) :: μs_sw),
-    ⟨mark w, .init, 0⟩, ⟨rfl, rfl, rfl⟩, ⟨mark w, .done, Fin.last _⟩, ⟨rfl, rfl⟩, ?_⟩
-  exact LTS.MTr.stepL hstep0 (hμs_run.comp _ (LTS.MTr.stepL hstep_sweep hμs_sw))
+    ((mark w).length - p.last.inputPos.val) ⟨p.last.inputPos.val, hpos_lt⟩
+    (by simp [length_mark]) hpos_sum
+  exact ⟨(.leftEnd, .pos) :: (μs_run ++ (xlast, .zero) :: μs_sw),
+    ⟨mark w, .init, 0⟩, ⟨rfl, rfl, rfl⟩, ⟨mark w, .done, Fin.last _⟩, ⟨rfl, rfl⟩,
+    LTS.MTr.stepL hstep0 (hμs_run.comp _ (LTS.MTr.stepL hstep_sweep hμs_sw))⟩
 
 /-- Invariant for decoding a run of `simTwoWayNA` back into a `ComputationPath` of `ntm`. -/
 private def SimInv {k : ℕ} {Symbol State : Type*} (ntm : MultiTapeNTM k Symbol State)
@@ -500,40 +499,31 @@ private lemma simTwoWayNA_backward {k : ℕ} {Symbol State : Type*}
     (hacc : Acceptor.Accepts (simTwoWayNA ntm B yes) (mark w)) :
     ∃ p : ntm.ComputationPath w, p.last.Halted ∧ p.last.output = [yes] := by
   obtain ⟨μs, c₀, ⟨hc₀_st, hc₀_pos, hc₀_in⟩, c₁, ⟨hc₁_acc, -⟩, hmtr⟩ := hacc
-  have hst₀ : c₀.state = .init := hc₀_st
-  have hst₁ : c₁.state = .done := hc₁_acc
-  have hinv₀ : SimInv ntm B yes w c₀ := by
-    refine ⟨hc₀_in, ?_⟩
-    rw [hst₀, hc₀_pos]
-    rfl
+  have hinv₀ : SimInv ntm B yes w c₀ := ⟨hc₀_in, by rw [hc₀_st, hc₀_pos]; rfl⟩
   have hpres : ((simTwoWayNA ntm B yes).toCfgNA (mark w)).TrInv (SimInv ntm B yes w) := by
     rintro c ⟨x, m⟩ c' ⟨hin, hget, htr, hpos⟩ ⟨hc_in, hc_inv⟩
-    have hc'_in : c'.input = mark w := hin.symm.trans hc_in
-    refine ⟨hc'_in, ?_⟩
+    refine ⟨hin.symm.trans hc_in, ?_⟩
     rcases hcs : c.state with _ | ⟨b, out⟩ | _ | _ <;>
       rcases hc's : c'.state with _ | ⟨b', out'⟩ | _ | _ <;>
       simp only [hcs, hc's, simTwoWayNA] at htr hc_inv ⊢
     · cases out' with
       | empty =>
         obtain ⟨rfl, rfl, rfl⟩ := htr
-        refine ⟨⟨RelSeries.singleton _ (ntm.initCfg w), rfl⟩, ?_, ?_, rfl⟩
-        · simp only [RelSeries.last_singleton, initCfg, Cfg.init]
-          have h1 : (c'.pos.val : ℤ) = 1 := by simpa [hc_inv] using hpos
-          have h2 : ((1 : Fin (w.length + 2)).val : ℕ) = 1 := by simp
-          omega
-        · exact (Storage.ofBounded_toBounded (initStorage_fitsIn ntm B)).symm
-      | single _ => exact False.elim htr
-      | long => exact False.elim htr
+        refine ⟨⟨RelSeries.singleton _ (ntm.initCfg w), rfl⟩, ?_,
+          (Storage.ofBounded_toBounded (initStorage_fitsIn ntm B)).symm, rfl⟩
+        simp only [RelSeries.last_singleton, initCfg, Cfg.init]
+        have h1 : (c'.pos.val : ℤ) = 1 := by simpa [hc_inv] using hpos
+        have h2 : ((1 : Fin (w.length + 2)).val : ℕ) = 1 := by simp
+        omega
+      | single _ | long => exact False.elim htr
     · obtain ⟨p, hp_pos, hp_st, hp_out⟩ := hc_inv
       obtain ⟨st, action, hst, hTr, rfl, hfits', rfl, rfl⟩ := htr
-      have hpos_lt : c.pos.val < w.length + 2 := by rw [← hp_pos]; exact p.last.inputPos.isLt
-      have hget' : some x = (mark w)[p.last.inputPos.val]? := by
-        simpa [hc_in, hp_pos] using hget
-      have hx_eq : x = markAt w p.last.inputPos :=
-        Option.some.inj (hget'.trans (getElem?_mark w p.last.inputPos))
-      have hsym : x.toInputSymbol = p.last.inputSymbol := hx_eq ▸ toInputSymbol_mark p.last
+      have hx_eq : x = markAt w p.last.inputPos := Option.some.inj <|
+        (by simpa [hc_in, hp_pos] using hget : some x = (mark w)[p.last.inputPos.val]?).trans
+          (getElem?_mark w p.last.inputPos)
       have hstep_ntm : ntm.Step p.last (action.apply p.last) := by
-        have hst' : p.last.state = some st := by rw [← hp_st] at hst; exact hst
+        have hst' : p.last.state = some st := (congrArg Storage.state hp_st).trans hst
+        have hsym : x.toInputSymbol = p.last.inputSymbol := hx_eq ▸ toInputSymbol_mark p.last
         simp only [Step, hst']
         refine ⟨action, ?_, rfl⟩
         rw [← hsym]
@@ -541,30 +531,26 @@ private lemma simTwoWayNA_backward {k : ℕ} {Symbol State : Type*}
         simpa only [← hp_st, Cfg.storage] using hTr
       refine ⟨⟨p.toRunPath.snoc (action.apply p.last) hstep_ntm, by simpa using p.head_eq⟩,
         ?_, ?_, ?_⟩
-      · have hmv := clampMove_mark w p.last.inputPos action.inputTape
-        rw [← hx_eq] at hmv
+      · have hmv := hx_eq ▸ clampMove_mark w p.last.inputPos action.inputTape
         simp only [RelSeries.last_snoc, Action.apply_inputPos]
         omega
       · simp only [RelSeries.last_snoc]
         rw [Storage.ofBounded_toBounded hfits', ← hp_st]
         rfl
-      · simp only [RelSeries.last_snoc, Action.apply_output]
-        rw [ClampedOut.ofList_append_toList, hp_out]
+      · simp only [RelSeries.last_snoc, Action.apply_output,
+          ClampedOut.ofList_append_toList, hp_out]
     · cases out with
-      | empty => exact False.elim htr
       | single s =>
         obtain ⟨hb, rfl, -⟩ := htr
         obtain ⟨p, -, hp_st, hp_out⟩ := hc_inv
-        refine ⟨p, ?_, ClampedOut.ofList_eq_single_iff.mp hp_out⟩
-        change p.last.state = none
-        have := congrArg Storage.state hp_st
-        exact this.trans hb
-      | long => exact False.elim htr
+        exact ⟨p, (congrArg Storage.state hp_st).trans hb,
+          ClampedOut.ofList_eq_single_iff.mp hp_out⟩
+      | empty | long => exact False.elim htr
     · exact hc_inv
     · exact hc_inv
   have hinv₁ := LTS.mtrInv_of_trInv hpres c₀ μs c₁ hmtr hinv₀
   unfold SimInv at hinv₁
-  rw [hst₁] at hinv₁
+  rw [hc₁_acc] at hinv₁
   exact hinv₁.2
 
 /-- Pulling back a regular language along `mark` (`w ↦ leftEnd :: w.map sym ++ [rightEnd]`)
@@ -573,18 +559,14 @@ private lemma isRegular_preimage_mark {Symbol : Type*} {L : Language Symbol}
     {R : Language (Marked Symbol)} (hR : R.IsRegular)
     (hiff : ∀ w : List Symbol, w ∈ L ↔ mark w ∈ R) : L.IsRegular := by
   obtain ⟨Q, hQ, D, rfl⟩ := hR
-  refine ⟨Q, hQ, ⟨fun q a => D.step q (.sym a), D.step D.start .leftEnd,
-    {q | D.step q .rightEnd ∈ D.accept}⟩, ?_⟩
+  refine ⟨Q, hQ, { D.comap Marked.sym with
+    start := D.step D.start .leftEnd
+    accept := {q | D.step q .rightEnd ∈ D.accept} }, ?_⟩
   ext w
   rw [hiff w, DFA.mem_accepts, DFA.mem_accepts, DFA.eval, DFA.eval]
-  have heval : ∀ (q : Q) (u : List Symbol),
-      DFA.evalFrom ⟨fun q a => D.step q (.sym a), D.step D.start .leftEnd,
-        {q | D.step q .rightEnd ∈ D.accept}⟩ q u = D.evalFrom q (u.map .sym) := by
-    intro q u
-    induction u generalizing q with
-    | nil => rfl
-    | cons a u ih => exact ih (D.step q (.sym a))
-  simp [mark, heval]
+  change (D.comap Marked.sym).evalFrom (D.step D.start .leftEnd) w ∈
+    {q | D.step q .rightEnd ∈ D.accept} ↔ _
+  simp [mark]
 
 /-- Transport a `TwoWayNA` along a state equivalence without changing its accepted language. -/
 private def reindexTwoWayNA {State State' Symbol : Type*} (a : TwoWayNA State Symbol)
@@ -593,6 +575,15 @@ private def reindexTwoWayNA {State State' Symbol : Type*} (a : TwoWayNA State Sy
   start := e '' a.start
   accept := e '' a.accept
 
+private lemma mtr_map_twoWayNA {S₁ S₂ Symbol : Type*} {a₁ : TwoWayNA S₁ Symbol}
+    {a₂ : TwoWayNA S₂ Symbol} {f : S₁ → S₂} {input : List Symbol}
+    (hf : ∀ q x m q', a₁.Tr q x m q' → a₂.Tr (f q) x m (f q'))
+    {u v : TwoWayNACfg S₁ Symbol} {l} (h : (a₁.toCfgNA input).MTr u l v) :
+    (a₂.toCfgNA input).MTr ⟨u.input, f u.state, u.pos⟩ l ⟨v.input, f v.state, v.pos⟩ := by
+  induction h with
+  | refl => exact LTS.MTr.refl
+  | stepL htr _ ih => exact LTS.MTr.stepL ⟨htr.1, htr.2.1, hf _ _ _ _ htr.2.2.1, htr.2.2.2⟩ ih
+
 private lemma language_reindexTwoWayNA {State State' Symbol : Type*} (a : TwoWayNA State Symbol)
     (e : State ≃ State') : language (reindexTwoWayNA a e) = language a := by
   ext input
@@ -600,31 +591,14 @@ private lemma language_reindexTwoWayNA {State State' Symbol : Type*} (a : TwoWay
   constructor
   · rintro ⟨μs, c, ⟨⟨s, hs, hse⟩, hpos, rfl⟩, c', ⟨⟨t, ht, hte⟩, hlast⟩, hmtr⟩
     refine ⟨μs, ⟨c.input, s, c.pos⟩, ⟨hs, hpos, rfl⟩, ⟨c'.input, t, c'.pos⟩, ⟨ht, hlast⟩, ?_⟩
-    have hmap : ∀ {u v : TwoWayNACfg State' Symbol} {l},
-        ((reindexTwoWayNA a e).toCfgNA c.input).MTr u l v →
-        (a.toCfgNA c.input).MTr ⟨u.input, e.symm u.state, u.pos⟩ l
-          ⟨v.input, e.symm v.state, v.pos⟩ := by
-      intro u v l h
-      induction h with
-      | refl => exact LTS.MTr.refl
-      | stepL htr _ ih =>
-        refine LTS.MTr.stepL ⟨htr.1, htr.2.1, ?_, htr.2.2.2⟩ ih
-        simpa [reindexTwoWayNA] using htr.2.2.1
-    simpa [← hse, ← hte] using hmap hmtr
+    simpa [← hse, ← hte] using
+      mtr_map_twoWayNA (a₁ := reindexTwoWayNA a e) (a₂ := a) (f := e.symm)
+        (fun _ _ _ _ h => h) hmtr
   · rintro ⟨μs, c, ⟨hs, hpos, rfl⟩, c', ⟨ht, hlast⟩, hmtr⟩
-    refine ⟨μs, ⟨c.input, e c.state, c.pos⟩, ⟨⟨_, hs, rfl⟩, hpos, rfl⟩,
-      ⟨c'.input, e c'.state, c'.pos⟩, ⟨⟨_, ht, rfl⟩, hlast⟩, ?_⟩
-    have hmap : ∀ {u v : TwoWayNACfg State Symbol} {l},
-        (a.toCfgNA c.input).MTr u l v →
-        ((reindexTwoWayNA a e).toCfgNA c.input).MTr ⟨u.input, e u.state, u.pos⟩ l
-          ⟨v.input, e v.state, v.pos⟩ := by
-      intro u v l h
-      induction h with
-      | refl => exact LTS.MTr.refl
-      | stepL htr _ ih =>
-        refine LTS.MTr.stepL ⟨htr.1, htr.2.1, ?_, htr.2.2.2⟩ ih
-        simpa [reindexTwoWayNA] using htr.2.2.1
-    exact hmap hmtr
+    exact ⟨μs, ⟨c.input, e c.state, c.pos⟩, ⟨⟨_, hs, rfl⟩, hpos, rfl⟩,
+      ⟨c'.input, e c'.state, c'.pos⟩, ⟨⟨_, ht, rfl⟩, hlast⟩,
+      mtr_map_twoWayNA (a₁ := a) (a₂ := reindexTwoWayNA a e) (f := e)
+        (fun _ _ _ _ h => by simpa [reindexTwoWayNA] using h) hmtr⟩
 
 /-- **Constant-space nondeterministic machines recognize only regular languages.**
 If a finite-state `MultiTapeNTM` visits at most `B` work-tape cells on every computation path of
@@ -647,17 +621,6 @@ theorem isRegular_of_constSpace {k : ℕ} {Symbol State : Type*} [Finite Symbol]
 end ConstSpace
 
 end MultiTapeNTM
-
-/-- **Constant-space deterministic deciders recognize only regular languages.**
-Specialization of `Turing.MultiTapeNTM.isRegular_of_constSpace` to `DecidableInTimeAndSpace` on raw
-binary words (`encBits`). -/
-theorem MultiTapeTM.isRegular_of_constSpace {L : Language Bool} {t : List Bool → ℕ} {B : ℕ}
-    (h : MultiTapeTM.DecidableInTimeAndSpace L encBits t (fun _ => B)) : L.IsRegular := by
-  obtain ⟨k, State, hfin, ntm, hntm⟩ :=
-    MultiTapeTM.ComputableInTimeAndSpace.exists_decidesInSpace (A := L) h
-      (fun w => by simp [MultiTapeTM.indicator])
-  exact MultiTapeNTM.isRegular_of_constSpace (B := B) (yes := true)
-    (fun w => (hntm.1 w).1) (fun w => (hntm.1 w).2)
 
 private example :
     MultiTapeTM.DecidableInTimeAndSpace ({w : List Bool | w = [] ∨ w.head? = some true} :

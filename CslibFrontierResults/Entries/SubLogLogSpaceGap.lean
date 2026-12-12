@@ -8,6 +8,8 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Classes.Space.SubLogLog
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.ConstantSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SubLogLogSpace
 
 /-!
 # Collected results: sub-`log log n` space gap and regular languages
@@ -29,8 +31,7 @@ register_result "subloglog-space-gap" where
     Turing.MultiTapeNTM.exists_const_runsInSpace_of_isLittleO_log_log,
     Turing.MultiTapeNTM.isRegular_of_isLittleO_log_log,
     Turing.MultiTapeNTM.isRegular_of_constSpace,
-    Turing.MultiTapeTM.decidableInTimeAndSpace_zeroSpace_of_isRegular,
-    Cslib.Complexity.isRegular_subset_DSPACE_zero
+    Turing.MultiTapeTM.decidableInTimeAndSpace_zeroSpace_of_isRegular
   ]
   review := .recorded
   scope := "Native finite-state binary off-line multi-tape Turing machines (MultiTapeTM and \

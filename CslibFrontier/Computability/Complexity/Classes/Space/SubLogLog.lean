@@ -10,7 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SubLogLogSpace
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
+public import Mathlib.Analysis.Asymptotics.Defs
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+public import Mathlib.Computability.DFA
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.ConstantSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SubLogLogSpace
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -37,10 +42,6 @@ computability hypothesis on `s` is required.
 
 ## Main results
 
-* `Cslib.Complexity.DSPACE_subset_NSPACE`: `DSPACE enc s ⊆ NSPACE enc s` for every encoding and
-  space bound.
-* `Cslib.Complexity.isRegular_subset_DSPACE_zero`: every regular binary language lies in
-  `DSPACE encBits (fun _ => 0)`.
 * `Cslib.Complexity.NSPACE_eq_isRegular_of_isLittleO_log_log`: `NSPACE encBits s` equals the
   regular binary languages whenever `s = o(log log n)`.
 * `Cslib.Complexity.DSPACE_eq_isRegular_of_isLittleO_log_log`: `DSPACE encBits s` equals the
@@ -49,11 +50,14 @@ computability hypothesis on `s` is required.
 ## References
 
 * [R. E. Stearns, J. Hartmanis, P. M. Lewis II, *Hierarchies of Memory Limited
-  Computations*][StearnsHartmanisLewis1965]
+  Computations*][StearnsHartmanisLewis1965]; text not inspected firsthand, so no theorem number or
+  page is cited.
 * [J. E. Hopcroft, J. D. Ullman, *Some Results on Tape-Bounded Turing
-  Machines*][HopcroftUllman1969]
-* [C. S. Calude, J. Hromkovič, *Complexity: A Language-Theoretic Point of View*,
-  Section 3][CaludeHromkovic1997]
+  Machines*][HopcroftUllman1969]; text not inspected firsthand, so no theorem number or page is
+  cited.
+* [C. S. Calude, J. Hromkovič, *Complexity: A Language-Theoretic Point of
+  View*][CaludeHromkovic1997]; text not inspected firsthand, so no section or theorem number is
+  cited.
 -/
 
 public section
@@ -62,17 +66,7 @@ namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeTM Filter
 
-/-- Deterministic space is contained in nondeterministic space for every encoding and bound. -/
-theorem DSPACE_subset_NSPACE {α : Type} {enc : α ↪ List Bool} {s : ℕ → ℕ} :
-    DSPACE enc s ⊆ NSPACE enc s := by
-  rintro A ⟨c₁, c₂, t, hA⟩
-  obtain ⟨k, State, hfin, ntm, hntm⟩ :=
-    MultiTapeTM.ComputableInTimeAndSpace.exists_decidesInSpace (A := A) hA
-      (fun a => by simp [MultiTapeTM.indicator])
-  exact ⟨k, State, hfin, ntm, c₁, c₂, hntm⟩
-
-/-- Every regular binary language is decidable in zero work-tape space (`DSPACE encBits 0`). -/
-theorem isRegular_subset_DSPACE_zero :
+private lemma isRegular_subset_DSPACE_zero :
     ({L : Language Bool | L.IsRegular} : Set (Set (List Bool))) ⊆ DSPACE encBits (fun _ => 0) := by
   rintro L hL
   refine ⟨0, 0, fun n => n + 1, ?_⟩

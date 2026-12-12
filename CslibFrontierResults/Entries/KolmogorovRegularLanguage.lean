@@ -28,10 +28,10 @@ register_result "kolmogorov-regular-language" where
   ]
   review := .recorded
   scope := "Plain conditional Kolmogorov complexity (DescriptionMethod.condUniversal) on binary \
-    languages (Language Bool) via the length-nondecreasing bijection bitsOfNat / natOfBits : \
-    ℕ ≃ List Bool. Proves both the exact characterization—L is regular iff the conditional \
-    complexity C(χ(L_x, n) | n) of the first n characteristic bits of every left quotient L_x is \
-    uniformly bounded by a constant independent of x and n—and the Li–Vitányi incompressibility \
-    criterion C(y | n) ≤ c when y is the n-th word of L_x in shortlex-like enumeration order. \
-    Cited texts LiVitanyi1995, LiVitanyi2019, and CaludeHromkovic1997 were not inspected \
-    firsthand (locators unverified)."
+    languages (Language Bool) via the canonical shortlex bijection Cslib.BitString.rankEncode / \
+    rankDecode (rankEquiv : ℕ ≃ List Bool). Proves both the exact characterization—L is regular \
+    iff the conditional complexity C(χ(L_x, n) | n) of the first n characteristic bits of every \
+    left quotient L_x is uniformly bounded by a constant independent of x and n—and the \
+    Li–Vitányi incompressibility criterion C(y | n) ≤ c when y is the n-th word of L_x in \
+    shortlex order. Cited texts LiVitanyi1995, LiVitanyi2019, and CaludeHromkovic1997 were not \
+    inspected firsthand (locators unverified)."
