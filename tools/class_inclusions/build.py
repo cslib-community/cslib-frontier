@@ -577,6 +577,10 @@ LITERATURE: list[tuple[str, str, str, str]] = [
      "LogCFL ⊆ DSPACE(log² n) (Lewis–Stearns–Hartmanis 1965; Sudborough 1978)"),
     ("L", "subset", "SC", "by definition"),
     ("BPL", "subset", "SC", "Nisan 1994 (Comput. Complexity 4: RL ⊆ SC; the proof covers BPL)"),
+    ("BPL", "subset", "L",
+     "[OpenAI2026DerandL] Exact Derandomization of Logarithmic Space (OpenAI preprint, 2026-09-23, with a "
+     "Lean proof in `openai/math`; not peer reviewed), hence `L = RL = BPL`; native formalization tracked "
+     "in cslib-frontier #9624"),
     ("SC", "subset", "P", "by definition"),
     ("SC", "subset", "PolyL", "by definition"),
     ("NL", "subset", "PolyL", "NL ⊆ DSPACE(log² n) (Savitch 1970)"),
