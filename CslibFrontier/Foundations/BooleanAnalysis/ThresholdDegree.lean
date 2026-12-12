@@ -16,17 +16,11 @@ public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Foundations.BooleanAnalysis.ParityPTF
 import CslibFrontier.Foundations.BooleanAnalysis.RestrictionDegree
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Analysis.Convex.Basic
 import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.Normed.Module.FiniteDimension
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Group.Pointwise
 
 /-!
 # Boolean threshold degree, dual polynomials, and orbit symmetrization
