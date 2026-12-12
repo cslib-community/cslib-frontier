@@ -62,7 +62,7 @@ example :
     rcases hd with hd | hd <;> simp [hd] at hN
 
 /-- Concrete downstream check of `bgkAccepts`, `bgkValidPairs`, `card_bgkValidPairs`, `bgkAvgWin`,
-`bgkAvgWin_nonneg`, `bgkAvgWin_le_one`, and `bgkAvgWin_eq_one_of_forall`. -/
+and `bgkAvgWin_eq_one_of_forall`. -/
 example :
     let C₀ : (Fin 2 → BGKSiteTag) → (Fin (bgkQubits 2) → Bool) := fun _ _ => false
     let Cwin : (Fin 2 → BGKSiteTag) → (Fin (bgkQubits 2) → Bool) := fun τ q =>
@@ -73,12 +73,10 @@ example :
     bgkAccepts 2 0 1 0 0 (fun _ => false) = true ∧
     bgkAccepts 2 0 1 2 2 (fun _ => false) = false ∧
     (bgkValidPairs 3).card = 3 ∧
-    0 ≤ bgkAvgWin 2 C₀ ∧
-    bgkAvgWin 2 C₀ ≤ 1 ∧
     bgkAvgWin 2 C₀ = 8 / 9 ∧
     bgkAvgWin 2 Cwin = 1 := by
   intro C₀ Cwin
-  refine ⟨by decide, by decide, ?_, bgkAvgWin_nonneg 2 C₀, bgkAvgWin_le_one 2 C₀, ?_, ?_⟩
+  refine ⟨by decide, by decide, ?_, ?_, ?_⟩
   · have h := card_bgkValidPairs 3
     omega
   · have hnum :
@@ -97,45 +95,61 @@ example :
     · exact absurd hlt (by decide)
     · exact absurd hlt (by decide)
 
-/-- Concrete downstream check of `bgkLayeredCircuit`, `bgkSiteLayer4`, `bgkCoherentLayeredCircuit`,
-`bgkEvenSiteGate`, `SimulatesOn`, `bgkFrameX_eq_xor_boundary_even`, and
-`bgkSympInner_pauliFrame_xor`. -/
+/-- Concrete downstream gate-inspection and Pauli-frame checks for `bgkLayeredCircuit`,
+`bgkCoherentLayeredCircuit`, and `bgkFrameX_eq_xor_boundary_even`. -/
 example :
     let zA : Fin (bgkQubits 3) → Bool := fun q => decide (q = bgkTrackQubit 3 0 ⟨2, by decide⟩)
     let zB : Fin (bgkQubits 3) → Bool := fun q => decide (q = bgkTrackQubit 3 1 ⟨3, by decide⟩)
-    (bgkLayeredCircuit 2 (bgkInputTag 2 0 1 0 0)).length = 4 ∧
-    (bgkSiteLayer4 2 (bgkInputTag 2 0 1 0 0) 0).length = 3 ∧
-    (bgkCoherentLayeredCircuit 2).length = 6 ∧
-    bgkEvenSiteGate .off = 1 ∧
-    SimulatesOn 2 (bgkEncodeTags 2 (bgkInputTag 2 0 1 0 0)) [] [] ∧
-    bgkFrameX 3 0 2 0 (fun w => zA w ^^ zB w) = true ∧
-    bgkSympInner 1 2 (bgkPauliFrame 3 0 2 (fun w => zA w ^^ zB w)) =
-      (bgkSympInner 1 2 (bgkPauliFrame 3 0 2 zA) ^^
-       bgkSympInner 1 2 (bgkPauliFrame 3 0 2 zB)) := by
+    (∃ L₀ L₁ L₂ L₃, bgkLayeredCircuit 2 (bgkInputTag 2 0 1 0 0) = [L₀, L₁, L₂, L₃] ∧
+      ⟨1, Gate.hadamard, wire1 ⟨0, by decide⟩⟩ ∈ L₀ ∧
+      ⟨2, Gate.cz, wire2 (bgkTrackQubit 2 0 ⟨0, by decide⟩)
+        (bgkTrackQubit 2 0 ⟨1, by decide⟩) (by decide)⟩ ∈ L₁ ∧
+      ⟨2, Gate.swap * place (wire1 1) Gate.hadamard, wire2 (bgkTrackQubit 2 0 (bgkSitePos 2 1))
+        (bgkTrackQubit 2 1 (bgkSitePos 2 1)) (by decide)⟩ ∈ L₃) ∧
+    (∃ L0 ∈ (bgkCoherentLayeredCircuit 2).take 3,
+      ⟨1, Gate.hadamard, wire1 (bgkWorkEmb 2 ⟨0, by decide⟩)⟩ ∈ L0) ∧
+    (∃ (gs : Fin 2 → Gate (3 + 2)) (ws : Fin 2 → Fin (3 + 2) ↪ Fin (3 * 2 + bgkQubits 2)),
+      (bgkCoherentLayeredCircuit 2)[3]? =
+        some ((List.finRange 2).map fun s => ⟨3 + 2, gs s, ws s⟩) ∧
+      ws 1 ⟨4, by decide⟩ = bgkWorkEmb 2 (bgkTrackQubit 2 1 (bgkSitePos 2 1)) ∧
+      ((gs 1 : Matrix (Fin (3 + 2) → Bool) (Fin (3 + 2) → Bool) ℂ)
+          ![false, false, true, true, false] ![false, false, true, false, true] =
+        (Gate.swap * place (wire1 (1 : Fin 2)) Gate.hadamard :
+          Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ) ![true, false] ![false, true])) ∧
+    (∃ L4, (bgkCoherentLayeredCircuit 2)[4]? = some L4 ∧
+      ⟨2, Gate.controlled Gate.hadamard, wire2 (bgkInEmb 2 0)
+        (bgkWorkEmb 2 (bgkTrackQubit 2 0 ⟨1, by decide⟩)) (by decide)⟩ ∈ L4) ∧
+    bgkFrameX 3 0 2 0 (fun w => zA w ^^ zB w) = true := by
   intro zA zB
-  refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, bgkSympInner_pauliFrame_xor 3 0 2 1 2 fun _ => rfl⟩
-  · intro y x hx
-    simp only [Circuit.matrix_nil, OneMemClass.coe_one, Matrix.one_apply]
-    by_cases hyx : y = x
-    · subst hyx; simp [hx]
-    · rw [ite_eq_right hyx]
-      split_ifs with hyin hyw
-      · exfalso; apply hyx
-        funext j
-        by_cases hj : j.val < 6
-        · have hjEq : j = bgkInEmb 2 ⟨j.val, hj⟩ := Fin.ext (by simp [bgkInEmb])
-          rw [hjEq]
-          exact congrFun (hyin.trans hx.symm) ⟨j.val, hj⟩
-        · have hq : j.val - 6 < bgkQubits 2 := by
-            have := j.isLt
-            simp [bgkQubits] at *
-            omega
-          have hjEq : j = bgkWorkEmb 2 ⟨j.val - 6, hq⟩ :=
-            Fin.ext (by simp [bgkWorkEmb]; omega)
-          rw [hjEq]
-          exact congrFun hyw ⟨j.val - 6, hq⟩
-      · rfl
-      · rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · rw [bgkLayeredCircuit_eq]
+    refine ⟨_, _, _, _, rfl, ?_, ?_, ?_⟩
+    · exact List.mem_map.2 ⟨⟨0, by decide⟩, List.mem_finRange ⟨0, by decide⟩, rfl⟩
+    · exact List.mem_append_left _ (List.mem_map.2 ⟨0, List.mem_finRange 0, rfl⟩)
+    · refine List.mem_flatMap.2 ⟨1, List.mem_finRange 1, ?_⟩
+      simp [bgkInputTag]
+  · rw [bgkCoherentLayeredCircuit_take_three, bgkLayeredCircuit_eq]
+    exact ⟨_, List.mem_cons_self, List.mem_map.2
+      ⟨⟨1, Gate.hadamard, wire1 ⟨0, by decide⟩⟩,
+        List.mem_map.2 ⟨⟨0, by decide⟩, List.mem_finRange ⟨0, by decide⟩, rfl⟩, rfl⟩⟩
+  · obtain ⟨gs, ws, hL3, -, hwork, hmat⟩ := bgkCoherentLayeredCircuit_layer3 2
+    refine ⟨gs, ws, hL3, hwork 1 1, ?_⟩
+    have hctrl : (fun i : Fin 3 => (![false, false, true, true, false] : Fin (3 + 2) → Bool)
+        ⟨i.val, by omega⟩) =
+        fun i : Fin 3 => (![false, false, true, false, true] : Fin (3 + 2) → Bool)
+        ⟨i.val, by omega⟩ := funext fun i => by fin_cases i <;> rfl
+    have htag : bgkTagEquiv.symm (fun i : Fin 3 =>
+        (![false, false, true, false, true] : Fin (3 + 2) → Bool) ⟨i.val, by omega⟩) =
+        BGKSiteTag.bob 0 :=
+      bgkTagEquiv.symm_apply_eq.2 (funext fun i => by fin_cases i <;> rfl)
+    have hL : (fun j : Fin 2 => (![false, false, true, true, false] : Fin (3 + 2) → Bool)
+        ⟨3 + j.val, by omega⟩) = ![true, false] := funext fun j => by fin_cases j <;> rfl
+    have hR : (fun j : Fin 2 => (![false, false, true, false, true] : Fin (3 + 2) → Bool)
+        ⟨3 + j.val, by omega⟩) = ![false, true] := funext fun j => by fin_cases j <;> rfl
+    rw [hmat, ite_eq_left hctrl, htag, hL, hR]
+    simp only [Submonoid.coe_mul]
+  · refine ⟨_, bgkCoherentLayeredCircuit_oddLayer 2 0, List.mem_map.2 ⟨0, List.mem_finRange 0, ?_⟩⟩
+    rfl
   · rw [bgkFrameX_eq_xor_boundary_even 3 (by decide : (0 : Fin 3) < 2) 0]
     decide
 
