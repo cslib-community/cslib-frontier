@@ -4657,6 +4657,81 @@ theorem forwarded_operand_calls
     obtain ⟨ready, empty, rfl⟩ := outgoing saves
     exact ⟨fits, (lower z state ready empty fits).2⟩
 
+/-- Execute a selected operand from the certified run of its strictly lower-rank
+child. The callback receives the resolved scope, the replayed place, and the space
+remaining after the dispatcher suspends. -/
+theorem forwarded_selectedOperand_calls (outer : (dispatcher).Forwarding T) (hN : 0 < N) :
+    ∃ C : ℕ, ∀ (a : α) (ordinary contribution : Q) (port : SinglePortOperand)
+      (owner : (dispatcher).Frame) (waiting : List T.Frame)
+      (previous : Option (Σ k, (P.proc k).Z)) (returned : Option B)
+      (origin : ContributionStack.Call) (tier : Fin 2048) (coefficient W : ℕ)
+      (s : S) (reply : S → B) (Inv : S → Prop) (AnswerOk : B → Prop),
+      let callers := outer.frame owner :: waiting
+      let i := arithmetic (P.par ((ordinary, older (outer.waiting callers)), a))
+      let active := outer.frame (hostFrame P layout p rounds l N rate arithmetic hArithmetic
+        copyEnabled motion (ordinary, previous))
+      let budget := 2 * outer.factor * (eq ordinary).length + (origin.place + coefficient * i.rank)
+      layout.intercept ordinary = true → P.kind ordinary = none →
+      outer.admits (.inl ordinary) →
+      owner.1 = .inl contribution → layout.digitReplay contribution = some (.inl origin.place) →
+      layout.digitReplay ordinary = i.current.digitReplay →
+      i.isSinglePortValue → i.singlePortOperand p rounds l N rate = some port →
+      i.call = some origin → i.forward.base.ValidGroup →
+      C ≤ coefficient → budget ≤ W → (T.encFrame active).length ≤ W →
+      (∀ state, Inv state → (es state).length ≤ W) → Inv s → AnswerOk (reply s) →
+      (∀ (child : RowCallData m),
+        let target : Context m := ⟨i.context.modulus, i.context.roof, some (Row.ofCall child)⟩
+        (port.scope K).foldr (fun req c => c.step p rounds N req) i.context = target →
+        target.rankAt tier < i.rank →
+        let tag := operandKind P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+        let proc := (dispatcher).proc tag
+        ∀ z state, (proc.enc z).length = 0 → Inv state →
+          let saved := outer.frame (.inl ordinary, some ⟨tag, z⟩)
+          let address := ScopedPort.ofOperand port
+          let entry := outer.frame (.inr (.inr address), none)
+          (waitingPlace P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+            (outer.waiting (saved :: callers))).bind address.placeAt = some port.place →
+          Calls T.body T.encFrame es a W (saved :: callers) ((entry, none), state)
+            ((T.encFrame entry).length + 1 + (port.place + coefficient * target.rankAt tier))
+            (reply state, state) AnswerOk) →
+      Calls T.body T.encFrame es a W callers ((active, returned), s)
+        budget (reply s, s) AnswerOk := by
+  obtain ⟨C, charge⟩ := forwarded_singlePort_charge P layout p rounds l N rate arithmetic
+    hArithmetic copyEnabled motion outer hN
+  refine ⟨C, ?_⟩
+  intro a ordinary contribution port owner waiting previous returned origin tier coefficient W
+    s reply Inv AnswerOk callers i active budget intercept nativeLeaf ordinaryStep ownerRoute
+    ownerPlace operandReplay mode selected own valid enough budgetRoom entryRoom stateRoom live
+    answerOk recurse
+  obtain ⟨_, child, source, _, sourceCall, scope, ⟨offset, read, place⟩, payment⟩ :=
+    charge selected valid
+  have sourceEq : source = origin := Option.some.inj (sourceCall.symm.trans own)
+  subst source
+  obtain ⟨rankDrop, pay⟩ := payment tier coefficient enough
+  have decision := system_singlePort_decision P layout p rounds l N rate arithmetic hArithmetic
+    a ordinary (outer.waiting callers) nativeLeaf port mode selected
+  have dispatch := forwarded_operand_calls P layout p rounds l N rate arithmetic hArithmetic
+    copyEnabled motion outer a callers ordinary intercept nativeLeaf ordinaryStep previous returned
+    W budget s reply Inv AnswerOk entryRoom stateRoom live
+  dsimp only [] at dispatch
+  rw [decision] at dispatch
+  refine dispatch (by simpa using answerOk) ?_
+  intro z state _ empty fits
+  let tag := operandKind P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+  let operandFrame : (dispatcher).Frame := (.inl ordinary, some ⟨tag, z⟩)
+  let saved := outer.frame operandFrame
+  let entry := outer.frame (.inr (.inr (ScopedPort.ofOperand port)), none)
+  let target : Context m := ⟨i.context.modulus, i.context.roof, some (Row.ofCall child)⟩
+  let remaining := (T.encFrame entry).length + 1 + (port.place + coefficient * target.rankAt tier)
+  have spent : (T.encFrame saved).length + 1 + remaining ≤ budget := by
+    have paid := pay ordinary z empty
+    dsimp only [saved, operandFrame, tag, remaining, entry, target, budget]
+    omega
+  have frameRoom : (T.encFrame saved).length ≤ W := by omega
+  have replay := forwarded_child_replay P layout p rounds l N rate arithmetic hArithmetic
+    outer waiting operandFrame owner rfl ownerRoute (operandReplay.trans read) ownerPlace port place
+  exact ⟨frameRoom, remaining, spent, recurse child scope rankDrop z state empty fits replay⟩
+
 end ForwardedOperand
 
 end System
