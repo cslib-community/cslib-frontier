@@ -507,7 +507,7 @@ lemma norm_char {n M : ℕ} [NeZero M] (γ x : Vec n M) : ‖char γ x‖ = 1 :=
 
 lemma char_sum_right {n M : ℕ} [NeZero M] {ι : Type*} (s : Finset ι) (f : ι → Vec n M)
     (γ : Vec n M) : char γ (∑ i ∈ s, f i) = ∏ i ∈ s, char γ (f i) :=
-  AddChar.map_sum_eq_prod (Cslib.Fourier.zmodPiChar γ) s f
+  Cslib.ForMathlib.AddChar.map_sum_eq_prod (Cslib.Fourier.zmodPiChar γ) s f
 
 lemma char_sum_left {n M : ℕ} [NeZero M] {ι : Type*} (s : Finset ι) (f : ι → Vec n M)
     (x : Vec n M) : char (∑ i ∈ s, f i) x = ∏ i ∈ s, char (f i) x := by
