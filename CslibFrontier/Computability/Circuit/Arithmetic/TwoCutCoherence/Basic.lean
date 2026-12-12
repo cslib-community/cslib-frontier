@@ -14,13 +14,7 @@ public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Data.Finsupp.Weight
-import Mathlib.LinearAlgebra.Basis.VectorSpace
-import Mathlib.LinearAlgebra.Dimension.DivisionRing
-import Mathlib.LinearAlgebra.Dimension.Free
-import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.FreeModule.Basic
 
 /-!
 # One-Cut and Two-Cut Coherence Width, Homogeneous ABPs, and Product Rank
