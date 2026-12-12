@@ -130,11 +130,6 @@ theorem bobBits_le_depth (p : Protocol X Y Z) : p.bobBits ≤ p.depth := by
   | output _ => rfl
   | alice _ _ _ ih₀ ih₁ | bob _ _ _ ih₀ ih₁ => simp [swap, ih₀, ih₁]
 
-private theorem swap_invol (p : Protocol X Y Z) : p.swap.swap = p := by
-  induction p with
-  | output _ => rfl
-  | alice _ _ _ ih₀ ih₁ | bob _ _ _ ih₀ ih₁ => simp [swap, ih₀, ih₁]
-
 @[simp] theorem aliceBits_comap (f : X' → X) (g : Y' → Y) (p : Protocol X Y Z) :
     (p.comap f g).aliceBits = p.aliceBits := by
   induction p with
@@ -300,10 +295,10 @@ private theorem toProtocol_swapPlayers :
       congr 1
       have hcongr : (fun m => (next m).swapPlayers.toProtocol.swap) =
           (fun m => (next m).toProtocol) := funext fun m => by
-        rw [toProtocol_swapPlayers (next m), Protocol.swap_invol]
+        rw [toProtocol_swapPlayers (next m), Protocol.swap_swap]
       rw [hcongr]
   | _, _, .bob send next => by
-      simp only [swapPlayers, toProtocol, Protocol.bobSend, Protocol.swap_invol]
+      simp only [swapPlayers, toProtocol, Protocol.bobSend, Protocol.swap_swap]
       congr 1
       funext m
       exact toProtocol_swapPlayers (next m)
