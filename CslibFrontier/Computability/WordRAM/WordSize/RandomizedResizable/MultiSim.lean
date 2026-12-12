@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.WordRAM.WordSize.Standalone
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -457,7 +456,7 @@ private theorem rMultiPred_atom {isExact : Bool} {C a r base S_peak w₁ w₂ ma
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
     (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂))
     {c₀ : RCode (wordBasis isExact) r} {x₀ : RData r} {P₀ : RData r → Prop}
-    (hrf : c₀.IsRandFree) (hmb : rMaxConstBits c₀ ≤ maxBits)
+    (hmb : rMaxConstBits c₀ ≤ maxBits)
     (heq : compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) c₀ =
       compileRCodeMulti isExact (oversampleCap C a) c₀)
     (hd : RDemonicExec w₁ S_peak c₀ x₀ T₀ P₀) (x : RData n) (hxb : x.Bounded w₂)
@@ -480,7 +479,7 @@ private theorem rMultiPred_atom {isExact : Bool} {C a r base S_peak w₁ w₂ ma
       ((compileRCodeMulti isExact cap c₀).rename f) x (F * T₀)
       (fun v => ∃ y, P₀ y ∧ v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
         ∀ j < base, v.mem j = x.mem j) :=
-    ((compileRCodeMulti_exec hw₂ (cap_mul_le hC) hfitEnd hrf hr hd).rename hf).mono hmul <| by
+    ((compileRCodeMulti_exec hw₂ (cap_mul_le hC) hfitEnd hr hd).rename hf).mono hmul <| by
       rintro v ⟨u, ⟨y, hpy, hry, hmu⟩, hv⟩
       subst hv
       exact ⟨y, hpy, hry.tgt_bounded.extend hf hxb, by rwa [RData.comap_extend hf], hmu⟩
@@ -571,25 +570,17 @@ private theorem rMulti_rSimPred {isExact : Bool} {C a r base S_peak w₁ w₂ ma
         (y := ()) (.skip (hfr_of hL hr) ⟨x₀, hp, hxb, hr, fun _ _ => rfl⟩) hpc,
       fun u _ _ hc => by cases u <;> cases hc⟩
   | @op o x₀ y₀ P₀ hL he hp =>
-    exact ⟨rMultiPred_atom hf hw₂ hC hfitEnd trivial hbits
+    exact ⟨rMultiPred_atom hf hw₂ hC hfitEnd hbits
       (compileRCodeMultiWithRand_op _ _ _ _) (.op hL he hp),
       fun u _ _ hc => by cases u <;> cases hc⟩
   | @grow dst x₀ P₀ hL hfit hp =>
-    exact ⟨rMultiPred_atom hf hw₂ hC hfitEnd trivial (Nat.zero_le _)
+    exact ⟨rMultiPred_atom hf hw₂ hC hfitEnd (Nat.zero_le _)
       (compileRCodeMultiWithRand_grow _ _ _ _) (.grow hL hfit hp),
       fun u _ _ hc => by cases u <;> cases hc⟩
   | @shrink x₀ P₀ hL hk hp =>
-    exact ⟨rMultiPred_atom hf hw₂ hC hfitEnd trivial (Nat.zero_le _)
+    exact ⟨rMultiPred_atom hf hw₂ hC hfitEnd (Nat.zero_le _)
       (compileRCodeMultiWithRand_shrink _ _ _) (.shrink hL hk hp),
       fun u _ _ hc => by cases u <;> cases hc⟩
-  | @rand d s x₀ P₀ hL hfit hp =>
-    refine ⟨fun x hxb hr => by
-      rw [compileRCodeMultiWithRand_rand, Nat.cast_one, mul_one]
-      exact rSim_to_rSimPred (rSim_mono (rMulti_rand_rSim hf hw₂ hC d s hxb (hfr_of hL hr) hr)
-        (by exact_mod_cast le_max_right (multiStepFactor (oversampleCap C a) maxBits) _)
-        fun _ _ _ h => h) fun y hy => by
-          supp_cases hy with ⟨k, _, rfl⟩
-          exact hp k.val (Nat.le_of_lt_succ k.isLt), fun u _ _ hc => by cases u <;> cases hc⟩
   | @seq c₁ c₂ _ T₁' T₂' _ P₀ _ _ ih₁ ih₂ =>
     refine ⟨fun x hxb hr {p pc} hpc => by
       rw [compileRCodeMultiWithRand_seq, RCode.rename] at hpc ⊢

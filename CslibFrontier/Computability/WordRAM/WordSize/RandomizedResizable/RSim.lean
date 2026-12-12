@@ -91,20 +91,8 @@ theorem rSim_of_demonic {α : Type*} {n w₂ L' k : ℕ} {Rel : α → RData n �
   ⟨fun T_hor hc => h.demonicSafeWithin_assemble hp (hc y (by simp)),
    fun N => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using
      h.supExpectedStepsWithin_assemble hp,
-   fun E hE => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using
-     h.le_haltedReachSet_assemble hp hE⟩
-
-/-- Weaken an `RSim` derivation to `RSimPred`. -/
-theorem rSim_to_rSimPred {r n w₂ L' : ℕ} {Rel : RData r → RData n → Prop}
-    {c' : RCode .exact n} {x : RData n} {μ : PMF (RData r)} {P : RData r → Prop} {T' : ℝ≥0∞}
-    (h : RSim w₂ L' Rel c' x μ T') (hP : ∀ y ∈ μ.support, P y) :
-    RSimPred w₂ L' Rel c' x P T' := fun hp => by
-  obtain ⟨hs, he, hh⟩ := rSim_mono (Rel₂ := fun _ u => ∃ y, P y ∧ Rel y u) h le_rfl
-    (fun y hy u hu => ⟨y, hP y hy, hu⟩) hp
-  simp only [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul] at he hh
-  exact ⟨fun T_hor hc => hs T_hor fun _ _ u hu => hc () (by simp) u hu,
-    fun N => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using he N,
-    fun E hE => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using hh E hE⟩
+   fun _ _ => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using
+     h.le_haltedReachSet_assemble hp⟩
 
 /-- Sequential composition rule for `RSim`. -/
 theorem rSim_seq {α β : Type*} {n w₂ L' : ℕ} {Rel₁ : α → RData n → Prop}

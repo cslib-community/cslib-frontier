@@ -600,9 +600,6 @@ inductive RDemonicExec (w L_peak : ℕ) : RCode B r → RData r → ℕ → (RDa
       x.frontier ≤ L_peak → 1 ≤ x.frontier →
       P ⟨x.regs, clear x.mem (x.frontier - 1) 1, x.frontier - 1⟩ →
       RDemonicExec w L_peak .shrink x 1 P
-  | rand {dst src : Fin r} {x : RData r} {P : RData r → Prop} :
-      x.frontier ≤ L_peak → Fits w (x.regs src) → (∀ v ≤ x.regs src, P (x.set dst v)) →
-      RDemonicExec w L_peak (.rand dst src) x 1 P
   | seq {c₁ c₂ : RCode B r} {x : RData r} {T₁ T₂ : ℕ} {Q P : RData r → Prop} :
       RDemonicExec w L_peak c₁ x T₁ Q → (∀ y, Q y → RDemonicExec w L_peak c₂ y T₂ P) →
       RDemonicExec w L_peak (.seq c₁ c₂) x (T₁ + T₂) P
@@ -640,7 +637,6 @@ theorem RDemonicExec.exists_post_frontier_le {w L_peak n : ℕ} {c : RCode B r} 
       ⟨fun _ ha => by simp [ha], fun _ hlo _ => by simp [Nat.not_lt.mpr hlo, fits_zero],
         fun _ hge => by simp [Nat.not_lt.mpr (Nat.le_of_succ_le hge)]⟩, hL⟩
   | shrink hL _ hp => exact ⟨_, hp, Nat.sub_le _ _ |>.trans hL⟩
-  | rand hL _ hp => exact ⟨_, hp 0 (Nat.zero_le _), hL⟩
   | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
     exact ih₁.elim fun y₁ h => ih₂ y₁ h.1
   | branch_pos _ _ ih | branch_neg _ _ ih => exact ih
@@ -657,7 +653,6 @@ theorem RDemonicExec.post_frontier_le {w L_peak T : ℕ} {c : RCode B r} {x : RD
   | op hL he hp => exact .op hL he ⟨hp, (evalResizable_eq_some he).2.2.le.trans hL⟩
   | grow hL hf hp => exact .grow hL hf fun m hm => ⟨hp m hm, hL⟩
   | shrink hL hk hp => exact .shrink hL hk ⟨hp, (Nat.sub_le _ _).trans hL⟩
-  | rand hL hf hp => exact .rand hL hf fun v hv => ⟨hp v hv, hL⟩
   | seq _ _ ih₁ ih₂ => exact ih₁.seq fun y ⟨hy, _⟩ => ih₂ y hy
   | branch_pos hc _ ih => exact .branch_pos hc ih
   | branch_neg hc _ ih => exact .branch_neg hc ih
@@ -677,7 +672,7 @@ theorem frontier_le {c : RCode B r} {T : ℕ} {P : RData r → Prop}
   induction h with
   | grow hL _ _ => omega
   | skip hL | loopUntil_exit hL | loopUntil_iter _ _ _ hL
-  | op hL | shrink hL | rand hL | loop_exit hL | seq _ _ hL | branch_pos _ _ hL
+  | op hL | shrink hL | loop_exit hL | seq _ _ hL | branch_pos _ _ hL
   | branch_neg _ _ hL | loop_iter _ _ _ hL | mono _ _ _ hL => exact hL
 
 /-- Enlarge the peak hardware frontier bound `L₁ ≤ L₂`. -/
@@ -690,7 +685,6 @@ theorem mono_peak {L₁ L₂ : ℕ} {c : RCode B r} {T : ℕ} {P : RData r → P
   | op hf he hp => exact .op (hf.trans hL) he hp
   | grow hf hfit hp => exact .grow (hf.trans hL) hfit hp
   | shrink hf hk hp => exact .shrink (hf.trans hL) hk hp
-  | rand hf hfit hp => exact .rand (hf.trans hL) hfit hp
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
   | branch_pos hc _ ih => exact .branch_pos hc ih
   | branch_neg hc _ ih => exact .branch_neg hc ih
@@ -795,7 +789,6 @@ theorem mapSimulates (φ : B.Simulates B') {c : RCode B r} {T : ℕ} {P : RData 
   | op hL he hp => exact .op hL (evalResizable_mapSimulates φ he) hp
   | grow hL hfit hp => exact .grow hL hfit hp
   | shrink hL hk hp => exact .shrink hL hk hp
-  | rand hL hfit hp => exact .rand hL hfit hp
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
   | branch_pos hc _ ih => exact .branch_pos hc ih
   | branch_neg hc _ ih => exact .branch_neg hc ih

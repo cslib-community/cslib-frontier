@@ -1526,7 +1526,6 @@ theorem compileRCodeReloc_demonicExec {S : StorageBackend} (E : LookupEmitter S)
       simp only [relocEmbR_frontier]
       omega)
     (fun z i v => (relocEmbR_set E bank len tabMem z i v).symm)
-    (fun z dst src v hz hv => hz.set (lt_of_le_of_lt hv (hz.regs_fits src)))
     (fun o z y _ hz_fr hz ho => reloc_op_rdemonic E bank hops hcaps hok tabMem hrep htab_bd hle
       hfit_end hfit_peak hz_fr hz ho)
     (fun dst z hz_fr hfit hz =>
