@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
-public import Cslib.Computability.Automata.DA.Buchi
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Fintype.Basic
 
@@ -26,8 +25,9 @@ Staiger1997, Thomas1990]:
    complementation without changing the state space.
 2. **Miyano–Hayashi breakpoint determinization (`NA.CoBuchi.toDACoBuchi`):** compiles any finite
    `NA.CoBuchi Q α` with decidable fields into a computable equivalent `DA.CoBuchi (Finset Q ×
-   Finset Q) α` over any alphabet `α` (finite, infinite, or empty). Soundness uses finite-branching
-   König extraction over the surviving safe-run sets `O_k`.
+   Finset Q) α` over any alphabet `α` (finite, infinite, or empty). Soundness reuses the shared
+   finite-state König extraction `LTS.exists_omegaExecution_in_pred_closed` and
+   `LTS.OmegaExecution.append`.
 
 ## Main definitions
 
@@ -106,22 +106,9 @@ theorem toNACoBuchi_language_eq {State Symbol : Type*} (da : CoBuchi State Symbo
     language da.toNACoBuchi = language da := by
   apply ωLanguage.mem_ext
   intro xs
-  constructor
-  · rintro ⟨ss, hrun, hsafe⟩
-    have heq : ss = da.run xs := by
-      ext k
-      induction k with
-      | zero => exact hrun.start
-      | succ k ih =>
-        have ht := hrun.trans k
-        change da.tr (ss k) (xs k) = ss (k + 1) at ht
-        rw [← ht, ih]
-        rfl
-    change ∀ᶠ k in atTop, da.run xs k ∈ da.safe
-    rw [← heq]
-    exact hsafe
-  · intro hsafe
-    exact ⟨da.run xs, ⟨rfl, fun _ => rfl⟩, hsafe⟩
+  change (∃ ss, da.toNA.Run xs ss ∧ ∀ᶠ k in atTop, ss k ∈ da.safe) ↔
+    ∀ᶠ k in atTop, da.run xs k ∈ da.safe
+  simp only [DA.toNA_run, exists_eq_left']
 
 end CoBuchi
 
@@ -157,18 +144,15 @@ variable {State Symbol : Type*} [Fintype State] [DecidableEq State]
   (C : NA.CoBuchi State Symbol) [DecidablePred (· ∈ C.start)]
   [DecidablePred (· ∈ C.safe)] [∀ q a q', Decidable (C.Tr q a q')]
 
-/-- One-step image of a state set `S` under letter `a` in `C`. -/
-@[expose] def post (S : Finset State) (a : Symbol) : Finset State :=
-  univ.filter fun q' => ∃ q ∈ S, C.Tr q a q'
-
 /-- Computable Miyano–Hayashi (1984) breakpoint determinization of a finite nondeterministic
 co-Büchi automaton `C` into an equivalent `DA.CoBuchi (Finset State × Finset State) Symbol`
 [MiyanoHayashi1984, Staiger1997]. State `(S, O)` tracks reachable states `S` and safe-run
 candidates `O ⊆ S ∩ C.safe`, resetting `O` whenever it becomes empty. -/
 @[expose] def toDACoBuchi : DA.CoBuchi (Finset State × Finset State) Symbol where
   tr p a :=
-    let S' := C.post p.1 a
-    let O' := (if p.2 = ∅ then S' else C.post p.2 a).filter (· ∈ C.safe)
+    let post (S : Finset State) : Finset State := univ.filter fun q' => ∃ q ∈ S, C.Tr q a q'
+    let S' := post p.1
+    let O' := (if p.2 = ∅ then S' else post p.2).filter (· ∈ C.safe)
     (S', O')
   start :=
     let S₀ := univ.filter (· ∈ C.start)
@@ -176,12 +160,16 @@ candidates `O ⊆ S ∩ C.safe`, resetting `O` whenever it becomes empty. -/
   safe := {p | p.2 ≠ ∅}
 
 private theorem toDACoBuchi_run_fst_succ (xs : ωSequence Symbol) (k : ℕ) :
-    (C.toDACoBuchi.run xs (k + 1)).1 = C.post (C.toDACoBuchi.run xs k).1 (xs k) := rfl
+    (C.toDACoBuchi.run xs (k + 1)).1 =
+      univ.filter fun q' => ∃ q ∈ (C.toDACoBuchi.run xs k).1, C.Tr q (xs k) q' := rfl
 
 private theorem toDACoBuchi_run_snd_succ (xs : ωSequence Symbol) (k : ℕ) :
     (C.toDACoBuchi.run xs (k + 1)).2 =
-      (if (C.toDACoBuchi.run xs k).2 = ∅ then C.post (C.toDACoBuchi.run xs k).1 (xs k)
-       else C.post (C.toDACoBuchi.run xs k).2 (xs k)).filter (· ∈ C.safe) := rfl
+      (if (C.toDACoBuchi.run xs k).2 = ∅ then
+          univ.filter fun q' => ∃ q ∈ (C.toDACoBuchi.run xs k).1, C.Tr q (xs k) q'
+       else
+          univ.filter fun q' => ∃ q ∈ (C.toDACoBuchi.run xs k).2, C.Tr q (xs k) q').filter
+        (· ∈ C.safe) := rfl
 
 private theorem toDACoBuchi_fst_mem_of_run {xs : ωSequence Symbol} {ss : ωSequence State}
     (hrun : C.Run xs ss) (k : ℕ) : ss k ∈ (C.toDACoBuchi.run xs k).1 := by
@@ -191,7 +179,7 @@ private theorem toDACoBuchi_fst_mem_of_run {xs : ωSequence Symbol} {ss : ωSequ
     exact hrun.start
   | succ k ih =>
     rw [toDACoBuchi_run_fst_succ]
-    simp only [post, Finset.mem_filter, Finset.mem_univ, true_and]
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
     exact ⟨ss k, ih, hrun.trans k⟩
 
 private theorem toDACoBuchi_snd_subset (xs : ωSequence Symbol) (k : ℕ) :
@@ -209,162 +197,82 @@ private theorem toDACoBuchi_snd_subset (xs : ωSequence Symbol) (k : ℕ) :
     by_cases hempty : (C.toDACoBuchi.run xs k).2 = ∅
     · simp only [hempty, ↓reduceIte] at hq
       exact hq.1
-    · simp only [hempty, ↓reduceIte, post, Finset.mem_filter, Finset.mem_univ, true_and] at hq ⊢
+    · simp only [hempty, ↓reduceIte, Finset.mem_filter, Finset.mem_univ, true_and] at hq ⊢
       obtain ⟨q₀, hq₀, htr⟩ := hq.1
       exact ⟨q₀, (ih q₀ hq₀).1, htr⟩
 
-private theorem toDACoBuchi_of_mem {xs : ωSequence Symbol} (h : xs ∈ language C) :
-    xs ∈ language C.toDACoBuchi := by
-  rcases h with ⟨ss, hrun, hsafe⟩
-  obtain ⟨N, hsafe⟩ := eventually_atTop.mp hsafe
-  have hstay : ∀ m ≥ N, ss m ∈ (C.toDACoBuchi.run xs m).2 →
-      ∀ d : ℕ, ss (m + d) ∈ (C.toDACoBuchi.run xs (m + d)).2 := by
-    intro m hm hmem d
-    induction d with
-    | zero => exact hmem
-    | succ d ih =>
-      have hne : (C.toDACoBuchi.run xs (m + d)).2 ≠ ∅ := Finset.ne_empty_of_mem ih
-      rw [← Nat.add_assoc, toDACoBuchi_run_snd_succ, Finset.mem_filter]
-      simp only [hne, ↓reduceIte, post, Finset.mem_filter, Finset.mem_univ, true_and]
-      exact ⟨⟨ss (m + d), ih, hrun.trans (m + d)⟩, hsafe (m + d + 1) (by omega)⟩
-  by_cases hbreak : ∃ m ≥ N, (C.toDACoBuchi.run xs m).2 = ∅
-  · obtain ⟨m, hmN, hmEmpty⟩ := hbreak
-    have hmem1 : ss (m + 1) ∈ (C.toDACoBuchi.run xs (m + 1)).2 := by
-      rw [toDACoBuchi_run_snd_succ, Finset.mem_filter]
-      simp only [hmEmpty, ↓reduceIte]
-      exact ⟨toDACoBuchi_fst_mem_of_run C hrun (m + 1), hsafe (m + 1) (by omega)⟩
-    refine eventually_atTop.mpr ⟨m + 1, fun k hk => ?_⟩
-    have hmemk := hstay (m + 1) (by omega) hmem1 (k - (m + 1))
-    have heq : m + 1 + (k - (m + 1)) = k := by omega
-    rw [heq] at hmemk
-    exact Finset.ne_empty_of_mem hmemk
-  · exact eventually_atTop.mpr ⟨N, fun m hm hEq => hbreak ⟨m, hm, hEq⟩⟩
-
-private theorem exists_prefix_run_of_mem_fst (xs : ωSequence Symbol) :
+private theorem exists_mTr_of_mem_toDACoBuchi_fst (xs : ωSequence Symbol) :
     ∀ (k : ℕ) (q : State), q ∈ (C.toDACoBuchi.run xs k).1 →
-      ∃ r : ℕ → State, r 0 ∈ C.start ∧ r k = q ∧ ∀ t < k, C.Tr (r t) (xs t) (r (t + 1))
+      ∃ q₀ ∈ C.start, C.MTr q₀ (xs.take k) q
   | 0, q, hq => by
     simp only [DA.run_zero, toDACoBuchi, Finset.mem_filter, Finset.mem_univ, true_and] at hq
-    exact ⟨fun _ => q, hq, rfl, fun _ ht => (Nat.not_lt_zero _ ht).elim⟩
+    exact ⟨q, hq, by rw [take_zero]; exact LTS.MTr.refl⟩
   | k + 1, q', hq' => by
     rw [toDACoBuchi_run_fst_succ] at hq'
-    simp only [post, Finset.mem_filter, Finset.mem_univ, true_and] at hq'
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hq'
     obtain ⟨q, hq, htr⟩ := hq'
-    obtain ⟨r, hr0, hrk, hrstep⟩ := exists_prefix_run_of_mem_fst xs k q hq
-    refine ⟨fun t => if t ≤ k then r t else q', by simp only [Nat.zero_le, ↓reduceIte]; exact hr0,
-      by simp only [show ¬ k + 1 ≤ k by omega, ↓reduceIte], fun t ht => ?_⟩
-    by_cases htk : t < k
-    · have h1 : t ≤ k := le_of_lt htk
-      have h2 : t + 1 ≤ k := htk
-      simp only [h1, h2, ↓reduceIte]
-      exact hrstep t htk
-    · obtain rfl : t = k := by omega
-      simp only [le_rfl, show ¬ t + 1 ≤ t by omega, ↓reduceIte, hrk]
-      exact htr
-
-private def SafePath (xs : ωSequence Symbol) : ℕ → State → ℕ → Prop
-  | k, q, 0 => q ∈ (C.toDACoBuchi.run xs k).2
-  | k, q, d + 1 =>
-    q ∈ (C.toDACoBuchi.run xs k).2 ∧ ∃ q', C.Tr q (xs k) q' ∧ SafePath xs (k + 1) q' d
-
-private theorem safePath_mono {xs : ωSequence Symbol} {k : ℕ} {q : State} :
-    ∀ {d₁ d₂ : ℕ}, d₁ ≤ d₂ → SafePath C xs k q d₂ → SafePath C xs k q d₁
-  | 0, 0, _, h => h
-  | 0, _ + 1, _, h => h.1
-  | _ + 1, 0, hle, _ => by omega
-  | _ + 1, _ + 1, hle, ⟨hq, q', htr, hrest⟩ =>
-    ⟨hq, q', htr, safePath_mono (Nat.le_of_succ_le_succ hle) hrest⟩
-
-private theorem exists_safePath_of_nonempty {xs : ωSequence Symbol} {N : ℕ}
-    (hnonempty : ∀ k ≥ N, (C.toDACoBuchi.run xs k).2 ≠ ∅) (k : ℕ) (hkN : N ≤ k) :
-    ∀ d : ℕ, ∃ q ∈ (C.toDACoBuchi.run xs k).2, SafePath C xs k q d
-  | 0 => by
-    obtain ⟨q, hq⟩ := Finset.ne_empty_iff_nonempty.mp (hnonempty k hkN)
-    exact ⟨q, hq, hq⟩
-  | d + 1 => by
-    obtain ⟨q', hq', hpath⟩ := exists_safePath_of_nonempty hnonempty (k + 1) (by omega) d
-    have hne := hnonempty k hkN
-    rw [toDACoBuchi_run_snd_succ, Finset.mem_filter] at hq'
-    simp only [hne, ↓reduceIte, post, Finset.mem_filter, Finset.mem_univ, true_and] at hq'
-    obtain ⟨⟨q, hq, htr⟩, _⟩ := hq'
-    exact ⟨q, hq, hq, q', htr, hpath⟩
-
-private theorem exists_mem_forall_safePath {xs : ωSequence Symbol} {S : Finset State} {k : ℕ}
-    (hex : ∀ d : ℕ, ∃ q ∈ S, SafePath C xs k q d) :
-    ∃ q ∈ S, ∀ d : ℕ, SafePath C xs k q d := by
-  by_contra hall
-  push Not at hall
-  have hbound : ∀ q : State, ∃ d : ℕ, q ∈ S → ¬ SafePath C xs k q d := fun q => by
-    by_cases hq : q ∈ S
-    · obtain ⟨d, hd⟩ := hall q hq
-      exact ⟨d, fun _ => hd⟩
-    · exact ⟨0, fun h => (hq h).elim⟩
-  choose f hf using hbound
-  let D : ℕ := S.sup f
-  obtain ⟨q, hqS, hqD⟩ := hex D
-  exact hf q hqS (safePath_mono C (Finset.le_sup hqS) hqD)
-
-private theorem mem_of_toDACoBuchi {xs : ωSequence Symbol} (h : xs ∈ language C.toDACoBuchi) :
-    xs ∈ language C := by
-  obtain ⟨N, hN⟩ := eventually_atTop.mp h
-  let Good (k : ℕ) (q : State) : Prop := ∀ d : ℕ, SafePath C xs k q d
-  have hGood_mem : ∀ {k q}, Good k q → q ∈ (C.toDACoBuchi.run xs k).2 := fun hG => hG 0
-  have hGood_step : ∀ {k q}, N ≤ k → Good k q →
-      ∃ q', C.Tr q (xs k) q' ∧ Good (k + 1) q' := by
-    intro k q hkN hG
-    let nextS : Finset State := (C.toDACoBuchi.run xs (k + 1)).2.filter (C.Tr q (xs k))
-    have hex : ∀ d : ℕ, ∃ q' ∈ nextS, SafePath C xs (k + 1) q' d := fun d => by
-      obtain ⟨_, q', htr, hrest⟩ := hG (d + 1)
-      have hq'mem : q' ∈ (C.toDACoBuchi.run xs (k + 1)).2 :=
-        safePath_mono C (Nat.zero_le d) hrest
-      exact ⟨q', Finset.mem_filter.mpr ⟨hq'mem, htr⟩, hrest⟩
-    obtain ⟨q', hq'S, hq'G⟩ := exists_mem_forall_safePath C hex
-    exact ⟨q', (Finset.mem_filter.mp hq'S).2, hq'G⟩
-  obtain ⟨qN, _, hqNG⟩ :=
-    exists_mem_forall_safePath C (exists_safePath_of_nonempty C hN N le_rfl)
-  obtain ⟨pref, hpref0, hprefN, hprefStep⟩ :=
-    exists_prefix_run_of_mem_fst C xs N qN (toDACoBuchi_snd_subset C xs N qN (hGood_mem hqNG)).1
-  have hexStep : ∀ (m : ℕ) (s : {q : State // Good (N + m) q}),
-      ∃ s' : {q : State // Good (N + (m + 1)) q}, C.Tr s.val (xs (N + m)) s'.val := fun m s => by
-    obtain ⟨q', htr, hG'⟩ := hGood_step (Nat.le_add_right N m) s.property
-    exact ⟨⟨q', by simpa only [Nat.add_assoc] using hG'⟩, htr⟩
-  let suf : (m : ℕ) → {q : State // Good (N + m) q} :=
-    Nat.rec ⟨qN, hqNG⟩ fun m prev => Classical.choose (hexStep m prev)
-  have hsuf_step : ∀ m, C.Tr (suf m).val (xs (N + m)) (suf (m + 1)).val := fun m =>
-    Classical.choose_spec (hexStep m (suf m))
-  let r : ωSequence State := ⟨fun k => if k < N then pref k else (suf (k - N)).val⟩
-  refine ⟨r, ⟨?_, fun k => ?_⟩, eventually_atTop.mpr ⟨N, fun k hk => ?_⟩⟩
-  · by_cases h0 : 0 < N
-    · simp only [r, ωSequence.get_fun, h0, ↓reduceIte]
-      exact hpref0
-    · obtain rfl : N = 0 := by omega
-      simp only [r, ωSequence.get_fun, lt_irrefl, ↓reduceIte, Nat.sub_zero, suf, ← hprefN]
-      exact hpref0
-  · by_cases hk : k < N
-    · by_cases hk1 : k + 1 < N
-      · simp only [r, ωSequence.get_fun, hk, hk1, ↓reduceIte]
-        exact hprefStep k hk
-      · have hkeq : k + 1 = N := by omega
-        have hsuf0 : (suf 0).val = qN := rfl
-        simp only [r, ωSequence.get_fun, hk, hkeq, lt_irrefl, ↓reduceIte]
-        rw [Nat.sub_self, hsuf0, ← hprefN]
-        simpa only [hkeq] using hprefStep k hk
-    · have hk1 : ¬ k + 1 < N := by omega
-      simp only [r, ωSequence.get_fun, hk, hk1, ↓reduceIte]
-      have hsub : k + 1 - N = (k - N) + 1 := by omega
-      rw [hsub]
-      have hadd : N + (k - N) = k := by omega
-      simpa only [hadd] using hsuf_step (k - N)
-  · have hnot : ¬ k < N := not_lt.mpr hk
-    simp only [r, ωSequence.get_fun, hnot, ↓reduceIte]
-    exact (toDACoBuchi_snd_subset C xs (N + (k - N)) _ (hGood_mem (suf (k - N)).property)).2
+    obtain ⟨q₀, hq₀, hmtr⟩ := exists_mTr_of_mem_toDACoBuchi_fst xs k q hq
+    refine ⟨q₀, hq₀, ?_⟩
+    rw [← extract_eq_take, extract_succ_right (Nat.zero_le k), extract_eq_take]
+    exact LTS.MTr.stepR C.toLTS hmtr htr
 
 /-- **Miyano–Hayashi (1984) co-Büchi determinization:** `C.toDACoBuchi` accepts the exact
 ω-language of any finite nondeterministic co-Büchi automaton `C`, over any alphabet
 [MiyanoHayashi1984, Staiger1997]. -/
 @[simp]
-theorem toDACoBuchi_language_eq : language C.toDACoBuchi = language C :=
-  ωLanguage.mem_ext fun _ => ⟨mem_of_toDACoBuchi C, toDACoBuchi_of_mem C⟩
+theorem toDACoBuchi_language_eq : language C.toDACoBuchi = language C := by
+  apply ωLanguage.mem_ext
+  intro xs
+  constructor
+  · intro h
+    obtain ⟨N, hN⟩ := eventually_atTop.mp h
+    let P : ℕ → Set State := fun k => {q | q ∈ (C.toDACoBuchi.run xs (N + k)).2}
+    have hne : ∀ k, (P k).Nonempty := fun k =>
+      Finset.ne_empty_iff_nonempty.mp (hN (N + k) (Nat.le_add_right N k))
+    have hpred : ∀ k q', q' ∈ P (k + 1) → ∃ q ∈ P k, C.Tr q ((xs.drop N) k) q' := by
+      intro k q' hq'
+      have hk : (C.toDACoBuchi.run xs (N + k)).2 ≠ ∅ := hN (N + k) (Nat.le_add_right N k)
+      change q' ∈ (C.toDACoBuchi.run xs (N + k + 1)).2 at hq'
+      rw [toDACoBuchi_run_snd_succ, Finset.mem_filter] at hq'
+      simp only [hk, ↓reduceIte, Finset.mem_filter, Finset.mem_univ, true_and] at hq'
+      obtain ⟨⟨q, hq, htr⟩, _⟩ := hq'
+      exact ⟨q, hq, by simpa only [get_drop] using htr⟩
+    obtain ⟨suf, hsufP, hsufExec⟩ :=
+      C.toLTS.exists_omegaExecution_in_pred_closed (xs.drop N) P hne hpred
+    obtain ⟨q₀, hq₀, hmtr⟩ := exists_mTr_of_mem_toDACoBuchi_fst C xs N (suf 0)
+      (toDACoBuchi_snd_subset C xs N (suf 0) (hsufP 0)).1
+    obtain ⟨r, hrExec, hr0, _, hrDrop⟩ := LTS.OmegaExecution.append hmtr hsufExec rfl
+    rw [append_take_drop] at hrExec
+    rw [length_take] at hrDrop
+    refine ⟨r, ⟨hr0 ▸ hq₀, hrExec⟩, eventually_atTop.mpr ⟨N, fun k hk => ?_⟩⟩
+    have hrk : r k = suf (k - N) := by
+      have h := congrArg (fun seq => seq (k - N)) hrDrop
+      simpa only [get_drop, Nat.add_sub_of_le hk] using h
+    rw [hrk]
+    exact (toDACoBuchi_snd_subset C xs (N + (k - N)) _ (hsufP (k - N))).2
+  · rintro ⟨ss, hrun, hsafe⟩
+    obtain ⟨N, hsafe⟩ := eventually_atTop.mp hsafe
+    have hstay : ∀ m ≥ N, ss m ∈ (C.toDACoBuchi.run xs m).2 →
+        ∀ d : ℕ, ss (m + d) ∈ (C.toDACoBuchi.run xs (m + d)).2 := by
+      intro m hm hmem d
+      induction d with
+      | zero => exact hmem
+      | succ d ih =>
+        have hne : (C.toDACoBuchi.run xs (m + d)).2 ≠ ∅ := Finset.ne_empty_of_mem ih
+        rw [← Nat.add_assoc, toDACoBuchi_run_snd_succ, Finset.mem_filter]
+        simp only [hne, ↓reduceIte, Finset.mem_filter, Finset.mem_univ, true_and]
+        exact ⟨⟨ss (m + d), ih, hrun.trans (m + d)⟩, hsafe (m + d + 1) (by omega)⟩
+    by_cases hbreak : ∃ m ≥ N, (C.toDACoBuchi.run xs m).2 = ∅
+    · obtain ⟨m, hmN, hmEmpty⟩ := hbreak
+      have hmem1 : ss (m + 1) ∈ (C.toDACoBuchi.run xs (m + 1)).2 := by
+        rw [toDACoBuchi_run_snd_succ, Finset.mem_filter]
+        simp only [hmEmpty, ↓reduceIte]
+        exact ⟨toDACoBuchi_fst_mem_of_run C hrun (m + 1), hsafe (m + 1) (by omega)⟩
+      refine eventually_atTop.mpr ⟨m + 1, fun k hk => ?_⟩
+      have hmemk := hstay (m + 1) (by omega) hmem1 (k - (m + 1))
+      rw [show m + 1 + (k - (m + 1)) = k by omega] at hmemk
+      exact Finset.ne_empty_of_mem hmemk
+    · exact eventually_atTop.mpr ⟨N, fun m hm hEq => hbreak ⟨m, hm, hEq⟩⟩
 
 end Breakpoint
 

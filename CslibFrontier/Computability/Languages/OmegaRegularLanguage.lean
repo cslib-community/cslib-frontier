@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Automata.DA.CoBuchi
-public import CslibFrontier.Computability.Automata.NA.Map
 public import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 public import CslibFrontier.Computability.Automata.Omega.KupfermanVardiAndMichel
 public import CslibFrontier.Computability.Languages.OmegaLanguage
 public import Cslib.Computability.Languages.OmegaRegularLanguage
+import CslibFrontier.Computability.Automata.NA.Map
 
 /-!
 # Regular ω-languages: closure, deterministic hierarchy, quotients, and effective decisions
@@ -44,13 +44,15 @@ Chapter 6 ("ω-Languages") of *Handbook of Formal Languages*, Vol. 3 [Staiger199
    `G_δ` sets (`isGδ_iff_exists_da_buchi`); finite `DA.Buchi` coincides with ω-limits of regular
    languages (`exists_da_buchi_iff_exists_regular_omegaLim`); finite `NA.CoBuchi` coincides with
    finite `DA.CoBuchi` (`exists_na_coBuchi_iff_exists_da_coBuchi`) and complements of finite
-   `DA.Buchi` (`exists_na_coBuchi_iff_compl_da_buchi`); open and closed ω-regular languages lie in
-   both finite `DA.Buchi` and finite `DA.CoBuchi`; and an explicit ω-regular language separates
+   `DA.Buchi` (`exists_na_coBuchi_iff_compl_da_buchi`); open ω-regular languages lie in finite
+   `DA.Buchi` (`IsRegular.isOpen_exists_da_buchi`), while closed ω-regular languages lie in both
+   finite `DA.Buchi` and finite `DA.CoBuchi` (`IsRegular.isClosed_exists_da_buchi_and_da_coBuchi`);
+   and an explicit ω-regular language separates
    `NA.Buchi` from `DA.Buchi ∪ NA.CoBuchi` (`exists_isRegular_not_da_buchi_not_na_coBuchi`).
 5. **Left quotients (Myhill–Nerode failure for ω-languages):** every ω-regular language has
-   finitely many left quotients (`IsRegular.finite_range_leftQuot`), whereas an explicit
-   shift-invariant ω-language over `Bool` (arbitrarily long blocks of `true`) has a single left
-   quotient yet is not ω-regular (`exists_finite_range_leftQuot_not_isRegular`).
+   finitely many left quotients (`IsRegular.finite_range_leftQuot`), whereas the shift-invariant
+   ω-language of non-ultimately-periodic words over `Bool` has a single left quotient yet is not
+   ω-regular (`exists_finite_range_leftQuot_not_isRegular`).
 
 ## Main definitions
 
@@ -138,6 +140,19 @@ instance instDecidableTrUnion (A : NA.Buchi Q₁ Symbol) (B : NA.Buchi Q₂ Symb
   | .inl _, .inr _ => isFalse id
   | .inr _, .inl _ => isFalse id
 
+private theorem union_proj_mem {Q₁ Q₂ Q Symbol : Type*}
+    {A : NA.Buchi Q₁ Symbol} {B : NA.Buchi Q₂ Symbol} (C : NA.Buchi Q Symbol)
+    (emb : Q → Q₁ ⊕ Q₂) {w : ωSequence Symbol} {ss : ωSequence (Q₁ ⊕ Q₂)}
+    (h0 : ss 0 ∈ (A.union B).start) (htr : (A.union B).OmegaExecution ss w)
+    (hinf : ∃ᶠ k in atTop, ss k ∈ (A.union B).accept)
+    (hS : ∀ q, emb q ∈ (A.union B).start → q ∈ C.start)
+    (hT : ∀ q a q', (A.union B).Tr (emb q) a (emb q') → C.Tr q a q')
+    (hA : ∀ q, emb q ∈ (A.union B).accept → q ∈ C.accept)
+    (hall : ∀ k, ∃ q, ss k = emb q) : w ∈ language C := by
+  choose r hr using hall
+  exact ⟨⟨r⟩, ⟨hS _ (hr 0 ▸ h0), fun k => hT _ _ _ (hr k ▸ hr (k + 1) ▸ htr k)⟩,
+    hinf.mono fun k hk => hA _ (hr k ▸ hk)⟩
+
 /-- `A.union B` accepts `language A ⊔ language B`. -/
 @[simp]
 theorem union_language_eq (A : NA.Buchi Q₁ Symbol) (B : NA.Buchi Q₂ Symbol) :
@@ -147,97 +162,75 @@ theorem union_language_eq (A : NA.Buchi Q₁ Symbol) (B : NA.Buchi Q₂ Symbol) 
   rw [ωLanguage.mem_sup]
   constructor
   · rintro ⟨ss, ⟨h0, htr⟩, hinf⟩
-    have hstay : ∀ k, (ss k).isLeft = (ss 0).isLeft := fun k => by
-      induction k with
-      | zero => rfl
-      | succ k ih =>
-        have hs := htr k
-        cases hk : ss k <;> cases hk1 : ss (k + 1)
-        · simp only [hk, Sum.isLeft_inl] at ih ⊢; exact ih
-        · rw [hk, hk1] at hs; exact False.elim hs
-        · rw [hk, hk1] at hs; exact False.elim hs
-        · simp only [hk, Sum.isLeft_inr] at ih ⊢; exact ih
     cases hs0 : ss 0 with
     | inl q₀ =>
-      have hinl (k : ℕ) : ∃ q, ss k = .inl q := by
-        cases hk : ss k with
-        | inl q => exact ⟨q, rfl⟩
-        | inr _ =>
-          have h := hstay k
-          simp only [hk, hs0, Sum.isLeft_inl, Sum.isLeft_inr] at h
-          exact Bool.noConfusion h
-      choose r hr using hinl
-      refine Or.inl ⟨⟨r⟩, ⟨?_, fun k => ?_⟩, hinf.mono fun k hk => ?_⟩
-      · have h := h0; rw [hr 0] at h; exact h
-      · have hs := htr k; rwa [hr k, hr (k + 1)] at hs
-      · rwa [hr k] at hk
+      refine Or.inl (union_proj_mem A Sum.inl h0 htr hinf
+        (fun _ h => h) (fun _ _ _ h => h) (fun _ h => h) fun k => ?_)
+      induction k with
+      | zero => exact ⟨q₀, hs0⟩
+      | succ k ih =>
+        obtain ⟨q, hq⟩ := ih
+        rcases hk1 : ss (k + 1) with q' | _
+        · exact ⟨q', rfl⟩
+        · have hs := htr k
+          rw [hq, hk1] at hs
+          exact False.elim hs
     | inr q₀ =>
-      have hinr (k : ℕ) : ∃ q, ss k = .inr q := by
-        cases hk : ss k with
-        | inl _ =>
-          have h := hstay k
-          simp only [hk, hs0, Sum.isLeft_inl, Sum.isLeft_inr] at h
-          exact Bool.noConfusion h
-        | inr q => exact ⟨q, rfl⟩
-      choose r hr using hinr
-      refine Or.inr ⟨⟨r⟩, ⟨?_, fun k => ?_⟩, hinf.mono fun k hk => ?_⟩
-      · have h := h0; rw [hr 0] at h; exact h
-      · have hs := htr k; rwa [hr k, hr (k + 1)] at hs
-      · rwa [hr k] at hk
+      refine Or.inr (union_proj_mem B Sum.inr h0 htr hinf
+        (fun _ h => h) (fun _ _ _ h => h) (fun _ h => h) fun k => ?_)
+      induction k with
+      | zero => exact ⟨q₀, hs0⟩
+      | succ k ih =>
+        obtain ⟨q, hq⟩ := ih
+        rcases hk1 : ss (k + 1) with _ | q'
+        · have hs := htr k
+          rw [hq, hk1] at hs
+          exact False.elim hs
+        · exact ⟨q', rfl⟩
   · rintro (⟨r, ⟨h0, htr⟩, hinf⟩ | ⟨r, ⟨h0, htr⟩, hinf⟩)
     · exact ⟨r.map Sum.inl, ⟨h0, htr⟩, hinf⟩
     · exact ⟨r.map Sum.inr, ⟨h0, htr⟩, hinf⟩
-
-/-- Product 2-condition generalized Büchi automaton of `A` and `B`. -/
-@[expose] def interGenBuchi (A : NA.Buchi Q₁ Symbol) (B : NA.Buchi Q₂ Symbol) :
-    NA.GenBuchi (Q₁ × Q₂) (Fin 2) Symbol where
-  Tr s a t := A.Tr s.1 a t.1 ∧ B.Tr s.2 a t.2
-  start := {s | s.1 ∈ A.start ∧ s.2 ∈ B.start}
-  accept
-    | ⟨0, _⟩ => {s | s.1 ∈ A.accept}
-    | ⟨1, _⟩ => {s | s.2 ∈ B.accept}
-
-instance instDecidableMemStartInterGenBuchi (A : NA.Buchi Q₁ Symbol) (B : NA.Buchi Q₂ Symbol)
-    [DecidablePred (· ∈ A.start)] [DecidablePred (· ∈ B.start)] :
-    DecidablePred (· ∈ (A.interGenBuchi B).start) := fun s =>
-  decidable_of_iff (s.1 ∈ A.start ∧ s.2 ∈ B.start)
-    (by simp only [interGenBuchi, Set.mem_ofPred_eq])
-
-instance instDecidableTrInterGenBuchi (A : NA.Buchi Q₁ Symbol) (B : NA.Buchi Q₂ Symbol)
-    [∀ s a t, Decidable (A.Tr s a t)] [∀ s a t, Decidable (B.Tr s a t)]
-    (s : Q₁ × Q₂) (a : Symbol) (t : Q₁ × Q₂) : Decidable ((A.interGenBuchi B).Tr s a t) :=
-  inferInstanceAs (Decidable (A.Tr s.1 a t.1 ∧ B.Tr s.2 a t.2))
-
-instance instDecidableMemAcceptInterGenBuchi (A : NA.Buchi Q₁ Symbol) (B : NA.Buchi Q₂ Symbol)
-    [DecidablePred (· ∈ A.accept)] [DecidablePred (· ∈ B.accept)] (i : Fin 2) :
-    DecidablePred (· ∈ (A.interGenBuchi B).accept i) :=
-  match i with
-  | ⟨0, _⟩ => fun s => decidable_of_iff (s.1 ∈ A.accept)
-      (by simp only [interGenBuchi, Set.mem_ofPred_eq])
-  | ⟨1, _⟩ => fun s => decidable_of_iff (s.2 ∈ B.accept)
-      (by simp only [interGenBuchi, Set.mem_ofPred_eq])
 
 /-- Computable intersection NBA of `A` and `B`, compiled via `GenBuchi.toBuchi` on
 `(Q₁ × Q₂) × Fin 3`, over any alphabet. -/
 @[expose] def interBuchi (A : NA.Buchi Q₁ Symbol) (B : NA.Buchi Q₂ Symbol) :
     NA.Buchi ((Q₁ × Q₂) × Fin 3) Symbol :=
-  (A.interGenBuchi B).toBuchi
+  NA.GenBuchi.toBuchi
+    { Tr := fun s a t => A.Tr s.1 a t.1 ∧ B.Tr s.2 a t.2
+      start := {s | s.1 ∈ A.start ∧ s.2 ∈ B.start}
+      accept := fun
+        | ⟨0, _⟩ => {s | s.1 ∈ A.accept}
+        | ⟨1, _⟩ => {s | s.2 ∈ B.accept} }
 
 instance instDecidableMemStartInterBuchi (A : NA.Buchi Q₁ Symbol) (B : NA.Buchi Q₂ Symbol)
     [DecidablePred (· ∈ A.start)] [DecidablePred (· ∈ B.start)] :
-    DecidablePred (· ∈ (A.interBuchi B).start) :=
-  inferInstanceAs (DecidablePred (· ∈ (A.interGenBuchi B).toBuchi.start))
+    DecidablePred (· ∈ (A.interBuchi B).start)
+  | ((s₁, s₂), c) =>
+    decidable_of_iff ((s₁ ∈ A.start ∧ s₂ ∈ B.start) ∧ c.val = 0)
+      (by simp only [interBuchi, GenBuchi.toBuchi, Set.mem_ofPred_eq])
 
 instance instDecidableMemAcceptInterBuchi (A : NA.Buchi Q₁ Symbol) (B : NA.Buchi Q₂ Symbol) :
-    DecidablePred (· ∈ (A.interBuchi B).accept) :=
-  inferInstanceAs (DecidablePred (· ∈ (A.interGenBuchi B).toBuchi.accept))
+    DecidablePred (· ∈ (A.interBuchi B).accept)
+  | (_, c) =>
+    decidable_of_iff (c.val = 2)
+      (by simp only [interBuchi, GenBuchi.toBuchi, Set.mem_ofPred_eq])
 
 instance instDecidableTrInterBuchi (A : NA.Buchi Q₁ Symbol) (B : NA.Buchi Q₂ Symbol)
     [∀ s a t, Decidable (A.Tr s a t)] [∀ s a t, Decidable (B.Tr s a t)]
-    [DecidablePred (· ∈ A.accept)] [DecidablePred (· ∈ B.accept)]
-    (s : (Q₁ × Q₂) × Fin 3) (a : Symbol) (t : (Q₁ × Q₂) × Fin 3) :
-    Decidable ((A.interBuchi B).Tr s a t) :=
-  inferInstanceAs (Decidable ((A.interGenBuchi B).toBuchi.Tr s a t))
+    [DecidablePred (· ∈ A.accept)] [DecidablePred (· ∈ B.accept)] :
+    (s : (Q₁ × Q₂) × Fin 3) → (a : Symbol) → (t : (Q₁ × Q₂) × Fin 3) →
+      Decidable ((A.interBuchi B).Tr s a t)
+  | ((s₁, s₂), ⟨0, _⟩), a, ((t₁, t₂), c') => decidable_of_iff
+      ((A.Tr s₁ a t₁ ∧ B.Tr s₂ a t₂) ∧
+        ((s₁ ∈ A.accept ∧ c'.val = 1) ∨ (s₁ ∉ A.accept ∧ c'.val = 0)))
+      (by simp only [interBuchi, GenBuchi.toBuchi, Nat.reduceLT, ↓reduceDIte, Set.mem_ofPred_eq])
+  | ((s₁, s₂), ⟨1, _⟩), a, ((t₁, t₂), c') => decidable_of_iff
+      ((A.Tr s₁ a t₁ ∧ B.Tr s₂ a t₂) ∧
+        ((s₂ ∈ B.accept ∧ c'.val = 2) ∨ (s₂ ∉ B.accept ∧ c'.val = 1)))
+      (by simp only [interBuchi, GenBuchi.toBuchi, Nat.reduceLT, ↓reduceDIte, Set.mem_ofPred_eq])
+  | ((s₁, s₂), ⟨2, _⟩), a, ((t₁, t₂), c') => decidable_of_iff
+      ((A.Tr s₁ a t₁ ∧ B.Tr s₂ a t₂) ∧ c'.val = 0)
+      (by simp only [interBuchi, GenBuchi.toBuchi, lt_self_iff_false, ↓reduceDIte])
 
 /-- `A.interBuchi B` accepts `language A ⊓ language B`. -/
 @[simp]
@@ -639,58 +632,10 @@ theorem IsRegular.isOpen_iff_exists_regular_hmul_top {p : ωLanguage Symbol} (hp
 theorem IsRegular.isOpen_exists_da_buchi {p : ωLanguage Symbol}
     (hp : p.IsRegular) (hopen : IsOpen p.toSet) :
     ∃ (State : Type) (_ : Finite State) (da : DA.Buchi State Symbol), language da = p := by
-  classical
   obtain ⟨l, hl, rfl⟩ := (IsRegular.isOpen_iff_exists_regular_hmul_top hp).mp hopen
-  obtain ⟨State, hfin, ⟨da, acc⟩, hl_eq⟩ := Language.IsRegular.iff_dfa.mp hl
-  let sinkDA : DA.Buchi (Option State) Symbol :=
-    { tr := fun s a => match s with
-        | none => none
-        | some q => if da.tr q a ∈ acc then none else some (da.tr q a)
-      start := if da.start ∈ acc then none else some da.start
-      accept := {none} }
-  have hstate : ∀ (xs : ωSequence Symbol) (n : ℕ),
-      sinkDA.run xs n = none ∧ (∃ j ≤ n, xs.extract 0 j ∈ l) ∨
-        (sinkDA.run xs n = some (da.run xs n) ∧ ∀ j ≤ n, xs.extract 0 j ∉ l) := by
-    intro xs n
-    induction n with
-    | zero =>
-      have h0 : xs.extract 0 0 ∈ l ↔ da.start ∈ acc := by rw [← hl_eq]; rfl
-      by_cases hacc : da.start ∈ acc
-      · exact Or.inl ⟨by simp only [DA.run_zero, sinkDA, hacc, ↓reduceIte],
-          ⟨0, le_rfl, h0.mpr hacc⟩⟩
-      · exact Or.inr ⟨by simp only [DA.run_zero, sinkDA, hacc, ↓reduceIte],
-          fun j hj => by obtain rfl : j = 0 := Nat.le_zero.mp hj; exact mt h0.mp hacc⟩
-    | succ n ih =>
-      have hsucc : xs.extract 0 (n + 1) ∈ l ↔ da.tr (da.run xs n) (xs n) ∈ acc := by
-        rw [← hl_eq]
-        change da.mtr da.start (xs.extract 0 (n + 1)) ∈ acc ↔ _
-        rw [DA.mtr_extract_eq_run, DA.run_succ]
-      rcases ih with ⟨hnone, ⟨j, hjn, hj⟩⟩ | ⟨hsome, hnone⟩
-      · exact Or.inl ⟨by simp only [DA.run_succ, hnone, sinkDA], ⟨j, Nat.le_succ_of_le hjn, hj⟩⟩
-      · by_cases hacc : da.tr (da.run xs n) (xs n) ∈ acc
-        · exact Or.inl ⟨by simp only [DA.run_succ, hsome, sinkDA, hacc, ↓reduceIte],
-            ⟨n + 1, le_rfl, hsucc.mpr hacc⟩⟩
-        · refine Or.inr ⟨by simp only [DA.run_succ, hsome, sinkDA, hacc, ↓reduceIte, DA.run_succ],
-            fun j hj => ?_⟩
-          rcases Nat.lt_or_eq_of_le hj with hlt | rfl
-          · exact hnone j (Nat.lt_succ_iff.mp hlt)
-          · exact mt hsucc.mp hacc
-  have hsink_none (xs : ωSequence Symbol) (k : ℕ) :
-      sinkDA.run xs k = none ↔ ∃ j ≤ k, xs.extract 0 j ∈ l := by
-    rcases hstate xs k with ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact iff_of_true h1 h2
-    · exact iff_of_false (by rw [h1]; exact Option.some_ne_none _) fun ⟨j, hj, hm⟩ => h2 j hj hm
-  refine ⟨Option State, inferInstance, sinkDA, mem_ext fun xs => ?_⟩
-  rw [hmul_seq_prop, mem_def, Set.mem_ofPred_eq]
-  change (∃ᶠ k in atTop, sinkDA.run xs k = none) ↔
-    ∃ k, xs.take k ∈ l ∧ xs.drop k ∈ (⊤ : ωLanguage Symbol)
-  simp only [hsink_none, mem_top, and_true, frequently_atTop]
-  constructor
-  · intro h
-    obtain ⟨k, -, j, -, hj⟩ := h 0
-    exact ⟨j, by rwa [← extract_eq_take]⟩
-  · rintro ⟨j, hj⟩ N
-    exact ⟨max N j, le_max_left N j, j, le_max_right N j, by rwa [extract_eq_take]⟩
+  exact (exists_da_buchi_iff_exists_regular_omegaLim _).mpr
+    ⟨l * (⊤ : Language Symbol), Language.IsRegular.mul hl Language.IsRegular.top,
+      hmul_top_eq_mul_top_omegaLim l⟩
 
 /-- Every closed (safety) ω-regular language is accepted by both a finite deterministic Büchi
 automaton and a finite deterministic co-Büchi automaton [Landweber1969, Staiger1997]. -/
@@ -706,77 +651,6 @@ theorem IsRegular.isClosed_exists_da_buchi_and_da_coBuchi {p : ωLanguage Symbol
     refine ⟨State, hfin, da.compl, ?_⟩
     rw [DA.Buchi.compl_language_eq, hda, compl_compl]
 
-private theorem da_buchi_leftQuot {State : Type*} (da : DA.Buchi State Symbol) (u : List Symbol) :
-    ∃ da' : DA.Buchi State Symbol, language da' = (language da).leftQuot u := by
-  let da' : DA.Buchi State Symbol :=
-    { tr := da.tr, start := da.mtr da.start u, accept := da.accept }
-  have hrun : ∀ (s : ωSequence Symbol) (k : ℕ), da'.run s k = da.run (u ++ω s) (u.length + k) := by
-    intro s k
-    induction k with
-    | zero =>
-      rw [DA.run_zero, Nat.add_zero, ← DA.mtr_extract_eq_run, extract_eq_take,
-        take_append_of_le_length u.length u s le_rfl, List.take_length]
-    | succ k ih =>
-      rw [DA.run_succ, ih, ← Nat.add_assoc, DA.run_succ, get_append_right]
-  refine ⟨da', mem_ext fun s => ?_⟩
-  rw [mem_leftQuot]
-  change (∃ᶠ k in atTop, da'.run s k ∈ da.accept) ↔ ∃ᶠ k in atTop, da.run (u ++ω s) k ∈ da.accept
-  conv_rhs => rw [← drop_frequently_iff_frequently u.length]
-  simp only [get_drop, hrun]
-
-private theorem na_coBuchi_leftQuot {State : Type*} (C : NA.CoBuchi State Symbol)
-    (u : List Symbol) :
-    ∃ C' : NA.CoBuchi State Symbol, language C' = (language C).leftQuot u := by
-  let C' : NA.CoBuchi State Symbol :=
-    { Tr := C.Tr, start := {q | ∃ q₀ ∈ C.start, C.MTr q₀ u q}, safe := C.safe }
-  refine ⟨C', mem_ext fun s => ?_⟩
-  rw [mem_leftQuot]
-  constructor
-  · rintro ⟨ss, ⟨⟨q₀, hq₀, hmtr⟩, hexec⟩, hsafe⟩
-    obtain ⟨r, hrstep, hr0, _, hrend⟩ := LTS.OmegaExecution.append hmtr hexec rfl
-    refine ⟨r, ⟨hr0 ▸ hq₀, hrstep⟩, ?_⟩
-    obtain ⟨N, hN⟩ := eventually_atTop.mp hsafe
-    refine eventually_atTop.mpr ⟨u.length + N, fun k hk => ?_⟩
-    have hsub : r k = ss (k - u.length) := by
-      have h := congrArg (fun seq => seq (k - u.length)) hrend
-      simpa only [get_drop, Nat.add_sub_of_le (show u.length ≤ k by omega)] using h
-    rw [hsub]
-    exact hN (k - u.length) (by omega)
-  · rintro ⟨r, ⟨hr0, hrexec⟩, hsafe⟩
-    obtain ⟨hmtr, hdrop⟩ := omegaExecution_split hrexec
-    refine ⟨r.drop u.length, ⟨⟨r 0, hr0, by simpa only [get_drop, Nat.add_zero] using hmtr⟩,
-      hdrop⟩, ?_⟩
-    obtain ⟨N, hN⟩ := eventually_atTop.mp hsafe
-    exact eventually_atTop.mpr ⟨N, fun k hk => by
-      simpa only [get_drop] using hN (u.length + k) (by omega)⟩
-
-private theorem evFalse_not_da_buchi :
-    ¬ ∃ (State : Type) (da : DA.Buchi State Bool),
-      language da = ⟨{xs | ∀ᶠ k in atTop, xs k = false}⟩ := by
-  rintro ⟨State, da, hda⟩
-  let f : Fin 2 → Bool := fun i => decide (i = 1)
-  let daFin : DA.Buchi State (Fin 2) :=
-    { tr := fun q a => da.tr q (f a), start := da.start, accept := da.accept }
-  have hrunFin : ∀ (xs : ωSequence (Fin 2)) (k : ℕ), daFin.run xs k = da.run (xs.map f) k := by
-    intro xs k
-    induction k with
-    | zero => rfl
-    | succ k ih => rw [DA.run_succ, DA.run_succ, ih]; rfl
-  have hlangFin : language daFin = Example.eventuallyZero := by
-    apply mem_ext
-    intro xs
-    have h1 : xs ∈ language daFin ↔ xs.map f ∈ language da := by
-      change (∃ᶠ k in atTop, daFin.run xs k ∈ da.accept) ↔
-        ∃ᶠ k in atTop, da.run (xs.map f) k ∈ da.accept
-      simp only [hrunFin]
-    rw [h1, hda]
-    change (∀ᶠ k in atTop, f (xs k) = false) ↔ ∀ᶠ k in atTop, xs k = 0
-    exact eventually_congr (Eventually.of_forall fun k => by
-      generalize xs k = x; fin_cases x <;> decide)
-  exact Example.eventuallyZero_not_omegaLim
-    ⟨Acceptor.language (DA.FinAcc.mk daFin.toDA daFin.accept),
-      DA.buchi_eq_finAcc_omegaLim.symm.trans hlangFin⟩
-
 /-- **Strict inclusion `DA.Buchi ∪ NA.CoBuchi ⊊ NA.Buchi`:** over `Bool`, the ω-regular language
 `[false] · {infinitely many true} ⊔ [true] · {eventually always false}` is accepted by a finite
 `NA.Buchi`, yet by neither any `DA.Buchi` (even infinite-state) nor any finite `NA.CoBuchi`
@@ -785,59 +659,57 @@ theorem exists_isRegular_not_da_buchi_not_na_coBuchi :
     ∃ p : ωLanguage Bool, p.IsRegular ∧
       (¬ ∃ (State : Type) (da : DA.Buchi State Bool), language da = p) ∧
       (¬ ∃ (State : Type) (_ : Finite State) (na : NA.CoBuchi State Bool), language na = p) := by
-  let infTrue : ωLanguage Bool := ⟨{xs | ∃ᶠ k in atTop, xs k = true}⟩
   let evFalse : ωLanguage Bool := ⟨{xs | ∀ᶠ k in atTop, xs k = false}⟩
   let p : ωLanguage Bool :=
-    ({[false]} : Language Bool) * infTrue ⊔ ({[true]} : Language Bool) * evFalse
-  have hinfReg : infTrue.IsRegular := by
+    ({[false]} : Language Bool) * evFalseᶜ ⊔ ({[true]} : Language Bool) * evFalse
+  have hinfReg : evFalseᶜ.IsRegular := by
     obtain ⟨D, hD⟩ := coBuchi_strict_separation.{0}.1
-    change (⟨{xs | ∃ᶠ k in atTop, xs k = true}⟩ : ωLanguage Bool).IsRegular
-    rw [← hD]
-    exact IsRegular.of_da_buchi D
-  have hevReg : evFalse.IsRegular := by
-    have heq : evFalse = infTrueᶜ := by
+    have heq : evFalseᶜ = language D := by
+      rw [hD]
       apply mem_ext
       intro xs
-      change (∀ᶠ k in atTop, xs k = false) ↔ ¬ ∃ᶠ k in atTop, xs k = true
-      rw [Filter.not_frequently]
-      exact eventually_congr (Eventually.of_forall fun k => by cases xs k <;> decide)
-    exact heq ▸ hinfReg.compl_kv
+      change (¬ ∀ᶠ k in atTop, xs k = false) ↔ ∃ᶠ k in atTop, xs k = true
+      rw [Filter.not_eventually]
+      exact frequently_congr (Eventually.of_forall fun k => by cases xs k <;> decide)
+    exact heq ▸ IsRegular.of_da_buchi D
   have hpReg : p.IsRegular :=
     (IsRegular.hmul (Language.IsRegular.char false) hinfReg).sup
-      (IsRegular.hmul (Language.IsRegular.char true) hevReg)
-  have hqFalse : p.leftQuot [false] = infTrue := by
-    apply mem_ext
-    intro s
-    simp only [p, mem_leftQuot, mem_sup, mem_hmul]
+      (IsRegular.hmul (Language.IsRegular.char true) (compl_compl evFalse ▸ hinfReg.compl_kv))
+  have hq : ∀ (b : Bool) (s : ωSequence Bool),
+      [b] ++ω s ∈ p ↔ if b then s ∈ evFalse else s ∈ evFalseᶜ := by
+    intro b s
+    simp only [p, mem_sup, mem_hmul]
     constructor
-    · rintro (⟨u, hu, t, ht, heq⟩ | ⟨u, hu, t, _, heq⟩)
-      · obtain rfl : u = [false] := hu
-        exact (append_right_injective [false] t s heq) ▸ ht
-      · obtain rfl : u = [true] := hu
-        exact Bool.noConfusion (congrArg (fun w => w 0) heq)
-    · intro hs
-      exact Or.inl ⟨[false], rfl, s, hs, rfl⟩
-  have hqTrue : p.leftQuot [true] = evFalse := by
-    apply mem_ext
-    intro s
-    simp only [p, mem_leftQuot, mem_sup, mem_hmul]
-    constructor
-    · rintro (⟨u, hu, t, _, heq⟩ | ⟨u, hu, t, ht, heq⟩)
-      · obtain rfl : u = [false] := hu
-        exact Bool.noConfusion (congrArg (fun w => w 0) heq)
-      · obtain rfl : u = [true] := hu
-        exact (append_right_injective [true] t s heq) ▸ ht
-    · intro hs
-      exact Or.inr ⟨[true], rfl, s, hs, rfl⟩
-  refine ⟨p, hpReg, ?_, ?_⟩
-  · rintro ⟨State, da, hda⟩
-    obtain ⟨da', hda'⟩ := da_buchi_leftQuot da [true]
-    rw [hda, hqTrue] at hda'
-    exact evFalse_not_da_buchi ⟨State, da', hda'⟩
-  · rintro ⟨State, hfin, C, hC⟩
-    obtain ⟨C', hC'⟩ := na_coBuchi_leftQuot C [false]
-    rw [hC, hqFalse] at hC'
-    exact coBuchi_strict_separation.2 State C' hC'
+    · rintro (⟨u, rfl, t, ht, heq⟩ | ⟨u, rfl, t, ht, heq⟩)
+      · cases b
+        · exact (append_right_injective [false] t s heq) ▸ ht
+        · exact Bool.noConfusion (congrArg (fun w => w 0) heq)
+      · cases b
+        · exact Bool.noConfusion (congrArg (fun w => w 0) heq)
+        · exact (append_right_injective [true] t s heq) ▸ ht
+    · cases b
+      · exact fun hs => Or.inl ⟨[false], rfl, s, hs, rfl⟩
+      · exact fun hs => Or.inr ⟨[true], rfl, s, hs, rfl⟩
+  have hno_da : ∀ (q : ωLanguage Bool) (b : Bool), q.leftQuot [b] = evFalse →
+      ¬ ∃ (State : Type) (da : DA.Buchi State Bool), language da = q := by
+    rintro q b hqb ⟨State, da, rfl⟩
+    let l : Language Bool := Acceptor.language (DA.FinAcc.mk da.toDA da.accept)
+    let f : Fin 2 → Bool := fun i => decide (i = 1)
+    have hev : Example.eventuallyZero = evFalse.preimage f := mem_ext fun xs => by
+      change (∀ᶠ k in atTop, xs k = 0) ↔ ∀ᶠ k in atTop, f (xs k) = false
+      exact eventually_congr (Eventually.of_forall fun k => by
+        generalize xs k = x
+        fin_cases x <;> decide)
+    refine Example.eventuallyZero_not_omegaLim
+      ⟨Language.preimage (List.map f) (Language.preimage ([b] ++ ·) l), ?_⟩
+    rw [hev, ← hqb, DA.buchi_eq_finAcc_omegaLim, leftQuot_omegaLim, preimage_omegaLim]
+  refine ⟨p, hpReg, hno_da p true (mem_ext fun s => by
+      simp only [mem_leftQuot, hq true s, ↓reduceIte]),
+    fun h => ?_⟩
+  obtain ⟨State, _, da, hda⟩ := (exists_na_coBuchi_iff_compl_da_buchi p).mp h
+  exact hno_da pᶜ false (mem_ext fun s => by
+    simp only [mem_leftQuot, mem_compl, hq false s, Bool.false_eq_true, ↓reduceIte, not_not])
+    ⟨State, da, hda⟩
 
 /-! ### Part 4: Finite left quotients and Myhill–Nerode failure for ω-languages -/
 
@@ -855,137 +727,42 @@ theorem IsRegular.finite_range_leftQuot {p : ωLanguage Symbol} (h : p.IsRegular
     exact ⟨reach u, (hfactor u).symm⟩
   exact (Set.finite_range langOf).subset hsub
 
-private def arbTrueBlocks : ωLanguage Bool :=
-  ⟨{w | ∀ n : ℕ, ∃ k : ℕ, ∀ i < n, w (k + i) = true}⟩
-
-private theorem arbTrueBlocks_leftQuot (u : List Bool) :
-    arbTrueBlocks.leftQuot u = arbTrueBlocks := by
-  apply mem_ext
-  intro w
-  change (∀ n, ∃ k, ∀ i < n, (u ++ω w) (k + i) = true) ↔
-    ∀ n, ∃ k, ∀ i < n, w (k + i) = true
-  constructor
-  · intro h n
-    obtain ⟨k, hk⟩ := h (u.length + n)
-    by_cases hku : k < u.length
-    · refine ⟨0, fun i hi => ?_⟩
-      have h1 := hk (u.length - k + i) (by omega)
-      have h2 : k + (u.length - k + i) = u.length + i := by omega
-      rw [h2, get_append_right] at h1
-      simpa only [Nat.zero_add] using h1
-    · refine ⟨k - u.length, fun i hi => ?_⟩
-      have h1 := hk i (by omega)
-      have h2 : k + i = u.length + (k - u.length + i) := by omega
-      rwa [h2, get_append_right] at h1
-  · intro h n
-    obtain ⟨k, hk⟩ := h n
-    refine ⟨u.length + k, fun i hi => ?_⟩
-    rw [Nat.add_assoc, get_append_right]
-    exact hk i hi
-
-private theorem arbTrueBlocks_lasso_iff_evTrue (u v : List Bool) (hv : v ≠ []) :
-    u ++ω ωSequence.cycle v hv ∈ arbTrueBlocks ↔
-      u ++ω ωSequence.cycle v hv ∈ (⟨{w | ∀ᶠ k in atTop, w k = true}⟩ : ωLanguage Bool) := by
-  have hvpos : 0 < v.length := List.length_pos_iff.mpr hv
-  constructor
-  · intro hmem
-    by_cases hall : ∀ j : Fin v.length, v[j] = true
-    · refine eventually_atTop.mpr ⟨u.length, fun k hk => ?_⟩
-      rw [get_append_right' hk, ωSequence.get_cycle]
-      exact hall ⟨(k - u.length) % v.length, Nat.mod_lt _ hvpos⟩
-    · push Not at hall
-      obtain ⟨j, hj⟩ := hall
-      have hjf : v[j.val] = false := Bool.eq_false_iff.mpr hj
-      obtain ⟨k, hk⟩ := hmem (u.length + v.length)
-      let r := (max k u.length - u.length) % v.length
-      let off := (j.val + v.length - r) % v.length
-      have hoff : off < v.length := Nat.mod_lt _ hvpos
-      have htrue := hk (max k u.length - k + off) (by omega)
-      have hpos : k + (max k u.length - k + off) = max k u.length + off := by omega
-      rw [hpos, get_append_right' (by omega), ωSequence.get_cycle] at htrue
-      have hmod : (max k u.length + off - u.length) % v.length = j.val := by
-        have h1 : max k u.length + off - u.length = (max k u.length - u.length) + off := by omega
-        rw [h1, Nat.add_mod, show (max k u.length - u.length) % v.length = r from rfl,
-          Nat.mod_eq_of_lt hoff]
-        have hrlt : r < v.length := Nat.mod_lt _ hvpos
-        have h2 : (r + (j.val + v.length - r) % v.length) % v.length =
-            (r + (j.val + v.length - r)) % v.length :=
-          Nat.ModEq.add_left r (Nat.mod_modEq _ _)
-        have h3 : (r + (j.val + v.length - r)) % v.length = j.val := by
-          have hsum : r + (j.val + v.length - r) = j.val + v.length := by omega
-          rw [hsum, Nat.add_mod_right, Nat.mod_eq_of_lt j.isLt]
-        exact h2.trans h3
-      simp only [hmod, hjf] at htrue
-      exact Bool.noConfusion htrue
-  · intro hev n
-    obtain ⟨N, hN⟩ := eventually_atTop.mp hev
-    exact ⟨N, fun i _ => hN (N + i) (Nat.le_add_right N i)⟩
-
-private theorem arbTrueBlocks_ne_evTrue :
-    arbTrueBlocks ≠ (⟨{w | ∀ᶠ k in atTop, w k = true}⟩ : ωLanguage Bool) := by
-  classical
-  intro hpeq
-  let w : ωSequence Bool :=
-    ⟨fun k => if ∀ m : ℕ, k ≠ m * (m + 1) / 2 then true else false⟩
-  have hw_p : w ∈ arbTrueBlocks := by
-    intro n
-    refine ⟨n * (n + 1) / 2 + 1, fun i hi => ?_⟩
-    have hne : ∀ m : ℕ, n * (n + 1) / 2 + 1 + i ≠ m * (m + 1) / 2 := by
-      intro m hm
-      by_cases hmn : m ≤ n
-      · have hdiv : m * (m + 1) / 2 ≤ n * (n + 1) / 2 :=
-          Nat.div_le_div_right (Nat.mul_le_mul hmn (Nat.succ_le_succ hmn))
-        omega
-      · have hge : n + 1 ≤ m := by omega
-        have hstep : n * (n + 1) / 2 + (n + 1) = (n + 1) * (n + 2) / 2 := by
-          have h2 : n * (n + 1) + 2 * (n + 1) = (n + 1) * (n + 2) := by
-            calc n * (n + 1) + 2 * (n + 1) = (n + 2) * (n + 1) := (Nat.add_mul n 2 (n + 1)).symm
-              _ = (n + 1) * (n + 2) := Nat.mul_comm _ _
-          rw [← h2, Nat.add_mul_div_left _ _ Nat.two_pos]
-        have hdiv : (n + 1) * (n + 2) / 2 ≤ m * (m + 1) / 2 :=
-          Nat.div_le_div_right (Nat.mul_le_mul hge (Nat.succ_le_succ hge))
-        omega
-    simp only [w, get_fun]
-    split_ifs
-    rfl
-  have hw_ev : w ∈ (⟨{w | ∀ᶠ k in atTop, w k = true}⟩ : ωLanguage Bool) := hpeq ▸ hw_p
-  obtain ⟨N, hN⟩ := eventually_atTop.mp hw_ev
-  have htri : N + 1 ≤ (N + 1) * (N + 2) / 2 := by
-    have : 2 * (N + 1) ≤ (N + 1) * (N + 2) := by
-      rw [Nat.mul_comm 2 (N + 1)]
-      exact Nat.mul_le_mul_left (N + 1) (Nat.le_add_left 2 N)
-    omega
-  have ht := hN ((N + 1) * (N + 2) / 2) (by omega)
-  have hnot : ¬ ∀ m : ℕ, (N + 1) * (N + 2) / 2 ≠ m * (m + 1) / 2 := fun h => h (N + 1) rfl
-  simp only [w, get_fun, hnot, ↓reduceIte] at ht
-  exact Bool.false_ne_true ht
-
-/-- **Myhill–Nerode failure for ω-languages:** an explicit shift-invariant ω-language over `Bool`
-(words containing arbitrarily long contiguous blocks of `true`) has only one left quotient yet is
-not ω-regular [Staiger1997]. -/
+/-- **Myhill–Nerode failure for ω-languages:** the shift-invariant ω-language of
+non-ultimately-periodic words over `Bool` has only one left quotient yet is not ω-regular
+[Staiger1997]. -/
 theorem exists_finite_range_leftQuot_not_isRegular :
     ∃ p : ωLanguage Bool, (Set.range fun u : List Bool => p.leftQuot u).Finite ∧ ¬ p.IsRegular := by
-  refine ⟨arbTrueBlocks, ?_, ?_⟩
-  · have hsub : Set.range (fun u : List Bool => arbTrueBlocks.leftQuot u) ⊆ {arbTrueBlocks} := by
-      rintro _ ⟨u, rfl⟩
-      exact arbTrueBlocks_leftQuot u
-    exact (Set.finite_singleton arbTrueBlocks).subset hsub
-  · intro hpReg
-    let evTrue : ωLanguage Bool := ⟨{w | ∀ᶠ k in atTop, w k = true}⟩
-    have hevReg : evTrue.IsRegular := by
-      obtain ⟨D, hD⟩ := coBuchi_strict_separation.{0}.1
-      have hinfReg : (⟨{w : ωSequence Bool | ∃ᶠ k in atTop, w k = true}⟩ :
-          ωLanguage Bool).IsRegular := hD ▸ IsRegular.of_da_buchi D
-      have heq : evTrue = ((⟨{w : ωSequence Bool | ∃ᶠ k in atTop, w k = true}⟩ :
-          ωLanguage Bool).preimage Bool.not)ᶜ := by
-        apply mem_ext
-        intro w
-        change (∀ᶠ k in atTop, w k = true) ↔ ¬ ∃ᶠ k in atTop, !(w k) = true
-        rw [Filter.not_frequently]
-        exact eventually_congr (Eventually.of_forall fun k => by cases w k <;> decide)
-      exact heq ▸ (hinfReg.preimage Bool.not).compl_kv
-    exact arbTrueBlocks_ne_evTrue
-      ((IsRegular.eq_iff_lasso hpReg hevReg).mpr arbTrueBlocks_lasso_iff_evTrue)
+  classical
+  let p : ωLanguage Bool := ⟨{w | ¬ ∃ N d : ℕ, 0 < d ∧ ∀ n ≥ N, w (n + d) = w n}⟩
+  refine ⟨p, (Set.finite_singleton p).subset ?_, fun hpReg => ?_⟩
+  · rintro _ ⟨u, rfl⟩
+    refine mem_ext fun w => not_congr ⟨fun ⟨N, d, hd, hper⟩ => ⟨N, d, hd, fun n hn => ?_⟩,
+      fun ⟨N, d, hd, hper⟩ => ⟨u.length + N, d, hd, fun n hn => ?_⟩⟩
+    · have h := hper (u.length + n) (by omega)
+      rwa [Nat.add_assoc, get_append_right, get_append_right] at h
+    · rw [get_append_right' (by omega), get_append_right' (by omega),
+        show n + d - u.length = n - u.length + d by omega]
+      exact hper (n - u.length) (by omega)
+  · have hw : (⟨fun k => if ∃ m : ℕ, k = 2 ^ m then true else false⟩ : ωSequence Bool) ∈ p := by
+      rintro ⟨N, d, hd, hper⟩
+      have hlt : N + d < 2 ^ (N + d) := Nat.lt_two_pow_self
+      have h1 := hper (2 ^ (N + d)) (by omega)
+      have hpow : ∃ m : ℕ, 2 ^ (N + d) = 2 ^ m := ⟨N + d, rfl⟩
+      simp only [ωSequence.get_fun, hpow, ↓reduceIte] at h1
+      have hex : ∃ r : ℕ, 2 ^ (N + d) + d = 2 ^ r := by
+        by_contra h
+        exact Bool.false_ne_true (by simpa only [h, ↓reduceIte] using h1)
+      obtain ⟨r, hr⟩ := hex
+      have h1' : N + d < r := (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp (by omega)
+      have h2' : r < N + d + 1 :=
+        (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp (by rw [Nat.pow_succ, ← hr]; omega)
+      omega
+    obtain ⟨u, v, hv, hlasso⟩ := hpReg.nonempty_iff_exists_lasso.mp ⟨_, hw⟩
+    refine hlasso ⟨u.length, v.length, List.length_pos_iff.mpr hv, fun n hn => ?_⟩
+    rw [get_append_right' (by omega), get_append_right' hn, ωSequence.get_cycle,
+      ωSequence.get_cycle]
+    congr 1
+    rw [show n + v.length - u.length = (n - u.length) + v.length by omega, Nat.add_mod_right]
 
 /-! ### Boundary and computable decision witnesses -/
 

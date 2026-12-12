@@ -586,50 +586,6 @@ private theorem kvLayer_top_empty {Q α : Type*} [Fintype Q]
   refine ⟨N, fun d hd q' hpath => ?_⟩
   exact hzero (k + d) (by omega) q' (pathIn_mem_right hpath)
 
-private theorem exists_inf_path_in_pred_closed {Q α : Type*} [Finite Q]
-    (A : NA.Buchi Q α) (w : ωSequence α) (P : ℕ → Set Q)
-    (hne : ∀ k, (P k).Nonempty)
-    (hpred : ∀ k q', q' ∈ P (k + 1) → ∃ q ∈ P k, A.Tr q (w k) q') :
-    ∃ ρ : ℕ → Q, (∀ k, ρ k ∈ P k) ∧ ∀ k, A.Tr (ρ k) (w k) (ρ (k + 1)) := by
-  classical
-  have hback : ∀ d k q', q' ∈ P (k + d) → ∃ q ∈ P k, PathIn A w P q k q' d := by
-    intro d
-    induction d with
-    | zero =>
-      intro k q' hq'
-      exact ⟨q', hq', ⟨hq', rfl⟩⟩
-    | succ d ih =>
-      intro k q' hq'
-      have hq'1 : q' ∈ P (k + d + 1) := by simpa only [Nat.add_assoc] using hq'
-      obtain ⟨q₁, hq₁P, hstep⟩ := hpred (k + d) q' hq'1
-      obtain ⟨q₀, hq₀P, hpath⟩ := ih k q₁ hq₁P
-      exact ⟨q₀, hq₀P, pathIn_trans hpath ⟨hq₁P, q', hstep, ⟨hq'1, rfl⟩⟩⟩
-  have hex_live0 : ∃ q₀ ∈ P 0, ¬ Endangered A w P q₀ 0 := by
-    have hseq : ∀ d : ℕ, ∃ q₀ ∈ P 0, ∃ q' : Q, PathIn A w P q₀ 0 q' d := by
-      intro d
-      obtain ⟨q', hq'⟩ := hne d
-      obtain ⟨q₀, hq₀, hpath⟩ := hback d 0 q' (by simpa only [Nat.zero_add] using hq')
-      exact ⟨q₀, hq₀, q', hpath⟩
-    choose seq hseqP hseqPath using hseq
-    obtain ⟨q₀, _, hq₀inf⟩ :=
-      (ωSequence.frequently_in_finite_type (s := Set.univ) (xs := ⟨seq⟩)).mp
-        (Frequently.of_forall fun _ => Set.mem_univ _)
-    simp only [ωSequence.get_fun, frequently_atTop] at hq₀inf
-    obtain ⟨d₀, _, hd₀⟩ := hq₀inf 0
-    refine ⟨q₀, hd₀ ▸ hseqP d₀, fun ⟨B, hB⟩ => ?_⟩
-    obtain ⟨d, hdB, hd⟩ := hq₀inf B
-    obtain ⟨q', hpath⟩ := hseqPath d
-    exact hB d hdB q' (hd ▸ hpath)
-  obtain ⟨q₀, hq₀P, hq₀live⟩ := hex_live0
-  let stepLive : ∀ k, {q // q ∈ P k ∧ ¬ Endangered A w P q k} →
-      {q // q ∈ P (k + 1) ∧ ¬ Endangered A w P q (k + 1)} := fun k s =>
-    let h := exists_nonEndangered_step A w P s.property.2
-    ⟨Classical.choose h, (Classical.choose_spec h).2⟩
-  let seq : ∀ k, {q // q ∈ P k ∧ ¬ Endangered A w P q k} :=
-    Nat.rec ⟨q₀, hq₀P, hq₀live⟩ stepLive
-  refine ⟨fun k => (seq k).val, fun k => (seq k).property.1, fun k => ?_⟩
-  exact (Classical.choose_spec (exists_nonEndangered_step A w P (seq k).property.2)).1
-
 end Cslib.Automata.Omega
 
 namespace Cslib.Automata.NA.Buchi
@@ -759,7 +715,8 @@ over any alphabet `α` (including empty `Q` and empty or infinite `α`). -/
         · obtain ⟨q, hq⟩ := hPne d
           exact (Bool.false_ne_true ((hall q).symm.trans hq)).elim
         · exact ((hiff q').mp hq'1).1
-      obtain ⟨ρ, hρP, hρstep⟩ := exists_inf_path_in_pred_closed A (w.drop N) P hPne hPpred
+      obtain ⟨ρ, hρP, hρstep⟩ :=
+        A.toLTS.exists_omegaExecution_in_pred_closed (w.drop N) P hPne hPpred
       have hρrank : ∀ d, ∃ r : Fin (2 * Fintype.card Q + 1),
           g (N + 1 + d) (ρ (d + 1)) = some r ∧ Even r.val := fun d => by
         have hq' : o (N + d + 1) (ρ (d + 1)) = true := by
