@@ -11,17 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.BoundedTreewidthCircuitLB.CutCNF
 public import CslibFrontier.Computability.Complexity.FineGrained.BoundedTreewidthCircuitLB.PackedLayout
 public import CslibFrontier.Computability.Complexity.FineGrained
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.GetD
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -1706,12 +1700,7 @@ private theorem poly_boolBeq {γ : Type} {encIn : γ ↪ List Bool} {a b : γ �
     ComputableInPolyTime (fun x => a x == b x) encIn encBool := by
   simpa only [Bool.beq_eq_decide_eq] using ComputableInPolyTime.decide_eq' ha hb
 
-private theorem poly_boolXor {γ : Type} {encIn : γ ↪ List Bool} {a b : γ → Bool}
-    (ha : ComputableInPolyTime a encIn encBool) (hb : ComputableInPolyTime b encIn encBool) :
-    ComputableInPolyTime (fun x => a x ^^ b x) encIn encBool :=
-  ComputableInPolyTime.bool_xor.comp (ha.prod hb)
-
-attribute [local fun_prop] poly_boolBeq poly_boolXor
+attribute [local fun_prop] poly_boolBeq
   Cslib.Tactic.PolyTime.Internal.plain_unary_to_binary
 
 private theorem poly_wireIsConst {γ : Type} {encIn : γ ↪ List Bool}
@@ -1806,7 +1795,14 @@ private theorem poly_substLitCopy {γ : Type} {encIn : γ ↪ List Bool}
             lit.2 ^^ wireFlip q.1.τ q.1.r q.1.mode q.1.param lit.1)])
         encQ (encList (encProd encNat encBool)) := by
       clear hsatLit
-      polytime
+      refine (by polytime : ComputableInPolyTime
+        (fun q : Q =>
+          let lit := q.2
+          if wireIsConst q.1.τ q.1.r q.1.mode q.1.param lit.1 then []
+          else [(wireVar q.1.τ q.1.r q.1.copyIdx q.1.cutLen lit.1,
+            !(lit.2 == wireFlip q.1.τ q.1.r q.1.mode q.1.param lit.1))])
+        encQ (encList (encProd encNat encBool))).of_enc_eq fun q =>
+        congrArg _ (by cases q.2.2 <;> cases wireFlip q.1.τ q.1.r q.1.mode q.1.param q.2.1 <;> rfl)
     have hclBody : ComputableInPolyTime
         (fun c : SubstPar × Clause ℕ => substClauseBy
           (wireIsConst c.1.τ c.1.r c.1.mode c.1.param)
@@ -1902,7 +1898,7 @@ private theorem poly_blockClauseIdxAt {γ : Type} {encIn : γ ↪ List Bool} (sp
     ComputableInPolyTime
       (fun a => blockClauseIdxAt (spec.layout (x a)) spec.D.pairs.length
         (famIdx a) (inst a) (gIdx a) (s a)) encIn encNat := by
-  unfold blockClauseIdxAt Layout.count
+  dsimp only [blockClauseIdxAt, Layout.count]
   polytime
 
 private theorem poly_fixedClauseBranchCNF {γ : Type} {encIn : γ ↪ List Bool}
@@ -2008,7 +2004,16 @@ private theorem poly_switchBranchCNF {γ : Type} {encIn : γ ↪ List Bool} (spe
           if bBit a ^^ decide (b a = (spec.layout (x a)).expo (ℓ a)) then 0 else 8
         else if ℓ a = 0 then 1 + 8 * pay0Field (spec.layout (x a)) (j a) (b a)
         else 2 + 8 * ((j a * (spec.layout (x a)).L + (ℓ a - 1)) * (spec.layout (x a)).P + b a))
-      encIn encNat := by polytime
+      encIn encNat :=
+    (by polytime : ComputableInPolyTime
+      (fun a =>
+        if ℓ a = 0 ∧ b a < (spec.layout (x a)).τ then
+          if !(bBit a == decide (b a = (spec.layout (x a)).expo (ℓ a))) then 0 else 8
+        else if ℓ a = 0 then 1 + 8 * pay0Field (spec.layout (x a)) (j a) (b a)
+        else 2 + 8 * ((j a * (spec.layout (x a)).L + (ℓ a - 1)) * (spec.layout (x a)).P + b a))
+      encIn encNat).of_enc_eq fun a =>
+      congrArg encNat (by
+        cases bBit a <;> cases decide (b a = (spec.layout (x a)).expo (ℓ a)) <;> rfl)
   have hbH : ComputableInPolyTime
       (fun a =>
         if ℓ a = 0 ∧ b a < (spec.layout (x a)).τ then (if bBit a then 0 else 8)

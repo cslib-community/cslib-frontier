@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Bounds
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Defining
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Decode
+import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Bounds
 import CslibFrontier.Foundations.Data.List.FlatMapRange
 
 /-!

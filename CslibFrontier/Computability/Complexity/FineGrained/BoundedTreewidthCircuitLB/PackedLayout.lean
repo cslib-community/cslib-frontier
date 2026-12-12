@@ -13,10 +13,8 @@ public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.PolyT
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Succinct
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Bounds
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Foundations.Data.List.GetD
@@ -61,11 +59,6 @@ structure PackedSpec where
 /-- Concrete Cook–Levin `Layout` associated with `spec` on input `x`. -/
 @[expose] def PackedSpec.layout (spec : PackedSpec) (x : List Bool) : Layout :=
   Layout.mk spec.k spec.S (x.length + spec.κ)
-
-private theorem div_mod_mul_add {q d r : ℕ} (hr : r < d) :
-    (q * d + r) / d = q ∧ (q * d + r) % d = r :=
-  ⟨by rw [Nat.mul_comm, Nat.mul_add_div (Nat.zero_lt_of_lt hr), Nat.div_eq_of_lt hr, add_zero],
-   by rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hr]⟩
 
 private def packedHighBound (Λ : Layout) (R : ℕ) : ℕ :=
   8 * (Λ.RB + Λ.k * Λ.L * Λ.P + 7 * (Λ.k + 1) * Λ.A R + 2)
@@ -198,7 +191,8 @@ theorem packVar_vRec (Λ : Layout) (R : ℕ) {t f : ℕ} (ht : t < Λ.N) (hf : f
   have hlt := Λ.vRec_lt_AUX ht hf
   have hm : Λ.vRec t f % 8 = 2 := by unfold Layout.vRec; omega
   have hq : Λ.vRec t f / 8 = t * Λ.RB + f := by unfold Layout.vRec; omega
-  obtain ⟨hdiv, hmod⟩ := div_mod_mul_add (q := t) hf
+  obtain ⟨hdiv, hmod⟩ := (Nat.div_mod_unique (d := t) (Nat.zero_lt_of_lt hf)).2
+    ⟨by rw [Nat.add_comm, Nat.mul_comm], hf⟩
   unfold packVar
   simp only [hlt, ↓reduceIte, hm, hq, hdiv, hmod]
   norm_num
@@ -213,8 +207,11 @@ theorem packVar_vArr (Λ : Layout) (R : ℕ) {j ℓ w b : ℕ} (hj : j < Λ.k) (
   have hq : Λ.vArr j ℓ w b / 8 = ((j * Λ.L + ℓ) * Λ.N + w) * Λ.P + b := by
     unfold Layout.vArr
     omega
-  obtain ⟨hdivP, hmodP⟩ := div_mod_mul_add (q := (j * Λ.L + ℓ) * Λ.N + w) hb
-  obtain ⟨hdivN, hmodN⟩ := div_mod_mul_add (q := j * Λ.L + ℓ) hw
+  obtain ⟨hdivP, hmodP⟩ :=
+    (Nat.div_mod_unique (d := (j * Λ.L + ℓ) * Λ.N + w) (Nat.zero_lt_of_lt hb)).2
+      ⟨by rw [Nat.add_comm, Nat.mul_comm], hb⟩
+  obtain ⟨hdivN, hmodN⟩ := (Nat.div_mod_unique (d := j * Λ.L + ℓ) (Nat.zero_lt_of_lt hw)).2
+    ⟨by rw [Nat.add_comm, Nat.mul_comm], hw⟩
   unfold packVar
   simp only [hlt, ↓reduceIte, hm, hq, hdivP, hmodP, hdivN, hmodN]
   norm_num
@@ -225,7 +222,8 @@ theorem packVar_vFlag (Λ : Layout) (R : ℕ) {j ℓ w : ℕ} (hj : j < Λ.k) (h
   have hlt := Λ.vFlag_lt_AUX hj hℓ hw
   have hm : Λ.vFlag j ℓ w % 8 = 4 := by unfold Layout.vFlag; omega
   have hq : Λ.vFlag j ℓ w / 8 = (j * Λ.L + ℓ) * Λ.N + w := by unfold Layout.vFlag; omega
-  obtain ⟨hdivN, hmodN⟩ := div_mod_mul_add (q := j * Λ.L + ℓ) hw
+  obtain ⟨hdivN, hmodN⟩ := (Nat.div_mod_unique (d := j * Λ.L + ℓ) (Nat.zero_lt_of_lt hw)).2
+    ⟨by rw [Nat.add_comm, Nat.mul_comm], hw⟩
   unfold packVar
   simp only [hlt, ↓reduceIte, hm, hq, hdivN, hmodN]
   norm_num
@@ -246,9 +244,13 @@ private theorem packVar_vAux_workMove (Λ : Layout) (R : ℕ) {t j i : ℕ}
       (5 * Λ.MAXI + (t * Λ.k + j)) * Λ.A R + i := by
     dsimp only [Layout.vAux, Family.index]
     omega
-  obtain ⟨hdivA, hmodA⟩ := div_mod_mul_add (q := 5 * Λ.MAXI + (t * Λ.k + j)) hi
-  obtain ⟨hdivM, hmodM⟩ := div_mod_mul_add (q := 5) hinst
-  obtain ⟨hdivk, hmodk⟩ := div_mod_mul_add (q := t) hj
+  obtain ⟨hdivA, hmodA⟩ :=
+    (Nat.div_mod_unique (d := 5 * Λ.MAXI + (t * Λ.k + j)) (Nat.zero_lt_of_lt hi)).2
+      ⟨by rw [Nat.add_comm, Nat.mul_comm], hi⟩
+  obtain ⟨hdivM, hmodM⟩ := (Nat.div_mod_unique (d := 5) (Nat.zero_lt_of_lt hinst)).2
+    ⟨by rw [Nat.add_comm, Nat.mul_comm], hinst⟩
+  obtain ⟨hdivk, hmodk⟩ := (Nat.div_mod_unique (d := t) (Nat.zero_lt_of_lt hj)).2
+    ⟨by rw [Nat.add_comm, Nat.mul_comm], hj⟩
   unfold packVar
   simp only [hnotlt, ↓reduceIte, hsub, hmodA, hdivA, hdivM, hmodM, hk', hdivk, hmodk,
     Nat.mod_eq_of_lt (by omega : t < Λ.N)]
@@ -264,8 +266,11 @@ private theorem packVar_vAux_ne_workMove (Λ : Layout) (R : ℕ) {fam : Family}
   have hsub : Λ.vAux R fam inst i - Λ.AUX = (fam.index * Λ.MAXI + inst) * Λ.A R + i := by
     unfold Layout.vAux
     omega
-  obtain ⟨hdivA, hmodA⟩ := div_mod_mul_add (q := fam.index * Λ.MAXI + inst) hi
-  obtain ⟨hdivM, hmodM⟩ := div_mod_mul_add (q := fam.index) hM
+  obtain ⟨hdivA, hmodA⟩ :=
+    (Nat.div_mod_unique (d := fam.index * Λ.MAXI + inst) (Nat.zero_lt_of_lt hi)).2
+      ⟨by rw [Nat.add_comm, Nat.mul_comm], hi⟩
+  obtain ⟨hdivM, hmodM⟩ := (Nat.div_mod_unique (d := fam.index) (Nat.zero_lt_of_lt hM)).2
+    ⟨by rw [Nat.add_comm, Nat.mul_comm], hM⟩
   unfold packVar
   simp only [hnotlt, ↓reduceIte, hsub, hmodA, hdivA, hdivM, hmodM, hne5]
 
@@ -305,9 +310,10 @@ private theorem unpackVar_packVar_vAux (Λ : Layout) (R : ℕ) {fam : Family} (h
         omega
       dsimp only [p]
       nlinarith
-    have hp_div : p / Λ.A R = 5 * max Λ.k 1 + j := (div_mod_mul_add (q := 5 * max Λ.k 1 + j) hi).1
-    have hp_mod : p % Λ.A R = i := (div_mod_mul_add (q := 5 * max Λ.k 1 + j) hi).2
-    obtain ⟨hq_div, hq_mod⟩ := div_mod_mul_add (q := 5) hj
+    obtain ⟨hp_div, hp_mod⟩ := (Nat.div_mod_unique (a := p) (d := 5 * max Λ.k 1 + j)
+      (Nat.zero_lt_of_lt hi)).2 ⟨by rw [Nat.add_comm, Nat.mul_comm], hi⟩
+    obtain ⟨hq_div, hq_mod⟩ := (Nat.div_mod_unique (d := 5) (Nat.zero_lt_of_lt hj)).2
+      ⟨by rw [Nat.add_comm, Nat.mul_comm], hj⟩
     refine ⟨?_, lt_packedHighBound_of_eq hdiv (by omega)⟩
     unfold unpackVar Layout.vAux
     simp only [hdiv, hmod, show (4 + 8 * p) % 8 = 4 by omega, show (4 + 8 * p) / 8 = p by omega,
@@ -328,11 +334,11 @@ private theorem unpackVar_packVar_vAux (Λ : Layout) (R : ℕ) {fam : Family} (h
       have : fam.index * (Λ.k + 1) + inst / Λ.N < 7 * (Λ.k + 1) := by nlinarith
       dsimp only [p]
       nlinarith
-    have hp_div : p / Λ.A R = fam.index * (Λ.k + 1) + inst / Λ.N :=
-      (div_mod_mul_add (q := fam.index * (Λ.k + 1) + inst / Λ.N) hi).1
-    have hp_mod : p % Λ.A R = i :=
-      (div_mod_mul_add (q := fam.index * (Λ.k + 1) + inst / Λ.N) hi).2
-    obtain ⟨hq_div, hq_mod⟩ := div_mod_mul_add (q := fam.index) hhi
+    obtain ⟨hp_div, hp_mod⟩ := (Nat.div_mod_unique (a := p)
+      (d := fam.index * (Λ.k + 1) + inst / Λ.N) (Nat.zero_lt_of_lt hi)).2
+      ⟨by rw [Nat.add_comm, Nat.mul_comm], hi⟩
+    obtain ⟨hq_div, hq_mod⟩ := (Nat.div_mod_unique (d := fam.index) (Nat.zero_lt_of_lt hhi)).2
+      ⟨by rw [Nat.add_comm, Nat.mul_comm], hhi⟩
     have hdm : inst / Λ.N * Λ.N + inst % Λ.N = inst := by
       rw [Nat.mul_comm]
       exact Nat.div_add_mod inst Λ.N
@@ -384,8 +390,8 @@ private theorem packVar_low_high_spec (Λ : Layout) (R : ℕ) {v : ℕ}
       have : j * Λ.L + ℓ < Λ.k * Λ.L := by nlinarith
       dsimp only [p]
       nlinarith
-    have hp_div : p / Λ.P = j * Λ.L + ℓ := (div_mod_mul_add (q := j * Λ.L + ℓ) hb).1
-    have hp_mod : p % Λ.P = b := (div_mod_mul_add (q := j * Λ.L + ℓ) hb).2
+    obtain ⟨hp_div, hp_mod⟩ := (Nat.div_mod_unique (a := p) (d := j * Λ.L + ℓ)
+      (Nat.zero_lt_of_lt hb)).2 ⟨by rw [Nat.add_comm, Nat.mul_comm], hb⟩
     refine ⟨?_, lt_packedHighBound_of_eq hdiv (by omega)⟩
     unfold unpackVar Layout.vArr
     simp only [hdiv, hmod, show (2 + 8 * p) % 8 = 2 by omega, show (2 + 8 * p) / 8 = p by omega,
@@ -1290,10 +1296,15 @@ private theorem clauseAt_blockClauseIdx (Λ : Layout) (D : MachineData) (X : ℕ
         ((Λ.famGates D X fam inst).getD gIdx default).clause s
       else Layout.tautClause := by
   have hM := Λ.count_le_MAXI hfam
-  obtain ⟨h4d, h4m⟩ :=
-    div_mod_mul_add (q := (fam.index * Λ.MAXI + inst) * Λ.G D.pairs.length + gIdx) hs
-  obtain ⟨hGd, hGm⟩ := div_mod_mul_add (q := fam.index * Λ.MAXI + inst) hg
-  obtain ⟨hId, hIm⟩ := div_mod_mul_add (q := fam.index) (lt_of_lt_of_le hinst hM)
+  obtain ⟨h4d, h4m⟩ := (Nat.div_mod_unique
+      (d := (fam.index * Λ.MAXI + inst) * Λ.G D.pairs.length + gIdx) (Nat.zero_lt_of_lt hs)).2
+      ⟨by rw [Nat.add_comm, Nat.mul_comm], hs⟩
+  obtain ⟨hGd, hGm⟩ :=
+    (Nat.div_mod_unique (d := fam.index * Λ.MAXI + inst) (Nat.zero_lt_of_lt hg)).2
+      ⟨by rw [Nat.add_comm, Nat.mul_comm], hg⟩
+  have hIM := lt_of_lt_of_le hinst hM
+  obtain ⟨hId, hIm⟩ := (Nat.div_mod_unique (d := fam.index) (Nat.zero_lt_of_lt hIM)).2
+    ⟨by rw [Nat.add_comm, Nat.mul_comm], hIM⟩
   unfold blockClauseIdx Layout.clauseAt
   rw [Λ.countAt_index .switch, ite_eq_right (by omega), Nat.add_sub_cancel_left]
   unfold Layout.blockClause
@@ -1457,7 +1468,8 @@ theorem famGates_workMove_shift (Λ : Layout) (D : MachineData) (X : ℕ → Opt
   have hA : Λ.A R = 2 * (Λ.S + Λ.k * Λ.W + 2) + 4 * Λ.C * R + R + 4 + 9 * Λ.W +
       5 * (Λ.τ + Λ.W) + 2 * Λ.W + 4 := rfl
   obtain ⟨h0, _⟩ := packVar_shift_consts Λ R t
-  obtain ⟨hdiv, hmod⟩ := div_mod_mul_add (q := t) hj
+  obtain ⟨hdiv, hmod⟩ := (Nat.div_mod_unique (d := t) (Nat.zero_lt_of_lt hj)).2
+    ⟨by rw [Nat.add_comm, Nat.mul_comm], hj⟩
   have hβ (i : ℕ) (hi : i < Λ.A R) :
       packVar Λ R (Λ.vAux R .workMove (t * Λ.k + j) 0 + i) =
         shiftPacked Λ.N t (packVar Λ R (Λ.vAux R .workMove j 0 + i)) := by
@@ -1506,9 +1518,12 @@ theorem famGates_sorted_succ_shift (Λ : Layout) (D : MachineData) (X : ℕ → 
   have hA : Λ.A R = 2 * (Λ.S + Λ.k * Λ.W + 2) + 4 * Λ.C * R + R + 4 + 9 * Λ.W +
       5 * (Λ.τ + Λ.W) + 2 * Λ.W + 4 := rfl
   obtain ⟨h0, h1⟩ := packVar_shift_consts Λ R t
-  obtain ⟨hdiv_t, hmod_t⟩ := div_mod_mul_add (q := j) (by omega : t + 1 < Λ.N)
-  obtain ⟨hdiv_1, hmod_1⟩ := div_mod_mul_add (q := j) (by omega : 1 < Λ.N)
   have ht1 : t + 1 < Λ.N := by omega
+  have h1N : 1 < Λ.N := by omega
+  obtain ⟨hdiv_t, hmod_t⟩ := (Nat.div_mod_unique (d := j) (Nat.zero_lt_of_lt ht1)).2
+    ⟨by rw [Nat.add_comm, Nat.mul_comm], ht1⟩
+  obtain ⟨hdiv_1, hmod_1⟩ := (Nat.div_mod_unique (d := j) (Nat.zero_lt_of_lt h1N)).2
+    ⟨by rw [Nat.add_comm, Nat.mul_comm], h1N⟩
   have hβ (i : ℕ) (hi : i < Λ.A R) :=
     packVar_vAux_shift_ne_workMove Λ R (fam := .sorted) (by decide) (by decide)
       (by change j * Λ.N + (t + 1) < Λ.k * Λ.N; nlinarith)
@@ -1678,7 +1693,8 @@ theorem packed_low_le_one_of_template (Λ : Layout) (D : MachineData)
       · rw [Nat.div_eq_of_lt hj, Nat.mod_eq_of_lt hj]
         exact ⟨hvRec_le 0 _ (by omega) (by omega), hvRec_le 1 _ le_rfl (by omega)⟩
     · rw [hinst0] at hinst hg_mem
-      obtain ⟨hdiv1, hmod1⟩ := div_mod_mul_add (q := j) (by omega : 1 < Λ.N)
+      obtain ⟨hdiv1, hmod1⟩ := (Nat.div_mod_unique (d := j) Λ.N_pos).2
+        ⟨by rw [Nat.add_comm, Nat.mul_comm], Λ.two_le_N⟩
       refine GateVarsValid.mono (P := fun v => packVar Λ R v % Λ.N ≤ 1)
         (fun _ h => ⟨h, fun h' => nomatch h'⟩)
         (gateVarsValid_famGates_sorted_of (P := fun v => packVar Λ R v % Λ.N ≤ 1) Λ D _ h0_le
@@ -1686,10 +1702,8 @@ theorem packed_low_le_one_of_template (Λ : Layout) (D : MachineData)
           (fun w b hw hb => ?_) g hg_mem)
       rw [hdiv1]
       rw [hmod1] at hw
-      have hL0 := Λ.L_pos
-      unfold Layout.arrAt
-      simp only [Nat.ne_of_gt hL0, ↓reduceIte]
-      rw [packVar_vArr Λ R hj (by omega) (by omega) hb,
+      simp only [Layout.arrAt, Nat.ne_of_gt Λ.L_pos, ↓reduceIte]
+      rw [packVar_vArr Λ R hj (Nat.sub_lt Λ.L_pos Nat.one_pos) (by omega) hb,
         (add_mul_div_mod_N (Λ := Λ) (by omega)).2]
       omega
   · simp only [Layout.tautClause, Clause.relabel, List.mem_map, List.mem_cons, List.not_mem_nil,
