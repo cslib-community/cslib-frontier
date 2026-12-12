@@ -54,7 +54,9 @@ and transfer to `Basis.standard` via `Basis.Simulates.exactStandard` (`ExecBound
 ## Main results
 
 * `packedWords_zero`, `packedWords_mono`, `mul_le_mul_packedWords`, `bit_div_lt_packedWords`,
-  `width_le_three_mul_half`, `packedWords_succ_le`: tight sizing and limb-capacity bounds.
+  `width_le_three_mul_half`, `packedWords_succ_le`, `mul_div_decomp`,
+  `packedWords_eq_div_add_ite`: tight sizing, overflow-free division decomposition, and
+  limb-capacity bounds.
 * `readBit_eq_testBit`, `testBit_readWord`, `readBit_writeWord`: bit-level interface lemmas.
 * `readWord_lt`, `readWord_writeWord_self`, `readWord_writeWord_of_ne`, `writeWord_lt_two_pow`,
   `writeWord_outside`, `readWord_congr`, `readWord_eq_readPacked`, `writeWord_eq_writePacked`,
@@ -135,6 +137,22 @@ theorem packedWords_succ_le {S w₁ w₂ C : ℕ} (hC : w₁ ≤ C * w₂) :
 
 /-! ## Section 2: Overflow-free offset decomposition for arbitrary `w₁` -/
 
+/-- Overflow-free decomposition of `(N * w₁) / w₂` into `w₂`-quotient and remainder terms. -/
+theorem mul_div_decomp {N w₁ w₂ : ℕ} (hw₂ : 0 < w₂) :
+    (N * w₁) / w₂ = N * (w₁ / w₂) + ((N / w₂) * (w₁ % w₂) + ((N % w₂) * (w₁ % w₂)) / w₂) := by
+  have h : N * w₁ = N * (w₁ % w₂) + (N * (w₁ / w₂)) * w₂ := by
+    conv_lhs => rw [← Nat.div_add_mod w₁ w₂]
+    ring
+  rw [h, Nat.add_mul_div_right _ _ hw₂, Nat.add_comm, ← BitPackedArray.wordOffset_eq_mul_div hw₂]
+  rfl
+
+/-- Express `packedWords S w₁ w₂` as `(S * w₁) / w₂` plus `1` iff `(S * w₁) % w₂ ≠ 0`. -/
+theorem packedWords_eq_div_add_ite {S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) :
+    packedWords S w₁ w₂ = (S * w₁) / w₂ + if (S * w₁) % w₂ = 0 then 0 else 1 := by
+  rw [packedWords]
+  have := Nat.succ_mul (S * w₁ / w₂) w₂
+  split_ifs <;> stride_omega
+
 private def wideWordOffset (w₁ w₂ idx : ℕ) : ℕ :=
   idx * (w₁ / w₂) + BitPackedArray.wordOffset (w₁ % w₂) w₂ idx
 
@@ -142,12 +160,8 @@ private def wideBitOffset (w₁ w₂ idx : ℕ) : ℕ :=
   BitPackedArray.bitOffset (w₁ % w₂) w₂ idx
 
 private theorem wideWordOffset_eq_mul_div {w₁ w₂ idx : ℕ} (hw₂ : 0 < w₂) :
-    wideWordOffset w₁ w₂ idx = (idx * w₁) / w₂ := by
-  rw [wideWordOffset, BitPackedArray.wordOffset_eq_mul_div hw₂]
-  have h : idx * w₁ = idx * (w₁ % w₂) + (idx * (w₁ / w₂)) * w₂ := by
-    conv_lhs => rw [← Nat.div_add_mod w₁ w₂]
-    ring
-  rw [h, Nat.add_mul_div_right _ _ hw₂, Nat.add_comm]
+    wideWordOffset w₁ w₂ idx = (idx * w₁) / w₂ :=
+  (mul_div_decomp hw₂).symm
 
 private theorem wideBitOffset_eq_mul_mod (w₁ w₂ idx : ℕ) :
     wideBitOffset w₁ w₂ idx = (idx * w₁) % w₂ := by
@@ -155,9 +169,8 @@ private theorem wideBitOffset_eq_mul_mod (w₁ w₂ idx : ℕ) :
 
 private theorem packedWords_eq_wideOffset {S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) :
     packedWords S w₁ w₂ = wideWordOffset w₁ w₂ S + if wideBitOffset w₁ w₂ S = 0 then 0 else 1 := by
-  rw [packedWords, wideWordOffset_eq_mul_div hw₂, wideBitOffset_eq_mul_mod]
-  have := Nat.succ_mul (S * w₁ / w₂) w₂
-  split_ifs <;> stride_omega
+  rw [wideWordOffset_eq_mul_div hw₂, wideBitOffset_eq_mul_mod]
+  exact packedWords_eq_div_add_ite hw₂
 
 /-! ## Section 3: Pure continuous bit-stream layout -/
 
