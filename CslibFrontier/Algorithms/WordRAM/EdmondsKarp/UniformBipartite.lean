@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
-import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
@@ -431,7 +431,7 @@ private theorem bmEdgeLoop_spec {w m r : ℕ} {st t3 : Memory.State}
             unfold bmEdgeInnerBody
             framed_triple
             exact ⟨ht'_fr, Internal.rowMajor_update_eq (a := 2 + ku) (b := 2 + m + kv)
-              (by bm_omega) (by bm_omega) ht'_mat fun x y _ _ => by
+              (by bm_omega) ht'_mat fun x y _ _ => by
                 dsimp only [bmCapF]
                 by_cases hxy : x = 2 + ku ∧ y = 2 + m + kv
                 · rcases hxy with ⟨rfl, rfl⟩
@@ -507,7 +507,7 @@ private theorem bmBuild_spec {w m r : ℕ} (G : Fin m × Fin r → Bool) {st : M
         framed_triple
         refine ⟨ht_fr, ?_⟩
         rw [show bmMatBase m r + (2 + k) = bmMatBase m r + 0 * bmNodes m r + (2 + k) by omega]
-        exact Internal.rowMajor_update_eq (a := 0) (b := 2 + k) (by bm_omega) (by bm_omega) ht_mat
+        exact Internal.rowMajor_update_eq (a := 0) (b := 2 + k) (by bm_omega) ht_mat
           fun x y _ _ => by
             dsimp only [bmCapF]
             split_ifs <;> omega)
@@ -522,7 +522,7 @@ private theorem bmBuild_spec {w m r : ℕ} (G : Fin m × Fin r → Bool) {st : M
         unfold bmSnkBody
         framed_triple
         exact ⟨ht_fr, Internal.rowMajor_update_eq (a := 2 + m + k) (b := 1) (by bm_omega)
-          (by bm_omega) ht_mat fun x y _ _ => by
+          ht_mat fun x y _ _ => by
             dsimp only [bmCapF]
             split_ifs <;> omega⟩)
       fun _ h _ => h).mono (by omega) fun _ _ => id
@@ -655,10 +655,6 @@ private theorem bmCovL_spec {w m r : ℕ} (G : Fin m × Fin r → Bool) {st : Me
       unfold bmCovLOuterBody
       framed_triple)
     fun _ ⟨ht_fr, hcov⟩ _ => ⟨ht_fr, fun u => hcov u u.isLt⟩
-
-private theorem bipartiteFinNetwork_s_ne_t {m r : ℕ} (G : Fin m × Fin r → Bool) :
-    (bipartiteFinNetwork G).s ≠ (bipartiteFinNetwork G).t := fun h =>
-  capacitatedBipartiteNetwork_s_ne_t G _ _ ((bipartiteFinEquiv m r).injective h)
 
 private theorem bipartiteFinNetwork_cap_le_one {m r : ℕ} (G : Fin m × Fin r → Bool)
     (x y : Fin (bmNodes m r)) : (bipartiteFinNetwork G).cap x y ≤ 1 := by
@@ -945,7 +941,7 @@ theorem exists_bipartiteMatching_program :
           (∀ u : Fin m, y.mem (bmCovLAddr m r u.val) = if u ∈ cov.left then 1 else 0) ∧
           (∀ v : Fin r, y.mem (bmCovRAddr m r v.val) = if v ∈ cov.right then 1 else 0) := by
   obtain ⟨R, C₀, pc, prog, hrun⟩ := exists_bm_run (body := fun m r => bmMain (m, r)) bmProg_realizes
-  refine ⟨R, 5204 * C₀ + 2, pc, by omega, prog, fun {m r w} G hwB => ?_⟩
+  refine ⟨R, 5203 * C₀ + 1, pc, by omega, prog, fun {m r w} G hwB => ?_⟩
   set st := Memory.State.init (encodeBipartiteInput G)
   obtain ⟨y, steps, hruns, hhalt, hymem, hbound, hwf, hfr, hw⟩ :=
     hrun G hwB fun hwf hfr hw => (bmMain_spec G hwf hfr hw hwB (bmInit_mem_edge G)).1
@@ -977,7 +973,7 @@ theorem exists_perfectMatching_program :
   obtain ⟨R, C₀, pc, prog, hrun⟩ := exists_bm_run
     (body := fun m r => bmMain (m, r) >>= fun res => if m = r ∧ res = m then pure 1 else pure 0)
     pmProg_realizes
-  refine ⟨R, 168000 * C₀ + 2, pc, by omega, prog, fun {n w} G hwB => ?_⟩
+  refine ⟨R, 168000 * C₀ + 1, pc, by omega, prog, fun {n w} G hwB => ?_⟩
   set st := Memory.State.init (encodeBipartiteInput G)
   obtain ⟨y, steps, hruns, hhalt, _, hbound, hwf, hfr, hw⟩ := hrun G hwB fun hwf hfr hw =>
     validHistory_bind_step (bmMain_spec G hwf hfr hw hwB (bmInit_mem_edge G)).1

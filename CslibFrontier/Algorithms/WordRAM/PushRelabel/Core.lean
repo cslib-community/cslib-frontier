@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.RelabelToFront
-public import CslibFrontier.Computability.WordRAM.ListOutput
-public import CslibFrontier.Computability.WordRAM.Time
+public import CslibFrontier.Computability.WordRAM.Defs
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Foundations.Data.List.Counting
-import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Tactic.Fits
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 
@@ -130,29 +129,23 @@ theorem length_answerWords (inst : Instance) :
 
 theorem inputFits_encode (inst : Instance) {w : ℕ} (hw : Fits w inst.wordBound) :
     InputFits w inst.encode := by
+  have hwb : inst.wordBound =
+      4 * inst.n * inst.n + 10 * inst.n + 2 * (inst.n + 1) * inst.maxCap + 16 := rfl
+  have hn := inst.s.pos
+  have hs := inst.s.isLt
+  have ht := inst.t.isLt
   refine InputFits.flatMap_finRange [inst.n, inst.s.val, inst.t.val]
     (fun u v => inst.cap u v)
     (hw.of_le (by
-      unfold wordBound
       dsimp only [List.length]
-      nlinarith [inst.s.pos])) ?_
-    fun u v => hw.of_le (by
-      unfold wordBound
-      nlinarith [inst.cap_le_maxCap u v, inst.s.pos])
+      nlinarith)) ?_
+    fun u v => hw.of_le (by nlinarith [inst.cap_le_maxCap u v])
   intro x hx
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
   rcases hx with rfl | rfl | rfl
-  · exact hw.of_le (by
-      unfold wordBound
-      nlinarith [inst.s.pos])
-  · exact hw.of_le (by
-      have := inst.s.isLt
-      unfold wordBound
-      omega)
-  · exact hw.of_le (by
-      have := inst.t.isLt
-      unfold wordBound
-      omega)
+  · exact hw.of_le (by nlinarith)
+  · fits
+  · fits
 
 end Instance
 

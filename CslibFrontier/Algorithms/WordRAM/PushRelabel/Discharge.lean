@@ -10,8 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.PushRelabel.Core
 public import CslibFrontier.Algorithms.WordRAM.PushRelabel.Internal
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.UpdateSimp
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -34,6 +37,59 @@ open Cslib.Algorithms.Lean.MaxFlow.Network.Preflow
 open Cslib.Algorithms.Lean.MaxFlow.Network.PushRelabel
 open Cslib.Algorithms.Lean.MaxFlow.Network.RelabelToFront
 open Cslib.Algorithms.WordRAM.PushRelabel
+
+/-! ### Local discharge and outer-loop helpers -/
+
+section LocalHelpers
+
+private theorem drop_finRange_eq_cons {n k : ℕ} (hk : k < n) :
+    (List.finRange n).drop k = ⟨k, hk⟩ :: (List.finRange n).drop (k + 1) := by
+  rw [List.drop_eq_getElem_cons (by simp [hk]), List.getElem_finRange]
+  simp
+
+private theorem preflow_excess_le (inst : Instance) (f : inst.toNetwork.Preflow)
+    (v : Fin inst.n) : (f.excess v).toNat ≤ inst.n * inst.maxCap := by
+  have hin : ∑ u : Fin inst.n, (f u v : ℤ) ≤ inst.n * inst.maxCap := by
+    simpa using Finset.sum_le_sum fun u (_ : u ∈ Finset.univ) =>
+      Int.ofNat_le.mpr ((f.le_cap u v).trans (inst.cap_le_maxCap u v))
+  have hout : (0 : ℤ) ≤ ∑ w : Fin inst.n, (f v w : ℤ) :=
+    Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _
+  unfold Preflow.excess
+  omega
+
+private theorem fits_n_maxCap {inst : Instance} {w : ℕ} (hw : Fits w inst.wordBound) :
+    Fits w (inst.n * inst.maxCap) :=
+  hw.of_le (by nlinarith [show inst.wordBound =
+    4 * inst.n * inst.n + 10 * inst.n + 2 * (inst.n + 1) * inst.maxCap + 16 from rfl])
+
+private theorem min_reg_exec {r : ℕ} {w : ℕ} (c a b : Fin r) (x : Data r) :
+    ExecWithin (B := .standard) w (ram[ if a < b then [ c ← a ] else [ c ← b ] ]) x
+      (x.set c (min (x.regs a) (x.regs b))) 3 := by
+  refine WP.execWithin ?_
+  by_cases hlt : x.regs a < x.regs b
+  · rw [min_eq_left hlt.le]
+    wram_exec [hlt]
+    rfl
+  · rw [min_eq_right (not_lt.mp hlt)]
+    wram_exec [hlt]
+    rfl
+
+private theorem outerPot_step_le (n o₁ o₂ p₁ p₂ m₁ m₂ r₁ r₂ do' dr T_br : ℕ)
+    (ho : o₁ = do' + o₂) (hp : p₂ ≤ p₁) (hm : m₂ + 1 ≤ m₁) (hr : r₁ = dr + r₂)
+    (hT : T_br ≤ 3 + (8 * n + 7) * dr) :
+    56 * o₂ + 32 * p₂ + 22 * m₂ + (33 * n + 38) * r₂ +
+        (2 + (2 + 56 * do' + 32 * (p₁ - p₂) + (25 * n + 30) * dr + 9 + T_br)) ≤
+      56 * o₁ + 32 * p₁ + 22 * m₁ + (33 * n + 38) * r₁ := by
+  nlinarith [Nat.sub_add_cancel hp]
+
+private theorem outerPot_init_le (n ops pot meas rel : ℕ)
+    (hrel : rel ≤ 2 * n ^ 2) (hpot : pot ≤ 2 * n ^ 3) (hmeas : meas ≤ 2 * n ^ 3)
+    (hops : ops ≤ 4 * n ^ 3) :
+    56 * ops + 32 * pot + 22 * meas + (33 * n + 38) * rel + 2 ≤
+      590 * n ^ 3 + 76 * n ^ 2 + 2 := by
+  nlinarith
+
+end LocalHelpers
 
 /-! ### Inner `discharge` lowering -/
 
@@ -166,7 +222,7 @@ private theorem pushBody_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.word
     omega
   have hfuv_new_le : s.pr.flow u v + (δ - rev) ≤ inst.maxCap :=
     hnew_fuv.symm ▸ ((s.pr.flow.push u v).le_cap u v).trans (inst.cap_le_maxCap u v)
-  have hexu_le := preflow_excess_le inst s.pr.flow u hact.1
+  have hexu_le := preflow_excess_le inst s.pr.flow u
   have hfl_uv_push :
       Function.update x.mem (fBase inst.n + (v.val * inst.n + u.val))
         ((s.pr.flow.push u v).toFun v u) (fBase inst.n + (u.val * inst.n + v.val)) =
@@ -183,14 +239,18 @@ private theorem pushBody_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.word
     · update_simp
       rw [hxca.hexcess w hw_ne]
       exact congrArg Int.toNat (s.pr.flow.excess_push_of_ne hwu hwv).symm
+  have hmin_delta : ExecWithin w pushDeltaCode x (x.set rDelta δ) 3 := by
+    simpa [pushDeltaCode, hxex, hxrc,
+      show min (s.pr.flow.excess u).toNat (s.pr.flow.resCap u v) = δ from rfl] using
+      min_reg_exec (w := w) rDelta rEx rRc x
   refine WP.exists_execWithin ?_
-  unfold pushBody pushPart1 pushDeltaCode
-  refine WP.seq (WP.seq (WP.of_execWithin
-    (by simpa [hxex, hxrc, show min (s.pr.flow.excess u).toNat (s.pr.flow.resCap u v) = δ from rfl]
-      using min_reg_exec (w := w) rDelta rEx rRc x) ?_))
+  unfold pushBody
+  refine WP.seq ?_
+  unfold pushPart1
+  wram_call hmin_delta
   wram_exec * [pushMid1, hxca.hflow v u]
   unfold pushRevCode
-  refine WP.of_execWithin (min_reg_exec (w := w) rRev rDelta rVal _) ?_
+  wram_call (min_reg_exec (w := w) rRev rDelta rVal _)
   wram_exec * [pushMid2, show min δ (s.pr.flow v u) = rev from rfl, hfl_uv_push,
     show rev ≤ s.pr.flow v u from min_le_right _ _, show rev ≤ δ from min_le_left _ _,
     show δ ≤ (s.pr.flow.excess u).toNat from min_le_left _ _, hnew_fvu, hnew_fuv, hexu_new]
@@ -205,7 +265,7 @@ private theorem pushBody_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.word
         have := s.pr.flow.excess_nonneg hvs
         have := s.pr.flow.excess_push_target huv
         omega
-      have := preflow_excess_le inst (s.pr.flow.push u v) v hvs
+      have := preflow_excess_le inst (s.pr.flow.push u v) v
       wram_exec * [pushTail, show v.val ≠ inst.s.val from fun h => hvs (Fin.ext h),
         hfl_uv_push, hnew_fuv, hxca.hexcess v hvs, hexv_new]
       obtain ⟨hca, hframe⟩ := hxca.push u v
@@ -295,7 +355,7 @@ private theorem dischargeCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst
     have hpot_y {y : Data 32} (hy : y.mem = m) := dischargePot_eq inst u hs (hy.symm ▸ hyca)
     have hact : s.pr.flow.IsActive u := ⟨hus, hut, by omega⟩
     by_cases hkn : k = inst.n
-    · have hcur_nil : s.cur u = [] := by rw [hdrop, hkn, drop_finRange_eq_nil]
+    · have hcur_nil : s.cur u = [] := by rw [hdrop, hkn, List.drop_of_length_le (by simp)]
       wram_exec * [dischargeBody, hycur, hkn]
       wram_call (relabelCode_spec inst hw hs hact hcur_nil ..) framed [hxu] with
         v₁ m₁ ⟨hzca, hzrel, hzcur, hzhu, hzmem⟩
@@ -462,69 +522,6 @@ private theorem outerPot_eq (inst : Instance) {st : RTFState inst.toNetwork} {y 
   have h : ∃ st' : RTFState inst.toNetwork, RTFMem inst st' y := ⟨st, hmem⟩
   simp only [outerPot, dite_eq_left h, rtfMem_unique (Classical.choose_spec h) hmem]
 
-private theorem outerPot_drop_of_step (inst : Instance) (hst : inst.s ≠ inst.t)
-    {u : Fin inst.n} {rest : List (Fin inst.n)} {st : RTFState inst.toNetwork}
-    (htodo : st.todo = u :: rest) {y z : Data 32} (hmem_y : RTFMem inst st y)
-    (T_br : ℕ)
-    (hmem_z : RTFMem inst
-      (let d := discharge (defaultAdj inst.n) id u st.ca
-       if d.relabeled then { ca := d.ca, done := [u], todo := st.done ++ rest }
-       else { ca := d.ca, done := st.done ++ [u], todo := rest }) z)
-    (hTbr : T_br ≤ if (discharge (defaultAdj inst.n) id u st.ca).relabeled then
-        8 * inst.n + 7 else 3) :
-    let d := discharge (defaultAdj inst.n) id u st.ca
-    outerPot inst z +
-      (2 + (2 + 56 * d.ops.length +
-        32 * (curPotential (defaultAdj inst.n) st.ca - curPotential (defaultAdj inst.n) d.ca) +
-        (25 * inst.n + 30) * st.ca.pr.numRelabels d.ops + 9 + T_br)) ≤
-      outerPot inst y := by
-  intro d
-  have hadj := adjValid_defaultAdj inst.toNetwork
-  obtain ⟨_, hmeas', hr1, _⟩ := rtfLoop_step hadj hmem_y.hinv htodo hst
-  set st' : RTFState inst.toNetwork :=
-    if d.relabeled then { ca := d.ca, done := [u], todo := st.done ++ rest }
-    else { ca := d.ca, done := st.done ++ [u], todo := rest }
-  have hd := discharge_spec hadj (norm := id) (fun _ => rfl) u hmem_y.hinv.caInv
-  have hst'_ca : st'.ca = d.ca := by
-    dsimp only [st']
-    split_ifs <;> rfl
-  rw [outerPot_eq inst hmem_y, outerPot_eq inst hmem_z, ← hst'_ca]
-  have hnr1 :
-      st.ca.pr.numRelabels (rtfLoop (defaultAdj inst.n) id id (rtfFuel (Fin inst.n)) st).1 =
-        st.ca.pr.numRelabels d.ops + st'.ca.pr.numRelabels
-          (rtfLoop (defaultAdj inst.n) id id (rtfFuel (Fin inst.n)) st').1 := by
-    rw [hr1, State.numRelabels_append, ← hd.pr_eq_run, hst'_ca]
-  have hbr_rel : T_br ≤ 3 + (8 * inst.n + 7) * st.ca.pr.numRelabels d.ops := by
-    change T_br ≤ if d.relabeled then 8 * inst.n + 7 else 3 at hTbr
-    cases hrel : d.relabeled <;> simp only [hrel, Bool.false_eq_true, ↓reduceIte] at hTbr
-    · omega
-    · have := Nat.le_mul_of_pos_right (8 * inst.n + 7)
-        (show 0 < st.ca.pr.numRelabels d.ops from hd.relabeled_iff.mp hrel)
-      omega
-  exact outerPot_step_le inst.n _ _ _ _ _ _ _ _ _ _ _
-    (by rw [hr1, List.length_append]) (hst'_ca ▸ hd.curPotential_le) hmeas' hnr1 hbr_rel
-
-private theorem outerPot_init_bound (inst : Instance) (hst : inst.s ≠ inst.t)
-    {x : Data 32} (hxrtf : RTFMem inst (initRTF inst) x) :
-    outerPot inst x + 2 ≤ 590 * inst.n ^ 3 + 76 * inst.n ^ 2 + 2 := by
-  obtain ⟨_, _, _, _, hrel_le, _, _, hops_le⟩ :=
-    relabelToFrontDense_correct (N := inst.toNetwork) hst
-  rw [outerPot_eq inst hxrtf,
-    show (runRTF inst).1 = inst.out.ops by
-      rw [out_eq_ofState inst hst]
-      rfl,
-    show (initRTF inst).ca.pr = PushRelabel.init inst.toNetwork from rfl]
-  exact outerPot_init_le inst.n _ _ _ _ hrel_le
-    (by
-      simpa [initRTF, RTFState.init, Fintype.card_fin] using
-        curPotential_init_le_of_nodup (N := inst.toNetwork) (adj := defaultAdj inst.n)
-          (fun _ => List.nodup_finRange inst.n))
-    (by
-      simpa [Fintype.card_fin] using rtfMeasure_init_le (N := inst.toNetwork)
-        (defaultAdj inst.n) (nodup_nonTermFin inst.toNetwork)
-        (mem_nonTermFin inst.toNetwork) hst)
-    hops_le
-
 theorem outerCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wordBound)
     (hst : inst.s ≠ inst.t) {x : Data 32} (hx : CtxInv inst x)
     (hxrtf : RTFMem inst (initRTF inst) x) :
@@ -547,10 +544,8 @@ theorem outerCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wordBound)
   wram_loop_potential I potential (outerPot inst) [hx.hrLim, ite_eq_right hst]
   · exact ⟨st₀, hxrtf, rfl⟩
   · intro v m ⟨hylow, st, hst_mem, hr_eq⟩ hc
-    have hpos_eq : v rPos = st.done.length := by
-      have := hst_mem.hord.hrPos
-      wram_simp at this
-      exact this
+    have hpot_y := outerPot_eq inst hst_mem
+    have hpos_eq : v rPos = st.done.length := (by wram_simp : v rPos = _).trans hst_mem.hord.hrPos
     obtain ⟨u, rest, htodo⟩ : ∃ u rest, st.todo = u :: rest :=
       List.exists_cons_of_ne_nil fun hnil => by
         have := hst_mem.hord.hlen
@@ -558,12 +553,7 @@ theorem outerCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wordBound)
         omega
     have hu_ne := (htodo ▸ hst_mem.hinv.mem_iff u).mp (List.mem_append_right _ List.mem_cons_self)
     have hu_addr : m (oBase inst.n + st.done.length) = u.val := by
-      have hm := hst_mem.hord.hmem st.done.length
-        (by
-          rw [htodo, List.length_append, List.length_cons]
-          omega)
-      wram_simp at hm
-      simpa [htodo] using hm
+      simpa [Data.havoc_mem, htodo] using hst_mem.hord.hmem st.done.length (by simp [htodo])
     wram_exec * [outerBody, hpos_eq, hu_addr]
     wram_call (dischargeCode_spec inst hw hu_ne.1 hu_ne.2 hst_mem.hinv.caInv
       (by struct_frame hx) hst_mem.hca (by wram_simp)) framed with v₁ m₁ ⟨hdca, hdrel, hdtop⟩
@@ -573,19 +563,41 @@ theorem outerCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wordBound)
       have hm := (htodo ▸ hst_mem.hord).hmem i hi
       rw [Data.havoc_mem] at hm
       exact (hdtop _ (Or.inr (by omega))).trans hm
-    obtain ⟨hinv', _, _, hr2⟩ := rtfLoop_step hadj hst_mem.hinv htodo hst
+    obtain ⟨hinv', hmeas', hr1, hr2⟩ := rtfLoop_step hadj hst_mem.hinv htodo hst
     set st' : RTFState inst.toNetwork :=
       if d.relabeled then { ca := d.ca, done := [u], todo := st.done ++ rest }
       else { ca := d.ca, done := st.done ++ [u], todo := rest }
     have hrca := congrArg RTFState.ca hr2
+    have hd := discharge_spec hadj (norm := id) (fun _ => rfl) u hst_mem.hinv.caInv
+    have hst'_ca : st'.ca = d.ca := by cases h : d.relabeled <;> simp [st', h]
+    have hpot_z_step : ∀ (z : Data 32) (T_br : ℕ), RTFMem inst st' z →
+        T_br ≤ (if d.relabeled then 8 * inst.n + 7 else 3) →
+        outerPot inst z +
+          (2 + (2 + 56 * d.ops.length +
+            32 * (curPotential (defaultAdj inst.n) st.ca - curPotential (defaultAdj inst.n) d.ca) +
+            (25 * inst.n + 30) * st.ca.pr.numRelabels d.ops + 9 + T_br)) ≤
+          outerPot inst (Data.havoc outerBody x v m) := by
+      intro z T_br hz_mem hTbr
+      rw [hpot_y, outerPot_eq inst hz_mem, ← hst'_ca]
+      have hnr1 :
+          st.ca.pr.numRelabels (rtfLoop (defaultAdj inst.n) id id (rtfFuel (Fin inst.n)) st).1 =
+            st.ca.pr.numRelabels d.ops + st'.ca.pr.numRelabels
+              (rtfLoop (defaultAdj inst.n) id id (rtfFuel (Fin inst.n)) st').1 := by
+        rw [hr1, State.numRelabels_append, ← hd.pr_eq_run, hst'_ca]
+      have hbr_rel : T_br ≤ 3 + (8 * inst.n + 7) * st.ca.pr.numRelabels d.ops := by
+        cases hrel : d.relabeled <;> simp only [hrel, Bool.false_eq_true, ↓reduceIte] at hTbr
+        · omega
+        · have := Nat.le_mul_of_pos_right (8 * inst.n + 7)
+            (show 0 < st.ca.pr.numRelabels d.ops from hd.relabeled_iff.mp hrel)
+          omega
+      exact outerPot_step_le inst.n _ _ _ _ _ _ _ _ _ _ _
+        (by rw [hr1, List.length_append]) (hst'_ca ▸ hd.curPotential_le) hmeas' hnr1 hbr_rel
     cases hrel : d.relabeled
     · wram_exec * [outerBranch, hdrel, hrel, hpos_eq]
       suffices hz_mem : RTFMem inst st' _ by
-        have hbound := outerPot_drop_of_step inst hst htodo hst_mem 3 hz_mem (by simp [d, hrel])
-        refine ⟨⟨fun a ha => by update_simp using (hdtop a (Or.inl ha)).trans (hylow a ha),
-          st', hz_mem, hrca.symm.trans hr_eq⟩, ?_⟩
-        dsimp only [d] at hbound ⊢
-        omega
+        have hbound := hpot_z_step _ 3 hz_mem (by simp [hrel])
+        exact ⟨⟨fun a ha => by update_simp using (hdtop a (Or.inl ha)).trans (hylow a ha),
+          st', hz_mem, hrca.symm.trans hr_eq⟩, by omega⟩
       refine ⟨hinv', by simpa [st', hrel, Data.set_mem, Data.havoc_mem] using hdca, ?_⟩
       simpa only [st', hrel, Bool.false_eq_true, ↓reduceIte] using
         (⟨by simp [List.length_append],
@@ -601,13 +613,10 @@ theorem outerCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wordBound)
       wram_call (shiftOrderCode_spec inst hw (htodo ▸ hst_mem.hord.hlen) ..) framed with
         v₂ m₂ ⟨hzord, hzlow⟩
       · suffices hz_mem : RTFMem inst st' _ by
-          have hbound := outerPot_drop_of_step inst hst htodo hst_mem (8 * inst.n + 7) hz_mem
-            (by simp [d, hrel])
-          refine ⟨⟨fun a ha =>
+          have hbound := hpot_z_step _ (8 * inst.n + 7) hz_mem (by simp [hrel])
+          exact ⟨⟨fun a ha =>
               ((hzlow a (by wram_omega)).trans (hdtop a (Or.inl ha))).trans (hylow a ha),
-            st', hz_mem, hrca.symm.trans hr_eq⟩, ?_⟩
-          dsimp only [d] at hbound ⊢
-          omega
+            st', hz_mem, hrca.symm.trans hr_eq⟩, by omega⟩
         exact ⟨hinv',
           by simpa [st', hrel, Data.havoc_mem] using hdca.of_mem_eq fun a _ ha2 => hzlow a ha2,
           by simpa [st', hrel] using hzord⟩
@@ -617,15 +626,29 @@ theorem outerCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wordBound)
   · intro v m ⟨hylow, st_end, hst_end_mem, hr_end_eq⟩ hstop
     have htodo_nil : st_end.todo = [] := by
       have h1 := hst_end_mem.hord.hlen
-      have h2 := hst_end_mem.hord.hrPos
-      wram_simp at h2
+      have h2 : v rPos = st_end.done.length :=
+        (by wram_simp : v rPos = _).trans hst_end_mem.hord.hrPos
       rw [List.length_append] at h1
       exact List.eq_nil_of_length_eq_zero (by omega)
     have hca_eq : st_end.ca = r₀.2.ca := by
-      rw [← hr_end_eq, rtfLoop.eq_def]
-      dsimp only
-      rw [htodo_nil]
-    have hbound := outerPot_init_bound inst hst hxrtf
+      simpa [htodo_nil, rtfLoop.eq_def] using hr_end_eq
+    obtain ⟨_, _, _, _, hrel_le, _, _, hops_le⟩ :=
+      relabelToFrontDense_correct (N := inst.toNetwork) hst
+    have hbound : outerPot inst x + 2 ≤ 590 * inst.n ^ 3 + 76 * inst.n ^ 2 + 2 := by
+      rw [outerPot_eq inst hxrtf,
+        show r₀.1 = inst.out.ops from
+          congrArg RelabelToFrontOutput.ops (out_eq_ofState inst hst).symm,
+        show st₀.ca.pr = PushRelabel.init inst.toNetwork from rfl]
+      exact outerPot_init_le inst.n _ _ _ _ hrel_le
+        (by
+          simpa [st₀, initRTF, RTFState.init, Fintype.card_fin] using
+            curPotential_init_le_of_nodup (N := inst.toNetwork) (adj := defaultAdj inst.n)
+              (fun _ => List.nodup_finRange inst.n))
+        (by
+          simpa [Fintype.card_fin] using rtfMeasure_init_le (N := inst.toNetwork)
+            (defaultAdj inst.n) (nodup_nonTermFin inst.toNetwork)
+            (mem_nonTermFin inst.toNetwork) hst)
+        hops_le
     have hnot_act : ∀ v : Fin inst.n, ¬ r₀.2.ca.pr.flow.IsActive v := fun v hv =>
       hst_end_mem.hinv.done_inactive v
         (by simpa [htodo_nil] using (hst_end_mem.hinv.mem_iff v).mpr ⟨hv.1, hv.2.1⟩) (hca_eq ▸ hv)

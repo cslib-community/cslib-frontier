@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.VertexSeparator
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
+import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
-import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
@@ -20,7 +20,6 @@ import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Uniform Word-RAM program for minimum vertex separators
@@ -473,11 +472,11 @@ private abbrev SepMatInv (n : ℕ) (st : Memory.State) (f : ℕ → ℕ → ℕ)
     ∀ x y : Fin (sepNodes n), t.mem (sepMatBase n + x.val * sepNodes n + y.val) = f x.val y.val
 
 private theorem sepMatWrite_inv {n a b v : ℕ} {st t : Memory.State} {f f' : ℕ → ℕ → ℕ}
-    (ha : a < sepNodes n) (hb : b < sepNodes n) (hI : SepMatInv n st f t)
+    (hb : b < sepNodes n) (hI : SepMatInv n st f t)
     (hv : f' a b = v) (hF : ∀ x y, ¬(x = a ∧ y = b) → f x y = f' x y) :
     SepMatInv n st f' ⟨Function.update t.mem (sepMatBase n + a * sepNodes n + b) v, t.frontier⟩ :=
   ⟨fun a' ha' => (Function.update_of_ne (by omega) _ _).trans (hI.1 a' ha'),
-    Internal.rowMajor_update_eq ha hb hI.2 fun x y _ _ => by
+    Internal.rowMajor_update_eq hb hI.2 fun x y _ _ => by
       by_cases h : x = a ∧ y = b
       · rw [ite_eq_left h, h.1, h.2, hv]
       · exact (ite_eq_right h).trans (hF x y h)⟩
@@ -501,7 +500,7 @@ private theorem sepVertLoop_spec {n : ℕ} {st st1 : Memory.State}
         hI.1 (2 + 2 * n + k) (by wram_omega)]
       have hA := sepMatWrite_inv (a := 0) (b := k + 2)
         (v := if st.mem (2 + n + k) = 0 then 0 else n + 1)
-        (f' := sepCapF n st (k + 1) k k 0 0) (by wram_omega) (by wram_omega) hI
+        (f' := sepCapF n st (k + 1) k k 0 0) (by wram_omega) hI
         (by
           dsimp only [sepCapF]
           rw [ite_eq_left (by omega), Nat.add_sub_cancel])
@@ -509,7 +508,7 @@ private theorem sepVertLoop_spec {n : ℕ} {st st1 : Memory.State}
       rw [Nat.zero_mul, Nat.add_zero] at hA
       have hB := sepMatWrite_inv (a := k + n + 2) (b := 1)
         (v := if st.mem (2 + 2 * n + k) = 0 then 0 else n + 1)
-        (f' := sepCapF n st (k + 1) (k + 1) k 0 0) (by wram_omega) (by wram_omega) hA
+        (f' := sepCapF n st (k + 1) (k + 1) k 0 0) (by wram_omega) hA
         (by
           dsimp only [sepCapF]
           rw [ite_eq_right (by omega), ite_eq_left (by omega),
@@ -517,7 +516,7 @@ private theorem sepVertLoop_spec {n : ℕ} {st st1 : Memory.State}
         fun x y h => if_congr Iff.rfl rfl (if_congr (by omega) rfl rfl)
       exact ⟨by omega, sepMatWrite_inv (a := k + 2) (b := k + n + 2)
         (v := if st.mem (2 + k) = 0 then 1 else 0)
-        (f' := sepCapF n st (k + 1) (k + 1) (k + 1) 0 0) (by wram_omega) (by wram_omega) hB
+        (f' := sepCapF n st (k + 1) (k + 1) (k + 1) 0 0) (by wram_omega) hB
         (by
           dsimp only [sepCapF]
           rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
@@ -548,7 +547,7 @@ private theorem sepEdgeLoop_spec {n : ℕ} {st st2 : Memory.State}
           rw [hI'.1 _ (by wram_omega)]
           exact ⟨by omega, sepMatWrite_inv (a := ku + n + 2) (b := kv + 2)
             (v := if st.mem (2 + 3 * n + ku * n + kv) = 0 then 0 else n + 1)
-            (f' := sepCapF n st n n n ku (kv + 1)) (by wram_omega) (by wram_omega) hI'
+            (f' := sepCapF n st n n n ku (kv + 1)) (by wram_omega) hI'
             (by
               dsimp only [sepCapF]
               rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
@@ -855,7 +854,7 @@ theorem exists_minSeparator_program :
           (∀ v : Fin n, y.mem (sepSideAddr n v.val) = if vget out.side v then 1 else 0) := by
   obtain ⟨R, C₀, pc, prog, _, _, hprog⟩ :=
     sepProg_realizes.exists_standard_init_program_state_from_words 0
-  refine ⟨R, 5204 * C₀ + 2, pc, by omega, prog, ?_⟩
+  refine ⟨R, 5203 * C₀ + 1, pc, by omega, prog, ?_⟩
   intro n w G _ Z A B hwB
   have hw : Fits w (sepWorkspace n) := hwB.of_le (by
     dsimp only [sepWorkspace, ekBound]
@@ -890,11 +889,10 @@ theorem exists_minSeparator_program :
   have hymem : y.mem = ((Memory.spec 0).clientState st (sepMain n)).mem := by
     rw [← hst_prog]
     exact congrArg Memory.State.mem hmem
+  have hp : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (by omega)
   have hmc : memoryCost (sepProg ()) st ≤ 5202 * (n + 1) ^ 5 := by
-    have h1p : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (by omega)
     have := memoryCost_sepMain_le n st
     prog_cost [sepProg, clientResult_read, StateTransitionSpec.clientState, runClient_read, h1]
-  have hp : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (by omega)
   exact ⟨y, steps, (Memory.spec 0).clientResult st (sepProg ()), separatorOfCut Z S, hruns, hhalt,
     Internal.step_bound_of_cost_le hp (by simpa only [Nat.add_zero] using hbound) hmc (by omega),
     separatorOfCut_nodup_sep Z S,

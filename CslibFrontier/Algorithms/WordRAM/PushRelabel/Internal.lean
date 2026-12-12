@@ -10,17 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.PushRelabel.Core
 public import CslibFrontier.Computability.WordRAM.Allocation
-public import CslibFrontier.Computability.WordRAM.Notation
-public import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
-public import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Computability.WordRAM.InputArray
-import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.List.RowMajor
-import CslibFrontier.Foundations.Data.List.RowMajorFinRange
-import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -29,7 +22,7 @@ import Mathlib.Tactic.Linarith
 Private implementation substrate for `Cslib.Algorithms.WordRAM.PushRelabel`: register assignments,
 structured `Code .standard 32` blocks (including the factored residual-capacity snippet
 `resCapCodeOf` and output header snippet `writeOutHdr`), pure-to-machine helper bridges, memory
-representation invariants (`CtxInv`, `CAMem`, `OrderMem`, `RTFMem`), and `WP.of_fillConst`.
+representation invariants (`CtxInv`, `CAMem`, `OrderMem`, `RTFMem`), and `resCapCodeOf_spec`.
 Imported by `PushRelabel.Discharge` and privately by `PushRelabel`.
 -/
 
@@ -46,15 +39,6 @@ open Cslib.Algorithms.Lean.MaxFlow.Network.RelabelToFront
 open Cslib.Algorithms.WordRAM.PushRelabel
 
 /-! ### Initial input memory layout -/
-
-theorem init_mem_n {r : ℕ} (inst : Instance) :
-    (Data.init inst.encode : Data r).mem 1 = inst.n := rfl
-
-theorem init_mem_s {r : ℕ} (inst : Instance) :
-    (Data.init inst.encode : Data r).mem 2 = inst.s.val := rfl
-
-theorem init_mem_t {r : ℕ} (inst : Instance) :
-    (Data.init inst.encode : Data r).mem 3 = inst.t.val := rfl
 
 theorem init_mem_cap {r : ℕ} (inst : Instance) (u v : Fin inst.n) :
     (Data.init inst.encode : Data r).mem (4 + (u.val * inst.n + v.val)) = inst.cap u v := by
@@ -411,7 +395,7 @@ from `excess[rU]`. -/
 
 section Helpers
 
-theorem dischargeLoop_tabulate {n : ℕ} {N : Network (Fin n)} (adj : Fin n → List (Fin n))
+private theorem dischargeLoop_tabulate {n : ℕ} {N : Network (Fin n)} (adj : Fin n → List (Fin n))
     (u : Fin n) :
     ∀ (fuel : ℕ) (s : CAState N),
       dischargeLoop adj tabulateCA u fuel s = dischargeLoop adj id u fuel s
@@ -430,7 +414,7 @@ theorem dischargeLoop_tabulate {n : ℕ} {N : Network (Fin n)} (adj : Fin n → 
           simp only [id_eq, tabulateCA_eq, dischargeLoop_tabulate adj u fuel]
     · rfl
 
-theorem rtfLoop_tabulate {n : ℕ} {N : Network (Fin n)} (adj : Fin n → List (Fin n)) :
+private theorem rtfLoop_tabulate {n : ℕ} {N : Network (Fin n)} (adj : Fin n → List (Fin n)) :
     ∀ (fuel : ℕ) (st : RTFState N),
       rtfLoop adj tabulateCA tabulateRTF fuel st = rtfLoop adj id id fuel st
   | fuel, st => by
@@ -448,7 +432,7 @@ theorem rtfLoop_tabulate {n : ℕ} {N : Network (Fin n)} (adj : Fin n → List (
         rw [hdis]
         simp only [id_eq, tabulateRTF_eq, rtfLoop_tabulate adj fuel]
 
-theorem out_eq_id (inst : Instance) (hst : inst.s ≠ inst.t) :
+private theorem out_eq_id (inst : Instance) (hst : inst.s ≠ inst.t) :
     inst.out = relabelToFrontWith inst.toNetwork (nonTermFin inst.toNetwork)
       (defaultAdj inst.n) id id := by
   have hst' : inst.toNetwork.s ≠ inst.toNetwork.t := hst
@@ -483,119 +467,11 @@ theorem out_eq_ofState (inst : Instance) (hst : inst.s ≠ inst.t) :
   unfold relabelToFrontWith
   rw [ite_eq_right hst']
 
-theorem two_le_n_of_ne (inst : Instance) (hst : inst.s ≠ inst.t) : 2 ≤ inst.n := by
-  simpa [Finset.card_pair hst] using Finset.card_le_univ ({inst.s, inst.t} : Finset (Fin inst.n))
-
-theorem drop_finRange_eq_cons {n k : ℕ} (hk : k < n) :
-    (List.finRange n).drop k = ⟨k, hk⟩ :: (List.finRange n).drop (k + 1) := by
-  rw [List.drop_eq_getElem_cons (by simp [hk]), List.getElem_finRange]
-  simp
-
-theorem drop_finRange_eq_nil {n : ℕ} :
-    (List.finRange n).drop n = [] :=
-  List.drop_of_length_le (by simp)
-
-theorem preflow_excess_le (inst : Instance) (f : inst.toNetwork.Preflow)
-    (v : Fin inst.n) (hvs : v ≠ inst.s) : (f.excess v).toNat ≤ inst.n * inst.maxCap := by
-  have hnonneg : 0 ≤ f.excess v := f.excess_nonneg hvs
-  have hin : ∑ u : Fin inst.n, (f u v : ℤ) ≤ inst.n * inst.maxCap := by
-    simpa using Finset.sum_le_sum fun u (_ : u ∈ Finset.univ) =>
-      Int.ofNat_le.mpr ((f.le_cap u v).trans (inst.cap_le_maxCap u v))
-  have hout : (0 : ℤ) ≤ ∑ w : Fin inst.n, (f v w : ℤ) :=
-    Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _
-  unfold Preflow.excess at hnonneg ⊢
-  omega
-
 theorem resCap_le_two_maxCap (inst : Instance) (f : inst.toNetwork.Preflow)
     (u v : Fin inst.n) : f.resCap u v ≤ 2 * inst.maxCap := by
   rw [two_mul]
   exact (f.resCap_le_cap_add_cap u v).trans
     (Nat.add_le_add (inst.cap_le_maxCap u v) (inst.cap_le_maxCap v u))
-
-theorem initial_excess_eq (inst : Instance) (v : Fin inst.n) (hvs : v ≠ inst.s) :
-    (Preflow.initial inst.toNetwork).excess v = inst.cap inst.s v := by
-  unfold Preflow.excess Preflow.initial
-  rw [Finset.sum_eq_single inst.toNetwork.s (fun _ _ hu => by simp [hu])
-      (fun h => absurd (Finset.mem_univ _) h),
-    Finset.sum_eq_zero fun _ _ => by simp [show v ≠ inst.toNetwork.s from hvs]]
-  simp [Instance.toNetwork]
-
-theorem excess_sink_eq_value (inst : Instance) (f : inst.toNetwork.Preflow)
-    (hst : inst.s ≠ inst.t) (hz : ∀ v, v ≠ inst.s → v ≠ inst.t → f.excess v = 0) :
-    (f.toFlow hz).value = f.excess inst.t := by
-  have hsum : ∑ v : Fin inst.n, f.excess v = 0 := by
-    unfold Preflow.excess
-    rw [Finset.sum_sub_distrib, Finset.sum_comm]
-    omega
-  rw [Fintype.sum_eq_add inst.s inst.t hst fun v hv => hz v hv.1 hv.2] at hsum
-  unfold Preflow.excess at hsum
-  unfold Network.Flow.value Network.Flow.netOut Preflow.excess
-  change (∑ w : Fin inst.n, (f inst.s w : ℤ)) - ∑ u : Fin inst.n, (f u inst.s : ℤ) = _
-  omega
-
-theorem rtfInv_length_eq {inst : Instance} {st : RTFState inst.toNetwork}
-    (hinv : RTFInv (defaultAdj inst.n) st) (hst : inst.s ≠ inst.t) :
-    (st.done ++ st.todo).length = inst.n - 2 := by
-  have hfs : (st.done ++ st.todo).toFinset = (Finset.univ.erase inst.s).erase inst.t := by
-    ext v
-    have hm : v ∈ st.done ++ st.todo ↔ v ≠ inst.s ∧ v ≠ inst.t := hinv.mem_iff v
-    simpa [and_comm] using hm
-  rw [← List.toFinset_card_of_nodup hinv.nodup, hfs]
-  finset_card
-
-theorem gapLevel_minimal {V : Type*} [Fintype V] {h : V → ℕ} {j : ℕ}
-    (hj0 : 0 < j) (hjn : j < Fintype.card V) (hj : ∀ v, h v ≠ j) :
-    gapLevel h ≤ j := by
-  unfold gapLevel
-  cases hfind : (List.range (Fintype.card V)).find? (fun k => decide (0 < k ∧ ∀ v, h v ≠ k)) with
-  | none =>
-    exact absurd (decide_eq_true ⟨hj0, hj⟩)
-      (List.find?_eq_none.mp hfind j (List.mem_range.mpr hjn))
-  | some g =>
-    simp only [Option.getD_some]
-    obtain ⟨_, i, _, hig, hbef⟩ := List.find?_eq_some_iff_getElem.mp hfind
-    have hi_eq : i = g := by simpa using hig
-    subst hi_eq
-    by_contra hlt
-    have hj_lt : j < i := by omega
-    simpa [hj0, hj] using hbef j hj_lt
-
-theorem outputList_eq_answerWords (inst : Instance) (mem : ℕ → ℕ)
-    (hlen : mem (outAddr inst.n) = 1 + inst.n + inst.n * inst.n)
-    (hval : mem (outAddr inst.n + 1) = inst.maxFlowValue)
-    (hcut : ∀ v : Fin inst.n,
-      mem (outAddr inst.n + 2 + v.val) = if v ∈ inst.out.cut then 1 else 0)
-    (hflow : ∀ u v : Fin inst.n,
-      mem (outAddr inst.n + 2 + inst.n + (u.val * inst.n + v.val)) = inst.out.flow u v) :
-    outputList mem (outAddr inst.n) = inst.answerWords := by
-  have hn := inst.s.pos
-  rw [outputList_eq_iff, Instance.answerWords, ← Instance.answerWords]
-  refine ⟨hlen.trans inst.length_answerWords.symm, ?_⟩
-  rw [Instance.answerWords, Block.holdsList_cons_iff, Block.holdsList_append_iff]
-  refine ⟨hval, fun i => ?_, fun i => ?_⟩
-  · have hi : i.val < inst.n := by simpa using i.isLt
-    change mem (outAddr inst.n + 1 + 1 + i.val) = _
-    simpa [Nat.add_assoc, hi] using hcut ⟨i.val, hi⟩
-  · have hi : i.val < inst.n * inst.n := by
-      have hlen_fl :
-          ((List.finRange inst.n).flatMap fun a =>
-            (List.finRange inst.n).map fun b => inst.out.flow a b).length = inst.n * inst.n := by
-        rw [List.length_flatMap_of_forall_length_eq (k := inst.n) (fun _ _ => by simp),
-          List.length_finRange]
-      simpa only [hlen_fl] using i.isLt
-    let u : Fin inst.n := ⟨i.val / inst.n, Nat.div_lt_of_lt_mul hi⟩
-    let v : Fin inst.n := ⟨i.val % inst.n, Nat.mod_lt _ hn⟩
-    have hk : u.val * inst.n + v.val = i.val := by
-      simpa [u, v, Nat.mul_comm] using Nat.div_add_mod i.val inst.n
-    have haddr : outAddr inst.n + 1 + 1 +
-        ((List.finRange inst.n).map (fun v => if v ∈ inst.out.cut then 1 else 0)).length + i.val =
-        outAddr inst.n + 2 + inst.n + (u.val * inst.n + v.val) := by
-      simp only [List.length_map, List.length_finRange]
-      omega
-    change mem _ = _
-    rw [haddr, hflow u v]
-    have hget := List.getElem_flatMap_finRange (fun a b => inst.out.flow a b) u v (hk ▸ i.isLt)
-    exact (hget.symm).trans (getElem_congr_idx hk)
 
 end Helpers
 
@@ -641,7 +517,7 @@ structure CtxInv (inst : Instance) (x : Data 32) : Prop where
   /-- Input memory below `fBase n` is preserved. -/
   mem_input : ∀ a < fBase inst.n, x.mem a = (Data.init inst.encode : Data 32).mem a
 
-theorem CtxInv.cap_eq {inst : Instance} {x : Data 32} (hx : CtxInv inst x)
+private theorem CtxInv.cap_eq {inst : Instance} {x : Data 32} (hx : CtxInv inst x)
     (u v : Fin inst.n) : x.mem (4 + (u.val * inst.n + v.val)) = inst.cap u v := by
   have huv := List.mul_add_lt_sq u.isLt v.isLt
   rw [hx.mem_input _ (by wram_omega)]
@@ -649,56 +525,21 @@ theorem CtxInv.cap_eq {inst : Instance} {x : Data 32} (hx : CtxInv inst x)
 
 theorem fits_addrBound {inst : Instance} {w : ℕ} (hw : Fits w inst.wordBound) :
     Fits w (4 * (inst.n * inst.n) + 10 * inst.n + 16) :=
-  hw.of_le (by
-    unfold Instance.wordBound
-    nlinarith)
+  hw.of_le (by nlinarith [show inst.wordBound =
+    4 * inst.n * inst.n + 10 * inst.n + 2 * (inst.n + 1) * inst.maxCap + 16 from rfl])
 
 theorem fits_two_maxCap {inst : Instance} {w : ℕ} (hw : Fits w inst.wordBound) :
     Fits w (2 * inst.maxCap) :=
-  hw.of_le (by
-    unfold Instance.wordBound
-    nlinarith [inst.s.pos])
+  hw.of_le (by nlinarith [inst.s.pos, show inst.wordBound =
+    4 * inst.n * inst.n + 10 * inst.n + 2 * (inst.n + 1) * inst.maxCap + 16 from rfl])
 
-theorem fits_n_maxCap {inst : Instance} {w : ℕ} (hw : Fits w inst.wordBound) :
-    Fits w (inst.n * inst.maxCap) :=
-  hw.of_le (by
-    unfold Instance.wordBound
-    nlinarith)
-
-theorem fits_resCap {inst : Instance} {w : ℕ} (hw : Fits w inst.wordBound)
+private theorem fits_resCap {inst : Instance} {w : ℕ} (hw : Fits w inst.wordBound)
     (f : inst.toNetwork.Preflow) (u v : Fin inst.n) :
     Fits w (inst.cap u v - f u v) ∧ Fits w (f.resCap u v) := by
   have := fits_two_maxCap hw
   have := inst.cap_le_maxCap u v
   have := resCap_le_two_maxCap inst f u v
   exact ⟨by fits, by fits⟩
-
-theorem outerPot_step_le (n o₁ o₂ p₁ p₂ m₁ m₂ r₁ r₂ do' dr T_br : ℕ)
-    (ho : o₁ = do' + o₂) (hp : p₂ ≤ p₁) (hm : m₂ + 1 ≤ m₁) (hr : r₁ = dr + r₂)
-    (hT : T_br ≤ 3 + (8 * n + 7) * dr) :
-    56 * o₂ + 32 * p₂ + 22 * m₂ + (33 * n + 38) * r₂ +
-        (2 + (2 + 56 * do' + 32 * (p₁ - p₂) + (25 * n + 30) * dr + 9 + T_br)) ≤
-      56 * o₁ + 32 * p₁ + 22 * m₁ + (33 * n + 38) * r₁ := by
-  nlinarith [Nat.sub_add_cancel hp]
-
-theorem outerPot_init_le (n ops pot meas rel : ℕ)
-    (hrel : rel ≤ 2 * n ^ 2) (hpot : pot ≤ 2 * n ^ 3) (hmeas : meas ≤ 2 * n ^ 3)
-    (hops : ops ≤ 4 * n ^ 3) :
-    56 * ops + 32 * pot + 22 * meas + (33 * n + 38) * rel + 2 ≤
-      590 * n ^ 3 + 76 * n ^ 2 + 2 := by
-  nlinarith
-
-theorem min_reg_exec {r : ℕ} {w : ℕ} (c a b : Fin r) (x : Data r) :
-    ExecWithin (B := .standard) w (ram[ if a < b then [ c ← a ] else [ c ← b ] ]) x
-      (x.set c (min (x.regs a) (x.regs b))) 3 := by
-  refine WP.execWithin ?_
-  by_cases hlt : x.regs a < x.regs b
-  · rw [min_eq_left hlt.le]
-    wram_exec [hlt]
-    rfl
-  · rw [min_eq_right (not_lt.mp hlt)]
-    wram_exec [hlt]
-    rfl
 
 /-- In-memory representation of a `CAState` (`flow`, `excess`, `height`, `cur`). -/
 structure CAMem (inst : Instance) (s : CAState inst.toNetwork) (mem : ℕ → ℕ) : Prop where
@@ -718,22 +559,13 @@ theorem CAMem.of_mem_eq {inst : Instance} {s : CAState inst.toNetwork} {m₁ m�
     (hm : ∀ a, fBase inst.n ≤ a → a < oBase inst.n → m₂ a = m₁ a) :
     CAMem inst s m₂ :=
   { hflow := fun u v =>
-      (hm _ (by omega)
-        (by
-          have := List.mul_add_lt_sq u.isLt v.isLt
-          wram_omega)).trans (h.hflow u v)
+      (hm _ (by omega) (by wram_omega [List.mul_add_lt_sq u.isLt v.isLt])).trans (h.hflow u v)
     hexcess := fun v hv =>
-      (hm _ (by wram_omega) (by
-        have := v.isLt
-        wram_omega)).trans (h.hexcess v hv)
-    hheight := fun v => (hm _ (by wram_omega) (by
-        have := v.isLt
-        wram_omega)).trans (h.hheight v)
+      (hm _ (by wram_omega) (by wram_omega [v.isLt])).trans (h.hexcess v hv)
+    hheight := fun v => (hm _ (by wram_omega) (by wram_omega [v.isLt])).trans (h.hheight v)
     hcur := fun v => by
       obtain ⟨k, hk, hm1, hdrop⟩ := h.hcur v
-      exact ⟨k, hk, (hm _ (by wram_omega) (by
-        have := v.isLt
-        wram_omega)).trans hm1, hdrop⟩ }
+      exact ⟨k, hk, (hm _ (by wram_omega) (by wram_omega [v.isLt])).trans hm1, hdrop⟩ }
 
 theorem CAMem.update_cur {inst : Instance} {s : CAState inst.toNetwork} {m : ℕ → ℕ}
     (h : CAMem inst s m) (u : Fin inst.n) {k : ℕ} (hk : k ≤ inst.n) :
@@ -850,26 +682,7 @@ theorem rtfMem_unique {inst : Instance} {st₁ st₂ : RTFState inst.toNetwork} 
 
 end Invariants
 
-/-! ### Shared WP helpers -/
-
-theorem WP.of_fillConst {w b k val : ℕ} {m : ℕ → ℕ}
-    {base len vreg one idx addr : Fin 32} {x : Data 32} {Q : Data 32 → ℕ → Prop}
-    (hm : x.mem = m) (hb : x.regs base = b) (hk : x.regs len = k)
-    (hv : x.regs vreg = val) (h1 : x.regs one = 1)
-    (hfit_end : Fits w (b + k)) (hfit_len : Fits w k)
-    (hib : idx ≠ base := by decide) (hil : idx ≠ len := by decide)
-    (hiv : idx ≠ vreg := by decide) (hio : idx ≠ one := by decide)
-    (hab : addr ≠ base := by decide) (hal : addr ≠ len := by decide)
-    (hav : addr ≠ vreg := by decide) (hao : addr ≠ one := by decide)
-    (hai : addr ≠ idx := by decide)
-    (hQ : ∀ r, Q (x.havoc (fillConst base len vreg one idx addr) r (fill m b k val))
-      (5 * k + 3)) :
-    WP w (fillConst base len vreg one idx addr) x Q := by
-  obtain ⟨y, hy, -, -, hmem⟩ := fillConst_exec hib hil hiv hio hab hal hav hao hai h1
-    (hb ▸ hk ▸ hfit_end) (hk ▸ hfit_len)
-  have he := hy.within.eq_havoc
-  rw [hmem, hm, hb, hk, hv] at he
-  exact WP.of_execWithin (hk ▸ hy.within) (he ▸ hQ y.regs)
+/-! ### Shared residual-capacity subroutine specification -/
 
 theorem resCapCodeOf_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wordBound)
     (rV : Fin 32)

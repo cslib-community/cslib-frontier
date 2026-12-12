@@ -464,9 +464,6 @@ theorem ekProg_realizes :
           rw [clientResult_cutOuterStep_fst]
           omega⟩) (Nat.zero_add _)
 
-/-- Memory-operation budget of `ekProg` on `n` vertices, `O(n ^ 5)`. -/
-abbrev ekCost (n : ℕ) : ℕ := 20 * (n + 1) ^ 5
-
 theorem memoryCost_ekProg_le (c : Ctx) (s t : ℕ) (st : Memory.State) :
     memoryCost (ekProg (c, (s, t))) st ≤ ekCost c.n := by
   unfold ekProg
@@ -540,28 +537,6 @@ theorem ekProg_result_le (c : Ctx) (s t : ℕ) (st : Memory.State) :
     (fun _ (ua : ℕ × ℕ) _ => ua.2 ≤ c.n * c.n * c.capBound + c.capBound)
     (fun _ ua t' hua => cutOuterStep_acc_le (c, ua) t' hua) (Nat.zero_le _)
 
-/-- Extend a shortest-augmenting sequence of length `k` by one shortest augmenting path `p`. -/
-private theorem isShortestAugmentingSeq_snoc {n : ℕ} {N : Network (Fin n)} {k : ℕ}
-    {flows : ℕ → N.Flow} {paths : ℕ → List (Fin n)}
-    (hseq : N.IsShortestAugmentingSeq k flows paths)
-    {p : List (Fin n)} (hp : (flows k).IsShortestAugmentingPath p) :
-    ∃ (flows' : ℕ → N.Flow) (paths' : ℕ → List (Fin n)),
-      N.IsShortestAugmentingSeq (k + 1) flows' paths' ∧
-      flows' (k + 1) = (flows k).augmentByBottleneck p hp.isAugmentingPath := by
-  let flows' : ℕ → N.Flow := fun i =>
-    if i ≤ k then flows i else (flows k).augmentByBottleneck p hp.isAugmentingPath
-  let paths' : ℕ → List (Fin n) := fun i => if i = k then p else paths i
-  refine ⟨flows', paths', fun j hj => ?_, by
-    simp only [flows', show ¬ k + 1 ≤ k by omega, ↓reduceIte]⟩
-  by_cases hjk : j = k
-  · subst hjk
-    simp only [flows', paths', ite_eq_left (le_refl j),
-      ite_eq_right (show ¬ j + 1 ≤ j by omega), ↓reduceIte]
-    exact ⟨hp, trivial⟩
-  · simp only [flows', paths', ite_eq_left (show j ≤ k by omega),
-      ite_eq_left (show j + 1 ≤ k by omega), ite_eq_right hjk]
-    exact hseq j (by omega)
-
 /-- Running `n ^ 3` iterations of `roundStep` from the zero flow reaches termination (`sv = 1`),
 leaving a stored flow `f` with `f.resDist N.t = n` and residual distances recorded at `distAddr`. -/
 private theorem iterate_roundStep_spec {n mb sb B : ℕ} (N : Network (Fin n)) (hst : N.s ≠ N.t)
@@ -597,9 +572,10 @@ private theorem iterate_roundStep_spec {n mb sb B : ℕ} (N : Network (Fin n)) (
           ⟨hr, hf', hd, hrt⟩ | ⟨hr, p, hp, hf'⟩
         · exact ⟨le_of_eq hr, hWt', k, flows, paths, hseq, hf',
             fun h => absurd (hr.symm.trans h) one_ne_zero, fun _ => ⟨hd, hrt⟩⟩
-        · obtain ⟨flows', paths', hseq', hf_snoc⟩ := isShortestAugmentingSeq_snoc hseq hp
-          refine ⟨hr.symm ▸ Nat.zero_le _, hWt', k + 1, flows', paths', hseq',
-            hf_snoc.symm ▸ hf', fun _ => ?_, fun h => absurd (hr.symm.trans h) zero_ne_one⟩
+        · refine ⟨hr.symm ▸ Nat.zero_le _, hWt', k + 1, _, _,
+            isShortestAugmentingSeq_snoc hseq hp,
+            by simpa only [show ¬ k + 1 ≤ k by omega, ↓reduceIte] using hf',
+            fun _ => ?_, fun h => absurd (hr.symm.trans h) zero_ne_one⟩
           have := h0 rfl
           omega
       · obtain ⟨hr, hs⟩ := roundStep_idle (d := ((c, (N.s.val, N.t.val)), sv)) hsv0 tt
@@ -716,68 +692,5 @@ theorem ekProg_spec {n mb sb B : ℕ} {W : Fin n → Fin n → ℕ} {s t : Fin n
   obtain ⟨hframe, _, _, _, _, hmin, _, _, hres⟩ :=
     ekProg_flow_spec (Network.mk W s t) hst hB hlay hW
   exact ⟨hframe, hmin.isMinCutBetween, hres⟩
-
-/-! ### Shared helpers for uniform Edmonds–Karp reductions -/
-
-namespace Internal
-
-/-- Joint `(clientState, clientResult)` evaluation of a `Memory.Prog` at width `0`. -/
-@[expose] def clientEval {α : Type} (s : Memory.State) (p : Memory.Prog α) :
-    Memory.State × α :=
-  ((Memory.spec 0).clientState s p, (Memory.spec 0).clientResult s p)
-
-/-- Bind reduction for `clientEval`. -/
-theorem clientEval_bind {α β : Type} (s : Memory.State) (p : Memory.Prog α)
-    (k : α → Memory.Prog β) :
-    clientEval s (p >>= k) =
-      clientEval ((Memory.spec 0).clientState s p) (k ((Memory.spec 0).clientResult s p)) := by
-  unfold clientEval
-  rw [clientState_bind, clientResult_bind]
-
-/-- Read-bind reduction for `clientEval`. -/
-theorem clientEval_bind_read {β : Type} (s : Memory.State) (a : ℕ) (k : ℕ → Memory.Prog β) :
-    clientEval s (Memory.read a >>= k) = clientEval s (k (s.mem a)) := by
-  unfold clientEval
-  rw [clientState_bind_read, clientResult_bind_read]
-
-/-- Pure reduction for `clientEval`. -/
-theorem clientEval_pure {α : Type} (s : Memory.State) (x : α) :
-    clientEval s (pure x) = (s, x) := by
-  unfold clientEval
-  rw [clientState_pure, clientResult_pure]
-
-/-- Convert a linear step bound in `memoryCost` and a polynomial `memoryCost ≤ K * p` bound into
-`steps + 1 ≤ (c₂ * C₀ + 2) * p`. -/
-theorem step_bound_of_cost_le {steps C₀ mc K c₁ c₂ p : ℕ} (hp : 1 ≤ p)
-    (hbound : steps + 1 ≤ C₀ * (mc + c₁) + 1) (hmc : mc ≤ K * p) (hK : K + c₁ ≤ c₂) :
-    steps + 1 ≤ (c₂ * C₀ + 2) * p := by
-  have h1 : mc + c₁ ≤ c₂ * p := by nlinarith
-  have h2 : C₀ * (mc + c₁) ≤ C₀ * (c₂ * p) := Nat.mul_le_mul_left C₀ h1
-  nlinarith
-
-/-- Bound `ekCost nv` when `nv + 1 ≤ 3 * k`. -/
-theorem ekCost_three_mul_le {nv k : ℕ} (hnv : nv + 1 ≤ 3 * k) :
-    ekCost nv ≤ 4860 * k ^ 5 := by
-  have hpow : (nv + 1) ^ 5 ≤ (3 * k) ^ 5 := Nat.pow_le_pow_left hnv 5
-  have h35 : (3 * k) ^ 5 = 243 * k ^ 5 := by ring
-  dsimp only [ekCost]
-  omega
-
-/-- Updating a row-major `n × n` matrix cell `(a, b)` at `base` transforms a pointwise matrix
-invariant `f` into `f'`. -/
-theorem rowMajor_update_eq {base n a b v : ℕ} {f f' : ℕ → ℕ → ℕ} {mem : ℕ → ℕ}
-    (ha : a < n) (hb : b < n)
-    (hmat : ∀ x y : Fin n, mem (base + x.val * n + y.val) = f x.val y.val)
-    (hF : ∀ x y, x < n → y < n → (if x = a ∧ y = b then v else f x y) = f' x y) :
-    ∀ x y : Fin n,
-      Function.update mem (base + a * n + b) v (base + x.val * n + y.val) = f' x.val y.val := by
-  intro x y
-  have hc : base + x.val * n + y.val = base + a * n + b ↔ x.val = a ∧ y.val = b := by
-    simpa only [Nat.add_assoc, Nat.add_right_inj, Fin.ext_iff] using
-      (List.fin_mul_add_inj (x₁ := x) (y₁ := y) (x₂ := ⟨a, ha⟩) (y₂ := ⟨b, hb⟩))
-  simp only [Function.update_apply, hc, hmat]
-  exact hF x.val y.val x.isLt y.isLt
-
-end Internal
 
 end Cslib.Algorithms.WordRAM.EdmondsKarp

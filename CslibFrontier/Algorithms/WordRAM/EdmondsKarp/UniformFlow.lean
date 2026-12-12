@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
+import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
@@ -48,7 +49,6 @@ namespace Cslib.Algorithms.WordRAM.EdmondsKarp
 
 open Cslib.Algorithms.Lean.MaxFlow Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.Algorithms.WordRAM.Karger
-open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
 
 /-! ### Uniform dense Edmonds–Karp flat program -/
 
@@ -248,7 +248,7 @@ theorem exists_edmondsKarp_program :
           f.value = (N.cutCapacity C_cut : ℤ) ∧ res = N.cutCapacity C_cut := by
   obtain ⟨R, C₀, pc, prog, _, _, hprog⟩ :=
     ekFullProg_realizes.exists_standard_init_program_state_from_words 0
-  refine ⟨R, 26 * C₀ + 2, pc, by omega, prog, ?_⟩
+  refine ⟨R, 26 * C₀ + 1, pc, by omega, prog, ?_⟩
   intro n N B w hst hB hw hwB
   set st := Memory.State.init (encodeFlowInput N)
   have hfr : st.frontier = 4 + n * n := by

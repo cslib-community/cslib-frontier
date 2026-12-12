@@ -14,16 +14,18 @@ public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Internal
 import CslibFrontier.Algorithms.WordRAM.ResidualBfs.Semantics
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.ValidProg
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
 # Internal subroutine cost, admissibility, frame, accumulator bounds, and BFS semantics
 
-Memory-operation counts, `ValidHistory`, preservation frames, cut-accumulator bounds, and
+Memory-operation counts, `ValidHistory`, preservation frames, cut-accumulator bounds,
 residual-graph breadth-first search semantics (`MatLoaded`, `FlowStored`, `readResCap_spec`,
-`bfsProg_spec`) for the internal subroutines (`bfsProg`, `roundStep`, `cutOuterStep`, `augStep`)
-of `Cslib.Algorithms.WordRAM.EdmondsKarp`. Imported privately by
-`CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec` and
+`bfsProg_spec`), and shared uniform-reduction helpers (`clientEval`, `step_bound_of_cost_le`,
+`ekCost_three_mul_le`, `rowMajor_update_eq`) for `Cslib.Algorithms.WordRAM.EdmondsKarp`.
+Imported privately by `CslibFrontier.Algorithms.WordRAM.EdmondsKarp.{Spec,UniformFlow,
+UniformBipartite,UniformVertexSeparator}` and
 `CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Search`.
 -/
 
@@ -506,5 +508,74 @@ theorem bfsProg_spec (hB : ∀ u v, W u v ≤ B) (hlay : mb + n * n ≤ sb)
       readResCap_state _ t⟩)
 
 end Semantics
+
+/-! ### Shared helpers for uniform Edmonds–Karp reductions -/
+
+section UniformHelpers
+
+/-- Joint `(clientState, clientResult)` evaluation of a `Memory.Prog` at width `0`. -/
+@[expose] def clientEval {α : Type} (s : Memory.State) (p : Memory.Prog α) :
+    Memory.State × α :=
+  ((Memory.spec 0).clientState s p, (Memory.spec 0).clientResult s p)
+
+/-- Bind reduction for `clientEval`. -/
+theorem clientEval_bind {α β : Type} (s : Memory.State) (p : Memory.Prog α)
+    (k : α → Memory.Prog β) :
+    clientEval s (p >>= k) =
+      clientEval ((Memory.spec 0).clientState s p) (k ((Memory.spec 0).clientResult s p)) := by
+  unfold clientEval
+  rw [clientState_bind, clientResult_bind]
+
+/-- Read-bind reduction for `clientEval`. -/
+theorem clientEval_bind_read {β : Type} (s : Memory.State) (a : ℕ) (k : ℕ → Memory.Prog β) :
+    clientEval s (Memory.read a >>= k) = clientEval s (k (s.mem a)) := by
+  unfold clientEval
+  rw [clientState_bind_read, clientResult_bind_read]
+
+/-- Pure reduction for `clientEval`. -/
+theorem clientEval_pure {α : Type} (s : Memory.State) (x : α) :
+    clientEval s (pure x) = (s, x) := by
+  unfold clientEval
+  rw [clientState_pure, clientResult_pure]
+
+/-- Convert a linear step bound in `memoryCost` and a polynomial `memoryCost ≤ K * p` bound into
+`steps + 1 ≤ (c₂ * C₀ + 1) * p`. -/
+theorem step_bound_of_cost_le {steps C₀ mc K c₁ c₂ p : ℕ} (hp : 1 ≤ p)
+    (hbound : steps + 1 ≤ C₀ * (mc + c₁) + 1) (hmc : mc ≤ K * p) (hK : K + c₁ ≤ c₂) :
+    steps + 1 ≤ (c₂ * C₀ + 1) * p := by
+  have h1 : mc + c₁ ≤ c₂ * p := by nlinarith
+  have h2 : C₀ * (mc + c₁) ≤ C₀ * (c₂ * p) := Nat.mul_le_mul_left C₀ h1
+  nlinarith
+
+/-- Bound `ekCost nv` when `nv + 1 ≤ 3 * k`. -/
+theorem ekCost_three_mul_le {nv k : ℕ} (hnv : nv + 1 ≤ 3 * k) :
+    ekCost nv ≤ 4860 * k ^ 5 := by
+  have hpow : (nv + 1) ^ 5 ≤ (3 * k) ^ 5 := Nat.pow_le_pow_left hnv 5
+  have h35 : (3 * k) ^ 5 = 243 * k ^ 5 := by ring
+  dsimp only [ekCost]
+  omega
+
+/-- Updating a row-major `n × n` matrix cell `(a, b)` at `base` transforms a pointwise matrix
+invariant `f` into `f'`. -/
+theorem rowMajor_update_eq {base n a b v : ℕ} {f f' : ℕ → ℕ → ℕ} {mem : ℕ → ℕ}
+    (hb : b < n)
+    (hmat : ∀ x y : Fin n, mem (base + x.val * n + y.val) = f x.val y.val)
+    (hF : ∀ x y, x < n → y < n → (if x = a ∧ y = b then v else f x y) = f' x y) :
+    ∀ x y : Fin n,
+      Function.update mem (base + a * n + b) v (base + x.val * n + y.val) = f' x.val y.val := by
+  intro x y
+  have hc : base + x.val * n + y.val = base + a * n + b ↔ x.val = a ∧ y.val = b := by
+    constructor
+    · intro h
+      rcases lt_trichotomy x.val a with hlt | rfl | hgt
+      · exact absurd h (by nlinarith [y.isLt, hb])
+      · exact ⟨rfl, by omega⟩
+      · exact absurd h (by nlinarith [y.isLt, hb])
+    · rintro ⟨rfl, rfl⟩
+      rfl
+  simp only [Function.update_apply, hc, hmat]
+  exact hF x.val y.val x.isLt y.isLt
+
+end UniformHelpers
 
 end Cslib.Algorithms.WordRAM.EdmondsKarp.Internal

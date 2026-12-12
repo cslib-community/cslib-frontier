@@ -59,6 +59,9 @@ abbrev ekScratch (n : ℕ) : ℕ := n * n + 2 * n
 cut sums up to `n * n * B`, residual capacities up to `2 * B`, flow updates up to `3 * B`. -/
 abbrev ekBound (n B : ℕ) : ℕ := n * n * n + n * n * B + 3 * B + 1
 
+/-- Memory-operation budget of `ekProg` on `n` vertices, `O(n ^ 5)`. -/
+abbrev ekCost (n : ℕ) : ℕ := 20 * (n + 1) ^ 5
+
 /-- Layout and word-size requirements on a context: the matrix lies below the scratch area and
 both the scratch area and `ekBound` fit a word. -/
 abbrev CtxFits (w : ℕ) (c : Ctx) : Prop :=
