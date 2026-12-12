@@ -98,7 +98,7 @@ private theorem clause_source_weight (φ : CNF ℕ) (d : Graph.OrthogonalDrawing
 
 private theorem positiveDrawing_weight (φ : CNF ℕ) (d : Graph.OrthogonalDrawing)
     (weight : Route → ℕ) :
-    (((positiveDrawing φ d).2).map weight).sum =
+    (((positiveDrawing φ d).routes).map weight).sum =
       (φ.zipIdx.map fun a => ((clauseGeometry φ d a.2 a.1).incidenceRoutes.map fun e =>
         weight (positiveIncidenceRoute φ d a.2 a.1 e)).sum).sum := by
   have hlocal (c : Clause ℕ) (i : ℕ) :
@@ -182,22 +182,23 @@ private theorem sourceEdgeIndex_occurrence (φ : CNF ℕ) {o : Occurrence ℕ}
 private theorem source_edge_weight_sum {φ : CNF ℕ} {d : Graph.OrthogonalDrawing}
     (hd : Graph.IsPlanarOrthogonalDrawing (SAT.incidenceGraph φ) d) (weight : Route → ℕ) :
     (φ.zipIdx.map fun a => (a.1.zipIdx.map fun l =>
-      weight (d.2.getD (sourceEdgeIndex φ a.2 l.2) [])).sum).sum = (d.2.map weight).sum := by
-  have hlen : (Cslib.Logic.PL.occurrences φ).length = d.2.length := by
+      weight (d.routes.getD (sourceEdgeIndex φ a.2 l.2) [])).sum).sum =
+        (d.routes.map weight).sum := by
+  have hlen : (Cslib.Logic.PL.occurrences φ).length = d.routes.length := by
     simpa only [SAT.incidenceGraph, List.length_map] using hd.edgeCount.symm
-  have hlist : ((Cslib.Logic.PL.occurrences φ).map fun o =>
-      weight (d.2.getD ((Cslib.Logic.PL.occurrences φ).idxOf o) [])) = d.2.map weight := by
+  have hlist : ((Cslib.Logic.PL.occurrences φ).map fun o => weight (d.routes.getD
+      ((Cslib.Logic.PL.occurrences φ).idxOf o) [])) = d.routes.map weight := by
     refine List.ext_getElem (by simp only [List.length_map, hlen]) fun i hi hj => ?_
     simp only [List.length_map] at hi hj
     rw [List.getElem_map, (Cslib.Logic.PL.occurrences_nodup φ).idxOf_getElem i hi,
       List.getD_eq_getElem _ _ hj, List.getElem_map]
   calc
     _ = ((Cslib.Logic.PL.occurrences φ).map fun o =>
-        weight (d.2.getD (sourceEdgeIndex φ o.clause o.pos) [])).sum := by
+        weight (d.routes.getD (sourceEdgeIndex φ o.clause o.pos) [])).sum := by
       rw [Cslib.Logic.PL.occurrences, List.sum_map_flatMap]
       simp only [List.map_map, Function.comp_def]
     _ = ((Cslib.Logic.PL.occurrences φ).map fun o =>
-        weight (d.2.getD ((Cslib.Logic.PL.occurrences φ).idxOf o) [])).sum := by
+        weight (d.routes.getD ((Cslib.Logic.PL.occurrences φ).idxOf o) [])).sum := by
       exact congrArg _ (List.map_congr_left fun _ ho => by rw [sourceEdgeIndex_occurrence φ ho])
     _ = _ := congrArg List.sum hlist
 
@@ -216,32 +217,32 @@ private theorem exterior_wire_sum_le {φ : CNF ℕ} {d : Graph.OrthogonalDrawing
         1080000 * Graph.drawingWireLength d := by
   calc
     _ ≤ (φ.zipIdx.map fun a => (a.1.zipIdx.map fun l =>
-        1080000 * wireLength (d.2.getD (sourceEdgeIndex φ a.2 l.2) [])).sum).sum := by
+        1080000 * wireLength (d.routes.getD (sourceEdgeIndex φ a.2 l.2) [])).sum).sum := by
       refine List.sum_le_sum fun ⟨c, i⟩ hci => ?_
       obtain ⟨hi, hc⟩ := List.mem_zipIdx' hci
       rw [hc]
       refine List.sum_le_sum fun ⟨l, j⟩ hlj => ?_
       have hj : j < φ[i].length := (List.mem_zipIdx' hlj).1
       have hw : wireLength (positiveExterior φ d i j) + positiveRadius =
-          1080000 * wireLength (d.2.getD (sourceEdgeIndex φ i j) []) := by
+          1080000 * wireLength (d.routes.getD (sourceEdgeIndex φ i j) []) := by
         simpa only [positiveExterior, wireLength_translate, positiveScale] using
           exteriorRoute_wireLength hd (sourceEdgeIndex_lt φ hi hj)
             (by decide : positiveRadius < positiveScale)
       exact Nat.le.intro hw
     _ = 1080000 * (φ.zipIdx.map fun a => (a.1.zipIdx.map fun l =>
-        wireLength (d.2.getD (sourceEdgeIndex φ a.2 l.2) [])).sum).sum := by
+        wireLength (d.routes.getD (sourceEdgeIndex φ a.2 l.2) [])).sum).sum := by
       simp only [List.sum_map_mul_left]
     _ = _ := by rw [source_edge_weight_sum hd]; rfl
 
 /-- The actual route list has at most 507 incidences per original clause. -/
 theorem positiveDrawing_routeCount (φ : CNF ℕ) (d : Graph.OrthogonalDrawing) :
-    (positiveDrawing φ d).2.length ≤ 507 * φ.length := by
+    (positiveDrawing φ d).routes.length ≤ 507 * φ.length := by
   rw [positiveDrawing_edgeCount, SAT.length_edges_incidenceGraph]
   exact CNF.PositiveExactOneCompile.length_vars_formula_le φ
 
 /-- The actual vertex list has at most 676 vertices per original clause. -/
 theorem positiveDrawing_vertexCount_le (φ : CNF ℕ) (d : Graph.OrthogonalDrawing) :
-    (positiveDrawing φ d).1.length ≤ 676 * φ.length := by
+    (positiveDrawing φ d).positions.length ≤ 676 * φ.length := by
   rw [positiveDrawing_vertexCount, SAT.length_vertices_incidenceGraph]
   linarith [(CNF.PositiveExactOneCompile.formula φ).numVars_le_length_vars,
     CNF.PositiveExactOneCompile.length_vars_formula_le φ,
@@ -255,7 +256,7 @@ private theorem positiveDrawing_weight_le {φ : CNF ℕ} {d : Graph.OrthogonalDr
       weight (r₁ ++ r₂.tail) = weight r₁ + weight r₂)
     (hloc : ∀ i (hi : i < φ.length),
       ((clauseGeometry φ d i φ[i]).incidenceRoutes.map fun e => weight e.route).sum ≤ C) :
-    (((positiveDrawing φ d).2).map weight).sum ≤ C * φ.length +
+    (((positiveDrawing φ d).routes).map weight).sum ≤ C * φ.length +
       (φ.zipIdx.map fun a => (a.1.zipIdx.map fun l =>
         weight (positiveExterior φ d a.2 l.2)).sum).sum := by
   rw [positiveDrawing_weight]
@@ -301,8 +302,8 @@ are counted exactly once, independently of source variable repetitions. -/
 theorem positiveDrawing_costs {φ : CNF ℕ} {d : Graph.OrthogonalDrawing}
     (hd : Graph.IsPlanarOrthogonalDrawing (SAT.incidenceGraph φ) d)
     (hw : ∀ c ∈ φ, c.length ≤ 3) :
-    (positiveDrawing φ d).1.length ≤ 676 * φ.length ∧
-      (positiveDrawing φ d).2.length ≤ 507 * φ.length ∧
+    (positiveDrawing φ d).positions.length ≤ 676 * φ.length ∧
+      (positiveDrawing φ d).routes.length ≤ 507 * φ.length ∧
       Graph.drawingSegmentCount (positiveDrawing φ d) ≤
         575 * φ.length + Graph.drawingSegmentCount d ∧
       Graph.drawingWireLength (positiveDrawing φ d) ≤

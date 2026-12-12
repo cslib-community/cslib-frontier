@@ -325,8 +325,8 @@ stored unreduced in `PartyView.coins` ([BonehShoup2023], Section 23.5.7.2, Remar
     (fun bs => (BitString.binaryValue bs : ZMod (F.order d)))
 
 /-- `ddhOTProbProtocol` over the groups of `F` as a `ProtocolFamily`: at security parameter `n` and
-public parameters `d`, both parties draw raw fair-coin bit strings via `sampleExpBits n d`, retain
-those bit strings in `PartyView.coins`, and compute `otFunctionality (F.Carrier d)`. -/
+public parameters `d`, both parties draw raw fair-coin bit strings via `sampleExpBits n d` and
+retain those bit strings in `PartyView.coins`. -/
 noncomputable abbrev ddhOTProbFamily : ProtocolFamily 2 where
   Desc := F.Desc
   spec _ _ := noOracleSpec
@@ -335,8 +335,6 @@ noncomputable abbrev ddhOTProbFamily : ProtocolFamily 2 where
   Coins _ _ := DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)
   Out _ d := OTOut (F.Carrier d)
   protocol := F.ddhOTProbProtocol
-  world _ _ := noOracleWorld
-  functionality _ d := otFunctionality (F.Carrier d)
 
 /-- The words of a sender's view in `ddhOTProbProtocol` over `F.Carrier d`: the messages and branch
 keys as `F.encode d` words, and the five raw coin bit strings verbatim. -/
@@ -455,7 +453,7 @@ private noncomputable def ddhOTReceiverToDDHExact (Z : Environment F.ddhOTProbFa
 exact uniform exponents yields `ddhRealGame` of `ddhOTReceiverToDDHExact`, within `5 / 2 ^ n`. -/
 private theorem advantage_realGame_receiver_ddhRealGame_le (setup : ℕ → PMF F.Desc)
     (Z : Environment F.ddhOTProbFamily {1}) (n : ℕ) :
-    Game.advantage (F.ddhOTProbFamily.realGame setup {1} Z n)
+    Game.advantage (F.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {1} Z n)
       (F.ddhRealGame setup (F.ddhOTReceiverToDDHExact Z) n) ≤ 5 / 2 ^ n := by
   simp only [ProtocolFamily.realGame, ddhOTProbProtocol, Protocol.realJoint,
     evalWith_ddhOTProtocolWith, ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
@@ -481,7 +479,7 @@ private theorem advantage_realGame_receiver_ddhRealGame_le (setup : ℕ → PMF 
 `ddhOTReceiverSimOf` equals the random DDH game of `ddhOTReceiverToDDHExact`. -/
 private theorem idealGame_receiver_eq (setup : ℕ → PMF F.Desc)
     (Z : Environment F.ddhOTProbFamily {1}) (n : ℕ) :
-    F.ddhOTProbFamily.idealGame setup {1}
+    F.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (F.Carrier d)) setup {1}
         (fun n d => ddhOTReceiverSimOf (F.generator d) (F.order d) (F.sampleExpBits n d)
           (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))) Z n =
       F.ddhRandomGame setup (F.ddhOTReceiverToDDHExact Z) n := by
@@ -518,8 +516,8 @@ certified PPT simulator `ddhOTReceiverSimProb`, see `advantage_ddhOTProbReceiver
 `CslibFrontier/Crypto/Protocols/MPC/DDHOT/Simulators.lean`. -/
 theorem advantage_ddhOTReceiverGame_le (setup : ℕ → PMF F.Desc)
     (Z : Environment F.ddhOTProbFamily {1}) (n : ℕ) :
-    Game.advantage (F.ddhOTProbFamily.realGame setup {1} Z n)
-        (F.ddhOTProbFamily.idealGame setup {1}
+    Game.advantage (F.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {1} Z n)
+        (F.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (F.Carrier d)) setup {1}
           (fun n d => ddhOTReceiverSimOf (F.generator d) (F.order d) (F.sampleExpBits n d)
             (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))) Z n) ≤
       Game.advantage (F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n)

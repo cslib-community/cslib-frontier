@@ -50,11 +50,11 @@ open Turing.MultiTapeTM
 /-- One uniform oracle machine on a unary security parameter and an auxiliary word. -/
 @[fun_prop]
 def IsOraclePPT {Operation β : Type} [DecidableEq Operation] (output : β ↪ List Bool)
-    (program : ℕ → List Bool → WordOracleComp Operation β) : Prop :=
+    (program : ℕ → List Bool → FunctionOracleComp Operation β) : Prop :=
   IsOraclePPTOn (encProd encUnary encBits) output (fun input => program input.1 input.2)
 
 variable {Operation β : Type} [DecidableEq Operation] {output : β ↪ List Bool}
-  {program program' : ℕ → List Bool → WordOracleComp Operation β}
+  {program program' : ℕ → List Bool → FunctionOracleComp Operation β}
 
 /-- Expose the existing encoded-input contract. -/
 theorem IsOraclePPT.on (h : IsOraclePPT output program) :
@@ -125,7 +125,7 @@ theorem IsOraclePPT.run_interpret_preprocess_open {External Caller State : Type}
     {operationEncoding : Operation ↪ List Bool}
     {stateEncoding : State ↪ List Bool}
     {handler : Caller → Operation × List Bool → State →
-      WordOracleComp External (List Bool × State)}
+      FunctionOracleComp External (List Bool × State)}
     {prepare : Caller → ℕ × List Bool} {initial : Caller → State}
     {resources : Caller → List Bool → ℕ} (hprogram : IsOraclePPT output program)
     (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))
@@ -155,7 +155,7 @@ theorem IsOraclePPT.run_interpret_preprocess_open_of_polyBounded {External Calle
     {operationEncoding : Operation ↪ List Bool}
     {stateEncoding : State ↪ List Bool}
     {handler : Caller → Operation × List Bool → State →
-      WordOracleComp External (List Bool × State)}
+      FunctionOracleComp External (List Bool × State)}
     {prepare : Caller → ℕ × List Bool} {initial : Caller → State}
     {resources : Caller → List Bool → ℕ} (hprogram : IsOraclePPT output program)
     (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))

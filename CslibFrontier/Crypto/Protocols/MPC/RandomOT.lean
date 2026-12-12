@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -92,32 +93,6 @@ noncomputable def randomOTWorld (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
   simp only [randomOTWorld, randomOTDist, pmf_norm, bind_pure_comp, ProbComp.eval_uniform,
     PMF.uniformOfFintype_bind_map]
 
-private theorem isCostBounded_uniform_bind_iff (cost : ℕ → ℕ) (α : Type) [Fintype α] [Nonempty α]
-    {β : Type} (cont : α → ProbComp β) (n : ℕ) :
-    OracleComp.IsCostBounded cost (ProbComp.uniform α >>= cont) n ↔
-      cost (Fintype.card α - 1) ≤ n ∧
-        ∀ a : α, OracleComp.IsCostBounded cost (cont a) (n - cost (Fintype.card α - 1)) := by
-  let f : Fin (Fintype.card α - 1 + 1) → α := fun i =>
-    (Fintype.equivFin α).symm (Fin.cast (Nat.sub_add_cancel Fintype.card_pos) i)
-  have hf : Function.Surjective f :=
-    (Fintype.equivFin α).symm.surjective.comp
-      (Equiv.surjective (finCongr (Nat.sub_add_cancel Fintype.card_pos)))
-  have hbind : (ProbComp.uniform α >>= cont) =
-      (OracleComp.query (spec := unifSpec) (Fintype.card α - 1) >>= fun i => cont (f i)) := by
-    change PFunctor.FreeM.bind
-      (PFunctor.FreeM.map f (OracleComp.query (Fintype.card α - 1))) cont = _
-    rw [← PFunctor.FreeM.bind_pure_comp, PFunctor.FreeM.bind_eq_bind,
-      PFunctor.FreeM.bind_eq_bind, bind_assoc]
-    simp only [Function.comp_apply, pure_bind]
-  change OracleComp.IsCostBounded cost (ProbComp.uniform α >>= cont) n ↔ _
-  rw [hbind]
-  change OracleComp.IsCostBounded cost
-      (PFunctor.FreeM.liftBind (P := ⟨ℕ, unifSpec⟩) (Fintype.card α - 1) fun i => cont (f i)) n ↔ _
-  rw [OracleComp.IsCostBounded.liftBind_iff]
-  exact and_congr_right fun _ =>
-    (hf.forall (p := fun a =>
-      OracleComp.IsCostBounded cost (cont a) (n - cost (Fintype.card α - 1)))).symm
-
 /-- Exact generalized sampling cost of `randomOTWorld k R`: each oracle call draws once from
 `Fin k → Bool → R` (parameter `Fintype.card R ^ (2 * k) - 1`) and once from `Fin k → Bool`
 (parameter `2 ^ k - 1`), so a budget `n` suffices exactly when it covers both draws. -/
@@ -134,10 +109,10 @@ theorem isCostBounded_randomOTWorld_iff (cost : ℕ → ℕ) (k : ℕ) (R : Type
       OracleComp.IsCostBounded cost
         (ProbComp.uniform (Fin k → Bool) >>= fun b => pure (randomOTAnswer r b)) m) ↔
       cost (2 ^ k - 1) ≤ m := by
-    simp_rw [isCostBounded_uniform_bind_iff, hcard2]
+    simp_rw [ProbComp.isCostBounded_uniform_bind_iff, hcard2]
     exact ⟨fun h => (h (Classical.arbitrary _)).1, fun hle _ => ⟨hle, fun _ => .pure _ _⟩⟩
   dsimp only [randomOTWorld]
-  rw [isCostBounded_uniform_bind_iff, hcard1, hcont]
+  rw [ProbComp.isCostBounded_uniform_bind_iff, hcard1, hcont]
   omega
 
 /-- Exact unit-query threshold for `randomOTWorld k R`: regardless of `k` and `R`, each oracle

@@ -38,7 +38,7 @@ open Cslib.Crypto.Protocols.MPC.OTCommitment.Serial Turing.MultiTapeTM
 
 /-! ### 1. Complete-sender session state machine and malformed-opening boundaries -/
 
-private def commands : List (SenderOperation × List Bool) → WordOracleComp SenderOperation Unit
+private def commands : List (SenderOperation × List Bool) → FunctionOracleComp SenderOperation Unit
   | [] => pure ()
   | request :: rest => do
       let _ ← ProbOracleComp.query request

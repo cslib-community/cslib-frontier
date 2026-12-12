@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Cslib.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
+import CslibFrontier.Foundations.Data.Nat.Clog
 
 /-!
 # Subexponential bounds on natural-valued functions
@@ -92,8 +93,7 @@ protected theorem id : SubexponentiallyBounded (fun n => n) := by
   intro c
   filter_upwards [Nat.eventually_mul_log_le (2 * c) one_lt_two,
     eventually_ge_atTop (2 * c)] with n hlog hn
-  have hclog : Nat.clog 2 (n + 1) ≤ Nat.log 2 n + 1 :=
-    (Nat.clog_le_iff_le_pow one_lt_two).mpr (Nat.lt_pow_succ_log_self one_lt_two n)
+  have hclog := Nat.clog_two_succ_le_log_succ n
   have hmul := Nat.mul_le_mul_left c hclog
   nlinarith
 

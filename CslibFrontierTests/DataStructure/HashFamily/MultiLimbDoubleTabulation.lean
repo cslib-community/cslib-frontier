@@ -134,11 +134,11 @@ theorem sample_twoLimb_kWise_nonvacuous :
     let s64 : Memory.State := { mem := fun _ => 0, frontier := 8 + space 64 1 8 34 34 }
     MultiLimbPre 64 ⟨sampleHp64, 8, 1, 1, 2, 50⟩ s64 ∧
     (PMF.uniformOfFintype (Seed 4 1 8 34 34)).toOuterMeasure
-      {θ | ¬ GoodTop 16 4 4 1 8 34 (2 * 2) W_set θ.1 θ.top} ≤ (5 : ℝ≥0∞) / 32 ∧
+      {θ | ¬ GoodTop 16 4 4 1 8 34 (2 * 2) W_set θ.alpha θ.top} ≤ (5 : ℝ≥0∞) / 32 ∧
     ∃ α T₁, GoodTop 16 4 4 1 8 34 (2 * 2) W_set α T₁ ∧
       IsKWiseIndependentHash 2
         (fun (T₂ : DoubleTabBotSeed 8 34 34) (u : W_set) =>
-          evalMultiLimb 16 4 4 1 8 34 1 2 50 (by norm_num) (α, T₁, T₂) u.val) := by
+          evalMultiLimb 16 4 4 1 8 34 1 2 50 (by norm_num) ⟨α, T₁, T₂⟩ u.val) := by
   intro W_set s64
   have hpre64 : MultiLimbPre 64 ⟨sampleHp64, 8, 1, 1, 2, 50⟩ s64 := by
     refine ⟨sampleHp64_hashEnv, by decide, by decide, by decide, ?_, ?_⟩
@@ -157,7 +157,7 @@ theorem sample_twoLimb_kWise_nonvacuous :
     dsimp only [doubleTabCodeBound]
     norm_num
   have hprob : (PMF.uniformOfFintype (Seed 4 1 8 34 34)).toOuterMeasure
-      {θ | ¬ GoodTop 16 4 4 1 8 34 (2 * 2) W_set θ.1 θ.top} ≤ (5 : ℝ≥0∞) / 32 := by
+      {θ | ¬ GoodTop 16 4 4 1 8 34 (2 * 2) W_set θ.alpha θ.top} ≤ (5 : ℝ≥0∞) / 32 := by
     refine hle.trans ?_
     rw [hW, hcb]
     have ht1 : (((2 * (2 - 1) : ℕ) : ℝ≥0∞) / (2 : ℝ≥0∞) ^ 4) = (4 : ℝ≥0∞) / 32 := by
@@ -181,10 +181,10 @@ theorem sample_twoLimb_kWise_nonvacuous :
     rw [ht1, ht2, ← ENNReal.add_div]
     norm_num
   refine ⟨hpre64, hprob, ?_⟩
-  have hex : ∃ θ : Seed 4 1 8 34 34, GoodTop 16 4 4 1 8 34 (2 * 2) W_set θ.1 θ.top := by
+  have hex : ∃ θ : Seed 4 1 8 34 34, GoodTop 16 4 4 1 8 34 (2 * 2) W_set θ.alpha θ.top := by
     by_contra hall
     push Not at hall
-    have huniv : {θ : Seed 4 1 8 34 34 | ¬ GoodTop 16 4 4 1 8 34 (2 * 2) W_set θ.1 θ.top} =
+    have huniv : {θ : Seed 4 1 8 34 34 | ¬ GoodTop 16 4 4 1 8 34 (2 * 2) W_set θ.alpha θ.top} =
         Set.univ := Set.eq_univ_of_forall hall
     rw [huniv, PMF.toOuterMeasure_apply, Set.indicator_univ, PMF.tsum_coe] at hprob
     have hlt : ((5 : ℝ≥0∞) / 32) < 1 := by
@@ -192,7 +192,7 @@ theorem sample_twoLimb_kWise_nonvacuous :
       norm_num
     exact not_lt_of_ge hprob hlt
   obtain ⟨θ, hgood⟩ := hex
-  exact ⟨θ.1, θ.top, hgood,
+  exact ⟨θ.alpha, θ.top, hgood,
     isKWiseIndependentHash_evalMultiLimb_of_goodTop (by decide) (by norm_num) (by decide)
       (by decide) hgood⟩
 
