@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Protocols.MPC.NoOracle
 import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.RestrictSupport
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.SumRing
@@ -35,8 +36,8 @@ and a bridge to two-party point-to-point protocols in `Cslib.Crypto.Protocols.MP
 
 Compared to the full results of [Cleve1986], this module proves the unconditional two-party
 `r`-message single-message fail-stop step with approximate honest agreement: it does not yet
-formalize the multiparty `n = 2t` / `⌈n / 2⌉` reduction or certify Turing-machine / `IsPPT`
-running times for the aborting strategies (`#12939`).
+define operational quit-message execution semantics, formalize the multiparty `n = 2t` / `⌈n / 2⌉`
+reduction, or certify Turing-machine / `IsPPT` running times for the aborting strategies (`#12939`).
 
 A `TwoPartyCoinFlip r` models `r` sequential single-message rounds over independent finite private
 coin distributions `coins₀ : PMF Coins₀` and `coins₁ : PMF Coins₁`, equipped with **abstract
@@ -165,30 +166,6 @@ private theorem probComp_eval_support_finite {α : Type} (p : ProbComp α) :
   | query_bind k cont ih =>
     rw [OracleComp.support, OracleComp.supportWith_freeMBind, OracleComp.supportWith_query]
     simpa only [Set.biUnion_univ] using Set.finite_iUnion ih
-
-private noncomputable def pmfOnSupport {α : Type*} (μ : PMF α) :
-    PMF {a // a ∈ μ.support} :=
-  ⟨fun x => μ x.val, by
-    have h := μ.hasSum_coe_one
-    rw [← hasSum_subtype_iff_of_support_subset (s := μ.support) (by simp)] at h
-    exact h⟩
-
-private theorem map_val_pmfOnSupport {α : Type*} (μ : PMF α) :
-    (pmfOnSupport μ).map Subtype.val = μ := by
-  classical
-  ext a
-  rw [PMF.map_apply]
-  by_cases ha : a ∈ μ.support
-  · rw [tsum_eq_single ⟨a, ha⟩]
-    · simp only [↓reduceIte]
-      rfl
-    · intro x hx
-      have hne : a ≠ x.val := fun h => hx (Subtype.ext h.symm)
-      simp [hne]
-  · rw [(PMF.apply_eq_zero_iff μ a).mpr ha]
-    refine (tsum_congr fun x => ?_).trans tsum_zero
-    have hne : a ≠ x.val := fun h => ha (h ▸ x.property)
-    simp [hne]
 
 /-! ### Abstract backup tables with invariants -/
 
@@ -400,8 +377,8 @@ noncomputable def ofProbComp {α β : Type} (samp₀ : ProbComp α) (samp₁ : P
   Coins₁ := {c : β // c ∈ (ProbComp.eval samp₁).support}
   fintypeCoins₀ := (probComp_eval_support_finite samp₀).fintype
   fintypeCoins₁ := (probComp_eval_support_finite samp₁).fintype
-  coins₀ := pmfOnSupport (ProbComp.eval samp₀)
-  coins₁ := pmfOnSupport (ProbComp.eval samp₁)
+  coins₀ := restrictSupport (ProbComp.eval samp₀)
+  coins₁ := restrictSupport (ProbComp.eval samp₁)
   sender := sender
   out₀ t c := out₀ t (c.1.val, c.2.val)
   out₁ t c := out₁ t (c.1.val, c.2.val)
@@ -421,10 +398,10 @@ private theorem map_val_jointCoins_ofProbComp {α β : Type}
         (fun c => (c.1.val, c.2.val)) =
       (ProbComp.eval samp₀).bind fun c₀ => (ProbComp.eval samp₁).map (c₀, ·) := by
   simp only [jointCoins, ofProbComp, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  conv_rhs => rw [← map_val_pmfOnSupport (ProbComp.eval samp₀), PMF.bind_map]
+  conv_rhs => rw [← restrictSupport_map_val (ProbComp.eval samp₀), PMF.bind_map]
   refine congrArg (PMF.bind _) (funext fun c₀ => ?_)
   dsimp only [Function.comp_def]
-  conv_rhs => rw [← map_val_pmfOnSupport (ProbComp.eval samp₁), PMF.map_comp]
+  conv_rhs => rw [← restrictSupport_map_val (ProbComp.eval samp₁), PMF.map_comp]
   rfl
 
 /-- `honestProb` of `ofProbComp` equals the probability of `out₀ (Fin.last r)` under the product

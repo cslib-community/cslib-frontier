@@ -34,9 +34,11 @@ backup tables and the causal `PrefixBackup` bridge for `MPC.Protocol 2 noOracleS
   bias against every strategy, witnessing sharpness of `δ < 1 / 2` / `δ < p < 1 - δ`.
 * Constant-output protocols (`p = 0` and `p = 1`) showing the `δ < p` and `p < 1 - δ` hypotheses
   of `not_exists_perfectly_fair_twoParty_coinFlip` are essential, plus the `r = 0` boundary.
-* The 2-message sequential XOR example realized as `MPC.Protocol 2 noOracleSpec` with
-  `PrefixBackup` over both `Bool` coins and infinite-type `List Bool` coins (exercising the
-  finite-support `ofProbComp` bridge without `[Finite (Coins i)]`).
+* The 2-message sequential XOR example realized both directly via `TwoPartyCoinFlip.ofProbComp`
+  (checking `honestProb_ofProbComp`, `disagreeProb_ofProbComp`, and `abortProb_ofProbComp` on
+  `List Bool` coins) and as a parameterized `MPC.Protocol 2 noOracleSpec` with `PrefixBackup`
+  over both `Bool` and infinite-type `List Bool` coins (asserting `agree = 1` without
+  `[Finite (Coins i)]`).
 * A self-message schedule boundary showing `hneq` is needed to rule out sender fallback changes
   under `PrefixBackup.step_const_of_ne_receiver`.
 -/
@@ -65,8 +67,17 @@ private noncomputable def seqXorCoinFlip : TwoPartyCoinFlip 2 where
     · simp at hs
     · rfl
 
-private theorem uniform_bool_prod_toReal (c : Bool × Bool) :
-    (uniformOfFintype Bool c.1 * uniformOfFintype Bool c.2).toReal = 1 / 4 := by
+private theorem sum_const_mass {α β : Type*} [Fintype α] [Fintype β]
+    (μ : PMF α) (ν : PMF β) (m : ℝ) (hm : ∀ a b, (μ a * ν b).toReal = m)
+    (f : α × β → ℝ) :
+    ∑ c : α × β, (μ c.1 * ν c.2).toReal * f c = m * ∑ a : α, ∑ b : β, f (a, b) := by
+  rw [Fintype.sum_prod_type, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun a _ => ?_
+  rw [Finset.mul_sum]
+  exact Finset.sum_congr rfl fun b _ => by rw [hm a b]
+
+private theorem uniform_bool_prod_toReal (a b : Bool) :
+    (uniformOfFintype Bool a * uniformOfFintype Bool b).toReal = 1 / 4 := by
   rw [ENNReal.toReal_mul]
   simp
   norm_num
@@ -84,27 +95,27 @@ example :
   have hprob : seqXorCoinFlip.honestProb = 1 / 2 := by
     rw [TwoPartyCoinFlip.honestProb_eq]
     simp_rw [TwoPartyCoinFlip.jointCoins_apply]
-    change ∑ c : Bool × Bool,
-      (uniformOfFintype Bool c.1 * uniformOfFintype Bool c.2).toReal *
-        (if c.1 ^^ c.2 then 1 else 0) = 1 / 2
-    simp_rw [uniform_bool_prod_toReal]
-    simp [Fintype.sum_prod_type]
+    refine (sum_const_mass (uniformOfFintype Bool) (uniformOfFintype Bool) (1 / 4)
+      uniform_bool_prod_toReal _).trans ?_
+    simp only [seqXorCoinFlip, Fintype.sum_bool]
     norm_num
   have hdis : seqXorCoinFlip.disagreeProb = 0 :=
     seqXorCoinFlip.disagreeProb_eq_zero_of_agreement fun _ _ _ _ => rfl
   have habort : seqXorCoinFlip.abortProb (.condAbort 1 false) = 3 / 4 := by
     rw [TwoPartyCoinFlip.abortProb_eq]
     simp_rw [TwoPartyCoinFlip.jointCoins_apply]
-    change ∑ c : Bool × Bool,
-      (uniformOfFintype Bool c.1 * uniformOfFintype Bool c.2).toReal *
-        (if (if (c.1 ^^ c.2) = false then c.1 else c.1 ^^ c.2) then 1 else 0) = 3 / 4
-    simp_rw [uniform_bool_prod_toReal]
-    simp [Fintype.sum_prod_type]
+    refine (sum_const_mass (uniformOfFintype Bool) (uniformOfFintype Bool) (1 / 4)
+      uniform_bool_prod_toReal _).trans ?_
+    simp only [seqXorCoinFlip, TwoPartyCoinFlip.abortOut, Fintype.sum_bool]
     norm_num
   have hbias : seqXorCoinFlip.honestBias (.condAbort 1 false) = 1 / 4 := by
     rw [TwoPartyCoinFlip.honestBias_eq, habort, hprob]
     norm_num
-  exact ⟨hprob, hdis, hbias, by norm_num, by rw [hbias]; norm_num, by rw [hbias]; norm_num⟩
+  refine ⟨hprob, hdis, hbias, by norm_num, ?_, ?_⟩
+  · rw [hbias]
+    norm_num
+  · rw [hbias]
+    norm_num
 
 private noncomputable def andCoinFlip : TwoPartyCoinFlip 2 where
   Coins₀ := Bool
@@ -134,23 +145,22 @@ example :
   have hprob : andCoinFlip.honestProb = 1 / 4 := by
     rw [TwoPartyCoinFlip.honestProb_eq]
     simp_rw [TwoPartyCoinFlip.jointCoins_apply]
-    change ∑ c : Bool × Bool,
-      (uniformOfFintype Bool c.1 * uniformOfFintype Bool c.2).toReal *
-        (if c.1 && c.2 then 1 else 0) = 1 / 4
-    simp_rw [uniform_bool_prod_toReal]
-    simp [Fintype.sum_prod_type]
+    refine (sum_const_mass (uniformOfFintype Bool) (uniformOfFintype Bool) (1 / 4)
+      uniform_bool_prod_toReal _).trans ?_
+    simp only [andCoinFlip, Fintype.sum_bool]
+    norm_num
   have habort : andCoinFlip.abortProb (.abortInitial 0) = 1 / 2 := by
     rw [TwoPartyCoinFlip.abortProb_eq]
     simp_rw [TwoPartyCoinFlip.jointCoins_apply]
-    change ∑ c : Bool × Bool,
-      (uniformOfFintype Bool c.1 * uniformOfFintype Bool c.2).toReal *
-        (if c.2 then 1 else 0) = 1 / 2
-    simp_rw [uniform_bool_prod_toReal]
-    simp [Fintype.sum_prod_type]
+    refine (sum_const_mass (uniformOfFintype Bool) (uniformOfFintype Bool) (1 / 4)
+      uniform_bool_prod_toReal _).trans ?_
+    simp only [andCoinFlip, TwoPartyCoinFlip.abortOut, Fintype.sum_bool]
     norm_num
-  refine ⟨hprob, by rw [hprob]; norm_num, ?_⟩
-  rw [TwoPartyCoinFlip.honestBias_eq, habort, hprob]
-  norm_num
+  refine ⟨hprob, ?_, ?_⟩
+  · rw [hprob]
+    norm_num
+  · rw [TwoPartyCoinFlip.honestBias_eq, habort, hprob]
+    norm_num
 
 private noncomputable def noisyXorCoinFlip : TwoPartyCoinFlip 2 where
   Coins₀ := Bool × Bool
@@ -172,8 +182,8 @@ private noncomputable def noisyXorCoinFlip : TwoPartyCoinFlip 2 where
     · simp at hs
     · rfl
 
-private theorem uniform_pair_bool_toReal (c : (Bool × Bool) × Bool) :
-    (uniformOfFintype (Bool × Bool) c.1 * uniformOfFintype Bool c.2).toReal = 1 / 8 := by
+private theorem uniform_pair_bool_toReal (a : Bool × Bool) (b : Bool) :
+    (uniformOfFintype (Bool × Bool) a * uniformOfFintype Bool b).toReal = 1 / 8 := by
   rw [ENNReal.toReal_mul]
   simp
   norm_num
@@ -189,35 +199,29 @@ example :
   have hprob : noisyXorCoinFlip.honestProb = 1 / 2 := by
     rw [TwoPartyCoinFlip.honestProb_eq]
     simp_rw [TwoPartyCoinFlip.jointCoins_apply]
-    change ∑ c : (Bool × Bool) × Bool,
-      (uniformOfFintype (Bool × Bool) c.1 * uniformOfFintype Bool c.2).toReal *
-        (if (if c.1.2 && c.1.1 then !(c.1.1 ^^ c.2) else c.1.1 ^^ c.2) then 1 else 0) = 1 / 2
-    simp_rw [uniform_pair_bool_toReal]
-    simp [Fintype.sum_prod_type]
+    refine (sum_const_mass (uniformOfFintype (Bool × Bool)) (uniformOfFintype Bool) (1 / 8)
+      uniform_pair_bool_toReal _).trans ?_
+    simp only [noisyXorCoinFlip, Fintype.sum_prod_type, Fintype.sum_bool]
     norm_num
   have hdis : noisyXorCoinFlip.disagreeProb = 1 / 4 := by
     rw [TwoPartyCoinFlip.disagreeProb_eq]
     simp_rw [TwoPartyCoinFlip.jointCoins_apply]
-    change ∑ c : (Bool × Bool) × Bool,
-      (uniformOfFintype (Bool × Bool) c.1 * uniformOfFintype Bool c.2).toReal *
-        (if (if c.1.2 && c.1.1 then !(c.1.1 ^^ c.2) else c.1.1 ^^ c.2) ≠ (c.1.1 ^^ c.2)
-          then 1 else 0) = 1 / 4
-    simp_rw [uniform_pair_bool_toReal]
-    simp [Fintype.sum_prod_type]
+    refine (sum_const_mass (uniformOfFintype (Bool × Bool)) (uniformOfFintype Bool) (1 / 8)
+      uniform_pair_bool_toReal _).trans ?_
+    simp only [noisyXorCoinFlip, Fintype.sum_prod_type, Fintype.sum_bool]
     norm_num
   have habort : noisyXorCoinFlip.abortProb (.condAbort 1 false) = 5 / 8 := by
     rw [TwoPartyCoinFlip.abortProb_eq]
     simp_rw [TwoPartyCoinFlip.jointCoins_apply]
-    change ∑ c : (Bool × Bool) × Bool,
-      (uniformOfFintype (Bool × Bool) c.1 * uniformOfFintype Bool c.2).toReal *
-        (if (if (c.1.1 ^^ c.2) = false then c.1.1
-          else if c.1.2 && c.1.1 then !(c.1.1 ^^ c.2) else c.1.1 ^^ c.2) then 1 else 0) = 5 / 8
-    simp_rw [uniform_pair_bool_toReal]
-    simp [Fintype.sum_prod_type]
+    refine (sum_const_mass (uniformOfFintype (Bool × Bool)) (uniformOfFintype Bool) (1 / 8)
+      uniform_pair_bool_toReal _).trans ?_
+    simp only [noisyXorCoinFlip, TwoPartyCoinFlip.abortOut, Fintype.sum_prod_type, Fintype.sum_bool]
     norm_num
-  refine ⟨hprob, hdis, by rw [hdis]; norm_num, ?_⟩
-  rw [habort]
-  norm_num
+  refine ⟨hprob, hdis, ?_, ?_⟩
+  · rw [hdis]
+    norm_num
+  · rw [habort]
+    norm_num
 
 private noncomputable def tightZeroRoundFlip : TwoPartyCoinFlip 0 where
   Coins₀ := Bool × Bool
@@ -225,9 +229,9 @@ private noncomputable def tightZeroRoundFlip : TwoPartyCoinFlip 0 where
   coins₀ := uniformOfFintype (Bool × Bool)
   coins₁ := PMF.pure ()
   sender t := t.elim0
-  out₀ _ c := c.1.1 || c.1.2
+  out₀ _ := fun ((a, b), _) => a || b
   out₁ _ _ := true
-  out₀_zero_indep := ⟨fun c₀ => c₀.1 || c₀.2, fun _ _ => rfl⟩
+  out₀_zero_indep := ⟨fun (a, b) => a || b, fun _ _ => rfl⟩
   out₁_zero_indep := ⟨fun _ => true, fun _ _ => rfl⟩
   out₀_step_const t := t.elim0
   out₁_step_const t := t.elim0
@@ -242,27 +246,24 @@ example :
       tightZeroRoundFlip.honestProb = 1 - tightZeroRoundFlip.disagreeProb ∧
       (1 / 2 - tightZeroRoundFlip.disagreeProb) / (2 * 0 + 1 : ℝ) =
         |tightZeroRoundFlip.abortProb (.abortInitial 1) - 1 / 2| := by
-  have hmass (c : (Bool × Bool) × Unit) :
-      (uniformOfFintype (Bool × Bool) c.1 * PMF.pure () c.2).toReal = 1 / 4 := by
+  have hmass (a : Bool × Bool) (b : Unit) :
+      (uniformOfFintype (Bool × Bool) a * PMF.pure () b).toReal = 1 / 4 := by
     rw [ENNReal.toReal_mul]
     simp
   have hprob : tightZeroRoundFlip.honestProb = 3 / 4 := by
     rw [TwoPartyCoinFlip.honestProb_eq]
     simp_rw [TwoPartyCoinFlip.jointCoins_apply]
-    change ∑ c : (Bool × Bool) × Unit,
-      (uniformOfFintype (Bool × Bool) c.1 * PMF.pure () c.2).toReal *
-        (if c.1.1 || c.1.2 then 1 else 0) = 3 / 4
-    simp_rw [hmass]
-    simp [Fintype.sum_prod_type]
+    refine (sum_const_mass (uniformOfFintype (Bool × Bool)) (PMF.pure ()) (1 / 4)
+      hmass _).trans ?_
+    simp only [tightZeroRoundFlip, Fintype.sum_prod_type, Fintype.sum_bool, Fintype.sum_unique]
     norm_num
   have hdis : tightZeroRoundFlip.disagreeProb = 1 / 4 := by
     rw [TwoPartyCoinFlip.disagreeProb_eq]
     simp_rw [TwoPartyCoinFlip.jointCoins_apply]
-    change ∑ c : (Bool × Bool) × Unit,
-      (uniformOfFintype (Bool × Bool) c.1 * PMF.pure () c.2).toReal *
-        (if (c.1.1 || c.1.2) ≠ true then 1 else 0) = 1 / 4
-    simp_rw [hmass]
-    simp [Fintype.sum_prod_type]
+    refine (sum_const_mass (uniformOfFintype (Bool × Bool)) (PMF.pure ()) (1 / 4)
+      hmass _).trans ?_
+    simp only [tightZeroRoundFlip, Fintype.sum_prod_type, Fintype.sum_bool, Fintype.sum_unique]
+    norm_num
   have habort : tightZeroRoundFlip.abortProb (.abortInitial 1) = 3 / 4 := by
     rw [TwoPartyCoinFlip.abortProb_eq]
     rw [TwoPartyCoinFlip.honestProb_eq] at hprob
@@ -297,27 +298,24 @@ example (r : ℕ) :
   have hprob : (indepFairCoinFlip r).honestProb = 1 / 2 := by
     rw [TwoPartyCoinFlip.honestProb_eq]
     simp_rw [TwoPartyCoinFlip.jointCoins_apply]
-    change ∑ c : Bool × Bool,
-      (uniformOfFintype Bool c.1 * uniformOfFintype Bool c.2).toReal *
-        (if c.1 then 1 else 0) = 1 / 2
-    simp_rw [uniform_bool_prod_toReal]
-    simp [Fintype.sum_prod_type]
+    refine (sum_const_mass (uniformOfFintype Bool) (uniformOfFintype Bool) (1 / 4)
+      uniform_bool_prod_toReal _).trans ?_
+    simp only [indepFairCoinFlip, Fintype.sum_bool]
     norm_num
   have hprob₁ :
       ∑ c : Bool × Bool,
         (uniformOfFintype Bool c.1 * uniformOfFintype Bool c.2).toReal *
           (if c.2 then 1 else 0) = 1 / 2 := by
-    simp_rw [uniform_bool_prod_toReal]
-    simp [Fintype.sum_prod_type]
+    refine (sum_const_mass (uniformOfFintype Bool) (uniformOfFintype Bool) (1 / 4)
+      uniform_bool_prod_toReal _).trans ?_
+    simp only [Fintype.sum_bool]
     norm_num
   have hdis : (indepFairCoinFlip r).disagreeProb = 1 / 2 := by
     rw [TwoPartyCoinFlip.disagreeProb_eq]
     simp_rw [TwoPartyCoinFlip.jointCoins_apply]
-    change ∑ c : Bool × Bool,
-      (uniformOfFintype Bool c.1 * uniformOfFintype Bool c.2).toReal *
-        (if c.1 ≠ c.2 then 1 else 0) = 1 / 2
-    simp_rw [uniform_bool_prod_toReal]
-    simp [Fintype.sum_prod_type]
+    refine (sum_const_mass (uniformOfFintype Bool) (uniformOfFintype Bool) (1 / 4)
+      uniform_bool_prod_toReal _).trans ?_
+    simp only [indepFairCoinFlip, Fintype.sum_bool]
     norm_num
   have habort (strat : AbortStrategy r) : (indepFairCoinFlip r).abortProb strat = 1 / 2 := by
     rw [TwoPartyCoinFlip.abortProb_eq]
@@ -392,36 +390,37 @@ example (r : ℕ) :
 private abbrev seqXorSchedule : Schedule 2 noOracleSpec :=
   [.message 0 1 Bool, .message 1 0 Bool]
 
-private noncomputable def seqXorMpcProtocol :
-    Protocol 2 noOracleSpec seqXorSchedule (fun _ => Unit) (fun _ => Bool) (fun _ => Bool) where
-  sampleCoins _ := ProbComp.uniform Bool
+private noncomputable def seqXorProtocol (Coin : Type) (samp : ProbComp Coin) (bit : Coin → Bool) :
+    Protocol 2 noOracleSpec seqXorSchedule (fun _ => Unit) (fun _ => Coin) (fun _ => Bool) where
+  sampleCoins _ := samp
   steps :=
-    .message (fun (_, c₀) => c₀)
-      (.message (fun ((_, c₁), _) => c₁)
+    .message (fun (_, c₀) => bit c₀)
+      (.message (fun ((_, c₁), _) => bit c₁)
         (.done fun i st =>
           match i with
           | 0 =>
             let (((_, c₀), _), r₁) := st
-            c₀ ^^ r₁ rfl
+            bit c₀ ^^ r₁ rfl
           | 1 =>
             let (((_, c₁), r₀), _) := st
-            r₀ rfl ^^ c₁))
+            r₀ rfl ^^ bit c₁))
 
-private def seqXorPrefixBackup : PrefixBackup seqXorMpcProtocol where
+private def seqXorBackup (Coin : Type) (samp : ProbComp Coin) (bit : Coin → Bool) :
+    PrefixBackup (seqXorProtocol Coin samp bit) where
   eval i t v :=
     match i, t, v with
-    | 0, ⟨0, _⟩, v => v.coins
-    | 0, ⟨1, _⟩, v => v.coins
+    | 0, ⟨0, _⟩, v => bit v.coins
+    | 0, ⟨1, _⟩, v => bit v.coins
     | 0, ⟨2, _⟩, v =>
       let (_, r₁, ()) := v.received
-      v.coins ^^ r₁ rfl
-    | 1, ⟨0, _⟩, v => v.coins
+      bit v.coins ^^ r₁ rfl
+    | 1, ⟨0, _⟩, v => bit v.coins
     | 1, ⟨1, _⟩, v =>
       let (r₀, ()) := v.received
-      r₀ rfl ^^ v.coins
+      r₀ rfl ^^ bit v.coins
     | 1, ⟨2, _⟩, v =>
       let (r₀, _, ()) := v.received
-      r₀ rfl ^^ v.coins
+      r₀ rfl ^^ bit v.coins
   step_const_of_ne_receiver i t v hne := by
     fin_cases i <;> fin_cases t
     · rfl
@@ -431,25 +430,75 @@ private def seqXorPrefixBackup : PrefixBackup seqXorMpcProtocol where
   final_eq i v := by
     fin_cases i <;> rfl
 
+/-- Direct external witness for `TwoPartyCoinFlip.ofProbComp` and its three transport lemmas
+(`honestProb_ofProbComp`, `disagreeProb_ofProbComp`, `abortProb_ofProbComp`) on infinite-type
+`List Bool` coins. -/
+example :
+    let samp : ProbComp (List Bool) := (fun b => [b]) <$> ProbComp.uniform Bool
+    let P := TwoPartyCoinFlip.ofProbComp (r := 2) samp samp ![0, 1]
+      ![fun (c₀, _) => c₀.headD false, fun (c₀, _) => c₀.headD false,
+        fun (c₀, c₁) => c₀.headD false ^^ c₁.headD false]
+      ![fun (_, c₁) => c₁.headD false,
+        fun (c₀, c₁) => c₀.headD false ^^ c₁.headD false,
+        fun (c₀, c₁) => c₀.headD false ^^ c₁.headD false]
+      ⟨fun c₀ => c₀.headD false, fun _ _ => rfl⟩
+      ⟨fun c₁ => c₁.headD false, fun _ _ => rfl⟩
+      (fun t hs _ => by
+        fin_cases t
+        · rfl
+        · simp at hs)
+      (fun t hs _ => by
+        fin_cases t
+        · simp at hs
+        · rfl)
+    P.honestProb = 1 / 2 ∧
+      P.disagreeProb = 0 ∧
+      P.abortProb (.condAbort 1 false) = 3 / 4 := by
+  intro samp P
+  have hprod : ((ProbComp.eval samp).bind fun c₀ => (ProbComp.eval samp).map (c₀, ·)) =
+      (uniformOfFintype Bool).bind fun b₀ =>
+        (uniformOfFintype Bool).map fun b₁ => ([b₀], [b₁]) := by
+    simp only [samp, ProbComp.eval_map, ProbComp.eval_uniform, pmf_norm]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [TwoPartyCoinFlip.honestProb_ofProbComp, hprod, PMF.map_bind, bind_apply_toReal]
+    simp_rw [PMF.map_comp, map_apply_toReal]
+    change ∑ b₀ : Bool, (uniformOfFintype Bool b₀).toReal *
+      ∑ b₁ : Bool, (if true = (b₀ ^^ b₁) then (uniformOfFintype Bool b₁).toReal else 0) = 1 / 2
+    simp
+    norm_num
+  · rw [TwoPartyCoinFlip.disagreeProb_ofProbComp, hprod, PMF.map_bind, bind_apply_toReal]
+    simp_rw [PMF.map_comp, map_apply_toReal]
+    change ∑ b₀ : Bool, (uniformOfFintype Bool b₀).toReal *
+      ∑ b₁ : Bool, (if true = decide ((b₀ ^^ b₁) ≠ (b₀ ^^ b₁)) then
+        (uniformOfFintype Bool b₁).toReal else 0) = 0
+    simp
+  · rw [TwoPartyCoinFlip.abortProb_ofProbComp, hprod, PMF.map_bind, bind_apply_toReal]
+    simp_rw [PMF.map_comp, map_apply_toReal]
+    change ∑ b₀ : Bool, (uniformOfFintype Bool b₀).toReal *
+      ∑ b₁ : Bool, (if true = (if (b₀ ^^ b₁) = false then b₀ else b₀ ^^ b₁) then
+        (uniformOfFintype Bool b₁).toReal else 0) = 3 / 4
+    simp
+    norm_num
+
 /-- Concrete `MPC.Protocol 2 noOracleSpec` witness via a 2-message sequential XOR protocol sending
 both sampled bits in the clear: no self-messages, `disagreeProb = 0`, honest output probability
 `1 / 2`, and post-abort bias `1 / 4` on the evaluated view law. -/
 example :
+    let proto := seqXorProtocol Bool (ProbComp.uniform Bool) id
+    let backup := seqXorBackup Bool (ProbComp.uniform Bool) id
     ∃ hneq : ∀ t : Fin seqXorSchedule.length,
         roundSender (seqXorSchedule.get t) ≠ roundReceiver (seqXorSchedule.get t),
-      (twoPartyCoinFlipOfMpcProtocol seqXorMpcProtocol seqXorPrefixBackup hneq).honestProb =
-          1 / 2 ∧
-        (twoPartyCoinFlipOfMpcProtocol seqXorMpcProtocol seqXorPrefixBackup hneq).disagreeProb =
-          0 ∧
-        |(((seqXorMpcProtocol.evalWith noOracleWorld (fun _ => ())).map
-            fun res =>
-              seqXorPrefixBackup.abortOutOfViews (.condAbort 1 false) res.1) true).toReal -
+      (twoPartyCoinFlipOfMpcProtocol proto backup hneq).honestProb = 1 / 2 ∧
+        (twoPartyCoinFlipOfMpcProtocol proto backup hneq).disagreeProb = 0 ∧
+        |(((proto.evalWith noOracleWorld (fun _ => ())).map
+            fun res => backup.abortOutOfViews (.condAbort 1 false) res.1) true).toReal -
           1 / 2| = 1 / 4 := by
+  intro proto backup
   have hneq : ∀ t : Fin seqXorSchedule.length,
       roundSender (seqXorSchedule.get t) ≠ roundReceiver (seqXorSchedule.get t) := by
     intro t
     fin_cases t <;> decide
-  have heval : seqXorMpcProtocol.evalWith noOracleWorld (fun _ => ()) =
+  have heval : proto.evalWith noOracleWorld (fun _ => ()) =
       (uniformOfFintype Bool).bind fun c₀ =>
         (uniformOfFintype Bool).map fun c₁ =>
           let coins : (i : Fin 2) → Bool := Fin.cons c₀ (Fin.cons c₁ fun i => i.elim0)
@@ -459,12 +508,12 @@ example :
             Round.deliverMessage c₁
           let views : (i : Fin 2) → PartyView (fun _ => Unit) (fun _ => Bool) seqXorSchedule i :=
             fun i => ⟨(), coins i, (r0 i, r1 i, ())⟩
-          (views, fun i => seqXorMpcProtocol.outputOfView i (views i)) := by
+          (views, fun i => proto.outputOfView i (views i)) := by
     rw [Protocol.evalWith_eq]
-    simp only [seqXorMpcProtocol, OracleComp.pi_succ, OracleComp.pi_zero,
+    simp only [proto, seqXorProtocol, OracleComp.pi_succ, OracleComp.pi_zero,
       ProbComp.eval_uniform, Steps.evalWith_message, Steps.evalWith_done, pmf_norm]
     rfl
-  let P := twoPartyCoinFlipOfMpcProtocol seqXorMpcProtocol seqXorPrefixBackup hneq
+  let P := twoPartyCoinFlipOfMpcProtocol proto backup hneq
   have hprob : P.honestProb = 1 / 2 := by
     rw [honestProb_twoPartyCoinFlipOfMpcProtocol, heval, PMF.map_bind, bind_apply_toReal]
     simp_rw [PMF.map_comp, map_apply_toReal]
@@ -479,9 +528,8 @@ example :
       ∑ c₁ : Bool, (if true = decide (c₀ ^^ c₁ ≠ c₀ ^^ c₁) then
         (uniformOfFintype Bool c₁).toReal else 0) = 0
     simp
-  have habort : (((seqXorMpcProtocol.evalWith noOracleWorld (fun _ => ())).map
-      fun res => seqXorPrefixBackup.abortOutOfViews (.condAbort 1 false) res.1) true).toReal =
-      3 / 4 := by
+  have habort : (((proto.evalWith noOracleWorld (fun _ => ())).map
+      fun res => backup.abortOutOfViews (.condAbort 1 false) res.1) true).toReal = 3 / 4 := by
     rw [heval, PMF.map_bind, bind_apply_toReal]
     simp_rw [PMF.map_comp, map_apply_toReal]
     change ∑ c₀ : Bool, (uniformOfFintype Bool c₀).toReal *
@@ -493,60 +541,38 @@ example :
   rw [habort]
   norm_num
 
-private noncomputable def seqXorListCoinsProtocol :
-    Protocol 2 noOracleSpec seqXorSchedule (fun _ => Unit) (fun _ => List Bool) (fun _ => Bool)
-    where
-  sampleCoins _ := (fun b => [b]) <$> ProbComp.uniform Bool
-  steps :=
-    .message (fun (_, c₀) => c₀.headD false)
-      (.message (fun ((_, c₁), _) => c₁.headD false)
-        (.done fun i st =>
-          match i with
-          | 0 =>
-            let (((_, c₀), _), r₁) := st
-            c₀.headD false ^^ r₁ rfl
-          | 1 =>
-            let (((_, c₁), r₀), _) := st
-            r₀ rfl ^^ c₁.headD false))
-
-private def seqXorListCoinsBackup : PrefixBackup seqXorListCoinsProtocol where
-  eval i t v :=
-    match i, t, v with
-    | 0, ⟨0, _⟩, v => v.coins.headD false
-    | 0, ⟨1, _⟩, v => v.coins.headD false
-    | 0, ⟨2, _⟩, v =>
-      let (_, r₁, ()) := v.received
-      v.coins.headD false ^^ r₁ rfl
-    | 1, ⟨0, _⟩, v => v.coins.headD false
-    | 1, ⟨1, _⟩, v =>
-      let (r₀, ()) := v.received
-      r₀ rfl ^^ v.coins.headD false
-    | 1, ⟨2, _⟩, v =>
-      let (r₀, _, ()) := v.received
-      r₀ rfl ^^ v.coins.headD false
-  step_const_of_ne_receiver i t v hne := by
-    fin_cases i <;> fin_cases t
-    · rfl
-    · exact (hne rfl).elim
-    · exact (hne rfl).elim
-    · rfl
-  final_eq i v := by
-    fin_cases i <;> rfl
-
 /-- Infinite coin-type (`List Bool`) witness exercising `mpc_cleve_exists_half_biasing_abort`
-without `[Finite (Coins i)]`: the lower bound holds directly on `ProbComp (List Bool)`. -/
+without `[Finite (Coins i)]`: verifies exact agreement `agree = 1` and non-trivial lower bound
+`(1 - 1 / 2) / (2 * 2 + 1) = 1 / 10 ∈ (0, 1)`. -/
 example :
-    ∃ strat : AbortStrategy seqXorSchedule.length,
-      let eval := seqXorListCoinsProtocol.evalWith noOracleWorld (fun _ => ())
-      let agree := ((eval.map fun res => decide (res.2 0 = res.2 1)) true).toReal
-      (agree - 1 / 2) / (2 * seqXorSchedule.length + 1 : ℝ) ≤
-        |((eval.map fun res => seqXorListCoinsBackup.abortOutOfViews strat res.1) true).toReal -
-          1 / 2| := by
+    let samp : ProbComp (List Bool) := (fun b => [b]) <$> ProbComp.uniform Bool
+    let proto := seqXorProtocol (List Bool) samp (fun l => l.headD false)
+    let backup := seqXorBackup (List Bool) samp (fun l => l.headD false)
+    let eval := proto.evalWith noOracleWorld (fun _ => ())
+    ((eval.map fun res => decide (res.2 0 = res.2 1)) true).toReal = 1 ∧
+      ∃ strat : AbortStrategy seqXorSchedule.length,
+        (1 / 10 : ℝ) ≤
+          |((eval.map fun res => backup.abortOutOfViews strat res.1) true).toReal - 1 / 2| := by
+  intro samp proto backup eval
   have hneq : ∀ t : Fin seqXorSchedule.length,
       roundSender (seqXorSchedule.get t) ≠ roundReceiver (seqXorSchedule.get t) := by
     intro t
     fin_cases t <;> decide
-  exact mpc_cleve_exists_half_biasing_abort seqXorListCoinsProtocol seqXorListCoinsBackup hneq
+  have hagree : ((eval.map fun res => decide (res.2 0 = res.2 1)) true).toReal = 1 := by
+    dsimp only [eval]
+    rw [Protocol.evalWith_eq]
+    simp only [proto, seqXorProtocol, samp, OracleComp.pi_succ, OracleComp.pi_zero,
+      ProbComp.eval_map, ProbComp.eval_uniform, Steps.evalWith_message, Steps.evalWith_done,
+      Protocol.outputOfView, Steps.outputAt, Round.deliverMessage, pmf_norm]
+    simp [PMF.bind_const]
+  refine ⟨hagree, ?_⟩
+  rcases mpc_cleve_exists_half_biasing_abort proto backup hneq with ⟨strat, hbound⟩
+  refine ⟨strat, ?_⟩
+  have hnum : (((eval.map fun res => decide (res.2 0 = res.2 1)) true).toReal - 1 / 2) /
+      (2 * seqXorSchedule.length + 1 : ℝ) = 1 / 10 := by
+    rw [hagree]
+    norm_num [seqXorSchedule]
+  simpa only [eval, hnum] using hbound
 
 private abbrev selfMsgSchedule : Schedule 2 noOracleSpec :=
   [.message 0 0 Bool]
