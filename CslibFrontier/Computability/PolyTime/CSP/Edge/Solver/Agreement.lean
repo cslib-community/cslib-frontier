@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Program
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Agreement
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.LiftingAgreement
 
 /-!

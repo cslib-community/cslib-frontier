@@ -370,14 +370,10 @@ theorem eval_allFalse_of_isNormalized {ι G : Type*} [Group G] {P : MonoidProgra
 
 theorem eval_congr_of_readCount_zero {ι α M : Type*} [DecidableEq ι] [Monoid M]
     {P : MonoidProgram ι α M} {x y : ι → α}
-    (h : ∀ i, readCount P i ≠ 0 → x i = y i) : P.eval x = P.eval y := by
-  rw [MonoidProgram.eval_eq_prod, MonoidProgram.eval_eq_prod]
-  congr 1
-  refine List.map_congr_left fun I hI => ?_
-  have hpos : readCount P I.var ≠ 0 := by
+    (h : ∀ i, readCount P i ≠ 0 → x i = y i) : P.eval x = P.eval y :=
+  MonoidProgram.eval_congr fun I hI => h I.var <| by
     rw [readCount, ne_eq, List.count_eq_zero]
     exact fun hnot => hnot (List.mem_map_of_mem hI)
-  simp only [Instruction.eval, h I.var hpos]
 
 /-- Extend an assignment `y : Fin k → Bool` along an injective map `e : Fin k → Fin n` by pinning
 every coordinate outside `Set.range e` to `true`. -/

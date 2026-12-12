@@ -7,7 +7,8 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveFlips
+public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveDefinitions
+import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveFlips
 
 /-!
 # Superquadratic sensitivity separation: recursive sets
@@ -20,13 +21,14 @@ labeled edge.
 
 ## Main definitions
 
-* `childLift`: the embedding of a set `A` of coordinates into the component `j` of `J × I`.
 * `childChanges`: the raw coordinates of the child `(j, c)` whose flip changes `F q` on that child.
 * `childJointChanges`: the raw coordinates of the child `(j, c)` whose flip changes both `F q` and
   `F q'` on that child.
 
 ## Main results
 
+* `mem_childChanges`, `mem_childJointChanges`: membership characterizations for lifted child change
+  sets.
 * `childChanges_card`: `childChanges F q x j c` has as many elements as the sensitivity of `F q` at
   the child `(j, c)`.
 * `childJointChanges_card`: `childJointChanges F q q' x j c` has as many elements as the joint
@@ -42,7 +44,7 @@ labeled edge.
   [Schlesinger2026Sensitivity] at revision add0aca8ee0d71e68969f2cb45cf91554a50f787.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.QueryComplexity.SensitivitySeparation
 
@@ -51,11 +53,11 @@ noncomputable section
 namespace Internal
 
 /-- Embed a coordinate block into a specified child of a product. -/
-def childLift {J I : Type} (j : J) (A : Finset I) : Finset (J × I) :=
+private def childLift {J I : Type} (j : J) (A : Finset I) : Finset (J × I) :=
   A.map ⟨fun a => (j, a), fun _ _ h => congrArg (fun p : J × I => p.2) h⟩
 
 /-- A pair `p` lies in `childLift j A` iff `p.1 = j` and `p.2 ∈ A`. -/
-@[simp] theorem mem_childLift {J I : Type} (j : J) (A : Finset I) (p : J × I) :
+@[simp] private theorem mem_childLift {J I : Type} (j : J) (A : Finset I) (p : J × I) :
     p ∈ childLift j A ↔ p.1 = j ∧ p.2 ∈ A := by
   rcases p with ⟨k, a⟩
   simp only [childLift, Finset.mem_map]
@@ -63,7 +65,7 @@ def childLift {J I : Type} (j : J) (A : Finset I) : Finset (J × I) :=
     fun ⟨rfl, ha⟩ => ⟨a, ha, rfl⟩⟩
 
 /-- `childLift j A` has the same cardinality as `A`. -/
-@[simp] theorem childLift_card {J I : Type} (j : J) (A : Finset I) :
+@[simp] private theorem childLift_card {J I : Type} (j : J) (A : Finset I) :
     (childLift j A).card = A.card := Finset.card_map _
 
 open scoped Classical in
@@ -85,6 +87,27 @@ def childJointChanges {k r h : ℕ} {I : Type} [Fintype I]
     F q (BitString.flipOn {a} (recursiveChild x j c)) ≠ F q (recursiveChild x j c) ∧
     F q' (BitString.flipOn {a} (recursiveChild x j c)) ≠ F q' (recursiveChild x j c))
 
+/-- Membership characterization for `childChanges`. -/
+@[simp] theorem mem_childChanges {k r h : ℕ} {I : Type} [Fintype I] [inst : DecidableEq I]
+    {F : Fin h → (I → Bool) → Bool} {q : Fin h}
+    {x : ((Fin k × Fin r) × I) → Bool} {j : Fin k} {c : Fin r} {p : (Fin k × Fin r) × I} :
+    p ∈ childChanges F q x j c ↔
+      p.1 = (j, c) ∧
+        F q (BitString.flipOn {p.2} (recursiveChild x j c)) ≠ F q (recursiveChild x j c) := by
+  simp only [childChanges, mem_childLift, Finset.mem_filter, Finset.mem_univ, true_and]
+  rw [BitString.flipOn_congr_decidableEq (inst₂ := inst)]
+
+/-- Membership characterization for `childJointChanges`. -/
+@[simp] theorem mem_childJointChanges {k r h : ℕ} {I : Type} [Fintype I] [inst : DecidableEq I]
+    {F : Fin h → (I → Bool) → Bool} {q q' : Fin h}
+    {x : ((Fin k × Fin r) × I) → Bool} {j : Fin k} {c : Fin r} {p : (Fin k × Fin r) × I} :
+    p ∈ childJointChanges F q q' x j c ↔
+      p.1 = (j, c) ∧
+        F q (BitString.flipOn {p.2} (recursiveChild x j c)) ≠ F q (recursiveChild x j c) ∧
+        F q' (BitString.flipOn {p.2} (recursiveChild x j c)) ≠ F q' (recursiveChild x j c) := by
+  simp only [childJointChanges, mem_childLift, Finset.mem_filter, Finset.mem_univ, true_and]
+  rw [BitString.flipOn_congr_decidableEq (inst₂ := inst)]
+
 /-- The cardinality of `childChanges F q x j c` is `sensitivityAt (F q) (recursiveChild x j c)`. -/
 @[simp] theorem childChanges_card {k r h : ℕ} {I : Type} [Fintype I]
     (F : Fin h → (I → Bool) → Bool) (q : Fin h)
@@ -101,12 +124,11 @@ def childJointChanges {k r h : ℕ} {I : Type} [Fintype I]
       jointSensitivityAt (F q) (F q') (recursiveChild x j c) := by
   simp [childJointChanges, jointSensitivityAt]
 
-open scoped Classical in
 /-- If flipping `((j, c), a)` changes the clause of row `i` both at index `q` and at index `q'`,
 then either `j = i` and the flip changes the target value of the child at `(j, c)`, or `T.Adj i j`,
 `c = label i j` and the flip changes both gate values `F (gateIndex q)` and `F (gateIndex q')` of
 that child. -/
-theorem rowClause_joint_flip_change {k r h : ℕ} {I : Type} [DecidableEq ((Fin k × Fin r) × I)]
+theorem rowClause_joint_flip_change {k r h : ℕ} {I : Type} [DecidableEq I]
     (T : Tournament k)
     (label : Fin k → Fin k → Fin r) (F : Fin (h + 1) → (I → Bool) → Bool)
     (q q' : Fin h) (x : ((Fin k × Fin r) × I) → Bool)

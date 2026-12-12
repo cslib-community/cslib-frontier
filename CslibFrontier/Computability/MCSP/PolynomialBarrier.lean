@@ -40,11 +40,13 @@ truth-table form `isDeg d m`) and prove that for fixed `d`:
 3. `isDeg d m` is invariant under every invertible `𝔽₂`-affine bijection
    `e : BitString m ≃ BitString m` with `IsAffine e` (`isDeg_agl_invariant`), output complement
    (`isDeg_notTable`), and De Morgan truth-table duality (`isDeg_dualTable`);
-4. `isDeg d m` accepts `2 ^ rmDim d m` truth tables (`card_accepting_isDeg`), and at `d = 2`
-   satisfies `(acceptingTables (isDeg 2 m)).card ≤ 2 ^ descriptionBitBound m`
-   (`card_accepting_isDeg2_le_mcspBound`);
+4. `isDeg d m` accepts `2 ^ rmDim d m` truth tables (`card_accepting_isDeg`); at `d = 2`
+   this obeys `(acceptingTables (isDeg 2 m)).card ≤ 2 ^ descriptionBitBound m`
+   (`card_accepting_isDeg2_le_mcspBound`), whereas for `3 ≤ d` and `1024 ≤ m` it strictly
+   exceeds `2 ^ descriptionBitBound m` (`mcspBound_lt_card_accepting_isDeg`);
 5. `isDeg d m` has De Morgan circuits of size linear in `2 ^ m` (`complexity_isDeg_le`:
-   `≤ (4 * d + 2) * 2 ^ m + d * (m + 1) ^ d`, hence `≤ 10 * 2 ^ m + m ^ 2` at `d = 2`) and
+   `≤ (4 * d + 2) * 2 ^ m + d * (m + 1) ^ d`, hence `≤ 10 * 2 ^ m + m ^ 2` at `d = 2`;
+   and uniformly `< (4 * d + 3) * 2 ^ m` by `complexity_isDeg_lt_mul`) and
    De Morgan formulas of leaf size linear in `2 ^ m` (`formulaSize_isDeg_le`:
    `≤ 2 * 4 ^ d * 2 ^ m`, hence `≤ 32 * 2 ^ m` at `d = 2`).
 
@@ -71,10 +73,12 @@ the cubic witness `monomial3` rejected by `isDeg 2` (`isDeg_monomial3_false`).
   `Cslib.MCSP.PolynomialBarrier.isDeg_dualTable`: invariance under `AGL(m, 𝔽₂)` and De Morgan
   truth-table duality.
 * `Cslib.MCSP.PolynomialBarrier.card_accepting_isDeg`,
-  `Cslib.MCSP.PolynomialBarrier.card_accepting_isDeg2_le_mcspBound`: exact count `2 ^ rmDim d m`
-  and MCSP sparsity bound at degree `2`.
+  `Cslib.MCSP.PolynomialBarrier.card_accepting_isDeg2_le_mcspBound`,
+  `Cslib.MCSP.PolynomialBarrier.mcspBound_lt_card_accepting_isDeg`: exact count `2 ^ rmDim d m`,
+  MCSP sparsity bound at degree `2`, and failure of that bound for `3 ≤ d` and `1024 ≤ m`.
 * `Cslib.MCSP.PolynomialBarrier.complexity_isDeg_le`,
   `Cslib.MCSP.PolynomialBarrier.complexity_isDeg2_le`,
+  `Cslib.MCSP.PolynomialBarrier.complexity_isDeg_lt_mul`,
   `Cslib.MCSP.PolynomialBarrier.formulaSize_isDeg_le`: linear De Morgan circuit and formula size
   upper bounds for `isDeg d m`.
 * `Cslib.MCSP.PolynomialBarrier.mcspSquare_ne_isDeg_of_pointFn`,
@@ -680,6 +684,47 @@ theorem card_accepting_isDeg2_le_mcspBound (m : ℕ) :
   rw [card_accepting_isDeg]
   exact Nat.pow_le_pow_right (by decide) (rmDim_two_le_descriptionBitBound m)
 
+/-- Original cutoff for the description-count sparsity test: for `3 ≤ d` and `1024 ≤ m`,
+`isDeg d m` accepts strictly more than `2 ^ descriptionBitBound m` truth tables (in contrast
+with `card_accepting_isDeg2_le_mcspBound` at `d = 2`). -/
+theorem mcspBound_lt_card_accepting_isDeg {d m : ℕ} (hd : 3 ≤ d) (hm : 1024 ≤ m) :
+    2 ^ descriptionBitBound m < (acceptingTables (isDeg d m)).card := by
+  have cubic (k : ℕ) : k ^ 3 ≤ 6 * rmDim 3 k := by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      have htwo : k ^ 2 = 2 * k.choose 2 + k := by
+        cases k with
+        | zero => simp
+        | succ k =>
+          have h := Nat.add_one_mul_choose_eq k 1
+          rw [Nat.choose_one_right] at h
+          nlinarith
+      rw [rmDim_succ_succ 2 k, rmDim_two]
+      nlinarith
+  have grow (a : ℕ) (ha : 64 ≤ a) : (16 * (a + 1)) ^ 2 ≤ 2 ^ a := by
+    induction a, ha using Nat.le_induction with
+    | base => decide
+    | succ a ha ih =>
+      rw [pow_succ 2 a]
+      nlinarith
+  have hlog : 16 * Nat.clog 2 (m + m ^ 2 + 1) ≤ m := by
+    apply (Nat.mul_le_mul_left 16 (show Nat.clog 2 (m + m ^ 2 + 1) ≤ m / 16 from
+      Nat.clog_le_of_le_pow ?_)).trans (Nat.mul_div_le m 16)
+    calc
+      m + m ^ 2 + 1 ≤ (m + 1) ^ 2 := by nlinarith
+      _ ≤ (16 * (m / 16 + 1)) ^ 2 := Nat.pow_le_pow_left (by omega) _
+      _ ≤ 2 ^ (m / 16) := grow _ (by omega)
+  have hdim : rmDim 3 m ≤ rmDim d m := by
+    rw [rmDim_eq_sum_choose, rmDim_eq_sum_choose]
+    exact Finset.sum_le_sum_of_subset (Finset.range_mono (Nat.succ_le_succ hd))
+  have hs : 6 * descriptionBitBound m < m ^ 3 := by
+    unfold descriptionBitBound computableFunctionsLogBound
+    nlinarith only [Nat.mul_le_mul_left (m ^ 2 + 1) hlog, hm,
+      Nat.mul_le_mul_right m hm, Nat.mul_le_mul_right (m ^ 2) hm]
+  rw [card_accepting_isDeg]
+  exact Nat.pow_lt_pow_right (by decide) (by have := cubic m; omega)
+
 /-! ### Explicit linear-size De Morgan circuit upper bound -/
 
 private def circBound : ℕ → ℕ → ℕ
@@ -899,6 +944,29 @@ theorem complexity_isDeg_le (d m : ℕ) :
 theorem complexity_isDeg2_le (m : ℕ) :
     complexity interpretation (single (isDeg 2 m)) ≤ 10 * 2 ^ m + m ^ 2 :=
   (complexity_isDeg_le_circBound 2 m).trans (circBound_two_le m)
+
+/-- Original uniform De Morgan circuit upper bound for `isDeg d m`: strictly fewer than
+`(4 * d + 3) * 2 ^ m` gates for every degree `d` and arity `m`, absorbing the additive
+polynomial term of `complexity_isDeg_le` into one extra gate per truth-table entry. -/
+theorem complexity_isDeg_lt_mul (d m : ℕ) :
+    complexity interpretation (single (isDeg d m)) < (4 * d + 3) * 2 ^ m := by
+  apply (complexity_isDeg_le_circBound d m).trans_lt
+  induction m generalizing d with
+  | zero =>
+    cases d with
+    | zero => decide
+    | succ d =>
+      rw [circBound, pow_zero, Nat.mul_one]
+      omega
+  | succ m ih =>
+    cases d with
+    | zero =>
+      rw [circBound_zero]
+      have := Nat.two_pow_pos (m + 1)
+      omega
+    | succ d =>
+      rw [circBound, pow_succ 2 m]
+      nlinarith only [ih d, ih (d + 1)]
 
 /-! ### Explicit linear-size De Morgan formula leaf-size upper bound -/
 
