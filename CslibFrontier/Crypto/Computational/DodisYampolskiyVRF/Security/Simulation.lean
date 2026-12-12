@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security.WordVRF
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.ShiftedPoly
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bool
@@ -53,11 +53,13 @@ its simulated oracle view and challenge match the uniformized VRF experiment up 
 - **Oracle bisimulation:** `runState_dyVrfOracle_bisim` factors the comparison between the
   history-recording `dyVrfOracle` and the single-bit aborting `dyVrfSimOracle` through an
   intermediate flag-tracking oracle and `ProbOracleComp.IdenticalUntilBad`.
-- **Encapsulated simulator internals:** The bit-level simulator subroutines (`Detail.dyVrfSim*`)
-  and `Detail.qDbdhiCore` carry `@[expose]` inside `Detail` so `dyVrfToQDBDHIDistinguisher`
-  (with `dyVrfToQDBDHIDistinguisher_eq_pure_false_of_not_bounds`) and `qDbdhiAtDesc` unfold
-  across `module` boundaries; `Security.Reduction` interacts with `dyVrfToQDBDHIDistinguisher`
-  through `Detail.qDbdhiCore`, `eval_dyVrfToQDBDHIDistinguisher`, and `qDbdhiSlice_advantage_le`.
+- **Exposed and shared simulator internals:** The bit-level simulator subroutines
+  (`Detail.dyVrfSim*`) and `Detail.qDbdhiCore` carry `@[expose]` inside `Detail` so
+  `dyVrfToQDBDHIDistinguisher` (with `dyVrfToQDBDHIDistinguisher_eq_pure_false_of_not_bounds`) and
+  `qDbdhiAtDesc` unfold across `module` boundaries; `TwoStageSecurity` reuses `Detail.dyVrfSim*`,
+  `SimCaller`, and their PPT/evaluation lemmas, while `Security.Reduction` interacts with
+  `dyVrfToQDBDHIDistinguisher` through `Detail.qDbdhiCore`, `eval_dyVrfToQDBDHIDistinguisher`,
+  and `qDbdhiSlice_advantage_le`.
 -/
 
 public section
@@ -195,12 +197,94 @@ theorem dyVrfToQDBDHIDistinguisher_eq_pure_false_of_not_bounds
     simpa [decide_eq_false_iff_not] using not_and_or.mp hbad
   simp [dyVrfToQDBDHIDistinguisher, hcf]
 
-private structure SimCaller (P : PairingGroupFamily) where
+/-- Applying `dyVrfSimOracle` to a query word `reqBits` checks `ofBits reqBits < B`, flags an
+abort on `xGuess`, and otherwise delegates to `dyVrfSimReply`. -/
+theorem dyVrfSimOracle_apply (P : PairingGroupFamily) (B : ℕ) (d : P.G₀.Desc)
+    (xGuess r : ℕ) (powersWords : List (List Bool)) (reqBits : List Bool) (aborted : Bool) :
+    dyVrfSimOracle P B d xGuess r powersWords ((), reqBits) aborted =
+      let xq := ofBits reqBits
+      if xq < B then
+        if xq == xGuess then pure ([], true)
+        else pure (dyVrfSimReply P B d xGuess r powersWords xq, aborted)
+      else pure ([], aborted) := by rfl
+
+/-- Evaluating `dyVrfSimPublicKey` on a power table `[α^i • g₀]` yields the encoded public key
+`(r * f(α)) • g₀` and `(α - xStar) • g₁`. -/
+theorem dyVrfSimPublicKey_ofFn (P : PairingGroupFamily) {B : ℕ → ℕ}
+    (n Q : ℕ) (d : P.G₀.Desc) {xStar r : ℕ} (hx : xStar < B n) (hBQ : B n ≤ Q + 1)
+    (α : ZMod (P.G₀.order d)) (Z : P.GT.Carrier d) :
+    let q := P.G₀.order d
+    let powers₀ := List.ofFn fun i : Fin (Q + 1) => (α ^ i.val) • P.G₀.generator d
+    let fCoeffs := shiftedLinearPoly q (B n) xStar none
+    dyVrfSimPublicKey P B ⟨n, d, powers₀, α • P.G₁.generator d, Z⟩ xStar r =
+      ⟨P.G₀.encode d (((r : ZMod q) * Polynomial.evalCoeffList α
+          (fCoeffs.map (Nat.cast : ℕ → ZMod q))) • P.G₀.generator d),
+       P.G₁.encode d ((α - (xStar : ZMod q)) • P.G₁.generator d)⟩ := by
+  intro q powers₀ fCoeffs
+  have hlen : fCoeffs.length ≤ Q + 1 := (length_shiftedLinearPoly_le_of_lt q hx none).trans hBQ
+  dsimp only [dyVrfSimPublicKey]
+  rw [P.G₀.evalPowers_ofFn (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
+      α (P.G₀.generator d) (Q + 1) fCoeffs hlen,
+    P.G₀.smul_encode, smul_smul, P.G₁.smul_encode, P.G₁.add_encode, ZMod.natCast_mod,
+    ZMod.natCast_sub_mod_eq_neg, ← add_smul, ← sub_eq_add_neg]
+
+/-- Evaluating `dyVrfSimChallengeWord` on a power table `[α^i • g₀]` yields the encoded target-group
+element `r • (f_tail(α) • gT + f_0 • Z)`. -/
+theorem dyVrfSimChallengeWord_ofFn (P : PairingGroupFamily) {B : ℕ → ℕ}
+    (n Q : ℕ) (d : P.G₀.Desc) {xStar r : ℕ} (hx : xStar < B n) (hBQ : B n ≤ Q + 1)
+    (α : ZMod (P.G₀.order d)) (Z : P.GT.Carrier d) :
+    let q := P.G₀.order d
+    let powers₀ := List.ofFn fun i : Fin (Q + 1) => (α ^ i.val) • P.G₀.generator d
+    let fCoeffs := shiftedLinearPoly q (B n) xStar none
+    dyVrfSimChallengeWord P B ⟨n, d, powers₀, α • P.G₁.generator d, Z⟩ xStar r =
+      P.GT.encode d ((r : ZMod q) •
+        (Polynomial.evalCoeffList α (fCoeffs.tail.map (Nat.cast : ℕ → ZMod q)) •
+            P.GT.generator d +
+          ((fCoeffs.headD 0 : ℕ) : ZMod q) • Z)) := by
+  intro q powers₀ fCoeffs
+  have hlen : fCoeffs.tail.length ≤ Q + 1 := by
+    rw [List.length_tail]
+    exact (Nat.sub_le _ 1).trans ((length_shiftedLinearPoly_le_of_lt q hx none).trans hBQ)
+  dsimp only [dyVrfSimChallengeWord]
+  rw [P.G₀.evalPowers_ofFn (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
+      α (P.G₀.generator d) (Q + 1) fCoeffs.tail hlen,
+    P.pairEncoded_encode, LinearMap.map_smul, LinearMap.smul_apply, P.pair_generator,
+    P.GT.smul_encode, P.GT.smul_encode, P.GT.add_encode, ZMod.natCast_mod, Nat.cast_mul,
+    smul_add, smul_smul, smul_smul, add_comm]
+
+/-- Evaluating `dyVrfSimReply` on an encoded power table `[α^i • g₀]` at an in-domain query
+`xq < B` yields the encoded `(pair π g₁, π)` reply for the shifted-quotient proof `π`. -/
+theorem dyVrfSimReply_ofFn (P : PairingGroupFamily) (B Q : ℕ) (d : P.G₀.Desc)
+    {xStar xq r : ℕ} (hx : xStar < B) (hxq : xq < B) (hBQ : B ≤ Q + 1)
+    (α : ZMod (P.G₀.order d)) :
+    let q := P.G₀.order d
+    let powersWords := (List.ofFn fun i : Fin (Q + 1) =>
+      (α ^ i.val) • P.G₀.generator d).map (P.G₀.encode d)
+    let π := ((r : ZMod q) * Polynomial.evalCoeffList α
+      ((shiftedLinearPoly q B xStar (some xq)).map (Nat.cast : ℕ → ZMod q))) •
+        P.G₀.generator d
+    dyVrfSimReply P B d xStar r powersWords xq =
+      encWordEvalOutput ⟨P.GT.encode d (P.pair d π (P.G₁.generator d)), P.G₀.encode d π⟩ := by
+  intro q powersWords π
+  have hlen : (shiftedLinearPoly q B xStar (some (min B xq))).length ≤ Q + 1 :=
+    (length_shiftedLinearPoly_le_of_lt q hx _).trans hBQ
+  dsimp only [dyVrfSimReply, powersWords, π]
+  rw [P.G₀.evalPowers_ofFn (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
+      α (P.G₀.generator d) (Q + 1) _ hlen,
+    Nat.min_eq_right hxq.le, P.G₀.smul_encode, smul_smul, P.pairEncoded_encode]
+
+/-- Caller context `(input, xGuess, r)` shared by word-level `q`-DBDHI VRF simulation steps. -/
+structure SimCaller (P : PairingGroupFamily) where
+  /-- The `q`-DBDHI challenge input. -/
   input : QDBDHIInput P
+  /-- Guessed or selected target VRF input, encoded in unary. -/
   xGuess : ℕ
+  /-- Base-rerandomization scalar `r`, encoded in binary. -/
   r : ℕ
 
-private enc_structure simCallerEnc (P : PairingGroupFamily) : SimCaller P where
+/-- Structured encoding of `SimCaller P`: framed `encQDBDHIInput`, framed unary `xGuess`, and
+binary `r`. -/
+enc_structure simCallerEnc (P : PairingGroupFamily) : SimCaller P where
   input : P.encQDBDHIInput,
   xGuess : encUnary,
   r : encNat
@@ -246,6 +330,21 @@ private lemma computableInPolyTime_dyVrfSimReply (P : PairingGroupFamily) {B : �
         (.binary_min_unary' (by realize_ppt) (by realize_ppt)))
   realize_ppt [dyVrfSimReply]
 
+/-- Computing the simulated public key `dyVrfSimPublicKey` from a `SimCaller` runs in
+polynomial time. -/
+theorem computableInPolyTime_dyVrfSimPublicKey (P : PairingGroupFamily) {B : ℕ → ℕ}
+    (hB : ComputableInPolyTime B encUnary encUnary) :
+    ComputableInPolyTime
+      (fun c : SimCaller P => dyVrfSimPublicKey P B c.input c.xGuess c.r)
+      (simCallerEnc P) encWordPublicKey := by
+  have _ := P.G₁.computableInPolyTime_add
+  have _ := P.G₁.computableInPolyTime_smul
+  have _ := ComputableInPolyTime.binary_mod
+  have _ := computableInPolyTime_simShiftedPoly P hB
+  have _ := computableInPolyTime_simEvalPowers P
+  dsimp only [dyVrfSimPublicKey]
+  realize_ppt
+
 private lemma computableInPolyTime_dyVrfPrep (P : PairingGroupFamily) {B : ℕ → ℕ}
     (hB : ComputableInPolyTime B encUnary encUnary) :
     ComputableInPolyTime
@@ -253,12 +352,7 @@ private lemma computableInPolyTime_dyVrfPrep (P : PairingGroupFamily) {B : ℕ �
         WordChooseInput.mk c.input.secParam c.input.groupParameters
           (dyVrfSimPublicKey P B c.input c.xGuess c.r))
       (simCallerEnc P) (encWordChooseInput P) := by
-  have _ := P.G₁.computableInPolyTime_add
-  have _ := P.G₁.computableInPolyTime_smul
-  have _ := ComputableInPolyTime.binary_mod
-  have _ := computableInPolyTime_simShiftedPoly P hB
-  have _ := computableInPolyTime_simEvalPowers P
-  dsimp only [dyVrfSimPublicKey]
+  have _ := computableInPolyTime_dyVrfSimPublicKey P hB
   realize_ppt
 
 private lemma isPPTOn_dyVrfSimOracle (P : PairingGroupFamily) {B : ℕ → ℕ}
@@ -285,6 +379,54 @@ private lemma isPPTOn_dyVrfSimOracle (P : PairingGroupFamily) {B : ℕ → ℕ}
   dsimp only [dyVrfSimOracle]
   split_ifs <;> rfl
 
+/-- Running any oracle-PPT word program against `dyVrfSimOracle` from a polynomial-time prepared
+`SimCaller` and input is uniform strict PPT. -/
+theorem isPPTOn_runState_dyVrfSimOracle (P : PairingGroupFamily) {B : ℕ → ℕ}
+    (hB : ComputableInPolyTime B encUnary encUnary)
+    {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encγ : γ ↪ List Bool}
+    {prog : α → FunctionOracleComp Unit β} (hprog : IsOraclePPTOn encA encB prog)
+    {caller : γ → SimCaller P} {prepare : γ → α}
+    (hcaller : ComputableInPolyTime caller encγ (simCallerEnc P))
+    (hprep : ComputableInPolyTime prepare encγ encA) :
+    IsPPTOn encγ (encProd encB encBool) fun g =>
+      let c := caller g
+      ((prog (prepare g)).runState
+        (dyVrfSimOracle P (B c.input.secParam) c.input.groupParameters c.xGuess c.r
+          (c.input.powers₀.map (P.G₀.encode c.input.groupParameters)))).run false := by
+  let replyFn : γ × List Bool → List Bool := fun p =>
+    let c := caller p.1
+    dyVrfSimReply P (B c.input.secParam) c.input.groupParameters c.xGuess c.r
+      (c.input.powers₀.map (P.G₀.encode c.input.groupParameters)) (ofBits p.2)
+  have _ := computableInPolyTime_dyVrfSimReply P hB
+  have hresComp : ComputableInPolyTime
+      (fun pair : γ × List Bool => (replyFn pair).length + 1)
+      (encProd encγ encBits) encUnary := by
+    realize_ppt [replyFn]
+  have horacle : IsPPTOn (encHandlerCall encγ (encFinEnum Unit) encBool) (encProd encBits encBool)
+      (fun ⟨g, req, st⟩ =>
+        let c := caller g
+        dyVrfSimOracle P (B c.input.secParam) c.input.groupParameters c.xGuess c.r
+          (c.input.powers₀.map (P.G₀.encode c.input.groupParameters)) req st) :=
+    (isPPTOn_dyVrfSimOracle P hB).preprocess
+      (prepare := fun (⟨g, req, st⟩ : γ × (Unit × List Bool) × Bool) => (caller g, req, st))
+      (by realize_ppt)
+  refine hprog.isPPTOn_runState (operationEncoding := encFinEnum Unit)
+    (oracle := fun g =>
+      let c := caller g
+      dyVrfSimOracle P (B c.input.secParam) c.input.groupParameters c.xGuess c.r
+        (c.input.powers₀.map (P.G₀.encode c.input.groupParameters)))
+    (prepare := prepare) (initial := fun _ => false)
+    (resources := fun g reqBits => (replyFn (g, reqBits)).length + 1)
+    hprep horacle (by realize_ppt) (fun _ _ => True) (fun _ => trivial) hresComp ?_
+  -- Every branch of `dyVrfSimOracle` outputs either `[]` or `replyFn (g, req.2)`.
+  intro g req s _ res hres
+  dsimp only [dyVrfSimOracle] at hres
+  split_ifs at hres with hlt heq <;>
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres <;>
+    subst hres <;>
+    refine ⟨trivial, ?_, by simp [encBool]⟩ <;>
+    simp [replyFn]
+
 private lemma isPPTOn_dyVrfSimRun (P : PairingGroupFamily) {B : ℕ → ℕ}
     (hB : ComputableInPolyTime B encUnary encUnary)
     {A : VRFAdversary P}
@@ -296,35 +438,12 @@ private lemma isPPTOn_dyVrfSimRun (P : PairingGroupFamily) {B : ℕ → ℕ}
             (dyVrfSimPublicKey P B c.input c.xGuess c.r)).runState
           (dyVrfSimOracle P (B c.input.secParam) c.input.groupParameters c.xGuess c.r
             (c.input.powers₀.map (P.G₀.encode c.input.groupParameters)))).run
-          false) := by
-  let replyFn : SimCaller P × List Bool → List Bool := fun p =>
-    dyVrfSimReply P (B p.1.input.secParam) p.1.input.groupParameters p.1.xGuess p.1.r
-      (p.1.input.powers₀.map (P.G₀.encode p.1.input.groupParameters)) (ofBits p.2)
-  have _ := computableInPolyTime_dyVrfSimReply P hB
-  have hresComp : ComputableInPolyTime
-      (fun pair : SimCaller P × List Bool => (replyFn pair).length + 1)
-      (encProd (simCallerEnc P) encBits) encUnary := by
-    realize_ppt [replyFn]
-  refine hA.isPPTOn_runState (operationEncoding := encFinEnum Unit)
-    (oracle := fun c : SimCaller P =>
-      dyVrfSimOracle P (B c.input.secParam) c.input.groupParameters c.xGuess c.r
-        (c.input.powers₀.map (P.G₀.encode c.input.groupParameters)))
-    (prepare := fun c : SimCaller P =>
-      ⟨c.input.secParam, c.input.groupParameters, dyVrfSimPublicKey P B c.input c.xGuess c.r⟩)
-    (initial := fun _ => false)
-    (resources := fun c reqBits => (replyFn (c, reqBits)).length + 1)
-    (computableInPolyTime_dyVrfPrep P hB) (isPPTOn_dyVrfSimOracle P hB)
-    (by realize_ppt) (fun _ _ => True) (fun _ => trivial) hresComp ?_
-  -- Every branch of `dyVrfSimOracle` outputs either `[]` or `replyFn (c, req.2)`.
-  intro c req s _ res hres
-  dsimp only [dyVrfSimOracle] at hres
-  split_ifs at hres with hlt heq <;>
-    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres <;>
-    subst hres <;>
-    refine ⟨trivial, ?_, by simp [encBool]⟩ <;>
-    simp [replyFn]
+          false) :=
+  isPPTOn_runState_dyVrfSimOracle P hB hA .id' (computableInPolyTime_dyVrfPrep P hB)
 
-private lemma computableInPolyTime_dyVrfSimChallengeWord (P : PairingGroupFamily) {B : ℕ → ℕ}
+/-- Computing the simulated challenge word `dyVrfSimChallengeWord` from a `SimCaller` runs in
+polynomial time. -/
+theorem computableInPolyTime_dyVrfSimChallengeWord (P : PairingGroupFamily) {B : ℕ → ℕ}
     (hB : ComputableInPolyTime B encUnary encUnary) :
     ComputableInPolyTime
       (fun c : SimCaller P => dyVrfSimChallengeWord P B c.input c.xGuess c.r)

@@ -528,7 +528,9 @@ private lemma dyVrfGame_eq_pure_false_of_zero (P : PairingGroupFamily) (B : ℕ 
       drop_uniform with d
       exact hexp d
 
-private lemma advantage_bind_le_add_mul_expected_inv_order (P : PairingGroupFamily)
+/-- Averaging an affine inverse-group-order advantage bound `a + b * (order d)⁻¹` over any setup
+distribution `setup : PMF P.G₀.Desc`. -/
+theorem advantage_bind_le_add_mul_expected_inv_order (P : PairingGroupFamily)
     (setup : PMF P.G₀.Desc) (f g : P.G₀.Desc → Game) (a b : ℝ≥0)
     (h : ∀ d, Game.advantage (f d) (g d) ≤ a + b * (P.G₀.order d : ℝ≥0)⁻¹) :
     Game.advantage (setup.bind f) (setup.bind g) ≤
