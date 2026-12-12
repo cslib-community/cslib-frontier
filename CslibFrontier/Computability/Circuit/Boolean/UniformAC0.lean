@@ -157,17 +157,6 @@ theorem DLOGTIMEUniformAC0_subset_AC0 : DLOGTIMEUniformAC0 ⊆ AC0 := by
   exact ConstDepth.mem_iff.mpr ⟨d, s, hs, fun n =>
     ⟨C n, (hC n).1, (hC n).2.1, (hC n).2.2.1⟩⟩
 
-private theorem exists_wires_mapOp_toExt {n g : ℕ} (p : Program Unbounded.signature n g)
-    (k : Fin g) (j v : ℕ) :
-    (∃ hj : j < ((p.mapOp Unbounded.toExt).lines k).op.arity,
-      (((p.mapOp Unbounded.toExt).lines k).wires ⟨j, hj⟩).toNat = v) ↔
-    (∃ hj : j < (p.lines k).op.arity, ((p.lines k).wires ⟨j, hj⟩).toNat = v) := by
-  have h := Program.lines_mapOp (φ := Unbounded.toExt) p k
-  revert h
-  generalize (p.mapOp Unbounded.toExt).lines k = L
-  rintro rfl
-  rfl
-
 /-- Translating an `Unbounded.signature` circuit family into `Unbounded.extSignature` via
 `Unbounded.toExt` preserves its binary direct connection language verbatim. -/
 theorem directConnectionLanguage_mapOp_toExt
@@ -184,7 +173,7 @@ theorem directConnectionLanguage_mapOp_toExt
     cases ((C n).program.lines ⟨a0, hg⟩).op <;> rfl
   | 2 =>
     simp only [Circuit.size_mapOp, Circuit.mapOp_program]
-    exact exists_congr fun hg => exists_wires_mapOp_toExt (C n).program ⟨a0, hg⟩ a1 a2
+    exact exists_congr fun hg => exists_wires_mapOp Unbounded.toExt (C n).program ⟨a0, hg⟩ a1 a2
   | tag + 3 => exact Iff.rfl
 
 /-- **`DLOGTIME`-uniform `AC⁰ ⊆ DLOGTIME`-uniform `TC⁰`**: embedding `Unbounded.signature` into

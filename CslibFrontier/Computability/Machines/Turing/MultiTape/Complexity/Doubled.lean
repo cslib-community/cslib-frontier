@@ -24,8 +24,9 @@ space of doubling.
 ## Main results
 
 * `Turing.MultiTapeTM.doubled_inSpace`: doubling bits uses linear work space.
-* `Turing.MultiTapeTM.doubled_flatten`, `Turing.MultiTapeTM.doubled_doubled_replicate`:
-  doubling a concatenation or a replicated word.
+* `Turing.MultiTapeTM.doubled_flatten`, `Turing.MultiTapeTM.doubled_iter_append`,
+  `Turing.MultiTapeTM.doubled_iter_replicate`, `Turing.MultiTapeTM.doubled_doubled_replicate`:
+  doubling a concatenation, iterated doubling, or a replicated word.
 -/
 
 @[expose] public section
@@ -42,13 +43,32 @@ theorem doubled_flatten (L : List (List Bool)) :
   | nil => rfl
   | cons l L ih => simp [ih]
 
+/-- Iterated doubling commutes with list concatenation. -/
+theorem doubled_iter_append (m : ℕ) (u v : List Bool) :
+    doubled^[m] (u ++ v) = doubled^[m] u ++ doubled^[m] v := by
+  induction m generalizing u v with
+  | zero => rfl
+  | succ m ih => simp only [Function.iterate_succ_apply, doubled_append, ih]
+
+/-- Iterated doubling distributes over replicating a `true` bit. -/
+theorem doubled_iter_replicate (m k : ℕ) :
+    doubled^[m] (List.replicate k true) = (List.replicate k (doubled^[m] [true])).flatten := by
+  induction k with
+  | zero =>
+    simp only [List.replicate_zero, List.flatten_nil]
+    induction m with
+    | zero => rfl
+    | succ m ih => simp only [Function.iterate_succ_apply', ih, doubled_nil]
+  | succ k ih =>
+    rw [List.replicate_succ, List.replicate_succ, List.flatten_cons, ← ih,
+      show true :: List.replicate k true = [true] ++ List.replicate k true from rfl,
+      doubled_iter_append]
+
 /-- Two layers of doubling turn each true bit into four true bits. -/
 theorem doubled_doubled_replicate (n : ℕ) :
     doubled (doubled (List.replicate n true)) =
-      (List.replicate n [true, true, true, true]).flatten := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp [List.replicate_succ, doubled, ← ih]
+      (List.replicate n [true, true, true, true]).flatten :=
+  doubled_iter_replicate 2 n
 
 private def doubledTransducer : Transducer Bool Unit :=
   { Encodings.frameT with final := fun _ => [], length_final_le := fun _ => by simp }

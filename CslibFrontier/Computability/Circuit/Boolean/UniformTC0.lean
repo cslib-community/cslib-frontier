@@ -216,6 +216,21 @@ private theorem directConnectionLanguage_majority_eq :
     simp only [Nat.add_eq_zero_iff, OfNat.ofNat_ne_zero, and_false, false_and,
       Nat.reduceEqDiff, or_self]
 
+/-- Translating gate operations along a signature homomorphism `φ` preserves indexed incoming
+wire numbers `(j, v)` at every gate `k` of a program. -/
+theorem exists_wires_mapOp {σ τ : Signature} (φ : Signature.Hom σ τ) {n g : ℕ}
+    (p : Program σ n g) (k : Fin g) (j v : ℕ) :
+    (∃ hj : j < τ.Arity ((p.mapOp φ).lines k).op,
+      (((p.mapOp φ).lines k).wires ⟨j, hj⟩).toNat = v) ↔
+    (∃ hj : j < σ.Arity (p.lines k).op, ((p.lines k).wires ⟨j, hj⟩).toNat = v) := by
+  have h := Program.lines_mapOp (φ := φ) p k
+  revert h
+  generalize (p.mapOp φ).lines k = L
+  rintro rfl
+  rcases p.lines k with ⟨op, wires⟩
+  exact ⟨fun ⟨hj, hw⟩ => ⟨(φ.arity_eq op) ▸ hj, hw⟩,
+    fun ⟨hj, hw⟩ => ⟨(φ.arity_eq op).symm ▸ hj, hw⟩⟩
+
 /-- The binary direct connection language of the single-gate `Unbounded.extSignature` circuit
 family `fun n => Circuit.oneGate (.gate n) id` is decidable in linear time (`DTIME encTC0DCLQuery
 id`), shared by `majority_mem_DLOGTIMEUniformTC0` and modular-counting single-gate witnesses. -/
