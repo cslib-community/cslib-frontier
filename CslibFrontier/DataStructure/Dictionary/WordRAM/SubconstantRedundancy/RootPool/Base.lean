@@ -561,6 +561,12 @@ theorem clientResult_readDirFieldGenProg (e : RootPoolEnv) (idx : ℕ) (s : Memo
   dsimp only [readDirFieldGenProg, readDirField]
   rw [pure_bind, clientResult_readBitsAtGenProg]
 
+/-- `readDirFieldGenProg` has constant memory charge `2`. -/
+@[simp] theorem memoryCost_readDirFieldGenProg (e : RootPoolEnv) (idx : ℕ) (s : Memory.State) :
+    memoryCost (readDirFieldGenProg (e, idx)) s = 2 := by
+  dsimp only [readDirFieldGenProg]
+  rw [pure_bind, memoryCost_readBitsAtGenProg]
+
 /-- Parameter-free `Memory.Prog` writing `val < 2 ^ ptrBits` to directory field `idx`. -/
 def writeDirFieldGenProg : RootPoolEnv × (ℕ × ℕ) → Memory.Prog Unit
   | (e, (idx, val)) => do
@@ -758,6 +764,12 @@ theorem realizes_writePoolSlotGen :
     first
     | exact hb.bit_fit
     | exact ⟨totalBits, hv.hw, rootPool_w_pos hv, hv.hval_w, hb.bit_lt, hfr⟩
+
+/-- `writePoolSlotGenProg` has constant memory charge `4`. -/
+@[simp] theorem memoryCost_writePoolSlotGenProg (e : RootPoolEnv) (p val : ℕ) (s : Memory.State) :
+    memoryCost (writePoolSlotGenProg (e, (p, val))) s = 4 := by
+  dsimp only [writePoolSlotGenProg]
+  rw [pure_bind, memoryCost_writeBitsAtGenProg]
 
 /-! ## Section 3: `poolSlotOf` and `O(1)` Point Operations -/
 
