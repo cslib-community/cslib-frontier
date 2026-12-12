@@ -7485,6 +7485,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.CircuitInverters
 public import CslibFrontier.Computability.QueryComplexity.Midrijanis
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrWitnessVerifier
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Degree
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.RectangularMM
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Layout
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Reductions
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.SavitchWalk
