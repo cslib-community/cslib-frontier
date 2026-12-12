@@ -19,10 +19,13 @@ register_result "agsp-entanglement-bootstrap" where
   topic := "quantum complexity"
   sources := [
     { paper := AradLandauVazirani2012,
-      theorem := "Fact II.2, Definition III.1, and Lemma III.2 (AGSP product-state overlap \
-        bootstrap)",
-      locator := "arXiv:1111.2970v2 (SHA-256 387e2860), §II.B Fact II.2 p. 4 and §III \
-        Definition III.1 and Lemma III.2, p. 6" }
+      theorem := "Fact II.1, Fact II.2, Definition III.1, Lemma III.2 (AGSP product-state \
+        overlap bootstrap), and Appendix proof of Lemma III.3 (Schmidt-tail decay step)",
+      locator := "arXiv:1111.2970v2 (SHA-256 387e2860), §II.B Fact II.1–II.2 p. 4, §III \
+        Definition III.1 and Lemma III.2 p. 6, and Appendix proof of Lemma III.3 p. 13" },
+    { paper := AnshuAradVidick2016,
+      theorem := "Lemma 2 (Sharp Detectability Lemma)",
+      locator := "arXiv:1602.01210v2 (SHA-256 706249c4), Lemma 2 p. 4" }
   ]
   theorems := [
     Cslib.Quantum.agsp_exists_product_state_overlap_ge,
@@ -38,10 +41,10 @@ register_result "agsp-entanglement-bootstrap" where
     Cslib.Quantum.detectability_power_is_agsp
   ]
   review := .recorded
-  reviewNote := "Primary source AradLandauVazirani2012 arXiv:1111.2970v2 (SHA-256 387e2860, \
+  reviewNote := "Primary sources AradLandauVazirani2012 arXiv:1111.2970v2 (SHA-256 387e2860, \
     §II.B Fact II.1–II.2 p. 4, §III Definition III.1 and Lemma III.2 p. 6, Appendix proof of \
-    Lemma III.3 p. 13) inspected for locator recording; awaits independent non-author six-point \
-    source check."
+    Lemma III.3 p. 13) and AnshuAradVidick2016 arXiv:1602.01210v2 (SHA-256 706249c4, Lemma 2 \
+    p. 4) inspected for locator recording; awaits independent non-author six-point source check."
   scope := "For any finite-dimensional bipartite Hilbert space on α × β and unit ground state Ω, \
     IsAGSP K Ω D Δ matches Definition III.1 directly (ground-space invariance K Ω = Ω, \
     orthogonal-complement preservation K(Ωᗮ) ⊆ Ωᗮ, shrinking ‖K φ‖ ≤ Δ ‖φ‖ on Ωᗮ, and state \

@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Quantum.DensityMatrix
-public import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
 public import CslibFrontier.Foundations.Quantum.DetectabilityLemma
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
+import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
 import Mathlib.Data.Fin.Tuple.Sort
 
 /-!
@@ -116,8 +115,7 @@ section MatrixCLMHelpers
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 private theorem toEuclideanCLM_apply_ofLp (M : Matrix ι ι ℂ) (ψ : EuclideanSpace ℂ ι) (i : ι) :
-    (Matrix.toEuclideanCLM (𝕜 := ℂ) M ψ).ofLp i = (M *ᵥ ψ.ofLp) i := by
-  rfl
+    (Matrix.toEuclideanCLM (𝕜 := ℂ) M ψ).ofLp i = (M *ᵥ ψ.ofLp) i := rfl
 
 private theorem toEuclideanCLM_one_apply (ψ : EuclideanSpace ℂ ι) :
     Matrix.toEuclideanCLM (𝕜 := ℂ) (1 : Matrix ι ι ℂ) ψ = ψ := by
@@ -220,10 +218,6 @@ coefficient matrix `Cslib.Quantum.coefficients ψ`. -/
 noncomputable def schmidtRank [Fintype β] (ψ : EuclideanSpace ℂ (α × β)) : ℕ :=
   Module.finrank ℂ (LinearMap.range (coefficients ψ).mulVecLin)
 
-theorem schmidtRank_def [Fintype β] (ψ : EuclideanSpace ℂ (α × β)) :
-    schmidtRank ψ = Module.finrank ℂ (LinearMap.range (coefficients ψ).mulVecLin) := by
-  rfl
-
 private theorem col_mem_range_coefficients [Fintype β] (ψ : EuclideanSpace ℂ (α × β)) (j : β) :
     (fun i => ψ.ofLp (i, j)) ∈ LinearMap.range (coefficients ψ).mulVecLin := by
   classical
@@ -237,7 +231,7 @@ theorem hasSchmidtRankLe_iff_schmidtRank_le [Fintype β]
     (ψ : EuclideanSpace ℂ (α × β)) (r : ℕ) :
     HasSchmidtRankLe ψ r ↔ schmidtRank ψ ≤ r := by
   classical
-  rw [schmidtRank_def]
+  unfold schmidtRank
   constructor
   · rintro ⟨u, v, huv⟩
     let S : Submodule ℂ (α → ℂ) := Submodule.span ℂ (Set.range fun m : Fin r => (u m).ofLp)
@@ -462,19 +456,19 @@ section SchmidtSpectrum
 variable {α β : Type*}
 
 /-- Reduced density matrix `ρ_A = Tr_B |Ω⟩⟨Ω|` of a bipartite pure state `Ω`. -/
-@[expose] noncomputable def reducedLeft [Fintype β] (Ω : EuclideanSpace ℂ (α × β)) :
+private noncomputable def reducedLeft [Fintype β] (Ω : EuclideanSpace ℂ (α × β)) :
     Matrix α α ℂ :=
   partialTraceRight (pureState Ω)
 
-theorem reducedLeft_posSemidef [Fintype β] (Ω : EuclideanSpace ℂ (α × β)) :
+private theorem reducedLeft_posSemidef [Fintype β] (Ω : EuclideanSpace ℂ (α × β)) :
     (reducedLeft Ω).PosSemidef :=
   posSemidef_partialTraceRight (posSemidef_pureState Ω)
 
-theorem reducedLeft_isHermitian [Fintype β] (Ω : EuclideanSpace ℂ (α × β)) :
+private theorem reducedLeft_isHermitian [Fintype β] (Ω : EuclideanSpace ℂ (α × β)) :
     (reducedLeft Ω).IsHermitian :=
   (reducedLeft_posSemidef Ω).isHermitian
 
-theorem trace_reducedLeft [Fintype α] [Fintype β] (Ω : EuclideanSpace ℂ (α × β)) :
+private theorem trace_reducedLeft [Fintype α] [Fintype β] (Ω : EuclideanSpace ℂ (α × β)) :
     (reducedLeft Ω).trace = ((‖Ω‖ ^ 2 : ℝ) : ℂ) := by
   rw [reducedLeft, trace_partialTraceRight, trace_pureState]
 
@@ -502,14 +496,12 @@ noncomputable def schmidtTail (Ω : EuclideanSpace ℂ (α × β)) (R : ℕ) : �
 
 theorem topSchmidtSq_def (Ω : EuclideanSpace ℂ (α × β)) :
     topSchmidtSq Ω = if h : 0 < Fintype.card α then schmidtSqCoeffs Ω ⟨0, h⟩ else 0 := by
-  unfold topSchmidtSq
   rfl
 
 theorem schmidtTail_def (Ω : EuclideanSpace ℂ (α × β)) (R : ℕ) :
     schmidtTail Ω R =
       ∑ k ∈ Finset.univ.filter (fun k : Fin (Fintype.card α) => R ≤ k.val),
         schmidtSqCoeffs Ω k := by
-  unfold schmidtTail
   rfl
 
 /-- Orthonormal left Schmidt basis of `EuclideanSpace ℂ α` aligned with `schmidtSqCoeffs Ω`. -/
@@ -1415,8 +1407,7 @@ private theorem inner_reindexState (A : Finset (Fin n))
 private theorem reindexOp_apply (A : Finset (Fin n)) (M : QuditOp n q)
     (p₁ p₂ : (A → Fin q) × ((Finset.univ \ A : Finset (Fin n)) → Fin q)) :
     reindexOp A M p₁ p₂ =
-      M ((bipartitionEquiv A).symm p₁) ((bipartitionEquiv A).symm p₂) := by
-  rfl
+      M ((bipartitionEquiv A).symm p₁) ((bipartitionEquiv A).symm p₂) := rfl
 
 private theorem reindexOp_mul (A : Finset (Fin n)) (M N : QuditOp n q) :
     reindexOp A (M * N) = reindexOp A M * reindexOp A N := by
@@ -1429,10 +1420,6 @@ private theorem reindexOp_one (A : Finset (Fin n)) :
     reindexOp A (1 : QuditOp n q) = 1 := by
   ext p₁ p₂
   simp only [reindexOp_apply, Matrix.one_apply, Equiv.apply_eq_iff_eq]
-
-private theorem reindexOp_conjTranspose (A : Finset (Fin n)) (M : QuditOp n q) :
-    reindexOp A Mᴴ = (reindexOp A M)ᴴ := by
-  rfl
 
 private theorem toEuclideanCLM_reindexOp (A : Finset (Fin n)) (M : QuditOp n q)
     (ψ : EuclideanSpace ℂ (QuditConfig n q)) :
