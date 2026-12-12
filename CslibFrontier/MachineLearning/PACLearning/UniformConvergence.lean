@@ -227,16 +227,15 @@ theorem isRepresentative_one {D : Measure (α × β)} [IsProbabilityMeasure D]
 
 /-- An ERM learner whose output has error exceeding `optimalError D C + ε` cannot have received an
 `ε / 2`-representative sample. -/
-theorem IsERM.not_isRepresentative_of_lt_error {D : Measure (α × β)} [IsProbabilityMeasure D]
-    {C : ConceptClass α β} {m : ℕ} {A : Learner α β m} (hA : IsERM A C)
+private theorem IsERM.not_isRepresentative_of_lt_error {D : Measure (α × β)}
+    [IsProbabilityMeasure D] {C : ConceptClass α β} {m : ℕ} {A : Learner α β m} (hA : IsERM A C)
     {S : LabeledSample α β m} {ε : ℝ}
     (hS : optimalError D C + ENNReal.ofReal ε < error D (A S)) :
     ¬ IsRepresentative D C (ε / 2) S :=
   fun hrep => (not_le.2 hS) (hrep.error_le_optimalError_add hA)
 
-/-- Probability bound form of `IsERM.not_isRepresentative_of_lt_error`: the failure probability
-of an ERM exceeding `optimalError D C + ε` is at most the failure probability of
-`ε / 2`-representativeness. -/
+/-- Probability bound form: the failure probability of an ERM exceeding `optimalError D C + ε`
+is at most the failure probability of `ε / 2`-representativeness. -/
 theorem IsERM.measure_pi_lt_error_le_not_isRepresentative (D : Measure (α × β))
     [IsProbabilityMeasure D] {C : ConceptClass α β} {m : ℕ} {A : Learner α β m}
     (hA : IsERM A C) (ε : ℝ) :

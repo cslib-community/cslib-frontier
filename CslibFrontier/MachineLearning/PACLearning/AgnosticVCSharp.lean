@@ -158,10 +158,13 @@ private theorem card_filter_exists_mul_diff_signVal_le {Z : Type*} {G : ConceptC
   have hham (g g' : Z → Bool) : (hammingDist (fun j => g (x j)) (fun j => g' (x j)) : ℝ) =
       ∑ i, ((if g (z.1 i) ≠ g' (z.1 i) then 1 else 0 : ℝ) +
         if g (z.2 i) ≠ g' (z.2 i) then 1 else 0) := by
-    rw [hammingDist, Finset.card_filter]; push_cast; rw [Fin.sum_univ_add, ← Finset.sum_add_distrib]
+    rw [hammingDist, Finset.card_filter]
+    push_cast
+    rw [Fin.sum_univ_add, ← Finset.sum_add_distrib]
     simp only [x, Fin.append_left, Fin.append_right]
   have hb (g : G) (i : Fin m) : |s * a g i| ≤ 1 := (sq_le_one_iff_abs_le_one _).1 <| by
-    rw [mul_pow, hs, one_mul]; simp only [a]
+    rw [mul_pow, hs, one_mul]
+    simp only [a]
     cases g.val (z.1 i) <;> cases g.val (z.2 i) <;> norm_num
   have hnorm (g : G) : ∑ i, (s * a g i) ^ 2 ≤ √m ^ 2 := by
     rw [Real.sq_sqrt (Nat.cast_nonneg m)]
@@ -174,10 +177,14 @@ private theorem card_filter_exists_mul_diff_signVal_le {Z : Type*} {G : ConceptC
     rcases Nat.eq_zero_or_pos m with rfl | hm'
     · simp
     have hmR : (0 : ℝ) < m := Nat.cast_pos.2 hm'
-    have h4 : 4 * (m : ℝ) / ((m + m : ℕ) : ℝ) = 2 := by push_cast; field_simp; ring
+    have h4 : 4 * (m : ℝ) / ((m + m : ℕ) : ℝ) = 2 := by
+      push_cast
+      field_simp
+      ring
     rw [Real.sq_sqrt hmR.le, h4, hham, Finset.mul_sum]
     refine Finset.sum_le_sum fun i _ => ?_
-    rw [← mul_sub, mul_pow, hs, one_mul]; simp only [a]
+    rw [← mul_sub, mul_pow, hs, one_mul]
+    simp only [a]
     cases g.val (z.1 i) <;> cases g'.val (z.1 i) <;>
       cases g.val (z.2 i) <;> cases g'.val (z.2 i) <;> norm_num
   have hE : 𝔼 σ : Fin m → Bool, ⨆ g : G, ∑ i, s * a g i * signVal (σ i) ≤ m * ε / 4 := by
@@ -188,7 +195,9 @@ private theorem card_filter_exists_mul_diff_signVal_le {Z : Type*} {G : ConceptC
     have h1 : 128 * √d ≤ √m * ε := by
       rw [← Real.sqrt_sq hε, ← Real.sqrt_mul hm0, show (128 : ℝ) = √(128 ^ 2) by
         rw [Real.sqrt_sq (by norm_num)], ← Real.sqrt_mul (show (0 : ℝ) ≤ 128 ^ 2 by norm_num) d]
-      exact Real.sqrt_le_sqrt (by norm_num; linarith)
+      exact Real.sqrt_le_sqrt (by
+        norm_num
+        linarith)
     calc 32 * √m * √d = √m * (128 * √d) / 4 := by ring
       _ ≤ √m * (√m * ε) / 4 := by gcongr
       _ = m * ε / 4 := by rw [← mul_assoc, Real.mul_self_sqrt hm0]

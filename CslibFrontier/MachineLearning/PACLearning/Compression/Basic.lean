@@ -168,7 +168,7 @@ theorem measurableReconstruction_of_measurable [MeasurableEq β] {ρ : List (α 
 
 /-- The error map `S ↦ error D (g S)` is measurable whenever `g` has jointly measurable
 misclassification sets. -/
-theorem measurable_error (D : Measure (α × β)) [SFinite D] {m : ℕ}
+private theorem measurable_error (D : Measure (α × β)) [SFinite D] {m : ℕ}
     {g : LabeledSample α β m → α → β}
     (hgm : MeasurableSet {q : (LabeledSample α β m × α) × β | Function.uncurry g q.1 ≠ q.2}) :
     Measurable fun S => error D (g S) :=
@@ -187,7 +187,8 @@ private theorem measurableSet_lt_error_and_forall_notMem (D : Measure (α × β)
   refine (measurableSet_lt measurable_const (measurable_error D hgm)).inter ?_
   have heq : {S : LabeledSample α β m | ∀ i ∉ J, g S (S i).1 = (S i).2} =
       ⋂ i ∈ (Jᶜ : Finset (Fin m)), {S | g S (S i).1 = (S i).2} := by
-    ext S; simp only [mem_ofPred_eq, mem_iInter, Finset.mem_compl]
+    ext S
+    simp only [mem_ofPred_eq, mem_iInter, Finset.mem_compl]
   rw [heq]
   refine Finset.measurableSet_biInter _ fun i _ => ?_
   have hm := (hgm.preimage (f := fun S : LabeledSample α β m => ((S, (S i).1), (S i).2))
@@ -316,7 +317,11 @@ theorem measure_pi_compress_indexLists_le {m k : ℕ} (μ : Measure (LabeledSamp
       simp only [J, Finset.mem_image, Finset.mem_univ, true_and, List.mem_toFinset,
         List.mem_iff_getElem]
       exact ⟨fun ⟨t, ht⟩ => ⟨t.val, t.isLt, ht⟩, fun ⟨t, ht, ha⟩ => ⟨⟨t, ht⟩, ha⟩⟩
-    exact mem_iUnion.2 ⟨ι, by change P (J ι) (g ι S) S; rw [hset]; dsimp only [g]; rwa [hlist]⟩
+    refine mem_iUnion.2 ⟨ι, ?_⟩
+    change P (J ι) (g ι S) S
+    rw [hset]
+    dsimp only [g]
+    rwa [hlist]
   exact (measure_mono_ae hae).trans (measure_iUnion_indexLists_le μ B hstep)
 
 variable {C : ConceptClass α β} {k : ℕ}

@@ -67,7 +67,9 @@ variable {α : Type*}
 
 private theorem filter_ne_false_eq_true {β : Type*} (Q : Finset β) (p : β → Bool) :
     (Q.filter fun u => ¬ p u = false) = Q.filter fun u => p u = true := by
-  congr 1; ext u; cases p u <;> simp
+  congr 1
+  ext u
+  cases p u <;> simp
 
 private def fiberCount {m n : ℕ} (P : Finset (Fin m → Bool)) (t : Fin n → Fin m)
     (f : Fin n → Bool) : ℝ :=
@@ -104,11 +106,14 @@ private theorem sum_coordHarmonic_eq_zero {m r : ℕ} (P : Finset (Fin m → Boo
   unfold coordHarmonic
   rw [← ef.sum_comp]
   refine sum_congr rfl fun f _ => ?_
-  have hfk : (ef f) k = f 0 := by change f (σ.symm k) = f 0; simp [σ]
+  have hfk : (ef f) k = f 0 := by
+    change f (σ.symm k) = f 0
+    simp [σ]
   have hfib : ∀ g : Fin (r + 1) → Bool, fiberCount P (et t) (ef g) = fiberCount P t g := by
     intro g
     unfold fiberCount
-    congr 2; ext u
+    congr 2
+    ext u
     simp only [mem_filter, and_congr_right_iff]
     refine fun _ => ⟨fun h => funext fun j => ?_, fun h => funext fun j => ?_⟩
     · simpa [et, ef, Equiv.arrowCongr] using congrFun h (σ j)
@@ -123,15 +128,22 @@ private theorem two_mul_card_false_mul_card_true_eq_sum_ne {m : ℕ}
       ∑ u ∈ Q, ∑ v ∈ Q, if u i ≠ v i then 1 else 0 := by
   have hinner : ∀ u : Fin m → Bool,
       (∑ v ∈ Q, if u i ≠ v i then 1 else 0) = (Q.filter fun v => v i = !u i).card := fun u => by
-    rw [← card_filter]; congr 1; ext v; cases u i <;> cases v i <;> simp
+    rw [← card_filter]
+    congr 1
+    ext v
+    cases u i <;> cases v i <;> simp
   simp_rw [hinner]
   rw [← sum_filter_add_sum_filter_not Q (fun u => u i = false), filter_ne_false_eq_true]
   have hf : ∀ u ∈ Q.filter (fun u => u i = false),
       (Q.filter fun v => v i = !u i).card = (Q.filter fun v => v i = true).card :=
-    fun u hu => by rw [(mem_filter.mp hu).2]; rfl
+    fun u hu => by
+      rw [(mem_filter.mp hu).2]
+      rfl
   have ht : ∀ u ∈ Q.filter (fun u => u i = true),
       (Q.filter fun v => v i = !u i).card = (Q.filter fun v => v i = false).card :=
-    fun u hu => by rw [(mem_filter.mp hu).2]; rfl
+    fun u hu => by
+      rw [(mem_filter.mp hu).2]
+      rfl
   rw [sum_congr rfl hf, sum_congr rfl ht, sum_const, sum_const, smul_eq_mul, smul_eq_mul]
   ring
 
@@ -140,7 +152,8 @@ private theorem fiberCount_cons {m r : ℕ} (P : Finset (Fin m → Bool)) (s : F
     fiberCount P (Fin.cons i s) (Fin.cons b w) =
       (((P.filter fun u => u ∘ s = w).filter fun u => u i = b).card : ℝ) := by
   unfold fiberCount
-  congr 2; ext u
+  congr 2
+  ext u
   simp only [mem_filter, and_assoc]
   refine and_congr_right fun _ => ?_
   constructor
@@ -156,7 +169,7 @@ private theorem fiberCount_cons {m r : ℕ} (P : Finset (Fin m → Bool)) (s : F
 
 /-- Twice the coordinatewise product of `false`- and `true`-counts in `Q` equals the sum of
 Hamming distances over distinct ordered pairs in `Q`. -/
-theorem sum_two_mul_card_false_mul_card_true_eq_offDiag_hammingDist {m : ℕ}
+private theorem sum_two_mul_card_false_mul_card_true_eq_offDiag_hammingDist {m : ℕ}
     (Q : Finset (Fin m → Bool)) :
     (∑ i : Fin m, 2 * (Q.filter fun u => u i = false).card *
         (Q.filter fun u => u i = true).card) =
@@ -187,7 +200,9 @@ private theorem sum_fiber_harmonic_le_sum_coordHarmonic {m r : ℕ} (P : Finset 
   refine sum_le_sum fun i _ => ?_
   simp only [coordHarmonic, sum_fin_succ_bool, Fin.cons_zero, Fin.update_cons_zero,
     ↓reduceIte, Bool.true_eq_false, add_zero]
-  exact sum_le_univ_sum_of_nonneg fun _ => by unfold fiberCount; positivity
+  exact sum_le_univ_sum_of_nonneg fun _ => by
+    unfold fiberCount
+    positivity
 
 private theorem coordHarmonic_zero_fiber_ge {m r : ℕ} (P : Finset (Fin m → Bool)) {ε : ℝ}
     (hP : ∀ u ∈ P, ∀ v ∈ P, u ≠ v → ε * m ≤ hammingDist u v) (s : Fin r → Fin m)
@@ -220,7 +235,8 @@ private theorem coordHarmonic_zero_fiber_ge {m r : ℕ} (P : Finset (Fin m → B
   rw [hnum_real]
   calc ε * m * ((Q.card : ℝ) - 1) * Q.card
       = (Q.offDiag.card : ℝ) * (ε * m) := by
-          rw [offDiag_card, Nat.cast_sub (Nat.le_mul_self Q.card), Nat.cast_mul]; ring
+          rw [offDiag_card, Nat.cast_sub (Nat.le_mul_self Q.card), Nat.cast_mul]
+          ring
     _ = ∑ _ ∈ Q.offDiag, ε * m := by rw [sum_const, nsmul_eq_mul]
     _ ≤ ∑ p ∈ Q.offDiag, (hammingDist p.1 p.2 : ℝ) := sum_le_sum fun p hp => by
         rcases mem_offDiag.mp hp with ⟨hp1, hp2, hne⟩
@@ -260,7 +276,9 @@ private theorem sum_coordHarmonic_le_two_mul {m d r : ℕ} {P : Finset (Fin m �
       obtain ⟨u, hu⟩ := card_pos.mp hpos
       exact ⟨u, (mem_filter.mp hu).1, (mem_filter.mp hu).2⟩
     exact (hW.superset hsub).card_le_of_comp hsh
-  have hharm := sum_harmonic_update_le_two_mul_sum (fun f => by unfold fiberCount; positivity) hsh_t
+  have hharm := sum_harmonic_update_le_two_mul_sum (fun f => by
+    unfold fiberCount
+    positivity) hsh_t
   rwa [sum_fiberCount_eq_card] at hharm
 
 /-- **Random-projection fiber gap** [Haussler1995]: for an `ε`-separated subset `P` of `{0, 1}^m`
@@ -320,11 +338,14 @@ private theorem card_image_comp_le_exp_mul_pow {m d r : ℕ} {P : Finset (Fin m 
     (s : Fin r → Fin m) :
     ((P.image (fun u => u ∘ s)).card : ℝ) ≤ Real.exp 1 * (2 * Real.exp 1 / ε) ^ d := by
   set T : ℝ := 2 / ε
-  have hT1 : 1 ≤ T := by rw [le_div_iff₀ hε]; linarith
+  have hT1 : 1 ≤ T := by
+    rw [le_div_iff₀ hε]
+    linarith
   have hcard_ncard : (P.image (fun u => u ∘ s)).card =
       (restriction (P : Set (Fin m → Bool)) s).ncard := by
     rw [← Set.ncard_coe_finset]
-    congr 1; ext w
+    congr 1
+    ext w
     simp only [Finset.mem_coe, Finset.mem_image, mem_restriction]
     exact ⟨fun ⟨u, hu, h⟩ => ⟨u, hu, congrFun h⟩, fun ⟨u, hu, h⟩ => ⟨u, hu, funext h⟩⟩
   have hgf : ((P.image (fun u => u ∘ s)).card : ℝ) ≤ Real.exp (r / T) * T ^ d := by
@@ -345,7 +366,10 @@ private theorem card_image_comp_le_exp_mul_pow {m d r : ℕ} {P : Finset (Fin m 
           Real.exp_natCast_mul]
         ring
     _ = Real.exp 1 * (2 * Real.exp 1 / ε) ^ d := by
-        rw [← mul_pow]; congr 2; simp only [T]; ring
+        rw [← mul_pow]
+        congr 2
+        simp only [T]
+        ring
 
 /-- **Haussler's Sphere-Packing Theorem** for a Boolean subset [Haussler1995]: if
 `P : Finset (Fin m → Bool)` shatters no finite set of more than `d` coordinates and its members
@@ -358,7 +382,9 @@ theorem card_le_exp_mul_add_one_mul_pow_of_setShatters {m d : ℕ} {P : Finset (
     (P.card : ℝ) ≤ Real.exp 1 * (d + 1) * (2 * Real.exp 1 / ε) ^ d := by
   have hone : (1 : ℝ) ≤ Real.exp 1 * (d + 1) * (2 * Real.exp 1 / ε) ^ d := by
     have hpow : (1 : ℝ) ≤ (2 * Real.exp 1 / ε) ^ d :=
-      one_le_pow₀ (by rw [le_div_iff₀ hε]; linarith [Real.one_le_exp zero_le_one])
+      one_le_pow₀ (by
+        rw [le_div_iff₀ hε]
+        linarith [Real.one_le_exp zero_le_one])
     exact one_le_mul_of_one_le_of_one_le
       (one_le_mul_of_one_le_of_one_le (Real.one_le_exp zero_le_one) (by cast_linarith)) hpow
   rcases Nat.eq_zero_or_pos m with rfl | hm

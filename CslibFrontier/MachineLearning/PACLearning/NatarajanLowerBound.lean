@@ -17,8 +17,6 @@ import CslibFrontier.MachineLearning.PACLearning.NatarajanAgnostic
 import CslibFrontier.MachineLearning.PACLearning.NatarajanUpperBound
 import CslibFrontier.MachineLearning.PACLearning.SampleComplexityLower
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Multiclass PAC lower bounds and the multiclass fundamental theorem

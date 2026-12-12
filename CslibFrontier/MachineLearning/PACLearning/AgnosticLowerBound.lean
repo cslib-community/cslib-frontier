@@ -115,6 +115,13 @@ private theorem error_biasedLabelPMF_toReal {ι : Type*} [Fintype ι] [Nonempty 
   congr 1
   field_simp [hd_pos.ne']
 
+/-- For `u ∈ [0, 1]`, `1 - √(1 - u) ≤ u` (since `1 - u ≤ √(1 - u)` on `[0, 1]`). -/
+private theorem one_sub_sqrt_one_sub_le {u : ℝ} (hu0 : 0 ≤ u) (hu1 : u ≤ 1) :
+    1 - Real.sqrt (1 - u) ≤ u := by
+  have h1u : 0 ≤ 1 - u := sub_nonneg.mpr hu1
+  have hle : 1 - u ≤ Real.sqrt (1 - u) := Real.le_sqrt_of_sq_le (by nlinarith)
+  linarith
+
 private theorem hellingerSq_biasedLabelPMF_update_le {ι : Type*} [Fintype ι] [Nonempty ι]
     [DecidableEq ι] {η : ℝ} (hη0 : 0 ≤ η) (hη : η ≤ 1 / 2) (v : ι → Bool) (i : ι) :
     let pHi : I := ⟨1 / 2 + η, by linarith, by linarith⟩
@@ -167,7 +174,7 @@ private theorem hellingerSq_biasedLabelPMF_update_le {ι : Type*} [Fintype ι] [
     ring
   rw [Cslib.Probability.PMF.hellingerSq_eq_one_sub_bhattacharyya, hbc, sub_sub_cancel]
   exact div_le_div_of_nonneg_right
-    (Real.one_sub_sqrt_one_sub_le (by positivity) (by nlinarith)) hd_pos.le
+    (one_sub_sqrt_one_sub_le (by positivity) (by nlinarith)) hd_pos.le
 
 /-- Optimal risk over a shattered concept class on the biased-label distribution
 `biasedLabelPMF ⟨1/2 + η, _⟩ v` equals `1/2 - η`. -/

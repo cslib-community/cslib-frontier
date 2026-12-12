@@ -35,7 +35,7 @@ this module establishes:
 
 - `NatarajanShatters.dsShatters`, `NatarajanShatters.graphShatters`, `natarajanDim_le_dsDim`,
   `natarajanDim_le_graphDim`: multiclass shattering and dimension inequalities.
-- `GraphShatters.two_pow_card_le_natarajanSum`, `natarajanSum_two_mul_lt_two_pow`,
+- `GraphShatters.two_pow_card_le_natarajanSum`,
   `card_le_of_graphShatters`, `graphDim_le_mul_natarajanDim`, `dsDim_le_mul_natarajanDim`,
   `hasFiniteDSDim_iff_hasFiniteNatarajanDim`, `hasFiniteGraphDim_iff_hasFiniteNatarajanDim`.
 - `natarajanDim_hexagonClass`, `dsDim_hexagonClass`, `graphDim_hexagonClass`.
@@ -134,7 +134,7 @@ theorem GraphShatters.two_pow_card_le_natarajanSum [Fintype β] {C : ConceptClas
 
 /-- Numerical contradiction for [BenDavidCesaBianchiHausslerLong1995]: at `s = 2 d (⌊log₂ k⌋ + 2)`
 with `d > 0` and `k > 0`, `2 ^ (2 s) ≤ natarajanSum (2 s) k d` is impossible. -/
-theorem natarajanSum_two_mul_lt_two_pow {d k : ℕ} (hdpos : 0 < d) (hkpos : 0 < k) :
+private theorem natarajanSum_two_mul_lt_two_pow {d k : ℕ} (hdpos : 0 < d) (hkpos : 0 < k) :
     let s := 2 * d * (Nat.log 2 k + 2)
     natarajanSum (2 * s) k d < 2 ^ (2 * s) := by
   intro s
@@ -149,7 +149,9 @@ theorem natarajanSum_two_mul_lt_two_pow {d k : ℕ} (hdpos : 0 < d) (hkpos : 0 <
       _ ≤ 3 ^ d * 4 ^ (2 * s) * k ^ (2 * d) :=
           Nat.mul_le_mul_right _ (Cslib.sum_range_choose_mul_pow_le 3 (2 * s) d)
   have h4split : (4 : ℕ) ^ (2 * s) = 2 ^ (2 * s) * 4 ^ s := by
-    calc (4 : ℕ) ^ (2 * s) = (2 ^ 2 * 4) ^ s := by rw [pow_mul]; rfl
+    calc (4 : ℕ) ^ (2 * s) = (2 ^ 2 * 4) ^ s := by
+          rw [pow_mul]
+          rfl
       _ = 2 ^ (2 * s) * 4 ^ s := by rw [mul_pow, ← pow_mul]
   have h9eq : (3 : ℕ) ^ (2 * s) = 9 ^ s := by
     calc (3 : ℕ) ^ (2 * s) = (3 ^ 2) ^ s := pow_mul 3 2 s

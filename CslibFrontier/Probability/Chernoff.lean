@@ -301,12 +301,15 @@ theorem measure_pi_count_le_one_sub_mul {γ : Type*} [MeasurableSpace γ] (D : M
   have hfm : Measurable fun (S : Fin n → γ) i => f (S i) :=
     measurable_pi_iff.2 fun i => hf.comp (measurable_pi_apply i)
   have hqt : (qPmf true).toReal = (D E).toReal := by
-    have hft : f ⁻¹' {true} = E := by ext x; simp [f]
+    have hft : f ⁻¹' {true} = E := by
+      ext x
+      simp [f]
     rw [MeasureTheory.Measure.toPMF_apply, MeasureTheory.Measure.map_apply hf
       (measurableSet_singleton _), hft]
   let score : Fin n → Bool → ℝ := fun _ b => if b = true then 1 else 0
   have hscore : ∀ i b, b ∈ qPmf.support → score i b ∈ Set.Icc (0 : ℝ) 1 := by
-    intro _ b _; cases b <;> simp [score]
+    intro _ b _
+    cases b <;> simp [score]
   have hmean : ∑ i : Fin n, ∑ a, (qPmf a).toReal * score i a = n * (D E).toReal := by
     simp only [score, Fintype.sum_bool, ite_true, mul_one, Bool.false_eq_true, ite_false,
       mul_zero, add_zero, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, hqt]
@@ -319,7 +322,9 @@ theorem measure_pi_count_le_one_sub_mul {γ : Type*} [MeasurableSpace γ] (D : M
       = MeasureTheory.Measure.pi (fun _ : Fin n => D)
           ((fun S i => f (S i)) ⁻¹' {b : Fin n → Bool |
             ∑ i, score i (b i) ≤ (1 - δ) * (n * (D E).toReal)}) := by
-          congr 1; ext S; simp [hcount]
+          congr 1
+          ext S
+          simp [hcount]
     _ = (pi fun _ : Fin n => qPmf).toOuterMeasure
           {b : Fin n → Bool | ∑ i, score i (b i) ≤ (1 - δ) * (n * (D E).toReal)} := by
           rw [← MeasureTheory.Measure.map_apply hfm (Set.toFinite _).measurableSet, hmap,

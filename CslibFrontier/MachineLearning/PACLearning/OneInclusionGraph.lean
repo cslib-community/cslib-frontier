@@ -155,7 +155,8 @@ theorem tailEndpoint_of_true [DecidableEq ι] {orient : (ι × (ι → Bool)) �
   simp only [tailEndpoint, ho, Bool.not_true]
   ext j
   by_cases hje : j = e.1
-  · subst hje; simp [hfalse]
+  · subst hje
+    simp [hfalse]
   · simp [hje]
 
 /-- When `orient e = false`, `tailEndpoint orient e` is `Function.update e.2 e.1 true`. -/
@@ -206,7 +207,8 @@ private theorem oneInclusion_hall_cond [DecidableEq ι] [Fintype ι] {d : ℕ}
   let U : Finset (ι → Bool) :=
     A.biUnion fun e => ({e.val.2, Function.update e.val.2 e.val.1 true} : Finset (ι → Bool))
   have hprod : A.biUnion slots = U ×ˢ (Finset.univ : Finset (Fin d)) := by
-    ext ⟨g, k⟩; simp [slots, U]
+    ext ⟨g, k⟩
+    simp [slots, U]
   have hUS : U ⊆ S := fun g hg => by
     rcases mem_biUnion.mp hg with ⟨e, _, hgpair⟩
     rcases mem_oneInclusionEdges.mp e.property with ⟨he0, _, he1⟩
@@ -246,14 +248,19 @@ theorem exists_orientation_outdegree_le [DecidableEq ι] [Fintype ι] {d : ℕ}
     have hmem := (mem_product.mp (hφ_mem ⟨e, he⟩)).1
     have hfalse : e.2 e.1 = false := (mem_oneInclusionEdges.mp he).2.1
     rcases mem_insert.mp hmem with h0 | h1
-    · have htrue : orient e = true := by dsimp only [orient]; split_ifs; exact decide_eq_true h0
+    · have htrue : orient e = true := by
+        dsimp only [orient]
+        split_ifs
+        exact decide_eq_true h0
       exact (tailEndpoint_of_true htrue hfalse).trans h0.symm
     · have h1' : (φ ⟨e, he⟩).1 = Function.update e.2 e.1 true := mem_singleton.mp h1
       have hne : (φ ⟨e, he⟩).1 ≠ e.2 := fun heq => by
         have hval := congrFun (heq.symm.trans h1') e.1
         simp [hfalse] at hval
       have hfalse' : orient e = false := by
-        dsimp only [orient]; split_ifs; exact decide_eq_false hne
+        dsimp only [orient]
+        split_ifs
+        exact decide_eq_false hne
       exact (tailEndpoint_of_false hfalse').trans h1'.symm
   refine ⟨orient, fun g => ?_⟩
   let outEdges := (oneInclusionEdges S).filter fun e => tailEndpoint orient e = g
@@ -367,7 +374,8 @@ private theorem consistent_eq_update_of_mem_filter {C : ConceptClass α Bool} {m
   intro U ix g VS f hf
   funext u
   by_cases hu : u = ix
-  · subst hu; simp
+  · subst hu
+    simp
   · have hux : u.val ≠ x := fun heq => hu (Subtype.ext heq)
     have hu_img : u.val ∈ Finset.univ.image (fun j : Fin m => (S j).1) :=
       (mem_insert.mp u.property).resolve_left hux
@@ -401,7 +409,8 @@ private theorem isOutgoingAt_of_v0_v1 {C : ConceptClass α Bool} {m : ℕ}
   have hf₁_eq : f₁ = Function.update g ix true :=
     (consistent_eq_update_of_mem_filter (C := C) hS f₁ hf₁VS).trans (by rw [hf₁_true])
   have hupd_f0 : Function.update (Function.update g ix false) ix true = f₁ := by
-    rw [hf₁_eq]; simp
+    rw [hf₁_eq]
+    simp
   have hedge : (ix, Function.update g ix false) ∈ oneInclusionEdges (resFinset C U) :=
     mem_oneInclusionEdges.mpr ⟨hf0_eq ▸ (mem_filter.mp hf0VS).1, by simp,
       hupd_f0.symm ▸ (mem_filter.mp hf₁VS).1⟩
@@ -414,7 +423,8 @@ private theorem isOutgoingAt_of_v0_v1 {C : ConceptClass α Bool} {m : ℕ}
   rw [Function.update_idem, hnot_or]
   funext u
   by_cases hu : u = ix
-  · subst hu; exact Function.update_self ix (c x) g
+  · subst hu
+    exact Function.update_self ix (c x) g
   · exact Function.update_of_ne hu (c x) g
 
 private theorem mistake_imp_fresh_and_isOutgoingAt {C : ConceptClass α Bool} {m : ℕ}

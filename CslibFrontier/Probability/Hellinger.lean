@@ -710,21 +710,4 @@ theorem hellingerDist_map_of_injective (p q : PMF α) {f : α → β} (hf : Func
     hellingerDist (p.map f) (q.map f) = hellingerDist p q := by
   simp only [hellingerDist_eq_sqrt_hellingerSq, hellingerSq_map_of_injective p q hf]
 
-/-- One minus half-`L¹` statistical distance dominates half the squared Bhattacharyya coefficient:
-`BC(p, q)² / 2 ≤ 1 - dist p q`. -/
-theorem one_sub_dist_ge_bhattacharyya_sq_div_two {β : Type*} [Fintype β] (p q : PMF β) :
-    bhattacharyya p q ^ 2 / 2 ≤ 1 - dist p q := by
-  set B := bhattacharyya p q
-  have hB0 : 0 ≤ B := bhattacharyya_nonneg p q
-  have hB1 : B ≤ 1 := bhattacharyya_le_one p q
-  have hsq : dist p q ^ 2 ≤ 1 - B ^ 2 := by
-    have h := dist_sq_le_hellingerSq_mul_two_sub p q
-    rw [hellingerSq_eq_one_sub_bhattacharyya] at h
-    nlinarith
-  have hdist : dist p q ≤ 1 - B ^ 2 / 2 := by
-    have hnonneg : 0 ≤ 1 - B ^ 2 / 2 := by nlinarith
-    have hsq2 : dist p q ^ 2 ≤ (1 - B ^ 2 / 2) ^ 2 := by nlinarith
-    nlinarith [dist_nonneg (x := p) (y := q)]
-  linarith
-
 end Cslib.Probability.PMF

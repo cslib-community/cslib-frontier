@@ -17,7 +17,6 @@ import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.Minimax.LeCam
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -61,7 +60,8 @@ private theorem pointCoin_apply [DecidableEq α] (x₀ : α) (p : I) (x : α) (y
       if x = x₀ then Cslib.Probability.PMF.coin p y else 0 := by
   rw [PMF.map_apply, tsum_fintype, Fintype.sum_bool]
   by_cases hxx : x = x₀
-  · subst hxx; cases y <;> simp
+  · subst hxx
+    cases y <;> simp
   · simp [hxx]
 
 /-- Error of a single-point biased-coin label distribution `(coin p).map (x₀, ·)`. -/
@@ -78,8 +78,10 @@ private theorem pointCoin_error [Finite α] (x₀ : α) (p : I) (h : α → Bool
       ∑ y : Bool, if h x₀ ≠ y then Cslib.Probability.PMF.coin p y else 0 := by
     rw [Fintype.sum_prod_type, Finset.sum_eq_single x₀]
     · exact Finset.sum_congr rfl fun y _ => by simp
-    · intro x _ hx; exact Finset.sum_eq_zero fun y _ => by simp [hx]
-    · intro h0; exact absurd (Finset.mem_univ x₀) h0
+    · intro x _ hx
+      exact Finset.sum_eq_zero fun y _ => by simp [hx]
+    · intro h0
+      exact absurd (Finset.mem_univ x₀) h0
   rw [hsum, Fintype.sum_bool]
   cases h x₀ <;> simp [Cslib.Probability.PMF.coin_apply]
 
@@ -102,8 +104,10 @@ private theorem pointCoin_bhattacharyya [Finite α] (x₀ : α)
     rw [hprod, hprod', Real.sqrt_div (by nlinarith : (0 : ℝ) ≤ 1 - 4 * ε ^ 2),
       show Real.sqrt 4 = 2 by rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]]
     ring
-  · intro x _ hx; exact Finset.sum_eq_zero fun y _ => by simp [hx]
-  · intro h0; exact absurd (Finset.mem_univ x₀) h0
+  · intro x _ hx
+    exact Finset.sum_eq_zero fun y _ => by simp [hx]
+  · intro h0
+    exact absurd (Finset.mem_univ x₀) h0
 
 private theorem optimalError_pointCoin [Finite α] {C : ConceptClass α Bool} {x₀ : α}
     (hmem_val : ∀ b : Bool, ∃ c ∈ C, c x₀ = b) {ε : ℝ} (hε0 : 0 ≤ ε) (p : I) (b : Bool)
@@ -113,12 +117,31 @@ private theorem optimalError_pointCoin [Finite α] {C : ConceptClass α Bool} {x
       ENNReal.ofReal (1 / 2 - ε) := by
   apply le_antisymm
   · obtain ⟨c, hc, hcx⟩ := hmem_val b
-    exact (iInf₂_le c hc).trans_eq (by rw [pointCoin_error, hcx]; cases b <;> simp_all)
+    refine (iInf₂_le c hc).trans_eq ?_
+    rw [pointCoin_error, hcx]
+    cases b <;> simp_all
   · refine le_iInf₂ fun h _ => ?_
     rw [pointCoin_error]
     cases hb' : b <;> cases h x₀ <;>
       simp only [hb', Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hb hnb ⊢ <;>
       exact ENNReal.ofReal_le_ofReal (by linarith)
+
+/-- One minus half-`L¹` statistical distance dominates half the squared Bhattacharyya coefficient:
+`BC(p, q)² / 2 ≤ 1 - dist p q`. -/
+private theorem one_sub_dist_ge_bhattacharyya_sq_div_two {β : Type*} [Fintype β] (p q : PMF β) :
+    Cslib.Probability.PMF.bhattacharyya p q ^ 2 / 2 ≤ 1 - dist p q := by
+  set B := Cslib.Probability.PMF.bhattacharyya p q
+  have hB0 : 0 ≤ B := Cslib.Probability.PMF.bhattacharyya_nonneg p q
+  have hB1 : B ≤ 1 := Cslib.Probability.PMF.bhattacharyya_le_one p q
+  have hsq : dist p q ^ 2 ≤ 1 - B ^ 2 := by
+    have h := Cslib.Probability.PMF.dist_sq_le_hellingerSq_mul_two_sub p q
+    rw [Cslib.Probability.PMF.hellingerSq_eq_one_sub_bhattacharyya] at h
+    nlinarith
+  have hdist : dist p q ≤ 1 - B ^ 2 / 2 := by
+    have hnonneg : 0 ≤ 1 - B ^ 2 / 2 := by nlinarith
+    have hsq2 : dist p q ^ 2 ≤ (1 - B ^ 2 / 2) ^ 2 := by nlinarith
+    nlinarith [dist_nonneg (x := p) (y := q)]
+  linarith
 
 open Cslib.Probability.PMF in
 private theorem pointCoin_leCam_lower [Finite α] {C : ConceptClass α Bool} {x₀ : α}
@@ -242,8 +265,9 @@ theorem agnostic_log_lower_bound_of_setShatters_randomized.{u} {C : ConceptClass
   have hc0_x₀ : c₀ x₀ = false :=
     Bool.eq_false_iff.mpr fun hc => Set.notMem_empty _ ((eval_eq_bool_of_inter_eq h0 hx₀).mp hc)
   have hc1_x₀ : c₁ x₀ = true := (eval_eq_bool_of_inter_eq h1 hx₀).mpr rfl
-  exact agnostic_log_lower_bound_of_point_randomized hc₀ hc₁ (by rw [hc0_x₀, hc1_x₀]; decide)
-    hε hlearn
+  refine agnostic_log_lower_bound_of_point_randomized (x₀ := x₀) hc₀ hc₁ ?_ hε hlearn
+  rw [hc0_x₀, hc1_x₀]
+  decide
 
 end AgnosticLog
 
