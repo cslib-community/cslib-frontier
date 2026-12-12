@@ -96,8 +96,8 @@ example :
     ¬(⟨false, some 0, [0, 1]⟩ : UnitaryOracleQueryCode).WellFormed 3 ∧
     (UnitaryOracleGateCode.query ⟨false, none, [0, 1]⟩).WellFormed 2 ∧
     ¬(UnitaryOracleGateCode.query ⟨false, none, [0, 0]⟩).WellFormed 2 ∧
-    (UnitaryOracleGateCode.gate (false, ⟨false, 0, []⟩)).WellFormed 2 ∧
-    ¬(UnitaryOracleGateCode.gate (false, ⟨false, 2, []⟩)).WellFormed 2 := by
+    (UnitaryOracleGateCode.gate ⟨false, ⟨false, 0, []⟩⟩).WellFormed 2 ∧
+    ¬(UnitaryOracleGateCode.gate ⟨false, ⟨false, 2, []⟩⟩).WellFormed 2 := by
   decide
 
 example (n ℓ : ℕ) :
