@@ -442,14 +442,13 @@ session `1` signs `(z₁, m₀)`, and the final signatures are reported in the s
     (sessionDist H g pk z₁ m₀ (cm₁ o₀.chal) (S₁ o₀.chal)).map fun o₁ =>
       ⟨o₀.chal, o₁.chal, o₁.sig, o₀.sig⟩
 
-private theorem card_blindingCoins (q : ℕ) [NeZero q] :
-    (Fintype.card (BlindingCoins q) : ℝ≥0∞) = (q : ℝ≥0∞) ^ 4 := by
-  have h : Fintype.card (BlindingCoins q) = q ^ 4 := by
-    change ((Finset.univ : Finset (ZMod q × ZMod q × ZMod q × ZMod q)).map _).card = q ^ 4
-    rw [Finset.card_map, Finset.card_univ, Fintype.card_prod, Fintype.card_prod,
-      Fintype.card_prod, ZMod.card]
-    ring
-  rw [h, Nat.cast_pow]
+/-- The finite space of blinding-coin 4-tuples `BlindingCoins q` has cardinality `q ^ 4`. -/
+theorem card_blindingCoins (q : ℕ) [NeZero q] :
+    Fintype.card (BlindingCoins q) = q ^ 4 := by
+  change ((Finset.univ : Finset (ZMod q × ZMod q × ZMod q × ZMod q)).map _).card = q ^ 4
+  rw [Finset.card_map, Finset.card_univ, Fintype.card_prod, Fintype.card_prod,
+    Fintype.card_prod, ZMod.card]
+  ring
 
 /-- Exact single-session point mass: against any `ViewValid` signer strategy `S`, every pair
 `out = ⟨e, sig⟩` with `verify H g pk z m sig` occurs with probability `((q : ℝ≥0∞) ^ 4)⁻¹`
@@ -478,7 +477,7 @@ theorem sessionDist_apply (H : G → G → G → M → ZMod q) (g pk z : G) (m :
       · dsimp only [userOutcome]
         rw [blindChallenge_matchBlinding (hS out.chal) hsig, unblind_matchBlinding]
     rw [← hmatch, PMF.map_apply_of_injective _ hinj,
-      PMF.uniformOfFintype_apply, card_blindingCoins]
+      PMF.uniformOfFintype_apply, card_blindingCoins, Nat.cast_pow]
   · simp only [hsig, ↓reduceIte, PMF.apply_eq_zero_iff, PMF.support_map]
     rintro ⟨bc, -, rfl⟩
     exact hsig (verify_userOutcome H g pk z m cm S hS bc)

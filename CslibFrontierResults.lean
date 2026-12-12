@@ -125,6 +125,7 @@ import CslibFrontierResults.Entries.ODonnellBribery
 import CslibFrontierResults.Entries.NoncommutativeFormula
 import CslibFrontierResults.Entries.NetworkFormation
 import CslibFrontierResults.Entries.SaksZhouLogSpace
+import CslibFrontierResults.Entries.BranchingProgramBNS
 import CslibFrontierResults.Entries.SubmodularOptimization
 import CslibFrontierResults.Entries.PolynomialCalculusFunctionalPigeonhole
 import CslibFrontierResults.Entries.TreePartition
