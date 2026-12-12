@@ -216,7 +216,7 @@ private theorem localCode_both (keys : List ℕ) (hn : 3 ≤ keys.length) :
   obtain ⟨y, hy, hf, hlarge⟩ := outer_both hbmodel hl hz ho ht2 hw
   obtain ⟨indices, he, hperm, hord⟩ := hf.entries
   have hlen : indices.length = keys.length := by simpa using hperm.length_eq
-  have hfinal := localEntries_permutation hnpos he hlen
+  have hfinal := localEntries_permutation he hlen
   have hbuf := hf.buffers
   have hsrcLt : localPos (y.addr src) < 3 * keys.length := by
     unfold LocalBuffers at hbuf

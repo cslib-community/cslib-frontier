@@ -305,7 +305,7 @@ end EntryLemmas
 def MergeFrame {cells : ℕ} (x y : MachineState cells) : Prop :=
   ∀ i, i ≠ lcount → i ≠ rcount → i ≠ lvalue → i ≠ rvalue → y.scalars i = x.scalars i
 
-theorem MergeFrame.trans {cells : ℕ} {x y z : MachineState cells}
+private theorem MergeFrame.trans {cells : ℕ} {x y z : MachineState cells}
     (hxy : MergeFrame x y) (hyz : MergeFrame y z) : MergeFrame x z :=
   fun i hi hj hk hm => (hyz i hi hj hk hm).trans (hxy i hi hj hk hm)
 

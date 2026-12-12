@@ -812,36 +812,41 @@ theorem outer_both {keys : List ℕ} {k : ℕ} {x : MachineState (3 * keys.lengt
         exact Nat.le_of_not_gt hlt
       exact ⟨x, (BothWithin.loop_exit hlt).mono hexitL hexitW, hi, hge⟩
 
-theorem localEntries_permutation {n : ℕ} (hn : 0 < n)
+theorem localEntries_permutation {n : ℕ}
     {x : MachineState (3 * n)} {indices : List ℕ}
     (h : LocalEntries x (localPos (x.addr src)) indices) (hlen : indices.length = n) :
     permutation x = indices := by
-  cases hs : x.addr src with
-  | none =>
-    obtain ⟨a, _, ha, _, _, _⟩ := h 0 (hlen ▸ hn)
-    have haLt := a.isLt
-    rw [hs] at ha
-    change a.val = 3 * n + 0 at ha
-    omega
-  | some base =>
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · have hnil : indices = [] := List.eq_nil_of_length_eq_zero hlen
+    subst hnil
     unfold permutation
-    have hrange : List.range n = List.range indices.length := congrArg List.range hlen.symm
-    have hres : x.addr resultReg = some base := hs
-    rw [hres]
-    simp only [Option.elim_some, hrange]
-    calc
-      _ = (List.range indices.length).filterMap (indices[·]?) := by
-        simp only [List.filterMap_eq_flatMap_toList]
-        apply List.flatMap_congr
-        intro i hi
-        apply congrArg Option.toList
-        have hi' := List.mem_range.mp hi
-        obtain ⟨a, k, ha, hk, hv, _⟩ := h i hi'
-        rw [hs] at ha
-        change a.val = base.val + i at ha
-        have hb : base.val + i < 3 * n := ha ▸ a.isLt
-        have hfin : (⟨base.val + i, hb⟩ : Fin (3 * n)) = a := Fin.ext ha.symm
-        rw [dite_eq_left hb, List.getElem?_eq_getElem hi', hfin, hv, hk]
-      _ = indices := List.filterMap_range_getElem?
+    cases x.addr resultReg <;> rfl
+  · cases hs : x.addr src with
+    | none =>
+      obtain ⟨a, _, ha, _, _, _⟩ := h 0 (hlen ▸ hn)
+      have haLt := a.isLt
+      rw [hs] at ha
+      change a.val = 3 * n + 0 at ha
+      omega
+    | some base =>
+      unfold permutation
+      have hrange : List.range n = List.range indices.length := congrArg List.range hlen.symm
+      have hres : x.addr resultReg = some base := hs
+      rw [hres]
+      simp only [Option.elim_some, hrange]
+      calc
+        _ = (List.range indices.length).filterMap (indices[·]?) := by
+          simp only [List.filterMap_eq_flatMap_toList]
+          apply List.flatMap_congr
+          intro i hi
+          apply congrArg Option.toList
+          have hi' := List.mem_range.mp hi
+          obtain ⟨a, k, ha, hk, hv, _⟩ := h i hi'
+          rw [hs] at ha
+          change a.val = base.val + i at ha
+          have hb : base.val + i < 3 * n := ha ▸ a.isLt
+          have hfin : (⟨base.val + i, hb⟩ : Fin (3 * n)) = a := Fin.ext ha.symm
+          rw [dite_eq_left hb, List.getElem?_eq_getElem hi', hfin, hv, hk]
+        _ = indices := List.filterMap_range_getElem?
 
 end Cslib.Algorithms.WordRAM.MergeSort.LocalRef.Internal
