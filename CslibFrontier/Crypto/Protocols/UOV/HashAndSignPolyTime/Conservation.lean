@@ -25,9 +25,11 @@ import CslibFrontier.Tactic.SuppCases
 # End-to-end asymptotic extracted+ROM VOLE-ACT credit conservation for UOV
 
 Equates `detCommitmentBindingReductionWord` and `saltedCommitmentBindingReductionWord`
-with `HashAndSign` binding experiments and establishes extracted+ROM credit
-conservation steps
-`negligible_romExtractedConservationWord_detScheme_of_wordPreimageSimulatable` and
+with `HashAndSign` binding experiments
+(`romBindingExperiment_wordDetScheme_eq_detCommitmentBindingReductionWord`,
+`romBindingExperiment_wordSaltedScheme_eq_saltedCommitmentBindingReductionWord`) and establishes
+extracted+ROM credit conservation steps `negligible_romExtractedConservationWord_of_eufCma`,
+`negligible_romExtractedConservationWord_detScheme_of_wordPreimageSimulatable`, and
 `negligible_romExtractedConservationWord_saltedScheme_of_wordPreimageSimulatable`
 for the promoted word-level schemes `wordDetScheme` and `wordSaltedScheme` (classical
 no-retry ROM under novel `WordPreimageSimulatable`, after `[KosugeXagawa2022]`, Figs. 3–4,
@@ -1211,7 +1213,7 @@ theorem romExtractedConservationWordGame_succProbability_le
 collision-resistant note commitment hash `H`, and any efficient binding-collision extractor `red`
 matching `romBindingExperiment`, every oracle-PPT adversary has negligible advantage in
 `romExtractedConservationWordGame`. -/
-private theorem negligible_romExtractedConservationWord_of_eufCma
+theorem negligible_romExtractedConservationWord_of_eufCma
     {SK : Type} {Digest : ℕ → Type}
     [∀ n, Fintype (Digest n)] [∀ n, Nonempty (Digest n)]
     {digestEncoding : (n : ℕ) → Digest n ↪ List Bool}
@@ -1268,6 +1270,29 @@ private theorem negligible_romExtractedConservationWord_of_eufCma
     rewrite [PMF.bind_congr_on_support _ _ _ (hbind n)] at hle
     exact hle
 
+/-- Equates the word-level `romBindingExperiment` for deterministic unsalted trapdoor signatures
+(`wordDetScheme sys`) with `wordNoteComScheme`'s binding experiment applied to
+`detCommitmentBindingReductionWord`. -/
+theorem romBindingExperiment_wordDetScheme_eq_detCommitmentBindingReductionWord
+    (sys : WordTrapdoorPreimageSystem) (H : List Bool → List Bool → List Bool)
+    (A : WordROMExtractedAdversary) (hA : IsOraclePPT encBits A) (n : ℕ) (ck : List Bool) :
+    romBindingExperiment (AnonymousToken.Conservation.wordNoteCom H n ck)
+        (wordNoteComScheme H n ck)
+        (pairROMScheme (wordDetScheme sys n) AnonymousToken.Conservation.wordTag)
+        (A.toTyped (encBitString (sys.targetLen n)) n ck) =
+      ProbComp.eval ((wordNoteComScheme H n ck).bindingExperiment
+        (fun _ => detCommitmentBindingReductionWord sys
+          (AnonymousToken.Conservation.wordNoteCom H) A n ck)) := by
+  obtain ⟨bound, hboundInv, hboundSig⟩ := exists_wordAdv_spendSig_bound sys hA n ck
+  rw [romBindingExperiment_wordDetScheme_eq_toTyped sys H
+      (AnonymousToken.Conservation.wordNoteCom H) A n bound ck hboundInv hboundSig,
+    romBindingExperiment_detScheme_eq (AnonymousToken.Conservation.wordNoteCom H n ck)
+      (wordNoteComScheme H n ck) (toBoundedTyped sys n bound)
+      (detTypedAdversary sys bound A n ck)]
+  exact eval_wordNoteComScheme_bindingExperiment_congr H n ck
+    (eval_detCommitmentBindingReductionWord_eq sys (AnonymousToken.Conservation.wordNoteCom H)
+      A n bound ck hboundInv hboundSig).symm
+
 /-- Extracted + ROM credit conservation step for deterministic unsalted hash-and-sign trapdoor
 signatures (`wordDetScheme`): combines `wordDetScheme_eufCma_of_wordPreimageSimulatable` with
 collision resistance of `H` to give negligible overspending probability in
@@ -1293,16 +1318,32 @@ theorem negligible_romExtractedConservationWord_detScheme_of_wordPreimageSimulat
     (fun _ _ _ _ => rfl) hsigLen
     (fun n d => by simp [encBitString_apply])
     hA (detCommitmentBindingReductionWord sys (AnonymousToken.Conservation.wordNoteCom H) A)
-    hredPPT fun n ck _ => ?_
+    hredPPT fun n ck _ =>
+      romBindingExperiment_wordDetScheme_eq_detCommitmentBindingReductionWord sys H A hA n ck
+
+/-- Equates the word-level `romBindingExperiment` for salted trapdoor signatures
+(`wordSaltedScheme sys saltLen`) with `wordNoteComScheme`'s binding experiment applied to
+`saltedCommitmentBindingReductionWord`. -/
+theorem romBindingExperiment_wordSaltedScheme_eq_saltedCommitmentBindingReductionWord
+    (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ)
+    (H : List Bool → List Bool → List Bool)
+    (A : WordROMExtractedAdversary) (hA : IsOraclePPT encBits A) (n : ℕ) (ck : List Bool) :
+    romBindingExperiment (AnonymousToken.Conservation.wordNoteCom H n ck)
+        (wordNoteComScheme H n ck)
+        (pairROMScheme (wordSaltedScheme sys saltLen n) AnonymousToken.Conservation.wordTag)
+        (A.toTyped (encBitString (sys.targetLen n)) n ck) =
+      ProbComp.eval ((wordNoteComScheme H n ck).bindingExperiment
+        (fun _ => saltedCommitmentBindingReductionWord sys saltLen
+          (AnonymousToken.Conservation.wordNoteCom H) A n ck)) := by
   obtain ⟨bound, hboundInv, hboundSig⟩ := exists_wordAdv_spendSig_bound sys hA n ck
-  rw [romBindingExperiment_wordDetScheme_eq_toTyped sys H
+  rw [romBindingExperiment_wordSaltedScheme_eq_toTyped sys saltLen H
       (AnonymousToken.Conservation.wordNoteCom H) A n bound ck hboundInv hboundSig,
-    romBindingExperiment_detScheme_eq (AnonymousToken.Conservation.wordNoteCom H n ck)
+    romBindingExperiment_saltedScheme_eq (AnonymousToken.Conservation.wordNoteCom H n ck)
       (wordNoteComScheme H n ck) (toBoundedTyped sys n bound)
-      (detTypedAdversary sys bound A n ck)]
+      (saltedTypedAdversary sys saltLen bound A n ck)]
   exact eval_wordNoteComScheme_bindingExperiment_congr H n ck
-    (eval_detCommitmentBindingReductionWord_eq sys (AnonymousToken.Conservation.wordNoteCom H)
-      A n bound ck hboundInv hboundSig).symm
+    (eval_saltedCommitmentBindingReductionWord_eq sys saltLen
+      (AnonymousToken.Conservation.wordNoteCom H) A n bound ck hboundInv hboundSig).symm
 
 /-- Extracted + ROM credit conservation step for salted hash-and-sign trapdoor signatures
 (`wordSaltedScheme`): combines `wordSaltedScheme_eufCma_of_wordPreimageSimulatable` with
@@ -1332,18 +1373,11 @@ theorem negligible_romExtractedConservationWord_saltedScheme_of_wordPreimageSimu
     (fun n d => by simp [encBitString_apply])
     hA (saltedCommitmentBindingReductionWord sys saltLen
       (AnonymousToken.Conservation.wordNoteCom H) A)
-    hredPPT fun n ck _ => ?_
+    hredPPT fun n ck _ =>
+      romBindingExperiment_wordSaltedScheme_eq_saltedCommitmentBindingReductionWord sys saltLen H A
+        hA n ck
   · intro n pk m sig
     dsimp only [wordSaltedScheme, saltedVerifyQuery, saltedVerifyCheck, decodeSaltedSig]
     rw [encBitString_apply, BitString.ofFn_ofList (parseSaltedSigWord_length (saltLen n) sig)]
-  · obtain ⟨bound, hboundInv, hboundSig⟩ := exists_wordAdv_spendSig_bound sys hA n ck
-    rw [romBindingExperiment_wordSaltedScheme_eq_toTyped sys saltLen H
-        (AnonymousToken.Conservation.wordNoteCom H) A n bound ck hboundInv hboundSig,
-      romBindingExperiment_saltedScheme_eq (AnonymousToken.Conservation.wordNoteCom H n ck)
-        (wordNoteComScheme H n ck) (toBoundedTyped sys n bound)
-        (saltedTypedAdversary sys saltLen bound A n ck)]
-    exact eval_wordNoteComScheme_bindingExperiment_congr H n ck
-      (eval_saltedCommitmentBindingReductionWord_eq sys saltLen
-        (AnonymousToken.Conservation.wordNoteCom H) A n bound ck hboundInv hboundSig).symm
 
 end Cslib.Crypto.UOV.HashAndSign
