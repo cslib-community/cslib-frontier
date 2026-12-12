@@ -399,6 +399,7 @@ import CslibFrontierResults.Entries.OreStickelbergerRabin
 import CslibFrontierResults.Entries.SecondSmallest
 import CslibFrontierResults.Entries.KellyMarketClearing
 import CslibFrontierResults.Entries.SelfClosingDoor
+import CslibFrontierResults.Entries.ContextSensitiveLBA
 import CslibFrontierResults.Entries.LangeMcKenzieTapp
 import CslibFrontierResults.Entries.EvolutionaryRoutingDynamics
 import CslibFrontierResults.Entries.AlternatingTimeSpace
@@ -497,6 +498,7 @@ import CslibFrontierResults.Entries.DDNNFNegation
 import CslibFrontierResults.Entries.CircuitBounds
 import CslibFrontierResults.Entries.SetFamily
 import CslibFrontierResults.Entries.MatrixRigidity
+import CslibFrontierResults.Entries.PushdownStoreLanguage
 import CslibFrontierResults.Entries.OracleQMABarriersAndSeparations
 import CslibFrontierResults.Entries.BarringtonAperiodic
 import CslibFrontierResults.Entries.BoppanaPippengerFischer
