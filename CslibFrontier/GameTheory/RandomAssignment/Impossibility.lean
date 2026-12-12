@@ -10,6 +10,10 @@ module
 public import CslibFrontier.GameTheory.RandomAssignment.Basic
 public import CslibFrontier.GameTheory.RandomAssignment.RandomSerialDictatorship
 
+import Mathlib.Analysis.Convex.Birkhoff
+import Mathlib.Analysis.Convex.Topology
+import Mathlib.Analysis.SpecificLimits.Basic
+import Mathlib.Topology.Instances.Matrix
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.FinCases
@@ -516,5 +520,63 @@ theorem exists_sdEfficient_ete_sdStrategyProof_iff (n : ℕ) :
       bogomolnaiaMoulin_impossibility (by omega) φ hfeas heff hete hsp,
     fun hn => ⟨rsd, rsd_mem_doublyStochastic, fun p => rsd_isSDEfficient_of_le_three hn p,
       rsd_isEqualTreatmentOfEquals, rsd_isSDStrategyProof⟩⟩
+
+open Filter Topology SocialChoice in
+/-- A uniform positive tolerance for all three obstructions on four agents. A trade
+is significant only if both of its masses exceed the tolerance. Treatment error is
+coordinatewise and incentive error is additive on each true upper contour set. -/
+theorem exists_pos_tolerance_impossibility_four :
+    ∃ ε : ℝ, 0 < ε ∧ ¬ ∃ φ : AssignmentRule 4, IsFeasible φ ∧
+      (∀ (p : Profile 4) i j a b, (p i).symm a < (p i).symm b →
+        (p j).symm b < (p j).symm a → min (φ p i b) (φ p j a) ≤ ε) ∧
+      (∀ (p : Profile 4) i j o, p i = p j → φ p i o ≤ φ p j o + ε) ∧
+      ∀ (p : Profile 4) i π a,
+        upperMass (Ranking.ofPerm (p i)) (φ (Function.update p i π) i) a ≤
+          upperMass (Ranking.ofPerm (p i)) (φ p i) a + ε := by
+  classical
+  by_contra h
+  let ε (t : ℕ) : ℝ := 1 / ((t : ℝ) + 1)
+  have hbad (t : ℕ) : ∃ φ : AssignmentRule 4, IsFeasible φ ∧
+      (∀ (p : Profile 4) i j a b, (p i).symm a < (p i).symm b →
+        (p j).symm b < (p j).symm a → min (φ p i b) (φ p j a) ≤ ε t) ∧
+      (∀ (p : Profile 4) i j o, p i = p j → φ p i o ≤ φ p j o + ε t) ∧
+      ∀ (p : Profile 4) i π a,
+        upperMass (Ranking.ofPerm (p i)) (φ (Function.update p i π) i) a ≤
+          upperMass (Ranking.ofPerm (p i)) (φ p i) a + ε t := by
+    by_contra hn
+    exact h ⟨ε t, by unfold ε; positivity, hn⟩
+  choose φ hφ using hbad
+  have hcomp : IsCompact (doublyStochastic ℝ (Fin 4) : Set (Matrix (Fin 4) (Fin 4) ℝ)) := by
+    rw [doublyStochastic_eq_convexHull_permMatrix]
+    exact (Set.finite_range fun σ : Equiv.Perm (Fin 4) => σ.permMatrix ℝ).isCompact_convexHull ℝ
+  have hbox : IsCompact {ψ : AssignmentRule 4 | IsFeasible ψ} :=
+    isCompact_pi_infinite fun _ : Profile 4 => hcomp
+  obtain ⟨ψ, hψ, s, hs, hlim⟩ := hbox.tendsto_subseq (x := φ) fun t => (hφ t).1
+  have he : Tendsto (fun t => ε (s t)) atTop (𝓝 0) :=
+    tendsto_one_div_add_atTop_nhds_zero_nat.comp hs.tendsto_atTop
+  have hentry (p : Profile 4) (i o : Fin 4) :
+      Tendsto (fun t => φ (s t) p i o) atTop (𝓝 (ψ p i o)) := by
+    have hc : Continuous fun f : AssignmentRule 4 => f p i o :=
+      (continuous_apply p).matrix_elem i o
+    exact (hc.tendsto ψ).comp hlim
+  have heq (p : Profile 4) (i j o : Fin 4) (hij : p i = p j) : ψ p i o ≤ ψ p j o := by
+    simpa only [add_zero] using le_of_tendsto_of_tendsto' (hentry p i o)
+      ((hentry p j o).add he) fun t => (hφ (s t)).2.2.1 p i j o hij
+  refine bogomolnaiaMoulin_impossibility_four ψ hψ ?_ ?_ ?_
+  · intro p i j a b hi hab hj hba
+    have hm := le_of_tendsto_of_tendsto' ((hentry p i b).min (hentry p j a)) he
+      fun t => (hφ (s t)).2.1 p i j a b hab hba
+    exact (not_lt_of_ge hm) (lt_min hi hj)
+  · intro p i j hij
+    funext o
+    exact le_antisymm (heq p i j o hij) (heq p j i o hij.symm)
+  · intro p i π a
+    have hm (q : Profile 4) :
+        Tendsto (fun t => upperMass (Ranking.ofPerm (p i)) (φ (s t) q i) a)
+          atTop (𝓝 (upperMass (Ranking.ofPerm (p i)) (ψ q i) a)) := by
+      unfold upperMass
+      exact tendsto_finsetSum _ fun o _ => hentry q i o
+    simpa only [add_zero] using le_of_tendsto_of_tendsto'
+      (hm (Function.update p i π)) ((hm p).add he) fun t => (hφ (s t)).2.2.2 p i π a
 
 end Cslib.GameTheory.RandomAssignment
