@@ -8603,7 +8603,6 @@ public import CslibFrontier.Crypto.Computational.Encryption.NonceCTR.Concrete
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.NeimanSolomon.DeleteAndAssemble
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.Input
 public import CslibFrontier.Computability.Circuit.Quantum.FiniteField.Specializations
-public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SmallWeights
 public import CslibFrontier.Computability.Distributed.SharedMemory.Universal
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
 public import CslibFrontier.Logics.Propositional.CSP.ExactlyOne

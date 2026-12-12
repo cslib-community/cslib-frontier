@@ -45,9 +45,9 @@ restriction on real weight magnitudes or gate arities):
    arity by `n + C.size`.
 3. **Unconditional non-uniform hierarchy inclusions**:
    `WeightedThreshold.exists_deMorgan_simulation`, `WeightedThreshold.polylogDepth_subset_NC_succ`,
-   `WeightedThreshold.constDepth_subset_NC_one`, `Threshold.exists_deMorgan_simulation`,
-   `Threshold.polylogDepth_subset_NC_succ`, `iUnion_NC_eq_iUnion_TC` (`⋃ i, NC i = ⋃ i, TC i`),
-   and `iUnion_NC_eq_iUnion_weightedThreshold`.
+   `WeightedThreshold.constDepth_subset_NC_one`, `Threshold.exists_deMorgan_simulation`, and
+   `Threshold.polylogDepth_subset_NC_succ` (used by
+   `CslibFrontier.Computability.Circuit.Boolean.NCCollapse` for the `NCPoly` union equalities).
 
 ## References
 
@@ -286,7 +286,7 @@ theorem constDepth_subset_NC_one : ConstDepth interpretation ⊆ NC 1 :=
 
 end WeightedThreshold
 
-/-! ### Unrestricted-fan-in `Threshold` and `NC`/`TC` hierarchy equalities -/
+/-! ### Unrestricted-fan-in `Threshold` simulation and hierarchy inclusion -/
 
 /-- Unrestricted-fan-in De Morgan simulation of unweighted threshold circuits (arbitrary repeated
 wires). -/
@@ -308,23 +308,5 @@ theorem Threshold.polylogDepth_subset_NC_succ (i : ℕ) :
     PolylogDepth Threshold.interpretation i ⊆ NC (i + 1) :=
   (PolylogDepth.mono (J := WeightedThreshold.interpretation) WeightedThreshold.ofThreshold).trans
     (WeightedThreshold.polylogDepth_subset_NC_succ i)
-
-/-- **`NC = TC`**: the `NC` and `TC` hierarchies have the same union. -/
-theorem iUnion_NC_eq_iUnion_TC : (⋃ i, NC i) = ⋃ i, TC i :=
-  (Set.iUnion_mono fun i => (NC_subset_AC i).trans (AC_subset_TC i)).antisymm <|
-    Set.iUnion_subset fun i =>
-      ((PolylogDepth.mono (J := Threshold.interpretation) Threshold.ofMajority).trans
-        (Threshold.polylogDepth_subset_NC_succ i)).trans (Set.subset_iUnion NC (i + 1))
-
-/-- **`NC = THR`**: arbitrary real-weight polylogarithmic-depth threshold circuits have the same
-union as `NC`. -/
-theorem iUnion_NC_eq_iUnion_weightedThreshold :
-    (⋃ i, NC i) = ⋃ i, PolylogDepth WeightedThreshold.interpretation i :=
-  (Set.iUnion_mono fun i => ((NC_subset_AC i).trans (AC_subset_TC i)).trans
-    ((PolylogDepth.mono (J := Threshold.interpretation) Threshold.ofMajority).trans
-      (PolylogDepth.mono (J := WeightedThreshold.interpretation)
-        WeightedThreshold.ofThreshold))).antisymm <|
-    Set.iUnion_subset fun i =>
-      (WeightedThreshold.polylogDepth_subset_NC_succ i).trans (Set.subset_iUnion NC (i + 1))
 
 end Cslib.Circuits.Boolean
