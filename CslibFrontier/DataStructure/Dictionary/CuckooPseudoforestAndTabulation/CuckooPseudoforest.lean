@@ -46,7 +46,7 @@ Zero-`Real`, computable finite combinatorial characterizations for cuckoo hashin
 
 * `Cslib.DataStructure.Dictionary.CuckooAndTabulation.isCapacitatedPlaceable_tfae`: exact 3-way
   Hall–Hakimi equivalence for capacitated `(d, b)`-cuckoo hashing.
-* `Cslib.DataStructure.Dictionary.CuckooAndTabulation`:
+* Cslib.DataStructure.Dictionary.CuckooAndTabulation:
   `card_cuckooComponent_le_inducedEdgeCount_add_one` — every connected component `C` satisfies
   `|C| ≤ |E[C]| + 1`.
 * `Cslib.DataStructure.Dictionary.CuckooAndTabulation.isCuckooPlaceable_iff_pseudoforest`: exact
