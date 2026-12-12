@@ -11945,6 +11945,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.UpdateWork
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.ExtractCheck
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Sound.Backtrack
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.SingleCycle
+public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.MatrixRank
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.AuxPDACompiler
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.AllOutOfR
