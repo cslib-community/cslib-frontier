@@ -474,6 +474,14 @@ private theorem lookup_mapRoCache (tLen : ℕ) (roCache : List (List Bool × Lis
       rw [h1, h2]
       exact ih
 
+private theorem eval_sampleList_map_ofList (k : ℕ) :
+    (ProbComp.eval (BitString.sampleList k)).map (BitString.ofList k) =
+      Probability.PMF.uniformOfFintype (BitString k) := by
+  rw [BitString.eval_sampleList, BitString.uniformList, PMF.map_comp]
+  convert PMF.map_id _
+  funext b
+  exact BitString.ofList_ofFn b
+
 private theorem eval_lookupOrSampleWord_mapRoCache (tLen : ℕ) (w : List Bool)
     (roCache : List (List Bool × List Bool)) :
     (ProbComp.eval (lookupOrSampleWord tLen w roCache)).map
@@ -493,13 +501,7 @@ private theorem eval_lookupOrSampleWord_mapRoCache (tLen : ℕ) (w : List Bool)
     rw [hluEq]
     simp only [Option.map_none, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
       PMF.map_bind, PMF.pure_map, mapRoCache, List.map_cons]
-    have hSample : (ProbComp.eval (BitString.sampleList tLen)).map (BitString.ofList tLen) =
-        Probability.PMF.uniformOfFintype (BitString tLen) := by
-      rw [BitString.eval_sampleList, BitString.uniformList, PMF.map_comp]
-      convert PMF.map_id _
-      funext b
-      exact BitString.ofList_ofFn b
-    rw [← hSample, PMF.bind_map]
+    rw [← eval_sampleList_map_ofList tLen, PMF.bind_map]
     rfl
 
 private theorem bind_lookupOrSampleWord_mapRoCache {Out : Type} {tLen : ℕ} {w : List Bool}
@@ -823,7 +825,7 @@ private theorem eval_wordDetBindingProg_eq_wordDetScheme
     (fun ⟨isHash, w⟩ ⟨roCache, acc⟩ hro => by
       cases isHash <;>
         dsimp only [wordDetBindingProgHandler, StateT.run, lhsOuter, romExtractedIssuerHandler]
-      · cases hdec : Conservation.wordRequestDecoder.decode w with
+      · cases Conservation.wordRequestDecoder.decode w with
         | issue ir =>
           dsimp only
           split_ifs
@@ -991,7 +993,7 @@ private theorem eval_wordDetBindingProg_eq_detBindingHandlerWord
       cases isHash <;>
         dsimp only [jointHandler, wordDetBindingProgHandler, detBindingHandlerWord, StateT.run]
       · simp only [Bool.false_eq_true, ↓reduceIte]
-        cases hdec : Conservation.wordRequestDecoder.decode w with
+        cases Conservation.wordRequestDecoder.decode w with
         | issue ir =>
           dsimp only
           split_ifs
@@ -1218,12 +1220,6 @@ private theorem eval_saltedBindingSignWord_map
   let sLen := saltLen n
   let msg := AnonymousToken.Conservation.wordTag
     (req.signedMessage Prod.mk).1 (req.signedMessage Prod.mk).2
-  have hsSample : (ProbComp.eval (BitString.sampleList sLen)).map (BitString.ofList sLen) =
-      Probability.PMF.uniformOfFintype (BitString sLen) := by
-    rw [BitString.eval_sampleList, BitString.uniformList, PMF.map_comp]
-    convert PMF.map_id _
-    funext b
-    exact BitString.ofList_ofFn b
   have hL :
       (ProbComp.eval (saltedBindingSignWord sys sLen n sk roCache accepted req)).map
           (fun x => (x.1, (mapRoCache tLen x.2.1, x.2.2))) =
@@ -1235,7 +1231,7 @@ private theorem eval_saltedBindingSignWord_map
               (encSilentOption encBits (some (encProd encBits (encSilentOption encBits)
                 (encBitString sLen r, x))), (p.2, accepted ++ [req])) := by
     simp only [saltedBindingSignWord, pmf_norm]
-    rw [← hsSample, PMF.bind_map]
+    rw [← eval_sampleList_map_ofList sLen, PMF.bind_map]
     refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
     have hrLen : r.length = sLen :=
       BitString.length_of_mem_support_uniformList (BitString.eval_sampleList sLen ▸ hr)
@@ -1281,7 +1277,6 @@ private theorem eval_runWith_saltedBindingHandlerWord_eq
         (saltedBindingHandlerWord sys saltLen com ((n, ck), (pk, sk))) ([], []))).map
         fun res => res.2.2 := by
   let tLen := sys.targetLen n
-  let sLen := saltLen n
   let lhsOuter := romExtractedIssuerHandler (com n ck)
     (pairROMScheme (wordSaltedScheme sys saltLen n) AnonymousToken.Conservation.wordTag) (pk, sk)
   have hState := ProbOracleComp.eval_runState (A n (AnonymousToken.encWordPair (pk, ck)))
@@ -1302,7 +1297,7 @@ private theorem eval_runWith_saltedBindingHandlerWord_eq
       cases isHash
       · dsimp only [saltedBindingHandlerWord, lhsOuter, romExtractedIssuerHandler]
         simp only [Bool.false_eq_true, ↓reduceIte]
-        cases hdec : Conservation.wordRequestDecoder.decode w with
+        cases Conservation.wordRequestDecoder.decode w with
         | issue ir =>
           dsimp only
           split_ifs
