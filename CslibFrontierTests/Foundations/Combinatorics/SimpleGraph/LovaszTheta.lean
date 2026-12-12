@@ -9,7 +9,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Pentagon
 
 public section
 
-open SimpleGraph Filter Topology
+open SimpleGraph Cslib.ForMathlib.SimpleGraph Filter Topology
 open scoped RealInnerProductSpace
 
 namespace Cslib.Tests.LovaszTheta
@@ -19,7 +19,7 @@ namespace Cslib.Tests.LovaszTheta
 example : (cycleGraph 5 ⊠ cycleGraph 5).Adj (0, 0) (1, 4) := by decide
 example : ¬(cycleGraph 5 ⊠ cycleGraph 5).Adj (0, 0) (2, 1) := by decide
 example : ¬(cycleGraph 5 ⊠ cycleGraph 5).Adj (3, 3) (3, 3) := by decide
-example : ((cycleGraph 5).strongPow 2).Adj ![0, 0] ![1, 0] := by decide
+example : (strongPow (cycleGraph 5) 2).Adj ![0, 0] ![1, 0] := by decide
 
 /-! ### Orthonormal representations: an instance and a non-instance -/
 
@@ -39,7 +39,7 @@ example : ¬(cycleGraph 5).IsOrthonormalRepresentation
 
 example : (cycleGraph 5).indepNum = 2 := indepNum_cycleGraph_five
 example : (cycleGraph 5).shannonCapacity = √5 := shannonCapacity_cycleGraph_five
-example : (cycleGraph 5).lovaszTheta = √5 := lovaszTheta_cycleGraph_five
+example : lovaszTheta (cycleGraph 5) = √5 := lovaszTheta_cycleGraph_five
 
 /-- The capacity of `C₅` strictly exceeds its independence number. -/
 example : ((cycleGraph 5).indepNum : ℝ) < (cycleGraph 5).shannonCapacity := by
@@ -48,7 +48,7 @@ example : ((cycleGraph 5).indepNum : ℝ) < (cycleGraph 5).shannonCapacity := by
 
 /-- The clique-cover form of the upper sandwich bound: three cliques cover `C₅`, so
 `ϑ(C₅) ≤ 3`. This is weaker than `ϑ(C₅) = √5`, as it should be. -/
-example : (cycleGraph 5).lovaszTheta ≤ 3 := by
+example : lovaszTheta (cycleGraph 5) ≤ 3 := by
   have h := lovaszTheta_le_of_cliqueCover (G := cycleGraph 5) (S := {{0, 1}, {2, 3}, {4}})
     (by decide) (by decide)
   have hcard : ({{0, 1}, {2, 3}, {4}} : Finset (Finset (Fin 5))).card = 3 := by decide
@@ -57,11 +57,11 @@ example : (cycleGraph 5).lovaszTheta ≤ 3 := by
 
 /-! ### Edge cases: empty, complete and edgeless graphs -/
 
-example : (⊥ : SimpleGraph (Fin 0)).lovaszTheta = 0 := lovaszTheta_eq_zero_of_isEmpty
+example : lovaszTheta (⊥ : SimpleGraph (Fin 0)) = 0 := lovaszTheta_eq_zero_of_isEmpty
 example : (⊥ : SimpleGraph (Fin 0)).shannonCapacity = 0 := shannonCapacity_eq_zero_of_isEmpty
 
 /-- `ϑ(Kₙ) = 1` for `n ≥ 1`: the complement is edgeless, hence `1`-colourable, and `α(Kₙ) = 1`. -/
-example (n : ℕ) : (⊤ : SimpleGraph (Fin (n + 1))).lovaszTheta = 1 := by
+example (n : ℕ) : lovaszTheta (⊤ : SimpleGraph (Fin (n + 1))) = 1 := by
   refine le_antisymm ?_ ?_
   · simpa using lovaszTheta_le_of_colorable_compl (G := (⊤ : SimpleGraph (Fin (n + 1))))
       (k := 1) (by simp)
@@ -71,10 +71,10 @@ example (n : ℕ) : (⊤ : SimpleGraph (Fin (n + 1))).lovaszTheta = 1 := by
 
 /-- The edgeless graph on `n` vertices has `α = Θ = ϑ = n`. -/
 example (n : ℕ) : (⊥ : SimpleGraph (Fin n)).shannonCapacity = n ∧
-    (⊥ : SimpleGraph (Fin n)).lovaszTheta = n := by
+    lovaszTheta (⊥ : SimpleGraph (Fin n)) = n := by
   have hα : ((⊥ : SimpleGraph (Fin n)).indepNum : ℝ) = n := by
     rw [← cliqueNum_compl, compl_bot, cliqueNum_top, Nat.card_eq_fintype_card, Fintype.card_fin]
-  have hϑ : (⊥ : SimpleGraph (Fin n)).lovaszTheta ≤ n := by
+  have hϑ : lovaszTheta (⊥ : SimpleGraph (Fin n)) ≤ n := by
     simpa using lovaszTheta_le_natCard (G := (⊥ : SimpleGraph (Fin n)))
   have h₁ := indepNum_le_shannonCapacity (G := (⊥ : SimpleGraph (Fin n)))
   have h₂ := shannonCapacity_le_lovaszTheta (G := (⊥ : SimpleGraph (Fin n)))
@@ -84,7 +84,7 @@ example (n : ℕ) : (⊥ : SimpleGraph (Fin n)).shannonCapacity = n ∧
 /-- `Θ(Kₙ) = 1` for `n ≥ 1`, bounding strong powers directly via `shannonCapacity_le`. -/
 example (n : ℕ) : (⊤ : SimpleGraph (Fin (n + 1))).shannonCapacity = 1 := by
   refine le_antisymm (shannonCapacity_le fun k => ?_) ?_
-  · have htop : (⊤ : SimpleGraph (Fin (n + 1))).strongPow (k + 1) = ⊤ := by
+  · have htop : strongPow (⊤ : SimpleGraph (Fin (n + 1))) (k + 1) = ⊤ := by
       ext x y
       simp only [strongPow_adj, top_adj, ne_eq, and_iff_left_iff_imp]
       intro _ i
@@ -95,12 +95,12 @@ example (n : ℕ) : (⊤ : SimpleGraph (Fin (n + 1))).shannonCapacity = 1 := by
 
 /-- Embedding two nonadjacent vertices `{0, 2}` into `C₅` witnesses `2 = ϑ(K̄₂) ≤ ϑ(C₅)` via
 `Embedding.lovaszTheta_le`. -/
-example : (2 : ℝ) ≤ (cycleGraph 5).lovaszTheta := by
+example : (2 : ℝ) ≤ lovaszTheta (cycleGraph 5) := by
   let f : (⊥ : SimpleGraph (Fin 2)) ↪g cycleGraph 5 :=
     { toFun := ![0, 2]
       inj' := by decide
       map_rel_iff' := @fun i j => by revert i j; decide }
-  have h2 : (⊥ : SimpleGraph (Fin 2)).lovaszTheta = 2 := by
+  have h2 : lovaszTheta (⊥ : SimpleGraph (Fin 2)) = 2 := by
     have hα : ((⊥ : SimpleGraph (Fin 2)).indepNum : ℝ) = 2 := by
       rw [← cliqueNum_compl, compl_bot, cliqueNum_top, Nat.card_eq_fintype_card, Fintype.card_fin]
       norm_num
@@ -141,7 +141,7 @@ theorem independenceNumber_eq_indepNum {V : Type*} (G : SimpleGraph V) :
   rfl
 
 theorem strongPower_eq_strongPow {V : Type*} (G : SimpleGraph V) (k : ℕ) :
-    strongPower G k = G.strongPow k := by
+    strongPower G k = strongPow G k := by
   ext
   rfl
 

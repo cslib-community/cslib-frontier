@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
 /-!
 # Bregman divergences and adaptive online mirror descent
@@ -91,21 +91,6 @@ open Finset Real
 open scoped RealInnerProductSpace
 
 namespace Cslib.MachineLearning.OnlineLearning.OCO
-
-/-- `∑ t < T + 1, 1 / √(t + 1) ≤ 2 √(T + 1) - 1`. -/
-theorem sum_range_one_div_sqrt_succ_le (T : ℕ) :
-    ∑ t ∈ range (T + 1), 1 / √((t : ℝ) + 1) ≤ 2 * √((T : ℝ) + 1) - 1 := by
-  induction T with
-  | zero => norm_num
-  | succ T ih =>
-    rw [sum_range_succ, Nat.cast_add_one]
-    set r := √((T : ℝ) + 1)
-    set s := √((T : ℝ) + 1 + 1)
-    have hs : 0 < s := sqrt_pos.mpr (by positivity)
-    have hid : s ^ 2 - r ^ 2 + (s - r) ^ 2 = 2 * (s - r) * s := by ring
-    rw [sq_sqrt (by positivity), sq_sqrt (Nat.cast_add_one_pos T).le] at hid
-    have hstep : 1 / s ≤ 2 * (s - r) := (div_le_iff₀ hs).mpr (by linarith [sq_nonneg (s - r)])
-    linarith
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 

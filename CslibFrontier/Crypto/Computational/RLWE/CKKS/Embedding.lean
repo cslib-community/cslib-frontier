@@ -75,7 +75,7 @@ public section
 
 namespace Cslib.Crypto.RLWE.CKKS
 
-open Cslib Cslib.Crypto Cslib.Crypto.RLWE
+open Cslib Cslib.Negacyclic Cslib.Crypto Cslib.Crypto.RLWE
 
 /-! ### Slot-Ordered Primitive `2d`-th Roots and Canonical Embedding -/
 

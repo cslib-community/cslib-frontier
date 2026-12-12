@@ -153,11 +153,8 @@ theorem access_inSpace (d : Data) :
       (fun x => c * ((encState ⟨d, false⟩).length + Nat.log2 x.length + 1)) := by
   obtain ⟨hq, hn, he, hh, hf⟩ := components_inSpace d
   refine (machine d).computableInSpace hq hn he hh hf (fun _ => 1)
-    (fun _ => rfl) (fun x t ht => ?_) (fun x => ?_) _
+    (fun _ => rfl) (fun x => ?_) _
     (fun _ => by enc_len) ⟨1, fun x t ht => ?_⟩
-  · have : t = 0 := by omega
-    subst t
-    rfl
   · exact (output_one d x).symm
   · rcases Nat.le_one_iff_eq_zero_or_eq_one.mp ht with rfl | rfl
     · simp only [QueryMachine.run_zero, machine, Nat.one_mul]
@@ -189,11 +186,8 @@ theorem access_inLogSpace (d : Data) (P : List Bool → Prop)
       ((Function.Embedding.subtype P).trans encBits) encBool := by
   obtain ⟨hq, hn, he, hh, hf⟩ := components_inSpace d
   refine (machine d).computableInLogSpace hq hn he hh hf (fun _ => 1)
-    (fun _ => rfl) (fun x t ht => ?_) (fun x => (output_one d x.val).symm)
+    (fun _ => rfl) (fun x => (output_one d x.val).symm)
     ⟨16, fun x t ht => ?_⟩
-  · have : t = 0 := by omega
-    subst t
-    rfl
   · obtain ⟨cut, suffix, i⟩ := d
     have hbound := length_encState_le_log (n := x.val.length)
       (cut := cut) (i := i) (suffix := suffix)

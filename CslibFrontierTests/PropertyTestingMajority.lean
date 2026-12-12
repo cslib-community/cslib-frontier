@@ -70,7 +70,7 @@ example (x : BitString 3) :
 
 -- One machine works at distance one half and accepts the three-bit all-ones member.
 example :
-    ∃ (k : ℕ) (t : ℕ → ℕ) (program : ℕ → WordOracleComp Unit Bool),
+    ∃ (k : ℕ) (t : ℕ → ℕ) (program : ℕ → FunctionOracleComp Unit Bool),
       PolyBounded (fun n => (encNat n).length) t ∧
       ComputesOracleInTimeAndQueriesOn encNat encBool t (fun _ => k) program ∧
       (2 / 3 : ℝ) ≤ (ProbOracleComp.acceptProbWith

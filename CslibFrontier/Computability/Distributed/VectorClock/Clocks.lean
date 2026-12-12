@@ -250,6 +250,20 @@ private theorem scanSteps_snd_provenance [DecidableEq P] {α : Type*} (E : Execu
       exact (ih hk_lt.le).imp_right fun ⟨x, hxk, hact, heq⟩ =>
         ⟨x, Nat.lt_succ_of_lt hxk, hact, heq⟩
 
+private theorem causalStep_evalScan_rel [DecidableEq P] {α : Type*} [Preorder α]
+    (E : Execution P) (defaultVal : α) (init : P → α) (next : P → α → Option α → α)
+    (R : α → α → Prop) (hcompat : ∀ a b c, a ≤ b → R b c → R a c)
+    (hstep : ∀ p c m, c ≤ next p c m) (hlocal : ∀ p c m, R c (next p c m))
+    (hmsg_step : ∀ p c m, R m (next p c (some m)))
+    {e₁ e₂ : E.Event} (h : E.CausalStep e₁ e₂) :
+    R (E.evalScan defaultVal init next e₁) (E.evalScan defaultVal init next e₂) := by
+  rcases h with ⟨hact, hlt⟩ | hmsg
+  · have hle := hact ▸ E.evalScan_le_snd_of_lt defaultVal init next hstep hlt e₂.idx.isLt.le
+    rw [E.evalScan_step_eq defaultVal init next e₂]
+    exact hcompat _ _ _ hle (hlocal _ _ _)
+  · rw [E.evalScan_of_recv defaultVal init next hmsg]
+    exact hmsg_step _ _ _
+
 /-! ### Lamport scalar clocks ([Lamport1978]) -/
 
 /-- Local transition rule for Lamport's scalar logical clock. -/
@@ -267,23 +281,6 @@ theorem lamportClock_pos [DecidableEq P] (E : Execution P) (e : E.Event) :
   rw [lamportClock, E.evalScan_step_eq]
   simp [lamportNext]
 
-private theorem causalStep_imp_lamportClock_lt [DecidableEq P] {E : Execution P}
-    {e₁ e₂ : E.Event} (h : E.CausalStep e₁ e₂) :
-    E.lamportClock e₁ < E.lamportClock e₂ := by
-  have hstep : ∀ (p : P) (c : ℕ) (m : Option ℕ), c ≤ lamportNext p c m := fun _ _ _ => by
-    simp only [lamportNext]; omega
-  rcases h with ⟨hact, hlt⟩ | hmsg
-  · have hle : E.lamportClock e₁ ≤
-        (E.scanSteps (fun _ => 0) lamportNext e₂.idx.val).2 e₁.actor :=
-      E.evalScan_le_snd_of_lt 0 (fun _ => 0) lamportNext hstep hlt e₂.idx.isLt.le
-    rw [hact] at hle
-    conv_rhs => rw [lamportClock, E.evalScan_step_eq 0 (fun _ => 0) lamportNext e₂]
-    simp only [lamportNext]
-    omega
-  · conv_rhs => rw [lamportClock, E.evalScan_of_recv 0 (fun _ => 0) lamportNext hmsg]
-    simp only [lamportNext, Option.getD_some]
-    exact lt_of_le_of_lt (le_max_right _ _) (Nat.lt_succ_self _)
-
 /-- **Strict causal monotonicity of Lamport clocks** ([Lamport1978]):
 `e₁ ≺ e₂ → E.lamportClock e₁ < E.lamportClock e₂`. -/
 theorem lamportClock_strictMono [DecidableEq P] (E : Execution P) :
@@ -291,7 +288,11 @@ theorem lamportClock_strictMono [DecidableEq P] (E : Execution P) :
   intro e₁ e₂ hhb
   simpa only [Relation.transGen_eq_self] using
     Relation.TransGen.lift (r := E.CausalStep) (p := (· < ·)) E.lamportClock
-      (fun _ _ hs => causalStep_imp_lamportClock_lt hs) e₁ e₂ hhb
+      (fun _ _ hs => E.causalStep_evalScan_rel 0 (fun _ => 0) lamportNext (· < ·)
+        (fun _ _ _ => lt_of_le_of_lt)
+        (fun _ _ _ => by simp only [lamportNext]; omega)
+        (fun _ _ _ => by simp only [lamportNext]; omega)
+        (fun _ _ _ => by simp only [lamportNext, Option.getD_some]; omega) hs) e₁ e₂ hhb
 
 /-- Reflexive causal monotonicity of Lamport clocks (`e₁ ≼ e₂ → E.lamportClock e₁ ≤
 E.lamportClock e₂`). -/
@@ -414,26 +415,21 @@ theorem vc_actor_strictMono_of_sameActor [DecidableEq P] {E : Execution P} {e₁
   simp only [vcNext, Function.update_self, Pi.sup_apply] at heq
   omega
 
-private theorem causalStep_imp_vc_le [DecidableEq P] {E : Execution P} {e₁ e₂ : E.Event}
-    (h : E.CausalStep e₁ e₂) : E.vc e₁ ≤ E.vc e₂ := by
-  rcases h with ⟨hact, hlt⟩ | hmsg
-  · have hle : E.vc e₁ ≤ (E.scanSteps (fun _ => 0) vcNext e₂.idx.val).2 e₁.actor :=
-      E.evalScan_le_snd_of_lt 0 (fun _ => 0) vcNext le_vcNext hlt e₂.idx.isLt.le
-    rw [hact] at hle
-    conv_rhs => rw [vc, E.evalScan_step_eq 0 (fun _ => 0) vcNext e₂]
-    exact hle.trans (le_vcNext _ _ _)
-  · conv_rhs => rw [vc, E.evalScan_of_recv 0 (fun _ => 0) vcNext hmsg]
-    intro q
-    by_cases hq : q = e₂.actor
-    · simp only [hq, vc, vcNext, Option.getD_some, Function.update_self, Pi.sup_apply]; omega
-    · simp only [vc, vcNext, Option.getD_some, Function.update_of_ne hq, Pi.sup_apply]; omega
-
 /-- Vector clocks are monotone with respect to `HappensBeforeLe`. -/
 theorem vc_mono [DecidableEq P] (E : Execution P) : Monotone E.vc := by
   intro e₁ e₂ hle
   simpa only [Relation.reflTransGen_eq_self] using
     Relation.ReflTransGen.lift (r := E.CausalStep) (p := (· ≤ ·)) E.vc
-      (fun _ _ hs => causalStep_imp_vc_le hs) e₁ e₂ hle
+      (fun _ _ hs => E.causalStep_evalScan_rel 0 (fun _ => 0) vcNext (· ≤ ·)
+        (fun _ _ _ => le_trans) le_vcNext le_vcNext
+        (fun p _ _ q => by
+          by_cases hq : q = p
+          · subst hq
+            simp only [vcNext, Option.getD_some, Function.update_self, Pi.sup_apply]
+            omega
+          · simp only [vcNext, Option.getD_some, Function.update_of_ne hq, Pi.sup_apply]
+            omega)
+        hs) e₁ e₂ hle
 
 /-- **Provenance invariant of vector clocks**: every nonzero coordinate `E.vc e p` equals `E.vc x p`
 for some causal predecessor `x ≼ e` executing on process `p`. -/

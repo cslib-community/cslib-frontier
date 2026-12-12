@@ -89,10 +89,10 @@ def seqStep (reply1 reply2 : ProverCoins → List Bool → List Bool)
     else
       (reply1 coins q, (true, coins :: rest))
 
-/-- Run a `WordOracleComp Unit` program against `seqStep` with honest GMW reply functions inside
+/-- Run a `FunctionOracleComp Unit` program against `seqStep` with honest GMW reply functions inside
 `ProbComp`. -/
 def runSeq {α : Type} (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
-    (prog : WordOracleComp Unit α)
+    (prog : FunctionOracleComp Unit α)
     (st : Bool × List ProverCoins) :
     ProbComp (α × (Bool × List ProverCoins)) :=
   (OracleComp.interpret (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n))
@@ -104,14 +104,14 @@ def runSeq {α : Type} (generator : List Bool → List Bool) (s m : ℕ) (φ : C
     runSeq generator s m φ (pure a) st = pure (a, st) := rfl
 
 theorem runSeq_bind {α β : Type} (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
-    (prog : WordOracleComp Unit α) (next : α → WordOracleComp Unit β)
+    (prog : FunctionOracleComp Unit α) (next : α → FunctionOracleComp Unit β)
     (st : Bool × List ProverCoins) :
     runSeq generator s m φ (prog >>= next) st =
       (runSeq generator s m φ prog st >>= fun x => runSeq generator s m φ (next x.1) x.2) := by
   simp only [runSeq, OracleComp.interpret_bind, StateT.run_bind]
 
 theorem runSeq_map {α β : Type} (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
-    (f : α → β) (prog : WordOracleComp Unit α)
+    (f : α → β) (prog : FunctionOracleComp Unit α)
     (st : Bool × List ProverCoins) :
     runSeq generator s m φ (f <$> prog) st =
       Prod.map f id <$> runSeq generator s m φ prog st := by
@@ -130,7 +130,7 @@ theorem runSeq_map {α β : Type} (generator : List Bool → List Bool) (s m : �
   simp only [runSeq, ProbOracleComp.interpret_query]; rfl
 
 theorem eval_runSeq {α : Type} (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
-    (prog : WordOracleComp Unit α) (st : Bool × List ProverCoins) :
+    (prog : FunctionOracleComp Unit α) (st : Bool × List ProverCoins) :
     ProbComp.eval (runSeq generator s m φ prog st) =
       ProbOracleComp.runWith
         (fun q state =>
@@ -158,7 +158,7 @@ noncomputable def gmwSeqProver (generator : List Bool → List Bool) (s m : ℕ)
       PMF.pure (step.1, some step.2)
 
 theorem run_gmwSeqProver_fst {α : Type} (generator : List Bool → List Bool) (s m : ℕ)
-    (φ : CNF ℕ) (w : List Bool) (k : ℕ) (prog : WordOracleComp Unit α) :
+    (φ : CNF ℕ) (w : List Bool) (k : ℕ) (prog : FunctionOracleComp Unit α) :
     ((gmwSeqProver generator s m φ w k).run prog
         (gmwSeqProver generator s m φ w k).init).map Prod.fst =
       ProbComp.eval (do
@@ -182,13 +182,14 @@ theorem run_gmwSeqProver_fst {α : Type} (generator : List Bool → List Bool) (
 
 /-- The PPT program realizing `gmwSeqProver`'s interaction with a verifier `prog`. -/
 noncomputable def gmwSeqInteract (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
-    (w : List Bool) (k : ℕ) (prog : WordOracleComp Unit (List Bool)) : ProbComp (List Bool) := do
+    (w : List Bool) (k : ℕ) (prog : FunctionOracleComp Unit (List Bool)) : ProbComp
+    (List Bool) := do
   let coinsList ← OracleComp.replicate k (sampleHonestCoins s φ w)
   let p ← runSeq generator s m φ prog (false, coinsList)
   return p.1
 
 theorem eval_gmwSeqInteract (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
-    (w : List Bool) (k : ℕ) (prog : WordOracleComp Unit (List Bool)) :
+    (w : List Bool) (k : ℕ) (prog : FunctionOracleComp Unit (List Bool)) :
     ProbComp.eval (gmwSeqInteract generator s m φ w k prog) =
       ((gmwSeqProver generator s m φ w k).run prog
         (gmwSeqProver generator s m φ w k).init).map Prod.fst := by
@@ -232,7 +233,7 @@ private theorem computableInPolyTime_seqStep {α : Type} {input : α ↪ List Bo
 
 theorem isPPTOn_runSeq_honest {α Caller : Type} {enc : α ↪ List Bool}
     {input : Caller ↪ List Bool}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     {generator : List Bool → List Bool}
     {n s m : Caller → ℕ} {a : Caller → α} {z : Caller → List Bool}
     {φ : Caller → CNF ℕ} {coinsList : Caller → List ProverCoins}
@@ -268,7 +269,7 @@ theorem isPPTOn_runSeq_honest {α Caller : Type} {enc : α ↪ List Bool}
 /-- `gmwSeqInteract` is uniform strict PPT whenever `k` is computable in polynomial time. -/
 theorem isPPTOn_gmwSeqInteract {α : Type} {enc : α ↪ List Bool}
     {generator : List Bool → List Bool} {length k : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool)}
+    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ s, (generator s).length = length s.length)
     (hf : ComputableInPolyTime f enc encCNF)
@@ -296,7 +297,7 @@ private theorem replicate_eq_iterate {Query : Type} {spec : OracleSpec.{0, 0} Qu
   | succ count ih => rw [OracleComp.replicate_snoc, OracleComp.iterate_succ, ih]
 
 theorem isOraclePPTOn_replicate_bool {Operation α : Type} [DecidableEq Operation]
-    {input : α ↪ List Bool} {program : α → WordOracleComp Operation Bool} {count : α → ℕ}
+    {input : α ↪ List Bool} {program : α → FunctionOracleComp Operation Bool} {count : α → ℕ}
     (hprog : IsOraclePPTOn input encBool program)
     (hcount : ComputableInPolyTime count input encUnary) :
     IsOraclePPTOn input encBits (fun a => OracleComp.replicate (count a) (program a)) := by
@@ -309,7 +310,7 @@ theorem isOraclePPTOn_replicate_bool {Operation α : Type} [DecidableEq Operatio
 /-- The sequentially amplified GMW verifier: execute `gmwVerifier` `k n` times and accept iff all
 `k n` executions accept. -/
 noncomputable def gmwSeqVerifier {α : Type} (generator : List Bool → List Bool) (length : ℕ → ℕ)
-    (f : α → CNF ℕ) (k : ℕ → ℕ) (n : ℕ) (a : α) : WordOracleComp Unit Bool :=
+    (f : α → CNF ℕ) (k : ℕ → ℕ) (n : ℕ) (a : α) : FunctionOracleComp Unit Bool :=
   (fun bs => bs.all id) <$> OracleComp.replicate (k n) (gmwVerifier generator length f n a)
 
 @[fun_prop]
@@ -391,7 +392,7 @@ theorem acceptProb_gmwSeqVerifier_gmwSeqProver {α : Type} {generator : List Boo
 /-- One-step state-threaded decomposition for the acceptance probability of `(k + 1)`-fold
 sequential repetition of `verifier`. -/
 theorem acceptProb_replicate_all_succ_eq_tsum {Operation : Type}
-    (verifier : WordOracleComp Operation Bool) (P : Prover Operation) (k : ℕ) :
+    (verifier : FunctionOracleComp Operation Bool) (P : Prover Operation) (k : ℕ) :
     acceptProb ((fun bs => bs.all id) <$> OracleComp.replicate (k + 1) verifier) P =
       ∑' st : P.State, ProbOracleComp.runWith P.respond verifier P.init (true, st) *
         acceptProb ((fun bs => bs.all id) <$> OracleComp.replicate k verifier)
@@ -418,7 +419,7 @@ satisfying an invariant `Adm` (closed under reachable accepting next states `(tr
 accepting iff all `k` executions accept has soundness error at most `c ^ k` against every prover
 satisfying `Adm`. -/
 theorem acceptProb_replicate_all_le_within {Operation : Type}
-    {verifier : WordOracleComp Operation Bool} {c : ℝ≥0∞}
+    {verifier : FunctionOracleComp Operation Bool} {c : ℝ≥0∞}
     (Adm : Prover Operation → Prop)
     (hInit : ∀ P : Prover Operation, ∀ st : P.State, Adm P →
       (true, st) ∈ (P.run verifier P.init).support → Adm { P with init := st })
@@ -456,7 +457,7 @@ theorem acceptProb_replicate_all_le_within {Operation : Type}
 and accepting iff all `k` executions accept has soundness error at most `c ^ k` against every
 unbounded stateful prover `P`. -/
 theorem acceptProb_replicate_all_le {Operation : Type}
-    {verifier : WordOracleComp Operation Bool} {c : ℝ≥0∞}
+    {verifier : FunctionOracleComp Operation Bool} {c : ℝ≥0∞}
     (hV : ∀ P : Prover Operation, acceptProb verifier P ≤ c)
     (k : ℕ) (P : Prover Operation) :
     acceptProb ((fun bs => bs.all id) <$> OracleComp.replicate k verifier) P ≤ c ^ k :=
@@ -478,7 +479,7 @@ theorem acceptProb_gmwSeqVerifier_le {α : Type} {generator : List Bool → List
 /-- Query handler for `oneSessionStep`: truncates the oracle reply to `limit` bits and
 decrements the remaining query budget `q` by `1`. -/
 noncomputable def sessionQueryHandler (limit : ℕ) (req : Unit × List Bool) (q : ℕ) :
-    WordOracleComp Unit (List Bool × ℕ) :=
+    FunctionOracleComp Unit (List Bool × ℕ) :=
   (fun ans => (ans, q - 1)) <$> (List.take limit <$> ProbOracleComp.query req)
 
 /-- One step of the query-budgeted machine simulation: if both the remaining step budget `rem`
@@ -488,7 +489,7 @@ unchanged. -/
 noncomputable def oneSessionStep {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Unit) (limit : ℕ)
     (st : ℕ × ℕ × FiniteConfig k Bool Control Unit) :
-    WordOracleComp Unit (ℕ × ℕ × FiniteConfig k Bool Control Unit) :=
+    FunctionOracleComp Unit (ℕ × ℕ × FiniteConfig k Bool Control Unit) :=
   let (rem, q, cfg) := st
   if rem = 0 || q = 0 then
     pure (rem, q, cfg)
@@ -502,7 +503,7 @@ finite configuration. -/
 noncomputable def sessionStep {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Unit) (limit rem q : ℕ)
     (cfg : FiniteConfig k Bool Control Unit) :
-    WordOracleComp Unit (ℕ × FiniteConfig k Bool Control Unit) :=
+    FunctionOracleComp Unit (ℕ × FiniteConfig k Bool Control Unit) :=
   (fun (rem, _, cfg) => (rem, cfg)) <$>
     OracleComp.iterate rem (oneSessionStep machine limit) (rem, q, cfg)
 
@@ -774,7 +775,7 @@ theorem mem_support_sessionStep {k : ℕ} {Control : Type}
 /-- Running `runSeq` from the exhausted prover state `(false, [])` answers every query with `[]`,
 independently of `generator`, `s`, `m`, and `φ`. -/
 theorem runSeq_nil_fst {α : Type} (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
-    (prog : WordOracleComp Unit α) :
+    (prog : FunctionOracleComp Unit α) :
     Prod.fst <$> runSeq generator s m φ prog (false, []) = prog.run (fun _ => pure []) := by
   rw [runSeq, ProbOracleComp.run]
   induction prog with
@@ -849,7 +850,7 @@ private theorem runSeq_sessionStep_split {k : ℕ} {Control : Type}
 
 /-- Any result in the support of `runTwoRound` lies in `OracleComp.support prog`. -/
 theorem mem_support_runTwoRound {β : Type} (f1 f2 : List Bool → List Bool)
-    (prog : WordOracleComp Unit β) (s s' : TwoRoundState) {result : β}
+    (prog : FunctionOracleComp Unit β) (s s' : TwoRoundState) {result : β}
     (h : (result, s') ∈ (ProbComp.eval (runTwoRound f1 f2 prog s)).support) :
     result ∈ OracleComp.support prog := by
   rw [eval_runTwoRound] at h
@@ -857,7 +858,7 @@ theorem mem_support_runTwoRound {β : Type} (f1 f2 : List Bool → List Bool)
 
 /-- An output that `acceptGuess` keeps from `runTwoRound` lies in `OracleComp.support prog`. -/
 theorem mem_support_acceptGuess_runTwoRound {β : Type} (f1 f2 : List Bool → List Bool)
-    (prog : WordOracleComp Unit β) (ch_guess : List Bool) (s : TwoRoundState) {result : β}
+    (prog : FunctionOracleComp Unit β) (ch_guess : List Bool) (s : TwoRoundState) {result : β}
     (h : some result ∈
       (ProbComp.eval (acceptGuess ch_guess <$> runTwoRound f1 f2 prog s)).support) :
     result ∈ OracleComp.support prog := by
@@ -865,21 +866,21 @@ theorem mem_support_acceptGuess_runTwoRound {β : Type} (f1 f2 : List Bool → L
   exact (acceptGuess_eq_some.mp hacc).2 ▸ mem_support_runTwoRound f1 f2 prog s st hp
 
 theorem mem_support_gmwSimWithPads {β : Type} (generator : List Bool → List Bool)
-    (s m : ℕ) (φ : CNF ℕ) (prog : WordOracleComp Unit β) (pads : List (List Bool)) {result : β}
+    (s m : ℕ) (φ : CNF ℕ) (prog : FunctionOracleComp Unit β) (pads : List (List Bool)) {result : β}
     (h : some result ∈ (ProbComp.eval (gmwSimWithPads generator s m φ prog pads)).support) :
     result ∈ OracleComp.support prog := by
   supp_cases h [gmwSimWithPads] with ⟨ch_guess, _, coins, _, ⟨view, st⟩, hp, hacc⟩
   exact (acceptGuess_eq_some.mp hacc).2 ▸ mem_support_runTwoRound _ _ prog _ st hp
 
 theorem mem_support_gmwSimAttempt {β : Type} (generator : List Bool → List Bool)
-    (s m : ℕ) (φ : CNF ℕ) (prog : WordOracleComp Unit β) {result : β}
+    (s m : ℕ) (φ : CNF ℕ) (prog : FunctionOracleComp Unit β) {result : β}
     (h : some result ∈ (ProbComp.eval (gmwSimAttempt generator s m φ prog)).support) :
     result ∈ OracleComp.support prog := by
   supp_cases h [gmwSimAttempt] with ⟨pads, _, h⟩
   exact mem_support_gmwSimWithPads generator s m φ prog pads h
 
 theorem mem_support_gmwRealWithPads {β : Type} (generator : List Bool → List Bool)
-    (s m : ℕ) (φ : CNF ℕ) (w : List Bool) (prog : WordOracleComp Unit β)
+    (s m : ℕ) (φ : CNF ℕ) (w : List Bool) (prog : FunctionOracleComp Unit β)
     (pads : List (List Bool)) {result : β}
     (h : some result ∈ (ProbComp.eval (gmwRealWithPads generator s m φ w prog pads)).support) :
     result ∈ OracleComp.support prog := by

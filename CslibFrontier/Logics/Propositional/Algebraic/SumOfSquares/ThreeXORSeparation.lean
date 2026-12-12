@@ -1222,12 +1222,13 @@ theorem exists_threeXOR_ns_pc_vs_sos_separation (n : ℕ) (hn : 2 ^ 48 ≤ n) :
       ¬ (xorCNF H b).Satisfiable ∧
       (¬ ∃ a : Fin n → Bool, (xorParitySystem H b).Holds a) ∧
       (∀ (R : Type u) [CommRing R] [CharP R 2],
-        NS.RefutableInDegree ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) 3 ∧
-        NS.RefutableInSize ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) (32 * (n + 1))) ∧
+        ∃ P, NS.IsProof ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) P 1 ∧
+          NS.degree ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) P ≤ 3 ∧
+          NS.size ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) P ≤ 32 * (n + 1)) ∧
       (∀ (R : Type u) [CommRing R] [Nontrivial R] [CharP R 2],
-        PC.RefutableInDegree ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) 3 ∧
-        PC.RefutableInSize ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R)
-          ((32 * (n + 1)) ^ 2 + 4 * (32 * (n + 1)))) ∧
+        ∃ ls, PC.IsProof ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) ls ∧
+          1 ∈ ls ∧ PC.degree ls ≤ 3 ∧
+          PC.size ls ≤ (32 * (n + 1)) ^ 2 + 4 * (32 * (n + 1))) ∧
       (∀ (R : Type u) [CommRing R] [LinearOrder R] [IsStrictOrderedRing R],
         ¬ SOS.RefutableInDegree ((xorParitySystem H b).toPolys R) (n / 2 ^ 46)) ∧
       (∀ (R : Type u) [Field R] [LinearOrder R] [IsStrictOrderedRing R],
@@ -1242,11 +1243,11 @@ theorem exists_threeXOR_ns_pc_vs_sos_separation (n : ℕ) (hn : 2 ^ 48 ≤ n) :
     exact hunsat ⟨a, (eval_xorCNF_eq_true_iff H b a).1 ha⟩
   · intro R _ _
     obtain ⟨Q, hQ, hsz, hdeg⟩ := exists_ns_refutation_xorCNF_of_charP_two (R := R) hk hAT hbs
-    exact ⟨⟨Q, hQ, hdeg⟩, ⟨Q, hQ, hsz⟩⟩
+    exact ⟨Q, hQ, hdeg, hsz⟩
   · intro R _ _ _
     obtain ⟨Q, hQ, hsz, hdeg⟩ := exists_ns_refutation_xorCNF_of_charP_two (R := R) hk hAT hbs
     obtain ⟨ls, hls, h1, hls_sz, hls_deg⟩ := PC.exists_refutation_of_ns hQ hsz hdeg
-    exact ⟨⟨ls, hls, h1, hls_deg⟩, ⟨ls, hls, h1, hls_sz⟩⟩
+    exact ⟨ls, hls, h1, hls_deg, hls_sz⟩
   · intro R _ _ _
     have hr1 : 1 ≤ n / 2 ^ 44 := by omega
     have hd1 : 4 * (n / 2 ^ 46) ≤ n / 2 ^ 44 := by omega

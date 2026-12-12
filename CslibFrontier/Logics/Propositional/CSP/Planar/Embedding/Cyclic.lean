@@ -51,14 +51,15 @@ private noncomputable def reindexOfFn {F : CSP Rel V} {n : ℕ} {v : Fin n → V
   let scope : Fin n → V := fun j => v j.rev
   let hs : verifyRotationCertificate (B ++ [Constraint.mk none (List.ofFn scope)])
       w.certificate = true := by
-    simpa only [B, scope, probeBody, List.reverse_ofFn] using w.probe_accepted
+    simpa only [B, scope, probeBody, Cslib.ForMathlib.List.reverse_ofFn] using w.probe_accepted
   let hrot := ((verifyRotationCertificate_eq_true_iff _ _).mp hs).choose
   let certificate := reindexLastScopeCertificate B none scope q w.certificate hrot
   Witness.ofProbe (List.nodup_ofFn.mpr ((List.nodup_ofFn.mp hn).comp p.injective)) certificate <| by
     have ht := verifyRotationCertificate_reindexLastScopeCertificate B none scope q hq
       w.certificate hrot hs
     have hscope : scope ∘ q = fun j => v (p j.rev) := funext fun j => congrArg v (hrev j)
-    simpa only [B, hscope, probeBody, List.reverse_ofFn, Function.comp_apply] using ht
+    simpa only [B, hscope, probeBody, Cslib.ForMathlib.List.reverse_ofFn,
+      Function.comp_apply] using ht
 
 /-- Cyclically shift a distinct named boundary one step forwards, retaining the literal
 body. The probe uses the opposite directed shift, not a reflected argument rotation. -/
@@ -211,7 +212,7 @@ private theorem reindexOfFn_certificate {F : CSP Rel V} {n : ℕ} {v : Fin n →
     congrArg List.length (CSP.occurrences_mapRelation F some)
   have hs : verifyRotationCertificate (B ++ [Constraint.mk none (List.ofFn x)])
       w.certificate = true := by
-    simpa only [B, x, probeBody, List.reverse_ofFn] using w.probe_accepted
+    simpa only [B, x, probeBody, Cslib.ForMathlib.List.reverse_ofFn] using w.probe_accepted
   let hr := ((verifyRotationCertificate_eq_true_iff _ _).mp hs).choose
   have hcount : 2 * (incidenceGraph
       (B ++ [Constraint.mk none (List.ofFn (x ∘ q))])).edges.length =

@@ -29,8 +29,8 @@ by a word-level evaluator
    `C : (a : α) → Circuit Boolean.signature (m * n a + coins a) (m * k a)` whose evaluation agrees
    with `wordRandomizedFunctionality m coins n k F a`.
 2. **Word-Level Protocol Execution & Bridge Lemma:** `Protocol.runEncoded` executes any
-   `ot14Spec`-hybrid protocol in `Cslib.Probability.WordOracleComp Unit (List Bool)` by translating
-   each typed `ot14Spec` query to a 6-bit word query and reading the 1-bit reply prefix.
+   `ot14Spec`-hybrid protocol in `Cslib.Probability.FunctionOracleComp Unit (List Bool)` by
+   translating each typed `ot14Spec` query to a 6-bit word query and reading the 1-bit reply prefix.
    `Protocol.eval_runEncoded_eq_evalWith_map` proves that running `Π.runEncoded` against
    `ot14WordHandler` yields the exact distribution of `(Π.evalWith ot14World x).map
    (encodeViewsAndOutputs encView encOut)`.

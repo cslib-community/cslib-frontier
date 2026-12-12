@@ -8,12 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.OrientedCycle.Basic
-public import CslibFrontier.Foundations.Combinatorics.ShiftColoring
-import Mathlib.Data.Fintype.Card
+public import CslibFrontier.Foundations.Data.Nat.LogStar
+public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Foundations.Combinatorics.ShiftColoring
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Logic.Equiv.Fintype
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Linial's lower bound for colouring oriented cycles
@@ -122,7 +121,8 @@ theorem LocalRule.le_iterate_of_isProperColoring {O : Type*} [Fintype O] {n t : 
         simpa using congrArg (Int.cast : ℤ → ZMod n) hm
       constructor
       · have hv : (t : ZMod n) + (j : ZMod n) = ((m : ℕ) : ZMod n) := by
-          linear_combination hmz
+          rw [add_comm]
+          exact hmz
         simp only [window, hv, Fin.init]
         rw [show ((m : ℕ) : ZMod n) = (((⟨m, by omega⟩ : Fin (2 * t + 2)) : ℕ) : ZMod n) from rfl,
           hxa]
