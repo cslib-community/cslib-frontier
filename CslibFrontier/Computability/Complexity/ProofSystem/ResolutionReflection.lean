@@ -252,14 +252,6 @@ theorem mul_div_mul_le (n L : ℕ) : 2 * (L / (2 * n)) * n ≤ L := by
   have h2 : 2 * (L / (2 * n)) * n = L / (2 * n) * (2 * n) := by ring
   omega
 
-private theorem matPair_div_mod {j i n : ℕ} (hi : i < n) :
-    (j * n + i) / n = j ∧ (j * n + i) % n = i := by
-  have hn : 0 < n := Nat.zero_lt_of_lt hi
-  have hcomm : j * n + i = i + n * j := by ring
-  rw [hcomm, Nat.add_mul_div_left _ _ hn, Nat.add_mul_mod_self_left,
-    Nat.div_eq_of_lt hi, Nat.mod_eq_of_lt hi, zero_add]
-  exact ⟨rfl, rfl⟩
-
 /-- Input-wire index map embedding clause and proof-line literal-bit atoms of
 `ResRFNVar n m (L / (2 * n))` into the `2 * m * n + L` input wires of `resVerifierCircuit n m L`
 (`posInit`/`negInit` into the `2 * m * n` matrix bits, `posLine`/`negLine` into the `L` witness
@@ -293,9 +285,14 @@ all matrix/proof input bits and mapping `extValid`, `extSat`, `extLine t` into `
 theorem resToRfn_injective (n m L : ℕ) : Function.Injective (resToRfn n m L) := by
   have hpair : ∀ (t₁ t₂ : Fin (L / (2 * n))) (i₁ i₂ : Fin n),
       t₁.val * n + i₁.val = t₂.val * n + i₂.val → t₁ = t₂ ∧ i₁ = i₂ := fun t₁ t₂ i₁ i₂ hq => by
-    obtain ⟨hq1, hr1⟩ := matPair_div_mod (j := t₁.val) i₁.isLt
-    obtain ⟨hq2, hr2⟩ := matPair_div_mod (j := t₂.val) i₂.isLt
-    exact ⟨Fin.ext (by rw [← hq1, hq, hq2]), Fin.ext (by rw [← hr1, hq, hr2])⟩
+    have hn : 0 < n := Nat.zero_lt_of_lt i₁.isLt
+    have hq1 : (t₁.val * n + i₁.val) / n = t₁.val := by
+      rw [Nat.mul_comm, Nat.mul_add_div hn, Nat.div_eq_of_lt i₁.isLt, add_zero]
+    have hq2 : (t₂.val * n + i₂.val) / n = t₂.val := by
+      rw [Nat.mul_comm, Nat.mul_add_div hn, Nat.div_eq_of_lt i₂.isLt, add_zero]
+    have ht : t₁ = t₂ := Fin.ext (by rw [← hq1, hq, hq2])
+    subst ht
+    exact ⟨rfl, Fin.ext (by omega)⟩
   intro a b h
   cases a <;> cases b <;>
     simp only [resToRfn, RFNVar.pos.injEq, RFNVar.neg.injEq, RFNVar.val.injEq,
@@ -317,16 +314,21 @@ theorem rfnWire_resInputIdx {n m L g : ℕ} (hn : 0 < n) (hL : 2 * n ≤ L)
   have hbit := isResBitVar_of_mem_atoms_proofValid hv
   cases v with
   | posInit j i =>
-    obtain ⟨hq, hr⟩ := matPair_div_mod (j := j.val) i.isLt
     simp only [resInputIdx, resToRfn, rfnWire, Fin.val_castAdd, matPosIdx_lt j i, ↓reduceDIte,
       show (2 * (j.val * n + i.val)) % 2 = 0 by omega,
-      show (2 * (j.val * n + i.val)) / 2 = j.val * n + i.val by omega, ↓reduceIte, hq, hr, Fin.eta]
+      show (2 * (j.val * n + i.val)) / 2 = j.val * n + i.val by omega, ↓reduceIte,
+      show (j.val * n + i.val) / n = j.val by
+        rw [Nat.mul_comm, Nat.mul_add_div (Nat.zero_lt_of_lt i.isLt), Nat.div_eq_of_lt i.isLt,
+          add_zero],
+      Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt i.isLt, Fin.eta]
   | negInit j i =>
-    obtain ⟨hq, hr⟩ := matPair_div_mod (j := j.val) i.isLt
     simp only [resInputIdx, resToRfn, rfnWire, Fin.val_castAdd, matNegIdx_lt j i, ↓reduceDIte,
       show (2 * (j.val * n + i.val) + 1) % 2 ≠ 0 by omega,
-      show (2 * (j.val * n + i.val) + 1) / 2 = j.val * n + i.val by omega,
-      ↓reduceIte, hq, hr, Fin.eta]
+      show (2 * (j.val * n + i.val) + 1) / 2 = j.val * n + i.val by omega, ↓reduceIte,
+      show (j.val * n + i.val) / n = j.val by
+        rw [Nat.mul_comm, Nat.mul_add_div (Nat.zero_lt_of_lt i.isLt), Nat.div_eq_of_lt i.isLt,
+          add_zero],
+      Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt i.isLt, Fin.eta]
   | posLine t i =>
     simp only [resInputIdx, resToRfn, rfnWire, Fin.val_natAdd,
       show ¬ (2 * m * n + 2 * (t.val * n + i.val) < 2 * m * n) by omega, ↓reduceDIte,

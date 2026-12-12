@@ -767,6 +767,25 @@ private theorem res_pol_branch_size {n Cae Coi C3 C4 C5 s1 s2 s3 s4 s5 sP2 csz1 
       (20 * Cae + Coi + C3 + 20 * C4 + 20 * C5 + 400) * (n + 1) ^ 2 := by ring
   omega
 
+private theorem exists_frege_resIsResolventOf_conj :
+    ∃ C : ℕ, ∀ {n m s : ℕ} (Γ : List (Formula (ResRFNVar n m s)))
+      (pA qA pB qB pC qC : Fin n → ResRFNVar n m s) (v i : Fin n),
+      ∃ L, Frege.IsProof Γ L ∧
+        imp (resIsResolventOf pA qA pB qB pC qC v)
+          (if i = v then
+            Proposition.and (imp (var (qA i)) (var (qC i))) (imp (var (pB i)) (var (pC i)))
+          else
+            Proposition.and
+              (Proposition.and (imp (var (pA i)) (var (pC i))) (imp (var (qA i)) (var (qC i))))
+              (Proposition.and (imp (var (pB i)) (var (pC i))) (imp (var (qB i)) (var (qC i))))) ∈
+          L ∧
+        proofSize L ≤ C * (n + 1) * ((resIsResolventOf pA qA pB qB pC qC v).size + 1) := by
+  obtain ⟨Cae, hCae⟩ := Frege.exists_proof_andList_elim
+  refine ⟨Cae, fun {n m s} Γ pA qA pB qB pC qC v i => ?_⟩
+  obtain ⟨L, hL, hm, hsz⟩ := hCae Γ _ (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
+  exact ⟨L, hL, hm,
+    by simpa only [List.length_map, List.length_finRange, resIsResolventOf] using hsz⟩
+
 /-- Pivot-variable branch (`i = v`) of resolution soundness in `Frege` in `O((n + 1) ^ 2)`
 symbols. -/
 theorem exists_frege_resIsResolventOf_pol_pivot (pol : Bool) :
@@ -782,7 +801,7 @@ theorem exists_frege_resIsResolventOf_pol_pivot (pol : Bool) :
         imp itemS (imp pivLit (imp (resIsResolventOf pA qA pB qB pC qC v)
           (resClauseSatOf pC qC))) ∈ L ∧
         proofSize L ≤ C * (n + 1) ^ 2 := by
-  obtain ⟨Cae, hCae⟩ := Frege.exists_proof_andList_elim
+  obtain ⟨Cae, hCae⟩ := exists_frege_resIsResolventOf_conj
   obtain ⟨Coi, hCoi⟩ := exists_frege_resClauseSat_intro
   obtain ⟨CpolV, hCpolV⟩ := Frege.schema_proofSize_le (k := 5)
     (match pol with
@@ -831,18 +850,13 @@ theorem exists_frege_resIsResolventOf_pol_pivot (pol : Bool) :
   let cQ := imp (var (qA v)) (var (qC v))
   let cP := imp (var (pB v)) (var (pC v))
   let sideImp := match pol with | true => cP | false => cQ
-  let condItems := (List.finRange n).map fun i =>
-    if i = v then Proposition.and (imp (var (qA i)) (var (qC i))) (imp (var (pB i)) (var (pC i)))
-    else Proposition.and
-      (Proposition.and (imp (var (pA i)) (var (pC i))) (imp (var (qA i)) (var (qC i))))
-      (Proposition.and (imp (var (pB i)) (var (pC i))) (imp (var (qB i)) (var (qC i))))
   have hHsz : H.size ≤ 18 * n + 3 := size_resIsResolventOf_le pA qA pB qB pC qC v
   have hCsz : satC.size ≤ 12 * n + 1 := size_resClauseSatOf_le pC qC
   have hpiv_sz : pivLit.size ≤ 3 := by cases pol <;> simp [pivLit, Proposition.size]
   have hSsz : itemS.size ≤ 12 := by simp only [itemS, Proposition.size]; omega
   have hCisz : itemC.size ≤ 12 := by simp only [itemC, Proposition.size]; omega
-  obtain ⟨L1, hL1, hm1, hsz1⟩ := hCae Γ condItems (a := Proposition.and cQ cP)
-    (List.mem_map.2 ⟨v, List.mem_finRange v, by simp [cQ, cP]⟩)
+  obtain ⟨L1, hL1, hm1, hsz1⟩ := hCae Γ pA qA pB qB pC qC v v
+  simp only [↓reduceIte] at hm1
   obtain ⟨L2, hL2, hm2, hsz2⟩ := hCoi Γ pC qC v
   obtain ⟨L3, hL3, hm3, hsz3⟩ := hCpolV Γ
     ![var (pS v), var (qS v), var (pC v), var (qC v), var (.val v)] 1
@@ -863,9 +877,8 @@ theorem exists_frege_resIsResolventOf_pol_pivot (pol : Bool) :
       (imp (imp itemC satC) (imp itemS (imp pivLit (imp H satC)))) ∈ L5 := hm5
   obtain ⟨P1, hP1, hmP1, hszP1⟩ := Frege.mp2_proofSize_le hL1 hm1 hL3 hm3' hL4 hm4'
   obtain ⟨P2, hP2, hmP2, hszP2⟩ := Frege.mp2_proofSize_le hP1 hmP1 hL2 hm2 hL5 hm5'
-  refine ⟨P2, hP2, by cases pol <;> exact hmP2, res_pol_branch_size
-    (by simpa only [condItems, List.length_map, List.length_finRange, H, resIsResolventOf]
-      using hsz1) hHsz hsz2 hsz3 hsz4 hsz5 ?_⟩
+  refine ⟨P2, hP2, by cases pol <;> exact hmP2,
+    res_pol_branch_size hsz1 hHsz hsz2 hsz3 hsz4 hsz5 ?_⟩
   have hside_sz : sideImp.size ≤ 3 := by cases pol <;> simp [sideImp, cP, cQ, Proposition.size]
   have h1sq : 1 ≤ (n + 1) ^ 2 := Nat.one_le_pow _ _ (by omega)
   have hnsq : n + 1 ≤ (n + 1) ^ 2 := Nat.le_self_pow (by decide) (n + 1)
@@ -887,7 +900,7 @@ theorem exists_frege_resIsResolventOf_pol_nonpivot (pol : Bool) :
         imp itemS (imp pivLit (imp (resIsResolventOf pA qA pB qB pC qC v)
           (resClauseSatOf pC qC))) ∈ L ∧
         proofSize L ≤ C * (n + 1) ^ 2 := by
-  obtain ⟨Cae, hCae⟩ := Frege.exists_proof_andList_elim
+  obtain ⟨Cae, hCae⟩ := exists_frege_resIsResolventOf_conj
   obtain ⟨Coi, hCoi⟩ := exists_frege_resClauseSat_intro
   obtain ⟨Csame, hCsame⟩ := frege_schema_resClause_same
   obtain ⟨CcSide, hCcSide⟩ := Frege.schema_proofSize_le (k := 5)
@@ -924,11 +937,6 @@ theorem exists_frege_resIsResolventOf_pol_nonpivot (pol : Bool) :
   let cA := Proposition.and (imp (var (pA i)) (var (pC i))) (imp (var (qA i)) (var (qC i)))
   let cB := Proposition.and (imp (var (pB i)) (var (pC i))) (imp (var (qB i)) (var (qC i)))
   let cS := match pol with | true => cB | false => cA
-  let condItems := (List.finRange n).map fun k =>
-    if k = v then Proposition.and (imp (var (qA k)) (var (qC k))) (imp (var (pB k)) (var (pC k)))
-    else Proposition.and
-      (Proposition.and (imp (var (pA k)) (var (pC k))) (imp (var (qA k)) (var (qC k))))
-      (Proposition.and (imp (var (pB k)) (var (pC k))) (imp (var (qB k)) (var (qC k))))
   have hHsz : H.size ≤ 18 * n + 3 := size_resIsResolventOf_le pA qA pB qB pC qC v
   have hCsz : satC.size ≤ 12 * n + 1 := size_resClauseSatOf_le pC qC
   have hpiv_sz : pivLit.size ≤ 3 := by cases pol <;> simp [pivLit, Proposition.size]
@@ -936,9 +944,8 @@ theorem exists_frege_resIsResolventOf_pol_nonpivot (pol : Bool) :
   have hCisz : itemC.size ≤ 12 := by simp only [itemC, Proposition.size]; omega
   have hcA_sz : cA.size ≤ 10 := by simp only [cA, Proposition.size]; omega
   have hcB_sz : cB.size ≤ 10 := by simp only [cB, Proposition.size]; omega
-  have hcmem : Proposition.and cA cB ∈ condItems :=
-    List.mem_map.2 ⟨i, List.mem_finRange i, by simp [hiv, cA, cB]⟩
-  obtain ⟨L1, hL1, hm1, hsz1⟩ := hCae Γ condItems hcmem
+  obtain ⟨L1, hL1, hm1, hsz1⟩ := hCae Γ pA qA pB qB pC qC v i
+  simp only [hiv, ↓reduceIte] at hm1
   obtain ⟨L2, hL2, hm2, hsz2⟩ := hCoi Γ pC qC i
   obtain ⟨L3, hL3, hm3, hsz3⟩ := hCsame Γ
     ![var (pS i), var (qS i), var (pC i), var (qC i), var (.val i)] 1
@@ -957,9 +964,8 @@ theorem exists_frege_resIsResolventOf_pol_nonpivot (pol : Bool) :
       (imp (imp itemC satC) (imp itemS (imp pivLit (imp H satC)))) ∈ L5 := hm5
   obtain ⟨P1, hP1, hmP1, hszP1⟩ := Frege.mp2_proofSize_le hL1 hm1 hL3 hm3' hL4 hm4'
   obtain ⟨P2, hP2, hmP2, hszP2⟩ := Frege.mp2_proofSize_le hP1 hmP1 hL2 hm2 hL5 hm5'
-  refine ⟨P2, hP2, by cases pol <;> exact hmP2, res_pol_branch_size
-    (by simpa only [condItems, List.length_map, List.length_finRange, H, resIsResolventOf]
-      using hsz1) hHsz hsz2 hsz3 hsz4 hsz5 ?_⟩
+  refine ⟨P2, hP2, by cases pol <;> exact hmP2,
+    res_pol_branch_size hsz1 hHsz hsz2 hsz3 hsz4 hsz5 ?_⟩
   have hcS_sz : cS.size ≤ 10 := by cases pol <;> assumption
   have h1sq : 1 ≤ (n + 1) ^ 2 := Nat.one_le_pow _ _ (by omega)
   have hnsq : n + 1 ≤ (n + 1) ^ 2 := Nat.le_self_pow (by decide) (n + 1)

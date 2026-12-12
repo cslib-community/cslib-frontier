@@ -15,7 +15,6 @@ public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Logics.Propositional.ExtendedFrege.Reflection
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -532,20 +531,15 @@ private theorem exists_frege_ext_binGate :
   obtain ⟨Cext, hCext⟩ := exists_frege_ext_gate_expected
   refine ⟨Cext, fun {V N g gq} isOr p u v q w hle hex a b hu hv => ?_⟩
   cases isOr
-  · exact hCext p ⟨.and, ![u, v]⟩ q w hle hex (.and (var a) (var b))
+  all_goals
+    dsimp only [binLine] at hex
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact hCext p _ q w hle hex _
       (fun σ => by
         rw [eval_gateFormula]
-        simp only [Boolean.interpretation, Matrix.cons_val_zero, Matrix.cons_val_one,
-          Proposition.eval_and_bool, Proposition.eval_atom_bool, hu, hv])
-      (fun z hz => by
-        simp only [Proposition.atoms, List.mem_append, List.mem_singleton] at hz
-        rcases hz with rfl | rfl <;> [exact ⟨0, hu.symm⟩; exact ⟨1, hv.symm⟩])
-      (by simp [Proposition.size])
-  · exact hCext p ⟨.or, ![u, v]⟩ q w hle hex (.or (var a) (var b))
-      (fun σ => by
-        rw [eval_gateFormula]
-        simp only [Boolean.interpretation, Matrix.cons_val_zero, Matrix.cons_val_one,
-          Proposition.eval_or_bool, Proposition.eval_atom_bool, hu, hv])
+        dsimp only [Boolean.interpretation]
+        simp only [Matrix.cons_val_zero, Matrix.cons_val_one, hu, hv]
+        rfl)
       (fun z hz => by
         simp only [Proposition.atoms, List.mem_append, List.mem_singleton] at hz
         rcases hz with rfl | rfl <;> [exact ⟨0, hu.symm⟩; exact ⟨1, hv.symm⟩])
