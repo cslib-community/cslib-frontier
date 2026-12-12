@@ -1569,12 +1569,12 @@ variable {α RPar C : Type} {ea : α ↪ List Bool} {encRPar : RPar ↪ List Boo
   (classify : RowAccessClass) (θ : ℝ) (b precision k : ℕ)
   (cap : α → ℕ) (hcap : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2)
 
-local notation "nativeTerminal" =>
+local notation "nativeTerminalWith" node:max =>
   nativeScoredTerminal ec e F row replayRow hcontext forward
-    p rounds N depth hN hdepth classify θ b precision k cap hcap
-local notation "nativeRanked" =>
+    p rounds N depth hN hdepth classify θ b precision k cap hcap node
+local notation "nativeRankedWith" node:max =>
   withNativeScoredRank ec e F row replayRow hcontext forward
-    p rounds N depth hN hdepth classify θ b precision k cap hcap
+    p rounds N depth hN hdepth classify θ b precision k cap hcap node
 
 local notation "scoreTerminalReply" =>
   (StackReply ((ScoreTerminalTour.Answer (SourceTour.Node K) ⊕ (Bool ⊕ Dig)) ⊕
@@ -1635,10 +1635,10 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
     (replay : Context.ScopeReplay p rounds N
       (fun frames a => replayRow (row.par ((.inl (.inr (.inl none)), frames), a)))
       (fun r => (.inl (.inr (.inr (.inl (.inl r)))), none)))
-    (replyBudget : α → ℕ) (scale : ℕ) :
+    (replyBudget : α → ℕ) (scale : ℕ) (unitScore : Option e.ScheduledNode := none) :
     let idle := nativeRankIdle e K capacity
     let S := system (m := m) (walk := p.walk) (scale := scale) (rounds := rounds)
-      ec e nativeRanked idle nativeRankParent (nativeRankParent_space _) cap hcap
+      ec e (nativeRankedWith unitScore) idle nativeRankParent (nativeRankParent_space _) cap hcap
     let D := 2 * Nat.card S.κ + 3
     let encReply := encTerminalReply (ScoreStack.encReply K capacity) K
     let rankEnc := encRoutedRequest (encTerminalCall (ScoreStack.encRequest e K capacity) K)
@@ -1677,7 +1677,8 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
         4 * (encOption encIndexedDigitOffset current.pending).length +
         digitCoefficient * (parent.rowBudget + 1) + reserve
       let history := ordinaryWaiting (m := m) (walk := p.walk) (scale := scale)
-        (rounds := rounds) ec e nativeRanked idle nativeRankParent (nativeRankParent_space _)
+        (rounds := rounds) ec e (nativeRankedWith unitScore) idle nativeRankParent
+        (nativeRankParent_space _)
         cap hcap waiting
       let validReply (v : RoutedReply scoreTerminalReply k) :=
         (encRoutedReply encReply k v).length ≤ replyBudget a + L
@@ -1693,7 +1694,7 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
           digitCoefficient * (params.owner.rowBudget + 1) + reserve
         ∃ tallySpace tallyFuel,
           NativeDetectorRankInputs ec e F row replayRow hcontext forward
-            p rounds N depth hN hdepth classify θ b precision k cap hcap
+            p rounds N depth hN hdepth classify θ b precision k cap hcap unitScore
             rank a history moves read ordinal exposed (cursor, memory)
             tallySpace W tallyFuel rankFuel R rowFactor frameFactor digitCredit guardCharge
             motionBase motionCoefficient (replyBudget a) Inv keep streams positions) →
@@ -1701,12 +1702,12 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
         (((q, none), none), state) (D * allowance) (reply, state) validReply := by
   intro idle S D encReply rankEnc request
   obtain ⟨B, runDigit⟩ := system_digit_calls_of_rank (m := m) (walk := p.walk)
-    (scale := scale) (rounds := rounds) ec e nativeTerminal cap hcap idle nativeRankParent
-    (nativeRankParent_space _) p N
+    (scale := scale) (rounds := rounds) ec e (nativeTerminalWith unitScore) cap hcap idle
+    nativeRankParent (nativeRankParent_space _) p N
   obtain ⟨R, L, rowFactor, frameFactor, digitCredit, guardCharge, motionBase, minCoeff,
     rowFactorPos, frameFactorPos, runRank⟩ :=
     nativeScoredRank_calls_of_detector_retained (ι := ι) ec e F row replayRow hcontext forward
-      p rounds N depth hN hdepth classify θ b precision k cap hcap hθ replay replyBudget
+      p rounds N depth hN hdepth classify θ b precision k cap hcap hθ replay replyBudget unitScore
   refine ⟨B, R, L, rowFactor, frameFactor, digitCredit, guardCharge, motionBase, minCoeff,
     rowFactorPos, frameFactorPos, ?_⟩
   intro digitCoefficient motionCoefficient coeffFits digitCoeff a r waiting word cursor memory
@@ -1717,14 +1718,16 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
   let rankDigit (rank : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K)) :=
     retainedRankDigit F p rounds N k cap a lower moves read ordinal exposed cursor rank.place
   let history := ordinaryWaiting (m := m) (walk := p.walk) (scale := scale)
-    (rounds := rounds) ec e nativeRanked idle nativeRankParent (nativeRankParent_space _)
+    (rounds := rounds) ec e (nativeRankedWith unitScore) idle nativeRankParent
+        (nativeRankParent_space _)
     cap hcap waiting
   let validReply (v : RoutedReply scoreTerminalReply k) :=
     (encRoutedReply encReply k v).length ≤ replyBudget a + L
   have certified := runDigit a r waiting word cursor memory W W' digitCoefficient reserve rankDigit
     validReply
   have parReplay : (system (m := m) (walk := p.walk) (scale := scale) (rounds := rounds)
-      ec e (routedSystem (scoredTerminalRankProtocol e K capacity) nativeTerminal k cap hcap)
+      ec e (routedSystem (scoredTerminalRankProtocol e K capacity)
+        (nativeTerminalWith unitScore) k cap hcap)
       idle nativeRankParent (nativeRankParent_space _) cap hcap).par ((.inr (.inr r), waiting), a) =
       (base, roof, parent, site, current) := parEq
   simp only [parReplay] at certified
@@ -1738,7 +1741,8 @@ theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
   obtain ⟨tallySpace, tallyFuel, inputs⟩ :=
     children params rank clear walked found selected drop
   have parentEq := (nativeScoredRank_parent ec e F row replayRow hcontext forward
-    p rounds N depth hN hdepth classify θ b precision k cap hcap a history).symm.trans ownerReplay
+    p rounds N depth hN hdepth classify θ b precision k cap hcap unitScore a history).symm.trans
+      ownerReplay
   have native := runRank motionCoefficient coeffFits rank a history scale roof parent site current
     params moves read ordinal exposed (cursor, memory) tallySpace W tallyFuel rankFuel Inv
     keep streams positions parentEq found selected inputs

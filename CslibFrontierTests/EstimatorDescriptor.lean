@@ -1669,6 +1669,7 @@ example :
             some ⟨address.place, some (detectorScopeCall expr 1 1 saved)⟩ ∧
           (invoke (.row .enter, [(.detectorScope saved, none)])).context =
             {parent with row := some (Row.ofCall address.score)} ∧
+          (Row.ofCall address.score).task.kind = .score 2 ∧
           (invoke (.row .enter, [])).context = parent := by
   intro frame σ owner row parent ctx expr invoke terminal site
   have present :
@@ -1693,7 +1694,11 @@ example :
         (DetectorScope.ofWalk parent.rowBudget site plan.digit.walk))⟩ := by
     simp only [detectorRankEntry, rank, hp]
     rfl
-  exact ⟨address, found, plan, hp, entry, scope, rfl⟩
+  obtain ⟨score, scoreAt, scoreKind⟩ :=
+    RankTallyParams.replayDetector_score_row 1 2 3 3 rank
+  change some (Row.ofCall address.score) = some score at scoreAt
+  obtain rfl := Option.some.inj scoreAt
+  exact ⟨address, found, plan, hp, entry, scope, scoreKind, rfl⟩
 
 open ForwardTerminal SourceTour.GuardedMotion Stack.ActiveTrail in
 -- A rank can only be replayed from the digit phase and its own vector clock.
