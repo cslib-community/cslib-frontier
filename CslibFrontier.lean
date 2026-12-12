@@ -32,6 +32,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSchedule
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof
 public import CslibFrontier.GameTheory.Reputation.SequentialPeerPrediction
 public import CslibFrontier.Computability.WordRAM.Turing
+public import CslibFrontier.Computability.BranchingProgram.MonoidNechiporuk
 public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Deletion
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Labeling
@@ -7557,6 +7558,7 @@ public import CslibFrontier.Crypto.Primitives.FrameproofCode
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingDefect
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Program
 public import CslibFrontier.Computability.Circuit.Boolean.Sparse
+public import CslibFrontier.Computability.BranchingProgram.WidthBPSharpSAT
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Concrete
 public import CslibFrontier.Probability.LocalitySensitiveHash.PStable
 public import CslibFrontier.Computability.Interactive.Debate
@@ -10758,6 +10760,7 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Verifier
 public import CslibFrontier.Logics.Propositional.Resolution.RandomCNF
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.RealRankLindsey
 public import CslibFrontier.Computability.MCSP.Magnification.MergeTree.Circuit
+public import CslibFrontier.Computability.BranchingProgram.WidthBP
 public import CslibFrontier.Crypto.Computational.NaorYungUOWHF
 public import CslibFrontier.Computability.Circuit.Boolean.ProductPhaseBilinear.PolygonConvexity
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Sparse
@@ -11856,6 +11859,7 @@ public import CslibFrontier.Computability.Complexity.Classes.AWPP.Amplification
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Program
 public import CslibFrontier.Computability.Circuit.Boolean.Word
 public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA
+public import CslibFrontier.Computability.BranchingProgram.KPassOBDD
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Decode
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorSamples
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ProbeOccurrences
