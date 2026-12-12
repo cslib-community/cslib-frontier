@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import Mathlib.Algebra.BigOperators.Fin
 public import CslibFrontier.Probability.SmallBias
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Finset.Expect
@@ -49,10 +48,10 @@ in `F`, which is not certified here.
 * `Cslib.BitString.isSmallBias_powering`: the powering space is `((n - 1) / |F|)`-biased.
 * `Cslib.BitString.exists_isSmallBias_uniformOfFintype_map`: `2 m` uniform bits stretch to `n` bits
   with bias at most `(n - 1) / 2 ^ m`.
-
-* `Cslib.BitString.parityOn_powering_piFinset` and
-  `Cslib.BitString.card_filter_prod_sum_pow_eq_zero_le` factor an ordered monomial test and
-  bound its exceptional set (original results).
+* `Cslib.BitString.parityOn_powering_piFinset`: factors the powering parity on a base-`n` digit
+  product into one inner product with a product of `d` digit sums (original result).
+* `Cslib.BitString.card_filter_prod_sum_pow_eq_zero_le`: bounds the exceptional first seeds where
+  the factored digit-sum product vanishes by `n ^ d - 1` (original result).
 
 ## References
 
@@ -128,6 +127,8 @@ theorem card_filter_sum_pow_eq_zero_le [DecidableEq F] {S : Finset (Fin n)}
     simpa [P, Polynomial.eval_finsetSum] using hx).trans hdeg
 
 omit [Fintype F] in
+/-- A product of base-`n` digit-power sums expands to the sum of `x ^ k` over the corresponding
+digit-product image under `finFunctionFinEquiv`. -/
 private theorem prod_sum_pow_digits {d : ℕ} (S : Fin d → Finset (Fin n)) (x : F) :
     (∏ i, ∑ j ∈ S i, x ^ (j.val * n ^ i.val)) =
       ∑ k ∈ (Fintype.piFinset S).map finFunctionFinEquiv.toEmbedding, x ^ k.val := by
@@ -137,9 +138,10 @@ private theorem prod_sum_pow_digits {d : ℕ} (S : Fin d → Finset (Fin n)) (x 
   exact congrArg (fun e : ℕ => x ^ e) (finFunctionFinEquiv_apply f).symm
 
 omit [Fintype F] in
-/-- A powering test on all words with allowed digits `S i` takes one inner product after
-multiplying the digit sums. For a quartic on Boolean inputs take four copies of the active
-indices, including a distinguished constant input. -/
+/-- The parity of the powering space on all base-`n` words with allowed digits `S i` equals a
+single inner product after multiplying the `d` digit sums (original result). For an ordered quartic
+test on Boolean inputs, take four copies of the active indices including a distinguished constant
+index. -/
 theorem parityOn_powering_piFinset {d : ℕ} (S : Fin d → Finset (Fin n)) (s : F × F) :
     parityOn ((Fintype.piFinset S).map finFunctionFinEquiv.toEmbedding)
       (powering bits (n ^ d) s) =
@@ -147,15 +149,14 @@ theorem parityOn_powering_piFinset {d : ℕ} (S : Fin d → Finset (Fin n)) (s :
   rw [prod_sum_pow_digits, map_sum, sum_dotProduct, parityOn_eq_sum]
   rfl
 
-/-- Repeated variables cause no formal cancellation. Different ordered words have distinct
-exponents, so even when all the digit sets coincide the product vanishes on at most
-`n ^ d - 1` choices of the first seed component. -/
+/-- A product of nonempty base-`n` digit-power sums vanishes on at most `n ^ d - 1` elements of a
+finite field `F` (original result): distinct ordered digit tuples map to distinct exponents under
+`finFunctionFinEquiv`, so repeated digit sets cause no formal cancellation. -/
 theorem card_filter_prod_sum_pow_eq_zero_le [DecidableEq F] {d : ℕ}
     {S : Fin d → Finset (Fin n)} (hS : ∀ i, (S i).Nonempty) :
     #{x : F | (∏ i, ∑ j ∈ S i, x ^ (j.val * n ^ i.val)) = 0} ≤ n ^ d - 1 := by
   simp only [prod_sum_pow_digits]
-  exact card_filter_sum_pow_eq_zero_le
-    ((Fintype.piFinset_nonempty.mpr hS).map finFunctionFinEquiv.toEmbedding)
+  exact card_filter_sum_pow_eq_zero_le (Fintype.piFinset_nonempty.mpr hS).map
 
 /-- **The powering space has small bias** [Alon, Goldreich, Håstad and Peralta, §5, Proposition 3,
 p. 10][AlonGoldreichHastadPeralta1992] (June 14, 1992 version): it is `((n - 1) / |F|)`-biased. -/
