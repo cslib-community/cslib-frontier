@@ -28,6 +28,7 @@ a hub such as `CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure`.
 
 ## Main results
 
+* `Nat.nthRoot_le_self`: for `0 < r`, `Nat.nthRoot r n ≤ n`.
 * `Nat.mul_pow_succ_le_two_pow`: `C * (n + 1) ^ K ≤ 2 ^ (C.size + K * (log₂ (n + 1) + 1))`.
 * `Nat.eventually_mul_pow_mul_two_pow_nthRoot_le`: for `0 < r₁ < r₂`, a polynomial times
   `2 ^ (K₂ * Nat.nthRoot r₂ n)` is eventually at most `2 ^ Nat.nthRoot r₁ n`.
@@ -43,6 +44,10 @@ a hub such as `CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure`.
 public section
 
 open Filter
+
+/-- For `r > 0`, `Nat.nthRoot r n ≤ n`. -/
+theorem Nat.nthRoot_le_self {r : ℕ} (hr : 0 < r) (n : ℕ) : Nat.nthRoot r n ≤ n :=
+  (Nat.le_self_pow hr.ne' _).trans (Nat.pow_nthRoot_le (Or.inl hr.ne'))
 
 /-- **A polynomial below a power of two**:
 `C * (n + 1) ^ K ≤ 2 ^ (C.size + K * (log₂ (n + 1) + 1))`, since `C < 2 ^ C.size` and
