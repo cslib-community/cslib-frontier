@@ -50,6 +50,8 @@ This is a step toward the wiring in [BenSassonSudan2008], §5.2 (#8457).
   layers immediately after and before the gate layer.
 * `Cslib.PCP.exists_wrappedDeBruijnWireGateInstance_gatePorts`: place a Boolean circuit with
   at most two uses of each gate's output, preserving exactly its valid gate assignments.
+* `Cslib.PCP.exists_wrappedDeBruijnCNF_gatePorts`: compile the placement to local clauses
+  that also require a designated output to be true.
 
 ## References
 
@@ -675,5 +677,54 @@ theorem exists_wrappedDeBruijnWireGateInstance_gatePorts {n : ℕ}
       rw [hcolorGate, hInput ⟨g, hg⟩ 0, hInput ⟨g, hg⟩ 1]
       exact (hval g f hf).trans (congrArg₂ f (hcolorPath ((⟨g, hg⟩, 0), 0)).symm
         (hcolorPath ((⟨g, hg⟩, 1), 0)).symm)
+
+/-- A circuit with injectively assigned supplying ports admits a successor-supported CNF with at
+most eight clauses per vertex plus eight for a designated output. An assignment to gate labels
+extends to a satisfying coloring exactly when it obeys the gate equations and sets that output
+to true. This is the semantic compilation step for circuits already in port form under #8457. -/
+theorem exists_wrappedDeBruijnCNF_gatePorts {n : ℕ}
+    (gate : (Fin n → ZMod 2) → Option (Bool → Bool → Bool))
+    (supply : ({g // (gate g).isSome} × ZMod 2) ↪ ((Fin n → ZMod 2) × ZMod 2))
+    (output : Fin n → ZMod 2) :
+    ∃ clauses : List (WrappedDeBruijnClause (n + 1) ((n + 2) ^ 2 + 1)),
+      clauses.length ≤ (Fintype.card (WrappedDeBruijnVertex (n + 1) ((n + 2) ^ 2 + 1)) + 1) * 8 ∧
+      ∀ val : (Fin n → ZMod 2) → Bool,
+        (∃ color : WrappedDeBruijnVertex (n + 1) ((n + 2) ^ 2 + 1) → Bool,
+          (∀ g, color (wrappedDeBruijnGateWord n g, Fin.last _) = val g) ∧
+            (wrappedDeBruijnCNFOfClauses clauses).eval color = true) ↔
+          (∀ g f (h : gate g = some f),
+            val g = f (val (supply (⟨g, by simp [h]⟩, 0)).1)
+              (val (supply (⟨g, by simp [h]⟩, 1)).1)) ∧ val output = true := by
+  classical
+  let Vertex := WrappedDeBruijnVertex (n + 1) ((n + 2) ^ 2 + 1)
+  let vertices : List Vertex := Finset.univ.toList
+  let out : Vertex := (wrappedDeBruijnGateWord n output, Fin.last _)
+  obtain ⟨wire, gateAt, hcolor⟩ := exists_wrappedDeBruijnWireGateInstance_gatePorts gate supply
+  let gates := wrappedDeBruijnWireGateClauses vertices wire gateAt
+  let forceTrue (_ : Vertex) : Option (Bool → Bool → Bool) := some (fun _ _ => true)
+  let pin := wrappedDeBruijnWireGateClauses [out] (fun _ => none) forceTrue
+  have hlen := length_wrappedDeBruijnWireGateClauses_le vertices wire gateAt
+  have hpinLen := length_wrappedDeBruijnWireGateClauses_le [out] (fun _ => none) forceTrue
+  refine ⟨gates ++ pin, ?_, fun val => ?_⟩
+  · rw [List.length_append, Nat.add_mul]
+    exact Nat.add_le_add (by simpa [vertices] using hlen) hpinLen
+  have heval (color : Vertex → Bool) :
+      (wrappedDeBruijnCNFOfClauses (gates ++ pin)).eval color = true ↔
+        (∀ v, (wrappedDeBruijnWireGateInstance _ _ wire gateAt).Valid color v) ∧
+          color out = true := by
+    rw [show wrappedDeBruijnCNFOfClauses (gates ++ pin) =
+      wrappedDeBruijnCNFOfClauses gates ++ wrappedDeBruijnCNFOfClauses pin from List.map_append,
+      Cslib.Logic.PL.CNF.eval_append, Bool.and_eq_true]
+    dsimp only [gates, pin]
+    rw [eval_wrappedDeBruijnWireGateClauses_iff, eval_wrappedDeBruijnWireGateClauses_iff]
+    simp [vertices, forceTrue, wrappedDeBruijnWireGateInstance,
+      WrappedDeBruijnColoringInstance.Valid, wrappedDeBruijnWireAccepts]
+  constructor
+  · rintro ⟨color, hlabels, hworks⟩
+    obtain ⟨hvalid, hout⟩ := (heval color).mp hworks
+    exact ⟨(hcolor val).mp ⟨color, hlabels, hvalid⟩, (hlabels output).symm.trans hout⟩
+  · rintro ⟨heqs, hout⟩
+    obtain ⟨color, hlabels, hvalid⟩ := (hcolor val).mpr heqs
+    exact ⟨color, hlabels, (heval color).mpr ⟨hvalid, (hlabels output).trans hout⟩⟩
 
 end Cslib.PCP
