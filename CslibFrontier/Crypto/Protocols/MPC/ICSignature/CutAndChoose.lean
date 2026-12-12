@@ -216,10 +216,10 @@ theorem eval_cutChooseFooledGame_eq {F : Type} [Add F] [Mul F] [DecidableEq F] {
       fun D => decide_eq_false fun h => hcard (h ▸ D.property)
     simp only [hfalse, PMF.bind_const, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte]
 
-/-- Lemma 2 of [RabinBenOr1989] (p. 76) as a bound on the uniformly random challenge set: the
-intermediary is satisfied although the receiver will reject with probability at most
-`1 / (2 * k).choose k`. This is `eval_cutChooseFooledGame_eq` in the form that a union bound over
-several intermediary–receiver pairs uses. -/
+/-- Outer-measure form of `eval_cutChooseFooledGame_eq`, after Lemma 2 of [RabinBenOr1989] (p. 76);
+a step toward the weak secret-sharing theorem of [RabinBenOr1989] (#10426), not that theorem. Over
+uniformly random challenge sets, the intermediary is satisfied although the receiver will reject
+with probability at most `1 / (2 * k).choose k`. -/
 theorem CutChoose.toOuterMeasure_fooled_le {F : Type} [Add F] [Mul F] {k : ℕ}
     (sig : BatchSignature F (2 * k)) (checks : Fin (2 * k) → CheckVec F) :
     (PMF.uniformOfFintype (CutChoose.Challenge k)).toOuterMeasure
