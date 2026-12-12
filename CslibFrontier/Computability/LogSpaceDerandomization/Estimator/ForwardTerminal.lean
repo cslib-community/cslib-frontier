@@ -17,6 +17,9 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Exac
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.FinalRankProc
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowInputSchedule
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RetentionDigits
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorWalkSpace
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorWalkSpace
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorCallSpace
 public import CslibFrontier.Computability.StreamArithmetic.NumSchedule
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Catalytic.VertexEqualitySpace
@@ -224,6 +227,18 @@ theorem OrdinalRequest.replay_slack (r : OrdinalRequest) (q : KeptVisitInput) :
 
 end TerminalFrame
 
+/-- The selected endpoint detector and its earlier walked task. Replay recovers
+the task's environment from the enclosing row. -/
+structure DetectorScope where
+  /-- The endpoint and index within the enclosing row. -/
+  site : DetectorSite
+  /-- The earlier binary clock and the word of the selected walk. -/
+  walk : VecWalkPlan
+
+/-- Frame the detector selector before the binary clock and encoded walk word. -/
+enc_structure encDetectorScope : DetectorScope where
+  site : encDetectorSite, walk : encVecWalkPlan
+
 /-- Requests shared by retained-list selection and recursive descriptor controllers. -/
 inductive Request (K : ℕ) where
   /-- A retention test, a preceding-list ordinal or a numbered descriptor. -/
@@ -242,13 +257,15 @@ inductive Request (K : ℕ) where
   | visit (route : ℕ ⊕ ℕ)
   /-- Replay the producing group selected by an ordinal scan. -/
   | ordinalGroup (address : TerminalFrame.OrdinalRequest)
+  /-- Replay the score row selected by a completed detector walk. -/
+  | detectorScope (scope : DetectorScope)
 
 private def requestRepr (K : ℕ) :
     Request K ≃ (Option ℕ ⊕ (ℕ ⊕ ℕ)) ⊕
       (DescriptorTerminal.Request K ⊕
         (RowAction K ⊕ ((Unit ⊕ Option (ℕ × ℕ)) ⊕
           (Option (ℕ ⊕ ℕ × ℕ) ⊕ (CandidateEqRequest ⊕
-            ((ℕ ⊕ ℕ) ⊕ TerminalFrame.OrdinalRequest)))))) where
+            ((ℕ ⊕ ℕ) ⊕ (TerminalFrame.OrdinalRequest ⊕ DetectorScope))))))) where
   toFun
     | .kept q => .inl q
     | .descriptor q => .inr (.inl q)
@@ -257,7 +274,8 @@ private def requestRepr (K : ℕ) :
     | .candidate q => .inr (.inr (.inr (.inr (.inl q))))
     | .compare q => .inr (.inr (.inr (.inr (.inr (.inl q)))))
     | .visit r => .inr (.inr (.inr (.inr (.inr (.inr (.inl r))))))
-    | .ordinalGroup r => .inr (.inr (.inr (.inr (.inr (.inr (.inr r))))))
+    | .ordinalGroup r => .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl r)))))))
+    | .detectorScope r => .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr r)))))))
   invFun
     | .inl q => .kept q
     | .inr (.inl q) => .descriptor q
@@ -266,13 +284,16 @@ private def requestRepr (K : ℕ) :
     | .inr (.inr (.inr (.inr (.inl q)))) => .candidate q
     | .inr (.inr (.inr (.inr (.inr (.inl q))))) => .compare q
     | .inr (.inr (.inr (.inr (.inr (.inr (.inl r)))))) => .visit r
-    | .inr (.inr (.inr (.inr (.inr (.inr (.inr r)))))) => .ordinalGroup r
+    | .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl r))))))) => .ordinalGroup r
+    | .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr r))))))) => .detectorScope r
   left_inv := fun q => by cases q <;> rfl
-  right_inv := fun q => by rcases q with q | q | a | q | q | q | r | addr <;> rfl
+  right_inv := fun q => by rcases q with q | q | a | q | q | q | r | addr | scope <;> rfl
 
 private abbrev encVisitRoute := encSum encNat encNat
 
-private abbrev encVisitOrGroup := encSum encVisitRoute TerminalFrame.encOrdinalRequest
+private abbrev encScopeAddress := encSum TerminalFrame.encOrdinalRequest encDetectorScope
+
+private abbrev encVisitOrGroup := encSum encVisitRoute encScopeAddress
 
 private abbrev encComparisonOrVisit := encSum (encFinite CandidateEqRequest) encVisitOrGroup
 
@@ -289,12 +310,12 @@ private abbrev encRequestRepr (K : ℕ) :=
   encSum encKeptMotionRequest
     (encSum (encFinite (DescriptorTerminal.Request K)) (encRowOrCandidate K))
 
-/-- Sum tags for forward requests, including visit routes and compact ordinal groups. -/
+/-- Sum tags for forward requests, including the ordinal and detector scope addresses. -/
 def encRequest (K : ℕ) : Request K ↪ List Bool :=
   (requestRepr K).toEmbedding.trans (encRequestRepr K)
 
 private theorem length_encOrdinalGroup (K : ℕ) (r : TerminalFrame.OrdinalRequest) :
-    (encRequest K (.ordinalGroup r)).length = (TerminalFrame.encOrdinalRequest r).length + 7 := rfl
+    (encRequest K (.ordinalGroup r)).length = (TerminalFrame.encOrdinalRequest r).length + 8 := rfl
 
 private theorem encOrdinalGroup_inSpace {X : Type} {e : X ↪ List Bool} {B : X → ℕ}
     (K : ℕ) {r : X → TerminalFrame.OrdinalRequest}
@@ -303,7 +324,7 @@ private theorem encOrdinalGroup_inSpace {X : Type} {e : X ↪ List Bool} {B : X 
   refine .of_enc_eq (encB := encRequestRepr K)
     (f := fun x => requestRepr K (.ordinalGroup (r x))) ?_ (fun _ => rfl)
   exact budget_sumInr (budget_sumInr (budget_sumInr (budget_sumInr
-    (budget_sumInr (budget_sumInr (budget_sumInr hr))))))
+    (budget_sumInr (budget_sumInr (budget_sumInr (budget_sumInl hr)))))))
 
 private theorem requestRepr_inSpace (K : ℕ) :
     ComputableInSpace (requestRepr K) (encRequest K) (encRequestRepr K)
@@ -359,7 +380,7 @@ def kind (m : ℕ) : Request K → Option Kind
   | .compare q => compareKind q
   | .visit (.inl _) => some .visitList
   | .visit (.inr i) => (DescriptorTerminal.kindAt m i).map Kind.visitDescriptor
-  | .retention (.inr _) | .candidate none | .ordinalGroup _ => none
+  | .retention (.inr _) | .candidate none | .ordinalGroup _ | .detectorScope _ => none
 
 private theorem keptKind_inSpace (m : ℕ) :
     ComputableInSpace (keptKind m) encKeptMotionRequest (encOption (encFinite Kind))
@@ -398,10 +419,10 @@ theorem kind_inSpace (m K : ℕ) :
       (DescriptorTerminal.kindAt_inSpace m))
   have hc := sumElim hr (sumElim hp
     (sumElim (of_finite (encIn := encFinite CandidateEqRequest) (encB := e) compareKind)
-      (sumElim hv (budget_const (encIn := TerminalFrame.encOrdinalRequest) none))))
+      (sumElim hv (budget_const (encIn := encScopeAddress) none))))
   refine (budget_comp_linear (sumElim (keptKind_inSpace m) (sumElim hd (sumElim ha hc)))
     (requestRepr_inSpace K)).of_enc_eq ?_
-  rintro (q | q | a | q | q | q | r | addr)
+  rintro (q | q | a | q | q | q | r | addr | scope)
   · rfl
   · rfl
   · cases a <;> rfl
@@ -417,6 +438,7 @@ theorem kind_inSpace (m K : ℕ) :
         e ((DescriptorTerminal.kindAt m i).elim none (some ∘ Kind.visitDescriptor))
       cases DescriptorTerminal.kindAt m i <;> rfl
   · rfl
+  · rfl
 
 /-- Forward calls preserve the pending terminal scope. Tests and paired motions start their
 own scope before inspecting an endpoint. -/
@@ -425,6 +447,7 @@ def Request.keepsScope : Request K → Bool
   | .kept (.inr _) | .row .enter | .row .select | .visit _ | .ordinalGroup _
     | .candidate (some (.inl _)) => true
   | .retention _ | .candidate _ | .compare _ => false
+  | .detectorScope _ => false
   | .descriptor q | .row (.visit q) => q.delegatesTerminal
 
 /-- Decide whether a request belongs to the surrounding terminal scope in linear space. -/
@@ -440,18 +463,21 @@ theorem keepsScope_inSpace (K : ℕ) :
     (fun a => (Request.row a).keepsScope)
   have hv := sumElim (encE := encBool)
     (budget_const (encIn := encFinite CandidateEqRequest) false)
-    (budget_const (encIn := encVisitOrGroup) true)
+    (sumElim (budget_const (encIn := encVisitRoute) true)
+      (sumElim (budget_const (encIn := TerminalFrame.encOrdinalRequest) true)
+        (budget_const (encIn := encDetectorScope) false)))
   have hp := optionElim (encE := encBool) false
     (sumElim (budget_const (encIn := encNat) true) (budget_const (encIn := Proc.encBoundPos) false))
   have hc := sumElim (budget_const (encIn := encDescriptorRetentionRequest) false) (sumElim hp hv)
   refine (budget_comp_linear (sumElim hk (sumElim hd (sumElim ha hc)))
     (requestRepr_inSpace K)).of_enc_eq ?_
-  rintro (q | q | a | q | q | q | r | addr)
+  rintro (q | q | a | q | q | q | r | addr | scope)
   · cases q <;> rfl
   · rfl
   · rfl
   · rfl
   · rcases q with _ | i | p <;> rfl
+  · rfl
   · rfl
   · rfl
   · rfl
@@ -1059,6 +1085,19 @@ enc_structure encContext : Context m where
 @[expose] def Row.ofCall (c : RowCallData m) : Row m :=
   ⟨c.task, c.environment, ⟨c.clock, groups c.clock - 1, c.port⟩⟩
 
+/-- Recover the active row call with its selected port and binary clock. -/
+@[expose] def Row.portCall (r : Row m) : RowCallData m :=
+  ⟨r.task, r.query.budget, r.environment, r.query.ordinal⟩
+
+/-- Recover the active row call within the existing row's register budget. -/
+theorem Row.budget_portCall {X : Type} {e : X ↪ List Bool} {B : X → ℕ}
+    {row : X → Row m} (hr : ComputableInSpace row e encRow B) :
+    ComputableInSpace (fun x => (row x).portCall) e encRowCallData B :=
+  encRowCallData_mk_budget (encRow_task_budget hr)
+    (budget_unaryToNat (encKeptVisitInput_budget_budget (encRow_query_budget hr)))
+    (encRow_environment_budget hr)
+    (encKeptVisitInput_ordinal_budget (encRow_query_budget hr))
+
 /-- Replace the selected port ordinal of the current row. A context without a row stays empty. -/
 def Context.withOrdinal (c : Context m) (ordinal : ℕ) : Context m :=
   {c with row := c.row.map fun r => {r with query := {r.query with ordinal}}}
@@ -1214,17 +1253,81 @@ theorem OrdinalRequest.groupContext_row {req : OrdinalRequest} {owner : Context 
 
 end TerminalFrame
 
+private def DetectorScope.score (scope : DetectorScope) (P : ℕ) (r : Row m) : RowCallData m :=
+  ((scope.site.vector r.portCall).walkTarget P scope.walk.clock scope.walk.word).scoreCall
+    scope.site.index 0
+
+private def DetectorScope.fits (scope : DetectorScope) (rounds : ℕ) (r : Row m) : Bool :=
+  decide (scope.site.index ≤ rounds) &&
+    (decide (scope.walk.clock < (scope.site.vector r.portCall).clock) &&
+      decide (scope.walk.clock + r.slack ≤ r.query.budget))
+
+private theorem DetectorScope.fits_iff {scope : DetectorScope} {rounds : ℕ} {r : Row m} :
+    scope.fits rounds r = true ↔
+      scope.site.index ≤ rounds ∧ scope.walk.clock < (scope.site.vector r.portCall).clock ∧
+        scope.walk.clock + r.slack ≤ r.query.budget := by
+  simp only [fits, Bool.and_eq_true, decide_eq_true_eq]
+
+private def DetectorScope.context (scope : DetectorScope) (rounds : ℕ)
+    (owner : Context m) : Context m :=
+  { owner with row := owner.row.bind fun r =>
+      if scope.fits rounds r then some (Row.ofCall (scope.score owner.modulus r)) else none }
+
+private theorem DetectorScope.context_row_iff {scope : DetectorScope} {rounds : ℕ}
+    {owner : Context m} {row : Row m} :
+    (scope.context rounds owner).row = some row ↔
+      ∃ parent, owner.row = some parent ∧ scope.fits rounds parent = true ∧
+        row = Row.ofCall (scope.score owner.modulus parent) := by
+  constructor
+  · intro h
+    obtain ⟨parent, hparent, found⟩ := Option.bind_eq_some_iff.mp h
+    split at found
+    · exact ⟨parent, hparent, ‹_›, (Option.some.inj found).symm⟩
+    · cases found
+  · rintro ⟨parent, hparent, fits, rfl⟩
+    simp only [context, hparent, Option.bind_some, ite_eq_left fits]
+
+private theorem DetectorScope.clock_lt {scope : DetectorScope} {rounds : ℕ} {r : Row m}
+    (h : scope.fits rounds r = true) : scope.walk.clock < r.query.budget := by
+  obtain ⟨_, clock, _⟩ := DetectorScope.fits_iff.mp h
+  unfold DetectorSite.vector at clock
+  split at clock
+  · exact clock.trans_le (Nat.sub_le ..)
+  · exact clock
+
+private theorem DetectorScope.frameBounds (scope : DetectorScope) (P : ℕ) (r : Row m) :
+    (scope.score P r).task.maxExponent ≤ r.task.maxExponent ∧
+      (scope.score P r).task.frameCost ≤ r.task.frameCost :=
+  scope.site.score_frameBounds r.portCall rfl
+
 private def Context.replay (p : EstimatorParams) (rounds N : ℕ) (c : Context m) :
     Request K → Context m
   | .kept q => c.replayKept q
   | .descriptor q => c.replayDescriptor p rounds N q
   | .ordinalGroup r => r.groupContext c
+  | .detectorScope scope => scope.context rounds c
   | _ => c
 
-/-- Replay a compact request. Preceding-list calls decrement the group. A terminal or paired
-child request installs its lower-clock task, moved environment and last producing group. -/
+/-- Replay a compact request. Preceding-list calls decrement the group. Terminal, paired and
+detector scope requests install the lower-clock task, moved environment and last producing group.
+A rejected scope clears the row. -/
 def Context.step (p : EstimatorParams) (rounds N : ℕ) (c : Context m) (q : Request K) : Context m :=
   c.replay p rounds N q.onReplay
+
+/-- The detector scope frame gives descendants the selected endpoint's earlier
+score row at port zero. Replay starts at that row's last producing group. -/
+theorem Context.step_detectorScope (p : EstimatorParams) (rounds N K : ℕ)
+    {c : Context m} {r : Row m} (scope : DetectorScope) (hr : c.row = some r)
+    (hi : scope.site.index ≤ rounds)
+    (hclock : scope.walk.clock < (scope.site.vector r.portCall).clock)
+    (hslack : scope.walk.clock + r.slack ≤ r.query.budget) :
+    c.step p rounds N (.detectorScope scope : Request K) =
+      let target := (scope.site.vector r.portCall).walkTarget c.modulus
+        scope.walk.clock scope.walk.word
+      {c with row := some (Row.ofCall (target.scoreCall scope.site.index 0))} := by
+  have fits : scope.fits rounds r = true := DetectorScope.fits_iff.mpr ⟨hi, hclock, hslack⟩
+  simp only [step, Request.onReplay, replay, DetectorScope.context, hr, Option.bind_some,
+    ite_eq_left fits, DetectorScope.score]
 
 /-- Reading the idle row after pushing an ordinary scope frame applies the
 row step for that request. The idle entry and frame representation belong
@@ -1350,6 +1453,13 @@ private theorem Context.rowBudget_step_le (p : EstimatorParams) (rounds N : ℕ)
   generalize q.onReplay = request
   cases request with
   | row | retention | candidate | compare | visit => exact le_rfl
+  | detectorScope scope =>
+    cases h : (scope.context rounds c).row with
+    | none => simp [replay, rowBudget, h]
+    | some row =>
+      obtain ⟨parent, hp, fits, rfl⟩ := DetectorScope.context_row_iff.mp h
+      simp only [replay, rowBudget, h, hp, Option.map_some, Option.getD_some, Row.ofCall]
+      exact (DetectorScope.clock_lt fits).le
   | ordinalGroup req =>
     cases hr : c.row with
     | none => simp [replay, TerminalFrame.OrdinalRequest.groupContext, rowBudget, hr]
@@ -1412,6 +1522,17 @@ private theorem Context.allowances_step_le (p : EstimatorParams) (rounds N : ℕ
   generalize q.onReplay = request
   cases request with
   | row | retention | candidate | compare | visit => exact ⟨le_rfl, le_rfl⟩
+  | detectorScope scope =>
+    cases h : (scope.context rounds c).row with
+    | none => simp [replay, exponentAllowance, frameAllowance, h]
+    | some row =>
+      obtain ⟨parent, hp, fits, rfl⟩ := DetectorScope.context_row_iff.mp h
+      have clock := (DetectorScope.clock_lt fits).le
+      obtain ⟨exponent, frame⟩ := scope.frameBounds c.modulus parent
+      simp only [replay, exponentAllowance, frameAllowance, h, hp, Option.map_some,
+        Option.getD_some, Row.ofCall, Row.frameAllowance]
+      exact ⟨Nat.add_le_add exponent clock,
+        Nat.add_le_add frame (Nat.mul_le_mul_left (RowTaskData.frameRate m) clock)⟩
   | ordinalGroup req =>
     cases hr : c.row with
     | none => simp [replay, TerminalFrame.OrdinalRequest.groupContext, exponentAllowance,
@@ -1529,6 +1650,21 @@ theorem Context.validEnvironment_step (p : EstimatorParams) (rounds N : ℕ)
   generalize q.onReplay = request
   cases request with
   | row | retention | candidate | compare | visit => exact hc
+  | detectorScope scope =>
+    refine ⟨hc.1, ?_⟩
+    intro row hr
+    have found : (scope.context rounds c).row = some row := Option.mem_def.mp hr
+    obtain ⟨parent, hp, _, rfl⟩ := DetectorScope.context_row_iff.mp found
+    let _ : Fact c.modulus.Prime := ⟨hc.1⟩
+    obtain ⟨σ, env⟩ := hc.2 parent (Option.mem_def.mpr hp)
+    let v := scope.site.vector parent.portCall
+    have sameEnv : v.environment = parent.environment := by
+      unfold v DetectorSite.vector
+      split <;> rfl
+    change ∃ moved : Environment c.modulus 3,
+      v.task.frame.move c.modulus 0 scope.walk.word v.environment = ofEnv moved
+    rw [sameEnv, env, RowFrameData.move_ofEnv]
+    exact ⟨_, rfl⟩
   | ordinalGroup req => exact req.groupContext_validEnvironment hc
   | kept q =>
     refine ⟨hc.1, ?_⟩
@@ -1566,6 +1702,11 @@ theorem Context.validGroup_step (p : EstimatorParams) (rounds N : ℕ)
   generalize q.onReplay = request
   cases request with
   | row | retention | candidate | compare | visit => exact hc
+  | detectorScope scope =>
+    intro row hr
+    obtain ⟨_, _, _, rfl⟩ := DetectorScope.context_row_iff.mp (Option.mem_def.mp hr)
+    simp only [Row.ofCall, groups]
+    omega
   | ordinalGroup req => exact req.groupContext_validGroup hc
   | kept q =>
     intro r hr
@@ -1591,7 +1732,8 @@ private theorem Context.step_constants (p : EstimatorParams) (rounds N : ℕ)
   unfold step
   generalize q.onReplay = request
   cases request with
-  | kept | row | retention | candidate | compare | visit | ordinalGroup => exact ⟨rfl, rfl⟩
+  | kept | row | retention | candidate | compare | visit | ordinalGroup | detectorScope =>
+    exact ⟨rfl, rfl⟩
   | descriptor q =>
     simp only [replay, replayDescriptor]
     split <;> exact ⟨rfl, rfl⟩
@@ -1625,6 +1767,12 @@ private theorem Context.kindBound_step (p : EstimatorParams) (rounds N bound : �
   generalize q.onReplay = request
   cases request with
   | row | retention | candidate | compare | visit => exact hc
+  | detectorScope scope =>
+    intro row hr
+    obtain ⟨_, _, fits, rfl⟩ := DetectorScope.context_row_iff.mp (Option.mem_def.mp hr)
+    have index := (DetectorScope.fits_iff.mp fits).1
+    change 10 + 6 * scope.site.index ≤ bound
+    omega
   | ordinalGroup req =>
     intro r hr
     obtain ⟨old, hold, hnew⟩ := Option.mem_bind_iff.mp hr
@@ -1670,6 +1818,10 @@ private theorem Context.ordinalBound_step (p : EstimatorParams) (rounds N width 
   generalize hrequest : q.onReplay = request
   cases request with
   | row | retention | candidate | compare | visit => exact hc
+  | detectorScope scope =>
+    intro row hr
+    obtain ⟨_, _, _, rfl⟩ := DetectorScope.context_row_iff.mp (Option.mem_def.mp hr)
+    exact Nat.zero_le _
   | ordinalGroup req =>
     intro r hr
     obtain ⟨old, _, hnew⟩ := Option.mem_bind_iff.mp hr
@@ -2538,13 +2690,13 @@ theorem ordinalGroup_charge (m walk K N : ℕ) :
       (r.replay q).validCandidate m walk K N = true →
       (encRequest K (.ordinalGroup r)).length + 1 ≤ C * (r.replay q).slack := by
   obtain ⟨C, hC⟩ := length_encNat_le_of_le_descriptorCandidateCount m walk K N
-  refine ⟨C + 11, fun {q r} hg hl hv => ?_⟩
+  refine ⟨C + 12, fun {q r} hg hl hv => ?_⟩
   let d := (r.replay q).slack
   have hlag : (encNat r.lag).length ≤ d :=
     (length_encNat_le_self _).trans (lag_le_groupSlack hl hg)
   obtain ⟨hgroup, hindex⟩ := (KeptVisitInput.validCandidate_iff m walk K N _).mp hv
   have hi : (encNat r.candidate).length ≤ C * d := hC hgroup hindex.le
-  have hp : 9 ≤ 9 * d := Nat.le_mul_of_pos_right _ (r.replay q).slack_pos
+  have hp : 10 ≤ 10 * d := Nat.le_mul_of_pos_right _ (r.replay q).slack_pos
   rw [length_encOrdinalGroup, encOrdinalRequest_apply]
   simp only [encOrdinalRequestFields, length_encPair, Nat.add_mul]
   dsimp only [d] at hlag hi hp
@@ -3278,7 +3430,7 @@ theorem TerminalFrame.scopeRequests_inSpace (K m : ℕ) :
       simp only [waitingRequests, h, encList_cons, List.length_append, length_frame,
         Nat.add_mul, Nat.mul_add]
       rw [show (encRequest K (.ordinalGroup ⟨f.groupLag, f.descriptor⟩)).length = _ from
-        hg.trans (congrArg (· + 7) hf')]
+        hg.trans (congrArg (· + 8) hf')]
       omega
 
 private theorem TerminalFrame.read_withOrdinal (p : EstimatorParams) (rounds N : ℕ)
@@ -4980,6 +5132,67 @@ theorem OrdinalRequest.budget_groupContext {α : Type} {e : α ↪ List Bool} {B
 
 end TerminalFrame
 
+private theorem DetectorScope.context_inSpace (rounds : ℕ) :
+    ComputableInSpace (fun x : Context m × DetectorScope => x.2.context rounds x.1)
+      (encPair encContext encDetectorScope) encContext
+      fun x => (encPair encContext encDetectorScope x).length := by
+  let e := encPair (encContext (m := m)) encDetectorScope
+  let owner := fst (encContext (m := m)) encDetectorScope
+  let rows := encContext_row_budget owner
+  let haveRow := fst e (encRow (m := m))
+  let row := snd e (encRow (m := m))
+  let chosen := encDetectorScope_site_budget haveRow.snd'
+  let walk := encDetectorScope_walk_budget haveRow.snd'
+  let index := encDetectorSite_index_budget chosen
+  let binaryClock := encVecWalkPlan_clock_budget walk
+  let vector := DetectorSite.budget_vector chosen (Row.budget_portCall row)
+  let earlier := VecCallData.budget_walkTarget vector
+    (encContext_modulus_budget haveRow.fst') binaryClock (encVecWalkPlan_word_budget walk)
+  let score := VecCallData.budget_scoreCall (m := m) earlier index (budget_const 0)
+  let query := encRow_query_budget row
+  let rowClock := budget_unaryToNat (encKeptVisitInput_budget_budget query)
+  let slack := budget_comp_linear KeptVisitInput.slack_space query
+  let fits := budget_boolAnd (budget_natLe index (budget_const rounds))
+    (budget_boolAnd (budget_natLt binaryClock (encVecCallData_clock_budget vector))
+      (budget_natLe (budget_natAdd binaryClock slack) rowClock))
+  let branch := budget_ite fits (budget_optionSome score) (budget_const none)
+  let selected (x : Context m × DetectorScope) :=
+    x.1.row.bind fun r =>
+      if x.2.fits rounds r then some (x.2.score x.1.modulus r) else none
+  have pick : ComputableInSpace selected e (encOption (encRowCallData (m := m)))
+      fun x => (e x).length := by
+    refine (budget_comp_linear (optionElimSnd (budget_const none) branch)
+      (budget_prod (budget_id (enc := e) (.refl _)) rows)).of_enc_eq ?_
+    rintro ⟨c, scope⟩
+    cases h : c.row with
+    | none => simp [selected, h]
+    | some row =>
+      simp only [selected, h, Option.bind_some]
+      rfl
+  have clock :
+      (fun x => ((selected x).map RowCallData.clock).getD 0) ≼ fun x => (e x).length := by
+    apply BigOLe.trans (.of_le ?_) (rows.length_le)
+    rintro ⟨c, scope⟩
+    cases h : c.row with
+    | none => simp [selected, h]
+    | some row =>
+      by_cases good : scope.fits rounds row
+      · have hb := (DetectorScope.clock_lt good).le
+        have hlength : row.query.budget ≤ (encOption (encRow (m := m)) (some row)).length := by
+          simp only [encOption_some, List.length_cons, encRow_apply, encRowFields,
+            encKeptVisitInput_apply, encKeptVisitInputFields, length_encPair, encUnary_apply,
+            List.length_replicate]
+          omega
+        simpa [selected, h, good, DetectorScope.score, VecCallData.scoreCall]
+          using hb.trans hlength
+      · simp [selected, h, good]
+  refine (Context.budget_replaceRow owner pick clock).of_enc_eq ?_
+  rintro ⟨c, scope⟩
+  cases h : c.row with
+  | none => simp [DetectorScope.context, selected, h]
+  | some row =>
+    by_cases good : scope.fits rounds row <;> simp [DetectorScope.context, selected, h, good]
+
 /-- Replay one request using space linear in the reconstructed context and compact request.
 A successful child reuses the old modulus and roof, and its unary clock fits the old clock. -/
 theorem step_inSpace (p : EstimatorParams) (rounds N : ℕ) :
@@ -4999,10 +5212,11 @@ theorem step_inSpace (p : EstimatorParams) (rounds N : ℕ) :
     | _ => false) (snd eCtx eRow)) hrow (fst eCtx eRow)
   let eq := TerminalFrame.encOrdinalRequest
   have hg := TerminalFrame.OrdinalRequest.budget_groupContext (fst eCtx eq) (snd eCtx eq)
+  have hs := sumElimSnd hg (DetectorScope.context_inSpace (m := m) rounds)
   have hc := sumElimSnd (fst eCtx encDescriptorRetentionRequest)
     (sumElimSnd (fst eCtx encDescriptorRepRequest)
       (sumElimSnd (fst eCtx (encFinite CandidateEqRequest))
-        (sumElimSnd (fst eCtx encVisitRoute) hg)))
+        (sumElimSnd (fst eCtx encVisitRoute) hs)))
   have hbase := budget_comp_linear (sumElimSnd replayKept_inSpace
     (sumElimSnd (replayDescriptor_inSpace p rounds N) (sumElimSnd ha hc)))
     (budget_contextRequest K)
@@ -5015,7 +5229,7 @@ theorem step_inSpace (p : EstimatorParams) (rounds N : ℕ) :
     (budget_const (encIn := encFinite CandidateEqRequest) (encB := e) none)
     (sumElim (budget_optionSome (budget_sumInr (encB := encOption encNat)
       (budget_id (enc := encVisitRoute) (.refl _))))
-      (budget_const (encIn := eq) none))
+      (budget_const (encIn := encScopeAddress) none))
   have ht := sumElim (budget_const (encIn := encDescriptorRetentionRequest) (encB := e) none)
     (sumElim hp hv)
   have hr := sumElim (budget_const (encIn := encKeptMotionRequest) (encB := e) none)
@@ -5027,7 +5241,7 @@ theorem step_inSpace (p : EstimatorParams) (rounds N : ℕ) :
     (budget_prod (fst (encContext (m := m)) (encRequest K))
       (budget_optionGetD (.inl none) hd))
   refine (budget_ite (budget_optionIsSome hd) hk hbase).of_enc_eq ?_
-  rintro ⟨c, q | q | a | q | q | q | route | addr⟩
+  rintro ⟨c, q | q | a | q | q | q | route | addr | scope⟩
   · rfl
   · rfl
   · cases a with
@@ -5038,6 +5252,7 @@ theorem step_inSpace (p : EstimatorParams) (rounds N : ℕ) :
     | _ => rfl
   · rfl
   · rcases q with _ | i | p <;> rfl
+  · rfl
   · rfl
   · rfl
   · rfl
@@ -5072,7 +5287,8 @@ theorem endpointCheck_inSpace (p : EstimatorParams) (rounds N : ℕ) :
   rintro ⟨c, q⟩
   cases q with
   | row a => cases a <;> rfl
-  | descriptor | kept | retention | candidate | compare | visit | ordinalGroup => rfl
+  | descriptor | kept | retention | candidate | compare | visit | ordinalGroup
+  | detectorScope => rfl
 
 private theorem TerminalFrame.budget_count (m walk N : ℕ)
     {q : α → KeptVisitInput} {lag : α → ℕ}
@@ -5995,6 +6211,7 @@ private def Request.tier (m : ℕ) (q : Request K) : Fin 8 :=
 private def Request.staysInGroup : Request K → Bool
   | .kept (.inr (.inl _)) => false
   | .ordinalGroup addr => addr.lag == 0
+  | .detectorScope _ => false
   | .descriptor d => !entersChild d
   | _ => true
 
@@ -6336,12 +6553,13 @@ private theorem candidatePair_inSpace (K : ℕ) :
   refine (budget_comp_linear
     (sumElim (budget_const (encIn := encKeptMotionRequest) none) hd)
     (requestRepr_inSpace K)).of_enc_eq ?_
-  rintro (q | q | a | q | q | q | r | addr)
+  rintro (q | q | a | q | q | q | r | addr | scope)
   · rfl
   · rfl
   · rfl
   · rfl
   · rcases q with _ | i | pair <;> rfl
+  · rfl
   · rfl
   · rfl
   · rfl
@@ -6700,6 +6918,14 @@ private theorem Context.step_rowLocation {c : Context m} {r target : Row m}
     · simp only [step, he, replay, replayDescriptor, hd, ↓reduceIte] at ht
       obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp ht
       exact .inr (c.childRow_drop p rounds N d hr ha)
+  | detectorScope scope =>
+    have h := DetectorScope.context_row_iff.mp (show
+      (scope.context rounds c).row = some target by
+      simpa only [step, he, replay] using ht)
+    obtain ⟨parent, hp, fits, rfl⟩ := h
+    have same := Option.some.inj (hr.symm.trans hp)
+    subst parent
+    exact .inr (DetectorScope.fits_iff.mp fits).2.2
   | ordinalGroup addr =>
     simp only [step, he, replay, TerminalFrame.OrdinalRequest.groupContext, hr,
       Option.bind_some] at ht
@@ -17613,14 +17839,14 @@ private theorem exactMode_inSpace (m K : ℕ) :
     (budget_const (encB := e) (some true)) (budget_const none)
   have hv := sumElim (budget_const (encIn := encNat) none) ht
   have hc := sumElim (budget_const (encIn := encFinite CandidateEqRequest) none)
-    (sumElim hv (budget_const (encIn := TerminalFrame.encOrdinalRequest) none))
+    (sumElim hv (budget_const (encIn := encScopeAddress) none))
   have hp := sumElim (budget_const (encIn := encDescriptorRepRequest) none) hc
   have hr := sumElim (budget_const (encIn := encDescriptorRetentionRequest) none) hp
   have hd := sumElim (budget_const (encIn := encFinite (DescriptorTerminal.Request K)) none)
     (sumElim (budget_const (encIn := encFinite (RowAction K)) none) hr)
   refine (budget_comp_linear (sumElim hk hd)
     (requestRepr_inSpace K)).of_enc_eq ?_
-  rintro (q | q | a | q | q | q | r | addr)
+  rintro (q | q | a | q | q | q | r | addr | scope)
   · rcases q with q | q | q <;> rfl
   · rfl
   · rfl
@@ -17634,6 +17860,7 @@ private theorem exactMode_inSpace (m K : ℕ) :
       change e (if κ.isNone then some true else none) =
         e (if !κ.isSome then some true else none)
       cases κ <;> rfl
+  · rfl
   · rfl
 
 /-- The cursor is a field representative, and the memory encodes a typed catalytic state. -/
@@ -17882,7 +18109,7 @@ def Request.isNoop : Request K → Bool
   | .kept (.inl q) => q.isNone
   | .retention (.inr q) => q.isNone
   | .candidate q => q.isNone
-  | .compare .noop | .ordinalGroup _ => true
+  | .compare .noop | .ordinalGroup _ | .detectorScope _ => true
   | _ => false
 
 private theorem noopRequest_inSpace (K : ℕ) :
@@ -17899,13 +18126,13 @@ private theorem noopRequest_inSpace (K : ℕ) :
       | .noop => true
       | _ => false)
   have hv := sumElim he (sumElim (budget_const (encIn := encVisitRoute) false)
-    (budget_const (encIn := TerminalFrame.encOrdinalRequest) true))
+    (budget_const (encIn := encScopeAddress) true))
   have hc := sumElim hr (sumElim hp hv)
   refine (budget_comp_linear (sumElim hk
     (sumElim (budget_const (encIn := encFinite (DescriptorTerminal.Request K)) false)
       (sumElim (budget_const (encIn := encFinite (RowAction K)) false) hc)))
     (requestRepr_inSpace K)).of_enc_eq ?_
-  rintro (q | q | a | q | q | q | route | addr)
+  rintro (q | q | a | q | q | q | route | addr | scope)
   · rcases q with r | ij
     · cases r <;> rfl
     · rfl
@@ -17916,6 +18143,7 @@ private theorem noopRequest_inSpace (K : ℕ) :
     · cases r <;> rfl
   · cases q <;> rfl
   · cases q <;> rfl
+  · rfl
   · rfl
   · rfl
 
@@ -17983,19 +18211,6 @@ private theorem budget_contextLocalResult {α : Type} {enc : α ↪ List Bool} {
 /-- A reader receives the reconstructed invocation, then the binary cursor and memory. -/
 noncomputable abbrev encReadRegisters (m K : ℕ) : Invocation m K × ℕ × VertexMemory ↪ List Bool :=
   encPair (encInvocation m K) (encPair encNat encVertexMemory)
-
-/-- Recover the active row call with its selected port and binary clock. -/
-@[expose] def Row.portCall (r : Row m) : RowCallData m :=
-  ⟨r.task, r.query.budget, r.environment, r.query.ordinal⟩
-
-/-- Recover the active row call within the existing row's register budget. -/
-theorem Row.budget_portCall {X : Type} {e : X ↪ List Bool} {B : X → ℕ}
-    {row : X → Row m} (hr : ComputableInSpace row e encRow B) :
-    ComputableInSpace (fun x => (row x).portCall) e encRowCallData B :=
-  encRowCallData_mk_budget (encRow_task_budget hr)
-    (budget_unaryToNat (encKeptVisitInput_budget_budget (encRow_query_budget hr)))
-    (encRow_environment_budget hr)
-    (encKeptVisitInput_ordinal_budget (encRow_query_budget hr))
 
 /-- The midpoint request follows the row's outgoing port and returns the inverse token.
 The undo request checks the outgoing port recovered from that token. Both reject in place. -/
@@ -32591,20 +32806,9 @@ private def sharedRoute : Request K → Option (Route K)
 
 private theorem groupRoute_inSpace (K : ℕ) :
     ComputableInSpace (fun r : OrdinalRequest => (.inl (.inl (.ordinalGroup r)) : Route K))
-      encOrdinalRequest (encRoute K) fun r => (encOrdinalRequest r).length := by
-  let address := budget_id (enc := encOrdinalRequest) (.refl _)
-  let group := budget_sumInr (encB := encVisitRoute) address
-  let candidate := budget_sumInr (encB := encFinite CandidateEqRequest) group
-  let comparison := budget_sumInr (encB := encDescriptorRepRequest) candidate
-  let retained := budget_sumInr (encB := encDescriptorRetentionRequest) comparison
-  let row := budget_sumInr (encB := encFinite (RowAction K)) retained
-  let descriptor := budget_sumInr (encB := encFinite (DescriptorTerminal.Request K)) row
-  let forward := budget_sumInr (encB := encKeptMotionRequest) descriptor
-  have h : ComputableInSpace
-      (fun r : OrdinalRequest => (.ordinalGroup r : ForwardTerminal.Request K))
-      encOrdinalRequest (ForwardTerminal.encRequest K) fun r => (encOrdinalRequest r).length :=
-    forward.of_enc_eq fun _ => rfl
-  exact budget_sumInl (budget_sumInl h)
+      encOrdinalRequest (encRoute K) fun r => (encOrdinalRequest r).length :=
+  budget_sumInl (budget_sumInl
+    (ForwardTerminal.encOrdinalGroup_inSpace K (budget_id (.refl _))))
 
 private theorem sharedRoute_inSpace (K : ℕ) :
     ComputableInSpace (sharedRoute (K := K)) (encRequest K) (encOption (encRoute K))

@@ -1642,7 +1642,8 @@ example :
     rfl
 
 open ForwardTerminal SourceTour.GuardedMotion Stack.ActiveTrail Cslib.Probability in
--- Both endpoint detectors replay the same walked owner at every precision roof.
+-- A suspended detector frame gives ordinary row reads the rank's owner at either endpoint.
+-- Removing the frame restores the caller's row.
 example :
     let frame : Frame 11 4 1 := Classical.choice (Frame.nonempty (by decide))
     let σ : Environment 11 3 := fun _ => (0, frame)
@@ -1651,21 +1652,38 @@ example :
     let row := Row.ofCall owner
     let parent : Context 3 := ⟨11, 27, some row⟩
     let ctx : VectorPrefixContext := ⟨8, 3, 35, true, ⟨.digit, none⟩, some ⟨0, true, 0⟩⟩
+    let invoke (stack : ForwardTerminal.Stack 3 0 1 2 0 0) :=
+      ForwardTerminal.Invocation.reconstruct params 3 (fun (_ : Unit) => parent) (stack, ())
     ∀ terminal : Bool,
       let site : DetectorSite := ⟨terminal, 2⟩
-      ∃ address, ctx.detectorRankAddress 1 2 (site.vector row) parent.modulus = some address ∧
-        ∀ precisionRoof, RankTallyParams.replayDetector 1 2 3 precisionRoof parent site ctx =
-          some ⟨precisionRoof, address.place,
-            {parent with row := some (Row.ofCall address.score)}⟩ := by
-  intro frame σ owner row parent ctx terminal site
+      ∃ address,
+        ctx.detectorRankAddress 1 2 (site.vector row.portCall) parent.modulus = some address ∧
+        ∃ plan, ctx.operandPlan 1 = some plan ∧
+          (invoke (.row .enter, [(.detectorScope ⟨site, plan.digit.walk⟩, none)])).context =
+            {parent with row := some (Row.ofCall address.score)} ∧
+          (invoke (.row .enter, [])).context = parent := by
+  intro frame σ owner row parent ctx invoke terminal site
   have present :
-      (ctx.detectorRankAddress (m := 3) 1 2 (site.vector row) parent.modulus).isSome := by
+      (ctx.detectorRankAddress (m := 3) 1 2 (site.vector row.portCall) parent.modulus).isSome := by
     cases terminal <;> decide +kernel
   obtain ⟨address, found⟩ := Option.isSome_iff_exists.mp present
-  refine ⟨address, found, fun roof =>
-    RankTallyParams.replayDetector_of_walk 1 2 3 roof site
-      (r := row) rfl (by norm_num) (show 2 ≤ 3 by decide) ⟨σ, rfl⟩ ?_ found⟩
-  cases terminal <;> decide +kernel
+  have hi : site.index ≤ 3 := show 2 ≤ 3 by decide
+  have waiting : ctx.clock ≤ (site.vector row.portCall).clock := by
+    cases terminal <;> decide +kernel
+  have rank := RankTallyParams.replayDetector_of_walk 1 2 3 3 site
+    (parent := parent) (r := row) rfl (by norm_num) hi ⟨σ, rfl⟩ waiting found
+  have slack : ∀ r ∈ parent.row, r.slack ≤ ctx.slack := by
+    intro r hr
+    change r ∈ some row at hr
+    obtain rfl := Option.mem_some_iff.mp hr
+    have finalGroup : row.slack = 1 := by
+      change Cslib.RowCompression.dyadicSlack (groups 9) (groups 9 - 1) = 1
+      decide +kernel
+    rw [finalGroup]
+    exact ctx.slack_pos
+  obtain ⟨plan, hp, scope⟩ :=
+    RankTallyParams.replayDetector_scope params 1 2 3 2 1 3 hi slack rank
+  exact ⟨address, found, plan, hp, scope, rfl⟩
 
 open ForwardTerminal SourceTour.GuardedMotion Stack.ActiveTrail in
 -- A rank can only be replayed from the digit phase and its own vector clock.
@@ -1677,6 +1695,15 @@ example :
     (RankTallyParams.replayDetector 1 2 3 3 parent ⟨true, 2⟩ {ctx with clock := 9}).isNone ∧
       (RankTallyParams.replayDetector 1 2 3 3 parent ⟨false, 2⟩
         {ctx with request := ⟨.check, none⟩}).isNone := by
+  decide +kernel
+
+open ForwardTerminal in
+-- A fabricated scope drops the clock but fails to spend the enclosing group's slack.
+example :
+    let root : Context 3 := ⟨11, 27,
+      some ⟨⟨⟨0, 1, 1, 1, 1, [], []⟩, 1, .score 0, false⟩, env, ⟨9, 0, 0⟩⟩⟩
+    let scope : DetectorScope := ⟨⟨false, 2⟩, ⟨4, []⟩⟩
+    (root.step params 3 2 (.detectorScope scope : Request 1)).row.isNone := by
   decide +kernel
 
 open Cslib.SignedDigitStream Cslib.StreamArithmetic in

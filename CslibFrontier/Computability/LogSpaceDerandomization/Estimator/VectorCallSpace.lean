@@ -153,6 +153,34 @@ theorem RowCallData.budget_terminalDetectorCall {m : ℕ} {α : Type} {enc : α 
     (budget_natSub (encRowCallData_clock_budget hr) (budget_const 1)) hi
     (encRowCallData_environment_budget hr)
 
+/-- The selected detector of an enclosing row. Its task, environment and clock
+are recovered from that row. -/
+structure DetectorSite where
+  /-- Select the terminal detector when true and the source detector otherwise. -/
+  terminal : Bool
+  /-- The detector's index in the hierarchy. -/
+  index : ℕ
+
+/-- Frame the endpoint bit before the binary detector index. -/
+enc_structure encDetectorSite : DetectorSite where
+  terminal : encBool, index : encNat
+
+/-- Recover the vector at the selected endpoint. -/
+@[expose] def DetectorSite.vector {m : ℕ} (site : DetectorSite)
+    (call : RowCallData m) : VecCallData :=
+  if site.terminal then call.terminalDetectorCall site.index else call.sourceDetectorCall site.index
+
+/-- Select the endpoint's detector within the caller's register budget. -/
+theorem DetectorSite.budget_vector {m : ℕ} {α : Type} {e : α ↪ List Bool} {B : α → ℕ}
+    {site : α → DetectorSite} {call : α → RowCallData m}
+    (hs : ComputableInSpace site e encDetectorSite B)
+    (hc : ComputableInSpace call e encRowCallData B) :
+    ComputableInSpace (fun x => (site x).vector (call x)) e encVecCallData B :=
+  let index := encDetectorSite_index_budget hs
+  budget_ite (encDetectorSite_terminal_budget hs)
+    (RowCallData.budget_terminalDetectorCall hc index)
+    (RowCallData.budget_sourceDetectorCall hc index)
+
 namespace VecCallData
 
 /-- A detector line reads a score on the predecessor cursor, with the original vertex at
@@ -276,6 +304,30 @@ theorem budget_midpointRewardCall (hr : ComputableInSpace r enc encVecCallData S
     (encVecCallData_clock_budget hr) (encVecCallData_environment_budget hr)
 
 end VecCallData
+
+/-- A detector's score uses the row stage for all exponents and keeps only the
+chosen endpoint suffix. A walk that preserves the vector task reuses those bounds. -/
+theorem DetectorSite.score_frameBounds {m : ℕ} (site : DetectorSite) (call : RowCallData m)
+    {v : VecCallData} (htask : v.task = (site.vector call).task) :
+    (v.scoreCall (m := m) site.index 0).task.maxExponent ≤ call.task.maxExponent ∧
+      (v.scoreCall (m := m) site.index 0).task.frameCost ≤ call.task.frameCost := by
+  have stage : v.task.stage = call.task.stage := by
+    rw [htask]
+    unfold DetectorSite.vector
+    split <;> rfl
+  have exponent : (v.scoreCall (m := m) site.index 0).task.maxExponent ≤
+      call.task.maxExponent := by
+    change max v.task.stage (max v.task.stage (max v.task.stage v.task.stage)) ≤ _
+    simp only [stage, max_self, RowTaskData.maxExponent]
+    exact le_max_left ..
+  refine ⟨exponent, RowTaskData.frameCost_mono exponent ?_⟩
+  change (encList encNat []).length + (encList encNat v.task.ss).length ≤ _
+  rw [encList_nil, List.length_nil, Nat.zero_add, htask]
+  unfold DetectorSite.vector
+  split
+  · exact Nat.le_add_left _ _
+  · exact Nat.le_add_right _ _
+
 
 end
 
