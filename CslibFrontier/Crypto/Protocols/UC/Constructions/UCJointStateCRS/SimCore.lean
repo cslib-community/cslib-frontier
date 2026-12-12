@@ -298,7 +298,7 @@ namespace JointStateCRSInternal
 
 /-- Closed PMF evaluator running a simulator program against `corruptRouter C (fcom.multiSession)`
 from a `MultiSessionState`. -/
-noncomputable def evalMultiFcomSimProg {m : ℕ} {α : Type} (κ : ℕ) (C : Finset (Fin 2))
+@[expose] noncomputable def evalMultiFcomSimProg {m : ℕ} {α : Type} (κ : ℕ) (C : Finset (Fin 2))
     (p : ProbOracleComp (netSpec (JucIdealNetQ m) JucIdealNetR) α)
     (fSt : MultiSessionState 2 (Fin m) CommitmentState) :
     PMF (α × MultiSessionState 2 (Fin m) CommitmentState) :=
