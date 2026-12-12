@@ -11,7 +11,6 @@ public import CslibFrontier.Logics.FirstOrder.Problems.CNF
 public import CslibFrontier.Logics.FirstOrder.Problems.SizedGraph
 public import CslibFrontier.Logics.FirstOrder.Reduction.Nontrivial
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
-import Mathlib.SetTheory.Cardinal.NatCard
 
 /-!
 # The order-free first-order interpretation from SAT to independent set

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
-public import CslibFrontier.Logics.FirstOrder.Interpretation.Unit
+public import CslibFrontier.Logics.FirstOrder.Interpretation
 
 /-!
 # Canonical numeric expansions as sources of first-order interpretations

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.FirstOrder.Ordered.QFNumeric
 public import CslibFrontier.Logics.FirstOrder.Ordered.Tuple
 import CslibFrontier.Logics.FirstOrder.Ordered.TupleSuccessor
-import CslibFrontier.Logics.FirstOrder.QuantifierFree
 import CslibFrontier.Tactic.FirstOrder
 
 /-!

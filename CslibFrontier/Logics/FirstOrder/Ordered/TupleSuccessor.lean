@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.FirstOrder.Ordered.TupleInterpretation
-public import CslibFrontier.Logics.FirstOrder.Ordered.Successor
+import CslibFrontier.Logics.FirstOrder.Ordered.Successor
 import CslibFrontier.Tactic.FirstOrder
 
 /-!

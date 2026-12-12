@@ -10,7 +10,11 @@ module
 import CslibFrontier.Logics.FirstOrder.Ordered.Addition
 import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
 import CslibFrontier.Logics.FirstOrder.Ordered.BitSum
+import CslibFrontier.Logics.FirstOrder.Ordered.BitSum.Encoding
 import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication
+import CslibFrontier.Logics.FirstOrder.Ordered.Packing
+import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Arithmetic
+import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Bit
 import CslibFrontier.Logics.FirstOrder.Ordered.Successor
 import CslibFrontier.Logics.FirstOrder.Ordered.TupleBit
 import CslibFrontier.Logics.FirstOrder.Ordered.TupleInterpretation

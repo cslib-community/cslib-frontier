@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 public import CslibFrontier.Logics.FirstOrder.Ordered.Tuple
-public import CslibFrontier.Logics.FirstOrder.Ordered.Constants
+public import CslibFrontier.Logics.FirstOrder.Interpretation.Constants
 public import CslibFrontier.Logics.FirstOrder.QuantifierFree
 import CslibFrontier.Tactic.FirstOrder
 

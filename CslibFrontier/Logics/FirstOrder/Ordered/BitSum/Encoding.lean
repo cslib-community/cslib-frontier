@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Ordered.Packing
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
 import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
+import CslibFrontier.Logics.FirstOrder.Ordered.Packing
 import CslibFrontier.Tactic.FirstOrder
 
 /-!

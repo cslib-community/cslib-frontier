@@ -11,7 +11,6 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.CNF
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.SizedGraph
 import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Tagged
 import CslibFrontier.Tactic.FirstOrder
-import Mathlib.SetTheory.Cardinal.NatCard
 
 /-!
 # Quantifier-free projection from ordered `SAT` to `IndependentSet`, `Clique`, and `VertexCover`

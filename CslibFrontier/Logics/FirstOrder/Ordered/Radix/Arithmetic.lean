@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
-public import CslibFrontier.Foundations.Data.Nat.Radix
+public import Mathlib.Data.Nat.Digits.Defs
+import CslibFrontier.Foundations.Data.Nat.Radix
 import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
 import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication
 import CslibFrontier.Tactic.FirstOrder
@@ -243,12 +244,12 @@ theorem word_val_eq_of_ofDigits_eq {d B : ℕ} {u : Fin d → Fin n} {v : Fin d 
   congrFun (Nat.ofDigits_ofFn_inj (x := fun j => (u j).val) hu hv he) j
 
 omit [Fact (2 ≤ n)] in
-/-- A radix-`B` word with value `0` (for `0 < B`) is identically zero. -/
+/-- A radix-`B` word with value `0` is identically zero. -/
 theorem word_val_eq_zero_of_ofDigits_eq_zero {d B : ℕ} {u : Fin d → Fin n}
-    (hB : 0 < B) (hu : ∀ j, (u j).val < B)
+    (hu : ∀ j, (u j).val < B)
     (he : Nat.ofDigits B (List.ofFn fun j => (u j).val) = 0) (j : Fin d) :
     (u j).val = 0 :=
-  word_val_eq_of_ofDigits_eq hu (fun _ => hB)
+  word_val_eq_of_ofDigits_eq hu (fun k => Nat.zero_lt_of_lt (hu k))
     (he.trans (by simp only [List.ofFn_const, Nat.ofDigits_replicate_zero])) j
 
 end Radix

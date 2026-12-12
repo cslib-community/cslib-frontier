@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 public import Mathlib.Data.Nat.Digits.Defs
+import CslibFrontier.Foundations.Data.Nat.Radix
 import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Arithmetic
 import CslibFrontier.Tactic.FirstOrder
 
@@ -113,7 +114,7 @@ theorem realize_multiply {d m : ℕ} (B : (language L).Term α)
       exists_word (B.realize v) (lt_of_le_of_lt (Nat.mul_le_mul_left X (hyY i)) hXY)
     refine ⟨hx, hy, hz, (fun p => Sum.elim (fun i => R i p.2) (fun i => T i p.2) p.1),
       word_val_eq_of_ofDigits_eq (hR 0) hz ((hRv 0).trans (hq0 ▸ he)),
-      word_val_eq_zero_of_ofDigits_eq_zero (by lia) (hR _)
+      word_val_eq_zero_of_ofDigits_eq_zero (hR _)
         ((hRv _).trans (by simp [hqe])), ?_⟩
     intro i
     refine ⟨Nat.le_of_lt (hy i), hx, (fun _ => by lia), hT i, ?_, le_refl _,

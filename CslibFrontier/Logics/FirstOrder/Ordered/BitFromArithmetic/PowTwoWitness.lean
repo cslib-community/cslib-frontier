@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Nat.Factorization.Basic
+import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Data.Nat.GCD.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring

@@ -7,7 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Arithmetic
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
+public import Mathlib.Data.Nat.Digits.Defs
+import CslibFrontier.Foundations.Data.Nat.Radix
+import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Arithmetic
 import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Conversion
 import CslibFrontier.Tactic.FirstOrder
 

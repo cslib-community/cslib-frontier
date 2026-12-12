@@ -94,7 +94,7 @@ variable {L L' : Language} [L.IsRelational] [L'.IsRelational] {k : ℕ}
 
 /-- Encode the interpreted input relations on the canonical rank universe. Invalid shapes or
 sizes below two produce one empty table too many, outside every target query language. -/
-noncomputable def encodedMap (a : EncodedStructure) : EncodedStructure :=
+@[expose] noncomputable def encodedMap (a : EncodedStructure) : EncodedStructure :=
   if h : v.WellFormed a ∧ 2 ≤ a.1 then
     letI : Fact (2 ≤ a.1) := ⟨h.2⟩
     letI := v.decode a

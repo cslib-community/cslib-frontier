@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 public import Mathlib.Data.Nat.Digits.Defs
+import CslibFrontier.Foundations.Data.Nat.Radix
 import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Arithmetic
 import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Multiplication
 import CslibFrontier.Tactic.FirstOrder
@@ -115,7 +116,7 @@ theorem realize_convert {d m k : ℕ} (B : (language L).Term α)
       Sum.elim (fun i => R i p.2) (fun i => (![D i.2, T i.2] i.1) p.2) p.1
     refine ⟨hNdigits, hz, w,
       word_val_eq_of_ofDigits_eq (hR 0) hz ((hRv 0).trans (hq0 ▸ he)),
-      word_val_eq_zero_of_ofDigits_eq_zero (by lia) (hR _) ((hRv _).trans hqe), ?_⟩
+      word_val_eq_zero_of_ofDigits_eq_zero (hR _) ((hRv _).trans hqe), ?_⟩
     intro i
     dsimp [w]
     refine ⟨hD i, hDv i, hR i.succ, hNdigits, hT i, ?_, Nat.le_of_lt hB,

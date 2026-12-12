@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Ordered.BitSum.Encoding
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 public import Mathlib.Data.Nat.BitIndices
 import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
+import CslibFrontier.Logics.FirstOrder.Ordered.BitSum.Encoding
 import CslibFrontier.Tactic.FirstOrder
 import CslibFrontier.Tactic.NatLog
 

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 import CslibFrontier.Foundations.Data.Nat.Power
 import Mathlib.Data.Nat.Log
-import Batteries.Data.Nat.Lemmas
 
 /-!
 # Packing bounds for native multiplication

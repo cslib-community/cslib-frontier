@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 public import CslibFrontier.Logics.FirstOrder.Ordered.Tuple
-public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Bit
 import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
+import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Arithmetic
+import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Bit
 import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Conversion
 import CslibFrontier.Tactic.FirstOrder
 

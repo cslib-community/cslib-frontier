@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 import CslibFrontier.Foundations.Data.BitString.Propagation
 import CslibFrontier.Tactic.FirstOrder.Simp
-import Mathlib.Data.Nat.Basic
 
 /-!
 # Canonical addition from order and BIT

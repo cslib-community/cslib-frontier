@@ -14,7 +14,6 @@ import CslibFrontier.Logics.FirstOrder.Ordered.Addition
 import CslibFrontier.Logics.FirstOrder.Ordered.BitFromArithmetic.PowTwoWitness
 import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication
 import CslibFrontier.Tactic.FirstOrder.Simp
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
