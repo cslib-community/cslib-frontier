@@ -234,10 +234,6 @@ monomial `∏_{i ∈ S} x̂ᵢ ŷᵢ` in the multilinearization of `P_θ((n - �
     MonomialIdx n (θ + 1) → ZMod p :=
   fun S ↦ Cslib.BitString.chi (ZMod p) S.val y
 
-private theorem two_ne_zero_zmod [Fact p.Prime] (h2 : 2 < p) : (2 : ZMod p) ≠ 0 := by
-  rw [← Nat.cast_ofNat, Ne, ZMod.natCast_eq_zero_iff]
-  exact Nat.not_dvd_of_pos_of_lt Nat.zero_lt_two h2
-
 /-- The product of two `±1` encodings is `1 - 2 · [xᵢ ≠ yᵢ]`. -/
 theorem signEnc_mul_signEnc (x y : Fin n → Bool) (i : Fin n) :
     signEnc p x i * signEnc p y i = 1 - 2 * (if x i ≠ y i then 1 else 0) := by
@@ -260,15 +256,20 @@ theorem signEnc_dotProduct (x y : Fin n → Bool) :
 /-- The Hamming distance recovered from the `±1` inner product: `d = (n - ⟨x̂, ŷ⟩) / 2`. -/
 theorem hammingDist_eq_signEnc [Fact p.Prime] (h2 : 2 < p) (x y : Fin n → Bool) :
     (hammingDist x y : ZMod p) = ((n : ZMod p) - signEnc p x ⬝ᵥ signEnc p y) * 2⁻¹ := by
-  rw [signEnc_dotProduct, sub_sub_cancel, mul_comm, ← mul_assoc,
-    inv_mul_cancel₀ (two_ne_zero_zmod h2), one_mul]
+  have h2ne : (2 : ZMod p) ≠ 0 := by
+    rw [← Nat.cast_ofNat, Ne, ZMod.natCast_eq_zero_iff]
+    exact Nat.not_dvd_of_pos_of_lt Nat.zero_lt_two h2
+  rw [signEnc_dotProduct, sub_sub_cancel, mul_comm, ← mul_assoc, inv_mul_cancel₀ h2ne, one_mul]
 
 private theorem one_sub_signEnc_mul [Fact p.Prime] (h2 : 2 < p) (x y : Fin n → Bool)
     (i : Fin n) :
     (1 - signEnc p x i * signEnc p y i) * (2 : ZMod p)⁻¹ = if x i ≠ y i then 1 else 0 := by
   rw [signEnc_mul_signEnc]
   split_ifs
-  · rw [mul_one, sub_sub_cancel, mul_inv_cancel₀ (two_ne_zero_zmod h2)]
+  · have h2ne : (2 : ZMod p) ≠ 0 := by
+      rw [← Nat.cast_ofNat, Ne, ZMod.natCast_eq_zero_iff]
+      exact Nat.not_dvd_of_pos_of_lt Nat.zero_lt_two h2
+    rw [mul_one, sub_sub_cancel, mul_inv_cancel₀ h2ne]
   · simp
 
 private theorem sum_powerset_neg_one_pow (T : Finset (Fin n)) (s : Fin n → ZMod p) :
