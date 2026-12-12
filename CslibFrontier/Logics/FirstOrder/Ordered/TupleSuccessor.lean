@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.FirstOrder.Ordered.TupleInterpretation
-public import CslibFrontier.Logics.FirstOrder.Ordered.Successor
+import CslibFrontier.Logics.FirstOrder.Ordered.Successor
 import CslibFrontier.Tactic.FirstOrder
 
 /-!
@@ -47,12 +47,12 @@ in `Ordered.TupleBit`; numeric-preserving full-tuple composition is in
 * [N. Immerman, *Descriptive Complexity*][Immerman1999], Remark 1.32 and Exercise 1.33(2).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 
 /-- Non-wrapping increment of a tuple: one digit increases, with a maximum-to-zero suffix. -/
-def IsCarrySuccessor {n k : ℕ} (x y : Fin k → Fin n) : Prop :=
+@[expose] def IsCarrySuccessor {n k : ℕ} (x y : Fin k → Fin n) : Prop :=
   ∃ i, (y i).val = (x i).val + 1 ∧ (∀ j, j < i → x j = y j) ∧
     ∀ j, i < j → (x j).val = n - 1 ∧ (y j).val = 0
 
@@ -66,7 +66,9 @@ theorem lexRank_succ_iff {n k : ℕ} (x y : Fin k → Fin n) :
     exact ⟨by lia, fun z hz => by lia⟩
   · rintro ⟨hxy, h⟩
     by_contra he
-    have hr : lexRank x + 1 < n ^ k := by have := lexRank_lt y; lia
+    have hr : lexRank x + 1 < n ^ k := by
+      have := lexRank_lt y
+      lia
     let r : Fin (n ^ k) := ⟨lexRank x + 1, hr⟩
     have hz : lexRank (lexEquiv.symm r) = lexRank x + 1 :=
       congrArg Fin.val (lexEquiv.apply_symm_apply r)
@@ -77,7 +79,9 @@ theorem IsCarrySuccessor.lexRank_succ {n k : ℕ} {x y : Fin k → Fin n}
     (h : IsCarrySuccessor x y) : lexRank y = lexRank x + 1 := by
   obtain ⟨i, hi, hpre, hpost⟩ := h
   apply (lexRank_succ_iff x y).mpr
-  refine ⟨(lexRank_lt_iff x y).mpr ⟨i, by change (x i).val < (y i).val; lia, hpre⟩, ?_⟩
+  refine ⟨(lexRank_lt_iff x y).mpr ⟨i, by
+      change (x i).val < (y i).val
+      lia, hpre⟩, ?_⟩
   intro z ⟨hxz, hzy⟩
   obtain ⟨a, ha, hxa⟩ := (lexRank_lt_iff x z).mp hxz
   obtain ⟨b, hb, hzb⟩ := (lexRank_lt_iff z y).mp hzy
@@ -118,7 +122,9 @@ theorem isCarrySuccessor_of_lexRank_succ {n k : ℕ} {x y : Fin k → Fin n}
         ⟨i, by simpa [z, Fin.lt_def] using hlt,
           fun j hj => by simpa [z, ne_of_lt hj] using hpre j hj⟩⟩
   · by_contra he
-    let z := Function.update x j ⟨(x j).val + 1, by have := (x j).isLt; omega⟩
+    let z := Function.update x j ⟨(x j).val + 1, by
+      have := (x j).isLt
+      omega⟩
     exact hgap z ⟨(lexRank_lt_iff x z).mpr
       ⟨j, by simp [z, Fin.lt_def], fun a ha => by simp [z, ne_of_lt ha]⟩,
       (lexRank_lt_iff z y).mpr
@@ -130,7 +136,9 @@ theorem isCarrySuccessor_of_lexRank_succ {n k : ℕ} {x y : Fin k → Fin n}
       ⟨i, by simpa [z, ne_of_lt hij] using hi,
         fun a ha => by simpa [z, ne_of_lt (lt_trans ha hij)] using hpre a ha⟩,
       (lexRank_lt_iff z y).mpr
-        ⟨j, by simp only [z, Function.update_self, Fin.lt_def]; omega,
+        ⟨j, by
+            simp only [z, Function.update_self, Fin.lt_def]
+            omega,
           fun a ha => by simp [z, ne_of_lt ha]⟩⟩
 
 /-- The coordinatewise carry condition is exactly non-wrapping numerical successor. -/
