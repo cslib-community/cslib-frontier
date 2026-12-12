@@ -423,18 +423,12 @@ theorem mul_mem_cone_of_mem_I {d₀ : ℕ} {f p : MvPolynomial σ R}
 theorem totalDegree_le_of_mem_cone {p : MvPolynomial σ R} (hp : p ∈ cone I E d) :
     p.totalDegree ≤ d := by
   obtain ⟨eqs, sums, rfl, _, heD, _, _, hsD⟩ := hp
-  have hlist : ∀ l : List (MvPolynomial σ R),
-      (∀ a ∈ l, a.totalDegree ≤ d) → l.sum.totalDegree ≤ d := fun l => by
-    induction l with
-    | nil => intro _; simp
-    | cons a l ih =>
-      intro hl
-      rw [List.sum_cons]
-      exact (totalDegree_add _ _).trans
-        (max_le (hl a List.mem_cons_self) (ih fun b hb => hl b (List.mem_cons_of_mem _ hb)))
-  exact (totalDegree_add _ _).trans
-    (max_le (hlist _ (List.forall_mem_map.2 fun q hq => heD q hq))
-      (hlist _ (List.forall_mem_map.2 fun t ht => t.totalDegree_toPoly_le.trans (hsD t ht))))
+  rw [← Fin.sum_univ_fun_getElem, ← Fin.sum_univ_fun_getElem]
+  have h1 (i : Fin eqs.length) : (eqs[i.val].1 * eqs[i.val].2).totalDegree ≤ d :=
+    heD _ (List.getElem_mem i.isLt)
+  have h2 (i : Fin sums.length) : sums[i.val].toPoly.totalDegree ≤ d :=
+    sums[i.val].totalDegree_toPoly_le.trans (hsD _ (List.getElem_mem i.isLt))
+  total_degree [h1, h2]
 
 end Cone
 
@@ -477,7 +471,7 @@ noncomputable def ofEval [IsOrderedRing R] (x : σ → R) (hI : ∀ f ∈ I, 0 �
   simp [ofEval]
 
 /-- Every degree-`d` pseudo-expectation is nonnegative on `cone I E d`. -/
-theorem nonneg_of_mem_cone [IsStrictOrderedRing R] (P : PseudoExpectation I E d)
+theorem nonneg_of_mem_cone [IsOrderedRing R] (P : PseudoExpectation I E d)
     {p : MvPolynomial σ R} (hp : p ∈ cone I E d) : 0 ≤ P.toLinearMap p := by
   obtain ⟨eqs, sums, rfl, heM, heD, hsF, hsW, hsD⟩ := hp
   rw [map_add, map_list_sum, map_list_sum, List.map_map, List.map_map]
@@ -491,7 +485,8 @@ theorem nonneg_of_mem_cone [IsStrictOrderedRing R] (P : PseudoExpectation I E d)
       exact mul_nonneg (hsW t ht)
         (P.map_sq_mul_prod_nonneg t.factors t.base (hsF t ht)
           (by simpa [Summand.degree_def] using hsD t ht)))
-  linarith
+  rw [heq0, zero_add]
+  exact hsum0
 
 /-- **Pseudo-expectations rule out refutations**: over a strictly ordered ring, if a
 pseudo-expectation of degree `d` exists, there is no Positivstellensatz refutation of degree at
@@ -564,6 +559,22 @@ def _root_.Cslib.Logic.PL.SOS.PseudoExpectation.psatz {F : List (MvPolynomial σ
 @[simp] theorem _root_.Cslib.Logic.PL.SOS.PseudoExpectation.psatz_toLinearMap
     {F : List (MvPolynomial σ R)} {d : ℕ} (P : SOS.PseudoExpectation F d) :
     P.psatz.toLinearMap = P.toLinearMap := by
+  rfl
+
+/-- A degree-`d` Positivstellensatz pseudo-expectation for equations `F` and empty inequalities
+yields an equation-system `SOS.PseudoExpectation F d`. -/
+def PseudoExpectation.sos {F : List (MvPolynomial σ R)} {d : ℕ}
+    (P : PseudoExpectation ∅ {g | g ∈ F} d) : SOS.PseudoExpectation F d where
+  toLinearMap := P.toLinearMap
+  map_one := P.map_one
+  map_sq_nonneg s hs := by
+    simpa using P.map_sq_mul_prod_nonneg ∅ s (by simp) (by simpa using hs)
+  map_mul_eq_zero f hf q hq := P.map_mul_eq_zero f hf q hq
+
+/-- The underlying linear map of `P.sos` is `P.toLinearMap`. -/
+@[simp] theorem PseudoExpectation.sos_toLinearMap {F : List (MvPolynomial σ R)} {d : ℕ}
+    (P : PseudoExpectation ∅ {g | g ∈ F} d) :
+    P.sos.toLinearMap = P.toLinearMap := by
   rfl
 
 /-! ### Boolean axioms and `0/1` box inequalities -/

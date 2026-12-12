@@ -9,18 +9,20 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.CNF
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Parity
-public import Mathlib.Analysis.Convex.Basic
+public import Mathlib.Algebra.Module.Submodule.Defs
 public import Mathlib.Basic.Real.Basic
-public import Mathlib.RingTheory.MvPolynomial.Basic
 
-import CslibFrontier.Foundations.Data.MvPolynomial.TruncateTotalDegree
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Analysis.Normed.Group.Constructions
 import Mathlib.Analysis.Normed.Module.FiniteDimension
+import Mathlib.Data.Finsupp.Weight
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.LinearAlgebra.Dimension.Free
+import Mathlib.RingTheory.MvPolynomial.Basic
+import Mathlib.Topology.Algebra.ConstMulAction
+import Mathlib.Topology.Algebra.Group.Pointwise
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -31,42 +33,47 @@ Over `ℝ` in finitely many variables, the easy direction of sum-of-squares dual
 degree-`d` pseudo-expectation (`SOS.PseudoExpectation` or `SOS.Psatz.PseudoExpectation`) rules out
 refutations of degree at most `d` (`SOS.PseudoExpectation.not_refutableInDegree`,
 `SOS.Psatz.PseudoExpectation.not_refutableInDegree`). This module formalizes the **converse**
-direction via Hahn–Banach hyperplane separation (`geometric_hahn_banach_closed_point`), using the
-algebraic cone `SOS.Psatz.cone` from `SumOfSquares.Positivstellensatz`:
+direction via finite-dimensional Hahn–Banach hyperplane separation
+(`geometric_hahn_banach_closed_point`), using the algebraic cone `SOS.Psatz.cone` from
+`SumOfSquares.Positivstellensatz`:
 
 1. **General-domain closure duality:** For arbitrary inequality and equation constraints
    `I, E : Set (MvPolynomial σ ℝ)` over finitely many variables `σ`, the hyperplane-separation step
-   underlying [Barak and Steurer, lecture "The sos algorithm over general domains", Theorem 8,
-   pp. 4–5][BarakSteurer2016] characterizes pseudo-expectation feasibility and universal
+   underlying [Barak and Steurer, lecture "The sos algorithm over general domains" (§5.2),
+   Theorem 8, pp. 4–5][BarakSteurer2016] characterizes pseudo-expectation feasibility and universal
    nonnegativity via the coefficient-wise closure of `SOS.Psatz.cone I E d`:
    - A degree-`d` pseudo-expectation exists iff `-1` lies outside the coefficient-wise closure of
      `cone I E d` (`SOS.Psatz.exists_pseudoExpectation_iff_not_approx_refutable`).
-   - Whenever a degree-`d` pseudo-expectation exists, a degree-`≤ d` polynomial `p` satisfies
-     `0 ≤ P p` for all degree-`d` pseudo-expectations `P` iff `p` lies in the closure of
-     `cone I E d` (`SOS.Psatz.forall_pseudoExpectation_apply_nonneg_iff`).
+   - Whenever a degree-`d` pseudo-expectation exists, an arbitrary polynomial `p` satisfies
+     `0 ≤ P p` for all degree-`d` pseudo-expectations `P` iff `p` lies in the coefficient-wise
+     closure of `cone I E d` (`SOS.Psatz.forall_pseudoExpectation_apply_nonneg_iff`).
    Without a boundedness/Archimedean condition, `-1` can lie in the closure of the cone without
    lying in the cone itself.
 
 2. **Exact refutation duality and `+ ε` certifiability under order units and Archimedean/Boolean
    domains:** Following the Archimedean `+ ε` duality theorem
-   [Barak and Steurer, lecture "The sos algorithm over general domains", Theorem 8,
+   [Barak and Steurer, lecture "The sos algorithm over general domains" (§5.2), Theorem 8,
    pp. 4–5][BarakSteurer2016] and the order-unit / squared-variable-bound route of
-   [Atserias and Hakoniemi, Section 5, Theorem 19 and Lemmas 20–22,
-   pp. 24:15–24:17][AtseriasHakoniemi2019], whenever a degree-`≤ d` subspace `W` contains
-   `cone I E d` and `1` is an order unit for `cone I E d` in `W`
-   (`∀ w ∈ W, ∃ M ≥ 0, C M - w ∈ cone I E d`), closure drops completely:
+   [Atserias and Hakoniemi, Section 5, Theorem 19 (p. 24:16), Lemmas 20–22 and Corollary 23
+   (p. 24:17), and hypercube instantiations (p. 24:18)][AtseriasHakoniemi2019], whenever a subspace
+   `W` contains `cone I E d` and `1` is an order unit for `cone I E d` in `W`
+   (`∀ w ∈ W, ∃ M : ℝ, C M - w ∈ cone I E d`), closure drops completely:
    - `Nonempty (PseudoExpectation I E d) ↔ ¬ RefutableInDegree I E d`
      (`SOS.Psatz.exists_pseudoExpectation_iff_of_orderUnit`), and
-   - `(∀ P, 0 ≤ P p) ↔ ∀ ε > 0, p + C ε ∈ cone I E d` unconditionally (without needing a
-     feasibility premise, `SOS.Psatz.forall_pseudoExpectation_apply_nonneg_of_orderUnit`).
+   - `(∀ P, 0 ≤ P p) ↔ ∀ ε > 0, p + C ε ∈ cone I E d` unconditionally for `p ∈ W` (without needing
+     a feasibility premise, `SOS.Psatz.forall_pseudoExpectation_apply_nonneg_of_orderUnit`).
+   (Relative to Atserias–Hakoniemi Theorem 19 and Corollary 23, minimum attainment `min {E(p)}` and
+   infinite-dimensional Zorn extension are not formalized here.)
    Concrete instantiations without external subspace hypotheses cover:
    - **CNF box constraints** `X v, 1 - X v ∈ I` for every degree `d : ℕ`, including
      `SOS.Psatz.cnfIneqs φ` (`SOS.Psatz.exists_pseudoExpectation_iff_of_box`,
      `SOS.Psatz.exists_pseudoExpectation_cnfIneqs_iff`);
    - **Archimedean squared-variable and ball bounds** `C R - X v ^ 2 ∈ cone I E 2` and
-     `C R - ∑ v, X v ^ 2 ∈ I` whenever `Even d` or all `f ∈ I` have even total degree
-     (`SOS.Psatz.exists_pseudoExpectation_iff_of_sq_bounded`,
-     `SOS.Psatz.exists_pseudoExpectation_iff_of_ball`);
+     `C R - ∑ v, X v ^ 2 ∈ I`, giving both exact refutation duality (whenever `Even d` or all
+     `f ∈ I` have even total degree: `SOS.Psatz.exists_pseudoExpectation_iff_of_sq_bounded`,
+     `SOS.Psatz.exists_pseudoExpectation_iff_of_ball`) and general-`p` `+ ε` duality (for `Even d`
+     and `p.totalDegree ≤ d`: `SOS.Psatz.forall_pseudoExpectation_apply_nonneg_of_sq_bounded`,
+     `SOS.Psatz.forall_pseudoExpectation_apply_nonneg_of_ball`);
    - **Equations-only `SOS` refutation duality (`f = -1` case)** for every `d : ℕ` (even or odd)
      under squared-variable bounds, and specifically for `{0, 1}` Boolean axioms
      `X v ^ 2 - X v ∈ F`, `±1` axioms `X v ^ 2 - 1 ∈ F`, and `ParitySystem.toPolys ℝ P`
@@ -75,33 +82,37 @@ algebraic cone `SOS.Psatz.cone` from `SumOfSquares.Positivstellensatz`:
      `SOS.exists_pseudoExpectation_iff_of_pmOne`,
      `ParitySystem.exists_pseudoExpectation_toPolys_iff`). Note that for the `{0, 1}` and `{±1}`
      hypercubes these prove the refutation case (`f = -1`), matching the duality gap noted in
-     `SumOfSquares.Basic`, rather than the arbitrary-`f` exact (`ε = 0`) statement of
-     [Barak and Steurer, lecture "Mathematical definitions", Theorem 19, p. 7][BarakSteurer2016].
+     `SumOfSquares.Basic`, rather than exact `ε = 0` nonnegativity duality for arbitrary `f`
+     ([Barak and Steurer, lecture "Mathematical definitions" (§1.2), Theorem 19,
+     pp. 8–9][BarakSteurer2016]).
 
 ## Main results
 
-* `Cslib.Logic.PL.SOS.Psatz.convex_cone`: convexity of `cone I E d` over `ℝ`.
 * `Cslib.Logic.PL.SOS.Psatz.exists_pseudoExpectation_iff_not_approx_refutable`,
   `Cslib.Logic.PL.SOS.exists_pseudoExpectation_iff_not_approx_refutable`: general-domain closure
   duality for case `f = -1`.
 * `Cslib.Logic.PL.SOS.Psatz.forall_pseudoExpectation_apply_nonneg_iff`,
   `Cslib.Logic.PL.SOS.forall_pseudoExpectation_apply_nonneg_iff`: general-domain closure duality
-  for arbitrary degree-`≤ d` polynomials.
+  for arbitrary polynomials.
 * `Cslib.Logic.PL.SOS.Psatz.exists_pseudoExpectation_iff_of_orderUnit`,
   `Cslib.Logic.PL.SOS.Psatz.forall_pseudoExpectation_apply_nonneg_of_orderUnit`: exact refutation
-  duality and `+ ε` certifiability under a degree-`≤ d` order unit.
+  duality and `+ ε` certifiability under an order unit.
 * `Cslib.Logic.PL.SOS.Psatz.exists_pseudoExpectation_iff_of_box`,
   `Cslib.Logic.PL.SOS.Psatz.exists_pseudoExpectation_cnfIneqs_iff`: exact refutation duality for
   box and CNF Positivstellensatz in every degree.
 * `Cslib.Logic.PL.SOS.Psatz.exists_pseudoExpectation_iff_of_sq_bounded`,
-  `Cslib.Logic.PL.SOS.Psatz.exists_pseudoExpectation_iff_of_ball`: exact Archimedean
-  Positivstellensatz refutation duality ([Barak and Steurer, lecture "The sos algorithm over
-  general domains", Theorem 8, pp. 4–5][BarakSteurer2016]; [Atserias and Hakoniemi, Section 5,
-  Theorem 19, pp. 24:15–24:17][AtseriasHakoniemi2019]).
+  `Cslib.Logic.PL.SOS.Psatz.forall_pseudoExpectation_apply_nonneg_of_sq_bounded`,
+  `Cslib.Logic.PL.SOS.Psatz.exists_pseudoExpectation_iff_of_ball`,
+  `Cslib.Logic.PL.SOS.Psatz.forall_pseudoExpectation_apply_nonneg_of_ball`: Archimedean
+  Positivstellensatz refutation and `+ ε` duality ([Barak and Steurer, lecture "The sos algorithm
+  over general domains" (§5.2), Theorem 8, pp. 4–5][BarakSteurer2016]; [Atserias and Hakoniemi,
+  Section 5, Theorem 19 (p. 24:16), Lemmas 20–22 and Corollary 23
+  (p. 24:17)][AtseriasHakoniemi2019]).
 * `Cslib.Logic.PL.SOS.exists_pseudoExpectation_iff_of_boolAxioms`,
   `Cslib.Logic.PL.SOS.exists_pseudoExpectation_iff_of_pmOne`,
   `Cslib.Logic.PL.ParitySystem.exists_pseudoExpectation_toPolys_iff`: exact `SOS` refutation
-  duality (`f = -1` case) in every degree on `{0, 1}^n` and `{±1}^n`.
+  duality (`f = -1` case) in every degree on `{0, 1}^n` and `{±1}^n` (compare [Atserias and
+  Hakoniemi, Section 5, p. 24:18][AtseriasHakoniemi2019]).
 
 ## References
 
@@ -119,25 +130,19 @@ open MvPolynomial Finset
 
 namespace SOS.Psatz
 
-/-- Over `ℝ`, `cone I E d` is convex. -/
-theorem convex_cone {σ : Type*} (I E : Set (MvPolynomial σ ℝ)) (d : ℕ) :
-    Convex ℝ (cone I E d) := fun _ hx _ hy _ _ ha hb _ =>
-  add_mem_cone (smul_mem_cone ha hx) (smul_mem_cone hb hy)
-
 /-! ## General-domain duality via Hahn–Banach separation -/
 
 section GeneralDomain
 
 variable {σ : Type*}
 
-/-- Master Hahn–Banach separation lemma on a finite-dimensional degree-`≤ d` subspace `W`:
-if `w₀ : W` lies outside the closure of `cone I E d` inside `W` (in the finite basis `b`),
-then there exists a linear functional `L : MvPolynomial σ ℝ →ₗ[ℝ] ℝ` that is nonnegative on
-`cone I E d`, vanishes on degree-`≤ d` multiples of `E`, and is strictly negative on `w₀`. -/
+/-- Master Hahn–Banach separation lemma on a finite-dimensional subspace `W`: if `w₀ : W` lies
+outside the closure of `cone I E d` inside `W` (in the finite basis `b`), then there exists a
+linear functional `L : MvPolynomial σ ℝ →ₗ[ℝ] ℝ` that is nonnegative on `cone I E d`, vanishes on
+degree-`≤ d` multiples of `E`, and is strictly negative on `w₀`. -/
 private theorem exists_linearMap_nonneg_of_notMem_closure {ι : Type*} [Finite ι]
     {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
     (W : Submodule ℝ (MvPolynomial σ ℝ)) (b : Module.Basis ι ℝ W)
-    (hW_le : W ≤ restrictTotalDegree σ ℝ d)
     (hC_sub : ∀ p ∈ cone I E d, p ∈ W)
     {w₀ : W}
     (hw₀ : b.equivFun w₀ ∉
@@ -166,14 +171,8 @@ private theorem exists_linearMap_nonneg_of_notMem_closure {ι : Type*} [Finite �
     rw [map_smul, smul_eq_mul, div_mul_cancel₀ _ hy_pos.ne'] at hlt
     exact lt_irrefl s hlt
   let gW : W →ₗ[ℝ] ℝ := (-f.toLinearMap).comp b.equivFun.toLinearMap
-  obtain ⟨LV, hLV⟩ := gW.exists_extend
-  let L : MvPolynomial σ ℝ →ₗ[ℝ] ℝ := LV.comp (truncateTotalDegreeₗ d)
-  have hL_W (w : W) : L (w : MvPolynomial σ ℝ) = -f (b.equivFun w) := by
-    have hdeg : (w : MvPolynomial σ ℝ).totalDegree ≤ d :=
-      (mem_restrictTotalDegree σ d _).1 (hW_le w.property)
-    dsimp only [L, LinearMap.comp_apply]
-    rw [truncateTotalDegreeₗ_apply, truncateTotalDegree_eq_self hdeg]
-    exact LinearMap.ext_iff.1 hLV w
+  obtain ⟨L, hL⟩ := gW.exists_extend
+  have hL_W (w : W) : L (w : MvPolynomial σ ℝ) = -f (b.equivFun w) := LinearMap.ext_iff.1 hL w
   have hL_cone (p : MvPolynomial σ ℝ) (hp : p ∈ cone I E d) : 0 ≤ L p := by
     rw [show p = ((⟨p, hC_sub p hp⟩ : W) : MvPolynomial σ ℝ) from rfl, hL_W, neg_nonneg]
     exact hf_nonpos _ ⟨⟨p, hC_sub p hp⟩, hp, rfl⟩
@@ -289,10 +288,8 @@ private theorem nonneg_of_forall_approx_mem_cone [Finite σ]
     (happrox : ∀ ε : ℝ, 0 < ε → ∃ q ∈ cone I E d, ∀ m, |(p - q).coeff m| < ε) :
     0 ≤ L p := by
   classical
-  let b : Module.Basis {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} ℝ
-      (restrictTotalDegree σ ℝ d) := basisRestrictSupport ℝ _
-  have : Finite {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} := Module.Finite.finite_basis b
-  have : Fintype {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} := Fintype.ofFinite _
+  have : Fintype {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} :=
+    (Finsupp.finite_of_degree_le (σ := σ) d).fintype
   let M : ℝ := (∑ m : {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d}, |L (monomial m.val 1)|) + 1
   have hM_nn : 0 ≤ ∑ m : {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d}, |L (monomial m.val 1)| :=
     Finset.sum_nonneg fun _ _ => abs_nonneg _
@@ -339,18 +336,16 @@ private theorem equivFun_notMem_closure_of_far {d : ℕ}
 
 /-- Over finitely many variables `σ`, **general-domain closure duality (case `f = -1`)**:
 generalizing the hyperplane-separation step in [Barak and Steurer, lecture "The sos algorithm over
-general domains", Theorem 8, pp. 4–5][BarakSteurer2016] to arbitrary constraints `(I, E)` without
-an Archimedean bound, a degree-`d` Positivstellensatz pseudo-expectation exists iff `-1` does not
-lie in the coefficient-wise closure of `cone I E d`. -/
+general domains" (§5.2), Theorem 8, pp. 4–5][BarakSteurer2016] to arbitrary constraints `(I, E)`
+without an Archimedean bound, a degree-`d` Positivstellensatz pseudo-expectation exists iff `-1`
+does not lie in the coefficient-wise closure of `cone I E d`. -/
 theorem exists_pseudoExpectation_iff_not_approx_refutable [Finite σ]
     (I E : Set (MvPolynomial σ ℝ)) (d : ℕ) :
     Nonempty (PseudoExpectation I E d) ↔
       ¬ ∀ ε : ℝ, 0 < ε → ∃ q ∈ cone I E d, ∀ m, |(q + 1).coeff m| < ε := by
   classical
-  let b : Module.Basis {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} ℝ
-      (restrictTotalDegree σ ℝ d) := basisRestrictSupport ℝ _
-  have : Finite {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} := Module.Finite.finite_basis b
-  have : Fintype {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} := Fintype.ofFinite _
+  have : Finite {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} :=
+    (Finsupp.finite_of_degree_le (σ := σ) d).to_subtype
   constructor
   · rintro ⟨P⟩ happrox
     have hneg1 : 0 ≤ P.toLinearMap (-1) := nonneg_of_forall_approx_mem_cone P.toLinearMap
@@ -373,7 +368,8 @@ theorem exists_pseudoExpectation_iff_not_approx_refutable [Finite σ]
         simp [sub_eq_add_neg, add_comm], abs_neg]
     have hw₀ := equivFun_notMem_closure_of_far (I := I) (E := E) (by simp) hε hfar
     obtain ⟨L, hL_cone, hL_eq, hLw₀⟩ :=
-      exists_linearMap_nonneg_of_notMem_closure (restrictTotalDegree σ ℝ d) b le_rfl
+      exists_linearMap_nonneg_of_notMem_closure (restrictTotalDegree σ ℝ d)
+        (basisRestrictSupport ℝ _)
         (fun _ hp => (mem_restrictTotalDegree σ d _).2 (totalDegree_le_of_mem_cone hp)) hw₀
     have hL1 : 0 < L 1 := by
       change L (-(1 : MvPolynomial σ ℝ)) < 0 at hLw₀
@@ -383,36 +379,68 @@ theorem exists_pseudoExpectation_iff_not_approx_refutable [Finite σ]
 
 /-- Over finitely many variables `σ`, **general-domain closure duality (general `p`)**:
 generalizing the hyperplane-separation step in [Barak and Steurer, lecture "The sos algorithm over
-general domains", Theorem 8, pp. 4–5][BarakSteurer2016] to arbitrary constraints `(I, E)`, assuming
-a degree-`d` Positivstellensatz pseudo-expectation exists, a polynomial `p` of degree at most `d`
-satisfies `0 ≤ P p` for all degree-`d` pseudo-expectations `P` iff `p` lies in the coefficient-wise
-closure of `cone I E d`. -/
+general domains" (§5.2), Theorem 8, pp. 4–5][BarakSteurer2016] to arbitrary constraints `(I, E)`,
+assuming a degree-`d` Positivstellensatz pseudo-expectation exists, any polynomial `p` satisfies
+`0 ≤ P p` for all degree-`d` pseudo-expectations `P` iff `p` lies in the coefficient-wise closure of
+`cone I E d`. -/
 theorem forall_pseudoExpectation_apply_nonneg_iff [Finite σ]
     {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
     (hfeas : Nonempty (PseudoExpectation I E d))
-    {p : MvPolynomial σ ℝ} (hp : p.totalDegree ≤ d) :
+    {p : MvPolynomial σ ℝ} :
     (∀ P : PseudoExpectation I E d, 0 ≤ P.toLinearMap p) ↔
       ∀ ε : ℝ, 0 < ε → ∃ q ∈ cone I E d, ∀ m, |(p - q).coeff m| < ε := by
   classical
-  let b : Module.Basis {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} ℝ
-      (restrictTotalDegree σ ℝ d) := basisRestrictSupport ℝ _
-  have : Finite {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} := Module.Finite.finite_basis b
-  have : Fintype {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} := Fintype.ofFinite _
-  constructor
-  · intro hall
-    by_contra hnot
-    push Not at hnot
-    obtain ⟨ε, hε, hε_far⟩ := hnot
-    have hw₀ := equivFun_notMem_closure_of_far (I := I) (E := E) hp hε hε_far
-    obtain ⟨L, hL_cone, hL_eq, hLw₀⟩ :=
-      exists_linearMap_nonneg_of_notMem_closure (restrictTotalDegree σ ℝ d) b le_rfl
-        (fun _ hq => (mem_restrictTotalDegree σ d _).2 (totalDegree_le_of_mem_cone hq)) hw₀
-    obtain ⟨P₀⟩ := hfeas
-    obtain ⟨P, hPp⟩ := exists_shiftPseudoExpectation P₀ L hL_cone hL_eq (p := p) hLw₀
-    exact (not_lt_of_ge (hall P)) hPp
-  · intro happrox P
-    exact nonneg_of_forall_approx_mem_cone P.toLinearMap
-      (fun _ hq => P.nonneg_of_mem_cone hq) hp happrox
+  by_cases hp : p.totalDegree ≤ d
+  · have : Finite {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} :=
+      (Finsupp.finite_of_degree_le (σ := σ) d).to_subtype
+    constructor
+    · intro hall
+      by_contra hnot
+      push Not at hnot
+      obtain ⟨ε, hε, hε_far⟩ := hnot
+      have hw₀ := equivFun_notMem_closure_of_far (I := I) (E := E) hp hε hε_far
+      obtain ⟨L, hL_cone, hL_eq, hLw₀⟩ :=
+        exists_linearMap_nonneg_of_notMem_closure (restrictTotalDegree σ ℝ d)
+          (basisRestrictSupport ℝ _)
+          (fun _ hq => (mem_restrictTotalDegree σ d _).2 (totalDegree_le_of_mem_cone hq)) hw₀
+      obtain ⟨P₀⟩ := hfeas
+      obtain ⟨P, hPp⟩ := exists_shiftPseudoExpectation P₀ L hL_cone hL_eq (p := p) hLw₀
+      exact (not_lt_of_ge (hall P)) hPp
+    · intro happrox P
+      exact nonneg_of_forall_approx_mem_cone P.toLinearMap
+        (fun _ hq => P.nonneg_of_mem_cone hq) hp happrox
+  · have hmem : ∃ m ∈ p.support, d < m.sum (fun _ e => e) := by
+      by_contra hall
+      push Not at hall
+      exact hp (Finset.sup_le hall)
+    obtain ⟨m, hm_supp, hmd⟩ := hmem
+    have hcm : p.coeff m ≠ 0 := mem_support_iff.1 hm_supp
+    have hzero {r : MvPolynomial σ ℝ} (hr : r.totalDegree ≤ d) : lcoeff ℝ m r = 0 :=
+      coeff_eq_zero_of_totalDegree_lt (hr.trans_lt hmd)
+    refine iff_of_false (fun hall => ?_) (fun happrox => ?_)
+    · obtain ⟨P₀⟩ := hfeas
+      let c : ℝ := -(P₀.toLinearMap p + 1) / p.coeff m
+      let P : PseudoExpectation I E d := {
+        toLinearMap := P₀.toLinearMap + c • lcoeff ℝ m
+        map_one := by simp [P₀.map_one, hzero (show (1 : MvPolynomial σ ℝ).totalDegree ≤ d by simp)]
+        map_sq_mul_prod_nonneg := fun S s hS hd => by
+          have hdeg : (s ^ 2 * ∏ f ∈ S, f).totalDegree ≤ d := by
+            have ht := (Summand.mk S (1 : ℝ) s).totalDegree_toPoly_le
+            simp only [Summand.toPoly_def, Summand.degree_def, map_one, one_mul] at ht
+            exact ht.trans hd
+          simpa [hzero hdeg] using P₀.map_sq_mul_prod_nonneg S s hS hd
+        map_mul_eq_zero := fun g hg q hqg => by
+          simp [P₀.map_mul_eq_zero g hg q hqg, hzero hqg] }
+      have hPp : P.toLinearMap p = -1 := by
+        simp only [P, LinearMap.add_apply, LinearMap.smul_apply, smul_eq_mul, lcoeff_apply, c]
+        rw [div_mul_cancel₀ _ hcm]
+        ring
+      linarith [hall P]
+    · obtain ⟨q, hq_cone, hq_lt⟩ := happrox |p.coeff m| (abs_pos.2 hcm)
+      have hqm : q.coeff m = 0 := hzero (totalDegree_le_of_mem_cone hq_cone)
+      have hlt := hq_lt m
+      rw [AddMonoidAlgebra.coeff_sub_apply, hqm, sub_zero] at hlt
+      exact lt_irrefl _ hlt
 
 end GeneralDomain
 
@@ -421,6 +449,23 @@ end GeneralDomain
 section OrderUnit
 
 variable {σ : Type*}
+
+private theorem mem_cone_of_le_const {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
+    {M M' : ℝ} {p : MvPolynomial σ ℝ} (hMM' : M ≤ M') (h : C M - p ∈ cone I E d) :
+    C M' - p ∈ cone I E d := by
+  rw [show C M' - p = C (M' - M) + (C M - p) by rw [map_sub]; ring]
+  exact add_mem_cone (C_nonneg_mem_cone (sub_nonneg.2 hMM')) h
+
+private theorem finite_of_orderUnit [Finite σ] {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
+    {W : Submodule ℝ (MvPolynomial σ ℝ)}
+    (hunit : ∀ w ∈ W, ∃ M : ℝ, C M - w ∈ cone I E d) :
+    Module.Finite ℝ W := by
+  have hW_le : W ≤ restrictTotalDegree σ ℝ d := fun w hw => by
+    obtain ⟨M, hMw⟩ := hunit w hw
+    refine (mem_restrictTotalDegree σ d w).2 ?_
+    rw [show w = C M - (C M - w) by ring]
+    exact (totalDegree_sub _ _).trans (max_le (by simp) (totalDegree_le_of_mem_cone hMw))
+  exact Module.Finite.of_injective (W.inclusion hW_le) (Submodule.inclusion_injective hW_le)
 
 private theorem unit_mem_interior_of_orderUnit {ι : Type*} [Finite ι]
     {E : Type*} [AddCommGroup E] [Module ℝ E]
@@ -474,105 +519,73 @@ private theorem unit_mem_interior_of_orderUnit {ι : Type*} [Finite ι]
       rw [show δ * S = S / (S + 1) by simp [δ, div_eq_mul_inv, mul_comm]]
       exact (div_le_one (by linarith)).2 (by linarith)
     linarith
-  have hsumC : ∑ i : ι, |d i| • q i ∈ C := by
-    induction (Finset.univ : Finset ι) using Finset.induction_on with
-    | empty => simp [hC0]
-    | @insert a s ha ih =>
-      rw [Finset.sum_insert ha]
-      exact hC_add _ (hC_smul _ (abs_nonneg _) _ (hqC a)) _ ih
-  exact hC_add _ (hC_smul _ hcoeff_nn _ hu) _ hsumC
+  exact hC_add _ (hC_smul _ hcoeff_nn _ hu) _ <|
+    Finset.sum_induction _ (· ∈ C) (fun _ _ hx hy => hC_add _ hx _ hy) hC0 fun i _ =>
+      hC_smul _ (abs_nonneg _) _ (hqC i)
 
+open scoped Pointwise in
+private theorem add_mem_of_mem_closure_of_mem_interior
+    {E : Type*} [AddGroup E] [TopologicalSpace E] [IsTopologicalAddGroup E]
+    {C : Set E} (hC_add : ∀ x ∈ C, ∀ y ∈ C, x + y ∈ C)
+    {x u : E} (hx : x ∈ closure C) (hu : u ∈ interior C) : x + u ∈ C := by
+  rcases isOpen_interior.closure_add C ▸ Set.add_mem_add hx hu with ⟨c, hc, v, hv, hcv⟩
+  exact hcv ▸ hC_add c hc v (interior_subset hv)
+
+open scoped Pointwise in
 private theorem neg_mem_of_mem_interior_of_neg_mem_closure
-    {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    {E : Type*} [AddCommGroup E] [Module ℝ E] [TopologicalSpace E]
+    [IsTopologicalAddGroup E] [ContinuousConstSMul ℝ E]
     {C : Set E} (hC_add : ∀ x ∈ C, ∀ y ∈ C, x + y ∈ C)
     (hC_smul : ∀ t : ℝ, 0 ≤ t → ∀ x ∈ C, t • x ∈ C)
     {u : E} (hu : u ∈ interior C) (hneg : -u ∈ closure C) : -u ∈ C := by
-  rw [mem_interior_iff_mem_nhds, Metric.mem_nhds_iff] at hu
-  obtain ⟨r, hr, hball⟩ := hu
-  obtain ⟨c, hcC, hdist⟩ := Metric.mem_closure_iff.1 hneg (r / 2) (half_pos hr)
-  let w : E := u - (2 : ℝ) • (c + u)
-  have hw_ball : w ∈ Metric.ball u r := by
-    rw [Metric.mem_ball, dist_eq_norm]
-    calc ‖w - u‖ = ‖-((2 : ℝ) • (c + u))‖ := by simp [w]
-      _ = (2 : ℝ) * ‖-u - c‖ := by
-          rw [norm_neg, norm_smul, Real.norm_ofNat,
-            show c + u = -(-u - c) by abel, norm_neg]
-      _ = 2 * dist (-u) c := by rw [dist_eq_norm]
-      _ < 2 * (r / 2) := mul_lt_mul_of_pos_left hdist zero_lt_two
-      _ = r := mul_div_cancel₀ r two_ne_zero
-  have hneg_eq : (2 : ℝ) • c + w = -u := by dsimp only [w]; module
-  rw [← hneg_eq]
-  exact hC_add _ (hC_smul 2 zero_le_two _ hcC) _ (hball hw_ball)
+  have h2 : (2 : ℝ) • (-u) ∈ closure C :=
+    closure_mono (by rintro _ ⟨x, hx, rfl⟩; exact hC_smul 2 zero_le_two x hx)
+      (smul_closure_subset (2 : ℝ) C (Set.smul_mem_smul_set hneg))
+  simpa [two_smul] using add_mem_of_mem_closure_of_mem_interior hC_add h2 hu
 
-private theorem add_mem_of_mem_closure_of_mem_interior
-    {E : Type*} [NormedAddCommGroup E]
-    {C : Set E} (hC_add : ∀ x ∈ C, ∀ y ∈ C, x + y ∈ C)
-    {x u : E} (hx : x ∈ closure C) (hu : u ∈ interior C) : x + u ∈ C := by
-  rw [mem_interior_iff_mem_nhds, Metric.mem_nhds_iff] at hu
-  obtain ⟨r, hr, hball⟩ := hu
-  obtain ⟨c, hcC, hdist⟩ := Metric.mem_closure_iff.1 hx r hr
-  have hsum_eq : c + (u + (x - c)) = x + u := by abel
-  rw [← hsum_eq]
-  exact hC_add _ hcC _ (hball (by simpa [Metric.mem_ball, dist_eq_norm] using hdist))
-
+open scoped Pointwise in
 private theorem smul_mem_interior_of_pos
-    {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    {E : Type*} [AddCommGroup E] [Module ℝ E] [TopologicalSpace E] [ContinuousConstSMul ℝ E]
     {C : Set E} (hC_smul : ∀ t : ℝ, 0 ≤ t → ∀ x ∈ C, t • x ∈ C)
-    {u : E} (hu : u ∈ interior C) {c : ℝ} (hc : 0 < c) : c • u ∈ interior C := by
-  rw [mem_interior_iff_mem_nhds, Metric.mem_nhds_iff] at hu
-  obtain ⟨r, hr, hball⟩ := hu
-  refine mem_interior.2 ⟨Metric.ball (c • u) (c * r), fun y hy => ?_, Metric.isOpen_ball,
-    Metric.mem_ball_self (mul_pos hc hr)⟩
-  have hy' : c⁻¹ • y ∈ Metric.ball u r := by
-    rw [Metric.mem_ball, dist_eq_norm] at hy ⊢
-    calc ‖c⁻¹ • y - u‖ = ‖c⁻¹ • (y - c • u)‖ := by rw [smul_sub, inv_smul_smul₀ hc.ne']
-      _ = c⁻¹ * ‖y - c • u‖ := by rw [norm_smul, Real.norm_of_nonneg (inv_nonneg.2 hc.le)]
-      _ < c⁻¹ * (c * r) := mul_lt_mul_of_pos_left hy (inv_pos.2 hc)
-      _ = r := inv_mul_cancel_left₀ hc.ne' r
-  simpa [smul_inv_smul₀ hc.ne'] using hC_smul c hc.le _ (hball hy')
+    {u : E} (hu : u ∈ interior C) {c : ℝ} (hc : 0 < c) : c • u ∈ interior C :=
+  interior_mono (Set.smul_set_subset_iff.2 fun x hx => hC_smul c hc.le x hx)
+    (by rw [interior_smul₀ hc.ne']; exact Set.smul_mem_smul_set hu)
 
 private theorem unit_mem_interior_in_subspace
     {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
     (W : Submodule ℝ (MvPolynomial σ ℝ))
     (b : Module.Basis (Fin (Module.finrank ℝ W)) ℝ W)
     (h1W : (1 : MvPolynomial σ ℝ) ∈ W)
-    (hunit : ∀ w ∈ W, ∃ M : ℝ, 0 ≤ M ∧ C M - w ∈ cone I E d) :
+    (hunit : ∀ w ∈ W, ∃ M : ℝ, C M - w ∈ cone I E d) :
     b.equivFun (⟨1, h1W⟩ : W) ∈
       interior (b.equivFun '' {w : W | (w : MvPolynomial σ ℝ) ∈ cone I E d}) :=
   unit_mem_interior_of_orderUnit b zero_mem_cone (fun _ hx _ hy => add_mem_cone hx hy)
     (fun _ ht _ hx => smul_mem_cone ht hx) one_mem_cone fun i => by
-      obtain ⟨M₁, hM₁, hpos⟩ := hunit (-(b i : MvPolynomial σ ℝ)) (W.neg_mem (b i).property)
-      obtain ⟨M₂, hM₂, hneg⟩ := hunit (b i : MvPolynomial σ ℝ) (b i).property
-      refine ⟨max M₁ M₂, le_max_of_le_left hM₁, ?_, ?_⟩
-      · change max M₁ M₂ • (1 : MvPolynomial σ ℝ) + (b i : MvPolynomial σ ℝ) ∈ cone I E d
-        have hsum : max M₁ M₂ • (1 : MvPolynomial σ ℝ) + (b i : MvPolynomial σ ℝ) =
-            C (max M₁ M₂ - M₁) + (C M₁ - -(b i : MvPolynomial σ ℝ)) := by
-          rw [smul_eq_C_mul, mul_one, map_sub]; ring
-        rw [hsum]
-        exact add_mem_cone (C_nonneg_mem_cone (sub_nonneg.2 (le_max_left _ _))) hpos
-      · change max M₁ M₂ • (1 : MvPolynomial σ ℝ) - (b i : MvPolynomial σ ℝ) ∈ cone I E d
-        have hsum : max M₁ M₂ • (1 : MvPolynomial σ ℝ) - (b i : MvPolynomial σ ℝ) =
-            C (max M₁ M₂ - M₂) + (C M₂ - (b i : MvPolynomial σ ℝ)) := by
-          rw [smul_eq_C_mul, mul_one, map_sub]; ring
-        rw [hsum]
-        exact add_mem_cone (C_nonneg_mem_cone (sub_nonneg.2 (le_max_right _ _))) hneg
+      obtain ⟨M₁, hpos⟩ := hunit (-(b i : MvPolynomial σ ℝ)) (W.neg_mem (b i).property)
+      obtain ⟨M₂, hneg⟩ := hunit (b i : MvPolynomial σ ℝ) (b i).property
+      let M := max (max M₁ M₂) 0
+      refine ⟨M, le_max_right _ _, ?_, ?_⟩
+      · change M • (1 : MvPolynomial σ ℝ) + (b i : MvPolynomial σ ℝ) ∈ cone I E d
+        simpa only [smul_eq_C_mul, mul_one, sub_neg_eq_add] using
+          mem_cone_of_le_const ((le_max_left M₁ M₂).trans (le_max_left _ 0)) hpos
+      · change M • (1 : MvPolynomial σ ℝ) - (b i : MvPolynomial σ ℝ) ∈ cone I E d
+        simpa only [smul_eq_C_mul, mul_one] using
+          mem_cone_of_le_const ((le_max_right M₁ M₂).trans (le_max_left _ 0)) hneg
 
 /-- **Order-unit exact refutation duality:** over finitely many variables `σ`, if `W` is a
-degree-`≤ d` subspace containing `cone I E d` on which `1` is an order unit
-(`∀ w ∈ W, ∃ M ≥ 0, C M - w ∈ cone I E d`), then `cone I E d` is immune to closure gaps at `-1`:
+subspace containing `cone I E d` on which `1` is an order unit
+(`∀ w ∈ W, ∃ M : ℝ, C M - w ∈ cone I E d`), then `cone I E d` is immune to closure gaps at `-1`:
 a degree-`d` pseudo-expectation exists iff `(I, E)` has no Positivstellensatz refutation of degree
-at most `d` (compare [Atserias and Hakoniemi, Section 5, Theorem 19 and Lemmas 20–22,
-pp. 24:15–24:17][AtseriasHakoniemi2019]). -/
+at most `d` (compare [Atserias and Hakoniemi, Section 5, Theorem 19 (p. 24:16) and Lemmas 20–22
+(p. 24:17)][AtseriasHakoniemi2019]). -/
 theorem exists_pseudoExpectation_iff_of_orderUnit [Finite σ]
     {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
     (W : Submodule ℝ (MvPolynomial σ ℝ))
-    (hW_le : W ≤ restrictTotalDegree σ ℝ d)
     (hC_sub : ∀ p ∈ cone I E d, p ∈ W)
-    (hunit : ∀ w ∈ W, ∃ M : ℝ, 0 ≤ M ∧ C M - w ∈ cone I E d) :
+    (hunit : ∀ w ∈ W, ∃ M : ℝ, C M - w ∈ cone I E d) :
     Nonempty (PseudoExpectation I E d) ↔ ¬ RefutableInDegree I E d := by
   refine ⟨fun ⟨P⟩ => P.not_refutableInDegree, fun hnot => ?_⟩
-  have : Module.Finite ℝ W :=
-    Module.Finite.of_injective (W.inclusion hW_le) (Submodule.inclusion_injective hW_le)
+  have := finite_of_orderUnit hunit
   let b := Module.finBasis ℝ W
   have h1W : (1 : MvPolynomial σ ℝ) ∈ W := hC_sub 1 one_mem_cone
   let S : Set W := {w : W | (w : MvPolynomial σ ℝ) ∈ cone I E d}
@@ -590,7 +603,7 @@ theorem exists_pseudoExpectation_iff_of_orderUnit [Finite σ]
       (by rintro t ht _ ⟨x, hx, rfl⟩; exact ⟨t • x, smul_mem_cone ht hx, map_smul _ _ _⟩)
       hint hcl
   obtain ⟨L, hL_cone, hL_eq, hLw₀⟩ :=
-    exists_linearMap_nonneg_of_notMem_closure W b hW_le hC_sub hw0_not_cl
+    exists_linearMap_nonneg_of_notMem_closure W b hC_sub hw0_not_cl
   have hL1 : 0 < L 1 := by
     change L (-(1 : MvPolynomial σ ℝ)) < 0 at hLw₀
     rw [map_neg] at hLw₀
@@ -598,18 +611,17 @@ theorem exists_pseudoExpectation_iff_of_orderUnit [Finite σ]
   exact ⟨scalePseudoExpectation L hL_cone hL_eq hL1⟩
 
 /-- **Order-unit `+ ε` certifiability duality** ([Barak and Steurer, lecture "The sos algorithm
-over general domains", Theorem 8, pp. 4–5][BarakSteurer2016]; [Atserias and Hakoniemi, Section 5,
-Theorem 19, pp. 24:15–24:17][AtseriasHakoniemi2019]): under the hypotheses of
-`exists_pseudoExpectation_iff_of_orderUnit`, any `p ∈ W` is nonnegative under all degree-`d`
-pseudo-expectations iff `p + C ε ∈ cone I E d` for every `ε > 0`. No feasibility hypothesis is
-needed: when no pseudo-expectation exists, `-1 ∈ cone I E d` and the order unit yields
-`p + C ε ∈ cone I E d` directly. -/
+over general domains" (§5.2), Theorem 8, pp. 4–5][BarakSteurer2016]; [Atserias and Hakoniemi,
+Section 5, Theorem 19 (p. 24:16) and Corollary 23 (p. 24:17)][AtseriasHakoniemi2019]): under the
+hypotheses of `exists_pseudoExpectation_iff_of_orderUnit`, any `p ∈ W` is nonnegative under all
+degree-`d` pseudo-expectations iff `p + C ε ∈ cone I E d` for every `ε > 0`. No feasibility
+hypothesis is needed: when no pseudo-expectation exists, `-1 ∈ cone I E d` and the order unit
+yields `p + C ε ∈ cone I E d` directly. -/
 theorem forall_pseudoExpectation_apply_nonneg_of_orderUnit [Finite σ]
     {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
     (W : Submodule ℝ (MvPolynomial σ ℝ))
-    (hW_le : W ≤ restrictTotalDegree σ ℝ d)
     (hC_sub : ∀ p ∈ cone I E d, p ∈ W)
-    (hunit : ∀ w ∈ W, ∃ M : ℝ, 0 ≤ M ∧ C M - w ∈ cone I E d)
+    (hunit : ∀ w ∈ W, ∃ M : ℝ, C M - w ∈ cone I E d)
     {p : MvPolynomial σ ℝ} (hpW : p ∈ W) :
     (∀ P : PseudoExpectation I E d, 0 ≤ P.toLinearMap p) ↔
       ∀ ε : ℝ, 0 < ε → p + C ε ∈ cone I E d := by
@@ -619,8 +631,7 @@ theorem forall_pseudoExpectation_apply_nonneg_of_orderUnit [Finite σ]
   constructor
   · intro hall ε hε
     by_cases hfeas : Nonempty (PseudoExpectation I E d)
-    · have : Module.Finite ℝ W :=
-        Module.Finite.of_injective (W.inclusion hW_le) (Submodule.inclusion_injective hW_le)
+    · have := finite_of_orderUnit hunit
       let b := Module.finBasis ℝ W
       have h1W : (1 : MvPolynomial σ ℝ) ∈ W := hC_sub 1 one_mem_cone
       let S : Set W := {w : W | (w : MvPolynomial σ ℝ) ∈ cone I E d}
@@ -632,7 +643,7 @@ theorem forall_pseudoExpectation_apply_nonneg_of_orderUnit [Finite σ]
       have hcl_half : b.equivFun w_half ∈ closure (b.equivFun '' S) := by
         by_contra hnot_cl
         obtain ⟨L, hL_cone, hL_eq, hLw⟩ :=
-          exists_linearMap_nonneg_of_notMem_closure W b hW_le hC_sub hnot_cl
+          exists_linearMap_nonneg_of_notMem_closure W b hC_sub hnot_cl
         obtain ⟨P₀⟩ := hfeas
         obtain ⟨P, hP_neg⟩ := exists_shiftPseudoExpectation P₀ L hL_cone hL_eq (p := w_half.val) hLw
         have hw_val : (w_half : MvPolynomial σ ℝ) = p + C (ε / 2) := by
@@ -651,12 +662,16 @@ theorem forall_pseudoExpectation_apply_nonneg_of_orderUnit [Finite σ]
       rwa [← hw_eq, hval] at hw_fin_S
     · have hneg1 : (-1 : MvPolynomial σ ℝ) ∈ cone I E d :=
         neg_one_mem_cone_iff.2 (not_not.1 fun hn =>
-          hfeas ((exists_pseudoExpectation_iff_of_orderUnit W hW_le hC_sub hunit).2 hn))
-      obtain ⟨M, hM, hMp⟩ := hunit (-p) (W.neg_mem hpW)
-      have hid : p + C ε = (C M - -p) + M • (-1 : MvPolynomial σ ℝ) + C ε := by
+          hfeas ((exists_pseudoExpectation_iff_of_orderUnit W hC_sub hunit).2 hn))
+      obtain ⟨M, hMp⟩ := hunit (-p) (W.neg_mem hpW)
+      let M' := max M 0
+      have hid : p + C ε = (C M' - -p) + M' • (-1 : MvPolynomial σ ℝ) + C ε := by
         rw [smul_eq_C_mul]; ring
       rw [hid]
-      exact add_mem_cone (add_mem_cone hMp (smul_mem_cone hM hneg1)) (C_nonneg_mem_cone hε.le)
+      exact add_mem_cone
+        (add_mem_cone (mem_cone_of_le_const (le_max_left M 0) hMp)
+          (smul_mem_cone (le_max_right M 0) hneg1))
+        (C_nonneg_mem_cone hε.le)
   · intro hcert P
     refine le_of_forall_pos_lt_add fun ε hε => ?_
     have hP0 := P.nonneg_of_mem_cone (hcert (ε / 2) (half_pos hε))
@@ -674,12 +689,6 @@ variable {σ : Type*}
 private noncomputable def eqSpan (E : Set (MvPolynomial σ ℝ)) (d : ℕ) :
     Submodule ℝ (MvPolynomial σ ℝ) :=
   Submodule.span ℝ {p | ∃ g ∈ E, ∃ h : MvPolynomial σ ℝ, (h * g).totalDegree ≤ d ∧ h * g = p}
-
-private theorem eqSpan_le_restrictTotalDegree (E : Set (MvPolynomial σ ℝ)) (d : ℕ) :
-    eqSpan E d ≤ restrictTotalDegree σ ℝ d := by
-  refine Submodule.span_le.2 ?_
-  rintro _ ⟨g, _, h, hdeg, rfl⟩
-  exact (mem_restrictTotalDegree σ d _).2 hdeg
 
 private theorem eqSpan_mem_cone (I : Set (MvPolynomial σ ℝ)) {E : Set (MvPolynomial σ ℝ)}
     {d : ℕ} {e : MvPolynomial σ ℝ} (he : e ∈ eqSpan E d) :
@@ -701,15 +710,15 @@ private theorem eqSpan_mem_cone (I : Set (MvPolynomial σ ℝ)) {E : Set (MvPoly
         by rw [show -(a • x) = (-a) • x by simp]; exact smul_mem_cone (by linarith) ih.1⟩
 
 private theorem orderUnit_of_monomial_two_sided {I E : Set (MvPolynomial σ ℝ)} {d d₀ : ℕ}
-    (hmon : ∀ m : σ →₀ ℕ, m.sum (fun _ e => e) ≤ d₀ →
+    (hmon : ∀ m : σ →₀ ℕ, m.degree ≤ d₀ →
       ∃ M : ℝ, 0 ≤ M ∧ C M + monomial m 1 ∈ cone I E d ∧ C M - monomial m 1 ∈ cone I E d)
     {p : MvPolynomial σ ℝ} (hp : p.totalDegree ≤ d₀) :
-    ∃ M : ℝ, 0 ≤ M ∧ C M - p ∈ cone I E d := by
+    ∃ M : ℝ, C M - p ∈ cone I E d := by
   classical
   have hterm (m : σ →₀ ℕ) (hm : m ∈ p.support) :
-      ∃ M : ℝ, 0 ≤ M ∧ C M - p.coeff m • monomial m 1 ∈ cone I E d := by
+      ∃ M : ℝ, C M - p.coeff m • monomial m 1 ∈ cone I E d := by
     obtain ⟨M₀, hM₀, hpos, hneg⟩ := hmon m ((le_totalDegree hm).trans hp)
-    refine ⟨|p.coeff m| * M₀, mul_nonneg (abs_nonneg _) hM₀, ?_⟩
+    refine ⟨|p.coeff m| * M₀, ?_⟩
     rcases le_total 0 (p.coeff m) with hc | hc
     · rw [abs_of_nonneg hc, show C (p.coeff m * M₀) - p.coeff m • monomial m 1 =
           p.coeff m • (C M₀ - monomial m 1) by simp only [smul_sub, smul_eq_C_mul, map_mul]]
@@ -718,8 +727,8 @@ private theorem orderUnit_of_monomial_two_sided {I E : Set (MvPolynomial σ ℝ)
           (-p.coeff m) • (C M₀ + monomial m 1) by
         simp only [smul_add, smul_eq_C_mul, map_mul, map_neg]; ring]
       exact smul_mem_cone (by linarith) hpos
-  choose Mf hMf_nn hMf_cone using fun m : p.support => hterm m.val m.property
-  refine ⟨∑ m ∈ p.support.attach, Mf m, Finset.sum_nonneg fun m _ => hMf_nn m, ?_⟩
+  choose Mf hMf_cone using fun m : p.support => hterm m.val m.property
+  refine ⟨∑ m ∈ p.support.attach, Mf m, ?_⟩
   have hdiff : C (∑ m ∈ p.support.attach, Mf m) - p =
       ∑ m ∈ p.support.attach, (C (Mf m) - p.coeff m.val • monomial m.val 1) := by
     rw [Finset.sum_sub_distrib, map_sum]
@@ -753,41 +762,24 @@ private theorem mem_cone_sup_of_even_factors {I E : Set (MvPolynomial σ ℝ)} {
       obtain ⟨r, hr⟩ := ht_even
       exact t.totalDegree_toPoly_le.trans (by have := hsD t ht; omega)
 
-private theorem eq_zero_of_sum_eq_zero {m : σ →₀ ℕ} (hm : m.sum (fun _ e => e) = 0) : m = 0 := by
-  by_contra hne
-  obtain ⟨v, hv⟩ := Finsupp.support_nonempty_iff.2 hne
-  have hpos : 0 < m v := Nat.pos_of_ne_zero (Finsupp.mem_support_iff.1 hv)
-  have hle : m v ≤ m.sum (fun _ e => e) := Finset.single_le_sum (fun _ _ => Nat.zero_le _) hv
-  omega
-
-private theorem exists_peel_of_sum_eq_succ {m : σ →₀ ℕ} {n : ℕ}
-    (hm : m.sum (fun _ e => e) = n + 1) :
-    ∃ (v : σ) (m' : σ →₀ ℕ), m = Finsupp.single v 1 + m' ∧ m'.sum (fun _ e => e) = n := by
-  have hm_ne : m ≠ 0 := fun h => by simp [h] at hm
-  obtain ⟨v, hv⟩ := Finsupp.support_nonempty_iff.2 hm_ne
-  have hmv : 1 ≤ m v := Nat.one_le_iff_ne_zero.2 (Finsupp.mem_support_iff.1 hv)
-  let m' : σ →₀ ℕ := m - Finsupp.single v 1
-  have hm_split : m = Finsupp.single v 1 + m' := by
-    ext w
-    by_cases hw : w = v
-    · subst hw; simp only [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same, m']; omega
-    · simp only [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_eq_of_ne hw, m']; omega
-  have hm'_sum : m'.sum (fun _ e => e) = n := by
-    have hsum := congrArg (Finsupp.sum · (fun _ e => e)) hm_split
-    rw [Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl),
-      Finsupp.sum_single_index rfl] at hsum
-    omega
-  exact ⟨v, m', hm_split, hm'_sum⟩
+private theorem exists_peel_of_degree_eq_succ {m : σ →₀ ℕ} {n : ℕ}
+    (hm : m.degree = n + 1) :
+    ∃ (v : σ) (m' : σ →₀ ℕ), m = Finsupp.single v 1 + m' ∧ m'.degree = n := by
+  obtain ⟨g, hgm, hg⟩ := Finsupp.exists_le_degree_eq m 1 (by omega)
+  obtain ⟨v, rfl⟩ : g ∈ Set.range (fun a : σ => Finsupp.single a 1) :=
+    Finsupp.range_single_one.symm.subset hg
+  obtain ⟨m', rfl⟩ := le_iff_exists_add.1 hgm
+  exact ⟨v, m', rfl, by rw [map_add, Finsupp.degree_single] at hm; omega⟩
 
 private theorem box_monomial_mem_cone {I E : Set (MvPolynomial σ ℝ)}
     (hbox : ∀ v : σ, X v ∈ I ∧ 1 - X v ∈ I) :
-    ∀ n : ℕ, ∀ m : σ →₀ ℕ, m.sum (fun _ e => e) = n →
+    ∀ n : ℕ, ∀ m : σ →₀ ℕ, m.degree = n →
       monomial m 1 ∈ cone I E n ∧ 1 - monomial m 1 ∈ cone I E n
   | 0, m, hm => by
-    obtain rfl := eq_zero_of_sum_eq_zero hm
+    obtain rfl := (Finsupp.degree_eq_zero_iff m).1 hm
     exact ⟨by simpa using one_mem_cone, by simpa using zero_mem_cone⟩
   | n + 1, m, hm => by
-    obtain ⟨v, m', hm_split, hm'_sum⟩ := exists_peel_of_sum_eq_succ hm
+    obtain ⟨v, m', hm_split, hm'_sum⟩ := exists_peel_of_degree_eq_succ hm
     obtain ⟨hpos, hneg⟩ := box_monomial_mem_cone hbox n m' hm'_sum
     have hmon : monomial m (1 : ℝ) = X v * monomial m' 1 := by
       rw [hm_split, X, monomial_mul_monomial, one_mul]
@@ -808,11 +800,11 @@ theorem exists_pseudoExpectation_iff_of_box [Finite σ]
     {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
     (hbox : ∀ v : σ, X v ∈ I ∧ 1 - X v ∈ I) :
     Nonempty (PseudoExpectation I E d) ↔ ¬ RefutableInDegree I E d := by
-  refine exists_pseudoExpectation_iff_of_orderUnit (restrictTotalDegree σ ℝ d) le_rfl
+  refine exists_pseudoExpectation_iff_of_orderUnit (restrictTotalDegree σ ℝ d)
     (fun _ hp => (mem_restrictTotalDegree σ d _).2 (totalDegree_le_of_mem_cone hp))
     fun w hw => orderUnit_of_monomial_two_sided (fun m hm => ?_)
       ((mem_restrictTotalDegree σ d w).1 hw)
-  obtain ⟨hpos, hneg⟩ := box_monomial_mem_cone (E := E) hbox (m.sum fun _ e => e) m rfl
+  obtain ⟨hpos, hneg⟩ := box_monomial_mem_cone (E := E) hbox m.degree m rfl
   exact ⟨1, zero_le_one, by
     simpa only [map_one] using add_mem_cone one_mem_cone (cone_mono le_rfl le_rfl hm hpos),
     by simpa only [map_one] using cone_mono le_rfl le_rfl hm hneg⟩
@@ -826,49 +818,23 @@ theorem exists_pseudoExpectation_cnfIneqs_iff [Finite σ] [DecidableEq σ]
     Nonempty (PseudoExpectation (cnfIneqs φ) E d) ↔ ¬ RefutableInDegree (cnfIneqs φ) E d :=
   exists_pseudoExpectation_iff_of_box fun v => ⟨X_mem_cnfIneqs φ v, one_sub_X_mem_cnfIneqs φ v⟩
 
-private theorem exists_add_eq_of_sum_le_two_mul (k : ℕ) :
-    ∀ n : ℕ, ∀ m : σ →₀ ℕ, m.sum (fun _ e => e) = n → n ≤ 2 * k →
-      ∃ a b : σ →₀ ℕ, m = a + b ∧ a.sum (fun _ e => e) ≤ k ∧ b.sum (fun _ e => e) ≤ k
-  | 0, m, hm, _ => by
-    obtain rfl := eq_zero_of_sum_eq_zero hm
-    exact ⟨0, 0, by simp, by simp, by simp⟩
-  | n + 1, m, hm, hn => by
-    obtain ⟨v, m', hm_split, hm'_sum⟩ := exists_peel_of_sum_eq_succ hm
-    obtain ⟨a', b', hm'_eq, ha', hb'⟩ :=
-      exists_add_eq_of_sum_le_two_mul k n m' hm'_sum (by omega)
-    have hsum_ab : a'.sum (fun _ e => e) + b'.sum (fun _ e => e) = n := by
-      rw [hm'_eq, Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl)] at hm'_sum
-      exact hm'_sum
-    by_cases ha_lt : a'.sum (fun _ e => e) < k
-    · refine ⟨Finsupp.single v 1 + a', b', by rw [hm_split, hm'_eq, add_assoc], ?_, hb'⟩
-      rw [Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl),
-        Finsupp.sum_single_index rfl]
-      omega
-    · refine ⟨a', Finsupp.single v 1 + b', by rw [hm_split, hm'_eq]; abel, ha', ?_⟩
-      rw [Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl),
-        Finsupp.sum_single_index rfl]
-      omega
-
 private theorem sq_bounded_monomial_sq {I E : Set (MvPolynomial σ ℝ)} {d k : ℕ}
     (hk1 : 1 ≤ k) (hk2 : 2 * k ≤ d)
     (hsq : ∀ v : σ, ∃ R : ℝ, C R - X v ^ 2 ∈ cone I E 2) :
-    ∀ n : ℕ, n ≤ k → ∀ s : σ →₀ ℕ, s.sum (fun _ e => e) = n →
+    ∀ n : ℕ, n ≤ k → ∀ s : σ →₀ ℕ, s.degree = n →
       ∃ M : ℝ, 0 ≤ M ∧ C M - (monomial s 1) ^ 2 ∈ cone I E d
   | 0, _, s, hs => by
-    obtain rfl := eq_zero_of_sum_eq_zero hs
+    obtain rfl := (Finsupp.degree_eq_zero_iff s).1 hs
     exact ⟨1, zero_le_one, by simpa using zero_mem_cone⟩
   | n + 1, hn, s, hs => by
-    obtain ⟨v, s', hs_split, hs'_sum⟩ := exists_peel_of_sum_eq_succ hs
+    obtain ⟨v, s', hs_split, hs'_sum⟩ := exists_peel_of_degree_eq_succ hs
     obtain ⟨M', hM', hM'_cone⟩ := sq_bounded_monomial_sq hk1 hk2 hsq n (by omega) s' hs'_sum
     obtain ⟨R, hR_cone⟩ := hsq v
     let R' : ℝ := max R 0
     have hR'_nn : 0 ≤ R' := le_max_right R 0
-    have hR'_cone : C R' - X v ^ 2 ∈ cone I E 2 := by
-      rw [show C R' - X v ^ 2 = C (R' - R) + (C R - X v ^ 2) by rw [map_sub]; ring]
-      exact add_mem_cone (C_nonneg_mem_cone (sub_nonneg.2 (le_max_left R 0))) hR_cone
+    have hR'_cone : C R' - X v ^ 2 ∈ cone I E 2 := mem_cone_of_le_const (le_max_left R 0) hR_cone
     have hdeg_s' : (monomial s' (1 : ℝ)).totalDegree ≤ k - 1 := by
-      have hle : (monomial s' (1 : ℝ)).totalDegree ≤ s'.sum (fun _ e => e) :=
-        totalDegree_monomial_le s' 1
+      have hle : (monomial s' (1 : ℝ)).totalDegree ≤ s'.degree := totalDegree_monomial_le s' 1
       omega
     have hmul_cone : (monomial s' 1) ^ 2 * (C R' - X v ^ 2) ∈ cone I E d :=
       cone_mono le_rfl le_rfl (by omega) (sq_mul_mem_cone hR'_cone)
@@ -883,13 +849,15 @@ private theorem sq_bounded_monomial_sq {I E : Set (MvPolynomial σ ℝ)} {d k : 
 private theorem sq_bounded_monomial_two_sided {I E : Set (MvPolynomial σ ℝ)} {d k : ℕ}
     (hk1 : 1 ≤ k) (hk2 : 2 * k ≤ d)
     (hsq : ∀ v : σ, ∃ R : ℝ, C R - X v ^ 2 ∈ cone I E 2)
-    {m : σ →₀ ℕ} (hm : m.sum (fun _ e => e) ≤ 2 * k) :
+    {m : σ →₀ ℕ} (hm : m.degree ≤ 2 * k) :
     ∃ M : ℝ, 0 ≤ M ∧ C M + monomial m 1 ∈ cone I E d ∧ C M - monomial m 1 ∈ cone I E d := by
-  obtain ⟨a, b, rfl, ha, hb⟩ := exists_add_eq_of_sum_le_two_mul k (m.sum (fun _ e => e)) m rfl hm
-  obtain ⟨Ma, hMa, hMa_cone⟩ :=
-    sq_bounded_monomial_sq hk1 hk2 hsq (a.sum (fun _ e => e)) ha a rfl
-  obtain ⟨Mb, hMb, hMb_cone⟩ :=
-    sq_bounded_monomial_sq hk1 hk2 hsq (b.sum (fun _ e => e)) hb b rfl
+  obtain ⟨a, ham, ha_eq⟩ := Finsupp.exists_le_degree_eq m (min m.degree k) (min_le_left _ _)
+  obtain ⟨b, rfl⟩ := le_iff_exists_add.1 ham
+  have hdeg_add : (a + b).degree = a.degree + b.degree := map_add Finsupp.degree a b
+  have ha : a.degree ≤ k := by omega
+  have hb : b.degree ≤ k := by omega
+  obtain ⟨Ma, hMa, hMa_cone⟩ := sq_bounded_monomial_sq hk1 hk2 hsq a.degree ha a rfl
+  obtain ⟨Mb, hMb, hMb_cone⟩ := sq_bounded_monomial_sq hk1 hk2 hsq b.degree hb b rfl
   have hdeg_a : (monomial a (1 : ℝ)).totalDegree ≤ k := (totalDegree_monomial_le _ _).trans ha
   have hdeg_b : (monomial b (1 : ℝ)).totalDegree ≤ k := (totalDegree_monomial_le _ _).trans hb
   have hhalf : (C (1 / 2 : ℝ) * 2 : MvPolynomial σ ℝ) = 1 := by
@@ -916,49 +884,28 @@ private theorem sq_bounded_monomial_two_sided {I E : Set (MvPolynomial σ ℝ)} 
   · simpa using hsign 1 (Or.inl rfl)
   · simpa [sub_eq_add_neg] using hsign (-1) (Or.inr rfl)
 
-/-- **Archimedean Positivstellensatz refutation duality** ([Atserias and Hakoniemi, Section 5,
-Theorem 19 and Lemmas 20–22, pp. 24:15–24:17][AtseriasHakoniemi2019]; compare [Barak and Steurer,
-lecture "The sos algorithm over general domains", Theorem 8, pp. 4–5][BarakSteurer2016]): over
-finitely many variables `σ`, if every variable satisfies `C R - X v ^ 2 ∈ cone I E 2` and either
-`Even d` or every `f ∈ I` has even total degree, then a degree-`d` pseudo-expectation exists iff
-`(I, E)` has no degree-`d` Positivstellensatz refutation. -/
-theorem exists_pseudoExpectation_iff_of_sq_bounded [Finite σ]
-    {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
-    (hsq : ∀ v : σ, ∃ R : ℝ, C R - X v ^ 2 ∈ cone I E 2)
-    (hdeg : Even d ∨ ∀ f ∈ I, Even f.totalDegree) :
-    Nonempty (PseudoExpectation I E d) ↔ ¬ RefutableInDegree I E d := by
-  let k : ℕ := d / 2
-  let W : Submodule ℝ (MvPolynomial σ ℝ) := eqSpan E d ⊔ restrictTotalDegree σ ℝ (2 * k)
-  have hW_le : W ≤ restrictTotalDegree σ ℝ d :=
-    sup_le (eqSpan_le_restrictTotalDegree E d)
-      (restrictSupport_mono ℝ fun _ hm => hm.trans (Nat.mul_div_le d 2))
-  refine exists_pseudoExpectation_iff_of_orderUnit W hW_le
-    (fun _ hp => mem_cone_sup_of_even_factors hdeg hp) fun w hw => ?_
+private theorem sq_bounded_orderUnit {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
+    (hsq : ∀ v : σ, ∃ R : ℝ, C R - X v ^ 2 ∈ cone I E 2) :
+    ∀ w ∈ eqSpan E d ⊔ restrictTotalDegree σ ℝ (2 * (d / 2)),
+      ∃ M : ℝ, C M - w ∈ cone I E d := fun w hw => by
   rcases Submodule.mem_sup.1 hw with ⟨e, he, p, hp, rfl⟩
-  obtain ⟨M, hM, hMp⟩ : ∃ M : ℝ, 0 ≤ M ∧ C M - p ∈ cone I E d :=
+  obtain ⟨M, hMp⟩ : ∃ M : ℝ, C M - p ∈ cone I E d :=
     orderUnit_of_monomial_two_sided (fun m hm => by
-      by_cases hk0 : k = 0
-      · obtain rfl := eq_zero_of_sum_eq_zero (by omega : m.sum (fun _ e => e) = 0)
+      by_cases hk0 : d / 2 = 0
+      · obtain rfl := (Finsupp.degree_eq_zero_iff m).1 (by omega)
         exact ⟨1, zero_le_one, by simpa using add_mem_cone one_mem_cone one_mem_cone,
           by simpa using zero_mem_cone⟩
       · exact sq_bounded_monomial_two_sided (Nat.one_le_iff_ne_zero.2 hk0) (Nat.mul_div_le d 2)
-          hsq hm) ((mem_restrictTotalDegree σ (2 * k) p).1 hp)
-  exact ⟨M, hM, by
+          hsq hm) ((mem_restrictTotalDegree σ (2 * (d / 2)) p).1 hp)
+  exact ⟨M, by
     rw [show C M - (e + p) = -e + (C M - p) by ring]
     exact add_mem_cone (eqSpan_mem_cone I he).2 hMp⟩
 
-/-- **Ball-constrained Archimedean Positivstellensatz refutation duality** ([Barak and Steurer,
-lecture "The sos algorithm over general domains", Theorem 8, case `f = -1`,
-pp. 4–5][BarakSteurer2016]): over finitely many variables `σ`, if `C R - ∑ v, X v ^ 2 ∈ I` and
-either `Even d` or every `f ∈ I` has even total degree, then a degree-`d` pseudo-expectation exists
-iff `(I, E)` has no degree-`d` refutation. -/
-theorem exists_pseudoExpectation_iff_of_ball [Fintype σ]
-    {I E : Set (MvPolynomial σ ℝ)} {d : ℕ} {R : ℝ}
-    (hball : C R - ∑ v, X v ^ 2 ∈ I)
-    (hdeg : Even d ∨ ∀ f ∈ I, Even f.totalDegree) :
-    Nonempty (PseudoExpectation I E d) ↔ ¬ RefutableInDegree I E d := by
+private theorem sq_bounded_of_ball [Fintype σ] {I E : Set (MvPolynomial σ ℝ)} {R : ℝ}
+    (hball : C R - ∑ v, X v ^ 2 ∈ I) (v : σ) :
+    ∃ R' : ℝ, C R' - X v ^ 2 ∈ cone I E 2 := by
   classical
-  refine exists_pseudoExpectation_iff_of_sq_bounded (fun v => ⟨R, ?_⟩) hdeg
+  refine ⟨R, ?_⟩
   have hsum_deg : (C R - ∑ w, X w ^ 2 : MvPolynomial σ ℝ).totalDegree ≤ 2 := by total_degree
   have hrem : ∑ w ∈ Finset.univ.erase v, X w ^ 2 ∈ cone I E 2 :=
     sum_mem_cone _ fun w _ => sq_mem_cone (by simp)
@@ -968,6 +915,65 @@ theorem exists_pseudoExpectation_iff_of_ball [Fintype σ]
     ring
   rw [hid]
   exact add_mem_cone (mem_cone_of_mem_I hball hsum_deg) hrem
+
+/-- **Archimedean Positivstellensatz refutation duality** ([Atserias and Hakoniemi, Section 5,
+Theorem 19 (p. 24:16) and Lemmas 20–22 (p. 24:17)][AtseriasHakoniemi2019]; compare [Barak and
+Steurer, lecture "The sos algorithm over general domains" (§5.2), Theorem 8,
+pp. 4–5][BarakSteurer2016]): over finitely many variables `σ`, if every variable satisfies
+`C R - X v ^ 2 ∈ cone I E 2` and either `Even d` or every `f ∈ I` has even total degree, then a
+degree-`d` pseudo-expectation exists iff `(I, E)` has no degree-`d` Positivstellensatz refutation.
+-/
+theorem exists_pseudoExpectation_iff_of_sq_bounded [Finite σ]
+    {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
+    (hsq : ∀ v : σ, ∃ R : ℝ, C R - X v ^ 2 ∈ cone I E 2)
+    (hdeg : Even d ∨ ∀ f ∈ I, Even f.totalDegree) :
+    Nonempty (PseudoExpectation I E d) ↔ ¬ RefutableInDegree I E d :=
+  exists_pseudoExpectation_iff_of_orderUnit (eqSpan E d ⊔ restrictTotalDegree σ ℝ (2 * (d / 2)))
+    (fun _ hp => mem_cone_sup_of_even_factors hdeg hp) (sq_bounded_orderUnit hsq)
+
+/-- **Archimedean Positivstellensatz `+ ε` duality** ([Atserias and Hakoniemi, Section 5,
+Theorem 19 (p. 24:16), Lemmas 20–22 and Corollary 23 (p. 24:17)][AtseriasHakoniemi2019]; compare
+[Barak and Steurer, lecture "The sos algorithm over general domains" (§5.2), Theorem 8,
+pp. 4–5][BarakSteurer2016]): over finitely many variables `σ`, if every variable satisfies
+`C R - X v ^ 2 ∈ cone I E 2`, `d` is even, and `p.totalDegree ≤ d`, then `0 ≤ P p` for every
+degree-`d` pseudo-expectation `P` iff `p + C ε ∈ cone I E d` for every `ε > 0`. -/
+theorem forall_pseudoExpectation_apply_nonneg_of_sq_bounded [Finite σ]
+    {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
+    (hsq : ∀ v : σ, ∃ R : ℝ, C R - X v ^ 2 ∈ cone I E 2)
+    (hd : Even d) {p : MvPolynomial σ ℝ} (hp : p.totalDegree ≤ d) :
+    (∀ P : PseudoExpectation I E d, 0 ≤ P.toLinearMap p) ↔
+      ∀ ε : ℝ, 0 < ε → p + C ε ∈ cone I E d :=
+  forall_pseudoExpectation_apply_nonneg_of_orderUnit
+    (eqSpan E d ⊔ restrictTotalDegree σ ℝ (2 * (d / 2)))
+    (fun _ h => mem_cone_sup_of_even_factors (Or.inl hd) h)
+    (sq_bounded_orderUnit hsq)
+    (Submodule.mem_sup_right ((mem_restrictTotalDegree σ _ p).2
+      (by rwa [Nat.mul_div_cancel' (even_iff_two_dvd.1 hd)])))
+
+/-- **Ball-constrained Archimedean Positivstellensatz refutation duality** ([Barak and Steurer,
+lecture "The sos algorithm over general domains" (§5.2), Theorem 8, case `f = -1`,
+pp. 4–5][BarakSteurer2016]): over finitely many variables `σ`, if `C R - ∑ v, X v ^ 2 ∈ I` and
+either `Even d` or every `f ∈ I` has even total degree, then a degree-`d` pseudo-expectation exists
+iff `(I, E)` has no degree-`d` refutation. -/
+theorem exists_pseudoExpectation_iff_of_ball [Fintype σ]
+    {I E : Set (MvPolynomial σ ℝ)} {d : ℕ} {R : ℝ}
+    (hball : C R - ∑ v, X v ^ 2 ∈ I)
+    (hdeg : Even d ∨ ∀ f ∈ I, Even f.totalDegree) :
+    Nonempty (PseudoExpectation I E d) ↔ ¬ RefutableInDegree I E d :=
+  exists_pseudoExpectation_iff_of_sq_bounded (sq_bounded_of_ball hball) hdeg
+
+/-- **Ball-constrained Archimedean Positivstellensatz `+ ε` duality** ([Barak and Steurer, lecture
+"The sos algorithm over general domains" (§5.2), Theorem 8, pp. 4–5][BarakSteurer2016]): over
+finitely many variables `σ`, if `C R - ∑ v, X v ^ 2 ∈ I`, `d` is even, and `p.totalDegree ≤ d`,
+then `0 ≤ P p` for every degree-`d` pseudo-expectation `P` iff `p + C ε ∈ cone I E d` for every
+`ε > 0`. -/
+theorem forall_pseudoExpectation_apply_nonneg_of_ball [Fintype σ]
+    {I E : Set (MvPolynomial σ ℝ)} {d : ℕ} {R : ℝ}
+    (hball : C R - ∑ v, X v ^ 2 ∈ I)
+    (hd : Even d) {p : MvPolynomial σ ℝ} (hp : p.totalDegree ≤ d) :
+    (∀ P : PseudoExpectation I E d, 0 ≤ P.toLinearMap p) ↔
+      ∀ ε : ℝ, 0 < ε → p + C ε ∈ cone I E d :=
+  forall_pseudoExpectation_apply_nonneg_of_sq_bounded (sq_bounded_of_ball hball) hd hp
 
 end ConcreteDomains
 
@@ -979,27 +985,13 @@ open MvPolynomial
 
 variable {σ : Type*}
 
-/-- A degree-`d` Positivstellensatz pseudo-expectation for equations `F` and empty inequalities
-yields an equation-system `SOS.PseudoExpectation F d`. -/
-@[expose] def _root_.Cslib.Logic.PL.SOS.Psatz.PseudoExpectation.sos {σ R : Type*} [CommRing R]
-    [LinearOrder R] {F : List (MvPolynomial σ R)} {d : ℕ}
-    (P : Psatz.PseudoExpectation ∅ {g | g ∈ F} d) : SOS.PseudoExpectation F d where
-  toLinearMap := P.toLinearMap
-  map_one := P.map_one
-  map_sq_nonneg s hs := by
-    simpa using P.map_sq_mul_prod_nonneg ∅ s (by simp) (by simpa using hs)
-  map_mul_eq_zero f hf q hq := P.map_mul_eq_zero f hf q hq
-
-/-- Equation-only `SOS.PseudoExpectation F d` and `Psatz.PseudoExpectation ∅ {g | g ∈ F} d` are
-equihabited. -/
-theorem exists_pseudoExpectation_psatz_iff {σ R : Type*} [CommRing R] [LinearOrder R]
-    {F : List (MvPolynomial σ R)} {d : ℕ} :
+private theorem exists_pseudoExpectation_psatz_iff {F : List (MvPolynomial σ ℝ)} {d : ℕ} :
     Nonempty (PseudoExpectation F d) ↔ Nonempty (Psatz.PseudoExpectation ∅ {g | g ∈ F} d) :=
   ⟨fun ⟨P⟩ => ⟨P.psatz⟩, fun ⟨P⟩ => ⟨P.sos⟩⟩
 
 /-- **General-domain closure duality (case `f = -1`) for `SOS` equation systems** (generalizing
 the hyperplane-separation step of [Barak and Steurer, lecture "The sos algorithm over general
-domains", Theorem 8, pp. 4–5][BarakSteurer2016]): over finitely many variables `σ`,
+domains" (§5.2), Theorem 8, pp. 4–5][BarakSteurer2016]): over finitely many variables `σ`,
 `SOS.PseudoExpectation F d` exists iff `-1` does not lie in the coefficient-wise closure of the
 degree-`≤ d` SoS cone. -/
 theorem exists_pseudoExpectation_iff_not_approx_refutable [Finite σ]
@@ -1016,14 +1008,15 @@ in the coefficient-wise closure of the degree-`≤ d` SoS cone. -/
 theorem forall_pseudoExpectation_apply_nonneg_iff [Finite σ]
     {F : List (MvPolynomial σ ℝ)} {d : ℕ}
     (hfeas : Nonempty (PseudoExpectation F d))
-    {p : MvPolynomial σ ℝ} (hp : p.totalDegree ≤ d) :
+    {p : MvPolynomial σ ℝ} :
     (∀ E : PseudoExpectation F d, 0 ≤ E.toLinearMap p) ↔
       ∀ ε : ℝ, 0 < ε →
         ∃ q ∈ Psatz.cone (∅ : Set (MvPolynomial σ ℝ)) {g | g ∈ F} d,
           ∀ m, |(p - q).coeff m| < ε := by
   have hiff := Psatz.forall_pseudoExpectation_apply_nonneg_iff
-    (exists_pseudoExpectation_psatz_iff.1 hfeas) hp
-  exact ⟨fun h => hiff.1 fun P => h P.sos, fun h E => by simpa using hiff.2 h E.psatz⟩
+    (exists_pseudoExpectation_psatz_iff.1 hfeas) (p := p)
+  exact ⟨fun h => hiff.1 fun P => by simpa using h P.sos,
+    fun h E => by simpa using hiff.2 h E.psatz⟩
 
 /-- **Squared-variable-bounded exact `SOS` refutation duality (every degree `d : ℕ`, even or odd):**
 if `C R - X v ^ 2` lies in the degree-`2` SoS cone of `F` for every `v : σ`, then
@@ -1039,8 +1032,9 @@ theorem exists_pseudoExpectation_iff_of_sq_bounded [Finite σ]
 /-- **Exact `SOS` refutation duality (`f = -1` case) on `{0, 1}^n`:** if `X v ^ 2 - X v ∈ F` for
 every variable `v : σ`, then in every degree `d : ℕ`, a degree-`d` pseudo-expectation exists iff
 `F` has no degree-`≤ d` SoS refutation (the refutation case matching `SumOfSquares.Basic`; compare
-[Barak and Steurer, lecture "Mathematical definitions", Theorem 19, p. 7][BarakSteurer2016] for
-arbitrary `f`). -/
+[Atserias and Hakoniemi, Section 5, p. 24:18][AtseriasHakoniemi2019] and [Barak and Steurer,
+lecture "Mathematical definitions" (§1.2), Theorem 19, pp. 8–9][BarakSteurer2016] for arbitrary
+`f`). -/
 theorem exists_pseudoExpectation_iff_of_boolAxioms [Finite σ]
     {F : List (MvPolynomial σ ℝ)} {d : ℕ}
     (hbool : ∀ v : σ, (X v ^ 2 - X v : MvPolynomial σ ℝ) ∈ F) :
@@ -1059,8 +1053,9 @@ theorem exists_pseudoExpectation_iff_of_boolAxioms [Finite σ]
 /-- **Exact `SOS` refutation duality (`f = -1` case) on `{±1}^n`:** if `X v ^ 2 - 1 ∈ F` for
 every variable `v : σ`, then in every degree `d : ℕ`, a degree-`d` pseudo-expectation exists iff
 `F` has no degree-`≤ d` SoS refutation (the refutation case matching `SumOfSquares.Basic`; compare
-[Barak and Steurer, lecture "Mathematical definitions", Theorem 19, p. 7][BarakSteurer2016] for
-arbitrary `f`). -/
+[Atserias and Hakoniemi, Section 5, p. 24:18][AtseriasHakoniemi2019] and [Barak and Steurer,
+lecture "Mathematical definitions" (§1.2), Theorem 19, pp. 8–9][BarakSteurer2016] for arbitrary
+`f`). -/
 theorem exists_pseudoExpectation_iff_of_pmOne [Finite σ]
     {F : List (MvPolynomial σ ℝ)} {d : ℕ}
     (hpm : ∀ v : σ, (X v ^ 2 - 1 : MvPolynomial σ ℝ) ∈ F) :
