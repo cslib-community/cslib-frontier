@@ -12,7 +12,7 @@ public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Probability.PMF.UniformSubset
 import Mathlib.Data.Fintype.CardEmbedding
 
 /-!
@@ -25,9 +25,10 @@ Laws connecting uniform permutations and uniform finite embeddings `T ↪ α`:
   (`uniformOfFintype_embedding_bind_perm_trans`).
 * Postcomposing any fixed embedding `e₀ : T ↪ α` with a uniform permutation `π : Equiv.Perm α` of
   its codomain yields `PMF.uniformOfFintype (T ↪ α)` (`uniformOfFintype_perm_map_trans`).
-* Taking the image `Finset.univ.map e` of a uniform embedding `e : Fin Q ↪ α` matches the uniform
-  `Q`-subset ratio over `(Finset.univ : Finset α).powersetCard Q`
-  (`toOuterMeasure_uniformOfFintype_embedding_map_image`).
+* Taking the image `Finset.univ.map e` of a uniform embedding `e : Fin Q ↪ α` is uniformly
+  distributed over `(Finset.univ : Finset α).powersetCard Q`
+  (`uniformOfFintype_embedding_map_image`), and its event probabilities equal the uniform
+  `Q`-subset ratio (`toOuterMeasure_uniformOfFintype_embedding_map_image`).
 
 ## Main results
 
@@ -35,6 +36,9 @@ Laws connecting uniform permutations and uniform finite embeddings `T ↪ α`:
   `T ↪ α` equals binding after precomposing with an independent uniform permutation of `T`.
 * `Cslib.Probability.PMF.uniformOfFintype_perm_map_trans`: postcomposing a fixed embedding
   `e₀ : T ↪ α` with a uniform permutation of `α` yields `PMF.uniformOfFintype (T ↪ α)`.
+* `Cslib.Probability.PMF.uniformOfFintype_embedding_map_image`: the `Finset.univ.map` pushforward
+  of `PMF.uniformOfFintype (Fin Q ↪ α)` equals
+  `PMF.uniformOfFinset ((Finset.univ : Finset α).powersetCard Q) _`.
 * `Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_embedding_map_image`: the `Finset.univ.map`
   image of a uniform embedding `Fin Q ↪ α` matches the uniform `Q`-subset ratio over
   `Finset.powersetCard Q`.
@@ -98,14 +102,14 @@ theorem uniformOfFintype_perm_map_trans {T α : Type*} [Finite T] [Finite α]
       (Or.inl (ENNReal.natCast_ne_top _)),
     mul_assoc, ENNReal.inv_mul_cancel hfac_ne0 (ENNReal.natCast_ne_top _), mul_one]
 
-/-- The image `Finset.univ.map e` of a uniform injection `e : Fin Q ↪ α` matches the uniform
-`Q`-subset ratio over `(Finset.univ : Finset α).powersetCard Q`. -/
-theorem toOuterMeasure_uniformOfFintype_embedding_map_image {α : Type*} [Fintype α]
-    {Q : ℕ} (hQ : Q ≤ Fintype.card α) (P : Finset α → Prop) [DecidablePred P] :
+/-- The `Finset.univ.map` image of a uniform injection `e : Fin Q ↪ α` is uniformly distributed
+over `(Finset.univ : Finset α).powersetCard Q`. -/
+theorem uniformOfFintype_embedding_map_image {α : Type*} [Fintype α]
+    {Q : ℕ} (hQ : Q ≤ Fintype.card α) :
     have : Nonempty (Fin Q ↪ α) := Function.Embedding.nonempty_of_card_le (by simpa using hQ)
-    ((PMF.uniformOfFintype (Fin Q ↪ α)).toOuterMeasure {e | P (Finset.univ.map e)}).toReal =
-      ((((Finset.univ : Finset α).powersetCard Q).filter P).card : ℝ) /
-        ((Fintype.card α).choose Q : ℝ) := by
+    (PMF.uniformOfFintype (Fin Q ↪ α)).map (fun e => Finset.univ.map e) =
+      PMF.uniformOfFinset ((Finset.univ : Finset α).powersetCard Q)
+        (Finset.powersetCard_nonempty.mpr (by simpa using hQ)) := by
   classical
   have : Nonempty (Fin Q ↪ α) := Function.Embedding.nonempty_of_card_le (by simpa using hQ)
   obtain ⟨e₀⟩ := ‹Nonempty (Fin Q ↪ α)›
@@ -118,37 +122,30 @@ theorem toOuterMeasure_uniformOfFintype_embedding_map_image {α : Type*} [Fintyp
     funext π
     ext y
     simp [s]
-  have hmass (U : Finset α) (hU : U ∈ (Finset.univ : Finset α).powersetCard Q) :
-      ((PMF.uniformOfFintype (Equiv.Perm α)).map (fun π : Equiv.Perm α => s.image (⇑π))) U =
-        (((Fintype.card α).choose Q : ℝ≥0∞))⁻¹ := by
-    have hUc : U.card = Q := (Finset.mem_powersetCard.mp hU).2
-    rw [uniformOfFintype_map_apply, Nat.card_eq_fintype_card, Fintype.card_subtype,
-      Equiv.Perm.card_filter_image_eq, hs, hUc, ite_eq_left rfl, Fintype.card_perm,
-      ← Nat.choose_mul_factorial_mul_factorial hQ, mul_assoc, ENNReal.div_eq_inv_mul]
-    rw [Nat.cast_mul (m := (Fintype.card α).choose Q),
-      ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr (Nat.choose_pos hQ).ne'))
-        (Or.inl (ENNReal.natCast_ne_top _)),
-      mul_assoc, ENNReal.inv_mul_cancel
-        (Nat.cast_ne_zero.mpr (mul_ne_zero (Nat.factorial_ne_zero Q) (Nat.factorial_ne_zero _)))
-        (ENNReal.natCast_ne_top _),
-      mul_one]
-  have hmeas :
-      (PMF.uniformOfFintype (Fin Q ↪ α)).toOuterMeasure {e | P (Finset.univ.map e)} =
-        ∑ U ∈ ((Finset.univ : Finset α).powersetCard Q).filter P,
-          (((Fintype.card α).choose Q : ℝ≥0∞))⁻¹ := by
-    have hpre : {e : Fin Q ↪ α | P (Finset.univ.map e)} =
-        (fun e : Fin Q ↪ α => Finset.univ.map e) ⁻¹'
-          {U | U ∈ (Finset.univ : Finset α).powersetCard Q ∧ P U} := by
-      ext e
-      simp [Finset.mem_powersetCard]
-    rw [hpre, ← PMF.toOuterMeasure_map_apply, hlaw, PMF.toOuterMeasure_apply, tsum_fintype]
-    simp only [Set.indicator_apply, Set.mem_ofPred_eq, ← Finset.sum_filter]
-    refine Finset.sum_congr (by
-      ext U
-      simp) fun U hU => hmass U (Finset.mem_filter.mp hU).1
   dsimp only
-  rw [hmeas, Finset.sum_const, nsmul_eq_mul]
-  ennreal_to_real
-  rw [div_eq_mul_inv]
+  rw [hlaw]
+  refine pmf_eq_uniformOfFinset_of_ite_const _
+    (c := ((Q ! * (Fintype.card α - Q)! : ℕ) : ℝ≥0∞) / (Fintype.card (Equiv.Perm α) : ℝ≥0∞))
+    fun U => ?_
+  rw [uniformOfFintype_map_apply, Nat.card_eq_fintype_card, Fintype.card_subtype,
+    Equiv.Perm.card_filter_image_eq, hs]
+  by_cases hU : U.card = Q <;> simp [Finset.mem_powersetCard, hU, Ne.symm]
+
+/-- The image `Finset.univ.map e` of a uniform injection `e : Fin Q ↪ α` matches the uniform
+`Q`-subset ratio over `(Finset.univ : Finset α).powersetCard Q`. -/
+theorem toOuterMeasure_uniformOfFintype_embedding_map_image {α : Type*} [Fintype α]
+    {Q : ℕ} (hQ : Q ≤ Fintype.card α) (P : Finset α → Prop) [DecidablePred P] :
+    have : Nonempty (Fin Q ↪ α) := Function.Embedding.nonempty_of_card_le (by simpa using hQ)
+    ((PMF.uniformOfFintype (Fin Q ↪ α)).toOuterMeasure {e | P (Finset.univ.map e)}).toReal =
+      ((((Finset.univ : Finset α).powersetCard Q).filter P).card : ℝ) /
+        ((Fintype.card α).choose Q : ℝ) := by
+  classical
+  have : Nonempty (Fin Q ↪ α) := Function.Embedding.nonempty_of_card_le (by simpa using hQ)
+  dsimp only
+  change ((PMF.uniformOfFintype (Fin Q ↪ α)).toOuterMeasure
+    ((fun e : Fin Q ↪ α => Finset.univ.map e) ⁻¹' {U | P U})).toReal = _
+  rw [← PMF.toOuterMeasure_map_apply, uniformOfFintype_embedding_map_image hQ,
+    toOuterMeasure_uniformOfFinset_toReal]
+  simp [Finset.card_powersetCard]
 
 end Cslib.Probability.PMF

@@ -340,7 +340,7 @@ private def allFourQueries : Fin 4 ↪ Fin 2 × Fin 2 :=
 
 /-- Exponential threshold Theorem C.3 witness (`Q = 2`, `M₁ = 8`, `M₂ = 7`, `κ = 2`): under a
 uniform random database-index permutation of `Fin 2 × Fin 2`, failure probability is at most
-`Real.exp (-2) < 1`. -/
+`Real.exp (-2)`. -/
 example :
     ((ProbComp.eval (do
       let π ← ProbComp.uniform (Equiv.Perm (Fin 2 × Fin 2))
