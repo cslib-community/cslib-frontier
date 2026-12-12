@@ -5701,6 +5701,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Privat
 public import CslibFrontier.Foundations.Relation.Acyclic
 public import CslibFrontier.DataStructure.WordRAM.Randomized.ObliviousSequence
 public import CslibFrontier.Algorithms.LinearAlgebra.SmallGainCertificate
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.PrattB2ToDeMorganCompiler
 public import CslibFrontier.Foundations.Algebra.Polynomial.LagrangeInversion
 public import CslibFrontier.Logics.Propositional.CNF.Planar.DirectedWire
 public import CslibFrontier.Foundations.Data.Int.Order
@@ -6310,6 +6311,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ParityP.Closure
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.InteractionResources
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
 public import CslibFrontier.Computability.Communication.MerlinArthur.Defs
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.B2Core
 public import CslibFrontier.Computability.Kolmogorov.SingleTape
 public import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CoordinateSelection
