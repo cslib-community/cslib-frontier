@@ -30,8 +30,8 @@ gives the coverage objective of `BuildSeedSet` in [BorgsBrautbarChayesLucier2016
 ## Main results
 
 * `IndependentCascadeModel.influence_eq_card_mul_rr_hit` proves Observation 3.2.
-* `submodularGreedy_rrCoverage_succ` identifies each greedy choice as a vertex
-  of maximum residual degree.
+* `submodularGreedy_rrCoverage_succ` shows that greedy maximizes residual degree
+  among the remaining candidates in the input list.
 * `submodularGreedy_rrCoverage_spec` gives the size and deterministic coverage
   guarantee for the selected seeds.
 
@@ -100,13 +100,14 @@ variable [DecidableEq ι]
 
 /-- Unit-weight coverage on sample indices. Taking `ι = Fin θ` models a sequence of
 `θ` samples, without any restriction on how they were generated. -/
-@[expose] noncomputable def rrCoverage : Finset V → ℝ :=
+noncomputable def rrCoverage : Finset V → ℝ :=
   weightedCoverage (fun v => univ.filter fun i => v ∈ R i) (fun _ => 1)
 
 /-- Every hit counts once per index, even when several samples are equal. -/
 theorem rrCoverage_eq_card_filter (S : Finset V) :
     rrCoverage R S = (#{i | (S ∩ R i).Nonempty} : ℝ) := by
-  simp only [rrCoverage, weightedCoverage, sum_const, nsmul_eq_mul, mul_one, Nat.cast_inj]
+  unfold rrCoverage
+  simp only [weightedCoverage, sum_const, nsmul_eq_mul, mul_one, Nat.cast_inj]
   congr 1
   ext i
   simp [Finset.Nonempty]
@@ -119,12 +120,13 @@ theorem marginalGain_rrCoverage (S : Finset V) (v : V) :
     ext i
     simp [A, disjoint_left]
   rw [marginalGain, sub_eq_iff_eq_add, rrResidualDegree, ← h]
-  simpa [rrCoverage, weightedCoverage, A] using
+  unfold rrCoverage
+  simpa [weightedCoverage, A] using
     congrArg (Nat.cast : ℕ → ℝ) (card_sdiff_add_card (A v) (S.biUnion A)).symm
 
-/-- At every round with a remaining candidate, greedy coverage makes a valid
-`BuildSeedSet` choice ([BorgsBrautbarChayesLucier2016], Algorithm 1, p. 6).
-The scan resolves ties, including when every residual degree is zero. -/
+/-- Greedy selects a vertex of maximum residual degree among the remaining candidates in `xs`,
+even when all degrees are zero. When `xs` contains every vertex, this is a valid
+`BuildSeedSet` choice ([BorgsBrautbarChayesLucier2016], Algorithm 1, p. 6). -/
 theorem submodularGreedy_rrCoverage_succ (xs : List V) {k : ℕ} (hk : k < xs.toFinset.card) :
     let S := submodularGreedy (rrCoverage R) xs k
     ∃ v ∈ xs, v ∉ S ∧ submodularGreedy (rrCoverage R) xs (k + 1) = insert v S ∧
