@@ -44,7 +44,7 @@ separation, incomparability, and non-closure theorems over arbitrary alphabets.
   * `Cslib.ContextualGrammar.finite_language_external_of_finite_selectors`,
     `Cslib.IsContextualLanguage.external_finite_iff`: external contextual grammars with finite
     selectors generate exactly the finite languages (`ECC(FIN) = FIN`).
-* **Regularity vs. contextual families (`REG` vs. `EC`, `IC`, `ECC`, `ICC(FIN)`):**
+* **Regularity vs. contextual families (REG vs. EC, IC, ECC, ICC(FIN)):**
   * `Cslib.Language.not_isRegular_balancedPower`,
     `Cslib.Language.isContextualLanguage_external_withoutChoice_balancedPower`,
     `Cslib.Language.isContextualLanguage_internal_finite_balancedPower`: `{aⁿ bⁿ | n ≥ 1}` is
@@ -66,11 +66,11 @@ separation, incomparability, and non-closure theorems over arbitrary alphabets.
     lies in `IC \ (REG ∪ EC)`.
   * `Cslib.Language.isContextualLanguage_external_regular_positivePower_add_balancedPower`,
     `Cslib.Language.not_isContextualLanguage_internal_positivePower_add_balancedPower`:
-    `a⁺ ∪ {aⁿ bⁿ | n ≥ 1} ∈ ECC(REG) \ ICC`, separating `ECC(REG)`/`ECC` from `ICC(REG)`/`ICC`.
+    `a⁺ ∪ {aⁿ bⁿ | n ≥ 1} ∈ ECC(REG) \ ICC`, separating ECC(REG)/ECC from ICC(REG)/ICC.
 * **Non-closure under union:**
-  * `Cslib.Language.not_isContextualLanguage_withoutChoice_positivePower_add`: neither `EC` nor
-    `IC` is closed under union (`a⁺` and `b⁺` lie in both, while `a⁺ ∪ b⁺` lies in neither).
-  * `a⁺ ∪ {aⁿ bⁿ | n ≥ 1} ∉ ICC` shows `ICC(FIN)`, `ICC(REG)`, and `ICC` are not closed under
+  * `Cslib.Language.not_isContextualLanguage_withoutChoice_positivePower_add`: neither EC nor
+    IC is closed under union (`a⁺` and `b⁺` lie in both, while `a⁺ ∪ b⁺` lies in neither).
+  * `a⁺ ∪ {aⁿ bⁿ | n ≥ 1} ∉ ICC` shows ICC(FIN), ICC(REG), and ICC are not closed under
     union.
 * **Bounded-step gap obstruction:**
   * `Cslib.Language.not_isContextualLanguage_powTwoPower`: `{a^(2ⁿ) | n ≥ 0} ∉ ECC ∪ ICC`.

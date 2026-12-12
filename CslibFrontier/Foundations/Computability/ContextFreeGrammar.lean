@@ -13,7 +13,6 @@ public import Cslib.Foundations.Relation.RelatesInSteps
 public import Mathlib.Computability.ContextFreeGrammar
 public import Mathlib.Data.Set.Countable
 import Cslib.Foundations.Relation.Termination
-import Mathlib.Data.Finset.Union
 
 /-!
 # Derivations from concatenations and from single nonterminals
