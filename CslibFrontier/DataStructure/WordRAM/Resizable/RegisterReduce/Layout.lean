@@ -146,6 +146,16 @@ abbrev resInitOverhead (r_ds : ℕ) : ℕ :=
   mem := (decodePhys base r_ds z.toData).mem
   frontier := z.frontier - (r_ds + 1)
 
+/-- Decoding a bounded physical state whose frontier covers `[base, base + r_ds + 1)` yields a
+`w`-bounded virtual state. -/
+theorem decodeRPhys_bounded {r_phys w base r_ds : ℕ} {z : RData r_phys}
+    (hz : z.Bounded w) (hge : base + (r_ds + 1) ≤ z.frontier) :
+    (decodeRPhys base r_ds z).Bounded w := by
+  refine ⟨decodePhys_bounded hz.1, hz.frontier_fits.of_le (Nat.sub_le _ _), fun a ha => ?_⟩
+  simp only [decodeRPhys, decodePhys] at ha ⊢
+  rw [shiftAddr_ge (by omega)]
+  exact hz.zero_above (by omega)
+
 section ResRepDef
 
 variable {r_phys : ℕ}
@@ -189,15 +199,6 @@ theorem frontier_le {bound : ℕ} (hr : ResRep base r_ds pBase w z)
   simp only [decodeRPhys] at hlo hhi
   exact ⟨by omega, by omega, hr.base_eq⟩
 
-/-- Decoding a bounded physical state whose frontier covers `[base, base + r_ds + 1)` yields a
-`w`-bounded virtual state. -/
-theorem decodeRPhys_bounded (hz : z.Bounded w) (hge : base + (r_ds + 1) ≤ z.frontier) :
-    (decodeRPhys base r_ds z).Bounded w := by
-  refine ⟨decodePhys_bounded hz.1, hz.frontier_fits.of_le (Nat.sub_le _ _), fun a ha => ?_⟩
-  simp only [decodeRPhys, decodePhys] at ha ⊢
-  rw [shiftAddr_ge (by omega)]
-  exact hz.zero_above (by omega)
-
 /-- `ResRep` is preserved across any bounded state `z'` agreeing with `z` on `pBase`, `frontier`,
 and live memory `[base, z.frontier)`. -/
 theorem of_agree (hr : ResRep base r_ds pBase w z)
@@ -216,11 +217,6 @@ theorem decoded_regs_eq (hr : ResRep base r_ds pBase w z)
     (decodeRPhys base r_ds z').regs i = (decodeRPhys base r_ds z).regs i := by
   have hge := hr.base_add_slots_le hlo
   exact hmem (base + 1 + i.val) (by omega) (by omega)
-
-/-- Agreement on `frontier` implies agreement on the decoded virtual frontier. -/
-theorem decoded_frontier_eq (hfr : z'.frontier = z.frontier) :
-    (decodeRPhys base r_ds z').frontier = (decodeRPhys base r_ds z).frontier := by
-  simp [decodeRPhys, hfr]
 
 /-- Agreement on `[base, z.frontier)` implies agreement on decoded virtual memory in
 `[base, (decodeRPhys base r_ds z).frontier)`. -/
@@ -358,12 +354,6 @@ registers `initRegs` and virtual post-operation state `y`. -/
   have hd :=
     decodePhys_exitData base res0 res1 (resIndexedOut k_init k_in outRegs) initRegs y.toData
   exact RData.ext (congrArg Data.regs hd) (congrArg Data.mem hd) (Nat.add_sub_cancel _ _)
-
-/-- The frontier of `resExitRData` shifts `y.frontier` by `+ (r_ds + 1)`. -/
-@[simp] theorem resExitRData_frontier {r_ds : ℕ} (k_init k_in : ℕ) (base : ℕ)
-    (outRegs : List (Fin r_ds))
-    (initRegs : Fin (resPhysRegs k_init k_in outRegs.length) → ℕ) (y : RData r_ds) :
-    (resExitRData k_init k_in base outRegs initRegs y).frontier = y.frontier + (r_ds + 1) := rfl
 
 /-- Below `base`, `resExitRData` preserves caller memory verbatim. -/
 theorem resExitRData_mem_lt {r_ds : ℕ} (k_init k_in : ℕ) (base : ℕ) (outRegs : List (Fin r_ds))

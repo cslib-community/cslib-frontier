@@ -224,7 +224,7 @@ private theorem lift_rexecSteps {Latent : Type z} (φ : exactAdditive.Simulates 
       have hprep_rep := hr1.prepare φ P inRegs outRegs (encodePhys ip encode) o harg_fits
       rw [← entryVirtRData_prepare φ P inRegs outRegs hin_cov hin_only encode base o t'.data] at hex
       obtain ⟨hw, hfr_supp⟩ := reduceResizableSubroutineCode_code_dist φ hArity inRegs outRegs
-        hprep_rep hge hfit' (fun _ h₁ _ h₂ heq =>
+        hprep_rep.base_eq hge hfit' (fun _ h₁ _ h₂ heq =>
           resPrepare_in_agree φ P inRegs outRegs encode o t'.data h₁ h₂ heq) hex
       refine ⟨hr1.bounded, harg_fits, hprep_rep.bounded, ?_, fun q' hq' => ?_⟩
       · rw [← Nat.add_assoc]
@@ -284,9 +284,7 @@ private theorem obliv_init_exec (φ : exactAdditive.Simulates B)
   obtain ⟨ν₀, hnu_ex, hinv, hcal⟩ := hinit_above (initVirtRData_bounded P params hx₀ hfr₀ hpar)
     rfl (initVirtRData_params P base params x₀.mem) (by fits)
   obtain ⟨hex, hreps⟩ := reduceResizableSubroutineCode_initCode_dist φ hArity inRegs outRegs
-    hx₀ hfr₀ hpar hfit ν₀ LatentState.data hnu_ex fun t ht =>
-      let ⟨hlo, hhi, _⟩ := C.frontier_le hinv t ht
-      ⟨C.bounded hinv t ht, hlo, hhi⟩
+    hx₀ hfr₀ hpar hfit ν₀ LatentState.data hnu_ex fun t ht => C.bounded hinv t ht
   refine ⟨ν₀.map fun t => ⟨t.latent, liftInitRData base x₀.regs t.data⟩,
     by simpa only [PMF.map_comp, Function.comp_def] using hex, ⟨fun t' ht' => ?_, ?_⟩,
     fun t' ht' addr hlt => ?_⟩

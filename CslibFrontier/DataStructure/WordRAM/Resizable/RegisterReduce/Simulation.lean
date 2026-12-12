@@ -437,7 +437,7 @@ private theorem initPrologue_exec {B : Basis} {r_ds k_init k_in k_out w L_peak b
 private theorem parkArgs_exec {B : Basis} {r_ds k_init w base L_peak : ℕ}
     (φ : exactAdditive.Simulates B) (inRegs outRegs : List (Fin r_ds))
     {z : RData (resPhysRegs k_init inRegs.length outRegs.length)}
-    (hrep : ResRep base r_ds resBase w z) (hge : base + (r_ds + 1) ≤ z.frontier)
+    (hb : z.regs resBase = base) (hge : base + (r_ds + 1) ≤ z.frontier)
     (hfr_le : (entryVirtRData base (resIndexedIn k_init outRegs.length inRegs) z).frontier ≤ L_peak)
     (hfit : Fits w (L_peak + (r_ds + 1)))
     (hagree : ∀ q₁ ∈ resIndexedIn k_init outRegs.length inRegs,
@@ -456,7 +456,7 @@ private theorem parkArgs_exec {B : Basis} {r_ds k_init w base L_peak : ℕ}
   have h1 := RDemonicExec.of_execBoundedExact (B := B) (L := base + (r_ds + 1)) (x := z)
     (L_peak := L_peak + (r_ds + 1)) (by omega) hge
     (parkPairs_execBoundedExact φ res0_ne_res1 res0_ne_resBase res1_ne_resBase hfit_slot le_rfl
-      (resIndexedIn k_init outRegs.length inRegs) z.toData hrep.base_eq hagree)
+      (resIndexedIn k_init outRegs.length inRegs) z.toData hb hagree)
   have hlen : (resIndexedIn k_init outRegs.length inRegs).length = inRegs.length := by
     simp [resIndexedIn]
   rw [hlen] at h1
@@ -509,7 +509,7 @@ theorem reduceResizableSubroutineCode_initCode_demonic {bound initTime : ℕ}
     (hfit : Fits w (base + (bound + (r_ds + 1))))
     (hy_exec : RDemonicExecAbove w base (base + bound) P.initCode
       (initVirtRData P base params x₀.mem) initTime (· = y))
-    (hyb : y.Bounded w) (hylo : base ≤ y.frontier) (hyhi : y.frontier ≤ base + bound) :
+    (hyb : y.Bounded w) :
     RDemonicExec w (base + (bound + (r_ds + 1)))
       (reduceResizableSubroutineCode φ P inRegs outRegs).initCode x₀
       (resInitOverhead r_ds + dilation * initTime) (· = liftInitRData base x₀.regs y) ∧
@@ -523,6 +523,8 @@ theorem reduceResizableSubroutineCode_initCode_demonic {bound initTime : ℕ}
     simpa only [Nat.add_assoc] using hfit
   have hmid0 := compileRCode_rDemonicExecAbove φ hArity (off := 1) (slots := r_ds + 1) (door := 0)
     (by omega) hfit' hy_exec le_rfl
+  obtain ⟨_, ⟨_, hy0, hylo, hyhi, _⟩, _⟩ := hmid0.exists_post_frontier_le
+  rw [hy0] at hylo hyhi
   rw [← coreMap_rcomap_clear res0_ne_res1 res0_ne_resBase res1_ne_resBase
     (by simp [rInit] : rInit resBase = base) xV] at hmid0
   have hmid : RDemonicExec w (base + (bound + (r_ds + 1)))
@@ -550,8 +552,7 @@ theorem reduceResizableSubroutineCode_initCode_dist {bound : ℕ}
     (ν₀ : PMF α) (getData : α → RData r_ds)
     (hnu_ex : ExecRCodeDistAbove w base P.initCode (initVirtRData P base params x₀.mem)
       (ν₀.map getData) T_init (base + bound))
-    (hsupp : ∀ a ∈ ν₀.support, (getData a).Bounded w ∧ base ≤ (getData a).frontier ∧
-      (getData a).frontier ≤ base + bound) :
+    (hsupp : ∀ a ∈ ν₀.support, (getData a).Bounded w) :
     ExecRCodeDist w (reduceResizableSubroutineCode φ P inRegs outRegs).initCode x₀
       (ν₀.map fun a => liftInitRData base x₀.regs (getData a))
       ((resInitOverhead r_ds : ℝ≥0∞) + (dilation : ℝ≥0∞) * T_init)
@@ -568,7 +569,7 @@ theorem reduceResizableSubroutineCode_initCode_dist {bound : ℕ}
       (L_peak := base + (bound + (r_ds + 1))) (by omega) (by fits))
   have hfit' : Fits w (base + bound + (r_ds + 1)) := by
     simpa only [Nat.add_assoc] using hfit
-  obtain ⟨hmid0, _⟩ := compileRCode_execRCodeDistAbove φ hArity (off := 1) (slots := r_ds + 1)
+  obtain ⟨hmid0, hsup⟩ := compileRCode_execRCodeDistAbove φ hArity (off := 1) (slots := r_ds + 1)
     (door := 0) (by omega) hfit' hnu_ex le_rfl
   rw [← coreMap_rcomap_clear res0_ne_res1 res0_ne_resBase res1_ne_resBase
     (by simp [rInit] : rInit resBase = base) xV] at hmid0
@@ -579,14 +580,14 @@ theorem reduceResizableSubroutineCode_initCode_dist {bound : ℕ}
     simp only [PMF.map_comp, Function.comp_def]
     exact congrArg (ν₀.map ·) (funext fun a => coreMap_rextend_clear res0_ne_res1 res0_ne_resBase
       res1_ne_resBase (by simp [rInit]) _ _ (getData a))
-  · obtain ⟨hb, hlo, hhi⟩ := hsupp a ha
-    exact liftInitRData_resRep hx₀ hb hlo (by fits)
+  · obtain ⟨hlo, hhi⟩ := hsup (getData a) ((PMF.mem_support_map_iff ..).mpr ⟨a, ha, rfl⟩)
+    exact liftInitRData_resRep hx₀ (hsupp a ha) hlo (by fits)
 
 /-- Deterministic simulation theorem for `(reduceResizableSubroutineCode φ P inRegs outRegs).code`.
 -/
 theorem reduceResizableSubroutineCode_code_demonic {L_peak n : ℕ}
     {z : RData (resPhysRegs k_init inRegs.length outRegs.length)} {y : RData r_ds}
-    (hrep : ResRep base r_ds resBase w z)
+    (hb : z.regs resBase = base)
     (hge : base + (r_ds + 1) ≤ z.frontier)
     (hfit : Fits w (L_peak + (r_ds + 1)))
     (hagree : ∀ q₁ ∈ resIndexedIn k_init outRegs.length inRegs,
@@ -603,11 +604,11 @@ theorem reduceResizableSubroutineCode_code_demonic {L_peak n : ℕ}
   have hxV_fr : base ≤ xV.frontier := by
     simp only [xV, entryVirtRData, decodeRPhys]
     omega
-  have h1 := parkArgs_exec (B := B) φ inRegs outRegs hrep hge h.toRDemonicExec.frontier_le hfit
+  have h1 := parkArgs_exec (B := B) φ inRegs outRegs hb hge h.toRDemonicExec.frontier_le hfit
     hagree
   have hmid0 := compileRCode_rDemonicExecAbove φ hArity (off := 1) (slots := r_ds + 1) (door := 0)
     (by omega) hfit h hxV_fr
-  rw [← coreMap_rcomap_clear res0_ne_res1 res0_ne_resBase res1_ne_resBase hrep.base_eq xV] at hmid0
+  rw [← coreMap_rcomap_clear res0_ne_res1 res0_ne_resBase res1_ne_resBase hb xV] at hmid0
   have hmid : RDemonicExec w (L_peak + (r_ds + 1))
       ((compileRCode φ 1 (r_ds + 1) P.code).rename (coreMap res0 res1 resBase))
       ⟨clearCoreRegs res0 res1 z.regs, embMem base 1 (r_ds + 1) 0 xV.toData,
@@ -617,10 +618,10 @@ theorem reduceResizableSubroutineCode_code_demonic {L_peak n : ℕ}
     refine (hmid0.rename (coreMap_injective res0_ne_res1 res0_ne_resBase res1_ne_resBase)).mono
       le_rfl ?_
     rintro _ ⟨_, ⟨y', rfl, hby, hLy, rfl⟩, rfl⟩
-    exact ⟨coreMap_rextend_clear res0_ne_res1 res0_ne_resBase res1_ne_resBase hrep.base_eq _ _ y',
+    exact ⟨coreMap_rextend_clear res0_ne_res1 res0_ne_resBase res1_ne_resBase hb _ _ y',
       hby, hLy⟩
   obtain ⟨_, ⟨_, hby, hLy⟩, _⟩ := hmid.exists_post_frontier_le
-  have h3 := unparkOutputs_exec (B := B) φ inRegs outRegs hrep.base_eq hfit hby hLy
+  have h3 := unparkOutputs_exec (B := B) φ inRegs outRegs hb hfit hby hLy
   refine ⟨(h1.seq_eq ((hmid.mono le_rfl fun _ hu => hu.1).seq_eq h3)).mono ?_ fun _ h => h,
     hby, hLy⟩
   simp only [callOverhead]
@@ -630,7 +631,7 @@ theorem reduceResizableSubroutineCode_code_demonic {L_peak n : ℕ}
 -/
 theorem reduceResizableSubroutineCode_code_dist {L_peak : ℕ}
     {z : RData (resPhysRegs k_init inRegs.length outRegs.length)} {μ : PMF (RData r_ds)}
-    {T : ℝ≥0∞} (hrep : ResRep base r_ds resBase w z)
+    {T : ℝ≥0∞} (hb : z.regs resBase = base)
     (hge : base + (r_ds + 1) ≤ z.frontier)
     (hfit : Fits w (L_peak + (r_ds + 1)))
     (hagree : ∀ q₁ ∈ resIndexedIn k_init outRegs.length inRegs,
@@ -649,10 +650,10 @@ theorem reduceResizableSubroutineCode_code_dist {L_peak : ℕ}
     simp only [xV, entryVirtRData, decodeRPhys]
     omega
   have h1 := ExecRCodeDist.of_demonicExec
-    (parkArgs_exec (B := B) φ inRegs outRegs hrep hge h.toExecRCodeDist.frontier_le hfit hagree)
+    (parkArgs_exec (B := B) φ inRegs outRegs hb hge h.toExecRCodeDist.frontier_le hfit hagree)
   obtain ⟨hmid0, hsup⟩ := compileRCode_execRCodeDistAbove φ hArity (off := 1) (slots := r_ds + 1)
     (door := 0) (by omega) hfit h hxV_fr
-  rw [← coreMap_rcomap_clear res0_ne_res1 res0_ne_resBase res1_ne_resBase hrep.base_eq xV] at hmid0
+  rw [← coreMap_rcomap_clear res0_ne_res1 res0_ne_resBase res1_ne_resBase hb xV] at hmid0
   let midOf (y : RData r_ds) : RData (resPhysRegs k_init inRegs.length outRegs.length) :=
     ⟨clearCoreRegs res0 res1 z.regs, embMem base 1 (r_ds + 1) 0 y.toData, y.frontier + (r_ds + 1)⟩
   have hmid_inj : Function.Injective midOf := fun y₁ y₂ heq => by
@@ -669,7 +670,7 @@ theorem reduceResizableSubroutineCode_code_dist {L_peak : ℕ}
       (coreMap_injective res0_ne_res1 res0_ne_resBase res1_ne_resBase) hmid0).congr_dist ?_ le_rfl
     rw [PMF.map_comp]
     exact congrArg (μ.map ·) (funext fun y =>
-      coreMap_rextend_clear res0_ne_res1 res0_ne_resBase res1_ne_resBase hrep.base_eq _ _ y)
+      coreMap_rextend_clear res0_ne_res1 res0_ne_resBase res1_ne_resBase hb _ _ y)
   let μ3 := Function.extend midOf
     (fun y => PMF.pure (resExitRData k_init inRegs.length base outRegs z.regs y)) PMF.pure
   have h3 : ∀ u ∈ (μ.map midOf).support,
@@ -682,7 +683,7 @@ theorem reduceResizableSubroutineCode_code_dist {L_peak : ℕ}
     dsimp only [μ3]
     rw [hmid_inj.extend_apply ..]
     exact ExecRCodeDist.of_demonicExec
-      (unparkOutputs_exec (B := B) φ inRegs outRegs hrep.base_eq hfit hby hLy)
+      (unparkOutputs_exec (B := B) φ inRegs outRegs hb hfit hby hLy)
   refine ⟨(h1.seq_pure (hmid.seq_const h3 (fun _ _ => le_rfl))).congr_dist ?_ ?_, hsup⟩
   · rw [PMF.bind_map, ← PMF.bind_pure_comp]
     exact Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun y _ => by
