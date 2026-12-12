@@ -238,33 +238,41 @@ private partial def bound (e : Expr) : BoundM Bound := do
         ← natInst ``Preorder, f, g, s, none, h]
       return ⟨val, some (← mkExpectedTypeHint proof (natLE e val))⟩
   | Finset.sup α ι instSup instBot s f =>
-    let b ← boundTerm e
-    if b.proof?.isSome || !α.isConstOf ``Nat || e.occurs (← read).target then return b
-    let supBound ← attempt do
-      let (val, h) ← boundUnder `j ι fun j => f.beta #[j]
-      let hmem ← withLocalDeclD `j ι fun j => do
-        withLocalDeclD `hj (← mkAppM ``Membership.mem #[s, j]) fun hj =>
-          mkLambdaFVars #[j, hj] (h.beta #[j])
-      let proof ← mkAppOptM ``Finset.sup_le #[α, ι, instSup, instBot, s, f, val, hmem]
-      return (val, ← mkExpectedTypeHint proof (natLE e val))
-    return match supBound with
-      | some (val, proof) => ⟨val, some proof⟩
-      | none => b
+    boundFinsetSup e α ι instSup instBot s f
   | List.sum α _ _ xs =>
-    let b ← boundTerm e
-    if b.proof?.isSome || !α.isConstOf ``Nat || e.occurs (← read).target then return b
-    let_expr List.map β _ f l := xs | return b
-    let listBound ← attempt do
-      withLocalDeclD `a β fun a => do
-        withLocalDeclD `ha (← mkAppM ``Membership.mem #[l, a]) fun ha => do
-          let e' := f.beta #[a]
-          let ba ← bound e'
-          if ba.val.containsFVar ha.fvarId! then throwError "depends on membership proof"
-          checkUniform #[a] e' ba.val
-          let h ← mkLambdaFVars #[a, ha] ba.proof
-          Bound.ofProof (← mkAppOptM ``sum_map_le_length_mul #[β, l, f, ba.val, h])
-    return listBound.getD b
+    boundListSum e α xs
   | _ => boundTerm e
+
+/-- Bound `Finset.sup s f` uniformly over `j : ι` when no direct term bound applies. -/
+private partial def boundFinsetSup (e α ι instSup instBot s f : Expr) : BoundM Bound := do
+  let b ← boundTerm e
+  if b.proof?.isSome || !α.isConstOf ``Nat || e.occurs (← read).target then return b
+  let supBound ← attempt do
+    let (val, h) ← boundUnder `j ι fun j => f.beta #[j]
+    let hmem ← withLocalDeclD `j ι fun j => do
+      withLocalDeclD `hj (← mkAppM ``Membership.mem #[s, j]) fun hj =>
+        mkLambdaFVars #[j, hj] (h.beta #[j])
+    let proof ← mkAppOptM ``Finset.sup_le #[α, ι, instSup, instBot, s, f, val, hmem]
+    return (val, ← mkExpectedTypeHint proof (natLE e val))
+  return match supBound with
+    | some (val, proof) => ⟨val, some proof⟩
+    | none => b
+
+/-- Bound `(l.map f).sum` uniformly over `a ∈ l` when no direct term bound applies. -/
+private partial def boundListSum (e α xs : Expr) : BoundM Bound := do
+  let b ← boundTerm e
+  if b.proof?.isSome || !α.isConstOf ``Nat || e.occurs (← read).target then return b
+  let_expr List.map β _ f l := xs | return b
+  let listBound ← attempt do
+    withLocalDeclD `a β fun a => do
+      withLocalDeclD `ha (← mkAppM ``Membership.mem #[l, a]) fun ha => do
+        let e' := f.beta #[a]
+        let ba ← bound e'
+        if ba.val.containsFVar ha.fvarId! then throwError "depends on membership proof"
+        checkUniform #[a] e' ba.val
+        let h ← mkLambdaFVars #[a, ha] ba.proof
+        Bound.ofProof (← mkAppOptM ``sum_map_le_length_mul #[β, l, f, ba.val, h])
+  return listBound.getD b
 
 /-- Bound an operation by the same operation on bounds of its arguments `a` and `b`, by the
 monotonicity lemma `rule`. -/
@@ -335,6 +343,28 @@ private partial def pushConditional? (e : Expr) : BoundM (Option Bound) := do
     return some (← Bound.ofEq e (← mkExpectedTypeHint eq (← mkEq e e')) (← bound e'))
   return none
 
+/-- Try to prove a side obligation `∀ a ∈ List.ofFn f, lhs a ≤ ?rhs` uniformly by substituting
+`a := f j` for `j : Fin n`. -/
+private partial def tryUniformOfFnBound? (goal : MVarId) (js : Array Expr) (lhs rhs : Expr) :
+    BoundM Bool := do
+  unless js.size == 2 do return false
+  let a := js[0]!
+  let ha := js[1]!
+  let haType ← instantiateMVars (← inferType ha)
+  let_expr Membership.mem _ _ _ list elem := haType | return false
+  unless elem == a do return false
+  let list ← instantiateMVars list
+  let_expr List.ofFn _ n f := list | return false
+  let (val, hfin) ← withLocalDeclD `j (mkApp (mkConst ``Fin) n) fun j => do
+    let lhs' := lhs.replaceFVar a (f.beta #[j])
+    let b ← bound lhs'
+    checkUniform #[j] lhs' b.val
+    return (b.val, ← mkLambdaFVars #[j] b.proof)
+  rhs.mvarId!.assign val
+  let P ← mkLambdaFVars #[a] (natLE lhs val)
+  goal.assign (← mkAppOptM ``forall_mem_ofFn #[none, n, f, P, hfin])
+  return true
+
 /-- Use `proof` of `∀ xs, lhs ≤ rhs` or `∀ xs, lhs = rhs` on `e` if `lhs` matches it. A hypothesis
 `∀ j, m j ≤ ?D` or `∀ x ∈ List.ofFn f, m x ≤ ?D` whose bound `?D` the match leaves open is proved
 by bounding `m` uniformly in the index; any other hypothesis must be a local hypothesis. Returns
@@ -353,30 +383,7 @@ private partial def applyBound (proof e : Expr) : BoundM (Expr × Expr) := do
       let uniform ← forallTelescope type fun js body => do
         let some (lhs, rhs, false) := boundSides? body | return false
         unless rhs.isMVar do return false
-        -- `∀ a ∈ List.ofFn f, m a ≤ ?D`: substitute `a := f j` and bound uniformly in `j`.
-        if js.size == 2 then
-          let a := js[0]!
-          let ha := js[1]!
-          let haType ← instantiateMVars (← inferType ha)
-          if let some (_, _, _, list, elem) :=
-              (match_expr haType with
-              | Membership.mem α γ inst list elem => some (α, γ, inst, list, elem)
-              | _ => none) then
-            if elem == a then
-              let list ← instantiateMVars list
-              if let some (_, n, f) :=
-                  (match_expr list with
-                  | List.ofFn α n f => some (α, n, f)
-                  | _ => none) then
-                let (val, hfin) ← withLocalDeclD `j (mkApp (mkConst ``Fin) n) fun j => do
-                  let lhs' := lhs.replaceFVar a (f.beta #[j])
-                  let b ← bound lhs'
-                  checkUniform #[j] lhs' b.val
-                  return (b.val, ← mkLambdaFVars #[j] b.proof)
-                rhs.mvarId!.assign val
-                let P ← mkLambdaFVars #[a] (natLE lhs val)
-                goal.assign (← mkAppOptM ``forall_mem_ofFn #[none, n, f, P, hfin])
-                return true
+        if ← tryUniformOfFnBound? goal js lhs rhs then return true
         let b ← bound lhs
         checkUniform js lhs b.val
         rhs.mvarId!.assign b.val

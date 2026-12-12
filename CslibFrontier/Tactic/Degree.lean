@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Option
-public import CslibFrontier.Tactic.CertificatePreparation
-public import CslibFrontier.Tactic.FailureNote
-public import CslibFrontier.Tactic.OptionMatch
 public meta import Lean.Elab.Tactic
+public meta import CslibFrontier.Tactic.CertificatePreparation
+public meta import CslibFrontier.Tactic.FailureNote
+public meta import CslibFrontier.Tactic.OptionMatch
 
 /-!
 # Degree certificates by composition
@@ -119,17 +119,26 @@ theorem unaryIsZero_le {α : Type*} {encIn : α ↪ List Bool} {f : α → ℕ} 
 
 end ComputableInDegree
 
+end Turing.MultiTapeTM
+
+end
+
+public meta section
+
+namespace Turing.MultiTapeTM
+
+open Lean Meta Elab Tactic
+
 /-- The side-condition discharger of `degree` for degree inequalities (`le_refl`, `assumption`,
 `lia`, `decide`). Internal to `degree`. -/
 syntax (name := degreeDischarge) "degree_discharge" : tactic
 
-open Lean Meta Elab Tactic in
 elab_rules : tactic
   | `(tactic| degree_discharge) => do
     evalTactic (← `(tactic| first | apply le_refl | assumption | lia | decide))
 
 /-- Fallback rules with head `Decidable.decide`, tried only when the primary search fails. -/
-private meta def degreeFallbacks : Array Lean.Name := #[
+private def degreeFallbacks : Array Lean.Name := #[
   ``ComputableInDegree.unaryIsZero_le]
 
 /-- Prove `ComputableInDegree f encIn encOut d e` by composing the `fun_prop` rules of the
@@ -140,7 +149,6 @@ form also inlines literal `let`s in the goal and local encoding `let`s, exposes 
 certificates, and rewrites option matches to `Option.elim`. -/
 syntax (name := degreeTac) "degree" (" [" ident,* "]")? : tactic
 
-open Lean Meta Elab Tactic in
 elab_rules : tactic
   | `(tactic| degree $[[$defs,*]]?) => withMainContext do
     let target := (← instantiateMVars (← getMainTarget)).consumeMData
@@ -151,7 +159,7 @@ elab_rules : tactic
     Cslib.Tactic.withFailureNote m!"degree composes `@[fun_prop]` rules for `ComputableInDegree` \
         and does not unfold definitions. Unfold a local definition first, or prove a certificate \
         for the operation named above and tag it `@[fun_prop]`." do
-      evalTactic (← `(tactic| try option_match_to_elim))
+      try Cslib.Tactic.runOptionMatchToElim catch _ => pure ()
       Cslib.Tactic.withEncodingGuard do
         let funProp ← `(tactic| fun_prop (config := { maxSteps := 256 })
           (disch := degree_discharge))
@@ -170,3 +178,5 @@ elab_rules : tactic
             throw ex
 
 end Turing.MultiTapeTM
+
+end

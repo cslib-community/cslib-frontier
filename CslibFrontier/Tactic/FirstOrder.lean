@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Projection
 public import CslibFrontier.Logics.FirstOrder.Reduction.QuantifierFree
-public import CslibFrontier.Tactic.FailureNote
+public meta import CslibFrontier.Tactic.FailureNote
 public import CslibFrontier.Tactic.FirstOrder.Init
 public import CslibFrontier.Tactic.FirstOrder.Simp
 
@@ -204,10 +204,7 @@ simproc ↓ [fo_realize] reduceFunVecCons (fun _ : Fin _ => _) := fun e => do
   if (← whnf bodyTy).isProp then return .continue
   let dom' ← whnfR domTy
   unless dom'.isAppOfArity ``Fin 1 do return .continue
-  let some n ← (do
-    let nExpr ← withDefault <| whnfD dom'.appArg!
-    if let some k := nExpr.rawNatLit? then return some k
-    return nExpr.nat?) | return .continue
+  let some n ← FirstOrder.evalNatLit? dom'.appArg! | return .continue
   let matchesVec ← withLocalDecl name bi dom fun fvar =>
     return hasVecAppTo fvar.fvarId! (body.instantiate1 fvar)
   unless matchesVec do return .continue

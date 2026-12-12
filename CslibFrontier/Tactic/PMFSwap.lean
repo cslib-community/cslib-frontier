@@ -63,9 +63,20 @@ open Lean Meta Elab Tactic
 
 open BindChain
 
-/-- An alignment of `lhs = rhs`: a sample `q` drawn independently at depth `kl` of `lhs` and at
-depth `kr` of `rhs`. -/
-private abbrev Alignment := Pat × Nat × Nat
+/-- An alignment of `lhs = rhs`: a sample `pat` drawn independently at depth `leftDepth` of `lhs`
+and at depth `rightDepth` of `rhs`. -/
+private structure Alignment where
+  pat : Pat
+  leftDepth : Nat
+  rightDepth : Nat
+
+/-- The result of hoisting an `Alignment` to the front of both sides of `lhs = rhs`. -/
+private structure RealizedAlignment where
+  pat : Pat
+  leftCont : Expr
+  rightCont : Expr
+  leftProof : Expr
+  rightProof : Expr
 
 /-- The ways to bring one sample to the front of both sides of `lhs = rhs`: the first sample of
 `rhs` matched with each of its occurrences in `lhs`, and failing that the first sample of `lhs`
@@ -74,9 +85,9 @@ of `rhs` with some sample of `lhs`, so `search` loses nothing by trying only the
 private def alignments (ctx : BindChain.Context) (lhs rhs : Expr) : MetaM (Array Alignment) := do
   if let some s ← sample? ctx rhs then
     let ks ← findDepths ctx s.toPat lhs
-    unless ks.isEmpty do return ks.map ((s.toPat, ·, 0))
+    unless ks.isEmpty do return ks.map (⟨s.toPat, ·, 0⟩)
   if let some s ← sample? ctx lhs then
-    return (← findDepths ctx s.toPat rhs).map ((s.toPat, 0, ·))
+    return (← findDepths ctx s.toPat rhs).map (⟨s.toPat, 0, ·⟩)
   return #[]
 
 /-- The samples of the chain `e` that do not depend on earlier samples. -/
@@ -93,22 +104,20 @@ private def forced? (ctx : BindChain.Context) (lhs rhs : Expr) : MetaM (Option A
   for q in ← independentHeads ctx rhs do
     let kls ← findDepths ctx q lhs
     let krs ← findDepths ctx q rhs
-    if let (#[kl], #[kr]) := (kls, krs) then return some (q, kl, kr)
+    if let (#[kl], #[kr]) := (kls, krs) then return some ⟨q, kl, kr⟩
   return none
 
-/-- Carry out an alignment `(q, kl, kr)` of `lhs = rhs`: the continuations `f` and `g` and proofs
-of `lhs = q.front f` and `rhs = q.front g`. -/
-private def realize (ctx : BindChain.Context) (lhs rhs : Expr) :
-    Alignment → MetaM (Pat × Expr × Expr × Expr × Expr)
-  | (q, kl, kr) => do
-    let (lhs', hl) ← hoistAt ctx q lhs kl
-    let (rhs', hr) ← hoistAt ctx q rhs kr
-    return (q, lhs'.appArg!, rhs'.appArg!, hl, hr)
+/-- Carry out an alignment `a` of `lhs = rhs`: the hoisted continuations and equality proofs. -/
+private def realize (ctx : BindChain.Context) (lhs rhs : Expr) (a : Alignment) :
+    MetaM RealizedAlignment := do
+  let (lhs', hl) ← hoistAt ctx a.pat lhs a.leftDepth
+  let (rhs', hr) ← hoistAt ctx a.pat rhs a.rightDepth
+  return ⟨a.pat, lhs'.appArg!, rhs'.appArg!, hl, hr⟩
 
-/-- A proof of `lhs = rhs` from `hl : lhs = q.front f`, `hr : rhs = q.front g` and `h : f = g`. -/
-private def combine (lhs rhs : Expr) (q : Pat) (f hl hr h : Expr) : MetaM Expr := do
-  let hmid ← stepCongr q f h
-  let pf ← mkEqTrans (← mkEqTrans hl hmid) (← mkEqSymm hr)
+/-- A proof of `lhs = rhs` from a realized alignment and `h : r.leftCont = r.rightCont`. -/
+private def combine (lhs rhs : Expr) (r : RealizedAlignment) (h : Expr) : MetaM Expr := do
+  let hmid ← stepCongr r.pat r.leftCont h
+  let pf ← mkEqTrans (← mkEqTrans r.leftProof hmid) (← mkEqSymm r.rightProof)
   mkExpectedTypeHint pf (← mkEq lhs rhs)
 
 /-- The number of steps of `search` for the goal and again after each forced alignment. -/
@@ -133,14 +142,14 @@ private partial def search (ctx : BindChain.Context) (fuel : IO.Ref Nat) (lhs rh
   if ← withNewMCtxDepth <| withReducible <| isDefEq l r then
     return some (← finishEq (← mkEqRefl l))
   for a in ← alignments ctx l r do
-    let some (q, f, g, hl, hr) ←
+    let some r ←
         if ctx.comms.isEmpty && ctx.swapSamplers?.isNone then some <$> realize ctx lhs rhs a
         else observing? (realize ctx lhs rhs a) | continue
-    let h? ← withBody f fun x fx => do
-      let some h ← search ctx fuel fx (g.beta #[x]) | return none
+    let h? ← withBody r.leftCont fun x fx => do
+      let some h ← search ctx fuel fx (r.rightCont.beta #[x]) | return none
       return some (← mkLambdaFVars #[x] h)
     if let some h := h? then
-      return some (← combine lhs rhs q f hl hr (← mkFunExt h))
+      return some (← combine lhs rhs r (← mkFunExt h))
   -- Identity-bind (`PMF.bind_pure`) and dead-bind (`PMF.bind_const`) fallbacks when direct
   -- sample alignment fails (e.g. a dead sample inside a projection or a duplicate sampler).
   let tryPureBind (side target : Expr) : MetaM (Option Expr) := do
@@ -193,12 +202,13 @@ private def peel? (ctx : BindChain.Context) (goal : MVarId) (forcedOnly := false
         if let some a ← forced? ctx lhs rhs then return some a
         if forcedOnly then return none
         return (← alignments ctx lhs rhs)[0]?) | return none
-    let (q, f, g, hl, hr) ← realize ctx lhs rhs a
-    let ty ← withBody f fun x fx => do mkForallFVars #[x] (← mkEq fx (g.beta #[x]))
+    let r ← realize ctx lhs rhs a
+    let ty ← withBody r.leftCont fun x fx => do
+      mkForallFVars #[x] (← mkEq fx (r.rightCont.beta #[x]))
     let m ← mkFreshExprSyntheticOpaqueMVar ty (← goal.getTag)
-    goal.assign (← combine lhs rhs q f hl hr (← mkFunExt m))
+    goal.assign (← combine lhs rhs r (← mkFunExt m))
     let (x, goal') ← m.mvarId!.intro1
-    return some (x, a.2.2, goal')
+    return some (x, a.rightDepth, goal')
 
 /-- The outcome of trying to close a goal by `search`. -/
 private inductive Closed where
@@ -365,13 +375,15 @@ syntax (name := pmfHoist) "pmf_hoist " ("[" term,* "]" ppSpace)? (pmfHoistOcc pp
 @[inherit_doc pmfHoist]
 elab_rules : tactic
   | `(tactic| pmf_hoist $[[$hs,*]]? $[(occ := $n?)]? $qStx $[$loc]?) => withMainContext do
-    let ctx : BindChain.Context :=
-      { comms := ← ((hs.map (·.getElems)).getD #[]).mapM fun h => elabComm h }
+    let ctx : BindChain.Context := {
+      comms := ← ((hs.map (·.getElems)).getD #[]).mapM fun h => elabComm h "pmf_hoist"
+      tacticName := "pmf_hoist"
+    }
     let occ? := n?.map (·.getNat)
     if occ? == some 0 then throwError "pmf_hoist: occurrences are counted from 1"
     let q ← instantiateMVars (← elabTerm qStx none (mayPostpone := true))
     let q ← if let some p ← samplerPat? ctx q then pure p else do
-        discard <| outcomeType q
+        discard <| outcomeType q "pmf_hoist"
         pure { head := q }
     let hoisted ← IO.mkRef false
     -- With `occ`, the number of independent samples of `q` in the chains visited so far.

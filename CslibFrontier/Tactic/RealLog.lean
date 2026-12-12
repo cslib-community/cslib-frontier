@@ -293,8 +293,7 @@ private def addLogSignFacts (g : MVarId) (extraFVars : Array FVarId) : MetaM MVa
           return some (mkApp2 (mkConst ``Real.log_nonneg) b hGe)
         return none
       if let some pf := res? then
-        let (_, gNext) ← (← gCur.assert (← mkFreshUserName `hlog_sign)
-          (← gCur.withContext (inferType pf)) pf).intro1P
+        let (_, gNext) ← gCur.withContext do gCur.note (← mkFreshUserName `hlog_sign) pf
         gCur := gNext
     return gCur
 
@@ -344,7 +343,7 @@ private def processHints (ctx : Simp.Context) (factorLogs liftLogHints : Bool)
   for (hStx, pf, ty) in termHints do
     let (gNext, dFVs, lFVs) ← gCur.withContext do
       let hintName ← mkFreshUserName `hlog_hint
-      let (fv, g1) ← (← gCur.assert hintName ty pf).intro1P
+      let (fv, g1) ← gCur.note hintName pf ty
       let g1 ← dsimpDefsAt defIds g1 (some hintName)
       let findHint (gM : MVarId) (fb : FVarId) : MetaM FVarId :=
         gM.withContext do return (((← getLCtx).findFromUserName? hintName).map (·.fvarId)).getD fb
@@ -393,11 +392,9 @@ private def processHints (ctx : Simp.Context) (factorLogs liftLogHints : Bool)
         if let some (logPf, rPos?) := logPf? then
           didLift := true
           if let some rPos := rPos? then
-            let (_, gPos) ← (← gTmp.assert (← mkFreshUserName `hlog_rpos)
-              (← gTmp.withContext (inferType rPos)) rPos).intro1P
+            let (_, gPos) ← gTmp.withContext do gTmp.note (← mkFreshUserName `hlog_rpos) rPos
             gTmp := gPos
-          let (fvLog, g2) ← (← gTmp.assert (← mkFreshUserName `hlog_img)
-            (← gTmp.withContext (inferType logPf)) logPf).intro1P
+          let (fvLog, g2) ← gTmp.withContext do gTmp.note (← mkFreshUserName `hlog_img) logPf
           let (g3, fvLog') ← expandLogsAtFVar ctx factorLogs g2 fvLog
           gTmp := g3; outDirect := outDirect.push fvLog'; outLift := outLift.push fvLog'
       if !didLift || hasLog then outLift := outLift.push fvMain

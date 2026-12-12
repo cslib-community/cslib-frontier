@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.FirstOrder.Operator.Definability
-public import CslibFrontier.Tactic.FailureNote
+public meta import CslibFrontier.Tactic.FailureNote
 public import CslibFrontier.Tactic.FOOperator.Init
 
 /-!

@@ -59,6 +59,115 @@ def chainEqOpt (e₀ e₂ : Expr) (h₁? h₂? : Option Expr) : MetaM (Option Ex
   | none, some h₂ => return some (← castEqProof e₀ e₂ h₂)
   | some h₁, some h₂ => return some (← castEqProof e₀ e₂ (← mkEqTrans h₁ h₂))
 
+/-- Check whether continuation `f0` is `PMF.pure`, `Pure.pure` on `PMF`, or `fun x => pure x`. -/
+private def isPureIdCont (f0 : Expr) : MetaM Bool := do
+  if f0.isAppOfArity ``PMF.pure 1 ||
+      (f0.isAppOfArity ``Pure.pure 3 &&
+        f0.getAppArgs[0]!.cleanupAnnotations.isConstOf ``PMF) then
+    return true
+  match f0 with
+  | .lam n dom body _ =>
+    withLocalDeclD n dom fun x => do
+      let b ← stripSpineLetsM (body.instantiate1 x)
+      let arg? :=
+        if b.isAppOfArity ``PMF.pure 2 then some (b.getAppArgs[1]!)
+        else if b.isAppOfArity ``Pure.pure 4 &&
+            b.getAppArgs[0]!.cleanupAnnotations.isConstOf ``PMF then
+          some (b.getAppArgs[3]!)
+        else none
+      match arg? with
+      | some arg => withNewMCtxDepth <| withReducible <| isDefEq arg x
+      | none => return false
+  | _ => return false
+
+/-- Perform one head-reduction step on `Cslib.ProbComp.eval prog` (`eval_bind`, `eval_map`, or
+`eval_pure`), returning `(rhs, hStep : e = rhs)`. -/
+private def normalizeProbCompEvalStep? (e e0 : Expr) : MetaM (Option (Expr × Expr)) := do
+  let prog0 ← stripSpineLetsM (e0.getAppArgs[1]!)
+  if prog0.isAppOfArity ``Bind.bind 6 then
+    let pargs := prog0.getAppArgs
+    let m := pargs[4]!
+    let k := pargs[5]!
+    let hStep ← mkAppM ``Cslib.ProbComp.eval_bind #[m, k]
+    let xName := match k.cleanupAnnotations with
+      | .lam n _ _ _ => n
+      | _ => `x
+    let α₀ := pargs[2]!
+    let evalM ← mkAppM ``Cslib.ProbComp.eval #[m]
+    let newLam ← withLocalDecl xName .default α₀ fun x => do
+      let kx := (mkApp k x).headBeta
+      let evalKx ← mkAppM ``Cslib.ProbComp.eval #[kx]
+      mkLambdaFVars #[x] evalKx
+    let rhs ← mkAppM ``PMF.bind #[evalM, newLam]
+    return some (rhs, ← castEqProof e rhs hStep)
+  let hEval? ← if prog0.isAppOfArity ``Functor.map 6 then do
+      let args := prog0.getAppArgs
+      pure (some (← mkAppM ``Cslib.ProbComp.eval_map #[args[4]!, args[5]!]))
+    else if prog0.isAppOfArity ``Pure.pure 4 then
+      pure (some (← mkAppM ``Cslib.ProbComp.eval_pure #[prog0.getAppArgs[3]!]))
+    else pure none
+  if let some hEval := hEval? then
+    let rhs := (← inferType hEval).getAppArgs[2]!
+    return some (rhs, hEval)
+  return none
+
+/-- Reduce `PMF.bind p0 f` by one head step when `p0` is `PMF.bind`, `PMF.pure`, or `PMF.map`,
+returning `(rhs, hStep : cur = rhs)`. -/
+private def normalizePMFBindSourceStep? (cur p0 f : Expr) : MetaM (Option (Expr × Expr)) := do
+  if p0.isAppOfArity ``PMF.bind 4 then
+    let pargs := p0.getAppArgs
+    let q := pargs[2]!
+    let g := pargs[3]!
+    let hAssoc ← mkAppM ``PMF.bind_bind #[q, g, f]
+    -- Preserve `g`'s user binder name in the reassociated lambda.
+    let xName := match g.cleanupAnnotations with
+      | .lam n _ _ _ => n
+      | _ => `x
+    let α₀ := pargs[0]!
+    let newLam ← withLocalDecl xName .default α₀ fun x => do
+      let gx := (mkApp g x).headBeta
+      let inner ← mkAppM ``PMF.bind #[gx, f]
+      mkLambdaFVars #[x] inner
+    let rhs ← mkAppM ``PMF.bind #[q, newLam]
+    return some (rhs, ← castEqProof cur rhs hAssoc)
+  if p0.isAppOfArity ``PMF.pure 2 then
+    let a := p0.getAppArgs[1]!
+    let hPure ← mkAppM ``PMF.pure_bind #[a, f]
+    let rhs := (mkApp f a).headBeta
+    return some (rhs, ← castEqProof cur rhs hPure)
+  if p0.isAppOfArity ``PMF.map 4 then
+    let margs := p0.getAppArgs
+    let α₀ := margs[0]!
+    let g := margs[2]!
+    let q := margs[3]!
+    let hMap ← mkAppM ``PMF.bind_map #[q, g, f]
+    let xName := match g.cleanupAnnotations with
+      | .lam n _ _ _ => n
+      | _ => match f.cleanupAnnotations with
+        | .lam n _ _ _ => n
+        | _ => `x
+    let compName := if xName.isAnonymous then `x else xName
+    let newLam ← withLocalDecl compName .default α₀ fun x => do
+      let gx := (mkApp g x).headBeta
+      let fgx := (mkApp f gx).headBeta
+      mkLambdaFVars #[x] fgx
+    let rhs ← mkAppM ``PMF.bind #[q, newLam]
+    return some (rhs, ← castEqProof cur rhs hMap)
+  return none
+
+/-- Drop a constant (`PMF.bind_const`) or identity (`PMF.bind_pure`) continuation on
+`PMF.bind p' f`, returning `(rhs, hStep : cur = rhs)`. -/
+private def tryDropConstOrPureBindStep? (cur p' f : Expr) : MetaM (Option (Expr × Expr)) := do
+  let f0 := f.cleanupAnnotations
+  if let .lam _ _ body _ := f0 then
+    if !body.hasLooseBVar 0 then
+      let hConst ← castEqProof cur body (← mkAppM ``PMF.bind_const #[p', body])
+      return some (body, hConst)
+  if ← isPureIdCont f0 then
+    let hPure ← castEqProof cur p' (← mkAppM ``PMF.bind_pure #[p'])
+    return some (p', hPure)
+  return none
+
 /-- Normalize only the outer head of a `PMF` expression into `PMF.bind`
 without unfolding named user definitions or traversing continuation bodies. Keep a source map
 intact with `preserveMap` so its enclosing bind can apply `PMF.bind_map` directly. When
@@ -105,35 +214,9 @@ partial def normalizeBindHead (e : Expr) (preserveMap := false) (dropConstBind :
       | none => mkEqRefl result
     return (result, some (← castEqProof e result h))
   if e0.isAppOfArity ``Cslib.ProbComp.eval 2 then
-    let prog0 ← stripSpineLetsM (e0.getAppArgs[1]!)
-    if prog0.isAppOfArity ``Bind.bind 6 then
-      let pargs := prog0.getAppArgs
-      let m := pargs[4]!
-      let k := pargs[5]!
-      let hStep ← mkAppM ``Cslib.ProbComp.eval_bind #[m, k]
-      let xName := match k.cleanupAnnotations with
-        | .lam n _ _ _ => n
-        | _ => `x
-      let α₀ := pargs[2]!
-      let evalM ← mkAppM ``Cslib.ProbComp.eval #[m]
-      let newLam ← withLocalDecl xName .default α₀ fun x => do
-        let kx := (mkApp k x).headBeta
-        let evalKx ← mkAppM ``Cslib.ProbComp.eval #[kx]
-        mkLambdaFVars #[x] evalKx
-      let rhs ← mkAppM ``PMF.bind #[evalM, newLam]
-      let hStep ← castEqProof e rhs hStep
+    if let some (rhs, hStep) ← normalizeProbCompEvalStep? e e0 then
       let (eFinal, hRest?) ← normalizeBindHead rhs preserveMap dropConstBind
       return (eFinal, ← chainEqOpt e eFinal (some hStep) hRest?)
-    let hEval? ← if prog0.isAppOfArity ``Functor.map 6 then do
-        let args := prog0.getAppArgs
-        pure (some (← mkAppM ``Cslib.ProbComp.eval_map #[args[4]!, args[5]!]))
-      else if prog0.isAppOfArity ``Pure.pure 4 then
-        pure (some (← mkAppM ``Cslib.ProbComp.eval_pure #[prog0.getAppArgs[3]!]))
-      else pure none
-    if let some hEval := hEval? then
-      let rhs := (← inferType hEval).getAppArgs[2]!
-      let (result, hRest?) ← normalizeBindHead rhs preserveMap dropConstBind
-      return (result, ← chainEqOpt e result (some hEval) hRest?)
     return (e, none)
   if e0.isAppOfArity ``PMF.bind 4 then
     let args := e0.getAppArgs
@@ -149,85 +232,14 @@ partial def normalizeBindHead (e : Expr) (preserveMap := false) (dropConstBind :
       hCur? := some (← castEqProof e cur' hStep)
       cur := cur'
     let p0 ← stripSpineLetsM p'
-    if p0.isAppOfArity ``PMF.bind 4 then
-      let pargs := p0.getAppArgs
-      let q := pargs[2]!
-      let g := pargs[3]!
-      let hAssoc ← mkAppM ``PMF.bind_bind #[q, g, f]
-      -- Preserve `g`'s user binder name in the reassociated lambda.
-      let xName := match g.cleanupAnnotations with
-        | .lam n _ _ _ => n
-        | _ => `x
-      let α₀ := pargs[0]!
-      let newLam ← withLocalDecl xName .default α₀ fun x => do
-        let gx := (mkApp g x).headBeta
-        let inner ← mkAppM ``PMF.bind #[gx, f]
-        mkLambdaFVars #[x] inner
-      let rhs ← mkAppM ``PMF.bind #[q, newLam]
-      let hAssoc ← castEqProof cur rhs hAssoc
-      let hTot? ← chainEqOpt e rhs hCur? (some hAssoc)
-      let (eFinal, hRest?) ← normalizeBindHead rhs preserveMap dropConstBind
-      return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
-    if p0.isAppOfArity ``PMF.pure 2 then
-      let a := p0.getAppArgs[1]!
-      let hPure ← mkAppM ``PMF.pure_bind #[a, f]
-      let rhs := (mkApp f a).headBeta
-      let hPure ← castEqProof cur rhs hPure
-      let hTot? ← chainEqOpt e rhs hCur? (some hPure)
-      let (eFinal, hRest?) ← normalizeBindHead rhs preserveMap dropConstBind
-      return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
-    if p0.isAppOfArity ``PMF.map 4 then
-      let margs := p0.getAppArgs
-      let α₀ := margs[0]!
-      let g := margs[2]!
-      let q := margs[3]!
-      let hMap ← mkAppM ``PMF.bind_map #[q, g, f]
-      let xName := match g.cleanupAnnotations with
-        | .lam n _ _ _ => n
-        | _ => match f.cleanupAnnotations with
-          | .lam n _ _ _ => n
-          | _ => `x
-      let compName := if xName.isAnonymous then `x else xName
-      let newLam ← withLocalDecl compName .default α₀ fun x => do
-        let gx := (mkApp g x).headBeta
-        let fgx := (mkApp f gx).headBeta
-        mkLambdaFVars #[x] fgx
-      let rhs ← mkAppM ``PMF.bind #[q, newLam]
-      let hMap ← castEqProof cur rhs hMap
-      let hTot? ← chainEqOpt e rhs hCur? (some hMap)
+    if let some (rhs, hStep) ← normalizePMFBindSourceStep? cur p0 f then
+      let hTot? ← chainEqOpt e rhs hCur? (some hStep)
       let (eFinal, hRest?) ← normalizeBindHead rhs preserveMap dropConstBind
       return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
     if dropConstBind then
-      let f0 := f.cleanupAnnotations
-      if let .lam _ _ body _ := f0 then
-        if !body.hasLooseBVar 0 then
-          let hConst ← castEqProof cur body (← mkAppM ``PMF.bind_const #[p', body])
-          let hTot? ← chainEqOpt e body hCur? (some hConst)
-          let (eFinal, hRest?) ← normalizeBindHead body preserveMap dropConstBind
-          return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
-      let isPureId ←
-        if f0.isAppOfArity ``PMF.pure 1 ||
-            (f0.isAppOfArity ``Pure.pure 3 &&
-              f0.getAppArgs[0]!.cleanupAnnotations.isConstOf ``PMF) then
-          pure true
-        else match f0 with
-          | .lam n dom body _ =>
-            withLocalDeclD n dom fun x => do
-              let b ← stripSpineLetsM (body.instantiate1 x)
-              let arg? :=
-                if b.isAppOfArity ``PMF.pure 2 then some (b.getAppArgs[1]!)
-                else if b.isAppOfArity ``Pure.pure 4 &&
-                    b.getAppArgs[0]!.cleanupAnnotations.isConstOf ``PMF then
-                  some (b.getAppArgs[3]!)
-                else none
-              match arg? with
-              | some arg => withNewMCtxDepth <| withReducible <| isDefEq arg x
-              | none => pure false
-          | _ => pure false
-      if isPureId then
-        let hPure ← castEqProof cur p' (← mkAppM ``PMF.bind_pure #[p'])
-        let hTot? ← chainEqOpt e p' hCur? (some hPure)
-        let (eFinal, hRest?) ← normalizeBindHead p' preserveMap dropConstBind
+      if let some (rhs, hStep) ← tryDropConstOrPureBindStep? cur p' f then
+        let hTot? ← chainEqOpt e rhs hCur? (some hStep)
+        let (eFinal, hRest?) ← normalizeBindHead rhs preserveMap dropConstBind
         return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
     if cur != e && hCur?.isNone then
       return (cur, some (← castEqProof e cur (← mkEqRefl cur)))
@@ -274,14 +286,17 @@ structure Context where
   binds. Kept `false` by default so partial peeling (`pmf_swap with`, `peel_binds`) preserves
   explicitly paired dummy samples. -/
   dropConstBind : Bool := false
+  /-- Tactic name prefix used in diagnostic messages. -/
+  tacticName : String := "pmf_swap"
 
 /-- The proof of the commutation lemma `c` applied to fresh metavariables, its two sides, and the
 metavariables. -/
-private def Comm.inst (c : Comm) : MetaM (Expr × Expr × Expr × Array Expr) := do
+private def Comm.inst (c : Comm) (tacticName : String := "pmf_swap") :
+    MetaM (Expr × Expr × Expr × Array Expr) := do
   let (ms, _, pf) ← openAbstractMVarsResult c.thm
   let (xs, _, ty) ← forallMetaTelescopeReducing (← instantiateMVars (← inferType pf))
   let some (_, lhs, rhs) := (← instantiateMVars ty).cleanupAnnotations.eq?
-    | throwError "pmf_swap: {c.stx} is not an equation"
+    | throwError "{tacticName}: {c.stx} is not an equation"
   return (mkAppN pf xs, lhs, rhs, ms ++ xs)
 
 /-- The sampler `F` of a commutation lemma with sides `lhs` and `rhs`, of the form
@@ -296,23 +311,23 @@ private def samplerOf? (lhs rhs : Expr) : Option Expr := do
   return F
 
 /-- Check the shape of a sampler commutation lemma, retaining its syntax for diagnostics. -/
-def commOfExpr (pf : Expr) (stx : Syntax) : MetaM Comm := do
+def commOfExpr (pf : Expr) (stx : Syntax) (tacticName : String := "pmf_swap") : MetaM Comm := do
   let thm ← abstractMVars pf
   let c : Comm := { thm, stx, key := .const .anonymous, arity := 0 }
   let shape : Option (HeadKey × Nat) ← withNewMCtxDepth do
-    let (_, lhs, rhs, _) ← c.inst
+    let (_, lhs, rhs, _) ← c.inst tacticName
     return (samplerOf? lhs rhs).bind fun F => (headKey? F).map (·, F.getAppNumArgs)
   let some (key, arity) := shape
-    | throwErrorAt stx "pmf_swap: {stx} is not a commutation lemma for a sampler `F`.\n\
+    | throwErrorAt stx "{tacticName}: {stx} is not a commutation lemma for a sampler `F`.\n\
         The expected form is\n  μ.bind (fun b => F (k b)) = F (fun a => μ.bind fun b => k b a)\n\
         for every distribution `μ`."
   return { c with key, arity }
 
 /-- Elaborate a commutation lemma supplied by a tactic caller. -/
-def elabComm (stx : Syntax) : TacticM Comm := do
+def elabComm (stx : Syntax) (tacticName : String := "pmf_swap") : TacticM Comm := do
   withTheReader Term.Context (fun ctx => { ctx with ignoreTCFailures := true }) <|
     Term.withoutModifyingElabMetaStateWithInfo <| withRef stx <| Term.withoutErrToSorry do
-      commOfExpr (← Term.elabTerm stx none) stx
+      commOfExpr (← Term.elabTerm stx none) stx tacticName
 
 /-- Assign the instance arguments among the metavariables `ms` by type class synthesis. -/
 private def synthInstances (ms : Array Expr) : MetaM Unit := do
@@ -343,7 +358,7 @@ def samplerPat? (ctx : Context) (F : Expr) : MetaM (Option Pat) := do
   for c in ctx.comms do
     unless c.key == key && c.arity == F.getAppNumArgs do continue
     let ok ← withNewMCtxDepth do
-      let (_, _, rhs, _) ← c.inst
+      let (_, _, rhs, _) ← c.inst ctx.tacticName
       let .app F' _ := rhs | return false
       withReducible <| isDefEq F' F
     if ok then return some { head := F, comm? := some c }
@@ -368,28 +383,29 @@ def sample? (ctx : Context) (e : Expr) : MetaM (Option Sample) := do
 
 /-- Run `k x b` with a new variable `x` for the argument of the function `f`, where `b` is `f x`
 reduced. -/
-def withBody {α : Type} (f : Expr) (k : Expr → Expr → MetaM α) : MetaM α := do
+def withBody {α : Type} (f : Expr) (k : Expr → Expr → MetaM α)
+    (tacticName : String := "pmf_swap") : MetaM α := do
   let .forallE n dom _ _ ← whnf (← inferType f)
-    | throwError "pmf_swap: expected a continuation, got{indentExpr f}"
+    | throwError "{tacticName}: expected a continuation, got{indentExpr f}"
   let n := if let .lam m .. := f then m else n
   withLocalDeclD n dom fun x => k x (f.beta #[x])
 
 /-- The type of outcomes `α` of a distribution `p : PMF α`. -/
-def outcomeType (p : Expr) : MetaM Expr := do
+def outcomeType (p : Expr) (tacticName : String := "pmf_swap") : MetaM Expr := do
   let ty ← whnfR (← inferType p)
   let .app (.const ``PMF _) α := ty
-    | throwError "pmf_swap: expected a distribution `PMF α`, got{indentExpr p}\n\
+    | throwError "{tacticName}: expected a distribution `PMF α`, got{indentExpr p}\n\
         of type{indentExpr ty}"
   return α
 
 /-- The type of the samples of `p`: the outcomes of a distribution, or the argument of the
 continuation of a sampler. -/
-private def Pat.sampleType (p : Pat) : MetaM Expr := do
-  if p.comm?.isNone then return ← outcomeType p.head
+private def Pat.sampleType (p : Pat) (tacticName : String := "pmf_swap") : MetaM Expr := do
+  if p.comm?.isNone then return ← outcomeType p.head tacticName
   let .forallE _ kTy _ _ ← whnf (← inferType p.head)
-    | throwError "pmf_swap: internal error: a sampler is not a function"
+    | throwError "{tacticName}: internal error: a sampler is not a function"
   let .forallE _ α _ _ ← whnf kTy
-    | throwError "pmf_swap: internal error: a continuation is not a function"
+    | throwError "{tacticName}: internal error: a continuation is not a function"
   return α
 
 /-- The chain that samples `p` and continues with `k`. -/
@@ -417,7 +433,7 @@ partial def findDepths (ctx : Context) (q : Pat) (e : Expr) (depth : Nat := 0) :
   let here ← sameHead s.toPat q
   if q.comm?.isSome && s.comm?.isSome && ctx.swapSamplers?.isNone then
     return if here then #[depth] else #[]
-  let rest ← withBody s.cont fun _ body => findDepths ctx q body (depth + 1)
+  let rest ← withBody s.cont (fun _ body => findDepths ctx q body (depth + 1)) ctx.tacticName
   return if here then #[depth] ++ rest else rest
 
 /-- The first depth at which the chain `e` samples `q`, assigning the metavariables of `q`.
@@ -428,17 +444,18 @@ partial def firstDepth? (ctx : Context) (q : Pat) (e : Expr) (depth : Nat := 0) 
   if s.comm?.isSome == q.comm?.isSome then
     if ← withReducible <| isDefEq s.head q.head then return some depth
   if q.comm?.isSome && s.comm?.isSome && ctx.swapSamplers?.isNone then return none
-  withBody s.cont fun _ body => firstDepth? ctx q body (depth + 1)
+  withBody s.cont (fun _ body => firstDepth? ctx q body (depth + 1)) ctx.tacticName
 
 /-- A proof that the commutation lemma of `c` gives `lhs = rhs`. -/
-private def commProof (c : Comm) (lhs rhs : Expr) : MetaM Expr := do
-  let (pf, l, r, ms) ← c.inst
+private def commProof (ctx : Context) (c : Comm) (lhs rhs : Expr) : MetaM Expr := do
+  let (pf, l, r, ms) ← c.inst ctx.tacticName
   unless ← isDefEq l lhs <&&> isDefEq r rhs do
-    throwError "pmf_swap: {c.stx} does not prove{indentExpr (← mkEq lhs rhs)}"
+    throwError "{ctx.tacticName}: {c.stx} does not prove{indentExpr (← mkEq lhs rhs)}"
   synthInstances ms
   let pf ← instantiateMVars pf
   if pf.hasExprMVar then
-    throwError "pmf_swap: {c.stx} does not determine all of its arguments in{indentExpr lhs}"
+    throwError
+      "{ctx.tacticName}: {c.stx} does not determine all of its arguments in{indentExpr lhs}"
   return pf
 
 /-- A proof of `lhs = rhs`, where `lhs` samples `p` and then `q`, and `rhs` samples `q` and then
@@ -447,11 +464,11 @@ lemma for a sampler. -/
 private def swapProof (ctx : Context) (p q : Pat) (G lhs rhs : Expr) : MetaM Expr :=
   match p.comm?, q.comm? with
   | none, none => mkAppM ``PMF.bind_comm #[p.head, q.head, G]
-  | none, some c => commProof c lhs rhs
-  | some c, none => do mkEqSymm (← commProof c rhs lhs)
+  | none, some c => commProof ctx c lhs rhs
+  | some c, none => do mkEqSymm (← commProof ctx c rhs lhs)
   | some _, some _ => do
     let some swap := ctx.swapSamplers?
-      | throwError "pmf_swap: no commutation rule for two custom samplers"
+      | throwError "{ctx.tacticName}: no commutation rule for two custom samplers"
     swap p.head q.head G
 
 /-- Move the sample at depth `k` of the chain `e`, which samples `q` independently of the earlier
@@ -462,25 +479,27 @@ partial def hoistAt (ctx : Context) (q : Pat) (e : Expr) (k : Nat) :
   let (head, hNorm?) ← normalizeBindHead e (dropConstBind := ctx.dropConstBind)
   let (result, hMove) ← match k with
     | 0 => do
-      let some s ← parseSample? ctx head | throwError "pmf_swap: internal error: no sample to move"
+      let some s ← parseSample? ctx head
+        | throwError "{ctx.tacticName}: internal error: no sample to move"
       let result ← q.front s.cont
       pure (result, ← castEqProof head result (← mkEqRefl head))
     | k + 1 => do
-      let some s ← parseSample? ctx head | throwError "pmf_swap: internal error: no sample to move"
+      let some s ← parseSample? ctx head
+        | throwError "{ctx.tacticName}: internal error: no sample to move"
       let p := s.toPat
       -- Inside the continuation, `fun x => q.front (G x)`.
-      let (hcont, G) ← withBody s.cont fun x body => do
+      let (hcont, G) ← withBody s.cont (fun x body => do
         let (inner, h) ← hoistAt ctx q body k
-        return (← mkLambdaFVars #[x] h, ← mkLambdaFVars #[x] inner.appArg!)
+        return (← mkLambdaFVars #[x] h, ← mkLambdaFVars #[x] inner.appArg!)) ctx.tacticName
       let h₁ ← stepCongr p s.cont (← mkFunExt hcont)
       let .forallE xName xTy _ _ ← whnf (← inferType s.cont)
-        | throwError "pmf_swap: internal error: continuation is not a function"
+        | throwError "{ctx.tacticName}: internal error: continuation is not a function"
       let xName := if let .lam m .. := s.cont then m else xName
-      let yName ← withBody s.cont fun x _ => do
-        return if let .lam n .. := G.beta #[x] then n else `y
+      let yName ← withBody s.cont (fun x _ => do
+        return if let .lam n .. := G.beta #[x] then n else `y) ctx.tacticName
       let lhs ← p.front (← withLocalDeclD xName xTy fun x => do
         mkLambdaFVars #[x] (← q.front (G.beta #[x])))
-      let result ← q.front (← withLocalDeclD yName (← q.sampleType) fun y => do
+      let result ← q.front (← withLocalDeclD yName (← q.sampleType ctx.tacticName) fun y => do
         let pCont ← withLocalDeclD xName xTy fun x => do mkLambdaFVars #[x] (G.beta #[x, y])
         mkLambdaFVars #[y] (← p.front pCont))
       -- `p` then `q` is `q` then `p`.
