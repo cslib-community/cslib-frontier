@@ -574,6 +574,7 @@ inductive SpendingFlowVertex (I G : Type*) where
   | sink
   deriving DecidableEq
 
+/-- Canonical equivalence between `SpendingFlowVertex I G` and `(Unit ⊕ G) ⊕ (I ⊕ Unit)`. -/
 def spendingFlowVertexEquiv (I G : Type*) :
     SpendingFlowVertex I G ≃ (Unit ⊕ G) ⊕ (I ⊕ Unit) where
   toFun
