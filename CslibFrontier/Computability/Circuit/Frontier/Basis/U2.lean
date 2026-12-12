@@ -160,16 +160,11 @@ private theorem exists_u2PairData_of_u2CubicPairBound {p B_pair : ℝ} (_hp : 0 
     have hdrop_le : M_full.ncard ≤ M_clean.ncard + dirty.card := by
       let D : Set Q.blocks := {v | v.val ∈ dirty}
       have hD : D.ncard ≤ dirty.card := by
-        rw [← Set.ncard_coe_finset]
-        exact Set.ncard_le_ncard_of_injOn Subtype.val (fun _ hv => hv)
-          Subtype.val_injective.injOn
-      have hsub : M_full \ M_clean ⊆ M_full ∩ Q.quotient.touching D := by
-        rintro e ⟨he, hn⟩
-        refine ⟨he, ?_⟩
-        by_cases h : (Q.quotient.src e).val ∈ dirty
-        · exact Or.inl h
-        · exact Or.inr (by_contra fun ht => hn ⟨he, h, ht⟩)
-      have hdrop := (Set.ncard_le_ncard hsub).trans
+        rw [← ncard_coe_finset]
+        exact ncard_le_ncard_of_injOn Subtype.val (fun _ hv => hv) Subtype.val_injective.injOn
+      have hsub : M_full \ M_clean ⊆ M_full ∩ Q.quotient.touching D :=
+        fun _ ⟨he, hn⟩ => ⟨he, by_contra fun h => hn ⟨he, mt Or.inl h, mt Or.inr h⟩⟩
+      have hdrop := (ncard_le_ncard hsub).trans
         ((Q.quotient.ncard_matching_touching_le Q.quotient_loopless hM_full D).trans
           ((min_le_left _ _).trans hD))
       have hpart := ncard_sdiff_add_ncard_of_subset (fun _ he => he.1 : M_clean ⊆ M_full)

@@ -59,9 +59,8 @@ equal-key `PairNode` layout (`exists_u2_pairNode_layout`) are original to this l
   natural-number prefix slack and real effective-cut bounds.
 * `Cslib.Circuits.Frontier.Multigraph.exists_u2_pairNode_layout`: grid reduction for `PairNode`
   threshold layouts.
-
-* `Cslib.Circuits.Frontier.Multigraph.ncard_matching_touching_le`: an original
-  vertex-boundary refinement of the loss from discarding marked pairs.
+* `Cslib.Circuits.Frontier.Multigraph.ncard_matching_touching_le`: original vertex-boundary bound
+  on the matching edges touching a marked vertex set.
 -/
 
 public section
@@ -175,11 +174,15 @@ theorem exists_isMatching_seven_eighths [Finite V] (hloop : G.Loopless)
   rw [G.ncard_matchedVertices_eq_two_mul hloop hM] at h78
   omega
 
-/-- Original marked matching estimate. Deleting pairs touching `D` loses at most one
-pair per marked vertex. Counting both endpoints instead saves a factor of two on the
-excess of marked vertices over distinct outside neighbours. -/
-theorem ncard_matching_touching_le [Finite V] (hloop : G.Loopless) {M : Set E}
-    (hM : G.IsMatching M) (D : Set V) :
+/-- **Vertex-boundary bound on matching loss** (original to this library). In a loopless
+multigraph, the matching edges touching a finite marked set `D` with finite outside vertex
+boundary `G.matchedVertices (G.edgeCut D) \ D` number at most
+`min D.ncard ((D.ncard + (G.matchedVertices (G.edgeCut D) \ D).ncard) / 2)`: each dropped edge
+covers a distinct vertex of `D`, and counting both endpoints covers two vertices inside the union
+of `D` and its outside neighbours. -/
+theorem ncard_matching_touching_le (hloop : G.Loopless) {M : Set E} (hM : G.IsMatching M)
+    (D : Set V) (hD : D.Finite := by toFinite_tac)
+    (hB : (G.matchedVertices (G.edgeCut D) \ D).Finite := by toFinite_tac) :
     (M ∩ G.touching D).ncard ≤ min D.ncard
       ((D.ncard + (G.matchedVertices (G.edgeCut D) \ D).ncard) / 2) := by
   classical
@@ -189,11 +192,11 @@ theorem ncard_matching_touching_le [Finite V] (hloop : G.Loopless) {M : Set E}
   · let f (e : E) := if G.src e ∈ D then G.src e else G.tgt e
     have hf (e : E) : f e ∈ ({G.src e, G.tgt e} : Set V) := by
       by_cases h : G.src e ∈ D <;> simp [f, h]
-    refine ncard_le_ncard_of_injOn f ?_ ?_
+    refine ncard_le_ncard_of_injOn f ?_ ?_ hD
     · rintro e ⟨_, he⟩
       by_cases h : G.src e ∈ D
-      · simpa [f, h] using h
-      · simpa [f, h] using (show G.src e ∈ D ∨ G.tgt e ∈ D from he)
+      · simp [f, h]
+      · simp [f, h, Or.resolve_left he h]
     · intro e he e' he' heq
       by_contra hne
       exact disjoint_left.mp (hL he he' hne) (hf e) (heq.symm ▸ hf e')
@@ -207,7 +210,7 @@ theorem ncard_matching_touching_le [Finite V] (hloop : G.Loopless) {M : Set E}
       rcases hv with rfl | rfl
       · exact h hs
       · exact h (heq.mp hs)
-    have h := (ncard_le_ncard hsub).trans (ncard_union_le _ _)
+    have h := (ncard_le_ncard hsub (hD.union hB)).trans (ncard_union_le _ _)
     rw [G.ncard_matchedVertices_eq_two_mul hloop hL] at h
     change L.ncard ≤ _
     omega
