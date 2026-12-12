@@ -772,13 +772,10 @@ theorem not_refutableInWidth_restrictBy_of_goodRestrict {n w m r : ℕ}
         (List.length_filter_le _ _).trans (WClause.length_toClause _).le
     -- Combine expansion, restriction loss, and incidence double-counting.
     have hinc := CNF.two_mul_card_configVars_le hcw
-    have hw4 : 4 * (w / 4) ≤ w := Nat.mul_div_le w 4
-    rcases le_or_gt 8 w with h8 | h6
-    · zify [show 3 ≤ 2 * w by omega] at hJexp hvars_ge hinc hw4 hw
-      nlinarith
-    · have hw_eq : w = 6 ∨ w = 7 := by omega
-      rcases hw_eq with rfl | rfl <;> (
-        zify at hJexp hvars_ge hinc hw4 hw; omega)
+    have hw4 : (2 * (w / 4) + 4) * I.card ≤ w * I.card :=
+      Nat.mul_le_mul_right _ (by omega)
+    zify [show 3 ≤ 2 * w by omega] at hJexp hvars_ge hinc hw4
+    linarith
   intro hwidth
   have hlb := CNF.width_lower_of_isBoundaryExpander (by omega) Nat.one_pos hexp_ψ hwidth
   omega

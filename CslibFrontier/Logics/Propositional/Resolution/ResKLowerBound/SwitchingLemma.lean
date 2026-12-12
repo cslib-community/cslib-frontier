@@ -547,7 +547,8 @@ private def substFinset (F : DNF V) (S : Finset V) (α : S → Bool) : DNF V :=
 
 private lemma substFinset_width_le {k : ℕ} {F : DNF V} {S : Finset V}
     (hk : ∀ t ∈ F, t.length ≤ k + 1) (hcov : ∀ t ∈ F, ∃ l ∈ t, l.1 ∈ S) (α : S → Bool) :
-    ∀ t' ∈ substFinset F S α, t'.length ≤ k := by
+    DNF.termWidth (substFinset F S α) ≤ k := by
+  rw [DNF.termWidth_le_iff]
   intro t' ht'
   rw [substFinset, List.mem_filterMap] at ht'
   obtain ⟨t, htF, hspec⟩ := ht'
@@ -563,7 +564,7 @@ private lemma substFinset_width_le {k : ℕ} {F : DNF V} {S : Finset V}
         simp [hlS] at hmem
       omega
     have htk := hk t htF
-    omega
+    exact (List.toFinset_card_le _).trans (by omega)
 
 private lemma eval_substFinset (F : DNF V) (S : Finset V) (α : S → Bool) {x : V → Bool}
     (hx : ∀ v (hv : v ∈ S), x v = α ⟨v, hv⟩) :
@@ -848,8 +849,7 @@ theorem sbiSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (
           _ ≤ ∑ _α : S → Bool, (1 / 2 : ℝ) ^ b' :=
               Finset.sum_le_sum fun α _ =>
                 sbiSwitching_prob_le hM k b' (substFinset F' S α)
-                  (DNF.termWidth_le_iff.mpr fun t' ht' => (List.toFinset_card_le t').trans
-                    (substFinset_width_le (fun t ht => (hF'spec t ht).2) hScov α t' ht'))
+                  (substFinset_width_le (fun t ht => (hF'spec t ht).2) hScov α)
           _ ≤ (1 / 2 : ℝ) ^ b := by
               rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
                 Fintype.card_coe, nsmul_eq_mul]
