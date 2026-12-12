@@ -23409,8 +23409,9 @@ open NormalizedMoments in
 /-- Execute a positive-clock contour on the shared stack by induction on its
 replayed row clock. The arithmetic contracts hold on an admissible set of calls.
 A checked product child inherits the field and roof and extends the waiting stack.
-The local arithmetic contracts remain required on that extended stack. The frame
-factors `D`, `Ic` and `Se` of the probe charges are positive. -/
+The local arithmetic contracts remain required on that extended stack, and may use
+that the root has a positive clock and the given field and roof. The frame factors
+`D`, `Ic` and `Se` of the probe charges are positive. -/
 theorem scoredTerminalShared_contour_graph_calls (hθ : 0 ≤ θ)
     (replay : Context.ScopeReplay p rounds N
       (fun frames a =>
@@ -23452,6 +23453,8 @@ theorem scoredTerminalShared_contour_graph_calls (hθ : 0 ≤ θ)
       Ready cmd waiting cursor memory →
       raw.RunsTo (input cmd waiting) (reply waiting)
         (raw.start (input cmd waiting), none) cursor out →
+      0 < ((sharedRoot waiting a).query.getD ⟨0, 0, 0⟩).budget →
+      (sharedRoot waiting a).modulus = modulus → (sharedRoot waiting a).roof = roof →
       let root := sharedRoot waiting a
       let entry : SharedGraphCall := .inr (.inr cmd)
       let control := scoredTerminalControlKind encVertexMemory e F sharedScore sharedScoreContext
@@ -23710,7 +23713,7 @@ theorem scoredTerminalShared_contour_graph_calls (hθ : 0 ≤ θ)
   have rootEq : (P.par ((.inr (.inl .idle), waiting), a)).contour.1 = root :=
     (replayRoot_eq_of_pos rounds depth positive).symm
   obtain ⟨live, fits, preserves, ok, noopOk, ordinalOk, motionContracts, probes⟩ :=
-    ready cmd waiting cursor memory out allowed traversal
+    ready cmd waiting cursor memory out allowed traversal positive field exponentRoof
   change B * (frameBudget + 1) + 2 * (encNat word).length + 1 ≤ W at fits
   have hzero (row : RowCallData m) dir port x (zero : row.clock = 0) :
       moves.move row dir port x = none := by
