@@ -352,6 +352,10 @@ def empty (I m : ℕ) : StorageTableMeta I m where
   slots := fun _ => none
   inj_slots := fun _ _ _ h => nomatch h
 
+/-- Every slot of `StorageTableMeta.empty` is `none`. -/
+@[simp]
+theorem slots_empty (i : Fin m) : (empty I m).slots i = none := by rfl
+
 @[simp]
 theorem dom_empty : (empty I m).dom = ∅ := by
   ext k; simp [mem_dom_iff, empty]
