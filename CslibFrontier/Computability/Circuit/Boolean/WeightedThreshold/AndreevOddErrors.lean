@@ -66,6 +66,10 @@ The radius `R = ⌈4 √(v log (16 v / (q δ)))⌉` (`andreevTruncationRadius`) 
 
 ## Main results
 
+* `sum_sq_andreevTruncationError_family` cancels cross terms for arbitrary fixed radii.
+  `exists_min_andreev_radius_by_card` minimizes the staircase count at the squared-error
+  budget of a common radius, and `sum_andreevReflectedWeight_sq` gives the exact weight norm.
+
 * `sum_mul_andreevTableScore_eq_zero_of_odd`, `sum_mul_andreevTableScore_eq_zero`: Lemma 6.
 * `andreevReflectionSign_mul_altLinear_add`, `two_mul_andreevSubcubeScore_eq`: the reflection
   identity.
@@ -351,23 +355,43 @@ theorem andreevTruncatedScore_sub_eq_sum (b m r R : ℕ) (w : BitString (2 ^ b +
   sum_ring [two_mul_andreevSubcubeScore_eq, andreevTruncatedScore, andreevTruncationError,
     altLinearTruncErrorPair, andreevReflectedForm, ↓reduceIte, Bool.false_eq_true]
 
+/-- Oddness concerns the table score alone, allowing different fixed radii. -/
+private theorem orthogonal_truncations {b m R Q : ℕ} {S T : Finset (Fin b)}
+    (hST : S ≠ T) :
+    ∑ w : BitString (2 ^ b + b * m),
+      (andreevTruncationError b m R S w : ℝ) * andreevTruncationError b m Q T w = 0 := by
+  -- `D_U` is a function of the address bits.
+  let D (U : Finset (Fin b)) (a : Fin b → Fin m → Bool) : ℤ :=
+    (∑ j ∈ U, ∑ t : Fin m, ((a j t).toNat : ℤ)) - andreevWindowCenter m U
+  let g (r : ℕ) (U : Finset (Fin b)) (x : ℤ) (a : Fin b → Fin m → Bool) : ℝ :=
+    ((andreevReflectionSign m U * altLinearTruncErrorPair r x (D U a) : ℤ) : ℝ)
+  have hg (x : ℤ) (a : Fin b → Fin m → Bool) : g R S (-x) a = -g R S x a := by
+    simp only [g, altLinearTruncErrorPair_neg]
+    push_cast
+    ring
+  exact sum_mul_andreevTableScore_eq_zero hST (g R S) (g Q T) hg
+
 /-- **The truncation errors are orthogonal**: for distinct sets `S ≠ T`,
 `∑_w e_S(w) e_T(w) = 0`. For a fixed address, `e_S` is an odd function of `X_S`, so this is
 Lemma 6 (`sum_mul_andreevTableScore_eq_zero`). -/
 theorem sum_andreevTruncationError_mul_eq_zero {b m R : ℕ} {S T : Finset (Fin b)}
     (hST : S ≠ T) :
     ∑ w : BitString (2 ^ b + b * m),
-      (andreevTruncationError b m R S w : ℝ) * andreevTruncationError b m R T w = 0 := by
-  -- `D_U` is a function of the address bits.
-  let D (U : Finset (Fin b)) (a : Fin b → Fin m → Bool) : ℤ :=
-    (∑ j ∈ U, ∑ t : Fin m, ((a j t).toNat : ℤ)) - andreevWindowCenter m U
-  let g (U : Finset (Fin b)) (x : ℤ) (a : Fin b → Fin m → Bool) : ℝ :=
-    ((andreevReflectionSign m U * altLinearTruncErrorPair R x (D U a) : ℤ) : ℝ)
-  have hg (x : ℤ) (a : Fin b → Fin m → Bool) : g S (-x) a = -g S x a := by
-    simp only [g, altLinearTruncErrorPair_neg]
-    push_cast
-    ring
-  exact sum_mul_andreevTableScore_eq_zero hST (g S) (g T) hg
+      (andreevTruncationError b m R S w : ℝ) * andreevTruncationError b m R T w = 0 :=
+  orthogonal_truncations hST
+
+/-- Original cancellation formula for a fixed choice of radius at each Fourier subset. -/
+theorem sum_sq_andreevTruncationError_family (b m r : ℕ) (R : Finset (Fin b) → ℕ) :
+    ∑ w : BitString (2 ^ b + b * m),
+      ((∑ S ∈ andreevPrefixSubsetsNonempty b r,
+        andreevTruncationError b m (R S) S w : ℤ) : ℝ) ^ 2 =
+      ∑ S ∈ andreevPrefixSubsetsNonempty b r, ∑ w : BitString (2 ^ b + b * m),
+        (andreevTruncationError b m (R S) S w : ℝ) ^ 2 := by
+  simp_rw [Int.cast_sum, sq, sum_mul_sum]
+  rw [sum_comm]
+  refine sum_congr rfl fun S hS => ?_
+  rw [sum_comm, sum_eq_single_of_mem S hS fun T _ hTS =>
+    orthogonal_truncations (Ne.symm hTS)]
 
 /-- **Cancellation of cross terms**: `∑_w (P_R - P_*)² = ∑_{∅ ≠ S ⊆ [r]} ∑_w e_S²`. -/
 theorem sum_sq_andreevTruncatedScore_sub_eq (b m r R : ℕ) :
@@ -375,11 +399,26 @@ theorem sum_sq_andreevTruncatedScore_sub_eq (b m r R : ℕ) :
       ((andreevTruncatedScore b m r R w - 2 * andreevSubcubeScore b m r w : ℤ) : ℝ) ^ 2 =
       ∑ S ∈ andreevPrefixSubsetsNonempty b r, ∑ w : BitString (2 ^ b + b * m),
         (andreevTruncationError b m R S w : ℝ) ^ 2 := by
-  simp_rw [andreevTruncatedScore_sub_eq_sum, Int.cast_sum, sq, sum_mul_sum]
-  rw [sum_comm]
-  refine sum_congr rfl fun S hS => ?_
-  rw [sum_comm, sum_eq_single_of_mem S hS fun T _ hTS =>
-    sum_andreevTruncationError_mul_eq_zero (Ne.symm hTS)]
+  simpa only [andreevTruncatedScore_sub_eq_sum] using
+    sum_sq_andreevTruncationError_family b m r (fun _ => R)
+
+/-- Original variational bound. Among cardinality-dependent radii whose total diagonal
+error is at most the squared error for radius `R`, some choice minimizes the combined
+length of the two reflected staircases per nonempty set. The empty set stays affine. -/
+theorem exists_min_andreev_radius_by_card (b m r R : ℕ) :
+    let sets := andreevPrefixSubsetsNonempty b r
+    let budget := ∑ w : BitString (2 ^ b + b * m),
+      ((andreevTruncatedScore b m r R w - 2 * andreevSubcubeScore b m r w : ℤ) : ℝ) ^ 2
+    let loss := fun f : ℕ → ℕ => ∑ S ∈ sets, ∑ w : BitString (2 ^ b + b * m),
+      (andreevTruncationError b m (f (#S)) S w : ℝ) ^ 2
+    let cost := fun f : ℕ → ℕ => ∑ S ∈ sets, 4 * (f (#S) + 1)
+    ∃ f, loss f ≤ budget ∧ ∀ g, loss g ≤ budget → cost f ≤ cost g := by
+  classical
+  intro sets budget loss cost
+  have h : ∃ n : ℕ, ∃ f, loss f ≤ budget ∧ cost f = n :=
+    ⟨cost (fun _ => R), fun _ => R, (sum_sq_andreevTruncatedScore_sub_eq b m r R).ge, rfl⟩
+  obtain ⟨f, hf, heq⟩ := Nat.find_spec h
+  exact ⟨f, hf, fun g hg => heq.trans_le (Nat.find_min' h ⟨g, hg, rfl⟩)⟩
 
 /-! ### Diagonal terms: Hoeffding for the reflected forms -/
 
@@ -437,10 +476,9 @@ theorem cast_andreevReflectedForm_eq (b m : ℕ) (S : Finset (Fin b)) (τ : Bool
   rw [hblock, andreevCentredBlockSum]
   cases τ <;> simp <;> ring
 
-/-- The squared weights of a reflected form sum to between `4 N` and `4 v = 4 N + k m`. -/
-theorem sum_andreevReflectedWeight_sq_mem (b m : ℕ) (S : Finset (Fin b)) (τ : Bool) :
-    4 * 2 ^ b ≤ ∑ i, andreevReflectedWeight b m S τ i ^ 2 ∧
-      ∑ i, andreevReflectedWeight b m S τ i ^ 2 ≤ 4 * andreevVarianceProxy b m := by
+/-- Exact squared norm of the reflected form. Its address contribution is `|S| m`. -/
+theorem sum_andreevReflectedWeight_sq (b m : ℕ) (S : Finset (Fin b)) (τ : Bool) :
+    ∑ i, andreevReflectedWeight b m S τ i ^ 2 = 4 * 2 ^ b + #S * (m : ℝ) := by
   have htable : ∑ idx : Fin (2 ^ b), (-2 * chi ℝ S ((BitString.equivFin b).symm idx)) ^ 2 =
       4 * 2 ^ b := by
     have h4 (x : BitString b) : (-2 * chi ℝ S x) ^ 2 = 4 := by
@@ -449,20 +487,26 @@ theorem sum_andreevReflectedWeight_sq_mem (b m : ℕ) (S : Finset (Fin b)) (τ :
     simp only [h4, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
     push_cast
     ring
-  have hblock (i : Fin (b * m)) :
-      0 ≤ (if (finProdFinEquiv.symm i).1 ∈ S then (if τ then 1 else -1 : ℝ) else 0) ^ 2 ∧
-        (if (finProdFinEquiv.symm i).1 ∈ S then (if τ then 1 else -1 : ℝ) else 0) ^ 2 ≤ 1 := by
-    constructor
-    · positivity
-    · split_ifs <;> norm_num
   rw [Fin.sum_univ_add]
   simp only [andreevReflectedWeight, Fin.addCases_left, Fin.addCases_right, htable]
-  constructor
-  · linarith [sum_nonneg fun i (_ : i ∈ univ) => (hblock i).1]
-  · have := sum_le_sum fun i (_ : i ∈ univ) => (hblock i).2
-    simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one] at this
-    unfold andreevVarianceProxy
-    cast_linarith
+  congr 1
+  rw [← finProdFinEquiv.sum_comp, Fintype.sum_prod_type]
+  have hs : ((if τ then 1 else -1 : ℝ) ^ 2) = 1 := by cases τ <;> norm_num
+  simp only [Equiv.symm_apply_apply, ite_pow, hs, zero_pow (by decide : 2 ≠ 0),
+    sum_ite_irrel, sum_const_zero]
+  rw [sum_ite_mem, univ_inter]
+  simp
+
+/-- The squared weights of a reflected form sum to between `4 N` and `4 v = 4 N + k m`. -/
+theorem sum_andreevReflectedWeight_sq_mem (b m : ℕ) (S : Finset (Fin b)) (τ : Bool) :
+    4 * 2 ^ b ≤ ∑ i, andreevReflectedWeight b m S τ i ^ 2 ∧
+      ∑ i, andreevReflectedWeight b m S τ i ^ 2 ≤ 4 * andreevVarianceProxy b m := by
+  rw [sum_andreevReflectedWeight_sq]
+  have hcard : #S ≤ b := by simpa using card_le_univ S
+  have hmul : #S * (m : ℝ) ≤ b * (m : ℝ) :=
+    mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) (by positivity)
+  unfold andreevVarianceProxy
+  exact ⟨le_add_of_nonneg_right (by positivity), by linarith⟩
 
 /-- **Gaussian tails of a reflected form**: for every `j ≥ 1`, at most a
 `2 exp (-j² / (8 v))` fraction of the inputs have `|X_S ± D_S| ≥ j`. -/
