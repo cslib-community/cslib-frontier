@@ -298,6 +298,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Palindrome
 public import CslibFrontier.Computability.Kolmogorov.MINKTStar.Generator.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrSAT.Expand
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Reduction
+public import CslibFrontier.Crypto.Computational.TwinDH
 public import CslibFrontier.Computability.PolyTime.GaloisRingArithmetic
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.ComplexGeometry
 public import CslibFrontier.Foundations.GroupTheory.CentralPrimitiveIdempotents
