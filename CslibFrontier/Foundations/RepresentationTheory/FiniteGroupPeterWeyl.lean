@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RepresentationTheory.MatrixFourierConvolution
-public import CslibFrontier.Foundations.RepresentationTheory.SchurOrthogonalityFrobeniusReciprocityMackeyAndBrauer
+public import CslibFrontier.Foundations.RepresentationTheory.SchurMackeyBrauer.SchurFirst
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LDL
 import CslibFrontier.Tactic.SumRing
 import Mathlib.RepresentationTheory.Equiv
@@ -21,7 +21,7 @@ import Mathlib.RepresentationTheory.Maschke
 Strictly zero-`Real` and zero-`Complex` (`assert_not_exists Real`, `assert_not_exists Complex`)
 non-Abelian harmonic analysis for arbitrary finite groups `G` over arbitrary fields `K` of coprime
 characteristic `(|G| : K) ≠ 0`, reusing `CompleteIrrepSystem`, `exists_completeIrrepSystem`, and
-`charInner` from `SchurOrthogonalityFrobeniusReciprocityMackeyAndBrauer` and `Cslib.fourierMat`,
+`charInner` from `SchurMackeyBrauer.SchurFirst` and `Cslib.fourierMat`,
 `Cslib.groupConv`, `Cslib.frobNormSq`, and `Cslib.MatrixFourier.matrixRepStd` from
 `MatrixFourierConvolution`.
 
