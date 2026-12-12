@@ -1161,7 +1161,7 @@ theorem system_output_charge :
       {limit : ℕ} {z : ((sys).proc (numericKind P cap hcap n)).Z} {req : Request e K},
       let i := (sys).par ((q, waiting), a)
       let saved : (sys).Frame := (q, some ⟨numericKind P cap hcap n, z⟩)
-      let bounded := {i.1.numeric with cap := limit}
+      let bounded := {i.1.numeric with cap := limit }
       bounded.Legal limit (gapBound e) → limit ≤ i.1.numeric.cap →
       i.1.numeric.node = some n →
       ((sys).proc (numericKind P cap hcap n)).Saves i z req →
@@ -1184,7 +1184,7 @@ theorem system_output_charge :
   have hr' := (rowOutputProc_saves_setCap (hp.2.1.trans hlimit) (hp.2.2.1.trans hlimit)
     hp.2.1 hp.2.2.1).2 hr
   obtain ⟨child, he, hlegal, hdepth, _, hcost⟩ :=
-    hD (p := {i.1 with numeric := {i.1.numeric with cap := limit}}) hp hn hr'
+    hD (p := {i.1 with numeric := {i.1.numeric with cap := limit }}) hp hn hr'
   simp only [ScheduleContext.step_setCap, ScheduleContext.rank_setCap] at hdepth
   let budget := limit + (encNat i.1.ordinal).length + 1
   have htag : (encFinite evaluator.κ tag).length ≤ Nat.card evaluator.κ :=
@@ -1232,7 +1232,7 @@ private theorem system_numeric_calls :
       let fuel := 2 * (encRequest e K q).length +
         C * (limit + (encNat ordinal).length + 1) * p.numeric.rank + leafFuel
       baseWaiting P cap hcap waiting = scope →
-      p.ordinal = ordinal → ({p.numeric with cap := limit} : e.ScheduleContext).Legal
+      p.ordinal = ordinal → ({p.numeric with cap := limit } : e.ScheduleContext).Legal
         limit (gapBound e) →
       p.numeric.node = some n → n.val.leaf? = none →
       (sys).kind q = some (numericKind P cap hcap n) → fuel ≤ W →
@@ -1305,7 +1305,7 @@ private theorem system_numeric_calls :
     let tag := numericKind P cap hcap n
     let par := evaluator.par ((q, waiting), a)
     let savedFrame (z : (evaluator.proc tag).Z) : evaluator.Frame := (q, some ⟨tag, z⟩)
-    let bounded := {p.numeric with cap := limit}
+    let bounded := {p.numeric with cap := limit }
     have hcharge {z : (evaluator.proc tag).Z} {req : Request e K}
         (h : (evaluator.proc tag).Saves par z req) :
         ∃ token : Option e.OperandCall, req = outputRequest (rowOutputAsk ordinal token) ∧
@@ -1398,7 +1398,7 @@ private theorem system_numeric_calls :
             dsimp only [nextFuel]
             omega
           have hnode' : p'.numeric.node = some r.node := by rw [hi, ScheduleContext.step_node]; rfl
-          have hncap : ({p'.numeric with cap := limit} : e.ScheduleContext).Legal
+          have hncap : ({p'.numeric with cap := limit } : e.ScheduleContext).Legal
               limit (gapBound e) := by
             rw [hi]
             exact (ScheduleContext.step_setCap p.numeric limit (some r)) ▸ hlegalChild
@@ -1466,7 +1466,7 @@ theorem system_entry_calls {ι : Type} :
     rw [hp]
     exact ScheduleContext.rank_of_node (n := root) rfl
   have hordinal : p.ordinal = entry.position.ordinal := by rw [hp]
-  have hlegal : ({p.numeric with cap := limit} : e.ScheduleContext).Legal
+  have hlegal : ({p.numeric with cap := limit } : e.ScheduleContext).Legal
       limit (gapBound e) := by
     rw [hp]
     refine ⟨rfl, Nat.le_add_right .., Nat.zero_le _, fun n hn => ?_⟩
@@ -3798,7 +3798,8 @@ theorem withSchedule_node_calls
     (a : α) (waiting : List target.Frame) (q : Req)
     (n : (expr).ScheduledNode) (row : RowCallData m) (ctx : (expr).ScheduleContext)
     (hnode : ctx.node = some n) (internal : n.val.leaf? = none)
-    (legal : ctx.Legal ctx.cap (gapBound expr))
+    (legal : ctx.Legal ctx.cap (gapBound expr)) {limit : ℕ} (limitRoom : limit ≤ ctx.cap)
+    (bounded : ({ ctx with cap := limit } : (expr).ScheduleContext).Legal limit (gapBound expr))
     (read : CopyWeightedInput → ℕ → Dig) (s : S) (wide : Req → S → B × S)
     (W coefficient reserve : ℕ) (AnswerOk : B → Prop) :
     let T := installed
@@ -3823,7 +3824,9 @@ theorem withSchedule_node_calls
       let child := ctx.step (ctx.resolveTagged r)
       let remaining := lift.factor *
         (2 * (er (.inr r)).length + 66 * child.place + coefficient * child.rank) + reserve
-      child.Legal ctx.cap (gapBound expr) → child.rank < ctx.rank →
+      child.Legal ctx.cap (gapBound expr) →
+      ({ child with cap := limit } : (expr).ScheduleContext).Legal limit (gapBound expr) →
+      child.rank < ctx.rank →
       child.node = r.map RelativeOperandCall.node → remaining ≤ W →
       let saved := lift.frame (q, some ⟨tag, z⟩)
       Calls target.body target.encFrame es a W (saved :: waiting)
@@ -3923,7 +3926,9 @@ theorem withSchedule_node_calls
     have total := Nat.add_le_add_right ((Nat.add_le_add_right frameRoom _).trans scaled)
       reserve
     rw [Nat.add_assoc] at total
-    have same := subcalls z r save childLegal drop (copyWeightedNodeProc_saved_node n hnode saved)
+    have within := copyWeightedNodeProc_saved_within n hnode saved limitRoom bounded
+    have destination := copyWeightedNodeProc_saved_node n hnode saved
+    have same := subcalls z r save childLegal within drop destination
       (by dsimp only [budget] at budgetRoom; omega)
     exact ⟨by dsimp only [budget] at budgetRoom; omega, (answers localState r saved).2,
       _, total, same⟩
@@ -3999,7 +4004,7 @@ theorem withSchedule_calls
     {target : ProcSystem ea etp etr eb es}
     (lift : (installed).Forwarding target) (a : α) (row : RowCallData m)
     (read : CopyWeightedInput → ℕ → Dig) (hostArgs : Par) (s : S)
-    (cap W coefficient reserve : ℕ) (AnswerOk : B → Prop)
+    (cap limit W coefficient reserve : ℕ) (AnswerOk : B → Prop)
     (Stable : List target.Frame → Prop) :
     let T := installed
     let tag := numericKind primary rounds entry entrySpace P idle decode decodeSpace encode
@@ -4010,7 +4015,7 @@ theorem withSchedule_calls
     (∀ q (z : Option (Σ k, (T.proc k).Z)) waiting, q.elim entry (fun _ => true) = true →
       Stable waiting → Stable (lift.frame (q, z) :: waiting)) →
     (∀ d, decode (encode d) = some d) → (∀ d, AnswerOk (encode d)) →
-    (es s).length ≤ W → 2 * lift.factor ≤ reserve →
+    (es s).length ≤ W → 2 * lift.factor ≤ reserve → limit ≤ cap →
     (∀ n : (expr).ScheduledNode,
       n.val.slack + 4 * n.val.gap + 4 * Nat.card (expr).ScheduledNode + 16 +
         2 * Nat.card T.κ + 6 ≤ coefficient) →
@@ -4019,7 +4024,7 @@ theorem withSchedule_calls
     (∀ (q : Req) (waiting : List target.Frame) (ctx : (expr).ScheduleContext)
       (n : (expr).ScheduledNode) (i : CopyWeightedInput),
       n.val.leaf? = some i →
-      ctx.Legal cap (gapBound expr) →
+      ({ ctx with cap := limit } : (expr).ScheduleContext).Legal limit (gapBound expr) →
       ctx.node = some n →
       T.kind q = some (tag n) →
       T.par ((q, lift.waiting waiting), a) = (hostArgs, some (row, ctx)) →
@@ -4033,10 +4038,13 @@ theorem withSchedule_calls
       lift.admits q → q.elim entry (fun _ => true) = true → Stable waiting →
       T.kind q = some (tag n) →
       T.par ((q, lift.waiting waiting), a) = (hostArgs, some (row, ctx)) →
-      ctx.node = some n → ctx.Legal cap (gapBound expr) → fuel q ctx ≤ W →
+      ctx.node = some n → ctx.Legal cap (gapBound expr) →
+      ({ ctx with cap := limit } : (expr).ScheduleContext).Legal limit (gapBound expr) →
+      fuel q ctx ≤ W →
       Calls target.body target.encFrame es a W waiting ((lift.frame (q, none), none), s)
         (fuel q ctx) (encode (NumCtx.dig read ⟨n.val, ctx.place, ctx.outer⟩), s) AnswerOk := by
-  intro T tag fuel admitOperand keeps codec good stateRoom idleRoom allowance descend callback
+  intro T tag fuel admitOperand keeps codec good stateRoom idleRoom limitRoom allowance descend
+    callback
   have entryRoom (q : Req) (ctx : (expr).ScheduleContext) (room : fuel q ctx ≤ W) :
       (target.encFrame (lift.frame (q, none))).length ≤ W := by
     have charged := lift.charge (q, none)
@@ -4053,7 +4061,7 @@ theorem withSchedule_calls
   generalize measured : ctx.rank = rank
   induction rank using Nat.strong_induction_on generalizing q waiting ctx n with
   | ind rank ih =>
-    intro admitted active stable kind argsEq hnode legal room
+    intro admitted active stable kind argsEq hnode legal bounded room
     have configured := congrArg Prod.snd argsEq
     cases type : n.val.leaf? with
     | some i =>
@@ -4086,7 +4094,7 @@ theorem withSchedule_calls
         admitted kind node address (entryRoom q ctx room) stateRoom (total.trans room)
         (good _) (by
           rw [argsEq]
-          exact callback q waiting ctx n i type legal hnode kind argsEq room active stable)
+          exact callback q waiting ctx n i type bounded hnode kind argsEq room active stable)
         ).weaken_budget total
     | none =>
       let logical := fun r => ScheduledNode.answer n ctx.place ctx.outer
@@ -4095,12 +4103,13 @@ theorem withSchedule_calls
         ((q.elim (fun _ => encode zeroDig) (fun r => encode (logical r).1)), state)
       refine withSchedule_node_calls primary rounds entry entrySpace P idle decode decodeSpace
         encode encodeSpace lower lowerSpace configure configureSpace lift a waiting q n row ctx
-        hnode type (legal.1.symm ▸ legal) read s oracle W coefficient reserve AnswerOk
+        hnode type (legal.1.symm ▸ legal) (legal.1.symm ▸ limitRoom) bounded
+        read s oracle W coefficient reserve AnswerOk
         admitted kind configured
         (allowance n) (entryRoom q ctx room) stateRoom room (good _) ?_ ?_
       · intro _ _ _
         exact ⟨codec _, rfl⟩
-      · intro z r _ child remaining childLegal drop destination fits
+      · intro z r _ child remaining childLegal childBound drop destination fits
         let saved := lift.frame (q, some ⟨tag n, z⟩)
         have childRoom : fuel (.inr r) child ≤ W := fits
         cases resolved : ctx.resolveTagged r with
@@ -4137,7 +4146,7 @@ theorem withSchedule_calls
           have ran := ih child.rank (drop.trans_eq measured) (.inr r) (saved :: waiting)
             child operand.node rfl (admitOperand r) rfl (keeps q _ waiting active stable)
             chosen childConfig nodeEq
-            (legal.1 ▸ childLegal) childRoom
+            (legal.1 ▸ childLegal) childBound childRoom
           have context : operand.context ⟨n.val, ctx.place, ctx.outer⟩ =
               ⟨operand.node.val, child.place, child.outer⟩ := by
             dsimp only [child]
@@ -4177,7 +4186,8 @@ theorem withSchedule_root_calls
       (∀ frames trail c r, configure ((frames, trail), a) = some (row, c) →
         configure ((frames, r :: trail), a) = some (row, c.stepTagged r)) →
       (∀ (i : CopyWeightedInput) (j : ℕ) (calls : List target.Frame),
-        (∃ n : (expr).ScheduledNode, n.val.leaf? = some i) → j ≤ cap → Stable calls →
+        (∃ n : (expr).ScheduledNode, n.val.leaf? = some i) →
+        j ≤ place + (expr).height * gapBound expr → Stable calls →
         let child : Req := .inl (lower (hostArgs, (i.lowerAddress row, j)))
         Calls target.body target.encFrame es a W calls
           ((lift.frame (child, none), none), s) reserve
@@ -4214,15 +4224,18 @@ theorem withSchedule_root_calls
       lift.factor * (2 * (er (.inl q)).length + 66 * ctx.place + D * ctx.rank) + reserve ≤ W := by
     rw [rank]
     exact room
+  let limit := place + (expr).height * gapBound expr
+  have bounded : ({ ctx with cap := limit } : (expr).ScheduleContext).Legal limit
+      (gapBound expr) := ScheduleContext.root_legal expr le_rfl
   have run := withSchedule_calls primary rounds entry entrySpace P idle decode decodeSpace
     encode encodeSpace lower lowerSpace configure configureSpace lift a row
-    (CopyWeightedInput.readDigit value detector) hostArgs s cap W D reserve AnswerOk Stable
-    operands keeps codec good stateRoom idleRoom enough descend
+    (CopyWeightedInput.readDigit value detector) hostArgs s cap limit W D reserve AnswerOk Stable
+    operands keeps codec good stateRoom idleRoom fits enough descend
     (fun q' stack curr node i leaf legal _ _ _ _ active ready z =>
       callback i curr.place (lift.frame (q', some ⟨_, z⟩) :: stack) ⟨node, leaf⟩ legal.2.1
         (keeps q' _ stack active ready))
     (.inl q) waiting ctx root admitted hentry stable kind args hnode
-    (ScheduleContext.root_legal expr fits) width
+    (ScheduleContext.root_legal expr fits) bounded width
   dsimp only [] at run
   rw [rank] at run
   rw [copyWeightedDigits_eq]
@@ -4293,6 +4306,22 @@ noncomputable def copyLowerRoute (detector : ScopedPort × ℕ → Call Q)
       (fun index => some (detector
         (ScopedPort.copy origin.descriptor read.child.port read.place place, index)))
   route.getD copyLowerIdle
+
+/-- The selected copy owner supplies the same scoped address to every
+arithmetic leaf. The leaf selects the copied row or its indexed detector. -/
+theorem copyLowerRoute_eq (detector : ScopedPort × ℕ → Call Q)
+    (args : Par × Decision) (input : CopyWeightedInput) (place : ℕ)
+    {origin : ContributionStack.Call} {owner : CopyValueRead m}
+    (call : (arithmetic args.1).call = some origin)
+    (selected : (arithmetic args.1).copyValueRead p rounds l N rate = some owner) :
+    copyLowerRoute p rounds l N rate arithmetic detector
+      (args, (input.lowerAddress owner.child, place)) =
+      (match input with
+       | .value =>
+           .inr (.inr (ScopedPort.copy origin.descriptor owner.child.port owner.place place))
+       | .detector i => detector
+           (ScopedPort.copy origin.descriptor owner.child.port owner.place place, i)) := by
+  cases input <;> simp only [copyLowerRoute, call, selected, Option.bind_some] <;> rfl
 
 include hArithmetic in
 private theorem copyLowerRoute_space (detector : ScopedPort × ℕ → Call Q)
@@ -4453,7 +4482,8 @@ structure CopyNumericRun {Par' Req' : Type} {ep' : Par' ↪ List Bool} {eq' : Re
       (es s).length ≤ W → 2 * factor ≤ reserve → budget ≤ W →
       (∀ (i : CopyWeightedInput) (j : ℕ) (stack : List T.Frame),
         (∃ n : (copyWeightedExpr primary rounds).ScheduledNode, n.val.leaf? = some i) →
-        j ≤ cap a → history stack = history waiting →
+        j ≤ owner.place + (copyWeightedExpr primary rounds).height *
+          gapBound (copyWeightedExpr primary rounds) → history stack = history waiting →
         let child := copyLowerRoute p rounds l N rate arithmetic detectorRoute
           (hostArgs, (i.lowerAddress owner.child, j))
         Calls T.body T.encFrame es a W stack ((outer.frame (child, none), none), s)
@@ -4829,6 +4859,24 @@ theorem system_copyRead_kind :
     (sys).kind (copyAction .read) = some operandTag := by
   simp [dispatchSystem, kind, isCopyRead, copyAction, operandKind]
 
+/-- The selected read consults its copy owner to pick the arithmetic entry. -/
+theorem system_copyRead_decision {copyEnabled : Bool} {motion : Option (CopyMotion es eb)}
+    (a : α) (waiting : List
+      (dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion).Frame)
+    (q : CopyValueRead m)
+    (owner : copyNumericOwner P layout p rounds l N rate arithmetic hArithmetic
+      (copyEnabled := copyEnabled) (motion := motion) ((copyAction .read, none) :: waiting) a =
+        some q) :
+    ((dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion).par
+      ((copyAction .read, waiting), a)).2 =
+        some (some (.inl (.inr (decide (q.symbol = 0))))) := by
+  change (ownedCopy P layout waiting).bind _ = some q at owner
+  cases h : ownedCopy P layout waiting with
+  | none => simp [h] at owner
+  | some context =>
+    simp only [h, Option.bind_some] at owner
+    simp [dispatchSystem, copyAction, project, h, isCopyRead, copyRootDecision, owner]
+
 /-- A resolved read asks for the numeric root selected by the source symbol
 and forwards that root's reply on the same live state. -/
 theorem system_copyRead_runsTo (a : α) (waiting : List (sys).Frame)
@@ -4839,14 +4887,8 @@ theorem system_copyRead_runsTo (a : α) (waiting : List (sys).Frame)
     let k := (sys).proc operandTag
     k.RunsTo args oracle (k.start args, none) s
       (oracle (copyNumericRoot (decide (q.symbol = 0))) s) := by
-  have decision : ((sys).par ((copyAction .read, waiting), a)).2 =
-      some (some (.inl (.inr (decide (q.symbol = 0))))) := by
-    change (ownedCopy P layout waiting).bind _ = some q at owner
-    cases h : ownedCopy P layout waiting with
-    | none => simp [h] at owner
-    | some context =>
-      simp only [h, Option.bind_some] at owner
-      simp [dispatchSystem, copyAction, project, h, isCopyRead, copyRootDecision, owner]
+  have decision := system_copyRead_decision P layout p rounds l N rate arithmetic hArithmetic
+    (copyEnabled := false) (motion := none) a waiting q owner
   have run := system_operand_runsTo P layout p rounds l N rate arithmetic hArithmetic
     a waiting (copyAction .read) oracle s
   simpa only [decision] using run
@@ -4901,6 +4943,50 @@ def waitingPlace (copyEnabled : Bool := false) (motion : Option (CopyMotion es e
       (dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion).Frame) :
     Option ℕ :=
   valueClock (replayWaiting P layout waiting).1
+
+private theorem replayWaiting_filter_numericRoot (primary : Bool)
+    (waiting : List (Frame P layout)) :
+    replayWaiting P layout (waiting.filter fun f => !(isNumericRoot primary f.1)) =
+      replayWaiting P layout waiting := by
+  induction waiting with
+  | nil => rfl
+  | cons frame waiting ih =>
+    cases tagged : isNumericRoot primary frame.1 with
+    | false =>
+      simp only [List.filter_cons, tagged, Bool.not_false, ↓reduceIte]
+      change pushScope P layout frame.1 (replayWaiting P layout
+        (waiting.filter fun f => !(isNumericRoot primary f.1))) =
+          pushScope P layout frame.1 (replayWaiting P layout waiting)
+      rw [ih]
+    | true =>
+      simp only [List.filter_cons, tagged, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ih]
+      change replayWaiting P layout waiting =
+        pushScope P layout frame.1 (replayWaiting P layout waiting)
+      obtain ⟨req, _⟩ := frame
+      rcases req with q | (localCall | scope)
+      · simp [isNumericRoot] at tagged
+      · rfl
+      · simp [isNumericRoot] at tagged
+
+/-- Arithmetic root frames leave the dispatcher clock and ordinary projection
+unchanged. A lower copy callback can use the owner's original request history. -/
+theorem copyNumeric_history_replay {copyEnabled : Bool} {motion : Option (CopyMotion es eb)}
+    (primary : Bool) (before after : List
+      (dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion).Frame)
+    (same : after.filter (fun f => !(isNumericRoot primary f.1)) =
+      before.filter (fun f => !(isNumericRoot primary f.1))) :
+    waitingPlace P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion after =
+      waitingPlace P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion before ∧
+      older after = older before := by
+  change List (Frame P layout) at before after
+  have replay : replayWaiting P layout after = replayWaiting P layout before :=
+    (replayWaiting_filter_numericRoot P layout primary after).symm.trans
+      ((congrArg (replayWaiting P layout) same).trans
+        (replayWaiting_filter_numericRoot P layout primary before))
+  change valueClock (replayWaiting P layout after).1 =
+      valueClock (replayWaiting P layout before).1 ∧
+    (replayWaiting P layout after).2 = (replayWaiting P layout before).2
+  exact ⟨congrArg (fun r : ReplayState P => valueClock r.1) replay, congrArg Prod.snd replay⟩
 
 /-- A scoped child inherits the displacement in its operand and the origin in
 the immediately waiting contribution. -/
@@ -5473,6 +5559,73 @@ theorem forwarded_selectedOperand_calls (outer : (dispatcher).Forwarding T) (hN 
     outer waiting operandFrame owner rfl ownerRoute (operandReplay.trans read) ownerPlace port place
   exact ⟨frameRoom, remaining, spent, recurse child scope rankDrop z state empty fits replay⟩
 
+private theorem copyAction_waiting
+    {cap : α → ℕ} {decode : B → Option Dig} {encode : Dig → B}
+    {detectorRoute : ScopedPort × ℕ → Call Q}
+    (copy : CopyForwarding P layout p rounds l N rate arithmetic hArithmetic T
+      cap decode encode detectorRoute)
+    (ordinary : Q) (waiting : List T.Frame) (parentFrame : T.Frame) :
+    let outer := copy.outer
+    let base := dispatchSystem P layout p rounds l N rate arithmetic hArithmetic true
+      (some copy.motion)
+    let root : Call Q := .inr (.inl (.inl true))
+    ∀ (operandFrame : base.Frame), operandFrame.1 = .inl ordinary →
+      parentFrame.1 = outer.request root →
+      outer.waiting (parentFrame :: outer.frame operandFrame :: waiting) =
+        (root, none) :: (.inl ordinary, none) :: outer.waiting waiting := by
+  intro outer base root operandFrame operandRoute parentRoute
+  let callers := parentFrame :: outer.frame operandFrame :: waiting
+  calc
+    outer.waiting callers =
+        outer.waiting (outer.frame (root, none) :: outer.frame operandFrame :: waiting) := by
+      rw [← outer.waiting_erase callers,
+        ← outer.waiting_erase (outer.frame (root, none) :: outer.frame operandFrame :: waiting)]
+      simp only [callers, List.map_cons, parentRoute, outer.frame_request]
+    _ = _ := by rw [outer.push, outer.push, operandRoute]
+
+/-- At the read action of the installed parent, the saved frames recover the
+original copy operand and the same arithmetic parameters for lower callbacks. -/
+theorem forwarded_copyRead_owner
+    {cap : α → ℕ} {decode : B → Option Dig} {encode : Dig → B}
+    {detectorRoute : ScopedPort × ℕ → Call Q}
+    (copy : CopyForwarding P layout p rounds l N rate arithmetic hArithmetic T
+      cap decode encode detectorRoute)
+    (a : α) (ordinary : Q) (waiting : List T.Frame) (parentFrame : T.Frame)
+    (owner : CopyValueRead m) :
+    let outer := copy.outer
+    let base := dispatchSystem P layout p rounds l N rate arithmetic hArithmetic true
+      (some copy.motion)
+    let route : Call Q := copyAction .read
+    let i := arithmetic (P.par ((ordinary, older (outer.waiting waiting)), a))
+    ∀ (operandFrame : base.Frame), operandFrame.1 = .inl ordinary →
+      parentFrame.1 = outer.request (.inr (.inl (.inl true))) →
+      layout.intercept ordinary = true →
+      i.copyValueRead p rounds l N rate = some owner →
+      let callers := outer.waiting (parentFrame :: outer.frame operandFrame :: waiting)
+      copyNumericOwner P layout p rounds l N rate arithmetic hArithmetic
+        (copyEnabled := true) (motion := some copy.motion) ((route, none) :: callers) a =
+          some owner ∧
+        arithmetic (base.par ((route, callers), a)).1 = i := by
+  intro outer base route i operandFrame operandRoute parentRoute intercept selected callers
+  let parents : List base.Frame := (.inr (.inl (.inl true)), none) ::
+    (.inl ordinary, none) :: outer.waiting waiting
+  have projected : callers = parents :=
+    copyAction_waiting P layout p rounds l N rate arithmetic hArithmetic
+      copy ordinary waiting parentFrame operandFrame operandRoute parentRoute
+  have owned : ownedCopy P layout parents = some (ordinary, older (outer.waiting waiting)) := by
+    change (fallbackRequest layout (.inl ordinary)).map
+      (·, waitingFrames P layout (outer.waiting waiting)) = _
+    simp [fallbackRequest, intercept, ordinaryWaiting]
+  rw [projected]
+  constructor
+  · change (ownedCopy P layout parents).bind (fun root =>
+      (arithmetic (P.par (root, a))).copyValueRead p rounds l N rate) = some owner
+    rw [owned]
+    exact selected
+  · change arithmetic (P.par ((ownedCopy P layout parents).getD (layout.idle, []), a)) = i
+    rw [owned]
+    rfl
+
 /-- The installed enter and restore actions replay the intercepted operand
 beneath the copy entry, then execute its guarded cursor move in one leaf step. -/
 theorem forwarded_copyMotion_body
@@ -5500,14 +5653,9 @@ theorem forwarded_copyMotion_body
   let input : Call Q := copyAction action
   let callers := parentFrame :: outer.frame operandFrame :: waiting
   have projected : outer.waiting callers = (root, none) :: (.inl ordinary, none) ::
-      outer.waiting waiting := by
-    calc
-      outer.waiting callers =
-          outer.waiting (outer.frame (root, none) :: outer.frame operandFrame :: waiting) := by
-        rw [← outer.waiting_erase callers,
-          ← outer.waiting_erase (outer.frame (root, none) :: outer.frame operandFrame :: waiting)]
-        simp only [callers, List.map_cons, parentRoute, outer.frame_request, root]
-      _ = _ := by rw [outer.push, outer.push, operandRoute]
+      outer.waiting waiting :=
+    copyAction_waiting P layout p rounds l N rate arithmetic hArithmetic
+      copy ordinary waiting parentFrame operandFrame operandRoute parentRoute
   have kind : base.kind input = none := by cases restore <;> rfl
   have forwarded := outer.step a callers ((input, none), none) s (copy.outerAction action)
   change T.body ((((outer.frame (input, none), none), callers), s), a) = _ at forwarded
@@ -5520,6 +5668,112 @@ theorem forwarded_copyMotion_body
   cases restore <;> simp [base, input, action, root, i, result, dispatchSystem, copyAction,
     motionLeaf, copyDirection, ownedCopy, isCopyEntry, fallbackTrace, fallbackRequest, intercept,
     ordinaryWaiting]
+
+/-- The selected read action runs its installed copy root after paying for the
+empty dispatcher local. Its lower callbacks see the original owner history. -/
+theorem forwarded_copyRead_calls
+    {cap : α → ℕ} {decode : B → Option Dig} {encode : Dig → B}
+    {detectorRoute : ScopedPort × ℕ → Call Q}
+    (copy : CopyForwarding P layout p rounds l N rate arithmetic hArithmetic T
+      cap decode encode detectorRoute)
+    (a : α) (waiting : List T.Frame) (owner : CopyValueRead m)
+    (value : ℕ → Dig) (detector : ℕ → ℕ → Dig) (s : S)
+    (W reserve : ℕ) (AnswerOk : B → Prop) :
+    let outer := copy.outer
+    let base := dispatchSystem P layout p rounds l N rate arithmetic hArithmetic true
+      (some copy.motion)
+    let route : Call Q := copyAction .read
+    let owners := (route, none) :: outer.waiting waiting
+    let hostArgs := base.par ((route, outer.waiting waiting), a)
+    let variant := decide (owner.symbol = 0)
+    let expr := copyWeightedExpr variant rounds
+    let numeric := copy.numeric variant
+    let readFee := outer.factor * (2 * (encCall eq route).length + 2 * Nat.card base.κ + 4)
+    let remaining := numeric.factor * (66 * owner.place + numeric.constant) + reserve
+    let budget := readFee + remaining
+    copyNumericOwner P layout p rounds l N rate arithmetic hArithmetic
+      (copyEnabled := true) (motion := some copy.motion) owners a = some owner →
+    owner.place + expr.height * gapBound expr ≤ cap a →
+    (∀ d, decode (encode d) = some d) → (∀ d, AnswerOk (encode d)) →
+    (es s).length ≤ W → 2 * numeric.factor ≤ reserve → budget ≤ W →
+    (∀ (i : CopyWeightedInput) (j : ℕ) (stack : List T.Frame),
+      (∃ n : expr.ScheduledNode, n.val.leaf? = some i) →
+      j ≤ owner.place + expr.height * gapBound expr →
+      (outer.waiting stack).filter (fun f => !(isNumericRoot variant f.1)) =
+        owners.filter (fun f => !(isNumericRoot variant f.1)) →
+      let child := copyLowerRoute p rounds l N rate arithmetic detectorRoute
+        (hostArgs, (i.lowerAddress owner.child, j))
+      Calls T.body T.encFrame es a W stack ((outer.frame (child, none), none), s)
+        reserve (encode (CopyWeightedInput.readDigit value detector i j), s) AnswerOk) →
+    Calls T.body T.encFrame es a W waiting (((outer.request route, none), none), s)
+      budget (encode (copyWeightedDigits variant rounds value detector owner.place), s)
+      AnswerOk := by
+  intro outer base route owners hostArgs variant expr numeric readFee remaining budget
+    selected rootRoom codec good stateRoom idleRoom room callback
+  let tag := operandKind P layout p rounds l N rate arithmetic hArithmetic true (some copy.motion)
+  let args := base.par ((route, outer.waiting waiting), a)
+  let proc := base.proc tag
+  let root := copyNumericRoot (Q := Q) variant
+  let digit := copyWeightedDigits variant rounds value detector owner.place
+  let oracle : Call Q → S → B × S := fun _ state => (encode digit, state)
+  have decision : args.2 = some (some (.inl (.inr variant))) :=
+    system_copyRead_decision P layout p rounds l N rate arithmetic hArithmetic
+      (copyEnabled := true) (motion := some copy.motion) a (outer.waiting waiting) owner selected
+  have raw := valueProc_runsTo (ep := ep) (eq := eq) (eb := eb) layout.zero args oracle s
+  rw [decision] at raw
+  have run : proc.RunsTo args oracle (proc.start args, none) s (encode digit, s) := raw
+  have kind : base.kind route = some tag := system_copyRead_kind P layout p rounds l N rate
+    arithmetic hArithmetic
+  let _ := base.finite
+  have tagRoom : (encFinite base.κ tag).length ≤ Nat.card base.κ :=
+    (length_encFinite_lt (α := base.κ) tag).le
+  have frameRoom : (T.encFrame (outer.frame (route, none))).length ≤ W := by
+    have charge := outer.charge (route, none)
+    have fit : (base.encFrame (route, none)).length + 1 ≤
+        2 * (encCall eq route).length + 2 * Nat.card base.κ + 4 := by
+      change (encPair (encCall eq) (encOption base.encZ) (route, none)).length + 1 ≤ _
+      simp only [length_encPair, encOption_none, List.length_nil, Nat.add_zero]
+      omega
+    have paid := charge.trans (Nat.mul_le_mul_left outer.factor fit)
+    change (T.encFrame (outer.frame (route, none))).length + 1 ≤ readFee at paid
+    dsimp only [budget] at room
+    omega
+  rw [← copy.outerFresh route]
+  refine outer.calls_raw a waiting (Inv := (· = s)) (copy.outerAction .read) kind run
+    frameRoom ?_ ?_ rfl (good _)
+  · intro _ h
+    simpa only [h] using stateRoom
+  · intro z child state save live
+    subst state
+    have childEq : child = root := by
+      change (if args.2.elim true Option.isSome then child = args.2.route else False) at save
+      rw [decision] at save
+      exact save
+    subst child
+    let saved := outer.frame (route, some ⟨tag, z⟩)
+    have empty : (proc.enc z).length = 0 := rfl
+    have frameFee : (T.encFrame saved).length + 1 ≤ readFee := by
+      refine (outer.charge (route, some ⟨tag, z⟩)).trans ?_
+      apply Nat.mul_le_mul_left
+      rw [base.length_encFrame_some, empty]
+      omega
+    have projected : outer.waiting (saved :: waiting) = owners :=
+      outer.push (route, some ⟨tag, z⟩) waiting
+    have head : ((saved :: waiting).head?.map Prod.fst) = some (outer.request route) :=
+      congrArg some (outer.frame_request (route, some ⟨tag, z⟩))
+    have width : remaining ≤ W := by dsimp only [budget] at room; omega
+    have childRun := numeric.run a (saved :: waiting) owner value detector s W reserve AnswerOk
+      head (by rwa [projected]) rfl rootRoom codec good stateRoom idleRoom width
+      (fun i j stack leaf bound stable => by
+        dsimp only [] at stable
+        rw [projected] at stable
+        dsimp only []
+        rw [projected]
+        exact callback i j stack leaf bound stable)
+    have savedRoom : (T.encFrame saved).length ≤ W := by
+      dsimp only [budget] at room
+      omega
+    exact ⟨savedRoom, rfl, remaining, Nat.add_le_add_right frameFee remaining, childRun⟩
 
 /-- Execute a selected copy operand on the stack that installed its parent
 controller. The two suspended frames are charged together, while the parent

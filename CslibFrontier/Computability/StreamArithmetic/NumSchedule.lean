@@ -921,6 +921,28 @@ theorem relativeProc_saved_node {p : e.ScheduleContext} {n : e.ScheduledNode}
     rfl
   | some _ => exact (resolveTagged_node resolved).symm
 
+/-- A saved relative request preserves a smaller logical cap if the caller's
+unclipped places already fit it. The physical replay cap can remain larger. -/
+theorem relativeProc_saved_within {p : e.ScheduleContext} {n : e.ScheduledNode}
+    {z : (relativeProc n).Z} {req : Option e.RelativeOperandCall} {limit : ℕ}
+    (hn : p.node = some n) (saved : (relativeProc n).Saves p z req)
+    (room : limit ≤ p.cap)
+    (legal : ({ p with cap := limit } : e.ScheduleContext).Legal limit (gapBound e)) :
+    ({ p.step (p.resolveTagged req) with cap := limit } : e.ScheduleContext).Legal limit
+      (gapBound e) := by
+  let bounded : e.ScheduleContext := { p with cap := limit }
+  have same : bounded.parameters = p.parameters := by
+    change (min p.place limit, min p.outer limit) = (min p.place p.cap, min p.outer p.cap)
+    rw [min_eq_left legal.2.1, min_eq_left legal.2.2.1,
+      min_eq_left (legal.2.1.trans room), min_eq_left (legal.2.2.1.trans room)]
+  have original := (relativeProc_saved hn saved).1
+  have boundedSaved : (proc n).Saves bounded z (p.resolveTagged req) := by
+    change (ScheduledNode.proc n).Saves bounded.parameters z (p.resolveTagged req)
+    rw [same]
+    exact original
+  rw [← step_setCap]
+  exact (saved_context legal hn (gap_le n) boundedSaved).1
+
 /-- A relative schedule receives the same answers as the absolute schedule on
 requests actually issued by the procedure. -/
 theorem relativeProc_runsTo {S : Type} {p : e.ScheduleContext} {n : e.ScheduledNode}

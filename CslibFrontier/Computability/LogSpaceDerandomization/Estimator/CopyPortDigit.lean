@@ -115,7 +115,7 @@ private theorem copyWeightedExpr_noReciprocal (primary : Bool) (rounds : ℕ) :
 
 /-- The selected earlier row supplies the copied value. The other leaves read
 the indexed source detector of the same child row. -/
-def CopyWeightedInput.lowerAddress {m : ℕ} (child : RowCallData m) :
+@[expose] def CopyWeightedInput.lowerAddress {m : ℕ} (child : RowCallData m) :
     CopyWeightedInput → RowCallData m ⊕ ℕ
   | .value => .inl child
   | .detector i => .inr (i)
@@ -283,6 +283,19 @@ theorem copyWeightedRootProc_runsTo {S : Type} (primary enabled : Bool) (rounds 
     (CopyWeightedInput.readDigit value detector) s oracle agree
 
 open NumExpr Turing.MultiTapeTM in
+private theorem copyWeightedNodeProc_saved_relative {primary : Bool} {rounds : ℕ}
+    (node : (copyWeightedExpr primary rounds).ScheduledNode)
+    {ctx : (copyWeightedExpr primary rounds).ScheduleContext} (hnode : ctx.node = some node)
+    {z : (copyWeightedNodeProc node).Z}
+    {req : Option (copyWeightedExpr primary rounds).RelativeOperandCall}
+    (saved : (copyWeightedNodeProc node).Saves (true, ctx) z req) :
+    (ScheduleContext.relativeProc node).Saves ctx z req := by
+  classical
+  change (if true && decide (ctx.node = some node)
+    then (ScheduleContext.relativeProc node).Saves ctx z req else False) at saved
+  simpa only [hnode, decide_true, Bool.and_true, ↓reduceIte] using saved
+
+open NumExpr Turing.MultiTapeTM in
 /-- Each saved request carries the destination of its resolved child.
 An administrative request has no active node in either representation. -/
 theorem copyWeightedNodeProc_saved_node {primary : Bool} {rounds : ℕ}
@@ -292,12 +305,25 @@ theorem copyWeightedNodeProc_saved_node {primary : Bool} {rounds : ℕ}
     {req : Option (copyWeightedExpr primary rounds).RelativeOperandCall}
     (saved : (copyWeightedNodeProc node).Saves (true, ctx) z req) :
     (ctx.step (ctx.resolveTagged req)).node = req.map RelativeOperandCall.node := by
-  classical
-  have rawSaved : (ScheduleContext.relativeProc node).Saves ctx z req := by
-    change (if true && decide (ctx.node = some node)
-      then (ScheduleContext.relativeProc node).Saves ctx z req else False) at saved
-    simpa only [hnode, decide_true, Bool.and_true, ↓reduceIte] using saved
-  exact ScheduleContext.relativeProc_saved_node hnode rawSaved
+  exact ScheduleContext.relativeProc_saved_node hnode
+    (copyWeightedNodeProc_saved_relative node hnode saved)
+
+open NumExpr Turing.MultiTapeTM in
+/-- Each issued copy request preserves the tighter cap of the root expression. -/
+theorem copyWeightedNodeProc_saved_within {primary : Bool} {rounds : ℕ}
+    (node : (copyWeightedExpr primary rounds).ScheduledNode)
+    {ctx : (copyWeightedExpr primary rounds).ScheduleContext} (hnode : ctx.node = some node)
+    {z : (copyWeightedNodeProc node).Z}
+    {req : Option (copyWeightedExpr primary rounds).RelativeOperandCall}
+    (saved : (copyWeightedNodeProc node).Saves (true, ctx) z req) {limit : ℕ}
+    (room : limit ≤ ctx.cap)
+    (legal : ({ ctx with cap := limit } : (copyWeightedExpr primary rounds).ScheduleContext).Legal
+      limit (gapBound (copyWeightedExpr primary rounds))) :
+    ({ ctx.step (ctx.resolveTagged req) with cap := limit } :
+      (copyWeightedExpr primary rounds).ScheduleContext).Legal
+      limit (gapBound (copyWeightedExpr primary rounds)) :=
+  ScheduleContext.relativeProc_saved_within hnode
+    (copyWeightedNodeProc_saved_relative node hnode saved) room legal
 
 open NumExpr Turing.MultiTapeTM in
 /-- Each outgoing copy request descends in the numeric schedule and fits the unary
