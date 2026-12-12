@@ -18848,6 +18848,22 @@ def replayDetector (walk scale rounds precisionRoof : ℕ) (parent : Context m)
         (enterDetector rounds precisionRoof parent)
     else none
 
+/-- The guarded score row recovered from a detector request is already in
+the form used by the root of the native tally. -/
+theorem replayDetector_root (walk scale rounds roof depth : ℕ)
+    {parent : Context m} {site : DetectorSite} {waiting : VectorPrefixContext}
+    {params : RankTallyParams m} (hdepth : 20 + 8 * rounds ≤ depth)
+    (replayed : replayDetector walk scale rounds roof parent site waiting = some params) :
+    replayRoot rounds depth params.owner = params.owner := by
+  obtain ⟨row, _, admitted⟩ := Option.bind_eq_some_iff.mp replayed
+  change (if detectorReplayFits rounds site row waiting then
+    (waiting.detectorRankAddress walk scale (site.vector row.portCall) parent.modulus).bind
+      (enterDetector rounds roof parent) else none) = some params at admitted
+  split at admitted
+  · obtain ⟨call, _, entered⟩ := Option.bind_eq_some_iff.mp admitted
+    exact (enterDetector_root rounds depth roof (call := call) hdepth entered).2.2.2
+  · cases admitted
+
 /-- Recover the rank scope in the live register budget. The walked task and its
 unary clock are recomputed from the enclosing row and the waiting prefix. -/
 theorem replayDetector_inSpace (walk scale rounds : ℕ) :
@@ -19372,14 +19388,14 @@ noncomputable def nativeRankTally (m : ℕ) (p : EstimatorParams) (rounds N K de
     (fun x => let ⟨_, _, kind⟩ := replayRoot_valid rounds depth x.owner; kind) ports
 
 /-- A rank tally runs the retained graph with its replayed row and leaves the word,
-cursor, and catalytic memory intact. The rank uses the count saturated at its
-requested order statistic. -/
+cursor, and catalytic memory intact. The motion model retains the source
+graph's control, and the rank uses the saturated count of marked starts. -/
 theorem nativeRankTally_retained_runsTo {α C : Type} {ea : α ↪ List Bool}
     (m : ℕ) (F : PairedTimeLayerFamily ea) (a : α) (p : EstimatorParams)
     (rounds N K depth k : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
     (params : RankTallyParams m) (moves : PairedRowMotion m K)
     (read : Node K → ℕ → ℕ → Dig) (ordinal : Context m → TerminalFrame → ℕ → Option ℕ)
-    (exposed : ℕ × Node K → Bool) (word cursor count : ℕ) (memory : C) :
+    (exposed : ℕ × Node K → Bool) (word cursor : ℕ) (memory : C) :
     let tally := nativeRankTally m p rounds N K depth F.dIn k hN hdepth
     let owner := replayRoot rounds depth params.owner
     let retained := (retainedGraph p rounds N owner moves.left moves.back F a ordinal).guardMarks
@@ -19395,19 +19411,26 @@ theorem nativeRankTally_retained_runsTo {α C : Type} {ea : α ↪ List Bool}
           (retained.pre (state.1, node) i).map fun (target, prev) => ((target, state.2), prev) }
     let move (q : Query K) (state : ℕ × C) :=
       (transitionReply retained q state.1).map id (fun target => (target, state.2))
-    (scored.marks true height ((word, cursor), .motion (.motion (.complete [])))).length = count →
-    tally.RunsTo params (ScoreTerminalTour.reply motion params.place (fun node s => read node s.1)
-      move) (tally.start params, none) (word, cursor, memory)
-      (some (.inl (min k count)), word, cursor, memory) := by
-  intro tally owner retained height scored motion move cardinality
-  exact SourceTour.scoredTally_retained_count_runsTo F a p rounds N K depth
-    (RankTallyParams.root rounds depth) (fun _ => moves) (fun _ => read)
-    RankTallyParams.place (fun _ => k) (RankTallyParams.root_space rounds depth)
-    RankTallyParams.place_space RankTallyParams.place_bound (budget_const k) hN hdepth
-    (fun x => (replayRoot_valid rounds depth x.owner).1)
-    (fun x => (replayRoot_valid rounds depth x.owner).2.1)
-    (fun x => (replayRoot_valid rounds depth x.owner).2.2)
-    memory ordinal exposed params word cursor count cardinality
+    let sink : Node K := .motion (.complete [])
+    let count := (scored.marks true height ((word, cursor), .motion sink)).length
+    motion.toControl = (SourceTour.graph p rounds N owner moves.left moves.back F a).toControl ∧
+      tally.RunsTo params (ScoreTerminalTour.reply motion params.place (fun node s => read node s.1)
+        move) (tally.start params, none) (word, cursor, memory)
+        (some (.inl (min k count)), word, cursor, memory) := by
+  intro tally owner retained height scored motion move sink count
+  constructor
+  · change retained.toControl = _
+    dsimp only [retained]
+    rw [SourceTour.retainedGraph_guardMarks]
+    rfl
+  · exact SourceTour.scoredTally_retained_count_runsTo F a p rounds N K depth
+      (RankTallyParams.root rounds depth) (fun _ => moves) (fun _ => read)
+      RankTallyParams.place (fun _ => k) (RankTallyParams.root_space rounds depth)
+      RankTallyParams.place_space RankTallyParams.place_bound (budget_const k) hN hdepth
+      (fun x => (replayRoot_valid rounds depth x.owner).1)
+      (fun x => (replayRoot_valid rounds depth x.owner).2.1)
+      (fun x => (replayRoot_valid rounds depth x.owner).2.2)
+      memory ordinal exposed params word cursor count rfl
 
 /-- Bound the native tally's saved queries and replies in terms of the normalized
 row clock. A motion query also carries the guarded graph's legality certificate,
@@ -19690,7 +19713,8 @@ noncomputable def nativeScoredRankPassParams
 
 open ScoreStack.BucketRank in
 /-- The first pass uses the capped precision and the second uses its predecessor.
-Both enumerate the same row recovered from the enclosing ordinary calls. -/
+Both recover the same row and the input's precision roof. The equality gives
+the complete parameter record required by the raw tally run. -/
 theorem nativeScoredRankPassParams_replay
     (rank : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K))
     (previous : Bool) (a : α)
@@ -19699,8 +19723,10 @@ theorem nativeScoredRankPassParams_replay
     let callers := (.inr (.inl rank), none) :: waiting
     let params := nativeScoredRankPassParams ec e F row replayRow hcontext forward
       p rounds N depth hN hdepth classify θ b precision k cap hcap rank previous a waiting
-    params.place = (if previous then min rank.place (cap a) - 1 else min rank.place (cap a)) ∧
-      params.owner = replayRow (row.par ((.inl (.inr (.inl none)), nativeRows callers), a)) := by
+    let v := if previous then min rank.place (cap a) - 1 else min rank.place (cap a)
+    params.place = v ∧
+      params =
+        ⟨cap a, v, replayRow (row.par ((.inl (.inr (.inl none)), nativeRows callers), a))⟩ := by
   intro callers params
   let protocol := scoredTerminalRankProtocol e K capacity
   let ordinary := routedWaiting protocol nativeTerminal k cap hcap callers
@@ -19745,7 +19771,8 @@ theorem nativeScoredRankPassParams_replay
       replayRow ((nativeRow).par ((.inl (.inl none), projected), a)).2.1) at prepared
   let viewParams := (nativeRow).par ((.inl (.inl none), projected), a)
   change viewParams.1.1.place = v ∧
-    viewParams.1.1.owner = nativeRoot ((nativeRow).par ((.inl (.inl none), ordinaryRequests), a))
+    viewParams.1.1 = ⟨cap a, v,
+      nativeRoot ((nativeRow).par ((.inl (.inl none), ordinaryRequests), a))⟩
   dsimp only [viewParams]
   rw [prepared, selected, ScoreStack.TourScope.withRequest_apply]
   constructor
@@ -19755,7 +19782,9 @@ theorem nativeScoredRankPassParams_replay
     have markerFrame : projected = ordinaryRequests ++ [mark] :=
       scoredTerminalRowWaiting_append_score ec e F nativeRow nativeRoot nativeRootSpace
         forward p rounds N depth hN hdepth classify θ b precision ordinary request none
-    change nativeRoot ((nativeRow).par ((.inl (.inl none), projected), a)) = _
+    change RankTallyParams.mk (cap a) v
+      (nativeRoot ((nativeRow).par ((.inl (.inl none), projected), a))) = _
+    apply congrArg (RankTallyParams.mk (cap a) v)
     rw [markerFrame]
     let projectRow (frame : (nativeRow).Frame) : Option row.Frame :=
       (ScoreStack.rowPart (K := K) frame.1).map (fun q => (q, none))
@@ -19785,18 +19814,19 @@ theorem nativeScoredRankPassParams_detector
         ∀ previous : Bool,
       let params := nativeScoredRankPassParams ec e F row replayRow hcontext forward
         p rounds N depth hN hdepth classify θ b precision k cap hcap rank previous a waiting
-      params.place = (if previous then min rank.place (cap a) - 1 else min rank.place (cap a)) ∧
-        params.owner = detector.owner := by
+      let v := if previous then min rank.place (cap a) - 1 else min rank.place (cap a)
+      params.place = v ∧ params = ⟨cap a, v, detector.owner⟩ := by
   obtain ⟨detector, plan, selected, _, rfl, replayed, _, _, _, drop⟩ :=
     detectorRankEntry_scope e p K capacity p.walk scale rounds N roof found
   let scope := DetectorScope.ofWalk parent.rowBudget site plan.digit.walk
   let rank : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K) :=
     ⟨detector.requested, some (detectorScopeCall e K capacity scope)⟩
   refine ⟨detector, selected, drop, fun previous => ?_⟩
-  obtain ⟨place, owner⟩ :=
+  obtain ⟨place, actual⟩ :=
     nativeScoredRankPassParams_replay ec e F row replayRow hcontext forward
       p rounds N depth hN hdepth classify θ b precision k cap hcap rank previous a waiting
-  refine ⟨place, owner.trans ?_⟩
+  refine ⟨place, actual.trans ?_⟩
+  apply congrArg (RankTallyParams.mk _ _)
   change replayRow (row.par ((.inl (.inr (.inl none)),
     nativeRows ((.inr (.inl rank), none) :: waiting)), a)) = detector.owner
   rw [nativeScoredRankRowWaiting_detector]
@@ -19911,7 +19941,8 @@ theorem nativeScoredRank_calls_of_detector_tallies (replyBudget : α → ℕ) :
         let v := if previous then u - 1 else u
         let actual := nativeScoredRankPassParams ec e F row replayRow hcontext forward
           p rounds N depth hN hdepth classify θ b precision k cap hcap rank previous a waiting
-        actual.owner = lower.owner → actual.place = v →
+        actual = ⟨cap a, v, lower.owner⟩ →
+        replayRoot rounds depth lower.owner = lower.owner →
         Calls terminal.withRequestTrace.body terminal.encFrame (encMotionState ec)
           a W (history previous) (((protocol.tally, none), none), q, s) n
           (.inl (.inl (.inl (.inl (some (.inl (min k (count lower.owner v q))))))), q, s)
@@ -19936,8 +19967,8 @@ theorem nativeScoredRank_calls_of_detector_tallies (replyBudget : α → ℕ) :
     width passRoom entryRoom cost live ?_
   intro previous q hq
   have place := (both previous).1
-  have ownerEq := (both previous).2
-  have child := tally previous q hq ownerEq place
+  have stable := RankTallyParams.replayDetector_root p.walk scale rounds roof depth hdepth selected
+  have child := tally previous q hq (both previous).2 stable
   rw [place]
   exact child
 
