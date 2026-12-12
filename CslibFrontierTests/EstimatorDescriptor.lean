@@ -496,7 +496,8 @@ example :
       .inr (.inr ⟨D.toNat 2 2, 1, none, none⟩)
     let unowned := (sys D).body (((((child, none), none), [(q, none)]), 5), ())
     let replay (waiting : List (sys D).Frame) :=
-      RowOutputStack.ValueOperand.waitingPlace (base D) row p 3 0 2 32 id arithmetic waiting
+      RowOutputStack.ValueOperand.waitingPlace (base D) row p 3 0 2 32 id arithmetic
+        false none waiting
     let projected :=
       RowOutputStack.ValueOperand.ordinaryWaiting (base D) row p 3 0 2 32 id arithmetic
         [(child, none), (q, none), caller D]
@@ -4001,8 +4002,10 @@ example :
     let certified := installed.2
     let lift := certified.native
     let rankFrame : sys.Frame := (.inl idle, none)
-    lift.waiting [(.inr none, none), lift.frame rankFrame] = [rankFrame] ∧
-      (copies.kind (.inl (.inl (.inr (.inr copyPort))))).isSome = true ∧
+    let childFrame := certified.outer.frame (.inr (.inr copyPort), none)
+    certified.outer.admits (.inr (.inr copyPort)) ∧
+      lift.waiting [(.inr none, none), lift.frame rankFrame] = [rankFrame] ∧
+      (copies.kind childFrame.1).isSome = true ∧
       (advanced.clock, advanced.count, advanced.place) = (8, 3, 31) ∧
       sys.body (((((check, none), none), stack), state), ()) = (.inr (.inl zeroDig), state) ∧
       sys.body (((((.inl idle, none), none), stack), state), ()) =
@@ -4011,5 +4014,5 @@ example :
         | .inr (.inr ⟨.check, none⟩) => true
         | _ => false) (fun _ => false) = true := by
   intro e row owner eq eb host idle sys invocation arithmetic installed copies seed stack
-    check digit earlier advanced state started copyPort native lift rankFrame
-  exact ⟨rfl, rfl, by decide +kernel, rfl, rfl, rfl⟩
+    check digit earlier advanced state started copyPort certified lift rankFrame childFrame
+  exact ⟨certified.outerScoped copyPort, rfl, rfl, by decide +kernel, rfl, rfl, rfl⟩

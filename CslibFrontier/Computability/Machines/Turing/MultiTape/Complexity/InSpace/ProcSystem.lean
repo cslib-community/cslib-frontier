@@ -287,6 +287,53 @@ An ordinary request must be admitted by both wrappers at its respective tags. -/
     (outer.charge (inner.frame f)).trans
       ((Nat.mul_le_mul_left _ (inner.charge f)).trans (Nat.mul_assoc ..).ge)
 
+/-- A forwarded procedure step decodes the host control and translates only
+the two frames of an outgoing call. -/
+theorem body_proc (lift : Forwarding P T) (a : α) (l : List T.Frame)
+    {q : Req} {k : P.κ} (allowed : lift.admits q) (kind : P.kind q = some k)
+    (z : Option (Σ k, (P.proc k).Z)) (answer : Option β) (state : σ) :
+    T.body ((((lift.frame (q, z), answer), l), state), a) =
+      (((P.proc k).again (P.par ((q, lift.waiting l), a)) (z.bind (untag k)) answer).map
+        (fun (localState, child) =>
+          (lift.frame (q, some ⟨k, localState⟩), lift.frame (child, none))) id, state) := by
+  have step := lift.step a l ((q, z), answer) state allowed
+  change T.body ((((lift.frame (q, z), answer), l), state), a) = _ at step
+  rw [step, P.body_proc_of_kind kind]
+  cases (P.proc k).again (P.par ((q, lift.waiting l), a)) (z.bind (untag k)) answer <;> rfl
+
+/-- Run one forwarded controller on the target stack. Its subcalls are certified
+on the target stack and pay the actual translated frame and delimiter. -/
+theorem calls_raw (lift : Forwarding P T) (a : α) (l : List T.Frame)
+    {q : Req} {k : P.κ} (allowed : lift.admits q) (kind : P.kind q = some k)
+    {oracle : Req → σ → β × σ} {s : σ} {out : β × σ} {W budget : ℕ}
+    {Inv : σ → Prop} {AnswerOk : β → Prop} :
+    let args := P.par ((q, lift.waiting l), a)
+    let proc := P.proc k
+    proc.RunsTo args oracle (proc.start args, none) s out →
+    (T.encFrame (lift.frame (q, none))).length ≤ W →
+    (∀ state, Inv state → (encS state).length ≤ W) →
+    (∀ z child state, proc.Saves args z child → Inv state →
+      let saved := lift.frame (q, some ⟨k, z⟩)
+      (T.encFrame saved).length ≤ W ∧ Inv (oracle child state).2 ∧
+        ∃ remaining, (T.encFrame saved).length + 1 + remaining ≤ budget ∧
+          Calls T.body T.encFrame encS a W (saved :: l)
+            ((lift.frame (child, none), none), state) remaining (oracle child state) AnswerOk) →
+    Inv s → AnswerOk out.1 →
+    Calls T.body T.encFrame encS a W l ((lift.frame (q, none), none), s) budget out AnswerOk := by
+  intro args proc run entry stateRoom subcalls live good
+  refine run.calls (body := T.body) (encF := T.encFrame) (encS := encS) (Inv := Inv)
+    (frame := fun z => lift.frame (q, some ⟨k, z⟩)) (child := fun c => lift.frame (c, none))
+    (c₀ := (lift.frame (q, none), none)) ?_ ?_ entry ?_ stateRoom AnswerOk ?_ live good
+  · intro state _
+    rw [lift.body_proc a l allowed kind, RawProc.again_eq, Option.bind_none, Option.elim_none]
+  · rintro ⟨z, reply⟩ state _
+    rw [lift.body_proc a l allowed kind, RawProc.again_eq, Option.bind_some, untag_mk,
+      Option.elim_some]
+  · intro z child saved
+    exact (subcalls z child s saved live).1
+  · intro z child state saved ready
+    exact (subcalls z child state saved ready).2
+
 /-- Realize a forwarded call tree. A non-forwarded return has a certified
 replacement on the final stack, with the same reply and live state. -/
 theorem calls_of_return (lift : Forwarding P T) (a : α)

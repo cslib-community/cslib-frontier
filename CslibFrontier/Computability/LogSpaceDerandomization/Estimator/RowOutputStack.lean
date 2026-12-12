@@ -3916,6 +3916,8 @@ structure CopyForwarding {Par' Req' : Type} {ep' : Par' ↪ List Bool} {eq' : Re
     (some motion)).Forwarding T
   /-- The copy schedules preserve every ordinary dispatcher step. -/
   outerAdmits : ∀ q : Q, outer.admits (.inl q)
+  /-- Scoped row and detector children also execute through the dispatcher. -/
+  outerScoped : ∀ child : ScopedPort, outer.admits (.inr (.inr child))
   /-- Both embeddings translate an original frame to the same target frame. -/
   nativeFrame : ∀ f, native.frame f = outer.frame
     (hostFrame P layout p rounds l N rate arithmetic hArithmetic true (some motion) f)
@@ -4018,10 +4020,16 @@ noncomputable def withCopySchedules (cap : α → ℕ)
     change (false = false ∧ false = false) ∧ parentForward.admits (.inl (.inl (.inl q)))
     rw [CopyParentRead.withHostStack_forwarding_admits]
     exact ⟨⟨rfl, rfl⟩, rfl⟩
+  have scopedAdmits (child : ScopedPort) : outer.admits (.inr (.inr child)) := by
+    change (false = false ∧ false = false) ∧
+      parentForward.admits (.inl (.inl (.inr (.inr child))))
+    rw [CopyParentRead.withHostStack_forwarding_admits]
+    exact ⟨⟨rfl, rfl⟩, rfl⟩
   have admits (q : Q) : forward.admits q ↔ P.kind q ≠ none ∨ layout.intercept q = false := by
     change (P.kind q ≠ none ∨ layout.intercept q = false) ∧ outer.admits (.inl q) ↔ _
     simp [outerAdmits]
-  exact (⟨full, ⟨copyMotion, forward, admits, outer, outerAdmits, fun _ => rfl⟩⟩ :
+  exact (⟨full,
+    ⟨copyMotion, forward, admits, outer, outerAdmits, scopedAdmits, fun _ => rfl⟩⟩ :
     Σ S : ProcSystem ea (CopySchedule.encArgs firstArgs m false rounds) eu eb es,
       CopyForwarding P layout p rounds l N rate arithmetic hArithmetic S)
 
@@ -4143,17 +4151,25 @@ theorem system_fallback_leaf (a : α) (waiting : List (sys).Frame) (s : S)
 
 /-- The numeric place authorized by the two latest waiting requests. A missing
 contribution or a malformed operand displacement supplies no place. -/
-def waitingPlace (waiting : List (sys).Frame) : Option ℕ :=
+def waitingPlace (copyEnabled : Bool := false) (motion : Option (CopyMotion es eb) := none)
+    (waiting : List
+      (dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion).Frame) :
+    Option ℕ :=
   valueClock (replayWaiting P layout waiting).1
 
 /-- A scoped child inherits the displacement in its operand and the origin in
 the immediately waiting contribution. -/
-theorem waitingPlace_operand (first second : (sys).Frame) (waiting : List (sys).Frame)
+theorem waitingPlace_operand {copyEnabled : Bool} {motion : Option (CopyMotion es eb)}
+    (first second :
+      (dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion).Frame)
+    (waiting : List
+      (dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion).Frame)
     {operand contribution : Q} {origin : ℕ} {offset : IndexedDigitOffset}
     (ho : first.1 = .inl operand) (hc : second.1 = .inl contribution)
     (hoperand : layout.digitReplay operand = some (.inr offset))
     (hcontribution : layout.digitReplay contribution = some (.inl origin)) :
-    waitingPlace P layout p rounds l N rate arithmetic hArithmetic (first :: second :: waiting) =
+    waitingPlace P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+      (first :: second :: waiting) =
       replayValuePlace origin offset := by
   change valueClock (pushScope P layout first.1
     (pushScope P layout second.1 (replayWaiting P layout waiting))).1 = _
@@ -4167,11 +4183,17 @@ theorem waitingPlace_operand (first second : (sys).Frame) (waiting : List (sys).
 
 /-- A selected child executes an ordinary numeric root under its expanded descriptor
 scope. Both the root and its arithmetic descendants replay the same waiting scope. -/
-theorem system_child_parameters (a : α) (waiting : List (sys).Frame) (child : ScopedPort)
+theorem system_child_parameters (a : α)
+    (copyEnabled : Bool := false) (motion : Option (CopyMotion es eb) := none)
+    (waiting : List
+      (dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion).Frame)
+    (child : ScopedPort)
     (place : ℕ)
-    (replay : (waitingPlace P layout p rounds l N rate arithmetic hArithmetic waiting).bind
+    (replay : (waitingPlace P layout p rounds l N rate arithmetic hArithmetic
+      (copyEnabled := copyEnabled) (motion := motion) waiting).bind
       child.placeAt = some place) :
-    ((sys).par ((.inr (.inr child), waiting), a)).1 =
+    ((dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion).par
+      ((.inr (.inr child), waiting), a)).1 =
       P.par ((layout.scopedEntry (child.detector, child.atPlace place),
         scopeFrames P layout child.copyOffset.isSome (child.atPlace place) ++ older waiting),
         a) := by
@@ -4182,8 +4204,8 @@ theorem system_child_parameters (a : α) (waiting : List (sys).Frame) (child : S
 /-- An arithmetic descendant sees the same replay scope after its numeric root
 is suspended, with the numeric entry ahead of the two scope requests. -/
 theorem system_child_waiting (waiting : List (sys).Frame) (child : ScopedPort) (place : ℕ)
-    (replay : (waitingPlace P layout p rounds l N rate arithmetic hArithmetic waiting).bind
-      child.placeAt = some place)
+    (replay : (waitingPlace P layout p rounds l N rate arithmetic hArithmetic
+      false none waiting).bind child.placeAt = some place)
     (saved : Option (Σ k, ((sys).proc k).Z)) :
     older ((.inr (.inr child), saved) :: waiting) =
       (layout.scopedEntry (child.detector, child.atPlace place), none) ::
@@ -4195,61 +4217,100 @@ theorem system_child_waiting (waiting : List (sys).Frame) (child : ScopedPort) (
   rw [resolvedChild, replay]
   rfl
 
+section ForwardedChild
+
+variable {copyEnabled : Bool} {motion : Option (CopyMotion es eb)}
+
+local notation "dispatcher" =>
+  dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+
+variable {Par' Req' : Type} {ep' : Par' ↪ List Bool} {eq' : Req' ↪ List Bool}
+  {T : ProcSystem ea ep' eq' eb es}
+
+/-- The selected single-port child recovers its absolute place from the two
+translated callers, even with copy schedules in the rest of the waiting stack. -/
+theorem forwarded_child_replay
+    (outer : (dispatcher).Forwarding T) (waiting : List T.Frame)
+    (operandFrame contributionFrame : (dispatcher).Frame)
+    {operand contribution : Q} {origin : ℕ} {offset : IndexedDigitOffset}
+    (ho : operandFrame.1 = .inl operand) (hc : contributionFrame.1 = .inl contribution)
+    (hoperand : layout.digitReplay operand = some (.inr offset))
+    (hcontribution : layout.digitReplay contribution = some (.inl origin))
+    (port : SinglePortOperand) (place : replayValuePlace origin offset = some port.place) :
+    (waitingPlace P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+      (outer.waiting (outer.frame operandFrame :: outer.frame contributionFrame :: waiting))).bind
+      (ScopedPort.ofOperand port).placeAt = some port.place := by
+  rw [outer.push, outer.push,
+    waitingPlace_operand P layout p rounds l N rate arithmetic hArithmetic
+      (operandFrame.1, none) (contributionFrame.1, none) (outer.waiting waiting)
+      ho hc hoperand hcontribution, place]
+  cases port
+  rfl
+
 /-- The selected numeric controller keeps its ordinary local state on the
 extended stack. -/
-def childKind (k : P.κ) : (sys).κ := by
+def childKind (k : P.κ) : (dispatcher).κ := by
   change P.κ ⊕ Unit
   exact Sum.inl k
 
-/-- Run the selected numeric root using its existing controller under the replayed
-operand scope. All outgoing calls execute on the extended stack, so descendants
-can dispatch further operands. Each call pays the actual encoded frame. -/
-theorem system_child_calls (a : α) (waiting : List (sys).Frame) (child : ScopedPort) (place : ℕ)
-    (replay : (waitingPlace P layout p rounds l N rate arithmetic hArithmetic waiting).bind
+/-- Run a scoped child on the copied stack using the native row or detector
+controller at the replayed place. Its arithmetic descendants can themselves use
+the copy schedules, and each subcall pays the actual translated frame. -/
+theorem forwarded_child_calls
+    (outer : (dispatcher).Forwarding T) (a : α) (waiting : List T.Frame)
+    (child : ScopedPort) (place : ℕ) (allowed : outer.admits (.inr (.inr child)))
+    (replay : (waitingPlace P layout p rounds l N rate arithmetic hArithmetic
+      (copyEnabled := copyEnabled) (motion := motion) (outer.waiting waiting)).bind
       child.placeAt = some place)
     (k : P.κ) (native : P.kind (layout.scopedEntry (child.detector, child.atPlace 0)) = some k)
     (oracle : Call Q → S → B × S) (s : S) (out : B × S) (W budget : ℕ)
     (Inv : S → Prop) (AnswerOk : B → Prop) :
     let route : Call Q := .inr (.inr child)
-    let tag := childKind P layout p rounds l N rate arithmetic hArithmetic k
-    let proc := (sys).proc tag
-    let args := (sys).par ((route, waiting), a)
     let base := P.par ((layout.scopedEntry (child.detector, child.atPlace place),
-      scopeFrames P layout child.copyOffset.isSome (child.atPlace place) ++ older waiting), a)
+      scopeFrames P layout child.copyOffset.isSome (child.atPlace place) ++
+        older (outer.waiting waiting)), a)
     (P.proc k).RunsTo base (fun q => oracle (.inl q)) ((P.proc k).start base, none) s out →
-    ((sys).encFrame (route, none)).length ≤ W →
+    (T.encFrame (outer.frame (route, none))).length ≤ W →
     (∀ state, Inv state → (es state).length ≤ W) →
-    (∀ z req state, proc.Saves args z req → Inv state →
-      let saved : (sys).Frame := (route, some ⟨tag, z⟩)
-      ((sys).encFrame saved).length ≤ W ∧ Inv (oracle req state).2 ∧
-        ∃ remaining, ((sys).encFrame saved).length + 1 + remaining ≤ budget ∧
-          Calls (sys).body (sys).encFrame es a W (saved :: waiting)
-            (((req, none), none), state) remaining (oracle req state) AnswerOk) →
+    (∀ z req state, (P.proc k).Saves base z req → Inv state →
+      let localState := hostFrame P layout p rounds l N rate arithmetic hArithmetic
+        copyEnabled motion (layout.idle, some ⟨k, z⟩)
+      let saved := outer.frame (route, localState.2)
+      (T.encFrame saved).length ≤ W ∧ Inv (oracle (.inl req) state).2 ∧
+        ∃ remaining, (T.encFrame saved).length + 1 + remaining ≤ budget ∧
+          Calls T.body T.encFrame es a W (saved :: waiting)
+            ((outer.frame (.inl req, none), none), state) remaining
+            (oracle (.inl req) state) AnswerOk) →
     Inv s → AnswerOk out.1 →
-    Calls (sys).body (sys).encFrame es a W waiting (((route, none), none), s)
+    Calls T.body T.encFrame es a W waiting ((outer.frame (route, none), none), s)
       budget out AnswerOk := by
-  intro route tag proc args base run entry stateSize subcalls live good
-  have hkind : (sys).kind route = some tag := by
-    change kind P layout route = some (Sum.inl k)
-    change (P.kind (layout.scopedEntry (child.detector, child.atPlace 0))).map Sum.inl = _
-    rw [native, Option.map_some]
+  intro route base run entry stateSize subcalls live good
+  let tag := childKind P layout p rounds l N rate arithmetic hArithmetic
+    (copyEnabled := copyEnabled) (motion := motion) k
+  let args := (dispatcher).par ((route, outer.waiting waiting), a)
+  let proc := (dispatcher).proc tag
+  have hkind : (dispatcher).kind route = some tag := by
+    simp only [dispatchSystem, route, kind, native, Option.map_some, tag, childKind, id_eq]
   have parameters : args.1 = base :=
-    system_child_parameters P layout p rounds l N rate arithmetic hArithmetic a waiting child
-      place replay
+    system_child_parameters P layout p rounds l N rate arithmetic hArithmetic a
+      (copyEnabled := copyEnabled) (motion := motion) (outer.waiting waiting) child place replay
   have ready : ordinaryReady args = true := by
-    change (valueClock (replayWaiting P layout waiting).1).bind child.placeAt = some place at replay
+    change (valueClock (replayWaiting P layout (outer.waiting waiting)).1).bind
+      child.placeAt = some place at replay
     simp [args, route, dispatchSystem, ordinaryReady, project, projectChild, resolvedChild, replay,
       operandDispatch, isCopyRead]
   rw [← parameters] at run
-  have prepared := RawProc.RunsTo.comap (x' := args)
-    (fst ep encDecision) run
+  have prepared := RawProc.RunsTo.comap (x' := args) (fst ep encDecision) run
   have lifted : proc.RunsTo args oracle (proc.start args, none) s out :=
     ordinary_runs P layout ready (RawProc.RunsTo.mapAsk (budget_sumInl (snd _ _)) prepared)
-  refine (sys).calls_raw (Inv := Inv) hkind rfl lifted entry ?_ stateSize ?_ live good
-  · intro z req saved
-    exact (subcalls z req s saved live).1
-  · intro z req state saved hstate
-    exact (subcalls z req state saved hstate).2
+  refine outer.calls_raw a waiting allowed hkind lifted entry stateSize ?_ live good
+  intro z req state saves fits
+  have shape : ordinaryReady args = true ∧
+      ∃ q, (P.proc k).Saves args.1 z q ∧ req = .inl q := saves
+  obtain ⟨_, q, saved, rfl⟩ := shape
+  exact subcalls z q state (parameters ▸ saved) fits
+
+end ForwardedChild
 
 /-- Lift the operand's one-step dispatch to the encoded evaluator. The child
 certificate pays the complete suspended frame and delimiter. The request keeps the
@@ -4290,6 +4351,24 @@ theorem system_operand_calls (a : α) (waiting : List (sys).Frame) (ordinary : Q
   · intro z req state saved hstate
     exact (child z req state saved hstate).2
 
+/-- The selected single-port operand uses the compact scoped request on both
+the ordinary dispatcher and the dispatcher with copy schedules installed. -/
+theorem system_singlePort_decision {copyEnabled : Bool} {motion : Option (CopyMotion es eb)}
+    (a : α) (ordinary : Q)
+    (waiting : List
+      (dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion).Frame)
+    (nativeLeaf : P.kind ordinary = none) (port : SinglePortOperand)
+    (hmode : (arithmetic (P.par ((ordinary, older waiting), a))).isSinglePortValue)
+    (selected : (arithmetic (P.par ((ordinary, older waiting), a))).singlePortOperand
+      p rounds l N rate = some port) :
+    ((dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion).par
+      ((.inl ordinary, waiting), a)).2 = some (some (.inr port)) := by
+  simp only [dispatchSystem, project, Option.isSome_some, Option.getD_some, isCopyRead,
+    operandDispatch, nativeLeaf, Option.isSome_none, Bool.not_false, ↓reduceIte]
+  change dispatch p rounds l N rate copyEnabled arithmetic
+    (P.par ((ordinary, older waiting), a)) = _
+  simp only [dispatch, hmode, ↓reduceIte, selected, Option.map_some]
+
 /-- Dispatch an owned single-port operand and return the selected child's digit.
 The child runs under the descriptor scope at the digit place replayed from the
 waiting contribution. The caller pays for the actual dispatcher frame and its delimiter. -/
@@ -4324,12 +4403,9 @@ theorem system_selectedOperand_calls (a : α) (ordinary contribution : Q)
       (((route, none), none), s) budget (reply s, s) AnswerOk := by
   intro route child finite charge room fuel space stateSize live good runChild
   let args := (sys).par ((route, owner :: waiting), a)
-  have decision : args.2 = some (some (.inr port)) := by
-    simp only [args, route, dispatchSystem, project, Option.isSome_some, Option.getD_some,
-      isCopyRead, operandDispatch, nativeLeaf, Option.isSome_none, Bool.not_false, ↓reduceIte]
-    change dispatch p rounds l N rate false arithmetic
-      (P.par ((ordinary, older (owner :: waiting)), a)) = _
-    simp only [dispatch, hmode, ↓reduceIte, selected, Option.map_some]
+  have decision : args.2 = some (some (.inr port)) :=
+    system_singlePort_decision P layout p rounds l N rate arithmetic hArithmetic a ordinary
+      (owner :: waiting) nativeLeaf port hmode selected
   let oracle : Call Q → S → B × S := fun _ state => (reply state, state)
   have run := system_operand_calls P layout p rounds l N rate arithmetic hArithmetic
     a (owner :: waiting) ordinary W budget oracle s Inv AnswerOk value nativeLeaf
@@ -4358,7 +4434,7 @@ theorem system_selectedOperand_calls (a : α) (ordinary contribution : Q)
     frame owner waiting rfl howner hoperand hcontribution
   apply runChild z state hstate
   · rw [system_child_parameters P layout p rounds l N rate arithmetic hArithmetic
-      a (frame :: owner :: waiting) (ScopedPort.ofOperand port) port.place
+      a false none (frame :: owner :: waiting) (ScopedPort.ofOperand port) port.place
       (by rw [replay.trans hplace]; rfl)]
     cases port
     rfl
@@ -4419,14 +4495,8 @@ theorem forwarded_operand_calls
       (state : S) :
       T.body ((((outer.frame (route, localState), answer), waiting), state), a) =
         ((proc.again args (localState.bind (untag tag)) answer).map
-          (fun q => (saved q.1, child q.2)) id, state) := by
-    have step := outer.step a waiting ((route, localState), answer) state ordinaryStep
-    change T.body ((((outer.frame (route, localState), answer), waiting), state), a) = _ at step
-    rw [step, base.body_proc_of_kind selected]
-    change (Prod.map (Sum.map (Prod.map outer.frame outer.frame) id) id
-      (((proc.again args (localState.bind (untag tag)) answer).map
-        (fun (z, q) => ((route, some ⟨tag, z⟩), (q, none))) id), state)) = _
-    cases proc.again args (localState.bind (untag tag)) answer <;> rfl
+          (fun q => (saved q.1, child q.2)) id, state) :=
+    outer.body_proc a waiting ordinaryStep selected localState answer state
   have old : (hostFrame P layout p rounds l N rate arithmetic hArithmetic
       copyEnabled motion (ordinary, previous)).2.bind (untag tag) = none := by
     cases previous with
