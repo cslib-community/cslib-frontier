@@ -12,6 +12,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
+import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
 import CslibFrontier.Foundations.Probability.Gaussian.CarberyWright.GaussianDecoupling
 import CslibFrontier.Foundations.Probability.Gaussian.CarberyWright.PolynomialPoincare
 import CslibFrontier.Foundations.Probability.Gaussian.CarberyWright.SurfaceAreaFilter
@@ -645,70 +646,6 @@ theorem carberyWright_gaussian_anticoncentration
   rw [Set.mem_ofPred_eq, hqev]
   exact hx.trans (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hqM) hε)
 
-private theorem eval_eq_const_add_dotProduct_of_totalDegree_le_one
-    (p : MvPolynomial ι ℝ) (hdeg : p.totalDegree ≤ 1) (x : ι → ℝ) :
-    MvPolynomial.eval x p =
-      p.coeff 0 + (fun i => p.coeff (Finsupp.single i 1)) ⬝ᵥ x := by
-  classical
-  rw [MvPolynomial.eval_eq']
-  let T : Finset (ι →₀ ℕ) := insert 0 (Finset.univ.image fun i : ι => Finsupp.single i 1)
-  have hsub : p.support ⊆ T := by
-    intro s hs
-    have hsum : s.sum (fun _ e => e) ≤ 1 :=
-      (Finset.le_sup (f := fun t : ι →₀ ℕ => t.sum fun _ e => e) hs).trans hdeg
-    by_cases hs0 : s = 0
-    · simp [T, hs0]
-    · obtain ⟨i, hi⟩ := Finsupp.support_nonempty_iff.2 hs0
-      have hsi_pos : 1 ≤ s i := Nat.pos_of_ne_zero (Finsupp.mem_support_iff.1 hi)
-      have hsi_le : s i ≤ s.sum (fun _ e => e) :=
-        Finset.single_le_sum (f := fun j => s j) (fun _ _ => Nat.zero_le _) hi
-      have hsi_eq : s i = 1 := by omega
-      have hseq : s = Finsupp.single i 1 := by
-        ext j
-        by_cases hji : j = i
-        · subst hji
-          simp [hsi_eq]
-        · rw [Finsupp.single_eq_of_ne hji]
-          by_contra hne
-          have hj : j ∈ s.support := Finsupp.mem_support_iff.2 hne
-          have hj_pos : 1 ≤ s j := Nat.pos_of_ne_zero hne
-          have hpair : s i + s j ≤ s.sum (fun _ e => e) := by
-            have h2 : ({i, j} : Finset ι) ⊆ s.support := by
-              intro a ha
-              simp only [Finset.mem_insert, Finset.mem_singleton] at ha
-              rcases ha with rfl | rfl <;> assumption
-            have hle := Finset.sum_le_sum_of_subset_of_nonneg (f := fun k => s k) h2
-              (fun _ _ _ => Nat.zero_le _)
-            rw [Finset.sum_pair (Ne.symm hji)] at hle
-            exact hle
-          omega
-      simp only [T, Finset.mem_insert, Finset.mem_image, Finset.mem_univ, true_and]
-      exact Or.inr ⟨i, hseq.symm⟩
-  rw [Finset.sum_subset hsub fun s _ hs => by
-    simp [MvPolynomial.notMem_support_iff.1 hs]]
-  have h0not : (0 : ι →₀ ℕ) ∉ Finset.univ.image (fun i : ι => Finsupp.single i 1) := by
-    simp only [Finset.mem_image, Finset.mem_univ, true_and, not_exists]
-    intro i hi
-    have := congrArg (fun f : ι →₀ ℕ => f i) hi
-    simp at this
-  have hinj : Function.Injective (fun i : ι => (Finsupp.single i 1 : ι →₀ ℕ)) := by
-    intro i j hij
-    by_contra hne
-    have := congrArg (fun f : ι →₀ ℕ => f i) hij
-    simp [Finsupp.single_eq_of_ne hne] at this
-  rw [Finset.sum_insert h0not, Finset.sum_image (fun a _ b _ h => hinj h)]
-  simp only [Finsupp.coe_zero, Pi.zero_apply, pow_zero, Finset.prod_const_one, mul_one, dotProduct]
-  congr 1
-  refine Finset.sum_congr rfl fun i _ => ?_
-  have hprod : ∏ j : ι, x j ^ (Finsupp.single i 1 : ι →₀ ℕ) j = x i := by
-    rw [Finset.prod_eq_single i]
-    · simp
-    · intro j _ hji
-      simp [Finsupp.single_eq_of_ne hji]
-    · intro h
-      exact absurd (Finset.mem_univ i) h
-  rw [hprod]
-
 /-- **Sharp degree-one Gaussian anticoncentration**: an affine function `p` of
 independent standard Gaussians with positive variance satisfies
 `Pr[|p(X) - t| ≤ ε √Var[p(X)]] ≤ √(2 / π) ε` for every shift `t` and every `ε ≥ 0`. -/
@@ -728,12 +665,10 @@ theorem carberyWright_gaussian_anticoncentration_deg_one
   let c₀ : ℝ := p.coeff 0
   let w : ι → ℝ := fun i => p.coeff (Finsupp.single i 1)
   have heval (x : ι → ℝ) : MvPolynomial.eval x p = c₀ + w ⬝ᵥ x :=
-    eval_eq_const_add_dotProduct_of_totalDegree_le_one p hdeg x
+    MvPolynomial.eval_eq_affine_of_totalDegree_le_one hdeg x
   -- Compute the mean `c₀` and variance `‖w‖₂²` of the affine form `p(X)`.
   have hmean_dot : ∫ y, w ⬝ᵥ y ∂γ = 0 := by
-    have hL : ∫ y, w ⬝ᵥ y ∂γ = ∫ s, s ∂(γ.map (w ⬝ᵥ ·)) := by
-      rw [integral_map (by fun_prop) (by fun_prop)]
-    rw [hL, pi_gaussianReal_map_dotProduct w, integral_id_gaussianReal]
+    simpa [γ] using integral_dotProduct_pi_gaussianReal (fun _ => 0) (fun _ => 1) w
   have hmean : ∫ y, MvPolynomial.eval y p ∂γ = c₀ := by
     simp_rw [heval]
     rw [integral_add (integrable_const c₀)
@@ -782,7 +717,10 @@ theorem carberyWright_gaussian_anticoncentration_deg_one
       = (2 * (√(2 * π))⁻¹) * ε := by
           field_simp [hnorm_pos.ne']
           ring
-    _ = √(2 / π) * ε := by rw [two_mul_inv_sqrt_two_mul_pi]
+    _ = √(2 / π) * ε := by
+          rw [Real.sqrt_div' 2 pi_pos.le, Real.sqrt_mul (by norm_num)]
+          field_simp
+          norm_num
 
 end ScalarAndDegreeOneCarberyWright
 

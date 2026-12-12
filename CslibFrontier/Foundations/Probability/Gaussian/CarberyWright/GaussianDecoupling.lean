@@ -48,7 +48,6 @@ of the rotation-induction proof of multivariate Carbery–Wright anticoncentrati
 
 ## Main results
 
-* `ProbabilityTheory.CarberyWright.two_mul_inv_sqrt_two_mul_pi`: `2 * (√(2 * π))⁻¹ = √(2 / π)`.
 * `ProbabilityTheory.CarberyWright.gaussianDecoupling_lb`: Gaussian decoupling lower bound under
   conditioning on `|v ⬝ᵥ z| ≤ ε` for `‖v‖₂ ≤ ε`.
 * `ProbabilityTheory.CarberyWright.measurePreserving_tail_pi_gaussianReal`: coordinate-0
@@ -81,12 +80,6 @@ noncomputable section
 /-- Standard `k`-dimensional Gaussian product measure `N(0, Iₖ)` on `Fin k → ℝ`. -/
 abbrev gaussMeasure (k : ℕ) : Measure (Fin k → ℝ) :=
   Measure.pi fun _ : Fin k => gaussianReal 0 1
-
-/-- Algebraic identity `2 * (√(2 * π))⁻¹ = √(2 / π)`. -/
-theorem two_mul_inv_sqrt_two_mul_pi : 2 * (√(2 * π))⁻¹ = √(2 / π) := by
-  rw [Real.sqrt_div' 2 pi_pos.le, Real.sqrt_mul (by norm_num)]
-  field_simp
-  norm_num
 
 /-! ### Truncated Gaussian constants -/
 
@@ -163,7 +156,10 @@ private theorem integral_Icc_abs_gaussianReal :
   rw [hhalf, ← two_mul]
   calc 2 * ((√(2 * π))⁻¹ - (√(2 * π))⁻¹ * Real.exp (-1 / 2))
       = (2 * (√(2 * π))⁻¹) * (1 - Real.exp (-1 / 2)) := by ring
-    _ = √(2 / π) * (1 - Real.exp (-1 / 2)) := by rw [two_mul_inv_sqrt_two_mul_pi]
+    _ = √(2 / π) * (1 - Real.exp (-1 / 2)) := by
+        rw [Real.sqrt_div' 2 pi_pos.le, Real.sqrt_mul (by norm_num)]
+        field_simp
+        norm_num
     _ = q1Const := rfl
 
 /-- Truncated probability lower bound constant `√(2 / π) * exp (-1 / 2)`. -/
@@ -198,7 +194,10 @@ private theorem p1Const_le_integral_Icc_gaussianReal :
   have hle := setIntegral_mono_on hint_const hint_pdf measurableSet_Icc hmono
   rw [setIntegral_const, smul_eq_mul, Real.volume_real_Icc_of_le (by norm_num)] at hle
   calc p1Const = √(2 / π) * Real.exp (-1 / 2) := rfl
-    _ = (2 * (√(2 * π))⁻¹) * Real.exp (-1 / 2) := by rw [two_mul_inv_sqrt_two_mul_pi]
+    _ = (2 * (√(2 * π))⁻¹) * Real.exp (-1 / 2) := by
+        rw [Real.sqrt_div' 2 pi_pos.le, Real.sqrt_mul (by norm_num)]
+        field_simp
+        norm_num
     _ = (1 - -1) * ((√(2 * π))⁻¹ * Real.exp (-1 / 2)) := by ring
     _ ≤ ∫ t in Set.Icc (-1 : ℝ) 1, gaussianPDFReal 0 1 t := hle
 
