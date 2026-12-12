@@ -986,9 +986,6 @@ private theorem psatPadBound_eq_eval (m : ℕ) :
     Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X]
   ring
 
-private theorem le_psatPadBound (m : ℕ) : m ≤ psatPadBound m := by
-  dsimp only [psatPadBound]
-  omega
 
 private theorem mem_zip_range_iff {α : List Bool} {l : Literal ℕ} :
     l ∈ (List.range α.length).zip α ↔ ∃ (i : ℕ) (hi : i < α.length), l = (i, α[i]) := by
@@ -1097,40 +1094,40 @@ private def decodePSATWit (m B : ℕ) (w : List Bool) : (CNF ℕ × List Bool) �
   let α := ((w.drop (m + B)).take B).take k
   (p, α)
 
-private def encodePSATWit (_m B : ℕ) (p : CNF ℕ × List Bool) (α : List Bool) : List Bool :=
+private def encodePSATWit (B : ℕ) (p : CNF ℕ × List Bool) (α : List Bool) : List Bool :=
   encPSAT p ++ List.replicate α.length true ++ List.replicate (B - α.length) false ++
     α ++ List.replicate (B - α.length) false
 
 private theorem length_encodePSATWit {m B : ℕ} {p : CNF ℕ × List Bool} {α : List Bool}
     (hp : (encPSAT p).length = m) (hα : α.length ≤ B) :
-    (encodePSATWit m B p α).length = m + 2 * B := by
+    (encodePSATWit B p α).length = m + 2 * B := by
   simp only [encodePSATWit, List.length_append, List.length_replicate, hp]
   omega
 
 private theorem decodePSATWit_encodePSATWit_append {m B : ℕ} {p : CNF ℕ × List Bool}
     {α pad : List Bool} (hp : (encPSAT p).length = m) (hα : α.length ≤ B) :
-    decodePSATWit m B (encodePSATWit m B p α ++ pad) = (p, α) := by
-  have h1 : (encodePSATWit m B p α ++ pad).take m = encPSAT p := by
+    decodePSATWit m B (encodePSATWit B p α ++ pad) = (p, α) := by
+  have h1 : (encodePSATWit B p α ++ pad).take m = encPSAT p := by
     simp only [encodePSATWit, List.append_assoc]
     rw [List.take_left' hp]
-  have h2 : ((encodePSATWit m B p α ++ pad).drop m).take B =
+  have h2 : ((encodePSATWit B p α ++ pad).drop m).take B =
       List.replicate α.length true ++ List.replicate (B - α.length) false := by
     have hlen :
         (List.replicate α.length true ++ List.replicate (B - α.length) false).length = B := by
       simp only [List.length_append, List.length_replicate]; omega
     simp only [encodePSATWit, List.append_assoc]
     rw [List.drop_left' hp, ← List.append_assoc, List.take_left' hlen]
-  have hk : (((encodePSATWit m B p α ++ pad).drop m).take B).count true = α.length := by
+  have hk : (((encodePSATWit B p α ++ pad).drop m).take B).count true = α.length := by
     rw [h2, List.count_append, List.count_replicate_self, List.count_replicate]
     simp
-  have h3 : ((encodePSATWit m B p α ++ pad).drop (m + B)).take B =
+  have h3 : ((encodePSATWit B p α ++ pad).drop (m + B)).take B =
       α ++ List.replicate (B - α.length) false := by
     have hpre : (encPSAT p ++ (List.replicate α.length true ++
         List.replicate (B - α.length) false)).length = m + B := by
       simp only [List.length_append, List.length_replicate, hp]; omega
     have hmid : (α ++ List.replicate (B - α.length) false).length = B := by
       simp only [List.length_append, List.length_replicate]; omega
-    have hrew : encodePSATWit m B p α ++ pad =
+    have hrew : encodePSATWit B p α ++ pad =
         (encPSAT p ++ (List.replicate α.length true ++ List.replicate (B - α.length) false)) ++
           ((α ++ List.replicate (B - α.length) false) ++ pad) := by
       simp only [encodePSATWit, List.append_assoc]
@@ -1173,8 +1170,7 @@ private theorem computableInPolyTime_psatWitCheck {γ : Type} {encIn : γ ↪ Li
   have hφ : ComputableInPolyTime (fun x => psatPad (m x) (w x).1) encIn encCNF := by polytime
   have _ := @computableInPolyTime_witCheckBody γ encIn (fun x χ => D' x (χ, [])) hD
     (fun x => (psatPad (m x) (w x).1, (w x).2)) (by polytime)
-  have hrest := hD.comp (g := fun x => (x, psatPad (m x) (w x).1)) (by polytime)
-  have _ := hrest
+  have _ := hD.comp (g := fun x => (x, psatPad (m x) (w x).1)) (by polytime)
   polytime [psatWitCheck]
 
 open scoped Classical in
@@ -1435,13 +1431,9 @@ theorem gsts_polyTime_triple_sat_and_psat_defeater (hSAT : SAT ∉ P encCNF) :
       polytime [psatPadBound]
     have _ := computableInPolyTime_extractPSATTriple (D' := fun _ => D')
       (hD'.comp (ComputableInPolyTime.snd encUnary encPSAT)) hF ComputableInPolyTime.id'
-      (by
-        have _ := computableInPolyTime_decodePSATWit (m := id) (B := psatPadBound)
-          (w := fun m => red.backwardWitness (m, certOf m)) ComputableInPolyTime.id'
-          (by polytime [psatPadBound]) (by polytime)
-        exact ‹ComputableInPolyTime
-          (fun m => decodePSATWit m (psatPadBound m) (red.backwardWitness (m, certOf m)))
-          encUnary (encProd encPSAT encBits)›)
+      (computableInPolyTime_decodePSATWit (m := id) (B := psatPadBound)
+        (w := fun m => red.backwardWitness (m, certOf m)) ComputableInPolyTime.id'
+        (by polytime [psatPadBound]) (by polytime))
     have hbr_some : ComputableInPolyTime
         (fun q : ℕ × ℕ =>
           ((pinCNF (F q.1) ((detWalk D (F q.1)).take q.2), []),
@@ -1530,7 +1522,7 @@ theorem gsts_polyTime_triple_sat_and_psat_defeater (hSAT : SAT ∉ P encCNF) :
     intro m ⟨p, hplen, hperr⟩
     obtain ⟨α, hαlen, hwit⟩ := exists_psatWitCheck_of_err D' hplen hperr
     have hm_R : m ∈ R.language := by
-      refine ⟨encodePSATWit m (psatPadBound m) p α, ?_, ?_⟩
+      refine ⟨encodePSATWit (psatPadBound m) p α, ?_, ?_⟩
       · simp only [R, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
           Polynomial.eval_X, encUnary_apply, List.length_replicate, ← psatPadBound_eq_eval]
         exact length_encodePSATWit hplen hαlen
