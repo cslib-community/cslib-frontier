@@ -4515,6 +4515,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.BoundedDegree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop.Space
 public import CslibFrontier.Computability.Complexity.Problems.SubsetSum
 public import CslibFrontier.Foundations.Combinatorics.GaussianMatchingCover
+public import CslibFrontier.Computability.QueryComplexity.PointerFunction.Grid
 public import CslibFrontier.DataStructure.Rope.Compact
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.RandomNonce
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
@@ -4717,6 +4718,7 @@ public import CslibFrontier.Foundations.Combinatorics.WeightBudget
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingPowerSearch
 public import CslibFrontier.Computability.PCP.TwoProverGame.PlayerSwap
 public import CslibFrontier.Computability.Communication.Lifting.UnsafeWitness
+public import CslibFrontier.Computability.QueryComplexity.PointerFunction.LowerBound
 public import CslibFrontier.Logics.FirstOrder.Operator.Relabel
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Kadin
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.MajorityPolarityKhrapchenko
