@@ -38,6 +38,7 @@ and `Mathlib.Analysis.Matrix.Order`.
   `Matrix.PosSemidef.exists_gram_vectors`,
   `Matrix.PosSemidef.norm_apply_le_sqrt_mul_sqrt`.
 * **Rectangular Rayleigh and singular-value bounds:**
+  `Matrix.re_star_dotProduct_self`,
   `Matrix.sum_norm_sq_mulVec_eq_re_dotProduct`,
   `Matrix.sum_norm_sq_mulVec_le_sup_eigenvalues`,
   `Matrix.exists_unit_sum_norm_sq_mulVec_eq_sup_eigenvalues`,
@@ -89,15 +90,21 @@ private theorem star_vecMul_eq_star_conjTranspose_mulVec (V : Matrix m n 𝕜) (
     star_star]
   exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
 
+/-- The real part of the Hermitian self-inner product `star v ⬝ᵥ v` equals
+`∑ i, ‖v i‖ ^ 2`. -/
+theorem re_star_dotProduct_self (v : m → 𝕜) :
+    RCLike.re (star v ⬝ᵥ v) = ∑ i : m, ‖v i‖ ^ 2 := by
+  rw [dotProduct, map_sum]
+  exact Finset.sum_congr rfl fun i _ => by
+    rw [Pi.star_apply, RCLike.star_def, RCLike.conj_mul, ← RCLike.ofReal_pow, RCLike.ofReal_re]
+
 /-- A left isometry `Vᴴ * V = 1` preserves the Euclidean squared norm of vectors. -/
 theorem sum_norm_sq_isometry_mulVec [DecidableEq n] {V : Matrix m n 𝕜} (hV : Vᴴ * V = 1)
     (v : n → 𝕜) :
     ∑ i : m, ‖(V *ᵥ v) i‖ ^ 2 = RCLike.re (star v ⬝ᵥ v) := by
   have h1 : star (V *ᵥ v) ⬝ᵥ (V *ᵥ v) = star v ⬝ᵥ v := by
     rw [star_mulVec, dotProduct_mulVec, vecMul_vecMul, hV, vecMul_one]
-  rw [← h1, dotProduct, map_sum]
-  exact Finset.sum_congr rfl fun i _ => by
-    rw [Pi.star_apply, RCLike.star_def, RCLike.conj_mul, ← RCLike.ofReal_pow, RCLike.ofReal_re]
+  rw [← re_star_dotProduct_self (V *ᵥ v), h1]
 
 /-- The trace of a Hermitian matrix is real: `((RCLike.re A.trace : ℝ) : 𝕜) = A.trace`. -/
 theorem IsHermitian.ofReal_re_trace {A : Matrix n n 𝕜} (hA : A.IsHermitian) :
@@ -332,12 +339,6 @@ end Gram
 section SingularValue
 
 variable {m n 𝕜 : Type*} [Fintype m] [Fintype n] [RCLike 𝕜]
-
-private theorem re_star_dotProduct_self (v : m → 𝕜) :
-    RCLike.re (star v ⬝ᵥ v) = ∑ i : m, ‖v i‖ ^ 2 := by
-  rw [dotProduct, map_sum]
-  exact Finset.sum_congr rfl fun i _ => by
-    rw [Pi.star_apply, RCLike.star_def, RCLike.conj_mul, ← RCLike.ofReal_pow, RCLike.ofReal_re]
 
 /-- For any matrix `M` over `𝕜` and vector `x`,
 `∑ i, ‖(M *ᵥ x) i‖ ^ 2 = RCLike.re (star x ⬝ᵥ ((Mᴴ * M) *ᵥ x))`. -/

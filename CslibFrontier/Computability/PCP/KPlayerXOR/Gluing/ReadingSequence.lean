@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.GroupTheory.FreeGroup.Basic
 public import Mathlib.Order.PiLex
+import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.GroupTheory.FreeGroup.Reduce
 import Mathlib.Tactic.Abel
 
@@ -111,11 +112,6 @@ when step `r` pushes. -/
 
 /-! ### Reusable stack-step and free-group cancellation helpers -/
 
-private theorem finRange_take_succ {N r : ℕ} (hr : r < N) :
-    (List.finRange N).take (r + 1) = (List.finRange N).take r ++ [⟨r, hr⟩] := by
-  rw [List.take_succ_eq_append_getElem (by simp; omega)]
-  simp
-
 private theorem freeGroup_cancel_pair {α : Type*} (x : α) {b₁ b₂ : Bool} (hb : b₁ = !b₂) :
     FreeGroup.mk [(x, b₁)] * FreeGroup.mk [(x, b₂)] = 1 := by
   classical
@@ -209,7 +205,7 @@ private theorem stackAt_freeGroup_inv {α : Type*} [DecidableEq α] {N : ℕ}
         FreeGroup.mk ((stackAt word sign r (Nat.le_of_succ_le hr)).reverse.map
           fun k => (word k, sign k)) *
         FreeGroup.mk [(word ⟨r, hr⟩, sign ⟨r, hr⟩)] := by
-      rw [finRange_take_succ hr, List.map_append, List.map_singleton, ← FreeGroup.mul_mk, hmk]
+      rw [List.take_succ_finRange hr, List.map_append, List.map_singleton, ← FreeGroup.mul_mk, hmk]
     dsimp only [stackAt, pushPop]
     cases hst : stackAt word sign r (Nat.le_of_succ_le hr) with
     | nil =>
@@ -335,7 +331,7 @@ theorem sum_glued_targets_eq {α G : Type*} [DecidableEq α] [AddCommGroup G] {N
     | succ r ih =>
       intro hr
       have hprev := ih (Nat.le_of_succ_le hr)
-      rw [finRange_take_succ hr, List.map_append, List.map_singleton, List.sum_append,
+      rw [List.take_succ_finRange hr, List.map_append, List.map_singleton, List.sum_append,
         List.sum_singleton, List.map_append, List.map_singleton, List.sum_append,
         List.sum_singleton]
       cases hpop : popPartner word sign ⟨r, hr⟩ with
@@ -373,7 +369,7 @@ theorem freeGroup_partner_eq_one {α β : Type*} [DecidableEq α] {N : ℕ}
     | zero => intro _; simp [stackAt]
     | succ r ih =>
       intro hr
-      rw [finRange_take_succ hr, List.map_append, List.map_singleton, ← FreeGroup.mul_mk,
+      rw [List.take_succ_finRange hr, List.map_append, List.map_singleton, ← FreeGroup.mul_mk,
         ih (Nat.le_of_succ_le hr)]
       cases hpop : popPartner word sign ⟨r, hr⟩ with
       | none =>
