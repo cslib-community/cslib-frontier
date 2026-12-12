@@ -13103,6 +13103,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.PermutationInv
 public import CslibFrontier.Foundations.Combinatorics.Expander.Tensor
 public import CslibFrontier.GameTheory.Market.EisenbergGale
 public import CslibFrontier.Crypto.Computational.GeneratorPadding
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsCoordSpec
 public import CslibFrontier.Computability.Kolmogorov.Basic
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatorSide
 public import CslibFrontier.Computability.PCP.AffineProximityCheck
