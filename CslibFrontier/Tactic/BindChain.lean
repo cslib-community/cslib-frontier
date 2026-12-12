@@ -27,11 +27,17 @@ namespace Cslib.Tactic.BindChain
 
 open Lean Meta Elab Tactic
 
+/-- Iterate `cleanupAnnotations` and `headBeta` to a fixpoint so beta-exposed metadata (such as
+`no_index`) cannot survive at the head of an expression. -/
+private partial def stripBetaAnnotations (e : Expr) : Expr :=
+  let e' := e.cleanupAnnotations.headBeta.cleanupAnnotations
+  if Expr.equal e' e then e' else stripBetaAnnotations e'
+
 /-- Head-beta-reduce and substitute top-level `let` bindings, local `let` `fvar`s of `PMF` type,
 and single-branch structure matchers (e.g. `fun ⟨a, b⟩ => ...`) at the root of `e` (definitionally
 equal by `beta`/`zeta`/`zetaDelta`/structure eta). -/
 partial def stripSpineLetsM (e : Expr) : MetaM Expr := do
-  let e' := e.cleanupAnnotations.headBeta
+  let e' := stripBetaAnnotations e
   match e' with
   | .letE _ _ val body _ => stripSpineLetsM (body.instantiate1 val)
   | .fvar fvarId =>
@@ -342,7 +348,7 @@ private partial def normalizeBindHeadCore (e : Expr) (preserveMap := false)
   if !needProof then return (e0, none)
   if e0 != e then
     return (e0, some (← castEqProof e e0 (← mkEqRefl e0)))
-  return (e, none)
+  return (e0, none)
 
 /-- Normalize only the outer head of a `PMF` expression into `PMF.bind`
 without unfolding named user definitions or traversing continuation bodies. Keep a source map
@@ -468,7 +474,7 @@ def samplerPat? (ctx : Context) (F : Expr) : MetaM (Option Pat) := do
 
 /-- `e` as an application `F k` of a recognized sampler `F`. -/
 private def customSample? (ctx : Context) (e : Expr) : MetaM (Option Sample) := do
-  let .app F k := e | return none
+  let .app F k := e.cleanupAnnotations | return none
   let some p ← samplerPat? ctx F | return none
   return some { p with cont := k }
 
@@ -607,8 +613,9 @@ private partial def hoistAtCore (ctx : Context) (q : Pat) (e : Expr) (k : Nat) :
     (needProof := true)
   match k with
   | 0 => do
+    let head := head.cleanupAnnotations
     let some s ← parseSample? ctx head | throwError "pmf_swap: internal error: no sample to move"
-    if s.comm?.isSome == q.comm?.isSome && Expr.equal s.head q.head then
+    if s.comm?.isSome == q.comm?.isSome && Expr.equal s.head q.head && head.isApp then
       return (head, hNorm?)
     let result ← q.front s.cont
     let hMove ← castEqProof head result (← mkEqRefl head)
@@ -646,7 +653,7 @@ private partial def hoistAtCore (ctx : Context) (q : Pat) (e : Expr) (k : Nat) :
 /-- Move the sample at depth `k` of the chain `e`, which samples `q` independently of the earlier
 samples, to the front. Normalize only the path to that sample, preserving the remaining
 continuation. Returns `q.front g` and a proof of `e = q.front g`. -/
-partial def hoistAt (ctx : Context) (q : Pat) (e : Expr) (k : Nat) :
+def hoistAt (ctx : Context) (q : Pat) (e : Expr) (k : Nat) :
     MetaM (Expr × Expr) := do
   let (result, h?) ← hoistAtCore ctx q e k
   let proof ← match h? with

@@ -461,4 +461,21 @@ example (p : PMF α) (q : PMF (β × γ)) (f g : α → β → γ → PMF δ)
   pmf_swap with a bc
   exact h a bc.1 bc.2
 
+-- Beta-exposed `no_index` metadata at depth 1 (`pmf_swap`, `pmf_hoist`) and depth 0
+-- (`pmf_swap with`).
+example (p : PMF ℕ) (q : PMF Bool) (f : ℕ → Bool → PMF ℕ) :
+    (p.bind fun a => (fun _ : Unit => no_index (q.bind fun b => f a b)) ()) =
+      q.bind fun b => p.bind fun a => f a b := by
+  pmf_swap
+
+example (q : PMF Bool) (f g : Bool → PMF ℕ) (h : ∀ b, f b = g b) :
+    ((fun _ : Unit => no_index (q.bind f)) ()) = q.bind g := by
+  pmf_swap with b
+  exact h b
+
+example (p : PMF ℕ) (q : PMF Bool) (f : ℕ → Bool → PMF Bool) :
+    (p.bind fun a => (fun _ : Unit => no_index (q.bind fun b => f a b)) ()) true =
+      (q.bind fun b => p.bind fun a => f a b) true := by
+  pmf_hoist q
+
 end CslibFrontierTests.PMFSwap
