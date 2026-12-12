@@ -79,15 +79,6 @@ namespace Cslib.PCP
 open Finset Real
 open Cslib.Probability.PMF (pi pi_apply)
 
-private theorem stdAddChar_indicator {p : ℕ} [NeZero p] (x : ZMod p) :
-    (if x = 0 then (1 : ℂ) else 0) = ((p : ℂ))⁻¹ * ∑ a : ZMod p, ZMod.stdAddChar (a * x) := by
-  have hp : (p : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne p)
-  rw [AddChar.sum_mulShift x (ZMod.isPrimitive_stdAddChar p), ZMod.card, Nat.cast_ite,
-    Nat.cast_zero]
-  split_ifs
-  · exact (inv_mul_cancel₀ hp).symm
-  · simp only [mul_zero]
-
 /-! ### Generalized multi-player XOR games -/
 
 /-- A **generalized multi-player XOR game** over `ZMod p` with player set `P` and
@@ -128,13 +119,13 @@ theorem winProb_le_one [Fintype P] (Φ : GeneralizedXORGame p P Q)
     (f : ∀ i : P, Q i → ZMod p) : Φ.winProb f ≤ 1 :=
   Cslib.Probability.PMF.toOuterMeasure_toReal_le_one _ _
 
-private theorem winProb_eq_one_iff [Fintype P] (Φ : GeneralizedXORGame p P Q)
+theorem winProb_eq_one_iff [Fintype P] (Φ : GeneralizedXORGame p P Q)
     (f : ∀ i : P, Q i → ZMod p) :
     Φ.winProb f = 1 ↔ ∀ q ∈ Φ.dist.support, ∑ i : P, f i (q.fst i) = q.snd := by
   rw [winProb, ENNReal.toReal_eq_one_iff, PMF.toOuterMeasure_apply_eq_one_iff]
   rfl
 
-private theorem winProb_le_value [Fintype P]
+theorem winProb_le_value [Fintype P]
     (Φ : GeneralizedXORGame p P Q) (f : ∀ i : P, Q i → ZMod p) :
     Φ.winProb f ≤ Φ.value :=
   le_ciSup ⟨1, Set.forall_mem_range.mpr Φ.winProb_le_one⟩ f
@@ -261,6 +252,15 @@ weights `a : α → ZMod p` and `1`-bounded complex player strategies `F`. -/
       (∏ r : α, ZMod.stdAddChar (-(a r * (q r).snd))) *
       (∏ i : P, F i (fun r => (q r).fst i))
 
+private theorem stdAddChar_indicator {p : ℕ} [NeZero p] (x : ZMod p) :
+    (if x = 0 then (1 : ℂ) else 0) = ((p : ℂ))⁻¹ * ∑ a : ZMod p, ZMod.stdAddChar (a * x) := by
+  have hp : (p : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne p)
+  rw [AddChar.sum_mulShift x (ZMod.isPrimitive_stdAddChar p), ZMod.card, Nat.cast_ite,
+    Nat.cast_zero]
+  split_ifs
+  · exact (inv_mul_cancel₀ hp).symm
+  · simp only [mul_zero]
+
 theorem powWinProb_eq_sum_tensorBias [Fintype P] [DecidableEq P] [∀ i, Fintype (Q i)]
     [NeZero p] (Φ : GeneralizedXORGame p P Q) (n : ℕ)
     (f : ∀ i : P, (Fin n → Q i) → (Fin n → ZMod p)) :
@@ -328,86 +328,56 @@ theorem norm_tensorBias_le_of_support [Fintype P] [DecidableEq P] [∀ i, Fintyp
     ‖Φ.tensorBias a F‖ ≤ B := by
   let S := {r : Fin n // a r ≠ 0}
   let T := {r : Fin n // ¬ a r ≠ 0}
-  let e : (S ⊕ T) ≃ Fin n := Equiv.sumCompl (fun r : Fin n => a r ≠ 0)
   let R := (∀ i : P, Q i) × ZMod p
   let combine : (S → R) × (T → R) ≃ (Fin n → R) :=
     (Equiv.piEquivPiSubtypeProd (fun r : Fin n => a r ≠ 0) (fun _ => R)).symm
+  let G (qT : T → R) : ∀ i : P, (S → Q i) → ℂ :=
+    fun i xS => F i fun r => if h : a r ≠ 0 then xS ⟨r, h⟩ else (qT ⟨r, h⟩).fst i
   have hcombine_apply (qS : S → R) (qT : T → R) (r : Fin n) :
       combine (qS, qT) r = if h : a r ≠ 0 then qS ⟨r, h⟩ else qT ⟨r, h⟩ := rfl
   have hsum_eq : Φ.tensorBias a F =
       ∑ qT : T → R,
         ((∏ r : T, (Φ.dist (qT r)).toReal : ℝ) : ℂ) *
-          Φ.tensorBias (fun r : S => a r.val)
-            (fun i xS => F i fun r =>
-              if h : a r ≠ 0 then xS ⟨r, h⟩ else (qT ⟨r, h⟩).fst i) := by
+          Φ.tensorBias (fun r : S => a r.val) (G qT) := by
     unfold tensorBias
-    rw [← Fintype.sum_equiv combine
-      (fun pair => ((∏ r : Fin n, (Φ.dist (combine pair r)).toReal : ℝ) : ℂ) *
-        (∏ r : Fin n, ZMod.stdAddChar (-(a r * (combine pair r).snd))) *
-        (∏ i : P, F i fun r => (combine pair r).fst i))
-      (fun q => ((∏ r : Fin n, (Φ.dist (q r)).toReal : ℝ) : ℂ) *
-        (∏ r : Fin n, ZMod.stdAddChar (-(a r * (q r).snd))) *
-        (∏ i : P, F i fun r => (q r).fst i))
-      (fun _ => rfl), Fintype.sum_prod_type_right]
+    rw [← Fintype.sum_equiv combine _ _ (fun _ => rfl), Fintype.sum_prod_type_right]
     refine Finset.sum_congr rfl fun qT _ => ?_
     rw [Finset.mul_sum]
     refine Finset.sum_congr rfl fun qS _ => ?_
     have hprod_dist : (∏ r : Fin n, (Φ.dist (combine (qS, qT) r)).toReal) =
         (∏ r : T, (Φ.dist (qT r)).toReal) * (∏ r : S, (Φ.dist (qS r)).toReal) := by
-      rw [← Fintype.prod_equiv e (fun x => (Φ.dist (combine (qS, qT) (e x))).toReal)
-        (fun r => (Φ.dist (combine (qS, qT) r)).toReal) (fun _ => rfl),
-        Fintype.prod_sum_type, mul_comm]
-      congr 1
-      · refine Finset.prod_congr rfl fun r _ => ?_
-        change (Φ.dist (combine (qS, qT) r.val)).toReal = (Φ.dist (qT r)).toReal
-        rw [hcombine_apply, dite_eq_right r.property]
-      · refine Finset.prod_congr rfl fun r _ => ?_
-        change (Φ.dist (combine (qS, qT) r.val)).toReal = (Φ.dist (qS r)).toReal
-        rw [hcombine_apply, dite_eq_left r.property]
+      rw [← Fintype.prod_subtype_mul_prod_subtype (fun r : Fin n => a r ≠ 0), mul_comm]
+      exact congrArg₂ (· * ·)
+        (Finset.prod_congr rfl fun r _ => by rw [hcombine_apply, dite_eq_right r.property])
+        (Finset.prod_congr rfl fun r _ => by rw [hcombine_apply, dite_eq_left r.property])
     have hprod_char : (∏ r : Fin n, ZMod.stdAddChar (-(a r * (combine (qS, qT) r).snd))) =
         ∏ r : S, ZMod.stdAddChar (-(a r.val * (qS r).snd)) := by
-      rw [← Fintype.prod_equiv e
-        (fun x => ZMod.stdAddChar (-(a (e x) * (combine (qS, qT) (e x)).snd)))
-        (fun r => ZMod.stdAddChar (-(a r * (combine (qS, qT) r).snd))) (fun _ => rfl),
-        Fintype.prod_sum_type]
-      have hT1 : (∏ r : T,
-          ZMod.stdAddChar (-(a (e (Sum.inr r)) * (combine (qS, qT) (e (Sum.inr r))).snd))) = 1 := by
-        refine Finset.prod_eq_one fun r _ => ?_
-        have hr0 : a (e (Sum.inr r)) = 0 := not_ne_iff.mp r.property
-        rw [hr0, zero_mul, neg_zero, AddChar.map_zero_eq_one]
+      rw [← Fintype.prod_subtype_mul_prod_subtype (fun r : Fin n => a r ≠ 0)]
+      have hT1 : (∏ r : T, ZMod.stdAddChar (-(a r.val * (combine (qS, qT) r.val).snd))) = 1 :=
+        Finset.prod_eq_one fun r _ => by
+          rw [not_ne_iff.mp r.property, zero_mul, neg_zero, AddChar.map_zero_eq_one]
       rw [hT1, mul_one]
-      refine Finset.prod_congr rfl fun r _ => ?_
-      change ZMod.stdAddChar (-(a r.val * (combine (qS, qT) r.val).snd)) =
-        ZMod.stdAddChar (-(a r.val * (qS r).snd))
-      rw [hcombine_apply, dite_eq_left r.property]
+      exact Finset.prod_congr rfl fun r _ => by rw [hcombine_apply, dite_eq_left r.property]
     have hprod_F : (∏ i : P, F i fun r => (combine (qS, qT) r).fst i) =
-        ∏ i : P, F i fun r =>
-          if h : a r ≠ 0 then (qS ⟨r, h⟩).fst i else (qT ⟨r, h⟩).fst i := by
-      refine Finset.prod_congr rfl fun i _ => congrArg (F i) (funext fun r => ?_)
-      rw [hcombine_apply]
-      split_ifs <;> rfl
+        ∏ i : P, G qT i fun r => (qS r).fst i :=
+      Finset.prod_congr rfl fun i _ => congrArg (F i) (funext fun r => by
+        rw [hcombine_apply]; split_ifs <;> rfl)
     rw [hprod_dist, hprod_char, hprod_F, Complex.ofReal_mul]
     ring
   rw [hsum_eq]
   have hsum_w : (∑ qT : T → R, ∏ r : T, (Φ.dist (qT r)).toReal) = 1 := by
     rw [← Fintype.prod_sum (fun (_ : T) (x : R) => (Φ.dist x).toReal)]
-    refine Finset.prod_eq_one fun _ _ => ?_
-    exact Cslib.Probability.PMF.sum_toReal Φ.dist
+    exact Finset.prod_eq_one fun _ _ => Cslib.Probability.PMF.sum_toReal Φ.dist
   calc ‖∑ qT : T → R, ((∏ r : T, (Φ.dist (qT r)).toReal : ℝ) : ℂ) *
-          Φ.tensorBias (fun r : S => a r.val)
-            (fun i xS => F i fun r =>
-              if h : a r ≠ 0 then xS ⟨r, h⟩ else (qT ⟨r, h⟩).fst i)‖
+          Φ.tensorBias (fun r : S => a r.val) (G qT)‖
       ≤ ∑ qT : T → R, ‖((∏ r : T, (Φ.dist (qT r)).toReal : ℝ) : ℂ) *
-          Φ.tensorBias (fun r : S => a r.val)
-            (fun i xS => F i fun r =>
-              if h : a r ≠ 0 then xS ⟨r, h⟩ else (qT ⟨r, h⟩).fst i)‖ :=
-        norm_sum_le _ _
+          Φ.tensorBias (fun r : S => a r.val) (G qT)‖ := norm_sum_le _ _
     _ ≤ ∑ qT : T → R, (∏ r : T, (Φ.dist (qT r)).toReal) * B := by
         refine Finset.sum_le_sum fun qT _ => ?_
         have hw_nn : 0 ≤ ∏ r : T, (Φ.dist (qT r)).toReal :=
           Finset.prod_nonneg fun _ _ => ENNReal.toReal_nonneg
         rw [norm_mul, Complex.norm_real, Real.norm_of_nonneg hw_nn]
-        exact mul_le_mul_of_nonneg_left (hsub _ fun i xS => hF i _) hw_nn
+        exact mul_le_mul_of_nonneg_left (hsub (G qT) fun i xS => hF i _) hw_nn
     _ = (∑ qT : T → R, ∏ r : T, (Φ.dist (qT r)).toReal) * B := (Finset.sum_mul _ _ _).symm
     _ = B := by rw [hsum_w, one_mul]
 
@@ -475,7 +445,7 @@ theorem winProb_le_one (Ψ : KPlayerXORGame p k Q) (f : ∀ i : Fin k, Q i → Z
     Ψ.winProb f ≤ 1 :=
   Cslib.Probability.PMF.toOuterMeasure_toReal_le_one _ _
 
-private theorem winProb_le_value (Ψ : KPlayerXORGame p k Q)
+theorem winProb_le_value (Ψ : KPlayerXORGame p k Q)
     (f : ∀ i : Fin k, Q i → ZMod p) : Ψ.winProb f ≤ Ψ.value :=
   le_ciSup ⟨1, Set.forall_mem_range.mpr Ψ.winProb_le_one⟩ f
 
@@ -494,7 +464,7 @@ theorem toGeneralized_dist (Ψ : KPlayerXORGame p k Q) :
     Ψ.toGeneralized.dist = Ψ.questions.map fun x => (x, Ψ.target x) := by
   rw [toGeneralized]
 
-private theorem winProb_toGeneralized (Ψ : KPlayerXORGame p k Q) (f : ∀ i : Fin k, Q i → ZMod p) :
+theorem winProb_toGeneralized (Ψ : KPlayerXORGame p k Q) (f : ∀ i : Fin k, Q i → ZMod p) :
     Ψ.toGeneralized.winProb f = Ψ.winProb f := by
   rw [GeneralizedXORGame.winProb, toGeneralized_dist, PMF.toOuterMeasure_map_apply, winProb]
   rfl
@@ -503,7 +473,7 @@ theorem value_toGeneralized (Ψ : KPlayerXORGame p k Q) :
     Ψ.toGeneralized.value = Ψ.value := by
   simp only [GeneralizedXORGame.value, value, winProb_toGeneralized]
 
-private theorem powWinProb_toGeneralized [∀ i, Finite (Q i)] [NeZero p]
+theorem powWinProb_toGeneralized [∀ i, Finite (Q i)] [NeZero p]
     (Ψ : KPlayerXORGame p k Q) (n : ℕ)
     (f : ∀ i : Fin k, (Fin n → Q i) → (Fin n → ZMod p)) :
     Ψ.toGeneralized.powWinProb n f = Ψ.powWinProb n f := by
@@ -555,6 +525,23 @@ noncomputable def ofTwoProverXORGame {X Y : Type u} (μ : PMF (X × Y)) (t : X �
     KPlayerXORGame 2 2 (twoPlayerAlph X Y) where
   questions := μ.map packTwo
   target q := Cslib.BitString.bitEquiv.symm (t (q 0) (q 1))
+
+/-- The question distribution of `ofTwoProverXORGame μ t` packs each pair `(x, y) ~ μ` into a
+`Fin 2`-indexed dependent tuple. -/
+theorem ofTwoProverXORGame_questions {X Y : Type u} (μ : PMF (X × Y)) (t : X → Y → Bool) :
+    (ofTwoProverXORGame μ t).questions =
+      μ.map fun xy : X × Y => (fun
+        | (⟨0, _⟩ : Fin 2) => xy.1
+        | ⟨1, _⟩ => xy.2 : ∀ i : Fin 2, twoPlayerAlph X Y i) := by
+  rfl
+
+/-- The target value of `ofTwoProverXORGame μ t` on `q` is `1` if `t (q 0) (q 1)` and `0`
+otherwise. -/
+@[simp] theorem ofTwoProverXORGame_target {X Y : Type u} (μ : PMF (X × Y)) (t : X → Y → Bool)
+    (q : ∀ i : Fin 2, twoPlayerAlph X Y i) :
+    (ofTwoProverXORGame μ t).target q = if t (q 0) (q 1) then 1 else 0 := by
+  change Cslib.BitString.bitEquiv.symm (t (q 0) (q 1)) = _
+  cases t (q 0) (q 1) <;> rfl
 
 theorem value_ofTwoProverXORGame {X Y : Type u}
     (μ : PMF (X × Y)) (t : X → Y → Bool) :
