@@ -90,7 +90,7 @@ inductive InteractiveProver (Resp : Type) : List RoundSpec → Type 1 where
 
 /-- Without-replacement challenge scanner accumulating `total` distinct accepting responses from
 `sub` over a duplicate-free challenge list `cs`. -/
-noncomputable def scanChallenges {C : Type} {α : Type*} [DecidableEq C] (total : ℕ)
+noncomputable def scanChallenges {C : Type} {α : Type*} (total : ℕ)
     (sub : C → PMF (Option α × ℕ)) :
     (need : ℕ) → (cs : List C) → (acc : List (C × α)) → (cost : ℕ) →
     (acc.length + need = total) → (acc.map Prod.fst).Nodup → cs.Nodup →
@@ -222,7 +222,7 @@ noncomputable def treeExtract {Resp : Type} :
 /-- Invariant preservation for `scanChallenges`: if every supported accepting call to `sub c`
 satisfies `P c t` and every entry of `acc` satisfies `P`, then every entry of a successful scan
 output satisfies `P`. -/
-theorem mem_support_scanChallenges {C : Type} {α : Type*} [DecidableEq C] {total : ℕ}
+theorem mem_support_scanChallenges {C : Type} {α : Type*} {total : ℕ}
     {sub : C → PMF (Option α × ℕ)} {P : C → α → Prop}
     (hSub : ∀ c t n, (some t, n) ∈ (sub c).support → P c t) :
     ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost : ℕ}
@@ -311,7 +311,7 @@ theorem treeExtract_sound {Resp : Type} :
 
 /-- Cost monotonicity for `scanChallenges`: every supported output has total cost at least the
 initial `cost`. -/
-theorem scanChallenges_cost_ge {C : Type} {α : Type*} [DecidableEq C] {total : ℕ}
+theorem scanChallenges_cost_ge {C : Type} {α : Type*} {total : ℕ}
     {sub : C → PMF (Option α × ℕ)} :
     ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost : ℕ}
       {hLen : acc.length + need = total} {hNodup : (acc.map Prod.fst).Nodup}
@@ -334,7 +334,7 @@ theorem scanChallenges_cost_ge {C : Type} {α : Type*} [DecidableEq C] {total : 
 
 /-- Worst-case cost ceiling for `scanChallenges`: when each call to `sub c` has cost `≤ M`, the
 final cost is at most `cost + cs.length * M`. -/
-theorem scanChallenges_cost_le {C : Type} {α : Type*} [DecidableEq C] {total M : ℕ}
+theorem scanChallenges_cost_le {C : Type} {α : Type*} {total M : ℕ}
     {sub : C → PMF (Option α × ℕ)} (hM : ∀ c r dc, (r, dc) ∈ (sub c).support → dc ≤ M) :
     ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost : ℕ}
       {hLen : acc.length + need = total} {hNodup : (acc.map Prod.fst).Nodup}
@@ -473,7 +473,7 @@ private theorem bind_sub_map_summary {C : Type} {α β : Type*} [Fintype C] {M :
 
 /-- Couples `scanChallenges` (projected to `(isSome, cost)`) to deterministic `detScan` on
 presampled `summary M` outcomes. -/
-theorem scanChallenges_map_eq_detScan {C : Type} {α : Type*} [Fintype C] [DecidableEq C]
+theorem scanChallenges_map_eq_detScan {C : Type} {α : Type*} [Fintype C]
     {total M : ℕ} (sub : C → PMF (Option α × ℕ))
     (hM : ∀ c r dc, (r, dc) ∈ (sub c).support → dc ≤ M) :
     ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost : ℕ}
@@ -490,6 +490,7 @@ theorem scanChallenges_map_eq_detScan {C : Type} {α : Type*} [Fintype C] [Decid
     simp only [scanChallenges, detScan, PMF.pure_map, Option.isSome_none]
     exact (PMF.map_const _ _).symm
   | need' + 1, c :: cs', acc, cost, hLen, hNodup, hCsNodup, hDisj => by
+    classical
     have hcNot : c ∉ cs' := (List.nodup_cons.mp hCsNodup).1
     let pSub : ∀ x : C, PMF (Bool × Fin (M + 1)) := fun x => (sub x).map (summary M)
     simp only [scanChallenges, Probability.PMF.monad_bind_eq_bind, PMF.map_bind]

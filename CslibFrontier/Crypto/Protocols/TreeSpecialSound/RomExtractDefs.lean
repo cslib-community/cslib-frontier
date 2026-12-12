@@ -9,19 +9,18 @@ module
 
 public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.Extractor
 public import CslibFrontier.Languages.Probabilistic.Forking
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Constructive 1-Round `Q`-Query Classical-ROM Extractor: Definitions & Soundness
 
-Defines the answer-tape gluing operation `romGlue`, conditioned tail permutations `TailPerm`,
-named-query acceptance `namedAccept`, rewound single-challenge oracle `romSub`, and constructive
-1-round `Q`-query classical-ROM tree extractor `romTreeExtract1`, together with soundness
-(`romTreeExtract1_sound`), hard per-execution run ceiling (`romTreeExtract1_cost_le`), run-count
-summability (`romTreeExtract1_runs_summable`), and presampling coupling to `detExtract`
-(`bind_branchStep_eq_detExtract`) (step toward #12979 / `[AFK2022]`, locator not verified).
+Defines named-query acceptance `namedAccept`, the rewound single-challenge oracle `romSub` (built
+on `Cslib.Probability.Forking.glue`), and the constructive 1-round `Q`-query classical-ROM tree
+extractor `romTreeExtract1`, together with soundness (`romTreeExtract1_sound`), hard per-execution
+run ceiling (`romTreeExtract1_cost_le`), run-count summability (`romTreeExtract1_runs_summable`),
+and presampling coupling to `detExtract` (`bind_branchStep_eq_detExtract`) (step toward #12979 /
+`[AFK2022]`, locator not verified).
 
 **Model scope:** `romTreeExtract1` operates in `Cslib.OracleComp.runWithAnswers`'s Bellare–Neven
 fresh-answer-tape model (distinct-query tapes padded by `default` past `Q`). A consistent
@@ -30,8 +29,6 @@ this base extractor.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.TreeSpecialSound.romGlue`, `.TailPerm`: answer-tape gluing at index `j`
-  and permutations with a fixed initial element.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.RomExtractedWitness`, `.RomRunTrace`, `.romRunTrace`:
   extracted `k`-transcript witness bundle and deterministic execution trace on a presampled tape.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.namedAccept`, `.romNamedAcceptProb`, `.romSub`,
@@ -40,9 +37,8 @@ this base extractor.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.TreeSpecialSound.bind_romGlue`, `.uniform_tailPerm_bind`,
-  `.bind_branchStep_eq_detExtract`: uniform-tape gluing, conditional permutation, and presampling
-  coupling laws.
+* `Cslib.Crypto.Protocols.TreeSpecialSound.bind_branchStep_eq_detExtract`: presampling coupling
+  from each named-query branch of `romTreeExtract1` to `detExtract`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.romTreeExtract1_sound`: every extracted witness has
   supported coins, injective challenges, and accepting executions sharing `w.query` at `w.index`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.romTreeExtract1_zero_cost_eq`,
@@ -52,7 +48,7 @@ this base extractor.
 ## References
 
 * [T. Attema, S. Fehr, M. Klooß, *Fiat-Shamir Transformation of Multi-Round Interactive Proofs*]
-  [AFK2022] (CRYPTO 2022, locator not verified).
+  [AFK2022] (TCC 2022, LNCS 13747, locator not verified).
 * [M. Bellare, G. Neven, *Multi-Signatures in the Plain Public-Key Model and a General Forking
   Lemma*][BellareNeven2006] (locator not verified).
 -/
@@ -64,170 +60,56 @@ namespace Cslib.Crypto.Protocols.TreeSpecialSound
 open Cslib Cslib.Probability
 open scoped BigOperators ENNReal
 
-/-! ## 1. Tape Gluing (`romGlue`) and Conditioned Permutations (`TailPerm`) -/
+/-! ## 1. Conditioned Tail Permutations (Private) -/
 
-/-- Glues prefix answers `b` strictly before `j`, answer `t` at `j`, and suffix answers `r`
-strictly after `j`. -/
-@[expose] def romGlue {H : Type} {Q : ℕ} (j : Fin Q) (b : Fin Q → H) (t : H)
-    (r : Fin Q → H) : Fin Q → H :=
-  fun i => if i < j then b i else if i = j then t else r i
-
-/-- Evaluating `romGlue` at the glued index `j` returns `t`. -/
-theorem romGlue_self {H : Type} {Q : ℕ} (j : Fin Q) (b : Fin Q → H) (t : H) (r : Fin Q → H) :
-    romGlue j b t r j = t := by
-  simp only [romGlue, lt_self_iff_false, ↓reduceIte]
-
-/-- Gluing again at the same index `j` overwrites the suffix from `j` on while preserving `b`
-strictly before `j`. -/
-theorem romGlue_romGlue {H : Type} {Q : ℕ} (j : Fin Q) (b : Fin Q → H) (t : H) (r : Fin Q → H)
-    (c : H) (r' : Fin Q → H) :
-    romGlue j (romGlue j b t r) c r' = romGlue j b c r' := by
-  funext i
-  by_cases hi : i < j <;> simp only [romGlue, hi, ↓reduceIte]
-
-private theorem romGlue_take {H : Type} {Q : ℕ} (j : Fin Q) (b : Fin Q → H) (t : H)
-    (r : Fin Q → H) :
-    (List.ofFn (romGlue j b t r)).take j.val = (List.ofFn b).take j.val := by
-  refine List.ext_getElem (by simp only [List.length_take, List.length_ofFn]) fun i hi _ => ?_
-  simp only [List.length_take, List.length_ofFn] at hi
-  have hlt : (⟨i, by omega⟩ : Fin Q) < j := Fin.lt_def.mpr (Nat.lt_min.mp hi).1
-  simp only [List.getElem_take, List.getElem_ofFn, romGlue, hlt, ↓reduceIte]
-
-private def romGlueEquiv {H : Type} {Q : ℕ} (j : Fin Q) :
-    ((Fin Q → H) × (H × (Fin Q → H))) ≃ ((Fin Q → H) × ((Fin Q → H) × H)) where
-  toFun
-    | (b, t, r) => (romGlue j b t r, (fun i => if i < j then r i else b i, r j))
-  invFun
-    | (g, c, rj) =>
-      (fun i => if i < j then g i else c i, g j,
-        fun i => if i < j then c i else if i = j then rj else g i)
-  left_inv
-    | (b, t, r) => by
-      refine Prod.ext (funext fun i => ?_) (Prod.ext ?_ (funext fun i => ?_))
-      · by_cases hi : i < j <;> simp only [romGlue, hi, ↓reduceIte]
-      · simp only [romGlue, lt_self_iff_false, ↓reduceIte]
-      · rcases lt_trichotomy i j with hi | rfl | hi
-        · simp only [hi, ↓reduceIte]
-        · simp only [lt_self_iff_false, ↓reduceIte]
-        · simp only [hi.not_gt, hi.ne', romGlue, ↓reduceIte]
-  right_inv
-    | (g, c, rj) => by
-      refine Prod.ext (funext fun i => ?_) (Prod.ext (funext fun i => ?_) ?_)
-      · rcases lt_trichotomy i j with hi | rfl | hi
-        · simp only [romGlue, hi, ↓reduceIte]
-        · simp only [romGlue, lt_self_iff_false, ↓reduceIte]
-        · simp only [romGlue, hi.not_gt, hi.ne', ↓reduceIte]
-      · by_cases hi : i < j <;> simp only [hi, ↓reduceIte]
-      · simp only [lt_self_iff_false, ↓reduceIte]
-
-/-- Sampling `b`, `t`, and `r` independently uniformly and forming `romGlue j b t r` yields a
-single uniformly random vector `Fin Q → H`. -/
-theorem bind_romGlue {H γ : Type} [Fintype H] [Nonempty H] {Q : ℕ}
-    (j : Fin Q) (k : (Fin Q → H) → PMF γ) :
-    ((PMF.uniformOfFintype (Fin Q → H)).bind fun b =>
-      (PMF.uniformOfFintype H).bind fun t =>
-        (PMF.uniformOfFintype (Fin Q → H)).bind fun r => k (romGlue j b t r)) =
-      (PMF.uniformOfFintype (Fin Q → H)).bind k := by
-  have hProd : ((PMF.uniformOfFintype (Fin Q → H)).bind fun b =>
-      (PMF.uniformOfFintype H).bind fun t =>
-        (PMF.uniformOfFintype (Fin Q → H)).bind fun r => k (romGlue j b t r)) =
-      (PMF.uniformOfFintype (Fin Q → H)).bind fun b =>
-        (PMF.uniformOfFintype (H × (Fin Q → H))).bind fun tr =>
-          k (romGlueEquiv j (b, tr)).1 := by
-    refine congrArg (PMF.bind _) (funext fun b => ?_)
-    rw [← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-    simp only [PMF.bind_map, Function.comp_def]
-    rfl
-  rw [hProd]
-  exact Probability.PMF.uniformOfFintype_bind_bind_fst_equiv (romGlueEquiv j) k
-
-/-- Bijections `Fin |H| ≃ H` sending index `0` to a fixed initial element `c₀`. -/
-abbrev TailPerm (H : Type) [Fintype H] [Nonempty H] (c₀ : H) : Type :=
+private abbrev TailPerm (H : Type) [Fintype H] [Nonempty H] (c₀ : H) : Type :=
   {π : Fin (Fintype.card H) ≃ H // π ⟨0, Fintype.card_pos⟩ = c₀}
 
-instance {H : Type} [Fintype H] [Nonempty H] (c₀ : H) : Nonempty (TailPerm H c₀) := by
+private instance {H : Type} [Fintype H] [Nonempty H] (c₀ : H) : Nonempty (TailPerm H c₀) := by
   classical
   let π₀ := (Fintype.equivFin H).symm
   refine ⟨⟨π₀.trans (Equiv.swap (π₀ ⟨0, Fintype.card_pos⟩) c₀), ?_⟩⟩
   simp only [Equiv.trans_apply, Equiv.swap_apply_left]
 
-private theorem card_tailPerm_mul (H : Type) [Fintype H] [Nonempty H] [DecidableEq H] (c₀ : H) :
-    Fintype.card H * Fintype.card (TailPerm H c₀) = Fintype.card (Fin (Fintype.card H) ≃ H) := by
-  let i0 : Fin (Fintype.card H) := ⟨0, Fintype.card_pos⟩
-  have hConst (c : H) : Fintype.card (TailPerm H c) = Fintype.card (TailPerm H c₀) :=
-    Fintype.card_congr
-      { toFun := fun ⟨π, hπ⟩ => ⟨π.trans (Equiv.swap c c₀), by
-          simp only [Equiv.trans_apply, hπ, Equiv.swap_apply_left]⟩
-        invFun := fun ⟨π, hπ⟩ => ⟨π.trans (Equiv.swap c c₀), by
-          simp only [Equiv.trans_apply, hπ, Equiv.swap_apply_right]⟩
-        left_inv := fun ⟨π, _⟩ => Subtype.ext (by ext i; simp only [Equiv.trans_apply,
-          Equiv.swap_apply_self])
-        right_inv := fun ⟨π, _⟩ => Subtype.ext (by ext i; simp only [Equiv.trans_apply,
-          Equiv.swap_apply_self]) }
-  have hSum : ∑ c : H, Fintype.card (TailPerm H c) = Fintype.card (Fin (Fintype.card H) ≃ H) := by
-    simp only [TailPerm, Fintype.card_subtype]
-    rw [← Finset.card_univ (α := Fin (Fintype.card H) ≃ H)]
-    exact (Finset.card_eq_sum_card_fiberwise
-      (f := fun π : Fin (Fintype.card H) ≃ H => π i0) fun _ _ => Finset.mem_univ _).symm
-  calc Fintype.card H * Fintype.card (TailPerm H c₀)
-      = ∑ _ : H, Fintype.card (TailPerm H c₀) := by
-          simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul]
-    _ = ∑ c : H, Fintype.card (TailPerm H c) := Finset.sum_congr rfl fun c _ => (hConst c).symm
-    _ = Fintype.card (Fin (Fintype.card H) ≃ H) := hSum
-
-private theorem uniform_tailPerm_map_val (H : Type) [Fintype H] [Nonempty H] [DecidableEq H] :
-    ((PMF.uniformOfFintype H).bind fun c₀ =>
-      (PMF.uniformOfFintype (TailPerm H c₀)).map Subtype.val) =
-      (@PMF.uniformOfFintype (Fin (Fintype.card H) ≃ H) _ ⟨(Fintype.equivFin H).symm⟩) := by
-  classical
-  let N := Fintype.card H
-  let i0 : Fin N := ⟨0, Fintype.card_pos⟩
-  have hNon : Nonempty (Fin N ≃ H) := ⟨(Fintype.equivFin H).symm⟩
-  ext π
-  rw [← ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-    PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum fun c₀ _ =>
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  have hMapAt (c₀ : H) : ((PMF.uniformOfFintype (TailPerm H c₀)).map Subtype.val π).toReal =
-      if π i0 = c₀ then (Fintype.card (TailPerm H c₀) : ℝ)⁻¹ else 0 := by
-    rw [PMF.map_apply, tsum_fintype]
-    by_cases h : π i0 = c₀
-    · simp only [h, ↓reduceIte]
-      rw [Finset.sum_eq_single ⟨π, h⟩]
-      · simp only [↓reduceIte, Probability.PMF.uniformOfFintype_apply]
-        ennreal_to_real
-      · intro σ _ hne
-        simp only [show π ≠ σ.val from fun heq => hne (Subtype.ext heq.symm), ↓reduceIte]
-      · intro hAbs; exact absurd (Finset.mem_univ _) hAbs
-    · simp only [h, ↓reduceIte]
-      rw [Finset.sum_eq_zero fun σ _ => by
-        simp only [show π ≠ σ.val from fun heq => h (heq ▸ σ.property), ↓reduceIte],
-        ENNReal.toReal_zero]
-  trans ∑ c₀ : H, (N : ℝ)⁻¹ * (if π i0 = c₀ then (Fintype.card (TailPerm H c₀) : ℝ)⁻¹ else 0)
-  · refine Finset.sum_congr rfl fun c₀ _ => ?_
-    rw [ENNReal.toReal_mul, Probability.PMF.uniformOfFintype_apply, hMapAt c₀]
-    ennreal_to_real
-    rfl
-  · simp_rw [mul_ite, mul_zero]
-    rw [Finset.sum_ite_eq Finset.univ (π i0),
-      ite_eq_left_iff.mpr fun h => absurd (Finset.mem_univ _) h,
-      Probability.PMF.uniformOfFintype_apply]
-    ennreal_to_real
-    have hProd : (N : ℝ) * (Fintype.card (TailPerm H (π i0)) : ℝ) =
-        (Fintype.card (Fin N ≃ H) : ℝ) := by exact_mod_cast card_tailPerm_mul H (π i0)
-    rw [← mul_inv, hProd]
-
-/-- Sampling `c₀` uniformly from `H` and then a conditioned permutation from `TailPerm H c₀`
-yields a uniformly random bijection `Fin |H| ≃ H`. -/
-theorem uniform_tailPerm_bind {H γ : Type} [Fintype H] [Nonempty H] [DecidableEq H]
+private theorem uniform_tailPerm_bind {H γ : Type} [Fintype H] [Nonempty H] [DecidableEq H]
     (f : (Fin (Fintype.card H) ≃ H) → PMF γ) :
-    ((PMF.uniformOfFintype H).bind fun c₀ =>
-      (PMF.uniformOfFintype (TailPerm H c₀)).bind fun π => f π.val) =
+    ((PMF.uniformOfFintype H).bind fun c =>
+      (PMF.uniformOfFintype (TailPerm H c)).bind fun π => f π.val) =
       (@PMF.uniformOfFintype (Fin (Fintype.card H) ≃ H) _
         ⟨(Fintype.equivFin H).symm⟩).bind f := by
-  rw [← uniform_tailPerm_map_val H, PMF.bind_bind]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype H)) (funext fun c₀ => ?_)
-  rw [PMF.bind_map]
-  rfl
+  let c₀ : H := Classical.arbitrary H
+  let swapEquiv (c : H) : TailPerm H c₀ ≃ TailPerm H c :=
+    { toFun := fun τ => ⟨τ.val.trans (Equiv.swap c₀ c), by
+        simp only [Equiv.trans_apply, τ.property, Equiv.swap_apply_left]⟩
+      invFun := fun π => ⟨π.val.trans (Equiv.swap c₀ c), by
+        simp only [Equiv.trans_apply, π.property, Equiv.swap_apply_right]⟩
+      left_inv := fun τ => Subtype.ext (by
+        ext i
+        simp only [Equiv.trans_apply, Equiv.swap_apply_self])
+      right_inv := fun π => Subtype.ext (by
+        ext i
+        simp only [Equiv.trans_apply, Equiv.swap_apply_self]) }
+  have hSwap (c : H) :
+      ((PMF.uniformOfFintype (TailPerm H c)).bind fun π => f π.val) =
+        (PMF.uniformOfFintype (TailPerm H c₀)).bind fun τ =>
+          f (τ.val.trans (Equiv.swap c₀ c)) :=
+    (Probability.PMF.uniformOfFintype_bind_bijective (swapEquiv c).bijective fun _ => rfl).symm
+  rw [congrArg (PMF.bind (PMF.uniformOfFintype H)) (funext hSwap)]
+  let e : H × TailPerm H c₀ ≃ (Fin (Fintype.card H) ≃ H) :=
+    { toFun := fun p => p.2.val.trans (Equiv.swap c₀ p.1)
+      invFun := fun π => (π ⟨0, Fintype.card_pos⟩,
+        ⟨π.trans (Equiv.swap c₀ (π ⟨0, Fintype.card_pos⟩)), by
+          simp only [Equiv.trans_apply, Equiv.swap_apply_right]⟩)
+      left_inv := fun ⟨c, τ⟩ => Prod.ext
+        (by simp only [Equiv.trans_apply, τ.property, Equiv.swap_apply_left])
+        (Subtype.ext (by
+          ext i
+          simp only [Equiv.trans_apply, τ.property, Equiv.swap_apply_left, Equiv.swap_apply_self]))
+      right_inv := fun π => by
+        ext i
+        simp only [Equiv.trans_apply, Equiv.swap_apply_self] }
+  have : Nonempty (Fin (Fintype.card H) ≃ H) := ⟨(Fintype.equivFin H).symm⟩
+  exact Probability.PMF.uniformOfFintype_bind_bind_equiv e f
 
 /-! ## 2. Named Acceptance, Rewound Subroutine, Extractor, and Soundness -/
 
@@ -317,18 +199,10 @@ private theorem namedAccept_same_prefix_query {Query H S β : Type} {default : H
   have hTakeRun := OracleComp.take_runWithAnswers default (P s) hTake
   rw [romRunTrace_eq default P s ans₁, romRunTrace_eq default P s ans₂] at hTakeRun
   dsimp only at hTakeRun
-  have hSome : (some q₁ : Option Query) = some q₂ := by
-    calc (some q₁ : Option Query)
-        = (romRunTrace default P s ans₁).queries[j.val]? := by
-          rw [← hq₁, List.getElem?_eq_getElem hlt₁]
-      _ = ((romRunTrace default P s ans₁).queries.take (j.val + 1))[j.val]? := by
-          rw [List.getElem?_take, ite_eq_left_iff.mpr fun h => absurd (Nat.lt_succ_self j.val) h]
-      _ = ((romRunTrace default P s ans₂).queries.take (j.val + 1))[j.val]? :=
-          congrArg (·[j.val]?) hTakeRun
-      _ = (romRunTrace default P s ans₂).queries[j.val]? := by
-          rw [List.getElem?_take, ite_eq_left_iff.mpr fun h => absurd (Nat.lt_succ_self j.val) h]
-      _ = some q₂ := by rw [← hq₂, List.getElem?_eq_getElem hlt₂]
-  exact Option.some.inj hSome
+  exact Option.some.inj (by
+    simpa only [List.getElem?_take, Nat.lt_succ_self, ↓reduceIte,
+      List.getElem?_eq_getElem hlt₁, List.getElem?_eq_getElem hlt₂, hq₁, hq₂] using
+      congrArg (·[j.val]?) hTakeRun)
 
 /-- Probability over coins `s ← first` and uniform answers `ans ← U(Fin Q → H)` that `P s`
 validly names a query and passes `accept`. -/
@@ -347,17 +221,17 @@ strictly before `j` equal to `ans`, sets answer `c` at `j`, samples fresh suffix
     (accept : S → Query → H → β → Bool) (s : S) (j : Fin Q) (ans : Fin Q → H) (c : H) :
     PMF (Option β × ℕ) :=
   (PMF.uniformOfFintype (Fin Q → H)).map fun r' =>
-    match namedAccept default Q P accept s (romGlue j ans c r') with
+    match namedAccept default Q P accept s (Forking.glue j ans c r') with
     | some (j', _, b') => (if j' = j then some b' else none, 1)
     | none => (none, 1)
 
-private theorem romSub_romGlue {Query H S β : Type} [Fintype H] [Nonempty H]
+private theorem romSub_glue {Query H S β : Type} [Fintype H] [Nonempty H]
     (default : H) (Q : ℕ) (P : S → OracleComp (fun _ : Query => H) (Option ℕ × β))
     (accept : S → Query → H → β → Bool) (s : S) (j : Fin Q)
     (b : Fin Q → H) (t : H) (r : Fin Q → H) :
-    romSub default Q P accept s j (romGlue j b t r) = romSub default Q P accept s j b := by
+    romSub default Q P accept s j (Forking.glue j b t r) = romSub default Q P accept s j b := by
   funext c
-  simp only [romSub, romGlue_romGlue]
+  simp only [romSub, Forking.glue_glue]
 
 /-- Every execution of `romSub` records query cost `1`. -/
 theorem romSub_cost_eq_one {Query H S β : Type} [Fintype H] [Nonempty H]
@@ -367,12 +241,12 @@ theorem romSub_cost_eq_one {Query H S β : Type} [Fintype H] [Nonempty H]
     dc = 1 := by
   simp only [romSub, PMF.mem_support_map_iff] at h
   obtain ⟨r', _, hr⟩ := h
-  cases hN : namedAccept default Q P accept s (romGlue j ans c r') <;>
+  cases hN : namedAccept default Q P accept s (Forking.glue j ans c r') <;>
     simp only [hN] at hr <;> exact (Prod.mk.inj hr).2.symm
 
 /-- Tail without-replacement challenge scan after an accepting initial execution `(j, q, b₀)` on
 tape `ans`. -/
-@[expose] noncomputable def romScanTail {Query H S β : Type}
+noncomputable def romScanTail {Query H S β : Type}
     [Fintype H] [Nonempty H] [DecidableEq H]
     (default : H) (Q k' : ℕ) (P : S → OracleComp (fun _ : Query => H) (Option ℕ × β))
     (accept : S → Query → H → β → Bool) (s : S) (j : Fin Q) (q : Query)
@@ -404,8 +278,8 @@ tape `ans`. -/
 
 /-- Constructive 1-round `k`-special-soundness classical-ROM extractor for a `Q`-query oracle
 program `P`: executes `P s` once on uniform presampled answers `ans`, and if `namedAccept` yields
-`(j, q, b₀)`, draws a uniformly random tail permutation `π ← U(TailPerm H (ans j))` and scans
-the remaining challenges without replacement via `scanChallenges`. -/
+`(j, q, b₀)`, draws a uniformly random tail permutation `π` starting at `ans j` and scans the
+remaining challenges without replacement via `scanChallenges`. -/
 @[expose] noncomputable def romTreeExtract1 {Query H S β : Type}
     [Fintype H] [Nonempty H] [DecidableEq H]
     (default : H) (Q k : ℕ) (first : PMF S)
@@ -457,7 +331,7 @@ private theorem romScanTail_sound {Query H S β : Type} [Fintype H] [Nonempty H]
       intro c b dc hMem
       simp only [romSub, PMF.mem_support_map_iff] at hMem
       obtain ⟨r', _, hMatch⟩ := hMem
-      cases hN : namedAccept default Q P accept s (romGlue j ans c r') with
+      cases hN : namedAccept default Q P accept s (Forking.glue j ans c r') with
       | none => simp only [hN, Prod.mk.injEq, reduceCtorEq, false_and] at hMatch
       | some jq =>
         rcases jq with ⟨j', q', b'⟩
@@ -466,11 +340,11 @@ private theorem romScanTail_sound {Query H S β : Type} [Fintype H] [Nonempty H]
         · subst j'
           obtain rfl := Option.some.inj (Prod.mk.inj hMatch).1
           have hq' : q' = q :=
-            (namedAccept_same_prefix_query hNamed0 hN (romGlue_take j ans c r').symm).symm
+            (namedAccept_same_prefix_query hNamed0 hN (Forking.take_ofFn_glue j ans c r').symm).symm
           subst q'
           have hAcc := (namedAccept_eq_some hN).2.2.choose_spec.2
-          rw [romGlue_self] at hAcc
-          exact ⟨hAcc, romGlue j ans c r', romGlue_self j ans c r', hN⟩
+          rw [Forking.glue_self] at hAcc
+          exact ⟨hAcc, Forking.glue j ans c r', Forking.glue_self j ans c r', hN⟩
         · exact absurd (Prod.mk.inj hMatch).1 (by simp only [reduceCtorEq, not_false_eq_true])
     have hResAcc := mem_support_scanChallenges hInvSub hInv0 hRes
     refine ⟨rfl, rfl, rfl, fun i₁ i₂ hCh => ?_, fun i => hResAcc _ (List.getElem_mem _)⟩
@@ -611,22 +485,23 @@ private theorem romScanTail_map_eq {Query H S β : Type}
     (b : Fin Q → H) (t : H) (r : Fin Q → H) (b₀ : β) :
     let pSub : H → PMF (Bool × Fin 2) := fun c =>
       (romSub default Q P accept s j b c).map (summary 1)
-    (romScanTail default Q k' P accept s j q (romGlue j b t r) b₀).map
+    (romScanTail default Q k' P accept s j q (Forking.glue j b t r) b₀).map
         (fun x => (x.1.isSome, x.2)) =
       (PMF.uniformOfFintype (TailPerm H t)).bind fun π =>
         (Probability.PMF.pi pSub).map fun ω => detScan ω k' (List.ofFn π.val).tail 1 := by
   intro pSub
-  have hSub : romSub default Q P accept s j (romGlue j b t r) = romSub default Q P accept s j b :=
-    romSub_romGlue default Q P accept s j b t r
-  refine Eq.trans ?_ (tailPerm_detScan_congr (romGlue_self j b t r) k' pSub)
+  have hSub : romSub default Q P accept s j (Forking.glue j b t r) =
+      romSub default Q P accept s j b :=
+    romSub_glue default Q P accept s j b t r
+  refine Eq.trans ?_ (tailPerm_detScan_congr (Forking.glue_self j b t r) k' pSub)
   simp only [romScanTail, Probability.PMF.monad_bind_eq_bind, PMF.map_bind]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (TailPerm H (romGlue j b t r j))))
+  refine congrArg (PMF.bind (PMF.uniformOfFintype (TailPerm H (Forking.glue j b t r j))))
     (funext fun π => ?_)
   have hScan := scanChallenges_map_eq_detScan
-    (romSub default Q P accept s j (romGlue j b t r)) (M := 1)
+    (romSub default Q P accept s j (Forking.glue j b t r)) (M := 1)
     (fun _ _ _ h => le_of_eq (romSub_cost_eq_one h))
-    (total := k' + 1) (need := k') (cs := (List.ofFn π.val).tail) (acc := [(romGlue j b t r j, b₀)])
-    (cost := 1)
+    (total := k' + 1) (need := k') (cs := (List.ofFn π.val).tail)
+    (acc := [(Forking.glue j b t r j, b₀)]) (cost := 1)
     (hLen := by simp only [List.length_singleton]; omega)
     (hNodup := by simp only [List.map_cons, List.map_nil, List.nodup_singleton])
     (hCsNodup := (List.nodup_cons.mp ((π.property ▸ list_ofFn_head_tail π.val) ▸
@@ -664,15 +539,15 @@ private theorem branchStep_pointwise {Query H S β : Type}
     let subFn : Option (Fin Q × Query × β) → Option β × ℕ
       | some (j', _, b') => (if j' = j then some b' else none, 1)
       | none => (none, 1)
-    branchStep default Q k' P accept s j (romGlue j b t r) =
+    branchStep default Q k' P accept s j (Forking.glue j b t r) =
       (PMF.uniformOfFintype (TailPerm H t)).bind fun π =>
         (Probability.PMF.pi pSub).map fun ω =>
-          let sm := summary 1 (subFn (namedAccept default Q P accept s (romGlue j b t r)))
+          let sm := summary 1 (subFn (namedAccept default Q P accept s (Forking.glue j b t r)))
           if sm.1 then detScan ω k' (List.ofFn π.val).tail sm.2.val
           else (false, sm.2.val) := by
   intro pSub subFn
   dsimp only [branchStep]
-  cases hN : namedAccept default Q P accept s (romGlue j b t r) with
+  cases hN : namedAccept default Q P accept s (Forking.glue j b t r) with
   | none =>
     simp only [subFn, summary, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Nat.min_self]
     have h1 : (Probability.PMF.pi pSub).map (fun _ => (false, 1)) = PMF.pure (false, 1) :=
@@ -698,7 +573,7 @@ private theorem branchStep_coupled {Query H S β : Type}
       (romSub default Q P accept s j b c).map (summary 1)
     ((PMF.uniformOfFintype H).bind fun t =>
       (PMF.uniformOfFintype (Fin Q → H)).bind fun r =>
-        branchStep default Q k' P accept s j (romGlue j b t r)) =
+        branchStep default Q k' P accept s j (Forking.glue j b t r)) =
       (Probability.PMF.pi pSub).bind fun ω =>
         (@PMF.uniformOfFintype (Fin (Fintype.card H) ≃ H) _
           ⟨(Fintype.equivFin H).symm⟩).map fun π => detExtract (k' + 1) ω π := by
@@ -706,11 +581,11 @@ private theorem branchStep_coupled {Query H S β : Type}
   intro pSub
   have hInner (t : H) :
       ((PMF.uniformOfFintype (Fin Q → H)).bind fun r =>
-        branchStep default Q k' P accept s j (romGlue j b t r)) =
+        branchStep default Q k' P accept s j (Forking.glue j b t r)) =
       (PMF.uniformOfFintype (TailPerm H t)).bind fun π =>
         (Probability.PMF.pi pSub).map fun ω => detExtract (k' + 1) ω π.val := by
     let subFn (r : Fin Q → H) : Option β × ℕ :=
-      match namedAccept default Q P accept s (romGlue j b t r) with
+      match namedAccept default Q P accept s (Forking.glue j b t r) with
       | some (j', _, b') => (if j' = j then some b' else none, 1)
       | none => (none, 1)
     have hMapP :
@@ -743,14 +618,14 @@ theorem bind_branchStep_eq_detExtract {Query H S β : Type}
         (Probability.PMF.pi pSub).bind fun ω =>
           (@PMF.uniformOfFintype (Fin (Fintype.card H) ≃ H) _
             ⟨(Fintype.equivFin H).symm⟩).map fun π => detExtract (k' + 1) ω π := by
-  rw [← bind_romGlue j (branchStep default Q k' P accept s j)]
+  rw [← Forking.bind_glue j (branchStep default Q k' P accept s j)]
   exact congrArg (PMF.bind (PMF.uniformOfFintype (Fin Q → H)))
     (funext fun b => branchStep_coupled default Q k' P accept s j b)
 
 -- Non-vacuous 1-round `Q = 1`, `k = 2` classical-ROM witness over `H = Fin 3`:
 -- `P` makes one query `()` and names index `0`; `accept` passes on `{0, 1}` and rejects `2`,
--- so `romTreeExtract1` extracts a valid 2-transcript witness with `1 ≤ cost ≤ 3` and
--- `romNamedAcceptProb = 2 / 3 ∈ (0, 1)`.
+-- so `romTreeExtract1` extracts a valid 2-transcript witness with `1 ≤ cost ≤ 3` and never
+-- outputs challenge `2`.
 private example :
     let P : Unit → OracleComp (fun _ : Unit => Fin 3) (Option ℕ × Fin 3) :=
       fun _ => OracleComp.query () >>= fun h => pure (some 0, h)
@@ -760,49 +635,34 @@ private example :
       (∀ w cost, (some w, cost) ∈ (romTreeExtract1 (0 : Fin 3) 1 2 (PMF.pure ()) P accept).support →
         ∀ i : Fin 2, w.chals i ≠ 2) := by
   intro P accept
-  have hAcc0 : namedAccept (0 : Fin 3) 1 P accept () (fun _ => 0) = some (0, (), 0) := by
-    simp only [namedAccept, romRunTrace, P, accept, OracleComp.runWithAnswers_query_bind,
-      OracleComp.runWithAnswers_pure, List.ofFn_succ, List.ofFn_zero, OracleComp.validIndex]
-    decide
-  have hAcc1 : namedAccept (0 : Fin 3) 1 P accept () (fun _ => 1) = some (0, (), 1) := by
-    simp only [namedAccept, romRunTrace, P, accept, OracleComp.runWithAnswers_query_bind,
-      OracleComp.runWithAnswers_pure, List.ofFn_succ, List.ofFn_zero, OracleComp.validIndex]
-    decide
+  have hAcc (c : Fin 3) :
+      namedAccept (0 : Fin 3) 1 P accept () (fun _ => c) =
+        if c = 2 then none else some (0, (), c) := by
+    fin_cases c <;>
+      simp only [namedAccept, romRunTrace, P, accept, OracleComp.runWithAnswers_query_bind,
+        OracleComp.runWithAnswers_pure, List.ofFn_succ, List.ofFn_zero, OracleComp.validIndex] <;>
+      decide
+  have hG (c : Fin 3) :
+      Forking.glue (0 : Fin 1) (fun _ => (0 : Fin 3)) c (fun _ => 0) = fun _ => c := by
+    funext j
+    rw [Subsingleton.elim j 0]
+    exact Forking.glue_self 0 _ c _
   refine ⟨?_, fun w cost hw i => ?_⟩
-  · let π0 : TailPerm (Fin 3) 0 := ⟨Equiv.refl (Fin 3), rfl⟩
-    let ω0 : Fin 3 → Bool × Fin 2 := fun c => (decide (c ≠ 2), ⟨1, by decide⟩)
-    have hω0 (c : Fin 3) : ω0 c ∈ ((romSub (0 : Fin 3) 1 P accept () 0 (fun _ => 0) c).map
-        (summary 1)).support := by
+  · let ω0 : Fin 3 → Bool × Fin 2 := fun c => (decide (c ≠ 2), ⟨1, by decide⟩)
+    have hω0 (c : Fin 3) :
+        ω0 c ∈ ((romSub (0 : Fin 3) 1 P accept () 0 (fun _ => 0) c).map (summary 1)).support := by
       simp only [romSub, PMF.map_comp, PMF.mem_support_map_iff]
       refine ⟨fun _ => 0, PMF.mem_support_uniformOfFintype _, ?_⟩
-      have hG : romGlue (0 : Fin 1) (fun _ => (0 : Fin 3)) c (fun _ => 0) = fun _ => c := by
-        funext j; fin_cases j; rfl
-      rw [Function.comp_apply, hG]
-      fin_cases c
-      · change summary 1 (match namedAccept (0 : Fin 3) 1 P accept () (fun _ => 0) with
-          | some (j', _, b') => (if j' = 0 then some b' else none, 1) | none => (none, 1)) = ω0 0
-        rw [hAcc0]; rfl
-      · change summary 1 (match namedAccept (0 : Fin 3) 1 P accept () (fun _ => 1) with
-          | some (j', _, b') => (if j' = 0 then some b' else none, 1) | none => (none, 1)) = ω0 1
-        rw [hAcc1]; rfl
-      · have hAcc2 : namedAccept (0 : Fin 3) 1 P accept () (fun _ => 2) = none := by
-          simp only [namedAccept, romRunTrace, P, accept, OracleComp.runWithAnswers_query_bind,
-            OracleComp.runWithAnswers_pure, List.ofFn_succ, List.ofFn_zero, OracleComp.validIndex]
-          decide
-        change summary 1 (match namedAccept (0 : Fin 3) 1 P accept () (fun _ => 2) with
-          | some (j', _, b') => (if j' = 0 then some b' else none, 1) | none => (none, 1)) = ω0 2
-        rw [hAcc2]; rfl
+      simp only [Function.comp_def, hG, hAcc]
+      fin_cases c <;> rfl
     have hMap := romScanTail_map_eq (0 : Fin 3) 1 1 P accept () 0 () (fun _ => 0) 0 (fun _ => 0) 0
-    have hG0 : romGlue (0 : Fin 1) (fun _ => (0 : Fin 3)) 0 (fun _ => 0) = fun _ => 0 := by
-      funext j; fin_cases j; rfl
-    rw [hG0] at hMap
+    rw [hG 0] at hMap
     have hTrue : (true, 2) ∈ ((romScanTail (0 : Fin 3) 1 1 P accept () 0 () (fun _ => 0) 0).map
         fun x => (x.1.isSome, x.2)).support := by
       rw [hMap, PMF.mem_support_bind_iff]
-      refine ⟨π0, PMF.mem_support_uniformOfFintype _, ?_⟩
+      refine ⟨⟨Equiv.refl (Fin 3), rfl⟩, PMF.mem_support_uniformOfFintype _, ?_⟩
       rw [PMF.mem_support_map_iff]
-      refine ⟨ω0, (Probability.PMF.mem_support_pi_iff _ _).mpr hω0, ?_⟩
-      decide
+      exact ⟨ω0, (Probability.PMF.mem_support_pi_iff _ _).mpr hω0, by decide⟩
     rw [PMF.mem_support_map_iff] at hTrue
     obtain ⟨⟨wOpt, cost⟩, hTailMem, hEq⟩ := hTrue
     cases wOpt with
@@ -814,7 +674,7 @@ private example :
         simp only [Probability.PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff]
         refine ⟨(), by simp only [PMF.mem_support_pure_iff], fun _ => 0,
           PMF.mem_support_uniformOfFintype _, ?_⟩
-        rwa [hAcc0]
+        simpa only [hAcc 0, show (0 : Fin 3) ≠ 2 by decide, ↓reduceIte] using hTailMem
       exact ⟨w, cost, hw, (romTreeExtract1_sound hw).2.1, romTreeExtract1_cost_le hw⟩
   · have hA := ((romTreeExtract1_sound hw).2.2 i).1
     simp only [accept, decide_eq_true_eq] at hA
