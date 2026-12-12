@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.Group.Defs
 public import Mathlib.Data.List.Basic
 
 /-!
@@ -26,6 +27,8 @@ filters by `p` first (`List.flatMap_ite`).
 * `List.getElem?_filterMap_of_forall_isSome`, `List.take_filterMap_of_forall_isSome`: when `f` is
   defined on every element, `filterMap f` preserves positions, so it commutes with indexing and
   with `take`.
+* `List.sum_map_filterMap`: summing `f` over `l.filterMap g` equals summing `a ↦ (g a).elim 0 f`
+  over `l`.
 * `List.sum_map_filterMap_le`: a sum over the values of `filterMap f` is at most a sum over the
   list that bounds every value.
 -/
@@ -75,6 +78,14 @@ theorem take_filterMap_of_forall_isSome {α β : Type*} {f : α → Option β} :
     | succ r =>
       rw [filterMap_cons_some hb, take_succ_cons, take_succ_cons, filterMap_cons_some hb,
         take_filterMap_of_forall_isSome (fun v hv => h v (mem_cons_of_mem _ hv)) r]
+
+/-- Summing `f` over `l.filterMap g` equals summing `a ↦ (g a).elim 0 f` over `l`. -/
+theorem sum_map_filterMap {α β M : Type*} [AddZeroClass M] (l : List α)
+    (g : α → Option β) (f : β → M) :
+    ((l.filterMap g).map f).sum = (l.map fun a => (g a).elim 0 f).sum := by
+  induction l with
+  | nil => rfl
+  | cons a l ih => cases h : g a <;> simp [h, ih]
 
 /-- A sum over the values of `filterMap f` is at most a sum over the list when every value `b` of
 `f a` has `C b ≤ D a`. -/

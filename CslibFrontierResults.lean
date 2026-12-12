@@ -4,9 +4,11 @@ import CslibFrontierResults.Entries.WilliamsNEXPNotACC0
 import CslibFrontierResults.Entries.OracleProtocolVertexCover
 import CslibFrontierResults.Entries.ODonnellLowDegreePart
 import CslibFrontierResults.Entries.CDCLSimulation
+import CslibFrontierResults.Entries.McNaughton
 import CslibFrontierResults.Entries.ODonnellKhintchineKahane
 import CslibFrontierResults.Entries.DeltaSigma
 import CslibFrontierResults.Entries.BasisPartitions
+import CslibFrontierResults.Entries.EilenbergVariety
 import CslibFrontierResults.Entries.SubclassNaturalProofBarrier
 import CslibFrontierResults.Entries.BorodinCookSorting
 import CslibFrontierResults.Entries.WeightedLeastSquares
@@ -195,6 +197,7 @@ import CslibFrontierResults.Entries.KServerGeneralLowerBound
 import CslibFrontierResults.Entries.SmallDomainPPRF
 import CslibFrontierResults.Entries.LocalLightCone
 import CslibFrontierResults.Entries.WordsAvoidability
+import CslibFrontierResults.Entries.Thinning
 import CslibFrontierResults.Entries.CarryChain
 import CslibFrontierResults.Entries.Original
 import CslibFrontierResults.Entries.ClosedSubgroupUnitary
@@ -268,6 +271,7 @@ import CslibFrontierResults.Entries.SingleMinded
 import CslibFrontierResults.Entries.GraphicalGames
 import CslibFrontierResults.Entries.HashThenPRF
 import CslibFrontierResults.Entries.ODonnellNearlyConstantNoise
+import CslibFrontierResults.Entries.Sazonov
 import CslibFrontierResults.Entries.StieltjesConcentration
 import CslibFrontierResults.Entries.VisualCrypto
 import CslibFrontierResults.Entries.FregeResLinStabbingPlanes
@@ -439,6 +443,7 @@ import CslibFrontierResults.Entries.ExternalRegret
 import CslibFrontierResults.Entries.PalindromicFactors
 import CslibFrontierResults.Entries.BarendregtBetaConfluence
 import CslibFrontierResults.Entries.UtilityGame
+import CslibFrontierResults.Entries.ControlledGrammars
 import CslibFrontierResults.Entries.BlackWhitePebbling
 import CslibFrontierResults.Entries.GoldenThompson
 import CslibFrontierResults.Entries.PatternAutomata
