@@ -1356,6 +1356,7 @@ public import CslibFrontier.Computability.Distributed.Paxos.Basic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Bounds
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Facts
 public import CslibFrontier.Computability.Communication.Lifting.Partition
+public import CslibFrontier.Probability.KLocality.DirectProduct
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ShiftedCriticalObjectiveEvaluation
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Correctness
 public import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
@@ -12718,6 +12719,7 @@ public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMor
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalEmission
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParameters
 public import CslibFrontier.Computability.Circuit.Arithmetic.Word
+public import CslibFrontier.Probability.KLocality.Triple
 public import CslibFrontier.Algorithms.Reachability.WorklistBFS
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Planarize
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPre
