@@ -1970,6 +1970,7 @@ public import CslibFrontier.Computability.GenericRAM.Native.ExpTimePolySpace.Ite
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSegregator
 public import CslibFrontier.Foundations.Combinatorics.Partition.RestrictedCount
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Certificate
+public import CslibFrontier.DataStructure.WordRAM.Resizable.RegisterReduce.Simulation
 public import CslibFrontier.Computability.Complexity.Classes.PH.OracleNP
 public import CslibFrontier.Foundations.Data.Nat.DescFactorial
 public import CslibFrontier.Foundations.Quantum.Pauli
@@ -5321,6 +5322,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RowsFir
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Rectangle
 public import CslibFrontier.Foundations.BooleanAnalysis.GreedyFixing
 public import CslibFrontier.Foundations.Geometry.CommonSuppliers
+public import CslibFrontier.DataStructure.WordRAM.Resizable.RegisterReduce.StateTransition
 public import CslibFrontier.Computability.Probabilistic.Traverse
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Privacy
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
@@ -9504,6 +9506,7 @@ public import CslibFrontier.Crypto.Computational.Commitment.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayLabelLoad
 public import CslibFrontier.Computability.Complexity.Classes.Constructible.Space
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastLeaves
+public import CslibFrontier.DataStructure.WordRAM.Resizable.RegisterReduce.ObliviousSequence
 public import CslibFrontier.Foundations.Data.Code.Plotkin
 public import CslibFrontier.Computability.BranchingProgram.ExtractorLearningLowerBound
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2
@@ -10009,6 +10012,7 @@ public import CslibFrontier.Computability.Distributed.AsyncByzantine.Impossibili
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaOpsProg
 public import CslibFrontier.Crypto.Computational.LWE.Module
 public import CslibFrontier.Computability.Probabilistic.DiscreteGaussian1D
+public import CslibFrontier.DataStructure.WordRAM.Resizable.RegisterReduce.Layout
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Simulation
 public import CslibFrontier.Algorithms.Recursion.StackScheme
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledgeConcrete
