@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Lifting
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -25,8 +26,8 @@ namespace Cslib.Complexity.CSP.EdgeSolver.NativeLifting
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
 open EdgeAugmenting (encRecord WalkCode encWalkCode)
-open scoped Cslib.Complexity.CSP.EdgeAugmenting.PolyTime Cslib.Complexity.CSP.EdgeForest
-  Cslib.Complexity.CSP.EdgeSolver.Contraction
+open scoped Cslib.Complexity.CSP.EdgeAugmenting Cslib.Complexity.CSP.EdgeAugmenting.PolyTime
+  Cslib.Complexity.CSP.EdgeForest Cslib.Complexity.CSP.EdgeSolver.Contraction
 
 /-- Optional lifted occurrence buffer: `none` is empty; `some bits` starts with `true`,
 then concatenates the framed one-bit Boolean encodings in buffer order. -/

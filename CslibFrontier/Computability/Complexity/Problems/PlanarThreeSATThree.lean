@@ -76,6 +76,7 @@ public section
 namespace Cslib.Complexity
 
 open Cslib.Logic.PL Turing.MultiTapeTM
+open scoped Cslib.Complexity.Graph
 
 /-- An instance of `DrawnPlanarThreeSATThree`: a CNF formula paired with a finite integer
 orthogonal drawing of its incidence graph. -/
@@ -108,15 +109,15 @@ unsatisfiable empty clause with its isolated clause vertex. -/
 @[expose] def toDrawnPlanarThreeSATThree (φ : CNF ℕ) : DrawnPlanarThreeSATThreeInstance :=
   if ThreeSATThree.syntaxCheck φ then
     ⟨SAT.ParsimoniousPlanar.formula φ,
-      (SAT.ParsimoniousPlanar.positions φ, SAT.ParsimoniousPlanar.routes φ)⟩
-  else ⟨[[]], ([(0, 0)], [])⟩
+      ⟨SAT.ParsimoniousPlanar.positions φ, SAT.ParsimoniousPlanar.routes φ⟩⟩
+  else ⟨[[]], ⟨[(0, 0)], []⟩⟩
 
 /-- Forget the drawing emitted by the total compiler. -/
 @[expose] def toPlanarThreeSATThree (φ : CNF ℕ) : CNF ℕ :=
   (toDrawnPlanarThreeSATThree φ).formula
 
 private theorem rejection_drawing : Graph.IsPlanarOrthogonalDrawing
-    (SAT.incidenceGraph ([[]] : CNF ℕ)) ([(0, 0)], []) := by
+    (SAT.incidenceGraph ([[]] : CNF ℕ)) ⟨[(0, 0)], []⟩ := by
   refine ⟨rfl, rfl, by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals simp [SAT.incidenceGraph, Cslib.Logic.PL.occurrences]
 
@@ -247,7 +248,7 @@ theorem toDrawnPlanarThreeSATThree_costs (φ : CNF ℕ) :
     let out := toDrawnPlanarThreeSATThree φ
     let s := φ.numVars + φ.length + φ.vars.length + 1
     out.formula.length ≤ 5000 * s ^ 2 ∧ out.formula.vars.length ≤ 10000 * s ^ 2 ∧
-      out.drawing.2.length ≤ 10000 * s ^ 2 ∧
+      out.drawing.routes.length ≤ 10000 * s ^ 2 ∧
         Graph.drawingSegmentCount out.drawing ≤ 12000 * s ^ 2 ∧
         Graph.drawingWireLength out.drawing ≤ 400000 * s ^ 2 := by
   dsimp only
@@ -326,7 +327,7 @@ theorem toDrawnPlanarThreeSAT_costs (φ : CNF ℕ) :
     let out := toDrawnPlanarThreeSAT φ
     let s := φ.length + φ.vars.length + 1
     out.formula.length ≤ 245000 * s ^ 2 ∧ out.formula.vars.length ≤ 490000 * s ^ 2 ∧
-      out.drawing.2.length ≤ 490000 * s ^ 2 ∧
+      out.drawing.routes.length ≤ 490000 * s ^ 2 ∧
         Graph.drawingSegmentCount out.drawing ≤ 588000 * s ^ 2 ∧
         Graph.drawingWireLength out.drawing ≤ 19600000 * s ^ 2 := by
   have hb := size_toThreeSATThree_le φ
