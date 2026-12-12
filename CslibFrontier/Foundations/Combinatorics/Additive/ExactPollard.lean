@@ -15,7 +15,6 @@ import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
