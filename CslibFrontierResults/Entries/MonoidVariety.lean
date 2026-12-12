@@ -35,10 +35,15 @@ register_result "eilenberg-monoid-variety-theorem" where
     Language.recognizedBy_iff_syntacticMonoid_divides,
     Cslib.MonoidDivides.nonempty_mulEquiv_of_antisymm
   ]
-  review := .recorded
-  reviewNote := "Author verified statements and locators against the HAL open-access copy of \
-    Pin1997 (https://hal.science/hal-00143946v1, SHA-256 756203c2); awaiting independent \
-    non-author PR review. Not human review."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent primary-source verification by sc-rev-2 on \
+    2026-12-12 at commit cb2c1afd61c0 (not human review; \
+    https://github.com/cslib-community/cslib-frontier/pull/15687#issuecomment-7650955254). \
+    Checked all 4 theorems, 3 corollaries, and opened definitions against the HAL open-access \
+    copy of Pin1997 (https://hal.science/hal-00143946v1, SHA-256 756203c2), §1 pp. 1–2, \
+    §§2.2–2.3 pp. 3–5, §§2.5–2.6 pp. 6–7, §§3.1–3.4 pp. 9–14, and §§4–4.2 pp. 14–19 \
+    (Propositions 3.5, 4.4–4.5, Corollary 3.6, Theorem 4.6, Corollary 4.10); IRIF PDF \
+    (SHA-256 f56fdcdf), Springer pagination (pp. 679–746), and Eilenberg (1976) not inspected."
   scope := "Proves Eilenberg's variety theorem for finite monoids and *-varieties of recognizable \
     languages over finite alphabets in Type 0 (packaged as the order isomorphism \
     Cslib.Language.eilenbergCorrespondence : MonoidVariety ≃o LanguageVariety), together with the \
@@ -82,10 +87,15 @@ register_result "pin-concrete-variety-theorems" where
     Cslib.Language.semilattice_lt_aperiodic,
     Cslib.Language.aperiodic_lt_all
   ]
-  review := .recorded
-  reviewNote := "Author verified statements and locators against the HAL open-access copy of \
-    Pin1997 (https://hal.science/hal-00143946v1, SHA-256 756203c2); awaiting independent \
-    non-author PR review. Not human review."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent primary-source verification by sc-rev-2 on \
+    2026-12-12 at commit cb2c1afd61c0 (not human review; \
+    https://github.com/cslib-community/cslib-frontier/pull/15687#issuecomment-7650955254). \
+    Checked all 6 theorems, 8 corollaries, and opened definitions against the HAL open-access \
+    copy of Pin1997 (https://hal.science/hal-00143946v1, SHA-256 756203c2), §§5.1–5.2 \
+    pp. 20–22 (trivial variety I, Theorem 5.1 for M, Theorem 5.2 for A, and Proposition 5.6 for \
+    J₁ and U₁); IRIF PDF (SHA-256 f56fdcdf), Springer pagination (pp. 679–746), and \
+    Schützenberger (1965) not inspected."
   scope := "Instantiates Eilenberg's finite-monoid correspondence on I, M (formalizing Theorem 5.1 \
     via automaton-regular Language.IsRegular in LanguageVariety.regular, noting that Pin1997 \
     Theorem 5.1 states M corresponds to rational languages denoted by RegularExpression, which \
