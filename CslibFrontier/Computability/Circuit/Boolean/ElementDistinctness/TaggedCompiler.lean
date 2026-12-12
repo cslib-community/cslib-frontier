@@ -91,16 +91,17 @@ private theorem taggedPermutation_identityDelivery (h : ℕ) :
     exact ⟨fun _ _ h => h, fun i => ⟨i, rfl⟩⟩
   · exact fun _ _ => rfl
 
-/-- Any common upper bound on twice the compiler coefficient and one pays for the
-implementation. In particular `max (2 * κ) 1` suffices, including the final batch. -/
-theorem HasExactTaggedCompiler.charged_of_le {K : Type} [CommRing K] {a κ A : ℝ} {C : ℕ}
-    (hc : HasExactTaggedCompiler K a κ C) (hκ : 2 * κ ≤ A) (hA : 1 ≤ A) :
-    HasChargedTaggedCompiler K a A C := by
+/-- Compiling with tagged calls and then filling them in batches gives a trivalent compiler
+with coefficient `max (2 * κ) 1`. Its last group can be incomplete. Wires joining calls,
+including calls in that group, count once in the resulting network. -/
+theorem HasExactTaggedCompiler.charged {K : Type} [CommRing K] {a κ : ℝ} {C : ℕ}
+    (hc : HasExactTaggedCompiler K a κ C) :
+    HasChargedTaggedCompiler K a (max (2 * κ) 1) C := by
   classical
   filter_upwards [hc, eventually_ge_atTop 1] with h compile hh
   dsimp only at compile ⊢
   intro t ht _ I V E _ _ _ _ _ P hP hlo hhi W F _ _ _ M hM htag
-  obtain ⟨d, hd, hd', O, B, E₀, iO, iB, iA, dA, H, ⟨ports, ho, hcalls⟩, hcomp, hsize⟩ :=
+  obtain ⟨d, hd, hd', O, B, A, iO, iB, iA, dA, H, ⟨ports, ho, hcalls⟩, hcomp, hsize⟩ :=
     compile I V E P hP hlo hhi
   let : NeZero h := ⟨by lia⟩
   let : NeZero t := ⟨ht.ne'⟩
@@ -109,7 +110,7 @@ theorem HasExactTaggedCompiler.charged_of_le {K : Type} [CommRing K] {a κ A : �
   have hone : table (identityDelivery h) = 1 := by
     simp [table, taggedPermutation_identityDelivery]
   obtain ⟨W', F', iW', iF', dF', Q, hQ, _, hv, heq⟩ :=
-    OpenBitNetwork.exists_replace_call_batches_le_two_mul H M ports table (identityDelivery h) hone ho hM
+    OpenBitNetwork.exists_replace_call_batches_le H M ports table (identityDelivery h) hone ho hM
       htag fun c α x => (hcalls c α x).symm
   refine ⟨d, hd, hd', W', F', iW', iF', dF', Q, hQ, fun z => (heq z).trans (hcomp z), ?_⟩
   rw [Nat.card_eq_fintype_card (α := Fin t), Fintype.card_fin,
@@ -121,18 +122,11 @@ theorem HasExactTaggedCompiler.charged_of_le {K : Type} [CommRing K] {a κ A : �
   have hp : 0 ≤ p := by dsimp [p]; positivity
   have hs : (H.volume : ℝ) ≤ κ * z := by simpa only [z, ← mul_assoc] using hsize
   change (Q.volume : ℝ) ≤ p * (2 * H.volume + k) at hv
-  change (Q.volume : ℝ) ≤ A * M.volume / k * (z + k)
-  rw [mul_div_assoc, show A * p * (z + k) = p * (A * (z + k)) by ring]
+  change (Q.volume : ℝ) ≤ max (2 * κ) 1 * M.volume / k * (z + k)
+  rw [mul_div_assoc,
+    show max (2 * κ) 1 * p * (z + k) = p * (max (2 * κ) 1 * (z + k)) by ring]
   refine hv.trans (mul_le_mul_of_nonneg_left ?_ hp)
-  linarith only [hs, mul_le_mul_of_nonneg_right hκ hz,
-    mul_le_mul_of_nonneg_right hA (Nat.cast_nonneg k : 0 ≤ (k : ℝ))]
-
-/-- Compiling with tagged calls and then filling them in batches gives a trivalent compiler.
-Its last group can be incomplete. Wires joining calls, including calls in that group, count
-once in the resulting network. -/
-theorem HasExactTaggedCompiler.charged {K : Type} [CommRing K] {a κ : ℝ} {C : ℕ}
-    (hc : HasExactTaggedCompiler K a κ C) (hκ : 0 ≤ κ) :
-    HasChargedTaggedCompiler K a (3 * κ + 1) C :=
-  hc.charged_of_le (by linarith) (by linarith)
+  linarith only [hs, mul_le_mul_of_nonneg_right (le_max_left (2 * κ) 1) hz,
+    mul_le_mul_of_nonneg_right (le_max_right (2 * κ) 1) (Nat.cast_nonneg k : 0 ≤ (k : ℝ))]
 
 end Cslib.Circuits.Boolean.ElementDistinctness
