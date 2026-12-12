@@ -1475,7 +1475,8 @@ source-verification status.</p>
 <div class="zoo-insp-head"><label>Class <select class="zoo-insp-select" aria-label="Class to inspect">
 <option value="">— choose —</option>{options}</select></label>
 <span class="zoo-insp-hint">Hover or click a class in the diagram (or choose one here) to list how it
-compares with every other class; click an entry for its theorem or literature derivation.</span></div>
+compares with every other class; click an entry for its theorem or literature derivation. The search
+box above narrows these lists and fades non-matching classes in the diagram.</span></div>
 <div class="zoo-insp-body"></div>
 </div>"""
     else:
@@ -1700,6 +1701,11 @@ html[data-csf-surface="docgen"] .zoo-crossnav{display:none}
 .zoo-insp-item b{font-weight:700;min-width:1.4em;text-align:center}
 .zoo-insp-item.cell-selected{outline:2.5px solid currentColor;outline-offset:-1px}
 .zoo-insp-empty{opacity:.7;font-size:.85em;font-style:italic}
+.zoo-insp-pick h4{margin:.6em 0 .35em;font-size:.95em}
+.zoo-insp-cls{border:1px solid var(--code-bg);border-radius:6px;padding:.12em .5em;font:inherit;font-size:.85em;color:inherit;background:none;cursor:pointer}
+.zoo-insp-cls:hover,.zoo-insp-item:hover{border-color:currentColor}
+.zoo-insp-cls[hidden]{display:none}
+.zoo-hasse-svg .h-node.q-miss{opacity:.22}
 """
 
 LEGEND = [
@@ -1817,14 +1823,32 @@ listed below and for the symmetric pairs {pairs}.</p>
 """
 
 
+def full_name_references() -> list[str]:
+    """Fully qualified theorem names the page cites outside the auto-scanned `A_subset_B` names."""
+    refs = [e[3].split()[0] for e in EXTRA if e[3].startswith("Cslib.")]
+    refs += [d for e in COMPOUND_EXTRA for d in e[4] if d.startswith("Cslib.")]
+    refs += [decl for _, decl, _ in CAPTURES.values() if decl]
+    return sorted(set(refs))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--index", type=Path, required=True,
                         help="doc-gen4 declarations/declaration-data.bmp")
     parser.add_argument("--output", type=Path, default=HERE / "_site",
                         help="directory to write index.html, zoo.js and search-index.json into")
+    parser.add_argument("--strict-references", action="store_true",
+                        help="fail unless every full-name theorem reference is in the index "
+                             "(for the real doc-gen4 index; synthetic test indexes omit them)")
     args = parser.parse_args(argv)
     index = json.loads(args.index.read_text(encoding="utf-8"))
+    if args.strict_references:
+        decls = index.get("declarations", {})
+        missing = [name for name in full_name_references() if name not in decls]
+        if missing:
+            print(f"class_inclusions: references missing from the index: {', '.join(missing)}",
+                  file=sys.stderr)
+            return 1
     try:
         page = render(index)
     except ValueError as error:

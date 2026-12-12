@@ -64,14 +64,17 @@
 
   function writeHash() {
     const pairs = [];
-    if (state.tab && state.tab !== "uniform") pairs.push(["tab", state.tab]);
-    else if (state.cell || state.cls || state.filter !== "all" || state.q) pairs.push(["tab", state.tab]);
     const pinned = has(TABS, state.tab) && TABS[state.tab].large ? inspPin[state.tab] || "" : "";
+    if (state.tab && state.tab !== "uniform") pairs.push(["tab", state.tab]);
+    else if (state.cell || state.cls || pinned || state.filter !== "all" || state.q) {
+      pairs.push(["tab", state.tab]);
+    }
     if (state.cell) {
       // Keep the inspected class too, so a link reopens the same two lists.
       if (pinned) pairs.push(["cls", pinned]);
       pairs.push(["cell", state.cell]);
     } else if (state.cls) pairs.push(["cls", state.cls]);
+    else if (pinned) pairs.push(["insp", pinned]); // inspector open, drawer closed
     if (state.filter && state.filter !== "all") pairs.push(["filter", state.filter]);
     if (state.q) pairs.push(["q", state.q]);
     const qs = pairs.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
@@ -773,9 +776,19 @@
     const select = host.querySelector(".zoo-insp-select");
     if (!body) return;
     if (!cls || !has(tab.classes, cls)) {
+      // No class highlighted: list every class (narrowed by the search box) to choose from.
       inspFocus[tabId] = "";
       if (select) select.value = "";
-      body.innerHTML = "";
+      body.innerHTML = `<div class="zoo-insp-pick"><h4>Choose a class</h4><div class="zoo-insp-items">` +
+        tab.nodes.map((n) =>
+          `<button type="button" class="zoo-insp-cls" data-x="${esc(n)}" ` +
+          `title="${esc(tab.classes[n].desc || n)}">${esc(n)}</button>`
+        ).join("") +
+        `</div><p class="zoo-insp-empty" hidden>No class matches the search.</p></div>`;
+      body.querySelectorAll(".zoo-insp-cls").forEach((btn) => {
+        btn.addEventListener("click", () => selectClass(tabId, btn.dataset.x, true));
+      });
+      filterInspector(tabId);
       return;
     }
     inspFocus[tabId] = cls;
@@ -819,6 +832,15 @@
     const tab = has(TABS, tabId) ? TABS[tabId] : null;
     if (!host || !tab) return;
     const needle = state.q.trim().toLowerCase();
+    host.querySelectorAll(".zoo-insp-pick").forEach((pick) => {
+      let any = false;
+      pick.querySelectorAll(".zoo-insp-cls").forEach((btn) => {
+        btn.hidden = !classMatches(tab, btn.dataset.x, needle);
+        if (!btn.hidden) any = true;
+      });
+      const empty = pick.querySelector(".zoo-insp-empty");
+      if (empty) empty.hidden = any;
+    });
     host.querySelectorAll(".zoo-insp-cols > section").forEach((sec) => {
       let any = false;
       sec.querySelectorAll(".zoo-insp-group").forEach((g) => {
@@ -868,9 +890,20 @@
     return true;
   }
 
+  // The search box also fades diagram nodes with no matching member.
+  function filterHasse(tab, needle) {
+    const h = has(hasseIndex, tab.id) ? hasseIndex[tab.id] : null;
+    if (!h) return;
+    const keep = new Set(tab.nodes.filter((n) => classMatches(tab, n, needle)).map((n) => h.memberToCluster[n]));
+    h.host.querySelectorAll(".h-node").forEach((g) => {
+      g.classList.toggle("q-miss", !!needle && !keep.has(g.dataset.cluster));
+    });
+  }
+
   function applyFilters() {
     const tab = TABS[state.tab];
     if (!tab) return;
+    filterHasse(tab, state.q.trim().toLowerCase());
     if (tab.large) { filterInspector(tab.id); return; }
     const table = document.querySelector(`table.grid[data-grid="${tab.id}"]`);
     if (!table) return;
@@ -932,6 +965,14 @@
     writeHash();
   }
 
+  function unpinAll(except = "") {
+    DATA.tabs.forEach((t) => {
+      if (!t.large || t.id === except) return;
+      inspPin[t.id] = "";
+      renderInspector(t.id, "");
+    });
+  }
+
   // ---- Wire DOM listeners -----------------------------------------------------------------
   DATA.tabs.forEach(renderHasse);
 
@@ -942,6 +983,7 @@
       if (drawer) drawer.hidden = true;
       document.querySelectorAll(".cell-selected").forEach((el) => el.classList.remove("cell-selected"));
       Object.keys(TABS).forEach(clearCone);
+      unpinAll();
       setTab(btn.dataset.tabBtn);
       writeHash();
     });
@@ -994,9 +1036,11 @@
   });
 
   // Restore state from URL hash.
+  // The hash is the whole state: every call reconciles drawer, highlights and inspector with it.
   function applyHash() {
     const h = parseHash();
     const tabId = Object.hasOwn(TABS, h.tab) ? h.tab : DATA.tabs[0].id;
+    const tab = TABS[tabId];
     state.filter = ["all", "proved", "open-targets", "separations", "open"].includes(h.filter)
       ? h.filter : "all";
     state.q = h.q || "";
@@ -1004,24 +1048,29 @@
     document.querySelectorAll("[data-filter]").forEach((b) => {
       b.setAttribute("aria-pressed", String(b.dataset.filter === state.filter));
     });
-    setTab(tabId);
-    if (h.cell && h.cell.includes(":")) {
-      const [a, b] = h.cell.split(":", 2);
-      if (Object.hasOwn(TABS[tabId].cells, `${a}:${b}`)) {
-        if (TABS[tabId].large && (h.cls === a || h.cls === b)) inspPin[tabId] = h.cls;
-        selectCell(tabId, a, b);
-        return;
-      }
-    } else if (h.cls && Object.hasOwn(TABS[tabId].classes, h.cls)) {
-      selectClass(tabId, h.cls, true);
-      return;
-    }
-    // Clear any previously open drawer/selection when the hash omits `cell` and `cls`.
     state.cell = "";
     state.cls = "";
     if (drawer) drawer.hidden = true;
     document.querySelectorAll(".cell-selected").forEach((el) => el.classList.remove("cell-selected"));
     Object.keys(TABS).forEach(clearCone);
+    setTab(tabId);
+    const [a, b] = h.cell && h.cell.includes(":") ? h.cell.split(":", 2) : ["", ""];
+    const cell = a && Object.hasOwn(tab.cells, `${a}:${b}`) && a !== b;
+    const cls = h.cls && Object.hasOwn(tab.classes, h.cls) ? h.cls : "";
+    if (tab.large) {
+      // Same pin as a fresh load: the cell's named class, else its first class; then cls, then insp.
+      let pin = "";
+      if (cell) pin = cls === a || cls === b ? cls : a;
+      else if (cls) pin = cls;
+      else if (h.insp && Object.hasOwn(tab.classes, h.insp)) pin = h.insp;
+      unpinAll(tabId);
+      inspPin[tabId] = pin;
+      renderInspector(tabId, pin);
+    } else {
+      unpinAll();
+    }
+    if (cell) selectCell(tabId, a, b);
+    else if (cls) selectClass(tabId, cls, true);
   }
 
   window.addEventListener("hashchange", applyHash);
