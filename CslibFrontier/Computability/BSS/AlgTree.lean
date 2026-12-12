@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent
 public import CslibFrontier.Computability.Circuit.Arithmetic.RootCircuit
+public import Mathlib.Algebra.Polynomial.Eval.Defs
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
@@ -53,8 +54,9 @@ finite fields) together with explicit uniform `O(n²)` BSS machines witnessing m
 * `Cslib.BSS.BSSInstr`, `Cslib.BSS.BSSMachine`, `Cslib.BSS.BSSMachine.unroll`: canonical uniform
   Blum–Shub–Smale machines (parameterized by branch alphabet `β`) and depth-`≤ fuel` unrolling.
 * `Cslib.BSS.FieldFuncFamily`, `Cslib.BSS.FP_BSS`, `Cslib.BSS.FP_ADT_poly`, `Cslib.BSS.SumFP_BSS`,
-  `Cslib.BSS.SumFP_ADT_poly`: uniform BSS complexity classes and polynomial-depth algebraic tree
-  classes.
+  `Cslib.BSS.SumFP_ADT_poly`: uniform BSS complexity classes (with running time and polynomial
+  witness length bounded in the input dimension) and index-parameterized polynomial-depth algebraic
+  tree classes.
 
 ## Main results
 
@@ -2121,7 +2123,7 @@ theorem BSSMachine.evalArg_unroll_of_halted {K : Type u} [Field K] {β : Type} [
     (fun k _ h => by split_ifs at h)
     y h
 
-/-! ### Section 5: BSS complexity classes (`FP_BSS`, `SumFP_BSS`, and nonuniform variants) -/
+/-! ### Section 5: Uniform BSS complexity classes (`FP_BSS`, `SumFP_BSS`) and tree classes -/
 
 /-- A family of scalar functions over a field `K`: at size parameter `n`, a function
 `(Fin (dim n) → K) → K`. -/
@@ -2146,13 +2148,13 @@ structure FieldFuncFamily (K : Type u) : Type u where
 
 /-- Uniform polynomial-time Blum–Shub–Smale function class `FP_K` ([BlumShubSmale1989;
 Burgisser2000]): families of polynomially bounded input dimension computed by a single uniform
-`BSSMachine K β` within polynomially bounded time `T n` (defaulting to `β = EqBranch` for `FP_K`,
-or `β = PosBranch` for ordered `FP_R^≤`). -/
+`BSSMachine K β` within time `T (f.dim n)` polynomially bounded in the input dimension `f.dim n`
+(defaulting to `β = EqBranch` for `FP_K`, or `β = PosBranch` for ordered `FP_R^≤`). -/
 @[expose, nolint defsWithUnderscore] def FP_BSS (K : Type u) [Field K]
     (β : Type := EqBranch) [BranchSem β K] : Set (FieldFuncFamily K) :=
   {f | PolynomiallyBounded f.dim ∧
     ∃ (M : BSSMachine K β) (T : ℕ → ℕ), PolynomiallyBounded T ∧
-      ∀ n (x : Fin (f.dim n) → K), M.run (T n) x = .halted (f.eval n x)}
+      ∀ n (x : Fin (f.dim n) → K), M.run (T (f.dim n)) x = .halted (f.eval n x)}
 
 /-- Index-parameterized polynomial-depth algebraic computation tree function class
 `FP_ADT_poly`: families of polynomially bounded input dimension computed by `AlgTree`s of depth
@@ -2166,18 +2168,20 @@ polynomial bound on tree size or restriction on hardcoded field constants). -/
         T.depth ≤ d n ∧ ∀ x, T.evalArg x = some (f.eval n x)}
 
 /-- Bürgisser's uniform Boolean-sum counting class `∑·FP_K` ([Burgisser2000, Chapters 2 & 8]):
-families of the form `f n x = ∑_{e ∈ {0, 1}^{w n}} M(x, e)` where `w` is polynomially bounded and
-`M` is a uniform polynomial-time `BSSMachine K β`. (Note: this is Bürgisser's exponential
-Boolean-sum analogue of `#P`, distinct from Meer's discrete root-counting `#P_K` [Meer2000].) -/
+families of the form `f n x = ∑_{e ∈ {0, 1}^{w.eval (f.dim n)}} M(x, e)` where `w : Polynomial ℕ`
+fixes a polynomial witness length in the input dimension `f.dim n` and `M` is a uniform
+`BSSMachine K β` halting within time `T (f.dim n)` polynomially bounded in `f.dim n`. (Note: this
+is Bürgisser's exponential Boolean-sum analogue of `#P`, distinct from Meer's discrete
+root-counting `#P_K` [Meer2000].) -/
 @[expose, nolint defsWithUnderscore] def SumFP_BSS (K : Type u) [Field K]
     (β : Type := EqBranch) [BranchSem β K] : Set (FieldFuncFamily K) :=
   {f | PolynomiallyBounded f.dim ∧
-    ∃ (w : ℕ → ℕ) (M : BSSMachine K β) (T : ℕ → ℕ),
-      PolynomiallyBounded w ∧ PolynomiallyBounded T ∧
+    ∃ (w : Polynomial ℕ) (M : BSSMachine K β) (T : ℕ → ℕ),
+      PolynomiallyBounded T ∧
       ∀ n (x : Fin (f.dim n) → K),
-        ∃ v : (Fin (w n) → Bool) → K,
-          (∀ e, M.run (T n) (Fin.append x (boolToField e)) = .halted (v e)) ∧
-          f.eval n x = ∑ e : Fin (w n) → Bool, v e}
+        ∃ v : (Fin (w.eval (f.dim n)) → Bool) → K,
+          (∀ e, M.run (T (f.dim n)) (Fin.append x (boolToField e)) = .halted (v e)) ∧
+          f.eval n x = ∑ e : Fin (w.eval (f.dim n)) → Bool, v e}
 
 /-- Index-parameterized polynomial-depth algebraic tree Boolean-sum class `SumFP_ADT_poly`:
 families of the form `f n x = ∑_{e ∈ {0, 1}^{w n}} T_n(x, e)` for `AlgTree`s `T_n` of depth
@@ -2194,43 +2198,67 @@ polynomial bound on tree size or restriction on hardcoded field constants). -/
             (∀ e, T.evalArg (Fin.append x (boolToField e)) = some (v e)) ∧
             f.eval n x = ∑ e : Fin (w n) → Bool, v e}
 
+private theorem fin_append_zero_eq {α : Type*} {n : ℕ} (x : Fin n → α) (y : Fin 0 → α) :
+    Fin.append x y = x := by
+  funext i
+  simpa only [Fin.append_left] using
+    congrArg (Fin.append x y) (Fin.ext rfl : i = Fin.castAdd 0 i)
+
+private theorem sumFP_witness_of_eq {K : Type u} [Field K] {β : Type} [BranchSem β K]
+    {M : BSSMachine K β} {fuel d k k' : ℕ} (hk : k = k') {x : Fin d → K} {y : K}
+    (h : ∃ v : (Fin k' → Bool) → K,
+      (∀ e, M.run fuel (Fin.append x (boolToField e)) = .halted (v e)) ∧
+      y = ∑ e : Fin k' → Bool, v e) :
+    ∃ v : (Fin k → Bool) → K,
+      (∀ e, M.run fuel (Fin.append x (boolToField e)) = .halted (v e)) ∧
+      y = ∑ e : Fin k → Bool, v e :=
+  hk ▸ h
+
+private theorem mem_SumFP_BSS_of_sq_witness {K : Type u} [Field K]
+    (poly : ∀ n, MvPolynomial (Fin (n * n)) K) (M : BSSMachine K) (c : ℕ)
+    (v : ∀ n, (Fin (n * n) → K) → (Fin (n * n) → Bool) → K)
+    (hrun : ∀ n (x : Fin (n * n) → K) (e : Fin (n * n) → Bool),
+      M.run (c * (n * n + 1)) (Fin.append x (boolToField e)) = .halted (v n x e))
+    (hsum : ∀ n (x : Fin (n * n) → K),
+      MvPolynomial.eval x (poly n) = ∑ e : Fin (n * n) → Bool, v n x e) :
+    (⟨fun n => n * n, poly⟩ : PolynomialFamily K).toFieldFuncFamily ∈ SumFP_BSS K := by
+  refine ⟨PolynomiallyBounded.id.mul PolynomiallyBounded.id, Polynomial.X, M,
+    fun m => c * (m + 1), PolynomiallyBounded.of_forall_le c 1 (fun _ => by simp),
+    fun n x => ?_⟩
+  refine sumFP_witness_of_eq Polynomial.eval_X ?_
+  change Fin (n * n) → K at x
+  change ∃ w : (Fin (n * n) → Bool) → K,
+    (∀ e, M.run (c * (n * n + 1)) (Fin.append x (boolToField e)) = .halted (w e)) ∧
+    MvPolynomial.eval x (poly n) = ∑ e : Fin (n * n) → Bool, w e
+  exact ⟨v n x, hrun n x, hsum n x⟩
+
 theorem FP_BSS_subset_FP_ADT_poly (K : Type u) [Field K] {β : Type} [BranchSem β K] :
     FP_BSS K β ⊆ FP_ADT_poly K β := by
   rintro f ⟨hdim, M, T, hT, hrun⟩
-  exact ⟨hdim, T, hT, fun n =>
-    ⟨M.unroll (f.dim n) (T n), M.depth_unroll_le _ _,
+  exact ⟨hdim, fun n => T (f.dim n), hT.comp hdim, fun n =>
+    ⟨M.unroll (f.dim n) (T (f.dim n)), M.depth_unroll_le _ _,
       fun x => M.evalArg_unroll_of_halted (hrun n x)⟩⟩
 
 theorem FP_BSS_subset_SumFP_BSS (K : Type u) [Field K] {β : Type} [BranchSem β K] :
     FP_BSS K β ⊆ SumFP_BSS K β := by
   rintro f ⟨hdim, M, T, hT, hrun⟩
-  refine ⟨hdim, fun _ => 0, M, T, PolynomiallyBounded.const 0, hT, fun n x =>
-    ⟨fun _ => f.eval n x, fun e => ?_, by simp⟩⟩
-  have heq : Fin.append x (boolToField (K := K) e) = x := by
-    funext i
-    simpa only [Fin.append_left] using congrArg (Fin.append x (boolToField (K := K) e))
-      (Fin.ext rfl : i = Fin.castAdd 0 i)
-  rw [heq]
-  exact hrun n x
+  refine ⟨hdim, 0, M, T, hT, fun n x => sumFP_witness_of_eq Polynomial.eval_zero ?_⟩
+  exact ⟨fun _ => f.eval n x, fun e => by rw [fin_append_zero_eq]; exact hrun n x, by simp⟩
 
 theorem FP_ADT_poly_subset_SumFP_ADT_poly (K : Type u) [Field K] {β : Type}
     [BranchSem β K] : FP_ADT_poly K β ⊆ SumFP_ADT_poly K β := by
   rintro f ⟨hdim, d, hd, htrees⟩
   refine ⟨hdim, fun _ => 0, d, PolynomiallyBounded.const 0, hd, fun n => ?_⟩
   obtain ⟨T, hTd, hTev⟩ := htrees n
-  refine ⟨T, hTd, fun x => ⟨fun _ => f.eval n x, fun e => ?_, by simp⟩⟩
-  have heq : Fin.append x (boolToField (K := K) e) = x := by
-    funext i
-    simpa only [Fin.append_left] using congrArg (Fin.append x (boolToField (K := K) e))
-      (Fin.ext rfl : i = Fin.castAdd 0 i)
-  rw [heq]
-  exact hTev x
+  exact ⟨T, hTd, fun x => ⟨fun _ => f.eval n x,
+    fun e => by rw [fin_append_zero_eq]; exact hTev x, by simp⟩⟩
 
 theorem SumFP_BSS_subset_SumFP_ADT_poly (K : Type u) [Field K] {β : Type}
     [BranchSem β K] : SumFP_BSS K β ⊆ SumFP_ADT_poly K β := by
-  rintro f ⟨hdim, w, M, T, hw, hT, hsum⟩
-  refine ⟨hdim, w, T, hw, hT, fun n =>
-    ⟨M.unroll (f.dim n + w n) (T n), M.depth_unroll_le _ _, fun x => ?_⟩⟩
+  rintro f ⟨hdim, w, M, T, hT, hsum⟩
+  refine ⟨hdim, fun n => w.eval (f.dim n), fun n => T (f.dim n),
+    (PolynomiallyBounded.polynomial_eval w).comp hdim, hT.comp hdim, fun n =>
+    ⟨M.unroll (f.dim n + w.eval (f.dim n)) (T (f.dim n)), M.depth_unroll_le _ _, fun x => ?_⟩⟩
   obtain ⟨v, hv, hfeq⟩ := hsum n x
   exact ⟨v, fun e => M.evalArg_unroll_of_halted (hv e), hfeq⟩
 
@@ -2240,9 +2268,10 @@ section UniformSumFPMachines
 
 /-! #### 6.1 Uniform Ryser witness machine (`permFamily K ∈ SumFP_BSS K`) -/
 
-/-- Explicit uniform `BSSMachine K` evaluating the Ryser inner witness
-`(∏ j, (2 * e j - 1)) * ∏ i, ∑ j, e j * X (i, j)` on input `(X, e) : Fin (n * n + n) → K`
-in `O(n²)` steps with zero divisions.
+/-- Explicit uniform `BSSMachine K` evaluating the padded Ryser inner witness on input
+`(X, e) : Fin (n * n + n * n) → K` in `O(n²)` steps with zero divisions: returns `0` if any
+padding witness bit `e_j` (`n ≤ j < n²`) is nonzero, and otherwise outputs
+`(∏ j < n, (2 * e j - 1)) * ∏ i < n, ∑ j < n, e j * X (i, j)`.
 Work registers (`Fin 4`): `0 = acc`, `1 = rowSum`, `2 = term`, `3 = tmp`.
 Index registers (`Fin 7`): `0 = N`, `1 = n`, `2 = sq`, `3 = i`, `4 = j`, `5 = ptr`, `6 = rowBase`.
 -/
@@ -2250,47 +2279,57 @@ Index registers (`Fin 7`): `0 = N`, `1 = n`, `2 = sq`, `3 = i`, `4 = j`, `5 = pt
   numWork := 4
   numIdx := 7
   prog := [
-    -- Phase 1 (0..6): recover `n` and `sq = n * n` from `N = n * n + n`.
-    .idxAdd 5 2 1,        -- 0: ptr := sq + n
+    -- Phase 1 (0..6): recover `n` and `sq = n * n` from `N = n * n + n * n`.
+    .idxAdd 5 2 2,        -- 0: ptr := sq + sq
     .idxBranchEq 5 0 7,   -- 1: if ptr = N goto 7
     .idxAdd 2 2 1,        -- 2: sq := sq + n
     .idxAdd 2 2 1,        -- 3: sq := sq + n
     .idxInc 2,            -- 4: sq := sq + 1
     .idxInc 1,            -- 5: n := n + 1
     .goto 0,              -- 6
-    -- Phase 2 (7..18): acc := ∏_{j < n} (2 * e_j - 1)
-    .constLoad 0 1,       -- 7: acc := 1
-    .idxZero 4,           -- 8: j := 0
-    .idxBranchEq 4 1 19,  -- 9: if j = n goto 19
-    .idxAdd 5 2 4,        -- 10: ptr := sq + j
-    .load 2 5,            -- 11: term := tape[sq + j]
-    .constLoad 3 2,       -- 12: tmp := 2
-    .arith .mul 2 3 2,    -- 13: term := 2 * term
-    .constLoad 3 1,       -- 14: tmp := 1
-    .arith .sub 2 2 3,    -- 15: term := term - 1
-    .arith .mul 0 0 2,    -- 16: acc := acc * term
-    .idxInc 4,            -- 17: j := j + 1
-    .goto 9,              -- 18
-    -- Phase 3 (19..37): for i = 0..n-1, acc *= ∑_{j < n} e_j * X(i, j)
-    .idxZero 3,           -- 19: i := 0
-    .idxZero 6,           -- 20: rowBase := 0
-    .idxBranchEq 3 1 37,  -- 21: if i = n goto 37
-    .constLoad 1 0,       -- 22: rowSum := 0
-    .idxZero 4,           -- 23: j := 0
-    .idxBranchEq 4 1 33,  -- 24: if j = n goto 33
-    .idxAdd 5 2 4,        -- 25: ptr := sq + j
-    .load 2 5,            -- 26: term := tape[sq + j]
-    .idxAdd 5 6 4,        -- 27: ptr := rowBase + j
-    .load 3 5,            -- 28: tmp := tape[rowBase + j]
-    .arith .mul 2 2 3,    -- 29: term := term * tmp
-    .arith .add 1 1 2,    -- 30: rowSum := rowSum + term
-    .idxInc 4,            -- 31: j := j + 1
-    .goto 24,             -- 32
-    .arith .mul 0 0 1,    -- 33: acc := acc * rowSum
-    .idxAdd 6 6 1,        -- 34: rowBase := rowBase + n
-    .idxInc 3,            -- 35: i := i + 1
-    .goto 21,             -- 36
-    .halt 0               -- 37: halt acc
+    -- Phase 1b (7..15): verify padding bits `tape[sq + j] = 0` for `n ≤ j < sq`; else halt `0`.
+    .idxCopy 4 1,         -- 7: j := n
+    .idxBranchEq 4 2 16,  -- 8: if j = sq goto 16
+    .idxAdd 5 2 4,        -- 9: ptr := sq + j
+    .load 2 5,            -- 10: term := tape[sq + j]
+    .branch .zero 2 14,   -- 11: if term = 0 goto 14
+    .constLoad 0 0,       -- 12: acc := 0
+    .halt 0,              -- 13: halt 0
+    .idxInc 4,            -- 14: j := j + 1
+    .goto 8,              -- 15
+    -- Phase 2 (16..27): acc := ∏_{j < n} (2 * e_j - 1)
+    .constLoad 0 1,       -- 16: acc := 1
+    .idxZero 4,           -- 17: j := 0
+    .idxBranchEq 4 1 28,  -- 18: if j = n goto 28
+    .idxAdd 5 2 4,        -- 19: ptr := sq + j
+    .load 2 5,            -- 20: term := tape[sq + j]
+    .constLoad 3 2,       -- 21: tmp := 2
+    .arith .mul 2 3 2,    -- 22: term := 2 * term
+    .constLoad 3 1,       -- 23: tmp := 1
+    .arith .sub 2 2 3,    -- 24: term := term - 1
+    .arith .mul 0 0 2,    -- 25: acc := acc * term
+    .idxInc 4,            -- 26: j := j + 1
+    .goto 18,             -- 27
+    -- Phase 3 (28..46): for i = 0..n-1, acc *= ∑_{j < n} e_j * X(i, j)
+    .idxZero 3,           -- 28: i := 0
+    .idxZero 6,           -- 29: rowBase := 0
+    .idxBranchEq 3 1 46,  -- 30: if i = n goto 46
+    .constLoad 1 0,       -- 31: rowSum := 0
+    .idxZero 4,           -- 32: j := 0
+    .idxBranchEq 4 1 42,  -- 33: if j = n goto 42
+    .idxAdd 5 2 4,        -- 34: ptr := sq + j
+    .load 2 5,            -- 35: term := tape[sq + j]
+    .idxAdd 5 6 4,        -- 36: ptr := rowBase + j
+    .load 3 5,            -- 37: tmp := tape[rowBase + j]
+    .arith .mul 2 2 3,    -- 38: term := term * tmp
+    .arith .add 1 1 2,    -- 39: rowSum := rowSum + term
+    .idxInc 4,            -- 40: j := j + 1
+    .goto 33,             -- 41
+    .arith .mul 0 0 1,    -- 42: acc := acc * rowSum
+    .idxAdd 6 6 1,        -- 43: rowBase := rowBase + n
+    .idxInc 3,            -- 44: i := i + 1
+    .goto 30,             -- 45
+    .halt 0               -- 46: halt acc
   ]
 
 private theorem BSSMachine.reachIn_idxZero_pair {K : Type u} [Field K] {M : BSSMachine K}
@@ -2310,9 +2349,9 @@ private theorem BSSMachine.runFrom_one_halted_of_eq {K : Type u} [Field K] {M : 
   rw [BSSMachine.runFrom, BSSMachine.step_of_eq_halted hp rfl]
 
 private theorem bss_findN_loop {K : Type u} [Field K] (M : BSSMachine K)
-    {r0 r1 r2 r5 : Fin M.numIdx} (isDouble : Bool)
+    {r0 r1 r2 r5 : Fin M.numIdx}
     (hdist : r0 ≠ r1 ∧ r0 ≠ r2 ∧ r0 ≠ r5 ∧ r1 ≠ r2 ∧ r1 ≠ r5 ∧ r2 ≠ r5 := by decide)
-    (hp0 : M.prog[0]? = some (.idxAdd r5 r2 (if isDouble then r2 else r1)))
+    (hp0 : M.prog[0]? = some (.idxAdd r5 r2 r2))
     (hp1 : M.prog[1]? = some (.idxBranchEq r5 r0 7))
     (hp2 : M.prog[2]? = some (.idxAdd r2 r2 r1))
     (hp3 : M.prog[3]? = some (.idxAdd r2 r2 r1))
@@ -2320,22 +2359,21 @@ private theorem bss_findN_loop {K : Type u} [Field K] (M : BSSMachine K)
     (hp5 : M.prog[5]? = some (.idxInc r1))
     (hp6 : M.prog[6]? = some (.goto 0))
     (n : ℕ) (tape : ℕ → K) (work : Fin M.numWork → K) :
-    let target (m : ℕ) : ℕ := if isDouble then m * m + m * m else m * m + m
     ∀ k ≤ n, ∀ idx : Fin M.numIdx → ℕ,
-      idx r0 = target n → idx r1 = k → idx r2 = k * k →
+      idx r0 = n * n + n * n → idx r1 = k → idx r2 = k * k →
       ∃ idx' : Fin M.numIdx → ℕ,
-        idx' r0 = target n ∧ idx' r1 = n ∧ idx' r2 = n * n ∧
+        idx' r0 = n * n + n * n ∧ idx' r1 = n ∧ idx' r2 = n * n ∧
         M.ReachIn (7 * (n - k) + 2) ⟨0, work, tape, idx⟩ ⟨7, work, tape, idx'⟩ := by
   rcases hdist with ⟨h01, h02, h05, h12, h15, h25⟩
-  intro target k hk
+  intro k hk
   induction hrem : n - k generalizing k with
   | zero =>
     intro idx h0 h1 h2
     have hkn : k = n := by omega
     rcases hkn.symm with rfl
-    set idx1 := Function.update idx r5 (target n)
+    set idx1 := Function.update idx r5 (n * n + n * n)
     have hstep0 : M.step ⟨0, work, tape, idx⟩ = .next ⟨1, work, tape, idx1⟩ :=
-      BSSMachine.step_of_eq hp0 (by cases isDouble <;> simp [BSSInstr.exec, idx1, target, h1, h2])
+      BSSMachine.step_of_eq hp0 (by simp [BSSInstr.exec, idx1, h2])
     have hstep1 : M.step ⟨1, work, tape, idx1⟩ = .next ⟨7, work, tape, idx1⟩ :=
       BSSMachine.step_of_eq hp1 (by simp [BSSInstr.exec, idx1, h05, h0])
     exact ⟨idx1, by simp [idx1, h05, h0], by simp [idx1, h15, h1], by simp [idx1, h25, h2],
@@ -2343,17 +2381,15 @@ private theorem bss_findN_loop {K : Type u} [Field K] (M : BSSMachine K)
   | succ r ih =>
     intro idx h0 h1 h2
     have hlt : k < n := by omega
-    have hne : target k ≠ target n := by cases isDouble <;> simp only [target, ↓reduceIte,
-      Bool.false_eq_true] <;> nlinarith
-    set idx1 := Function.update idx r5 (target k)
+    have hne : k * k + k * k ≠ n * n + n * n := by nlinarith
+    set idx1 := Function.update idx r5 (k * k + k * k)
     set idx2 := Function.update idx1 r2 (k * k + k)
     set idx3 := Function.update idx2 r2 (k * k + k + k)
     set idx4 := Function.update idx3 r2 (k * k + k + k + 1)
     set idx5 := Function.update idx4 r1 (k + 1)
     have hstep7 : M.ReachIn 7 ⟨0, work, tape, idx⟩ ⟨0, work, tape, idx5⟩ :=
       ⟨⟨1, work, tape, idx1⟩,
-        BSSMachine.step_of_eq hp0
-          (by cases isDouble <;> simp [BSSInstr.exec, idx1, target, h1, h2]),
+        BSSMachine.step_of_eq hp0 (by simp [BSSInstr.exec, idx1, h2]),
        ⟨2, work, tape, idx1⟩,
         BSSMachine.step_of_eq hp1 (by simp [BSSInstr.exec, idx1, h05, h0, hne]),
        ⟨3, work, tape, idx2⟩,
@@ -2378,14 +2414,75 @@ private theorem bss_findN_loop {K : Type u} [Field K] (M : BSSMachine K)
 
 private theorem ryser_findN {K : Type u} [Field K] (n : ℕ) (tape : ℕ → K) (work : Fin 4 → K) :
     ∀ k ≤ n, ∀ idx : Fin 7 → ℕ,
-      idx 0 = n * n + n → idx 1 = k → idx 2 = k * k →
+      idx 0 = n * n + n * n → idx 1 = k → idx 2 = k * k →
       ∃ idx' : Fin 7 → ℕ,
-        idx' 0 = n * n + n ∧ idx' 1 = n ∧ idx' 2 = n * n ∧
+        idx' 0 = n * n + n * n ∧ idx' 1 = n ∧ idx' 2 = n * n ∧
         (ryserBSSMachine K).ReachIn (7 * (n - k) + 2)
           ⟨0, work, tape, idx⟩ ⟨7, work, tape, idx'⟩ :=
   bss_findN_loop (ryserBSSMachine K) (r0 := (0 : Fin 7)) (r1 := (1 : Fin 7)) (r2 := (2 : Fin 7))
-    (r5 := (5 : Fin 7)) false (by dsimp [ryserBSSMachine]; decide) rfl rfl rfl rfl rfl rfl rfl
+    (r5 := (5 : Fin 7)) (by dsimp [ryserBSSMachine]; decide) rfl rfl rfl rfl rfl rfl rfl
     n tape work
+
+private theorem ryser_padCheck {K : Type u} [Field K] (n : ℕ) (tape : ℕ → K) :
+    ∀ k ≤ n * n, ∀ (work : Fin 4 → K) (idx : Fin 7 → ℕ),
+      idx 1 = n → idx 2 = n * n → idx 4 = k →
+      ((∀ j ∈ Finset.Ico k (n * n), tape (n * n + j) = 0) →
+        ∃ (work' : Fin 4 → K) (idx' : Fin 7 → ℕ),
+          idx' 1 = n ∧ idx' 2 = n * n ∧
+          (ryserBSSMachine K).ReachIn (6 * (n * n - k) + 1)
+            ⟨8, work, tape, idx⟩ ⟨16, work', tape, idx'⟩) ∧
+      ((∃ j ∈ Finset.Ico k (n * n), tape (n * n + j) ≠ 0) →
+        ∃ (t : ℕ) (work' : Fin 4 → K) (idx' : Fin 7 → ℕ),
+          t ≤ 6 * (n * n - k) + 5 ∧ work' 0 = 0 ∧
+          (ryserBSSMachine K).ReachIn t ⟨8, work, tape, idx⟩ ⟨13, work', tape, idx'⟩) := by
+  intro k hk
+  induction hrem : n * n - k generalizing k with
+  | zero =>
+    intro work idx h1 h2 h4
+    have hkn : k = n * n := by omega
+    rcases hkn.symm with rfl
+    refine ⟨fun _ => ⟨work, idx, h1, h2, ⟨⟨16, work, tape, idx⟩, ?_, rfl⟩⟩,
+      fun ⟨j, hj, _⟩ => by simp at hj⟩
+    exact BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, h2, h4])
+  | succ r ih =>
+    intro work idx h1 h2 h4
+    have hlt : k < n * n := by omega
+    have hne : k ≠ n * n := by omega
+    set idx1 := Function.update idx 5 (n * n + k)
+    set w1 := Function.update work 2 (tape (n * n + k))
+    have hpre : (ryserBSSMachine K).ReachIn 3 ⟨8, work, tape, idx⟩ ⟨11, w1, tape, idx1⟩ :=
+      ⟨⟨9, work, tape, idx⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, h2, h4, hne]),
+        ⟨10, work, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx1, h2, h4]),
+        ⟨11, w1, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w1, idx1]), rfl⟩
+    by_cases hzk : tape (n * n + k) = 0
+    · set idx2 := Function.update idx1 4 (k + 1)
+      have hstep6 : (ryserBSSMachine K).ReachIn 6 ⟨8, work, tape, idx⟩ ⟨8, w1, tape, idx2⟩ := by
+        have hpost : (ryserBSSMachine K).ReachIn 3 ⟨11, w1, tape, idx1⟩ ⟨8, w1, tape, idx2⟩ :=
+          ⟨⟨14, w1, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w1, hzk]),
+            ⟨15, w1, tape, idx2⟩,
+            BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx2, idx1, h4]),
+            ⟨8, w1, tape, idx2⟩, BSSMachine.step_of_eq rfl rfl, rfl⟩
+        exact hpre.trans hpost
+      obtain ⟨hOk, hFail⟩ := ih (k + 1) (by omega) (by omega) w1 idx2
+        (by simp [idx2, idx1, h1]) (by simp [idx2, idx1, h2]) (by simp [idx2])
+      refine ⟨fun hall => ?_, fun hex => ?_⟩
+      · obtain ⟨work', idx', h1', h2', hrest⟩ :=
+          hOk fun j hj => hall j (Finset.mem_Ico.2 ⟨by linarith [(Finset.mem_Ico.1 hj).1],
+            (Finset.mem_Ico.1 hj).2⟩)
+        exact ⟨work', idx', h1', h2', by
+          rw [show 6 * (r + 1) + 1 = 6 + (6 * r + 1) by omega]; exact hstep6.trans hrest⟩
+      · rcases hex with ⟨j, hj, hnz⟩
+        have hjk : j ≠ k := fun h => hnz (h ▸ hzk)
+        obtain ⟨t, work', idx', ht, hw0, hrest⟩ :=
+          hFail ⟨j, Finset.mem_Ico.2 ⟨by have := (Finset.mem_Ico.1 hj).1; omega,
+            (Finset.mem_Ico.1 hj).2⟩, hnz⟩
+        exact ⟨6 + t, work', idx', by omega, hw0, hstep6.trans hrest⟩
+    · refine ⟨fun hall => absurd (hall k (Finset.mem_Ico.2 ⟨le_rfl, hlt⟩)) hzk, fun _ => ?_⟩
+      set w2 := Function.update w1 0 (0 : K)
+      have hfail2 : (ryserBSSMachine K).ReachIn 2 ⟨11, w1, tape, idx1⟩ ⟨13, w2, tape, idx1⟩ :=
+        ⟨⟨12, w1, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w1, hzk]),
+          ⟨13, w2, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w2]), rfl⟩
+      exact ⟨5, w2, idx1, by omega, by simp [w2], hpre.trans hfail2⟩
 
 private theorem ryser_signLoop {K : Type u} [Field K] (n : ℕ) (tape : ℕ → K) :
     ∀ k ≤ n, ∀ (work : Fin 4 → K) (idx : Fin 7 → ℕ),
@@ -2394,7 +2491,7 @@ private theorem ryser_signLoop {K : Type u} [Field K] (n : ℕ) (tape : ℕ → 
         work' 0 = work 0 * ∏ j ∈ Finset.Ico k n, (2 * tape (n * n + j) - 1) ∧
         idx' 1 = n ∧ idx' 2 = n * n ∧
         (ryserBSSMachine K).ReachIn (10 * (n - k) + 1)
-          ⟨9, work, tape, idx⟩ ⟨19, work', tape, idx'⟩ := by
+          ⟨18, work, tape, idx⟩ ⟨28, work', tape, idx'⟩ := by
   intro k hk
   induction hrem : n - k generalizing k with
   | zero =>
@@ -2402,7 +2499,7 @@ private theorem ryser_signLoop {K : Type u} [Field K] (n : ℕ) (tape : ℕ → 
     have hkn : k = n := by omega
     rcases hkn.symm with rfl
     refine ⟨work, idx, by simp, h1, h2, ?_⟩
-    refine ⟨⟨19, work, tape, idx⟩, ?_, rfl⟩
+    refine ⟨⟨28, work, tape, idx⟩, ?_, rfl⟩
     exact BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, h1, h4])
   | succ r ih =>
     intro work idx h1 h2 h4
@@ -2416,18 +2513,18 @@ private theorem ryser_signLoop {K : Type u} [Field K] (n : ℕ) (tape : ℕ → 
     set w5 := Function.update w4 2 ((2 : K) * tape (n * n + k) - 1)
     set w6 := Function.update w5 0 (work 0 * ((2 : K) * tape (n * n + k) - 1))
     set idx2 := Function.update idx1 4 (k + 1)
-    have hstep10 : (ryserBSSMachine K).ReachIn 10 ⟨9, work, tape, idx⟩ ⟨9, w6, tape, idx2⟩ :=
-      ⟨⟨10, work, tape, idx⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, h1, h4, hne]),
-        ⟨11, work, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx1, h2, h4]),
-        ⟨12, w1, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w1, idx1]),
-        ⟨13, w2, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w2]),
-        ⟨14, w3, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w3, w2, w1]),
-        ⟨15, w4, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w4]),
-        ⟨16, w5, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w5, w4, w3]),
-        ⟨17, w6, tape, idx1⟩, BSSMachine.step_of_eq rfl
+    have hstep10 : (ryserBSSMachine K).ReachIn 10 ⟨18, work, tape, idx⟩ ⟨18, w6, tape, idx2⟩ :=
+      ⟨⟨19, work, tape, idx⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, h1, h4, hne]),
+        ⟨20, work, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx1, h2, h4]),
+        ⟨21, w1, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w1, idx1]),
+        ⟨22, w2, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w2]),
+        ⟨23, w3, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w3, w2, w1]),
+        ⟨24, w4, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w4]),
+        ⟨25, w5, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w5, w4, w3]),
+        ⟨26, w6, tape, idx1⟩, BSSMachine.step_of_eq rfl
           (by simp [BSSInstr.exec, w6, w5, w4, w3, w2, w1]),
-        ⟨18, w6, tape, idx2⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx2, idx1, h4]),
-        ⟨9, w6, tape, idx2⟩, BSSMachine.step_of_eq rfl rfl, rfl⟩
+        ⟨27, w6, tape, idx2⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx2, idx1, h4]),
+        ⟨18, w6, tape, idx2⟩, BSSMachine.step_of_eq rfl rfl, rfl⟩
     obtain ⟨work', idx', hw0, h1', h2', hrest⟩ := ih (k + 1) (by omega) (by omega) w6 idx2
       (by simp [idx2, idx1, h1]) (by simp [idx2, idx1, h2]) (by simp [idx2])
     refine ⟨work', idx', ?_, h1', h2', ?_⟩
@@ -2444,14 +2541,14 @@ private theorem ryser_innerLoop {K : Type u} [Field K] (n i : ℕ) (tape : ℕ �
         work' 1 = work 1 + ∑ j ∈ Finset.Ico k n, tape (n * n + j) * tape (i * n + j) ∧
         idx' 1 = n ∧ idx' 2 = n * n ∧ idx' 3 = i ∧ idx' 6 = i * n ∧
         (ryserBSSMachine K).ReachIn (9 * (n - k) + 1)
-          ⟨24, work, tape, idx⟩ ⟨33, work', tape, idx'⟩ := by
+          ⟨33, work, tape, idx⟩ ⟨42, work', tape, idx'⟩ := by
   intro k hk
   induction hrem : n - k generalizing k with
   | zero =>
     intro work idx h1 h2 h3 h4 h6
     have hkn : k = n := by omega
     rcases hkn.symm with rfl
-    refine ⟨work, idx, rfl, by simp, h1, h2, h3, h6, ⟨⟨33, work, tape, idx⟩, ?_, rfl⟩⟩
+    refine ⟨work, idx, rfl, by simp, h1, h2, h3, h6, ⟨⟨42, work, tape, idx⟩, ?_, rfl⟩⟩
     exact BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, h1, h4])
   | succ r ih =>
     intro work idx h1 h2 h3 h4 h6
@@ -2464,18 +2561,18 @@ private theorem ryser_innerLoop {K : Type u} [Field K] (n i : ℕ) (tape : ℕ �
     set w3 := Function.update w2 2 (tape (n * n + k) * tape (i * n + k))
     set w4 := Function.update w3 1 (work 1 + tape (n * n + k) * tape (i * n + k))
     set idx3 := Function.update idx2 4 (k + 1)
-    have hstep9 : (ryserBSSMachine K).ReachIn 9 ⟨24, work, tape, idx⟩ ⟨24, w4, tape, idx3⟩ :=
-      ⟨⟨25, work, tape, idx⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, h1, h4, hne]),
-        ⟨26, work, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx1, h2, h4]),
-        ⟨27, w1, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w1, idx1]),
-        ⟨28, w1, tape, idx2⟩, BSSMachine.step_of_eq rfl
+    have hstep9 : (ryserBSSMachine K).ReachIn 9 ⟨33, work, tape, idx⟩ ⟨33, w4, tape, idx3⟩ :=
+      ⟨⟨34, work, tape, idx⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, h1, h4, hne]),
+        ⟨35, work, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx1, h2, h4]),
+        ⟨36, w1, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w1, idx1]),
+        ⟨37, w1, tape, idx2⟩, BSSMachine.step_of_eq rfl
           (by simp [BSSInstr.exec, idx2, idx1, h6, h4]),
-        ⟨29, w2, tape, idx2⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w2, idx2]),
-        ⟨30, w3, tape, idx2⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w3, w2, w1]),
-        ⟨31, w4, tape, idx2⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w4, w3, w2, w1]),
-        ⟨32, w4, tape, idx3⟩, BSSMachine.step_of_eq rfl
+        ⟨38, w2, tape, idx2⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w2, idx2]),
+        ⟨39, w3, tape, idx2⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w3, w2, w1]),
+        ⟨40, w4, tape, idx2⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w4, w3, w2, w1]),
+        ⟨41, w4, tape, idx3⟩, BSSMachine.step_of_eq rfl
           (by simp [BSSInstr.exec, idx3, idx2, idx1, h4]),
-        ⟨24, w4, tape, idx3⟩, BSSMachine.step_of_eq rfl rfl, rfl⟩
+        ⟨33, w4, tape, idx3⟩, BSSMachine.step_of_eq rfl rfl, rfl⟩
     obtain ⟨work', idx', hw0, hw1, h1', h2', h3', h6', hrest⟩ :=
       ih (k + 1) (by omega) (by omega) w4 idx3
         (by simp [idx3, idx2, idx1, h1]) (by simp [idx3, idx2, idx1, h2])
@@ -2493,14 +2590,14 @@ private theorem ryser_outerLoop {K : Type u} [Field K] (n : ℕ) (tape : ℕ →
         work' 0 = work 0 *
           ∏ i ∈ Finset.Ico k n, ∑ j ∈ Finset.range n, tape (n * n + j) * tape (i * n + j) ∧
         (ryserBSSMachine K).ReachIn ((9 * n + 8) * (n - k) + 1)
-          ⟨21, work, tape, idx⟩ ⟨37, work', tape, idx'⟩ := by
+          ⟨30, work, tape, idx⟩ ⟨46, work', tape, idx'⟩ := by
   intro k hk
   induction hrem : n - k generalizing k with
   | zero =>
     intro work idx h1 h2 h3 h6
     have hkn : k = n := by omega
     rcases hkn.symm with rfl
-    refine ⟨work, idx, by simp, ⟨⟨37, work, tape, idx⟩, ?_, rfl⟩⟩
+    refine ⟨work, idx, by simp, ⟨⟨46, work, tape, idx⟩, ?_, rfl⟩⟩
     exact BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, h1, h3])
   | succ r ih =>
     intro work idx h1 h2 h3 h6
@@ -2508,10 +2605,10 @@ private theorem ryser_outerLoop {K : Type u} [Field K] (n : ℕ) (tape : ℕ →
     have hne : k ≠ n := by omega
     set w0 := Function.update work 1 (0 : K)
     set idx0 := Function.update idx 4 0
-    have hpre : (ryserBSSMachine K).ReachIn 3 ⟨21, work, tape, idx⟩ ⟨24, w0, tape, idx0⟩ :=
-      ⟨⟨22, work, tape, idx⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, h1, h3, hne]),
-        ⟨23, w0, tape, idx⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w0]),
-        ⟨24, w0, tape, idx0⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx0]), rfl⟩
+    have hpre : (ryserBSSMachine K).ReachIn 3 ⟨30, work, tape, idx⟩ ⟨33, w0, tape, idx0⟩ :=
+      ⟨⟨31, work, tape, idx⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, h1, h3, hne]),
+        ⟨32, w0, tape, idx⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w0]),
+        ⟨33, w0, tape, idx0⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx0]), rfl⟩
     obtain ⟨w1, idx1, hw10, hw11, h1', h2', h3', h6', hinner⟩ :=
       ryser_innerLoop n k tape 0 (Nat.zero_le n) w0 idx0 (by simp [idx0, h1]) (by simp [idx0, h2])
         (by simp [idx0, h3]) (by simp [idx0]) (by simp [idx0, h6])
@@ -2522,11 +2619,11 @@ private theorem ryser_outerLoop {K : Type u} [Field K] (n : ℕ) (tape : ℕ →
     set w2 := Function.update w1 0 (w1 0 * w1 1)
     set idx2 := Function.update idx1 6 (k * n + n)
     set idx3 := Function.update idx2 3 (k + 1)
-    have hpost : (ryserBSSMachine K).ReachIn 4 ⟨33, w1, tape, idx1⟩ ⟨21, w2, tape, idx3⟩ :=
-      ⟨⟨34, w2, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w2]),
-        ⟨35, w2, tape, idx2⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx2, h6', h1']),
-        ⟨36, w2, tape, idx3⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx3, idx2, h3']),
-        ⟨21, w2, tape, idx3⟩, BSSMachine.step_of_eq rfl rfl, rfl⟩
+    have hpost : (ryserBSSMachine K).ReachIn 4 ⟨42, w1, tape, idx1⟩ ⟨30, w2, tape, idx3⟩ :=
+      ⟨⟨43, w2, tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w2]),
+        ⟨44, w2, tape, idx2⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx2, h6', h1']),
+        ⟨45, w2, tape, idx3⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx3, idx2, h3']),
+        ⟨30, w2, tape, idx3⟩, BSSMachine.step_of_eq rfl rfl, rfl⟩
     obtain ⟨work', idx', hw', hrest⟩ := ih (k + 1) (by omega) (by omega) w2 idx3
       (by simp [idx3, idx2, h1']) (by simp [idx3, idx2, h2']) (by simp [idx3])
       (by simp only [idx3, Function.update_of_ne (by decide : (6 : Fin 7) ≠ 3), idx2,
@@ -2538,80 +2635,150 @@ private theorem ryser_outerLoop {K : Type u} [Field K] (n : ℕ) (tape : ℕ →
     · rw [show (9 * n + 8) * (r + 1) + 1 = 3 + (9 * n + 1) + 4 + ((9 * n + 8) * r + 1) by ring]
       exact ((hpre.trans hinner).trans hpost).trans hrest
 
+private def ryserPadBits (n : ℕ) (e : Fin n → Bool) : Fin (n * n) → Bool :=
+  fun j => if hj : j.val < n then e ⟨j.val, hj⟩ else false
+
+private theorem ryserPadBits_injective (n : ℕ) : Function.Injective (ryserPadBits n) := by
+  intro e₁ e₂ h
+  funext j
+  have hj : j.val < n * n := by nlinarith [j.isLt]
+  have := congrFun h ⟨j.val, hj⟩
+  simpa [ryserPadBits, j.isLt] using this
+
+private noncomputable def ryserPaddedVal {K : Type u} [Field K] (n : ℕ) (x : Fin (n * n) → K)
+    (e : Fin (n * n) → Bool) : K :=
+  if ∀ j : Fin (n * n), n ≤ j.val → e j = false then
+    MvPolynomial.eval
+      (Fin.append x (boolToField (fun j : Fin n => e ⟨j.val, by nlinarith [j.isLt]⟩)))
+      (ryserPoly K n)
+  else 0
+
 /-- **Uniform BSS membership of the permanent in Bürgisser's `∑·FP_K`:** over every field `K`,
 `(permFamily K).toFieldFuncFamily ∈ SumFP_BSS K`, witnessed by the explicit uniform `O(n²)`-time
-machine `ryserBSSMachine K` summing over `n` Boolean column indicators. -/
+machine `ryserBSSMachine K` with polynomial witness length `w = X` (`n²` bits, zero-checked on
+padding indices `n ≤ j < n²`). -/
 theorem permFamily_mem_SumFP_BSS (K : Type u) [Field K] :
     (permFamily K).toFieldFuncFamily ∈ SumFP_BSS K := by
-  refine ⟨PolynomiallyBounded.id.mul PolynomiallyBounded.id, fun n => n, ryserBSSMachine K,
-    fun n => 30 * (n + 1) ^ 2, PolynomiallyBounded.id,
-    PolynomiallyBounded.of_forall_le 30 2 (fun _ => le_rfl), fun n x => ?_⟩
-  refine ⟨fun e => MvPolynomial.eval (Fin.append x (boolToField e)) (ryserPoly K n),
-    fun e => ?_, ?_⟩
-  · set inp : Fin (n * n + n) → K := Fin.append x (boolToField e)
+  refine mem_SumFP_BSS_of_sq_witness (fun n => (genericMatrix K n).permanent)
+    (ryserBSSMachine K) 80 (fun n x e => ryserPaddedVal n x e) (fun n x e => ?_) (fun n x => ?_)
+  · set inp : Fin (n * n + n * n) → K := Fin.append x (boolToField e)
     set st0 : BSSState K 4 7 := (ryserBSSMachine K).initState inp
     obtain ⟨idx1, _, h1_1, h1_2, hfind⟩ :=
       ryser_findN n st0.tape st0.work 0 (Nat.zero_le n) st0.idx
         (by simp [st0, BSSMachine.initState]) (by simp [st0, BSSMachine.initState])
         (by simp [st0, BSSMachine.initState])
-    set w_init := Function.update st0.work 0 (1 : K)
-    set idx_init := Function.update idx1 4 0
-    have hsetup1 : (ryserBSSMachine K).ReachIn 2 ⟨7, st0.work, st0.tape, idx1⟩
-        ⟨9, w_init, st0.tape, idx_init⟩ :=
-      ⟨⟨8, w_init, st0.tape, idx1⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w_init]),
-        ⟨9, w_init, st0.tape, idx_init⟩,
-        BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx_init]), rfl⟩
-    obtain ⟨w2, idx2, hw20, h2_1, h2_2, hsign⟩ :=
-      ryser_signLoop n st0.tape 0 (Nat.zero_le n) w_init idx_init
-        (by simp [idx_init, h1_1]) (by simp [idx_init, h1_2]) (by simp [idx_init])
-    set idx3 := Function.update idx2 3 0
-    set idx4 := Function.update idx3 6 0
-    have hsetup2 : (ryserBSSMachine K).ReachIn 2 ⟨19, w2, st0.tape, idx2⟩
-        ⟨21, w2, st0.tape, idx4⟩ :=
-      BSSMachine.reachIn_idxZero_pair rfl rfl
-    obtain ⟨w3, idx5, hw30, houter⟩ :=
-      ryser_outerLoop n st0.tape 0 (Nat.zero_le n) w2 idx4
-        (by simp [idx4, idx3, h2_1]) (by simp [idx4, idx3, h2_2]) (by simp [idx4, idx3])
-        (by simp [idx4])
-    have hrun : (ryserBSSMachine K).runFrom (30 * (n + 1) ^ 2) st0 = .halted (w3 0) :=
-      BSSMachine.runFrom_halted_mono
-        ((BSSMachine.runFrom_add_of_reachIn
-          ((((hfind.trans hsetup1).trans hsign).trans hsetup2).trans houter)).trans
+    set idx_pad := Function.update idx1 4 n
+    have hcopy : (ryserBSSMachine K).ReachIn 1 ⟨7, st0.work, st0.tape, idx1⟩
+        ⟨8, st0.work, st0.tape, idx_pad⟩ :=
+      ⟨⟨8, st0.work, st0.tape, idx_pad⟩,
+        BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx_pad, h1_1]), rfl⟩
+    obtain ⟨hpadOk, hpadFail⟩ := ryser_padCheck n st0.tape n (by nlinarith) st0.work idx_pad
+      (by simp [idx_pad, h1_1]) (by simp [idx_pad, h1_2]) (by simp [idx_pad])
+    have htape_e (j : Fin (n * n)) :
+        st0.tape (n * n + j.val) = if e j then 1 else 0 := by
+      have hlt : n * n + j.val < n * n + n * n := Nat.add_lt_add_left j.isLt _
+      have heq : (⟨n * n + j.val, hlt⟩ : Fin (n * n + n * n)) = Fin.natAdd (n * n) j :=
+        Fin.ext rfl
+      simp only [st0, BSSMachine.initState, hlt, ↓reduceDIte, heq, inp, Fin.append_right,
+        boolToField]
+    by_cases hpad : ∀ j : Fin (n * n), n ≤ j.val → e j = false
+    · have hzeroIco : ∀ j ∈ Finset.Ico n (n * n), st0.tape (n * n + j) = 0 := by
+        intro j hj
+        obtain ⟨hlo, hhi⟩ := Finset.mem_Ico.1 hj
+        rw [htape_e ⟨j, hhi⟩, hpad ⟨j, hhi⟩ hlo]
+        simp
+      obtain ⟨w_p, idx_p, hp1, hp2, hpad_r⟩ := hpadOk hzeroIco
+      set w_init := Function.update w_p 0 (1 : K)
+      set idx_init := Function.update idx_p 4 0
+      have hsetup1 : (ryserBSSMachine K).ReachIn 2 ⟨16, w_p, st0.tape, idx_p⟩
+          ⟨18, w_init, st0.tape, idx_init⟩ :=
+        ⟨⟨17, w_init, st0.tape, idx_p⟩, BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, w_init]),
+          ⟨18, w_init, st0.tape, idx_init⟩,
+          BSSMachine.step_of_eq rfl (by simp [BSSInstr.exec, idx_init]), rfl⟩
+      obtain ⟨w2, idx2, hw20, h2_1, h2_2, hsign⟩ :=
+        ryser_signLoop n st0.tape 0 (Nat.zero_le n) w_init idx_init
+          (by simp [idx_init, hp1]) (by simp [idx_init, hp2]) (by simp [idx_init])
+      set idx3 := Function.update idx2 3 0
+      set idx4 := Function.update idx3 6 0
+      have hsetup2 : (ryserBSSMachine K).ReachIn 2 ⟨28, w2, st0.tape, idx2⟩
+          ⟨30, w2, st0.tape, idx4⟩ :=
+        BSSMachine.reachIn_idxZero_pair rfl rfl
+      obtain ⟨w3, idx5, hw30, houter⟩ :=
+        ryser_outerLoop n st0.tape 0 (Nat.zero_le n) w2 idx4
+          (by simp [idx4, idx3, h2_1]) (by simp [idx4, idx3, h2_2]) (by simp [idx4, idx3])
+          (by simp [idx4])
+      have hrun : (ryserBSSMachine K).runFrom (80 * (n * n + 1)) st0 = .halted (w3 0) :=
+        BSSMachine.runFrom_halted_mono
+          ((BSSMachine.runFrom_add_of_reachIn
+            ((((((hfind.trans hcopy).trans hpad_r).trans hsetup1).trans hsign).trans
+              hsetup2).trans houter)).trans (BSSMachine.runFrom_one_halted_of_eq rfl))
+          (by simp only [Nat.sub_zero]; nlinarith [Nat.sub_le (n * n) n])
+      have hval : w3 0 = ryserPaddedVal n x e := by
+        rw [ryserPaddedVal, ite_eq_left hpad]
+        set e' : Fin n → Bool := fun j => e ⟨j.val, by nlinarith [j.isLt]⟩
+        simp only [Nat.Ico_zero_eq_range] at hw20 hw30
+        rw [hw30, hw20, show w_init 0 = 1 from by simp [w_init], one_mul]
+        simp only [ryserPoly, map_mul, map_prod, map_sub, map_ofNat, map_one, map_sum, eval_X]
+        have htape_e' (j : Fin n) :
+            st0.tape (n * n + j.val) = Fin.append x (boolToField e') (Fin.natAdd (n * n) j) := by
+          rw [htape_e ⟨j.val, by nlinarith [j.isLt]⟩]
+          simp [e', boolToField]
+        congr 1
+        · rw [← Fin.prod_univ_eq_prod_range (fun j => 2 * st0.tape (n * n + j) - 1) n]
+          exact Finset.prod_congr rfl fun j _ => by rw [htape_e' j]
+        · rw [← Fin.prod_univ_eq_prod_range
+            (fun i => ∑ j ∈ Finset.range n, st0.tape (n * n + j) * st0.tape (i * n + j)) n]
+          refine Finset.prod_congr rfl fun i _ => ?_
+          rw [← Fin.sum_univ_eq_sum_range (fun j =>
+              st0.tape (n * n + j) * st0.tape (i.val * n + j)) n]
+          refine Finset.sum_congr rfl fun j _ => ?_
+          have hlt2 : i.val * n + j.val < n * n + n * n := by nlinarith [i.isLt, j.isLt]
+          have heq2 : (⟨i.val * n + j.val, hlt2⟩ : Fin (n * n + n * n)) =
+              Fin.castAdd (n * n) (finProdFinEquiv (i, j)) := by
+            ext
+            simp [finProdFinEquiv]
+            ring
+          rw [htape_e' j]
+          simp [st0, BSSMachine.initState, hlt2, heq2, inp]
+      rwa [hval] at hrun
+    · push Not at hpad
+      rcases hpad with ⟨j, hj_lo, hj_ne⟩
+      have hnz : st0.tape (n * n + j.val) ≠ 0 := by
+        rw [htape_e j, Bool.eq_true_of_not_eq_false hj_ne]
+        simp
+      obtain ⟨t, wf, idxf, ht, hwf0, hfail_r⟩ :=
+        hpadFail ⟨j.val, Finset.mem_Ico.2 ⟨hj_lo, j.isLt⟩, hnz⟩
+      rw [ryserPaddedVal, ite_eq_right fun h => hj_ne (h j hj_lo)]
+      have hrun : (ryserBSSMachine K).runFrom (80 * (n * n + 1)) st0 = .halted (wf 0) :=
+        BSSMachine.runFrom_halted_mono
+          ((BSSMachine.runFrom_add_of_reachIn ((hfind.trans hcopy).trans hfail_r)).trans
             (BSSMachine.runFrom_one_halted_of_eq rfl))
-        (by simp only [Nat.sub_zero]; nlinarith)
-    have hval : w3 0 = MvPolynomial.eval inp (ryserPoly K n) := by
-      simp only [Nat.Ico_zero_eq_range] at hw20 hw30
-      rw [hw30, hw20, show w_init 0 = 1 from by simp [w_init], one_mul]
-      simp only [ryserPoly, map_mul, map_prod, map_sub, map_ofNat, map_one, map_sum, eval_X]
-      have htape_e (j : Fin n) : st0.tape (n * n + j.val) = inp (Fin.natAdd (n * n) j) := by
-        have hlt : n * n + j.val < n * n + n := Nat.add_lt_add_left j.isLt _
-        simp [st0, BSSMachine.initState, hlt, Fin.natAdd]
-      congr 1
-      · rw [← Fin.prod_univ_eq_prod_range (fun j => 2 * st0.tape (n * n + j) - 1) n]
-        exact Finset.prod_congr rfl fun j _ => by rw [htape_e j]
-      · rw [← Fin.prod_univ_eq_prod_range
-          (fun i => ∑ j ∈ Finset.range n, st0.tape (n * n + j) * st0.tape (i * n + j)) n]
-        refine Finset.prod_congr rfl fun i _ => ?_
-        rw [← Fin.sum_univ_eq_sum_range (fun j =>
-            st0.tape (n * n + j) * st0.tape (i.val * n + j)) n]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        have hlt2 : i.val * n + j.val < n * n + n := by
-          have hi := i.isLt; have hj := j.isLt; nlinarith
-        have heq2 : (⟨i.val * n + j.val, hlt2⟩ : Fin (n * n + n)) =
-            Fin.castAdd n (finProdFinEquiv (i, j)) := by ext; simp [finProdFinEquiv]; ring
-        rw [htape_e j]; simp [st0, BSSMachine.initState, hlt2, heq2]
-    rwa [hval] at hrun
-  · dsimp only [permFamily, PolynomialFamily.toFieldFuncFamily] at x ⊢
-    rw [← booleanSum_ryserPoly (R := K) n, booleanSum, map_sum]
-    refine Finset.sum_congr rfl fun e _ => ?_
-    have hev : (MvPolynomial.eval x : MvPolynomial (Fin (n * n)) K →+* K).comp
-        (projection (booleanAssignment e)).toRingHom =
-        MvPolynomial.eval (Fin.append x (boolToField e)) := by
-      ext i
-      · simp
-      · refine Fin.addCases (fun a => by simp [booleanAssignment])
-          (fun b => by cases hb : e b <;> simp [booleanAssignment, boolToField, hb]) i
-    exact congrArg (fun φ : MvPolynomial (Fin (n * n + n)) K →+* K => φ (ryserPoly K n)) hev
+          (by simp only [Nat.sub_zero]; nlinarith [Nat.sub_le (n * n) n])
+      rwa [hwf0] at hrun
+  · rw [← booleanSum_ryserPoly (R := K) n, booleanSum, map_sum]
+    symm
+    rw [← Finset.sum_subset (Finset.subset_univ (Finset.univ.image (ryserPadBits n))),
+      Finset.sum_image (ryserPadBits_injective n).injOn]
+    · refine Finset.sum_congr rfl fun e _ => ?_
+      rw [ryserPaddedVal, ite_eq_left fun j hj => by simp [ryserPadBits, show ¬ j.val < n by omega]]
+      have he_eq : (fun j : Fin n => ryserPadBits n e ⟨j.val, by nlinarith [j.isLt]⟩) = e :=
+        funext fun j => by simp [ryserPadBits, j.isLt]
+      rw [he_eq]
+      have hev : (MvPolynomial.eval x : MvPolynomial (Fin (n * n)) K →+* K).comp
+          (projection (booleanAssignment e)).toRingHom =
+          MvPolynomial.eval (Fin.append x (boolToField e)) := by
+        ext i
+        · simp
+        · refine Fin.addCases (fun a => by simp [booleanAssignment])
+            (fun b => by cases hb : e b <;> simp [booleanAssignment, boolToField, hb]) i
+      exact (congrArg (fun φ : MvPolynomial (Fin (n * n + n)) K →+* K => φ (ryserPoly K n))
+        hev).symm
+    · intro e _ he
+      rw [ryserPaddedVal, ite_eq_right fun hpad => he <| Finset.mem_image.2
+        ⟨fun j : Fin n => e ⟨j.val, by nlinarith [j.isLt]⟩, Finset.mem_univ _, funext fun j => by
+          by_cases hj : j.val < n
+          · simp [ryserPadBits, hj]
+          · simp [ryserPadBits, hj, hpad j (by omega)]⟩]
 
 /-! #### 6.2 Uniform Hamiltonian-cycle witness machine (`hcFamily K ∈ SumFP_BSS K`) -/
 
@@ -2733,7 +2900,7 @@ private theorem hc_findN {K : Type u} [Field K] (n : ℕ) (tape : ℕ → K) (wo
   intro k hk idx h0 h1 h2
   obtain ⟨idx', _, h1', h2', hr⟩ :=
     bss_findN_loop (hcBSSMachine K) (r0 := (0 : Fin 10)) (r1 := (1 : Fin 10)) (r2 := (2 : Fin 10))
-      (r5 := (5 : Fin 10)) true (by dsimp [hcBSSMachine]; decide) rfl rfl rfl rfl rfl rfl rfl
+      (r5 := (5 : Fin 10)) (by dsimp [hcBSSMachine]; decide) rfl rfl rfl rfl rfl rfl rfl
       n tape work k hk idx h0 h1 h2
   exact ⟨idx', h1', h2', hr⟩
 
@@ -3715,14 +3882,17 @@ witnessed by the explicit uniform `O(n²)`-time machine `hcBSSMachine K` summing
 permutation-table bits. -/
 theorem hcFamily_mem_SumFP_BSS (K : Type u) [Field K] :
     (hcFamily K).toFieldFuncFamily ∈ SumFP_BSS K := by
-  refine ⟨PolynomiallyBounded.id.mul PolynomiallyBounded.id, fun n => n * n, hcBSSMachine K,
-    fun n => 60 * (n + 1) ^ 2, PolynomiallyBounded.id.mul PolynomiallyBounded.id,
-    PolynomiallyBounded.of_forall_le 60 2 (fun _ => le_rfl), fun n x => ?_⟩
-  dsimp only [hcFamily, PolynomialFamily.toFieldFuncFamily] at x ⊢
-  refine ⟨hcWitnessVal n x, fun e => ?_, (hcFamily_sum_witness n x).symm⟩
+  refine mem_SumFP_BSS_of_sq_witness (fun n => (genericMatrix K n).hamiltonianCycleSum)
+    (hcBSSMachine K) 120 hcWitnessVal (fun n x e => ?_) (fun n x => (hcFamily_sum_witness n x).symm)
+  have hle : 60 * (n + 1) ^ 2 ≤ 120 * (n * n + 1) := by
+    have h2n : 2 * n ≤ n * n + 1 := by
+      cases n with
+      | zero => omega
+      | succ k => nlinarith
+    nlinarith
   cases n with
-  | zero => exact hc_run_zero x e
-  | succ k => exact hc_run_succ x e
+  | zero => exact BSSMachine.runFrom_halted_mono (hc_run_zero x e) hle
+  | succ k => exact BSSMachine.runFrom_halted_mono (hc_run_succ x e) hle
 
 end UniformSumFPMachines
 
