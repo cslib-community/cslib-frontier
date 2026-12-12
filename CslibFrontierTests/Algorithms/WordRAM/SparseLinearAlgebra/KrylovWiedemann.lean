@@ -393,7 +393,7 @@ example :
   have : Fact (2 : ℕ).Prime := ⟨Nat.prime_two⟩
   refine ⟨?_, ?_, rfl, rfl⟩
   · rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput]
-    unfold wiedemannStreamStatus wiedemannStreamVec
+    unfold projectedKrylovStepStatus projectedKrylovStepVec
     dsimp only
     have hseq : (fun k =>
         (fun i => (u₁ i : ZMod S₁.modulus)) ⬝ᵥ

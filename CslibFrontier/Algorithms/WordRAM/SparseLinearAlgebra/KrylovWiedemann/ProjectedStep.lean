@@ -33,8 +33,9 @@ preconditioners are not formalized here; tracked in #13029).
 
 ## Main definitions
 
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.wiedemannStreamVec`,
-  `wiedemannStreamStatus`, `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepOutput`:
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepVec`,
+  `projectedKrylovStepStatus`,
+  `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepOutput`:
   candidate vector/status helpers and canonical `< p` output word list
   `[status, x_0, …, x_{n-1}]`.
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepCode`,
@@ -65,8 +66,8 @@ preconditioners are not formalized here; tracked in #13029).
   2. Synthesize the reversed scalar minimal polynomial via `berlekampMasseyCode`.
   3. Evaluate `(aeval A h.divX) *ᵥ b` via `hornerRevCode`, scale when `h.coeff 0 ≠ 0`, and
      verify the candidate solution or kernel witness before packing the length-prefixed output.
-* `projectedKrylovStepCode` stays unexposed; `projectedKrylovStepOutput`, `wiedemannStreamVec`,
-  `wiedemannStreamStatus`, and `projectedKrylovStepProgram` carry `@[expose]`, while internal
+* `projectedKrylovStepCode` stays unexposed; `projectedKrylovStepOutput`, `projectedKrylovStepVec`,
+  `projectedKrylovStepStatus`, and `projectedKrylovStepProgram` carry `@[expose]`, while internal
   subroutine imports (`PolyEval`, `BerlekampMassey`, `Subroutines`) remain plain private imports.
 
 ## References
@@ -87,7 +88,7 @@ open Cslib.Algorithms.WordRAM.SparseLinearAlgebra.Internal
 
 /-- Candidate solution or kernel vector produced by the scalar-recurrence pass on projection
 `u`. -/
-@[expose] noncomputable def wiedemannStreamVec (S : SparseModPSystem) [Fact S.modulus.Prime]
+@[expose] noncomputable def projectedKrylovStepVec (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) : Fin S.dim → ZMod S.modulus :=
   let uVec : Fin S.dim → ZMod S.modulus := fun i => (u i : ZMod S.modulus)
   let h := Cslib.LinearRecurringSeq.minpoly (fun k => uVec ⬝ᵥ ((S.toMatrix ^ k) *ᵥ S.toRhs))
@@ -96,11 +97,11 @@ open Cslib.Algorithms.WordRAM.SparseLinearAlgebra.Internal
 
 /-- Status code (`1` = solution, `2` = nonzero kernel vector, `0` = non-separating failure)
 produced by the scalar-recurrence pass on projection `u`. -/
-@[expose] noncomputable def wiedemannStreamStatus (S : SparseModPSystem) [Fact S.modulus.Prime]
+@[expose] noncomputable def projectedKrylovStepStatus (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) : ℕ :=
   let uVec : Fin S.dim → ZMod S.modulus := fun i => (u i : ZMod S.modulus)
   let h := Cslib.LinearRecurringSeq.minpoly (fun k => uVec ⬝ᵥ ((S.toMatrix ^ k) *ᵥ S.toRhs))
-  let x := wiedemannStreamVec S u
+  let x := projectedKrylovStepVec S u
   if h.coeff 0 = 0 then
     if x ≠ 0 ∧ S.toMatrix *ᵥ x = 0 then 2 else 0
   else
@@ -110,7 +111,8 @@ produced by the scalar-recurrence pass on projection `u`. -/
 under `Cslib.WordRAM.ExecutesList`, with every vector entry `< S.modulus`. -/
 @[expose] noncomputable def projectedKrylovStepOutput (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) : List ℕ :=
-  wiedemannStreamStatus S u :: (List.finRange S.dim).map fun i => (wiedemannStreamVec S u i).val
+  projectedKrylovStepStatus S u ::
+    (List.finRange S.dim).map fun i => (projectedKrylovStepVec S u i).val
 
 /-- Every vector entry of `projectedKrylovStepOutput S u` is a canonical residue `< S.modulus`. -/
 theorem projectedKrylovStepOutput_entries_lt (S : SparseModPSystem) [Fact S.modulus.Prime]
@@ -128,17 +130,18 @@ theorem projectedKrylovStepOutput_length (S : SparseModPSystem) [Fact S.modulus.
   simp [projectedKrylovStepOutput]
 
 /-- Decoding the status word of `projectedKrylovStepOutput S u` recovers
-`wiedemannStreamStatus S u`. -/
+`projectedKrylovStepStatus S u`. -/
 theorem decodeProjectedKrylovStatus_projectedKrylovStepOutput (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ) :
-    decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = wiedemannStreamStatus S u := by
+    decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) =
+      projectedKrylovStepStatus S u := by
   simp [decodeProjectedKrylovStatus, projectedKrylovStepOutput]
 
 /-- Decoding the vector slice of `projectedKrylovStepOutput S u` recovers
-`wiedemannStreamVec S u`. -/
+`projectedKrylovStepVec S u`. -/
 theorem decodeProjectedKrylovVec_projectedKrylovStepOutput (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ) :
-    decodeProjectedKrylovVec S (projectedKrylovStepOutput S u) = wiedemannStreamVec S u := by
+    decodeProjectedKrylovVec S (projectedKrylovStepOutput S u) = projectedKrylovStepVec S u := by
   funext i
   simp [decodeProjectedKrylovVec, projectedKrylovStepOutput, List.getD_eq_getElem?_getD]
 
@@ -162,7 +165,7 @@ theorem decodeProjectedKrylovStatus_projectedKrylovStepOutput_cases (S : SparseM
       decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 1 ∨
       decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 2 := by
   rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput]
-  unfold wiedemannStreamStatus
+  unfold projectedKrylovStepStatus
   dsimp only
   split_ifs <;> simp
 
@@ -174,7 +177,7 @@ theorem projectedKrylovStepOutput_sol_of_status_eq_one (S : SparseModPSystem)
     S.toMatrix *ᵥ decodeProjectedKrylovVec S (projectedKrylovStepOutput S u) = S.toRhs := by
   rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput] at h1
   rw [decodeProjectedKrylovVec_projectedKrylovStepOutput]
-  unfold wiedemannStreamStatus at h1
+  unfold projectedKrylovStepStatus at h1
   dsimp only at h1
   split_ifs at h1 with hc0 hker hsol <;> first | exact hsol | omega
 
@@ -187,7 +190,7 @@ theorem projectedKrylovStepOutput_kernel_of_status_eq_two (S : SparseModPSystem)
       S.toMatrix *ᵥ decodeProjectedKrylovVec S (projectedKrylovStepOutput S u) = 0 := by
   rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput] at h2
   rw [decodeProjectedKrylovVec_projectedKrylovStepOutput]
-  unfold wiedemannStreamStatus at h2
+  unfold projectedKrylovStepStatus at h2
   dsimp only at h2
   split_ifs at h2 with hc0 hker hsol <;> first | exact hker | omega
 
@@ -199,7 +202,7 @@ theorem projectedKrylovStepOutput_status_eq_one_of_isKrylovSeparating (S : Spars
     (hsep : IsKrylovSeparating S.toMatrix S.toRhs (fun i => (u i : ZMod S.modulus))) :
     decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 1 := by
   rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput]
-  unfold wiedemannStreamStatus wiedemannStreamVec
+  unfold projectedKrylovStepStatus projectedKrylovStepVec
   dsimp only
   rw [minpolySeq_eq_minpolyVec_of_isKrylovSeparating S u hsep]
   have hc0 : (minpolyVec S.toMatrix S.toRhs).coeff 0 ≠ 0 :=
@@ -216,7 +219,7 @@ theorem projectedKrylovStepOutput_status_eq_two_of_isKrylovSeparating (S : Spars
     (hsep : IsKrylovSeparating S.toMatrix S.toRhs (fun i => (u i : ZMod S.modulus))) :
     decodeProjectedKrylovStatus (projectedKrylovStepOutput S u) = 2 := by
   rw [decodeProjectedKrylovStatus_projectedKrylovStepOutput]
-  unfold wiedemannStreamStatus wiedemannStreamVec
+  unfold projectedKrylovStepStatus projectedKrylovStepVec
   dsimp only
   rw [minpolySeq_eq_minpolyVec_of_isKrylovSeparating S u hsep]
   have hker := aeval_divX_kernel_of_coeff_zero S.toMatrix S.toRhs hc0
@@ -818,8 +821,8 @@ private theorem wiedemannStreamCore_exec {w : ℕ} (S : SparseModPSystem) [Fact 
         (Data.init (encodeProjectedKrylovInput S u) : Data 32).mem y.mem ∧
       HoldsCSR S y.mem ∧
       HoldsVec (CSR.dbase S.dim S.rows + 2 * S.dim) S.dim S.modulus y.mem
-        (wiedemannStreamVec S u) ∧
-      y.regs rStatus = wiedemannStreamStatus S u ∧
+        (projectedKrylovStepVec S u) ∧
+      y.regs rStatus = projectedKrylovStepStatus S u ∧
       (y.regs rStatus = 1 → S.toMatrix *ᵥ decodeVec S y = S.toRhs) ∧
       (y.regs rStatus = 2 → decodeVec S y ≠ 0 ∧ S.toMatrix *ᵥ decodeVec S y = 0) ∧
       (IsUnit S.toMatrix.det →
@@ -838,10 +841,10 @@ private theorem wiedemannStreamCore_exec {w : ℕ} (S : SparseModPSystem) [Fact 
   · wram_exec * [wiedemannStreamCore, mem_two_init_wiedemann S u, hmem1, hn0]
     exact ⟨by unfold projectedKrylovStepTime spmvTime; omega, by wram_simp [Modifies.refl],
       hcsr0, fun i => Fin.elim0 (hn0 ▸ i),
-      by simp [wiedemannStreamStatus, Cslib.LinearRecurringSeq.minpoly_eq_one_iff.mpr
+      by simp [projectedKrylovStepStatus, Cslib.LinearRecurringSeq.minpoly_eq_one_iff.mpr
           (funext fun _ => by simp [dotProduct, hn0] :
             (fun k => (fun i => (u i : ZMod S.modulus)) ⬝ᵥ ((S.toMatrix ^ k) *ᵥ S.toRhs)) = 0),
-        (funext fun i => Fin.elim0 (hn0 ▸ i) : S.toMatrix *ᵥ wiedemannStreamVec S u = S.toRhs)],
+        (funext fun i => Fin.elim0 (hn0 ▸ i) : S.toMatrix *ᵥ projectedKrylovStepVec S u = S.toRhs)],
       fun _ => funext fun i => Fin.elim0 (hn0 ▸ i),
       fun h2' => by wram_simp at h2', fun _ _ => by wram_simp⟩
   -- Phase 1: generate the `2 * n` projected Krylov sequence terms `u ⬝ᵥ (A^k *ᵥ b)`.
@@ -920,7 +923,7 @@ private theorem wiedemannStreamCore_exec {w : ℕ} (S : SparseModPSystem) [Fact 
       hmod_all, holdsCSR_frame hcsr0 (Block.le_of_mem_footprint le_rfl) hmod_all,
       hy_x, ?_, hst1, hst2, hdet_ok⟩
     by_cases hc0 : h.coeff 0 = 0 <;>
-      simpa [wiedemannStreamStatus, wiedemannStreamVec, uVec, h, hc0] using hy_st
+      simpa [projectedKrylovStepStatus, projectedKrylovStepVec, uVec, h, hc0] using hy_st
 
 /-- **Deterministic Single-Projection Krylov Step (`O(n + m)` Space,
 `O((n + 1)(n + m) + (n + 1) log p)` Time).** This is a deterministic step modeled after the

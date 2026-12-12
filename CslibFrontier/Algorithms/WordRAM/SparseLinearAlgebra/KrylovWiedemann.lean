@@ -56,8 +56,9 @@ encodings and `O(n + m)` scratch memory across all prime characteristics `p ≥ 
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.encodeProjectedKrylovInput`,
   `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.encodeAdaptiveInput`: contiguous `List ℕ` input
   encodings for `State.init`.
-* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.wiedemannStreamVec`,
-  `wiedemannStreamStatus`, `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepOutput`,
+* `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepVec`,
+  `projectedKrylovStepStatus`,
+  `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepOutput`,
   `decodeProjectedKrylovStatus`, `decodeProjectedKrylovVec`,
   `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovVec`,
   `adaptiveKrylovStatus`, `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovOutput`,
