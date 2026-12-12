@@ -596,6 +596,21 @@ def encode (q : Instance) : List ℕ := q.val.width :: q.val.rows.length :: q.va
 def FitsWidth (q : Instance) (w : ℕ) : Prop :=
   q.val.width + 1 ≤ w ∧ Fits w (q.val.rows.length + 3)
 
+/-- The row-width and end-address checks already cover both headers, the input
+length and every packed row word at this very width. -/
+theorem FitsWidth.inputFits {q : Instance} {w : ℕ} (hw : FitsWidth q w) :
+    InputFits w (encode q) := by
+  obtain ⟨hn, hm⟩ := hw
+  refine ⟨hm.of_le ?_, fun v hv => ?_⟩
+  · simp only [encode, List.length_cons, List.length_map]
+    omega
+  · simp only [encode, List.mem_cons] at hv
+    rcases hv with rfl | rfl | hv
+    · exact (fits_self w).of_le (by omega)
+    · exact hm.of_le (by omega)
+    · obtain ⟨e, he, rfl⟩ := List.mem_map.mp hv
+      exact (rowRel_rowWord (q.property e he)).lt.trans_le (Nat.pow_le_pow_right Nat.two_pos hn)
+
 private theorem length_cols (W : List ℕ) : ∀ c, (cols W c).length = W.length
   | 0 => rfl
   | c + 1 => by simp [cols, colStep, length_cols W c]

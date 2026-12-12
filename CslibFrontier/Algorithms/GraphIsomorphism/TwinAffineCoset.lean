@@ -32,6 +32,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPr
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Algebra.CharP.Two
+import Mathlib.Algebra.Order.BigOperators.Group.List
+import Mathlib.Algebra.Order.Ring.Unbundled.Basic
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
 
@@ -103,6 +105,8 @@ multipede baseline).
   `twinAffineXORSATInstance x` (`1`-WL refinement and row extraction occur inside `encode`, outside
   that instruction count, and `XORSATDense.program` decides `Satisfiable` of `twinAffineSystem x`
   rather than full `twinAffineGIDecide`).
+* `twinAffinePackedCalls_spec` also accounts for the elimination calls made during witness
+  recovery. Its bound sums separate packed runs and excludes preparing their inputs.
 
 ## Main definitions
 
@@ -3718,6 +3722,131 @@ theorem decidesInTime_twinAffineXORSAT :
       2 * x.first.distinctVertices.length
     omega
   rw [hw]
+
+section PackedCalls
+
+open Cslib.Complexity Cslib.Complexity.XORSAT.Dense Cslib.Algorithms.WordRAM
+
+/-- There is at most one equation per gadget/twin pair. These lists select disjoint
+colors from a common palette of size `2n`, even on inputs outside the promise. -/
+theorem length_rows_twinAffineSystem_le (x : GraphIsomorphismInstance) :
+    (twinAffineSystem x).rows.length ≤ x.first.distinctVertices.length ^ 2 := by
+  let n := x.first.distinctVertices.length
+  let c := (jointWL1Final x).colorsG
+  let gs := gadgetColors x.first n c
+  let ts := twinColors x.first n c
+  have hs : gs.length + ts.length ≤ n + n := by
+    have hp := List.length_eq_length_filter_add (l := List.range (n + n))
+      (isTwinColor x.first n c)
+    rw [List.length_range] at hp
+    have hg : gs.length ≤
+        ((List.range (n + n)).filter fun i => !isTwinColor x.first n c i).length := by
+      dsimp only [gs, gadgetColors]
+      rw [← List.countP_eq_length_filter, ← List.countP_eq_length_filter]
+      exact List.countP_mono_left fun _ _ h => (Bool.and_eq_true _ _).mp h |>.2
+    dsimp only [ts, twinColors]
+    omega
+  have hp := (four_mul_le_sq_add gs.length ts.length).trans (Nat.pow_le_pow_left hs 2)
+  have hprod : gs.length * ts.length ≤ n ^ 2 := by nlinarith only [hp]
+  refine le_trans ?_ hprod
+  dsimp only [twinAffineSystem]
+  rw [List.length_flatMap]
+  refine le_trans (b := (gs.map fun _ => ts.length).sum) ?_ ?_
+  · refine List.sum_le_sum fun g _ => ?_
+    rw [List.length_map]
+    exact List.length_filter_le _ _
+  · rw [List.map_const', List.sum_replicate_nat]
+
+/-- The initial decision and the false-bit trials of the self-reduction, in order.
+On rejection the list can overestimate demand since witness recovery can be skipped. -/
+@[expose] def twinAffineProbes (x : GraphIsomorphismInstance) : List (List Bool) :=
+  let q := twinAffineSystem x
+  [] :: (List.range q.width).map fun i =>
+    ((List.range q.width).take i).foldl (solveBitsStep q) [] ++ [false]
+
+private theorem probe_length_le {x : GraphIsomorphismInstance} {acc : List Bool}
+    (h : acc ∈ twinAffineProbes x) : acc.length ≤ (twinAffineSystem x).width := by
+  let q := twinAffineSystem x
+  have hfold : ∀ (l : List ℕ) (a : List Bool),
+      (l.foldl (solveBitsStep q) a).length = a.length + l.length := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons v l ih =>
+      intro a
+      rw [List.foldl_cons, ih, List.length_cons]
+      unfold solveBitsStep
+      split <;> simp [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
+  rcases List.mem_cons.mp h with rfl | h
+  · exact Nat.zero_le _
+  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp h
+  have hi' := List.mem_range.mp hi
+  rw [List.length_append, hfold, List.length_take, List.length_range]
+  simp only [List.length_cons, List.length_nil]
+  omega
+
+private theorem packed_end_fits {n w : ℕ} (hw : max 2 (2 * n + 1) ≤ w) :
+    Cslib.WordRAM.Fits w (n ^ 2 + (n + n) + 3) := by
+  by_cases hz : n = 0
+  · subst n
+    exact (show Cslib.WordRAM.Fits 2 (0 ^ 2 + (0 + 0) + 3) by decide).mono (by omega)
+  have hn : n + 1 ≤ 2 ^ n := Nat.lt_two_pow_self
+  refine Cslib.WordRAM.fits_iff.mpr (lt_of_lt_of_le ?_
+    (Nat.pow_le_pow_right Nat.two_pos (by omega : 2 * n + 1 ≤ w)))
+  have hn1 : 1 ≤ n := by omega
+  rw [pow_succ (2 : ℕ) (2 * n), Nat.mul_comm 2 n, pow_mul]
+  nlinarith [Nat.pow_le_pow_left hn 2]
+
+/-- At `w ≥ max 2 (2n+1)` every decision and bit-recovery call fits, including its
+addresses. Each decides extendibility of the proposed prefix. The sum of the separate
+packed machine instruction bounds is at most `30 (2n+1)² (n+1)²`. This excludes
+refinement, packing, inter-call control and permutation verification. -/
+theorem twinAffinePackedCalls_spec (x : GraphIsomorphismInstance) {w : ℕ}
+    (hw : max 2 (2 * x.first.distinctVertices.length + 1) ≤ w) :
+    let n := x.first.distinctVertices.length
+    let q := twinAffineSystem x
+    let rows := fun acc => withPrefix q acc
+    let input := fun acc => XORSATDense.encode ⟨rows acc,
+      width_withPrefix (width_twinAffineSystem x) acc⟩
+    let cost := fun acc => 30 * ((rows acc).rows.length + 1) * (q.width + 1)
+    (∀ acc ∈ twinAffineProbes x, Cslib.WordRAM.InputFits w (input acc) ∧
+      XORSATDense.program.Answers w (input acc)
+        (∃ a : List Bool, a.length = q.width ∧ Holds q.rows a ∧
+          ∀ i < acc.length, a.getD i false = acc.getD i false) (cost acc)) ∧
+    ((twinAffineProbes x).map cost).sum ≤ 30 * (2 * n + 1) ^ 2 * (n + 1) ^ 2 := by
+  intro n q rows input cost
+  have hwidth : q.width = n + n := rfl
+  have hlen (acc) (ha : acc ∈ twinAffineProbes x) :
+      (rows acc).rows.length ≤ n ^ 2 + (n + n) := by
+    have hp : acc.length ≤ q.width := probe_length_le ha
+    have hm : q.rows.length ≤ n ^ 2 := length_rows_twinAffineSystem_le x
+    simp only [rows, withPrefix, List.length_append, List.length_map, List.length_range]
+    omega
+  constructor
+  · intro acc ha
+    let inst : XORSATDense.Instance :=
+      ⟨rows acc, width_withPrefix (width_twinAffineSystem x) acc⟩
+    have hfit : XORSATDense.FitsWidth inst w :=
+      ⟨show q.width + 1 ≤ w by omega, (packed_end_fits hw).of_le
+        (Nat.add_le_add_right (hlen acc ha) 3)⟩
+    refine ⟨hfit.inputFits, (XORSATDense.decidesInTime_decide inst w hfit hfit.inputFits).congr ?_⟩
+    change Satisfiable q.width (withPrefix q acc).rows ↔ _
+    constructor
+    · rintro ⟨a, hl, hh⟩
+      exact ⟨a, hl, (holds_withPrefix_iff hl (probe_length_le ha)).mp hh⟩
+    · rintro ⟨a, hl, hh⟩
+      exact ⟨a, hl, (holds_withPrefix_iff hl (probe_length_le ha)).mpr hh⟩
+  · let B := 30 * (n ^ 2 + (n + n) + 1) * (q.width + 1)
+    refine le_trans (b := ((twinAffineProbes x).map fun _ => B).sum) ?_ ?_
+    · exact List.sum_le_sum fun acc ha => Nat.mul_le_mul_right _
+        (Nat.mul_le_mul_left 30 (Nat.succ_le_succ (hlen acc ha)))
+    · have hnum : (twinAffineProbes x).length = q.width + 1 := by simp [twinAffineProbes, q]
+      rw [List.map_const', List.sum_replicate_nat, hnum]
+      dsimp only [B]
+      rw [hwidth]
+      exact le_of_eq (by ring)
+
+end PackedCalls
 
 /-- **Uniform polynomial-time `WordRAM` (`Basis.standard`) decision of `twinAffineGIDecide`**
 on bit-per-word input `(encGraphIsomorphism x).map Bool.toNat`, obtained from
