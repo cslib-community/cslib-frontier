@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Machine
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
-import Mathlib.Analysis.Matrix.Spectrum
 
 /-!
 # Pure-state semantics of closed quantum runs

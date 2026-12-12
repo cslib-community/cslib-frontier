@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryHybrid
 public import CslibFrontier.Computability.Circuit.Quantum.QueryEnergy
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.ENNRealToReal
@@ -419,7 +419,7 @@ theorem QMachine.abs_sub_run_withInit_le [Nonempty N]
     intro init s hinit
     rw [run_eq_bind]
     change init.eval.bind F = _
-    simp only [hinit, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [hinit, pmf_norm]
   -- For each `x`, the mean gap over the nonce.
   have hx : ∀ x, |(((PMF.uniformOfFintype N).bind (fun n => F (sA x n))).toOuterMeasure S).toReal -
       (((PMF.uniformOfFintype N).bind (fun n => F (sB x n))).toOuterMeasure S).toReal| ≤ δ := by
