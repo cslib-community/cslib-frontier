@@ -21,11 +21,9 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Terminal
 import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -1123,8 +1121,8 @@ private theorem advantage_real_idealDBDH_le (P : PairingGroupFamily)
     fun α _ => advantage_encrypt_sampleExp_le P cm adversary bit n d idStar st₀ α
   rw [show ((ProbComp.eval (P.G₀.sampleExp n d)).bind _) =
       (ProbComp.eval (P.G₀.sampleExp n d)).bind
-        (fun s : ℕ => realStageGame P cm adversary bit n d idStar st₀ s) from
-      congrArg (PMF.bind _) (funext fun s => by simp only [realStageGame, P.G₀.smul_encode])]
+        (fun s : ℕ => realStageGame P cm adversary bit n d idStar st₀ s) by
+      simp only [realStageGame, P.G₀.smul_encode]]
   simp_rw [← idealReal_eq_idealDBDH_fixed P cm d adversary bit n idStar st₀]
   calc _ ≤ (1 : ℝ≥0) / 2 ^ n + 1 / 2 ^ n :=
         (Game.advantage_triangle _ _ _).trans (add_le_add h1 h2)
