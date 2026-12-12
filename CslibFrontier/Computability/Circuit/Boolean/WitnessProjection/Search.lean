@@ -64,12 +64,12 @@ private theorem exists_cons_decide {P : (Fin (r + 1) → F) → Prop}
     · exact ⟨v, hv⟩
     · exact False.elim (h₁ ⟨v, hv⟩)
 
-/-- If testing for a witness costs at most `c` gates under affine changes of variables,
-recovering all `r` witness bits costs at most `r * c` gates. On inputs admitting no
-witness the circuit's output is unrestricted. -/
+/-- If testing for a witness costs at most `c` gates under affine changes of variables with
+strictly fewer witness bits, recovering all `r` witness bits costs at most `r * c` gates.
+On inputs admitting no witness the circuit's output is unrestricted. -/
 theorem exists_search_le_of_affine {X : Type*} [AddCommGroup X] [Module F X]
     (V : X → F) {c : ℕ} (a : (Fin n → F) × (Fin r → F) →ᵃ[F] X)
-    (h : ∀ m d : ℕ, m + d ≤ n + r → d ≤ r →
+    (h : ∀ m d : ℕ, m + d < n + r → d < r →
       ∀ b : (Fin m → F) × (Fin d → F) →ᵃ[F] X,
         complexity interpretation (single fun x : Fin m → Bool =>
           decide (∃ v, V (b ((fun i => bitVal F (x i)), v)) = 1)) ≤ c) :

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Parity
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Program
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.LinearAlgebra.Dimension.Constructions
 
 /-!
 # Parity tests of an ordered product program

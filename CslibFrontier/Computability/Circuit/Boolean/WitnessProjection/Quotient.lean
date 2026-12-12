@@ -33,14 +33,13 @@ public section
 namespace Cslib.Circuits.Boolean.WitnessProjection
 
 /-- Compress an input `x` to coordinates `q x` in the quotient by the witness directions.
-A test accepts some `x + M y` exactly when it accepts one of the corresponding points with
-witness coordinates in the range of `M`. -/
+The translates `x + range M` are parametrized by `a (q x, v)` with `r + D = N`. -/
 theorem exists_normalization {K : Type*} [DivisionRing K] {m N : ℕ}
-    (M : (Fin m → K) →ₗ[K] (Fin N → K)) (f : (Fin N → K) → K) :
+    (M : (Fin m → K) →ₗ[K] (Fin N → K)) :
     ∃ r D : ℕ, r + D = N ∧
       ∃ (q : (Fin N → K) →ₗ[K] (Fin D → K))
         (a : (Fin D → K) × (Fin r → K) →ₗ[K] (Fin N → K)),
-        ∀ x, (∃ y, f (x + M y) = 1) ↔ ∃ v, f (a (q x, v)) = 1 := by
+        ∀ x z, (∃ y, x + M y = z) ↔ ∃ v, a (q x, v) = z := by
   let R := LinearMap.range M
   let B := (Module.finBasis K R).equivFun
   let T := (Module.finBasis K ((Fin N → K) ⧸ R)).equivFun
@@ -49,7 +48,7 @@ theorem exists_normalization {K : Type*} [DivisionRing K] {m N : ℕ}
   let q := T.toLinearMap.comp R.mkQ
   let s := u.comp T.symm.toLinearMap
   let a := s.coprod (R.subtype.comp B.symm.toLinearMap)
-  refine ⟨_, _, ?_, q, a, fun x => ?_⟩
+  refine ⟨_, _, ?_, q, a, fun x z => ?_⟩
   · rw [Nat.add_comm, Submodule.finrank_quotient_add_finrank, Module.finrank_pi,
       Fintype.card_fin]
   have hs : R.mkQ (s (q x)) = R.mkQ x := by
@@ -58,17 +57,17 @@ theorem exists_normalization {K : Type*} [DivisionRing K] {m N : ℕ}
   obtain ⟨p, hp⟩ := (Submodule.Quotient.eq R).mp hs
   have origin : s (q x) = x + M p := sub_eq_iff_eq_add'.mp hp.symm
   constructor
-  · rintro ⟨y, hy⟩
-    let z : R := ⟨M (y - p), LinearMap.mem_range_self M _⟩
-    refine ⟨B z, ?_⟩
-    change f (s (q x) + (B.symm (B z)).val) = 1
+  · rintro ⟨y, rfl⟩
+    let w : R := ⟨M (y - p), LinearMap.mem_range_self M _⟩
+    refine ⟨B w, ?_⟩
+    change s (q x) + (B.symm (B w)).val = x + M y
     rw [LinearEquiv.symm_apply_apply, origin, add_assoc]
-    change f (x + (M p + M (y - p))) = 1
-    rwa [← map_add, add_sub_cancel]
-  · rintro ⟨v, hv⟩
+    change x + (M p + M (y - p)) = x + M y
+    rw [← map_add, add_sub_cancel]
+  · rintro ⟨v, rfl⟩
     obtain ⟨y, hy⟩ := (B.symm v).property
     refine ⟨p + y, ?_⟩
     rw [map_add, ← add_assoc, ← origin, hy]
-    exact hv
+    rfl
 
 end Cslib.Circuits.Boolean.WitnessProjection

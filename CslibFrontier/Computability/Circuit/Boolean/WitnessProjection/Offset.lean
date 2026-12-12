@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Nondeterminism
-public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Program
 public import CslibFrontier.Foundations.Data.BitString.Sign
+public import Mathlib.Data.ZMod.Basic
+public import Mathlib.LinearAlgebra.AffineSpace.AffineMap
 import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Quotient
 import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Synthesis
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Projecting a verifier with a computed offset
@@ -51,22 +51,25 @@ theorem complexity_affineVector_le {n D : ℕ} (a : Fin D → ((Fin n → F) →
 /-- If normalized projections cost at most `c`, computing the original existential projection
 costs at most `c` plus the complexity of the ordinary offset `g` and at most `N` affine forms
 on its `N` outputs. The linear witness map may have a kernel. -/
-theorem complexity_existsGuess_of_offset_le {n m N k c : ℕ} (f : BooleanFunction (n + m))
-    (g : (Fin n → Bool) → Fin N → Bool) (P : ProductProgram (Fin N → F) k)
+theorem complexity_existsGuess_of_offset_le {n m N c : ℕ} (f : BooleanFunction (n + m))
+    (g : (Fin n → Bool) → Fin N → Bool) (V : (Fin N → F) → F)
     (M : (Fin m → F) →ₗ[F] (Fin N → F))
     (hf : ∀ x y, f (Fin.append x y) =
-      decide (P.eval ((fun i => bitVal F (g x i)) + M (fun j => bitVal F (y j))) = 1))
+      decide (V ((fun i => bitVal F (g x i)) + M (fun j => bitVal F (y j))) = 1))
     (h : ∀ r D, r + D = N → ∀ a : (Fin D → F) × (Fin r → F) →ₗ[F] (Fin N → F),
       complexity interpretation (single fun x : Fin D → Bool =>
-        decide (∃ v, P.eval (a ((fun i => bitVal F (x i)), v)) = 1)) ≤ c) :
+        decide (∃ v, V (a ((fun i => bitVal F (x i)), v)) = 1)) ≤ c) :
     complexity interpretation (single (existsGuess (p := m) f)) ≤
       complexity interpretation g + (N * ((N + 1) * 7) + c) := by
-  obtain ⟨r, D, hN, q, a, ha⟩ := exists_normalization M P.eval
+  obtain ⟨r, D, hN, q, a, ha⟩ := exists_normalization M
   let Q (z : Fin N → Bool) (i : Fin D) := bitEquiv (q (fun j => bitVal F (z j)) i)
-  let R (w : Fin D → Bool) := decide (∃ v, P.eval (a ((fun i => bitVal F (w i)), v)) = 1)
+  let R (w : Fin D → Bool) := decide (∃ v, V (a ((fun i => bitVal F (w i)), v)) = 1)
   have hQ : complexity interpretation Q ≤ N * ((N + 1) * 7) :=
     (complexity_affineVector_le (fun i : Fin D => ((LinearMap.proj i).comp q).toAffineMap)).trans
       (Nat.mul_le_mul_right _ (by omega))
+  have ha' (x) : (∃ y, V (x + M y) = 1) ↔ ∃ v, V (a (q x, v)) = 1 :=
+    ⟨fun ⟨y, hy⟩ => let ⟨v, hv⟩ := (ha x _).mp ⟨y, rfl⟩; ⟨v, hv.symm ▸ hy⟩,
+     fun ⟨v, hv⟩ => let ⟨y, hy⟩ := (ha x _).mpr ⟨v, rfl⟩; ⟨y, hy.symm ▸ hv⟩⟩
   have he : single (existsGuess (p := m) f) = (single R ∘ Q) ∘ g := by
     funext x i
     apply Bool.eq_iff_iff.mpr
@@ -75,7 +78,7 @@ theorem complexity_existsGuess_of_offset_le {n m N k c : ℕ} (f : BooleanFuncti
       rw [← bitEquiv_symm_apply]
       exact bitEquiv.symm_apply_apply _
     simp only [single, existsGuess, Function.comp_apply, R, decide_eq_true_eq, hf, hq]
-    rw [← ha, (bitVal_zmod_two_surjective.comp_left (α := Fin m)).exists]
+    rw [← ha', (bitVal_zmod_two_surjective.comp_left (α := Fin m)).exists]
     rfl
   rw [he]
   refine (complexity_comp_le (I := interpretation) g (single R ∘ Q)).trans ?_

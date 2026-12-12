@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Masked
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.GCongr
 import CslibFrontier.Foundations.Data.ZMod.Two
-import Mathlib.Order.Interval.Finset.Nat
 
 /-!
 # Exact Boolean circuits for existential projection
@@ -110,7 +109,7 @@ The free parameter `j` trades the number of explicit terms against the residual 
 theorem ProductProgram.complexity_project_le {X : Type*} [AddCommGroup X] [Module F X]
     (P : ProductProgram X k) (a : (Fin n → F) × (Fin r → F) →ᵃ[F] X)
     (t j b : ℕ) (hb : t ≤ r → #{J : Finset (Fin k) | #J ≤ j} +
-        #{S : Finset (Fin n) | #S ≤ k + 1 - t - j} ≤ b) :
+        #{S : Finset (Fin n) | #S ≤ k - t - j} ≤ b) :
     complexity interpretation (single fun x : Fin n → Bool =>
       decide (∃ v, P.eval (a ((fun i => bitVal F (x i)), v)) = 1)) ≤
       projectionCost n r k t b := by

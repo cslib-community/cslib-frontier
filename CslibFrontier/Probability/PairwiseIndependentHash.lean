@@ -130,7 +130,7 @@ theorem natCast_sub_mul_sub_one_div_two_le [Field 𝕜] [LinearOrder 𝕜]
     nlinarith
 
 /-- `n - n (n - 1)` is at most the indicator of `n = 1`. -/
-theorem natCast_sub_mul_sub_one_le [Field 𝕜] [LinearOrder 𝕜] [IsStrictOrderedRing 𝕜]
+private theorem natCast_sub_mul_sub_one_le [Field 𝕜] [LinearOrder 𝕜] [IsStrictOrderedRing 𝕜]
     (n : ℕ) : (n : 𝕜) - n * (n - 1) ≤ if n = 1 then 1 else 0 := by
   rcases n with _ | _ | n
   · simp

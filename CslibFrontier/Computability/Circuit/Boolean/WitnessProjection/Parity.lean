@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Synthesis
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.AffineFiber
-import Cslib.Computability.Circuit.Boolean.Synthesis
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Parity of a product of quadratic checks
@@ -131,7 +128,7 @@ theorem complexity_parity_le (hd : Module.finrank F Y = k + d) (j : ℕ) :
 /-- Bound an individual mask test uniformly once the subset budget is fixed. -/
 theorem parityCost_le {j d t b : ℕ} (ht : t ≤ d)
     (hb : #{J : Finset (Fin k) | #J ≤ j} +
-      #{S : Finset (Fin n) | #S ≤ k + 1 - t - j} ≤ b) :
+      #{S : Finset (Fin n) | #S ≤ k - t - j} ≤ b) :
     parityCost n k 1 d j ≤ b * ((k + 1) * ((n + 1) * 7 + 1) + 5 + (n + 6)) + 5 := by
   unfold parityCost
   rw [Nat.mul_add b]

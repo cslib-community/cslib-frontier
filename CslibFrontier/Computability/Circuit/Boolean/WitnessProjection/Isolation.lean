@@ -11,12 +11,10 @@ public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.AffineSpace.AffineMap
 import CslibFrontier.Foundations.Combinatorics.FiniteCover
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Probability.PairwiseIndependentHash.Affine
 import CslibFrontier.Probability.PairwiseIndependentHash.Retention
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.LinearAlgebra.Matrix.ToLin
 
 /-!
@@ -77,38 +75,13 @@ private theorem isolation_count {r d : ℕ} (B : Finset (Fin r → ZMod 2))
     3 * Fintype.card (Matrix (Fin r) (Fin d) (ZMod 2) × (Fin r → ZMod 2)) ≤
       16 * #{s : Matrix (Fin r) (Fin d) (ZMod 2) × (Fin r → ZMod 2) |
         #{u | affineHash s u ∈ B} = 1} := by
-  let Seed := Matrix (Fin r) (Fin d) (ZMod 2) × (Fin r → ZMod 2)
-  let Z (s : Seed) := #{u | affineHash s u ∈ B}
-  let p : ℚ := #B / (2 : ℚ) ^ r
-  have hpos : 0 < (2 : ℚ) ^ r := by positivity
-  have hlo : 1 ≤ 4 * ((2 : ℚ) ^ d * p) := by
-    unfold p
-    rw [← mul_div_assoc, ← mul_div_assoc, le_div_iff₀ hpos, one_mul]
-    exact_mod_cast hl
-  have hup : 2 * ((2 : ℚ) ^ d * p) ≤ 1 := by
-    unfold p
-    rw [← mul_div_assoc, ← mul_div_assoc, div_le_iff₀ hpos, one_mul]
-    exact_mod_cast hu
-  have hh := isPairwiseIndependentHash_affineHash (m := Fin r) (n := Fin d) (F := ZMod 2)
-  have hprob : (3 : ℚ) / 16 ≤ (dens {s | Z s = 1} : ℚ) := by
-    calc
-      _ ≤ 𝔼 s, ((Z s : ℚ) - Z s * (Z s - 1)) := by
-        unfold Z
-        rw [expect_sub_distrib, hh.expect_card_filter_apply_mem,
-          hh.expect_card_filter_apply_mem_mul_sub_one]
-        simp only [card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card, Nat.cast_pow,
-          Nat.cast_ofNat]
-        change _ ≤ (2 : ℚ) ^ d * p - 2 ^ d * (2 ^ d - 1) * p ^ 2
-        have hnonneg : 0 ≤ (2 : ℚ) ^ d * p ^ 2 := by positivity
-        nlinarith only [hlo, mul_nonneg (sub_nonneg.mpr hlo) (sub_nonneg.mpr hup), hnonneg]
-      _ ≤ _ := by
-        rw [← Fintype.expect_boole]
-        exact expect_le_expect fun s _ => natCast_sub_mul_sub_one_le (Z s)
-  have h := mul_le_mul_of_nonneg_right hprob (Nat.cast_nonneg (α := ℚ) (Fintype.card Seed))
-  rw [nnratCast_dens_mul_natCast_card] at h
-  have hcount : (3 : ℚ) * Fintype.card Seed ≤ 16 * #{s | Z s = 1} := by
-    linarith only [h]
-  exact_mod_cast hcount
+  let hh := isPairwiseIndependentHash_affineHash (m := Fin r) (n := Fin d) (F := ZMod 2)
+  have hprob : (3 / 16 : ℚ≥0) ≤ dens {s | #{u | affineHash s u ∈ B} = 1} :=
+    hh.three_sixteenths_le_dens_filter_card_mem_eq_one (S := univ) (B := B)
+      (by simpa [ZMod.card] using hl) (by simpa [ZMod.card] using hu)
+  rw [dens_eq_card_div_card, div_le_div_iff₀ (by positivity)
+    (Nat.cast_pos.2 Fintype.card_pos), mul_comm _ (16 : ℚ≥0)] at hprob
+  exact_mod_cast hprob
 
 variable {X : Type*} [Fintype X] {n r t : ℕ}
 

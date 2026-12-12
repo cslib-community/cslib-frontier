@@ -102,7 +102,7 @@ private theorem realizes_gate (f : BooleanFunction n) (h : n ≤ 2) :
     Realizes f (if IsAffine f then 0 else 1) := by
   obtain rfl | rfl | rfl : n = 0 ∨ n = 1 ∨ n = 2 := by omega
   · have he : f = fun _ => f Fin.elim0 := funext fun x => congrArg f (Subsingleton.elim _ _)
-    rw [he, ite_eq_left (isAffine_const Bool.xor_self _)]
+    rw [he, ite_eq_left (isAffine_const (Bool.xor_self _))]
     exact realizes_const _
   · have he : f = fun x => f ![false] ^^ ((f ![false] ^^ f ![true]) && x 0) := by
       funext x
@@ -114,22 +114,20 @@ private theorem realizes_gate (f : BooleanFunction n) (h : n ≤ 2) :
       cases (f ![false] ^^ f ![true]) <;> rfl
     have ha : IsAffine f := by
       rw [he]
-      exact (isAffine_const Bool.xor_self (f ![false])).add hl
+      exact (isAffine_const (Bool.xor_self (f ![false]))).add hl
     rw [ite_eq_left ha, he]
     exact (realizes_const _).xor (realizes_linear _ _)
   · exact realizes_pair f
 
-/-- Simulate a verifier over any basis of fan-in at most two. Each nonaffine gate
+/-- Simulate a circuit over any basis of fan-in at most two. Each nonaffine gate
 contributes exactly one conjunction and every affine gate contributes none. -/
 theorem exists_zhegalkin_of_binary {σ : Signature} (I : Interpretation σ Bool)
-    (h : ∀ op, σ.Arity op ≤ 2) {n : ℕ} (f : BooleanFunction n) (c : Circuit σ n 1)
-    (hc : c.Computes I (single f)) :
-    ∃ d : Circuit Zhegalkin.signature n 1, d.Computes Zhegalkin.interpretation (single f) ∧
+    (h : ∀ op, σ.Arity op ≤ 2) {n m : ℕ} (c : Circuit σ n m) :
+    ∃ d : Circuit Zhegalkin.signature n m, d.eval Zhegalkin.interpretation = c.eval I ∧
       d.program.cost Zhegalkin.andCost = c.program.cost (nonlinearCost I) := by
   choose impl he hw using fun op => realizes_gate (I op) (h op)
-  refine ⟨c.simulate impl, fun x => ?_, ?_⟩
-  · rw [c.eval_simulate impl he, hc]
-  · rw [Circuit.cost_program_simulate, funext hw]
-    rfl
+  refine ⟨c.simulate impl, c.eval_simulate impl he, ?_⟩
+  rw [Circuit.cost_program_simulate, funext hw]
+  rfl
 
 end Cslib.Circuits.Boolean.WitnessProjection

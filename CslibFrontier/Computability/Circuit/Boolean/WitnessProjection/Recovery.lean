@@ -13,7 +13,6 @@ import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Pivot
 import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Quotient
 import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Search
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
-import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Recovering a witness with bounded additional size
@@ -24,6 +23,13 @@ the end of the search, when most bits have been fixed, the sum of normalized
 dimensions is still at most `N`. Compute the ordinary offset once before the
 whole search. Lifting back to the original witness space uses wiring and at most
 one constant, regardless of how many witness bits were removed.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.WitnessProjection.exists_witness_le_of_products`: recover a valid
+  witness for an ordered product program with a computed offset.
+* `Cslib.Circuits.Boolean.WitnessProjection.exists_decision_witness_le_of_products`: output
+  both the existential decision bit and a witness, sharing the ordinary offset circuit.
 -/
 
 public section
@@ -64,13 +70,16 @@ private theorem complexity_restricted_le (P : ProductProgram (Fin N → F) k) (h
       N * ((N + N + 1) * 7) + projectionCost N N k t (15 * 2 ^ t) := by
   intro t
   let M := a.linear.comp (LinearMap.inr F (Fin n → F) (Fin r → F))
-  obtain ⟨s, D, hd, q, b, hb⟩ := exists_normalization M P.eval
+  obtain ⟨s, D, hd, q, b, hb⟩ := exists_normalization M
   let g := q.toAffineMap.comp (a.comp (LinearMap.inl F (Fin n → F) (Fin r → F)).toAffineMap)
   let Q (x : Fin n → Bool) (j : Fin D) := bitEquiv (g (fun i => bitVal F (x i)) j)
   let R (z : Fin D → Bool) := decide (∃ v, P.eval (b ((fun i => bitVal F (z i)), v)) = 1)
   have hQ : complexity interpretation Q ≤ N * ((N + N + 1) * 7) :=
     (complexity_affineVector_le (fun j : Fin D => (LinearMap.proj j).toAffineMap.comp g)).trans
       (Nat.mul_le_mul (by omega) (Nat.mul_le_mul_right _ (Nat.add_le_add hn le_rfl)))
+  have hb' (z) : (∃ v, P.eval (z + M v) = 1) ↔ ∃ v, P.eval (b (q z, v)) = 1 :=
+    ⟨fun ⟨v, hv⟩ => let ⟨u, hu⟩ := (hb z _).mp ⟨v, rfl⟩; ⟨u, hu.symm ▸ hv⟩,
+     fun ⟨u, hu⟩ => let ⟨v, hv⟩ := (hb z _).mpr ⟨u, rfl⟩; ⟨v, hv.symm ▸ hu⟩⟩
   have he : (single fun x : Fin n → Bool =>
       decide (∃ v, P.eval (a ((fun i => bitVal F (x i)), v)) = 1)) = single R ∘ Q := by
     funext x i
@@ -80,7 +89,7 @@ private theorem complexity_restricted_le (P : ProductProgram (Fin N → F) k) (h
     have ha (v : Fin r → F) : a (w, v) = a (w, 0) + M v := by
       simpa [vadd_eq_add, M, add_comm] using a.map_vadd (w, 0) (0, v)
     apply Bool.eq_iff_iff.mpr
-    simp only [single, Function.comp_apply, R, decide_eq_true_eq, hq, ← hb]
+    simp only [single, Function.comp_apply, R, decide_eq_true_eq, hq, ← hb']
     exact exists_congr fun v => by rw [show a (_, v) = _ from ha v]
   rw [he]
   refine (complexity_comp_le (I := interpretation) Q (single R)).trans (Nat.add_le_add hQ ?_)

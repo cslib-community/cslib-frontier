@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.AffineSpace.AffineMap
-import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
 
 /-!
 # Products of affine forms in topological order

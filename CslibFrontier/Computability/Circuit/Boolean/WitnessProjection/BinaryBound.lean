@@ -27,6 +27,13 @@ unrestricted. The proof compiles from the supplied circuit itself.
 `complexity_existsGuess_le_of_binary` gives the decision bound.
 `exists_decision_witness_le_of_binary` also recovers a witness on accepting inputs.
 The latter pays for the ordinary forms only once across all the prefix tests.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.WitnessProjection.complexity_existsGuess_le_of_binary`:
+  deterministic De Morgan circuit size bound for `existsGuess` from nonaffine gate count.
+* `Cslib.Circuits.Boolean.WitnessProjection.exists_decision_witness_le_of_binary`:
+  joint decision and witness recovery circuit size bound from nonaffine gate count.
 -/
 
 public section
@@ -45,8 +52,9 @@ theorem complexity_existsGuess_le_of_binary (I : Interpretation σ Bool)
     let t := (3679 * k + 5461) / 5462
     complexity interpretation (single (existsGuess (p := m) f)) ≤
       N * ((n + 1) * 7) + (N * ((N + 1) * 7) + projectionCost N N k t (15 * 2 ^ t)) := by
-  obtain ⟨d, hd, hk⟩ := exists_zhegalkin_of_binary I h f c hc
-  have hcost := complexity_existsGuess_le_of_zhegalkin (n := n) (m := m) d hd
+  obtain ⟨d, hd, hk⟩ := exists_zhegalkin_of_binary I h c
+  have hcost := complexity_existsGuess_le_of_zhegalkin (n := n) (m := m) d
+    fun x => (congrFun hd x).trans (hc x)
   rw [hk] at hcost
   exact hcost
 
@@ -64,15 +72,16 @@ theorem exists_decision_witness_le_of_binary (I : Interpretation σ Bool)
         N * ((n + 1) * 7) + (N * ((N + 1) * 7) + q +
           (N * (N * ((N + N + 1) * 7) + q) + 1)) ∧
       ∀ x, existsGuess (p := m) f x = true → f (Fin.append x (w x)) = true := by
-  obtain ⟨d, hd, hk⟩ := exists_zhegalkin_of_binary I h f c hc
-  obtain ⟨g, P, M, hg, hf⟩ := exists_offset_of_zhegalkin (n := n) (m := m) d hd
+  obtain ⟨d, hd, hk⟩ := exists_zhegalkin_of_binary I h c
+  obtain ⟨g, P, M, hg, hf⟩ := exists_offset_of_zhegalkin (n := n) (m := m) d
+    fun x => (congrFun hd x).trans (hc x)
   rw [← hk]
   obtain ⟨w, hw, hit⟩ := exists_decision_witness_le_of_products f g P M le_rfl hf
   exact ⟨w, hw.trans (Nat.add_le_add hg le_rfl), hit⟩
 
 -- More nonaffine gates than witness bits, and too many ordinary inputs for the full
 -- truth table bound to give this estimate. This charges all ordinary gates as well.
-example (I : Interpretation σ Bool) (h : ∀ op, σ.Arity op ≤ 2)
+private example (I : Interpretation σ Bool) (h : ∀ op, σ.Arity op ≤ 2)
     {f : BooleanFunction (1024 + 256)} (c : Circuit σ (1024 + 256) 1)
     (hc : c.Computes I (single f)) (hk : c.program.cost (nonlinearCost I) = 310) :
     complexity interpretation (single (existsGuess (p := 256) f)) < 2 ^ 255 := by

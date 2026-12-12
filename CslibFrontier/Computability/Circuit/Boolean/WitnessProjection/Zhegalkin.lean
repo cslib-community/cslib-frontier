@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Offset
 import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Decomposition
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # A product program for a Zhegalkin verifier

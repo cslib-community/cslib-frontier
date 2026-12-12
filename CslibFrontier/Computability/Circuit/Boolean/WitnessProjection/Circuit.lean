@@ -18,6 +18,11 @@ Starting with a circuit computing the verifier suffices here. Its conjunction co
 determines the exponential term. The offset circuit is synthesized from the ordinary
 input coefficients with a separate linear cost per product input and output row.
 The conclusion counts all gates in the deterministic De Morgan circuit.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.WitnessProjection.complexity_existsGuess_le_of_zhegalkin`:
+  existential projection size bound from the conjunction count of a Zhegalkin circuit.
 -/
 
 public section

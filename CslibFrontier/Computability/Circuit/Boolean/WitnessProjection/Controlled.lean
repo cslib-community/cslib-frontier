@@ -88,7 +88,7 @@ theorem ProductProgram.complexity_controlled_project_le {ι : Type*} {n r k : �
     (a : (Fin b → Bool) → (Fin n → F) × (Fin r → F) → ι → F)
     (ha : ∀ i, IsControlled (fun u x => a u x i))
     (t j budget : ℕ) (hb : t ≤ r → #{J : Finset (Fin k) | #J ≤ j} +
-      #{S : Finset (Fin n) | #S ≤ k + 1 - t - j} ≤ budget) :
+      #{S : Finset (Fin n) | #S ≤ k - t - j} ≤ budget) :
     complexity interpretation (single fun x : Fin n → Bool =>
       decide (∃ u v, (P u).eval (a u ((fun i => bitVal F (x i)), v)) = 1)) ≤
       2 ^ b * (projectionCost n r k t budget + 1) + 1 := by
