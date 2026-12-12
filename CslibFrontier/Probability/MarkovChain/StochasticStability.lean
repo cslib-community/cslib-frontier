@@ -866,6 +866,7 @@ private theorem one_sub_ofReal {u : ℝ} (hu0 : 0 ≤ u) (hu1 : u ≤ 1) :
         rw [← ENNReal.ofReal_add hu0 (sub_nonneg.2 hu1), add_sub_cancel, ENNReal.ofReal_one]
     _ = ENNReal.ofReal (1 - u) := ENNReal.add_sub_cancel_left ENNReal.ofReal_ne_top
 
+omit [Fintype S] [DecidableEq S] in
 private theorem radius_sub_le_of_cost_eq {cost : S → S → ℕ∞} {B : Set S} {y z : S}
     {R d : ℕ} (hyR : (R : ℕ∞) ≤ radius cost B y) (hd : cost y z = d) (hdR : d < R) :
     ((R - d : ℕ) : ℕ∞) ≤ radius cost B z := by
@@ -875,6 +876,7 @@ private theorem radius_sub_le_of_cost_eq {cost : S → S → ℕ∞} {B : Set S}
     omega
   exact (ENat.add_le_add_iff_left (ENat.natCast_ne_top d)).mp (hR_eq ▸ htri)
 
+omit [Fintype S] [DecidableEq S] in
 private theorem step_mul_le_of_le_cost {P : MarkovChain S} {y z : S} {b₀ ε : ℝ}
     (hb₀ : 0 ≤ b₀) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) {R d : ℕ} (hRd : R ≤ d)
     (hP : P y z ≤ ENNReal.ofReal (b₀ * ε ^ d)) {x : ℝ≥0∞} (hx : x ≤ 1) :
@@ -926,7 +928,7 @@ private theorem step_mul_le_of_radius_bound (P : MarkovChain S) (B Q : Set S)
         have htri := radius_le_cost_add_radius cost B u z
         rw [hzero_in.1, zero_add] at htri
         exact huR.trans htri
-      rw [if_pos hzero_in.1, if_pos (hQ z hzero_in.2 hzR)]
+      simp only [hzero_in.1, hQ z hzero_in.2 hzR, ↓reduceIte]
       exact le_self_add
     · rcases eq_or_ne (cost u z) ⊤ with htop | hne
       · simp [(hstep z).1 htop]
