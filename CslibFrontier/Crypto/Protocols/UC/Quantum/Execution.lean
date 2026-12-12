@@ -22,7 +22,8 @@ ports lend nothing (`Protocol.toQ`, `ExecAdversary.toQ`, `Environment.toQ`).
 
 The execution is defined for every lending type. But a call lends an embedding of its lending type
 into the caller's register, and every register of an execution is finite (`Wires`), so a port whose
-lending type is infinite cannot be called.
+lending type is infinite cannot be called. The security notions (`QEmulatesWithin`) therefore
+require finite lending types; the execution and its lemmas do not.
 
 The participants have the shapes of the classical ones. A protocol is, as `Protocol`, a function
 to machines; its register `O κ` is part of its type. An adversary is a `QAdversary`, a register
@@ -393,6 +394,14 @@ section Steps
 variable (π : QProtocol n In Out NetQ NetR O LP LN)
   (A : QExecAdversary n In Out NetQ NetR AdvQ AdvR LP LN LAdv) (κ : ℕ) (C : Finset (Fin n))
   {WZ : Type}
+
+/-- The initial state of the closed system: the protocol's, then the adversary's. -/
+theorem qExecMachine_init :
+    (qExecMachine π A κ C).init = do
+      let sP ← (π κ C).init
+      let sA ← (A κ C).init
+      return (sA, sP) :=
+  rfl
 
 /-- **An honest party's activation**: the protocol answers on its own wires and the wires the
 environment lends, `innerWires (resolve e) inr`; the adversary's state is unchanged. -/
