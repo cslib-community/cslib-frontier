@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.ApproximateMembership.QuotientFilter.B
 public import CslibFrontier.Probability.KWiseIndependent.Reduced
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
 public import Mathlib.Algebra.Order.Floor.Defs
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Field.GeomSum
 import Mathlib.Algebra.Order.Floor.Semiring
@@ -34,6 +35,9 @@ instantiated with:
 * `Cslib.DataStructure.ApproximateMembership.QuotientFilter.toOuterMeasure_falsePositive_le`:
   for any set `S : Finset (Fin U)` with `#S ≤ n` and any absent key `u ∉ S`, the false-positive
   probability under `filterSeedLaw w₀ n` is at most `(1 / 2 : ℝ≥0∞) ^ k`.
+* `Cslib.DataStructure.ApproximateMembership.QuotientFilter.toOuterMeasure_batchFalsePositive_le`:
+  a batch chosen after seeing the quotient seed is charged only for stored keys in each queried
+  bucket, with both per-query and conditional batch probabilities capped at one.
 * `Cslib.DataStructure.ApproximateMembership.QuotientFilter.sum_clusterLen_le`,
   `Cslib.DataStructure.ApproximateMembership.QuotientFilter.tsum_clusterLen_le`: for any set
   `S : Finset (Fin U)` with `#S ≤ n` and any key `u : Fin U`, the expected cluster length around
@@ -270,6 +274,60 @@ theorem toOuterMeasure_falsePositive_le {U w₀ n k : ℕ} (hw₀ : 0 < w₀) (h
   rw [← ENNReal.inv_pow, ENNReal.le_inv_iff_mul_le, mul_right_comm, ← div_eq_mul_inv]
   exact ENNReal.div_le_of_le_mul (le_trans
     (by exact_mod_cast card_falsePositive_mul_le (k := k) hw₀ hU hS hu) (one_mul _).symm.le)
+
+/-- Fix any exposed quotient function. An absent query can only collide with stored keys
+in its own bucket. The probability is over the hidden remainder seed alone. -/
+theorem toOuterMeasure_falsePositive_givenQuot_le {U w₀ k : ℕ} {β : Type*} [DecidableEq β]
+    (hw₀ : 0 < w₀) (hU : U ≤ 2 ^ w₀) (q : Fin U → β)
+    {S : Finset (Fin U)} {u : Fin U} (hu : u ∉ S) :
+    (PMF.uniformOfFintype (RemSeed w₀)).toOuterMeasure
+      {γ | ∃ x ∈ S, q x = q u ∧ remHash U w₀ k γ x = remHash U w₀ k γ u} ≤
+      min 1 ((#{x ∈ S | q x = q u} : ℝ≥0∞) * (1 / 2 : ℝ≥0∞) ^ k) := by
+  classical
+  let B := S.filter fun x => q x = q u
+  let E (x : Fin U) : Set (RemSeed w₀) := {γ | remHash U w₀ k γ x = remHash U w₀ k γ u}
+  have hsub : {γ | ∃ x ∈ S, q x = q u ∧ remHash U w₀ k γ x = remHash U w₀ k γ u} ⊆
+      ⋃ x ∈ B, E x := by
+    rintro γ ⟨x, hx, hq, hr⟩
+    exact Set.mem_iUnion₂.mpr ⟨x, mem_filter.mpr ⟨hx, hq⟩, hr⟩
+  refine le_min (PMF.toOuterMeasure_le_one _ _) ?_
+  refine ((PMF.uniformOfFintype (RemSeed w₀)).toOuterMeasure.mono hsub).trans
+    ((MeasureTheory.measure_biUnion_finset_le B E).trans ?_)
+  have hpair (x : Fin U) (hx : x ∈ B) :
+      (PMF.uniformOfFintype (RemSeed w₀)).toOuterMeasure (E x) ≤ (1 / 2 : ℝ≥0∞) ^ k := by
+    have hne := ne_of_mem_of_not_mem (mem_filter.mp hx).1 hu
+    rw [← (E x).coe_toFinset, PMF.toOuterMeasure_apply_finset]
+    simp only [E, Set.toFinset_ofPred, PMF.uniformOfFintype_apply, sum_const, nsmul_eq_mul, one_div]
+    rw [← ENNReal.inv_pow, ENNReal.le_inv_iff_mul_le, mul_right_comm, ← div_eq_mul_inv]
+    exact ENNReal.div_le_of_le_mul (le_trans
+      (by exact_mod_cast card_remHash_eq_le (k := k) hw₀ hU hne) (one_mul _).symm.le)
+  exact (sum_le_sum hpair).trans_eq (by rw [sum_const, nsmul_eq_mul])
+
+/-- Select any batch of absent queries from the quotient seed. All queries share one
+independent remainder seed. Average the conditional union bound over quotient seeds. -/
+theorem toOuterMeasure_batchFalsePositive_le {U w₀ n k : ℕ} (hw₀ : 0 < w₀)
+    (hU : U ≤ 2 ^ w₀) {S : Finset (Fin U)} (Q : QuotSeed w₀ n → Finset (Fin U))
+    (hQ : ∀ θ, ∀ u ∈ Q θ, u ∉ S) :
+    (filterSeedLaw w₀ n).toOuterMeasure
+      {p | ∃ u ∈ Q p.1, ∃ x ∈ S, quotHash U w₀ n p.1 x = quotHash U w₀ n p.1 u ∧
+        remHash U w₀ k p.2 x = remHash U w₀ k p.2 u} ≤
+      ∑' θ, PMF.uniformOfFintype (QuotSeed w₀ n) θ *
+        min 1 (∑ u ∈ Q θ, min 1
+          ((#{x ∈ S | quotHash U w₀ n θ x = quotHash U w₀ n θ u} : ℝ≥0∞) *
+            (1 / 2 : ℝ≥0∞) ^ k)) := by
+  rw [filterSeedLaw, ← PMF.uniformOfFintype_prod (QuotSeed w₀ n) (RemSeed w₀),
+    PMF.toOuterMeasure_bind_apply]
+  refine tsum_le_tsum fun θ => mul_le_mul_of_nonneg_left ?_ zero_le
+  rw [PMF.toOuterMeasure_map_apply]
+  let q := quotHash U w₀ n θ
+  let E (u : Fin U) : Set (RemSeed w₀) :=
+    {γ | ∃ x ∈ S, q x = q u ∧ remHash U w₀ k γ x = remHash U w₀ k γ u}
+  change (PMF.uniformOfFintype (RemSeed w₀)).toOuterMeasure {γ | ∃ u ∈ Q θ, γ ∈ E u} ≤ _
+  have he : {γ | ∃ u ∈ Q θ, γ ∈ E u} = ⋃ u ∈ Q θ, E u := by ext γ; simp
+  rw [he]
+  refine le_min (PMF.toOuterMeasure_le_one _ _) ?_
+  refine (MeasureTheory.measure_biUnion_finset_le (Q θ) E).trans (sum_le_sum fun u hu => ?_)
+  exact toOuterMeasure_falsePositive_givenQuot_le (k := k) hw₀ hU q (hQ θ u hu)
 
 /-- Minimum exponent `k = max 1 ⌈log₂(1 / ε)⌉` such that `(1 / 2 : ℝ≥0∞) ^ k ≤ ε` for any
 `ε : ℝ≥0∞` with `ε ≠ 0`. -/
