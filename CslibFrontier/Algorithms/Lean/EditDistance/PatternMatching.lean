@@ -56,8 +56,6 @@ public section
 
 namespace Cslib.Algorithms.Lean.EditDistance
 
-open Cslib.Algorithms.Lean.EditDistance
-
 /-! ### 1. Metric and Lipschitz properties of unit-cost edit distance -/
 
 private theorem count_src_sub_tgt_le_cost {α : Type*} [DecidableEq α] (c : α) (s : EditScript α) :
@@ -99,9 +97,15 @@ private theorem filterOp_single {α : Type*} [DecidableEq α] (p : α → Bool) 
   · cases hp : p b <;> simp [filterOp, hp, EditOp.src, EditOp.tgt, EditOp.cost]
   · cases hpa : p a <;> cases hpb : p b
     · simp [filterOp, hpa, hpb, EditOp.src, EditOp.tgt, EditOp.cost]
-    · have hab : a ≠ b := fun h => by subst h; rw [hpa] at hpb; cases hpb
+    · have hab : a ≠ b := by
+        rintro rfl
+        rw [hpa] at hpb
+        cases hpb
       simp [filterOp, hpa, hpb, hab, EditOp.src, EditOp.tgt, EditOp.cost]
-    · have hab : a ≠ b := fun h => by subst h; rw [hpa] at hpb; cases hpb
+    · have hab : a ≠ b := by
+        rintro rfl
+        rw [hpa] at hpb
+        cases hpb
       simp [filterOp, hpa, hpb, hab, EditOp.src, EditOp.tgt, EditOp.cost]
     · simp [filterOp, hpa, hpb, EditOp.src, EditOp.tgt, EditOp.cost]
 
@@ -183,7 +187,8 @@ private theorem leftRightDelSub_spec {α : Type*} [DecidableEq α] :
     · simp [leftDelSub, midWord, EditOp.tgt, htl]
     · simp [rightDelSub, EditOp.tgt, hsr]
     · simp [rightDelSub, midWord, htr]
-    · simp only [leftDelSub, rightDelSub, EditScript.cost_cons, EditOp.cost, Costs.unit_del]; omega
+    · simp only [leftDelSub, rightDelSub, EditScript.cost_cons, EditOp.cost, Costs.unit_del]
+      omega
   | .ins b :: s => by
     obtain ⟨hl, hr, hsl, htl, hsr, htr, hc⟩ := leftRightDelSub_spec s
     refine ⟨hl, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -194,7 +199,8 @@ private theorem leftRightDelSub_spec {α : Type*} [DecidableEq α] :
     · simp [rightDelSub, EditOp.src, EditOp.tgt, hsr]
     · simp [rightDelSub, midWord, EditOp.tgt, htr]
     · simp only [leftDelSub, rightDelSub, EditScript.cost_cons, EditOp.cost,
-        Costs.unit_del, Costs.unit_ins]; omega
+        Costs.unit_del, Costs.unit_ins]
+      omega
   | .sub a b :: s => by
     obtain ⟨hl, hr, hsl, htl, hsr, htr, hc⟩ := leftRightDelSub_spec s
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -207,7 +213,8 @@ private theorem leftRightDelSub_spec {α : Type*} [DecidableEq α] :
     · simp [rightDelSub, EditOp.src, EditOp.tgt, hsr]
     · simp [rightDelSub, midWord, EditOp.tgt, htr]
     · simp only [leftDelSub, rightDelSub, EditScript.cost_cons, EditOp.cost,
-        Costs.unit_sub, ↓reduceIte, zero_add]; omega
+        Costs.unit_sub, ↓reduceIte, zero_add]
+      omega
 
 /-- Unit-cost edit distance equals the minimum over all common target words `z` of the combined cost
 of deletion-substitution scripts transforming `x` to `z` and `y` to `z`. -/
@@ -312,6 +319,34 @@ private theorem editDist_unit_replicate_le {α : Type*} [DecidableEq α] (g : α
     simp only [Costs.unit_sub] at h1
     split_ifs at h1 <;> omega
 
+private theorem editDist_unit_replicate_le_of_length_le {α : Type*} [DecidableEq α]
+    (g : α) (M : ℕ) (u : List α) (hu : u.length ≤ M) :
+    editDist Costs.unit (List.replicate M g) u ≤ M := by
+  have hsplit : List.replicate M g =
+      List.replicate (M - u.length) g ++ List.replicate u.length g := by
+    rw [← List.replicate_add]
+    congr 1
+    omega
+  rw [hsplit]
+  have h1 : editDist Costs.unit
+      (List.replicate (M - u.length) g ++ List.replicate u.length g) ([] ++ u) ≤
+      editDist Costs.unit (List.replicate (M - u.length) g) [] +
+        editDist Costs.unit (List.replicate u.length g) u :=
+    editDist_append_le Costs.unit _ _ _ _
+  have hdel : editDist Costs.unit (List.replicate (M - u.length) g) [] = M - u.length := by
+    simp [editDist_nil_right]
+  have hrep := editDist_unit_replicate_le g u
+  simp only [List.nil_append, hdel] at h1
+  omega
+
+private theorem replicate_cost_le_of_fresh {α : Type*} [DecidableEq α] {g : α} {M : ℕ}
+    {s : EditScript α} (hsrc : EditScript.src s = List.replicate M g)
+    (hfresh : g ∉ EditScript.tgt s) : M ≤ EditScript.cost Costs.unit s := by
+  have hcnt : (EditScript.tgt s).count g = 0 := List.count_eq_zero.mpr hfresh
+  have hb := count_src_sub_tgt_le_cost g s
+  rw [hsrc, List.count_replicate_self, hcnt, Nat.sub_zero] at hb
+  exact hb
+
 /-- **Fresh-guard reduction from pattern matching distance to edit distance**: if a guard symbol `g`
 does not occur in `t`, then flanking `p` on both sides with `|t|` copies of `g` shifts unit-cost
 edit distance by `2 * |t|` above `patternDist p t`:
@@ -327,36 +362,8 @@ theorem editDist_unit_guard_pad_eq_patternDist {α : Type*} [DecidableEq α]
       have := congrArg List.length ht
       simp only [List.length_append] at this
       omega
-    have hu_split : List.replicate M g =
-        List.replicate (M - u.length) g ++ List.replicate u.length g := by
-      rw [← List.replicate_add]; congr 1; omega
-    have hw_split : List.replicate M g =
-        List.replicate w.length g ++ List.replicate (M - w.length) g := by
-      rw [← List.replicate_add]; congr 1; omega
-    have hleft_ub : editDist Costs.unit (List.replicate M g) u ≤ M := by
-      rw [hu_split]
-      have h1 : editDist Costs.unit
-          (List.replicate (M - u.length) g ++ List.replicate u.length g) ([] ++ u) ≤
-          editDist Costs.unit (List.replicate (M - u.length) g) [] +
-            editDist Costs.unit (List.replicate u.length g) u :=
-        editDist_append_le Costs.unit _ _ _ _
-      have hdel : editDist Costs.unit (List.replicate (M - u.length) g) [] = M - u.length := by
-        simp [editDist_nil_right]
-      have hrep := editDist_unit_replicate_le g u
-      simp only [List.nil_append, hdel] at h1
-      omega
-    have hright_ub : editDist Costs.unit (List.replicate M g) w ≤ M := by
-      rw [hw_split]
-      have h1 : editDist Costs.unit
-          (List.replicate w.length g ++ List.replicate (M - w.length) g) (w ++ []) ≤
-          editDist Costs.unit (List.replicate w.length g) w +
-            editDist Costs.unit (List.replicate (M - w.length) g) [] :=
-        editDist_append_le Costs.unit _ _ _ _
-      have hdel : editDist Costs.unit (List.replicate (M - w.length) g) [] = M - w.length := by
-        simp [editDist_nil_right]
-      have hrep := editDist_unit_replicate_le g w
-      simp only [List.append_nil, hdel] at h1
-      omega
+    have hleft_ub := editDist_unit_replicate_le_of_length_le g M u (by omega)
+    have hright_ub := editDist_unit_replicate_le_of_length_le g M w (by omega)
     have hrhs_eq : editDist Costs.unit (List.replicate M g ++ p ++ List.replicate M g) t =
         editDist Costs.unit (List.replicate M g ++ p ++ List.replicate M g) (u ++ x ++ w) :=
       congrArg _ ht.symm
@@ -370,18 +377,10 @@ theorem editDist_unit_guard_pad_eq_patternDist {α : Type*} [DecidableEq α]
       exists_split_src_three s (List.replicate M g) p (List.replicate M g) (src_optScript _ _ _)
     rw [tgt_optScript] at ht_all
     rw [cost_optScript] at hc_all
-    have hcnt1_0 : (EditScript.tgt s₁).count g = 0 := by
-      refine List.count_eq_zero.mpr fun hmem => hg g ?_ rfl
-      rw [← ht_all]
-      exact List.mem_append_left _ (List.mem_append_left _ hmem)
-    have hcnt3_0 : (EditScript.tgt s₃).count g = 0 := by
-      refine List.count_eq_zero.mpr fun hmem => hg g ?_ rfl
-      rw [← ht_all]
-      exact List.mem_append_right _ hmem
-    have hb1 := count_src_sub_tgt_le_cost g s₁
-    rw [hs₁, List.count_replicate_self, hcnt1_0, Nat.sub_zero] at hb1
-    have hb3 := count_src_sub_tgt_le_cost g s₃
-    rw [hs₃, List.count_replicate_self, hcnt3_0, Nat.sub_zero] at hb3
+    have hb1 := replicate_cost_le_of_fresh hs₁ fun hmem =>
+      hg g (ht_all ▸ List.mem_append_left _ (List.mem_append_left _ hmem)) rfl
+    have hb3 := replicate_cost_le_of_fresh hs₃ fun hmem =>
+      hg g (ht_all ▸ List.mem_append_right _ hmem) rfl
     have hb2_pat : patternDist p t ≤ editDist Costs.unit p (EditScript.tgt s₂) :=
       patternDist_le_of_infix ⟨EditScript.tgt s₁, EditScript.tgt s₃, ht_all⟩
     have hb2_cost : editDist Costs.unit p (EditScript.tgt s₂) ≤ EditScript.cost Costs.unit s₂ := by
