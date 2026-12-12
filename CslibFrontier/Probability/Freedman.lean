@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.BennettStep
 public import Mathlib.Data.Fin.Tuple.Take
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith

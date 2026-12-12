@@ -7,6 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+-- Re-exported so callers importing only `FingerprintingLowerBound` retain `fingerprintingColPMF`.
 public import CslibFrontier.Privacy.DifferentialPrivacy.Fingerprinting.Column
 public import CslibFrontier.Privacy.DifferentialPrivacy.Packing
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
@@ -15,7 +16,6 @@ import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -222,7 +222,7 @@ private theorem fingerprinting_per_user_dp_upper {n : ℕ} {κ R : Type*} [Finty
     simp only [P, N, A, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun V _ => ?_
     rw [← mul_add, ← Probability.PMF.tsum_toReal_mul_abs_eq_pos_add_neg _
-      (fun r => abs_fingerprintingScore_le V i (hproj r))]
+      (fun r _ => abs_fingerprintingScore_le V i (hproj r))]
   have hdp_sum :
       ∑ V : κ → BitString (n + 2), (fingerprintingCodePMF n κ V).toReal *
           (∑' r, (M (fingerprintingDataset V) r).toReal * fingerprintingScore V i (proj r)) ≤

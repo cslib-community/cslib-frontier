@@ -14,7 +14,6 @@ public import CslibFrontier.Probability.PMF.Variance
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # `VSTAT` Oracle Definitions and Average-Correlation Statistical Dimension
@@ -89,12 +88,6 @@ theorem pmfExpect_mem_Icc (D : PMF X) (f : VStatQuery X) :
 theorem variance_le_mul_one_sub (D : PMF X) (f : VStatQuery X) :
     PMF.variance D f ≤ PMF.expect D f * (1 - PMF.expect D f) :=
   PMF.variance_le_mul_one_sub D (fun x _ => f.nonneg x) (fun x _ => f.le_one x)
-
-/-- Parallel-axis identity:
-$\mathbb{E}_D[(f - c)^2] = \mathrm{Var}_D(f) + (\mathbb{E}_D[f] - c)^2$. -/
-theorem pmfExpect_sub_sq (D : PMF X) (f : X → ℝ) (c : ℝ) :
-    PMF.expect D (fun x => (f x - c) ^ 2) = PMF.variance D f + (PMF.expect D f - c) ^ 2 :=
-  PMF.expect_sub_sq D f c
 
 /-- Validity of an answer `v` from the variance-based oracle `VSTAT(N)` on distribution `D`
 and query `f`. -/

@@ -285,12 +285,14 @@ theorem tsum_toReal_mul_le_affine_of_support (p : PMF α) {a b : ℝ} {f g : α 
     exact ((summable_toReal p).mul_right a).add (hg.mul_left b)
   exact (tsum_toReal_mul_mono_support p hf hsum h).trans_eq (tsum_toReal_mul_affine p a b hg)
 
-/-- Triangle inequality for the `tsum` real expectation of a bounded score. -/
-theorem abs_tsum_toReal_mul_le (p : PMF α) {f : α → ℝ} {C : ℝ} (hC : ∀ a, |f a| ≤ C) :
+/-- Triangle inequality for the `tsum` real expectation of a score bounded on `p.support`. -/
+theorem abs_tsum_toReal_mul_le (p : PMF α) {f : α → ℝ} {C : ℝ}
+    (hC : ∀ a ∈ p.support, |f a| ≤ C) :
     |∑' a, (p a).toReal * f a| ≤ ∑' a, (p a).toReal * |f a| := by
   have hsum : Summable fun a => (p a).toReal * |f a| :=
-    summable_toReal_mul_of_abs_le p (fun a => |f a|) (C := C) fun a _ => by
-      rw [abs_abs]; exact hC a
+    summable_toReal_mul_of_abs_le p (fun a => |f a|) (C := C) fun a ha => by
+      rw [abs_abs]
+      exact hC a ha
   have hnorm : Summable fun a => ‖(p a).toReal * f a‖ := by
     convert hsum using 1
     ext a
@@ -300,28 +302,28 @@ theorem abs_tsum_toReal_mul_le (p : PMF α) {f : α → ℝ} {C : ℝ} (hC : ∀
 
 /-- Deviation of a bounded score's expectation from a constant `c` is bounded by the expected
 absolute deviation `∑' a, (p a).toReal * |f a - c|`. -/
-theorem abs_tsum_toReal_mul_sub_le (p : PMF α) {f : α → ℝ} {C : ℝ} (hC : ∀ a, |f a| ≤ C) (c : ℝ) :
+theorem abs_tsum_toReal_mul_sub_le (p : PMF α) {f : α → ℝ} {C : ℝ}
+    (hC : ∀ a ∈ p.support, |f a| ≤ C) (c : ℝ) :
     |(∑' a, (p a).toReal * f a) - c| ≤ ∑' a, (p a).toReal * |f a - c| := by
   have hsub : (∑' a, (p a).toReal * f a) - c = ∑' a, (p a).toReal * (f a - c) := by
     have hc : c = ∑' a, (p a).toReal * c := by rw [tsum_mul_right, tsum_toReal, one_mul]
     conv_lhs => rw [hc]
-    rw [← (summable_toReal_mul_of_abs_le p f fun a _ => hC a).tsum_sub
-      ((summable_toReal p).mul_right c)]
+    rw [← (summable_toReal_mul_of_abs_le p f hC).tsum_sub ((summable_toReal p).mul_right c)]
     exact tsum_congr fun a => (mul_sub _ _ _).symm
   rw [hsub]
-  exact abs_tsum_toReal_mul_le p (C := C + |c|) fun a => by
-    linarith [abs_sub (f a) c, hC a]
+  exact abs_tsum_toReal_mul_le p (C := C + |c|) fun a ha => by
+    linarith [abs_sub (f a) c, hC a ha]
 
-/-- Jensen's inequality `E[f]² ≤ E[f²]` for a bounded nonnegative score on an arbitrary type. -/
+/-- Jensen's inequality `E[f]² ≤ E[f²]` for a real score bounded on `p.support`. -/
 theorem sq_tsum_toReal_mul_le (p : PMF α) {f : α → ℝ} {C : ℝ}
-    (h0 : ∀ a, 0 ≤ f a) (hC : ∀ a, f a ≤ C) :
+    (hC : ∀ a ∈ p.support, |f a| ≤ C) :
     (∑' a, (p a).toReal * f a) ^ 2 ≤ ∑' a, (p a).toReal * f a ^ 2 := by
   have hf : Summable fun a => (p a).toReal * f a :=
-    summable_toReal_mul_of_abs_le p f (C := C) fun a _ => by rw [abs_of_nonneg (h0 a)]; exact hC a
+    summable_toReal_mul_of_abs_le p f hC
   have hf2 : Summable fun a => (p a).toReal * f a ^ 2 :=
-    summable_toReal_mul_of_abs_le p (fun a => f a ^ 2) (C := C ^ 2) fun a _ => by
-      rw [abs_of_nonneg (sq_nonneg _)]
-      exact pow_le_pow_left₀ (h0 a) (hC a) 2
+    summable_toReal_mul_of_abs_le p (fun a => f a ^ 2) (C := C ^ 2) fun a ha => by
+      rw [abs_of_nonneg (sq_nonneg _), ← sq_abs]
+      exact pow_le_pow_left₀ (abs_nonneg _) (hC a ha) 2
   set e := ∑' a, (p a).toReal * f a
   have hsplit : (fun a => (p a).toReal * (f a - e) ^ 2) = fun a =>
       ((p a).toReal * f a ^ 2 - 2 * e * ((p a).toReal * f a)) + e ^ 2 * (p a).toReal :=
@@ -335,21 +337,23 @@ theorem sq_tsum_toReal_mul_le (p : PMF α) {f : α → ℝ} {C : ℝ}
   linarith
 
 private theorem summable_toReal_mul_posPart (p : PMF α) {f : α → ℝ} {C : ℝ}
-    (hC : ∀ a, |f a| ≤ C) : Summable fun a => (p a).toReal * max (f a) 0 := by
-  obtain ⟨a₀, _⟩ := p.support_nonempty
-  have hC0 : 0 ≤ C := (abs_nonneg (f a₀)).trans (hC a₀)
-  exact summable_toReal_mul_of_abs_le p (fun a => max (f a) 0) (C := C) fun a _ => by
+    (hC : ∀ a ∈ p.support, |f a| ≤ C) : Summable fun a => (p a).toReal * max (f a) 0 := by
+  obtain ⟨a₀, ha₀⟩ := p.support_nonempty
+  have hC0 : 0 ≤ C := (abs_nonneg (f a₀)).trans (hC a₀ ha₀)
+  exact summable_toReal_mul_of_abs_le p (fun a => max (f a) 0) (C := C) fun a ha => by
     rw [abs_of_nonneg (le_max_right _ _)]
-    exact max_le ((le_abs_self (f a)).trans (hC a)) hC0
+    exact max_le ((le_abs_self (f a)).trans (hC a ha)) hC0
 
-/-- Positive-negative decomposition of the `tsum` expectation of a bounded real score:
+/-- Positive-negative decomposition of the `tsum` expectation of a score bounded on `p.support`:
 `E[f] = E[max f 0] - E[max (-f) 0]`. -/
-theorem tsum_toReal_mul_eq_pos_sub_neg (p : PMF α) {f : α → ℝ} {C : ℝ} (hC : ∀ a, |f a| ≤ C) :
+theorem tsum_toReal_mul_eq_pos_sub_neg (p : PMF α) {f : α → ℝ} {C : ℝ}
+    (hC : ∀ a ∈ p.support, |f a| ≤ C) :
     ∑' a, (p a).toReal * f a =
       (∑' a, (p a).toReal * max (f a) 0) - ∑' a, (p a).toReal * max (-f a) 0 := by
   have hpos := summable_toReal_mul_posPart p hC
-  have hneg := summable_toReal_mul_posPart p (f := fun a => -f a) fun a => by
-    rw [abs_neg]; exact hC a
+  have hneg := summable_toReal_mul_posPart p (f := fun a => -f a) fun a ha => by
+    rw [abs_neg]
+    exact hC a ha
   rw [← hpos.tsum_sub hneg]
   refine tsum_congr fun a => ?_
   rw [← mul_sub]
@@ -358,14 +362,16 @@ theorem tsum_toReal_mul_eq_pos_sub_neg (p : PMF α) {f : α → ℝ} {C : ℝ} (
   · rw [max_eq_left h, max_eq_right (by linarith), sub_zero]
   · rw [max_eq_right h, max_eq_left (by linarith), zero_sub, neg_neg]
 
-/-- Positive-negative decomposition of the `tsum` absolute expectation of a bounded real score:
-`E[|f|] = E[max f 0] + E[max (-f) 0]`. -/
-theorem tsum_toReal_mul_abs_eq_pos_add_neg (p : PMF α) {f : α → ℝ} {C : ℝ} (hC : ∀ a, |f a| ≤ C) :
+/-- Positive-negative decomposition of the `tsum` absolute expectation of a real score bounded on
+`p.support`: `E[|f|] = E[max f 0] + E[max (-f) 0]`. -/
+theorem tsum_toReal_mul_abs_eq_pos_add_neg (p : PMF α) {f : α → ℝ} {C : ℝ}
+    (hC : ∀ a ∈ p.support, |f a| ≤ C) :
     ∑' a, (p a).toReal * |f a| =
       (∑' a, (p a).toReal * max (f a) 0) + ∑' a, (p a).toReal * max (-f a) 0 := by
   have hpos := summable_toReal_mul_posPart p hC
-  have hneg := summable_toReal_mul_posPart p (f := fun a => -f a) fun a => by
-    rw [abs_neg]; exact hC a
+  have hneg := summable_toReal_mul_posPart p (f := fun a => -f a) fun a ha => by
+    rw [abs_neg]
+    exact hC a ha
   rw [← hpos.tsum_add hneg]
   refine tsum_congr fun a => ?_
   rw [← mul_add]

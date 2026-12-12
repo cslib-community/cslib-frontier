@@ -31,9 +31,8 @@ imported by both `CslibFrontier.MachineLearning.StatisticalQuery.VStat` and
   and flip symmetry `p ↦ 1 - p`.
 * `Cslib.MachineLearning.StatisticalQuery.lt_of_max_sqrt_div_lt`: unpacking strict exceedance of
   `max (1 / N) (√(v / N))`.
-* `Cslib.MachineLearning.StatisticalQuery.abs_min_one_sub_le`,
-  `.abs_sub_le_vstatTol_of_le_sqrt_min`: Lipschitz property of `p ↦ min p (1 - p)` and conversion
-  of a symmetric `δ √(min p (1 - p))` bound into a `vstatTol` bound at `1 / (12 δ²)`.
+* `Cslib.MachineLearning.StatisticalQuery.abs_sub_le_vstatTol_of_le_sqrt_min`: conversion of a
+  symmetric `δ √(min p (1 - p))` bound into a `vstatTol` bound at `1 / (12 δ²)`.
 * `Cslib.MachineLearning.StatisticalQuery.sqrt_div_two_lt_of_vstatTol_lt`: transferring strict
   `vstatTol q N < q - p` exceedance to a lower bound `√(p(1 - p) / (2 N)) < q - p`.
 -/
@@ -81,26 +80,24 @@ theorem lt_of_max_sqrt_div_lt {v N d : ℝ} (hN : 0 < N) (hv : 0 ≤ v)
   exact ⟨h1, by rw [mul_comm]; exact (div_lt_iff₀ hN).mp hsq⟩
 
 /-- The map `p ↦ min p (1 - p)` is `1`-Lipschitz. -/
-theorem abs_min_one_sub_le (p p' : ℝ) :
+private theorem abs_min_one_sub_le (p p' : ℝ) :
     |min p (1 - p) - min p' (1 - p')| ≤ |p - p'| := by
   have hmin (x : ℝ) : min x (1 - x) = (1 - |2 * x - 1|) / 2 := by
-    rw [min_def]
-    split_ifs with h
-    · rw [abs_of_nonpos (sub_nonpos.mpr (by rw [two_mul]; exact add_le_of_le_sub_right h))]
+    rcases le_total x (1 - x) with h | h
+    · rw [min_eq_left h,
+        abs_of_nonpos (sub_nonpos.mpr ((two_mul x).symm ▸ add_le_of_le_sub_right h))]
       ring
-    · rw [abs_of_nonneg (sub_nonneg.mpr (by
-        have h' : 1 - x ≤ x := le_of_not_ge h
-        rw [two_mul]
-        exact sub_le_iff_le_add.mp h'))]
+    · rw [min_eq_right h,
+        abs_of_nonneg (sub_nonneg.mpr ((two_mul x).symm ▸ sub_le_iff_le_add.mp h))]
       ring
   rw [hmin p, hmin p', show (1 - |2 * p - 1|) / 2 - (1 - |2 * p' - 1|) / 2 =
-      (|2 * p' - 1| - |2 * p - 1|) / 2 by ring, abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-  have htri : |(|2 * p' - 1| - |2 * p - 1|)| ≤ 2 * |p - p'| := by
-    calc |(|2 * p' - 1| - |2 * p - 1|)|
-        ≤ |(2 * p' - 1) - (2 * p - 1)| := abs_abs_sub_abs_le_abs_sub _ _
-      _ = |-(2 * (p - p'))| := by congr 1; ring
-      _ = 2 * |p - p'| := by rw [abs_neg, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-  exact (div_le_iff₀ (by norm_num : (0 : ℝ) < 2)).mpr (by rw [mul_comm |p - p'| 2]; exact htri)
+      (|2 * p' - 1| - |2 * p - 1|) / 2 by ring, abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2),
+    div_le_iff₀ (by norm_num : (0 : ℝ) < 2)]
+  calc |(|2 * p' - 1| - |2 * p - 1|)|
+      ≤ |(2 * p' - 1) - (2 * p - 1)| := abs_abs_sub_abs_le_abs_sub _ _
+    _ = |p - p'| * 2 := by
+      rw [show (2 * p' - 1) - (2 * p - 1) = -(p - p') * 2 by ring, abs_mul, abs_neg,
+        abs_of_pos (by norm_num : (0 : ℝ) < 2)]
 
 private theorem min_one_sub_div_two_le_mul {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
     min x (1 - x) / 2 ≤ x * (1 - x) := by

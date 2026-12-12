@@ -260,13 +260,16 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
     max (1 / N) (Real.sqrt (PMF.variance (F i) f / N)) < PMF.expect (F i) f - PMF.expect D₀ f
   have hncard : {i : ι | max (1 / N) (Real.sqrt (PMF.variance (F i) f / N)) <
       PMF.expect (F i) f - PMF.expect D₀ f}.ncard = S.card := by
-    rw [← Set.ncard_coe_finset]; congr 1; ext i; simp [S]
+    rw [← Set.ncard_coe_finset]
+    congr 1
+    ext i
+    simp [S]
   rw [hncard]
-  by_contra hgt; push Not at hgt
+  by_contra! hgt
   have hcardpos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  have hSpos : 0 < S.card := by
-    by_contra h0; have : S.card = 0 := by omega
-    rw [this, Nat.cast_zero, zero_mul] at hgt; linarith
+  have hSpos : 0 < S.card := Nat.pos_of_ne_zero fun h0 => by
+    rw [h0, Nat.cast_zero, zero_mul] at hgt
+    linarith
   obtain ⟨M, B, T, hBS, hTS, hBne, hTne, hBcard, hTcard, hBmax, hTmin⟩ :=
     exists_median_split S (Finset.card_pos.mp hSpos) (fun i => PMF.expect (F i) f - PMF.expect D₀ f)
   have ⟨hγ, hBenn⟩ := (hasSignedSDA_iff _ _ _ _).mp hsda B (by cast_nlinarith) hBne
@@ -284,7 +287,7 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
     refine sum_lt_sum_of_nonempty hBne fun i hi => ?_
     have ⟨h1, h2⟩ := hmemS i (hBS hi)
     have hpos_d : 0 < PMF.expect (F i) f - PMF.expect D₀ f := lt_trans (one_div_pos.mpr hN) h1
-    rw [pmfExpect_sub_sq]
+    rw [PMF.expect_sub_sq]
     nlinarith [pow_le_pow_left₀ hpos_d.le (hBmax i hi) 2]
   have hσ₀_le := variance_lt_of_avg_second_moment_lt hBne hγ hBenn f hUB_lt
   have hM_le_T : M ≤ (∑ i ∈ T, (PMF.expect (F i) f - PMF.expect D₀ f)) / (T.card : ℝ) := by
@@ -326,13 +329,16 @@ private theorem card_vstatBernoulli_bad_pos_le {ι : Type*} [Fintype ι] [Nonemp
     vstatTol (PMF.expect (F i) g) N < PMF.expect (F i) g - PMF.expect D₀ g
   have hncard : {i : ι | vstatTol (PMF.expect (F i) g) N <
       PMF.expect (F i) g - PMF.expect D₀ g}.ncard = S.card := by
-    rw [← Set.ncard_coe_finset]; congr 1; ext i; simp [S]
+    rw [← Set.ncard_coe_finset]
+    congr 1
+    ext i
+    simp [S]
   rw [hncard]
-  by_contra hgt; push Not at hgt
+  by_contra! hgt
   have hcardpos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  have hSne : S.Nonempty := Finset.card_pos.mp <| by
-    by_contra h0; have : S.card = 0 := by omega
-    rw [this, Nat.cast_zero, zero_mul] at hgt; linarith
+  have hSne : S.Nonempty := Finset.card_pos.mp <| Nat.pos_of_ne_zero fun h0 => by
+    rw [h0, Nat.cast_zero, zero_mul] at hgt
+    linarith
   have ⟨hγ, hSenn⟩ := (hasSignedSDA_iff _ _ _ _).mp hsda S (by linarith) hSne
   set μ₀ := PMF.expect D₀ g
   have hμ₀ := pmfExpect_mem_Icc D₀ g
@@ -352,7 +358,8 @@ private theorem card_vstatBernoulli_bad_pos_le {ι : Type*} [Fintype ι] [Nonemp
     (sq_avg_expect_sub_le_variance_mul hSne hγ hSenn g).trans
       (mul_le_mul_of_nonneg_right (variance_le_mul_one_sub D₀ g) hγ)
   have hdiv_le : μ₀ * (1 - μ₀) * γ ≤ μ₀ * (1 - μ₀) / (2 * N) := by
-    rw [le_div_iff₀ (by positivity)]; nlinarith
+    rw [le_div_iff₀ (by positivity)]
+    nlinarith
   linarith
 
 /-- Single-query bad-set bound for Bernoulli-variance `VSTAT(N)`: at most `2 m / d` distributions

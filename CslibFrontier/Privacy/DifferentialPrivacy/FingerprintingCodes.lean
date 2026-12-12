@@ -14,7 +14,6 @@ import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -141,7 +140,7 @@ theorem DifferentiallyPrivate.tsum_toReal_mul_signed_le
       (fun r => max_le ((neg_le_abs (f r)).trans (hfB r)) hB_nn)
   have hneg_mul := mul_le_mul_of_nonneg_left hneg_le (Real.exp_pos (-ε)).le
   rw [mul_add, ← mul_assoc, ← Real.exp_add, neg_add_cancel, Real.exp_zero, one_mul] at hneg_mul
-  rw [Probability.PMF.tsum_toReal_mul_eq_pos_sub_neg (M x) hfB]
+  rw [Probability.PMF.tsum_toReal_mul_eq_pos_sub_neg (M x) fun r _ => hfB r]
   linarith
 
 end BoundedExpectation
@@ -400,18 +399,19 @@ theorem fingerprintingCodePMF_replaced_abs_le_sqrt [Fintype κ] [DecidableEq κ]
   have hfC : ∀ V, f V ≤ (Fintype.card κ : ℝ) := fun V =>
     Probability.PMF.tsum_toReal_mul_le_of_support _
       (Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := (Fintype.card κ : ℝ))
-        fun r _ => by rw [abs_abs]; exact abs_fingerprintingScore_le V i (hproj r))
+        fun r _ => (abs_abs _).trans_le (abs_fingerprintingScore_le V i (hproj r)))
       fun r _ => abs_fingerprintingScore_le V i (hproj r)
   have houter : (∑ V, (fingerprintingCodePMF n κ V).toReal * f V) ^ 2 ≤
       ∑ V, (fingerprintingCodePMF n κ V).toReal * f V ^ 2 := by
     simpa only [tsum_fintype] using
-      Probability.PMF.sq_tsum_toReal_mul_le (fingerprintingCodePMF n κ) hf0 hfC
+      Probability.PMF.sq_tsum_toReal_mul_le (fingerprintingCodePMF n κ) (C := (Fintype.card κ : ℝ))
+        fun V _ => (abs_of_nonneg (hf0 V)).trans_le (hfC V)
   have hinner : ∀ V, f V ^ 2 ≤
       ∑' r, (M (fingerprintingReplaced V i) r).toReal * (fingerprintingScore V i (proj r)) ^ 2 :=
     fun V => by
       simpa only [sq_abs] using Probability.PMF.sq_tsum_toReal_mul_le
-        (M (fingerprintingReplaced V i)) (fun _ => abs_nonneg _)
-        (fun r => abs_fingerprintingScore_le V i (hproj r))
+        (M (fingerprintingReplaced V i)) (C := (Fintype.card κ : ℝ))
+        fun r _ => (abs_abs _).trans_le (abs_fingerprintingScore_le V i (hproj r))
   have hsq : (∑ V, (fingerprintingCodePMF n κ V).toReal * f V) ^ 2 ≤ (Fintype.card κ : ℝ) :=
     houter.trans <| (Finset.sum_le_sum fun V _ =>
       mul_le_mul_of_nonneg_left (hinner V) ENNReal.toReal_nonneg).trans
@@ -514,7 +514,7 @@ private theorem fingerprintingCodePMF_per_col_ge {n : ℕ} (hn : 1 ≤ n)
           congr 2; ext i; simp [mkData]
         rw [← hmarg]
         exact (Probability.PMF.abs_tsum_toReal_mul_sub_le (M (mkData x))
-          (fun r => hproj r j) _).trans (hγ (mkData x) j)
+          (fun r _ => hproj r j) _).trans (hγ (mkData x) j)
 
 /-- **Multi-column in-sample fingerprinting correlation lower bound**
 [BunUllmanVadhan2018] [SteinkeUllman2017]: if a mechanism `M` (with bounded projection

@@ -459,7 +459,7 @@ theorem exists_symmetric_query_forall_exists_half_lt {k : ℕ} (hk : 2 ≤ k)
   have hln2 : (1 : ℝ) / 2 ≤ Real.log 2 := by linarith [Real.one_sub_inv_le_log_of_pos two_pos]
   have htε : (t : ℝ) * ε ≤ 1 / 6 :=
     (mul_le_mul_of_nonneg_right ht_le hε.le).trans_eq (by field_simp)
-  have hL2' : (2 : ℝ) ≤ L := by exact_mod_cast hL2
+  have hL2' : (2 : ℝ) ≤ L := Nat.ofNat_le_cast.mpr hL2
   nlinarith [mul_le_mul_of_nonneg_left hln2 (by linarith : (0 : ℝ) ≤ L - 1),
     mul_le_mul_of_nonneg_right htε (by positivity : (0 : ℝ) ≤ L)]
 

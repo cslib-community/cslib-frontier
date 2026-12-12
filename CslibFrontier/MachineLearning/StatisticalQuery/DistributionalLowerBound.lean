@@ -345,6 +345,25 @@ private theorem DetOneMStatAlg.avg_hitsBad_prob_le {X : Type*} [Fintype X] [Deci
       _ ≤ (L : ℝ) / (d : ℝ) + (m : ℝ) * (L : ℝ) / (d : ℝ) := add_le_add hbad_avg hih_avg
       _ = ((m + 1 : ℕ) : ℝ) * (L : ℝ) / (d : ℝ) := by push_cast; ring
 
+/-- Transcript distribution induced by a valid query-response kernel `K`. -/
+private noncomputable def DetOneMStatAlg.transcriptLaw {X : Type*} {L m : ℕ}
+    (alg : DetOneMStatAlg X L m) (K : (X → Fin L) → Fin L → ℝ)
+    (hK : ∀ h ℓ, 0 ≤ K h ℓ) (hKsum : ∀ h, ∑ ℓ : Fin L, K h ℓ = 1) :
+    PMF (Fin m → Fin L) :=
+  ofRealWeights (w := alg.transcriptProb K)
+    ⟨alg.transcriptProb_nonneg hK, alg.sum_transcriptProb hKsum⟩
+
+private theorem DetOneMStatAlg.acceptProb_eq_toOuterMeasure {X : Type*} [Fintype X] {L m : ℕ}
+    (alg : DetOneMStatAlg X L m) (P : PMF X) :
+    alg.acceptProb P =
+      ((alg.transcriptLaw (fun h ℓ ↦ mvstatProb L P h {ℓ})
+          (fun h ℓ ↦ mvstatProb_nonneg L P h {ℓ})
+          (fun h ↦ sum_mvstatProb_singleton L P h)).toOuterMeasure
+        {y | alg.eval y = true}).toReal := by
+  rw [DetOneMStatAlg.acceptProb_eq_sum_transcriptProb]
+  simp only [DetOneMStatAlg.transcriptLaw, toOuterMeasure_apply_toReal, Set.mem_ofPred_eq,
+    ofRealWeights_toReal]
+
 /-- Per-distribution acceptance-difference bound for a single `D' ∈ 𝒟₀` when `½ L κ² ≤ 1`. -/
 private theorem DetOneMStatAlg.abs_acceptProb_sub_le_of_small {X : Type*} [Fintype X]
     [DecidableEq (PMF X)] {L m : ℕ} {𝒟₀ : Finset (PMF X)} {D D' : PMF X} {κ : ℝ}
@@ -352,21 +371,13 @@ private theorem DetOneMStatAlg.abs_acceptProb_sub_le_of_small {X : Type*} [Finty
     (alg : DetOneMStatAlg X L m) :
     |alg.acceptProb D' - alg.acceptProb D| ≤
       alg.hitsBadProb 𝒟₀ D D' κ + 2 * Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) := by
-  let mkLaw {K : (X → Fin L) → Fin L → ℝ}
-      (hK : ∀ h ℓ, 0 ≤ K h ℓ) (hKsum : ∀ h, ∑ ℓ, K h ℓ = 1) :=
-    ofRealWeights (w := alg.transcriptProb K)
-      ⟨alg.transcriptProb_nonneg hK, alg.sum_transcriptProb hKsum⟩
-  let law (P : PMF X) := mkLaw (fun h ℓ ↦ mvstatProb_nonneg L P h {ℓ})
-    (fun h ↦ sum_mvstatProb_singleton L P h)
-  let truncated := mkLaw (K := truncKernel 𝒟₀ D D' κ)
+  let law (P : PMF X) := alg.transcriptLaw (fun h ℓ ↦ mvstatProb L P h {ℓ})
+    (fun h ℓ ↦ mvstatProb_nonneg L P h {ℓ}) (fun h ↦ sum_mvstatProb_singleton L P h)
+  let truncated := alg.transcriptLaw (truncKernel 𝒟₀ D D' κ)
     (fun h ℓ ↦ by dsimp only [truncKernel]; split_ifs <;> apply mvstatProb_nonneg)
     (fun h ↦ by dsimp only [truncKernel]; split_ifs <;> apply sum_mvstatProb_singleton)
   let accept := {y | alg.eval y = true}
   let bad := {y | alg.hitsBad 𝒟₀ D D' κ y = true}
-  have haccept (P : PMF X) : alg.acceptProb P = ((law P).toOuterMeasure accept).toReal := by
-    rw [DetOneMStatAlg.acceptProb_eq_sum_transcriptProb]
-    simp only [law, mkLaw, accept, toOuterMeasure_apply_toReal, Set.mem_ofPred_eq,
-      ofRealWeights_toReal]
   have hBC := DetOneMStatAlg.bhattacharyya_ge (K₁ := truncKernel 𝒟₀ D D' κ)
     (c := 1 - (1 / 2 : ℝ) * (L : ℝ) * κ ^ 2)
     (fun h ℓ ↦ by dsimp only [truncKernel]; split_ifs <;> apply mvstatProb_nonneg)
@@ -381,22 +392,22 @@ private theorem DetOneMStatAlg.abs_acceptProb_sub_le_of_small {X : Type*} [Finty
     rw [hellingerDist_eq_sqrt_one_sub_bhattacharyya,
       ← Real.sqrt_mul (by norm_num : 0 ≤ (2 : ℝ)), bhattacharyya_eq_sum]
     apply Real.sqrt_le_sqrt
-    simp only [truncated, law, mkLaw, ofRealWeights_toReal]
+    simp only [truncated, law, DetOneMStatAlg.transcriptLaw, ofRealWeights_toReal]
     linarith only [hBC, hbern]
   have hclose : CloseTo truncated (law D') (truncated.toOuterMeasure bad) := by
     apply CloseTo.of_le_off_event
     intro y hy
-    simp only [truncated, law, mkLaw, ofRealWeights_apply]
+    simp only [truncated, law, DetOneMStatAlg.transcriptLaw, ofRealWeights_apply]
     rw [DetOneMStatAlg.transcriptProb_eq_of_not_hitsBad 𝒟₀ D D' κ alg y hy]
   rw [← ENNReal.ofReal_toReal (toOuterMeasure_ne_top truncated bad)] at hclose
-  rw [haccept D', haccept D]
+  rw [alg.acceptProb_eq_toOuterMeasure D', alg.acceptProb_eq_toOuterMeasure D]
   refine (abs_sub_le _ (truncated.toOuterMeasure accept).toReal _).trans ?_
   have hacc := (abs_toOuterMeasure_toReal_sub_le_dist truncated (law D) accept).trans htv
   have hbad := (le_abs_self _).trans
     ((abs_toOuterMeasure_toReal_sub_le_dist truncated (law D) bad).trans htv)
   have hbad_eq : ((law D).toOuterMeasure bad).toReal = alg.hitsBadProb 𝒟₀ D D' κ := by
-    simp only [law, bad, mkLaw, DetOneMStatAlg.hitsBadProb, toOuterMeasure_apply_toReal,
-      Set.mem_ofPred_eq, ofRealWeights_toReal]
+    simp only [law, bad, DetOneMStatAlg.transcriptLaw, DetOneMStatAlg.hitsBadProb,
+      toOuterMeasure_apply_toReal, Set.mem_ofPred_eq, ofRealWeights_toReal]
   linarith only [hacc, hbad, hbad_eq, hclose.symm.abs_toReal_sub_le ENNReal.toReal_nonneg accept]
 
 /-- Per-tree average distinguishing advantage bound for `1-MSTAT(L)`:
@@ -431,13 +442,7 @@ private theorem DetOneMStatAlg.avg_acceptProb_sub_le {X : Type*} [Fintype X] {L 
     have hle1 : (∑ D' ∈ 𝒟₀, |alg.acceptProb D' - alg.acceptProb D|) / (𝒟₀.card : ℝ) ≤ 1 := by
       rw [div_le_one hD0pos]
       have hprob01 (P : PMF X) : 0 ≤ alg.acceptProb P ∧ alg.acceptProb P ≤ 1 := by
-        let law := ofRealWeights (w := alg.transcriptProb (fun h ℓ ↦ mvstatProb L P h {ℓ}))
-          ⟨alg.transcriptProb_nonneg (fun h ℓ ↦ mvstatProb_nonneg L P h {ℓ}),
-           alg.sum_transcriptProb (fun h ↦ sum_mvstatProb_singleton L P h)⟩
-        have heq : alg.acceptProb P = (law.toOuterMeasure {y | alg.eval y = true}).toReal := by
-          rw [DetOneMStatAlg.acceptProb_eq_sum_transcriptProb]
-          simp only [law, toOuterMeasure_apply_toReal, Set.mem_ofPred_eq, ofRealWeights_toReal]
-        rw [heq]
+        rw [alg.acceptProb_eq_toOuterMeasure P]
         exact ⟨ENNReal.toReal_nonneg,
           ENNReal.toReal_le_of_le_ofReal zero_le_one
             (ENNReal.ofReal_one.symm ▸ PMF.toOuterMeasure_le_one _ _)⟩

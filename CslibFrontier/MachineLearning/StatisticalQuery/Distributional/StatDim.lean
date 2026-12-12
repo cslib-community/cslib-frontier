@@ -8,13 +8,10 @@ module
 -- upstream: candidate
 public import CslibFrontier.Probability.PMF.RealExpect
 public import Mathlib.Data.ENat.Lattice
-public import Mathlib.Analysis.Real.Sqrt
 
 import CslibFrontier.Probability.PMF.Map
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Distributional Statistical Dimension and `MVSTAT` Event Probabilities
@@ -33,8 +30,8 @@ bad-set cardinality bounds used by both the `MVSTAT` and `1-MSTAT` lower bounds.
   dimension in `ℕ∞`.
 * `Cslib.MachineLearning.StatisticalQuery.mvstatProb`: subset-event probability
   $\Pr_{x \sim D}[h(x) \in Z]$ for an $L$-valued query $h : X \to \mathrm{Fin}\,L$.
-* `Cslib.MachineLearning.StatisticalQuery.binBadSet`, `queryBadSet`: per-bin and per-query bad sets
-  of distributions whose bin probabilities deviate by more than $\kappa \sqrt{p_\ell}$.
+* `Cslib.MachineLearning.StatisticalQuery.queryBadSet`: per-query bad set of distributions
+  whose bin probabilities deviate by more than $\kappa \sqrt{p_\ell}$.
 
 ## Main results
 
@@ -42,7 +39,7 @@ bad-set cardinality bounds used by both the `MVSTAT` and `1-MSTAT` lower bounds.
   `support_subset_of_discNorm_le_ofReal`: finiteness characterization of `discNorm`.
 * `Cslib.MachineLearning.StatisticalQuery.le_statDim_of_hasStatDimAtLeast`,
   `hasStatDimAtLeast_of_le_statDim`: characterization of `statDim`.
-* `Cslib.MachineLearning.StatisticalQuery.card_binBadSet_lt`, `card_queryBadSet_le`,
+* `Cslib.MachineLearning.StatisticalQuery.card_queryBadSet_le`,
   `abs_mvstatProb_sub_le_of_notMem_bad`: bad-set size bounds under `HasStatDimAtLeast`.
 -/
 
@@ -73,13 +70,6 @@ theorem pmfL2Norm_sq {X : Type*} [Fintype X] (D : PMF X) (h : X → ℝ) :
 theorem pmfL2Norm_eq_one_iff {X : Type*} [Fintype X] (D : PMF X) (h : X → ℝ) :
     pmfL2Norm D h = 1 ↔ PMF.expect D (fun x ↦ h x ^ 2) = 1 :=
   PMF.l2Norm_eq_one_iff D h
-
-/-- Expectation of a scaled indicator function under a finite distribution. -/
-theorem pmfExpect_ite_const {X : Type*} [Fintype X] (D : PMF X) (p : X → Prop) [DecidablePred p]
-    (c : ℝ) :
-    PMF.expect D (fun x ↦ if p x then c else 0) =
-      (∑ x : X, if p x then (D x).toReal else 0) * c :=
-  PMF.expect_ite_const D p c
 
 /-- Average distinguishing bias $\mathbb{E}_{D' \sim \mathcal{D}}[|\mathbb{E}_{D'}[h] -
 \mathbb{E}_D[h]|]$ for a finite family $\mathcal{D}$ of distributions. -/
@@ -301,7 +291,7 @@ theorem mvstatProb_eq_zero_of_support {X : Type*} [Fintype X] {L : ℕ} {D D' : 
 open Classical in
 /-- For a single query `h : X → Fin L` and bin `ℓ`, the set of distributions in `𝒟₀` where
 $|p'_\ell - p_\ell| > \kappa \sqrt{p_\ell}$. -/
-noncomputable def binBadSet {X : Type*} [Fintype X] {L : ℕ} (𝒟₀ : Finset (PMF X))
+private noncomputable def binBadSet {X : Type*} [Fintype X] {L : ℕ} (𝒟₀ : Finset (PMF X))
     (D : PMF X) (κ : ℝ) (h : X → Fin L) (ℓ : Fin L) : Finset (PMF X) :=
   𝒟₀.filter fun D' ↦
     0 < mvstatProb L D h {ℓ} ∧
@@ -315,7 +305,7 @@ noncomputable def queryBadSet {X : Type*} [Fintype X] {L : ℕ} (𝒟₀ : Finse
   Finset.univ.biUnion fun ℓ : Fin L ↦ binBadSet 𝒟₀ D κ h ℓ
 
 /-- Each per-bin bad set `binBadSet 𝒟₀ D κ h ℓ` has size strictly less than `|𝒟₀| / d`. -/
-theorem card_binBadSet_lt {X : Type*} [Fintype X] {L : ℕ}
+private theorem card_binBadSet_lt {X : Type*} [Fintype X] {L : ℕ}
     {𝒟₀ : Finset (PMF X)} {D : PMF X} {κ : ℝ} {d : ℕ}
     (hκ : 0 ≤ κ) (hd1 : 1 ≤ d) (h𝒟₀ne : 𝒟₀.Nonempty)
     (hsd : ∀ 𝒟' : Finset (PMF X), 𝒟' ⊆ 𝒟₀ → 𝒟'.Nonempty →
@@ -324,12 +314,12 @@ theorem card_binBadSet_lt {X : Type*} [Fintype X] {L : ℕ}
     ((binBadSet 𝒟₀ D κ h ℓ).card : ℝ) < (𝒟₀.card : ℝ) / (d : ℝ) := by
   classical
   set B := binBadSet 𝒟₀ D κ h ℓ
-  by_contra hge; push Not at hge
+  by_contra! hge
   have hpos : (0 : ℝ) < (𝒟₀.card : ℝ) / (d : ℝ) :=
     div_pos (Nat.cast_pos.mpr h𝒟₀ne.card_pos) (Nat.cast_pos.mpr (by omega))
-  have hBne : B.Nonempty := Finset.card_pos.mp <| by
-    by_contra h0; have : B.card = 0 := by omega
-    rw [this, Nat.cast_zero] at hge; linarith
+  have hBne : B.Nonempty := Finset.card_pos.mp <| Nat.pos_of_ne_zero fun h0 ↦ by
+    rw [h0, Nat.cast_zero] at hge
+    linarith
   have hBsub : B ⊆ 𝒟₀ := fun _ hD' ↦ (Finset.mem_filter.mp hD').1
   have ⟨D₁, hD₁⟩ := hBne
   have hp_pos : 0 < mvstatProb L D h {ℓ} := (Finset.mem_filter.mp hD₁).2.1
@@ -344,7 +334,8 @@ theorem card_binBadSet_lt {X : Type*} [Fintype X] {L : ℕ}
     (discNorm_le_ofReal_iff hκ).mp (hsd B hBsub hBne hge) g hgnorm
   have hexp (P : PMF X) :
       PMF.expect P g = mvstatProb L P h {ℓ} / Real.sqrt (mvstatProb L D h {ℓ}) := by
-    rw [PMF.expect_ite_const, div_eq_mul_inv]; simp [mvstatProb]
+    rw [PMF.expect_ite_const, div_eq_mul_inv]
+    simp [mvstatProb]
   have hstrict : κ < avgAbsDiff B D g := by
     rw [lt_avgAbsDiff_iff hBne, ← mul_comm (B.card : ℝ), ← nsmul_eq_mul, ← Finset.sum_const]
     refine Finset.sum_lt_sum_of_nonempty hBne fun D' hD' ↦ ?_
@@ -384,7 +375,7 @@ theorem abs_mvstatProb_sub_le_of_notMem_bad {X : Type*} [Fintype X] {L : ℕ}
   · simp [hp0, mvstatProb_eq_zero_of_support hsupp h {ℓ} hp0]
   · have hp_pos : 0 < mvstatProb L D h {ℓ} :=
       lt_of_le_of_ne (mvstatProb_nonneg L D h {ℓ}) (Ne.symm hp0)
-    by_contra hgt; push Not at hgt
+    by_contra! hgt
     exact hnot_ℓ (Finset.mem_filter.mpr ⟨hD', hp_pos, hgt⟩)
 
 end Cslib.MachineLearning.StatisticalQuery

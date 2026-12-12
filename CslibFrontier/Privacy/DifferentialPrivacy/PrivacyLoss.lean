@@ -58,25 +58,22 @@ private theorem mul_div_rpow_add_le {E t P Q : ℝ} (hE : 1 < E) (ht : 0 ≤ t) 
     (hQ : 0 < Q) (hPQ : P ≤ E * Q) (hQP : Q ≤ E * P) :
     P * (P / Q) ^ t + (E ^ t - (E ^ t)⁻¹) / (E - E⁻¹) * Q ≤
       (E * E ^ t - (E * E ^ t)⁻¹) / (E - E⁻¹) * P := by
-  have hE0 : 0 < E := by linarith
-  have hEinv : E⁻¹ < E := (inv_lt_one_of_one_lt₀ hE).trans hE
-  have hD : 0 < E - E⁻¹ := sub_pos.mpr hEinv
-  have hw0 : 0 < P / Q := div_pos hP hQ
-  have hwle : P / Q ≤ E := (div_le_iff₀ hQ).2 hPQ
-  have hwge : E⁻¹ ≤ P / Q := (le_div_iff₀ hQ).2 ((inv_mul_le_iff₀ hE0).2 hQP)
-  have ha : 0 ≤ (E - P / Q) / (E - E⁻¹) := div_nonneg (by linarith) hD.le
-  have hb : 0 ≤ (P / Q - E⁻¹) / (E - E⁻¹) := div_nonneg (by linarith) hD.le
+  have hE0 : 0 < E := zero_lt_one.trans hE
+  have hD : 0 < E - E⁻¹ := sub_pos.mpr ((inv_lt_one_of_one_lt₀ hE).trans hE)
+  have ha : 0 ≤ (E - P / Q) / (E - E⁻¹) :=
+    div_nonneg (sub_nonneg.mpr ((div_le_iff₀ hQ).2 hPQ)) hD.le
+  have hb : 0 ≤ (P / Q - E⁻¹) / (E - E⁻¹) :=
+    div_nonneg (sub_nonneg.mpr ((le_div_iff₀ hQ).2 ((inv_mul_le_iff₀ hE0).2 hQP))) hD.le
   have hab : (E - P / Q) / (E - E⁻¹) + (P / Q - E⁻¹) / (E - E⁻¹) = 1 := by
     rw [← add_div, div_eq_one_iff_eq hD.ne']
     ring
-  have hconv := (convexOn_rpow (p := 1 + t) (by linarith)).2
-    (Set.mem_Ici.mpr (inv_pos.mpr hE0).le) (Set.mem_Ici.mpr hE0.le) ha hb hab
   have hcomb : (E - P / Q) / (E - E⁻¹) * E⁻¹ + (P / Q - E⁻¹) / (E - E⁻¹) * E = P / Q := by
     rw [div_mul_eq_mul_div, div_mul_eq_mul_div, ← add_div, div_eq_iff hD.ne']
     ring
-  simp only [smul_eq_mul] at hconv
-  rw [hcomb, Real.rpow_add hw0, Real.rpow_one, Real.rpow_add (inv_pos.mpr hE0),
-    Real.rpow_one, Real.rpow_add hE0, Real.rpow_one, Real.inv_rpow hE0.le] at hconv
+  have hconv := (convexOn_rpow (p := 1 + t) (by linarith)).2
+    (Set.mem_Ici.mpr (inv_pos.mpr hE0).le) (Set.mem_Ici.mpr hE0.le) ha hb hab
+  simp only [smul_eq_mul, hcomb, Real.rpow_add (div_pos hP hQ), Real.rpow_add (inv_pos.mpr hE0),
+    Real.rpow_add hE0, Real.rpow_one, Real.inv_rpow hE0.le] at hconv
   rw [show P * (P / Q) ^ t = Q * (P / Q * (P / Q) ^ t) by field_simp]
   calc Q * (P / Q * (P / Q) ^ t) + (E ^ t - (E ^ t)⁻¹) / (E - E⁻¹) * Q
       ≤ Q * ((E - P / Q) / (E - E⁻¹) * (E⁻¹ * (E ^ t)⁻¹) +
@@ -87,49 +84,6 @@ private theorem mul_div_rpow_add_le {E t P Q : ℝ} (hE : 1 < E) (ht : 0 ≤ t) 
         have hD0 : D ≠ 0 := hD.ne'
         field_simp
         ring
-
-/-- Difference of the chord coefficients equals `cosh (ε t) + tanh (ε / 2) · sinh (ε t)`. -/
-private theorem chord_sub_eq_cosh_add_tanh_sinh {ε t : ℝ} (hε : 0 < ε) :
-    let E := Real.exp ε
-    (E * E ^ t - (E * E ^ t)⁻¹) / (E - E⁻¹) - (E ^ t - (E ^ t)⁻¹) / (E - E⁻¹) =
-      Real.cosh (ε * t) + Real.tanh (ε / 2) * Real.sinh (ε * t) := by
-  intro E
-  have hE : 1 < E := Real.one_lt_exp_iff.mpr hε
-  have hD : 0 < E - E⁻¹ := sub_pos.mpr ((inv_lt_one_of_one_lt₀ hE).trans hE)
-  have hE1 : E + 1 ≠ 0 := by positivity
-  rw [Real.tanh_half_eq_exp_sub_one_div, Real.cosh_eq, Real.sinh_eq, Real.exp_neg, Real.exp_mul,
-    ← sub_div, div_eq_iff hD.ne']
-  field_simp
-  ring
-
-/-- `ℝ≥0∞` pointwise lift of the chord bound for likelihood ratios in `[e^{-ε}, e^ε]`. -/
-private theorem mul_div_rpow_add_le_ennreal {ε t : ℝ} (hε : 0 < ε) (ht : 0 ≤ t) {p q : ℝ≥0∞}
-    (hpq : p ≤ ENNReal.ofReal (Real.exp ε) * q) (hqp : q ≤ ENNReal.ofReal (Real.exp ε) * p)
-    (hq : q ≠ ⊤) :
-    let E := Real.exp ε
-    p * (p / q) ^ t + ENNReal.ofReal ((E ^ t - (E ^ t)⁻¹) / (E - E⁻¹)) * q ≤
-      ENNReal.ofReal ((E * E ^ t - (E * E ^ t)⁻¹) / (E - E⁻¹)) * p := by
-  intro E
-  rcases eq_or_ne q 0 with rfl | hq0
-  · have hp0 : p = 0 := by simpa using hpq
-    simp [hp0]
-  have hp0 : p ≠ 0 := fun hp0 => hq0 (by simpa [hp0] using hqp)
-  have hp : p ≠ ⊤ := ne_top_of_le_ne_top (ENNReal.mul_ne_top ENNReal.ofReal_ne_top hq) hpq
-  have hE : 1 < E := Real.one_lt_exp_iff.mpr hε
-  have hD : 0 < E - E⁻¹ := sub_pos.mpr ((inv_lt_one_of_one_lt₀ hE).trans hE)
-  have hF1 : 1 ≤ E ^ t := Real.one_le_rpow hE.le ht
-  have hEF1 : 1 ≤ E * E ^ t := one_le_mul_of_one_le_of_one_le hE.le hF1
-  have hY : 0 ≤ (E ^ t - (E ^ t)⁻¹) / (E - E⁻¹) :=
-    div_nonneg (sub_nonneg.mpr ((inv_le_one_of_one_le₀ hF1).trans hF1)) hD.le
-  have hA : 0 ≤ (E * E ^ t - (E * E ^ t)⁻¹) / (E - E⁻¹) :=
-    div_nonneg (sub_nonneg.mpr ((inv_le_one_of_one_le₀ hEF1).trans hEF1)) hD.le
-  have hP : 0 < p.toReal := by ennreal_to_real using pos_iff_ne_zero.mpr hp0
-  have hQ : 0 < q.toReal := by ennreal_to_real using pos_iff_ne_zero.mpr hq0
-  have hPQ : p.toReal ≤ E * q.toReal := by ennreal_to_real using hpq
-  have hQP : q.toReal ≤ E * p.toReal := by ennreal_to_real using hqp
-  have hdiv : (p / q) ^ t ≠ ⊤ := ENNReal.rpow_ne_top_of_nonneg ht (ENNReal.div_ne_top hp hq0)
-  have hreal := mul_div_rpow_add_le hE ht hP hQ hPQ hQP
-  ennreal_to_real using hreal
 
 end Chord
 
@@ -150,30 +104,42 @@ theorem renyiMoment_le_of_le_mul {p q : R → ℝ≥0∞} {ε α : ℝ} (hε : 0
   have ht : 0 ≤ t := sub_nonneg.mpr hα
   have hq : ∀ r, q r ≠ ⊤ := ne_top_of_tsum_ne_top hfin
   rcases hε.eq_or_lt with rfl | hε
-  · have heq : ∀ r, p r = q r := fun r =>
-      le_antisymm (by simpa using hpq r) (by simpa using hqp r)
-    simp only [zero_mul, Real.cosh_zero, Real.sinh_zero, mul_zero, add_zero, ENNReal.ofReal_one,
+  · simp only [zero_mul, Real.cosh_zero, Real.sinh_zero, mul_zero, add_zero, ENNReal.ofReal_one,
       one_mul, Probability.renyiMoment]
     refine tsum_le_tsum fun r => ?_
-    rw [heq r]
+    rw [show p r = q r from le_antisymm (by simpa using hpq r) (by simpa using hqp r)]
     rcases eq_or_ne (q r) 0 with h0 | h0
     · simp [h0]
     · rw [ENNReal.div_self h0 (hq r), ENNReal.one_rpow, mul_one]
   set E := Real.exp ε
   have hE : 1 < E := Real.one_lt_exp_iff.mpr hε
   have hD : 0 < E - E⁻¹ := sub_pos.mpr ((inv_lt_one_of_one_lt₀ hE).trans hE)
+  have hF1 : 1 ≤ E ^ t := Real.one_le_rpow hE.le ht
+  have hEF1 : 1 ≤ E * E ^ t := one_le_mul_of_one_le_of_one_le hE.le hF1
   set Y := (E ^ t - (E ^ t)⁻¹) / (E - E⁻¹)
   set A := (E * E ^ t - (E * E ^ t)⁻¹) / (E - E⁻¹)
-  have hF1 : 1 ≤ E ^ t := Real.one_le_rpow hE.le ht
   have hY : 0 ≤ Y := div_nonneg (sub_nonneg.mpr ((inv_le_one_of_one_le₀ hF1).trans hF1)) hD.le
+  have hA : 0 ≤ A := div_nonneg (sub_nonneg.mpr ((inv_le_one_of_one_le₀ hEF1).trans hEF1)) hD.le
+  have hpt (r : R) : p r * (p r / q r) ^ t + ENNReal.ofReal Y * q r ≤ ENNReal.ofReal A * p r := by
+    rcases eq_or_ne (q r) 0 with hq0 | hq0
+    · have hp0 : p r = 0 := by simpa [hq0] using hpq r
+      simp [hp0, hq0]
+    have hp0 : p r ≠ 0 := fun hp0 => hq0 (by simpa [hp0] using hqp r)
+    have hp : p r ≠ ⊤ :=
+      ne_top_of_le_ne_top (ENNReal.mul_ne_top ENNReal.ofReal_ne_top (hq r)) (hpq r)
+    have hdiv : (p r / q r) ^ t ≠ ⊤ :=
+      ENNReal.rpow_ne_top_of_nonneg ht (ENNReal.div_ne_top hp hq0)
+    have hreal := mul_div_rpow_add_le hE ht (by ennreal_to_real using pos_iff_ne_zero.mpr hp0)
+      (by ennreal_to_real using pos_iff_ne_zero.mpr hq0)
+      (by ennreal_to_real using hpq r) (by ennreal_to_real using hqp r)
+    ennreal_to_real using hreal
   have hsum' : Probability.renyiMoment α p q + ENNReal.ofReal Y * ∑' r, p r ≤
       ENNReal.ofReal A * ∑' r, p r :=
     calc Probability.renyiMoment α p q + ENNReal.ofReal Y * ∑' r, p r
         ≤ Probability.renyiMoment α p q + ENNReal.ofReal Y * ∑' r, q r := by gcongr
       _ = ∑' r, (p r * (p r / q r) ^ t + ENNReal.ofReal Y * q r) := by
           rw [Probability.renyiMoment, ← ENNReal.tsum_mul_left, ← tsum_add]
-      _ ≤ ∑' r, ENNReal.ofReal A * p r :=
-          tsum_le_tsum fun r => mul_div_rpow_add_le_ennreal hε ht (hpq r) (hqp r) (hq r)
+      _ ≤ ∑' r, ENNReal.ofReal A * p r := tsum_le_tsum hpt
       _ = ENNReal.ofReal A * ∑' r, p r := ENNReal.tsum_mul_left
   have hfinp : ∑' r, p r ≠ ⊤ := ne_top_of_le_ne_top hfin hsum
   calc Probability.renyiMoment α p q
@@ -181,7 +147,14 @@ theorem renyiMoment_le_of_le_mul {p q : R → ℝ≥0∞} {ε α : ℝ} (hε : 0
         ENNReal.le_sub_of_add_le_right (ENNReal.mul_ne_top ENNReal.ofReal_ne_top hfinp) hsum'
     _ = ENNReal.ofReal (A - Y) * ∑' r, p r := by
         rw [ENNReal.ofReal_sub _ hY, ENNReal.sub_mul fun _ _ => hfinp]
-    _ = _ := by rw [chord_sub_eq_cosh_add_tanh_sinh hε]
+    _ = _ := by
+        congr 2
+        dsimp only [A, Y]
+        have hE1 : E + 1 ≠ 0 := by linarith
+        rw [Real.tanh_half_eq_exp_sub_one_div, Real.cosh_eq, Real.sinh_eq, Real.exp_neg,
+          Real.exp_mul, ← sub_div, div_eq_iff hD.ne']
+        field_simp
+        ring
 
 /-- The Rényi moment bound in exponential form: with `s = ε (α - 1)`,
 `renyiMoment α p q ≤ exp (tanh (ε / 2) · s + s² / 2) · ∑ p`. -/
