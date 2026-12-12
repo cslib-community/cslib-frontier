@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Mayank Rathee
 import CslibFrontier.Crypto.Protocols.PIR.Collusion
 import CslibFrontier.Crypto.Protocols.PIR.Cube
 import CslibFrontier.Crypto.Protocols.PIR.Shamir
+import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Probability.PMF.Map
 import Mathlib.Tactic.NormNum
 
@@ -87,10 +88,10 @@ private instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
 private def params2_3 : Shamir.Params (ZMod 5) (Fin 3) :=
-  zmodShamirParams (t := 2) (k := 3) (p := 5) (by decide) (by decide)
+  Shamir.zmodShamirParams (t := 2) (k := 3) (p := 5) (by decide) (by decide)
 
 private def params1_3 : Shamir.Params (ZMod 5) (Fin 3) :=
-  zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
+  Shamir.zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
 
 example : (shamir (Fin 4) params2_3).IsCorrect ∧ (shamir (Fin 4) params2_3).IsTPrivate 2 :=
   ⟨isCorrect_shamir params2_3, isTPrivate_shamir params2_3⟩

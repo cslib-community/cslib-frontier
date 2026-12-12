@@ -7,22 +7,24 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
-public import CslibFrontier.Crypto.Protocols.Threshold.BLS
+public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman
 public import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
+import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
+import CslibFrontier.Crypto.Protocols.Threshold.BLS
 import CslibFrontier.Crypto.Protocols.Threshold.DKG
-import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -32,7 +34,7 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
+import Mathlib.Data.List.GetD
 
 /-!
 # Asymptotic Static-Corruption Threshold BLS EUF-CMA Security from Co-CDH
@@ -41,9 +43,11 @@ This module provides a computable, uniform strict oracle-PPT word-level reductio
 (`threshToSingleBLSWordForger`, certified by `isOraclePPT_threshToSingleBLSWordForger`) and an
 asymptotic static-corruption unforgeability step (`CoCDH.staticThreshBLSEUFCMA`) for threshold BLS
 signatures in the random-oracle model under `PrimeOrderGroupFamily.CoCDH`, reusing
-`PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme` (`Pairing.BLSSecurity`) and
-`PrimeOrderGroupFamily.lagrangeWeightNat` (`DiscreteLog.Interpolation`) with zero new hardness
-assumptions.
+`Shamir.zmodShamirParams` (`Shamir.Linear`), `PrimeOrderGroupFamily.polyMulLinear`
+(`DiffieHellman.ModPoly`), `PrimeOrderGroupFamily.dotProductNat` (`DiscreteLog.WordArithmetic`),
+`PrimeOrderGroupFamily.lagrangeWeightNat` (`DiscreteLog.Interpolation`), and
+`PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme` (`Pairing.BLSSecurity`) with zero new
+hardness assumptions.
 
 ## Scope and remaining gaps vs. full Theorems 22.4–22.5 (tracked under #5684 and #5293)
 
@@ -66,15 +70,15 @@ This is a **static-corruption, trusted-dealer, per-message-freshness asymptotic 
 1. **Polynomial-time Lagrange interpolation (`lagrangeBasisCoeffsNat`, `simCommitWords`,
    `simPartialSigWord`):** computes both the Feldman monomial-commitment interpolation coefficients
    and partial-signature interpolation weights modulo `q = P.G₀.order d` in polynomial time using
-   pure `ℕ` modular arithmetic and `PrimeOrderGroupFamily.extractNat` / `lagrangeWeightNat`,
-   reducing each simulated commitment and partial signature to two scalar multiplications and one
-   group addition.
+   `PrimeOrderGroupFamily.polyMulLinear`, `PrimeOrderGroupFamily.negModNat`,
+   `PrimeOrderGroupFamily.dotProductNat`, `PrimeOrderGroupFamily.extractNat`, and
+   `PrimeOrderGroupFamily.lagrangeWeightNat`, reducing each simulated commitment and partial
+   signature to two scalar multiplications and one group addition.
 2. **Uniform strict oracle-PPT reduction (`threshToSingleBLSWordForger`,
-   `isOraclePPT_threshToSingleBLSWordForger`):** extends `cfg.corrupt n` computably to `t` parties
-   (`extendCorruptList`), samples `t` shares via `OracleComp.replicate t (P.G₀.sampleExp n d)`,
-   interpolates the `t + 1` Feldman commitment words from the single-signer BLS challenge `pk`, and
-   runs the threshold forger via stateless open oracle substitution
-   (`IsOraclePPTOn.isOraclePPTOn_simulate`).
+   `isOraclePPT_threshToSingleBLSWordForger`):** extends `cfg.corrupt n` computably to `t` parties,
+   samples `t` shares via `OracleComp.replicate t (P.G₀.sampleExp n d)`, interpolates the `t + 1`
+   Feldman commitment words from the single-signer BLS challenge `pk`, and runs the threshold
+   forger via stateless open oracle substitution (`IsOraclePPTOn.isOraclePPTOn_simulate`).
 3. **Concrete game-hop bound and asymptotic security
    (`succProbability_wordThreshBLSEufCmaGame_le_bls`, `CoCDH.staticThreshBLSEUFCMA`):** replacing
    the `t` `sampleExp` tail draws and `t` `sampleExp` simulated share draws by exact uniform draws
@@ -82,17 +86,15 @@ This is a **static-corruption, trusted-dealer, per-message-freshness asymptotic 
    `(2 * cfg.threshold n) / 2 ^ n`, while the exact-uniform middle games coincide by
    `Shamir.uniformOfFintype_map_restrict_share`. Applying
    `PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme` yields `StaticThreshBLSEUFCMA`.
-4. **Exact law bridge to typed `threshToSingleBLSForger` (`savedCoinThreshForger`,
-   `runWith_threshToSingleBLSWordForger_eq_typed`):** equates the native single-signer BLS execution
-   of `threshToSingleBLSWordForger` at every secret key `α` with the typed reduction
-   `threshToSingleBLSForger` instantiated at the `sampleExp` share law and `savedCoinThreshForger`.
+4. **Private exact-law bridge to typed `threshToSingleBLSForger`:** equates the native
+   single-signer BLS execution of `threshToSingleBLSWordForger` at every secret key `α` with the
+   typed reduction `threshToSingleBLSForger` instantiated at the `sampleExp` share law for every
+   saved-coin machine realizing `A` on supported `(cfg, n)` inputs.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Threshold.BLS.ThreshBLSSchedule`,
-  `Cslib.Crypto.Protocols.Threshold.BLS.canonShamirParams`,
-  `Cslib.Crypto.Protocols.Threshold.BLS.extendCorruptList`: deterministic polynomial-time parameter
-  schedule, canonical `Fin N` Shamir parameters, and computable coalition extension.
+* `Cslib.Crypto.Protocols.Threshold.BLS.ThreshBLSSchedule`: deterministic polynomial-time parameter
+  schedule.
 * `Cslib.Crypto.Protocols.Threshold.BLS.ThreshBLSPublicInput`,
   `Cslib.Crypto.Protocols.Threshold.BLS.encThreshBLSPublicInput`,
   `Cslib.Crypto.Protocols.Threshold.BLS.ThreshBLSOracleOp`,
@@ -101,10 +103,10 @@ This is a **static-corruption, trusted-dealer, per-message-freshness asymptotic 
   `Cslib.Crypto.Protocols.Threshold.BLS.wordThreshBLSEufCmaGame`,
   `Cslib.Crypto.Protocols.Threshold.BLS.StaticThreshBLSEUFCMA`: word-level static-corruption
   threshold BLS EUF-CMA game and asymptotic security predicate.
-* `Cslib.Crypto.Protocols.Threshold.BLS.threshToSingleBLSWordForger`: explicit uniform strict
-  oracle-PPT reduction from static-corruption threshold BLS to single-signer native BLS.
-* `Cslib.Crypto.Protocols.Threshold.BLS.savedCoinThreshForger`: explicit-coin typed adapter for
-  machine-realized threshold BLS forgers.
+* `Cslib.Crypto.Protocols.Threshold.BLS.threshReplyCap`,
+  `Cslib.Crypto.Protocols.Threshold.BLS.threshToSingleBLSWordForger`: reply-length cap and explicit
+  uniform strict oracle-PPT reduction from static-corruption threshold BLS to single-signer native
+  BLS.
 
 ## Main results
 
@@ -114,8 +116,6 @@ This is a **static-corruption, trusted-dealer, per-message-freshness asymptotic 
   concrete bound `Succ_thresh ≤ Succ_BLS + (2 * threshold n) / 2 ^ n`.
 * `Cslib.Crypto.Protocols.Threshold.BLS.CoCDH.staticThreshBLSEUFCMA`: asymptotic static-corruption
   trusted-dealer threshold BLS EUF-CMA security from `PrimeOrderGroupFamily.CoCDH`.
-* `Cslib.Crypto.Protocols.Threshold.BLS.runWith_threshToSingleBLSWordForger_eq_typed`: exact
-  per-key `PMF` law equality linking `threshToSingleBLSWordForger` to `threshToSingleBLSForger`.
 
 ## References
 
@@ -137,7 +137,7 @@ open Cslib.Crypto.Protocols.SecretSharing
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
 open scoped ENNReal NNReal
 
-/-! ### Parameter schedule, canonical Shamir parameters, and coalition extension -/
+/-! ### Parameter schedule and computable coalition extension -/
 
 /-- Deterministic polynomial-time parameter schedule for static-corruption threshold BLS:
 group descriptions `description n`, party counts `numParties n`, Shamir thresholds `threshold n`,
@@ -177,30 +177,9 @@ structure ThreshBLSSchedule (P : PairingGroupFamily) where
   computableInPolyTime_corrupt :
     ComputableInPolyTime corrupt encUnary (encList encNat)
 
-/-- Canonical `Shamir.Params` on `Fin N` with evaluation points `i ↦ (i.val + 1 : ZMod q)`, valid
-whenever `t < N < q` for prime `q`. -/
-@[expose] def canonShamirParams {q : ℕ} [Fact q.Prime] (N t : ℕ) (ht : t < N) (hNq : N < q) :
-    Shamir.Params (ZMod q) (Fin N) where
-  threshold := t
-  threshold_lt_card := by simpa only [Fintype.card_fin] using ht
-  point i := (i.val + 1 : ZMod q)
-  point_injective := fun i j hij => by
-    have hi : i.val + 1 < q := by omega
-    have hj : j.val + 1 < q := by omega
-    have hval : (i.val + 1) % q = (j.val + 1) % q := by
-      simpa only [← ZMod.natCast_eq_natCast_iff', Nat.cast_add, Nat.cast_one] using hij
-    rw [Nat.mod_eq_of_lt hi, Nat.mod_eq_of_lt hj] at hval
-    exact Fin.ext (by omega)
-  point_nonzero := fun i hi => by
-    have h1 : i.val + 1 < q := by omega
-    have h0 : (i.val + 1) % q = 0 :=
-      Nat.mod_eq_zero_of_dvd ((ZMod.natCast_eq_zero_iff (i.val + 1) q).mp (by simpa using hi))
-    rw [Nat.mod_eq_of_lt h1] at h0
-    omega
-
 /-- Computably extend a duplicate-free list `corrupt` of party indices `< N` to length `t` by
 appending the first `t - corrupt.length` uncorrupted indices from `List.range N`. -/
-@[expose] def extendCorruptList (N t : ℕ) (corrupt : List ℕ) : List ℕ :=
+private def extendCorruptList (N t : ℕ) (corrupt : List ℕ) : List ℕ :=
   corrupt ++ ((List.range N).filter fun i => !corrupt.contains i).take (t - corrupt.length)
 
 private theorem extendCorruptList_nodup {N t : ℕ} {corrupt : List ℕ} (hnd : corrupt.Nodup) :
@@ -239,7 +218,7 @@ private theorem extendCorruptList_length {N t : ℕ} {corrupt : List ℕ}
   omega
 
 /-- Convert a list of party indices `< N` into a `Finset (Fin N)`. -/
-@[expose] def listToFinsetFin (N : ℕ) (l : List ℕ) : Finset (Fin N) :=
+private def listToFinsetFin (N : ℕ) (l : List ℕ) : Finset (Fin N) :=
   Finset.univ.filter fun i : Fin N => l.contains i.val
 
 private theorem mem_listToFinsetFin {N : ℕ} {l : List ℕ} {i : Fin N} :
@@ -257,12 +236,9 @@ private theorem card_listToFinsetFin {N : ℕ} {l : List ℕ} (hnd : l.Nodup)
         mem_listToFinsetFin.mpr (List.mem_toFinset.mp hx), rfl⟩)
   rw [hbij, List.toFinset_card_of_nodup hnd]
 
-/-- The corrupted coalition is a subset of its computable extension `extendCorruptList`. -/
-theorem subset_extendCorruptList_finset {N t : ℕ} (corrupt : List ℕ) :
-    listToFinsetFin N corrupt ⊆ listToFinsetFin N (extendCorruptList N t corrupt) := by
-  intro i hi
-  exact mem_listToFinsetFin.mpr
-    (List.mem_append_left _ (mem_listToFinsetFin.mp hi))
+private theorem subset_extendCorruptList_finset {N t : ℕ} (corrupt : List ℕ) :
+    listToFinsetFin N corrupt ⊆ listToFinsetFin N (extendCorruptList N t corrupt) := fun _ hi =>
+  mem_listToFinsetFin.mpr (List.mem_append_left _ (mem_listToFinsetFin.mp hi))
 
 private theorem extendCorruptList_cfg {P : PairingGroupFamily} (cfg : ThreshBLSSchedule P) (n : ℕ) :
     let jList := extendCorruptList (cfg.numParties n) (cfg.threshold n) (cfg.corrupt n)
@@ -277,185 +253,103 @@ private theorem card_extendCorruptList_finset {P : PairingGroupFamily}
     letI : Fact (P.G₀.order (cfg.description n)).Prime := ⟨P.G₀.prime_order _⟩
     (listToFinsetFin (cfg.numParties n)
       (extendCorruptList (cfg.numParties n) (cfg.threshold n) (cfg.corrupt n))).card =
-      (canonShamirParams (q := P.G₀.order (cfg.description n)) (cfg.numParties n) (cfg.threshold n)
-        (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n)).threshold := by
+      (Shamir.zmodShamirParams (cfg.threshold_lt_numParties n)
+        (cfg.numParties_lt_order n)).threshold := by
   obtain ⟨hnd, hlt, hjlen⟩ := extendCorruptList_cfg cfg n
   rw [card_listToFinsetFin hnd hlt, hjlen]
   rfl
 
 /-! ### Computable polynomial-time Lagrange basis coefficients and group interpolation -/
 
-/-- Multiply a polynomial (given as a coefficient list modulo `q`) by `(X - r)` modulo `q`. -/
-private def mulXSubMod (q : ℕ) (cs : List ℕ) (r : ℕ) : List ℕ :=
-  let negR := (q - r % q) % q
-  ((0 :: cs).zip (cs ++ [0])).map fun p => (p.1 + p.2 * negR) % q
-
-/-- Interpret a coefficient list `cs : List ℕ` as a polynomial over `ZMod q`. -/
-private noncomputable def listToPoly (q : ℕ) (cs : List ℕ) : Polynomial (ZMod q) :=
-  ∑ k ∈ Finset.range cs.length, Polynomial.C (cs.getD k 0 : ZMod q) * Polynomial.X ^ k
-
-private theorem coeff_listToPoly (q : ℕ) (cs : List ℕ) (k : ℕ) :
-    (listToPoly q cs).coeff k = (cs.getD k 0 : ZMod q) := by
-  unfold listToPoly
-  rw [Polynomial.finsetSum_coeff]
-  simp only [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow, mul_ite, mul_one, mul_zero]
-  by_cases hk : k < cs.length
-  · rw [Finset.sum_eq_single k (fun b _ hb => by simp [Ne.symm hb])
-      (fun h => absurd (Finset.mem_range.mpr hk) h)]
-    simp
-  · rw [Finset.sum_eq_zero fun b hb => by
-      have hne : k ≠ b := fun h => hk (h ▸ Finset.mem_range.mp hb)
-      simp [hne]]
-    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hk)]
-
-private theorem listToPoly_mulXSubMod {q : ℕ} [Fact q.Prime] (cs : List ℕ) (r : ℕ) :
-    listToPoly q (mulXSubMod q cs r) =
-      listToPoly q cs * (Polynomial.X - Polynomial.C (r : ZMod q)) := by
-  have hneg : (((q - r % q) % q : ℕ) : ZMod q) = -(r : ZMod q) := by
-    rw [ZMod.natCast_mod, ZMod.natCast_sub_mod_eq_neg]
-  ext k
-  rw [coeff_listToPoly, mul_sub, Polynomial.coeff_sub, Polynomial.coeff_mul_C]
-  cases k with
-  | zero =>
-    rw [Polynomial.coeff_mul_X_zero, coeff_listToPoly]
-    cases cs with
-    | nil => simp [mulXSubMod]
-    | cons c tl =>
-      simp only [mulXSubMod, List.cons_append, List.zip_cons_cons, List.map_cons,
-        List.getD_cons_zero, ZMod.natCast_mod, Nat.cast_mul, zero_add, hneg]
-      ring
-  | succ j =>
-    rw [Polynomial.coeff_mul_X, coeff_listToPoly, coeff_listToPoly]
-    have hlen : (mulXSubMod q cs r).length = cs.length + 1 := by
-      simp [mulXSubMod]
-    by_cases hj : j < cs.length
-    · have hj1 : j + 1 < (mulXSubMod q cs r).length := by omega
-      have hzip : ((0 :: cs).zip (cs ++ [0]))[j + 1]'(by simp; omega) =
-          (cs[j], (cs ++ [0])[j + 1]'(by simp; omega)) := by
-        simp [List.getElem_zip]
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj1, Option.getD_some,
-        List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, Option.getD_some]
-      simp only [mulXSubMod, List.getElem_map, hzip, ZMod.natCast_mod, Nat.cast_add,
-        Nat.cast_mul, hneg]
-      by_cases hj' : j + 1 < cs.length
-      · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj', Option.getD_some,
-          List.getElem_append_left hj']
-        ring
-      · have hjeq : j + 1 = cs.length := by omega
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega : cs.length ≤ j + 1),
-          Option.getD_none, List.getElem_append_right (by omega : cs.length ≤ j + 1)]
-        simp [hjeq]
-    · have hnot1 : ¬ j + 1 < (mulXSubMod q cs r).length := by omega
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hnot1),
-        List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hj),
-        List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega : cs.length ≤ j + 1)]
-      simp
-
 /-- Monic numerator polynomial `∏_{y ∈ nodes, y ≢ x (mod q)} (X - y)` as a coefficient list
-modulo `q`. -/
+modulo `q`, built with `PrimeOrderGroupFamily.polyMulLinear` and `negModNat`. -/
 private def lagrangeBasisNumMod (q : ℕ) (nodes : List ℕ) (x : ℕ) : List ℕ :=
-  nodes.foldl (fun cs y => if y % q = x % q then cs else mulXSubMod q cs y) [1 % q]
+  ((nodes.filter fun y => !(y % q == x % q)).map (PrimeOrderGroupFamily.negModNat q)).foldl
+    (fun cs c => PrimeOrderGroupFamily.polyMulLinear q c cs) [1 % q]
 
 /-- Inverse denominator `∏_{y ∈ nodes, y ≢ x (mod q)} (x - y)⁻¹` modulo `q`. -/
 private def lagrangeBasisInvDenomMod (q : ℕ) (nodes : List ℕ) (x : ℕ) : ℕ :=
-  nodes.foldl
-    (fun acc y =>
-      if y % q = x % q then acc else acc * PrimeOrderGroupFamily.extractNat q x 1 y 0 % q)
-    1
+  (nodes.filter fun y => !(y % q == x % q)).foldl
+    (fun acc y => acc * PrimeOrderGroupFamily.extractNat q x 1 y 0 % q) 1
 
 /-- Coefficient list modulo `q` of the Lagrange basis polynomial of node `x` among `nodes`. -/
 private def lagrangeBasisCoeffsNat (q : ℕ) (nodes : List ℕ) (x : ℕ) : List ℕ :=
   let inv := lagrangeBasisInvDenomMod q nodes x
   (lagrangeBasisNumMod q nodes x).map fun c => c * inv % q
 
-private theorem foldl_lagrangeBasisNumMod {q : ℕ} [Fact q.Prime] (nodes : List ℕ) (x : ℕ)
-    (init : List ℕ) :
-    listToPoly q
-        (nodes.foldl (fun cs y => if y % q = x % q then cs else mulXSubMod q cs y) init) =
-      listToPoly q init * (nodes.map fun y : ℕ =>
-        if (y : ZMod q) = x then 1 else Polynomial.X - Polynomial.C (y : ZMod q)).prod := by
-  induction nodes generalizing init with
+private theorem ofCoeffList_lagrangeBasisNumMod {q : ℕ} [Fact q.Prime] (nodes : List ℕ) (x : ℕ) :
+    Polynomial.ofCoeffList ((lagrangeBasisNumMod q nodes x).map (Nat.cast : ℕ → ZMod q)) =
+      ((nodes.filter fun y => !(y % q == x % q)).map fun y : ℕ =>
+        Polynomial.X - Polynomial.C (y : ZMod q)).prod := by
+  have : NeZero q := ⟨(Fact.out : q.Prime).ne_zero⟩
+  rw [lagrangeBasisNumMod, PrimeOrderGroupFamily.ofCoeffList_foldl_polyMulLinear]
+  simp only [List.map_cons, List.map_nil, ZMod.natCast_mod, Nat.cast_one,
+    Polynomial.ofCoeffList_cons, Polynomial.ofCoeffList_nil, map_one, mul_zero, add_zero, mul_one,
+    List.map_map, Function.comp_def, PrimeOrderGroupFamily.negModNat_natCast, map_neg,
+    sub_eq_add_neg]
+
+private theorem foldl_lagrangeBasisInvDenomMod {q : ℕ} [Fact q.Prime] {l : List ℕ} {x : ℕ}
+    (hl : ∀ y ∈ l, (y : ZMod q) ≠ x) (acc : ℕ) :
+    ((l.foldl (fun acc y => acc * PrimeOrderGroupFamily.extractNat q x 1 y 0 % q) acc : ℕ) :
+        ZMod q) =
+      acc * (l.map fun y : ℕ => ((x : ZMod q) - y)⁻¹).prod := by
+  induction l generalizing acc with
   | nil => simp
   | cons y tl ih =>
-    rw [List.foldl_cons, ih, List.map_cons, List.prod_cons]
-    have hiff : y % q = x % q ↔ (y : ZMod q) = x := (ZMod.natCast_eq_natCast_iff' y x q).symm
-    by_cases h : (y : ZMod q) = x
-    · simp only [hiff.mpr h, h, ↓reduceIte, one_mul]
-    · simp only [mt hiff.mp h, h, ↓reduceIte, listToPoly_mulXSubMod, mul_assoc]
+    rw [List.foldl_cons, ih (fun z hz => hl z (List.mem_cons_of_mem y hz)), List.map_cons,
+      List.prod_cons, ZMod.natCast_mod, Nat.cast_mul,
+      PrimeOrderGroupFamily.extractNat_cast (Ne.symm (hl y List.mem_cons_self))]
+    simp [mul_assoc]
 
-private theorem foldl_lagrangeBasisInvDenomMod {q : ℕ} [Fact q.Prime] (nodes : List ℕ) (x acc : ℕ) :
-    ((nodes.foldl
-        (fun acc y =>
-          if y % q = x % q then acc else acc * PrimeOrderGroupFamily.extractNat q x 1 y 0 % q)
-        acc : ℕ) : ZMod q) =
-      acc * (nodes.map fun y : ℕ =>
-        if (y : ZMod q) = x then 1 else ((x : ZMod q) - y)⁻¹).prod := by
-  induction nodes generalizing acc with
-  | nil => simp
-  | cons y tl ih =>
-    rw [List.foldl_cons, ih, List.map_cons, List.prod_cons, ← mul_assoc]
-    congr 1
-    have hiff : y % q = x % q ↔ (y : ZMod q) = x := (ZMod.natCast_eq_natCast_iff' y x q).symm
-    by_cases h : (y : ZMod q) = x
-    · simp only [hiff.mpr h, h, ↓reduceIte, mul_one]
-    · simp only [mt hiff.mp h, h, ↓reduceIte, ZMod.natCast_mod, Nat.cast_mul]
-      rw [PrimeOrderGroupFamily.extractNat_cast (Ne.symm h)]
-      simp
-
-private theorem listToPoly_lagrangeBasisCoeffsNat {q : ℕ} [Fact q.Prime] {nodes : List ℕ}
+private theorem ofCoeffList_lagrangeBasisCoeffsNat {q : ℕ} [Fact q.Prime] {nodes : List ℕ}
     (hnodes : (nodes.map (Nat.cast : ℕ → ZMod q)).Nodup) {x : ℕ} (hx : x ∈ nodes) :
-    listToPoly q (lagrangeBasisCoeffsNat q nodes x) =
+    Polynomial.ofCoeffList ((lagrangeBasisCoeffsNat q nodes x).map (Nat.cast : ℕ → ZMod q)) =
       Lagrange.basis nodes.toFinset (Nat.cast : ℕ → ZMod q) x := by
   have hscale (cs : List ℕ) (inv : ℕ) :
-      listToPoly q (cs.map fun c => c * inv % q) =
-        Polynomial.C (inv : ZMod q) * listToPoly q cs := by
-    ext k
-    rw [coeff_listToPoly, Polynomial.coeff_C_mul, coeff_listToPoly]
-    by_cases hk : k < cs.length
-    · rw [List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem (by simpa using hk : k < (cs.map fun c => c * inv % q).length),
-        List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]
-      simp only [Option.getD_some, List.getElem_map, ZMod.natCast_mod, Nat.cast_mul]
+      Polynomial.ofCoeffList ((cs.map fun c => c * inv % q).map (Nat.cast : ℕ → ZMod q)) =
+        Polynomial.C (inv : ZMod q) * Polynomial.ofCoeffList (cs.map (Nat.cast : ℕ → ZMod q)) := by
+    induction cs with
+    | nil => simp
+    | cons c tl ih =>
+      simp only [List.map_cons, Polynomial.ofCoeffList_cons, ZMod.natCast_mod, Nat.cast_mul,
+        map_mul, ih]
       ring
-    · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hk)]
-  have h1 : listToPoly q [1 % q] = 1 := by
-    ext k
-    rw [coeff_listToPoly, Polynomial.coeff_one]
-    cases k with
-    | zero => simp [ZMod.natCast_mod]
-    | succ k => simp
-  rw [lagrangeBasisCoeffsNat, hscale, lagrangeBasisNumMod, lagrangeBasisInvDenomMod,
-    foldl_lagrangeBasisNumMod, foldl_lagrangeBasisInvDenomMod, h1, one_mul, Nat.cast_one, one_mul,
-    ← List.prod_toFinset _ hnodes.of_map, ← List.prod_toFinset _ hnodes.of_map,
-    ← Finset.mul_prod_erase _ _ (List.mem_toFinset.mpr hx),
-    ← Finset.mul_prod_erase _ _ (List.mem_toFinset.mpr hx)]
-  simp only [↓reduceIte, one_mul, map_prod, ← Finset.prod_mul_distrib, Lagrange.basis]
-  refine Finset.prod_congr rfl fun y hy => ?_
-  rw [Finset.mem_erase, List.mem_toFinset] at hy
-  have hne : (y : ZMod q) ≠ x := fun h => hy.1 (List.inj_on_of_nodup_map hnodes hy.2 hx h)
-  simp only [hne, ↓reduceIte, Lagrange.basisDivisor]
+  let others := nodes.filter fun y => !(y % q == x % q)
+  have hne : ∀ y ∈ others, (y : ZMod q) ≠ x := fun y hy h => by
+    have hfilt := (List.mem_filter.mp hy).2
+    simp only [Bool.not_eq_true', beq_eq_false_iff_ne] at hfilt
+    exact hfilt ((ZMod.natCast_eq_natCast_iff' y x q).mp h)
+  have htoFinset : others.toFinset = nodes.toFinset.erase x := by
+    ext y
+    simp only [others, List.mem_toFinset, List.mem_filter, Bool.not_eq_true', beq_eq_false_iff_ne,
+      Finset.mem_erase, ne_eq]
+    exact ⟨fun ⟨hy, hmod⟩ => ⟨fun h => hmod (h ▸ rfl), hy⟩,
+      fun ⟨hyx, hy⟩ => ⟨hy, fun hmod => hyx (List.inj_on_of_nodup_map hnodes hy hx
+        ((ZMod.natCast_eq_natCast_iff' y x q).mpr hmod))⟩⟩
+  rw [lagrangeBasisCoeffsNat, hscale, ofCoeffList_lagrangeBasisNumMod, lagrangeBasisInvDenomMod,
+    foldl_lagrangeBasisInvDenomMod hne 1, Nat.cast_one, one_mul,
+    ← List.prod_toFinset _ (hnodes.of_map.filter _),
+    ← List.prod_toFinset _ (hnodes.of_map.filter _), htoFinset, map_prod,
+    ← Finset.prod_mul_distrib, Lagrange.basis]
+  exact Finset.prod_congr rfl fun _ _ => rfl
 
 private theorem lagrangeBasisCoeffsNat_getD_cast {q : ℕ} [Fact q.Prime] {nodes : List ℕ}
     (hnodes : (nodes.map (Nat.cast : ℕ → ZMod q)).Nodup) {x : ℕ} (hx : x ∈ nodes) (k : ℕ) :
     ((lagrangeBasisCoeffsNat q nodes x).getD k 0 : ZMod q) =
       (Lagrange.basis nodes.toFinset (Nat.cast : ℕ → ZMod q) x).coeff k := by
-  rw [← coeff_listToPoly, listToPoly_lagrangeBasisCoeffsNat hnodes hx]
+  rw [← ofCoeffList_lagrangeBasisCoeffsNat hnodes hx, Polynomial.coeff_ofCoeffList]
+  simpa [Nat.cast_zero] using
+    (List.getD_map (l := lagrangeBasisCoeffsNat q nodes x) (n := k) (d := 0)
+      (Nat.cast : ℕ → ZMod q)).symm
 
-/-- Weighted modular sum `∑ (node, share) ∈ nodeShares, weight node * (share % q) (mod q)`. -/
-private def modWeightedSum (q : ℕ) (weight : ℕ → ℕ) (nodeShares : List (ℕ × ℕ)) : ℕ :=
-  nodeShares.foldl (fun acc entry => (acc + weight entry.1 * (entry.2 % q)) % q) 0
-
-/-- Scalar multiplier on `g₁` for the `k`-th simulated Feldman commitment. -/
-private def simCommitScalarG1 (q : ℕ) (allNodes : List ℕ) (nodeShares : List (ℕ × ℕ)) (k : ℕ) : ℕ :=
-  modWeightedSum q (fun node => (lagrangeBasisCoeffsNat q allNodes node).getD k 0) nodeShares
-
-/-- Compute the `k`-th simulated Feldman commitment word in `G₁` from `pkWord` and
-`nodeShares = [(j + 1, σ_j)]`. -/
+/-- Compute the `k`-th simulated Feldman commitment word in `G₁` from `pkWord`, `allNodes`,
+`jNodes`, and `σList`. -/
 private def simCommitWordAt (P : PairingGroupFamily) (d : P.G₀.Desc) (pkWord : List Bool)
-    (allNodes : List ℕ) (nodeShares : List (ℕ × ℕ)) (k : ℕ) : List Bool :=
+    (allNodes jNodes σList : List ℕ) (k : ℕ) : List Bool :=
   let q := P.G₀.order d
   let c0 := (lagrangeBasisCoeffsNat q allNodes 0).getD k 0
-  let c1 := simCommitScalarG1 q allNodes nodeShares k
+  let c1 := PrimeOrderGroupFamily.dotProductNat q
+    (jNodes.map fun node => (lagrangeBasisCoeffsNat q allNodes node).getD k 0) σList
   P.G₁.add (d, P.G₁.smul (d, c0, pkWord),
     P.G₁.smul (d, c1, P.G₁.encode d (P.G₁.generator d)))
 
@@ -464,14 +358,7 @@ private def simCommitWords (P : PairingGroupFamily) (d : P.G₀.Desc) (t : ℕ) 
     (jList σList : List ℕ) : List (List Bool) :=
   let jNodes := jList.map (· + 1)
   let allNodes := 0 :: jNodes
-  let nodeShares := jNodes.zip σList
-  (List.range (t + 1)).map fun k => simCommitWordAt P d pkWord allNodes nodeShares k
-
-/-- Scalar multiplier on `H(m)` for simulating party `i`'s partial signature from `(σ_full, h)`. -/
-private def simPartialScalarH (q : ℕ) (allNodes : List ℕ) (nodeShares : List (ℕ × ℕ))
-    (x : ℕ) : ℕ :=
-  modWeightedSum q (fun node => PrimeOrderGroupFamily.lagrangeWeightNat q allNodes node x)
-    nodeShares
+  (List.range (t + 1)).map fun k => simCommitWordAt P d pkWord allNodes jNodes σList k
 
 /-- Simulate party `i`'s partial signature word in `G₀` from the full signature word `σFullWord`,
 hash word `hWord`, and simulated shares `(jList, σList)`. -/
@@ -480,9 +367,9 @@ private def simPartialSigWord (P : PairingGroupFamily) (d : P.G₀.Desc) (jList 
   let q := P.G₀.order d
   let jNodes := jList.map (· + 1)
   let allNodes := 0 :: jNodes
-  let nodeShares := jNodes.zip σList
   let w0 := PrimeOrderGroupFamily.lagrangeWeightNat q allNodes 0 (i + 1)
-  let wH := simPartialScalarH q allNodes nodeShares (i + 1)
+  let wH := PrimeOrderGroupFamily.dotProductNat q
+    (jNodes.map fun node => PrimeOrderGroupFamily.lagrangeWeightNat q allNodes node (i + 1)) σList
   P.G₀.add (d, P.G₀.smul (d, w0, σFullWord), P.G₀.smul (d, wH, hWord))
 
 /-- Look up party `i`'s simulated share modulo `q` in `pairs = jList.zip σList`. -/
@@ -493,41 +380,6 @@ private def lookupShareMod (q : ℕ) (pairs : List (ℕ × ℕ)) (i : ℕ) : ℕ
 
 /-! ### Polynomial-time certificates for Lagrange basis coefficients and simulation helpers -/
 
-private structure DescNodeParam (F : PrimeOrderGroupFamily) where
-  desc : F.Desc
-  node : ℕ
-
-private enc_structure encDescNodeParam (F : PrimeOrderGroupFamily) : DescNodeParam F where
-  desc : F.encDesc,
-  node : encNat
-
-private theorem length_encList_encNat_le {l : List ℕ} {bound : ℕ}
-    (hbound : ∀ c ∈ l, c < bound) :
-    (encList encNat l).length ≤ l.length * (2 * (encNat bound).length + 2) + 2 := by
-  induction l with
-  | nil => simp [encList_nil]
-  | cons c tl ih =>
-    have hc : (encNat c).length ≤ (encNat bound).length := by
-      simp only [encNat_apply, Nat.size_eq_bits_len]
-      exact Nat.size_le_size (hbound c List.mem_cons_self).le
-    have htl := ih fun a ha => hbound a (List.mem_cons_of_mem c ha)
-    have hmul : (tl.length + 1) * (2 * (encNat bound).length + 2) =
-        tl.length * (2 * (encNat bound).length + 2) + (2 * (encNat bound).length + 2) := by
-      rw [Nat.add_mul, one_mul]
-    rw [encList_cons, List.length_cons, hmul]
-    enc_len
-
-@[local fun_prop]
-private theorem computableInPolyTime_mulXSubMod {F : PrimeOrderGroupFamily}
-    {α : Type} {input : α ↪ List Bool} {d : α → F.Desc} {cs : α → List ℕ} {r : α → ℕ}
-    (hd : ComputableInPolyTime d input F.encDesc)
-    (hcs : ComputableInPolyTime cs input (encList encNat))
-    (hr : ComputableInPolyTime r input encNat) :
-    ComputableInPolyTime (fun a => mulXSubMod (F.order (d a)) (cs a) (r a))
-      input (encList encNat) := by
-  have _ := F.computableInPolyTime_order
-  realize_ppt [mulXSubMod]
-
 @[local fun_prop]
 private theorem computableInPolyTime_lagrangeBasisNumMod {F : PrimeOrderGroupFamily}
     {α : Type} {input : α ↪ List Bool}
@@ -537,61 +389,9 @@ private theorem computableInPolyTime_lagrangeBasisNumMod {F : PrimeOrderGroupFam
     (hx : ComputableInPolyTime x input encNat) :
     ComputableInPolyTime (fun a => lagrangeBasisNumMod (F.order (d a)) (nodes a) (x a))
       input (encList encNat) := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) input encNat :=
-    F.computableInPolyTime_order.comp hd
-  have hpar : ComputableInPolyTime (fun a => (⟨d a, x a⟩ : DescNodeParam F)) input
-      (encDescNodeParam F) := by realize_ppt
-  have hinit : ComputableInPolyTime (fun a => [1 % F.order (d a)]) input (encList encNat) := by
-    have _ := F.computableInPolyTime_order
-    realize_ppt
-  have hstep : ComputableInPolyTime
-      (fun arg : (DescNodeParam F × List ℕ) × ℕ =>
-        let (pair, y) := arg
-        let (p, cs) := pair
-        if y % F.order p.desc = p.node % F.order p.desc then cs
-        else mulXSubMod (F.order p.desc) cs y)
-      (encProd (encProd (encDescNodeParam F) (encList encNat)) encNat) (encList encNat) := by
-    have _ := F.computableInPolyTime_order
-    realize_ppt
-  unfold lagrangeBasisNumMod
-  refine (ComputableInPolyTime.foldlWith_spec
-    (encP := encDescNodeParam F) (encA := encNat) (encL := encList encNat)
-    (encB := encList encNat) (par := fun a => ⟨d a, x a⟩) (list := nodes)
-    (init := fun a => [1 % F.order (d a)])
-    (step := fun p cs y =>
-      if y % F.order p.desc = p.node % F.order p.desc then cs
-      else mulXSubMod (F.order p.desc) cs y)
-    hpar hnodes hinit hstep
-    (fun a consumed state =>
-      state.length ≤ consumed.length + 1 ∧ ∀ c ∈ state, c < F.order (d a))
-    (fun a => ⟨le_rfl, fun c hc => by
-      rcases List.mem_singleton.mp hc with rfl
-      exact Nat.mod_lt 1 (F.prime_order (d a)).pos⟩)
-    ?_
-    (size := fun a => ((nodes a).length + 1) * (2 * (encNat (F.order (d a))).length + 2) + 2)
-    (by
-      have hlenN : PolyBounded (fun a => (input a).length) (fun a => (nodes a).length) :=
-        hnodes.polyBounded_length.mono fun a => length_le_length_encList encNat (nodes a)
-      have hlenQ : PolyBounded (fun a => (input a).length)
-          (fun a => (encNat (F.order (d a))).length) := hq.polyBounded_length
-      growth_poly)
-    ?_).1
-  · intro a consumed state y _ hinv
-    split_ifs
-    · exact ⟨hinv.1.trans (by simp), hinv.2⟩
-    · refine ⟨?_, fun c hc => ?_⟩
-      · have hlen : (mulXSubMod (F.order (d a)) state y).length = state.length + 1 := by
-          simp [mulXSubMod]
-        have := hinv.1
-        simp only [List.length_append, List.length_singleton]
-        omega
-      · obtain ⟨pair, -, rfl⟩ := List.mem_map.mp hc
-        exact Nat.mod_lt _ (F.prime_order (d a)).pos
-  · intro a consumed state hpre hinv
-    have hclen : state.length ≤ (nodes a).length + 1 :=
-      hinv.1.trans (Nat.add_le_add_right hpre.length_le 1)
-    exact (length_encList_encNat_le hinv.2).trans
-      (Nat.add_le_add_right (Nat.mul_le_mul_right _ hclen) 2)
+  have _ := F.computableInPolyTime_order
+  exact PrimeOrderGroupFamily.computableInPolyTime_foldl_polyMulLinear
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 @[local fun_prop]
 private theorem computableInPolyTime_lagrangeBasisInvDenomMod {F : PrimeOrderGroupFamily}
@@ -602,28 +402,16 @@ private theorem computableInPolyTime_lagrangeBasisInvDenomMod {F : PrimeOrderGro
     (hx : ComputableInPolyTime x input encNat) :
     ComputableInPolyTime (fun a => lagrangeBasisInvDenomMod (F.order (d a)) (nodes a) (x a))
       input encNat := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) input encNat :=
-    F.computableInPolyTime_order.comp hd
-  unfold lagrangeBasisInvDenomMod
-  refine ComputableInPolyTime.foldlWith_of_bounded_growth
-    (encA := encNat) (encL := encList encNat) (encB := encNat) (encP := encDescNodeParam F)
-    (par := fun a => ⟨d a, x a⟩) (list := nodes) (init := fun _ => 1)
+  have _ := F.computableInPolyTime_order
+  refine ComputableInPolyTime.foldlWith_nat_le
+    (par := fun a => (d a, x a))
+    (list := fun a => (nodes a).filter fun y => !(y % F.order (d a) == x a % F.order (d a)))
+    (init := fun _ => 1) (bound := fun a => F.order (d a))
     (step := fun p acc y =>
-      if y % F.order p.desc = p.node % F.order p.desc then acc
-      else acc * PrimeOrderGroupFamily.extractNat (F.order p.desc) p.node 1 y 0 % F.order p.desc)
-    (by realize_ppt) hnodes (.const 1)
-    (by
-      have _ := F.computableInPolyTime_order
-      realize_ppt)
-    (growth := fun a => (encNat (F.order (d a))).length) hq.polyBounded_length ?_
-  intro a state y _
-  split_ifs
-  · exact Nat.le_add_right _ _
-  · have hlt := Nat.mod_lt
-      (state * PrimeOrderGroupFamily.extractNat (F.order (d a)) (x a) 1 y 0)
-      (F.prime_order (d a)).pos
-    simp only [encNat_apply, Nat.size_eq_bits_len] at *
-    exact (Nat.size_le_size hlt.le).trans (Nat.le_add_left _ _)
+      acc * PrimeOrderGroupFamily.extractNat (F.order p.1) p.2 1 y 0 % F.order p.1)
+    (by realize_ppt) (by realize_ppt) (.const 1) (by realize_ppt) (by realize_ppt)
+    (fun a => (F.prime_order (d a)).one_lt.le) fun a _ _ _ _ =>
+      (Nat.mod_lt _ (F.prime_order (d a)).pos).le
 
 @[local fun_prop]
 private theorem computableInPolyTime_lagrangeBasisCoeffsNat {F : PrimeOrderGroupFamily}
@@ -637,115 +425,7 @@ private theorem computableInPolyTime_lagrangeBasisCoeffsNat {F : PrimeOrderGroup
   have _ := F.computableInPolyTime_order
   realize_ppt [lagrangeBasisCoeffsNat]
 
-private theorem computableInPolyTime_modWeightedSum {F : PrimeOrderGroupFamily}
-    {α β : Type} {input : α ↪ List Bool} {encP : β ↪ List Bool}
-    {d : α → F.Desc} {par : α → β} {nodeShares : α → List (ℕ × ℕ)} {weight : β → ℕ → ℕ}
-    (hd : ComputableInPolyTime d input F.encDesc)
-    (hpar : ComputableInPolyTime par input encP)
-    (hshares : ComputableInPolyTime nodeShares input (encList (encProd encNat encNat)))
-    (hw : ComputableInPolyTime (fun p : β × ℕ => weight p.1 p.2) (encProd encP encNat) encNat) :
-    ComputableInPolyTime
-      (fun a => modWeightedSum (F.order (d a)) (weight (par a)) (nodeShares a))
-      input encNat := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) input encNat :=
-    F.computableInPolyTime_order.comp hd
-  unfold modWeightedSum
-  refine ComputableInPolyTime.foldlWith_of_bounded_growth
-    (encA := encProd encNat encNat) (encL := encList (encProd encNat encNat))
-    (encB := encNat) (encP := encProd F.encDesc encP)
-    (par := fun a => (d a, par a)) (list := nodeShares) (init := fun _ => 0)
-    (step := fun p acc entry =>
-      (acc + weight p.2 entry.1 * (entry.2 % F.order p.1)) % F.order p.1)
-    (by realize_ppt) hshares (.const 0)
-    (by
-      have _ := F.computableInPolyTime_order
-      have _ : ComputableInPolyTime
-          (fun x : ((F.Desc × β) × ℕ) × (ℕ × ℕ) =>
-            let ⟨⟨⟨_, b⟩, _⟩, ⟨u, _⟩⟩ := x
-            weight b u)
-          (encProd (encProd (encProd F.encDesc encP) encNat) (encProd encNat encNat)) encNat := by
-        refine hw.comp (ComputableInPolyTime.pair (enc₁ := encP) (enc₂ := encNat) ?_ ?_)
-        · exact (ComputableInPolyTime.snd F.encDesc encP).comp
-            ((ComputableInPolyTime.fst (encProd F.encDesc encP) encNat).comp
-              (ComputableInPolyTime.fst (encProd (encProd F.encDesc encP) encNat)
-                (encProd encNat encNat)))
-        · exact (ComputableInPolyTime.fst encNat encNat).comp
-            (ComputableInPolyTime.snd (encProd (encProd F.encDesc encP) encNat)
-              (encProd encNat encNat))
-      realize_ppt)
-    (growth := fun a => (encNat (F.order (d a))).length) hq.polyBounded_length ?_
-  intro a state entry _
-  have hlt := Nat.mod_lt
-    (state + weight (par a) entry.1 * (entry.2 % F.order (d a))) (F.prime_order (d a)).pos
-  simp only [encNat_apply, Nat.size_eq_bits_len] at *
-  exact (Nat.size_le_size hlt.le).trans (Nat.le_add_left _ _)
-
-private structure CommitScalarParam (F : PrimeOrderGroupFamily) where
-  desc : F.Desc
-  allNodes : List ℕ
-  degreeIdx : ℕ
-
-private enc_structure encCommitScalarParam (F : PrimeOrderGroupFamily) : CommitScalarParam F where
-  desc : F.encDesc,
-  allNodes : (encList encNat),
-  degreeIdx : encUnary
-
-@[local fun_prop]
-private theorem computableInPolyTime_simCommitScalarG1 {F : PrimeOrderGroupFamily}
-    {α : Type} {input : α ↪ List Bool}
-    {d : α → F.Desc} {allNodes : α → List ℕ} {nodeShares : α → List (ℕ × ℕ)} {k : α → ℕ}
-    (hd : ComputableInPolyTime d input F.encDesc)
-    (hnodes : ComputableInPolyTime allNodes input (encList encNat))
-    (hshares : ComputableInPolyTime nodeShares input (encList (encProd encNat encNat)))
-    (hk : ComputableInPolyTime k input encUnary) :
-    ComputableInPolyTime
-      (fun a => simCommitScalarG1 (F.order (d a)) (allNodes a) (nodeShares a) (k a))
-      input encNat :=
-  computableInPolyTime_modWeightedSum (encP := encCommitScalarParam F)
-    (par := fun a => ⟨d a, allNodes a, k a⟩)
-    (weight := fun p node => (lagrangeBasisCoeffsNat (F.order p.desc) p.allNodes node).getD
-      p.degreeIdx 0)
-    hd (by realize_ppt) hshares (by have _ := F.computableInPolyTime_order; realize_ppt)
-
-private structure PartialScalarParam (F : PrimeOrderGroupFamily) where
-  desc : F.Desc
-  allNodes : List ℕ
-  evalPoint : ℕ
-
-private enc_structure encPartialScalarParam (F : PrimeOrderGroupFamily) :
-    PartialScalarParam F where
-  desc : F.encDesc,
-  allNodes : (encList encNat),
-  evalPoint : encNat
-
-@[local fun_prop]
-private theorem computableInPolyTime_simPartialScalarH {F : PrimeOrderGroupFamily}
-    {α : Type} {input : α ↪ List Bool}
-    {d : α → F.Desc} {allNodes : α → List ℕ} {nodeShares : α → List (ℕ × ℕ)} {x : α → ℕ}
-    (hd : ComputableInPolyTime d input F.encDesc)
-    (hnodes : ComputableInPolyTime allNodes input (encList encNat))
-    (hshares : ComputableInPolyTime nodeShares input (encList (encProd encNat encNat)))
-    (hx : ComputableInPolyTime x input encNat) :
-    ComputableInPolyTime
-      (fun a => simPartialScalarH (F.order (d a)) (allNodes a) (nodeShares a) (x a))
-      input encNat :=
-  computableInPolyTime_modWeightedSum (encP := encPartialScalarParam F)
-    (par := fun a => ⟨d a, allNodes a, x a⟩)
-    (weight := fun p node =>
-      PrimeOrderGroupFamily.lagrangeWeightNat (F.order p.desc) p.allNodes node p.evalPoint)
-    hd (by realize_ppt) hshares (by have _ := F.computableInPolyTime_order; realize_ppt)
-
 /-! ### Algebraic agreement of word-level simulation with Feldman commitments and Shamir shares -/
-
-private theorem foldl_add_mod_cast {q : ℕ} [Fact q.Prime] {α : Type*}
-    (f : α → ℕ) (l : List α) (acc : ℕ) :
-    ((l.foldl (fun a e => (a + f e) % q) acc : ℕ) : ZMod q) =
-      acc + (l.map fun e => (f e : ZMod q)).sum := by
-  induction l generalizing acc with
-  | nil => simp
-  | cons e tl ih =>
-    simp only [List.foldl_cons, List.map_cons, List.sum_cons, ih, ZMod.natCast_mod, Nat.cast_add]
-    ring
 
 private theorem allNodes_nodup_cast {q : ℕ} [Fact q.Prime] {N : ℕ} (hNq : N < q)
     {jList : List ℕ} (hnd : jList.Nodup) (hlt : ∀ j ∈ jList, j < N) :
@@ -754,22 +434,20 @@ private theorem allNodes_nodup_cast {q : ℕ} [Fact q.Prime] {N : ℕ} (hNq : N 
   constructor
   · intro hmem
     obtain ⟨j, hj, hzero⟩ := List.mem_map.mp hmem
-    have hj1 : j + 1 < q := by have := hlt j hj; omega
-    have h0 : (j + 1) % q = 0 :=
-      Nat.mod_eq_zero_of_dvd ((ZMod.natCast_eq_zero_iff (j + 1) q).mp (by simpa using hzero))
-    rw [Nat.mod_eq_of_lt hj1] at h0
+    have hltq : j + 1 < q := by have := hlt j hj; omega
+    have hv := congrArg ZMod.val (by simpa using hzero : ((j + 1 : ℕ) : ZMod q) = 0)
+    rw [ZMod.val_natCast_of_lt hltq, ZMod.val_zero] at hv
     omega
   · refine hnd.map_on fun a ha b hb hab => ?_
-    have ha1 : a + 1 < q := by have := hlt a ha; omega
-    have hb1 : b + 1 < q := by have := hlt b hb; omega
-    have hmod : (a + 1) % q = (b + 1) % q := by
-      simpa only [← ZMod.natCast_eq_natCast_iff', Function.comp_apply] using hab
-    rw [Nat.mod_eq_of_lt ha1, Nat.mod_eq_of_lt hb1] at hmod
+    have haq : a + 1 < q := by have := hlt a ha; omega
+    have hbq : b + 1 < q := by have := hlt b hb; omega
+    have hv := congrArg ZMod.val (by simpa using hab : ((a + 1 : ℕ) : ZMod q) = (b + 1 : ℕ))
+    rw [ZMod.val_natCast_of_lt haq, ZMod.val_natCast_of_lt hbq] at hv
     omega
 
 private theorem lagrangeBasis_allNodes_eq_insertNone {q : ℕ} [Fact q.Prime] {N t : ℕ}
     (ht : t < N) (hNq : N < q) {jList : List ℕ} (hlt : ∀ j ∈ jList, j < N) :
-    let params := canonShamirParams N t ht hNq
+    let params := Shamir.zmodShamirParams (p := q) ht hNq
     let J := listToFinsetFin N jList
     let allNodes := 0 :: jList.map (· + 1)
     Lagrange.basis allNodes.toFinset (Nat.cast : ℕ → ZMod q) 0 =
@@ -781,14 +459,14 @@ private theorem lagrangeBasis_allNodes_eq_insertNone {q : ℕ} [Fact q.Prime] {N
   let toNode : Option (Fin N) → ℕ
     | none => 0
     | some i => i.val + 1
+  have htoNode_inj : Function.Injective toNode := by
+    rintro (_ | a) (_ | b) h <;> simp_all [toNode, Fin.ext_iff]
   have hpoint (o : Option (Fin N)) : (toNode o : ZMod q) = params.pointOrZero o := by
-    cases o <;> simp [toNode, params, canonShamirParams]
+    cases o <;> simp [toNode, params]
   have hbij : ∀ o ∈ Finset.insertNone J, toNode o ∈ allNodes.toFinset := by
-    intro o ho
-    cases o with
-    | none => simp [toNode, allNodes]
-    | some j =>
-      simp only [toNode, allNodes, List.toFinset_cons, Finset.mem_insert, List.mem_toFinset,
+    rintro (_ | j) ho
+    · simp [toNode, allNodes]
+    · simp only [toNode, allNodes, List.toFinset_cons, Finset.mem_insert, List.mem_toFinset,
         List.mem_map]
       exact Or.inr ⟨j.val, mem_listToFinsetFin.mp (Finset.some_mem_insertNone.mp ho), rfl⟩
   have hbasis (o : Option (Fin N)) (ho : o ∈ Finset.insertNone J) :
@@ -796,31 +474,20 @@ private theorem lagrangeBasis_allNodes_eq_insertNone {q : ℕ} [Fact q.Prime] {N
         Lagrange.basis (Finset.insertNone J) params.pointOrZero o := by
     simp only [Lagrange.basis]
     symm
-    refine Finset.prod_bij (fun o' _ => toNode o') ?_ ?_ ?_ ?_
-    · intro o' ho'
-      rw [Finset.mem_erase] at ho' ⊢
-      refine ⟨fun h => ho'.1 ?_, hbij o' ho'.2⟩
-      cases o <;> cases o'
-      · rfl
-      · simp [toNode] at h
-      · simp [toNode] at h
-      · exact congrArg some (Fin.ext (by simp [toNode] at h; omega))
-    · intro o₁ _ o₂ _ h
-      cases o₁ <;> cases o₂
-      · rfl
-      · simp [toNode] at h
-      · simp [toNode] at h
-      · exact congrArg some (Fin.ext (by simp [toNode] at h; omega))
-    · intro y hy
-      rw [Finset.mem_erase] at hy
-      rcases List.mem_cons.mp (List.mem_toFinset.mp hy.2) with rfl | hmem
-      · exact ⟨none,
-          Finset.mem_erase.mpr ⟨fun h => hy.1 (h ▸ rfl), Finset.none_mem_insertNone⟩, rfl⟩
-      · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hmem
-        refine ⟨some ⟨j, hlt j hj⟩, Finset.mem_erase.mpr ⟨fun h => hy.1 (h ▸ rfl),
-          Finset.some_mem_insertNone.mpr (mem_listToFinsetFin.mpr hj)⟩, rfl⟩
-    · intro o' _
-      rw [hpoint o, hpoint o']
+    refine Finset.prod_bij (fun o' _ => toNode o')
+      (fun o' ho' => by
+        rw [Finset.mem_erase] at ho' ⊢
+        exact ⟨fun h => ho'.1 (htoNode_inj h), hbij o' ho'.2⟩)
+      (fun _ _ _ _ h => htoNode_inj h)
+      (fun y hy => by
+        rw [Finset.mem_erase] at hy
+        rcases List.mem_cons.mp (List.mem_toFinset.mp hy.2) with rfl | hmem
+        · exact ⟨none,
+            Finset.mem_erase.mpr ⟨fun h => hy.1 (h ▸ rfl), Finset.none_mem_insertNone⟩, rfl⟩
+        · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hmem
+          exact ⟨some ⟨j, hlt j hj⟩, Finset.mem_erase.mpr ⟨fun h => hy.1 (h ▸ rfl),
+            Finset.some_mem_insertNone.mpr (mem_listToFinsetFin.mpr hj)⟩, rfl⟩)
+      fun o' _ => by rw [hpoint o, hpoint o']
   exact ⟨hbasis none Finset.none_mem_insertNone,
     fun j hj => hbasis (some j) (Finset.some_mem_insertNone.mpr hj)⟩
 
@@ -835,135 +502,114 @@ private theorem sum_jList_eq_finset_sum {N : ℕ} {M : Type*} [AddCommMonoid M]
     (fun j hj => ⟨j.val, List.mem_toFinset.mpr (mem_listToFinsetFin.mp hj), rfl⟩)
     fun j hj => by simp [hlt j (List.mem_toFinset.mp hj)]
 
-private theorem modWeightedSum_jNodes_cast {q N t : ℕ} [Fact q.Prime]
+/-- Shared basis-weight identity for both commitment and partial-signature simulation: relates
+`wNat 0` and `dotProductNat q ((jList.map (· + 1)).map wNat) σList` to the Lagrange basis
+polynomials on `Finset.insertNone (listToFinsetFin N jList)`. -/
+private theorem dotProductNat_jNodes_basis_cast {q N t : ℕ} [Fact q.Prime]
     (ht : t < N) (hNq : N < q) {jList σList : List ℕ}
     (hnd : jList.Nodup) (hlt : ∀ j ∈ jList, j < N)
     (hjlen : jList.length = t) (hσlen : σList.length = t)
-    (α : ZMod q) (r : Shamir.Randomness (canonShamirParams N t ht hNq))
+    (α : ZMod q) (r : Shamir.Randomness (Shamir.zmodShamirParams (p := q) ht hNq))
     (hσ : ∀ idx (h1 : idx < jList.length) (h2 : idx < σList.length),
       (σList[idx] : ZMod q) =
-        Shamir.share (canonShamirParams N t ht hNq) r α ⟨jList[idx], hlt _ (List.getElem_mem h1)⟩)
-    (wNat : ℕ → ℕ) (wField : Fin N → ZMod q)
-    (hw : ∀ idx (h1 : idx < jList.length),
-      (wNat (jList[idx] + 1) : ZMod q) = wField ⟨jList[idx], hlt _ (List.getElem_mem h1)⟩) :
-    (modWeightedSum q wNat ((jList.map (· + 1)).zip σList) : ZMod q) =
-      ∑ j ∈ listToFinsetFin N jList,
-        wField j * Shamir.share (canonShamirParams N t ht hNq) r α j := by
-  rw [modWeightedSum, foldl_add_mod_cast, Nat.cast_zero, zero_add]
-  have hzip : ((jList.map (· + 1)).zip σList).map (fun entry =>
-      ((wNat entry.1 * (entry.2 % q) : ℕ) : ZMod q)) =
-      jList.map (fun j =>
+        Shamir.share (Shamir.zmodShamirParams (p := q) ht hNq) r α
+          ⟨jList[idx], hlt _ (List.getElem_mem h1)⟩)
+    (wNat : ℕ → ℕ) (φ : Polynomial (ZMod q) → ZMod q)
+    (hw : ∀ x ∈ 0 :: jList.map (· + 1),
+      (wNat x : ZMod q) =
+        φ (Lagrange.basis (0 :: jList.map (· + 1)).toFinset (Nat.cast : ℕ → ZMod q) x)) :
+    let params := Shamir.zmodShamirParams (p := q) ht hNq
+    let J := listToFinsetFin N jList
+    (wNat 0 : ZMod q) = φ (Lagrange.basis (Finset.insertNone J) params.pointOrZero none) ∧
+    (PrimeOrderGroupFamily.dotProductNat q ((jList.map (· + 1)).map wNat) σList : ZMod q) =
+      ∑ j ∈ J, φ (Lagrange.basis (Finset.insertNone J) params.pointOrZero (some j)) *
+        Shamir.share params r α j := by
+  intro params J
+  obtain ⟨hb0, hbj⟩ := lagrangeBasis_allNodes_eq_insertNone (q := q) ht hNq hlt
+  refine ⟨by rw [hw 0 List.mem_cons_self, hb0], ?_⟩
+  rw [PrimeOrderGroupFamily.dotProductNat_cast]
+  have hzip : (((jList.map (· + 1)).map wNat).zip σList).map
+      (fun p => (p.1 : ZMod q) * p.2) =
+      jList.map fun j =>
         if hj : j < N then
-          wField ⟨j, hj⟩ * Shamir.share (canonShamirParams N t ht hNq) r α ⟨j, hj⟩
-        else 0) := by
+          φ (Lagrange.basis (Finset.insertNone J) params.pointOrZero (some ⟨j, hj⟩)) *
+            Shamir.share params r α ⟨j, hj⟩
+        else 0 := by
     apply List.ext_getElem (by simp [hjlen, hσlen])
     intro idx h1 h2
     have h1' : idx < jList.length := by simpa using h2
     have h2' : idx < σList.length := by omega
-    simp only [List.getElem_map, List.getElem_zip, Nat.cast_mul, ZMod.natCast_mod,
-      hlt _ (List.getElem_mem h1'), ↓reduceDIte, hw idx h1', hσ idx h1' h2']
+    have hmem : jList[idx] + 1 ∈ 0 :: jList.map (· + 1) :=
+      List.mem_cons_of_mem 0 (List.mem_map_of_mem (List.getElem_mem h1'))
+    simp only [List.getElem_map, List.getElem_zip, hlt _ (List.getElem_mem h1'), ↓reduceDIte,
+      hw _ hmem, hbj ⟨jList[idx], hlt _ (List.getElem_mem h1')⟩
+        (mem_listToFinsetFin.mpr (List.getElem_mem h1')), hσ idx h1' h2', params, J]
   rw [hzip]
-  exact sum_jList_eq_finset_sum hnd hlt
-    (fun j => wField j * Shamir.share (canonShamirParams N t ht hNq) r α j)
+  exact sum_jList_eq_finset_sum hnd hlt fun j =>
+    φ (Lagrange.basis (Finset.insertNone J) params.pointOrZero (some j)) *
+      Shamir.share params r α j
 
 private theorem simCommitWords_eq_commit (P : PairingGroupFamily) (d : P.G₀.Desc)
     {N t : ℕ} (ht : t < N) (hNq : N < P.G₀.order d)
     {jList : List ℕ} (hnd : jList.Nodup) (hlt : ∀ j ∈ jList, j < N) (hjlen : jList.length = t)
     (α : ZMod (P.G₀.order d))
     (r : letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-      Shamir.Randomness (canonShamirParams N t ht hNq))
+      Shamir.Randomness (Shamir.zmodShamirParams ht hNq))
     {σList : List ℕ} (hσlen : σList.length = t)
     (hσ : ∀ idx (h1 : idx < jList.length) (h2 : idx < σList.length),
       letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
       (σList[idx] : ZMod (P.G₀.order d)) =
-        Shamir.share (canonShamirParams N t ht hNq) r α
+        Shamir.share (Shamir.zmodShamirParams ht hNq) r α
           ⟨jList[idx], hlt _ (List.getElem_mem h1)⟩) :
     letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
     simCommitWords P d t (P.G₁.encode d (α • P.G₁.generator d)) jList σList =
       List.ofFn fun k : Fin (t + 1) =>
         P.G₁.encode d
-          (Shamir.Feldman.commit (canonShamirParams N t ht hNq) (P.G₁.generator d) r α k) := by
+          (Shamir.Feldman.commit (Shamir.zmodShamirParams ht hNq) (P.G₁.generator d) r α k) := by
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  let q := P.G₀.order d
-  let params := canonShamirParams N t ht hNq
-  let J := listToFinsetFin N jList
-  let allNodes := 0 :: jList.map (· + 1)
-  have hnodup : (allNodes.map (Nat.cast : ℕ → ZMod q)).Nodup :=
-    allNodes_nodup_cast (q := q) hNq hnd hlt
-  obtain ⟨hb0, hbj⟩ := lagrangeBasis_allNodes_eq_insertNone (q := q) ht hNq hlt
-  have hJcard : J.card = params.threshold := by rw [card_listToFinsetFin hnd hlt, hjlen]; rfl
   apply List.ext_getElem (by simp [simCommitWords])
-  intro k hk1 hk2
+  intro k _ hk2
   simp only [List.length_ofFn] at hk2
+  obtain ⟨hc0, hc1⟩ := dotProductNat_jNodes_basis_cast ht hNq hnd hlt hjlen hσlen α r hσ
+    (fun node => (lagrangeBasisCoeffsNat (P.G₀.order d) (0 :: jList.map (· + 1)) node).getD k 0)
+    (fun p => p.coeff k) fun x hx =>
+      lagrangeBasisCoeffsNat_getD_cast (allNodes_nodup_cast hNq hnd hlt) hx k
   simp only [simCommitWords, simCommitWordAt, List.getElem_map, List.getElem_range,
-    List.getElem_ofFn, P.G₁.smul_encode, P.G₁.add_encode]
-  congr 1
-  have hc0 : ((lagrangeBasisCoeffsNat q allNodes 0).getD k 0 : ZMod q) =
-      (Lagrange.basis (Finset.insertNone J) params.pointOrZero none).coeff k := by
-    rw [lagrangeBasisCoeffsNat_getD_cast hnodup List.mem_cons_self]
-    exact congrArg (fun p => p.coeff k) hb0
-  have hc1 : (simCommitScalarG1 q allNodes ((jList.map (· + 1)).zip σList) k : ZMod q) =
-      ∑ j ∈ J, (Lagrange.basis (Finset.insertNone J) params.pointOrZero (some j)).coeff k *
-        Shamir.share params r α j :=
-    modWeightedSum_jNodes_cast ht hNq hnd hlt hjlen hσlen α r hσ _ _ fun idx h1 => by
-      have hmem : jList[idx] + 1 ∈ allNodes :=
-        List.mem_cons_of_mem 0 (List.mem_map_of_mem (List.getElem_mem h1))
-      rw [lagrangeBasisCoeffsNat_getD_cast hnodup hmem]
-      exact congrArg (fun p => p.coeff k)
-        (hbj ⟨jList[idx], hlt _ (List.getElem_mem h1)⟩
-          (mem_listToFinsetFin.mpr (List.getElem_mem h1)))
-  rw [hc0, hc1, Finset.sum_smul, ← mul_smul]
-  have hres := DKG.interpCoeffCommit_eq_coeff_smul params hJcard.ge (P.G₁.generator d) α r ⟨k, hk2⟩
+    List.getElem_ofFn, P.G₁.smul_encode, P.G₁.add_encode, hc0, hc1, Finset.sum_smul, ← mul_smul]
+  have hres := DKG.interpCoeffCommit_eq_coeff_smul (Shamir.zmodShamirParams ht hNq)
+    (by rw [card_listToFinsetFin hnd hlt, hjlen]; rfl) (P.G₁.generator d) α r ⟨k, hk2⟩
   simp only [DKG.interpCoeffCommit, ← mul_smul] at hres
-  exact hres
+  exact congrArg (P.G₁.encode d) hres
 
 private theorem simPartialSigWord_eq_share (P : PairingGroupFamily) (d : P.G₀.Desc)
     {N t : ℕ} (ht : t < N) (hNq : N < P.G₀.order d)
     {jList : List ℕ} (hnd : jList.Nodup) (hlt : ∀ j ∈ jList, j < N) (hjlen : jList.length = t)
     (α : ZMod (P.G₀.order d))
     (r : letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-      Shamir.Randomness (canonShamirParams N t ht hNq))
+      Shamir.Randomness (Shamir.zmodShamirParams ht hNq))
     {σList : List ℕ} (hσlen : σList.length = t)
     (hσ : ∀ idx (h1 : idx < jList.length) (h2 : idx < σList.length),
       letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
       (σList[idx] : ZMod (P.G₀.order d)) =
-        Shamir.share (canonShamirParams N t ht hNq) r α
+        Shamir.share (Shamir.zmodShamirParams ht hNq) r α
           ⟨jList[idx], hlt _ (List.getElem_mem h1)⟩)
     (h : P.G₀.Carrier d) (i : Fin N) :
     letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
     simPartialSigWord P d jList σList (P.G₀.encode d (α • h)) (P.G₀.encode d h) i.val =
-      P.G₀.encode d (Shamir.share (canonShamirParams N t ht hNq) r α i • h) := by
+      P.G₀.encode d (Shamir.share (Shamir.zmodShamirParams ht hNq) r α i • h) := by
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  let q := P.G₀.order d
-  let params := canonShamirParams N t ht hNq
-  let J := listToFinsetFin N jList
-  let allNodes := 0 :: jList.map (· + 1)
-  have hnodup : (allNodes.map (Nat.cast : ℕ → ZMod q)).Nodup :=
-    allNodes_nodup_cast (q := q) hNq hnd hlt
-  obtain ⟨hb0, hbj⟩ := lagrangeBasis_allNodes_eq_insertNone (q := q) ht hNq hlt
-  have hJcard : params.threshold ≤ J.card := by
-    rw [card_listToFinsetFin hnd hlt, hjlen]; rfl
-  simp only [simPartialSigWord, P.G₀.smul_encode, P.G₀.add_encode]
-  congr 1
-  have hpt : ((i.val + 1 : ℕ) : ZMod q) = params.point i := by simp [params, canonShamirParams]
-  have hw0 : (PrimeOrderGroupFamily.lagrangeWeightNat q allNodes 0 (i.val + 1) : ZMod q) =
-      (Lagrange.basis (Finset.insertNone J) params.pointOrZero none).eval (params.point i) := by
-    rw [PrimeOrderGroupFamily.lagrangeWeightNat_cast_eq_eval_basis hnodup List.mem_cons_self, hpt]
-    exact congrArg (fun p => p.eval (params.point i)) hb0
-  have hwH : (simPartialScalarH q allNodes ((jList.map (· + 1)).zip σList) (i.val + 1) : ZMod q) =
-      ∑ j ∈ J,
-        (Lagrange.basis (Finset.insertNone J) params.pointOrZero (some j)).eval (params.point i) *
-          Shamir.share params r α j :=
-    modWeightedSum_jNodes_cast ht hNq hnd hlt hjlen hσlen α r hσ _ _ fun idx h1 => by
-      have hmem : jList[idx] + 1 ∈ allNodes :=
-        List.mem_cons_of_mem 0 (List.mem_map_of_mem (List.getElem_mem h1))
-      rw [PrimeOrderGroupFamily.lagrangeWeightNat_cast_eq_eval_basis hnodup hmem, hpt]
-      exact congrArg (fun p => p.eval (params.point i))
-        (hbj ⟨jList[idx], hlt _ (List.getElem_mem h1)⟩
-          (mem_listToFinsetFin.mpr (List.getElem_mem h1)))
-  rw [hw0, hwH, Finset.sum_smul]
-  simp_rw [mul_smul]
-  exact (Shamir.share_smul_eq_eval_basis_smul_add_sum params r α hJcard i h).symm
+  obtain ⟨hw0, hwH⟩ := dotProductNat_jNodes_basis_cast ht hNq hnd hlt hjlen hσlen α r hσ
+    (fun node => PrimeOrderGroupFamily.lagrangeWeightNat (P.G₀.order d)
+      (0 :: jList.map (· + 1)) node (i.val + 1))
+    (fun p => p.eval ((Shamir.zmodShamirParams (p := P.G₀.order d) ht hNq).point i)) fun x hx => by
+      simpa only [Shamir.point_zmodShamirParams] using
+        PrimeOrderGroupFamily.lagrangeWeightNat_cast_eq_eval_basis
+          (allNodes_nodup_cast hNq hnd hlt) hx (i.val + 1)
+  simp only [simPartialSigWord, P.G₀.smul_encode, P.G₀.add_encode, hw0, hwH, Finset.sum_smul,
+    mul_smul]
+  exact congrArg (P.G₀.encode d) (Shamir.share_smul_eq_eval_basis_smul_add_sum
+    (Shamir.zmodShamirParams ht hNq) r α
+    (by rw [card_listToFinsetFin hnd hlt, hjlen]; rfl) i h).symm
 
 private theorem lookupShareMod_zip_eq {q : ℕ} [Fact q.Prime] {jList σList : List ℕ}
     (hnd : jList.Nodup) (hlen : jList.length = σList.length)
@@ -1051,7 +697,7 @@ and otherwise return `P.G₀.encode d (share_i • H(m))`, logging `m` iff `i �
     [Fintype (P.G₀.Carrier d)] {N t : ℕ} (ht : t < N) (hNq : N < P.G₀.order d)
     (corrupt : List ℕ) (α : ZMod (P.G₀.order d))
     (r : letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-      Shamir.Randomness (canonShamirParams N t ht hNq)) :
+      Shamir.Randomness (Shamir.zmodShamirParams ht hNq)) :
     ThreshBLSOracleOp × List Bool →
       StateT (List (List Bool × P.G₀.Carrier d) × List (List Bool)) PMF (List Bool)
   | (.hash, m), (cache, signed) => do
@@ -1063,7 +709,7 @@ and otherwise return `P.G₀.encode d (share_i • H(m))`, logging `m` iff `i �
         let (h, cache') ← ROMSignature.oracle (P.G₀.Carrier d) decoded.2 cache
         let s :=
           letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-          Shamir.share (canonShamirParams N t ht hNq) r α ⟨decoded.1, hi⟩
+          Shamir.share (Shamir.zmodShamirParams ht hNq) r α ⟨decoded.1, hi⟩
         let signed' := if corrupt.contains decoded.1 then signed else decoded.2 :: signed
         return (P.G₀.encode d (s • h), (cache', signed'))
       else
@@ -1077,12 +723,11 @@ private noncomputable def wordThreshBLSEufCmaAt (P : DecodablePairingGroupFamily
     (A : WordThreshBLSForger P.toPairingGroupFamily) (n : ℕ)
     (α : ZMod (P.G₀.order (cfg.description n)))
     (r : letI : Fact (P.G₀.order (cfg.description n)).Prime := ⟨P.G₀.prime_order _⟩
-      Shamir.Randomness (canonShamirParams (cfg.numParties n) (cfg.threshold n)
-        (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n))) : Game :=
+      Shamir.Randomness (Shamir.zmodShamirParams (cfg.threshold_lt_numParties n)
+        (cfg.numParties_lt_order n))) : Game :=
   let d := cfg.description n
   letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  let params := canonShamirParams (cfg.numParties n) (cfg.threshold n)
-    (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n)
+  let params := Shamir.zmodShamirParams (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n)
   let C := Shamir.Feldman.commit params (P.G₁.generator d) r α
   let commitWords := List.ofFn fun k : Fin (cfg.threshold n + 1) => P.G₁.encode d (C k)
   let corruptShares := (cfg.corrupt n).map fun i =>
@@ -1108,8 +753,7 @@ partial signer (`i ∉ cfg.corrupt n`). -/
     (A : WordThreshBLSForger P.toPairingGroupFamily) (n : ℕ) : Game :=
   let d := cfg.description n
   letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  let params := canonShamirParams (cfg.numParties n) (cfg.threshold n)
-    (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n)
+  let params := Shamir.zmodShamirParams (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n)
   (ProbComp.eval (P.G₁.toFamily.sampleExp n d)).bind fun αNat =>
     (ProbComp.eval (OracleComp.replicate (cfg.threshold n) (P.G₀.sampleExp n d))).bind fun rNats =>
       let α : ZMod (P.G₀.order d) := αNat
@@ -1237,6 +881,36 @@ private theorem computableInPolyTime_extendCorruptList {α : Type} {input : α �
   realize_ppt [extendCorruptList]
 
 @[local fun_prop]
+private theorem computableInPolyTime_simCommitWordAt (P : PairingGroupFamily)
+    {α : Type} {input : α ↪ List Bool}
+    {d : α → P.G₀.Desc} {pkWord : α → List Bool}
+    {allNodes jNodes σList : α → List ℕ} {k : α → ℕ}
+    (hd : ComputableInPolyTime d input P.G₀.encDesc)
+    (hpk : ComputableInPolyTime pkWord input encBits)
+    (hall : ComputableInPolyTime allNodes input (encList encNat))
+    (hj : ComputableInPolyTime jNodes input (encList encNat))
+    (hσ : ComputableInPolyTime σList input (encList encNat))
+    (hk : ComputableInPolyTime k input encUnary) :
+    ComputableInPolyTime
+      (fun a => simCommitWordAt P (d a) (pkWord a) (allNodes a) (jNodes a) (σList a) (k a))
+      input encBits := by
+  have _ := P.G₀.computableInPolyTime_order
+  have hc0 : ComputableInPolyTime
+      (fun a => (lagrangeBasisCoeffsNat (P.G₀.order (d a)) (allNodes a) 0).getD (k a) 0)
+      input encNat := by realize_ppt
+  have hc1 : ComputableInPolyTime
+      (fun a => PrimeOrderGroupFamily.dotProductNat (P.G₀.order (d a))
+        ((jNodes a).map fun node =>
+          (lagrangeBasisCoeffsNat (P.G₀.order (d a)) (allNodes a) node).getD (k a) 0) (σList a))
+      input encNat :=
+    PrimeOrderGroupFamily.computableInPolyTime_dotProductNat P.G₀ hd
+      (ComputableInPolyTime.mapWithInput hj (by realize_ppt)) hσ
+  have hs0 := P.G₁.computableInPolyTime_smul.comp (hd.prod (hc0.prod hpk))
+  have hs1 := P.G₁.computableInPolyTime_smul.comp
+    (hd.prod (hc1.prod (P.G₁.computableInPolyTime_generator.comp hd)))
+  exact P.G₁.computableInPolyTime_add.comp (hd.prod (hs0.prod hs1))
+
+@[local fun_prop]
 private theorem computableInPolyTime_simCommitWords (P : PairingGroupFamily)
     {α : Type} {input : α ↪ List Bool}
     {d : α → P.G₀.Desc} {t : α → ℕ} {pkWord : α → List Bool}
@@ -1248,11 +922,7 @@ private theorem computableInPolyTime_simCommitWords (P : PairingGroupFamily)
     (hσ : ComputableInPolyTime σList input (encList encNat)) :
     ComputableInPolyTime (fun a => simCommitWords P (d a) (t a) (pkWord a) (jList a) (σList a))
       input (encList encBits) := by
-  have _ := P.G₀.computableInPolyTime_order
-  have _ := P.G₁.computableInPolyTime_generator
-  have _ := P.G₁.computableInPolyTime_smul
-  have _ := P.G₁.computableInPolyTime_add
-  realize_ppt [simCommitWords, simCommitWordAt]
+  realize_ppt [simCommitWords]
 
 @[local fun_prop]
 private theorem computableInPolyTime_simPartialSigWord (P : PairingGroupFamily)
@@ -1287,16 +957,13 @@ private abbrev encThreshHandlerInput (P : PairingGroupFamily) :=
 
 private theorem isOraclePPTOn_threshToSingleBLSHandler (P : PairingGroupFamily) (cL kL : ℕ) :
     IsOraclePPTOn (encThreshHandlerInput P) encBits
-      (fun pair => threshToSingleBLSHandler P cL kL pair.1 pair.2) := by
+      (fun ⟨caller, req⟩ => threshToSingleBLSHandler P cL kL caller req) := by
   have _ := (Decoder.nat.pair Decoder.bits).computableInPolyTime
   have _ := P.G₀.computableInPolyTime_order
   have _ := P.G₀.computableInPolyTime_smul
   refine (IsOraclePPTOn.finite_cases (tagEncoding := encFinEnum ThreshBLSOracleOp)
-    (tag := fun pair : ThreshToBLSCaller P × (ThreshBLSOracleOp × List Bool) =>
-      let req := pair.2; req.1)
-    (branch := fun op pair =>
-      let req := pair.2
-      threshToSingleBLSHandler P cL kL pair.1 (op, req.2))
+    (tag := fun ⟨_, op, _⟩ => op)
+    (branch := fun op ⟨caller, _, word⟩ => threshToSingleBLSHandler P cL kL caller (op, word))
     (by realize_ppt [encThreshHandlerInput, encStatelessHandlerCall]) fun op => ?_).congr
     fun _ _ _ _ => rfl
   cases op with
@@ -1355,19 +1022,14 @@ private theorem runWith_runLogged_routeWord_eq (P : DecodablePairingGroupFamily)
     ProbOracleComp.runWith (forgerWorldImpl (P.blsNativeROMScheme n d) skS)
         (runLoggedForger (routeWordProgram digestEnc prog)) [] =
       (ProbOracleComp.runWith (blsLoggedWordHandler P n d skS) prog ([], [])).map
-        fun res =>
-          let a := res.1
-          let st := res.2
-          ((a, st.1), st.2) := by
+        fun ⟨a, pairs, cache⟩ => ((a, pairs), cache) := by
   intro digestEnc
   simp only [runLoggedForger, ProbOracleComp.runWith_run_interpret, routeWordProgram]
   have hrew : ProbOracleComp.runWith
       (fun (q : List Bool ⊕ List Bool) (st : List (List Bool × List Bool) ×
           List (List Bool × P.G₀.Carrier d)) =>
         (ProbOracleComp.runWith (forgerWorldImpl (P.blsNativeROMScheme n d) skS)
-          (logSigning q st.1) st.2).map fun res =>
-            let inner := res.1
-            (inner.1, (inner.2, res.2)))
+          (logSigning q st.1) st.2).map fun ⟨⟨a, pairs⟩, cache⟩ => (a, (pairs, cache)))
       (routeWordProgram digestEnc prog) ([], []) =
       ProbOracleComp.runWith (blsLoggedWordHandler P n d skS) prog ([], []) := by
     rw [run_interpret_routeWordProgram]
@@ -1395,16 +1057,16 @@ private theorem threshToBls_step_sim (P : DecodablePairingGroupFamily)
         threshReplyCap P.toPairingGroupFamily cL kL (cfg.description n))
     (α : ZMod (P.G₀.order (cfg.description n)))
     (r : letI : Fact (P.G₀.order (cfg.description n)).Prime := ⟨P.G₀.prime_order _⟩
-      Shamir.Randomness (canonShamirParams (cfg.numParties n) (cfg.threshold n)
-        (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n)))
+      Shamir.Randomness (Shamir.zmodShamirParams (cfg.threshold_lt_numParties n)
+        (cfg.numParties_lt_order n)))
     (σList : List ℕ) (hσlen : σList.length = cfg.threshold n)
     (hσ : ∀ idx
       (h1 : idx < (extendCorruptList (cfg.numParties n) (cfg.threshold n) (cfg.corrupt n)).length)
       (h2 : idx < σList.length),
       letI : Fact (P.G₀.order (cfg.description n)).Prime := ⟨P.G₀.prime_order _⟩
       (σList[idx] : ZMod (P.G₀.order (cfg.description n))) =
-        Shamir.share (canonShamirParams (cfg.numParties n) (cfg.threshold n)
-          (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n)) r α
+        Shamir.share (Shamir.zmodShamirParams (cfg.threshold_lt_numParties n)
+          (cfg.numParties_lt_order n)) r α
           ⟨(extendCorruptList (cfg.numParties n) (cfg.threshold n) (cfg.corrupt n))[idx],
             extendCorruptList_lt (cfg.corrupt_lt n) (List.getElem_mem h1)⟩)
     (commits : List (List Bool)) (corruptShares : List ℕ)
@@ -1417,17 +1079,12 @@ private theorem threshToBls_step_sim (P : DecodablePairingGroupFamily)
       ⟨n, d, cfg.numParties n, cfg.corrupt n, jList, σList, commits, corruptShares⟩
     (ProbOracleComp.runWith (blsLoggedWordHandler P n d skS)
         (threshToSingleBLSHandler P.toPairingGroupFamily cL kL caller q) st).map
-        (fun res =>
-          let a := res.1
-          let s' := res.2
-          (a, (s'.2, s'.1.map Prod.fst))) =
+        (fun ⟨a, pairs, cache⟩ => (a, (cache, pairs.map Prod.fst))) =
       wordThreshBLSOracle P.toPairingGroupFamily d (cfg.threshold_lt_numParties n)
         (cfg.numParties_lt_order n) (cfg.corrupt n) α r q (st.2, st.1.map Prod.fst) := by
   intro d skS jList caller
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hsk : (ofBits skS : ZMod (P.G₀.order d)) = α := by
-    simp only [skS, PrimeOrderGroupFamily.encScalar, Function.Embedding.coeFn_mk, encNat_apply,
-      ofBits_bits, ZMod.natCast_zmod_val]
+  have hsk : (ofBits skS : ZMod _) = α := by simp [skS, PrimeOrderGroupFamily.encScalar]
   have ⟨hjnd, hjlt, hjlen⟩ : jList.Nodup ∧ (∀ j ∈ jList, j < cfg.numParties n) ∧
       jList.length = cfg.threshold n := extendCorruptList_cfg cfg n
   rcases q with ⟨op, word⟩
@@ -1435,26 +1092,23 @@ private theorem threshToBls_step_sim (P : DecodablePairingGroupFamily)
   | hash =>
     simp only [threshToSingleBLSHandler, wordThreshBLSOracle, blsLoggedWordHandler,
       runWith_norm, pmf_norm]
-    refine PMF.bind_congr_on_support _ _ _ fun ⟨h, cache'⟩ _ => ?_
-    dsimp only [caller, d]
-    rw [List.take_of_length_le (hlen h)]
+    exact PMF.bind_congr_on_support _ _ _ fun ⟨h, _⟩ _ => by
+      simp [caller, d, List.take_of_length_le (hlen h)]
   | partialSign =>
     simp only [threshToSingleBLSHandler, wordThreshBLSOracle]
     rcases hdec : (Decoder.nat.pair Decoder.bits).decode word with ⟨i, m⟩
-    dsimp only
     by_cases hi : i < cfg.numParties n
     · simp only [hi, ↓reduceIte, ↓reduceDIte, caller]
       by_cases hcor : (cfg.corrupt n).contains i
       · simp only [hcor, ↓reduceIte, blsLoggedWordHandler, runWith_norm, pmf_norm]
-        refine PMF.bind_congr_on_support _ _ _ fun ⟨h, cache'⟩ _ => ?_
-        have himem : i ∈ jList :=
-          List.mem_append_left _ (List.contains_iff_mem.mp hcor)
+        refine PMF.bind_congr_on_support _ _ _ fun ⟨h, _⟩ _ => ?_
+        have himem : i ∈ jList := List.mem_append_left _ (List.contains_iff_mem.mp hcor)
         obtain ⟨idx, hidx, rfl⟩ := List.mem_iff_getElem.mp himem
-        have hidx2 : idx < σList.length := hσlen.symm ▸ hjlen ▸ hidx
-        have hlook := lookupShareMod_zip_eq (q := P.G₀.order d) hjnd
-          (hjlen.trans hσlen.symm) hidx hidx2
         dsimp only [d]
-        rw [List.take_of_length_le (hlen h), P.G₀.smul_encode, hlook, hσ idx hidx hidx2]
+        rw [List.take_of_length_le (hlen h), P.G₀.smul_encode,
+          lookupShareMod_zip_eq (q := P.G₀.order d) hjnd (hjlen.trans hσlen.symm) hidx
+            (hσlen.symm ▸ hjlen ▸ hidx),
+          hσ idx hidx (hσlen.symm ▸ hjlen ▸ hidx)]
       · simp only [hcor, Bool.false_eq_true, ↓reduceIte, blsLoggedWordHandler, forgerWorldImpl,
           DecodablePairingGroupFamily.blsNativeROMScheme, runWith_norm, interp_norm, pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun ⟨h, cache'⟩ hres => ?_
@@ -1464,9 +1118,8 @@ private theorem threshToBls_step_sim (P : DecodablePairingGroupFamily)
             instBEqOfDecidableEq _ _ m _ _ _ hres).1)
         change ((ROMSignature.oracle (P.G₀.Carrier d) m).run cache').bind _ = _
         rw [hhit, PMF.pure_bind]
-        dsimp only [d]
-        simp only [P.G₀.smul_encode, hsk, List.map_cons]
-        rw [List.take_of_length_le (hlen (α • h)), List.take_of_length_le (hlen h)]
+        simp only [d, P.G₀.smul_encode, hsk, List.map_cons, List.take_of_length_le (hlen (α • h)),
+          List.take_of_length_le (hlen h)]
         rw [simPartialSigWord_eq_share P.toPairingGroupFamily d (cfg.threshold_lt_numParties n)
           (cfg.numParties_lt_order n) hjnd hjlt hjlen α r hσlen hσ h ⟨i, hi⟩]
     · simp [hi, caller, runWith_norm]
@@ -1484,8 +1137,8 @@ private theorem runWith_threshToSingleBLS_fixed_eq (P : DecodablePairingGroupFam
     (hσlen : σList.length = cfg.threshold n) :
     let d := cfg.description n
     letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-    let params := canonShamirParams (cfg.numParties n) (cfg.threshold n)
-      (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n)
+    let params := Shamir.zmodShamirParams (cfg.threshold_lt_numParties n)
+      (cfg.numParties_lt_order n)
     let jList := extendCorruptList (cfg.numParties n) (cfg.threshold n) (cfg.corrupt n)
     let J := listToFinsetFin (cfg.numParties n) jList
     let hJcard : J.card = params.threshold := card_extendCorruptList_finset cfg n
@@ -1500,10 +1153,7 @@ private theorem runWith_threshToSingleBLS_fixed_eq (P : DecodablePairingGroupFam
     (ProbOracleComp.runWith (blsLoggedWordHandler P n d (P.G₁.toFamily.encScalar d α))
         (ProbOracleComp.simulate (threshToSingleBLSHandler P.toPairingGroupFamily cL kL caller)
           (A n d commits corruptShares)) ([], [])).map
-        (fun res =>
-          let a := res.1
-          let s' := res.2
-          (a, (s'.2, s'.1.map Prod.fst))) =
+        (fun ⟨a, pairs, cache⟩ => (a, (cache, pairs.map Prod.fst))) =
       ProbOracleComp.runWith
         (wordThreshBLSOracle P.toPairingGroupFamily d (cfg.threshold_lt_numParties n)
           (cfg.numParties_lt_order n) (cfg.corrupt n) α r)
@@ -1515,17 +1165,14 @@ private theorem runWith_threshToSingleBLS_fixed_eq (P : DecodablePairingGroupFam
         ([], []) := by
   intro d params jList J hJcard σJ r pkWord commits corruptShares caller
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have ⟨hjnd, hjlt, hjlen⟩ : jList.Nodup ∧ (∀ j ∈ jList, j < cfg.numParties n) ∧
-      jList.length = cfg.threshold n := extendCorruptList_cfg cfg n
-  have hσ : ∀ idx (h1 : idx < jList.length) (h2 : idx < σList.length),
+  obtain ⟨hjnd, hjlt, hjlen⟩ := extendCorruptList_cfg cfg n
+  have hσ (idx : ℕ) (h1 : idx < jList.length) (h2 : idx < σList.length) :
       (σList[idx] : ZMod (P.G₀.order d)) =
-        Shamir.share params r α ⟨jList[idx], hjlt _ (List.getElem_mem h1)⟩ := by
-    intro idx h1 h2
-    have hmem : (⟨jList[idx], hjlt _ (List.getElem_mem h1)⟩ : Fin (cfg.numParties n)) ∈ J :=
-      mem_listToFinsetFin.mpr (List.getElem_mem h1)
-    rw [show Shamir.share params r α ⟨jList[idx], _⟩ = σJ ⟨⟨jList[idx], _⟩, hmem⟩ from
-      Shamir.share_interpCoeffs params J hJcard.le α σJ ⟨⟨jList[idx], _⟩, hmem⟩]
-    exact (lookupShareMod_zip_eq (q := P.G₀.order d) hjnd (by omega) h1 h2).symm
+        Shamir.share params r α ⟨jList[idx], hjlt _ (List.getElem_mem h1)⟩ :=
+    (lookupShareMod_zip_eq (q := P.G₀.order d) hjnd (by omega) h1 h2).symm.trans
+      (Shamir.share_interpCoeffs params J hJcard.le α σJ
+        ⟨⟨jList[idx], hjlt _ (List.getElem_mem h1)⟩,
+          mem_listToFinsetFin.mpr (List.getElem_mem h1)⟩).symm
   have hcommits : commits = List.ofFn fun k : Fin (cfg.threshold n + 1) =>
       P.G₁.encode d (Shamir.Feldman.commit params (P.G₁.generator d) r α k) :=
     simCommitWords_eq_commit P.toPairingGroupFamily d (cfg.threshold_lt_numParties n)
@@ -1534,18 +1181,16 @@ private theorem runWith_threshToSingleBLS_fixed_eq (P : DecodablePairingGroupFam
       if hi : i < cfg.numParties n then (Shamir.share params r α ⟨i, hi⟩).val else 0 := by
     have hclen : (cfg.corrupt n).length ≤ σList.length := hσlen ▸ cfg.corrupt_length_le n
     apply List.ext_getElem (by simp [corruptShares, Nat.min_eq_left hclen])
-    intro idx h1 h2
+    intro idx _ h2
     have hidxC : idx < (cfg.corrupt n).length := by simpa using h2
-    have hlti := cfg.corrupt_lt n _ (List.getElem_mem hidxC)
-    simp only [corruptShares, List.getElem_map, List.getElem_take, hlti, ↓reduceDIte]
-    have hidxS : idx < σList.length := lt_of_lt_of_le hidxC hclen
-    rw [(ZMod.val_natCast (n := P.G₀.order d) σList[idx]).symm,
-      hσ idx (hjlen.symm ▸ hσlen ▸ hidxS) hidxS]
+    simp only [corruptShares, List.getElem_map, List.getElem_take,
+      cfg.corrupt_lt n _ (List.getElem_mem hidxC), ↓reduceDIte]
+    rw [← ZMod.val_natCast (n := P.G₀.order d) σList[idx],
+      hσ idx (hjlen.symm ▸ hσlen ▸ lt_of_lt_of_le hidxC hclen) (lt_of_lt_of_le hidxC hclen)]
     simp [jList, extendCorruptList, List.getElem_append_left hidxC]
   rw [hcommits, hcorShares, ProbOracleComp.runWith_simulate]
   simpa only [List.map_nil] using ProbOracleComp.runWith_map_state _ _
-    (represent := fun s : List (List Bool × List Bool) × List (List Bool × P.G₀.Carrier d) =>
-      (s.2, s.1.map Prod.fst))
+    (represent := fun s => (s.2, s.1.map Prod.fst))
     (fun q s => threshToBls_step_sim P cfg n hlen α r σList hσlen hσ commits corruptShares q s)
     (A n d _ _) ([], [])
 
@@ -1558,8 +1203,8 @@ private theorem eval_wordEufCmaGame_threshToSingleBLS_eq (P : DecodablePairingGr
     (A : WordThreshBLSForger P.toPairingGroupFamily) :
     let d := cfg.description n
     letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-    let params := canonShamirParams (cfg.numParties n) (cfg.threshold n)
-      (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n)
+    let params := Shamir.zmodShamirParams (cfg.threshold_lt_numParties n)
+      (cfg.numParties_lt_order n)
     let jList := extendCorruptList (cfg.numParties n) (cfg.threshold n) (cfg.corrupt n)
     let J := listToFinsetFin (cfg.numParties n) jList
     let hJcard : J.card = params.threshold := card_extendCorruptList_finset cfg n
@@ -1591,10 +1236,7 @@ private theorem eval_wordEufCmaGame_threshToSingleBLS_eq (P : DecodablePairingGr
     List.length_ofFn
   dsimp only [wordThreshBLSEufCmaAt, Function.comp_def]
   rw [← hfixed, PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨mStar, sigStar⟩, ⟨pairs, cache⟩⟩ _ => ?_
-  dsimp only [Function.comp_def]
-  rw [PMF.map]
-  rfl
+  exact PMF.bind_congr_on_support _ _ _ fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ _ => rfl
 
 private def equivJ_of_extendCorruptList {N t : ℕ} {jList : List ℕ}
     (hnd : jList.Nodup) (hlt : ∀ j ∈ jList, j < N) (hjlen : jList.length = t) :
@@ -1661,41 +1303,15 @@ private theorem lookupShareMod_ofFn_eq_val (P : PairingGroupFamily)
         j.val.val : ZMod (P.G₀.order d)) := by
   intro d jList
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hnd : jList.Nodup := extendCorruptList_nodup (cfg.corrupt_nodup n)
-  have hjlen : jList.length = cfg.threshold n :=
-    extendCorruptList_length (cfg.threshold_lt_numParties n) (cfg.corrupt_nodup n)
-      (cfg.corrupt_lt n) (cfg.corrupt_length_le n)
+  obtain ⟨hnd, _, hjlen⟩ := extendCorruptList_cfg cfg n
   obtain ⟨idx, hidx, hjget⟩ := List.mem_iff_getElem.mp (mem_listToFinsetFin.mp j.property)
   have hidx2 : idx < cfg.threshold n := hjlen ▸ hidx
-  have hlen1 : jList.length = (List.ofFn σFin).length := by rw [hjlen, List.length_ofFn]
-  have hlen2 : jList.length =
-      (List.ofFn fun k : Fin (cfg.threshold n) => ((σFin k : ZMod (P.G₀.order d))).val).length := by
-    rw [hjlen, List.length_ofFn]
   rw [← hjget,
-    lookupShareMod_zip_eq (q := P.G₀.order d) hnd hlen1 hidx (by simpa using hidx2),
-    lookupShareMod_zip_eq (q := P.G₀.order d) hnd hlen2 hidx (by simpa using hidx2)]
+    lookupShareMod_zip_eq (q := P.G₀.order d) hnd (by rw [hjlen, List.length_ofFn]) hidx
+      (by simpa using hidx2),
+    lookupShareMod_zip_eq (q := P.G₀.order d) hnd (by rw [hjlen, List.length_ofFn]) hidx
+      (by simpa using hidx2)]
   simp
-
-private theorem interpCoeffs_restrict_share {F Party : Type*} [Field F] [Fintype Party]
-    (params : Shamir.Params F Party) {J : Finset Party}
-    (hJ : J.card = params.threshold) (α : F) (r : Shamir.Randomness params) :
-    Shamir.interpCoeffs params J hJ.le α (fun j : J => Shamir.share params r α j) = r := by
-  classical
-  have hinj : Set.InjOn (fun j : J => params.point j.val) ↑(Finset.univ : Finset J) :=
-    fun a _ b _ h => Subtype.ext (params.point_injective h)
-  have hpoly : Shamir.Polynomial.tailPolynomial params.threshold r =
-      Shamir.Polynomial.tailPolynomial params.threshold
-        (Shamir.interpCoeffs params J hJ.le α fun j : J => Shamir.share params r α j) := by
-    rw [Shamir.tailPolynomial_interpCoeffs]
-    refine (Lagrange.eq_interpolate hinj (by
-      simpa [hJ] using Shamir.Polynomial.tailPolynomial_degree_lt params.threshold r)).trans ?_
-    refine (congrArg (Lagrange.interpolate Finset.univ (fun j : J => params.point j.val)) ?_).trans
-      (Lagrange.eq_interpolate hinj (by
-        simpa [hJ] using Shamir.interpTailPolynomial_degree_lt params J hJ.le α _)).symm
-    funext j
-    rw [Shamir.interpTailPolynomial_eval, Shamir.share, Shamir.Polynomial.sharingPolynomial_eval,
-      add_sub_cancel_left, mul_div_cancel_left₀ _ (params.point_nonzero j.val)]
-  exact (Polynomial.degreeLTEquiv F params.threshold).symm.injective (Subtype.ext hpoly.symm)
 
 /-- Concrete game-hop reduction bound: for any `cL, kL` bounding `(P.G₀.encode d x).length`,
 `wordThreshBLSEufCmaGame` succeeds with probability at most `wordEufCmaGame` of
@@ -1717,8 +1333,7 @@ theorem succProbability_wordThreshBLSEufCmaGame_le_bls (P : DecodablePairingGrou
   let d := cfg.description n
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   let t := cfg.threshold n
-  let params := canonShamirParams (cfg.numParties n) t
-    (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n)
+  let params := Shamir.zmodShamirParams (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n)
   let jList := extendCorruptList (cfg.numParties n) t (cfg.corrupt n)
   let J := listToFinsetFin (cfg.numParties n) jList
   have hJcard : J.card = params.threshold := card_extendCorruptList_finset cfg n
@@ -1737,10 +1352,10 @@ theorem succProbability_wordThreshBLSEufCmaGame_le_bls (P : DecodablePairingGrou
     refine (congrArg (fun g => Game.advantage g _ ≤ _)
       (PMF.bind_congr_on_support _ _ _ fun a _ =>
         congrArg (wordThreshBLSEufCmaAt P cfg A n (αNat : ZMod (P.G₀.order d)))
-          (funext fun k => ?_))).mpr hbd
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn,
-      show k.val < cfg.threshold n from k.isLt, ↓reduceDIte, Option.getD_some]
-    rfl
+          (funext fun k => by
+            simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn,
+              show k.val < cfg.threshold n from k.isLt, ↓reduceDIte, Option.getD_some]
+            rfl))).mpr hbd
   have h12 : Game.advantage idealGame targetGame ≤ (t : ℝ≥0) / 2 ^ n := by
     dsimp only [targetGame]
     rw [eval_wordEufCmaGame_threshToSingleBLS_eq P cfg n hlen A, Game.advantage_comm]
@@ -1760,15 +1375,13 @@ theorem succProbability_wordThreshBLSEufCmaGame_le_bls (P : DecodablePairingGrou
         rfl
       rw [h1, PMF.pi_uniformOfFintype,
         ← Shamir.uniformOfFintype_map_restrict_share params J hJcard.le α, PMF.bind_map]
-      simp_rw [Function.comp_def, interpCoeffs_restrict_share params hJcard α]
+      simp_rw [Function.comp_def, Shamir.interpCoeffs_restrict_share params hJcard α]
     have hbd := P.G₀.advantage_bind_iid_sampleExp_le n d t kFn
     rw [hmid] at hbd
     refine (congrArg (fun g => Game.advantage g _ ≤ _)
-      (PMF.bind_congr_on_support _ _ _ fun σFin _ => ?_)).mpr hbd
-    dsimp only [kFn]
-    congr 2
-    funext j
-    exact lookupShareMod_ofFn_eq_val P.toPairingGroupFamily cfg n σFin j
+      (PMF.bind_congr_on_support _ _ _ fun σFin _ => congrArg
+        (wordThreshBLSEufCmaAt P cfg A n α ∘ Shamir.interpCoeffs params J hJcard.le α)
+        (funext fun j => lookupShareMod_ofFn_eq_val P.toPairingGroupFamily cfg n σFin j))).mpr hbd
   have hcoe : (Game.advantage (wordThreshBLSEufCmaGame P cfg A n) targetGame : ℝ) ≤
       (2 * t : ℝ) / 2 ^ n := by
     game_trans idealGame using [h01, h12]
@@ -1806,7 +1419,7 @@ theorem CoCDH.staticThreshBLSEUFCMA (P : DecodablePairingGroupFamily)
   negligible using fun n =>
     succProbability_wordThreshBLSEufCmaGame_le_bls P cfg cL kL A n (hlen (cfg.description n))
 
-/-! ### Exact per-key law bridge to typed `threshToSingleBLSForger` -/
+/-! ### Private exact per-key law bridge to typed `threshToSingleBLSForger` -/
 
 /-- Route a `ThreshBLSOracleOp` query from a word machine into the typed threshold BLS oracle
 specification `(Fin N × List Bool) ⊕ List Bool`, returning `[]` without making any oracle call on
@@ -1831,21 +1444,20 @@ private def routeThreshQuery (P : PairingGroupFamily) (d : P.G₀.Desc) (N : ℕ
 /-- Explicit-coin typed `ThreshBLSForger` obtained by replaying a coin-tape machine `machine` on
 the encoded `ThreshBLSPublicInput`, routing its queries through `routeThreshQuery`, and decoding its
 final signature word via `(P.decode₀ d ·).getD 0`. -/
-noncomputable def savedCoinThreshForger (P : DecodablePairingGroupFamily)
+private noncomputable def savedCoinThreshForger (P : DecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control ThreshBLSOracleOp)
     (c deg budget n : ℕ) :
     let d := cfg.description n
     letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
     ThreshBLSForger P.toPairingGroupFamily d
-      (canonShamirParams (cfg.numParties n) (cfg.threshold n)
-        (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n))
+      (Shamir.zmodShamirParams (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n))
       (listToFinsetFin (cfg.numParties n) (cfg.corrupt n)) where
   Coins := List Bool
   coins := BitString.uniformList budget
   forge C corruptShares coins :=
     let d := cfg.description n
-    let commitWords := List.ofFn fun idx : Fin (cfg.threshold n + 1) => P.G₁.encode d (C idx)
+    let commitWords := List.ofFn fun idx => P.G₁.encode d (C idx)
     let corruptShareNats := (cfg.corrupt n).map fun i =>
       if hi : i < cfg.numParties n then
         if hmem : (⟨i, hi⟩ : Fin (cfg.numParties n)) ∈
@@ -1865,12 +1477,12 @@ private theorem run_routeThreshQuery_eq_wordThreshOracle (P : PairingGroupFamily
     [Fintype (P.G₀.Carrier d)] {N t : ℕ} (ht : t < N) (hNq : N < P.G₀.order d)
     (corrupt : List ℕ) (α : ZMod (P.G₀.order d))
     (r : letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-      Shamir.Randomness (canonShamirParams N t ht hNq))
+      Shamir.Randomness (Shamir.zmodShamirParams ht hNq))
     (op : ThreshBLSOracleOp) (word : List Bool)
     (st : List (List Bool × P.G₀.Carrier d) × List (List Bool)) :
     letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
     (OracleComp.interpret
-        (threshBLSHandler P d (canonShamirParams N t ht hNq) (listToFinsetFin N corrupt) α r)
+        (threshBLSHandler P d (Shamir.zmodShamirParams ht hNq) (listToFinsetFin N corrupt) α r)
         (routeThreshQuery P d N op word)).run st =
       wordThreshBLSOracle P d ht hNq corrupt α r (op, word) st := by
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
@@ -1891,19 +1503,18 @@ private theorem runWith_runCoins_routeThreshQuery (P : DecodablePairingGroupFami
     [Fintype (P.G₀.Carrier d)] {N t : ℕ} (ht : t < N) (hNq : N < P.G₀.order d)
     (corrupt : List ℕ) (α : ZMod (P.G₀.order d))
     (r : letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-      Shamir.Randomness (canonShamirParams N t ht hNq))
+      Shamir.Randomness (Shamir.zmodShamirParams ht hNq))
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control ThreshBLSOracleOp)
     (tape input : List Bool) :
     letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
     (ProbOracleComp.runWith
       (wordThreshBLSOracle P.toPairingGroupFamily d ht hNq corrupt α r)
       (machine.runCoins (fun op w => ProbOracleComp.query (op, w)) tape input) ([], [])).map
-        (fun res =>
-          let ⟨outWord, st⟩ := res
+        (fun ⟨outWord, st⟩ =>
           let decoded := (Decoder.bits.pair Decoder.bits).decode outWord
           ((decoded.1, (P.decode₀ d decoded.2).getD 0), st)) =
       (OracleComp.interpret
-        (threshBLSHandler P.toPairingGroupFamily d (canonShamirParams N t ht hNq)
+        (threshBLSHandler P.toPairingGroupFamily d (Shamir.zmodShamirParams ht hNq)
           (listToFinsetFin N corrupt) α r)
         ((fun outWord =>
             let decoded := (Decoder.bits.pair Decoder.bits).decode outWord
@@ -1932,12 +1543,14 @@ private theorem runWith_runCoins_routeThreshQuery (P : DecodablePairingGroupFami
 
 /-- Exact per-key `PMF` law equality linking the certified word-level reduction
 `threshToSingleBLSWordForger` to the typed reduction `threshToSingleBLSForger` instantiated at the
-`sampleExp` share law and `savedCoinThreshForger`: for every secret key `α` and every machine
-realizing `A` with coin budget `budget` on the supported `(cfg, n)` public inputs, running
-`threshToSingleBLSWordForger` in the native BLS world (`forgerWorldImpl (P.blsNativeROMScheme n d)`)
-and decoding the candidate signature word equals running `threshToSingleBLSForger` in the typed BLS
-world (`P.blsTypedROMScheme d`). -/
-theorem runWith_threshToSingleBLSWordForger_eq_typed (P : DecodablePairingGroupFamily)
+`sampleExp` share law and `savedCoinThreshForger`: for every secret key `α`, every saved-coin
+machine `(machine, c, deg)` realizing `A` (`IsOraclePPTOn.exists_savedCoins`), and every coin
+budget `budget` bounding `c * (input.length + 1) ^ deg` across supported `(cfg, n)` inputs
+(`commits.length = cfg.threshold n + 1` with `commits ⊆ range (P.G₁.encode d)` and
+`corruptShares.length = (cfg.corrupt n).length` with entries `< P.G₀.order d`), running
+`threshToSingleBLSWordForger` in the native BLS world and decoding the candidate signature word
+equals running `threshToSingleBLSForger` in the typed BLS world (`P.blsTypedROMScheme d`). -/
+private theorem runWith_threshToSingleBLSWordForger_eq_typed (P : DecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily) (cL kL : ℕ)
     (A : WordThreshBLSForger P.toPairingGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control ThreshBLSOracleOp)
@@ -1945,19 +1558,24 @@ theorem runWith_threshToSingleBLSWordForger_eq_typed (P : DecodablePairingGroupF
     (hlen : ∀ x : P.G₀.Carrier (cfg.description n),
       (P.G₀.encode (cfg.description n) x).length ≤
         threshReplyCap P.toPairingGroupFamily cL kL (cfg.description n))
-    (hreal : ∀ (commits : List (List Bool)) (corruptShares : List ℕ),
-      commits.length = cfg.threshold n + 1 →
-      corruptShares.length = (cfg.corrupt n).length →
-      ∀ (Store : Type)
-        (oracle : ThreshBLSOracleOp × List Bool → StateT Store PMF (List Bool)) (s : Store),
-        ProbOracleComp.runWith oracle
-          (encProd encBits encBits <$> A n (cfg.description n) commits corruptShares) s =
-          (BitString.uniformList budget).bind fun coins =>
-            let input := encThreshBLSPublicInput P.toPairingGroupFamily
-              ⟨n, cfg.description n, commits, corruptShares⟩
+    (hrun : ∀ (x : ThreshBLSPublicInput P.toPairingGroupFamily) (Store : Type)
+      (oracle : ThreshBLSOracleOp × List Bool → StateT Store PMF (List Bool)) (s : Store),
+      ProbOracleComp.runWith oracle
+        (encProd encBits encBits <$>
+          A x.secParam x.groupParameters x.commitments x.corruptShares) s =
+        (BitString.uniformList
+          (c * ((encThreshBLSPublicInput P.toPairingGroupFamily x).length + 1) ^ deg)).bind
+          fun coins =>
             ProbOracleComp.runWith oracle
-              (machine.runCoins (fun op w => ProbOracleComp.query (op, w))
-                (coins.take (c * (input.length + 1) ^ deg)) input) s)
+              (machine.runCoins (fun op w => ProbOracleComp.query (op, w)) coins
+                (encThreshBLSPublicInput P.toPairingGroupFamily x)) s)
+    (hbudget : ∀ (commits : List (List Bool)) (corruptShares : List ℕ),
+      commits.length = cfg.threshold n + 1 →
+      (∀ w ∈ commits, w ∈ Set.range (P.G₁.encode (cfg.description n))) →
+      corruptShares.length = (cfg.corrupt n).length →
+      (∀ s ∈ corruptShares, s < P.G₀.order (cfg.description n)) →
+      c * ((encThreshBLSPublicInput P.toPairingGroupFamily
+        ⟨n, cfg.description n, commits, corruptShares⟩).length + 1) ^ deg ≤ budget)
     (α : ZMod (P.G₀.order (cfg.description n))) :
     (ProbOracleComp.runWith
         (forgerWorldImpl (P.blsNativeROMScheme n (cfg.description n))
@@ -1967,13 +1585,11 @@ theorem runWith_threshToSingleBLSWordForger_eq_typed (P : DecodablePairingGroupF
           (threshToSingleBLSWordForger P cfg cL kL A n
             (P.G₁.encode (cfg.description n) (α • P.G₁.generator (cfg.description n))))))
         []).map
-        (fun res =>
-          let ⟨⟨msig, pairs⟩, cache⟩ := res
+        (fun ⟨⟨msig, pairs⟩, cache⟩ =>
           ((msig.1, (P.decode₀ (cfg.description n) msig.2).getD 0), cache, pairs.map Prod.fst)) =
       (threshToSingleBLSForger P.toPairingGroupFamily (cfg.description n)
-          (@canonShamirParams (P.G₀.order (cfg.description n))
-            ⟨P.G₀.prime_order (cfg.description n)⟩
-            (cfg.numParties n) (cfg.threshold n)
+          (@Shamir.zmodShamirParams (cfg.threshold n) (cfg.numParties n)
+            (P.G₀.order (cfg.description n)) ⟨P.G₀.prime_order (cfg.description n)⟩
             (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n))
           (listToFinsetFin (cfg.numParties n) (cfg.corrupt n))
           (J := listToFinsetFin (cfg.numParties n)
@@ -1985,9 +1601,8 @@ theorem runWith_threshToSingleBLSWordForger_eq_typed (P : DecodablePairingGroupF
         (OracleComp.interpret
           (ROMSignature.handler (P.blsTypedROMScheme (cfg.description n)) α)
           ((threshToSingleBLSForger P.toPairingGroupFamily (cfg.description n)
-            (@canonShamirParams (P.G₀.order (cfg.description n))
-              ⟨P.G₀.prime_order (cfg.description n)⟩
-              (cfg.numParties n) (cfg.threshold n)
+            (@Shamir.zmodShamirParams (cfg.threshold n) (cfg.numParties n)
+              (P.G₀.order (cfg.description n)) ⟨P.G₀.prime_order (cfg.description n)⟩
               (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n))
             (listToFinsetFin (cfg.numParties n) (cfg.corrupt n))
             (J := listToFinsetFin (cfg.numParties n)
@@ -1999,23 +1614,19 @@ theorem runWith_threshToSingleBLSWordForger_eq_typed (P : DecodablePairingGroupF
             (α • P.G₁.generator (cfg.description n)) coins)).run ([], []) := by
   let d := cfg.description n
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  let t := cfg.threshold n
-  let params := canonShamirParams (cfg.numParties n) t
-    (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n)
+  let params := Shamir.zmodShamirParams (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n)
   let I := listToFinsetFin (cfg.numParties n) (cfg.corrupt n)
-  let jList := extendCorruptList (cfg.numParties n) t (cfg.corrupt n)
+  let jList := extendCorruptList (cfg.numParties n) (cfg.threshold n) (cfg.corrupt n)
   let J := listToFinsetFin (cfg.numParties n) jList
-  let hIJ : I ⊆ J := subset_extendCorruptList_finset (cfg.corrupt n)
-  let shareLaw : PMF (ZMod (P.G₀.order d)) :=
-    (ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d))
+  let shareLaw := (ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d))
   have hJcard : J.card = params.threshold := card_extendCorruptList_finset cfg n
-  rw [run_threshToSingleBLSForger_eq P.toPairingGroupFamily d params I hIJ hJcard _ shareLaw α,
+  rw [run_threshToSingleBLSForger_eq P.toPairingGroupFamily d params I (J := J)
+      (subset_extendCorruptList_finset (cfg.corrupt n)) hJcard _ shareLaw α,
     runWith_runLogged_routeWord_eq P n d (P.G₁.toFamily.encScalar d α)]
-  dsimp only [threshToSingleBLSWordForger, savedCoinThreshForger]
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-    ProbComp.eval_replicate_iid, pmf_norm]
-  have hpi : (PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) t).map
-      (fun (σFin : Fin t → ℕ) (j : J) =>
+  simp only [threshToSingleBLSWordForger, savedCoinThreshForger, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_sample, ProbComp.eval_replicate_iid, pmf_norm]
+  have hpi : (PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) (cfg.threshold n)).map
+      (fun (σFin : Fin (cfg.threshold n) → ℕ) (j : J) =>
         (lookupShareMod (P.G₀.order d) (jList.zip (List.ofFn σFin)) j.val.val :
           ZMod (P.G₀.order d))) = PMF.pi fun _ : J => shareLaw := by
     rw [← map_iid_lookupShareMod P.toPairingGroupFamily cfg n, PMF.iid_map, PMF.map_comp]
@@ -2033,28 +1644,101 @@ theorem runWith_threshToSingleBLSWordForger_eq_typed (P : DecodablePairingGroupF
   let postW : List Bool × Store → _ := fun ⟨w, st⟩ =>
     let dec := (Decoder.bits.pair Decoder.bits).decode w
     ((dec.1, (P.decode₀ d dec.2).getD 0), st)
-  have hcomp : postW ∘ Prod.map (encProd encBits encBits) id = post := by
-    funext ⟨⟨m, sig⟩, st⟩
+  have hcomp : postW ∘ Prod.map (encProd encBits encBits) id = post := funext fun ⟨⟨_, _⟩, _⟩ => by
     simp only [Function.comp_def, Prod.map, id_eq, post, postW,
       (Decoder.bits.pair Decoder.bits).decode_enc]
   refine (PMF.map_comp .. ▸ congrArg (PMF.map post) (runWith_threshToSingleBLS_fixed_eq P cfg n
     hlen A α (List.ofFn σFin) List.length_ofFn)).trans ?_
-  rw [← hcomp, ← PMF.map_comp, ← ProbOracleComp.runWith_map,
-    hreal _ _ List.length_ofFn (by simp), PMF.map_bind]
+  rw [← hcomp, ← PMF.map_comp, ← ProbOracleComp.runWith_map, hrun ⟨n, d, _, _⟩ _ _ _,
+    ← BitString.uniformList_take (hbudget _ _ List.length_ofFn
+      (fun _ hw => by
+        obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hw
+        exact ⟨_, rfl⟩)
+      (List.length_map _) fun _ hs => by
+        obtain ⟨_, -, rfl⟩ := List.mem_map.mp hs
+        split_ifs
+        · exact ZMod.val_lt _
+        · exact (P.G₀.prime_order d).pos),
+    PMF.bind_map, PMF.map_bind]
   peel_binds coins
   have hcorMatch : ((cfg.corrupt n).map fun i =>
       if hi : i < cfg.numParties n then
-        if hmem : (⟨i, hi⟩ : Fin (cfg.numParties n)) ∈ I then (σJ ⟨⟨i, hi⟩, hIJ hmem⟩).val else 0
+        if hmem : (⟨i, hi⟩ : Fin (cfg.numParties n)) ∈ I then
+          (σJ ⟨⟨i, hi⟩, subset_extendCorruptList_finset (cfg.corrupt n) hmem⟩).val else 0
       else 0) = (cfg.corrupt n).map fun i =>
       if hi : i < cfg.numParties n then (Shamir.share params r α ⟨i, hi⟩).val else 0 :=
     List.map_congr_left fun i hiC => by
-      have hi := cfg.corrupt_lt n i hiC
-      have hmem : (⟨i, hi⟩ : Fin (cfg.numParties n)) ∈ I := mem_listToFinsetFin.mpr hiC
-      simp only [hi, hmem, ↓reduceDIte, r]
-      exact congrArg ZMod.val
-        (Shamir.share_interpCoeffs params J hJcard.le α σJ ⟨⟨i, hi⟩, hIJ hmem⟩).symm
+      simp only [cfg.corrupt_lt n i hiC, I, mem_listToFinsetFin, hiC, ↓reduceDIte, r]
+      exact congrArg ZMod.val (Shamir.share_interpCoeffs params J hJcard.le α σJ _).symm
   rw [hcorMatch]
   exact runWith_runCoins_routeThreshQuery P d (cfg.threshold_lt_numParties n)
     (cfg.numParties_lt_order n) (cfg.corrupt n) α r machine _ _
+
+/-- Non-vacuity check: every `A.IsOraclePPT` supplies a saved-coin machine `(machine, c, deg)` and
+coin budget `budget` discharging the hypotheses of `runWith_threshToSingleBLSWordForger_eq_typed`
+at every `(P, cfg, n)`. -/
+example (P : DecodablePairingGroupFamily) (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
+    (cL kL n : ℕ) [Fintype (P.G₀.Carrier (cfg.description n))]
+    (hlen : ∀ x : P.G₀.Carrier (cfg.description n),
+      (P.G₀.encode (cfg.description n) x).length ≤
+        threshReplyCap P.toPairingGroupFamily cL kL (cfg.description n))
+    (A : WordThreshBLSForger P.toPairingGroupFamily) (hA : A.IsOraclePPT) :
+    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+      (machine : MultiTapePTM k Bool Control ThreshBLSOracleOp) (c deg budget : ℕ),
+      ∀ α : ZMod (P.G₀.order (cfg.description n)),
+        (ProbOracleComp.runWith
+            (forgerWorldImpl (P.blsNativeROMScheme n (cfg.description n))
+              (P.G₁.toFamily.encScalar (cfg.description n) α))
+            (runLoggedForger (routeWordProgram
+              ⟨P.G₀.encode (cfg.description n), P.G₀.encode_injective (cfg.description n)⟩
+              (threshToSingleBLSWordForger P cfg cL kL A n
+                (P.G₁.encode (cfg.description n) (α • P.G₁.generator (cfg.description n))))))
+            []).map
+            (fun ⟨⟨msig, pairs⟩, cache⟩ =>
+              ((msig.1, (P.decode₀ (cfg.description n) msig.2).getD 0), cache,
+                pairs.map Prod.fst)) =
+          (threshToSingleBLSForger P.toPairingGroupFamily (cfg.description n)
+              (@Shamir.zmodShamirParams (cfg.threshold n) (cfg.numParties n)
+                (P.G₀.order (cfg.description n)) ⟨P.G₀.prime_order (cfg.description n)⟩
+                (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n))
+              (listToFinsetFin (cfg.numParties n) (cfg.corrupt n))
+              (J := listToFinsetFin (cfg.numParties n)
+                (extendCorruptList (cfg.numParties n) (cfg.threshold n) (cfg.corrupt n)))
+              (subset_extendCorruptList_finset (cfg.corrupt n))
+              (savedCoinThreshForger P cfg machine c deg budget n)
+              ((ProbComp.eval (P.G₀.sampleExp n (cfg.description n))).map
+                (Nat.cast : ℕ → ZMod (P.G₀.order (cfg.description n))))).coins.bind fun coins =>
+            (OracleComp.interpret
+              (ROMSignature.handler (P.blsTypedROMScheme (cfg.description n)) α)
+              ((threshToSingleBLSForger P.toPairingGroupFamily (cfg.description n)
+                (@Shamir.zmodShamirParams (cfg.threshold n) (cfg.numParties n)
+                  (P.G₀.order (cfg.description n)) ⟨P.G₀.prime_order (cfg.description n)⟩
+                  (cfg.threshold_lt_numParties n) (cfg.numParties_lt_order n))
+                (listToFinsetFin (cfg.numParties n) (cfg.corrupt n))
+                (J := listToFinsetFin (cfg.numParties n)
+                  (extendCorruptList (cfg.numParties n) (cfg.threshold n) (cfg.corrupt n)))
+                (subset_extendCorruptList_finset (cfg.corrupt n))
+                (savedCoinThreshForger P cfg machine c deg budget n)
+                ((ProbComp.eval (P.G₀.sampleExp n (cfg.description n))).map
+                  (Nat.cast : ℕ → ZMod (P.G₀.order (cfg.description n))))).forge
+                (α • P.G₁.generator (cfg.description n)) coins)).run ([], []) := by
+  obtain ⟨k, Control, hfin, machine, c, deg, _, hrun⟩ := hA.exists_savedCoins
+  obtain ⟨c₁, k₁, hlen₁⟩ := P.G₁.toFamily.exists_length_encode_le
+  let d := cfg.description n
+  let b₁ := c₁ * ((P.G₀.encDesc d).length + 1) ^ k₁
+  let b₂ := (encNat (P.G₀.order d)).length
+  let lenBound := 2 * n + 2 + 2 * (P.G₀.encDesc d).length + 2 +
+    2 * ((cfg.threshold n + 1) * (2 * b₁ + 1)) + 2 + (cfg.corrupt n).length * (2 * b₂ + 1)
+  refine ⟨k, Control, hfin, machine, c, deg, c * (lenBound + 1) ^ deg, fun α =>
+    runWith_threshToSingleBLSWordForger_eq_typed P cfg cL kL A machine c deg _ n hlen hrun ?_ α⟩
+  intro commits corruptShares hclen hcmem hslen hslt
+  have h1 : (encList encBits commits).length ≤ (cfg.threshold n + 1) * (2 * b₁ + 1) :=
+    length_encList_le_mul encBits hclen.le fun w hw => by
+      obtain ⟨g, rfl⟩ := hcmem w hw
+      exact hlen₁ d g
+  have h2 : (encList encNat corruptShares).length ≤ (cfg.corrupt n).length * (2 * b₂ + 1) :=
+    length_encList_le_mul encNat hslen.le fun s hs => length_encNat_mono (hslt s hs).le
+  refine Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.succ_le_succ ?_) deg)
+  enc_len [encThreshBLSPublicInput_apply, lenBound, d]
 
 end Cslib.Crypto.Protocols.Threshold.BLS

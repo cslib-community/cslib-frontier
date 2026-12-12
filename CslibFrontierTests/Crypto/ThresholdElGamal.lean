@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.ThresholdFormula
 import CslibFrontier.Crypto.Protocols.SecretSharing.ThresholdElGamal
+import CslibFrontier.Crypto.Protocols.Threshold.BLS
 import CslibFrontier.Crypto.Protocols.Threshold.BLSSecurity
 import CslibFrontier.Crypto.Protocols.ThresholdPRF
 import CslibFrontier.Crypto.Protocols.ThresholdPRF.Security
@@ -353,12 +354,11 @@ private theorem zeroWordThreshBLSForger_isOraclePPT (P : PairingGroupFamily) :
     (zeroWordThreshBLSForger P).IsOraclePPT := by
   ppt [WordThreshBLSForger.IsOraclePPT, zeroWordThreshBLSForger, encThreshBLSPublicInput]
 
-/-- Non-vacuity of `ThreshBLSSchedule`, `extendCorruptList`,
-`isOraclePPT_threshToSingleBLSWordForger`, and `StaticThreshBLSEUFCMA`: over `primeDecodablePairing`
-with constant descriptor `testDesc` (`q = 11`), `N = 5`, `t = 2`, and `corrupt = [0]`,
-`extendCorruptList` fills `[0]` to `[0, 1]`, the uniform reduction is oracle-PPT on
-`zeroWordThreshBLSForger`, and `StaticThreshBLSEUFCMA` fails because outputting
-`([], encode 0)` verifies whenever `H([]) = 0` (probability at least `1 / 11`). -/
+/-- Non-vacuity of `ThreshBLSSchedule`, `isOraclePPT_threshToSingleBLSWordForger`, and
+`StaticThreshBLSEUFCMA`: over `primeDecodablePairing` with constant descriptor `testDesc`
+(`q = 11`), `N = 5`, `t = 2`, and `corrupt = [0]`, the uniform reduction is oracle-PPT on
+`zeroWordThreshBLSForger`, and `StaticThreshBLSEUFCMA` fails because outputting `([], encode 0)`
+verifies whenever `H([]) = 0` (probability at least `1 / 11`). -/
 example :
     let cfg : ThreshBLSSchedule primeDecodablePairing.toPairingGroupFamily :=
       { description := fun _ => testDesc
@@ -374,14 +374,13 @@ example :
         computableInPolyTime_numParties := .const _
         computableInPolyTime_threshold := .const _
         computableInPolyTime_corrupt := .const _ }
-    extendCorruptList 5 2 [0] = [0, 1] ∧
     IsOraclePPT
       (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
       (threshToSingleBLSWordForger primeDecodablePairing cfg 1 1
         (zeroWordThreshBLSForger primeDecodablePairing.toPairingGroupFamily)) ∧
     ¬ StaticThreshBLSEUFCMA primeDecodablePairing cfg := by
   intro cfg
-  refine ⟨rfl, isOraclePPT_threshToSingleBLSWordForger primeDecodablePairing cfg 1 1
+  refine ⟨isOraclePPT_threshToSingleBLSWordForger primeDecodablePairing cfg 1 1
     (zeroWordThreshBLSForger_isOraclePPT _), ?_⟩
   intro hsec
   have hneg := hsec (zeroWordThreshBLSForger _) (zeroWordThreshBLSForger_isOraclePPT _)
@@ -418,16 +417,17 @@ example :
 leaves `signed` unchanged, querying honest party `2 ∉ [0]` prepends `[true]` to `signed`, and
 querying out-of-range party `5 ≥ 5` returns `[]` without modifying `(cache, signed)`. -/
 example (α : ZMod (primePairing.G₀.order testDesc))
-    (r : Shamir.Randomness (canonShamirParams 5 2 (by decide) (by decide : 5 < 11)))
+    (r : Shamir.Randomness
+      (Shamir.zmodShamirParams (p := 11) (by decide : 2 < 5) (by decide : 5 < 11)))
     (cache : List (List Bool × primePairing.G₀.Carrier testDesc)) (signed : List (List Bool))
     [Fintype (primePairing.G₀.Carrier testDesc)] :
     (wordThreshBLSOracle primePairing testDesc (by decide : 2 < 5) (by decide : 5 < 11) [0] α r
         (.partialSign, Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
-          Turing.MultiTapeTM.encBits (0, [false])) (cache, signed)).map (fun res => res.2.2) =
+          Turing.MultiTapeTM.encBits (0, [false])) (cache, signed)).map (fun ⟨_, _, s⟩ => s) =
       PMF.pure signed ∧
     (wordThreshBLSOracle primePairing testDesc (by decide : 2 < 5) (by decide : 5 < 11) [0] α r
         (.partialSign, Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
-          Turing.MultiTapeTM.encBits (2, [true])) (cache, signed)).map (fun res => res.2.2) =
+          Turing.MultiTapeTM.encBits (2, [true])) (cache, signed)).map (fun ⟨_, _, s⟩ => s) =
       PMF.pure ([true] :: signed) ∧
     wordThreshBLSOracle primePairing testDesc (by decide : 2 < 5) (by decide : 5 < 11) [0] α r
         (.partialSign, Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat

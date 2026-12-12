@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Protocols.PIR.CoveringCode
 import CslibFrontier.Crypto.Protocols.PIR.Symmetric.GIKM
 import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Preprocessing
 import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Toy
+import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -129,16 +130,17 @@ example : (truthTableTwoServerSPIR (Fin 2)).IsCorrect ∧
     isMaliciousDataPrivate_truthTableTwoServerSPIR⟩
 
 /-- Truth-table malicious-user `1`-private two-server Shamir SPIR over `ZMod 3`. -/
-example : (truthTableShamirSPIR (Fin 2) (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3)
-      (by norm_num) (by norm_num)) 0).IsCorrect ∧
-    (truthTableShamirSPIR (Fin 2) (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3)
+example : (truthTableShamirSPIR (Fin 2) (SecretSharing.Shamir.zmodShamirParams (t := 1) (k := 2)
+      (p := 3) (by norm_num) (by norm_num)) 0).IsCorrect ∧
+    (truthTableShamirSPIR (Fin 2) (SecretSharing.Shamir.zmodShamirParams (t := 1) (k := 2) (p := 3)
       (by norm_num) (by norm_num)) 0).IsTPrivate 1 ∧
-    (truthTableShamirSPIR (Fin 2) (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3)
+    (truthTableShamirSPIR (Fin 2) (SecretSharing.Shamir.zmodShamirParams (t := 1) (k := 2) (p := 3)
       (by norm_num) (by norm_num)) 0).IsMaliciousDataPrivate :=
   ⟨isCorrect_truthTableShamirSPIR _ _, by
     have h := isTPrivate_truthTableShamirSPIR (ι := Fin 2)
-      (PIR.zmodShamirParams (t := 1) (k := 2) (p := 3) (by norm_num) (by norm_num)) 0
-    rwa [PIR.threshold_zmodShamirParams] at h,
+      (SecretSharing.Shamir.zmodShamirParams (t := 1) (k := 2) (p := 3) (by norm_num) (by norm_num))
+      0
+    rwa [SecretSharing.Shamir.threshold_zmodShamirParams] at h,
     isMaliciousDataPrivate_truthTableShamirSPIR _ _⟩
 
 /-! ### Symmetric PIR with client preprocessing: `2 ≤ n` sharpness and concrete toy batches -/
