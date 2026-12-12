@@ -154,7 +154,7 @@ theorem totalDegree_coeff_prod_formalEqParityFactor_le {κ : Type*} {n' : ℕ}
 private theorem toJetTable_evalEquationParityFactorJet_eq {n' J ℓ k' : ℕ} (dDen node : ℤ)
     {rowsCoeffs : List (List (List ℤ))}
     (indU xList : List Bool) {eq : List (List ℕ)} (heq : IsCanonicalEquation eq)
-    (hdeg : ∀ mon ∈ eq, mon.length ≤ k') (hvars : ∀ mon ∈ eq, ∀ v ∈ mon, v < n')
+    (hvars : ∀ mon ∈ eq, ∀ v ∈ mon, v < n')
     (hrows_len : ∀ mon ∈ eq, ∀ v ∈ mon, (rowsCoeffs.getD v []).length ≤ n') :
     CommonCountingAccum.toJetTable J ℓ
         (evalEquationParityFactorJet J ℓ k' dDen
@@ -171,7 +171,7 @@ private theorem toJetTable_evalEquationParityFactorJet_eq {n' J ℓ k' : ℕ} (d
   apply JetTable.ext
   intro j u
   rw [CommonCountingAccum.toJetTable_apply,
-    evalEquationParityFactorJet_entry_eq_parityFactorCleared j.isLt ℓ u.val dDen heq hdeg (θ := θ)
+    evalEquationParityFactorJet_entry_eq_parityFactorCleared j.isLt ℓ u.val dDen heq (θ := θ)
       (fun mon hmon v hv i hi =>
         (rowEntry_evalAffineInputZJetTable_of_lt hi node rowsCoeffs indU xList v).trans
           (getD_evalAffineInputZJet_eq_coeff_affineInput_fin hi node (hrows_len mon hmon v hv)
@@ -454,7 +454,6 @@ theorem toJetTable_prodJet_groupEquationsAt {n' Q r A₀ R J ℓ k' : ℕ} {τ :
     {eqs' : List (List (List ℕ))}
     (hcan : ∀ eq ∈ eqs', IsCanonicalEquation eq)
     (hvars : ∀ eq ∈ eqs', ∀ m ∈ eq, ∀ v ∈ m, v < n')
-    (hk_deg : ∀ eq ∈ eqs', ∀ m ∈ eq, m.length ≤ k')
     {data : ReplacementDesignData}
     {D : ReplacementDesign (listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n'))
       Q r A₀ R τ}
@@ -510,7 +509,7 @@ theorem toJetTable_prodJet_groupEquationsAt {n' Q r A₀ R J ℓ k' : ℕ} {τ :
         rw [hert, List.getD_map_range _ [] hv_lt, ← val_eqScopeIndex n' eqs' f]
         exact (href.2.2.2.2.1 ⟨eqScopeIndex n' eqs' f, ⟨⟨v, hv_lt⟩, hv_sc⟩⟩).2.1.1.le
     rw [List.getD_eq_getElem eqs' [] f.isLt, toJetTable_evalEquationParityFactorJet_eq dDen node
-      indU xList (hcan _ hf_mem) (hk_deg _ hf_mem) (hvars _ hf_mem) hrows_len, hy_U]
+      indU xList (hcan _ hf_mem) (hvars _ hf_mem) hrows_len, hy_U]
     refine congrArg (evalJetHom n' J ℓ _) (formalEqParityFactor_congr dDen k' ℓ node fun v hv => ?_)
     have hv_sc : v ∈ listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n')
         (eqScopeIndex n' eqs' f) := by rwa [listScopeFamily_eqScopeIndex]

@@ -7,22 +7,17 @@ Authors: Samuel Schlesinger, Karn Seth, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.FAEST.Conversion
 import CslibFrontier.Crypto.Protocols.VOLE.Circuit
 import CslibFrontier.Crypto.Protocols.VOLE.Concrete
 import CslibFrontier.Crypto.Protocols.VOLE.ICMExtractor
 import CslibFrontier.Crypto.Protocols.VOLE.KOSExtractor
-import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
 import CslibFrontier.Crypto.Protocols.VOLE.RingMAC
 import CslibFrontier.Foundations.Data.ZMod.PolynomialRoots
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.HashFamily.Polynomial
 import CslibFrontier.Probability.PMF.Support
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.LinearAlgebra.Matrix.DotProduct
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Finiteness
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.NormNum.Prime
 
@@ -463,6 +458,18 @@ theorem binaryField_coeffPolyHash_kos_bound (n : ℕ)
   rw [← hcard]
   exact toOuterMeasure_kosExtract_graph_failure_le
     (H := fun k => coeffPolyHashLinear k n) (isUniversalHash_coeffPolyHash n) hgraph
+
+/-- External `module` clients can unfold `IsResponseGraph`, construct it on lists with duplicate
+identical openings (outside `IsResponseGraph.of_nodup_fst`), and eliminate `hgraph` directly. -/
+example {F V : Type*} (responses : List (F × V)) (q₀ : Fin 2 → ZMod 5) :
+    (IsResponseGraph responses ↔
+        ∀ ⦃p₁⦄, p₁ ∈ responses → ∀ ⦃p₂⦄, p₂ ∈ responses → p₁.1 = p₂.1 → p₁.2 = p₂.2) ∧
+      IsResponseGraph [((0 : ZMod 5), q₀), ((0 : ZMod 5), q₀)] ∧
+      ¬ ([((0 : ZMod 5), q₀), ((0 : ZMod 5), q₀)].map Prod.fst).Nodup := by
+  refine ⟨Iff.rfl, ?_, by simp⟩
+  intro p₁ hp₁ p₂ hp₂ _
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hp₁ hp₂
+  rcases hp₁ with rfl | rfl <;> rcases hp₂ with rfl | rfl <;> rfl
 
 end CslibFrontierTests.Crypto.VOLEKOSExtractor
 

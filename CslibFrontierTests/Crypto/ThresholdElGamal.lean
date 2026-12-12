@@ -9,21 +9,21 @@ module
 
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.ThresholdFormula
 import CslibFrontier.Crypto.Protocols.SecretSharing.ThresholdElGamal
 import CslibFrontier.Crypto.Protocols.Threshold.BLS
+import CslibFrontier.Crypto.Protocols.Threshold.BLSSecurity
 import CslibFrontier.Crypto.Protocols.ThresholdPRF
 import CslibFrontier.Crypto.Protocols.ThresholdPRF.Security
 import CslibFrontier.Crypto.Protocols.ThresholdRSA
 import CslibFrontier.Init
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm -- shake: keep
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.Pairing
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -161,6 +161,7 @@ open Cslib Cslib.Crypto Cslib.Probability Cslib.OracleComp
 open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.SecretSharing
 open Cslib.Crypto.Protocols.Threshold.BLS
 open CslibFrontierTests.Crypto.Pairing
+open scoped ENNReal NNReal
 
 private abbrev testDesc : primePairing.G₀.Desc := ⟨11, by decide⟩
 
@@ -178,11 +179,11 @@ private abbrev testParams : Shamir.Params (ZMod (primePairing.G₀.order testDes
 
 private noncomputable def coCdhWith (P : PairingGroupFamily) (d : P.G₀.Desc)
     {Party : Type} [Fintype Party] [DecidableEq Party]
-    (params : Shamir.Params (ZMod (P.G₀.order d)) Party) (I : Finset Party)
-    (hI : I.card ≤ params.threshold) (A : ThreshBLSForger P d params I) (Qs Qro : ℕ) : Game := do
+    (params : Shamir.Params (ZMod (P.G₀.order d)) Party) (I J : Finset Party)
+    (hIJ : I ⊆ J) (A : ThreshBLSForger P d params I) (Qs Qro : ℕ) : Game := do
   let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
   let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-  let z ← P.blsBankedReduction d (threshToSingleBLSForger P d params I hI A)
+  let z ← P.blsBankedReduction d (threshToSingleBLSForger P d params I hIJ A)
     (Qs + (Qs + Qro) + 1)
     ((PMF.uniformOfFintype (Fin (Qs + 1))).map fun i => decide (i.val = 0))
     (α • P.G₀.generator d) (α • P.G₁.generator d) (β • P.G₀.generator d)
@@ -190,12 +191,12 @@ private noncomputable def coCdhWith (P : PairingGroupFamily) (d : P.G₀.Desc)
 
 private theorem coCdhWith_bound (P : PairingGroupFamily) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] {Party : Type} [Fintype Party] [DecidableEq Party]
-    (params : Shamir.Params (ZMod (P.G₀.order d)) Party) (I : Finset Party)
-    (hI : I.card ≤ params.threshold) (A : ThreshBLSForger P d params I) {Qs Qro : ℕ}
+    (params : Shamir.Params (ZMod (P.G₀.order d)) Party) (I J : Finset Party)
+    (hIJ : I ⊆ J) (hJ : J.card = params.threshold) (A : ThreshBLSForger P d params I) {Qs Qro : ℕ}
     (hA : A.CallBounded Qs Qro) :
     (Game.succProbability (threshBLSEufCmaGame P d params I A) : ℝ) ≤
-      2.72 * (Qs + 1 : ℝ) * (Game.succProbability (coCdhWith P d params I hI A Qs Qro) : ℝ) :=
-  succProbability_threshBLSEufCmaGame_le_coCdh P d params I hI A hA
+      2.72 * (Qs + 1 : ℝ) * (Game.succProbability (coCdhWith P d params I J hIJ A Qs Qro) : ℝ) :=
+  succProbability_threshBLSEufCmaGame_le_coCdh P d params I hIJ hJ A hA
 
 /-- Positive non-vacuity witness on `primePairing` over `ZMod 11` (`Party = Fin 5`, `t = 2`,
 authorized coalitions `S₁ = {0, 1, 2}` and `S₂ = {2, 3, 4}`, corrupt coalition `I = {0, 1}`):
@@ -212,8 +213,8 @@ example :
         (s : ZMod (primePairing.G₀.order d))
         (h : primePairing.G₀.Carrier d)
         (S₁ S₂ I : Finset (Fin 5))
-        (hI : I.card ≤ params.threshold)
         (A : ThreshBLSForger primePairing d params I),
+      I.card = params.threshold ∧
       primePairing.G₀.order d = 11 ∧
       (∀ i : Fin 5,
         verifySig (primePairing.pair d) (primePairing.G₁.generator d)
@@ -226,11 +227,12 @@ example :
       (∀ [Fintype (primePairing.G₀.Carrier d)],
         threshBLSEufCmaGame primePairing d params I A =
           ROMSignature.eufCmaGame (primePairing.blsTypedROMScheme d)
-            (threshToSingleBLSForger primePairing d params I hI A)) ∧
+            (threshToSingleBLSForger primePairing d params I Finset.Subset.rfl A)) ∧
       (∀ [Fintype (primePairing.G₀.Carrier d)],
         (Game.succProbability (threshBLSEufCmaGame primePairing d params I A) : ℝ) ≤
           2.72 * ((2 : ℕ) + 1 : ℝ) *
-            (Game.succProbability (coCdhWith primePairing d params I hI A 2 0) : ℝ)) := by
+            (Game.succProbability (coCdhWith primePairing d params I I Finset.Subset.rfl A 2 0) :
+              ℝ)) := by
   let d := testDesc
   let params := testParams
   let r : Shamir.Randomness params := ![(3 : ZMod 11), (5 : ZMod 11)]
@@ -243,8 +245,8 @@ example :
     change 2 + 1 ≤ ({0, 1, 2} : Finset (Fin 5)).card; decide
   have hS₂ : Shamir.authorized params S₂ := by
     change 2 + 1 ≤ ({2, 3, 4} : Finset (Fin 5)).card; decide
-  have hI : I.card ≤ params.threshold := by
-    change ({0, 1} : Finset (Fin 5)).card ≤ 2; decide
+  have hI : I.card = params.threshold := by
+    change ({0, 1} : Finset (Fin 5)).card = 2; decide
   have hhonest : ∀ i : Fin 5,
       verifySig (primePairing.pair d) (primePairing.G₁.generator d)
         (Shamir.Feldman.evalCommit
@@ -273,9 +275,9 @@ example :
      ((IsCostBounded.query (spec := S) (.inl (0, [false]))).bind fun _ =>
         (IsCostBounded.query (spec := S) (.inl (2, [true]))).bind fun _ =>
           IsCostBounded.pure _ 0).mono (by simp [ROMSignature.hashCost])⟩
-  exact ⟨d, params, r, s, h, S₁, S₂, I, hI, A, rfl, hhonest, h1, h12.symm.trans h1, hbd,
-    threshBLSEufCmaGame_eq_single primePairing d params I hI A,
-    coCdhWith_bound primePairing d params I hI A hbd⟩
+  exact ⟨d, params, r, s, h, S₁, S₂, I, A, hI, rfl, hhonest, h1, h12.symm.trans h1, hbd,
+    threshBLSEufCmaGame_eq_single primePairing d params I Finset.Subset.rfl hI A,
+    coCdhWith_bound primePairing d params I I Finset.Subset.rfl hI A hbd⟩
 
 /-- Logging boundary check on `threshBLSHandler`: querying corrupt party `0 ∈ {0, 1}` on `[false]`
 leaves the signed log unchanged, while querying honest party `2 ∉ {0, 1}` on `[true]` records
@@ -344,6 +346,128 @@ example :
   simp only [decide_eq_true_eq]
   rw [aggregateSig_honest params r α hIauth hval, Shamir.Feldman.commit_zero,
     LinearMap.map_smul₂, map_smul]
+
+private def zeroWordThreshBLSForger (P : PairingGroupFamily) : WordThreshBLSForger P :=
+  fun _ d _ _ => pure ([], P.G₀.encode d 0)
+
+private theorem zeroWordThreshBLSForger_isOraclePPT (P : PairingGroupFamily) :
+    (zeroWordThreshBLSForger P).IsOraclePPT := by
+  ppt [WordThreshBLSForger.IsOraclePPT, zeroWordThreshBLSForger, encThreshBLSPublicInput]
+
+/-- Non-vacuity of `ThreshBLSSchedule`, `isOraclePPT_threshToSingleBLSWordForger`, and
+`StaticThreshBLSEUFCMA`: over `primeDecodablePairing` with constant descriptor `testDesc`
+(`q = 11`), `N = 5`, `t = 2`, and `corrupt = [0]`, the uniform reduction is oracle-PPT on
+`zeroWordThreshBLSForger`, and `StaticThreshBLSEUFCMA` fails because outputting `([], encode 0)`
+verifies whenever `H([]) = 0` (probability at least `1 / 11`). -/
+example :
+    let cfg : ThreshBLSSchedule primeDecodablePairing.toPairingGroupFamily :=
+      { description := fun _ => testDesc
+        numParties := fun _ => 5
+        threshold := fun _ => 2
+        corrupt := fun _ => [0]
+        threshold_lt_numParties := fun _ => by decide
+        numParties_lt_order := fun _ => by decide
+        corrupt_nodup := fun _ => by decide
+        corrupt_lt := fun _ => by decide
+        corrupt_length_le := fun _ => by decide
+        computableInPolyTime_description := .const _
+        computableInPolyTime_numParties := .const _
+        computableInPolyTime_threshold := .const _
+        computableInPolyTime_corrupt := .const _ }
+    IsOraclePPT
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
+      (threshToSingleBLSWordForger primeDecodablePairing cfg
+        (zeroWordThreshBLSForger primeDecodablePairing.toPairingGroupFamily)) ∧
+    ¬ StaticThreshBLSEUFCMA primeDecodablePairing cfg := by
+  intro cfg
+  refine ⟨isOraclePPT_threshToSingleBLSWordForger primeDecodablePairing cfg
+    (zeroWordThreshBLSForger_isOraclePPT _), ?_⟩
+  intro hsec
+  have hneg := hsec (zeroWordThreshBLSForger _) (zeroWordThreshBLSForger_isOraclePPT _)
+  have h11 : (11 : ℝ≥0) ≠ 0 := by exact_mod_cast (by decide : (11 : ℕ) ≠ 0)
+  refine not_negligible_of_eventually_ge (c := (11 : ℝ≥0)⁻¹) (inv_ne_zero h11)
+    (Filter.Eventually.of_forall fun n => ?_) hneg
+  have hge : (11 : ℝ≥0∞)⁻¹ ≤
+      (wordThreshBLSEufCmaGame primeDecodablePairing cfg
+        (zeroWordThreshBLSForger _) n) true := by
+    simp only [wordThreshBLSEufCmaGame, cfg, zeroWordThreshBLSForger,
+      ProbOracleComp.runWith_pure, PMF.pure_bind]
+    refine Cslib.Probability.PMF.le_bind_apply_on_support _ fun αNat _ =>
+      Cslib.Probability.PMF.le_bind_apply_on_support _ fun rNats _ => ?_
+    simp only [DecodablePairingGroupFamily.blsNativeROMScheme, interp_norm,
+      List.contains_nil, Bool.not_false, Bool.and_true]
+    rw [ROMSignature.run_oracle_of_lookup_eq_none rfl]
+    simp only [pmf_norm, PMF.bind_apply]
+    refine le_trans ?_ (le_tsum _ (0 : ZMod 11))
+    have h0 : primeDecodablePairing.isElem₀ (testDesc, []) = true := by
+      change (primeDecodablePairing.decode₀ testDesc
+        (primeDecodablePairing.G₀.encode testDesc 0)).isSome = true
+      rw [primeDecodablePairing.decode₀_encode testDesc 0]
+      rfl
+    have hp : ∀ y, primePairEncoded (testDesc, [], y) = [] := fun y => by
+      change (0 * Turing.MultiTapeTM.ofBits y % testDesc.val).bits = []
+      simp
+    simp [h0, hp]
+  rw [Game.succProbability]
+  rw [show (11 : ℝ≥0∞)⁻¹ = (((11 : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) by
+    rw [ENNReal.coe_inv h11, ENNReal.coe_ofNat]] at hge
+  exact ENNReal.coe_le_coe.mp (hge.trans (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).ge)
+
+/-- External `module` boundary check on `wordThreshBLSOracle`: querying corrupt party `0 ∈ [0]`
+leaves `signed` unchanged, querying honest party `2 ∉ [0]` prepends `[true]` to `signed`, and
+querying out-of-range party `5 ≥ 5` returns `[]` without modifying `(cache, signed)`. -/
+example (α : ZMod (primePairing.G₀.order testDesc))
+    (r : Shamir.Randomness
+      (Shamir.zmodShamirParams (p := 11) (by decide : 2 < 5) (by decide : 5 < 11)))
+    (cache : List (List Bool × primePairing.G₀.Carrier testDesc)) (signed : List (List Bool))
+    [Fintype (primePairing.G₀.Carrier testDesc)] :
+    (wordThreshBLSOracle primePairing testDesc (by decide : 2 < 5) (by decide : 5 < 11) [0] α r
+        (.partialSign, Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
+          Turing.MultiTapeTM.encBits (0, [false])) (cache, signed)).map (fun ⟨_, _, s⟩ => s) =
+      PMF.pure signed ∧
+    (wordThreshBLSOracle primePairing testDesc (by decide : 2 < 5) (by decide : 5 < 11) [0] α r
+        (.partialSign, Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
+          Turing.MultiTapeTM.encBits (2, [true])) (cache, signed)).map (fun ⟨_, _, s⟩ => s) =
+      PMF.pure ([true] :: signed) ∧
+    wordThreshBLSOracle primePairing testDesc (by decide : 2 < 5) (by decide : 5 < 11) [0] α r
+        (.partialSign, Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
+          Turing.MultiTapeTM.encBits (5, [true])) (cache, signed) =
+      PMF.pure ([], (cache, signed)) := by
+  have hdec0 : (Turing.MultiTapeTM.Decoder.nat.pair Turing.MultiTapeTM.Decoder.bits).decode
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encBits
+        (0, [false])) = (0, [false]) :=
+    (Turing.MultiTapeTM.Decoder.nat.pair Turing.MultiTapeTM.Decoder.bits).decode_enc _
+  have hdec2 : (Turing.MultiTapeTM.Decoder.nat.pair Turing.MultiTapeTM.Decoder.bits).decode
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encBits
+        (2, [true])) = (2, [true]) :=
+    (Turing.MultiTapeTM.Decoder.nat.pair Turing.MultiTapeTM.Decoder.bits).decode_enc _
+  have hdec5 : (Turing.MultiTapeTM.Decoder.nat.pair Turing.MultiTapeTM.Decoder.bits).decode
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encBits
+        (5, [true])) = (5, [true]) :=
+    (Turing.MultiTapeTM.Decoder.nat.pair Turing.MultiTapeTM.Decoder.bits).decode_enc _
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [wordThreshBLSOracle, hdec0]
+    simp [Bind.bind, Pure.pure, pmf_norm]
+  · simp only [wordThreshBLSOracle, hdec2]
+    simp [Bind.bind, Pure.pure, pmf_norm]
+  · simp only [wordThreshBLSOracle, hdec5]
+    simp
+
+/-- External `module` usability witness for `WordThreshBLSForger.IsOraclePPT`: a concrete
+input-reading adversary that queries `.hash` and `.partialSign` (truncating replies to
+`(P.G₀.encDesc d).length + 1`) and outputs `(commitments.headD [], σ)`. -/
+example (P : PairingGroupFamily) :
+    let A : WordThreshBLSForger P := fun _ d commitments corruptShares => do
+      let cap := (P.G₀.encDesc d).length + 1
+      let tag := Turing.MultiTapeTM.encNat (corruptShares.headD 0)
+      let _h ← List.take cap <$> Cslib.ProbOracleComp.query (ThreshBLSOracleOp.hash, tag)
+      let σ ← List.take cap <$> Cslib.ProbOracleComp.query (ThreshBLSOracleOp.partialSign,
+        Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encBits (0, tag))
+      return (commitments.headD [], σ)
+    A.IsOraclePPT := by
+  intro A
+  unfold WordThreshBLSForger.IsOraclePPT A
+  realize_ppt [encThreshBLSPublicInput]
 
 end Merged_ThresholdBLS
 

@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.BoundedFanIn
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork
+import CslibFrontier.Computability.Circuit.Frontier.BoundedFanIn
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BijectiveSubmatrixRobust
@@ -48,10 +48,11 @@ families of unconditional quantum two-qubit gate lower bounds over `Cslib.Quantu
    `(5 / 2 - ε) n` general `U(4)` gates.
 4. **Reversible and quantum `𝔽₂` linear synthesis**
    (`eventually_lt_twoQubitCount_linear_of_layoutBound`,
-   `eventually_lt_twoQubitCount_linear_switched`). Coherently computing the nonconstructively chosen
-   invertible submatrix-robust linear bijection `boolMulVec (robustBijectiveMatrix n)` requires more
-   than `(1 + 2π / (3 arccos (5 / 6)) - ε) n ≈ 4.575972 n` bond-rank-two gates and
-   `(4 - ε) n` general `U(4)` gates, with clean ancillas restored exactly.
+   `eventually_lt_twoQubitCount_linear_switched`). Computing the nonconstructively chosen
+   invertible submatrix-robust linear bijection `boolMulVec (robustBijectiveMatrix n)` on the
+   designated wires `e` requires more than `(1 + 2π / (3 arccos (5 / 6)) - ε) n ≈ 4.575972 n`
+   bond-rank-two gates and `(4 - ε) n` general `U(4)` gates, even with arbitrary output ancilla
+   garbage, entanglement, and input-dependent phases.
 
 The active-qubit wire-segment tensor network compiler and the four quantum frontier lower-bound
 families developed here and in `CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork`
@@ -698,8 +699,9 @@ theorem eventually_fidelity_phaseState_hardMatrix_le_twoLocal {ε : ℝ} (hε : 
 /-! #### 4. Reversible and quantum linear synthesis (`4.575972 n` / `4 n`) -/
 
 /-- **Reversible and quantum linear synthesis lower bound under `LayoutBound d A` (`d ∈ {3, 4}`).**
-Every quantum circuit `C` on ANY number of qubits `N` (with unlimited clean ancillas restored to
-`x₀` and unlimited single-qubit `U(2)` gates) computing the nonconstructively chosen invertible
+Every quantum circuit `C` on ANY number of qubits `N` (with unlimited ancillas, arbitrary output
+ancilla garbage and input-dependent phases, and unlimited single-qubit `U(2)` gates) whose nonzero
+output amplitudes on `|Quantum.glue e x x₀⟩` agree with the nonconstructively chosen invertible
 linear bijection `boolMulVec (robustBijectiveMatrix n)` (selected via `Classical.choose`) on
 `e : Fin n ↪ Fin N` requires more than `(1 + 1 / A - ε) n` two-qubit gates. -/
 theorem eventually_lt_twoQubitCount_linear_of_layoutBound {d : ℕ} (hd : d = 3 ∨ d = 4)
@@ -707,11 +709,11 @@ theorem eventually_lt_twoQubitCount_linear_of_layoutBound {d : ℕ} (hd : d = 3 
     ∀ᶠ n in atTop, ∀ (N : ℕ) (e : Fin n ↪ Fin N) (x₀ : Fin N → Bool)
       (C : Quantum.Circuit N),
       (if d = 3 then AllBondRankTwo C else TwoLocal C) →
-      (∀ x, C.run (Quantum.glue e x x₀) =
-        Quantum.ket (Quantum.glue e (boolMulVec (robustBijectiveMatrix n) x) x₀)) →
+      (∀ x y, (C.run (Quantum.glue e x x₀)).ofLp y ≠ 0 →
+        y ∘ e = boolMulVec (robustBijectiveMatrix n) x) →
         (1 + 1 / A - ε) * n < twoQubitCount C := by
   have hev := eventually_compiledQuantumNet_contradiction hA hlayout (w_nat := 2)
-    (c_slack := 1) (by norm_num) (c_edge := 1) (γ_coeff := 0) (by norm_num) hε le_rfl
+    (c_slack := 0) (by norm_num) (c_edge := 1) (γ_coeff := 0) (by norm_num) hε le_rfl
     (by norm_num) (by rw [mul_zero]; positivity)
     (fun n => 2 * n) (fun n => by push_cast; rfl)
     (fun n => 2 * Nat.sqrt (2 * n + 3) + 1)
@@ -732,18 +734,19 @@ theorem eventually_lt_twoQubitCount_linear_of_layoutBound {d : ℕ} (hd : d = 3 
   obtain ⟨net⟩ := exists_compiledQuantumNet hd e (e ⟨0, by omega⟩) hmodel
   refine hcontra net net.leaf2n (by convert hsize using 3; push_cast; field_simp) (fun P => ?_)
     net.cycleRank_leaf2n_le
-  simp only [one_mul, zero_mul, zero_add, Nat.cast_one]
+  simp only [one_mul, zero_mul, Nat.cast_zero, add_zero]
   exact_mod_cast net.cutRank_linBlockMatrix_le x₀ hlin P
 
 /-- **Median-switched reversible and quantum linear synthesis lower bound (`4.575972 n`).**
-Synthesizing `boolMulVec (robustBijectiveMatrix n)` using bond-rank-two two-qubit gates (`CNOT`,
-`CZ`, `Gate.controlled V`) plus arbitrary free single-qubit `U(2)` gates and clean ancillas requires
-more than `(1 + 2π / (3 arccos (5 / 6)) - ε) n ≈ 4.575972 n` two-qubit gates. -/
+Synthesizing `boolMulVec (robustBijectiveMatrix n)` on wires `e` using bond-rank-two two-qubit
+gates (`CNOT`, `CZ`, `Gate.controlled V`) plus arbitrary free single-qubit `U(2)` gates, arbitrary
+ancilla garbage, and arbitrary input-dependent phases requires more than
+`(1 + 2π / (3 arccos (5 / 6)) - ε) n ≈ 4.575972 n` two-qubit gates. -/
 theorem eventually_lt_twoQubitCount_linear_switched {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∀ (N : ℕ) (e : Fin n ↪ Fin N) (x₀ : Fin N → Bool)
       (C : Quantum.Circuit N), AllBondRankTwo C →
-      (∀ x, C.run (Quantum.glue e x x₀) =
-        Quantum.ket (Quantum.glue e (boolMulVec (robustBijectiveMatrix n) x) x₀)) →
+      (∀ x y, (C.run (Quantum.glue e x x₀)).ofLp y ≠ 0 →
+        y ∘ e = boolMulVec (robustBijectiveMatrix n) x) →
         (1 + 2 * π / (3 * arccos (5 / 6)) - ε) * n < twoQubitCount C := by
   rw [← Switched.one_add_inv_two_mul_switchedCoefficient]
   exact eventually_lt_twoQubitCount_linear_of_layoutBound (Or.inl rfl)
@@ -753,20 +756,20 @@ theorem eventually_lt_twoQubitCount_linear_switched {ε : ℝ} (hε : 0 < ε) :
 theorem eventually_lt_twoQubitCount_linear_457597 {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∀ (N : ℕ) (e : Fin n ↪ Fin N) (x₀ : Fin N → Bool)
       (C : Quantum.Circuit N), AllBondRankTwo C →
-      (∀ x, C.run (Quantum.glue e x x₀) =
-        Quantum.ket (Quantum.glue e (boolMulVec (robustBijectiveMatrix n) x) x₀)) →
+      (∀ x y, (C.run (Quantum.glue e x x₀)).ofLp y ≠ 0 →
+        y ∘ e = boolMulVec (robustBijectiveMatrix n) x) →
         (457597 / 100000 - ε) * n < twoQubitCount C :=
   (eventually_lt_twoQubitCount_linear_switched hε).mono fun n hn N e x₀ C hC hlin =>
     (rat_sub_mul_le_switched (k := 1) one_pos n (by ring) (by norm_num)).trans_lt
       (hn N e x₀ C hC hlin)
 
 /-- **Unconditional general two-local `U(4)` linear synthesis lower bound `(4 - ε) n`**
-via `layoutBound_four_one_third` (`A₄ = 1 / 3`), with clean ancillas restored exactly. -/
+via `layoutBound_four_one_third` (`A₄ = 1 / 3`), allowing arbitrary ancilla garbage and phases. -/
 theorem eventually_lt_twoQubitCount_linear_twoLocal {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∀ (N : ℕ) (e : Fin n ↪ Fin N) (x₀ : Fin N → Bool)
       (C : Quantum.Circuit N), TwoLocal C →
-      (∀ x, C.run (Quantum.glue e x x₀) =
-        Quantum.ket (Quantum.glue e (boolMulVec (robustBijectiveMatrix n) x) x₀)) →
+      (∀ x y, (C.run (Quantum.glue e x x₀)).ofLp y ≠ 0 →
+        y ∘ e = boolMulVec (robustBijectiveMatrix n) x) →
         (4 - ε) * n < twoQubitCount C := by
   rw [show (4 : ℝ) = 1 + 1 / (1 / 3) by norm_num]
   exact eventually_lt_twoQubitCount_linear_of_layoutBound (Or.inr rfl) (by norm_num)

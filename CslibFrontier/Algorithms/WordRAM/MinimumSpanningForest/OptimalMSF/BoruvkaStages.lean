@@ -9,13 +9,11 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Dedup
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Boruvka
-import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Components
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Compaction
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.BaseOps
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Foundations.Data.List.Subperm
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Initial Graph Preprocessing and Borůvka Contraction Stages for Optimal MSF
@@ -237,10 +235,8 @@ private theorem initPreprocess_word_post {w : ℕ} {a : InitPreprocessArgs} {s :
   set s₁ := (Memory.spec 0).clientState s (initIndexedEdges inBase m)
   let es1 : List (IndexedEdge n) := rawEs.mapIdx fun i e => ⟨e.u, e.v, e.weight, i⟩
   have hlen1 : es1.length = m := by simp [es1, hlen]
-  have hbd1 : ∀ j < m, s₁.mem (eb1 + 4 * j) < n ∧ s₁.mem (eb1 + 4 * j + 1) < n := fun j hj => by
-    have hj' : j < es1.length := hlen1.symm ▸ hj
-    obtain ⟨hu, hv, _, _⟩ := hidx1 j hj'
-    exact ⟨hu ▸ (es1[j]'hj').u.isLt, hv ▸ (es1[j]'hj').v.isLt⟩
+  have hbd1 : ∀ j < m, s₁.mem (eb1 + 4 * j) < n ∧ s₁.mem (eb1 + 4 * j + 1) < n := fun j hj =>
+    hidx1.endpoints_lt j (hlen1.symm ▸ hj)
   have h2 := (dedupSimpleEdgesProg_spec (es := es1) h16 hwf1 hidx1 (by rw [hlen1, heb1, hs1_fr])
     (by rw [hlen1, hs1_fr]; fits)).post
   rw [show (⟨n, es1.length, eb1⟩ : GraphSlice) = ⟨n, m, eb1⟩ from by rw [hlen1]] at h2
@@ -249,10 +245,8 @@ private theorem initPreprocess_word_post {w : ℕ} {a : InitPreprocessArgs} {s :
   have hm_out : esOut.length ≤ m := hlen1 ▸ hesOut_sub.length_le
   refine ⟨⟨by omega, by rw [hs1_fr]; fits, hbd1⟩,
     ⟨hdd_fr, by rw [hdd_n]; fits [hs1_fr, hs2_fr], fun j hj => by
-      have hj' : j < esOut.length := hesOut_len.symm ▸ hj
-      obtain ⟨hu, hv, _, _⟩ := hholds2 j hj'
       rw [hdd_n]
-      exact ⟨hu ▸ (esOut[j]'hj').u.isLt, hv ▸ (esOut[j]'hj').v.isLt⟩⟩⟩
+      exact hholds2.endpoints_lt j (hesOut_len.symm ▸ hj)⟩⟩
 
 /-- Uniform `Realizes .exact` certificate for `initPreprocessProg` with `work = 0`. -/
 theorem realizes_initPreprocessProg : Realizes .exact
@@ -317,84 +311,56 @@ theorem initPreprocessProg_spec {w n inBase : ℕ} {es : List (WeightedEdge n �
   framed_triple
   rw [← hesOut1_len]
   have hs1_le_s2 : s₁.frontier ≤ s₂.frontier := hmod₂.1
+  have hsp_range : (es₀.map IndexedEdge.id).Subperm (List.range es.length) := by
+    have hid_map : es₀.map IndexedEdge.id = esOut1.map IndexedEdge.id := by
+      rw [← hlift_eq, List.map_map]; rfl
+    rw [hid_map, ← mapIdx_id_eq_range es]
+    obtain ⟨l, hp, hs⟩ := List.subperm_iff.mp hesOut1_sub
+    exact List.subperm_iff.mpr ⟨l.map IndexedEdge.id, hp.map _, hs.map _⟩
+  have hnodup₀ : (es₀.map IndexedEdge.id).Nodup :=
+    let ⟨l, hp, hs⟩ := List.subperm_iff.mp hsp_range
+    (hp.nodup_iff.mpr List.nodup_range).sublist hs
+  have hlt₀ : ∀ e ∈ es₀, e.id < es.length := fun e he =>
+    List.mem_range.mp (hsp_range.subset (List.mem_map.mpr ⟨e, he, rfl⟩))
   refine ⟨by rw [← hes₀_len]; exact card_le_two_mul_of_noIsolated hnoiso,
     hcp_n, hm1_le, by dsimp only; omega, by dsimp only; omega, by omega, hwf3, es₀, hes₀_len,
-    hholds3, compactVertices_isSimple hlift_eq hsimp2, ?_, ?_⟩
-  · constructor
-    · intro h0 e he
-      have hnil : esOut1 = [] := List.eq_nil_of_length_eq_zero h0
+    hholds3, compactVertices_isSimple hlift_eq hsimp2, ⟨fun h0 e he => by
       obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he
-      have he1 : (⟨es[i].u, es[i].v, es[i].weight, i⟩ : IndexedEdge n) ∈ es1 :=
-        List.mem_mapIdx.mpr ⟨i, hi, rfl⟩
       by_contra hne
-      obtain ⟨e', he', _⟩ := hdedup_rep _ he1 hne
-      rw [hnil] at he'
-      simp at he'
-    · intro hall
+      obtain ⟨e', he', _⟩ := hdedup_rep _ (List.mem_mapIdx.mpr ⟨i, hi, rfl⟩) hne
+      simp [List.eq_nil_of_length_eq_zero h0] at he',
+    fun hall => by
       cases h_out : esOut1 with
       | nil => rfl
       | cons eOut rest =>
-        exfalso
-        have hmem1 : eOut ∈ es1 :=
-          hesOut1_sub.subset (by rw [h_out]; exact List.mem_cons_self)
-        obtain ⟨i, hi, heq⟩ := List.mem_mapIdx.mp hmem1
-        have hdiag : ¬ (edgeEnds (esOut1.map IndexedEdge.toWeighted)
-            ⟨0, by rw [h_out]; simp⟩).IsDiag :=
-          ((isSimple_iff _).mp hsimp2).1 ⟨0, by rw [h_out]; simp⟩
+        obtain ⟨i, hi, heq⟩ := List.mem_mapIdx.mp
+          (hesOut1_sub.subset (h_out ▸ List.mem_cons_self))
+        have hdiag := ((isSimple_iff _).mp hsimp2).1 ⟨0, by simp [h_out]⟩
         have heq_uv : eOut.u = eOut.v := by
-          have h := hall es[i] (List.getElem_mem hi)
-          rw [← heq]
-          exact h
-        have hmk : edgeEnds (esOut1.map IndexedEdge.toWeighted) ⟨0, by rw [h_out]; simp⟩ =
-            s(eOut.u, eOut.u) := by
-          simp [h_out, edgeEnds, IndexedEdge.toWeighted, heq_uv]
-        rw [hmk] at hdiag
-        exact hdiag (by simp)
-  · have hsp_range : (es₀.map IndexedEdge.id).Subperm (List.range es.length) := by
-      have hid_map : es₀.map IndexedEdge.id = esOut1.map IndexedEdge.id := by
-        rw [← hlift_eq, List.map_map]; rfl
-      rw [hid_map, ← mapIdx_id_eq_range es]
-      obtain ⟨l, hp, hs⟩ := List.subperm_iff.mp hesOut1_sub
-      exact List.subperm_iff.mpr ⟨l.map IndexedEdge.id, hp.map _, hs.map _⟩
-    have hnodup₀ : (es₀.map IndexedEdge.id).Nodup := by
-      obtain ⟨l, hp, hs⟩ := List.subperm_iff.mp hsp_range
-      exact (hp.nodup_iff.mpr List.nodup_range).sublist hs
-    have hlt₀ : ∀ e ∈ es₀, e.id < es.length := fun e he =>
-      List.mem_range.mp (hsp_range.subset (List.mem_map.mpr ⟨e, he, rfl⟩))
-    refine ⟨List.nodup_nil, hnodup₀, hlt₀, fun _ h => by simp at h, fun L hL hmsf => ?_⟩
-    have hL_lt : ∀ e ∈ L, e.id < es.length := fun e he => hlt₀ e (hL.subset he)
-    let remIds : List (Fin es.length) := L.pmap (fun e he => ⟨e.id, hL_lt e he⟩) (fun _ he => he)
-    have hrem_val : remIds.map Fin.val = L.map IndexedEdge.id := by
-      apply List.ext_getElem <;> simp [remIds]
-    let L_out : List (IndexedEdge n) := L.map fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩
-    have hL_out_sub1 : L_out.Subperm esOut1 := by
-      rw [← hlift_eq]
-      obtain ⟨l, hp, hs⟩ := List.subperm_iff.mp hL
-      exact List.subperm_iff.mpr ⟨l.map _, hp.map _, hs.map _⟩
-    have hL_out_sub : L_out.Subperm es1 := hL_out_sub1.trans hesOut1_sub
-    have hmsf_out1 : IsMinSpanningForest (esOut1.map IndexedEdge.toWeighted)
-        (L_out.map IndexedEdge.toWeighted) := by
-      have hm1 : L_out.map IndexedEdge.toWeighted =
-          contractEdgeList lift (L.map IndexedEdge.toWeighted) := by
-        simp [L_out, contractEdgeList, List.map_map, Function.comp, contractEdge,
-          IndexedEdge.toWeighted]
-      rw [hm1]
-      exact compactVertices_isMinSpanningForest hlift_inj hlift_eq hmsf
-    have hmsf_es1 : IsMinSpanningForest (es1.map IndexedEdge.toWeighted)
-        (L_out.map IndexedEdge.toWeighted) :=
-      isMinSpanningForest_of_dedupSimpleEdges _ _ (hdedup_eq ▸ hmsf_out1)
-    rw [mapIdx_toWeighted es] at hmsf_es1
-    have hL_out_eq : L_out.map IndexedEdge.toWeighted = remIds.map fun i => es[i.val] := by
-      apply List.ext_getElem
-      · simp [L_out, remIds]
-      · intro i hi1 hi2
-        have hi_out : i < L_out.length := by simpa using hi1
-        have hmem_out : L_out[i] ∈ es1 := hL_out_sub.subset (List.getElem_mem hi_out)
-        obtain ⟨_, heq_w⟩ := mem_mapIdx_eq hmem_out
-        simp only [List.getElem_map, List.getElem_pmap, L_out, remIds] at heq_w ⊢
-        exact heq_w
-    rw [hL_out_eq] at hmsf_es1
-    exact ⟨remIds, hrem_val, by simpa using hmsf_es1⟩
+          have h := hall es[i] (List.getElem_mem hi); rw [← heq]; exact h
+        exact absurd (by simp [h_out, edgeEnds, IndexedEdge.toWeighted, heq_uv]) hdiag⟩,
+    ⟨List.nodup_nil, hnodup₀, hlt₀, fun _ h => by simp at h, fun L hL hmsf => ?_⟩⟩
+  have hL_lt : ∀ e ∈ L, e.id < es.length := fun e he => hlt₀ e (hL.subset he)
+  let remIds : List (Fin es.length) := L.pmap (fun e he => ⟨e.id, hL_lt e he⟩) (fun _ he => he)
+  let L_out : List (IndexedEdge n) := L.map fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩
+  have hL_out_sub : L_out.Subperm es1 := by
+    refine (?_ : L_out.Subperm esOut1).trans hesOut1_sub
+    rw [← hlift_eq]
+    obtain ⟨l, hp, hs⟩ := List.subperm_iff.mp hL
+    exact List.subperm_iff.mpr ⟨l.map _, hp.map _, hs.map _⟩
+  have hm1 : L_out.map IndexedEdge.toWeighted =
+      contractEdgeList lift (L.map IndexedEdge.toWeighted) := by
+    simp [L_out, contractEdgeList, List.map_map, Function.comp, contractEdge,
+      IndexedEdge.toWeighted]
+  have hmsf_es1 : IsMinSpanningForest es (L_out.map IndexedEdge.toWeighted) :=
+    mapIdx_toWeighted es ▸ isMinSpanningForest_of_dedupSimpleEdges _ _
+      (hdedup_eq ▸ hm1 ▸ compactVertices_isMinSpanningForest hlift_inj hlift_eq hmsf)
+  have hL_out_eq : L_out.map IndexedEdge.toWeighted = remIds.map fun i => es[i.val] :=
+    List.ext_getElem (by simp [L_out, remIds]) fun i hi1 _ => by
+      obtain ⟨_, heq_w⟩ := mem_mapIdx_eq (hL_out_sub.subset (List.getElem_mem (by simpa using hi1)))
+      simpa only [List.getElem_map, List.getElem_pmap, L_out, remIds] using heq_w
+  exact ⟨remIds, List.ext_getElem (by simp [remIds]) fun _ _ _ => by simp [remIds],
+    by simpa [hL_out_eq] using hmsf_es1⟩
 
 /-- Any safe Word-RAM state for `initPreprocessProg` outputs at most `a.numVertices` compacted
 vertices. -/
@@ -621,11 +587,27 @@ private theorem boruvkaOneStage_word_post {w : ℕ} {fBound : ℕ → ℕ → �
   obtain ⟨hn_out, hoff_le, hsum_out, hout_ge, hout_fr2, hs2_le, hwf₂, _, esOut,
     _, _, hesOut_len, hholds_out2, _⟩ := hpost₂
   refine ⟨⟨h16, hsel_fr1, by have := hmod₁.1; omega⟩, hn_out, hoff_le, hsum_out, hout_ge,
-    hout_fr2, hs2_le, by have := hmod2.1; omega, hwf₂, fun j hj => ?_⟩
-  have hj' : j < esOut.length := hesOut_len.symm ▸ hj
-  obtain ⟨hu, hv, _, _⟩ := hholds_out2 j hj'
-  exact ⟨hu ▸ by simpa only [clientResult_width w] using (esOut[j]'hj').u.isLt,
-    hv ▸ by simpa only [clientResult_width w] using (esOut[j]'hj').v.isLt⟩
+    hout_fr2, hs2_le, by have := hmod2.1; omega, hwf₂, fun j hj => by
+      simpa only [clientResult_width w] using hholds_out2.endpoints_lt j (hesOut_len.symm ▸ hj)⟩
+
+private abbrev BoruvkaStagePost (w : ℕ) {n nCur : ℕ} (es : List (WeightedEdge n ℕ))
+    (accIds : List (Fin es.length)) (esCur : List (IndexedEdge nCur))
+    (selBase mulFactor frontBound : ℕ) (s : Memory.State)
+    (res : BoruvkaStageResult) (s' : Memory.State) : Prop :=
+  mulFactor * res.numVertices ≤ nCur ∧
+  accIds.length ≤ res.selOff ∧
+  res.selOff + res.numEdges ≤ accIds.length + esCur.length ∧
+  s.frontier ≤ res.edgeBase ∧
+  res.edgeBase + 4 * res.numEdges ≤ s'.frontier ∧
+  s'.frontier ≤ s.frontier + frontBound ∧
+  Memory.WellFormed w s' ∧
+  ∃ (accIds' : List (Fin es.length)) (es' : List (IndexedEdge res.numVertices)),
+    es'.length = res.numEdges ∧
+    HoldsIndexedEdges res.edgeBase es' s'.mem ∧
+    IsSimple (edgeEnds (es'.map IndexedEdge.toWeighted)) ∧
+    accIds'.length = res.selOff ∧
+    (∀ j (hj : j < accIds'.length), s'.mem (selBase + j) = accIds'[j].val) ∧
+    MSFLiftInv es accIds' es'
 
 private theorem realizes_boruvkaOneStageProg : Realizes .exact
     boruvkaOneStageProg WordEncoding.encode WordEncoding.encode
@@ -653,21 +635,7 @@ private theorem boruvkaOneStageProg_spec {w n nCur edgeBase selBase : ℕ}
       (boruvkaOneStageProg ⟨nCur, esCur.length, edgeBase, selBase, accIds.length⟩)
       (78 * esCur.length + 61 * nCur + 34)
       (Set.Ico (selBase + accIds.length) (selBase + accIds.length + esCur.length))
-      fun res s' =>
-        2 * res.numVertices ≤ nCur ∧
-        accIds.length ≤ res.selOff ∧
-        res.selOff + res.numEdges ≤ accIds.length + esCur.length ∧
-        s.frontier ≤ res.edgeBase ∧
-        res.edgeBase + 4 * res.numEdges ≤ s'.frontier ∧
-        s'.frontier ≤ s.frontier + (22 * esCur.length + 16 * nCur + 4) ∧
-        Memory.WellFormed w s' ∧
-        ∃ (accIds' : List (Fin es.length)) (es' : List (IndexedEdge res.numVertices)),
-          es'.length = res.numEdges ∧
-          HoldsIndexedEdges res.edgeBase es' s'.mem ∧
-          IsSimple (edgeEnds (es'.map IndexedEdge.toWeighted)) ∧
-          accIds'.length = res.selOff ∧
-          (∀ j (hj : j < accIds'.length), s'.mem (selBase + j) = accIds'[j].val) ∧
-          MSFLiftInv es accIds' es' := by
+      (BoruvkaStagePost w es accIds esCur selBase 2 (22 * esCur.length + 16 * nCur + 4) s) := by
   let S : Set ℕ := Set.Ico (selBase + accIds.length) (selBase + accIds.length + esCur.length)
   have hcore := boruvkaOneStage_core_spec (w := w)
     (a := ⟨nCur, esCur.length, edgeBase, selBase, accIds.length⟩) h16 hwf hholds rfl
@@ -690,17 +658,9 @@ private theorem boruvkaOneStageProg_spec {w n nCur edgeBase selBase : ℕ}
   let accIds' : List (Fin es.length) := accIds ++ newIds
   have hnew_len : newIds.length = res.selOff - accIds.length := by simp [newIds, hsel_len]
   have hacc'_len : accIds'.length = res.selOff := by simp [accIds', hnew_len, hoff_le]
-  have hacc'_mem : ∀ j (hj : j < accIds'.length), s'.mem (selBase + j) = accIds'[j].val := by
-    intro j hj
-    simp only [accIds', List.length_append] at hj
-    by_cases hj1 : j < accIds.length
-    · rw [List.getElem_append_left hj1]
-      exact hacc_kept j hj1
-    · have hj2 : j - accIds.length < newIds.length := by omega
-      rw [List.getElem_append_right (by omega),
-        show selBase + j = selBase + accIds.length + (j - accIds.length) by omega,
-        hwritten (j - accIds.length) (by simpa [newIds] using hj2)]
-      simp [newIds]
+  have hacc'_mem : ∀ j (hj : j < accIds'.length), s'.mem (selBase + j) = accIds'[j].val :=
+    selBuf_holds_append hacc_kept fun j hj => by
+      simpa [newIds] using hwritten j (by simpa [newIds] using hj)
   have hnew_nd : newIds.Nodup := by
     apply List.Nodup.of_map Fin.val
     have hm : newIds.map Fin.val = selIdxs.map (fun i => (esCur[i.val]).id) := by
@@ -776,21 +736,7 @@ private theorem boruvkaStage_seq_spec
     (hA : Memory.FramedTriple w s
       (progA ⟨nCur, esCur.length, edgeBase, selBase, accIds.length⟩) costA
       (Set.Ico (selBase + accIds.length) (selBase + accIds.length + esCur.length))
-      fun res s' =>
-        mulA * res.numVertices ≤ nCur ∧
-        accIds.length ≤ res.selOff ∧
-        res.selOff + res.numEdges ≤ accIds.length + esCur.length ∧
-        s.frontier ≤ res.edgeBase ∧
-        res.edgeBase + 4 * res.numEdges ≤ s'.frontier ∧
-        s'.frontier ≤ s.frontier + frontA ∧
-        Memory.WellFormed w s' ∧
-        ∃ (accIds' : List (Fin es.length)) (es' : List (IndexedEdge res.numVertices)),
-          es'.length = res.numEdges ∧
-          HoldsIndexedEdges res.edgeBase es' s'.mem ∧
-          IsSimple (edgeEnds (es'.map IndexedEdge.toWeighted)) ∧
-          accIds'.length = res.selOff ∧
-          (∀ j (hj : j < accIds'.length), s'.mem (selBase + j) = accIds'[j].val) ∧
-          MSFLiftInv es accIds' es')
+      (BoruvkaStagePost w es accIds esCur selBase mulA frontA s))
     (hmul_pos : 0 < mulA)
     (hcost : costA + (78 * esCur.length + 61 * (nCur / mulA) + 34) ≤ costOut)
     (hfront : frontA + (22 * esCur.length + 16 * (nCur / mulA) + 4) ≤ frontOut)
@@ -803,21 +749,7 @@ private theorem boruvkaStage_seq_spec
       (progA ⟨nCur, esCur.length, edgeBase, selBase, accIds.length⟩ >>= fun r1 =>
         boruvkaOneStageProg ⟨r1.numVertices, r1.numEdges, r1.edgeBase, selBase, r1.selOff⟩)
       costOut S
-      fun res s' =>
-        2 * mulA * res.numVertices ≤ nCur ∧
-        accIds.length ≤ res.selOff ∧
-        res.selOff + res.numEdges ≤ accIds.length + esCur.length ∧
-        s.frontier ≤ res.edgeBase ∧
-        res.edgeBase + 4 * res.numEdges ≤ s'.frontier ∧
-        s'.frontier ≤ s.frontier + frontOut ∧
-        Memory.WellFormed w s' ∧
-        ∃ (accIds' : List (Fin es.length)) (es' : List (IndexedEdge res.numVertices)),
-          es'.length = res.numEdges ∧
-          HoldsIndexedEdges res.edgeBase es' s'.mem ∧
-          IsSimple (edgeEnds (es'.map IndexedEdge.toWeighted)) ∧
-          accIds'.length = res.selOff ∧
-          (∀ j (hj : j < accIds'.length), s'.mem (selBase + j) = accIds'[j].val) ∧
-          MSFLiftInv es accIds' es' := by
+      (BoruvkaStagePost w es accIds esCur selBase (2 * mulA) frontOut s) := by
   let S := Set.Ico (selBase + accIds.length) (selBase + accIds.length + esCur.length)
   refine (Memory.FramedTriple.bind_same (c₂ := 78 * esCur.length + 61 * (nCur / mulA) + 34)
     (hA.mono le_rfl fun r1 s₁ ⟨hmul1, hoff1, hsum1, hed1_ge, hed1_fr, hs1_le, hwf1, acc1, es1,
@@ -925,21 +857,7 @@ private theorem boruvkaTwoStageProg_spec {w n nCur edgeBase selBase : ℕ}
       (boruvkaTwoStageProg ⟨nCur, esCur.length, edgeBase, selBase, accIds.length⟩)
       (156 * esCur.length + 92 * nCur + 68)
       (Set.Ico (selBase + accIds.length) (selBase + accIds.length + esCur.length))
-      fun res s' =>
-        4 * res.numVertices ≤ nCur ∧
-        accIds.length ≤ res.selOff ∧
-        res.selOff + res.numEdges ≤ accIds.length + esCur.length ∧
-        s.frontier ≤ res.edgeBase ∧
-        res.edgeBase + 4 * res.numEdges ≤ s'.frontier ∧
-        s'.frontier ≤ s.frontier + (44 * esCur.length + 24 * nCur + 8) ∧
-        Memory.WellFormed w s' ∧
-        ∃ (accIds' : List (Fin es.length)) (es' : List (IndexedEdge res.numVertices)),
-          es'.length = res.numEdges ∧
-          HoldsIndexedEdges res.edgeBase es' s'.mem ∧
-          IsSimple (edgeEnds (es'.map IndexedEdge.toWeighted)) ∧
-          accIds'.length = res.selOff ∧
-          (∀ j (hj : j < accIds'.length), s'.mem (selBase + j) = accIds'[j].val) ∧
-          MSFLiftInv es accIds' es' := by
+      (BoruvkaStagePost w es accIds esCur selBase 4 (44 * esCur.length + 24 * nCur + 8) s) := by
   exact boruvkaStage_seq_spec h16 hwf hsel_fr
     (boruvkaOneStageProg_spec h16 hwf hholds hedges_fr hacc_mem hsel_fr hinv (by fits))
     (by omega) (by omega) (by omega) fun r1 hn1 hoff1 hsum1 => by fits
