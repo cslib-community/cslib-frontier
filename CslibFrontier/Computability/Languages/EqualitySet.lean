@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Languages.Morphism
 public import Cslib.Computability.Automata.DA.Basic
-public import Cslib.Computability.Languages.RegularLanguage
 public import Mathlib.Computability.MyhillNerode
 
+import Cslib.Computability.Languages.RegularLanguage
 import Mathlib.Data.Set.Finite.List
 
 /-!

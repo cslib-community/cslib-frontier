@@ -164,9 +164,6 @@ theorem head?_starAfter (w : List α) : ∀ x ∈ (starAfter w).head?, x ≠ sep
 def startPiece (s : Domino α) : Domino (Marked α) :=
   ⟨start :: starBefore s.top, start :: sep :: starAfter s.bottom⟩
 
-/-- The end domino of the PCP instance: `⋆◇` over `◇`. -/
-def stopPiece : Domino (Marked α) := ⟨[sep, stop], [stop]⟩
-
 /-- The end domino of the generalized marked reduction for a suffix pair `s`: `⋆s.top⋆◇` over
 `s.bottom⋆◇`. -/
 private def stopPieceOf (s : Domino α) : Domino (Marked α) :=

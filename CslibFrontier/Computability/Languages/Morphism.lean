@@ -504,30 +504,10 @@ theorem equalitySetZero_eq_kstar_base (h g : Hom α β) :
 [HarjuKarhumaki1997, Corollary 5.1, p. 468]. -/
 theorem equalityBase_unique_factorization {h g : Hom α β} {ls₁ ls₂ : List (List α)}
     (h₁ : ∀ u ∈ ls₁, u ∈ equalityBase h g) (h₂ : ∀ u ∈ ls₂, u ∈ equalityBase h g)
-    (hflat : ls₁.flatten = ls₂.flatten) : ls₁ = ls₂ := by
-  induction ls₁ generalizing ls₂ with
-  | nil =>
-    cases ls₂ with
-    | nil => rfl
-    | cons v ls₂ =>
-      simp only [List.flatten_nil, List.flatten_cons, List.nil_eq, List.append_eq_nil_iff] at hflat
-      exact absurd hflat.1 (h₂ v List.mem_cons_self).1.1
-  | cons u ls₁ ih =>
-    cases ls₂ with
-    | nil =>
-      simp only [List.flatten_cons, List.flatten_nil, List.append_eq_nil_iff] at hflat
-      exact absurd hflat.1 (h₁ u List.mem_cons_self).1.1
-    | cons v ls₂ =>
-      simp only [List.flatten_cons] at hflat
-      have huv : u = v := by
-        rcases List.append_eq_append_iff.mp hflat with ⟨w, hw, _⟩ | ⟨w, hw, _⟩
-        · exact equalityBase_biprefix (h₁ u List.mem_cons_self) (h₂ v List.mem_cons_self)
-            (Or.inl ⟨w, hw.symm⟩)
-        · exact (equalityBase_biprefix (h₂ v List.mem_cons_self) (h₁ u List.mem_cons_self)
-            (Or.inl ⟨w, hw.symm⟩)).symm
-      subst huv
-      exact congrArg (u :: ·) (ih (fun x hx => h₁ x (List.mem_cons_of_mem u hx))
-        (fun x hx => h₂ x (List.mem_cons_of_mem u hx)) (List.append_cancel_left hflat))
+    (hflat : ls₁.flatten = ls₂.flatten) : ls₁ = ls₂ :=
+  InformationTheory.IsPrefixFree.isUniquelyDecodable
+    (fun _ hx _ hy hp => equalityBase_biprefix hx hy (Or.inl hp))
+    (fun hε => hε.1.1 rfl) ls₁ ls₂ h₁ h₂ hflat
 
 /-! ### Closure and non-closure properties (Theorem 5.3) -/
 
