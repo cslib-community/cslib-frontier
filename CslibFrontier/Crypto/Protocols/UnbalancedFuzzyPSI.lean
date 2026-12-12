@@ -222,7 +222,7 @@ theorem clientOutput_retrieved (pp : UFPSIParams d P K) {N n : ℕ} (X : Fin N �
       simpa only [UFPSIParams.ballBitDB, scheduleIdx_val_of_slotKey pp hk, hpt, ballBit,
         decide_eq_true_eq] using hbit
   · intro hb
-    obtain ⟨j, hj⟩ := exists_slotKey_of_mem pp hload
+    obtain ⟨j, hj⟩ := exists_slotKey_of_mem pp (hload _)
       ((mem_clientKeys_iff pp Y _).mpr ⟨b, fun _ => false, rfl⟩)
     refine ⟨j, ?_⟩
     simp only [hj, Option.any_some, UFPSIParams.ballBitDB, scheduleIdx_val_of_slotKey pp hj,
@@ -456,7 +456,7 @@ theorem rawCenterPIR_retrieved_ne {P : ℕ} {K : Type} [DecidableEq K] (pp : UFP
   intro h
   have hfun := Set.singleton_eq_singleton_iff.mp
     (by simpa only [PMF.support_pure] using congrArg PMF.support h)
-  obtain ⟨j, hj⟩ := exists_slotKey_of_mem pp hload
+  obtain ⟨j, hj⟩ := exists_slotKey_of_mem pp (hload _)
     ((mem_clientKeys_iff pp Y _).mpr ⟨b, s, rfl⟩)
   have hval := congrFun hfun j
   simp only [repeatDB, rawCenterDB, partitionDB, scheduleIdx_val_of_slotKey pp hj,
