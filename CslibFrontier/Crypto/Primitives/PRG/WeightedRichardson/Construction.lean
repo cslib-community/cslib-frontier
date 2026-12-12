@@ -373,7 +373,7 @@ private theorem expect_richardsonBlockMatrix_residual_pos {S : Type*} [Fintype S
         baseBlock base P ⟨a.val + 1, lt_of_le_of_lt (Nat.succ_le_of_lt hab) b.isLt⟩ b) s t := by
   have haL : a.val < L := lt_of_lt_of_le hab (Nat.lt_succ_iff.mp b.isLt)
   have hbL : b.val ≤ L := Nat.lt_succ_iff.mp b.isLt
-  let a1 : Fin (L + 1) := ⟨a.val + 1, lt_of_le_of_lt (Nat.succ_le_of_lt hab) b.isLt⟩
+  set a1 : Fin (L + 1) := ⟨a.val + 1, lt_of_le_of_lt (Nat.succ_le_of_lt hab) b.isLt⟩
   have hrun (y : BitString s₀) (c : Bool) :
       runInterval P a.val b.val s (fun i => if i.val = a.val then c else base.gen y i) =
         runInterval P (a.val + 1) b.val (P.step ⟨a.val, haL⟩ s c) (base.gen y) := by
@@ -385,15 +385,11 @@ private theorem expect_richardsonBlockMatrix_residual_pos {S : Type*} [Fintype S
   simp_rw [hrun]
   rw [Finset.expect_comm]
   by_cases heq : a.val + 1 = b.val
-  · have hblk1 : baseBlock base P a1 b = 1 := by
-      rw [show a1 = b from Fin.ext heq, baseBlock_self]
-    rw [show baseBlock base P ⟨a.val + 1, lt_of_le_of_lt (Nat.succ_le_of_lt hab) b.isLt⟩ b = 1 from
-      hblk1, mul_one]
+  · rw [show a1 = b from Fin.ext heq, baseBlock_self, mul_one]
     simp_rw [ite_eq_left heq, one_mul, heq, runInterval_self, Fintype.expect_const]
     rfl
   · have ha1_lt : a1 < b := Nat.lt_of_le_of_ne (Nat.succ_le_of_lt hab) heq
-    rw [show baseBlock base P ⟨a.val + 1, lt_of_le_of_lt (Nat.succ_le_of_lt hab) b.isLt⟩ b =
-      base.intervalMatrix P (a.val + 1) b.val from baseBlock_of_lt base P ha1_lt, Matrix.mul_apply]
+    rw [baseBlock_of_lt base P ha1_lt, Matrix.mul_apply]
     simp only [ite_eq_right heq]
     have hstep (c : Bool) :
         (𝔼 y : BitString s₀, base.weight y *
@@ -694,7 +690,7 @@ private theorem sum_abs_richardsonSlotMatrix_sub_le {S : Type*} [Fintype S] [Dec
       simpa only [hpos, decide_true, ↓reduceIte] using
         abs_richardsonBlockWeight_le base hWinf1 hbaseW true _ _ z
     · omega
-    · exact (sum_abs_one_apply x).le
+    · rw [sum_abs_one_apply]
   -- Step 2: Bound `∏ q, α q` by `2 ^ (k - 1) * Winf ^ k`.
   have hprod_le : ∏ q : Fin (2 ^ d), α q ≤ (2 : ℝ) ^ (k - 1) * Winf ^ k := by
     let α' : Fin (2 ^ d) → ℝ := fun q =>

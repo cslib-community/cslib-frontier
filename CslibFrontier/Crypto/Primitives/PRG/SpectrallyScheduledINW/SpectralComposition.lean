@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Expander.Basic
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.Variance
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -250,30 +250,6 @@ theorem bilinearBoundOnZeroSum_matMul {A B : Fin w → Fin w → ℝ} {c₁ c₂
         mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left h2 hc₂) hv_nn
     _ = (c₁ * c₂) * Real.sqrt (∑ i, u i ^ 2) * Real.sqrt (∑ j, v j ^ 2) := by ring
 
-/-- Centered indicator of any `S : Finset (Fin w)` has sum zero. -/
-private theorem sum_centered_finset (hw : 0 < w) (S : Finset (Fin w)) :
-    ∑ i : Fin w, ((if i ∈ S then (1 : ℝ) else 0) - (#S : ℝ) / w) = 0 := by
-  have hw_pos : (0 : ℝ) < w := Nat.cast_pos.mpr hw
-  simp only [sum_sub_distrib, sum_boole, Finset.filter_univ_mem, sum_const, card_univ,
-    Fintype.card_fin, nsmul_eq_mul]
-  field_simp
-  ring
-
-/-- Centered indicator of any `S : Finset (Fin w)` has squared `ℓ²` norm `|S| - |S|² / w`. -/
-private theorem sum_sq_centered_finset (hw : 0 < w) (S : Finset (Fin w)) :
-    ∑ i : Fin w, ((if i ∈ S then (1 : ℝ) else 0) - (#S : ℝ) / w) ^ 2 =
-      (#S : ℝ) - (#S : ℝ) ^ 2 / w := by
-  have hw_pos : (0 : ℝ) < w := Nat.cast_pos.mpr hw
-  have hterm (i : Fin w) :
-      ((if i ∈ S then (1 : ℝ) else 0) - (#S : ℝ) / w) ^ 2 =
-        (if i ∈ S then (1 : ℝ) else 0) -
-          2 * ((#S : ℝ) / w) * (if i ∈ S then (1 : ℝ) else 0) + ((#S : ℝ) / w) ^ 2 := by
-    split_ifs <;> ring
-  simp_rw [hterm, sum_add_distrib, sum_sub_distrib, ← mul_sum, sum_boole, Finset.filter_univ_mem,
-    sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-  field_simp
-  ring
-
 /-- Spectral-to-fooling conversion: for two doubly-stochastic matrices `M₁, M₂` whose difference
 has `1^⊥`-operator norm at most `c`, any start state `s₀` and accepting predicate `acc` have
 acceptance probabilities differing by at most `(√w / 2) * c`. -/
@@ -283,13 +259,16 @@ theorem abs_acceptProb_sub_le_of_bilinearBound {M₁ M₂ : Fin w → Fin w → 
     |∑ j, (M₁ s₀ j - M₂ s₀ j) * (if acc j = true then (1 : ℝ) else 0)| ≤
       Real.sqrt w / 2 * c := by
   -- Center the start-state and acceptance indicators into `1^⊥`.
-  have hw_pos : (0 : ℝ) < w := Nat.cast_pos.mpr (Fin.pos s₀)
+  have : Nonempty (Fin w) := ⟨s₀⟩
   let S : Finset (Fin w) := univ.filter fun j => acc j = true
   let u : Fin w → ℝ := fun i => (if i ∈ ({s₀} : Finset (Fin w)) then (1 : ℝ) else 0) -
     (#({s₀} : Finset (Fin w)) : ℝ) / w
   let v : Fin w → ℝ := fun j => (if j ∈ S then (1 : ℝ) else 0) - (#S : ℝ) / w
-  have hu0 : ∑ i, u i = 0 := sum_centered_finset (Fin.pos s₀) {s₀}
-  have hv0 : ∑ j, v j = 0 := sum_centered_finset (Fin.pos s₀) S
+  have hu0 : ∑ i, u i = 0 := by
+    simpa only [Fintype.card_fin] using
+      Fintype.sum_boole_mem_sub_card_div_card ({s₀} : Finset (Fin w))
+  have hv0 : ∑ j, v j = 0 := by
+    simpa only [Fintype.card_fin] using Fintype.sum_boole_mem_sub_card_div_card S
   -- Row and column sums of `M₁ - M₂` vanish, so centering leaves the bilinear form unchanged.
   have hrow (i : Fin w) : ∑ j, matSub M₁ M₂ i j = 0 := by
     simp only [matSub, sum_sub_distrib, hM₁.row_sum, hM₂.row_sum, sub_self]
@@ -316,17 +295,16 @@ theorem abs_acceptProb_sub_le_of_bilinearBound {M₁ M₂ : Fin w → Fin w → 
   rw [hform] at hmain
   have hsu : Real.sqrt (∑ i, u i ^ 2) ≤ 1 := by
     refine (Real.sqrt_le_sqrt ?_).trans_eq Real.sqrt_one
-    rw [sum_sq_centered_finset (Fin.pos s₀) {s₀}, card_singleton, Nat.cast_one, one_pow]
+    have hu_sq : ∑ i, u i ^ 2 = (#({s₀} : Finset (Fin w)) : ℝ) -
+        (#({s₀} : Finset (Fin w)) : ℝ) ^ 2 / w := by
+      simpa only [Fintype.card_fin] using
+        Fintype.sum_sq_boole_mem_sub_card_div_card ({s₀} : Finset (Fin w))
+    rw [hu_sq, card_singleton, Nat.cast_one, one_pow]
     linarith [show (0 : ℝ) ≤ 1 / w by positivity]
-  have hsv_sq : ∑ j, v j ^ 2 ≤ (w : ℝ) / 4 := by
-    rw [sum_sq_centered_finset (Fin.pos s₀) S, sub_le_iff_le_add]
-    have hmul : (#S : ℝ) * w ≤ (w : ℝ) / 4 * w + (#S : ℝ) ^ 2 := by
-      nlinarith [sq_nonneg ((#S : ℝ) - (w : ℝ) / 2)]
-    have hdiv := (div_le_div_iff_of_pos_right hw_pos).mpr hmul
-    rwa [mul_div_cancel_right₀ _ hw_pos.ne', add_div, mul_div_cancel_right₀ _ hw_pos.ne'] at hdiv
   have hsv : Real.sqrt (∑ j, v j ^ 2) ≤ Real.sqrt w / 2 :=
     calc Real.sqrt (∑ j, v j ^ 2)
-        ≤ Real.sqrt ((w : ℝ) / 4) := Real.sqrt_le_sqrt hsv_sq
+        ≤ Real.sqrt ((w : ℝ) / 4) := Real.sqrt_le_sqrt (by
+          simpa only [Fintype.card_fin] using Fintype.sum_sq_boole_mem_sub_card_div_card_le S)
       _ = Real.sqrt w / 2 := by
           rw [Real.sqrt_div (Nat.cast_nonneg w), show (4 : ℝ) = 2 ^ 2 by norm_num,
             Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2)]

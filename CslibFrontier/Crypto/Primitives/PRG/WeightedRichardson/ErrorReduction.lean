@@ -36,7 +36,7 @@ expanders (`WeightedRichardson.CayleyTower`):
    norm and acceptance probability, `L₁`-weight at most `(2 * (L + 1)) ^ k * (2 ^ bW) ^ k`, and
    additive seed overhead `O((t + k * bW + log(L w) + log(s₀ + 1)) * log(k + 1))`.
 2. **Algebraic/non-uniform Nisan + Richardson–INW WPRG core (`nisanBaseWPRG`,
-   `exists_nisanRichardson_wprg`):**
+   `foolsWidth_nisanBaseWPRG`, `exists_nisanRichardson_wprg`):**
    This module formalizes only the algebraic/non-uniform finite-function core (not the full
    logspace-uniform `MultiTapeTM` evaluation theorems of `[CohenDoronRenardSberloTaShma2021]`
    Theorem 2 / Corollaries 15–16; deterministic space-bounded evaluation of the AGHP expander tower
@@ -59,6 +59,8 @@ expanders (`WeightedRichardson.CayleyTower`):
 
 * `Cslib.Crypto.PRG.exists_richardsonINW_error_reduction`: algebraic/non-uniform black-box
   Richardson–INW WPRG error-reduction step (logspace-uniform evaluation tracked in `#13351`).
+* `Cslib.Crypto.PRG.foolsWidth_nisanBaseWPRG`: `(8 * L * (L + 1))⁻¹` width-`w` ROBP fooling bound
+  for the truncated unit-weight Nisan base generator `nisanBaseWPRG L w` (`L ≥ 1`).
 * `Cslib.Crypto.PRG.exists_nisanRichardson_wprg`: algebraic/non-uniform Nisan + Richardson–INW
   WPRG core (logspace-uniform evaluation tracked in `#13351`).
 

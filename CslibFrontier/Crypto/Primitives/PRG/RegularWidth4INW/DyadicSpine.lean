@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.INW
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.Variance
 import CslibFrontier.Foundations.Data.List.FoldlIdx
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Positivity
@@ -930,39 +931,18 @@ theorem preimage_compl {L w : ℕ} (P : ReadOnceProgram L (Fin w) Bool)
 
 theorem sum_centeredInd {w : ℕ} (hw : 0 < w) (S : Finset (Fin w)) :
     ∑ u : Fin w, centeredInd S u = 0 := by
-  simp only [centeredInd, indVec, sum_sub_distrib, sum_boole, sum_const, card_univ,
-    Fintype.card_fin, nsmul_eq_mul]
-  rw [Finset.filter_univ_mem S]
-  have hw0 : (w : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.pos_iff_ne_zero.mp hw)
-  field_simp
-  ring
+  simpa only [centeredInd, indVec, Fintype.card_fin] using
+    @Fintype.sum_boole_mem_sub_card_div_card (Fin w) _ _ ⟨⟨0, hw⟩⟩ S
 
 theorem sum_sq_centeredInd {w : ℕ} (hw : 0 < w) (S : Finset (Fin w)) :
     ∑ u : Fin w, centeredInd S u ^ 2 = (#S : ℝ) - (#S : ℝ) ^ 2 / w := by
-  have hw0 : (w : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.pos_iff_ne_zero.mp hw)
-  have hpt (u : Fin w) :
-      centeredInd S u ^ 2 =
-        indVec S u - 2 * ((#S : ℝ) / w) * indVec S u + ((#S : ℝ) / w) ^ 2 := by
-    simp only [centeredInd, indVec]
-    split_ifs <;> ring
-  simp_rw [hpt, sum_add_distrib, sum_sub_distrib, ← mul_sum]
-  have hind : ∑ u : Fin w, indVec S u = (#S : ℝ) := by
-    simp only [indVec, sum_boole, Finset.filter_univ_mem]
-  rw [hind, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-  field_simp
-  ring
+  simpa only [centeredInd, indVec, Fintype.card_fin] using
+    @Fintype.sum_sq_boole_mem_sub_card_div_card (Fin w) _ _ ⟨⟨0, hw⟩⟩ S
 
 theorem sum_sq_centeredInd_le {w : ℕ} (hw : 0 < w) (S : Finset (Fin w)) :
     ∑ u : Fin w, centeredInd S u ^ 2 ≤ (w : ℝ) / 4 := by
-  rw [sum_sq_centeredInd hw S, le_div_iff₀ (by norm_num : (0 : ℝ) < 4),
-    ← mul_le_mul_iff_right₀ (Nat.cast_pos.mpr hw : (0 : ℝ) < w)]
-  have hsq : 0 ≤ (2 * (#S : ℝ) - w) ^ 2 := sq_nonneg _
-  have hsub : (w : ℝ) * (w : ℝ) - (w : ℝ) * (((#S : ℝ) - (#S : ℝ) ^ 2 / w) * 4) =
-      (2 * (#S : ℝ) - w) ^ 2 := by
-    have hw0 : (w : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hw.ne'
-    field_simp
-    ring
-  exact sub_nonneg.mp (hsub.symm ▸ hsq)
+  simpa only [centeredInd, indVec, Fintype.card_fin] using
+    @Fintype.sum_sq_boole_mem_sub_card_div_card_le (Fin w) _ _ ⟨⟨0, hw⟩⟩ S
 
 /-- Evolution of the row-vector distribution `μ_j` along the spine blocks of `sp`. -/
 @[expose] noncomputable def spineDist {X : Type} [Fintype X] (bit : X → Bool)
