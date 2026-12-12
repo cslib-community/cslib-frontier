@@ -37,7 +37,7 @@ numeric preservation is claimed for arbitrary restricted domains, and no machine
   Remark 1.32 and Exercise 1.33, with the full tuple universe.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered.FullTupleInterpretation
 
@@ -47,7 +47,7 @@ variable {L L' L'' : Language} {k l : ℕ} [L'.IsRelational]
 
 /-- Pull back output input-relation formulas and flatten `(j, i)` to `j * k + i`.
 All numeric symbols are supplied by the canonical full-tuple construction at dimension `l * k`. -/
-noncomputable def comp (J : FullTupleInterpretation L' L'' l)
+@[expose] noncomputable def comp (J : FullTupleInterpretation L' L'' l)
     (I : FullTupleInterpretation L L' k) : FullTupleInterpretation L L'' (l * k) where
   rel R := (I.onFormula (J.rel R)).relabel
     fun ((a, j), i) => (a, finProdFinEquiv (j, i))
@@ -67,9 +67,36 @@ theorem realize_comp_rel (hk : 0 < k) {r : ℕ} (R : L''.Relations r)
 
 variable [L''.IsRelational]
 
+/-- Input relations of the composite interpretation agree with the iterated input structure across
+the cardinality cast `(n ^ k) ^ l = n ^ (l * k)`. -/
+theorem relMap_comp_inputStructure_iff (hk : 0 < k) {r : ℕ} (R : L''.Relations r)
+    (x : Fin r → Fin ((n ^ k) ^ l)) :
+    letI := I.inputStructure (n := n)
+    letI : Fact (2 ≤ n ^ k) := ⟨two_le_pow (n := n) hk⟩
+    ((J.comp I).inputStructure (n := n)).RelMap R
+        (finCongr (show (n ^ k) ^ l = n ^ (l * k) by rw [← pow_mul, Nat.mul_comm k l]) ∘ x) ↔
+      (J.inputStructure (n := n ^ k)).RelMap R x := by
+  let := I.inputStructure (n := n)
+  let : Fact (2 ≤ n ^ k) := ⟨two_le_pow (n := n) hk⟩
+  let hcard : (n ^ k) ^ l = n ^ (l * k) := by rw [← pow_mul, Nat.mul_comm k l]
+  let v : Fin r → Fin l → Fin k → Fin n := fun a j => lexEquiv.symm (lexEquiv.symm (x a) j)
+  have hx (a : Fin r) : lexEquiv.symm (finCongr hcard (x a)) = flattenTuple (v a) := by
+    apply lexEquiv.injective
+    apply Fin.ext
+    rw [Equiv.apply_symm_apply]
+    change (x a).val = lexRank (flattenTuple (v a))
+    rw [lexRank_flattenTuple]
+    simp only [v, Equiv.apply_symm_apply, lexRank]
+  change ((J.comp I).rel R).Realize (fun p => lexEquiv.symm (finCongr hcard (x p.1)) p.2) ↔ _
+  simp only [hx]
+  rw [J.realize_comp_rel I hk R v]
+  change (J.rel R).Realize (fun p => lexEquiv (lexEquiv.symm (lexEquiv.symm (x p.1) p.2))) ↔
+    (J.rel R).Realize (fun p => lexEquiv.symm (x p.1) p.2)
+  simp only [Equiv.apply_symm_apply]
+
 /-- Successive canonical interpretations and the flattened composite are isomorphic as full
 ordered structures. The map preserves the natural index of every element. -/
-def compEquiv (hk : 0 < k) (hl : 0 < l) :
+@[expose] noncomputable def compEquiv (hk : 0 < k) (hl : 0 < l) :
     letI := I.inputStructure (n := n)
     letI : Fact (2 ≤ n ^ k) := ⟨two_le_pow (n := n) hk⟩
     letI := J.inputStructure (n := n ^ k)
@@ -83,37 +110,8 @@ def compEquiv (hk : 0 < k) (hl : 0 < l) :
   letI : Fact (2 ≤ (n ^ k) ^ l) := ⟨two_le_pow (n := n ^ k) hl⟩
   letI := (J.comp I).inputStructure (n := n)
   letI : Fact (2 ≤ n ^ (l * k)) := ⟨two_le_pow (n := n) (Nat.mul_pos hl hk)⟩
-  let hcard : (n ^ k) ^ l = n ^ (l * k) := by rw [← pow_mul, Nat.mul_comm k l]
-  let e := finCongr hcard
-  { e with
-    map_fun' := fun {r} f x => by
-      cases f with
-      | inl f => exact isEmptyElim f
-      | inr f =>
-        cases f <;> apply Fin.ext
-        · rfl
-        · rfl
-        · exact congrArg (· - 1) hcard
-    map_rel' := fun {r} R x => by
-      cases R with
-      | inl R =>
-        let v : Fin r → Fin l → Fin k → Fin n :=
-          fun a j => lexEquiv.symm (lexEquiv.symm (x a) j)
-        have hx (a : Fin r) : lexEquiv.symm (e (x a)) = flattenTuple (v a) := by
-          apply lexEquiv.injective
-          apply Fin.ext
-          rw [Equiv.apply_symm_apply]
-          change (x a).val = lexRank (flattenTuple (v a))
-          rw [lexRank_flattenTuple]
-          simp only [v, Equiv.apply_symm_apply, lexRank]
-        change ((J.comp I).rel R).Realize (fun p => lexEquiv.symm (e (x p.1)) p.2) ↔ _
-        simp only [hx]
-        rw [J.realize_comp_rel I hk R v]
-        change (J.rel R).Realize (fun p => lexEquiv (lexEquiv.symm (lexEquiv.symm (x p.1) p.2))) ↔
-          (J.rel R).Realize (fun p => lexEquiv.symm (x p.1) p.2)
-        simp only [Equiv.apply_symm_apply]
-      | inr R =>
-        cases R <;> rfl }
+  finCongrEquiv (show (n ^ k) ^ l = n ^ (l * k) by rw [← pow_mul, Nat.mul_comm k l])
+    fun R x => J.relMap_comp_inputStructure_iff I hk R x
 
 /-- The composition isomorphism changes only the type-level expression for the same size. -/
 @[simp] theorem compEquiv_apply_val (hk : 0 < k) (hl : 0 < l) (x : Fin ((n ^ k) ^ l)) :
@@ -149,8 +147,9 @@ theorem realize_comp_onSentence (hk : 0 < k) (hl : 0 < l) (φ : (language L'').S
   let : Fact (2 ≤ (n ^ k) ^ l) := ⟨two_le_pow (n := n ^ k) hl⟩
   let := (J.comp I).inputStructure (n := n)
   let : Fact (2 ≤ n ^ (l * k)) := ⟨two_le_pow (n := n) (Nat.mul_pos hl hk)⟩
-  rw [(J.comp I).realize_onSentence (Nat.mul_pos hl hk), I.realize_onSentence hk,
-    J.realize_onSentence hl]
-  exact (StrongHomClass.realize_sentence (J.compEquiv I hk hl) φ).symm
+  rw [(J.comp I).realize_onSentence (Nat.mul_pos hl hk) φ,
+    I.realize_onSentence hk (J.onSentence φ),
+    J.realize_onSentence hl φ]
+  exact (StrongHomClass.realize_sentence (J.compEquiv I hk hl (n := n)) φ).symm
 
 end Cslib.Logic.FO.Ordered.FullTupleInterpretation

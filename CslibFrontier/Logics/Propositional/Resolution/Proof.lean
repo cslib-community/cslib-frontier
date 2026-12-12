@@ -75,6 +75,9 @@ clauses of `ψ` (`Cslib.Logic.PL.CNF.IsProof.comp`).
   at most `w` rules out width-`w` refutations.
 * `Cslib.Logic.PL.CNF.IsProof.width_le`: the lines of a proof from `φ` have width at most twice
   the number of variables of `φ`.
+* `Cslib.Logic.PL.CNF.IsProof.exists_subproof_width_le_add_length`: backwards reachability pruning
+  of a resolution derivation to a subproof whose clause widths are bounded by target width plus
+  subproof length minus one.
 
 ## References
 
@@ -250,6 +253,74 @@ theorem width_le (h : φ.IsProof ls) (hc : c ∈ ls) : c.width ≤ 2 * φ.vars.t
     _ ≤ 2 * φ.vars.toFinset.card := by
       rw [Nat.two_mul]
       exact Nat.add_le_add Finset.card_image_le Finset.card_image_le
+
+/-- Prune a resolution proof backwards from a target set of clauses `S`, keeping only ancestors
+required to derive `S` and propagating a monotone width budget along active parent edges. -/
+private theorem exists_subproof_width_le_add_length_of_finset (h : φ.IsProof ls)
+    (S : Finset (Clause V)) (hS : ∀ x ∈ S, x ∈ ls) (M : ℕ) (hM : ∀ x ∈ S, x.width ≤ M) :
+    ∃ ms : List (Clause V), φ.IsProof ms ∧ ms.Sublist ls ∧ (∀ x ∈ S, x ∈ ms) ∧
+      ∀ y ∈ ms, y.width + 1 ≤ M + ms.length := by
+  induction h generalizing S M with
+  | nil => exact ⟨[], .nil, .slnil, fun x hx => (List.not_mem_nil (hS x hx)).elim, by simp⟩
+  | @mem ls a _ hc ih =>
+    by_cases ha : a ∈ S
+    · obtain ⟨ms, hms, hsub, hmem, hw⟩ := ih (S.erase a)
+        (fun x hx => (List.mem_cons.1 (hS x (Finset.mem_of_mem_erase hx))).resolve_left
+          (Finset.ne_of_mem_erase hx))
+        M fun x hx => hM x (Finset.mem_of_mem_erase hx)
+      exact ⟨a :: ms, hms.mem hc, hsub.cons_cons a,
+        fun x hx => (eq_or_ne x a).elim (· ▸ List.mem_cons_self) fun hne =>
+          List.mem_cons_of_mem _ (hmem x (Finset.mem_erase.2 ⟨hne, hx⟩)),
+        List.forall_mem_cons.2 ⟨
+          Nat.succ_le_succ ((hM a ha).trans (Nat.le_add_right M ms.length)),
+          fun y hy => (hw y hy).trans (Nat.le_succ _)⟩⟩
+    · obtain ⟨ms, hms, hsub, hmem, hw⟩ := ih S
+        (fun x hx => (List.mem_cons.1 (hS x hx)).resolve_left fun hxa => ha (hxa ▸ hx)) M hM
+      exact ⟨ms, hms, hsub.cons a, hmem, hw⟩
+  | @resolvent ls c₁ c₂ v _ h₁ h₂ hv₁ hv₂ ih =>
+    set d := c₁.resolvent c₂ v
+    by_cases ha : d ∈ S
+    · set S' := insert c₁ (insert c₂ (S.erase d))
+      have hS' : ∀ x ∈ S', x ∈ ls := fun x hx =>
+        (Finset.mem_insert.1 hx).elim (· ▸ h₁) fun hx => (Finset.mem_insert.1 hx).elim (· ▸ h₂)
+          fun hx => (List.mem_cons.1 (hS x (Finset.mem_of_mem_erase hx))).resolve_left
+            (Finset.ne_of_mem_erase hx)
+      have hM' : ∀ x ∈ S', x.width ≤ M + 1 := fun x hx =>
+        (Finset.mem_insert.1 hx).elim
+          (fun hxc => (hxc ▸ Clause.width_le_width_add_one (c := c₁) (d := d) fun l hl =>
+            by_cases Or.inl (fun hn => Or.inr (Clause.eq_of_mem_of_notMem_resolvent_left hl hn)))
+            |>.trans (Nat.succ_le_succ (hM d ha)))
+          fun hx => (Finset.mem_insert.1 hx).elim
+            (fun hxc => (hxc ▸ Clause.width_le_width_add_one (c := c₂) (d := d) fun l hl =>
+              by_cases Or.inl (fun hn => Or.inr (Clause.eq_of_mem_of_notMem_resolvent_right hl hn)))
+              |>.trans (Nat.succ_le_succ (hM d ha)))
+            fun hx => (hM x (Finset.mem_of_mem_erase hx)).trans (Nat.le_succ _)
+      obtain ⟨ms, hms, hsub, hmem, hw⟩ := ih S' hS' (M + 1) hM'
+      exact ⟨d :: ms,
+        hms.resolvent v (hmem c₁ (Finset.mem_insert_self _ _))
+          (hmem c₂ (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _))) hv₁ hv₂,
+        hsub.cons_cons d,
+        fun x hx => (eq_or_ne x d).elim (· ▸ List.mem_cons_self) fun hne => List.mem_cons_of_mem _
+          (hmem x (Finset.mem_insert_of_mem
+            (Finset.mem_insert_of_mem (Finset.mem_erase.2 ⟨hne, hx⟩)))),
+        List.forall_mem_cons.2 ⟨
+          Nat.succ_le_succ ((hM d ha).trans (Nat.le_add_right M ms.length)),
+          fun y hy => Nat.add_right_comm M 1 ms.length ▸ hw y hy⟩⟩
+    · obtain ⟨ms, hms, hsub, hmem, hw⟩ := ih S
+        (fun x hx => (List.mem_cons.1 (hS x hx)).resolve_left fun hxd => ha (hxd ▸ hx)) M hM
+      exact ⟨ms, hms, hsub.cons d, hmem, hw⟩
+
+/-- Every derivable clause `c ∈ ls` in a resolution proof has a subproof `ms` (a sublist of `ls`,
+hence of length at most `ls.length`) in which every clause has distinct-literal width at most
+`c.width + ms.length - 1`. -/
+theorem exists_subproof_width_le_add_length (h : φ.IsProof ls) (hc : c ∈ ls) :
+    ∃ ms : List (Clause V), φ.IsProof ms ∧ ms.Sublist ls ∧ c ∈ ms ∧
+      ∀ d ∈ ms, d.width + 1 ≤ c.width + ms.length := by
+  obtain ⟨ms, hms, hsub, hmem, hw⟩ :=
+    exists_subproof_width_le_add_length_of_finset h {c}
+      (fun x hx => (Finset.mem_singleton.1 hx) ▸ hc) c.width
+      (fun x hx => (Finset.mem_singleton.1 hx) ▸ le_rfl)
+  exact ⟨ms, hms, hsub, hmem c (Finset.mem_singleton_self c), hw⟩
 
 end IsProof
 

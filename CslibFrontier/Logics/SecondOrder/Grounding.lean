@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.FirstOrder.Problems.CNF
 public import CslibFrontier.Logics.FirstOrder.Subformula
 public import CslibFrontier.Logics.SecondOrder.Reduction
+import CslibFrontier.Logics.SecondOrder.CNF
 import Mathlib.Tactic.FinCases
 
 /-!

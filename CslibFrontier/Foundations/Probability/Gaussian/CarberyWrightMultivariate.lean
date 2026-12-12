@@ -1487,7 +1487,8 @@ private theorem hermiteR_zero : hermiteR 0 = 1 := by
 
 private theorem derivative_hermiteR_succ (k : ℕ) :
     Polynomial.derivative (hermiteR (k + 1)) = C ((k : ℝ) + 1) * hermiteR k := by
-  rw [hermiteR, hermiteR, Polynomial.derivative_map, Polynomial.derivative_hermite_succ]
+  rw [hermiteR, hermiteR, Polynomial.derivative_map,
+    Cslib.ForMathlib.Polynomial.derivative_hermite_succ]
   simp only [Polynomial.map_mul, Polynomial.map_add, Polynomial.map_natCast,
     Polynomial.map_one, map_add, map_natCast, map_one]
 
