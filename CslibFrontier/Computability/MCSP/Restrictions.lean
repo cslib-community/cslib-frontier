@@ -66,6 +66,9 @@ the unconditional De Morgan circuit lower bound
   lower bound `2 * N - 2 * B(m) - 1`.
 * `Cslib.MCSP.Restrictions.mcspSquare_sixteen_lower_bound`: finite bound at `m = 16` (`120277`).
 
+* `Cslib.MCSP.Restrictions.CornerCertificates.card_cornerInputsFor_le_of_cover`: restrict
+  gate charges to any family covering the active `requestedArgumentsFor`.
+
 ## References
 
 * [V. Kabanets, J.-Y. Cai, *Circuit minimization problem*][KabanetsCai2000]
@@ -371,7 +374,8 @@ noncomputable def cornerInputsFor {σ : Signature.{u}} {I : Interpretation σ Bo
   open scoped Classical in Finset.univ.filter fun i => NeededFor spec p root (.input i, b)
 
 open scoped Classical in
-private noncomputable def requestedArgumentsFor {σ : Signature.{u}} {I : Interpretation σ Bool}
+/-- Union of the two argument requests at a gate, with inactive corners omitted. -/
+@[expose] noncomputable def requestedArgumentsFor {σ : Signature.{u}} {I : Interpretation σ Bool}
     (spec : CornerPinSpec I) {n g : ℕ} (p : Program σ n g) (root : Wire n g)
     (k : Fin g) : Finset (Wire n g × Bool) :=
   (if NeededFor spec p root (.gate k, cornerValueFor I p false (.gate k)) then
@@ -453,18 +457,22 @@ theorem card_stateSet {n g : ℕ} (marked : Wire n g × Bool → Prop) :
     exact Nat.add_comm ..
   exact hCard.symm.trans (hSplit.trans (congrArg (· + ∑ k : Fin g, counts (.gate k)) hInputs))
 
-/-- Generic total input corner-demand bound in terms of `∑ k : Fin g, gateExtra (p.lines k).op`. -/
-theorem card_cornerInputsFor_le {σ : Signature.{u}} {I : Interpretation σ Bool}
+/-- Charge only gates from `S` if their active argument requests cover all requests.
+The other gates need no extra credit, even when their own outputs are requested. -/
+theorem card_cornerInputsFor_le_of_cover {σ : Signature.{u}} {I : Interpretation σ Bool}
     (spec : CornerPinSpec I) {n g : ℕ} (p : Program σ n g) (root : Wire n g)
     (gateExtra : σ.Op → ℕ)
     (hOne : ∀ k b, (cornerArgumentsFor spec p k b).card ≤ 1 + gateExtra (p.lines k).op)
     (hUnion : ∀ k, (cornerArgumentsFor spec p k false ∪ cornerArgumentsFor spec p k true).card ≤
       (if cornerValueFor I p false (.gate k) = cornerValueFor I p true (.gate k) then 1 else 2) +
-        gateExtra (p.lines k).op) :
+        gateExtra (p.lines k).op)
+    (S : Finset (Fin g))
+    (hcover : ∀ k, requestedArgumentsFor spec p root k ⊆
+      S.biUnion (requestedArgumentsFor spec p root)) :
     (cornerInputsFor spec p root false).card + (cornerInputsFor spec p root true).card ≤
-      (∑ k : Fin g, gateExtra (p.lines k).op) + 1 := by
+      (∑ k ∈ S, gateExtra (p.lines k).op) + 1 := by
   classical
-  let allArgs := (Finset.univ : Finset (Fin g)).biUnion (requestedArgumentsFor spec p root)
+  let allArgs := S.biUnion (requestedArgumentsFor spec p root)
   have hSub : neededStatesFor spec p root ⊆ insert (root, true) allArgs := by
     intro key hKey
     have hKey' : NeededFor spec p root key := (Finset.mem_filter.mp hKey).2
@@ -472,8 +480,7 @@ theorem card_cornerInputsFor_le {σ : Signature.{u}} {I : Interpretation σ Bool
     | output => exact Finset.mem_insert_self ..
     | @argument k b h a ha =>
       apply Finset.mem_insert_of_mem
-      apply Finset.mem_biUnion.mpr
-      refine ⟨k, Finset.mem_univ _, ?_⟩
+      apply hcover k
       have hArg : ((p.lines k).wires a, cornerValueFor I p b ((p.lines k).wires a)) ∈
           cornerArgumentsFor spec p k b :=
         Finset.mem_image.mpr ⟨a, ha, rfl⟩
@@ -488,13 +495,14 @@ theorem card_cornerInputsFor_le {σ : Signature.{u}} {I : Interpretation σ Bool
         (neededValuesFor spec p root (.gate k))
         (fun _ hb => Finset.mem_filter.mpr ⟨Finset.mem_univ _, hb⟩)
   have hSize := Finset.card_le_card hSub
-  have hDistinct : allArgs.card ≤ ∑ k : Fin g, (requestedArgumentsFor spec p root k).card :=
+  have hDistinct : allArgs.card ≤ ∑ k ∈ S, (requestedArgumentsFor spec p root k).card :=
     Finset.card_biUnion_le
-  have hSum : (∑ k : Fin g, (requestedArgumentsFor spec p root k).card) ≤
+  have hSum : (∑ k ∈ S, (requestedArgumentsFor spec p root k).card) ≤
       (∑ k : Fin g, (neededValuesFor spec p root (.gate k)).card) +
-        ∑ k : Fin g, gateExtra (p.lines k).op := by
-    refine (Finset.sum_le_sum fun k _ => hReq k).trans_eq ?_
+        ∑ k ∈ S, gateExtra (p.lines k).op := by
+    refine (Finset.sum_le_sum fun k _ => hReq k).trans ?_
     rw [Finset.sum_add_distrib]
+    exact Nat.add_le_add_right (Finset.sum_le_sum_of_subset (Finset.subset_univ S)) _
   have hInsert := Finset.card_insert_le (root, true) allArgs
   have hCard : (neededStatesFor spec p root).card = (cornerInputsFor spec p root false).card +
       (cornerInputsFor spec p root true).card +
@@ -502,6 +510,19 @@ theorem card_cornerInputsFor_le {σ : Signature.{u}} {I : Interpretation σ Bool
     simpa [neededStatesFor, cornerInputsFor, neededValuesFor] using
       card_stateSet (NeededFor spec p root)
   omega
+
+/-- Generic total input corner-demand bound in terms of `∑ k : Fin g, gateExtra (p.lines k).op`. -/
+theorem card_cornerInputsFor_le {σ : Signature.{u}} {I : Interpretation σ Bool}
+    (spec : CornerPinSpec I) {n g : ℕ} (p : Program σ n g) (root : Wire n g)
+    (gateExtra : σ.Op → ℕ)
+    (hOne : ∀ k b, (cornerArgumentsFor spec p k b).card ≤ 1 + gateExtra (p.lines k).op)
+    (hUnion : ∀ k, (cornerArgumentsFor spec p k false ∪ cornerArgumentsFor spec p k true).card ≤
+      (if cornerValueFor I p false (.gate k) = cornerValueFor I p true (.gate k) then 1 else 2) +
+        gateExtra (p.lines k).op) :
+    (cornerInputsFor spec p root false).card + (cornerInputsFor spec p root true).card ≤
+      (∑ k : Fin g, gateExtra (p.lines k).op) + 1 :=
+  card_cornerInputsFor_le_of_cover spec p root gateExtra hOne hUnion Finset.univ
+    (fun k _ h => Finset.mem_biUnion.mpr ⟨k, Finset.mem_univ _, h⟩)
 
 /-- Generic soundness: agreeing on `cornerInputsFor` forces the circuit output to `true`. -/
 theorem agrees_on_cornerInputsFor {σ : Signature.{u}} {I : Interpretation σ Bool}

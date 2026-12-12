@@ -11,10 +11,13 @@ public import CslibFrontier.Computability.Circuit.Boolean.NonlinearCost
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.OfCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Complexity
 public import CslibFrontier.Computability.MCSP.Restrictions
+public import Mathlib.Algebra.Field.ZMod
+public import Mathlib.LinearAlgebra.Dimension.Constructions
 import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
 import CslibFrontier.Computability.Circuit.Boolean.MajorityNonlinear
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Factorization.Basic
+import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -63,6 +66,11 @@ separator of `Gap-MCSP[s₁, s₂]` with `1 ≤ s₁ m` (in particular every exa
   `Cslib.MCSP.FullBinaryLowerBound.mcspSquare_multiplicativeComplexity_ge`,
   `Cslib.MCSP.FullBinaryLowerBound.mcspSquare_b2_binaryCost_ge`,
   `Cslib.MCSP.FullBinaryLowerBound.mcspSquare_b2_size_ge`: specializations to `mcspSquare m`.
+
+* `Cslib.MCSP.FullBinaryLowerBound.two_mul_le_nonlinearCost_add_xorRequestRank_of_sparse_corners`:
+  the original two-corner inequality with the number of XOR and XNOR gates replaced by the
+  rank of their actual wire-value request vectors (`xorRequestRank_le_cost`). This refinement
+  is original to this library.
 -/
 
 public section
@@ -188,9 +196,23 @@ private theorem agrees_of_selectedPinsB2 (op : (fullSignature 2 Bool).Op)
   | con _ => rfl
   | fn f => exact agrees_of_selectedPinsFin2 f x y h
 
-private noncomputable def b2PinSpec :
+/-- The full-basis certificate chooses the first sufficient singleton when possible. -/
+noncomputable def b2PinSpec :
     CornerCertificates.CornerPinSpec (fullInterpretation (k := 2)) :=
   ⟨selectedPinsB2, agrees_of_selectedPinsB2⟩
+
+/-- A constant operation requests no argument. -/
+@[simp] theorem b2PinSpec_selectedPins_con (b : Bool) (x : Fin 0 → Bool) :
+    b2PinSpec.selectedPins (.con b) x = ∅ := rfl
+
+open scoped Classical in
+/-- A binary operation requests both arguments only if neither alone forces the value. -/
+theorem b2PinSpec_selectedPins_fn (f : (Fin 2 → Bool) → Bool) (x : Fin 2 → Bool) :
+    b2PinSpec.selectedPins (.fn f) x =
+      if ∀ y, f y = f x then ∅
+      else if ∀ b, f ![x 0, b] = f x then {0}
+      else if ∀ a, f ![a, x 1] = f x then {1}
+      else Finset.univ := rfl
 
 private theorem card_argumentStatesFor_le {W : Type*} [DecidableEq W]
     (op : (fullSignature 2 Bool).Op) (sources : Fin ((fullSignature 2 Bool).Arity op) → W)
@@ -426,12 +448,75 @@ private theorem sum_program_cost_eq {n g : ℕ} (p : Program (fullSignature 2 Bo
       simp [Program.lines_gate_castSucc]
     · simp [Program.lines_gate_last]
 
-private theorem two_mul_le_weighted_b2_of_sparse_corners {n B : ℕ} {f : BitString n → Bool}
+open scoped Classical in
+/-- Rank over `𝔽₂` of the incidence vectors of actual two-corner requests by XOR and XNOR
+gates. Coordinates distinguish a wire with value false from the same wire with value true.
+Unrequested gates give zero vectors. -/
+@[expose] noncomputable def xorRequestRank {n g : ℕ} (p : Program (fullSignature 2 Bool) n g)
+    (root : Wire n g) : ℕ :=
+  let X := univ.filter fun k => SemiCircuit.xorB2Cost (p.lines k).op ≠ 0
+  let row (k : Fin g) (a : Wire n g × Bool) : ZMod 2 :=
+    if a ∈ CornerCertificates.requestedArgumentsFor b2PinSpec p root k then 1 else 0
+  Module.finrank (ZMod 2) (Submodule.span (ZMod 2) (X.image row : Set _))
+
+/-- Request rank never exceeds the original number of charged affine binary gates. -/
+theorem xorRequestRank_le_cost {n g : ℕ} (p : Program (fullSignature 2 Bool) n g)
+    (root : Wire n g) : xorRequestRank p root ≤ p.cost SemiCircuit.xorB2Cost := by
+  classical
+  let X := univ.filter fun k => SemiCircuit.xorB2Cost (p.lines k).op ≠ 0
+  have hx : X.card ≤ p.cost SemiCircuit.xorB2Cost := by
+    rw [← sum_program_cost_eq, Finset.card_eq_sum_ones]
+    refine le_trans ?_ (Finset.sum_le_sum_of_subset (Finset.subset_univ X))
+    exact Finset.sum_le_sum fun _ hk => Nat.pos_of_ne_zero (Finset.mem_filter.mp hk).2
+  let row (k : Fin g) (a : Wire n g × Bool) : ZMod 2 :=
+    if a ∈ CornerCertificates.requestedArgumentsFor b2PinSpec p root k then 1 else 0
+  exact (finrank_span_finset_le_card (R := ZMod 2) (X.image row)).trans
+    (Finset.card_image_le.trans hx)
+
+open scoped Classical in
+private theorem exists_request_cover {α : Type} [Fintype α] [DecidableEq α] {g : ℕ}
+    (req : Fin g → Finset α) (X : Finset (Fin g)) :
+    let row (k : Fin g) (a : α) : ZMod 2 := if a ∈ req k then 1 else 0
+    ∃ K : Finset (Fin g),
+      K.card ≤ Module.finrank (ZMod 2) (Submodule.span (ZMod 2) (X.image row : Set _)) ∧
+      ∀ k ∈ X, req k ⊆ K.biUnion req := by
+  classical
+  intro row
+  obtain ⟨v, hv, hspan, _⟩ :=
+    Submodule.exists_fun_fin_finrank_span_eq (ZMod 2) (X.image row : Set _)
+  have hrepr : ∀ i, ∃ k, row k = v i := by
+    intro i
+    obtain ⟨k, _, hk⟩ := Finset.mem_image.mp (hv i)
+    exact ⟨k, hk⟩
+  choose idx hidx using hrepr
+  refine ⟨univ.image idx, Finset.card_image_le.trans (by simp), ?_⟩
+  intro k hk a ha
+  by_contra hmiss
+  have hm : row k ∈ Submodule.span (ZMod 2) (Set.range v) := by
+    rw [hspan]
+    exact Submodule.subset_span (Finset.mem_image_of_mem row hk)
+  have hzero : row k a = 0 := by
+    refine Submodule.span_induction (p := fun w _ => w a = 0) ?_ rfl ?_ ?_ hm
+    · rintro _ ⟨i, rfl⟩
+      rw [← hidx i]
+      have hn : a ∉ req (idx i) := fun hi => hmiss
+        (Finset.mem_biUnion.mpr ⟨idx i, Finset.mem_image_of_mem idx (mem_univ i), hi⟩)
+      exact if_neg hn
+    · intro u w _ _ hu hw
+      simp [hu, hw]
+    · intro c w _ hw
+      simp [hw]
+  simp [row, ha] at hzero
+
+/-- Charge three units per independent binary affine request vector. Repeated or inactive
+requests need no additional credit in this sparse two-corner inequality. -/
+theorem two_mul_le_nonlinearCost_add_xorRequestRank_of_sparse_corners
+    {n B : ℕ} {f : BitString n → Bool}
     (C : Circuit (fullSignature 2 Bool) n 1) (hC : C.Computes fullInterpretation (single f))
     (hZero : f (fun _ => false) = true) (hOne : f (fun _ => true) = true)
     (hSparse : (acceptingTables f).card ≤ 2 ^ B) :
     2 * n ≤ C.program.cost (Boolean.nonlinearCost fullInterpretation) +
-      3 * C.program.cost SemiCircuit.xorB2Cost + 1 + 2 * B := by
+      3 * xorRequestRank C.program (C.outputs 0) + 1 + 2 * B := by
   have hBranch (b : Bool) (hb : f (fun _ => b) = true) :
       n ≤ (CornerCertificates.cornerInputsFor b2PinSpec C.program (C.outputs 0) b).card + B := by
     have hRoot : CornerCertificates.cornerValueFor fullInterpretation C.program b
@@ -475,10 +560,35 @@ private theorem two_mul_le_weighted_b2_of_sparse_corners {n B : ℕ} {f : BitStr
         ((C.program.lines k).wires a))
     simpa only [CornerCertificates.cornerArgumentsFor, CornerCertificates.cornerValueFor_gate,
       Nat.add_assoc] using hu
-  have hInputs := CornerCertificates.card_cornerInputsFor_le b2PinSpec C.program (C.outputs 0)
-    (fun op => Boolean.nonlinearCost fullInterpretation op + 3 * SemiCircuit.xorB2Cost op)
-    hOneGate hUnionGate
-  simp only [Finset.sum_add_distrib, ← Finset.mul_sum, sum_program_cost_eq] at hInputs
+  let X := univ.filter fun k => SemiCircuit.xorB2Cost (C.program.lines k).op ≠ 0
+  let req := CornerCertificates.requestedArgumentsFor b2PinSpec C.program (C.outputs 0)
+  obtain ⟨K, hK, hcover⟩ := exists_request_cover req X
+  let S := K ∪ (univ \ X)
+  have hS (k) : req k ⊆ S.biUnion req := by
+    intro a ha
+    by_cases hk : k ∈ X
+    · obtain ⟨j, hj, hj'⟩ := mem_biUnion.mp (hcover k hk ha)
+      exact mem_biUnion.mpr ⟨j, mem_union_left _ hj, hj'⟩
+    · exact mem_biUnion.mpr ⟨k, mem_union_right _ (mem_sdiff.mpr ⟨mem_univ _, hk⟩), ha⟩
+  have hInputs := CornerCertificates.card_cornerInputsFor_le_of_cover b2PinSpec C.program
+    (C.outputs 0) (fun op => Boolean.nonlinearCost fullInterpretation op +
+      3 * SemiCircuit.xorB2Cost op) hOneGate hUnionGate S hS
+  rw [Finset.sum_add_distrib, ← Finset.mul_sum] at hInputs
+  have hnl : (∑ k ∈ S, Boolean.nonlinearCost fullInterpretation (C.program.lines k).op) ≤
+      C.program.cost (Boolean.nonlinearCost fullInterpretation) := by
+    rw [← sum_program_cost_eq]
+    exact Finset.sum_le_sum_of_subset (subset_univ S)
+  have hxor : (∑ k ∈ S, SemiCircuit.xorB2Cost (C.program.lines k).op) ≤
+      xorRequestRank C.program (C.outputs 0) := by
+    refine le_trans ?_ (show K.card ≤ xorRequestRank C.program (C.outputs 0) from hK)
+    refine (sum_le_sum (g := fun k => if k ∈ K then 1 else 0) fun k hk => ?_).trans ?_
+    · split
+      · exact (Nat.sub_le _ _).trans (SemiCircuit.binaryB2Cost_le_one _)
+      next hn =>
+        have hout := (mem_sdiff.mp ((mem_union.mp hk).resolve_left hn)).2
+        exact le_of_eq (by simpa [X] using hout)
+    · rw [← sum_filter, sum_const, smul_eq_mul, mul_one]
+      exact card_le_card fun _ hk => (mem_filter.mp hk).2
   omega
 
 /-- Every circuit over the full binary basis `B₂` computing a sparse `n`-bit function that accepts
@@ -492,7 +602,8 @@ theorem four_mul_le_three_mul_binaryB2Cost_of_sparse_corners {n B : ℕ} {f : Bi
   have hnl := le_nonlinearCost_add_one_add_of_sparse C fullInterpretation
     (fun op => by cases op <;> simp [fullSignature]) 0 f (fun x => congrFun (hC x) 0)
     ⟨fun _ => false, hZero⟩ hSparse
-  have h2 := two_mul_le_weighted_b2_of_sparse_corners C hC hZero hOne hSparse
+  have h2 := two_mul_le_nonlinearCost_add_xorRequestRank_of_sparse_corners C hC hZero hOne hSparse
+  have hrank := xorRequestRank_le_cost C.program (C.outputs 0)
   have hsum := SemiCircuit.program_cost_nonlinear_add_xor C.program
   omega
 
