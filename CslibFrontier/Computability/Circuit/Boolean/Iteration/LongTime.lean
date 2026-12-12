@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Batch
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.InputTime
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.LabelCircuit
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
@@ -41,6 +42,8 @@ the time to construct them.
 * `Cslib.Circuits.Boolean.Iteration.toNat_compressedTime`: it is the normalized time.
 * `Cslib.Circuits.Boolean.Iteration.variable_time_additive`,
   `Cslib.Circuits.Boolean.Iteration.variable_time_additive_optimized`: long input times.
+* `Cslib.Circuits.Boolean.Iteration.batched_long_time_optimized`: independent long times
+  with one label per input and shared powering after compression (original result).
 
 ## References
 
@@ -102,20 +105,15 @@ private theorem synthesis_compressedTime (s : Set (BooleanFunction a))
   exact b.finish (by synthesis_available)
     (by dsimp +zetaDelta [Synthesis.Builder.add, Synthesis.Builder.start]; lia)
 
-/-- The gate count of the long-time construction: constants, the label circuit, the time
-compression and binary powering over `n + 3` time bits. -/
-private def longTimeBudget (n s m L : ℕ) : ℕ :=
-  2 + 60000 * powerBudget n s (2 ^ n) L +
-    (m * (22 * (n + 3) + 3) + 50 * (n + 4) ^ 2 + 16 * (n + 3) + 1 + (5 * m + 2)) +
-    (n + 3) * (40000 * powerBudget n s (2 ^ n) L + 4 * n)
-
-/-- **Long input times**, for times wider than the state: some circuit of size at most
-`longTimeBudget n c.size m L` iterates `c` for a number of steps given by `m > n` input bits. -/
-private theorem long_time_circuit (c : Circuit signature n n) (m L : ℕ) (hnm : n < m) (hL : 0 < L)
-    (hLN : L ≤ 2 ^ n) :
-    ∃ out : Circuit signature (n + m) n,
-      out.Computes interpretation (inputTimeIterate (c.eval interpretation) m) ∧
-      out.size ≤ longTimeBudget n c.size m L := by
+/-- Prepare the state and short time together. This part can be replicated independently
+of whether the downstream powers share a dictionary. -/
+private theorem compress_time_circuit (c : Circuit signature n n) (m L : ℕ)
+    (hnm : n < m) (hL : 0 < L) (hLN : L ≤ 2 ^ n) :
+    ∃ pre : Circuit signature (n + m) (n + (n + 3)),
+      (∀ z, inputTimeIterate (c.eval interpretation) (n + 3) (pre.eval interpretation z) =
+        inputTimeIterate (c.eval interpretation) m z) ∧
+      pre.size ≤ 60000 * powerBudget n c.size (2 ^ n) L + 1000 * (n + 1) ^ 3 +
+        80 * m * (n + 1) := by
   let f := c.eval interpretation
   let init := fun z : BitString (n + m) => fun i : Fin n => z (Fin.castAdd m i)
   let bits := fun z : BitString (n + m) => fun j : Fin m => z (Fin.natAdd n j)
@@ -140,35 +138,24 @@ private theorem long_time_circuit (c : Circuit signature n n) (m L : ℕ) (hnm :
     synthesis_available
   synthesis_step b using synthesis_compressedTime b.wires ell bits
   let time := fun z => compressedTime n (ell z) (bits z)
-  synthesis_step b using synthesis_binary_powering (m := n + 3) f _
-      (fun j _ => fixed_power n c (2 ^ j) L hL hLN) b.wires init
-      (fun z i => (time z).getLsbD i.val)
-  have h := b.finish (t := wires fun z =>
-    f^[(BitString.equivBitVec fun i : Fin (n + 3) => (time z).getLsbD i.val).toNat] (init z))
-    (by synthesis_available) (k := longTimeBudget n c.size m L)
-    (by
-      dsimp +zetaDelta [Synthesis.Builder.add, Synthesis.Builder.start]
-      unfold longTimeBudget
-      omega)
-  obtain ⟨out, ho, hs⟩ := h.exists_circuit_outputs
-  refine ⟨out, fun z => ?_, hs⟩
+  let pack := fun z => Fin.append (init z) (fun i : Fin (n + 3) => (time z).getLsbD i.val)
+  have hp : wires pack ⊆ b.wires := by
+    rintro _ ⟨i, rfl⟩
+    induction i using Fin.addCases with
+    | left i =>
+      simp only [pack, Fin.append_left]
+      exact Or.inl (Or.inl (Or.inl ⟨Fin.castAdd m i, rfl⟩))
+    | right i =>
+      simp only [pack, Fin.append_right]
+      exact Or.inr ⟨i, rfl⟩
+  obtain ⟨out, ho, hs⟩ := (b.finish hp le_rfl).exists_circuit_outputs
+  refine ⟨out, fun z => ?_, hs.trans ?_⟩
   · rw [ho z]
-    change f^[(BitString.equivBitVec fun i : Fin (n + 3) => (time z).getLsbD i.val).toNat]
-      (init z) = f^[(BitString.equivBitVec (bits z)).toNat] (init z)
-    rw [BitString.equivBitVec_getLsbD]
-    simp only [time, ell, canonicalLabel, labelLength_labelBits]
+    simp only [inputTimeIterate, pack, Fin.append_left, Fin.append_right,
+      BitString.equivBitVec_getLsbD, time, ell, canonicalLabel, labelLength_labelBits]
     rw [toNat_compressedTime f _ _ hnm, iterate_normalizedTime]
-
-private theorem longTimeBudget_le (n s m L : ℕ) :
-    longTimeBudget n s m L ≤
-      200000 * (n + 1) * powerBudget n s (2 ^ n) L + 80 * m * (n + 1) := by
-  set B := powerBudget n s (2 ^ n) L
-  have hb : (n + 1) ^ 3 ≤ B := cube_le_powerBudget n s (2 ^ n) L
-  have hfour := Nat.pow_le_pow_left (show n + 4 ≤ 4 * (n + 1) by omega) 2
-  have hpoly : 2 + 50 * (n + 4) ^ 2 + 16 * (n + 3) + 1 + 2 + (n + 3) * (4 * n) ≤ 1000 * B := by
-    nlinarith [Nat.zero_le (n ^ 3)]
-  unfold longTimeBudget
-  nlinarith
+  · dsimp +zetaDelta [Synthesis.Builder.add, Synthesis.Builder.start]
+    nlinarith [Nat.zero_le (n ^ 3), Nat.zero_le (m * n)]
 
 /-- **Long input times.** For every `0 < L ≤ 2 ^ n`, some circuit of size at most
 `200000 * (n + 1) * powerBudget n c.size (2 ^ n) L + 80 * m * (n + 1)` iterates `c` for a number
@@ -178,12 +165,15 @@ theorem variable_time_additive (c : Circuit signature n n) (m L : ℕ) (hL : 0 <
     ∃ out : Circuit signature (n + m) n,
       out.Computes interpretation (inputTimeIterate (c.eval interpretation) m) ∧
       out.size ≤ 200000 * (n + 1) * powerBudget n c.size (2 ^ n) L + 80 * m * (n + 1) := by
+  set B := powerBudget n c.size (2 ^ n) L
+  have hb : (n + 1) ^ 3 ≤ B := cube_le_powerBudget n c.size (2 ^ n) L
   by_cases hnm : n < m
-  · obtain ⟨out, ho, hs⟩ := long_time_circuit c m L hnm hL hLN
-    exact ⟨out, ho, hs.trans (longTimeBudget_le n c.size m L)⟩
+  · obtain ⟨pre, hp, hs⟩ := compress_time_circuit c m L hnm hL hLN
+    obtain ⟨power, hc, hb'⟩ := variable_time c (n + 3) L hL hLN
+    refine ⟨power.comp pre, fun z => by rw [Circuit.eval_comp, hc, hp], ?_⟩
+    rw [Circuit.size_comp]
+    nlinarith [Nat.zero_le (n ^ 3), Nat.zero_le (n * B)]
   · obtain ⟨out, ho, hs⟩ := variable_time c m L hL hLN
-    set B := powerBudget n c.size (2 ^ n) L
-    have hb : (n + 1) ^ 3 ≤ B := cube_le_powerBudget n c.size (2 ^ n) L
     have hm : m ≤ n := by omega
     exact ⟨out, ho, hs.trans (by
       nlinarith [Nat.mul_le_mul_right (40000 * B) hm, Nat.mul_le_mul_right (4 * n) hm,
@@ -201,5 +191,43 @@ theorem variable_time_additive_optimized (c : Circuit signature n n) (m : ℕ) :
   refine ⟨out, ho, ?_⟩
   have h := mul_le_mul_of_nonneg_left hopt (show 0 ≤ 200000 * (n + 1 : ℝ) by positivity)
   cast_nlinarith
+
+/-- **Square-root batched long input times.** For every batch size `r` and time width `m`,
+some circuit iterates `c` on `r` independent states for independent `m`-bit times: each
+input pays for its own cycle label and streamed reduction, and only the shortened times feed
+one shared batched powering circuit, so the gate cost depending on `m` is linear in
+`r * m * (n + 1)` (original result). -/
+theorem batched_long_time_optimized (c : Circuit signature n n) (r m : ℕ) :
+    ∃ out : Circuit signature (r * (n + m)) (r * n),
+      out.Computes interpretation (blockMap (inputTimeIterate (c.eval interpretation) m) r) ∧
+      (out.size : ℝ) ≤
+        r * (121000 * optimizedBudget n c.size (2 ^ n) + 80 * m * (n + 1)) +
+        (n + 3 : ℝ) * (200000 * optimizedBatchBudget n c.size (2 ^ n) r + 4 * (r * n)) := by
+  by_cases hnm : n < m
+  · obtain ⟨L, hL, hLN, hopt⟩ := exists_powerBudget_le_optimizedBudget n c.size (2 ^ n) le_rfl
+    obtain ⟨pre, hp, hs⟩ := compress_time_circuit c m L hnm hL hLN
+    obtain ⟨power, hc, hb⟩ := batched_variable_time_optimized c r (n + 3)
+    refine ⟨power.comp (pre.replicate r), fun z => ?_, ?_⟩
+    · rw [Circuit.eval_comp, hc, Circuit.eval_replicate]
+      funext i
+      obtain ⟨⟨j, i⟩, rfl⟩ := finProdFinEquiv.surjective i
+      rw [blockMap_apply, blockMap_apply, block_blockMap]
+      exact congrFun (hp (BitString.block z j)) i
+    · have hcube : (((n + 1) ^ 3 : ℕ) : ℝ) ≤ optimizedBudget n c.size (2 ^ n) :=
+        le_add_of_le_of_nonneg (by exact_mod_cast Nat.le_add_left _ c.size) (Real.sqrt_nonneg _)
+      rw [Circuit.size_comp, Circuit.size_replicate, Nat.cast_add, Nat.cast_mul]
+      refine add_le_add (mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg r)) ?_
+      · cast_linarith only [hopt, hs, hcube]
+      · simpa only [Nat.cast_add, Nat.cast_ofNat] using hb
+  · obtain ⟨out, hc, hb⟩ := batched_variable_time_optimized c r m
+    refine ⟨out, hc, hb.trans ?_⟩
+    have hbudget : 0 ≤ optimizedBudget n c.size (2 ^ n) := by
+      unfold optimizedBudget
+      positivity
+    have hbatch : 0 ≤ optimizedBatchBudget n c.size (2 ^ n) r := by
+      unfold optimizedBatchBudget
+      positivity
+    exact le_add_of_nonneg_of_le (by positivity)
+      (mul_le_mul_of_nonneg_right (by exact_mod_cast (show m ≤ n + 3 by omega)) (by positivity))
 
 end Cslib.Circuits.Boolean.Iteration

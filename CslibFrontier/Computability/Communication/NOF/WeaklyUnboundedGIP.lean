@@ -9,16 +9,11 @@ module
 
 public import CslibFrontier.Computability.Communication.NOF.ComplexDiscrepancy
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
--- `import all` only to unfold `ViewProtocol.PublicCoin.{errorProb, Solves}` (not `@[expose]`).
-import all CslibFrontier.Computability.Communication.ViewProtocol
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformBridge
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -44,6 +39,8 @@ bits of `m * log₂ (1 / cos (π / 2 ^ k))`.
 ## Main definitions
 
 * `Cslib.Communication.NOF.PublicCoin.ppComplexityFun`: weakly unbounded-error NOF complexity.
+* `Cslib.Communication.NOF.PublicCoin.simultaneousGipProtocol`: explicit simultaneous
+  public-coin NOF protocol for `NOF.gip`.
 
 ## Main results
 
@@ -51,7 +48,10 @@ bits of `m * log₂ (1 / cos (π / 2 ^ k))`.
   `Cslib.Communication.NOF.PublicCoin.two_mul_le_two_pow_mul_cos_pow_of_ecomplexityFun_gip_le`,
   `Cslib.Communication.NOF.Protocol.mul_logb_sec_le_of_ecomplexityFun_gip_le`: sharp
   `cos (π / 2 ^ k) ^ m` public-coin and deterministic lower bounds for `NOF.gip`.
-* `Cslib.Communication.NOF.PublicCoin.simultaneousGipProtocol`,
+* `Cslib.Communication.NOF.PublicCoin.simultaneousGipProtocol_support_sendEach`,
+  `Cslib.Communication.NOF.PublicCoin.simultaneousGipProtocol_isSimultaneous`,
+  `Cslib.Communication.NOF.PublicCoin.simultaneousGipProtocol_depth_le`,
+  `Cslib.Communication.NOF.PublicCoin.simultaneousGipProtocol_solves`,
   `Cslib.Communication.NOF.PublicCoin.exists_simultaneous_gip_protocol`,
   `Cslib.Communication.NOF.PublicCoin.mul_logb_sec_le_ppComplexityFun_gip`,
   `Cslib.Communication.NOF.PublicCoin.ppComplexityFun_gip_le`,
@@ -174,6 +174,8 @@ private theorem sum_boolPMF_signVal (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
 
 private abbrev EvenSubset (k : ℕ) : Type := {S : Finset (Fin k) // Even S.card}
 
+private instance (k : ℕ) : Nonempty (EvenSubset k) := ⟨⟨∅, by simp⟩⟩
+
 private theorem card_evenSubset {k : ℕ} (hk : 1 ≤ k) :
     Fintype.card (EvenSubset k) = 2 ^ (k - 1) := by
   cases k with
@@ -293,12 +295,12 @@ private def gipSimProto (k m : ℕ) (S : EvenSubset k)
     ViewProtocol.output (decide (Odd (S.val.card / 2)) ^^ ∑ i : Fin k, bits i)
 
 /-- **Constructive simultaneous public-coin NOF protocol for `NOF.gip`**: for every `k, m : ℕ`,
-all `k` parties simultaneously broadcast one Boolean message each (`ViewProtocol.sendEach k id`)
-using the shared `(r, S)` random seed, and the referee outputs a parity-adjusted XOR of those `k`
-bits. -/
+conditioned on a uniformly random shared seed `(r, S)`, each of the `k` parties draws one
+broadcast bit independently from its biased Bernoulli distribution (`gipBitsPMF`) and sends it
+simultaneously (`ViewProtocol.sendEach k id`), after which the referee outputs a parity-adjusted XOR
+of those `k` bits. -/
 noncomputable def PublicCoin.simultaneousGipProtocol (k m : ℕ) :
     PublicCoin (fun _ : Fin k => BitString m) Bool :=
-  have : Nonempty (EvenSubset k) := ⟨⟨∅, by simp⟩⟩
   (PMF.uniformOfFintype (BitString m × EvenSubset k)).bind fun p =>
     (gipBitsPMF k m p.1 p.2).map (gipSimProto k m p.2)
 
@@ -311,7 +313,6 @@ theorem PublicCoin.simultaneousGipProtocol_support_sendEach (k m : ℕ)
     ∃ (b : ∀ i : Fin k, View (fun _ : Fin k => BitString m) i → Bool) (c : Bool),
       q = ViewProtocol.sendEach k id b
         fun bits => ViewProtocol.output (c ^^ ∑ i : Fin k, bits i) := by
-  have : Nonempty (EvenSubset k) := ⟨⟨∅, by simp⟩⟩
   obtain ⟨p, _, hqp⟩ := (PMF.mem_support_bind_iff _ _ _).mp hq
   obtain ⟨b, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hqp
   exact ⟨b, decide (Odd (p.2.val.card / 2)), rfl⟩
@@ -350,11 +351,8 @@ theorem PublicCoin.simultaneousGipProtocol_solves {k : ℕ} (hk : 2 ≤ k) (m : 
     by_cases ho : Odd (S.val.card / 2)
     · rw [decide_eq_true ho, signVal_true, ho.neg_one_pow]
     · rw [decide_eq_false ho, signVal_false, (Nat.not_odd_iff_even.mp ho).neg_one_pow]
-  have : Nonempty (EvenSubset k) := ⟨⟨∅, by simp⟩⟩
-  change (PublicCoin.simultaneousGipProtocol k m).Solves _ _ _
-  intro x _
+  refine ViewProtocol.PublicCoin.solves_iff.mpr fun x _ => ?_
   let μ := PublicCoin.simultaneousGipProtocol k m
-  change μ.errorProb view (fun x b => gip x = b) x ≤ _
   have herr_step : ∀ (r : BitString m) (S : EvenSubset k),
       1 - 2 * (((bitsPMF r S).map (simProto S)).toOuterMeasure
           {q : Protocol X Bool | ¬ gip x = q.run x}).toReal =
@@ -398,6 +396,7 @@ theorem PublicCoin.simultaneousGipProtocol_solves {k : ℕ} (hk : 2 ≤ k) (m : 
     ring
   have htotal : 1 - 2 * μ.errorProb view (fun x b => gip x = b) x =
       (1 / (2 : ℝ) ^ (k - 1)) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m := by
+    rw [ViewProtocol.PublicCoin.errorProb_eq]
     change 1 - 2 * (μ.toOuterMeasure {q : Protocol X Bool | ¬ gip x = q.run x}).toReal = _
     rw [show μ = (PMF.uniformOfFintype (BitString m × EvenSubset k)).bind fun p =>
         (bitsPMF p.1 p.2).map (simProto p.2) from rfl,

@@ -26,6 +26,7 @@ Basic monotonicity, additive, doubling, and squaring inequalities for the floor 
 * `Nat.log2_le_two_mul_log2_add_one`: squaring bound
   `m ≤ k ^ 2 → Nat.log2 m ≤ 2 * Nat.log2 k + 1`.
 * `Nat.log2_add_two_of_exp_bound`: logarithmic bound from `L ≤ (n + 2) * (C * 2 ^ (e * w))`.
+* `Nat.size_sub_one_le_iff`: `(a - 1).size ≤ b ↔ a ≤ 2 ^ b`.
 -/
 
 public section
@@ -101,5 +102,11 @@ theorem log2_add_two_of_exp_bound {L n C e w : ℕ}
     lt_of_le_of_lt hL2 (hlt.trans_le (Nat.pow_le_pow_right (by omega) (by omega)))
   have hlog := (Nat.log2_lt (by omega : L + 2 ≠ 0)).mpr hlt2
   omega
+
+/-- Binary bit-length characterization of `a ≤ 2 ^ b`: `(a - 1).size ≤ b ↔ a ≤ 2 ^ b`. -/
+theorem size_sub_one_le_iff (a b : ℕ) : (a - 1).size ≤ b ↔ a ≤ 2 ^ b := by
+  cases a with
+  | zero => simp
+  | succ a => rw [Nat.add_sub_cancel, Nat.size_le]; omega
 
 end Nat

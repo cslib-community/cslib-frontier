@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Floors
+public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Iteration
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -42,6 +43,8 @@ of row functions by the stationary reference, stability after overflow, or a mac
 
 ## Main results
 
+* `Cslib.RowCompression.abs_sub_le_of_clippedError_le`: small clipped error gives the actual
+  relative first-coordinate and absolute second-coordinate bounds.
 * `Cslib.RowCompression.abs_update_sub_le_mul_clippedError`: the local weighted change bound.
 * `Cslib.RowCompression.abs_iterate_sub_uncompressed_le_weighted`: the weighted preloss estimate
   for the concrete increment-and-compression recursion.
@@ -79,6 +82,17 @@ theorem clippedError_self (d v : ℝ) (w : Fin 2 → ℝ) (hd : w 0 = d) (hv : w
     clippedError d v w = 0 := by
   simp [clippedError, hd, hv]
 
+/-- Below one, clipping discards no information. The first target may be arbitrarily large. -/
+theorem abs_sub_le_of_clippedError_le {d v ε : ℝ} {w : Fin 2 → ℝ}
+    (hd : 0 ≤ d) (hε : ε < 1) (he : clippedError d v w ≤ ε) :
+    |w 0 - d| ≤ (1 + d) * ε ∧ |w 1 - v| ≤ ε := by
+  have hfirst : |w 0 - d| / (1 + d) ≤ ε :=
+    (min_le_iff.mp ((le_max_left _ _).trans he)).resolve_left (not_le.mpr hε)
+  have hsecond : |w 1 - v| ≤ ε :=
+    (min_le_iff.mp ((le_max_right _ _).trans he)).resolve_left (not_le.mpr hε)
+  refine ⟨?_, hsecond⟩
+  simpa only [mul_comm] using (div_le_iff₀ (by linarith : 0 < 1 + d)).mp hfirst
+
 private theorem le_clipped_relative_error {η d r ρ : ℝ} (hη : 0 < η) (hd : η ≤ d)
     (hsmall : 8 * ρ ≤ η) (hr : r ≤ 4 * ρ) :
     η / (2 * (1 + η)) ≤ min 1 (|r - d| / (1 + d)) := by
@@ -107,7 +121,7 @@ theorem abs_update_sub_le_mul_clippedError {s : Finset ι} {n K : ℕ} {ρ z η 
   · rw [update_eq_self_of_three_mul_le hlarge, sub_self, abs_zero]
     exact mul_nonneg (mul_nonneg hC hρ) (clippedError_nonneg _ _ _)
   have hraw : raw 0 ≤ 4 * ρ := by
-    linarith [(le_abs_self (w y 0)).trans (abs_apply_le_entrySize (w y) 0), (abs_le.mp hprev).1]
+    linarith [apply_le_entrySize (w y) 0, (abs_le.mp hprev).1]
   have he : η / (2 * (1 + η)) ≤ clippedError d v raw :=
     (le_clipped_relative_error hη hd hsmall hraw).trans (le_max_left _ _)
   calc |update s n K ρ z w y ν - w y ν| ≤ 6 * ρ :=

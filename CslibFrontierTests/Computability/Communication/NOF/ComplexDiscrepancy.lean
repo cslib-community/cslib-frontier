@@ -89,7 +89,7 @@ example :
   simpa [show (2 : ℝ) ^ 3 = 8 by norm_num] using discrepancy_gip_le_cos_pow (k := 3) (by omega) 10
 
 /-- Non-vacuous two-sided sandwich on `PP_3^{NOF}(GIP_{3, 100})` together with an explicit
-constructive depth-`3` public-coin protocol witness. -/
+constructive depth-`3` simultaneous public-coin protocol witness. -/
 example :
     ENNReal.ofReal ((100 : ℝ) * Real.logb 2 (1 / Real.cos (Real.pi / 8))) ≤
         PublicCoin.ppComplexityFun (gip : (Fin 3 → BitString 100) → Bool) ∧
@@ -106,6 +106,28 @@ example :
   have hsol := PublicCoin.simultaneousGipProtocol_solves (k := 3) (by omega) 100
   norm_num at hs hsol ⊢
   exact ⟨hs.1, hs.2, PublicCoin.simultaneousGipProtocol 3 100, hsim, hdep, hsol⟩
+
+/-- Boundary witness for `ViewProtocol.IsSimultaneous` and `exists_simultaneous_gip_protocol`:
+a `0`-round `output` protocol is simultaneous, whereas an adaptive `2`-step protocol whose depth
+differs across branches is not. -/
+example :
+    ViewProtocol.IsSimultaneous
+        (ViewProtocol.output false : ViewProtocol (fun _ : Fin 2 => Bool) Bool) ∧
+      ¬ ViewProtocol.IsSimultaneous
+        (ViewProtocol.speak 0 id
+          (ViewProtocol.speak 1 id (ViewProtocol.output false) (ViewProtocol.output true))
+          (ViewProtocol.output false) : ViewProtocol (fun _ : Fin 2 => Bool) Bool) ∧
+      (∃ μ : PublicCoin (fun _ : Fin 3 => BitString 100) Bool,
+        μ.IsSimultaneous ∧
+        μ.depth ≤ 3 ∧
+        μ.Solves (1 / 2 - (1 / 8) * Real.cos (Real.pi / 8) ^ 100)
+          (fun x b => gip x = b) Set.univ) := by
+  refine ⟨ViewProtocol.isSimultaneous_output false, ?_, ?_⟩
+  · rintro ⟨_ | _ | m, who, bit, out, h⟩ <;>
+      exact Bool.noConfusion (congrArg
+        (fun | .speak _ _ (.speak _ _ _ _) (.output _) => true | _ => false) h)
+  · simpa [show (2 : ℝ) ^ 3 = 8 by norm_num] using
+      PublicCoin.exists_simultaneous_gip_protocol (k := 3) (by omega) 100
 
 /-- Negative boundary witness: a non-constant `1`-party tensor has no cylinder-intersection
 decomposition, so `complexCylinderNorm` returns `⊤` (rather than `0`). -/
