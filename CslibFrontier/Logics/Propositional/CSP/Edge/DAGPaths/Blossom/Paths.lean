@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Blossom
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Subpath
-import Mathlib.Data.Bool.Basic
 import Mathlib.Data.List.Flatten
 
 /-!

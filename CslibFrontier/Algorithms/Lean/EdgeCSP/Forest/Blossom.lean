@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Events
-public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Visits
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
+import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Preparation
+import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Visits
 import Mathlib.Data.List.Flatten
 
 /-!

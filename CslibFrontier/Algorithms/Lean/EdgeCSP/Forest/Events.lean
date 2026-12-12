@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Terminal
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.BlossomData
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Subpath
-public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Visits
-public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Preparation
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Blossom
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Preparation
+import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Visits
 
 /-!
 # Correctness of chronological forest events
