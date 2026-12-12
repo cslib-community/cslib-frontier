@@ -33,6 +33,7 @@ post-processing of Shor's algorithm. The file also records `φ(n ^ 2) = n * φ(n
 * `Nat.card_primeFactors_le_log`: `#n.primeFactors ≤ Nat.log 2 n`.
 * `Nat.le_totient_mul_log_add_one`: `n ≤ φ n * (Nat.log 2 n + 1)`.
 * `Nat.totient_sq`: `φ (n ^ 2) = n * φ n`.
+* `Cslib.ForMathlib.Nat.totient_pow_succ`: `φ (n ^ (s + 1)) = n ^ s * φ n`.
 
 ## References
 
@@ -105,3 +106,17 @@ theorem totient_sq (n : ℕ) : φ (n ^ 2) = n * φ n := by
   exact Nat.eq_of_mul_eq_mul_left (totient_pos.mpr hn) (by rw [key]; ring)
 
 end Nat
+
+open scoped Nat
+
+namespace Cslib.ForMathlib.Nat
+
+/-- Euler's totient of a positive power: `φ (n ^ (s + 1)) = n ^ s * φ n`. -/
+theorem totient_pow_succ (n s : ℕ) : φ (n ^ (s + 1)) = n ^ s * φ n := by
+  induction s with
+  | zero => simp
+  | succ k ih =>
+    rw [_root_.pow_succ' n (k + 1), Nat.totient_mul_of_dvd (dvd_pow_self n k.succ_ne_zero), ih,
+      ← mul_assoc, ← _root_.pow_succ' n k]
+
+end Cslib.ForMathlib.Nat

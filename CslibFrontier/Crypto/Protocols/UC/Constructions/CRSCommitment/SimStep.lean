@@ -30,15 +30,21 @@ time from the unary security parameter.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.encCRSSimCommit`, `Cslib.Crypto.Protocols.UC.encCRSSimRec`,
+* `Cslib.Crypto.Protocols.UC.CRSSimRec.equivSum`: bijective payload representation of `CRSSimRec`
+  as `Bool ⊕ Option CRSCommitMsg`.
+* `Cslib.Crypto.Protocols.UC.encCRSSimCommit`, `Cslib.Crypto.Protocols.UC.crsSimCommitDecoder`,
+  `Cslib.Crypto.Protocols.UC.encCRSSimRec`, `Cslib.Crypto.Protocols.UC.crsSimRecDecoder`,
   `Cslib.Crypto.Protocols.UC.encCRSSimState`, `Cslib.Crypto.Protocols.UC.crsSimStateDecoder`,
-  `Cslib.Crypto.Protocols.UC.crsSimWordCodec`: binary encodings, total decoder and `WordCodec` of
+  `Cslib.Crypto.Protocols.UC.crsSimWordCodec`: binary encodings, total decoders and `WordCodec` of
   the simulator state `CRSSimState` (exponents in binary).
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.length_encCRSSimRec`: constructor-wise encoded length of
   `encCRSSimRec`.
+* `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsSimRec_committed`,
+  `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsSimRec_equivSum`: polynomial-time constructor
+  and sum-representation bridges for `CRSSimRec` on `encCRSSimRec`.
 * `Cslib.Crypto.Protocols.UC.crsCommitSim_init_isPPTOn`: initialization, followed by the encoding
   of the initial state, is uniform strict PPT.
 * `Cslib.Crypto.Protocols.UC.crsCommitSim_handle_isOraclePPTOn`: one word-level activation over
@@ -77,14 +83,14 @@ enc_structure encCRSSimCommit : CRSSimCommit where
   msg : encCRSCommitMsg, rand : encNat
 
 /-- Total polynomial-time decoder for `encCRSSimCommit`. -/
-private def crsSimCommitDecoder : Decoder encCRSSimCommit :=
+@[expose] def crsSimCommitDecoder : Decoder encCRSSimCommit :=
   (Decoder.pair crsCommitMsgDecoder Decoder.nat).map
     (fun (msg, rand) => { msg := msg, rand := rand }) (fun sc => (sc.msg, sc.rand))
     (fun _ => rfl) (fun _ => rfl)
 
 /-- Bijective payload representation of `CRSSimRec` as `Bool ⊕ Option CRSCommitMsg`
 (`waiting ↦ inl false`, `opened ↦ inl true`, `committed c? ↦ inr c?`). -/
-private def CRSSimRec.equivSum : CRSSimRec ≃ Bool ⊕ Option CRSCommitMsg where
+@[expose] def CRSSimRec.equivSum : CRSSimRec ≃ Bool ⊕ Option CRSCommitMsg where
   toFun
     | .waiting => .inl false
     | .opened => .inl true
@@ -99,8 +105,19 @@ private def CRSSimRec.equivSum : CRSSimRec ≃ Bool ⊕ Option CRSCommitMsg wher
 /-- Binary encoding of a `CRSSimRec` via `encSum encBool (encSilentOption encCRSCommitMsg)`:
 `waiting ↦ [false, false]`, `opened ↦ [false, true]`, `committed none ↦ [true]` and
 `committed (some c) ↦ true :: true :: encCRSCommitMsg c`. -/
-def encCRSSimRec : CRSSimRec ↪ List Bool :=
+@[expose] def encCRSSimRec : CRSSimRec ↪ List Bool :=
   CRSSimRec.equivSum.toEmbedding.trans (encSum encBool (encSilentOption encCRSCommitMsg))
+
+/-- `encCRSSimRec` encodes `CRSSimRec.waiting` as `[false, false]`. -/
+@[simp] theorem encCRSSimRec_waiting : encCRSSimRec .waiting = [false, false] := rfl
+
+/-- `encCRSSimRec` encodes `CRSSimRec.opened` as `[false, true]`. -/
+@[simp] theorem encCRSSimRec_opened : encCRSSimRec .opened = [false, true] := rfl
+
+/-- `encCRSSimRec` encodes `CRSSimRec.committed c?` as
+`true :: encSilentOption encCRSCommitMsg c?`. -/
+@[simp] theorem encCRSSimRec_committed (c? : Option CRSCommitMsg) :
+    encCRSSimRec (.committed c?) = true :: encSilentOption encCRSCommitMsg c? := rfl
 
 /-- The encoded length of a `CRSSimRec` constructor. -/
 theorem length_encCRSSimRec (r : CRSSimRec) :
@@ -111,8 +128,24 @@ theorem length_encCRSSimRec (r : CRSSimRec) :
       | .committed (some c) => (encCRSCommitMsg c).length + 2 := by
   rcases r with _ | (_ | c) | _ <;> rfl
 
+/-- Wrapping a computed optional commitment as `CRSSimRec.committed` is computable in polynomial
+time into `encCRSSimRec`. -/
+@[fun_prop] theorem computableInPolyTime_crsSimRec_committed {α : Type}
+    {enc : α ↪ List Bool} {c : α → Option CRSCommitMsg}
+    (hc : ComputableInPolyTime c enc (encSilentOption encCRSCommitMsg)) :
+    ComputableInPolyTime (fun a => CRSSimRec.committed (c a)) enc encCRSSimRec :=
+  ((ComputableInPolyTime.sumInr encBool _).comp hc).of_enc_eq fun _ => rfl
+
+/-- Viewing a computed `CRSSimRec` through `CRSSimRec.equivSum` is computable in polynomial time
+from `encCRSSimRec`. -/
+@[fun_prop] theorem computableInPolyTime_crsSimRec_equivSum {α : Type} {enc : α ↪ List Bool}
+    {r : α → CRSSimRec} (hr : ComputableInPolyTime r enc encCRSSimRec) :
+    ComputableInPolyTime (fun a => CRSSimRec.equivSum (r a)) enc
+      (encSum encBool (encSilentOption encCRSCommitMsg)) :=
+  hr.of_enc_eq fun _ => rfl
+
 /-- Total polynomial-time decoder for `encCRSSimRec`. -/
-private def crsSimRecDecoder : Decoder encCRSSimRec :=
+@[expose] def crsSimRecDecoder : Decoder encCRSSimRec :=
   (Decoder.sum Decoder.bool (Decoder.option crsCommitMsgDecoder)).mapEquiv CRSSimRec.equivSum
 
 /-- Binary encoding of a `CRSSimState` in declaration field order: the exponents `x` and `s` in
@@ -125,7 +158,7 @@ enc_structure encCRSSimState : CRSSimState where
   extracted : (encSilentOption encBool)
 
 /-- Total polynomial-time decoder for `encCRSSimState`. -/
-def crsSimStateDecoder : Decoder encCRSSimState :=
+@[expose] def crsSimStateDecoder : Decoder encCRSSimState :=
   (Decoder.pair Decoder.nat (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits
     (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
       (Decoder.pair (Decoder.option crsSimCommitDecoder)
@@ -223,12 +256,6 @@ private theorem low_ite {α γ : Type} {enc : α ↪ List Bool} {lim : α → �
 
 attribute [local fun_prop] ComputableInPolyTime.binary_mod'
 
-@[local fun_prop] private theorem computableInPolyTime_committed {α : Type}
-    {enc : α ↪ List Bool} {c : α → Option CRSCommitMsg}
-    (hc : ComputableInPolyTime c enc (encSilentOption encCRSCommitMsg)) :
-    ComputableInPolyTime (fun a => CRSSimRec.committed (c a)) enc encCRSSimRec :=
-  ((ComputableInPolyTime.sumInr encBool _).comp hc).of_enc_eq fun _ => rfl
-
 /-- The receiver record of a sanitized state. -/
 private def sanitizeRec (B : ℕ) : CRSSimRec → CRSSimRec
   | .committed (some c) =>
@@ -245,17 +272,10 @@ private theorem sanitizeSimState_eq (B q : ℕ) (st : CRSSimState) :
         recState := sanitizeRec B st.recState, extracted := st.extracted } := by
   rcases st with ⟨_, _, _, _, _, _, _, _ | (_ | _) | _, _⟩ <;> rfl
 
-private theorem computableInPolyTime_equivSum {α : Type} {enc : α ↪ List Bool}
-    {r : α → CRSSimRec} (hr : ComputableInPolyTime r enc encCRSSimRec) :
-    ComputableInPolyTime (fun a => CRSSimRec.equivSum (r a)) enc
-      (encSum encBool (encSilentOption encCRSCommitMsg)) :=
-  hr.of_enc_eq fun _ => rfl
-
 @[local fun_prop] private theorem computableInPolyTime_sanitizeRec {α : Type}
     {enc : α ↪ List Bool} {B : α → ℕ} {r : α → CRSSimRec}
     (hB : ComputableInPolyTime B enc encUnary) (hr : ComputableInPolyTime r enc encCRSSimRec) :
     ComputableInPolyTime (fun a => sanitizeRec (B a) (r a)) enc encCRSSimRec := by
-  have hsum := computableInPolyTime_equivSum hr
   have h : ComputableInPolyTime
       (fun a => (CRSSimRec.equivSum (r a)).elim (fun b => (Sum.inl b : Bool ⊕ Option CRSCommitMsg))
         fun o => Sum.inr (o.elim none fun c =>
@@ -399,7 +419,6 @@ private theorem recState_sanitize_fixSt (B q : ℕ) (b : Bool) (k : RecShape) (s
 @[local fun_prop] private theorem computableInPolyTime_recMsg {α : Type} {enc : α ↪ List Bool}
     {r : α → CRSSimRec} (hr : ComputableInPolyTime r enc encCRSSimRec) :
     ComputableInPolyTime (fun a => recMsg (r a)) enc encCRSCommitMsg := by
-  have hsum := computableInPolyTime_equivSum hr
   have h : ComputableInPolyTime
       (fun a => (CRSSimRec.equivSum (r a)).elim (fun _ => ({ c₁ := [], c₂ := [] } : CRSCommitMsg))
         fun o => o.getD { c₁ := [], c₂ := [] }) enc encCRSCommitMsg := by
@@ -417,7 +436,6 @@ private theorem recState_sanitize_fixSt (B q : ℕ) (b : Bool) (k : RecShape) (s
 @[local fun_prop] private theorem computableInPolyTime_recShape {α : Type} {enc : α ↪ List Bool}
     {r : α → CRSSimRec} (hr : ComputableInPolyTime r enc encCRSSimRec) :
     ComputableInPolyTime (fun a => recShape (r a)) enc (encFinite RecShape) := by
-  have hsum := computableInPolyTime_equivSum hr
   have h : ComputableInPolyTime
       (fun a => (CRSSimRec.equivSum (r a)).elim
         (fun b => if b then RecShape.opened else RecShape.waiting)

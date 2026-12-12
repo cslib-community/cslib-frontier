@@ -37,7 +37,7 @@ private theorem foldLast_kernel (n a : ℕ) (u v : Fin (n + 2) ⊕ Fin a) :
     foldLast n a u = foldLast n a v ↔
       Function.update id (Sum.inl 0) (Sum.inl (Fin.last (n + 1))) u =
         Function.update id (Sum.inl 0) (Sum.inl (Fin.last (n + 1))) v := by
-  rw [Function.update_id_apply_eq_iff]
+  rw [Cslib.ForMathlib.Function.update_id_apply_eq_iff]
   rcases u with i | i <;> rcases v with q | q
   · rcases Fin.eq_castSucc_or_eq_last i with ⟨i, rfl⟩ | rfl <;>
       rcases Fin.eq_castSucc_or_eq_last q with ⟨q, rfl⟩ | rfl <;>

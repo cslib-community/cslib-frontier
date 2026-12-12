@@ -211,7 +211,7 @@ variable (hash : List Bool → Bool) (m : ℕ → ℕ)
 
 /-- **IKNP bit-transfer extension** as a protocol family: at the security parameter `n`,
 `iknpProtocol` with the hash `CorrelationRobust.atLevel hash n (m n)` extends `n` base transfers
-of `(m n)`-bit strings (the `batchOTSpec n (BitString (m n))` hybrid) to `m n` transfers of bits.
+of `(m n)`-bit strings (over `batchOTSpec n (BitString (m n))`) to `m n` transfers of bits.
 There are no public parameters. -/
 noncomputable abbrev iknpFamily : ProtocolFamily 2 where
   Desc := Unit
@@ -221,8 +221,6 @@ noncomputable abbrev iknpFamily : ProtocolFamily 2 where
   Coins n _ := IKNPCoins n (m n)
   Out n _ := (batchOTSpec (m n) Bool).Answer ()
   protocol n _ := iknpProtocol (CorrelationRobust.atLevel hash n (m n))
-  world n _ := batchOTWorld n (BitString (m n))
-  functionality n _ := batchOTFunctionality (m n) Bool
 
 /-- The words of a party's input: the sender's pairs as two bit words, the receiver's choice bits
 as one. -/
@@ -401,7 +399,8 @@ noncomputable def iknpReceiverToCR (Z : Environment (iknpFamily hash m) {1}) :
 /-- The real game against a corrupted receiver is the real correlation-robustness game of the
 reduction. -/
 theorem realGame_iknp_receiver_eq (Z : Environment (iknpFamily hash m) {1}) (n : ℕ) :
-    (iknpFamily hash m).realGame (fun _ => PMF.pure ()) {1} Z n =
+    (iknpFamily hash m).realGame (fun n _ => batchOTWorld n (BitString (m n)))
+        (fun _ => PMF.pure ()) {1} Z n =
       CorrelationRobust.realGame (CorrelationRobust.atLevel hash n (m n))
         (iknpReceiverToCR hash m Z n) := by
   simp only [ProtocolFamily.realGame, PMF.monad_bind_eq_bind, PMF.pure_bind,
@@ -412,7 +411,8 @@ theorem realGame_iknp_receiver_eq (Z : Environment (iknpFamily hash m) {1}) (n :
 /-- The ideal game against a corrupted receiver with `iknpReceiverSim` is the ideal
 correlation-robustness game of the reduction. -/
 theorem idealGame_iknp_receiver_eq (Z : Environment (iknpFamily hash m) {1}) (n : ℕ) :
-    (iknpFamily hash m).idealGame (fun _ => PMF.pure ()) {1}
+    (iknpFamily hash m).idealGame (fun n _ => batchOTFunctionality (m n) Bool)
+        (fun _ => PMF.pure ()) {1}
         (fun n _ => iknpReceiverSim (CorrelationRobust.atLevel hash n (m n))) Z n =
       CorrelationRobust.idealGame (iknpReceiverToCR hash m Z n) := by
   simp only [ProtocolFamily.idealGame, PMF.monad_bind_eq_bind, PMF.pure_bind,
@@ -530,8 +530,12 @@ the inputs, and corruption is static and of one party (module documentation). Th
 `isPPT_iknpReceiverSim`; the reduction is certified by `isPPT_iknpReceiverToCR`. -/
 theorem iknpSemiHonestSecure {hash : List Bool → Bool} {m : ℕ → ℕ} (h : CorrelationRobust hash)
     (hm : PolynomiallyBounded m) :
-    (iknpFamily hash m).SemiHonestSecure (fun _ => PMF.pure ()) {0} (iknpEncoding hash m) ∧
-      (iknpFamily hash m).SemiHonestSecure (fun _ => PMF.pure ()) {1} (iknpEncoding hash m) := by
+    (iknpFamily hash m).SemiHonestSecure (fun n _ => batchOTWorld n (BitString (m n)))
+        (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {0}
+        (iknpEncoding hash m) ∧
+      (iknpFamily hash m).SemiHonestSecure (fun n _ => batchOTWorld n (BitString (m n)))
+        (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {1}
+        (iknpEncoding hash m) := by
   refine ⟨ProtocolFamily.SemiHonestSecure.of_perfect (isPPT_iknpSenderSim hash m)
     fun _ _ x => idealJoint_iknp_sender _ x,
     ⟨_, isPPT_iknpReceiverSim hash m h.polyTime, fun Z hZ => ?_⟩⟩

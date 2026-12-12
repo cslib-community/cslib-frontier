@@ -13,8 +13,6 @@ public import CslibFrontier.Logics.Propositional.CNF.ModelCount
 public import CslibFrontier.Logics.Propositional.CNF.NotAllEqual
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
-import CslibFrontier.Foundations.Data.List.Counting
-import Mathlib.Data.Finset.Card
 
 /-!
 # CNF counting encodings for independent sets, vertex colourings, and set splitting
@@ -154,6 +152,34 @@ def indepSetCNFEquiv [DecidableEq V] {vs : List V} {es : List (V × V)}
     obtain ⟨S, hS⟩ := S
     ext v
     simp
+
+/-- A vertex belongs to the independent set `indepSetCNFEquiv hG σ` iff `σ` assigns it `true`. -/
+@[simp]
+theorem mem_indepSetCNFEquiv_val [DecidableEq V] {vs : List V} {es : List (V × V)}
+    {G : SimpleGraph {v : V // v ∈ vs}}
+    (hG : ∀ (u w : {v : V // v ∈ vs}), G.Adj u w ↔
+      u.val ≠ w.val ∧ ((u.val, w.val) ∈ es ∨ (w.val, u.val) ∈ es))
+    (σ : {σ : vs.toFinset → Bool //
+      (indepSetCNF vs es).eval (fun v => if hv : v ∈ vs.toFinset then σ ⟨v, hv⟩ else false) =
+        true})
+    (u : {v : V // v ∈ vs}) :
+    u ∈ (indepSetCNFEquiv hG σ).val ↔
+      σ.val ⟨u.val, List.mem_toFinset.mpr u.property⟩ = true := by
+  change u ∈ Finset.univ.filter (fun u => σ.val ⟨u.val, List.mem_toFinset.mpr u.property⟩ = true) ↔
+    _
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+
+/-- The inverse map of `indepSetCNFEquiv` assigns `true` iff the vertex belongs to `S`. -/
+@[simp]
+theorem indepSetCNFEquiv_symm_apply_val [DecidableEq V] {vs : List V} {es : List (V × V)}
+    {G : SimpleGraph {v : V // v ∈ vs}}
+    (hG : ∀ (u w : {v : V // v ∈ vs}), G.Adj u w ↔
+      u.val ≠ w.val ∧ ((u.val, w.val) ∈ es ∨ (w.val, u.val) ∈ es))
+    (S : {S : Finset {v : V // v ∈ vs} // G.IsIndepSet (S : Set {v : V // v ∈ vs})})
+    (v : vs.toFinset) :
+    ((indepSetCNFEquiv hG).symm S).val v =
+      decide (⟨v.val, List.mem_toFinset.mp v.property⟩ ∈ S.val) := by
+  rfl
 
 /-- **`indepSetCNF` preserves the exact count of independent sets.** -/
 theorem modelCount_indepSetCNF [DecidableEq V] {vs : List V} {es : List (V × V)}
@@ -393,6 +419,48 @@ noncomputable def coloringCNFEquiv [DecidableEq V] {q : ℕ} {vs : List V} {es :
   left_inv := coloringCNFEquiv_left_inv hG
   right_inv := coloringCNFEquiv_right_inv hG
 
+/-- Vertex `u` receives colour `c` under `coloringCNFEquiv hG σ` iff `σ` sets the one-hot variable
+`(u, c)` to `true`. -/
+@[simp]
+theorem coloringCNFEquiv_apply_eq_iff [DecidableEq V] {q : ℕ} {vs : List V} {es : List (V × V)}
+    {G : SimpleGraph {v : V // v ∈ vs}}
+    (hG : ∀ (u w : {v : V // v ∈ vs}), G.Adj u w ↔
+      u.val ≠ w.val ∧ ((u.val, w.val) ∈ es ∨ (w.val, u.val) ∈ es))
+    (σ : {σ : (vs.toFinset ×ˢ Finset.range q : Finset (V × ℕ)) → Bool //
+      (coloringCNF q vs es).eval
+        (fun p => if hp : p ∈ vs.toFinset ×ˢ Finset.range q then σ ⟨p, hp⟩ else false) =
+          true})
+    (u : {v : V // v ∈ vs}) (c : Fin q) :
+    coloringCNFEquiv hG σ u = c ↔
+      σ.val ⟨(u.val, c.val),
+        Finset.mem_product.mpr ⟨List.mem_toFinset.mpr u.property, Finset.mem_range.mpr c.isLt⟩⟩ =
+        true := by
+  change coloringDecode σ.property u = c ↔ _
+  have hmem : (u.val, c.val) ∈ vs.toFinset ×ˢ Finset.range q :=
+    Finset.mem_product.mpr ⟨List.mem_toFinset.mpr u.property, Finset.mem_range.mpr c.isLt⟩
+  constructor
+  · rintro rfl
+    have hspec := coloringDecode_spec σ.property u
+    simpa only [hmem, ↓reduceDIte] using hspec
+  · intro hval
+    have huniq := ((eval_coloringCNF q vs es _).mp σ.property).1 u.val u.property
+    exact Fin.ext (huniq.2 _ (coloringDecode σ.property u).isLt c.val c.isLt
+      (coloringDecode_spec σ.property u) (by simpa only [hmem, ↓reduceDIte] using hval))
+
+/-- The inverse map of `coloringCNFEquiv` sets `(v, c)` to `true` iff `C` assigns vertex `v` the
+colour `c`. -/
+@[simp]
+theorem coloringCNFEquiv_symm_apply_val [DecidableEq V] {q : ℕ} {vs : List V} {es : List (V × V)}
+    {G : SimpleGraph {v : V // v ∈ vs}}
+    (hG : ∀ (u w : {v : V // v ∈ vs}), G.Adj u w ↔
+      u.val ≠ w.val ∧ ((u.val, w.val) ∈ es ∨ (w.val, u.val) ∈ es))
+    (C : G.Coloring (Fin q))
+    (p : (vs.toFinset ×ˢ Finset.range q : Finset (V × ℕ))) :
+    ((coloringCNFEquiv hG).symm C).val p =
+      decide (p.val.2 =
+        (C ⟨p.val.1, List.mem_toFinset.mp (Finset.mem_product.mp p.property).1⟩).val) := by
+  rfl
+
 /-- **`coloringCNF` preserves the exact count of proper `q`-colourings.** -/
 theorem modelCount_coloringCNF [DecidableEq V] {q : ℕ} {vs : List V} {es : List (V × V)}
     {G : SimpleGraph {v : V // v ∈ vs}}
@@ -537,6 +605,47 @@ def setSplittingCNFEquiv [DecidableEq V] (U : Finset V) (sets : List (List V))
   left_inv σ := Subtype.ext (funext fun v => by simp [v.property])
   right_inv := fun ⟨(_, _), hAB, hdisj, _⟩ =>
     Subtype.ext (setSplittingCNFEquiv_right_inv U hAB hdisj)
+
+/-- An element belongs to the first part of `setSplittingCNFEquiv U sets hsets σ` iff it lies in
+`U` and is assigned `true` by `σ`. -/
+@[simp]
+theorem mem_setSplittingCNFEquiv_fst [DecidableEq V] (U : Finset V) (sets : List (List V))
+    (hsets : ∀ s ∈ sets, ∀ x ∈ s, x ∈ U)
+    (σ : {σ : U → Bool //
+      (setSplittingCNF sets).eval (fun v => if hv : v ∈ U then σ ⟨v, hv⟩ else false) = true})
+    (v : V) :
+    v ∈ (setSplittingCNFEquiv U sets hsets σ).val.1 ↔ ∃ hv : v ∈ U, σ.val ⟨v, hv⟩ = true := by
+  change v ∈ U.filter (fun v => if hv : v ∈ U then σ.val ⟨v, hv⟩ = true else False) ↔ _
+  simp only [Finset.mem_filter]
+  exact ⟨fun ⟨hv, h⟩ => ⟨hv, by rwa [dite_eq_left hv] at h⟩,
+    fun ⟨hv, h⟩ => ⟨hv, by rwa [dite_eq_left hv]⟩⟩
+
+/-- An element belongs to the second part of `setSplittingCNFEquiv U sets hsets σ` iff it lies in
+`U` and is assigned `false` by `σ`. -/
+@[simp]
+theorem mem_setSplittingCNFEquiv_snd [DecidableEq V] (U : Finset V) (sets : List (List V))
+    (hsets : ∀ s ∈ sets, ∀ x ∈ s, x ∈ U)
+    (σ : {σ : U → Bool //
+      (setSplittingCNF sets).eval (fun v => if hv : v ∈ U then σ ⟨v, hv⟩ else false) = true})
+    (v : V) :
+    v ∈ (setSplittingCNFEquiv U sets hsets σ).val.2 ↔ ∃ hv : v ∈ U, σ.val ⟨v, hv⟩ = false := by
+  change v ∈ U.filter (fun v => if hv : v ∈ U then σ.val ⟨v, hv⟩ = false else False) ↔ _
+  simp only [Finset.mem_filter]
+  exact ⟨fun ⟨hv, h⟩ => ⟨hv, by rwa [dite_eq_left hv] at h⟩,
+    fun ⟨hv, h⟩ => ⟨hv, by rwa [dite_eq_left hv]⟩⟩
+
+/-- The inverse map of `setSplittingCNFEquiv` assigns `true` iff the element belongs to the first
+part of the bipartition. -/
+@[simp]
+theorem setSplittingCNFEquiv_symm_apply_val [DecidableEq V] (U : Finset V) (sets : List (List V))
+    (hsets : ∀ s ∈ sets, ∀ x ∈ s, x ∈ U)
+    (P : {P : Finset V × Finset V //
+      P.1 ∪ P.2 = U ∧ Disjoint P.1 P.2 ∧
+        ∀ s ∈ sets, (∃ x ∈ s, x ∈ P.1) ∧ (∃ y ∈ s, y ∈ P.2)})
+    (v : U) :
+    ((setSplittingCNFEquiv U sets hsets).symm P).val v = decide (v.val ∈ P.val.1) := by
+  rcases P with ⟨⟨A, B⟩, _, _, _⟩
+  rfl
 
 /-- **`setSplittingCNF` preserves the exact count of ordered splitting bipartitions.** -/
 theorem modelCountOn_setSplittingCNF [DecidableEq V] (U : Finset V) (sets : List (List V))

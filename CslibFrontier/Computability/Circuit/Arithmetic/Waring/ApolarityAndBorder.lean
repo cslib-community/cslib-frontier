@@ -935,7 +935,7 @@ private theorem rank_catalecticant_waring_sum_le {F σ m_idx n_idx ι : Type*}
   | insert a s ha ih =>
     rw [Finset.sum_insert ha, map_add, Finset.card_insert_of_notMem ha]
     have h1 := hterm_rank a
-    exact (Matrix.rank_add_le _ _).trans (by omega)
+    exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans (by omega)
 
 /-- **General catalecticant border-Waring lower bound** ([LandsbergTeitler2009, Section 3 and
 Remark 6.5], [Grochow2015, Section 3]): for any unrestricted-pole `K⸨X⸩` approximation
