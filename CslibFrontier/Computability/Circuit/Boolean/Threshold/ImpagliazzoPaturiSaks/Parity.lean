@@ -147,32 +147,48 @@ private theorem le_one_of_parity_eq_apply (i : Fin n) (h : ∀ x : BitString n, 
   rw [parity_update_not, Function.update_of_ne hi'.symm, ← h (fun _ => false)] at h1
   simp at h1
 
+/-- A circuit whose output is an input wire computes parity on at most one bit. -/
+private theorem le_one_of_computes_parity_of_input (c : Circuit signature n 1)
+    (hc : c.Computes interpretation (single (parity n))) {i : Fin n}
+    (ho : c.outputs 0 = .input i) : n ≤ 1 := by
+  have hpar : ∀ x, c.program.trace interpretation x (c.outputs 0) = parity n x :=
+    fun x => congrFun (hc x) 0
+  rw [ho] at hpar
+  exact le_one_of_parity_eq_apply i hpar
+
+/-- A circuit of depth at most `d` whose output is the gate `j` and computes parity gives a leveled
+circuit of depth `d ≥ 1` whose gate `j` computes parity. -/
+private theorem leveled_of_computes_parity {d : ℕ} (c : Circuit signature n 1)
+    (hc : c.Computes interpretation (single (parity n))) (hd : c.depth ≤ d) {j : Fin _}
+    (ho : c.outputs 0 = .gate j) :
+    1 ≤ d ∧ (∀ i, (toLeveled c.program d).level i ≤ d) ∧
+      ∀ x, (toLeveled c.program d).eval x j = parity n x := by
+  have hpar : ∀ x, c.program.trace interpretation x (c.outputs 0) = parity n x :=
+    fun x => congrFun (hc x) 0
+  have hout : c.program.wireDepths (c.outputs 0) ≤ d := (c.outputDepths_le_depth 0).trans hd
+  rw [ho] at hpar hout
+  rw [Program.wireDepths_gateWire] at hout
+  have hd1 : 1 ≤ d := (c.program.depths_pos j).trans_le hout
+  refine ⟨hd1, fun i => ?_, fun x => ?_⟩
+  · change (if c.program.depths i ≤ d then c.program.depths i else 1) ≤ d
+    split_ifs <;> omega
+  · rw [eval_toLeveled c.program d x _ j rfl hout]
+    exact hpar x
+
 /-- **Corollary 2 of Impagliazzo, Paturi and Saks**: a weighted threshold circuit of depth at most
 `d` computing parity on `n` bits with at most `n * K` active wires (`K ≥ 1`) satisfies
 `n² ≤ (6K²)^(3^(d-1) - 1)`; that is, it needs at least `n^(1 + 1/(3^(d-1) - 1)) / √6` wires. -/
 theorem sq_le_of_computes_parity {d K : ℕ} (c : Circuit signature n 1)
     (hc : c.Computes interpretation (single (parity n))) (hd : c.depth ≤ d) (hK : 1 ≤ K)
     (hw : c.wireCount ≤ n * K) : n ^ 2 ≤ (6 * K ^ 2) ^ (3 ^ (d - 1) - 1) := by
-  have hpar : ∀ x, c.program.trace interpretation x (c.outputs 0) = parity n x :=
-    fun x => congrFun (hc x) 0
-  have hout : c.program.wireDepths (c.outputs 0) ≤ d := (c.outputDepths_le_depth 0).trans hd
   cases ho : c.outputs 0 with
   | input i =>
-    rw [ho] at hpar
-    have hn := le_one_of_parity_eq_apply i hpar
+    have hn := le_one_of_computes_parity_of_input c hc ho
     calc n ^ 2 ≤ 1 ^ 2 := Nat.pow_le_pow_left hn 2
       _ = 1 := one_pow 2
       _ ≤ _ := Nat.one_le_pow _ _ (by positivity)
   | gate j =>
-    rw [ho] at hpar hout
-    rw [Program.wireDepths_gateWire] at hout
-    have hd1 : 1 ≤ d := (c.program.depths_pos j).trans_le hout
-    have hlev : ∀ i, (toLeveled c.program d).level i ≤ d := fun i => by
-      change (if c.program.depths i ≤ d then c.program.depths i else 1) ≤ d
-      split_ifs <;> omega
-    have hval : ∀ x, (toLeveled c.program d).eval x j = parity n x := fun x => by
-      rw [eval_toLeveled c.program d x _ j rfl hout]
-      exact hpar x
+    obtain ⟨hd1, hlev, hval⟩ := leveled_of_computes_parity c hc hd ho
     have := parity_wire_bound (toLeveled c.program d) j d hd1 hlev K hK
       ((wires_toLeveled_le c.program d).trans hw) hval
     calc n ^ 2 ≤ (6 * K * K) ^ (3 ^ (d - 1) - 1) := this
@@ -196,33 +212,22 @@ most `d` computing parity on `n` bits with at most `n * K` active wires (`K ≥ 
 The exponent `ν_d - 1` is the original's. The original states `(n / 11)^(1 + 1/(ν_d - 1))` wires
 for `d ≥ 2`, with the absolute constant `11`; here `c_d` depends on `d`, and making the circuit
 layered costs the factor `d + 2`. Active wires are at most the total fan-in
-(`Circuit.wireCount_le_cost_arity`), so the bound also holds for `Circuit.totalFanIn`. -/
+(`Circuit.wireCount_le_cost_arity`), so the bound also holds for `Circuit.totalFanIn`. The
+faithful Corollary 4 remains open, tracked in
+[#16265](https://github.com/cslib-community/cslib-frontier/issues/16265). -/
 theorem le_of_computes_parity_explicit {d K : ℕ} (c : Circuit signature n 1)
     (hc : c.Computes interpretation (single (parity n))) (hd : c.depth ≤ d) (hK : 1 ≤ K)
     (hw : c.wireCount ≤ n * K) :
     n ≤ (layerConst (d - 1)).2 * ((d + 2) * K) ^ (depthExponent d - 1) := by
-  have hpar : ∀ x, c.program.trace interpretation x (c.outputs 0) = parity n x :=
-    fun x => congrFun (hc x) 0
-  have hout : c.program.wireDepths (c.outputs 0) ≤ d := (c.outputDepths_le_depth 0).trans hd
   cases ho : c.outputs 0 with
   | input i =>
-    rw [ho] at hpar
-    calc n ≤ 1 := le_one_of_parity_eq_apply i hpar
+    calc n ≤ 1 := le_one_of_computes_parity_of_input c hc ho
       _ ≤ _ := Nat.one_le_iff_ne_zero.2 (Nat.mul_ne_zero
           (Nat.one_le_iff_ne_zero.1 (one_le_layerConst _).2) (by positivity))
   | gate j =>
-    rw [ho] at hpar hout
-    rw [Program.wireDepths_gateWire] at hout
-    have hd1 : 1 ≤ d := (c.program.depths_pos j).trans_le hout
-    have hlev : ∀ i, (toLeveled c.program d).level i ≤ d := fun i => by
-      change (if c.program.depths i ≤ d then c.program.depths i else 1) ≤ d
-      split_ifs <;> omega
-    have hval : ∀ x, (toLeveled c.program d).eval x j = parity n x := fun x => by
-      rw [eval_toLeveled c.program d x _ j rfl hout]
-      exact hpar x
+    obtain ⟨hd1, hlev, hval⟩ := leveled_of_computes_parity c hc hd ho
     exact parity_wire_bound_general (toLeveled c.program d) j d hd1 hlev K hK
       ((wires_toLeveled_le c.program d).trans hw) hval
-
 
 /-! ### Examples -/
 

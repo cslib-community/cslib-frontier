@@ -269,7 +269,7 @@ theorem eval_eq_litValue (hT : ∀ i, C.level i = 1 → (T i).card ≤ 1 ∧
     intro x hx; exact absurd ⟨x, hx⟩ hne
 
 /-- The levels of the collapsed circuit: level one stays, higher levels drop by one. -/
-theorem level_collapse (j : Fin C.N) :
+@[simp] theorem level_collapse (j : Fin C.N) :
     (collapse C ρ1 T).level j = if C.level j = 1 then 1 else C.level j - 1 := rfl
 
 /-- On the subcube `(ρ1, F1)`, the collapsed circuit has the same gate values. -/

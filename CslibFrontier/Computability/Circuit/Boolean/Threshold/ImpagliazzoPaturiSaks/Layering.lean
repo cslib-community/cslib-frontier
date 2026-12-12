@@ -461,7 +461,9 @@ end LeveledCircuit
 constants, not the cited result, for leveled circuits that need not be layered: a leveled
 threshold circuit of depth `d ≥ 1` with at most `n K` wires (`K ≥ 1`) computing parity has
 `n ≤ c_d · ((d + 2) K)^(ν_d - 1)`. The original states `(n / 11)^(1 + 1/(ν_d - 1))` wires for
-`d ≥ 2`; here the constant `c_d` depends on `d`, and layering costs the factor `d + 2`. -/
+`d ≥ 2`; here the constant `c_d` depends on `d`, and layering costs the factor `d + 2`. The faithful
+Corollary 4 remains open, tracked in
+[#16265](https://github.com/cslib-community/cslib-frontier/issues/16265). -/
 theorem parity_wire_bound_general (C : LeveledCircuit n R) (out : Fin C.N) (d : ℕ) (hd1 : 1 ≤ d)
     (hd : ∀ j, C.level j ≤ d) (K : ℕ) (hK : 1 ≤ K)
     (hw : C.wires univ ≤ n * K) (hpar : ∀ α, C.eval α out = parity n α) :

@@ -55,10 +55,17 @@ variable {n : ℕ} {R : Type*} [AddCommGroup R] [LinearOrder R] [IsOrderedAddMon
 
 /-- The bound of Theorem 1: `depthFactor 1 k = 1` and
 `depthFactor (d + 2) k = (4k² + 2) · depthFactor (d + 1) ((4k² + 2) k)`. -/
-def depthFactor : ℕ → ℕ → ℕ
+@[expose] def depthFactor : ℕ → ℕ → ℕ
   | 0, _ => 1
   | 1, _ => 1
   | d + 2, k => (4 * k * k + 2) * depthFactor (d + 1) ((4 * k * k + 2) * k)
+
+@[simp] theorem depthFactor_zero (k : ℕ) : depthFactor 0 k = 1 := rfl
+
+@[simp] theorem depthFactor_one (k : ℕ) : depthFactor 1 k = 1 := rfl
+
+theorem depthFactor_add_two (d k : ℕ) :
+    depthFactor (d + 2) k = (4 * k * k + 2) * depthFactor (d + 1) ((4 * k * k + 2) * k) := rfl
 
 /-- The bound of Theorem 1 is positive. -/
 theorem one_le_depthFactor : ∀ d k, 1 ≤ depthFactor d k

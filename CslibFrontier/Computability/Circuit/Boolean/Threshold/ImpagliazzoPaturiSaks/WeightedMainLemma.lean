@@ -163,17 +163,11 @@ theorem main_lemma_weighted_rel (f : Fin m → BitString n → Bool) (β : Fin m
       (∀ i, AtMostOneFree (f i) z' F') ∧
       k * F.card * ∑ i ∈ univ.filter (fun i => ¬ ConstOn (f i) z' F'), g i
         ≤ (4 * k * k + 2) * (∑ i, g i) * F'.card := by
-  let gg : Fin m → BitString F.card → Bool := fun i γ => f i (lift z F γ)
-  let β' : Fin m → BitString F.card := fun i j => β i (embed F j)
-  let hh : Fin m → BitString F.card → Bool := fun i γ => gg i (γ + β' i)
-  have hm : ∀ i, Monotone (hh i) := fun i => monotone_lift_add z F (hf i)
-  have hgf : ∀ i γ, gg i γ = hh i (γ + β' i) := fun i γ => by simp only [hh, add_add_self]
-  let S' : Fin m → Finset (Fin F.card) := fun i => univ.filter (fun j => embed F j ∈ S i)
-  have hS' : ∀ i γ γ', (∀ j ∈ S' i, γ j = γ' j) → gg i γ = gg i γ' :=
-    fun i => congr_lift z F (hS i)
-  have hsum' : ∑ i, (S' i).card ≤ F.card * k := by
-    simp only [S', card_filter_embed_mem]; exact hsum
-  obtain ⟨zk, Fk, hc, hk', hX⟩ := main_lemma_weighted S' gg β' hh hm hgf hS' k hk hsum' g
+  have hsum' : ∑ i, (liftSupport F S i).card ≤ F.card * k := by
+    simpa only [card_liftSupport] using hsum
+  obtain ⟨zk, Fk, hc, hk', hX⟩ := main_lemma_weighted (liftSupport F S) (liftGate z F f)
+    (liftShift F β) _ (monotone_liftGate_add z F hf) (liftGate_eq_add z F f β)
+    (liftGate_congr z F hS) k hk hsum' g
   refine ⟨_, _, refines_lift z F zk Fk, ?_, fun i => AtMostOneFree.of_lift z F (hk' i), ?_⟩
   · rw [card_map]; exact hc
   · rw [card_map]

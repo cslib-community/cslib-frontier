@@ -65,7 +65,7 @@ open Finset
 /-! ### Rank in a subset -/
 
 /-- The rank of `p` in `S`: the number of smaller elements of `S`. -/
-private def rankIn (S : Finset (Fin n)) (p : Fin n) : ℕ := (S.filter (· < p)).card
+@[expose] def rankIn (S : Finset (Fin n)) (p : Fin n) : ℕ := (S.filter (· < p)).card
 
 private theorem rankIn_lt_rankIn {S : Finset (Fin n)} {p q : Fin n} (hp : p ∈ S) (hpq : p < q) :
     rankIn S p < rankIn S q := by
@@ -100,8 +100,13 @@ private theorem image_rankIn (S : Finset (Fin n)) : S.image (rankIn S) = range S
   · rw [card_range, card_image_of_injOn (rankIn_injOn S)]
 
 /-- The first `c` elements of `S`. -/
-private def initSeg (S : Finset (Fin n))
+@[expose] def initSeg (S : Finset (Fin n))
     (c : ℕ) : Finset (Fin n) := S.filter (fun p => rankIn S p < c)
+
+/-- `p` is among the first `c` elements of `S` exactly when it lies in `S` with rank below `c`. -/
+theorem mem_initSeg {S : Finset (Fin n)} {c : ℕ} {p : Fin n} :
+    p ∈ initSeg S c ↔ p ∈ S ∧ rankIn S p < c :=
+  mem_filter
 
 private theorem initSeg_subset (S : Finset (Fin n)) (c : ℕ) : initSeg S c ⊆ S := filter_subset _ _
 
@@ -132,7 +137,7 @@ private theorem initSeg_mono (S : Finset (Fin n)) {c c' : ℕ}
 /-! ### Orderings, cuts and bad cases -/
 
 /-- The first `c` elements of `C` in the ordering `π`. -/
-def firstIn (C : Finset (Fin n)) (π : Equiv.Perm (Fin n)) (c : ℕ) : Finset (Fin n) :=
+@[expose] def firstIn (C : Finset (Fin n)) (π : Equiv.Perm (Fin n)) (c : ℕ) : Finset (Fin n) :=
   C.filter (fun x => rankIn (C.map π.toEmbedding) (π x) < c)
 
 /-- The first elements of `C` lie in `C`. -/
@@ -147,7 +152,7 @@ private theorem firstIn_mono (C : Finset (Fin n)) (π : Equiv.Perm (Fin n)) {c c
 
 /-- `x` is among the first `c` elements of `C` in the ordering `π` exactly when `π x` is among
 the first `c` elements of the image `π(C)`. -/
-private theorem mem_firstIn {C : Finset (Fin n)} {π : Equiv.Perm (Fin n)} {c : ℕ} {x : Fin n} :
+theorem mem_firstIn {C : Finset (Fin n)} {π : Equiv.Perm (Fin n)} {c : ℕ} {x : Fin n} :
     x ∈ firstIn C π c ↔ π x ∈ initSeg (C.map π.toEmbedding) c := by
   simp [firstIn, initSeg]
 

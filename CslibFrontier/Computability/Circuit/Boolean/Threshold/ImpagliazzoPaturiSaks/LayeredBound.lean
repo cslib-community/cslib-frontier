@@ -64,12 +64,18 @@ variable {n : ℕ} {R : Type*} [AddCommGroup R] [LinearOrder R] [IsOrderedAddMon
 
 /-- One step `(k, X) ↦ (6 K k X, 2 (4k² + 2) X)` of the recursion of Theorem 3: input wires at
 most `|F| k` and `n ≤ X |F|` before, the same with the new pair after collapsing one level. -/
-def layerStep (K : ℕ) (p : ℕ × ℕ) : ℕ × ℕ := (6 * K * p.1 * p.2, 2 * (4 * p.1 * p.1 + 2) * p.2)
+@[expose] def layerStep (K : ℕ) (p : ℕ × ℕ) : ℕ × ℕ :=
+  (6 * K * p.1 * p.2, 2 * (4 * p.1 * p.1 + 2) * p.2)
 
 /-- `i` steps of the recursion of Theorem 3. -/
-def layerIter (K : ℕ) : ℕ → ℕ × ℕ → ℕ × ℕ
+@[expose] def layerIter (K : ℕ) : ℕ → ℕ × ℕ → ℕ × ℕ
   | 0, p => p
   | i + 1, p => layerIter K i (layerStep K p)
+
+@[simp] theorem layerIter_zero (K : ℕ) (p : ℕ × ℕ) : layerIter K 0 p = p := rfl
+
+theorem layerIter_succ (K i : ℕ) (p : ℕ × ℕ) :
+    layerIter K (i + 1) p = layerIter K i (layerStep K p) := rfl
 
 /-- The second component only grows along the recursion. -/
 theorem le_layerIter_snd (K : ℕ) : ∀ i (p : ℕ × ℕ), p.2 ≤ (layerIter K i p).2
@@ -170,12 +176,13 @@ end LeveledCircuit
 /-! ### Estimating the recursion -/
 
 /-- The pairs `(k, X)` met by the recursion of Theorem 3 from `(K, 1)`. -/
-def layerSeq (K : ℕ) : ℕ → ℕ × ℕ
+private def layerSeq (K : ℕ) : ℕ → ℕ × ℕ
   | 0 => (K, 1)
   | i + 1 => layerStep K (layerSeq K i)
 
 /-- Iterating from a member of `layerSeq` moves along `layerSeq`. -/
-theorem layerIter_layerSeq (K : ℕ) : ∀ i j, layerIter K i (layerSeq K j) = layerSeq K (i + j)
+private theorem layerIter_layerSeq (K : ℕ) :
+    ∀ i j, layerIter K i (layerSeq K j) = layerSeq K (i + j)
   | 0, j => by simp [layerIter]
   | i + 1, j => by
     change layerIter K i (layerSeq K (j + 1)) = layerSeq K (i + 1 + j)
@@ -183,7 +190,7 @@ theorem layerIter_layerSeq (K : ℕ) : ∀ i j, layerIter K i (layerSeq K j) = l
     congr 1; omega
 
 /-- The exponents `(a, b)` with `k ≤ c K^a` and `X ≤ c' K^b` along `layerSeq`. -/
-def layerExp : ℕ → ℕ × ℕ
+private def layerExp : ℕ → ℕ × ℕ
   | 0 => (1, 0)
   | i + 1 => ((layerExp i).1 + (layerExp i).2 + 1, 2 * (layerExp i).1 + (layerExp i).2)
 
@@ -210,7 +217,7 @@ theorem one_le_layerConst : ∀ i, 1 ≤ (layerConst i).1 ∧ 1 ≤ (layerConst 
   | i + 2 => 2 * depthExponent (i + 1) + depthExponent i
 
 /-- The exponents of `layerExp` in terms of `depthExponent`. -/
-theorem layerExp_spec : ∀ i, (layerExp i).2 + 1 = depthExponent (i + 1) ∧
+private theorem layerExp_spec : ∀ i, (layerExp i).2 + 1 = depthExponent (i + 1) ∧
     2 * (layerExp i).1 = depthExponent (i + 1) + depthExponent i
   | 0 => by simp [layerExp, depthExponent]
   | i + 1 => by
@@ -257,7 +264,8 @@ constants, not the cited result: a layered threshold circuit of depth `d ≥ 1` 
 wires (`K ≥ 1`) computing parity has `n ≤ c_d · K^(ν_d - 1)`, so it needs at least
 `n (n / c_d)^(1 / (ν_d - 1))` wires. The exponent is the original's; the constant
 `c_d = (layerConst (d - 1)).2` depends on `d`, while the original states
-`(n / 11)^(1 + 1/(ν_d - 1))` wires for `d ≥ 2`. -/
+`(n / 11)^(1 + 1/(ν_d - 1))` wires for `d ≥ 2`. The faithful Corollary 4 remains open,
+tracked in [#16265](https://github.com/cslib-community/cslib-frontier/issues/16265). -/
 theorem parity_wire_bound_of_isLayered (C : LeveledCircuit n R) (out : Fin C.N) (d : ℕ)
     (hd1 : 1 ≤ d) (hd : ∀ j, C.level j ≤ d) (hC : C.IsLayered) (K : ℕ) (hK : 1 ≤ K)
     (hw : C.wires univ ≤ n * K) (hpar : ∀ α, C.eval α out = parity n α) :

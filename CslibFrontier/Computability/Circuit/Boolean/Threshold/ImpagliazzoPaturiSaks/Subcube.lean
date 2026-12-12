@@ -7,11 +7,11 @@ Authors: Alexej Hörner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Computability.Circuit.Boolean.Restriction
 public import Mathlib.Data.Fintype.EquivFin
 public import Mathlib.Order.Monotone.Basic
+import CslibFrontier.Foundations.Data.BitString.Basic
 
 /-!
 # Subcubes, the ordering lemma and Corollary 1 of Impagliazzo, Paturi and Saks
@@ -140,11 +140,6 @@ theorem free_outside (F : Finset (Fin n)) (z : BitString n) :
   ext i
   by_cases hi : i ∈ F <;> simp [hi]
 
-/-- Adding the same bit string twice cancels. -/
-theorem add_add_self (x β : BitString n) : x + β + β = x := by
-  funext i
-  simp only [Pi.add_apply, add_assoc, BooleanRing.add_self, add_zero]
-
 /-! ### Parity on subcubes -/
 
 /-- Parity is constant on no subcube with a free variable. -/
@@ -246,12 +241,12 @@ theorem exists_cut {f : BitString n → Bool} {β : BitString n} (hf : Monotone 
       (∀ x : BitString n, (∀ i, j ≤ pos i + 1 → x i = !β i) → f x = true) := by
   have hnk' : ∃ x y, f (x + β) ≠ f (y + β) := by
     obtain ⟨x, y, hne⟩ := hnk
-    exact ⟨x + β, y + β, by rwa [add_add_self, add_add_self]⟩
+    exact ⟨x + β, y + β, by rwa [BitString.add_cancel_right, BitString.add_cancel_right]⟩
   obtain ⟨j, h1, h2, hA, hB⟩ := exists_cut_of_monotone hf hnk' pos N hN
   refine ⟨j, h1, h2, fun x hx => ?_, fun x hx => ?_⟩
-  · rw [← add_add_self x β]
+  · rw [← BitString.add_cancel_right x β]
     exact hA _ fun i hi => by rw [Pi.add_apply, hx i hi]; cases β i <;> rfl
-  · rw [← add_add_self x β]
+  · rw [← BitString.add_cancel_right x β]
     exact hB _ fun i hi => by rw [Pi.add_apply, hx i hi]; cases β i <;> rfl
 
 /-! ### Corollary 1 -/

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.Process
+import CslibFrontier.Foundations.Data.BitString.Basic
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -139,13 +140,24 @@ variable (S : Fin m → Finset (Fin n)) (L : ℕ) (f : Fin m → BitString n →
     (β : Fin m → BitString n)
 
 /-- Step 3: for a nonconstant gate `h`, all free support variables except the largest one. -/
-private def dropped (ω : Outcome n m) (h : Fin m) : Finset (Fin n) :=
+@[expose] def dropped (ω : Outcome n m) (h : Fin m) : Finset (Fin n) :=
   (freeSet ω.1 ∩ S h).filter (fun x => ∃ y ∈ freeSet ω.1 ∩ S h, x < y)
+
+/-- `x` is dropped for gate `h` when it is a free support variable of `h` below another one. -/
+theorem mem_dropped {ω : Outcome n m} {h : Fin m} {x : Fin n} :
+    x ∈ dropped S ω h ↔ x ∈ freeSet ω.1 ∩ S h ∧ ∃ y ∈ freeSet ω.1 ∩ S h, x < y :=
+  mem_filter
 
 open scoped Classical in
 /-- The variables that remain free at the end. -/
-noncomputable def finalFree (ω : Outcome n m) : Finset (Fin n) :=
+@[expose] noncomputable def finalFree (ω : Outcome n m) : Finset (Fin n) :=
   freeSet ω.1 \ (univ.filter (fun h => NonConst f β ω h)).biUnion (dropped S ω)
+
+open scoped Classical in
+/-- `x` remains free at the end when it is free after step 2 and no nonconstant gate drops it. -/
+theorem mem_finalFree {ω : Outcome n m} {x : Fin n} :
+    x ∈ finalFree S f β ω ↔ x ∈ freeSet ω.1 ∧ ∀ h, NonConst f β ω h → x ∉ dropped S ω h := by
+  simp [finalFree]
 
 /-- The finally free variables are free after step 2. -/
 theorem finalFree_subset (ω : Outcome n m) : finalFree S f β ω ⊆ freeSet ω.1 := sdiff_subset
@@ -414,6 +426,43 @@ theorem card_filter_embed_mem (S : Finset (Fin n)) :
   · rintro ⟨hx, hxF⟩
     exact ⟨F.equivFin ⟨x, hxF⟩, by rw [embed_equivFin F hxF]; exact hx, embed_equivFin F hxF⟩
 
+/-- The gates `f` on the subcube `(z, F)`, as functions of the enumerated free variables. -/
+@[expose] noncomputable def liftGate (f : Fin m → BitString n → Bool) (i : Fin m)
+    (γ : BitString F.card) : Bool :=
+  f i (lift z F γ)
+
+/-- The orientations `β` read on the enumerated free variables. -/
+@[expose] noncomputable def liftShift (β : Fin m → BitString n) (i : Fin m) : BitString F.card :=
+  fun j => β i (embed F j)
+
+/-- The supports `S` read on the enumerated free variables: the positions of `S i ∩ F`. -/
+@[expose] noncomputable def liftSupport (S : Fin m → Finset (Fin n)) (i : Fin m) :
+    Finset (Fin F.card) :=
+  univ.filter (fun j => embed F j ∈ S i)
+
+/-- Lifting keeps the gates unate with the restricted orientations. -/
+theorem monotone_liftGate_add {f : Fin m → BitString n → Bool} {β : Fin m → BitString n}
+    (hf : ∀ i, Monotone fun x => f i (x + β i)) (i : Fin m) :
+    Monotone fun γ => liftGate z F f i (γ + liftShift F β i) :=
+  monotone_lift_add z F (hf i)
+
+/-- A lifted gate is its oriented form read at the oriented point. -/
+theorem liftGate_eq_add (f : Fin m → BitString n → Bool) (β : Fin m → BitString n) (i : Fin m)
+    (γ : BitString F.card) :
+    liftGate z F f i γ = liftGate z F f i (γ + liftShift F β i + liftShift F β i) := by
+  rw [BitString.add_cancel_right]
+
+/-- A lifted gate depends only on the positions of its support inside `F`. -/
+theorem liftGate_congr {f : Fin m → BitString n → Bool} {S : Fin m → Finset (Fin n)}
+    (hS : ∀ i x y, (∀ j ∈ S i, x j = y j) → f i x = f i y) (i : Fin m) (γ γ' : BitString F.card)
+    (hag : ∀ j ∈ liftSupport F S i, γ j = γ' j) : liftGate z F f i γ = liftGate z F f i γ' :=
+  congr_lift z F (hS i) γ γ' hag
+
+/-- The lifted support of gate `i` has as many positions as `S i ∩ F` has elements. -/
+theorem card_liftSupport (S : Fin m → Finset (Fin n)) (i : Fin m) :
+    (liftSupport F S i).card = (S i ∩ F).card :=
+  card_filter_embed_mem F (S i)
+
 /-- **Lemma 3.1 relative to a subcube**: only the support variables inside `F` are counted. -/
 theorem main_lemma_rel (f : Fin m → BitString n → Bool) (β : Fin m → BitString n)
     (hf : ∀ i, Monotone fun x => f i (x + β i)) (S : Fin m → Finset (Fin n))
@@ -421,21 +470,13 @@ theorem main_lemma_rel (f : Fin m → BitString n → Bool) (β : Fin m → BitS
     (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ i, (S i ∩ F).card ≤ F.card * k) :
     ∃ z' F', Refines z F z' F' ∧ F.card ≤ (4 * k * k + 2) * F'.card ∧
       ∀ i, AtMostOneFree (f i) z' F' := by
-  classical
-  let g : Fin m → BitString F.card → Bool := fun i γ => f i (lift z F γ)
-  let β' : Fin m → BitString F.card := fun i j => β i (embed F j)
-  let hh : Fin m → BitString F.card → Bool := fun i γ => g i (γ + β' i)
-  have hm : ∀ i, Monotone (hh i) := fun i => monotone_lift_add z F (hf i)
-  have hgf : ∀ i γ, g i γ = hh i (γ + β' i) := fun i γ => by simp only [hh, add_add_self]
-  let S' : Fin m → Finset (Fin F.card) := fun i => univ.filter (fun j => embed F j ∈ S i)
-  have hS' : ∀ i γ γ', (∀ j ∈ S' i, γ j = γ' j) → g i γ = g i γ' :=
-    fun i => congr_lift z F (hS i)
-  have hcard : ∀ i, (S' i).card = (S i ∩ F).card := fun i => card_filter_embed_mem F (S i)
-  have hsum' : ∑ i, (S' i).card ≤ F.card * k := by
-    simp only [hcard]; exact hsum
-  obtain ⟨zk, Fk, hc, hk'⟩ := main_lemma S' g β' hh hm hgf hS' k hk hsum'
+  have hsum' : ∑ i, (liftSupport F S i).card ≤ F.card * k := by
+    simpa only [card_liftSupport] using hsum
+  obtain ⟨zk, Fk, hc, hk'⟩ := main_lemma (liftSupport F S) (liftGate z F f) (liftShift F β) _
+    (monotone_liftGate_add z F hf) (liftGate_eq_add z F f β) (liftGate_congr z F hS) k hk hsum'
   refine ⟨_, _, refines_lift z F zk Fk, ?_, fun i => AtMostOneFree.of_lift z F (hk' i)⟩
-  rw [card_map]; exact hc
+  rw [card_map]
+  exact hc
 
 end Relative
 
