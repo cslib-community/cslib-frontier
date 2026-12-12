@@ -144,8 +144,8 @@ theorem card_cubeSplits_le_of_monotone [DecidableEq ι] (F : ι → ℕ → ℝ)
 
 /-- **Sign-run bound for split cubes.** Choose the weak sign of each increment, with either sign
 permitted on a zero increment. If coordinate `i` has `r i` runs of equal signs among its `m + 1`
-increments, it has `m + 1 - r i` pairs of equal adjacent signs. Their product lower-bounds the number
-of unsplit cubes. This is an original extension of the unate bound. -/
+increments, it has `m + 1 - r i` pairs of equal adjacent signs. Their product lower-bounds the
+number of unsplit cubes. This is an original extension of the unate bound. -/
 theorem card_cubeSplits_le_of_signRuns [DecidableEq ι] (F : ι → ℕ → ℝ)
     (s : ι → Fin (m + 1) → Bool)
     (hs : ∀ i t, if s i t then F i t ≤ F i (t + 1) else F i (t + 1) ≤ F i t) (θ : ℝ) :
@@ -170,9 +170,9 @@ theorem card_cubeSplits_le_of_signRuns [DecidableEq ι] (F : ι → ℕ → ℝ)
       θ ≤ ∑ i, F i (cell p i + (z i).toNat) ↔ θ ≤ pivot p := by
     by_cases h : θ ≤ pivot p
     · exact iff_of_true (h.trans (sum_le_sum fun i _ => by
-        simpa only [if_pos h] using hstep p hp i (z i))) h
+        simpa only [h, ↓reduceIte] using hstep p hp i (z i))) h
     · exact iff_of_false (fun h' => h (h'.trans (sum_le_sum fun i _ => by
-        simpa only [if_neg h] using hstep p hp i (z i)))) h
+        simpa only [h, ↓reduceIte] using hstep p hp i (z i)))) h
   have hmaps : ∀ p ∈ P, cell p ∈ univ.filter fun q => ¬CubeSplits F θ q :=
     fun p hp => mem_filter.mpr ⟨mem_univ _, fun ⟨z, z', hz, hz'⟩ =>
       (not_le.mpr hz) ((hval p hp z).2 ((hval p hp z').1 hz'))⟩

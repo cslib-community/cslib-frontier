@@ -263,6 +263,7 @@ private theorem card_walkSplitCount_eq_le
   -- Flipping the live bits translates the address by the residual parities, independent of x.
   let d := andreevResidualParities b m v (P (fun _ => false))
   have hres (x : BitString (2 ^ b)) : andreevResidualParities b m v (P x) = d := by
+    funext j
     simp only [andreevResidualParities, andreevBlockVar, P, d, walkPoint, Fin.append_right]
   have hinj : Set.InjOn (f ∘ P) ↑F := by
     intro x _ x' _ h
@@ -387,7 +388,7 @@ private theorem sum_mul_walkPoint (σ : Fin b → Equiv.Perm (Fin m)) (μ : Fin 
   · simp only [walkPoint, andreevTableIndex, Fin.append_left]
   · rw [← finProdFinEquiv.sum_comp, Fintype.sum_prod_type]
     refine sum_congr rfl fun j _ => ?_
-    rw [← (σ j).sum_comp]
+    rw [← Equiv.sum_comp (σ j)]
     refine sum_congr rfl fun t _ => ?_
     change a (andreevBlockVar b m j (σ j t)) *
       ((walkPoint σ μ x s (andreevBlockVar b m j (σ j t))).toNat : ℝ) = _
@@ -503,10 +504,11 @@ theorem sum_andreevCubeSplitCount_le (c : Circuit signature (2 ^ b + b * m) 1)
     (x : BitString (2 ^ b)) :
     ∑ q : Fin b → Fin m, andreevCubeSplitCount c q x ≤
       #(outputBottomGates c 0) * (m ^ b - (m - 1) ^ b) := by
-  simpa only [sum_const, smul_eq_mul] using
-    sum_andreevCubeSplitCount_le_of_card
-      (fun _ => Equiv.refl _) (fun _ _ => false) c x (fun _ => m ^ b - (m - 1) ^ b) fun k hk =>
-      card_cubes_mem_circuitSplitGates_le c (hcoh k hk) x
+  have h := sum_andreevCubeSplitCount_le_of_card
+    (fun _ => Equiv.refl _) (fun _ _ => false) c x (fun _ => m ^ b - (m - 1) ^ b) fun k hk =>
+    card_cubes_mem_circuitSplitGates_le c (hcoh k hk) x
+  rw [sum_const, smul_eq_mul] at h
+  exact h
 
 /-! ### Theorem 13 -/
 
@@ -591,7 +593,7 @@ private theorem mul_le_of_pow_mul_le_sum {κ : Type*} (S : Finset κ) (a : κ �
     (h : (m : ℝ) ^ b * D ≤ (↑(∑ k ∈ S, (m ^ b - ∏ j, a k j : ℕ)) : ℝ)) :
     (m : ℝ) * D ≤ (↑(∑ k ∈ S, min m (∑ j, (m - a k j : ℕ))) : ℝ) := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp
+  · simp only [Nat.cast_zero, zero_mul]; positivity
   have hm' : (0 : ℝ) < m := Nat.cast_pos.mpr hm
   rw [← le_div_iff₀' (pow_pos hm' b), Nat.cast_sum, sum_div] at h
   rw [← le_div_iff₀' hm', Nat.cast_sum, sum_div]
@@ -637,7 +639,7 @@ theorem mul_andreevCubeSplitBound_le (c : Circuit signature (2 ^ b + b * m) 1)
     (m : ℝ) * andreevCubeSplitBound b #(outputBottomGates c 0) ≤
       b * #(outputBottomGates c 0) := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp
+  · simp only [Nat.cast_zero, zero_mul]; positivity
   have hsub : m - (m - 1) = 1 := by omega
   have h := mul_le_of_pow_mul_le_sum (m := m) (outputBottomGates c 0) (fun _ (_ : Fin b) => m - 1)
     (andreevCubeSplitBound b #(outputBottomGates c 0)) (fun _ _ => Nat.sub_le _ _) (by
@@ -728,32 +730,32 @@ private theorem exists_planar_signs {X Y : Type*} [Finite Y] (f : X → Y → Bo
       if f k t then u k * x t + v k * y t < 0 else 0 < u k * x t + v k * y t := by
   have h : ∃ r ≤ 2, ∃ (U : Matrix X (Fin r) ℝ) (V : Matrix (Fin r) Y ℝ),
       SignRepresents (U * V) f := ⟨_, hr, exists_mul_signRepresents f⟩
-  obtain ⟨_ | _ | _ | r, hr', U, V, hUV⟩ := h
-  · refine ⟨fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, fun k t => ?_⟩
+  obtain ⟨r, hr', U, V, hUV⟩ := h
+  match r with
+  | 0 =>
+    refine ⟨fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, fun k t => ?_⟩
     simpa [Matrix.mul_apply] using SignRepresents.iff_lt.mp hUV k t
-  · refine ⟨fun k => U k 0, fun _ => 0, V 0, fun _ => 0, fun k t => ?_⟩
+  | 1 =>
+    refine ⟨fun k => U k 0, fun _ => 0, V 0, fun _ => 0, fun k t => ?_⟩
     simpa [Matrix.mul_apply] using SignRepresents.iff_lt.mp hUV k t
-  · refine ⟨fun k => U k 0, fun k => U k 1, V 0, V 1, fun k t => ?_⟩
+  | 2 =>
+    refine ⟨fun k => U k 0, fun k => U k 1, V 0, V 1, fun k t => ?_⟩
     simpa only [Matrix.mul_apply, Fin.sum_univ_two] using SignRepresents.iff_lt.mp hUV k t
-  · omega
+  | _ + 3 => omega
 
 private theorem runs_le_two {s : Fin (m + 1) → Bool} (hs : Monotone s ∨ Antitone s) :
     m + 1 - #{t : Fin m | s t.castSucc = s t.succ} ≤ 2 := by
   have h : ∀ x y u v : Bool, (x ≤ y ∧ y ≤ u ∧ u ≤ v ∨ v ≤ u ∧ u ≤ y ∧ y ≤ x) →
       x ≠ y → u ≠ v → False := by decide
-  have step (i j : Fin m) (hij : i < j) :
-      s i.castSucc ≠ s i.succ → s j.castSucc ≠ s j.succ → False := by
-    have hi := (Fin.castSucc_lt_succ (i := i)).le
-    have hj := (Fin.castSucc_lt_succ (i := j)).le
-    have ht : i.succ ≤ j.castSucc := hij
-    exact h _ _ _ _ (hs.elim (fun hm => Or.inl ⟨hm hi, hm ht, hm hj⟩)
-      (fun hm => Or.inr ⟨hm hj, hm ht, hm hi⟩))
-  have hone : #{t : Fin m | ¬s t.castSucc = s t.succ} ≤ 1 := by
-    refine card_le_one.mpr fun i hi j hj => ?_
-    rcases lt_trichotomy i j with hlt | he | hgt
-    · exact (step i j hlt (mem_filter.mp hi).2 (mem_filter.mp hj).2).elim
-    · exact he
-    · exact (step j i hgt (mem_filter.mp hj).2 (mem_filter.mp hi).2).elim
+  have hne {i j : Fin m} (hij : i < j) :
+      s i.castSucc ≠ s i.succ → s j.castSucc ≠ s j.succ → False :=
+    h _ _ _ _ (hs.elim
+      (fun hm => Or.inl ⟨hm i.castSucc_lt_succ.le, hm hij, hm j.castSucc_lt_succ.le⟩)
+      (fun hm => Or.inr ⟨hm j.castSucc_lt_succ.le, hm hij, hm i.castSucc_lt_succ.le⟩))
+  have hone : #{t : Fin m | ¬s t.castSucc = s t.succ} ≤ 1 :=
+    card_le_one.mpr fun i hi j hj => le_antisymm
+      (not_lt.mp fun hlt => hne hlt (mem_filter.mp hj).2 (mem_filter.mp hi).2)
+      (not_lt.mp fun hlt => hne hlt (mem_filter.mp hi).2 (mem_filter.mp hj).2)
   rw [card_filter_eq_sub, card_univ, Fintype.card_fin]
   omega
 
@@ -774,21 +776,18 @@ private theorem exists_two_runs_of_signRank_le_two {X : Type*} (f : X → Fin (m
       u k * x t + v k * y t = (u k + a k * slope t) * D t := by
     by_cases hy : y t = 0
     · simp [D, slope, hy]
-    have hD : D t ≠ 0 := by
-      intro h
-      apply hd
-      exact mem_image.mpr ⟨t, mem_univ _, (div_eq_iff hy).mpr (by unfold D at h; linarith)⟩
-    unfold slope
+    have hD : D t ≠ 0 := fun h => hd <|
+      mem_image.mpr ⟨t, mem_univ _, (div_eq_iff hy).mpr (by dsimp only [D] at h; linarith)⟩
+    dsimp only [slope]
     rw [add_mul, mul_assoc (a k), div_mul_cancel₀ _ hD]
-    unfold D a
+    dsimp only [D, a]
     ring
   let σ := Tuple.sort slope
   let μ t := decide (D (σ t) < 0)
   let s k t := decide (0 < u k + a k * slope (σ t))
   refine ⟨σ, μ, s, ?_, fun k => runs_le_two ?_⟩
   · intro k t
-    have h := hxy k (σ t)
-    rw [he] at h
+    have h := he k (σ t) ▸ hxy k (σ t)
     cases hf : f k (σ t) <;> simp only [hf, Bool.false_eq_true, ↓reduceIte] at h
     · rcases mul_pos_iff.mp h with ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩
       · simp [s, μ, h₁, not_lt.mpr h₂.le]
@@ -797,29 +796,31 @@ private theorem exists_two_runs_of_signRank_le_two {X : Type*} (f : X → Fin (m
       · simp [s, μ, h₁, h₂]
       · simp [s, μ, not_lt.mpr h₁.le, not_lt.mpr h₂.le]
   · rcases le_total 0 (a k) with ha | ha
-    · refine Or.inl fun i j hij => Bool.le_iff_imp.mpr fun h => decide_eq_true ?_
-      exact lt_of_lt_of_le (of_decide_eq_true h)
-        (add_le_add le_rfl (mul_le_mul_of_nonneg_left (Tuple.monotone_sort slope hij) ha))
-    · refine Or.inr fun i j hij => Bool.le_iff_imp.mpr fun h => decide_eq_true ?_
-      exact lt_of_lt_of_le (of_decide_eq_true h)
-        (add_le_add le_rfl (mul_le_mul_of_nonpos_left (Tuple.monotone_sort slope hij) ha))
+    · exact Or.inl fun i j hij => Bool.le_iff_imp.mpr fun h => decide_eq_true <|
+        lt_of_lt_of_le (of_decide_eq_true h)
+          (add_le_add le_rfl (mul_le_mul_of_nonneg_left (Tuple.monotone_sort slope hij) ha))
+    · exact Or.inr fun i j hij => Bool.le_iff_imp.mpr fun h => decide_eq_true <|
+        lt_of_lt_of_le (of_decide_eq_true h)
+          (add_le_add le_rfl (mul_le_mul_of_nonpos_left (Tuple.monotone_sort slope hij) ha))
 
 /-- **Sign-rank-two extension with exceptions.** Suppose the signs of the aggregated weights
-in each block admit a sign-rank-at-most-two completion outside the exceptional bottom gates
-`E`. A true bit of `f` denotes a nonpositive weight. Zero weights, rows outside the bottom gates
-and rows in `E` can be completed freely. For block length `M = m + 1` we have
-`M D₀ ≤ |E| M + (G - |E|) 2 b`. -/
+in each block admit a sign-rank-at-most-two completion outside the exceptional set `E`. A true bit
+of `f` denotes a nonpositive weight. Zero weights, rows outside the bottom gates and rows in `E`
+can be completed freely. For block length `M = m + 1` and `e = #(outputBottomGates c 0 ∩ E)`
+exceptional bottom gates (with `G - e = #(outputBottomGates c 0 \ E)` remaining), we have
+`M D₀ ≤ e M + (G - e) 2 b`. -/
 theorem mul_andreevCubeSplitBound_le_of_signRank_le_two
     (c : Circuit signature (2 ^ b + b * (m + 1)) 1)
     (hd : c.depth ≤ 2) (hcomp : c.Computes interpretation (single (andreev b (m + 1))))
-    (E : Finset (Fin c.size)) (hE : E ⊆ outputBottomGates c 0)
+    (E : Finset (Fin c.size))
     (f : Fin b → Fin c.size → Fin (m + 1) → Bool)
     (hr : ∀ j, signRank (f j) ≤ 2)
     (hf : ∀ k ∈ outputBottomGates c 0, k ∉ E → ∀ j t, if f j k t then
       inputWeight c.program k (andreevBlockVar b (m + 1) j t) ≤ 0
       else 0 ≤ inputWeight c.program k (andreevBlockVar b (m + 1) j t)) :
     ((m + 1 : ℕ) : ℝ) * andreevCubeSplitBound b #(outputBottomGates c 0) ≤
-      ((#E * (m + 1) + (#(outputBottomGates c 0) - #E) * (2 * b) : ℕ) : ℝ) := by
+      ((#(outputBottomGates c 0 ∩ E) * (m + 1) +
+        #(outputBottomGates c 0 \ E) * (2 * b) : ℕ) : ℝ) := by
   choose σ μ s hsign hruns using fun j => exists_two_runs_of_signRank_le_two (f j) (hr j)
   let w k j t := inputWeight c.program k (andreevBlockVar b (m + 1) j (σ j t))
   let S k j t := if k ∈ E then (if w k j t ≤ 0 then μ j t else !(μ j t)) else s j k t
@@ -828,25 +829,18 @@ theorem mul_andreevCubeSplitBound_le_of_signRank_le_two
     by_cases he : k ∈ E
     · by_cases hw : w k j t ≤ 0
       · simp [S, he, hw]
-      · simpa [S, he, hw] using (le_of_not_ge hw)
-    · simpa only [S, if_neg he, hsign, w] using hf k hk he j (σ j t)
+      · simpa [S, he, hw] using le_of_not_ge hw
+    · simpa only [S, he, ↓reduceIte, hsign, w] using hf k hk he j (σ j t)
   refine (mul_andreevCubeSplitBound_le_of_signRuns c hd hcomp σ μ S hS).trans
     (Nat.cast_le.mpr ?_)
-  calc
-    _ ≤ ∑ k ∈ outputBottomGates c 0, if k ∈ E then m + 1 else 2 * b := by
-      refine sum_le_sum fun k _ => ?_
-      by_cases he : k ∈ E
-      · rw [if_pos he]
-        exact min_le_left _ _
-      rw [if_neg he]
-      refine (min_le_right _ _).trans ?_
-      calc
-        _ ≤ ∑ _ : Fin b, 2 := sum_le_sum fun j _ => by
-          simpa only [S, if_neg he] using hruns j k
-        _ = 2 * b := by simp [mul_comm]
-    _ = _ := by
-      rw [sum_ite, sum_const, sum_const, filter_mem_eq_inter, inter_eq_right.mpr hE,
-        filter_notMem_eq_sdiff, card_sdiff_of_subset hE, smul_eq_mul, smul_eq_mul]
+  refine (sum_le_sum (g := fun k => if k ∈ E then m + 1 else 2 * b) fun k _ => ?_).trans_eq (by
+    rw [sum_ite, sum_const, sum_const, filter_mem_eq_inter, filter_notMem_eq_sdiff,
+      smul_eq_mul, smul_eq_mul])
+  by_cases he : k ∈ E
+  · simpa only [he, ↓reduceIte] using min_le_left (m + 1) _
+  · simp only [he, ↓reduceIte]
+    exact (min_le_right _ _).trans ((sum_le_sum fun j _ => by
+      simpa only [S, he, ↓reduceIte] using hruns j k).trans_eq (by simp [mul_comm]))
 
 /-- **Explicit sign-rank-two bound.** With no exceptions, sign-rank at most two per block
 loses a factor of two in the explicit sign-coherent gate bound. In particular at balance
@@ -861,12 +855,12 @@ theorem min_le_card_outputBottomGates_of_signRank_le_two
       else 0 ≤ inputWeight c.program k (andreevBlockVar b (m + 1) j t)) :
     min (((2 : ℝ) ^ b) ^ 2) (((m + 1 : ℕ) : ℝ) * ((2 : ℝ) ^ b - 3 * b - 1) /
       (6 * (b : ℝ) ^ 2)) ≤ #(outputBottomGates c 0) := by
-  have h := mul_andreevCubeSplitBound_le_of_signRank_le_two c hd hcomp ∅
-    (empty_subset _) f hr (fun k hk _ => hf k hk)
+  have h := mul_andreevCubeSplitBound_le_of_signRank_le_two c hd hcomp ∅ f hr
+    (fun k hk _ => hf k hk)
   have h' : ((m + 1 : ℕ) : ℝ) * andreevCubeSplitBound b #(outputBottomGates c 0) ≤
       (2 : ℝ) * b * #(outputBottomGates c 0) := by
-    simpa only [card_empty, zero_mul, zero_add, Nat.sub_zero, Nat.cast_mul, Nat.cast_ofNat,
-      mul_comm] using h
+    simpa only [inter_empty, card_empty, zero_mul, zero_add, sdiff_empty, Nat.cast_mul,
+      Nat.cast_ofNat, mul_comm] using h
   simpa only [show (3 : ℝ) * 2 = 6 by norm_num] using
     min_le_of_mul_andreevCubeSplitBound_le (by norm_num : (0 : ℝ) < 2) h'
 
