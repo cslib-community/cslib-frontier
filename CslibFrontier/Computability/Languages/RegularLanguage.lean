@@ -47,6 +47,7 @@ the existing CSLib closures, with no set-builder restatement: `hP.inf hQ` proves
   language is regular.
 * `Cslib.Language.IsRegular.setOf_head`: the words whose first letter satisfies a predicate form
   a regular language.
+* `Cslib.Language.mem_kstar_singleton_iff`: membership in the Kleene star `{u}∗` of a single word.
 
 ## References
 
@@ -247,5 +248,19 @@ theorem IsRegular.setOf_head (p : Symbol → Prop) :
     · rintro ⟨_, _, hcons, ha⟩
       obtain ⟨rfl, rfl⟩ := List.cons.inj hcons
       exact .stepL (Or.inl ⟨rfl, rfl, ha⟩) (htrue t)
+
+open scoped Computability in
+/-- Membership in the Kleene star `{u}∗` of a singleton language is equivalent to being an
+iterated copy `(List.replicate k u).flatten`. -/
+theorem mem_kstar_singleton_iff {u v : List Symbol} :
+    v ∈ ({u} : _root_.Language Symbol)∗ ↔ ∃ k : ℕ, v = (List.replicate k u).flatten := by
+  rw [_root_.Language.mem_kstar]
+  constructor
+  · rintro ⟨L, rfl, hL⟩
+    exact ⟨L.length, congrArg List.flatten
+      (List.eq_replicate_iff.mpr ⟨rfl, fun x hx => Set.mem_singleton_iff.mp (hL x hx)⟩)⟩
+  · rintro ⟨k, rfl⟩
+    exact ⟨List.replicate k u, rfl, fun _ hx =>
+      Set.mem_singleton_iff.mpr (List.eq_of_mem_replicate hx)⟩
 
 end Cslib.Language
