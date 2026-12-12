@@ -460,7 +460,7 @@ private theorem exec_canonHashStoreCode (x : MCSP.Instance) {w U U' sub : ℕ} {
           (canonNextState x.arity U sub).2 d') := by
   have hn_pos : 0 < x.arity := Fin.pos j
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   set N := 2 ^ x.arity
   set S := N - 1 - U
   let bitJ := 2 ^ j.val
@@ -569,7 +569,7 @@ private theorem exec_canonSubStepCode (x : MCSP.Instance) {w U U' sub : ℕ} {j 
     ∃ y, ExecWithin w canonSubStepCode m y 4 ∧
       CanonInnerInv x U U' (2 ^ j.val) d0 (canonNextState x.arity U sub).1
         (canonNextState x.arity U sub).2 y := by
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   have hfsub1 : Fits w (sub - 1) := obdd_addr_fits hw (by omega)
   have hfsubnext : Fits w ((sub - 1) &&& (2 ^ x.arity - 1 - U)) := by
     have : (sub - 1) &&& (2 ^ x.arity - 1 - U) ≤ 2 ^ x.arity - 1 - U := Nat.and_le_right
@@ -606,7 +606,7 @@ private theorem exec_canonOuterSetupCode (x : MCSP.Instance) {w U : ℕ}
       CanonInnerInv x U (U &&& (U - 1)) (2 ^ j.val) d0 (2 ^ x.arity - 1 - U) 1 d1 := by
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
   have h4n : 1 ≤ 4 ^ x.arity := Nat.one_le_pow _ _ (by omega)
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   set S := 2 ^ x.arity - 1 - U
   set U' := U &&& (U - 1)
   have hU'_lt : U' < U := hU'_eq ▸ Nat.sub_lt hUpos (Nat.two_pow_pos j.val)
@@ -733,7 +733,7 @@ private theorem exec_canonOuterBody (x : MCSP.Instance) {w U : ℕ}
     rw [heq0, pow_zero] at hUlt
     omega
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   obtain ⟨j, hjU, hU'_eq, hbitJ_eq, hU'_mask⟩ := clear_lowest_bit (by omega) hUlt
   set N := 2 ^ x.arity
   set S := N - 1 - U
@@ -817,7 +817,7 @@ theorem exec_canonicalizeCode (x : MCSP.Instance) {w : ℕ}
         (23 * 3 ^ x.arity + 29 * 2 ^ x.arity + 26) ∧
       BaseRegs x y ∧ CanonUpTo x (2 ^ x.arity) y.mem := by
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   have hf1 : Fits w 1 := obdd_fits_bound hw (by omega)
   unfold canonicalizeCode
   refine (WP.seq ?_).exists_execWithin

@@ -17,6 +17,7 @@ import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.UpdateSimp
+import Mathlib.Data.Nat.Bitwise
 
 /-!
 # Word-RAM `O((n + 1) * 3 ^ n)` Decider for Unknown-Order Reduced OBDD Node-Count MCSP
@@ -182,7 +183,7 @@ private theorem card_stampedNodeIds_all (x : MCSP.Instance) {mem0 memId : ℕ �
         Nat.mul_le_mul_right (2 ^ x.arity) hU_le
       have hmul2 : (2 ^ x.arity - 1) * 2 ^ x.arity + 2 ^ x.arity = 4 ^ x.arity := by
         rw [Nat.sub_mul, Nat.one_mul, hN2]
-        exact Nat.sub_add_cancel (obdd_two_pow_le_four_pow x.arity)
+        exact Nat.sub_add_cancel (Nat.pow_le_pow_left (by omega : 2 ≤ 4) x.arity)
       omega
     exact hmem_id _ (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _)) (by wram_omega)
   let P := (submaskSet S').filter fun sub => IsNonRedSub x S' fi sub
@@ -361,7 +362,7 @@ private theorem exec_nodeCheckCountCode (x : MCSP.Instance) {w S epoch best : �
   set cur := d.regs rStamp
   set P' := insert cur (nodeProcessed S' d)
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   let Uafter := 2 ^ x.arity - 1 - S
   let Ubefore := 2 ^ x.arity - 1 - S'
   have hS'_lt : S' < 2 ^ x.arity := lt_of_le_of_lt (Nat.sub_le S _) hS_lt
@@ -491,8 +492,9 @@ private theorem exec_nodeSubStepCode (x : MCSP.Instance) {w S : ℕ} {fi : Fin x
   have hS'_lt : S' < 2 ^ x.arity := lt_of_le_of_lt (Nat.sub_le S _) hS_lt
   have hcur_lt : cur < 2 ^ x.arity := ((mem_submaskSet_iff_subset hS'_lt).mp hcur).1
   have hf_sub : Fits w (cur - 1) := obdd_addr_fits hw (by omega)
-  have hf_and : Fits w ((cur - 1) &&& S') := obdd_addr_fits hw
-    (by linarith [Nat.and_le_right (n := cur - 1) (m := S'), obdd_two_pow_le_four_pow x.arity])
+  have hf_and : Fits w ((cur - 1) &&& S') := obdd_addr_fits hw (by
+    have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
+    linarith [Nat.and_le_right (n := cur - 1) (m := S')])
   refine (WP.mono' (Q := fun y t => t ≤ 4 ∧
       y.regs rU = d.regs rU ∧ y.regs rS = S' ∧ y.regs rRowU = d.regs rRowU ∧
       y.regs rBitJ = d.regs rBitJ ∧ y.regs rRowUp = d.regs rRowUp ∧
@@ -623,7 +625,7 @@ private theorem exec_nodeMidSetupCode (x : MCSP.Instance) {w S epoch best : ℕ}
     ∃ y, ExecWithin w nodeMidSetupCode d y 10 ∧
       NodeInnerInv x mem0 S fi epoch best y ∧
       nodeProcessed (S - 2 ^ fi.val) y = ∅ := by
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   let allM := 2 ^ x.arity - 1
   let S' := S - 2 ^ fi.val
   have hS'_lt : S' < 2 ^ x.arity := lt_of_le_of_lt (Nat.sub_le S _) hS_lt
@@ -709,7 +711,7 @@ private theorem exec_nodeMidPostCode (x : MCSP.Instance) {w S epoch best : ℕ}
       y.mem = d.mem := by
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
   have h4n : 1 ≤ 4 ^ x.arity := Nat.one_le_pow _ _ (by omega)
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   have hf_dp : Fits w (dpBase x.arity + (S - 2 ^ fi.val)) :=
     obdd_addr_fits hw (by wram_omega)
   have hcand_lt : nodeDP x.function ((maskToFinset (n := x.arity) S).erase fi) +
@@ -799,7 +801,7 @@ private theorem exec_nodeMidBody_zero (x : MCSP.Instance) {w S mrem i : ℕ} {me
     (hbit : S.testBit i = false) {y : Data 28}
     (hy : NodeMidInv x memId S (mrem + 1) i y) :
     ∃ z, ExecWithin w nodeMidBody y z 4 ∧ NodeMidInv x memId S mrem (i + 1) z := by
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   have h2i_add : 2 ^ i + 2 ^ i = 2 ^ (i + 1) := (two_mul _).symm.trans (pow_succ' 2 i).symm
   have hand_le := Nat.and_le_left (n := S) (m := 2 ^ i)
   have h2i_le := Nat.pow_le_pow_right Nat.two_pos hi_lt
@@ -812,7 +814,7 @@ private theorem exec_nodeMidBody_zero (x : MCSP.Instance) {w S mrem i : ℕ} {me
   have hmin_eq : nodeMinUpTo x S (i + 1) = nodeMinUpTo x S i := by
     dsimp only [nodeMinUpTo]
     rw [finsetFilter_lt_succ_of_notMem (i := i) hi_lt hnotmem]
-  have hand0 : S &&& 2 ^ i = 0 := (and_two_pow_eq_zero_iff S i).mpr hbit
+  have hand0 : S &&& 2 ^ i = 0 := by simp [Nat.and_two_pow, hbit]
   wram_exec [nodeMidBody, hy.rU_eq, hy.rBitJ_eq, hy.base.zero, hy.rRowU_eq, hy.base.one, hand0]
   exact
     { sum_eq := by
@@ -837,7 +839,7 @@ private theorem exec_nodeMidBody_one (x : MCSP.Instance) {w S mrem i : ℕ} {mem
     (hy : NodeMidInv x memId S (mrem + 1) i y) :
     ∃ z, ExecWithin w nodeMidBody y z (20 * (nodeMidCharge x.arity S i + 1) + 4) ∧
       NodeMidInv x memId S mrem (i + 1) z := by
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   let fi : Fin x.arity := ⟨i, hi_lt⟩
   have h2i_add : 2 ^ i + 2 ^ i = 2 ^ (i + 1) := (two_mul _).symm.trans (pow_succ' 2 i).symm
   have hf_and : Fits w (S &&& 2 ^ i) :=
@@ -845,8 +847,7 @@ private theorem exec_nodeMidBody_one (x : MCSP.Instance) {w S mrem i : ℕ} {mem
   have hf_2i1 : Fits w (2 ^ i + 2 ^ i) := obdd_addr_fits hw
     (by linarith [(Nat.pow_le_pow_right Nat.two_pos (Nat.succ_le_of_lt hi_lt) : 2 ^ (i + 1) ≤ _),
       h2i_add])
-  have hand_ne : S &&& 2 ^ i ≠ 0 :=
-    fun h => Bool.noConfusion (hbit ▸ (and_two_pow_eq_zero_iff S i).mp h)
+  have hand_ne : S &&& 2 ^ i ≠ 0 := by simp [Nat.and_two_pow, hbit]
   have hfi : fi ∈ maskToFinset (n := x.arity) S := by simp [maskToFinset, fi, hbit]
   have ⟨_, hmaskS'⟩ := maskToFinset_sub_two_pow hS_lt hfi
   have hcardS' : (maskToFinset (n := x.arity) (S - 2 ^ i)).card =
@@ -921,7 +922,7 @@ private theorem exec_nodeOuterBody (x : MCSP.Instance) {w rem S : ℕ} {memId : 
     {d : Data 28} (hd : NodeOuterInv x memId (rem + 1) S d) :
     ∃ z, ExecWithin w nodeOuterBody d z (20 * (nodeOuterCharge x.arity S + 1) + 26 * x.arity) ∧
       NodeOuterInv x memId rem (S + 1) z := by
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   have hS_lt : S < 2 ^ x.arity := by
     have := hd.sum_eq
     omega
@@ -1040,7 +1041,7 @@ private theorem exec_nodeDPCode (x : MCSP.Instance) {w : ℕ}
         (7 * x.arity * 3 ^ x.arity + (26 * x.arity + 22) * 2 ^ x.arity + 16) ∧
       y.regs outReg ≤ 1 ∧ (y.regs outReg = 1 ↔ x ∈ PermOBDDReducedNodeMCSP) := by
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   set N := 2 ^ x.arity
   have hf1 : Fits w 1 := obdd_fits_bound hw (by omega)
   have hfN1 : Fits w (N + 1) := obdd_addr_fits hw (by omega)

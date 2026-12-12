@@ -88,24 +88,6 @@ end InputLayout
 
 /-! ### Bit-level arithmetic and bitmask–`Finset` correspondence -/
 
-/-- Splitting bit tests across `a + b * 2 ^ k` when `a < 2 ^ k`. -/
-private theorem testBit_add_mul_two_pow {a b k : ℕ} (ha : a < 2 ^ k) (t : ℕ) :
-    (a + b * 2 ^ k).testBit t = if t < k then a.testBit t else b.testBit (t - k) := by
-  rw [Nat.testBit_eq_decide_div_mod_eq]
-  split_ifs with ht
-  · have hsplit : 2 ^ k = 2 ^ (k - t) * 2 ^ t := by rw [← pow_add, Nat.sub_add_cancel ht.le]
-    have hdiv : (a + b * 2 ^ k) / 2 ^ t = a / 2 ^ t + b * 2 ^ (k - t) := by
-      rw [hsplit, ← mul_assoc, Nat.add_mul_div_right _ _ (Nat.two_pow_pos t)]
-    obtain ⟨c, hc⟩ : 2 ∣ 2 ^ (k - t) := dvd_pow_self 2 (by omega)
-    rw [hdiv, hc, mul_left_comm b 2 c, Nat.add_mul_mod_self_left,
-      ← Nat.testBit_eq_decide_div_mod_eq]
-  · have hle : k ≤ t := Nat.le_of_not_lt ht
-    have hsplit : 2 ^ t = 2 ^ k * 2 ^ (t - k) := by rw [← pow_add, Nat.add_sub_cancel' hle]
-    have hdiv : (a + b * 2 ^ k) / 2 ^ t = b / 2 ^ (t - k) := by
-      rw [hsplit, ← Nat.div_div_eq_div_mul, Nat.add_mul_div_right _ _ (Nat.two_pow_pos k),
-        Nat.div_eq_of_lt ha, zero_add]
-    rw [hdiv, ← Nat.testBit_eq_decide_div_mod_eq]
-
 /-- Adding `2 ^ j` to a number whose `j`-th bit is `false` flips only bit `j`. -/
 theorem testBit_add_two_pow_of_false {m j : ℕ} (h : m.testBit j = false) (k : ℕ) :
     (m + 2 ^ j).testBit k = if k = j then true else m.testBit k := by
@@ -117,18 +99,18 @@ theorem testBit_add_two_pow_of_false {m j : ℕ} (h : m.testBit j = false) (k : 
     have hne : (m / 2 ^ j) % 2 ≠ 1 := of_decide_eq_false hbit.symm
     omega
   set q := m / 2 ^ j / 2
-  have hm_eq : m = m % 2 ^ j + (2 * q) * 2 ^ j := by
+  have hm_eq : m = 2 ^ j * (2 * q) + m % 2 ^ j := by
     have h2 := Nat.div_add_mod (m / 2 ^ j) 2
     rw [heven, add_zero] at h2
-    calc m = m % 2 ^ j + (m / 2 ^ j) * 2 ^ j := (Nat.mod_add_div' m (2 ^ j)).symm
-      _ = m % 2 ^ j + (2 * q) * 2 ^ j := by rw [← h2]
-  have hm_add : m + 2 ^ j = m % 2 ^ j + (2 * q + 1) * 2 ^ j := by
-    calc m + 2 ^ j = m % 2 ^ j + (2 * q) * 2 ^ j + 2 ^ j := by
+    calc m = 2 ^ j * (m / 2 ^ j) + m % 2 ^ j := (Nat.div_add_mod m (2 ^ j)).symm
+      _ = 2 ^ j * (2 * q) + m % 2 ^ j := by rw [← h2]
+  have hm_add : m + 2 ^ j = 2 ^ j * (2 * q + 1) + m % 2 ^ j := by
+    calc m + 2 ^ j = 2 ^ j * (2 * q) + m % 2 ^ j + 2 ^ j := by
           conv_lhs => rw [hm_eq]
-      _ = m % 2 ^ j + (2 * q + 1) * 2 ^ j := by ring
+      _ = 2 ^ j * (2 * q + 1) + m % 2 ^ j := by ring
   have hlt := Nat.mod_lt m (Nat.two_pow_pos j)
   -- Compare bit `k` in the three regimes `k < j`, `k = j`, and `k > j`.
-  rw [hm_add, testBit_add_mul_two_pow hlt]
+  rw [hm_add, Nat.testBit_two_pow_mul_add _ hlt]
   by_cases hkj : k < j
   · have hne : k ≠ j := by omega
     rw [ite_eq_left hkj, ite_eq_right hne, Nat.testBit_mod_two_pow]
@@ -139,7 +121,7 @@ theorem testBit_add_two_pow_of_false {m j : ℕ} (h : m.testBit j = false) (k : 
         Nat.testBit_eq_decide_div_mod_eq]
       simp
     · have hnot : ¬k < j := hkj
-      rw [ite_eq_right hnot, ite_eq_right heq, hm_eq, testBit_add_mul_two_pow hlt,
+      rw [ite_eq_right hnot, ite_eq_right heq, hm_eq, Nat.testBit_two_pow_mul_add _ hlt,
         ite_eq_right hnot]
       obtain ⟨d, hd⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k - j ≠ 0)
       rw [hd, Nat.testBit_succ, Nat.testBit_succ]
@@ -166,11 +148,6 @@ theorem finsetToMask_lt (S : Finset (Fin n)) :
   rw [Nat.sum_fin_two_pow] at hle
   have : 1 ≤ 2 ^ n := Nat.one_le_two_pow
   omega
-
-theorem testBit_val_equivFin_of_ge (a : BitString n) {k : ℕ} (hk : n ≤ k) :
-    (BitString.equivFin n a : ℕ).testBit k = false :=
-  Nat.testBit_lt_two_pow ((BitString.equivFin n a).isLt.trans_le
-    (Nat.pow_le_pow_right Nat.two_pos hk))
 
 private theorem finsetToMask_eq_val_equivFin (S : Finset (Fin n)) :
     finsetToMask S = (BitString.equivFin n (fun i => decide (i ∈ S)) : ℕ) := by
@@ -236,20 +213,6 @@ theorem maskToFinset_sub_two_pow {S : ℕ} {fi : Fin n} (hS : S < 2 ^ n)
   have heq : S - 2 ^ fi.val = finsetToMask ((maskToFinset (n := n) S).erase fi) := by omega
   exact ⟨heq, by rw [heq, maskToFinset_finsetToMask]⟩
 
-theorem and_two_pow_eq_zero_iff (S i : ℕ) : (S &&& 2 ^ i = 0) ↔ S.testBit i = false := by
-  constructor
-  · intro h0
-    have := congrArg (fun v => v.testBit i) h0
-    rwa [Nat.testBit_and, Nat.testBit_two_pow_self, Bool.and_true, Nat.zero_testBit] at this
-  · intro hf
-    apply Nat.eq_of_testBit_eq
-    intro k
-    rw [Nat.testBit_and, Nat.testBit_two_pow, Nat.zero_testBit]
-    by_cases hki : i = k
-    · subst hki
-      simp [hf]
-    · simp [hki]
-
 theorem finsetFilter_lt_succ_of_notMem {i : ℕ} {A : Finset (Fin n)} (hi : i < n)
     (hnot : (⟨i, hi⟩ : Fin n) ∉ A) :
     (A.filter fun v : Fin n => v.val < i + 1) = A.filter fun v : Fin n => v.val < i := by
@@ -290,7 +253,7 @@ end Bitmask
 /-! ### Lowest-bit clearing and submask enumeration -/
 
 private theorem eq_two_pow_add_mul_of_min_bit {m j : ℕ} (hj : m.testBit j = true)
-    (hmod : m % 2 ^ j = 0) : m = 2 ^ j + (m / 2 ^ (j + 1)) * 2 ^ (j + 1) := by
+    (hmod : m % 2 ^ j = 0) : m = 2 ^ (j + 1) * (m / 2 ^ (j + 1)) + 2 ^ j := by
   have hodd : (m / 2 ^ j) % 2 = 1 :=
     of_decide_eq_true (hj ▸ Nat.testBit_eq_decide_div_mod_eq (x := m) (i := j)).symm
   have h1 := Nat.div_add_mod m (2 ^ j)
@@ -299,7 +262,9 @@ private theorem eq_two_pow_add_mul_of_min_bit {m j : ℕ} (hj : m.testBit j = tr
   rw [hodd, Nat.div_div_eq_div_mul, ← pow_succ] at h2
   calc m = 2 ^ j * (m / 2 ^ j) := h1.symm
     _ = 2 ^ j * (2 * (m / 2 ^ (j + 1)) + 1) := by rw [← h2]
-    _ = 2 ^ j + (m / 2 ^ (j + 1)) * 2 ^ (j + 1) := by ring
+    _ = 2 ^ (j + 1) * (m / 2 ^ (j + 1)) + 2 ^ j := by
+          rw [pow_succ]
+          ring
 
 private theorem testBit_sub_one_of_min {m j : ℕ} (hj : m.testBit j = true)
     (hmin : ∀ k < j, m.testBit k = false) (k : ℕ) :
@@ -312,13 +277,13 @@ private theorem testBit_sub_one_of_min {m j : ℕ} (hj : m.testBit j = true)
     · simp [ht, hmin t ht]
     · simp [ht]
   set q := m / 2 ^ (j + 1)
-  have hm_eq : m = 2 ^ j + q * 2 ^ (j + 1) := eq_two_pow_add_mul_of_min_bit hj hmod
+  have hm_eq : m = 2 ^ (j + 1) * q + 2 ^ j := eq_two_pow_add_mul_of_min_bit hj hmod
   have h1le : 1 ≤ 2 ^ j := Nat.one_le_two_pow
-  have hm1_eq : m - 1 = (2 ^ j - 1) + q * 2 ^ (j + 1) := by omega
+  have hm1_eq : m - 1 = 2 ^ (j + 1) * q + (2 ^ j - 1) := by omega
   have hlt1 : 2 ^ j - 1 < 2 ^ (j + 1) :=
     Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self j))
   have hlt0 : 2 ^ j < 2 ^ (j + 1) := Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self j)
-  rw [hm1_eq, testBit_add_mul_two_pow hlt1]
+  rw [hm1_eq, Nat.testBit_two_pow_mul_add _ hlt1]
   by_cases hkj : k < j
   · simp [hkj, show k < j + 1 by omega, Nat.testBit_two_pow_sub_one]
   · by_cases heq : k = j
@@ -327,7 +292,7 @@ private theorem testBit_sub_one_of_min {m j : ℕ} (hj : m.testBit j = true)
       simp [Nat.testBit_lt_two_pow hlt2]
     · have hnot : ¬k < j + 1 := by omega
       rw [ite_eq_right hnot, ite_eq_right hkj, ite_eq_right heq, hm_eq,
-        testBit_add_mul_two_pow hlt0, ite_eq_right hnot]
+        Nat.testBit_two_pow_mul_add _ hlt0, ite_eq_right hnot]
 
 private theorem maskToFinset_min'_spec {n m : ℕ} (hm : 0 < m) (hlt : m < 2 ^ n) :
     ∃ jf : Fin n,
@@ -469,34 +434,35 @@ theorem submask_step_spec {S sub : ℕ} (hsub : sub ∈ submaskSet S) (hpos : 0 
     omega
   have hsub2_div : (sub - 2 ^ j) / 2 ^ j = sub / 2 ^ j - 1 := by
     rw [hsub2_mul, Nat.mul_div_cancel_left _ h2j_pos]
-  have hsub2_div_mul : sub - 2 ^ j = ((sub - 2 ^ j) / 2 ^ j) * 2 ^ j := by
-    rw [hsub2_div, mul_comm, hsub2_mul]
+  have hsub2_div_mul : sub - 2 ^ j = 2 ^ j * ((sub - 2 ^ j) / 2 ^ j) := by
+    rw [hsub2_div, hsub2_mul]
   have hnext_val : ((sub - 1) &&& S) = (sub - 2 ^ j) + (S % 2 ^ j) := by
-    rw [Nat.add_comm, hsub2_div_mul]
+    rw [hsub2_div_mul]
     apply Nat.eq_of_testBit_eq
     intro k
     rw [Nat.testBit_and, testBit_sub_one_of_min hj hmin,
-      testBit_add_mul_two_pow (Nat.mod_lt S h2j_pos)]
+      Nat.testBit_two_pow_mul_add _ (Nat.mod_lt S h2j_pos)]
     by_cases hkj : k < j
     · simp [hkj, Nat.testBit_mod_two_pow]
     · have hle : j ≤ k := Nat.le_of_not_lt hkj
       simp only [hkj, ↓reduceIte]
       rw [Nat.testBit_div_two_pow, Nat.sub_add_cancel hle]
       set q := sub / 2 ^ (j + 1)
-      have hsub_rep : sub = 2 ^ j + q * 2 ^ (j + 1) := eq_two_pow_add_mul_of_min_bit hj hmod_sub
-      have hsub2_rep : sub - 2 ^ j = 0 + q * 2 ^ (j + 1) := by omega
+      have hsub_rep : sub = 2 ^ (j + 1) * q + 2 ^ j := eq_two_pow_add_mul_of_min_bit hj hmod_sub
+      have hsub2_rep : sub - 2 ^ j = 2 ^ (j + 1) * q + 0 := by omega
       by_cases hkeq : k = j
       · rw [hkeq]
         simp only [↓reduceIte, Bool.false_and]
-        rw [hsub2_rep, testBit_add_mul_two_pow (Nat.two_pow_pos (j + 1)),
+        rw [hsub2_rep, Nat.testBit_two_pow_mul_add _ (Nat.two_pow_pos (j + 1)),
           ite_eq_left (Nat.lt_succ_self j), Nat.zero_testBit]
       · simp only [hkeq, ↓reduceIte]
         have hgt : ¬k < j + 1 := by omega
         have hSk := congrArg (fun x => x.testBit k) hsub_and
         rw [Nat.testBit_and] at hSk
-        rw [hSk, hsub2_rep, testBit_add_mul_two_pow (Nat.two_pow_pos (j + 1)), ite_eq_right hgt,
-          hsub_rep,
-          testBit_add_mul_two_pow (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self j)),
+        rw [hSk, hsub2_rep, Nat.testBit_two_pow_mul_add _ (Nat.two_pow_pos (j + 1)),
+          ite_eq_right hgt, hsub_rep,
+          Nat.testBit_two_pow_mul_add _
+            (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self j)),
           ite_eq_right hgt]
   -- Bound `t` against `(sub - 2 ^ j) + (S % 2 ^ j)` using its quotient and remainder mod `2 ^ j`.
   by_cases htlo : t < sub - 2 ^ j

@@ -21,6 +21,7 @@ import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.Bitmask
 import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.AffineCharacterization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.WordRAM.Turing
+import CslibFrontier.Foundations.Data.BitString.Neg
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -773,7 +774,7 @@ theorem exists_const_levinKt_le_of_mem_affineSubspaceMCSP :
       rw [← function_decodeBit x hidx, hiff (decodeBit n idx), List.all_eq_true]
       have hAmem : decodeBit n idx ∈ A ↔ decodeBit n idx + v₀ ∈ A.direction := by
         conv_lhs => rw [(AffineSubspace.mk'_eq (p := v₀) hv₀).symm]
-        rw [AffineSubspace.mem_mk', bitString_vsub_eq_add]
+        rw [AffineSubspace.mem_mk', vsub_eq_sub, BitString.sub_eq_add]
       rw [hAmem, hspan_W]
       simp only [eqs, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff]
       refine forall_congr' fun j => ?_

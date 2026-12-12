@@ -17,6 +17,7 @@ import CslibFrontier.Computability.WordRAM.Heap
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Tactic.UpdateSimp
+import Mathlib.Data.Nat.Bitwise
 
 /-!
 # Word-RAM `O((n + 1) * 3 ^ n)` Decider for Unknown-Order OBDD Width MCSP
@@ -85,7 +86,7 @@ private theorem exec_widthInnerBody (x : MCSP.Instance) {w S i : ℕ} {mem0 : �
     {d : Data 28} (hd : WidthInnerInv x S mem0 i d) :
     ∃ z, ExecWithin w widthInnerBody d z 11 ∧
       WidthInnerInv x S mem0 (i + 1) z ∧ z.regs rRowU = i + 1 := by
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   let fi : Fin x.arity := ⟨i, hilt⟩
   have h2i_lt : 2 ^ i < 2 ^ x.arity := Nat.pow_lt_pow_right Nat.one_lt_two hilt
   have h2i_add : 2 ^ i + 2 ^ i = 2 ^ (i + 1) := by
@@ -108,9 +109,10 @@ private theorem exec_widthInnerBody (x : MCSP.Instance) {w S i : ℕ} {mem0 : �
         min (widthDP x.function ((maskToFinset (n := x.arity) S).erase fi))
           (widthMinUpTo x S i) := fun hc_bit => by
     have hmem : fi ∈ maskToFinset (n := x.arity) S := by
-      have hne : S.testBit i ≠ false := fun hf => hc_bit ((and_two_pow_eq_zero_iff S i).mpr hf)
       simp only [maskToFinset, Finset.mem_filter, Finset.mem_univ, true_and, fi]
-      cases h : S.testBit i <;> simp_all
+      cases h : S.testBit i
+      · exact absurd (by simp [Nat.and_two_pow, h]) hc_bit
+      · rfl
     refine ⟨by rw [hd.mem_eq, hydp (S - 2 ^ i) (by omega), (maskToFinset_sub_two_pow hS_lt hmem).2],
       ?_⟩
     dsimp only [widthMinUpTo]
@@ -120,7 +122,10 @@ private theorem exec_widthInnerBody (x : MCSP.Instance) {w S i : ℕ} {mem0 : �
   wram_exec [widthInnerBody, hd.base.zero, hd.base.one, hd.base.n, hd.base.dpB,
     hd.rU_eq, hd.rRowU_eq, hd.rRowUp_eq, hd.rSub_eq, h2i_add]
   · have hnotmem : fi ∉ maskToFinset (n := x.arity) S := by
-      simp [maskToFinset, fi, (and_two_pow_eq_zero_iff S i).mp ‹_›]
+      have h0 : S &&& 2 ^ i = 0 := ‹_›
+      have hbit : S.testBit i = false := by
+        cases h : S.testBit i <;> simp [Nat.and_two_pow, h] at h0 ⊢
+      simp [maskToFinset, fi, hbit]
     have hmin_eq : widthMinUpTo x S (i + 1) = widthMinUpTo x S i := by
       simp only [widthMinUpTo, finsetFilter_lt_succ_of_notMem hilt hnotmem]
     refine ⟨{
@@ -166,7 +171,7 @@ private theorem exec_widthOuterBody (x : MCSP.Instance) {w S : ℕ}
     {y : Data 28} (hy : WidthDPInv x S y) :
     ∃ z, ExecWithin w widthOuterBody y z (13 * x.arity + 21) ∧
       WidthDPInv x (S + 1) z ∧ z.regs rU = S + 1 := by
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   have hS_ne : (maskToFinset (n := x.arity) S).Nonempty :=
     maskToFinset_nonempty_of_pos hy.lim_pos hS_lt
   have hfN1 : Fits w (2 ^ x.arity + 1) := obdd_addr_fits hw (by omega)
@@ -262,7 +267,7 @@ private theorem exec_widthDPCode (x : MCSP.Instance) {w : ℕ}
     ∃ y, ExecWithin w widthDPCode d0 y (15 * x.arity * 2 ^ x.arity + 23 * 2 ^ x.arity + 18) ∧
       y.regs outReg ≤ 1 ∧ (y.regs outReg = 1 ↔ x ∈ PermOBDDWidthMCSP) := by
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   set N := 2 ^ x.arity
   have hfcntAll : Fits w (cntBase x.arity + (N - 1)) := obdd_addr_fits hw (by wram_omega)
   have hf1 : Fits w 1 := obdd_fits_bound hw (by omega)

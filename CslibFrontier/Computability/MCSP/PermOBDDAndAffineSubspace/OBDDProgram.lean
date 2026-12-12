@@ -15,7 +15,7 @@ import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Heap
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.BitString.Prefix
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -209,15 +209,7 @@ private theorem subfunAt_zero_eq_const (x : MCSP.Instance) {sub : ℕ} (hsub : s
   rw [hm0]
   simp only [Finset.piecewise_empty, MCSP.Instance.function, MCSP.truthTable_symm_apply]
   congr 1
-  apply Fin.ext
-  have heq : (BitString.equivFin x.arity (fun i => sub.testBit i.val) : ℕ) = sub := by
-    apply Nat.eq_of_testBit_eq
-    intro k
-    by_cases hk : k < x.arity
-    · exact BitString.testBit_equivFin (fun i => sub.testBit i.val) ⟨k, hk⟩
-    · rw [testBit_val_equivFin_of_ge _ (by omega),
-        Nat.testBit_lt_two_pow (hsub.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega)))]
-  exact heq
+  exact Fin.ext (BitString.val_equivFin_testBit hsub)
 
 end PermOBDDAndAffineSubspace
 
@@ -537,12 +529,9 @@ theorem obdd_fits_bound {n w v : ℕ} (hw : 2 * n + 4 ≤ w) (hv : v < 16 * 4 ^ 
   rw [fits_iff]
   omega
 
-theorem obdd_two_pow_le_four_pow (n : ℕ) : 2 ^ n ≤ 4 ^ n :=
-  Nat.pow_le_pow_left (by omega) n
-
 theorem obdd_addr_fits {n w a : ℕ} (hw : 2 * n + 4 ≤ w)
     (ha : a ≤ 3 * 4 ^ n + 3 * 2 ^ n + 4) : Fits w a := by
-  have h1 := obdd_two_pow_le_four_pow n
+  have h1 : 2 ^ n ≤ 4 ^ n := Nat.pow_le_pow_left (by omega) n
   have h2 : 1 ≤ 4 ^ n := Nat.one_le_pow n 4 (by omega)
   exact obdd_fits_bound hw (by omega)
 
@@ -564,7 +553,7 @@ theorem obdd_row_lt_stampBase {n U t : ℕ} (hU : U < 2 ^ n) (ht : t < 2 ^ n) :
 
 theorem obdd_epoch_fits {n w e : ℕ} (hw : 2 * n + 4 ≤ w)
     (he : e ≤ 2 ^ n + 1 + n * 2 ^ n) : Fits w e := by
-  have h24 := obdd_two_pow_le_four_pow n
+  have h24 : 2 ^ n ≤ 4 ^ n := Nat.pow_le_pow_left (by omega) n
   have h4n : 1 ≤ 4 ^ n := Nat.one_le_pow _ _ (by omega)
   have hn2 : n ≤ 2 ^ n := Nat.lt_two_pow_self.le
   have hmul : n * 2 ^ n ≤ 2 ^ n * 2 ^ n := Nat.mul_le_mul_right _ hn2
@@ -661,7 +650,7 @@ theorem exec_setupCode (x : MCSP.Instance) {w : ℕ}
       BaseRegs x y ∧ y.mem = (Data.init (encodeMCSPWords x) : Data 28).mem := by
   have h4n : 1 ≤ 4 ^ x.arity := Nat.one_le_pow _ _ (by omega)
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   obtain ⟨hf0, hf1, hf2, hf3, hf4, hf2n, hfcnt, hfdp⟩ :=
     setup_fits_common (n := x.arity) (by omega : x.arity + 4 ≤ w)
   have hfall : Fits w (2 ^ x.arity - 1) := obdd_addr_fits hw (by omega)
@@ -707,7 +696,7 @@ theorem exec_dpDecisionCode (x : MCSP.Instance) {w v : ℕ} (hw : 2 * x.arity + 
     (hv : d.mem (dpBase x.arity + (2 ^ x.arity - 1)) = v) :
     ∃ y, ExecWithin w dpDecisionCode d y 5 ∧
       y.regs outReg ≤ 1 ∧ (y.regs outReg = 1 ↔ v ≤ x.threshold) := by
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   have hfdpAll : Fits w (dpBase x.arity + (2 ^ x.arity - 1)) :=
     obdd_addr_fits hw (by wram_omega)
   wram_exec [dpDecisionCode, hb.dpB, hb.all, hb.thr, hb.zero, hb.one, hv]
@@ -740,7 +729,7 @@ private structure InitU0Inv (x : MCSP.Instance) (j : ℕ) (d : Data 28) : Prop w
 private theorem exec_initU0Body (x : MCSP.Instance) {w j : ℕ} (hw : 2 * x.arity + 4 ≤ w)
     {y : Data 28} (hy : InitU0Inv x j y) (hjlt : j < 2 ^ x.arity) :
     ∃ z, ExecWithin w initU0Body y z 8 ∧ InitU0Inv x (j + 1) z ∧ z.regs rSub = j + 1 := by
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   have hf3j : Fits w (3 + j) := obdd_addr_fits hw (by omega)
   have hfidj : Fits w (idBase x.arity + j) := obdd_addr_fits hw (by wram_omega)
   have hfj1 : Fits w (j + 1) := obdd_addr_fits hw (by omega)
@@ -854,7 +843,7 @@ theorem exec_initU0Code (x : MCSP.Instance) {w : ℕ}
     ∃ y, ExecWithin w initU0Code d0 y (10 * 2 ^ x.arity + 7) ∧
       BaseRegs x y ∧ CanonUpTo x 1 y.mem := by
   have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  have h24 := obdd_two_pow_le_four_pow x.arity
+  have h24 : 2 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
   have hf0 : Fits w 0 := fits_zero w
   have hf1 : Fits w 1 := obdd_fits_bound hw (by omega)
   have hf2 : Fits w 2 := obdd_fits_bound hw (by omega)

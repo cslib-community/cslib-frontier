@@ -300,7 +300,7 @@ private theorem coset_surj_of_inv {x : MCSP.Instance} {v0 : ℕ}
     have hdec : decodeBit x.arity (d.mem (cosetBase x.arity + k₁.val)) =
         decodeBit x.arity (d.mem (cosetBase x.arity + k₂.val)) := by
       have h1 := congrArg (· + decodeBit x.arity v0) hval
-      simpa only [add_assoc, bitString_add_self, add_zero] using h1
+      simpa only [add_assoc, BitString.add_self, add_zero] using h1
     exact Fin.ext (hInv.ok_coset_inj hok k₁.val k₁.isLt k₂.val k₂.isLt
       (decodeBit_injective (hInv.ok_coset_lt hok k₁.val k₁.isLt)
         (hInv.ok_coset_lt hok k₂.val k₂.isLt) hdec))
@@ -318,7 +318,7 @@ private theorem coset_surj_of_inv {x : MCSP.Instance} {v0 : ℕ}
   dsimp only [f] at hval
   have hdec : decodeBit x.arity (d.mem (cosetBase x.arity + k.val)) = decodeBit x.arity u := by
     have h1 := congrArg (· + decodeBit x.arity v0) hval
-    simpa only [add_assoc, bitString_add_self, add_zero] using h1
+    simpa only [add_assoc, BitString.add_self, add_zero] using h1
   exact ⟨k.val, k.isLt, decodeBit_injective (hInv.ok_coset_lt hok k.val k.isLt) hu hdec⟩
 
 /-- Inner loop invariant for `doubleStepBody` doubling `coset[0..S)` along `curI ^^^ v0`. -/
@@ -523,14 +523,14 @@ private theorem doubleLoop_post (x : MCSP.Instance) {v0 curI : ℕ}
   set δ := decodeBit x.arity curI + decodeBit x.arity v0
   set V' := V ⊔ Submodule.span Bool {δ}
   have hdelta_dec : decodeBit x.arity (curI ^^^ v0) = δ := decodeBit_xor
-  have hdelta_lt : curI ^^^ v0 < 2 ^ x.arity := xor_lt_two_pow hi_lt hInv.v0_lt
+  have hdelta_lt : curI ^^^ v0 < 2 ^ x.arity := Nat.xor_lt_two_pow hi_lt hInv.v0_lt
   have hy_new : ∀ k, S ≤ k → k < 2 * S →
       y.mem (cosetBase x.arity + k) = d0.mem (cosetBase x.arity + (k - S)) ^^^ (curI ^^^ v0) := by
     intro k hk1 hk2
     conv_lhs => rw [← Nat.add_sub_of_le hk1]
     exact hyNew (k - S) (by omega)
   have hcancel : ∀ a b : BitString x.arity, a + δ + b + δ = a + b := fun a b => by
-    rw [add_right_comm a δ b, add_assoc, bitString_add_self, add_zero]
+    rw [add_right_comm a δ b, add_assoc, BitString.add_self, add_zero]
   have hcoset : ∀ k < 2 * S,
       y.mem (cosetBase x.arity + k) < 2 ^ x.arity ∧
       decodeBit x.arity (y.mem (cosetBase x.arity + k)) + decodeBit x.arity v0 ∈ V' ∧
@@ -541,7 +541,7 @@ private theorem doubleLoop_post (x : MCSP.Instance) {v0 curI : ℕ}
       exact ⟨hInv.ok_coset_lt hok0 k hkS, Or.inl (hInv.ok_coset_mem hok0 k hkS),
         hInv.ok_coset_true hok0 k hkS⟩
     · rw [hy_new k (by omega) hk]
-      refine ⟨xor_lt_two_pow (hInv.ok_coset_lt hok0 (k - S) (by omega)) hdelta_lt, ?_,
+      refine ⟨Nat.xor_lt_two_pow (hInv.ok_coset_lt hok0 (k - S) (by omega)) hdelta_lt, ?_,
         hyNewT (k - S) (by omega)⟩
       rw [mem_sup_span_singleton_bool, decodeBit_xor, hdelta_dec, hcancel]
       exact Or.inr (hInv.ok_coset_mem hok0 (k - S) (by omega))
@@ -559,7 +559,7 @@ private theorem doubleLoop_post (x : MCSP.Instance) {v0 curI : ℕ}
           (decodeBit x.arity (d0.mem (cosetBase x.arity + k₁)) + decodeBit x.arity v0) +
           (decodeBit x.arity (d0.mem (cosetBase x.arity + (k₂ - S))) + decodeBit x.arity v0) := by
         rw [heq, decodeBit_xor, hdelta_dec, add_right_comm _ δ, add_comm _ δ, add_assoc,
-          bitString_add_self, add_zero]
+          BitString.add_self, add_zero]
       exact False.elim (hnotV (show δ ∈ V from hδ_eq ▸
         V.add_mem (hInv.ok_coset_mem hok0 k₁ h1) (hInv.ok_coset_mem hok0 (k₂ - S) (by omega))))
     · omega
@@ -577,7 +577,7 @@ private theorem doubleLoop_post (x : MCSP.Instance) {v0 curI : ℕ}
     · rw [← hju, decodeBit_xor, hdelta_dec, hcancel]
       exact hInv.ok_coset_mem hok0 j hj
     · obtain ⟨j, hj, hjeq⟩ := coset_surj_of_inv hInv hok0 (u ^^^ (curI ^^^ v0))
-        (xor_lt_two_pow hu hdelta_lt) (by rwa [decodeBit_xor, hdelta_dec, add_right_comm])
+        (Nat.xor_lt_two_pow hu hdelta_lt) (by rwa [decodeBit_xor, hdelta_dec, add_right_comm])
       exact ⟨j, hj, by rw [hjeq, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]⟩
 
 private theorem exec_doubleLoop (x : MCSP.Instance) {w v0 curI : ℕ}
@@ -615,7 +615,7 @@ private theorem exec_doubleLoop (x : MCSP.Instance) {w v0 curI : ℕ}
   have h2S_le : 2 * S ≤ 2 ^ x.arity := two_mul_two_pow_finrank_le_of_notMem V hnotV
   have hv0_true : x.function (decodeBit x.arity v0) = true := by
     obtain ⟨k0, hk0, hmem0⟩ := coset_surj_of_inv hInv hok0 v0 hInv.v0_lt
-      (bitString_add_self _ ▸ V.zero_mem)
+      (BitString.add_self _ ▸ V.zero_mem)
     rw [← hmem0]
     exact hInv.ok_coset_true hok0 k0 hk0
   have hcurI_true : x.function (decodeBit x.arity curI) = true := by
@@ -643,7 +643,8 @@ private theorem exec_doubleLoop (x : MCSP.Instance) {w v0 curI : ℕ}
       have hcond : Cond.Holds (.lt rK rSize) d := by
         simp only [Cond.holds_lt, hIn.rSize_eq, hIn.ok_rK rfl]
         exact hk_lt
-      have hu_lt := xor_lt_two_pow (hInv.ok_coset_lt hok0 k hk_lt) (xor_lt_two_pow hi_lt hInv.v0_lt)
+      have hu_lt := Nat.xor_lt_two_pow (hInv.ok_coset_lt hok0 k hk_lt)
+        (Nat.xor_lt_two_pow hi_lt hInv.v0_lt)
       by_cases hu_val : x.table ⟨d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0), hu_lt⟩ = false
       · obtain ⟨y, he_step, hIy⟩ :=
           exec_doubleStepBody_fail x hw hcurI_true hv0_true hk_lt hInv hok0 hIn hu_val
@@ -775,7 +776,7 @@ private theorem exec_scanDoubleCode (x : MCSP.Instance) {w v0 : ℕ}
   have h2n : 1 ≤ N := Nat.one_le_two_pow
   have hS_pos : 1 ≤ S := Nat.one_le_two_pow
   have h2S_le : 2 * S ≤ N := two_mul_two_pow_finrank_le_of_notMem V hmemV
-  have hxor_lt : curI ^^^ v0 < N := xor_lt_two_pow hi_lt hInv.v0_lt
+  have hxor_lt : curI ^^^ v0 < N := Nat.xor_lt_two_pow hi_lt hInv.v0_lt
   have hf_del : Fits w (curI ^^^ v0) := affine_addr_fits hw (by omega)
   have hf_dst : Fits w (cosetBase x.arity + S) := affine_addr_fits hw (by wram_omega)
   have hf_i1 : Fits w (curI + 1) := affine_addr_fits hw (by omega)
@@ -863,7 +864,7 @@ private theorem exec_scanDoubleCode (x : MCSP.Instance) {w v0 : ℕ}
           rw [mem_sup_span_singleton_bool]
           by_cases hji : j = curI
           · subst hji
-            exact Or.inr (bitString_add_self _ ▸ V.zero_mem)
+            exact Or.inr (BitString.add_self _ ▸ V.zero_mem)
           · exact Or.inl (hInv.ok_covered hok j (by omega) hjN hjt) }, ?_⟩
     rw [hpot_d]
     simp only [scanPot, h2S_eq, N, S, y10]
@@ -1037,7 +1038,7 @@ private theorem cosetInv_singleton (x : MCSP.Instance) {i0 : ℕ}
         rw [hcos0 k hk]
         exact hi0_lt
       ok_coset_mem := fun _ k hk => by
-        rw [hcos0 k hk, bitString_add_self]
+        rw [hcos0 k hk, BitString.add_self]
         exact Submodule.zero_mem _
       ok_coset_inj := fun _ k₁ hk₁ k₂ hk₂ _ => by
         simp only [finrank_bot, pow_zero] at hk₁ hk₂
@@ -1049,7 +1050,7 @@ private theorem cosetInv_singleton (x : MCSP.Instance) {i0 : ℕ}
         by_cases hui : u = i0
         · subst hui
           update_simp [h7]
-          rw [bitString_add_self]
+          rw [BitString.add_self]
           exact ⟨le_rfl, ⟨fun _ => Submodule.zero_mem _, fun _ => rfl⟩⟩
         · update_simp [h7]
           rw [init_mem_of_ge x (by wram_omega)]
@@ -1057,13 +1058,13 @@ private theorem cosetInv_singleton (x : MCSP.Instance) {i0 : ℕ}
           rw [Submodule.mem_bot] at hmem
           have hdec : decodeBit x.arity u = decodeBit x.arity i0 := by
             have := congrArg (· + decodeBit x.arity i0) hmem
-            simpa only [add_assoc, bitString_add_self, add_zero, zero_add] using this
+            simpa only [add_assoc, BitString.add_self, add_zero, zero_add] using this
           exact False.elim (hui (decodeBit_injective hu hi0_lt hdec))
       ok_covered := fun _ j hj hjN hjt => by
         wram_simp at hj
         by_cases hji : j = i0
         · subst hji
-          rw [bitString_add_self]
+          rw [BitString.add_self]
           exact Submodule.zero_mem _
         · have hfalse := hi0_before j (by omega) hjN
           rw [hfalse] at hjt

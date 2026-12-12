@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.Basic
-import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.Bitmask
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.BitString.Neg
+import CslibFrontier.Foundations.Data.BitString.Prefix
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 
 /-!
@@ -39,7 +40,7 @@ characterization (`LinearJuntaCharacterization`), and the constructive `levinKt`
 ## Implementation notes
 
 This module is purely algebraic/combinatorial and imports no Word-RAM machinery, allowing
-`LinearJuntaCharacterization` and `ComplexityAndKt` to reuse `decodeBit` and `bitString_add_self`
+`LinearJuntaCharacterization` and `ComplexityAndKt` to reuse `decodeBit` and `decodeBit_xor`
 without depending on `AffineDecider`.
 -/
 
@@ -57,15 +58,6 @@ variable {n : ℕ}
 @[expose] def decodeBit (n u : ℕ) : BitString n :=
   fun i => u.testBit i.val
 
-private theorem equivFin_decodeBit {u : ℕ} (hu : u < 2 ^ n) :
-    (BitString.equivFin n (decodeBit n u) : ℕ) = u := by
-  apply Nat.eq_of_testBit_eq
-  intro k
-  by_cases hk : k < n
-  · exact BitString.testBit_equivFin (decodeBit n u) ⟨k, hk⟩
-  · rw [testBit_val_equivFin_of_ge _ (by omega),
-      Nat.testBit_lt_two_pow (hu.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega)))]
-
 theorem decodeBit_equivFin (a : BitString n) :
     decodeBit n (BitString.equivFin n a : ℕ) = a := by
   funext i
@@ -76,38 +68,16 @@ theorem decodeBit_xor {u v : ℕ} :
   funext i
   simp [decodeBit, Nat.testBit_xor, Pi.add_apply, Bool.add_eq_xor]
 
-theorem xor_lt_two_pow {u v : ℕ} (hu : u < 2 ^ n) (hv : v < 2 ^ n) :
-    u ^^^ v < 2 ^ n := by
-  have heq : (BitString.equivFin n (decodeBit n (u ^^^ v)) : ℕ) = u ^^^ v := by
-    apply Nat.eq_of_testBit_eq
-    intro k
-    by_cases hk : k < n
-    · exact BitString.testBit_equivFin (decodeBit n (u ^^^ v)) ⟨k, hk⟩
-    · rw [testBit_val_equivFin_of_ge _ (by omega), Nat.testBit_xor,
-        Nat.testBit_lt_two_pow (hu.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega))),
-        Nat.testBit_lt_two_pow (hv.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega)))]
-      rfl
-  rw [← heq]
-  exact (BitString.equivFin n (decodeBit n (u ^^^ v))).isLt
-
 theorem decodeBit_injective {u v : ℕ} (hu : u < 2 ^ n) (hv : v < 2 ^ n)
     (h : decodeBit n u = decodeBit n v) : u = v := by
-  rw [← equivFin_decodeBit hu, ← equivFin_decodeBit hv, h]
+  rw [← BitString.val_equivFin_testBit hu, ← BitString.val_equivFin_testBit hv]
+  exact congrArg (fun a => (BitString.equivFin n a : ℕ)) h
 
 theorem function_decodeBit (x : MCSP.Instance) {u : ℕ} (hu : u < 2 ^ x.arity) :
     x.function (decodeBit x.arity u) = x.table ⟨u, hu⟩ := by
   simp only [MCSP.Instance.function, MCSP.truthTable_symm_apply]
   congr 1
-  exact Fin.ext (equivFin_decodeBit hu)
-
-theorem bitString_add_self (a : BitString n) : a + a = 0 := by
-  funext i
-  simp only [Pi.add_apply, Pi.zero_apply, Bool.add_eq_xor, Bool.xor_self, Bool.zero_eq_false]
-
-theorem bitString_vsub_eq_add (a b : BitString n) : a -ᵥ b = a + b := by
-  rw [vsub_eq_sub, sub_eq_add_neg]
-  have hneg : -b = b := (neg_eq_of_add_eq_zero_right (bitString_add_self b)).symm
-  rw [hneg]
+  exact Fin.ext (BitString.val_equivFin_testBit hu)
 
 end DecodeBit
 
@@ -135,7 +105,7 @@ theorem not_mem_affineSubspaceMCSP_of_three_point_fail (x : MCSP.Instance)
   have hcA : c ∈ A := (hiff c).mp hc
   have hvsub : a -ᵥ b ∈ A.direction := AffineSubspace.vsub_mem_direction haA hbA
   have hmem : (a -ᵥ b) +ᵥ c ∈ A := AffineSubspace.vadd_mem_of_mem_direction hvsub hcA
-  rw [bitString_vsub_eq_add, vadd_eq_add] at hmem
+  rw [vsub_eq_sub, BitString.sub_eq_add, vadd_eq_add] at hmem
   have htrue : x.function (a + b + c) = true := (hiff _).mpr hmem
   rw [htrue] at habc
   exact Bool.noConfusion habc
@@ -156,11 +126,11 @@ theorem mem_sup_span_singleton_bool (δ v : BitString n) :
       rwa [zero_smul, add_zero]
     · right
       change u + (1 : Bool) • δ + δ ∈ V
-      rwa [one_smul, add_assoc, bitString_add_self, add_zero]
+      rwa [one_smul, add_assoc, BitString.add_self, add_zero]
   · rintro (hv | hvd)
     · exact ⟨v, hv, 0, Submodule.zero_mem _, add_zero v⟩
     · refine ⟨v + δ, hvd, δ, Submodule.subset_span (Set.mem_singleton δ), ?_⟩
-      rw [add_assoc, bitString_add_self, add_zero]
+      rw [add_assoc, BitString.add_self, add_zero]
 
 theorem finrank_sup_span_singleton_of_notMem {δ : BitString n} (hδ : δ ∉ V) :
     Module.finrank Bool ↥(V ⊔ Submodule.span Bool {δ}) = Module.finrank Bool V + 1 := by
@@ -214,7 +184,7 @@ theorem affineSubspace_carrier_iff (x : MCSP.Instance) (v₀ : BitString x.arity
   let A : AffineSubspace Bool (BitString x.arity) := AffineSubspace.mk' v₀ V
   have hAmem : ∀ a : BitString x.arity, x.function a = true ↔ a ∈ A := by
     intro a
-    rw [hcar a, AffineSubspace.mem_mk', bitString_vsub_eq_add]
+    rw [hcar a, AffineSubspace.mem_mk', vsub_eq_sub, BitString.sub_eq_add]
   have hAne : (A : Set (BitString x.arity)).Nonempty := ⟨v₀, AffineSubspace.self_mem_mk' v₀ V⟩
   have hAdir : A.direction = V := AffineSubspace.direction_mk' v₀ V
   constructor

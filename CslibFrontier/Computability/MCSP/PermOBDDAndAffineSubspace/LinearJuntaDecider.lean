@@ -17,6 +17,7 @@ import CslibFrontier.Computability.WordRAM.Heap
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Tactic.UpdateSimp
+import Mathlib.Data.Nat.Bitwise
 
 /-!
 # Word-RAM `O((n + 1) * 2 ^ n)` FWHT + `𝔽₂` Pivot Decider for `LinearJuntaDimMCSP`
@@ -830,7 +831,7 @@ private theorem pivSpan_insert_eq {n j vec g : ℕ} {mem : ℕ → ℕ}
   · refine sup_le le_sup_left (Submodule.span_le.mpr ?_)
     rintro v rfl
     have heq : decodeBit n vec = (decodeBit n vec + decodeBit n g) + decodeBit n g := by
-      rw [add_assoc, bitString_add_self, add_zero]
+      rw [add_assoc, BitString.add_self, add_zero]
     rw [heq]
     exact Submodule.add_mem _ (Submodule.mem_sup_left hdiff)
       (Submodule.mem_sup_right (Submodule.subset_span rfl))
@@ -838,7 +839,7 @@ private theorem pivSpan_insert_eq {n j vec g : ℕ} {mem : ℕ → ℕ}
     rintro v rfl
     have heq : decodeBit n g = (decodeBit n vec + decodeBit n g) + decodeBit n vec := by
       calc decodeBit n g = (decodeBit n vec + decodeBit n vec) + decodeBit n g := by
-            rw [bitString_add_self, zero_add]
+            rw [BitString.add_self, zero_add]
         _ = (decodeBit n vec + decodeBit n g) + decodeBit n vec := by abel
     rw [heq]
     exact Submodule.add_mem _ (Submodule.mem_sup_left hdiff)
@@ -872,14 +873,16 @@ private theorem exec_pivotInnerBody (x : MCSP.Instance) {w g j : ℕ}
   have hf_rk1 : Fits w (m.regs rStep + 1) := fwht_val_fits hw (by omega)
   set pVal := m.mem (pivBase x.arity + j)
   have hpVal_lt : pVal < N := if hp0 : pVal = 0 then by omega else (hIm.piv_low j hj hp0).lt
-  have hxor_lt : vec ^^^ pVal < N := xor_lt_two_pow hmVecLt hpVal_lt
+  have hxor_lt : vec ^^^ pVal < N := Nat.xor_lt_two_pow hmVecLt hpVal_lt
   have hf_xor : Fits w (vec ^^^ pVal) := fwht_val_fits hw (by omega)
-  have hbit1_of : vec &&& 2 ^ j ≠ 0 → vec.testBit j = true := fun hne =>
-    Bool.eq_true_of_not_eq_false fun h => hne ((and_two_pow_eq_zero_iff vec j).mpr h)
+  have hbit1_of : vec &&& 2 ^ j ≠ 0 → vec.testBit j = true := fun hne => by
+    cases h : vec.testBit j <;> simp [Nat.and_two_pow, h] at hne ⊢
   dsimp only [vec, pVal, N] at hmVecLt hmDiff hxor_lt hmZero
   -- Execute the 3-way branch: bit `j` clear, empty pivot slot (insert), or occupied pivot (XOR).
   wram_exec [pivotInnerBody, hIm.base.zero, hIm.base.one, hIm.base.pivB, hIm.base.n, hmJ, hmP]
-  · have hbit0 : vec.testBit j = false := (and_two_pow_eq_zero_iff vec j).mp ‹_›
+  · have hbit0 : vec.testBit j = false := by
+      have h0 : vec &&& 2 ^ j = 0 := ‹_›
+      cases h : vec.testBit j <;> simp [Nat.and_two_pow, h] at h0 ⊢
     refine ⟨(j + 1, false), PivotInnerInv.mkSearching (by omega)
       (by repeat (first | exact hIm.base | apply FWHTBase.st _ (by decide)))
       (by wram_simp [hIm.rS_eq]) ((by wram_simp : _ = m.regs rStep).trans hIm.rStep_eq)
@@ -992,7 +995,7 @@ private theorem exec_pivotOuterBody (x : MCSP.Instance) {w g : ℕ}
         (by wram_simp [N, hg]) (fun _ hk => by omega)
         (by
           wram_simp
-          rw [bitString_add_self]
+          rw [BitString.add_self]
           exact Submodule.zero_mem _)
         rfl
     have hin_loop : ∃ z2, ExecWithin w (.loop (.lt rBase rN) pivotInnerBody) y2 z2
