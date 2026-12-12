@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
+import CslibFrontier.Crypto.Computational.MLDSA.DigestSigningQueries
 import CslibFrontier.Crypto.Computational.MLDSA.ExpandAProgramming
 import CslibFrontier.Crypto.Computational.MLDSA.FIPS204Signing
 meta import CslibFrontier.Crypto.Computational.MLDSA.ExpandAProgramming
@@ -220,3 +221,50 @@ private def collidingExpansionRows : Option Bool := do
     H.h256.readBytes [] 9 == List.replicate 9 247
 
 #guard collidingExpansionRows == some true
+
+section DigestSigningQueries
+
+open Cslib Cslib.Crypto.MLDSA
+
+-- The digest-register signing programs unfold across the `module` boundary, and pure evaluation
+-- of the retry program agrees with `firstAccepted` for every `(fuel, nonce)`, not only
+-- `(814, 0)`.
+example (H : Xofs) (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
+    (μ : List.Vector Bool 512) (mask : ℕ → Vector (Vector (ZMod 8380417) 256) s.params.ℓ)
+    (fuel nonce : ℕ) :
+    H.retryDigestQueries s sk A μ mask fuel nonce =
+      Option.join <$> (List.finRange fuel).findSomeM? fun i =>
+        attemptQuery H s sk A μ.toList (ringVectorCoeffs (mask (nonce + i.val * s.params.ℓ))) :=
+  rfl
+
+example (H : Xofs) (s : Level) (D) (sk : PrivateKey s) (A : PublicMatrix s)
+    (μ : List.Vector Bool 512) (mask : ℕ → Vector (Vector (ZMod 8380417) 256) s.params.ℓ) :
+    OracleComp.evalPure D (H.retryDigestQueries s sk A μ mask 3 5) =
+      firstAccepted s.params.ℓ (fun n => (H.withDigestRegister s D).attemptWithMask s sk A
+        μ.toList (ringVectorCoeffs (mask n))) 3 5 :=
+  H.evalPure_retryDigestQueries_eq_firstAccepted s D sk A μ mask 3 5
+
+example (H : Xofs) (s : Level) (D) (tr : List Byte) (fmt : List Bool)
+    (h : (representativeInput tr fmt).length ≠ s.commitmentInputBits) :
+    (OracleComp.evalPure D (representativeQuery H s tr fmt)).toList =
+      H.representativeFromTr tr fmt := by
+  simp only [representativeQuery, h, ↓reduceIte]
+  rfl
+
+example (H : Xofs) (s : Level) (key : List Byte) (q : SigningQuery) (rnd : FixedBytes 32) :
+    H.signDigestQueries s key q rnd = H.signDigestQueriesWithMask s key q
+      (fun sk μ => H.h256.read (maskSeedInput sk.key rnd μ) 64) (H.expandMask s) :=
+  rfl
+
+example {α : Type} (H : Xofs) (s : Level) (key : List Byte) (q : SigningQuery)
+    (prepare : PrivateKey s → List Bool → α)
+    (expand : α → ℕ → Vector (Vector (ZMod 8380417) 256) s.params.ℓ)
+    (hq : 255 < q.context.length) :
+    H.signDigestQueriesWithMask s key q prepare expand = pure none := by
+  simp [Xofs.signDigestQueriesWithMask, Nat.not_le.mpr hq]
+
+example (H : Xofs) (s : Level) (pk : List Byte) (f : Forgery) (hf : 255 < f.context.length) :
+    H.verifyDigestQueries s pk f = pure none := by
+  simp [Xofs.verifyDigestQueries, hf]
+
+end DigestSigningQueries
