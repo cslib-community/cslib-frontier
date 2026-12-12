@@ -394,9 +394,9 @@ private theorem mono_of_pairwise_lexLt {n_vars r N : ℕ} {G : Type*} [AddCommGr
   · exact (List.pairwise_iff_getElem.mp hpw i.val j.val (by omega) (by omega) hlt).elim
       le_of_lt (fun h => le_of_eq h.1)
 
-private theorem oddKSum_nL_le_X {r n : ℕ} (hr : 1 ≤ r) (hn : 2 ≤ n)
-    (h2L3n : 2 * logParam n ≤ 3 * n) :
+private theorem oddKSum_nL_le_X {r n : ℕ} (hr : 1 ≤ r) (hn : 2 ≤ n) :
     (n : ℝ) * (logParam n : ℝ) ≤ (5 / 4 : ℝ) * oddKSumScale r n := by
+  have h2L3n : 2 * logParam n ≤ 3 * n := two_mul_logParam_le hn
   have hn_le_N : (n : ℝ) ≤ ((n ^ r : ℕ) : ℝ) := by
     have : n ≤ n ^ r := by simpa only [pow_one] using Nat.pow_le_pow_right (by omega) hr
     exact_mod_cast this
@@ -606,20 +606,6 @@ private lemma oddKSumScale_nonneg (r n : ℕ) : 0 ≤ oddKSumScale r n := by
   unfold oddKSumScale
   positivity
 
-private lemma pow_add_one_le_add_one_pow {n k : ℕ} (hn : 0 < n) (hk : 1 ≤ k) :
-    n ^ k + 1 ≤ (n + 1) ^ k := by
-  induction k with
-  | zero => omega
-  | succ k ihk =>
-    by_cases hk1 : 1 ≤ k
-    · have hprev := ihk hk1
-      have hpow1 : 1 ≤ n ^ k := Nat.one_le_pow k n hn
-      rw [pow_succ, pow_succ]
-      nlinarith
-    · have hk0 : k = 0 := by omega
-      subst hk0
-      simp only [zero_add, pow_one, le_refl]
-
 private lemma oddKSumBlockSize_sq_le {r n : ℕ} (hn : 2 ≤ n) :
     oddKSumBlockSize r n * oddKSumBlockSize r n ≤ n * logParam n := by
   have hL3 : 3 ≤ logParam n := three_le_logParam hn
@@ -643,14 +629,13 @@ private lemma oddKSum_stair_real_le {r n : ℕ} (hr : 1 ≤ r) (hn : 2 ≤ n) :
   set g := gpGridSize N s
   set X := oddKSumScale r n
   have hL3 : 3 ≤ L := three_le_logParam hn
-  have h2L3n : 2 * L ≤ 3 * n := two_mul_logParam_le hn
   have hs_le_sq : s * s ≤ n * L := oddKSumBlockSize_sq_le hn
   have hlog_ss : Nat.log 2 (s * s) + 2 ≤ 2 * L + 1 := by
     have h1 : Nat.log 2 (s * s) ≤ Nat.log 2 (n * L) := Nat.log_mono_right (b := 2) hs_le_sq
     have h2 : Nat.log 2 (n * L) < 2 * L := nat_log_mul_logParam_lt hn
     omega
   have hX_nn : 0 ≤ X := oddKSumScale_nonneg r n
-  have hnL_le_X : (n : ℝ) * (L : ℝ) ≤ (5 / 4 : ℝ) * X := oddKSum_nL_le_X hr hn h2L3n
+  have hnL_le_X : (n : ℝ) * (L : ℝ) ≤ (5 / 4 : ℝ) * X := oddKSum_nL_le_X hr hn
   have h2L1 : (2 * (L : ℝ) + 1) ≤ (7 / 3 : ℝ) * (L : ℝ) := by
     have hL3' : (3 : ℝ) ≤ (L : ℝ) := Nat.cast_le.mpr hL3
     linarith only [hL3']
@@ -701,8 +686,7 @@ private lemma oddKSum_stair_real_le {r n : ℕ} (hr : 1 ≤ r) (hn : 2 ≤ n) :
       simpa only [Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one] using hc
     have hdiv_sqrt : ((N / s : ℕ) : ℝ) ≤
         (3 / 2 : ℝ) * ((N : ℝ) / Real.sqrt ((n : ℝ) * (L : ℝ))) :=
-      div_le_mul_div_of_lower (N := N) (by omega) (by norm_num) (by positivity) (by norm_num)
-        hs_lower
+      div_le_mul_div_of_lower (N := N) (by norm_num) (by positivity) (by norm_num) hs_lower
     have hmul_div : (n : ℝ) * ((N : ℝ) / Real.sqrt ((n : ℝ) * (L : ℝ))) * (L : ℝ) = X :=
       mul_div_sqrt_mul_eq (by positivity) (by positivity)
     have hA : 2 * ((N / s : ℕ) : ℝ) + 1 ≤
@@ -738,7 +722,7 @@ private lemma oddKSum_clog_bounds {r n : ℕ} (hr : 1 ≤ r) (hn : 2 ≤ n) :
       have := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (n + 2)
       unfold L logParam
       omega
-    have : N + 1 ≤ (n + 1) ^ r := pow_add_one_le_add_one_pow hpos hr
+    have : N + 1 ≤ (n + 1) ^ r := Nat.pow_lt_pow_left (Nat.lt_succ_self n) (by omega)
     nat_log
   have hclog_m : Nat.clog 2 (gpDiffCount N s + 1) ≤ 2 * r * L + 1 := by
     have hm2 : gpDiffCount N s + 1 ≤ 2 * (N + 1) * (N + 1) := by
@@ -768,8 +752,7 @@ private lemma oddKSum_real_bound_core {r n q : ℕ} (hr : 1 ≤ r) (hn : 2 ≤ n
     rw [Real.sqrt_mul (by positivity)]
     ring
   have hX_nn : 0 ≤ X := oddKSumScale_nonneg r n
-  have hnL_le_X : (n : ℝ) * (L : ℝ) ≤ (5 / 4 : ℝ) * X :=
-    oddKSum_nL_le_X hr hn (two_mul_logParam_le hn)
+  have hnL_le_X : (n : ℝ) * (L : ℝ) ≤ (5 / 4 : ℝ) * X := oddKSum_nL_le_X hr hn
   have hN_le_X : (N : ℝ) ≤ (1 / 2 : ℝ) * X := by
     have hsq_ge : (2 : ℝ) ≤ Real.sqrt ((n : ℝ) * (L : ℝ)) := by
       rw [Real.le_sqrt (by norm_num) (by positivity)]

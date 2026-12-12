@@ -284,7 +284,7 @@ private lemma convDiagSearch_spec {n_vars n g s : ℕ} (hn : 0 < n)
       simp only [convPairKey, LinearQuery.eval_add, LinearQuery.eval_neg]
       linarith
   · have hq := countQueries_ternarySearchSorted_le (by decide : 2 + 1 ≤ 4)
-      (convPairKey U V) w.neg diag x hsort
+      (convPairKey U V) w.neg diag x
     have hlog := Nat.log_mono_right (b := 2) hlen_d
     split_ifs at hq <;> omega
 

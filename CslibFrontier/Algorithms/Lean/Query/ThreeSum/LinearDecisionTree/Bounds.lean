@@ -221,10 +221,10 @@ lemma nat_le_sqrt_mul_of_sq_le {s n L : ℕ} (hsq : s * s ≤ n * L) :
   simpa only [Nat.cast_mul] using hcast
 
 /-- Upper bound on `⌊N / s⌋` from a real lower bound `α * M ≤ s` with `α * β = 1`. -/
-lemma div_le_mul_div_of_lower {N s : ℕ} {α β M : ℝ} (hs : 0 < s) (hα : 0 < α)
+lemma div_le_mul_div_of_lower {N s : ℕ} {α β M : ℝ} (hα : 0 < α)
     (hM : 0 < M) (hinv : α * β = 1) (hlow : α * M ≤ (s : ℝ)) :
     ((N / s : ℕ) : ℝ) ≤ β * ((N : ℝ) / M) := by
-  have hs_pos : (0 : ℝ) < (s : ℝ) := Nat.cast_pos.mpr hs
+  have hs_pos : (0 : ℝ) < (s : ℝ) := lt_of_lt_of_le (mul_pos hα hM) hlow
   have hdiv_le : ((N / s : ℕ) : ℝ) ≤ (N : ℝ) / (s : ℝ) := by
     rw [le_div_iff₀ hs_pos]
     exact_mod_cast Nat.div_mul_le_self N s
@@ -500,7 +500,7 @@ private theorem gp_large_terms {n : ℕ} (h16 : 16 ≤ n) : GpLargeTerms n := by
   have hs_lower : (8 / 9 : ℝ) * Real.sqrt ((n : ℝ) * (L : ℝ)) ≤ (s : ℝ) := by cast_linarith
   have hdiv_sqrt : ((n / s : ℕ) : ℝ) ≤
       (9 / 8 : ℝ) * ((n : ℝ) / Real.sqrt ((n : ℝ) * (L : ℝ))) :=
-    div_le_mul_div_of_lower (N := n) (by omega) (by norm_num) (by positivity) (by norm_num) hs_lower
+    div_le_mul_div_of_lower (N := n) (by norm_num) (by positivity) (by norm_num) hs_lower
   have hmul_div : (n : ℝ) * ((n : ℝ) / Real.sqrt ((n : ℝ) * (L : ℝ))) * (L : ℝ) = X :=
     mul_div_sqrt_mul_eq (by positivity) (by positivity)
   have hnL_le : (n : ℝ) * (L : ℝ) ≤ (3 / 5 : ℝ) * X := mul_logParam_le_three_fifths_X h16

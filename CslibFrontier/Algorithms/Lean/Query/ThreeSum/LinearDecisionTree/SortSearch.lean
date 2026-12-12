@@ -121,7 +121,7 @@ theorem pureMergeSort_perm {α : Type*} (cmp : α → α → Bool) (xs : List α
       refine (hp1.append hp2).trans ?_
       rw [List.take_append_drop]
 
-private lemma pairwise_pureMerge_of_strict_on {α G : Type*} [LinearOrder G]
+private lemma pairwise_pureMerge_of_strict_on {α G : Type*} [Preorder G]
     (P : α → Prop) (val : α → G) (cmp : α → α → Bool)
     (hcmp_true : ∀ a b, P a → P b → cmp a b = true → val a ≤ val b)
     (hcmp_false : ∀ a b, P a → P b → cmp a b = false → val b ≤ val a)
@@ -165,7 +165,7 @@ private lemma pairwise_pureMerge_of_strict_on {α G : Type*} [LinearOrder G]
 /-- **Tie-Cycle Monotonicity Lemma:** `pureMergeSort cmp xs` produces a list monotonically
 non-decreasing in `val` whenever `cmp` agrees with `val` on all strict inequalities on elements
 satisfying `P`, without requiring transitivity or antisymmetry of `cmp` on tied values. -/
-theorem pairwise_pureMergeSort_of_strict {α G : Type*} [LinearOrder G]
+theorem pairwise_pureMergeSort_of_strict {α G : Type*} [Preorder G]
     (P : α → Prop) (val : α → G) (cmp : α → α → Bool)
     (hcmp_true : ∀ a b, P a → P b → cmp a b = true → val a ≤ val b)
     (hcmp_false : ∀ a b, P a → P b → cmp a b = false → val b ≤ val a)
@@ -247,16 +247,14 @@ private lemma log_halving_bound {q a b d : ℕ} (h2 : 2 * (b - a) ≤ d)
   · simp only [hab, ↓reduceIte] at hq
     omega
 
-private lemma ternarySearchRange_spec {G : Type*} [AddCommGroup G] [LinearOrder G]
+private lemma eval_ternarySearchRange {G : Type*} [AddCommGroup G] [LinearOrder G]
     [IsOrderedAddMonoid G] (hs : s₁ + s₂ ≤ s) (key : α → LinearQuery n s₁)
     (target : LinearQuery n s₂) (xs : List α) (x : Fin n → G)
     (hxs : xs.Pairwise fun a b => (key a).eval x ≤ (key b).eval x) :
     ∀ lo hi, hi ≤ xs.length →
       ((ternarySearchRange hs key target xs lo hi).eval (honestLinearOracle x) = true ↔
         ∃ j : ℕ, ∃ (_hj : j < xs.length), lo ≤ j ∧ j < hi ∧
-          (key xs[j]).eval x + target.eval x = 0) ∧
-      (ternarySearchRange hs key target xs lo hi).countQueries (honestLinearOracle x) ≤
-        if lo < hi then Nat.log 2 (hi - lo) + 1 else 0 := by
+          (key xs[j]).eval x + target.eval x = 0) := by
   intro lo hi hhi
   induction hd : hi - lo using Nat.strong_induction_on generalizing lo hi with
   | _ d ih =>
@@ -264,16 +262,13 @@ private lemma ternarySearchRange_spec {G : Type*} [AddCommGroup G] [LinearOrder 
     by_cases hlt : lo < hi
     · set mid := (lo + hi) / 2
       have hmid : mid < xs.length := by omega
-      simp only [hlt, hmid, ↓reduceDIte, ↓reduceIte]
-      simp only [FreeM.eval_bind, FreeM.countQueries_bind, eval_askM, countQueries_askM]
-      simp only [LinearQuery.eval_weaken, LinearQuery.eval_add]
+      simp only [hlt, hmid, ↓reduceDIte, FreeM.eval_bind, eval_askM,
+        LinearQuery.eval_weaken, LinearQuery.eval_add]
       -- Trichotomy on the midpoint value `(key xs[mid]).eval x + target.eval x`.
       rcases lt_trichotomy ((key xs[mid]).eval x + target.eval x) 0 with hsm | hsm | hsm
       · rw [compare_lt_iff_lt.mpr hsm]
         dsimp only
-        obtain ⟨ih_ev, ih_q⟩ := ih (hi - (mid + 1)) (by omega) (mid + 1) hi hhi rfl
-        refine ⟨?_, log_halving_bound (by omega) ih_q⟩
-        rw [ih_ev]
+        rw [ih (hi - (mid + 1)) (by omega) (mid + 1) hi hhi rfl]
         constructor
         · rintro ⟨j, hj, hj1, hj2, hjeq⟩
           exact ⟨j, hj, by omega, hj2, hjeq⟩
@@ -286,13 +281,11 @@ private lemma ternarySearchRange_spec {G : Type*} [AddCommGroup G] [LinearOrder 
           exact ⟨j, hj, by omega, hj2, hjeq⟩
       · rw [compare_eq_iff_eq.mpr hsm]
         dsimp only
-        simp only [FreeM.eval_pure, FreeM.countQueries_pure, add_zero]
-        exact ⟨⟨fun _ => ⟨mid, hmid, by omega, by omega, hsm⟩, fun _ => trivial⟩, by omega⟩
+        simp only [FreeM.eval_pure, true_iff]
+        exact ⟨mid, hmid, by omega, by omega, hsm⟩
       · rw [compare_gt_iff_gt.mpr hsm]
         dsimp only
-        obtain ⟨ih_ev, ih_q⟩ := ih (mid - lo) (by omega) lo mid (by omega) rfl
-        refine ⟨?_, log_halving_bound (by omega) ih_q⟩
-        rw [ih_ev]
+        rw [ih (mid - lo) (by omega) lo mid (by omega) rfl]
         constructor
         · rintro ⟨j, hj, hj1, hj2, hjeq⟩
           exact ⟨j, hj, hj1, by omega, hjeq⟩
@@ -303,11 +296,34 @@ private lemma ternarySearchRange_spec {G : Type*} [AddCommGroup G] [LinearOrder 
             have hle_val := getElem_le_of_pairwise_le hxs hmid hj hge
             exact ne_of_gt (lt_of_lt_of_le hsm (add_le_add_left hle_val _)) hjeq
           exact ⟨j, hj, hj1, hjm, hjeq⟩
-    · simp only [hlt, ↓reduceDIte, ↓reduceIte, FreeM.eval_pure, FreeM.countQueries_pure]
-      refine ⟨?_, Nat.zero_le _⟩
-      simp only [Bool.false_eq_true, false_iff, not_exists]
+    · simp only [hlt, ↓reduceDIte, FreeM.eval_pure, Bool.false_eq_true, false_iff, not_exists]
       rintro j _ ⟨hj1, hj2, _⟩
       omega
+
+private lemma countQueries_ternarySearchRange_le {G : Type*} [AddCommGroup G] [LinearOrder G]
+    (hs : s₁ + s₂ ≤ s) (key : α → LinearQuery n s₁) (target : LinearQuery n s₂)
+    (xs : List α) (x : Fin n → G) :
+    ∀ lo hi, hi ≤ xs.length →
+      (ternarySearchRange hs key target xs lo hi).countQueries (honestLinearOracle x) ≤
+        if lo < hi then Nat.log 2 (hi - lo) + 1 else 0 := by
+  intro lo hi hhi
+  induction hd : hi - lo using Nat.strong_induction_on generalizing lo hi with
+  | _ d ih =>
+    unfold ternarySearchRange
+    by_cases hlt : lo < hi
+    · set mid := (lo + hi) / 2
+      have hmid : mid < xs.length := by omega
+      simp only [hlt, hmid, ↓reduceDIte, ↓reduceIte, FreeM.countQueries_bind, eval_askM,
+        countQueries_askM, LinearQuery.eval_weaken, LinearQuery.eval_add]
+      cases compare ((key xs[mid]).eval x + target.eval x) 0 with
+      | lt =>
+        exact log_halving_bound (by omega) (ih (hi - (mid + 1)) (by omega) (mid + 1) hi hhi rfl)
+      | eq =>
+        simp only [FreeM.countQueries_pure, add_zero]
+        omega
+      | gt =>
+        exact log_halving_bound (by omega) (ih (mid - lo) (by omega) lo mid (by omega) rfl)
+    · simp only [hlt, ↓reduceDIte, ↓reduceIte, FreeM.countQueries_pure, Nat.zero_le]
 
 /-- Correctness of `ternarySearchSorted` on a list sorted non-decreasingly by `(key ·).eval x`. -/
 theorem eval_ternarySearchSorted {G : Type*} [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G]
@@ -315,8 +331,7 @@ theorem eval_ternarySearchSorted {G : Type*} [AddCommGroup G] [LinearOrder G] [I
     (x : Fin n → G) (hxs : xs.Pairwise fun a b => (key a).eval x ≤ (key b).eval x) :
     (ternarySearchSorted hs key target xs).eval (honestLinearOracle x) = true ↔
       ∃ a ∈ xs, (key a).eval x + target.eval x = 0 := by
-  have h := (ternarySearchRange_spec hs key target xs x hxs 0 xs.length le_rfl).1
-  rw [ternarySearchSorted, h]
+  rw [ternarySearchSorted, eval_ternarySearchRange hs key target xs x hxs 0 xs.length le_rfl]
   constructor
   · rintro ⟨j, hj, _, _, hjeq⟩
     exact ⟨xs[j], List.getElem_mem hj, hjeq⟩
@@ -327,13 +342,12 @@ theorem eval_ternarySearchSorted {G : Type*} [AddCommGroup G] [LinearOrder G] [I
 /-- Query bound for `ternarySearchSorted`: at most `Nat.log 2 xs.length + 1` queries for nonempty
 `xs` and `0` queries for `xs = []`. -/
 theorem countQueries_ternarySearchSorted_le {G : Type*} [AddCommGroup G] [LinearOrder G]
-    [IsOrderedAddMonoid G] (hs : s₁ + s₂ ≤ s) (key : α → LinearQuery n s₁)
-    (target : LinearQuery n s₂) (xs : List α) (x : Fin n → G)
-    (hxs : xs.Pairwise fun a b => (key a).eval x ≤ (key b).eval x) :
+    (hs : s₁ + s₂ ≤ s) (key : α → LinearQuery n s₁)
+    (target : LinearQuery n s₂) (xs : List α) (x : Fin n → G) :
     (ternarySearchSorted hs key target xs).countQueries (honestLinearOracle x) ≤
       if 0 < xs.length then Nat.log 2 xs.length + 1 else 0 := by
   simpa only [ternarySearchSorted, Nat.sub_zero] using
-    (ternarySearchRange_spec hs key target xs x hxs 0 xs.length le_rfl).2
+    countQueries_ternarySearchRange_le hs key target xs x 0 xs.length le_rfl
 
 /-- Filtered binary search on a sorted list `xs`: finds the lower bound `lo` via
 `Cslib.Query.lowerBoundBy`, selects the first item `a` in `xs.drop lo` satisfying `good a`

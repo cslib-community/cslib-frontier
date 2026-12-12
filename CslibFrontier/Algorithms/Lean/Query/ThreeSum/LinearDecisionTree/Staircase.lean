@@ -598,7 +598,7 @@ private lemma staircaseBlock_spec {n_vars r N g : ℕ} {G : Type*} [AddCommGroup
         exact ⟨pr, hperm.symm.subset hpr, hgd, by rwa [hkey_ev]⟩
   · cases strictMode
     · simp only [searchBlock, Bool.false_eq_true, ↓reduceIte]
-      have h1 := countQueries_ternarySearchSorted_le hs_sum (blockPairKey U V) w blk x hsort_key
+      have h1 := countQueries_ternarySearchSorted_le hs_sum (blockPairKey U V) w blk x
       split_ifs at h1 <;> omega
     · simp only [searchBlock, ↓reduceIte]
       have h1 := countQueries_searchSortedFiltered_le hs_sum (blockPairKey U V) w good blk x
