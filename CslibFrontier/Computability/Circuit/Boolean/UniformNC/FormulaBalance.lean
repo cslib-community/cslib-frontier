@@ -20,15 +20,15 @@ This module formalizes an **intermediate combinatorial and flat-specification st
 Boolean formula balancing and evaluation (after [Buss][Buss1987Formula], [Buss][Buss1993],
 [Lynch][Lynch1977], and [Spira][Spira1971]); it does **not** prove an `ALOGTIME` or `NC¹`
 circuit or complexity bound (the circuit/complexity endpoints remain open). Concretely, this
-module builds the combinatorial heavy-path dyadic balancing and non-recursive flat Boolean
+module builds the combinatorial heavy-path dyadic balancing and flat Boolean
 specification for evaluating prefix-encoded De Morgan formulas (and monotone formulas) directly on
 raw `n`-bit words:
 
 1. Exact arity-balance characterization of prefix De Morgan formula token streams.
 2. Heavy-path dyadic embedding into a fixed complete binary tree of height
    `4 * (Nat.size (n / 10 + 1) - 1) + 2` over the 4-element unary Boolean function monoid `T₂`.
-3. Non-recursive flat Boolean predicates (`validSyntax`, `evalSpec`) deciding
-   outer/inner framing, prefix-token syntax, variable bounds, monotonicity, and heavy-path
+3. Flat Boolean predicates (`validSyntax`, `evalSpec`) with tree recursion only in `nodeEvalB`,
+   deciding outer/inner framing, prefix-token syntax, variable bounds, monotonicity, and heavy-path
    dyadic tree evaluation directly on raw `n`-bit words `w : BitString n`, proved equivalent to
    membership in `encFormulaValue '' FormulaValue` and `encFormulaValue '' MonotoneFormulaValue`.
 
@@ -124,18 +124,15 @@ theorem log2_le_logMaxToks {n s : ℕ} (hs : s ≤ maxToks n) :
   | .or => true
   | _ => false
 
-/-- Predicate recognizing the negation token `.not`. -/
-@[expose] def tokIsNot : FormulaToken → Bool
+private def tokIsNot : FormulaToken → Bool
   | .not => true
   | _ => false
 
-/-- Predicate recognizing the conjunction token `.and`. -/
-@[expose] def tokIsAnd : FormulaToken → Bool
+private def tokIsAnd : FormulaToken → Bool
   | .and => true
   | _ => false
 
-/-- Predicate recognizing the disjunction token `.or`. -/
-@[expose] def tokIsOr : FormulaToken → Bool
+private def tokIsOr : FormulaToken → Bool
   | .or => true
   | _ => false
 
@@ -299,14 +296,20 @@ private theorem exists_bin_split {tok : FormulaToken} {ts : List FormulaToken}
     have := hk.2.2; omega
   exact ⟨k, hk.1, by omega, hk.2.2, hk_min, hdrop_sum, hdrop_pre⟩
 
-/-- Converse prefix-balance characterization: any nonempty list of valid prefix tokens satisfying
-the arity-balance condition is `F.tokens` for a unique De Morgan formula `F`. -/
-theorem exists_formula_of_balance {arity : ℕ} :
-    ∀ (m : ℕ) (toks : List FormulaToken), toks.length = m → 0 < m →
+/-- Converse prefix-balance characterization: any list of valid prefix tokens satisfying the
+arity-balance condition is `F.tokens` for some De Morgan formula `F`. -/
+theorem exists_formula_of_balance {arity : ℕ} (toks : List FormulaToken)
+    (hvar : ∀ t ∈ toks, ∀ i, t = .input i → i < arity)
+    (hsum : listBalSum toks + 1 = toks.length)
+    (hpre : ∀ u, 0 < u → u < toks.length → u ≤ listBalSum (toks.take u)) :
+    ∃ F : Formula Boolean.signature arity, F.tokens = toks := by
+  have hm : 0 < toks.length := by omega
+  suffices h : ∀ (m : ℕ) (toks : List FormulaToken), toks.length = m → 0 < m →
       (∀ t ∈ toks, ∀ i, t = .input i → i < arity) →
       listBalSum toks + 1 = m →
       (∀ u, 0 < u → u < m → u ≤ listBalSum (toks.take u)) →
-      ∃ F : Formula Boolean.signature arity, F.tokens = toks := by
+      ∃ F : Formula Boolean.signature arity, F.tokens = toks from
+    h toks.length toks rfl hm hvar hsum hpre
   intro m
   induction m using Nat.strong_induction_on with
   | ind m ih =>
@@ -405,19 +408,17 @@ theorem t2Comp_const (g : Bool × Bool) (c : Bool) :
     t2Comp g (t2Const c) = t2Const (if c then g.2 else g.1) := by
   cases c <;> rfl
 
-/-- Subtree token count of a De Morgan formula (`F.tokens.length`). -/
-@[expose] def fTokLen {arity : ℕ} (F : Formula Boolean.signature arity) : ℕ :=
+private def fTokLen {arity : ℕ} (F : Formula Boolean.signature arity) : ℕ :=
   F.tokens.length
 
-/-- Every De Morgan formula has at least one prefix token. -/
-theorem fTokLen_pos {arity : ℕ} (F : Formula Boolean.signature arity) :
+private theorem fTokLen_pos {arity : ℕ} (F : Formula Boolean.signature arity) :
     0 < fTokLen F := by
   cases F with
   | input _ => simp [fTokLen, Formula.tokens]
   | gate op args => cases op <;> simp [fTokLen, Formula.tokens]
 
-/-- Subtree rooted at token offset `u` inside `F.tokens` (for `u < F.tokens.length`), together with
-its exact token slice `[u, endTok F u)`. -/
+/-- Subtree rooted at token offset `u` inside `F.tokens` (for `u < F.tokens.length`), whose
+tokens form the slice `[u, endTok F u)`. -/
 @[expose] def subformulaAt {arity : ℕ} :
     (F : Formula Boolean.signature arity) → (u : ℕ) → Formula Boolean.signature arity
   | .input i, _ => .input i
@@ -509,10 +510,9 @@ private theorem slice_eq_subformulaAt_tokens {arity : ℕ} (F : Formula Boolean.
   obtain ⟨suf, hsuf⟩ := drop_eq_subformulaAt_append F u hu
   rw [hsuf, endTok, Nat.add_sub_cancel_left, List.take_left]
 
-/-- `endTok F u` is the unique `e ∈ (u, F.tokens.length]` where the slice balance drops to `-1`
-for the first time. -/
+/-- `endTok F u` is the unique `e` where the slice balance drops to `-1` for the first time. -/
 theorem isEndTok_iff {arity : ℕ} (F : Formula Boolean.signature arity)
-    {u e : ℕ} (hu : u < F.tokens.length) (hue : u < e) (he : e ≤ F.tokens.length) :
+    {u e : ℕ} (hu : u < F.tokens.length) :
     e = endTok F u ↔
       listBalSum ((F.tokens.drop u).take (e - u)) + 1 = e - u ∧
       ∀ w, u < w → w < e → w - u ≤ listBalSum ((F.tokens.drop u).take (w - u)) := by
@@ -527,6 +527,9 @@ theorem isEndTok_iff {arity : ℕ} (F : Formula Boolean.signature arity)
     rw [hsuf, List.take_append_of_le_length (by omega)]
     exact hpre (w - u) (by omega) (by omega)
   · rintro ⟨hebal, hepre⟩
+    rcases le_or_gt e u with hle | hue
+    · rw [Nat.sub_eq_zero_of_le hle, List.take_zero, listBalSum_nil] at hebal
+      omega
     by_contra hne
     rcases lt_or_gt_of_ne hne with hlt | hgt
     · have h1 := hpre (e - u) (by omega) (by omega)
@@ -539,8 +542,9 @@ theorem isEndTok_iff {arity : ℕ} (F : Formula Boolean.signature arity)
       rw [slice_eq_subformulaAt_tokens F hu] at h1
       omega
 
-/-- Ancestor characterization via prefix balance: `u ≤ v < endTok F u` iff `bal` stays non-negative
-on every nonempty prefix of `F.tokens.drop u` up through `v`. -/
+/-- Ancestor characterization via prefix balance: `v < endTok F u` (in particular,
+`u ≤ v < endTok F u` when `u ≤ v`) iff balance stays non-negative on every nonempty prefix of
+`F.tokens.drop u` up through `v`. -/
 theorem lt_endTok_iff {arity : ℕ} (F : Formula Boolean.signature arity)
     {u v : ℕ} (hu : u < F.tokens.length) :
     v < endTok F u ↔
@@ -548,7 +552,7 @@ theorem lt_endTok_iff {arity : ℕ} (F : Formula Boolean.signature arity)
   have hpos : u < endTok F u := by
     dsimp only [endTok]
     have := fTokLen_pos (subformulaAt F u); dsimp only [fTokLen] at this; omega
-  have hspec := (isEndTok_iff F hu hpos (endTok_le_length F hu)).mp rfl
+  have hspec := (isEndTok_iff F hu).mp rfl
   constructor
   · intro hlt w huw hwv
     exact hspec.2 w huw (lt_of_le_of_lt hwv hlt)
@@ -599,8 +603,7 @@ private theorem natBitsBE_getElem (len k t : ℕ) (ht : t < len) :
     (natBitsBE len k)[t]'(by rw [length_natBitsBE]; exact ht) = k.testBit (len - 1 - t) := by
   simp [natBitsBE]
 
-/-- Evaluate a big-endian bitstring `p` as a natural number `< 2 ^ p.length`. -/
-@[expose] def bitsBEVal : List Bool → ℕ
+private def bitsBEVal : List Bool → ℕ
   | [] => 0
   | b :: bs => b.toNat * 2 ^ bs.length + bitsBEVal bs
 
@@ -707,8 +710,8 @@ private theorem dyadic_disjoint_of_interval_lt {H len1 len2 k1 k2 : ℕ}
     have := Nat.mul_lt_mul_of_pos_right (Nat.lt_add_one k1) hpos1
     omega
 
-/-- Heavy-path decomposition of a De Morgan formula `F`: returns the list of heavy-chain items
-`(opTag, a_offset, q_exp, lightChild?)` from the head down to the heavy tail leaf. -/
+/-- An item along a heavy path of a De Morgan formula, recording a leaf value, negation, or binary
+gate together with its token offset `a` and (for binary gates) its light child formula. -/
 inductive ChainItem (arity : ℕ) where
   | leaf (val : Bool) (a : ℕ)
   | not (a : ℕ)
@@ -770,7 +773,8 @@ theorem foldr_t2Comp_heavyChain {arity : ℕ} (v : BitString arity)
          cases (args 0).eval Boolean.interpretation v <;>
            cases (args 1).eval Boolean.interpretation v <;> rfl)
 
-/-- Dyadic placement descriptor of a `ChainItem` inside `[0, 2 ^ (r + 2))`. -/
+/-- Dyadic scale exponent `q` of a `ChainItem`: `0` for leaves and `.not`, and
+`Nat.log 2 light.tokens.length` for binary gates. -/
 @[expose] def chainItemQ {arity : ℕ} : ChainItem arity → ℕ
   | .leaf _ _ => 0
   | .not _ => 0
@@ -880,8 +884,9 @@ private theorem heavyChain_intervals_bin {arity : ℕ} (v : BitString arity)
      · exact heavyChain_intervals_bin_step (by omega) (by omega)
          (ih 1 (a + 1 + (args 0).tokens.length)))
 
-/-- Contiguous interval invariant of `heavyChain v F a`: the items partition
-`[a, a + F.tokens.length)` and every binary light child satisfies
+/-- Ordered subinterval invariant of `heavyChain v F a`: item spans
+`[chainItemA item, chainItemA item + chainItemSpan item)` are ordered and pairwise disjoint inside
+`[a, a + F.tokens.length)`, and every binary light child satisfies
 `2 * light.tokens.length < F.tokens.length`. -/
 theorem heavyChain_intervals {arity : ℕ} (v : BitString arity)
     (F : Formula Boolean.signature arity) (a : ℕ) :
@@ -959,19 +964,13 @@ inductive TreeTag where
   | not
   | andLeft
   | orLeft
+  deriving @[expose] DecidableEq
 
-/-- Exposed decidable equality for `TreeTag`. -/
-@[expose] def TreeTag.decEq : DecidableEq TreeTag
-  | a, b => by
-      cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (by intro h; cases h)
-
-instance : DecidableEq TreeTag := TreeTag.decEq
-
-/-- Bottom-up `T₂` evaluation on a complete binary tree of height `D`, given a tag function
-`tag : List Bool → TreeTag`. At depth `D` (`p.length = D`) children are unused; at depth `< D`
-untagged nodes compose left child ∘ right child, while `.andLeft`/`.orLeft` read bit 0 of the
-left child `p ++ [false]`. -/
-@[expose] def evalTreeB (D : ℕ) (tag : List Bool → TreeTag) :
+/-- Bottom-up `T₂` evaluation of a subtree of remaining height `rem` rooted at path `p`, given
+`tag : List Bool → TreeTag`. At leaves (`rem = 0`) children are unused; at internal nodes
+(`rem + 1`), untagged nodes compose left child ∘ right child (`t2Comp`), while `.andLeft`/`.orLeft`
+read bit 0 of the left child `p ++ [false]`. -/
+@[expose] def evalTreeB (tag : List Bool → TreeTag) :
     (rem : ℕ) → List Bool → Bool × Bool
   | 0, p =>
       match tag p with
@@ -980,8 +979,8 @@ left child `p ++ [false]`. -/
       | .not => (true, false)
       | _ => t2Id
   | rem + 1, p =>
-      let L := evalTreeB D tag rem (p ++ [false])
-      let R := evalTreeB D tag rem (p ++ [true])
+      let L := evalTreeB tag rem (p ++ [false])
+      let R := evalTreeB tag rem (p ++ [true])
       match tag p with
       | .none => t2Comp L R
       | .const0 => t2Const false
@@ -992,25 +991,21 @@ left child `p ++ [false]`. -/
 
 /-- If no node in the subtree rooted at `p` (of height `rem`) carries a non-`.none` tag, then
 `evalTreeB` evaluates that subtree to `t2Id`. -/
-theorem evalTreeB_eq_id_of_none (D : ℕ) (tag : List Bool → TreeTag) :
-    ∀ (rem : ℕ) (p : List Bool),
-      (∀ q, q.length ≤ rem → tag (p ++ q) = .none) →
-      evalTreeB D tag rem p = t2Id := by
-  intro rem
-  induction rem with
+theorem evalTreeB_eq_id_of_none (tag : List Bool → TreeTag) (rem : ℕ) (p : List Bool)
+    (h : ∀ q, q.length ≤ rem → tag (p ++ q) = .none) :
+    evalTreeB tag rem p = t2Id := by
+  induction rem generalizing p with
   | zero =>
-    intro p h
     have h0 := h [] (Nat.zero_le 0)
     simp only [List.append_nil] at h0
     simp [evalTreeB, h0]
   | succ rem ih =>
-    intro p h
     have h0 := h [] (Nat.zero_le _)
     simp only [List.append_nil] at h0
-    have hL : evalTreeB D tag rem (p ++ [false]) = t2Id :=
+    have hL : evalTreeB tag rem (p ++ [false]) = t2Id :=
       ih (p ++ [false]) fun q hq => by
         rw [List.append_assoc]; exact h (false :: q) (by simp; omega)
-    have hR : evalTreeB D tag rem (p ++ [true]) = t2Id :=
+    have hR : evalTreeB tag rem (p ++ [true]) = t2Id :=
       ih (p ++ [true]) fun q hq => by
         rw [List.append_assoc]; exact h (true :: q) (by simp; omega)
     simp [evalTreeB, h0, hL, hR, t2Comp_id_left]
@@ -1218,7 +1213,7 @@ private theorem foldr_t2Comp_append (xs ys : List (ℕ × ℕ × (Bool × Bool))
 `val_i` at `p₀ ++ natBitsBE len_i k_i` and `.none` at every proper prefix of those paths and every
 disjoint subtree, then `evalTreeB` at `p₀` computes the left-to-right `t2Comp` product of all
 `val_i`! -/
-private theorem evalTreeB_dyadic_fold (D H : ℕ) (tag : List Bool → TreeTag) :
+private theorem evalTreeB_dyadic_fold (H : ℕ) (tag : List Bool → TreeTag) :
     ∀ (rem : ℕ) (p₀ : List Bool) (prefixLen prefixK : ℕ)
       (items : List (ℕ × ℕ × (Bool × Bool))),
       H - prefixLen ≤ rem →
@@ -1231,19 +1226,19 @@ private theorem evalTreeB_dyadic_fold (D H : ℕ) (tag : List Bool → TreeTag) 
         ((items[i]'hi).2.1 + 1) * 2 ^ (H - (items[i]'hi).1) ≤
           (items[j]'hj).2.1 * 2 ^ (H - (items[j]'hj).1)) →
       (∀ it ∈ items,
-        evalTreeB D tag (rem - (it.1 - prefixLen))
+        evalTreeB tag (rem - (it.1 - prefixLen))
           (p₀ ++ natBitsBE (it.1 - prefixLen) (it.2.1 % 2 ^ (it.1 - prefixLen))) = it.2.2) →
       (∀ q : List Bool, q.length ≤ rem →
         (∀ it ∈ items, ¬ (natBitsBE (it.1 - prefixLen) (it.2.1 % 2 ^ (it.1 - prefixLen)) <+: q)) →
         tag (p₀ ++ q) = .none) →
-      evalTreeB D tag rem p₀ = items.foldr (fun it acc => t2Comp it.2.2 acc) t2Id := by
+      evalTreeB tag rem p₀ = items.foldr (fun it acc => t2Comp it.2.2 acc) t2Id := by
   intro rem p₀ prefixLen prefixK items hHrem hplen hpk hmem hord heval hnone
   induction hd : H - prefixLen generalizing rem p₀ prefixLen prefixK items with
   | zero =>
     obtain rfl : prefixLen = H := by omega
     cases items with
     | nil =>
-      exact evalTreeB_eq_id_of_none D tag rem p₀ fun q hq => hnone q hq (fun _ h => by cases h)
+      exact evalTreeB_eq_id_of_none tag rem p₀ fun q hq => hnone q hq (fun _ h => by cases h)
     | cons it rest =>
       have hlen1 : it.1 = prefixLen := by
         have := hmem it List.mem_cons_self
@@ -1283,7 +1278,7 @@ private theorem evalTreeB_dyadic_fold (D H : ℕ) (tag : List Bool → TreeTag) 
         (List.pairwise_iff_getElem (R := R)).mp
           (((List.pairwise_iff_getElem (R := R)).mpr hord).sublist (List.filter_sublist (p := p)))
       have hchild (b : Bool) :
-          evalTreeB D tag rem' (p₀ ++ [b]) =
+          evalTreeB tag rem' (p₀ ++ [b]) =
             (items.filter fun it => (!isLeft it) == b).foldr
               (fun it acc => t2Comp it.2.2 acc) t2Id := by
         refine ih rem' (p₀ ++ [b]) (prefixLen + 1) (2 * prefixK + b.toNat)
@@ -1600,18 +1595,19 @@ private theorem recEmbed_light_mem_of_path {arity : ℕ} {v : BitString arity}
 /-- **Main heavy-path dyadic tree evaluation theorem**: if `tag : List Bool → TreeTag` matches
 every `(p, t) ∈ recEmbed v F basePath` and assigns `.none` to every other path under `basePath` of
 relative depth `≤ rem`, then for any `rem ≥ 4 * Nat.log 2 F.tokens.length + 2`,
-`evalTreeB D tag rem basePath = t2Const (F.eval Boolean.interpretation v)`. -/
-theorem evalTreeB_recEmbed_eq_eval {arity : ℕ} (D : ℕ) (v : BitString arity)
-    (tag : List Bool → TreeTag) :
-    ∀ (m : ℕ) (F : Formula Boolean.signature arity) (rem : ℕ) (basePath : List Bool),
-      F.tokens.length = m →
-      4 * Nat.log 2 F.tokens.length + 2 ≤ rem →
-      (∀ e ∈ recEmbed v F basePath, tag e.1 = e.2) →
-      (∀ q : List Bool, q.length ≤ rem →
-        (∀ e ∈ recEmbed v F basePath, e.1 ≠ basePath ++ q) →
-        tag (basePath ++ q) = .none) →
-      evalTreeB D tag rem basePath = t2Const (F.eval Boolean.interpretation v) := by
-  intro m
+`evalTreeB tag rem basePath = t2Const (F.eval Boolean.interpretation v)`. -/
+theorem evalTreeB_recEmbed_eq_eval {arity : ℕ} (v : BitString arity)
+    (tag : List Bool → TreeTag) (F : Formula Boolean.signature arity)
+    (rem : ℕ) (basePath : List Bool)
+    (hrem : 4 * Nat.log 2 F.tokens.length + 2 ≤ rem)
+    (hmatch : ∀ e ∈ recEmbed v F basePath, tag e.1 = e.2)
+    (hnone : ∀ q : List Bool, q.length ≤ rem →
+      (∀ e ∈ recEmbed v F basePath, e.1 ≠ basePath ++ q) →
+      tag (basePath ++ q) = .none) :
+    evalTreeB tag rem basePath = t2Const (F.eval Boolean.interpretation v) := by
+  revert hrem hmatch hnone
+  obtain ⟨m, hm⟩ : ∃ m, F.tokens.length = m := ⟨_, rfl⟩
+  revert F rem basePath hm
   induction m using Nat.strong_induction_on with
   | ind m ih =>
     intro F rem basePath hm hrem hmatch hnone
@@ -1624,7 +1620,7 @@ theorem evalTreeB_recEmbed_eq_eval {arity : ℕ} (D : ℕ) (v : BitString arity)
       chain.map fun item =>
         let q := chainItemQ item
         (H - q, dyadicK (chainItemA item) q, chainItemT2 v item)
-    have hdyad := evalTreeB_dyadic_fold D H tag rem basePath 0 0 items
+    have hdyad := evalTreeB_dyadic_fold H tag rem basePath 0 0 items
       (by omega) (Nat.zero_le H) (by simp) ?_ ?_ ?_ ?_
     · rw [hdyad, List.foldr_map]
       exact foldr_t2Comp_heavyChain v F 0
@@ -1673,7 +1669,7 @@ theorem evalTreeB_recEmbed_eq_eval {arity : ℕ} (D : ℕ) (v : BitString arity)
         rcases Nat.exists_eq_succ_of_ne_zero
             (show rem - (H - Nat.log 2 light.tokens.length) ≠ 0 by dsimp only [H]; omega)
           with ⟨remL, hremL⟩
-        have hsub_eval : evalTreeB D tag remL (p ++ [false]) =
+        have hsub_eval : evalTreeB tag remL (p ++ [false]) =
             t2Const (light.eval Boolean.interpretation v) := by
           refine ih light.tokens.length (by omega) light remL (p ++ [false]) rfl
             (by dsimp only [H] at hremL; omega)
@@ -1691,7 +1687,7 @@ theorem evalTreeB_recEmbed_eq_eval {arity : ℕ} (D : ℕ) (v : BitString arity)
           have he_l := recEmbed_light_mem_of_path (hitem ▸ hmem) he_F (by
             simpa only [p, hitem, List.append_assoc, List.singleton_append] using he_eq)
           exact hnot_l e (by simpa only [p, hitem] using he_l) (hfull_eq.symm ▸ he_eq)
-        change evalTreeB D tag (rem - (H - Nat.log 2 light.tokens.length)) p = _
+        change evalTreeB tag (rem - (H - Nat.log 2 light.tokens.length)) p = _
         rw [hremL]
         cases isOr <;> simp only [evalTreeB, htag_p, chainItemTag, hsub_eval, t2Const, chainItemT2]
     · intro q hq hnp
@@ -1709,7 +1705,7 @@ theorem evalTreeB_recEmbed_eq_eval {arity : ℕ} (D : ℕ) (v : BitString arity)
 /-- Exact framed bit length of `encFormulaToken (.input i)`. -/
 @[expose] def inputPatLen (i : ℕ) : ℕ := 5 + 2 * Nat.size i
 
-/-- Bit `k` of `frame (encFormulaToken (.input i))` for `k < inputPatLen i`. -/
+/-- Bit `k` of `delimit (encFormulaToken (.input i))` for `k < inputPatLen i`. -/
 @[expose] def inputPatBit (i k : ℕ) : Bool :=
   if k = 0 then true
   else if k = 1 then false
@@ -2051,7 +2047,7 @@ private theorem exists_chunks_of_dfaEnd :
       refine ⟨c :: cs, List.cons_ne_nil _ _, ?_⟩
       rw [encList_cons, encBits_apply, ← hcs, ← hsplit]
 
-/-! ### Section 3: Flat non-recursive Boolean specification matching Layers 0–8 -/
+/-! ### Section 3: Flat Boolean specification matching Layers 0–8 -/
 
 /-- Input bit lookup `w[k]` with default `false` out of range. -/
 @[expose] def wBit {n : ℕ} (w : BitString n) (k : ℕ) : Bool :=
@@ -2065,7 +2061,7 @@ private theorem exists_chunks_of_dfaEnd :
 @[expose] def isTlen {n : ℕ} (w : BitString n) (t : ℕ) : Bool :=
   decide (2 * t < n) && allMarks w t && !(wBit w (2 * t))
 
-/-- Layer 0: `w` begins with a validly terminated outer `frame`. -/
+/-- Layer 0: `w` begins with a validly terminated outer `delimit` prefix. -/
 @[expose] def validOuter {n : ℕ} (w : BitString n) : Bool :=
   (List.range (innerLen n)).any (isTlen w)
 
@@ -2491,8 +2487,8 @@ private theorem exists_delimit_of_validOuter {n : ℕ} (w : BitString n) (hvo : 
     · rw [frame_getElem_odd T (by rw [List.length_ofFn]; omega), List.getElem_ofFn]
   rw [← hpre, List.take_append_drop]
 
-/-- Outer unframing characterization: `validOuter w = true` iff `List.ofFn w = frame T ++ v`
-for a unique `(T, v)`, with `isTlen w t = true ↔ t = T.length`, `inT w j = true ↔ j < T.length`,
+/-- Outer unframing characterization: `validOuter w = true` iff `List.ofFn w = delimit T ++ v`
+for some `(T, v)`, with `isTlen w t = true ↔ t = T.length`, `inT w j = true ↔ j < T.length`,
 `tBit w j = T.getD j false`, `ltArity w i = true ↔ i < v.length`, and
 `vBit w i = v.getD i false`. -/
 private theorem validOuter_spec {n : ℕ} (w : BitString n) :
@@ -2507,7 +2503,7 @@ private theorem validOuter_spec {n : ℕ} (w : BitString n) :
   ⟨⟨exists_delimit_of_validOuter w, fun ⟨T, v, hw⟩ => (validOuter_of_eq w T v hw).1⟩,
     validOuter_of_eq w⟩
 
-/-- Inner-frame token boundary characterization on `List.ofFn w = frame T ++ v` with
+/-- Inner-frame token boundary characterization on `List.ofFn w = delimit T ++ v` with
 `T = encList encBits chunks`: `isTokEnd w j` marks chunk ends, `isTokStart w j` marks chunk starts,
 and `tokIdx w (chunkOff chunks u) = u`. -/
 private def chunkOff (chunks : List (List Bool)) (u : ℕ) : ℕ :=
@@ -3018,7 +3014,7 @@ private theorem noNotTok_of_chunks {n : ℕ} (w : BitString n) (toks : List Form
       simp only [isNotAt, matchPatAt, Bool.and_eq_true] at hnot
       exact hst hnot.1.1.1
 
-/-- Exact compacted token extraction on `List.ofFn w = frame (encList encFormulaToken toks) ++ v`
+/-- Exact compacted token extraction on `List.ofFn w = delimit (encList encFormulaToken toks) ++ v`
 when all `.input i` tokens satisfy `i < v.length`. -/
 private theorem compacted_tokens_spec {n : ℕ} (w : BitString n)
     (toks : List FormulaToken) (v : List Bool)
@@ -3308,7 +3304,7 @@ private theorem exists_of_validSyntax {n : ℕ} (w : BitString n) (hvs : validSy
     rw [show u - 1 + 1 = u by omega] at h1
     omega
   obtain ⟨F, hF⟩ :=
-    exists_formula_of_balance toks.length toks rfl (by omega) htoks_var hbal_tot hbal_pre
+    exists_formula_of_balance toks htoks_var hbal_tot hbal_pre
   refine ⟨⟨v.length, F, fun i => v[i.val]'i.isLt⟩, ?_⟩
   rw [encFormulaValue_apply, encFormula_apply, hF, List.ofFn_getElem, hw_toks]
 
@@ -3348,14 +3344,7 @@ theorem noNotTok_eq_true_iff_isMonotone {n : ℕ} (w : BitString n)
     | not =>
       simp only [Formula.tokens, List.mem_cons, forall_eq_or_imp, ne_eq, not_true_eq_false,
         false_and, Formula.IsMonotone]
-    | and =>
-      have h0 := ih 0
-      have h1 := ih 1
-      simp only [Formula.tokens, List.mem_cons, List.mem_append, forall_eq_or_imp,
-        Formula.IsMonotone, ne_eq, reduceCtorEq, not_false_eq_true, true_and]
-      exact ⟨fun h => ⟨h0.mp fun t ht => h t (Or.inl ht), h1.mp fun t ht => h t (Or.inr ht)⟩,
-        fun ⟨ha, hb⟩ t ht => ht.elim (h0.mpr ha t) (h1.mpr hb t)⟩
-    | or =>
+    | and | or =>
       have h0 := ih 0
       have h1 := ih 1
       simp only [Formula.tokens, List.mem_cons, List.mem_append, forall_eq_or_imp,
@@ -3589,12 +3578,16 @@ private def instTokTag (x : FormulaValueInstance) (u : ℕ) : TreeTag :=
   | .and => .andLeft
   | .or => .orLeft
 
-/-- Uniqueness of paths in `recEmbed`: no two entries in `recEmbed v G bp` share the same path. -/
-theorem recEmbed_uniq {arity : ℕ} (v : BitString arity) :
-    ∀ (sz : ℕ) (G : Formula Boolean.signature arity) (bp : List Bool),
-      G.tokens.length = sz →
-      ∀ e1 ∈ recEmbed v G bp, ∀ e2 ∈ recEmbed v G bp, e1.1 = e2.1 → e1.2 = e2.2 := by
-  intro sz
+/-- Functional tag consistency of `recEmbed`: any two entries in `recEmbed v G bp` with the
+same tree path carry the same `TreeTag`. -/
+theorem recEmbed_uniq {arity : ℕ} (v : BitString arity)
+    (G : Formula Boolean.signature arity) (bp : List Bool)
+    (e1 : List Bool × TreeTag) (he1 : e1 ∈ recEmbed v G bp)
+    (e2 : List Bool × TreeTag) (he2 : e2 ∈ recEmbed v G bp)
+    (hpeq : e1.1 = e2.1) : e1.2 = e2.2 := by
+  revert e1 he1 e2 he2 hpeq
+  obtain ⟨sz, hsz⟩ : ∃ sz, G.tokens.length = sz := ⟨_, rfl⟩
+  revert G bp hsz
   induction sz using Nat.strong_induction_on with
   | ind sz ihu =>
     intro G bp hsz e1 he1 e2 he2 hpeq
@@ -3692,7 +3685,7 @@ private theorem ValidCtx.isEndTok_iff {n : ℕ} {w : BitString n} {x : FormulaVa
         c.balSum_eq (by omega) h1, slice_eq_subformulaAt_tokens x.formula hu] at h3
       have hb := (formula_tokens_balance (subformulaAt x.formula u)).1
       dsimp only [endTok] at h3; omega
-    refine ⟨hu, (UniformNCFormulaBalance.isEndTok_iff x.formula hu hue he_le_m).mpr
+    refine ⟨hu, (UniformNCFormulaBalance.isEndTok_iff x.formula hu).mpr
       ⟨?_, fun k huk hke => ?_⟩⟩
     · rwa [← c.balSum_eq hue.le he_le_m]
     · have h1 := hpre (k - u - 1) (by omega)
@@ -3703,7 +3696,7 @@ private theorem ValidCtx.isEndTok_iff {n : ℕ} {w : BitString n} {x : FormulaVa
       dsimp only [endTok]; have := fTokLen_pos (subformulaAt x.formula u)
       dsimp only [fTokLen] at this; omega
     have hle_m := endTok_le_length x.formula hu
-    have hsp := (UniformNCFormulaBalance.isEndTok_iff x.formula hu hpos_e hle_m).mp rfl
+    have hsp := (UniformNCFormulaBalance.isEndTok_iff x.formula hu).mp rfl
     have hmlt := c.hmlt
     refine ⟨⟨⟨hu, hpos_e, by omega⟩, ?_⟩, fun d hd => ?_⟩
     · rw [c.balSum_eq hpos_e.le hle_m]; exact hsp.1
@@ -5213,7 +5206,7 @@ private theorem nodeEvalB_root_eq_eval {n : ℕ} (w : BitString n) (x : FormulaV
     intro e he
     have hex : ∃ t, (e.1, t) ∈ recEmbed v F [] := ⟨e.2, he⟩
     simp only [flatTag, hex, ↓reduceDIte]
-    exact recEmbed_uniq v m F [] rfl (e.1, Classical.choose hex)
+    exact recEmbed_uniq v F [] (e.1, Classical.choose hex)
       (Classical.choose_spec hex) e he rfl
   have hflat_ex : ∀ p t, t ≠ .none → flatTag p = t → (p, t) ∈ recEmbed v F [] := by
     intro p t hne hft
@@ -5229,7 +5222,7 @@ private theorem nodeEvalB_root_eq_eval {n : ℕ} (w : BitString n) (x : FormulaV
     simp [flatTag, hnex]
   have htags_match := c.tags_match_flatTag flatTag hflat_mem hflat_ex hroot_u hroot_e
   have hnode_eq : ∀ lvl ≤ D, ∀ q < 2 ^ (D - lvl),
-      nodeEvalB w lvl q = evalTreeB D flatTag lvl (natBitsBE (D - lvl) q) := by
+      nodeEvalB w lvl q = evalTreeB flatTag lvl (natBitsBE (D - lvl) q) := by
     intro lvl
     induction lvl with
     | zero =>
@@ -5242,27 +5235,27 @@ private theorem nodeEvalB_root_eq_eval {n : ℕ} (w : BitString n) (x : FormulaV
       intro hlvl q hq
       have hd_eq : D - lvl = (D - (lvl + 1)) + 1 := by omega
       have hL_eq : nodeEvalB w lvl (2 * q) =
-          evalTreeB D flatTag lvl (natBitsBE (D - (lvl + 1)) q ++ [false]) := by
+          evalTreeB flatTag lvl (natBitsBE (D - (lvl + 1)) q ++ [false]) := by
         rw [← natBitsBE_succ_append (D - (lvl + 1)) q false, Bool.toNat_false, Nat.add_zero,
           ← hd_eq]
         exact ihl (by omega) (2 * q) (by rw [hd_eq, pow_succ']; omega)
       have hR_eq : nodeEvalB w lvl (2 * q + 1) =
-          evalTreeB D flatTag lvl (natBitsBE (D - (lvl + 1)) q ++ [true]) := by
+          evalTreeB flatTag lvl (natBitsBE (D - (lvl + 1)) q ++ [true]) := by
         rw [← natBitsBE_succ_append (D - (lvl + 1)) q true, Bool.toNat_true, ← hd_eq]
         exact ihl (by omega) (2 * q + 1) (by rw [hd_eq, pow_succ']; omega)
       have ⟨hc0, hc1, hnt', had', hor'⟩ := htags_match (D - (lvl + 1)) q
       dsimp only [D] at hc0 hc1 hnt' had' hor' hL_eq hR_eq
       simp only [nodeEvalB, evalTreeB, hL_eq, hR_eq, hc0, hc1, hnt', had', hor']
-      generalize evalTreeB (treeHeight n) flatTag lvl
+      generalize evalTreeB flatTag lvl
         (natBitsBE (treeHeight n - (lvl + 1)) q ++ [false]) = L
-      generalize evalTreeB (treeHeight n) flatTag lvl
+      generalize evalTreeB flatTag lvl
         (natBitsBE (treeHeight n - (lvl + 1)) q ++ [true]) = R
       cases flatTag (natBitsBE (treeHeight n - (lvl + 1)) q) <;>
         rcases L with ⟨L0, L1⟩ <;> rcases R with ⟨R0, R1⟩ <;>
         cases L0 <;> cases L1 <;> cases R0 <;> cases R1 <;> rfl
   have hroot := hnode_eq D le_rfl 0 (by simp)
   simp only [Nat.sub_self, natBitsBE, List.range_zero, List.map_nil] at hroot
-  rw [hroot, evalTreeB_recEmbed_eq_eval D v flatTag m F D [] rfl
+  rw [hroot, evalTreeB_recEmbed_eq_eval v flatTag F D []
     (by
       dsimp only [D, treeHeight]
       have : Nat.log 2 F.tokens.length ≤ logMaxToks n := log2_le_logMaxToks hmlt.le
