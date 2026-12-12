@@ -64,7 +64,7 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
 ## Main definitions
 
 * `Cslib.Crypto.PRF.pmac0TaggedWordValid`: the domain test for the inner wrapper.
-* `Cslib.Crypto.PRF.pmac0DigestReductionOn`: inner-table simulation with an explicit input.
+* `Cslib.Crypto.PRF.pmac0DigestReductionAt`: inner-table simulation at supplied parameters.
 * `Cslib.Crypto.PRF.pmac0DigestReduction`: the security-level specialization.
 * `Cslib.Crypto.PRF.pmac0OuterReduction`: the outer-oracle distinguisher.
 * `Cslib.Crypto.PRF.pmac0RealWordGame`: the real flat-word experiment with three private keys.
@@ -82,11 +82,11 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
   probability at most `1 / p + 1 / 2 ^ n` on distinct valid requests.
 * `Cslib.Crypto.PRF.isOraclePPTOn_pmac0DigestReductionOn` and
   `Cslib.Crypto.PRF.isOraclePPT_pmac0DigestReduction`: uniform strict oracle PPT.
-* `Cslib.Crypto.PRF.isQueryBounded_pmac0DigestReductionOn` and
+* `Cslib.Crypto.PRF.isQueryBounded_pmac0DigestReductionAt` and
   `Cslib.Crypto.PRF.isQueryBounded_pmac0DigestReduction`: at most `Q * ℓ` tagged calls.
 * `Cslib.Crypto.PRF.queriesSatisfy_pmac0DigestReduction`: preserve tagged request invariants.
 * `Cslib.Crypto.PRF.run_pmac0DigestReduction_randomFunctionOracle`: exact fixed-table simulation.
-* `Cslib.Crypto.PRF.runState_pmac0DigestReductionOn` and
+* `Cslib.Crypto.PRF.runState_pmac0DigestReductionAt` and
   `Cslib.Crypto.PRF.runState_pmac0DigestReduction`: simulation with shared inner oracle state.
 * `Cslib.Crypto.PRF.run_pmac0OuterReduction`: a shared lazy inner table and capped outer
   replies.
@@ -279,36 +279,30 @@ private def pmac0DigestHandler (p ℓ width digestWidth outWidth : ℕ)
       pmac0DigestQueries ℓ width digestWidth request.2
   else pure []
 
-/-- Simulate the PMAC0 oracle with an independent fair-bit outer key. The security level,
-public parameters and test are functions of the same input. Malformed messages give the
-empty reply without making digest queries. -/
-noncomputable def pmac0DigestReductionOn {α : Type}
-    (level p ℓ width digestWidth outWidth : α → ℕ)
-    (outer : List Bool → List Bool → List Bool)
-    (A : α → FunctionOracleComp Unit Bool) (input : α) :
+/-- Simulate the PMAC0 oracle at the supplied parameters with an independent fair-bit
+outer key of length `n`. Malformed messages return the empty reply without making
+digest queries. -/
+noncomputable def pmac0DigestReductionAt (n p ℓ width digestWidth outWidth : ℕ)
+    (outer : List Bool → List Bool → List Bool) (A : FunctionOracleComp Unit Bool) :
     FunctionOracleComp Unit Bool := do
-  let key ← ProbOracleComp.sample (BitString.sampleList (level input))
-  ProbOracleComp.simulate (pmac0DigestHandler (p input) (ℓ input) (width input) (digestWidth input)
-    (outWidth input) outer key) (A input)
+  let key ← ProbOracleComp.sample (BitString.sampleList n)
+  ProbOracleComp.simulate (pmac0DigestHandler p ℓ width digestWidth outWidth outer key) A
 
 /-- Specialize the PMAC0 digest reduction to parameters scheduled by security level. -/
 noncomputable def pmac0DigestReduction (p ℓ width digestWidth outWidth : ℕ → ℕ)
     (outer : List Bool → List Bool → List Bool) (A : OracleDistinguisher) : OracleDistinguisher :=
-  fun n aux => pmac0DigestReductionOn Prod.fst (fun x => p x.1) (fun x => ℓ x.1)
-    (fun x => width x.1) (fun x => digestWidth x.1) (fun x => outWidth x.1)
-    outer (fun x => A x.1 x.2) (n, aux)
+  fun n aux => pmac0DigestReductionAt n (p n) (ℓ n) (width n) (digestWidth n) (outWidth n)
+    outer (A n aux)
 
 /-- Each valid message causes at most the block cap in external calls. Sampling the outer
 key makes no external calls. -/
-theorem isQueryBounded_pmac0DigestReductionOn {α : Type}
-    (level p ℓ width digestWidth outWidth : α → ℕ) (outer : List Bool → List Bool → List Bool)
-    {A : α → FunctionOracleComp Unit Bool} {input : α} {Q : ℕ}
-    (hQ : (A input).IsQueryBounded Q) :
-    (pmac0DigestReductionOn level p ℓ width digestWidth outWidth outer A input).IsQueryBounded
-      (Q * ℓ input) := by
-  rw [pmac0DigestReductionOn, ← Nat.zero_add (Q * ℓ input)]
+theorem isQueryBounded_pmac0DigestReductionAt
+    (n p ℓ width digestWidth outWidth : ℕ) (outer : List Bool → List Bool → List Bool)
+    {A : FunctionOracleComp Unit Bool} {Q : ℕ} (hQ : A.IsQueryBounded Q) :
+    (pmac0DigestReductionAt n p ℓ width digestWidth outWidth outer A).IsQueryBounded (Q * ℓ) := by
+  rw [pmac0DigestReductionAt, ← Nat.zero_add (Q * ℓ)]
   refine (ProbOracleComp.IsQueryBounded.sample _).bind fun key => ?_
-  refine ProbOracleComp.isCostBounded_simulate (cost := fun _ => ℓ input) (fun request => ?_)
+  refine ProbOracleComp.isCostBounded_simulate (cost := fun _ => ℓ) (fun request => ?_)
     (hQ.mul_of_le fun q => by cases q <;> simp)
   unfold pmac0DigestHandler
   split_ifs
@@ -322,8 +316,8 @@ theorem isQueryBounded_pmac0DigestReduction
     {A : OracleDistinguisher} {n Q : ℕ} {aux : List Bool} (hQ : (A n aux).IsQueryBounded Q) :
     (pmac0DigestReduction p ℓ width digestWidth outWidth outer A n aux).IsQueryBounded
       (Q * ℓ n) :=
-  isQueryBounded_pmac0DigestReductionOn Prod.fst _ _ _ _ _ outer
-    (A := fun x => A x.1 x.2) (input := (n, aux)) hQ
+  isQueryBounded_pmac0DigestReductionAt n (p n) (ℓ n) (width n) (digestWidth n)
+    (outWidth n) outer hQ
 
 /-- A request property preserved by digest evaluation on valid words is preserved by
 the reduction on all adversary traces. -/
@@ -335,7 +329,7 @@ theorem queriesSatisfy_pmac0DigestReduction
         (fun q => valid q.2)) :
     (pmac0DigestReduction p ℓ width digestWidth outWidth outer A n aux).QueriesSatisfy
       (fun q => valid q.2) := by
-  rw [pmac0DigestReduction, pmac0DigestReductionOn]
+  rw [pmac0DigestReduction, pmac0DigestReductionAt]
   refine (ProbOracleComp.QueriesSatisfy.sample _).bind fun key => ?_
   refine ProbOracleComp.queriesSatisfy_simulate (fun request => ?_) _
   unfold pmac0DigestHandler
@@ -369,7 +363,8 @@ theorem isOraclePPTOn_pmac0DigestReductionOn {α : Type} {enc : α ↪ List Bool
       (encProd encBits encBits) encBits)
     {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn enc encBool A) :
     IsOraclePPTOn enc encBool
-      (pmac0DigestReductionOn level p ℓ width digestWidth outWidth outer A) := by
+      (fun input => pmac0DigestReductionAt (level input) (p input) (ℓ input) (width input)
+        (digestWidth input) (outWidth input) outer (A input)) := by
   have hhandler :
       IsOraclePPTOn (encProd (encDigestCaller α enc) (encProd (encFinEnum Unit) encBits)) encBits
       (fun x => pmac0DigestHandler (p x.1.input) (ℓ x.1.input) (width x.1.input)
@@ -388,7 +383,7 @@ theorem isOraclePPTOn_pmac0DigestReductionOn {α : Type} {enc : α ↪ List Bool
       (prepare := fun c : DigestCaller α => c.input) (by realize_ppt) hhandler
   have _ := hsim.preprocess (input := encProd enc encBits)
     (prepare := fun pair : α × List Bool => (⟨pair.1, pair.2⟩ : DigestCaller α)) (by realize_ppt)
-  realize_ppt [pmac0DigestReductionOn]
+  realize_ppt [pmac0DigestReductionAt]
 
 /-- Polynomial-time schedules, a polynomial-time outer evaluator and a strict oracle-PPT
 test give a strict oracle-PPT reduction, including against arbitrary inner reply lengths. -/
@@ -415,7 +410,7 @@ theorem run_pmac0DigestReduction_take_reply (p ℓ width digestWidth outWidth : 
         (fun q => pure ((table q.2).take (digestWidth n))) =
       (pmac0DigestReduction p ℓ width digestWidth outWidth outer A n aux).run
         (fun q => pure (table q.2)) := by
-  simp only [pmac0DigestReduction, pmac0DigestReductionOn, ProbOracleComp.run_bind,
+  simp only [pmac0DigestReduction, pmac0DigestReductionAt, ProbOracleComp.run_bind,
     ProbOracleComp.run_sample, ProbOracleComp.run_simulate]
   congr 1 with key
   congr 1 with request
@@ -435,7 +430,7 @@ theorem run_pmac0DigestReduction_randomFunctionOracle (p ℓ width digestWidth o
       (A n aux).run fun q => pure (if pmac0MessageWordValid (p n) (ℓ n) (width n) q.2 then
         (outer key (List.ofFn (pmac0DigestFromTable (ℓ n) (width n) table q.2))).take (outWidth n)
         else [])) := by
-  simp only [pmac0DigestReduction, pmac0DigestReductionOn, ProbOracleComp.run_bind,
+  simp only [pmac0DigestReduction, pmac0DigestReductionAt, ProbOracleComp.run_bind,
     ProbOracleComp.run_sample, ProbOracleComp.run_simulate]
   congr 1 with key
   congr 1 with request
@@ -444,39 +439,34 @@ theorem run_pmac0DigestReduction_randomFunctionOracle (p ℓ width digestWidth o
   · simp [run_pmac0DigestQueries_randomFunctionOracle table, prfOracle]
   · exact ProbOracleComp.run_pure _ _
 
-/-- The same encoded input supplies the test, the key width and the guards. The inner
-oracle shares its state across all valid message queries. -/
-theorem runState_pmac0DigestReductionOn {α σ : Type}
-    (level p ℓ width digestWidth outWidth : α → ℕ)
-    (outer : List Bool → List Bool → List Bool) (A : α → FunctionOracleComp Unit Bool) (input : α)
+/-- The inner oracle shares its state across all valid message queries. -/
+theorem runState_pmac0DigestReductionAt {σ : Type}
+    (n p ℓ width digestWidth outWidth : ℕ)
+    (outer : List Bool → List Bool → List Bool) (A : FunctionOracleComp Unit Bool)
     (oracle : Unit × List Bool → StateT σ ProbComp (List Bool)) :
-    (pmac0DigestReductionOn level p ℓ width digestWidth outWidth outer A input).runState oracle =
+    (pmac0DigestReductionAt n p ℓ width digestWidth outWidth outer A).runState oracle =
     (do
-      let key ← StateT.lift (BitString.sampleList (level input))
-      (A input).runState fun request =>
-        if pmac0MessageWordValid (p input) (ℓ input) (width input) request.2 then
-          (fun digest => (prfOracle outer (digestWidth input) key digest).take (outWidth input)) <$>
-            ProbOracleComp.runState
-              (pmac0DigestQueries (ℓ input) (width input) (digestWidth input) request.2) oracle
+      let key ← StateT.lift (BitString.sampleList n)
+      A.runState fun request =>
+        if pmac0MessageWordValid p ℓ width request.2 then
+          (fun digest => (prfOracle outer digestWidth key digest).take outWidth) <$>
+            (pmac0DigestQueries ℓ width digestWidth request.2).runState oracle
         else pure []) := by
   have hstep (key : List Bool) (request : Unit × List Bool) :
-      (pmac0DigestHandler (p input) (ℓ input) (width input) (digestWidth input) (outWidth input)
-        outer key request).runState oracle =
-      if pmac0MessageWordValid (p input) (ℓ input) (width input) request.2 then
-        (fun digest => (prfOracle outer (digestWidth input) key digest).take (outWidth input)) <$>
-          (pmac0DigestQueries (ℓ input) (width input) (digestWidth input) request.2).runState oracle
+      (pmac0DigestHandler p ℓ width digestWidth outWidth outer key request).runState oracle =
+      if pmac0MessageWordValid p ℓ width request.2 then
+        (fun digest => (prfOracle outer digestWidth key digest).take outWidth) <$>
+          (pmac0DigestQueries ℓ width digestWidth request.2).runState oracle
       else pure [] := by
     unfold pmac0DigestHandler
     split_ifs
     · exact ProbOracleComp.runState_map _ _ _
     · rfl
-  simp only [pmac0DigestReductionOn, ProbOracleComp.runState_bind, ProbOracleComp.runState_sample]
+  simp only [pmac0DigestReductionAt, ProbOracleComp.runState_bind, ProbOracleComp.runState_sample]
   congr 1 with key
   rw [show (ProbOracleComp.simulate
-      (pmac0DigestHandler (p input) (ℓ input) (width input) (digestWidth input) (outWidth input)
-        outer key) (A input)).runState oracle =
-      (A input).runState (fun q => (pmac0DigestHandler
-        (p input) (ℓ input) (width input) (digestWidth input) (outWidth input)
+      (pmac0DigestHandler p ℓ width digestWidth outWidth outer key) A).runState oracle =
+      A.runState (fun q => (pmac0DigestHandler p ℓ width digestWidth outWidth
         outer key q).runState oracle) from ProbOracleComp.interpret_simulate ..]
   simp only [hstep]
 
@@ -490,9 +480,8 @@ theorem runState_pmac0DigestReduction {σ : Type} (p ℓ width digestWidth outWi
         then (fun digest => (prfOracle outer (digestWidth n) key digest).take (outWidth n)) <$>
           (pmac0DigestQueries (ℓ n) (width n) (digestWidth n) request.2).runState oracle
         else pure []) :=
-  runState_pmac0DigestReductionOn Prod.fst (fun x => p x.1) (fun x => ℓ x.1)
-    (fun x => width x.1) (fun x => digestWidth x.1) (fun x => outWidth x.1)
-    outer (fun x => A x.1 x.2) (n, aux) oracle
+  runState_pmac0DigestReductionAt n (p n) (ℓ n) (width n) (digestWidth n) (outWidth n)
+    outer (A n aux) oracle
 
 end
 
@@ -889,7 +878,8 @@ theorem withSetup_realInner_eq_pmac0RealWordGame {α : Type}
     Game.withSetup setup (fun input => do
       let maskKey ← BitString.sampleList (pmac0MaskKeyWidth (p input) n)
       let innerKey ← BitString.sampleList n
-      (pmac0DigestReductionOn (fun _ => n) p ℓ width digestWidth outWidth outer A input).run
+      (pmac0DigestReductionAt n (p input) (ℓ input) (width input) (digestWidth input)
+        (outWidth input) outer (A input)).run
         fun req => pure (if pmac0TaggedWordValid (p input) (ℓ input) (width input) req.2 then
           hashThenPRF (pmac0MaskWordHash (fun _ => p input) (fun _ => ℓ input)
             (fun _ => width input) n) inner (maskKey, innerKey) req.2 else [])) =
@@ -899,7 +889,7 @@ theorem withSetup_realInner_eq_pmac0RealWordGame {α : Type}
         (fun _ _ => A input) n) := by
   unfold Game.withSetup
   refine PMF.bind_congr_on_support _ _ _ fun input hinput => ?_
-  simpa only [hashThenPRFWordRealGame, pmac0DigestReduction, pmac0DigestReductionOn] using
+  simpa only [hashThenPRFWordRealGame, pmac0DigestReduction] using
     eval_hashThenPRFWordRealGame_pmac0DigestReduction
       (p := fun _ => p input) (ℓ := fun _ => ℓ input) (width := fun _ => width input)
       (digestWidth := fun _ => digestWidth input) (outWidth := fun _ => outWidth input)
@@ -969,7 +959,8 @@ theorem withSetup_idealInner_eq_realOuter {α : Type}
       Prod.fst <$> hashThenPRFWordIdealRun (fun _ => digestWidth input)
         (fun _ => pmac0TaggedWordValid (p input) (ℓ input) (width input))
         (fun _ _ =>
-          pmac0DigestReductionOn (fun _ => n) p ℓ width digestWidth outWidth outer A input)
+          pmac0DigestReductionAt n (p input) (ℓ input) (width input) (digestWidth input)
+            (outWidth input) outer (A input))
         (n, [])) =
     Game.withSetup setup (fun input =>
       prfRealGame (fun _ => digestWidth input) outer
@@ -977,8 +968,7 @@ theorem withSetup_idealInner_eq_realOuter {α : Type}
           (fun _ => digestWidth input) (fun _ => outWidth input) (fun _ _ => A input)) n) := by
   unfold Game.withSetup
   refine PMF.bind_congr_on_support _ _ _ fun input _ => ?_
-  simpa only [ProbComp.eval_map, hashThenPRFWordIdealRun, pmac0DigestReduction,
-    pmac0DigestReductionOn] using
+  simpa only [ProbComp.eval_map, hashThenPRFWordIdealRun, pmac0DigestReduction] using
     (eval_prfRealGame_pmac0OuterReduction (fun _ => p input) (fun _ => ℓ input)
       (fun _ => width input) (fun _ => digestWidth input) (fun _ => outWidth input)
       outer (fun _ _ => A input) n).symm
