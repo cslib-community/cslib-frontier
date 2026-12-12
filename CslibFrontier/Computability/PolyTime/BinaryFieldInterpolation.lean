@@ -143,9 +143,7 @@ theorem length_evalCoefficientWords (tail : List Bool) (coefficients : List (Lis
     (point : List Bool) :
     (evalCoefficientWords tail coefficients point).length = tail.length := by
   rw [evalCoefficientWords, List.length_map, GaloisRingArith.peval, FieldOps.peval]
-  cases coefficients with
-  | nil => simp [GaloisRingArith.galoisOps]
-  | cons a cs => simp [GaloisRingArith.galoisOps]
+  cases coefficients <;> simp [GaloisRingArith.galoisOps]
 
 /-- Decoding the Horner output gives evaluation of the coefficient-list polynomial at the
 decoded point. The quotient law also holds for reducible moduli. -/

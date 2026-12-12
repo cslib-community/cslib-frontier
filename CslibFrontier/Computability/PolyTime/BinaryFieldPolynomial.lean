@@ -35,8 +35,6 @@ See #12028 for the underlying affine verifier.
   time in the explicit table, term list and variable words.
 * `Cslib.BinaryField.polynomialOfTerms_ofCoefficients`: converting constant-first coefficients
   to terms represents the corresponding polynomial in one chosen variable.
-* `Cslib.BinaryField.PolynomialTerm.length_ofCoefficients`, `Cslib.BinaryField.length_mulTerms`:
-  converting coefficients preserves term count and multiplying term lists takes the product count.
 * `Cslib.BinaryField.polynomialOfTerms_mulTerms`: multiplying two lists of terms represents the
   product in the same basis.
 -/
@@ -73,13 +71,9 @@ the coordinate words at its factor indices. Out-of-range variable indices evalua
 theorem length_evalWord (table : List (List (List Bool))) (values : List (List Bool))
     (term : PolynomialTerm) : (evalWord table values term).length = table.length := by
   unfold evalWord
-  have hstep (acc : List Bool) (factors : List ℕ) (hacc : acc.length = table.length) :
-      (factors.foldl (fun acc i => fieldMul table acc (values.getD i [])) acc).length =
-        table.length := by
-    induction factors generalizing acc with
-    | nil => exact hacc
-    | cons _ rest ih => exact ih _ (length_fieldMul _ _ _)
-  exact hstep _ _ (length_listXor _ _)
+  apply List.foldlRecOn (motive := fun acc : List Bool => acc.length = table.length)
+  · exact length_listXor _ _
+  · exact fun _ _ _ _ => length_fieldMul _ _ _
 
 private theorem polyTime_evalWord {α : Type} {input : α ↪ List Bool}
     {table : α → List (List (List Bool))} {values : α → List (List Bool)}
@@ -156,24 +150,6 @@ theorem PolynomialTerm.length_ofCoefficients (index : ℕ) (coefficients : List 
     (PolynomialTerm.ofCoefficients index coefficients).length = coefficients.length := by
   simp [PolynomialTerm.ofCoefficients]
 
-/-- Reading `PolynomialTerm.ofCoefficients` at `degree` pairs `coefficients[degree]?` with
-`degree` copies of `index`. -/
-theorem PolynomialTerm.getElem?_ofCoefficients (index : ℕ) (coefficients : List (List Bool))
-    (degree : ℕ) :
-    (PolynomialTerm.ofCoefficients index coefficients)[degree]? =
-      coefficients[degree]?.map fun coefficient => ⟨coefficient, List.replicate degree index⟩ := by
-  simp [PolynomialTerm.ofCoefficients, Function.comp_def]
-
-/-- A term belongs to `PolynomialTerm.ofCoefficients index coefficients` iff it pairs some
-entry `coefficients[degree]` with `degree` copies of `index`. -/
-theorem PolynomialTerm.mem_ofCoefficients_iff {index : ℕ} {coefficients : List (List Bool)}
-    {term : PolynomialTerm} :
-    term ∈ PolynomialTerm.ofCoefficients index coefficients ↔
-      ∃ (degree : ℕ) (hd : degree < coefficients.length),
-        term = ⟨coefficients[degree], List.replicate degree index⟩ := by
-  simp only [List.mem_iff_getElem, PolynomialTerm.ofCoefficients, List.length_map,
-    List.length_zipIdx, List.getElem_map, List.getElem_zipIdx, Nat.zero_add, eq_comm]
-
 /-- The converted terms represent the coefficient-list polynomial in the chosen variable. -/
 theorem polynomialOfTerms_ofCoefficients {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
     (B : Basis (Fin n) (ZMod 2) F) (index : ℕ) (coefficients : List (List Bool)) :
@@ -227,15 +203,6 @@ theorem length_coefficient_of_mem_mulTerms {table : List (List (List Bool))}
   simp only [mulTerms, List.mem_flatMap, List.mem_map] at hterm
   obtain ⟨_, _, _, _, rfl⟩ := hterm
   exact length_fieldMul _ _ _
-
-/-- A term belongs to `mulTerms table left right` iff it multiplies the coefficient words and
-concatenates the factor indices of some pair of terms from `left` and `right`. -/
-theorem mem_mulTerms_iff {table : List (List (List Bool))} {left right : List PolynomialTerm}
-    {term : PolynomialTerm} :
-    term ∈ mulTerms table left right ↔
-      ∃ a ∈ left, ∃ b ∈ right,
-        term = ⟨fieldMul table a.coefficient b.coefficient, a.factors ++ b.factors⟩ := by
-  simp [mulTerms, eq_comm]
 
 /-- In the basis represented by the table, the output represents the product of the inputs. -/
 theorem polynomialOfTerms_mulTerms {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
