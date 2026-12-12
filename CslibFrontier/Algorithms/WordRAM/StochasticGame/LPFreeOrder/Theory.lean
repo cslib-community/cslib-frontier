@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.MarkovChain
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.Determinacy
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.PermAttractor
+public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.PermEval
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.Exactness
 
 /-!
@@ -43,21 +44,22 @@ characterization.
    determinacy (`SimpleStochasticGame.exists_gameValue`), and Bellman optimality
    (`SimpleStochasticGame.isGameValue_bellmanOp`).
 5. `Theory.PermAttractor`: nested random-cut MAX-attractors (`SimpleStochasticGame.permAttr`,
-   `SimpleStochasticGame.permRank`), induced strategies, active reduced chain
+   `SimpleStochasticGame.permRank`), induced strategies, and attractor witnesses
+   (`SimpleStochasticGame.IsAttrWitness`).
+6. `Theory.PermEval`: active reduced chain
    (`SimpleStochasticGame.permActiveMatrix_isHalfAvgAbsorbing`), Bareiss permutation valuation
-   (`SimpleStochasticGame.evalPerm`), attractor witnesses (`SimpleStochasticGame.IsAttrWitness`),
-   and `SimpleStochasticGame.evalPerm_eq_chainVal_of_attrWitness`.
-6. `Theory.Exactness`: trap-augmented soundness and completeness for general non-stopping SSGs
+   (`SimpleStochasticGame.evalPerm`), and
+   `SimpleStochasticGame.evalPerm_eq_chainVal_of_attrWitness`.
+7. `Theory.Exactness`: trap-augmented soundness and completeness for general non-stopping SSGs
    (`SimpleStochasticGame.lpFree_trapAugmented_sound_and_complete`), plain monotonicity
    equivalence on stopping SSGs (`SimpleStochasticGame.lpFree_exact_iff_stopping`), and
    strategy-parametric completeness (`SimpleStochasticGame.exists_perm_complete_for_attrWitness`).
 
 ## Implementation notes
 
-* The theory is factored into six cohesive submodules (`Basic`, `BareissMMatrix`, `MarkovChain`,
-  `Determinacy`, `PermAttractor`, `Exactness`) along its dependency DAG, with this file serving
-  solely as a public re-export umbrella for downstream Word-RAM implementations (`Program`,
-  `Bareiss`).
+* The theory is factored into seven cohesive submodules (`Basic`, `BareissMMatrix`, `MarkovChain`,
+  `Determinacy`, `PermAttractor`, `PermEval`, `Exactness`) along its dependency DAG, with this
+  file serving solely as a public re-export umbrella.
 
 ## References
 

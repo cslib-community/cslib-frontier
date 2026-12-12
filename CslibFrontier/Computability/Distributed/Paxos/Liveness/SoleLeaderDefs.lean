@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Distributed.Paxos.Basic
+public import CslibFrontier.Computability.Distributed.Paxos.Defs
 public import Cslib.Foundations.Semantics.LTS.OmegaExecution
 
 /-!
