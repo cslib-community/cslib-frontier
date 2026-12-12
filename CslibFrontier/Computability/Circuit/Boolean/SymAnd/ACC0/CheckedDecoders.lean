@@ -149,9 +149,9 @@ theorem exists_checkedDecoderFamily (m d : ℕ)
   refine ⟨delimit u ++ List.replicate (ℓ - (delimit u).length) false, ?_, ?_⟩
   · simp only [List.length_append, List.length_replicate]
     omega
-  · have hdec : decodeExtWitness (d + 1) (J x + W x + a x)
+  · have hdec : Unbounded.decodeExtCircuit (d + 1) (J x + W x + a x) 1
         (delimit u ++ List.replicate (ℓ - (delimit u).length) false) = some G :=
-      decodeExtWitness_delimit_append G hGd _
+      Unbounded.decodeExtCircuit_delimit_append G hGd _
     refine checkCircuit_not_mem m hI (d + 1) x _ fun z => ?_
     rw [guessed, hdec, Option.getD_some, hGeval]
 
