@@ -11,12 +11,12 @@ public import CslibFrontier.Crypto.Computational.BonehFranklinIBE.Scheme
 public import CslibFrontier.Crypto.Computational.DiscreteLog.CanonicalMembership
 public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
-public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Languages.Probabilistic.Memoize.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Terminal

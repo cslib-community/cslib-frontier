@@ -7842,6 +7842,7 @@ public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.MutualPr
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.DeterministicTransitiveClosure
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.LongTime
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Extremizers
+public import CslibFrontier.Languages.Probabilistic.Memoize.CloseTo
 public import CslibFrontier.Logics.Polymorphism.BooleanClone
 public import CslibFrontier.Crypto.Computational.OkamotoUchiyama
 public import CslibFrontier.DataStructure.KServer.LowerBound
