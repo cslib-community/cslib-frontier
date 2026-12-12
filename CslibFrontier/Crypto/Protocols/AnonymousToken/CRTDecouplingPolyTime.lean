@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Computational.Commitment.Basic
@@ -19,8 +18,9 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTim
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Foundations.Data.BitString.List.ZModTwo
-public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.Memoize
+public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
@@ -238,7 +238,7 @@ attribute [fun_prop] encWordH5Query_iv_polyTime encWordH5Query_gate_polyTime
 abbrev WordH5Cache : Type := List (WordH5Query × List Bool)
 
 /-- Framed memoization-cache encoding for `WordH5Cache`. -/
-abbrev encWordH5Cache : WordH5Cache ↪ List Bool :=
+private abbrev encWordH5Cache : WordH5Cache ↪ List Bool :=
   encMemoCache encWordH5Query encBits
 
 /-- Two-stage state saved across `badH5HidingReductionWord`. -/
@@ -256,7 +256,7 @@ in unary `encUnary`, `active` as `encBool`). -/
 enc_structure encWordBadH5HidingState : WordBadH5HidingState where
   ck : encBits, jStar : encUnary, active : encBool
 
-attribute [local fun_prop] encWordBadH5HidingState_ck_polyTime
+attribute [fun_prop] encWordBadH5HidingState_ck_polyTime
   encWordBadH5HidingState_jStar_polyTime encWordBadH5HidingState_active_polyTime
   encWordBadH5HidingState_mk_polyTime
 
@@ -385,7 +385,7 @@ end WordG85Setup
   label := BitString.listRow lam 0 q.label
 
 /-- Lazy word-level `H5` oracle handler using `Cslib.memoize` over `WordH5Cache`. -/
-@[expose] noncomputable def lazyH5HandlerWord (ivLen nMult nMask lam : ℕ)
+@[expose] noncomputable def lazyH5HandlerWord (ivLen nMult lam nMask : ℕ)
     (req : Unit × List Bool) (cache : WordH5Cache) : ProbComp (List Bool × WordH5Cache) :=
   let q := wordH5QueryDecoder.decode req.2
   if q.gate < nMult then
@@ -406,7 +406,7 @@ structure WordBadH5Args where
   cStar : List Bool
 
 /-- Framed encoding of `WordBadH5Args`. -/
-enc_structure encWordBadH5Args : WordBadH5Args where
+private enc_structure encWordBadH5Args : WordBadH5Args where
   n : encUnary, ck : encBits, jStar : encUnary, cStar : encBits
 
 /-- Outcome of running a word adversary against the lazy-`H5` challenge setup. -/
@@ -419,7 +419,7 @@ structure WordBadH5Result where
   cache : WordH5Cache
 
 /-- Framed encoding of `WordBadH5Result`. -/
-enc_structure encWordBadH5Result : WordBadH5Result where
+private enc_structure encWordBadH5Result : WordBadH5Result where
   ivStar : encBits, dStar : encBits, cache : encWordH5Cache
 
 attribute [local fun_prop] encWordBadH5Args_n_polyTime encWordBadH5Args_ck_polyTime
@@ -427,7 +427,8 @@ attribute [local fun_prop] encWordBadH5Args_n_polyTime encWordBadH5Args_ck_polyT
   encWordBadH5Result_ivStar_polyTime encWordBadH5Result_dStar_polyTime
   encWordBadH5Result_cache_polyTime encWordBadH5Result_mk_polyTime
 
-/-- Predicate testing whether cached `H5` query `q` opens `cStar` to `m0`. -/
+/-- Predicate testing whether cached `H5` query `q` matches `ivStar` and opens `cStar` to `m0`
+(assuming `lazyH5HandlerWord` already filtered `q.gate < setup.nMult n` before caching). -/
 @[expose] def badH5WordPred (setup : WordG85Setup) (n : ℕ) (ck : List Bool) (jStar : ℕ)
     (ivStar dStar : List Bool) (m0 : CommitMsg (List Bool) (List Bool)) (cStar : List Bool)
     (q : WordH5Query) : Bool :=
@@ -436,7 +437,8 @@ attribute [local fun_prop] encWordBadH5Args_n_polyTime encWordBadH5Args_ck_polyT
   decide (q.iv = ivStar) && decide (setup.Com.eval n ck (encCommitMsg m0) candOpen = cStar)
 
 /-- Execute word adversary `adv` on a `qTok`-token input with challenge commitment `a.cStar` at
-slot `a.jStar`, returning `(ivStar, dStar, cache)`. -/
+total slot index `a.jStar` (intended `a.jStar < setup.qTok a.n`; defaults `ivStar` and `dStar` to
+`[]` out of range), returning `(ivStar, dStar, cache)`. -/
 @[expose] noncomputable def runBadH5WordWithChallenge (setup : WordG85Setup)
     (adv : WordCRTAdversary) (a : WordBadH5Args) : ProbComp WordBadH5Result := do
   let q := setup.qTok a.n
@@ -453,7 +455,7 @@ slot `a.jStar`, returning `(ivStar, dStar, cache)`. -/
     ⟨c, ivs.getD j [], ds.getD j [], cmults.getD j []⟩
   let runRes ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-      (lazyH5HandlerWord (setup.ivLen a.n) (setup.nMult a.n) (setup.nMask a.n) lam))
+      (lazyH5HandlerWord (setup.ivLen a.n) (setup.nMult a.n) lam (setup.nMask a.n)))
     (adv a.n (encWordCRTInput ⟨a.ck, tokens⟩))).run []
   return ⟨ivs.getD a.jStar [], ds.getD a.jStar [], runRes.2⟩
 
@@ -534,9 +536,9 @@ attribute [local fun_prop] computableInPolyTime_msgs_comp computableInPolyTime_b
   computableInPolyTime_bumpBal WordG85Setup.nMult_polyTime WordG85Setup.lam_polyTime
   WordG85Setup.nMask_polyTime WordG85Setup.qTok_polyTime WordG85Setup.ivLen_polyTime
 
-private theorem lazyH5HandlerWord_growth (ivLen nMult nMask lam : ℕ)
+private theorem lazyH5HandlerWord_growth (ivLen nMult lam nMask : ℕ)
     (req : Unit × List Bool) (cache : WordH5Cache) {res : List Bool × WordH5Cache}
-    (hmem : res ∈ (ProbComp.eval (lazyH5HandlerWord ivLen nMult nMask lam req cache)).support) :
+    (hmem : res ∈ (ProbComp.eval (lazyH5HandlerWord ivLen nMult lam nMask req cache)).support) :
     (encWordH5Cache res.2).length ≤
       (encWordH5Cache cache).length + (8 * ivLen + 8 * nMult + 4 * lam + 2 * nMask + 15) := by
   dsimp only [lazyH5HandlerWord] at hmem
@@ -563,7 +565,7 @@ private theorem isPPTOn_runLazyH5 (setup : WordG85Setup) (adv : WordCRTAdversary
       (OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
           (lazyH5HandlerWord (setup.ivLen c.1) (setup.nMult c.1)
-            (setup.nMask c.1) (setup.lam c.1)))
+            (setup.lam c.1) (setup.nMask c.1)))
         (adv c.1 (encWordCRTInput c.2))).run []) :=
   hadv.run_interpret_preprocess_of_bounded_growth (operationEncoding := encUnit)
     (prepare := fun c : ℕ × WordCRTInput => (c.1, encWordCRTInput c.2))
@@ -691,7 +693,7 @@ private theorem canonicalH5Cache_step {ivLen nMult nMask lam : ℕ}
     {req : Unit × List Bool} {cache : WordH5Cache}
     (hinv : CanonicalH5Cache ivLen nMult nMask lam cache)
     {res : List Bool × WordH5Cache}
-    (hmem : res ∈ (ProbComp.eval (lazyH5HandlerWord ivLen nMult nMask lam req cache)).support) :
+    (hmem : res ∈ (ProbComp.eval (lazyH5HandlerWord ivLen nMult lam nMask req cache)).support) :
     CanonicalH5Cache ivLen nMult nMask lam res.2 := by
   dsimp only [lazyH5HandlerWord] at hmem
   by_cases hlt : (wordH5QueryDecoder.decode req.2).gate < nMult
@@ -710,7 +712,7 @@ private theorem canonicalH5Cache_step {ivLen nMult nMask lam : ℕ}
 private theorem lazyH5HandlerWord_step_sim {ivLen nMult lam nMask : ℕ}
     (req : Unit × List Bool) (cache : WordH5Cache)
     (hinv : CanonicalH5Cache ivLen nMult nMask lam cache) :
-    (ProbComp.eval (lazyH5HandlerWord ivLen nMult nMask lam req cache)).map
+    (ProbComp.eval (lazyH5HandlerWord ivLen nMult lam nMask req cache)).map
         (fun x => (x.1, repH5Cache ivLen nMult lam nMask x.2)) =
       ProbOracleComp.runWith
         (Cslib.memoize fun _ => PMF.uniformOfFintype (Fin nMask → ZMod 2))
@@ -750,7 +752,7 @@ private theorem eval_lazyH5_run_eq {ivLen nMult lam nMask : ℕ}
     (prog : FunctionOracleComp Unit Bool) :
     (ProbComp.eval ((OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-          (lazyH5HandlerWord ivLen nMult nMask lam)) prog).run [])).map
+          (lazyH5HandlerWord ivLen nMult lam nMask)) prog).run [])).map
         (fun res => (res.1, repH5Cache ivLen nMult lam nMask res.2)) =
       ProbOracleComp.runWith
         (Cslib.memoize fun _ => PMF.uniformOfFintype (Fin nMask → ZMod 2))
@@ -769,7 +771,7 @@ private theorem eval_lazyH5_run_eq {ivLen nMult lam nMask : ℕ}
     | inr req => rfl
   rw [hrhs]
   exact ProbOracleComp.runWith_map_state_of_invariant
-    (fun req s => ProbComp.eval (lazyH5HandlerWord ivLen nMult nMask lam req s)) _
+    (fun req s => ProbComp.eval (lazyH5HandlerWord ivLen nMult lam nMask req s)) _
     (repH5Cache ivLen nMult lam nMask) (CanonicalH5Cache ivLen nMult nMask lam)
     (fun _ _ hs _ _ hm => canonicalH5Cache_step hs hm)
     (fun req s hs => lazyH5HandlerWord_step_sim req s hs)
@@ -816,7 +818,7 @@ private theorem eval_lazyH5_any_eq_eager_log (setup : WordG85Setup) (adv : WordC
     (ProbComp.eval ((OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
           (lazyH5HandlerWord (setup.ivLen n) (setup.nMult n)
-            (setup.nMask n) (setup.lam n)))
+            (setup.lam n) (setup.nMask n)))
         (adv n (encWordCRTInput ⟨ck, List.ofFn fun j =>
           ⟨(tok j).com, List.ofFn (tok j).iv, zmodToBits (tok j).d,
             List.ofFn fun e => zmodToBits ((tok j).cmult e)⟩⟩))).run [])).map
@@ -952,7 +954,8 @@ private theorem eval_runBadH5WordWithChallenge_any_eq (setup : WordG85Setup)
     eval_lazyH5_any_eq_eager_log setup adv n ck jStar (hivLen jStar) (d jStar) cStar tok
 
 /-- Slot-`jStar` lazy-`H5` hiding/binding experiment for `badH5HidingReductionWord` and
-`badH5BindingReductionWord`. -/
+`badH5BindingReductionWord` (total in `jStar : ℕ`, intended for `jStar < setup.qTok n`,
+defaulting `ivStar` and `dStar` to `[]` out of range). -/
 @[expose] noncomputable def badH5HideSlotGame (setup : WordG85Setup) (adv : WordCRTAdversary)
     (n : ℕ) (bHide : Bool) (jStar : ℕ) : Game := do
   let ck ← ProbComp.eval (setup.Com.keyGen n)
@@ -962,8 +965,7 @@ private theorem eval_runBadH5WordWithChallenge_any_eq (setup : WordG85Setup)
   (ProbComp.eval (runBadH5WordWithChallenge setup adv ⟨n, ck, jStar, cStar⟩)).map fun res =>
     res.cache.any fun e => badH5WordPred setup n ck jStar res.ivStar res.dStar m0 cStar e.1
 
-/-- Characterization of the typed `badH5HidingReduction` experiment over uniform slot sampling. -/
-theorem eval_typed_hiding_eq_uniform (setup : WordG85Setup) (adv : WordCRTAdversary)
+private theorem eval_typed_hiding_eq_uniform (setup : WordG85Setup) (adv : WordCRTAdversary)
     (n : ℕ) (bHide : Bool) :
     ProbComp.eval ((openingCommitmentZMod setup.Com setup.lam n).toScheme.hidingExperiment
         (badH5HidingReduction (setup.toTyped adv n)) bHide) =
@@ -1039,8 +1041,7 @@ theorem advantage_hidingGame_badH5HidingReductionWord_eq (setup : WordG85Setup)
   rw [abs_mul, abs_mul, Nat.abs_cast, Nat.abs_cast] at heq
   simpa only [f] using heq
 
-/-- Characterization of the typed `badH5BindingReduction` experiment over uniform slot sampling. -/
-theorem eval_typed_binding_eq_uniform (setup : WordG85Setup) (adv : WordCRTAdversary)
+private theorem eval_typed_binding_eq_uniform (setup : WordG85Setup) (adv : WordCRTAdversary)
     (n : ℕ) :
     ProbComp.eval ((openingCommitmentZMod setup.Com setup.lam n).toScheme.bindingExperiment
         (badH5BindingReduction (setup.toTyped adv n))) =
