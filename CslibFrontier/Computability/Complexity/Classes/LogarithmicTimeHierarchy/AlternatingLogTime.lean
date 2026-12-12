@@ -295,14 +295,16 @@ theorem altCount_of_halted (M : RandomAccessAltMachine k State)
     rw [RandomAccessAltMachine.altCount, next_of_halted M input b h, ih]
     rcases h with h | h <;> simp only [RandomAccessAltMachine.altStep, h, Nat.add_zero]
 
-private theorem acceptsWithin_of_accept (M : RandomAccessAltMachine k State)
+/-- Accepting states accept within any step bound. -/
+theorem acceptsWithin_of_accept (M : RandomAccessAltMachine k State)
     (input : List Bool) (t : ℕ) {cfg : RandomAccessAltCfg k State}
     (h : M.kind cfg.state = .accept) : M.AcceptsWithin input t cfg := by
   cases t with
   | zero => exact h
   | succ t => simp only [RandomAccessAltMachine.AcceptsWithin, h]
 
-private theorem not_acceptsWithin_of_reject
+/-- Rejecting states do not accept within any step bound. -/
+theorem not_acceptsWithin_of_reject
     (M : RandomAccessAltMachine k State) (input : List Bool) (t : ℕ)
     {cfg : RandomAccessAltCfg k State} (h : M.kind cfg.state = .reject) :
     ¬ M.AcceptsWithin input t cfg := by
@@ -395,7 +397,8 @@ languages decided by a finite-state random-access alternating machine in `O(log 
 
 /-! ### Basic properties of index-tape decoding and `RandomAccessAltMachine` runs -/
 
-private theorem readIndexBits_getElem?_eq (tape : ℤ → Option Bool) (fuel i j : ℕ) {b : Bool}
+/-- If position `j` of `readIndexBits tape fuel i` is `some b`, then `tape (i + j) = some b`. -/
+theorem readIndexBits_getElem?_eq (tape : ℤ → Option Bool) (fuel i j : ℕ) {b : Bool}
     (hj : (readIndexBits tape fuel i)[j]? = some b) :
     tape (i + j : ℕ) = some b := by
   induction fuel generalizing i j with
@@ -440,7 +443,8 @@ private theorem readIndexBits_end_eq_none (tape : ℤ → Option Bool) (fuel i :
           simpa only [Nat.add_assoc, Nat.add_comm 1 m] using htm⟩
         simpa only [Nat.add_assoc, Nat.add_comm 1] using hrec
 
-private theorem readIndexBits_spec_unique (tape : ℤ → Option Bool) (fuel : ℕ)
+/-- Uniquely determines the length and bits of `readIndexBits` up to the first blank cell. -/
+theorem readIndexBits_spec_unique (tape : ℤ → Option Bool) (fuel : ℕ)
     (L : ℕ) (hL : L < fuel) (hEnd : tape (L : ℤ) = none)
     (hPre : ∀ c < L, tape (c : ℤ) ≠ none) :
     (readIndexBits tape fuel 0).length = L ∧
