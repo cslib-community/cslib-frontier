@@ -7803,6 +7803,7 @@ public import CslibFrontier.Crypto.Primitives.FrameproofCode
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingDefect
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Program
 public import CslibFrontier.Computability.Circuit.Boolean.Sparse
+public import CslibFrontier.Computability.Communication.XorSignRank
 public import CslibFrontier.Computability.BranchingProgram.WidthBPSharpSAT
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Concrete
 public import CslibFrontier.Probability.LocalitySensitiveHash.PStable
@@ -12931,6 +12932,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.LayeredRea
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalEmission
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParameters
+public import CslibFrontier.Computability.Communication.WeaklyUnbounded
 public import CslibFrontier.Computability.Circuit.Arithmetic.Word
 public import CslibFrontier.Probability.KLocality.Triple
 public import CslibFrontier.Algorithms.Reachability.WorklistBFS

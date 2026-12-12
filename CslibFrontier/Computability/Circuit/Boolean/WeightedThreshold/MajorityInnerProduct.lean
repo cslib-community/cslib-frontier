@@ -764,13 +764,19 @@ private theorem abs_sum_mul_halfspace_core {X Y : Type*} [Fintype X] [Fintype Y]
 `u : X → ℝ`, `v : Y → ℝ`,
 `|∑ x y, M x y * 1[0 ≤ u x + v y]| ≤ (Nat.clog 2 |X| + 1) * lam * √(|X| * |Y|)`. -/
 theorem abs_sum_mul_halfspace_le {X Y : Type*} [Fintype X] [Fintype Y]
-    (M : Matrix X Y ℝ) {lam : ℝ} (hlam : 0 ≤ lam)
+    (M : Matrix X Y ℝ) {lam : ℝ}
     (hM : ∀ A : Finset X, ∀ B : Finset Y,
       |∑ x ∈ A, ∑ y ∈ B, M x y| ≤ lam * √((A.card : ℝ) * (B.card : ℝ)))
     (u : X → ℝ) (v : Y → ℝ) :
     |∑ x : X, ∑ y : Y, M x y * ((decide (0 ≤ u x + v y)).toNat : ℝ)| ≤
       ((Nat.clog 2 (Fintype.card X) : ℝ) + 1) * lam *
         √((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) := by
+  rcases isEmpty_or_nonempty X with _ | ⟨⟨x₀⟩⟩
+  · simp
+  rcases isEmpty_or_nonempty Y with _ | ⟨⟨y₀⟩⟩
+  · simp
+  have hlam : 0 ≤ lam := by
+    simpa using (abs_nonneg _).trans (hM {x₀} {y₀})
   have hcore := abs_sum_mul_halfspace_core M hlam hM u v (Acap := (Fintype.card X : ℝ))
     (fun _ _ => by exact_mod_cast (card_filter_le _ _).trans_eq (by rw [card_univ]))
     (Nat.cast_nonneg _)
