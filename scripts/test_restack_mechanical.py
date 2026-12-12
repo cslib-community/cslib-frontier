@@ -68,7 +68,9 @@ class RestackMechanicalTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = pathlib.Path(tmp.name)
-        environment = mock.patch.dict(os.environ, GIT_ENV)
+        # Inherited Git overrides could redirect config writes outside the fixture.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        environment = mock.patch.dict(os.environ, {**env, **GIT_ENV}, clear=True)
         environment.start()
         self.addCleanup(environment.stop)
         self.origin = self.tmp / "origin.git"
