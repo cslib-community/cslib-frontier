@@ -38,12 +38,14 @@ combined by Garner CRT in each Schönhage–Strassen recursive stage:
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.FermatNegacyclicB2.synthesis_b2_fermatNegacyclicMul`: `B₂` negacyclic
-  convolution over `ZMod (2 ^ m + 1)` via Cooley–Tukey butterflies.
+* `Cslib.Circuits.Boolean.FermatNegacyclicB2.synthesis_b2_fermatNegacyclicMul`: `B₂`
+  `Synthesis` bound for negacyclic convolution over `ZMod (2 ^ m + 1)` via Cooley–Tukey
+  butterflies.
 * `Cslib.Circuits.Boolean.FermatNegacyclicB2.toNat_packWords`: radix-`2 ^ s` evaluation of
   `packWords`.
-* `Cslib.Circuits.Boolean.FermatNegacyclicB2.synthesis_b2_modPow2NegacyclicMul`: `B₂` negacyclic
-  convolution modulo `2 ^ (k + 2)` via Kronecker substitution and Karatsuba multiplication.
+* `Cslib.Circuits.Boolean.FermatNegacyclicB2.synthesis_b2_modPow2NegacyclicMul`: `B₂`
+  `Synthesis` bound for negacyclic convolution modulo `2 ^ (k + 2)` via Kronecker substitution
+  and Karatsuba multiplication.
 
 ## Implementation notes
 

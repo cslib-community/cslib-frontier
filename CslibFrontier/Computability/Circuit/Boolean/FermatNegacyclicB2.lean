@@ -22,10 +22,11 @@ fan-in-2 Boolean circuits over `B₂ = Cslib.Circuits.fullSignature 2 Bool`
 (`Cslib.Circuits.fullInterpretation (k := 2)`) for arithmetic in Fermat quotient rings
 `ℤ / (2 ^ m + 1) ℤ` (`m = 2 ^ μ`), zero-multiplier power-of-2 twiddle shifts, radix-2 negacyclic
 Cooley–Tukey transforms, multiplier-free Garner CRT reconstruction, and recursive
-Schönhage–Strassen unsigned `2w`-bit integer multiplication (`Cslib.Circuits.Boolean.mulBits w`),
-strictly improving `CslibFrontier.Computability.Circuit.Boolean.Karatsuba`'s `O(w ^ (log₂ 3))`
-bound to `O(w log₂ w log₂ log₂ w)` unconditionally [SchonhageStrassen1971],
-[vonZurGathenGerhard2013], [CooleyTukey1965], [CLRS2009], [KaratsubaOfman1962].
+Schönhage–Strassen unsigned `w × w → 2w`-bit integer multiplication
+(`Cslib.Circuits.Boolean.mulBits w`), strictly improving
+`CslibFrontier.Computability.Circuit.Boolean.Karatsuba`'s `O(w ^ (log₂ 3))` bound to
+`O(w log₂ w log₂ log₂ w)` unconditionally [SchonhageStrassen1971], [vonZurGathenGerhard2013],
+[CooleyTukey1965], [CLRS2009], [KaratsubaOfman1962].
 
 The development is organized into five cohesive submodules:
 

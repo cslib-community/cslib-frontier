@@ -175,12 +175,12 @@ register_result "schonhage-strassen-b2-multiplication" where
   review := .recorded
   scope := "Establishes non-uniform existential fan-in-2 Boolean circuit upper bounds (via \
     Prop-valued Synthesis over the canonical full binary basis fullInterpretation (k := 2)) for \
-    2w-bit unsigned multiplication mulBits w using Fermat quotient rings ℤ / (2^m + 1)ℤ, \
-    power-of-2 negacyclic Cooley–Tukey butterflies, and multiplier-free Garner CRT reconstruction, \
-    proving O(w log₂ w log₂ log₂ w) gate complexity that strictly beats Karatsuba's O(w^{log₂ 3}) \
-    bound asymptotically. Non-uniform circuit-size upper bounds only (no computable Circuit \
-    constructor, depth bound, or Turing-machine time bound). SchonhageStrassen1971 \
-    (Computing 7:281–292) and \
+    w × w → 2w-bit unsigned multiplication mulBits w using Fermat quotient rings \
+    ℤ / (2^m + 1)ℤ, power-of-2 negacyclic Cooley–Tukey butterflies, and multiplier-free Garner CRT \
+    reconstruction, proving O(w log₂ w log₂ log₂ w) gate complexity that strictly beats \
+    Karatsuba's O(w^{log₂ 3}) bound asymptotically. Non-uniform circuit-size upper bounds only \
+    (no computable Circuit constructor, depth bound, or Turing-machine time bound). \
+    SchonhageStrassen1971 (Computing 7:281–292) and \
     vonZurGathenGerhard2013 are paywalled and unverified locally; awaits independent \
     statement-to-source check."
 

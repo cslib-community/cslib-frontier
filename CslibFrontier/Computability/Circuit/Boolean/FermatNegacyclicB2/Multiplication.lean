@@ -30,8 +30,8 @@ Karatsuba's `O(w ^ (log₂ 3))` bound [SchonhageStrassen1971], [vonZurGathenGerh
 
 * `Cslib.Circuits.Boolean.FermatNegacyclicB2.fermatButterflyGateBudget`: per-coordinate butterfly
   gate budget `40 * (m + 1)`.
-* `Cslib.Circuits.Boolean.FermatNegacyclicB2.ssFermatGates`: recursive `B₂` gate-budget
-  recurrence for multiplication in `ZMod (2 ^ (2 ^ N) + 1)`.
+* `Cslib.Circuits.Boolean.FermatNegacyclicB2.ssFermatGates`: `B₂` gate-budget recurrence for
+  multiplication in `ZMod (2 ^ (2 ^ N) + 1)`.
 
 ## Main results
 
@@ -42,8 +42,8 @@ Karatsuba's `O(w ^ (log₂ 3))` bound [SchonhageStrassen1971], [vonZurGathenGerh
   `O(2 ^ N * N * log₂ N)` bound on `ssFermatGates N`.
 * `Cslib.Circuits.Boolean.FermatNegacyclicB2.exists_b2Circuit_mulBits_nlogn_loglogn`,
   `Cslib.Circuits.Boolean.FermatNegacyclicB2.complexity_mulBits_b2_le_nlogn_loglogn`: non-uniform
-  existential `O(w log₂ w log₂ log₂ w)` `B₂` circuit-size upper bounds for `2w`-bit unsigned
-  multiplication `mulBits w`.
+  existential `O(w log₂ w log₂ log₂ w)` `B₂` circuit-size upper bounds for `w × w → 2w`-bit
+  unsigned multiplication `mulBits w`.
 * `Cslib.Circuits.Boolean.FermatNegacyclicB2.b2_mulBits_strictly_beats_karatsuba_asymptotically`:
   unconditional asymptotic separation `complexity B2Interp (mulBits w) < ε * w ^ log₂ 3` for every
   `ε > 0` and sufficiently large `w`.
@@ -76,7 +76,7 @@ open Cslib.Circuits Cslib.Circuits.Boolean
 @[expose] def fermatButterflyGateBudget (m : ℕ) : ℕ :=
   40 * (m + 1)
 
-/-- Recursive `B₂` gate-budget recurrence `ssFermatGates N` for self-similar recursive
+/-- `B₂` gate-budget recurrence `ssFermatGates N` for self-similar recursive
 Schönhage–Strassen multiplication in `ZMod (2 ^ (2 ^ N) + 1)`. Base cases `N < 4` use
 `Karatsuba.gates (2 ^ N + 1)` plus linear Fermat folding; recursive stages `N ≥ 4` combine
 length-`2 ^ ((N + 1) / 2)` negacyclic Fermat FFTs, Kronecker-packed `mod 2 ^ (k + 2)` Karatsuba
@@ -637,7 +637,7 @@ private theorem ssFermatGates_mulBits_bound (w : ℕ) :
 
 /-- **Unconditional non-uniform `B₂` Schönhage–Strassen upper bound for `mulBits w`**
 [SchonhageStrassen1971], [vonZurGathenGerhard2013]:
-for every operand bit-width `w : ℕ`, proved via `Synthesis`, there exists a fan-in-2 circuit
+for every operand bit-width `w : ℕ`, there exists (via `Synthesis`) a fan-in-2 circuit
 `c : Circuit (fullSignature 2 Bool) (w + w) (w + w)` computing `Cslib.Circuits.Boolean.mulBits w`
 in at most `600002 * (w + 1) * (Nat.clog 2 (w + 2) + 1) * (Nat.clog 2 (Nat.clog 2 (w + 2) + 2) + 1)`
 `B₂` gates, strictly improving `Karatsuba.complexity_mulBits_le_rpow` (`O(w ^ log₂ 3)`)
