@@ -4137,10 +4137,6 @@ private theorem TapeState.shiftSrc_zero {kTM : ℕ} (ts : TapeState kTM) (src : 
     ts.shiftSrc src 0 = ts := by
   cases src <;> simp only [TapeState.shiftSrc, add_zero]
 
-private theorem TapeState.shiftSrc_add {kTM : ℕ} (ts : TapeState kTM) (src : ArgSrc) (d₁ d₂ : ℤ) :
-    (ts.shiftSrc src d₁).shiftSrc src d₂ = ts.shiftSrc src (d₁ + d₂) := by
-  cases src <;> simp only [TapeState.shiftSrc, add_assoc]
-
 @[simp]
 private theorem TapeState.shiftSrc_tW {kTM : ℕ} (ts : TapeState kTM) (src : ArgSrc) (d : ℤ) :
     (ts.shiftSrc src d).tW = ts.tW := by cases src <;> rfl
@@ -4156,14 +4152,6 @@ private theorem TapeState.shiftSrc_tSc {kTM : ℕ} (ts : TapeState kTM) (src : A
 @[simp]
 private theorem TapeState.shiftSrc_pSc {kTM : ℕ} (ts : TapeState kTM) (src : ArgSrc) (d : ℤ) :
     (ts.shiftSrc src d).pSc = ts.pSc := by cases src <;> rfl
-
-private theorem TapeState.applyAct_dirArgSrc {kTM : ℕ} {State : Type} (ts : TapeState kTM)
-    (src : ArgSrc) (d : SignType) (a : TapeAct kTM State)
-    (hdN : a.dN = 0) (hdU : a.dU = 0) (hdG : a.dG = 0) (hdJ : a.dJ = 0) (hdU' : a.dU' = 0) :
-    ts.applyAct (dirArgSrc src d a) = (ts.applyAct a).shiftSrc src (d : ℤ) := by
-  cases src <;>
-    simp only [dirArgSrc, TapeState.applyAct, TapeState.shiftSrc, hdN, hdU, hdG, hdJ, hdU',
-      SignType.coe_zero, add_zero]
 
 private theorem TapeState.applyAct_shiftSrc_dirArgSrc {kTM : ℕ} {State : Type}
     (ts : TapeState kTM) (src : ArgSrc) (d₀ : ℤ) (d : SignType) (a : TapeAct kTM State)
