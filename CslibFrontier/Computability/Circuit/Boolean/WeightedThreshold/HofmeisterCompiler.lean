@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.Encoding
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.SinglePrime
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.Compiler
+public import CslibFrontier.Computability.Circuit.SatCount
 public import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
@@ -136,8 +137,7 @@ theorem PUniformIntThrDepth_subset_PUniformExtMajDepth_succ (d : ℕ) :
 /-- Exact rational acceptance probability of a single-output circuit over `(σ, I)`. -/
 @[expose] def circuitAcceptProb {σ : Signature} (I : Interpretation σ Bool)
     (c : Σ n, Circuit σ n 1) : ℚ :=
-  ((Finset.univ.filter fun x : BitString c.fst => c.snd.eval I x 0 = true).card : ℚ) /
-    ((2 ^ c.fst : ℕ) : ℚ)
+  (c.snd.satCount I : ℚ) / ((2 ^ c.fst : ℕ) : ℚ)
 
 /-- Superpolynomial-savings exact SAT hypothesis for unweighted `MAJ^d` circuits
 (`Unbounded.encExtCircuit 1` of `extMajorityCost`-depth `≤ d` and raw depth `≤ 2 * (d + 1)`). -/
@@ -315,7 +315,7 @@ theorem exists_intThrDepthCAPP_of_majDepthSuccCAPP (d : ℕ) (ε : ℕ → ℚ)
           circuitAcceptProb (Unbounded.extInterpretation majority)
               (compileIntThrDepthMajority d ⟨n, C⟩) =
             circuitAcceptProb IntThreshold.interpretation ⟨n, C⟩ := by
-        unfold circuitAcceptProb
+        unfold circuitAcceptProb Circuit.satCount
         have heval := eval_compileIntThrDepthMajority ⟨n, C⟩ hd
         dsimp only [compileIntThrDepthMajority, thresholdToMajoritySigma,
           compileIntThrDepth] at heval ⊢
@@ -550,7 +550,7 @@ private theorem circuitAcceptProb_eq_half_of_proj {σ : Signature} {I : Interpre
     {n : ℕ} {C : Circuit σ n 1} {i : Fin n} {b : Bool}
     (h : ∀ x : BitString n, C.eval I x 0 = true ↔ x i = b) :
     circuitAcceptProb I ⟨n, C⟩ = 1 / 2 := by
-  unfold circuitAcceptProb
+  unfold circuitAcceptProb Circuit.satCount
   have hfilt : (Finset.univ.filter fun x : BitString n => C.eval I x 0 = true) =
       Finset.univ.filter fun x : BitString n => x i = b :=
     Finset.filter_congr fun x _ => h x
@@ -606,7 +606,7 @@ private example :
   have hprob : circuitAcceptProb IntThreshold.interpretation
       ⟨2, Circuit.oneGate (σ := IntThreshold.signature)
         ⟨2, fun i => if i.val = 0 then 3 else -2, 1⟩ id⟩ = 1 / 4 := by
-    unfold circuitAcceptProb
+    unfold circuitAcceptProb Circuit.satCount
     rw [show (Finset.univ.filter fun x : BitString 2 =>
         (Circuit.oneGate (σ := IntThreshold.signature)
           ⟨2, fun i => if i.val = 0 then 3 else -2, 1⟩ id).eval
@@ -835,9 +835,9 @@ private example : HasMajDepthCAPP 0 (fun _ => 0) := by
     rw [zeroMajEvalConst_eq C hdep false, zeroMajEvalConst_eq C hdep true]
     rcases hclass with hf | ht | ⟨i, hi⟩ | ⟨i, hi⟩
     · have hc : ∀ x, C.eval (Unbounded.extInterpretation majority) x 0 = false := hf
-      simp [hc, circuitAcceptProb]
+      simp [hc, circuitAcceptProb, Circuit.satCount]
     · have hc : ∀ x, C.eval (Unbounded.extInterpretation majority) x 0 = true := ht
-      simp [hc, circuitAcceptProb]
+      simp [hc, circuitAcceptProb, Circuit.satCount]
     · have hc : ∀ x, C.eval (Unbounded.extInterpretation majority) x 0 = x i := hi
       rw [hc, hc, circuitAcceptProb_eq_half_of_proj (i := i) (b := true) (fun x => by simp [hc])]
       simp

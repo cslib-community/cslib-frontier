@@ -543,71 +543,52 @@ theorem computableInPolyTime_thresholdToMajoritySigma :
     ComputableInPolyTime thresholdToMajoritySigma
       (encThresholdCircuit 1) (Unbounded.encExtCircuit 1) := by
   open ComputableInPolyTime in
-  have hac := Circuit.computableInPolyTime_arity_code (σ := Threshold.signature) encThresholdOp 1
-  have hsimWire : ComputableInPolyTime (fun p : ℕ × ℕ => Circuit.simulateWireNumber p.1 3 p.2)
-      (encProd encNat encNat) encNat :=
-    show ComputableInPolyTime (fun p : ℕ × ℕ =>
-      if p.2 < p.1 then p.2 else p.1 + (p.2 - p.1 + 1) * 3 - 1) _ _ by polytime
-  let encQ := encProd encThrMajBlockIn (encProd encUnary encNat)
-  let thrGate (inp : ThrMajBlockIn) (mj : ℕ × ℕ) : Unbounded.ExtOp × List ℕ :=
-    (.gate (mj.1 + (mj.1 + 2)),
-      inp.gate.2.map (Circuit.simulateWireNumber inp.n 3) ++
-        (List.range (mj.1 + 2)).map fun r =>
-          if r < mj.1 + 1 - min (mj.1 + 1) mj.2 then inp.n + inp.idx * 3
-          else inp.n + inp.idx * 3 + 1)
-  have hthr : ComputableInPolyTime (fun q : ThrMajBlockIn × (ℕ × ℕ) => thrGate q.1 q.2)
-      encQ (Circuit.encGate Unbounded.encExtOp) := by
-    have ha : ComputableInPolyTime (fun q : ThrMajBlockIn × (ℕ × ℕ) =>
-        q.2.1 + 1 - min (q.2.1 + 1) q.2.2) encQ encUnary :=
-      unary_sub' (by polytime) (binary_min_unary' (by polytime) (snd _ _).snd')
-    have hpad := unary_to_binary.comp (show ComputableInPolyTime
-      (fun x : (ℕ × ℕ) × ℕ => if x.2 < x.1.1 then x.1.2 else x.1.2 + 1)
-      (encProd (encProd encUnary encUnary) encUnary) encUnary by polytime)
-    have hgateOp : ComputableInPolyTime (fun m : ℕ => (Unbounded.ExtOp.gate m : Unbounded.ExtOp))
-        encUnary Unbounded.encExtOp :=
-      (show ComputableInPolyTime (fun m : ℕ => 3 * m + 3) encUnary encUnary by polytime).of_enc_eq
-        fun _ => rfl
-    exact (hgateOp.comp (show ComputableInPolyTime (fun q : ThrMajBlockIn × (ℕ × ℕ) =>
-        q.2.1 + (q.2.1 + 2)) encQ encUnary by polytime)).prod
-      (listAppend'
-        (mapWith hsimWire (unary_to_binary.comp (by polytime)) (by polytime))
-        (mapWith hpad (ha.prod (by polytime)) (range.comp (by polytime))))
-  have hnot : ComputableInPolyTime (fun inp : ThrMajBlockIn =>
-      (Unbounded.ExtOp.ac .not, [Circuit.simulateWireNumber inp.n 3 (inp.gate.2.getD 0 0)]))
-      encThrMajBlockIn (Circuit.encGate Unbounded.encExtOp) :=
-    (const _).prod (cons' (hsimWire.comp ((unary_to_binary.comp (by polytime)).prod
-      (listGetD_binary (encA := encNat) 0 (by polytime) (const 0)))) (const []))
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => Circuit.simulateWireNumber p.1 3 p.2)
+      (encProd encNat encNat) encNat := by unfold Circuit.simulateWireNumber; polytime
+  have _ : ComputableInPolyTime (fun m : ℕ => (Unbounded.ExtOp.gate m : Unbounded.ExtOp))
+      encUnary Unbounded.encExtOp :=
+    (show ComputableInPolyTime (fun m : ℕ => 3 * m + 3) encUnary encUnary by polytime).of_enc_eq
+      fun _ => rfl
+  have _ : ComputableInPolyTime thresholdOpToOption encThresholdOp
+      (encOption (encProd encUnary encNat)) :=
+    (id' (encIn := encThresholdOp)).of_enc_eq fun _ => rfl
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 p.2)
+      (encProd encUnary encNat) encUnary := binary_min_unary
   have hblock : ComputableInPolyTime
-      (fun p : ℕ × ((Threshold.Op × List ℕ) × ℕ) => thrMajBlockCode p.1 p.2.2 p.2.1)
-      (encProd encUnary (encProd (Circuit.encGate encThresholdOp) encUnary))
-      (encList (Circuit.encGate Unbounded.encExtOp)) := by
-    have hopOpt : ComputableInPolyTime thresholdOpToOption encThresholdOp
-        (encOption (encProd encUnary encNat)) :=
-      ComputableInPolyTime.of_enc_eq (f := id) id' fun _ => rfl
-    have hmk3 : ComputableInPolyTime (fun g : Unbounded.ExtOp × List ℕ =>
-          [(Unbounded.ExtOp.ac (.and 0), ([] : List ℕ)), (.ac (.or 0), []), g])
-        (Circuit.encGate Unbounded.encExtOp) (encList (Circuit.encGate Unbounded.encExtOp)) := by
-      polytime
-    have h1 : ComputableInPolyTime
-        (fun inp : ThrMajBlockIn => thrMajBlockCode inp.n inp.idx inp.gate)
-        encThrMajBlockIn (encList (Circuit.encGate Unbounded.encExtOp)) :=
-      (hmk3.comp (optionElimWithInput (body := thrGate)
-        (hopOpt.comp (show ComputableInPolyTime (fun inp : ThrMajBlockIn => inp.gate.1)
-          encThrMajBlockIn encThresholdOp by polytime)) hnot hthr)).of_enc_eq fun inp => by
+      (fun inp : ThrMajBlockIn => thrMajBlockCode inp.n inp.idx inp.gate)
+      encThrMajBlockIn (encList (Circuit.encGate Unbounded.encExtOp)) := by
+    refine (show ComputableInPolyTime (fun inp : ThrMajBlockIn =>
+        [(Unbounded.ExtOp.ac (.and 0), ([] : List ℕ)), (.ac (.or 0), []),
+          (thresholdOpToOption inp.gate.1).elim
+            (.ac .not, [Circuit.simulateWireNumber inp.n 3 (inp.gate.2.getD 0 0)])
+            fun mj => (.gate (mj.1 + (mj.1 + 2)),
+              inp.gate.2.map (Circuit.simulateWireNumber inp.n 3) ++
+                (List.range (mj.1 + 2)).map fun r =>
+                  if r < mj.1 + 1 - min (mj.1 + 1) mj.2 then inp.n + inp.idx * 3
+                  else inp.n + inp.idx * 3 + 1)])
+        encThrMajBlockIn (encList (Circuit.encGate Unbounded.encExtOp)) by polytime).of_enc_eq
+      fun inp => by
         cases h : inp.gate.1 with
         | not => simp [thresholdOpToOption, thrMajBlockCode, h]
-        | threshold m j => simp [thresholdOpToOption, thrMajBlockCode, thrGate, h, Nat.min_comm]
-    exact h1.comp (show ComputableInPolyTime
+        | threshold m j => simp [thresholdOpToOption, thrMajBlockCode, h, Nat.min_comm]
+  have _ : ComputableInPolyTime
+      (fun p : ℕ × ((Threshold.Op × List ℕ) × ℕ) => thrMajBlockCode p.1 p.2.2 p.2.1)
+      (encProd encUnary (encProd (Circuit.encGate encThresholdOp) encUnary))
+      (encList (Circuit.encGate Unbounded.encExtOp)) :=
+    hblock.comp (show ComputableInPolyTime
       (fun p : ℕ × ((Threshold.Op × List ℕ) × ℕ) => ThrMajBlockIn.mk p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd (Circuit.encGate encThresholdOp) encUnary))
       encThrMajBlockIn by polytime)
-  have hflat := flatMapWith hblock hac.fst'
-    ((zip (Circuit.encGate encThresholdOp) encUnary).comp
-      (hac.snd'.fst'.prod (range.comp ((by polytime : ComputableInPolyTime
-        (fun l : List (Threshold.Op × List ℕ) => l.length)
-        (encList (Circuit.encGate encThresholdOp)) encUnary).comp hac.snd'.fst'))))
-  have hout := mapWith hsimWire (unary_to_binary.comp hac.fst') hac.snd'.snd'
-  exact (hac.fst'.prod (hflat.prod hout)).of_enc_eq fun c => by
+  have _ := zip (Circuit.encGate encThresholdOp) encUnary
+  have hcode : ComputableInPolyTime
+      (fun c : ℕ × (List (Threshold.Op × List ℕ) × List ℕ) =>
+        (c.1,
+          ((c.2.1.zip (List.range c.2.1.length)).flatMap (fun p => thrMajBlockCode c.1 p.2 p.1),
+            c.2.2.map (Circuit.simulateWireNumber c.1 3))))
+      (encProd encUnary (Circuit.encCode encThresholdOp))
+      (encProd encUnary (Circuit.encCode Unbounded.encExtOp)) := by polytime
+  exact (hcode.comp (Circuit.computableInPolyTime_arity_code (σ := Threshold.signature)
+    encThresholdOp 1)).of_enc_eq fun c => by
     rw [Unbounded.encExtCircuit, Circuit.encCircuit_apply, code_thresholdToMajoritySigma]
     rfl
 

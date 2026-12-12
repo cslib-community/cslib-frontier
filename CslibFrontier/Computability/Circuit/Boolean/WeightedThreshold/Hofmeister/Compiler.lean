@@ -31,7 +31,6 @@ import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -111,6 +110,34 @@ private def hofPrefixSums (start : ℕ) : List ℕ → List ℕ
   | [] => []
   | sz :: rest => start :: hofPrefixSums (start + sz) rest
 
+/-- Wire-list chunk emitted by `hofEmitSignedGate` for a single `(wire, weight)` pair. -/
+private def hofSignedWireChunk (ℓ tPrev : ℕ) (depthTab : List ℕ)
+    (exactTab bundleTab : List (ℕ × ℕ)) (p : ℕ × ℤ) : List ℕ :=
+  let u := p.fst
+  let α := p.snd
+  if 2 ≤ ℓ ∧ depthTab.getD u 0 = ℓ - 1 then
+    let b := bundleTab.getD u (0, 0)
+    let lane :=
+      if 0 ≤ α then (List.range (2 * b.snd)).map fun idx => b.fst + 2 * idx
+      else (List.range (2 * b.snd)).map fun idx => b.fst + 2 * idx + 1
+    (List.replicate α.natAbs lane).flatten
+  else
+    let ex := exactTab.getD u (0, 0)
+    let w : ℤ := (tPrev : ℤ) * α
+    if 0 ≤ w then List.replicate w.natAbs ex.fst else List.replicate w.natAbs ex.snd
+
+/-- Threshold adjustment term contributed by a single `(wire, weight)` pair in
+`hofEmitSignedGate`. -/
+private def hofSignedAdj (ℓ tPrev : ℕ) (depthTab : List ℕ) (bundleTab : List (ℕ × ℕ))
+    (p : ℕ × ℤ) : ℤ :=
+  let u := p.fst
+  let α := p.snd
+  if 2 ≤ ℓ ∧ depthTab.getD u 0 = ℓ - 1 then
+    ((α.natAbs * (bundleTab.getD u (0, 0)).snd : ℕ) : ℤ)
+  else
+    let w : ℤ := (tPrev : ℤ) * α
+    if 0 ≤ w then 0 else (w.natAbs : ℤ)
+
 /-- Emit a single unweighted `.threshold` gate implementing `∑ i, α_i * y_{ws[i]} ≥ θ` at layer
 `ℓ ≥ 1`, reading exact literal pairs from `exactTab` for depth `≤ ℓ - 2` and precision-`tPrev`
 bundles from `bundleTab` for depth `ℓ - 1`. -/
@@ -118,33 +145,38 @@ private def hofEmitSignedGate (ℓ tPrev errMargin : ℕ) (depthTab : List ℕ)
     (exactTab bundleTab : List (ℕ × ℕ)) (ws : List ℕ) (weights : List ℤ) (θ : ℤ) :
     Threshold.Op × List ℕ :=
   let pairs := ws.zip weights
-  let allWires : List ℕ :=
-    pairs.flatMap fun p =>
-      let u := p.fst
-      let α := p.snd
-      if 2 ≤ ℓ ∧ depthTab.getD u 0 = ℓ - 1 then
-        let b := bundleTab.getD u (0, 0)
-        let lane :=
-          if 0 ≤ α then (List.range (2 * b.snd)).map fun idx => b.fst + 2 * idx
-          else (List.range (2 * b.snd)).map fun idx => b.fst + 2 * idx + 1
-        (List.replicate α.natAbs lane).flatten
-      else
-        let ex := exactTab.getD u (0, 0)
-        let w : ℤ := (tPrev : ℤ) * α
-        if 0 ≤ w then List.replicate w.natAbs ex.fst else List.replicate w.natAbs ex.snd
-  let adj : ℤ :=
-    (pairs.map fun p =>
-      let u := p.fst
-      let α := p.snd
-      if 2 ≤ ℓ ∧ depthTab.getD u 0 = ℓ - 1 then
-        ((α.natAbs * (bundleTab.getD u (0, 0)).snd : ℕ) : ℤ)
-      else
-        let w : ℤ := (tPrev : ℤ) * α
-        if 0 ≤ w then 0 else (w.natAbs : ℤ)).sum
+  let allWires := pairs.flatMap (hofSignedWireChunk ℓ tPrev depthTab exactTab bundleTab)
+  let adj := (pairs.map (hofSignedAdj ℓ tPrev depthTab bundleTab)).sum
   let M := allWires.length
   let rhs : ℤ := (tPrev : ℤ) * θ - (errMargin : ℤ) + adj
   let cutoff : ℕ := if rhs ≤ 0 then 0 else if (M : ℤ) < rhs then M + 1 else rhs.toNat
   (.threshold M cutoff, allWires)
+
+/-- Quad of dual-pair unweighted `.threshold` gates emitted for a single `(p, j, idx, q)` block. -/
+private def hofQuadGates (ℓ tPrev errMargin : ℕ) (depthTab : List ℕ)
+    (exactTab bundleTab : List (ℕ × ℕ)) (op : IntThreshold.Op) (ws : List ℕ)
+    (p j idx q : ℕ) : List (Threshold.Op × List ℕ) :=
+  let k := op.arity
+  let r0 : ℕ := (hofMixedCoeff k (hofCoeff0 k op.bias) j % (p : ℤ)).toNat
+  let posW : List ℤ := (List.ofFn fun i => hofCoeffW k (op.weight i)).map fun c =>
+    ((hofMixedCoeff k c j % (p : ℤ)).toNat : ℤ)
+  let negW : List ℤ := posW.map (-·)
+  let θPos : ℤ := ((q * p + hofIntervalLo k (idx + 1) : ℕ) : ℤ) - (r0 : ℤ)
+  let θNeg : ℤ := (r0 : ℤ) - ((q * p + hofIntervalHi k (idx + 1) : ℕ) : ℤ)
+  [hofEmitSignedGate ℓ tPrev errMargin depthTab exactTab bundleTab ws posW θPos,
+   hofEmitSignedGate ℓ tPrev errMargin depthTab exactTab bundleTab ws negW (1 - θPos),
+   hofEmitSignedGate ℓ tPrev errMargin depthTab exactTab bundleTab ws negW θNeg,
+   hofEmitSignedGate ℓ tPrev errMargin depthTab exactTab bundleTab ws posW (1 - θNeg)]
+
+/-- Pair of atomic signed-weight gates corresponding to `hofQuadGates` at `(p, j, idx, q)`. -/
+private def hofAtomicPair (op : IntThreshold.Op) (p j idx q : ℕ) :
+    List (HofAtomicGate op.arity) :=
+  let k := op.arity
+  let r0 : ℕ := (hofMixedCoeff k (hofCoeff0 k op.bias) j % (p : ℤ)).toNat
+  let rw : Fin k → ℕ := fun i =>
+    (hofMixedCoeff k (hofCoeffW k (op.weight i)) j % (p : ℤ)).toNat
+  [⟨fun i => (rw i : ℤ), Int.ofNat (q * p + hofIntervalLo k (idx + 1)) - Int.ofNat r0⟩,
+   ⟨fun i => -((rw i : ℤ)), Int.ofNat r0 - Int.ofNat (q * p + hofIntervalHi k (idx + 1))⟩]
 
 /-- Emit the `4 * t * J * (k + 1) ^ 2` dual-pair unweighted `.threshold` gates for a single
 `IntThreshold` gate at layer `ℓ`. -/
@@ -367,6 +399,23 @@ private theorem getD_hofPrefixSums (start : ℕ) (ls : List ℕ) {i : ℕ} (hi :
       simp only [hofPrefixSums, List.getD_cons_succ, List.take_succ_cons, List.sum_cons]
       rw [ih (start + sz) (by simpa using hi)]; omega
 
+private theorem prefixSum_add_length_le_flatten {α : Type*} (blocks : List (List α))
+    {g : ℕ} (hg : g < blocks.length) :
+    ((blocks.map List.length).take g).sum + blocks[g].length ≤ blocks.flatten.length := by
+  have hsub := List.Sublist.sum_le_sum
+    (List.take_sublist (g + 1) (blocks.map List.length)) (fun _ _ => Nat.zero_le _)
+  rw [List.take_succ_eq_append_getElem (by simpa using hg), List.sum_append,
+    List.sum_singleton, List.getElem_map] at hsub
+  simpa [List.length_flatten] using hsub
+
+private theorem mem_hofPosLane_lt {base off bound w : ℕ}
+    (hbound : base + 4 * off ≤ bound)
+    (hw : w ∈ (List.range (2 * off)).map fun idx => base + 2 * idx) :
+    w < bound := by
+  obtain ⟨idx, hidx, rfl⟩ := List.mem_map.mp hw
+  have := List.mem_range.mp hidx
+  omega
+
 private theorem getElem?_flatten_block {α : Type*} (blocks : List (List α))
     {i r : ℕ} (hi : i < blocks.length) (hr : r < blocks[i].length) :
     blocks.flatten[((blocks.map List.length).take i).sum + r]? = some blocks[i][r] := by
@@ -393,6 +442,14 @@ private theorem eval_threshold_rawGate (ev : List Bool) (ws : List ℕ) (cutoff 
   exact List.ext_getElem (by simp) fun i _ h₂ => by
     have hi : i < ws.length := by simpa using h₂
     simp
+
+private theorem eval_threshold_rangeMap (ev : List Bool) (f : ℕ → ℕ) (m cutoff : ℕ) :
+    Threshold.interpretation (.threshold m cutoff)
+      (fun a => ((List.range m).map f)[a.val]?.elim false (ev.getD · false)) =
+      decide (cutoff ≤ ((List.range m).map fun idx => (ev.getD (f idx) false).toNat).sum) := by
+  have h := eval_threshold_rawGate ev ((List.range m).map f) cutoff
+  rw [show ((List.range m).map f).length = m by simp] at h
+  simpa only [List.map_map, Function.comp_def] using h
 
 private theorem decide_cutoff_eq (M : ℕ) (rhs : ℤ) {s : ℕ} (hs : s ≤ M) :
     decide ((if rhs ≤ 0 then 0 else if (M : ℤ) < rhs then M + 1 else rhs.toNat) ≤ s) =
@@ -451,78 +508,46 @@ private theorem length_hofEmitGateBundle (ℓ B tCur tPrev errMargin : ℕ) (dep
     List.sum_replicate, smul_eq_mul, List.length_range, length_hofPrimePool]
   ring
 
-private theorem hofEmitSignedGate_props {n s K B E ℓ tPrev errMargin accLen : ℕ}
+private theorem hofEmitSignedGate_wf_and_fanIn {n s K B ℓ tPrev errMargin accLen pMax : ℕ}
     {depthTab : List ℕ} {exactTab bundleTab : List (ℕ × ℕ)}
-    {ws : List ℕ} {weights : List ℤ} {θ : ℤ} {ev orig : List Bool}
+    {ws : List ℕ} {weights : List ℤ} {θ : ℤ}
     (hws_len : ws.length = weights.length)
     (hws_lt : ∀ u ∈ ws, u < n + s) (hws_depth : ∀ u ∈ ws, depthTab.getD u 0 < ℓ)
     (hexact : ∀ u < n + s, depthTab.getD u 0 = 0 ∨
         (1 ≤ depthTab.getD u 0 ∧ depthTab.getD u 0 + 1 ≤ ℓ - 1) →
-      let ex := exactTab.getD u (0, 0)
-      ex.fst < n + accLen ∧ ex.snd < n + accLen ∧
-      ev.getD ex.fst false = orig.getD u false ∧ ev.getD ex.snd false = !orig.getD u false)
+      (exactTab.getD u (0, 0)).fst < n + accLen ∧ (exactTab.getD u (0, 0)).snd < n + accLen)
     (hbundle : ∀ u < n + s, 2 ≤ ℓ → depthTab.getD u 0 = ℓ - 1 →
-      let b := bundleTab.getD u (0, 0)
-      b.fst + 4 * b.snd ≤ n + accLen ∧
-      (∀ idx < 2 * b.snd, ev.getD (b.fst + 2 * idx + 1) false = !ev.getD (b.fst + 2 * idx) false) ∧
-      (let rawSum := ((List.range (2 * b.snd)).map fun idx =>
-          (ev.getD (b.fst + 2 * idx) false).toNat).sum
-       b.snd + tPrev * (orig.getD u false).toNat ≤ rawSum ∧
-       rawSum ≤ b.snd + tPrev * (orig.getD u false).toNat + E) ∧
-      b.snd ≤ tPrev * hofShiftCount K B * (K + 1) ^ 2) :
+      (bundleTab.getD u (0, 0)).fst + 4 * (bundleTab.getD u (0, 0)).snd ≤ n + accLen ∧
+      (bundleTab.getD u (0, 0)).snd ≤ tPrev * hofShiftCount K B * (K + 1) ^ 2)
+    (hpMax : ∀ α ∈ weights, α.natAbs ≤ pMax) :
     let g := hofEmitSignedGate ℓ tPrev errMargin depthTab exactTab bundleTab ws weights θ
-    g.2.length = Threshold.signature.Arity g.1 ∧
-    (∀ w ∈ g.2, w < n + accLen) ∧
+    g.2.length = Threshold.signature.Arity g.1 ∧ (∀ w ∈ g.2, w < n + accLen) ∧
     Threshold.thresholdCost g.1 = 1 ∧
-    (∀ pMax : ℕ, (∀ α ∈ weights, α.natAbs ≤ pMax) →
-      g.2.length ≤ ws.length * pMax *
-        max tPrev (2 * tPrev * hofShiftCount K B * (K + 1) ^ 2)) ∧
-    (∀ W : ℕ, (ℓ = 1 ∧ tPrev = 1 ∧ errMargin = 0 ∨
-        (2 ≤ ℓ ∧ errMargin = W * E ∧ 2 * W * E + 1 ≤ tPrev ∧
-          (weights.map Int.natAbs).sum ≤ W)) →
-      Threshold.interpretation g.1 (fun a => g.2[a.val]?.elim false (ev.getD · false)) =
-        decide (θ ≤ ∑ i : Fin ws.length,
-          weights.getD i.val 0 * ((orig.getD (ws.getD i.val 0) false).toNat : ℤ))) := by
+    g.2.length ≤ ws.length * pMax * max tPrev (2 * tPrev * hofShiftCount K B * (K + 1) ^ 2) := by
   dsimp only [hofEmitSignedGate]
-  set pairs := ws.zip weights
-  let wireOf (p : ℕ × ℤ) : List ℕ :=
-    if 2 ≤ ℓ ∧ depthTab.getD p.fst 0 = ℓ - 1 then
-      let b := bundleTab.getD p.fst (0, 0)
-      (List.replicate p.snd.natAbs (if 0 ≤ p.snd then (List.range (2 * b.snd)).map (b.fst + 2 * ·)
-        else (List.range (2 * b.snd)).map fun idx => b.fst + 2 * idx + 1)).flatten
-    else
-      let ex := exactTab.getD p.fst (0, 0)
-      if 0 ≤ (tPrev : ℤ) * p.snd then List.replicate ((tPrev : ℤ) * p.snd).natAbs ex.fst
-      else List.replicate ((tPrev : ℤ) * p.snd).natAbs ex.snd
-  let adjOf (p : ℕ × ℤ) : ℤ :=
-    if 2 ≤ ℓ ∧ depthTab.getD p.fst 0 = ℓ - 1 then
-      ((p.snd.natAbs * (bundleTab.getD p.fst (0, 0)).snd : ℕ) : ℤ)
-    else if 0 ≤ (tPrev : ℤ) * p.snd then 0 else (((tPrev : ℤ) * p.snd).natAbs : ℤ)
-  set allWires : List ℕ := pairs.flatMap wireOf
-  have hex_mem (p : ℕ × ℤ) (hp : p ∈ pairs) (hnot : ¬ (2 ≤ ℓ ∧ depthTab.getD p.fst 0 = ℓ - 1)) :=
-    hexact p.fst (hws_lt p.fst (List.of_mem_zip hp).1)
-      (by have := hws_depth p.fst (List.of_mem_zip hp).1; omega)
-  refine ⟨rfl, ?_, rfl, ?_, ?_⟩
+  refine ⟨rfl, ?_, rfl, ?_⟩
   · intro w hw
     obtain ⟨p, hp, hw'⟩ := List.mem_flatMap.mp hw
     by_cases hbun : 2 ≤ ℓ ∧ depthTab.getD p.fst 0 = ℓ - 1
-    · simp only [wireOf, hbun, and_self, ↓reduceIte, List.mem_flatten, List.mem_replicate] at hw'
+    · simp only [hofSignedWireChunk, hbun, and_self, ↓reduceIte, List.mem_flatten,
+        List.mem_replicate] at hw'
       obtain ⟨_, ⟨_, rfl⟩, hwl⟩ := hw'
       have hbu := (hbundle p.fst (hws_lt p.fst (List.of_mem_zip hp).1) hbun.1 hbun.2).1
-      split_ifs at hwl <;>
-        (obtain ⟨idx, hidx, rfl⟩ := List.mem_map.mp hwl; have := List.mem_range.mp hidx; omega)
-    · have hex := hex_mem p hp hbun
-      simp only [wireOf, hbun, ↓reduceIte] at hw'
-      split_ifs at hw' <;> (rw [(List.mem_replicate.mp hw').2]; first | exact hex.1 | exact hex.2.1)
-  · intro pMax hpMax
-    rw [show allWires.length = (pairs.map fun p => (wireOf p).length).sum from List.length_flatMap]
+      split_ifs at hwl
+      · exact mem_hofPosLane_lt hbu hwl
+      · obtain ⟨idx, hidx, rfl⟩ := List.mem_map.mp hwl; have := List.mem_range.mp hidx; omega
+    · have hex := hexact p.fst (hws_lt p.fst (List.of_mem_zip hp).1)
+        (by have := hws_depth p.fst (List.of_mem_zip hp).1; omega)
+      simp only [hofSignedWireChunk, hbun, ↓reduceIte] at hw'
+      split_ifs at hw' <;> (rw [(List.mem_replicate.mp hw').2]; first | exact hex.1 | exact hex.2)
+  · rw [List.length_flatMap]
     refine (List.sum_le_sum
       (g := fun _ => pMax * max tPrev (2 * tPrev * hofShiftCount K B * (K + 1) ^ 2))
-      fun p hp => ?_).trans_eq (by simp [pairs, hws_len, List.map_const', mul_assoc])
+      fun p hp => ?_).trans_eq (by simp [hws_len, List.map_const', mul_assoc])
     have hα := hpMax p.snd (List.of_mem_zip hp).2
-    dsimp only [wireOf]
+    dsimp only [hofSignedWireChunk]
     by_cases hbun : 2 ≤ ℓ ∧ depthTab.getD p.fst 0 = ℓ - 1
-    · have hbu := (hbundle p.fst (hws_lt p.fst (List.of_mem_zip hp).1) hbun.1 hbun.2).2.2.2
+    · have hbu := (hbundle p.fst (hws_lt p.fst (List.of_mem_zip hp).1) hbun.1 hbun.2).2
       simp only [hbun, and_self, ↓reduceIte]
       split_ifs <;>
       · rw [List.length_flatten, List.map_replicate, List.sum_replicate, smul_eq_mul,
@@ -533,96 +558,115 @@ private theorem hofEmitSignedGate_props {n s K B E ℓ tPrev errMargin accLen : 
       split_ifs <;>
       · rw [List.length_replicate, Int.natAbs_mul, Int.natAbs_natCast, mul_comm]
         exact Nat.mul_le_mul hα (le_max_left _ _)
-  · intro W hW_cases
-    rw [eval_threshold_rawGate,
-      decide_cutoff_eq allWires.length _ (sum_map_toNat_le_length ev allWires)]
-    let sigVal (u : ℕ) : ℤ :=
-      if 2 ≤ ℓ ∧ depthTab.getD u 0 = ℓ - 1 then
-        let b := bundleTab.getD u (0, 0)
-        (((List.range (2 * b.snd)).map fun idx =>
-            (ev.getD (b.fst + 2 * idx) false).toNat).sum : ℤ) - (b.snd : ℤ)
-      else (tPrev : ℤ) * ((orig.getD u false).toNat : ℤ)
-    have hterm_eq (p : ℕ × ℤ) (hp : p ∈ pairs) :
-        (((wireOf p).map fun w => (ev.getD w false).toNat).sum : ℤ) - adjOf p =
-          p.snd * sigVal p.fst := by
-      by_cases hbun : 2 ≤ ℓ ∧ depthTab.getD p.fst 0 = ℓ - 1
-      · have hbu := hbundle p.fst (hws_lt p.fst (List.of_mem_zip hp).1) hbun.1 hbun.2
-        simp only [wireOf, adjOf, sigVal, hbun, and_self, ↓reduceIte]
-        by_cases hα : 0 ≤ p.snd
-        · simp only [hα, ↓reduceIte, List.map_flatten, List.sum_flatten, List.map_replicate,
-            List.sum_replicate, smul_eq_mul, Nat.cast_mul, List.map_map, Function.comp_def,
-            Int.natAbs_of_nonneg hα]
-          ring
-        · have hnegSum := sum_map_toNat_neg_pair ev _ _ hbu.2.1
-          simp only [hα, ↓reduceIte, List.map_flatten, List.sum_flatten, List.map_replicate,
-            List.sum_replicate, smul_eq_mul, Nat.cast_mul,
-            Int.ofNat_natAbs_of_nonpos (le_of_not_ge hα),
-            List.map_map, Function.comp_def] at hnegSum ⊢
-          have hnegZ : ((((List.range (2 * (bundleTab.getD p.fst (0, 0)).snd)).map fun idx =>
-                (ev.getD ((bundleTab.getD p.fst (0, 0)).fst + 2 * idx + 1) false).toNat).sum : ℤ)) =
-              2 * ((bundleTab.getD p.fst (0, 0)).snd : ℤ) -
-                ((((List.range (2 * (bundleTab.getD p.fst (0, 0)).snd)).map fun idx =>
-                  (ev.getD ((bundleTab.getD p.fst (0, 0)).fst + 2 * idx) false).toNat).sum :
-                    ℤ)) := by
-            omega
-          rw [hnegZ]
-          ring
-      · have hex := hex_mem p hp hbun
-        simp only [wireOf, adjOf, sigVal, hbun, ↓reduceIte]
-        by_cases hw : 0 ≤ (tPrev : ℤ) * p.snd
-        · simp only [hw, ↓reduceIte, List.map_replicate, List.sum_replicate, smul_eq_mul, sub_zero,
-            Nat.cast_mul, hex.2.2.1, Int.natAbs_of_nonneg hw]
-          ring
-        · simp only [hw, ↓reduceIte, List.map_replicate, List.sum_replicate, smul_eq_mul,
-            Nat.cast_mul, hex.2.2.2, Int.ofNat_natAbs_of_nonpos (le_of_not_ge hw)]
-          cases orig.getD p.fst false <;> simp
-          ring
-    have htotal :
-        ((allWires.map fun w => (ev.getD w false).toNat).sum : ℤ) - (pairs.map adjOf).sum =
-        ∑ i : Fin ws.length, weights.getD i.val 0 * sigVal (ws.getD i.val 0) := by
-      have hp_len : pairs.length = ws.length := by simp [pairs, hws_len]
-      have hmap_sum (f : ℕ × ℤ → ℤ) :
-          (pairs.map f).sum = ∑ i : Fin ws.length, f (ws.getD i.val 0, weights.getD i.val 0) := by
-        rw [← List.sum_ofFn]
-        exact congrArg List.sum (List.ext_getElem (by simp [hp_len]) fun i _ h₂ => by
-          have hi : i < ws.length := by simpa using h₂
-          simp [pairs, List.getD_eq_getElem?_getD, hws_len ▸ hi])
-      dsimp only [allWires]
-      rw [List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map, Nat.cast_list_sum,
-        List.map_map, hmap_sum, hmap_sum, ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun i _ => hterm_eq _ (by
-        have hi : i.val < pairs.length := by omega
-        have hiw : i.val < weights.length := by omega
-        simpa [pairs, List.getD_eq_getElem?_getD, hiw] using List.getElem_mem hi)
-    rw [Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff,
-      show ((tPrev : ℤ) * θ - (errMargin : ℤ) + (pairs.map adjOf).sum ≤
-          ((allWires.map fun w => (ev.getD w false).toNat).sum : ℤ)) ↔
-        ((tPrev : ℤ) * θ - (errMargin : ℤ) ≤
-          ∑ i : Fin ws.length, weights.getD i.val 0 * sigVal (ws.getD i.val 0)) by
-        rw [← htotal]
-        omega]
-    rcases hW_cases with ⟨rfl, rfl, rfl⟩ | ⟨hℓ2, rfl, htPrev, hWsum⟩
-    · simp [sigVal]
-    · refine signed_perturbation_threshold_iff (k := ws.length) (t := tPrev) (W := W) (E := E)
-        (α := fun i => weights.getD i.val 0) (θ := θ)
-        (y := fun i => orig.getD (ws.getD i.val 0) false) (z := fun i => sigVal (ws.getD i.val 0))
-        (perturbed := fun i => decide (2 ≤ ℓ ∧ depthTab.getD (ws.getD i.val 0) 0 = ℓ - 1))
-        htPrev ?_ fun i => ?_
-      · refine (Finset.sum_le_sum (g := fun i : Fin ws.length => (weights.getD i.val 0).natAbs)
-          fun _ _ => by split_ifs <;> omega).trans ?_
-        rw [← List.sum_ofFn,
-          show (List.ofFn fun i : Fin ws.length => (weights.getD i.val 0).natAbs) =
-          weights.map Int.natAbs from List.ext_getElem (by simp [hws_len]) fun i _ h₂ => by
-            simp [List.getD_eq_getElem?_getD, show i < weights.length by simpa using h₂]]
-        exact hWsum
-      · have hu_mem : ws.getD i.val 0 ∈ ws := by simp [List.getD_eq_getElem?_getD, i.isLt]
-        by_cases hp : 2 ≤ ℓ ∧ depthTab.getD (ws.getD i.val 0) 0 = ℓ - 1
-        · have hbu := (hbundle (ws.getD i.val 0) (hws_lt _ hu_mem) hp.1 hp.2).2.2.1
-          simp only [↓reduceIte, sigVal, hp, and_self]
-          exact ⟨by omega, by omega⟩
-        · dsimp only [sigVal]
-          rw [decide_eq_false hp]
-          simp only [Bool.false_eq_true, ↓reduceIte, hp]
+
+private theorem eval_hofEmitSignedGate {n s E ℓ tPrev errMargin W : ℕ}
+    {depthTab : List ℕ} {exactTab bundleTab : List (ℕ × ℕ)}
+    {ws : List ℕ} {weights : List ℤ} {θ : ℤ} {ev orig : List Bool}
+    (hws_len : ws.length = weights.length)
+    (hws_lt : ∀ u ∈ ws, u < n + s) (hws_depth : ∀ u ∈ ws, depthTab.getD u 0 < ℓ)
+    (hexact : ∀ u < n + s, depthTab.getD u 0 = 0 ∨
+        (1 ≤ depthTab.getD u 0 ∧ depthTab.getD u 0 + 1 ≤ ℓ - 1) →
+      ev.getD (exactTab.getD u (0, 0)).fst false = orig.getD u false ∧
+      ev.getD (exactTab.getD u (0, 0)).snd false = !orig.getD u false)
+    (hbundle : ∀ u < n + s, 2 ≤ ℓ → depthTab.getD u 0 = ℓ - 1 →
+      let b := bundleTab.getD u (0, 0)
+      (∀ idx < 2 * b.snd, ev.getD (b.fst + 2 * idx + 1) false = !ev.getD (b.fst + 2 * idx) false) ∧
+      (let rawSum := ((List.range (2 * b.snd)).map fun idx =>
+          (ev.getD (b.fst + 2 * idx) false).toNat).sum
+       b.snd + tPrev * (orig.getD u false).toNat ≤ rawSum ∧
+       rawSum ≤ b.snd + tPrev * (orig.getD u false).toNat + E))
+    (hW_cases : (ℓ = 1 ∧ tPrev = 1 ∧ errMargin = 0) ∨
+      (2 ≤ ℓ ∧ errMargin = W * E ∧ 2 * W * E + 1 ≤ tPrev ∧ (weights.map Int.natAbs).sum ≤ W)) :
+    let g := hofEmitSignedGate ℓ tPrev errMargin depthTab exactTab bundleTab ws weights θ
+    Threshold.interpretation g.1 (fun a => g.2[a.val]?.elim false (ev.getD · false)) =
+      decide (θ ≤ ∑ i : Fin ws.length,
+        weights.getD i.val 0 * ((orig.getD (ws.getD i.val 0) false).toNat : ℤ)) := by
+  dsimp only [hofEmitSignedGate]
+  set pairs := ws.zip weights
+  set allWires := pairs.flatMap (hofSignedWireChunk ℓ tPrev depthTab exactTab bundleTab)
+  rw [eval_threshold_rawGate,
+    decide_cutoff_eq allWires.length _ (sum_map_toNat_le_length ev allWires)]
+  let sigVal (u : ℕ) : ℤ :=
+    if 2 ≤ ℓ ∧ depthTab.getD u 0 = ℓ - 1 then
+      let b := bundleTab.getD u (0, 0)
+      (((List.range (2 * b.snd)).map fun idx =>
+          (ev.getD (b.fst + 2 * idx) false).toNat).sum : ℤ) - (b.snd : ℤ)
+    else (tPrev : ℤ) * ((orig.getD u false).toNat : ℤ)
+  have hterm_eq (p : ℕ × ℤ) (hp : p ∈ pairs) :
+      (((hofSignedWireChunk ℓ tPrev depthTab exactTab bundleTab p).map fun w =>
+          (ev.getD w false).toNat).sum : ℤ) -
+        hofSignedAdj ℓ tPrev depthTab bundleTab p = p.snd * sigVal p.fst := by
+    by_cases hbun : 2 ≤ ℓ ∧ depthTab.getD p.fst 0 = ℓ - 1
+    · have hbu := hbundle p.fst (hws_lt p.fst (List.of_mem_zip hp).1) hbun.1 hbun.2
+      simp only [hofSignedWireChunk, hofSignedAdj, sigVal, hbun, and_self, ↓reduceIte]
+      by_cases hα : 0 ≤ p.snd
+      · simp only [hα, ↓reduceIte, List.map_flatten, List.sum_flatten, List.map_replicate,
+          List.sum_replicate, smul_eq_mul, Nat.cast_mul, List.map_map, Function.comp_def,
+          Int.natAbs_of_nonneg hα]; ring
+      · have hnegSum := sum_map_toNat_neg_pair ev _ _ hbu.1
+        simp only [hα, ↓reduceIte, List.map_flatten, List.sum_flatten, List.map_replicate,
+          List.sum_replicate, smul_eq_mul, Nat.cast_mul,
+          Int.ofNat_natAbs_of_nonpos (le_of_not_ge hα), List.map_map,
+          Function.comp_def] at hnegSum ⊢
+        have hnegZ : ((((List.range (2 * (bundleTab.getD p.fst (0, 0)).snd)).map fun idx =>
+              (ev.getD ((bundleTab.getD p.fst (0, 0)).fst + 2 * idx + 1) false).toNat).sum : ℤ)) =
+            2 * ((bundleTab.getD p.fst (0, 0)).snd : ℤ) -
+              ((((List.range (2 * (bundleTab.getD p.fst (0, 0)).snd)).map fun idx =>
+                (ev.getD ((bundleTab.getD p.fst (0, 0)).fst + 2 * idx) false).toNat).sum : ℤ)) := by
+          omega
+        rw [hnegZ]; ring
+    · have hex := hexact p.fst (hws_lt p.fst (List.of_mem_zip hp).1)
+        (by have := hws_depth p.fst (List.of_mem_zip hp).1; omega)
+      simp only [hofSignedWireChunk, hofSignedAdj, sigVal, hbun, ↓reduceIte]
+      by_cases hw : 0 ≤ (tPrev : ℤ) * p.snd
+      · simp only [hw, ↓reduceIte, List.map_replicate, List.sum_replicate, smul_eq_mul, sub_zero,
+          Nat.cast_mul, hex.1, Int.natAbs_of_nonneg hw]; ring
+      · simp only [hw, ↓reduceIte, List.map_replicate, List.sum_replicate, smul_eq_mul,
+          Nat.cast_mul, hex.2, Int.ofNat_natAbs_of_nonpos (le_of_not_ge hw)]
+        cases orig.getD p.fst false <;> simp; ring
+  have htotal :
+      ((allWires.map fun w => (ev.getD w false).toNat).sum : ℤ) -
+        (pairs.map (hofSignedAdj ℓ tPrev depthTab bundleTab)).sum =
+      ∑ i : Fin ws.length, weights.getD i.val 0 * sigVal (ws.getD i.val 0) := by
+    have hmap_sum (f : ℕ × ℤ → ℤ) :
+        (pairs.map f).sum = ∑ i : Fin ws.length, f (ws.getD i.val 0, weights.getD i.val 0) := by
+      rw [← List.sum_ofFn]
+      exact congrArg List.sum (List.ext_getElem (by simp [pairs, hws_len]) fun i _ h₂ => by
+        have hi : i < ws.length := by simpa using h₂
+        simp [pairs, List.getD_eq_getElem?_getD, hws_len ▸ hi])
+    dsimp only [allWires]
+    rw [List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map, Nat.cast_list_sum,
+      List.map_map, hmap_sum, hmap_sum, ← Finset.sum_sub_distrib]
+    exact Finset.sum_congr rfl fun i _ => hterm_eq _ (by
+      have hi : i.val < pairs.length := by simp [pairs, ← hws_len]
+      have hiw : i.val < weights.length := by omega
+      simpa [pairs, List.getD_eq_getElem?_getD, hiw] using List.getElem_mem hi)
+  rw [Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff,
+    show ((tPrev : ℤ) * θ - (errMargin : ℤ) +
+        (pairs.map (hofSignedAdj ℓ tPrev depthTab bundleTab)).sum ≤
+        ((allWires.map fun w => (ev.getD w false).toNat).sum : ℤ)) ↔
+      ((tPrev : ℤ) * θ - (errMargin : ℤ) ≤
+        ∑ i : Fin ws.length, weights.getD i.val 0 * sigVal (ws.getD i.val 0)) by
+      rw [← htotal]; omega]
+  rcases hW_cases with ⟨rfl, rfl, rfl⟩ | ⟨hℓ2, rfl, htPrev, hWsum⟩
+  · simp [sigVal]
+  · refine signed_perturbation_threshold_iff (k := ws.length) (t := tPrev) (W := W) (E := E)
+      (α := fun i => weights.getD i.val 0) (θ := θ)
+      (y := fun i => orig.getD (ws.getD i.val 0) false) (z := fun i => sigVal (ws.getD i.val 0))
+      (perturbed := fun i => decide (2 ≤ ℓ ∧ depthTab.getD (ws.getD i.val 0) 0 = ℓ - 1))
+      htPrev ?_ fun i => ?_
+    · refine (Finset.sum_le_sum (g := fun i : Fin ws.length => (weights.getD i.val 0).natAbs)
+        fun _ _ => by split_ifs <;> omega).trans ?_
+      rw [← List.sum_ofFn,
+        show (List.ofFn fun i : Fin ws.length => (weights.getD i.val 0).natAbs) =
+        weights.map Int.natAbs from List.ext_getElem (by simp [hws_len]) fun i _ h₂ => by
+          simp [List.getD_eq_getElem?_getD, show i < weights.length by simpa using h₂]]
+      exact hWsum
+    · have hu_mem : ws.getD i.val 0 ∈ ws := by simp [List.getD_eq_getElem?_getD, i.isLt]
+      by_cases hp : 2 ≤ ℓ ∧ depthTab.getD (ws.getD i.val 0) 0 = ℓ - 1
+      · have hbu := (hbundle (ws.getD i.val 0) (hws_lt _ hu_mem) hp.1 hp.2).2
+        simp only [↓reduceIte, sigVal, hp, and_self]; exact ⟨by omega, by omega⟩
+      · dsimp only [sigVal]; rw [decide_eq_false hp]; simp only [Bool.false_eq_true, ↓reduceIte, hp]
 
 private theorem flatMap_four_eq_flatten_map {α β γ δ ε : Type*}
     (l1 : List α) (l2 : List β) (l3 : List γ) (l4 : List δ)
@@ -691,7 +735,68 @@ private theorem chunk4_even_sum {α β : Type*} (d : α) (evalA : α → Bool) (
         List.sum_cons, mul_zero, mul_one, List.getD_cons_zero, List.getD_cons_succ, h0, h2]
       omega
 
-private theorem hofEmitGateBundle_props {n s K B E ℓ tCur tPrev errMargin accLen : ℕ}
+private theorem hofPosW_natAbs_le {op : IntThreshold.Op} {K tCur p j : ℕ}
+    (hop_K : op.arity ≤ K) (hp : p ∈ hofPrimePool op.arity tCur) :
+    let posW : List ℤ := (List.ofFn fun i => hofCoeffW op.arity (op.weight i)).map fun c =>
+      ((hofMixedCoeff op.arity c j % (p : ℤ)).toNat : ℤ)
+    (∀ α ∈ posW, α.natAbs ≤ hofChebyshevBound (hofPrimeFloor K + tCur)) ∧
+    (posW.map Int.natAbs).sum ≤ K * hofChebyshevBound (hofPrimeFloor K + tCur) := by
+  obtain ⟨hpr, _, hpU⟩ := mem_hofPrimePool_spec hp
+  have hp_le : p ≤ hofChebyshevBound (hofPrimeFloor K + tCur) :=
+    hpU.trans (hofChebyshevBound_mono (Nat.add_le_add_right (hofPrimeFloor_mono hop_K) tCur))
+  have hpZ_pos : (0 : ℤ) < (p : ℤ) := by exact_mod_cast hpr.pos
+  have hmem : ∀ α ∈ ((List.ofFn fun i => hofCoeffW op.arity (op.weight i)).map fun c =>
+      ((hofMixedCoeff op.arity c j % (p : ℤ)).toNat : ℤ)),
+      α.natAbs ≤ hofChebyshevBound (hofPrimeFloor K + tCur) := fun α hα => by
+    obtain ⟨c, _, rfl⟩ := List.mem_map.mp hα
+    have := Int.emod_lt_of_pos (hofMixedCoeff op.arity c j) hpZ_pos
+    have := Int.emod_nonneg (hofMixedCoeff op.arity c j) hpZ_pos.ne'
+    simp only [Int.natAbs_natCast]; omega
+  refine ⟨hmem, (List.sum_le_sum hmem).trans ?_⟩
+  rw [List.map_const', List.sum_replicate, smul_eq_mul, List.length_map, List.length_ofFn]
+  exact Nat.mul_le_mul_right _ hop_K
+
+private theorem hofEmitGateBundle_wf_and_fanIn {n s K B ℓ tCur tPrev errMargin accLen : ℕ}
+    {depthTab : List ℕ} {exactTab bundleTab : List (ℕ × ℕ)}
+    {op : IntThreshold.Op} {ws : List ℕ}
+    (hws_len : ws.length = op.arity) (hop_K : op.arity ≤ K)
+    (hws_lt : ∀ u ∈ ws, u < n + s) (hws_depth : ∀ u ∈ ws, depthTab.getD u 0 < ℓ)
+    (hexact : ∀ u < n + s, depthTab.getD u 0 = 0 ∨
+        (1 ≤ depthTab.getD u 0 ∧ depthTab.getD u 0 + 1 ≤ ℓ - 1) →
+      (exactTab.getD u (0, 0)).fst < n + accLen ∧ (exactTab.getD u (0, 0)).snd < n + accLen)
+    (hbundle : ∀ u < n + s, 2 ≤ ℓ → depthTab.getD u 0 = ℓ - 1 →
+      (bundleTab.getD u (0, 0)).fst + 4 * (bundleTab.getD u (0, 0)).snd ≤ n + accLen ∧
+      (bundleTab.getD u (0, 0)).snd ≤ tPrev * hofShiftCount K B * (K + 1) ^ 2) :
+    ∀ g ∈ hofEmitGateBundle ℓ B tCur tPrev errMargin depthTab exactTab bundleTab op ws,
+      g.2.length = Threshold.signature.Arity g.1 ∧ (∀ w ∈ g.2, w < n + accLen) ∧
+      Threshold.thresholdCost g.1 = 1 ∧
+      g.2.length ≤ K * hofChebyshevBound (hofPrimeFloor K + tCur) *
+        max tPrev (2 * tPrev * hofShiftCount K B * (K + 1) ^ 2) := by
+  intro g hg
+  unfold hofEmitGateBundle at hg
+  simp only [List.mem_flatMap, List.mem_range] at hg
+  obtain ⟨p, hp, j, _, idx, _, q, _, hmem⟩ := hg
+  have hpmem := (hofPosW_natAbs_le (j := j) hop_K hp).1
+  have hgate {uL : List ℤ} {θ : ℤ} (hlu : uL.length = op.arity)
+      (hmu : ∀ α ∈ uL, α.natAbs ≤ hofChebyshevBound (hofPrimeFloor K + tCur)) :=
+    hofEmitSignedGate_wf_and_fanIn (K := K) (B := B) (errMargin := errMargin) (θ := θ)
+      (hws_len.trans hlu.symm) hws_lt hws_depth hexact hbundle hmu
+  have hnegMem : ∀ α ∈ ((List.ofFn fun i => hofCoeffW op.arity (op.weight i)).map fun c =>
+      ((hofMixedCoeff op.arity c j % (p : ℤ)).toNat : ℤ)).map (-·),
+      α.natAbs ≤ hofChebyshevBound (hofPrimeFloor K + tCur) := fun α hα => by
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hα; simpa using hpmem r hr
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+  rcases hmem with rfl | rfl | rfl | rfl
+  · obtain ⟨h1, h2, h3, h4⟩ := hgate (by simp) hpmem
+    exact ⟨h1, h2, h3, h4.trans (by gcongr; exact hws_len ▸ hop_K)⟩
+  · obtain ⟨h1, h2, h3, h4⟩ := hgate (by simp) hnegMem
+    exact ⟨h1, h2, h3, h4.trans (by gcongr; exact hws_len ▸ hop_K)⟩
+  · obtain ⟨h1, h2, h3, h4⟩ := hgate (by simp) hnegMem
+    exact ⟨h1, h2, h3, h4.trans (by gcongr; exact hws_len ▸ hop_K)⟩
+  · obtain ⟨h1, h2, h3, h4⟩ := hgate (by simp) hpmem
+    exact ⟨h1, h2, h3, h4.trans (by gcongr; exact hws_len ▸ hop_K)⟩
+
+private theorem eval_hofEmitGateBundle {n s K B E ℓ tCur tPrev errMargin : ℕ}
     {depthTab : List ℕ} {exactTab bundleTab : List (ℕ × ℕ)}
     {op : IntThreshold.Op} {ws : List ℕ} {ev orig : List Bool}
     (hws_len : ws.length = op.arity) (hop_K : op.arity ≤ K)
@@ -699,208 +804,125 @@ private theorem hofEmitGateBundle_props {n s K B E ℓ tCur tPrev errMargin accL
     (hws_lt : ∀ u ∈ ws, u < n + s) (hws_depth : ∀ u ∈ ws, depthTab.getD u 0 < ℓ)
     (hexact : ∀ u < n + s, depthTab.getD u 0 = 0 ∨
         (1 ≤ depthTab.getD u 0 ∧ depthTab.getD u 0 + 1 ≤ ℓ - 1) →
-      let ex := exactTab.getD u (0, 0)
-      ex.fst < n + accLen ∧ ex.snd < n + accLen ∧
-      ev.getD ex.fst false = orig.getD u false ∧ ev.getD ex.snd false = !orig.getD u false)
+      ev.getD (exactTab.getD u (0, 0)).fst false = orig.getD u false ∧
+      ev.getD (exactTab.getD u (0, 0)).snd false = !orig.getD u false)
     (hbundle : ∀ u < n + s, 2 ≤ ℓ → depthTab.getD u 0 = ℓ - 1 →
       let b := bundleTab.getD u (0, 0)
-      b.fst + 4 * b.snd ≤ n + accLen ∧
       (∀ idx < 2 * b.snd, ev.getD (b.fst + 2 * idx + 1) false = !ev.getD (b.fst + 2 * idx) false) ∧
       (let rawSum := ((List.range (2 * b.snd)).map fun idx =>
           (ev.getD (b.fst + 2 * idx) false).toNat).sum
        b.snd + tPrev * (orig.getD u false).toNat ≤ rawSum ∧
-       rawSum ≤ b.snd + tPrev * (orig.getD u false).toNat + E) ∧
-      b.snd ≤ tPrev * hofShiftCount K B * (K + 1) ^ 2)
+       rawSum ≤ b.snd + tPrev * (orig.getD u false).toNat + E))
     (hW_cond : (ℓ = 1 ∧ tPrev = 1 ∧ errMargin = 0) ∨
       (2 ≤ ℓ ∧ errMargin = K * hofChebyshevBound (hofPrimeFloor K + tCur) * E ∧
         2 * (K * hofChebyshevBound (hofPrimeFloor K + tCur)) * E + 1 ≤ tPrev)) :
     let blk := hofEmitGateBundle ℓ B tCur tPrev errMargin depthTab exactTab bundleTab op ws
     let off := tCur * hofShiftCount op.arity B * (op.arity + 1) ^ 2
-    let pMax := hofChebyshevBound (hofPrimeFloor K + tCur)
     let x : BitString op.arity := fun a => orig.getD (ws.getD a.val 0) false
-    blk.length = 4 * off ∧
-    (∀ g ∈ blk, g.2.length = Threshold.signature.Arity g.1 ∧
-      (∀ w ∈ g.2, w < n + accLen) ∧ Threshold.thresholdCost g.1 = 1 ∧
-      g.2.length ≤ K * pMax * max tPrev (2 * tPrev * hofShiftCount K B * (K + 1) ^ 2)) ∧
-    (let evalG (g : Threshold.Op × List ℕ) : Bool :=
-        Threshold.interpretation g.1 (fun a => g.2[a.val]?.elim false (ev.getD · false))
-     (∀ idx, idx < 2 * off →
-       evalG (blk.getD (2 * idx + 1) (.not, [])) = !evalG (blk.getD (2 * idx) (.not, []))) ∧
-     (let rawSum := ((List.range (2 * off)).map fun idx =>
-         (evalG (blk.getD (2 * idx) (.not, []))).toNat).sum
-      off + tCur * (IntThreshold.interpretation op x).toNat ≤ rawSum ∧
-      rawSum ≤ off + tCur * (IntThreshold.interpretation op x).toNat + E)) := by
-  set k := op.arity
-  set J := hofShiftCount k B
-  set P := hofPrimePool k tCur
-  set off := tCur * J * (k + 1) ^ 2
-  set pMax := hofChebyshevBound (hofPrimeFloor K + tCur)
+    let evalG (g : Threshold.Op × List ℕ) : Bool :=
+      Threshold.interpretation g.1 (fun a => g.2[a.val]?.elim false (ev.getD · false))
+    (∀ idx < 2 * off,
+      evalG (blk.getD (2 * idx + 1) (.not, [])) = !evalG (blk.getD (2 * idx) (.not, []))) ∧
+    (let rawSum := ((List.range (2 * off)).map fun idx =>
+        (evalG (blk.getD (2 * idx) (.not, []))).toNat).sum
+     off + tCur * (IntThreshold.interpretation op x).toNat ≤ rawSum ∧
+     rawSum ≤ off + tCur * (IntThreshold.interpretation op x).toNat + E) := by
+  let P := hofPrimePool op.arity tCur
+  let off := tCur * hofShiftCount op.arity B * (op.arity + 1) ^ 2
+  let pMax := hofChebyshevBound (hofPrimeFloor K + tCur)
   let x : BitString op.arity := fun a => orig.getD (ws.getD a.val 0) false
   let evalG (g : Threshold.Op × List ℕ) : Bool :=
     Threshold.interpretation g.1 (fun a => g.2[a.val]?.elim false (ev.getD · false))
-  let cw := List.ofFn fun i : Fin op.arity => hofCoeffW op.arity (op.weight i)
-  let posW (p j : ℕ) : List ℤ := cw.map fun c => ((hofMixedCoeff op.arity c j % (p : ℤ)).toNat : ℤ)
-  let negW (p j : ℕ) : List ℤ := (posW p j).map fun r => -r
   let mkG (wL : List ℤ) (θ : ℤ) :=
     hofEmitSignedGate ℓ tPrev errMargin depthTab exactTab bundleTab ws wL θ
   have hlen := length_hofEmitGateBundle ℓ B tCur tPrev errMargin depthTab exactTab bundleTab op ws
   have hdual (wL : List ℤ) (θ : ℤ) (hlenW : wL.length = op.arity)
-      (hmemW : ∀ α ∈ wL, α.natAbs ≤ pMax) (hsumW : (wL.map Int.natAbs).sum ≤ K * pMax) :
-      let nwL := wL.map fun r => -r
-      (∀ g ∈ [mkG wL θ, mkG nwL (1 - θ)], g.2.length = Threshold.signature.Arity g.1 ∧
-        (∀ w ∈ g.2, w < n + accLen) ∧ Threshold.thresholdCost g.1 = 1 ∧
-        g.2.length ≤ K * pMax * max tPrev (2 * tPrev * hofShiftCount K B * (K + 1) ^ 2)) ∧
+      (hsumW : (wL.map Int.natAbs).sum ≤ K * pMax) :
       evalG (mkG wL θ) = decide (θ ≤ ∑ i : Fin op.arity, wL.getD i.val 0 * ((x i).toNat : ℤ)) ∧
-      evalG (mkG nwL (1 - θ)) = !evalG (mkG wL θ) := by
+      evalG (mkG (wL.map (-·)) (1 - θ)) = !evalG (mkG wL θ) := by
     have hgate (uL : List ℤ) (t : ℤ) (hlu : uL.length = op.arity)
-        (hmu : ∀ α ∈ uL, α.natAbs ≤ pMax) (hsu : (uL.map Int.natAbs).sum ≤ K * pMax) :
-        ((mkG uL t).2.length = Threshold.signature.Arity (mkG uL t).1 ∧
-          (∀ w ∈ (mkG uL t).2, w < n + accLen) ∧ Threshold.thresholdCost (mkG uL t).1 = 1 ∧
-          (mkG uL t).2.length ≤
-            K * pMax * max tPrev (2 * tPrev * hofShiftCount K B * (K + 1) ^ 2)) ∧
+        (hsu : (uL.map Int.natAbs).sum ≤ K * pMax) :
         evalG (mkG uL t) =
           decide (t ≤ ∑ i : Fin op.arity, uL.getD i.val 0 * ((x i).toNat : ℤ)) := by
-      have hg := hofEmitSignedGate_props (K := K) (B := B) (E := E) (errMargin := errMargin)
-        (θ := t) (hws_len.trans hlu.symm) hws_lt hws_depth hexact hbundle
-      refine ⟨⟨hg.1, hg.2.1, hg.2.2.1, (hg.2.2.2.1 pMax hmu).trans
-        (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (hws_len ▸ hop_K)))⟩, ?_⟩
       dsimp only [evalG, mkG]
-      rw [hg.2.2.2.2 (K * pMax) (hW_cond.imp id fun ⟨h1, h2, h3⟩ => ⟨h1, h2, h3, hsu⟩)]
+      rw [eval_hofEmitSignedGate (E := E) (W := K * pMax) (hws_len.trans hlu.symm)
+        hws_lt hws_depth hexact hbundle (hW_cond.imp id fun ⟨h1, h2, h3⟩ => ⟨h1, h2, h3, hsu⟩)]
       congr 2
       exact Finset.sum_equiv (Fin.castOrderIso hws_len).toEquiv (fun _ => by simp) fun _ _ => rfl
-    have hg0 := hgate wL θ hlenW hmemW hsumW
+    have hg0 := hgate wL θ hlenW hsumW
     have hg1 := hgate (wL.map (-·)) (1 - θ) (by simp [hlenW])
-      (fun α hα => by obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hα; simpa using hmemW r hr)
       (by simpa [List.map_map, Function.comp_def] using hsumW)
     have hnegSum : (∑ i : Fin op.arity, (wL.map (-·)).getD i.val 0 * ((x i).toNat : ℤ)) =
         -(∑ i : Fin op.arity, wL.getD i.val 0 * ((x i).toNat : ℤ)) := by
       rw [← Finset.sum_neg_distrib]
       exact Finset.sum_congr rfl fun i _ => by
-        have hiw : i.val < wL.length := by omega
-        simp [List.getD_eq_getElem?_getD, hiw]
-    refine ⟨fun g hg => (by
-        rcases List.mem_cons.mp hg with rfl | hg
-        · exact hg0.1
-        · rw [List.mem_singleton.mp hg]
-          exact hg1.1),
-      hg0.2, ?_⟩
-    rw [hg1.2, hg0.2, hnegSum, Bool.eq_iff_iff, decide_eq_true_iff, Bool.not_eq_true',
+        simp [List.getD_eq_getElem?_getD, show i.val < wL.length by omega]
+    refine ⟨hg0, ?_⟩
+    rw [hg1, hg0, hnegSum, Bool.eq_iff_iff, decide_eq_true_iff, Bool.not_eq_true',
       decide_eq_false_iff_not]
     omega
   have hquad (p : ℕ) (hp : p ∈ P) (j idx q : ℕ) :
-      let r0 : ℕ := (hofMixedCoeff op.arity (hofCoeff0 op.arity op.bias) j % (p : ℤ)).toNat
-      let θPos : ℤ := ((q * p + hofIntervalLo op.arity (idx + 1) : ℕ) : ℤ) - (r0 : ℤ)
-      let θNeg : ℤ := (r0 : ℤ) - ((q * p + hofIntervalHi op.arity (idx + 1) : ℕ) : ℤ)
-      let rw : Fin op.arity → ℕ := fun i =>
-        (hofMixedCoeff op.arity (hofCoeffW op.arity (op.weight i)) j % (p : ℤ)).toNat
-      (∀ g ∈ [mkG (posW p j) θPos, mkG (negW p j) (1 - θPos),
-          mkG (negW p j) θNeg, mkG (posW p j) (1 - θNeg)],
-        g.2.length = Threshold.signature.Arity g.1 ∧ (∀ w ∈ g.2, w < n + accLen) ∧
-        Threshold.thresholdCost g.1 = 1 ∧
-        g.2.length ≤ K * pMax * max tPrev (2 * tPrev * hofShiftCount K B * (K + 1) ^ 2)) ∧
-      evalG (mkG (posW p j) θPos) = intLtfEval (fun i => (rw i : ℤ))
-        (Int.ofNat (q * p + hofIntervalLo op.arity (idx + 1)) - Int.ofNat r0) x ∧
-      evalG (mkG (negW p j) (1 - θPos)) = !evalG (mkG (posW p j) θPos) ∧
-      evalG (mkG (negW p j) θNeg) = intLtfEval (fun i => -((rw i : ℤ)))
-        (Int.ofNat r0 - Int.ofNat (q * p + hofIntervalHi op.arity (idx + 1))) x ∧
-      evalG (mkG (posW p j) (1 - θNeg)) = !evalG (mkG (negW p j) θNeg) := by
-    obtain ⟨hpr, _, hpU⟩ := mem_hofPrimePool_spec hp
-    have hp_le : p ≤ pMax :=
-      hpU.trans (hofChebyshevBound_mono (Nat.add_le_add_right (hofPrimeFloor_mono hop_K) tCur))
-    have hpZ_pos : (0 : ℤ) < (p : ℤ) := by exact_mod_cast hpr.pos
-    have hpmem : ∀ α ∈ posW p j, α.natAbs ≤ pMax := fun α hα => by
-      obtain ⟨c, _, rfl⟩ := List.mem_map.mp hα
-      have := Int.emod_lt_of_pos (hofMixedCoeff op.arity c j) hpZ_pos
-      have := Int.emod_nonneg (hofMixedCoeff op.arity c j) hpZ_pos.ne'
-      simp only [Int.natAbs_natCast]; omega
-    have hpsum : ((posW p j).map Int.natAbs).sum ≤ K * pMax :=
-      (List.sum_le_sum hpmem).trans (by
-        rw [List.map_const', List.sum_replicate, smul_eq_mul,
-          show (posW p j).length = op.arity by simp [posW, cw]]
-        exact Nat.mul_le_mul_right pMax hop_K)
-    have hneg_neg : (negW p j).map (-·) = posW p j := by simp [negW, List.map_map]
-    have hdP := hdual (posW p j) (((q * p + hofIntervalLo op.arity (idx + 1) : ℕ) : ℤ) -
-      ((hofMixedCoeff op.arity (hofCoeff0 op.arity op.bias) j % (p : ℤ)).toNat : ℤ))
-      (by simp [posW, cw]) hpmem hpsum
-    have hdN := hdual (negW p j)
-      (((hofMixedCoeff op.arity (hofCoeff0 op.arity op.bias) j % (p : ℤ)).toNat : ℤ) -
-        ((q * p + hofIntervalHi op.arity (idx + 1) : ℕ) : ℤ)) (by simp [negW, posW, cw])
-      (fun α hα => by obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hα; simpa using hpmem r hr)
-      (by simpa [negW, List.map_map, Function.comp_def] using hpsum)
-    rw [hneg_neg] at hdN
-    refine ⟨fun g hg => (by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
-        rcases hg with rfl | rfl | rfl | rfl
-        · exact hdP.1 _ (by simp)
-        · exact hdP.1 _ (by simp [negW])
-        · exact hdN.1 _ (by simp)
-        · exact hdN.1 _ (by simp)), ?_, hdP.2.2, ?_, hdN.2.2⟩
-    · rw [hdP.2.1]
-      unfold intLtfEval
-      simp [posW, cw, List.getD_eq_getElem?_getD]
-    · rw [hdN.2.1]
-      unfold intLtfEval
-      simp [negW, posW, cw, List.getD_eq_getElem?_getD]
+      ∃ g0 g1 g2 g3 a0 a1,
+        hofQuadGates ℓ tPrev errMargin depthTab exactTab bundleTab op ws p j idx q =
+          [g0, g1, g2, g3] ∧
+        hofAtomicPair op p j idx q = [a0, a1] ∧
+        evalG g0 = a0.eval x ∧ evalG g1 = !evalG g0 ∧
+        evalG g2 = a1.eval x ∧ evalG g3 = !evalG g2 := by
+    have hpsum := (hofPosW_natAbs_le (j := j) hop_K hp).2
+    let r0 : ℕ := (hofMixedCoeff op.arity (hofCoeff0 op.arity op.bias) j % (p : ℤ)).toNat
+    let posW : List ℤ := (List.ofFn fun i => hofCoeffW op.arity (op.weight i)).map fun c =>
+      ((hofMixedCoeff op.arity c j % (p : ℤ)).toNat : ℤ)
+    have hdP := hdual posW (((q * p + hofIntervalLo op.arity (idx + 1) : ℕ) : ℤ) - (r0 : ℤ))
+      (by simp [posW]) hpsum
+    have hdN := hdual (posW.map (-·))
+      ((r0 : ℤ) - ((q * p + hofIntervalHi op.arity (idx + 1) : ℕ) : ℤ)) (by simp [posW])
+      (by simpa [posW, List.map_map, Function.comp_def] using hpsum)
+    rw [show (posW.map (-·)).map (-·) = posW by simp [List.map_map]] at hdN
+    refine ⟨_, _, _, _, _, _, rfl, rfl, ?_, hdP.2, ?_, hdN.2⟩
+    · rw [hdP.1]
+      simp [HofAtomicGate.eval, posW, r0, List.getD_eq_getElem?_getD]
+    · rw [hdN.1]
+      simp [HofAtomicGate.eval, posW, r0, List.getD_eq_getElem?_getD]
   let allParams : List (ℕ × ℕ × ℕ × ℕ) :=
-    P.flatMap fun p => (List.range J).flatMap fun j =>
-      (List.range (k + 1)).flatMap fun idx => (List.range (k + 1)).map fun q => (p, j, idx, q)
-  let mkQ : ℕ × ℕ × ℕ × ℕ → List (Threshold.Op × List ℕ) := fun ⟨pr, j, idx, q⟩ =>
-    let r0 : ℕ := (hofMixedCoeff op.arity (hofCoeff0 op.arity op.bias) j % (pr : ℤ)).toNat
-    let θPos : ℤ := ((q * pr + hofIntervalLo op.arity (idx + 1) : ℕ) : ℤ) - (r0 : ℤ)
-    let θNeg : ℤ := (r0 : ℤ) - ((q * pr + hofIntervalHi op.arity (idx + 1) : ℕ) : ℤ)
-    [mkG (posW pr j) θPos, mkG (negW pr j) (1 - θPos),
-      mkG (negW pr j) θNeg, mkG (posW pr j) (1 - θNeg)]
-  let mkA : ℕ × ℕ × ℕ × ℕ → List (HofAtomicGate op.arity) := fun ⟨pr, j, idx, q⟩ =>
-    let r0 : ℕ := (hofMixedCoeff op.arity (hofCoeff0 op.arity op.bias) j % (pr : ℤ)).toNat
-    let rw : Fin op.arity → ℕ := fun i =>
-      (hofMixedCoeff op.arity (hofCoeffW op.arity (op.weight i)) j % (pr : ℤ)).toNat
-    [⟨fun i => (rw i : ℤ), Int.ofNat (q * pr + hofIntervalLo op.arity (idx + 1)) - Int.ofNat r0⟩,
-     ⟨fun i => -((rw i : ℤ)), Int.ofNat r0 - Int.ofNat (q * pr + hofIntervalHi op.arity (idx + 1))⟩]
+    P.flatMap fun p => (List.range (hofShiftCount op.arity B)).flatMap fun j =>
+      (List.range (op.arity + 1)).flatMap fun idx =>
+        (List.range (op.arity + 1)).map fun q => (p, j, idx, q)
+  let mkQ (r : ℕ × ℕ × ℕ × ℕ) :=
+    hofQuadGates ℓ tPrev errMargin depthTab exactTab bundleTab op ws r.1 r.2.1 r.2.2.1 r.2.2.2
+  let mkA (r : ℕ × ℕ × ℕ × ℕ) := hofAtomicPair op r.1 r.2.1 r.2.2.1 r.2.2.2
   have hflatQ : hofEmitGateBundle ℓ B tCur tPrev errMargin depthTab exactTab bundleTab op ws =
-      (allParams.map mkQ).flatten := by
-    unfold hofEmitGateBundle
-    exact flatMap_four_eq_flatten_map P _ _ _ fun pr j idx q => mkQ (pr, j, idx, q)
-  have hflatA : (hofAtomicBundle op B tCur).gates = (allParams.map mkA).flatten := by
-    unfold hofAtomicBundle hofBlockGates
-    exact flatMap_four_eq_flatten_map P _ _ _ fun pr j idx q => mkA (pr, j, idx, q)
-  refine ⟨hlen, fun g hg => ?_, fun idx hidx => ?_, ?_⟩
-  · unfold hofEmitGateBundle at hg
-    simp only [List.mem_flatMap, List.mem_range] at hg
-    obtain ⟨p, hp, j, _, idx, _, q, _, hmem⟩ := hg
-    exact (hquad p hp j idx q).1 g hmem
+      (allParams.map mkQ).flatten :=
+    flatMap_four_eq_flatten_map P _ _ _ fun pr j idx q => mkQ (pr, j, idx, q)
+  have hflatA : (hofAtomicBundle op B tCur).gates = (allParams.map mkA).flatten :=
+    flatMap_four_eq_flatten_map P _ _ _ fun pr j idx q => mkA (pr, j, idx, q)
+  have hmem_all (r : ℕ × ℕ × ℕ × ℕ) (hr : r ∈ allParams) : r.1 ∈ P := by
+    simp only [allParams, List.mem_flatMap, List.mem_map, List.mem_range] at hr
+    rcases hr with ⟨pr, hpr, _, _, _, _, _, _, rfl⟩
+    exact hpr
+  refine ⟨fun idx hidx => ?_, ?_⟩
   · rw [hflatQ]
     refine chunk4_neg_pair (.not, []) evalG (allParams.map mkQ) (fun ch hch => ?_) idx
-      (by rw [← hflatQ, hlen]; dsimp only [off, J, k] at hidx ⊢; omega)
-    obtain ⟨param, hparam, rfl⟩ := List.mem_map.mp hch
-    simp only [allParams, List.mem_flatMap, List.mem_map, List.mem_range] at hparam
-    obtain ⟨pr, hpr, j, _, idx', _, q, _, rfl⟩ := hparam
-    obtain ⟨_, _, h10, _, h32⟩ := hquad pr hpr j idx' q
-    exact ⟨_, _, _, _, rfl, h10, h32⟩
+      (by
+        rw [← hflatQ, hlen]
+        omega)
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hch
+    obtain ⟨g0, g1, g2, g3, _, _, hq, _, _, h10, _, h32⟩ :=
+      hquad r.1 (hmem_all r hr) r.2.1 r.2.2.1 r.2.2.2
+    exact ⟨g0, g1, g2, g3, hq, h10, h32⟩
   · have hsum_eq : ((List.range (2 * off)).map fun idx =>
         (evalG ((hofEmitGateBundle ℓ B tCur tPrev errMargin depthTab exactTab bundleTab op ws).getD
           (2 * idx) (.not, []))).toNat).sum =
         ((hofAtomicBundle op B tCur).gates.map fun g => (g.eval x).toNat).sum := by
       rw [show 2 * off = (allParams.map mkQ).flatten.length / 2 by
-          rw [← hflatQ, hlen]; dsimp only [off, J, k]; omega,
+          rw [← hflatQ, hlen]
+          omega,
         hflatQ, hflatA]
       refine chunk4_even_sum (.not, []) evalG (fun g => g.eval x) (allParams.map mkQ)
         (allParams.map mkA) (by simp) fun i hi => ?_
-      have hmemP : allParams[i]'(by simpa using hi) ∈ allParams := List.getElem_mem _
-      simp only [allParams, List.mem_flatMap, List.mem_map, List.mem_range] at hmemP
-      obtain ⟨pr, hpr, j, _, idx', _, q, _, hpeq⟩ := hmemP
-      obtain ⟨_, h0, _, h2, _⟩ := hquad pr hpr j idx' q
-      let r0 : ℕ := (hofMixedCoeff op.arity (hofCoeff0 op.arity op.bias) j % (pr : ℤ)).toNat
-      let θPos : ℤ := ((q * pr + hofIntervalLo op.arity (idx' + 1) : ℕ) : ℤ) - (r0 : ℤ)
-      let θNeg : ℤ := (r0 : ℤ) - ((q * pr + hofIntervalHi op.arity (idx' + 1) : ℕ) : ℤ)
-      let rw_f : Fin op.arity → ℕ := fun a =>
-        (hofMixedCoeff op.arity (hofCoeffW op.arity (op.weight a)) j % (pr : ℤ)).toNat
-      exact ⟨mkG (posW pr j) θPos, mkG (negW pr j) (1 - θPos),
-        mkG (negW pr j) θNeg, mkG (posW pr j) (1 - θNeg),
-        ⟨fun a => (rw_f a : ℤ),
-          Int.ofNat (q * pr + hofIntervalLo op.arity (idx' + 1)) - Int.ofNat r0⟩,
-        ⟨fun a => -((rw_f a : ℤ)),
-          Int.ofNat r0 - Int.ofNat (q * pr + hofIntervalHi op.arity (idx' + 1))⟩,
-        by rw [List.getElem_map, ← hpeq], by rw [List.getElem_map, ← hpeq], h0, h2⟩
+      let r := allParams[i]'(by simpa using hi)
+      obtain ⟨g0, g1, g2, g3, a0, a1, hq, ha, h0, _, h2, _⟩ :=
+        hquad r.1 (hmem_all r (List.getElem_mem _)) r.2.1 r.2.2.1 r.2.2.2
+      exact ⟨g0, g1, g2, g3, a0, a1, by simpa [r] using hq, by simpa [r] using ha, h0, h2⟩
     rw [hsum_eq]
     obtain ⟨hlo, hhi⟩ := hitCount_hofAtomicBundle_bounds op hop_B tCur x
     exact ⟨hlo, hhi.trans (Nat.add_le_add_left hop_E _)⟩
@@ -1060,12 +1082,35 @@ private theorem hofEmitLayers_inv_zero (d : ℕ) {n : ℕ} (C : Circuit IntThres
   · simp [hofSt, hofEmitLayers, Function.comp_def, Threshold.Op.arity]
     omega
 
-private theorem hofEmitLayer_bundleHyp_at {d n m : ℕ}
-    {C : Circuit IntThreshold.signature n 1} (hprev : HofLayerInv d C m) (x : BitString n) :
+private theorem hofEmitLayer_bundleBounds_at {d n m : ℕ}
+    {C : Circuit IntThreshold.signature n 1} (hprev : HofLayerInv d C m) :
     ∀ u < n + C.code.1.length, 2 ≤ m + 1 → (hofDT C).getD u 0 = m + 1 - 1 →
       let b := (hofSt d C m).bundleTab.getD u (0, 0)
       let tPrev := if m + 1 = 1 then 1 else hofLayerPrecision (hofK C) (hofE C) (d - m)
       b.fst + 4 * b.snd ≤ n + (hofSt d C m).accGates.length ∧
+      b.snd ≤ tPrev * hofShiftCount (hofK C) (hofB C) * (hofK C + 1) ^ 2 := by
+  intro u hu hℓ2 hdu
+  have hu_ge : n ≤ u := by
+    by_contra hlt
+    have := Circuit.getD_rawDepthTable_input n C.code.1 (Nat.lt_of_not_ge hlt)
+    dsimp only [hofDT] at hdu; omega
+  have hgu : u - n < C.code.1.length := by omega
+  have heq : n + (u - n) = u := by omega
+  have hb := hprev.bundleOk (u - n) hgu (by omega) (by rw [heq, hdu]; omega)
+  have htP : (if m + 1 = 1 then 1 else hofLayerPrecision (hofK C) (hofE C) (d - m)) =
+      hofLayerPrecision (hofK C) (hofE C) (d - m) := ite_eq_right (by omega)
+  rw [heq] at hb; dsimp only
+  refine ⟨hb.2.1, ?_⟩
+  rw [hb.1, htP]
+  have hk_le : C.code.1[u - n].1.arity ≤ hofK C := arity_le_hofRawMaxFanIn (List.getElem_mem hgu)
+  exact Nat.mul_le_mul (Nat.mul_le_mul_left _ (hofShiftCount_mono hk_le))
+    (Nat.pow_le_pow_left (by omega) 2)
+
+private theorem hofEmitLayer_bundleEval_at {d n m : ℕ}
+    {C : Circuit IntThreshold.signature n 1} (hprev : HofLayerInv d C m) (x : BitString n) :
+    ∀ u < n + C.code.1.length, 2 ≤ m + 1 → (hofDT C).getD u 0 = m + 1 - 1 →
+      let b := (hofSt d C m).bundleTab.getD u (0, 0)
+      let tPrev := if m + 1 = 1 then 1 else hofLayerPrecision (hofK C) (hofE C) (d - m)
       (∀ idx < 2 * b.snd,
         (evalCode Threshold.interpretation false (List.ofFn x) (hofSt d C m).accGates).getD
           (b.fst + 2 * idx + 1) false =
@@ -1077,25 +1122,19 @@ private theorem hofEmitLayer_bundleHyp_at {d n m : ℕ}
        b.snd + tPrev * ((evalCode IntThreshold.interpretation false (List.ofFn x) C.code.1).getD
           u false).toNat ≤ rawSum ∧
        rawSum ≤ b.snd + tPrev * ((evalCode IntThreshold.interpretation false (List.ofFn x)
-          C.code.1).getD u false).toNat + hofE C) ∧
-      b.snd ≤ tPrev * hofShiftCount (hofK C) (hofB C) * (hofK C + 1) ^ 2 := by
+          C.code.1).getD u false).toNat + hofE C) := by
   intro u hu hℓ2 hdu
   have hu_ge : n ≤ u := by
     by_contra hlt
     have := Circuit.getD_rawDepthTable_input n C.code.1 (Nat.lt_of_not_ge hlt)
-    dsimp only [hofDT] at hdu
-    omega
+    dsimp only [hofDT] at hdu; omega
   have hgu : u - n < C.code.1.length := by omega
   have heq : n + (u - n) = u := by omega
   have hb := hprev.bundleOk (u - n) hgu (by omega) (by rw [heq, hdu]; omega)
   have htP : (if m + 1 = 1 then 1 else hofLayerPrecision (hofK C) (hofE C) (d - m)) =
       hofLayerPrecision (hofK C) (hofE C) (d - m) := ite_eq_right (by omega)
   rw [heq] at hb; dsimp only
-  refine ⟨hb.2.1, (hb.2.2 x).1, by rw [htP]; exact (hb.2.2 x).2, ?_⟩
-  rw [hb.1, htP]
-  have hk_le : C.code.1[u - n].1.arity ≤ hofK C := arity_le_hofRawMaxFanIn (List.getElem_mem hgu)
-  exact Nat.mul_le_mul (Nat.mul_le_mul_left _ (hofShiftCount_mono hk_le))
-    (Nat.pow_le_pow_left (by omega) 2)
+  exact ⟨(hb.2.2 x).1, by rw [htP]; exact (hb.2.2 x).2⟩
 
 private theorem hofEmitLayer_step_W_cond {d n m : ℕ}
     {C : Circuit IntThreshold.signature n 1} (hm1 : m + 1 ≤ d) :
@@ -1151,6 +1190,13 @@ private theorem hof_eval_collapsed_pos {bSnd E t : ℕ} {raw : ℕ} {v : Bool}
     decide (bSnd + E + 1 ≤ raw) = v := by
   cases v <;> simp at h1 h2 ⊢ <;> omega
 
+private theorem hof_eval_collapsed_neg {bSnd E t raw posRaw : ℕ} {v : Bool}
+    (hpair : raw + posRaw = 2 * bSnd)
+    (h1 : bSnd + t * v.toNat ≤ posRaw) (h2 : posRaw ≤ bSnd + t * v.toNat + E)
+    (ht : E + 1 ≤ t) :
+    decide (bSnd - E ≤ raw) = !v := by
+  cases v <;> simp at h1 h2 ⊢ <;> omega
+
 private theorem hofEmitLayer_step_col_props {d n m : ℕ}
     {C : Circuit IntThreshold.signature n 1} (hprev : HofLayerInv d C m) :
     ∀ g ∈ (hofStepCollapseBlocks d C m).flatten,
@@ -1162,13 +1208,14 @@ private theorem hofEmitLayer_step_col_props {d n m : ℕ}
   by_cases hcond : 2 ≤ m + 1 ∧ (hofDT C).getD (n + idx) 0 = m + 1 - 1
   · simp only [hcond, and_self, ↓reduceIte, List.mem_cons, List.not_mem_nil, or_false] at hmem
     have hb := (hprev.bundleOk idx hidx (by omega) (by omega)).2.1
-    rcases hmem with rfl | rfl <;>
+    rcases hmem with rfl | rfl
+    · exact ⟨by simp, fun _ hw => mem_hofPosLane_lt hb hw, rfl⟩
     · refine ⟨by simp, fun w hw => ?_, rfl⟩
       simp only [List.mem_map, List.mem_range] at hw; obtain ⟨j, hj, rfl⟩ := hw; omega
   · simp only [hcond, ↓reduceIte] at hmem; cases hmem
 
 private theorem hofEmitLayer_step_bun_props {d n m : ℕ}
-    {C : Circuit IntThreshold.signature n 1} (hprev : HofLayerInv d C m) (hm1 : m + 1 ≤ d) :
+    {C : Circuit IntThreshold.signature n 1} (hprev : HofLayerInv d C m) :
     ∀ g ∈ (hofStepBundleBlocks d C m).flatten,
       g.2.length = Threshold.signature.Arity g.1 ∧
       (∀ w ∈ g.2, w < n + (hofSt d C m).accGates.length) ∧
@@ -1183,43 +1230,41 @@ private theorem hofEmitLayer_step_bun_props {d n m : ℕ}
   by_cases hdep : (hofDT C).getD (n + j) 0 = m + 1
   · simp only [hdep, ↓reduceIte] at hmem
     have hgm : (op, ws) ∈ C.code.1 := hge ▸ List.getElem_mem hj'
-    let x0 : BitString n := fun _ => false
-    have hprops := hofEmitGateBundle_props (n := n) (s := C.code.1.length)
-      (K := hofK C) (B := hofB C) (E := hofE C) (ℓ := m + 1)
-      (tCur := hofLayerPrecision (hofK C) (hofE C) (d - (m + 1)))
-      (tPrev := if m + 1 = 1 then 1 else hofLayerPrecision (hofK C) (hofE C) (d - m))
-      (errMargin := if m + 1 = 1 then 0 else
-        hofLayerWeightCap (hofK C) (hofE C) (d - (m + 1)) * hofE C)
-      (accLen := (hofSt d C m).accGates.length) (depthTab := hofDT C)
-      (exactTab := (hofSt d C m).exactTab) (bundleTab := (hofSt d C m).bundleTab)
-      (op := op) (ws := ws)
-      (ev := evalCode Threshold.interpretation false (List.ofFn x0) (hofSt d C m).accGates)
-      (orig := evalCode IntThreshold.interpretation false (List.ofFn x0) C.code.1)
-      (by have := (C.isCodeFrom_code.getElem j hj').1; rwa [hge] at this)
-      (arity_le_hofRawMaxFanIn hgm) (intThresholdBitWidth_le_hofRawMaxBitWidth hgm)
-      (hofCollisionBound_le_hofRawMaxCollision (hofB C) hgm)
-      (fun u hu => by have := (C.isCodeFrom_code.getElem j hj').2 u (by rw [hge]; exact hu); omega)
+    obtain ⟨har, hwlt, htc, hfan⟩ := hofEmitGateBundle_wf_and_fanIn
+      (by
+        have := (C.isCodeFrom_code.getElem j hj').1
+        rwa [hge] at this)
+      (arity_le_hofRawMaxFanIn hgm)
       (fun u hu => by
-        have := Circuit.getD_rawDepthTable_wire_lt n C.code.1 hj' (by rw [hge]; exact hu)
-          ((C.isCodeFrom_code.getElem j hj').2 u (by rw [hge]; exact hu))
+        have := (C.isCodeFrom_code.getElem j hj').2 u (by
+          rw [hge]
+          exact hu)
+        omega)
+      (fun u hu => by
+        have := Circuit.getD_rawDepthTable_wire_lt n C.code.1 hj'
+          (by
+            rw [hge]
+            exact hu)
+          ((C.isCodeFrom_code.getElem j hj').2 u (by
+            rw [hge]
+            exact hu))
         dsimp only [hofDT] at hdep ⊢
         omega)
-      (fun u hu hd => let h := hprev.exactOk u hu (by simpa using hd); ⟨h.1, h.2.1, h.2.2 x0⟩)
-      (hofEmitLayer_bundleHyp_at hprev x0) (hofEmitLayer_step_W_cond hm1)
-    obtain ⟨har, hwlt, htc, hfan⟩ := hprops.2.1 gate hmem
+      (fun u hu hd =>
+        let h := hprev.exactOk u hu (by simpa using hd)
+        ⟨h.1, h.2.1⟩)
+      (hofEmitLayer_bundleBounds_at hprev) gate hmem
     refine ⟨har, hwlt, htc, hfan.trans ?_⟩
     set K := hofK C
-    set B := hofB C
-    set E := hofE C
-    set Jmax := hofShiftCount K B
-    set tCur := hofLayerPrecision K E (d - (m + 1))
-    set tPrev := if m + 1 = 1 then 1 else hofLayerPrecision K E (d - m)
-    set tMax := hofLayerPrecision K E d
+    set Jmax := hofShiftCount K (hofB C)
+    set tCur := hofLayerPrecision K (hofE C) (d - (m + 1))
+    set tPrev := if m + 1 = 1 then 1 else hofLayerPrecision K (hofE C) (d - m)
+    set tMax := hofLayerPrecision K (hofE C) d
     have htCur_le : tCur ≤ tMax := hofLayerPrecision_mono (Nat.sub_le d (m + 1))
     have htPrev_le : tPrev ≤ tMax := by
       dsimp only [tPrev]
       split_ifs
-      · exact (by omega : 1 ≤ E + 1).trans (hofLayerPrecision_ge K E d)
+      · exact (by omega : 1 ≤ hofE C + 1).trans (hofLayerPrecision_ge K (hofE C) d)
       · exact hofLayerPrecision_mono (Nat.sub_le d m)
     have hp_le := hofChebyshevBound_mono (Nat.add_le_add_left htCur_le (hofPrimeFloor K))
     have hmax_le : max tPrev (2 * tPrev * Jmax * (K + 1) ^ 2) ≤ 2 * tMax * Jmax * (K + 1) ^ 2 := by
@@ -1239,21 +1284,21 @@ private theorem hofEmitLayer_step_bun_props {d n m : ℕ}
     cases hmem
 
 private theorem hofEmitLayer_step_gate_props {d n m : ℕ}
-    {C : Circuit IntThreshold.signature n 1} (hprev : HofLayerInv d C m) (hm1 : m + 1 ≤ d) :
+    {C : Circuit IntThreshold.signature n 1} (hprev : HofLayerInv d C m) :
     (∀ g ∈ (hofStepCollapseBlocks d C m).flatten ++ (hofStepBundleBlocks d C m).flatten,
       g.2.length = Threshold.signature.Arity g.1 ∧
       (∀ w ∈ g.2, w < n + (hofSt d C m).accGates.length) ∧
       Threshold.thresholdCost g.1 = 1) ∧
     (∀ g ∈ (hofStepBundleBlocks d C m).flatten, g.2.length ≤ hofMaxGateFanIn d C) := by
   have hcol := hofEmitLayer_step_col_props hprev
-  have hbun := hofEmitLayer_step_bun_props hprev hm1
+  have hbun := hofEmitLayer_step_bun_props hprev
   refine ⟨fun g hg => ?_, fun g hg => (hbun g hg).2.2.2⟩
   rcases List.mem_append.mp hg with h | h
   · exact hcol g h
   · have h' := hbun g h; exact ⟨h'.1, h'.2.1, h'.2.2.1⟩
 
 private theorem evalCode_step_at_offset {d n m : ℕ} {C : Circuit IntThreshold.signature n 1}
-    (hprev : HofLayerInv d C m) (hm1 : m + 1 ≤ d) (x : BitString n)
+    (hprev : HofLayerInv d C m) (x : BitString n)
     {off : ℕ} {gate : Threshold.Op × List ℕ}
     (hget : ((hofStepCollapseBlocks d C m).flatten ++ (hofStepBundleBlocks d C m).flatten)[off]? =
       some gate) :
@@ -1267,13 +1312,13 @@ private theorem evalCode_step_at_offset {d n m : ℕ} {C : Circuit IntThreshold.
     rw [length_evalCode, List.length_ofFn]
   rw [hofSt_accGates_succ, evalCode_append,
     evalCode_layer Threshold.interpretation false evPrev _ fun g hg w hw =>
-      hev_len.symm ▸ ((hofEmitLayer_step_gate_props hprev hm1).1 g hg).2.1 w hw,
+      hev_len.symm ▸ ((hofEmitLayer_step_gate_props hprev).1 g hg).2.1 w hw,
     List.getD_append_right _ _ _ _ (by rw [hev_len]; omega), hev_len, Nat.add_sub_cancel_left,
     List.getD_eq_getElem?_getD, List.getElem?_map, hget]
   rfl
 
 private theorem hofEmitLayers_inv_step_exactOk {d n m : ℕ}
-    {C : Circuit IntThreshold.signature n 1} (hprev : HofLayerInv d C m) (hm1 : m + 1 ≤ d) :
+    {C : Circuit IntThreshold.signature n 1} (hprev : HofLayerInv d C m) :
     ∀ u < n + C.code.1.length,
       ((hofDT C).getD u 0 = 0 ∨ (1 ≤ (hofDT C).getD u 0 ∧ (hofDT C).getD u 0 + 1 ≤ m + 1)) →
       ((hofSt d C (m + 1)).exactTab.getD u (0, 0)).fst < n + (hofSt d C (m + 1)).accGates.length ∧
@@ -1293,38 +1338,37 @@ private theorem hofEmitLayers_inv_step_exactOk {d n m : ℕ}
   have hacc_eq := hofSt_accGates_succ d C m
   have hlen_pre : (st.exactTab.take n).length = n := by
     rw [List.length_take, hprev.exactLen, Nat.min_eq_left (Nat.le_add_right _ _)]
-  have hkeepPrev (u' : ℕ) (hu' : u' < n + C.code.1.length)
-      (hdep' : (hofDT C).getD u' 0 = 0 ∨ (1 ≤ (hofDT C).getD u' 0 ∧ (hofDT C).getD u' 0 + 1 ≤ m)) :
-      (st.exactTab.getD u' (0, 0)).fst < n + (hofSt d C (m + 1)).accGates.length ∧
-      (st.exactTab.getD u' (0, 0)).snd < n + (hofSt d C (m + 1)).accGates.length ∧
+  have hle_acc : st.accGates.length ≤ (hofSt d C (m + 1)).accGates.length := by
+    rw [hacc_eq, List.length_append]
+    exact Nat.le_add_right _ _
+  intro u hu hdep
+  have hkeepPrev
+      (hdep' : (hofDT C).getD u 0 = 0 ∨ (1 ≤ (hofDT C).getD u 0 ∧ (hofDT C).getD u 0 + 1 ≤ m)) :
+      (st.exactTab.getD u (0, 0)).fst < n + (hofSt d C (m + 1)).accGates.length ∧
+      (st.exactTab.getD u (0, 0)).snd < n + (hofSt d C (m + 1)).accGates.length ∧
       ∀ x : BitString n,
         (evalCode Threshold.interpretation false (List.ofFn x) (hofSt d C (m + 1)).accGates).getD
-          (st.exactTab.getD u' (0, 0)).fst false =
-          (evalCode IntThreshold.interpretation false (List.ofFn x) C.code.1).getD u' false ∧
+          (st.exactTab.getD u (0, 0)).fst false =
+          (evalCode IntThreshold.interpretation false (List.ofFn x) C.code.1).getD u false ∧
         (evalCode Threshold.interpretation false (List.ofFn x) (hofSt d C (m + 1)).accGates).getD
-          (st.exactTab.getD u' (0, 0)).snd false =
-          !(evalCode IntThreshold.interpretation false (List.ofFn x) C.code.1).getD u' false := by
-    have hprevU := hprev.exactOk u' hu' hdep'
-    have hle_acc : st.accGates.length ≤ (hofSt d C (m + 1)).accGates.length := by
-      rw [hacc_eq, List.length_append]
-      exact Nat.le_add_right _ _
+          (st.exactTab.getD u (0, 0)).snd false =
+          !(evalCode IntThreshold.interpretation false (List.ofFn x) C.code.1).getD u false := by
+    have hprevU := hprev.exactOk u hu hdep'
     refine ⟨lt_of_lt_of_le hprevU.1 (Nat.add_le_add_left hle_acc n),
       lt_of_lt_of_le hprevU.2.1 (Nat.add_le_add_left hle_acc n), fun x => ?_⟩
-    have hlen_ev : (evalCode Threshold.interpretation false (List.ofFn x) st.accGates).length =
-        n + st.accGates.length := by rw [length_evalCode, List.length_ofFn]
+    set evPrev := evalCode Threshold.interpretation false (List.ofFn x) st.accGates
+    have hlen_ev : evPrev.length = n + st.accGates.length := by
+      rw [length_evalCode, List.length_ofFn]
     rw [hacc_eq, evalCode_append,
-      getD_evalCode_of_lt (x := evalCode Threshold.interpretation false (List.ofFn x) st.accGates)
-        _ _ _ (hlen_ev.symm ▸ hprevU.1),
-      getD_evalCode_of_lt (x := evalCode Threshold.interpretation false (List.ofFn x) st.accGates)
-        _ _ _ (hlen_ev.symm ▸ hprevU.2.1)]
+      getD_evalCode_of_lt (x := evPrev) _ _ _ (hlen_ev.symm ▸ hprevU.1),
+      getD_evalCode_of_lt (x := evPrev) _ _ _ (hlen_ev.symm ▸ hprevU.2.1)]
     exact hprevU.2.2 x
-  intro u hu hdep
   by_cases hu_lt_n : u < n
   · rw [show (hofSt d C (m + 1)).exactTab.getD u (0, 0) = st.exactTab.getD u (0, 0) by
       change (st.exactTab.take n ++ _).getD u (0, 0) = _
       rw [List.getD_append _ _ _ _ (by omega), List.getD_eq_getElem?_getD,
         List.getElem?_take_of_lt hu_lt_n, ← List.getD_eq_getElem?_getD]]
-    exact hkeepPrev u hu (Or.inl (Circuit.getD_rawDepthTable_input n C.code.1 hu_lt_n))
+    exact hkeepPrev (Or.inl (Circuit.getD_rawDepthTable_input n C.code.1 hu_lt_n))
   · set g := u - n
     have hg_lt : g < C.code.1.length := by omega
     have hu_eq : n + g = u := by omega
@@ -1350,63 +1394,37 @@ private theorem hofEmitLayers_inv_step_exactOk {d n m : ℕ}
           hu_eq, hcol, and_self, ↓reduceIte, ℓ, st, b]
       have hbase_eq : collapseBases.getD g 0 = startCollapse + offG :=
         getD_hofPrefixSums startCollapse _ (by simp [collapseBlocks, hg_lt])
-      have hget0 := by
-        simpa [hblk_g] using getElem?_flatten_block collapseBlocks (i := g) (r := 0)
-          (by simp [collapseBlocks, hg_lt]) (by simp [hblk_g])
-      have hget1 := by
-        simpa [hblk_g] using getElem?_flatten_block collapseBlocks (i := g) (r := 1)
-          (by simp [collapseBlocks, hg_lt]) (by simp [hblk_g])
-      have hidx1_lt : offG + 1 < collapseBlocks.flatten.length :=
-        (List.getElem?_eq_some_iff.mp hget1).1
+      have hbound : offG + 2 ≤ (hofStepCollapseBlocks d C m).flatten.length := by
+        have h := prefixSum_add_length_le_flatten collapseBlocks (g := g)
+          (by simp [collapseBlocks, hg_lt])
+        rw [hblk_g, List.length_cons, List.length_singleton] at h
+        exact h
       have hbase_lt : collapseBases.getD g 0 + 1 < n + (hofSt d C (m + 1)).accGates.length := by
         rw [hacc_eq, List.length_append, List.length_append, hbase_eq]
-        dsimp only [startCollapse, collapseBlocks, st, offG] at hidx1_lt ⊢
+        dsimp only [startCollapse, st] at hbound ⊢
         omega
       refine ⟨Nat.lt_of_succ_lt hbase_lt, hbase_lt, fun x => ?_⟩
       set evPrev := evalCode Threshold.interpretation false (List.ofFn x) st.accGates
       have htM_ge := hofLayerPrecision_ge (hofK C) (hofE C) (d - m)
       have hbm := hb.2.2 x
       rw [hu_eq] at hb hbm
-      have hoff_ge : hofE C + 1 ≤ b.snd := by
-        rw [hb.1, mul_assoc]
-        exact htM_ge.trans (Nat.le_mul_of_pos_right _
-          (Nat.mul_pos (Nat.succ_pos _) (by positivity)))
-      have hev0 := evalCode_step_at_offset (off := offG) hprev hm1 x
-        (by
-          rw [List.getElem?_append_left (Nat.lt_of_succ_lt hidx1_lt)]
-          exact hget0)
-      have hev1 := evalCode_step_at_offset (off := offG + 1) hprev hm1 x
-        (by
-          rw [List.getElem?_append_left hidx1_lt]
-          exact hget1)
-      dsimp only
+      have hev0 := evalCode_step_at_offset (off := offG) hprev x (by
+        rw [List.getElem?_append_left (by omega)]
+        simpa [hblk_g] using getElem?_flatten_block collapseBlocks (i := g) (r := 0)
+          (by simp [collapseBlocks, hg_lt]) (by simp [hblk_g]))
+      have hev1 := evalCode_step_at_offset (off := offG + 1) hprev x (by
+        rw [List.getElem?_append_left (by omega)]
+        simpa [hblk_g] using getElem?_flatten_block collapseBlocks (i := g) (r := 1)
+          (by simp [collapseBlocks, hg_lt]) (by simp [hblk_g]))
       rw [hbase_eq, show startCollapse + offG = n + st.accGates.length + offG from rfl,
         show n + st.accGates.length + offG + 1 = n + st.accGates.length + (offG + 1) by omega,
-        hev0, hev1]
-      constructor
-      · have hevP := eval_threshold_rawGate evPrev
-          ((List.range (2 * b.snd)).map fun idx => b.fst + 2 * idx) (b.snd + hofE C + 1)
-        rw [show ((List.range (2 * b.snd)).map fun idx => b.fst + 2 * idx).length = 2 * b.snd by
-          simp] at hevP
-        rw [hevP, List.map_map]
-        exact hof_eval_collapsed_pos hbm.2.1 hbm.2.2 htM_ge
-      · have hevN := eval_threshold_rawGate evPrev
-          ((List.range (2 * b.snd)).map fun idx => b.fst + 2 * idx + 1) (b.snd - hofE C)
-        have hpairSum := sum_map_toNat_neg_pair evPrev b.fst b.snd hbm.1
-        rw [show ((List.range (2 * b.snd)).map fun idx => b.fst + 2 * idx + 1).length = 2 * b.snd by
-          simp] at hevN
-        rw [hevN]
-        simp only [List.map_map, Function.comp_def] at hpairSum ⊢
-        have ⟨h1, h2⟩ := hbm.2
-        dsimp only [b, st, evPrev] at hpairSum h1 h2 hoff_ge ⊢
-        cases hval :
-            (evalCode IntThreshold.interpretation false (List.ofFn x) C.code.1).getD u false <;>
-          (rw [hval] at h1 h2
-           simp only [Bool.toNat_false, Bool.toNat_true, mul_zero, mul_one, add_zero,
-             Bool.not_false, Bool.not_true, decide_eq_true_eq, decide_eq_false_iff_not] at h1 h2 ⊢
-           omega)
+        hev0, hev1, eval_threshold_rangeMap, eval_threshold_rangeMap]
+      have hpair := sum_map_toNat_neg_pair evPrev b.fst b.snd hbm.1
+      simp only [List.map_map, Function.comp_def] at hpair
+      exact ⟨hof_eval_collapsed_pos hbm.2.1 hbm.2.2 htM_ge,
+        hof_eval_collapsed_neg hpair hbm.2.1 hbm.2.2 htM_ge⟩
     · rw [ite_eq_right hcol]
-      exact hkeepPrev u hu (by omega)
+      exact hkeepPrev (by omega)
 
 private theorem hofEmitLayers_inv_step_bundleOk {d n m : ℕ}
     {C : Circuit IntThreshold.signature n 1} (hprev : HofLayerInv d C m) (hm1 : m + 1 ≤ d) :
@@ -1442,8 +1460,7 @@ private theorem hofEmitLayers_inv_step_bundleOk {d n m : ℕ}
             hofLayerPrecision (hofK C) (hofE C) (d - (m + 1)) *
               ((evalCode IntThreshold.interpretation false (List.ofFn x) C.code.1).getD
                 (n + g) false).toNat + hofE C) := by
-  set st := hofSt d C m
-  set ℓ := m + 1
+  set st := hofSt d C m; set ℓ := m + 1
   set tCur := hofLayerPrecision (hofK C) (hofE C) (d - ℓ)
   set tPrev := if ℓ = 1 then 1 else hofLayerPrecision (hofK C) (hofE C) (d - m)
   set errMargin := if ℓ = 1 then 0 else hofLayerWeightCap (hofK C) (hofE C) (d - ℓ) * hofE C
@@ -1452,8 +1469,7 @@ private theorem hofEmitLayers_inv_step_bundleOk {d n m : ℕ}
   set bundleBlocks := hofStepBundleBlocks d C m
   set bundleBases := hofPrefixSums startBundle (bundleBlocks.map List.length)
   intro g hg _ hdep
-  set op := C.code.1[g].1
-  set ws := C.code.1[g].2
+  set op := C.code.1[g].1; set ws := C.code.1[g].2
   set off := tCur * hofShiftCount op.arity (hofB C) * (op.arity + 1) ^ 2
   have hbun_entry :
       (hofSt d C (m + 1)).bundleTab.getD (n + g) (0, 0) = (bundleBases.getD g 0, off) := by
@@ -1473,32 +1489,24 @@ private theorem hofEmitLayers_inv_step_bundleOk {d n m : ℕ}
   have hbase_eq :
       bundleBases.getD g 0 = startBundle + ((bundleBlocks.map List.length).take g).sum :=
     getD_hofPrefixSums startBundle _ (by simp [bundleBlocks, hg])
-  have hbase_bound :
-      ((bundleBlocks.map List.length).take g).sum + 4 * off ≤ bundleBlocks.flatten.length := by
-    have hsub := List.Sublist.sum_le_sum
-      (List.take_sublist (g + 1) (bundleBlocks.map List.length)) (fun _ _ => Nat.zero_le _)
-    rw [List.take_succ_eq_append_getElem (by simp [bundleBlocks, hg]), List.sum_append,
-      List.sum_singleton] at hsub
-    rw [List.length_flatten]
-    simpa [hblk_len] using hsub
+  have hbase_bound :=
+    hblk_len ▸ prefixSum_add_length_le_flatten bundleBlocks (by simp [bundleBlocks, hg])
   rw [hbun_entry]
   refine ⟨rfl, by
       rw [hofSt_accGates_succ, List.length_append, List.length_append, hbase_eq]
-      dsimp only [startBundle, collapseFlat, bundleBlocks, st] at *
-      omega, fun x => ?_⟩
+      dsimp only [startBundle, collapseFlat, bundleBlocks, st] at *; omega, fun x => ?_⟩
   have hws_len : ws.length = op.arity := (C.isCodeFrom_code.getElem g hg).1
   have hgm : (op, ws) ∈ C.code.1 := List.getElem_mem hg
-  have hprops := hofEmitGateBundle_props hws_len (arity_le_hofRawMaxFanIn hgm)
+  have hprops := eval_hofEmitGateBundle hws_len (arity_le_hofRawMaxFanIn hgm)
     (intThresholdBitWidth_le_hofRawMaxBitWidth hgm)
     (hofCollisionBound_le_hofRawMaxCollision (hofB C) hgm)
     (fun u hu => by have := (C.isCodeFrom_code.getElem g hg).2 u hu; omega)
     (fun u hu => by
       have := Circuit.getD_rawDepthTable_wire_lt n C.code.1 hg hu
         ((C.isCodeFrom_code.getElem g hg).2 u hu)
-      dsimp only [hofDT] at hdep ⊢
-      omega)
-    (fun u hu hd => let h := hprev.exactOk u hu (by simpa [ℓ] using hd); ⟨h.1, h.2.1, h.2.2 x⟩)
-    (hofEmitLayer_bundleHyp_at hprev x) (hofEmitLayer_step_W_cond hm1)
+      dsimp only [hofDT] at hdep ⊢; omega)
+    (fun u hu hd => (hprev.exactOk u hu (by simpa [ℓ] using hd)).2.2 x)
+    (hofEmitLayer_bundleEval_at hprev x) (hofEmitLayer_step_W_cond hm1)
   have hlookup (r : ℕ) (hr : r < 4 * off) :
       (evalCode Threshold.interpretation false (List.ofFn x) (hofSt d C (m + 1)).accGates).getD
         (bundleBases.getD g 0 + r) false =
@@ -1506,23 +1514,20 @@ private theorem hofEmitLayers_inv_step_bundleOk {d n m : ℕ}
         (hofDT C) st.exactTab st.bundleTab op ws).getD r (.not, [])
       Threshold.interpretation gate.1 (fun a => gate.2[a.val]?.elim false
         ((evalCode Threshold.interpretation false (List.ofFn x) st.accGates).getD · false)) := by
-    have hget := getElem?_flatten_block bundleBlocks (by simp [bundleBlocks, hg])
-      (hblk_len.symm ▸ hr)
-    have hstep := evalCode_step_at_offset hprev hm1 x
-      (by
-        rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
-        exact hget)
+    have hstep := evalCode_step_at_offset hprev x
+      (by rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+          exact getElem?_flatten_block bundleBlocks (by simp [bundleBlocks, hg])
+            (hblk_len.symm ▸ hr))
     rw [hbase_eq, show startBundle + ((bundleBlocks.map List.length).take g).sum + r =
       n + st.accGates.length +
         (collapseFlat.length + (((bundleBlocks.map List.length).take g).sum + r)) by
       dsimp only [startBundle]; omega, hstep]
-    have hgetr : (hofEmitGateBundle ℓ (hofB C) tCur tPrev errMargin
+    rw [show (hofEmitGateBundle ℓ (hofB C) tCur tPrev errMargin
         (hofDT C) st.exactTab st.bundleTab op ws).getD r (.not, []) =
-        (bundleBlocks[g]'(by simp [bundleBlocks, hg]))[r]'(hblk_len.symm ▸ hr) := by
+        (bundleBlocks[g]'(by simp [bundleBlocks, hg]))[r]'(hblk_len.symm ▸ hr) by
       rw [List.getD_eq_getElem?_getD,
         List.getElem?_eq_getElem (by rw [← hblk_g, hblk_len]; exact hr), Option.getD_some]
-      simp [hblk_g]
-    rw [hgetr]
+      simp [hblk_g]]
   have horig_g :
       (evalCode IntThreshold.interpretation false (List.ofFn x) C.code.1).getD (n + g) false =
       IntThreshold.interpretation op (fun a =>
@@ -1530,22 +1535,17 @@ private theorem hofEmitLayers_inv_step_bundleOk {d n m : ℕ}
           (ws.getD a.val 0) false) := by
     have hg_ev := getD_evalCode IntThreshold.interpretation false (List.ofFn x)
       ((List.length_ofFn (f := x)).symm ▸ C.isCodeFrom_code) (List.getElem?_eq_getElem hg)
-    rw [List.length_ofFn] at hg_ev
-    rw [hg_ev]
-    dsimp only [op, ws]
-    congr 1
-    funext a
+    rw [List.length_ofFn] at hg_ev; rw [hg_ev]
+    congr 1; funext a
     have ha : a.val < C.code.1[g].2.length := hws_len.symm ▸ a.isLt
-    simp [List.getElem?_eq_getElem ha, List.getD_eq_getElem?_getD]
+    simp [op, ws, List.getElem?_eq_getElem ha, List.getD_eq_getElem?_getD]
   refine ⟨fun idx hidx => ?_, ?_⟩
   · rw [show bundleBases.getD g 0 + 2 * idx + 1 = bundleBases.getD g 0 + (2 * idx + 1) by omega,
       hlookup (2 * idx + 1) (by omega), hlookup (2 * idx) (by omega)]
-    exact hprops.2.2.1 idx hidx
+    exact hprops.1 idx hidx
   · rw [List.map_congr_left fun idx hidx => by
-        have := List.mem_range.mp hidx
-        rw [hlookup (2 * idx) (by omega)],
-      horig_g]
-    exact hprops.2.2.2
+        have := List.mem_range.mp hidx; rw [hlookup (2 * idx) (by omega)], horig_g]
+    exact hprops.2
 
 private theorem countP_add_disjoint {α : Type*} (l : List α) (P Q R : α → Prop)
     [DecidablePred P] [DecidablePred Q] [DecidablePred R]
@@ -1560,123 +1560,139 @@ private theorem countP_add_disjoint {α : Type*} (l : List α) (P Q R : α → P
     · rw [decide_eq_false hq, decide_eq_false hr,
         decide_eq_false (fun hp => ((hiff a ha).mp hp).elim hq hr)]; rfl
 
-private theorem hofEmitLayers_inv_step_bounds {d n m : ℕ}
-    {C : Circuit IntThreshold.signature n 1} (hprev : HofLayerInv d C m) (hm1 : m + 1 ≤ d) :
+private theorem sum_map_ite_eq_countP_mul (l : List ℕ) (p : ℕ → Bool) (c : ℕ) :
+    (l.map fun g => if p g then c else 0).sum = l.countP p * c := by
+  induction l with
+  | nil => simp
+  | cons a rest ih => cases hpa : p a <;> simp [hpa, ih, Nat.add_mul, Nat.add_comm]
+
+private theorem hofStepCollapseBlocks_sum_le {d n m c : ℕ}
+    (C : Circuit IntThreshold.signature n 1) (f : List (Threshold.Op × List ℕ) → ℕ)
+    (hf0 : f [] = 0)
+    (hf : ∀ g < C.code.1.length, 2 ≤ m + 1 → (hofDT C).getD (n + g) 0 = m + 1 - 1 →
+      let b := (hofSt d C m).bundleTab.getD (n + g) (0, 0)
+      f [(.threshold (2 * b.snd) (b.snd + hofE C + 1),
+          (List.range (2 * b.snd)).map fun idx => b.fst + 2 * idx),
+         (.threshold (2 * b.snd) (b.snd - hofE C),
+          (List.range (2 * b.snd)).map fun idx => b.fst + 2 * idx + 1)] ≤ c) :
+    ((hofStepCollapseBlocks d C m).map f).sum ≤
+      ((List.range C.code.1.length).countP fun g =>
+        decide (1 ≤ (hofDT C).getD (n + g) 0 ∧ (hofDT C).getD (n + g) 0 + 1 = m + 1)) * c := by
+  rw [← sum_map_ite_eq_countP_mul]
+  simp only [hofStepCollapseBlocks, List.map_map]
+  refine List.sum_le_sum fun g hg => ?_
+  dsimp only [Function.comp_apply]
+  by_cases h : 2 ≤ m + 1 ∧ (hofDT C).getD (n + g) 0 = m + 1 - 1
+  · rw [ite_eq_left h, decide_eq_true (by omega), ite_eq_left rfl]
+    exact hf g (List.mem_range.mp hg) h.1 h.2
+  · rw [ite_eq_right h, hf0]; exact Nat.zero_le _
+
+private theorem length_hofStepBundleBlocks_flatten_le {d n m : ℕ}
+    (C : Circuit IntThreshold.signature n 1) :
+    (hofStepBundleBlocks d C m).flatten.length ≤
+      ((List.range C.code.1.length).countP fun g => decide ((hofDT C).getD (n + g) 0 = m + 1)) *
+        (4 * hofLayerPrecision (hofK C) (hofE C) d *
+          hofShiftCount (hofK C) (hofB C) * (hofK C + 1) ^ 2) := by
+  rw [List.length_flatten, ← sum_map_ite_eq_countP_mul,
+    show (hofStepBundleBlocks d C m).map List.length =
+      (List.range C.code.1.length).map fun g =>
+        if h : g < C.code.1.length then if (hofDT C).getD (n + g) 0 = m + 1 then
+          4 * (hofLayerPrecision (hofK C) (hofE C) (d - (m + 1)) *
+            hofShiftCount C.code.1[g].1.arity (hofB C) * (C.code.1[g].1.arity + 1) ^ 2)
+        else 0 else 0
+      from List.ext_getElem (by simp [hofStepBundleBlocks]) fun i _ hi₂ => by
+        have hi : i < C.code.1.length := by simpa using hi₂
+        simp only [hofStepBundleBlocks, List.getElem_map, List.getElem_zipIdx, Nat.zero_add,
+          List.getElem_range, hi, ↓reduceDIte]
+        by_cases hd : (hofDT C).getD (n + i) 0 = m + 1
+        · rw [ite_eq_left hd, ite_eq_left hd]; exact length_hofEmitGateBundle ..
+        · rw [ite_eq_right hd, ite_eq_right hd]; rfl]
+  refine List.sum_le_sum fun g hg => ?_
+  have hg' := List.mem_range.mp hg
+  simp only [hg', ↓reduceDIte]
+  by_cases hdep : (hofDT C).getD (n + g) 0 = m + 1
+  · rw [ite_eq_left hdep, decide_eq_true hdep, ite_eq_left rfl]
+    have hk_le := arity_le_hofRawMaxFanIn (List.getElem_mem hg')
+    have ht_le := hofLayerPrecision_mono (K := hofK C) (E := hofE C) (Nat.sub_le d (m + 1))
+    have hsh_le := hofShiftCount_mono (B := hofB C) hk_le
+    rw [← mul_assoc, ← mul_assoc]; gcongr
+  · rw [ite_eq_right hdep]; exact Nat.zero_le _
+
+private theorem hofEmitLayers_inv_step_sizeOk {d n m : ℕ}
+    {C : Circuit IntThreshold.signature n 1} (hprev : HofLayerInv d C m) :
     (hofSt d C (m + 1)).accGates.length ≤
       n + hofSCol C (m + 1) * 2 +
         hofSLe C (m + 1) * (4 * hofLayerPrecision (hofK C) (hofE C) d *
-          hofShiftCount (hofK C) (hofB C) * (hofK C + 1) ^ 2) ∧
-    ((hofSt d C (m + 1)).accGates.map fun g => Threshold.signature.Arity g.1).sum ≤
-      n + hofSCol C (m + 1) * (4 * hofLayerPrecision (hofK C) (hofE C) d *
-          hofShiftCount (hofK C) (hofB C) * (hofK C + 1) ^ 2) +
-        hofSLe C (m + 1) * (4 * hofLayerPrecision (hofK C) (hofE C) d *
-          hofShiftCount (hofK C) (hofB C) * (hofK C + 1) ^ 2 * hofMaxGateFanIn d C) := by
-  have hgp := hofEmitLayer_step_gate_props hprev hm1
-  set tCur := hofLayerPrecision (hofK C) (hofE C) (d - (m + 1))
-  set Jmax := hofShiftCount (hofK C) (hofB C)
-  set tMax := hofLayerPrecision (hofK C) (hofE C) d
-  set collapseBlocks := hofStepCollapseBlocks d C m
-  set bundleBlocks := hofStepBundleBlocks d C m
-  have hsum_ite (l : List ℕ) (p : ℕ → Bool) (c : ℕ) :
-      (l.map fun g => if p g then c else 0).sum = l.countP p * c := by
-    induction l with
-    | nil => simp
-    | cons a rest ih => cases hpa : p a <;> simp [hpa, ih, Nat.add_mul, Nat.add_comm]
-  have hcol_iff (g : ℕ) :
-      (2 ≤ m + 1 ∧ (hofDT C).getD (n + g) 0 = m + 1 - 1) ↔
-        (1 ≤ (hofDT C).getD (n + g) 0 ∧ (hofDT C).getD (n + g) 0 + 1 = m + 1) := by omega
-  have hcol_len : collapseBlocks.flatten.length ≤
+          hofShiftCount (hofK C) (hofB C) * (hofK C + 1) ^ 2) := by
+  have hcol_len : (hofStepCollapseBlocks d C m).flatten.length ≤
       ((List.range C.code.1.length).countP fun g =>
         decide (1 ≤ (hofDT C).getD (n + g) 0 ∧ (hofDT C).getD (n + g) 0 + 1 = m + 1)) * 2 := by
-    rw [List.length_flatten, ← hsum_ite]
-    simp only [collapseBlocks, hofStepCollapseBlocks, List.map_map]
-    refine List.sum_le_sum fun g _ => ?_
-    dsimp only [Function.comp_apply]
-    by_cases h : 2 ≤ m + 1 ∧ (hofDT C).getD (n + g) 0 = m + 1 - 1
-    · rw [ite_eq_left h, decide_eq_true ((hcol_iff g).mp h)]
-      simp
-    · rw [ite_eq_right h]
-      exact Nat.zero_le _
-  have hbun_len : bundleBlocks.flatten.length ≤
-      ((List.range C.code.1.length).countP fun g => decide ((hofDT C).getD (n + g) 0 = m + 1)) *
-        (4 * tMax * Jmax * (hofK C + 1) ^ 2) := by
-    rw [List.length_flatten, ← hsum_ite, show bundleBlocks.map List.length =
-      (List.range C.code.1.length).map fun g =>
-        if h : g < C.code.1.length then if (hofDT C).getD (n + g) 0 = m + 1 then
-          4 * (tCur * hofShiftCount C.code.1[g].1.arity (hofB C) * (C.code.1[g].1.arity + 1) ^ 2)
-        else 0 else 0
-      from List.ext_getElem (by simp [bundleBlocks]) fun i _ hi₂ => by
-        have hi : i < C.code.1.length := by simpa using hi₂
-        simp only [bundleBlocks, hofStepBundleBlocks, List.getElem_map, List.getElem_zipIdx,
-          Nat.zero_add, List.getElem_range, hi, ↓reduceDIte, tCur]
-        by_cases hd : (hofDT C).getD (n + i) 0 = m + 1
-        · rw [ite_eq_left hd, ite_eq_left hd]
-          exact length_hofEmitGateBundle ..
-        · rw [ite_eq_right hd, ite_eq_right hd]
-          rfl]
-    refine List.sum_le_sum fun g hg => ?_
-    have hg' := List.mem_range.mp hg
-    simp only [hg', ↓reduceDIte]
-    by_cases hdep : (hofDT C).getD (n + g) 0 = m + 1
-    · rw [ite_eq_left hdep, decide_eq_true hdep, ite_eq_left rfl]
-      have hk_le := arity_le_hofRawMaxFanIn (List.getElem_mem hg')
-      have ht_le : tCur ≤ tMax := hofLayerPrecision_mono (Nat.sub_le d (m + 1))
-      have hsh_le := hofShiftCount_mono (B := hofB C) hk_le
-      rw [← mul_assoc, ← mul_assoc]
-      gcongr
-    · rw [ite_eq_right hdep]
-      exact Nat.zero_le _
-  have hcol_wire : (collapseBlocks.flatten.map fun g => Threshold.signature.Arity g.1).sum ≤
-      ((List.range C.code.1.length).countP fun g =>
-        decide (1 ≤ (hofDT C).getD (n + g) 0 ∧ (hofDT C).getD (n + g) 0 + 1 = m + 1)) *
-          (4 * tMax * Jmax * (hofK C + 1) ^ 2) := by
-    rw [List.map_flatten, List.sum_flatten, List.map_map, ← hsum_ite]
-    simp only [collapseBlocks, hofStepCollapseBlocks, List.map_map]
-    refine List.sum_le_sum fun g hg => ?_
-    have hg' := List.mem_range.mp hg
-    dsimp only [Function.comp_apply]
-    by_cases h : 2 ≤ m + 1 ∧ (hofDT C).getD (n + g) 0 = m + 1 - 1
-    · rw [ite_eq_left h, decide_eq_true ((hcol_iff g).mp h)]
-      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero,
-        Threshold.Op.arity, ↓reduceIte]
-      have hb := hprev.bundleOk g hg' (by omega) (by omega)
-      have hk_le := arity_le_hofRawMaxFanIn (List.getElem_mem hg')
-      have ht_le : hofLayerPrecision (hofK C) (hofE C) (d - m) ≤ tMax :=
-        hofLayerPrecision_mono (Nat.sub_le d m)
-      have hsh_le := hofShiftCount_mono (B := hofB C) hk_le
-      have hoff_le : ((hofSt d C m).bundleTab.getD (n + g) (0, 0)).snd ≤
-          tMax * Jmax * (hofK C + 1) ^ 2 := by rw [hb.1]; gcongr
-      nlinarith only [hoff_le]
-    · rw [ite_eq_right h]
-      exact Nat.zero_le _
-  have hbun_wire : (bundleBlocks.flatten.map fun g => Threshold.signature.Arity g.1).sum ≤
-      ((List.range C.code.1.length).countP fun g => decide ((hofDT C).getD (n + g) 0 = m + 1)) *
-        (4 * tMax * Jmax * (hofK C + 1) ^ 2 * hofMaxGateFanIn d C) :=
-    (List.sum_le_sum (f := fun g => Threshold.signature.Arity g.1)
-        (g := fun _ => hofMaxGateFanIn d C)
-        fun g hg => (hgp.1 g (List.mem_append_right _ hg)).1 ▸ hgp.2 g hg).trans <|
-      (by simp only [List.map_const', List.sum_replicate, smul_eq_mul] :
-          (bundleBlocks.flatten.map fun _ => hofMaxGateFanIn d C).sum =
-            bundleBlocks.flatten.length * hofMaxGateFanIn d C).trans_le
-        (by rw [← Nat.mul_assoc]; exact Nat.mul_le_mul_right _ hbun_len)
+    rw [List.length_flatten]
+    exact hofStepCollapseBlocks_sum_le C List.length rfl fun _ _ _ _ => le_rfl
+  have hbun_len := length_hofStepBundleBlocks_flatten_le (d := d) (m := m) C
   have hsCol_add : hofSCol C (m + 1) = hofSCol C m + ((List.range C.code.1.length).countP fun g =>
       decide (1 ≤ (hofDT C).getD (n + g) 0 ∧ (hofDT C).getD (n + g) 0 + 1 = m + 1)) :=
     countP_add_disjoint _ _ _ _ (fun _ _ => by omega) (fun _ _ => by omega)
   have hsLe_add : hofSLe C (m + 1) = hofSLe C m + ((List.range C.code.1.length).countP fun g =>
       decide ((hofDT C).getD (n + g) 0 = m + 1)) :=
     countP_add_disjoint _ _ _ _ (fun _ _ => by omega) (fun _ _ => by omega)
-  constructor
-  · have hprevSz := hprev.sizeOk
-    rw [hofSt_accGates_succ, List.length_append, List.length_append, hsCol_add, hsLe_add,
-      Nat.add_mul, Nat.add_mul]
-    dsimp only [collapseBlocks, bundleBlocks, tMax, Jmax] at hprevSz hcol_len hbun_len ⊢
-    omega
-  · have hprevWr := hprev.wireOk
-    rw [hofSt_accGates_succ, List.map_append, List.sum_append, List.map_append, List.sum_append,
-      hsCol_add, hsLe_add, Nat.add_mul, Nat.add_mul]
-    dsimp only [collapseBlocks, bundleBlocks, tMax, Jmax,
-      hofMaxGateFanIn] at hprevWr hcol_wire hbun_wire ⊢
-    omega
+  have hprevSz := hprev.sizeOk
+  rw [hofSt_accGates_succ, List.length_append, List.length_append, hsCol_add, hsLe_add,
+    Nat.add_mul, Nat.add_mul]
+  omega
+
+private theorem hofEmitLayers_inv_step_wireOk {d n m : ℕ}
+    {C : Circuit IntThreshold.signature n 1} (hprev : HofLayerInv d C m) :
+    ((hofSt d C (m + 1)).accGates.map fun g => Threshold.signature.Arity g.1).sum ≤
+      n + hofSCol C (m + 1) * (4 * hofLayerPrecision (hofK C) (hofE C) d *
+          hofShiftCount (hofK C) (hofB C) * (hofK C + 1) ^ 2) +
+        hofSLe C (m + 1) * (4 * hofLayerPrecision (hofK C) (hofE C) d *
+          hofShiftCount (hofK C) (hofB C) * (hofK C + 1) ^ 2 * hofMaxGateFanIn d C) := by
+  have hgp := hofEmitLayer_step_gate_props hprev
+  have hcol_wire : ((hofStepCollapseBlocks d C m).flatten.map fun g =>
+        Threshold.signature.Arity g.1).sum ≤
+      ((List.range C.code.1.length).countP fun g =>
+        decide (1 ≤ (hofDT C).getD (n + g) 0 ∧ (hofDT C).getD (n + g) 0 + 1 = m + 1)) *
+          (4 * hofLayerPrecision (hofK C) (hofE C) d *
+            hofShiftCount (hofK C) (hofB C) * (hofK C + 1) ^ 2) := by
+    rw [List.map_flatten, List.sum_flatten, List.map_map]
+    refine hofStepCollapseBlocks_sum_le C (fun blk => (blk.map fun g =>
+        Threshold.signature.Arity g.1).sum) rfl fun g hg' hℓ hdep => ?_
+    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero,
+      Threshold.Op.arity]
+    have hb := hprev.bundleOk g hg' (by omega) (by omega)
+    have hk_le := arity_le_hofRawMaxFanIn (List.getElem_mem hg')
+    have ht_le := hofLayerPrecision_mono (K := hofK C) (E := hofE C) (Nat.sub_le d m)
+    have hsh_le := hofShiftCount_mono (B := hofB C) hk_le
+    have hoff_le : ((hofSt d C m).bundleTab.getD (n + g) (0, 0)).snd ≤
+        hofLayerPrecision (hofK C) (hofE C) d *
+          hofShiftCount (hofK C) (hofB C) * (hofK C + 1) ^ 2 := by
+      rw [hb.1]; gcongr
+    nlinarith only [hoff_le]
+  have hbun_wire : ((hofStepBundleBlocks d C m).flatten.map fun g =>
+        Threshold.signature.Arity g.1).sum ≤
+      ((List.range C.code.1.length).countP fun g => decide ((hofDT C).getD (n + g) 0 = m + 1)) *
+        (4 * hofLayerPrecision (hofK C) (hofE C) d *
+          hofShiftCount (hofK C) (hofB C) * (hofK C + 1) ^ 2 * hofMaxGateFanIn d C) :=
+    (List.sum_le_sum (f := fun g => Threshold.signature.Arity g.1)
+        (g := fun _ => hofMaxGateFanIn d C)
+        fun g hg => (hgp.1 g (List.mem_append_right _ hg)).1 ▸ hgp.2 g hg).trans <|
+      (by simp only [List.map_const', List.sum_replicate, smul_eq_mul] :
+          ((hofStepBundleBlocks d C m).flatten.map fun _ => hofMaxGateFanIn d C).sum =
+            (hofStepBundleBlocks d C m).flatten.length * hofMaxGateFanIn d C).trans_le
+        (by rw [← Nat.mul_assoc]
+            exact Nat.mul_le_mul_right _ (length_hofStepBundleBlocks_flatten_le C))
+  have hsCol_add : hofSCol C (m + 1) = hofSCol C m + ((List.range C.code.1.length).countP fun g =>
+      decide (1 ≤ (hofDT C).getD (n + g) 0 ∧ (hofDT C).getD (n + g) 0 + 1 = m + 1)) :=
+    countP_add_disjoint _ _ _ _ (fun _ _ => by omega) (fun _ _ => by omega)
+  have hsLe_add : hofSLe C (m + 1) = hofSLe C m + ((List.range C.code.1.length).countP fun g =>
+      decide ((hofDT C).getD (n + g) 0 = m + 1)) :=
+    countP_add_disjoint _ _ _ _ (fun _ _ => by omega) (fun _ _ => by omega)
+  have hprevWr := hprev.wireOk
+  rw [hofSt_accGates_succ, List.map_append, List.sum_append, List.map_append, List.sum_append,
+    hsCol_add, hsLe_add, Nat.add_mul, Nat.add_mul]
+  dsimp only [hofMaxGateFanIn] at hprevWr hcol_wire hbun_wire ⊢
+  omega
 
 private theorem hofEmitLayers_inv (d : ℕ) {n : ℕ} (C : Circuit IntThreshold.signature n 1) :
     ∀ m ≤ d, HofLayerInv d C m := by
@@ -1685,10 +1701,10 @@ private theorem hofEmitLayers_inv (d : ℕ) {n : ℕ} (C : Circuit IntThreshold.
   | succ m ih =>
     intro hm1
     have hprev := ih (by omega)
-    have hgp := (hofEmitLayer_step_gate_props hprev hm1).1
-    obtain ⟨hsz, hwr⟩ := hofEmitLayers_inv_step_bounds hprev hm1
-    refine ⟨?_, ?_, ?_, ?_, ?_, hofEmitLayers_inv_step_exactOk hprev hm1,
-      hofEmitLayers_inv_step_bundleOk hprev hm1, hsz, hwr⟩
+    have hgp := (hofEmitLayer_step_gate_props hprev).1
+    refine ⟨?_, ?_, ?_, ?_, ?_, hofEmitLayers_inv_step_exactOk hprev,
+      hofEmitLayers_inv_step_bundleOk hprev hm1, hofEmitLayers_inv_step_sizeOk hprev,
+      hofEmitLayers_inv_step_wireOk hprev⟩
     · rw [hofSt_accGates_succ, Program.isCodeFrom_append]
       exact ⟨hprev.wf, Program.isCodeFrom_of_forall fun g hg =>
         ⟨(hgp g hg).1, fun w hw => by simpa only [zero_add] using (hgp g hg).2.1 w hw⟩⟩
@@ -1787,16 +1803,9 @@ private theorem isSome_ofCode_compileIntThrCode (d : ℕ)
       · rw [ite_eq_left hd]
         obtain ⟨_, hb⟩ := hofOutWire_bundleOk C hinv h0 hd
         refine ⟨(Program.isCodeFrom_append 0 _ _).mpr
-            ⟨hinv.wf, ⟨⟨by simp, fun w hw => ?_⟩, trivial⟩⟩,
+            ⟨hinv.wf, ⟨⟨by simp, fun _ hw => by
+              rw [zero_add]; exact mem_hofPosLane_lt hb.2.1 hw⟩, trivial⟩⟩,
           rfl, fun i hi => by rw [List.mem_singleton.mp hi, List.length_append]; simp⟩
-        simp only [List.mem_map, List.mem_range] at hw
-        obtain ⟨idx, hidx, rfl⟩ := hw
-        set st := hofSt d C d
-        change (st.bundleTab.getD outWire (0, 0)).fst + 2 * idx < n + (0 + st.accGates.length)
-        have hidx' : idx < 2 * (st.bundleTab.getD outWire (0, 0)).snd := hidx
-        have hb2 : (st.bundleTab.getD outWire (0, 0)).fst +
-            4 * (st.bundleTab.getD outWire (0, 0)).snd ≤ n + st.accGates.length := hb.2.1
-        omega
       · rw [ite_eq_right hd]
         have hex := hinv.exactOk outWire hout_lt (Or.inr ⟨by omega, by omega⟩)
         exact ⟨hinv.wf, rfl, fun i hi => by rw [List.mem_singleton.mp hi]; exact hex.1⟩
@@ -1873,12 +1882,7 @@ theorem eval_compileIntThrDepth {d : ℕ} (c : Σ n, Circuit IntThreshold.signat
       have hev_len : evPrev.length = n + (hofSt d C d).accGates.length := by
         rw [length_evalCode, List.length_ofFn]
       rw [evalCode_append_singleton, List.getD_append_right _ _ _ _ hev_len.le,
-        hev_len, Nat.sub_self, List.getD_cons_zero]
-      have hevG := eval_threshold_rawGate evPrev
-        ((List.range (2 * b.snd)).map fun idx => b.fst + 2 * idx) (b.snd + hofE C + 1)
-      rw [show ((List.range (2 * b.snd)).map fun idx => b.fst + 2 * idx).length = 2 * b.snd by
-        simp] at hevG
-      rw [hevG, List.map_map, ← hout_eq]
+        hev_len, Nat.sub_self, List.getD_cons_zero, eval_threshold_rangeMap, ← hout_eq]
       have hbm := hb.2.2 x
       rw [show hofLayerPrecision (hofK C) (hofE C) (d - d) = hofE C + 1 by
         simp [hofLayerPrecision]] at hbm
@@ -1930,15 +1934,8 @@ private theorem depthWith_compileIntThrDepth_le (d D : ℕ) (cost : Threshold.Op
           cost _ _ (fun gate hgate w hw => ?_) (haccD hinv)
           (fun gate hgate => by rcases List.mem_singleton.mp hgate with rfl; exact hcost _ _)
         rcases List.mem_singleton.mp hgate with rfl
-        simp only [List.mem_map, List.mem_range] at hw
-        obtain ⟨idx, hidx, rfl⟩ := hw
         rw [length_evalCode, List.length_replicate]
-        set st := hofSt d C d
-        change (st.bundleTab.getD outWire (0, 0)).fst + 2 * idx < n + st.accGates.length
-        have hidx' : idx < 2 * (st.bundleTab.getD outWire (0, 0)).snd := hidx
-        have hb2 : (st.bundleTab.getD outWire (0, 0)).fst +
-            4 * (st.bundleTab.getD outWire (0, 0)).snd ≤ n + st.accGates.length := hb.2.1
-        omega
+        exact mem_hofPosLane_lt hb.2.1 hw
       · rw [ite_eq_right hdd]
         exact fun v hv => (haccD hinv v hv).trans (Nat.le_succ D)
 
@@ -2210,128 +2207,114 @@ private theorem cpt_intThresholdOp_weightsBias :
       encIntThresholdOp (encProd (encList encIntBin) encIntBin) :=
   (id' (encIn := encIntThresholdOp)).of_enc_eq fun op => (encIntThresholdOp_apply op).symm
 
+@[local fun_prop]
 private theorem cpt_intThresholdOp_arity :
     ComputableInPolyTime IntThreshold.Op.arity encIntThresholdOp encUnary :=
   ((length (enc := encIntBin)).comp cpt_intThresholdOp_weightsBias.fst').of_enc_eq fun op => by
     simp only [Function.comp_apply, List.length_ofFn]
 
-private theorem cpt_mkThresholdOp :
-    ComputableInPolyTime (fun p : ℕ × ℕ => Threshold.Op.threshold p.1 p.2)
-      (encProd encUnary encNat) encThresholdOp :=
-  (optionSome (encProd encUnary encNat)).of_enc_eq fun p => encThresholdOp_threshold p.1 p.2
+@[local fun_prop]
+private theorem cpt_mkThresholdOp {α : Type} {enc : α ↪ List Bool} {m j : α → ℕ}
+    (hm : ComputableInPolyTime m enc encUnary) (hj : ComputableInPolyTime j enc encNat) :
+    ComputableInPolyTime (fun a => Threshold.Op.threshold (m a) (j a)) enc encThresholdOp :=
+  ((optionSome (encProd encUnary encNat)).comp (hm.prod hj)).of_enc_eq fun a =>
+    encThresholdOp_threshold (m a) (j a)
 
-private theorem cpt_hofListMax :
-    ComputableInPolyTime (List.foldl max 0) (encList encUnary) encUnary :=
-  foldl' id' (const 0) (by polytime) (B := fun l => (encList encUnary l).length)
-    (by growth_poly) fun l i _ => by
-    rw [encUnary_apply, List.length_replicate]
-    refine List.foldl_max_le (Nat.zero_le _) fun x hx => ?_
-    have hmem : x ∈ l := List.mem_of_mem_take hx
-    have hle : x ≤ (l.map fun y => 2 * (encUnary y).length + 1).sum :=
-      (by enc_len : x ≤ 2 * (encUnary x).length + 1).trans
-        (List.le_sum_of_mem (List.mem_map_of_mem hmem))
-    rw [length_encList]
-    omega
+private theorem cpt_mkThresholdOp_unary {α : Type} {enc : α ↪ List Bool} {m j : α → ℕ}
+    (hm : ComputableInPolyTime m enc encUnary) (hj : ComputableInPolyTime j enc encUnary) :
+    ComputableInPolyTime (fun a => Threshold.Op.threshold (m a) (j a)) enc encThresholdOp :=
+  cpt_mkThresholdOp hm (unary_to_binary.comp hj)
 
+@[local fun_prop]
+private theorem cpt_unary_sq {α : Type} {enc : α ↪ List Bool} {f : α → ℕ}
+    (hf : ComputableInPolyTime f enc encUnary) :
+    ComputableInPolyTime (fun a => (f a) ^ 2) enc encUnary :=
+  (unary_mul' hf hf).of_enc_eq fun a => congrArg encUnary (sq (f a))
+
+@[local fun_prop]
+private theorem cpt_unary_foldl_max_zero :
+    ComputableInPolyTime (fun l : List ℕ => l.foldl max 0) (encList encUnary) encUnary :=
+  unary_foldl_max 0
+
+@[local fun_prop]
 private theorem cpt_intThresholdBitWidth :
     ComputableInPolyTime intThresholdBitWidth encIntThresholdOp encUnary := by
-  have _ := cpt_hofListMax
   have h : ComputableInPolyTime (fun p : List ℤ × ℤ =>
       max p.2.natAbs.size ((p.1.map fun w => w.natAbs.size).foldl max 0))
       (encProd (encList encIntBin) encIntBin) encUnary := by polytime
   exact (h.comp cpt_intThresholdOp_weightsBias).of_enc_eq fun op => congrArg encUnary (by
-    unfold intThresholdBitWidth
-    simp only [Function.comp_apply, List.map_ofFn]
-    rfl)
+    unfold intThresholdBitWidth; simp only [Function.comp_apply, List.map_ofFn]; rfl)
 
+@[local fun_prop]
 private theorem cpt_hofRawMaxBitWidth :
     ComputableInPolyTime hofRawMaxBitWidth (encList (Circuit.encGate encIntThresholdOp))
-      encUnary := by
-  have _ := cpt_hofListMax
-  have _ := cpt_intThresholdBitWidth
-  exact (show ComputableInPolyTime (fun gates : List (IntThreshold.Op × List ℕ) =>
+      encUnary :=
+  (show ComputableInPolyTime (fun gates : List (IntThreshold.Op × List ℕ) =>
       (gates.map fun g => intThresholdBitWidth g.1).foldl max 0) _ _ by polytime).of_enc_eq
     fun gates => congrArg encUnary (by unfold hofRawMaxBitWidth; rw [← List.foldl_map])
 
+@[local fun_prop]
 private theorem cpt_hofRawMaxFanIn :
     ComputableInPolyTime hofRawMaxFanIn (encList (Circuit.encGate encIntThresholdOp))
-      encUnary := by
-  have _ := cpt_hofListMax
-  have _ := cpt_intThresholdOp_arity
-  exact (show ComputableInPolyTime (fun gates : List (IntThreshold.Op × List ℕ) =>
+      encUnary :=
+  (show ComputableInPolyTime (fun gates : List (IntThreshold.Op × List ℕ) =>
       (gates.map fun g => g.1.arity).foldl max 0) _ _ by polytime).of_enc_eq
     fun gates => congrArg encUnary (by unfold hofRawMaxFanIn; rw [← List.foldl_map])
 
-private theorem cpt_hofShiftCount :
-    ComputableInPolyTime (fun p : ℕ × ℕ => hofShiftCount p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-  unfold hofShiftCount; polytime
+@[local fun_prop]
+private theorem cpt_hofShiftCount {α : Type} {enc : α ↪ List Bool} {k B : α → ℕ}
+    (hk : ComputableInPolyTime k enc encUnary) (hB : ComputableInPolyTime B enc encUnary) :
+    ComputableInPolyTime (fun a => hofShiftCount (k a) (B a)) enc encUnary := by
+  polytime [hofShiftCount]
 
+@[local fun_prop]
 private theorem cpt_hofPrimeFloor : ComputableInPolyTime hofPrimeFloor encUnary encUnary := by
   unfold hofPrimeFloor; polytime
 
+@[local fun_prop]
 private theorem cpt_hofChebyshevBound :
     ComputableInPolyTime hofChebyshevBound encUnary encUnary := by
   unfold hofChebyshevBound; polytime
 
-private theorem cpt_hofCollisionBound :
-    ComputableInPolyTime (fun p : ℕ × ℕ => hofCollisionBound p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-  have hlogB : ComputableInPolyTime (fun p : ℕ × ℕ => hofLogBound p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-    unfold hofLogBound hofShiftCount
-    have hsq : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 + 3) ^ 2)
-        (encProd encUnary encUnary) encUnary :=
-      (show ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 + 3) * (p.1 + 3)) _ _ by polytime).of_enc_eq
-        fun p => congrArg encUnary (by ring)
-    polytime
-  unfold hofCollisionBound hofPrimeFloor hofShiftCount; polytime
+@[local fun_prop]
+private theorem cpt_hofCollisionBound {α : Type} {enc : α ↪ List Bool} {k B : α → ℕ}
+    (hk : ComputableInPolyTime k enc encUnary) (hB : ComputableInPolyTime B enc encUnary) :
+    ComputableInPolyTime (fun a => hofCollisionBound (k a) (B a)) enc encUnary := by
+  polytime [hofCollisionBound, hofLogBound]
 
-private theorem cpt_hofRawMaxCollision :
-    ComputableInPolyTime (fun p : ℕ × List (IntThreshold.Op × List ℕ) => hofRawMaxCollision p.1 p.2)
-      (encProd encUnary (encList (Circuit.encGate encIntThresholdOp))) encUnary := by
-  have _ := cpt_hofListMax
-  have _ := cpt_hofCollisionBound
-  have _ := cpt_intThresholdOp_arity
-  exact (show ComputableInPolyTime (fun p : ℕ × List (IntThreshold.Op × List ℕ) =>
-      (p.2.map fun g => hofCollisionBound g.1.arity p.1).foldl max 0) _ _ by polytime).of_enc_eq
-    fun p => congrArg encUnary (by unfold hofRawMaxCollision; rw [← List.foldl_map])
+@[local fun_prop]
+private theorem cpt_hofRawMaxCollision {α : Type} {enc : α ↪ List Bool} {B : α → ℕ}
+    {gs : α → List (IntThreshold.Op × List ℕ)}
+    (hB : ComputableInPolyTime B enc encUnary)
+    (hgs : ComputableInPolyTime gs enc (encList (Circuit.encGate encIntThresholdOp))) :
+    ComputableInPolyTime (fun a => hofRawMaxCollision (B a) (gs a)) enc encUnary :=
+  (show ComputableInPolyTime (fun a =>
+      ((gs a).map fun g => hofCollisionBound g.1.arity (B a)).foldl max 0) _ _ by
+      polytime).of_enc_eq fun a =>
+    congrArg encUnary (by unfold hofRawMaxCollision; rw [← List.foldl_map])
 
-private theorem cpt_hofPrimePool :
-    ComputableInPolyTime (fun p : ℕ × ℕ => hofPrimePool p.1 p.2)
-      (encProd encUnary encUnary) (encList encUnary) := by
-  have hub : ComputableInPolyTime (fun p : ℕ × ℕ => hofChebyshevBound (hofPrimeFloor p.1 + p.2) + 1)
-      (encProd encUnary encUnary) encUnary := by
-    unfold hofChebyshevBound hofPrimeFloor; polytime
-  have htest : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × ℕ => decide (hofPrimeFloor q.1.1 < q.2) && decide q.2.Prime)
-      (encProd (encProd encUnary encUnary) encUnary) encBool :=
-    bool_and' (unary_lt' (cpt_hofPrimeFloor.comp ((fst _ _).fst')) (snd _ _))
-      (unary_decide_prime.comp (snd _ _))
-  exact listTakeWithInput (filterWithInput (test := fun (p : ℕ × ℕ) (x : ℕ) =>
-    decide (hofPrimeFloor p.1 < x) && decide x.Prime) (range.comp hub) htest)
-    (snd encUnary encUnary)
+@[local fun_prop]
+private theorem cpt_hofPrimePool {α : Type} {enc : α ↪ List Bool} {k t : α → ℕ}
+    (hk : ComputableInPolyTime k enc encUnary) (ht : ComputableInPolyTime t enc encUnary) :
+    ComputableInPolyTime (fun a => hofPrimePool (k a) (t a)) enc (encList encUnary) :=
+  listTakeWithInput
+    (filterWithInput (test := fun a p => decide (hofPrimeFloor (k a) < p) && decide p.Prime)
+      (by polytime)
+      (bool_and' (unary_lt' (by polytime) (by polytime)) (unary_decide_prime.comp (.snd _ _)))) ht
 
-private theorem cpt_hofLayerPrecision (r : ℕ) :
-    ComputableInPolyTime (fun p : ℕ × ℕ => hofLayerPrecision p.1 p.2 r)
-      (encProd encUnary encUnary) encUnary := by
+@[local fun_prop]
+private theorem cpt_hofLayerPrecision (r : ℕ) {α : Type} {enc : α ↪ List Bool} {K E : α → ℕ}
+    (hK : ComputableInPolyTime K enc encUnary) (hE : ComputableInPolyTime E enc encUnary) :
+    ComputableInPolyTime (fun a => hofLayerPrecision (K a) (E a) r) enc encUnary := by
   induction r with
-  | zero => unfold hofLayerPrecision; polytime
-  | succ r ih =>
-    have hK := fst encUnary encUnary; have hE := snd encUnary encUnary
-    have hW := unary_mul' hK
-      (cpt_hofChebyshevBound.comp (unary_add' (cpt_hofPrimeFloor.comp hK) ih))
-    exact (unary_max.comp ((unary_add' hE (const 1)).prod
-      (unary_add' (unary_mul' (unary_mul' (const 2) hW) hE) (const 1)))).of_enc_eq fun _ => rfl
+  | zero => polytime [hofLayerPrecision]
+  | succ r ih => polytime [hofLayerPrecision]
 
-private theorem cpt_hofLayerWeightCap (r : ℕ) :
-    ComputableInPolyTime (fun p : ℕ × ℕ => hofLayerWeightCap p.1 p.2 r)
-      (encProd encUnary encUnary) encUnary := by
-  have _ := cpt_hofChebyshevBound
-  have _ := cpt_hofPrimeFloor
-  have _ := cpt_hofLayerPrecision r
-  unfold hofLayerWeightCap
-  polytime
+@[local fun_prop]
+private theorem cpt_hofLayerWeightCap (r : ℕ) {α : Type} {enc : α ↪ List Bool} {K E : α → ℕ}
+    (hK : ComputableInPolyTime K enc encUnary) (hE : ComputableInPolyTime E enc encUnary) :
+    ComputableInPolyTime (fun a => hofLayerWeightCap (K a) (E a) r) enc encUnary := by
+  polytime [hofLayerWeightCap]
 
 private theorem foldl_prefixSums_eq (start : ℕ) (ls : List ℕ) :
     ls.foldl (fun (p : List ℕ × ℕ) sz => (p.1 ++ [p.2], p.2 + sz)) ([], start) =
@@ -2348,7 +2331,7 @@ private theorem foldl_prefixSums_eq (start : ℕ) (ls : List ℕ) :
     rw [List.foldl_append, ih, List.foldl_cons, List.foldl_nil, happ, List.sum_append,
       List.sum_singleton, Nat.add_assoc]
 
-private theorem cpt_hofPrefixSums :
+private theorem cpt_hofPrefixSums_base :
     ComputableInPolyTime (fun p : ℕ × List ℕ => hofPrefixSums p.1 p.2)
       (encProd encUnary (encList encUnary)) (encList encUnary) := by
   have hstep : ComputableInPolyTime (fun p : (List ℕ × ℕ) × ℕ => (p.1.1 ++ [p.1.2], p.1.2 + p.2))
@@ -2391,47 +2374,92 @@ private theorem cpt_hofPrefixSums :
     enc_len
   exact hfold.fst'.of_enc_eq fun p => congrArg (encList encUnary) (by rw [foldl_prefixSums_eq])
 
-private theorem cpt_trunc2 :
-    ComputableInPolyTime (fun p : ℤ × ℕ => trunc2 p.1 p.2)
-      (encProd encIntBin encUnary) encIntBin := by
-  have h1 : ComputableInPolyTime (fun p : ℤ × ℕ => decide (p.1 < 0))
-      (encProd encIntBin encUnary) encBool := by polytime
-  have h2 : ComputableInPolyTime (fun p : ℤ × ℕ => p.1.natAbs >>> p.2)
-      (encProd encIntBin encUnary) encNat :=
-    binary_shiftRight' (by polytime) (unary_to_binary.comp (by polytime))
-  exact (intBin_signMagnitude' h1 h2).of_enc_eq fun p => congrArg encIntBin (by
-    unfold trunc2
-    simp only [Nat.shiftRight_eq_div_pow]
-    by_cases h : 0 ≤ p.1 <;> simp [h, show p.1 < 0 ↔ ¬ 0 ≤ p.1 by omega])
+@[local fun_prop]
+private theorem cpt_hofPrefixSums {α : Type} {enc : α ↪ List Bool}
+    {start : α → ℕ} {ls : α → List ℕ}
+    (hs : ComputableInPolyTime start enc encUnary)
+    (hls : ComputableInPolyTime ls enc (encList encUnary)) :
+    ComputableInPolyTime (fun a => hofPrefixSums (start a) (ls a)) enc (encList encUnary) :=
+  cpt_hofPrefixSums_base.comp (hs.prod hls)
 
-private theorem cpt_hofMixedCoeff :
-    ComputableInPolyTime (fun p : (ℕ × ℤ) × ℕ => hofMixedCoeff p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encIntBin) encUnary) encIntBin := by
-  have _ := cpt_trunc2
-  unfold hofMixedCoeff
-  polytime
+@[local fun_prop]
+private theorem cpt_hofTrunc2 {α : Type} {enc : α ↪ List Bool} {z : α → ℤ} {j : α → ℕ}
+    (hz : ComputableInPolyTime z enc encIntBin) (hj : ComputableInPolyTime j enc encUnary) :
+    ComputableInPolyTime (fun a => hofTrunc2 (z a) (j a)) enc encIntBin :=
+  (intBin_signMagnitude'
+    (by polytime : ComputableInPolyTime (fun a => decide (z a < 0)) enc encBool)
+    (binary_shiftRight' (intBin_natAbs.comp hz) (unary_to_binary.comp hj))).of_enc_eq fun a =>
+    congrArg encIntBin (by
+      unfold hofTrunc2; simp only [Nat.shiftRight_eq_div_pow]
+      by_cases h : 0 ≤ z a <;> simp [h, show z a < 0 ↔ ¬ 0 ≤ z a by omega])
 
-private theorem cpt_hofPosLane {α : Type} {enc : α ↪ List Bool}
-    {fBase fOff : α → ℕ} (hBase : ComputableInPolyTime fBase enc encNat)
-    (hOff : ComputableInPolyTime fOff enc encUnary) :
-    ComputableInPolyTime (fun a => (List.range (2 * fOff a)).map fun idx => fBase a + 2 * idx)
+@[local fun_prop]
+private theorem cpt_hofMixedCoeff {α : Type} {enc : α ↪ List Bool}
+    {k : α → ℕ} {c : α → ℤ} {j : α → ℕ}
+    (hk : ComputableInPolyTime k enc encUnary) (hc : ComputableInPolyTime c enc encIntBin)
+    (hj : ComputableInPolyTime j enc encUnary) :
+    ComputableInPolyTime (fun a => hofMixedCoeff (k a) (c a) (j a)) enc encIntBin := by
+  polytime [hofMixedCoeff]
+
+@[local fun_prop]
+private theorem cpt_hofCoeff0 {α : Type} {enc : α ↪ List Bool} {k : α → ℕ} {b : α → ℤ}
+    (hk : ComputableInPolyTime k enc encUnary) (hb : ComputableInPolyTime b enc encIntBin) :
+    ComputableInPolyTime (fun a => hofCoeff0 (k a) (b a)) enc encIntBin := by
+  polytime [hofCoeff0]
+
+@[local fun_prop]
+private theorem cpt_hofCoeffW {α : Type} {enc : α ↪ List Bool} {k : α → ℕ} {w : α → ℤ}
+    (hk : ComputableInPolyTime k enc encUnary) (hw : ComputableInPolyTime w enc encIntBin) :
+    ComputableInPolyTime (fun a => hofCoeffW (k a) (w a)) enc encIntBin := by
+  polytime [hofCoeffW]
+
+@[local fun_prop]
+private theorem cpt_hofIntervalLo {α : Type} {enc : α ↪ List Bool} {k v : α → ℕ}
+    (hk : ComputableInPolyTime k enc encUnary) (hv : ComputableInPolyTime v enc encUnary) :
+    ComputableInPolyTime (fun a => hofIntervalLo (k a) (v a)) enc encUnary := by
+  polytime [hofIntervalLo]
+
+@[local fun_prop]
+private theorem cpt_hofIntervalHi {α : Type} {enc : α ↪ List Bool} {k v : α → ℕ}
+    (hk : ComputableInPolyTime k enc encUnary) (hv : ComputableInPolyTime v enc encUnary) :
+    ComputableInPolyTime (fun a => hofIntervalHi (k a) (v a)) enc encUnary := by
+  polytime [hofIntervalHi]
+
+@[local fun_prop]
+private theorem cpt_list_replicate {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
+    {k : α → ℕ} {v : α → β}
+    (hk : ComputableInPolyTime k enc encUnary) (hv : ComputableInPolyTime v enc encB) :
+    ComputableInPolyTime (fun a => List.replicate (k a) (v a)) enc (encList encB) :=
+  (mapWithInput (f := fun (a : α) (_ : ℕ) => v a)
+    (show ComputableInPolyTime (fun a => List.range (k a)) enc (encList encUnary) by polytime)
+    (hv.comp (fst enc encUnary))).of_enc_eq fun a => congrArg (encList encB) (by simp)
+
+@[local fun_prop]
+private theorem cpt_hofPosLane {α : Type} {enc : α ↪ List Bool} {b : α → ℕ × ℕ}
+    (hb : ComputableInPolyTime b enc (encProd encNat encUnary)) :
+    ComputableInPolyTime (fun a => (List.range (2 * (b a).2)).map fun idx => (b a).1 + 2 * idx)
       enc (encList encNat) :=
-  mapWith (show ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + 2 * p.2)
-    (encProd encNat encUnary) encNat by polytime) hBase (by polytime)
+  (mapWithInput (f := fun (p : ℕ × ℕ) (idx : ℕ) => p.1 + 2 * idx)
+    (show ComputableInPolyTime (fun p : ℕ × ℕ => List.range (2 * p.2))
+      (encProd encNat encUnary) (encList encUnary) by polytime)
+    (binary_add' (fst _ _ |>.fst')
+      (unary_to_binary.comp (show ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => 2 * p.2)
+        (encProd (encProd encNat encUnary) encUnary) encUnary by polytime)))).comp hb
 
-private theorem cpt_hofNegLane {α : Type} {enc : α ↪ List Bool}
-    {fBase fOff : α → ℕ} (hBase : ComputableInPolyTime fBase enc encNat)
-    (hOff : ComputableInPolyTime fOff enc encUnary) :
-    ComputableInPolyTime (fun a => (List.range (2 * fOff a)).map fun idx => fBase a + 2 * idx + 1)
+@[local fun_prop]
+private theorem cpt_hofNegLane {α : Type} {enc : α ↪ List Bool} {b : α → ℕ × ℕ}
+    (hb : ComputableInPolyTime b enc (encProd encNat encUnary)) :
+    ComputableInPolyTime
+      (fun a => (List.range (2 * (b a).2)).map fun idx => (b a).1 + 2 * idx + 1)
       enc (encList encNat) :=
-  mapWith (show ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + 2 * p.2 + 1)
-    (encProd encNat encUnary) encNat by polytime) hBase (by polytime)
-
-private theorem cpt_hofPrevLayerCond {α : Type} {enc : α ↪ List Bool}
-    {fℓ fdu : α → ℕ} (hℓ : ComputableInPolyTime fℓ enc encUnary)
-    (hdu : ComputableInPolyTime fdu enc encUnary) :
-    ComputableInPolyTime (fun a => decide (2 ≤ fℓ a ∧ fdu a = fℓ a - 1)) enc encBool := by
-  polytime
+  (mapWithInput (f := fun (p : ℕ × ℕ) (idx : ℕ) => p.1 + 2 * idx + 1)
+    (show ComputableInPolyTime (fun p : ℕ × ℕ => List.range (2 * p.2))
+      (encProd encNat encUnary) (encList encUnary) by polytime)
+    (binary_add'
+      (binary_add' (fst _ _ |>.fst')
+        (unary_to_binary.comp (show ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => 2 * p.2)
+          (encProd (encProd encNat encUnary) encUnary) encUnary by polytime)))
+      (const 1))).comp hb
 
 private theorem cpt_hofEmitSignedGate :
     ComputableInPolyTime
@@ -2439,73 +2467,119 @@ private theorem cpt_hofEmitSignedGate :
         hofEmitSignedGate ctx.ℓ ctx.tPrev ctx.errMargin
           ctx.depthTab ctx.exactTab ctx.bundleTab ctx.ws ctx.weights ctx.θ)
       encHofEmitGateCtx (Circuit.encGate encThresholdOp) := by
-  have hpairs : ComputableInPolyTime (fun c : HofEmitGateCtx => c.ws.zip c.weights)
-      encHofEmitGateCtx (encList (encProd encNat encIntUnary)) :=
-    (zip encNat encIntUnary).comp
-      ((by polytime : ComputableInPolyTime HofEmitGateCtx.ws encHofEmitGateCtx
-          (encList encNat)).prod
-        (by polytime : ComputableInPolyTime HofEmitGateCtx.weights encHofEmitGateCtx
-          (encList encIntUnary)))
   let encQ := encProd encHofEmitGateCtx (encProd encNat encIntUnary)
-  have hu : ComputableInPolyTime (fun q : HofEmitGateCtx × (ℕ × ℤ) => q.2.1)
-      encQ encNat := by polytime
-  have hα : ComputableInPolyTime (fun q : HofEmitGateCtx × (ℕ × ℤ) => q.2.2)
-      encQ encIntUnary := by polytime
-  have htPrevq : ComputableInPolyTime (fun q : HofEmitGateCtx × (ℕ × ℤ) => q.1.tPrev)
-      encQ encUnary := by polytime
-  have hcond := cpt_hofPrevLayerCond
-    (by polytime : ComputableInPolyTime (fun q : HofEmitGateCtx × (ℕ × ℤ) => q.1.ℓ) encQ encUnary)
-    (listGetD_binary (encA := encUnary) 0
-      (by polytime : ComputableInPolyTime
-        (fun q : HofEmitGateCtx × (ℕ × ℤ) => q.1.depthTab) encQ (encList encUnary)) hu)
+  have hu : ComputableInPolyTime (fun q : HofEmitGateCtx × (ℕ × ℤ) => q.2.1) encQ encNat := by
+    polytime
+  have hdu := listGetD_binary (encA := encUnary) 0
+    (by polytime : ComputableInPolyTime (fun q : HofEmitGateCtx × (ℕ × ℤ) => q.1.depthTab)
+      encQ (encList encUnary)) hu
   have hbu := listGetD_binary (encA := encProd encNat encUnary) (0, 0)
-    (by polytime : ComputableInPolyTime
-      (fun q : HofEmitGateCtx × (ℕ × ℤ) => q.1.bundleTab) encQ (encList (encProd encNat encUnary)))
-    hu
-  have hintToBin : ComputableInPolyTime (id : ℤ → ℤ) encIntUnary encIntBin :=
-    (intBin_signMagnitude' int_neg (unary_to_binary.comp int_natAbs)).of_enc_eq fun z =>
-      congrArg encIntBin (by
-        simp only [Function.comp_apply, id_eq]
-        by_cases h : z < 0
-        · simp [h, Int.ofNat_natAbs_of_nonpos h.le]
-        · simp [h, Int.natAbs_of_nonneg (not_lt.mp h)])
-  have hw_nn := intBin_le' (const (0 : ℤ))
-    (intBin_mul' (intBin_natCast_unary.comp htPrevq) (hintToBin.comp hα))
+    (by polytime : ComputableInPolyTime (fun q : HofEmitGateCtx × (ℕ × ℤ) => q.1.bundleTab)
+      encQ (encList (encProd encNat encUnary))) hu
+  have hexu := listGetD_binary (encA := encProd encNat encNat) (0, 0)
+    (by polytime : ComputableInPolyTime (fun q : HofEmitGateCtx × (ℕ × ℤ) => q.1.exactTab)
+      encQ (encList (encProd encNat encNat))) hu
+  have hcond : ComputableInPolyTime
+      (fun q : HofEmitGateCtx × (ℕ × ℤ) =>
+        decide (2 ≤ q.1.ℓ ∧ q.1.depthTab.getD q.2.1 0 = q.1.ℓ - 1)) encQ encBool := by polytime
+  have hα_nn : ComputableInPolyTime (fun q : HofEmitGateCtx × (ℕ × ℤ) => decide (0 ≤ q.2.2))
+      encQ encBool :=
+    (bool_not.comp (int_neg.comp (by polytime :
+      ComputableInPolyTime (fun q : HofEmitGateCtx × (ℕ × ℤ) => q.2.2) encQ encIntUnary))).of_enc_eq
+      fun q => congrArg encBool (by by_cases h : q.2.2 < 0 <;> simp [h]; omega)
+  have hw_nn : ComputableInPolyTime
+      (fun q : HofEmitGateCtx × (ℕ × ℤ) => decide (0 ≤ (q.1.tPrev : ℤ) * q.2.2)) encQ encBool :=
+    (bool_or' (by polytime : ComputableInPolyTime
+        (fun q : HofEmitGateCtx × (ℕ × ℤ) => decide (q.1.tPrev = 0)) encQ encBool) hα_nn).of_enc_eq
+      fun q => congrArg encBool (by
+        by_cases ht : q.1.tPrev = 0 <;> by_cases hα : 0 ≤ q.2.2
+        · simp [ht]
+        · simp [ht]
+        · simp [ht, hα, mul_nonneg (Nat.cast_nonneg _) hα]
+        · have hneg : (q.1.tPrev : ℤ) * q.2.2 < 0 :=
+            mul_neg_of_pos_of_neg (by omega) (by omega)
+          simp [ht, hα, not_le.mpr hneg])
   have hw_abs : ComputableInPolyTime
       (fun q : HofEmitGateCtx × (ℕ × ℤ) => ((q.1.tPrev : ℤ) * q.2.2).natAbs) encQ encUnary :=
-    (unary_mul' htPrevq (int_natAbs.comp hα)).of_enc_eq fun _ =>
-      congrArg encUnary (by simp [Int.natAbs_mul])
-  have hα_nn : ComputableInPolyTime
-      (fun q : HofEmitGateCtx × (ℕ × ℤ) => decide (0 ≤ q.2.2)) encQ encBool :=
-    (bool_not.comp (int_neg.comp hα)).of_enc_eq fun q => congrArg encBool (by
-      by_cases h : q.2.2 < 0
-      · simp [h]
-      · simp [h, not_lt.mp h])
-  have hlane := hα_nn.ite' (cpt_hofPosLane hbu.fst' hbu.snd') (cpt_hofNegLane hbu.fst' hbu.snd')
-  have hexu := listGetD_binary (encA := encProd encNat encNat) (0, 0)
-    (by polytime : ComputableInPolyTime
-      (fun q : HofEmitGateCtx × (ℕ × ℤ) => q.1.exactTab) encQ (encList (encProd encNat encNat))) hu
-  have hallWires := flatMapWith
-    (hcond.ite' ((flatten encNat).comp (replicate (int_natAbs.comp hα) hlane))
-      (hw_nn.ite' (replicate hw_abs hexu.fst') (replicate hw_abs hexu.snd'))) id' hpairs
-  have hadj := intBin_sum.comp (mapWith
-    (hcond.ite' (intBin_natCast_unary.comp (unary_mul' (int_natAbs.comp hα) hbu.snd'))
-      (hw_nn.ite' (const (encOut := encIntBin) (0 : ℤ))
-        (intBin_natCast_unary.comp hw_abs))) id' hpairs)
-  have hM := (length (enc := encNat)).comp hallWires
-  have hrhs := intBin_add' (intBin_sub'
-    (intBin_mul' (intBin_natCast_unary.comp (by polytime :
-        ComputableInPolyTime HofEmitGateCtx.tPrev encHofEmitGateCtx encUnary))
-      (by polytime : ComputableInPolyTime HofEmitGateCtx.θ encHofEmitGateCtx encIntBin))
-    (intBin_natCast_unary.comp (by polytime :
-      ComputableInPolyTime HofEmitGateCtx.errMargin encHofEmitGateCtx encUnary))) hadj
-  have hcutoff := (intBin_le' hrhs (const (0 : ℤ))).ite' (const (encOut := encNat) 0)
-    ((intBin_lt' (intBin_natCast_unary.comp hM) hrhs).ite'
-      (unary_to_binary.comp (unary_add' hM (const 1))) (intBin_toNat.comp hrhs))
-  exact ((cpt_mkThresholdOp.comp (hM.prod hcutoff)).prod hallWires).of_enc_eq fun ctx =>
-    congrArg (Circuit.encGate encThresholdOp) (by
-      unfold hofEmitSignedGate
-      simp only [Function.comp_apply, id_eq, decide_eq_true_eq])
+    (show ComputableInPolyTime (fun q : HofEmitGateCtx × (ℕ × ℤ) => q.1.tPrev * q.2.2.natAbs)
+        encQ encUnary by polytime).of_enc_eq fun _ => congrArg encUnary (by simp [Int.natAbs_mul])
+  let lane (q : HofEmitGateCtx × (ℕ × ℤ)) : List ℕ :=
+    if decide (0 ≤ q.2.2) then
+      (List.range (2 * (q.1.bundleTab.getD q.2.1 (0, 0)).2)).map fun idx =>
+        (q.1.bundleTab.getD q.2.1 (0, 0)).1 + 2 * idx
+    else
+      (List.range (2 * (q.1.bundleTab.getD q.2.1 (0, 0)).2)).map fun idx =>
+        (q.1.bundleTab.getD q.2.1 (0, 0)).1 + 2 * idx + 1
+  have hlane : ComputableInPolyTime lane encQ (encList encNat) :=
+    hα_nn.ite' (cpt_hofPosLane hbu) (cpt_hofNegLane hbu)
+  have hchunk : ComputableInPolyTime
+      (fun q : HofEmitGateCtx × (ℕ × ℤ) =>
+        hofSignedWireChunk q.1.ℓ q.1.tPrev q.1.depthTab q.1.exactTab q.1.bundleTab q.2)
+      encQ (encList encNat) :=
+    (hcond.ite'
+      ((show ComputableInPolyTime (fun p : ℕ × List ℕ => (List.replicate p.1 p.2).flatten)
+          (encProd encUnary (encList encNat)) (encList encNat) by polytime).comp
+        ((show ComputableInPolyTime (fun q : HofEmitGateCtx × (ℕ × ℤ) => q.2.2.natAbs)
+          encQ encUnary by polytime).prod hlane))
+      (hw_nn.ite'
+        (cpt_list_replicate hw_abs hexu.fst')
+        (cpt_list_replicate hw_abs hexu.snd'))).of_enc_eq fun q =>
+      congrArg (encList encNat) (by unfold hofSignedWireChunk; simp [lane, decide_eq_true_eq])
+  have hadj : ComputableInPolyTime
+      (fun q : HofEmitGateCtx × (ℕ × ℤ) =>
+        hofSignedAdj q.1.ℓ q.1.tPrev q.1.depthTab q.1.bundleTab q.2)
+      encQ encIntBin :=
+    (hcond.ite'
+      (intBin_natCast_unary.comp (by polytime : ComputableInPolyTime
+        (fun q : HofEmitGateCtx × (ℕ × ℤ) => q.2.2.natAbs * (q.1.bundleTab.getD q.2.1 (0, 0)).2)
+        encQ encUnary))
+      (hw_nn.ite' (const (0 : ℤ)) (intBin_natCast_unary.comp hw_abs))).of_enc_eq fun q =>
+      congrArg encIntBin (by unfold hofSignedAdj; simp [decide_eq_true_eq])
+  polytime [hofEmitSignedGate]
+
+@[local fun_prop]
+private theorem cpt_hofEmitSignedGate_app {α : Type} {enc : α ↪ List Bool}
+    {fℓ fT fE : α → ℕ} {fDT : α → List ℕ} {fEx fBun : α → List (ℕ × ℕ)}
+    {fWs : α → List ℕ} {fW : α → List ℤ} {fθ : α → ℤ}
+    (hℓ : ComputableInPolyTime fℓ enc encUnary) (hT : ComputableInPolyTime fT enc encUnary)
+    (hE : ComputableInPolyTime fE enc encUnary)
+    (hDT : ComputableInPolyTime fDT enc (encList encUnary))
+    (hEx : ComputableInPolyTime fEx enc (encList (encProd encNat encNat)))
+    (hBun : ComputableInPolyTime fBun enc (encList (encProd encNat encUnary)))
+    (hWs : ComputableInPolyTime fWs enc (encList encNat))
+    (hW : ComputableInPolyTime fW enc (encList encIntUnary))
+    (hθ : ComputableInPolyTime fθ enc encIntBin) :
+    ComputableInPolyTime
+      (fun a => hofEmitSignedGate (fℓ a) (fT a) (fE a) (fDT a) (fEx a) (fBun a)
+        (fWs a) (fW a) (fθ a))
+      enc (Circuit.encGate encThresholdOp) :=
+  cpt_hofEmitSignedGate.comp (show ComputableInPolyTime
+    (fun a => HofEmitGateCtx.mk (fℓ a) (fT a) (fE a) (fDT a) (fEx a) (fBun a)
+      (fWs a) (fW a) (fθ a))
+    enc encHofEmitGateCtx by polytime)
+
+private def hofPosWCap (k p j : ℕ) (c : ℤ) : ℤ :=
+  ((min p (hofMixedCoeff k c j % (p : ℤ)).toNat : ℕ) : ℤ)
+
+private def hofR0 (k p j : ℕ) (c0 : ℤ) : ℤ :=
+  ((hofMixedCoeff k c0 j % (p : ℤ)).toNat : ℤ)
+
+@[local fun_prop]
+private theorem cpt_hofPosWCap {α : Type} {enc : α ↪ List Bool}
+    {k p j : α → ℕ} {c : α → ℤ}
+    (hk : ComputableInPolyTime k enc encUnary) (hp : ComputableInPolyTime p enc encUnary)
+    (hj : ComputableInPolyTime j enc encUnary) (hc : ComputableInPolyTime c enc encIntBin) :
+    ComputableInPolyTime (fun a => hofPosWCap (k a) (p a) (j a) (c a)) enc encIntUnary :=
+  int_natCast.comp (binary_min_unary.comp
+    (hp.prod (intBin_emodNat' (by polytime) (unary_to_binary.comp hp))))
+
+@[local fun_prop]
+private theorem cpt_hofR0 {α : Type} {enc : α ↪ List Bool}
+    {k p j : α → ℕ} {c0 : α → ℤ}
+    (hk : ComputableInPolyTime k enc encUnary) (hp : ComputableInPolyTime p enc encUnary)
+    (hj : ComputableInPolyTime j enc encUnary) (hc : ComputableInPolyTime c0 enc encIntBin) :
+    ComputableInPolyTime (fun a => hofR0 (k a) (p a) (j a) (c0 a)) enc encIntBin :=
+  intBin_natCast.comp (intBin_emodNat' (by polytime) (unary_to_binary.comp hp))
 
 private theorem cpt_hofEmitGateBundle :
     ComputableInPolyTime
@@ -2513,91 +2587,95 @@ private theorem cpt_hofEmitGateBundle :
         hofEmitGateBundle ctx.ℓ ctx.B ctx.tCur ctx.tPrev ctx.errMargin
           ctx.depthTab ctx.exactTab ctx.bundleTab ctx.gate.1 ctx.gate.2)
       encHofBundleCtx (encList (Circuit.encGate encThresholdOp)) := by
-  have hop : ComputableInPolyTime (fun c : HofBundleCtx => c.gate.1)
-      encHofBundleCtx encIntThresholdOp := by polytime
-  have hk := cpt_intThresholdOp_arity.comp hop
-  have hJ := cpt_hofShiftCount.comp
-    (hk.prod (by polytime : ComputableInPolyTime HofBundleCtx.B encHofBundleCtx encUnary))
-  have hP := cpt_hofPrimePool.comp
-    (hk.prod (by polytime : ComputableInPolyTime HofBundleCtx.tCur encHofBundleCtx encUnary))
-  let encP1 := encProd encHofBundleCtx encUnary
-  let encP2 := encProd encP1 encUnary
-  let encP3 := encProd encP2 encUnary
-  let encP4 := encProd encP3 encUnary
-  have hp4_q := snd encP3 encUnary
-  have hp4_j := (fst encP3 encUnary).fst'.snd'
-  have hp4_p := (fst encP3 encUnary).fst'.fst'.snd'
-  have hp4_c := (fst encP3 encUnary).fst'.fst'.fst'
-  have hp4_k := hk.comp hp4_c
-  have hc0 : ComputableInPolyTime (fun p : ℕ × ℤ => hofCoeff0 p.1 p.2)
-      (encProd encUnary encIntBin) encIntBin :=
-    (intBin_mul' (intBin_neg.comp (intBin_natCast_unary.comp (unary_add' (fst _ _) (const 2))))
-      (intBin_add' (intBin_mul' (const (2 : ℤ)) (snd _ _)) (const 1))).of_enc_eq fun _ => rfl
-  have hcW : ComputableInPolyTime (fun p : ℕ × ℤ => hofCoeffW p.1 p.2)
-      (encProd encUnary encIntBin) encIntBin :=
-    (intBin_mul' (intBin_mul' (const (2 : ℤ))
-      (intBin_natCast_unary.comp (unary_add' (fst _ _) (const 2))))
-      (snd _ _)).of_enc_eq fun _ => rfl
-  have hp4_r0 := intBin_emodNat' (cpt_hofMixedCoeff.comp ((hp4_k.prod (hc0.comp
-    (hp4_k.prod (cpt_intThresholdOp_weightsBias.snd'.comp (hop.comp hp4_c))))).prod hp4_j))
-    (unary_to_binary.comp hp4_p)
-  have hposElem : ComputableInPolyTime (fun a : ((ℕ × ℕ) × ℕ) × ℤ =>
-      ((min a.1.1.2 ((hofMixedCoeff a.1.1.1 a.2 a.1.2 % (a.1.1.2 : ℤ)).toNat) : ℕ) : ℤ))
-      (encProd (encProd (encProd encUnary encUnary) encUnary) encIntBin) encIntUnary := by
-    let encA := encProd (encProd (encProd encUnary encUnary) encUnary) encIntBin
-    have ha1 := (id' (encIn := encA)).fst'
-    exact int_natCast.comp (binary_min_unary' ha1.fst'.snd'
-      (intBin_emodNat' (cpt_hofMixedCoeff.comp ((ha1.fst'.fst'.prod (snd _ _)).prod ha1.snd'))
-        (unary_to_binary.comp ha1.fst'.snd')))
-  have hp4_posW := mapWith hposElem ((hp4_k.prod hp4_p).prod hp4_j)
-    (mapWith hcW hp4_k (cpt_intThresholdOp_weightsBias.fst'.comp (hop.comp hp4_c)))
-  have hp4_negW := (map ((int_sub.comp ((const (0 : ℤ)).prod id')).of_enc_eq (g := fun z : ℤ => -z)
-    fun z => congrArg encIntUnary (Int.zero_sub z).symm)).comp hp4_posW
-  have hp4_lo : ComputableInPolyTime (fun s : (((HofBundleCtx × ℕ) × ℕ) × ℕ) × ℕ =>
-      hofIntervalLo s.1.1.1.1.gate.1.arity (s.1.2 + 1)) encP4 encUnary := by
-    unfold hofIntervalLo; polytime
-  have hp4_hi : ComputableInPolyTime (fun s : (((HofBundleCtx × ℕ) × ℕ) × ℕ) × ℕ =>
-      hofIntervalHi s.1.1.1.1.gate.1.arity (s.1.2 + 1)) encP4 encUnary := by
-    unfold hofIntervalHi; polytime
-  have hp4_qp := unary_to_binary.comp (unary_mul' hp4_q hp4_p)
-  have hp4_θPos := intBin_sub'
-    (intBin_natCast.comp (binary_add' hp4_qp (unary_to_binary.comp hp4_lo)))
-    (intBin_natCast.comp hp4_r0)
-  have hp4_θNeg := intBin_sub' (intBin_natCast.comp hp4_r0)
-    (intBin_natCast.comp (binary_add' hp4_qp (unary_to_binary.comp hp4_hi)))
-  have mkEmit {fw : (((HofBundleCtx × ℕ) × ℕ) × ℕ) × ℕ → List ℤ}
-      {fθ : (((HofBundleCtx × ℕ) × ℕ) × ℕ) × ℕ → ℤ}
-      (hw : ComputableInPolyTime fw encP4 (encList encIntUnary))
-      (hθ : ComputableInPolyTime fθ encP4 encIntBin) :=
-    cpt_hofEmitSignedGate.comp (by polytime : ComputableInPolyTime
-      (fun s : (((HofBundleCtx × ℕ) × ℕ) × ℕ) × ℕ =>
-        HofEmitGateCtx.mk s.1.1.1.1.ℓ s.1.1.1.1.tPrev s.1.1.1.1.errMargin s.1.1.1.1.depthTab
-          s.1.1.1.1.exactTab s.1.1.1.1.bundleTab s.1.1.1.1.gate.2 (fw s) (fθ s))
-      encP4 encHofEmitGateCtx)
-  have hquad4 := cons' (mkEmit hp4_posW hp4_θPos)
-    (cons' (mkEmit hp4_negW (intBin_sub' (const 1) hp4_θPos))
-      (cons' (mkEmit hp4_negW hp4_θNeg)
-        (cons' (mkEmit hp4_posW (intBin_sub' (const 1) hp4_θNeg)) (const []))))
-  have hloopQ := flatMapWith hquad4 id'
-    (range.comp (unary_add' (hk.comp ((id' (encIn := encP3)).fst'.fst'.fst')) (const 1)))
-  have hloopIdx := flatMapWith hloopQ id'
-    (range.comp (unary_add' (hk.comp ((id' (encIn := encP2)).fst'.fst')) (const 1)))
-  have hloopJ := flatMapWith hloopIdx id' (range.comp (hJ.comp ((id' (encIn := encP1)).fst')))
-  refine (flatMapWith hloopJ id' hP).of_enc_eq fun ctx => congrArg _ ?_
+  have hneg : ComputableInPolyTime (fun z : ℤ => -z) encIntUnary encIntUnary :=
+    (int_sub.comp ((const (0 : ℤ)).prod id')).of_enc_eq fun z =>
+      congrArg encIntUnary (Int.zero_sub z).symm
+  let encQ := encProd encHofBundleCtx
+    (encProd encUnary (encProd (encList encIntUnary) (encProd (encList encIntUnary) encIntBin)))
+  let quadFn (s : HofBundleCtx × (ℕ × (List ℤ × (List ℤ × ℤ)))) :
+      List (Threshold.Op × List ℕ) :=
+    let ctx := s.1; let p := s.2.1; let posW := s.2.2.1; let negW := s.2.2.2.1; let r0 := s.2.2.2.2
+    let k := ctx.gate.1.arity
+    (List.range (k + 1)).flatMap fun idx =>
+      (List.range (k + 1)).flatMap fun q =>
+        let θPos : ℤ := ((q * p + hofIntervalLo k (idx + 1) : ℕ) : ℤ) - r0
+        let θNeg : ℤ := r0 - ((q * p + hofIntervalHi k (idx + 1) : ℕ) : ℤ)
+        [hofEmitSignedGate ctx.ℓ ctx.tPrev ctx.errMargin ctx.depthTab ctx.exactTab
+            ctx.bundleTab ctx.gate.2 posW θPos,
+         hofEmitSignedGate ctx.ℓ ctx.tPrev ctx.errMargin ctx.depthTab ctx.exactTab
+            ctx.bundleTab ctx.gate.2 negW (1 - θPos),
+         hofEmitSignedGate ctx.ℓ ctx.tPrev ctx.errMargin ctx.depthTab ctx.exactTab
+            ctx.bundleTab ctx.gate.2 negW θNeg,
+         hofEmitSignedGate ctx.ℓ ctx.tPrev ctx.errMargin ctx.depthTab ctx.exactTab
+            ctx.bundleTab ctx.gate.2 posW (1 - θNeg)]
+  have hquad : ComputableInPolyTime quadFn encQ (encList (Circuit.encGate encThresholdOp)) := by
+    polytime
+  have hws : ComputableInPolyTime (fun ctx : HofBundleCtx => List.ofFn ctx.gate.1.weight)
+      encHofBundleCtx (encList encIntBin) :=
+    cpt_intThresholdOp_weightsBias.fst'.comp
+      (show ComputableInPolyTime (fun ctx : HofBundleCtx => ctx.gate.1)
+        encHofBundleCtx encIntThresholdOp by polytime)
+  have hbias : ComputableInPolyTime (fun ctx : HofBundleCtx => ctx.gate.1.bias)
+      encHofBundleCtx encIntBin :=
+    cpt_intThresholdOp_weightsBias.snd'.comp
+      (show ComputableInPolyTime (fun ctx : HofBundleCtx => ctx.gate.1)
+        encHofBundleCtx encIntThresholdOp by polytime)
+  have hprep : ComputableInPolyTime
+      (fun ctx : HofBundleCtx =>
+        (ctx, (hofCoeff0 ctx.gate.1.arity ctx.gate.1.bias,
+          (List.ofFn ctx.gate.1.weight).map (hofCoeffW ctx.gate.1.arity))))
+      encHofBundleCtx (encProd encHofBundleCtx (encProd encIntBin (encList encIntBin))) :=
+    id'.prod ((cpt_hofCoeff0 (by polytime) hbias).prod
+      (mapWithInput hws (by polytime)))
+  have houter : ComputableInPolyTime
+      (fun x : HofBundleCtx × (ℤ × List ℤ) =>
+        (hofPrimePool x.1.gate.1.arity x.1.tCur).flatMap fun p =>
+          (List.range (hofShiftCount x.1.gate.1.arity x.1.B)).flatMap fun j =>
+            let posW := x.2.2.map (hofPosWCap x.1.gate.1.arity p j)
+            quadFn (x.1, (p, (posW, (posW.map (-·), hofR0 x.1.gate.1.arity p j x.2.1)))))
+      (encProd encHofBundleCtx (encProd encIntBin (encList encIntBin)))
+      (encList (Circuit.encGate encThresholdOp)) := by
+    have _ := hneg
+    have _ := hquad
+    polytime
+  refine (houter.comp hprep).of_enc_eq fun ctx => congrArg _ ?_
   unfold hofEmitGateBundle
-  dsimp only [Function.comp_apply, id_eq]
   refine List.flatMap_congr fun p hp => List.flatMap_congr fun j _ => ?_
   have hpZ_pos : (0 : ℤ) < (p : ℤ) := by exact_mod_cast (mem_hofPrimePool_spec hp).1.pos
-  have hposEq : (((List.ofFn ctx.gate.1.weight).map (hofCoeffW ctx.gate.1.arity)).map fun c =>
-      ((min p (hofMixedCoeff ctx.gate.1.arity c j % (p : ℤ)).toNat : ℕ) : ℤ)) =
+  have hposEq : (((List.ofFn ctx.gate.1.weight).map (hofCoeffW ctx.gate.1.arity)).map
+      (hofPosWCap ctx.gate.1.arity p j)) =
       ((List.ofFn fun i => hofCoeffW ctx.gate.1.arity (ctx.gate.1.weight i)).map fun c =>
         ((hofMixedCoeff ctx.gate.1.arity c j % (p : ℤ)).toNat : ℤ)) := by
     rw [List.map_ofFn]
     exact List.map_congr_left fun c _ => by
       have := Int.emod_lt_of_pos (hofMixedCoeff ctx.gate.1.arity c j) hpZ_pos
       have := Int.emod_nonneg (hofMixedCoeff ctx.gate.1.arity c j) hpZ_pos.ne'
-      rw [Nat.min_eq_right (by omega)]
-  exact List.flatMap_congr fun _ _ => List.flatMap_congr fun _ _ => by simp only [hposEq]
+      have hle : (hofMixedCoeff ctx.gate.1.arity c j % (p : ℤ)).toNat ≤ p := by omega
+      simp only [hofPosWCap, Nat.min_eq_right hle]
+  exact List.flatMap_congr fun _ _ => List.flatMap_congr fun _ _ => by
+    simp only [hposEq, hofR0]
+
+@[local fun_prop]
+private theorem cpt_hofEmitGateBundle_app {α : Type} {enc : α ↪ List Bool}
+    {fℓ fB fTC fTP fE : α → ℕ} {fDT : α → List ℕ} {fEx fBun : α → List (ℕ × ℕ)}
+    {fG : α → IntThreshold.Op × List ℕ}
+    (hℓ : ComputableInPolyTime fℓ enc encUnary) (hB : ComputableInPolyTime fB enc encUnary)
+    (hTC : ComputableInPolyTime fTC enc encUnary) (hTP : ComputableInPolyTime fTP enc encUnary)
+    (hE : ComputableInPolyTime fE enc encUnary)
+    (hDT : ComputableInPolyTime fDT enc (encList encUnary))
+    (hEx : ComputableInPolyTime fEx enc (encList (encProd encNat encNat)))
+    (hBun : ComputableInPolyTime fBun enc (encList (encProd encNat encUnary)))
+    (hG : ComputableInPolyTime fG enc (Circuit.encGate encIntThresholdOp)) :
+    ComputableInPolyTime
+      (fun a => hofEmitGateBundle (fℓ a) (fB a) (fTC a) (fTP a) (fE a) (fDT a) (fEx a) (fBun a)
+        (fG a).1 (fG a).2)
+      enc (encList (Circuit.encGate encThresholdOp)) :=
+  cpt_hofEmitGateBundle.comp (show ComputableInPolyTime
+    (fun a => HofBundleCtx.mk (fℓ a) (fB a) (fTC a) (fTP a) (fE a) (fDT a) (fEx a) (fBun a) (fG a))
+    enc encHofBundleCtx by polytime)
+
+private abbrev HofLayerBlks := List (List (Threshold.Op × List ℕ))
+private abbrev HofLayerPair := HofLayerCtx × List ℕ
 
 private theorem cpt_hofEmitLayer :
     ComputableInPolyTime
@@ -2605,137 +2683,105 @@ private theorem cpt_hofEmitLayer :
         hofEmitLayer ctx.n ctx.B ctx.E ctx.ℓ ctx.tCur ctx.tPrev ctx.errMargin
           ctx.gates ctx.depthTab ctx.state)
       encHofLayerCtx encHofLayerState := by
-  have hn : ComputableInPolyTime HofLayerCtx.n encHofLayerCtx encUnary := by polytime
-  have hB : ComputableInPolyTime HofLayerCtx.B encHofLayerCtx encUnary := by polytime
-  have htCur : ComputableInPolyTime HofLayerCtx.tCur encHofLayerCtx encUnary := by polytime
-  have hE : ComputableInPolyTime HofLayerCtx.E encHofLayerCtx encUnary := by polytime
-  have hℓ : ComputableInPolyTime HofLayerCtx.ℓ encHofLayerCtx encUnary := by polytime
-  have hdt : ComputableInPolyTime HofLayerCtx.depthTab encHofLayerCtx (encList encUnary) := by
-    polytime
-  have hacc : ComputableInPolyTime (fun c : HofLayerCtx => c.state.accGates) encHofLayerCtx
-      (encList (Circuit.encGate encThresholdOp)) := by polytime
-  have hexTab : ComputableInPolyTime (fun c : HofLayerCtx => c.state.exactTab) encHofLayerCtx
-      (encList (encProd encNat encNat)) := by polytime
-  have hbunTab : ComputableInPolyTime (fun c : HofLayerCtx => c.state.bundleTab) encHofLayerCtx
-      (encList (encProd encNat encUnary)) := by polytime
-  have hgates : ComputableInPolyTime HofLayerCtx.gates encHofLayerCtx
-      (encList (Circuit.encGate encIntThresholdOp)) := by polytime
-  have hs := (length (enc := Circuit.encGate encIntThresholdOp)).comp hgates
-  have hstartCol := unary_add' hn ((length (enc := Circuit.encGate encThresholdOp)).comp hacc)
-  have hdtAt {α : Type} {enc : α ↪ List Bool} {fc : α → HofLayerCtx} {fg : α → ℕ}
-      (hfc : ComputableInPolyTime fc enc encHofLayerCtx)
-      (hfg : ComputableInPolyTime fg enc encUnary) :=
-    (listGetD (encA := encUnary) (encL := encList encUnary) 0).comp
-      ((hdt.comp hfc).prod (unary_add' (hn.comp hfc) hfg))
-  have hprevCond {α : Type} {enc : α ↪ List Bool} {fc : α → HofLayerCtx} {fg : α → ℕ}
-      (hfc : ComputableInPolyTime fc enc encHofLayerCtx)
-      (hfg : ComputableInPolyTime fg enc encUnary) :=
-    cpt_hofPrevLayerCond (hℓ.comp hfc) (hdtAt hfc hfg)
-  have hcurCond {α : Type} {enc : α ↪ List Bool} {fc : α → HofLayerCtx} {fg : α → ℕ}
-      (hfc : ComputableInPolyTime fc enc encHofLayerCtx)
-      (hfg : ComputableInPolyTime fg enc encUnary) :=
-    decide_eq' (hdtAt hfc hfg) (hℓ.comp hfc)
-  have hcolBlkStep : ComputableInPolyTime
-      (fun q : HofLayerCtx × ℕ =>
-        let u := q.1.n + q.2
-        if decide (2 ≤ q.1.ℓ ∧ q.1.depthTab.getD u 0 = q.1.ℓ - 1) then
-          let b := q.1.state.bundleTab.getD u (0, 0)
-          [(.threshold (2 * b.2) (b.2 + q.1.E + 1),
-              (List.range (2 * b.2)).map fun idx => b.1 + 2 * idx),
-           (.threshold (2 * b.2) (b.2 - q.1.E),
-              (List.range (2 * b.2)).map fun idx => b.1 + 2 * idx + 1)]
-        else [])
-      (encProd encHofLayerCtx encUnary) (encList (Circuit.encGate encThresholdOp)) := by
-    have hq1 := fst encHofLayerCtx encUnary
-    have hq2 := snd encHofLayerCtx encUnary
-    have hb := (listGetD (encA := encProd encNat encUnary)
-        (encL := encList (encProd encNat encUnary)) (0, 0)).comp
-      ((hbunTab.comp hq1).prod (unary_add' (hn.comp hq1) hq2))
-    have hEq := hE.comp hq1
-    have hop1 := cpt_mkThresholdOp.comp
-      ((unary_mul' (const 2) hb.snd').prod
-        (unary_to_binary.comp (unary_add' (unary_add' hb.snd' hEq) (const 1))))
-    have hop2 := cpt_mkThresholdOp.comp
-      ((unary_mul' (const 2) hb.snd').prod (unary_to_binary.comp (unary_sub' hb.snd' hEq)))
-    exact (hprevCond hq1 hq2).ite'
-      (cons' (hop1.prod (cpt_hofPosLane hb.fst' hb.snd'))
-        (cons' (hop2.prod (cpt_hofNegLane hb.fst' hb.snd')) (const [])))
-      (const [])
-  have hcolBlocks := mapWith hcolBlkStep id' (range.comp hs)
-  have hcolBases := cpt_hofPrefixSums.comp
-    (hstartCol.prod ((map (length (enc := Circuit.encGate encThresholdOp))).comp hcolBlocks))
-  have hcolFlat := (flatten (Circuit.encGate encThresholdOp)).comp hcolBlocks
-  have hexStep : ComputableInPolyTime
-      (fun q : (HofLayerCtx × List ℕ) × ℕ =>
-        let u := q.1.1.n + q.2
-        if decide (2 ≤ q.1.1.ℓ ∧ q.1.1.depthTab.getD u 0 = q.1.1.ℓ - 1) then
-          (q.1.2.getD q.2 0, q.1.2.getD q.2 0 + 1)
-        else q.1.1.state.exactTab.getD u (0, 0))
-      (encProd (encProd encHofLayerCtx (encList encUnary)) encUnary) (encProd encNat encNat) := by
-    have hq1 := (fst (encProd encHofLayerCtx (encList encUnary)) encUnary).fst'
-    have hq2 := snd (encProd encHofLayerCtx (encList encUnary)) encUnary
-    have hb := (listGetD (encA := encUnary) (encL := encList encUnary) 0).comp
-      (((fst (encProd encHofLayerCtx (encList encUnary)) encUnary).snd').prod hq2)
-    have hold := (listGetD (encA := encProd encNat encNat)
-        (encL := encList (encProd encNat encNat)) (0, 0)).comp
-      ((hexTab.comp hq1).prod (unary_add' (hn.comp hq1) hq2))
-    exact (hprevCond hq1 hq2).ite'
-      ((unary_to_binary.comp hb).prod (unary_to_binary.comp (unary_add' hb (const 1)))) hold
-  have hex' := listAppend' (listTakeWithInput hexTab hn)
-    (mapWith hexStep (id'.prod hcolBases) (range.comp hs))
-  have hstartBun := unary_add' hstartCol
-    ((length (enc := Circuit.encGate encThresholdOp)).comp hcolFlat)
-  have hbunBlkStep : ComputableInPolyTime
-      (fun q : HofLayerCtx × ((IntThreshold.Op × List ℕ) × ℕ) =>
-        if decide (q.1.depthTab.getD (q.1.n + q.2.2) 0 = q.1.ℓ) then
-          hofEmitGateBundle q.1.ℓ q.1.B q.1.tCur q.1.tPrev q.1.errMargin q.1.depthTab
-            q.1.state.exactTab q.1.state.bundleTab q.2.1.1 q.2.1.2
-        else [])
-      (encProd encHofLayerCtx (encProd (Circuit.encGate encIntThresholdOp) encUnary))
-      (encList (Circuit.encGate encThresholdOp)) := by
-    let encQ := encProd encHofLayerCtx (encProd (Circuit.encGate encIntThresholdOp) encUnary)
-    have hmk : ComputableInPolyTime (fun q : HofLayerCtx × ((IntThreshold.Op × List ℕ) × ℕ) =>
-        HofBundleCtx.mk q.1.ℓ q.1.B q.1.tCur q.1.tPrev q.1.errMargin q.1.depthTab
-          q.1.state.exactTab q.1.state.bundleTab q.2.1) encQ encHofBundleCtx := by
-      clear hn hE hℓ hdt hacc hexTab hbunTab hgates hs hstartCol hdtAt hprevCond hcurCond
-        hcolBlkStep hcolBlocks hcolBases hcolFlat hexStep hex' hstartBun
-      polytime
-    exact (hcurCond (fst _ _) (snd _ _).snd').ite' (cpt_hofEmitGateBundle.comp hmk) (const [])
-  have hzipG := (zipIdx (Circuit.encGate encIntThresholdOp)).comp hgates
-  have hbunBlocks := mapWith hbunBlkStep id' hzipG
-  have hbunBases := cpt_hofPrefixSums.comp
-    (hstartBun.prod ((map (length (enc := Circuit.encGate encThresholdOp))).comp hbunBlocks))
-  have hbunFlat := (flatten (Circuit.encGate encThresholdOp)).comp hbunBlocks
-  have hbunTabStep : ComputableInPolyTime
-      (fun q : (HofLayerCtx × List ℕ) × ((IntThreshold.Op × List ℕ) × ℕ) =>
-        if decide (q.1.1.depthTab.getD (q.1.1.n + q.2.2) 0 = q.1.1.ℓ) then
-          (q.1.2.getD q.2.2 0,
-            q.1.1.tCur * hofShiftCount q.2.1.1.arity q.1.1.B *
-              ((q.2.1.1.arity + 1) * (q.2.1.1.arity + 1)))
-        else (0, 0))
-      (encProd (encProd encHofLayerCtx (encList encUnary))
-        (encProd (Circuit.encGate encIntThresholdOp) encUnary))
-      (encProd encNat encUnary) := by
-    have hq1 := fst (encProd encHofLayerCtx (encList encUnary))
-      (encProd (Circuit.encGate encIntThresholdOp) encUnary)
-    have hq2 := snd (encProd encHofLayerCtx (encList encUnary))
-      (encProd (Circuit.encGate encIntThresholdOp) encUnary)
-    have hk := cpt_intThresholdOp_arity.comp hq2.fst'.fst'
-    have hshift := cpt_hofShiftCount.comp (hk.prod (hB.comp hq1.fst'))
-    have hk1 := unary_add' hk (const 1)
-    have hoff := unary_mul' (unary_mul' (htCur.comp hq1.fst') hshift) (unary_mul' hk1 hk1)
-    have hbase := unary_to_binary.comp
-      ((listGetD (encA := encUnary) (encL := encList encUnary) 0).comp (hq1.snd'.prod hq2.snd'))
-    exact (hcurCond hq1.fst' hq2.snd').ite' (hbase.prod hoff) (const (0, 0))
-  have hbun' := listAppend' (replicate hn (const (0, 0)))
-    (mapWith hbunTabStep (id'.prod hbunBases) hzipG)
-  have hacc' := listAppend' (listAppend' hacc hcolFlat) hbunFlat
-  exact (hacc'.prod (hex'.prod hbun')).of_enc_eq fun ctx => by
-    rw [encHofLayerState_apply]
-    congr 1
-    unfold hofEmitLayer
-    simp only [decide_eq_true_eq, sq]
-    rfl
+  let encBlks : HofLayerBlks ↪ List Bool := encList (encList (Circuit.encGate encThresholdOp))
+  let encCtxN := encProd encHofLayerCtx encUnary
+  let encCtxL : HofLayerPair ↪ List Bool := encProd encHofLayerCtx (encList encUnary)
+  let encPairN := encList (encProd encNat encNat)
+  let encPairU := encList (encProd encNat encUnary)
+  let encBunEl := encProd (Circuit.encGate encIntThresholdOp) encUnary
+  let colBody (ctx : HofLayerCtx) (g : ℕ) : List (Threshold.Op × List ℕ) :=
+    if 2 ≤ ctx.ℓ ∧ ctx.depthTab.getD (ctx.n + g) 0 = ctx.ℓ - 1 then
+      let b := ctx.state.bundleTab.getD (ctx.n + g) (0, 0)
+      [(.threshold (2 * b.2) (b.2 + ctx.E + 1), (List.range (2 * b.2)).map fun i => b.1 + 2 * i),
+       (.threshold (2 * b.2) (b.2 - ctx.E), (List.range (2 * b.2)).map fun i => b.1 + 2 * i + 1)]
+    else []
+  have hcolBlocks := mapWithInput (f := colBody)
+    (by polytime : ComputableInPolyTime (fun ctx : HofLayerCtx => List.range ctx.gates.length)
+      encHofLayerCtx (encList encUnary))
+    (show ComputableInPolyTime (fun p : HofLayerCtx × ℕ => colBody p.1 p.2)
+      encCtxN (encList (Circuit.encGate encThresholdOp)) by
+      have hb : ComputableInPolyTime
+          (fun p : HofLayerCtx × ℕ => p.1.state.bundleTab.getD (p.1.n + p.2) (0, 0))
+          encCtxN (encProd encNat encUnary) := by polytime
+      have h2b2 : ComputableInPolyTime
+          (fun p : HofLayerCtx × ℕ => 2 * (p.1.state.bundleTab.getD (p.1.n + p.2) (0, 0)).2)
+          encCtxN encUnary := by polytime
+      have _ := cpt_mkThresholdOp_unary h2b2
+        (by polytime : ComputableInPolyTime (fun p : HofLayerCtx × ℕ =>
+          (p.1.state.bundleTab.getD (p.1.n + p.2) (0, 0)).2 + p.1.E + 1) encCtxN encUnary)
+      have _ := cpt_mkThresholdOp_unary h2b2
+        (by polytime : ComputableInPolyTime (fun p : HofLayerCtx × ℕ =>
+          (p.1.state.bundleTab.getD (p.1.n + p.2) (0, 0)).2 - p.1.E) encCtxN encUnary)
+      have _ := cpt_hofPosLane hb
+      have _ := cpt_hofNegLane hb
+      polytime [colBody, Circuit.encGate])
+  have hbunBlocks : ComputableInPolyTime
+      (fun ctx : HofLayerCtx =>
+        ctx.gates.zipIdx.map fun ((op, ws), g) =>
+          if ctx.depthTab.getD (ctx.n + g) 0 = ctx.ℓ then
+            hofEmitGateBundle ctx.ℓ ctx.B ctx.tCur ctx.tPrev ctx.errMargin ctx.depthTab
+              ctx.state.exactTab ctx.state.bundleTab op ws
+          else [])
+      encHofLayerCtx encBlks := by polytime
+  have hboth := id'.prod (hcolBlocks.prod hbunBlocks)
+  have hcolBases :=
+    (show ComputableInPolyTime (fun p : HofLayerCtx × HofLayerBlks =>
+        hofPrefixSums (p.1.n + p.1.state.accGates.length) (p.2.map List.length))
+      (encProd encHofLayerCtx encBlks) (encList encUnary) by polytime).comp (id'.prod hcolBlocks)
+  have hbunBases :=
+    (show ComputableInPolyTime (fun p : HofLayerCtx × (HofLayerBlks × HofLayerBlks) =>
+        hofPrefixSums (p.1.n + p.1.state.accGates.length + p.2.1.flatten.length)
+          (p.2.2.map List.length))
+      (encProd encHofLayerCtx (encProd encBlks encBlks)) (encList encUnary) by polytime).comp hboth
+  let exBody (p : HofLayerPair) (g : ℕ) : ℕ × ℕ :=
+    if 2 ≤ p.1.ℓ ∧ p.1.depthTab.getD (p.1.n + g) 0 = p.1.ℓ - 1 then
+      let b := p.2.getD g 0
+      (b, b + 1)
+    else p.1.state.exactTab.getD (p.1.n + g) (0, 0)
+  have hexBody : ComputableInPolyTime (fun q : HofLayerPair × ℕ => exBody q.1 q.2)
+      (encProd encCtxL encUnary) (encProd encNat encNat) := by
+    have hb : ComputableInPolyTime (fun q : HofLayerPair × ℕ => q.1.2.getD q.2 0)
+        (encProd encCtxL encUnary) encUnary := by polytime
+    have _ := unary_to_binary.comp hb
+    have _ := unary_to_binary.comp (unary_add' hb (const 1))
+    polytime [exBody]
+  have happ (e : ℕ × ℕ ↪ List Bool) : ComputableInPolyTime
+      (fun p : List (ℕ × ℕ) × List (ℕ × ℕ) => p.1 ++ p.2)
+      (encProd (encList e) (encList e)) (encList e) := by polytime
+  have hex' :=
+    ((happ (encProd encNat encNat)).comp
+      ((listTakeWithInput
+          (by polytime : ComputableInPolyTime (fun p : HofLayerPair => p.1.state.exactTab)
+            encCtxL encPairN)
+          (by polytime : ComputableInPolyTime (fun p : HofLayerPair => p.1.n)
+            encCtxL encUnary)).prod
+        (mapWithInput (f := exBody) (by polytime : ComputableInPolyTime
+          (fun p : HofLayerPair => List.range p.1.gates.length) encCtxL (encList encUnary))
+          hexBody))).comp (id'.prod hcolBases)
+  let bunBody (p : HofLayerPair) (e : (IntThreshold.Op × List ℕ) × ℕ) : ℕ × ℕ :=
+    if p.1.depthTab.getD (p.1.n + e.2) 0 = p.1.ℓ then
+      (p.2.getD e.2 0, p.1.tCur * hofShiftCount e.1.1.arity p.1.B * (e.1.1.arity + 1) ^ 2)
+    else (0, 0)
+  have hbunBody : ComputableInPolyTime
+      (fun q : HofLayerPair × ((IntThreshold.Op × List ℕ) × ℕ) => bunBody q.1 q.2)
+      (encProd encCtxL encBunEl) (encProd encNat encUnary) := by
+    have _ := unary_to_binary.comp (by polytime : ComputableInPolyTime
+      (fun q : HofLayerPair × ((IntThreshold.Op × List ℕ) × ℕ) => q.1.2.getD q.2.2 0)
+      (encProd encCtxL encBunEl) encUnary)
+    polytime [bunBody]
+  have hbun' :=
+    ((happ (encProd encNat encUnary)).comp
+      ((by polytime : ComputableInPolyTime (fun p : HofLayerPair =>
+          List.replicate p.1.n (0, 0)) encCtxL encPairU).prod
+        (mapWithInput (f := bunBody) (by polytime : ComputableInPolyTime
+          (fun p : HofLayerPair => p.1.gates.zipIdx) encCtxL (encList encBunEl))
+          hbunBody))).comp (id'.prod hbunBases)
+  have hacc' :=
+    (show ComputableInPolyTime (fun p : HofLayerCtx × (HofLayerBlks × HofLayerBlks) =>
+        p.1.state.accGates ++ p.2.1.flatten ++ p.2.2.flatten)
+      (encProd encHofLayerCtx (encProd encBlks encBlks))
+      (encList (Circuit.encGate encThresholdOp)) by polytime).comp hboth
+  exact (hacc'.prod (hex'.prod hbun')).of_enc_eq fun _ => rfl
 
 private theorem cpt_hofEmitLayers (d : ℕ) : ∀ m : ℕ,
     ComputableInPolyTime
@@ -2743,130 +2789,110 @@ private theorem cpt_hofEmitLayers (d : ℕ) : ∀ m : ℕ,
       encHofLayersIn encHofLayerState := by
   intro m
   induction m with
-  | zero =>
-    have hnot : ComputableInPolyTime
-        (fun inp : HofLayersIn => (List.range inp.n).map fun i => (Threshold.Op.not, [i]))
-        encHofLayersIn (encList (Circuit.encGate encThresholdOp)) :=
-      (map ((const Threshold.Op.not).prod (cons' unary_to_binary (const [])))).comp
-        (range.comp (by polytime))
-    have hex0 : ComputableInPolyTime (fun inp : HofLayersIn =>
-        (List.range inp.n).map (fun i => (i, inp.n + i)) ++ List.replicate inp.gates.length (0, 0))
-        encHofLayersIn (encList (encProd encNat encNat)) :=
-      listAppend' (mapWith ((unary_to_binary.comp (snd encUnary encUnary)).prod
-        (unary_to_binary.comp (unary_add' (fst _ _) (snd _ _)))) (by polytime)
-        (range.comp (by polytime)))
-        (replicate (by polytime) (const (0, 0)))
-    have hbun0 : ComputableInPolyTime
-        (fun inp : HofLayersIn => List.replicate (inp.n + inp.gates.length) (0, 0))
-        encHofLayersIn (encList (encProd encNat encUnary)) :=
-      replicate (by polytime) (const (0, 0))
-    exact (hnot.prod (hex0.prod hbun0)).of_enc_eq fun _ => rfl
+  | zero => polytime [hofEmitLayers]
   | succ m ih =>
-    have hKE : ComputableInPolyTime (fun inp : HofLayersIn => (inp.K, inp.E))
-        encHofLayersIn (encProd encUnary encUnary) := by polytime
-    have htCur := (cpt_hofLayerPrecision (d - (m + 1))).comp hKE
-    have htPrev : ComputableInPolyTime (fun inp : HofLayersIn =>
-        if m + 1 = 1 then 1 else hofLayerPrecision inp.K inp.E (d - m))
-        encHofLayersIn encUnary := by
-      by_cases h1 : m + 1 = 1 <;> simp only [h1, ↓reduceIte]
-      · exact const 1
-      · exact (cpt_hofLayerPrecision (d - m)).comp hKE
-    have herr : ComputableInPolyTime (fun inp : HofLayersIn =>
-        if m + 1 = 1 then 0 else hofLayerWeightCap inp.K inp.E (d - (m + 1)) * inp.E)
-        encHofLayersIn encUnary := by
-      by_cases h1 : m + 1 = 1 <;> simp only [h1, ↓reduceIte]
-      · exact const 0
-      · exact unary_mul' ((cpt_hofLayerWeightCap (d - (m + 1))).comp hKE) (by polytime)
-    have hctx : ComputableInPolyTime (fun inp : HofLayersIn =>
-        HofLayerCtx.mk inp.n inp.B inp.E (m + 1)
-          (hofLayerPrecision inp.K inp.E (d - (m + 1)))
-          (if m + 1 = 1 then 1 else hofLayerPrecision inp.K inp.E (d - m))
-          (if m + 1 = 1 then 0 else hofLayerWeightCap inp.K inp.E (d - (m + 1)) * inp.E)
-          inp.gates inp.depthTab
-          (hofEmitLayers d inp.n inp.K inp.B inp.E inp.gates inp.depthTab m))
-        encHofLayersIn encHofLayerCtx :=
-      ((by polytime : ComputableInPolyTime HofLayersIn.n encHofLayersIn encUnary).prod
-        ((by polytime : ComputableInPolyTime HofLayersIn.B encHofLayersIn encUnary).prod
-        ((by polytime : ComputableInPolyTime HofLayersIn.E encHofLayersIn encUnary).prod
-        ((const (m + 1)).prod
-        (htCur.prod (htPrev.prod (herr.prod
-        ((by polytime : ComputableInPolyTime HofLayersIn.gates encHofLayersIn _).prod
-        ((by polytime : ComputableInPolyTime HofLayersIn.depthTab encHofLayersIn _).prod
-          ih))))))))).of_enc_eq fun _ => rfl
-    exact cpt_hofEmitLayer.comp hctx
+    have hlayer : ComputableInPolyTime
+        (fun inp : HofLayersIn =>
+          HofLayerCtx.mk inp.n inp.B inp.E (m + 1)
+            (hofLayerPrecision inp.K inp.E (d - (m + 1)))
+            (if m + 1 = 1 then 1 else hofLayerPrecision inp.K inp.E (d - m))
+            (if m + 1 = 1 then 0 else hofLayerWeightCap inp.K inp.E (d - (m + 1)) * inp.E)
+            inp.gates inp.depthTab
+            (hofEmitLayers d inp.n inp.K inp.B inp.E inp.gates inp.depthTab m))
+        encHofLayersIn encHofLayerCtx := by
+      by_cases h1 : m + 1 = 1 <;> simp only [h1, ↓reduceIte] <;> polytime
+    exact cpt_hofEmitLayer.comp hlayer
 
-end PolyTimeCompiler
+private abbrev HofRawC := ℕ × (List (IntThreshold.Op × List ℕ) × List ℕ)
+private abbrev HofRawQ := HofRawC × (List ℕ × HofLayerState)
 
 /-- Native `MultiTapeTM` polynomial-time white-box Hofmeister weight-reduction compiler at every
 fixed constant depth `d : ℕ`. -/
 theorem computableInPolyTime_compileIntThrDepth (d : ℕ) :
     ComputableInPolyTime (compileIntThrDepth d)
       (encIntThresholdCircuit 1) (encThresholdCircuit 1) := by
-  open ComputableInPolyTime in
-  have hac :=
-    Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature) encIntThresholdOp 1
-  have hn := hac.fst'; have hgates := hac.snd'.fst'; have houts := hac.snd'.snd'
-  have hdt := (Circuit.computableInPolyTime_rawDepthTable (σ := IntThreshold.signature)
-    encIntThresholdOp).comp (hn.prod hgates)
-  have houtW := listGetD_binary (encA := encNat) 0 houts (const 0)
-  have houtD := listGetD_binary (encA := encUnary) 0 hdt houtW
-  have hB := cpt_hofRawMaxBitWidth.comp hgates
-  have hK := cpt_hofRawMaxFanIn.comp hgates
-  have hE := cpt_hofRawMaxCollision.comp (hB.prod hgates)
-  have hst := (cpt_hofEmitLayers d d).comp (by polytime : ComputableInPolyTime
-    (fun c : Σ n, Circuit IntThreshold.signature n 1 =>
-      HofLayersIn.mk c.fst (hofRawMaxFanIn c.snd.code.1) (hofRawMaxBitWidth c.snd.code.1)
-        (hofRawMaxCollision (hofRawMaxBitWidth c.snd.code.1) c.snd.code.1) c.snd.code.1
-        (Circuit.rawDepthTable (σ := IntThreshold.signature) c.fst c.snd.code.1))
-    (encIntThresholdCircuit 1) encHofLayersIn)
-  have hacc : ComputableInPolyTime (fun c =>
-      (hofEmitLayers d c.fst (hofRawMaxFanIn c.snd.code.1) (hofRawMaxBitWidth c.snd.code.1)
-        (hofRawMaxCollision (hofRawMaxBitWidth c.snd.code.1) c.snd.code.1) c.snd.code.1
-        (Circuit.rawDepthTable (σ := IntThreshold.signature) c.fst c.snd.code.1) d).accGates)
-      (encIntThresholdCircuit 1) (encList (Circuit.encGate encThresholdOp)) := by polytime
-  have hfallback : ComputableInPolyTime
-      (fun c : Σ n, Circuit IntThreshold.signature n 1 =>
-        ([(Threshold.Op.threshold 0 1, [])], [c.fst]))
-      (encIntThresholdCircuit 1) (Circuit.encCode encThresholdOp) :=
-    (const [(Threshold.Op.threshold 0 1, [])]).prod (cons' (unary_to_binary.comp hn) (const []))
-  have hwire0 : ComputableInPolyTime
-      (fun c : Σ n, Circuit IntThreshold.signature n 1 =>
-        (([] : List (Threshold.Op × List ℕ)), [c.snd.code.2.getD 0 0]))
-      (encIntThresholdCircuit 1) (Circuit.encCode encThresholdOp) :=
-    (const []).prod (cons' houtW (const []))
-  have hbOut := listGetD_binary (encA := encProd encNat encUnary) (0, 0)
-    (by polytime : ComputableInPolyTime (fun c =>
-      (hofEmitLayers d c.fst (hofRawMaxFanIn c.snd.code.1) (hofRawMaxBitWidth c.snd.code.1)
-        (hofRawMaxCollision (hofRawMaxBitWidth c.snd.code.1) c.snd.code.1) c.snd.code.1
-        (Circuit.rawDepthTable (σ := IntThreshold.signature) c.fst c.snd.code.1) d).bundleTab)
-      (encIntThresholdCircuit 1) (encList (encProd encNat encUnary))) houtW
-  have hfinalGate := (cpt_mkThresholdOp.comp ((unary_mul' (const 2) hbOut.snd').prod
-    (unary_to_binary.comp (unary_add' (unary_add' hbOut.snd' hE) (const 1))))).prod
-    (cpt_hofPosLane hbOut.fst' hbOut.snd')
-  have hbranchD := (listAppend' hacc (cons' hfinalGate (const []))).prod
-    (cons' (unary_to_binary.comp
-      (unary_add' hn ((length (enc := Circuit.encGate encThresholdOp)).comp hacc))) (const []))
-  have hexOut := listGetD_binary (encA := encProd encNat encNat) (0, 0)
-    (by polytime : ComputableInPolyTime (fun c =>
-      (hofEmitLayers d c.fst (hofRawMaxFanIn c.snd.code.1) (hofRawMaxBitWidth c.snd.code.1)
-        (hofRawMaxCollision (hofRawMaxBitWidth c.snd.code.1) c.snd.code.1) c.snd.code.1
-        (Circuit.rawDepthTable (σ := IntThreshold.signature) c.fst c.snd.code.1) d).exactTab)
-      (encIntThresholdCircuit 1) (encList (encProd encNat encNat))) houtW
-  have hcode : ComputableInPolyTime
-      (fun c : Σ n, Circuit IntThreshold.signature n 1 =>
-        compileIntThrCode d c.fst c.snd.code.1 c.snd.code.2)
-      (encIntThresholdCircuit 1) (Circuit.encCode encThresholdOp) :=
-    ((unary_lt' (const d) houtD).ite' hfallback
-      ((decide_eq' houtD (const 0)).ite'
-        ((binary_lt' houtW (unary_to_binary.comp hn)).ite' hwire0 hfallback)
-        ((decide_eq' houtD (const d)).ite' hbranchD
-          (hacc.prod (cons' hexOut.fst' (const [])))))).of_enc_eq
-      fun c => congrArg (Circuit.encCode encThresholdOp)
-        (by unfold compileIntThrCode; simp [decide_eq_true_eq])
-  exact (hn.prod hcode).of_enc_eq fun c => by
+  let encC : HofRawC ↪ List Bool := encProd encUnary (Circuit.encCode encIntThresholdOp)
+  let encQ : HofRawQ ↪ List Bool := encProd encC (encProd (encList encUnary) encHofLayerState)
+  have hdt : ComputableInPolyTime
+      (fun c : HofRawC => Circuit.rawDepthTable (σ := IntThreshold.signature) c.1 c.2.1)
+      encC (encList encUnary) :=
+    (Circuit.computableInPolyTime_rawDepthTable (σ := IntThreshold.signature)
+      encIntThresholdOp).comp (by polytime : ComputableInPolyTime (fun c : HofRawC => (c.1, c.2.1))
+        encC (encProd encUnary (encList (Circuit.encGate encIntThresholdOp))))
+  have hst : ComputableInPolyTime
+      (fun p : HofRawC × List ℕ =>
+        hofEmitLayers d p.1.1 (hofRawMaxFanIn p.1.2.1) (hofRawMaxBitWidth p.1.2.1)
+          (hofRawMaxCollision (hofRawMaxBitWidth p.1.2.1) p.1.2.1) p.1.2.1 p.2 d)
+      (encProd encC (encList encUnary)) encHofLayerState :=
+    (cpt_hofEmitLayers d d).comp (by polytime : ComputableInPolyTime (fun p : HofRawC × List ℕ =>
+        HofLayersIn.mk p.1.1 (hofRawMaxFanIn p.1.2.1) (hofRawMaxBitWidth p.1.2.1)
+          (hofRawMaxCollision (hofRawMaxBitWidth p.1.2.1) p.1.2.1) p.1.2.1 p.2)
+      (encProd encC (encList encUnary)) encHofLayersIn)
+  have houtW : ComputableInPolyTime (fun q : HofRawQ => q.1.2.2.getD 0 0) encQ encNat :=
+    listGetD_binary (encA := encNat) 0 (by polytime) (const 0)
+  have hdepW := listGetD_binary (encA := encUnary) 0
+    (by polytime : ComputableInPolyTime (fun q : HofRawQ => q.2.1) encQ (encList encUnary)) houtW
+  have hbunW := listGetD_binary (encA := encProd encNat encUnary) (0, 0)
+    (by polytime : ComputableInPolyTime (fun q : HofRawQ => q.2.2.bundleTab)
+      encQ (encList (encProd encNat encUnary))) houtW
+  have hexW := listGetD_binary (encA := encProd encNat encNat) (0, 0)
+    (by polytime : ComputableInPolyTime (fun q : HofRawQ => q.2.2.exactTab)
+      encQ (encList (encProd encNat encNat))) houtW
+  have hnU : ComputableInPolyTime (fun q : HofRawQ => q.1.1) encQ encUnary := by polytime
+  have hnBin : ComputableInPolyTime (fun q : HofRawQ => q.1.1) encQ encNat :=
+    unary_to_binary.comp hnU
+  have hfb : ComputableInPolyTime (fun q : HofRawQ => ([(.threshold 0 1, [])], [q.1.1]))
+      encQ (Circuit.encCode encThresholdOp) := by
+    have _ := hnBin
+    polytime [Circuit.encCode, Circuit.encGate]
+  have hleaf : ComputableInPolyTime (fun q : HofRawQ => ([], [q.1.2.2.getD 0 0]))
+      encQ (Circuit.encCode encThresholdOp) := by
+    polytime [Circuit.encCode, Circuit.encGate]
+  have hdBranch : ComputableInPolyTime
+      (fun q : HofRawQ =>
+        let b := q.2.2.bundleTab.getD (q.1.2.2.getD 0 0) (0, 0)
+        let E := hofRawMaxCollision (hofRawMaxBitWidth q.1.2.1) q.1.2.1
+        (q.2.2.accGates ++
+          [(.threshold (2 * b.2) (b.2 + E + 1),
+            (List.range (2 * b.2)).map fun idx => b.1 + 2 * idx)],
+          [q.1.1 + q.2.2.accGates.length])) encQ (Circuit.encCode encThresholdOp) := by
+    have _ := cpt_mkThresholdOp_unary
+      (show ComputableInPolyTime (fun q : HofRawQ =>
+        2 * (q.2.2.bundleTab.getD (q.1.2.2.getD 0 0) (0, 0)).2) encQ encUnary by polytime)
+      (show ComputableInPolyTime (fun q : HofRawQ =>
+        (q.2.2.bundleTab.getD (q.1.2.2.getD 0 0) (0, 0)).2 +
+          hofRawMaxCollision (hofRawMaxBitWidth q.1.2.1) q.1.2.1 + 1) encQ encUnary by polytime)
+    have _ := cpt_hofPosLane hbunW
+    have _ : ComputableInPolyTime (fun q : HofRawQ => q.1.1 + q.2.2.accGates.length) encQ encNat :=
+      unary_to_binary.comp
+        (by polytime : ComputableInPolyTime (fun q : HofRawQ => q.1.1 + q.2.2.accGates.length)
+          encQ encUnary)
+    polytime [Circuit.encCode, Circuit.encGate]
+  have hlowBranch : ComputableInPolyTime
+      (fun q : HofRawQ => (q.2.2.accGates, [(q.2.2.exactTab.getD (q.1.2.2.getD 0 0) (0, 0)).1]))
+      encQ (Circuit.encCode encThresholdOp) := by
+    have _ := hexW
+    polytime [Circuit.encCode, Circuit.encGate]
+  have hbranch :=
+    (unary_lt' (const d) hdepW).ite' hfb
+      ((by polytime : ComputableInPolyTime
+          (fun q : HofRawQ => decide (q.2.1.getD (q.1.2.2.getD 0 0) 0 = 0)) encQ encBool).ite'
+        ((binary_lt' houtW hnBin).ite' hleaf hfb)
+        ((by polytime : ComputableInPolyTime
+          (fun q : HofRawQ => decide (q.2.1.getD (q.1.2.2.getD 0 0) 0 = d)) encQ encBool).ite'
+            hdBranch hlowBranch))
+  have hcode : ComputableInPolyTime (fun c : HofRawC => (c.1, compileIntThrCode d c.1 c.2.1 c.2.2))
+      encC (encProd encUnary (Circuit.encCode encThresholdOp)) :=
+    ((hnU.prod hbranch).comp (id'.prod (hdt.prod (hst.comp (id'.prod hdt))))).of_enc_eq fun c =>
+      congrArg (encProd encUnary (Circuit.encCode encThresholdOp))
+        (by simp [compileIntThrCode, decide_eq_true_eq])
+  exact (hcode.comp (Circuit.computableInPolyTime_arity_code (σ := IntThreshold.signature)
+    encIntThresholdOp 1)).of_enc_eq fun c => by
     rw [encThresholdCircuit, Circuit.encCircuit_apply]
     exact congrArg (encProd encUnary (Circuit.encCode encThresholdOp))
       (Prod.ext rfl (code_compileIntThrDepth d c))
+
+end PolyTimeCompiler
 
 /-! ### 5. Composed `Unbounded.extSignature` (`majority`) compiler -/
 
