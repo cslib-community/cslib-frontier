@@ -102,7 +102,7 @@ theorem realize_multiply {d m : ℕ} (B : (language L).Term α)
   · rintro ⟨hx, hy, hz, he⟩
     let X := Nat.ofDigits (B.realize v).val (List.ofFn fun i => ((x i).realize v).val)
     let Y := Nat.ofDigits (B.realize v).val (List.ofFn fun i => ((y i).realize v).val)
-    have hZ := Nat.ofDigits_ofFn_lt hB _ hz
+    have hZ := Nat.ofDigits_ofFn_lt _ hz
     have hXY : X * Y < (B.realize v).val ^ d := by simpa only [X, Y, he] using hZ
     obtain ⟨q, hq0, hqe, hqb, hqs⟩ := Nat.exists_radix_quotients (Nat.le_of_lt hB)
       (fun i => ((y i).realize v).val)
@@ -116,10 +116,10 @@ theorem realize_multiply {d m : ℕ} (B : (language L).Term α)
       exists_word (B.realize v) (lt_of_le_of_lt (Nat.mul_le_mul_left X (hyY i)) hXY)
     refine ⟨hx, hy, hz, (fun p => Sum.elim (fun i => R i p.2) (fun i => T i p.2) p.1),
       ?_, ?_, ?_⟩
-    · exact congrFun (Nat.ofDigits_ofFn_inj (x := fun j => (R 0 j).val) hB (hR 0) hz
+    · exact congrFun (Nat.ofDigits_ofFn_inj (x := fun j => (R 0 j).val) (hR 0) hz
         (by rw [hRv, hq0]; exact he))
     · exact congrFun (Nat.ofDigits_ofFn_inj (x := fun j => (R (Fin.last m) j).val)
-        (y := fun _ => 0) hB (hR _) (fun _ => by lia)
+        (y := fun _ => 0) (hR _) (fun _ => by lia)
         (by simp only [hRv, hqe, Nat.mul_zero, List.ofFn_const, Nat.ofDigits_replicate_zero]))
     · intro i
       refine ⟨Nat.le_of_lt (hy i), hx, (fun _ => by lia), hT i, ?_, le_refl _,

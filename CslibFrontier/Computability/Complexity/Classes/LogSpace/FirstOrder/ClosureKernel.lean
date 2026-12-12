@@ -109,7 +109,7 @@ theorem reaches_digitsCode {P : CounterProgram} {w : List Bool} {B b r d k n : �
     (hP : P.CodeAt b (assignsCode b d k (digitE r))) (hrd : r < d ∨ d + k ≤ r) (hd : 0 < d)
     {regs : List ℕ} (hlen : d + k ≤ regs.length) (h0 : regs.getD 0 0 = n)
     (hnB : n ≤ B) (hB : ∀ x ∈ regs, x ≤ B) (g : Fin (n ^ k)) (hg : regs.getD r 0 = g) :
-    ∃ regs', P.Reaches w (P.Running B) (b, regs) (b + k, regs') ∧
+    ∃ regs', P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨b + k, regs'⟩ ∧
       regs'.length = regs.length ∧
       (∀ j, (j < d ∨ d + k ≤ j) → regs'.getD j 0 = regs.getD j 0) ∧
       (∀ i : Fin k, regs'.getD (d + i) 0 = finFunctionFinEquiv.symm g i) ∧
@@ -134,7 +134,7 @@ theorem reaches_loadCode {P : CounterProgram} {w : List Bool} {B b base k n : �
     {s₀ : Fin k → Fin n}
     (hsrc : ∀ regs, (∀ j < base, regs.getD j 0 = regs₀.getD j 0) →
       ∀ i, (src i).eval regs = s₀ i) :
-    ∃ regs', P.Reaches w (P.Running B) (b, regs₀) (b + k, regs') ∧
+    ∃ regs', P.Reaches w (P.Running B) ⟨b, regs₀⟩ ⟨b + k, regs'⟩ ∧
       regs'.length = regs₀.length ∧
       (∀ j, (j < base ∨ base + k ≤ j) → regs'.getD j 0 = regs₀.getD j 0) ∧
       (∀ i : Fin k, regs'.getD (base + i) 0 = s₀ i) ∧ ∀ x ∈ regs', x ≤ B := by

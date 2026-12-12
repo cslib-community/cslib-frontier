@@ -7,11 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.CellProbe.StaticLocalPRG
-public import CslibFrontier.Computability.Complexity.FineGrained.LocalMapCounting
-public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.LocalPRGCellProbe
-public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
-import CslibFrontier.Foundations.BooleanAnalysis.Mobius
+import CslibFrontier.Computability.Complexity.FineGrained.LocalMapCounting
+import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.LocalPRGCellProbe
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.NormNum.Prime
 
@@ -34,10 +32,10 @@ Concrete small-parameter witnesses covering:
      (`S ≥ 458`).
    * `static_cellProbe_resilient_quadratic_break_lb` (`t = 4, k = 2`, `1`-Fourier-resilient `w = 1`
      non-adaptive decoders on `pointQueryProblem 10000`) forcing `S ≥ 141`, strictly beating both
-     pigeonhole (`S ≥ 14`) and naive degree-4 linearization (`S ≥ 24`).
+     pigeonhole (`S ≥ 14`) and naive degree-4 linearization (`S ≥ 23`).
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Complexity.Problems.RangeAvoidance.LocalPRGCellProbe
 
@@ -46,7 +44,7 @@ open Cslib Cslib.BitString Cslib.CellProbe Cslib.Complexity
 /-! ### 1. Concrete `StaticScheme` / `NonAdaptiveStaticScheme` YES and NO witnesses -/
 
 /-- Explicit 3-query problem on 2-bit databases: `(x₀, x₁) ↦ (x₀, x₁, x₀ ^^ x₁)`. -/
-def sampleThreeQueryProb : BitString 2 → BitString 3 :=
+private def sampleThreeQueryProb : BitString 2 → BitString 3 :=
   fun d q =>
     match q with
     | ⟨0, _⟩ => d ⟨0, by decide⟩
@@ -55,7 +53,7 @@ def sampleThreeQueryProb : BitString 2 → BitString 3 :=
 
 /-- YES witness: a non-adaptive 2-probe, 2-cell, 1-bit static scheme solving `sampleThreeQueryProb`.
 -/
-def sampleTwoCellScheme : NonAdaptiveStaticScheme (BitString 2) (Fin 3) Bool 2 1 2 where
+private def sampleTwoCellScheme : NonAdaptiveStaticScheme (BitString 2) (Fin 3) Bool 2 1 2 where
   encode d := boolToMem d
   cells q i :=
     match q, i with
@@ -100,10 +98,10 @@ example (P : StaticScheme (BitString 2) (Fin 3) Bool 1 1) : ¬ P.Solves sampleTh
 /-- Explicit `4`-local `1`-Fourier-resilient balanced quadratic function on 4 bits:
 `f(x₀, x₁, x₂, x₃) = x₀ ^^ x₁ ^^ (x₂ && x₃)`.
 It has `𝔽₂`-degree 2 (verified by Siegenthaler's theorem `siegenthaler_anf_degree_le`). -/
-def sampleFourBitResilient (x : BitString 4) : Bool :=
+private def sampleFourBitResilient (x : BitString 4) : Bool :=
   xor (xor (x ⟨0, by decide⟩) (x ⟨1, by decide⟩)) (x ⟨2, by decide⟩ && x ⟨3, by decide⟩)
 
-theorem isFourierResilient_sampleFourBitResilient :
+private theorem isFourierResilient_sampleFourBitResilient :
     IsFourierResilient sampleFourBitResilient 1 := by
   intro A hA
   let S01 : Finset (Fin 4) := {(0 : Fin 4), (1 : Fin 4)}
@@ -160,7 +158,7 @@ whose query decoders are all `1`-Fourier-resilient:
 * Query `0` probes cells `{0, 2, 3, 4}` and outputs their XOR.
 * Query `1` probes cells `{1, 2, 3, 4}` and outputs their XOR.
 * Databases `0, 1, 2` encode to `00000`, `10000`, `01000`. -/
-def sampleResilientPointQueryScheme :
+private def sampleResilientPointQueryScheme :
     NonAdaptiveStaticScheme (Fin 3) (Fin 2) Bool 5 1 4 where
   encode d i :=
     match d, i with
@@ -261,8 +259,8 @@ example {S : ℕ} (P : NonAdaptiveStaticScheme (Fin 54 → ZMod 4099) (Fin 4096)
 non-adaptive decoders via Siegenthaler:**
 on `pointQueryProblem 10000` (`N = 10000` queries, only `10001` databases):
 * Trivial pigeonhole only enforces `S ≥ 14` (`10001 ≤ 2 ^ 14`).
-* Naive degree-4 linearization (`static_cellProbe_degree_linearization_lb`) only enforces `S ≥ 24`
-  (`10000 ≤ monomialCount 24 4 = 12951`).
+* Naive degree-4 linearization (`static_cellProbe_degree_linearization_lb`) only enforces `S ≥ 23`
+  (`monomialCount 22 4 = 9109 < 10000 ≤ monomialCount 23 4 = 10903`).
 * `static_cellProbe_resilient_quadratic_break_lb` proves **`141 ≤ S`** for every `1`-Fourier-
   resilient `4`-probe non-adaptive `1`-bit scheme solving `pointQueryProblem 10000`, strictly
   beating both! -/
@@ -270,7 +268,7 @@ example {S : ℕ} (P : NonAdaptiveStaticScheme (Fin 10001) (Fin 10000) Bool S 1 
     (hsol : P.Solves (pointQueryProblem 10000))
     (hres : ∀ q : Fin 10000,
       IsFourierResilient (fun x : BitString S => P.tableMap (boolToMem x) q) 1) :
-    141 ≤ S ∧ 10001 ≤ 2 ^ 14 ∧ 10000 ≤ monomialCount 24 4 := by
+    141 ≤ S ∧ 10001 ≤ 2 ^ 14 ∧ monomialCount 22 4 < 10000 ∧ 10000 ≤ monomialCount 23 4 := by
   have hlb := static_cellProbe_resilient_quadratic_break_lb (k := 2) (by decide)
     (pointQueryProblem_hasFullAffineSpan 10000) P hsol hres
   have hmon : monomialCount S 2 = 1 + S + S.choose 2 := by
@@ -287,14 +285,14 @@ example {S : ℕ} (P : NonAdaptiveStaticScheme (Fin 10001) (Fin 10000) Bool S 1 
   decide
 
 /-- Explicit 3-coordinate dependency set for `sampleLocalMap3`. -/
-def sampleLocalMap3Deps (j : Fin 518) : Finset (Fin 4) :=
+private def sampleLocalMap3Deps (j : Fin 518) : Finset (Fin 4) :=
   {⟨j.val % 4, Nat.mod_lt _ (by decide)⟩,
    ⟨(j.val + 1) % 4, Nat.mod_lt _ (by decide)⟩,
    ⟨(j.val + 2) % 4, Nat.mod_lt _ (by decide)⟩}
 
 /-- Concrete `3`-local map witness `BitString 4 → BitString 518` (cycling 3-variable Goldreich
 predicates `x_a ^^ (x_b && x_c)`). -/
-def sampleLocalMap3 : SemanticLocalMap 4 518 3 where
+private def sampleLocalMap3 : SemanticLocalMap 4 518 3 where
   toFun x j :=
     xor (x ⟨j.val % 4, Nat.mod_lt _ (by decide)⟩)
       (x ⟨(j.val + 1) % 4, Nat.mod_lt _ (by decide)⟩ &&
@@ -311,7 +309,7 @@ def sampleLocalMap3 : SemanticLocalMap 4 518 3 where
 
 /-- Concrete `4`-local map witness `BitString 4 → BitString 2060` built from
 `sampleFourBitResilient`. -/
-def sampleLocalMap4 : SemanticLocalMap 4 2060 4 where
+private def sampleLocalMap4 : SemanticLocalMap 4 2060 4 where
   toFun x _ := sampleFourBitResilient x
   deps _ := Finset.univ
   card_deps_le _ := by simp

@@ -411,7 +411,7 @@ theorem isPPTOn_lhsWordKeyGen (P : DecodablePairingGroupFamily) {dataDim : ℕ �
 /-- Query the tag random oracle on `(fid, 0), ..., (fid, m - 1)` via channel `true` with word
 requests `encProd encBits encUnary (fid, j)`, truncating each reply to `limit` bits. -/
 private def lhsQueryTags (fid : List Bool) (m limit : ℕ) :
-    WordOracleComp Bool (List (List Bool)) :=
+    FunctionOracleComp Bool (List (List Bool)) :=
   ((List.range m).map fun j => encProd encBits encUnary (fid, j)).mapM fun q =>
     List.take limit <$> ProbOracleComp.query (true, q)
 
@@ -424,7 +424,7 @@ private theorem isOraclePPTOn_lhsQueryTags :
 basis vector `⟨basis[j], e_j⟩` with `sk`. -/
 def lhsWordSignBasis (P : DecodablePairingGroupFamily) (tagDim limit sk : ℕ)
     (pk : LHSWordPublicKey P.G₀) (fid : List Bool) (basis : List (List ℕ)) :
-    WordOracleComp Bool LHSWordBasisSig :=
+    FunctionOracleComp Bool LHSWordBasisSig :=
   (fun hElems =>
     let desc := pk.groupParameters
     let sigs := basis.zipIdx.map fun rowIdx =>
@@ -466,7 +466,7 @@ def lhsWordCombine (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc) (d m :
 candidate signature word, queries `H(id, 0), ..., H(id, tagDim - 1)`, and checks the pairing
 equation `e(σ, g₁) = e(hashVec id vec, pk)`. -/
 def lhsWordVerify (P : DecodablePairingGroupFamily) (dataDim tagDim limit : ℕ)
-    (pk : LHSWordPublicKey P.G₀) (forgery : LHSWordForgery) : WordOracleComp Bool Bool :=
+    (pk : LHSWordPublicKey P.G₀) (forgery : LHSWordForgery) : FunctionOracleComp Bool Bool :=
   (fun hElems =>
     let desc := pk.groupParameters
     let wellFormed := (pk.dataGenerators.length == dataDim) &&

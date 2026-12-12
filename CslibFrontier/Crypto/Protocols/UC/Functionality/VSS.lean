@@ -540,10 +540,12 @@ theorem fvss_validity {n : ℕ} {S L α : Type} (dealer : Fin n) (leak : S → L
 
 /-! ### Deal-phase privacy (leakage invariance before honest reconstruction) -/
 
-/-- Query predicate excluding honest-party `.openReq` inputs (used to express deal-phase privacy
-of `fvss` before any honest party invokes reconstruction). -/
-@[expose] def NoHonestOpenReq {n : ℕ} {S : Type} (C : Finset (Fin n)) :
-    ((Fin n × VSSInput S) ⊕ RoutedNetQ n (VSSInput S) (VSSBackQ n S)) → Prop
+/-- Syntactic query predicate excluding honest-party `.openReq` inputs (`i ∉ C`); right-hand
+(network or adversary) queries are unconstrained. Because `ProbOracleComp.QueriesSatisfy` walks
+every syntactic continuation in a program tree, this constrains all syntactic branches rather than
+only reachable ones. -/
+@[expose] def NoHonestOpenReq {n : ℕ} {S R : Type} (C : Finset (Fin n)) :
+    ((Fin n × VSSInput S) ⊕ R) → Prop
   | .inl (i, .openReq) => i ∈ C
   | _ => True
 

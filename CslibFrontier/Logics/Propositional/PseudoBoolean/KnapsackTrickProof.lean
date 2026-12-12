@@ -8,13 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrick
--- `import all`: the acceptance proof unfolds `stepTop`, `runTop`, the reification steps and the
--- emitter's definitions.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Reification
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrick
 import CslibFrontier.Foundations.Data.List.LookupBEq
+import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.List.GetD
 
 /-!
@@ -112,9 +108,8 @@ namespace Cslib.Logic.PL.VeriPB.Knapsack.Trick
 
 open PBConstr
 open Knapsack.Inst (part part_succ part_add_part part_const lhs_sumTerms vars_sumTerms
-  nodup_sumTerms holds_dimC holds_clause holds_negate_clause consistent_append lhs_map_negate
-  nodup_impl_single slack_fwd slack_bwd trans_gen push_steps mem_of_lookup sub_cons vars_impl
-  push_push rup_clause rup_clause_append holds_clause_negD_false holds_clause_negD_iff
+  nodup_sumTerms holds_dimC holds_clause consistent_append slack_fwd trans_gen mem_of_lookup
+  sub_cons rup_clause rup_clause_append holds_clause_negD_false holds_clause_negD_iff
   alo_conflict_clause vars_clause_append rup_alo_clause rup_dead_clause emitRupFilter_spec
   emitDeadLayer_spec emitRemLayer_spec emitMap_spec emitFlatMap_spec emitBack_spec
   lit_of vars_add polEval_add vars_clause bit Sub Sub.refl Sub.trans)
@@ -630,7 +625,7 @@ private theorem getElem?_flatMap_pair (a b : ℕ → PBConstr) : ∀ {n i : ℕ}
   | 0, _, h => absurd h (Nat.not_lt_zero _)
   | n + 1, i, h => by
     have hlen : ((List.range n).flatMap fun j => [a j, b j]).length = 2 * n := by
-      simp [List.length_flatMap, List.map_const', List.sum_replicate]; ring
+      simp [List.length_flatMap, List.map_const', List.sum_replicate]; omega
     rw [List.range_succ, List.flatMap_append]
     by_cases hi : i < n
     · obtain ⟨h1, h2⟩ := getElem?_flatMap_pair a b hi

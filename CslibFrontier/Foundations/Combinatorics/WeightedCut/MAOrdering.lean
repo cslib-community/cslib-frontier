@@ -47,7 +47,7 @@ secondary accounts of [StoerWagner1997]), phrased as an invariant of the prefixe
 
 * `Cslib.WeightedCut.cutWeight_singleton_le_of_isMAOrdering`: the MA-ordering lemma.
 * `Cslib.WeightedCut.cutWeight_singleton_eq_minCutBetween_of_isMAOrdering`: the same, as
-  `cutWeight W {t} = minCutBetween W s t`.
+  `(cutWeight W {t} : ℕ∞) = minCutBetween W s t`.
 * `Cslib.WeightedCut.maSearch_spec`: maximum adjacency search lists its candidates in a maximum
   adjacency ordering.
 
@@ -270,7 +270,7 @@ theorem cutWeight_singleton_le_of_isMAOrdering {W : V → V → ℕ} (hW : IsMul
 ordering, the cut `{t}` weighs exactly `λ(s, t)`. -/
 theorem cutWeight_singleton_eq_minCutBetween_of_isMAOrdering {W : V → V → ℕ}
     (hW : IsMultigraph W) {p : List V} {s t : V} (hl : IsMAOrdering W (p ++ [s, t])) :
-    cutWeight W {t} = minCutBetween W s t := by
+    ↑(cutWeight W {t}) = minCutBetween W s t := by
   have hst : s ≠ t := by simpa using (List.nodup_append.mp hl.nodup).2.1
   rw [minCutBetween_comm hW]
   exact (cutWeight_eq_minCutBetween_iff W (Finset.mem_singleton_self t) (by simpa using hst)).mpr

@@ -20,15 +20,20 @@ import Mathlib.Data.List.Sort
 # Plaut–Roughgarden `Leximin++`, `2`-Agent Cut-and-Choose, and Common-Order `EFX`
 
 Computable indivisible-goods envy-freeness up to any good (`IsEFX`) over general ordered value
-domains ([PlautRoughgarden2020]):
+domains ([PlautRoughgarden2020, arXiv:1707.04769v3, §2, §4–§5, Appendix B]).
+Note that `CslibFrontier/GameTheory/FairDivision/Indivisible/Basic.lean` defines
+`MonotoneValuation.IsEFX` as **strong EFX (`EFX₀`)**—quantifying over *every* `g ∈ A.bundle j`,
+including zero-marginal goods—matching `[PlautRoughgarden2020, arXiv:1707.04769v3, §2,
+Definition 2.3, p. 7]` (the same convention used in the zero-marginal `EFX + PO` counterexample of
+Theorem 5.1, pp. 18–19):
 
 1. **Identical general monotone valuations:** executable `leximinPPAllocate` maximizes sorted
    `(v (A.bundle i), (A.bundle i).card)` pairs lexicographically (`R ×ₗ ℕ`) and achieves `IsEFX`
    over every `[LinearOrder R]` (allowing zero marginals and arbitrary complementarities).
-2. **`EFX + PO` dichotomy:** plain `IsLeximinValMax` achieves `IsEFX ∧ IsParetoOptimal` under
-   strictly positive marginals (`StrictMono v`), contrasted with the `2`-agent `3`-good zero-weight
-   additive instance `![![2, 1, 0], ![2, 0, 1]]` where no allocation is both `IsEFX` and
-   `IsParetoOptimal`.
+2. **`EFX + PO` dichotomy:** plain `IsLeximinValMax` exists for every `n ≥ 1`
+   (`exists_isLeximinValMax`) and achieves `IsEFX ∧ IsParetoOptimal` under strictly positive
+   marginals (`StrictMono v`), contrasted with the `2`-agent `3`-good zero-weight additive
+   instance `![![2, 1, 0], ![2, 0, 1]]` where no allocation is both `IsEFX` and `IsParetoOptimal`.
 3. **Distinct `2`-agent monotone & general-`n` common-order additive `EFX`:** executable
    `twoAgentEFX` cut-and-choose and executable `sortedEnvyCycleAllocate` atop `eliminateCycles`.
 
@@ -39,40 +44,51 @@ domains ([PlautRoughgarden2020]):
 * `Cslib.GameTheory.FairDivision.Indivisible.leximinPPSort`,
   `Cslib.GameTheory.FairDivision.Indivisible.IsLeximinPPMax`,
   `Cslib.GameTheory.FairDivision.Indivisible.leximinPPAllocate`: ascending `Leximin++` signature
-  in `List (R ×ₗ ℕ)`, optimality predicate, and computable maximizer ([PlautRoughgarden2020]).
+  in `List (R ×ₗ ℕ)`, optimality predicate, and computable maximizer
+  ([PlautRoughgarden2020, arXiv:1707.04769v3, §4.2, Algorithm 1, p. 16]).
 * `Cslib.GameTheory.FairDivision.Indivisible.leximinValSort`,
   `Cslib.GameTheory.FairDivision.Indivisible.IsLeximinValMax`: ascending value signature and plain
-  leximin optimality predicate.
+  leximin optimality predicate
+  ([PlautRoughgarden2020, arXiv:1707.04769v3, §4.1, Algorithm 1, pp. 15–16]).
 * `Cslib.GameTheory.FairDivision.Indivisible.MonotoneValuation.twoAgentEFX`: computable `2`-agent
-  monotone cut-and-choose `EFX` protocol ([PlautRoughgarden2020]).
+  monotone cut-and-choose `EFX` protocol
+  ([PlautRoughgarden2020, arXiv:1707.04769v3, §4.2, Algorithm 2, p. 17]).
 * `Cslib.GameTheory.FairDivision.Indivisible.AdditiveValuation.HasCommonGoodOrder`,
   `Cslib.GameTheory.FairDivision.Indivisible.AdditiveValuation.sortedEnvyCycleSteps`,
   `Cslib.GameTheory.FairDivision.Indivisible.AdditiveValuation.sortedEnvyCycleAllocate`: common good
-  ordering predicate and computable sorted envy-cycle elimination.
+  ordering predicate and computable sorted envy-cycle elimination
+  ([PlautRoughgarden2020, arXiv:1707.04769v3, Appendix B, Algorithm 4, p. 30]).
 
 ## Main results
 
 * `Cslib.GameTheory.FairDivision.Indivisible.isLeximinPPMax_leximinPPAllocate`: `leximinPPAllocate`
-  produces a complete `IsLeximinPPMax` allocation.
+  produces a complete `IsLeximinPPMax` allocation under `[NeZero n]`.
 * `Cslib.GameTheory.FairDivision.Indivisible.IsLeximinPPMax.isEFX`: every `Leximin++` maximizer is
-  `IsEFX` for identical monotone valuations allowing zero marginals ([PlautRoughgarden2020]).
+  `IsEFX` for identical monotone valuations allowing zero marginals
+  ([PlautRoughgarden2020, arXiv:1707.04769v3, §4.2, Theorem 4.2, pp. 16–17]).
+* `Cslib.GameTheory.FairDivision.Indivisible.exists_isLeximinValMax`: a plain leximin maximizer
+  (`IsLeximinValMax`) exists under `[NeZero n]`.
 * `Cslib.GameTheory.FairDivision.Indivisible.IsLeximinValMax.isEFX_and_isParetoOptimal`: under
   strictly positive marginals (`StrictMono v`), every plain leximin maximizer is both `IsEFX` and
-  `IsParetoOptimal` ([PlautRoughgarden2020]).
+  `IsParetoOptimal`
+  ([PlautRoughgarden2020, arXiv:1707.04769v3, §5.1.1, Theorem 5.4, p. 20]).
 * `Cslib.GameTheory.FairDivision.Indivisible.exists_additive_forall_not_isEFX_and_isParetoOptimal`:
   there exists a `2`-agent `3`-good zero-marginal additive valuation (witnessed in the proof by
   `![![2, 1, 0], ![2, 0, 1]]`) admitting no allocation that is simultaneously `IsEFX` and
-  `IsParetoOptimal` ([PlautRoughgarden2020]).
+  `IsParetoOptimal`
+  ([PlautRoughgarden2020, arXiv:1707.04769v3, §5, Theorem 5.1, pp. 18–19]).
 * `Cslib.GameTheory.FairDivision.Indivisible.MonotoneValuation.isComplete_and_isEFX_twoAgentEFX`:
   `twoAgentEFX` returns a complete `IsEFX` allocation that is envy-free for agent `1`
-  ([PlautRoughgarden2020]).
+  ([PlautRoughgarden2020, arXiv:1707.04769v3, §4.2, Theorem 4.3, p. 18]).
 * `AdditiveValuation.isComplete_and_isEFX_sortedEnvyCycleAllocate`: under a common good order `σ`,
   `sortedEnvyCycleAllocate` outputs a complete `IsEFX` allocation for all `n > 0`
-  ([PlautRoughgarden2020]).
+  ([PlautRoughgarden2020, arXiv:1707.04769v3, Appendix B, Theorem B.1, p. 30]).
 
 ## References
 
-* [PlautRoughgarden2020]
+* [B. Plaut, T. Roughgarden, *Almost Envy-Freeness with General Valuations*,
+  SIAM J. Discrete Math. 34(2), 1039–1068, 2020; internal locators verified against open preprint
+  arXiv:1707.04769v3][PlautRoughgarden2020]
 -/
 
 assert_not_exists Real
@@ -180,8 +196,9 @@ private theorem listLex_mergeSort_transferGood {n m : ℕ} {α : Type*} [LinearO
     (A : BundleAllocation n m) : List (R ×ₗ ℕ) :=
   (List.ofFn fun i : Fin n => toLex (v (A.bundle i), (A.bundle i).card)).mergeSort
 
-/-- `A` is a **`Leximin++` maximizer** ([PlautRoughgarden2020]) if it is complete and no complete
-allocation has a lexicographically strictly larger `leximinPPSort`. -/
+/-- `A` is a **`Leximin++` maximizer**
+([PlautRoughgarden2020, arXiv:1707.04769v3, §4.2, Algorithm 1, p. 16]) if it is complete and no
+complete allocation has a lexicographically strictly larger `leximinPPSort`. -/
 @[expose] def IsLeximinPPMax {n m : ℕ} {R : Type*} [LinearOrder R] (v : Finset (Fin m) → R)
     (A : BundleAllocation n m) : Prop :=
   A.IsComplete ∧ ∀ B : BundleAllocation n m, B.IsComplete →
@@ -220,12 +237,19 @@ private theorem foldl_lexMax_spec {α β : Type*} [LinearOrder β] (P : α → P
     rcases List.mem_cons.1 hy with rfl | hyxs
     exacts [hx_le.trans hacc'_le, hxs_le y hyxs]
 
-/-- `leximinPPAllocate n v` produces a complete `IsLeximinPPMax` allocation. -/
-theorem isLeximinPPMax_leximinPPAllocate (n : ℕ) [NeZero n] {m : ℕ} {R : Type*} [LinearOrder R]
-    (v : Finset (Fin m) → R) : IsLeximinPPMax v (leximinPPAllocate n v) := by
+private theorem foldl_lexMax_isMax {n m : ℕ} [NeZero n] {β : Type*} [LinearOrder β]
+    (key : BundleAllocation n m → List β) :
+    let init := BundleAllocation.ofAssignment fun _ : Fin m => (0 : Fin n)
+    let A := ((BundleAllocation.completeAllocationList n m).foldl
+      (fun best B =>
+        let sB := key B
+        if List.Lex (· < ·) best.2 sB then (B, sB) else best)
+      (init, key init)).1
+    A.IsComplete ∧ ∀ B : BundleAllocation n m, B.IsComplete →
+      ¬ List.Lex (· < ·) (key A) (key B) := by
   let init := BundleAllocation.ofAssignment fun _ : Fin m => (0 : Fin n)
-  obtain ⟨hcomp, hsort, -, hmax⟩ := foldl_lexMax_spec BundleAllocation.IsComplete (leximinPPSort v)
-    (BundleAllocation.completeAllocationList n m) (init, leximinPPSort v init)
+  obtain ⟨hcomp, hsort, -, hmax⟩ := foldl_lexMax_spec BundleAllocation.IsComplete key
+    (BundleAllocation.completeAllocationList n m) (init, key init)
     (BundleAllocation.isComplete_ofAssignment _) rfl
     (fun _ h => BundleAllocation.mem_completeAllocationList_iff.1 h)
   refine ⟨hcomp, fun B hB hlex => ?_⟩
@@ -233,8 +257,14 @@ theorem isLeximinPPMax_leximinPPAllocate (n : ℕ) [NeZero n] {m : ℕ} {R : Typ
   rw [hsort] at hle
   exact not_lt_of_ge hle ((List.lt_iff_lex_lt _ _).2 hlex)
 
-/-- **Plaut–Roughgarden Identical-Valuation `EFX` Theorem** ([PlautRoughgarden2020]): for every
-monotone valuation `v` (allowing zero marginals), every `Leximin++` maximizer is `EFX`. -/
+/-- `leximinPPAllocate n v` produces a complete `IsLeximinPPMax` allocation. -/
+theorem isLeximinPPMax_leximinPPAllocate (n : ℕ) [NeZero n] {m : ℕ} {R : Type*} [LinearOrder R]
+    (v : Finset (Fin m) → R) : IsLeximinPPMax v (leximinPPAllocate n v) :=
+  foldl_lexMax_isMax (leximinPPSort v)
+
+/-- **Plaut–Roughgarden Identical-Valuation `EFX` Theorem**
+([PlautRoughgarden2020, arXiv:1707.04769v3, §4.2, Theorem 4.2, pp. 16–17]): for every monotone
+valuation `v` (allowing zero marginals), every `Leximin++` maximizer is `EFX`. -/
 theorem IsLeximinPPMax.isEFX {n m : ℕ} {R : Type*} [LinearOrder R] {v : Finset (Fin m) → R}
     (hmono : Monotone v) {A : BundleAllocation n m} (hmax : IsLeximinPPMax v A) :
     (MonotoneValuation.identical n v hmono).IsEFX A := by
@@ -262,14 +292,22 @@ theorem IsLeximinPPMax.isEFX {n m : ℕ} {R : Type*} [LinearOrder R] {v : Finset
     (A : BundleAllocation n m) : List R :=
   (List.ofFn fun i : Fin n => v (A.bundle i)).mergeSort
 
-/-- `A` maximizes `leximinValSort` lexicographically over all complete allocations. -/
+/-- `A` maximizes `leximinValSort` lexicographically over all complete allocations
+([PlautRoughgarden2020, arXiv:1707.04769v3, §4.1, Algorithm 1, pp. 15–16]). -/
 @[expose] def IsLeximinValMax {n m : ℕ} {R : Type*} [LinearOrder R] (v : Finset (Fin m) → R)
     (A : BundleAllocation n m) : Prop :=
   A.IsComplete ∧ ∀ B : BundleAllocation n m, B.IsComplete →
     ¬ List.Lex (· < ·) (leximinValSort v A) (leximinValSort v B)
 
+/-- Under `[NeZero n]`, a plain leximin maximizer (`IsLeximinValMax v A`) always exists. -/
+theorem exists_isLeximinValMax (n : ℕ) [NeZero n] {m : ℕ} {R : Type*} [LinearOrder R]
+    (v : Finset (Fin m) → R) : ∃ A : BundleAllocation n m, IsLeximinValMax v A :=
+  ⟨_, foldl_lexMax_isMax (leximinValSort v)⟩
+
 /-- Under strictly positive marginals (`StrictMono v`), every `IsLeximinValMax` allocation is
-simultaneously `IsEFX` and `IsParetoOptimal` ([PlautRoughgarden2020]). -/
+simultaneously `IsEFX` and `IsParetoOptimal`
+([PlautRoughgarden2020, arXiv:1707.04769v3, §5.1.1, Theorem 5.4, p. 20]); by
+`exists_isLeximinValMax`, such a maximizer exists whenever `[NeZero n]`. -/
 theorem IsLeximinValMax.isEFX_and_isParetoOptimal {n m : ℕ} {R : Type*} [LinearOrder R]
     {v : Finset (Fin m) → R} (hstrict : StrictMono v) {A : BundleAllocation n m}
     (hmax : IsLeximinValMax v A) :
@@ -301,8 +339,9 @@ theorem IsLeximinValMax.isEFX_and_isParetoOptimal {n m : ℕ} {R : Type*} [Linea
         fun h => hkS (Finset.mem_filter.2 ⟨Finset.mem_univ k, h⟩)
       exact Or.inl (le_antisymm (hle k) (le_of_not_gt hnot_lt))
 
-/-- **Plaut–Roughgarden `EFX + PO` Zero-Marginal Impossibility** ([PlautRoughgarden2020]): there
-exists a `2`-agent `3`-good additive valuation (witnessed in the proof by
+/-- **Plaut–Roughgarden `EFX + PO` Zero-Marginal Impossibility**
+([PlautRoughgarden2020, arXiv:1707.04769v3, §5, Theorem 5.1, pp. 18–19]): there exists a `2`-agent
+`3`-good additive valuation (witnessed in the proof by
 `w = ![![2, 1, 0], ![2, 0, 1]] : Fin 2 → Fin 3 → ℕ`) admitting no `IsEFX ∧ IsParetoOptimal`
 allocation. -/
 theorem exists_additive_forall_not_isEFX_and_isParetoOptimal :
@@ -363,15 +402,16 @@ theorem exists_additive_forall_not_isEFX_and_isParetoOptimal :
 
 /-! ### Part 4: `2`-agent distinct monotone cut-and-choose `EFX` -/
 
-/-- **Plaut–Roughgarden `2`-Agent Cut-and-Choose `EFX`** ([PlautRoughgarden2020]): agent `0`
-partitions via `leximinPPAllocate 2 (V.val 0)` and agent `1` takes her preferred piece. -/
+/-- **Plaut–Roughgarden `2`-Agent Cut-and-Choose `EFX`**
+([PlautRoughgarden2020, arXiv:1707.04769v3, §4.2, Algorithm 2, p. 17]): agent `0` partitions via
+`leximinPPAllocate 2 (V.val 0)` and agent `1` takes her preferred piece. -/
 @[expose] def MonotoneValuation.twoAgentEFX {m : ℕ} {R : Type*} [LinearOrder R]
     (V : MonotoneValuation 2 m R) : BundleAllocation 2 m :=
   let C := leximinPPAllocate 2 (V.val 0)
   if V.val 1 (C.bundle 1) ≤ V.val 1 (C.bundle 0) then C.relabel (Equiv.swap 0 1) else C
 
 /-- `twoAgentEFX` outputs a complete `IsEFX` allocation that is envy-free for agent `1`
-([PlautRoughgarden2020]). -/
+([PlautRoughgarden2020, arXiv:1707.04769v3, §4.2, Theorem 4.3, p. 18]). -/
 theorem MonotoneValuation.isComplete_and_isEFX_twoAgentEFX {m : ℕ} {R : Type*} [LinearOrder R]
     (V : MonotoneValuation 2 m R) :
     V.twoAgentEFX.IsComplete ∧ V.IsEFX V.twoAgentEFX ∧
@@ -522,9 +562,10 @@ private theorem sortedEnvyCycleSteps_spec {n m : ℕ} {R : Type*} [AddCommMonoid
           simpa only [σ.apply_symm_apply] using congrArg σ (Fin.ext heq : σ.symm x = ⟨k, hk⟩)
         · exact Or.inr (by omega)
 
-/-- **General-`n` Common-Order Additive `EFX`** ([PlautRoughgarden2020]): whenever all `n > 0`
-additive agents share good ordering `σ`, `sortedEnvyCycleAllocate` outputs a complete `IsEFX`
-allocation. -/
+/-- **General-`n` Common-Order Additive `EFX`**
+([PlautRoughgarden2020, arXiv:1707.04769v3, Appendix B, Algorithm 4 & Theorem B.1, p. 30]):
+whenever all `n > 0` additive agents share good ordering `σ`, `sortedEnvyCycleAllocate` outputs a
+complete `IsEFX` allocation. -/
 theorem AdditiveValuation.isComplete_and_isEFX_sortedEnvyCycleAllocate {n m : ℕ} {R : Type*}
     [AddCommMonoid R] [LinearOrder R] [IsOrderedAddMonoid R] (W : AdditiveValuation n m R)
     (hn : 0 < n) {σ : Equiv.Perm (Fin m)} (hord : W.HasCommonGoodOrder σ) :

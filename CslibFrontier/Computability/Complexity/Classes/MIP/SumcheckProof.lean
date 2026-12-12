@@ -67,7 +67,7 @@ private def keys (external challenges : List ℕ) (d : ℕ) : List (List Bool) :
 
 /-- Read the coefficients of the next polynomial, from its constant coefficient through degree
 `d` inclusive. -/
-def readRow (external challenges : List ℕ) (d width : ℕ) : WordOracleComp Unit (List ℕ) :=
+def readRow (external challenges : List ℕ) (d width : ℕ) : FunctionOracleComp Unit (List ℕ) :=
   ProofWord.readValues (keys external challenges d) width
 
 /-- Values in a row of a bit table, indexed just by the public history and exponent. -/
@@ -112,7 +112,7 @@ theorem natDegree_rowPolynomial_le (π : List Bool → Bool) (p : ℕ) (external
 /-- Read the polynomial for the current public history and advance at the given challenge.
 The row address depends only on the earlier challenges. -/
 @[expose] def advance (p : ℕ) (external : List ℕ) (d width r : ℕ)
-    (s : Interactive.Sumcheck.WordState) : WordOracleComp Unit Interactive.Sumcheck.WordState :=
+    (s : Interactive.Sumcheck.WordState) : FunctionOracleComp Unit Interactive.Sumcheck.WordState :=
   (fun cs => s.advance p cs r) <$> readRow external s.challenges d width
 
 /-- The complete static-proof round update is strict oracle PPT for every oracle. -/

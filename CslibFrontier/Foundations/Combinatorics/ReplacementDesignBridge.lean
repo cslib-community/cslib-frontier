@@ -541,12 +541,11 @@ every `s : Finset F` (automatically inheriting `Design.targetSum_eq_of_taylorJet
 incidence, copy, denominator, and `ℓ₁` coefficient norm bounds on `D`). -/
 theorem exists_countingDesign_of_scopes {F : Type*} [Fintype F]
     (scope : F → Finset (Fin n)) (s : Finset F) {Q r A₀ R b w : ℕ} {τ : ℚ}
-    (hn : 1 ≤ n) (hb_pos : 1 ≤ b) (hw_pos : 1 ≤ w)
+    (hb_pos : 1 ≤ b)
     (hr : 2 ≤ r) (hR : 1 ≤ R) (hRQ : R < Q) (hτ_pos : 0 < τ) (hτ_le : τ ≤ 1 / 2)
     (hI : ∀ a < R - 1, A₀ + a ≤ Q)
     (hb : ∀ v : Fin n, #{f : F | v ∈ scope f} ≤ b)
     (hw : ∀ f : F, #(scope f) ≤ w)
-    (hM_le : (∑ f : F, #(scope f)) ≤ b * n)
     (hincidenceSize : 2 * (b + w) * (r ^ (2 * Q)) ^ 2 ≤ ∑ f : F, #(scope f))
     (hgroupSize : 2 * Q * r ^ 2 ≤ n)
     (htail : binomTailProb Q r A₀ R ≤ τ / ((r : ℚ) * (b : ℚ))) :
@@ -566,7 +565,7 @@ theorem exists_countingDesign_of_scopes {F : Type*} [Fintype F]
           ((varReplacementRowScaledInt Q r A₀ R D.place (scopeVarOf scope) ⟨f, v⟩ i).coeffNorm1 :
             ℤ)) ≤
           (commonDenom Q R : ℤ) * (1 + (1 + 2 ^ Q) * (R : ℤ) * (4 * (Q : ℤ)) ^ (R - 1))) := by
-  obtain ⟨D⟩ := exists_replacementDesign scope hn hb_pos hw_pos hr hR hRQ hτ_pos.le hI hb hw hM_le
+  obtain ⟨D⟩ := exists_replacementDesign scope hb_pos hr hR hRQ hτ_pos.le hI hb hw
     hincidenceSize hgroupSize htail
   exact ⟨D, ⟨D.toCountingDesign s hr hR hRQ hτ_pos hτ_le⟩, D.h_mul_D_le, D.factorAssign_of_empty,
     D.toCountingDesign_map_replacementRowScaledInt s hr hR hRQ hτ_pos hτ_le,

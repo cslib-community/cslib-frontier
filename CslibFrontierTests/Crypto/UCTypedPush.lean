@@ -7,6 +7,7 @@ Authors: Peter Rindal, Karn Seth
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.BurstExit
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.Link
 import CslibFrontier.Languages.Probabilistic.Basic
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -33,6 +34,11 @@ End-to-end witness suite exercising `Cslib.Crypto.Protocols.UC.TypedPush`:
   `exec = false` at every `fuel`, and a self-wired multi-writer component exercising a reachable
   halted-target skip (`runFrom_succ_node_of_mem_halted`) and non-vacuous monotonicity
   (`support_runFrom_monotonicity`) from non-empty `halted`, `trace`, and `wireLog`.
+* **Subsystem reactive burst-exit (`TypedPush.BurstExit`)**: two-node `outer → inner` subsystem
+  exercising `subExitsWithin_of_subReactiveWiring` at exact `reactiveBurstFuel = 5`, tightness
+  (`¬ SubExitsWithin ... 4 ...` and `¬ SubExitsWithin ... 0 ...`) via external elimination of
+  opaque `SubExitsWithin` (`subExitsWithin_zero`, `subExitsWithin_succ_of_not_mem_halted`), and
+  `.halt`/`.yield` exits via `subExitsWithin_succ_of_mem_halted`.
 -/
 
 set_option linter.privateModule false
@@ -664,5 +670,156 @@ private theorem probabilistic_init_and_mapState_witness (aux : List Bool)
     rw [StateSim.replaceNode_mapNode_self, cast_cast, cast_eq]
   · rw [runFull_eq]
     simp only [runFrom_zero]
+
+/-! ### Subsystem reactive burst-exit and opaque `SubExitsWithin` elimination (`BurstExit`) -/
+
+private abbrev burstExtSig : PortSig := ⟨Unit, fun _ => Bool, Unit, fun _ => Bool⟩
+private abbrev burstCallSig : PortSig := ⟨Bool, fun _ => Bool, Bool, fun _ => Bool⟩
+
+private def burstCallSpec : CascadeSpec burstCallSig := ⟨id, id⟩
+
+private def oneSubCallComp : PushComponent burstCallSig :=
+  PushComponent.ofPure Bool false fun inp s =>
+    match inp.1, s with
+    | false, _ => (.emit true inp.2, false)
+    | true, false => (.emit true (!inp.2), true)
+    | true, true => (.emit false inp.2, false)
+
+private theorem oneSubCallComp_cascadeBounded : oneSubCallComp.CascadeBounded burstCallSpec 1 := by
+  refine ⟨fun k s => s = false → 1 ≤ k, fun _ h0 => ?_, ?_⟩
+  · simp only [oneSubCallComp, PushComponent.ofPure, ProbComp.eval_pure] at h0
+    have hEq := (PMF.mem_support_pure_iff _ _).mp h0
+    subst hEq
+    exact fun _ => le_rfl
+  · intro k s inp out s' hI hmem
+    simp only [oneSubCallComp, PushComponent.ofPure, ProbComp.eval_pure] at hmem
+    rcases inp with ⟨p, b⟩
+    cases p with
+    | false =>
+      rcases (PMF.mem_support_pure_iff _ _).mp hmem with ⟨rfl, rfl⟩
+      simp only [burstCallSpec, id_eq, Bool.false_eq_true, ↓reduceIte]
+      exact fun _ => le_rfl
+    | true =>
+      cases s with
+      | false =>
+        rcases (PMF.mem_support_pure_iff _ _).mp hmem with ⟨rfl, rfl⟩
+        simp only [burstCallSpec, id_eq, ↓reduceIte]
+        exact ⟨hI rfl, fun h => by cases h⟩
+      | true =>
+        rcases (PMF.mem_support_pure_iff _ _).mp hmem with ⟨rfl, rfl⟩
+        simp only [burstCallSpec, id_eq, Bool.false_eq_true, ↓reduceIte]
+        exact fun _ => le_rfl
+
+private inductive PairRole : Type where
+  | outer
+  | inner
+  deriving DecidableEq
+
+private instance : Fintype PairRole :=
+  ⟨{.outer, .inner}, fun x => by
+    cases x
+    · exact Finset.mem_insert.mpr (Or.inl rfl)
+    · exact Finset.mem_insert.mpr (Or.inr (Finset.mem_singleton.mpr rfl))⟩
+
+private def pairSubWiring : SubWiring burstExtSig (fun _ : PairRole => burstCallSig) where
+  fromSub
+    | .outer, true => .toNode .inner false rfl
+    | .outer, false => .toEnv () rfl
+    | .inner, _ => .toNode .outer true rfl
+
+private def pairSubComp : PairRole → PushComponent burstCallSig
+  | .outer => oneSubCallComp
+  | .inner => PushComponent.stateless fun ⟨_, b⟩ => .emit false b
+
+-- Tight 5-activation `subExitsWithin_of_subReactiveWiring` witness + negative external
+-- elimination of opaque `SubExitsWithin` at fuel `4` (and `0`).
+example (b : Bool) :
+    let cs₀ : SubCompState pairSubComp := ⟨fun | .outer => false | .inner => (), ∅⟩
+    (∃ Inv : SubCompState pairSubComp → Prop,
+      Inv cs₀ ∧
+      ∀ cs, Inv cs → SubExitsWithin pairSubComp pairSubWiring Inv 5 ⟨.outer, ⟨false, b⟩⟩ cs) ∧
+    ¬ SubExitsWithin pairSubComp pairSubWiring (fun _ => True) 4 ⟨.outer, ⟨false, b⟩⟩ cs₀ ∧
+    ¬ SubExitsWithin pairSubComp pairSubWiring (fun _ => True) 0 ⟨.outer, ⟨false, b⟩⟩ cs₀ := by
+  intro cs₀
+  let rank : PairRole → ℕ | .inner => 0 | .outer => 1
+  have hW : SubReactiveWiring pairSubWiring
+      (fun | .outer => burstCallSpec | .inner => leafCascadeSpec burstCallSig) rank := by
+    rintro (_ | _) (_ | _)
+    · exact trivial
+    · exact Nat.zero_lt_one
+    · exact ⟨Nat.zero_lt_one, rfl⟩
+    · exact ⟨Nat.zero_lt_one, rfl⟩
+  obtain ⟨Inv, hInit, hExit⟩ := subExitsWithin_of_subReactiveWiring pairSubComp pairSubWiring
+    (fun | .outer => burstCallSpec | .inner => leafCascadeSpec burstCallSig) rank rank 1
+    (by rintro (_ | _) <;> decide)
+    (by rintro (_ | _)
+        · exact oneSubCallComp_cascadeBounded
+        · exact PushComponent.cascadeBounded_leaf _)
+    hW
+  have h1 : rankBudget rank rank 1 = 1 := by
+    change ∑ i ∈ ({PairRole.outer, PairRole.inner} : Finset PairRole),
+      (if rank i = 1 then rank i else 0) = 1
+    rw [Finset.sum_pair (by decide)]
+    rfl
+  have h5 : reactiveBurstFuel rank rank 1 = 5 :=
+    congrArg (fun k => (1 + 1) * (k + 1) + 1) h1
+  refine ⟨⟨Inv, hInit _ ?_, fun cs hcs => h5 ▸ hExit ⟨.outer, ⟨false, b⟩⟩ cs hcs⟩, ?_, ?_⟩
+  · rintro (_ | _)
+    · dsimp only [pairSubComp, oneSubCallComp, PushComponent.ofPure]
+      rw [ProbComp.eval_pure]
+      exact (PMF.mem_support_pure_iff _ _).mpr rfl
+    · dsimp only [pairSubComp, PushComponent.stateless, PushComponent.ofPure]
+      rw [ProbComp.eval_pure]
+      exact (PMF.mem_support_pure_iff _ _).mpr rfl
+  · intro h4
+    have h3 := ((subExitsWithin_succ_of_not_mem_halted (Finset.notMem_empty _)).mp h4)
+      (.emit true b) false (by
+        simp only [pairSubComp, oneSubCallComp, PushComponent.ofPure, ProbComp.eval_pure]
+        exact (PMF.mem_support_pure_iff _ _).mpr rfl)
+    have h2 := ((subExitsWithin_succ_of_not_mem_halted (Finset.notMem_empty _)).mp h3)
+      (.emit false b) () (by
+        simp only [pairSubComp, PushComponent.stateless, PushComponent.ofPure, ProbComp.eval_pure]
+        exact (PMF.mem_support_pure_iff _ _).mpr rfl)
+    have h1' := ((subExitsWithin_succ_of_not_mem_halted (Finset.notMem_empty _)).mp h2)
+      (.emit true (!b)) true (by
+        simp only [pairSubComp, oneSubCallComp, PushComponent.ofPure, ProbComp.eval_pure]
+        exact (PMF.mem_support_pure_iff _ _).mpr rfl)
+    have h0 := ((subExitsWithin_succ_of_not_mem_halted (Finset.notMem_empty _)).mp h1')
+      (.emit false (!b)) () (by
+        simp only [pairSubComp, PushComponent.stateless, PushComponent.ofPure, ProbComp.eval_pure]
+        exact (PMF.mem_support_pure_iff _ _).mpr rfl)
+    exact (subExitsWithin_zero _ _ _ _ _).mp h0
+  · exact (subExitsWithin_zero _ _ _ _ _).mp
+
+-- Halted-node `.halt` transition, `.yield` early exit, and round-trip external introduction and
+-- elimination via `subExitsWithin_succ_of_mem_halted` / `subExitsWithin_succ_of_not_mem_halted`.
+example (b : Bool) :
+    let haltSub : PairRole → PushComponent burstCallSig
+      | .outer => oneSubCallComp | .inner => PushComponent.stateless fun _ => .halt
+    let yieldSub : PairRole → PushComponent burstCallSig
+      | .outer => PushComponent.stateless fun _ => .yield
+      | .inner => PushComponent.stateless fun _ => .yield
+    let cs₀ : SubCompState haltSub := ⟨fun | .outer => false | .inner => (), ∅⟩
+    let csHalted : SubCompState haltSub := ⟨fun | .outer => false | .inner => (), { .inner }⟩
+    let csY : SubCompState yieldSub := ⟨fun | .outer => () | .inner => (), ∅⟩
+    SubExitsWithin haltSub pairSubWiring (fun cs => PairRole.inner ∈ cs.halted) 2
+      ⟨.outer, ⟨false, b⟩⟩ cs₀ ∧
+    (SubExitsWithin haltSub pairSubWiring (fun cs => PairRole.inner ∈ cs.halted) 1
+      ⟨.inner, ⟨false, b⟩⟩ csHalted ↔ PairRole.inner ∈ csHalted.halted) ∧
+    SubExitsWithin yieldSub pairSubWiring (fun cs => cs.halted = ∅) 1
+      ⟨.outer, ⟨false, b⟩⟩ csY := by
+  intro haltSub yieldSub cs₀ csHalted csY
+  refine ⟨?_, subExitsWithin_succ_of_mem_halted (Finset.mem_singleton_self _), ?_⟩
+  · refine (subExitsWithin_succ_of_not_mem_halted (Finset.notMem_empty _)).mpr fun out₁ s₁ h₁ => ?_
+    simp only [haltSub, oneSubCallComp, PushComponent.ofPure, ProbComp.eval_pure] at h₁
+    rcases (PMF.mem_support_pure_iff _ _).mp h₁ with ⟨rfl, rfl⟩
+    refine (subExitsWithin_succ_of_not_mem_halted (Finset.notMem_empty _)).mpr fun out₂ s₂ h₂ => ?_
+    simp only [haltSub, PushComponent.stateless, PushComponent.ofPure, ProbComp.eval_pure] at h₂
+    rcases (PMF.mem_support_pure_iff _ _).mp h₂ with ⟨rfl, rfl⟩
+    exact Finset.mem_insert_self _ _
+  · refine (subExitsWithin_succ_of_not_mem_halted (Finset.notMem_empty _)).mpr fun out s h => ?_
+    simp only [yieldSub, PushComponent.stateless, PushComponent.ofPure, ProbComp.eval_pure] at h
+    rcases (PMF.mem_support_pure_iff _ _).mp h with ⟨rfl, rfl⟩
+    rfl
 
 end CslibFrontierTests.Crypto.UCTypedPush

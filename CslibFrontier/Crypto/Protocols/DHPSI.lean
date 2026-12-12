@@ -54,7 +54,8 @@ client blinding key `α : (ZMod q)ˣ`, and server blinding key `β : (ZMod q)ˣ`
   `Fintype.card G = q`.
 * **Computational vs. idealized privacy:** Against a polynomial-time adversary with fixed public
   `H`, hiding the unmatched sets or keys `α, β` relies on DDH / One-More-Gap-DH assumptions not
-  formalized here. Instead, we prove exact `PMF` distribution laws in the random-oracle model
+  formalized here (tracked under #5293). Instead, we prove exact `PMF` distribution laws in the
+  random-oracle model
   (`H` uniform on `X → G` or `X ↪ G`) showing that: (i) for any fixed key `α` (including `α = 1`),
   the Round 1 message alone (without oracle access to `H`) has distribution depending only on
   `A.card`; and (ii) for any fixed keys `α, β` (including `α = β = 1`), the semi-honest client
@@ -65,7 +66,7 @@ client blinding key `α : (ZMod q)ˣ`, and server blinding key `β : (ZMod q)ˣ`
   Huberman–Franklin–Hogg (1999) were not consulted at source and are mentioned only as background
   context. This is a standalone formalization of the finite-set algebraic core and idealized
   `PMF` invariance identities (no asymptotic adversary complexity, computational reductions, or
-  `CslibFrontierResults/` registration).
+  `CslibFrontierResults/` registration; computational security reductions are tracked under #5293).
 
 ## Main definitions
 

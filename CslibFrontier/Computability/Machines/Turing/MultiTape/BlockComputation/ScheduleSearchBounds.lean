@@ -154,10 +154,10 @@ theorem selected_metadataSpace_le (N b σ q d B : ℕ) (hd : 0 < d) (hB : 0 < B)
   omega
 
 private theorem context_le_metadataSpace (N b σ q m alphabet limit p d r : ℕ) :
-    (ConcreteSupplier.encContext (N, b, σ, q, m, alphabet, limit)).length ≤
+    (ConcreteSupplier.encContext ⟨N, b, σ, q, m, alphabet, limit⟩).length ≤
       ConcreteSupplier.metadataSpace N b σ q m alphabet limit p d r := by
-  enc_len [ConcreteSupplier.encContext, ConcreteSupplier.metadataSpace,
-    QueryGate.encParams_apply, QueryGate.encParamsFields,
+  enc_len [ConcreteSupplier.encContext_apply, ConcreteSupplier.encContextFields,
+    ConcreteSupplier.metadataSpace, QueryGate.encParams_apply, QueryGate.encParamsFields,
     QueryGate.encGridParams_apply, QueryGate.encGridParamsFields,
     Interpolation.encContext_apply, Interpolation.encContextFields]
 
@@ -212,7 +212,7 @@ theorem initialized_allowance_le (k s : ℕ) (Q : Type) : ∃ C, ∀ N b σ q : 
   have hmeta : ConcreteSupplier.metadataSpace N b σ q m alphabet limit p d r ≤ H * R :=
     ((selected_metadataSpace_le N b σ q d B hd hB).trans
       (Nat.mul_le_mul_left (100 * (d + 1)) hR0)).trans_eq (by dsimp only [H]; rw [← Nat.mul_assoc])
-  have hcontext : (ConcreteSupplier.encContext (N, b, σ, q, m, alphabet, limit)).length ≤ H * R :=
+  have hcontext : (ConcreteSupplier.encContext ⟨N, b, σ, q, m, alphabet, limit⟩).length ≤ H * R :=
     (context_le_metadataSpace _ _ _ _ _ _ _ _ _ _).trans hmeta
   have hsum : B + m ≤ (A + M) * R := by rw [Nat.add_mul A M R]; omega
   have hpoint : d * r * (2 * p.size + 1) ≤ P * R :=
@@ -231,8 +231,8 @@ theorem initialized_allowance_le (k s : ℕ) (Q : Type) : ∃ C, ∀ N b σ q : 
     have hrepR : replay * R = (4 * (M * R) + 3 * (A * R) + 8 * R + 2 * (row * R) + 10 * R) +
         1024 * (k + 1) * ((cards + 3) * R) := by
       simp only [replay, Nat.add_mul, Nat.mul_assoc]
-    simp only [ConcreteSupplier.replaySpace, SupplierChunk.encContext, length_encProd,
-      length_encNat_eq_size]
+    simp only [ConcreteSupplier.replaySpace, SupplierChunk.encContext_apply,
+      SupplierChunk.encContextFields, length_encProd, length_encNat_eq_size]
     dsimp only [B] at hBR ⊢
     rw [hrow_eq, Nat.add_assoc (b + N.log2), hcards_eq, hrepR,
       ← Nat.add_assoc _ (2 * (4 * q.size + row + 2) + 2)]
@@ -254,7 +254,7 @@ theorem initialized_allowance_le (k s : ℕ) (Q : Type) : ∃ C, ∀ N b σ q : 
       (show 2 * B + d.size ≤ (2 * A + d.size) * R by rw [Nat.add_mul, Nat.mul_assoc]; omega)
     dsimp only [init, d, B] at hinit1 ⊢
     rw [Nat.add_mul, Nat.add_mul, Nat.mul_assoc 16 ci R, Nat.mul_assoc (192 * _)]; omega
-  have hraw := hcr (ConcreteSupplier.encContext (N, b, σ, q, m, alphabet, limit)).length
+  have hraw := hcr (ConcreteSupplier.encContext ⟨N, b, σ, q, m, alphabet, limit⟩).length
     (ConcreteSupplier.replySpace k s Q N b σ q m alphabet limit p d r) b q hb
   have hraw1 := Nat.mul_le_mul_left cr
     (show b + q * (b.size + 1) + 1 ≤ R by dsimp only [R]; omega)

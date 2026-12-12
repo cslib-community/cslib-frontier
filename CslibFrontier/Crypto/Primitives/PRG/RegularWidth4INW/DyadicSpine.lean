@@ -41,9 +41,13 @@ regular and permutation read-once branching programs (`ReadOnceProgram.IsRegular
 4. **BRRY backward martingale telescoping and sharp `|A| (w - |A|)` weight bound
    (`eval_sub_valAt_eq_sum`, `sum_abs_deltaVal_le`)**, derived directly from
    `Regular.totalWeight_le_two_mul_card`.
-5. **Spine Replacement (`SpineReplacement`)**: Reduction from the spine replacement property
-   `SR(w, C, r, lam, C_bound)` to single-bit decoupling (`abs_expect_state_mul_bit_le`) and
-   two-sided PRG fooling (`abs_expect_eval_sub_le_of_spineReplacement`).
+5. **Spine Replacement (`SpineReplacement`)**: Conditional reduction steps from the spine
+   replacement property `SR(w, C, r, lam, C_bound)` to single-bit decoupling
+   (`abs_expect_state_mul_bit_le_of_spineReplacement`), two-sided PRG fooling
+   (`abs_expect_eval_sub_le_of_spineReplacement`), and entrywise transition-matrix error
+   (`abs_genBlockMat_sub_unifBlockMat_le_of_spineReplacement`); instantiated unconditionally for
+   permutation ROBPs by `spineReplacement_perm` in
+   `CslibFrontier/Crypto/Primitives/PRG/RegularWidth4INW/PermutationAllWidth.lean`.
 
 ## Main definitions
 
@@ -63,8 +67,12 @@ regular and permutation read-once branching programs (`ReadOnceProgram.IsRegular
 * `Cslib.Crypto.PRG.RegularWidth4INW.eval_sub_valAt_eq_sum`,
   `Cslib.Crypto.PRG.RegularWidth4INW.sum_abs_deltaVal_le`: martingale telescoping and sharp
   `|A| (w - |A|)` BRRY weight bound.
-* `Cslib.Crypto.PRG.RegularWidth4INW.abs_expect_eval_sub_le_of_spineReplacement`: `SR` implies
-  two-sided PRG fooling on arbitrary subintervals and initial distributions.
+* `Cslib.Crypto.PRG.RegularWidth4INW.abs_expect_state_mul_bit_le_of_spineReplacement`,
+  `Cslib.Crypto.PRG.RegularWidth4INW.abs_expect_eval_sub_le_of_spineReplacement`,
+  `Cslib.Crypto.PRG.RegularWidth4INW.abs_genBlockMat_sub_unifBlockMat_le_of_spineReplacement`:
+  conditional intermediate steps showing that `SR` implies single-bit decoupling, two-sided PRG
+  fooling on arbitrary subintervals and initial distributions, and entrywise transition-matrix
+  fooling.
 
 ## References
 
@@ -1177,8 +1185,9 @@ and every `[-1, 1]`-valued function `h` depending only on `[mStar, mHi)`, replac
               (if stateRun P (sp.pref sp.len) mStar u (projBlocks bit T v) ∈ S₀ then 1 else 0)) *
           h (projBlocks bit T v)| ≤ C * lam
 
-/-- **Single-bit decoupling from `SR`**. -/
-theorem abs_expect_state_mul_bit_le {w r : ℕ}
+/-- Conditional intermediate step (not an unconditional PRG bound): assuming
+`SpineReplacement w ClassPred r lam C`, derives single-bit decoupling at every step `t`. -/
+theorem abs_expect_state_mul_bit_le_of_spineReplacement {w r : ℕ}
     {ClassPred : ∀ {L}, ReadOnceProgram L (Fin w) Bool → Prop}
     {lam C : ℝ} (hlam : 0 ≤ lam) (hC : 0 ≤ C)
     (hSR : SpineReplacement w ClassPred r lam C)
@@ -1369,11 +1378,10 @@ theorem valAt_padProgram_zero {n L w : ℕ} (P : ReadOnceProgram n (Fin w) Bool)
   exact Fintype.expect_comp_fst
     (fun y => if P.accept (Regular.detRun P.stepAt 0 y u) then (1 : ℝ) else 0)
 
-/-- **Two-sided PRG fooling from `SR`**: if `SR(w, ClassPred, r, lam, C)` holds and
-`ClassPred` implies `IsRegular` and is closed under identity padding, then for any `P ∈ ClassPred`
-of length `n ≤ 2 ^ r`, any contiguous subinterval `[a, a + n) ⊆ [0, 2 ^ r)`, and any initial
-distribution `μ₀ ∈ Δ(Fin w)`, the acceptance probability error is at most `|A| (w - |A|) C lam`.
--/
+/-- Conditional intermediate step (not an unconditional PRG bound): assuming
+`SpineReplacement w ClassPred r lam C` and that `ClassPred` implies `IsRegular` and is closed under
+identity padding, derives two-sided PRG fooling on any contiguous subinterval `[a, a + n) ⊆
+[0, 2 ^ r)` and initial distribution `μ₀ ∈ Δ(Fin w)` with error `|A| (w - |A|) C lam`. -/
 theorem abs_expect_eval_sub_le_of_spineReplacement {w r : ℕ}
     {ClassPred : ∀ {L}, ReadOnceProgram L (Fin w) Bool → Prop}
     (hReg : ∀ {L} {P : ReadOnceProgram L (Fin w) Bool}, ClassPred P → P.IsRegular)
@@ -1437,7 +1445,8 @@ theorem abs_expect_eval_sub_le_of_spineReplacement {w r : ℕ}
             rw [mul_expect]; refine expect_congr rfl fun v _ => by ring
           rw [hfac, abs_mul]
           exact mul_le_mul_of_nonneg_left
-            (abs_expect_state_mul_bit_le hlam hC hSR hbit T hT P' hP' t u z) (abs_nonneg _)
+            (abs_expect_state_mul_bit_le_of_spineReplacement hlam hC hSR hbit T hT P' hP' t u z)
+            (abs_nonneg _)
       _ = (∑ t : Fin (2 ^ r), ∑ z : Fin w, |deltaVal P' t z|) * (C * lam) := by
           simp_rw [← sum_mul]
       _ ≤ ((#A : ℝ) * ((w : ℝ) - #A)) * (C * lam) := by
@@ -1492,8 +1501,10 @@ theorem sliceProgram_isRegular {L w : ℕ} {P : ReadOnceProgram L (Fin w) Bool}
       exact ⟨v, by ext u; simp⟩
     omega
 
-/-- Entrywise transition-matrix error bound from `SR` (`|A| = 1`, factor `w - 1`). -/
-theorem abs_genBlockMat_sub_unifBlockMat_le {w q : ℕ}
+/-- Conditional intermediate step (not an unconditional PRG bound): assuming
+`SpineReplacement w ClassPred q lam C`, derives the entrywise transition-matrix error bound
+(`|A| = 1`, factor `w - 1`). -/
+theorem abs_genBlockMat_sub_unifBlockMat_le_of_spineReplacement {w q : ℕ}
     {ClassPred : ∀ {L}, ReadOnceProgram L (Fin w) Bool → Prop}
     (hReg : ∀ {L} {P : ReadOnceProgram L (Fin w) Bool}, ClassPred P → P.IsRegular)
     (hPad : ∀ {n L} {P : ReadOnceProgram n (Fin w) Bool} (a : ℕ),

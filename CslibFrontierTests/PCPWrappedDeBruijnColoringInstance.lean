@@ -273,42 +273,91 @@ example (i : Fin 18) :
       (polyOfBits (wrappedDeBruijnAffineSlot [true] 0 i).scale) ≠ 0 :=
   mk_polyOfBits_wrappedDeBruijnAffineSlot_scale_ne_zero [true] [false, false] 0 i (by decide)
 
+private def threeLayerRequestInput (accept : Bool) : BinaryAffineVerifierInput :=
+  wrappedDeBruijnCompiledAffineInput (wrappedDeBruijnClockTail 3) 0 (wrappedDeBruijnClockOrder 3)
+    [[true]] (fun _ _ _ => accept) 8 9
+
+private noncomputable def threeLayerRequestVerifier :=
+  binaryAffineCanonicalPairedReedSolomonRandomCheck threeLayerRequestInput (fun _ => 1)
+
+-- The four-layer instance uses a rank-fifteen field and one shared 31-bit tape.
+private theorem threeLayerRequestVerifier_cost (accept : Bool) (coinCost : ℕ → ℕ)
+    (queryCost : ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (threeLayerRequestVerifier accept) (31 * coinCost 1 + 277 * queryCost) := by
+  have hclock : (wrappedDeBruijnClockTail 3).length = 2 :=
+    (wrappedDeBruijnClockTail_spec 3).1.trans (by decide)
+  have hrank : (threeLayerRequestInput accept).modulusTail.length = 15 := by
+    simp only [threeLayerRequestInput, wrappedDeBruijnCompiledAffineInput_eq_affineInput,
+      wrappedDeBruijnAffineInput, List.length_ofFn, BitString.length_enumList, hclock]
+    rw [length_wrappedDeBruijnVerifierModulusTail (by decide)]
+    decide
+  have h := isCostBounded_wrappedDeBruijnCompiledAffineVerifier
+    (fun _ : Bool => wrappedDeBruijnClockTail 3) (fun _ => 0) (fun _ => wrappedDeBruijnClockOrder 3)
+    (fun _ => [[true]]) (fun b _ _ _ => b) accept 8 9 coinCost queryCost
+  change OracleComp.IsCostBounded _ (threeLayerRequestVerifier accept)
+    (reedSolomonTapeBudget (threeLayerRequestInput accept).modulusTail.length * coinCost 1 +
+      277 * queryCost) at h
+  rw [hrank, show reedSolomonTapeBudget 15 = 31 by decide] at h
+  exact h
+
+-- A zero-layer request still uses the two-layer minimum in the logarithmic tape bound.
+example (coinCost : ℕ → ℕ) (queryCost : ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (binaryAffineCanonicalPairedReedSolomonRandomCheck
+        (fun _ : Unit => wrappedDeBruijnCompiledAffineInput (wrappedDeBruijnClockTail 0) 0
+          (wrappedDeBruijnClockOrder 0) [[true]] (fun _ _ _ => true) 8 9)
+        (fun _ => 1) ())
+      (75 * coinCost 1 + 277 * queryCost) :=
+  isCostBounded_wrappedDeBruijnCompiledAffineVerifier_selectedClock (fun _ => 0)
+    (fun _ => 0) (fun _ => [[true]]) (fun _ _ _ _ => true) () 8 9 coinCost queryCost
+
+open Turing.MultiTapeTM ComputableInPolyTime Cslib.Probability in
+private theorem threeLayerRequestVerifier_oraclePPT :
+    IsOraclePPTOn encBool encBool threeLayerRequestVerifier := by
+  unfold threeLayerRequestVerifier threeLayerRequestInput
+  apply isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier_selectedClock
+    (layers := fun _ => 3) (const _) (const _) (const _) (PolyBounded.const 6)
+  exact ((fst encBool encUnary).comp (fst (encProd encBool encUnary) encBits)).comp
+    (fst (encProd (encProd encBool encUnary) encBits) (encPi encUnary))
+
 open Cslib.Probability in
 open scoped ENNReal in
--- In a Bool-indexed family on a two-layer graph, the constant predicate can either give an
--- accepting oracle or force positive rejection probability against every oracle.
+-- Three requested layers use a four-layer clock. The same indexed verifier has an
+-- accepting oracle for the true input and a rejection bound for the false input.
 private theorem compiled_affine_verifier_constant_predicate (accept : Bool) :
-    let clockTail := [true]
-    let g : (AdjoinRoot (polyOfBits (clockTail ++ [true])))ˣ := 1
-    let alphabet := [[true]]
-    let prepare := fun ok : Bool =>
-      wrappedDeBruijnCompiledAffineInput clockTail 0 (orderOf g) alphabet (fun _ _ _ => ok) 8 9
-    let verifier := binaryAffineCanonicalPairedReedSolomonRandomCheck prepare (fun _ => 1) accept
+    let verifier := threeLayerRequestVerifier accept
     let Reply := AffineProximityWordOp Bool Bool × List Bool → List Bool
-    (accept = true → ∃ reply : Reply,
-      ProbComp.eval (verifier.run (fun x => pure (reply x))) = PMF.pure true) ∧
-    (accept = false → ∀ reply : Reply,
-      0 < (ProbComp.eval (verifier.run (fun x => pure (reply x)))) false) := by
-  intro clockTail g alphabet prepare verifier Reply
-  have hclock : orderOf g + 1 = 2 ^ clockTail.length := by
-    rw [show orderOf g = 1 from orderOf_one]
-    decide
+    wrappedDeBruijnClockOrder 3 + 1 = 4 ∧
+      (accept = true → ∃ reply : Reply,
+        ProbComp.eval (verifier.run (fun x => pure (reply x))) = PMF.pure true) ∧
+      (accept = false → ∀ reply : Reply,
+        (1 : ℝ≥0∞) / (380 * 32 ^ 10) ≤
+          (ProbComp.eval (verifier.run (fun x => pure (reply x)))) false) := by
+  intro verifier Reply
+  let alphabet := [[true]]
+  let input := threeLayerRequestInput accept
   have hinj : Function.Injective (fun j : Fin alphabet.length =>
-      BinaryField.fieldOfBits (BinaryField.modulusBasis (prepare accept).modulusTail)
-        (alphabet.getD j [])) :=
+      BinaryField.fieldOfBits (BinaryField.modulusBasis input.modulusTail) (alphabet.getD j [])) :=
     fun a b _ => @Subsingleton.elim (Fin 1) _ a b
-  have h := wrappedDeBruijnCompiledAffineVerifier_correct prepare (fun _ => 1) accept g
-    clockRoot_eq_one.symm hclock (k := 0) alphabet (fun _ _ _ => accept) rfl rfl hinj
-  constructor
+  obtain ⟨hcomplete, hreject⟩ := wrappedDeBruijnCompiledAffineVerifier_selectedClock_correct
+    (fun _ : Bool => 3) (fun _ => 0) (fun _ => alphabet) (fun b _ _ _ => b) accept 8 9 hinj
+  refine ⟨?_, ?_, ?_⟩
+  · obtain ⟨hlen, _, _, _, hfull, horder, _, _⟩ := wrappedDeBruijnClockTail_spec 3
+    rw [← horder, hfull, hlen]
+    decide
   · intro haccept
-    exact h.1 ⟨fun _ => 0, fun _ => haccept⟩
-  · intro hreject reply
-    refine lt_of_lt_of_le ?_ (h.2 ?_ reply)
-    · exact ENNReal.div_pos one_ne_zero (ENNReal.mul_ne_top
-        (ENNReal.natCast_ne_top _) (ENNReal.pow_ne_top ENNReal.ofNat_ne_top))
-    · rintro ⟨color, hcolor⟩
-      have haccept : accept = true := (hcolor (fun _ => 0, 0))
-      rw [hreject] at haccept
-      contradiction
+    exact hcomplete ⟨fun _ => 0, fun _ => haccept⟩
+  · intro hfalse reply
+    have hbound := hreject (by
+      rintro ⟨color, hcolor⟩
+      have haccept : accept = true := hcolor (fun _ => 0, 0)
+      rw [hfalse] at haccept
+      contradiction) reply
+    let threshold := 100 * (18 * alphabet.length + 1) * (2 ^ (Nat.clog 2 3 + 0 + 2) - 1)
+    change (1 : ℝ≥0∞) / (380 * (2 * ((Nat.log 2 threshold + 2 : ℕ) : ℝ≥0∞)) ^ 10) ≤ _ at hbound
+    have hlog : Nat.log 2 threshold + 2 = 16 := by decide
+    rw [hlog, show (2 : ℝ≥0∞) * (16 : ℕ) = 32 by norm_num] at hbound
+    exact hbound
 
 end CslibFrontierTests.PCPWrappedDeBruijnColoringInstance

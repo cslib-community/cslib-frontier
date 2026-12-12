@@ -121,17 +121,17 @@ private abbrev eVS : VState ↪ List Bool := encSilentOption eSol
 the radius `r`. The block length `b` and the radius `r` are the leading `true`s of the certificate
 word and of its reverse. -/
 private def nextW (d : Desc) (q : List ℕ × (VState × List Bool)) : VState :=
-  q.2.1.elim (some (initWin d q.1, [])) fun s =>
+  q.2.1.elim (some ⟨initWin d q.1, []⟩) fun s =>
     some (stepS d (leadingTrues q.2.2) (leadingTrues q.2.2.reverse) s)
 
 /-- **The final test**: the symbols emitted are the bit `1`. -/
-private def goalW (q : List ℕ × VState) : Bool := q.2.elim false fun s => decide ([1] = s.2)
+private def goalW (q : List ℕ × VState) : Bool := q.2.elim false fun s => decide ([1] = s.out)
 
 /-- After `j + 1` steps from nothing, the verifier holds `j` trimmed blocks of the initial
 windows. -/
 private lemma iterate_nextW (d : Desc) (p : List ℕ) (bw : List Bool) (j : ℕ) :
     (fun s => nextW d (p, (s, bw)))^[j + 1] none =
-      some ((stepS d (leadingTrues bw) (leadingTrues bw.reverse))^[j] (initWin d p, [])) := by
+      some ((stepS d (leadingTrues bw) (leadingTrues bw.reverse))^[j] ⟨initWin d p, []⟩) := by
   induction j with
   | zero => rfl
   | succ j ih =>
@@ -141,14 +141,14 @@ private lemma iterate_nextW (d : Desc) (p : List ℕ) (bw : List Bool) (j : ℕ)
 /-- The same, for the certificate `cert b r`. -/
 private lemma iterate_nextW_cert (d : Desc) (p : List ℕ) (b r j : ℕ) :
     (fun s => nextW d (p, (s, cert b r)))^[j + 1] none =
-      some ((stepS d b r)^[j] (initWin d p, [])) := by
+      some ((stepS d b r)^[j] ⟨initWin d p, []⟩) := by
   rw [iterate_nextW, leadingTrues_cert, leadingTrues_cert_reverse]
 
 /-- The cost of a step of the verifier: the initial windows, or a step. -/
 private noncomputable def Tn (d : Desc) (q : List ℕ × (VState × List Bool)) : ℕ :=
   (encProd (encList encUnary) (encProd eVS encBits) q).length +
     q.2.1.elim (Tini d q.1) fun s =>
-      Tstep ⟨⟨d, leadingTrues q.2.2, s.1⟩, leadingTrues q.2.2.reverse, s.2⟩
+      Tstep ⟨⟨d, leadingTrues q.2.2, s.win⟩, leadingTrues q.2.2.reverse, s.out⟩
 
 /-- **A step of the verifier**, within the cost of the initial windows or of the step. -/
 private theorem nextW_inO (d : Desc) : ComputableInO (fun q => (nextW d q, true))
@@ -160,7 +160,7 @@ private theorem nextW_inO (d : Desc) : ComputableInO (fun q => (nextW d q, true)
   have hre := (h₁.prod h₃).prod h₂
   -- nothing yet: the initial windows
   have hi := (initWin_inO d).comp' (fst (encList encUnary) encBits)
-  have hs := hi.prod (const (encIn := encProd (encList encUnary) encBits)
+  have hs := eSol_mk_inO hi (const (encIn := encProd (encList encUnary) encBits)
     (encMid := encList encUnary) ([] : List ℕ))
   have hf := (some'.comp_linear hs).prod
     (const (encIn := encProd (encList encUnary) encBits) (encMid := encBool) true)
@@ -170,9 +170,9 @@ private theorem nextW_inO (d : Desc) : ComputableInO (fun q => (nextW d q, true)
     (encMid := eDesc) d
   have hb := leadingTrues_inO.comp_linear hbw
   have hr := leadRev_inO.comp_linear hbw
-  have hw := (snd (encProd (encList encUnary) encBits) eSol).fst'
-  have ho := (snd (encProd (encList encUnary) encBits) eSol).snd'
-  have ha := eStepIn_mk_inO (eProb_mk_inO hd hb hw) hr ho
+  have hsol := snd (encProd (encList encUnary) encBits) eSol
+  have ha := eStepIn_mk_inO (eProb_mk_inO hd hb (eSol_win_inO.comp_linear hsol)) hr
+    (eSol_out_inO.comp_linear hsol)
   have hst := stepCore_inO.comp' ha
   have hg := (some'.comp_linear hst).prod
     (const (encIn := encProd (encProd (encList encUnary) encBits) eSol) (encMid := encBool) true)
@@ -189,11 +189,9 @@ private theorem goalW_inO : ComputableInO goalW (encProd (encList encUnary) eVS)
     (fun q => (encProd (encList encUnary) eVS q).length)
     (fun q => (encProd (encList encUnary) eVS q).length) := by
   have hf := const (encIn := encList encUnary) (encMid := encBool) false
-  have hg : ComputableInO (fun z : List ℕ × Sol => decide ([1] = z.2.2))
-      (encProd (encList encUnary) eSol) encBool
-      (fun z => (encProd (encList encUnary) eSol z).length)
-      (fun z => (encProd (encList encUnary) eSol z).length) :=
-    computableInO_decide_one_eq_output (encList encUnary) eWin
+  have hg := (computableInO_decide_one_eq_output (encList encUnary) eWin).comp_linear
+    (of_eq (encIn := encProd (encList encUnary) eSol)
+      (f := fun z : List ℕ × Sol => (z.1, z.2.win, z.2.out)) fun _ => rfl)
   have h := optionElimSnd hf hg
   refine (h.of_enc_eq (g := goalW) fun q => ?_).mono 4 (fun q => ?_) fun q => ?_
   · rcases q with ⟨p, _ | s⟩ <;> rfl
@@ -330,15 +328,15 @@ private lemma honest_sizes {d : Desc} {y : List Bool} {b r E : ℕ}
     (hsm : ∀ J, (encList encUnary (Windowed.run d (y.map eBit) J (init d)).2).length ≤ 3)
     (hr : y.length + 1 + E ≤ r) (j : ℕ) :
     WInv (descLen d) (descLen d + 2) 0 (2 * r + 1)
-        ((stepS d b r)^[j] (initWin d (y.map eBit), [])).1 ∧
-      (encList encUnary ((stepS d b r)^[j] (initWin d (y.map eBit), [])).2).length ≤ 3 ∧
-      (eSol ((stepS d b r)^[j] (initWin d (y.map eBit), []))).length ≤
+        ((stepS d b r)^[j] ⟨initWin d (y.map eBit), []⟩).win ∧
+      (encList encUnary ((stepS d b r)^[j] ⟨initWin d (y.map eBit), []⟩).out).length ≤ 3 ∧
+      (eSol ((stepS d b r)^[j] ⟨initWin d (y.map eBit), []⟩)).length ≤
         200 * (descLen d + 1) ^ 2 * (r + 1) := by
   have hinv := honest_winv d (y.map eBit) b (r := r) (E := E) (listMax_map_eBit_le y)
     (fun J => ⟨(hcfg J).1, by rw [List.length_map]; exact (hcfg J).2⟩)
     (by rw [List.length_map]; exact hr) j
   have hsmall :
-      (encList encUnary ((stepS d b r)^[j] (initWin d (y.map eBit), [])).2).length ≤ 3 := by
+      (encList encUnary ((stepS d b r)^[j] ⟨initWin d (y.map eBit), []⟩).out).length ≤ 3 := by
     rw [(stepS_iterate_initWin d _ b r j).2]
     exact hsm (j * b)
   exact ⟨hinv, hsmall, length_eSol_le hinv hsmall⟩
@@ -392,7 +390,7 @@ private lemma chain_complete {d : Desc} {y : List Bool} {T S C τn : ℕ}
   have hPx : (encList encUnary (y.map eBit)).length ≤ 3 * n := by
     rw [hn]; exact length_encList_map_eBit_le y
   have hrΦ : r + 1 ≤ KR * Φ := hrW.trans (Nat.mul_le_mul_left _ hWΦ)
-  have hsol (j : ℕ) : (eSol ((stepS d b r)^[j] (initWin d (y.map eBit), []))).length ≤
+  have hsol (j : ℕ) : (eSol ((stepS d b r)^[j] ⟨initWin d (y.map eBit), []⟩)).length ≤
       A2 * (r + 1) := (hs j).2.2
   refine ⟨cert b r, m + 1, ?_, fun i hi => ?_, ?_, ?_⟩
   · -- the chain accepts

@@ -81,7 +81,7 @@ theorem isSubmodular_cutWeight (W : V → V → ℕ) : IsSubmodular (cutWeight W
 whose weight is `λ(s, t)`. -/
 theorem isMinCutBetween_cutWeight_iff (W : V → V → ℕ) {s t : V} {X : Finset V} :
     IsMinCutBetween (cutWeight W) s t X ↔
-      s ∈ X ∧ t ∉ X ∧ cutWeight W X = minCutBetween W s t := by
+      s ∈ X ∧ t ∉ X ∧ ↑(cutWeight W X) = minCutBetween W s t := by
   constructor
   · intro h
     exact ⟨h.left_mem, h.right_notMem,
@@ -105,6 +105,19 @@ theorem exists_isGomoryHuTree_cutWeight [Nonempty V] {W : V → V → ℕ} (hW :
     ∃ T : SimpleGraph V, IsGomoryHuTree (cutWeight W) T :=
   exists_isGomoryHuTree (cutWeight_compl' hW) (isSubmodular_cutWeight W)
 
+private theorem isGomoryHuTree_coe {W : V → V → ℕ} {T : SimpleGraph V}
+    (hT : IsGomoryHuTree (cutWeight W) T) :
+    IsGomoryHuTree (fun X => ((cutWeight W X : ℕ) : ℕ∞)) T :=
+  ⟨hT.isTree, fun _ _ huv =>
+    let h := hT.isMinCutBetween_edgeSide huv
+    ⟨h.left_mem, h.right_notMem, fun _ hs ht => Nat.cast_le.mpr (h.le hs ht)⟩⟩
+
+private theorem coe_cutWeight_eq_minCutBetween {W : V → V → ℕ} {s t : V} {X : Finset V}
+    (h : IsMinCutBetween (fun Y => ((cutWeight W Y : ℕ) : ℕ∞)) s t X) :
+    ↑(cutWeight W X) = minCutBetween W s t :=
+  ((isMinCutBetween_cutWeight_iff W).mp
+    ⟨h.left_mem, h.right_notMem, fun _ hs ht => Nat.cast_le.mp (h.le hs ht)⟩).2.2
+
 /-- **Flow-equivalence of a Gomory–Hu tree** ([GomoryHu1961]): with each tree edge `uv` weighted
 by `λ(u, v)`, the minimum `s`–`t` cut weight `λ(s, t)` is the least weight of an edge on the
 `s`–`t` path of the tree. -/
@@ -113,7 +126,7 @@ theorem IsGomoryHuTree.isLeast_minCutBetween {W : V → V → ℕ} {T : SimpleGr
     (hp : p.IsPath) :
     IsLeast ((fun d : T.Dart => minCutBetween W d.fst d.snd) '' {d | d ∈ p.darts})
       (minCutBetween W s t) :=
-  hT.isLeast_of_isMinCutBetween (fun h => ((isMinCutBetween_cutWeight_iff W).mp h).2.2) hst hp
+  (isGomoryHuTree_coe hT).isLeast_of_isMinCutBetween coe_cutWeight_eq_minCutBetween hst hp
 
 /-- An undirected weighted graph on `n` vertices has at most `n - 1` distinct minimum cut values
 `λ(s, t)` over pairs of distinct vertices ([GomoryHu1961]). -/
@@ -123,7 +136,7 @@ theorem card_image_minCutBetween_le {W : V → V → ℕ} (hW : IsMultigraph W) 
   rcases isEmpty_or_nonempty V with hV | hV
   · simp
   obtain ⟨T, hT⟩ := exists_isGomoryHuTree_cutWeight hW
-  exact hT.card_image_le (fun h => ((isMinCutBetween_cutWeight_iff W).mp h).2.2)
+  exact (isGomoryHuTree_coe hT).card_image_le coe_cutWeight_eq_minCutBetween
     (minCutBetween_comm hW)
 
 end Cslib.Algorithms.Lean.GomoryHu
@@ -140,13 +153,14 @@ theorem Network.IsMinCut.isMinCutBetween {V : Type*} [Fintype V] [DecidableEq V]
   ⟨hS.1.1, hS.1.2, fun Y hs ht => hS.2 Y ⟨hs, ht⟩⟩
 
 /-- **Max-flow min-cut for `λ`.** In the network with capacities `W`, source `s` and sink `t ≠ s`,
-a maximum flow has value `λ(s, t)`, the minimum `s`–`t` cut weight of `W`. -/
+a maximum flow has non-negative value equal to `λ(s, t)`, the minimum `s`–`t` cut weight of `W`. -/
 theorem Network.Flow.IsMaxFlow.value_eq_minCutBetween {V : Type*} [Fintype V] [DecidableEq V]
     {W : V → V → ℕ} {s t : V} (hst : s ≠ t) {f : (Network.mk W s t).Flow} (hf : f.IsMaxFlow) :
-    f.value = (minCutBetween W s t : ℤ) := by
+    0 ≤ f.value ∧ (f.value.toNat : ℕ∞) = minCutBetween W s t := by
   obtain ⟨g, S, hg, hS, hval⟩ := Network.exists_maxFlow_eq_minCut (Network.mk W s t) hst
-  rw [le_antisymm (hg f) (hf g), hval]
-  congr 1
-  exact ((isMinCutBetween_cutWeight_iff W).mp hS.isMinCutBetween).2.2
+  have hfval : f.value = ((cutWeight W S : ℕ) : ℤ) := (le_antisymm (hg f) (hf g)).trans hval
+  exact ⟨hfval ▸ Int.natCast_nonneg _, by
+    rw [hfval, Int.toNat_natCast]
+    exact ((isMinCutBetween_cutWeight_iff W).mp hS.isMinCutBetween).2.2⟩
 
 end Cslib.Algorithms.Lean.MaxFlow
