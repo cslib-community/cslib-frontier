@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete correctness error of Diffie–Hellman private set intersection
@@ -164,11 +165,9 @@ theorem correctnessGame_succWithin (α β : ∀ κ, (ZMod (q κ))ˣ) :
       (fun κ n (A : ∀ κ, ProbComp (Inputs (X κ))) =>
         ∀ s ∈ (A κ).eval.support, s.client.card * s.server.card ≤ n)
       (fun κ n => (n : ℝ≥0) / Fintype.card (G κ)) := fun κ n A hA => by
-  have hle : (correctnessGame (G κ) (α κ) (β κ) (A κ)) true ≤
-      (n : ℝ≥0∞) * (Fintype.card (G κ) : ℝ≥0∞)⁻¹ :=
-    PMF.bind_apply_le_on_support _ fun s hs =>
-      (map_fails_apply_true_le (α κ) (β κ) s).trans (by gcongr; exact_mod_cast hA s hs)
-  exact (ENNReal.toNNReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top n) (by simp))
-    hle).trans_eq (by simp [div_eq_mul_inv])
+  ennreal_to_nnreal [Game.succProbability, correctnessGame, div_eq_mul_inv] using
+    PMF.bind_apply_le_on_support (A κ).eval fun s hs =>
+      (map_fails_apply_true_le (α κ) (β κ) s).trans
+        (mul_le_mul_left (Nat.cast_le.mpr (hA s hs)) (Fintype.card (G κ) : ℝ≥0∞)⁻¹)
 
 end Cslib.Crypto.Protocols.DHPSI

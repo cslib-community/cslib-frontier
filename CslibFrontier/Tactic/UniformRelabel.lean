@@ -14,11 +14,14 @@ public meta import Lean.Elab.Tactic
 /-!
 # Relabeling and dropping uniform draws
 
-* `relabel_uniform e [with x]`: equates `PMF` distributions whose leading uniform draws
+* `relabel_uniform [←] e [with x]`: equates `PMF` distributions whose leading uniform draws
   (`Cslib.Probability.PMF.uniformOfFintype`, collapsing nested `Prod` draws) match up to
-  `e : α ≃ β` or `f : α → β`, auto-discharging standard bijectivities.
-* `drop_uniform with x`: simplifies constant `PMF.bind` stages via `PMF.bind_const` and peels an
-  unused leading `PMF.bind` stage `μ.bind fun y => f y = g` to `f x = g` via `bind_const_of_eq`.
+  `e : α ≃ β` or `f : α → β`, inferring omitted type arguments (`_`) from the goal's uniform
+  domains and auto-discharging standard bijectivities. With `←`, relabels the left-hand draw
+  directly while keeping the original `LHS = RHS` orientation on any open subgoal.
+* `drop_uniform [←] with x`: simplifies constant `PMF.bind` stages via `PMF.bind_const` and peels
+  an unused leading `PMF.bind` stage (`←` forces peeling the right-hand side while preserving
+  `LHS = RHS` orientation) via `bind_const_of_eq`.
 
 ## Main definitions
 
@@ -138,6 +141,9 @@ private def mergeUniformPair (x L R : Expr) (isBind : Bool) (bodyLam : Expr) :
   let some (_, _, rhsExpr) := (← inferType pf).eq? | return none
   return some (rhsExpr, pf)
 
+private def isDefEqRO (a b : Expr) : MetaM Bool :=
+  withNewMCtxDepth (isDefEq a b)
+
 /-- Collapse consecutive `PMF.uniformOfFintype` draws on `e` so its outer domain matches
 `targetTy` along nested product types. -/
 private partial def collapseToType (targetTy e : Expr) : MetaM (Expr × Option Expr) := do
@@ -192,6 +198,7 @@ private def trySolveInjective (g : MVarId) : TacticM Bool := do
   (first
     | exact Equiv.injective _ | exact add_left_injective _ | exact add_right_injective _
     | exact sub_left_injective | exact sub_right_injective
+    | exact mul_left_injective _ | exact mul_right_injective _
     | (intro x y h; try dsimp only at h; try simp only [Prod.mk.injEq] at h
        try (rcases x with ⟨x₁, x₂⟩; rcases y with ⟨y₁, y₂⟩
             try dsimp only at h; try simp only [Prod.mk.injEq] at h)
@@ -214,7 +221,7 @@ private def dischargeBijective (equivHint : Option Expr) (α β : Expr) (g : MVa
     TacticM (List MVarId) := do
   if let some e := equivHint then g.assign (← mkAppM ``Equiv.bijective #[e]); return []
   if ← closes g (← `(tactic| (first | assumption | (apply_assumption; done)))) then return []
-  if ← isDefEq α β then
+  if ← isDefEqRO α β then
     if ← closes g (← `(tactic|
         (refine Function.Involutive.bijective fun x => ?_; dsimp only
          try simp only [add_neg_cancel_right, neg_add_cancel_left, add_sub_cancel_right,
@@ -237,42 +244,53 @@ private def dischargeBijective (equivHint : Option Expr) (α β : Expr) (g : MVa
      all_goals (first | rfl | ac_rfl))))
   return injRem ++ (if cardOk then [] else [gCard])
 
-private def finishContEq (var? : Option Name) (g : MVarId) : TacticM (List MVarId) := do
+private def finishContEq (var? : Option Name) (symmGoal : Bool) (g : MVarId) :
+    TacticM (List MVarId) := do
   let (_, g') ← match var? with | some n => g.intro n | none => g.intro1
   if ← closes g' (← `(tactic|
       ((try dsimp only)
        first | rfl | (simp only [add_zero, zero_add, sub_zero, add_sub_cancel_right]; rfl)))) then
     return []
-  runStrict g' (← `(tactic| try dsimp only))
+  let gs ← runStrict g' (← `(tactic| try dsimp only))
+  if !symmGoal then return gs
+  gs.foldlM (init := []) fun acc gSub => do
+    return acc ++ (← runStrict gSub (← `(tactic| try apply Eq.symm)))
 
 private def applyBijectiveRule (gNow : MVarId) (lUh rUh : UniformHead)
-    (equivHint : Option Expr) (f srcTy dstTy : Expr) (var? : Option Name) :
+    (equivHint : Option Expr) (f srcTy dstTy : Expr) (var? : Option Name) (symmCont : Bool) :
     TacticM (Option (List MVarId)) := do
   let runWith (thm : Name) (g : MVarId) : TacticM (Option (List MVarId)) := do
     let [gBij, gEq] ← runStrict g
         (← `(tactic| refine $(mkIdent thm) (f := $(← Term.exprToSyntax f)) ?_ ?_))
       | return none
-    return some ((← dischargeBijective equivHint srcTy dstTy gBij) ++ (← finishContEq var? gEq))
+    return some ((← dischargeBijective equivHint srcTy dstTy gBij) ++
+      (← finishContEq var? symmCont gEq))
   match lUh, rUh with
   | .bind .., .bind .. | .map .., .bind .. | .bind .., .map .. =>
     runWith ``Cslib.Probability.PMF.uniformOfFintype_bind_bijective gNow
   | .map .., .map .. => runWith ``Cslib.Tactic.UniformRelabel.uniformOfFintype_map_bijective gNow
   | .map .., .bare rTy =>
-    let some (_, lE, rE) := (← instantiateMVars (← gNow.getType)).eq? | return none
+    let some (lE, rE) ← pmfEq? gNow | return none
     let rWithId ← mkAppM ``PMF.map #[← mkAppOptM ``id #[some rTy], rE]
     let hSymm ← mkEqSymm (← mkAppM ``PMF.map_id #[rE])
-    let gMap ← rewriteEqGoal gNow lE rE lE rWithId none (some hSymm)
-    runWith ``Cslib.Tactic.UniformRelabel.uniformOfFintype_map_bijective gMap
+    runWith ``Cslib.Tactic.UniformRelabel.uniformOfFintype_map_bijective
+      (← rewriteEqGoal gNow lE rE lE rWithId none (some hSymm))
+  | .bind .., .bare rTy =>
+    let some (lE, rE) ← pmfEq? gNow | return none
+    let rWithPure ← mkAppM ``PMF.bind #[rE, ← mkAppOptM ``PMF.pure #[some rTy]]
+    let hSymm ← mkEqSymm (← mkAppM ``PMF.bind_pure #[rE])
+    runWith ``Cslib.Probability.PMF.uniformOfFintype_bind_bijective
+      (← rewriteEqGoal gNow lE rE lE rWithPure none (some hSymm))
   | _, _ => return none
 
-private def tryRelabelEq (goal : MVarId) (eTerm : Expr) (var? : Option Name) :
+private def tryRelabelEq (goal : MVarId) (eTerm : Expr) (var? : Option Name) (lhsOnly : Bool) :
     TacticM (Option (List MVarId)) := goal.withContext do
   let some (lhsRaw, rhsRaw) ← pmfEq? goal | return none
   let (f, srcTy, dstTy, isEquiv) ← classifyMap eTerm
   let equivHint := if isEquiv then some eTerm else none
   let (lhsN, hln?) ← normExpr #[] lhsRaw
   let (rhsN, hrn?) ← normExpr #[] rhsRaw
-  let tryOrientation (flip : Bool) : TacticM (Option (List MVarId)) := tryWithState do
+  let tryOrientation (flip symmCont : Bool) : TacticM (Option (List MVarId)) := tryWithState do
     let (lBase, rBase, hL0?, hR0?) :=
       if flip then (rhsN, lhsN, hrn?, hln?) else (lhsN, rhsN, hln?, hrn?)
     let mut gCur := goal
@@ -287,42 +305,132 @@ private def tryRelabelEq (goal : MVarId) (eTerm : Expr) (var? : Option Name) :
     let some lUh := parseUniform? lCol | return none
     let some rUh := parseUniform? rCol | return none
     if !(← isDefEq lUh.dom srcTy) || !(← isDefEq rUh.dom dstTy) then return none
-    applyBijectiveRule gNow lUh rUh equivHint f srcTy dstTy var?
+    applyBijectiveRule gNow lUh rUh equivHint f srcTy dstTy var? symmCont
+  if lhsOnly then return ← tryOrientation true true
   let sInit ← saveState
-  if let some res ← tryOrientation false then
+  if let some res ← tryOrientation false false then
     if res.isEmpty then return some []
-    if ← isDefEq srcTy dstTy then
+    if ← isDefEqRO srcTy dstTy then
       let sFwd ← saveState; sInit.restore
-      if let some resFlip ← tryOrientation true then if resFlip.isEmpty then return some []
+      if let some resFlip ← tryOrientation true false then if resFlip.isEmpty then return some []
       sFwd.restore
     return some res
   sInit.restore
-  tryOrientation true
+  tryOrientation true false
 
-/-- `relabel_uniform e [with x]` relabels `PMF.uniformOfFintype` draws along `e : α ≃ β` or
-`f : α → β`. On a `PMF` equality it normalizes `Bind`/`Pure`/`Map` notation, collapses
-consecutive uniform draws along nested products when needed, applies
-`uniformOfFintype_bind_bijective` / `uniformOfFintype_map_bijective`, and auto-discharges standard
-bijectivities. -/
-syntax (name := relabelUniform) "relabel_uniform " term (" with " ident)? : tactic
+private def uniformDoms (e : Expr) : MetaM (Array Expr) := do
+  match parseUniform? e with
+  | none => return #[]
+  | some (.map α _) | some (.bare α) => return #[α]
+  | some (.bind α cont) =>
+    let nested ← withLocalDeclD `x α fun x => do
+      match parseUniform? (mkApp cont x).headBeta with
+      | some (.map β _) | some (.bare β) =>
+        if β.containsFVar x.fvarId! then return #[]
+        return #[← mkAppM ``Prod #[α, β]]
+      | some (.bind β cont₂) =>
+        if β.containsFVar x.fvarId! then return #[]
+        let ab ← mkAppM ``Prod #[α, β]
+        let tri ← withLocalDeclD `y β fun y => do
+          match parseUniform? (mkApp cont₂ y).headBeta with
+          | some h₃ =>
+            let γ := h₃.dom
+            if γ.containsFVar x.fvarId! || γ.containsFVar y.fvarId! then return #[]
+            let bc ← mkAppM ``Prod #[β, γ]
+            return #[← mkAppM ``Prod #[α, bc], ← mkAppM ``Prod #[ab, γ]]
+          | none => return #[]
+        return #[ab] ++ tri
+      | none => return #[]
+    return #[α] ++ nested
+
+private def elabWithExpected? (eStx : TSyntax `term) (mkExp : MetaM Expr) :
+    TacticM (Option Expr) := do
+  let s ← saveState
+  try
+    Core.resetMessageLog
+    let eTerm? ← withNewMCtxDepth do
+      let exp ← mkExp
+      let eRaw ← withoutRecover (Term.withoutErrToSorry (elabTermEnsuringType eStx (some exp)))
+      withoutRecover Term.synthesizeSyntheticMVarsNoPostponing
+      let eTerm ← instantiateMVars eRaw
+      if (← Core.getMessageLog).hasErrors ||
+          eTerm.hasExprMVar || eTerm.hasLevelMVar || eTerm.hasSorry then
+        return none
+      return some eTerm
+    s.restore
+    return eTerm?
+  catch _ =>
+    s.restore
+    return none
+
+private def elabRelabelUniform (eStx : TSyntax `term) (var? : Option Name) (lhsOnly : Bool) :
+    TacticM Unit := withMainContext do
+  let goal ← getMainGoal
+  let s0 ← saveState
+  let savedMsgs ← Core.getMessageLog
+  let mut fastErr? : Option Exception := none
+  let mut fastTerm? : Option Expr := none
+  try
+    Core.resetMessageLog
+    let eRaw ← withoutRecover (Term.withoutErrToSorry (elabTerm eStx none (mayPostpone := false)))
+    withoutRecover Term.synthesizeSyntheticMVarsNoPostponing
+    let eTerm ← instantiateMVars eRaw
+    let newMsgs ← Core.getMessageLog
+    if !newMsgs.hasErrors && !eTerm.hasExprMVar && !eTerm.hasLevelMVar && !eTerm.hasSorry then
+      fastTerm? := some eTerm
+  catch ex => fastErr? := some ex
+  if let some eTerm := fastTerm? then
+    try
+      if let some remaining ← tryRelabelEq goal eTerm var? lhsOnly then
+        Core.setMessageLog (savedMsgs ++ (← Core.getMessageLog))
+        replaceMainGoal remaining
+        return
+    catch ex => fastErr? := some ex
+  s0.restore
+  if let some (lhsRaw, rhsRaw) ← pmfEq? goal then
+    let (lhsN, _) ← normExpr #[] lhsRaw
+    let (rhsN, _) ← normExpr #[] rhsRaw
+    let lDoms ← uniformDoms lhsN
+    let rDoms ← uniformDoms rhsN
+    let mut mkExps : Array (MetaM Expr) := #[]
+    for lD in lDoms do
+      for rD in rDoms do
+        let (a, b) := if lhsOnly then (rD, lD) else (lD, rD)
+        mkExps := mkExps ++ #[mkAppM ``Equiv #[a, b], mkArrow a b,
+          mkAppM ``Equiv #[b, a], mkArrow b a]
+    for d in rDoms ++ lDoms do
+      mkExps := mkExps ++ #[do mkAppM ``Equiv #[← mkFreshTypeMVar, d],
+        do mkAppM ``Equiv #[d, ← mkFreshTypeMVar]]
+    for mkExp in mkExps do
+      if let some eTerm ← elabWithExpected? eStx mkExp then
+        if let some remaining ← tryWithState (tryRelabelEq goal eTerm var? lhsOnly) then
+          replaceMainGoal remaining
+          return
+  if let some ex := fastErr? then throw ex
+  throwError "relabel_uniform: no matching uniform draw equality for {eStx}"
+
+/-- `relabel_uniform [←] e [with x]` relabels `PMF.uniformOfFintype` draws along `e : α ≃ β` or
+`f : α → β`. On a `PMF` equality it normalizes `Bind`/`Pure`/`Map` notation, infers omitted type
+arguments (`_`) from the goal's uniform domains, collapses consecutive uniform draws along nested
+products when needed, applies `uniformOfFintype_bind_bijective` / `uniformOfFintype_map_bijective`,
+and auto-discharges standard bijectivities. With `←`, relabels the left-hand draw directly while
+keeping the original `LHS = RHS` orientation on any open continuation subgoal. -/
+syntax (name := relabelUniform) "relabel_uniform " ("← ")? term (" with " ident)? : tactic
 
 @[inherit_doc relabelUniform]
 elab_rules : tactic
-  | `(tactic| relabel_uniform $eStx $[with $v?]?) => withMainContext do
-    let eRaw ← elabTerm eStx none (mayPostpone := false)
-    Term.synthesizeSyntheticMVarsNoPostponing
-    let eTerm ← instantiateMVars eRaw
-    let some remaining ← tryRelabelEq (← getMainGoal) eTerm (v?.map (·.getId))
-      | throwError "relabel_uniform: no matching uniform draw equality for {eStx}"
-    replaceMainGoal remaining
+  | `(tactic| relabel_uniform $[←%$rev?]? $eStx $[with $v?]?) =>
+      elabRelabelUniform eStx (v?.map (·.getId)) (lhsOnly := rev?.isSome)
 
-/-- `drop_uniform with x` simplifies constant `PMF.bind` stages via `PMF.bind_const` and peels a
-leading `PMF.bind` draw `μ.bind fun y => f y = g` to `f x = g` via `bind_const_of_eq`. -/
-syntax (name := dropUniform) "drop_uniform" " with " ident : tactic
+/-- `drop_uniform [←] with x` simplifies constant `PMF.bind` stages via `PMF.bind_const` and peels
+a leading `PMF.bind` draw (`μ.bind fun y => f y = g` to `f x = g`) via `bind_const_of_eq`. With
+`←`, peels the right-hand side even when both sides start with `PMF.bind`, preserving `LHS = RHS`
+orientation on the resulting subgoal. -/
+syntax (name := dropUniform) "drop_uniform" (" ←")? " with " ident : tactic
 
 @[inherit_doc dropUniform]
 elab_rules : tactic
-  | `(tactic| drop_uniform with $varId) => withMainContext do
+  | `(tactic| drop_uniform $[←%$rhs?]? with $varId) => withMainContext do
     let goal ← getMainGoal
     let some (lhsRaw, rhsRaw) ← pmfEq? goal
       | throwError "drop_uniform: expected an equation of distributions `PMF _`"
@@ -331,12 +439,22 @@ elab_rules : tactic
     let gNow ← rewriteEqGoal goal lhsRaw rhsRaw lhsN rhsN hln? hrn?
     let some (l, r) ← pmfEq? gNow | throwError "drop_uniform: internal error"
     let peelStx ←
-      if l.cleanupAnnotations.headBeta.isAppOfArity ``PMF.bind 4 then
+      if rhs?.isSome then
+        if r.cleanupAnnotations.headBeta.isAppOfArity ``PMF.bind 4 then
+          `(tactic| refine (Cslib.Tactic.UniformRelabel.bind_const_of_eq _ _ _ ?_).symm)
+        else throwError "drop_uniform: right-hand side is not a `PMF.bind` chain"
+      else if l.cleanupAnnotations.headBeta.isAppOfArity ``PMF.bind 4 then
         `(tactic| refine Cslib.Tactic.UniformRelabel.bind_const_of_eq _ _ _ ?_)
       else if r.cleanupAnnotations.headBeta.isAppOfArity ``PMF.bind 4 then
         `(tactic| refine (Cslib.Tactic.UniformRelabel.bind_const_of_eq _ _ _ ?_).symm)
       else throwError "drop_uniform: neither side is a `PMF.bind` chain"
     let [gSub] ← runStrict gNow peelStx | throwError "drop_uniform: failed to peel leading bind"
-    replaceMainGoal [(← gSub.intro varId.getId).2]
+    let (_, gIntro) ← gSub.intro varId.getId
+    let gs ← runStrict gIntro (← `(tactic| try dsimp only))
+    let gs ← if rhs?.isSome then
+        gs.foldlM (init := []) fun acc g =>
+          return acc ++ (← runStrict g (← `(tactic| try apply Eq.symm)))
+      else pure gs
+    replaceMainGoal gs
 
 end Cslib.Tactic.UniformRelabel

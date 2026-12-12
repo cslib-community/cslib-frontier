@@ -51,7 +51,8 @@ leaves the zero-error randomized complexity is at most `3 ^ k = n ^ (log₄ 3) �
 
 Saks and Wigderson [Saks and Wigderson][SaksWigderson1986] proved the matching lower bound
 `R₀ = Ω(n ^ (log₂ α))` for the NAND tree, so the directional algorithm is optimal up to a
-constant factor. That lower bound is not formalized here.
+constant factor; that lower bound is formalized in
+`CslibFrontier.Computability.QueryComplexity.AndOrTree.SaksWigderson`.
 
 ## Main definitions
 
@@ -132,9 +133,10 @@ otherwise. -/
 @[expose] def directionalTree : (d : ℕ) → DirectionalCoins d → DecisionTree (Fin d → Bool) Bool
   | 0, _ => .node Fin.elim0 (.leaf false) (.leaf true)
   | d + 1, ω =>
-    let t₀ := (directionalTree d (coinsEquiv d ω).2.1).mapQueries (Fin.cons false)
-    let t₁ := (directionalTree d (coinsEquiv d ω).2.2).mapQueries (Fin.cons true)
-    cond (coinsEquiv d ω).1 (nandThen t₁ t₀) (nandThen t₀ t₁)
+    let (b, ω₀, ω₁) := coinsEquiv d ω
+    let t₀ := (directionalTree d ω₀).mapQueries (Fin.cons false)
+    let t₁ := (directionalTree d ω₁).mapQueries (Fin.cons true)
+    cond b (nandThen t₁ t₀) (nandThen t₀ t₁)
 
 theorem directionalTree_succ (d : ℕ) (b : Bool) (ω₀ ω₁ : DirectionalCoins d) :
     directionalTree (d + 1) ((coinsEquiv d).symm (b, ω₀, ω₁)) =
@@ -289,6 +291,24 @@ theorem directionalRate_lt_seven_fourths : directionalRate < 7 / 4 := by
 /-- `α ^ 2 < 3`, so the sharp rate improves on the `3 ^ k` bound at even depth `2k`. -/
 theorem directionalRate_sq_lt_three : directionalRate ^ 2 < 3 := by
   linarith [two_mul_directionalRate_sq, directionalRate_lt_seven_fourths]
+
+/-- `3 / 4 < log₂ α`: the NAND-tree exponent `log₂ ((1 + √33) / 4) ≈ 0.75373` strictly exceeds
+`3 / 4`. -/
+theorem three_quarters_lt_logb_directionalRate :
+    (3 / 4 : ℝ) < Real.logb 2 directionalRate := by
+  have h2 := two_mul_directionalRate_sq
+  have h32 := three_halves_lt_directionalRate
+  have hα_gt : (28 : ℝ) / 17 < directionalRate := by nlinarith
+  have hα4 : (8 : ℝ) < directionalRate ^ 4 := by
+    have h4 : 8 * directionalRate ^ 4 = 17 * directionalRate + 36 := by
+      linear_combination (4 * directionalRate ^ 2 + 2 * directionalRate + 9) * h2
+    linarith
+  have hlog : Real.logb 2 (8 : ℝ) < Real.logb 2 (directionalRate ^ 4) :=
+    Real.logb_lt_logb (by norm_num) (by norm_num) hα4
+  rw [show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.logb_pow, Real.logb_pow,
+    Real.logb_self_eq_one (by norm_num)] at hlog
+  norm_num at hlog
+  linarith
 
 /-- **The sharp bound for the directional algorithm**, after Snir [Snir][Snir1985]: with
 `α = directionalRate`, the expected cost at depth `d` is at most `α ^ d` on value `true` and

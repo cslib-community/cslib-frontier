@@ -9,7 +9,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProduct
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
-import Mathlib.Tactic.ComputeDegree
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Tactic.Ring
 
 /-!
@@ -40,10 +40,7 @@ theorem dyadicSignProduct_bounds (B s : ℕ) :
   let f (j : ℕ) : ℤ[X] := C ((2 : ℤ) ^ j) + C ((2 : ℤ) ^ B) * X
   let q := ∏ j ∈ range k, f j
   change (q ^ (2 * s)).natDegree ≤ 2 * s * k ∧ (q ^ (2 * s)).coeffNorm1 ≤ 2 ^ (2 * s * k * k)
-  have hdeg : q.natDegree ≤ k :=
-    (natDegree_prod_le _ _).trans <|
-      (sum_le_sum fun _ _ => (by dsimp only [f]; compute_degree! : (f _).natDegree ≤ 1)).trans_eq
-        (by simp)
+  have hdeg : q.natDegree ≤ k := by nat_degree
   have hnorm (j : ℕ) (hj : j ∈ range k) : (f j).coeffNorm1 ≤ 2 ^ k := by
     have hj' : j ≤ 2 * B := Nat.le_of_lt_succ (mem_range.mp hj)
     refine (coeffNorm1_add_le _ _).trans ?_

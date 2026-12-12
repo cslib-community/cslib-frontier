@@ -234,7 +234,7 @@ probability `0` whenever `v_b < v_s`. Tie-breaking on the diagonal `v_b = v_s` i
 @[expose] def IsExAnteBudgetBalanced (M : Mechanism) (μ_b μ_s : Measure ℝ) : Prop :=
   0 ≤ ∫ p, (M.buyerPayment p.1 p.2 - M.sellerPayment p.1 p.2) ∂(μ_b.prod μ_s)
 
-/-! ### Shifted interval payment identities and Fubini tail formulas -/
+/-! ### Shifted interval payment identities -/
 
 /-- Seller interim utility identity on `[a_s, b_s]`:
 `U_s(v) = U_s(b_s) + ∫ t in v..b_s, Q_s(t)`. -/
@@ -258,106 +258,6 @@ private theorem IsBIC.interimBuyerUtility_eq {M : Mechanism} {μ_b μ_s : Measur
   have hU := hBIC.1.utility_sub_utility_eq_integral hv.1 (Icc_subset_Icc_right hv.2)
   simp only [interimBuyerUtility]
   linarith
-
-/-- Upper-tail Fubini formula on `[a, b]`:
-`∫ v, (∫ t in a..v, g t) ∂μ = ∫ t in Ioc a b, μ.real (Ici t) * g t`. -/
-private theorem integral_intervalIntegral_left_eq {μ : Measure ℝ} [IsFiniteMeasure μ]
-    {a b : ℝ} (hμ : ∀ᵐ v ∂μ, v ∈ Icc a b) {g : ℝ → ℝ} (hg : IntegrableOn g (Ioc a b)) :
-    ∫ v, (∫ t in a..v, g t) ∂μ = ∫ t in Ioc a b, μ.real (Ici t) * g t := by
-  set S : Set (ℝ × ℝ) := {p | p.2 ≤ p.1}
-  set G : ℝ × ℝ → ℝ := S.indicator (fun p => g p.2)
-  have hGint : Integrable G (μ.prod (volume.restrict (Ioc a b))) :=
-    (hg.comp_snd μ).indicator (measurableSet_le measurable_snd measurable_fst)
-  have hL : ∀ᵐ v ∂μ, ∫ t in Ioc a b, G (v, t) = ∫ t in a..v, g t := by
-    filter_upwards [hμ] with v hv
-    have hfun : (fun t => G (v, t)) = (Iic v).indicator g :=
-      funext fun t => by simp [G, S, indicator_apply]
-    have hset : Iic v ∩ Ioc a b = Ioc a v := Set.ext fun _ => by grind [hv.2]
-    rw [hfun, integral_indicator measurableSet_Iic, Measure.restrict_restrict measurableSet_Iic,
-      hset, intervalIntegral.integral_of_le hv.1]
-  have hR : ∀ t, ∫ v, G (v, t) ∂μ = μ.real (Ici t) * g t := fun t => by
-    have hfun : (fun v => G (v, t)) = (Ici t).indicator (fun _ => g t) :=
-      funext fun v => by simp [G, S, indicator_apply]
-    rw [hfun, integral_indicator measurableSet_Ici, setIntegral_const, smul_eq_mul]
-  rw [← integral_congr_ae hL,
-    integral_integral_swap (μ := μ) (ν := volume.restrict (Ioc a b)) (f := fun v t => G (v, t))
-      hGint]
-  exact setIntegral_congr_fun measurableSet_Ioc fun t _ => hR t
-
-/-- Lower-tail Fubini formula on `[a, b]`:
-`∫ v, (∫ t in v..b, g t) ∂μ = ∫ t in Ioc a b, μ.real (Iic t) * g t`. -/
-private theorem integral_intervalIntegral_right_eq {μ : Measure ℝ} [IsFiniteMeasure μ]
-    {a b : ℝ} (hμ : ∀ᵐ v ∂μ, v ∈ Icc a b) {g : ℝ → ℝ} (hg : IntegrableOn g (Ioc a b)) :
-    ∫ v, (∫ t in v..b, g t) ∂μ = ∫ t in Ioc a b, μ.real (Iic t) * g t := by
-  set S : Set (ℝ × ℝ) := {p | p.1 ≤ p.2}
-  set G : ℝ × ℝ → ℝ := S.indicator (fun p => g p.2)
-  have hGint : Integrable G (μ.prod (volume.restrict (Ioc a b))) :=
-    (hg.comp_snd μ).indicator (measurableSet_le measurable_fst measurable_snd)
-  have hL : ∀ᵐ v ∂μ, ∫ t in Ioc a b, G (v, t) = ∫ t in v..b, g t := by
-    filter_upwards [hμ] with v hv
-    have hfun : (fun t => G (v, t)) = (Ici v).indicator g :=
-      funext fun t => by simp [G, S, indicator_apply]
-    have hset : Ici v ∩ Icc a b = Icc v b := Set.ext fun _ => by grind [hv.1]
-    rw [hfun, integral_indicator measurableSet_Ici, Measure.restrict_congr_set Ioc_ae_eq_Icc,
-      Measure.restrict_restrict measurableSet_Ici, hset, integral_Icc_eq_integral_Ioc,
-      intervalIntegral.integral_of_le hv.2]
-  have hR : ∀ t, ∫ v, G (v, t) ∂μ = μ.real (Iic t) * g t := fun t => by
-    have hfun : (fun v => G (v, t)) = (Iic t).indicator (fun _ => g t) :=
-      funext fun v => by simp [G, S, indicator_apply]
-    rw [hfun, integral_indicator measurableSet_Iic, setIntegral_const, smul_eq_mul]
-  rw [← integral_congr_ae hL,
-    integral_integral_swap (μ := μ) (ν := volume.restrict (Ioc a b)) (f := fun v t => G (v, t))
-      hGint]
-  exact setIntegral_congr_fun measurableSet_Ioc fun t _ => hR t
-
-/-- Layer-cake identity for expected gains from trade:
-`E[(v_b − v_s) · 1_{v_s ≤ v_b}] = ∫_{min a_b a_s}^{max b_b b_s} μ_b([t, ∞)) · μ_s((−∞, t]) dt`. -/
-private theorem integral_gains_from_trade {μ_b μ_s : Measure ℝ}
-    [IsProbabilityMeasure μ_b] [IsProbabilityMeasure μ_s] {a_b b_b a_s b_s : ℝ}
-    (hb : ∀ᵐ v ∂μ_b, v ∈ Icc a_b b_b) (hs : ∀ᵐ v ∂μ_s, v ∈ Icc a_s b_s) :
-    ∫ p : ℝ × ℝ, (if p.2 ≤ p.1 then p.1 - p.2 else 0) ∂(μ_b.prod μ_s) =
-      ∫ t in Ioc (min a_b a_s) (max b_b b_s), μ_b.real (Ici t) * μ_s.real (Iic t) := by
-  set L := min a_b a_s
-  set U := max b_b b_s
-  set S : Set ((ℝ × ℝ) × ℝ) := {q | q.1.2 ≤ q.2 ∧ q.2 ≤ q.1.1}
-  have hSm : MeasurableSet S :=
-    (measurableSet_le (measurable_snd.comp measurable_fst) measurable_snd).inter
-      (measurableSet_le measurable_snd (measurable_fst.comp measurable_fst))
-  set G : (ℝ × ℝ) × ℝ → ℝ := S.indicator 1 with hG
-  have hGint : Integrable G ((μ_b.prod μ_s).prod (volume.restrict (Ioc L U))) :=
-    Integrable.of_bound (measurable_const.indicator hSm).aestronglyMeasurable 1
-      (Filter.Eventually.of_forall fun q => by
-        simp only [hG, indicator_apply, Pi.one_apply]
-        split_ifs <;> norm_num)
-  have hL : ∀ᵐ p ∂(μ_b.prod μ_s),
-      ∫ t in Ioc L U, G (p, t) = if p.2 ≤ p.1 then p.1 - p.2 else 0 := by
-    have hbox : ∀ᵐ p ∂(μ_b.prod μ_s), p.1 ∈ Icc a_b b_b ∧ p.2 ∈ Icc a_s b_s :=
-      ((Measure.quasiMeasurePreserving_fst (μ := μ_b) (ν := μ_s)).ae hb).and
-        ((Measure.quasiMeasurePreserving_snd (μ := μ_b) (ν := μ_s)).ae hs)
-    filter_upwards [hbox] with p ⟨hp1, hp2⟩
-    by_cases hle : p.2 ≤ p.1
-    · rw [ite_eq_left hle]
-      have hfun : (fun t => G (p, t)) = (Icc p.2 p.1).indicator 1 :=
-        funext fun t => by simp only [hG, S, indicator_apply, mem_ofPred_eq, mem_Icc, Pi.one_apply]
-      have hsub : Icc p.2 p.1 ⊆ Icc L U := Icc_subset_Icc
-        ((min_le_right a_b a_s).trans hp2.1) (hp1.2.trans (le_max_left b_b b_s))
-      rw [hfun, Measure.restrict_congr_set Ioc_ae_eq_Icc, integral_indicator_one measurableSet_Icc,
-        measureReal_def, Measure.restrict_apply measurableSet_Icc, inter_eq_left.2 hsub,
-        Real.volume_Icc, ENNReal.toReal_ofReal (sub_nonneg.2 hle)]
-    · rw [ite_eq_right hle]
-      exact integral_eq_zero_of_ae (Filter.Eventually.of_forall fun t =>
-        indicator_of_notMem (fun h : (p, t) ∈ S => hle (h.1.trans h.2)) _)
-  have hR : ∀ t, ∫ p, G (p, t) ∂(μ_b.prod μ_s) = μ_b.real (Ici t) * μ_s.real (Iic t) := fun t => by
-    have hfun : (fun p : ℝ × ℝ => G (p, t)) = (Ici t ×ˢ Iic t).indicator 1 := by
-      ext p
-      simp only [hG, S, indicator_apply, mem_ofPred_eq, mem_prod, mem_Ici, mem_Iic,
-        and_comm, Pi.one_apply]
-    rw [hfun, integral_indicator_one (measurableSet_Ici.prod measurableSet_Iic),
-      measureReal_def, Measure.prod_prod, ENNReal.toReal_mul, ← measureReal_def, ← measureReal_def]
-  rw [← integral_congr_ae hL,
-    integral_integral_swap (μ := μ_b.prod μ_s) (ν := volume.restrict (Ioc L U))
-      (f := fun p t => G (p, t)) hGint]
-  exact setIntegral_congr_fun measurableSet_Ioc fun t _ => hR t
 
 /-! ### Exact budget surplus identity and strict deficit -/
 
@@ -414,6 +314,75 @@ private theorem integrableOn_Ici_mul_Iic (μ_b μ_s : Measure ℝ)
       measureReal_le_one)
     c d
 
+/-- Layer-cake identity for expected gains from trade:
+`E[v_b · 1_{v_s ≤ v_b}] − E[v_s · 1_{v_s ≤ v_b}]
+  = ∫_{min a_b a_s}^{max b_b b_s} μ_b([t, ∞)) · μ_s((−∞, t]) dt`. -/
+private theorem integral_gains_from_trade {μ_b μ_s : Measure ℝ}
+    [IsFiniteMeasure μ_b] [IsFiniteMeasure μ_s] {a_b b_b a_s b_s : ℝ}
+    (hb : ∀ᵐ v ∂μ_b, v ∈ Icc a_b b_b) (hs : ∀ᵐ v ∂μ_s, v ∈ Icc a_s b_s) :
+    (∫ v_b, v_b * μ_s.real (Iic v_b) ∂μ_b) - (∫ v_s, v_s * μ_b.real (Ici v_s) ∂μ_s) =
+      ∫ t in Ioc (min a_b a_s) (max b_b b_s), μ_b.real (Ici t) * μ_s.real (Iic t) := by
+  set L := min a_b a_s
+  set U := max b_b b_s
+  set S : Set (ℝ × ℝ) := {p | p.2 ≤ p.1}
+  have hint_S {f : ℝ × ℝ → ℝ} {a b : ℝ} (hf : Measurable f)
+      (hsupp : ∀ᵐ p ∂(μ_b.prod μ_s), f p ∈ Icc a b) :
+      Integrable (S.indicator f) (μ_b.prod μ_s) :=
+    (Integrable.of_bound hf.aestronglyMeasurable (max |a| |b|)
+      (hsupp.mono fun _ hp => abs_le_max_of_mem_Icc hp)).indicator
+      (measurableSet_le measurable_snd measurable_fst)
+  have h1int := hint_S measurable_fst
+    ((Measure.quasiMeasurePreserving_fst (μ := μ_b) (ν := μ_s)).ae hb)
+  have h2int := hint_S measurable_snd
+    ((Measure.quasiMeasurePreserving_snd (μ := μ_b) (ν := μ_s)).ae hs)
+  have hslice {ν : Measure ℝ} [IsFiniteMeasure ν] {A : Set ℝ} (hA : MeasurableSet A) (c : ℝ) :
+      ∫ x, A.indicator (fun _ => c) x ∂ν = c * ν.real A := by
+    rw [integral_indicator hA, setIntegral_const, smul_eq_mul, mul_comm]
+  have h1eq : ∫ p, S.indicator Prod.fst p ∂(μ_b.prod μ_s) =
+      ∫ v_b, v_b * μ_s.real (Iic v_b) ∂μ_b := by
+    rw [integral_prod _ h1int]
+    exact integral_congr_ae (Filter.Eventually.of_forall fun _ => hslice measurableSet_Iic _)
+  have h2eq : ∫ p, S.indicator Prod.snd p ∂(μ_b.prod μ_s) =
+      ∫ v_s, v_s * μ_b.real (Ici v_s) ∂μ_s := by
+    rw [integral_prod_symm _ h2int]
+    exact integral_congr_ae (Filter.Eventually.of_forall fun _ => hslice measurableSet_Ici _)
+  have hb' : ∀ᵐ v ∂μ_b, v ∈ Icc L U :=
+    hb.mono fun _ h => ⟨(min_le_left _ _).trans h.1, h.2.trans (le_max_left _ _)⟩
+  have hs' : ∀ᵐ v ∂μ_s, v ∈ Icc L U :=
+    hs.mono fun _ h => ⟨(min_le_right _ _).trans h.1, h.2.trans (le_max_right _ _)⟩
+  have hFs_int : IntegrableOn (fun t => μ_s.real (Iic t)) (Ioc L U) :=
+    Integrable.of_bound (measurable_measureReal_Iic μ_s).aestronglyMeasurable (μ_s.real univ)
+      (Filter.Eventually.of_forall fun _ => by
+        rw [Real.norm_eq_abs, abs_of_nonneg measureReal_nonneg]
+        exact measureReal_mono (subset_univ _))
+  rw [← h1eq, ← h2eq, ← integral_sub h1int h2int,
+    integral_prod (f := fun p => S.indicator Prod.fst p - S.indicator Prod.snd p)
+      (h1int.sub h2int),
+    ← MeasureTheory.integral_intervalIntegral_eq_integral_measureReal_Ici_mul hb' hFs_int]
+  refine integral_congr_ae (hb'.mono fun v_b hv_b => ?_)
+  have hIic_inter (c : ℝ) : Iic v_b ∩ Ioc c U = Ioc c v_b :=
+    ext fun _ => ⟨fun ⟨h1, h2, _⟩ => ⟨h2, h1⟩, fun ⟨h1, h2⟩ => ⟨h2, h1, h2.trans hv_b.2⟩⟩
+  have hIic := MeasureTheory.integral_intervalIntegral_eq_integral_measureReal_Iic_mul hs'
+    (g := (Iic v_b).indicator 1)
+    ((integrableOn_const (hs := measure_Ioc_lt_top.ne)).indicator measurableSet_Iic)
+  have hR : ∫ t in Ioc L U, μ_s.real (Iic t) * (Iic v_b).indicator 1 t =
+      ∫ t in L..v_b, μ_s.real (Iic t) := by
+    have hfun : (fun t => μ_s.real (Iic t) * (Iic v_b).indicator 1 t) =
+        (Iic v_b).indicator (fun t => μ_s.real (Iic t)) :=
+      funext fun t => by by_cases ht : t ≤ v_b <;> simp [ht]
+    rw [hfun, integral_indicator measurableSet_Iic, Measure.restrict_restrict measurableSet_Iic,
+      hIic_inter L, intervalIntegral.integral_of_le hv_b.1]
+  dsimp only
+  rw [← hR, ← hIic]
+  refine integral_congr_ae (hs'.mono fun v_s hv_s => ?_)
+  dsimp only
+  rw [intervalIntegral.integral_of_le hv_s.2, integral_indicator_one measurableSet_Iic,
+    measureReal_def, Measure.restrict_apply measurableSet_Iic, hIic_inter v_s, Real.volume_Ioc]
+  by_cases hle : v_s ≤ v_b
+  · rw [ENNReal.toReal_ofReal (sub_nonneg.2 hle), indicator_of_mem hle, indicator_of_mem hle]
+  · rw [ENNReal.ofReal_of_nonpos (sub_nonpos.2 (le_of_not_ge hle)), ENNReal.toReal_zero,
+      indicator_of_notMem hle, indicator_of_notMem hle, sub_self]
+
 /-- Budget-surplus identity extending the display after Theorem 3 in
 [§5, p. 279][MyersonSatterthwaite1983] to atomless laws. For independent
 atomless laws supported on `[a_b, b_b]` and `[a_s, b_s]` with `max a_b a_s ≤ min b_b b_s`, every
@@ -430,119 +399,67 @@ theorem IsBIC.budget_surplus_eq_of_isExPostEfficient {M : Mechanism}
     ∫ p, (M.buyerPayment p.1 p.2 - M.sellerPayment p.1 p.2) ∂(μ_b.prod μ_s) +
       M.interimBuyerUtility μ_s a_b + M.interimSellerUtility μ_b b_s =
       - ∫ t in Ioc (max a_b a_s) (min b_b b_s), μ_b.real (Ici t) * μ_s.real (Iic t) := by
-  have hm_Fs : Measurable fun t => μ_s.real (Iic t) := measurable_measureReal_Iic μ_s
-  have hm_Fb : Measurable fun t => μ_b.real (Ici t) := measurable_measureReal_Ici μ_b
   have hFs_int : IntegrableOn (fun t => μ_s.real (Iic t)) (Ioc a_b b_b) :=
-    integrableOn_Ioc_of_unit hm_Fs (fun _ => measureReal_nonneg) (fun _ => measureReal_le_one)
-      a_b b_b
+    integrableOn_Ioc_of_unit (measurable_measureReal_Iic μ_s) (fun _ => measureReal_nonneg)
+      (fun _ => measureReal_le_one) a_b b_b
   have hFb_int : IntegrableOn (fun t => μ_b.real (Ici t)) (Ioc a_s b_s) :=
-    integrableOn_Ioc_of_unit hm_Fb (fun _ => measureReal_nonneg) (fun _ => measureReal_le_one)
-      a_s b_s
+    integrableOn_Ioc_of_unit (measurable_measureReal_Ici μ_b) (fun _ => measureReal_nonneg)
+      (fun _ => measureReal_le_one) a_s b_s
+  have hint_payment {ν : Measure ℝ} [IsProbabilityMeasure ν] {a b u s : ℝ}
+      {P f c d : ℝ → ℝ} (hsupp : ∀ᵐ v ∂ν, v ∈ Icc a b) (hf : Measurable f)
+      (h0 : ∀ t, 0 ≤ f t) (h1 : ∀ t, f t ≤ 1) (hc : AEMeasurable c ν) (hd : AEMeasurable d ν)
+      (hcd : ∀ᵐ v ∂ν, c v ∈ Icc a b ∧ d v ∈ Icc a b)
+      (hP : ∀ᵐ v ∂ν, P v = v * f v + s * u + s * ∫ t in c v..d v, f t) :
+      ∫ v, P v ∂ν = (∫ v, v * f v ∂ν) + s * u + s * ∫ v, (∫ t in c v..d v, f t) ∂ν := by
+    have hi1 : Integrable (fun v => v * f v) ν :=
+      Integrable.of_bound (measurable_id.mul hf).aestronglyMeasurable (max |a| |b|)
+        (hsupp.mono fun v hv => by
+          rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (h0 v)]
+          exact (mul_le_of_le_one_right (abs_nonneg _) (h1 v)).trans (abs_le_max_of_mem_Icc hv))
+    have hi2 : Integrable (fun v => ∫ t in c v..d v, f t) ν :=
+      MeasureTheory.integrable_intervalIntegral hc hd hcd (integrableOn_Ioc_of_unit hf h0 h1 a b)
+    rw [integral_congr_ae hP,
+      integral_add (f := fun v => v * f v + s * u) (hi1.add (integrable_const _)) (hi2.const_mul s),
+      integral_add hi1 (integrable_const _), integral_const, probReal_univ, one_smul,
+      integral_const_mul]
   -- Buyer expected payment: E[p_b] = E[v_b 1_{v_s ≤ v_b}] - U_b(a_b) - ∫_{a_b}^{b_b} (1-F_b) F_s
   have hEb : ∫ p, M.buyerPayment p.1 p.2 ∂(μ_b.prod μ_s) =
       (∫ v_b, v_b * μ_s.real (Iic v_b) ∂μ_b) - M.interimBuyerUtility μ_s a_b -
         ∫ t in Ioc a_b b_b, μ_b.real (Ici t) * μ_s.real (Iic t) := by
+    have hP := hint_payment (P := M.interimBuyerPayment μ_s) (s := -1)
+      (u := M.interimBuyerUtility μ_s a_b) (c := fun _ => a_b) (d := fun v => v) hb_supp
+      (measurable_measureReal_Iic μ_s) (fun _ => measureReal_nonneg) (fun _ => measureReal_le_one)
+      aemeasurable_const aemeasurable_id
+      (hb_supp.mono fun _ hv => ⟨⟨le_rfl, hv.1.trans hv.2⟩, hv⟩)
+      (hb_supp.mono fun v_b hv => by
+        have hu := hBIC.interimBuyerUtility_eq hv
+        rw [interimBuyerUtility, heff.interimBuyerTrade_eq v_b,
+          intervalIntegral.integral_congr fun t _ => heff.interimBuyerTrade_eq t] at hu
+        linarith)
+    rw [MeasureTheory.integral_intervalIntegral_eq_integral_measureReal_Ici_mul hb_supp hFs_int]
+      at hP
     rw [integral_prod (f := fun p : ℝ × ℝ => M.buyerPayment p.1 p.2) hpb]
-    have hPae : (fun v_b => M.interimBuyerPayment μ_s v_b) =ᵐ[μ_b]
-        fun v_b => (v_b * μ_s.real (Iic v_b) - M.interimBuyerUtility μ_s a_b) -
-          ∫ t in a_b..v_b, μ_s.real (Iic t) := by
-      filter_upwards [hb_supp] with v_b hv
-      have hu := hBIC.interimBuyerUtility_eq hv
-      rw [interimBuyerUtility, heff.interimBuyerTrade_eq v_b,
-        intervalIntegral.integral_congr fun t _ => heff.interimBuyerTrade_eq t] at hu
-      linarith
-    have hi1 : Integrable (fun v_b => v_b * μ_s.real (Iic v_b)) μ_b :=
-      Integrable.of_bound (measurable_id.mul hm_Fs).aestronglyMeasurable (max |a_b| |b_b|)
-        (hb_supp.mono fun v_b hv => by
-          rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg measureReal_nonneg]
-          exact (mul_le_of_le_one_right (abs_nonneg _) measureReal_le_one).trans
-            (abs_le_max_of_mem_Icc hv))
-    have hi2 : Integrable (fun v_b => ∫ t in a_b..v_b, μ_s.real (Iic t)) μ_b := by
-      refine Integrable.of_bound
-        (MeasureTheory.measurable_intervalIntegral (G := fun (_ : ℝ) t => μ_s.real (Iic t))
-          (hm_Fs.comp measurable_snd) measurable_const measurable_id).aestronglyMeasurable
-        (max (b_b - a_b) 0) ?_
-      filter_upwards [hb_supp] with v_b hv
-      refine (intervalIntegral.norm_integral_le_of_norm_le_const (C := 1) fun t _ => ?_).trans ?_
-      · simpa only [Real.norm_eq_abs, abs_of_nonneg measureReal_nonneg] using measureReal_le_one
-      · simpa only [one_mul, abs_of_nonneg (sub_nonneg.2 hv.1)] using
-          (sub_le_sub_right hv.2 a_b).trans (le_max_left _ _)
     change ∫ v_b, M.interimBuyerPayment μ_s v_b ∂μ_b = _
-    rw [integral_congr_ae hPae,
-      integral_sub (f := fun v_b => v_b * μ_s.real (Iic v_b) - M.interimBuyerUtility μ_s a_b)
-        (hi1.sub (integrable_const _)) hi2,
-      integral_sub hi1 (integrable_const _), integral_const, probReal_univ, one_smul,
-      integral_intervalIntegral_left_eq hb_supp hFs_int]
+    linarith
   -- Seller expected payment: E[p_s] = E[v_s 1_{v_s ≤ v_b}] + U_s(b_s) + ∫_{a_s}^{b_s} F_s (1-F_b)
   have hEs : ∫ p, M.sellerPayment p.1 p.2 ∂(μ_b.prod μ_s) =
       (∫ v_s, v_s * μ_b.real (Ici v_s) ∂μ_s) + M.interimSellerUtility μ_b b_s +
         ∫ t in Ioc a_s b_s, μ_b.real (Ici t) * μ_s.real (Iic t) := by
+    have hP := hint_payment (P := M.interimSellerPayment μ_b) (s := 1)
+      (u := M.interimSellerUtility μ_b b_s) (c := fun v => v) (d := fun _ => b_s) hs_supp
+      (measurable_measureReal_Ici μ_b) (fun _ => measureReal_nonneg) (fun _ => measureReal_le_one)
+      aemeasurable_id aemeasurable_const
+      (hs_supp.mono fun _ hv => ⟨hv, ⟨hv.1.trans hv.2, le_rfl⟩⟩)
+      (hs_supp.mono fun v_s hv => by
+        have hu := hBIC.interimSellerUtility_eq hv
+        rw [interimSellerUtility, heff.interimSellerTrade_eq v_s,
+          intervalIntegral.integral_congr fun t _ => heff.interimSellerTrade_eq t] at hu
+        linarith)
+    rw [MeasureTheory.integral_intervalIntegral_eq_integral_measureReal_Iic_mul hs_supp hFb_int,
+      setIntegral_congr_fun measurableSet_Ioc fun _ _ => mul_comm _ _] at hP
     rw [integral_prod_symm (f := fun p : ℝ × ℝ => M.sellerPayment p.1 p.2) hps]
-    have hPae : (fun v_s => M.interimSellerPayment μ_b v_s) =ᵐ[μ_s]
-        fun v_s => (v_s * μ_b.real (Ici v_s) + M.interimSellerUtility μ_b b_s) +
-          ∫ t in v_s..b_s, μ_b.real (Ici t) := by
-      filter_upwards [hs_supp] with v_s hv
-      have hu := hBIC.interimSellerUtility_eq hv
-      rw [interimSellerUtility, heff.interimSellerTrade_eq v_s,
-        intervalIntegral.integral_congr fun t _ => heff.interimSellerTrade_eq t] at hu
-      linarith
-    have hi1 : Integrable (fun v_s => v_s * μ_b.real (Ici v_s)) μ_s :=
-      Integrable.of_bound (measurable_id.mul hm_Fb).aestronglyMeasurable (max |a_s| |b_s|)
-        (hs_supp.mono fun v_s hv => by
-          rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg measureReal_nonneg]
-          exact (mul_le_of_le_one_right (abs_nonneg _) measureReal_le_one).trans
-            (abs_le_max_of_mem_Icc hv))
-    have hi2 : Integrable (fun v_s => ∫ t in v_s..b_s, μ_b.real (Ici t)) μ_s := by
-      refine Integrable.of_bound
-        (MeasureTheory.measurable_intervalIntegral (G := fun (_ : ℝ) t => μ_b.real (Ici t))
-          (hm_Fb.comp measurable_snd) measurable_id measurable_const).aestronglyMeasurable
-        (max (b_s - a_s) 0) ?_
-      filter_upwards [hs_supp] with v_s hv
-      refine (intervalIntegral.norm_integral_le_of_norm_le_const (C := 1) fun t _ => ?_).trans ?_
-      · simpa only [Real.norm_eq_abs, abs_of_nonneg measureReal_nonneg] using measureReal_le_one
-      · simpa only [one_mul, abs_of_nonneg (sub_nonneg.2 hv.2)] using
-          (sub_le_sub_left hv.1 b_s).trans (le_max_left _ _)
     change ∫ v_s, M.interimSellerPayment μ_b v_s ∂μ_s = _
-    rw [integral_congr_ae hPae,
-      integral_add (f := fun v_s => v_s * μ_b.real (Ici v_s) + M.interimSellerUtility μ_b b_s)
-        (hi1.add (integrable_const _)) hi2,
-      integral_add hi1 (integrable_const _), integral_const, probReal_univ, one_smul,
-      integral_intervalIntegral_right_eq hs_supp hFb_int]
-    exact congrArg (_ + ·) (setIntegral_congr_fun measurableSet_Ioc fun _ _ => mul_comm _ _)
-  -- Relate E[v_b 1_{v_s ≤ v_b}] - E[v_s 1_{v_s ≤ v_b}] to expected gains from trade
-  have hGFT : (∫ v_b, v_b * μ_s.real (Iic v_b) ∂μ_b) - (∫ v_s, v_s * μ_b.real (Ici v_s) ∂μ_s) =
-      ∫ t in Ioc (min a_b a_s) (max b_b b_s), μ_b.real (Ici t) * μ_s.real (Iic t) := by
-    have hsm : MeasurableSet {p : ℝ × ℝ | p.2 ≤ p.1} :=
-      measurableSet_le measurable_snd measurable_fst
-    have hint_ite {f : ℝ × ℝ → ℝ} {a b : ℝ} (hf : Measurable f)
-        (hsupp : ∀ᵐ p ∂(μ_b.prod μ_s), f p ∈ Icc a b) :
-        Integrable (fun p : ℝ × ℝ => if p.2 ≤ p.1 then f p else 0) (μ_b.prod μ_s) := by
-      refine Integrable.of_bound (Measurable.ite hsm hf measurable_const).aestronglyMeasurable
-        (max |a| |b|) (hsupp.mono fun p hp => ?_)
-      split_ifs
-      · simpa only [Real.norm_eq_abs] using abs_le_max_of_mem_Icc hp
-      · simp only [norm_zero, le_max_iff, abs_nonneg, or_self]
-    have h1int := hint_ite measurable_fst
-      ((Measure.quasiMeasurePreserving_fst (μ := μ_b) (ν := μ_s)).ae hb_supp)
-    have h2int := hint_ite measurable_snd
-      ((Measure.quasiMeasurePreserving_snd (μ := μ_b) (ν := μ_s)).ae hs_supp)
-    have h1eq : ∫ p : ℝ × ℝ, (if p.2 ≤ p.1 then p.1 else 0) ∂(μ_b.prod μ_s) =
-        ∫ v_b, v_b * μ_s.real (Iic v_b) ∂μ_b := by
-      have hind (v_b : ℝ) : (fun v_s => if v_s ≤ v_b then v_b else 0) =
-          (Iic v_b).indicator (fun _ => v_b) := funext fun _ => by simp [indicator_apply]
-      simp only [integral_prod _ h1int, hind, integral_indicator measurableSet_Iic,
-        setIntegral_const, smul_eq_mul, mul_comm]
-    have h2eq : ∫ p : ℝ × ℝ, (if p.2 ≤ p.1 then p.2 else 0) ∂(μ_b.prod μ_s) =
-        ∫ v_s, v_s * μ_b.real (Ici v_s) ∂μ_s := by
-      have hind (v_s : ℝ) : (fun v_b => if v_s ≤ v_b then v_s else 0) =
-          (Ici v_s).indicator (fun _ => v_s) := funext fun _ => by simp [indicator_apply]
-      simp only [integral_prod_symm _ h2int, hind, integral_indicator measurableSet_Ici,
-        setIntegral_const, smul_eq_mul, mul_comm]
-    rw [← h1eq, ← h2eq, ← integral_sub h1int h2int]
-    have hsub : (fun p : ℝ × ℝ => (if p.2 ≤ p.1 then p.1 else 0) -
-        (if p.2 ≤ p.1 then p.2 else 0)) = fun p => if p.2 ≤ p.1 then p.1 - p.2 else 0 :=
-      funext fun p => by split_ifs <;> ring
-    rw [hsub, integral_gains_from_trade hb_supp hs_supp]
+    linarith
   -- Combine the three integrals over Ioc (min a_b a_s) (max b_b b_s)
   set L := min a_b a_s
   set U := max b_b b_s
@@ -552,42 +469,6 @@ theorem IsBIC.budget_surplus_eq_of_isExPostEfficient {M : Mechanism}
       ∫ t in Ioc c d, g t = ∫ t in Ioc L U, (Ioc c d).indicator g t := by
     rw [integral_indicator measurableSet_Ioc, Measure.restrict_restrict measurableSet_Ioc,
       inter_eq_left.2 hsub]
-  have hpt : ∀ t ∈ Ioc L U,
-      g t - (Ioc a_b b_b).indicator g t - (Ioc a_s b_s).indicator g t =
-        - (Ioc (max a_b a_s) (min b_b b_s)).indicator g t := by
-    intro t _
-    by_cases hta : t ≤ a_s
-    · have h0 : μ_s (Iic t) = 0 :=
-        measure_mono_null (fun v hv => lt_or_eq_of_le (hv.trans hta))
-          (measure_union_null (measure_mono_null (s := Iio a_s) (t := {v | v ∉ Icc a_s b_s})
-            (fun v hv hv' => not_lt.2 hv'.1 hv) (ae_iff.1 hs_supp)) (measure_singleton a_s))
-      simp only [g, indicator_apply, measureReal_def, h0, ENNReal.toReal_zero, mul_zero,
-        ite_self, sub_zero, neg_zero]
-    · push Not at hta
-      by_cases htb : b_b < t
-      · have h0 : μ_b (Ici t) = 0 :=
-          measure_mono_null (t := {v | v ∉ Icc a_b b_b})
-            (fun v (hv : t ≤ v) hv' => not_lt.2 hv'.2 (htb.trans_le hv)) (ae_iff.1 hb_supp)
-        simp only [g, indicator_apply, measureReal_def, h0, ENNReal.toReal_zero, zero_mul,
-          ite_self, sub_zero, neg_zero]
-      · push Not at htb
-        by_cases h1 : a_b < t <;> by_cases h2 : t ≤ b_s
-        · rw [indicator_of_mem (s := Ioc a_b b_b) ⟨h1, htb⟩,
-            indicator_of_mem (s := Ioc a_s b_s) ⟨hta, h2⟩,
-            indicator_of_mem (s := Ioc (max a_b a_s) (min b_b b_s)) ⟨max_lt h1 hta, le_min htb h2⟩]
-          ring
-        · rw [indicator_of_mem (s := Ioc a_b b_b) ⟨h1, htb⟩,
-            indicator_of_notMem (s := Ioc a_s b_s) fun h => h2 h.2,
-            indicator_of_notMem (s := Ioc (max a_b a_s) (min b_b b_s))
-              fun h => h2 (h.2.trans (min_le_right _ _))]
-          ring
-        · rw [indicator_of_notMem (s := Ioc a_b b_b) fun h => h1 h.1,
-            indicator_of_mem (s := Ioc a_s b_s) ⟨hta, h2⟩,
-            indicator_of_notMem (s := Ioc (max a_b a_s) (min b_b b_s))
-              fun h => h1 ((le_max_left _ _).trans_lt h.1)]
-          ring
-        · linarith [(le_max_left a_b a_s).trans (hover.trans (min_le_right b_b b_s)),
-            not_lt.mp h1, not_le.mp h2]
   have hcomb : (∫ t in Ioc L U, g t) - (∫ t in Ioc a_b b_b, g t) - (∫ t in Ioc a_s b_s, g t) =
       - ∫ t in Ioc (max a_b a_s) (min b_b b_s), g t := by
     rw [hI (Ioc_subset_Ioc (min_le_left a_b a_s) (le_max_left b_b b_s)),
@@ -598,10 +479,32 @@ theorem IsBIC.budget_surplus_eq_of_isExPostEfficient {M : Mechanism}
       ← integral_sub (f := fun t => g t - (Ioc a_b b_b).indicator g t)
         (hg_int.sub (hg_int.indicator measurableSet_Ioc))
         (hg_int.indicator measurableSet_Ioc), ← integral_neg]
-    exact setIntegral_congr_fun measurableSet_Ioc hpt
+    refine setIntegral_congr_fun measurableSet_Ioc fun t _ => ?_
+    by_cases hgt : t ∈ Ioc a_s b_b
+    · have hmem : t ∈ Ioc a_b b_b ∨ t ∈ Ioc a_s b_s :=
+        (lt_or_ge a_b t).imp (fun h => ⟨h, hgt.2⟩)
+          (fun h => ⟨hgt.1, h.trans ((le_max_left _ _).trans (hover.trans (min_le_right _ _)))⟩)
+      rw [← Ioc_inter_Ioc]
+      simp only [indicator_apply, mem_inter_iff]
+      rcases hmem with h1 | h2
+      · by_cases h2 : t ∈ Ioc a_s b_s <;> simp [h1, h2]
+      · by_cases h1 : t ∈ Ioc a_b b_b <;> simp [h1, h2]
+    · have hg0 : g t = 0 := by
+        rcases not_and_or.1 hgt with hta | htb
+        · have h0 : μ_s (Iic t) = 0 :=
+            measure_mono_null (fun v hv => lt_or_eq_of_le (hv.trans (not_lt.1 hta)))
+              (measure_union_null (measure_mono_null (s := Iio a_s) (t := {v | v ∉ Icc a_s b_s})
+                (fun v hv hv' => not_lt.2 hv'.1 hv) (ae_iff.1 hs_supp)) (measure_singleton a_s))
+          simp only [g, measureReal_def, h0, ENNReal.toReal_zero, mul_zero]
+        · have h0 : μ_b (Ici t) = 0 :=
+            measure_mono_null (t := {v | v ∉ Icc a_b b_b})
+              (fun v (hv : t ≤ v) hv' => not_lt.2 hv'.2 ((not_le.1 htb).trans_le hv))
+              (ae_iff.1 hb_supp)
+          simp only [g, measureReal_def, h0, ENNReal.toReal_zero, zero_mul]
+      simp only [indicator_apply, hg0, ite_self, sub_zero, neg_zero]
   rw [integral_sub (f := fun p : ℝ × ℝ => M.buyerPayment p.1 p.2)
     (g := fun p : ℝ × ℝ => M.sellerPayment p.1 p.2) hpb hps, hEb, hEs]
-  linarith [hGFT, hcomb]
+  linarith [integral_gains_from_trade hb_supp hs_supp, hcomb]
 
 /-- The budget-surplus identity forces a strict expected deficit for every BIC, interim IR,
 ex-post efficient bilateral trade mechanism with integrable payments when the independent buyer

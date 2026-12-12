@@ -119,22 +119,17 @@ theorem inputPrefix_exec {r k w : ℕ} (frontier ptr : Fin r) (src : Fin k → F
     simpa [x₂, x₁, x] using
       ExecWithin.load (B := .exact) (w := w) (x := x₁) (d := frontier) (a := ptr)
   have e₃ : ExecWithin (B := .exact) w (.op (.const ptr 1)) x₂ x₃ 1 :=
-    ExecWithin.const (hw.of_le (by omega))
+    ExecWithin.const (by fits)
   have e₄ : ExecWithin w (.op (.exactBin .add frontier frontier ptr)) x₃ x₄ 1 :=
     ExecWithin.op (by
       simp [Op.eval_exactBin, BinOp.evalExact, x₄, x₃, x₂, hp.symm, Data.put_of_fits hw])
-  obtain ⟨y, ey, hm, ho, hframe⟩ := inputLoads_exec ptr src 0 x₄ hi hd fun _ => hw.of_le (by omega)
+  obtain ⟨y, ey, hm, ho, hframe⟩ := inputLoads_exec (w := w) ptr src 0 x₄ hi hd fun _ => by fits
   have he : ExecWithin w (inputPrefix frontier ptr src) x y (2 * k + 5) :=
     (e₁.seq (e₂.seq (e₃.seq (e₄.seq ey)))).mono (by omega)
   refine ⟨y, he, he.bounded (Data.Bounded.init hin),
-    Memory.State.ext hm (by
-      change y.regs frontier = _
-      rw [hframe frontier hp.symm hf]
-      simp [x₄, Memory.State.init]),
+    Memory.State.ext hm ((hframe frontier hp.symm hf).trans (by simp [x₄, Memory.State.init])),
     fun i => by simpa [x₄, x₃, x₂, x₁, x] using ho i,
-    fun j hj hptr hs => ?_⟩
-  rw [hframe j hptr hs]
-  simp [x₄, x₃, x₂, x₁, x, hj, hptr]
+    fun j hj hptr hs => (hframe j hptr hs).trans (by simp [x₄, x₃, x₂, x₁, x, hj, hptr])⟩
 
 end Cslib.WordRAM.Realization
 

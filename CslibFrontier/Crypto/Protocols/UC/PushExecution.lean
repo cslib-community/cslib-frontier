@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SSP.Basic
 public import CslibFrontier.Crypto.Protocols.UC.Reactive
 public import CslibFrontier.Languages.Probabilistic.Iteration
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 
 /-!
@@ -176,9 +177,8 @@ theorem runFrom_iterate_step_succ_of_not_mem_halted (S : PushSystem m Msg) (κ f
       (((S.node κ ts.target).handle ts.delivery).run (s ts.target)) >>= fun x =>
         (SSP.parFin (S.node κ)).runFrom (OracleComp.iterate f (step S) (ts.next S x.1))
           (Function.update s ts.target x.2) := by
-  rw [OracleComp.iterate_succ_bind, step_of_not_mem_halted S ho hh, bind_assoc]
-  simp only [pure_bind, Machine.runFrom_bind, Machine.runFrom_query, SSP.parFin_handle,
-    bind_map_left]
+  rw [OracleComp.iterate_succ_bind, step_of_not_mem_halted S ho hh]
+  uc_norm [SSP.parFin_handle]
 
 /-- Library infrastructure (no cited result): when `ts.target`'s handler on `ts.delivery`
 deterministically returns `(out, v)`, one active scheduler step against `SSP.parFin` continues
@@ -227,8 +227,7 @@ theorem eval_pushRun (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel : �
           Machine.closeProgram
             ((SSP.parFin (S.node κ)).runFrom
               (OracleComp.iterate fuel (step S) (TokenState.initialFor S.initial z)) s₀)).eval := by
-  rw [pushRun, ProbComp.eval_map, Machine.eval_run_eq_bind_closeEval, PMF.map_bind]
-  simp only [Machine.closeEval, ← ProbComp.eval_map, Functor.map_map, Function.comp_def]
+  uc_norm [pushRun, Machine.eval_run_eq_bind_closeEval, Machine.closeEval]
 
 /-- Library infrastructure (no cited result): when every node of `S` at security parameter `κ`
 initializes deterministically to `s₀ j`, `pushRun` runs directly from the joint state `s₀`. -/
@@ -247,9 +246,6 @@ theorem eval_pushRun_of_init_pure (S : PushSystem m Msg) (κ : ℕ) (z : List Bo
 (node initial states are sampled and discarded). -/
 theorem eval_pushRun_zero (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) :
     (pushRun S κ z 0).eval = PMF.pure none := by
-  simp only [eval_pushRun, OracleComp.iterate_zero, Machine.runFrom_pure,
-    Machine.closeProgram_pure, map_pure, Function.comp_apply, TokenState.initialFor,
-    ProbComp.eval_pure]
-  exact PMF.bind_const _ _
+  uc_norm [eval_pushRun, OracleComp.iterate_zero, TokenState.initialFor, PMF.bind_const]
 
 end Cslib.Crypto.Protocols.UC.Push

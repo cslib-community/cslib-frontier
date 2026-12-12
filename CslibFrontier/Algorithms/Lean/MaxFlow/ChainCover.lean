@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Dilworth
 public import CslibFrontier.Algorithms.Lean.MaxFlow.HopcroftKarp
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Minimum chain cover by Hopcroft–Karp
@@ -212,13 +213,6 @@ private theorem mem_filter_pairs {M : Finset (Fin n × Fin n)} {p : Fin n × Fin
   obtain ⟨i, j⟩ := p
   simp
 
-private theorem length_filter_pairs (M : Finset (Fin n × Fin n)) :
-    ((List.finRange n ×ˢ List.finRange n).filter (· ∈ M)).length = M.card := by
-  rw [← List.toFinset_card_of_nodup (nodup_filter_pairs M)]
-  congr 1
-  ext p
-  rw [List.mem_toFinset, mem_filter_pairs]
-
 private theorem minChainCover_eq [LT α] [DecidableLT α] (e : Fin n ≃ α) :
     minChainCover e =
       ⟨chainLabels (hopcroftKarpDense (enumLtGraph e)).matching
@@ -270,7 +264,8 @@ theorem minChainCover_correct (e : Fin n ≃ α) :
   set lab := ChainCoverOutput.label e ⟨chainLabels M (List.finRange n ×ˢ List.finRange n)
       (Vector.ofFn id), C.uncovered, M⟩
   have hcardα : Fintype.card α = n := (Fintype.card_congr e.symm).trans (Fintype.card_fin n)
-  have hLlen : L.length = M.card := by rw [List.length_map, length_filter_pairs]
+  have hLlen : L.length = M.card := by
+    rw [List.length_map, (nodup_filter_pairs M).length_eq_card_of_mem_iff fun _ => mem_filter_pairs]
   have hrange : (Finset.univ.image lab) = Finset.univ.image (vget (chainLabels M
       (List.finRange n ×ˢ List.finRange n) (Vector.ofFn id))) := by
     ext c

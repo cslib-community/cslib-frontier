@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Protocols.UC.Composition
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
+public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Foundations.Data.ZMod.Basic
 
 /-!
@@ -59,8 +61,12 @@ word-model certificates of `crsCommitSim` are in
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.CRSTriple`, `Cslib.Crypto.Protocols.UC.CRSCommitMsg`,
-  `Cslib.Crypto.Protocols.UC.CRSOpenMsg`, `Cslib.Crypto.Protocols.UC.CRSReceiverState`,
+* `Cslib.Crypto.Protocols.UC.CRSTriple`, `Cslib.Crypto.Protocols.UC.clampCRS`,
+  `Cslib.Crypto.Protocols.UC.crsOfExponents`: shared dual-mode CRS primitives re-exported from
+  `CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS` (with
+  `Cslib.Crypto.Protocols.UC.clampCRS_crsOfExponents`).
+* `Cslib.Crypto.Protocols.UC.CRSCommitMsg`, `Cslib.Crypto.Protocols.UC.CRSOpenMsg`,
+  `Cslib.Crypto.Protocols.UC.CRSReceiverState`,
   `Cslib.Crypto.Protocols.UC.crsSample`, `Cslib.Crypto.Protocols.UC.dualModeCommit`,
   `Cslib.Crypto.Protocols.UC.dualModeVerify`, `Cslib.Crypto.Protocols.UC.dualModeExtract`:
   Dual-Mode DDH commitment records and primitives.
@@ -101,16 +107,6 @@ open Cslib.Crypto
 
 /-! ### Types, length bounds, CRS sampler, and Dual-Mode DDH primitives -/
 
-/-- Word encoding of a Dual-Mode DDH CRS triple `(h, u, v)`. -/
-structure CRSTriple : Type where
-  /-- Encoded group element `h = x • g`. -/
-  h : List Bool
-  /-- Encoded group element `u = s • g`. -/
-  u : List Bool
-  /-- Encoded group element `v = t • g`. -/
-  v : List Bool
-  deriving DecidableEq, Repr
-
 /-- Word encoding of a Dual-Mode DDH commitment `(c₁, c₂)`. -/
 structure CRSCommitMsg : Type where
   /-- First commitment component `c₁ = r • g + b • u`. -/
@@ -150,31 +146,6 @@ abbrev CRSCommitFullNetQ : Type := CRSCommitNetQ ⊕ RoutedNetQ 2 Unit Unit
 /-- Full network replies of `crsCommitProtocol` (commitment channel plus routed `fcrs` port). -/
 abbrev CRSCommitFullNetR : Type := CRSCommitNetR ⊕ RoutedNetR CRSTriple CRSTriple
 
-/-- Uniform polynomial upper bound on `(F.encode desc x).length` extracted from
-`PrimeOrderGroupFamily.exists_length_encode_le`. -/
-noncomputable def elemLenBound (F : PrimeOrderGroupFamily) (desc : F.Desc) : ℕ :=
-  let c := F.exists_length_encode_le.choose
-  let k := F.exists_length_encode_le.choose_spec.choose
-  c * ((F.encDesc desc).length + 1) ^ k
-
-/-- Every encoded group element has length at most `elemLenBound F desc`. -/
-theorem length_encode_le_elemLenBound (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (x : F.Carrier desc) : (F.encode desc x).length ≤ elemLenBound F desc :=
-  F.exists_length_encode_le.choose_spec.choose_spec desc x
-
-/-- Clamp a bitstring to `[]` if its length exceeds `bound`. -/
-def clampWord (bound : ℕ) (w : List Bool) : List Bool :=
-  if w.length ≤ bound then w else []
-
-/-- Clamping is the identity on words of length at most `bound`. -/
-theorem clampWord_of_le {bound : ℕ} {w : List Bool} (h : w.length ≤ bound) :
-    clampWord bound w = w := by
-  simp only [clampWord, h, ↓reduceIte]
-
-/-- Clamp each component of a `CRSTriple` to length at most `bound`. -/
-def clampCRS (bound : ℕ) (crs : CRSTriple) : CRSTriple :=
-  { h := clampWord bound crs.h, u := clampWord bound crs.u, v := clampWord bound crs.v }
-
 /-- Real-mode CRS sampler: draws `x, s, t ← F.sampleExp κ (d κ)` and publishes
 `{ h := encode (x • g), u := encode (s • g), v := encode (t • g) }`. -/
 noncomputable def crsSample (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) :
@@ -208,19 +179,6 @@ def dualModeExtract (F : PrimeOrderGroupFamily) (desc : F.Desc)
   else if c.c₂ == F.add (desc, xC1, wDelta) then some true
   else none
 
-/-- Canonical group-element CRS triple for exponents `x, s, t : ZMod (F.order desc)`. -/
-def crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (x s t : ZMod (F.order desc)) : CRSTriple :=
-  let g := F.generator desc
-  { h := F.encode desc (x • g), u := F.encode desc (s • g), v := F.encode desc (t • g) }
-
-/-- Clamping is the identity on every canonical exponent-generated CRS triple. -/
-theorem clampCRS_crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (x s t : ZMod (F.order desc)) :
-    clampCRS (elemLenBound F desc) (crsOfExponents F desc x s t) =
-      crsOfExponents F desc x s t := by
-  simp only [clampCRS, crsOfExponents, clampWord_of_le (length_encode_le_elemLenBound F desc _)]
-
 /-- Explicit group-element form of `dualModeCommit` on a canonical CRS triple. -/
 theorem dualModeCommit_crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x s t : ZMod (F.order desc)) (b : Bool) (r : ℕ) :
@@ -235,11 +193,11 @@ theorem dualModeCommit_crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc
 /-- Both components of a commitment under a canonical CRS triple fit within `elemLenBound`. -/
 theorem length_dualModeCommit_le (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x s t : ZMod (F.order desc)) (b : Bool) (r : ℕ) :
-    (dualModeCommit F desc (crsOfExponents F desc x s t) b r).c₁.length ≤ elemLenBound F desc ∧
+    (dualModeCommit F desc (crsOfExponents F desc x s t) b r).c₁.length ≤ F.elemLenBound desc ∧
       (dualModeCommit F desc (crsOfExponents F desc x s t) b r).c₂.length ≤
-        elemLenBound F desc := by
+        F.elemLenBound desc := by
   rw [dualModeCommit_crsOfExponents]
-  cases b <;> exact ⟨length_encode_le_elemLenBound F desc _, length_encode_le_elemLenBound F desc _⟩
+  cases b <;> exact ⟨F.length_encode_le_elemLenBound desc _, F.length_encode_le_elemLenBound desc _⟩
 
 /-- Algebraic completeness: every canonical commitment with `r < F.order desc` verifies. -/
 theorem dualModeVerify_dualModeCommit (F : PrimeOrderGroupFamily) (desc : F.Desc)
@@ -326,7 +284,7 @@ noncomputable def crsCommitHybridAt (F : PrimeOrderGroupFamily) (desc : F.Desc)
           | some crs =>
             let r ← ProbOracleComp.sample (F.sampleExp κ desc)
             let r' := r % F.order desc
-            let c := dualModeCommit F desc (clampCRS (elemLenBound F desc) crs) b r'
+            let c := dualModeCommit F desc (clampCRS (F.elemLenBound desc) crs) b r'
             return (none, (.committed c { bit := b, rand := r' }, st.2))
           | none => return (none, st)
         | .openCom, .committed c o => pure (none, (.opened c o, st.2))
@@ -369,7 +327,7 @@ noncomputable def crsCommitHybridAt (F : PrimeOrderGroupFamily) (desc : F.Desc)
           let crs? ← ProbOracleComp.query (spec := partySpec 2 Unit CRSTriple) (1, ())
           match crs? with
           | some crs =>
-            if dualModeVerify F desc (clampCRS (elemLenBound F desc) crs) c o then
+            if dualModeVerify F desc (clampCRS (F.elemLenBound desc) crs) c o then
               pure (.ack, (st.1, .opened o.bit))
             else pure (.ack, st)
           | none => pure (.ack, st)
@@ -483,7 +441,7 @@ noncomputable def crsCommitSimWith (F : PrimeOrderGroupFamily) (desc : F.Desc)
                wDelta := [] }
   handle qIn stRaw :=
     let q := F.order desc
-    let B := elemLenBound F desc
+    let B := F.elemLenBound desc
     let wg := F.encode desc (F.generator desc)
     let st := sanitizeSimState B q stRaw
     let crs : CRSTriple := { h := st.wh, u := st.wu, v := st.wv }
@@ -598,7 +556,7 @@ noncomputable def crsCommitSim (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) 
 /-- Parameterized fixed-CRS execution machine with fixed word triple `crs : CRSTriple` and
 arbitrary exponent sampler `sampleR`.
 
-Every activation clamps `crs` with `clampCRS (elemLenBound F desc)` and clamps commitment/opening
+Every activation clamps `crs` with `clampCRS (F.elemLenBound desc)` and clamps commitment/opening
 replies. The word-model certificate of `fixedCRSRun` rests on these length guards (#8377); the
 clamping is not a certificate itself. Consequently, on a `crs` with an overlength component, the
 CRS backdoor and corrupted-party CRS routes return the *clamped* triple rather than the stored
@@ -616,7 +574,7 @@ noncomputable def fixedCRSMachineWith (F : PrimeOrderGroupFamily) (desc : F.Desc
   State := CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState
   init := pure (.idle, .waiting)
   handle q st :=
-    let B := elemLenBound F desc
+    let B := F.elemLenBound desc
     let qOrd := F.order desc
     let crs' := clampCRS B crs
     match q with

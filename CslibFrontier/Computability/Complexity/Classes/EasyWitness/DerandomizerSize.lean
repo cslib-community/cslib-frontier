@@ -10,16 +10,12 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.Derandomizer
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEVerifier
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.SeedBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGeneratorListPolyTime
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.SuccPow
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The exponential-time derandomizing language is in `NE`
@@ -59,12 +55,7 @@ namespace Cslib.Complexity.EasyWitness
 
 /-- The padding test is computable in polynomial time. -/
 theorem computableInPolyTime_isPadded (D : ℕ) :
-    ComputableInPolyTime (isPadded D) encBits encBool :=
-  ComputableInPolyTime.unary_decide_eq
-    (ComputableInPolyTime.length_bits.comp ComputableInPolyTime.dropDelimited)
-    ((ComputableInPolyTime.unary_pow D).comp (ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.length_bits.comp ComputableInPolyTime.undelimit)
-      (ComputableInPolyTime.const 1)))
+    ComputableInPolyTime (isPadded D) encBits encBool := by polytime [isPadded]
 
 /-- **The exponential-time derandomizer.** Let `V` be a verifier of a language in `NE`, with
 witnesses of length `ℓ = V.witnessLen`, and `U` a Merlin–Arthur verifier with proofs of length `q`
@@ -91,11 +82,6 @@ variable (V : NEVerifier) (q p S : Polynomial ℕ) (U : List Bool × List Bool �
 
 /-! ### Polynomial time -/
 
-/-- The length of `|z|`, in unary, is computable in polynomial time. -/
-private theorem computableInPolyTime_length_dropDelimited :
-    ComputableInPolyTime (fun w : List Bool => (dropDelimited w).length) encBits encUnary :=
-  ComputableInPolyTime.length_bits.comp ComputableInPolyTime.dropDelimited
-
 /-- The number of input bits of the tables is computable in unary in polynomial time. -/
 private theorem computableInPolyTime_tableBits :
     ComputableInPolyTime (derandomizer V q p S U).tableBits encBits encUnary :=
@@ -105,18 +91,13 @@ private theorem computableInPolyTime_tableBits :
 /-- The proof length is computable in polynomial time, in binary. -/
 private theorem computableInPolyTime_proofLen :
     ComputableInPolyTime (derandomizer V q p S U).proofLen encBits encNat :=
-  ComputableInPolyTime.unary_to_binary.comp ((ComputableInPolyTime.unary_eval q).comp
-    computableInPolyTime_length_dropDelimited)
+  ComputableInPolyTime.unary_to_binary.comp (by polytime [derandomizer])
 
 /-- Arthur's test is polynomial-time when the Merlin–Arthur verifier is. -/
 private theorem computableInPolyTime_test (hU : ComputableInPolyTime U encWordCert encBool) :
     ComputableInPolyTime (fun a : List Bool × List Bool × List Bool =>
       (derandomizer V q p S U).test a.1 a.2.1 a.2.2) (encProd encBits (encProd encBits encBits))
-      encBool :=
-  hU.comp ((ComputableInPolyTime.dropDelimited.comp (ComputableInPolyTime.fst _ _)).prod
-    (ComputableInPolyTime.bitsAppend
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))))
+      encBool := by polytime [derandomizer]
 
 /-- The generator, on the instance padded by a unary number: polynomial-time in the instance, the
 certificate, the padding and the seed. -/
@@ -124,27 +105,16 @@ private theorem computableInPolyTime_generator :
     ComputableInPolyTime
       (fun r : ((List Bool × List Bool) × ℕ) × List Bool =>
         (derandomizer V q p S U).generator r.1.1.1 r.1.1.2 r.2)
-      (encProd (encProd encWordCert encUnary) encBits) encBits := by
-  have hw : ComputableInPolyTime (fun r : ((List Bool × List Bool) × ℕ) × List Bool => r.1.1.1)
       (encProd (encProd encWordCert encUnary) encBits) encBits :=
-    (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.fst _ _).comp
-      (ComputableInPolyTime.fst _ _))
-  have hc : ComputableInPolyTime (fun r : ((List Bool × List Bool) × ℕ) × List Bool => r.1.1.2)
-      (encProd (encProd encWordCert encUnary) encBits) encBits :=
-    (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.fst _ _).comp
-      (ComputableInPolyTime.fst _ _))
-  have hz := computableInPolyTime_length_dropDelimited.comp hw
-  exact computableInPolyTime_tableGeneratorList
-    ((ComputableInPolyTime.unary_eval S).comp hz) ((ComputableInPolyTime.unary_eval p).comp hz)
-    (ComputableInPolyTime.bitsDropWithInput hc ((ComputableInPolyTime.unary_eval q).comp hz))
-    (ComputableInPolyTime.snd _ _)
+  computableInPolyTime_tableGeneratorList
+    (by polytime [derandomizer]) (by polytime [derandomizer])
+    (by polytime [derandomizer, TableDerandomizer.table]) (by polytime)
 
 /-- The number of seed bits is computable in unary in polynomial time. -/
 private theorem computableInPolyTime_seedBits :
     ComputableInPolyTime (derandomizer V q p S U).seedBits encBits encUnary :=
   computableInPolyTime_tableSeedLength (computableInPolyTime_tableBits V q p S U)
-    ((ComputableInPolyTime.unary_eval S).comp computableInPolyTime_length_dropDelimited)
-    ((ComputableInPolyTime.unary_eval p).comp computableInPolyTime_length_dropDelimited)
+    (by polytime) (by polytime)
 
 /-! ### Bounds -/
 

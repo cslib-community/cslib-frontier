@@ -79,16 +79,9 @@ private theorem thm_noacc_periodic (R : Type) [CommRing R] [Finite R] :
   have hinj : ∀ i j, f i = f j → red i = red j := by
     intro i j hij
     simp only [red, hij]
-  have hbdd : (Set.range red).Finite := by
-    have : Set.range red ⊆ (fun g : R → R => if h : ∃ i, f i = g then red h.choose else 0) ''
-        Set.range f := by
-      rintro _ ⟨i, rfl⟩
-      refine ⟨f i, ⟨i, rfl⟩, ?_⟩
-      have h : ∃ j, f j = f i := ⟨i, rfl⟩
-      change (if h : ∃ j, f j = f i then red h.choose else 0) = red i
-      rw [dite_eq_left h]
-      exact hinj _ _ h.choose_spec
-    exact (hfin.image _).subset this
+  have hbdd : (Set.range red).Finite := (hfin.image (Function.extend f red 0)).subset <| by
+    rintro _ ⟨i, rfl⟩
+    exact ⟨f i, ⟨i, rfl⟩, Function.FactorsThrough.extend_apply (fun _ _ => hinj _ _) _ i⟩
   obtain ⟨M, hM⟩ := hbdd.bddAbove
   refine ⟨M + 1, red, fun i => Nat.lt_succ_of_le (hM ⟨i, rfl⟩), fun c i => congrFun (hred i) c⟩
 

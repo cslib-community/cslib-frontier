@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RatPoly
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Topology.Algebra.Polynomial
 import Mathlib.Topology.Order.IntermediateValue
 
@@ -225,8 +226,7 @@ private theorem eval_pos_of_nonnegIcc {a b : ℚ} (h : nonnegIcc cs a b = true) 
       exact Finset.notMem_empty y (hcard ▸ hy_mem)
   refine pos_of_no_root ordConnected_Ioo (m := (((a + b) / 2 : ℚ) : ℝ)) ?_ ⟨hax, hxb⟩
     (by rw [eval_ratCast]; exact_mod_cast hmid) hroot
-  push_cast
-  constructor <;> linarith
+  constructor <;> cast_linarith only [hax, hxb]
 
 private theorem eval_nonneg_of_nonnegIcc {a b : ℚ} (h : nonnegIcc cs a b = true) {x : ℝ}
     (hax : (a : ℝ) ≤ x) (hxb : x ≤ b) : 0 ≤ (realPoly cs).eval x := by
@@ -259,10 +259,8 @@ theorem eval_ne_zero_of_rootFreeOn {a : ℚ} {hi : Option ℚ} (h : rootFreeOn c
         simp only [rootFreeOn, rootFreeIcc, Bool.and_eq_true, bne_iff_ne] at h
         exact h.1.1.2
       intro hx
-      have := le_of_isRoot (ne_zero_of_eval_ne_zero ha) hx
-      have hb : ((cauchyBoundNat cs : ℚ) : ℝ) ≤ (b : ℝ) := by exact_mod_cast le_max_right _ _
-      push_cast at hb
-      linarith [not_le.1 hxb]
+      have hb : (cauchyBoundNat cs : ℚ) ≤ b := le_max_right _ _
+      cast_linarith only [le_of_isRoot (ne_zero_of_eval_ne_zero ha) hx, hb, not_le.1 hxb]
 
 /-- The interval `[a, b]`, or `[a, ∞)`, is order-connected. -/
 private theorem ordConnected_bandSet (a : ℚ) (hi : Option ℚ) : (bandSet a hi).OrdConnected :=
@@ -299,9 +297,8 @@ theorem eval_pos_of_nonnegOn {a : ℚ} {hi : Option ℚ} (h : nonnegOn cs a hi =
     · have hP := ne_zero_of_eval_ne_zero hb.ne'
       refine pos_of_no_root (s := Ici (b : ℝ)) ordConnected_Ici (m := (b : ℝ)) le_rfl hxb
         (by rw [eval_ratCast]; exact_mod_cast hb) fun y hy hy0 => ?_
-      have hB : ((cauchyBoundNat cs : ℚ) : ℝ) ≤ (b : ℝ) := by exact_mod_cast le_max_right _ _
-      push_cast at hB
-      linarith [le_of_isRoot hP hy0, mem_Ici.1 hy]
+      have hB : (cauchyBoundNat cs : ℚ) ≤ b := le_max_right _ _
+      cast_linarith only [le_of_isRoot hP hy0, mem_Ici.1 hy, hB]
 
 /-- **Soundness of `negIcc`.** An accepted check proves that the real polynomial is negative on
 `[a, b]`. -/
@@ -331,9 +328,9 @@ theorem eval_nonneg_of_nonnegOn {a : ℚ} {hi : Option ℚ} (h : nonnegOn cs a h
       exact h.1
     by_cases hxb : x ≤ ((max (a + 1) (cauchyBoundNat cs) : ℚ) : ℝ)
     · exact eval_nonneg_of_nonnegIcc hI hax hxb
-    · have hab : (a : ℝ) + 1 ≤ ((max (a + 1) (cauchyBoundNat cs) : ℚ) : ℝ) := by
-        exact_mod_cast le_max_left _ _
-      exact (eval_pos_of_nonnegOn h (by linarith [not_le.1 hxb]) (by simp)).le
+    · exact (eval_pos_of_nonnegOn h
+        (by cast_linarith only [le_max_left (a + 1) (cauchyBoundNat cs : ℚ), not_le.1 hxb])
+        (by simp)).le
 
 end Soundness
 

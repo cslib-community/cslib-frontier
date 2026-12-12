@@ -194,6 +194,12 @@ def derivable (F : List (MvPolynomial σ R)) (d : ℕ) : Submodule R (MvPolynomi
     · rw [degree_cons]
       exact max_le ((totalDegree_smul_le _ _).trans (degree_le_iff.1 hd p hp)) hd
 
+/-- A polynomial is derivable from `F` in degree `d` when it is `0` or a line of a proof from `F` of
+degree at most `d`. -/
+theorem mem_derivable {p : MvPolynomial σ R} :
+    p ∈ derivable F d ↔ p = 0 ∨ ∃ ls, IsProof F ls ∧ p ∈ ls ∧ degree ls ≤ d :=
+  Iff.rfl
+
 /-- Every input of degree at most `d` lies in `derivable F d`. -/
 theorem mem_derivable_of_mem {f : MvPolynomial σ R} (hf : f ∈ F) (hd : f.totalDegree ≤ d) :
     f ∈ derivable F d :=

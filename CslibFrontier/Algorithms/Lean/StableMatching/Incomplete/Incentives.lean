@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.DeferredAcceptance
-import Mathlib.Data.Finset.Max
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.Data.Set.Finite.Basic
 
 /-!
@@ -182,35 +182,16 @@ private theorem exists_last_change (B : Finset (Fin m)) {p₀ : Fin m} (hp₀ : 
     (hpos : 0 < I.finalState p₀) :
     ∃ t < I.totalLength, ∃ p ∈ B, I.run t p ≠ I.run (t + 1) p ∧
       ∀ q ∈ B, I.run (t + 1) q = I.finalState q := by
-  classical
-  let N := I.totalLength
-  let T := (Finset.range N).filter fun k => ∃ p ∈ B, I.run k p ≠ I.run (k + 1) p
-  have hT : T.Nonempty := by
-    by_contra hTe
-    rw [Finset.not_nonempty_iff_eq_empty, Finset.filter_eq_empty_iff] at hTe
-    have key : ∀ k ≤ N, I.run k p₀ = 0 := by
-      intro k hk
-      induction k with
-      | zero => rfl
-      | succ k ih =>
-        have h1 := hTe (Finset.mem_range.2 (show k < N by omega))
-        push Not at h1
-        rw [← h1 p₀ hp₀, ih (by omega)]
-    have : I.finalState p₀ = 0 := key N le_rfl
-    omega
-  set t := T.max' hT
-  obtain ⟨htN, p, hpB, hp⟩ := Finset.mem_filter.1 (T.max'_mem hT)
-  rw [Finset.mem_range] at htN
-  refine ⟨t, htN, p, hpB, hp, fun q hq => ?_⟩
-  have stable (k) (hk : t + 1 ≤ k) (hkN : k ≤ N) : I.run (t + 1) q = I.run k q := by
-    induction k, hk using Nat.le_induction with
-    | base => rfl
-    | succ k hk ih =>
-      rw [ih (by omega)]
-      by_contra hne
-      have := T.le_max' k (Finset.mem_filter.2 ⟨Finset.mem_range.2 (by omega), q, hq, hne⟩)
-      omega
-  exact stable N (by omega) le_rfl
+  obtain ⟨t₀, -, ht₀N, ht₀0, ht₀1⟩ :=
+    Nat.exists_and_not_succ (P := fun k => I.run k p₀ = 0) (Nat.zero_le I.totalLength) rfl
+      (show I.finalState p₀ ≠ 0 by omega)
+  obtain ⟨t, -, htN, ⟨p, hpB, hp⟩, hmax⟩ :=
+    Nat.exists_greatest_between (P := fun k => ∃ p ∈ B, I.run k p ≠ I.run (k + 1) p)
+      (Nat.le_sub_one_of_lt ht₀N) ⟨p₀, hp₀, fun h => ht₀1 (h.symm.trans ht₀0)⟩
+  refine ⟨t, by omega, p, hpB, hp, fun q hq => by_contra fun hne => ?_⟩
+  obtain ⟨k, htk, hkN, hk1, hk2⟩ :=
+    Nat.exists_and_not_succ (P := fun k => I.run k q = I.run (t + 1) q) (by omega) rfl (Ne.symm hne)
+  exact hmax k (by omega) (by omega) ⟨q, hq, fun h => hk2 (h.symm.trans hk1)⟩
 
 private theorem run_succ_eq_update_of_ne {t : ℕ} {p₀ : Fin m}
     (h : I.run t p₀ ≠ I.run (t + 1) p₀) :

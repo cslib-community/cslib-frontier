@@ -12,7 +12,9 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.Topology.MetricSpace.Lipschitz
+import CslibFrontier.Foundations.Analysis.ODE.Autonomous
 import CslibFrontier.Foundations.Topology.FirstContact
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
@@ -21,7 +23,6 @@ import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.Calculus.Deriv.Slope
 import Mathlib.Analysis.Normed.Group.Uniform
-import CslibFrontier.Foundations.Analysis.ODE.Autonomous
 import Mathlib.Analysis.ODE.ExistUnique
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
@@ -195,13 +196,10 @@ theorem imitativeDrift_eq_replicatorDrift (lam : (P → ℝ) → ℝ) {x : P →
           x q * lam x * (G.pathLatency x p - G.pathLatency x q)) +
         ∑ q with G.pathLatency x p < G.pathLatency x q,
           x p * x q * lam x * (G.pathLatency x q - G.pathLatency x p) := by
-    rw [Finset.mul_sum, ← Finset.sum_neg_distrib]
-    have h1 : (∑ q with G.pathLatency x q < G.pathLatency x p,
-          -(x p * (x q * lam x * (G.pathLatency x p - G.pathLatency x q)))) =
+    rw [show -(x p * ∑ q with G.pathLatency x q < G.pathLatency x p,
+          x q * lam x * (G.pathLatency x p - G.pathLatency x q)) =
         ∑ q with G.pathLatency x q < G.pathLatency x p,
-          x p * x q * lam x * (G.pathLatency x q - G.pathLatency x p) :=
-      Finset.sum_congr rfl fun q _ => by ring
-    rw [h1]
+          x p * x q * lam x * (G.pathLatency x q - G.pathLatency x p) by sum_ring]
     have hdisj : Disjoint
         (Finset.univ.filter fun q => G.pathLatency x q < G.pathLatency x p)
         (Finset.univ.filter fun q => G.pathLatency x p < G.pathLatency x q) :=
@@ -212,26 +210,14 @@ theorem imitativeDrift_eq_replicatorDrift (lam : (P → ℝ) → ℝ) {x : P →
     simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and, not_or, not_lt] at hq
     rw [le_antisymm hq.2 hq.1, sub_self, mul_zero]
   rw [← hsplit]
-  calc ∑ q : P, x p * x q * lam x * (G.pathLatency x q - G.pathLatency x p)
-      = ∑ q : P, (lam x * x p * (x q * G.pathLatency x q) -
-          lam x * x p * G.pathLatency x p * x q) :=
-        Finset.sum_congr rfl fun q _ => by ring
-    _ = lam x * x p * (∑ q, x q * G.pathLatency x q) -
-          lam x * x p * G.pathLatency x p * (∑ q, x q) := by
-        rw [Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
-    _ = lam x * x p * ((∑ q, x q * G.pathLatency x q) - G.pathLatency x p) := by
-        rw [hsum]; ring
+  conv_rhs => rw [← one_mul (G.pathLatency x p), ← hsum]
+  sum_ring
 
 /-- For any vector `x : P → ℝ`, the sum of replicator drifts equals
 `lam x * G.cost x * ((∑ p, x p) - 1)`. -/
 private theorem sum_replicatorDrift (lam : (P → ℝ) → ℝ) (x : P → ℝ) :
     ∑ p, G.replicatorDrift lam x p = lam x * G.cost x * ((∑ p, x p) - 1) := by
-  calc ∑ p, G.replicatorDrift lam x p
-      = ∑ p, (lam x * G.cost x * x p - lam x * (x p * G.pathLatency x p)) :=
-        Finset.sum_congr rfl fun p _ => by unfold replicatorDrift; ring
-    _ = lam x * G.cost x * (∑ p, x p) - lam x * G.cost x := by
-        rw [Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.mul_sum]; rfl
-    _ = lam x * G.cost x * ((∑ p, x p) - 1) := by ring
+  sum_ring [replicatorDrift, cost]
 
 /-- **Zero total drift** ([Suri2007], Exercise 29.6, first part, p. 736): whenever the path flows
 sum to `1`, the replicator drifts of Equation (29.2) sum to `0`. -/
@@ -466,21 +452,12 @@ omit [Fintype E] in
 private theorem cost_sq_sub_sum_mul_sq {x : P → ℝ} (hsum : ∑ p, x p = 1) :
     G.cost x ^ 2 - ∑ p, x p * G.pathLatency x p ^ 2 =
       -(∑ p, x p * (G.pathLatency x p - G.cost x) ^ 2) := by
-  have hexp : ∑ p, x p * (G.pathLatency x p - G.cost x) ^ 2 =
-      (∑ p, x p * G.pathLatency x p ^ 2) - 2 * G.cost x * (∑ p, x p * G.pathLatency x p) +
-        G.cost x ^ 2 * (∑ p, x p) := by
-    calc ∑ p, x p * (G.pathLatency x p - G.cost x) ^ 2
-        = ∑ p, (x p * G.pathLatency x p ^ 2 - 2 * G.cost x * (x p * G.pathLatency x p) +
-            G.cost x ^ 2 * x p) :=
-          Finset.sum_congr rfl fun p _ => by ring
-      _ = (∑ p, x p * G.pathLatency x p ^ 2) - 2 * G.cost x * (∑ p, x p * G.pathLatency x p) +
-            G.cost x ^ 2 * (∑ p, x p) := by
-          simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum]
-  change _ = -(∑ p, x p * (G.pathLatency x p - G.cost x) ^ 2)
-  rw [hexp, hsum]
-  change G.cost x ^ 2 - ∑ p, x p * G.pathLatency x p ^ 2 =
-    -((∑ p, x p * G.pathLatency x p ^ 2) - 2 * G.cost x * G.cost x + G.cost x ^ 2 * 1)
-  ring
+  have hc : G.cost x = ∑ p, x p * G.pathLatency x p := rfl
+  rw [show G.cost x ^ 2 = 2 * G.cost x * (∑ p, x p * G.pathLatency x p) -
+      (∑ p, x p) * G.cost x ^ 2 by
+    rw [← hc, hsum, one_mul]
+    ring]
+  sum_ring
 
 /-- **Time derivative of the potential function** ([Suri2007], Equation 29.4, p. 727): along any
 feasible replicator trajectory with latencies continuous on `[0, 1]`,
@@ -517,15 +494,7 @@ theorem hasDerivWithinAt_potential (h1 : G.rate () = 1) {lam : (P → ℝ) → �
     (HasDerivWithinAt.fun_sum fun e _ => hterm e).const_add lStar
   convert hsum using 1
   rw [← G.sum_mul_sum_resources]
-  calc lam (x t) * (G.cost (x t) ^ 2 - ∑ p, x t p * G.pathLatency (x t) p ^ 2)
-      = lam (x t) * (G.cost (x t) * (∑ p, x t p * G.pathLatency (x t) p) -
-          ∑ p, x t p * G.pathLatency (x t) p ^ 2) := by rw [sq]; rfl
-    _ = ∑ p, (lam (x t) * G.cost (x t) * (x t p * G.pathLatency (x t) p) -
-          lam (x t) * (x t p * G.pathLatency (x t) p ^ 2)) := by
-        rw [Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.mul_sum]; ring
-    _ = ∑ p, G.replicatorDrift lam (x t) p * ∑ e ∈ G.resources p,
-          G.latency e (G.edgeFlow (x t) e) :=
-        Finset.sum_congr rfl fun p _ => by unfold replicatorDrift pathLatency; ring
+  sum_ring [replicatorDrift, cost, pathLatency]
 
 /-- **Lyapunov monotonicity** ([Suri2007], Section 29.3.2, p. 726; Section 29.3.3, p. 727): along
 any feasible replicator trajectory with nonnegative rate `lam (x t) ≥ 0` and latencies continuous
@@ -875,17 +844,7 @@ theorem exists_relativeReplicatorTrajectory {G : NonatomicCongestionGame Unit P 
       convert hd using 1
       have hcl : ∀ p, clamp02 (x u p) = x u p :=
         fun p => clamp02_of_mem ⟨hnn u hu.1 p, hle2 u hu p⟩
-      calc clampedRate G lStar (x u) * clampedCost G (x u) * ((∑ p, x u p) - 1)
-          = clampedRate G lStar (x u) * clampedCost G (x u) * (∑ p, x u p) -
-              clampedRate G lStar (x u) * (∑ p, x u p * clampedPathLatency G (x u) p) := by
-            have hc : clampedCost G (x u) = ∑ p, x u p * clampedPathLatency G (x u) p :=
-              Finset.sum_congr rfl fun p _ => by rw [hcl p]
-            rw [← hc]; ring
-        _ = ∑ p, (clampedRate G lStar (x u) * clampedCost G (x u) * x u p -
-              clampedRate G lStar (x u) * (x u p * clampedPathLatency G (x u) p)) := by
-            rw [Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
-        _ = ∑ p, clampedDrift G lStar (x u) p := Finset.sum_congr rfl fun p _ => by
-            unfold clampedDrift; rw [hcl p]; ring
+      sum_ring [clampedCost, clampedDrift, hcl]
     have hcont_coeff : ContinuousOn (fun u => clampedRate G lStar (x u) * clampedCost G (x u))
         (Icc 0 T) := by
       have hlat_c : ∀ e, Continuous (fun w => G.latency e (clamp01 w)) := fun e => by
@@ -1046,8 +1005,7 @@ private theorem variance_gt_of_not_isApproxEquilibrium (h1 : G.rate () = 1)
     rw [hzero_mean] at hadd
     have hneg : ∑ p ∈ Pεᶜ, x p * (G.cost x - G.pathLatency x p) =
         -(∑ p ∈ Pεᶜ, x p * (G.pathLatency x p - G.cost x)) := by
-      rw [← Finset.sum_neg_distrib]
-      exact Finset.sum_congr rfl fun p _ => by ring
+      sum_ring
     linarith
   have hcs1 : Δ ^ 2 / a ≤ ∑ p ∈ Pε, x p * (G.pathLatency x p - G.cost x) ^ 2 := by
     rw [div_le_iff₀ ha_pos, mul_comm]

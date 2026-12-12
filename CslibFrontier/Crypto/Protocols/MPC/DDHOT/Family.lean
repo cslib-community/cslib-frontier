@@ -11,12 +11,11 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Fair-coin DDH oblivious transfer as a protocol family, and its reduction to DDH
@@ -223,9 +222,7 @@ theorem isPPTOn_sampleExpBits {γ : Type} {encIn : γ ↪ List Bool}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hd : ComputableInPolyTime d encIn F.encDesc) :
     IsPPTOn encIn encBits (fun a => F.sampleExpBits (n a) (d a)) := by
-  have hord := F.computableInPolyTime_order.comp hd
-  exact isPPTOn_sampleList.preprocess
-    (hn.unary_add' ((ComputableInPolyTime.encoding_length encNat).comp hord))
+  realize_ppt [sampleExpBits]
 
 attribute [local program_certificate] PrimeOrderGroupFamily.isPPTOn_sampleExpBits
 
@@ -328,8 +325,8 @@ stored unreduced in `PartyView.coins` ([BonehShoup2023], Section 23.5.7.2, Remar
     (fun bs => (BitString.binaryValue bs : ZMod (F.order d)))
 
 /-- `ddhOTProbProtocol` over the groups of `F` as a `ProtocolFamily`: at security parameter `n` and
-public parameters `d`, both parties draw raw fair-coin bit strings via `sampleExpBits n d`, retain
-those bit strings in `PartyView.coins`, and compute `otFunctionality (F.Carrier d)`. -/
+public parameters `d`, both parties draw raw fair-coin bit strings via `sampleExpBits n d` and
+retain those bit strings in `PartyView.coins`. -/
 noncomputable abbrev ddhOTProbFamily : ProtocolFamily 2 where
   Desc := F.Desc
   spec _ _ := noOracleSpec
@@ -338,8 +335,6 @@ noncomputable abbrev ddhOTProbFamily : ProtocolFamily 2 where
   Coins _ _ := DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)
   Out _ d := OTOut (F.Carrier d)
   protocol := F.ddhOTProbProtocol
-  world _ _ := noOracleWorld
-  functionality _ d := otFunctionality (F.Carrier d)
 
 /-- The words of a sender's view in `ddhOTProbProtocol` over `F.Carrier d`: the messages and branch
 keys as `F.encode d` words, and the five raw coin bit strings verbatim. -/
@@ -458,7 +453,7 @@ private noncomputable def ddhOTReceiverToDDHExact (Z : Environment F.ddhOTProbFa
 exact uniform exponents yields `ddhRealGame` of `ddhOTReceiverToDDHExact`, within `5 / 2 ^ n`. -/
 private theorem advantage_realGame_receiver_ddhRealGame_le (setup : ℕ → PMF F.Desc)
     (Z : Environment F.ddhOTProbFamily {1}) (n : ℕ) :
-    Game.advantage (F.ddhOTProbFamily.realGame setup {1} Z n)
+    Game.advantage (F.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {1} Z n)
       (F.ddhRealGame setup (F.ddhOTReceiverToDDHExact Z) n) ≤ 5 / 2 ^ n := by
   simp only [ProtocolFamily.realGame, ddhOTProbProtocol, Protocol.realJoint,
     evalWith_ddhOTProtocolWith, ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
@@ -484,7 +479,7 @@ private theorem advantage_realGame_receiver_ddhRealGame_le (setup : ℕ → PMF 
 `ddhOTReceiverSimOf` equals the random DDH game of `ddhOTReceiverToDDHExact`. -/
 private theorem idealGame_receiver_eq (setup : ℕ → PMF F.Desc)
     (Z : Environment F.ddhOTProbFamily {1}) (n : ℕ) :
-    F.ddhOTProbFamily.idealGame setup {1}
+    F.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (F.Carrier d)) setup {1}
         (fun n d => ddhOTReceiverSimOf (F.generator d) (F.order d) (F.sampleExpBits n d)
           (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))) Z n =
       F.ddhRandomGame setup (F.ddhOTReceiverToDDHExact Z) n := by
@@ -521,8 +516,8 @@ certified PPT simulator `ddhOTReceiverSimProb`, see `advantage_ddhOTProbReceiver
 `CslibFrontier/Crypto/Protocols/MPC/DDHOT/Simulators.lean`. -/
 theorem advantage_ddhOTReceiverGame_le (setup : ℕ → PMF F.Desc)
     (Z : Environment F.ddhOTProbFamily {1}) (n : ℕ) :
-    Game.advantage (F.ddhOTProbFamily.realGame setup {1} Z n)
-        (F.ddhOTProbFamily.idealGame setup {1}
+    Game.advantage (F.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {1} Z n)
+        (F.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (F.Carrier d)) setup {1}
           (fun n d => ddhOTReceiverSimOf (F.generator d) (F.order d) (F.sampleExpBits n d)
             (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))) Z n) ≤
       Game.advantage (F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n)
@@ -538,10 +533,7 @@ theorem advantage_ddhOTReceiverGame_le (setup : ℕ → PMF F.Desc)
     simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment]
     peel_binds d a b c
     exact F.advantage_ddhOTReceiverToDDHExact_le Z n d _ _ _
-  game_trans [F.ddhRealGame setup (F.ddhOTReceiverToDDHExact Z) n,
-    F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n,
-    F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n]
-    using [F.advantage_realGame_receiver_ddhRealGame_le setup Z n, hreal1, le_rfl, hrandom]
+  game_trans using [F.advantage_realGame_receiver_ddhRealGame_le setup Z n, hreal1, le_rfl, hrandom]
 
 /-! ### Corrupted receiver: efficiency of the reduction -/
 
@@ -576,8 +568,7 @@ theorem ddhOTReceiverViewWordsOf_polyTime {γ : Type} {enc : γ ↪ List Bool}
     ComputableInPolyTime
       (fun c => F.ddhOTReceiverViewWordsOf (x c) (m₀ c) (m₁ c) (σ c) (bBits c) (rBits c) (sBits c))
       enc encDDHOTReceiverViewWords := by
-  dsimp only [ddhOTReceiverViewWordsOf]
-  fun_prop
+  realize_ppt [ddhOTReceiverViewWordsOf]
 
 /-- `ddhOTReceiverViewWordsOf` on encoded group elements equals `ddhOTReceiverViewWords` of the
 view constructed by `ddhOTReductionWithCoinsOf`. -/
@@ -629,13 +620,12 @@ theorem ddhOTReceiverGuessWords_polyTime {γ : Type} {enc : γ ↪ List Bool}
     ComputableInPolyTime
       (fun c => F.ddhOTReceiverGuessWords (x c) (m₀ c) (m₁ c) (σ c)
         (state c) (bBits c) (rBits c) (sBits c))
-      enc (encGuessInputFields F.ddhOTEncoding) :=
-  let hview := F.ddhOTReceiverViewWordsOf_polyTime hx hm₀ hm₁ hσ hb hr hs
-  (F.encDDHInput_secParam_polyTime hx).prod
-    ((F.encDDHInput_groupParameters_polyTime hx).prod (hst.prod
-      ((ComputableInPolyTime.pi fun _ => hview.encoding_comp).encoding_comp.prod
-        (ComputableInPolyTime.pi fun i => Fin.cases (ComputableInPolyTime.const [])
-          (fun _ => hσ.ite' hm₁ hm₀) i).encoding_comp)))
+      enc (encGuessInputFields F.ddhOTEncoding) := by
+  have _ : ComputableInPolyTime (fun c => ddhOTOutputWords (m₀ c) (m₁ c) (σ c)) enc encBits :=
+    (ComputableInPolyTime.pi fun i => by
+      refine Fin.cases ?_ (fun _ => ?_) i <;>
+        simp only [Fin.cases_zero, Fin.cases_succ] <;> realize_ppt).encoding_comp
+  realize_ppt [ddhOTReceiverGuessWords, encGuessInputFields]
 
 /-- `ddhOTReceiverGuessWords` on encoded inputs agrees with the flat field tuple of the
 `GuessInput` passed by `ddhOTReductionWithCoinsOf`. -/
@@ -685,7 +675,7 @@ theorem isPPT_ddhOTReceiverToDDHDistinguisher
       let rBits ← F.sampleExpBits x.secParam x.groupParameters
       let sBits ← F.sampleExpBits x.secParam x.groupParameters
       W (F.ddhOTReceiverGuessWords x (cw.1 0).1 (cw.1 0).2 (cw.1 1) cw.2 bBits rBits sBits)) := by
-    ppt
+    realize_ppt
   refine hprogram.congr fun x => ?_
   simp only [ddhOTReceiverToDDHDistinguisher, pmf_norm]
   refine congrArg (PMF.bind _) (funext fun c => congrArg (PMF.bind _) (funext fun bBits =>

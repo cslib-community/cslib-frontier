@@ -52,7 +52,7 @@ every probe refers to an existing node or branch.
   from the acceptance of a certificate against its printed text.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Electrical.Text
 
@@ -66,7 +66,7 @@ has a prime factor other than `2` and `5`); see `decExp_dvd`, `decExp_le` and
 dividing `n ≠ 0` it makes at most `Nat.log2 e + 2` steps, each with at most two remainders, one
 product and one division of natural numbers (each with its own bit cost) and an update of the
 exponent. -/
-def decExp (d : ℕ) : Option ℕ :=
+@[expose] def decExp (d : ℕ) : Option ℕ :=
   match Nat.maxPowDvdDiv 2 d with
   | (a, m) =>
     match Nat.maxPowDvdDiv 5 m with
@@ -74,7 +74,7 @@ def decExp (d : ℕ) : Option ℕ :=
 
 /-- **The text of a value** whose denominator divides a power of ten: the integer `q 10ᵏ`
 followed by `e-k`, or just the integer for an integer `q`. -/
-def printValue (q : ℚ) : List Char :=
+@[expose] def printValue (q : ℚ) : List Char :=
   if q.den = 1 then Int.toDecimal q.num else
     match decExp q.den with
     | some k => Int.toDecimal (q.num * ((10 ^ k / q.den : ℕ) : ℤ)) ++ ['e', '-'] ++
@@ -82,7 +82,7 @@ def printValue (q : ℚ) : List Char :=
     | none => []
 
 /-- The words of a card. -/
-def cardWords : Card → List (List Char)
+@[expose] def cardWords : Card → List (List Char)
   | .element name nodes v ac => name :: nodes ++
       (if isSource (name.headD 'x').toLower then [['d', 'c']] else []) ++
       printValue v :: if ac then [['a', 'c']] else []
@@ -90,69 +90,66 @@ def cardWords : Card → List (List Char)
   | .probeI n => [".probe".toList, ['i'], n]
 
 /-- The name of node `k`. -/
-def nodeName (names : List (List Char)) (k : ℕ) : List Char :=
+@[expose] def nodeName (names : List (List Char)) (k : ℕ) : List Char :=
   if k = 0 then ['0'] else names.getD (k - 1) []
 
 /-- The value of an element. -/
-def elemValue : Element → ℚ
+@[expose] def elemValue : Element → ℚ
   | .resistor v | .capacitor v | .inductor v | .voltageSource v _ | .currentSource v _
   | .vccs v _ _ | .vcvs v _ _ => v
 
 /-- The input port of an element. -/
-def elemInput : Element → Option ℕ
+@[expose] def elemInput : Element → Option ℕ
   | .voltageSource _ input | .currentSource _ input => input
   | _ => none
 
 /-- The nodes of a branch: its terminals, then the control nodes of a controlled source. -/
-def branchNodes (br : Branch) : List ℕ :=
+@[expose] def branchNodes (br : Branch) : List ℕ :=
   br.pos :: br.neg :: match br.elem with
     | .vccs _ cp cn | .vcvs _ cp cn => [cp, cn]
     | _ => []
 
 /-- The element card of a branch with name `name`. -/
-def branchCard (names : List (List Char)) (name : List Char) (br : Branch) : Card :=
+@[expose] def branchCard (names : List (List Char)) (name : List Char) (br : Branch) : Card :=
   .element name ((branchNodes br).map (nodeName names)) (elemValue br.elem)
     (elemInput br.elem).isSome
 
 /-- The card of a probe. -/
-def probeCardOf (P : ParsedNetlist) : Probe → Card
+@[expose] def probeCardOf (P : ParsedNetlist) : Probe → Card
   | .voltage p q => .probeV (nodeName P.nodeNames p) (nodeName P.nodeNames q)
   | .current b => .probeI (P.branchNames.getD b [])
 
 /-- The cards of a netlist: its branches, then its probes. -/
-def toCards (P : ParsedNetlist) : List Card :=
+@[expose] def toCards (P : ParsedNetlist) : List Card :=
   List.zipWith (branchCard P.nodeNames) P.branchNames P.netlist.branches ++
     P.probes.map (probeCardOf P)
 
-/-- A line of words. -/
-def line (ws : List (List Char)) : List Char := [' '].intercalate ws ++ ['\n']
-
 /-- The text of a list of cards: a title line, a line per card, and `.end`. -/
-def printCards (cs : List Card) : List Char :=
+@[expose] def printCards (cs : List Card) : List Char :=
   line [".title".toList, "netlist".toList] ++ cs.flatMap (fun c => line (cardWords c)) ++
     line [".end".toList]
 
 /-- **The printer.** -/
-def print (P : ParsedNetlist) : String := String.ofList (printCards (toCards P))
+@[expose] def print (P : ParsedNetlist) : String := String.ofList (printCards (toCards P))
 
 /-! ### The normal form -/
 
 /-- The letter of an element. -/
-def elemLetter : Element → Char
+@[expose] def elemLetter : Element → Char
   | .resistor _ => 'r' | .capacitor _ => 'c' | .inductor _ => 'l'
   | .voltageSource _ _ => 'v' | .currentSource _ _ => 'i' | .vccs _ _ _ => 'g'
   | .vcvs _ _ _ => 'e'
 
 /-- Whether a value has a decimal expansion that `printValue` writes. -/
-def isDecimal (q : ℚ) : Bool := q.den == 1 || (decExp q.den).isSome
+@[expose] def isDecimal (q : ℚ) : Bool := q.den == 1 || (decExp q.den).isSome
 
 /-- The nonzero node numbers of the branches, in order. -/
-def nodeRefIdx (c : Netlist) : List ℕ :=
+@[expose] def nodeRefIdx (c : Netlist) : List ℕ :=
   c.branches.flatMap fun br => (branchNodes br).filter (· != 0)
 
 /-- **The printable normal form**, the form the reader is designed to produce (that every parse
 has it is not proved); see the module documentation. -/
-def ParsedNetlist.isPrintable (P : ParsedNetlist) : Bool :=
+@[expose] def ParsedNetlist.isPrintable (P : ParsedNetlist) : Bool :=
   P.netlist.nodes == P.nodeNames.length &&
     P.nodeNames.all (fun w => isNodeName w && w != ['0']) && (P.nodeNames.map lower).Nodup &&
     (nodeRefIdx P.netlist).eraseDups == List.range' 1 P.nodeNames.length &&
@@ -164,43 +161,7 @@ def ParsedNetlist.isPrintable (P : ParsedNetlist) : Bool :=
     P.netlist.branches.all (fun br => isDecimal (elemValue br.elem)) &&
     P.probes.all (·.check P.netlist)
 
-/-! ### Lines and words -/
-
 section RoundTrip
-
-/-- A word of the printer: nonempty, without blanks or line breaks. -/
-def IsWord (w : List Char) : Prop := w ≠ [] ∧ ∀ c ∈ w, isBlank c = false ∧ c ≠ '\n'
-
-private theorem splitOnP_intercalate :
-    ∀ {ws : List (List Char)}, ws ≠ [] → (∀ w ∈ ws, ∀ c ∈ w, isBlank c = false) →
-      ([' '].intercalate ws).splitOnP isBlank = ws
-  | [], h, _ => absurd rfl h
-  | [w], _, hw => by simpa using List.splitOnP_eq_singleton (hw w List.mem_cons_self)
-  | w :: w' :: ws, _, hw => by
-    rw [List.intercalate_cons_cons, List.append_assoc, List.singleton_append,
-      List.splitOnP_append_cons_of_forall_mem (hw w List.mem_cons_self) _ (by decide),
-      splitOnP_intercalate (List.cons_ne_nil _ _) fun v hv => hw v (List.mem_cons_of_mem _ hv)]
-
-theorem words_line {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w) :
-    words ([' '].intercalate ws) = ws := by
-  rcases ws with _ | ⟨w, ws⟩
-  · rfl
-  · rw [words, splitBy_eq_splitOnP,
-      splitOnP_intercalate (List.cons_ne_nil _ _) fun v hv c hc => ((hw v hv).2 c hc).1]
-    exact List.filter_eq_self.2 fun v hv => by simpa using (hw v hv).1
-
-theorem newline_not_mem_line :
-    ∀ {ws : List (List Char)}, (∀ w ∈ ws, IsWord w) →
-      ∀ c ∈ [' '].intercalate ws, (c == '\n') = false
-  | [], _, c, hc => by simp at hc
-  | [w], hw, c, hc => by
-    simpa using ((hw w List.mem_cons_self).2 c (by simpa using hc)).2
-  | w :: w' :: ws, hw, c, hc => by
-    rw [List.intercalate_cons_cons, List.mem_append, List.mem_append] at hc
-    rcases hc with (hc | hc) | hc
-    · simpa using ((hw w List.mem_cons_self).2 c hc).2
-    · simp only [List.mem_singleton] at hc; subst hc; decide
-    · exact newline_not_mem_line (fun v hv => hw v (List.mem_cons_of_mem _ hv)) c hc
 
 /-! ### Values -/
 
@@ -390,34 +351,18 @@ theorem value?_printValue {q : ℚ} (hq : isDecimal q = true) : value? (printVal
 /-- Whether the printer writes a card in a form that the reader reads back: well-formed names
 and nodes, a supported element letter with its number of nodes, an input port only on a
 source, and a decimal value. -/
-def Card.Printable : Card → Prop
+@[expose] def Card.Printable : Card → Prop
   | .element name nodes v ac => ∃ c rest, name = c :: rest ∧ isName name = true ∧
       arity c.toLower = nodes.length ∧ nodes.length ≠ 0 ∧ (∀ n ∈ nodes, isNodeName n = true) ∧
       isDecimal v = true ∧ (ac = true → isSource c.toLower = true)
   | .probeV p q => isNodeName p = true ∧ isNodeName q = true
   | .probeI n => isName n = true
 
-theorem isWord_lit {w : List Char} (hne : w ≠ [])
-    (h : w.all (fun c => !isBlank c && c != '\n') = true) : IsWord w :=
-  ⟨hne, fun c hc => by simpa using List.all_eq_true.1 h c hc⟩
-
-private theorem not_blank_of_isNameChar {c : Char} (h : isNameChar c = true) :
-    isBlank c = false ∧ c ≠ '\n' := by
-  refine ⟨?_, ?_⟩
-  · cases hb : isBlank c
-    · rfl
-    · simp only [isBlank, Bool.or_eq_true, beq_iff_eq] at hb
-      rcases hb with (rfl | rfl) | rfl <;> exact absurd h (by decide)
-  · rintro rfl; exact absurd h (by decide)
-
-theorem isWord_of_name {w : List Char} (h : isName w = true) : IsWord w := by
-  simp only [isName, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at h
-  exact ⟨h.1.1, fun c hc => not_blank_of_isNameChar (List.all_eq_true.1 h.1.2 c hc)⟩
-
 theorem isWord_of_isNodeName {w : List Char} (h : isNodeName w = true) : IsWord w :=
   isWord_of_name (Bool.and_eq_true _ _ ▸ h).1
 
-private theorem printValue_chars {q : ℚ} :
+/-- The text of a value consists of digits, `-` and `e`. -/
+theorem printValue_chars {q : ℚ} :
     ∀ c ∈ printValue q, c.isDigit = true ∨ c = '-' ∨ c = 'e' := by
   intro c hc
   unfold printValue at hc
@@ -449,6 +394,7 @@ private theorem printValue_ne_nil {q : ℚ} (hq : isDecimal q = true) : printVal
   rw [h] at this
   simp [value?, sign, digits] at this
 
+/-- The text of a decimal value is a word. -/
 theorem isWord_printValue {q : ℚ} (hq : isDecimal q = true) : IsWord (printValue q) := by
   refine ⟨printValue_ne_nil hq, fun c hc => ?_⟩
   rcases printValue_chars c hc with h | rfl | rfl
@@ -517,78 +463,41 @@ private theorem elementCard_cardWords {name : List Char} {nodes : List (List Cha
     subst hac'
     simp only [hs, Bool.false_eq_true, ↓reduceIte, List.nil_append, value?_printValue hv]
 
-private theorem end_toList : ".end".toList = ['.', 'e', 'n', 'd'] := rfl
-
-private theorem probe_toList : ".probe".toList = ['.', 'p', 'r', 'o', 'b', 'e'] := rfl
-
-private theorem cards_cardWords :
-    ∀ {cs : List Card}, (∀ c ∈ cs, c.Printable) →
-      cards ((cs.map fun c => [' '].intercalate (cardWords c)) ++
-        [' '].intercalate [".end".toList] :: [[]]) = .ok cs
-  | [], _ => by
-    have h : words ([' '].intercalate [".end".toList]) = [".end".toList] := by decide
-    simp only [List.map_nil, List.nil_append, cards, h]
-    rfl
-  | c :: cs, hcs => by
-    have ih := cards_cardWords fun d hd => hcs d (List.mem_cons_of_mem _ hd)
-    have hc := hcs c List.mem_cons_self
-    rw [List.map_cons, List.cons_append, cards, words_line (isWord_cardWords hc)]
+private theorem cards_cardWords {cs : List Card} (hcs : ∀ c ∈ cs, c.Printable) :
+    cards ((cs.map fun c => [' '].intercalate (cardWords c)) ++
+      [' '].intercalate [".end".toList] :: [[]]) = .ok cs :=
+  readCards_print fun c hc => by
+    have hw := isWord_cardWords (hcs c hc)
+    replace hc := hcs c hc
     cases c with
     | element name nodes v ac =>
-      have hw := elementCard_cardWords hc
-      obtain ⟨d, rest', rfl, -, har, hne, -⟩ := hc
+      have hcard := elementCard_cardWords hc
+      obtain ⟨d, rest, rfl, -, har, hne, -⟩ := hc
       have ha : arity d.toLower ≠ 0 := har ▸ hne
-      have hstar : d ≠ '*' := by rintro rfl; exact ha (by decide)
-      have hdot : d ≠ '.' := by rintro rfl; exact ha (by decide)
-      have hdot' : d.toLower ≠ '.' := by intro h; rw [h] at ha; exact ha (by decide)
-      have hcw : cardWords (.element (d :: rest') nodes v ac) =
-          (d :: rest') :: (cardWords (.element (d :: rest') nodes v ac)).tail := rfl
-      rw [hcw, ih]
-      simp only [List.head?_cons, beq_iff_eq, Option.some.injEq, hstar, hdot, ↓reduceIte, lower,
-        List.map_cons, end_toList, probe_toList, List.cons.injEq, hdot', false_and, hw]
+      have hdot : d.toLower ≠ '.' := (arity_ne_zero ha).2
+      have hd : d ≠ '.' := by rintro rfl; exact ha (by decide)
+      refine ⟨d :: rest, _, rfl, hw, ?_, ?_, ?_⟩
+      · rintro ⟨⟩; exact ha (by decide)
+      · intro h; exact hdot (List.cons.inj h).1
+      · have hp : (lower (d :: rest) == ".probe".toList) = false := by simp [lower, hdot]
+        simp only [cardOf, hp, List.head?_cons, beq_iff_eq, Option.some.injEq, hd,
+          Bool.false_eq_true, ↓reduceIte]
+        exact hcard
     | probeV p q =>
-      rw [ih]
-      simp only [cardWords, probe_toList, List.head?_cons, beq_iff_eq, Option.some.injEq,
-        lower, List.map_cons, List.map_nil, end_toList, List.cons.injEq, ↓reduceIte, probeCard,
-        hc.1, hc.2]
-      simp +decide
+      refine ⟨".probe".toList, _, rfl, hw, by decide, by decide, ?_⟩
+      simp +decide [cardOf, probeCard, hc.1, hc.2]
     | probeI n =>
-      have hc' : isName n = true := hc
-      rw [ih]
-      simp only [cardWords, probe_toList, List.head?_cons, beq_iff_eq, Option.some.injEq,
-        lower, List.map_cons, List.map_nil, end_toList, List.cons.injEq, ↓reduceIte, probeCard]
-      simp +decide [hc']
-
-theorem lines_flatMap (rest : List Char) :
-    ∀ {ls : List (List Char)}, (∀ l ∈ ls, ∀ c ∈ l, (c == '\n') = false) →
-      lines (ls.flatMap (· ++ ['\n']) ++ rest) = ls ++ lines rest
-  | [], _ => rfl
-  | l :: ls, h => by
-    rw [List.flatMap_cons, List.append_assoc, List.append_assoc, List.singleton_append, lines,
-      splitBy_eq_splitOnP,
-      List.splitOnP_append_cons_of_forall_mem (h l List.mem_cons_self) _ (by decide),
-      ← splitBy_eq_splitOnP, ← lines,
-      lines_flatMap rest fun m hm => h m (List.mem_cons_of_mem _ hm), List.cons_append]
+      have hn : isName n = true := hc
+      refine ⟨".probe".toList, _, rfl, hw, by decide, by decide, ?_⟩
+      simp +decide [cardOf, probeCard, hn]
 
 private theorem lines_printCards {cs : List Card} (hcs : ∀ c ∈ cs, c.Printable) :
     lines (printCards cs) = [' '].intercalate [".title".toList, "netlist".toList] ::
       ((cs.map fun c => [' '].intercalate (cardWords c)) ++
         [' '].intercalate [".end".toList] :: [[]]) := by
-  have h : printCards cs = ([' '].intercalate [".title".toList, "netlist".toList] ::
-      ((cs.map fun c => [' '].intercalate (cardWords c)) ++
-        [[' '].intercalate [".end".toList]])).flatMap (· ++ ['\n']) ++ [] := by
-    simp [printCards, line, List.flatMap_append, List.flatMap_map]
-  rw [h, lines_flatMap]
-  · simp [lines, splitBy]
-  · intro l hl
-    simp only [List.mem_cons, List.mem_append, List.mem_map, List.not_mem_nil, or_false] at hl
-    rcases hl with rfl | ⟨c, hc, rfl⟩ | rfl
-    · exact newline_not_mem_line fun w hw => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-        rcases hw with rfl | rfl <;> exact isWord_lit (by simp) (by decide)
-    · exact newline_not_mem_line (isWord_cardWords (hcs c hc))
-    · exact newline_not_mem_line fun w hw => by
-        simp only [List.mem_singleton] at hw; subst hw; exact isWord_lit (by simp) (by decide)
+  simpa [printCards, List.flatMap_map, Function.comp_def] using
+    lines_netlistText (rows := cs.map cardWords)
+      (by simpa using fun c hc => isWord_cardWords (hcs c hc))
 
 /-- **The reader reads back the printed cards**, before resolving their names. -/
 theorem parse_printCards {cs : List Card} (hcs : ∀ c ∈ cs, c.Printable) :

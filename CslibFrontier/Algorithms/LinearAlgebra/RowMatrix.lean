@@ -35,6 +35,8 @@ certificate checkers share and the facts that carry them to the real matrices.
 * `Cslib.LinearAlgebra.realOfRows_mul`: `rowsMul` computes the product of the real matrices.
 * `Cslib.LinearAlgebra.realOfRows_mulVec`: `rowsMulVec` computes the product of the real matrix
   with the real vector.
+* `Cslib.LinearAlgebra.isZeroRows_iff`: `isZeroRows` accepts exactly the rows of the zero
+  matrix.
 * `Cslib.LinearAlgebra.realOfRows_eq_zero`: an accepted `isZeroRows` gives the zero matrix.
 * `Cslib.LinearAlgebra.map_quadForm`: a ring homomorphism carries `quadForm` to the quadratic
   form of the mapped matrix (`Cslib.LinearAlgebra.cast_quadForm` over `ℚ`,
@@ -56,15 +58,23 @@ abbrev realOfRows (m n : ℕ) (rows : List (List ℚ)) : Matrix (Fin m) (Fin n) 
 /-- The real vector of a list of rationals, read with `ofList`. -/
 abbrev realOfList (n : ℕ) (l : List ℚ) : Fin n → ℝ := fun i => ((ofList n l i : ℚ) : ℝ)
 
+/-- The empty list reads as the zero vector. -/
+theorem realOfList_nil (n : ℕ) : realOfList n [] = 0 := by
+  funext i
+  simp [realOfList, ofList_apply]
+
 /-- Whether `rows`, read as an `m × n` matrix, is zero. -/
 @[expose] def isZeroRows (m n : ℕ) (rows : List (List ℚ)) : Bool :=
   (List.range m).all fun i => (List.range n).all fun j => (rows.getD i []).getD j 0 == 0
 
-private theorem ofLists_eq_zero_of_isZeroRows {m n : ℕ} {rows : List (List ℚ)}
-    (h : isZeroRows m n rows = true) : ofLists m n rows = 0 := by
-  ext i j
-  simp only [isZeroRows, List.all_eq_true, List.mem_range, beq_iff_eq] at h
-  simpa [ofLists_apply, ofList_apply] using h i i.is_lt j j.is_lt
+/-- `isZeroRows` accepts exactly the rows whose `m × n` matrix is zero. -/
+theorem isZeroRows_iff {m n : ℕ} {rows : List (List ℚ)} :
+    isZeroRows m n rows = true ↔ ofLists m n rows = 0 := by
+  simp only [isZeroRows, List.all_eq_true, List.mem_range, beq_iff_eq]
+  refine ⟨fun h => ?_, fun h i hi j hj => ?_⟩
+  · ext i j
+    simpa [ofLists_apply, ofList_apply] using h i i.is_lt j j.is_lt
+  · simpa [ofLists_apply, ofList_apply] using congrFun (congrFun h ⟨i, hi⟩) ⟨j, hj⟩
 
 /-- The rows of `A *ᵥ v` for `A` read as `m × n` and `v` read as a length-`n` vector. -/
 @[expose] def rowsMulVec {α : Type*} [Mul α] [Add α] [Zero α] (m n : ℕ) (A : List (List α))
@@ -105,7 +115,7 @@ theorem cast_getD_rowsMulVec (m n : ℕ) (A : List (List ℚ)) (v : List ℚ) (i
 /-- An accepted `isZeroRows` gives the zero real matrix. -/
 theorem realOfRows_eq_zero {m n : ℕ} {rows : List (List ℚ)}
     (h : isZeroRows m n rows = true) : realOfRows m n rows = 0 := by
-  rw [realOfRows, ofLists_eq_zero_of_isZeroRows h, Matrix.map_zero _ Rat.cast_zero]
+  rw [realOfRows, isZeroRows_iff.1 h, Matrix.map_zero _ Rat.cast_zero]
 
 /-! ### Casts of the row computations -/
 

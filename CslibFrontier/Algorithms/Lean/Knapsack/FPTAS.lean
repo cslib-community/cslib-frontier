@@ -96,7 +96,7 @@ discard the items heavier than the capacity, round the values of the `n` others 
 `⌊v * n * k / P⌋` with `P` their largest value, and solve the rounded instance exactly with the
 dynamic program by profit. -/
 @[expose] def fptas (k : ℕ) (x : List (ℕ × ℕ) × ℕ) : List (ℕ × ℕ) :=
-  (profitDP (fun a : (ℕ × ℕ) × ℕ => a.1.1) Prod.snd x.2
+  (profitDP (ι := (ℕ × ℕ) × ℕ) (fun ((w, _), _) => w) Prod.snd x.2
     (roundValues ((fits x.2 x.1).length * k) (maxValue (fits x.2 x.1)) (fits x.2 x.1))).map
     Prod.fst
 

@@ -12,9 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Probability.SaksZhou
 public import CslibFrontier.Probability.SaksZhou.Walk
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # The Saks–Zhou iteration instantiated with Nisan's generator

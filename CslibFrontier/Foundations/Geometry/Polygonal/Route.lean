@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Convex.Segment
 public import Mathlib.Analysis.SpecialFunctions.Complex.Arg
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Topology.Algebra.Affine
 
 /-!
@@ -115,10 +116,9 @@ theorem eval_eq_of_position_eq (i j : Fin p.segments) {s t : ℝ}
   have equalOfEarlier (a b : Fin p.segments) {u v : ℝ} (hu : u ∈ Set.Icc 0 1)
       (hv : v ∈ Set.Icc 0 1) (hab : a < b)
       (hpos : p.position a u = p.position b v) : p.eval a u = p.eval b v := by
-    have hstep : (a.val : ℝ) + 1 ≤ b.val := by exact_mod_cast hab
     dsimp only [position] at hpos
-    have hu1 : u = 1 := by linarith [hu.2, hv.1]
-    have hv0 : v = 0 := by linarith [hu.2, hv.1]
+    have hu1 : u = 1 := by cast_linarith [Fin.lt_def.1 hab, hu.2, hv.1]
+    have hv0 : v = 0 := by cast_linarith [Fin.lt_def.1 hab, hu.2, hv.1]
     have hk : a.succ = b.castSucc :=
       Fin.ext (by exact_mod_cast (by linarith : (a.val : ℝ) + 1 = b.val))
     simp only [hu1, hv0, eval, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one, hk]
@@ -130,8 +130,7 @@ theorem eval_eq_of_position_eq (i j : Fin p.segments) {s t : ℝ}
 /-- At the first chain parameter the segment point is the first listed point. -/
 theorem at_eq_start (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1)
     (h : p.position i t = 0) : p.eval i t = p.start := by
-  obtain rfl : t = 0 := by
-    linarith [ht.1, Nat.cast_nonneg (α := ℝ) i.val, show (i.val : ℝ) + t = 0 from h]
+  obtain rfl : t = 0 := by cast_linarith [ht.1, show (i.val : ℝ) + t = 0 from h]
   have hi : (i.val : ℝ) = 0 := by simpa [position] using h
   obtain rfl : i = 0 := Fin.ext (Nat.cast_eq_zero.mp hi)
   simp [eval, start]
@@ -139,12 +138,11 @@ theorem at_eq_start (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1)
 /-- At the last chain parameter the segment point is the last listed point. -/
 theorem at_eq_finish (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1)
     (h : p.position i t = p.segments) : p.eval i t = p.finish := by
-  have hi : (i.val : ℝ) + 1 ≤ p.segments := by exact_mod_cast i.isLt
   obtain rfl : t = 1 := by
-    linarith [ht.2, show (i.val : ℝ) + t = p.segments from h]
+    cast_linarith [i.isLt, ht.2, show (i.val : ℝ) + t = p.segments from h]
   have hib : (i.val : ℝ) = p.bends := by
-    push_cast [position, segments] at h
-    linarith
+    dsimp only [position, segments] at h
+    cast_linarith
   obtain rfl : i = Fin.last p.bends := Fin.ext (Nat.cast_inj.mp hib)
   simp [eval, finish, segments]
 
@@ -169,8 +167,7 @@ theorem IsSimple.segment_ne {p : Route} (hp : p.IsSimple) (i : Fin p.segments) :
   intro heq
   have h := hp i i (1 / 3) (2 / 3) (by constructor <;> norm_num)
     (by constructor <;> norm_num) (by simp [eval, heq])
-  have hi : 0 ≤ (i.val : ℝ) := Nat.cast_nonneg _
-  rcases h with h | ⟨h, -⟩ | ⟨-, h⟩ <;> dsimp [position, AtEnd] at h <;> linarith
+  rcases h with h | ⟨h, -⟩ | ⟨-, h⟩ <;> dsimp [position, AtEnd] at h <;> cast_linarith
 
 /-- Outgoing vector of the first segment at the first end, or the reversed last segment
 at the last end. Thus loops still have two separately defined geometric germs. -/

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.RehashBounds
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.SingleNodeExec
 public import CslibFrontierTests.SubconstantParams
+import CslibFrontierTests.DataStructure.SubconstantSeedTestSupport
 
 /-!
 # Concrete Boundary Tests for `RehashBounds` and `SingleNodeExec`
@@ -44,6 +45,7 @@ open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.OracleComp
+open CslibFrontierTests.DataStructure.SubconstantSeedTestSupport
 open CslibFrontierTests.SubconstantParams
 open Finset
 
@@ -63,8 +65,6 @@ theorem reset_transition_counts_boundaries :
     listChanges (1 : ℕ) [1, 2, 2, 1] = 2 := by
   decide
 
-private abbrev canonP : TreeSchedule := canonicalSchedule sublinearRegime
-
 private def canonSeeds : canonP.SeedAssignment where
   seed _ _ _ := default
 
@@ -72,38 +72,6 @@ private def rootNode0 : Fin (canonP.numNodes 0) :=
   ⟨0, by
     rw [canonP.numNodes_zero]
     omega⟩
-
-private def rootSetHi : Finset (Fin canonP.paddedUniv) :=
-  canonP.paddedDom canonP.initPaddedDict
-
-private def rootSetLo : Finset (Fin canonP.paddedUniv) :=
-  rootSetHi.erase (canonP.sentinelKey ⟨0, Nat.lt_of_lt_of_le (by decide) canonP.two_le_cap⟩)
-
-private theorem card_rootSetHi : #rootSetHi = canonP.cap := by
-  dsimp only [rootSetHi]
-  rw [canonP.paddedDom_initPaddedDict, card_map, card_univ, Fintype.card_fin]
-
-private theorem sentinel0_mem_rootSetHi :
-    canonP.sentinelKey ⟨0, Nat.lt_of_lt_of_le (by decide) canonP.two_le_cap⟩ ∈ rootSetHi := by
-  dsimp only [rootSetHi]
-  rw [canonP.paddedDom_initPaddedDict, mem_map]
-  exact ⟨⟨0, Nat.lt_of_lt_of_le (by decide) canonP.two_le_cap⟩, mem_univ _, rfl⟩
-
-private theorem card_rootSetLo : #rootSetLo = canonP.cap - 1 := by
-  dsimp only [rootSetLo]
-  rw [card_erase_of_mem sentinel0_mem_rootSetHi, card_rootSetHi]
-
-private theorem rootBounds_rootSetHi :
-    canonP.nLow 0 ≤ #rootSetHi ∧ #rootSetHi ≤ canonP.nHigh 0 := by
-  dsimp only [TreeSchedule.nLow, TreeSchedule.nHigh]
-  rw [card_rootSetHi]
-  exact ⟨Nat.sub_le _ _, le_rfl⟩
-
-private theorem rootBounds_rootSetLo :
-    canonP.nLow 0 ≤ #rootSetLo ∧ #rootSetLo ≤ canonP.nHigh 0 := by
-  dsimp only [TreeSchedule.nLow, TreeSchedule.nHigh]
-  rw [card_rootSetLo]
-  exact ⟨le_rfl, Nat.sub_le _ _⟩
 
 private noncomputable def primSetHi : Finset (canonP.PrimId 0) :=
   canonSeeds.primSetAt rootSetHi 0 (Nat.zero_le _) rootNode0
@@ -145,28 +113,25 @@ private def rootStepSeq : Fin 3 → Finset (Fin canonP.paddedUniv)
   | ⟨1, _⟩ => rootSetLo
   | ⟨_, _⟩ => rootSetHi
 
-private theorem one_le_canonP_depth : 1 ≤ canonP.depth :=
-  Nat.le_trans (by decide) canonP.two_le_depth
-
 private def level1Node0 : Fin (canonP.numNodes 1) :=
   ⟨0, canonP.numNodes_pos 1⟩
 
 example :
     ∃ seeds : Fin 3 → canonP.SeedAssignment,
-      (seeds 1).seed 1 one_le_canonP_depth level1Node0 ≠
-        (seeds 0).seed 1 one_le_canonP_depth level1Node0 ∧
+      (seeds 1).seed 1 one_le_depth level1Node0 ≠
+        (seeds 0).seed 1 one_le_depth level1Node0 ∧
       let G₀ := open scoped Classical in Finset.univ.filter fun g : canonP.NodeSeed 1 =>
         canonP.IsGoodNodeSeed 1 g
-          ((seeds 0).primSetAt (rootStepSeq 0) 1 one_le_canonP_depth level1Node0)
+          ((seeds 0).primSetAt (rootStepSeq 0) 1 one_le_depth level1Node0)
       let G_all := open scoped Classical in G₀.filter fun g =>
         ∀ i : Fin 3, canonP.IsGoodNodeSeed 1 g
-          ((seeds 0).primSetAt (rootStepSeq i) 1 one_le_canonP_depth level1Node0)
+          ((seeds 0).primSetAt (rootStepSeq i) 1 one_le_depth level1Node0)
       (1 : ℝ) / 2 ≤ (#G_all : ℝ) / (#G₀ : ℝ) := by
   have h6_1 : 6 ≤ canonP.nFloor 1 :=
-    sublinearConcentrationReady.six_le_nFloor 1 one_le_canonP_depth
+    sublinearConcentrationReady.six_le_nFloor 1 one_le_depth
   have hid1 : 1 ≤ canonP.idBits 1 := by
     by_contra h0
-    have hhi := canonP.nHigh_le_two_pow_idBits 1 le_rfl one_le_canonP_depth
+    have hhi := canonP.nHigh_le_two_pow_idBits 1 le_rfl one_le_depth
     have hnf : canonP.nFloor 1 ≤ canonP.nHigh 1 := by
       dsimp only [TreeSchedule.nHigh]
       simp only [Nat.one_ne_zero, ↓reduceIte]
@@ -233,7 +198,7 @@ example :
       exact Nat.mul_le_mul h6_1 h6_1
     omega
   refine ⟨seeds, hg₁_ne, canonP.goodNodeSeed_survives_treeWindow_ratio_ge_half
-    sublinearConcentrationReady one_le_canonP_depth hwin level1Node0
+    sublinearConcentrationReady one_le_depth hwin level1Node0
     (S := rootStepSeq) (seeds := seeds)
     (fun i => by
       match i with

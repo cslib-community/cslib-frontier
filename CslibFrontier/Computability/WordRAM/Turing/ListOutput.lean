@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen
 
@@ -130,12 +131,12 @@ theorem iterate_readRound (j fill : ℕ) (memory : SparseMemory ℕ ℕ) (addres
     (values : List ℕ) :
     readRound^[j] ((fill, memory), (address, values)) =
       ((fill, memory), (address + j,
-        values ++ (List.range j).map fun i => SparseMemory.read fill (address + i) memory)) := by
+        values ++ readMemSlice (fun a => SparseMemory.read fill a memory) address j)) := by
   induction j with
   | zero => simp
   | succ j ih =>
-    rw [Function.iterate_succ_apply', ih]
-    simp [readRound, List.range_succ, Nat.add_assoc]
+    rw [Function.iterate_succ_apply', ih, readMemSlice_succ]
+    simp [readRound, Nat.add_assoc]
 
 /-- The encoding of the reading loop state. -/
 abbrev readLoopEncoding : ((ℕ × SparseMemory ℕ ℕ) × (ℕ × List ℕ)) ↪ List Bool :=
@@ -203,7 +204,7 @@ noncomputable def parkedOutputCertificate (L : ℕ)
       (parkedRegisterCertificate L c (List.finRange r)))
     (readInitCertificate L c) readRoundCertificate))) fun a => by
       rw [iterate_readRound]
-      simp [parkedOutput, outputList]
+      simp [parkedOutput, outputList, readMemSlice]
 
 /-- The reader is polynomial when its input state is, its states hold `W`-bit words with `W`
 polynomially bounded, and the output length is polynomially bounded. -/
@@ -236,14 +237,13 @@ theorem parkedOutputCertificate_isPolynomial (L : ℕ)
     have haddr : (encNat (v + 1 + j)).length ≤ W a + 1 :=
       length_encNat_le_of_lt_two_pow (by rw [Nat.pow_succ]; omega)
     have hd : (encNat (s a).default).length ≤ W a := length_encNat_le_of_lt_two_pow hsa.default_lt
-    have hacc : (encList encNat ((List.range j).map fun i =>
-        SparseMemory.read (s a).default (v + 1 + i) (s a).memory)).length ≤ j * (2 * W a + 1) := by
-      rw [length_encList, List.map_map]
-      refine (List.sum_le_length_nsmul _ (2 * W a + 1) fun x hx => ?_).trans (by simp)
-      obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
-      dsimp only [Function.comp_apply]
-      have := length_encNat_le_of_lt_two_pow (hsa.read_lt (v + 1 + i))
-      omega
+    have hacc : (encList encNat (readMemSlice
+        (fun addr => SparseMemory.read (s a).default addr (s a).memory) (v + 1) j)).length ≤
+        j * (2 * W a + 1) := by
+      rw [length_encList, readMemSlice, List.map_map]
+      refine (List.sum_map_le_length_mul (c := 2 * W a + 1) fun i _ => ?_).trans_eq (by simp)
+      exact Nat.add_le_add_right
+        (Nat.mul_le_mul_left 2 (length_encNat_le_of_lt_two_pow (hsa.read_lt (v + 1 + i)))) 1
     have hmem : 2 * (encNat (s a).default).length +
         (SparseMemory.encoding encNat encNat (s a).memory).length + 3 ≤
           (FiniteState.encoding B.encoding (s a)).length := by

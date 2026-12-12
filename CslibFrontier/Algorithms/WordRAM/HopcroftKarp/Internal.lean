@@ -118,6 +118,18 @@ theorem DistMem.vset {inst : SparseInstance} {bOff : ℕ}
 def clearAt (baseReg lenReg : Fin 34) : Code .standard 34 :=
   .seq (ram[ addr ← baseReg; limit ← baseReg + lenReg ]) (zeroFill addr limit zero one)
 
+/-- `clearAt` never reads the machine word width (`Op.wordWidth`). -/
+theorem not_readsWidth_clearAt (baseReg lenReg : Fin 34) :
+    ¬ (clearAt baseReg lenReg).ReadsWidth := by
+  simp [clearAt, zeroFill, Code.ReadsWidth, Op.ReadsWidth, Op.bin]
+
+/-- `clearAt` writes no register below `29`. -/
+theorem clearAt_preserves (baseReg lenReg i : Fin 34) (hi : i.val < 29) :
+    (clearAt baseReg lenReg).Preserves i := by
+  simp only [clearAt, zeroFill, Code.Preserves, Op.dest, Op.bin, ne_eq, Option.some.injEq,
+    Fin.ext_iff, reduceCtorEq, not_false_eq_true, true_and, addr, limit]
+  omega
+
 theorem exec_clearAt {w base len : ℕ} (baseReg lenReg : Fin 34)
     (hb_lt : baseReg.val < 29) (hl_lt : lenReg.val < 29) (x : Data 34)
     (h0 : x.regs zero = 0) (h1 : x.regs one = 1)
@@ -134,7 +146,6 @@ theorem exec_clearAt {w base len : ℕ} (baseReg lenReg : Fin 34)
   have hstep₁ : ∃ s₁, ExecWithin w (ram[ addr ← baseReg; limit ← baseReg + lenReg ] :
       Code .standard 34) x s₁ 2 ∧
       s₁ = (x.set addr (x.regs baseReg)).set limit (x.regs baseReg + x.regs lenReg) := by
-    refine WP.exists_execWithin ?_
     wram_exec [hla, hfit]
     rfl
   obtain ⟨s₁, he₁, rfl⟩ := hstep₁
@@ -184,7 +195,6 @@ theorem exec_initBaseRegsFromCSR {w bOff : ℕ} (inst : SparseInstance) (x : Dat
     (hfit : Fits w (bOff + 7 * inst.m + 5 * inst.r + inst.numEdges + 8)) :
     ∃ y, ExecWithin w initBaseRegsFromCSR x y 16 ∧
       BaseRegs inst bOff y ∧ y.mem = x.mem := by
-  refine WP.exists_execWithin ?_
   wram_exec [initBaseRegsFromCSR, h1, h2, hrm, hrr, hrE, hbOff]
   refine ⟨?_, rfl⟩
   constructor <;> wram_simp [h0, h1, h2, hrm, hrr, hrE, hbOff] <;> omega

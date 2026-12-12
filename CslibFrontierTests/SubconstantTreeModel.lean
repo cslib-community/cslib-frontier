@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeModel
+public import CslibFrontierTests.DataStructure.SubconstantSeedTestSupport
 public import CslibFrontierTests.SubconstantParams
 public meta import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.StorageNode
 
@@ -41,6 +42,7 @@ open Cslib
 open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
+open CslibFrontierTests.DataStructure.SubconstantSeedTestSupport
 open CslibFrontierTests.SubconstantParams
 open scoped BigOperators Finset
 
@@ -109,6 +111,16 @@ example {scheme : DynamicMatching.Scheme
 
 /-! ## 2. Multi-Level Tree Operations, `Algorithm 3`, `Algorithm 4` & DFS Metadata -/
 
+/-- Computable `DecidableEq` on `TreeSchedule.LevelCoord` across strict `module` boundaries:
+distinguishes coordinates differing in `node`, `id`, or `quot`. -/
+example :
+    let c : smallDepth3Sched.LevelCoord 2 :=
+      { node := ⟨1, by decide⟩, id := ⟨3, by decide⟩, quot := ⟨1, by decide⟩ }
+    (c ≠ { c with node := ⟨2, by decide⟩ }) ∧
+    (c ≠ { c with id := ⟨5, by decide⟩ }) ∧
+    (c ≠ { c with quot := ⟨0, by decide⟩ }) := by
+  decide
+
 -- Level-coordinate bijection and Section 5.6 DFS pre-order subtree metadata count and descendant
 -- coverage on `smallDepth3Sched` (`1` level-2 inner node + `2` level-3 leaf children = `3` items).
 theorem smallDepth3_routing_and_dfs_meta (st : smallDepth3Sched.TreeState)
@@ -134,11 +146,7 @@ theorem endToEnd_dictionary_trace
       ((canonicalSchedule sublinearRegime).nLow (canonicalSchedule sublinearRegime).depth)) :
     let P := canonicalSchedule sublinearRegime
     let hcr := sublinearConcentrationReady
-    let hU : 4 ≤ P.univ := by
-      rw [canonicalSchedule_univ sublinearRegime]
-      have h2n : 2 * testN ≤ testU := sublinearRegime.two_mul_n_le_univ
-      have hn2 : 2 ≤ testN := sublinearRegime.two_le_n
-      omega
+    let hU : 4 ≤ P.univ := four_le_sublinear_univ
     let k₁ : Fin P.univ := ⟨0, by omega⟩
     let k₂ : Fin P.univ := ⟨1, by omega⟩
     let k₃ : Fin P.univ := ⟨2, by omega⟩
@@ -170,13 +178,7 @@ theorem endToEnd_dictionary_trace
   intro P hcr hU k₁ k₂ k₃ v₁ v₂ v₁' st0 st1 st2 st3 st4 st5
   have hk12 : k₁ ≠ k₂ := by decide
   have hk13 : k₁ ≠ k₃ := by decide
-  have hcap2 : 2 < P.cap := by
-    rw [canonicalSchedule_cap sublinearRegime]
-    have h4 : 4 ≤ thresholdLogN 1 1 := ValidRegime.four_le_thresholdLogN 1 1
-    have h16 : 16 ≤ testN :=
-      (by decide : 16 ≤ 2 ^ 4).trans
-        ((Nat.pow_le_pow_right Nat.two_pos h4).trans sublinearRegime.n_ge_threshold)
-    omega
+  have hcap2 : 2 < P.cap := two_lt_canonP_cap
   have hwf0 := P.wellFormed_initTree hcr scheme
   have hc0 : (Dictionary.dom (Dictionary.empty P.univ)).card < P.cap := by
     have hempty : Dictionary.dom (Dictionary.empty P.univ) = ∅ := by
@@ -435,8 +437,8 @@ private noncomputable def testOtherKey : Fin depth3Sched.paddedUniv :=
     exact Nat.pow_le_pow_right Nat.two_pos
       (depth3Sched.branchBits_pos 0 (by have := depth3Sched.two_le_depth; omega))
   (testSeeds0.levelCoordEquiv 1 le_rfl depth3One_le_depth).symm
-    (if (testSeeds0.nodeAt 1 depth3One_le_depth testWaitKey).val = 0 then ⟨1, by omega⟩
-      else ⟨0, by omega⟩, ⟨0, Nat.two_pow_pos _⟩, ⟨0, depth3Sched.quotUniv_pos 1⟩)
+    ⟨if (testSeeds0.nodeAt 1 depth3One_le_depth testWaitKey).val = 0 then ⟨1, by omega⟩
+      else ⟨0, by omega⟩, ⟨0, Nat.two_pow_pos _⟩, ⟨0, depth3Sched.quotUniv_pos 1⟩⟩
 
 private theorem testOther_off_subtree {ℓ₀ : ℕ} (h1₀ : 1 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ depth3Sched.depth)
     {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ depth3Sched.depth) :
@@ -446,7 +448,7 @@ private theorem testOther_off_subtree {ℓ₀ : ℕ} (h1₀ : 1 ≤ ℓ₀) (h�
         depth3Sched.ancestorAt hlt₀.le (testSeeds0.nodeAt ℓ₀ hℓ₀ testWaitKey) := by
   have h1_other : testSeeds0.nodeAt 1 depth3One_le_depth testOtherKey ≠
       testSeeds0.nodeAt 1 depth3One_le_depth testWaitKey := fun h => by
-    rw [← testSeeds0.levelCoordEquiv_fst le_rfl depth3One_le_depth testOtherKey] at h
+    rw [← testSeeds0.levelCoordEquiv_node le_rfl depth3One_le_depth testOtherKey] at h
     dsimp only [testOtherKey] at h; rw [Equiv.apply_symm_apply] at h; dsimp only at h
     split_ifs at h with h0
     · have := congrArg Fin.val h; dsimp only at this; omega
@@ -631,18 +633,19 @@ theorem failing_seed_localized_repair
   let q := testSeeds0.quotAt 2 (by decide) depth3Sched.two_le_depth testLeafKey
   let q' : Fin (depth3Sched.quotUniv 2) :=
     if q.val = 0 then ⟨1, hq2⟩ else ⟨0, depth3Sched.quotUniv_pos 2⟩
-  let collKey := e.symm (testSeeds0.nodeAt 2 depth3Sched.two_le_depth testLeafKey,
-    testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth testLeafKey, q')
-  have heq := e.apply_symm_apply (testSeeds0.nodeAt 2 depth3Sched.two_le_depth testLeafKey,
-    testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth testLeafKey, q')
+  let collKey := e.symm ⟨testSeeds0.nodeAt 2 depth3Sched.two_le_depth testLeafKey,
+    testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth testLeafKey, q'⟩
+  have heq := e.apply_symm_apply ⟨testSeeds0.nodeAt 2 depth3Sched.two_le_depth testLeafKey,
+    testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth testLeafKey, q'⟩
   have hnode : testSeeds0.nodeAt 2 depth3Sched.two_le_depth collKey =
       testSeeds0.nodeAt 2 depth3Sched.two_le_depth testLeafKey := by
-    rw [← testSeeds0.levelCoordEquiv_fst (by decide) depth3Sched.two_le_depth collKey]
-    exact congrArg Prod.fst heq
+    rw [← testSeeds0.levelCoordEquiv_node (by decide) depth3Sched.two_le_depth collKey]
+    exact congrArg TreeSchedule.LevelCoord.node heq
   have hid : testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth collKey =
-      testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth testLeafKey := congrArg (·.2.1) heq
+      testSeeds0.idAt 2 (by decide) depth3Sched.two_le_depth testLeafKey := congrArg (·.id) heq
   have hne : collKey ≠ testLeafKey := fun h => by
-    have hqq : q' = q := (congrArg (·.2.2) heq).symm.trans (congrArg (fun x => (e x).2.2) h)
+    have hqq : q' = q :=
+      (congrArg TreeSchedule.LevelCoord.quot heq).symm.trans (congrArg (fun x => (e x).quot) h)
     dsimp only [q'] at hqq; split_ifs at hqq with h0
     · have := congrArg Fin.val hqq; dsimp only at this; omega
     · exact h0 (congrArg Fin.val hqq).symm

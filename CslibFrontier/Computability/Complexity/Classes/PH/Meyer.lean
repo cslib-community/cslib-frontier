@@ -8,18 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
+public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.PH
-import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier.Encoding
-import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds
 import CslibFrontier.Computability.Complexity.Classes.EXP.Assignment
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
-import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Meyer's theorem
@@ -46,6 +43,8 @@ against `P ⊂ EXP` (`Cslib.Complexity.P_ssubset_EXP`).
 
 ## Main results
 
+* `Cslib.Complexity.smallWitnessLanguage_mem_SigmaP_two`: small-witness satisfiability of
+  uniformly constructible succinct 3-CNF formulas lies in `Σ₂ᵖ`.
 * `Cslib.Complexity.EXP_eq_SigmaP_two_of_EXP_subset_PPoly`: **Meyer's theorem**, if every
   language in `EXP` is in `P/poly`, then `EXP = Σ₂ᵖ`.
 * `Cslib.Complexity.exists_mem_EXP_notMem_PPoly_of_P_eq_NP`: if `P = NP`, then some language in
@@ -68,23 +67,22 @@ open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Boolean.SuccinctVerifi
 /-- Small-witness satisfiability of uniformly constructible succinct formulas is in `Σ₂`: guess
 the certificate of a circuit with at most `s a` gates, and check that the circuit looking for a
 clause violated by its truth table is unsatisfiable, which is a `coNP` condition. -/
-private theorem smallWitnessLanguage_mem_SigmaP_two {α : Type} {enc : α ↪ List Bool}
+theorem smallWitnessLanguage_mem_SigmaP_two {α : Type} {enc : α ↪ List Bool}
     {q r s : α → ℕ} {D : ∀ a, Circuit signature (q a) (3 * (r a + 1))}
     (hq : ComputableInPolyTime q enc encUnary) (hr : ComputableInPolyTime r enc encUnary)
     (hs : ComputableInPolyTime s enc encUnary)
     (hD : ComputableInPolyTime (fun a => (D a).code) enc encCode) :
     smallWitnessLanguage D s ∈ SigmaP 2 enc := by
   have hℓ : ComputableInPolyTime (fun a => certLength (r a) (s a)) enc encUnary := by
-    unfold certLength
-    fun_prop
+    polytime [certLength]
   obtain ⟨c, d, hbound⟩ := hℓ.polyBounded_length.exists_le
   -- a guessed word of polynomial length, whose first `certLength` bits are the certificate
   let query : α × List Bool → Σ n, Circuit signature n 1 :=
     fun x => certificateQuery D s (x.1, x.2.take (certLength (r x.1) (s x.1)))
-  have hquery : ComputableInPolyTime query (encProd enc encBits) (encCircuit 1) :=
-    (computableInPolyTime_certificateQuery hq hr hs hD).comp
-      ((ComputableInPolyTime.fst enc encBits).prod
-        (ComputableInPolyTime.bitsTakeWithInput (.snd enc encBits) (hℓ.comp (.fst enc encBits))))
+  have hquery : ComputableInPolyTime query (encProd enc encBits) (encCircuit 1) := by
+    have _ : ComputableInPolyTime (fun x : α × List Bool => certLength (r x.1) (s x.1))
+        (encProd enc encBits) encUnary := by polytime
+    exact (computableInPolyTime_certificateQuery hq hr hs hD).comp (by polytime)
   have hB : {x | query x ∉ CircuitSAT} ∈ PiP 1 (encProd enc encBits) := by
     rw [PiP_one_eq_coNP]
     exact PolyTimeReducible.mem_NP ⟨query, hquery, fun _ => not_not⟩ CircuitSAT.mem_NP

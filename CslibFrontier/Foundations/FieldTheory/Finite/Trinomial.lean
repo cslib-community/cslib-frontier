@@ -198,15 +198,6 @@ theorem clmul_eq_bit_mul_xor (u v : ℕ) :
   rw [clmul_step u v, Nat.and_one_is_mod]
   rcases Nat.mod_two_eq_zero_or_one v with h | h <;> simp [h]
 
-/-- Splitting a natural number `a` into its low `c` bits (`a &&& (2 ^ c - 1)`) and shifted high
-bits (`(a >>> c) <<< c`) via bitwise XOR. -/
-theorem and_xor_shiftRight_shiftLeft (a c : ℕ) :
-    (a &&& (2 ^ c - 1)) ^^^ ((a >>> c) <<< c) = a := by
-  refine Nat.eq_of_testBit_eq fun i => ?_
-  rw [Nat.testBit_xor, Nat.testBit_and, Nat.testBit_two_pow_sub_one,
-    Nat.testBit_shiftLeft, Nat.testBit_shiftRight]
-  by_cases h : c ≤ i <;> simp [← not_le, h]
-
 /-- Bitwise decomposition of `idx < 2 ^ (2 * c)` into high `c`-bit chunk `u = idx >>> c` and low
 `c`-bit chunk `v = idx &&& (2 ^ c - 1)`, together with properties of
 `prevIdx = (u <<< c) + (v >>> 1)`. -/

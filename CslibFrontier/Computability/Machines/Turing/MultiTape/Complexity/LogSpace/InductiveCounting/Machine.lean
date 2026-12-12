@@ -153,7 +153,7 @@ selected; the runtime input does not supply code or advice. -/
 noncomputable def queryMachine : NondeterministicQueryMachine Runtime where
   init := ⟨0, 0, false, none⟩
   query := runtimeQuery k
-  next p := runtimeNext ntm p.1 p.2.1 p.2.2
+  next := fun (s, symbol, choice) => runtimeNext ntm s symbol choice
   halted := runtimeHalted
   accept := runtimeAccept
 

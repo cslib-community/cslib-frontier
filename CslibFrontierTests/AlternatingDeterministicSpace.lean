@@ -162,7 +162,7 @@ private theorem step_second (b m : Bool) (w : List Bool) :
 /-- Every 3-move path of `twoPrefixEqATM` halts. -/
 private theorem runsInTime_twoPrefixEqATM (w : List Bool) :
     twoPrefixEqATM.toPTM.toNTM.RunsInTime w 3 := by
-  refine MultiTapeATM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
+  refine twoPrefixEqATM.toPTM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
   rcases coins with _ | ⟨b₀, _ | ⟨b₁, _ | ⟨b₂, _ | _⟩⟩⟩ <;> simp at hlen
   change (twoPrefixEqATM.next b₂ (twoPrefixEqATM.next b₁
     (twoPrefixEqATM.next b₀ (twoPrefixEqATM.toPTM.toNTM.initCfg w)))).state = none

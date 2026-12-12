@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Streaming first-match search on Boolean words
@@ -161,8 +162,7 @@ theorem length_prefix_result_le (test : C × List Bool → Bool) (p : C × ℕ) 
   | none => simp
   | some word =>
     have hw := (prefix_some test p j h).1
-    simp only [encSilentOption_some, List.length_cons, length_encList_encBool, hw]
-    omega
+    enc_len [length_encList_encBool, hw]
 
 /-- The complete captured accumulator has polynomial size at every prefix, independently of
 the number of visited assignments. -/
@@ -218,8 +218,8 @@ encoding before invoking the test. -/
 noncomputable def stepCertificate {test : C × List Bool → Bool}
     (ct : NativeCertificate test (encTestInput encC) encBool) :
     NativeCertificate (step test)
-      (BooleanFold.encCallbackInput (encProd encC encResult)) (encProd encC encResult) := by
-  exact (contextCertificate.prod
+      (BooleanFold.encCallbackInput (encProd encC encResult)) (encProd encC encResult) :=
+  (contextCertificate.prod
     (NativeCertificate.branch
       (resultCertificate.post (ComputableInDegree.isSome (encList encBool)).inO_one)
       resultCertificate
@@ -315,10 +315,6 @@ theorem exists_computableInO_of_visit_bounds {test : C × List Bool → Bool}
     (stateSize p + (p.2 + 2) ^ 2) + stateSize p + (p.2 + 2) ^ 2
   let workspace := fun p : C × ℕ => cn.space p + (size p + ci.space p) +
     (stateSize p + (p.2 + 2)) + stateSize p + (p.2 + 1)
-  have hn : PolyBounded size (fun p : C × ℕ => p.2) := PolyBounded.self.mono fun p => by
-    enc_len [size]
-  have hB : PolyBounded size B := (PolyBounded.const 10).mul
-    (PolyBounded.self.add (PolyBounded.const 1))
   have hci : ci.IsPolynomial := NativeCertificate.prod_isPolynomial _ _
     (NativeCertificate.linear_isPolynomial _)
     (NativeCertificate.prod_isPolynomial _ _ (NativeCertificate.linear_isPolynomial _)
@@ -328,20 +324,9 @@ theorem exists_computableInO_of_visit_bounds {test : C × List Bool → Bool}
     apply NativeCertificate.comp_isPolynomial
     · exact ⟨PolyBounded.self, PolyBounded.self⟩
     · exact NativeCertificate.linear_isPolynomial _
-  have hstateSize : PolyBounded size stateSize :=
-    (((PolyBounded.const 2).mul (hn.add (PolyBounded.const 1))).add
-      (PolyBounded.const 1)).add hB
-  have hsq : PolyBounded size (fun p : C × ℕ => (p.2 + 2) ^ 2) := by
-    simpa only [one_mul, Nat.add_assoc] using
-      NativeCertificate.polyBounded_pow_of_polyBounded (hn.add (PolyBounded.const 1)) 1 2
-  have htime : PolyBounded size overhead :=
-    ((((hcn.1.add (PolyBounded.self.add hci.1)).add
-      (hstateSize.add hsq)).add hstateSize).add hsq)
-  have hspace : PolyBounded size workspace :=
-    ((((hcn.2.add (PolyBounded.self.add hci.2)).add
-      (hstateSize.add (hn.add (PolyBounded.const 2)))).add hstateSize).add
-      (hn.add (PolyBounded.const 1)))
-  refine ⟨fun p => overhead p + workspace p, htime.add hspace, hfinal.mono_le ?_ ?_⟩
+  refine ⟨fun p => overhead p + workspace p, by
+    dsimp only [overhead, workspace, stateSize, B, size]
+    growth_poly, hfinal.mono_le ?_ ?_⟩
   · intro p
     simp only [Function.comp_apply, length_encNat_two_pow]
     dsimp only [overhead, workspace, stateSize, size]

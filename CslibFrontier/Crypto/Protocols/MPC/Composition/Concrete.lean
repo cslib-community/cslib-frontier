@@ -11,10 +11,13 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Cost
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridGame
 public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridIndex
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete composition bounds and tightness for `Cslib.Crypto.Protocols.MPC.Composition`
@@ -103,18 +106,17 @@ open scoped ENNReal NNReal
 /-! ### 1. Composed semi-honest games and perfect-subprotocol zero-loss transfer -/
 
 /-- Ideal joint view-and-output distinguishing game of outer protocol `P n` with simulator
-`S₁ n (I n)`. -/
+`S₁ n`. -/
 @[expose] noncomputable def composeOuterIdealGame {m : ℕ → ℕ} {spec₁ : ℕ → MultiOracleSpec}
     {sc₁ : (n : ℕ) → Schedule (m n) (spec₁ n)} {In Coins₁ Out : (n : ℕ) → Fin (m n) → Type}
     (f : (n : ℕ) → Functionality (m n) (In n) (Out n))
     (I : (n : ℕ) → Finset (Fin (m n)))
-    (S₁ : (n : ℕ) → (J : Finset (Fin (m n))) →
-      CoalitionSimulator (sc₁ n) (In n) (Coins₁ n) (Out n) J)
+    (S₁ : (n : ℕ) → CoalitionSimulator (sc₁ n) (In n) (Coins₁ n) (Out n) (I n))
     (x : (n : ℕ) → (i : Fin (m n)) → In n i)
     (D : (n : ℕ) → ((i : I n) → PartyView (In n) (Coins₁ n) (sc₁ n) i) ×
       ((i : Fin (m n)) → Out n i) → ProbComp Bool)
     (n : ℕ) : Game :=
-  ProbComp.eval (idealJoint (f n) (I n) (S₁ n (I n)) (x n) >>= D n)
+  ProbComp.eval (idealJoint (f n) (I n) (S₁ n) (x n) >>= D n)
 
 /-- Real joint view-and-output distinguishing game of outer protocol `P n` in world `W₁ n`. -/
 @[expose] noncomputable def composeOuterRealGame {m : ℕ → ℕ} {spec₁ : ℕ → MultiOracleSpec}
@@ -196,7 +198,7 @@ theorem compose_indistinguishableWithin_of_perfectSub {OuterResource TargetResou
         (Schedule.compose (sc₂ n) (sc₁ n)) i) × ((i : Fin (m n)) → Out n i) → ProbComp Bool) →
       Prop)
     (εOuter : ℕ → OuterResource → ℝ≥0)
-    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I S₁ x)
+    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I (fun k => S₁ k (I k)) x)
       (composeOuterRealGame P W₁ I x) OuterWithin εOuter)
     (mapRes : ℕ → TargetResource → OuterResource)
     (hwithin : ∀ n r D, TargetWithin n r D → OuterWithin n (mapRes n r) fun k =>
@@ -334,9 +336,7 @@ theorem semiHonestAdvantage_compose_le_add_mul {m : ℕ} {spec₁ spec₂ : Mult
     Cslib.Probability.PMF.tsum_mul_le_of_forall_le _ fun _ =>
       replacementCost_const_le_oracleRounds_mul _ ε
         (fun op J q D' => ENNReal.coe_le_coe.mpr (hε op J q D')) W₁ W₂ Sub S₂ I P.steps _ _
-  have hle := hmain.trans (add_le_add le_rfl hsum)
-  rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.coe_add, ENNReal.coe_le_coe] at hle
-  exact hle
+  ennreal_to_nnreal using hmain.trans (add_le_add le_rfl hsum)
 
 /-- Conditional reduction step helper: transfers an `(OuterWithin, εOuter)` bound on outer
 protocol `P` plus a uniform per-oracle-round subprotocol bound `εSub` (over all unbounded
@@ -368,7 +368,7 @@ theorem compose_indistinguishableWithin_of_outer_and_sub_le {OuterResource Targe
         (Schedule.compose (sc₂ n) (sc₁ n)) i) × ((i : Fin (m n)) → Out n i) → ProbComp Bool) →
       Prop)
     (εOuter : ℕ → OuterResource → ℝ≥0) (εSub : ℕ → ℝ≥0)
-    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I S₁ x)
+    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I (fun k => S₁ k (I k)) x)
       (composeOuterRealGame P W₁ I x) OuterWithin εOuter)
     (hSub : ∀ n op J q d,
       semiHonestAdvantage (Sub n op) (W₂ n) (W₁ n op) J (S₂ n op J) q d ≤ εSub n)
@@ -443,7 +443,7 @@ theorem compose_indistinguishableWithin_of_roundGame_sum_le
         (Schedule.compose (sc₂ n) (sc₁ n)) i) × ((i : Fin (m n)) → Out n i) → ProbComp Bool) →
       Prop)
     (εOuter : ℕ → OuterResource → ℝ≥0) (εRound : ℕ → RoundResource → ℝ≥0)
-    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I S₁ x)
+    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I (fun k => S₁ k (I k)) x)
       (composeOuterRealGame P W₁ I x) OuterWithin εOuter)
     (hRound : Game.IndistinguishableWithin (composeRoundIdealGame W₁ S₂)
       (composeRoundRealGame W₂ Sub) RoundWithin εRound)
@@ -526,7 +526,7 @@ theorem compose_indistinguishableWithin_of_uniformHop_le
         (Schedule.compose (sc₂ n) (sc₁ n)) i) × ((i : Fin (m n)) → Out n i) → ProbComp Bool) →
       Prop)
     (εOuter : ℕ → OuterResource → ℝ≥0) (εHop : ℕ → HopResource → ℝ≥0)
-    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I S₁ x)
+    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I (fun k => S₁ k (I k)) x)
       (composeOuterRealGame P W₁ I x) OuterWithin εOuter)
     (hHop : Game.IndistinguishableWithin (composeRoundIdealGame W₁ S₂)
       (composeRoundRealGame W₂ Sub) HopWithin εHop)
@@ -814,9 +814,8 @@ private theorem bind_decide_le_succ_succProbability (L j : ℕ) (hj : j + 1 < 2 
       · simp [h2]
       · have hnot : ¬ c ≤ j + 1 := by omega
         simp [h1, h2, hnot]
-  rw [Game.succProbability, Game.succProbability, hmass, eval_sampleBinaryNat_point L (j + 1) hj,
-    ENNReal.toNNReal_add (PMF.apply_ne_top _ true) (by simp)]
-  simp only [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
+  rw [Game.succProbability, Game.succProbability, hmass, eval_sampleBinaryNat_point L (j + 1) hj]
+  ennreal_to_nnreal
 
 /-- Exact composed advantage for `(tightOuter L).compose fun _ => tightSub`: equals `1` for every
 `L : ℕ` (including `L = 0`, where `2 ^ 0 - 1 = 0` oracle rounds). -/
@@ -842,9 +841,7 @@ theorem semiHonestAdvantage_tightOuter_compose_eq_one (L : ℕ) :
       fun c hc => ?_).trans (PMF.bind_const _ _)
     have hlt : c < 2 ^ L := (ProbComp.mem_support_sampleBinaryNat_iff L c).mp hc
     rw [decide_eq_true (Nat.le_sub_one_of_lt hlt)]
-  rw [semiHonestAdvantage, hideal, hreal, Game.advantage_pure_false_left, Game.succProbability,
-    PMF.pure_apply]
-  simp
+  rw [semiHonestAdvantage, hideal, hreal, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 /-- Exact outer advantage of `tightOuter L` in `tightWorld` against `composeDistinguisher`:
 equals `(2 ^ L : ℝ≥0)⁻¹`. -/
@@ -868,10 +865,9 @@ theorem semiHonestAdvantage_tightOuter_eq (L : ℕ) :
         (fun _ => tightSub) (fun _ => tightSubSim) {0} (fun _ => ()) tightDist,
       composeRoundEnv_tightOuter_eq L 0 (Nat.zero_le _)]
     simp only [Nat.le_zero]
-  rw [semiHonestAdvantage, hideal, hreal, Game.advantage_pure_false_left, Game.succProbability,
-    Cslib.Probability.PMF.bind_pure_decide_eq_apply_true',
+  ennreal_to_nnreal [semiHonestAdvantage, hideal, hreal, Game.advantage_pure_false_left,
+    Game.succProbability, Cslib.Probability.PMF.bind_pure_decide_eq_apply_true',
     eval_sampleBinaryNat_point L 0 (Nat.two_pow_pos L)]
-  simp only [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
 
 /-- Exact round-hybrid advantage at hop `j < 2 ^ L - 1` for `tightOuter L`: equals
 `(2 ^ L : ℝ≥0)⁻¹`. -/
@@ -883,17 +879,11 @@ theorem tightRoundGame_advantage_eq (L j : ℕ) (hj : j < 2 ^ L - 1) :
       ((composeRoundEnv (tightOuter L) tightWorld noOracleWorld (fun _ => tightSub)
           (fun _ => tightSubSim) ({0} : Finset (Fin 1)) (fun _ => ()) tightDist j).bind
         (roundGame fun _ J q => tightSub.realJoint noOracleWorld J q)) = (2 ^ L : ℝ≥0)⁻¹ := by
+  have hstep := bind_decide_le_succ_succProbability L j (by omega)
   rw [← composeRoundEnv_succ_bind_roundGame,
     composeRoundEnv_tightOuter_eq L j (Nat.le_of_lt hj),
-    composeRoundEnv_tightOuter_eq L (j + 1) (by omega), Game.advantage, NNReal.nndist_eq,
-    bind_decide_le_succ_succProbability L j (by omega)]
-  have hzero :
-      Game.succProbability ((ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun c =>
-          PMF.pure (decide (c ≤ j))) -
-        (Game.succProbability ((ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun c =>
-            PMF.pure (decide (c ≤ j))) + (2 ^ L : ℝ≥0)⁻¹) = 0 :=
-    tsub_eq_zero_of_le (le_self_add)
-  rw [hzero, add_tsub_cancel_left, max_eq_right zero_le]
+    composeRoundEnv_tightOuter_eq L (j + 1) (by omega), Game.advantage_comm,
+    Game.advantage_eq_tsub_of_le (hstep ▸ le_self_add), hstep, add_tsub_cancel_left]
 
 /-- **Tightness of `semiHonestAdvantage_compose_le_sum_roundGame`**: for every `L : ℕ`, the outer
 term `(2 ^ L : ℝ≥0)⁻¹` and all `2 ^ L - 1` round-hybrid terms `(2 ^ L : ℝ≥0)⁻¹` sum to `1`,
