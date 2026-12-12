@@ -973,10 +973,9 @@ theorem realizes_dtBuildAndSearchProg : Realizes .exact
 depth `optDepth (endsOfMask env.r0 mask)` for `2 ≤ e`. -/
 theorem dtBuildAndSearchProg_spec {w baseFront mask e : ℕ}
     {env : DTPrecompEnv} {s : Memory.State}
-    (h2 : Fits w 2) (hwf : Memory.WellFormed w s) (hlay : DTEnvLayout env baseFront)
-    (hbf_lt : baseFront ≤ s.frontier) (he2 : 2 ≤ e) (he_le : e ≤ env.maxE)
+    (hwf : Memory.WellFormed w s) (hlay : DTEnvLayout env baseFront)
+    (hbf_lt : baseFront ≤ s.frontier) (he2 : 2 ≤ e)
     (he_eq : e = (maskEdgePairs env.r0 mask).length) (hmask : mask < env.numMasks)
-    (hfit_ee : Fits w (e ^ e + 1))
     (hfit_ns : Fits w ((e.choose 2) ^ (2 ^ env.maxD - 1) + 1))
     (hfit_fr : Fits w (s.frontier + e ^ e + (2 + e + 2 * (2 ^ env.maxD - 1) + 2 ^ env.maxD)))
     (hpowe : ∀ j ≤ e, s.mem (env.bufC.powEArr + j) = e ^ j)
@@ -998,6 +997,12 @@ theorem dtBuildAndSearchProg_spec {w baseFront mask e : ℕ}
         Memory.WellFormed w s' ∧
         DTMaskEntryValid env.r0 env.bufA.tableBase mask (optDepth (endsOfMask env.r0 mask)) s' ∧
         s.frontier ≤ s'.mem (env.bufA.tableBase + mask) ∧ s.frontier ≤ s'.frontier := by
+  have h2d_pos := Nat.two_pow_pos env.maxD
+  have h2 : Fits w 2 := hfit_fr.of_le (by omega)
+  have hfit_ee : Fits w (e ^ e + 1) := hfit_fr.of_le (by omega)
+  have he_le : e ≤ env.maxE := by
+    rw [he_eq, hlay.2.1, length_maskEdgePairs]
+    exact (Finset.card_filter_le _ _).trans_eq (Finset.card_range _)
   obtain ⟨he_le_ee, hch_le_ee, hmul_ee⟩ := dtPow_le_self_bounds he2
   have hnp_le : e.choose 2 ≤ env.maxD := hlay.2.2.2.1 ▸ Nat.choose_le_choose 2 he_le
   obtain ⟨-, -, -, -, -, hep_ap, -, -, hep_ws, -⟩ := hlay.edges_bounds

@@ -410,8 +410,6 @@ private theorem dedupScanStep_framed {w n edgeBase sortedBase outBase s0Front r 
   subst hst_eq
   have hbp_lt : bestPos < rows.length := Nat.lt_of_le_of_lt hpre.bp_le hr_lt
   have hbp_corr := hcorr (rows[bestPos]'hbp_lt) (List.getElem_mem hbp_lt)
-  have hbp_ne : es[bestIdx.val].u ≠ es[bestIdx.val].v := by
-    simpa only [hpre.bp_idx] using hbp_corr.2.1
   have hbp_pair_row : rowPair (rows[bestPos]'hbp_lt) = edgePairNat es[bestIdx.val] := by
     simpa only [hpre.bp_idx] using hbp_corr.2.2.1.symm
   let nextRow := rows[r + 1]'hr1_lt
@@ -453,7 +451,7 @@ private theorem dedupScanStep_framed {w n edgeBase sortedBase outBase s0Front r 
         (Nat.zero_le 8) fun _ _ h => h
   · have hcp_copy := copy_append_pref_framed (bestIdx := bestIdx) hwt hpref_mem hin_t hed_lt
       (by rw [htfr]; omega) (Nat.lt_of_le_of_lt hlen_le hr_lt)
-    have hnext_pre := hpre.step_newPair hperm hsorted hbp_ne (nextIdx := nextIdx) rfl hx_cp heq_pair
+    have hnext_pre := hpre.step_newPair hperm hsorted (nextIdx := nextIdx) rfl heq_pair
     have hbranch : Memory.FramedTriple w t (do
           copyIndexedEdge ⟨edgeBase, outBase, bestIdx.val, idPref.length⟩
           pure ⟨r + 2, nextRow 0, nextRow 1, nextIdx.val, es[nextIdx.val].weight,
@@ -534,11 +532,7 @@ private theorem dedupScan_framed {w n edgeBase sortedBase outBase : ℕ} {es : L
   refine Memory.FramedTriple.iterate inv hinv0 hstep fun st' s' hinv_end _ => ?_
   obtain ⟨_, htfr_end, hwf_end, hin_end, _, idPref, bestIdx, bestPos, hst_end, hpref_mem, hpre⟩ :=
     hinv_end
-  have hk1_lt : k - 1 < k := Nat.sub_lt hk_pos Nat.one_pos
-  have hbp_lt : bestPos < k := Nat.lt_of_le_of_lt hpre.bp_le hk1_lt
-  have hbp_ne : es[bestIdx.val].u ≠ es[bestIdx.val].v := by
-    simpa only [hpre.bp_idx] using (hcorr (rows[bestPos]'hbp_lt) (List.getElem_mem hbp_lt)).2.1
-  obtain ⟨hbi_min, hcov⟩ := hpre.finish hk_pos hperm hbp_ne
+  obtain ⟨hbi_min, hcov⟩ := hpre.finish hk_pos hperm
   exact ⟨htfr_end, hwf_end, hin_end, idPref, bestIdx,
     by simpa [k, Nat.sub_add_cancel hk_pos] using hst_end,
     by simpa [k] using hpre.len_le, hpref_mem, hpre.pref_pairwise, hpre.pref_lt,

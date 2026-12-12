@@ -324,7 +324,7 @@ private theorem densePhaseStepProg_spec {w n mRef edgeBase selBufBase selEnd sel
   framed_walk
   dsimp only
   exact ⟨by omega, hsh_ge_end, hsh_eb_fr, hsh_nv_le.trans hnc_le, hsh_ne_le, hrank_lt.2,
-    fun hn1_out => two_pow_div_lt_of_ftPhaseRank_lt hn1 hn1_out hrank_lt.2, hwf₃, selEs, esOut,
+    fun hn1_out => two_pow_div_lt_of_ftPhaseRank_lt hn1_out hrank_lt.2, hwf₃, selEs, esOut,
     hsel_len, by omega, hesOut_len, hesOut_holds, hsel_buf₃,
     fun L_out hL_sub hL_msf => boruvkaStepProg_lift_msf hsel_sub hext hsurj hcomp_rel hes_con
       hded_sub hded_eq hded_simp hlift_inj hesOut_map hL_sub hL_msf⟩

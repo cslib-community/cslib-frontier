@@ -168,7 +168,7 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
   let d : PartExpandVertexArgs := ⟨L.toEnv, cid, u.val, h₀⟩
   let s₁ : Memory.State := ⟨write3Mem L.bufBase n 0 cid u.val s₀.mem, s₀.frontier⟩
   have hn_pos := L.hn_pos
-  obtain ⟨hs1_sh, hin₁, hcsr₁, hs1_hedge, hs1_mod, hrem_ins, hs1_verts, hs1_in, hs1_out, hs1_def⟩ :=
+  obtain ⟨hs1_sh, hin₁, hcsr₁, hs1_hedge, hs1_mod, hrem_ins, -, hs1_in, hs1_out, hs1_def⟩ :=
     write3Mem_init_singleton L dead0 inCur0 edgeState0 cid ic0 nc0 u h₀ s₀ hib₀ hnb₀ hsh₀ hcsr₀
       hin₀ hincur₀ hcid_fit hu_alive hedge₀
   change remDeg n L.offBase s₁.mem (Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0) ∪ {u}) +
@@ -188,10 +188,10 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
     obtain ⟨hvh, hcost, -, hres, hst⟩ := framedTriple_iff_realization.mp hft
     obtain ⟨W, hW_r, hW_tv⟩ := DjpWitness.of_singleton L s₀ dead0 inCur0 edgeState0 cid ic0 nc0
       tLen0 u hu_alive htLen_dead 0 h₀ [] (fun _ => 0) s₁ hfr₀
-      (fun _ hx => .inr (hs1_mod _ hx)) ⟨hib₀, hnb₀, hrt₀, hic₀_eq ▸ le_rfl⟩ hs1_sh hs1_verts
+      (fun _ hx => .inr (hs1_mod _ hx)) ⟨hib₀, hnb₀, hrt₀, hic₀_eq ▸ le_rfl⟩ hs1_sh
       hs1_in hs1_out (by omega) (by simp [forestItems, forestEntries])
       (fun _ hp => by simp [forestEntries] at hp)
-      (fun h => absurd rfl h) (fun _ _ hlt => absurd hlt (not_lt_of_ge hmax1))
+      (fun h => absurd rfl h) (fun _ hlt => absurd hlt (not_lt_of_ge hmax1))
       (fun h => absurd rfl h)
     refine ⟨hsafe (absurd hmax1), hvh, hst.symm ▸ rfl,
       fun x hx => hst.symm ▸ by_contra fun hne => hx (.inr (hs1_mod x hne)), ?_⟩
@@ -221,7 +221,7 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
     obtain ⟨W, hW_r, hW_tv⟩ := DjpWitness.of_singleton L s₀ dead0 inCur0 edgeState0 cid ic0 nc0
       tLen0 u hu_alive htLen_dead 1 h' roots' created' s' (hexp_fr.trans hfr₀)
       hmod_all ⟨hexp_ib.trans hib₀, hexp_nb.trans hnb₀, hexp_rt, hexp_ic1⟩ hexp_sh
-      (fun k hk => (hagree_exp.2 _ (by omega)).trans (hs1_verts k hk)) hin_in' hin_out'
+      hin_in' hin_out'
       (by
         rw [hrem_exp]
         dsimp only [h']

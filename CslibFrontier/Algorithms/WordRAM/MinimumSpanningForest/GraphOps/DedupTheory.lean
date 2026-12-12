@@ -502,12 +502,17 @@ theorem DedupScanPrefix.step_newPair {n r : ℕ} {es : List (IndexedEdge n)}
     (hpre : DedupScanPrefix es rows r (Nat.lt_of_succ_lt hr1) idPref bestIdx bestPos)
     (hperm : rows.Perm (prepRows es es.length))
     (hsorted : rows.Pairwise pairIdxLT)
-    (hbp_ne : es[bestIdx.val].u ≠ es[bestIdx.val].v)
     {nextIdx : Fin es.length} (hnext_idx : (rows[r + 1]'hr1) 2 = nextIdx.val)
-    (hnext_pair : edgePairNat es[nextIdx.val] = rowPair (rows[r + 1]'hr1))
     (hne_pair : rowPair (rows[r + 1]'hr1) ≠ rowPair (rows[r]'(Nat.lt_of_succ_lt hr1))) :
     DedupScanPrefix es rows (r + 1) hr1 (idPref ++ [bestIdx]) nextIdx (r + 1) := by
   have hr_lt := Nat.lt_of_succ_lt hr1
+  have hbp_lt := Nat.lt_of_le_of_lt hpre.bp_le hr_lt
+  have hbp_ne : es[bestIdx.val].u ≠ es[bestIdx.val].v := by
+    obtain ⟨_, hne, _⟩ := prepRows_mem (hperm.subset (List.getElem_mem hbp_lt))
+    simpa only [hpre.bp_idx] using hne
+  have hnext_pair : edgePairNat es[nextIdx.val] = rowPair (rows[r + 1]'hr1) := by
+    obtain ⟨_, _, hp, _⟩ := prepRows_mem (hperm.subset (List.getElem_mem hr1))
+    simpa only [hnext_idx] using hp
   obtain ⟨hlex, hlt_after⟩ := pairIdxLT_pair_lt_of_step hsorted hr1 hne_pair
   have hbi_min := isPairMin_of_prefix hr_lt hperm bestIdx hbp_ne hpre.best_pair hpre.cur_min
     fun j hj hjl heqj => pairOrderLT_irrefl _ (heqj ▸ hlt_after j hj hjl)
@@ -542,11 +547,14 @@ theorem DedupScanPrefix.finish {n : ℕ} {es : List (IndexedEdge n)} {rows : Lis
     (hk_pos : 0 < rows.length)
     (hpre : DedupScanPrefix es rows (rows.length - 1) (Nat.sub_lt hk_pos Nat.one_pos)
       idPref bestIdx bestPos)
-    (hperm : rows.Perm (prepRows es es.length))
-    (hbp_ne : es[bestIdx.val].u ≠ es[bestIdx.val].v) :
+    (hperm : rows.Perm (prepRows es es.length)) :
     IsPairMin es (edgePairNat es[bestIdx.val]) bestIdx ∧
     ∀ i : Fin es.length, es[i.val].u ≠ es[i.val].v →
       ∃ q ∈ idPref ++ [bestIdx], edgePairNat es[q.val] = edgePairNat es[i.val] := by
+  have hbp_lt := Nat.lt_of_le_of_lt hpre.bp_le (Nat.sub_lt hk_pos Nat.one_pos)
+  have hbp_ne : es[bestIdx.val].u ≠ es[bestIdx.val].v := by
+    obtain ⟨_, hne, _⟩ := prepRows_mem (hperm.subset (List.getElem_mem hbp_lt))
+    simpa only [hpre.bp_idx] using hne
   refine ⟨isPairMin_of_prefix (Nat.sub_lt hk_pos Nat.one_pos) hperm bestIdx hbp_ne hpre.best_pair
       hpre.cur_min (fun _ hj _ => absurd hj (by omega)), fun i hi_ne => ?_⟩
   obtain ⟨idx, hidx_lt, hidx_eq⟩ := List.mem_iff_getElem.mp

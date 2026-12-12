@@ -701,7 +701,7 @@ runs in `≤ 20000 * es₀.length + 5000 * n₀ + 30 * optDepthMN es₀.length n
 operations. -/
 theorem pr02OuterLoop_spec {w nOrig n₀ r0 tableBase edgeBase₀ fBudget : ℕ}
     {es : List (WeightedEdge nOrig ℕ)} {es₀ : List (IndexedEdge n₀)} {s₁ : Memory.State}
-    (h16 : Fits w 16) (hwf1 : Memory.WellFormed w s₁)
+    (hwf1 : Memory.WellFormed w s₁)
     (hn₀_le_2m : n₀ ≤ 2 * es₀.length) (hm₀_le : es₀.length ≤ es.length)
     (hr0_ge : 24 ≤ r0) (hr0_log : max 1 (Nat.iterLog 3 n₀) ≤ r0)
     (htab1 : HoldsDTTable r0 tableBase s₁.mem)
@@ -709,7 +709,6 @@ theorem pr02OuterLoop_spec {w nOrig n₀ r0 tableBase edgeBase₀ fBudget : ℕ}
     (hes0_holds : HoldsIndexedEdges edgeBase₀ es₀ s₁.mem)
     (hes0_fr : edgeBase₀ + 4 * es₀.length ≤ s₁.frontier)
     (hinv0 : MSFLiftInv es [] es₀)
-    (hfit_alloc : Fits w (s₁.frontier + es.length))
     (hfBudget_init : s₁.frontier + es.length +
       (1200 * es₀.length + 750 * n₀ + 2 * es₀.length * r0 + 100) ≤ fBudget)
     (hfit_budget : Fits w fBudget) :
@@ -733,6 +732,8 @@ theorem pr02OuterLoop_spec {w nOrig n₀ r0 tableBase edgeBase₀ fBudget : ℕ}
           accIds.length = stFin.selLen ∧
           (∀ j (hj : j < accIds.length), s₃.mem (s₁.frontier + j) = accIds[j].val) ∧
           MSFLiftInv es accIds esCur := by
+  have h16 : Fits w 16 := hfit_budget.of_le (by omega)
+  have hfit_alloc : Fits w (s₁.frontier + es.length) := hfit_budget.of_le (by omega)
   let env : PR02LoopEnv := ⟨r0, tableBase, s₁.frontier⟩
   let s₂ : Memory.State := ⟨s₁.mem, s₁.frontier + es.length⟩
   let st₀ : PR02LoopState := ⟨1, n₀, es₀.length, edgeBase₀, 0⟩

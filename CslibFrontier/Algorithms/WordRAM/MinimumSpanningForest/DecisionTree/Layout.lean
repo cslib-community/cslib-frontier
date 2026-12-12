@@ -868,10 +868,6 @@ abbrev HoldsAllPairs (v arrA arrB : ℕ) (mem : ℕ → ℕ) : Prop :=
     mem (arrA + pk) = ((allPairs v)[pk]'(by rw [length_allPairs]; exact hpk)).1.val ∧
     mem (arrB + pk) = ((allPairs v)[pk]'(by rw [length_allPairs]; exact hpk)).2.val
 
-/-- Twice the binomial coefficient `n.choose 2` equals `n * (n - 1)`. -/
-theorem mul_pred_eq_two_mul_choose_two (n : ℕ) : n * (n - 1) = 2 * n.choose 2 := by
-  rw [Nat.choose_two_right, Nat.mul_div_cancel' (Nat.even_mul_pred_self n).two_dvd]
-
 /-- Memory realization bridge for `skelToTree` when internal pairs and leaves match memory. -/
 theorem holdsCompleteTree_skelToTree {e dInit intBase leafBase allPairA allPairB
     skelCode : ℕ} (he : 2 ≤ e) (leafMask : ℕ → ℕ) {mem : ℕ → ℕ}

@@ -8,12 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Layout
-public import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
+public import CslibFrontier.Computability.WordRAM.Realization.Absorb
+public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompEval
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompKruskal
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompMaskSearch
 import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
@@ -331,8 +333,8 @@ private theorem dtProcessMaskStep_spec {w baseFront mask : ℕ}
     have hfp_pres_ev : ∀ a < baseFront, a < env.bufC.powEArr → s2.mem a = s1.mem a :=
       fun a ha1 ha2 => hfp_mod.mem_eq_of_not_mem (by omega) (by region_omega)
     obtain ⟨hbs_safe, hbs_tri⟩ := dtBuildAndSearchProg_spec (w := w) (baseFront := baseFront)
-      (mask := mask) (e := e) h2 hfp_wf hlay (by rw [hfp_fr, hdec_fr]; exact hbf_lt) (by omega)
-      he_le hda hmask hfit_ee hfit_ns (by rw [hfp_fr, hdec_fr]; fits) hfp_arr
+      (mask := mask) (e := e) hfp_wf hlay (by rw [hfp_fr, hdec_fr]; exact hbf_lt) (by omega)
+      hda hmask hfit_ns (by rw [hfp_fr, hdec_fr]; fits) hfp_arr
       (fun j hj => have := (hda ▸ hj).trans_le he_le
         ⟨(hfp_pres_ev _ (by omega) (by omega)).trans (hdec_arr j hj).1,
          (hfp_pres_ev _ (by omega) (by omega)).trans (hdec_arr j hj).2.1⟩)
@@ -567,8 +569,8 @@ private theorem dtPrecompMain_spec {w r0 : ℕ} {s : Memory.State}
   have hfit_alloc1 : Fits w (s.frontier + numMasks) := by fits
   have hshift_eq : ∀ n, 1 <<< n = 2 ^ n := fun n => by rw [Nat.shiftLeft_eq, Nat.one_mul]
   refine ⟨by dsimp only [dtPrecompMainSafe]; simp only [← Nat.choose_two_right, hshift_eq]; exact
-      ⟨h2, hr2, by rw [mul_pred_eq_two_mul_choose_two r0]; wram_omega, hfit_nm,
-        by rw [mul_pred_eq_two_mul_choose_two (r0.choose 2)]; wram_omega, by wram_omega,
+      ⟨h2, hr2, by rw [← Nat.two_mul_choose_two r0]; wram_omega, hfit_nm,
+        by rw [← Nat.two_mul_choose_two (r0.choose 2)]; wram_omega, by wram_omega,
         hfit_alloc, hap_safe, hs3_def ▸ hloop_safe⟩,
     Memory.FramedTriple.drop_fresh (S := ∅) (by
       have hcost_le : r0 * (1 + 2 * r0) + (env.numMasks * 2 ^ (2 ^ (2 * env.r0 ^ 4 + 11)) + 0) +

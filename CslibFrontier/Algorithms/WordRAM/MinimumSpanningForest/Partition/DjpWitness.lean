@@ -563,7 +563,6 @@ theorem DjpWitness.of_singleton {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.
     (hh' : h'.itemBase = L.itemBase ∧ h'.nodeBase = L.nodeBase ∧
       h'.rankThreshold = partRankThreshold ∧ ic0 ≤ h'.itemCount)
     (hsh' : SHInv w ic0 nc0 (2 * L.es.length) (4 * L.es.length) h' roots' created' s')
-    (hverts' : ∀ k, k < 1 → s'.mem (L.bufBase + 3 * n + k) = u.val)
     (hincur_in' : ∀ x : Fin n, x ∈ ({u} : Finset (Fin n)) → s'.mem (L.bufBase + n + x.val) = cid ∧
       ∃ k < 1, s'.mem (L.bufBase + 3 * n + k) = x.val ∧ s'.mem (L.bufBase + 2 * n + x.val) = k)
     (hincur_out' : ∀ x : Fin n, x ∉ ({u} : Finset (Fin n)) →
@@ -579,7 +578,7 @@ theorem DjpWitness.of_singleton {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.
       ((L.es[e'.val]'e'.isLt).u ∈ ({u} : Finset (Fin n)) ↔
         (L.es[e'.val]'e'.isLt).v ∉ ({u} : Finset (Fin n))) →
       ∃ p ∈ forestEntries roots', p.1.val = e'.val)
-    (hempty_stop' : cont0 = 0 → 0 = 0 → 1 < L.maxsize → ∀ e' : Fin L.es.length,
+    (hempty_stop' : cont0 = 0 → 1 < L.maxsize → ∀ e' : Fin L.es.length,
       edgeState0 e'.val = 0 → ¬((L.es[e'.val]'e'.isLt).u ∈ ({u} : Finset (Fin n)) ↔
         (L.es[e'.val]'e'.isLt).v ∉ ({u} : Finset (Fin n))))
     (hcont_size' : cont0 ≠ 0 → 1 < L.maxsize) :
@@ -604,9 +603,10 @@ theorem DjpWitness.of_singleton {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.
     htree_len := rfl, htree_w := rfl, htree_src := fun _ h => (by cases h),
     htree_mem := fun _ hi => (by simp at hi),
     hverts_mem := fun k hk => by
-      have hk0 := Nat.lt_one_iff.mp hk
-      subst hk0
-      simpa only [djpVertsList, D₀, List.getElem_cons_zero] using hverts' 0 hk,
+      obtain ⟨_, k', hk', hmem_u, _⟩ := hincur_in' u (Finset.mem_singleton_self u)
+      obtain rfl := Nat.lt_one_iff.mp hk
+      obtain rfl := Nat.lt_one_iff.mp hk'
+      simpa only [djpVertsList, D₀, List.getElem_cons_zero] using hmem_u,
     hincur_in := hD0_verts ▸ hincur_in', hincur_out := hD0_verts ▸ hincur_out',
     hstop_dead := fun x hx hdx =>
       absurd (Finset.mem_singleton.mp (hD0_verts ▸ hx) ▸ hu_alive) hdx,
@@ -615,7 +615,8 @@ theorem DjpWitness.of_singleton {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.
     hcap_rem := hD0_verts ▸ hcap_rem', hnd_edge := hnd',
     hent_prop := hD0_verts ▸ hent_prop', hcont_cov := hD0_verts ▸ hcont_cov',
     hcut_cov := fun _ _ _ ⟨s, _⟩ => Fin.elim0 s, hwpop_fut := fun s => Fin.elim0 s,
-    hempty_stop := hD0_verts ▸ hempty_stop', hcont_size := hcont_size' }, rfl, hD0_verts⟩
+    hempty_stop := fun hc _ => hD0_verts ▸ hempty_stop' hc,
+    hcont_size := hcont_size' }, rfl, hD0_verts⟩
 
 end WitnessVars
 

@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Layout
-public import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
+public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
@@ -157,10 +158,6 @@ word_enc_structure dtKruskalProgArgsWords : DTKruskalProgArgs where
 instance : WordEncoding DTKruskalProgArgs := ⟨6, dtKruskalProgArgsWords⟩
 
 /-! ## Section 2: Private Step Programs and Pure Arithmetic Helpers -/
-
-private theorem choose_two_succ (n : ℕ) : (n + 1).choose 2 = n.choose 2 + n := by
-  rw [Nat.choose_succ_succ]
-  simp [Nat.add_comm]
 
 private theorem testBit_or_one_shiftLeft (m k b : ℕ) :
     (m ||| (1 <<< k)).testBit b = (m.testBit b || decide (b = k)) := by
@@ -499,7 +496,7 @@ theorem dtFillAllPairsProg_spec {w : ℕ} {d : DTPairsArgs} {s : Memory.State}
       (fun b hb acc t ⟨hacc, htfr, hwt, hprev⟩ _ => by
         dsimp only at hb
         have hch_b1 : (b + 1).choose 2 ≤ numV.choose 2 := Nat.choose_le_choose 2 hb
-        have hsucc : (b + 1).choose 2 = b.choose 2 + b := choose_two_succ b
+        have hsucc : (b + 1).choose 2 = b.choose 2 + b := Nat.choose_two_succ b
         let innEnv : DTPairsInnerEnv := ⟨arrA, arrB, b⟩
         let innInv (i iacc : ℕ) (it : Memory.State) : Prop :=
           iacc = b.choose 2 + i ∧ it.frontier = t.frontier ∧ Memory.WellFormed w it ∧

@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.In
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
@@ -1444,7 +1445,7 @@ theorem evalDecisionTreeProg_spec {w r0 tableFrontier : ℕ} {d : DTQuery}
     have hm1 : d.numEdges ≠ 1 := by omega
     let maxE := d.numVerts.choose 2
     have hmaxE_def : d.numVerts * (d.numVerts - 1) / 2 = maxE := (Nat.choose_two_right _).symm
-    have h2c : 2 * maxE = d.numVerts * (d.numVerts - 1) := (mul_pred_eq_two_mul_choose_two _).symm
+    have h2c : 2 * maxE = d.numVerts * (d.numVerts - 1) := Nat.two_mul_choose_two _
     have hnv1 : 1 ≤ d.numVerts := (C[0]'(by omega)).u.pos
     have hfit_nv : Fits w d.numVerts := by
       by_cases hv3 : 3 ≤ d.numVerts

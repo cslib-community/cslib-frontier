@@ -552,11 +552,11 @@ private theorem optimalMSFBranchB_spec {w nOrig n₀ edgeBase₀ : ℕ}
   -- Stage 2 & 3: the selected-edge buffer and Borůvka–partition rounds.
   let fBudget := s.frontier + n₀ + es.length + 1200 * es₀.length + 750 * n₀ +
     2 * es₀.length * r0 + 100
-  obtain ⟨hsafe_loop, hloop_ft⟩ := pr02OuterLoop_spec (fBudget := fBudget) h16 hwf1 hn₀_le_2m
+  obtain ⟨hsafe_loop, hloop_ft⟩ := pr02OuterLoop_spec (fBudget := fBudget) hwf1 hn₀_le_2m
     hm₀_le hr0_ge hr0_log htab1 htib1
     (hes0_holds.congr fun x _ hx =>
       hmod1.mem_eq_of_not_mem (hx.trans_le hes0_fr) (Set.notMem_empty x))
-    (hes0_fr.trans hs_le_s1) hinv0 hfit_alloc (by dsimp only [fBudget]; omega)
+    (hes0_fr.trans hs_le_s1) hinv0 (by dsimp only [fBudget]; omega)
     (by dsimp only [fBudget]; fits)
   obtain ⟨stFin, s₃, h_stFin, h_s3, hloop, -, hst_exit, hnFin_le, hmFin_le, hebFin_fr,
     hwf3, hmod3, hfr_s3, accFin, esFin, hesFin_len, hesFin_holds, haccFin_len, haccFin_mem,

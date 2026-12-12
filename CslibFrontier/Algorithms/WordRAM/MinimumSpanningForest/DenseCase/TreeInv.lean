@@ -597,6 +597,18 @@ theorem FTPostScan.hsel_verts {w n K nComp selLen0 selLen tl : ℕ}
     (fun h => (hp.hphase_verts idx h).imp (Finset.mem_union_left _) (Finset.mem_union_left _))
     fun h => (hp.hsel_tree_verts idx h).imp (Finset.mem_union_right _) (Finset.mem_union_right _)
 
+/-- Selection-buffer index bounds from acyclicity of `selIdxs0 ++ selTree`. -/
+theorem FTPostScan.selLen_bounds {w n K nComp selLen0 selLen tl : ℕ}
+    {hn : Fits w n} {hK : Fits w K} {ctx : FTCtx} {es : List (IndexedEdge n)} {t : Fin n}
+    {selIdxs0 selTree : List (Fin es.length)} {s₀ s : Memory.State}
+    (hp : FTPostScan hn hK ctx es t nComp selLen0 selLen tl selIdxs0 selTree s₀ s) :
+    selLen0 + selIdxs0.length ≤ selLen ∧ selLen < selLen0 + n := by
+  have hac := hp.hacyclic.length_le_pred (Nat.zero_lt_of_lt t.isLt)
+  simp only [List.length_map, List.length_append] at hac
+  have hlen := hp.hsel_len
+  simp only [List.length_append] at hlen
+  omega
+
 /-- Advances `FTGrowInv` (`go = 1`) into `FTPostScan` after `ftScanVertex` scans the newest tree
 vertex `x`. -/
 theorem FTGrowInv.toPostScan {w n K mRef nComp selLen0 tl : ℕ}
@@ -606,15 +618,13 @@ theorem FTGrowInv.toPostScan {w n K mRef nComp selLen0 tl : ℕ}
     (hs : FTStatic w n K mRef selLen0 ctx es s) (hgo1 : st.go = 1)
     (hgrow : FTGrowInv hn hK ctx es t nComp selLen0 selIdxs0 s₀ selTree scanned st s)
     (htr_eq_ins : trSet ctx.auxBase n t s.mem = insert x scanned)
-    (hsel_tree_verts : ∀ idx ∈ selTree,
-      es[idx.val].u ∈ trSet ctx.auxBase n t s.mem ∧ es[idx.val].v ∈ trSet ctx.auxBase n t s.mem)
-    (htr_conn : ∀ x' ∈ trSet ctx.auxBase n t s.mem, ∀ y' ∈ trSet ctx.auxBase n t s.mem,
-      (edgePartition (((selIdxs0 ++ selTree).map fun i => es[i.val]).map
-        IndexedEdge.toWeighted)).rel x' y' = true)
     (hfr₁ : s₁.frontier = s.frontier) (hwf₁ : Memory.WellFormed w s₁)
     (hmod₁ : ∀ a, ¬scanMod ctx n a → s₁.mem a = s.mem a)
     (hcut₁ : FTCutInv hn hK ctx es t (insert x scanned) tl s₁) :
     FTPostScan hn hK ctx es t nComp selLen0 st.selLen tl selIdxs0 selTree s₀ s₁ := by
+  have hgo := hgrow.hgo
+  rw [ite_eq_left hgo1] at hgo
+  obtain ⟨-, -, -, -, -, -, hsel_tree_verts, htr_conn⟩ := hgo
   have htr_s1 : ∀ v : Fin n, s₁.mem (ctx.auxBase + v.val) = s.mem (ctx.auxBase + v.val) :=
     fun v => hmod₁ _ (hs.not_scanMod_aux_tr v)
   have htrSet_s1 : trSet ctx.auxBase n t s₁.mem = trSet ctx.auxBase n t s.mem := trSet_congr htr_s1
@@ -674,7 +684,6 @@ private theorem ftPostScan_extract_frame {w n K mRef nComp selLen0 selLen tl : �
     {s₀ s s' : Memory.State}
     (hs : FTStatic w n K mRef selLen0 ctx es s)
     (hp : FTPostScan hn hK ctx es t nComp selLen0 selLen tl selIdxs0 selTree s₀ s)
-    (hsel_lo : selLen0 + selIdxs0.length ≤ selLen) (hsel_hi : selLen < selLen0 + n)
     (hs'_mod : ∀ a, a ∉ footprint n ctx.fhBase → a ≠ ctx.selBufBase + selLen →
       a ≠ ctx.auxBase + yf.val → s'.mem a = s.mem a)
     (habs' : (framed hn hK ctx.fhBase).abs s' =
@@ -698,6 +707,7 @@ private theorem ftPostScan_extract_frame {w n K mRef nComp selLen0 selLen tl : �
       ∀ idx ∈ selIdxs0 ++ (selTree ++ [eIdx]),
         es[idx.val].u ∈ visitedSet ctx.auxBase n t.val s₀.mem ∪ trSet ctx.auxBase n t s'.mem ∧
         es[idx.val].v ∈ visitedSet ctx.auxBase n t.val s₀.mem ∪ trSet ctx.auxBase n t s'.mem) := by
+  obtain ⟨hsel_lo, hsel_hi⟩ := hp.selLen_bounds
   have haux_ne : ∀ a, ctx.auxBase ≤ a → a < ctx.auxBase + 5 * n → a ≠ ctx.auxBase + yf.val →
       s'.mem a = s.mem a := fun a h1 h2 =>
     hs'_mod a (hs.aux_not_fp h1) (hs.aux_ne_sel h1 h2 (by omega) (by omega))
@@ -737,7 +747,6 @@ theorem FTPostScan.toGrowInv_merge {w n K mRef nComp selLen0 selLen tl : ℕ}
     {s₀ s s' : Memory.State}
     (hs : FTStatic w n K mRef selLen0 ctx es s)
     (hp : FTPostScan hn hK ctx es t nComp selLen0 selLen tl selIdxs0 selTree s₀ s)
-    (hsel_lo : selLen0 + selIdxs0.length ≤ selLen) (hsel_hi : selLen < selLen0 + n)
     (hfr' : s'.frontier = s.frontier) (hwf' : Memory.WellFormed w s')
     (hs'_mod : ∀ a, a ∉ footprint n ctx.fhBase → a ≠ ctx.selBufBase + selLen →
       a ≠ ctx.auxBase + yf.val → s'.mem a = s.mem a)
@@ -761,7 +770,7 @@ theorem FTPostScan.toGrowInv_merge {w n K mRef nComp selLen0 selLen tl : ℕ}
       ⟨0, 0, tl, selLen + 1, s.mem (ctx.auxBase + yf.val)⟩ s' := by
   obtain ⟨hnd', hacyclic', hext'⟩ := hcutStep
   obtain ⟨hmod_all, _, htch', htr_ne, htouched_cov', hsel_len', hsel_buf', hsel_verts'⟩ :=
-    ftPostScan_extract_frame hs hp hsel_lo hsel_hi hs'_mod habs' hsel_buf_new heIdx_end
+    ftPostScan_extract_frame hs hp hs'_mod habs' hsel_buf_new heIdx_end
   have htr_eq : ∀ v : Fin n, s'.mem (ctx.auxBase + v.val) = s.mem (ctx.auxBase + v.val) :=
     fun v => if h : v = yf then h ▸ hy_eq else htr_ne v h
   have htr_set : trSet ctx.auxBase n t s'.mem = trSet ctx.auxBase n t s.mem := trSet_congr htr_eq
@@ -799,7 +808,6 @@ theorem FTPostScan.toGrowInv_advance {w n K mRef nComp selLen0 selLen tl : ℕ}
     {s₀ s s' : Memory.State}
     (hs : FTStatic w n K mRef selLen0 ctx es s)
     (hp : FTPostScan hn hK ctx es t nComp selLen0 selLen tl selIdxs0 selTree s₀ s)
-    (hsel_lo : selLen0 + selIdxs0.length ≤ selLen) (hsel_hi : selLen < selLen0 + n)
     (hfr' : s'.frontier = s.frontier) (hwf' : Memory.WellFormed w s')
     (hs'_mod : ∀ a, a ∉ footprint n ctx.fhBase → a ≠ ctx.selBufBase + selLen →
       a ≠ ctx.auxBase + yf.val → s'.mem a = s.mem a)
@@ -816,15 +824,18 @@ theorem FTPostScan.toGrowInv_advance {w n K mRef nComp selLen0 selLen tl : ℕ}
             IndexedEdge.toWeighted) ++ F_ext))
     (heIdx_end : (es[eIdx.val].u ∈ trSet ctx.auxBase n t s.mem ∧ es[eIdx.val].v = yf) ∨
       (es[eIdx.val].v ∈ trSet ctx.auxBase n t s.mem ∧ es[eIdx.val].u = yf))
-    (hy_not_tr : yf ∉ trSet ctx.auxBase n t s.mem)
     (hy_is_n : s.mem (ctx.auxBase + yf.val) = n)
     (htr_y : s'.mem (ctx.auxBase + yf.val) = t.val) :
     FTGrowInv hn hK ctx es t nComp selLen0 selIdxs0 s₀
       (selTree ++ [eIdx]) (trSet ctx.auxBase n t s.mem)
       ⟨1, yf.val, tl, selLen + 1, ctx.n⟩ s' := by
   obtain ⟨hnd', hacyclic', hext'⟩ := hcutStep
+  have hy_not_tr : yf ∉ trSet ctx.auxBase n t s.mem := fun h => by
+    have := mem_trSet.mp h
+    have := t.isLt
+    omega
   obtain ⟨hmod_all, haux_ne, htch', htr_ne, htouched_cov', hsel_len', hsel_buf', hsel_verts'⟩ :=
-    ftPostScan_extract_frame hs hp hsel_lo hsel_hi hs'_mod habs' hsel_buf_new heIdx_end
+    ftPostScan_extract_frame hs hp hs'_mod habs' hsel_buf_new heIdx_end
   have hy_s0_n : s₀.mem (ctx.auxBase + yf.val) = n :=
     (hp.htr_rel yf).elim (·.symm.trans hy_is_n) (·.1)
   have htr_set : trSet ctx.auxBase n t s'.mem = insert yf (trSet ctx.auxBase n t s.mem) := by
@@ -865,18 +876,6 @@ theorem FTPostScan.toGrowInv_advance {w n K mRef nComp selLen0 selLen tl : ℕ}
       rw [← List.append_assoc, List.map_append, List.map_append, List.map_singleton,
         List.map_singleton]
       exact ftExtract_grow_conn _ _ _ yf hp.htr_conn heIdx_end x' hx' y' hy'
-
-/-- Selection-buffer index bounds from acyclicity of `selIdxs0 ++ selTree`. -/
-theorem FTPostScan.selLen_bounds {w n K nComp selLen0 selLen tl : ℕ}
-    {hn : Fits w n} {hK : Fits w K} {ctx : FTCtx} {es : List (IndexedEdge n)} {t : Fin n}
-    {selIdxs0 selTree : List (Fin es.length)} {s₀ s : Memory.State}
-    (hp : FTPostScan hn hK ctx es t nComp selLen0 selLen tl selIdxs0 selTree s₀ s) :
-    selLen0 + selIdxs0.length ≤ selLen ∧ selLen < selLen0 + n := by
-  have hac := hp.hacyclic.length_le_pred (Nat.zero_lt_of_lt t.isLt)
-  simp only [List.length_map, List.length_append] at hac
-  have hlen := hp.hsel_len
-  simp only [List.length_append] at hlen
-  omega
 
 /-- Strict `growRank` decrease across one `ftGrowStep` transition from `st.go = 1`. -/
 theorem FTGrowInv.growRank_lt {w n K nComp selLen0 : ℕ}

@@ -12,6 +12,7 @@ import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Compactio
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
@@ -979,7 +980,7 @@ private theorem dtBatchCompStep_spec {w tableFrontier : ℕ}
   have hpres_t3 : ∀ a < s0.frontier, t3.mem a = s0.mem a := fun a ha =>
     ((hmod_c.union hmod_r).2 a (by region_omega) (by region_omega)).trans (hlt_s a ha)
   have hmax_cr : vCount.choose 2 ≤ d.r0.choose 2 := Nat.choose_le_choose 2 hcr_r0
-  have hfit_mul : Fits w (vCount * (vCount - 1)) := by rw [mul_pred_eq_two_mul_choose_two]; fits
+  have hfit_mul : Fits w (vCount * (vCount - 1)) := by rw [← Nat.two_mul_choose_two]; fits
   have hev := @evalDecisionTreeWithSlotMapProg_spec w d.r0 tableFrontier
     ⟨d.tableBase, vCount, m, compEdges, s0.frontier + 4 * outCnt, slotMap⟩ C' t3 h16 hwf_t3
     hcr_r0 hC'_len.symm (compactVertices_isSimple hC'_map (hsimp k' hk))
@@ -1109,7 +1110,7 @@ theorem evalDecisionTreeBatchProg_spec {w tableFrontier : ℕ} {d : DTBatchArgs}
   have hmaxE : maxE = d.r0.choose 2 := by
     dsimp only [maxE]; rw [Nat.choose_two_right]; split_ifs with h <;> simp [h]
   have hfit_mul : Fits w (d.r0 * (d.r0 - 1)) := by
-    rw [mul_pred_eq_two_mul_choose_two]
+    rw [← Nat.two_mul_choose_two]
     fits
   let s5 : Memory.State := ⟨s3.mem, slotMap + maxE⟩
   let batchEnv : DTBatchEnv :=

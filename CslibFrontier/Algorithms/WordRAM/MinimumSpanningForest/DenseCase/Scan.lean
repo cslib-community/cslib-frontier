@@ -400,7 +400,7 @@ private theorem ftExtractAndAdvance_spec {w n K mRef nComp selLen0 selLen tl : �
         (c := memoryCost (extractRawProg n ctx.fhBase) s + 4)
         (Q := fun r t => r = ⟨0, 0, tl, selLen + 1, s.mem (ctx.auxBase + yf.val)⟩ ∧ t = s₂)).mp
       (by unfold ftExtractAndAdvance; framed_triple [hmem_yf, hfr₁, htrY])
-    have hgrow_inv := hp.toGrowInv_merge (s' := s₂) hs hsel_lo2 hsel_hi hfr₁ hwf₂
+    have hgrow_inv := hp.toGrowInv_merge (s' := s₂) hs hfr₁ hwf₂
       (fun a hfp hne _ => hs2_mod a hfp hne) hinv₂ (habs₂.trans habs₁)
       (by dsimp only [s₂]; update_simp)
       hcutStep heIdx_end htrY (haux_s2 _ (by omega) (by omega))
@@ -419,7 +419,7 @@ private theorem ftExtractAndAdvance_spec {w n K mRef nComp selLen0 selLen tl : �
       (by unfold ftExtractAndAdvance; framed_triple [hmem_yf, hfr₁, htrY])
     obtain ⟨hinv₃, habs₃, hpot₃⟩ := framed_preserved_update (a₀ := ctx.auxBase + yf.val)
       (v := t.val) hinv₂ hwf₂ (hs.aux_not_fp (by omega))
-    have hgrow_inv := hp.toGrowInv_advance (s' := s₃) hs hsel_lo2 hsel_hi hfr₁
+    have hgrow_inv := hp.toGrowInv_advance (s' := s₃) hs hfr₁
       (wellFormed_update hwf₂ hfit_t)
       (fun a hfp hne1 hne2 => by dsimp only [s₃]; update_simp; exact hmod₁ a hfp)
       hinv₃ (habs₃.trans (habs₂.trans habs₁))
@@ -427,7 +427,7 @@ private theorem ftExtractAndAdvance_spec {w n K mRef nComp selLen0 selLen tl : �
         have := hs.aux_ne_sel (a := ctx.auxBase + yf.val) (b := ctx.selBufBase + selLen)
           (by omega) (by omega) (by omega) (by omega)
         dsimp only [s₃, s₂]; update_simp)
-      hcutStep heIdx_end hy_not_tr hy_is_n (by dsimp only [s₃]; update_simp)
+      hcutStep heIdx_end hy_is_n (by dsimp only [s₃]; update_simp)
     exact ⟨hsafe, hv_all, by rw [hst, hpot₃, hpot₂]; omega, selTree ++ [eIdx],
       trSet ctx.auxBase n t s.mem,
       by rw [hres, hst]; exact hgrow_inv, fun v hv => hst.symm ▸ (eq_or_ne v yf).elim
@@ -458,7 +458,7 @@ private theorem ftGrowStep_spec {w n K mRef nComp selLen0 : ℕ}
   have hctx_n : ctx.n = n := rfl
   have hgo := hgrow.hgo
   rw [ite_eq_left hgo1] at hgo
-  rcases hgo with ⟨hcut, xFin, hx_eq, hx_mem, _, htr_eq_ins, hsel_tree_verts, htr_conn⟩
+  rcases hgo with ⟨hcut, xFin, hx_eq, hx_mem, _, htr_eq_ins, _, _⟩
   have hx_tr : s.mem (ctx.auxBase + xFin.val) = t.val := mem_trSet.mp hx_mem
   have hsv := ftScanVertex_spec hs hgrow.hwf hgrow.ht_tr hx_mem hcut
   dsimp only at hsv
@@ -471,7 +471,7 @@ private theorem ftGrowStep_spec {w n K mRef nComp selLen0 : ℕ}
   have htr_s1 : ∀ v : Fin n, s₁.mem (ctx.auxBase + v.val) = s.mem (ctx.auxBase + v.val) :=
     fun v => hmod₁ _ (hs.not_scanMod_aux_tr v)
   have hs₁ : FTStatic w n K mRef selLen0 ctx es s₁ := hs.of_scanMod hfr₁.ge hmod₁
-  have hpost := hgrow.toPostScan hs hgo1 htr_eq_ins hsel_tree_verts htr_conn hfr₁ hwf₁ hmod₁ hcut₁
+  have hpost := hgrow.toPostScan hs hgo1 htr_eq_ins hfr₁ hwf₁ hmod₁ hcut₁
   let sz := s₁.mem (ctx.fhBase + 9 * ctx.n + 4)
   let progBr : Memory.Prog FTGrowState :=
     if sz = 0 then pure ⟨0, 0, tl, st.selLen, ctx.n⟩

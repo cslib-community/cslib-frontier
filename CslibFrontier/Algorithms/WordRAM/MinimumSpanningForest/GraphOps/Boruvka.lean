@@ -26,19 +26,12 @@ groups two rounds as `Boruvka2`, this module implements a single contraction rou
 weights broken deterministically by smallest list index, reducing the remaining vertex count to at
 most half of the total input vertices after dropping isolated output vertices
 (`2 * res.outVertices ≤ n`) in `O(m + n)` memory operations with `work = 0` and preserving MSF
-liftability.
+liftability, re-exporting minimum-edge selection and edge collection from `GraphOps.BoruvkaSelect`.
 
 ## Main definitions
 
-* `BoruvkaSelectArgs`, `BoruvkaSelectResult`: argument/result encodings for `boruvkaSelectProg`.
 * `BoruvkaPartitionResult`, `BoruvkaShrinkArgs`, `BoruvkaStepResult`: argument/result encodings for
   the partition, shrink, and combined Borůvka step programs.
-* `IsVertexMinEdge`: characterizes a vertex's lightest incident non-loop edge under index
-  tie-breaking.
-* `boruvkaMinProg`: finds each vertex's lightest incident non-loop edge index (tie-broken by
-  smallest index) in `O(m + n)` time with `work = 0`.
-* `boruvkaSelectProg`: deduplicates and materializes selected Borůvka edges in `O(m + n)` time
-  with `work = 0`.
 * `boruvkaPartitionProg`: runs `boruvkaMinProg`, `boruvkaSelectProg`, and
   `connectedComponentsProg` in `O(m + n)` time.
 * `boruvkaShrinkProg`: runs `contractEdgesProg`, `dedupSimpleEdgesProg`, and `compactVerticesProg`
@@ -47,10 +40,6 @@ liftability.
 
 ## Main results
 
-* `realizes_boruvkaMinProg`, `boruvkaMinProg_spec`: WordRAM realization and framed `O(m + n)`
-  specification for `boruvkaMinProg`.
-* `realizes_boruvkaSelectProg`, `boruvkaSelectProg_spec`: WordRAM realization and framed
-  `O(m + n)` specification for `boruvkaSelectProg`.
 * `realizes_boruvkaPartitionProg`, `boruvkaPartitionProg_spec`: WordRAM realization and framed
   `O(m + n)` specification for `boruvkaPartitionProg`.
 * `realizes_boruvkaShrinkProg`, `boruvkaShrinkProg_spec`: WordRAM realization and framed

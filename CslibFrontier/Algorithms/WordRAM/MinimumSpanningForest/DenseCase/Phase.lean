@@ -704,10 +704,15 @@ theorem ftPhaseRank_le_iterClogBeta (mRef nCur : ℕ) :
   split_ifs <;> omega
 
 /-- A strict phase-rank drop to a still-nonempty graph implies `2 ^ ((2 * mRef) / n) < n`. -/
-theorem two_pow_div_lt_of_ftPhaseRank_lt {mRef n nOut : ℕ} (hn1 : 1 ≤ n) (hnOut1 : 1 ≤ nOut)
+theorem two_pow_div_lt_of_ftPhaseRank_lt {mRef n nOut : ℕ} (hnOut1 : 1 ≤ nOut)
     (hlt : ftPhaseRank mRef nOut < ftPhaseRank mRef n) :
     2 ^ ((2 * mRef) / n) < n := by
   have h1 : 1 ≤ ftPhaseRank mRef nOut := one_le_ftPhaseRank hnOut1
+  have hn1 : 1 ≤ n := by
+    by_contra h0
+    have hn0 : n = 0 := by omega
+    rw [hn0, ftPhaseRank_zero] at hlt
+    omega
   have hr : ftPhaseRank mRef n = Nat.iterClogBeta ((2 * mRef) / n) n := ftPhaseRank_of_pos hn1
   have h2 : Nat.iterClogBeta ((2 * mRef) / n) n ≠ 1 := by omega
   have hgt : 2 ^ max 1 ((2 * mRef) / n) < n :=
