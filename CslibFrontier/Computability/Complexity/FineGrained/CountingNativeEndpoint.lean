@@ -19,6 +19,7 @@ import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceExac
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParametersPolyTime
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 
 /-!

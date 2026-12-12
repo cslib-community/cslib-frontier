@@ -1254,7 +1254,8 @@ private theorem exists_step_ncard_le_of_read_univ [Finite U] {τ : Signature}
 `A > 0`, a dense `K_n`-rectangle-free family `S_n ⊆ U^n`, and a slicing threshold `k ≥ 1`. For
 every `ε > 0` and all large `n`, every circuit `c` of fan-in at most `r` deciding `S_n` admits a
 slicing count `t : ℕ` (witnessing `t` wires of `gateConsumers ≥ k` sliced down to a residual
-circuit where every wire has `gateConsumers < k` and `g' + k * t ≤ c.program.arityExcess`) such
+program `q` deciding a nonempty subset `S' ⊆ S n` with `(S n).ncard ≤ |U| ^ t * S'.ncard`,
+every wire having `gateConsumers < k`, and `q.arityExcess + k * t ≤ c.program.arityExcess`) such
 that:
 
 `(1 + 1 / A - ε) * n + ((r - 1) * k - (1 + 1 / A)) * t < (r - 1) * c.program.arityExcess`.
@@ -1269,11 +1270,17 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
     {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ U) (Acc : Set U)
       (c : Circuit σ n 1), c.FanInAtMost r → c.Decides I Acc (S n) →
-        ∃ (t g' : ℕ) (q : Program (allOpsSignature U) n g'),
+        ∃ (t g' : ℕ) (q : Program (allOpsSignature U) n g')
+          (Acc' : Fin (n + g') → Set U) (S' : Set (Fin n → U)),
           q.FanInAtMost r ∧
           (∀ w : Wire n g', q.gateConsumers w < k) ∧
           g' ≤ q.arityExcess ∧
           q.arityExcess + k * t ≤ c.program.arityExcess ∧
+          S' ⊆ S n ∧
+          S'.Nonempty ∧
+          (Compiler.network (allWiresCircuit q) (allOpsInterpretation U) Acc').accepted =
+            S' ∧
+          (S n).ncard ≤ Nat.card U ^ t * S'.ncard ∧
           (1 + 1 / A - ε) * n + (((r - 1 : ℕ) : ℝ) * k - (1 + 1 / A)) * t <
             ((r - 1 : ℕ) : ℝ) * c.program.arityExcess := by
   set qU := Nat.card U
@@ -1303,7 +1310,7 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
   obtain ⟨t, g', q, Acc', S', hqfan, _, _, hlt_k, hg_le, _, hex, hsub, hS'ne, hacc, hcard⟩ :=
     exists_sliced_fanout_lt hk c I (fun _ => Acc) hfan hSne
   rw [hS_eq] at hsub hcard
-  refine ⟨t, g', q, hqfan, hlt_k, hg_le, hex, ?_⟩
+  refine ⟨t, g', q, Acc', S', hqfan, hlt_k, hg_le, hex, hsub, hS'ne, hacc, hcard, ?_⟩
   have hS'pos : (0 : ℝ) < S'.ncard := Nat.cast_pos.mpr ((ncard_pos (toFinite S')).mpr hS'ne)
   have hlog_pigeon : Real.logb qU (S n).ncard ≤ t + Real.logb qU S'.ncard := by
     rw [add_comm]
@@ -1412,7 +1419,8 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
 /-- **Unconditional median-switched fan-out-`≤ 4` surplus bound (`L₃ ≈ 4.575972`).** For every
 dense `K_n`-rectangle-free family `S_n ⊆ U^n` and every `ε > 0`, eventually every fan-in-two
 circuit `c` deciding `S_n` slices (`t` times, killing `≥ 5` binary consumers per slice) to a
-residual program `q` with `gateConsumers ≤ 4` on every wire and
+residual program `q` deciding a nonempty subset `S' ⊆ S n` (`(S n).ncard ≤ |U| ^ t * S'.ncard`)
+with `gateConsumers ≤ 4` on every wire, `g' ≤ q.arityExcess`, and
 
 `(L₃ - ε) * n + (5 - L₃) * t < c.program.arityExcess ≤ c.innerSize`,
 
@@ -1421,11 +1429,18 @@ theorem eventually_switched_slicing_surplus {S : ∀ n, Set (Fin n → U)} {K : 
     [Finite U] [Nontrivial U] (hSK : DenseRectangleFree S K) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ U) (Acc : Set U)
       (c : Circuit σ n 1), c.FanInAtMost 2 → c.Decides I Acc (S n) →
-        ∃ (t g' : ℕ) (q : Program (allOpsSignature U) n g'),
+        ∃ (t g' : ℕ) (q : Program (allOpsSignature U) n g')
+          (Acc' : Fin (n + g') → Set U) (S' : Set (Fin n → U)),
           q.FanInAtMost 2 ∧
           (∀ w : Wire n g', q.gateConsumers w ≤ 4) ∧
+          g' ≤ q.arityExcess ∧
           q.arityExcess + 5 * t ≤ c.program.arityExcess ∧
           c.program.arityExcess ≤ c.innerSize ∧
+          S' ⊆ S n ∧
+          S'.Nonempty ∧
+          (Compiler.network (allWiresCircuit q) (allOpsInterpretation U) Acc').accepted =
+            S' ∧
+          (S n).ncard ≤ Nat.card U ^ t * S'.ncard ∧
           (1 + 2 * Real.pi / (3 * Real.arccos (5 / 6)) - ε) * n +
               (5 - (1 + 2 * Real.pi / (3 * Real.arccos (5 / 6)))) * t <
             c.program.arityExcess := by
@@ -1434,10 +1449,12 @@ theorem eventually_switched_slicing_surplus {S : ∀ n, Set (Fin n → U)} {K : 
     (by omega : 1 ≤ 5) hε
   rw [Switched.one_add_inv_two_mul_switchedCoefficient] at h
   filter_upwards [h] with n hn σ I Acc c hfan hdec
-  obtain ⟨t, g', q, hqfan, hlt5, _, hex, hlt⟩ := hn σ I Acc c hfan hdec
+  obtain ⟨t, g', q, Acc', S', hqfan, hlt5, hg_le, hex, hsub, hS'ne, hacc, hcard, hlt⟩ :=
+    hn σ I Acc c hfan hdec
   have hle_inner : c.program.arityExcess ≤ c.innerSize := by
     simpa [Circuit.innerSize] using c.program.arityExcess_le_mul_innerGates hfan
-  refine ⟨t, g', q, hqfan, fun w => Nat.lt_succ_iff.mp (hlt5 w), hex, hle_inner, ?_⟩
+  refine ⟨t, g', q, Acc', S', hqfan, fun w => Nat.lt_succ_iff.mp (hlt5 w), hg_le, hex, hle_inner,
+    hsub, hS'ne, hacc, hcard, ?_⟩
   cast_linarith
 
 end Slicing
