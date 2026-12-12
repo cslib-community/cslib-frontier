@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 public import Mathlib.Data.Finset.Prod
-import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -190,30 +189,26 @@ private theorem few_successes_le (R : Finset α) (L : ℕ) (hL : 0 < L)
     {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (A : Finset α → Prop) (ha : 1 / 2 ≤ bernProb R p A) :
     bernProb ((univ : Finset (Fin (8 * L))) ×ˢ R) p (fun W =>
       #{i | A (trial R W i)} ≤ L) ≤ 1 / 3 := by
-  let e : Bool × Fin (4 * L) ≃ Fin (8 * L) := Fintype.equivOfCardEq (by
-    rw [Fintype.card_prod, Fintype.card_bool, Fintype.card_fin, Fintype.card_fin]
-    omega)
   let F (k : Fin (4 * L)) (W : Finset (Fin (8 * L) × α)) :=
-    ¬ A (trial R W (e (false, k))) ∧ ¬ A (trial R W (e (true, k)))
+    ¬ A (trial R W ⟨2 * k, by omega⟩) ∧ ¬ A (trial R W ⟨2 * k + 1, by omega⟩)
   let Z (W : Finset (Fin (8 * L) × α)) := (#{k | F k W} : ℝ)
   let U := (univ : Finset (Fin (8 * L))) ×ˢ R
   have hcount (W : Finset (Fin (8 * L) × α)) (h : #{i | A (trial R W i)} ≤ L) :
       3 * (L : ℝ) ≤ Z W := by
     let V := univ.filter fun i => A (trial R W i)
     have hV : #{k | ¬ F k W} ≤ #V := by
-      refine card_le_card_of_surjOn (fun i => (e.symm i).2) ?_
+      refine card_le_card_of_surjOn (fun i => (⟨i / 2, by omega⟩ : Fin (4 * L))) ?_
       intro k hk
       have hk' := (mem_filter.mp hk).2
-      by_cases ht : A (trial R W (e (true, k)))
-      · exact ⟨e (true, k), mem_filter.mpr ⟨mem_univ _, ht⟩, by simp⟩
-      · exact ⟨e (false, k), mem_filter.mpr ⟨mem_univ _,
-          by_contra fun hf => hk' ⟨hf, ht⟩⟩, by simp⟩
+      by_cases ht : A (trial R W ⟨2 * k + 1, by omega⟩)
+      · exact ⟨_, mem_filter.mpr ⟨mem_univ _, ht⟩, Fin.ext (by dsimp only; omega)⟩
+      · exact ⟨⟨2 * k, by omega⟩, mem_filter.mpr ⟨mem_univ _,
+          by_contra fun hf => hk' ⟨hf, ht⟩⟩, Fin.ext (by dsimp only; omega)⟩
     have hc := card_filter_add_card_filter_not (s := univ) (fun k => F k W)
     rw [card_univ, Fintype.card_fin] at hc
     have h' : #V ≤ L := h
-    have : 3 * L ≤ #{k | F k W} := by omega
     dsimp only [Z]
-    exact_mod_cast this
+    exact_mod_cast (show 3 * L ≤ #{k | F k W} by omega)
   have hmean : bernExpect U p Z ≤ L := by
     have he : bernExpect U p Z = ∑ k, bernProb U p (F k) := by
       simp only [bernProb, ← bernExpect_sum]
@@ -223,7 +218,7 @@ private theorem few_successes_le (R : Finset α) (L : ℕ) (hL : 0 < L)
     rw [he]
     refine (sum_le_card_nsmul _ _ (1 / 4) ?_).trans ?_
     · intro k _
-      exact double_failure_le R hp0 hp1 A ha (e.injective.ne (by simp))
+      exact double_failure_le R hp0 hp1 A ha (by simp [Fin.ext_iff])
     · rw [nsmul_eq_mul, card_univ, Fintype.card_fin, Nat.cast_mul, Nat.cast_ofNat]
       linarith
   have hpos : 0 < 3 * (L : ℝ) := by positivity

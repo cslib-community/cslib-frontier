@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.EquivFin
@@ -185,62 +187,33 @@ private theorem greedy {H : ℕ} (hw : ∀ t ∈ F, t.pos.card + t.neg.card ≤ 
     have hB : 0 < B.card := card_pos.mpr (hh _ t.property ha)
     have hwidth := hw _ t.property
     have hneg : B.card ≤ t.val.neg.card := card_image_le.trans (card_filter_le _ _)
-    have hsum : P.card + B.card ≤ d :=
-      (Nat.add_le_add card_image_le hneg).trans hwidth
-    have hE : (E ∪ P ∪ B).card ≤ E.card + d :=
-      (card_union_le _ _).trans ((Nat.add_le_add_right (card_union_le E P) _).trans
-        (by omega))
+    have hE : (E ∪ P ∪ B).card ≤ E.card + d := by
+      linarith [card_union_le (E ∪ P) B, card_union_le E P, (card_image_le : P.card ≤ _)]
     obtain ⟨r, hr, hrl, hru, hrn, hrd⟩ := ih (n - B.card) (by omega) (E ∪ P ∪ B)
-      (by
-        intro _
-        have hm' := Nat.mul_le_mul_left (d + 1) (show n - B.card + 1 ≤ n by omega)
-        rw [Nat.mul_add, Nat.mul_one] at hm'
-        omega)
+      fun _ => by linarith [Nat.mul_le_mul_left (d + 1) (show n - B.card + 1 ≤ n by omega)]
     obtain ⟨l, hl, htr⟩ := hr.prepend (t := t) (by omega) B.toList
       (by simpa using hB.ne') (fun a h => mem_toList.mp h)
-    have hlen := congrArg List.length hl
-    simp only [List.length_map, List.length_append, length_toList] at hlen
+    have hlen : l.length = B.card + r.length := by simpa using congrArg List.length hl
     have hav : ∀ a ∈ l.map Prod.fst, a ∉ E := by
-      rw [hl]
-      intro a h
-      rcases List.mem_append.mp h with h | h
-      · exact disjoint_left.mp hd (mem_toList.mp h)
-      · exact fun he' => hrd a h (by simp [he'])
+      simp only [hl, List.mem_append, mem_toList]
+      rintro a (h | h)
+      exacts [disjoint_left.mp hd h, fun he' => hrd a h (by simp [he'])]
     refine ⟨l, htr.start ?_, by omega, ?_, ?_, hav⟩
     · refine ⟨⟨ha, ?_, ?_⟩, fun u hu => hm u hu.1
         (disjoint_left.mpr fun a h => hav _ (hu.2.2 a h))⟩
       · intro p hp h
-        rw [hl] at h
-        rcases List.mem_append.mp h with h | h
+        rcases List.mem_append.mp (hl ▸ h) with h | h
         · have hf := Term.mem_hits.mp (mem_toList.mp h)
           rw [ha p hp] at hf
           exact disjoint_left.mp (hc _ t.property) hp hf
-        · have hp' : p.1 ∈ P := mem_image.mpr ⟨p, hp, rfl⟩
-          exact hrd _ h (by simp [hp'])
-      · intro a h
-        rw [hl]
-        exact List.mem_append_left _ (mem_toList.mpr h)
+        · exact hrd _ h (by simp [show p.1 ∈ P from mem_image_of_mem _ hp])
+      · exact fun a h => hl ▸ List.mem_append_left _ (mem_toList.mpr h)
     · rw [ite_eq_right hn]
       split at hru <;> omega
     · rw [hl, List.nodup_append]
       refine ⟨B.nodup_toList, hrn, ?_⟩
       rintro a h _ hr' rfl
       exact hrd _ hr' (by simp [mem_toList.mp h])
-
-private theorem card_of_cover {α ι : Type*} (B : Finset α) (s : Finset ι)
-    (P : ι → α → Prop) [∀ i, DecidablePred (P i)] (f : ι → ℝ)
-    (h : ∀ x ∈ B, ∃ i ∈ s, P i x)
-    (hf : ∀ i ∈ s, ((B.filter (P i)).card : ℝ) ≤ f i) :
-    (B.card : ℝ) ≤ ∑ i ∈ s, f i := by
-  classical
-  have hc : B ⊆ s.biUnion (fun i => B.filter (P i)) := by
-    intro x hx
-    obtain ⟨i, hi, hix⟩ := h x hx
-    exact mem_biUnion.mpr ⟨i, hi, mem_filter.mpr ⟨hx, hix⟩⟩
-  have hb := (card_le_card hc).trans card_biUnion_le
-  apply le_trans _ (sum_le_sum hf)
-  rw [← Nat.cast_sum]
-  exact_mod_cast hb
 
 variable [Fintype A] [DecidableEq A] [∀ a, Fintype (V a)]
 
@@ -256,14 +229,9 @@ private theorem card_trace_le {n : ℕ} (r : Fin n → A × Bool × Fin d)
   let a := Prod.fst ∘ r
   let U := univ.image a
   let res : S → ∀ i : ↥(Uᶜ), V i.val := fun Y i => Y.val i.val
-  have hinj : Function.Injective res := by
-    intro Y Z heq
-    apply Subtype.ext
-    apply (h _ Y.property).1.unique (h _ Z.property).1
-    intro j hj
-    have hu : j ∈ Uᶜ := by
-      simpa [U, a, List.map_ofFn, List.mem_ofFn] using hj
-    exact congrFun heq ⟨j, hu⟩
+  have hinj : Function.Injective res := fun Y Z heq => Subtype.ext <|
+    (h _ Y.property).1.unique (h _ Z.property).1 fun j hj =>
+      congrFun heq ⟨j, by simpa [U, a, List.map_ofFn, List.mem_ofFn] using hj⟩
   have hc := Fintype.card_le_of_injective res hinj
   rw [Fintype.card_coe, Fintype.card_pi, ← prod_subtype (Uᶜ) (fun _ => Iff.rfl)
     (fun i => Fintype.card (V i))] at hc
@@ -271,11 +239,8 @@ private theorem card_trace_le {n : ℕ} (r : Fin n → A × Bool × Fin d)
     simpa only [List.map_ofFn, List.nodup_ofFn] using (h _ hX).2
   have hm := Nat.mul_le_mul_right (∏ i ∈ U, Fintype.card (V i)) hc
   rw [prod_compl_mul_prod, prod_image ha.injOn] at hm
-  have hpos : 0 < ∏ i, (Fintype.card (V (r i).1) : ℝ) := by
-    apply prod_pos
-    intro i _
-    have : Nonempty (V (r i).1) := ⟨X _⟩
-    exact_mod_cast Fintype.card_pos
+  have hpos : 0 < ∏ i, (Fintype.card (V (r i).1) : ℝ) :=
+    prod_pos fun i _ => Nat.cast_pos.mpr (Fintype.card_pos_iff.mpr ⟨X _⟩)
   rw [prod_inv_distrib, le_mul_inv_iff₀ hpos, Fintype.card_pi]
   exact_mod_cast hm
 
@@ -290,36 +255,29 @@ private theorem card_fixed_length_le (n : ℕ) (S : Finset (∀ a, V a))
     rw [Fintype.sum_prod_type, mul_sum]
     refine sum_congr rfl fun x _ => ?_
     change (∑ _ : Bool × Fin d, (Fintype.card (V x) : ℝ)⁻¹) = _
-    rw [sum_const, nsmul_eq_mul, card_univ, Fintype.card_prod]
-    simp
-  have hw' : (∏ _ : Fin n, ∑ p, w p) = (∑ p, w p) ^ n := by simp
-  rw [← hw, ← hw']
-  rw [Fintype.prod_sum (fun (_ : Fin n) p => w p), mul_sum]
-  apply card_of_cover S univ (fun r X =>
-    Trace F X none (List.ofFn r) ∧ ((List.ofFn r).map Prod.fst).Nodup)
-  · intro X hX
-    obtain ⟨l, rfl, ht, hn⟩ := h X hX
-    refine ⟨l.get, mem_univ _, ?_⟩
-    rw [List.ofFn_get]
-    exact ⟨ht, hn⟩
-  · intro r _
-    exact card_trace_le (F := F) r _ fun X hX => (mem_filter.mp hX).2
+    simp [mul_assoc]
+  rw [← hw, ← Finset.card_fin n, ← prod_const, Fintype.prod_sum (fun (_ : Fin n) p => w p),
+    mul_sum]
+  refine (Nat.cast_le.mpr (card_le_sum_card (t := univ)
+    (f := fun r : Fin n → A × Bool × Fin d => S.filter fun X =>
+      Trace F X none (List.ofFn r) ∧ ((List.ofFn r).map Prod.fst).Nodup) fun X hX => ?_)).trans ?_
+  · obtain ⟨l, rfl, ht, hn⟩ := h X hX
+    exact ⟨l.get, mem_univ _,
+      mem_filter.mpr ⟨hX, by simpa only [List.ofFn_get] using And.intro ht hn⟩⟩
+  · push_cast
+    exact sum_le_sum fun r _ => card_trace_le (F := F) r _ fun X hX => (mem_filter.mp hX).2
 
 private theorem geometric_bound (d H : ℕ) (hH : H ≠ 0) :
     ∑ i ∈ range (d + 1), (1 / 4 : ℝ) ^ (H + i) ≤ (1 / 2 : ℝ) ^ H := by
-  have hg (n : ℕ) : ∑ i ∈ range n, (1 / 4 : ℝ) ^ i ≤ 2 := by
-    induction n with
-    | zero => simp
-    | succ n ih =>
-      rw [sum_range_succ']
-      simp only [pow_succ, ← sum_mul, pow_zero]
-      linarith
-  simp only [pow_add, ← mul_sum]
-  apply le_trans (mul_le_mul_of_nonneg_left (hg _) (by positivity))
   obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hH
-  rw [pow_succ, pow_succ]
-  linarith [pow_le_pow_left₀ (show (0 : ℝ) ≤ 1 / 4 by norm_num)
-    (show (1 / 4 : ℝ) ≤ 1 / 2 by norm_num) k]
+  have hg := geom_sum_Ico_le_of_lt_one (m := 0) (n := d + 1) (x := (1 / 4 : ℝ))
+    (by norm_num) (by norm_num)
+  rw [Nat.Ico_zero_eq_range] at hg
+  simp only [pow_add, ← mul_sum, pow_succ, mul_assoc]
+  gcongr ?_ * ?_
+  · exact pow_le_pow_left₀ (by norm_num) (by norm_num) k
+  · norm_num at hg ⊢
+    linarith
 
 /-- Counting step for one fixed test. Suppose every array in `B` makes every active term
 have a hit, but no set of at most `(d + 1) * H` addresses meets all such hit sets.
@@ -335,19 +293,17 @@ theorem card_uncovered_le {H : ℕ} (B : Finset (∀ a, V a))
   by_cases hH : H = 0
   · rw [hH, pow_zero, mul_one]
     exact_mod_cast B.card_le_univ
-  apply le_trans _ (mul_le_mul_of_nonneg_left (geometric_bound d H hH) (by positivity))
+  refine le_trans ?_ (mul_le_mul_of_nonneg_left (geometric_bound d H hH) (by positivity))
   rw [mul_sum]
-  apply card_of_cover B (range (d + 1)) (fun i X =>
-    ∃ l : List (A × Bool × Fin d), l.length = H + i ∧ Trace F X none l ∧
-      (l.map Prod.fst).Nodup)
-  · intro X hX
-    obtain ⟨l, ht, hl, hu, hn, _⟩ := greedy hw hc (hh X hX) (hbad X hX) H ∅ (by simp)
+  refine (Nat.cast_le.mpr (card_le_sum_card (t := range (d + 1))
+    (f := fun i : ℕ => B.filter fun X => ∃ l : List (A × Bool × Fin d), l.length = H + i ∧
+      Trace F X none l ∧ (l.map Prod.fst).Nodup) fun X hX => ?_)).trans ?_
+  · obtain ⟨l, ht, hl, hu, hn, _⟩ := greedy hw hc (hh X hX) (hbad X hX) H ∅ (by simp)
     rw [ite_eq_right hH] at hu
-    exact ⟨l.length - H, mem_range.mpr (by omega), l, by omega, ht, hn⟩
-  · intro i _
-    apply le_trans (card_fixed_length_le (d := d) (F := F) (H + i) _
-      fun X hX => (mem_filter.mp hX).2)
-    apply mul_le_mul_of_nonneg_left _ (by positivity)
-    exact pow_le_pow_left₀ (by positivity) hsmall _
+    exact ⟨l.length - H, mem_range.mpr (by omega), mem_filter.mpr ⟨hX, l, by omega, ht, hn⟩⟩
+  · push_cast
+    refine sum_le_sum fun i _ => (card_fixed_length_le (d := d) (F := F) (H + i) _
+      fun X hX => (mem_filter.mp hX).2).trans ?_
+    exact mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hsmall _) (by positivity)
 
 end Cslib.Complexity.HiddenValues

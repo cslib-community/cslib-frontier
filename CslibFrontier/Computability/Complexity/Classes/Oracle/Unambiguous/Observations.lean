@@ -107,21 +107,14 @@ private theorem count_fibers {α β : Type*} [DecidableEq β] (f : α → β)
     (B U : Finset α)
     (h : ∀ X ∈ B, (#{Z ∈ B | f Z = f X} : ℝ) ≤ 2 * (#{Z ∈ U | f Z = f X} : ℝ)) :
     (#B : ℝ) ≤ 2 * (#U : ℝ) := by
-  let C := (B ∪ U).image f
-  have hmB : Set.MapsTo f (↑B) (↑C) :=
-    fun x hx => mem_image_of_mem f (mem_union_left _ hx)
-  have hmU : Set.MapsTo f (↑U) (↑C) :=
-    fun x hx => mem_image_of_mem f (mem_union_right _ hx)
-  rw [card_eq_sum_card_fiberwise hmB, card_eq_sum_card_fiberwise hmU,
-    Nat.cast_sum, Nat.cast_sum, mul_sum]
-  refine sum_le_sum fun y _ => ?_
-  by_cases hn : ∃ X ∈ B, f X = y
-  · obtain ⟨X, hX, rfl⟩ := hn
+  rw [card_eq_sum_card_image f B, Nat.cast_sum]
+  refine (sum_le_sum fun b hb => ?_).trans
+    (b := ∑ b ∈ B.image f, 2 * (#{Z ∈ U | f Z = b} : ℝ)) ?_
+  · obtain ⟨X, hX, rfl⟩ := mem_image.mp hb
     exact h X hX
-  have he : {Z ∈ B | f Z = y} = ∅ := by
-    refine eq_empty_iff_forall_notMem.mpr fun x hx => hn ⟨x, mem_filter.mp hx⟩
-  rw [he, card_empty, Nat.cast_zero]
-  positivity
+  rw [← mul_sum, ← Nat.cast_sum, sum_card_fiberwise_eq_card_filter]
+  gcongr
+  exact filter_subset _ U
 
 variable [Finite A] [DecidableEq A] [∀ a, Fintype (V a)]
 
@@ -153,30 +146,25 @@ theorem card_manyStable_le (F : Finset (Term V)) (R T : Finset ι) (hT : T ⊆ R
       funext j
       unfold hid Hidden
       rw [hb]
-      apply propext
-      refine and_congr_right fun _ => forall_congr' fun i => forall_congr' fun D =>
-        forall_congr' fun hD => ?_
-      have hR : T ∪ D ⊆ R := union_subset hT ((hD.trans sdiff_subset).trans (hS i))
-      rw [(hfix Z _ hR a v (ha.2 i D hD)).1]
-    unfold obs
-    rw [ht, hh]
-    congr 1
-    congr 1
+      refine propext (and_congr_right fun _ => forall_congr' fun i => forall_congr' fun D =>
+        forall_congr' fun hD => ?_)
+      rw [(hfix Z _ (union_subset hT ((hD.trans sdiff_subset).trans (hS i))) a v
+        (ha.2 i D hD)).1]
+    simp only [obs, ht, hh]
+    congr 2
     funext j
-    by_cases hj : j = a
-    · subst j
-      simp only [ite_eq_left ha]
-    simp only [Function.update_of_ne hj]
+    by_cases hj : j = a <;> simp [hj, ha]
   refine count_fibers obs B U fun X hX => ?_
   obtain ⟨hbase, hs⟩ := hB X hX
   obtain ⟨P, hp, hhid, hguess⟩ := hs.guesses hw
   let C := univ.filter fun Z => obs Z = obs X
   let invisible := univ.filter (hid X)
+  have hh {Z} (he : obs Z = obs X) : hid Z = hid X := congrArg (fun q => q.2.1) he
   have hc : ∀ Z ∈ C, ∀ a ∈ invisible, ∀ w, Function.update Z a w ∈ C := by
     intro Z hZ a ha w
     have he := (mem_filter.mp hZ).2
-    have hh : hid Z = hid X := congrArg (fun q => q.2.1) he
-    exact mem_filter.mpr ⟨mem_univ _, (update Z a (hh.symm ▸ (mem_filter.mp ha).2) w).trans he⟩
+    exact mem_filter.mpr ⟨mem_univ _,
+      (update Z a ((hh he).symm ▸ (mem_filter.mp ha).2) w).trans he⟩
   let M := C.filter fun Z => ∃ p ∈ P, Z p.1 = p.2
   have hm : (#M : ℝ) ≤ (#C : ℝ) * (1 / 2) := by
     refine (card_invisible_matches_le C invisible P hc
@@ -194,10 +182,9 @@ theorem card_manyStable_le (F : Finset (Term V)) (R T : Finset ι) (hT : T ⊆ R
     have he := (mem_filter.mp hZ).2
     by_cases hcov : Covered F L Z
     · refine mem_union_left _ (mem_filter.mpr ⟨hZ, hguess Z (fun a ha => ?_) hcov⟩)
-      have hh : hid Z = hid X := congrArg (fun q => q.2.1) he
       have hv : (if hid Z a then none else some (Z a)) =
           (if hid X a then none else some (X a)) := congrArg (fun q => q.2.2 a) he
-      rw [hh, ite_eq_right ha, ite_eq_right ha] at hv
+      rw [hh he, ite_eq_right ha, ite_eq_right ha] at hv
       exact Option.some.inj hv
     have hrej : test Z T = false := (congrArg Prod.fst he).trans hbase
     exact mem_union_right _ (mem_filter.mpr ⟨hU Z hrej hcov, he⟩)
