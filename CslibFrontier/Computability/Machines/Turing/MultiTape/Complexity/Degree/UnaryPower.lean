@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 
 /-!
@@ -55,7 +54,9 @@ private theorem unary_mul_degree :
     rw [Nat.mul_comm _ p.1]
     exact Nat.mul_le_mul_left p.1 (min_le_right ..)
   have ha : DegreeBounded size (fun p => p.1) 1 :=
-    DegreeBounded.self.mono fun p => by simp [ein, size, encUnary_apply]; omega
+    DegreeBounded.self.mono fun p => by
+      simp [ein, size, encUnary_apply]
+      omega
   have hb : DegreeBounded size (fun p => p.2) 1 :=
     DegreeBounded.self.mono fun p => by simp [ein, size, encUnary_apply]
   have h : ComputableInDegree (fun p : ℕ × ℕ =>
@@ -81,8 +82,10 @@ theorem unary_pow_degree (d : ℕ) :
       rw [max_le_iff, max_le_iff]
       refine ⟨⟨by omega, by omega⟩, ?_⟩
       rcases le_total d 1 with hlow | hhigh
-      · rw [max_eq_right hlow]; omega
-      · rw [max_eq_left hhigh]; omega
+      · rw [max_eq_right hlow]
+        omega
+      · rw [max_eq_left hhigh]
+        omega
     refine ⟨(h.mono hd le_rfl |>.of_enc_eq fun n => congrArg encUnary (hm n).symm).1,
       1, fun n => ?_⟩
     simp only [encUnary_apply, List.length_replicate, Nat.one_mul]
