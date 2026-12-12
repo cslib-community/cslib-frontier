@@ -138,6 +138,9 @@ multipede baseline).
 * `sts9_multipede_obstruction`: concrete `89`-vertex rigid witness combining all obstructions.
 * `isTwinAffineResolved_multipedeGraph`: every spine-anchored multipede (`0 < s`, row weights
   `≥ 2`) satisfies `IsTwinAffineResolved`.
+* `twinAffineSystem_satisfiable_and_verify`: on resolved isomorphic inputs every solution
+  decodes to a verified permutation. `twinAffine_verify_iff_of_solver` allows arbitrary
+  complete solution selection.
 * `twinAffineGIDecide_sound`, `twinAffineGIDecide_eq_true_iff_of_twinAffineResolved`,
   `twinAffineGIDecide_multipedeInstance_eq_true_iff`: unconditional soundness on all graphs and
   exact completeness on `TwinAffineResolvedGI` and all encoded multipede pairs.
@@ -3157,22 +3160,19 @@ theorem width_twinAffineSystem (x : GraphIsomorphismInstance) :
         H.adjIndex (perm.getD i 0) (perm.getD j 0) == G.adjIndex i j))
 
 /-- Deterministic polynomial-time Twin-Affine Coset Graph Isomorphism decider: runs joint 1-WL,
-solves the `𝔽₂` twin-flip affine coset system via `XORSAT.Dense.decide`, reconstructs the unique
+solves the `𝔽₂` twin-flip affine coset system via `XORSAT.Dense.decide`, reconstructs a
 candidate bijection across singletons, flipped twins, and affine gadgets, and verifies exact
 `n × n` adjacency preservation. -/
 @[expose] def twinAffineGIDecide (x : GraphIsomorphismInstance) : Bool :=
   XORSAT.Dense.decide (twinAffineSystem x) &&
     verifyPermIdx x.first x.second (twinAffineCandidatePerm x (solveBits (twinAffineSystem x)))
 
-/-- **Unconditional soundness of `twinAffineGIDecide` on ALL graph pairs:** acceptance certifies
-an explicit adjacency-preserving bijection, hence `x ∈ GraphIsomorphism`. -/
-theorem twinAffineGIDecide_sound {x : GraphIsomorphismInstance}
-    (h : twinAffineGIDecide x = true) : x ∈ GraphIsomorphism := by
-  simp only [twinAffineGIDecide, verifyPermIdx, Bool.and_eq_true, decide_eq_true_eq,
+private theorem verifyPermIdx_sound {x : GraphIsomorphismInstance} {perm : List ℕ}
+    (h : verifyPermIdx x.first x.second perm = true) : x ∈ GraphIsomorphism := by
+  simp only [verifyPermIdx, Bool.and_eq_true, decide_eq_true_eq,
     List.all_eq_true, List.mem_range, Bool.or_eq_true, beq_iff_eq] at h
-  obtain ⟨_, ⟨⟨hnH, hplen⟩, hbij⟩, hadj⟩ := h
+  obtain ⟨⟨⟨hnH, _⟩, hbij⟩, hadj⟩ := h
   set n := x.first.distinctVertices.length
-  set perm := twinAffineCandidatePerm x (solveBits (twinAffineSystem x))
   let f : Fin n → Fin x.second.distinctVertices.length :=
     fun i => ⟨perm.getD i.val 0, by rw [hnH]; exact (hbij i.val i.isLt).1⟩
   have hinj : Function.Injective f := by
@@ -3186,6 +3186,12 @@ theorem twinAffineGIDecide_sound {x : GraphIsomorphismInstance}
   let σ : Fin n ≃ Fin x.second.distinctVertices.length :=
     Equiv.ofBijective f ((Fintype.bijective_iff_injective_and_card f).2 ⟨hinj, hcard⟩)
   exact mem_GraphIsomorphism_iff.2 ⟨σ, fun i j => hadj i.val i.isLt j.val j.isLt⟩
+
+/-- **Unconditional soundness of `twinAffineGIDecide` on ALL graph pairs:** acceptance certifies
+an explicit adjacency-preserving bijection, hence `x ∈ GraphIsomorphism`. -/
+theorem twinAffineGIDecide_sound {x : GraphIsomorphismInstance}
+    (h : twinAffineGIDecide x = true) : x ∈ GraphIsomorphism := by
+  exact verifyPermIdx_sound (Bool.and_eq_true_iff.mp h).2
 
 /-! ### Polynomial-time `MultiTapeTM` and `WordRAM` (`Basis.standard`) certificates -/
 
@@ -4351,12 +4357,15 @@ private def gadgetMatchPred (G H : Graph) (n : ℕ) (cG cH : List ℕ) (a : List
       H.adjIndex z w₁ == (G.adjIndex u u₁ ^^ a.getD u₀ false)
     else true
 
-/-- **Exact completeness on `TwinAffineResolvedGI`:** whenever `x` is twin-affine resolved,
-`twinAffineGIDecide x = true` iff `x ∈ GraphIsomorphism`. -/
-theorem twinAffineGIDecide_eq_true_iff_of_twinAffineResolved
-    {x : GraphIsomorphismInstance} (hx : TwinAffineResolvedGI x) :
-    twinAffineGIDecide x = true ↔ x ∈ GraphIsomorphism := by
-  refine ⟨twinAffineGIDecide_sound, fun hiso => ?_⟩
+/-- On a resolved isomorphic pair the twin-affine system is satisfiable, and *every*
+width-correct solution decodes to a bijection preserving all adjacencies. The isomorphism
+used to exhibit satisfiability need not be the one recovered by the decoder. -/
+theorem twinAffineSystem_satisfiable_and_verify {x : GraphIsomorphismInstance}
+    (hx : TwinAffineResolvedGI x) (hiso : x ∈ GraphIsomorphism) :
+    Satisfiable (twinAffineSystem x).width (twinAffineSystem x).rows ∧
+      ∀ a : List Bool, a.length = (twinAffineSystem x).width →
+        Holds (twinAffineSystem x).rows a →
+        verifyPermIdx x.first x.second (twinAffineCandidatePerm x a) = true := by
   let G := x.first
   let H := x.second
   let n := G.distinctVertices.length
@@ -4475,6 +4484,14 @@ theorem twinAffineGIDecide_eq_true_iff_of_twinAffineResolved
     have hv0 := headD_mem_of_ne_nil hCG_ne
     exact ⟨hv0, (mem_classVerts_iff.1 hv0).1, (mem_classVerts_iff.1 hv0).2,
       (hCH_mem gk _).1 (headD_mem_of_ne_nil hCH_ne)⟩
+  -- Read an active incidence in the target using the orientation of the twin pair.
+  have hflip {tk : ℕ} (tp : TwinPair G H st.colorsG st.colorsH σ₀ tk) (i : Fin n)
+      (hopp : G.adjIndex i.val tp.u₀.val = !G.adjIndex i.val tp.u₁.val) :
+      H.adjIndex (σ₀ i).val tp.w₁.val =
+        (decide ((σ₀ tp.u₀).val = tp.w₁.val) ^^ G.adjIndex i.val tp.u₁.val) := by
+    rcases tp.hor with ⟨hs0, hs1⟩ | ⟨hs0, _⟩
+    · rw [hs0, decide_eq_false (Fin.val_ne_of_ne tp.hne_w), Bool.false_xor, ← hs1, hσ₀]
+    · rw [hs0, decide_eq_true rfl, Bool.true_xor, ← hs0, hσ₀, hopp]
   -- Step 1: Construct a satisfying assignment `aStar` of `twinAffineSystem x` from `σ₀`
   let aStar₁ : List Bool := (List.range n).map fun i =>
     let CH := classVerts n st.colorsH (st.colorsG.getD i 0)
@@ -4545,22 +4562,13 @@ theorem twinAffineGIDecide_eq_true_iff_of_twinAffineResolved
     change (decide ((σ₀ tp.u₀).val = tp.w₁.val) ^^
         (G.adjIndex iStar.val tp.u₁.val != G.adjIndex v₀ tp.u₁.val)) =
       (G.adjIndex v₀ tp.u₁.val != H.adjIndex z₀ tp.w₁.val)
-    rcases tp.hor with ⟨hs0, hs1⟩ | ⟨hs0, hs1⟩
-    · have hz0_w1 : H.adjIndex z₀ tp.w₁.val = G.adjIndex iStar.val tp.u₁.val := by
-        dsimp only [z₀]; rw [← hiStar_eq, ← hs1, hσ₀]
-      rw [hs0, decide_eq_false (Fin.val_ne_of_ne tp.hne_w), hz0_w1]
+    dsimp only [z₀]
+    rw [← hiStar_eq, hflip tp iStar hiStar_opp]
+    cases decide ((σ₀ tp.u₀).val = tp.w₁.val) <;>
       cases G.adjIndex iStar.val tp.u₁.val <;> cases G.adjIndex v₀ tp.u₁.val <;> rfl
-    · have hz0_w1 : H.adjIndex z₀ tp.w₁.val = !G.adjIndex iStar.val tp.u₁.val := by
-        dsimp only [z₀]; rw [← hiStar_eq, ← hs0, hσ₀]; exact hiStar_opp
-      rw [hs0, decide_eq_true rfl, hz0_w1]
-      cases G.adjIndex iStar.val tp.u₁.val <;> cases G.adjIndex v₀ tp.u₁.val <;> rfl
-  -- Step 2: `XORSAT.Dense.decide` accepts `twinAffineSystem x`, and `solveBits` gives a solution
-  have hw_sys : Width (twinAffineSystem x).width (twinAffineSystem x).rows :=
-    width_twinAffineSystem x
-  have hdec_true : XORSAT.Dense.decide (twinAffineSystem x) = true :=
-    (XORSAT.Dense.decide_eq_true_iff _).2 ⟨hw_sys, hsat_sys⟩
-  obtain ⟨ha_len, ha_holds⟩ := solveBits_spec hw_sys hsat_sys
-  let a := solveBits (twinAffineSystem x)
+  -- The rest of the proof is parametric in the selected solution.
+  refine ⟨hsat_sys, ?_⟩
+  intro a ha_len ha_holds
   let perm := twinAffineCandidatePerm x a
   have hperm_len : perm.length = n := by simp [perm, twinAffineCandidatePerm, G, n]
   have hperm_get : ∀ i : Fin n, perm.getD i.val 0 =
@@ -4603,7 +4611,7 @@ theorem twinAffineGIDecide_eq_true_iff_of_twinAffineResolved
     simp only [show decide ((classVerts n st.colorsG (st.colorsG.getD i.val 0)).length = 1) =
         false from decide_eq_false (by omega),
       hug.2, Bool.false_eq_true, ↓reduceIte]
-  -- Step 3: Every gadget vertex `u` maps into `CH` and matches all active twins under `a`
+  -- Step 2: Every gadget vertex `u` maps into `CH` and matches all active twins under `a`
   have hperm_gadget_ok : ∀ {u : Fin n},
       isGadgetColor G n st.colorsG (st.colorsG.getD u.val 0) = true →
       perm.getD u.val 0 ∈ classVerts n st.colorsH (st.colorsG.getD u.val 0) ∧
@@ -4742,27 +4750,13 @@ theorem twinAffineGIDecide_eq_true_iff_of_twinAffineResolved
         ((mem_classVerts_iff.1 hiStar_mem).2.trans hv0_col.symm) hact
       have huTarget_opp := htwin_opp tp (v₁ := uTarget) (v₂ := ⟨v₀, hv0_lt⟩)
         ((mem_classVerts_iff.1 huTarget_mem_CG).2.trans hv0_col.symm) hact
-      rcases tp.hor with ⟨hs0, hs1⟩ | ⟨hs0, hs1⟩
-      · have hz0_w1 : H.adjIndex z₀ tp.w₁.val = G.adjIndex iStar.val tp.u₁.val := by
-          dsimp only [z₀]; rw [← hiStar_eq, ← hs1, hσ₀]
-        have hzT_w1 : H.adjIndex zTarget tp.w₁.val = G.adjIndex uTarget.val tp.u₁.val := by
-          dsimp only [zTarget]; rw [← hs1, hσ₀]
-        change (a.getD tp.u₀.val false ^^ _) = (G.adjIndex v₀ tp.u₁.val != H.adjIndex z₀ tp.w₁.val)
-          at hrow_eq
-        rw [hz0_w1] at hrow_eq
-        rw [hzT_w1, htarg_bit]
-        simpa only [Bool.false_xor] using
-          twinAffine_xor_step false _ _ _ _ _ (by simpa only [Bool.false_xor] using hrow_eq)
-      · have hz0_w1 : H.adjIndex z₀ tp.w₁.val = !G.adjIndex iStar.val tp.u₁.val := by
-          dsimp only [z₀]; rw [← hiStar_eq, ← hs0, hσ₀]; exact hiStar_opp
-        have hzT_w1 : H.adjIndex zTarget tp.w₁.val = !G.adjIndex uTarget.val tp.u₁.val := by
-          dsimp only [zTarget]; rw [← hs0, hσ₀]; exact huTarget_opp
-        change (a.getD tp.u₀.val false ^^ _) = (G.adjIndex v₀ tp.u₁.val != H.adjIndex z₀ tp.w₁.val)
-          at hrow_eq
-        rw [hz0_w1] at hrow_eq
-        rw [hzT_w1, htarg_bit]
-        simpa only [Bool.true_xor] using
-          twinAffine_xor_step true _ _ _ _ _ (by simpa only [Bool.true_xor] using hrow_eq)
+      change (a.getD tp.u₀.val false ^^ _) = (G.adjIndex v₀ tp.u₁.val != H.adjIndex z₀ tp.w₁.val)
+        at hrow_eq
+      dsimp only [z₀] at hrow_eq
+      rw [← hiStar_eq, hflip tp iStar hiStar_opp] at hrow_eq
+      dsimp only [zTarget]
+      rw [hflip tp uTarget huTarget_opp, htarg_bit]
+      exact twinAffine_xor_step _ _ _ _ _ _ hrow_eq
     have hpred_zT : gadgetMatchPred G H n st.colorsG st.colorsH a u.val v₀ zTarget = true := by
       rw [gadgetMatchPred, List.all_eq_true]
       intro tk htk_mem
@@ -4787,7 +4781,7 @@ theorem twinAffineGIDecide_eq_true_iff_of_twinAffineResolved
       simp only [List.getD_cons_zero, List.getD_cons_succ, hact', ↓reduceIte, beq_iff_eq] at hsp
       rw [hperm_gadget hug, hzFound]
       exact hsp
-  -- Step 4: Verify `perm` maps into `CH`, is injective, and preserves adjacency
+  -- Step 3: Verify `perm` maps into `CH`, is injective, and preserves adjacency
   have hperm_mem_CH : ∀ i : Fin n,
       perm.getD i.val 0 ∈ classVerts n st.colorsH (st.colorsG.getD i.val 0) := by
     intro i
@@ -5069,8 +5063,6 @@ theorem twinAffineGIDecide_eq_true_iff_of_twinAffineResolved
             have hHf := adjIndex_eq_false_of_not_adj H (a := pH i) (b := pH j)
               (hH_resolved.gadget_indep _ _ (hg_H i hug_i) (hg_H j hug_j))
             rw [hGf, hHf]
-  unfold twinAffineGIDecide
-  rw [hdec_true, Bool.true_and]
   change verifyPermIdx G H perm = true
   simp only [verifyPermIdx, hnH, hperm_len, Bool.and_eq_true, List.all_eq_true, List.mem_range,
     Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq]
@@ -5079,6 +5071,31 @@ theorem twinAffineGIDecide_eq_true_iff_of_twinAffineResolved
   by_cases hij : i = j
   · exact Or.inl hij
   · exact Or.inr fun heq => hij (congrArg Fin.val (hperm_inj ⟨i, hi⟩ ⟨j, hj⟩ heq))
+
+/-- Any solver returning a width-correct solution on satisfiable well-formed systems
+can drive the decoder. The final check rejects non-isomorphic inputs independently of
+what the solver returns on unsatisfiable systems. -/
+theorem twinAffine_verify_iff_of_solver (solve : Input → List Bool)
+    (hsolve : ∀ q : Input, Width q.width q.rows → Satisfiable q.width q.rows →
+      (solve q).length = q.width ∧ Holds q.rows (solve q))
+    {x : GraphIsomorphismInstance} (hx : TwinAffineResolvedGI x) :
+    verifyPermIdx x.first x.second (twinAffineCandidatePerm x (solve (twinAffineSystem x))) =
+      true ↔ x ∈ GraphIsomorphism := by
+  refine ⟨verifyPermIdx_sound, fun hiso => ?_⟩
+  obtain ⟨hsat, hverify⟩ := twinAffineSystem_satisfiable_and_verify hx hiso
+  obtain ⟨hlen, hholds⟩ := hsolve _ (width_twinAffineSystem x) hsat
+  exact hverify _ hlen hholds
+
+/-- **Exact completeness on `TwinAffineResolvedGI`:** whenever `x` is twin-affine resolved,
+`twinAffineGIDecide x = true` iff `x ∈ GraphIsomorphism`. -/
+theorem twinAffineGIDecide_eq_true_iff_of_twinAffineResolved
+    {x : GraphIsomorphismInstance} (hx : TwinAffineResolvedGI x) :
+    twinAffineGIDecide x = true ↔ x ∈ GraphIsomorphism := by
+  rw [twinAffineGIDecide, Bool.and_eq_true,
+    twinAffine_verify_iff_of_solver solveBits (fun _ => solveBits_spec) hx]
+  refine ⟨And.right, fun hiso => ⟨?_, hiso⟩⟩
+  exact (XORSAT.Dense.decide_eq_true_iff _).2 ⟨width_twinAffineSystem x,
+    (twinAffineSystem_satisfiable_and_verify hx hiso).1⟩
 
 /-- Canonical `Cslib.Complexity.Graph` serialization of a finite `SimpleGraph V` along an
 enumeration `e : Fin n ≃ V`. -/

@@ -78,6 +78,17 @@ theorem twinAffineGIDecide_miniTwinInstance :
 example : miniTwinInstance ∈ GraphIsomorphism :=
   twinAffineGIDecide_sound twinAffineGIDecide_miniTwinInstance
 
+-- The isolated twin pair admits both orientations. Its two solutions decode differently.
+example :
+    let g : Graph := ⟨[0, 1], [(0, 1)]⟩
+    let x : GraphIsomorphismInstance := ⟨g, g⟩
+    let a := [false, false, false, false]
+    let b := [true, false, false, false]
+    (twinAffineSystem x).rows = [] ∧ (twinAffineSystem x).width = 4 ∧
+      twinAffineCandidatePerm x a = [0, 1] ∧ twinAffineCandidatePerm x b = [1, 0] ∧
+      verifyPermIdx g g (twinAffineCandidatePerm x a) = true ∧
+      verifyPermIdx g g (twinAffineCandidatePerm x b) = true := by decide +kernel
+
 /-- `8`-cycle graph `C_8` used for negative and completeness-boundary checks. -/
 def cycle8Graph : Graph where
   vertices := [0, 1, 2, 3, 4, 5, 6, 7]
