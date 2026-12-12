@@ -27,6 +27,9 @@ The result is a finite graph consequence of the sparse-matrix argument in
 
 ## Main results
 
+* `SimpleGraph.ncard_externalNeighbors_le_blockRank_mul` and
+  `SimpleGraph.card_neighbors_le_card_add_blockRank_mul` allow independent row and exclusion sets.
+
 * `SimpleGraph.ncard_externalNeighbors_le_cutRank_mul`: exterior neighbors bound cut rank
   from below when degrees on the row side are bounded.
 * `SimpleGraph.card_neighbors_le_card_add_cutRank_mul`: the full neighborhood is bounded by
@@ -45,53 +48,70 @@ open Finset Matrix
 
 variable {V K : Type*} [Fintype V] [Field K] (G : SimpleGraph V) [DecidableRel G.Adj]
 
-/-- Exterior neighbors of `S` give nonzero columns of the cut matrix. If the degrees in `S`
-are at most `d`, their number is at most the cut rank times `d`, over every field. -/
-theorem ncard_externalNeighbors_le_cutRank_mul (S : Set V) (d : ℕ)
+/-- Exterior neighbors of `S` outside an arbitrary set `X` are controlled by the block
+with rows in `S` and columns outside `X`. -/
+theorem ncard_externalNeighbors_le_blockRank_mul (S X : Set V) (d : ℕ)
     (hdegree : ∀ v ∈ S, G.degree v ≤ d) :
-    ({v | v ∉ S ∧ ∃ u ∈ S, G.Adj u v} : Set V).ncard ≤
-      (G.adjMatrix K).cutRank S * d := by
+    ({v | v ∉ X ∧ ∃ u ∈ S, G.Adj u v} : Set V).ncard ≤
+      (G.adjMatrix K).blockRank S Xᶜ * d := by
   classical
-  let B : Matrix S ↥(Sᶜ) K := (G.adjMatrix K).submatrix Subtype.val Subtype.val
-  have hrow (i : S) : #{j : ↥(Sᶜ) | B i j ≠ 0} ≤ d := by
-    have hsub : (Finset.image Subtype.val {j : ↥(Sᶜ) | B i j ≠ 0}) ⊆ G.neighborFinset i := by
+  let B : Matrix S ↥(Xᶜ) K := (G.adjMatrix K).submatrix Subtype.val Subtype.val
+  have hrow (i : S) : #{j : ↥(Xᶜ) | B i j ≠ 0} ≤ d := by
+    have hsub : (Finset.image Subtype.val {j : ↥(Xᶜ) | B i j ≠ 0}) ⊆ G.neighborFinset i := by
       intro v hv
       obtain ⟨j, hj, rfl⟩ := mem_image.mp hv
       apply (G.mem_neighborFinset _ _).mpr
       simpa [B, adjMatrix_apply] using (mem_filter.mp hj).2
     calc
-      #{j : ↥(Sᶜ) | B i j ≠ 0} = #(Finset.image Subtype.val {j : ↥(Sᶜ) | B i j ≠ 0}) :=
+      #{j : ↥(Xᶜ) | B i j ≠ 0} = #(Finset.image Subtype.val {j : ↥(Xᶜ) | B i j ≠ 0}) :=
         (card_image_of_injective _ Subtype.val_injective).symm
       _ ≤ #(G.neighborFinset i) := card_le_card hsub
       _ ≤ d := hdegree i i.property
-  have hcols : #{j : ↥(Sᶜ) | ∃ i : S, B i j ≠ 0} =
-      #{v : V | v ∉ S ∧ ∃ u ∈ S, G.Adj u v} := by
+  have hcols : #{j : ↥(Xᶜ) | ∃ i : S, B i j ≠ 0} =
+      #{v : V | v ∉ X ∧ ∃ u ∈ S, G.Adj u v} := by
     rw [← Fintype.card_subtype, ← Fintype.card_subtype]
     refine Fintype.card_congr ((Equiv.subtypeSubtypeEquivSubtypeExists
-      (fun v => v ∈ Sᶜ) (fun j => ∃ i : S, B i j ≠ 0)).trans
+      (fun v => v ∈ Xᶜ) (fun j => ∃ i : S, B i j ≠ 0)).trans
       (Equiv.subtypeEquivRight fun v => ?_))
     simp only [B, Matrix.submatrix_apply, adjMatrix_apply, ne_eq, ite_eq_right_iff, one_ne_zero,
       imp_false, not_not, Subtype.exists, Set.mem_compl_iff, exists_prop]
   have h := B.card_nonzero_columns_le_rank_mul d hrow
-  rw [hcols, show B.rank = (G.adjMatrix K).cutRank S from
-    ((G.adjMatrix K).cutRank_eq_rank S).symm] at h
+  rw [hcols, show B.rank = (G.adjMatrix K).blockRank S Xᶜ from
+    ((G.adjMatrix K).blockRank_eq_rank S Xᶜ).symm] at h
   simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred] using h
+
+/-- Exterior neighbors of `S` give nonzero columns of the cut matrix. If the degrees in `S`
+are at most `d`, their number is at most the cut rank times `d`, over every field. -/
+theorem ncard_externalNeighbors_le_cutRank_mul (S : Set V) (d : ℕ)
+    (hdegree : ∀ v ∈ S, G.degree v ≤ d) :
+    ({v | v ∉ S ∧ ∃ u ∈ S, G.Adj u v} : Set V).ncard ≤
+      (G.adjMatrix K).cutRank S * d :=
+  G.ncard_externalNeighbors_le_blockRank_mul (K := K) S S d hdegree
+
+/-- Bound the neighborhood of a residual row set `S` by charging all vertices of `X`
+and a row basis for the block outside `X`. -/
+theorem card_neighbors_le_card_add_blockRank_mul [DecidableEq V] (S X : Finset V) (d : ℕ)
+    (hdegree : ∀ v ∈ S, G.degree v ≤ d) :
+    #(S.biUnion (fun v ↦ G.neighborFinset v)) ≤
+      #X + (G.adjMatrix K).blockRank (↑S : Set V) (↑X : Set V)ᶜ * d := by
+  classical
+  have hext : ({v | v ∉ (↑X : Set V) ∧ ∃ u ∈ (↑S : Set V), G.Adj u v} : Set V).toFinset =
+      S.biUnion (fun v ↦ G.neighborFinset v) \ X := by
+    ext v
+    simp only [Set.mem_toFinset, Set.mem_ofPred_eq, mem_coe, mem_sdiff, mem_biUnion,
+      mem_neighborFinset]
+    tauto
+  have h := G.ncard_externalNeighbors_le_blockRank_mul (K := K)
+    (↑S : Set V) (↑X : Set V) d hdegree
+  rw [Set.ncard_eq_toFinset_card', hext] at h
+  have hc := card_le_card_sdiff_add_card (s := S.biUnion fun v ↦ G.neighborFinset v) (t := X)
+  omega
 
 /-- The full neighborhood of `S` consists of at most `|S|` internal vertices and the exterior
 neighbors controlled by its cut rank. -/
 theorem card_neighbors_le_card_add_cutRank_mul [DecidableEq V] (S : Finset V) (d : ℕ)
     (hdegree : ∀ v ∈ S, G.degree v ≤ d) :
-    #(S.biUnion (fun v ↦ G.neighborFinset v)) ≤ #S + (G.adjMatrix K).cutRank (↑S : Set V) * d := by
-  classical
-  have hext : ({v | v ∉ (↑S : Set V) ∧ ∃ u ∈ (↑S : Set V), G.Adj u v} : Set V).toFinset =
-      S.biUnion (fun v ↦ G.neighborFinset v) \ S := by
-    ext v
-    simp only [Set.mem_toFinset, Set.mem_ofPred_eq, mem_coe, mem_sdiff, mem_biUnion,
-      mem_neighborFinset]
-    tauto
-  have h := G.ncard_externalNeighbors_le_cutRank_mul (K := K) (↑S : Set V) d hdegree
-  rw [Set.ncard_eq_toFinset_card', hext] at h
-  have hc := card_le_card_sdiff_add_card (s := S.biUnion fun v ↦ G.neighborFinset v) (t := S)
-  omega
+    #(S.biUnion (fun v ↦ G.neighborFinset v)) ≤ #S + (G.adjMatrix K).cutRank (↑S : Set V) * d :=
+  G.card_neighbors_le_card_add_blockRank_mul (K := K) S S d hdegree
 
 end SimpleGraph

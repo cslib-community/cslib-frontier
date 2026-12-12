@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 public import CslibFrontier.Foundations.Combinatorics.Expander.SimpleGraph
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CutRank
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 
 /-!
 # Spectral expansion and cut rank
@@ -27,6 +28,9 @@ the cut-rank statement does not require choosing an induced matching. The graph 
 as a simple rotation map; this module does not construct a near-Ramanujan family.
 
 ## Main results
+
+* `Cslib.RotationMap.IsSimple.card_mul_card_le_cutRank_sub_pivots_mul`: an original additive
+  estimate that credits every triangular pivot before applying expansion to the remaining rows.
 
 * `Cslib.RotationMap.IsSimple.card_mul_card_le_card_neighbors_mul`: Tanner's neighborhood
   estimate from the sharp mixing lemma.
@@ -126,6 +130,66 @@ theorem IsSimple.mul_card_mul_card_compl_le_cutRank_mul [Field K] (hG : G.IsSimp
           (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) -
             #S * (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) := by gcongr
     _ = _ := by ring
+
+omit [Nonempty D] in
+/-- A triangular pivot sequence across the cut `X` contributes its full length to rank
+in addition to the block on the remaining rows `S`. The pivot columns vanish on these rows. -/
+private theorem blockRank_add_pivots_le_cutRank [Field K] (S X : Finset V) (hSX : S ⊆ X)
+    {k : ℕ} (r : Fin k → ↥X) (c : Fin k → ↥((↑X : Set V)ᶜ))
+    (hp : ∀ i, G.toSimpleGraph.Adj (r i) (c i))
+    (ht : ∀ i j, j < i → ¬ G.toSimpleGraph.Adj (r i) (c j))
+    (hz : ∀ v ∈ S, ∀ j, ¬ G.toSimpleGraph.Adj v (c j)) :
+    (G.toSimpleGraph.adjMatrix K).blockRank (↑S : Set V) (↑X : Set V)ᶜ + k ≤
+      (G.toSimpleGraph.adjMatrix K).cutRank (↑X : Set V) := by
+  classical
+  let M : Matrix ↥X ↥((↑X : Set V)ᶜ) K :=
+    (G.toSimpleGraph.adjMatrix K).submatrix Subtype.val Subtype.val
+  let U : Set ↥X := {v | v.val ∈ S}
+  let B := Set.range c
+  have hzero : ∀ x ∈ U, ∀ y ∈ B, M x y = 0 := by
+    rintro x hx _ ⟨i, rfl⟩
+    simp only [M, submatrix_apply, SimpleGraph.adjMatrix_apply, if_neg (hz x hx i)]
+  have htri : (M.submatrix r c).IsUpperTriangular := by
+    intro i j hij
+    simp only [M, submatrix_apply, SimpleGraph.adjMatrix_apply, if_neg (ht i j hij)]
+  have hdet : (M.submatrix r c).det ≠ 0 := by
+    rw [det_of_isUpperTriangular htri]
+    simpa only [M, submatrix_apply, SimpleGraph.adjMatrix_apply, hp, if_true,
+      Finset.prod_const_one] using (one_ne_zero : (1 : K) ≠ 0)
+  have hrank : (M.submatrix r c).rank = k := by
+    rw [rank_of_det_ne_zero hdet, Fintype.card_fin]
+  rw [blockRank_eq_rank, cutRank_eq_rank]
+  refine le_trans (Nat.add_le_add ?_ ?_) (M.rank_submatrix_add_le_of_eq_zero U B hzero)
+  · exact rank_submatrix_le (M.submatrix (Subtype.val : U → ↥X) id)
+      (fun v : ↥S => (⟨⟨v, hSX v.property⟩, v.property⟩ : U)) id
+  · rw [← hrank]
+    exact rank_submatrix_le (M.submatrix id (Subtype.val : B → _)) r
+      (fun i => (⟨c i, Set.mem_range_self i⟩ : B))
+
+/-- Original hybrid bound. A sequence of `k` pivots has a neighbor on its diagonal, no later
+neighbor in its column, and no column neighbor in the residual row set `S ⊆ X`. Expansion is
+applied only to `S`. All of `X` is charged for possible interior neighbors, while the exterior
+cost is bounded by the degree times the remaining rank. This includes the empty core. -/
+theorem IsSimple.card_mul_card_le_cutRank_sub_pivots_mul [Field K] (hG : G.IsSimple)
+    (S X : Finset V) (hSX : S ⊆ X) {k : ℕ} (r : Fin k → ↥X) (c : Fin k → ↥((↑X : Set V)ᶜ))
+    (hp : ∀ i, G.toSimpleGraph.Adj (r i) (c i))
+    (ht : ∀ i j, j < i → ¬ G.toSimpleGraph.Adj (r i) (c j))
+    (hz : ∀ v ∈ S, ∀ j, ¬ G.toSimpleGraph.Adj v (c j)) :
+    let ρ := (G.toSimpleGraph.adjMatrix K).cutRank (↑X : Set V)
+    k ≤ ρ ∧ (#S : ℝ) * Fintype.card V ≤
+      (#X + ((ρ : ℝ) - k) * Fintype.card D) *
+        (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) := by
+  intro ρ
+  have hr := blockRank_add_pivots_le_cutRank (K := K) S X hSX r c hp ht hz
+  have hk : k ≤ ρ := (Nat.le_add_left _ _).trans hr
+  refine ⟨hk, (hG.card_mul_card_le_card_neighbors_mul S).trans ?_⟩
+  apply mul_le_mul_of_nonneg_right _ (add_nonneg (Nat.cast_nonneg _)
+    (mul_nonneg (sq_nonneg _) (sub_nonneg.mpr (Nat.cast_le.mpr (card_le_univ S)))))
+  have hcover := G.toSimpleGraph.card_neighbors_le_card_add_blockRank_mul (K := K) S X
+    (Fintype.card D) (fun v _ ↦ (hG.isRegularOfDegree v).le)
+  rw [← Nat.cast_sub hk]
+  exact_mod_cast hcover.trans (Nat.add_le_add_left
+    (Nat.mul_le_mul_right _ (Nat.le_sub_of_add_le hr)) _)
 
 private theorem balanced_cut_rank_bound {n s r : ℝ} (hn : 0 ≤ n) (hr : 0 ≤ r)
     (hlo : n ≤ 3 * s) (hhi : 2 * s ≤ n)
