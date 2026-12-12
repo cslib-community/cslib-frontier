@@ -30,8 +30,10 @@ materialization routines (`initIndexedEdges`, `emitMSFEdges`, `emitIndexedEdgesF
   weighted edge on `Fin n` tagged with its original input edge identifier `id`.
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.HoldsIndexedEdges`: word-RAM memory layout
   predicate for stride-4 indexed edge arrays.
-* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.GraphSlice`, `SelectedEdgesArgs`: faithful
-  three-word argument structures encoded via `word_enc_structure`.
+* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.GraphSlice`, `SelectedEdgesArgs`,
+  `CopyIndexedEdgeArgs`: faithful argument structures encoded via `word_enc_structure`.
+* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.copyIndexedEdge`: copies one stride-4
+  `IndexedEdge` record via `Memory.copy`.
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.initIndexedEdges`: initializes a stride-4
   `IndexedEdge` array from raw stride-3 `Kruskal.encode` input in `O(m)` time.
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.emitMSFEdges`: materializes a length-prefixed
@@ -41,6 +43,8 @@ materialization routines (`initIndexedEdges`, `emitMSFEdges`, `emitIndexedEdgesF
 
 ## Main results
 
+* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.realizes_copyIndexedEdge`,
+  `copyIndexedEdge_spec`
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.realizes_initIndexedEdges`,
   `initIndexedEdges_spec`
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.realizes_emitMSFEdges`,
@@ -134,6 +138,73 @@ theorem holdsIndexedEdges_frame_mem {α : Type} {w c n base : ℕ} {S : Set ℕ}
   h.frame_mem hes (fun _ _ hEq hm => HoldsIndexedEdges.congr (fun a ha1 ha2 =>
     (hEq a (Set.mem_Ico.mpr ⟨ha1, ha2⟩)).symm) hm)
     hdisj (fun _ ha => by simp only [Set.mem_Ico] at ha; omega)
+
+/-- Preserves `HoldsIndexedEdges base es` across a `Memory.Modifies (Set.Ico lo hi)` when
+`base + 4 * es.length ≤ lo` and `base + 4 * es.length ≤ s.frontier`. -/
+theorem HoldsIndexedEdges.of_modifies_Ico {n base lo hi : ℕ} {es : List (IndexedEdge n)}
+    {s s' : Memory.State} (h : HoldsIndexedEdges base es s.mem)
+    (hmod : Memory.Modifies (Set.Ico lo hi) s s')
+    (hlt : base + 4 * es.length ≤ lo) (hfr : base + 4 * es.length ≤ s.frontier) :
+    HoldsIndexedEdges base es s'.mem :=
+  h.congr fun _ _ ha => hmod.mem_eq_of_not_mem (by omega) (by simp only [Set.mem_Ico]; omega)
+
+/-- Arguments for copying one stride-4 `IndexedEdge` record from `srcBase + 4 * srcIdx` to
+`dstBase + 4 * dstIdx`. -/
+structure CopyIndexedEdgeArgs where
+  /-- Base address of the source `IndexedEdge` array. -/
+  srcBase : ℕ
+  /-- Base address of the destination `IndexedEdge` array. -/
+  dstBase : ℕ
+  /-- Source edge ordinal inside `srcBase`. -/
+  srcIdx : ℕ
+  /-- Destination edge ordinal inside `dstBase`. -/
+  dstIdx : ℕ
+
+/-- Four-word encoding of `CopyIndexedEdgeArgs` as `(srcBase, dstBase, srcIdx, dstIdx)`. -/
+word_enc_structure encCopyIndexedEdgeArgs : CopyIndexedEdgeArgs where
+  srcBase : wordWords,
+  dstBase : wordWords,
+  srcIdx : wordWords,
+  dstIdx : wordWords
+
+instance : WordEncoding CopyIndexedEdgeArgs := ⟨4, encCopyIndexedEdgeArgs⟩
+
+/-- Copy one stride-4 `IndexedEdge` from `a.srcBase + 4 * a.srcIdx` to
+`a.dstBase + 4 * a.dstIdx` via `Memory.copy`. -/
+def copyIndexedEdge (a : CopyIndexedEdgeArgs) : Memory.Prog Unit :=
+  Memory.copy (a.srcBase + 4 * a.srcIdx) (a.dstBase + 4 * a.dstIdx) 4
+
+/-- Uniform `Realizes .exact` certificate for `copyIndexedEdge` with `work = 0`. -/
+theorem realizes_copyIndexedEdge : Realizes .exact copyIndexedEdge
+    encCopyIndexedEdgeArgs WordEncoding.encode
+    (fun w a s => Fits w 16 ∧ a.srcBase + 4 * a.srcIdx + 4 ≤ s.frontier ∧
+      a.dstBase + 4 * a.dstIdx + 4 ≤ s.frontier)
+    (fun _ _ => 0) := by
+  unfold copyIndexedEdge
+  realize [realizes_copy]
+  all_goals
+    rcases h with ⟨h16, hsrc, hdst⟩
+    first | exact hsrc | exact hdst | fits
+
+/-- Framed specification of `copyIndexedEdge`: copies one stride-4 edge from
+`srcBase + 4 * srcIdx` to `dstBase + 4 * dstIdx` in at most `8` memory operations,
+modifying only `[dstBase + 4 * dstIdx, dstBase + 4 * dstIdx + 4)`. -/
+theorem copyIndexedEdge_spec {w srcBase dstBase srcIdx dstIdx : ℕ} {s : Memory.State}
+    (hwf : Memory.WellFormed w s)
+    (hsrc : srcBase + 4 * srcIdx + 4 ≤ s.frontier)
+    (hdst : dstBase + 4 * dstIdx + 4 ≤ s.frontier)
+    (hdisj : srcBase + 4 * srcIdx + 4 ≤ dstBase + 4 * dstIdx ∨
+      dstBase + 4 * dstIdx + 4 ≤ srcBase + 4 * srcIdx) :
+    Memory.FramedTriple w s (copyIndexedEdge ⟨srcBase, dstBase, srcIdx, dstIdx⟩) 8
+      (Set.Ico (dstBase + 4 * dstIdx) (dstBase + 4 * dstIdx + 4)) fun _ s' =>
+        s'.frontier = s.frontier ∧
+        Memory.WellFormed w s' ∧
+        ∀ q < 4, s'.mem (dstBase + 4 * dstIdx + q) = s.mem (srcBase + 4 * srcIdx + q) := by
+  have hcopy := (Memory.FramedTriple.copy hdisj hsrc hdst (fun _ _ => hwf.mem_fits _)
+    (Q := fun _ t => t.frontier = s.frontier ∧
+      ∀ q < 4, t.mem (dstBase + 4 * dstIdx + q) = s.mem (srcBase + 4 * srcIdx + q))
+    ⟨rfl, fun q hq => ArrayCopy.copyPrefix_read hq⟩).wellFormed hwf
+  exact hcopy.mono (by decide) fun _ _ ⟨⟨hfr, hmem⟩, hwf'⟩ => ⟨hfr, hwf', hmem⟩
 
 /-- Reference to a stride-4 `IndexedEdge` array of `numEdges` edges on `Fin numVertices`
 vertices stored at `edgeBase`. -/
@@ -533,19 +604,13 @@ theorem emitMSFEdges_spec {w n : ℕ} {d : SelectedEdgesArgs}
     have hj' : j < selIds.length := by simpa [outEs] using hj
     have hsel_j : s.mem (d.selBase + j) = selIds[j].val := hsel j hj'
     obtain ⟨hu, hv, hw⟩ := hin selIds[j].val selIds[j].isLt
-    have hv0 : s'.mem (s.frontier + 1 + 3 * j) = es[selIds[j].val].u.val := by
-      have h := hvals j (hcnt ▸ hj') 0 (by decide)
-      rw [hout, hsel_j] at h
-      simpa using h.trans hu
-    have hv1 : s'.mem (s.frontier + 1 + 3 * j + 1) = es[selIds[j].val].v.val := by
-      have h := hvals j (hcnt ▸ hj') 1 (by decide)
-      rw [hout, hsel_j] at h
-      simpa using h.trans hv
-    have hv2 : s'.mem (s.frontier + 1 + 3 * j + 2) = es[selIds[j].val].weight := by
-      have h := hvals j (hcnt ▸ hj') 2 (by decide)
-      rw [hout, hsel_j] at h
-      simpa using h.trans hw
-    simpa [outEs] using ⟨hv0, hv1, hv2⟩
+    have hq : ∀ q < 3,
+        s'.mem (s.frontier + 1 + 3 * j + q) = s.mem (d.srcBase + 3 * selIds[j].val + q) :=
+      fun q hq => by
+        have h := hvals j (hcnt ▸ hj') q hq
+        rwa [hout, hsel_j] at h
+    simpa [outEs] using
+      ⟨(hq 0 (by decide)).trans hu, (hq 1 (by decide)).trans hv, (hq 2 (by decide)).trans hw⟩
   rw [hout] at hhdr ⊢
   exact outputList_eq_iff.mpr
     ⟨by rw [hhdr, hcnt, length_encodeEdges]; simp, holdsList_of_holdsEdges hholds⟩

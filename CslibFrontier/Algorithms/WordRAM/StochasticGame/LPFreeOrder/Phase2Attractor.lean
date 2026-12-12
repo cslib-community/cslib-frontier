@@ -13,7 +13,6 @@ public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Code
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Tactic.Ring
 
 /-!
 # LP-Free SSG Phase 2: Monotonic Nested MAX-Attractor BFS
@@ -21,14 +20,14 @@ import Mathlib.Tactic.Ring
 Realizes and specifies Phase 2 (`runNestedAttrBFS`) of the LP-free permutation-order Simple
 Stochastic Game solver over `Cslib.WordRAM.Basis.exact`: computes `rank[0..n) = G.permRank π` and
 an acyclic witness strategy `strat[0..n)` satisfying `IsAttrWitness G π σ ord` in
-`O((r + 1) * (n + m + 1))` Word-RAM operations.
+`O(n + m + r + 1)` Word-RAM operations.
 
 ## Main definitions and results
 
 * `runNestedAttrBFS`, `RunAttrBFSSafe`, `AttrResultIntact`, `AttrResultIntact.of_modifies`.
 * `realizes_runNestedAttrBFS`: `Basis.exact` realization certificate with zero local work.
-* `runNestedAttrBFS_spec`: functional correctness and `(r + 1) * (7 * n + 9 * m + 5) + 5 * n`
-  memory-cost bound.
+* `runNestedAttrBFS_spec`: functional correctness and amortized linear
+  `11 * n + 9 * m + 5 * (r + 1)` memory-cost bound across all `r + 1` attractor levels combined.
 
 ## Implementation notes
 
@@ -36,8 +35,9 @@ an acyclic witness strategy `strat[0..n)` satisfying `IsAttrWitness G π σ ord`
   `Theory.PermEval`) and relies solely on `Theory.PermAttractor`.
 * `runNestedAttrBFS_spec` is decomposed by stage: `attrResetLoop_spec`, `seedSink1Loop_spec`,
   `attrEdgeStep_spec` (via `attrEdgeStep_min_all_in`, `attrEdgeStep_branch3`, `attrEdgeStep_skip`),
-  `attrPopBody_spec`, `attrDrainQueue_spec`, `attrDrained_complete`, `attrLevelStep_zero_spec`,
-  `attrLevelStep_pos_spec`, and `attrResultIntact_of_final_queue`.
+  `attrPopBody_spec`, `attrDrainQueue_spec` (with residual potential `attrPopPot`),
+  `attrDrained_complete`, `attrLevelStep_zero_spec`, `attrLevelStep_pos_spec`, and
+  `attrResultIntact_of_final_queue`.
 -/
 
 public section
@@ -151,7 +151,7 @@ private def attrLevelStep (d : SSGParams × (ℕ × ℕ × ℕ)) : Memory.Prog (
     pure (t + 1, drained.1, drained.2)
 
 /-- Phase 2 memory program: monotonic nested MAX-attractor BFS computing `rank[0..n)` and
-`strat[0..n)` for the current permutation in `O((r + 1) * (n + m + 1))` operations. -/
+`strat[0..n)` for the current permutation in `O(n + m + r + 1)` memory accesses. -/
 def runNestedAttrBFS (p : SSGParams) : Memory.Prog Unit := do
   let _ ← iterate attrResetStep p p.n 0
   let _ ← iterate attrLevelStep p (p.r + 1) (0, 0, 0)
@@ -497,8 +497,8 @@ private theorem framedTriple_boundedWhile_potential {δ σ : Type}
     {N : ℕ} {a₀ : σ} {s₀ : Memory.State}
     (h₀ : inv a₀ s₀) (hr₀ : rank a₀ s₀ ≤ N) :
     whileSafe guard body safe w d N a₀ s₀ ∧
-      Memory.FramedTriple w s₀ (boundedWhile guard body d N a₀) (pot a₀ s₀) S
-        (fun a t => inv a t ∧ ¬guard d a) := by
+      ∃ c, Memory.FramedTriple w s₀ (boundedWhile guard body d N a₀) c S
+        (fun a t => inv a t ∧ ¬guard d a ∧ c + pot a t ≤ pot a₀ s₀) := by
   obtain ⟨hws, hv, hng, hinv, hmod, hle⟩ :=
     boundedWhile_potential_spec guard body safe w d 0 inv rank pot S hterm
       (fun a t hI hg => by
@@ -506,7 +506,8 @@ private theorem framedTriple_boundedWhile_potential {δ σ : Type}
         obtain ⟨hv', hc', hm', hinv', hr', hpot'⟩ := framedTriple_iff_realization.mp hft
         exact ⟨hs, hv', by omega, hm', hinv', hr'⟩)
       N a₀ s₀ h₀ hr₀
-  exact ⟨hws, framedTriple_iff_realization.mpr ⟨hv, by omega, hmod, hinv, hng⟩⟩
+  exact ⟨hws, memoryCost (boundedWhile guard body d N a₀) s₀,
+    framedTriple_iff_realization.mpr ⟨hv, le_rfl, hmod, hinv, hng, by simpa using hle⟩⟩
 
 private theorem mem_permAttr_of_max_step {G : SimpleStochasticGame} {π : Equiv.Perm (Fin G.r)}
     {k : ℕ} {u w : Fin G.n} (hvt : G.vtype u = .max) (hw : w ∈ G.adj u)
@@ -1351,6 +1352,22 @@ private theorem attrResetLoop_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory
           exact hdg u (by omega))
     (fun _ t ⟨_, hrk, hdg⟩ _ => ⟨fun u => hrk u u.isLt, fun u => hdg u u.isLt⟩)
 
+/-- Remaining pop and reverse-edge budget, determined by the popped prefix alone. -/
+private def attrPopPot (inst : SSGInstance) (head : ℕ) (t : Memory.State) : ℕ :=
+  let p := pInst inst
+  3 * (p.n - head) + 9 * ∑ u ∈ Finset.univ.filter (fun u : Fin inst.game.n =>
+    ¬∃ i < head, t.mem (queueBase p + i) = u.val), (revAdj inst.game u).length
+
+private theorem attrPopPot_congr {inst : SSGInstance} {head : ℕ} {s t : Memory.State}
+    (h : ∀ i < head, s.mem (queueBase (pInst inst) + i) = t.mem (queueBase (pInst inst) + i)) :
+    attrPopPot inst head s = attrPopPot inst head t := by
+  unfold attrPopPot
+  have heq (u : Fin inst.game.n) :
+      (∃ i < head, s.mem (queueBase (pInst inst) + i) = u.val) ↔
+      (∃ i < head, t.mem (queueBase (pInst inst) + i) = u.val) :=
+    exists_congr fun i => and_congr_right fun hi => by rw [h i hi]
+  simp only [heq]
+
 private theorem attrDrainQueue_spec {inst : SSGInstance} {w : ℕ}
     {π : Equiv.Perm (Fin inst.game.r)} {tLvl qh qt : ℕ} {t_in : Memory.State}
     (ht : tLvl ≤ inst.game.r)
@@ -1358,45 +1375,30 @@ private theorem attrDrainQueue_spec {inst : SSGInstance} {w : ℕ}
     (ht_rev : RevCSRIntact inst t_in) (hinv : AttrQueueInv inst π tLvl qh qt t_in) :
     whileSafe (fun _ st => st.1 < st.2) attrPopBody AttrPopSafe w
       (pInst inst, (pInst inst).r + 1 - tLvl) (pInst inst).n (qh, qt) t_in ∧
-    Memory.FramedTriple w t_in
+    ∃ c, Memory.FramedTriple w t_in
       (boundedWhile (fun _ st => st.1 < st.2) attrPopBody
         (pInst inst, (pInst inst).r + 1 - tLvl) (pInst inst).n (qh, qt))
-      (3 * (pInst inst).n + 9 * (pInst inst).m)
+      c
       (Set.Ico (rankBase (pInst inst)) (reachBase (pInst inst)))
       fun st t => st.1 = st.2 ∧ AttrQueueInv inst π tLvl st.1 st.2 t ∧
+        c + attrPopPot inst st.1 t ≤ attrPopPot inst qh t_in ∧
         ∀ u : Fin inst.game.n, 0 < t_in.mem (rankBase (pInst inst) + u.val) →
           t.mem (rankBase (pInst inst) + u.val) = t_in.mem (rankBase (pInst inst) + u.val) := by
   set p := pInst inst
   have ⟨_, _, _⟩ : p.n = inst.game.n ∧ p.m = inst.game.m ∧ p.r = inst.game.r := ⟨rfl, rfl, rfl⟩
-  let popPot : ℕ × ℕ → Memory.State → ℕ := fun st t =>
-    3 * (p.n - st.1) + 9 * ∑ u ∈ Finset.univ.filter (fun u : Fin inst.game.n =>
-      ¬∃ i < st.1, t.mem (queueBase p + i) = u.val), (revAdj inst.game u).length
-  have hpopPot_le : popPot (qh, qt) t_in ≤ 3 * p.n + 9 * p.m := by
-    have hsum : (∑ u ∈ Finset.univ.filter (fun u : Fin inst.game.n =>
-          ¬∃ i < qh, t_in.mem (queueBase p + i) = u.val), (revAdj inst.game u).length) ≤ p.m :=
-      (Finset.sum_le_sum_of_subset (Finset.subset_univ _)).trans_eq (sum_revAdj_length inst.game)
-    dsimp only [popPot]
-    omega
-  have hwh := framedTriple_boundedWhile_potential (w := w) (d := (p, p.r + 1 - tLvl))
-    (guard := fun _ st => st.1 < st.2) (body := attrPopBody) (safe := AttrPopSafe)
-    (S := Set.Ico (rankBase p) (reachBase p)) (N := p.n) (a₀ := (qh, qt))
+  obtain ⟨hsafe, c, hcost⟩ := framedTriple_boundedWhile_potential (w := w)
+    (d := (p, p.r + 1 - tLvl)) (guard := fun _ st => st.1 < st.2) (body := attrPopBody)
+    (safe := AttrPopSafe) (S := Set.Ico (rankBase p) (reachBase p)) (N := p.n) (a₀ := (qh, qt))
     (inv := fun st t => ssgBaseSafe w p t ∧ InputIntact inst t ∧ RevCSRIntact inst t ∧
       AttrQueueInv inst π tLvl st.1 st.2 t ∧
       ∀ u : Fin inst.game.n, 0 < t_in.mem (rankBase p + u.val) →
         t.mem (rankBase p + u.val) = t_in.mem (rankBase p + u.val))
-    (rank := fun st _ => p.n - st.1) (pot := popPot)
+    (rank := fun st _ => p.n - st.1) (pot := fun st t => attrPopPot inst st.1 t)
     (fun st t ⟨hb, hi, hr, hq, hkeep⟩ hg => by
       obtain ⟨hsafe, hft⟩ := attrPopBody_spec hb hi hr ht hq hg
       let cur : Fin inst.game.n := ⟨t.mem (queueBase p + st.1), hq.q_lt st.1 hg⟩
       refine ⟨hsafe, 3 + 9 * (revAdj inst.game cur).length, ?_⟩
       refine hft.weaken Set.Subset.rfl fun st' t' ⟨hst1', hq', hq_same, hrk_same⟩ hmod' => ?_
-      have hb' := ssgBaseSafe_of_modifies hb hmod'
-      have hi' := hi.of_modifies_Ico hb.2.2.2.2 hmod' (by ssg_omega)
-      have hr' := hr.of_modifies_Ico hb.2.2.2.2 hmod' (by ssg_omega)
-      have hkeep' : ∀ u : Fin inst.game.n, 0 < t_in.mem (rankBase p + u.val) →
-          t'.mem (rankBase p + u.val) = t_in.mem (rankBase p + u.val) := fun u hpos => by
-        have hprev := hkeep u hpos
-        rw [hrk_same u (hprev ▸ hpos), hprev]
       let U : Finset (Fin inst.game.n) := Finset.univ.filter fun u =>
         ¬∃ i < st.1, t.mem (queueBase p + i) = u.val
       let U' : Finset (Fin inst.game.n) := Finset.univ.filter fun u =>
@@ -1404,9 +1406,8 @@ private theorem attrDrainQueue_spec {inst : SSGInstance} {w : ℕ}
       have hU_eq : U = insert cur U' := by
         ext u
         simp only [U, U', Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, hst1']
-        constructor
-        · intro hnot
-          by_cases huc : u = cur
+        refine ⟨fun hnot => ?_, ?_⟩
+        · by_cases huc : u = cur
           · exact Or.inl huc
           · refine Or.inr fun ⟨i, hi, heq⟩ => ?_
             by_cases hi1 : i = st.1
@@ -1424,20 +1425,22 @@ private theorem attrDrainQueue_spec {inst : SSGInstance} {w : ℕ}
           (revAdj inst.game cur).length + ∑ u ∈ U', (revAdj inst.game u).length := by
         rw [hU_eq, Finset.sum_insert hcur_not]
       have hst1_lt : st.1 < p.n := lt_of_lt_of_le hg hq.qt_le
-      refine ⟨⟨hb', hi', hr', hst1'.symm ▸ hq', hkeep'⟩, by omega, ?_⟩
+      refine ⟨⟨ssgBaseSafe_of_modifies hb hmod',
+        hi.of_modifies_Ico hb.2.2.2.2 hmod' (by ssg_omega),
+        hr.of_modifies_Ico hb.2.2.2.2 hmod' (by ssg_omega),
+        hst1'.symm ▸ hq',
+        fun u hpos => (hrk_same u (hkeep u hpos ▸ hpos)).trans (hkeep u hpos)⟩, by omega, ?_⟩
       change 3 + 9 * (revAdj inst.game cur).length +
           (3 * (p.n - st'.1) + 9 * ∑ u ∈ U', (revAdj inst.game u).length) ≤
         3 * (p.n - st.1) + 9 * ∑ u ∈ U, (revAdj inst.game u).length
       rw [hsum_drop, hst1']
       omega)
-    (fun st t ⟨_, _, _, hq, _⟩ hr0 => by
+    (fun _ _ ⟨_, _, _, hq, _⟩ _ => by
       have := hq.qt_le
       omega)
     ⟨ht_base, ht_in, ht_rev, hinv, fun _ _ => rfl⟩ (by omega)
-  exact ⟨hwh.1, hwh.2.mono hpopPot_le fun st t ⟨⟨_, _, _, hq, hkeep⟩, hng⟩ =>
-    ⟨by
-      have := hq.qh_le
-      omega, hq, hkeep⟩⟩
+  exact ⟨hsafe, c, hcost.mono le_rfl fun _ _ ⟨⟨_, _, _, hq, hkeep⟩, hng, hpot⟩ =>
+    ⟨Nat.le_antisymm hq.qh_le (Nat.le_of_not_lt hng), hq, hpot, hkeep⟩⟩
 
 private theorem attrDrained_complete {inst : SSGInstance} {π : Equiv.Perm (Fin inst.game.r)}
     {tLvl qt : ℕ} {t : Memory.State} (ht : tLvl ≤ inst.game.r)
@@ -1739,10 +1742,10 @@ private theorem attrLevelStep_zero_spec {inst : SSGInstance} {w : ℕ}
     (hdg0 : ∀ u : Fin inst.game.n,
       t.mem (degBase (pInst inst) + u.val) = (inst.game.adj u).length) :
     AttrLevelSafe w (pInst inst, (0, 0, 0)) t ∧
-      Memory.FramedTriple w t (attrLevelStep (pInst inst, (0, 0, 0)))
-        (7 * inst.game.n + 9 * inst.game.m + 5)
+      ∃ c', Memory.FramedTriple w t (attrLevelStep (pInst inst, (0, 0, 0))) c'
         (Set.Ico (rankBase (pInst inst)) (reachBase (pInst inst)))
-        (AttrLevelInv inst π 1) := by
+        fun st' t'' => AttrLevelInv inst π 1 st' t'' ∧
+          c' + attrPopPot inst st'.2.1 t'' ≤ attrPopPot inst 0 t + 3 * inst.game.n + 1 := by
   set p := pInst inst
   have ⟨_, _, _⟩ : p.n = inst.game.n ∧ p.m = inst.game.m ∧ p.r = inst.game.r := ⟨rfl, rfl, rfl⟩
   have hfr_t : memEnd p ≤ t.frontier := ht_base.2.2.2.2
@@ -1751,23 +1754,24 @@ private theorem attrLevelStep_zero_spec {inst : SSGInstance} {w : ℕ}
   have hsd_base := ssgBaseSafe_of_modifies ht_base hsd_mod
   have hsd_in := ht_in.of_modifies_Ico hfr_t hsd_mod (by ssg_omega)
   have hsd_rev := ht_rev.of_modifies_Ico hfr_t hsd_mod (by ssg_omega)
-  have hDr := attrDrainQueue_spec (Nat.zero_le _) hsd_base hsd_in hsd_rev hsd_post.1
-  obtain ⟨drained, t'', _, _, hft_dr, -, hd_eq, hq_fin, hkeep_dr⟩ := hDr.2.exists_eq
-  refine ⟨?_, ?_⟩
+  obtain ⟨hDrSafe, c, hDr⟩ := attrDrainQueue_spec (Nat.zero_le _) hsd_base hsd_in hsd_rev hsd_post.1
+  obtain ⟨drained, t'', _, _, hft_dr, -, hd_eq, hq_fin, hpot, hkeep_dr⟩ := hDr.exists_eq
+  refine ⟨?_, 1 + 3 * inst.game.n + c, ?_⟩
   · dsimp only [AttrLevelSafe, p]
     rw [ite_eq_left rfl, hrsd_eq, hssd_eq]
-    exact ⟨ht_base, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, hSeed.1, hDr.1⟩
+    exact ⟨ht_base, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, hSeed.1, hDrSafe⟩
   unfold attrLevelStep
   framed_triple
   rcases drained with ⟨d1, d2⟩
-  dsimp only at hd_eq hq_fin ⊢
+  dsimp only at hd_eq hq_fin hpot ⊢
   subst d2
   have hs1_still : ∀ u : Fin inst.game.n, inst.game.vtype u = .sink1 →
       0 < t''.mem (rankBase p + u.val) := fun u hs1 => by
     have hpos := hsd_post.2 u hs1
     rw [hkeep_dr u hpos]
     exact hpos
-  refine ⟨rfl, rfl, ?_⟩
+  rw [attrPopPot_congr (t := t) (fun _ h => absurd h (Nat.not_lt_zero _))] at hpot
+  refine ⟨⟨rfl, rfl, ?_⟩, by omega⟩
   rw [ite_eq_right (by omega : ¬(1 = 0))]
   exact ⟨hq_fin, attrDrained_complete (Nat.zero_le _) hq_fin (dite_eq_left rfl ▸ hs1_still)⟩
 
@@ -1849,10 +1853,10 @@ private theorem attrLevelStep_pos_spec {inst : SSGInstance} {w : ℕ} {l : List 
       inst.game.r + 1 - (tLvl - 1) ≤ inst.game.permRank (permOfList ht_perm.1) u ↔
         0 < t.mem (rankBase (pInst inst) + u.val)) :
     AttrLevelSafe w (pInst inst, (tLvl, qh, qh)) t ∧
-      Memory.FramedTriple w t (attrLevelStep (pInst inst, (tLvl, qh, qh)))
-        (7 * inst.game.n + 9 * inst.game.m + 5)
+      ∃ c', Memory.FramedTriple w t (attrLevelStep (pInst inst, (tLvl, qh, qh))) c'
         (Set.Ico (rankBase (pInst inst)) (reachBase (pInst inst)))
-        (AttrLevelInv inst (permOfList ht_perm.1) (tLvl + 1)) := by
+        fun st' t'' => AttrLevelInv inst (permOfList ht_perm.1) (tLvl + 1) st' t'' ∧
+          c' + attrPopPot inst st'.2.1 t'' ≤ attrPopPot inst qh t + 5 := by
   set p := pInst inst
   have ⟨_, _, _⟩ : p.n = inst.game.n ∧ p.m = inst.game.m ∧ p.r = inst.game.r := ⟨rfl, rfl, rfl⟩
   let π := permOfList ht_perm.1
@@ -1862,13 +1866,14 @@ private theorem attrLevelStep_pos_spec {inst : SSGInstance} {w : ℕ} {l : List 
   let aVert : Fin inst.game.n := inst.game.randomVertex (π kIdx)
   have hpi_isLt := (π kIdx).isLt
   have ha_isLt := aVert.isLt
-  have hpi_eq : t.mem (permBase p + (p.r - tLvl)) = piVal := ht_perm.2 (p.r - tLvl) (by omega)
-  have ha_eq : t.mem (randBase p + piVal) = aVert.val := ht_rand (π kIdx)
-  have ha_rk_val : inst.game.permRank π aVert = p.r + 1 - tLvl := by
-    have := inst.game.permRank_randomVertex π kIdx
-    dsimp only [aVert, kIdx, p] at this ⊢
-    omega
+  have hpi_eq : t.mem (permBase (pInst inst) + (inst.game.r - tLvl)) = piVal :=
+    ht_perm.2 (inst.game.r - tLvl) (by omega)
+  have ha_eq : t.mem (randBase (pInst inst) + piVal) = aVert.val := ht_rand (π kIdx)
   have ha_rk0 : t.mem (rankBase p + aVert.val) = 0 := by
+    have hrk : inst.game.permRank π aVert = inst.game.r + 1 - tLvl := by
+      rw [inst.game.permRank_randomVertex π kIdx]
+      dsimp only [kIdx, p]
+      omega
     have hnot : ¬(inst.game.r + 1 - (tLvl - 1) ≤ inst.game.permRank π aVert) := by omega
     have := (hcomp_prev aVert).not.mp hnot
     dsimp only [p] at *
@@ -1884,43 +1889,38 @@ private theorem attrLevelStep_pos_spec {inst : SSGInstance} {w : ℕ} {l : List 
       (queueBase p + qh) aVert.val, t.frontier⟩
   have hsd_mod : Memory.Modifies (Set.Ico (rankBase p) (reachBase p)) t s_sd :=
     ⟨le_rfl, fun x _ hnot => by
-      dsimp only [s_sd]
       have h1 : x ≠ queueBase p + qh := fun h =>
         hnot (h ▸ Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩)
       have h2 : x ≠ rankBase p + aVert.val := fun h =>
         hnot (h ▸ Set.mem_Ico.mpr ⟨by ssg_omega, by ssg_omega⟩)
-      rw [Function.update_of_ne h1, Function.update_of_ne h2]⟩
-  have hsd_base : ssgBaseSafe w p s_sd := ht_base
-  have hsd_in := ht_in.of_modifies_Ico hfr_t hsd_mod (by ssg_omega)
-  have hsd_rev := ht_rev.of_modifies_Ico hfr_t hsd_mod (by ssg_omega)
-  have hDr := attrDrainQueue_spec ht hsd_base hsd_in hsd_rev
+      simp only [s_sd, Function.update_of_ne h1, Function.update_of_ne h2]⟩
+  obtain ⟨hDrSafe, c, hDr⟩ := attrDrainQueue_spec (t_in := s_sd) ht ht_base
+    (ht_in.of_modifies_Ico (lo := rankBase p) hfr_t hsd_mod (by ssg_omega))
+    (ht_rev.of_modifies_Ico (lo := rankBase p) hfr_t hsd_mod (by ssg_omega))
     (seedRand_attrQueueInv ht ht0 hq_prev hcomp_prev hqh_lt_n)
-  obtain ⟨drained, t'', _, _, hft_dr, -, hd_eq, hq_fin, hkeep_dr⟩ := hDr.2.exists_eq
-  refine ⟨?_, ?_⟩
+  obtain ⟨⟨d1, d2⟩, t'', _, _, hft_dr, -, hd_eq, hq_fin, hpot, hkeep_dr⟩ := hDr.exists_eq
+  refine ⟨?_, 5 + c, ?_⟩
   · dsimp only [AttrLevelSafe, p]
     rw [ite_eq_right ht0, hpi_eq, ha_eq]
-    exact ⟨ht_base, ht, hq_prev.qt_le, hq_prev.qt_le, hpi_isLt, ha_isLt, hqh_lt_n, hDr.1⟩
+    exact ⟨ht_base, ht, hq_prev.qt_le, hq_prev.qt_le, hpi_isLt, ha_isLt, hqh_lt_n, hDrSafe⟩
   have hfit_lvl : Fits w (p.r + 1 - tLvl) := hw.of_le (by ssg_omega)
   have hfit_a : Fits w aVert.val := hw.of_le (by ssg_omega)
-  have hpi_eq' : t.mem (permBase (pInst inst) + (inst.game.r - tLvl)) = piVal := hpi_eq
-  have ha_eq' : t.mem (randBase (pInst inst) + piVal) = aVert.val := ha_eq
   unfold attrLevelStep
-  framed_triple [ht0, hpi_eq', ha_eq']
-  rcases drained with ⟨d1, d2⟩
-  dsimp only at hd_eq hq_fin ⊢
+  framed_triple [ht0, hpi_eq, ha_eq]
+  dsimp only at hd_eq hq_fin hpot ⊢
   subst d2
-  have ha_still : 0 < t''.mem (rankBase p + aVert.val) := by
-    have ha_pos : 0 < s_sd.mem (rankBase p + aVert.val) := by
-      dsimp only [s_sd]
-      update_simp
-      omega
-    rw [hkeep_dr aVert ha_pos]
-    exact ha_pos
-  refine ⟨rfl, rfl, ?_⟩
-  rw [ite_eq_right (by omega : ¬(tLvl + 1 = 0))]
-  have hsub : tLvl + 1 - 1 = tLvl := by omega
-  rw [hsub]
-  exact ⟨hq_fin, attrDrained_complete ht hq_fin (dite_eq_right ht0 ▸ ha_still)⟩
+  have ha_pos : 0 < s_sd.mem (rankBase p + aVert.val) := by
+    dsimp only [s_sd]
+    update_simp
+    omega
+  have hq_sd_pref : ∀ i < qh, s_sd.mem (queueBase p + i) = t.mem (queueBase p + i) := fun i hi => by
+    dsimp only [s_sd]
+    update_simp
+  rw [attrPopPot_congr hq_sd_pref] at hpot
+  refine ⟨⟨rfl, rfl, ?_⟩, by omega⟩
+  rw [ite_eq_right (Nat.succ_ne_zero tLvl), Nat.add_sub_cancel]
+  exact ⟨hq_fin,
+    attrDrained_complete ht hq_fin (dite_eq_right ht0 ▸ hkeep_dr aVert ha_pos ▸ ha_pos)⟩
 
 private theorem attrResultIntact_of_final_queue {inst : SSGInstance}
     {π : Equiv.Perm (Fin inst.game.r)} {qh : ℕ} {t : Memory.State}
@@ -1990,70 +1990,73 @@ private theorem attrResultIntact_of_final_queue {inst : SSGInstance}
     dsimp only [σ]
     rw [dite_eq_left ⟨hmax, hrk⟩]
 
-/-- Functional specification and `O((r + 1) * (n + m + 1))` cost bound for `runNestedAttrBFS`. -/
+/-- Functional and amortized linear `11 * n + 9 * m + 5 * (r + 1)` cost specification for
+`runNestedAttrBFS`: across all `r + 1` attractor levels the queue work telescopes to at most
+`3 * n + 9 * m`, while resetting scratch cells (`5 * n`), seeding `.sink1` vertices once at
+level `0` (`3 * n`), and stepping through the permutation (`5 * (r + 1)`) preserve the frame
+`[rankBase, reachBase)` and establish `AttrResultIntact`. -/
 theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
     {s₀ : Memory.State} (hbase : ssgBaseSafe w (pInst inst) s₀) (hin : InputIntact inst s₀)
     (hrand : RandListIntact inst s₀) (hrev : RevCSRIntact inst s₀) (hperm : PermIntact inst l s₀) :
     RunAttrBFSSafe w (pInst inst) s₀ ∧
       Memory.FramedTriple w s₀ (runNestedAttrBFS (pInst inst))
-        ((inst.game.r + 1) * (7 * inst.game.n + 9 * inst.game.m + 5) + 5 * inst.game.n)
+        (11 * inst.game.n + 9 * inst.game.m + 5 * (inst.game.r + 1))
         (Set.Ico (rankBase (pInst inst)) (reachBase (pInst inst)))
         fun _ t => AttrResultIntact inst (permOfList hperm.1) t := by
   set p := pInst inst
-  have ⟨_, _, _⟩ : p.n = inst.game.n ∧ p.m = inst.game.m ∧ p.r = inst.game.r := ⟨rfl, rfl, rfl⟩
+  have ⟨hpn, _, _⟩ : p.n = inst.game.n ∧ p.m = inst.game.m ∧ p.r = inst.game.r := ⟨rfl, rfl, rfl⟩
   have hfr := hbase.2.2.2.2
   let π := permOfList hperm.1
   have hReset := attrResetLoop_spec hbase hin
   obtain ⟨_, s1, _, hs1_st, hft_rst, hs1_mod, hs1_post⟩ := hReset.2.exists_eq
-  have hs1_base : ssgBaseSafe w p s1 := ssgBaseSafe_of_modifies hbase hs1_mod
+  have hs1_base := ssgBaseSafe_of_modifies hbase hs1_mod
   have hfr1 : memEnd p ≤ s1.frontier := hs1_base.2.2.2.2
-  have hs1_in : InputIntact inst s1 := hin.of_modifies_Ico hfr hs1_mod (by ssg_omega)
-  have hs1_rand : RandListIntact inst s1 := hrand.of_modifies_Ico hfr hs1_mod (by ssg_omega)
-  have hs1_rev : RevCSRIntact inst s1 := hrev.of_modifies_Ico hfr hs1_mod (by ssg_omega)
-  have hs1_perm : PermIntact inst l s1 := hperm.of_modifies_Ico hfr hs1_mod le_rfl
-  have hLvls := Memory.FramedTriple.iterate (w := w) (s := s1) (d := p) (n := p.r + 1)
-    (a₀ := (0, 0, 0)) (body := attrLevelStep) (safe := AttrLevelSafe)
-    (c := 7 * inst.game.n + 9 * inst.game.m + 5)
-    (S := Set.Ico (rankBase p) (reachBase p))
-    (Q := fun st t => AttrQueueInv inst π p.r st.2.1 st.2.2 t ∧ st.2.1 = st.2.2 ∧
-      ∀ u : Fin inst.game.n, 1 ≤ inst.game.permRank π u ↔ 0 < t.mem (rankBase p + u.val))
-    (AttrLevelInv inst π)
+  have hs1_in := hin.of_modifies_Ico hfr hs1_mod (by ssg_omega)
+  have hs1_rev := hrev.of_modifies_Ico hfr hs1_mod (by ssg_omega)
+  let budget (level : ℕ) (st : ℕ × ℕ × ℕ) (t : Memory.State) :=
+    attrPopPot inst st.2.1 t + if level = 0 then 3 * p.n else 0
+  have hLvls := Memory.FramedTriple.iterate_state_potential (w := w) (s := s1) (d := p)
+    (n := p.r + 1) (B := 5) (a₀ := (0, 0, 0)) (body := attrLevelStep) (safe := AttrLevelSafe)
+    (S := Set.Ico (rankBase p) (reachBase p)) (Q := fun _ t => AttrResultIntact inst π t)
+    budget (AttrLevelInv inst π)
     ⟨rfl, rfl, ite_eq_left rfl ▸ ⟨rfl, hs1_post.1, hs1_post.2⟩⟩
-    (fun tLvl ht st t ⟨hst1, hq_eq, hbody⟩ hmod => by
+    (fun tLvl ht ⟨t0, qh, qt⟩ t ⟨hst1, hq_eq, hbody⟩ hmod => by
       have ht_base := ssgBaseSafe_of_modifies hs1_base hmod
       have ht_in := hs1_in.of_modifies_Ico hfr1 hmod (by ssg_omega)
-      have ht_rand := hs1_rand.of_modifies_Ico hfr1 hmod (by ssg_omega)
       have ht_rev := hs1_rev.of_modifies_Ico hfr1 hmod (by ssg_omega)
-      have ht_perm := hs1_perm.of_modifies_Ico hfr1 hmod le_rfl
-      rcases st with ⟨t0, qh, qt⟩
       dsimp only at hst1 hq_eq hbody
-      subst t0
-      subst hq_eq
+      subst t0 hq_eq
       by_cases ht0 : tLvl = 0
       · subst ht0
         simp only [ite_true] at hbody
         obtain ⟨hqh0, hrk0, hdg0⟩ := hbody
         subst hqh0
-        exact attrLevelStep_zero_spec ht_base ht_in ht_rev hrk0 hdg0
+        obtain ⟨hSafe, c', hStep⟩ :=
+          attrLevelStep_zero_spec (π := π) ht_base ht_in ht_rev hrk0 hdg0
+        refine ⟨hSafe, c', hStep.mono le_rfl fun _ _ ⟨hinv, hpot⟩ => ⟨hinv, ?_⟩⟩
+        simp only [budget, ite_true, ite_eq_right (Nat.succ_ne_zero 0)]
+        omega
       · simp only [ite_eq_right ht0] at hbody
-        exact attrLevelStep_pos_spec ht_base ht_in ht_rand ht_rev ht_perm (by omega) ht0
-          hbody.1 hbody.2)
-    (fun st t ⟨_, hq_eq, hbody⟩ _ => by
-      rw [ite_eq_right (by omega : ¬(p.r + 1 = 0))] at hbody
-      have hsub : p.r + 1 - 1 = p.r := by omega
-      have hsub1 : p.r + 1 - p.r = 1 := by omega
-      rw [hsub, hsub1] at hbody
-      exact ⟨hbody.1, hq_eq, hbody.2⟩)
-  obtain ⟨_, t_fin, _, _, hft_lvls, -, hq_fin, hq_eq, hcomp_fin⟩ := hLvls.2.exists_eq
+        obtain ⟨hSafe, c', hStep⟩ := attrLevelStep_pos_spec ht_base ht_in
+          ((hrand.of_modifies_Ico hfr hs1_mod (by ssg_omega)).of_modifies_Ico
+            hfr1 hmod (by ssg_omega))
+          ht_rev ((hperm.of_modifies_Ico hfr hs1_mod le_rfl).of_modifies_Ico hfr1 hmod le_rfl)
+          (by omega) ht0 hbody.1 hbody.2
+        refine ⟨hSafe, c', hStep.mono le_rfl fun _ _ ⟨hinv, hpot⟩ => ⟨hinv, ?_⟩⟩
+        simp only [budget, ite_eq_right ht0, ite_eq_right (Nat.succ_ne_zero tLvl)]
+        omega)
+    (fun _ _ ⟨_, hq_eq, hbody⟩ _ => by
+      rw [ite_eq_right (Nat.succ_ne_zero p.r), Nat.add_sub_cancel,
+        show p.r + 1 - p.r = 1 by omega] at hbody
+      exact attrResultIntact_of_final_queue (hq_eq ▸ hbody.1) hbody.2)
+  obtain ⟨_, t_fin, _, _, hft_lvls, -, hfin⟩ := hLvls.2.exists_eq
+  have hbudget : budget 0 (0, 0, 0) s1 = 3 * inst.game.n + 9 * inst.game.m + 3 * inst.game.n := by
+    simp [budget, attrPopPot, sum_revAdj_length, hpn]
   refine ⟨?_, ?_⟩
   · dsimp only [RunAttrBFSSafe, p]
     rw [hs1_st]
     exact ⟨hbase, hReset.1, hLvls.1⟩
   unfold runNestedAttrBFS
   framed_triple
-  · exact attrResultIntact_of_final_queue (hq_eq ▸ hq_fin) hcomp_fin
-  · dsimp only [p]
-    ring_nf
-    omega
 
 end Cslib.Algorithms.WordRAM.StochasticGame
