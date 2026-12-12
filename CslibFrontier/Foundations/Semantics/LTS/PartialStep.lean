@@ -22,6 +22,9 @@ exactly when the corresponding labelled multistep relation holds.
   multistep execution in the graph of the partial step function.
 * `Cslib.LTS.MTr.eq_of_length_eq_of_unique_step`: a step relation that uniquely determines its label
   and target has unique equal-length executions.
+* `Cslib.LTS.CanReach.trans`: reachability in an LTS is transitive.
+* `Cslib.LTS.CanReach.stepL`, `Cslib.LTS.CanReach.stepR`: prepending or appending a single labelled
+  transition preserves reachability.
 -/
 
 namespace Cslib.LTS
@@ -60,5 +63,23 @@ public theorem MTr.eq_of_length_eq_of_unique_step {State Label : Type*} {lts : L
       obtain ⟨rfl, rfl⟩ := functional step otherStep
       obtain ⟨rfl, rfl⟩ := ih otherTail (Nat.succ.inj length_eq)
       exact ⟨rfl, rfl⟩
+
+/-- Reachability in an LTS is transitive. -/
+public theorem CanReach.trans {State Label : Type*} {lts : LTS State Label}
+    {s₁ s₂ s₃ : State} (h₁ : lts.CanReach s₁ s₂) (h₂ : lts.CanReach s₂ s₃) :
+    lts.CanReach s₁ s₃ :=
+  h₁.elim fun _ hm₁ => h₂.elim fun _ hm₂ => ⟨_, hm₁.comp _ hm₂⟩
+
+/-- Prepending a single labelled transition preserves reachability. -/
+public theorem CanReach.stepL {State Label : Type*} {lts : LTS State Label}
+    {s₁ s₂ s₃ : State} {μ : Label} (htr : lts.Tr s₁ μ s₂) (hrest : lts.CanReach s₂ s₃) :
+    lts.CanReach s₁ s₃ :=
+  hrest.elim fun tr hm => ⟨μ :: tr, .stepL htr hm⟩
+
+/-- Appending a single labelled transition preserves reachability. -/
+public theorem CanReach.stepR {State Label : Type*} {lts : LTS State Label}
+    {s₁ s₂ s₃ : State} {μ : Label} (hreach : lts.CanReach s₁ s₂) (htr : lts.Tr s₂ μ s₃) :
+    lts.CanReach s₁ s₃ :=
+  hreach.elim fun tr hm => ⟨tr ++ [μ], hm.stepR _ htr⟩
 
 end Cslib.LTS

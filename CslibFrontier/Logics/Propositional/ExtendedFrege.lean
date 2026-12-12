@@ -11,7 +11,6 @@ public import Cslib.Computability.Circuit.Boolean.Basic
 public import CslibFrontier.Logics.Propositional.Frege.Completeness
 public import CslibFrontier.Logics.Propositional.Frege.Resolution
 import CslibFrontier.Computability.Circuit.FanIn
-import CslibFrontier.Computability.Circuit.Program
 
 /-!
 # Extended Frege proofs
@@ -219,7 +218,7 @@ any subset of the target atoms `φ.atoms` (leaving all other atoms unchanged) yi
 `EF` proof of `φ.subst σ` of symbol size at most `3 * proofSize L`. -/
 theorem IsProof.subst_const {V : Type*} {φ : Formula V} {L : List (Formula V)}
     (h : IsProof [] φ L) (σ : V → Formula V)
-    (hconst : ∀ v, σ v = var v ∨ (v ∈ φ.atoms ∧ ∃ b : Bool, σ v = if b then ⊤ else ⊥)) :
+    (hconst : ∀ v, σ v = var v ∨ (v ∈ φ.atoms ∧ ∃ b : Bool, σ v = boolConst b)) :
     IsProof [] (φ.subst σ) (L.map (Proposition.subst σ)) ∧
       proofSize (L.map (Proposition.subst σ)) ≤ 3 * proofSize L := by
   have hnotmem : ∀ (ψ : Formula V) (v : V), v ∉ φ.atoms → v ∉ ψ.atoms →
@@ -229,8 +228,8 @@ theorem IsProof.subst_const {V : Type*} {φ : Formula V} {L : List (Formula V)}
     rcases hconst a with hvar | ⟨-, b, hb⟩
     · rw [hvar, Proposition.atoms, List.mem_singleton] at hva
       exact hvψ (hva ▸ ha)
-    · rw [hb] at hva
-      cases b <;> simp [Top.top, Proposition.verum, Proposition.atoms] at hva
+    · rw [hb, atoms_boolConst] at hva
+      cases hva
   have hproof : IsProof [] (φ.subst σ) (L.map (Proposition.subst σ)) := by
     induction h with
     | nil => exact .nil
@@ -248,35 +247,12 @@ theorem IsProof.subst_const {V : Type*} {φ : Formula V} {L : List (Formula V)}
   have hM : ∀ v, (σ v).size ≤ 3 := fun v => by
     rcases hconst v with hvar | ⟨-, b, hb⟩
     · rw [hvar]; simp [Proposition.size]
-    · rw [hb]; cases b <;> simp [Top.top, Proposition.verum, Proposition.size]
+    · rw [hb]; exact size_boolConst_le b
   have hsize := Frege.proofSize_map_subst_le (L := L) (fun _ _ a _ => hM a)
   rw [show max 1 3 = 3 from rfl, mul_comm] at hsize
   exact ⟨hproof, hsize⟩
 
 end EF
-
-/-- An atom occurs in `Clause.toFormula c` iff some literal on that atom occurs in `c`. -/
-theorem Clause.mem_atoms_toFormula_iff {V : Type*} [DecidableEq V] {c : Clause V} {v : V} :
-    v ∈ c.toFormula.atoms ↔ ∃ b, (v, b) ∈ c := by
-  have himps : ∀ Δ : List (Frege.Formula V),
-      v ∈ (Frege.Formula.imps Δ ⊥).atoms ↔ ∃ φ ∈ Δ, v ∈ φ.atoms := by
-    intro Δ
-    induction Δ with
-    | nil => simp [Frege.Formula.imps, Bot.bot, Proposition.atoms]
-    | cons a rest ih =>
-      simp only [Frege.Formula.imps_cons, Frege.Formula.imp, Proposition.atoms, List.mem_append,
-        List.mem_cons, exists_eq_or_imp, ih]
-  rw [Clause.toFormula, himps]
-  simp only [List.mem_map, List.mem_dedup]
-  constructor
-  · rintro ⟨_, ⟨⟨u, b⟩, hl, rfl⟩, hv⟩
-    cases b <;> simp only [Literal.negFormula, Bool.false_eq_true, ↓reduceIte, Proposition.neg,
-      Bot.bot, Proposition.atoms, List.append_nil, List.mem_singleton] at hv
-    · exact ⟨false, hv ▸ hl⟩
-    · exact ⟨true, hv ▸ hl⟩
-  · rintro ⟨b, hl⟩
-    exact ⟨Literal.negFormula (v, b), ⟨(v, b), hl, rfl⟩, by
-      cases b <;> simp [Literal.negFormula, Proposition.neg, Bot.bot, Proposition.atoms]⟩
 
 /-! ### Embedding Frege into Extended Frege, completeness, and CNF refutations -/
 

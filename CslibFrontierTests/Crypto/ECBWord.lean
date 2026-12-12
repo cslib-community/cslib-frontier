@@ -275,6 +275,42 @@ example :
     rw [hzero]
     exact negligible_zero
 
+/-- External-module unfolding witnesses for `ecbTwoBlockAdversary`, `ecbToPrpDistinguisher`,
+`ecbTypedAdversary`, and `ecbKeyPerm`. -/
+example (E : BlockCipher) (n : ℕ) (pk st ct : List Bool) :
+    E.ecbTwoBlockAdversary.choose n pk = pure ((List.replicate (2 * E.blockLen n) false,
+      List.replicate (E.blockLen n) false ++ List.replicate (E.blockLen n) true), []) ∧
+    E.ecbTwoBlockAdversary.guess n st ct =
+      pure (decide (ct.take (E.blockLen n) = ct.drop (E.blockLen n))) :=
+  ⟨rfl, rfl⟩
+
+example (E : BlockCipher) (ℓ : ℕ → ℕ) (A : Encryption.AdversaryOf (List Bool)) (n : ℕ)
+    (aux st : List Bool) (c : List (BitString (E.blockLen n))) (k : BitString (E.keyLen n)) :
+    E.ecbToPrpDistinguisher ℓ A n aux =
+      ProbOracleComp.simulate
+        (fun x : BitString (E.blockLen n) =>
+          BitString.ofList _ <$>
+            ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+              ((), List.ofFn x))
+        (ECB.reduction (ℓ n) (E.ecbTypedAdversary ℓ A n)) ∧
+    (E.ecbTypedAdversary ℓ A n).guess st c = A.guess n st (c.flatMap List.ofFn) ∧
+    E.ecbKeyPerm n k = E.permEquiv n (List.ofFn k) List.length_ofFn :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- External-module witnesses for the word-to-typed and two-block evaluation bridges. -/
+example (E : BlockCipher) (ℓ : ℕ → ℕ) (A : Encryption.AdversaryOf (List Bool)) (n : ℕ)
+    (bit : Bool) (hℓ : 2 ≤ ℓ n) (hw : 1 ≤ E.blockLen n) :
+    ProbComp.eval (E.prpRealGame (E.ecbToPrpDistinguisher ℓ A) n) =
+      ProbComp.eval (PRP.realExperiment (E.ecbKeyPerm n)
+        (ECB.reduction (ℓ n) (E.ecbTypedAdversary ℓ A n))) ∧
+    prpIdealGame E.blockLen (E.ecbToPrpDistinguisher ℓ A) n =
+      PRP.idealExperiment (ECB.reduction (ℓ n) (E.ecbTypedAdversary ℓ A n)) ∧
+    ProbComp.eval (Encryption.demKeyGameOn (E.ecbAdmissible ℓ) E.keyLen E.ecbEncrypt
+        E.ecbTwoBlockAdversary bit n) = PMF.pure (!bit) :=
+  ⟨E.eval_prpRealGame_ecbToPrpDistinguisher ℓ A n,
+    E.prpIdealGame_ecbToPrpDistinguisher ℓ A n,
+    E.eval_demKeyGameOn_ecbTwoBlockAdversary hℓ hw bit⟩
+
 end Cslib.Tests.ECBWord
 
 end

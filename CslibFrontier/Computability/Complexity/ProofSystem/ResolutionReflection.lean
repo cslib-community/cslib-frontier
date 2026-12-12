@@ -601,13 +601,14 @@ theorem derivableInSize_rfnFormula_constFalse :
       DerivableInSize ([] : List (Formula (RFNVar n m L)))
         (rfnFormula (constFalseCircuit (2 * m * n + L))) (C * (n + m + L + 1) ^ 2) := by
   obtain ⟨Cext, hCext⟩ := exists_frege_ext_gate_expected
-  obtain ⟨Ccf, hCcf⟩ := Frege.schema_proofSize_le (k := 3)
-    (imp (imp (var 0) (Formula.iff (var 1) ⊥)) (imp (var 0) (imp (var 1) (imp (var 2) ⊥))))
-    (fun σ => by
-      simp only [Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
-        Proposition.eval_bot_bool, Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl)
-  refine ⟨30 * Ccf + 40 * Cext + 200, fun n m L => ?_⟩
+  let ψcf : Formula (Fin 3) :=
+    imp (imp (var 0) (Formula.iff (var 1) ⊥)) (imp (var 0) (imp (var 1) (imp (var 2) ⊥)))
+  have hψcf : ∀ σ : Fin 3 → Bool, ψcf.eval σ = true := fun σ => by
+    simp only [ψcf, Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+      Proposition.eval_bot_bool, Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl
+  let Ccf := Frege.tautBound 3 ψcf.size
+  refine ⟨31 * Ccf + 40 * Cext + 200, fun n m L => ?_⟩
   let N := n + m + L + 1
   have hN2 : 1 ≤ N ^ 2 := Nat.one_le_pow _ _ (by dsimp only [N]; omega)
   let pF : Program Boolean.signature (2 * m * n + L) (0 + 1) :=
@@ -623,18 +624,21 @@ theorem derivableInSize_rfnFormula_constFalse :
   change imp HF (Formula.iff outF ⊥) ∈ Lext at hmext
   have hHF_sz : HF.size ≤ 15 := size_andList_circuitExtLines_le wF pF
   have hCS_sz : (cnfSatFormula n m L).size ≤ 30 * N ^ 2 := size_cnfSatFormula_quad_le n m L
-  obtain ⟨Lf, hLf, hmf, hszf⟩ := hCcf [] ![HF, outF, cnfSatFormula n m L] (30 * N ^ 2) (fun i => by
+  obtain ⟨Lf, hLf, hmf, hszf⟩ := Frege.derivesIn_tautSubst (Γ := []) ψcf hψcf
+    ![HF, outF, cnfSatFormula n m L] (M := 30 * N ^ 2) (fun i => by
     fin_cases i
     · exact hHF_sz.trans (by omega)
     · change outF.size ≤ 30 * N ^ 2; have : outF.size = 1 := rfl; omega
     · exact hCS_sz)
   have hmf' : imp (imp HF (Formula.iff outF ⊥))
       (imp HF (imp outF (imp (cnfSatFormula n m L) ⊥))) ∈ Lf := hmf
-  obtain ⟨Lfin, hLfin, hmfin, hszfin⟩ := Frege.mp_proofSize_le hLext hmext hLf hmf'
+  obtain ⟨Lfin, hLfin, hmfin, hszfin⟩ :=
+    Frege.DerivesIn.dMp ⟨Lf, hLf, hmf', le_rfl⟩ ⟨Lext, hLext, hmext, le_rfl⟩
   refine ⟨Lfin, hLfin.toEF _, hmfin, ?_⟩
-  have h1 : proofSize Lf ≤ 30 * Ccf * N ^ 2 := by
-    have hmul : Ccf * (30 * N ^ 2) = 30 * Ccf * N ^ 2 := by rw [← mul_assoc, Nat.mul_comm Ccf 30]
-    exact (hszf.trans (Nat.mul_le_mul_left Ccf (Nat.max_le.2 ⟨by omega, le_rfl⟩))).trans hmul.le
+  have h1 : proofSize Lf ≤ 31 * Ccf * N ^ 2 := by
+    have hmul : Ccf * (31 * N ^ 2) = 31 * Ccf * N ^ 2 := by rw [← mul_assoc, Nat.mul_comm Ccf 31]
+    exact (hszf.trans (Nat.mul_le_mul_left Ccf (by omega : 30 * N ^ 2 + 1 ≤ 31 * N ^ 2))).trans
+      hmul.le
   have h2 : proofSize Lext ≤ 40 * Cext * N ^ 2 := by
     rw [mul_assoc] at hszext
     have hmul : Cext * (40 * N ^ 2) = 40 * Cext * N ^ 2 := by rw [← mul_assoc, Nat.mul_comm Cext 40]
@@ -642,9 +646,9 @@ theorem derivableInSize_rfnFormula_constFalse :
       (by omega : (1 + 1) * (HF.size + 1) ≤ 40 * N ^ 2))).trans hmul.le
   have h3 : (imp HF (imp outF (imp (cnfSatFormula n m L) ⊥))).size ≤ 200 * N ^ 2 := by
     simp only [Proposition.size, outF]; omega
-  have hring : 30 * Ccf * N ^ 2 + 40 * Cext * N ^ 2 + 200 * N ^ 2 =
-      (30 * Ccf + 40 * Cext + 200) * N ^ 2 := by ring
-  change proofSize Lfin ≤ (30 * Ccf + 40 * Cext + 200) * N ^ 2
+  have hring : 31 * Ccf * N ^ 2 + 40 * Cext * N ^ 2 + 200 * N ^ 2 =
+      (31 * Ccf + 40 * Cext + 200) * N ^ 2 := by ring
+  change proofSize Lfin ≤ (31 * Ccf + 40 * Cext + 200) * N ^ 2
   omega
 
 /-- Reflection proof for the `n = 0, 0 < m` constant-`true` verifier circuit (where every encoded
@@ -653,13 +657,13 @@ theorem derivableInSize_rfnFormula_constTrue_zero :
     ∃ C : ℕ, ∀ (m L : ℕ), 0 < m →
       DerivableInSize ([] : List (Formula (RFNVar 0 m L)))
         (rfnFormula (constTrueCircuit (2 * m * 0 + L))) (C * (m + L + 1) ^ 2) := by
-  obtain ⟨Cct, hCct⟩ := Frege.schema_proofSize_le (k := 3)
-    (imp (var 0) (imp (var 1) (imp (.and ⊥ (var 2)) ⊥)))
-    (fun σ => by
-      simp only [Proposition.eval_imp_bool, Proposition.eval_and_bool,
-        Proposition.eval_bot_bool, Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl)
-  refine ⟨30 * Cct, fun m L hm => ?_⟩
+  let ψct : Formula (Fin 3) := imp (var 0) (imp (var 1) (imp (.and ⊥ (var 2)) ⊥))
+  have hψct : ∀ σ : Fin 3 → Bool, ψct.eval σ = true := fun σ => by
+    simp only [ψct, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+      Proposition.eval_bot_bool, Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl
+  let Cct := Frege.tautBound 3 ψct.size
+  refine ⟨31 * Cct, fun m L hm => ?_⟩
   let N := m + L + 1
   have hN2 : 1 ≤ N ^ 2 := Nat.one_le_pow _ _ (by dsimp only [N]; omega)
   let V := constTrueCircuit (2 * m * 0 + L)
@@ -685,7 +689,8 @@ theorem derivableInSize_rfnFormula_constTrue_zero :
       rw [hCS_eq]; simp [Proposition.size]
     omega
   have hH_sz : H.size ≤ 15 := size_andList_circuitExtLines_le _ _
-  obtain ⟨Lt, hLt, hmt, hszt⟩ := hCct [] ![H, outA, tailCS] (30 * N ^ 2) (fun i => by
+  obtain ⟨Lt, hLt, hmt, hszt⟩ := Frege.derivesIn_tautSubst (Γ := []) ψct hψct ![H, outA, tailCS]
+    (M := 30 * N ^ 2) (fun i => by
     fin_cases i
     · exact hH_sz.trans (by omega)
     · change outA.size ≤ 30 * N ^ 2; have : outA.size = 1 := rfl; omega
@@ -694,9 +699,10 @@ theorem derivableInSize_rfnFormula_constTrue_zero :
   · change imp H (imp outA (imp (cnfSatFormula 0 m L) ⊥)) ∈ Lt
     rw [hCS_eq]
     exact hmt
-  · have hmul : Cct * (30 * N ^ 2) = 30 * Cct * N ^ 2 := by
-      rw [← mul_assoc, Nat.mul_comm Cct 30]
-    exact (hszt.trans (Nat.mul_le_mul_left Cct (Nat.max_le.2 ⟨by omega, le_rfl⟩))).trans hmul.le
+  · have hmul : Cct * (31 * N ^ 2) = 31 * Cct * N ^ 2 := by
+      rw [← mul_assoc, Nat.mul_comm Cct 31]
+    exact (hszt.trans (Nat.mul_le_mul_left Cct (by omega : 30 * N ^ 2 + 1 ≤ 31 * N ^ 2))).trans
+      hmul.le
 
 /-- Embed an `EF` proof of `rfnResolution n m (L / (2 * n)) hs` into the `RFNVar n m L` atom
 namespace targeting `rfnFormula V`, preserving symbol size and routing fresh extension atoms into
@@ -805,13 +811,15 @@ theorem derivableInSize_rfnFormula_resMain :
         (C * (n + m + L + 1) ^ 15) := by
   obtain ⟨Crfn, hCrfn⟩ := derivableInSize_rfnResolution
   obtain ⟨Ccmp, hCcmp⟩ := exists_frege_circuitExt_imp_compileFormula
-  obtain ⟨Ccomp, hCcomp⟩ := Frege.schema_proofSize_le (k := 4)
-    (imp (imp (var 0) (imp (var 1) (var 2)))
+  let ψcomp : Formula (Fin 4) :=
+    imp (imp (var 0) (imp (var 1) (var 2)))
       (imp (imp (var 2) (imp (var 3) ⊥))
-        (imp (var 0) (imp (var 1) (imp (var 3) ⊥)))))
-    (fun σ => by
-      simp only [Proposition.eval_imp_bool, Proposition.eval_bot_bool, Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> rfl)
+        (imp (var 0) (imp (var 1) (imp (var 3) ⊥))))
+  have hψcomp : ∀ σ : Fin 4 → Bool, ψcomp.eval σ = true := fun σ => by
+    simp only [ψcomp, Proposition.eval_imp_bool, Proposition.eval_bot_bool,
+      Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> rfl
+  let Ccomp := Frege.tautBound 4 ψcomp.size
   refine ⟨Crfn + 300000 * Ccmp + 3000 * Ccomp + 20000, fun n m L hn hL => ?_⟩
   let N := n + m + L + 1
   let s := L / (2 * n)
@@ -852,7 +860,8 @@ theorem derivableInSize_rfnFormula_resMain :
     (size_andList_circuitExtLines_le w V.program).trans (by omega)
   have hCS_sz : CS_m.size ≤ 30 * N ^ 2 := size_cnfSatFormula_quad_le n m L
   let Mcomp := 1500 * N ^ 5
-  obtain ⟨Lco, hLco, hmCo, hszCo⟩ := hCcomp [] ![H, outA, PV_m, CS_m] Mcomp (fun i => by
+  obtain ⟨Lco, hLco, hmCo, hszCo⟩ := Frege.derivesIn_tautSubst (Γ := []) ψcomp hψcomp
+    ![H, outA, PV_m, CS_m] (M := Mcomp) (fun i => by
     fin_cases i
     · exact hH_sz
     · exact h1N5.trans (Nat.le_mul_of_pos_left _ (by decide))
@@ -877,7 +886,7 @@ theorem derivableInSize_rfnFormula_resMain :
       rw [← mul_assoc, Nat.mul_comm Ccmp 300000]
     exact (hszCmp.trans (Nat.mul_le_mul_left Ccmp hcube)).trans hmul.le
   have hLco_le : proofSize Lco ≤ 3000 * Ccomp * N ^ 15 := by
-    have h1 : max 1 Mcomp ≤ 3000 * N ^ 15 := Nat.max_le.2 ⟨by omega, by omega⟩
+    have h1 : Mcomp + 1 ≤ 3000 * N ^ 15 := by dsimp only [Mcomp]; omega
     have hmul : Ccomp * (3000 * N ^ 15) = 3000 * Ccomp * N ^ 15 := by
       rw [← mul_assoc, Nat.mul_comm Ccomp 3000]
     exact (hszCo.trans (Nat.mul_le_mul_left Ccomp h1)).trans hmul.le

@@ -13,10 +13,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Logics.Propositional.ExtendedFrege.Conjectures
-public import CslibFrontier.Logics.Propositional.ExtendedFrege.PropositionEncoding
+public import CslibFrontier.Logics.Propositional.PropositionEncoding
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.SAT.Units
 import CslibFrontier.Computability.Complexity.ProofSystem.Optimal
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
 
@@ -33,7 +34,7 @@ Hilbert-style Frege calculus (`Cslib.Logic.PL.Frege.IsProof`) and Extended Frege
 1. **Refutation certificates** (`Cslib.Logic.PL.RefutationCertificate`,
    `Cslib.Logic.PL.encRefutationCertificate`, `Cslib.Logic.PL.refutationCertificateDecoder`): a
    certificate pairs `formula : CNF ℕ` with `lines : List (Proposition ℕ)`, encoded via
-   `encProposition` (`CslibFrontier.Logics.Propositional.ExtendedFrege.PropositionEncoding`).
+   `encProposition` (`CslibFrontier.Logics.Propositional.PropositionEncoding`).
    Polynomial-time Boolean checkers (`checkFrege`, `checkEF`) decide
    `Frege.IsProof (formula.map Clause.toFormula) lines ∧ ⊥ ∈ lines` and
    `EF.IsProof (formula.map Clause.toFormula) ⊥ lines ∧ ⊥ ∈ lines` directly on the decoded
@@ -51,9 +52,8 @@ Hilbert-style Frege calculus (`Cslib.Logic.PL.Frege.IsProof`) and Extended Frege
 * `Cslib.Logic.PL.RefutationCertificate`, `Cslib.Logic.PL.encRefutationCertificate`,
   `Cslib.Logic.PL.refutationCertificateDecoder`: certificate record, `enc_structure` encoding, and
   total decoder.
-* `Cslib.Logic.PL.isAxiomBool`, `Cslib.Logic.PL.checkFrege`, `Cslib.Logic.PL.checkEF`:
-  polynomial-time Boolean checkers for canonical Frege axioms and Frege / Extended Frege
-  refutation certificates.
+* `Cslib.Logic.PL.checkFrege`, `Cslib.Logic.PL.checkEF`: polynomial-time Boolean checkers for
+  Frege and Extended Frege refutation certificates.
 * `Cslib.Logic.PL.Frege.proofSystem`, `Cslib.Logic.PL.EF.proofSystem`: Frege and Extended Frege as
   `ProofSystem encCNF UNSAT` [CookReckhow1979].
 * `Cslib.Logic.PL.FregeNotSimulatesExtendedFrege`,
@@ -67,10 +67,8 @@ Hilbert-style Frege calculus (`Cslib.Logic.PL.Frege.IsProof`) and Extended Frege
 * `Cslib.Logic.PL.Frege.proofSystem_polynomiallyBounded_iff`,
   `Cslib.Logic.PL.EF.proofSystem_polynomiallyBounded_iff`: equivalence between Cook–Reckhow
   polynomial bit-length boundedness and polynomial symbol-size boundedness.
-* `Cslib.Logic.PL.FregeNotSimulatesExtendedFrege.not_psimulates`,
-  `Cslib.Logic.PL.FregeNotSimulatesExtendedFrege.frege_superpolynomialSymbolLowerBound`:
-  separating Frege from Extended Frege rules out p-simulation and implies superpolynomial Frege
-  symbol-size lower bounds.
+* `Cslib.Logic.PL.FregeNotSimulatesExtendedFrege.frege_superpolynomialSymbolLowerBound`:
+  separating Frege from Extended Frege implies superpolynomial Frege symbol-size lower bounds.
 
 ## References
 
@@ -86,35 +84,6 @@ namespace Cslib.Logic.PL
 open Cslib.Complexity Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
 /-! ### Polynomial-time `Clause.toFormula` translation -/
-
-private theorem dedup_eq_foldl_reverse {α : Type*} [DecidableEq α] (l : List α) :
-    l.dedup = l.reverse.foldl (fun acc a => if decide (a ∈ acc) then acc else a :: acc) [] := by
-  induction l with
-  | nil => rfl
-  | cons a xs ih =>
-    rw [List.reverse_cons, List.foldl_append, List.foldl_cons, List.foldl_nil, ← ih]
-    by_cases h : a ∈ xs
-    · have hd : a ∈ xs.dedup := List.mem_dedup.2 h
-      simp only [List.dedup_cons_of_mem h, hd, decide_true, ↓reduceIte]
-    · have hd : a ∉ xs.dedup := mt List.mem_dedup.1 h
-      simp only [List.dedup_cons_of_notMem h, hd, decide_false, Bool.false_eq_true, ↓reduceIte]
-
-private theorem computableInPolyTime_dedup {α : Type} [DecidableEq α] (enc : α ↪ List Bool) :
-    ComputableInPolyTime (List.dedup (α := α)) (encList enc) (encList enc) := by
-  rw [funext dedup_eq_foldl_reverse]
-  have hrev := listReverse enc
-  refine foldlWithInput_of_bounded_growth (encIn := encList enc) (encA := enc)
-    (encL := encList enc) (encB := encList enc) (list := List.reverse) (init := fun _ => [])
-    (step := fun _ acc a => if decide (a ∈ acc) then acc else a :: acc)
-    (const []) ⟨hrev, by polytime, inferInstance, inferInstance⟩
-    (growth := fun l => 2 * (encList enc l.reverse).length + 1)
-    ⟨by have := hrev.polyBounded_length; growth_poly,
-      fun l acc a ha => by
-        have hmem := length_le_encList_of_mem enc ha
-        split_ifs
-        · omega
-        · simp only [encList_cons, length_delimit, List.length_append]
-          omega⟩
 
 private theorem imps_bot_eq_foldl_reverse (Δ : List (Proposition ℕ)) :
     Frege.Formula.imps Δ ⊥ =
@@ -154,7 +123,7 @@ theorem Clause.computableInPolyTime_toFormula :
     ComputableInPolyTime (Clause.toFormula (V := ℕ)) (encClause encNat) encProposition :=
   computableInPolyTime_imps_bot.comp
     ((ComputableInPolyTime.map computableInPolyTime_negFormula).comp
-      (computableInPolyTime_dedup (encProd encNat encBool)))
+      (ComputableInPolyTime.dedup (encA := encProd encNat encBool) id'))
 
 /-! ### Polynomial-time verification of `Frege.IsProof` and `EF.IsProof` -/
 
@@ -183,9 +152,7 @@ def refutationCertificateDecoder : Decoder encRefutationCertificate :=
     (fun p => ⟨p.1, p.2⟩) (fun c => (c.formula, c.lines))
     (fun ⟨_, _⟩ => rfl) (fun _ => rfl)
 
-/-- Boolean decision procedure for canonical Frege axiom instances (`Cslib.Logic.PL.Frege.IsAxiom`).
--/
-def isAxiomBool (χ : Proposition ℕ) : Bool :=
+private def isAxiomBool (χ : Proposition ℕ) : Bool :=
   let aK := χ.leftSub
   let r := χ.rightSub
   let bK := r.leftSub
@@ -205,8 +172,7 @@ def isAxiomBool (χ : Proposition ℕ) : Bool :=
     decide (χ = .imp aK (.or bK aK)) ||
     decide (χ = .imp (.imp aS bAnd) (.imp (.imp bOrElim bAnd) (.imp (.or aS bOrElim) bAnd)))
 
-/-- `isAxiomBool` decides `Frege.IsAxiom`. -/
-theorem isAxiomBool_eq_true_iff {χ : Proposition ℕ} :
+private theorem isAxiomBool_eq_true_iff {χ : Proposition ℕ} :
     isAxiomBool χ = true ↔ Frege.IsAxiom χ := by
   simp only [isAxiomBool, Bool.or_eq_true, decide_eq_true_eq]
   constructor
@@ -232,47 +198,11 @@ theorem isAxiomBool_eq_true_iff {χ : Proposition ℕ} :
     | orIntroR φ ψ => exact Or.inl (Or.inr rfl)
     | orElim φ ψ ξ => exact Or.inr rfl
 
-/-- `isAxiomBool` is computable in polynomial time. -/
 @[fun_prop]
-theorem computableInPolyTime_isAxiomBool :
+private theorem computableInPolyTime_isAxiomBool :
     ComputableInPolyTime isAxiomBool encProposition encBool := by
   unfold isAxiomBool Proposition.neg
   fun_prop
-
-private theorem atoms_imps_bot (Δ : List (Proposition ℕ)) :
-    (Frege.Formula.imps Δ ⊥).atoms = Δ.flatMap Proposition.atoms := by
-  induction Δ with
-  | nil => simp only [Frege.Formula.imps_nil, Bot.bot, Proposition.atoms, List.flatMap_nil]
-  | cons a rest ih =>
-    simp only [Frege.Formula.imps_cons, Frege.Formula.imp, Proposition.atoms, ih,
-      List.flatMap_cons]
-
-private theorem atoms_negFormula (l : Literal ℕ) : (l.negFormula).atoms = [l.1] := by
-  obtain ⟨v, b⟩ := l
-  cases b <;> simp [Literal.negFormula, Proposition.neg, Bot.bot, Proposition.atoms,
-    Frege.Formula.var]
-
-private theorem mem_atoms_toFormula_iff {c : Clause ℕ} {v : ℕ} :
-    v ∈ c.toFormula.atoms ↔ ∃ b, (v, b) ∈ c := by
-  simp only [Clause.toFormula, atoms_imps_bot, List.mem_flatMap, List.mem_map]
-  constructor
-  · rintro ⟨_, ⟨⟨u, b⟩, hmem, rfl⟩, hv⟩
-    simp only [atoms_negFormula, List.mem_singleton] at hv
-    exact ⟨b, hv ▸ List.mem_dedup.1 hmem⟩
-  · rintro ⟨b, hmem⟩
-    exact ⟨Literal.negFormula (v, b), ⟨(v, b), List.mem_dedup.2 hmem, rfl⟩,
-      by simp [atoms_negFormula]⟩
-
-private theorem exists_mem_atoms_map_toFormula_iff {φ : CNF ℕ} {v : ℕ} :
-    (∃ γ ∈ φ.map Clause.toFormula, v ∈ γ.atoms) ↔ v ∈ φ.vars := by
-  rw [CNF.mem_vars]
-  simp only [List.mem_map]
-  constructor
-  · rintro ⟨_, ⟨c, hc, rfl⟩, hv⟩
-    obtain ⟨b, hb⟩ := mem_atoms_toFormula_iff.1 hv
-    exact ⟨c, hc, b, hb⟩
-  · rintro ⟨c, hc, b, hb⟩
-    exact ⟨c.toFormula, ⟨c, hc, rfl⟩, mem_atoms_toFormula_iff.2 ⟨b, hb⟩⟩
 
 private def isFregeStepBool (φ : CNF ℕ) (earlier : List (Proposition ℕ))
     (χ : Proposition ℕ) : Bool :=
@@ -313,13 +243,13 @@ private theorem isExtStepBool_eq_true_iff {φ : CNF ℕ} {earlier : List (Propos
   constructor
   · rintro ⟨⟨⟨hχ, hvrhs⟩, hvφ⟩, hvL⟩
     refine ⟨χ.leftSub.leftSub.atomVal, χ.leftSub.rightSub, hχ, hvrhs,
-      fun γ hγ hvγ => hvφ (exists_mem_atoms_map_toFormula_iff.1 ⟨γ, hγ, hvγ⟩), hvL⟩
+      fun γ hγ hvγ => hvφ (CNF.exists_mem_atoms_map_toFormula.1 ⟨γ, hγ, hvγ⟩), hvL⟩
   · rintro ⟨v, rhs, rfl, hvrhs, hvΓ, hvL⟩
     have hv : (Frege.Formula.iff (.atom v) rhs).leftSub.leftSub.atomVal = v := rfl
     have hrhs : (Frege.Formula.iff (.atom v) rhs).leftSub.rightSub = rhs := rfl
     rw [hv, hrhs]
     refine ⟨⟨⟨rfl, hvrhs⟩, fun hvφ => ?_⟩, hvL⟩
-    obtain ⟨γ, hγ, hvγ⟩ := exists_mem_atoms_map_toFormula_iff.2 hvφ
+    obtain ⟨γ, hγ, hvγ⟩ := CNF.exists_mem_atoms_map_toFormula.2 hvφ
     exact hvΓ γ hγ hvγ
 
 private def checkLinesRec (step : List (Proposition ℕ) → Proposition ℕ → Bool) :
@@ -584,7 +514,7 @@ private theorem length_encList_encProposition_le {L : List (Proposition ℕ)} {B
   | cons F rest ih =>
     have hF := length_encProposition_le_of_atoms (hB F List.mem_cons_self)
     have hrest := ih fun G hG => hB G (List.mem_cons_of_mem _ hG)
-    have hpos : 1 ≤ F.size := by cases F <;> simp only [Proposition.size] <;> omega
+    have hpos := Frege.Formula.one_le_size F
     simp only [encList_cons, length_delimit, List.length_append, Frege.proofSize_cons]
     calc 2 * (encProposition F).length + 1 + (encList encProposition rest).length
         ≤ 2 * ((2 * B + 7) * F.size) + F.size + (4 * B + 15) * Frege.proofSize rest := by omega
@@ -628,7 +558,7 @@ private theorem map_subst_compactAtomFn_clauses (φ : CNF ℕ) (pool : List ℕ)
   refine List.map_congr_left fun γ hγ => ?_
   have heq : γ.subst (Frege.Formula.var ∘ compactAtomFn φ pool) = γ.subst Frege.Formula.var :=
     Frege.subst_congr fun v hv => by
-      have hvφ : v ∈ φ.vars := exists_mem_atoms_map_toFormula_iff.1 ⟨γ, hγ, hv⟩
+      have hvφ : v ∈ φ.vars := CNF.exists_mem_atoms_map_toFormula.1 ⟨γ, hγ, hv⟩
       simp only [Function.comp_apply, compactAtomFn, hvφ, ↓reduceIte]
   rw [heq, Frege.subst_var, id_eq]
 
@@ -808,11 +738,6 @@ arbitrary `EF.proofSystem` refutations. -/
 [Krajicek2019]. -/
 @[expose] def FregeNotPSimulatesExtendedFrege : Prop :=
   ¬Frege.proofSystem.PSimulates EF.proofSystem
-
-/-- Failure of simulation implies failure of p-simulation between Frege and Extended Frege. -/
-theorem FregeNotSimulatesExtendedFrege.not_psimulates (h : FregeNotSimulatesExtendedFrege) :
-    FregeNotPSimulatesExtendedFrege :=
-  fun hpsim => h hpsim.simulates
 
 /-- **Separating Frege from Extended Frege implies superpolynomial Frege symbol-size lower bounds**:
 if Frege were polynomially bounded in symbol size, `Frege.proofSystem` would be polynomially

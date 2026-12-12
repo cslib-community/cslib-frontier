@@ -326,8 +326,7 @@ theorem exists_frege_gateFormula_iff :
       ∃ L, Frege.IsProof [] L ∧ Formula.iff (gateFormula w line) expected ∈ L ∧
         proofSize L ≤ C := by
   obtain ⟨Ct, hCt⟩ := exists_frege_taut_two_vars
-  obtain ⟨Cev, hCev⟩ := Frege.exists_proof_eval_closed
-  refine ⟨Ct + Cev * 16 ^ 2, fun {V N g} w line expected hev hvars hexp_sz => ?_⟩
+  refine ⟨Ct + 202 * 16 * (80 * 16 + 200), fun {V N g} w line expected hev hvars hexp_sz => ?_⟩
   obtain ⟨op, ws⟩ := line
   have htaut : ∀ σ : V → Bool, (Formula.iff (gateFormula w ⟨op, ws⟩) expected).eval σ = true := by
     intro σ
@@ -343,10 +342,12 @@ theorem exists_frege_gateFormula_iff :
       rcases Formula.mem_atoms_iff.1 hu with h1 | h2
       · obtain ⟨a, -⟩ := mem_atoms_gateFormula h1; exact a.elim0
       · obtain ⟨a, -⟩ := hvars u h2; exact a.elim0
-    obtain ⟨L, hL, hm, hszL⟩ := hCev [] (Formula.iff (gateFormula w ⟨.const b, ws⟩) expected) hv_nil
+    obtain ⟨L, hL, hm, hszL⟩ := Frege.DerivesIn.eval_closed (Γ := []) hv_nil
     rw [htaut (fun _ => false)] at hm
-    have h1 := Nat.mul_le_mul_left Cev (Nat.pow_le_pow_left (by omega :
-      (Formula.iff (gateFormula w ⟨.const b, ws⟩) expected).size + 1 ≤ 16) 2)
+    have h1 : 202 * (Formula.iff (gateFormula w ⟨.const b, ws⟩) expected).size *
+        (80 * (Formula.iff (gateFormula w ⟨.const b, ws⟩) expected).size + 200) ≤
+        202 * 16 * (80 * 16 + 200) := by
+      nlinarith
     exact ⟨L, hL, hm, by omega⟩
   | not =>
     obtain ⟨L, hL, hm, hszL⟩ := hCt _ (w (ws 0)) (w (ws 0)) htaut (fun u hu => by
@@ -368,15 +369,13 @@ theorem exists_frege_gateFormula_iff :
 private theorem frege_schema_compile_atom :
     ∃ C : ℕ, ∀ {V : Type*} (H a : Formula V) (M : ℕ), H.size ≤ M → a.size ≤ M →
       ∃ L, Frege.IsProof [] L ∧ imp H (Formula.iff a a) ∈ L ∧ proofSize L ≤ C * (M + 1) := by
-  obtain ⟨C, hC⟩ := Frege.schema_proofSize_le (k := 2)
-    (imp (var 0) (Formula.iff (var 1) (var 1)))
-    (fun σ => by
-      simp only [Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
-        Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> rfl)
-  refine ⟨C, fun H a M hH ha => ?_⟩
-  obtain ⟨L, hL, hm, hsz⟩ := hC [] ![H, a] M (fun i => by fin_cases i <;> assumption)
-  exact ⟨L, hL, hm, hsz.trans (Nat.mul_le_mul_left C (Nat.max_le.2 ⟨by omega, by omega⟩))⟩
+  let ψ : Formula (Fin 2) := imp (var 0) (Formula.iff (var 1) (var 1))
+  have hψ : ∀ σ : Fin 2 → Bool, ψ.eval σ = true := fun σ => by
+    simp only [ψ, Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+      Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> rfl
+  exact ⟨Frege.tautBound 2 ψ.size, fun H a M hH ha =>
+    Frege.derivesIn_tautSubst (Γ := []) ψ hψ ![H, a] (fun i => by fin_cases i <;> assumption)⟩
 
 private theorem frege_schema_iff_trans_under :
     ∃ C : ℕ, ∀ {V : Type*} (H a b c : Formula V) (M : ℕ),
@@ -385,16 +384,15 @@ private theorem frege_schema_iff_trans_under :
         imp (imp H (Formula.iff a b))
           (imp (Formula.iff b c) (imp H (Formula.iff a c))) ∈ L ∧
         proofSize L ≤ C * (M + 1) := by
-  obtain ⟨C, hC⟩ := Frege.schema_proofSize_le (k := 4)
-    (imp (imp (var 0) (Formula.iff (var 1) (var 2)))
-      (imp (Formula.iff (var 2) (var 3)) (imp (var 0) (Formula.iff (var 1) (var 3)))))
-    (fun σ => by
-      simp only [Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
-        Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> rfl)
-  refine ⟨C, fun H a b c M hH ha hb hc => ?_⟩
-  obtain ⟨L, hL, hm, hsz⟩ := hC [] ![H, a, b, c] M (fun i => by fin_cases i <;> assumption)
-  exact ⟨L, hL, hm, hsz.trans (Nat.mul_le_mul_left C (Nat.max_le.2 ⟨by omega, by omega⟩))⟩
+  let ψ : Formula (Fin 4) :=
+    imp (imp (var 0) (Formula.iff (var 1) (var 2)))
+      (imp (Formula.iff (var 2) (var 3)) (imp (var 0) (Formula.iff (var 1) (var 3))))
+  have hψ : ∀ σ : Fin 4 → Bool, ψ.eval σ = true := fun σ => by
+    simp only [ψ, Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+      Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> rfl
+  exact ⟨Frege.tautBound 4 ψ.size, fun H a b c M hH ha hb hc =>
+    Frege.derivesIn_tautSubst (Γ := []) ψ hψ ![H, a, b, c] (fun i => by fin_cases i <;> assumption)⟩
 
 private theorem frege_schema_compile_bin (isOr : Bool) :
     ∃ C : ℕ, ∀ {V : Type*} (H a A b B r : Formula V) (M : ℕ),
@@ -405,26 +403,28 @@ private theorem frege_schema_compile_bin (isOr : Bool) :
             (imp (imp H (Formula.iff r (if isOr then .or a b else .and a b)))
               (imp H (Formula.iff r (if isOr then .or A B else .and A B))))) ∈ L ∧
         proofSize L ≤ C * (M + 1) := by
-  obtain ⟨C, hC⟩ := Frege.schema_proofSize_le (k := 6)
-    (imp (imp (var 0) (Formula.iff (var 1) (var 2)))
+  let ψ : Formula (Fin 6) :=
+    imp (imp (var 0) (Formula.iff (var 1) (var 2)))
       (imp (imp (var 0) (Formula.iff (var 3) (var 4)))
         (imp (imp (var 0) (Formula.iff (var 5)
             (if isOr then .or (var 1) (var 3) else .and (var 1) (var 3))))
           (imp (var 0) (Formula.iff (var 5)
-            (if isOr then .or (var 2) (var 4) else .and (var 2) (var 4)))))))
-    (fun σ => by
-      cases isOr <;> (
-        simp only [Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
-          Proposition.eval_or_bool, Proposition.eval_atom_bool, ↓reduceIte, Bool.false_eq_true]
-        cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> cases σ 5 <;> rfl))
-  refine ⟨C, fun H a A b B r M hH ha hA hb hB hr => ?_⟩
-  obtain ⟨L, hL, hm, hsz⟩ := hC [] ![H, a, A, b, B, r] M (fun i => by fin_cases i <;> assumption)
+            (if isOr then .or (var 2) (var 4) else .and (var 2) (var 4))))))
+  have hψ : ∀ σ : Fin 6 → Bool, ψ.eval σ = true := fun σ => by
+    dsimp only [ψ]
+    cases isOr <;> (
+      simp only [Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+        Proposition.eval_or_bool, Proposition.eval_atom_bool, ↓reduceIte, Bool.false_eq_true]
+      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> cases σ 5 <;> rfl)
+  refine ⟨Frege.tautBound 6 ψ.size, fun H a A b B r M hH ha hA hb hB hr => ?_⟩
+  obtain ⟨L, hL, hm, hsz⟩ := Frege.derivesIn_tautSubst (Γ := []) ψ hψ ![H, a, A, b, B, r]
+    (fun i => by fin_cases i <;> assumption)
   have hm' : imp (imp H (Formula.iff a A))
       (imp (imp H (Formula.iff b B))
         (imp (imp H (Formula.iff r (if isOr then .or a b else .and a b)))
           (imp H (Formula.iff r (if isOr then .or A B else .and A B))))) ∈ L := by
     cases isOr <;> exact hm
-  exact ⟨L, hL, hm', hsz.trans (Nat.mul_le_mul_left C (Nat.max_le.2 ⟨by omega, by omega⟩))⟩
+  exact ⟨L, hL, hm', hsz⟩
 
 private theorem frege_schema_compile_imp :
     ∃ C : ℕ, ∀ {V : Type*} (H a A b B na r : Formula V) (M : ℕ),
@@ -437,21 +437,21 @@ private theorem frege_schema_compile_imp :
               (imp (imp H (Formula.iff r (.or na b)))
                 (imp H (Formula.iff r (imp A B)))))) ∈ L ∧
         proofSize L ≤ C * (M + 1) := by
-  obtain ⟨C, hC⟩ := Frege.schema_proofSize_le (k := 7)
-    (imp (imp (var 0) (Formula.iff (var 1) (var 2)))
+  let ψ : Formula (Fin 7) :=
+    imp (imp (var 0) (Formula.iff (var 1) (var 2)))
       (imp (imp (var 0) (Formula.iff (var 3) (var 4)))
         (imp (imp (var 0) (Formula.iff (var 5) (Proposition.neg (var 1))))
           (imp (imp (var 0) (Formula.iff (var 6) (.or (var 5) (var 3))))
-            (imp (var 0) (Formula.iff (var 6) (imp (var 2) (var 4))))))))
-    (fun σ => by
-      simp only [Formula.iff, Proposition.neg, Proposition.eval_imp_bool, Proposition.eval_and_bool,
-        Proposition.eval_or_bool, Proposition.eval_bot_bool, Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> cases σ 5 <;>
-        cases σ 6 <;> rfl)
-  refine ⟨C, fun H a A b B na r M hH ha hA hb hB hna hr => ?_⟩
-  obtain ⟨L, hL, hm, hsz⟩ := hC [] ![H, a, A, b, B, na, r] M
-    (fun i => by fin_cases i <;> assumption)
-  exact ⟨L, hL, hm, hsz.trans (Nat.mul_le_mul_left C (Nat.max_le.2 ⟨by omega, by omega⟩))⟩
+            (imp (var 0) (Formula.iff (var 6) (imp (var 2) (var 4)))))))
+  have hψ : ∀ σ : Fin 7 → Bool, ψ.eval σ = true := fun σ => by
+    simp only [ψ, Formula.iff, Proposition.neg, Proposition.eval_imp_bool,
+      Proposition.eval_and_bool, Proposition.eval_or_bool, Proposition.eval_bot_bool,
+      Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> cases σ 5 <;>
+      cases σ 6 <;> rfl
+  exact ⟨Frege.tautBound 7 ψ.size, fun H a A b B na r M hH ha hA hb hB hna hr =>
+    Frege.derivesIn_tautSubst (Γ := []) ψ hψ ![H, a, A, b, B, na, r]
+      (fun i => by fin_cases i <;> assumption)⟩
 
 /-- Extract `andList (circuitExtLines w q) → (var (w out) ↔ expected)` whenever `q` extends
 `p.gate line`. -/
@@ -470,10 +470,9 @@ theorem exists_frege_ext_gate_expected :
         imp (andList (circuitExtLines w q))
           (Formula.iff (var (w (wireCastLE hle (.gate (Fin.last g))))) expected) ∈ L ∧
         proofSize L ≤ C * (gq + 1) * ((andList (circuitExtLines w q)).size + 1) := by
-  obtain ⟨Cel, hCel⟩ := Frege.exists_proof_andList_elim
   obtain ⟨Cgf, hCgf⟩ := exists_frege_gateFormula_iff
   obtain ⟨Ctr, hCtr⟩ := frege_schema_iff_trans_under
-  refine ⟨Cel + Cgf + 4 * Ctr + 200,
+  refine ⟨25 + Cgf + 4 * Ctr + 200,
     fun {V N g gq} p line q w hle hex expected hev hvars hexp => ?_⟩
   let H := andList (circuitExtLines w q)
   let rAtom : Formula V := var (w (wireCastLE hle (.gate (Fin.last g))))
@@ -482,18 +481,20 @@ theorem exists_frege_ext_gate_expected :
     refine hex.mem_circuitExtLines w ?_
     rw [circuitExtLines_gate]
     exact List.mem_cons_self
-  obtain ⟨Lel, hLel, hmel, hszel⟩ := hCel [] (circuitExtLines w q) hmem
+  obtain ⟨Lel, hLel, hmel, hszel⟩ :=
+    Frege.derivesIn_listConnective_mem false [] (circuitExtLines w q) hmem
   rw [length_circuitExtLines] at hszel
   obtain ⟨Lgf, hLgf, hmgf, hszgf⟩ := hCgf ((w ∘ wireCastLE hle) ∘ Wire.castSucc) line
     expected hev hvars hexp
   have hgF_sz : gF.size ≤ 3 := size_gateFormula_le _ _
   obtain ⟨Ltr, hLtr, hmtr, hsztr⟩ := hCtr H rAtom gF expected (H.size + 3)
     (by omega) (by simp [rAtom, Proposition.size]) (by omega) (by omega)
-  obtain ⟨L, hL, hm, hsz⟩ := Frege.mp2_proofSize_le hLel hmel hLgf hmgf hLtr hmtr
+  obtain ⟨L, hL, hm, hsz⟩ := Frege.DerivesIn.dMp2 ⟨Ltr, hLtr, hmtr, le_rfl⟩
+    ⟨Lel, hLel, hmel, le_rfl⟩ ⟨Lgf, hLgf, hmgf, le_rfl⟩
   refine ⟨L, hL, hm, ?_⟩
   let K := (gq + 1) * (H.size + 1)
   have hK : H.size + 1 ≤ K := Nat.le_mul_of_pos_left _ (Nat.succ_pos gq)
-  have hszel' : proofSize Lel ≤ Cel * K := by simpa only [K, mul_assoc] using hszel
+  have hszel' : proofSize Lel ≤ 25 * K := by simpa only [K, mul_assoc] using hszel
   have h1 : proofSize Ltr ≤ 4 * Ctr * K :=
     hsztr.trans ((Nat.mul_le_mul_left Ctr ((by omega : H.size + 3 + 1 ≤ 4 * (H.size + 1)).trans
       (Nat.mul_le_mul_left 4 hK))).trans (by ring_nf; exact le_rfl))
@@ -504,9 +505,9 @@ theorem exists_frege_ext_gate_expected :
       200 * K :=
     (by simp only [Proposition.size, Formula.size_iff, hrA]; omega : _ ≤ 200 * (H.size + 1)).trans
       (Nat.mul_le_mul_left 200 hK)
-  have hsum : Cel * K + Cgf * K + 4 * Ctr * K + 200 * K =
-      (Cel + Cgf + 4 * Ctr + 200) * (gq + 1) * (H.size + 1) := by dsimp only [K]; ring
-  change proofSize L ≤ (Cel + Cgf + 4 * Ctr + 200) * (gq + 1) * (H.size + 1)
+  have hsum : 25 * K + Cgf * K + 4 * Ctr * K + 200 * K =
+      (25 + Cgf + 4 * Ctr + 200) * (gq + 1) * (H.size + 1) := by dsimp only [K]; ring
+  change proofSize L ≤ (25 + Cgf + 4 * Ctr + 200) * (gq + 1) * (H.size + 1)
   rw [← hsum]
   simp only [Proposition.size, Formula.size_iff] at hsz h3
   dsimp only [H, rAtom, gF] at hsz hszel' h1 h2 h3
@@ -609,7 +610,8 @@ theorem exists_frege_circuitExt_iff_bin_step (isOr : Bool) :
     (by omega) (by simp only [Proposition.size, Mbig]; omega) (by dsimp only [Mbig]; omega)
     (by simp only [Proposition.size, Mbig]; omega) (by dsimp only [Mbig]; omega)
     (by simp only [rAtom, Proposition.size, Mbig]; omega)
-  obtain ⟨L, hL, hm, hszL⟩ := Frege.mp3_proofSize_le hLA hmA hLB hmB hLG hmG hLS hmS
+  obtain ⟨L, hL, hm, hszL⟩ := Frege.DerivesIn.dMp3 ⟨LS, hLS, hmS, le_rfl⟩
+    ⟨LA, hLA, hmA, le_rfl⟩ ⟨LB, hLB, hmB, le_rfl⟩ ⟨LG, hLG, hmG, le_rfl⟩
   have hm_out : imp H (Formula.iff (var (w (wireCastLE hle
       (compileFormulaStep p (if isOr then .or A B else .and A B)).out)))
       ((if isOr then Proposition.or A B else Proposition.and A B).subst
@@ -723,7 +725,8 @@ theorem exists_frege_circuitExt_iff_imp_step :
     (by simp only [Proposition.size] at hM; dsimp only [Mbig]; omega)
     (by simp only [Proposition.size, Mbig]; omega)
     (by simp only [rAtom, Proposition.size, Mbig]; omega)
-  obtain ⟨L, hL, hm, hszL⟩ := Frege.mp4_proofSize_le hLA hmA hLB hmB hL1 hm1 hL2 hm2 hLS hmS
+  obtain ⟨L, hL, hm, hszL⟩ := Frege.DerivesIn.dMp4 ⟨LS, hLS, hmS, le_rfl⟩
+    ⟨LA, hLA, hmA, le_rfl⟩ ⟨LB, hLB, hmB, le_rfl⟩ ⟨L1, hL1, hm1, le_rfl⟩ ⟨L2, hL2, hm2, le_rfl⟩
   refine ⟨L, hL, hm, ?_⟩
   have h1_le : proofSize L1 ≤ Cext * K :=
     hsz1.trans (by
@@ -744,7 +747,7 @@ theorem exists_frege_circuitExt_iff_imp_step :
         omega : _ ≤ 300 * (Mbig + 1)).trans (Nat.mul_le_mul_left 300 hK_ge)
   have hring : Cext * K + Cbg * K + Cimp * K + 300 * K = (Cext + Cbg + Cimp + 300) * K := by ring
   change proofSize L ≤ proofSize LA + proofSize LB + (Cext + Cbg + Cimp + 300) * K
-  simp only [↓reduceIte, Proposition.size, Formula.size_iff, Proposition.neg, Bot.bot, rAtom,
+  simp only [Proposition.size, Formula.size_iff, Proposition.neg, Bot.bot, rAtom,
     hA_sub, hB_sub] at hszL hrem
   dsimp only [H] at hszL hrem
   clear * - hszL h1_le h2_le hS_le hrem hring
@@ -872,12 +875,13 @@ theorem exists_frege_circuitExt_imp_compileFormula :
             (ψ.subst (var ∘ fun i => w (.input i)))) ∈ L ∧
         proofSize L ≤ C * (ψ.size + 1) ^ 3 := by
   obtain ⟨Cstep, hCstep⟩ := exists_frege_circuitExt_iff_compileFormulaStep
-  obtain ⟨Cproj, hCproj⟩ := Frege.schema_proofSize_le (k := 3)
-    (imp (imp (var 0) (Formula.iff (var 1) (var 2))) (imp (var 0) (imp (var 1) (var 2))))
-    (fun σ => by
-      simp only [Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
-        Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl)
+  let ψproj : Formula (Fin 3) :=
+    imp (imp (var 0) (Formula.iff (var 1) (var 2))) (imp (var 0) (imp (var 1) (var 2)))
+  have hψproj : ∀ σ : Fin 3 → Bool, ψproj.eval σ = true := fun σ => by
+    simp only [ψproj, Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+      Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl
+  let Cproj := Frege.tautBound 3 ψproj.size
   refine ⟨100 * Cstep + 50 * Cproj + 500, fun {V N} ψ w => ?_⟩
   let r := compileFormulaStep (.empty : Program Boolean.signature N 0) ψ
   let H := andList (circuitExtLines w r.program)
@@ -891,13 +895,14 @@ theorem exists_frege_circuitExt_imp_compileFormula :
     (size_andList_circuitExtLines_le w r.program).trans (by change 12 * r.size + 3 ≤ _; omega)
   have hψ'_sz : ψ'.size = ψ.size := Frege.size_subst_var_eq (fun i => w (.input i)) ψ
   let M := 25 * (ψ.size + 1)
-  obtain ⟨Lp, hLp, hmp, hszp⟩ := hCproj [] ![H, outA, ψ'] M (fun i => by
+  obtain ⟨Lp, hLp, hmp, hszp⟩ := Frege.derivesIn_tautSubst (Γ := []) ψproj hψproj ![H, outA, ψ']
+    (M := M) (fun i => by
     fin_cases i
     · change H.size ≤ M; dsimp only [M]; omega
     · change outA.size ≤ M; have : outA.size = 1 := rfl; dsimp only [M]; omega
     · change ψ'.size ≤ M; dsimp only [M]; omega)
   have hmp' : imp (imp H (Formula.iff outA ψ')) (imp H (imp outA ψ')) ∈ Lp := hmp
-  obtain ⟨L, hL, hm, hsz⟩ := Frege.mp_proofSize_le hL1 hm1 hLp hmp'
+  obtain ⟨L, hL, hm, hsz⟩ := Frege.DerivesIn.dMp ⟨Lp, hLp, hmp', le_rfl⟩ ⟨L1, hL1, hm1, le_rfl⟩
   refine ⟨L, hL, hm, ?_⟩
   have hP1 : (r.size + 1) * (H.size + ψ.size + 1) ≤ 100 * (ψ.size + 1) ^ 2 := by
     calc (r.size + 1) * (H.size + ψ.size + 1)
@@ -912,8 +917,7 @@ theorem exists_frege_circuitExt_imp_compileFormula :
     exact hsz1.trans (h1.trans (by ring_nf; exact le_rfl))
   have hcube : ψ.size + 1 ≤ (ψ.size + 1) ^ 3 := Nat.le_self_pow (by decide) (ψ.size + 1)
   have hLp_le : proofSize Lp ≤ 50 * Cproj * (ψ.size + 1) ^ 3 := by
-    have hM1 : max 1 M ≤ 50 * (ψ.size + 1) ^ 3 :=
-      Nat.max_le.2 ⟨by omega, by dsimp only [M]; omega⟩
+    have hM1 : M + 1 ≤ 50 * (ψ.size + 1) ^ 3 := by dsimp only [M]; omega
     exact hszp.trans ((Nat.mul_le_mul_left Cproj hM1).trans (by ring_nf; exact le_rfl))
   have hhead : (imp H (imp outA ψ')).size ≤ 500 * (ψ.size + 1) ^ 3 := by
     simp only [Proposition.size, outA, hψ'_sz]; omega

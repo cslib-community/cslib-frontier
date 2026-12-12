@@ -565,26 +565,32 @@ private theorem frege_schema_resClause_same :
         (imp (.and (imp (var 0) (var 2)) (imp (var 1) (var 3)))
           (imp (.or (.and (var 0) (var 4)) (.and (var 1) (Proposition.neg (var 4))))
             (.or (.and (var 2) (var 4)) (.and (var 3) (Proposition.neg (var 4)))))).subst f ∈ L ∧
-        proofSize L ≤ C * max 1 M :=
-  Frege.schema_proofSize_le (k := 5) _ (fun σ => by
-    simp only [Proposition.neg, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+        proofSize L ≤ C * (M + 1) := by
+  let ψ : Formula (Fin 5) :=
+    imp (.and (imp (var 0) (var 2)) (imp (var 1) (var 3)))
+      (imp (.or (.and (var 0) (var 4)) (.and (var 1) (Proposition.neg (var 4))))
+        (.or (.and (var 2) (var 4)) (.and (var 3) (Proposition.neg (var 4)))))
+  have hψ : ∀ σ : Fin 5 → Bool, ψ.eval σ = true := fun σ => by
+    simp only [ψ, Proposition.neg, Proposition.eval_imp_bool, Proposition.eval_and_bool,
       Proposition.eval_or_bool, Proposition.eval_atom_bool, Proposition.eval_bot_bool]
-    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl)
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl
+  exact ⟨Frege.tautBound 5 ψ.size, fun Γ f M hf => Frege.derivesIn_tautSubst (Γ := Γ) ψ hψ f hf⟩
 
 private theorem frege_schema_rfn_swap :
     ∃ C : ℕ, ∀ {V : Type*} (Γ : List (Formula V)) (a b c d : Formula V) (M : ℕ),
       a.size ≤ M → b.size ≤ M → c.size ≤ M → d.size ≤ M →
       ∃ L, Frege.IsProof Γ L ∧
         imp (imp a (imp b c)) (imp (Formula.iff c d) (imp a (imp b d))) ∈ L ∧
-        proofSize L ≤ C * max 1 M := by
-  obtain ⟨C, hC⟩ := Frege.schema_proofSize_le (k := 4)
-    (imp (imp (var 0) (imp (var 1) (var 2)))
-      (imp (Formula.iff (var 2) (var 3)) (imp (var 0) (imp (var 1) (var 3)))))
-    (fun σ => by
-      simp only [Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
-        Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> rfl)
-  exact ⟨C, fun Γ a b c d M ha hb hc hd => hC Γ ![a, b, c, d] M (forall_fin4_le ha hb hc hd)⟩
+        proofSize L ≤ C * (M + 1) := by
+  let ψ : Formula (Fin 4) :=
+    imp (imp (var 0) (imp (var 1) (var 2)))
+      (imp (Formula.iff (var 2) (var 3)) (imp (var 0) (imp (var 1) (var 3))))
+  have hψ : ∀ σ : Fin 4 → Bool, ψ.eval σ = true := fun σ => by
+    simp only [ψ, Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+      Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> rfl
+  exact ⟨Frege.tautBound 4 ψ.size, fun Γ a b c d M ha hb hc hd =>
+    Frege.derivesIn_tautSubst (Γ := Γ) ψ hψ ![a, b, c, d] (forall_fin4_le ha hb hc hd)⟩
 
 private theorem frege_res_orList_elim_pow3 {V : Type*} {Γ xs : List (Formula V)} {T : Formula V}
     {C_br n k₁ k₂ : ℕ}
@@ -594,7 +600,7 @@ private theorem frege_res_orList_elim_pow3 {V : Type*} {Γ xs : List (Formula V)
     (hbr : ∀ x ∈ xs, ∃ L, Frege.IsProof Γ L ∧ imp x T ∈ L ∧ proofSize L ≤ C_br * (n + 1) ^ 2) :
     ∃ L, Frege.IsProof Γ L ∧ imp (orList xs) T ∈ L ∧
       proofSize L ≤ (C_br + k₁ + k₂) * (n + 1) ^ 3 := by
-  obtain ⟨L, hL, hm, hsz⟩ := Frege.exists_proof_orList_elim_of_forall xs (C_br * (n + 1) ^ 2) hbr
+  obtain ⟨L, hL, hm, hsz⟩ := Frege.derivesIn_orList_elim_of_forall xs (C_br * (n + 1) ^ 2) hbr
   refine ⟨L, hL, hm, hsz.trans ?_⟩
   rw [hlen]
   have hmul : n * (C_br * (n + 1) ^ 2 + 10 * ((orList xs).size + T.size + 3)) ≤
@@ -611,7 +617,7 @@ private theorem frege_orList_elim_pow7 {V : Type*} {Γ xs : List (Formula V)} {T
     (hsz : (orList xs).size ≤ 40 * N ^ 4) (hT : T.size ≤ 5)
     (hbr : ∀ x ∈ xs, ∃ L, Frege.IsProof Γ L ∧ imp x T ∈ L ∧ proofSize L ≤ C_b * N ^ 3) :
     ∃ L, Frege.IsProof Γ L ∧ imp (orList xs) T ∈ L ∧ proofSize L ≤ (C_b + 800) * N ^ 7 := by
-  obtain ⟨L, hL, hm, hszL⟩ := Frege.exists_proof_orList_elim_of_forall xs (C_b * N ^ 3) hbr
+  obtain ⟨L, hL, hm, hszL⟩ := Frege.derivesIn_orList_elim_of_forall xs (C_b * N ^ 3) hbr
   refine ⟨L, hL, hm, hszL.trans ?_⟩
   have hN34 : N ^ 3 ≤ N ^ 4 := Nat.pow_le_pow_right hN1 (by omega)
   have h1N4 : 1 ≤ N ^ 4 := Nat.one_le_pow _ _ hN1
@@ -644,9 +650,9 @@ private theorem exists_frege_resClauseSat_intro :
           (Proposition.and (var (q i)) (Proposition.neg (var (.val i)))))
           (resClauseSatOf p q) ∈ L ∧
         proofSize L ≤ C * (n + 1) ^ 2 := by
-  obtain ⟨Coi, hCoi⟩ := Frege.exists_proof_orList_intro
-  refine ⟨14 * Coi, fun {n m s} Γ p q i => ?_⟩
-  obtain ⟨L, hL, hm, hsz⟩ := hCoi Γ _ (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
+  refine ⟨14 * 25, fun {n m s} Γ p q i => ?_⟩
+  obtain ⟨L, hL, hm, hsz⟩ :=
+    Frege.derivesIn_listConnective_mem true Γ _ (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
   have hszC := size_resClauseSatOf_le p q
   exact ⟨L, hL, hm, scale_mul_sq_coef_le (by simpa using hsz) le_rfl
     (by change (resClauseSatOf p q).size + 1 ≤ _; omega)⟩
@@ -658,25 +664,27 @@ private theorem frege_res_orList_elim_flip_pow3 :
         proofSize L ≤ C_br * (n + 1) ^ 2) →
       ∃ L, Frege.IsProof Γ L ∧ imp H (imp (orList xs) R) ∈ L ∧
         proofSize L ≤ (C_br + C) * (n + 1) ^ 3 := by
-  obtain ⟨Cfl, hCfl⟩ := Frege.schema_proofSize_le (k := 3)
-    (imp (imp (var 0) (imp (var 1) (var 2))) (imp (var 1) (imp (var 0) (var 2))))
-    (fun σ => by
-      simp only [Proposition.eval_imp_bool, Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl)
+  let ψfl : Formula (Fin 3) :=
+    imp (imp (var 0) (imp (var 1) (var 2))) (imp (var 1) (imp (var 0) (var 2)))
+  have hψfl : ∀ σ : Fin 3 → Bool, ψfl.eval σ = true := fun σ => by
+    simp only [ψfl, Proposition.eval_imp_bool, Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl
+  let Cfl := Frege.tautBound 3 ψfl.size
   refine ⟨15 * Cfl + 1000, fun {V} {Γ xs H R C_br n} hlen hxs hH hR hbr => ?_⟩
   have hpow3 : n + 1 ≤ (n + 1) ^ 3 := Nat.le_self_pow (by decide) (n + 1)
   have hTsz : (imp H R).size ≤ 22 * n + 5 := by simp only [Proposition.size]; omega
   obtain ⟨Lor, hLor, hmOr, hszOr⟩ := frege_res_orList_elim_pow3 (xs := xs) (n := n)
     (k₁ := 400) (k₂ := 500) hlen (by nlinarith) (by omega) hbr
   let Mf := 12 * n + 10
-  obtain ⟨Lfl, hLfl, hmFl, hszFl⟩ := hCfl Γ ![orList xs, H, R] Mf
-    (forall_fin3_le (by dsimp only [Mf]; omega) (by dsimp only [Mf]; omega)
+  obtain ⟨Lfl, hLfl, hmFl, hszFl⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψfl hψfl ![orList xs, H, R]
+    (M := Mf) (forall_fin3_le (by dsimp only [Mf]; omega) (by dsimp only [Mf]; omega)
       (by dsimp only [Mf]; omega))
   have hmFl' : imp (imp (orList xs) (imp H R)) (imp H (imp (orList xs) R)) ∈ Lfl := hmFl
-  obtain ⟨L, hL, hm, hsz⟩ := Frege.mp_proofSize_le hLor hmOr hLfl hmFl'
+  obtain ⟨L, hL, hm, hsz⟩ :=
+    Frege.DerivesIn.dMp ⟨Lfl, hLfl, hmFl', le_rfl⟩ ⟨Lor, hLor, hmOr, le_rfl⟩
   refine ⟨L, hL, hm, ?_⟩
   have hFl1 : proofSize Lfl ≤ 15 * Cfl * (n + 1) ^ 3 :=
-    scale_mul_le hszFl (Nat.max_le.2 ⟨by omega, by dsimp only [Mf]; omega⟩)
+    scale_mul_le hszFl (by dsimp only [Mf]; omega)
   simp only [Proposition.size] at hsz
   have hring : (C_br + 400 + 500) * (n + 1) ^ 3 + 15 * Cfl * (n + 1) ^ 3 + 100 * (n + 1) ^ 3 =
       (C_br + (15 * Cfl + 1000)) * (n + 1) ^ 3 := by ring
@@ -692,18 +700,18 @@ theorem exists_frege_resSameClause_transfer :
         imp (resSameClause pA qA pC qC)
           (imp (resClauseSatOf pA qA) (resClauseSatOf pC qC)) ∈ L ∧
         proofSize L ≤ C * (n + 1) ^ 3 := by
-  obtain ⟨Cae, hCae⟩ := Frege.exists_proof_andList_elim
   obtain ⟨Coi, hCoi⟩ := exists_frege_resClauseSat_intro
   obtain ⟨Cs1, hCs1⟩ := frege_schema_resClause_same
-  obtain ⟨Cs2, hCs2⟩ := Frege.schema_proofSize_le (k := 5)
-    (imp (imp (var 0) (var 1))
+  let ψs2 : Formula (Fin 5) :=
+    imp (imp (var 0) (var 1))
       (imp (imp (var 1) (imp (var 2) (var 3)))
-        (imp (imp (var 3) (var 4)) (imp (var 2) (imp (var 0) (var 4))))))
-    (fun σ => by
-      simp only [Proposition.eval_imp_bool, Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl)
+        (imp (imp (var 3) (var 4)) (imp (var 2) (imp (var 0) (var 4)))))
+  have hψs2 : ∀ σ : Fin 5 → Bool, ψs2.eval σ = true := fun σ => by
+    simp only [ψs2, Proposition.eval_imp_bool, Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl
+  let Cs2 := Frege.tautBound 5 ψs2.size
   obtain ⟨Cfl, hCfl⟩ := frege_res_orList_elim_flip_pow3
-  let C_branch : ℕ := 30 * (Cae + Coi + Cs1 + Cs2 + 30)
+  let C_branch : ℕ := 30 * (25 + Coi + 2 * Cs1 + Cs2 + 30)
   refine ⟨C_branch + Cfl, fun {n m s} Γ pA qA pC qC => ?_⟩
   let H := resSameClause pA qA pC qC
   let satC := resClauseSatOf pC qC
@@ -718,7 +726,8 @@ theorem exists_frege_resSameClause_transfer :
     (Proposition.and (var (qA i)) (Proposition.neg (var (.val i))))
   let itemC_i := Proposition.or (Proposition.and (var (pC i)) (var (.val i)))
     (Proposition.and (var (qC i)) (Proposition.neg (var (.val i))))
-  obtain ⟨L1, hL1, hm1, hsz1⟩ := hCae Γ condItems (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
+  obtain ⟨L1, hL1, hm1, hsz1⟩ := Frege.derivesIn_listConnective_mem false Γ condItems
+    (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
   obtain ⟨L2, hL2, hm2, hsz2⟩ := hCoi Γ pC qC i
   obtain ⟨L3, hL3, hm3, hsz3⟩ := hCs1 Γ ![var (pA i), var (qA i), var (pC i), var (qC i),
     var (.val i)] 1 (fun k => by fin_cases k <;> simp [Proposition.size])
@@ -727,44 +736,46 @@ theorem exists_frege_resSameClause_transfer :
   have hcond_sz : cond_i.size ≤ 10 := by simp only [cond_i, Proposition.size]; omega
   have hia_sz : itemA_i.size ≤ 12 := by simp only [itemA_i, Proposition.size]; omega
   have hic_sz : itemC_i.size ≤ 12 := by simp only [itemC_i, Proposition.size]; omega
-  obtain ⟨L4, hL4, hm4, hsz4⟩ := hCs2 Γ ![H, cond_i, itemA_i, itemC_i, satC] M
+  obtain ⟨L4, hL4, hm4, hsz4⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψs2 hψs2
+    ![H, cond_i, itemA_i, itemC_i, satC] (M := M)
     (forall_fin5_le (by dsimp only [M]; omega) (by dsimp only [M]; omega)
       (by dsimp only [M]; omega) (by dsimp only [M]; omega) (by dsimp only [M]; omega))
   have hm4' : imp (imp H cond_i)
       (imp (imp cond_i (imp itemA_i itemC_i))
         (imp (imp itemC_i satC) (imp itemA_i (imp H satC)))) ∈ L4 := hm4
-  obtain ⟨L, hL, hm, hsz⟩ := Frege.mp3_proofSize_le hL1 hm1 hL3 hm3' hL2 hm2 hL4 hm4'
+  obtain ⟨L, hL, hm, hsz⟩ := Frege.DerivesIn.dMp3 ⟨L4, hL4, hm4', le_rfl⟩
+    ⟨L1, hL1, hm1, le_rfl⟩ ⟨L3, hL3, hm3', le_rfl⟩ ⟨L2, hL2, hm2, le_rfl⟩
   refine ⟨L, hL, hm, ?_⟩
-  have h1 : proofSize L1 ≤ 12 * Cae * (n + 1) ^ 2 :=
+  have h1 : proofSize L1 ≤ 12 * 25 * (n + 1) ^ 2 :=
     scale_mul_sq_coef_le (by simpa [condItems] using hsz1) le_rfl (by change H.size + 1 ≤ _; omega)
-  have h3 : proofSize L3 ≤ Cs1 * (n + 1) ^ 2 :=
-    hsz3.trans (Nat.mul_le_mul_left _ (Nat.one_le_pow _ _ (by omega)))
-  have h4 : proofSize L4 ≤ 15 * Cs2 * (n + 1) ^ 2 :=
-    scale_mul_le hsz4 (Nat.max_le.2 ⟨by nlinarith, by dsimp only [M]; nlinarith⟩)
+  have h3 : proofSize L3 ≤ 2 * Cs1 * (n + 1) ^ 2 :=
+    scale_mul_le hsz3 (by nlinarith : 1 + 1 ≤ 2 * (n + 1) ^ 2)
+  have h4 : proofSize L4 ≤ 16 * Cs2 * (n + 1) ^ 2 :=
+    scale_mul_le hsz4 (by dsimp only [M]; nlinarith)
   simp only [Proposition.size] at hsz
-  have hsum : (12 * Cae + Coi + Cs1 + 15 * Cs2 + 250) * (n + 1) ^ 2 ≤
+  have hsum : (12 * 25 + Coi + 2 * Cs1 + 16 * Cs2 + 250) * (n + 1) ^ 2 ≤
       C_branch * (n + 1) ^ 2 := Nat.mul_le_mul_right _ (by dsimp only [C_branch]; omega)
-  have hring : 12 * Cae * (n + 1) ^ 2 + Coi * (n + 1) ^ 2 + Cs1 * (n + 1) ^ 2 +
-      15 * Cs2 * (n + 1) ^ 2 + 250 * (n + 1) ^ 2 =
-      (12 * Cae + Coi + Cs1 + 15 * Cs2 + 250) * (n + 1) ^ 2 := by ring
+  have hring : 12 * 25 * (n + 1) ^ 2 + Coi * (n + 1) ^ 2 + 2 * Cs1 * (n + 1) ^ 2 +
+      16 * Cs2 * (n + 1) ^ 2 + 250 * (n + 1) ^ 2 =
+      (12 * 25 + Coi + 2 * Cs1 + 16 * Cs2 + 250) * (n + 1) ^ 2 := by ring
   nlinarith
 
 private theorem res_pol_branch_size {n Cae Coi C3 C4 C5 s1 s2 s3 s4 s5 sP2 csz1 : ℕ}
     (h1 : s1 ≤ Cae * (n + 1) * (csz1 + 1)) (hc1 : csz1 ≤ 18 * n + 3)
-    (h2 : s2 ≤ Coi * (n + 1) ^ 2) (h3 : s3 ≤ C3 * max 1 1)
-    (h4 : s4 ≤ C4 * max 1 (18 * n + 20)) (h5 : s5 ≤ C5 * max 1 (18 * n + 20))
+    (h2 : s2 ≤ Coi * (n + 1) ^ 2) (h3 : s3 ≤ C3 * (1 + 1))
+    (h4 : s4 ≤ C4 * (18 * n + 20 + 1)) (h5 : s5 ≤ C5 * (18 * n + 20 + 1))
     (hp : sP2 ≤ s1 + s2 + s3 + s4 + s5 + 400 * (n + 1) ^ 2) :
-    sP2 ≤ (20 * Cae + Coi + C3 + 20 * C4 + 20 * C5 + 400) * (n + 1) ^ 2 := by
+    sP2 ≤ (20 * Cae + Coi + 2 * C3 + 22 * C4 + 22 * C5 + 400) * (n + 1) ^ 2 := by
   have h1sq : 1 ≤ (n + 1) ^ 2 := Nat.one_le_pow _ _ (by omega)
   have hnsq : n + 1 ≤ (n + 1) ^ 2 := Nat.le_self_pow (by decide) (n + 1)
-  have hM : max 1 (18 * n + 20) ≤ 20 * (n + 1) ^ 2 := Nat.max_le.2 ⟨by omega, by omega⟩
+  have hM : 18 * n + 20 + 1 ≤ 22 * (n + 1) ^ 2 := by omega
   have hL1 := scale_mul_sq_coef_le h1 le_rfl (by omega : csz1 + 1 ≤ 20 * (n + 1))
-  have hL3 : s3 ≤ C3 * (n + 1) ^ 2 := h3.trans (Nat.mul_le_mul_left _ h1sq)
+  have hL3 : s3 ≤ 2 * C3 * (n + 1) ^ 2 := scale_mul_le h3 (by omega : 1 + 1 ≤ 2 * (n + 1) ^ 2)
   have hL4 := scale_mul_le h4 hM
   have hL5 := scale_mul_le h5 hM
-  have hring : 20 * Cae * (n + 1) ^ 2 + Coi * (n + 1) ^ 2 + C3 * (n + 1) ^ 2 +
-      20 * C4 * (n + 1) ^ 2 + 20 * C5 * (n + 1) ^ 2 + 400 * (n + 1) ^ 2 =
-      (20 * Cae + Coi + C3 + 20 * C4 + 20 * C5 + 400) * (n + 1) ^ 2 := by ring
+  have hring : 20 * Cae * (n + 1) ^ 2 + Coi * (n + 1) ^ 2 + 2 * C3 * (n + 1) ^ 2 +
+      22 * C4 * (n + 1) ^ 2 + 22 * C5 * (n + 1) ^ 2 + 400 * (n + 1) ^ 2 =
+      (20 * Cae + Coi + 2 * C3 + 22 * C4 + 22 * C5 + 400) * (n + 1) ^ 2 := by ring
   omega
 
 private theorem exists_frege_resIsResolventOf_conj :
@@ -780,9 +791,9 @@ private theorem exists_frege_resIsResolventOf_conj :
               (Proposition.and (imp (var (pB i)) (var (pC i))) (imp (var (qB i)) (var (qC i))))) ∈
           L ∧
         proofSize L ≤ C * (n + 1) * ((resIsResolventOf pA qA pB qB pC qC v).size + 1) := by
-  obtain ⟨Cae, hCae⟩ := Frege.exists_proof_andList_elim
-  refine ⟨Cae, fun {n m s} Γ pA qA pB qB pC qC v i => ?_⟩
-  obtain ⟨L, hL, hm, hsz⟩ := hCae Γ _ (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
+  refine ⟨25, fun {n m s} Γ pA qA pB qB pC qC v i => ?_⟩
+  obtain ⟨L, hL, hm, hsz⟩ :=
+    Frege.derivesIn_listConnective_mem false Γ _ (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
   exact ⟨L, hL, hm,
     by simpa only [List.length_map, List.length_finRange, resIsResolventOf] using hsz⟩
 
@@ -803,39 +814,42 @@ theorem exists_frege_resIsResolventOf_pol_pivot (pol : Bool) :
         proofSize L ≤ C * (n + 1) ^ 2 := by
   obtain ⟨Cae, hCae⟩ := exists_frege_resIsResolventOf_conj
   obtain ⟨Coi, hCoi⟩ := exists_frege_resClauseSat_intro
-  obtain ⟨CpolV, hCpolV⟩ := Frege.schema_proofSize_le (k := 5)
-    (match pol with
+  let ψpolV : Formula (Fin 5) := match pol with
     | true => imp (imp (var 0) (var 2)) (imp (var 4)
         (imp (.or (.and (var 0) (var 4)) (.and (var 1) (Proposition.neg (var 4))))
           (.or (.and (var 2) (var 4)) (.and (var 3) (Proposition.neg (var 4))))))
     | false => imp (imp (var 1) (var 3)) (imp (Proposition.neg (var 4))
         (imp (.or (.and (var 0) (var 4)) (.and (var 1) (Proposition.neg (var 4))))
-          (.or (.and (var 2) (var 4)) (.and (var 3) (Proposition.neg (var 4)))))))
-    (fun σ => by
-      cases pol <;>
-        simp only [Proposition.neg, Proposition.eval_imp_bool, Proposition.eval_and_bool,
-          Proposition.eval_or_bool, Proposition.eval_atom_bool, Proposition.eval_bot_bool] <;>
-        cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl)
-  obtain ⟨CcV, hCcV⟩ := Frege.schema_proofSize_le (k := 6)
-    (match pol with
+          (.or (.and (var 2) (var 4)) (.and (var 3) (Proposition.neg (var 4))))))
+  have hψpolV : ∀ σ : Fin 5 → Bool, ψpolV.eval σ = true := fun σ => by
+    dsimp only [ψpolV]
+    cases pol <;>
+      simp only [Proposition.neg, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+        Proposition.eval_or_bool, Proposition.eval_atom_bool, Proposition.eval_bot_bool] <;>
+      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl
+  let CpolV := Frege.tautBound 5 ψpolV.size
+  let ψcV : Formula (Fin 6) := match pol with
     | true => imp (imp (var 0) (.and (var 1) (var 2)))
         (imp (imp (var 2) (imp (var 3) (imp (var 4) (var 5))))
           (imp (var 4) (imp (var 3) (imp (var 0) (var 5)))))
     | false => imp (imp (var 0) (.and (var 1) (var 2)))
         (imp (imp (var 1) (imp (var 3) (imp (var 4) (var 5))))
-          (imp (var 4) (imp (var 3) (imp (var 0) (var 5))))))
-    (fun σ => by
-      cases pol <;>
-        simp only [Proposition.eval_imp_bool, Proposition.eval_and_bool,
-          Proposition.eval_atom_bool] <;>
-        cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> cases σ 5 <;> rfl)
-  obtain ⟨Clift2, hClift2⟩ := Frege.schema_proofSize_le (k := 5)
-    (imp (imp (var 0) (imp (var 1) (imp (var 2) (var 3))))
-      (imp (imp (var 3) (var 4)) (imp (var 0) (imp (var 1) (imp (var 2) (var 4))))))
-    (fun σ => by
-      simp only [Proposition.eval_imp_bool, Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl)
-  refine ⟨20 * Cae + Coi + CpolV + 20 * CcV + 20 * Clift2 + 400,
+          (imp (var 4) (imp (var 3) (imp (var 0) (var 5)))))
+  have hψcV : ∀ σ : Fin 6 → Bool, ψcV.eval σ = true := fun σ => by
+    dsimp only [ψcV]
+    cases pol <;>
+      simp only [Proposition.eval_imp_bool, Proposition.eval_and_bool,
+        Proposition.eval_atom_bool] <;>
+      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> cases σ 5 <;> rfl
+  let CcV := Frege.tautBound 6 ψcV.size
+  let ψlift2 : Formula (Fin 5) :=
+    imp (imp (var 0) (imp (var 1) (imp (var 2) (var 3))))
+      (imp (imp (var 3) (var 4)) (imp (var 0) (imp (var 1) (imp (var 2) (var 4)))))
+  have hψlift2 : ∀ σ : Fin 5 → Bool, ψlift2.eval σ = true := fun σ => by
+    simp only [ψlift2, Proposition.eval_imp_bool, Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl
+  let Clift2 := Frege.tautBound 5 ψlift2.size
+  refine ⟨20 * Cae + Coi + 2 * CpolV + 22 * CcV + 22 * Clift2 + 400,
     fun {n m s} Γ pA qA pB qB pC qC v => ?_⟩
   let pS := match pol with | true => pB | false => pA
   let qS := match pol with | true => qB | false => qA
@@ -858,25 +872,29 @@ theorem exists_frege_resIsResolventOf_pol_pivot (pol : Bool) :
   obtain ⟨L1, hL1, hm1, hsz1⟩ := hCae Γ pA qA pB qB pC qC v v
   simp only [↓reduceIte] at hm1
   obtain ⟨L2, hL2, hm2, hsz2⟩ := hCoi Γ pC qC v
-  obtain ⟨L3, hL3, hm3, hsz3⟩ := hCpolV Γ
-    ![var (pS v), var (qS v), var (pC v), var (qC v), var (.val v)] 1
+  obtain ⟨L3, hL3, hm3, hsz3⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψpolV hψpolV
+    ![var (pS v), var (qS v), var (pC v), var (qC v), var (.val v)] (M := 1)
     (forall_fin5_le le_rfl le_rfl le_rfl le_rfl le_rfl)
   have hm3' : imp sideImp (imp pivLit (imp itemS itemC)) ∈ L3 := by cases pol <;> exact hm3
   let M := 18 * n + 20
-  obtain ⟨L4, hL4, hm4, hsz4⟩ := hCcV Γ ![H, cQ, cP, pivLit, itemS, itemC] M
+  obtain ⟨L4, hL4, hm4, hsz4⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψcV hψcV
+    ![H, cQ, cP, pivLit, itemS, itemC] (M := M)
     (forall_fin6_le (by dsimp only [M]; omega) (by simp only [cQ, Proposition.size, M]; omega)
       (by simp only [cP, Proposition.size, M]; omega) (by dsimp only [M]; omega)
       (by dsimp only [M]; omega) (by dsimp only [M]; omega))
   have hm4' : imp (imp H (.and cQ cP))
       (imp (imp sideImp (imp pivLit (imp itemS itemC)))
         (imp itemS (imp pivLit (imp H itemC)))) ∈ L4 := by cases pol <;> exact hm4
-  obtain ⟨L5, hL5, hm5, hsz5⟩ := hClift2 Γ ![itemS, pivLit, H, itemC, satC] M
+  obtain ⟨L5, hL5, hm5, hsz5⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψlift2 hψlift2
+    ![itemS, pivLit, H, itemC, satC] (M := M)
     (forall_fin5_le (by dsimp only [M]; omega) (by dsimp only [M]; omega)
       (by dsimp only [M]; omega) (by dsimp only [M]; omega) (by dsimp only [M]; omega))
   have hm5' : imp (imp itemS (imp pivLit (imp H itemC)))
       (imp (imp itemC satC) (imp itemS (imp pivLit (imp H satC)))) ∈ L5 := hm5
-  obtain ⟨P1, hP1, hmP1, hszP1⟩ := Frege.mp2_proofSize_le hL1 hm1 hL3 hm3' hL4 hm4'
-  obtain ⟨P2, hP2, hmP2, hszP2⟩ := Frege.mp2_proofSize_le hP1 hmP1 hL2 hm2 hL5 hm5'
+  obtain ⟨P1, hP1, hmP1, hszP1⟩ :=
+    Frege.DerivesIn.dMp2 ⟨L4, hL4, hm4', le_rfl⟩ ⟨L1, hL1, hm1, le_rfl⟩ ⟨L3, hL3, hm3', le_rfl⟩
+  obtain ⟨P2, hP2, hmP2, hszP2⟩ :=
+    Frege.DerivesIn.dMp2 ⟨L5, hL5, hm5', le_rfl⟩ ⟨P1, hP1, hmP1, le_rfl⟩ ⟨L2, hL2, hm2, le_rfl⟩
   refine ⟨P2, hP2, by cases pol <;> exact hmP2,
     res_pol_branch_size hsz1 hHsz hsz2 hsz3 hsz4 hsz5 ?_⟩
   have hside_sz : sideImp.size ≤ 3 := by cases pol <;> simp [sideImp, cP, cQ, Proposition.size]
@@ -903,26 +921,28 @@ theorem exists_frege_resIsResolventOf_pol_nonpivot (pol : Bool) :
   obtain ⟨Cae, hCae⟩ := exists_frege_resIsResolventOf_conj
   obtain ⟨Coi, hCoi⟩ := exists_frege_resClauseSat_intro
   obtain ⟨Csame, hCsame⟩ := frege_schema_resClause_same
-  obtain ⟨CcSide, hCcSide⟩ := Frege.schema_proofSize_le (k := 5)
-    (match pol with
+  let ψcSide : Formula (Fin 5) := match pol with
     | true =>
       imp (imp (var 0) (.and (var 1) (var 2)))
         (imp (imp (var 2) (imp (var 3) (var 4))) (imp (var 3) (imp (var 0) (var 4))))
     | false =>
       imp (imp (var 0) (.and (var 1) (var 2)))
-        (imp (imp (var 1) (imp (var 3) (var 4))) (imp (var 3) (imp (var 0) (var 4)))))
-    (fun σ => by
-      cases pol <;>
-        simp only [Proposition.eval_imp_bool, Proposition.eval_and_bool,
-          Proposition.eval_atom_bool] <;>
-        cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl)
-  obtain ⟨Clift, hClift⟩ := Frege.schema_proofSize_le (k := 5)
-    (imp (imp (var 2) (imp (var 1) (var 3)))
-      (imp (imp (var 3) (var 4)) (imp (var 2) (imp (var 0) (imp (var 1) (var 4))))))
-    (fun σ => by
-      simp only [Proposition.eval_imp_bool, Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl)
-  refine ⟨20 * Cae + Coi + Csame + 20 * CcSide + 20 * Clift + 400,
+        (imp (imp (var 1) (imp (var 3) (var 4))) (imp (var 3) (imp (var 0) (var 4))))
+  have hψcSide : ∀ σ : Fin 5 → Bool, ψcSide.eval σ = true := fun σ => by
+    dsimp only [ψcSide]
+    cases pol <;>
+      simp only [Proposition.eval_imp_bool, Proposition.eval_and_bool,
+        Proposition.eval_atom_bool] <;>
+      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl
+  let CcSide := Frege.tautBound 5 ψcSide.size
+  let ψlift : Formula (Fin 5) :=
+    imp (imp (var 2) (imp (var 1) (var 3)))
+      (imp (imp (var 3) (var 4)) (imp (var 2) (imp (var 0) (imp (var 1) (var 4)))))
+  have hψlift : ∀ σ : Fin 5 → Bool, ψlift.eval σ = true := fun σ => by
+    simp only [ψlift, Proposition.eval_imp_bool, Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl
+  let Clift := Frege.tautBound 5 ψlift.size
+  refine ⟨20 * Cae + Coi + 2 * Csame + 22 * CcSide + 22 * Clift + 400,
     fun {n m s} Γ pA qA pB qB pC qC v i hiv => ?_⟩
   let pS := match pol with | true => pB | false => pA
   let qS := match pol with | true => qB | false => qA
@@ -952,18 +972,22 @@ theorem exists_frege_resIsResolventOf_pol_nonpivot (pol : Bool) :
     (forall_fin5_le le_rfl le_rfl le_rfl le_rfl le_rfl)
   have hm3' : imp cS (imp itemS itemC) ∈ L3 := by cases pol <;> exact hm3
   let M := 18 * n + 20
-  obtain ⟨L4, hL4, hm4, hsz4⟩ := hCcSide Γ ![H, cA, cB, itemS, itemC] M
+  obtain ⟨L4, hL4, hm4, hsz4⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψcSide hψcSide
+    ![H, cA, cB, itemS, itemC] (M := M)
     (forall_fin5_le (by dsimp only [M]; omega) (by dsimp only [M]; omega)
       (by dsimp only [M]; omega) (by dsimp only [M]; omega) (by dsimp only [M]; omega))
   have hm4' : imp (imp H (.and cA cB))
       (imp (imp cS (imp itemS itemC)) (imp itemS (imp H itemC))) ∈ L4 := by cases pol <;> exact hm4
-  obtain ⟨L5, hL5, hm5, hsz5⟩ := hClift Γ ![pivLit, H, itemS, itemC, satC] M
+  obtain ⟨L5, hL5, hm5, hsz5⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψlift hψlift
+    ![pivLit, H, itemS, itemC, satC] (M := M)
     (forall_fin5_le (by dsimp only [M]; omega) (by dsimp only [M]; omega)
       (by dsimp only [M]; omega) (by dsimp only [M]; omega) (by dsimp only [M]; omega))
   have hm5' : imp (imp itemS (imp H itemC))
       (imp (imp itemC satC) (imp itemS (imp pivLit (imp H satC)))) ∈ L5 := hm5
-  obtain ⟨P1, hP1, hmP1, hszP1⟩ := Frege.mp2_proofSize_le hL1 hm1 hL3 hm3' hL4 hm4'
-  obtain ⟨P2, hP2, hmP2, hszP2⟩ := Frege.mp2_proofSize_le hP1 hmP1 hL2 hm2 hL5 hm5'
+  obtain ⟨P1, hP1, hmP1, hszP1⟩ :=
+    Frege.DerivesIn.dMp2 ⟨L4, hL4, hm4', le_rfl⟩ ⟨L1, hL1, hm1, le_rfl⟩ ⟨L3, hL3, hm3', le_rfl⟩
+  obtain ⟨P2, hP2, hmP2, hszP2⟩ :=
+    Frege.DerivesIn.dMp2 ⟨L5, hL5, hm5', le_rfl⟩ ⟨P1, hP1, hmP1, le_rfl⟩ ⟨L2, hL2, hm2, le_rfl⟩
   refine ⟨P2, hP2, by cases pol <;> exact hmP2,
     res_pol_branch_size hsz1 hHsz hsz2 hsz3 hsz4 hsz5 ?_⟩
   have hcS_sz : cS.size ≤ 10 := by cases pol <;> assumption
@@ -1037,14 +1061,15 @@ theorem exists_frege_resIsResolventOf_transfer :
         proofSize L ≤ C * (n + 1) ^ 3 := by
   obtain ⟨Cpos, hCpos⟩ := exists_frege_resIsResolventOf_pol true
   obtain ⟨Cneg, hCneg⟩ := exists_frege_resIsResolventOf_pol false
-  obtain ⟨Cmerge, hCmerge⟩ := Frege.schema_proofSize_le (k := 5)
-    (imp (imp (var 3) (imp (var 0) (imp (var 1) (var 4))))
+  let ψmerge : Formula (Fin 5) :=
+    imp (imp (var 3) (imp (var 0) (imp (var 1) (var 4))))
       (imp (imp (var 2) (imp (Proposition.neg (var 0)) (imp (var 1) (var 4))))
-        (imp (var 1) (imp (var 2) (imp (var 3) (var 4))))))
-    (fun σ => by
-      simp only [Proposition.neg, Proposition.eval_imp_bool, Proposition.eval_atom_bool,
-        Proposition.eval_bot_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl)
+        (imp (var 1) (imp (var 2) (imp (var 3) (var 4)))))
+  have hψmerge : ∀ σ : Fin 5 → Bool, ψmerge.eval σ = true := fun σ => by
+    simp only [ψmerge, Proposition.neg, Proposition.eval_imp_bool, Proposition.eval_atom_bool,
+      Proposition.eval_bot_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl
+  let Cmerge := Frege.tautBound 5 ψmerge.size
   refine ⟨Cpos + Cneg + 25 * Cmerge + 500, fun {n m s} Γ pA qA pB qB pC qC v => ?_⟩
   let H := resIsResolventOf pA qA pB qB pC qC v
   let satA := resClauseSatOf pA qA
@@ -1057,17 +1082,20 @@ theorem exists_frege_resIsResolventOf_transfer :
   obtain ⟨Lpos, hLpos, hmPos, hszPos⟩ := hCpos Γ pA qA pB qB pC qC v
   obtain ⟨Lneg, hLneg, hmNeg, hszNeg⟩ := hCneg Γ pA qA pB qB pC qC v
   let Mm := 18 * n + 10
-  obtain ⟨Lm, hLm, hmm, hszm⟩ := hCmerge Γ ![var (.val v), H, satA, satB, satC] Mm
+  obtain ⟨Lm, hLm, hmm, hszm⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψmerge hψmerge
+    ![var (.val v), H, satA, satB, satC] (M := Mm)
     (forall_fin5_le (by simp only [Proposition.size, Mm]; omega) (by dsimp only [Mm]; omega)
       (by dsimp only [Mm]; omega) (by dsimp only [Mm]; omega) (by dsimp only [Mm]; omega))
   have hmm' : imp (imp satB (imp (var (.val v)) (imp H satC)))
       (imp (imp satA (imp (Proposition.neg (var (.val v))) (imp H satC)))
         (imp H (imp satA (imp satB satC)))) ∈ Lm := hmm
-  obtain ⟨L, hL, hm, hsz⟩ := Frege.mp2_proofSize_le hLpos hmPos hLneg hmNeg hLm hmm'
+  obtain ⟨L, hL, hm, hsz⟩ :=
+    Frege.DerivesIn.dMp2 ⟨Lm, hLm, hmm', le_rfl⟩ ⟨Lpos, hLpos, hmPos, le_rfl⟩
+      ⟨Lneg, hLneg, hmNeg, le_rfl⟩
   refine ⟨L, hL, hm, ?_⟩
   have hpow3 : n + 1 ≤ (n + 1) ^ 3 := Nat.le_self_pow (by decide) (n + 1)
   have hM_le : proofSize Lm ≤ 25 * Cmerge * (n + 1) ^ 3 :=
-    scale_mul_le hszm (Nat.max_le.2 ⟨by omega, by dsimp only [Mm]; omega⟩)
+    scale_mul_le hszm (by dsimp only [Mm]; omega)
   simp only [Proposition.size] at hsz
   rcases hszs with ⟨hHsz, hAsz, hBsz, hCsz⟩
   dsimp only [H, satA, satB, satC] at hsz hHsz hAsz hBsz hCsz
@@ -1083,21 +1111,23 @@ theorem exists_frege_resEmptyLine_contra :
         imp (resEmptyLineFormula t)
           (imp (resClauseSatOf (.posLine t) (.negLine t)) ⊥) ∈ L ∧
         proofSize L ≤ C * (n + 1) ^ 3 := by
-  obtain ⟨Cae, hCae⟩ := Frege.exists_proof_andList_elim
-  obtain ⟨Ce1, hCe1⟩ := Frege.schema_proofSize_le (k := 3)
-    (imp (.and (Proposition.neg (var 0)) (Proposition.neg (var 1)))
-      (imp (.or (.and (var 0) (var 2)) (.and (var 1) (Proposition.neg (var 2)))) ⊥))
-    (fun σ => by
-      simp only [Proposition.neg, Proposition.eval_imp_bool, Proposition.eval_and_bool,
-        Proposition.eval_or_bool, Proposition.eval_atom_bool, Proposition.eval_bot_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl)
-  obtain ⟨Ce2, hCe2⟩ := Frege.schema_proofSize_le (k := 3)
-    (imp (imp (var 0) (var 1)) (imp (imp (var 1) (imp (var 2) ⊥)) (imp (var 2) (imp (var 0) ⊥))))
-    (fun σ => by
-      simp only [Proposition.eval_imp_bool, Proposition.eval_atom_bool, Proposition.eval_bot_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl)
+  let ψe1 : Formula (Fin 3) :=
+    imp (.and (Proposition.neg (var 0)) (Proposition.neg (var 1)))
+      (imp (.or (.and (var 0) (var 2)) (.and (var 1) (Proposition.neg (var 2)))) ⊥)
+  have hψe1 : ∀ σ : Fin 3 → Bool, ψe1.eval σ = true := fun σ => by
+    simp only [ψe1, Proposition.neg, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+      Proposition.eval_or_bool, Proposition.eval_atom_bool, Proposition.eval_bot_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl
+  let Ce1 := Frege.tautBound 3 ψe1.size
+  let ψe2 : Formula (Fin 3) :=
+    imp (imp (var 0) (var 1)) (imp (imp (var 1) (imp (var 2) ⊥)) (imp (var 2) (imp (var 0) ⊥)))
+  have hψe2 : ∀ σ : Fin 3 → Bool, ψe2.eval σ = true := fun σ => by
+    simp only [ψe2, Proposition.eval_imp_bool, Proposition.eval_atom_bool,
+      Proposition.eval_bot_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl
+  let Ce2 := Frege.tautBound 3 ψe2.size
   obtain ⟨Cfl, hCfl⟩ := frege_res_orList_elim_flip_pow3
-  let C_br : ℕ := 30 * (Cae + Ce1 + Ce2 + 30)
+  let C_br : ℕ := 30 * (25 + 2 * Ce1 + Ce2 + 30)
   refine ⟨C_br + Cfl, fun {n m s} Γ t => ?_⟩
   let E := resEmptyLineFormula (n := n) (m := m) (s := s) t
   have hEsz : E.size ≤ 10 * n + 3 := size_resEmptyLineFormula_le t
@@ -1113,17 +1143,21 @@ theorem exists_frege_resEmptyLine_contra :
   let item_i : Formula (ResRFNVar n m s) :=
     Proposition.or (Proposition.and (var (.posLine t i)) (var (.val i)))
       (Proposition.and (var (.negLine t i)) (Proposition.neg (var (.val i))))
-  obtain ⟨L1, hL1, hm1, hsz1⟩ := hCae Γ condItems (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
-  obtain ⟨L2, hL2, hm2, hsz2⟩ := hCe1 Γ ![var (.posLine t i), var (.negLine t i), var (.val i)]
-    1 (forall_fin3_le le_rfl le_rfl le_rfl)
-  obtain ⟨L3, hL3, hm3, hsz3⟩ := hCe2 Γ ![E, cond_i, item_i] (12 * n + 15)
+  obtain ⟨L1, hL1, hm1, hsz1⟩ := Frege.derivesIn_listConnective_mem false Γ condItems
+    (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
+  obtain ⟨L2, hL2, hm2, hsz2⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψe1 hψe1
+    ![var (.posLine t i), var (.negLine t i), var (.val i)] (M := 1)
+    (forall_fin3_le le_rfl le_rfl le_rfl)
+  obtain ⟨L3, hL3, hm3, hsz3⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψe2 hψe2
+    ![E, cond_i, item_i] (M := 12 * n + 15)
     (forall_fin3_le (by omega) (by simp only [cond_i, Proposition.size]; omega)
       (by simp only [item_i, Proposition.size]; omega))
   have hm1' : imp E cond_i ∈ L1 := hm1
   have hm2' : imp cond_i (imp item_i ⊥) ∈ L2 := hm2
   have hm3' : imp (imp E cond_i) (imp (imp cond_i (imp item_i ⊥)) (imp item_i (imp E ⊥))) ∈
       L3 := hm3
-  obtain ⟨L, hL, hm, hsz⟩ := Frege.mp2_proofSize_le hL1 hm1' hL2 hm2' hL3 hm3'
+  obtain ⟨L, hL, hm, hsz⟩ :=
+    Frege.DerivesIn.dMp2 ⟨L3, hL3, hm3', le_rfl⟩ ⟨L1, hL1, hm1', le_rfl⟩ ⟨L2, hL2, hm2', le_rfl⟩
   refine ⟨L, hL, hm, ?_⟩
   simp only [Proposition.size, cond_i, item_i] at hsz
   have h1sq : 1 ≤ (n + 1) ^ 2 := Nat.one_le_pow _ _ (by omega)
@@ -1132,8 +1166,8 @@ theorem exists_frege_resEmptyLine_contra :
     (c₄ := 200) (B := (n + 1) ^ 2) (by omega)
     (scale_mul_sq_coef_le (by simpa [condItems] using hsz1) le_rfl
       (by change E.size + 1 ≤ 12 * (n + 1); omega))
-    (hsz2.trans (Nat.mul_le_mul_left _ h1sq))
-    (scale_mul_le (c := 15) (B := (n + 1) ^ 2) hsz3 (Nat.max_le.2 ⟨by omega, by omega⟩))
+    (scale_mul_le hsz2 (by omega : 1 + 1 ≤ 2 * (n + 1) ^ 2))
+    (scale_mul_le (c := 16) (B := (n + 1) ^ 2) hsz3 (by omega))
     (by dsimp only [C_br]; omega)
 
 /-! ### Fresh extension basis `resExtBase` and polynomial-size `EF` proof of `RFN(Res)` -/
@@ -1242,23 +1276,24 @@ theorem exists_frege_resStep_left :
             (.posInit j) (.negInit j) (.posLine t) (.negLine t)))
           (imp (var .extValid) (imp (var .extSat) (var (.extLine t)))) ∈ L ∧
         proofSize L ≤ C * (n + m + s + 1) ^ 7 := by
-  obtain ⟨Cae, hCae⟩ := Frege.exists_proof_andList_elim
   obtain ⟨Csame, hCsame⟩ := exists_frege_resSameClause_transfer
-  obtain ⟨Cinit, hCinit⟩ := Frege.schema_proofSize_le (k := 5)
-    (imp (Formula.iff (var 0) (var 1)) (imp (imp (var 1) (var 2))
-      (imp (imp (var 3) (imp (var 2) (var 4))) (imp (var 3) (imp (var 0) (var 4))))))
-    (fun σ => by
-      simp only [Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
-        Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl)
-  obtain ⟨Cwrap1, hCwrap1⟩ := Frege.schema_proofSize_le (k := 5)
-    (imp (imp (var 0) (imp (var 1) (var 2)))
-      (imp (Formula.iff (var 3) (var 2)) (imp (var 0) (imp (var 4) (imp (var 1) (var 3))))))
-    (fun σ => by
-      simp only [Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
-        Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl)
-  let C_b : ℕ := 20 * (Cae + Csame + Cinit + Cwrap1 + 100)
+  let ψinit : Formula (Fin 5) :=
+    imp (Formula.iff (var 0) (var 1)) (imp (imp (var 1) (var 2))
+      (imp (imp (var 3) (imp (var 2) (var 4))) (imp (var 3) (imp (var 0) (var 4)))))
+  have hψinit : ∀ σ : Fin 5 → Bool, ψinit.eval σ = true := fun σ => by
+    simp only [ψinit, Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+      Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl
+  let Cinit := Frege.tautBound 5 ψinit.size
+  let ψwrap1 : Formula (Fin 5) :=
+    imp (imp (var 0) (imp (var 1) (var 2)))
+      (imp (Formula.iff (var 3) (var 2)) (imp (var 0) (imp (var 4) (imp (var 1) (var 3)))))
+  have hψwrap1 : ∀ σ : Fin 5 → Bool, ψwrap1.eval σ = true := fun σ => by
+    simp only [ψwrap1, Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+      Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl
+  let Cwrap1 := Frege.tautBound 5 ψwrap1.size
+  let C_b : ℕ := 20 * (25 + Csame + Cinit + Cwrap1 + 100)
   refine ⟨C_b + 800, fun {n m s} hs t Γ hExtΓ => ?_⟩
   let N := n + m + s + 1
   have hN1 : 1 ≤ N := by dsimp only [N]; omega
@@ -1280,7 +1315,8 @@ theorem exists_frege_resStep_left :
     (.negLine t)
   let satJ := resClauseSatOf (n := n) (m := m) (s := s) (.posInit j) (.negInit j)
   let satT := resClauseSatOf (n := n) (m := m) (s := s) (.posLine t) (.negLine t)
-  obtain ⟨L1, hL1, hm1, hsz1⟩ := hCae Γ cnfItems (List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩)
+  obtain ⟨L1, hL1, hm1, hsz1⟩ := Frege.derivesIn_listConnective_mem false Γ cnfItems
+    (List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩)
   have hm1' : imp (resCnfSatFormula n m s) satJ ∈ L1 := hm1
   obtain ⟨L2, hL2, hm2, hsz2⟩ := hCsame Γ (.posInit j) (.negInit j) (.posLine t) (.negLine t)
   let Mi := 15 * N ^ 2
@@ -1296,27 +1332,29 @@ theorem exists_frege_resStep_left :
     have h14 : 14 * (m + 1) * (n + 1) ≤ 14 * N ^ 2 := by
       rw [mul_assoc]; exact Nat.mul_le_mul_left 14 hmnN2
     dsimp only [Mi]; omega
-  obtain ⟨L3, hL3, hm3, hsz3⟩ := hCinit Γ ![var .extSat, resCnfSatFormula n m s, satJ, H, satT] Mi
+  obtain ⟨L3, hL3, hm3, hsz3⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψinit hψinit
+    ![var .extSat, resCnfSatFormula n m s, satJ, H, satT] (M := Mi)
     (forall_fin5_le (by simp only [Proposition.size, Mi]; omega) (by omega)
       (by dsimp only [satJ, Mi]; omega) (by dsimp only [H, Mi]; omega)
       (by dsimp only [satT, Mi]; omega))
   have hm3' : imp (Formula.iff (var .extSat) (resCnfSatFormula n m s))
       (imp (imp (resCnfSatFormula n m s) satJ)
         (imp (imp H (imp satJ satT)) (imp H (imp (var .extSat) satT)))) ∈ L3 := hm3
-  obtain ⟨L4, hL4, hm4, hsz4⟩ := hCwrap1 Γ ![H, var .extSat, satT, var (.extLine t), var .extValid]
-    Mi (forall_fin5_le (by dsimp only [H, Mi]; omega) (by simp only [Proposition.size, Mi]; omega)
+  obtain ⟨L4, hL4, hm4, hsz4⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψwrap1 hψwrap1
+    ![H, var .extSat, satT, var (.extLine t), var .extValid] (M := Mi)
+    (forall_fin5_le (by dsimp only [H, Mi]; omega) (by simp only [Proposition.size, Mi]; omega)
       (by dsimp only [satT, Mi]; omega) (by simp only [Proposition.size, Mi]; omega)
       (by simp only [Proposition.size, Mi]; omega))
   have hm4' : imp (imp H (imp (var .extSat) satT))
       (imp (Formula.iff (var (.extLine t)) satT) (imp H invT)) ∈ L4 := hm4
-  obtain ⟨P1, hP1, hmP1, hszP1⟩ := Frege.mp3_proofSize_le
-    (Frege.IsProof.nil.hyp hExtSat_mem) List.mem_cons_self hL1 hm1' hL2 hm2 hL3 hm3'
-  obtain ⟨P2, hP2, hmP2, hszP2⟩ := Frege.mp2_proofSize_le
-    hP1 hmP1 (Frege.IsProof.nil.hyp hExtLine_mem) List.mem_cons_self hL4 hm4'
+  obtain ⟨P1, hP1, hmP1, hszP1⟩ := Frege.DerivesIn.dMp3 ⟨L3, hL3, hm3', le_rfl⟩
+    (Frege.DerivesIn.dHyp hExtSat_mem) ⟨L1, hL1, hm1', le_rfl⟩ ⟨L2, hL2, hm2, le_rfl⟩
+  obtain ⟨P2, hP2, hmP2, hszP2⟩ := Frege.DerivesIn.dMp2 ⟨L4, hL4, hm4', le_rfl⟩
+    ⟨P1, hP1, hmP1, le_rfl⟩ (Frege.DerivesIn.dHyp hExtLine_mem)
   refine ⟨P2, hP2, hmP2, ?_⟩
   have hN23 : N ^ 2 ≤ N ^ 3 := Nat.pow_le_pow_right hN1 (by omega)
   have h1N3 : 1 ≤ N ^ 3 := Nat.one_le_pow _ _ hN1
-  have h1 : proofSize L1 ≤ 15 * Cae * N ^ 3 := by
+  have h1 : proofSize L1 ≤ 15 * 25 * N ^ 3 := by
     simp only [cnfItems, List.length_map, List.length_finRange] at hsz1
     have ha : (m + 1) * ((resCnfSatFormula n m s).size + 1) ≤ 15 * N ^ 3 :=
       (Nat.mul_le_mul (by dsimp only [N]; omega : m + 1 ≤ N) hS_Mi).trans
@@ -1324,15 +1362,15 @@ theorem exists_frege_resStep_left :
     exact scale_mul_le (by rw [← mul_assoc]; exact hsz1) ha
   have h2 : proofSize L2 ≤ Csame * N ^ 3 :=
     hsz2.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by dsimp only [N]; omega) 3))
-  have hMi3 : max 1 Mi ≤ 15 * N ^ 3 :=
-    (by dsimp only [Mi]; omega : max 1 Mi ≤ 15 * N ^ 2).trans (Nat.mul_le_mul_left 15 hN23)
-  have h3 := scale_mul_le hsz3 hMi3
-  have h4 := scale_mul_le hsz4 hMi3
-  simp only [proofSize_cons, proofSize_nil, invT, Formula.size_iff, Proposition.size] at hszP1 hszP2
-  have htot : (15 * Cae + Csame + 15 * Cinit + 15 * Cwrap1 + 500) * N ^ 3 ≤ C_b * N ^ 3 :=
+  have hMi3 : Mi + 1 ≤ 16 * N ^ 3 :=
+    (by dsimp only [Mi]; omega : Mi + 1 ≤ 16 * N ^ 2).trans (Nat.mul_le_mul_left 16 hN23)
+  have h3 : proofSize L3 ≤ 16 * Cinit * N ^ 3 := scale_mul_le hsz3 hMi3
+  have h4 : proofSize L4 ≤ 16 * Cwrap1 * N ^ 3 := scale_mul_le hsz4 hMi3
+  simp only [invT, Formula.size_iff, Proposition.size] at hszP1 hszP2
+  have htot : (15 * 25 + Csame + 16 * Cinit + 16 * Cwrap1 + 500) * N ^ 3 ≤ C_b * N ^ 3 :=
     Nat.mul_le_mul_right _ (by dsimp only [C_b]; omega)
-  have hring : 15 * Cae * N ^ 3 + Csame * N ^ 3 + 15 * Cinit * N ^ 3 + 15 * Cwrap1 * N ^ 3 +
-      500 * N ^ 3 = (15 * Cae + Csame + 15 * Cinit + 15 * Cwrap1 + 500) * N ^ 3 := by ring
+  have hring : 15 * 25 * N ^ 3 + Csame * N ^ 3 + 16 * Cinit * N ^ 3 + 16 * Cwrap1 * N ^ 3 +
+      500 * N ^ 3 = (15 * 25 + Csame + 16 * Cinit + 16 * Cwrap1 + 500) * N ^ 3 := by ring
   dsimp only [satJ, satT, H, Mi] at hS_Mi hJ_sz hT_sz hH_sz hszP1 hszP2
   change proofSize P2 ≤ C_b * N ^ 3
   clear * - hszP1 hszP2 h1 h2 h3 h4 hS_Mi hJ_sz hT_sz hH_sz hnN2 hN23 h1N3 htot hring
@@ -1354,26 +1392,29 @@ theorem exists_frege_resStep_right_branch :
           (imp (var .extValid) (imp (var .extSat) (var (.extLine ⟨k, hk⟩)))) ∈ L ∧
         proofSize L ≤ C * (n + m + s + 1) ^ 3 := by
   obtain ⟨Cres, hCres⟩ := exists_frege_resIsResolventOf_transfer
-  obtain ⟨Cres1, hCres1⟩ := Frege.schema_proofSize_le (k := 5)
-    (imp (imp (var 0) (imp (var 1) (imp (var 2) (var 3))))
-      (imp (Formula.iff (var 4) (var 3)) (imp (var 0) (imp (var 1) (imp (var 2) (var 4))))))
-    (fun σ => by
-      simp only [Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
-        Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl)
+  let ψres1 : Formula (Fin 5) :=
+    imp (imp (var 0) (imp (var 1) (imp (var 2) (var 3))))
+      (imp (Formula.iff (var 4) (var 3)) (imp (var 0) (imp (var 1) (imp (var 2) (var 4)))))
+  have hψres1 : ∀ σ : Fin 5 → Bool, ψres1.eval σ = true := fun σ => by
+    simp only [ψres1, Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+      Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl
+  let Cres1 := Frege.tautBound 5 ψres1.size
   obtain ⟨Cswap, hCswap⟩ := frege_schema_rfn_swap
-  obtain ⟨Cres3, hCres3⟩ := Frege.schema_proofSize_le (k := 5)
-    (imp (imp (var 0) (imp (var 1) (imp (var 2) (var 3))))
-      (imp (var 0) (imp (imp (var 4) (var 1)) (imp (imp (var 4) (var 2)) (imp (var 4) (var 3))))))
-    (fun σ => by
-      simp only [Proposition.eval_imp_bool, Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl)
-  obtain ⟨Cres4, hCres4⟩ := Frege.schema_proofSize_le (k := 5)
-    (imp (imp (var 0) (imp (var 1) (imp (var 2) (var 3))))
-      (imp (imp (var 4) (var 1)) (imp (imp (var 4) (var 2)) (imp (var 0) (imp (var 4) (var 3))))))
-    (fun σ => by
-      simp only [Proposition.eval_imp_bool, Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl)
+  let ψres3 : Formula (Fin 5) :=
+    imp (imp (var 0) (imp (var 1) (imp (var 2) (var 3))))
+      (imp (var 0) (imp (imp (var 4) (var 1)) (imp (imp (var 4) (var 2)) (imp (var 4) (var 3)))))
+  have hψres3 : ∀ σ : Fin 5 → Bool, ψres3.eval σ = true := fun σ => by
+    simp only [ψres3, Proposition.eval_imp_bool, Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl
+  let Cres3 := Frege.tautBound 5 ψres3.size
+  let ψres4 : Formula (Fin 5) :=
+    imp (imp (var 0) (imp (var 1) (imp (var 2) (var 3))))
+      (imp (imp (var 4) (var 1)) (imp (imp (var 4) (var 2)) (imp (var 0) (imp (var 4) (var 3)))))
+  have hψres4 : ∀ σ : Fin 5 → Bool, ψres4.eval σ = true := fun σ => by
+    simp only [ψres4, Proposition.eval_imp_bool, Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl
+  let Cres4 := Frege.tautBound 5 ψres4.size
   let C_b : ℕ := Cres + 25 * (Cres1 + 2 * Cswap + Cres3 + 3 * Cres4 + 200) + 100
   refine ⟨C_b, fun {n m s} hs k hk a b v Γ hExtΓ hPrev => ?_⟩
   let N := n + m + s + 1
@@ -1397,7 +1438,8 @@ theorem exists_frege_resStep_right_branch :
   have hBM : satB.size ≤ Mr := (size_resClauseSatOf_le ..).trans (by dsimp only [Mr, N]; omega)
   have hTM : satT.size ≤ Mr := (size_resClauseSatOf_le ..).trans (by dsimp only [Mr, N]; omega)
   have h1M : (1 : ℕ) ≤ Mr := by dsimp only [Mr, N]; omega
-  obtain ⟨L2, hL2, hm2, hsz2⟩ := hCres1 Γ ![H, satA, satB, satT, var (.extLine t)] Mr
+  obtain ⟨L2, hL2, hm2, hsz2⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψres1 hψres1
+    ![H, satA, satB, satT, var (.extLine t)] (M := Mr)
     (forall_fin5_le hHM hAM hBM hTM h1M)
   have hm2' : imp (imp H (imp satA (imp satB satT)))
       (imp (Formula.iff (var (.extLine t)) satT)
@@ -1406,14 +1448,15 @@ theorem exists_frege_resStep_right_branch :
     Mr h1M h1M h1M hAM
   obtain ⟨L4, hL4, hm4, hsz4⟩ := hCswap Γ (var .extValid) (var .extSat) (var (.extLine b')) satB
     Mr h1M h1M h1M hBM
-  obtain ⟨L5, hL5, hm5, hsz5⟩ := hCres3 Γ ![H, satA, satB, var (.extLine t), var .extSat] Mr
+  obtain ⟨L5, hL5, hm5, hsz5⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψres3 hψres3
+    ![H, satA, satB, var (.extLine t), var .extSat] (M := Mr)
     (forall_fin5_le hHM hAM hBM h1M h1M)
   have hm5' : imp (imp H (imp satA (imp satB (var (.extLine t)))))
       (imp H (imp (imp (var .extSat) satA)
         (imp (imp (var .extSat) satB) (imp (var .extSat) (var (.extLine t)))))) ∈ L5 := hm5
-  obtain ⟨L6, hL6, hm6, hsz6⟩ := hCres4 Γ
+  obtain ⟨L6, hL6, hm6, hsz6⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψres4 hψres4
     ![H, imp (var .extSat) satA, imp (var .extSat) satB,
-      imp (var .extSat) (var (.extLine t)), var .extValid] (2 * Mr + 1)
+      imp (var .extSat) (var (.extLine t)), var .extValid] (M := 2 * Mr + 1)
     (forall_fin5_le (hHM.trans (by omega)) (by simp only [Proposition.size]; omega)
       (by simp only [Proposition.size]; omega) (by simp only [Proposition.size]; omega)
       (by simp only [Proposition.size]; omega))
@@ -1422,18 +1465,20 @@ theorem exists_frege_resStep_right_branch :
       (imp (imp (var .extValid) (imp (var .extSat) satA))
         (imp (imp (var .extValid) (imp (var .extSat) satB))
           (imp H (imp (var .extValid) (imp (var .extSat) (var (.extLine t))))))) ∈ L6 := hm6
-  obtain ⟨P1, hP1, hmP1, hszP1⟩ := Frege.mp2_proofSize_le hL1 hm1
-    (Frege.IsProof.nil.hyp (hExtLine t)) List.mem_cons_self hL2 hm2'
-  obtain ⟨P2, hP2, hmP2, hszP2⟩ := Frege.mp2_proofSize_le (Frege.IsProof.nil.hyp (hPrev a))
-    List.mem_cons_self (Frege.IsProof.nil.hyp (hExtLine a')) List.mem_cons_self hL3 hm3
-  obtain ⟨P3, hP3, hmP3, hszP3⟩ := Frege.mp2_proofSize_le (Frege.IsProof.nil.hyp (hPrev b))
-    List.mem_cons_self (Frege.IsProof.nil.hyp (hExtLine b')) List.mem_cons_self hL4 hm4
-  obtain ⟨P4, hP4, hmP4, hszP4⟩ := Frege.mp_proofSize_le hP1 hmP1 hL5 hm5'
-  obtain ⟨P5, hP5, hmP5, hszP5⟩ := Frege.mp3_proofSize_le hP4 hmP4 hP2 hmP2 hP3 hmP3 hL6 hm6'
+  obtain ⟨P1, hP1, hmP1, hszP1⟩ := Frege.DerivesIn.dMp2 ⟨L2, hL2, hm2', le_rfl⟩
+    ⟨L1, hL1, hm1, le_rfl⟩ (Frege.DerivesIn.dHyp (hExtLine t))
+  obtain ⟨P2, hP2, hmP2, hszP2⟩ := Frege.DerivesIn.dMp2 ⟨L3, hL3, hm3, le_rfl⟩
+    (Frege.DerivesIn.dHyp (hPrev a)) (Frege.DerivesIn.dHyp (hExtLine a'))
+  obtain ⟨P3, hP3, hmP3, hszP3⟩ := Frege.DerivesIn.dMp2 ⟨L4, hL4, hm4, le_rfl⟩
+    (Frege.DerivesIn.dHyp (hPrev b)) (Frege.DerivesIn.dHyp (hExtLine b'))
+  obtain ⟨P4, hP4, hmP4, hszP4⟩ :=
+    Frege.DerivesIn.dMp ⟨L5, hL5, hm5', le_rfl⟩ ⟨P1, hP1, hmP1, le_rfl⟩
+  obtain ⟨P5, hP5, hmP5, hszP5⟩ := Frege.DerivesIn.dMp3 ⟨L6, hL6, hm6', le_rfl⟩
+    ⟨P4, hP4, hmP4, le_rfl⟩ ⟨P2, hP2, hmP2, le_rfl⟩ ⟨P3, hP3, hmP3, le_rfl⟩
   refine ⟨P5, hP5, hmP5, ?_⟩
   have hN13 : N ≤ N ^ 3 := Nat.le_self_pow (by decide) N
-  have hMr1 : max 1 Mr ≤ 25 * N ^ 3 := Nat.max_le.2 ⟨by omega, by omega⟩
-  have hMr2 : max 1 (2 * Mr + 1) ≤ 75 * N ^ 3 := Nat.max_le.2 ⟨by omega, by omega⟩
+  have hMr1 : Mr + 1 ≤ 25 * N ^ 3 := by dsimp only [Mr]; omega
+  have hMr2 : 2 * Mr + 1 + 1 ≤ 75 * N ^ 3 := by dsimp only [Mr]; omega
   have h1 : proofSize L1 ≤ Cres * N ^ 3 :=
     hsz1.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) 3))
   have h2 := scale_mul_le hsz2 hMr1
@@ -1446,7 +1491,7 @@ theorem exists_frege_resStep_right_branch :
       25 * Cres3 * N ^ 3 + 75 * Cres4 * N ^ 3 + 5000 * N ^ 3 ≤ C_b * N ^ 3 := by
     calc _ = (Cres + 25 * (Cres1 + 2 * Cswap + Cres3 + 3 * Cres4 + 200)) * N ^ 3 := by ring
       _ ≤ C_b * N ^ 3 := Nat.mul_le_mul_right _ (Nat.le_add_right _ 100)
-  simp only [proofSize_cons, proofSize_nil, Formula.size_iff, Proposition.size]
+  simp only [Formula.size_iff, Proposition.size]
     at hszP1 hszP2 hszP3 hszP4 hszP5
   dsimp only [satA, satB, satT] at hAM hBM hTM hszP1 hszP2 hszP3 hszP4 hszP5
   change proofSize P5 ≤ C_b * N ^ 3
@@ -1508,24 +1553,25 @@ theorem exists_frege_resStep_ind :
       ∃ L, Frege.IsProof Γ L ∧
         imp (var .extValid) (imp (var .extSat) (var (.extLine ⟨k, hk⟩))) ∈ L ∧
         proofSize L ≤ C * (n + m + s + 1) ^ 7 := by
-  obtain ⟨Cae, hCae⟩ := Frege.exists_proof_andList_elim
   obtain ⟨Cleft, hCleft⟩ := exists_frege_resStep_left
   obtain ⟨Cright, hCright⟩ := exists_frege_resStep_right
-  obtain ⟨Cext, hCext⟩ := Frege.schema_proofSize_le (k := 4)
-    (imp (Formula.iff (var 0) (.and (var 1) (var 2)))
-      (imp (imp (var 1) (var 3)) (imp (var 0) (var 3))))
-    (fun σ => by
-      simp only [Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
-        Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> rfl)
-  obtain ⟨Cfin, hCfin⟩ := Frege.schema_proofSize_le (k := 4)
-    (imp (imp (var 0) (var 1))
+  let ψext : Formula (Fin 4) :=
+    imp (Formula.iff (var 0) (.and (var 1) (var 2)))
+      (imp (imp (var 1) (var 3)) (imp (var 0) (var 3)))
+  have hψext : ∀ σ : Fin 4 → Bool, ψext.eval σ = true := fun σ => by
+    simp only [ψext, Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+      Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> rfl
+  let Cext := Frege.tautBound 4 ψext.size
+  let ψfin : Formula (Fin 4) :=
+    imp (imp (var 0) (var 1))
       (imp (imp (var 1) (imp (var 0) (imp (var 2) (var 3))))
-        (imp (var 0) (imp (var 2) (var 3)))))
-    (fun σ => by
-      simp only [Proposition.eval_imp_bool, Proposition.eval_atom_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> rfl)
-  refine ⟨65 * Cae + 60 * Cext + 40 * Cfin + Cleft + Cright + 2000,
+        (imp (var 0) (imp (var 2) (var 3))))
+  have hψfin : ∀ σ : Fin 4 → Bool, ψfin.eval σ = true := fun σ => by
+    simp only [ψfin, Proposition.eval_imp_bool, Proposition.eval_atom_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> rfl
+  let Cfin := Frege.tautBound 4 ψfin.size
+  refine ⟨65 * 25 + 61 * Cext + 41 * Cfin + Cleft + Cright + 2000,
     fun {n m s} hs k hk Γ hExtΓ hPrev => ?_⟩
   let N := n + m + s + 1
   have hN1 : 1 ≤ N := by dsimp only [N]; omega
@@ -1536,7 +1582,8 @@ theorem exists_frege_resStep_ind :
   have hExtValid_mem : Formula.iff (var .extValid) (resProofValidFormula n m s hs) ∈ Γ :=
     hExtΓ _ (by simp [resExtBase, resExtPairs])
   obtain ⟨L_aelim, hL_aelim, hm_aelim, hsz_aelim⟩ :=
-    hCae Γ stepItems (List.mem_map.2 ⟨t, List.mem_finRange t, rfl⟩)
+    Frege.derivesIn_listConnective_mem false Γ stepItems
+      (List.mem_map.2 ⟨t, List.mem_finRange t, rfl⟩)
   let Mv := 60 * N ^ 5
   have hPV := size_resProofValidFormula_le n m s hs
   let stepF := resStepValidFormula (n := n) (m := m) (s := s) t
@@ -1551,55 +1598,56 @@ theorem exists_frege_resStep_ind :
       ⟨s - 1, Nat.sub_lt hs Nat.one_pos⟩).size ≤ Mv := by
     simp only [resProofValidFormula, Proposition.size] at hPV
     dsimp only [Mv, N]; omega
-  obtain ⟨L_ext, hL_ext, hm_ext, hsz_ext⟩ := hCext Γ
+  obtain ⟨L_ext, hL_ext, hm_ext, hsz_ext⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψext hψext
     ![var .extValid, andList stepItems,
       resEmptyLineFormula (n := n) (m := m) (s := s) ⟨s - 1, Nat.sub_lt hs Nat.one_pos⟩,
-      stepF] Mv
+      stepF] (M := Mv)
     (forall_fin4_le (by simp only [Proposition.size, Mv]; omega) hAndSteps_sz hEmpLast_sz
       (by dsimp only [Mv]; omega))
   have hm_ext' : imp (Formula.iff (var .extValid) (resProofValidFormula n m s hs))
       (imp (imp (andList stepItems) stepF) (imp (var .extValid) stepF)) ∈ L_ext := hm_ext
-  obtain ⟨L_vstep, hL_vstep, hm_vstep, hsz_vstep⟩ := Frege.mp2_proofSize_le
-    (Frege.IsProof.nil.hyp hExtValid_mem) List.mem_cons_self hL_aelim hm_aelim hL_ext hm_ext'
+  obtain ⟨L_vstep, hL_vstep, hm_vstep, hsz_vstep⟩ := Frege.DerivesIn.dMp2
+    ⟨L_ext, hL_ext, hm_ext', le_rfl⟩ (Frege.DerivesIn.dHyp hExtValid_mem)
+    ⟨L_aelim, hL_aelim, hm_aelim, le_rfl⟩
   obtain ⟨Lleft, hLleft, hmLeft, hszLeft⟩ := hCleft hs t Γ hExtΓ
   obtain ⟨Lright, hLright, hmRight, hszRight⟩ := hCright hs k hk Γ hExtΓ hPrev
-  obtain ⟨Lfin, hLfin, hmFin, hszFin⟩ := hCfin Γ
-    ![var .extValid, stepF, var .extSat, var (.extLine t)] (40 * N ^ 4)
+  obtain ⟨Lfin, hLfin, hmFin, hszFin⟩ := Frege.derivesIn_tautSubst (Γ := Γ) ψfin hψfin
+    ![var .extValid, stepF, var .extSat, var (.extLine t)] (M := 40 * N ^ 4)
     (forall_fin4_le (by simp only [Proposition.size]; omega) hStepSz
       (by simp only [Proposition.size]; omega) (by simp only [Proposition.size]; omega))
   have hmFin' : imp (imp (var .extValid) stepF) (imp (imp stepF invT) invT) ∈ Lfin := hmFin
-  obtain ⟨Lstep, hLstep, hmStep, hszStep⟩ := Frege.mp2_proofSize_le hLleft hmLeft hLright hmRight
-    (Frege.IsProof.nil.ax (Frege.IsAxiom.orElim _ _ invT)) List.mem_cons_self
-  obtain ⟨Lout, hLout, hmOut, hszOut⟩ := Frege.mp2_proofSize_le hL_vstep hm_vstep hLstep hmStep
-    hLfin hmFin'
+  obtain ⟨Lstep, hLstep, hmStep, hszStep⟩ := Frege.DerivesIn.dMp2
+    (Frege.DerivesIn.dAx (Frege.IsAxiom.orElim _ _ invT))
+    ⟨Lleft, hLleft, hmLeft, le_rfl⟩ ⟨Lright, hLright, hmRight, le_rfl⟩
+  obtain ⟨Lout, hLout, hmOut, hszOut⟩ := Frege.DerivesIn.dMp2 ⟨Lfin, hLfin, hmFin', le_rfl⟩
+    ⟨L_vstep, hL_vstep, hm_vstep, le_rfl⟩ ⟨Lstep, hLstep, hmStep, le_rfl⟩
   refine ⟨Lout, hLout, hmOut, ?_⟩
   have hN47 : N ^ 4 ≤ N ^ 7 := Nat.pow_le_pow_right hN1 (by omega)
   have hN57 : N ^ 5 ≤ N ^ 7 := Nat.pow_le_pow_right hN1 (by omega)
   have hN67 : N ^ 6 ≤ N ^ 7 := Nat.pow_le_pow_right hN1 (by omega)
   have h1N7 : 1 ≤ N ^ 7 := Nat.one_le_pow _ _ hN1
-  have hL_aelim_le : proofSize L_aelim ≤ 65 * Cae * N ^ 7 := by
+  have hL_aelim_le : proofSize L_aelim ≤ 65 * 25 * N ^ 7 := by
     have ha : (s + 1) * ((andList stepItems).size + 1) ≤ 65 * N ^ 7 :=
       ((Nat.mul_le_mul (by dsimp only [N]; omega) (by dsimp only [Mv] at hAndSteps_sz; omega) :
         _ ≤ N * (65 * N ^ 5)).trans (by ring_nf; exact le_rfl)).trans (Nat.mul_le_mul_left 65 hN67)
     simp only [stepItems, List.length_map, List.length_finRange] at hsz_aelim
     exact scale_mul_le (by rw [← mul_assoc]; exact hsz_aelim) ha
-  have hL_ext_le : proofSize L_ext ≤ 60 * Cext * N ^ 7 :=
-    scale_mul_le hsz_ext (Nat.max_le.2
-      ⟨by omega, by dsimp only [Mv]; exact Nat.mul_le_mul_left 60 hN57⟩)
-  have hLfin_le : proofSize Lfin ≤ 40 * Cfin * N ^ 7 :=
-    scale_mul_le hszFin (Nat.max_le.2 ⟨by omega, Nat.mul_le_mul_left 40 hN47⟩)
+  have hL_ext_le : proofSize L_ext ≤ 61 * Cext * N ^ 7 :=
+    scale_mul_le hsz_ext (by dsimp only [Mv]; omega)
+  have hLfin_le : proofSize Lfin ≤ 41 * Cfin * N ^ 7 :=
+    scale_mul_le hszFin (by omega)
   have hLeftSz : _ ≤ 15 * N ^ 4 := size_resStep_left_le (n := n) (m := m) (s := s) t
   have hRightSz : _ ≤ 24 * N ^ 4 := size_resStep_right_le (n := n) (m := m) (s := s) t
-  simp only [proofSize_cons, proofSize_nil, Formula.size_iff, Proposition.size, invT]
+  simp only [Formula.size_iff, Proposition.size, invT]
     at hsz_vstep hszStep hszOut
   dsimp only [t, stepF, Mv] at hStepSz hLeftSz hRightSz hAndSteps_sz hsz_vstep hszStep hszOut
-  have hring : 65 * Cae * N ^ 7 + 60 * Cext * N ^ 7 + 40 * Cfin * N ^ 7 + Cleft * N ^ 7 +
+  have hring : 65 * 25 * N ^ 7 + 61 * Cext * N ^ 7 + 41 * Cfin * N ^ 7 + Cleft * N ^ 7 +
       Cright * N ^ 7 + 2000 * N ^ 7 =
-      (65 * Cae + 60 * Cext + 40 * Cfin + Cleft + Cright + 2000) * N ^ 7 := by ring
+      (65 * 25 + 61 * Cext + 41 * Cfin + Cleft + Cright + 2000) * N ^ 7 := by ring
   have hPV' : (resProofValidFormula n m s hs).size ≤ 60 * N ^ 5 := hPV
   have hszL' : proofSize Lleft ≤ Cleft * N ^ 7 := hszLeft
   have hszR' : proofSize Lright ≤ Cright * N ^ 7 := hszRight
-  change proofSize Lout ≤ (65 * Cae + 60 * Cext + 40 * Cfin + Cleft + Cright + 2000) * N ^ 7
+  change proofSize Lout ≤ (65 * 25 + 61 * Cext + 41 * Cfin + Cleft + Cright + 2000) * N ^ 7
   clear * - hsz_vstep hszStep hszOut hL_aelim_le hL_ext_le hLfin_le hszL' hszR'
     hAndSteps_sz hPV' hStepSz hLeftSz hRightSz hN47 hN57 h1N7 hring
   omega
@@ -1631,19 +1679,20 @@ theorem exists_frege_resStep_all :
       obtain ⟨Step, hStep, hmStep, hszStep⟩ := hCstep hs k hk (Γ ++ Δ)
         (fun χ hχ => List.mem_append_left _ hχ)
         (fun a => List.mem_append_right _ (List.mem_map.2 ⟨a, List.mem_finRange a, rfl⟩))
-      obtain ⟨M', hM', hM'_sz, hM'_mem⟩ := Frege.IsProof.cut_proofSize_le hStep hLk (fun δ hδ => by
-        obtain ⟨a, -, rfl⟩ := List.mem_map.1 hδ
-        exact hmLk a)
+      obtain ⟨L', ⟨M', rfl, hM', hM'_sz⟩, hM'_mem⟩ :=
+        Frege.GrowsSize.cut hLk (fun δ hδ => by
+          obtain ⟨a, -, rfl⟩ := List.mem_map.1 hδ
+          exact hmLk a) ⟨Step, hStep, hmStep, hszStep⟩
       refine ⟨M' ++ Lk, hM', fun t => ?_, ?_⟩
       · by_cases hlt : t.val < k
         · exact List.mem_append_right _ (hmLk ⟨t.val, hlt⟩)
         · have heq : t.val = k := by have := t.isLt; omega
           have hfin : (⟨t.val, t.isLt.trans_le hk⟩ : Fin s) = ⟨k, hk⟩ := Fin.ext heq
           rw [hfin]
-          exact hM'_mem _ hmStep
+          exact hM'_mem
       · simp only [proofSize_append, Nat.add_mul, one_mul]
-        have hSt' : proofSize Step ≤ Cstep * N ^ 7 := hszStep
-        clear * - hM'_sz hSt' hszLk
+        have hM'_sz' : proofSize M' ≤ Cstep * N ^ 7 := hM'_sz
+        clear * - hM'_sz' hszLk
         omega
   obtain ⟨Ls, hLs, hmLs, hszLs⟩ := hInd s le_rfl
   refine ⟨Ls, hLs, hmLs, ?_⟩
@@ -1657,33 +1706,34 @@ private theorem frege_schema_rfn_end :
       a.size ≤ M → b.size ≤ M → c.size ≤ M → d.size ≤ M → e.size ≤ M →
       ∃ L, Frege.IsProof Γ L ∧ imp (Formula.iff a (.and b c))
         (imp (imp a (imp d e)) (imp (imp c (imp e ⊥)) (imp a (imp d ⊥)))) ∈ L ∧
-        proofSize L ≤ C * max 1 M := by
-  obtain ⟨C, hC⟩ := Frege.schema_proofSize_le (k := 5)
-    (imp (Formula.iff (var 0) (.and (var 1) (var 2)))
+        proofSize L ≤ C * (M + 1) := by
+  let ψ : Formula (Fin 5) :=
+    imp (Formula.iff (var 0) (.and (var 1) (var 2)))
       (imp (imp (var 0) (imp (var 3) (var 4))) (imp (imp (var 2) (imp (var 4) ⊥))
-        (imp (var 0) (imp (var 3) ⊥)))))
-    (fun σ => by
-      simp only [Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
-        Proposition.eval_atom_bool, Proposition.eval_bot_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl)
-  exact ⟨C, fun Γ a b c d e M ha hb hc hd he =>
-    hC Γ ![a, b, c, d, e] M (forall_fin5_le ha hb hc hd he)⟩
+        (imp (var 0) (imp (var 3) ⊥))))
+  have hψ : ∀ σ : Fin 5 → Bool, ψ.eval σ = true := fun σ => by
+    simp only [ψ, Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+      Proposition.eval_atom_bool, Proposition.eval_bot_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> cases σ 4 <;> rfl
+  exact ⟨Frege.tautBound 5 ψ.size, fun Γ a b c d e M ha hb hc hd he =>
+    Frege.derivesIn_tautSubst (Γ := Γ) ψ hψ ![a, b, c, d, e] (forall_fin5_le ha hb hc hd he)⟩
 
 private theorem frege_schema_rfn_unw :
     ∃ C : ℕ, ∀ {V : Type*} (Γ : List (Formula V)) (a b c d : Formula V) (M : ℕ),
       a.size ≤ M → b.size ≤ M → c.size ≤ M → d.size ≤ M →
       ∃ L, Frege.IsProof Γ L ∧
         imp (Formula.iff a b) (imp (Formula.iff c d) (imp (imp a (imp c ⊥)) (imp b (imp d ⊥)))) ∈
-          L ∧ proofSize L ≤ C * max 1 M := by
-  obtain ⟨C, hC⟩ := Frege.schema_proofSize_le (k := 4)
-    (imp (Formula.iff (var 0) (var 1))
+          L ∧ proofSize L ≤ C * (M + 1) := by
+  let ψ : Formula (Fin 4) :=
+    imp (Formula.iff (var 0) (var 1))
       (imp (Formula.iff (var 2) (var 3))
-        (imp (imp (var 0) (imp (var 2) ⊥)) (imp (var 1) (imp (var 3) ⊥)))))
-    (fun σ => by
-      simp only [Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
-        Proposition.eval_atom_bool, Proposition.eval_bot_bool]
-      cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> rfl)
-  exact ⟨C, fun Γ a b c d M ha hb hc hd => hC Γ ![a, b, c, d] M (forall_fin4_le ha hb hc hd)⟩
+        (imp (imp (var 0) (imp (var 2) ⊥)) (imp (var 1) (imp (var 3) ⊥))))
+  have hψ : ∀ σ : Fin 4 → Bool, ψ.eval σ = true := fun σ => by
+    simp only [ψ, Formula.iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
+      Proposition.eval_atom_bool, Proposition.eval_bot_bool]
+    cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> cases σ 3 <;> rfl
+  exact ⟨Frege.tautBound 4 ψ.size, fun Γ a b c d M ha hb hc hd =>
+    Frege.derivesIn_tautSubst (Γ := Γ) ψ hψ ![a, b, c, d] (forall_fin4_le ha hb hc hd)⟩
 
 /-- **Explicit polynomial-symbol-size `EF` proof of `RFN(Resolution)`**: for all `n, m` and `s > 0`,
 `rfnResolution n m s hs` has a closed `EF` proof of total symbol size `≤ C * (n + m + s + 1) ^ 8`,
@@ -1747,19 +1797,18 @@ theorem derivableInSize_rfnResolution :
     List.mem_map.2 ⟨(.extLine last, satLast),
       List.mem_cons_of_mem _ (List.mem_cons_of_mem _
         (List.mem_map.2 ⟨last, List.mem_finRange last, rfl⟩)), rfl⟩
-  obtain ⟨P1, hP1, hmP1, hsz1⟩ := Frege.mp2_proofSize_le hLs (hmLs last)
-    (Frege.IsProof.nil.hyp hElΓ) List.mem_cons_self hLswap hmSwap
-  obtain ⟨P2, hP2, hmP2, hsz2⟩ := Frege.mp3_proofSize_le (Frege.IsProof.nil.hyp hEvΓ)
-    List.mem_cons_self hP1 hmP1 hLemp hmEmp hLend hmEnd
-  obtain ⟨Lfin, hLfin, hmFin, hsz3⟩ := Frege.mp3_proofSize_le (Frege.IsProof.nil.hyp hEvΓ)
-    List.mem_cons_self (Frege.IsProof.nil.hyp hEsΓ) List.mem_cons_self hP2 hmP2 hLunw hmUnw
+  obtain ⟨P1, hP1, hmP1, hsz1⟩ := Frege.DerivesIn.dMp2 ⟨Lswap, hLswap, hmSwap, le_rfl⟩
+    ⟨Ls, hLs, hmLs last, le_rfl⟩ (Frege.DerivesIn.dHyp hElΓ)
+  obtain ⟨P2, hP2, hmP2, hsz2⟩ := Frege.DerivesIn.dMp3 ⟨Lend, hLend, hmEnd, le_rfl⟩
+    (Frege.DerivesIn.dHyp hEvΓ) ⟨P1, hP1, hmP1, le_rfl⟩ ⟨Lemp, hLemp, hmEmp, le_rfl⟩
+  obtain ⟨Lfin, hLfin, hmFin, hsz3⟩ := Frege.DerivesIn.dMp3 ⟨Lunw, hLunw, hmUnw, le_rfl⟩
+    (Frege.DerivesIn.dHyp hEvΓ) (Frege.DerivesIn.dHyp hEsΓ) ⟨P2, hP2, hmP2, le_rfl⟩
   obtain ⟨M', hM', -, hM'_sz, hM'_mem⟩ :=
     EF.IsProof.cut_frege (Γ := []) (Δ := Γ) (by rw [List.nil_append]; exact hLfin)
       (isProof_resExtBase n m s hs) (fun χ hχ => hχ)
   refine ⟨M' ++ Γ, hM', hM'_mem _ hmFin, ?_⟩
-  have hMbig1 : max 1 Mbig ≤ 65 * N ^ 8 := Nat.max_le.2 ⟨by omega, by dsimp only [Mbig]; omega⟩
-  have hMbig2 : max 1 (2 * Mbig + 1) ≤ 195 * N ^ 8 :=
-    Nat.max_le.2 ⟨by omega, by dsimp only [Mbig]; omega⟩
+  have hMbig1 : Mbig + 1 ≤ 65 * N ^ 8 := by dsimp only [Mbig]; omega
+  have hMbig2 : 2 * Mbig + 1 + 1 ≤ 195 * N ^ 8 := by dsimp only [Mbig]; omega
   have hLemp_le : proofSize Lemp ≤ Cemp * N ^ 8 :=
     hszEmp.trans (Nat.mul_le_mul_left _
       ((Nat.pow_le_pow_left (by dsimp only [N]; omega) 3).trans hN38))
@@ -1776,7 +1825,7 @@ theorem derivableInSize_rfnResolution :
     generalize N ^ 8 = P
     calc _ = (Call + Cemp + 65 * (Cswap + Cend + 3 * Cunw + 200) + 250) * P := by ring
       _ ≤ _ := Nat.mul_le_mul_right P (by omega)
-  simp only [proofSize_append, proofSize_cons, proofSize_nil, Formula.size_iff, Proposition.size]
+  simp only [proofSize_append, Formula.size_iff, Proposition.size]
     at hsz1 hsz2 hsz3 ⊢
   have hLs_le : proofSize Ls ≤ Call * N ^ 8 := hszLs
   change proofSize M' + proofSize Γ ≤
