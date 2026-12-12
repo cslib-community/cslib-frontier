@@ -114,9 +114,14 @@ abbrev encBranchInput {I R S : Type}
     (((I × S) × R) × Bool) ↪ List Bool :=
   encProd (encProd (encProd encI encS) encR) encBool
 
+variable {I R S : Type}
+  {encI : I ↪ List Bool} {encR : R ↪ List Bool} {encL : List R ↪ List Bool}
+  [ListEncoding encR encL] [SizedListEncoding encR encL]
+  {encS : S ↪ List Bool}
+
 section Execution
 
-variable {I R S M : Type} [LE M] [DecidableRel (α := M) (· ≤ ·)]
+variable {M : Type} [LE M] [DecidableRel (α := M) (· ≤ ·)]
   (G : PolyTimeGreedyInput I R S M)
 
 /-- Run `Cslib.PessimisticEstimator.greedy` on input `x`. -/
@@ -127,9 +132,7 @@ variable {I R S M : Type} [LE M] [DecidableRel (α := M) (· ≤ ·)]
 and `(· ≤ ·)` are polynomial-time and each round increases `(encS s).length` by at most a
 polynomially bounded `growth x`. -/
 theorem computableInPolyTime_run
-    {encI : I ↪ List Bool} {encR : R ↪ List Bool} {encL : List R ↪ List Bool}
-    [ListEncoding encR encL] [SizedListEncoding encR encL]
-    {encS : S ↪ List Bool} {encM : M ↪ List Bool}
+    {encM : M ↪ List Bool}
     (hrounds : ComputableInPolyTime G.rounds encI encL)
     (hinit : ComputableInPolyTime G.init encI encS)
     (hbranch : ComputableInPolyTime
@@ -184,14 +187,11 @@ end Execution
 
 section NatSpecialization
 
-variable {I R S : Type} (G : PolyTimeGreedyInput I R S ℕ)
+variable (G : PolyTimeGreedyInput I R S ℕ)
 
 /-- Specialization of `computableInPolyTime_run` to `ℕ`-valued estimators encoded in binary
 (`encNat`). -/
 theorem computableInPolyTime_run_nat
-    {encI : I ↪ List Bool} {encR : R ↪ List Bool} {encL : List R ↪ List Bool}
-    [ListEncoding encR encL] [SizedListEncoding encR encL]
-    {encS : S ↪ List Bool}
     (hrounds : ComputableInPolyTime G.rounds encI encL)
     (hinit : ComputableInPolyTime G.init encI encS)
     (hbranch : ComputableInPolyTime
@@ -209,29 +209,29 @@ end NatSpecialization
 
 section CombinedSpec
 
-variable {I R S M : Type} [LinearOrder M] (G : PolyTimeGreedyInput I R S M)
+variable {M : Type} [LinearOrder M] (G : PolyTimeGreedyInput I R S M)
+  {encM : M ↪ List Bool}
+  (hrounds : ComputableInPolyTime G.rounds encI encL)
+  (hinit : ComputableInPolyTime G.init encI encS)
+  (hbranch : ComputableInPolyTime
+    (fun (((input, state), round), choice) => G.branch input round choice state)
+    (encBranchInput encI encS encR) encS)
+  (hestimate : ComputableInPolyTime (fun (input, state) => G.estimate input state)
+    (encProd encI encS) encM)
+  (hle : ComputableInPolyTime (fun (m₁, m₂) => decide (m₁ ≤ m₂))
+    (encProd encM encM) encBool)
+  {growth : I → ℕ} (hpoly : PolyBounded (fun x => (encI x).length) growth)
+  (hgrowth : ∀ x s r b, r ∈ G.rounds x →
+    (encS (G.branch x r b s)).length ≤ (encS s).length + growth x)
+  (Inv : I → List R → S → Prop)
+  (hinv_init : ∀ x, Inv x (G.rounds x) (G.init x))
+  (hinv_branch : ∀ x r rs s b, Inv x (r :: rs) s → Inv x rs (G.branch x r b s))
+
+include hrounds hinit hbranch hestimate hle hpoly hgrowth hinv_init hinv_branch
 
 /-- Pairs the plain `ComputableInPolyTime` certificate for `G.run` with the terminal invariant and
 deterministic bound `G.estimate x (G.run x) ≤ G.estimate x (G.init x)`. -/
 theorem run_polyTime_spec
-    {encI : I ↪ List Bool} {encR : R ↪ List Bool} {encL : List R ↪ List Bool}
-    [ListEncoding encR encL] [SizedListEncoding encR encL]
-    {encS : S ↪ List Bool} {encM : M ↪ List Bool}
-    (hrounds : ComputableInPolyTime G.rounds encI encL)
-    (hinit : ComputableInPolyTime G.init encI encS)
-    (hbranch : ComputableInPolyTime
-      (fun (((input, state), round), choice) => G.branch input round choice state)
-      (encBranchInput encI encS encR) encS)
-    (hestimate : ComputableInPolyTime (fun (input, state) => G.estimate input state)
-      (encProd encI encS) encM)
-    (hle : ComputableInPolyTime (fun (m₁, m₂) => decide (m₁ ≤ m₂))
-      (encProd encM encM) encBool)
-    {growth : I → ℕ} (hpoly : PolyBounded (fun x => (encI x).length) growth)
-    (hgrowth : ∀ x s r b, r ∈ G.rounds x →
-      (encS (G.branch x r b s)).length ≤ (encS s).length + growth x)
-    (Inv : I → List R → S → Prop)
-    (hinv_init : ∀ x, Inv x (G.rounds x) (G.init x))
-    (hinv_branch : ∀ x r rs s b, Inv x (r :: rs) s → Inv x rs (G.branch x r b s))
     (hmin : ∀ x r rs s, Inv x (r :: rs) s →
       min (G.estimate x (G.branch x r true s)) (G.estimate x (G.branch x r false s)) ≤
         G.estimate x s) :
@@ -244,24 +244,6 @@ theorem run_polyTime_spec
 /-- Averaging form of `run_polyTime_spec` when the two branch estimates sum to at most twice the
 current estimate. -/
 theorem run_polyTime_spec_of_add_le [AddCommMonoid M] [IsOrderedCancelAddMonoid M]
-    {encI : I ↪ List Bool} {encR : R ↪ List Bool} {encL : List R ↪ List Bool}
-    [ListEncoding encR encL] [SizedListEncoding encR encL]
-    {encS : S ↪ List Bool} {encM : M ↪ List Bool}
-    (hrounds : ComputableInPolyTime G.rounds encI encL)
-    (hinit : ComputableInPolyTime G.init encI encS)
-    (hbranch : ComputableInPolyTime
-      (fun (((input, state), round), choice) => G.branch input round choice state)
-      (encBranchInput encI encS encR) encS)
-    (hestimate : ComputableInPolyTime (fun (input, state) => G.estimate input state)
-      (encProd encI encS) encM)
-    (hle : ComputableInPolyTime (fun (m₁, m₂) => decide (m₁ ≤ m₂))
-      (encProd encM encM) encBool)
-    {growth : I → ℕ} (hpoly : PolyBounded (fun x => (encI x).length) growth)
-    (hgrowth : ∀ x s r b, r ∈ G.rounds x →
-      (encS (G.branch x r b s)).length ≤ (encS s).length + growth x)
-    (Inv : I → List R → S → Prop)
-    (hinv_init : ∀ x, Inv x (G.rounds x) (G.init x))
-    (hinv_branch : ∀ x r rs s b, Inv x (r :: rs) s → Inv x rs (G.branch x r b s))
     (havg : ∀ x r rs s, Inv x (r :: rs) s →
       G.estimate x (G.branch x r true s) + G.estimate x (G.branch x r false s) ≤
         G.estimate x s + G.estimate x s) :
@@ -300,9 +282,16 @@ abbrev encChoiceInput {I R A S : Type}
     (((I × S) × R) × A) ↪ List Bool :=
   encProd (encProd (encProd encI encS) encR) encA
 
+variable {I R A S : Type}
+  {encI : I ↪ List Bool} {encR : R ↪ List Bool} {encLR : List R ↪ List Bool}
+  [ListEncoding encR encLR] [SizedListEncoding encR encLR]
+  {encA : A ↪ List Bool} {encLA : List A ↪ List Bool}
+  [ListEncoding encA encLA] [SizedListEncoding encA encLA]
+  {encS : S ↪ List Bool}
+
 section Execution
 
-variable {I R A S M : Type} [LE M] [DecidableRel (α := M) (· ≤ ·)]
+variable {M : Type} [LE M] [DecidableRel (α := M) (· ≤ ·)]
   (G : PolyTimeChoiceGreedyInput I R A S M)
 
 /-- Fold step updating the best `(candidate, estimate)` pair seen so far at round `r`. -/
@@ -394,11 +383,7 @@ private theorem computableInPolyTime_scanStep
 `estimate`, and `(· ≤ ·)` are polynomial-time and taking any candidate `a ∈ G.choices x r` on any
 round `r ∈ G.rounds x` increases `(encS s).length` by at most a polynomially bounded `growth x`. -/
 theorem computableInPolyTime_run
-    {encI : I ↪ List Bool} {encR : R ↪ List Bool} {encLR : List R ↪ List Bool}
-    [ListEncoding encR encLR] [SizedListEncoding encR encLR]
-    {encA : A ↪ List Bool} {encLA : List A ↪ List Bool}
-    [ListEncoding encA encLA] [hSA : SizedListEncoding encA encLA]
-    {encS : S ↪ List Bool} {encM : M ↪ List Bool}
+    {encM : M ↪ List Bool}
     (hrounds : ComputableInPolyTime G.rounds encI encLR)
     (hchoices : ComputableInPolyTime (fun (input, round) => G.choices input round)
       (encProd encI encR) encLA)
@@ -454,7 +439,7 @@ theorem computableInPolyTime_run
     · simp [hnone, encOpt, B_opt]
     · rw [hsome]
       have ha_len : (encA a).length ≤ (encLA (G.choices p.input p.round)).length :=
-        hSA.length_elem_le (G.choices p.input p.round) a ha
+        SizedListEncoding.length_elem_le (G.choices p.input p.round) a ha
       have hpa_len : (encProd encRound encA (p, a)).length ≤
           2 * (encRound p).length + 1 + (encLA (G.choices p.input p.round)).length := by
         enc_len
@@ -483,16 +468,11 @@ end Execution
 
 section NatSpecialization
 
-variable {I R A S : Type} (G : PolyTimeChoiceGreedyInput I R A S ℕ)
+variable (G : PolyTimeChoiceGreedyInput I R A S ℕ)
 
 /-- Specialization of `computableInPolyTime_run` to `ℕ`-valued estimators encoded in binary
 (`encNat`). -/
 theorem computableInPolyTime_run_nat
-    {encI : I ↪ List Bool} {encR : R ↪ List Bool} {encLR : List R ↪ List Bool}
-    [ListEncoding encR encLR] [SizedListEncoding encR encLR]
-    {encA : A ↪ List Bool} {encLA : List A ↪ List Bool}
-    [ListEncoding encA encLA] [SizedListEncoding encA encLA]
-    {encS : S ↪ List Bool}
     (hrounds : ComputableInPolyTime G.rounds encI encLR)
     (hchoices : ComputableInPolyTime (fun (input, round) => G.choices input round)
       (encProd encI encR) encLA)
@@ -512,7 +492,7 @@ end NatSpecialization
 
 section CombinedSpec
 
-variable {I R A S M : Type} [LinearOrder M] (G : PolyTimeChoiceGreedyInput I R A S M)
+variable {M : Type} [LinearOrder M] (G : PolyTimeChoiceGreedyInput I R A S M)
 
 private theorem scanStep_foldl_spec (x : I) (s : S) (r : R) (all : List A) :
     ∀ (cs : List A) (a₀ : A) (m₀ : M),
@@ -587,11 +567,7 @@ theorem run_spec
 /-- Pairs the plain `ComputableInPolyTime` certificate for `G.run` with the terminal invariant and
 minimizing bound `G.estimate x (G.run x) ≤ G.estimate x (G.init x)` from `run_spec`. -/
 theorem run_polyTime_spec
-    {encI : I ↪ List Bool} {encR : R ↪ List Bool} {encLR : List R ↪ List Bool}
-    [ListEncoding encR encLR] [SizedListEncoding encR encLR]
-    {encA : A ↪ List Bool} {encLA : List A ↪ List Bool}
-    [ListEncoding encA encLA] [SizedListEncoding encA encLA]
-    {encS : S ↪ List Bool} {encM : M ↪ List Bool}
+    {encM : M ↪ List Bool}
     (hrounds : ComputableInPolyTime G.rounds encI encLR)
     (hchoices : ComputableInPolyTime (fun (input, round) => G.choices input round)
       (encProd encI encR) encLA)

@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.Composition
-public import CslibFrontier.Privacy.DifferentialPrivacy.PrivacyLoss
+public import CslibFrontier.Probability.Renyi
+public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
+import CslibFrontier.Privacy.DifferentialPrivacy.PrivacyLoss
 import CslibFrontier.Probability.PMF.Pointwise
 
 /-!

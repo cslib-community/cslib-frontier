@@ -44,7 +44,7 @@ open Cslib.Circuits.Frontier.Gaussian Cslib.Circuits.Frontier.Multigraph
 
 private theorem exists_threeWay_params {ξ : ℝ} (hξ : 0 < ξ) :
     ∃ (q : ℝ) (R : ℕ) (ρ₀ η : ℝ) (M : ℕ),
-      0 ≤ q ∧ 0 ≤ ρ₀ ∧ ρ₀ < 1 ∧
+      0 ≤ ρ₀ ∧ ρ₀ < 1 ∧
       ρ₀ ≤ 2 * q / (1 + q ^ 2) - 3 * (2 * q ^ 2) ^ R ∧
       0 < η ∧ 1 ≤ M ∧
       capAt ρ₀ ≤ threeWayCapCoefficient + ξ / 4 ∧
@@ -64,14 +64,14 @@ private theorem exists_threeWay_params {ξ : ℝ} (hξ : 0 < ξ) :
       linarith [min_le_left δ (1 / 4)])
     rw [Real.dist_eq, capAt_limit] at hd
     linarith [(abs_lt.mp hd).2]
-  obtain ⟨q, R, hq, hρ_raw⟩ := exists_decay_radius_degree (by norm_num : 2 ≤ 3)
+  obtain ⟨q, R, _, hρ_raw⟩ := exists_decay_radius_degree (by norm_num : 2 ≤ 3)
     (ρ := g - ε) (by norm_num [vertexCorrelation, g]; linarith)
   set M : ℕ := ⌈128 / ξ⌉₊ + 1
   have hM_ge : 128 / ξ ≤ (M : ℝ) := by push_cast [M]; linarith [Nat.le_ceil (128 / ξ)]
   have h16M : 16 / (M : ℝ) ≤ ξ / 8 := by
     rw [div_le_iff₀ (by positivity : (0 : ℝ) < M)]
     linarith only [(div_le_iff₀ hξ).1 hM_ge]
-  refine ⟨q, R, g - ε, ξ / 8, M, hq, by dsimp only [g, ε]; linarith [min_le_right δ (1 / 4)],
+  refine ⟨q, R, g - ε, ξ / 8, M, by dsimp only [g, ε]; linarith [min_le_right δ (1 / 4)],
     by dsimp only [g]; linarith, by norm_num at hρ_raw; linarith, by positivity, by omega,
     hcap_le, by linarith only [h16M]⟩
 
@@ -79,7 +79,7 @@ private theorem exists_threeWay_params {ξ : ℝ} (hξ : 0 < ξ) :
 subcubic multigraph `Q`, bounded by `capAt ρ₀ · |Q₃| + 2 · |Q₁₂|`. -/
 private theorem sum_measureReal_cutAnyEvent_le {W F : Type*} [Fintype W] [Fintype F]
     {Q : Multigraph W F} (hloop : Q.Loopless) (hdeg : Q.MaxDegreeLE 3)
-    {q : ℝ} (hq : 0 ≤ q) {R : ℕ} {ρ₀ : ℝ} (hρ₀ : 0 ≤ ρ₀) (hρ_lt : ρ₀ < 1)
+    {q : ℝ} {R : ℕ} {ρ₀ : ℝ} (hρ₀ : 0 ≤ ρ₀)
     (hρ : ρ₀ ≤ 2 * q / (1 + q ^ 2) - 3 * (2 * q ^ 2) ^ R) :
     ∑ e : F, (Measure.pi fun _ : W => blockMeasure).real (cutAnyEvent Q q R e) ≤
       capAt ρ₀ * ((Finset.univ.filter fun B : W => (Q.incidenceSet B).ncard = 3).card : ℝ) +
@@ -104,7 +104,7 @@ private theorem sum_measureReal_cutAnyEvent_le {W F : Type*} [Fintype W] [Fintyp
         (if 1 ≤ (Q.incidenceSet B).ncard ∧ (Q.incidenceSet B).ncard ≤ 2 then 2 else 0) := by
     by_cases h3 : (Q.incidenceSet B).ncard = 3
     · simp only [h3, ↓reduceIte, show ¬(1 ≤ 3 ∧ 3 ≤ 2) by omega, add_zero]
-      exact integral_badCount_le_capAt hloop hdeg hq hρ₀ hρ_lt hρ h3
+      exact integral_badCount_le_capAt hloop hdeg hρ₀ hρ h3
     · simp only [h3, ↓reduceIte, zero_add]
       have hdeg_le : ∫ ω, (badCount Q q R ω B : ℝ) ∂P ≤ ((Q.incidenceSet B).ncard : ℝ) :=
         (integral_mono (hbad_int B) (integrable_const ((Q.incidenceSet B).ncard : ℝ)) fun ω => by
@@ -135,7 +135,7 @@ theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
         (∀ c : Fin 3,
           ((G.edgeCut {v | col v = c} ∩ G.edgeCut {v | col v = c + 1}).ncard : ℝ) ≤
             2 / 3 * threeWayCapCoefficient * (G.cycleRank : ℝ) + ξ * Nat.card V + C₀) := by
-  obtain ⟨q, R, ρ₀, η, M, hq, hρ₀, hρ_lt, hρ, hη, hM1, hcap_le, hslack⟩ :=
+  obtain ⟨q, R, ρ₀, η, M, hρ₀, hρ_lt, hρ, hη, hM1, hcap_le, hslack⟩ :=
     exists_threeWay_params hξ
   set D_blk := vertexOverlap 3 R
   set D_edg := vertexOverlap 3 (R + 1)
@@ -183,7 +183,7 @@ theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
       set Q3 := Finset.univ.filter fun B : cmp.blocks => (Q.incidenceSet B).ncard = 3
       simp_rw [P, measureReal_cutPairEvent_eq_third, ← Finset.mul_sum]
       have hcutAny := sum_measureReal_cutAnyEvent_le cmp.quotient_loopless cmp.quotient_maxDegreeLE
-        hq hρ₀ hρ_lt hρ
+        hρ₀ hρ
       have hQ12 : (Q12.card : ℝ) ≤ 8 * h / M := by
         have hM : M * Q12.card ≤ 8 * Nat.card V := by
           simpa [Q12, Q, Nat.card_eq_fintype_card] using hsat.mul_card_deg_one_two_le

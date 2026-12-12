@@ -13,6 +13,7 @@ public import Cslib.Computability.Automata.DA.ToNA
 public import Cslib.Computability.Automata.NA.Basic
 public import Cslib.Computability.Languages.OmegaRegularLanguage
 import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
+import CslibFrontier.Computability.Automata.Omega.Konig
 
 /-!
 # McNaughton's Theorem and Safra's Determinization of Büchi Automata
@@ -248,196 +249,6 @@ private theorem idxOf_filter_lt {α : Type*} [DecidableEq α] (p : α → Bool) 
       · simpa only [List.idxOf_cons_ne _ hau, List.idxOf_cons_ne _ hav,
           Nat.succ_lt_succ_iff] using ih hlt
       · exact ih hlt
-
-/-- Finite-width König's lemma: an infinite sequence of nonempty subsets of `Fin n` with backward
-predecessors admits an infinite forward chain. -/
-private def ReachSteps {n : ℕ} (L : ℕ → Finset (Fin n)) (E : ℕ → Fin n → Fin n → Prop) :
-    ℕ → ℕ → Fin n → Prop
-  | j, 0, q => q ∈ L j
-  | j, d + 1, q => q ∈ L j ∧ ∃ q', E j q q' ∧ ReachSteps L E (j + 1) d q'
-
-private theorem reachSteps_mono {n : ℕ} {L : ℕ → Finset (Fin n)} {E : ℕ → Fin n → Fin n → Prop} :
-    ∀ {d₁ d₂ : ℕ}, d₁ ≤ d₂ → ∀ {j : ℕ} {q : Fin n},
-      ReachSteps L E j d₂ q → ReachSteps L E j d₁ q := by
-  intro d₁
-  induction d₁ with
-  | zero =>
-    intro d₂ _ j q h
-    cases d₂ with
-    | zero => exact h
-    | succ d₂ => exact h.1
-  | succ d₁ ih =>
-    intro d₂ hle j q h
-    cases d₂ with
-    | zero => omega
-    | succ d₂ =>
-      obtain ⟨hq, q', he, hnext⟩ := h
-      exact ⟨hq, q', he, ih (Nat.le_of_succ_le_succ hle) hnext⟩
-
-private theorem exists_reachSteps {n : ℕ} {L : ℕ → Finset (Fin n)} {E : ℕ → Fin n → Fin n → Prop}
-    (hne : ∀ j, (L j).Nonempty)
-    (hpred : ∀ j, ∀ q' ∈ L (j + 1), ∃ q ∈ L j, E j q q') :
-    ∀ d j, ∃ q ∈ L j, ReachSteps L E j d q := by
-  intro d
-  induction d with
-  | zero =>
-    intro j
-    obtain ⟨q, hq⟩ := hne j
-    exact ⟨q, hq, hq⟩
-  | succ d ih =>
-    intro j
-    obtain ⟨q', hq', hr'⟩ := ih (j + 1)
-    obtain ⟨q, hq, he⟩ := hpred j q' hq'
-    exact ⟨q, hq, hq, q', he, hr'⟩
-
-private theorem exists_inf_chain {n : ℕ} {L : ℕ → Finset (Fin n)} {E : ℕ → Fin n → Fin n → Prop}
-    (hne : ∀ j, (L j).Nonempty)
-    (hpred : ∀ j, ∀ q' ∈ L (j + 1), ∃ q ∈ L j, E j q q') :
-    ∃ q : ℕ → Fin n, (∀ j, q j ∈ L j) ∧ ∀ j, E j (q j) (q (j + 1)) := by
-  classical
-  let InfReach : ℕ → Fin n → Prop := fun j x => ∀ d, ReachSteps L E j d x
-  have h0 : ∃ x, InfReach 0 x := by
-    by_contra hall
-    simp only [InfReach, not_exists, not_forall] at hall
-    choose bad hbad using hall
-    let D : ℕ := Finset.univ.sup bad
-    obtain ⟨x, _, hrx⟩ := exists_reachSteps hne hpred D 0
-    exact hbad x (reachSteps_mono (Finset.le_sup (Finset.mem_univ x)) hrx)
-  have hstep : ∀ j x, InfReach j x → ∃ y, E j x y ∧ InfReach (j + 1) y := by
-    intro j x hx
-    by_contra hall
-    simp only [InfReach, not_exists, not_and, not_forall] at hall
-    have hbad_ex : ∀ y : Fin n, ∃ d, E j x y → ¬ ReachSteps L E (j + 1) d y := by
-      intro y
-      by_cases he : E j x y
-      · obtain ⟨d, hd⟩ := hall y he
-        exact ⟨d, fun _ => hd⟩
-      · exact ⟨0, fun h => (he h).elim⟩
-    choose bad hbad using hbad_ex
-    let D : ℕ := Finset.univ.sup bad
-    obtain ⟨_, y, hey, hry⟩ := hx (D + 1)
-    exact hbad y hey (reachSteps_mono (Finset.le_sup (Finset.mem_univ y)) hry)
-  let seq : (j : ℕ) → {x : Fin n // InfReach j x} :=
-    Nat.rec ⟨Classical.choose h0, Classical.choose_spec h0⟩ fun j prev =>
-      ⟨Classical.choose (hstep j prev.val prev.property),
-        (Classical.choose_spec (hstep j prev.val prev.property)).2⟩
-  refine ⟨fun j => (seq j).val, fun j => (seq j).property 0, fun j => ?_⟩
-  exact (Classical.choose_spec (hstep j (seq j).val (seq j).property)).1
-
-/-- Finite run segment of `A` on `xs` from time `t₁` to `t₂`. -/
-private def HasRunSeg {n : ℕ} {Symbol : Type*} (A : NA.Buchi (Fin n) Symbol)
-    (xs : ωSequence Symbol) (t₁ t₂ : ℕ) (q₁ q₂ : Fin n) : Prop :=
-  ∃ r : ℕ → Fin n, r t₁ = q₁ ∧ r t₂ = q₂ ∧
-    ∀ t, t₁ ≤ t → t < t₂ → A.Tr (r t) (xs t) (r (t + 1))
-
-/-- Finite run segment of `A` on `xs` from `t₁` to `t₂` visiting `A.accept` at some `s ∈ (t₁, t₂]`.
--/
-private def HasAccSeg {n : ℕ} {Symbol : Type*} (A : NA.Buchi (Fin n) Symbol)
-    (xs : ωSequence Symbol) (t₁ t₂ : ℕ) (q₁ q₂ : Fin n) : Prop :=
-  ∃ r : ℕ → Fin n, r t₁ = q₁ ∧ r t₂ = q₂ ∧
-    (∀ t, t₁ ≤ t → t < t₂ → A.Tr (r t) (xs t) (r (t + 1))) ∧
-    ∃ s, t₁ < s ∧ s ≤ t₂ ∧ r s ∈ A.accept
-
-private theorem hasRunSeg_refl {n : ℕ} {Symbol : Type*} (A : NA.Buchi (Fin n) Symbol)
-    (xs : ωSequence Symbol) (t : ℕ) (q : Fin n) : HasRunSeg A xs t t q q :=
-  ⟨fun _ => q, rfl, rfl, fun _ h1 h2 => by omega⟩
-
-private theorem runSeg_extend {n : ℕ} {Symbol : Type*} {A : NA.Buchi (Fin n) Symbol}
-    {xs : ωSequence Symbol} {r : ℕ → Fin n} {t₁ t₂ : ℕ} {q₁ q₂ q₃ : Fin n} (hle : t₁ ≤ t₂)
-    (hr1 : r t₁ = q₁) (hr2 : r t₂ = q₂)
-    (hstep : ∀ t, t₁ ≤ t → t < t₂ → A.Tr (r t) (xs t) (r (t + 1)))
-    (htr : A.Tr q₂ (xs t₂) q₃) :
-    let r' : ℕ → Fin n := fun t => if t = t₂ + 1 then q₃ else r t
-    r' t₁ = q₁ ∧ r' (t₂ + 1) = q₃ ∧
-      (∀ t, t₁ ≤ t → t < t₂ + 1 → A.Tr (r' t) (xs t) (r' (t + 1))) ∧
-      ∀ s ≤ t₂, r' s = r s := by
-  refine ⟨by simp only [show t₁ ≠ t₂ + 1 by omega, ↓reduceIte, hr1],
-    by simp only [↓reduceIte], fun t ht1 ht2 => ?_,
-    fun s hs => by simp only [show s ≠ t₂ + 1 by omega, ↓reduceIte]⟩
-  by_cases ht : t = t₂
-  · subst ht
-    simp only [show t ≠ t + 1 by omega, ↓reduceIte, hr2]
-    exact htr
-  · simp only [show t ≠ t₂ + 1 by omega, show t + 1 ≠ t₂ + 1 by omega, ↓reduceIte]
-    exact hstep t ht1 (by omega)
-
-private theorem hasRunSeg_step {n : ℕ} {Symbol : Type*} {A : NA.Buchi (Fin n) Symbol}
-    {xs : ωSequence Symbol} {t₁ t₂ : ℕ} {q₁ q₂ q₃ : Fin n} (hle : t₁ ≤ t₂)
-    (h : HasRunSeg A xs t₁ t₂ q₁ q₂) (htr : A.Tr q₂ (xs t₂) q₃) :
-    HasRunSeg A xs t₁ (t₂ + 1) q₁ q₃ := by
-  obtain ⟨r, hr1, hr2, hstep⟩ := h
-  obtain ⟨h1, h2, h3, _⟩ := runSeg_extend hle hr1 hr2 hstep htr
-  exact ⟨_, h1, h2, h3⟩
-
-private theorem hasAccSeg_step {n : ℕ} {Symbol : Type*} {A : NA.Buchi (Fin n) Symbol}
-    {xs : ωSequence Symbol} {t₁ t₂ : ℕ} {q₁ q₂ q₃ : Fin n} (hle : t₁ ≤ t₂)
-    (h : HasAccSeg A xs t₁ t₂ q₁ q₂) (htr : A.Tr q₂ (xs t₂) q₃) :
-    HasAccSeg A xs t₁ (t₂ + 1) q₁ q₃ := by
-  obtain ⟨r, hr1, hr2, hstep, s, hs1, hs2, hsacc⟩ := h
-  obtain ⟨h1, h2, h3, h4⟩ := runSeg_extend hle hr1 hr2 hstep htr
-  exact ⟨_, h1, h2, h3, s, hs1, by omega, by
-    change (fun t => if t = t₂ + 1 then q₃ else r t) s ∈ A.accept
-    rw [h4 s hs2]
-    exact hsacc⟩
-
-private theorem hasAccSeg_of_run_step {n : ℕ} {Symbol : Type*} {A : NA.Buchi (Fin n) Symbol}
-    {xs : ωSequence Symbol} {t₁ t₂ : ℕ} {q₁ q₂ q₃ : Fin n} (hle : t₁ ≤ t₂)
-    (h : HasRunSeg A xs t₁ t₂ q₁ q₂) (htr : A.Tr q₂ (xs t₂) q₃) (hacc : q₃ ∈ A.accept) :
-    HasAccSeg A xs t₁ (t₂ + 1) q₁ q₃ := by
-  obtain ⟨r, hr1, hr2, hstep⟩ := hasRunSeg_step hle h htr
-  exact ⟨r, hr1, hr2, hstep, t₂ + 1, by omega, le_rfl, hr2.symm ▸ hacc⟩
-
-private theorem run_of_inf_accSegs {n : ℕ} {Symbol : Type*} {A : NA.Buchi (Fin n) Symbol}
-    {xs : ωSequence Symbol} {m : ℕ → ℕ} (hm : StrictMono m) {q : ℕ → Fin n}
-    {q₀ : Fin n} (hq₀ : q₀ ∈ A.start)
-    (hinit : HasRunSeg A xs 0 (m 0) q₀ (q 0))
-    (hsegs : ∀ j, HasAccSeg A xs (m j) (m (j + 1)) (q j) (q (j + 1))) :
-    xs ∈ language A := by
-  classical
-  obtain ⟨r₀, hr₀0, hr₀m, hstep₀⟩ := hinit
-  choose rseg hr_l hr_r hr_step sacc hs1 hs2 hsacc using hsegs
-  let ss : ωSequence (Fin n) := ⟨fun t => if t < m 0 then r₀ t else rseg (Nat.segment m t) t⟩
-  have hss_m : ∀ j, ss (m j) = q j := fun j => by
-    simp only [ss, ωSequence.get_fun, not_lt.mpr (hm.monotone (Nat.zero_le j)), ↓reduceIte,
-      Nat.segment_idem hm, hr_l]
-  refine ⟨ss, ⟨?_, fun t => ?_⟩, frequently_atTop.mpr fun N => ?_⟩
-  · by_cases h0 : 0 < m 0
-    · simpa only [ss, ωSequence.get_fun, h0, ↓reduceIte, hr₀0] using hq₀
-    · have hm0 : m 0 = 0 := by omega
-      have hss0 : ss 0 = q₀ := by rw [← hm0, hss_m 0, ← hr₀m, hm0, hr₀0]
-      rwa [hss0]
-  · by_cases ht : t < m 0
-    · by_cases ht1 : t + 1 < m 0
-      · simp only [ss, ωSequence.get_fun, ht, ht1, ↓reduceIte]
-        exact hstep₀ t (Nat.zero_le t) ht
-      · have hs1 : ss (t + 1) = r₀ (t + 1) := by
-          rw [show t + 1 = m 0 by omega, hss_m 0, ← hr₀m]
-        simp only [ss, ωSequence.get_fun, ht, ↓reduceIte] at hs1 ⊢
-        rw [hs1]
-        exact hstep₀ t (Nat.zero_le t) ht
-    · have hge : m 0 ≤ t := not_lt.mp ht
-      have hb1 := Nat.segment_lower_bound' hm hge
-      have hb2 := Nat.segment_upper_bound' hm hge
-      set j := Nat.segment m t
-      have hge1 : ¬ t + 1 < m 0 := by omega
-      by_cases ht1 : t + 1 < m (j + 1)
-      · simp only [ss, ωSequence.get_fun, ht, hge1, ↓reduceIte,
-          Nat.segment_range_val hm (by omega) ht1]
-        exact hr_step j t hb1 hb2
-      · have heq : t + 1 = m (j + 1) := by omega
-        rw [heq, hss_m (j + 1)]
-        simp only [ss, ωSequence.get_fun, ht, ↓reduceIte, ← hr_r j, ← heq]
-        exact hr_step j t hb1 hb2
-  · refine ⟨sacc N, le_trans (hm.id_le N) (le_of_lt (hs1 N)), ?_⟩
-    by_cases hlt : sacc N < m (N + 1)
-    · have hge : ¬ sacc N < m 0 :=
-        not_lt.mpr (le_trans (hm.monotone (Nat.zero_le N)) (le_of_lt (hs1 N)))
-      simp only [ss, ωSequence.get_fun, hge, ↓reduceIte,
-        Nat.segment_range_val hm (le_of_lt (hs1 N)) hlt]
-      exact hsacc N
-    · have heq : sacc N = m (N + 1) := le_antisymm (hs2 N) (not_lt.mp hlt)
-      rw [heq, hss_m (N + 1), ← hr_r N, ← heq]
-      exact hsacc N
 
 end Helpers
 
@@ -1159,7 +970,7 @@ private theorem marked_step_hasAccSeg (hn : 0 < n) (xs : ωSequence Symbol)
       rw [hL₂_eq] at hL₂
       obtain ⟨q'', hq'', htr⟩ := (mem_post A).mp hL₂
       obtain ⟨q, hq, hseg⟩ := ih c hcpar q'' hq''
-      exact ⟨q, hq, hasAccSeg_step ht hseg htr⟩
+      exact ⟨q, hq, hasAccSeg_step hseg htr⟩
     · obtain ⟨⟨p, c'⟩, hpc, rfl⟩ := List.mem_map.mp hc_new
       obtain ⟨hpar_eq, hL₂_eq⟩ := spawn_new_par₂ A T (xs t) hpc
       rw [hpar_eq] at hcpar
@@ -1209,16 +1020,17 @@ private theorem safraRabin_sound (hn : 0 < n) {xs : ωSequence Symbol}
   have hinfK : ∃ᶠ k in atTop, K ≤ k ∧ v ∈ ((safraRabin A hn).run xs k).marked :=
     hinf.and_eventually (eventually_ge_atTop K) |>.mono fun _ ⟨h1, h2⟩ => ⟨h2, h1⟩
   obtain ⟨m, hm_mono, hm_prop⟩ := ωSequence.frequently_iff_strictMono.mp hinfK
-  let L : ℕ → Finset (Fin n) := fun j => ((safraRabin A hn).run xs (m j)).label v
+  let L : ℕ → Set (Fin n) := fun j => (((safraRabin A hn).run xs (m j)).label v : Set (Fin n))
   let E : ℕ → Fin n → Fin n → Prop := fun j q₁ q₂ => HasAccSeg A xs (m j) (m (j + 1)) q₁ q₂
   have hL_ne : ∀ j, (L j).Nonempty := fun j =>
-    (safraRabin_wellFormed A hn xs (m j)).active_iff v |>.mp (hact (m j) (hm_prop j).1)
-  have hpred : ∀ j, ∀ q' ∈ L (j + 1), ∃ q ∈ L j, E j q q' := fun j =>
+    Finset.coe_nonempty.mpr
+      ((safraRabin_wellFormed A hn xs (m j)).active_iff v |>.mp (hact (m j) (hm_prop j).1))
+  have hpred : ∀ j q', q' ∈ L (j + 1) → ∃ q ∈ L j, E j q q' := fun j q' hq' =>
     marked_step_hasAccSeg A hn xs (hm_prop j).1 (hm_mono (Nat.lt_succ_self j)) hact
-      (hm_prop j).2 (hm_prop (j + 1)).2
+      (hm_prop j).2 (hm_prop (j + 1)).2 q' hq'
   obtain ⟨q, hqL, hqE⟩ := exists_inf_chain hL_ne hpred
   obtain ⟨q₀, hq₀, hinit⟩ := label_reachable_from_start A hn xs (m 0) v (q 0) (hqL 0)
-  exact run_of_inf_accSegs hm_mono hq₀ hinit hqE
+  exact run_of_inf_accSegs hq₀ hinit hqE
 
 /-! #### Completeness of Safra's construction (`language A ≤ language (safraRabin A hn)`) -/
 

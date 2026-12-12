@@ -34,8 +34,9 @@ connectivity separation, and a submodular matrix-rank upper bound for monotone s
    - Conversely, any such partition for a predicate `f` with `¬ f ∅` compiles into a
      `MonotoneSpanProgram` computing `f` of size at most `∑ i, (R i).rank` over every field `F`
      (`exists_monotoneSpanProgram_of_gal_partition`).
-   - Taking Hadamard products (`Matrix.rank_hadamard_le`) with an arbitrary matrix `A` yields the
-     lower-bound criterion `A.rank ≤ ∑ i, P.rowDim i * (posWitnessSlice x y A i).rank`
+   - Taking Hadamard products (`Cslib.ForMathlib.Matrix.rank_hadamard_le`) with an arbitrary matrix
+     `A` yields the lower-bound criterion
+     `A.rank ≤ ∑ i, P.rowDim i * (posWitnessSlice x y A i).rank`
      (`rank_le_sum_rowDim_mul_rank_posWitnessSlice`,
      `rank_le_size_mul_sup_rank_posWitnessSlice`).
 2. **Monotone formula simulation (`mFormula ≤ mSP`)** (after Karchmer–Wigderson
@@ -364,7 +365,8 @@ theorem rank_le_sum_rowDim_mul_rank_posWitnessSlice [Fintype Party] [DecidableEq
       ≤ ∑ i : Party, (Matrix.of fun u v => posWitnessSlice x y A i u v * R i u v).rank :=
         Matrix.rank_finset_sum_le Finset.univ _
     _ ≤ ∑ i : Party, (posWitnessSlice x y A i).rank * (R i).rank :=
-        Finset.sum_le_sum fun i _ => Matrix.rank_hadamard_le (posWitnessSlice x y A i) (R i)
+        Finset.sum_le_sum fun i _ =>
+          Cslib.ForMathlib.Matrix.rank_hadamard_le (posWitnessSlice x y A i) (R i)
     _ ≤ ∑ i : Party, P.rowDim i * (posWitnessSlice x y A i).rank :=
         Finset.sum_le_sum fun i _ =>
           (Nat.mul_le_mul_left _ (hrank i)).trans_eq (Nat.mul_comm _ _)

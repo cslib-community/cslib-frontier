@@ -14,13 +14,14 @@ import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ENPNotACC0
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.EasyWitnessLemma
 
 /-!
-# A step of Murray–Williams: `NQuasiP` lacks quasi-polynomial-size `ACC⁰` circuits
+# `NQuasiP` lacks quasi-polynomial-size `ACC⁰` circuits
 
-This module proves a step of [MurrayWilliams2018], Theorem 1.3, not the whole theorem. The theorem
-(p. 3) says that for every `k`, `d` and `m ≥ 2` some problem in `NTIME[n^(log^e n)]` has no
-depth-`d`, size-`n^(log^k n)` `AC[m]` circuits, even with `n^(log^k n)` linear threshold gates at
-the bottom. Proved here is the lower bound against `AC[m]` circuits of that size, with one language
-for every depth and modulus. The bottom layer of threshold gates is not covered (#889, #13025).
+This module proves the quasi-polynomial lower bound for `NQuasiP` against `AC[m]` circuits without
+a bottom layer of linear threshold gates, with a single language failing for every depth and
+modulus. The full theorem of [MurrayWilliams2018], Theorem 1.3—ruling out quasi-polynomial-size
+constant-depth `AC[m]` circuits over a bottom layer of arbitrary real-weight linear threshold gates
+(`ACC⁰ ∘ THR`)—is proved in
+`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.NQuasiPNotACC0Thr`.
 
 As for `NEXP ⊄ ACC⁰` ([Williams2014], Theorem 1.1;
 `Cslib.Circuits.Boolean.SymAnd.not_forall_NTIME_two_pow_mem_ACC0`), the lower bound follows from an
@@ -96,13 +97,14 @@ private theorem simulation_size_le {n S c κ m : ℕ} (hS : S ≤ 2 ^ (c * (Nat.
             3 * (c * u ^ (κ + 1)) + 2 * (m * u ^ (κ + 1)) + 13 * u ^ (κ + 1) := by ring
         omega
 
-/-- **A step of [MurrayWilliams2018], Theorem 1.3, not the whole theorem**: the lower bound against
-`AC[m]` circuits of quasi-polynomial size, without the layer of threshold gates at the bottom. For
-every `κ`, some language in nondeterministic quasi-polynomial time has, for no modulus `m ≥ 2`,
-depth `d` and constant `c`, circuits of depth `d` and size `2 ^ (c (log₂ n + 1) ^ κ)` over negation,
-unbounded fan-in conjunction and disjunction, and `MOD_m` gates. Taking `κ = k + 1` excludes size
-`n ^ (log₂ n) ^ k`. The theorem of [MurrayWilliams2018] also allows linear threshold gates at the
-bottom, which is not proved here (#889, #13025). -/
+/-- **Quasi-polynomial lower bound for `NQuasiP` against `AC⁰[m]`**: for every `κ`, some language
+in nondeterministic quasi-polynomial time has, for no modulus `m ≥ 2`, depth `d` and constant `c`,
+circuits of depth `d` and size `2 ^ (c (log₂ n + 1) ^ κ)` over negation, unbounded fan-in
+conjunction and disjunction, and `MOD_m` gates. Taking `κ = k + 1` excludes size
+`n ^ (log₂ n) ^ k`. For the full theorem of [MurrayWilliams2018], Theorem 1.3, which also allows a
+bottom layer of arbitrary real-weight linear threshold gates, see
+`not_forall_NQuasiP_quasiPoly_ACC0Thr` in
+`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.NQuasiPNotACC0Thr`. -/
 theorem not_forall_NQuasiP_quasiPoly_ACC0 (κ : ℕ) :
     ¬ ∀ L : Language Bool, (L : Set (List Bool)) ∈ NQuasiP encBits →
       ∃ m d c : ℕ, 2 ≤ m ∧ ∀ n, ∃ C : Circuit Unbounded.extSignature n 1,
@@ -132,7 +134,9 @@ theorem not_forall_NQuasiP_quasiPoly_ACC0 (κ : ℕ) :
   exact Bool.noConfusion hfalse
 
 /-- **`NQuasiP ⊄ ACC⁰`**, the case of polynomial size of
-`not_forall_NQuasiP_quasiPoly_ACC0`, a step of [MurrayWilliams2018], Theorem 1.3. -/
+`not_forall_NQuasiP_quasiPoly_ACC0`. For the strengthening to `ACC⁰ ∘ THR`, see
+`not_forall_NQuasiP_mem_ACC0Thr` in
+`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.NQuasiPNotACC0Thr`. -/
 theorem not_forall_NQuasiP_mem_ACC0 :
     ¬ ∀ L : Language Bool, (L : Set (List Bool)) ∈ NQuasiP encBits → L ∈ ACC0 := by
   intro hall

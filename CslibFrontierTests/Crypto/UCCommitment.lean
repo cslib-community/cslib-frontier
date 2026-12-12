@@ -87,6 +87,21 @@ example (b : Bool) (κ : ℕ) (z : List Bool) :
       PMF.pure true := by
   rw [eval_exec_honestCommitEnv, acceptGame_trivialScheme]
 
+-- Cross-module definitional unfolding check for `simCommit` and `simOpen` without `import all`.
+example :
+    let S : PlainCommitmentSim Bool Unit := fun _ _ =>
+      { State := Unit, init := pure (), handle := fun q _ => match q with
+          | .inr .readCommit => pure (.inr (.commitMsg (some true)), ())
+          | .inr .readOpen => pure (.inr (.openMsg (some ())), ())
+          | _ => pure (.inl none, ()) }
+    (simCommit S 0).eval = PMF.pure ((.inr (.commitMsg (some true)), ()), false) ∧
+    (simOpen S true 0 () false).eval = PMF.pure (.inr (.openMsg (some ()))) := by
+  dsimp only [simCommit, simOpen]
+  refine ⟨?_, ?_⟩
+  · uc_norm [fcomCommittedView, Machine.runFrom, Machine.closeProgram]
+  · simp only [StateT.run, liftNet]
+    uc_norm
+
 /-- Concrete Canetti–Fischlin bound for `trivialScheme`: for every pair of simulators `S₁, S₀`, the
 four distinguishing advantages of `corruptReceiverEnv` and `corruptCommitterEnv` sum to at least
 `1`. -/

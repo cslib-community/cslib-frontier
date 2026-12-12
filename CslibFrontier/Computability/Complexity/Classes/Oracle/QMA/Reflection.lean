@@ -605,9 +605,9 @@ theorem exists_querySteps_sq_acceptProb_plantReflection_sub_le {m n : ℕ} {V : 
 applies Hadamard to ancilla `ctrl`, a forward controlled query to `U wires.length` on target
 `wires` controlled by `ctrl`, and Hadamard to `ctrl`. -/
 @[expose] def hadamardTestCodes (ctrl : ℕ) (wires : List ℕ) : UnitaryOracleCircuit :=
-  [ .gate (false, ⟨true, ctrl, []⟩),
+  [ .gate ⟨false, ⟨true, ctrl, []⟩⟩,
     .query ⟨false, some ctrl, wires⟩,
-    .gate (false, ⟨true, ctrl, []⟩) ]
+    .gate ⟨false, ⟨true, ctrl, []⟩⟩ ]
 
 /-- Every instruction in `hadamardTestCodes ctrl wires` is well formed on `W` qubits whenever the
 underlying controlled query is well formed on `W` qubits. -/
@@ -620,20 +620,6 @@ theorem wellFormed_hadamardTestCodes {W ctrl : ℕ} {wires : List ℕ}
   · exact ⟨(hq.2.2 ctrl rfl).1, rfl⟩
   · exact hq
   · exact ⟨(hq.2.2 ctrl rfl).1, rfl⟩
-
-private theorem update_glue_of_disjoint {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
-    (hk : ∀ i, e i ≠ k) (s : Fin W → Bool) (z : Fin n → Bool) (b : Bool) :
-    Function.update (glue e z s) k b = glue e z (Function.update s k b) := by
-  funext j
-  by_cases hjk : j = k
-  · subst hjk
-    rw [Function.update_self, glue_of_not _ _ _ hk, Function.update_self]
-  · rw [Function.update_of_ne hjk]
-    by_cases hj : ∃ i, e i = j
-    · obtain ⟨i, rfl⟩ := hj
-      rw [glue_apply_emb, glue_apply_emb]
-    · push Not at hj
-      rw [glue_of_not _ _ _ hj, glue_of_not _ _ _ hj, Function.update_of_ne hjk]
 
 private theorem eval_hadamard_embedState_update {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
     (hk : ∀ i, e i ≠ k) (s : Fin W → Bool) (ψ : Qubits n) :
@@ -649,7 +635,7 @@ private theorem eval_hadamard_embedState_update {n W : ℕ} (e : Fin n ↪ Fin W
   refine Finset.sum_congr rfl fun z _ => ?_
   rw [map_smul, Circuit.eval_cons, Circuit.eval_nil,
     GateCode.eval_toPlacedGate_hadamard_ket hg k.isLt, Fintype.sum_bool,
-    glue_of_not _ _ _ hk, update_glue_of_disjoint e k hk, update_glue_of_disjoint e k hk, add_comm]
+    glue_of_not _ _ _ hk, glue_update_of_not e _ _ hk, glue_update_of_not e _ _ hk, add_comm]
   cases s k <;> simp [smul_add, smul_comm (ψ.ofLp z)]
 
 private theorem eval_place_controlledGate_embedState {n r W : ℕ} (e : Fin n ↪ Fin W)
@@ -707,7 +693,7 @@ theorem eval_hadamardTestCodes_embedState {n r W : ℕ} (U : UnitaryOracle)
     rw [embedState_eq_sum, embedState_eq_sum, map_sum]
     refine Finset.sum_congr rfl fun z _ => ?_
     rw [map_smul, GateCode.eval_toPlacedGate_ket hpgX k.isLt, List.all_nil,
-      glue_of_not _ _ _ hk, hsk, Bool.false_xor, update_glue_of_disjoint e k hk]
+      glue_of_not _ _ _ hk, hsk, Bool.false_xor, glue_update_of_not e _ _ hk]
   have hcomm : pgU.matrix * pgX.matrix = pgX.matrix * pgU.matrix :=
     PlacedGate.matrix_comm_of_disjoint fun i j => by rw [Subsingleton.elim j 0]; exact hkA i
   have hact_t :
@@ -719,9 +705,9 @@ theorem eval_hadamardTestCodes_embedState {n r W : ℕ} (U : UnitaryOracle)
       ← PlacedGate.eval, ← PlacedGate.eval]
     exact congrArg pgX.eval hact
   have hsplit : hadamardTestCodes k.val wires =
-      ([.gate (false, ⟨true, k.val, []⟩)] ++ [.query ⟨false, some k.val, wires⟩]) ++
-        [.gate (false, ⟨true, k.val, []⟩)] := rfl
-  have hH : UnitaryOracleCircuit.toCircuit W U [.gate (false, ⟨true, k.val, []⟩)] =
+      ([.gate ⟨false, ⟨true, k.val, []⟩⟩] ++ [.query ⟨false, some k.val, wires⟩]) ++
+        [.gate ⟨false, ⟨true, k.val, []⟩⟩] := rfl
+  have hH : UnitaryOracleCircuit.toCircuit W U [.gate ⟨false, ⟨true, k.val, []⟩⟩] =
       Circuit.ofCodes W [⟨true, k.val, []⟩] :=
     UnitaryOracleCircuit.toCircuit_map_gateCode W U [⟨true, k.val, []⟩]
   have hQ (v : Qubits W) :

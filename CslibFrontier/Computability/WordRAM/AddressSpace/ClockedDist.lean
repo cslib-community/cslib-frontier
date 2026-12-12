@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Union
 
 /-!
 # Flat distributional execution and subprogram assembly for address-space word RAMs
@@ -68,14 +69,9 @@ follow directly as short corollaries while preserving the full `Data ι r` state
   `Cslib.WordRAM.AddressSpace.CodeExecPeak.le_haltedReach_assemble`: single-adversary pure-trace
   collapse and subprogram assembly transfer for `CodeExecPeak`.
 * `Cslib.WordRAM.AddressSpace.stepRand_jump`, `Cslib.WordRAM.AddressSpace.stepRand_branch_pos`,
-  `Cslib.WordRAM.AddressSpace.stepRand_branch_neg`, `Cslib.WordRAM.AddressSpace.eval_stepRand_rand`,
-  `Cslib.WordRAM.AddressSpace.contains_seq_right`,
-  `Cslib.WordRAM.AddressSpace.contains_branch_jump`,
-  `Cslib.WordRAM.AddressSpace.contains_branch_pos`,
-  `Cslib.WordRAM.AddressSpace.contains_loop_body`,
-  `Cslib.WordRAM.AddressSpace.contains_loop_back`,
-  `Cslib.WordRAM.AddressSpace.contains_loopUntil_back`: single-step transition and assembled-block
-  layout lemmas reused by `CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist`.
+  `Cslib.WordRAM.AddressSpace.stepRand_branch_neg`, `Cslib.WordRAM.AddressSpace.eval_stepRand_rand`:
+  single-step transition lemmas reused by
+  `CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist`.
 -/
 
 public section
@@ -136,23 +132,23 @@ structure ExecProgramDist [DecidableEq ι] (w : ℕ) (p : Program σ B r) (s : S
   halted_le : ∀ (adv : Adv ι r) (store : AddressSpaceStore ι),
     μ store ≤ ⨆ t : ℕ, evalRand w adv p t s (.halt store)
 
-private theorem tsum_iSup_halted_le [DecidableEq ι] (w : ℕ) (adv : Adv ι r) (p : Program σ B r)
-    (s : State ι r) :
-    (∑' store : AddressSpaceStore ι, ⨆ t : ℕ, evalRand w adv p t s (.halt store)) ≤
-      ⨆ t : ℕ, (evalRand w adv p t s).toOuterMeasure (Outcome.haltedSet ι r) := by
-  rw [ENNReal.tsum_iSup_of_monotone (f := fun t store => evalRand w adv p t s (.halt store))
-    fun store _ _ ht => absorbing_mass_mono (fun a k => runRand_halted w a p k store) ht]
-  refine iSup_mono fun t => ?_
-  have hinj : Function.Injective (Outcome.halt (ι := ι) (r := r)) := fun _ _ h => by injection h
-  rw [PMF.toOuterMeasure_apply]
-  exact (tsum_congr fun store =>
-    (Set.indicator_of_mem (show Outcome.halt store ∈ Outcome.haltedSet ι r from ⟨store, rfl⟩)
-      _).symm).trans_le (tsum_comp_le_tsum_of_injective hinj _)
-
 namespace ExecProgramDist
 
 variable [DecidableEq ι] {w : ℕ} {p : Program σ B r} {s : State ι r}
   {peakBound peak₁ peak₂ : ι → ℕ} {T T₁ T₂ : ℝ≥0∞} {μ : PMF (AddressSpaceStore ι)}
+
+private theorem halted_fiber_eq (h : ExecProgramDist w p s peakBound T μ) (adv : Adv ι r) :
+    (⨆ t : ℕ, (evalRand w adv p t s).toOuterMeasure (Outcome.haltedSet ι r)) = 1 ∧
+      ∀ store, (⨆ t : ℕ, evalRand w adv p t s (.halt store)) = μ store := by
+  simpa only [PMF.toOuterMeasure_apply_singleton] using
+    Cslib.Probability.PMF.iSup_disjoint_fiber_eq μ (fun t => evalRand w adv p t s)
+      (fun store => {Outcome.halt store}) (Outcome.haltedSet ι r)
+      (fun store _ _ ht => by
+        simpa only [PMF.toOuterMeasure_apply_singleton] using
+          absorbing_mass_mono (fun a k => runRand_halted w a p k store) ht)
+      (fun store => Set.singleton_subset_iff.mpr ⟨store, rfl⟩)
+      (fun _ _ hne => Set.disjoint_singleton.mpr fun heq => hne (by injection heq))
+      (fun store => by simpa only [PMF.toOuterMeasure_apply_singleton] using h.halted_le adv store)
 
 /-- Randomized execution never reaches `.fault` under any adaptive adversary or step horizon. -/
 theorem faultFree (h : ExecProgramDist w p s peakBound T μ) : RandFaultFree w p s :=
@@ -172,23 +168,14 @@ theorem mono_peak (h : ExecProgramDist w p s peak₁ T μ) (hp : ∀ t, peak₁ 
 every adaptive adversary. -/
 theorem iSup_evalRand_halted_eq (h : ExecProgramDist w p s peakBound T μ) (adv : Adv ι r)
     (store₀ : AddressSpaceStore ι) :
-    (⨆ t : ℕ, evalRand w adv p t s (.halt store₀)) = μ store₀ := by
-  let f : AddressSpaceStore ι → ℝ≥0∞ := fun store => ⨆ t, evalRand w adv p t s (.halt store)
-  have hsub : ∑' store, (f store - μ store) = 0 := by
-    refine nonpos_iff_eq_zero.mp ((ENNReal.add_le_add_iff_left ENNReal.one_ne_top).mp ?_)
-    rw [← μ.tsum_coe, ← tsum_add, μ.tsum_coe, add_zero,
-      tsum_congr fun store => add_tsub_cancel_of_le (h.halted_le adv store)]
-    exact (tsum_iSup_halted_le w adv p s).trans
-      (iSup_le fun _ => Cslib.Probability.PMF.toOuterMeasure_le_one _ _)
-  exact le_antisymm (tsub_eq_zero_iff_le.mp (tsum_eq_zero_iff.mp hsub store₀))
-    (h.halted_le adv store₀)
+    (⨆ t : ℕ, evalRand w adv p t s (.halt store₀)) = μ store₀ :=
+  (h.halted_fiber_eq adv).2 store₀
 
 /-- Every `ExecProgramDist` witness halts almost surely under every adaptive adversary, even when
 `T = ⊤`. -/
 theorem almostSurelyHalts (h : ExecProgramDist w p s peakBound T μ) (adv : Adv ι r) :
     (⨆ t : ℕ, (evalRand w adv p t s).toOuterMeasure (Outcome.haltedSet ι r)) = 1 :=
-  le_antisymm (iSup_le fun _ => Cslib.Probability.PMF.toOuterMeasure_le_one _ _)
-    (μ.tsum_coe ▸ (tsum_le_tsum (h.halted_le adv)).trans (tsum_iSup_halted_le w adv p s))
+  (h.halted_fiber_eq adv).1
 
 /-- Every halting store reachable at any horizon lies in `μ.support`. -/
 theorem mem_support_of_halted (h : ExecProgramDist w p s peakBound T μ) {adv : Adv ι r} {t : ℕ}
@@ -262,9 +249,10 @@ private noncomputable def expectedStepsWithinAdv [DecidableEq ι] (w : ℕ) (adv
   ∑ t ∈ Finset.range N, (runRand w adv p t cfg).eval.toOuterMeasure (Outcome.haltedSet ι r)ᶜ
 
 /-- Worst-case adaptive-adversary finite-horizon expected non-halted steps from `cfg`. -/
-noncomputable def supExpectedStepsWithin [DecidableEq ι] (w : ℕ) (p : Program σ B r)
+@[expose] noncomputable def supExpectedStepsWithin [DecidableEq ι] (w : ℕ) (p : Program σ B r)
     (N : ℕ) (cfg : Outcome ι r) : ℝ≥0∞ :=
-  ⨆ adv : Adv ι r, expectedStepsWithinAdv w adv p N cfg
+  ⨆ adv : Adv ι r, ∑ t ∈ Finset.range N,
+    (runRand w adv p t cfg).eval.toOuterMeasure (Outcome.haltedSet ι r)ᶜ
 
 /-- Worst-case adaptive-adversary limiting probability of halting at `store` from `⟨pc, x⟩`. -/
 @[expose] noncomputable def haltedReach [DecidableEq ι] (w : ℕ) (p : Program σ B r)
@@ -274,13 +262,12 @@ noncomputable def supExpectedStepsWithin [DecidableEq ι] (w : ℕ) (p : Program
 /-- Zero-horizon expected steps vanish. -/
 @[simp] theorem supExpectedStepsWithin_zero [DecidableEq ι] (w : ℕ) (p : Program σ B r)
     (cfg : Outcome ι r) : supExpectedStepsWithin w p 0 cfg = 0 := by
-  simp [supExpectedStepsWithin, expectedStepsWithinAdv]
+  simp [supExpectedStepsWithin]
 
 /-- Halted outcomes accumulate zero non-halted steps. -/
 @[simp] theorem supExpectedStepsWithin_halt [DecidableEq ι] (w : ℕ) (p : Program σ B r) (N : ℕ)
     (store : AddressSpaceStore ι) : supExpectedStepsWithin w p N (.halt store) = 0 := by
-  simp [supExpectedStepsWithin, expectedStepsWithinAdv, Outcome.haltedSet,
-    PMF.toOuterMeasure_pure_apply]
+  simp [supExpectedStepsWithin, Outcome.haltedSet, PMF.toOuterMeasure_pure_apply]
 
 /-- `supExpectedStepsWithin` is monotone in the truncation horizon `N`. -/
 theorem supExpectedStepsWithin_mono [DecidableEq ι] (w : ℕ) (p : Program σ B r)
@@ -290,7 +277,7 @@ theorem supExpectedStepsWithin_mono [DecidableEq ι] (w : ℕ) (p : Program σ B
 /-- The supremum of `supExpectedStepsWithin` over all finite horizons recovers `expectedTime`. -/
 theorem iSup_supExpectedStepsWithin [DecidableEq ι] (w : ℕ) (p : Program σ B r) (s : State ι r) :
     (⨆ N : ℕ, supExpectedStepsWithin w p N (.next s)) = expectedTime w p s := by
-  simp only [supExpectedStepsWithin, expectedStepsWithinAdv, expectedTime, evalRand]
+  simp only [supExpectedStepsWithin, expectedTime, evalRand]
   rw [iSup_comm]
   exact iSup_congr fun _ => ENNReal.tsum_eq_iSup_nat.symm
 
@@ -323,7 +310,7 @@ theorem supExpectedStepsWithin_next_le [DecidableEq ι] (w : ℕ) (p : Program �
       (le_iSup (fun f => ∑' cfg', (stepRand w f p (.next s)).eval cfg' *
         supExpectedStepsWithin w p N cfg') (adv 0))
 
-/-! ## Single-step and layout helpers -/
+/-! ## Single-step helpers -/
 
 /-- Single-step pure transition of `stepRand` on `Instr.jump`. -/
 theorem stepRand_jump [DecidableEq ι] {w pc target : ℕ} {f : State ι r → ι → ℕ}
@@ -354,17 +341,17 @@ theorem eval_stepRand_rand [DecidableEq ι] {w pc : ℕ} {f : State ι r → ι 
   simp only [stepRand, hp, hfit, ↓reduceIte, ProbComp.eval_freeMBind, ProbComp.eval_pure]
   rfl
 
-/-- Propagate `DemonicSafeWithin` backward across any fill-dependent pure step to `.next`. -/
+/-- Propagate `DemonicSafeWithin` backward across any fill-independent pure step to `.next`. -/
 theorem demonicSafeWithin_of_pure [DecidableEq ι] {w horizon : ℕ} {p : Program σ B r}
-    {s : State ι r} {peakBound : ι → ℕ} {s' : (State ι r → ι → ℕ) → State ι r}
+    {s s₁ : State ι r} {peakBound : ι → ℕ}
     (hfr : ∀ t, (s.data.addressSpaces t).frontier ≤ peakBound t)
-    (hstep : ∀ f, stepRand w f p (.next s) = pure (.next (s' f)))
-    (hnext : ∀ f k, k + 1 ≤ horizon → DemonicSafeWithin w p (s' f) peakBound k) :
+    (hstep : ∀ f, stepRand w f p (.next s) = pure (.next s₁))
+    (hnext : ∀ k, k + 1 ≤ horizon → DemonicSafeWithin w p s₁ peakBound k) :
     DemonicSafeWithin w p s peakBound horizon := by
   rintro adv (_ | k) ht cfg hcfg
   · exact (by simpa [evalRand, runRand] using hcfg : cfg = .next s) ▸ hfr
   · rw [evalRand, runRand, hstep (adv 0), pure_bind] at hcfg
-    exact hnext (adv 0) k ht (adv.shift 1) k le_rfl cfg hcfg
+    exact hnext k ht (adv.shift 1) k le_rfl cfg hcfg
 
 /-- Propagate `DemonicSafeWithin` backward across a non-faulting `Instr.rand` instruction. -/
 theorem demonicSafeWithin_of_rand [DecidableEq ι] {w pc horizon : ℕ} {p : Program σ B r}
@@ -432,50 +419,6 @@ theorem haltedReach_le_of_rand [DecidableEq ι] {w pc : ℕ} {p : Program σ B r
     _ = ⨆ t : ℕ, evalRand w adv p (t + 1) ⟨pc, x⟩ (.halt store) := by simp_rw [hsum]
     _ ≤ ⨆ t : ℕ, evalRand w adv p t ⟨pc, x⟩ (.halt store) :=
         iSup_le fun t => le_iSup (fun k => evalRand w adv p k ⟨pc, x⟩ (.halt store)) (t + 1)
-
-/-- Extract the right operand block from a contained assembled sequence. -/
-theorem contains_seq_right {p : Program σ B r} {c₁ c₂ : Code σ B r} {pc : ℕ}
-    (hp : Cslib.Program.Contains p pc ((Code.seq c₁ c₂).assemble pc)) :
-    Cslib.Program.Contains p (pc + c₁.size) (c₂.assemble (pc + c₁.size)) := by
-  have h := hp.append_right
-  rwa [Cslib.Program.Code.length_assemble] at h
-
-/-- Extract the jump instruction at the end of a contained `Code.branch` false arm. -/
-theorem contains_branch_jump {p : Program σ B r} {cond : Cond r} {pos neg : Code σ B r} {pc : ℕ}
-    (hp : Cslib.Program.Contains p pc ((Code.branch cond pos neg).assemble pc)) :
-    p[pc + 1 + neg.size]? = some (.jump (pc + neg.size + pos.size + 2)) := by
-  have h := hp.cons_tail.append_right.head
-  rwa [Cslib.Program.Code.length_assemble] at h
-
-/-- Extract the true-arm assembled block of a contained `Code.branch`. -/
-theorem contains_branch_pos {p : Program σ B r} {cond : Cond r} {pos neg : Code σ B r} {pc : ℕ}
-    (hp : Cslib.Program.Contains p pc ((Code.branch cond pos neg).assemble pc)) :
-    Cslib.Program.Contains p (pc + neg.size + 2) (pos.assemble (pc + neg.size + 2)) := by
-  have h := hp.cons_tail.append_right.cons_tail
-  rwa [Cslib.Program.Code.length_assemble,
-    show pc + 1 + neg.size + 1 = pc + neg.size + 2 by omega] at h
-
-/-- Extract the loop-body assembled block of a contained `Code.loop`. -/
-theorem contains_loop_body {p : Program σ B r} {cond : Cond r} {body : Code σ B r} {pc : ℕ}
-    (hp : Cslib.Program.Contains p pc ((Code.loop cond body).assemble pc)) :
-    Cslib.Program.Contains p (pc + 2) (body.assemble (pc + 2)) := by
-  have h := hp.cons_tail.cons_tail.append_left
-  rwa [Nat.add_assoc] at h
-
-/-- Extract the backward jump instruction of a contained `Code.loop`. -/
-theorem contains_loop_back {p : Program σ B r} {cond : Cond r} {body : Code σ B r} {pc : ℕ}
-    (hp : Cslib.Program.Contains p pc ((Code.loop cond body).assemble pc)) :
-    p[pc + 2 + body.size]? = some (.jump pc) := by
-  have h := hp.cons_tail.cons_tail.append_right.head
-  rwa [Cslib.Program.Code.length_assemble,
-    show pc + 1 + 1 + body.size = pc + 2 + body.size by omega] at h
-
-/-- Extract the backward jump instruction of a contained `Code.loopUntil`. -/
-theorem contains_loopUntil_back {p : Program σ B r} {cond : Cond r} {body : Code σ B r} {pc : ℕ}
-    (hp : Cslib.Program.Contains p pc ((Code.loopUntil cond body).assemble pc)) :
-    p[pc + 1 + body.size]? = some (.jump pc) := by
-  have h := hp.cons_tail.append_right.head
-  rwa [Cslib.Program.Code.length_assemble] at h
 
 /-! ## Pure-trace collapse and assembly transfer for `CodeExecPeak` -/
 
@@ -625,7 +568,7 @@ theorem CodeExecPeak.supExpectedStepsWithin_assemble [DecidableEq ι] {w bound p
   rcases le_total N k with hNk | hkN
   · exact (hprefix N (hNk.trans hk)).trans le_self_add
   · obtain ⟨m, rfl⟩ : ∃ m, N = k + m := ⟨N - k, by omega⟩
-    rw [expectedStepsWithinAdv, Finset.sum_range_add]
+    rw [Finset.sum_range_add]
     refine add_le_add (hprefix k hk) ?_
     have htail : ∑ j ∈ Finset.range m,
         (runRand w adv p (k + j) (.next ⟨pc, x⟩)).eval.toOuterMeasure (Outcome.haltedSet ι r)ᶜ =
