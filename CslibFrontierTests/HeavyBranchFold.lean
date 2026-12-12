@@ -8,9 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.GenericRAM.Native.HeavyBranchFold
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tests for heavy-variable branching and streaming common-zero accumulation
