@@ -15,7 +15,6 @@ public import Mathlib.Data.Finset.Density
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Hamming
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!

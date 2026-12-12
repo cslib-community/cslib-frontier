@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.Circuit
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof
-import CslibFrontier.Computability.Circuit.Boolean.AtLeast
-import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Uniform
 

@@ -12,14 +12,11 @@ public import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
 import CslibFrontier.Computability.Circuit.Boolean.BinaryCost
-import CslibFrontier.Computability.Circuit.Support
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Data.Finset.Density
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Coordinate Support Compression, Hybrid Influence Bounds, and Bucket Lifting

@@ -11,12 +11,9 @@ public import CslibFrontier.Computability.DecisionTree.Composition
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipQuery
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.IID.Event
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 /-!
 # Best-of-`k` selection for membership-query learners

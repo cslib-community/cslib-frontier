@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.MachineLearning.UniformLearning.LowDegree
 import CslibFrontier.Computability.Circuit.Boolean.LMN
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 

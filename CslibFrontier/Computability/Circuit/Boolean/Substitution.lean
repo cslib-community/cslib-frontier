@@ -14,9 +14,7 @@ public import CslibFrontier.Computability.Languages.Slice
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import CslibFrontier.Computability.Circuit.Boolean.Simps
-import CslibFrontier.Computability.Circuit.Complexity
 
 /-!
 # Substituting variables and constants for inputs

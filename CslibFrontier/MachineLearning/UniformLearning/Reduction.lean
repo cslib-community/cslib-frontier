@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipQuery
 import CslibFrontier.Computability.DecisionTree.Composition
-import CslibFrontier.Computability.DecisionTree.Cost
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus

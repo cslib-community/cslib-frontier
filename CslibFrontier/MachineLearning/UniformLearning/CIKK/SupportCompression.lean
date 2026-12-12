@@ -12,15 +12,12 @@ public import CslibFrontier.MachineLearning.UniformLearning.CIKK.InfluenceRestri
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.PPoly
 public import CslibFrontier.MachineLearning.UniformLearning.NonadaptiveCircuit
 import CslibFrontier.Computability.Circuit.Boolean.Combinators
-import CslibFrontier.Computability.Circuit.Boolean.Synthesis
-import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Computability.Circuit.Complexity.Composition
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.MachineLearning.UniformLearning.CIKK.Circuit
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Data.Finset.Density
 
 /-!
 # Support Compression and Influence-Based Lifting for Circuit Learners

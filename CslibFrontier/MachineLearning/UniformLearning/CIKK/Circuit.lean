@@ -10,13 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Learner
 public import CslibFrontier.MachineLearning.UniformLearning.NonadaptiveCircuit
-import CslibFrontier.Computability.Circuit.Boolean.AtLeast
 import CslibFrontier.Computability.Circuit.Boolean.Combinators
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Complexity
-import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.GLAmpDecode
-import CslibFrontier.Computability.Circuit.Boolean.Substitution
-import CslibFrontier.Computability.Circuit.Boolean.Synthesis
-import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Computability.Circuit.Complexity.Composition
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Circuit
 import CslibFrontier.MachineLearning.UniformLearning.CIKK.Complexity
