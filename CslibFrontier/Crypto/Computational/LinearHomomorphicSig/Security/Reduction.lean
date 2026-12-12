@@ -234,7 +234,7 @@ private theorem lhsHashWordOfExps_eq_encode (P : DecodablePairingGroupFamily) (d
   realize_ppt [modOrder]
 
 /-- Negate a group element encoded in `P.G₀`: `P.G₀.smul (desc, q - 1, elemWord)`. -/
-def lhsNegWord₀ (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
+@[expose] def lhsNegWord₀ (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (w : List Bool) : List Bool :=
   let q := P.G₀.order desc
   P.G₀.smul (desc, q - 1, elem₀OrZero P desc w)

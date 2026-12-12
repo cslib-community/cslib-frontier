@@ -277,7 +277,7 @@ checking `lhsIsForgery`. -/
   ⟨desc, List.ofFn fun i => P.G₀.encode desc (gs i), P.G₁.encode desc (sk • P.G₁.generator desc)⟩
 
 /-- Real adaptive ROM game body at fixed `(desc, sk, ys)` (`gs i = ys i • g₀`). -/
-noncomputable def lhsRealBody (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
+@[expose] noncomputable def lhsRealBody (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (d m idLen : ℕ) (adversary : LHSAdversary) (n : ℕ)
     (sk : ZMod (P.G₀.order desc)) (ys : Fin d → ZMod (P.G₀.order desc)) : Game :=
   let gs := fun i : Fin d => ys i • P.G₀.generator desc
@@ -400,8 +400,7 @@ private theorem lhsRealOracleStep_support_cases (abortOnColl : Bool)
     x.2 = st ∨
       (∃ fid j h, q.1 = true ∧ j < m ∧
         (h, x.2) ∈ (lhsRealHashStep P desc true fid j st).support) ∨
-      (abortOnColl = true ∧ st.collided = false ∧ q.1 = false ∧
-        x.2 = { st with collided := true }) ∨
+      (abortOnColl = true ∧ x.2 = { st with collided := true }) ∨
       (∃ basis fid hs st1, q.1 = false ∧ isValidBasis d m basis = true ∧
         (abortOnColl = false ∨ st.seenIds.any (· == fid) = false) ∧
         (hs, st1) ∈ (lhsRealFillTags P desc false fid (List.range m)
@@ -428,12 +427,7 @@ private theorem lhsRealOracleStep_support_cases (abortOnColl : Bool)
           rcases hmem with ⟨fid, _, hmem⟩
           by_cases hcoll : (abortOnColl && st.seenIds.any (· == fid)) = true
           · supp_cases hmem [hcoll]
-            have ha : abortOnColl = true := (Bool.and_eq_true _ _).mp hcoll |>.1
-            have hc : st.collided = false := by
-              cases hc' : st.collided
-              · rfl
-              · simp [ha, hc'] at habort
-            exact Or.inr (Or.inr (Or.inl ⟨ha, hc, rfl, rfl⟩))
+            exact Or.inr (Or.inr (Or.inl ⟨((Bool.and_eq_true _ _).mp hcoll).1, rfl⟩))
           · simp only [hcoll, Bool.false_eq_true, ↓reduceIte] at hmem
             supp_cases hmem with ⟨⟨hs, st1⟩, h1, rfl⟩
             have hcond : abortOnColl = false ∨ st.seenIds.any (· == fid) = false := by
@@ -1078,7 +1072,7 @@ theorem lhsNoCollOracle_preserves_inv (P : DecodablePairingGroupFamily)
         LHSRealInv P desc d m st' := by
   intro q st hinv a st' hmem
   rcases lhsRealOracleStep_support_cases true P desc d m idLen gs sk q st hmem with
-    h | ⟨fid, j, _, _, hlt, h1⟩ | ⟨_, _, _, heq⟩ |
+    h | ⟨fid, j, _, _, hlt, h1⟩ | ⟨_, heq⟩ |
     ⟨basis, fid, _, _, _, hval, hseen, h1, heq⟩
   · dsimp only at h
     exact h ▸ hinv
