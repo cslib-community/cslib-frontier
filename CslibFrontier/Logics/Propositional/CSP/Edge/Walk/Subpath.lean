@@ -161,7 +161,7 @@ theorem DirectedPath.mem_copies [DecidableEq V] {T : DAG F} {w : Walk F}
     obtain ⟨ss, ts, he⟩ := List.mem_iff_append.mp hs
     have hl := hp.walk.1
     rw [he, Walk.linked_append_iff] at hl
-    exact Prod.ext hl.2.2.1.symm rfl
+    exact Copy.ext hl.2.2.1.symm rfl
   simp only [pathDAG, pathArcs, Finset.mem_image, Finset.mem_biUnion, List.mem_toFinset,
     Finset.mem_insert, Finset.mem_singleton]
   constructor

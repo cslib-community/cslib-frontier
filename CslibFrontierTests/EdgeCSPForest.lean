@@ -115,7 +115,7 @@ example : ValidLabeling starSem starLabels := by unfold ValidLabeling; decide
 -- step joins its two actual child ports.
 example : (match search starSem starLabels with
     | .blossom m => match m.blossomData with
-      | some b => decide (b.ancestor = .inr (0, 0) ∧ b.prepare.steps.length = 1 ∧
+      | some b => decide (b.ancestor = .inr ⟨0, 0⟩ ∧ b.prepare.steps.length = 1 ∧
           b.cycle.start = 1 ∧ b.cycle.finish = 1 ∧ b.cycle.steps.length = 2 ∧
           b.times = [1, 0] ∧ b.leftPort.isSome ∧ b.rightPort.isSome)
       | none => false
@@ -351,7 +351,7 @@ private abbrev sp (j : Fin 3) : star.Occurrence := ⟨0, j⟩
 private abbrev sb (j : Fin 2) : star.Occurrence := ⟨1, j⟩
 private def starMeeting : Meeting star := ⟨[0], [⟨sp 0, [sp 1, sp 2]⟩], ⟨sb 0, []⟩, sb 1⟩
 private def starData : BlossomData star :=
-  ⟨.inr (0, 0), ⟨0, [(sp 0, sp 1)]⟩, ⟨1, [(sb 0, sb 1), (sp 2, sp 1)]⟩,
+  ⟨.inr ⟨0, 0⟩, ⟨0, [(sp 0, sp 1)]⟩, ⟨1, [(sb 0, sb 1), (sp 2, sp 1)]⟩,
     [1, 0], 1, some (sp 1), some (sp 2)⟩
 private theorem star_edge : EdgeInstance star := by unfold EdgeInstance; decide
 private theorem star_valid : ValidLabeling starSem starLabels := by unfold ValidLabeling; decide
@@ -387,7 +387,7 @@ private abbrev ep2 (j : Fin 2) : extended.Occurrence := ⟨2, j⟩
 private def extendedMeeting : Meeting extended :=
   ⟨[3], [⟨ep1 0, [ep1 1, ep1 2]⟩, ⟨ep0 0, [ep0 1]⟩], ⟨ep2 0, []⟩, ep2 1⟩
 private def extendedData : BlossomData extended :=
-  ⟨.inr (1, 1), ⟨3, [(ep0 0, ep0 1), (ep1 0, ep1 1)]⟩,
+  ⟨.inr ⟨1, 1⟩, ⟨3, [(ep0 0, ep0 1), (ep1 0, ep1 1)]⟩,
     ⟨1, [(ep2 0, ep2 1), (ep1 2, ep1 1)]⟩, [2, 1], 1, some (ep1 1), some (ep1 2)⟩
 private theorem extended_edge : EdgeInstance extended := by unfold EdgeInstance; decide
 private theorem extended_valid : ValidLabeling starSem extendedLabels := by
@@ -441,7 +441,7 @@ private theorem repeated_run : search repeatedSem repeatedLabels = .augment repe
 -- These copies must remain distinct for Corollary 36 and the no-shortcut conditions.
 example : repeatedMeeting.walk.steps.map (fun s => s.1.1.val) = [0, 1, 0] ∧
     repeatedMeeting.left.times = [0] ∧ repeatedMeeting.right.times = [1] ∧
-    repeatedMeeting.copy = (1, 2) := by decide
+    repeatedMeeting.copy = ⟨1, 2⟩ := by decide
 
 example : repeatedMeeting.walk.IsAugmenting repeatedSem repeatedLabels ∧
     ValidLabeling repeatedSem (repeatedMeeting.walk.flip repeatedLabels) ∧
@@ -606,7 +606,7 @@ private def terminal : Meeting star :=
 private theorem actual : search sem labels = .augment terminal := by decide +kernel
 
 -- The first expansion stops after inserting child one and meeting root two, at timestamp zero.
-example : terminal.current.outputs = [port 1] ∧ terminal.copy.2 = 0 := by decide
+example : terminal.current.outputs = [port 1] ∧ terminal.copy.time = 0 := by decide
 
 example : terminal.toDAG.IsFDAG sem labels ∧ terminal.prunedDAG.IsFDAG sem labels := by
   have hh := search_terminal_isFDAG sem labels edge valid
@@ -659,7 +659,7 @@ private abbrev dp (j : Fin 2) : Occurrence star := ⟨1, j⟩
 private def meeting : Meeting star :=
   ⟨[x₀], [⟨sp 0, [sp 1, sp 2]⟩], ⟨dp 0, []⟩, dp 1⟩
 private def data : BlossomData star :=
-  ⟨.inr (0, 0), ⟨x₀, [(sp 0, sp 1)]⟩,
+  ⟨.inr ⟨0, 0⟩, ⟨x₀, [(sp 0, sp 1)]⟩,
     ⟨x₁, [(dp 0, dp 1), (sp 2, sp 1)]⟩, [1, 0], 1, some (sp 1), some (sp 2)⟩
 private def prepared : OccurrenceLabeling star Bool := data.prepare.flip initial
 private abbrev inside : List ℕ := internal data.cycle
@@ -683,7 +683,7 @@ private theorem prepared_spec : data.cycle.IsBlossom Table.sem prepared ∧
   exact ⟨hc, hv, hn⟩
 
 -- This is the constraint-LCA branch, with an actual preparatory flip and copied timestamps.
-example : data.ancestor = .inr (0, 0) ∧ data.prepare.steps.length = 1 ∧
+example : data.ancestor = .inr ⟨0, 0⟩ ∧ data.prepare.steps.length = 1 ∧
     data.times = [1, 0] ∧ data.pivot = 1 ∧ prepared (sp 0) = true := by decide
 
 -- Every touched constraint contributes exactly one connector, even though the raw cycle
@@ -795,7 +795,7 @@ private def rank : Node badCSP → ℕ
   | .inl 0 => 0
   | .inl 3 => 2
   | .inl _ => 4
-  | .inr c => if c.1.val == 2 then 1 else if c.1.val == 0 then 3 else 5
+  | .inr c => if c.constraint.val == 2 then 1 else if c.constraint.val == 0 then 3 else 5
 
 private theorem edge : EdgeInstance badCSP := by unfold EdgeInstance; decide
 private theorem valid : ValidLabeling Table.sem labels := by unfold ValidLabeling; decide
@@ -946,7 +946,7 @@ private def outside : Walk csp := ⟨y, [(ep 1, ep 0)]⟩
 private def graph : DAG csp := blossomDAG cycle [1, 0] 1
 private def rank : Node csp → ℕ
   | .inl v => if v == x₁ then 0 else 2
-  | .inr c => if c.1.val == 0 then 1 else 3
+  | .inr c => if c.constraint.val == 0 then 1 else 3
 
 private theorem edge : EdgeInstance csp := by unfold EdgeInstance; decide +kernel
 private theorem valid : ValidLabeling Table.sem labels := by unfold ValidLabeling; decide

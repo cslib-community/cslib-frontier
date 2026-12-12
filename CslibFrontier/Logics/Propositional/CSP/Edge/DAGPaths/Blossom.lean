@@ -85,7 +85,7 @@ theorem blossomArcs_time_mem {ss : List (Occurrence F × Occurrence F)} {ts : Li
 
 /-- Every copied constraint in the cycle graph retains its supplied timestamp. -/
 theorem blossomDAG_copy_time_mem [DecidableEq V] (w : Walk F) (times : List ℕ) (pivot : ℕ)
-    {c : Copy F} (hc : c ∈ (blossomDAG w times pivot).copies) : c.2 ∈ times := by
+    {c : Copy F} (hc : c ∈ (blossomDAG w times pivot).copies) : c.time ∈ times := by
   obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hc)
   exact blossomArcs_time_mem ha
 
@@ -195,7 +195,7 @@ namespace Walk
 /-- Original constraint positions paired with the supplied timestamps, one per cycle step.
 The two incidences of the meeting step refer to the same copy and are counted only once. -/
 @[expose] def copies (w : Walk F) (times : List ℕ) : List (DAG.Copy F) :=
-  (w.steps.zip times).map fun ((input, _), time) => (input.1, time)
+  (w.steps.zip times).map fun ((input, _), time) => ⟨input.1, time⟩
 
 /-- Every cycle step has a timestamp and uses its own copied constraint node. Repeated
 original constraints are allowed at different times. This excludes a four-port shared copy
@@ -207,7 +207,7 @@ hidden by taking the union of the two arms in `DAG.blossomDAG`. -/
 repetitions. Length equality prevents the zip from discarding steps. -/
 theorem distinctCopies_of_nodup_times (w : Walk F) {times : List ℕ}
     (hl : times.length = w.steps.length) (hn : times.Nodup) : w.DistinctCopies times := by
-  refine ⟨hl, List.Nodup.of_map (f := Prod.snd) ?_⟩
+  refine ⟨hl, List.Nodup.of_map (f := DAG.Copy.time) ?_⟩
   simp only [copies, List.map_map]
   change ((w.steps.zip times).map Prod.snd).Nodup
   rwa [List.map_snd_zip (Nat.le_of_eq hl)]
