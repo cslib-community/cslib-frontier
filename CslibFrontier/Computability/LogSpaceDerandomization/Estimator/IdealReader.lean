@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedMotion
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedVectors
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Decision
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.BasePorts
@@ -26,7 +27,9 @@ meeting the precision conditions exist (`ReaderParams.exists_valid`).
 
 This is the mathematical content of an evaluator. What remains for
 `PairedTimeLayerFamily.EvaluatorInLogSpace` is that the digit prefix is computed by a machine in
-logarithmic space.
+logarithmic space. Towards this, the machine's recursive terminal motion, with the retention
+bits and the correction test computed from the reads, returns at every correction row the
+position that the reads store there.
 
 ## Main definitions
 
@@ -41,6 +44,8 @@ logarithmic space.
 * `PairedTimeLayerFamily.streamVal_idealStartDigits`: the digits represent the start estimate.
 * `PairedTimeLayerFamily.abs_idealStartPrefix_sub_startEstimate_lt`: a prefix of seven digits is
   within `1 / 8` of the start estimate.
+* `PairedTimeLayerFamily.recursiveMotion_left_eq_cappedPositionRead`: at correction rows, the
+  machine's recursive motion returns the positions of the reads.
 -/
 
 public section
@@ -174,18 +179,27 @@ environment and the primary copy of the start vertex. -/
 
 variable {F q s}
 
-/-- **The reads represent the start estimate.** For valid constants of the reads and of the
-estimator, the digits that the reads built budget by budget give at the start task, the estimator
-budget and the primary copy of the start vertex represent the start estimate, in every
-environment. -/
-theorem streamVal_idealStartDigits (hq : q.Valid) (hs : s.Valid concreteParams) (a : α)
-    (σ : Environment (F.modulus s a) 3) :
-    (streamVal fun t => (F.idealStartDigits q s a σ t).val) =
-      F.startEstimate concreteParams s a σ := by
-  let P := F.modulus s a
+open Classical in
+/-- The facts shared by the results on the reads: the bounds that valid constants give, and one
+port system with the positions `cappedPos` that covers every budget and agrees with the reads at
+every budget. -/
+private theorem idealSetup (hq : q.Valid) (hs : s.Valid concreteParams) (a : α) :
+    let P := F.modulus s a
+    let p := s.toParams (F.logSize a)
+    let B := F.hierarchyBase concreteParams a
+    let E := estimates p B (F.fieldReward P a)
+    B.size 0 ≤ P ∧ (∀ m, (E m).Shaped) ∧
+    32 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤ 2 ^ (q.c + 4 + q.margin) ∧
+    concreteParams.θ + 64 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
+      (2 : ℝ) ^ (q.c + 4 + q.margin) ∧
+    (∀ M τ σ x y, taskTable p B E M τ (taskFn p τ) σ x y =
+      taskClamped p B E M (q.c + 4 + q.margin) τ (taskFn p τ) σ x y) ∧
+    ∃ Q : PortSystem B E q.N, (∀ x i, Q.base x i = F.basePort a P x i.val) ∧
+      (∀ M τ, Q.pos τ M = cappedPos F a q.N p s.ζBits s.ηBits q.c q.margin q.precision q.K
+        (F.idealReads q s a) τ M) ∧
+      ∀ M, Q.CoversRowsAt M ∧ (F.idealReads q s a).Agrees Q q.c M 1 := by
+  intro P p B E
   let L := F.logSize a
-  let p := s.toParams L
-  let B := F.hierarchyBase concreteParams a
   have hK := HierarchyBase.K_pos (HP := concreteParams)
   have hN2 : 2 ≤ q.N := by
     refine le_trans ?_ hq.capacity
@@ -205,7 +219,7 @@ theorem streamVal_idealStartDigits (hq : q.Valid) (hs : s.Valid concreteParams) 
     unfold fieldReward
     cases F.acceptBool a y.val <;> simp
   have hE (m : ℕ) := shaped_estimates (B := B) hζ0 he m
-  let Q₀ : PortSystem B (estimates p B (F.fieldReward P a)) q.N :=
+  let Q₀ : PortSystem B E q.N :=
     { pos := fun _ _ _ _ _ => none
       base := fun x i => F.basePort a P x i.val
       pos_inj := by simp
@@ -230,17 +244,38 @@ theorem streamVal_idealStartDigits (hq : q.Valid) (hs : s.Valid concreteParams) 
   have hθc : concreteParams.θ + 64 * (scaleCount concreteParams + 1) * lineCap concreteParams ≤
       (2 : ℝ) ^ (q.c + 4 + q.margin) := by
     nlinarith
-  obtain ⟨Q, hQb, -, hQ⟩ := PortSystem.exists_cappedPos_readAgrees F a q.N p s.ζBits s.ηBits
+  have htable (M : ℕ) (τ : RowTask P concreteParams) (σ : Environment P 3) (x y : ZMod P) :=
+    taskTable_eq_taskClamped_of_le (B := B) (M := M) hcap hζ0 hζ1 hE τ σ x y
+  obtain ⟨Q, hQb, hQpos, hQ⟩ := PortSystem.exists_cappedPos_readAgrees F a q.N p s.ζBits s.ηBits
     q.c q.margin Q₀ h0 (fun _ _ => rfl) hq.capacity hq.ports hq.three_le hq.line hb hθc rfl rfl
     hE hq.precision hq.columns
     (by linarith [hq.entry, le_max_right (entryCap concreteParams) 16]) hq.rounds hq.entry hq.atom
-    (fun _ τ σ x y => taskTable_eq_taskClamped_of_le hcap hζ0 hζ1 hE τ σ x y)
-    (F.rewardDigits a) (F.streamVal_rewardDigits a)
+    htable (F.rewardDigits a) (F.streamVal_rewardDigits a)
+  exact ⟨h0, hE, hb, hθc, htable, Q, fun x i => by rw [hQb], hQpos, hQ⟩
+
+/-- **The reads represent the start estimate.** For valid constants of the reads and of the
+estimator, the digits that the reads built budget by budget give at the start task, the estimator
+budget and the primary copy of the start vertex represent the start estimate, in every
+environment. -/
+theorem streamVal_idealStartDigits (hq : q.Valid) (hs : s.Valid concreteParams) (a : α)
+    (σ : Environment (F.modulus s a) 3) :
+    (streamVal fun t => (F.idealStartDigits q s a σ t).val) =
+      F.startEstimate concreteParams s a σ := by
+  let P := F.modulus s a
+  let L := F.logSize a
+  let p := s.toParams L
+  have hK := HierarchyBase.K_pos (HP := concreteParams)
+  have hN2 : 2 ≤ q.N := by
+    refine le_trans ?_ hq.capacity
+    unfold compatibleCapacity
+    nlinarith [Nat.one_le_two_pow (n := 64 * dyadicSlack 1 0)]
+  have : NeZero q.N := ⟨by omega⟩
+  obtain ⟨h0, hE, hb, hθc, -, Q, hQb, -, hQ⟩ := idealSetup hq hs a
   have hlt := (three_quarters_startEstimate (F := F) hs a).1
   have hx : ((F.startCopy concreteParams a : ℕ) : ZMod P).val = F.startCopy concreteParams a :=
     ZMod.val_cast_of_lt hlt
-  have h := cappedVecRead_value F a q.N p s.ζBits s.ηBits q.c q.margin Q h0
-    (fun x i => by rw [hQb]) (fun k _ => (hQ k).1) hq.three_le hq.line hb hθc rfl rfl hE
+  have h := cappedVecRead_value F a q.N p s.ζBits s.ηBits q.c q.margin Q h0 hQb
+    (fun k _ => (hQ k).1) hq.three_le hq.line hb hθc rfl rfl hE
     hq.capacity hq.ports (F.rewardDigits a) (F.streamVal_rewardDigits a) (F.idealReads q s a)
     (hQ (8 * s.budget * L)).2 (startTask P L) σ (F.startCopy concreteParams a : ZMod P)
   rw [hx] at h
@@ -260,5 +295,96 @@ theorem abs_idealStartPrefix_sub_startEstimate_lt (hq : q.Valid) (hs : s.Valid c
   rw [streamVal_idealStartDigits hq hs, abs_sub_comm] at h
   rw [Fin.sum_univ_eq_sum_range (fun j => ((F.idealStartDigits q s a σ j).val : ℝ) / 2 ^ j)]
   exact h.trans_lt (by norm_num)
+
+open Classical SourceTour SourceTour.GuardedMotion.Stack.ActiveTrail in
+/-- **The machine's recursive motion reads the positions of the reads at correction rows.**
+The recursive terminal motion with the retention bits `encodedKeep` of the reads built budget
+by budget, and the correction test `SourceTour.retainedExposure` on the streams `encodedStreams`
+and positions `encodedPos` of these reads at the outer source of each correction row, returns at
+the canonical call of every correction task within the depth bound the position
+`cappedPositionRead` that the reads store for that call.
+
+This is a step towards a machine computing the reads: the machine's lookups along row ports,
+which a terminal contour makes only at correction rows, are the reads' positions. A row of
+other kind is not read through the motion; its contour enters through the row's retained
+descriptor, selected by the same bits `encodedKeep`. The exposure test is a parameter, fixed only
+at correction rows, where the motion uses it. -/
+theorem recursiveMotion_left_eq_cappedPositionRead (hq : q.Valid) (hs : s.Valid concreteParams)
+    (a : α) (depth : ℕ) (hN : 0 < q.N) (hdepth : 20 + 8 * concreteParams.k ≤ depth)
+    (exposed : Context concreteParams.m → ℕ × Node q.K → Bool) :
+    let P := F.modulus s a
+    let p := s.toParams (F.logSize a)
+    let read := F.idealReads q s a
+    let keep := encodedKeep F a q.N P p read s.ζBits s.ηBits q.c q.margin
+    let resolve := keptSelect p.walk concreteParams.K q.N keep
+    let accept (root : Context concreteParams.m) := exposedSourceGuard p concreteParams.k q.N root
+      (scopedKeptOrdinal p.walk concreteParams.K q.N keep) (exposed root)
+    let motion := terminalRecursivePairedRowMotion p concreteParams.k q.N depth F a resolve accept
+      hN hdepth fun row => ⟨P, p.roof, some (Row.ofCall row)⟩
+    let root (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : ℕ) :
+        Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩)⟩
+    (∀ τ σ M (port : ℕ) (x : ZMod P) k, τ.kind.isCorrection = true →
+      τ.kind.depth concreteParams.k ≤ depth →
+      exposed (root τ M σ port) (x.val, k) = retainedExposure concreteParams.m p.walk
+        concreteParams.K q.N (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, port⟩).query k .correction
+        concreteParams.θ (q.c + 4 + q.margin) q.precision (keep (root τ M σ 0) x.val)
+        (encodedStreams F a q.N p read s.ζBits s.ηBits q.c q.margin τ M σ x)
+        (encodedPos F a q.N p s.ζBits s.ηBits q.c q.margin read τ M σ x)) →
+    ∀ (τ : RowTask P concreteParams) (M : ℕ) (σ : Environment P 3) (port : Fin q.N)
+      (x : ZMod P), τ.kind.isCorrection = true → τ.kind.depth concreteParams.k ≤ depth →
+      (motion.left ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val).map Prod.snd =
+        cappedPositionRead (P := P) F a q.N p s.ζBits s.ηBits q.c q.margin q.precision q.K read
+          ⟨.ofTask τ, M, ofEnv σ, port.val⟩ x.val := by
+  intro P p read keep resolve accept motion root hexposed τ M σ port x hk hd
+  have : NeZero q.N := ⟨hN.ne'⟩
+  obtain ⟨h0, hE, hb, hθc, htable, Q, hQb, hQpos, hQ⟩ := idealSetup hq hs a
+  have hread (M : ℕ) (j : ℕ) (_ : j < groups M) :
+      read.Agrees Q q.c M (dyadicSlack (groups M) j) :=
+    (hQ M).2.mono (dyadicSlack_pos _ j)
+  have hkeep : digitStreamKeep Q p read s.ζBits s.ηBits q.c q.margin = keep :=
+    digitStreamKeep_eq_encodedKeep_of_agrees F a q.N p s.ζBits s.ηBits q.c q.margin Q h0 hQb read
+      (fun M => (hQ M).1) fun M => (hQ M).2
+  -- The candidate positions of the port system are those computed from the reads.
+  have hpos (τ : RowTask P concreteParams) (M : ℕ) (hcover : ∀ {k}, k < M → Q.CoversRowsAt k)
+      (σ : Environment P 3) (x : ZMod P) :
+      (descriptorCandidateRow Q p τ M hcover σ x (keep (root τ M σ 0) x.val)).pos
+        (compatibleCapacity concreteParams.K (groups M)) (groups M) =
+        encodedPos F a q.N p s.ζBits s.ηBits q.c q.margin read τ M σ x := by
+    rw [descriptorCandidateRow_pos_eq_encoded Q h0 hQb p τ hcover σ x read.position _
+      fun j hj => (hread M j hj).position]
+    rfl
+  have main := terminalRecursivePairedRowMotion_correctionReadAgrees Q h0 hQb p read
+    hq.three_le hq.line hb rfl rfl hE (M + 1) (fun _ => (hQ _).1) (fun M _ => hread M) depth hN
+    hdepth exposed (encodedStreams F a q.N p read s.ζBits s.ηBits q.c q.margin)
+    (q.c + 4 + q.margin) q.precision hq.motion hq.capacity
+  simp only [hkeep] at main
+  have h := main ?_ ?_ ?_ τ M σ port x hk (by exact_mod_cast hd) (Nat.lt_succ_self M)
+  · refine h.trans ?_
+    rw [hQpos, cappedPositionRead_ofTask]
+  · -- A row of other kind holds its positions cut at the capacity and the source mask.
+    intro τ σ M _ i z w hk _ hw
+    rw [hQpos] at hw
+    rw [hpos]
+    simp only [cappedPos, hk, Bool.false_eq_true, ↓reduceIte] at hw
+    split_ifs at hw
+    exact hw
+  · -- A correction row is the capped view of the same positions.
+    intro τ σ M _ hk _
+    obtain ⟨Q₁, -, -, hports, -⟩ := PortSystem.exists_capAt_coversRowsAt p (F.fieldReward P a) Q
+      h0 hQb (fun _ => (hQ _).1) hq.capacity hq.three_le hq.line hb hθc rfl rfl hE read (hread M)
+      hq.precision hq.columns (htable M)
+    simp +zetaDelta only [hpos]
+    refine ⟨Q₁, fun x i => hports τ σ x i, funext fun x => funext fun i => ?_⟩
+    have hrow : Q₁.pos τ M σ = fun x (i : Fin q.N) =>
+        if τ.frame.X (copyBase P concreteParams) σ x ∧
+            i.val < compatibleCapacity concreteParams.K 1 0 then
+          encodedPos F a q.N p s.ζBits s.ηBits q.c q.margin read τ M σ x i.val
+        else none :=
+      funext fun x => funext fun i => hports τ σ x i
+    simp only [PortSystem.capPos, PortSystem.inCount, hrow, hQpos, cappedPos, hk, ↓reduceIte]
+    rfl
+  · intro τ σ M _ port x k hk hd
+    rw [hpos]
+    exact hexposed τ σ M port x k hk hd
 
 end Cslib.Complexity.PairedTimeLayerFamily
