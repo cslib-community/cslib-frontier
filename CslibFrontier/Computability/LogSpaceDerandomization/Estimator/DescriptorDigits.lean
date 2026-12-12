@@ -646,7 +646,8 @@ theorem PortSystem.exists_at_of_digitStreams (p : EstimatorParams) (e₀ : ZMod 
         change (descriptorCandidateRow Q p τ M hcover σ x (keep τ σ x)).Tests _ _ _ _ j
         rw [hy τ σ x]
         exact hs τ σ x j hj)
-  refine ⟨Q', hb', hp, hcov, fun τ σ x hx i => (hout τ σ x hx i).trans ?_⟩
+  refine ⟨Q', hb', hp, hcov, fun τ σ x hx i =>
+    ((hout τ σ x (Fin.castLE hcap i)).trans (ite_eq_left ⟨hx, i.isLt⟩)).trans ?_⟩
   change (descriptorCandidateRow Q p τ M hcover σ x (keep τ σ x)).pos _ _ _ = _
   rw [hy τ σ x]
   exact congrFun (ClampedRowDigits.iterate_position (X τ σ x)

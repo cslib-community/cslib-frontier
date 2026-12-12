@@ -206,7 +206,8 @@ theorem PortSystem.coversRowsAt_of_retained (p : EstimatorParams) (e₀ : ZMod P
 open Classical in
 /-- Extend a port system at a single budget using the retained candidates computed from
 earlier ports. Every new row port has a distinct endpoint, and the extension covers the
-current estimator rows when the current retention tests hold. -/
+current estimator rows when the current retention tests hold. A row's ports at the current
+budget are its final retained candidates, cut at the capacity and the source mask. -/
 theorem PortSystem.exists_at_of_retained (p : EstimatorParams) (e₀ : ZMod P → ℝ)
     (Q : PortSystem B (estimates p B e₀) N) {M : ℕ}
     (hcover : ∀ {m}, m < M → Q.CoversRowsAt m) (hcap : compatibleCapacity HP.K 1 0 ≤ N)
@@ -221,9 +222,10 @@ theorem PortSystem.exists_at_of_retained (p : EstimatorParams) (e₀ : ZMod P �
         (dyadicFloor p.η (groups M)) (clampRange b M) j) →
     ∃ Q' : PortSystem B E N, Q'.base = Q.base ∧
       (∀ m < M, ∀ τ, Q'.pos τ m = Q.pos τ m) ∧ Q'.CoversRowsAt M ∧
-      ∀ τ σ x, τ.frame.X (copyBase P HP) σ x → ∀ i : Fin (compatibleCapacity HP.K 1 0),
-        Q'.pos τ M σ x (Fin.castLE hcap i) =
-          (X τ σ x).pos (compatibleCapacity HP.K (groups M)) (groups M) i.val := by
+      ∀ τ σ x (i : Fin N), Q'.pos τ M σ x i =
+        if τ.frame.X (copyBase P HP) σ x ∧ i.val < compatibleCapacity HP.K 1 0 then
+          (X τ σ x).pos (compatibleCapacity HP.K (groups M)) (groups M) i.val
+        else none := by
   intro E X htable hkeep
   let atM (τ : RowTask P HP) (σ : Environment P 3) (x : ZMod P) (i : Fin N) :=
     if τ.frame.X (copyBase P HP) σ x ∧ i.val < compatibleCapacity HP.K 1 0 then
@@ -262,7 +264,7 @@ theorem PortSystem.exists_at_of_retained (p : EstimatorParams) (e₀ : ZMod P �
     change (if M = M then atM τ σ x (Fin.castLE hcap i) else _) = _
     rw [ite_eq_left rfl]
     exact ite_eq_left ⟨hsrc, i.isLt⟩
-  refine ⟨Q', rfl, hsame, ?_, hout⟩
+  refine ⟨Q', rfl, hsame, ?_, fun τ σ x i => ite_eq_left rfl⟩
   refine PortSystem.coversRowsAt_of_retained p e₀ Q' hprior hcap b hζ keep htable ?_ ?_
   · intro τ σ x hsrc j hj
     rw [hx τ σ x]

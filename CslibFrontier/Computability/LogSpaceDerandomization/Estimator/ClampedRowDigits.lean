@@ -354,7 +354,8 @@ private theorem tests_next {j : ℕ} (hj : j < groups M)
     exact candidateRow_keep X K b ηBits M increment j c
 
 /-- Normalized increment streams give valid retention decisions and exact clamped entries,
-including the defaults returned at endpoints omitted from the list. -/
+including the defaults returned at endpoints omitted from the list. After a group, the
+coordinate stream of every endpoint, listed or not, represents its clamped entry. -/
 theorem iterate_spec (hK : 0 < K)
     (hΔ : ∀ j < groups M, ∀ y i, |Δ j y i| ≤ clampRange b M j)
     (hinc : ∀ j < groups M, ∀ y i,
@@ -369,7 +370,9 @@ theorem iterate_spec (hK : 0 < K)
       (∀ i < j, Y.Tests n (fun _ => K) ρ R i) ∧
         (∀ y i, R (j - 1) * streamVal (fun t =>
           (x.lookup (CandidateRow.oldLen n j) y i t).val) = a.row y i) ∧
-        R (j - 1) * streamVal (fun t => (x.defaultDigit t).val) = a.defaultValue := by
+        R (j - 1) * streamVal (fun t => (x.defaultDigit t).val) = a.defaultValue ∧
+        (0 < j → ∀ y i, R (j - 1) * streamVal (fun t => (x.coordinate y i t).val) =
+          a.row y i) := by
   classical
   intro n ρ R Y j hj
   have hn (i : ℕ) : 0 < n i := hK.trans_le (compatibleCapacity_bounds K (groups M) i).1
@@ -379,7 +382,7 @@ theorem iterate_spec (hK : 0 < K)
     simp [iterate, CandidateRow.oldLen, lookup, read, streamVal, zeroDig, clampedIterate]
   | succ j ih =>
     have hj' : j < groups M := hj
-    obtain ⟨ht, hw, hz⟩ := ih hj'.le
+    obtain ⟨ht, hw, hz, -⟩ := ih hj'.le
     let x := iterate X K b ηBits M increment j
     let v := x.input K M j (increment j)
     let d := dyadicSlack (groups M) j
@@ -423,7 +426,7 @@ theorem iterate_spec (hK : 0 < K)
       change next.defaultDigit = _ at hdef
       rw [hdef]
       exact hdefault
-    exact ⟨htests, next.lookup_value hl (fun _ _ _ _ => hnext _) hd, hd⟩
+    exact ⟨htests, next.lookup_value hl (fun _ _ _ _ => hnext _) hd, hd, fun _ => hnext⟩
 
 end ClampedRowDigits
 

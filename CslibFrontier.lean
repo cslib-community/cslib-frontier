@@ -7996,6 +7996,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Hiding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 public import CslibFrontier.Crypto.Computational.MLDSA.RejNTTProgramming
 public import CslibFrontier.Crypto.Computational.TreeSignature.Handlers
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedExtension
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
 public import CslibFrontier.Foundations.Data.MvPolynomial.Hessian
 public import CslibFrontier.Algorithms.Lean.Query.Select.Quota
