@@ -117,15 +117,14 @@ theorem sq_sub_mul_le_bind {α : Type*} (ν : PMF α) (G H : α → Game) {κ : 
   set f : α → ℝ := fun a => (H a true).toReal
   have hg0 (a : α) : 0 ≤ g a := ENNReal.toReal_nonneg
   have hg1 (a : α) : g a ≤ 1 := Probability.PMF.toReal_apply_le_one (G a) true
-  have hf0 (a : α) : 0 ≤ f a := ENNReal.toReal_nonneg
-  have hf1 (a : α) : f a ≤ 1 := Probability.PMF.toReal_apply_le_one (H a) true
   have hbounded {k : α → ℝ} (k0 : ∀ a, 0 ≤ k a) (k1 : ∀ a, k a ≤ 1) :
       Summable fun a => (ν a).toReal * k a :=
     Probability.PMF.summable_toReal_mul_of_abs_le ν k (C := 1) fun a _ =>
       (abs_of_nonneg (k0 a)).trans_le (k1 a)
   have hsumg := hbounded hg0 hg1
   have hsumg2 := hbounded (fun a => sq_nonneg (g a)) fun a => pow_le_one₀ (hg0 a) (hg1 a)
-  have hsumf := hbounded hf0 hf1
+  have hsumf := hbounded (fun _ => ENNReal.toReal_nonneg) fun a =>
+    Probability.PMF.toReal_apply_le_one (H a) true
   have hpoint (a : α) :
       (ν a).toReal * g a ^ 2 - κ * ((ν a).toReal * g a) ≤ (ν a).toReal * f a := by
     by_cases ha : a ∈ ν.support
