@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.StochasticDomination.Adapted
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Sequential count bounds on supported prefixes

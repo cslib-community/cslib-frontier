@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Probability.LocalitySensitiveHash
 public import Mathlib.MeasureTheory.Constructions.Pi
-import Mathlib.MeasureTheory.Measure.Real
 
 /-!
 # Measure-theoretic locality-sensitive hashing
