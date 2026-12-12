@@ -821,4 +821,104 @@ public theorem compose_asymptotic_bitConst (mode : CorruptionMode) (mem : PartyM
     (relay1_viewStable mem) (bitConst_viewStable mem true) (bitConst_viewStable mem true)
     (relay1_polyBounded mem)
 
+private theorem liftSubParty_query_pure {AdvQ AdvR α : Type} (i : Fin 2) (b : Bool)
+    (f : Option (Option Bool) → α) :
+    liftSubParty (AdvQ := AdvQ) (AdvR := AdvR)
+      (do let subOut ← ProbOracleComp.query (spec := partySpec 2 (Option Bool) (Option Bool))
+            (i, some b)
+          pure (f subOut)) =
+    (do let subOut : Option (Option Bool) ←
+          ProbOracleComp.query (spec := adaptiveExecSpec 2 (Option Bool) (Option Bool) AdvQ AdvR)
+            (.inl (.party i (some b)))
+        pure (f subOut)) := by
+  unfold liftSubParty
+  erw [OracleComp.interpret_bind]
+  let spec := adaptiveExecSpec 2 (Option Bool) (Option Bool) AdvQ AdvR
+  let h := OracleComp.sumHandler
+    (fun k => OracleComp.query (spec := probOracleSpec spec) (.inl k))
+    (fun p : Fin 2 × Option Bool =>
+      ProbOracleComp.query (spec := spec) (.inl (.party p.1 p.2)))
+  let q : ProbOracleComp spec (Option (Option Bool)) :=
+    OracleComp.interpret h
+      (ProbOracleComp.query (spec := partySpec 2 (Option Bool) (Option Bool)) (i, some b))
+  have hq : q = ProbOracleComp.query (spec := spec) (.inl (.party i (some b))) := by
+    dsimp only [q]
+    erw [OracleComp.interpret_query]
+  have hk : (fun x : Option (Option Bool) => OracleComp.interpret h (pure (f x))) =
+      (fun x => pure (f x)) := funext fun x => OracleComp.interpret_pure _ _
+  exact (congrArg (q >>= ·) hk).trans (congrArg (· >>= fun x => pure (f x)) hq)
+
+/-- Downstream `module`-mode witness exercising `adaptiveHybridSim_initial`,
+`adaptiveHybridSim_corruptSync_static`, `absorbAdaptiveHybrid_apply`,
+`absorbAdaptiveMachine_init`, and `absorbAdaptiveMachine_handle_inl_party` on concrete
+`(tagHybrid .erasing, subStore .erasing)` with `C₀ = {0}`. -/
+example :
+    let C₀ : ℕ → Finset (Fin 2) := fun _ => {0}
+    let S_D := adaptiveDummyAdversary (In := Option Bool) (Out := Option Bool)
+      (View := Option Bool) C₀ Unit Unit
+    let Z : AdaptiveEnvironment 2 (Option Bool) (Option Bool)
+        (AdaptiveNetQ 2 (Option Bool) (Unit ⊕ RoutedNetQ 2 (Option Bool) Unit))
+        (AdaptiveNetR (Option Bool) (Unit ⊕ RoutedNetR (Option Bool) Unit)
+          (AdaptiveHybridView (Option Bool) (Option Bool))) :=
+      fun _ _ => do
+        let r0 : Option (Option Bool) ←
+          ProbOracleComp.query (spec := SubStoreExecSpec) (.inl (.party 0 (some true)))
+        let r1 : Option (Option Bool) ←
+          ProbOracleComp.query (spec := SubStoreExecSpec) (.inl (.party 1 (some false)))
+        pure (r0 == none && r1 == some (some false))
+    (adaptiveHybridSim (In := Option Bool) (Out := Option Bool) (NetQ := Unit) (NetR := Unit)
+      (Viewρ := Option Bool) .adaptive C₀ S_D).initial 0 = ({0} : Finset (Fin 2)) ∧
+    (adaptiveHybridSim (In := Option Bool) (Out := Option Bool) (NetQ := Unit) (NetR := Unit)
+      (Viewρ := Option Bool) .static C₀ S_D).CorruptSync .static C₀
+      (composeAdaptive (tagHybrid .erasing) (subStore .erasing)) ∧
+    ((adaptiveRouter .adaptive (subStore .erasing) 0 {0}).run
+      (absorbAdaptiveHybrid .adaptive C₀ (tagHybrid .erasing) Z 0 [])).eval =
+      PMF.pure true := by
+  intro C₀ S_D Z
+  refine ⟨by rw [adaptiveHybridSim_initial],
+    adaptiveHybridSim_corruptSync_static C₀ (tagHybrid .erasing) (subStore .erasing) S_D, ?_⟩
+  rw [absorbAdaptiveHybrid_apply, Machine.eval_run_eq_bind_closeEval]
+  have hApp : (subStore .erasing).applyInitialCorruptions 0 ({0} : Finset (Fin 2))
+      (fun _ => none) = (fun _ => none) := by
+    simp only [AdaptiveProtocol.applyInitialCorruptions, subStore, List.finRange_succ,
+      List.finRange_zero, Fin.isValue, List.foldl_cons, Finset.mem_singleton, ↓reduceIte]
+    funext j
+    cases j using Fin.cases <;> rfl
+  let sM0 : (adaptiveRouter .adaptive (subStore .erasing) 0 {0}).State :=
+    { inner := (fun _ => none : ((subStore .erasing).machine 0).State)
+      corrupted := {0}
+      trace := fun _ => [none] }
+  have hMinit : (adaptiveRouter .adaptive (subStore .erasing) 0 {0}).init.eval = PMF.pure sM0 := by
+    dsimp only [adaptiveRouter]
+    have hPinit : ((subStore .erasing).machine 0).init =
+        pure (fun _ => none : ((subStore .erasing).machine 0).State) := rfl
+    erw [hPinit, pure_bind, hApp]
+    simp [sM0, subStore]
+  rw [hMinit, PMF.pure_bind]
+  dsimp only [Machine.link, Z, C₀]
+  let A := absorbAdaptiveMachine (NQ := Unit) (NR := Unit) (View₁ := Option Bool) .adaptive
+    ({0} : Finset (Fin 2)) (tagHybrid .erasing) 0
+  have hAinit : A.init = pure (hybridRouterInit (tagHybrid .erasing) 0 {0} (fun _ => none)) := by
+    dsimp only [A]
+    rw [absorbAdaptiveMachine_init]
+    rfl
+  have h0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := Finset.mem_singleton_self 0
+  have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
+  erw [hAinit, Machine.runFrom_bind, Machine.runFrom_sample]
+  simp only [Machine.closeEval_bind, Machine.closeEval_map, Machine.runFrom_map]
+  erw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
+  erw [Machine.runFrom_bind A, Machine.runFrom_query A, absorbAdaptiveMachine_handle_inl_party]
+  simp only [hybridRouterInit, h0, ↓reduceIte]
+  erw [pure_bind, Machine.runFrom_bind A, Machine.runFrom_query A,
+    absorbAdaptiveMachine_handle_inl_party]
+  simp only [h1, ↓reduceIte, tagHybrid, StateT.run]
+  erw [liftSubParty_query_pure]
+  erw [bind_assoc, bind_assoc, Machine.runFrom_bind, Machine.runFrom_query]
+  simp only [adaptiveRouter, subStore, sM0, h1, ↓reduceIte, StateT.run]
+  erw [pure_bind]
+  simp only [pure_bind, Machine.runFrom_pure, Fin.isValue, Option.pure_def,
+    Option.bind_eq_bind, ↓dreduceIte, Option.join_some, Option.bind_some, BEq.rfl, Bool.true_and]
+  erw [pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
+  rfl
+
 end CslibTests.Crypto.UCAdaptiveComposition
