@@ -127,20 +127,6 @@ private def sympBlockSiegel (S : Matrix (Fin m) (Fin m) K) (hS : S.transpose = S
      rw [isSympMatrix_iff_mem_symplecticGroup]
      simp [sympBlockSiegelMat, SymplecticGroup.fromBlocks_mem_iff, hS])⟩
 
-/-- Elementary transvection `I + c E_{i,j}` as an element of `GL (Fin m) K`. -/
-private def glTransvec {i j : Fin m} (hij : i ≠ j) (c : K) :
-    Matrix.GeneralLinearGroup (Fin m) K where
-  val := Matrix.transvection i j c
-  inv := Matrix.transvection i j (-c)
-  val_inv := by
-    rw [Matrix.transvection_mul_transvection_same i j hij, add_neg_cancel, Matrix.transvection_zero]
-  inv_val := by
-    rw [Matrix.transvection_mul_transvection_same i j hij, neg_add_cancel, Matrix.transvection_zero]
-
-private lemma glTransvec_val {i j : Fin m} (hij : i ≠ j) (c : K) :
-    (glTransvec hij c).val = Matrix.transvection i j c :=
-  rfl
-
 private lemma sympBlockSiegel_mul (S₁ S₂ : Matrix (Fin m) (Fin m) K)
     (h₁ : S₁.transpose = S₁) (h₂ : S₂.transpose = S₂) :
     sympBlockSiegel S₁ h₁ * sympBlockSiegel S₂ h₂ =
@@ -154,24 +140,6 @@ private lemma transvection_one_conj_sub_apply {i j : Fin m} (S : Matrix (Fin m) 
     (Matrix.transvection i j (1 : K) * S * (Matrix.transvection i j (1 : K)).transpose - S) r s =
       (if r = i then S j s else 0) + (if s = i then S r j else 0) +
         if r = i ∧ s = i then S j j else 0 := by
-  have hsingle_mul : ∀ (A : Matrix (Fin m) (Fin m) K) (a b : Fin m),
-      (Matrix.single i j (1 : K) * A) a b = if a = i then A j b else 0 := by
-    intro A a b
-    rw [Matrix.mul_apply, Finset.sum_eq_single j]
-    · simp [Matrix.single_apply, eq_comm]
-    · intro k _ hk
-      simp [Ne.symm hk]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
-  have hmul_single : ∀ (A : Matrix (Fin m) (Fin m) K) (a b : Fin m),
-      (A * Matrix.single j i (1 : K)) a b = if b = i then A a j else 0 := by
-    intro A a b
-    rw [Matrix.mul_apply, Finset.sum_eq_single j]
-    · simp [Matrix.single_apply, eq_comm]
-    · intro k _ hk
-      simp [Ne.symm hk]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
   have ht : (Matrix.transvection i j (1 : K)).transpose = 1 + Matrix.single j i 1 := by
     rw [Matrix.transvection, Matrix.transpose_add, Matrix.transpose_one, Matrix.transpose_single]
   have hexpand :
@@ -182,8 +150,7 @@ private lemma transvection_one_conj_sub_apply {i j : Fin m} (S : Matrix (Fin m) 
     simp only [Matrix.add_mul, Matrix.mul_add, Matrix.one_mul, Matrix.mul_one]
     abel
   rw [hexpand]
-  simp only [Matrix.add_apply, hsingle_mul, hmul_single]
-  split_ifs <;> simp_all
+  by_cases hr : r = i <;> by_cases hs : s = i <;> simp [hr, hs, eq_comm (a := i)]
 
 private lemma sympBlockDiag_conj_siegel (A : Matrix.GeneralLinearGroup (Fin m) K)
     (S : Matrix (Fin m) (Fin m) K) (hS : S.transpose = S) :
@@ -284,6 +251,16 @@ private lemma sympMatGroup_perfect_of_cond {m : ℕ} (hm : 2 ≤ m)
       rw [hcalc]
     rw [heq]
     exact hcomm_mem A S hS
+  have htransvec_of_eq : ∀ {i j : Fin m} (_ : i ≠ j)
+      (S T : Matrix (Fin m) (Fin m) K) (hS : S.transpose = S) (hT : T.transpose = T),
+      (∀ r s, (if r = i then S j s else 0) + (if s = i then S r j else 0) +
+        (if r = i ∧ s = i then S j j else 0) = T r s) → sympBlockSiegel T hT ∈ D := by
+    intro i j hij S T hS hT hcalc
+    refine hcomm_of_eq (Matrix.SpecialLinearGroup.toGL (.transvection hij 1))
+      S T hS hT (Matrix.ext fun r s => ?_)
+    rw [Matrix.SpecialLinearGroup.coe_GL_coe_matrix, Matrix.SpecialLinearGroup.transvection_coe,
+      ← Matrix.transvection, transvection_one_conj_sub_apply]
+    exact hcalc r s
   have hsingle_sym : ∀ (i : Fin m) (x : K),
       (Matrix.single i i x).transpose = Matrix.single i i x := fun i x =>
     Matrix.transpose_single i i x
@@ -298,10 +275,8 @@ private lemma sympMatGroup_perfect_of_cond {m : ℕ} (hm : 2 ≤ m)
     by_cases h2 : (2 : K) ≠ 0
     · -- Case 1: `char K ≠ 2`, using a `2 × 2` transvection `A` and symmetric `S`.
       let t : K := (-c) * (2 : K)⁻¹
-      refine hcomm_of_eq (glTransvec h01 1)
-        (Matrix.single i0 i1 t + Matrix.single i1 i0 t) _ (hpair_sym i0 i1 t) _ ?_
-      ext r s
-      rw [glTransvec_val, transvection_one_conj_sub_apply]
+      refine htransvec_of_eq h01
+        (Matrix.single i0 i1 t + Matrix.single i1 i0 t) _ (hpair_sym i0 i1 t) _ fun r s => ?_
       simp only [Matrix.add_apply, Matrix.single_apply, h01, false_and, and_false,
         true_and, ↓reduceIte, zero_add, add_zero]
       by_cases hr : r = i0 <;> by_cases hs : s = i0
@@ -361,10 +336,8 @@ private lemma sympMatGroup_perfect_of_cond {m : ℕ} (hm : 2 ≤ m)
         have h12 : i1 ≠ i2 := Fin.ne_of_val_ne (show 1 ≠ 2 by omega)
         have h1_in : sympBlockSiegel (Matrix.single i0 i1 c + Matrix.single i1 i0 c)
             (hpair_sym i0 i1 c) ∈ D := by
-          refine hcomm_of_eq (glTransvec h02 1)
-            (Matrix.single i1 i2 c + Matrix.single i2 i1 c) _ (hpair_sym i1 i2 c) _ ?_
-          ext r s
-          rw [glTransvec_val, transvection_one_conj_sub_apply]
+          refine htransvec_of_eq h02
+            (Matrix.single i1 i2 c + Matrix.single i2 i1 c) _ (hpair_sym i1 i2 c) _ fun r s => ?_
           simp only [Matrix.add_apply, Matrix.single_apply, h12, false_and, and_false,
             true_and, ↓reduceIte, zero_add, add_zero]
           by_cases hr : r = i0 <;> by_cases hs : s = i0 <;>
@@ -372,10 +345,7 @@ private lemma sympMatGroup_perfect_of_cond {m : ℕ} (hm : 2 ≤ m)
         have h2_in : sympBlockSiegel
             (Matrix.single i0 i0 c + (Matrix.single i0 i1 c + Matrix.single i1 i0 c))
             (by rw [Matrix.transpose_add, hsingle_sym, hpair_sym]) ∈ D := by
-          refine hcomm_of_eq (glTransvec h01 1)
-            (Matrix.single i1 i1 c) _ (hsingle_sym i1 c) _ ?_
-          ext r s
-          rw [glTransvec_val, transvection_one_conj_sub_apply]
+          refine htransvec_of_eq h01 (Matrix.single i1 i1 c) _ (hsingle_sym i1 c) _ fun r s => ?_
           simp only [Matrix.add_apply, Matrix.single_apply, ↓reduceIte, true_and]
           by_cases hr : r = i0 <;> by_cases hs : s = i0 <;>
             simp [hr, hs, h01.symm, eq_comm]
@@ -600,7 +570,7 @@ private lemma exists_symp_dual_orth {m : ℕ} (hm : 1 ≤ m) {w : Fin (2 * m) �
   let e0 : Fin (2 * m) → K := Pi.single ⟨0, by omega⟩ 1
   let f0 : Fin (2 * m) → K := Pi.single ⟨m, by omega⟩ 1
   have he0_ne : e0 ≠ 0 := Pi.single_ne_zero_iff.mpr one_ne_zero
-  have hef0 : sympFormPair e0 f0 = 1 := sympFormPair_single_zero_m (by omega)
+  have hef0 : sympFormPair e0 f0 = 1 := sympFormPair_single_zero_m hm
   have hex_k : ∃ k : Fin (2 * m), k.val ≠ 0 ∧ w k ≠ 0 := by
     by_contra hall
     push Not at hall
@@ -620,7 +590,7 @@ private lemma exists_symp_dual_orth {m : ℕ} (hm : 1 ≤ m) {w : Fin (2 * m) �
     dsimp only [j]
     split_ifs <;> dsimp only <;> omega)
   have hBex : sympFormPair e0 x = 0 := by
-    rw [sympFormPair_single_zero (by omega)]
+    rw [sympFormPair_single_zero hm]
     exact Pi.single_eq_of_ne hj_ne_m.symm 1
   have hBwx : sympFormPair w x ≠ 0 := by
     rw [sympFormPair_antisymm, sympFormPair_single_left, darbouxSympForm_mulVec_apply]
@@ -659,7 +629,7 @@ private lemma projSp_stabilizer_trans_nonOrth {m : ℕ} (hm : 1 ≤ m)
   have h1 : sympFormPair e0 ((sympFormPair e0 v)⁻¹ • v) = 1 := by
     rw [sympFormPair_smul_right, inv_mul_cancel₀ hpair]
   obtain ⟨g, _, hge, hgv⟩ :=
-    transvec_closure_trans_hyperbolic (sympFormPair_single_zero_m (by omega)) h1
+    transvec_closure_trans_hyperbolic (sympFormPair_single_zero_m hm) h1
   refine ⟨QuotientGroup.mk g, ?_, ?_⟩
   · rw [MulAction.mem_stabilizer_iff, projSp_smul_mk, Projectivization.mk_eq_mk_iff']
     exact ⟨1, by rw [one_smul, hge]⟩
@@ -830,7 +800,7 @@ private lemma projSp_stabilizer_isMaximal {m : ℕ} (hm : 2 ≤ m) (H : Subgroup
     let i0 : Fin m := ⟨0, by omega⟩
     let i1 : Fin m := ⟨1, by omega⟩
     have h10 : i1 ≠ i0 := Fin.ne_of_val_ne Nat.one_ne_zero
-    let A := glTransvec h10 (1 : K)
+    let A := Matrix.SpecialLinearGroup.toGL (Matrix.SpecialLinearGroup.transvection h10 (1 : K))
     let bD : ProjSp m K := QuotientGroup.mk (sympBlockDiag A)
     have he0_eq : darbouxEquiv m (Sum.inl i0) = ⟨0, by omega⟩ := darbouxEquiv_inl i0
     have he1_eq : darbouxEquiv m (Sum.inl i1) = ⟨1, by omega⟩ := darbouxEquiv_inl i1
@@ -843,7 +813,9 @@ private lemma projSp_stabilizer_isMaximal {m : ℕ} (hm : 2 ≤ m) (H : Subgroup
         Equiv.apply_eq_iff_eq]
       cases x with
       | inl j => simp
-      | inr j => simp [A, glTransvec, Matrix.transvection, Matrix.one_apply, h10, eq_comm]
+      | inr j => simp [A, Matrix.SpecialLinearGroup.toGL, -Matrix.SpecialLinearGroup.coe_inv,
+          Matrix.SpecialLinearGroup.transvection_inv, Matrix.SpecialLinearGroup.transvection_coe,
+          Matrix.one_apply, h10, eq_comm]
     have hbD_H : bD ∈ H := hmem_of_fix hh₂H hh₂f0 <| by
       rw [projSp_smul_mk, Projectivization.mk_eq_mk_iff']
       exact ⟨1, by rw [one_smul, hbD_f0]⟩
@@ -854,8 +826,8 @@ private lemma projSp_stabilizer_isMaximal {m : ℕ} (hm : 2 ≤ m) (H : Subgroup
         Matrix.col_apply, sympBlockDiag, Matrix.submatrix_apply, Equiv.symm_apply_apply,
         Pi.add_apply, Pi.single_apply, Equiv.apply_eq_iff_eq]
       cases x with
-      | inl j => simp [A, glTransvec, Matrix.transvection, Matrix.one_apply, Matrix.single_apply,
-          eq_comm]
+      | inl j => simp [A, Matrix.SpecialLinearGroup.transvection_coe, Matrix.one_apply,
+          Matrix.single_apply, eq_comm]
       | inr j => simp
     have he01_ne : e0 + e1 ≠ 0 := fun h0 => by
       have h := congrFun h0 ⟨0, by omega⟩
@@ -922,14 +894,14 @@ private lemma projSp_stabilizer_isMaximal {m : ℕ} (hm : 2 ≤ m) (H : Subgroup
 
 /-- The projective transvection root subgroup `A = {[τ_{e₀, c}] | c ∈ K}` is abelian, normalized by
 the stabilizer of `[e₀]`, and its conjugates generate `PSp_{2m}(K)`. -/
-private lemma projSp_exists_iwasawa_transvec_subgroup {m : ℕ} (hm : 2 ≤ m) :
-    let _ := projSpMulAction m K (by omega)
+private lemma projSp_exists_iwasawa_transvec_subgroup {m : ℕ} (hm : 1 ≤ m) :
+    let _ := projSpMulAction m K hm
     ∃ A : Subgroup (ProjSp m K),
       (∀ s ∈ MulAction.stabilizer (ProjSp m K) (projBasisLine m K ⟨0, by omega⟩),
         ∀ a ∈ A, s * a * s⁻¹ ∈ A) ∧
       (∀ a ∈ A, ∀ b ∈ A, a * b = b * a) ∧
       Subgroup.closure {y : ProjSp m K | ∃ g : ProjSp m K, ∃ a ∈ A, y = g * a * g⁻¹} = ⊤ := by
-  let _ := projSpMulAction m K (by omega)
+  let _ := projSpMulAction m K hm
   let e0 : Fin (2 * m) → K := Pi.single ⟨0, by omega⟩ 1
   have he0_ne : e0 ≠ 0 := Pi.single_ne_zero_iff.mpr one_ne_zero
   let π := QuotientGroup.mk' (Subgroup.center (SympMatGroup m K))
@@ -1052,7 +1024,8 @@ theorem projSp_isSimpleGroup_iff (m : ℕ) (K : Type u) [Field K] (hm : 2 ≤ m)
     rw [sympMatGroup_perfect_of_cond hm hcond,
       Subgroup.map_top_of_surjective _ QuotientGroup.mk_surjective] at hmap
     exact hmap.symm
-  obtain ⟨A, hAnorm, hAab, hAgen⟩ := projSp_exists_iwasawa_transvec_subgroup (K := K) hm
+  obtain ⟨A, hAnorm, hAab, hAgen⟩ :=
+    projSp_exists_iwasawa_transvec_subgroup (K := K) (by omega : 1 ≤ m)
   exact iwasawa_primitive_simplicity hfaith x₀ htrans hstab_ne_top
     (fun H hlt => projSp_stabilizer_isMaximal hm H hlt) hperf_PSp A hAnorm hAab hAgen
 
