@@ -18,7 +18,6 @@ Extends `CslibFrontier.Foundations.Computability.WordRewrite` (`Cslib.PostCorres
 and context-sensitive grammar transformations:
 
 * monotonicity in the rule set, functoriality along symbol maps, and reversal;
-* unique marker splitting (`eq_of_append_cons_of_forall_not`);
 * the **barrier fusion lemma** (`reflTransGen_rewrites_barrier_iff`): replacing a rule
   `u₁ ++ u₂ → v₁ ++ v₂` by two rules `u₁ → v₁ ++ [z]` and `z :: u₂ → v₂` with a fresh separator
   symbol `z` preserves reachability between `z`-free words;
@@ -38,8 +37,6 @@ and context-sensitive grammar transformations:
   reflect rewriting.
 * `Cslib.PostCorrespondence.reflTransGen_rewrites_reverse_iff`: reversing every rule reverses the
   rewriting relation.
-* `Cslib.PostCorrespondence.eq_of_append_cons_of_forall_not`: unique splitting of a list around a
-  marker satisfying a predicate absent from both sides.
 * `Cslib.PostCorrespondence.reflTransGen_rewrites_barrier_iff`: barrier fusion for splitting rules
   with a fresh separator symbol.
 * `Cslib.PostCorrespondence.reflTransGen_rewrites_pairSwap_iff`: four-step context-sensitive
@@ -124,25 +121,6 @@ theorem reflTransGen_rewrites_reverse_iff {R : Domino α → Prop} {u v : List �
       ReflTransGen.lift List.reverse (fun _ _ hr => hr.reverse) _ _ h
     simpa only [List.reverse_reverse, Domino.reverse_reverse] using h'
   · exact ReflTransGen.lift List.reverse (fun _ _ hr => hr.reverse) _ _
-
-/-- Unique splitting around a marker satisfying `P`: if `P y` and no element of `u` or `v`
-satisfies `P`, then `p ++ y :: s = u ++ x :: v` forces `p = u`, `y = x`, and `s = v`. -/
-theorem eq_of_append_cons_of_forall_not {P : α → Prop} {x y : α} (hy : P y)
-    {p s u v : List α} (hu : ∀ z ∈ u, ¬P z) (hv : ∀ z ∈ v, ¬P z)
-    (heq : p ++ y :: s = u ++ x :: v) : p = u ∧ y = x ∧ s = v := by
-  induction p generalizing u with
-  | nil =>
-    cases u with
-    | nil => exact ⟨rfl, List.cons.inj heq⟩
-    | cons a u' => exact absurd hy (hu y ((List.cons.inj heq).1 ▸ List.mem_cons_self))
-  | cons a p' ih =>
-    cases u with
-    | nil =>
-      exact absurd hy (hv y ((List.cons.inj heq).2 ▸ List.mem_append_right p' List.mem_cons_self))
-    | cons b u' =>
-      obtain ⟨rfl, hrest⟩ := List.cons.inj heq
-      obtain ⟨h1, h2, h3⟩ := ih (fun z hz => hu z (List.mem_cons_of_mem _ hz)) hrest
-      exact ⟨congrArg (a :: ·) h1, h2, h3⟩
 
 /-! ### Barrier fusion lemma -/
 

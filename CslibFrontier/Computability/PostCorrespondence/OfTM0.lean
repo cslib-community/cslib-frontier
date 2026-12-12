@@ -129,18 +129,6 @@ private def IsActive : Letter Γ Λ → Prop
   | halt => True
   | _ => False
 
-private theorem split_active {x y : Letter Γ Λ} (hy : IsActive y) :
-    ∀ {p s u v : List (Letter Γ Λ)}, (∀ z ∈ u, ¬IsActive z) → (∀ z ∈ v, ¬IsActive z) →
-      p ++ y :: s = u ++ x :: v → p = u ∧ y = x ∧ s = v
-  | [], _, [], _, _, _, h => ⟨rfl, List.cons.inj h⟩
-  | [], _, _ :: _, _, hu, _, h => absurd hy (hu y ((List.cons.inj h).1 ▸ List.mem_cons_self))
-  | _ :: p, _, [], _, _, hv, h =>
-    absurd hy (hv y ((List.cons.inj h).2 ▸ List.mem_append_right p List.mem_cons_self))
-  | _ :: _, _, _ :: _, _, hu, hv, h =>
-    let ⟨rfl, h⟩ := List.cons.inj h
-    let ⟨h₁, h₂, h₃⟩ := split_active hy (fun w hw => hu w (List.mem_cons_of_mem _ hw)) hv h
-    ⟨congrArg _ h₁, h₂, h₃⟩
-
 private theorem not_active_left (L : List Γ) :
     ∀ z ∈ (lb :: L.reverse.map sym : List (Letter Γ Λ)), ¬IsActive z := fun _ hz => by
   rcases (List.mem_cons.mp hz).imp_right List.mem_map.mp with rfl | ⟨_, -, rfl⟩ <;> exact id
@@ -153,7 +141,7 @@ private theorem not_active_right (R : List Γ) :
 private theorem split_word {x y : Letter Γ Λ} {L R : List Γ} {p s : List (Letter Γ Λ)}
     (h : p ++ y :: s = word x L R) (hy : IsActive y) :
     p = lb :: L.reverse.map sym ∧ y = x ∧ s = R.map sym ++ [rb] :=
-  split_active hy (not_active_left L) (not_active_right R) h
+  eq_of_append_cons_of_forall_not hy (not_active_left L) (not_active_right R) h
 
 private theorem split1 {x y : Letter Γ Λ} {L R : List Γ} {p s : List (Letter Γ Λ)}
     (h : p ++ [y] ++ s = word x L R) (hy : IsActive y) :

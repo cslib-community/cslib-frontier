@@ -75,55 +75,34 @@ private theorem unitReaches_mem_insert_usedNonterminals {G : PhraseStructureGram
   · exact Finset.mem_insert_self _ _
   · exact Finset.mem_insert_of_mem (G.mem_usedNonterminals_of_rule_top hstep List.mem_cons_self)
 
-private def WordUnitReaches (G : PhraseStructureGrammar T) :
+private def SymUnitReaches (G : PhraseStructureGrammar T) :
+    Symbol T G.NT → Symbol T G.NT → Prop
+  | .terminal a, .terminal b => a = b
+  | .nonterminal A, .nonterminal B => UnitReaches G A B
+  | _, _ => False
+
+private instance instReflSymUnitReaches (G : PhraseStructureGrammar T) :
+    Std.Refl (SymUnitReaches G) where
+  refl x := by
+    cases x with
+    | terminal _ => exact rfl
+    | nonterminal _ => exact .refl
+
+private instance instTransSymUnitReaches (G : PhraseStructureGrammar T) :
+    Trans (SymUnitReaches G) (SymUnitReaches G) (SymUnitReaches G) where
+  trans {x y z} hxy hyz := by
+    cases x <;> cases y <;> cases z <;>
+      first | exact hxy.trans hyz | exact False.elim hxy | exact False.elim hyz
+
+private abbrev WordUnitReaches (G : PhraseStructureGrammar T) :
     List (Symbol T G.NT) → List (Symbol T G.NT) → Prop :=
-  List.Forall₂ fun x y =>
-    match x, y with
-    | .terminal a, .terminal b => a = b
-    | .nonterminal A, .nonterminal B => UnitReaches G A B
-    | _, _ => False
-
-private theorem wordUnitReaches_refl (G : PhraseStructureGrammar T) (u : List (Symbol T G.NT)) :
-    WordUnitReaches G u u := by
-  induction u with
-  | nil => exact .nil
-  | cons s u ih =>
-    cases s with
-    | terminal a => exact .cons rfl ih
-    | nonterminal A => exact .cons .refl ih
-
-private theorem wordUnitReaches_trans {G : PhraseStructureGrammar T}
-    {u v w : List (Symbol T G.NT)} (h₁ : WordUnitReaches G u v) (h₂ : WordUnitReaches G v w) :
-    WordUnitReaches G u w := by
-  induction h₁ generalizing w with
-  | nil => exact h₂
-  | @cons x y u' v' hxy _ ih =>
-    cases h₂ with
-    | @cons _ z _ w' hyz hrest =>
-      refine .cons ?_ (ih hrest)
-      cases x <;> cases y <;> cases z
-      · exact hxy.trans hyz
-      · exact False.elim hyz
-      · exact False.elim hxy
-      · exact False.elim hxy
-      · exact False.elim hxy
-      · exact False.elim hxy
-      · exact False.elim hyz
-      · exact hxy.trans hyz
-
-private theorem wordUnitReaches_append {G : PhraseStructureGrammar T}
-    {u₁ v₁ u₂ v₂ : List (Symbol T G.NT)} (h₁ : WordUnitReaches G u₁ v₁)
-    (h₂ : WordUnitReaches G u₂ v₂) : WordUnitReaches G (u₁ ++ u₂) (v₁ ++ v₂) := by
-  induction h₁ with
-  | nil => exact h₂
-  | cons hx _ ih => exact .cons hx ih
+  List.Forall₂ (SymUnitReaches G)
 
 private theorem wordUnitReaches_of_unitStep {G : PhraseStructureGrammar T}
     {p s : List (Symbol T G.NT)} {A B : G.NT} (h : UnitStep G A B) :
     WordUnitReaches G (p ++ [Symbol.nonterminal A] ++ s) (p ++ [Symbol.nonterminal B] ++ s) :=
-  wordUnitReaches_append
-    (wordUnitReaches_append (wordUnitReaches_refl G p) (.cons (.single h) .nil))
-    (wordUnitReaches_refl G s)
+  List.rel_append (List.rel_append (List.forall₂_refl p) (.cons (.single h) .nil))
+    (List.forall₂_refl s)
 
 private theorem eq_of_wordUnitReaches_map_terminal {G : PhraseStructureGrammar T}
     {u : List (Symbol T G.NT)} {w : List T} (h : WordUnitReaches G u (w.map Symbol.terminal)) :
@@ -137,7 +116,7 @@ private theorem eq_of_wordUnitReaches_map_terminal {G : PhraseStructureGrammar T
     | @cons x _ u' _ hx hrest =>
       cases x with
       | terminal b =>
-        simp only at hx
+        simp only [SymUnitReaches] at hx
         subst hx
         exact congrArg (Symbol.terminal b :: ·) (ih hrest)
       | nonterminal _ => exact False.elim hx
@@ -318,7 +297,7 @@ private theorem exists_preKuroda_of_length_le (G : PhraseStructureGrammar T)
   · intro h
     suffices ∀ β, G₁.Derives β (w.map Symbol.terminal) →
         ∀ α, WordUnitReaches G₁ α β → G₂.Derives α (w.map Symbol.terminal) from
-      this _ h _ (wordUnitReaches_refl G₁ _)
+      this _ h _ (List.forall₂_refl _)
     intro β hβ
     induction hβ using ReflTransGen.head_induction_on with
     | refl => exact fun α hα => (eq_of_wordUnitReaches_map_terminal hα) ▸ .refl
@@ -327,7 +306,7 @@ private theorem exists_preKuroda_of_length_le (G : PhraseStructureGrammar T)
       obtain ⟨p, d, s, hd, rfl, rfl⟩ := hstep
       by_cases hunit : IsUnitRule d
       · obtain ⟨A, B, rfl⟩ := hunit
-        exact ih α (wordUnitReaches_trans hα (wordUnitReaches_of_unitStep hd))
+        exact ih α (List.Forall₂.trans hα (wordUnitReaches_of_unitStep hd))
       · obtain ⟨u, hu⟩ : ∃ u : List G₁.NT, d.top = u.map Symbol.nonterminal :=
           (G.terminalSeparated_rules_pure hd).elim (fun ⟨A, _, h⟩ => ⟨[A], h ▸ rfl⟩)
             (fun ⟨ht, _⟩ => exists_map_nonterminal ht)
@@ -337,8 +316,8 @@ private theorem exists_preKuroda_of_length_le (G : PhraseStructureGrammar T)
         obtain ⟨u', rfl, hfor⟩ := wordUnitReaches_map_nonterminal hu''
         exact ReflTransGen.head ⟨p', _, s',
           hmem₂.mpr ⟨d, hd, hunit, u, u', hu ▸ extractNonterminals_map u, hfor, rfl⟩, rfl, rfl⟩
-          (ih (p' ++ d.bottom ++ s') (wordUnitReaches_append
-            (wordUnitReaches_append hp' (wordUnitReaches_refl G₁ d.bottom)) hs'))
+          (ih (p' ++ d.bottom ++ s') (List.rel_append
+            (List.rel_append hp' (List.forall₂_refl d.bottom)) hs'))
 
 /-! ### Step 2: Splitting long rules into Kuroda normal form -/
 

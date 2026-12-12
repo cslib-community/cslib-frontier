@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Languages.PhraseStructure.Basic
 public import Mathlib.Computability.RE
+import CslibFrontier.Foundations.Data.List.ListsUpTo
+import CslibFrontier.Foundations.Data.List.Primrec
 
 /-!
 # Workspace and decidability of context-sensitive membership
@@ -207,39 +209,6 @@ private theorem mem_reachableLayer_iff {α : Type*} [DecidableEq α]
         obtain ⟨u, hprev, hstep⟩ := hrel.succ
         exact .inr ⟨u, ⟨m', Nat.le_of_succ_le_succ hm, hprev⟩, hstep⟩
 
-/-- Explicit finite set of words over a finite alphabet `A` of length at most `n`. -/
-private def wordsUpTo {α : Type*} [DecidableEq α] (A : Finset α) : ℕ → Finset (List α)
-  | 0 => {[]}
-  | n + 1 => wordsUpTo A n ∪ (A ×ˢ wordsUpTo A n).image fun p => p.1 :: p.2
-
-private theorem mem_wordsUpTo {α : Type*} [DecidableEq α] {A : Finset α} {n : ℕ} {w : List α} :
-    w ∈ wordsUpTo A n ↔ w.length ≤ n ∧ ∀ x ∈ w, x ∈ A := by
-  induction n generalizing w with
-  | zero => cases w <;> simp [wordsUpTo]
-  | succ n ih =>
-    cases w with
-    | nil => simp [wordsUpTo, ih]
-    | cons a u =>
-      simp only [wordsUpTo, Finset.mem_union, Finset.mem_image, Finset.mem_product, Prod.exists,
-        ih, List.cons.injEq, List.length_cons, List.forall_mem_cons]
-      exact ⟨fun h => h.elim (fun ⟨hl, ha, hu⟩ => ⟨Nat.le_succ_of_le hl, ha, hu⟩)
-          (fun ⟨_, _, ⟨ha, hl, hu⟩, h1, h2⟩ => ⟨Nat.succ_le_succ (h2 ▸ hl), h1 ▸ ha, h2 ▸ hu⟩),
-        fun ⟨hl, ha, hu⟩ => .inr ⟨a, u, ⟨ha, Nat.le_of_succ_le_succ hl, hu⟩, rfl, rfl⟩⟩
-
-private theorem card_wordsUpTo_le {α : Type*} [DecidableEq α] (A : Finset α) (n : ℕ) :
-    (wordsUpTo A n).card ≤ (A.card + 1) ^ n := by
-  induction n with
-  | zero => simp [wordsUpTo]
-  | succ n ih =>
-    calc (wordsUpTo A (n + 1)).card
-        ≤ (wordsUpTo A n).card + ((A ×ˢ wordsUpTo A n).image fun p => p.1 :: p.2).card :=
-          Finset.card_union_le _ _
-      _ ≤ (wordsUpTo A n).card + A.card * (wordsUpTo A n).card :=
-          Nat.add_le_add_left (Finset.card_image_le.trans_eq (Finset.card_product _ _)) _
-      _ = (A.card + 1) * (wordsUpTo A n).card := by rw [Nat.add_mul, Nat.one_mul, Nat.add_comm]
-      _ ≤ (A.card + 1) * (A.card + 1) ^ n := Nat.mul_le_mul_left _ ih
-      _ = (A.card + 1) ^ (n + 1) := by rw [pow_succ']
-
 /-- Non-erasing rule set of a monotonous grammar (computable when equality is decidable). -/
 private def nonErasingRules [DecidableEq T] (G : PhraseStructureGrammar T) [DecidableEq G.NT] :
     Finset (Domino (Symbol T G.NT)) :=
@@ -276,13 +245,14 @@ private theorem mem_language_iff_mem_reachableLayer [DecidableEq T]
       | tail _ hstep hy ih =>
         exact ih.tail ⟨by change Rewrites (· ∈ G.withoutNil.rules) _ _ at hstep; rwa [← hwithout],
           hy⟩
-    let S := wordsUpTo (activeSymbolsFinset G) w.length
+    let S := ((activeSymbolsFinset G).toList.listsUpTo w.length).toFinset
     have hsub : {x | ReflTransGen r' [Symbol.nonterminal G.initial] x} ⊆ (S : Set _) := by
       intro x hx
       have hderx : G.Derives [Symbol.nonterminal G.initial] x :=
         ReflTransGen.lift id
           (fun _ _ h => h.1.mono fun _ hd => Finset.mem_of_mem_erase hd) _ _ hx
-      refine mem_wordsUpTo.mpr ⟨?_, mem_activeSymbolsFinset_of_derives G hderx⟩
+      refine Finset.mem_coe.mpr (List.mem_toFinset.mpr (List.mem_listsUpTo.mpr ⟨?_, fun s hs =>
+        Finset.mem_toList.mpr (mem_activeSymbolsFinset_of_derives G hderx s hs)⟩))
       cases hx with
       | refl => exact Nat.succ_le_of_lt (List.length_pos_of_ne_nil hw)
       | tail _ hstep => exact hstep.2
@@ -290,8 +260,10 @@ private theorem mem_language_iff_mem_reachableLayer [DecidableEq T]
     have hm_lt_card : (m : ℕ∞) < S.card :=
       hm_lt.trans_le ((Set.encard_le_encard hsub).trans_eq (Set.encard_coe_eq_coe_finsetCard S))
     have hcard_le : S.card ≤ (G.usedNonterminals.card + G.usedTerminals.card + 1) ^ w.length :=
-      (card_wordsUpTo_le (activeSymbolsFinset G) w.length).trans
-        (Nat.pow_le_pow_left (Nat.add_le_add_right (card_activeSymbolsFinset_le G) 1) _)
+      (List.toFinset_card_le _).trans <|
+        (List.length_listsUpTo_le _ _).trans <| by
+          rw [Finset.length_toList]
+          exact Nat.pow_le_pow_left (Nat.add_le_add_right (card_activeSymbolsFinset_le G) 1) _
     exact ⟨m, (Nat.le_of_lt (by exact_mod_cast hm_lt_card)).trans hcard_le, hrel⟩
   · rintro ⟨m, _, hrel⟩
     change ReflTransGen (Rewrites (· ∈ G.withoutNil.rules)) _ _
@@ -363,15 +335,6 @@ private theorem mem_reachableRaw_iff {α : Type*} [DecidableEq α]
 
 private theorem primrec_boundedStepsList {α : Type*} [Primcodable α] [DecidableEq α]
     (rules : List (Domino α)) : Primrec₂ (boundedStepsList rules) := by
-  have hpref : Primrec₂ (fun a b : List α => decide (a <+: b)) :=
-    ((Primrec.eq.comp
-      (Primrec.list_take.comp (Primrec.list_length.comp Primrec.fst) Primrec.snd)
-      Primrec.fst).decide.to₂).of_eq fun a b => by
-        simp only [decide_eq_decide]
-        exact ⟨fun h => ⟨b.drop a.length, by
-            have h' := List.take_append_drop a.length b
-            rwa [h] at h'⟩,
-          fun ⟨s, hs⟩ => by rw [← hs, List.take_left]⟩
   have hrule : ∀ d : Domino α,
       Primrec fun p : (ℕ × List α) × ℕ =>
         let rest := p.1.2.drop p.2
@@ -392,7 +355,7 @@ private theorem primrec_boundedStepsList {α : Type*} [Primcodable α] [Decidabl
           (Primrec.const d.bottom))
         (Primrec.list_drop.comp (Primrec.const d.top.length) hrestF)
     exact (Primrec.ite
-      (Primrec.eq.comp (hpref.comp (Primrec.const d.top) hrestF) (Primrec.const true))
+      (Primrec.list_isPrefix.comp (Primrec.const d.top) hrestF)
       (Primrec.ite (Primrec.nat_le.comp (Primrec.list_length.comp hvF)
           (Primrec.fst.comp Primrec.fst))
         (Primrec.option_some.comp hvF) (Primrec.const none))
@@ -456,11 +419,7 @@ theorem IsMonotonous.primrecPred [Primcodable T] {L : Language T} (h : L.IsMonot
     Primrec.list_map Primrec.id
       ((Primrec.of_equiv_symm.comp (Primrec.sumInl.comp Primrec.snd)).of_eq fun _ => rfl)
   have hpow : Primrec fun n : ℕ => base ^ n :=
-    (Primrec.nat_rec₁ 1 (Primrec.nat_mul.comp (Primrec.const base) Primrec.snd).to₂).of_eq
-      fun n => by
-      induction n with
-      | zero => rfl
-      | succ n ih => simp [pow_succ', ih]
+    (Primrec₂.unpaired'.1 Nat.Primrec.pow).comp (Primrec.const base) Primrec.id
   have hmem_bool : Primrec fun w : List T =>
       (PhraseStructureGrammar.reachableRaw rules w.length start (base ^ w.length)).any
         (fun x => decide (x = w.map Symbol.terminal)) :=

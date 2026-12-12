@@ -15,6 +15,7 @@ import Cslib.Computability.Languages.RegularLanguage
 import CslibFrontier.Computability.Machines.Turing.TM2.PartrecToTM2
 import CslibFrontier.Computability.PostCorrespondence.OfTM0
 import CslibFrontier.Foundations.Computability.ComputablePred
+import CslibFrontier.Foundations.Data.List.Primrec
 import Mathlib.Computability.Halting
 
 /-!
@@ -1302,10 +1303,7 @@ theorem exists_isType0_not_compl : ∃ L : Language Bool, L.IsType0 ∧ ¬Lᶜ.I
     {w | w = List.replicate w.length true ∧
       ((Denumerable.ofNat Nat.Partrec.Code w.length).eval 0).Dom}
   have hrep : Primrec fun n : ℕ => List.replicate n true :=
-    (Primrec.list_map Primrec.list_range (Primrec.const true).to₂).of_eq fun n => by
-      induction n with
-      | zero => rfl
-      | succ n ih => simp [List.range_succ, List.replicate_succ', ih]
+    Cslib.ForMathlib.Primrec.list_replicate.comp Primrec.id (Primrec.const true)
   have hre : REPred (· ∈ L) := by
     have h1 : REPred fun w : List Bool => w = List.replicate w.length true :=
       (Primrec.eq.comp Primrec.id (hrep.comp Primrec.list_length)).computablePred.to_re

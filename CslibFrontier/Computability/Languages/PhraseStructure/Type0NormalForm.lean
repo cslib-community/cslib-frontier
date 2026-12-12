@@ -189,10 +189,9 @@ private theorem paddedGrammar_image_reduceOption (G : PhraseStructureGrammar T) 
           | cons x l ihl => cases x <;> simp [liftPadSym, projectPadSym, ihl]
         have hrep (k : ℕ) :
             (List.replicate k (Symbol.nonterminal none : Symbol (Option T) (Option G.NT))).flatMap
-              projectPadSym = [] := by
-          induction k with
-          | zero => rfl
-          | succ k _ => simp [projectPadSym]
+              projectPadSym = [] :=
+          List.flatMap_eq_nil_iff.mpr fun _ hx => by
+            simp [List.eq_of_mem_replicate hx, projectPadSym]
         rcases hd with ((⟨e, he, rfl⟩ | ⟨n, -, rfl⟩) | ⟨a, -, rfl⟩) | rfl
         · exact ih.tail ⟨p.flatMap projectPadSym, e, s.flatMap projectPadSym, he,
             by simp [List.flatMap_append, hlift], by simp [List.flatMap_append, hlift, hrep]⟩
@@ -258,13 +257,7 @@ private theorem paddedGrammar_image_reduceOption (G : PhraseStructureGrammar T) 
     · change (w.map some ++ List.replicate m none).reduceOption = w
       have hms : (w.map some).reduceOption = w := by
         simp [List.reduceOption, List.filterMap_map]
-      have hrep : (List.replicate m (none : Option T)).reduceOption = [] := by
-        induction m with
-        | zero => rfl
-        | succ m _ =>
-          rw [List.replicate_succ]
-          simp
-      rw [List.reduceOption_append, hms, hrep, List.append_nil]
+      rw [List.reduceOption_append, hms, List.reduceOption_replicate_none, List.append_nil]
 
 end Cslib.Language.PhraseStructureGrammar
 
