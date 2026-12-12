@@ -3116,6 +3116,7 @@ public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.R
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Hintikka
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.PartialProduct.PolyTime
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.ScopeReindex
+public import CslibFrontier.Computability.Languages.ContextualGrammar.Uncountability
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.EdgeDeletion
 public import CslibFrontier.Computability.Circuit.Quantum.Approximation
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Machine
@@ -9368,6 +9369,7 @@ public import CslibFrontier.Computability.WordRAM.Signed.Input
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SchurStable
 public import CslibFrontier.Languages.Digital.Cone
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.PointDeclarations
+public import CslibFrontier.Computability.Languages.ContextualGrammar.Hierarchy
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0Window
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.B2Equivalence
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Positions
