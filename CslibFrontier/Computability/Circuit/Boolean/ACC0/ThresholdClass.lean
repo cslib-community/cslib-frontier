@@ -185,15 +185,14 @@ theorem mem_ACC0Thr_iff {L : Language Bool} :
 
 /-- **Small-weight integer normal form for `AC⁰[m] ∘ THR`**: unrestricted real weights at the bottom
 layer are equivalent to integer-weight `AccThrCircuit`s whose weights and thresholds are bounded
-in absolute value by `(n + 1)!` (`SmallWeights.weightBound n`), via
-`RealAccThrCircuit.exists_intLTF_equiv`. -/
+in absolute value by `(n + 1)!`, via `RealAccThrCircuit.exists_intLTF_equiv`. -/
 theorem mem_AC0ModThr_iff_exists_accThr {m : ℕ} {L : Language Bool} :
     L ∈ AC0ModThr m ↔ ∃ (d : ℕ) (s : ℕ → ℕ), PolynomiallyBounded s ∧ ∀ n,
       ∃ C : AccThrCircuit n 1,
         (∀ x : BitString n, C.eval m x 0 = L.slice n x) ∧
         C.topDepth ≤ d ∧ C.size ≤ s n ∧
-        (∀ j i, |(C.bottom j).weights i| ≤ SmallWeights.weightBound n) ∧
-        (∀ j, |(C.bottom j).threshold| ≤ SmallWeights.weightBound n) := by
+        (∀ j i, |(C.bottom j).weights i| ≤ (n + 1).factorial) ∧
+        (∀ j, |(C.bottom j).threshold| ≤ (n + 1).factorial) := by
   refine exists_congr fun d => exists_congr fun s => and_congr_right fun _ =>
     forall_congr' fun n => ⟨?_, ?_⟩
   · rintro ⟨C, hCe, hCd, hCs⟩

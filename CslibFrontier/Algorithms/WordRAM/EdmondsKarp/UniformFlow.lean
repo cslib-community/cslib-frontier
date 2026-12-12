@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
+import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
@@ -48,7 +49,6 @@ namespace Cslib.Algorithms.WordRAM.EdmondsKarp
 
 open Cslib.Algorithms.Lean.MaxFlow Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.Algorithms.WordRAM.Karger
-open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
 
 /-! ### Uniform dense Edmonds–Karp flat program -/
 
@@ -103,7 +103,7 @@ private theorem ekFullMain_realizes :
   · have hal : ∀ i < d.1 * d.1,
         ((Memory.spec 0).clientState s (Memory.alloc (ekScratch d.1))).mem (4 + i) ≤ B :=
       fun i hi => (Memory.mem_step_of_lt_frontier s (.alloc (ekScratch d.1))
-        (by rw [hfr]; omega) (by simp)).trans_le (hB i hi)
+        (hfr.symm ▸ by omega) (by simp)).trans_le (hB i hi)
     have hM := (arrayMaxProg_spec hal).1
     refine ⟨le_rfl, by wram_omega, hwB.of_le (by unfold ekBound; gcongr <;> exact hM)⟩
 
@@ -141,7 +141,7 @@ private theorem memoryCost_ekFullProg_le (s : Memory.State) :
 
 private theorem flowInit_mem_matrix {n : ℕ} (N : Network (Fin n)) {i : ℕ} (hi : i < n * n) :
     (Memory.State.init (encodeFlowInput N)).mem (4 + i) =
-      (flattenMatrix N.cap)[i]'(by rw [length_flattenMatrix]; exact hi) := by
+      (flattenMatrix N.cap)[i]'((length_flattenMatrix N.cap).symm ▸ hi) := by
   change (if 4 + i = 0 then (encodeFlowInput N).length
     else (encodeFlowInput N).getD (4 + i - 1) 0) = _
   rw [ite_eq_right (by omega), show 4 + i - 1 = i + 3 by omega]
@@ -155,30 +155,25 @@ private theorem flowInit_mat_eq {n : ℕ} (N : Network (Fin n)) (u v : Fin n) :
 
 private theorem flowInit_le {n B : ℕ} {N : Network (Fin n)} (hB : ∀ u v, N.cap u v ≤ B)
     {i : ℕ} (hi : i < n * n) : (Memory.State.init (encodeFlowInput N)).mem (4 + i) ≤ B := by
-  have hn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at hi
-  have hu : i / n < n := Nat.div_lt_of_lt_mul hi
-  have hv : i % n < n := Nat.mod_lt i hn
-  have hidx : 4 + i = 4 + (⟨i / n, hu⟩ : Fin n).val * n + (⟨i % n, hv⟩ : Fin n).val := by
-    dsimp only
-    rw [Nat.add_assoc, Nat.div_add_mod']
-  rw [hidx, flowInit_mat_eq N]
-  exact hB _ _
+  rw [flowInit_mem_matrix N hi]
+  obtain ⟨u, v, huv⟩ := mem_flattenMatrix_iff.mp (List.getElem_mem _)
+  exact huv ▸ hB u v
 
 private theorem inputFits_encodeFlowInput {n B w : ℕ} (N : Network (Fin n))
     (hB : ∀ u v, N.cap u v ≤ B) (hw : Fits w (ekWorkspace n)) (hwB : Fits w (ekBound n B)) :
     InputFits w (encodeFlowInput N) := by
   have hBw : Fits w B := by wram_omega
-  refine ⟨by simp only [encodeFlowInput, List.length_cons, length_flattenMatrix]; wram_omega,
+  refine ⟨by
+      simp only [encodeFlowInput, List.length_cons, length_flattenMatrix]
+      wram_omega,
     fun x hx => ?_⟩
   simp only [encodeFlowInput, List.mem_cons] at hx
   rcases hx with rfl | rfl | rfl | hx
   · wram_omega
   · wram_omega [N.s.isLt]
   · wram_omega [N.t.isLt]
-  · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-    rw [length_flattenMatrix] at hi
-    rw [← flowInit_mem_matrix N hi]
-    exact hBw.of_le (flowInit_le hB hi)
+  · obtain ⟨u, v, rfl⟩ := mem_flattenMatrix_iff.mp hx
+    exact hBw.of_le (hB u v)
 
 private theorem validHistory_ekFullProg {n B w : ℕ} (N : Network (Fin n))
     (hB : ∀ u v, N.cap u v ≤ B) (hw : Fits w (ekWorkspace n)) (hwB : Fits w (ekBound n B)) :
@@ -190,7 +185,9 @@ private theorem validHistory_ekFullProg {n B w : ℕ} (N : Network (Fin n))
     omega
   have hwf : Memory.WellFormed w st :=
     Memory.wellFormed_init (inputFits_encodeFlowInput N hB hw hwB)
-      (by simp only [encodeFlowInput, List.length_cons, length_flattenMatrix]; wram_omega)
+      (by
+        simp only [encodeFlowInput, List.length_cons, length_flattenMatrix]
+        wram_omega)
   have h1 : st.mem 1 = n := by simp [st, Memory.State.init, encodeFlowInput]
   have h2 : st.mem 2 = N.s.val := by simp [st, Memory.State.init, encodeFlowInput]
   have h3 : st.mem 3 = N.t.val := by simp [st, Memory.State.init, encodeFlowInput]
@@ -215,12 +212,18 @@ private theorem validHistory_ekFullProg {n B w : ℕ} (N : Network (Fin n))
   refine validHistory_bind_step hmx ?_
   rw [arrayMaxProg_state]
   have hal : ∀ i < n * n, st1.mem (4 + i) ≤ B := fun i hi =>
-    (Memory.mem_step_of_lt_frontier st (.alloc (ekScratch n)) (by rw [hfr]; omega)
+    (Memory.mem_step_of_lt_frontier st (.alloc (ekScratch n)) (hfr.symm ▸ by omega)
       (by simp)).trans_le (flowInit_le hB hi)
   have hM := (arrayMaxProg_spec hal).1
   exact validHistory_ekProg
     (c := ⟨n, 4, 4 + n * n, (Memory.spec 0).clientResult st1 (arrayMaxProg 4 (n * n))⟩)
-    ⟨by dsimp only; omega, by wram_omega, hwB.of_le (by dsimp only [ekBound]; gcongr)⟩
+    ⟨by
+        dsimp only
+        omega,
+      by wram_omega,
+      hwB.of_le (by
+        dsimp only [ekBound]
+        gcongr)⟩
     N.s.isLt N.t.isLt hwf1 (by wram_omega)
 
 /-- **Dense Edmonds–Karp on the Word-RAM** ([EdmondsKarp1972], Theorem 1; [CLRS2009],
@@ -245,7 +248,7 @@ theorem exists_edmondsKarp_program :
           f.value = (N.cutCapacity C_cut : ℤ) ∧ res = N.cutCapacity C_cut := by
   obtain ⟨R, C₀, pc, prog, _, _, hprog⟩ :=
     ekFullProg_realizes.exists_standard_init_program_state_from_words 0
-  refine ⟨R, 26 * C₀ + 2, pc, by omega, prog, ?_⟩
+  refine ⟨R, 26 * C₀ + 1, pc, by omega, prog, ?_⟩
   intro n N B w hst hB hw hwB
   set st := Memory.State.init (encodeFlowInput N)
   have hfr : st.frontier = 4 + n * n := by
@@ -255,40 +258,40 @@ theorem exists_edmondsKarp_program :
   have h2 : st.mem 2 = N.s.val := by simp [st, Memory.State.init, encodeFlowInput]
   have h3 : st.mem 3 = N.t.val := by simp [st, Memory.State.init, encodeFlowInput]
   have hlen : Fits w ((encodeFlowInput N).length + 1) := by
-    simp only [encodeFlowInput, List.length_cons, length_flattenMatrix]; wram_omega
+    simp only [encodeFlowInput, List.length_cons, length_flattenMatrix]
+    wram_omega
   obtain ⟨y, steps, hruns, hhalt, hmem, _, hbound⟩ :=
     hprog w () (encodeFlowInput N) (fun j => Fin.elim0 j) (Nat.zero_le _) hlen
       (inputFits_encodeFlowInput N hB hw hwB)
-      ⟨by rw [h1]; exact hfr, by rw [h1]; exact hw, B,
-        by rw [h1]; exact fun i hi => flowInit_le hB hi, by rw [h1]; exact hwB⟩
+      ⟨h1.symm ▸ hfr, h1.symm ▸ hw, B,
+        h1.symm ▸ fun i hi => flowInit_le hB hi, h1.symm ▸ hwB⟩
       (validHistory_ekFullProg N hB hw hwB)
   rw [clientState_width w (ekFullProg ())] at hmem
   rw [clientResult_width w (ekFullProg ())] at hhalt
   set st1 := (Memory.spec 0).clientState st (Memory.alloc (ekScratch n))
   have hmat1 : ∀ u v : Fin n, st1.mem (4 + u.val * n + v.val) = N.cap u v := fun u v => by
     have hidx := List.mul_add_lt_sq u.isLt v.isLt
-    exact (Memory.mem_step_of_lt_frontier st (.alloc (ekScratch n)) (by rw [hfr]; omega)
+    exact (Memory.mem_step_of_lt_frontier st (.alloc (ekScratch n)) (hfr.symm ▸ by omega)
       (by simp)).trans (flowInit_mat_eq N u v)
   have hal : ∀ i < n * n, st1.mem (4 + i) ≤ B := fun i hi =>
-    (Memory.mem_step_of_lt_frontier st (.alloc (ekScratch n)) (by rw [hfr]; omega)
+    (Memory.mem_step_of_lt_frontier st (.alloc (ekScratch n)) (hfr.symm ▸ by omega)
       (by simp)).trans_le (flowInit_le hB hi)
   set M := (Memory.spec 0).clientResult st1 (arrayMaxProg 4 (n * n))
   have hM_ge : ∀ u v : Fin n, N.cap u v ≤ M := fun u v => by
     have h := (arrayMaxProg_spec hal).2 (u.val * n + v.val) (List.mul_add_lt_sq u.isLt v.isLt)
     rw [show 4 + (u.val * n + v.val) = 4 + u.val * n + v.val by omega, hmat1 u v] at h
     exact h
-  have hst_ek : (Memory.spec 0).clientState st (ekFullProg ()) =
-      (Memory.spec 0).clientState st1 (ekProg (⟨n, 4, 4 + n * n, M⟩, (N.s.val, N.t.val))) := by
+  have heval_ek : Internal.clientEval st (ekFullProg ()) =
+      Internal.clientEval st1 (ekProg (⟨n, 4, 4 + n * n, M⟩, (N.s.val, N.t.val))) := by
     unfold ekFullProg ekFullMain
-    rw [clientState_bind_read, clientState_bind_read, clientState_bind_read, h1, h2, h3]
+    rw [Internal.clientEval_bind_read, Internal.clientEval_bind_read,
+      Internal.clientEval_bind_read, h1, h2, h3]
     dsimp only
-    rw [clientState_bind, ite_eq_left ⟨N.s.isLt, N.t.isLt⟩, clientState_bind, arrayMaxProg_state]
-  have hres_ek : (Memory.spec 0).clientResult st (ekFullProg ()) =
-      (Memory.spec 0).clientResult st1 (ekProg (⟨n, 4, 4 + n * n, M⟩, (N.s.val, N.t.val))) := by
-    unfold ekFullProg ekFullMain
-    rw [clientResult_bind_read, clientResult_bind_read, clientResult_bind_read, h1, h2, h3]
-    dsimp only
-    rw [clientResult_bind, ite_eq_left ⟨N.s.isLt, N.t.isLt⟩, clientResult_bind, arrayMaxProg_state]
+    rw [Internal.clientEval_bind, ite_eq_left ⟨N.s.isLt, N.t.isLt⟩, Internal.clientEval_bind,
+      arrayMaxProg_state]
+  have hst_ek := congrArg Prod.fst heval_ek
+  have hres_ek := congrArg Prod.snd heval_ek
+  dsimp only [Internal.clientEval] at hst_ek hres_ek
   obtain ⟨_, f, hflow, _, hmax, hmin, hC_eq, hval, hres⟩ :=
     ekProg_flow_spec N hst hM_ge (le_refl (4 + n * n)) hmat1
   have hymem : y.mem =
@@ -300,13 +303,9 @@ theorem exists_edmondsKarp_program :
     have := memoryCost_ekFullProg_le st
     rwa [h1] at this
   have hp : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (Nat.succ_pos n)
-  refine ⟨y, steps, (Memory.spec 0).clientResult st (ekFullProg ()), f, hruns, hhalt, ?_,
+  refine ⟨y, steps, (Memory.spec 0).clientResult st (ekFullProg ()), f, hruns, hhalt,
+    Internal.step_bound_of_cost_le hp (by simpa only [Nat.add_zero] using hbound) hmc (by omega),
     ?_, hmax, ?_, ?_, ?_, ?_⟩
-  · calc steps + 1
-        ≤ C₀ * (memoryCost (ekFullProg ()) st + 0 + 1) + 1 := hbound
-      _ ≤ C₀ * (25 * (n + 1) ^ 5 + 1) + 1 :=
-          Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 1
-      _ ≤ (26 * C₀ + 2) * (n + 1) ^ 5 := by nlinarith
   · intro u v
     rw [hymem]
     exact hflow u v
