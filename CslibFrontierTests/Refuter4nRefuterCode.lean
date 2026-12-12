@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Algorithms.WordRAM.Refuter4n.RefuterCode
 meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.RefuterCode
-import CslibFrontier.Computability.WordRAM.Notation
+import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.Structured.FastEval
 meta import CslibFrontier.Computability.WordRAM.Structured.FastEval
 import CslibFrontier.Computability.WordRAM.SymbolicExec

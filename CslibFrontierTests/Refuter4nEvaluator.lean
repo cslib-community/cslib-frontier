@@ -9,10 +9,9 @@ module
 
 import CslibFrontier.Algorithms.WordRAM.Refuter4n.Evaluator
 meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.Evaluator
-import CslibFrontier.Foundations.Data.BitString.Parity
 meta import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.Notation
+import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.ListParity

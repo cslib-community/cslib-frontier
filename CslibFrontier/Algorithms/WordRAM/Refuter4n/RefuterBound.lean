@@ -7,8 +7,11 @@ Authors: Ryan Anderson, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PolyTimeEvaluator
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.RefuterCode
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+public import CslibFrontier.Foundations.Data.BitString.List
+import CslibFrontier.Algorithms.WordRAM.Refuter4n.PolyTimeEvaluator
 import CslibFrontier.Algorithms.WordRAM.Refuter4n.TimeBounds
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Ring
@@ -198,6 +201,8 @@ theorem exists_uniform_refuter_of_computableInPolyTime
           Nat.mul_le_mul_left _ (Nat.add_le_add hpc (Nat.mul_le_mul_left 149 hp2))
         have hc : 1 ≤ 2 ^ d * (n + 1) ^ deg := Nat.mul_le_mul h1 hp1
         omega
-    _ = K * (n + 1) ^ deg * 2 ^ d := by simp only [K]; ring
+    _ = K * (n + 1) ^ deg * 2 ^ d := by
+      simp only [K]
+      ring
 
 end Cslib.Algorithms.WordRAM.Refuter4n

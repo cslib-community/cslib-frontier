@@ -11,11 +11,10 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.FamilyCode
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.RunCode
 public import CslibFrontier.Computability.WordRAM.Function
 import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
-import CslibFrontier.Computability.WordRAM.Call
-import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # The packed `4n - 9d` refuter as one uniform Word-RAM program
@@ -112,7 +111,7 @@ followed by `d`. -/
   encode C ++ [d]
 
 /-- Length of `encode C`: header `n, s`, `3 * C.size` line words, and output wire. -/
-theorem length_encode {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) :
+private theorem length_encode {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) :
     (encode C).length = 3 + 3 * C.size := by
   have hl := length_progWords C.program
   have hf : ((progWords C.program).flatMap fun t => [t.tag, t.left, t.right]).length =
@@ -163,7 +162,8 @@ theorem inputFits_encodeInput {n : ℕ} (d : ℕ) (C : Circuit (fullSignature 2 
   · change (encodeInput d C).length < 2 ^ w
     rw [length_encodeInput]
     have : 4 + 3 * C.size ≤ workEnd C := by
-      simp only [workEnd, layout, Layout.top, nameBound, eqnBound]; omega
+      simp only [workEnd, layout, Layout.top, nameBound, eqnBound]
+      omega
     exact lt_of_le_of_lt this hwe
   · rw [encodeInput, List.mem_append, List.mem_singleton] at hv
     rcases hv with hv | rfl
@@ -227,23 +227,11 @@ private theorem searchBank_injective (r : ℕ) : Function.Injective (searchBank 
   Fin.castLE_injective _
 
 private theorem searchBank_ne_savedDim {r : ℕ} (j : Fin 48) : searchBank r j ≠ savedDim r := by
-  intro h
-  have := congrArg Fin.val h
-  simp only [searchBank, Fin.val_castLE] at this
-  omega
+  fin_index [searchBank]
 
 private theorem searchBank_ne_evalBank {r : ℕ} (j : Fin 48) (k : Fin r) :
     searchBank r j ≠ evalBank r k := by
-  intro h
-  have := congrArg Fin.val h
-  simp only [searchBank, evalBank, Fin.val_castLE, Fin.val_natAdd] at this
-  omega
-
-private theorem savedDim_ne_evalBank {r : ℕ} (k : Fin r) : savedDim r ≠ evalBank r k := by
-  intro h
-  have := congrArg Fin.val h
-  simp only [evalBank, Fin.val_natAdd] at this
-  omega
+  fin_index [searchBank, evalBank]
 
 private abbrev q0 : Fin 48 := 0
 private abbrev q1 : Fin 48 := 1
@@ -365,104 +353,50 @@ private theorem exec_unpackDimCode (r : ℕ) {n : ℕ} (d : ℕ)
       y.regs (savedDim r) = d ∧
       ∀ j : Fin 48, y.regs (searchBank r j) = 0 := by
   have hwe := fits_workEnd C hw
-  have h1 : Fits w 1 := fits_one (by have := hw.2; omega)
+  have h1 : Fits w 1 := fits_one (Nat.ne_of_gt (Nat.lt_of_lt_of_le (Nat.zero_lt_succ 6) hw.2))
   have hlen : (encode C).length = 3 + 3 * C.size := length_encode C
   have hlenI : (encodeInput d C).length = 4 + 3 * C.size := length_encodeInput d C
-  have hfit3 : Fits w (3 + 3 * C.size) := hwe.of_le (by
-    simp only [workEnd, layout, Layout.top, nameBound, eqnBound]; omega)
-  let x₀ : Data (49 + r) := .init (encodeInput d C)
-  have hm0 : x₀.mem 0 = 4 + 3 * C.size := by simp [x₀, hlenI]
-  have hmd : x₀.mem (4 + 3 * C.size) = d := by
-    rw [show 4 + 3 * C.size = (3 + 3 * C.size) + 1 by omega]
-    simp [x₀, encodeInput, ← hlen]
-  have hne : ∀ (a b : Fin (49 + r)), a.val ≠ b.val → a ≠ b :=
-    fun _ _ h he => h (congrArg Fin.val he)
-  let u0 := searchBank r 0
-  let u1 := searchBank r 1
-  let u2 := searchBank r 2
-  let x₁ := x₀.set u1 (4 + 3 * C.size)
-  let x₂ := x₁.set (savedDim r) d
-  let x₃ := x₂.write (4 + 3 * C.size) 0
-  let x₄ := x₃.set u2 1
-  let x₅ := x₄.set u1 (3 + 3 * C.size)
-  let x₆ := x₅.write 0 (3 + 3 * C.size)
-  let x₇ := x₆.set u1 0
-  let x₈ := x₇.set u2 0
-  have e₁ : ExecWithin (B := .standard) w (.op (.load u1 u0)) x₀ x₁ 1 := by
-    have hr : x₀.regs u0 = 0 := rfl
-    simpa [x₁, hr, hm0] using (Exec.load (B := .standard) (d := u1) (a := u0) (x := x₀)).within
-  have e₂ : ExecWithin (B := .standard) w (.op (.load (savedDim r) u1)) x₁ x₂ 1 := by
-    have hr : x₁.regs u1 = 4 + 3 * C.size := by simp [x₁]
-    simpa [x₂, hr, x₁, hmd] using
-      (Exec.load (B := .standard) (d := savedDim r) (a := u1) (x := x₁)).within
-  have e₃ : ExecWithin (B := .standard) w (.op (.store u1 u0)) x₂ x₃ 1 := by
-    have ha : x₂.regs u1 = 4 + 3 * C.size := by
-      simp only [x₂, x₁, Data.set_regs]
-      rw [Function.update_of_ne (hne _ _ (by simp [u1, searchBank])), Function.update_self]
-    have hv : x₂.regs u0 = 0 := by
-      simp only [x₂, x₁, Data.set_regs]
-      rw [Function.update_of_ne (hne _ _ (by simp [u0, searchBank])),
-        Function.update_of_ne (hne _ _ (by simp [u0, u1, searchBank]))]
-      rfl
-    simpa [x₃, ha, hv] using (Exec.store (B := .standard) (a := u1) (s := u0) (x := x₂)).within
-  have e₄ : ExecWithin (B := .standard) w (.op (.const u2 1)) x₃ x₄ 1 := (Exec.const h1).within
-  have e₅ : ExecWithin (B := .standard) w (.op (.bin .sub u1 u1 u2)) x₄ x₅ 1 := by
-    have hsub : x₄.regs u1 - x₄.regs u2 = 3 + 3 * C.size := by
-      simp only [x₄, x₃, x₂, x₁, Data.set_regs, Data.write_regs, Function.update_self]
-      rw [Function.update_of_ne (hne _ _ (by simp [u1, u2, searchBank])),
-        Function.update_of_ne (hne _ _ (by simp [u1, searchBank])), Function.update_self]
+  have hfit3 : Fits w (3 + 3 * C.size) := by
+    have hle : 3 + 3 * C.size ≤ workEnd C := by
+      simp only [workEnd, layout, Layout.top, nameBound, eqnBound]
       omega
-    simpa [x₅, hsub] using (Exec.bin (f := .sub) (d := u1) (i := u1) (j := u2)
-      (x := x₄) (by rw [BinOp.eval, hsub]; exact hfit3)).within
-  have e₆ : ExecWithin (B := .standard) w (.op (.store u0 u1)) x₅ x₆ 1 := by
-    have ha : x₅.regs u0 = 0 := by
-      simp only [x₅, x₄, x₃, x₂, x₁, Data.set_regs, Data.write_regs]
-      rw [Function.update_of_ne (hne _ _ (by simp [u0, u1, searchBank])),
-        Function.update_of_ne (hne _ _ (by simp [u0, u2, searchBank])),
-        Function.update_of_ne (hne _ _ (by simp [u0, searchBank])),
-        Function.update_of_ne (hne _ _ (by simp [u0, u1, searchBank]))]
-      rfl
-    have hv : x₅.regs u1 = 3 + 3 * C.size := by simp [x₅]
-    simpa [x₆, ha, hv] using (Exec.store (B := .standard) (a := u0) (s := u1) (x := x₅)).within
-  have e₇ : ExecWithin (B := .standard) w (.op (.const u1 0)) x₆ x₇ 1 :=
-    (Exec.const (fits_zero w)).within
-  have e₈ : ExecWithin (B := .standard) w (.op (.const u2 0)) x₇ x₈ 1 :=
-    (Exec.const (fits_zero w)).within
-  refine ⟨x₈, e₁.seq (e₂.seq (e₃.seq (e₄.seq (e₅.seq (e₆.seq (e₇.seq e₈)))))), ?_, ?_, fun j => ?_⟩
+    fits
+  have hm0 : (Data.init (encodeInput d C) : Data (49 + r)).mem 0 = 4 + 3 * C.size := by
+    simp [hlenI]
+  have hmd : (Data.init (encodeInput d C) : Data (49 + r)).mem (4 + 3 * C.size) = d := by
+    rw [show 4 + 3 * C.size = (3 + 3 * C.size) + 1 by omega]
+    simp [encodeInput, ← hlen]
+  have hsub : 4 + 3 * C.size - 1 = 3 + 3 * C.size := by omega
+  wram_exec * [unpackDimCode, searchBank, Data.init_regs, hm0, hmd, h1, hsub, hfit3]
+  refine ⟨?_, by wram_simp [searchBank, Data.init_regs], fun j => ?_⟩
   · funext a
-    simp only [x₈, x₇, x₆, x₅, x₄, x₃, x₂, x₁, Data.set_mem, Data.write_mem]
     rcases a with _ | a
-    · simp [hlen]
-    · rw [Function.update_of_ne (Nat.succ_ne_zero a)]
-      by_cases ha : a = 3 + 3 * C.size
+    · wram_simp [Data.init_mem_zero, hlen]
+    · by_cases ha : a = 3 + 3 * C.size
       · subst ha
-        rw [show (3 + 3 * C.size).succ = 4 + 3 * C.size by omega, Function.update_self,
-          Data.init_mem_succ, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
+        have hsucc : 3 + 3 * C.size + 1 = 4 + 3 * C.size := by omega
+        conv_lhs => rw [hsucc]
+        wram_simp
+        rw [Data.init_mem_succ, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
         rfl
-      · rw [Function.update_of_ne (by omega)]
-        simp only [x₀, Data.init_mem_succ, encodeInput, List.getD_eq_getElem?_getD]
+      · wram_simp
+        simp only [Data.init_mem_succ, encodeInput, List.getD_eq_getElem?_getD]
         by_cases hlt : a < 3 + 3 * C.size
         · rw [List.getElem?_append_left (by omega)]
-        · rw [List.getElem?_eq_none
-              (by rw [List.length_append, List.length_singleton, hlen]; omega),
-            List.getElem?_eq_none (by omega)]
-  · simp only [x₈, x₇, x₆, x₅, x₄, x₃, x₂, Data.set_regs, Data.write_regs]
-    rw [Function.update_of_ne (hne _ _ (by simp [u2, searchBank])),
-      Function.update_of_ne (hne _ _ (by simp [u1, searchBank])),
-      Function.update_of_ne (hne _ _ (by simp [u1, searchBank])),
-      Function.update_of_ne (hne _ _ (by simp [u2, searchBank])), Function.update_self]
-  · simp only [x₈, x₇, x₆, x₅, x₄, x₃, x₂, x₁, Data.set_regs, Data.write_regs]
-    by_cases h2 : j = 2
-    · subst h2; simp [u2]
-    · rw [Function.update_of_ne (fun h => h2 (searchBank_injective r h))]
-      by_cases h1 : j = 1
-      · subst h1; simp [u1]
-      · rw [Function.update_of_ne (fun h => h1 (searchBank_injective r h)),
-          Function.update_of_ne (fun h => h1 (searchBank_injective r h)),
-          Function.update_of_ne (fun h => h2 (searchBank_injective r h)),
-          Function.update_of_ne (searchBank_ne_savedDim j),
-          Function.update_of_ne (fun h => h1 (searchBank_injective r h))]
-        rfl
+        · have hnoneI : (encode C ++ [d]).length ≤ a := by
+            rw [List.length_append, List.length_singleton, hlen]
+            omega
+          rw [List.getElem?_eq_none hnoneI, List.getElem?_eq_none (by omega)]
+  · by_cases h2 : j = 2
+    · subst h2
+      wram_simp [searchBank]
+    · by_cases h1j : j = 1
+      · subst h1j
+        wram_simp [searchBank]
+      · have hne2 : searchBank r j ≠ searchBank r 2 := (searchBank_injective r).ne h2
+        have hne1 : searchBank r j ≠ searchBank r 1 := (searchBank_injective r).ne h1j
+        have hned : searchBank r j ≠ savedDim r := searchBank_ne_savedDim j
+        wram_simp [hne2, hne1, hned, Data.init_regs]
 
 /-- The family of the terminal state, then the uniform setup of the search loop. -/
 private theorem exec_searchInit (r : ℕ) {n : ℕ} (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1)
@@ -506,8 +440,11 @@ private theorem exec_searchInit (r : ℕ) {n : ℕ} (d : ℕ) (C : Circuit (full
       y.mem = y₁.mem ∧ y.regs SReg.evalBase = runEnd C ∧ y.regs SReg.index = 0 ∧
       y.regs SReg.found = 0 ∧ y.regs SReg.result = 0 ∧ y.regs q1 = 1 := by
     wram_exec * [searchSetupBase, b₁, N₁, E₁, n₁]
-    all_goals exact ⟨rfl, by wram_simp; rw [hre]; omega, by wram_simp, by wram_simp, by wram_simp,
-      by wram_simp⟩
+    all_goals
+      refine ⟨rfl, ?_, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
+      wram_simp
+      rw [hre]
+      omega
   have hbase : ∃ y, ExecWithin w (Code.seq familyCode searchSetupBase) (x.comap (searchBank r)) y
         (familyTime (nameBound C) (eqnBound C) + 20) ∧
       Stored (layout C) P y.mem ∧ (∀ a < (layout C).base, y.mem a = x.mem a) ∧
@@ -519,55 +456,28 @@ private theorem exec_searchInit (r : ℕ) {n : ℕ} (d : ℕ) (C : Circuit (full
       y.regs SReg.base = (layout C).base ∧ y.regs SReg.argN = nameBound C ∧
       y.regs SReg.numE = eqnBound C ∧ y.regs SReg.numIn = n ∧
       y.regs SReg.evalBase = runEnd C ∧ y.regs SReg.index = 0 ∧
-      y.regs SReg.found = 0 ∧ y.regs SReg.result = 0 ∧ y.regs q1 = 1 :=
-    ⟨y₂', e₁.seq e₂', m₂' ▸ I₁, fun a ha => by rw [m₂']; exact m₁ a (.inl (by omega)),
-      by rw [← W₁]; congr 1 <;> regs_frame, by regs_frame, by regs_frame, by regs_frame,
+      y.regs SReg.found = 0 ∧ y.regs SReg.result = 0 ∧ y.regs q1 = 1 := by
+    refine ⟨y₂', e₁.seq e₂', m₂' ▸ I₁, fun a ha => m₂' ▸ m₁ a (.inl (by omega)), ?_,
       by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-      B₂', i₂', f₂', R₂', q1₂'⟩
+      by regs_frame, by regs_frame, by regs_frame, B₂', i₂', f₂', R₂', q1₂'⟩
+    rw [← W₁]
+    congr 1 <;> regs_frame
   obtain ⟨y₂, e₂, ⟨I₂, m₂, W₂, lf₂, lx₂, lp₁₂, lp₂₂, b₂, N₂, E₂, n₂, B₂, i₂, f₂, R₂, q1₂⟩, hfr₂⟩ :=
     ExecWithin.rename_post hinj hbase
   have hdim₂ : y₂.regs (savedDim r) = d :=
     (hfr₂ (savedDim r) fun j => searchBank_ne_savedDim j).trans hdim
   have hpowFit : Fits w (2 ^ d) := Nat.pow_lt_pow_right (by decide) hdw
-  let y₃ := y₂.set (searchBank r SReg.dim) d
-  have e₃a : ExecWithin (B := .standard) w
-      (.op (.copy (searchBank r SReg.dim) (savedDim r))) y₂ y₃ 1 := by
-    simpa [y₃, hdim₂] using
-      (Exec.copy (B := .standard) (d := searchBank r SReg.dim) (s := savedDim r) (x := y₂)).within
-  let y₄ := y₃.set (searchBank r SReg.limit) (2 ^ d)
-  have e₃b : ExecWithin (B := .standard) w
-      (.op (.bin .shiftLeft (searchBank r SReg.limit) (searchBank r q1) (searchBank r SReg.dim)))
-      y₃ y₄ 1 := by
-    have hq : y₃.regs (searchBank r q1) = 1 := by
-      simp only [y₃, Data.set_regs]
-      rw [Function.update_of_ne (hinj.ne (by decide))]
-      exact q1₂
-    have hd : y₃.regs (searchBank r SReg.dim) = d := by simp [y₃]
-    have hshl : y₃.regs (searchBank r q1) <<< y₃.regs (searchBank r SReg.dim) = 2 ^ d := by
-      rw [hq, hd, Nat.one_shiftLeft]
-    simpa [y₄, hshl] using (Exec.bin (f := .shiftLeft) (d := searchBank r SReg.limit)
-      (i := searchBank r q1) (j := searchBank r SReg.dim) (x := y₃)
-      (by rw [BinOp.eval, hshl]; exact hpowFit)).within
-  have keep4 : ∀ j : Fin 48, j ≠ SReg.dim → j ≠ SReg.limit →
-      y₄.regs (searchBank r j) = y₂.regs (searchBank r j) := fun j hd hl => by
-    simp only [y₄, y₃, Data.set_regs]
-    rw [Function.update_of_ne (hinj.ne hl), Function.update_of_ne (hinj.ne hd)]
-  refine ⟨y₄, (e₂.seq (e₃a.seq e₃b)).mono (by omega), I₂, m₂, ?_,
-    (keep4 SReg.free (by decide) (by decide)).symm ▸ lf₂,
-    (keep4 SReg.fixed (by decide) (by decide)).symm ▸ lx₂,
-    (keep4 SReg.pin₁ (by decide) (by decide)).symm ▸ lp₁₂,
-    (keep4 SReg.pin₂ (by decide) (by decide)).symm ▸ lp₂₂,
-    (keep4 _ (by decide) (by decide)).trans b₂,
-    (keep4 _ (by decide) (by decide)).trans N₂,
-    (keep4 _ (by decide) (by decide)).trans E₂,
-    (keep4 _ (by decide) (by decide)).trans n₂,
-    (keep4 _ (by decide) (by decide)).trans B₂,
-    (keep4 _ (by decide) (by decide)).trans i₂,
-    by simp only [y₄, y₃, Data.set_regs,
-      Function.update_of_ne (hinj.ne (by decide : SReg.dim ≠ SReg.limit)), Function.update_self],
-    by simp [y₄],
-    (keep4 _ (by decide) (by decide)).trans f₂,
-    (keep4 _ (by decide) (by decide)).trans R₂⟩
+  have hsd := searchBank_ne_savedDim (r := r)
+  dsimp only [Data.comap, Function.comp_apply] at lf₂ lx₂ lp₁₂ lp₂₂ b₂ N₂ E₂ n₂ B₂ i₂ f₂ R₂ q1₂
+  apply WP.exists_execWithin
+  unfold searchInit
+  wram_call e₂
+  wram_exec * [searchSetupDim, hdim₂, q1₂, Nat.one_shiftLeft, hpowFit]
+  refine ⟨I₂, m₂, ?_,
+    by wram_simp [lf₂], by wram_simp [lx₂], by wram_simp [lp₁₂], by wram_simp [lp₂₂],
+    by wram_simp [b₂], by wram_simp [N₂], by wram_simp [E₂], by wram_simp [n₂],
+    by wram_simp [B₂], by wram_simp [i₂], by wram_simp, by wram_simp,
+    by wram_simp [f₂], by wram_simp [R₂]⟩
   rw [← W₂]
   congr 1
 
@@ -592,11 +502,15 @@ private theorem exec_latchCode {w R pt i : ℕ} {v o fd : Bool} (x : Data 48)
       wram_exec * [latchCode, hv, ho, hf, hR, hp, hi, Nat.zero_xor, Nat.xor_zero,
         Nat.xor_self, Nat.zero_and, Nat.and_zero, Nat.and_self, Nat.zero_or, Nat.or_zero,
         Nat.or_self, Nat.zero_mul, Nat.one_mul, Nat.add_zero]
-      exact ⟨rfl, by
-        wram_simp
+      refine ⟨rfl, ?_, ?_, by wram_simp⟩
+      · wram_simp
         first
-          | (change _ = R + 1 * (2 * pt + 1); omega)
-          | (change _ = R + 0 * (2 * pt + 1); omega), by wram_simp; rfl, by wram_simp⟩
+          | change _ = R + 1 * (2 * pt + 1)
+            omega
+          | change _ = R + 0 * (2 * pt + 1)
+            omega
+      · wram_simp
+        rfl
   exact ⟨y, hy, hm, hR', hf', hi', fun j h₁ h₂ h₃ h₄ => hy.regs_eq (hc j h₁ h₂ h₃ h₄)⟩
 
 /-- The three loads of a call. -/
@@ -636,7 +550,7 @@ private theorem exec_contCode {r : ℕ} {f : ∀ n, BooleanFunction n} (ev : Fra
   have hinj := searchBank_injective r
   have hfR : Fits w (R + (pt + pt + 1)) := by
     have h₁ : 2 ^ (n + 1) = 2 ^ n * 2 := pow_succ 2 n
-    have h₂ : 2 ^ (n + 2) = 2 ^ n * 4 := by rw [pow_add]; rfl
+    have h₂ : 2 ^ (n + 2) = 2 ^ n * 4 := pow_add 2 n 2
     have h₃ : (2 : ℕ) ^ (n + 2) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hw
     change _ < 2 ^ w
     omega
@@ -651,7 +565,7 @@ private theorem exec_contCode {r : ℕ} {f : ∀ n, BooleanFunction n} (ev : Fra
       ((hz₁ _ (by decide)).trans hp) ((hz₁ _ (by decide)).trans hi) hfR hfi)
   refine ⟨z, ExecWithin.copy.seq g, m, R', f', i', fun j h₁ h₂ h₃ => ?_⟩
   rcases h₂ with h₂ | rfl
-  · have ne : ∀ k : Fin 48, 40 < k.val → j ≠ k := fun k hk h => by subst h; omega
+  · have ne : ∀ k : Fin 48, 40 < k.val → j ≠ k := fun k hk => by fin_index
     exact (k j h₁ (ne _ (by decide)) (ne _ (by decide)) h₃).trans (hz₁ j (ne _ (by decide)))
   · exact (k SReg.dim h₁ (by decide) (by decide) h₃).trans (hz₁ SReg.dim (by decide))
 
@@ -685,6 +599,13 @@ private theorem exec_searchCode {n r : ℕ} {f : ∀ n, BooleanFunction n} (ev :
   obtain ⟨hwC, hdw, hspace⟩ := hw
   have hinj := searchBank_injective r
   have hP := hR.codeOK hS
+  have hnw : n + 2 ≤ w := le_trans (by change n + 2 ≤ n + C.size + 2; omega) hwC.1
+  have htop : (layout C).top ≤ runEnd C := Nat.le_add_right _ _
+  have hbase_le : (layout C).base ≤ runEnd C := by
+    have hbt : (layout C).base ≤ (layout C).top := by
+      simp only [Layout.top]
+      omega
+    exact hbt.trans htop
   -- the family and the setup
   obtain ⟨y₂, e₂, I₂, m₂, W₂, lf, lx, lp₁, lp₂, b₂, N₂, E₂, n₂, B₂, i₂, d₂, L₂, f₂, R₂⟩ :=
     exec_searchInit r d C hwC hdw x hI hR hS hterm hb hN hE hn hdim
@@ -696,7 +617,7 @@ private theorem exec_searchCode {n r : ℕ} {f : ∀ n, BooleanFunction n} (ev :
   have hpoint : ∀ i (hi : i < 2 ^ d), pCandidateWord (nameBound C) P
       ((pFamilyWords (nameBound C) (eqnBound C) P).assign (nameBound C) d i) =
         pointWord (cands[i]'(hlen ▸ hi)) := fun i hi => by
-    have h := List.getElem_of_eq hcand (i := i) (by rw [List.length_map]; exact hlen ▸ hi)
+    have h := List.getElem_of_eq hcand (i := i) (by simpa only [List.length_map] using hlen ▸ hi)
     simp only [List.getElem_map, List.getElem_range] at h
     exact h.symm
   -- the loop
@@ -709,7 +630,7 @@ private theorem exec_searchCode {n r : ℕ} {f : ∀ n, BooleanFunction n} (ev :
   obtain ⟨y₃, e₃, ⟨-, -, -, -, R₃⟩, -⟩ := ev.exec_loop (n := n) (g := evalBank r)
     (Fin.natAdd_injective r 49) (w := w) (N := 2 ^ d)
     (tPrep := pointTime (nameBound C) n + circuitEvalTime C.size + 3) (tCont := 11)
-    (by have := hwC.1; simp only [nameBound] at this; omega) Inv
+    (Nat.le_of_succ_le hnw) Inv
     (fun y hy => (hy.2.2.1 SReg.limit (by decide)).trans L₂)
     (fun y hy hlt => by
       obtain ⟨Iy, iny, ky, fy, Ry⟩ := hy
@@ -748,21 +669,16 @@ private theorem exec_searchCode {n r : ℕ} {f : ∀ n, BooleanFunction n} (ev :
         ht.result ((hts _).trans ((ka _ (by decide) (by decide) (by decide)).trans fy))
         ((hts _).trans ((ka _ (by decide) (by decide) (by decide)).trans Ry)) ((hts _).trans pa)
         ((hts _).trans ((ka _ (by decide) (by decide) (by decide)).trans hi))
-        (resultWord_lt _) (equivFin n cands[i]).isLt
-        (by have := hwC.1; simp only [nameBound] at this; omega)
+        (resultWord_lt _) (equivFin n cands[i]).isLt hnw
         (Nat.lt_of_le_of_lt hlt (Nat.pow_lt_pow_right (by decide) hdw))
       refine ⟨z, gz, ⟨?_, fun a ha => ?_, fun j hj => ?_, ?_, ?_⟩, iz⟩
       · exact Iy.of_eq_below_of_codeOK hP (hR.length_pairs_le hS) fun c hc =>
-          (congrFun mz c).trans (hmt c (by simp only [runEnd]; omega))
-      · exact (congrFun mz a).trans
-          ((hmt a (by simp only [runEnd, Layout.top]; omega)).trans (iny a ha))
+          (congrFun mz c).trans (hmt c (lt_of_lt_of_le hc htop))
+      · exact (congrFun mz a).trans ((hmt a (lt_of_lt_of_le ha hbase_le)).trans (iny a ha))
       · have hnePV : j ≠ SReg.point ∧ j ≠ SReg.value := by
           rcases hj.2.1 with h40 | rfl
-          · refine ⟨fun h => ?_, fun h => ?_⟩
-            · subst h
-              exact absurd h40 (by decide)
-            · subst h
-              exact absurd h40 (by decide)
+          · exact ⟨Fin.ne_of_lt (Nat.lt_of_le_of_lt h40 (by decide)),
+              Fin.ne_of_lt (Nat.lt_of_le_of_lt h40 (by decide))⟩
           · decide
         exact (kz j hj.1 hj.2.1 hj.2.2).trans ((hts j).trans
           ((ka j hj.1 hnePV.1 hnePV.2).trans (ky j hj)))
@@ -771,11 +687,8 @@ private theorem exec_searchCode {n r : ℕ} {f : ∀ n, BooleanFunction n} (ev :
       · rw [Rz, find?_take_succ p cands hil]
         cases (cands.take i).find? p <;> by_cases hp : p cands[i] = true <;>
           simp_all [p, resultWord])
-    (s := y₂) (by rw [show y₂.regs (searchBank r SReg.index) = 0 from i₂]; exact Nat.zero_le _)
-    ⟨I₂, m₂, fun _ _ => rfl, by rw [show y₂.regs (searchBank r SReg.index) = 0 from i₂,
-      show y₂.regs (searchBank r SReg.found) = 0 from f₂]; rfl,
-      by rw [show y₂.regs (searchBank r SReg.index) = 0 from i₂,
-        show y₂.regs (searchBank r SReg.result) = 0 from R₂]; rfl⟩
+    (s := y₂) (i₂.symm ▸ Nat.zero_le _)
+    ⟨I₂, m₂, fun _ _ => rfl, by simp [i₂, f₂], by simp [i₂, R₂, resultWord]⟩
   refine ⟨y₃, (e₂.seq e₃).mono ?_, ?_⟩
   · rw [show y₂.regs (searchBank r SReg.index) = 0 from i₂, Nat.sub_zero]
     have : pointTime (nameBound C) n + circuitEvalTime C.size + 3 + ev.cost n + 11 + 2 =
@@ -823,7 +736,9 @@ theorem exec_refuterCode {n r : ℕ} {f : ∀ n, BooleanFunction n} (ev : Framed
   obtain ⟨hterm, hV, -, -⟩ := refuterLoop_valid (initialState_valid fun x => funext fun i =>
     congrArg (C.eval fullInterpretation x) (Fin.eq_zero i)) (refuterMeasure (initialState C)) le_rfl
   obtain ⟨y₂, e₂, hres⟩ := exec_searchCode ev d C hw y₁ hI₁ hR₁ hV hterm hb₁ hN₁ hE₁ hn₁ hdim₁ hin₁
-  exact ⟨y₂, (e₀.seq (e₁.seq e₂)).mono (by simp only [refuterTime, refuterOverhead]; omega), hres⟩
+  refine ⟨y₂, (e₀.seq (e₁.seq e₂)).mono ?_, hres⟩
+  simp only [refuterTime, refuterOverhead]
+  omega
 
 /-- **The uniform refuter as a Word-RAM program with one result word.** For a uniform framed
 evaluator `ev` of `f`, `(refuterCode ev).program (searchBank r SReg.result)` computes, across all
