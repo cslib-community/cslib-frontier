@@ -138,9 +138,9 @@ multipede baseline).
 * `sts9_multipede_obstruction`: concrete `89`-vertex rigid witness combining all obstructions.
 * `isTwinAffineResolved_multipedeGraph`: every spine-anchored multipede (`0 < s`, row weights
   `≥ 2`) satisfies `IsTwinAffineResolved`.
-* `twinAffineSystem_satisfiable_and_verify`: on resolved isomorphic inputs every solution
-  decodes to a verified permutation. `twinAffine_verify_iff_of_solver` allows arbitrary
-  complete solution selection.
+* `verifyPermIdx_sound`, `satisfiable_twinAffineSystem`, `verifyPermIdx_twinAffineCandidatePerm`:
+  unconditional soundness of `verifyPermIdx`, satisfiability of `twinAffineSystem` on every
+  isomorphic graph pair, and universal decoding of arbitrary solutions on `TwinAffineResolvedGI`.
 * `twinAffineGIDecide_sound`, `twinAffineGIDecide_eq_true_iff_of_twinAffineResolved`,
   `twinAffineGIDecide_multipedeInstance_eq_true_iff`: unconditional soundness on all graphs and
   exact completeness on `TwinAffineResolvedGI` and all encoded multipede pairs.
@@ -2876,45 +2876,19 @@ open Turing.MultiTapeTM.ComputableInPolyTime
 @[expose] def solveBits (q : Input) : List Bool :=
   (List.range q.width).foldl (solveBitsStep q) []
 
-private theorem dot_rangeFrom (k : ℕ) :
-    ∀ (a : List Bool) (idx : ℕ),
-      Cslib.BitString.listDot ((List.range a.length).map fun j => decide (k + j = idx)) a =
-        if k ≤ idx ∧ idx < k + a.length then a.getD (idx - k) false else false
-  | [], idx => by
-    simp
-  | b :: bs, idx => by
-    rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
-    simp only [Nat.add_zero, Cslib.BitString.listDot_cons]
-    have hrec : List.map ((fun j => decide (k + j = idx)) ∘ Nat.succ) (List.range bs.length) =
-        (List.range bs.length).map (fun j => decide ((k + 1) + j = idx)) := by
-      refine List.map_congr_left fun j _ => ?_
-      dsimp only [Function.comp_apply]
-      exact decide_eq_decide.2 (by omega)
-    rw [hrec, dot_rangeFrom (k + 1) bs idx]
-    by_cases heq : k = idx
-    · subst heq
-      have hnot : ¬ (k + 1 ≤ k ∧ k < (k + 1) + bs.length) := by omega
-      have hok : k ≤ k ∧ k < k + (bs.length + 1) := by omega
-      simp only [decide_true, hnot, ↓reduceIte, hok, Nat.sub_self, List.getD_cons_zero]
-      cases b <;> rfl
-    · have hdec : decide (k = idx) = false := decide_eq_false heq
-      rw [hdec]
-      by_cases hlt : k + 1 ≤ idx ∧ idx < (k + 1) + bs.length
-      · have hok : k ≤ idx ∧ idx < k + (bs.length + 1) := by omega
-        have hsub : idx - k = (idx - (k + 1)) + 1 := by omega
-        simp only [hlt, hok, hsub, List.getD_cons_succ]
-        cases bs.getD (idx - (k + 1)) false <;> rfl
-      · have hnot : ¬ (k ≤ idx ∧ idx < k + (bs.length + 1)) := by omega
-        simp only [hlt, ↓reduceIte, hnot]
-        rfl
-
-private theorem dot_prefixUnitRow {w idx : ℕ} {a : List Bool} (ha : a.length = w) (hidx : idx < w) :
+private theorem dot_prefixUnitRow {w idx : ℕ} (hidx : idx < w) (a : List Bool) :
     Cslib.BitString.listDot (prefixUnitRow w idx false).coeffs a = a.getD idx false := by
-  dsimp only [prefixUnitRow]
-  rw [← ha]
-  have h := dot_rangeFrom 0 a idx
-  have hlt : idx < a.length := by omega
-  simpa [hlt] using h
+  rw [Cslib.BitString.listDot_eq_sum_getD]
+  have hlen : (prefixUnitRow w idx false).coeffs.length = w := by simp [prefixUnitRow]
+  rw [Finset.sum_eq_single ⟨idx, by omega⟩]
+  · rw [List.getD_eq_getElem _ _ (by omega)]
+    simp [prefixUnitRow, Bool.mul_eq_and]
+  · intro j _ hj
+    have hne : j.val ≠ idx := fun h => hj (Fin.ext h)
+    rw [List.getD_eq_getElem _ _ j.isLt]
+    simp [prefixUnitRow, hne, Bool.mul_eq_and, Bool.zero_eq_false]
+  · intro h
+    exact absurd (Finset.mem_univ _) h
 
 private theorem width_withPrefix {q : Input} (hq : Width q.width q.rows) (acc : List Bool) :
     Width q.width (withPrefix q acc).rows := by
@@ -2926,7 +2900,7 @@ private theorem width_withPrefix {q : Input} (hq : Width q.width q.rows) (acc : 
     simp [prefixUnitRow]
 
 private theorem holds_withPrefix_iff {q : Input} {acc a : List Bool}
-    (ha : a.length = q.width) (hacc : acc.length ≤ q.width) :
+    (hacc : acc.length ≤ q.width) :
     Holds (withPrefix q acc).rows a ↔
       Holds q.rows a ∧ ∀ idx < acc.length, a.getD idx false = acc.getD idx false := by
   dsimp only [withPrefix, Holds]
@@ -2938,14 +2912,14 @@ private theorem holds_withPrefix_iff {q : Input} {acc a : List Bool}
           (fun i => prefixUnitRow q.width i (acc.getD i false)) :=
       List.mem_append_right _ (List.mem_map.2 ⟨idx, List.mem_range.2 hidx, rfl⟩)
     have heq := h _ hmem
-    have hdot := dot_prefixUnitRow ha (Nat.lt_of_lt_of_le hidx hacc)
+    have hdot := dot_prefixUnitRow (Nat.lt_of_lt_of_le hidx hacc) a
     exact hdot.symm.trans heq
   · rintro ⟨hrows, hpref⟩ e he
     rcases List.mem_append.1 he with h1 | h2
     · exact hrows e h1
     · obtain ⟨idx, hidx_mem, rfl⟩ := List.mem_map.1 h2
       have hidx : idx < acc.length := List.mem_range.1 hidx_mem
-      have hdot := dot_prefixUnitRow ha (Nat.lt_of_lt_of_le hidx hacc)
+      have hdot := dot_prefixUnitRow (Nat.lt_of_lt_of_le hidx hacc) a
       exact hdot.trans (hpref idx hidx)
 
 private theorem solveBits_spec {q : Input}
@@ -2961,7 +2935,7 @@ private theorem solveBits_spec {q : Input}
       dsimp only [List.take_zero, List.foldl_nil]
       refine ⟨rfl, ?_⟩
       obtain ⟨a, ha, hh⟩ := hsat
-      exact ⟨a, ha, (holds_withPrefix_iff ha (Nat.zero_le _)).2
+      exact ⟨a, ha, (holds_withPrefix_iff (Nat.zero_le _)).2
         ⟨hh, fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
     | succ k ih =>
       intro hk
@@ -2973,13 +2947,13 @@ private theorem solveBits_spec {q : Input}
       rw [htake, List.foldl_append, List.foldl_cons, List.foldl_nil]
       change (solveBitsStep q acc k).length = k + 1 ∧
         Satisfiable q.width (withPrefix q (solveBitsStep q acc k)).rows
-      obtain ⟨hrows, hpref⟩ := (holds_withPrefix_iff ha (by omega)).1 hh
+      obtain ⟨hrows, hpref⟩ := (holds_withPrefix_iff (by omega)).1 hh
       unfold solveBitsStep
       by_cases hd : XORSAT.Dense.decide (withPrefix q (acc ++ [false])) = true
       · simp only [hd, ↓reduceIte]
         refine ⟨by simp [hlen], ((XORSAT.Dense.decide_eq_true_iff _).1 hd).2⟩
       · simp only [hd, Bool.false_eq_true, ↓reduceIte]
-        refine ⟨by simp [hlen], a, ha, (holds_withPrefix_iff ha (by simp [hlen]; omega)).2
+        refine ⟨by simp [hlen], a, ha, (holds_withPrefix_iff (by simp [hlen]; omega)).2
           ⟨hrows, fun idx hidx => ?_⟩⟩
         rw [List.length_append, List.length_singleton, hlen] at hidx
         rcases Nat.lt_succ_iff_lt_or_eq.1 hidx with hlt | h_eq
@@ -2993,7 +2967,7 @@ private theorem solveBits_spec {q : Input}
           by_contra hnot
           have haf : a.getD idx false = false := Bool.eq_false_of_not_eq_true hnot
           have hsat0 : Satisfiable q.width (withPrefix q (acc ++ [false])).rows := by
-            refine ⟨a, ha, (holds_withPrefix_iff ha (by simp [hlen]; omega)).2
+            refine ⟨a, ha, (holds_withPrefix_iff (by simp [hlen]; omega)).2
               ⟨hrows, fun idx' hidx' => ?_⟩⟩
             rw [List.length_append, List.length_singleton, hlen] at hidx'
             rcases Nat.lt_succ_iff_lt_or_eq.1 hidx' with hlt' | h_eq'
@@ -3010,7 +2984,7 @@ private theorem solveBits_spec {q : Input}
     simp
   rw [htake_all] at hlen hh
   change (solveBits q).length = q.width at hlen
-  obtain ⟨hrows, hpref⟩ := (holds_withPrefix_iff (acc := solveBits q) ha (by omega)).1 hh
+  obtain ⟨hrows, hpref⟩ := (holds_withPrefix_iff (acc := solveBits q) (by omega)).1 hh
   have ha_eq : a = solveBits q := by
     apply List.ext_getElem (ha.trans hlen.symm)
     intro i hi₁ hi₂
@@ -3167,13 +3141,16 @@ candidate bijection across singletons, flipped twins, and affine gadgets, and ve
   XORSAT.Dense.decide (twinAffineSystem x) &&
     verifyPermIdx x.first x.second (twinAffineCandidatePerm x (solveBits (twinAffineSystem x)))
 
-private theorem verifyPermIdx_sound {x : GraphIsomorphismInstance} {perm : List ℕ}
-    (h : verifyPermIdx x.first x.second perm = true) : x ∈ GraphIsomorphism := by
+/-- **Unconditional soundness of `verifyPermIdx` on all graph pairs:** acceptance certifies
+an explicit adjacency-preserving bijection, hence `⟨G, H⟩ ∈ GraphIsomorphism`. -/
+theorem verifyPermIdx_sound {G H : Graph} {perm : List ℕ}
+    (h : verifyPermIdx G H perm = true) :
+    (⟨G, H⟩ : GraphIsomorphismInstance) ∈ GraphIsomorphism := by
   simp only [verifyPermIdx, Bool.and_eq_true, decide_eq_true_eq,
     List.all_eq_true, List.mem_range, Bool.or_eq_true, beq_iff_eq] at h
   obtain ⟨⟨⟨hnH, _⟩, hbij⟩, hadj⟩ := h
-  set n := x.first.distinctVertices.length
-  let f : Fin n → Fin x.second.distinctVertices.length :=
+  set n := G.distinctVertices.length
+  let f : Fin n → Fin H.distinctVertices.length :=
     fun i => ⟨perm.getD i.val 0, by rw [hnH]; exact (hbij i.val i.isLt).1⟩
   have hinj : Function.Injective f := by
     intro i₁ i₂ heq
@@ -3181,17 +3158,17 @@ private theorem verifyPermIdx_sound {x : GraphIsomorphismInstance} {perm : List 
     rcases (hbij i₁.val i₁.isLt).2 i₂.val i₂.isLt with hij | hne
     · exact Fin.ext hij
     · exact absurd hval hne
-  have hcard : Fintype.card (Fin n) = Fintype.card (Fin x.second.distinctVertices.length) := by
+  have hcard : Fintype.card (Fin n) = Fintype.card (Fin H.distinctVertices.length) := by
     simp [hnH]
-  let σ : Fin n ≃ Fin x.second.distinctVertices.length :=
+  let σ : Fin n ≃ Fin H.distinctVertices.length :=
     Equiv.ofBijective f ((Fintype.bijective_iff_injective_and_card f).2 ⟨hinj, hcard⟩)
   exact mem_GraphIsomorphism_iff.2 ⟨σ, fun i j => hadj i.val i.isLt j.val j.isLt⟩
 
 /-- **Unconditional soundness of `twinAffineGIDecide` on ALL graph pairs:** acceptance certifies
 an explicit adjacency-preserving bijection, hence `x ∈ GraphIsomorphism`. -/
 theorem twinAffineGIDecide_sound {x : GraphIsomorphismInstance}
-    (h : twinAffineGIDecide x = true) : x ∈ GraphIsomorphism := by
-  exact verifyPermIdx_sound (Bool.and_eq_true_iff.mp h).2
+    (h : twinAffineGIDecide x = true) : x ∈ GraphIsomorphism :=
+  verifyPermIdx_sound (Bool.and_eq_true_iff.mp h).2
 
 /-! ### Polynomial-time `MultiTapeTM` and `WordRAM` (`Basis.standard`) certificates -/
 
@@ -4071,51 +4048,15 @@ private theorem jointWL1Final_colorsG_eq_iff (x : GraphIsomorphismInstance)
   have hker := x.first.induced.ker_stableColoring (χ₀ := fun _ => ()) hcard
   exact Setoid.ext_iff.1 hker (x.first.vertexEquiv i₁) (x.first.vertexEquiv i₂)
 
-private theorem dot_append : ∀ {c₁ c₂ a₁ a₂ : List Bool},
-    c₁.length = a₁.length →
-    Cslib.BitString.listDot (c₁ ++ c₂) (a₁ ++ a₂) =
-      (Cslib.BitString.listDot c₁ a₁ ^^ Cslib.BitString.listDot c₂ a₂)
-  | [], c₂, [], a₂, _ => by simp
-  | _ :: _, _, [], _, h => by cases h
-  | [], _, _ :: _, _, h => by cases h
-  | x :: xs, c₂, y :: ys, a₂, h => by
-    simp only [List.length_cons, Nat.add_right_cancel_iff] at h
-    simp only [List.cons_append, Cslib.BitString.listDot_cons, dot_append h, ← Bool.add_eq_xor]
+private theorem listDot_append_left : ∀ {c₁ c₂ a : List Bool},
+    Cslib.BitString.listDot (c₁ ++ c₂) a =
+      (Cslib.BitString.listDot c₁ a ^^ Cslib.BitString.listDot c₂ (a.drop c₁.length))
+  | [], _, _ => by simp
+  | _ :: _, _, [] => by simp
+  | _ :: _, _, _ :: _ => by
+    simp only [List.cons_append, List.length_cons, List.drop_succ_cons,
+      Cslib.BitString.listDot_cons, listDot_append_left, ← Bool.add_eq_xor]
     exact (add_assoc _ _ _).symm
-
-private theorem dot_range_foldr (k : ℕ) :
-    ∀ (a : List Bool) (f : ℕ → Bool),
-      Cslib.BitString.listDot ((List.range a.length).map fun j => f (k + j)) a =
-        (List.range a.length).foldr (fun j acc => (f (k + j) && a.getD j false) ^^ acc) false
-  | [], _ => rfl
-  | b :: bs, f => by
-    rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map,
-      List.foldr_cons, List.foldr_map]
-    simp only [Nat.add_zero, Cslib.BitString.listDot_cons, List.getD_cons_zero]
-    have hrec1 : List.map ((fun j => f (k + j)) ∘ Nat.succ) (List.range bs.length) =
-        (List.range bs.length).map (fun j => f ((k + 1) + j)) :=
-      List.map_congr_left fun j _ => by dsimp only [Function.comp_apply]; congr 1; omega
-    have hrec2 : (List.range bs.length).foldr
-        (fun x acc => (f (k + x.succ) && (b :: bs).getD x.succ false) ^^ acc) false =
-        (List.range bs.length).foldr
-          (fun j acc => (f ((k + 1) + j) && bs.getD j false) ^^ acc) false := by
-      congr 1; funext j acc
-      have h1 : k + j.succ = (k + 1) + j := by omega
-      rw [h1, List.getD_cons_succ]
-    rw [hrec1, dot_range_foldr (k + 1) bs f, hrec2]
-    have hmul : ∀ x y z : Bool, x * y + z = ((x && y) ^^ z) := by decide
-    exact hmul (f k) b _
-
-private theorem foldr_filter_xor (p g : ℕ → Bool) :
-    ∀ l : List ℕ,
-      l.foldr (fun v acc => (if p v then g v else false) ^^ acc) false =
-        (l.filter p).foldr (fun v acc => g v ^^ acc) false
-  | [] => rfl
-  | v :: vs => by
-    cases hp : p v
-    · simp only [List.foldr_cons, List.filter_cons, hp, Bool.false_eq_true, ↓reduceIte,
-        Bool.false_xor, foldr_filter_xor p g vs]
-    · simp only [List.foldr_cons, List.filter_cons, hp, ↓reduceIte, foldr_filter_xor p g vs]
 
 private theorem mem_classVerts_iff {n : ℕ} {c : List ℕ} {k u : ℕ} :
     u ∈ classVerts n c k ↔ u < n ∧ c.getD u 0 = k := by
@@ -4127,38 +4068,61 @@ private theorem classVerts_any_eq_decide {n : ℕ} {c : List ℕ} {k j : ℕ} (h
   exact ⟨fun ⟨w, hw, hjw⟩ => (of_decide_eq_true hjw) ▸ (mem_classVerts_iff.1 hw).2,
     fun hc => ⟨j, mem_classVerts_iff.2 ⟨hj, hc⟩, decide_eq_true rfl⟩⟩
 
-private theorem range_filter_decide_eq (n idx : ℕ) (h : idx < n) :
-    (List.range n).filter (fun j => decide (j = idx)) = [idx] := by
-  induction n with
-  | zero => cases h
-  | succ m ih =>
-    rw [List.range_succ, List.filter_append]
-    rcases Nat.lt_succ_iff_lt_or_eq.1 h with hm | rfl
-    · simp [ih hm, Nat.ne_of_gt hm]
-    · simp only [List.filter_cons, decide_true, ↓reduceIte, List.filter_nil]
-      rw [List.filter_eq_nil_iff.2 (fun y hy => by
-        simp [Nat.ne_of_lt (List.mem_range.1 hy)]), List.nil_append]
-
-private theorem foldr_xor_congr {α : Type*} (f g : α → Bool) :
-    ∀ l : List α, (∀ x ∈ l, f x = g x) →
-      l.foldr (fun x acc => f x ^^ acc) false = l.foldr (fun x acc => g x ^^ acc) false
-  | [], _ => rfl
-  | x :: xs, h => by
-    simp only [List.foldr_cons, h x (List.mem_cons_self ..),
-      foldr_xor_congr f g xs fun y hy => h y (List.mem_cons_of_mem x hy)]
-
-private theorem dot_range_xor_filter (n : ℕ) (p g a : ℕ → Bool) (b : List Bool)
-    (hb : b.length = n) (hp : ∀ j < n, p j = g j) :
-    Cslib.BitString.listDot ((List.range n).map fun v => p v && a v) b =
-      ((List.range n).filter fun j => g j && b.getD j false).foldr
-        (fun v acc => a v ^^ acc) false := by
-  have hfr := dot_range_foldr 0 b (fun v => p v && a v)
-  rw [hb] at hfr
-  simp only [Nat.zero_add] at hfr
-  rw [hfr, ← foldr_filter_xor (fun j => g j && b.getD j false) a (List.range n)]
-  refine foldr_xor_congr _ _ _ fun j hj => ?_
-  rw [hp j (List.mem_range.1 hj)]
-  cases g j <;> cases b.getD j false <;> cases a j <;> rfl
+private theorem twinAffineEqRow_holds_iff (G H : Graph) {n : ℕ} (cG cH : List ℕ) (gk tk : ℕ)
+    {u₀ u₁ w₀ w₁ : ℕ} (hu₀ : u₀ < n)
+    (hTG : classVerts n cG tk = [u₀, u₁]) (hTH : classVerts n cH tk = [w₀, w₁]) (a : List Bool) :
+    Cslib.BitString.listDot (twinAffineEqRow G H n cG cH gk tk).coeffs a =
+      (twinAffineEqRow G H n cG cH gk tk).rhs ↔
+    a.getD u₀ false +
+      ∑ v ∈ Finset.univ.filter
+          (fun v : Fin n => cG.getD v.val 0 = gk ∧ a.getD (n + v.val) false = true),
+        (G.adjIndex v.val u₁ + G.adjIndex ((classVerts n cG gk).headD 0) u₁) =
+      (G.adjIndex ((classVerts n cG gk).headD 0) u₁ !=
+        H.adjIndex ((classVerts n cH gk).headD 0) w₁) := by
+  dsimp only [twinAffineEqRow]
+  rw [hTG, hTH]
+  simp only [List.getD_cons_zero, List.getD_cons_succ]
+  rw [listDot_append_left, List.length_map, List.length_range, ← Bool.add_eq_xor]
+  suffices Cslib.BitString.listDot
+      ((List.range n).map fun i => decide (i = u₀)) a +
+      Cslib.BitString.listDot ((List.range n).map fun v =>
+        (classVerts n cG gk).any (fun w => decide (v = w)) &&
+          (G.adjIndex v u₁ != G.adjIndex ((classVerts n cG gk).headD 0) u₁)) (a.drop n) =
+      a.getD u₀ false +
+        ∑ v ∈ Finset.univ.filter
+            (fun v : Fin n => cG.getD v.val 0 = gk ∧ a.getD (n + v.val) false = true),
+          (G.adjIndex v.val u₁ + G.adjIndex ((classVerts n cG gk).headD 0) u₁) by
+    rw [this]
+  congr 1
+  · exact dot_prefixUnitRow hu₀ a
+  · rw [Cslib.BitString.listDot_eq_sum_getD, Finset.sum_filter]
+    refine Fintype.sum_equiv (finCongr (by simp)) _ _ fun i => ?_
+    have hi : i.val < n := by simpa using i.isLt
+    have hdrop : (a.drop n).getD i.val false = a.getD (n + i.val) false := by
+      simp [List.getD_eq_getElem?_getD, List.getElem?_drop]
+    have hcoeff : ((List.range n).map fun v =>
+        (classVerts n cG gk).any (fun w => decide (v = w)) &&
+          (G.adjIndex v u₁ != G.adjIndex ((classVerts n cG gk).headD 0) u₁)).getD i.val false =
+        (decide (cG.getD i.val 0 = gk) &&
+          (G.adjIndex i.val u₁ + G.adjIndex ((classVerts n cG gk).headD 0) u₁)) := by
+      rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_map, List.getElem_range,
+        classVerts_any_eq_decide hi]
+      rfl
+    rw [hcoeff, hdrop]
+    change (decide (cG.getD i.val 0 = gk) &&
+        (G.adjIndex i.val u₁ + G.adjIndex ((classVerts n cG gk).headD 0) u₁)) *
+        a.getD (n + i.val) false =
+      if cG.getD i.val 0 = gk ∧ a.getD (n + i.val) false = true then
+        G.adjIndex i.val u₁ + G.adjIndex ((classVerts n cG gk).headD 0) u₁
+      else 0
+    rw [Bool.mul_eq_and]
+    by_cases h1 : cG.getD i.val 0 = gk
+    · rw [decide_eq_true h1, Bool.true_and]
+      cases h2 : a.getD (n + i.val) false
+      · simp only [h1, Bool.false_eq_true, and_false, ↓reduceIte, Bool.and_false,
+          Bool.zero_eq_false]
+      · simp only [h1, and_self, ↓reduceIte, Bool.and_true]
+    · simp only [h1, false_and, ↓reduceIte, decide_false, Bool.false_and, Bool.zero_eq_false]
 
 private theorem classVerts_bij_wl1Class {x : GraphIsomorphismInstance}
     (i : Fin x.first.distinctVertices.length) :
@@ -4224,27 +4188,70 @@ private theorem bne_eq_true_iff_toNat_add_eq_one {a b : Bool} :
     (a != b) = true ↔ a.toNat + b.toNat = 1 := by
   cases a <;> cases b <;> decide
 
-private theorem twinAffine_xor_step (s a₀ f b₀ bS bU : Bool)
-    (h : (a₀ ^^ f) = (b₀ != (s ^^ bS))) :
-    (s ^^ (bU ^^ bS ^^ (b₀ ^^ f))) = (bU ^^ a₀) := by
-  revert h; cases s <;> cases a₀ <;> cases f <;> cases b₀ <;> cases bS <;> cases bU <;> decide
-
-private theorem card_wl1Class_inter_neighborFinset_eq (K : Graph)
-    {v₁ v₂ u : Fin K.distinctVertices.length}
-    (hcol : K.induced.stableColoring (fun _ => ()) (K.vertexEquiv v₁) =
-      K.induced.stableColoring (fun _ => ()) (K.vertexEquiv v₂)) :
-    (wl1Class K.induced (K.vertexEquiv u) ∩ K.induced.neighborFinset (K.vertexEquiv v₁)).card =
-      (wl1Class K.induced (K.vertexEquiv u) ∩
-        K.induced.neighborFinset (K.vertexEquiv v₂)).card := by
+private theorem card_wl1Class_inter_neighborFinset_eq {V : Type*} [Fintype V] [DecidableEq V]
+    {G : SimpleGraph V} [DecidableRel G.Adj] {v₁ v₂ u : V}
+    (hcol : G.stableColoring (fun _ => ()) v₁ = G.stableColoring (fun _ => ()) v₂) :
+    (wl1Class G u ∩ G.neighborFinset v₁).card =
+      (wl1Class G u ∩ G.neighborFinset v₂).card := by
   have heq := isEquitable_iff_card_filter.1
-    (K.induced.isEquitable_stableColoring (χ₀ := fun _ => ())) hcol
-    (K.induced.stableColoring (fun _ => ()) (K.vertexEquiv u))
-  have hint : ∀ v, (K.induced.neighborFinset (K.vertexEquiv v)).filter
-      (fun y => K.induced.stableColoring (fun _ => ()) y =
-        K.induced.stableColoring (fun _ => ()) (K.vertexEquiv u)) =
-      wl1Class K.induced (K.vertexEquiv u) ∩ K.induced.neighborFinset (K.vertexEquiv v) := by
-    intro v; ext y; simp [wl1Class, and_comm]
-  simpa only [hint] using heq
+    (G.isEquitable_stableColoring (χ₀ := fun _ => ())) hcol
+    (G.stableColoring (fun _ => ()) u)
+  have hint : ∀ v, (G.neighborFinset v).filter
+      (fun y => G.stableColoring (fun _ => ()) y = G.stableColoring (fun _ => ()) u) =
+      wl1Class G u ∩ G.neighborFinset v := by
+    intro v
+    ext y
+    simp [wl1Class, and_comm]
+  rw [← hint v₁, ← hint v₂]
+  exact heq
+
+private theorem adj_iff_of_stableColoring_eq_of_card_wl1Class_eq_one {V : Type*} [Fintype V]
+    {G : SimpleGraph V} [DecidableRel G.Adj] {s u₁ u₂ : V}
+    (hs : (wl1Class G s).card = 1)
+    (hu : G.stableColoring (fun _ => ()) u₁ = G.stableColoring (fun _ => ()) u₂) :
+    G.Adj s u₁ ↔ G.Adj s u₂ := by
+  classical
+  have hcls : wl1Class G s = {s} := by
+    obtain ⟨w, hw⟩ := Finset.card_eq_one.1 hs
+    have hsw : s = w := Finset.mem_singleton.1 (hw ▸ by simp [wl1Class])
+    rwa [← hsw] at hw
+  have hpos : ∀ u, G.Adj s u ↔ 0 < ({s} ∩ G.neighborFinset u).card := fun u => by
+    rw [Finset.card_pos, ← G.adj_comm, ← G.mem_neighborFinset]
+    exact ⟨fun h => ⟨s, Finset.mem_inter.2 ⟨Finset.mem_singleton_self s, h⟩⟩,
+      fun ⟨_, hy⟩ => (Finset.mem_singleton.1 (Finset.mem_inter.1 hy).1) ▸
+        (Finset.mem_inter.1 hy).2⟩
+  rw [hpos u₁, hpos u₂, ← hcls, card_wl1Class_inter_neighborFinset_eq (u := s) hu]
+
+private theorem wl1Class_eq_of_colorsG_eq {x : GraphIsomorphismInstance}
+    {i j : Fin x.first.distinctVertices.length}
+    (h : (jointWL1Final x).colorsG.getD i.val 0 = (jointWL1Final x).colorsG.getD j.val 0) :
+    wl1Class x.first.induced (x.first.vertexEquiv i) =
+      wl1Class x.first.induced (x.first.vertexEquiv j) := by
+  ext y
+  simp only [wl1Class, Finset.mem_filter, Finset.mem_univ, true_and,
+    (jointWL1Final_colorsG_eq_iff x i j).1 h]
+
+private theorem IsTwinAffineResolved.exists_gadget_xor_sum {V : Type*} [Fintype V]
+    [DecidableEq V] {G : SimpleGraph V} [DecidableRel G.Adj]
+    (hG : IsTwinAffineResolved G) {v₀ : V} (hv₀ : IsWL1Gadget G v₀)
+    (S : Finset V) (hS : ∀ v ∈ S, G.stableColoring (fun _ => ()) v =
+      G.stableColoring (fun _ => ()) v₀) :
+    ∃ u : V, G.stableColoring (fun _ => ()) u = G.stableColoring (fun _ => ()) v₀ ∧
+      ∀ t, IsWL1Twin G t → (wl1Class G t ∩ G.neighborFinset v₀).card = 1 →
+        decide (G.Adj u t) =
+          decide (G.Adj v₀ t) + ∑ v ∈ S, (decide (G.Adj v t) + decide (G.Adj v₀ t)) := by
+  induction S using Finset.induction_on with
+  | empty =>
+    exact ⟨v₀, rfl, fun _ _ _ => by simp⟩
+  | @insert v S hvS ih =>
+    obtain ⟨uPrev, hPrev_col, hPrev_adj⟩ :=
+      ih fun y hy => hS y (Finset.mem_insert_of_mem hy)
+    have hv_col := hS v (Finset.mem_insert_self v S)
+    obtain ⟨u₄, hu₄_col, hu₄_xor⟩ := hG.gadget_affine_closed v₀ v uPrev hv₀ hv_col hPrev_col
+    refine ⟨u₄, hu₄_col, fun t ht hcard => ?_⟩
+    rw [hu₄_xor t ht hcard, hPrev_adj t ht hcard, Finset.sum_insert hvS,
+      ← Bool.add_eq_xor, ← Bool.add_eq_xor]
+    abel
 
 private theorem twinPair_equitable (K : Graph) {c : List ℕ}
     (hc : ∀ i₁ i₂ : Fin K.distinctVertices.length, c.getD i₁.val 0 = c.getD i₂.val 0 ↔
@@ -4271,8 +4278,10 @@ private theorem twinPair_equitable (K : Graph) {c : List ℕ}
   have hcard : ∀ v, (wl1Class K.induced (K.vertexEquiv a) ∩
       K.induced.neighborFinset (K.vertexEquiv v)).card =
       (K.adjIndex v.val a.val).toNat + (K.adjIndex v.val b.val).toNat := by
-    intro v; rw [hpair]; exact card_pair_inter_neighborFinset K hab
-  have heq := card_wl1Class_inter_neighborFinset_eq K (u := a) ((hc v₁ v₂).1 hv)
+    intro v
+    rw [hpair]
+    exact card_pair_inter_neighborFinset K hab
+  have heq := card_wl1Class_inter_neighborFinset_eq (u := K.vertexEquiv a) ((hc v₁ v₂).1 hv)
   rw [hcard v₁, hcard v₂] at heq
   exact ⟨heq, hcard v₁⟩
 
@@ -4357,745 +4366,672 @@ private def gadgetMatchPred (G H : Graph) (n : ℕ) (cG cH : List ℕ) (a : List
       H.adjIndex z w₁ == (G.adjIndex u u₁ ^^ a.getD u₀ false)
     else true
 
-/-- On a resolved isomorphic pair the twin-affine system is satisfiable, and *every*
-width-correct solution decodes to a bijection preserving all adjacencies. The isomorphism
-used to exhibit satisfiability need not be the one recovered by the decoder. -/
-theorem twinAffineSystem_satisfiable_and_verify {x : GraphIsomorphismInstance}
-    (hx : TwinAffineResolvedGI x) (hiso : x ∈ GraphIsomorphism) :
-    Satisfiable (twinAffineSystem x).width (twinAffineSystem x).rows ∧
-      ∀ a : List Bool, a.length = (twinAffineSystem x).width →
-        Holds (twinAffineSystem x).rows a →
-        verifyPermIdx x.first x.second (twinAffineCandidatePerm x a) = true := by
+private theorem classVerts_colorsH_mem_iff {x : GraphIsomorphismInstance}
+    (σ₀ : Equiv.Perm (Fin x.first.distinctVertices.length))
+    (hσ₀ : ∀ i j, x.second.adjIndex (σ₀ i).val (σ₀ j).val = x.first.adjIndex i.val j.val)
+    (k w : ℕ) :
+    w ∈ classVerts x.first.distinctVertices.length (jointWL1Final x).colorsH k ↔
+      ∃ i : Fin x.first.distinctVertices.length, (σ₀ i).val = w ∧
+        i.val ∈ classVerts x.first.distinctVertices.length (jointWL1Final x).colorsG k := by
+  have hequiv : ∀ i : Fin x.first.distinctVertices.length,
+      (jointWL1Final x).colorsH.getD (σ₀ i).val 0 = (jointWL1Final x).colorsG.getD i.val 0 :=
+    jointWL1_equivariant σ₀ hσ₀
+      (x.first.distinctVertices.length + x.first.distinctVertices.length)
+  simp only [mem_classVerts_iff]
+  constructor
+  · rintro ⟨hw, hcol⟩
+    let i := σ₀.symm ⟨w, hw⟩
+    have hval : (σ₀ i).val = w := congrArg Fin.val (σ₀.apply_symm_apply _)
+    refine ⟨i, hval, i.isLt, ?_⟩
+    rw [← hequiv i, hval, hcol]
+  · rintro ⟨i, rfl, _, hcol⟩
+    exact ⟨(σ₀ i).isLt, (hequiv i).trans hcol⟩
+
+private theorem classVerts_colorsH_length {x : GraphIsomorphismInstance}
+    (σ₀ : Equiv.Perm (Fin x.first.distinctVertices.length))
+    (hσ₀ : ∀ i j, x.second.adjIndex (σ₀ i).val (σ₀ j).val = x.first.adjIndex i.val j.val)
+    (k : ℕ) :
+    (classVerts x.first.distinctVertices.length (jointWL1Final x).colorsH k).length =
+      (classVerts x.first.distinctVertices.length (jointWL1Final x).colorsG k).length := by
+  have hequiv : ∀ i : Fin x.first.distinctVertices.length,
+      (jointWL1Final x).colorsH.getD (σ₀ i).val 0 = (jointWL1Final x).colorsG.getD i.val 0 :=
+    jointWL1_equivariant σ₀ hσ₀
+      (x.first.distinctVertices.length + x.first.distinctVertices.length)
+  simp only [classVerts, ← List.countP_eq_length_filter, countP_range_eq_card_filter,
+    decide_eq_true_eq]
+  refine Finset.card_bij (fun j _ => σ₀.symm j)
+    (fun j hj => ?_) (fun _ _ _ _ h => σ₀.symm.injective h)
+    (fun j hj => ⟨σ₀ j, ?_, σ₀.symm_apply_apply j⟩)
+  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
+    rwa [← hequiv (σ₀.symm j), σ₀.apply_symm_apply]
+  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
+    rwa [hequiv j]
+
+private theorem exists_twinPair_of_isTwinColor {x : GraphIsomorphismInstance}
+    (σ₀ : Equiv.Perm (Fin x.first.distinctVertices.length))
+    (hσ₀ : ∀ i j, x.second.adjIndex (σ₀ i).val (σ₀ j).val = x.first.adjIndex i.val j.val)
+    {tk : ℕ}
+    (htk : isTwinColor x.first x.first.distinctVertices.length
+      (jointWL1Final x).colorsG tk = true) :
+    Nonempty (TwinPair x.first x.second
+      (jointWL1Final x).colorsG (jointWL1Final x).colorsH σ₀ tk) := by
   let G := x.first
   let H := x.second
   let n := G.distinctVertices.length
-  have hnH : H.distinctVertices.length = n :=
-    length_distinctVertices_eq_of_mem_GraphIsomorphism hiso
-  obtain ⟨σ₀, hσ₀⟩ := (mem_GraphIsomorphism_iff_exists_perm hnH).1 hiso
-  let ψ : G.induced ≃g H.induced :=
-    ⟨G.vertexEquiv.symm.trans (σ₀.trans ((finCongr hnH.symm).trans H.vertexEquiv)),
-      fun {u v} => by
-        obtain ⟨a, rfl⟩ := G.vertexEquiv.surjective u
-        obtain ⟨b, rfl⟩ := G.vertexEquiv.surjective v
-        simp only [Equiv.trans_apply, Equiv.symm_apply_apply]
-        rw [Graph.induced_adj_vertexEquiv, Graph.induced_adj_vertexEquiv]
-        exact Bool.eq_iff_iff.1 (hσ₀ a b)⟩
-  have hψ_apply : ∀ i : Fin n,
-      ψ (G.vertexEquiv i) = H.vertexEquiv ⟨(σ₀ i).val, (σ₀ i).isLt.trans_eq hnH.symm⟩ := by
-    intro i
-    simp only [ψ, RelIso.coe_fn_mk, Equiv.trans_apply, Equiv.symm_apply_apply, finCongr_apply]
-    rfl
   let st := jointWL1Final x
-  have hequiv : ∀ i : Fin n, st.colorsH.getD (σ₀ i).val 0 = st.colorsG.getD i.val 0 :=
-    jointWL1_equivariant σ₀ hσ₀ (n + n)
-  have hCH_mem : ∀ (k w : ℕ), w ∈ classVerts n st.colorsH k ↔
-      ∃ i : Fin n, (σ₀ i).val = w ∧ i.val ∈ classVerts n st.colorsG k := by
-    intro k w
-    simp only [mem_classVerts_iff]
-    constructor
-    · rintro ⟨hw, hcol⟩
-      let i := σ₀.symm ⟨w, hw⟩
-      have hval : (σ₀ i).val = w := congrArg Fin.val (σ₀.apply_symm_apply _)
-      refine ⟨i, hval, i.isLt, ?_⟩
-      rw [← hequiv i, hval, hcol]
-    · rintro ⟨i, rfl, _, hcol⟩
-      exact ⟨(σ₀ i).isLt, (hequiv i).trans hcol⟩
-  have hCH_len : ∀ k, (classVerts n st.colorsH k).length = (classVerts n st.colorsG k).length := by
-    intro k
-    simp only [classVerts, ← List.countP_eq_length_filter, countP_range_eq_card_filter,
-      decide_eq_true_eq]
-    refine Finset.card_bij (fun (j : Fin n) _ => σ₀.symm j)
-      (fun j hj => ?_) (fun _ _ _ _ h => σ₀.symm.injective h)
-      (fun j hj => ⟨σ₀ j, ?_, σ₀.symm_apply_apply j⟩)
-    · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-      rwa [← hequiv (σ₀.symm j), σ₀.apply_symm_apply]
-    · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-      rwa [hequiv j]
-  have htwin_iff := isTwinColor_iff x
-  have hgadget_iff := isGadgetColor_iff x
-  have htwin_pair : ∀ {tk : ℕ}, isTwinColor G n st.colorsG tk = true →
-      TwinPair G H st.colorsG st.colorsH σ₀ tk := by
-    intro tk htk
-    have hndG : (classVerts n st.colorsG tk).Nodup := List.nodup_range.filter _
-    have hndH : (classVerts n st.colorsH tk).Nodup := List.nodup_range.filter _
-    simp only [isTwinColor, Bool.and_eq_true, decide_eq_true_eq] at htk
-    let TG := classVerts n st.colorsG tk; let TH := classVerts n st.colorsH tk
-    have hTG : classVerts n st.colorsG tk = [TG.getD 0 0, TG.getD 1 0] := by
-      obtain ⟨a, b, hab⟩ := list_length_eq_two htk.1; dsimp only [TG]; rw [hab]; rfl
-    have hTH : classVerts n st.colorsH tk = [TH.getD 0 0, TH.getD 1 0] := by
-      obtain ⟨a, b, hab⟩ := list_length_eq_two ((hCH_len tk).trans htk.1)
-      dsimp only [TH]; rw [hab]; rfl
-    have hTG_mem : ∀ z ∈ [TG.getD 0 0, TG.getD 1 0], z < n ∧ st.colorsG.getD z 0 = tk :=
-      fun z hz => mem_classVerts_iff.1 (by rw [hTG]; exact hz)
-    have hTH_mem : ∀ z ∈ [TH.getD 0 0, TH.getD 1 0], z < n ∧ st.colorsH.getD z 0 = tk :=
-      fun z hz => mem_classVerts_iff.1 (by rw [hTH]; exact hz)
-    have hm_u0 := hTG_mem (TG.getD 0 0) (by simp); have hm_u1 := hTG_mem (TG.getD 1 0) (by simp)
-    have hm_w0 := hTH_mem (TH.getD 0 0) (by simp); have hm_w1 := hTH_mem (TH.getD 1 0) (by simp)
-    let u₀ : Fin n := ⟨TG.getD 0 0, hm_u0.1⟩; let u₁ : Fin n := ⟨TG.getD 1 0, hm_u1.1⟩
-    let w₀ : Fin n := ⟨TH.getD 0 0, hm_w0.1⟩; let w₁ : Fin n := ⟨TH.getD 1 0, hm_w1.1⟩
-    have hne_u : u₀ ≠ u₁ := fun h => by
-      rw [hTG, List.nodup_cons, List.mem_singleton] at hndG; exact hndG.1 (congrArg Fin.val h)
-    have hne_w : w₀ ≠ w₁ := fun h => by
-      rw [hTH, List.nodup_cons, List.mem_singleton] at hndH; exact hndH.1 (congrArg Fin.val h)
-    have hs_mem : ∀ u : Fin n, u.val ∈ [u₀.val, u₁.val] → σ₀ u = w₀ ∨ σ₀ u = w₁ := by
-      intro u hu
-      have hm : (σ₀ u).val ∈ [w₀.val, w₁.val] := by
-        rw [← hTH]; exact (hCH_mem tk _).2 ⟨u, rfl, by rw [hTG]; exact hu⟩
-      simpa only [List.mem_cons, List.not_mem_nil, or_false, Fin.ext_iff] using hm
-    have hor : (σ₀ u₀ = w₀ ∧ σ₀ u₁ = w₁) ∨ (σ₀ u₀ = w₁ ∧ σ₀ u₁ = w₀) := by
-      rcases hs_mem u₀ (by simp) with h0 | h0 <;> rcases hs_mem u₁ (by simp) with h1 | h1
-      · exact absurd (σ₀.injective (h0.trans h1.symm)) hne_u
-      · exact Or.inl ⟨h0, h1⟩
-      · exact Or.inr ⟨h0, h1⟩
-      · exact absurd (σ₀.injective (h0.trans h1.symm)) hne_u
-    have hadjH : H.adjIndex w₀.val w₁.val = true := by
-      rcases hor with ⟨h0, h1⟩ | ⟨h0, h1⟩
-      · rw [← h0, ← h1, hσ₀]; exact htk.2
-      · rw [adjIndex_comm, ← h0, ← h1, hσ₀]; exact htk.2
-    exact ⟨u₀, u₁, w₀, w₁, hTG, hTH, hne_u, hne_w, htk.2, hadjH, hm_u0.2, hm_u1.2, hor⟩
-  have htwin_equit_G : ∀ {tk : ℕ} (tp : TwinPair G H st.colorsG st.colorsH σ₀ tk)
-      {v₁ v₂ : Fin n}, st.colorsG.getD v₁.val 0 = st.colorsG.getD v₂.val 0 →
-      ((G.adjIndex v₁.val tp.u₀.val).toNat + (G.adjIndex v₁.val tp.u₁.val).toNat =
-        (G.adjIndex v₂.val tp.u₀.val).toNat + (G.adjIndex v₂.val tp.u₁.val).toNat) ∧
-      (wl1Class G.induced (G.vertexEquiv tp.u₀) ∩
-        G.induced.neighborFinset (G.vertexEquiv v₁)).card =
-        (G.adjIndex v₁.val tp.u₀.val).toNat + (G.adjIndex v₁.val tp.u₁.val).toNat :=
-    fun {tk} tp {v₁ v₂} hv =>
-      twinPair_equitable G (jointWL1Final_colorsG_eq_iff x) tp.hne_u tp.hTG hv
-  have htwin_opp : ∀ {tk : ℕ} (tp : TwinPair G H st.colorsG st.colorsH σ₀ tk)
-      {v₁ v₂ : Fin n}, st.colorsG.getD v₁.val 0 = st.colorsG.getD v₂.val 0 →
-      (G.adjIndex v₂.val tp.u₀.val != G.adjIndex v₂.val tp.u₁.val) = true →
-      G.adjIndex v₁.val tp.u₀.val = !G.adjIndex v₁.val tp.u₁.val :=
-    fun {tk} tp {v₁ v₂} hv hact => bool_eq_not_of_toNat_add_eq_one
-      ((htwin_equit_G tp hv).1.trans (bne_eq_true_iff_toNat_add_eq_one.1 hact))
-  have hgadget_heads : ∀ {gk : ℕ}, isGadgetColor G n st.colorsG gk = true →
-      (classVerts n st.colorsG gk).headD 0 ∈ classVerts n st.colorsG gk ∧
-      (classVerts n st.colorsG gk).headD 0 < n ∧
-      st.colorsG.getD ((classVerts n st.colorsG gk).headD 0) 0 = gk ∧
-      ∃ iStar : Fin n, (σ₀ iStar).val = (classVerts n st.colorsH gk).headD 0 ∧
-        iStar.val ∈ classVerts n st.colorsG gk := by
-    intro gk hgk
-    have hCG_ge2 : 2 ≤ (classVerts n st.colorsG gk).length := by
-      simp only [isGadgetColor, Bool.and_eq_true, decide_eq_true_eq] at hgk; exact hgk.1
-    have hCG_ne : classVerts n st.colorsG gk ≠ [] := by
-      intro h; rw [h] at hCG_ge2; cases hCG_ge2
-    have hCH_ne : classVerts n st.colorsH gk ≠ [] := by
-      intro h; have h2 := hCH_len gk; rw [h, List.length_nil] at h2; omega
-    have hv0 := headD_mem_of_ne_nil hCG_ne
-    exact ⟨hv0, (mem_classVerts_iff.1 hv0).1, (mem_classVerts_iff.1 hv0).2,
-      (hCH_mem gk _).1 (headD_mem_of_ne_nil hCH_ne)⟩
-  -- Read an active incidence in the target using the orientation of the twin pair.
-  have hflip {tk : ℕ} (tp : TwinPair G H st.colorsG st.colorsH σ₀ tk) (i : Fin n)
-      (hopp : G.adjIndex i.val tp.u₀.val = !G.adjIndex i.val tp.u₁.val) :
-      H.adjIndex (σ₀ i).val tp.w₁.val =
-        (decide ((σ₀ tp.u₀).val = tp.w₁.val) ^^ G.adjIndex i.val tp.u₁.val) := by
-    rcases tp.hor with ⟨hs0, hs1⟩ | ⟨hs0, _⟩
-    · rw [hs0, decide_eq_false (Fin.val_ne_of_ne tp.hne_w), Bool.false_xor, ← hs1, hσ₀]
-    · rw [hs0, decide_eq_true rfl, Bool.true_xor, ← hs0, hσ₀, hopp]
-  -- Step 1: Construct a satisfying assignment `aStar` of `twinAffineSystem x` from `σ₀`
+  have hndG : (classVerts n st.colorsG tk).Nodup := List.nodup_range.filter _
+  have hndH : (classVerts n st.colorsH tk).Nodup := List.nodup_range.filter _
+  simp only [isTwinColor, Bool.and_eq_true, decide_eq_true_eq] at htk
+  obtain ⟨a, b, hTG⟩ := list_length_eq_two htk.1
+  obtain ⟨c, d, hTH⟩ := list_length_eq_two ((classVerts_colorsH_length σ₀ hσ₀ tk).trans htk.1)
+  have hm_a := mem_classVerts_iff.1 (hTG.symm ▸ List.mem_cons_self ..)
+  have hm_b := mem_classVerts_iff.1 (hTG.symm ▸ List.mem_cons_of_mem a (List.mem_cons_self ..))
+  have hm_c := mem_classVerts_iff.1 (hTH.symm ▸ List.mem_cons_self ..)
+  have hm_d := mem_classVerts_iff.1 (hTH.symm ▸ List.mem_cons_of_mem c (List.mem_cons_self ..))
+  let u₀ : Fin n := ⟨a, hm_a.1⟩
+  let u₁ : Fin n := ⟨b, hm_b.1⟩
+  let w₀ : Fin n := ⟨c, hm_c.1⟩
+  let w₁ : Fin n := ⟨d, hm_d.1⟩
+  have hne_u : u₀ ≠ u₁ := fun h =>
+    (List.nodup_cons.1 (hTG ▸ hndG)).1 (List.mem_singleton.2 (congrArg Fin.val h))
+  have hne_w : w₀ ≠ w₁ := fun h =>
+    (List.nodup_cons.1 (hTH ▸ hndH)).1 (List.mem_singleton.2 (congrArg Fin.val h))
+  have hadjG : G.adjIndex u₀.val u₁.val = true := by
+    have h := htk.2
+    rw [hTG] at h
+    exact h
+  have hs_mem : ∀ u : Fin n, u.val ∈ [a, b] → σ₀ u = w₀ ∨ σ₀ u = w₁ := fun u hu => by
+    have hm : (σ₀ u).val ∈ [c, d] :=
+      hTH ▸ (classVerts_colorsH_mem_iff σ₀ hσ₀ tk _).2 ⟨u, rfl, hTG.symm ▸ hu⟩
+    simpa only [List.mem_cons, List.not_mem_nil, or_false, Fin.ext_iff] using hm
+  have hor : (σ₀ u₀ = w₀ ∧ σ₀ u₁ = w₁) ∨ (σ₀ u₀ = w₁ ∧ σ₀ u₁ = w₀) := by
+    rcases hs_mem u₀ (List.mem_cons_self ..) with h0 | h0 <;>
+      rcases hs_mem u₁ (List.mem_cons_of_mem _ (List.mem_cons_self ..)) with h1 | h1
+    · exact absurd (σ₀.injective (h0.trans h1.symm)) hne_u
+    · exact Or.inl ⟨h0, h1⟩
+    · exact Or.inr ⟨h0, h1⟩
+    · exact absurd (σ₀.injective (h0.trans h1.symm)) hne_u
+  have hadjH : H.adjIndex w₀.val w₁.val = true := by
+    rcases hor with ⟨h0, h1⟩ | ⟨h0, h1⟩
+    · rwa [← h0, ← h1, hσ₀]
+    · rwa [adjIndex_comm, ← h0, ← h1, hσ₀]
+  exact ⟨⟨u₀, u₁, w₀, w₁, hTG, hTH, hne_u, hne_w, hadjG, hadjH, hm_a.2, hm_b.2, hor⟩⟩
+
+private theorem TwinPair.equitable_G {x : GraphIsomorphismInstance}
+    {σ₀ : Equiv.Perm (Fin x.first.distinctVertices.length)} {tk : ℕ}
+    (tp : TwinPair x.first x.second (jointWL1Final x).colorsG (jointWL1Final x).colorsH σ₀ tk)
+    {v₁ v₂ : Fin x.first.distinctVertices.length}
+    (hv : (jointWL1Final x).colorsG.getD v₁.val 0 = (jointWL1Final x).colorsG.getD v₂.val 0) :
+    ((x.first.adjIndex v₁.val tp.u₀.val).toNat + (x.first.adjIndex v₁.val tp.u₁.val).toNat =
+      (x.first.adjIndex v₂.val tp.u₀.val).toNat + (x.first.adjIndex v₂.val tp.u₁.val).toNat) ∧
+    (wl1Class x.first.induced (x.first.vertexEquiv tp.u₀) ∩
+      x.first.induced.neighborFinset (x.first.vertexEquiv v₁)).card =
+      (x.first.adjIndex v₁.val tp.u₀.val).toNat + (x.first.adjIndex v₁.val tp.u₁.val).toNat :=
+  twinPair_equitable x.first (jointWL1Final_colorsG_eq_iff x) tp.hne_u tp.hTG hv
+
+private theorem TwinPair.adjIndex_opp {x : GraphIsomorphismInstance}
+    {σ₀ : Equiv.Perm (Fin x.first.distinctVertices.length)} {tk : ℕ}
+    (tp : TwinPair x.first x.second (jointWL1Final x).colorsG (jointWL1Final x).colorsH σ₀ tk)
+    {v₁ v₂ : Fin x.first.distinctVertices.length}
+    (hv : (jointWL1Final x).colorsG.getD v₁.val 0 = (jointWL1Final x).colorsG.getD v₂.val 0)
+    (hact : (x.first.adjIndex v₂.val tp.u₀.val != x.first.adjIndex v₂.val tp.u₁.val) = true) :
+    x.first.adjIndex v₁.val tp.u₀.val = !x.first.adjIndex v₁.val tp.u₁.val :=
+  bool_eq_not_of_toNat_add_eq_one
+    ((tp.equitable_G hv).1.trans (bne_eq_true_iff_toNat_add_eq_one.1 hact))
+
+private theorem TwinPair.adjIndex_w1 {x : GraphIsomorphismInstance}
+    {σ₀ : Equiv.Perm (Fin x.first.distinctVertices.length)} {tk : ℕ}
+    (tp : TwinPair x.first x.second (jointWL1Final x).colorsG (jointWL1Final x).colorsH σ₀ tk)
+    (hσ₀ : ∀ i j, x.second.adjIndex (σ₀ i).val (σ₀ j).val = x.first.adjIndex i.val j.val)
+    (i : Fin x.first.distinctVertices.length)
+    (hopp : x.first.adjIndex i.val tp.u₀.val = !x.first.adjIndex i.val tp.u₁.val) :
+    x.second.adjIndex (σ₀ i).val tp.w₁.val =
+      decide ((σ₀ tp.u₀).val = tp.w₁.val) + x.first.adjIndex i.val tp.u₁.val := by
+  rw [Bool.add_eq_xor]
+  rcases tp.hor with ⟨hs0, hs1⟩ | ⟨hs0, _⟩
+  · rw [hs0, decide_eq_false (Fin.val_ne_of_ne tp.hne_w), Bool.false_xor, ← hs1, hσ₀]
+  · rw [hs0, decide_eq_true rfl, Bool.true_xor, ← hs0, hσ₀, hopp]
+
+private theorem gadget_heads {x : GraphIsomorphismInstance}
+    (σ₀ : Equiv.Perm (Fin x.first.distinctVertices.length))
+    (hσ₀ : ∀ i j, x.second.adjIndex (σ₀ i).val (σ₀ j).val = x.first.adjIndex i.val j.val)
+    {gk : ℕ}
+    (hgk : isGadgetColor x.first x.first.distinctVertices.length
+      (jointWL1Final x).colorsG gk = true) :
+    let n := x.first.distinctVertices.length
+    let st := jointWL1Final x
+    (classVerts n st.colorsG gk).headD 0 ∈ classVerts n st.colorsG gk ∧
+    (classVerts n st.colorsG gk).headD 0 < n ∧
+    st.colorsG.getD ((classVerts n st.colorsG gk).headD 0) 0 = gk ∧
+    ∃ iStar : Fin n, (σ₀ iStar).val = (classVerts n st.colorsH gk).headD 0 ∧
+      iStar.val ∈ classVerts n st.colorsG gk := by
+  let n := x.first.distinctVertices.length
+  let st := jointWL1Final x
+  have hCG_ge2 : 2 ≤ (classVerts n st.colorsG gk).length := by
+    simp only [isGadgetColor, Bool.and_eq_true, decide_eq_true_eq] at hgk
+    exact hgk.1
+  have hCG_ne : classVerts n st.colorsG gk ≠ [] := by
+    intro h
+    rw [h] at hCG_ge2
+    cases hCG_ge2
+  have hCH_ne : classVerts n st.colorsH gk ≠ [] := by
+    intro h
+    have h2 : (classVerts n st.colorsH gk).length = (classVerts n st.colorsG gk).length :=
+      classVerts_colorsH_length σ₀ hσ₀ gk
+    rw [h, List.length_nil] at h2
+    omega
+  have hv0 := headD_mem_of_ne_nil hCG_ne
+  exact ⟨hv0, (mem_classVerts_iff.1 hv0).1, (mem_classVerts_iff.1 hv0).2,
+    (classVerts_colorsH_mem_iff σ₀ hσ₀ gk _).1 (headD_mem_of_ne_nil hCH_ne)⟩
+
+/-- On any isomorphic graph pair, the extracted twin-affine linear system is satisfiable. -/
+theorem satisfiable_twinAffineSystem {x : GraphIsomorphismInstance}
+    (hiso : x ∈ GraphIsomorphism) :
+    Satisfiable (twinAffineSystem x).width (twinAffineSystem x).rows := by
+  let G := x.first
+  let H := x.second
+  let n := G.distinctVertices.length
+  obtain ⟨σ₀, hσ₀⟩ := (mem_GraphIsomorphism_iff_exists_perm
+    (length_distinctVertices_eq_of_mem_GraphIsomorphism hiso)).1 hiso
+  let st := jointWL1Final x
   let aStar₁ : List Bool := (List.range n).map fun i =>
     let CH := classVerts n st.colorsH (st.colorsG.getD i 0)
     if hi : i < n then decide ((σ₀ ⟨i, hi⟩).val = CH.getD 1 0) else false
   let aStar₂ : List Bool := (List.range n).map fun v =>
     let CH := classVerts n st.colorsH (st.colorsG.getD v 0)
     if hv : v < n then decide ((σ₀ ⟨v, hv⟩).val = CH.headD 0) else false
-  have hsat_sys : Satisfiable (twinAffineSystem x).width (twinAffineSystem x).rows := by
-    refine ⟨aStar₁ ++ aStar₂, by simp [twinAffineSystem, aStar₁, aStar₂, G, n], ?_⟩
-    intro e he
-    dsimp only [twinAffineSystem] at he
-    rw [List.mem_flatMap] at he
-    obtain ⟨gk, hgk_mem, he'⟩ := he
-    rw [List.mem_map] at he'
-    obtain ⟨tk, htk_filt, rfl⟩ := he'
-    simp only [List.mem_filter, twinColors, gadgetColors, List.mem_range] at hgk_mem htk_filt
-    obtain ⟨_, hgk⟩ := hgk_mem
-    obtain ⟨⟨_, htk⟩, hact_v0⟩ := htk_filt
-    have tp := htwin_pair htk
-    obtain ⟨_, hv0_lt, hv0_col, iStar, hiStar_eq, hiStar_mem⟩ := hgadget_heads hgk
-    let CG := classVerts n st.colorsG gk
-    let v₀ := CG.headD 0
-    let z₀ := (classVerts n st.colorsH gk).headD 0
-    change Cslib.BitString.listDot (twinAffineEqRow G H n st.colorsG st.colorsH gk tk).coeffs
-        (aStar₁ ++ aStar₂) =
-      (twinAffineEqRow G H n st.colorsG st.colorsH gk tk).rhs
-    dsimp only [twinAffineEqRow]
-    rw [tp.hTG] at hact_v0
-    rw [tp.hTG, tp.hTH]
-    simp only [List.getD_cons_zero, List.getD_cons_succ] at hact_v0 ⊢
-    rw [dot_append (by rw [List.length_map, List.length_range]; simp [aStar₁])]
-    have hd1 : Cslib.BitString.listDot ((List.range n).map fun i => decide (i = tp.u₀.val)) aStar₁ =
-        decide ((σ₀ tp.u₀).val = tp.w₁.val) := by
-      have hlen1 : aStar₁.length = n := by simp [aStar₁]
-      rw [show ((List.range n).map fun i => decide (i = tp.u₀.val)) =
-          (prefixUnitRow n tp.u₀.val false).coeffs from rfl,
-        dot_prefixUnitRow hlen1 tp.u₀.isLt,
-        List.getD_eq_getElem _ _ (by rw [hlen1]; exact tp.u₀.isLt)]
-      dsimp only [aStar₁]
-      rw [List.getElem_map, List.getElem_range, dite_eq_left tp.u₀.isLt,
-        tp.hcol_u0, tp.hTH]
-      rfl
-    have hd2 : Cslib.BitString.listDot ((List.range n).map fun v =>
-        CG.any (fun w => decide (v = w)) && (G.adjIndex v tp.u₁.val != G.adjIndex v₀ tp.u₁.val))
-        aStar₂ = (G.adjIndex iStar.val tp.u₁.val != G.adjIndex v₀ tp.u₁.val) := by
-      have hlen2 : aStar₂.length = n := by simp [aStar₂]
-      rw [dot_range_xor_filter n _ (fun j => decide (st.colorsG.getD j 0 = gk)) _ aStar₂ hlen2
-        fun _ hj => classVerts_any_eq_decide hj]
-      have hfilt : (List.range n).filter (fun j => decide (st.colorsG.getD j 0 = gk) &&
-          aStar₂.getD j false) = [iStar.val] := by
-        rw [← range_filter_decide_eq n iStar.val iStar.isLt]
-        refine List.filter_congr fun j hj => ?_
-        have hj_lt : j < n := List.mem_range.1 hj
-        rw [List.getD_eq_getElem (l := aStar₂) (n := j) (hn := by rw [hlen2]; exact hj_lt)]
-        dsimp only [aStar₂]
-        rw [List.getElem_map, List.getElem_range, dite_eq_left hj_lt]
-        by_cases hc : st.colorsG.getD j 0 = gk
-        · rw [decide_eq_true hc, Bool.true_and, hc, ← hiStar_eq]
-          exact decide_eq_decide.2
-            ⟨fun h => congrArg Fin.val (σ₀.injective (Fin.ext h)), fun h => by subst h; rfl⟩
-        · rw [decide_eq_false hc, Bool.false_and, eq_comm, decide_eq_false]
-          intro h; exact hc (h ▸ (mem_classVerts_iff.1 hiStar_mem).2)
-      rw [hfilt, List.foldr_cons, List.foldr_nil, Bool.xor_false]
-    rw [hd1, hd2]
-    have hiStar_opp : G.adjIndex iStar.val tp.u₀.val = !G.adjIndex iStar.val tp.u₁.val :=
-      htwin_opp tp (v₁ := iStar) (v₂ := ⟨v₀, hv0_lt⟩)
-        ((mem_classVerts_iff.1 hiStar_mem).2.trans hv0_col.symm) hact_v0
-    change (decide ((σ₀ tp.u₀).val = tp.w₁.val) ^^
-        (G.adjIndex iStar.val tp.u₁.val != G.adjIndex v₀ tp.u₁.val)) =
-      (G.adjIndex v₀ tp.u₁.val != H.adjIndex z₀ tp.w₁.val)
-    dsimp only [z₀]
-    rw [← hiStar_eq, hflip tp iStar hiStar_opp]
-    cases decide ((σ₀ tp.u₀).val = tp.w₁.val) <;>
-      cases G.adjIndex iStar.val tp.u₁.val <;> cases G.adjIndex v₀ tp.u₁.val <;> rfl
-  -- The rest of the proof is parametric in the selected solution.
-  refine ⟨hsat_sys, ?_⟩
-  intro a ha_len ha_holds
-  let perm := twinAffineCandidatePerm x a
-  have hperm_len : perm.length = n := by simp [perm, twinAffineCandidatePerm, G, n]
-  have hperm_get : ∀ i : Fin n, perm.getD i.val 0 =
-      (let k := st.colorsG.getD i.val 0
-       let CG := classVerts n st.colorsG k
-       let CH := classVerts n st.colorsH k
-       if decide (CG.length = 1) then CH.headD 0
-       else if isTwinColor G n st.colorsG k then
-         let u₀ := CG.getD 0 0
-         if ((!decide (i.val = u₀)) ^^ a.getD u₀ false) then CH.getD 1 0 else CH.getD 0 0
-       else
-         (CH.find? (gadgetMatchPred G H n st.colorsG st.colorsH a i.val (CG.headD 0))).getD 0) := by
-    intro i
-    change ((List.range n).map _).getD i.val 0 = _
-    rw [List.getD_eq_getElem _ _ (by simp [i.isLt]), List.getElem_map, List.getElem_range]
+  refine ⟨aStar₁ ++ aStar₂, by simp [twinAffineSystem, aStar₁, aStar₂, G, n], ?_⟩
+  intro e he
+  dsimp only [twinAffineSystem] at he
+  obtain ⟨gk, hgk_mem, he'⟩ := List.mem_flatMap.1 he
+  obtain ⟨tk, htk_filt, rfl⟩ := List.mem_map.1 he'
+  simp only [List.mem_filter, twinColors, gadgetColors, List.mem_range] at hgk_mem htk_filt
+  obtain ⟨tp⟩ := exists_twinPair_of_isTwinColor σ₀ hσ₀ htk_filt.1.2
+  obtain ⟨_, hv0_lt, hv0_col, iStar, hiStar_eq, hiStar_mem⟩ := gadget_heads σ₀ hσ₀ hgk_mem.2
+  let v₀ := (classVerts n st.colorsG gk).headD 0
+  have hact_v0 : (G.adjIndex v₀ tp.u₀.val != G.adjIndex v₀ tp.u₁.val) = true := by
+    have h := htk_filt.2
+    rw [tp.hTG] at h
+    exact h
+  rw [twinAffineEqRow_holds_iff G H st.colorsG st.colorsH gk tk tp.u₀.isLt tp.hTG tp.hTH]
+  have hlen1 : aStar₁.length = n := by simp [aStar₁]
+  have hbit1 : (aStar₁ ++ aStar₂).getD tp.u₀.val false = decide ((σ₀ tp.u₀).val = tp.w₁.val) := by
+    have hu0_lt : tp.u₀.val < aStar₁.length := hlen1.symm ▸ tp.u₀.isLt
+    rw [List.getD_append _ _ _ _ hu0_lt, List.getD_eq_getElem _ _ hu0_lt]
+    dsimp only [aStar₁]
+    rw [List.getElem_map, List.getElem_range, dite_eq_left tp.u₀.isLt, tp.hcol_u0, tp.hTH]
     rfl
-  have hperm_twin : ∀ {i : Fin n} {tk : ℕ} (htk : st.colorsG.getD i.val 0 = tk)
-      (tp : TwinPair G H st.colorsG st.colorsH σ₀ tk),
-      isTwinColor G n st.colorsG tk = true →
-      perm.getD i.val 0 =
-        if ((!decide (i.val = tp.u₀.val)) ^^ a.getD tp.u₀.val false) then
-          tp.w₁.val else tp.w₀.val := by
-    intro i tk htk tp ht
-    have hlen2 : (classVerts n st.colorsG tk).length = 2 := by rw [tp.hTG]; rfl
-    rw [hperm_get i]
-    dsimp only
-    rw [htk]
-    simp only [hlen2, show decide (2 = 1) = false from rfl, Bool.false_eq_true, ↓reduceIte, ht]
-    rw [tp.hTG, tp.hTH]
-    rfl
-  have hperm_gadget : ∀ {i : Fin n},
-      isGadgetColor G n st.colorsG (st.colorsG.getD i.val 0) = true →
-      perm.getD i.val 0 =
-        ((classVerts n st.colorsH (st.colorsG.getD i.val 0)).find?
-          (gadgetMatchPred G H n st.colorsG st.colorsH a i.val
-            ((classVerts n st.colorsG (st.colorsG.getD i.val 0)).headD 0))).getD 0 := by
-    intro i hug
-    simp only [isGadgetColor, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hug
-    rw [hperm_get i]
-    simp only [show decide ((classVerts n st.colorsG (st.colorsG.getD i.val 0)).length = 1) =
-        false from decide_eq_false (by omega),
-      hug.2, Bool.false_eq_true, ↓reduceIte]
-  -- Step 2: Every gadget vertex `u` maps into `CH` and matches all active twins under `a`
-  have hperm_gadget_ok : ∀ {u : Fin n},
-      isGadgetColor G n st.colorsG (st.colorsG.getD u.val 0) = true →
-      perm.getD u.val 0 ∈ classVerts n st.colorsH (st.colorsG.getD u.val 0) ∧
-      ∀ {tk : ℕ} (tp : TwinPair G H st.colorsG st.colorsH σ₀ tk),
-        tk ∈ twinColors G n st.colorsG →
-        (G.adjIndex ((classVerts n st.colorsG (st.colorsG.getD u.val 0)).headD 0) tp.u₀.val !=
-          G.adjIndex ((classVerts n st.colorsG (st.colorsG.getD u.val 0)).headD 0)
-            tp.u₁.val) = true →
-        H.adjIndex (perm.getD u.val 0) tp.w₁.val =
-          (G.adjIndex u.val tp.u₁.val ^^ a.getD tp.u₀.val false) := by
-    intro u hug
-    let gk := st.colorsG.getD u.val 0
-    let CG := classVerts n st.colorsG gk
-    let CH := classVerts n st.colorsH gk
-    let v₀ := CG.headD 0
-    let z₀ := CH.headD 0
-    obtain ⟨_, hv0_lt, hv0_col, iStar, hiStar_eq, hiStar_mem⟩ := hgadget_heads hug
-    have hug_ind : IsWL1Gadget G.induced (G.vertexEquiv u) := (hgadget_iff u).1 hug
-    have hv0_ind_col : G.induced.stableColoring (fun _ => ()) (G.vertexEquiv ⟨v₀, hv0_lt⟩) =
-        G.induced.stableColoring (fun _ => ()) (G.vertexEquiv u) :=
-      (jointWL1Final_colorsG_eq_iff x ⟨v₀, hv0_lt⟩ u).1 hv0_col
-    have hiStar_ind_col : G.induced.stableColoring (fun _ => ()) (G.vertexEquiv iStar) =
-        G.induced.stableColoring (fun _ => ()) (G.vertexEquiv u) :=
-      (jointWL1Final_colorsG_eq_iff x iStar u).1 (mem_classVerts_iff.1 hiStar_mem).2
-    have hadj_dec : ∀ (x₁ x₂ : Fin n)
-        (inst : Decidable (G.induced.Adj (G.vertexEquiv x₁) (G.vertexEquiv x₂))),
-        @decide _ inst = G.adjIndex x₁.val x₂.val := fun x₁ x₂ inst => by
-      rw [Bool.eq_iff_iff, @decide_eq_true_eq _ inst, Graph.induced_adj_vertexEquiv]
-    let vs : List ℕ := CG.filter fun v => (a.drop n).getD v false
-    have hcomb_exists : ∀ l : List ℕ, (∀ v ∈ l, v ∈ CG) →
-        ∃ uComb : Fin n,
-          G.induced.stableColoring (fun _ => ()) (G.vertexEquiv uComb) =
-            G.induced.stableColoring (fun _ => ()) (G.vertexEquiv u) ∧
-          ∀ jt : Fin n, IsWL1Twin G.induced (G.vertexEquiv jt) →
-            (wl1Class G.induced (G.vertexEquiv jt) ∩
-              G.induced.neighborFinset (G.vertexEquiv u)).card = 1 →
-            G.adjIndex uComb.val jt.val =
-              (G.adjIndex v₀ jt.val ^^
-                l.foldr (fun v acc =>
-                  (G.adjIndex v jt.val ^^ G.adjIndex v₀ jt.val) ^^ acc) false) := by
-      intro l hl
-      induction l with
-      | nil => exact ⟨⟨v₀, hv0_lt⟩, hv0_ind_col, fun _ _ _ => by simp⟩
-      | cons v ls ih =>
-        obtain ⟨uPrev, hPrev_col, hPrev_adj⟩ := ih fun y hy => hl y (List.mem_cons_of_mem v hy)
-        obtain ⟨hv_lt, hv_col_eq⟩ := mem_classVerts_iff.1 (hl v (List.mem_cons_self ..))
-        have hv_col : G.induced.stableColoring (fun _ => ()) (G.vertexEquiv ⟨v, hv_lt⟩) =
-            G.induced.stableColoring (fun _ => ()) (G.vertexEquiv u) :=
-          (jointWL1Final_colorsG_eq_iff x ⟨v, hv_lt⟩ u).1 hv_col_eq
-        have hug_v : IsWL1Gadget G.induced (G.vertexEquiv ⟨v, hv_lt⟩) :=
-          (hgadget_iff ⟨v, hv_lt⟩).1 (by rwa [hv_col_eq])
-        obtain ⟨w₄, hw₄_col, hw₄_xor⟩ := hx.gadget_affine_closed
-          (G.vertexEquiv ⟨v, hv_lt⟩) (G.vertexEquiv ⟨v₀, hv0_lt⟩) (G.vertexEquiv uPrev)
-          hug_v (hv0_ind_col.trans hv_col.symm) (hPrev_col.trans hv_col.symm)
-        obtain ⟨u₄, rfl⟩ := G.vertexEquiv.surjective w₄
-        refine ⟨u₄, hw₄_col.trans hv_col, fun jt hjt hcard_u => ?_⟩
-        have hcard_v : (wl1Class G.induced (G.vertexEquiv jt) ∩
-            G.induced.neighborFinset (G.vertexEquiv ⟨v, hv_lt⟩)).card = 1 :=
-          (card_wl1Class_inter_neighborFinset_eq G hv_col).trans hcard_u
-        have hxor := hw₄_xor (G.vertexEquiv jt) hjt hcard_v
-        rw [hadj_dec u₄ jt _, hadj_dec ⟨v, hv_lt⟩ jt _, hadj_dec ⟨v₀, hv0_lt⟩ jt _,
-          hadj_dec uPrev jt _] at hxor
-        rw [hxor, hPrev_adj jt hjt hcard_u, List.foldr_cons]
-        cases G.adjIndex v jt.val <;> cases G.adjIndex v₀ jt.val <;>
-          cases ls.foldr _ false <;> rfl
-    obtain ⟨uComb, huComb_col, huComb_adj⟩ :=
-      hcomb_exists vs fun v hv => (List.mem_filter.1 hv).1
-    obtain ⟨wTarget, hwTarget_col, hwTarget_xor⟩ :=
-      hx.gadget_affine_closed (G.vertexEquiv u) (G.vertexEquiv iStar) (G.vertexEquiv uComb)
-        hug_ind hiStar_ind_col huComb_col
-    obtain ⟨uTarget, rfl⟩ := G.vertexEquiv.surjective wTarget
-    have huTarget_mem_CG : uTarget.val ∈ CG :=
-      mem_classVerts_iff.2 ⟨uTarget.isLt, (jointWL1Final_colorsG_eq_iff x uTarget u).2 hwTarget_col⟩
-    let zTarget := (σ₀ uTarget).val
-    have hzTarget_mem : zTarget ∈ CH := (hCH_mem gk zTarget).2 ⟨uTarget, rfl, huTarget_mem_CG⟩
-    have hzTarget_ok : ∀ {tk : ℕ} (tp : TwinPair G H st.colorsG st.colorsH σ₀ tk),
-        tk ∈ twinColors G n st.colorsG →
-        (G.adjIndex v₀ tp.u₀.val != G.adjIndex v₀ tp.u₁.val) = true →
-        H.adjIndex zTarget tp.w₁.val = (G.adjIndex u.val tp.u₁.val ^^ a.getD tp.u₀.val false) := by
-      intro tk tp htk_mem hact
-      have htk : isTwinColor G n st.colorsG tk = true := (List.mem_filter.1 htk_mem).2
-      have ht_u1 : IsWL1Twin G.induced (G.vertexEquiv tp.u₁) :=
-        (htwin_iff tp.u₁).1 (by rwa [tp.hcol_u1])
-      have hcls_u0_u1 : wl1Class G.induced (G.vertexEquiv tp.u₁) =
-          wl1Class G.induced (G.vertexEquiv tp.u₀) := by
-        ext y; simp only [wl1Class, Finset.mem_filter, Finset.mem_univ, true_and]
-        rw [(jointWL1Final_colorsG_eq_iff x tp.u₁ tp.u₀).1 (tp.hcol_u1.trans tp.hcol_u0.symm)]
-      have hcard1_u : (wl1Class G.induced (G.vertexEquiv tp.u₁) ∩
-          G.induced.neighborFinset (G.vertexEquiv u)).card = 1 := by
-        obtain ⟨hcnt_eq, hcnt_card⟩ := htwin_equit_G tp (v₁ := u) (v₂ := ⟨v₀, hv0_lt⟩) hv0_col.symm
-        rw [hcls_u0_u1, hcnt_card, hcnt_eq, bne_eq_true_iff_toNat_add_eq_one.1 hact]
-      have hrow_mem : twinAffineEqRow G H n st.colorsG st.colorsH gk tk ∈
-          (twinAffineSystem x).rows := by
-        dsimp only [twinAffineSystem]
-        refine List.mem_flatMap.2 ⟨gk, List.mem_filter.2
-          ⟨List.mem_range.2 (jointWL1_colorsG_lt x (n + n) u), hug⟩,
-          List.mem_map.2 ⟨tk, List.mem_filter.2 ⟨htk_mem, ?_⟩, rfl⟩⟩
-        rw [tp.hTG]; exact hact
-      have hrow_eq := ha_holds _ hrow_mem
-      dsimp only [twinAffineEqRow] at hrow_eq
-      rw [tp.hTG, tp.hTH] at hrow_eq
-      simp only [List.getD_cons_zero, List.getD_cons_succ] at hrow_eq
-      have ha_len' : a.length = n + n := ha_len
-      have htake_len : (a.take n).length = n := by simp [ha_len']
-      have hdrop_len : (a.drop n).length = n := by simp [ha_len']
-      change Cslib.BitString.listDot _ a = _ at hrow_eq
-      rw [← List.take_append_drop n a,
-        dot_append (by rw [List.length_map, List.length_range, htake_len])] at hrow_eq
-      have hd1 : Cslib.BitString.listDot
-          ((List.range n).map fun i => decide (i = tp.u₀.val)) (a.take n) =
-          a.getD tp.u₀.val false := by
-        rw [show ((List.range n).map fun i => decide (i = tp.u₀.val)) =
-            (prefixUnitRow n tp.u₀.val false).coeffs from rfl,
-          dot_prefixUnitRow htake_len tp.u₀.isLt,
-          List.getD_eq_getElem _ _ (by omega), List.getElem_take,
-          List.getD_eq_getElem _ _ (by omega)]
-      have hd2 : Cslib.BitString.listDot ((List.range n).map fun v =>
-          CG.any (fun w => decide (v = w)) && (G.adjIndex v tp.u₁.val != G.adjIndex v₀ tp.u₁.val))
-          (a.drop n) = vs.foldr
-          (fun v acc => (G.adjIndex v tp.u₁.val ^^ G.adjIndex v₀ tp.u₁.val) ^^ acc) false := by
-        rw [dot_range_xor_filter n _ (fun j => decide (st.colorsG.getD j 0 = gk)) _ (a.drop n)
-          hdrop_len fun _ hj => classVerts_any_eq_decide hj]
-        have hvs : (List.range n).filter (fun j => decide (st.colorsG.getD j 0 = gk) &&
-            (a.drop n).getD j false) = vs := by
-          dsimp only [vs, CG, classVerts]
-          rw [List.filter_filter]
-          congr 1; funext j; exact Bool.and_comm _ _
-        rw [hvs]
-      rw [hd1, hd2] at hrow_eq
-      have hcomb_bit := huComb_adj tp.u₁ ht_u1 hcard1_u
-      have htarg_bit := hwTarget_xor (G.vertexEquiv tp.u₁) ht_u1 hcard1_u
-      rw [hadj_dec uTarget tp.u₁ _, hadj_dec u tp.u₁ _, hadj_dec iStar tp.u₁ _,
-        hadj_dec uComb tp.u₁ _] at htarg_bit
-      rw [hcomb_bit] at htarg_bit
-      have hiStar_opp := htwin_opp tp (v₁ := iStar) (v₂ := ⟨v₀, hv0_lt⟩)
-        ((mem_classVerts_iff.1 hiStar_mem).2.trans hv0_col.symm) hact
-      have huTarget_opp := htwin_opp tp (v₁ := uTarget) (v₂ := ⟨v₀, hv0_lt⟩)
-        ((mem_classVerts_iff.1 huTarget_mem_CG).2.trans hv0_col.symm) hact
-      change (a.getD tp.u₀.val false ^^ _) = (G.adjIndex v₀ tp.u₁.val != H.adjIndex z₀ tp.w₁.val)
-        at hrow_eq
-      dsimp only [z₀] at hrow_eq
-      rw [← hiStar_eq, hflip tp iStar hiStar_opp] at hrow_eq
-      dsimp only [zTarget]
-      rw [hflip tp uTarget huTarget_opp, htarg_bit]
-      exact twinAffine_xor_step _ _ _ _ _ _ hrow_eq
-    have hpred_zT : gadgetMatchPred G H n st.colorsG st.colorsH a u.val v₀ zTarget = true := by
-      rw [gadgetMatchPred, List.all_eq_true]
-      intro tk htk_mem
-      by_cases hact : (G.adjIndex v₀ ((classVerts n st.colorsG tk).getD 0 0) !=
-          G.adjIndex v₀ ((classVerts n st.colorsG tk).getD 1 0)) = true
-      · have tp := htwin_pair (List.mem_filter.1 htk_mem).2
-        dsimp only; rw [tp.hTG] at hact; rw [tp.hTG, tp.hTH]
-        simp only [List.getD_cons_zero, List.getD_cons_succ] at hact ⊢
-        simp only [hact, ↓reduceIte, beq_iff_eq]
-        exact hzTarget_ok tp htk_mem hact
-      · dsimp only [gadgetMatchPred]
-        simp only [Bool.eq_false_of_not_eq_true hact, Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨zFound, hzFound⟩ := Option.isSome_iff_exists.1
-      (List.find?_isSome.2 ⟨zTarget, hzTarget_mem, hpred_zT⟩)
-    refine ⟨?_, fun tp htk_mem hact => ?_⟩
-    · rw [hperm_gadget hug, hzFound]; exact List.mem_of_find?_eq_some hzFound
-    · have hzF_pred := List.find?_some hzFound
-      dsimp only [gadgetMatchPred] at hzF_pred
-      have hsp := (List.all_eq_true.1 hzF_pred) _ htk_mem
-      have hact' : (G.adjIndex v₀ tp.u₀.val != G.adjIndex v₀ tp.u₁.val) = true := hact
-      rw [tp.hTG, tp.hTH] at hsp
-      simp only [List.getD_cons_zero, List.getD_cons_succ, hact', ↓reduceIte, beq_iff_eq] at hsp
-      rw [hperm_gadget hug, hzFound]
-      exact hsp
-  -- Step 3: Verify `perm` maps into `CH`, is injective, and preserves adjacency
-  have hperm_mem_CH : ∀ i : Fin n,
-      perm.getD i.val 0 ∈ classVerts n st.colorsH (st.colorsG.getD i.val 0) := by
-    intro i
+  have hfilt : (Finset.univ.filter fun v : Fin n =>
+      st.colorsG.getD v.val 0 = gk ∧ (aStar₁ ++ aStar₂).getD (n + v.val) false = true) =
+      {iStar} := by
+    ext v
+    have hbit2 : (aStar₁ ++ aStar₂).getD (n + v.val) false =
+        decide ((σ₀ v).val = (classVerts n st.colorsH (st.colorsG.getD v.val 0)).headD 0) := by
+      have hv_lt : v.val < aStar₂.length := by simp [aStar₂]
+      rw [List.getD_append_right _ _ _ _ (by omega), hlen1, Nat.add_sub_cancel_left,
+        List.getD_eq_getElem _ _ hv_lt]
+      dsimp only [aStar₂]
+      rw [List.getElem_map, List.getElem_range, dite_eq_left v.isLt]
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, hbit2,
+      decide_eq_true_eq]
+    refine ⟨fun ⟨hcol, hhead⟩ => σ₀.injective (Fin.ext (by rwa [hcol, ← hiStar_eq] at hhead)), ?_⟩
+    rintro rfl
+    have hi_col := (mem_classVerts_iff.1 hiStar_mem).2
+    exact ⟨hi_col, hi_col.symm ▸ hiStar_eq⟩
+  have hiStar_opp := tp.adjIndex_opp (v₁ := iStar) (v₂ := ⟨v₀, hv0_lt⟩)
+    ((mem_classVerts_iff.1 hiStar_mem).2.trans hv0_col.symm) hact_v0
+  rw [hbit1, hfilt, Finset.sum_singleton, ← hiStar_eq, tp.adjIndex_w1 hσ₀ iStar hiStar_opp]
+  have hxor : ∀ s bS b₀ : Bool, s + (bS + b₀) = (b₀ != s + bS) := by decide
+  exact hxor _ _ _
+
+private theorem twinAffineCandidatePerm_getD (x : GraphIsomorphismInstance) (a : List Bool)
+    (i : Fin x.first.distinctVertices.length) :
+    let G := x.first
+    let H := x.second
+    let n := G.distinctVertices.length
+    let st := jointWL1Final x
     let k := st.colorsG.getD i.val 0
-    by_cases h1 : (classVerts n st.colorsG k).length = 1
-    · rw [hperm_get i]; dsimp only
-      rw [show (classVerts n st.colorsG (st.colorsG.getD i.val 0)).length = 1 from h1]
-      simp only [decide_true, ↓reduceIte]
-      have hCH1 : (classVerts n st.colorsH k).length = 1 := (hCH_len k).trans h1
-      have hCH_ne : classVerts n st.colorsH k ≠ [] := by intro h; rw [h] at hCH1; cases hCH1
-      exact headD_mem_of_ne_nil hCH_ne
-    · by_cases ht : isTwinColor G n st.colorsG k = true
-      · have tp := htwin_pair ht
-        rw [hperm_twin rfl tp ht, tp.hTH]
-        split <;> simp
-      · exact (hperm_gadget_ok (isGadgetColor_of_len_ne_one_of_not_twin G i.isLt h1 ht)).1
-  have hperm_lt : ∀ i : Fin n, perm.getD i.val 0 < n :=
-    fun i => (mem_classVerts_iff.1 (hperm_mem_CH i)).1
-  have hperm_colH : ∀ i : Fin n, st.colorsH.getD (perm.getD i.val 0) 0 = st.colorsG.getD i.val 0 :=
-    fun i => (mem_classVerts_iff.1 (hperm_mem_CH i)).2
-  have hperm_single : ∀ {i : Fin n},
-      (classVerts n st.colorsG (st.colorsG.getD i.val 0)).length = 1 →
-      perm.getD i.val 0 = (σ₀ i).val := by
-    intro i h1
-    exact list_eq_of_mem_length_one ((hCH_len _).trans h1) (hperm_mem_CH i)
-      ((hCH_mem _ _).2 ⟨i, rfl, mem_classVerts_iff.2 ⟨i.isLt, rfl⟩⟩)
-  have hperm_inj : ∀ i₁ i₂ : Fin n, perm.getD i₁.val 0 = perm.getD i₂.val 0 → i₁ = i₂ := by
-    intro i₁ i₂ heq_p
-    have hcol_eq : st.colorsG.getD i₁.val 0 = st.colorsG.getD i₂.val 0 := by
-      rw [← hperm_colH i₁, heq_p, hperm_colH i₂]
-    let k := st.colorsG.getD i₁.val 0
-    have hi1_CG : i₁.val ∈ classVerts n st.colorsG k := mem_classVerts_iff.2 ⟨i₁.isLt, rfl⟩
-    have hi2_CG : i₂.val ∈ classVerts n st.colorsG k :=
-      mem_classVerts_iff.2 ⟨i₂.isLt, hcol_eq.symm⟩
-    by_cases h1 : (classVerts n st.colorsG k).length = 1
-    · exact Fin.ext (list_eq_of_mem_length_one h1 hi1_CG hi2_CG)
-    · by_cases ht : isTwinColor G n st.colorsG k = true
-      · have tp := htwin_pair ht
-        rw [hperm_twin rfl tp ht, hperm_twin hcol_eq.symm tp ht] at heq_p
-        have hite_inj : ∀ b₁ b₂ : Bool, (if b₁ then tp.w₁.val else tp.w₀.val) =
-            (if b₂ then tp.w₁.val else tp.w₀.val) → b₁ = b₂ := by
-          rintro (_ | _) (_ | _) h
-          · rfl
-          · exact absurd h (Fin.val_ne_of_ne tp.hne_w)
-          · exact absurd h.symm (Fin.val_ne_of_ne tp.hne_w)
-          · rfl
-        have hd_eq : decide (i₁.val = tp.u₀.val) = decide (i₂.val = tp.u₀.val) :=
-          Bool.not_inj (Bool.xor_left_inj.1 (hite_inj _ _ heq_p))
-        rw [tp.hTG] at hi1_CG hi2_CG
-        rcases List.mem_cons.1 hi1_CG with h1a | h1b <;>
-          rcases List.mem_cons.1 hi2_CG with h2a | h2b
-        · exact Fin.ext (h1a.trans h2a.symm)
-        · simp only [h1a, decide_true] at hd_eq
-          exact Fin.ext (h1a.trans (of_decide_eq_true hd_eq.symm).symm)
-        · simp only [h2a, decide_true] at hd_eq
-          exact Fin.ext ((of_decide_eq_true hd_eq).trans h2a.symm)
-        · exact Fin.ext ((List.mem_singleton.1 h1b).trans (List.mem_singleton.1 h2b).symm)
-      · have hug1 := isGadgetColor_of_len_ne_one_of_not_twin G i₁.isLt h1 ht
-        have hug2 : isGadgetColor G n st.colorsG (st.colorsG.getD i₂.val 0) = true :=
-          hcol_eq ▸ hug1
-        apply G.vertexEquiv.injective
-        refine hx.gadget_twin_inj (G.vertexEquiv i₁) (G.vertexEquiv i₂)
-          ((hgadget_iff i₁).1 hug1) ((jointWL1Final_colorsG_eq_iff x i₂ i₁).1 hcol_eq.symm)
-          fun t ht_ind hcard1 => ?_
-        obtain ⟨jt, rfl⟩ := G.vertexEquiv.surjective t
-        have htk : isTwinColor G n st.colorsG (st.colorsG.getD jt.val 0) = true :=
-          (htwin_iff jt).2 ht_ind
-        let tk := st.colorsG.getD jt.val 0
-        have tp := htwin_pair htk
-        have htk_mem : tk ∈ twinColors G n st.colorsG :=
-          List.mem_filter.2 ⟨List.mem_range.2 (jointWL1_colorsG_lt x (n + n) jt), htk⟩
-        have hcls_jt : wl1Class G.induced (G.vertexEquiv jt) =
-            wl1Class G.induced (G.vertexEquiv tp.u₀) := by
-          ext y; simp only [wl1Class, Finset.mem_filter, Finset.mem_univ, true_and]
-          rw [(jointWL1Final_colorsG_eq_iff x jt tp.u₀).1 tp.hcol_u0.symm]
-        obtain ⟨_, hv0_lt, hv0_col, _⟩ := hgadget_heads hug1
-        have hcnt_v0 := htwin_equit_G tp (v₁ := i₁)
-          (v₂ := ⟨(classVerts n st.colorsG k).headD 0, hv0_lt⟩) hv0_col.symm
-        rw [hcls_jt] at hcard1
-        rw [hcard1] at hcnt_v0
-        have hact : (G.adjIndex ((classVerts n st.colorsG k).headD 0) tp.u₀.val !=
-            G.adjIndex ((classVerts n st.colorsG k).headD 0) tp.u₁.val) = true :=
-          bne_eq_true_iff_toNat_add_eq_one.2 (hcnt_v0.1.symm.trans hcnt_v0.2.symm)
-        have heq1 := (hperm_gadget_ok hug1).2 tp htk_mem hact
-        have heq2 := (hperm_gadget_ok hug2).2 tp htk_mem
-          (by dsimp only [k] at hact; rw [← hcol_eq]; exact hact)
-        rw [heq_p] at heq1
-        have hu1_eq : G.adjIndex i₁.val tp.u₁.val = G.adjIndex i₂.val tp.u₁.val :=
-          Bool.xor_left_inj.1 (heq1.symm.trans heq2)
-        have hjt_mem : jt.val ∈ [tp.u₀.val, tp.u₁.val] := by
-          rw [← tp.hTG]; exact mem_classVerts_iff.2 ⟨jt.isLt, rfl⟩
-        have hi1_opp := bool_eq_not_of_toNat_add_eq_one hcnt_v0.2.symm
-        have hi2_opp := bool_eq_not_of_toNat_add_eq_one
-          ((htwin_equit_G tp (v₁ := i₂) (v₂ := i₁) hcol_eq.symm).1.trans hcnt_v0.2.symm)
-        rw [Graph.induced_adj_vertexEquiv, Graph.induced_adj_vertexEquiv]
-        rcases List.mem_cons.1 hjt_mem with hjt0 | hjt1
-        · rw [hjt0, hi1_opp, hi2_opp, hu1_eq]
-        · rw [List.mem_singleton.1 hjt1, hu1_eq]
-  -- Adjacency preservation across all `(i, j)`
-  have hH_resolved : IsTwinAffineResolved H.induced := isTwinAffineResolved_of_iso ψ hx
+    let CG := classVerts n st.colorsG k
+    let CH := classVerts n st.colorsH k
+    (twinAffineCandidatePerm x a).getD i.val 0 =
+      if decide (CG.length = 1) then CH.headD 0
+      else if isTwinColor G n st.colorsG k then
+        let u₀ := CG.getD 0 0
+        if ((!decide (i.val = u₀)) ^^ a.getD u₀ false) then CH.getD 1 0 else CH.getD 0 0
+      else
+        (CH.find? (gadgetMatchPred G H n st.colorsG st.colorsH a i.val (CG.headD 0))).getD 0 := by
+  change ((List.range x.first.distinctVertices.length).map _).getD i.val 0 = _
+  rw [List.getD_eq_getElem _ _ (by simp [i.isLt]), List.getElem_map, List.getElem_range]
+  rfl
+
+private theorem twinAffineCandidatePerm_getD_of_twin {x : GraphIsomorphismInstance}
+    {σ₀ : Equiv.Perm (Fin x.first.distinctVertices.length)} {tk : ℕ}
+    (tp : TwinPair x.first x.second (jointWL1Final x).colorsG (jointWL1Final x).colorsH σ₀ tk)
+    (a : List Bool) {i : Fin x.first.distinctVertices.length}
+    (htk : (jointWL1Final x).colorsG.getD i.val 0 = tk)
+    (ht : isTwinColor x.first x.first.distinctVertices.length (jointWL1Final x).colorsG tk = true) :
+    (twinAffineCandidatePerm x a).getD i.val 0 =
+      if ((!decide (i.val = tp.u₀.val)) ^^ a.getD tp.u₀.val false) then
+        tp.w₁.val else tp.w₀.val := by
+  have hlen2 : (classVerts x.first.distinctVertices.length
+      (jointWL1Final x).colorsG tk).length = 2 := by
+    rw [tp.hTG]
+    rfl
+  rw [twinAffineCandidatePerm_getD]
+  dsimp only
+  rw [htk]
+  simp only [hlen2, show decide (2 = 1) = false from rfl, Bool.false_eq_true, ↓reduceIte, ht]
+  rw [tp.hTG, tp.hTH]
+  rfl
+
+private theorem twinAffineCandidatePerm_gadget_spec {x : GraphIsomorphismInstance}
+    (hx : TwinAffineResolvedGI x)
+    (σ₀ : Equiv.Perm (Fin x.first.distinctVertices.length))
+    (hσ₀ : ∀ i j, x.second.adjIndex (σ₀ i).val (σ₀ j).val = x.first.adjIndex i.val j.val)
+    {a : List Bool} (ha : Holds (twinAffineSystem x).rows a)
+    {u : Fin x.first.distinctVertices.length}
+    (hug : isGadgetColor x.first x.first.distinctVertices.length
+      (jointWL1Final x).colorsG ((jointWL1Final x).colorsG.getD u.val 0) = true) :
+    let G := x.first
+    let H := x.second
+    let n := G.distinctVertices.length
+    let st := jointWL1Final x
+    let perm := twinAffineCandidatePerm x a
+    perm.getD u.val 0 ∈ classVerts n st.colorsH (st.colorsG.getD u.val 0) ∧
+    ∀ {tk : ℕ} (tp : TwinPair G H st.colorsG st.colorsH σ₀ tk),
+      tk ∈ twinColors G n st.colorsG →
+      (G.adjIndex ((classVerts n st.colorsG (st.colorsG.getD u.val 0)).headD 0) tp.u₀.val !=
+        G.adjIndex ((classVerts n st.colorsG (st.colorsG.getD u.val 0)).headD 0)
+          tp.u₁.val) = true →
+      H.adjIndex (perm.getD u.val 0) tp.w₁.val =
+        (G.adjIndex u.val tp.u₁.val ^^ a.getD tp.u₀.val false) := by
+  let G := x.first
+  let H := x.second
+  let n := G.distinctVertices.length
+  let st := jointWL1Final x
+  let gk := st.colorsG.getD u.val 0
+  let CG := classVerts n st.colorsG gk
+  let CH := classVerts n st.colorsH gk
+  let v₀ := CG.headD 0
+  have hperm_gadget : (twinAffineCandidatePerm x a).getD u.val 0 =
+      (CH.find? (gadgetMatchPred G H n st.colorsG st.colorsH a u.val v₀)).getD 0 := by
+    have hug' := hug
+    simp only [isGadgetColor, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hug'
+    rw [twinAffineCandidatePerm_getD]
+    dsimp only
+    rw [decide_eq_false (Nat.ne_of_gt (Nat.lt_of_lt_of_le Nat.one_lt_two hug'.1))]
+    simp only [hug'.2, Bool.false_eq_true, ↓reduceIte]
+    rfl
+  obtain ⟨_, hv0_lt, hv0_col, iStar, hiStar_eq, hiStar_mem⟩ := gadget_heads σ₀ hσ₀ hug
+  have hv0_ind_col := (jointWL1Final_colorsG_eq_iff x ⟨v₀, hv0_lt⟩ u).1 hv0_col
+  have hv0_gad : IsWL1Gadget G.induced (G.vertexEquiv ⟨v₀, hv0_lt⟩) :=
+    (isGadgetColor_iff x ⟨v₀, hv0_lt⟩).1 (by rwa [hv0_col])
+  let S : Finset (Fin n) := Finset.univ.filter fun v : Fin n =>
+    st.colorsG.getD v.val 0 = gk ∧ a.getD (n + v.val) false = true
+  obtain ⟨wComb, hwComb_col, hwComb_adj⟩ :=
+    hx.exists_gadget_xor_sum hv0_gad (S.map G.vertexEquiv.toEmbedding) fun w hw => by
+      obtain ⟨v, hv, rfl⟩ := Finset.mem_map.1 hw
+      exact (jointWL1Final_colorsG_eq_iff x v ⟨v₀, hv0_lt⟩).1
+        ((Finset.mem_filter.1 hv).2.1.trans hv0_col.symm)
+  obtain ⟨uComb, rfl⟩ := G.vertexEquiv.surjective wComb
+  obtain ⟨wTarget, hwTarget_col, hwTarget_xor⟩ :=
+    hx.gadget_affine_closed (G.vertexEquiv u) (G.vertexEquiv iStar) (G.vertexEquiv uComb)
+      ((isGadgetColor_iff x u).1 hug)
+      ((jointWL1Final_colorsG_eq_iff x iStar u).1 (mem_classVerts_iff.1 hiStar_mem).2)
+      (hwComb_col.trans hv0_ind_col)
+  obtain ⟨uTarget, rfl⟩ := G.vertexEquiv.surjective wTarget
+  have huTarget_mem_CG : uTarget.val ∈ CG :=
+    mem_classVerts_iff.2 ⟨uTarget.isLt, (jointWL1Final_colorsG_eq_iff x uTarget u).2 hwTarget_col⟩
+  have hadj_dec : ∀ (x₁ x₂ : Fin x.first.distinctVertices.length)
+      (inst : Decidable (x.first.induced.Adj (x.first.vertexEquiv x₁) (x.first.vertexEquiv x₂))),
+      @decide _ inst = x.first.adjIndex x₁.val x₂.val := fun x₁ x₂ inst => by
+    rw [Bool.eq_iff_iff, @decide_eq_true_eq _ inst, Graph.induced_adj_vertexEquiv]
+  have hzTarget_ok : ∀ {tk : ℕ} (tp : TwinPair G H st.colorsG st.colorsH σ₀ tk),
+      tk ∈ twinColors G n st.colorsG →
+      (G.adjIndex v₀ tp.u₀.val != G.adjIndex v₀ tp.u₁.val) = true →
+      H.adjIndex (σ₀ uTarget).val tp.w₁.val =
+        (G.adjIndex u.val tp.u₁.val ^^ a.getD tp.u₀.val false) := by
+    intro tk tp htk_mem hact
+    have ht_u1 : IsWL1Twin G.induced (G.vertexEquiv tp.u₁) :=
+      (isTwinColor_iff x tp.u₁).1 (tp.hcol_u1.symm ▸ (List.mem_filter.1 htk_mem).2)
+    have hcard1_v0 : (wl1Class G.induced (G.vertexEquiv tp.u₁) ∩
+        G.induced.neighborFinset (G.vertexEquiv ⟨v₀, hv0_lt⟩)).card = 1 := by
+      rw [wl1Class_eq_of_colorsG_eq (tp.hcol_u1.trans tp.hcol_u0.symm),
+        (tp.equitable_G rfl).2, bne_eq_true_iff_toNat_add_eq_one.1 hact]
+    have hrow_mem : twinAffineEqRow G H n st.colorsG st.colorsH gk tk ∈
+        (twinAffineSystem x).rows :=
+      List.mem_flatMap.2 ⟨gk, List.mem_filter.2
+        ⟨List.mem_range.2 (jointWL1_colorsG_lt x (n + n) u), hug⟩,
+        List.mem_map.2 ⟨tk, List.mem_filter.2 ⟨htk_mem, tp.hTG.symm ▸ hact⟩, rfl⟩⟩
+    have hrow_eq := (twinAffineEqRow_holds_iff G H st.colorsG st.colorsH gk tk
+      tp.u₀.isLt tp.hTG tp.hTH a).1 (ha _ hrow_mem)
+    have hcomb_bit := hwComb_adj (G.vertexEquiv tp.u₁) ht_u1 hcard1_v0
+    simp only [Finset.sum_map, Equiv.toEmbedding_apply] at hcomb_bit
+    rw [hadj_dec uComb tp.u₁ _, hadj_dec ⟨v₀, hv0_lt⟩ tp.u₁ _,
+      Finset.sum_congr rfl fun v _ => by rw [hadj_dec v tp.u₁ _]] at hcomb_bit
+    have htarg_bit := hwTarget_xor (G.vertexEquiv tp.u₁) ht_u1
+      ((card_wl1Class_inter_neighborFinset_eq hv0_ind_col.symm).trans hcard1_v0)
+    rw [hadj_dec uTarget tp.u₁ _, hadj_dec u tp.u₁ _, hadj_dec iStar tp.u₁ _,
+      hadj_dec uComb tp.u₁ _, hcomb_bit] at htarg_bit
+    rw [← hiStar_eq, tp.adjIndex_w1 hσ₀ iStar (tp.adjIndex_opp (v₁ := iStar) (v₂ := ⟨v₀, hv0_lt⟩)
+      ((mem_classVerts_iff.1 hiStar_mem).2.trans hv0_col.symm) hact)] at hrow_eq
+    rw [tp.adjIndex_w1 hσ₀ uTarget (tp.adjIndex_opp (v₁ := uTarget) (v₂ := ⟨v₀, hv0_lt⟩)
+      ((mem_classVerts_iff.1 huTarget_mem_CG).2.trans hv0_col.symm) hact), htarg_bit]
+    exact (show ∀ s a₀ f b₀ bS bU : Bool,
+      a₀ + f = (b₀ != s + bS) → s + (bU ^^ bS ^^ (b₀ + f)) = (bU ^^ a₀) by decide)
+      _ _ _ _ _ _ hrow_eq
+  have hpred_zT :
+      gadgetMatchPred G H n st.colorsG st.colorsH a u.val v₀ (σ₀ uTarget).val = true := by
+    rw [gadgetMatchPred, List.all_eq_true]
+    intro tk htk_mem
+    dsimp only
+    split_ifs with hact
+    · obtain ⟨tp⟩ := exists_twinPair_of_isTwinColor σ₀ hσ₀ (List.mem_filter.1 htk_mem).2
+      rw [tp.hTG] at hact
+      rw [tp.hTH, tp.hTG]
+      exact beq_iff_eq.2 (hzTarget_ok tp htk_mem hact)
+    · rfl
+  obtain ⟨zFound, hzFound⟩ := Option.isSome_iff_exists.1 (List.find?_isSome.2
+    ⟨(σ₀ uTarget).val, (classVerts_colorsH_mem_iff σ₀ hσ₀ gk _).2 ⟨uTarget, rfl, huTarget_mem_CG⟩,
+      hpred_zT⟩)
+  dsimp only
+  rw [hperm_gadget, hzFound]
+  refine ⟨List.mem_of_find?_eq_some hzFound, fun tp htk_mem hact => ?_⟩
+  have hsp := (List.all_eq_true.1 (show gadgetMatchPred .. = true from List.find?_some hzFound)) _
+    htk_mem
+  rw [tp.hTG, tp.hTH] at hsp
+  have hact' : (G.adjIndex v₀ tp.u₀.val != G.adjIndex v₀ tp.u₁.val) = true := hact
+  simpa only [Option.getD_some, List.getD_cons_zero, List.getD_cons_succ, hact', ↓reduceIte,
+    beq_iff_eq] using hsp
+
+private theorem twinAffineCandidatePerm_mem_classVerts {x : GraphIsomorphismInstance}
+    (hx : TwinAffineResolvedGI x)
+    (σ₀ : Equiv.Perm (Fin x.first.distinctVertices.length))
+    (hσ₀ : ∀ i j, x.second.adjIndex (σ₀ i).val (σ₀ j).val = x.first.adjIndex i.val j.val)
+    {a : List Bool} (ha : Holds (twinAffineSystem x).rows a)
+    (i : Fin x.first.distinctVertices.length) :
+    (twinAffineCandidatePerm x a).getD i.val 0 ∈
+      classVerts x.first.distinctVertices.length (jointWL1Final x).colorsH
+        ((jointWL1Final x).colorsG.getD i.val 0) := by
+  let G := x.first
+  let n := G.distinctVertices.length
+  let st := jointWL1Final x
+  let k := st.colorsG.getD i.val 0
+  by_cases h1 : (classVerts n st.colorsG k).length = 1
+  · rw [twinAffineCandidatePerm_getD]
+    dsimp only
+    rw [show (classVerts n st.colorsG (st.colorsG.getD i.val 0)).length = 1 from h1]
+    simp only [decide_true, ↓reduceIte]
+    have hCH1 : (classVerts n st.colorsH k).length = 1 :=
+      (classVerts_colorsH_length σ₀ hσ₀ k).trans h1
+    have hCH_ne : classVerts n st.colorsH k ≠ [] := by
+      intro h
+      rw [h] at hCH1
+      cases hCH1
+    exact headD_mem_of_ne_nil hCH_ne
+  · by_cases ht : isTwinColor G n st.colorsG k = true
+    · obtain ⟨tp⟩ := exists_twinPair_of_isTwinColor σ₀ hσ₀ ht
+      rw [twinAffineCandidatePerm_getD_of_twin tp a rfl ht, tp.hTH]
+      split <;> simp
+    · exact (twinAffineCandidatePerm_gadget_spec hx σ₀ hσ₀ ha
+        (isGadgetColor_of_len_ne_one_of_not_twin G i.isLt h1 ht)).1
+
+private theorem twinAffineCandidatePerm_injective {x : GraphIsomorphismInstance}
+    (hx : TwinAffineResolvedGI x)
+    (σ₀ : Equiv.Perm (Fin x.first.distinctVertices.length))
+    (hσ₀ : ∀ i j, x.second.adjIndex (σ₀ i).val (σ₀ j).val = x.first.adjIndex i.val j.val)
+    {a : List Bool} (ha : Holds (twinAffineSystem x).rows a) :
+    Function.Injective fun i : Fin x.first.distinctVertices.length =>
+      (twinAffineCandidatePerm x a).getD i.val 0 := by
+  let G := x.first
+  let n := G.distinctVertices.length
+  let st := jointWL1Final x
+  have hcolH : ∀ i : Fin n,
+      st.colorsH.getD ((twinAffineCandidatePerm x a).getD i.val 0) 0 = st.colorsG.getD i.val 0 :=
+    fun i => (mem_classVerts_iff.1 (twinAffineCandidatePerm_mem_classVerts hx σ₀ hσ₀ ha i)).2
+  intro i₁ i₂ heq_p
+  dsimp only at heq_p
+  have hcol_eq : st.colorsG.getD i₁.val 0 = st.colorsG.getD i₂.val 0 := by
+    rw [← hcolH i₁, heq_p, hcolH i₂]
+  let k := st.colorsG.getD i₁.val 0
+  have hi1_CG : i₁.val ∈ classVerts n st.colorsG k := mem_classVerts_iff.2 ⟨i₁.isLt, rfl⟩
+  have hi2_CG : i₂.val ∈ classVerts n st.colorsG k := mem_classVerts_iff.2 ⟨i₂.isLt, hcol_eq.symm⟩
+  by_cases h1 : (classVerts n st.colorsG k).length = 1
+  · exact Fin.ext (list_eq_of_mem_length_one h1 hi1_CG hi2_CG)
+  · by_cases ht : isTwinColor G n st.colorsG k = true
+    · obtain ⟨tp⟩ := exists_twinPair_of_isTwinColor σ₀ hσ₀ ht
+      rw [twinAffineCandidatePerm_getD_of_twin tp a rfl ht,
+        twinAffineCandidatePerm_getD_of_twin tp a hcol_eq.symm ht] at heq_p
+      rw [tp.hTG] at hi1_CG hi2_CG
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hi1_CG hi2_CG
+      have hite (b : Bool) : (if b then tp.w₁.val else tp.w₀.val) ≠
+          if !b then tp.w₁.val else tp.w₀.val :=
+        Bool.casesOn b (Fin.val_ne_of_ne tp.hne_w) (Fin.val_ne_of_ne tp.hne_w.symm)
+      rcases hi1_CG with h1a | h1b <;> rcases hi2_CG with h2a | h2b
+      · exact Fin.ext (h1a.trans h2a.symm)
+      · rw [h1a, h2b, decide_eq_true rfl, decide_eq_false (Fin.val_ne_of_ne tp.hne_u.symm),
+          Bool.not_true, Bool.not_false, Bool.false_xor, Bool.true_xor] at heq_p
+        exact absurd heq_p (hite _)
+      · rw [h1b, h2a, decide_eq_true rfl, decide_eq_false (Fin.val_ne_of_ne tp.hne_u.symm),
+          Bool.not_true, Bool.not_false, Bool.false_xor, Bool.true_xor] at heq_p
+        exact absurd heq_p.symm (hite _)
+      · exact Fin.ext (h1b.trans h2b.symm)
+    · have hug1 := isGadgetColor_of_len_ne_one_of_not_twin G i₁.isLt h1 ht
+      have hug2 : isGadgetColor G n st.colorsG (st.colorsG.getD i₂.val 0) = true := hcol_eq ▸ hug1
+      apply G.vertexEquiv.injective
+      refine hx.gadget_twin_inj (G.vertexEquiv i₁) (G.vertexEquiv i₂)
+        ((isGadgetColor_iff x i₁).1 hug1) ((jointWL1Final_colorsG_eq_iff x i₂ i₁).1 hcol_eq.symm)
+        fun t ht_ind hcard1 => ?_
+      obtain ⟨jt, rfl⟩ := G.vertexEquiv.surjective t
+      have htk := (isTwinColor_iff x jt).2 ht_ind
+      obtain ⟨tp⟩ := exists_twinPair_of_isTwinColor σ₀ hσ₀ htk
+      have htk_mem : st.colorsG.getD jt.val 0 ∈ twinColors G n st.colorsG :=
+        List.mem_filter.2 ⟨List.mem_range.2 (jointWL1_colorsG_lt x (n + n) jt), htk⟩
+      obtain ⟨_, hv0_lt, hv0_col, _⟩ := gadget_heads σ₀ hσ₀ hug1
+      have hcnt_v0 := tp.equitable_G (v₁ := i₁)
+        (v₂ := ⟨(classVerts n st.colorsG k).headD 0, hv0_lt⟩) hv0_col.symm
+      rw [wl1Class_eq_of_colorsG_eq tp.hcol_u0.symm] at hcard1
+      rw [hcard1] at hcnt_v0
+      have hact := bne_eq_true_iff_toNat_add_eq_one.2 (hcnt_v0.1.symm.trans hcnt_v0.2.symm)
+      have heq1 := (twinAffineCandidatePerm_gadget_spec hx σ₀ hσ₀ ha hug1).2 tp htk_mem hact
+      rw [heq_p] at heq1
+      have hu1_eq := Bool.xor_left_inj.1 (heq1.symm.trans
+        ((twinAffineCandidatePerm_gadget_spec hx σ₀ hσ₀ ha hug2).2 tp htk_mem (hcol_eq ▸ hact)))
+      have hi1_opp := bool_eq_not_of_toNat_add_eq_one hcnt_v0.2.symm
+      rw [Graph.induced_adj_vertexEquiv, Graph.induced_adj_vertexEquiv]
+      rcases List.mem_cons.1 (tp.hTG ▸ mem_classVerts_iff.2 ⟨jt.isLt, rfl⟩) with hjt0 | hjt1
+      · rw [hjt0, hi1_opp, bool_eq_not_of_toNat_add_eq_one
+          ((tp.equitable_G (v₁ := i₂) (v₂ := i₁) hcol_eq.symm).1.trans hcnt_v0.2.symm), hu1_eq]
+      · rw [List.mem_singleton.1 hjt1, hu1_eq]
+
+/-- On a twin-affine resolved isomorphic pair, *every* assignment `a` satisfying
+`(twinAffineSystem x).rows` decodes via `twinAffineCandidatePerm` to a verified
+adjacency-preserving bijection. -/
+theorem verifyPermIdx_twinAffineCandidatePerm {x : GraphIsomorphismInstance}
+    (hx : TwinAffineResolvedGI x) (hiso : x ∈ GraphIsomorphism)
+    {a : List Bool} (ha : Holds (twinAffineSystem x).rows a) :
+    verifyPermIdx x.first x.second (twinAffineCandidatePerm x a) = true := by
+  let G := x.first
+  let H := x.second
+  let n := G.distinctVertices.length
+  obtain ⟨ψ⟩ := hiso
+  have hnH : H.distinctVertices.length = n :=
+    length_distinctVertices_eq_of_mem_GraphIsomorphism ⟨ψ⟩
   let toH : Fin n → Fin H.distinctVertices.length := fun i => ⟨i.val, i.isLt.trans_eq hnH.symm⟩
+  let σ₀ : Equiv.Perm (Fin n) :=
+    (G.vertexEquiv.trans (ψ.toEquiv.trans H.vertexEquiv.symm)).trans (finCongr hnH)
+  have hψ_apply (i : Fin n) : ψ (G.vertexEquiv i) = H.vertexEquiv (toH (σ₀ i)) := by
+    simp [σ₀, toH]
+  have hσ₀ (i j : Fin n) : H.adjIndex (σ₀ i).val (σ₀ j).val = G.adjIndex i.val j.val := by
+    rw [Bool.eq_iff_iff, ← Graph.induced_adj_vertexEquiv G i j,
+      ← Graph.induced_adj_vertexEquiv H (toH (σ₀ i)) (toH (σ₀ j)), ← hψ_apply i, ← hψ_apply j]
+    exact ψ.map_adj_iff
+  let st := jointWL1Final x
+  let perm := twinAffineCandidatePerm x a
+  have hequiv : ∀ i : Fin n, st.colorsH.getD (σ₀ i).val 0 = st.colorsG.getD i.val 0 :=
+    jointWL1_equivariant σ₀ hσ₀ (n + n)
+  have hperm_mem_CH := twinAffineCandidatePerm_mem_classVerts hx σ₀ hσ₀ ha
+  have hperm_lt (i : Fin n) : perm.getD i.val 0 < n := (mem_classVerts_iff.1 (hperm_mem_CH i)).1
+  have hperm_colH (i : Fin n) : st.colorsH.getD (perm.getD i.val 0) 0 = st.colorsG.getD i.val 0 :=
+    (mem_classVerts_iff.1 (hperm_mem_CH i)).2
+  have hperm_inj := twinAffineCandidatePerm_injective hx σ₀ hσ₀ ha
   let pH : Fin n → Fin H.distinctVertices.length := fun i => toH ⟨perm.getD i.val 0, hperm_lt i⟩
-  have hcolH_eq_iff : ∀ j₁ j₂ : Fin H.distinctVertices.length,
+  have hH_resolved := isTwinAffineResolved_of_iso ψ hx
+  have hcolH_eq_iff (j₁ j₂ : Fin H.distinctVertices.length) :
       st.colorsH.getD j₁.val 0 = st.colorsH.getD j₂.val 0 ↔
         H.induced.stableColoring (fun _ => ()) (H.vertexEquiv j₁) =
           H.induced.stableColoring (fun _ => ()) (H.vertexEquiv j₂) := by
-    intro j₁ j₂
-    have hψ_j : ∀ j : Fin H.distinctVertices.length,
-        ψ (G.vertexEquiv (σ₀.symm ⟨j.val, j.isLt.trans_eq hnH⟩)) = H.vertexEquiv j := by
-      intro j; rw [hψ_apply]
-      exact congrArg H.vertexEquiv (Fin.ext (by simp))
-    have h1 := congrArg Fin.val (σ₀.apply_symm_apply ⟨j₁.val, j₁.isLt.trans_eq hnH⟩)
-    have h2 := congrArg Fin.val (σ₀.apply_symm_apply ⟨j₂.val, j₂.isLt.trans_eq hnH⟩)
-    dsimp only at h1 h2
+    have hψ_j (j : Fin H.distinctVertices.length) :
+        ψ (G.vertexEquiv (σ₀.symm ⟨j.val, j.isLt.trans_eq hnH⟩)) = H.vertexEquiv j :=
+      (hψ_apply _).trans (congrArg H.vertexEquiv (Fin.ext (by simp [toH])))
     rw [← hψ_j j₁, ← hψ_j j₂, iso_stableColoring_eq_iff ψ, ← jointWL1Final_colorsG_eq_iff,
-      ← hequiv, ← hequiv, h1, h2]
-  have hcolH_perm_ψ : ∀ k : Fin n,
+      ← hequiv, ← hequiv,
+      congrArg Fin.val (σ₀.apply_symm_apply ⟨j₁.val, j₁.isLt.trans_eq hnH⟩),
+      congrArg Fin.val (σ₀.apply_symm_apply ⟨j₂.val, j₂.isLt.trans_eq hnH⟩)]
+  have hcolH_perm_ψ (k : Fin n) :
       H.induced.stableColoring (fun _ => ()) (H.vertexEquiv (pH k)) =
-        H.induced.stableColoring (fun _ => ()) (ψ (G.vertexEquiv k)) := by
-    intro k; rw [hψ_apply k]
-    exact (hcolH_eq_iff (pH k) (toH (σ₀ k))).1 ((hperm_colH k).trans (hequiv k).symm)
-  have hadj_pair : ∀ i j : Fin n,
+        H.induced.stableColoring (fun _ => ()) (ψ (G.vertexEquiv k)) :=
+    (hψ_apply k).symm ▸ (hcolH_eq_iff (pH k) (toH (σ₀ k))).1 ((hperm_colH k).trans (hequiv k).symm)
+  have hpred_H : ∀ {P : {v // v ∈ H.vertices} → Prop},
+      (∀ {u v}, H.induced.stableColoring (fun _ => ()) u =
+        H.induced.stableColoring (fun _ => ()) v → (P u ↔ P v)) →
+      ∀ k : Fin n, P (ψ (G.vertexEquiv k)) → P (H.vertexEquiv (pH k)) :=
+    fun hcol k hk => (hcol (hcolH_perm_ψ k)).2 hk
+  have hsingle_left (i j : Fin n)
+      (h1 : (classVerts n st.colorsG (st.colorsG.getD i.val 0)).length = 1) :
       H.adjIndex (perm.getD i.val 0) (perm.getD j.val 0) = G.adjIndex i.val j.val := by
-    have hsingle_left : ∀ (i j : Fin n),
-        (classVerts n st.colorsG (st.colorsG.getD i.val 0)).length = 1 →
-        H.adjIndex (perm.getD i.val 0) (perm.getD j.val 0) = G.adjIndex i.val j.val := by
-      intro i j h1
-      rw [hperm_single h1, ← hσ₀ i j]
-      have hCH1 : (classVerts n st.colorsH (st.colorsG.getD i.val 0)).length = 1 :=
-        (hCH_len _).trans h1
-      let s_i := toH (σ₀ i)
-      have hcol_H : H.induced.stableColoring (fun _ => ()) (H.vertexEquiv (pH j)) =
-          H.induced.stableColoring (fun _ => ()) (H.vertexEquiv (toH (σ₀ j))) :=
-        (hcolH_perm_ψ j).trans (congrArg _ (hψ_apply j))
-      have heq_cnt := isEquitable_iff_card_filter.1
-        (H.induced.isEquitable_stableColoring (χ₀ := fun _ => ())) hcol_H
-        (H.induced.stableColoring (fun _ => ()) (H.vertexEquiv s_i))
-      have hsing : ∀ z : Fin H.distinctVertices.length,
-          H.induced.stableColoring (fun _ => ()) (H.vertexEquiv z) =
-            H.induced.stableColoring (fun _ => ()) (H.vertexEquiv s_i) ↔ z = s_i := by
-        intro z
-        refine ⟨fun hz => ?_, fun hz => by rw [hz]⟩
-        have hzc := (hcolH_eq_iff z s_i).2 hz
-        rw [hequiv i] at hzc
-        exact Fin.ext (list_eq_of_mem_length_one hCH1
-          (mem_classVerts_iff.2 ⟨z.isLt.trans_eq hnH, hzc⟩)
-          ((hCH_mem _ _).2 ⟨i, rfl, mem_classVerts_iff.2 ⟨i.isLt, rfl⟩⟩))
-      have hadj_iff_pos : ∀ u : Fin H.distinctVertices.length,
-          H.adjIndex s_i.val u.val = true ↔
-            0 < ((H.induced.neighborFinset (H.vertexEquiv u)).filter fun y =>
-              H.induced.stableColoring (fun _ => ()) y =
-                H.induced.stableColoring (fun _ => ()) (H.vertexEquiv s_i)).card := by
-        intro u
-        rw [Finset.card_pos, adjIndex_comm, ← Graph.induced_adj_vertexEquiv]
-        refine ⟨fun hadj => ⟨H.vertexEquiv s_i, Finset.mem_filter.2
-            ⟨(H.induced.mem_neighborFinset _ _).2 hadj, rfl⟩⟩, fun ⟨y, hy⟩ => ?_⟩
-        obtain ⟨z, rfl⟩ := H.vertexEquiv.surjective y
-        obtain ⟨hmem, hz⟩ := Finset.mem_filter.1 hy
-        rw [(hsing z).1 hz] at hmem
-        exact (H.induced.mem_neighborFinset _ _).1 hmem
-      rw [Bool.eq_iff_iff, hadj_iff_pos (pH j), hadj_iff_pos (toH (σ₀ j)), heq_cnt]
-    have hgt_left : ∀ (i j : Fin n),
-        isGadgetColor G n st.colorsG (st.colorsG.getD i.val 0) = true →
-        isTwinColor G n st.colorsG (st.colorsG.getD j.val 0) = true →
-        H.adjIndex (perm.getD i.val 0) (perm.getD j.val 0) = G.adjIndex i.val j.val := by
-      intro i j hug_i htk_j
-      let gk := st.colorsG.getD i.val 0
-      let tk := st.colorsG.getD j.val 0
-      let v₀ := (classVerts n st.colorsG gk).headD 0
-      obtain ⟨_, hv0_lt, hv0_col, _⟩ := hgadget_heads hug_i
-      have tp := htwin_pair htk_j
-      have hj_mem : j.val ∈ [tp.u₀.val, tp.u₁.val] := by
-        rw [← tp.hTG]; exact mem_classVerts_iff.2 ⟨j.isLt, rfl⟩
-      have hcnt_G := (htwin_equit_G tp (v₁ := i) (v₂ := ⟨v₀, hv0_lt⟩) hv0_col.symm).1
-      have hcnt_H : (H.adjIndex (perm.getD i.val 0) tp.w₀.val).toNat +
-            (H.adjIndex (perm.getD i.val 0) tp.w₁.val).toNat =
-          (G.adjIndex v₀ tp.u₀.val).toNat + (G.adjIndex v₀ tp.u₁.val).toNat := by
-        have hcol_pi : st.colorsH.getD (pH i).val 0 =
-            st.colorsH.getD (toH (σ₀ ⟨v₀, hv0_lt⟩)).val 0 :=
-          (hperm_colH i).trans (hv0_col.symm.trans (hequiv ⟨v₀, hv0_lt⟩).symm)
-        have heq := (twinPair_equitable H hcolH_eq_iff (a := toH tp.w₀) (b := toH tp.w₁)
-          (fun h => tp.hne_w (Fin.ext (congrArg (Fin.val : Fin H.distinctVertices.length → ℕ) h)))
-          (by dsimp only [toH]; rw [hnH]; exact tp.hTH) hcol_pi).1
-        dsimp only [pH, toH] at heq
-        rw [heq]
-        rcases tp.hor with ⟨hs0, hs1⟩ | ⟨hs0, hs1⟩
-        · rw [← hs0, ← hs1, hσ₀, hσ₀]
-        · rw [← hs0, ← hs1, hσ₀, hσ₀, Nat.add_comm]
-      have hperm_j := hperm_twin rfl tp htk_j
-      by_cases hact : (G.adjIndex v₀ tp.u₀.val != G.adjIndex v₀ tp.u₁.val) = true
-      · have htk_mem : tk ∈ twinColors G n st.colorsG :=
-          List.mem_filter.2 ⟨List.mem_range.2 (jointWL1_colorsG_lt x (n + n) j), htk_j⟩
-        have hz_w1 := (hperm_gadget_ok hug_i).2 tp htk_mem hact
-        have hc1 := bne_eq_true_iff_toNat_add_eq_one.1 hact
-        rw [hc1] at hcnt_G hcnt_H
-        have hi_opp := bool_eq_not_of_toNat_add_eq_one hcnt_G
-        have hpi_opp := bool_eq_not_of_toNat_add_eq_one hcnt_H
-        rw [hperm_j]
-        rcases List.mem_cons.1 hj_mem with hj0 | hj1
-        · rw [congrArg (G.adjIndex i.val) hj0, decide_eq_true hj0, Bool.not_true, Bool.false_xor]
-          cases ha : a.getD tp.u₀.val false
-          · simp only [ha, Bool.xor_false] at hz_w1
-            change H.adjIndex (perm.getD i.val 0) tp.w₀.val = G.adjIndex i.val tp.u₀.val
-            rw [hpi_opp, hz_w1, hi_opp]
-          · simp only [ha, Bool.xor_true] at hz_w1
-            change H.adjIndex (perm.getD i.val 0) tp.w₁.val = G.adjIndex i.val tp.u₀.val
-            rw [hz_w1, hi_opp]
-        · have hj1' := List.mem_singleton.1 hj1
-          rw [congrArg (G.adjIndex i.val) hj1',
-            decide_eq_false (fun h => tp.hne_u (Fin.ext (hj1'.symm.trans h).symm)),
-            Bool.not_false, Bool.true_xor]
-          cases ha : a.getD tp.u₀.val false
-          · simp only [ha, Bool.xor_false] at hz_w1
-            change H.adjIndex (perm.getD i.val 0) tp.w₁.val = G.adjIndex i.val tp.u₁.val
-            exact hz_w1
-          · simp only [ha, Bool.xor_true] at hz_w1
-            change H.adjIndex (perm.getD i.val 0) tp.w₀.val = G.adjIndex i.val tp.u₁.val
-            rw [hpi_opp, hz_w1, Bool.not_not]
-      · have hv0_same : G.adjIndex v₀ tp.u₀.val = G.adjIndex v₀ tp.u₁.val := by
-          revert hact; cases G.adjIndex v₀ tp.u₀.val <;> cases G.adjIndex v₀ tp.u₁.val <;> decide
-        rw [← hv0_same] at hcnt_G hcnt_H
-        have hi_eq := bool_eq_of_toNat_add_eq hcnt_G
-        have hpi_eq := bool_eq_of_toNat_add_eq hcnt_H
-        rw [hperm_j]
-        split <;> rcases List.mem_cons.1 hj_mem with hj0 | hj1
-        · rw [congrArg (G.adjIndex i.val) hj0, hpi_eq.2, hi_eq.1]
-        · rw [congrArg (G.adjIndex i.val) (List.mem_singleton.1 hj1), hpi_eq.2, hi_eq.2]
-        · rw [congrArg (G.adjIndex i.val) hj0, hpi_eq.1, hi_eq.1]
-        · rw [congrArg (G.adjIndex i.val) (List.mem_singleton.1 hj1), hpi_eq.1, hi_eq.2]
-    intro i j
+    have hpi : perm.getD i.val 0 = (σ₀ i).val :=
+      list_eq_of_mem_length_one ((classVerts_colorsH_length σ₀ hσ₀ _).trans h1) (hperm_mem_CH i)
+        ((classVerts_colorsH_mem_iff σ₀ hσ₀ _ _).2 ⟨i, rfl, mem_classVerts_iff.2 ⟨i.isLt, rfl⟩⟩)
+    have hcard1 : (wl1Class H.induced (H.vertexEquiv (toH (σ₀ i)))).card = 1 := by
+      rw [← hψ_apply i, wl1Class_map_iso ψ, Finset.card_map, ← (classVerts_bij_wl1Class i).2.2, h1]
+    rw [hpi, ← hσ₀ i j, Bool.eq_iff_iff,
+      ← Graph.induced_adj_vertexEquiv H (toH (σ₀ i)) (pH j),
+      ← Graph.induced_adj_vertexEquiv H (toH (σ₀ i)) (toH (σ₀ j))]
+    exact adj_iff_of_stableColoring_eq_of_card_wl1Class_eq_one hcard1
+      ((hcolH_perm_ψ j).trans (congrArg _ (hψ_apply j)))
+  have hgt_left (i j : Fin n)
+      (hug_i : isGadgetColor G n st.colorsG (st.colorsG.getD i.val 0) = true)
+      (htk_j : isTwinColor G n st.colorsG (st.colorsG.getD j.val 0) = true) :
+      H.adjIndex (perm.getD i.val 0) (perm.getD j.val 0) = G.adjIndex i.val j.val := by
+    let v₀ := (classVerts n st.colorsG (st.colorsG.getD i.val 0)).headD 0
+    obtain ⟨_, hv0_lt, hv0_col, _⟩ := gadget_heads σ₀ hσ₀ hug_i
+    generalize htk_def : st.colorsG.getD j.val 0 = tk at htk_j
+    obtain ⟨tp⟩ := exists_twinPair_of_isTwinColor σ₀ hσ₀ htk_j
+    have hj_mem : j.val = tp.u₀.val ∨ j.val = tp.u₁.val := by
+      have hm : j.val ∈ [tp.u₀.val, tp.u₁.val] := tp.hTG ▸ mem_classVerts_iff.2 ⟨j.isLt, htk_def⟩
+      simpa only [List.mem_cons, List.not_mem_nil, or_false] using hm
+    have hcnt_G := (tp.equitable_G (v₁ := i) (v₂ := ⟨v₀, hv0_lt⟩) hv0_col.symm).1
+    have hcnt_H : (H.adjIndex (perm.getD i.val 0) tp.w₀.val).toNat +
+          (H.adjIndex (perm.getD i.val 0) tp.w₁.val).toNat =
+        (G.adjIndex v₀ tp.u₀.val).toNat + (G.adjIndex v₀ tp.u₁.val).toNat := by
+      have hTH' : classVerts H.distinctVertices.length st.colorsH tk =
+          [(toH tp.w₀).val, (toH tp.w₁).val] := by
+        dsimp only [toH]
+        rw [hnH]
+        exact tp.hTH
+      have heq := (twinPair_equitable H hcolH_eq_iff (a := toH tp.w₀) (b := toH tp.w₁)
+        (v₁ := pH i) (v₂ := toH (σ₀ ⟨v₀, hv0_lt⟩))
+        (fun h => tp.hne_w (Fin.ext (congrArg (Fin.val : Fin H.distinctVertices.length → ℕ) h)))
+        hTH' ((hperm_colH i).trans (hv0_col.symm.trans (hequiv ⟨v₀, hv0_lt⟩).symm))).1
+      rw [show (pH i).val = perm.getD i.val 0 from rfl] at heq
+      rw [heq]
+      rcases tp.hor with ⟨hs0, hs1⟩ | ⟨hs0, hs1⟩
+      · rw [← hs0, ← hs1, hσ₀, hσ₀]
+      · rw [← hs0, ← hs1, hσ₀, hσ₀, Nat.add_comm]
+    have hperm_j := twinAffineCandidatePerm_getD_of_twin tp a htk_def htk_j
+    by_cases hact : (G.adjIndex v₀ tp.u₀.val != G.adjIndex v₀ tp.u₁.val) = true
+    · have htk_mem : tk ∈ twinColors G n st.colorsG :=
+        List.mem_filter.2 ⟨List.mem_range.2 (htk_def ▸ jointWL1_colorsG_lt x (n + n) j), htk_j⟩
+      have hz_w1 := (twinAffineCandidatePerm_gadget_spec hx σ₀ hσ₀ ha hug_i).2 tp htk_mem hact
+      rw [bne_eq_true_iff_toNat_add_eq_one.1 hact] at hcnt_G hcnt_H
+      have hi_opp := bool_eq_not_of_toNat_add_eq_one hcnt_G
+      have hpi_opp := bool_eq_not_of_toNat_add_eq_one hcnt_H
+      have hif (b : Bool) : H.adjIndex (perm.getD i.val 0) (if b then tp.w₁.val else tp.w₀.val) =
+          if b then H.adjIndex (perm.getD i.val 0) tp.w₁.val
+          else !H.adjIndex (perm.getD i.val 0) tp.w₁.val := Bool.casesOn b hpi_opp rfl
+      rw [hperm_j, hif, hz_w1]
+      rcases hj_mem with hj0 | hj1
+      · rw [hj0, decide_eq_true rfl, hi_opp]
+        cases a.getD tp.u₀.val false <;> cases G.adjIndex i.val tp.u₁.val <;> rfl
+      · rw [hj1, decide_eq_false (Fin.val_ne_of_ne tp.hne_u.symm)]
+        cases a.getD tp.u₀.val false <;> cases G.adjIndex i.val tp.u₁.val <;> rfl
+    · have hv0_same : G.adjIndex v₀ tp.u₀.val = G.adjIndex v₀ tp.u₁.val := by
+        revert hact
+        cases G.adjIndex v₀ tp.u₀.val <;> cases G.adjIndex v₀ tp.u₁.val <;> decide
+      rw [← hv0_same] at hcnt_G hcnt_H
+      have hi_eq := bool_eq_of_toNat_add_eq hcnt_G
+      have hpi_eq := bool_eq_of_toNat_add_eq hcnt_H
+      have hif (b : Bool) : H.adjIndex (perm.getD i.val 0) (if b then tp.w₁.val else tp.w₀.val) =
+          G.adjIndex v₀ tp.u₀.val := Bool.casesOn b hpi_eq.1 hpi_eq.2
+      rw [hperm_j, hif]
+      rcases hj_mem with hj0 | hj1
+      · rw [hj0, hi_eq.1]
+      · rw [hj1, hi_eq.2]
+  have hadj_pair (i j : Fin n) :
+      H.adjIndex (perm.getD i.val 0) (perm.getD j.val 0) = G.adjIndex i.val j.val := by
     by_cases hs_i : (classVerts n st.colorsG (st.colorsG.getD i.val 0)).length = 1
     · exact hsingle_left i j hs_i
     · by_cases hs_j : (classVerts n st.colorsG (st.colorsG.getD j.val 0)).length = 1
-      · rw [adjIndex_comm H, adjIndex_comm G]; exact hsingle_left j i hs_j
+      · rw [adjIndex_comm H, adjIndex_comm G]
+        exact hsingle_left j i hs_j
       · by_cases ht_i : isTwinColor G n st.colorsG (st.colorsG.getD i.val 0) = true
         · by_cases ht_j : isTwinColor G n st.colorsG (st.colorsG.getD j.val 0) = true
           · by_cases hsame : st.colorsG.getD i.val 0 = st.colorsG.getD j.val 0
             · by_cases hij : i = j
-              · subst hij; rw [adjIndex_self, adjIndex_self]
-              · have hp_ne : perm.getD i.val 0 ≠ perm.getD j.val 0 :=
-                  fun h => hij (hperm_inj i j h)
-                have tp := htwin_pair ht_i
-                have hG_true := adjIndex_eq_true_of_pair_mem G tp.hadjG
-                  (by rw [← tp.hTG]; exact mem_classVerts_iff.2 ⟨i.isLt, rfl⟩)
-                  (by rw [← tp.hTG]; exact mem_classVerts_iff.2 ⟨j.isLt, hsame.symm⟩)
-                  (Fin.val_ne_of_ne hij)
-                have hH_true := adjIndex_eq_true_of_pair_mem H tp.hadjH
-                  (by rw [← tp.hTH]; exact hperm_mem_CH i)
-                  (by rw [← tp.hTH, hsame]; exact hperm_mem_CH j) hp_ne
-                rw [hG_true, hH_true]
-            · have hGf := adjIndex_eq_false_of_not_adj G (a := i) (b := j) fun hadj =>
-                hsame ((jointWL1Final_colorsG_eq_iff x i j).2
-                  (hx.twin_adj_same_class _ _ ((htwin_iff i).1 ht_i) ((htwin_iff j).1 ht_j) hadj))
-              have ht_H : ∀ k : Fin n,
-                  isTwinColor G n st.colorsG (st.colorsG.getD k.val 0) = true →
-                  IsWL1Twin H.induced (H.vertexEquiv (pH k)) := fun k htk =>
-                (isWL1Twin_of_stableColoring_eq (hcolH_perm_ψ k)).2
-                  ((isWL1Twin_map_iff ψ (G.vertexEquiv k)).2 ((htwin_iff k).1 htk))
-              have hHf := adjIndex_eq_false_of_not_adj H (a := pH i) (b := pH j) fun hadj =>
-                hsame (by
-                  have hcol_same :=
-                    hH_resolved.twin_adj_same_class _ _ (ht_H i ht_i) (ht_H j ht_j) hadj
-                  have hcH := (hcolH_eq_iff (pH i) (pH j)).2 hcol_same
-                  rwa [hperm_colH i, hperm_colH j] at hcH)
-              rw [hGf, hHf]
+              · rw [hij, adjIndex_self, adjIndex_self]
+              · obtain ⟨tp⟩ := exists_twinPair_of_isTwinColor σ₀ hσ₀ ht_i
+                rw [adjIndex_eq_true_of_pair_mem G tp.hadjG
+                      (tp.hTG ▸ mem_classVerts_iff.2 ⟨i.isLt, rfl⟩)
+                      (tp.hTG ▸ mem_classVerts_iff.2 ⟨j.isLt, hsame.symm⟩)
+                      (Fin.val_ne_of_ne hij),
+                    adjIndex_eq_true_of_pair_mem H tp.hadjH (tp.hTH ▸ hperm_mem_CH i)
+                      (tp.hTH ▸ hsame ▸ hperm_mem_CH j) (fun h => hij (hperm_inj h))]
+            · rw [adjIndex_eq_false_of_not_adj G (a := i) (b := j) fun hadj =>
+                    hsame ((jointWL1Final_colorsG_eq_iff x i j).2 (hx.twin_adj_same_class _ _
+                      ((isTwinColor_iff x i).1 ht_i) ((isTwinColor_iff x j).1 ht_j) hadj)),
+                  adjIndex_eq_false_of_not_adj H (a := pH i) (b := pH j) fun hadj => hsame (by
+                    have hcH := (hcolH_eq_iff (pH i) (pH j)).2 (hH_resolved.twin_adj_same_class _ _
+                      (hpred_H isWL1Twin_of_stableColoring_eq i
+                        ((isWL1Twin_map_iff ψ _).2 ((isTwinColor_iff x i).1 ht_i)))
+                      (hpred_H isWL1Twin_of_stableColoring_eq j
+                        ((isWL1Twin_map_iff ψ _).2 ((isTwinColor_iff x j).1 ht_j))) hadj)
+                    rwa [hperm_colH i, hperm_colH j] at hcH)]
           · rw [adjIndex_comm H, adjIndex_comm G]
             exact hgt_left j i (isGadgetColor_of_len_ne_one_of_not_twin G j.isLt hs_j ht_j) ht_i
         · have hug_i := isGadgetColor_of_len_ne_one_of_not_twin G i.isLt hs_i ht_i
           by_cases ht_j : isTwinColor G n st.colorsG (st.colorsG.getD j.val 0) = true
           · exact hgt_left i j hug_i ht_j
           · have hug_j := isGadgetColor_of_len_ne_one_of_not_twin G j.isLt hs_j ht_j
-            have hGf := adjIndex_eq_false_of_not_adj G (a := i) (b := j)
-              (hx.gadget_indep _ _ ((hgadget_iff i).1 hug_i) ((hgadget_iff j).1 hug_j))
-            have hg_H : ∀ k : Fin n,
-                isGadgetColor G n st.colorsG (st.colorsG.getD k.val 0) = true →
-                IsWL1Gadget H.induced (H.vertexEquiv (pH k)) := fun k hug =>
-              (isWL1Gadget_of_stableColoring_eq (hcolH_perm_ψ k)).2
-                ((isWL1Gadget_map_iff ψ (G.vertexEquiv k)).2 ((hgadget_iff k).1 hug))
-            have hHf := adjIndex_eq_false_of_not_adj H (a := pH i) (b := pH j)
-              (hH_resolved.gadget_indep _ _ (hg_H i hug_i) (hg_H j hug_j))
-            rw [hGf, hHf]
+            rw [adjIndex_eq_false_of_not_adj G (a := i) (b := j)
+                  (hx.gadget_indep _ _ ((isGadgetColor_iff x i).1 hug_i)
+                    ((isGadgetColor_iff x j).1 hug_j)),
+                adjIndex_eq_false_of_not_adj H (a := pH i) (b := pH j)
+                  (hH_resolved.gadget_indep _ _
+                    (hpred_H isWL1Gadget_of_stableColoring_eq i
+                      ((isWL1Gadget_map_iff ψ _).2 ((isGadgetColor_iff x i).1 hug_i)))
+                    (hpred_H isWL1Gadget_of_stableColoring_eq j
+                      ((isWL1Gadget_map_iff ψ _).2 ((isGadgetColor_iff x j).1 hug_j))))]
+  have hperm_len : perm.length = n := by simp [perm, twinAffineCandidatePerm, G, n]
   change verifyPermIdx G H perm = true
   simp only [verifyPermIdx, hnH, hperm_len, Bool.and_eq_true, List.all_eq_true, List.mem_range,
     Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq]
-  refine ⟨⟨⟨rfl, rfl⟩, fun i hi => ⟨hperm_lt ⟨i, hi⟩, fun j hj => ?_⟩⟩,
+  refine ⟨⟨⟨rfl, rfl⟩, fun i hi => ⟨hperm_lt ⟨i, hi⟩, fun j hj =>
+    if hij : i = j then Or.inl hij
+    else Or.inr fun heq => hij (congrArg Fin.val (hperm_inj (a₁ := ⟨i, hi⟩) (a₂ := ⟨j, hj⟩) heq))⟩⟩,
     fun i hi j hj => hadj_pair ⟨i, hi⟩ ⟨j, hj⟩⟩
-  by_cases hij : i = j
-  · exact Or.inl hij
-  · exact Or.inr fun heq => hij (congrArg Fin.val (hperm_inj ⟨i, hi⟩ ⟨j, hj⟩ heq))
-
-/-- Any solver returning a width-correct solution on satisfiable well-formed systems
-can drive the decoder. The final check rejects non-isomorphic inputs independently of
-what the solver returns on unsatisfiable systems. -/
-theorem twinAffine_verify_iff_of_solver (solve : Input → List Bool)
-    (hsolve : ∀ q : Input, Width q.width q.rows → Satisfiable q.width q.rows →
-      (solve q).length = q.width ∧ Holds q.rows (solve q))
-    {x : GraphIsomorphismInstance} (hx : TwinAffineResolvedGI x) :
-    verifyPermIdx x.first x.second (twinAffineCandidatePerm x (solve (twinAffineSystem x))) =
-      true ↔ x ∈ GraphIsomorphism := by
-  refine ⟨verifyPermIdx_sound, fun hiso => ?_⟩
-  obtain ⟨hsat, hverify⟩ := twinAffineSystem_satisfiable_and_verify hx hiso
-  obtain ⟨hlen, hholds⟩ := hsolve _ (width_twinAffineSystem x) hsat
-  exact hverify _ hlen hholds
 
 /-- **Exact completeness on `TwinAffineResolvedGI`:** whenever `x` is twin-affine resolved,
 `twinAffineGIDecide x = true` iff `x ∈ GraphIsomorphism`. -/
 theorem twinAffineGIDecide_eq_true_iff_of_twinAffineResolved
     {x : GraphIsomorphismInstance} (hx : TwinAffineResolvedGI x) :
     twinAffineGIDecide x = true ↔ x ∈ GraphIsomorphism := by
-  rw [twinAffineGIDecide, Bool.and_eq_true,
-    twinAffine_verify_iff_of_solver solveBits (fun _ => solveBits_spec) hx]
-  refine ⟨And.right, fun hiso => ⟨?_, hiso⟩⟩
-  exact (XORSAT.Dense.decide_eq_true_iff _).2 ⟨width_twinAffineSystem x,
-    (twinAffineSystem_satisfiable_and_verify hx hiso).1⟩
+  refine ⟨twinAffineGIDecide_sound, fun hiso => ?_⟩
+  have hsat := satisfiable_twinAffineSystem hiso
+  rw [twinAffineGIDecide, Bool.and_eq_true]
+  exact ⟨(XORSAT.Dense.decide_eq_true_iff _).2 ⟨width_twinAffineSystem x, hsat⟩,
+    verifyPermIdx_twinAffineCandidatePerm hx hiso
+      (solveBits_spec (width_twinAffineSystem x) hsat).2⟩
 
 /-- Canonical `Cslib.Complexity.Graph` serialization of a finite `SimpleGraph V` along an
 enumeration `e : Fin n ≃ V`. -/
