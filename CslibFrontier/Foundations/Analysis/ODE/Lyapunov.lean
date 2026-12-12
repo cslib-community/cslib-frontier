@@ -212,7 +212,7 @@ theorem IsIntegralCurveOn.eqOn_Icc_of_locallyLipschitzOn {v : E → E} {x y : �
   refine IsClosed.Icc_subset_of_forall_mem_nhdsGT_of_Icc_subset (s := {t | x t = y t}) ?_ h0 ?_
   · have heq : {t | x t = y t} ∩ Icc a b = Icc a b ∩ (fun t => ‖x t - y t‖) ⁻¹' {0} := by
       ext t
-      simp only [mem_inter_iff, mem_setOf_eq, mem_preimage, mem_singleton_iff, norm_eq_zero,
+      simp only [mem_inter_iff, mem_ofPred_eq, mem_preimage, mem_singleton_iff, norm_eq_zero,
         sub_eq_zero, and_comm]
     rw [heq]
     exact (hx.continuousOn.fun_sub hy.continuousOn).norm.preimage_isClosed_of_isClosed
@@ -224,7 +224,7 @@ theorem IsIntegralCurveOn.eqOn_Icc_of_locallyLipschitzOn {v : E → E} {x y : �
     have hx_nhd : ∀ᶠ s in 𝓝[Icc a b] t₁, x s ∈ closedBall (x t₁) r :=
       (hx.continuousWithinAt ht₁_mem).tendsto (closedBall_mem_nhds _ hr)
     have hy_nhd : ∀ᶠ s in 𝓝[Icc a b] t₁, y s ∈ closedBall (x t₁) r := by
-      rw [← hxy₁]
+      rw [hxy₁]
       exact (hy.continuousWithinAt ht₁_mem).tendsto (closedBall_mem_nhds _ hr)
     obtain ⟨δ, hδ, hδ_sub⟩ := Metric.mem_nhdsWithin_iff.1 (inter_mem hx_nhd hy_nhd)
     set t₂ : ℝ := min b (t₁ + δ / 2)

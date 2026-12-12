@@ -712,7 +712,7 @@ theorem concaveOn_cobbDouglasUtility {α : G → ℝ}
       exact prod_pos fun g _ => Real.rpow_pos_of_pos (hw_pos g) (α g)
     have hle_div : ∀ {z : G → ℝ}, (∀ g, 0 ≤ z g) →
         cobbDouglasUtility α z / cobbDouglasUtility α w ≤ ∑ g : G, α g * (z g / w g) :=
-      fun hz => by
+      fun {z} hz => by
         have hgm := Real.geom_mean_le_arith_mean_weighted univ α (fun g => z g / w g)
           (fun g _ => (hα_pos g).le) hα_sum fun g _ => div_nonneg (hz g) (hw_pos g).le
         have hprod : ∏ g : G, (z g / w g) ^ α g =

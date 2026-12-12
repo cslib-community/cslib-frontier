@@ -526,7 +526,7 @@ theorem forall_mul_le_of_isIntegralCurveOn_isWeakGrossSubstitutes {Z : (G → �
     · have heq_set : {τ | ∀ k : G, m₀ ≤ f k τ} ∩ Icc a t =
           Icc a t ∩ ⋂ k : G, (Icc a t ∩ (f k) ⁻¹' Ici m₀) := by
         ext τ
-        simp only [mem_inter_iff, mem_setOf_eq, mem_iInter, mem_preimage, mem_Ici]
+        simp only [mem_inter_iff, mem_ofPred_eq, mem_iInter, mem_preimage, mem_Ici]
         exact ⟨fun ⟨h1, h2⟩ => ⟨h2, fun k => ⟨h2, h1 k⟩⟩,
           fun ⟨h2, h1⟩ => ⟨fun k => (h1 k).2, h2⟩⟩
       rw [heq_set]
