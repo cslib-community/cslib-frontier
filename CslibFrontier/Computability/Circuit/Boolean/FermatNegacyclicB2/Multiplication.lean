@@ -359,7 +359,8 @@ private theorem synthesis_b2_fermatMul (N : ℕ) :
 /-- Non-uniform existential `B₂` self-similar recursive Schönhage–Strassen gate-size bound (via
 `Synthesis`) for multiplying arbitrary `(2 ^ N + 1)`-bit inputs in `ZMod (2 ^ (2 ^ N) + 1)` in at
 most `ssFermatGates N + 16 * 2 ^ N + 20` gates (canonicalizing both inputs via
-`synthesis_b2_fermatCanonRed` before applying the internal recursive Fermat multiplication lemma). -/
+`synthesis_b2_fermatCanonRed` before applying the internal recursive Fermat multiplication
+bound). -/
 theorem exists_b2Circuit_fermatMul (N : ℕ) :
     ∃ c : Circuit (fullSignature 2 Bool) ((2 ^ N + 1) + (2 ^ N + 1)) (2 ^ N + 1),
       c.Computes B2Interp
