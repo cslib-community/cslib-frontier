@@ -13893,6 +13893,7 @@ public import CslibFrontier.Computability.Distributed.FailureDetectors.AsyncRoun
 public import CslibFrontier.Languages.Probabilistic.Vector.Perm
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Progress.Basic
 public import CslibFrontier.Computability.Complexity.Parameterized.Hardness
+public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.RomExtract
 public import CslibFrontier.Computability.Complexity.Classes.Padding
 public import CslibFrontier.Computability.Automata.MPDA.PhaseSeparation
 public import CslibFrontier.Foundations.Data.Matrix.ResidueAggregation
