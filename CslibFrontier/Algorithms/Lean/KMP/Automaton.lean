@@ -20,8 +20,7 @@ pattern `p : List α` over any alphabet with decidable equality (`[CrochemoreHan
 `[CLRS2009]`, Section 32.3), built directly on Mathlib's `DFA` and Frontier's KMP failure function
 (`CslibFrontier.Algorithms.Lean.KMP.Basic`).
 
-States are matched prefix lengths `Fin (p.length + 1)`. Transitions reuse `KMP.nextLen` and
-`KMP.borderLen` (with full-match state `p.length` falling back through `borderLen p p.length`),
+States are matched prefix lengths `Fin (p.length + 1)`. Transitions wrap `KMP.dfaStep`,
 maintaining the exact suffix-function invariant
 `((stringMatchingDFA p).eval w).val = maxPrefixSuffixUpTo p w p.length`.
 
@@ -81,18 +80,11 @@ theorem mem_suffixMatchLang {p w : List α} : w ∈ suffixMatchLang p ↔ p <:+ 
 
 variable [DecidableEq α]
 
-/-- Transition function of the string-matching automaton on states `Fin (p.length + 1)`.
-At `q < p.length`, delegates directly to `nextLen p q c`; at the full-match state `p.length`
-(when `p ≠ []`), falls back along `borderLen p p.length` before advancing. -/
+/-- Transition function of the string-matching automaton on states `Fin (p.length + 1)`,
+wrapping `KMP.dfaStep`. -/
 @[expose] def stringMatchingStep (p : List α) (q : Fin (p.length + 1)) (c : α) :
     Fin (p.length + 1) :=
-  if q.val < p.length then
-    ⟨nextLen p q.val c, Nat.lt_succ_of_le (nextLen_le_length p q.val c)⟩
-  else if p.length = 0 then
-    ⟨0, Nat.zero_lt_succ _⟩
-  else
-    ⟨nextLen p (borderLen p p.length) c,
-      Nat.lt_succ_of_le (nextLen_le_length p (borderLen p p.length) c)⟩
+  ⟨dfaStep p q.val c, Nat.lt_succ_of_le (dfaStep_le_length p q.val c)⟩
 
 /-- The minimal `(|p| + 1)`-state deterministic string-matching automaton for `p`
 (`[CrochemoreHancart1997]`, §6; `[CLRS2009]`, Section 32.3). -/
@@ -109,56 +101,24 @@ theorem eval_stringMatchingDFA_val (p w : List α) :
   induction w using List.reverseRecOn with
   | nil =>
     change 0 = maxPrefixSuffixUpTo p [] p.length
-    rw [eq_maxPrefixSuffixUpTo_iff]
-    refine ⟨Nat.zero_le _, Nat.zero_le _, List.nil_suffix, fun k hlt _ hkp hsuf => ?_⟩
-    have := hsuf.length_le
-    rw [List.length_take_of_le hkp, List.length_nil] at this
-    omega
+    simp only [maxPrefixSuffixUpTo_nil]
   | append_singleton t c ih =>
     rw [DFA.eval_append_singleton]
-    change (stringMatchingStep p ((stringMatchingDFA p).eval t) c).val = _
-    unfold stringMatchingStep
-    by_cases hp0 : p.length = 0
-    · simp only [hp0, Nat.not_lt_zero, ↓reduceIte]
-      exact (Nat.eq_zero_of_le_zero (maxPrefixSuffixUpTo_le_bound p (t ++ [c]) 0)).symm
-    · have hp : 0 < p.length := Nat.pos_of_ne_zero hp0
-      have hstep := maxPrefixSuffixUpTo_append_singleton p t c (B := p.length - 1) (by omega)
-      rw [Nat.sub_add_cancel hp] at hstep
-      rw [hstep]
-      by_cases hlt : ((stringMatchingDFA p).eval t).val < p.length
-      · simp only [hlt, ↓reduceIte]
-        rw [ih] at hlt ⊢
-        rw [maxPrefixSuffixUpTo_pred_of_lt_length hlt]
-      · simp only [hlt, hp0, ↓reduceIte]
-        rw [ih] at hlt
-        have heq : maxPrefixSuffixUpTo p t p.length = p.length :=
-          le_antisymm (maxPrefixSuffixUpTo_le_length p t p.length) (not_lt.mp hlt)
-        rw [maxPrefixSuffixUpTo_pred_of_eq_length hp heq]
+    change dfaStep p ((stringMatchingDFA p).eval t).val c = _
+    rw [ih, dfaStep_maxPrefixSuffixUpTo]
 
 /-- Reading the length-`q` prefix `p.take q` brings `stringMatchingDFA p` to state `q`. -/
 theorem eval_stringMatchingDFA_take (p : List α) (q : Fin (p.length + 1)) :
-    (stringMatchingDFA p).eval (p.take q.val) = q := by
-  apply Fin.ext
-  rw [eval_stringMatchingDFA_val]
-  have hq : q.val ≤ p.length := Nat.le_of_lt_succ q.isLt
-  symm
-  exact eq_maxPrefixSuffixUpTo_iff.mpr ⟨hq, hq, List.suffix_rfl, fun k hlt _ hkp hsuf => by
-    have := hsuf.length_le
-    rw [List.length_take_of_le hkp, List.length_take_of_le hq] at this
-    omega⟩
+    (stringMatchingDFA p).eval (p.take q.val) = q :=
+  Fin.ext <| (eval_stringMatchingDFA_val p (p.take q.val)).trans
+    (maxPrefixSuffixUpTo_take_self p (Nat.le_of_lt_succ q.isLt) (Nat.le_of_lt_succ q.isLt))
 
 /-- Exact acceptance specification: `stringMatchingDFA p` accepts `w` iff `p` is a suffix of `w`. -/
 theorem mem_accepts_stringMatchingDFA_iff (p w : List α) :
     w ∈ (stringMatchingDFA p).accepts ↔ p <:+ w := by
   rw [DFA.mem_accepts, stringMatchingDFA, Set.mem_singleton_iff, Fin.ext_iff]
   change ((stringMatchingDFA p).eval w).val = p.length ↔ p <:+ w
-  rw [eval_stringMatchingDFA_val]
-  constructor
-  · intro h
-    simpa only [h, List.take_length] using take_maxPrefixSuffixUpTo_isSuffix p w p.length
-  · intro hsuf
-    exact le_antisymm (maxPrefixSuffixUpTo_le_length p w p.length)
-      (le_maxPrefixSuffixUpTo le_rfl le_rfl (by simpa only [List.take_length] using hsuf))
+  rw [eval_stringMatchingDFA_val, maxPrefixSuffixUpTo_eq_length_iff]
 
 /-- Language recognition: `(stringMatchingDFA p).accepts = suffixMatchLang p`. -/
 theorem accepts_stringMatchingDFA (p : List α) :

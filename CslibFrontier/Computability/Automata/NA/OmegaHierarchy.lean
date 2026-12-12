@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Ring.Parity
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Computability.Automata.NA.Map
 
 /-!
 # Nondeterministic ω-Automata Acceptance Hierarchy, Co-Büchi Separation, and Lasso Emptiness
@@ -66,7 +67,7 @@ theorem frequently_mem_iff_infOcc_inter {State : Type*} [Finite State]
   exact ⟨fun ⟨q, hqF, hqinf⟩ => ⟨q, hqinf, hqF⟩, fun ⟨q, hqinf, hqF⟩ => ⟨q, hqF, hqinf⟩⟩
 
 /-- Eventually every position of an ω-sequence over a finite type belongs to its infinity set. -/
-private theorem eventually_mem_infOcc {State : Type*} [Finite State] (ss : ωSequence State) :
+theorem eventually_mem_infOcc {State : Type*} [Finite State] (ss : ωSequence State) :
     ∀ᶠ k in atTop, ss k ∈ ss.infOcc := by
   by_contra h
   rw [Filter.not_eventually] at h
@@ -888,7 +889,13 @@ namespace Cslib.ωLanguage
 
 open ωSequence Automata ωAcceptor
 
-/-! ### Part 4: Nondeterministic ω-automata equivalence and co-Büchi separation -/
+/-! ### Part 4: Nondeterministic ω-automata equivalence, projection, and co-Büchi separation -/
+
+/-- Closure of ω-regular languages under letter-map images (projection) [Thomas1997]. -/
+theorem IsRegular.map {Symbol Symbol' : Type*} (f : Symbol → Symbol') {p : ωLanguage Symbol}
+    (h : p.IsRegular) : (p.map f).IsRegular := by
+  obtain ⟨State, hfin, nba, rfl⟩ := h
+  exact ⟨State, hfin, nba.map f, nba.map_language_eq f⟩
 
 /-- An ω-language is ω-regular iff it is accepted by a finite-state generalized Büchi automaton
 [Thomas1990]. -/

@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Computability.Kolmogorov.Incompressibility
 public import CslibFrontier.Computability.Kolmogorov.SingleTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
+import CslibFrontier.Foundations.Data.BitString.List.Binary.Bits
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Log
 
@@ -108,6 +111,9 @@ time-bounded Kolmogorov complexity `Cslib.Kolmogorov.levinKt` (`Kt`).
 * `Cslib.Kolmogorov.DescriptionMethod.iInf_etimeBoundedComplexity_add_le_natCast_iff`: the
   witness characterization of $\inf_s \bigl(C_M^s(x) + w(s)\bigr) \le k$ for any description
   method and weight, shared by `levinKt` and its conditional analogue.
+* `Cslib.Kolmogorov.exists_timeBoundedAt_le_of_computableInO_pad`: padded polynomial-time
+  computation yields an explicit `timeBoundedAt` upper bound.
+* `Cslib.Kolmogorov.exists_timeBoundedAt_take_le`: prefix-take upper bound for `timeBoundedAt`.
 
 ## References
 
@@ -770,5 +776,95 @@ theorem clog_two_length_le_levinKt (x : List Bool) : (Nat.clog 2 x.length : ℕ�
   rw [← natCast_levinKtNat, ENat.natCast_le_natCast]
   exact (Nat.clog_mono_right 2 (DescriptionMethod.length_le_of_mem_universalTMRunFor hp)).trans
     ((Nat.le_add_left _ _).trans h)
+
+/-- Padded polynomial-time computation `f (a, 2 ^ ν a)` yields an explicit `timeBoundedAt` upper
+bound with universal-TM simulation overhead. -/
+theorem exists_timeBoundedAt_le_of_computableInO_pad {α : Type} {encIn : α ↪ List Bool}
+    {f : α × ℕ → List Bool} {ν : α → ℕ}
+    (hf : ComputableInPolyTime f (encProd encIn encUnary) encBits)
+    (hν : ComputableInPolyTime ν encIn encUnary) :
+    ∃ (C D c : ℕ), 1 ≤ C ∧ 1 ≤ D ∧
+      ∀ a : α,
+        timeBoundedAt (C * (2 ^ ν a) ^ D * ((encIn a).length + 1) ^ D) (f (a, 2 ^ ν a)) ≤
+          ((encIn a).length + c : ℕ) := by
+  obtain ⟨C, D, c₀, ⟨k, State, _, tm, htm⟩, _⟩ := hf.exists_computableInO_pad hν
+  obtain ⟨c_sim, hsim⟩ := exists_etimeBoundedComplexity_universalTM_le_ofMultiTapeTM tm
+  refine ⟨max (c₀ * C + c₀) 1, max D 1, c_sim, le_max_right _ _, le_max_right _ _, fun a => ?_⟩
+  have hcomp := htm a
+  have htm_le :
+      (ofMultiTapeTM tm).etimeBoundedComplexity
+          (c₀ * (C * 2 ^ (D * ν a) * ((encIn a).length + 1) ^ D + 1)) (f (a, 2 ^ ν a)) ≤
+        ((encIn a).length : ℕ∞) :=
+    etimeBoundedComplexity_ofMultiTapeTM_le hcomp.2.1 hcomp.1
+  have hT_le :
+      c₀ * (C * 2 ^ (D * ν a) * ((encIn a).length + 1) ^ D + 1) ≤
+        max (c₀ * C + c₀) 1 * (2 ^ ν a) ^ max D 1 * ((encIn a).length + 1) ^ max D 1 := by
+    set P := (2 ^ ν a) ^ max D 1 * ((encIn a).length + 1) ^ max D 1
+    have hP1 : 1 ≤ P :=
+      Nat.mul_pos (Nat.pow_pos Nat.one_le_two_pow) (Nat.pow_pos (Nat.succ_pos _))
+    have hprod : 2 ^ (D * ν a) * ((encIn a).length + 1) ^ D ≤ P := by
+      rw [Nat.mul_comm D (ν a), pow_mul]
+      exact Nat.mul_le_mul (Nat.pow_le_pow_right Nat.one_le_two_pow (le_max_left _ _))
+        (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left _ _))
+    calc c₀ * (C * 2 ^ (D * ν a) * ((encIn a).length + 1) ^ D + 1)
+        ≤ c₀ * (C * P + P) := by rw [mul_assoc C]; gcongr
+      _ = (c₀ * C + c₀) * P := by ring
+      _ ≤ max (c₀ * C + c₀) 1 * (2 ^ ν a) ^ max D 1 * ((encIn a).length + 1) ^ max D 1 := by
+          rw [mul_assoc]; gcongr; exact le_max_left _ _
+  calc timeBoundedAt _ (f (a, 2 ^ ν a))
+      ≤ timeBoundedAt _ (f (a, 2 ^ ν a)) := timeBoundedAt_anti hT_le
+    _ ≤ (ofMultiTapeTM tm).etimeBoundedComplexity _ (f (a, 2 ^ ν a)) + c_sim := hsim _ _
+    _ ≤ ((encIn a).length : ℕ∞) + c_sim := add_le_add_left htm_le _
+    _ = ((encIn a).length + c_sim : ℕ) := by rw [Nat.cast_add]
+
+/-- Prefix compression for `timeBoundedAt`: taking the first `n` bits of a string `y` with
+`timeBoundedAt t_y y ≤ B` increases description length by `2 * n.size + 2 * ⌈log₂ (t_y + 1)⌉ + c`
+in time polynomial in `(2 ^ max n.size ⌈log₂ (t_y + 1)⌉, n.size + ⌈log₂ (t_y + 1)⌉ + B)`. -/
+theorem exists_timeBoundedAt_take_le :
+    ∃ (C_take D_take c_take : ℕ), 1 ≤ C_take ∧ 1 ≤ D_take ∧
+      ∀ {y : List Bool} {n t_y B : ℕ},
+        timeBoundedAt t_y y ≤ B →
+        let k_ty := Nat.clog 2 (t_y + 1)
+        let t_take := C_take * (2 ^ max n.size k_ty) ^ D_take *
+          (2 * n.size + 2 * k_ty + B + 4) ^ D_take
+        timeBoundedAt t_take (y.take n) ≤ (2 * n.size + 2 * k_ty + B + c_take : ℕ) := by
+  let encArg : (ℕ × ℕ × List Bool) ↪ List Bool := encProd encNat (encProd encUnary encBits)
+  have hbits : ComputableInPolyTime Nat.bits encNat encBits :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  have hf : ComputableInPolyTime
+      (fun q : (ℕ × ℕ × List Bool) × ℕ =>
+        ((universalTMRunFor q.1.2.2 q.2).getD []).take
+          (Cslib.BitString.boundedBinaryValue q.2 q.1.1.bits.reverse))
+      (encProd encArg encUnary) encBits := by
+    polytime
+  have hν : ComputableInPolyTime (fun a : ℕ × ℕ × List Bool => max a.1.bits.length a.2.1)
+      encArg encUnary := by
+    polytime
+  obtain ⟨C, D, c_sim, hC, hD, hpad⟩ := exists_timeBoundedAt_le_of_computableInO_pad hf hν
+  refine ⟨C, D, c_sim + 2, hC, hD, fun {y n t_y B} htb => ?_⟩
+  dsimp only
+  obtain ⟨p, hplen, hp⟩ := timeBoundedAt_le_natCast_iff.mp htb
+  let k_ty := Nat.clog 2 (t_y + 1)
+  have ht_le : t_y ≤ 2 ^ max n.bits.length k_ty :=
+    (le_trans (Nat.le_succ t_y) (Nat.le_pow_clog Nat.one_lt_two _)).trans
+      (Nat.pow_le_pow_right two_pos (le_max_right _ _))
+  have hrun_eq : universalTMRunFor p (2 ^ max n.bits.length k_ty) = some y :=
+    universalTMRunFor_mono p ht_le (by simpa [DescriptionMethod.universalTM_runFor] using hp)
+  let a : ℕ × ℕ × List Bool := (n, k_ty, p)
+  have ha_len : (encArg a).length ≤ 2 * n.size + 2 * k_ty + B + 2 := by
+    enc_len [encArg, a, encNat_apply, Nat.size_eq_bits_len]
+  have hT_le : C * (2 ^ max a.1.bits.length a.2.1) ^ D * ((encArg a).length + 1) ^ D ≤
+      C * (2 ^ max n.size k_ty) ^ D * (2 * n.size + 2 * k_ty + B + 4) ^ D := by
+    dsimp only [a] at ha_len ⊢
+    rw [Nat.size_eq_bits_len]
+    exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) D)
+  have h1 := (timeBoundedAt_anti hT_le).trans (hpad a)
+  rw [show ((universalTMRunFor a.2.2 (2 ^ max a.1.bits.length a.2.1)).getD []).take
+      (Cslib.BitString.boundedBinaryValue (2 ^ max a.1.bits.length a.2.1) a.1.bits.reverse) =
+      y.take n from by
+    dsimp only [a]
+    rw [hrun_eq, Option.getD_some,
+      Cslib.BitString.boundedBinaryValue_two_pow_bits_reverse (le_max_left _ _)]] at h1
+  exact h1.trans (Nat.cast_le.mpr (by omega))
 
 end Cslib.Kolmogorov

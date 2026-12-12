@@ -769,8 +769,8 @@ theorem computableInPolyTime_constJet {J ℓ : α → ℕ} {c : α → ℤ}
     ComputableInPolyTime (fun x => constJet (J x) (ℓ x) (c x))
       encIn encIntTable := by
   refine computableInPolyTime_tabulateTable hJ hℓ ?_
-  rw [show (fun p : (α × ℕ) × ℕ => if p.1.2 = 0 ∧ p.2 = 0 then c p.1.1 else 0) =
-      fun p => if (p.1.2 == 0 && p.2 == 0) then c p.1.1 else 0 by funext; simp]
+  rw [show (fun p : TableIndex α => if p.row = 0 ∧ p.col = 0 then c p.ctx else 0) =
+      fun p => if (p.row == 0 && p.col == 0) then c p.ctx else 0 by funext; simp]
   fun_prop
 
 /-- `zJet` is computable in polynomial time for unary `(J, ℓ)`. -/
@@ -779,8 +779,8 @@ theorem computableInPolyTime_zJet {J ℓ : α → ℕ}
     (hJ : ComputableInPolyTime J encIn encUnary) (hℓ : ComputableInPolyTime ℓ encIn encUnary) :
     ComputableInPolyTime (fun x => zJet (J x) (ℓ x)) encIn encIntTable := by
   refine computableInPolyTime_tabulateTable hJ hℓ ?_
-  rw [show (fun p : (α × ℕ) × ℕ => if p.1.2 = 1 ∧ p.2 = 0 then (1 : ℤ) else 0) =
-      fun p => if (p.1.2 == 1 && p.2 == 0) then 1 else 0 by funext; simp]
+  rw [show (fun p : TableIndex α => if p.row = 1 ∧ p.col = 0 then (1 : ℤ) else 0) =
+      fun p => if (p.row == 1 && p.col == 0) then 1 else 0 by funext; simp]
   fun_prop
 
 /-- `vJet` is computable in polynomial time for unary `(J, ℓ)`. -/
@@ -789,8 +789,8 @@ theorem computableInPolyTime_vJet {J ℓ : α → ℕ}
     (hJ : ComputableInPolyTime J encIn encUnary) (hℓ : ComputableInPolyTime ℓ encIn encUnary) :
     ComputableInPolyTime (fun x => vJet (J x) (ℓ x)) encIn encIntTable := by
   refine computableInPolyTime_tabulateTable hJ hℓ ?_
-  rw [show (fun p : (α × ℕ) × ℕ => if p.1.2 = 0 ∧ p.2 = 1 then (1 : ℤ) else 0) =
-      fun p => if (p.1.2 == 0 && p.2 == 1) then 1 else 0 by funext; simp]
+  rw [show (fun p : TableIndex α => if p.row = 0 ∧ p.col = 1 then (1 : ℤ) else 0) =
+      fun p => if (p.row == 0 && p.col == 1) then 1 else 0 by funext; simp]
   fun_prop
 
 /-- `addJet` is computable in polynomial time. -/
@@ -839,9 +839,9 @@ theorem computableInPolyTime_shiftZJet {J ℓ : α → ℕ} {A : α → List (Li
     ComputableInPolyTime (fun x => shiftZJet (J x) (ℓ x) (A x))
       encIn encIntTable := by
   refine computableInPolyTime_tabulateTable hJ hℓ ?_
-  rw [show (fun p : (α × ℕ) × ℕ =>
-        if p.1.2 = 0 then (0 : ℤ) else rowEntry (A p.1.1) (p.1.2 - 1) p.2) =
-      fun p => if p.1.2 == 0 then 0 else rowEntry (A p.1.1) (p.1.2 - 1) p.2 by funext; simp]
+  rw [show (fun p : TableIndex α =>
+        if p.row = 0 then (0 : ℤ) else rowEntry (A p.ctx) (p.row - 1) p.col) =
+      fun p => if p.row == 0 then 0 else rowEntry (A p.ctx) (p.row - 1) p.col by funext; simp]
   fun_prop
 
 /-- `shiftVJet` is computable in polynomial time. -/
@@ -852,9 +852,9 @@ theorem computableInPolyTime_shiftVJet {J ℓ : α → ℕ} {A : α → List (Li
     ComputableInPolyTime (fun x => shiftVJet (J x) (ℓ x) (A x))
       encIn encIntTable := by
   refine computableInPolyTime_tabulateTable hJ hℓ ?_
-  rw [show (fun p : (α × ℕ) × ℕ =>
-        if p.2 = 0 then (0 : ℤ) else rowEntry (A p.1.1) p.1.2 (p.2 - 1)) =
-      fun p => if p.2 == 0 then 0 else rowEntry (A p.1.1) p.1.2 (p.2 - 1) by funext; simp]
+  rw [show (fun p : TableIndex α =>
+        if p.col = 0 then (0 : ℤ) else rowEntry (A p.ctx) p.row (p.col - 1)) =
+      fun p => if p.col == 0 then 0 else rowEntry (A p.ctx) p.row (p.col - 1) by funext; simp]
   fun_prop
 
 /-- Computing a single truncated 2D convolution coefficient `convEntry` is polynomial-time. -/
