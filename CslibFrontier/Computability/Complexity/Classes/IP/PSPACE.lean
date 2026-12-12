@@ -636,7 +636,7 @@ stateful prover, by the run of the oracle machine `M` under the clock `fuel a`, 
 problem is exactly an instance on which the value of the programs of `fuel a` coins exceeds half the
 number of coin values: completeness `2 / 3` and the optimal prover give more than half, soundness
 `1 / 3` and the bound on all provers give less. -/
-theorem mem_iff_two_pow_lt_value {V : α → WordOracleComp Unit Bool} {A : Set α}
+theorem mem_iff_two_pow_lt_value {V : α → FunctionOracleComp Unit Bool} {A : Set α}
     {M : MultiTapePTM k Bool Control Unit} {fuel : α → ℕ}
     (hV : ∀ a (S : Type) (oracle : Unit × List Bool → StateT S PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (encBool <$> V a) s =

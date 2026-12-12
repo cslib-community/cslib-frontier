@@ -56,7 +56,7 @@ variable (F : PrimeOrderGroupFamily)
 /-- Sample a nonce, normalize it modulo the actual group order, and sign using one hash query.
 Only the first `m` reply bits are read, including for arbitrary malformed or overlong replies. -/
 noncomputable def schnorrROMSign (n : ℕ) (d : F.Desc) (m : ℕ) (sk msg : List Bool) :
-    WordOracleComp Unit (List Bool) := do
+    FunctionOracleComp Unit (List Bool) := do
   let r ← ProbOracleComp.sample (F.sampleExp n d)
   let nonce := (r % F.order d).bits
   let t := F.schnorrCommitBits (d, nonce)
@@ -66,7 +66,7 @@ noncomputable def schnorrROMSign (n : ℕ) (d : F.Desc) (m : ℕ) (sk msg : List
 /-- Decode the signature with the existing total pair decoder, hash its message/commitment point,
 and invoke the sole native verifier. Only the first `m` reply bits are read. -/
 def schnorrROMVerify (d : F.Desc) (m : ℕ) (pk msg sig : List Bool) :
-    WordOracleComp Unit Bool := do
+    FunctionOracleComp Unit Bool := do
   let tz := (Decoder.bits.pair Decoder.bits).decode sig
   let c ← List.take m <$> ProbOracleComp.query ((), encProd encBits encBits (msg, tz.1))
   return F.schnorrSigVerifyBits (d, pk, msg, tz, c)

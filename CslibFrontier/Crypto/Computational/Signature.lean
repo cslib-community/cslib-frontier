@@ -101,7 +101,7 @@ open scoped NNReal
 
 /-- An adaptive forger receives a unary security parameter and a public verification key, queries a
 signing oracle on chosen messages, and outputs a candidate `(message, signature)` pair. -/
-abbrev Forger := ℕ → List Bool → WordOracleComp Unit (List Bool × List Bool)
+abbrev Forger := ℕ → List Bool → FunctionOracleComp Unit (List Bool × List Bool)
 
 /-- Output `((msg, sig), queried)` of a forger run against a message-logging signing oracle: the
 candidate forgery `(msg, sig)` as bit words, then the list of queried messages. The forgery is
@@ -495,7 +495,7 @@ theorem OneTimeEUFCMA.of_negligible {S : SignatureScheme}
 /-- Starting from the empty query log, `oneTimeSigningOracle` records at most one queried
 message. -/
 theorem length_le_one_of_mem_support_run_oneTimeSigningOracle (S : SignatureScheme) {α : Type}
-    (n : ℕ) (sk : List Bool) (prog : WordOracleComp Unit α) {result : α}
+    (n : ℕ) (sk : List Bool) (prog : FunctionOracleComp Unit α) {result : α}
     {queried : List (List Bool)}
     (h : (result, queried) ∈ ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
@@ -514,7 +514,8 @@ theorem length_le_one_of_mem_support_run_oneTimeSigningOracle (S : SignatureSche
     exact hs
 
 private theorem run_oneTimeSigningOracle_apply_eq_zero_of_not_agree (S : SignatureScheme)
-    {α : Type} (n : ℕ) (sk : List Bool) {agree : List Bool → Prop} (prog : WordOracleComp Unit α)
+    {α : Type} (n : ℕ) (sk : List Bool) {agree : List Bool → Prop}
+    (prog : FunctionOracleComp Unit α)
     {s queried' : List (List Bool)} (hs : ¬ ∀ r ∈ s, agree r) (hq' : ∀ r ∈ queried', agree r)
     (a : α) :
     (ProbOracleComp.runWith (fun q s => ProbComp.eval (S.oneTimeSigningOracle n sk q s)) prog s)
@@ -539,7 +540,7 @@ to every outcome `(a, queried')` whose recorded query log satisfies `agree`. -/
 theorem run_oneTimeSigningOracle_apply_eq_of_agree (S : SignatureScheme) {α : Type} (n : ℕ)
     (sk₁ sk₂ : List Bool) {agree : List Bool → Prop}
     (hagree : ∀ req, agree req → S.sign sk₁ req = S.sign sk₂ req)
-    (prog : WordOracleComp Unit α) (s : List (List Bool)) (a : α)
+    (prog : FunctionOracleComp Unit α) (s : List (List Bool)) (a : α)
     (queried' : List (List Bool)) (hq' : ∀ r ∈ queried', agree r) :
     ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
@@ -598,7 +599,7 @@ message space `adm n` to the external signing oracle (truncating the reply to
 message space does not use up the one forwarded query. -/
 def oneTimeFilterHandler (adm : ℕ → List Bool → Bool) (bound : ℕ → ℕ → ℕ)
     (caller : ℕ × List Bool) (request : Unit × List Bool) :
-    StateT Bool (WordOracleComp Unit) (List Bool) :=
+    StateT Bool (FunctionOracleComp Unit) (List Bool) :=
   fun alreadyQueried =>
     if alreadyQueried then
       pure ([], true)
@@ -654,7 +655,7 @@ theorem run_limitToOneQuery_eq_oneTimeSigningOracleOn (adm : ℕ → List Bool �
     (bound : ℕ → ℕ → ℕ) (n : ℕ) (pk sk : List Bool)
     (hbound : ∀ msg sig, sig ∈ (ProbComp.eval (sign sk msg)).support →
       sig.length ≤ bound n msg.length)
-    (prog : WordOracleComp Unit (List Bool × List Bool)) :
+    (prog : FunctionOracleComp Unit (List Bool × List Bool)) :
     ProbComp.eval (Prod.map Prod.fst id <$> ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
         (signingOracleOn (adm n) sign sk))

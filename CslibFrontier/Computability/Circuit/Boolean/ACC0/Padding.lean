@@ -79,24 +79,13 @@ theorem mem_ACC0_of_polynomialPadded_mem {A : Language Bool} {k : ℕ}
   exact (delimit_append_replicate_mem_polynomialPadded_iff (by simp)).symm
 
 /-- **`NTIME (2 ^ n) ⊆ ACC⁰` implies `NEXP ⊆ ACC⁰`.** A language `L` in `NEXP` is in
-`NTIME (2 ^ (n ^ (k + 1)))` for some `k`; its padded language with exponent `k + 2` is in
+`NTIME (2 ^ (n ^ k))` for some `k`; its padded language with exponent `k + 1` is in
 `NTIME (2 ^ n)` (`polynomialPadded_mem_NTIME_two_pow`), hence in `ACC⁰`, and so is `L`
 (`mem_ACC0_of_polynomialPadded_mem`). -/
 theorem NEXP_subset_ACC0_of_NTIME_two_pow_subset_ACC0
     (h : ∀ L : Language Bool, (L : Set (List Bool)) ∈ NTIME encBits (fun n => 2 ^ n) → L ∈ ACC0) :
-    ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ ACC0 := by
-  intro L hL
-  obtain ⟨k, hk⟩ := mem_NEXP_iff.1 hL
-  have hk' : (L : Set (List Bool)) ∈ NTIME encBits (fun n => 2 ^ n ^ (k + 1)) :=
-    NTIME_mono_of_le_mul_add (C := 2) (fun n => by
-      rcases Nat.eq_zero_or_pos n with rfl | hn
-      · have : 2 ^ 0 ^ k ≤ 2 := by
-          rcases Nat.eq_zero_or_pos k with rfl | hk0 <;> simp [*]
-        omega
-      · have : 2 ^ n ^ k ≤ 2 ^ n ^ (k + 1) :=
-          Nat.pow_le_pow_right (by norm_num) (Nat.pow_le_pow_right hn (by omega))
-        omega) hk
-  exact mem_ACC0_of_polynomialPadded_mem
-    (h _ (polynomialPadded_mem_NTIME_two_pow (by omega) hk'))
+    ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ ACC0 := fun _ hL =>
+  let ⟨_, hk⟩ := mem_NEXP_iff.1 hL
+  mem_ACC0_of_polynomialPadded_mem (h _ (polynomialPadded_mem_NTIME_two_pow hk))
 
 end Cslib.Circuits.Boolean

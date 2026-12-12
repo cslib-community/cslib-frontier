@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.KneserTucker
 public import CslibFrontier.Logics.Propositional.Pigeonhole
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Nat.Choose.Basic
+public import Mathlib.Data.Finset.Sort
+import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 
 /-!
 # Graph and Kneser graph coloring CNF formulas
@@ -40,9 +39,14 @@ variables `{S : Finset (Fin n) // S.card = k} × Fin c`.
   ([Lovasz1978]; [Matousek2004]).
 * `Cslib.Logic.PL.CNF.not_satisfiable_kneserColoringCNF`: `kneserColoringCNF n k (n - 2 * k + 1)`
   is unsatisfiable when `1 ≤ k` and `2 * k ≤ n`.
+* `Cslib.Logic.PL.CNF.graphColoringCNF_length`,
+  `Cslib.Logic.PL.CNF.nodup_graphColoringCNF_iff`: exact clause count
+  `Fintype.card V + c * G.edgeFinset.card` and duplicate-freedom characterization (`1 ≤ c` or
+  `Fintype.card V ≤ 1`) for `graphColoringCNF G c`.
 * `Cslib.Logic.PL.CNF.kneserColoringCNF_length`,
-  `Cslib.Logic.PL.CNF.length_le_of_mem_kneserColoringCNF`: exact clause count
-  `n.choose k + c * (n.choose k * (n - k).choose k / 2)` and clause-width bound `max c 2`.
+  `Cslib.Logic.PL.CNF.length_le_of_mem_kneserColoringCNF`: for `1 ≤ k`, exact clause count
+  `n.choose k + c * (n.choose k * (n - k).choose k / 2)` (with even numerator `2 * |E(KG(n, k))|`)
+  and clause-width bound `max c 2`.
 * `Cslib.Logic.PL.CNF.relabel_pigeonhole_eq`: at `k = 1`, `CNF.pigeonhole n c` relabeled along the
   canonical singleton equivalence equals `kneserColoringCNF n 1 c`.
 
@@ -69,25 +73,17 @@ namespace CNF
 /-! ### Generic finite simple-graph coloring CNF formulas -/
 
 /-- Vertex clause of `graphColoringCNF G c`: vertex `v` receives at least one color in `Fin c`. -/
-def graphVertexClause {V : Type*} (c : ℕ) (v : V) : Clause (V × Fin c) :=
+@[expose] def graphVertexClause {V : Type*} (c : ℕ) (v : V) : Clause (V × Fin c) :=
   (List.finRange c).map fun j => ((v, j), true)
 
 /-- Edge clause of `graphColoringCNF G c`: adjacent vertices `u` and `v` cannot both have color
 `j`. -/
-def graphEdgeClause {V : Type*} {c : ℕ} (u v : V) (j : Fin c) : Clause (V × Fin c) :=
+@[expose] def graphEdgeClause {V : Type*} {c : ℕ} (u v : V) (j : Fin c) : Clause (V × Fin c) :=
   [((u, j), false), ((v, j), false)]
-
-/-- Unfolding equation for `graphVertexClause`. -/
-theorem graphVertexClause_eq {V : Type*} (c : ℕ) (v : V) :
-    graphVertexClause c v = (List.finRange c).map fun j => ((v, j), true) := by rfl
-
-/-- Unfolding equation for `graphEdgeClause`. -/
-theorem graphEdgeClause_eq {V : Type*} {c : ℕ} (u v : V) (j : Fin c) :
-    graphEdgeClause u v j = [((u, j), false), ((v, j), false)] := by rfl
 
 /-- The **graph coloring CNF formula** encoding `c`-colorability of a finite simple graph `G` with
 a linear order on its vertex type `V`. -/
-@[nospecialize]
+@[expose, nospecialize]
 def graphColoringCNF {V : Type*} [Fintype V] [LinearOrder V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (c : ℕ) : CNF (V × Fin c) :=
   let verts := (Finset.univ : Finset V).sort (· ≤ ·)
@@ -183,11 +179,128 @@ theorem length_le_of_mem_graphColoringCNF {V : Type*} [Fintype V] [LinearOrder V
     cl.length ≤ max c 2 := by
   rcases mem_graphColoringCNF.1 hcl with ⟨v, rfl⟩ | ⟨u, v, j, -, -, rfl⟩ <;> simp
 
+/-- Exact clause count of `graphColoringCNF G c`: one vertex clause per vertex plus `c` edge
+clauses per undirected edge of `G`. -/
+theorem graphColoringCNF_length {V : Type*} [Fintype V] [LinearOrder V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] [Fintype G.edgeSet] (c : ℕ) :
+    (graphColoringCNF G c).length = Fintype.card V + c * G.edgeFinset.card := by
+  let verts := (Finset.univ : Finset V).sort (· ≤ ·)
+  let ltSet : Finset (V × V) := Finset.univ.filter fun p => p.1 < p.2 ∧ G.Adj p.1 p.2
+  have hrow (u : V) :
+      (verts.filter fun v => decide (u < v ∧ G.Adj u v)).length =
+        (Finset.univ.filter fun v : V => u < v ∧ G.Adj u v).card := by
+    rw [← List.toFinset_card_of_nodup ((Finset.sort_nodup _ _).filter _)]
+    congr 1
+    ext v
+    simp
+  have hsum :
+      (verts.map fun u => (Finset.univ.filter fun v : V => u < v ∧ G.Adj u v).card).sum =
+        ltSet.card := by
+    have hperm : (verts.map fun u =>
+        (Finset.univ.filter fun v : V => u < v ∧ G.Adj u v).card).sum =
+        ∑ u : V, (Finset.univ.filter fun v : V => u < v ∧ G.Adj u v).card := by
+      rw [← Finset.sum_map_toList]
+      exact List.Perm.sum_eq ((Finset.sort_perm_toList _ _).map _)
+    rw [hperm]
+    simp only [ltSet, Finset.card_filter, Fintype.sum_prod_type]
+  have hcard : ltSet.card = G.edgeFinset.card := by
+    refine Finset.card_bij (fun p _ => s(p.1, p.2))
+      (fun p hp => SimpleGraph.mem_edgeFinset.2 (Finset.mem_filter.1 hp).2.2)
+      (fun p hp q hq h => ?_) (fun e he => ?_)
+    · rcases Sym2.eq_iff.1 h with ⟨h1, h2⟩ | ⟨h1, h2⟩
+      · exact Prod.ext h1 h2
+      · exfalso
+        have hp' := (Finset.mem_filter.1 hp).2.1
+        have hq' := (Finset.mem_filter.1 hq).2.1
+        rw [h1, h2] at hp'
+        exact lt_asymm hp' hq'
+    · induction e using Sym2.ind with
+      | _ u v =>
+        have hadj : G.Adj u v := SimpleGraph.mem_edgeFinset.1 he
+        rcases lt_or_gt_of_ne hadj.ne with hlt | hlt
+        · exact ⟨(u, v), Finset.mem_filter.2 ⟨Finset.mem_univ _, hlt, hadj⟩, rfl⟩
+        · exact ⟨(v, u), Finset.mem_filter.2 ⟨Finset.mem_univ _, hlt, hadj.symm⟩, Sym2.eq_swap⟩
+  change (verts.map (graphVertexClause c) ++
+    (List.finRange c).flatMap fun j =>
+      verts.flatMap fun u =>
+        (verts.filter fun v => decide (u < v ∧ G.Adj u v)).map fun v =>
+          graphEdgeClause u v j).length = _
+  simp only [List.length_append, List.length_map, List.length_flatMap, hrow, hsum,
+    List.map_const', List.sum_replicate, List.length_finRange, smul_eq_mul, hcard, verts,
+    Finset.length_sort, Finset.card_univ]
+
+/-- `graphColoringCNF G c` has no duplicate clauses iff `1 ≤ c` or `V` has at most one vertex
+(at `c = 0`, every vertex clause is the empty clause `[]`). -/
+theorem nodup_graphColoringCNF_iff {V : Type*} [Fintype V] [LinearOrder V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (c : ℕ) :
+    (graphColoringCNF G c).Nodup ↔ 1 ≤ c ∨ Fintype.card V ≤ 1 := by
+  let verts := (Finset.univ : Finset V).sort (· ≤ ·)
+  rcases Nat.eq_zero_or_pos c with rfl | hc
+  · have hzero : graphVertexClause (V := V) 0 = fun _ => [] := funext fun _ => rfl
+    have heq :
+        graphColoringCNF G 0 = List.replicate (Fintype.card V) ([] : Clause (V × Fin 0)) := by
+      simp [graphColoringCNF, hzero, List.map_const']
+    rw [heq, List.nodup_replicate]
+    simp
+  · refine iff_of_true ?_ (Or.inl hc)
+    have hvert_inj : Function.Injective (graphVertexClause (V := V) c) := by
+      intro v₁ v₂ h
+      have hmem : ((v₁, ⟨0, hc⟩), true) ∈ graphVertexClause c v₂ := by
+        rw [← h, graphVertexClause]
+        exact List.mem_map.2 ⟨⟨0, hc⟩, List.mem_finRange _, rfl⟩
+      simp only [graphVertexClause, List.mem_map, Prod.mk.injEq] at hmem
+      obtain ⟨_, _, ⟨hv, _⟩, _⟩ := hmem
+      exact hv.symm
+    have hverts_nd : verts.Nodup := Finset.sort_nodup _ _
+    have hedge_nd :
+        ((List.finRange c).flatMap fun j =>
+          verts.flatMap fun u =>
+            (verts.filter fun v => decide (u < v ∧ G.Adj u v)).map fun v =>
+              graphEdgeClause u v j).Nodup := by
+      rw [List.nodup_flatMap]
+      refine ⟨fun j _ => ?_, ?_⟩
+      · rw [List.nodup_flatMap]
+        refine ⟨fun u _ => (hverts_nd.filter _).map fun v₁ v₂ h => ?_, ?_⟩
+        · simp only [graphEdgeClause, List.cons.injEq, Prod.mk.injEq] at h
+          exact h.2.1.1.1
+        · refine hverts_nd.imp_of_mem fun {u₁ u₂} _ _ hne cl h1 h2 => ?_
+          simp only [List.mem_map] at h1 h2
+          obtain ⟨v₁, _, rfl⟩ := h1
+          obtain ⟨v₂, _, heq⟩ := h2
+          simp only [graphEdgeClause, List.cons.injEq, Prod.mk.injEq] at heq
+          exact hne heq.1.1.1.symm
+      · refine (List.nodup_finRange c).imp_of_mem fun {j₁ j₂} _ _ hne cl h1 h2 => ?_
+        simp only [List.mem_flatMap, List.mem_map] at h1 h2
+        obtain ⟨u₁, _, v₁, _, rfl⟩ := h1
+        obtain ⟨u₂, _, v₂, _, heq⟩ := h2
+        simp only [graphEdgeClause, List.cons.injEq, Prod.mk.injEq] at heq
+        exact hne heq.1.1.2.symm
+    rw [graphColoringCNF, List.nodup_append]
+    refine ⟨hverts_nd.map hvert_inj, hedge_nd, fun cl h1 cl' h2 heq => ?_⟩
+    subst heq
+    simp only [List.mem_map, List.mem_flatMap] at h1 h2
+    obtain ⟨v, _, rfl⟩ := h1
+    obtain ⟨j, _, u, _, w, _, heq⟩ := h2
+    have hmem : ((u, j), false) ∈ graphVertexClause c v := by
+      rw [← heq, graphEdgeClause]
+      simp
+    simp [graphVertexClause] at hmem
+
 /-! ### Canonical `<`-ordering and enumeration of `k`-subsets -/
 
 /-- Canonical binary bitmask of a subset `S : Finset (Fin n)`: `∑ i ∈ S, 2 ^ i.val`. -/
-def subsetMask {n : ℕ} (S : Finset (Fin n)) : ℕ :=
+@[expose] def subsetMask {n : ℕ} (S : Finset (Fin n)) : ℕ :=
   ∑ i ∈ S, 2 ^ i.val
+
+/-- The binary bitmask of the empty subset is `0`. -/
+@[simp] theorem subsetMask_empty {n : ℕ} :
+    subsetMask (∅ : Finset (Fin n)) = 0 := by
+  simp [subsetMask]
+
+/-- The binary bitmask of a singleton `{i}` is `2 ^ i.val`. -/
+@[simp] theorem subsetMask_singleton {n : ℕ} (i : Fin n) :
+    subsetMask ({i} : Finset (Fin n)) = 2 ^ i.val := by
+  simp [subsetMask]
 
 private lemma sum_two_pow_lt_of_lt :
     ∀ m (C : Finset ℕ), (∀ x ∈ C, x < m) → ∑ x ∈ C, 2 ^ x < 2 ^ m
@@ -258,45 +371,32 @@ theorem subsetMask_injective {n : ℕ} : Function.Injective (subsetMask (n := n)
   exact subsetMask_lt_of_sdiff hAB (by omega)
 
 /-- Canonical `LinearOrder` on `k`-element subsets of `Fin n` induced by `subsetMask`. -/
-@[instance_reducible]
+@[expose, instance_reducible]
 def kSubsetLinearOrder (n k : ℕ) : LinearOrder {S : Finset (Fin n) // S.card = k} :=
   LinearOrder.lift' (fun S => subsetMask S.val) fun _ _ h => Subtype.ext (subsetMask_injective h)
 
-private def kSubsetLe {n k : ℕ} (S T : {S : Finset (Fin n) // S.card = k}) : Prop :=
-  subsetMask S.val ≤ subsetMask T.val
+/-- Under `kSubsetLinearOrder n k`, `S ≤ T` iff `subsetMask S.val ≤ subsetMask T.val`. -/
+@[simp] theorem kSubsetLinearOrder_le_iff {n k : ℕ}
+    (S T : {S : Finset (Fin n) // S.card = k}) :
+    (kSubsetLinearOrder n k).le S T ↔ subsetMask S.val ≤ subsetMask T.val :=
+  Iff.rfl
 
-private instance {n k : ℕ} : DecidableRel (kSubsetLe (n := n) (k := k)) := fun S T =>
-  inferInstanceAs (Decidable (subsetMask S.val ≤ subsetMask T.val))
+/-- Under `kSubsetLinearOrder n k`, `S < T` iff `subsetMask S.val < subsetMask T.val`. -/
+@[simp] theorem kSubsetLinearOrder_lt_iff {n k : ℕ}
+    (S T : {S : Finset (Fin n) // S.card = k}) :
+    (kSubsetLinearOrder n k).lt S T ↔ subsetMask S.val < subsetMask T.val :=
+  Iff.rfl
 
-private instance {n k : ℕ} : IsTrans {S : Finset (Fin n) // S.card = k} kSubsetLe where
-  trans _ _ _ := Nat.le_trans
-
-private instance {n k : ℕ} : Std.Total (kSubsetLe (n := n) (k := k)) where
-  total _ _ := Nat.le_total _ _
-
-private instance {n k : ℕ} : Std.Antisymm (kSubsetLe (n := n) (k := k)) where
-  antisymm _ _ h₁ h₂ := Subtype.ext (subsetMask_injective (Nat.le_antisymm h₁ h₂))
-
-private def kSubsetList (n k : ℕ) : List {S : Finset (Fin n) // S.card = k} :=
-  (Finset.univ : Finset {S : Finset (Fin n) // S.card = k}).sort kSubsetLe
-
-@[instance_reducible]
-private def kneserAdjDec (n k : ℕ) : DecidableRel (SimpleGraph.kneserGraph n k).Adj :=
-  fun S T => decidable_of_iff (S ≠ T ∧ Disjoint S.val T.val) (SimpleGraph.kneserGraph_adj S T).symm
-
-private lemma mem_kSubsetList {n k : ℕ} (S : {S : Finset (Fin n) // S.card = k}) :
-    S ∈ kSubsetList n k := by
-  simp [kSubsetList]
-
-private lemma nodup_kSubsetList (n k : ℕ) : (kSubsetList n k).Nodup :=
-  Finset.sort_nodup _ kSubsetLe
-
-private lemma length_kSubsetList (n k : ℕ) : (kSubsetList n k).length = Nat.choose n k := by
-  rw [kSubsetList, Finset.length_sort, Finset.card_univ, Fintype.card_finset_len,
-    Fintype.card_fin]
+/-- The list of all `k`-element subsets of `Fin n`, sorted by increasing `subsetMask`. -/
+@[expose] def kSubsetList (n k : ℕ) : List {S : Finset (Fin n) // S.card = k} :=
+  @Finset.sort {S : Finset (Fin n) // S.card = k} Finset.univ (kSubsetLinearOrder n k).le
+    (kSubsetLinearOrder n k).toDecidableLE
+    ⟨fun _ _ _ => Nat.le_trans⟩
+    ⟨fun _ _ h₁ h₂ => Subtype.ext (subsetMask_injective (Nat.le_antisymm h₁ h₂))⟩
+    ⟨fun _ _ => Nat.le_total _ _⟩
 
 /-- Canonical equivalence between `Fin n` and `1`-element subsets of `Fin n`. -/
-def singletonEquiv (n : ℕ) : Fin n ≃ {S : Finset (Fin n) // S.card = 1} where
+@[expose] def singletonEquiv (n : ℕ) : Fin n ≃ {S : Finset (Fin n) // S.card = 1} where
   toFun i := ⟨{i}, Finset.card_singleton i⟩
   invFun S := S.val.min' (Finset.card_pos.1 (by rw [S.property]; exact Nat.one_pos))
   left_inv i := by simp
@@ -305,34 +405,34 @@ def singletonEquiv (n : ℕ) : Fin n ≃ {S : Finset (Fin n) // S.card = 1} wher
     obtain ⟨x, hx⟩ := Finset.card_eq_one.1 S.property
     simp [hx]
 
-@[simp]
-private lemma subsetMask_singleton {n : ℕ} (i : Fin n) :
-    subsetMask ({i} : Finset (Fin n)) = 2 ^ i.val := by
-  simp [subsetMask]
+/-- `singletonEquiv n i` has underlying singleton finset `{i}`. -/
+@[simp] theorem singletonEquiv_apply_val (n : ℕ) (i : Fin n) :
+    (singletonEquiv n i).val = {i} := rfl
 
 private lemma kSubsetList_one (n : ℕ) :
     kSubsetList n 1 = (List.finRange n).map (singletonEquiv n) := by
   let L := (List.finRange n).map (singletonEquiv n)
   have hnd : L.Nodup := (List.nodup_finRange n).map (singletonEquiv n).injective
+  have hmem : ∀ S : {S : Finset (Fin n) // S.card = 1}, S ∈ kSubsetList n 1 := fun S => by
+    simp [kSubsetList]
+  have hnd1 : (kSubsetList n 1).Nodup := Finset.sort_nodup _ _
   have hperm : List.Perm (kSubsetList n 1) L := by
     rw [List.perm_iff_count]
     intro S
-    have hc1 : 0 < (kSubsetList n 1).count S := List.count_pos_iff.2 (mem_kSubsetList S)
-    have hl1 : (kSubsetList n 1).count S ≤ 1 :=
-      List.nodup_iff_count_le_one.1 (nodup_kSubsetList n 1) S
+    have hc1 : 0 < (kSubsetList n 1).count S := List.count_pos_iff.2 (hmem S)
+    have hl1 : (kSubsetList n 1).count S ≤ 1 := List.nodup_iff_count_le_one.1 hnd1 S
     have hm2 : S ∈ L := List.mem_map.2 ⟨(singletonEquiv n).symm S,
       List.mem_finRange _, (singletonEquiv n).apply_symm_apply S⟩
     have hc2 : 0 < L.count S := List.count_pos_iff.2 hm2
     have hl2 : L.count S ≤ 1 := List.nodup_iff_count_le_one.1 hnd S
     omega
-  have hp1 : (kSubsetList n 1).Pairwise kSubsetLe := Finset.pairwise_sort _ kSubsetLe
-  have hp2 : L.Pairwise kSubsetLe := by
+  have hp1 : (kSubsetList n 1).Pairwise (kSubsetLinearOrder n 1).le := Finset.pairwise_sort _ _
+  have hp2 : L.Pairwise (kSubsetLinearOrder n 1).le := by
     rw [List.pairwise_iff_getElem]
     intro a b ha hb hab
     simp only [L, List.length_map, List.length_finRange] at ha hb
-    simp only [L, List.getElem_map, List.getElem_finRange]
-    change subsetMask ({⟨a, ha⟩} : Finset (Fin n)) ≤ subsetMask ({⟨b, hb⟩} : Finset (Fin n))
-    simp only [subsetMask_singleton]
+    simp only [L, List.getElem_map, List.getElem_finRange, kSubsetLinearOrder_le_iff,
+      singletonEquiv_apply_val, subsetMask_singleton]
     exact Nat.pow_le_pow_right (by omega) hab.le
   exact hperm.eq_of_pairwise
     (fun _ _ _ _ h1 h2 => Subtype.ext (subsetMask_injective (Nat.le_antisymm h1 h2))) hp1 hp2
@@ -341,10 +441,11 @@ private lemma kSubsetList_one (n : ℕ) :
 
 /-- The **Kneser coloring formula** encoding `c`-colorability of `SimpleGraph.kneserGraph n k`,
 defined as the specialization of `graphColoringCNF` under `kSubsetLinearOrder n k`. -/
-def kneserColoringCNF (n k c : ℕ) :
+@[expose] def kneserColoringCNF (n k c : ℕ) :
     CNF ({S : Finset (Fin n) // S.card = k} × Fin c) :=
   letI := kSubsetLinearOrder n k
-  letI := kneserAdjDec n k
+  letI : DecidableRel (SimpleGraph.kneserGraph n k).Adj := fun S T =>
+    decidable_of_iff (S ≠ T ∧ Disjoint S.val T.val) (SimpleGraph.kneserGraph_adj S T).symm
   graphColoringCNF (SimpleGraph.kneserGraph n k) c
 
 /-- `kneserColoringCNF n k c` coincides with `graphColoringCNF (SimpleGraph.kneserGraph n k) c`
@@ -356,7 +457,9 @@ theorem kneserColoringCNF_eq_graphColoringCNF (n k c : ℕ)
   unfold kneserColoringCNF
   congr 1
 
-private lemma kneserColoringCNF_eq_list (n k c : ℕ) :
+/-- Explicit list expansion of `kneserColoringCNF n k c` in terms of `kSubsetList n k`,
+`subsetMask` order, and disjointness. -/
+theorem kneserColoringCNF_eq_list (n k c : ℕ) :
     kneserColoringCNF n k c =
       (kSubsetList n k).map (graphVertexClause c) ++
         (List.finRange c).flatMap fun j =>
@@ -365,7 +468,6 @@ private lemma kneserColoringCNF_eq_list (n k c : ℕ) :
               decide (subsetMask S.val < subsetMask T.val ∧ Disjoint S.val T.val)).map fun T =>
                 graphEdgeClause S T j := by
   let _ := kSubsetLinearOrder n k
-  let _ := kneserAdjDec n k
   unfold kneserColoringCNF graphColoringCNF
   change (kSubsetList n k).map (graphVertexClause c) ++ _ = _
   congr 1
@@ -391,10 +493,9 @@ theorem mem_kneserColoringCNF {n k c : ℕ}
       (∃ S, cl = graphVertexClause c S) ∨
         ∃ S T j, subsetMask S.val < subsetMask T.val ∧ Disjoint S.val T.val ∧
           cl = graphEdgeClause S T j := by
+  classical
   let _ := kSubsetLinearOrder n k
-  let _ := kneserAdjDec n k
-  change cl ∈ graphColoringCNF (SimpleGraph.kneserGraph n k) c ↔ _
-  rw [mem_graphColoringCNF]
+  rw [kneserColoringCNF_eq_graphColoringCNF, mem_graphColoringCNF]
   constructor
   · rintro (⟨S, rfl⟩ | ⟨S, T, j, hlt, hadj, rfl⟩)
     · exact Or.inl ⟨S, rfl⟩
@@ -411,10 +512,9 @@ theorem eval_kneserColoringCNF_eq_true_iff {n k c : ℕ}
     (kneserColoringCNF n k c).eval σ = true ↔
       (∀ S, ∃ j, σ (S, j) = true) ∧
         ∀ S T j, Disjoint S.val T.val → σ (S, j) = true → σ (T, j) = true → S = T := by
+  classical
   let _ := kSubsetLinearOrder n k
-  let _ := kneserAdjDec n k
-  change (graphColoringCNF (SimpleGraph.kneserGraph n k) c).eval σ = true ↔ _
-  rw [eval_graphColoringCNF_eq_true_iff]
+  rw [kneserColoringCNF_eq_graphColoringCNF, eval_graphColoringCNF_eq_true_iff]
   constructor
   · rintro ⟨hv, he⟩
     refine ⟨hv, fun S T j hdisj hS hT => by_contra fun hne => ?_⟩
@@ -429,8 +529,9 @@ theorem eval_kneserColoringCNF_eq_true_iff {n k c : ℕ}
 /-- `kneserColoringCNF n k c` is satisfiable iff `SimpleGraph.kneserGraph n k` is `c`-colorable. -/
 theorem satisfiable_kneserColoringCNF_iff_colorable (n k c : ℕ) :
     (kneserColoringCNF n k c).Satisfiable ↔ (SimpleGraph.kneserGraph n k).Colorable c := by
+  classical
   let _ := kSubsetLinearOrder n k
-  let _ := kneserAdjDec n k
+  rw [kneserColoringCNF_eq_graphColoringCNF]
   exact satisfiable_graphColoringCNF_iff_colorable (SimpleGraph.kneserGraph n k) c
 
 /-- **Lovász–Kneser CNF threshold** ([Lovasz1978]; [Matousek2004]):
@@ -444,7 +545,7 @@ theorem satisfiable_kneserColoringCNF_iff {n k c : ℕ} (hk : 1 ≤ k) (hn : 2 *
     have hle : c ≤ n - 2 * k + 1 := by omega
     exact SimpleGraph.not_kneserGraph_colorable hk hn (hc.mono hle)
   · intro hle
-    exact (SimpleGraph.kneserGraph_colorable hk hn).mono hle
+    exact (SimpleGraph.kneserGraph_colorable hn).mono hle
 
 /-- At the critical color count `n - 2 * k + 1`, `kneserColoringCNF` is unsatisfiable. -/
 theorem not_satisfiable_kneserColoringCNF {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k ≤ n) :
@@ -459,92 +560,56 @@ theorem length_le_of_mem_kneserColoringCNF {n k c : ℕ}
     {cl : Clause ({S : Finset (Fin n) // S.card = k} × Fin c)}
     (hcl : cl ∈ kneserColoringCNF n k c) :
     cl.length ≤ max c 2 := by
+  classical
   let _ := kSubsetLinearOrder n k
-  let _ := kneserAdjDec n k
+  rw [kneserColoringCNF_eq_graphColoringCNF] at hcl
   exact length_le_of_mem_graphColoringCNF hcl
 
-/-- Exact clause count of `kneserColoringCNF n k c`:
-`n.choose k + c * (n.choose k * (n - k).choose k / 2)`. -/
-theorem kneserColoringCNF_length (n k c : ℕ) :
+/-- Exact clause count of `kneserColoringCNF n k c` for `1 ≤ k`:
+`n.choose k + c * (n.choose k * (n - k).choose k / 2)`.
+For `1 ≤ k`, every `k`-subset is nonempty and hence not disjoint from itself, so
+`n.choose k * (n - k).choose k = 2 * |E(KG(n, k))|` is even (exact division by `2`; at `k = 0`,
+`KG(n, 0)` has `1` vertex and `0` edges, giving length `1` via `graphColoringCNF_length`). -/
+theorem kneserColoringCNF_length (n k c : ℕ) (hk : 1 ≤ k) :
     (kneserColoringCNF n k c).length =
       Nat.choose n k + c * (Nat.choose n k * Nat.choose (n - k) k / 2) := by
   classical
-  let V := {S : Finset (Fin n) // S.card = k}
-  let ltSet : Finset (V × V) :=
-    Finset.univ.filter fun p => subsetMask p.1.val < subsetMask p.2.val ∧ Disjoint p.1.val p.2.val
-  let gtSet : Finset (V × V) :=
-    Finset.univ.filter fun p => subsetMask p.2.val < subsetMask p.1.val ∧ Disjoint p.1.val p.2.val
-  have hrow (S : V) :
-      ((kSubsetList n k).filter fun T =>
-        decide (subsetMask S.val < subsetMask T.val ∧ Disjoint S.val T.val)).length =
-      (Finset.univ.filter fun T : V =>
-        subsetMask S.val < subsetMask T.val ∧ Disjoint S.val T.val).card := by
-    rw [← List.toFinset_card_of_nodup ((nodup_kSubsetList n k).filter _)]
-    congr 1; ext T; simp [mem_kSubsetList]
-  have hsum : (∑ S : V, (Finset.univ.filter fun T : V =>
-        subsetMask S.val < subsetMask T.val ∧ Disjoint S.val T.val).card) = ltSet.card := by
-    simp only [ltSet, Finset.card_filter, Fintype.sum_prod_type]
-  have hedge_len :
-      ((List.finRange c).flatMap fun j =>
-        (kSubsetList n k).flatMap fun S =>
-          ((kSubsetList n k).filter fun T =>
-            decide (subsetMask S.val < subsetMask T.val ∧ Disjoint S.val T.val)).map fun T =>
-              graphEdgeClause (c := c) S T j).length = c * ltSet.card := by
-    simp only [List.length_flatMap, List.length_map, hrow]
-    have hflat : ((kSubsetList n k).map fun S => (Finset.univ.filter fun T : V =>
-        subsetMask S.val < subsetMask T.val ∧ Disjoint S.val T.val).card).sum = ltSet.card := by
-      rw [← hsum, ← Finset.sum_map_toList]
-      exact (List.Perm.sum_eq ((Finset.sort_perm_toList _ _).map _))
-    simp only [hflat, List.map_const', List.sum_replicate, List.length_finRange, smul_eq_mul]
-  have hcard : ltSet.card = Nat.choose n k * Nat.choose (n - k) k / 2 := by
-    by_cases hk0 : k = 0
-    · subst hk0
-      have hlt0 : ltSet = ∅ := Finset.eq_empty_iff_forall_notMem.2 fun ⟨S, T⟩ h => by
-        simp only [ltSet, Finset.mem_filter, Finset.mem_univ, true_and] at h
-        rw [Finset.card_eq_zero.1 S.property, Finset.card_eq_zero.1 T.property] at h
-        exact Nat.lt_irrefl _ h.1
-      rw [hlt0, Finset.card_empty, Nat.sub_zero, Nat.choose_zero_right]
-    · have hgt_eq : gtSet.card = ltSet.card :=
-        Finset.card_bij (fun p _ => (p.2, p.1))
-          (fun _ h => by simp_all [ltSet, gtSet, Disjoint.symm])
-          (fun _ _ _ _ h => Prod.ext (Prod.mk.inj h).2 (Prod.mk.inj h).1)
-          (fun ⟨S, T⟩ h => ⟨(T, S), by simp_all [ltSet, gtSet, Disjoint.symm], rfl⟩)
-      have hunion :
-          ltSet ∪ gtSet = Finset.univ.filter fun p : V × V => Disjoint p.1.val p.2.val := by
-        ext ⟨S, T⟩
-        simp only [ltSet, gtSet, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
-        refine ⟨fun h => h.elim And.right And.right, fun hdisj => ?_⟩
-        rcases lt_or_gt_of_ne (fun hmask => by
-          have hST : S.val = T.val := subsetMask_injective hmask
-          obtain ⟨x, hx⟩ := Finset.card_pos.1 (S.property.symm ▸ Nat.pos_of_ne_zero hk0)
-          exact Finset.disjoint_left.1 hdisj hx (hST ▸ hx)) with h | h
-        · exact Or.inl ⟨h, hdisj⟩
-        · exact Or.inr ⟨h, hdisj⟩
-      have hdisj_lg : Disjoint ltSet gtSet :=
-        Finset.disjoint_left.2 fun _ h1 h2 => by
-          simp only [ltSet, gtSet, Finset.mem_filter, Finset.mem_univ, true_and] at h1 h2; omega
-      have hfiber (S : V) :
-          (Finset.univ.filter fun T : V => Disjoint S.val T.val).card = Nat.choose (n - k) k := by
-        trans (Finset.powersetCard k (Finset.univ \ S.val)).card
-        · refine Finset.card_bij (fun T _ => T.val)
-            (fun T hT => Finset.mem_powersetCard.2 ⟨Finset.subset_sdiff.2
-              ⟨Finset.subset_univ _, (Finset.mem_filter.1 hT).2.symm⟩, T.property⟩)
-            (fun _ _ _ _ h => Subtype.ext h)
-            (fun A hA => ⟨⟨A, (Finset.mem_powersetCard.1 hA).2⟩, Finset.mem_filter.2
-              ⟨Finset.mem_univ _, (Finset.subset_sdiff.1 (Finset.mem_powersetCard.1 hA).1).2.symm⟩,
-              rfl⟩)
-        · rw [Finset.card_powersetCard, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ,
-            Fintype.card_fin, S.property]
-      have hall_card : (Finset.univ.filter fun p : V × V => Disjoint p.1.val p.2.val).card =
-          Nat.choose n k * Nat.choose (n - k) k := by
-        rw [Finset.card_filter, Fintype.sum_prod_type]
-        simp only [← Finset.card_filter, hfiber, Finset.sum_const, Finset.card_univ, smul_eq_mul,
-          V, Fintype.card_finset_len, Fintype.card_fin]
-      have htwo : 2 * ltSet.card = Nat.choose n k * Nat.choose (n - k) k := by
-        rw [← hall_card, ← hunion, Finset.card_union_of_disjoint hdisj_lg, hgt_eq]; omega
-      omega
-  rw [kneserColoringCNF_eq_list, List.length_append, List.length_map, length_kSubsetList, hedge_len,
-    hcard]
+  let _ := kSubsetLinearOrder n k
+  rw [kneserColoringCNF_eq_graphColoringCNF, graphColoringCNF_length]
+  have hcardV : Fintype.card {S : Finset (Fin n) // S.card = k} = Nat.choose n k := by
+    rw [Fintype.card_finset_len, Fintype.card_fin]
+  have hdeg (S : {S : Finset (Fin n) // S.card = k}) :
+      (SimpleGraph.kneserGraph n k).degree S = Nat.choose (n - k) k := by
+    rw [SimpleGraph.degree]
+    trans (Finset.powersetCard k (Finset.univ \ S.val)).card
+    · refine Finset.card_bij (fun T _ => T.val)
+        (fun T hT => Finset.mem_powersetCard.2 ⟨Finset.subset_sdiff.2
+          ⟨Finset.subset_univ _,
+            ((SimpleGraph.kneserGraph_adj S T).1
+              ((SimpleGraph.mem_neighborFinset ..).1 hT)).2.symm⟩,
+          T.property⟩)
+        (fun _ _ _ _ h => Subtype.ext h)
+        (fun A hA => ?_)
+      have hdisj : Disjoint S.val A :=
+        (Finset.subset_sdiff.1 (Finset.mem_powersetCard.1 hA).1).2.symm
+      have hne : S ≠ ⟨A, (Finset.mem_powersetCard.1 hA).2⟩ := fun h => by
+        have hval : S.val = A := congrArg Subtype.val h
+        obtain ⟨x, hx⟩ := Finset.card_pos.1 (S.property.symm ▸ hk)
+        exact Finset.disjoint_left.1 hdisj hx (hval ▸ hx)
+      exact ⟨⟨A, (Finset.mem_powersetCard.1 hA).2⟩,
+        (SimpleGraph.mem_neighborFinset ..).2 ((SimpleGraph.kneserGraph_adj _ _).2 ⟨hne, hdisj⟩),
+        rfl⟩
+    · rw [Finset.card_powersetCard, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ,
+        Fintype.card_fin, S.property]
+  have htwice :
+      2 * (SimpleGraph.kneserGraph n k).edgeFinset.card =
+        Nat.choose n k * Nat.choose (n - k) k := by
+    rw [← SimpleGraph.sum_degrees_eq_twice_card_edges]
+    simp only [hdeg, Finset.sum_const, Finset.card_univ, smul_eq_mul, hcardV]
+  have hcardE : (SimpleGraph.kneserGraph n k).edgeFinset.card =
+      Nat.choose n k * Nat.choose (n - k) k / 2 := by
+    omega
+  rw [hcardV, hcardE]
 
 /-! ### Exact `k = 1` isomorphism with `CNF.pigeonhole` -/
 
@@ -570,9 +635,8 @@ theorem relabel_pigeonhole_eq (n c : ℕ) :
     rw [kSubsetList_one, List.filter_map, List.map_map]
     congr 1
     refine List.filter_congr fun i' _ => ?_
-    change decide (i < i') = decide (subsetMask ({i} : Finset (Fin n)) <
-      subsetMask ({i'} : Finset (Fin n)) ∧ Disjoint ({i} : Finset (Fin n)) {i'})
-    simp only [subsetMask_singleton, Finset.disjoint_singleton, ne_eq, decide_eq_decide]
+    simp only [Function.comp_apply, singletonEquiv_apply_val, subsetMask_singleton,
+      Finset.disjoint_singleton, ne_eq, decide_eq_decide]
     constructor
     · intro hlt
       exact ⟨Nat.pow_lt_pow_right one_lt_two hlt, fun h => hlt.ne h⟩
