@@ -168,6 +168,34 @@ def scoreProc (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ) (c : RowA
   scan.mapAsk (fun ⟨(_, place), q⟩ => scoreRequest place q node)
     (budget_comp_linear (scoreRequest_space e capacity node) h)
 
+/-- Two numeric-node choices run the same retained scan when their routed requests
+receive the same replies. The numeric evaluation itself is supplied by the oracle. -/
+theorem scoreProc_runsTo_of_route {S : Type} (e : NumExpr RowOutputInput)
+    (m walk capacity N K : ℕ) (c : RowAccessClass) (θ : ℝ) (b precision : ℕ)
+    (sourceNode targetNode : Option e.ScheduledNode)
+    (input : (KeptVisitInput × SourceTour.Node K) × ℕ)
+    (sourceOracle targetOracle : Request e capacity → S → OrdinalStack.Reply capacity × S)
+    (s : S) (out : Dig × S)
+    (route : ∀ q live,
+      sourceOracle (scoreRequest input.2 q sourceNode) live =
+        targetOracle (scoreRequest input.2 q targetNode) live) :
+    let source := scoreProc e m walk capacity N K c θ b precision sourceNode
+    let target := scoreProc e m walk capacity N K c θ b precision targetNode
+    source.raw.RunsTo input sourceOracle (source.start input, none) s out →
+      target.raw.RunsTo input targetOracle (target.start input, none) s out := by
+  intro source target h
+  let scan := (SourceTour.routedRetainedScoreProc m walk capacity N K c θ b precision).script
+    input.1
+  have eq : (source.script input).run sourceOracle s =
+      (target.script input).run targetOracle s := by
+    change (scan.mapAsk (scoreRequest input.2 · sourceNode)).run sourceOracle s =
+      (scan.mapAsk (scoreRequest input.2 · targetNode)).run targetOracle s
+    rw [Proc.run_mapAsk _ _ (fun _ _ => rfl),
+      Proc.run_mapAsk _ _ (fun q live => (route q live).symm)]
+  have run := target.runsTo_raw input targetOracle s
+  rw [← eq, (source.runsTo_raw input sourceOracle s).unique h] at run
+  exact run
+
 private def baseRequest : Request e K → Option (OrdinalStack.Request K)
   | .inl q => some q
   | .inr _ => none
