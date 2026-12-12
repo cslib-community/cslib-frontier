@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Semantics
+import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Generalized cost budgets for `ProbComp.uniform`
@@ -16,12 +17,18 @@ public import CslibFrontier.Languages.Probabilistic.Semantics
 Characterizes `OracleComp.IsCostBounded cost` for finite-uniform sampling (`ProbComp.uniform α`
 and `ProbComp.uniform α >>= cont`) in terms of the single-query cost `cost (Fintype.card α - 1)`.
 
+## Main definitions
+
+* `Cslib.ProbComp.sampleFinset`: sample uniformly from a nonempty finite set in one query.
+
 ## Main results
 
 * `Cslib.ProbComp.isCostBounded_uniform_bind_iff`: exact cost-budget equivalence for
   `ProbComp.uniform α >>= cont`.
 * `Cslib.ProbComp.isCostBounded_uniform_iff`: exact cost-budget equivalence for
   `ProbComp.uniform α`.
+* `Cslib.ProbComp.eval_sampleFinset`, `Cslib.ProbComp.sampleFinset_isQueryBounded`: law and
+  unit-query cost bound for `sampleFinset`.
 -/
 
 public section
@@ -64,5 +71,24 @@ theorem isCostBounded_uniform_iff (cost : ℕ → ℕ) (α : Type) [Fintype α] 
     IsCostBounded cost (uniform α) n ↔ cost (Fintype.card α - 1) ≤ n := by
   rw [← bind_pure (uniform α), isCostBounded_uniform_bind_iff]
   exact ⟨fun h => h.1, fun h => ⟨h, fun _ => .pure _ _⟩⟩
+
+/-- Sample uniformly from a nonempty finite set in one `ProbComp` query. -/
+@[expose] noncomputable def sampleFinset {α : Type}
+    (A : Finset α) (hA : A.Nonempty) : ProbComp α :=
+  Subtype.val <$> @ProbComp.uniform {x // x ∈ A} _ hA.to_subtype
+
+/-- `sampleFinset A hA` evaluates to `Probability.PMF.uniformOfFinset A hA`. -/
+theorem eval_sampleFinset {α : Type} (A : Finset α) (hA : A.Nonempty) :
+    (sampleFinset A hA).eval = Probability.PMF.uniformOfFinset A hA := by
+  have hne : Nonempty {x // x ∈ A} := hA.to_subtype
+  rw [sampleFinset, ProbComp.eval_map, @ProbComp.eval_uniform _ _ hne]
+  exact Probability.PMF.uniformOfFintype_finset_map_val A
+
+/-- `sampleFinset A hA` makes at most one oracle query. -/
+theorem sampleFinset_isQueryBounded {α : Type} (A : Finset α) (hA : A.Nonempty) :
+    OracleComp.IsQueryBounded (sampleFinset A hA) 1 := by
+  have _ : Nonempty {x // x ∈ A} := hA.to_subtype
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _))
 
 end Cslib.ProbComp
