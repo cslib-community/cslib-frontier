@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.WordRAM.Realization.RWConfined
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ValidProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpLayout
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
