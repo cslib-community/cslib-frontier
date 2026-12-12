@@ -20,7 +20,9 @@ Each test reads its own view of the input as a context and two symbols. At fixed
 context, a disjoint union of rectangles describes its accepting pairs. For example,
 take tuples of letters and let each test distinguish any two coordinates, using the
 other coordinates as context. The two sides of a rectangle then each omit one
-coordinate, even though the test as a whole may read every coordinate.
+coordinate, even though the test as a whole may read every coordinate. The decomposition
+is consumed for three-block triangle tensor contractions in
+`CslibFrontier.Computability.Complexity.FineGrained.ContextRectangleTriangles`.
 
 ## Main results
 
@@ -28,9 +30,7 @@ coordinate, even though the test as a whole may read every coordinate.
   weighted counts. A short list of labels suffices outside a bounded set of exceptional
   solutions. A label may denote unrelated rectangles in different contexts. The number
   of labels depends on the largest local ratio of left incidence to threshold, while the
-  exceptional set is controlled by a weighted sum of right incidences. Consumed for
-  three-block triangle tensor contractions in
-  `CslibFrontier.Computability.Complexity.FineGrained.ContextRectangleTriangles`.
+  exceptional set is controlled by a weighted sum of right incidences.
 -/
 
 namespace Cslib
