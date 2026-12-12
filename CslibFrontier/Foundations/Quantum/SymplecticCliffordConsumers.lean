@@ -406,9 +406,9 @@ private lemma hermPauliOp_single_submatrix_append {n K : ℕ} (hKn : K ≤ n) (i
       simp only [splitAppendEquiv, Equiv.coe_fn_mk, Pi.add_apply]
       split_ifs with hq
       · by_cases hqi : q = i'
-        · subst hqi; simp only [i', Pi.single_eq_same, Pi.add_apply]; rfl
-        · have hne : (⟨q.val, hq⟩ : Fin K) ≠ i := fun h => hqi (Fin.ext (congrArg Fin.val h))
-          rw [Pi.single_eq_of_ne hqi, Pi.add_apply, Pi.single_eq_of_ne hne]; rfl
+        · subst hqi; simp only [i', Pi.single_eq_same]
+        · have hne : (⟨q.val, hq⟩ : Fin K) ≠ i := fun h => hqi (Fin.ext (congrArg (·.val) h))
+          rw [Pi.single_eq_of_ne hqi, Pi.single_eq_of_ne hne]
       · have hqi : q ≠ i' := fun h => hq (by rw [h]; exact i.isLt)
         rw [Pi.single_eq_of_ne hqi]; exact Bool.xor_false _
     rw [hsplit, (splitAppendEquiv hKn).apply_eq_iff_eq, Prod.ext_iff]
@@ -595,6 +595,7 @@ private lemma applyTGates_branches {n : ℕ} :
     have hidx : (⟨(Fin.last k).val, Nat.lt_of_lt_of_le (Fin.last k).isLt hk⟩ : Fin n) =
         ⟨k, hk⟩ := Fin.ext (Fin.val_last k)
     rw [hdiag, Fin.prod_univ_castSucc, hidx]
+    simp only [Fin.val_castSucc]
     ring
 
 private noncomputable def magicEmbedState (n K : ℕ) (hKn : K ≤ n) : Qubits n :=
@@ -1107,7 +1108,7 @@ private lemma exists_logical_decomp_of_extension {n : ℕ} (C : StabilizerCode n
     have h0 := symp_pair_coords_eq_zero hlbp hlbc hc.symm
       (fun i => ⟨by rw [pauliSymp_comm]; exact (hmemC i).2 p hpS,
         by rw [pauliSymp_comm]; exact (hmemC i).1 p hpS⟩)
-    rw [← hc, Fintype.sum_sum_type]
+    rw [← hc]
     exact add_eq_zero_iff_eq_neg.mpr (by
       rw [Finset.sum_eq_zero fun i _ => by rw [(h0 i).1, zero_smul],
         Finset.sum_eq_zero fun i _ => by rw [(h0 i).2, zero_smul], neg_zero])
