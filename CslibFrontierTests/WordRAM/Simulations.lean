@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Complexity.Classes.FunctionTime.WordRAM
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.WordRAM
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Simulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.WordRAM.Copy
 import CslibFrontier.Computability.WordRAM.Function
@@ -916,3 +917,65 @@ info: 'Cslib.WordRAM.UniformDecidableInO.decidableInO' depends on axioms:
 end CslibFrontierTests.WordRAMFamilies
 
 end WordRAMFamiliesSection
+
+/-! ## WordRAMHPVSimulation -/
+
+section WordRAMHPVSimulationSection
+
+/-!
+# Hopcroft–Paul–Valiant `RAMTIME ⊆ DSPACE` regression checks
+
+Instantiates `Cslib.WordRAM.HPV.RAMTIME_subset_DSPACE` across all four linear-space bases
+(`.standard`, `.exact`, `.arithmetic`, `.additive`), verifies `Cslib.WordRAM.HPV.evalHPV_inSpace`
+on a concrete program, and transports `emptyProgram` (`{l : List Bool | l = []}`) from
+`RAMTIME .additive encBits id` into `DSPACE encBits id`.
+-/
+
+namespace CslibFrontierTests.WordRAMHPVSimulation
+
+open Cslib.WordRAM Cslib.WordRAM.HPV Cslib.Complexity Turing.MultiTapeTM
+
+example {α : Type} (enc : α ↪ List Bool) {t : ℕ → ℕ} (ht : ∀ n, n ≤ t n) :
+    RAMTIME .standard enc t ⊆ DSPACE enc t :=
+  RAMTIME_subset_DSPACE linearSpaceBasis_standard ht
+
+example {α : Type} (enc : α ↪ List Bool) {t : ℕ → ℕ} (ht : ∀ n, n ≤ t n) :
+    RAMTIME .exact enc t ⊆ DSPACE enc t :=
+  RAMTIME_subset_DSPACE linearSpaceBasis_exact ht
+
+example {α : Type} (enc : α ↪ List Bool) {t : ℕ → ℕ} (ht : ∀ n, n ≤ t n) :
+    RAMTIME .arithmetic enc t ⊆ DSPACE enc t :=
+  RAMTIME_subset_DSPACE linearSpaceBasis_arithmetic ht
+
+example {t : ℕ → ℕ} (ht : ∀ n, n ≤ t n) :
+    RAMTIME .additive encBits t ⊆ DSPACE encBits t :=
+  RAMTIME_subset_DSPACE linearSpaceBasis_additive ht
+
+example :
+    ∃ evalTM : List Bool × ℕ → HPVRet,
+      ComputableInSpace evalTM (encProd encBits encNat) encHPVRet
+        (fun q => hpvBudgetMax q.2 * (logWidth 1 q.1.length + Nat.log2 (q.2 + 2) + 1) + 1) ∧
+      ∀ q : List Bool × ℕ,
+        (evalTM q).toEval 1 =
+          evalHPV ([.halt 0] : Program .standard 1) (logWidth 1 q.1.length) q.1 [] 0 q.2 0
+            (hpvBudgetMax q.2) (initCPU 1) := by
+  obtain ⟨evalTM, hs, heq⟩ := evalHPV_inSpace linearSpaceBasis_standard (k := 1) Nat.one_pos
+    ([.halt 0] : Program .standard 1)
+  exact ⟨evalTM, hs, fun q => (heq q).1⟩
+
+example : {l : List Bool | l = []} ∈ DSPACE encBits id := by
+  refine RAMTIME_subset_DSPACE linearSpaceBasis_additive (fun _ => le_rfl) ?_
+  refine ⟨4, 1, Nat.one_pos, 2, WordRAMTuringOverhead.emptyProgram,
+    WordRAMTuringOverhead.emptyProgram_decidesInTime.mono
+      (fun l _ => by simp only [encBits_apply]; omega) (fun _ _ h => h), ?_⟩
+  intro l
+  refine ⟨logWidth 1 l.length, le_rfl, ?_, fun v hv => ?_⟩
+  · rw [List.length_map]
+    exact (Nat.lt_pow_succ_log_self one_lt_two _).trans_le
+      (Nat.pow_le_pow_right (by norm_num) (by simp [logWidth]))
+  · obtain ⟨b, _, rfl⟩ := List.mem_map.mp hv
+    exact (Bool.toNat_le b).trans_lt (Nat.one_lt_two_pow_iff.mpr (by unfold logWidth; simp))
+
+end CslibFrontierTests.WordRAMHPVSimulation
+
+end WordRAMHPVSimulationSection
