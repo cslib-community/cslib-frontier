@@ -13105,6 +13105,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 public import CslibFrontier.DataStructure.Memory.Spec
 public import CslibFrontier.Foundations.BooleanAnalysis.RestrictionDegree
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.TC0SATBridge
 public import CslibFrontier.Tactic.TotalDegree
 public import CslibFrontier.Crypto.Protocols.ORAM.PathORAM.Core
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
