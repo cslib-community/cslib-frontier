@@ -63,6 +63,8 @@ library.
   `Cslib.Circuits.Frontier.ncard_frontierValues_le_rpow_arborescence`,
   `Cslib.Circuits.Frontier.logb_ncard_frontierValues_le_arborescence_depthOne`: frontier state
   bounds along any layout `π`.
+* `Cslib.Circuits.Frontier.logb_ncard_frontierValues_le_quarter_sub_roots`:
+  a residual root bonus after the deletion charges, sensitive to branching.
 * `Cslib.Circuits.Frontier.twoCappedClauseEdges_le_add_four_mul`,
   `Cslib.Circuits.Frontier.logb_ncard_frontierValues_le_quarter_sub`: `4 * |D₀|` clause-loss bound
   and `D₀`-free `1 / 4`-per-clause amortized frontier bound on `cutWires c (π.initial t)`.
@@ -443,6 +445,55 @@ theorem twoCappedClauseEdges_le_add_four_mul {p : Program σ n s} (hfan : p.FanI
       _ ≤ clauseCappedEdges p I R + 2 * D₀.ncard := Nat.add_le_add_left htarget_D _
   rw [hsplit, hRfin fun u => min {w : W | ClauseEdge p I u w.val}.ncard 2]
   omega
+
+/-- Each selected active root of the residual forest contributes its own outgoing arcs up to
+the root cap. Distinct roots charge disjoint sets of arcs. -/
+private theorem root_charge_le_capped (p : Program σ n s) (I : Interpretation σ Bool)
+    (R : Set (Wire n s)) {k : ℕ} (hk : k ≤ 3) {S : Set R}
+    (hs : S ⊆ clauseActiveRoots p I R)
+    (hout : ∀ u ∈ S, k ≤ {w : R | ClauseEdge p I u.val w.val}.ncard) :
+    k * S.ncard ≤ clauseCappedEdges p I R := by
+  classical
+  cases nonempty_fintype R
+  let B := clauseDigraph p I R
+  let cap (u : R) := min {w | B.Adj u w}.ncard (if ∃ v, B.Adj v u then 2 else 3)
+  have hcount : (toFinite S).toFinset.card = S.ncard := by
+    rw [← ncard_coe_finset, (toFinite S).coe_toFinset]
+  calc
+    k * S.ncard = ∑ _u ∈ (toFinite S).toFinset, k := by
+      rw [Finset.sum_const, smul_eq_mul, hcount, mul_comm]
+    _ ≤ ∑ u ∈ (toFinite S).toFinset, cap u := by
+      refine Finset.sum_le_sum fun u hu => ?_
+      have huS := (toFinite S).mem_toFinset.mp hu
+      have hr : ¬∃ v, B.Adj v u := (hs huS).1
+      unfold cap
+      rw [if_neg hr]
+      exact le_min (hout u huS) hk
+    _ ≤ ∑ u : R, cap u := Finset.sum_le_sum_of_subset (Finset.subset_univ _)
+    _ = clauseCappedEdges p I R := by
+      exact (finsum_eq_sum_of_fintype cap).symm
+
+/-- Original residual-root refinement of the amortized clause bound. Each selected active
+root with at least `k ≤ 3` children gives a further `(33 + 15 k) / 1000` bits after charging
+all depth-one deletions. For example, one such binary root per four original capped clauses
+raises the saving from `1/4` to `1063/4000` per clause. -/
+theorem logb_ncard_frontierValues_le_quarter_sub_roots {c : Circuit σ n m}
+    (hfan : c.FanInAtMost 2) (I : Interpretation σ Bool) (Acc : Fin m → Set Bool)
+    (π : Layout (Compiler.Vertex c)) (t : ℕ) (X : Set (Fin n → Bool))
+    {k : ℕ} (hk : k ≤ 3) :
+    let W := cutWires c (π.initial t)
+    let R := W \ c.program.depthOneDetermined W
+    ∀ S : Set R, S ⊆ clauseActiveRoots c.program I R →
+      (∀ u ∈ S, k ≤ {w : R | ClauseEdge c.program I u.val w.val}.ncard) →
+      Real.logb 2 (((fun x => (Compiler.network c I Acc).frontierValues π t
+        (fun e => c.program.trace I x e.signal.val)) '' X).ncard : ℝ) ≤
+        (W.ncard : ℝ) - (1 / 4 : ℝ) * twoCappedClauseEdges c.program I W -
+          ((33 + 15 * (k : ℝ)) / 1000) * S.ncard := by
+  intro W R S hs hout
+  have hroots := ncard_le_ncard hs (toFinite _)
+  have hcap := root_charge_le_capped c.program I R hk hs hout
+  have harb := logb_ncard_frontierValues_le_arborescence_depthOne hfan I Acc π t X
+  cast_linarith [twoCappedClauseEdges_le_add_four_mul hfan I W]
 
 /-- **`D₀`-free amortized `1 / 4`-per-clause frontier state bound.** Along any layout `π` of a
 fan-in-at-most-2 Boolean circuit `c`, each wire in `D₀` touches at most `4` two-capped clauses (`2`
