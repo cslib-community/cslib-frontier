@@ -230,7 +230,7 @@ example :
   have he_cpG : ExecWithin (B := .standard) 64 (.op (.copy Reg.trieG Reg.builtRoot)) u₃ u₄ 1 :=
     Exec.copy.within
   have htrF' : HoldsTrie u₄.mem free₂ 4 12 fnF :=
-    (htrF.congr_below fun a ha => hframe₂ a (Or.inl ha)).mono_bound (by omega)
+    (htrF.congr_below fun a _ ha => hframe₂ a (Or.inl ha)).mono_bound (by omega)
   have hq_mem : ∀ j (hj : j < qs.length), u₄.mem (9 + j) = setMask qs[j] := by
     intro j hj
     have hm : u₄.mem (9 + j) = x₀.mem (9 + j) := by
