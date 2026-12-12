@@ -217,7 +217,7 @@ theorem isCostBounded_vanishingReedSolomonRandomCheck (α : ι → F) (H : Finse
       (vanishingReedSolomonRandomCheck α H r l coordinate checkQuotient)
       (max r l * coinPrice 1 + (q + 2) * queryPrice) := by
   exact ProbOracleComp.isCostBounded_sampleList_bind_liftRight (max r l)
-    (fun tape => isQueryBounded_vanishingReedSolomonOracleCheck α H
+    (fun tape _ => isQueryBounded_vanishingReedSolomonOracleCheck α H
       (fun t => coordinate (t.take l)) (fun t => checkQuotient (t.take r)) tape
       (hq (tape.take r) (List.length_take_le r tape)))
     coinPrice queryPrice

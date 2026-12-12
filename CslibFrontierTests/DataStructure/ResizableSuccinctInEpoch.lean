@@ -830,6 +830,30 @@ example (U V w N n : ℕ) :
     compactedItemWords U V w N n = packedWords n (quotientBits U N + valBits V) w := by
   rfl
 
+/-- Cross-module `@[expose]` and `Memory.RWConfined` regression test for `Accessors`:
+`compQOffsetProg`/`advanceBitOffsetProg`/`packedOffsetProg` reduce purely across module imports,
+and at `cpValBits (mkCompParams 8 1 64 4) = 0` (`V = 1`) with `itemBase = 10`, all four leaf
+accessors are confined to `Set.Ico 10 (10 + compactedItemWords 8 1 64 4 1)` excluding `0`. -/
+private example (s : Memory.State) (q v : ℕ) :
+    let cp := mkCompParams 8 1 64 4
+    let frame := Set.Ico 10 (10 + compactedItemWords 8 1 64 4 1)
+    compQOffsetProg (((4, 0), 64), 0) = pure (0, 0) ∧
+    advanceBitOffsetProg ((0, 0), (4, 64)) = pure (0, 4) ∧
+    cpValBits cp = 0 ∧
+    0 ∉ frame ∧
+    Memory.RWConfined frame ∅ s (readCompQuotGenProg ((cp, 10), 0)) ∧
+    Memory.RWConfined frame frame s (writeCompQuotGenProg (((cp, 10), 0), q)) ∧
+    Memory.RWConfined frame ∅ s (readCompValGenProg ((cp, 10), 0)) ∧
+    Memory.RWConfined frame frame s (writeCompValGenProg (((cp, 10), 0), v)) := by
+  intro cp frame
+  refine ⟨?_, ?_, rfl, by simp [frame],
+    rwConfined_readCompQuotGenProg (by decide) (by decide) Set.Subset.rfl,
+    rwConfined_writeCompQuotGenProg (by decide) (by decide) Set.Subset.rfl Set.Subset.rfl,
+    rwConfined_readCompValGenProg (by decide) (by decide) Set.Subset.rfl,
+    rwConfined_writeCompValGenProg (by decide) (by decide) Set.Subset.rfl Set.Subset.rfl⟩
+  · simp [compQOffsetProg_eq_pure, wOffQ, bOffQ, wordOffset, bitOffset]
+  · rfl
+
 -- `ReducedPolySeed` executable `DecidableEq` and `Fintype.card` checks.
 private def sampleReducedPolySeed : ReducedPolySeed 2 1 1 1 :=
   { top := ⟨0, by decide⟩, bot := fun _ => ⟨0, Nat.two_pow_pos _⟩ }
