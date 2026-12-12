@@ -217,11 +217,11 @@ theorem prob_error_amplified_param_le {U : ℕ} {A B C : Finset ℤ}
     let d := paramD P U
     let μ := paramTrials d t
     let R := paramRounds N #C
-    ((amplified d t μ (two_le_paramD P U) A B C R).toOuterMeasure
+    ((amplified d t μ A B C R).toOuterMeasure
         {S | S ≠ C.filter fun c => ∃ a ∈ A, ∃ b ∈ B, a + b = c}).toReal ≤
       1 / (N : ℝ) := by
   intro P N t d μ R
-  have herr := prob_error_amplified_le (R := R) (two_le_paramD P U) hA hB hC
+  have herr := prob_error_amplified_le (R := R) hA hB hC
     (paramD_markov_cond P U) (paramTrials_exp_le (two_mul_paramT_le_paramD P U))
   have h5 : (2 : ℝ) ^ R ≤ (5 : ℝ) ^ R := pow_le_pow_left₀ (by norm_num) (by norm_num) R
   have hclog : (N : ℝ) * (#C : ℝ) ≤ (2 : ℝ) ^ R := by
@@ -385,16 +385,15 @@ private theorem two_rpow_tenth_le_two_mul_pow_paramT (P : ℕ) :
   rw [Real.rpow_add (by norm_num), Real.rpow_natCast, Real.rpow_one] at h1
   simpa [mul_comm] using h1
 
-private theorem paramD_eq_add_of_window {P U : ℕ} (hL40 : 40000 ≤ Nat.log 2 P)
-    (hd_lo : (5999 / 10000 : ℝ) * (Nat.log 2 P : ℝ) ≤ (paramD P U : ℝ)) :
-    paramD P U = paramT P + paramOffset P U :=
-  max_eq_right (by
-    by_contra hlt
-    have hd2 : paramD P U = 2 := max_eq_left (by omega)
-    rw [hd2] at hd_lo
-    have h40 : (40000 : ℝ) ≤ (Nat.log 2 P : ℝ) := by exact_mod_cast hL40
-    norm_num at hd_lo
-    linarith)
+private theorem paramD_eq_add {P U : ℕ} (hP : 1 ≤ P) :
+    paramD P U = paramT P + paramOffset P U := by
+  have hmax : 1 ≤ max 1 (Nat.log 2 (3 * U)) := le_max_left 1 _
+  have hclog : 4 ≤ Nat.clog 2 (240 * P * max 1 (Nat.log 2 (3 * U))) :=
+    (Nat.clog_pow 2 4 Nat.one_lt_two).symm.trans_le
+      (Nat.clog_mono_right 2 (by nlinarith : 2 ^ 4 ≤ 240 * P * max 1 (Nat.log 2 (3 * U))))
+  refine max_eq_right ?_
+  unfold paramOffset
+  omega
 
 /-! ### Elementary combinatorial and polynomial-vs-exponential helpers -/
 
@@ -639,9 +638,9 @@ private theorem two_pow_two_mul_paramOffset_bounds {P U : ℕ} (hP : 1 ≤ P) :
     exact_mod_cast hnat
 
 /-- Shared upper bound `2^(2 * paramOffset P U) ≤ 1920 * (κ + 2) * L * 2^L` and the exact
-rational relaxation of `paramTrials d t` in the Corollary 2.4 parameter window. -/
+rational relaxation of `paramTrials d t` for `1 ≤ log₂ P`. -/
 private theorem paramOffset_two_pow_and_trials_div {P U κ : ℕ}
-    (hL40 : 40000 ≤ Nat.log 2 P)
+    (hL : 1 ≤ Nat.log 2 P)
     (hlogU : (Nat.log 2 (3 * U) : ℝ) ≤ ((κ + 2 : ℕ) : ℝ) * (Nat.log 2 P : ℝ)) :
     let L := Nat.log 2 P
     let t := paramT P
@@ -651,8 +650,8 @@ private theorem paramOffset_two_pow_and_trials_div {P U κ : ℕ}
     (paramTrials d t : ℝ) ≤
       16 * ((2 ^ (2 * d) : ℕ) : ℝ) / ((d.choose (2 * t) : ℝ) * ((2 * t).choose t : ℝ)) + 1 := by
   intro L t d
-  have hP : 1 ≤ P := one_le_of_log_two_pos (by omega)
-  have hL1 : (1 : ℝ) ≤ (L : ℝ) := by exact_mod_cast (by omega : 1 ≤ L)
+  have hP : 1 ≤ P := one_le_of_log_two_pos hL
+  have hL1 : (1 : ℝ) ≤ (L : ℝ) := by exact_mod_cast hL
   have hκ1 : (1 : ℝ) ≤ ((κ + 2 : ℕ) : ℝ) := by exact_mod_cast (by omega : 1 ≤ κ + 2)
   have h2t_d : 2 * t ≤ d := two_mul_paramT_le_paramD P U
   constructor
@@ -680,7 +679,7 @@ private theorem paramOffset_two_pow_and_trials_div {P U κ : ℕ}
     have hle := (le_div_iff₀ (mul_pos hch_pos hcb_pos)).mpr hR
     linarith
 
-private theorem two_pow_two_mul_paramT_le {P : ℕ} (hL40 : 40000 ≤ Nat.log 2 P) :
+private theorem two_pow_two_mul_paramT_le {P : ℕ} (hL : 1 ≤ Nat.log 2 P) :
     ((2 ^ (2 * paramT P) : ℕ) : ℝ) ≤
       (Nat.log 2 P : ℝ) * ((2 * paramT P).choose (paramT P) : ℝ) := by
   have h4 : ((2 ^ (2 * paramT P) : ℕ) : ℝ) ≤
@@ -713,9 +712,9 @@ theorem paramTrials_le_of_window {P U κ : ℕ} (hL40 : 40000 ≤ Nat.log 2 P)
   set d := paramD P U
   have h2t_d : 2 * t ≤ d := two_mul_paramT_le_paramD P U
   have hL40R : (40000 : ℝ) ≤ (L : ℝ) := by exact_mod_cast hL40
-  have hd_eq : d = t + paramOffset P U := paramD_eq_add_of_window hL40 hd_lo
-  obtain ⟨hP_2e, hdiv⟩ := paramOffset_two_pow_and_trials_div hL40 hlogU
-  have h4t := two_pow_two_mul_paramT_le hL40
+  have hd_eq : d = t + paramOffset P U := paramD_eq_add (one_le_of_log_two_pos (by omega))
+  obtain ⟨hP_2e, hdiv⟩ := paramOffset_two_pow_and_trials_div (by omega : 1 ≤ L) hlogU
+  have h4t := two_pow_two_mul_paramT_le (by omega : 1 ≤ L)
   have hd1_le : ((d + 1 : ℕ) : ℝ) ≤ (L : ℝ) := by
     push_cast
     linarith [hd_hi]
@@ -765,11 +764,11 @@ theorem paramTrials_le_of_window {P U κ : ℕ} (hL40 : 40000 ≤ Nat.log 2 P)
     (by omega : 1 ≤ L) (by norm_num)
   linarith
 
-/-- Upper bound on the query-side coefficient `paramTrials d t * C(d, 2t) / 2^d` in the
-Corollary 2.4 parameter window: `μ * C(d, 2t) / 2^d ≤ 1985 * (κ + 2) * L^2 * 2^(0.4 * L)`. -/
+/-- Upper bound on the query-side coefficient `paramTrials d t * C(d, 2t) / 2^d` for
+`1 ≤ log₂ P` and `log₂(3U) ≤ (κ + 2) * log₂ P`:
+`μ * C(d, 2t) / 2^d ≤ 1985 * (κ + 2) * L^2 * 2^(0.4 * L)`. -/
 theorem paramTrials_mul_queryRatio_le_of_window {P U κ : ℕ}
-    (hL40 : 40000 ≤ Nat.log 2 P)
-    (hd_lo : (5999 / 10000 : ℝ) * (Nat.log 2 P : ℝ) ≤ (paramD P U : ℝ))
+    (hL : 1 ≤ Nat.log 2 P)
     (hlogU : (Nat.log 2 (3 * U) : ℝ) ≤ ((κ + 2 : ℕ) : ℝ) * (Nat.log 2 P : ℝ)) :
     let L := Nat.log 2 P
     let t := paramT P
@@ -778,9 +777,9 @@ theorem paramTrials_mul_queryRatio_le_of_window {P U κ : ℕ}
       1985 * ((κ + 2 : ℕ) : ℝ) * (L : ℝ) ^ 2 * (2 : ℝ) ^ ((4 / 10 : ℝ) * (L : ℝ)) := by
   intro L t d
   have h2t_d : 2 * t ≤ d := two_mul_paramT_le_paramD P U
-  have hd_eq : d = t + paramOffset P U := paramD_eq_add_of_window hL40 hd_lo
-  obtain ⟨hP_2e, hdiv⟩ := paramOffset_two_pow_and_trials_div hL40 hlogU
-  have h4t := two_pow_two_mul_paramT_le hL40
+  have hd_eq : d = t + paramOffset P U := paramD_eq_add (one_le_of_log_two_pos hL)
+  obtain ⟨hP_2e, hdiv⟩ := paramOffset_two_pow_and_trials_div hL hlogU
+  have h4t := two_pow_two_mul_paramT_le hL
   have h2d_pos : (0 : ℝ) < ((2 ^ d : ℕ) : ℝ) := by positivity
   have h2t_lb := two_rpow_tenth_le_two_mul_pow_paramT P
   have h2e_ub : ((2 ^ paramOffset P U : ℕ) : ℝ) ≤
@@ -870,19 +869,24 @@ expected bad-bucket pair work and six-call `TrimmedYates.program` instruction bu
 noncomputable def expectedTotalWork (d t s μ R : ℕ) (A B C : Finset ℤ) : ℝ :=
   (R : ℝ) * expectedRoundWork d t s μ A B C
 
-/-- Upper bound on the bad-bucket pair work factor `P / 2^(paramD P U)` in the Corollary 2.4
-parameter window: `P / 2^d ≤ 4 * 2^(0.4 * log₂ P)`. -/
-theorem prod_div_two_pow_paramD_le {P U : ℕ} (hL40 : 40000 ≤ Nat.log 2 P)
-    (hd_lo : (5999 / 10000 : ℝ) * (Nat.log 2 P : ℝ) ≤ (paramD P U : ℝ)) :
+/-- Definitional equation for `expectedTotalWork`. -/
+theorem expectedTotalWork_eq (d t s μ R : ℕ) (A B C : Finset ℤ) :
+    expectedTotalWork d t s μ R A B C = (R : ℝ) * expectedRoundWork d t s μ A B C := by
+  rfl
+
+/-- Unconditional upper bound on the bad-bucket pair work factor `P / 2^(paramD P U)`:
+`P / 2^d ≤ 4 * 2^(0.4 * log₂ P)` for all `P, U : ℕ`. -/
+theorem prod_div_two_pow_paramD_le (P U : ℕ) :
     (P : ℝ) / (2 ^ paramD P U : ℝ) ≤ 4 * (2 : ℝ) ^ ((4 / 10 : ℝ) * (Nat.log 2 P : ℝ)) := by
+  rcases Nat.eq_zero_or_pos P with rfl | hP
+  · simp only [Nat.cast_zero, zero_div]
+    positivity
   set L := Nat.log 2 P
   set t := paramT P
   set d := paramD P U
   set nHat := Real.sqrt (P : ℝ)
-  have hP : 1 ≤ P := one_le_of_log_two_pos (by omega)
   have hnHat_pos : 0 < nHat := Real.sqrt_pos.mpr (by exact_mod_cast hP)
   have h2d_pos : (0 : ℝ) < (2 ^ d : ℝ) := by positivity
-  have hd_eq : d = t + paramOffset P U := paramD_eq_add_of_window hL40 hd_lo
   obtain ⟨h2e_lo, _⟩ := two_pow_two_mul_paramOffset_bounds (U := U) hP
   have h2e_ge_nHat : nHat ≤ ((2 ^ paramOffset P U : ℕ) : ℝ) := by
     refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
@@ -910,12 +914,13 @@ theorem prod_div_two_pow_paramD_le {P U : ℕ} (hL40 : 40000 ≤ Nat.log 2 P)
     linarith
   have h2t_lb := two_rpow_tenth_le_two_mul_pow_paramT P
   rw [div_le_iff₀ h2d_pos]
-  have h2d_fac : (2 ^ d : ℝ) = ((2 ^ t : ℕ) : ℝ) * ((2 ^ paramOffset P U : ℕ) : ℝ) := by
-    rw [hd_eq, pow_add]
-    push_cast
-    rfl
+  have h2d_ge : ((2 ^ t : ℕ) : ℝ) * ((2 ^ paramOffset P U : ℕ) : ℝ) ≤ (2 ^ d : ℝ) := by
+    have hnat : 2 ^ t * 2 ^ paramOffset P U ≤ 2 ^ d := by
+      rw [← pow_add]
+      exact Nat.pow_le_pow_right Nat.two_pos (le_max_right 2 _)
+    exact_mod_cast hnat
   have hP_sq : (P : ℝ) = nHat * nHat := (Real.mul_self_sqrt (Nat.cast_nonneg P)).symm
-  rw [h2d_fac, hP_sq]
+  rw [hP_sq]
   calc
     nHat * nHat
         ≤ (2 * (2 : ℝ) ^ ((1 / 2 : ℝ) * (L : ℝ))) * ((2 ^ paramOffset P U : ℕ) : ℝ) :=
@@ -928,6 +933,7 @@ theorem prod_div_two_pow_paramD_le {P U : ℕ} (hL40 : 40000 ≤ Nat.log 2 P)
           ((2 ^ paramOffset P U : ℕ) : ℝ) := by gcongr
     _ = 4 * (2 : ℝ) ^ ((4 / 10 : ℝ) * (L : ℝ)) *
           (((2 ^ t : ℕ) : ℝ) * ((2 ^ paramOffset P U : ℕ) : ℝ)) := by ring
+    _ ≤ 4 * (2 : ℝ) ^ ((4 / 10 : ℝ) * (L : ℝ)) * (2 ^ d : ℝ) := by gcongr
 
 /-- Upper bound on the outer round count `paramRounds N M` when `N ≤ P + 1`, `M ≤ N^κ`, and
 `κ + 2 ≤ log₂ P`. -/
@@ -1052,7 +1058,7 @@ theorem exists_corollary24_work_bound (κ : ℕ) :
     hmain.trans (mul_le_mul_of_nonneg_right (by linarith) (by positivity))
   refine (mul_le_mul_of_nonneg_left
     (expectedRoundWork_le (d := d) (t := t) (s := s) (μ := μ) (C := C)
-      (two_le_paramD P U) hA hB)
+      (le_trans (by decide) (two_le_paramD P U)) hA hB)
     (Nat.cast_nonneg R)).trans ?_
   rw [show (#A : ℝ) + (#B : ℝ) = (N : ℝ) by exact_mod_cast rfl, mul_add,
     mul_add (1500 * ((d + 1 : ℕ) : ℝ) ^ 2 * (μ : ℝ)),
@@ -1071,7 +1077,7 @@ theorem exists_corollary24_work_bound (κ : ℕ) :
       (div_le_iff₀ hd_pos).mpr (by exact_mod_cast (by omega : d + 1 ≤ 2 * d))
     have hlog2U : (Nat.log 2 (2 * U) : ℝ) ≤ ((κ + 2 : ℕ) : ℝ) * (L : ℝ) :=
       le_trans (by exact_mod_cast Nat.log_mono_right (by omega : 2 * U ≤ 3 * U)) hlogU
-    have hP_div := prod_div_two_pow_paramD_le hL40 hd_lo
+    have hP_div := prod_div_two_pow_paramD_le P U
     calc
       _ = (R : ℝ) * (3 * (((d + 1 : ℕ) : ℝ) / (d : ℝ)) * (Nat.log 2 (2 * U) : ℝ) *
             (N : ℝ) * ((P : ℝ) / (2 ^ d : ℝ))) := by
@@ -1104,7 +1110,7 @@ theorem exists_corollary24_work_bound (κ : ℕ) :
             ring
       _ ≤ _ := coeff_poly_two_rpow_le_nHat hP1 hL1 (by decide) hKp_pos hL6_le (by norm_num)
             (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-  · have hμq_le := paramTrials_mul_queryRatio_le_of_window hL40 hd_lo hlogU
+  · have hμq_le := paramTrials_mul_queryRatio_le_of_window (by omega : 1 ≤ L) hlogU
     have hhigh_ub := highCount_paramT_le hL40
     calc
       _ = (R : ℝ) * (1500 * ((d + 1 : ℕ) : ℝ) ^ 2 *

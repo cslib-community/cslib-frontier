@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.ThreeSum.SubsetConv.Hashing
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Analysis.Complex.Exponential
+public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Algorithms.ThreeSum.ChanHe.Collisions
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Probability.PMF.Event
@@ -61,7 +62,8 @@ into a standalone randomized Word-RAM program (open in #4667); the per-trial con
   `sum_card_heavy_primeWindow_mul_le`, `sum_card_falsePairs_primeWindow_mul_le`,
   `card_not_goodPrime_mul_le`: dyadic prime-window density, divisor counting, expected bad elements
   and false pairs, and Markov bound for `GoodPrime`.
-* `Cslib.Algorithms.ThreeSum.SubsetConv.mem_sumset_of_mem_amplified`,
+* `Cslib.Algorithms.ThreeSum.SubsetConv.mem_sumset_of_mem_oneRoundOfPrime`,
+  `mem_sumset_of_mem_oneRound`, `mem_sumset_of_mem_amplified`,
   `prob_miss_oneRoundOfPrime_le`, `prob_miss_oneRound_le`, `prob_miss_amplified_le`,
   `prob_error_amplified_le`: zero false positives, fixed-good-prime and single-round miss bounds,
   and amplified simultaneous correctness across all `c ∈ C`.
@@ -239,6 +241,18 @@ theorem card_hashA_hashB_hashA'_le {p : ℕ} [NeZero p] (hp : p.Prime) {a b a' :
 def falsePairs (p : ℕ) (A B : Finset ℤ) (c : ℤ) : Finset (ℤ × ℤ) :=
   (A ×ˢ B).filter fun ab => (p : ℤ) ∣ ab.1 + ab.2 - c ∧ ab.1 + ab.2 ≠ c
 
+/-- Definitional equation for `falsePairs`. -/
+theorem falsePairs_eq (p : ℕ) (A B : Finset ℤ) (c : ℤ) :
+    falsePairs p A B c =
+      (A ×ˢ B).filter fun ab => (p : ℤ) ∣ ab.1 + ab.2 - c ∧ ab.1 + ab.2 ≠ c := by
+  rfl
+
+/-- Membership characterization for `falsePairs`. -/
+@[simp] theorem mem_falsePairs {p : ℕ} {A B : Finset ℤ} {c : ℤ} {ab : ℤ × ℤ} :
+    ab ∈ falsePairs p A B c ↔
+      ab.1 ∈ A ∧ ab.2 ∈ B ∧ (p : ℤ) ∣ ab.1 + ab.2 - c ∧ ab.1 + ab.2 ≠ c := by
+  simp [falsePairs, and_assoc]
+
 /-- When `c = a + b` with both `a` and `b` light modulo `p`, every `(a', b') ∈ falsePairs p A B c`
 has `a' ≢ a (mod p)`. -/
 theorem not_dvd_of_mem_falsePairs {p : ℕ} {A B : Finset ℤ} {a b c a' b' : ℤ}
@@ -263,6 +277,11 @@ theorem not_dvd_of_mem_falsePairs {p : ℕ} {A B : Finset ℤ} {a b c a' b' : �
 ([ChanItakuraMaYu2026], §2.2, eq. (1), p. 8). -/
 def GoodPrime (p t : ℕ) (A B : Finset ℤ) (c : ℤ) : Prop :=
   4 * #(falsePairs p A B c) * (2 * t).choose t ≤ p - 1
+
+/-- Characterization of `GoodPrime`. -/
+theorem goodPrime_iff {p t : ℕ} {A B : Finset ℤ} {c : ℤ} :
+    GoodPrime p t A B c ↔ 4 * #(falsePairs p A B c) * (2 * t).choose t ≤ p - 1 := by
+  rfl
 
 instance instDecidableGoodPrime (p t : ℕ) (A B : Finset ℤ) (c : ℤ) :
     Decidable (GoodPrime p t A B c) :=
@@ -456,15 +475,26 @@ theorem card_trialAccepts_ge_of_goodPrime {p d t : ℕ} [NeZero p] (hp : p.Prime
 def primeWindow (d : ℕ) : Finset ℕ :=
   (Finset.Ioc (2 ^ d) (2 ^ (d + 1))).filter Nat.Prime
 
+/-- Definitional equation for `primeWindow`. -/
+theorem primeWindow_eq (d : ℕ) :
+    primeWindow d = (Finset.Ioc (2 ^ d) (2 ^ (d + 1))).filter Nat.Prime := by
+  rfl
+
+/-- Membership characterization for `primeWindow`. -/
+@[simp] theorem mem_primeWindow {d p : ℕ} :
+    p ∈ primeWindow d ↔ p.Prime ∧ 2 ^ d < p ∧ p ≤ 2 ^ (d + 1) := by
+  simp only [primeWindow, Finset.mem_filter, Finset.mem_Ioc]
+  tauto
+
 theorem prime_of_mem_primeWindow {d p : ℕ} (hp : p ∈ primeWindow d) : p.Prime :=
-  (Finset.mem_filter.mp hp).2
+  (mem_primeWindow.mp hp).1
 
 theorem two_pow_lt_of_mem_primeWindow {d p : ℕ} (hp : p ∈ primeWindow d) : 2 ^ d < p :=
-  (Finset.mem_Ioc.mp (Finset.mem_filter.mp hp).1).1
+  (mem_primeWindow.mp hp).2.1
 
 theorem le_two_pow_succ_of_mem_primeWindow {d p : ℕ} (hp : p ∈ primeWindow d) :
     p ≤ 2 ^ (d + 1) :=
-  (Finset.mem_Ioc.mp (Finset.mem_filter.mp hp).1).2
+  (mem_primeWindow.mp hp).2.2
 
 /-- For `d ≥ 2`, `(2^d, 2^(d + 1)]` and `[2^d, 2^(d + 1))` contain the same primes. -/
 private theorem primeWindow_eq_Ico {d : ℕ} (hd : 2 ≤ d) :
@@ -479,17 +509,28 @@ private theorem primeWindow_eq_Ico {d : ℕ} (hd : 2 ≤ d) :
     refine ⟨⟨lt_of_le_of_ne hle fun heq =>
       Nat.Prime.not_prime_pow hd (heq.symm ▸ hp), hlt.le⟩, hp⟩
 
-/-- **Prime density in `(2^d, 2^(d + 1)]`**: for `d ≥ 2`, `2^d ≤ 3 * (d + 1) * #(primeWindow d)`,
-by `Nat.two_pow_sub_one_le_three_mul_card_primes`. -/
-theorem two_pow_le_three_mul_card_primeWindow {d : ℕ} (hd : 2 ≤ d) :
+/-- **Prime density in `(2^d, 2^(d + 1)]`**: for every `d : ℕ`,
+`2^d ≤ 3 * (d + 1) * #(primeWindow d)`, by `Nat.two_pow_sub_one_le_three_mul_card_primes` for
+`d ≥ 2` and explicit primes `2, 3` for `d = 0, 1`. -/
+theorem two_pow_le_three_mul_card_primeWindow (d : ℕ) :
     2 ^ d ≤ 3 * (d + 1) * #(primeWindow d) := by
-  rw [primeWindow_eq_Ico hd]
-  simpa only [Nat.add_sub_cancel] using
-    Nat.two_pow_sub_one_le_three_mul_card_primes (n := d + 1) (by omega)
+  by_cases hd : 2 ≤ d
+  · rw [primeWindow_eq_Ico hd]
+    simpa only [Nat.add_sub_cancel] using
+      Nat.two_pow_sub_one_le_three_mul_card_primes (n := d + 1) (by omega)
+  · interval_cases d
+    · have hpos : 0 < #(primeWindow 0) :=
+        Finset.card_pos.mpr ⟨2, mem_primeWindow.mpr ⟨Nat.prime_two, by decide, by decide⟩⟩
+      simp only [pow_zero]
+      omega
+    · have hpos : 0 < #(primeWindow 1) :=
+        Finset.card_pos.mpr ⟨3, mem_primeWindow.mpr ⟨Nat.prime_three, by decide, by decide⟩⟩
+      simp only [pow_one]
+      omega
 
-theorem primeWindow_nonempty {d : ℕ} (hd : 2 ≤ d) : (primeWindow d).Nonempty := by
+theorem primeWindow_nonempty (d : ℕ) : (primeWindow d).Nonempty := by
   refine Finset.card_pos.mp ?_
-  have h := two_pow_le_three_mul_card_primeWindow hd
+  have h := two_pow_le_three_mul_card_primeWindow d
   have hpos : 0 < 2 ^ d := Nat.two_pow_pos d
   by_contra h0
   have hzero : #(primeWindow d) = 0 := by omega
@@ -590,11 +631,34 @@ theorem sum_card_falsePairs_primeWindow_mul_le {d U : ℕ} {A B : Finset ℤ} {c
 /-- **Markov bound for `GoodPrime`** ([ChanItakuraMaYu2026], §2.2, p. 8): if
 `12 * K * (d + 1) * (#A * #B) * C(2t, t) * log₂(3U) ≤ d * 2^(2d)`, then at most a `1 / K`
 fraction of primes in `primeWindow d` fail `GoodPrime p t A B c`. -/
-theorem card_not_goodPrime_mul_le {d t U K : ℕ} (hd : 2 ≤ d)
+theorem card_not_goodPrime_mul_le {d t U K : ℕ}
     {A B : Finset ℤ} {c : ℤ} (hA : Bdd U A) (hB : Bdd U B) (hc : |c| ≤ (U : ℤ))
     (hcond : 12 * K * (d + 1) * (#A * #B) * (2 * t).choose t * Nat.log 2 (3 * U) ≤
       d * 2 ^ (2 * d)) :
     #((primeWindow d).filter fun p => ¬GoodPrime p t A B c) * K ≤ #(primeWindow d) := by
+  rcases Nat.eq_zero_or_pos d with rfl | hd_pos
+  · simp only [zero_add, mul_one, zero_mul, Nat.le_zero, mul_eq_zero, OfNat.ofNat_ne_zero,
+      false_or] at hcond
+    have hch : (2 * t).choose t ≠ 0 := (Nat.choose_pos (by omega : t ≤ 2 * t)).ne'
+    rcases eq_or_ne K 0 with rfl | hK
+    · simp
+    · have hfalse0 : ∀ p, falsePairs p A B c = ∅ := fun p =>
+        Finset.eq_empty_iff_forall_notMem.mpr fun ⟨a, b⟩ hab => by
+          obtain ⟨ha, hb, -, hne⟩ := mem_falsePairs.mp hab
+          have hAne : #A ≠ 0 := (Finset.card_pos.mpr ⟨a, ha⟩).ne'
+          have hBne : #B ≠ 0 := (Finset.card_pos.mpr ⟨b, hb⟩).ne'
+          have hlog : Nat.log 2 (3 * U) = 0 := by tauto
+          have hU0 : U = 0 := by
+            by_contra hU
+            have : 1 ≤ Nat.log 2 (3 * U) := Nat.le_log_of_pow_le Nat.one_lt_two (by omega)
+            omega
+          have ha0 : a = 0 := abs_nonpos_iff.mp (by simpa [hU0] using hA a ha)
+          have hb0 : b = 0 := abs_nonpos_iff.mp (by simpa [hU0] using hB b hb)
+          have hc0 : c = 0 := abs_nonpos_iff.mp (by simpa [hU0] using hc)
+          exact hne (by omega)
+      have hbad0 : ((primeWindow 0).filter fun p => ¬GoodPrime p t A B c) = ∅ :=
+        Finset.filter_eq_empty_iff.mpr fun p _ => by simp [goodPrime_iff, hfalse0]
+      simp [hbad0]
   set bad := (primeWindow d).filter fun p => ¬GoodPrime p t A B c
   have hbad_sum :
       #bad * 2 ^ d ≤ ∑ p ∈ primeWindow d, 4 * #(falsePairs p A B c) * (2 * t).choose t := by
@@ -609,7 +673,7 @@ theorem card_not_goodPrime_mul_le {d t U K : ℕ} (hd : 2 ≤ d)
       _ ≤ ∑ p ∈ primeWindow d, 4 * #(falsePairs p A B c) * (2 * t).choose t :=
             Finset.sum_le_sum_of_subset (Finset.filter_subset _ _)
   have hfalse := sum_card_falsePairs_primeWindow_mul_le (d := d) hA hB hc
-  have hdens := two_pow_le_three_mul_card_primeWindow hd
+  have hdens := two_pow_le_three_mul_card_primeWindow d
   have hpos : 0 < 3 * (d + 1) * d * 2 ^ d := by positivity
   refine Nat.le_of_mul_le_mul_left ?_ hpos
   calc
@@ -658,46 +722,83 @@ theorem singleTrialProb_nonneg (d t : ℕ) : 0 ≤ singleTrialProb d t := by
 accepted by `badAccepts` or by at least one trial `trialAccepts`. -/
 noncomputable def oneRoundOfPrime (p d t μ : ℕ) [NeZero p] (A B C : Finset ℤ) :
     PMF (Finset ℤ) :=
-  letI : Nonempty (HashParams p) := ⟨⟨1, 0, 0⟩⟩
   (uniformOfFintype (Fin μ → HashParams p)).map fun hs =>
     C.filter fun c =>
       badAccepts p A B c ∨ ∃ i : Fin μ, trialAccepts p d t (hs i) A B c
 
+/-- Definitional equation for `oneRoundOfPrime`. -/
+theorem oneRoundOfPrime_eq (p d t μ : ℕ) [NeZero p] (A B C : Finset ℤ) :
+    oneRoundOfPrime p d t μ A B C =
+      (uniformOfFintype (Fin μ → HashParams p)).map fun hs =>
+        C.filter fun c =>
+          badAccepts p A B c ∨ ∃ i : Fin μ, trialAccepts p d t (hs i) A B c := by
+  rfl
+
 /-- One outer prime round with `μ` independent uniform hash trials: samples `p ∈ primeWindow d`
 and runs `oneRoundOfPrime p.val d t μ A B C`. -/
-noncomputable def oneRound (d t μ : ℕ) (hd : 2 ≤ d) (A B C : Finset ℤ) :
+noncomputable def oneRound (d t μ : ℕ) (A B C : Finset ℤ) :
     PMF (Finset ℤ) :=
-  letI : Nonempty {p // p ∈ primeWindow d} :=
-    let ⟨p, hp⟩ := primeWindow_nonempty hd
-    ⟨⟨p, hp⟩⟩
+  letI : Nonempty {p // p ∈ primeWindow d} := Finset.nonempty_coe_sort.mpr (primeWindow_nonempty d)
   (uniformOfFintype {p // p ∈ primeWindow d}).bind fun p =>
     letI : NeZero p.val := ⟨(prime_of_mem_primeWindow p.property).ne_zero⟩
     oneRoundOfPrime p.val d t μ A B C
 
+/-- Definitional equation for `oneRound`. -/
+theorem oneRound_eq (d t μ : ℕ) (A B C : Finset ℤ) :
+    oneRound d t μ A B C =
+      letI : Nonempty {p // p ∈ primeWindow d} :=
+        Finset.nonempty_coe_sort.mpr (primeWindow_nonempty d)
+      (uniformOfFintype {p // p ∈ primeWindow d}).bind fun p =>
+        letI : NeZero p.val := ⟨(prime_of_mem_primeWindow p.property).ne_zero⟩
+        oneRoundOfPrime p.val d t μ A B C := by
+  rfl
+
 /-- `R` independent repetitions of `oneRound`, taking the union of reported queries. -/
-noncomputable def amplified (d t μ : ℕ) (hd : 2 ≤ d) (A B C : Finset ℤ) :
+noncomputable def amplified (d t μ : ℕ) (A B C : Finset ℤ) :
     ℕ → PMF (Finset ℤ)
   | 0 => PMF.pure ∅
   | R + 1 =>
-    (oneRound d t μ hd A B C).bind fun S₁ =>
-      (amplified d t μ hd A B C R).map fun S₂ => S₁ ∪ S₂
+    (oneRound d t μ A B C).bind fun S₁ =>
+      (amplified d t μ A B C R).map fun S₂ => S₁ ∪ S₂
 
-/-- **Zero false positives for `oneRound`**: every reported element belongs to `C ∩ (A + B)`. -/
-theorem mem_sumset_of_mem_oneRound {d t μ : ℕ} {hd : 2 ≤ d} {A B C S : Finset ℤ}
-    (hS : S ∈ (oneRound d t μ hd A B C).support) {c : ℤ} (hc : c ∈ S) :
+/-- Base-case equation for `amplified`. -/
+@[simp] theorem amplified_zero (d t μ : ℕ) (A B C : Finset ℤ) :
+    amplified d t μ A B C 0 = PMF.pure ∅ := by
+  rfl
+
+/-- Step equation for `amplified`. -/
+theorem amplified_succ (d t μ : ℕ) (A B C : Finset ℤ) (R : ℕ) :
+    amplified d t μ A B C (R + 1) =
+      (oneRound d t μ A B C).bind fun S₁ =>
+        (amplified d t μ A B C R).map fun S₂ => S₁ ∪ S₂ := by
+  rfl
+
+/-- **Zero false positives for `oneRoundOfPrime`**: every reported element belongs to
+`C ∩ (A + B)`. -/
+theorem mem_sumset_of_mem_oneRoundOfPrime {p d t μ : ℕ} [NeZero p] {A B C S : Finset ℤ}
+    (hS : S ∈ (oneRoundOfPrime p d t μ A B C).support) {c : ℤ} (hc : c ∈ S) :
     c ∈ C ∧ ∃ a ∈ A, ∃ b ∈ B, a + b = c := by
-  simp only [oneRound, oneRoundOfPrime, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hS
-  obtain ⟨p, -, hs, -, rfl⟩ := hS
+  simp only [oneRoundOfPrime, PMF.mem_support_map_iff] at hS
+  obtain ⟨hs, -, rfl⟩ := hS
   obtain ⟨hcC, hacc⟩ := Finset.mem_filter.mp hc
   refine ⟨hcC, ?_⟩
   rcases hacc with hbad | ⟨i, htr⟩
   · exact exists_sum_of_badAccepts hbad
   · exact exists_sum_of_trialAccepts htr
 
+/-- **Zero false positives for `oneRound`**: every reported element belongs to `C ∩ (A + B)`. -/
+theorem mem_sumset_of_mem_oneRound {d t μ : ℕ} {A B C S : Finset ℤ}
+    (hS : S ∈ (oneRound d t μ A B C).support) {c : ℤ} (hc : c ∈ S) :
+    c ∈ C ∧ ∃ a ∈ A, ∃ b ∈ B, a + b = c := by
+  simp only [oneRound, PMF.mem_support_bind_iff] at hS
+  obtain ⟨p, -, hS'⟩ := hS
+  have : NeZero p.val := ⟨(prime_of_mem_primeWindow p.property).ne_zero⟩
+  exact mem_sumset_of_mem_oneRoundOfPrime hS' hc
+
 /-- **Zero false positives for `amplified`**: every reported element in the support belongs to
 `C ∩ (A + B)`. -/
-theorem mem_sumset_of_mem_amplified {d t μ R : ℕ} {hd : 2 ≤ d} {A B C S : Finset ℤ}
-    (hS : S ∈ (amplified d t μ hd A B C R).support) {c : ℤ} (hc : c ∈ S) :
+theorem mem_sumset_of_mem_amplified {d t μ R : ℕ} {A B C S : Finset ℤ}
+    (hS : S ∈ (amplified d t μ A B C R).support) {c : ℤ} (hc : c ∈ S) :
     c ∈ C ∧ ∃ a ∈ A, ∃ b ∈ B, a + b = c := by
   induction R generalizing S with
   | zero =>
@@ -735,7 +836,6 @@ theorem prob_miss_oneRoundOfPrime_le {p d t μ : ℕ} [NeZero p] (hp : p.Prime)
     (hgood : GoodPrime p t A B c) :
     ((oneRoundOfPrime p d t μ A B C).toOuterMeasure {S | c ∉ S}).toReal ≤
       Real.exp (-(μ : ℝ) * singleTrialProb d t) := by
-  have : Nonempty (HashParams p) := ⟨⟨1, 0, 0⟩⟩
   rw [oneRoundOfPrime, PMF.toOuterMeasure_map_apply]
   by_cases hbad : badAccepts p A B c
   · have hempty :
@@ -816,16 +916,14 @@ theorem prob_miss_oneRoundOfPrime_le {p d t μ : ℕ} [NeZero p] (hp : p.Prime)
 /-- **Single-round per-query miss bound** ([ChanItakuraMaYu2026], §2.2, p. 9): under the Markov
 good-prime condition (`K = 10`) and `exp (-μ * singleTrialProb d t) ≤ 1 / 10`, any `c ∈ C ∩ (A + B)`
 is missed by `oneRound` with probability at most `1 / 5`. -/
-theorem prob_miss_oneRound_le {d t μ U : ℕ} (hd : 2 ≤ d) {A B C : Finset ℤ}
+theorem prob_miss_oneRound_le {d t μ U : ℕ} {A B C : Finset ℤ}
     (hA : Bdd U A) (hB : Bdd U B) {c : ℤ} (hcC : c ∈ C) (hcU : |c| ≤ (U : ℤ))
     (hsum : ∃ a ∈ A, ∃ b ∈ B, a + b = c)
     (hmarkov : 120 * (d + 1) * (#A * #B) * (2 * t).choose t * Nat.log 2 (3 * U) ≤
       d * 2 ^ (2 * d))
     (htrials : Real.exp (-(μ : ℝ) * singleTrialProb d t) ≤ 1 / 10) :
-    ((oneRound d t μ hd A B C).toOuterMeasure {S | c ∉ S}).toReal ≤ 1 / 5 := by
-  have : Nonempty {p // p ∈ primeWindow d} :=
-    let ⟨p, hp⟩ := primeWindow_nonempty hd
-    ⟨⟨p, hp⟩⟩
+    ((oneRound d t μ A B C).toOuterMeasure {S | c ∉ S}).toReal ≤ 1 / 5 := by
+  have : Nonempty {p // p ∈ primeWindow d} := Finset.nonempty_coe_sort.mpr (primeWindow_nonempty d)
   let goodSet : Set {p // p ∈ primeWindow d} := {p | GoodPrime p.val t A B c}
   have hstep :
       ∀ p ∈ (uniformOfFintype {p // p ∈ primeWindow d}).support, p ∈ goodSet →
@@ -852,41 +950,41 @@ theorem prob_miss_oneRound_le {d t μ U : ℕ} (hd : 2 ≤ d) {A B C : Finset �
         (fun p hp => ⟨⟨p, (Finset.mem_filter.mp hp).1⟩,
           Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hp).2⟩, rfl⟩)
     rw [hcard_eq]
-    have hmk := card_not_goodPrime_mul_le (K := 10) hd hA hB hcU
+    have hmk := card_not_goodPrime_mul_le (K := 10) hA hB hcU
       (by simpa [mul_assoc] using hmarkov)
     have hWpos : (0 : ℝ) < (#(primeWindow d) : ℝ) := by
-      exact_mod_cast Finset.card_pos.mpr (primeWindow_nonempty hd)
+      exact_mod_cast Finset.card_pos.mpr (primeWindow_nonempty d)
     rw [div_le_iff₀ hWpos]
     have hmkR : (#((primeWindow d).filter fun p => ¬GoodPrime p t A B c) : ℝ) * 10 ≤
         (#(primeWindow d) : ℝ) := by exact_mod_cast hmk
     linarith
-  have hround_le : ((oneRound d t μ hd A B C).toOuterMeasure {S | c ∉ S}).toReal ≤
+  have hround_le : ((oneRound d t μ A B C).toOuterMeasure {S | c ∉ S}).toReal ≤
       ((uniformOfFintype {p // p ∈ primeWindow d}).toOuterMeasure goodSetᶜ).toReal + 1 / 10 :=
     hbind
   linarith
 
 /-- **Per-query amplified miss bound**: `R` independent rounds reduce the per-query miss
 probability to at most `(1 / 5)^R`. -/
-theorem prob_miss_amplified_le {d t μ R U : ℕ} (hd : 2 ≤ d) {A B C : Finset ℤ}
+theorem prob_miss_amplified_le {d t μ R U : ℕ} {A B C : Finset ℤ}
     (hA : Bdd U A) (hB : Bdd U B) {c : ℤ} (hcC : c ∈ C) (hcU : |c| ≤ (U : ℤ))
     (hsum : ∃ a ∈ A, ∃ b ∈ B, a + b = c)
     (hmarkov : 120 * (d + 1) * (#A * #B) * (2 * t).choose t * Nat.log 2 (3 * U) ≤
       d * 2 ^ (2 * d))
     (htrials : Real.exp (-(μ : ℝ) * singleTrialProb d t) ≤ 1 / 10) :
-    ((amplified d t μ hd A B C R).toOuterMeasure {S | c ∉ S}).toReal ≤ (1 / 5 : ℝ) ^ R := by
-  have hone : (oneRound d t μ hd A B C).toOuterMeasure {S | c ∉ S} ≤ ENNReal.ofReal (1 / 5) :=
+    ((amplified d t μ A B C R).toOuterMeasure {S | c ∉ S}).toReal ≤ (1 / 5 : ℝ) ^ R := by
+  have hone : (oneRound d t μ A B C).toOuterMeasure {S | c ∉ S} ≤ ENNReal.ofReal (1 / 5) :=
     (ENNReal.le_ofReal_iff_toReal_le (toOuterMeasure_ne_top _ _) (by norm_num)).mpr
-      (prob_miss_oneRound_le hd hA hB hcC hcU hsum hmarkov htrials)
+      (prob_miss_oneRound_le hA hB hcC hcU hsum hmarkov htrials)
   have henn :
-      (amplified d t μ hd A B C R).toOuterMeasure {S | c ∉ S} ≤ (ENNReal.ofReal (1 / 5)) ^ R := by
+      (amplified d t μ A B C R).toOuterMeasure {S | c ∉ S} ≤ (ENNReal.ofReal (1 / 5)) ^ R := by
     induction R with
     | zero =>
       simp only [amplified, pow_zero]
       exact toOuterMeasure_le_one _ _
     | succ R ih =>
       rw [pow_succ']
-      refine toOuterMeasure_bind_le_mul_ennreal (oneRound d t μ hd A B C)
-        (fun S₁ => (amplified d t μ hd A B C R).map fun S₂ => S₁ ∪ S₂)
+      refine toOuterMeasure_bind_le_mul_ennreal (oneRound d t μ A B C)
+        (fun S₁ => (amplified d t μ A B C R).map fun S₂ => S₁ ∪ S₂)
         {S | c ∉ S} {S | c ∉ S} hone (fun S₁ _ hS₁ => ?_) (fun S₁ _ hS₁ => ?_)
       · rw [PMF.toOuterMeasure_map_apply]
         have hcS₁ : c ∉ S₁ := hS₁
@@ -904,24 +1002,24 @@ theorem prob_miss_amplified_le {d t μ R U : ℕ} (hd : 2 ≤ d) {A B C : Finset
   have hfin : (ENNReal.ofReal (1 / 5 : ℝ)) ^ R ≠ ⊤ :=
     ENNReal.pow_ne_top ENNReal.ofReal_ne_top
   calc
-    ((amplified d t μ hd A B C R).toOuterMeasure {S | c ∉ S}).toReal
+    ((amplified d t μ A B C R).toOuterMeasure {S | c ∉ S}).toReal
         ≤ ((ENNReal.ofReal (1 / 5 : ℝ)) ^ R).toReal := ENNReal.toReal_mono hfin henn
     _ = (1 / 5 : ℝ) ^ R := by rw [ENNReal.toReal_pow, ENNReal.toReal_ofReal (by norm_num)]
 
 /-- **Simultaneous correctness across all queries `c ∈ C`** ([ChanItakuraMaYu2026], §2.2, p. 9):
 `amplified` fails to output the exact sumset intersection `{c ∈ C | ∃ a ∈ A, ∃ b ∈ B, a + b = c}`
 with probability at most `#C * (1 / 5)^R`. -/
-theorem prob_error_amplified_le {d t μ R U : ℕ} (hd : 2 ≤ d) {A B C : Finset ℤ}
+theorem prob_error_amplified_le {d t μ R U : ℕ} {A B C : Finset ℤ}
     (hA : Bdd U A) (hB : Bdd U B) (hC : Bdd U C)
     (hmarkov : 120 * (d + 1) * (#A * #B) * (2 * t).choose t * Nat.log 2 (3 * U) ≤
       d * 2 ^ (2 * d))
     (htrials : Real.exp (-(μ : ℝ) * singleTrialProb d t) ≤ 1 / 10) :
-    ((amplified d t μ hd A B C R).toOuterMeasure
+    ((amplified d t μ A B C R).toOuterMeasure
         {S | S ≠ C.filter fun c => ∃ a ∈ A, ∃ b ∈ B, a + b = c}).toReal ≤
       (#C : ℝ) * (1 / 5 : ℝ) ^ R := by
   let exactAns := C.filter fun c => ∃ a ∈ A, ∃ b ∈ B, a + b = c
   have hsub :
-      ((amplified d t μ hd A B C R).support ∩ {S | S ≠ exactAns}) ⊆
+      ((amplified d t μ A B C R).support ∩ {S | S ≠ exactAns}) ⊆
         ⋃ c ∈ exactAns, {S | c ∉ S} := by
     intro S ⟨hsupp, hne⟩
     have hSsub : S ⊆ exactAns := fun c hc =>
@@ -931,23 +1029,23 @@ theorem prob_error_amplified_le {d t μ R U : ℕ} (hd : 2 ≤ d) {A B C : Finse
     obtain ⟨c, hcE, hcnotS⟩ := Finset.not_subset.mp hnot
     exact Set.mem_biUnion hcE hcnotS
   have hmeas_eq :
-      (amplified d t μ hd A B C R).toOuterMeasure {S | S ≠ exactAns} =
-        (amplified d t μ hd A B C R).toOuterMeasure
-          ((amplified d t μ hd A B C R).support ∩ {S | S ≠ exactAns}) :=
-    (amplified d t μ hd A B C R).toOuterMeasure_apply_eq_of_inter_support_eq (Set.ext fun S => by
+      (amplified d t μ A B C R).toOuterMeasure {S | S ≠ exactAns} =
+        (amplified d t μ A B C R).toOuterMeasure
+          ((amplified d t μ A B C R).support ∩ {S | S ≠ exactAns}) :=
+    (amplified d t μ A B C R).toOuterMeasure_apply_eq_of_inter_support_eq (Set.ext fun S => by
       simp only [Set.mem_inter_iff]
       tauto)
   rw [hmeas_eq]
   have hunion :
-      ((amplified d t μ hd A B C R).toOuterMeasure
-          ((amplified d t μ hd A B C R).support ∩ {S | S ≠ exactAns})).toReal ≤
+      ((amplified d t μ A B C R).toOuterMeasure
+          ((amplified d t μ A B C R).support ∩ {S | S ≠ exactAns})).toReal ≤
         (#exactAns : ℝ) * (1 / 5 : ℝ) ^ R := by
-    refine toOuterMeasure_toReal_le_card_mul (amplified d t μ hd A B C R) exactAns
+    refine toOuterMeasure_toReal_le_card_mul (amplified d t μ A B C R) exactAns
       (fun c => {S | c ∉ S}) (fun S hS => by
         obtain ⟨c, hc, hmem⟩ := Set.mem_iUnion₂.mp (hsub hS)
         exact ⟨c, hc, hmem⟩) (fun c hc => ?_)
     obtain ⟨hcC, hsum⟩ := Finset.mem_filter.mp hc
-    exact prob_miss_amplified_le hd hA hB hcC (hC c hcC) hsum hmarkov htrials
+    exact prob_miss_amplified_le hA hB hcC (hC c hcC) hsum hmarkov htrials
   have hcard_le : (#exactAns : ℝ) ≤ (#C : ℝ) := by
     exact_mod_cast Finset.card_filter_le C _
   exact hunion.trans (mul_le_mul_of_nonneg_right hcard_le (by positivity))
@@ -958,12 +1056,25 @@ theorem prob_error_amplified_le {d t μ R U : ℕ} (hd : 2 ≤ d) {A B C : Finse
 def roundBadWork (p : ℕ) (A B : Finset ℤ) : ℕ :=
   #(heavy A p) * #B + #A * #(heavy B p)
 
+/-- Definitional equation for `roundBadWork`. -/
+theorem roundBadWork_eq (p : ℕ) (A B : Finset ℤ) :
+    roundBadWork p A B = #(heavy A p) * #B + #A * #(heavy B p) := by
+  rfl
+
 /-- Six-call Word-RAM instruction budget for computing `σ(c)` and `τ(c)` in one trial via
 `executesList_trialInstance` ([ChanItakuraMaYu2026], Theorems 2.2–2.3). -/
 def trialConvWork (p d t s : ℕ) (h : HashParams p) (A B C : Finset ℤ) : ℕ :=
   6 * (250 * (d + 1) ^ 2 *
     (#(activeA p d t h A) + #(activeB p d t h B) + lowCount d s +
       #(activeC p d t h C) * highCount (2 * t) s))
+
+/-- Definitional equation for `trialConvWork`. -/
+theorem trialConvWork_eq (p d t s : ℕ) (h : HashParams p) (A B C : Finset ℤ) :
+    trialConvWork p d t s h A B C =
+      6 * (250 * (d + 1) ^ 2 *
+        (#(activeA p d t h A) + #(activeB p d t h B) + lowCount d s +
+          #(activeC p d t h C) * highCount (2 * t) s)) := by
+  rfl
 
 /-- Expected per-round bad-bucket pair work plus `μ` trials of the six-call `TrimmedYates.program`
 convolution budget, averaged uniformly over `p ∈ primeWindow d` and `h : HashParams p`. -/
@@ -974,16 +1085,26 @@ noncomputable def expectedRoundWork (d t s μ : ℕ) (A B C : Finset ℤ) : ℝ 
         (μ : ℝ) * ((∑ h : HashParams p.val, (trialConvWork p.val d t s h A B C : ℝ)) /
           (Fintype.card (HashParams p.val) : ℝ))) / (#(primeWindow d) : ℝ)
 
+/-- Definitional equation for `expectedRoundWork`. -/
+theorem expectedRoundWork_eq (d t s μ : ℕ) (A B C : Finset ℤ) :
+    expectedRoundWork d t s μ A B C =
+      (∑ p : {p // p ∈ primeWindow d},
+          letI : NeZero p.val := ⟨(prime_of_mem_primeWindow p.property).ne_zero⟩
+          (roundBadWork p.val A B : ℝ) +
+            (μ : ℝ) * ((∑ h : HashParams p.val, (trialConvWork p.val d t s h A B C : ℝ)) /
+              (Fintype.card (HashParams p.val) : ℝ))) / (#(primeWindow d) : ℝ) := by
+  rfl
+
 /-- **Expected bad-bucket pair work over `primeWindow d`** ([ChanItakuraMaYu2026], §2.2, p. 7):
-averaging `roundBadWork p A B` over primes in `(2^d, 2^(d + 1)]` yields at most
+for `1 ≤ d`, averaging `roundBadWork p A B` over primes in `(2^d, 2^(d + 1)]` yields at most
 `(3 * (d + 1) * log₂(2U) / (d * 2^d)) * (|A|^2 |B| + |A| |B|^2)`. -/
-theorem expectedBadWork_le {d U : ℕ} (hd : 2 ≤ d) {A B : Finset ℤ}
+theorem expectedBadWork_le {d U : ℕ} (hd : 1 ≤ d) {A B : Finset ℤ}
     (hA : Bdd U A) (hB : Bdd U B) :
     (∑ p ∈ primeWindow d, (roundBadWork p A B : ℝ)) / (#(primeWindow d) : ℝ) ≤
       (3 * ((d + 1 : ℕ) : ℝ) * (Nat.log 2 (2 * U) : ℝ) / ((d : ℝ) * (2 ^ d : ℝ))) *
         ((#A : ℝ) ^ 2 * (#B : ℝ) + (#A : ℝ) * (#B : ℝ) ^ 2) := by
   have hWpos : (0 : ℝ) < (#(primeWindow d) : ℝ) := by
-    exact_mod_cast Finset.card_pos.mpr (primeWindow_nonempty hd)
+    exact_mod_cast Finset.card_pos.mpr (primeWindow_nonempty d)
   have hd_pos : (0 : ℝ) < (d : ℝ) := by exact_mod_cast (by omega : 0 < d)
   have h2d_pos : (0 : ℝ) < (2 ^ d : ℝ) := by positivity
   have hsum_eq :
@@ -999,7 +1120,7 @@ theorem expectedBadWork_le {d U : ℕ} (hd : 2 ≤ d) {A B : Finset ℤ}
       (#B : ℝ) ^ 2 * (Nat.log 2 (2 * U) : ℝ) := by
     exact_mod_cast sum_card_heavy_primeWindow_mul_le (d := d) hB
   have hdens : (2 ^ d : ℝ) ≤ 3 * ((d + 1 : ℕ) : ℝ) * (#(primeWindow d) : ℝ) := by
-    exact_mod_cast two_pow_le_three_mul_card_primeWindow hd
+    exact_mod_cast two_pow_le_three_mul_card_primeWindow d
   rw [hsum_eq, div_le_iff₀ hWpos]
   have hdiv_d :
       (∑ p ∈ primeWindow d, (#(heavy A p) : ℝ)) * (#B : ℝ) +
@@ -1091,11 +1212,11 @@ theorem expectedTrialConvWork_le {p d t s : ℕ} [NeZero p] (hp : p.Prime)
           gcongr
 
 /-- **Per-round expected-work step toward [ChanItakuraMaYu2026], Theorem 2.3** (§2.2, pp. 6–9;
-tracked in #4667): combines `expectedBadWork_le` and `expectedTrialConvWork_le` to bound the
-expected per-round bad-bucket pair count plus `μ` trials of the verified six-call
+tracked in #4667): for `1 ≤ d`, combines `expectedBadWork_le` and `expectedTrialConvWork_le` to
+bound the expected per-round bad-bucket pair count plus `μ` trials of the verified six-call
 `TrimmedYates.program` convolution budget (excluding outer prime sampling, bad-bucket
 sorting/lookup, hashing, and worst-case conversion). -/
-theorem expectedRoundWork_le {d t s μ U : ℕ} (hd : 2 ≤ d) {A B C : Finset ℤ}
+theorem expectedRoundWork_le {d t s μ U : ℕ} (hd : 1 ≤ d) {A B C : Finset ℤ}
     (hA : Bdd U A) (hB : Bdd U B) :
     expectedRoundWork d t s μ A B C ≤
       (3 * ((d + 1 : ℕ) : ℝ) * (Nat.log 2 (2 * U) : ℝ) / ((d : ℝ) * (2 ^ d : ℝ))) *
@@ -1104,7 +1225,7 @@ theorem expectedRoundWork_le {d t s μ U : ℕ} (hd : 2 ≤ d) {A B C : Finset �
         ((#A : ℝ) + (#B : ℝ) + (lowCount d s : ℝ) +
           ((d.choose (2 * t) : ℝ) / (2 ^ d : ℝ)) * (#C : ℝ) * (highCount (2 * t) s : ℝ)) := by
   have hWpos : (0 : ℝ) < (#(primeWindow d) : ℝ) := by
-    exact_mod_cast Finset.card_pos.mpr (primeWindow_nonempty hd)
+    exact_mod_cast Finset.card_pos.mpr (primeWindow_nonempty d)
   rw [expectedRoundWork, Finset.sum_add_distrib, add_div]
   refine add_le_add ?_ ?_
   · have hattach :

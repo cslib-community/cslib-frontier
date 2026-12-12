@@ -343,4 +343,52 @@ example :
     paramRounds 64 32 = 11 := by
   decide +kernel
 
+/-- External `module`-client checks for the opaque `ErrorBound` and `Parameters` definitions on the
+modulo-`17` witness (`primeWindow`, `falsePairs`, `GoodPrime`, `roundBadWork`, `trialConvWork`,
+`expectedRoundWork`, `expectedTotalWork`, `oneRoundOfPrime`, `oneRound`, `amplified`). -/
+example :
+    17 ∈ primeWindow 4 ∧
+    (1, 19) ∈ falsePairs 17 sampleA sampleB 3 ∧
+    GoodPrime 17 1 sampleA sampleB 3 ∧
+    roundBadWork 17 sampleA sampleB = 0 ∧
+    trialConvWork 17 4 1 1 hash17 sampleA sampleB {5, 3, 6} = 675000 ∧
+    0 ≤ expectedTotalWork 4 1 1 1 2 sampleA sampleB {5, 3, 6} := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact mem_primeWindow.mpr ⟨by decide, by decide, by decide⟩
+  · exact mem_falsePairs.mpr ⟨by decide, by decide, by decide, by decide⟩
+  · rw [goodPrime_iff, falsePairs_eq]
+    decide +kernel
+  · rw [roundBadWork_eq]
+    decide +kernel
+  · rw [trialConvWork_eq]
+    decide +kernel
+  · rw [expectedTotalWork_eq, expectedRoundWork_eq]
+    refine mul_nonneg (Nat.cast_nonneg _)
+      (div_nonneg (Finset.sum_nonneg fun p _ => ?_) (Nat.cast_nonneg _))
+    have : NeZero p.val := ⟨(prime_of_mem_primeWindow p.property).ne_zero⟩
+    exact add_nonneg (Nat.cast_nonneg _)
+      (mul_nonneg (Nat.cast_nonneg _)
+        (div_nonneg (Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _) (Nat.cast_nonneg _)))
+
+/-- External `module`-client check of `mem_sumset_of_mem_oneRoundOfPrime` and the `PMF` equation
+lemmas (`amplified_succ`, `amplified_zero`, `oneRound_eq`, `oneRoundOfPrime_eq`): the modular
+collision `3 ∉ sampleA + sampleB` cannot appear in the support of `oneRoundOfPrime`, and every
+subset in the support of a 1-round `amplified` draw is a subset of the query set `{5, 3, 6}`. -/
+example :
+    (∀ S ∈ (oneRoundOfPrime 17 4 1 1 sampleA sampleB {5, 3, 6}).support, 3 ∉ S) ∧
+    (∀ S ∈ (amplified 4 1 1 sampleA sampleB {5, 3, 6} 1).support, S ⊆ {5, 3, 6}) := by
+  constructor
+  · intro S hS h3
+    obtain ⟨-, a, ha, b, hb, hab⟩ := mem_sumset_of_mem_oneRoundOfPrime hS h3
+    fin_cases ha <;> fin_cases hb <;> omega
+  · intro S hS
+    rw [amplified_succ, amplified_zero, oneRound_eq] at hS
+    simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff, PMF.support_pure,
+      Set.mem_singleton_iff, exists_eq_left, Finset.union_empty] at hS
+    obtain ⟨S₁, ⟨p, -, hS₁⟩, rfl⟩ := hS
+    have : NeZero p.val := ⟨(prime_of_mem_primeWindow p.property).ne_zero⟩
+    rw [oneRoundOfPrime_eq, PMF.mem_support_map_iff] at hS₁
+    obtain ⟨hs, -, rfl⟩ := hS₁
+    exact Finset.filter_subset _ _
+
 end CslibFrontierTests.Algorithms.Lean.TrimmedYates

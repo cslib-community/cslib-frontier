@@ -158,6 +158,9 @@ private def HashParams.equiv (p : ℕ) : HashParams p ≃ (ZMod p)ˣ × ZMod p �
   left_inv _ := rfl
   right_inv _ := rfl
 
+instance instNonemptyHashParams (p : ℕ) : Nonempty (HashParams p) :=
+  ⟨⟨1, 0, 0⟩⟩
+
 instance instFintypeHashParams (p : ℕ) [NeZero p] : Fintype (HashParams p) :=
   Fintype.ofEquiv ((ZMod p)ˣ × ZMod p × ZMod p)
     { toFun := fun ⟨xi, alpha, beta⟩ => ⟨xi, alpha, beta⟩
