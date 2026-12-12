@@ -13931,6 +13931,7 @@ public import CslibFrontier.Computability.MCSP.FormulaMagnification.StretchedExp
 public import CslibFrontier.Foundations.Data.Nat.Bits.Halving
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracleConcrete
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolProg
+public import CslibFrontier.Computability.Languages.Splicing.Regularity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Computable.Defs
 public import CslibFrontier.Foundations.Data.Rat.LimitDenominator
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.VolumeToSize
@@ -14161,6 +14162,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Encoding
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Reachability
 public import CslibFrontier.Languages.Electrical.NetlistDevices
 public import CslibFrontier.DataStructure.CellProbe.Randomized.StateTransition
+public import CslibFrontier.Computability.Languages.Splicing.Basic
 public import CslibFrontier.Algorithms.Lean.Palindrome.Basic
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.SetupBuckets
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnVerifier
