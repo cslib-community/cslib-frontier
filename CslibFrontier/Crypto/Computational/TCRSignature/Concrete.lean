@@ -222,7 +222,7 @@ theorem succWithin_wordScheme_eufCmaGame_of_reduction
 
 /-- Explicit 1-query indexed forger against `TCRSignature.scheme`: queries `(0, m₀)` and outputs
 the signature replayed on `m₁`. -/
-def pairReuseIndexedForger (m₀ m₁ : List Bool) (replyBound : ℕ → ℕ) : IndexedForger :=
+@[expose] def pairReuseIndexedForger (m₀ m₁ : List Bool) (replyBound : ℕ → ℕ) : IndexedForger :=
   fun n _ => do
     let sig ← List.take (replyBound n) <$>
       ProbOracleComp.query ((), encProd encUnary encBits (0, m₀))
@@ -382,22 +382,29 @@ theorem targetedPairHashFamily_digestLen (n : ℕ) : targetedPairHashFamily.dige
 theorem targetedPairHashFamily_eval (n : ℕ) (k m : List Bool) :
     targetedPairHashFamily.eval n k m = targetedPairHash k m := by rfl
 
-private def fixedKeyDecoder : Decoder (encProd encUnary (encProd encBits encBits)) :=
+/-- Total decoder for `(n, otKey, hashKey)` words used by `fixedKeyHashSign`. -/
+@[expose] def fixedKeyDecoder : Decoder (encProd encUnary (encProd encBits encBits)) :=
   Decoder.unary.pair (Decoder.bits.pair Decoder.bits)
 
-private noncomputable def fixedKeyGen (S : SignatureScheme) (H : KeyedHashFamily) (n : ℕ) :
+/-- Key generation for `fixedKeyHashSign`: samples an underlying `S` key pair at `otsParam H n`
+and a single shared `H.keyLen n`-bit hash key `k` embedded in both `pk` and `sk`. -/
+@[expose] noncomputable def fixedKeyGen (S : SignatureScheme) (H : KeyedHashFamily) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let keys ← S.keyGen (otsParam H n)
   let k ← BitString.sampleList (H.keyLen n)
   return (encProd encUnary (encProd encBits encBits) (n, keys.1, k),
     encProd encUnary (encProd encBits encBits) (n, keys.2, k))
 
-private noncomputable def fixedKeySign (S : SignatureScheme) (H : KeyedHashFamily)
+/-- Signing algorithm for `fixedKeyHashSign`: decodes `(n, otSk, hashKey)` from `sk` and signs
+`otsMsg H n hashKey (H.eval n hashKey msg)` under `S.sign`. -/
+@[expose] noncomputable def fixedKeySign (S : SignatureScheme) (H : KeyedHashFamily)
     (sk msg : List Bool) : ProbComp (List Bool) :=
   let (n, otSk, hashKey) := fixedKeyDecoder.decode sk
   S.sign otSk (otsMsg H n hashKey (H.eval n hashKey msg))
 
-private def fixedKeyVerify (S : SignatureScheme) (H : KeyedHashFamily)
+/-- Verification algorithm for `fixedKeyHashSign`: decodes `(n, otPk, hashKey)` from `pk` and
+verifies `sig` on `otsMsg H n hashKey (H.eval n hashKey msg)` under `S.verify`. -/
+@[expose] def fixedKeyVerify (S : SignatureScheme) (H : KeyedHashFamily)
     (pk msg sig : List Bool) : Bool :=
   let (n, otPk, hashKey) := fixedKeyDecoder.decode pk
   S.verify otPk (otsMsg H n hashKey (H.eval n hashKey msg)) sig
@@ -411,7 +418,7 @@ attribute [local fun_prop] computableInPolyTime_otsBudget computableInPolyTime_o
 `(k, flipHeadBit k)` (both `n`-bit words for `1 ≤ n`). Because `targetedPairHashFamily` is only TCR
 on fixed-length `n`-bit inputs (not unrestricted `List Bool`), this does not by itself separate
 fixed-key from fresh-key `WordSignatureScheme`s over all bit strings. -/
-noncomputable def fixedKeyHashSign (S : SignatureScheme) (H : KeyedHashFamily) :
+@[expose] noncomputable def fixedKeyHashSign (S : SignatureScheme) (H : KeyedHashFamily) :
     WordSignatureScheme where
   keyGen := fixedKeyGen S H
   sign := fixedKeySign S H
@@ -428,7 +435,7 @@ noncomputable def fixedKeyHashSign (S : SignatureScheme) (H : KeyedHashFamily) :
 /-- Explicit 1-query strict oracle-PPT forger breaking `fixedKeyHashSign S targetedPairHashFamily`:
 reads `k` from `pk`, queries `k` (`n` bits), and replays the signature on `flipHeadBit k` (`n` bits
 for `1 ≤ n`, `[true]` for `n = 0`). -/
-def fixedKeyTargetedForger (replyBound : ℕ → ℕ) : Forger :=
+@[expose] def fixedKeyTargetedForger (replyBound : ℕ → ℕ) : Forger :=
   fun n pk => do
     let (_, _, hashKey) := fixedKeyDecoder.decode pk
     let kFixed := BitString.listRow n 0 hashKey
