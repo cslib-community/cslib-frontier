@@ -37,7 +37,7 @@ statistical UC framework.
 **Target distinction.** `fzkMembership R` allows a corrupted prover's simulator to submit
 `ZKBackdoor.corruptProve x` and classically checks `∃ w, R w x` without requiring a witness; it
 is distinct from Canetti's witness-submission $\mathcal{F}_{\mathrm{zk}}$ (which demands
-straight-line witness extraction and remains open; tracking issues #8377, #5293, #6043).
+straight-line witness extraction and remains open; tracking issues #8377, #5293, #10521).
 
 **Emulation vs. completeness.** The pull-based UC emulation bounds (`advantage_sigmaZK_le`,
 `realizesWithin_sigmaZK`, `realizes_sigmaZK`) intentionally omit completeness because `sigmaZKSim`
