@@ -10751,9 +10751,8 @@ theorem exposedSourceGuard_inner (read : Context m → TerminalFrame → ℕ →
     (replayed : TerminalFrame.replay p rounds N root (g :: older) = some owner) :
     exposedSourceGuard p rounds N root read exposed (x, .source ⟨f :: g :: older, leaf⟩ [t]) =
       owner.query.any fun q => read owner f x == some q.ordinal := by
-  have hlen : older.length + 1 + 1 ≠ 1 := by omega
   simp [exposedSourceGuard, matchesChild, childOrdinalCheck, focus, replayed, checkChildOrdinal,
-    mark, sourcePart, hlen]
+    mark, sourcePart]
 
 /-- The guarded source evaluator combines retained-child checks with the
 exposure test at marked starts. -/
