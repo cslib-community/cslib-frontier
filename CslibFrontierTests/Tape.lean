@@ -7,9 +7,8 @@ Authors: Anthropic, Samuel Schlesinger
 module
 -- upstream: local-only
 
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.ProgRun
+import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.Run
 import CslibFrontier.Foundations.Data.List.StairRefinement
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunGood
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ListProd
 import Mathlib.Data.List.ReduceOption
 

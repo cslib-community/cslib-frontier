@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabBijection
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -34,8 +34,9 @@ and certifies them via the `realize` tactic.
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.Succinct.gmPushSlabProg_effect`,
-  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.realizes_gmPushSlabGen`: effect and `Realizes`
-  certificate for `gmPushSlabProg`.
+  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.realizesBounded_gmPushSlab`,
+  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.validProg_gmPushSlab`: slice-polymorphic effect,
+  `RealizesBounded`, and `ValidProg` certificates for `gmPushSlabProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.Succinct.gmUnlinkTopSlabProg_effect`,
   `Cslib.DataStructure.Dictionary.WordRAM.Succinct.gmCompactSlabProg_effect`: effects of the two
   stages of `gmPopSlabProg`.
@@ -107,8 +108,6 @@ private theorem ite_dirSlabs_mk {α : Sort*} (U V w n_max h_space q : ℕ) (t e 
     (if q < dpDirSlabs (mkDictParams U V w n_max h_space) then t else e) =
       (if q < dirSlabsPerBucket n_max then t else e) := rfl
 
-private theorem zero_lt_globalMetaLen (n_max : ℕ) : 0 < globalMetaLen n_max := by wram_omega
-
 private theorem gmSlabMeta_lt {n_max p : ℕ} (hb_pos : 0 < bucketBits n_max)
     (hp : p < maxFullSlabs n_max) :
     gmSlabMetaBase n_max + 4 * p < globalMetaLen n_max ∧
@@ -132,191 +131,191 @@ private theorem readGM_eq {U V w n_max h_space base idx : ℕ} (s : Memory.State
     (Memory.spec 0).clientResult s (readGMProg U V w n_max h_space (base, idx)) = val :=
   (clientResult_readGMProg s hidx).trans hval
 
-/-! ## Section 2: `gmPushSlabProg` and `realizes_gmPushSlabGen` -/
+/-! ## Section 2: Slice-polymorphic `gmPushSlabProg` (`GmParams`) -/
 
-/-- Parameter-free `Memory.Prog` operation allocating a new full slab `p_new = gm 0` as the new top
-slab `s_new = gm (gmQIdx b)` of bucket `b = d.2.2` at `base = d.2.1`. -/
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
+  validProg_readGmSlice validProg_writeGmSlice clientState_readGmSliceProg
+
+/-- Slice-polymorphic `Memory.Prog` operation allocating a new full slab `p_new = gm 0` as the new
+top slab `s_new = gm (gmQIdx b)` of bucket `b` in the `GlobalMeta` slice `(gp, base)`. -/
 @[expose]
-def gmPushSlabGenProg : DictParams × (ℕ × ℕ) → Memory.Prog Unit := fun (dp, (base, b)) => do
-  let q_b ← readGMGenProg (dp, (base, 4 + 3 * b))
-  let p_new ← readGMGenProg (dp, (base, 0))
-  let top_old ← readGMGenProg (dp, (base, 4 + 3 * b + 2))
-  writeGMGenProg (dp, ((base, dpGmSlabMetaBase dp + 4 * p_new), b))
-  writeGMGenProg (dp, ((base, dpGmSlabMetaBase dp + 4 * p_new + 1), q_b))
-  writeGMGenProg (dp, ((base, dpGmSlabMetaBase dp + 4 * p_new + 2), top_old))
-  (if 0 < q_b then
-    writeGMGenProg (dp, ((base, dpGmSlabMetaBase dp + 4 * top_old + 3), p_new))
-  else pure ()) >>= fun _ => do
-  (if q_b < dpDirSlabs dp then
-    writeGMGenProg (dp, ((base, dpGmSlabDirBase dp + b * dpDirSlabs dp + q_b), p_new))
-  else pure ()) >>= fun _ => do
-  writeGMGenProg (dp, ((base, 4 + 3 * b + 2), p_new))
-  writeGMGenProg (dp, ((base, 4 + 3 * b), q_b + 1))
-  writeGMGenProg (dp, ((base, 0), p_new + 1))
+def gmPushSlabProg : (GmParams × ℕ) × ℕ → Memory.Prog Unit
+  | ((gp, base), b) => do
+    let q_b ← readGmSliceProg ((gp, base), 4 + 3 * b)
+    let p_new ← readGmSliceProg ((gp, base), 0)
+    let top_old ← readGmSliceProg ((gp, base), 4 + 3 * b + 2)
+    writeGmSliceProg (((gp, base), gp.gmSlabMetaBase + 4 * p_new), b)
+    writeGmSliceProg (((gp, base), gp.gmSlabMetaBase + 4 * p_new + 1), q_b)
+    writeGmSliceProg (((gp, base), gp.gmSlabMetaBase + 4 * p_new + 2), top_old)
+    (if 0 < q_b then
+      writeGmSliceProg (((gp, base), gp.gmSlabMetaBase + 4 * top_old + 3), p_new)
+    else pure ()) >>= fun _ => do
+    (if q_b < gp.dirSlabs then
+      writeGmSliceProg (((gp, base), gp.gmSlabDirBase + b * gp.dirSlabs + q_b), p_new)
+    else pure ()) >>= fun _ => do
+    writeGmSliceProg (((gp, base), 4 + 3 * b + 2), p_new)
+    writeGmSliceProg (((gp, base), 4 + 3 * b), q_b + 1)
+    writeGmSliceProg (((gp, base), 0), p_new + 1)
 
-/-- `Memory.Prog` operation allocating a new full slab `p_new = gm 0` as the new top slab
-`s_new = gm (gmQIdx b)` of bucket `b = d.2` at `base = d.1`. -/
+theorem memoryCost_gmPushSlabProg_le (d : (GmParams × ℕ) × ℕ) (s : Memory.State) :
+    memoryCost (gmPushSlabProg d) s ≤ 38 := by
+  rcases d with ⟨⟨gp, base⟩, b⟩
+  dsimp only [gmPushSlabProg]
+  simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readGmSliceProg,
+    memoryCost_writeGmSliceProg]
+  split_ifs <;> simp only [memoryCost_writeGmSliceProg, memoryCost_pure] <;> omega
+
+/-- Precondition for slice-polymorphic `gmPushSlabProg`. -/
 @[expose]
-def gmPushSlabProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ) : Memory.Prog Unit :=
-  gmPushSlabGenProg (mkDictParams U V w n_max h_space, d)
+def GmPushSlabPre (w : ℕ) : (GmParams × ℕ) × ℕ → Memory.State → Prop
+  | ((gp, base), b), s =>
+    let gm := gmSliceAt (base + gp.offGM) gp.nMax gp.w s.mem
+    GmEnv w gp base ∧
+    SlabBijection gp.nMax gm (fun b' => gm (gmQIdx b')) (gm 0) ∧
+    b < numBuckets gp.nMax ∧
+    gm 0 < maxFullSlabs gp.nMax ∧
+    0 < bucketBits gp.nMax
 
-@[simp] theorem gmPushSlabGenProg_mk (U V w n_max h_space : ℕ) (d : ℕ × ℕ) :
-    gmPushSlabGenProg (mkDictParams U V w n_max h_space, d) =
-      gmPushSlabProg U V w n_max h_space d := rfl
-
-theorem memoryCost_gmPushSlabProg_le (U V w n_max h_space : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
-    memoryCost (gmPushSlabProg U V w n_max h_space d) s ≤ 38 := by
-  dsimp only [gmPushSlabProg, gmPushSlabGenProg]
-  simp only [ite_dirSlabs_mk]
-  simp only [readGMGenProg_mk, writeGMGenProg_mk, p_gmSlabMetaBase_mk, p_dirSlabs_mk,
-    p_gmSlabDirBase_mk, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
-    memoryCost_readGMProg, memoryCost_writeGMProg]
-  split_ifs <;> (simp only [memoryCost_writeGMProg, memoryCost_pure]) <;> omega
-
-/-- Precondition for `gmPushSlabProg`. -/
-@[expose]
-def GmPushSlabPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.State) : Prop :=
-  DictEnvGen w (mkDictParams U V w₀ n_max h_space) base ∧
-  SlabBijection n_max (gmAt base U V w₀ n_max h_space s.mem)
-    (fun b' => gmAt base U V w₀ n_max h_space s.mem (gmQIdx b'))
-    (gmAt base U V w₀ n_max h_space s.mem 0) ∧
-  b < numBuckets n_max ∧
-  gmAt base U V w₀ n_max h_space s.mem 0 < maxFullSlabs n_max ∧
-  0 < bucketBits n_max
-
-/-- Parameter-free precondition for `gmPushSlabGenProg`. -/
-@[expose]
-def GmPushSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
-  fun (dp, (base, b)) s =>
-  let gm := gmAt base (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) s.mem
-  DictEnvGen w dp base ∧
-  SlabBijection (dpNMax dp) gm (fun b' => gm (gmQIdx b')) (gm 0) ∧ b < numBuckets (dpNMax dp) ∧
-  gm 0 < maxFullSlabs (dpNMax dp) ∧ 0 < bucketBits (dpNMax dp)
-
-@[simp] theorem gmPushSlabGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
-    GmPushSlabGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      GmPushSlabPre U V w₀ n_max h_space w d.1 d.2 s := Iff.rfl
-
-/-- Under `SlabBijection` and `gm 0 < maxFullSlabs n_max` (`b < numBuckets n_max`),
-`gmPushSlabProg` runs in `memoryCost ≤ 38` (`memoryCost_gmPushSlabProg_le`) and preserves
-`frontier`, `quotAt`, `valAt`, `lmAt`, and memory outside
-`[base + offGM U V w n_max h_space, base + totalSpace U V w n_max h_space)`. It updates `gmAt` to
-`gmPushSlab n_max gm b`, allocating `p_new = gm 0` as the new top slab of bucket `b`. -/
-theorem gmPushSlabProg_effect {U V w n_max h_space base b : ℕ}
-    (hw : 0 < w) (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max)
+/-- Under `SlabBijection` and `gm 0 < maxFullSlabs N` (`b < numBuckets N`), `gmPushSlabProg` runs
+in `memoryCost ≤ 38` (`memoryCost_gmPushSlabProg_le`), satisfies `GmSliceFrame`, and updates
+`gmSliceAt` to `gmPushSlab N gm b`. -/
+theorem gmPushSlabProg_effect {w N off base b : ℕ}
+    (hw : 0 < w) (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
     (s : Memory.State)
-    (hslab : SlabBijection n_max (gmAt base U V w n_max h_space s.mem)
-      (fun b' => gmAt base U V w n_max h_space s.mem (gmQIdx b'))
-      (gmAt base U V w n_max h_space s.mem 0))
-    (hp_lt : gmAt base U V w n_max h_space s.mem 0 < maxFullSlabs n_max) :
-    let s' := (Memory.spec 0).clientState s (gmPushSlabProg U V w n_max h_space (base, b))
-    s'.frontier = s.frontier ∧
-    (∀ a, ¬(base + offGM U V w n_max h_space ≤ a ∧
-        a < base + totalSpace U V w n_max h_space) → s'.mem a = s.mem a) ∧
-    quotAt base U w n_max h_space s'.mem = quotAt base U w n_max h_space s.mem ∧
-    valAt base U V w n_max h_space s'.mem = valAt base U V w n_max h_space s.mem ∧
-    lmAt base U V w n_max h_space s'.mem = lmAt base U V w n_max h_space s.mem ∧
-    gmAt base U V w n_max h_space s'.mem =
-      gmPushSlab n_max (gmAt base U V w n_max h_space s.mem) b := by
+    (hslab : SlabBijection N (gmSliceAt (base + off) N w s.mem)
+      (fun b' => gmSliceAt (base + off) N w s.mem (gmQIdx b'))
+      (gmSliceAt (base + off) N w s.mem 0))
+    (hp_lt : gmSliceAt (base + off) N w s.mem 0 < maxFullSlabs N) :
+    let s' := (Memory.spec 0).clientState s (gmPushSlabProg ((mkGmParams w N off, base), b))
+    GmSliceFrame (base + off) N w s s' ∧
+    gmSliceAt (base + off) N w s'.mem =
+      gmPushSlab N (gmSliceAt (base + off) N w s.mem) b := by
   intro s'
-  set gm := gmAt base U V w n_max h_space s.mem
+  set gm := gmSliceAt (base + off) N w s.mem
   set q_b := gm (gmQIdx b)
   set p_new := gm 0
   set top_old := gm (gmSlabTopIdx b)
-  have hq_idx_lt : 4 + 3 * b < globalMetaLen n_max := gmQIdx_lt hb_pos hb
-  have h0_lt := zero_lt_globalMetaLen n_max
-  have htop_idx_lt : 4 + 3 * b + 2 < globalMetaLen n_max := gmSlabTopIdx_lt hb_pos hb
+  have hq_idx_lt : 4 + 3 * b < globalMetaLen N := gmQIdx_lt hb_pos hb
+  have h0_lt := zero_lt_globalMetaLen N
+  have htop_idx_lt : 4 + 3 * b + 2 < globalMetaLen N := gmSlabTopIdx_lt hb_pos hb
   obtain ⟨hownB_lt, hownS_lt, hbel_lt, -⟩ := gmSlabMeta_lt hb_pos hp_lt
-  have habv_lt : 0 < q_b → gmSlabMetaBase n_max + 4 * top_old + 3 < globalMetaLen n_max :=
+  have habv_lt : 0 < q_b → gmSlabMetaBase N + 4 * top_old + 3 < globalMetaLen N :=
     fun hq_pos => gmSlabAboveIdx_lt hb_pos ((hslab.top_lt hb hq_pos).trans hp_lt)
-  have hdir_lt : q_b < dirSlabsPerBucket n_max →
-      gmSlabDirBase n_max + b * dirSlabsPerBucket n_max + q_b < globalMetaLen n_max :=
+  have hdir_lt : q_b < dirSlabsPerBucket N →
+      gmSlabDirBase N + b * dirSlabsPerBucket N + q_b < globalMetaLen N :=
     fun hdir => gmSlabDirIdx_lt hb_pos hb hdir
-  have hmax_le := maxFullSlabs_le n_max
+  have hmax_le := maxFullSlabs_le N
   have hq_le_p := q_le_nslabs_of_slabBijection hslab hb
-  have hb_val_lt : b < 2 ^ globalPtrBits n_max :=
+  have hb_val_lt : b < 2 ^ globalPtrBits N :=
     lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos (by omega)
-  have hq1_val_lt : q_b + 1 < 2 ^ globalPtrBits n_max :=
+  have hq1_val_lt : q_b + 1 < 2 ^ globalPtrBits N :=
     lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-  have hp1_val_lt : p_new + 1 < 2 ^ globalPtrBits n_max :=
+  have hp1_val_lt : p_new + 1 < 2 ^ globalPtrBits N :=
     lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-  dsimp only [s', gmPushSlabProg, gmPushSlabGenProg]
-  simp only [ite_dirSlabs_mk]
-  simp only [readGMGenProg_mk, writeGMGenProg_mk,
-    p_gmSlabMetaBase_mk, p_dirSlabs_mk, p_gmSlabDirBase_mk]
-  rw [StateTransitionSpec.clientState_bind, clientState_readGMProg, readGM_eq s hq_idx_lt q_b rfl,
-    StateTransitionSpec.clientState_bind, clientState_readGMProg, readGM_eq s h0_lt p_new rfl,
-    StateTransitionSpec.clientState_bind, clientState_readGMProg,
-    readGM_eq s htop_idx_lt top_old rfl]
+  dsimp +instances only [s', gmPushSlabProg, succinct_param_simps]
+  have hq_rd : (Memory.spec 0).clientResult s
+      (readGmSliceProg ((mkGmParams w N off, base), 4 + 3 * b)) = q_b :=
+    clientResult_readGmSliceProg s hq_idx_lt
+  have h0_rd : (Memory.spec 0).clientResult s
+      (readGmSliceProg ((mkGmParams w N off, base), 0)) = p_new :=
+    clientResult_readGmSliceProg s h0_lt
+  have htop_rd : (Memory.spec 0).clientResult s
+      (readGmSliceProg ((mkGmParams w N off, base), 4 + 3 * b + 2)) = top_old :=
+    clientResult_readGmSliceProg s htop_idx_lt
+  rw [StateTransitionSpec.clientState_bind, clientState_readGmSliceProg, hq_rd,
+    StateTransitionSpec.clientState_bind, clientState_readGmSliceProg, h0_rd,
+    StateTransitionSpec.clientState_bind, clientState_readGmSliceProg, htop_rd]
   repeat rw [StateTransitionSpec.clientState_bind]
-  refine GmFrame.effect hw ?_ ?_
-  · exact gmFrame_writeGMProg hw hownB_lt s |>.trans (gmFrame_writeGMProg hw hownS_lt _)
-      |>.trans (gmFrame_writeGMProg hw hbel_lt _) |>.trans (gmFrame_writeGMProg_ite _ hw habv_lt _)
-      |>.trans (gmFrame_writeGMProg_ite _ hw hdir_lt _)
-      |>.trans (gmFrame_writeGMProg hw htop_idx_lt _) |>.trans (gmFrame_writeGMProg hw hq_idx_lt _)
-      |>.trans (gmFrame_writeGMProg hw h0_lt _)
-  · rw [gmAt_writeGMProg hw h0_lt hp1_val_lt, gmAt_writeGMProg hw hq_idx_lt hq1_val_lt,
-      gmAt_writeGMProg hw htop_idx_lt (gmAt_lt ..),
-      gmAt_writeGMProg_ite _ hw hdir_lt (fun _ => gmAt_lt ..),
-      gmAt_writeGMProg_ite _ hw habv_lt (fun _ => gmAt_lt ..),
-      gmAt_writeGMProg hw hbel_lt (gmAt_lt ..), gmAt_writeGMProg hw hownS_lt (gmAt_lt ..),
-      gmAt_writeGMProg hw hownB_lt hb_val_lt]
+  refine ⟨?_, ?_⟩
+  · exact gmSliceFrame_writeGmSliceProg hw hownB_lt s
+      |>.trans (gmSliceFrame_writeGmSliceProg hw hownS_lt _)
+      |>.trans (gmSliceFrame_writeGmSliceProg hw hbel_lt _)
+      |>.trans (gmSliceFrame_writeGmSliceProg_ite _ hw habv_lt _)
+      |>.trans (gmSliceFrame_writeGmSliceProg_ite _ hw hdir_lt _)
+      |>.trans (gmSliceFrame_writeGmSliceProg hw htop_idx_lt _)
+      |>.trans (gmSliceFrame_writeGmSliceProg hw hq_idx_lt _)
+      |>.trans (gmSliceFrame_writeGmSliceProg hw h0_lt _)
+  · rw [gmSliceAt_writeGmSliceProg hw h0_lt hp1_val_lt,
+      gmSliceAt_writeGmSliceProg hw hq_idx_lt hq1_val_lt,
+      gmSliceAt_writeGmSliceProg hw htop_idx_lt (gmSliceAt_lt ..),
+      gmSliceAt_writeGmSliceProg_ite _ hw hdir_lt (fun _ => gmSliceAt_lt ..),
+      gmSliceAt_writeGmSliceProg_ite _ hw habv_lt (fun _ => gmSliceAt_lt ..),
+      gmSliceAt_writeGmSliceProg hw hbel_lt (gmSliceAt_lt ..),
+      gmSliceAt_writeGmSliceProg hw hownS_lt (gmSliceAt_lt ..),
+      gmSliceAt_writeGmSliceProg hw hownB_lt hb_val_lt]
     rfl
 
 /-- Bounds for the reads and writes of `gmPushSlabProg`, stated on the results of its reads;
-shared by `realizes_gmPushSlabGen` and `validProg_gmPushSlab`. -/
-theorem gmPushSlab_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
-    (h : SlabBijection n_max (gmAt d.1 U V w₀ n_max h_space s.mem)
-        (fun b' => gmAt d.1 U V w₀ n_max h_space s.mem (gmQIdx b'))
-        (gmAt d.1 U V w₀ n_max h_space s.mem 0) ∧
-      d.2 < numBuckets n_max ∧
-      gmAt d.1 U V w₀ n_max h_space s.mem 0 < maxFullSlabs n_max ∧
-      0 < bucketBits n_max) :
-    let e_qb := (Memory.spec 0).clientResult s (readGMProg U V w₀ n_max h_space (d.1, 4 + 3 * d.2))
-    let s1 := (Memory.spec 0).clientState s (readGMProg U V w₀ n_max h_space (d.1, 4 + 3 * d.2))
-    let e_pnew := (Memory.spec 0).clientResult s1 (readGMProg U V w₀ n_max h_space (d.1, 0))
-    let s2 := (Memory.spec 0).clientState s1 (readGMProg U V w₀ n_max h_space (d.1, 0))
-    let e_top := (Memory.spec 0).clientResult s2
-      (readGMProg U V w₀ n_max h_space (d.1, 4 + 3 * d.2 + 2))
-    4 + 3 * d.2 < globalMetaLen n_max ∧
-    0 < globalMetaLen n_max ∧
-    4 + 3 * d.2 + 2 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * e_pnew < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * e_pnew + 1 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * e_pnew + 2 < globalMetaLen n_max ∧
-    (0 < e_qb → gmSlabMetaBase n_max + 4 * e_top + 3 < globalMetaLen n_max) ∧
-    (e_qb < dirSlabsPerBucket n_max →
-      gmSlabDirBase n_max + d.2 * dirSlabsPerBucket n_max + e_qb < globalMetaLen n_max) ∧
-    e_qb + 1 ≤ n_max ∧
-    e_pnew + 1 ≤ n_max := by
-  rcases h with ⟨hslab, hb, hp_lt, hb_pos⟩
-  set gm := gmAt d.1 U V w₀ n_max h_space s.mem
-  have hq_idx_lt : 4 + 3 * d.2 < globalMetaLen n_max := gmQIdx_lt hb_pos hb
-  have h0_lt := zero_lt_globalMetaLen n_max
-  have htop_idx_lt : 4 + 3 * d.2 + 2 < globalMetaLen n_max := gmSlabTopIdx_lt hb_pos hb
-  intro e_qb s1 e_pnew s2 e_top
-  have heqb : e_qb = gm (gmQIdx d.2) := clientResult_readGMProg s hq_idx_lt
-  have hepnew : e_pnew = gm 0 := clientResult_readGMProg s h0_lt
-  have hetop : e_top = gm (gmSlabTopIdx d.2) := clientResult_readGMProg s htop_idx_lt
+shared by `realizesBounded_gmPushSlab` and `validProg_gmPushSlab`. -/
+private theorem gmPushSlab_bounds {w N off base b : ℕ} {s : Memory.State}
+    (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
+    (hslab : SlabBijection N (gmSliceAt (base + off) N w s.mem)
+      (fun b' => gmSliceAt (base + off) N w s.mem (gmQIdx b'))
+      (gmSliceAt (base + off) N w s.mem 0))
+    (hp_lt : gmSliceAt (base + off) N w s.mem 0 < maxFullSlabs N) :
+    let gp := mkGmParams w N off
+    let e_qb := (Memory.spec 0).clientResult s (readGmSliceProg ((gp, base), 4 + 3 * b))
+    let s1 := (Memory.spec 0).clientState s (readGmSliceProg ((gp, base), 4 + 3 * b))
+    let e_pnew := (Memory.spec 0).clientResult s1 (readGmSliceProg ((gp, base), 0))
+    let s2 := (Memory.spec 0).clientState s1 (readGmSliceProg ((gp, base), 0))
+    let e_top := (Memory.spec 0).clientResult s2 (readGmSliceProg ((gp, base), 4 + 3 * b + 2))
+    4 + 3 * b < globalMetaLen N ∧
+    0 < globalMetaLen N ∧
+    4 + 3 * b + 2 < globalMetaLen N ∧
+    gmSlabMetaBase N + 4 * e_pnew < globalMetaLen N ∧
+    gmSlabMetaBase N + 4 * e_pnew + 1 < globalMetaLen N ∧
+    gmSlabMetaBase N + 4 * e_pnew + 2 < globalMetaLen N ∧
+    (0 < e_qb → gmSlabMetaBase N + 4 * e_top + 3 < globalMetaLen N) ∧
+    (e_qb < dirSlabsPerBucket N →
+      gmSlabDirBase N + b * dirSlabsPerBucket N + e_qb < globalMetaLen N) ∧
+    e_qb + 1 ≤ N ∧
+    e_pnew + 1 ≤ N := by
+  have hq_idx_lt : 4 + 3 * b < globalMetaLen N := gmQIdx_lt hb_pos hb
+  have h0_lt := zero_lt_globalMetaLen N
+  have htop_idx_lt : 4 + 3 * b + 2 < globalMetaLen N := gmSlabTopIdx_lt hb_pos hb
+  intro gp e_qb s1 e_pnew s2 e_top
+  have heqb : e_qb = gmSliceAt (base + off) N w s.mem (gmQIdx b) :=
+    clientResult_readGmSliceProg s hq_idx_lt
+  have hepnew : e_pnew = gmSliceAt (base + off) N w s.mem 0 :=
+    clientResult_readGmSliceProg s h0_lt
+  have hetop : e_top = gmSliceAt (base + off) N w s.mem (gmSlabTopIdx b) :=
+    clientResult_readGmSliceProg s htop_idx_lt
   obtain ⟨hownB_lt, hownS_lt, hbel_lt, -⟩ := gmSlabMeta_lt hb_pos hp_lt
   have hq_le_p := q_le_nslabs_of_slabBijection hslab hb
-  have hmax_le := maxFullSlabs_le n_max
+  have hmax_le := maxFullSlabs_le N
   rw [heqb, hepnew, hetop]
   exact ⟨hq_idx_lt, h0_lt, htop_idx_lt, hownB_lt, hownS_lt, hbel_lt,
     fun hq_pos => gmSlabAboveIdx_lt hb_pos ((hslab.top_lt hb hq_pos).trans hp_lt),
     gmSlabDirIdx_lt hb_pos hb, by omega, by omega⟩
 
-theorem realizes_gmPushSlabGen :
-    Realizes .exact gmPushSlabGenProg
-      (WordEncoding.encode (α := DictParams × (ℕ × ℕ))) (WordEncoding.encode (α := Unit))
-      GmPushSlabGenPre
-      (fun _ _ => 0) := by
-  realizeDictWith [gmPushSlabGenPre_mk] using [realizes_readGMGen, realizes_writeGMGen]
+theorem realizesBounded_gmPushSlab :
+    RealizesBounded .exact gmPushSlabProg
+      (WordEncoding.encode (α := (GmParams × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
+      GmPushSlabPre (fun _ _ => 0) := by
+  have hrgm := realizesBounded_readGmSlice
+  have hwgm := realizesBounded_writeGmSlice
+  unfold gmPushSlabProg
+  realize
   all_goals
-    obtain ⟨hdict, hslab, hb, hp_lt, hb_pos⟩ := h
+    rcases d with ⟨⟨gp, base⟩, b⟩
+    obtain ⟨⟨N, off, hw, hN, rfl, hfit⟩, hslab, hb, hp_lt, hb_pos⟩ := h
+    have henv' : GmEnv w (mkGmParams w N off) base := ⟨N, off, hw, hN, rfl, hfit⟩
     obtain ⟨hq, h0, htop, hownB, hownS, hbel, habv, hdir, hq_le, hp_le⟩ :=
-      gmPushSlab_bounds (V := V) (h_space := h_space) ⟨hslab, hb, hp_lt, hb_pos⟩
-    dictSide
+      gmPushSlab_bounds hb_pos hb hslab hp_lt
+    simp only [succinct_param_simps] at *
+    gmSide
+
+theorem validProg_gmPushSlab {w N off base b : ℕ} {s : Memory.State}
+    (hw : 0 < w) (hN : N < 2 ^ w) (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
+    (hslab : SlabBijection N (gmSliceAt (base + off) N w s.mem)
+      (fun b' => gmSliceAt (base + off) N w s.mem (gmQIdx b'))
+      (gmSliceAt (base + off) N w s.mem 0))
+    (hp_lt : gmSliceAt (base + off) N w s.mem 0 < maxFullSlabs N) :
+    ValidProg w (gmFrontier base off N w) s (gmPushSlabProg ((mkGmParams w N off, base), b)) := by
+  obtain ⟨hq, h0, htop, hownB, hownS, hbel, habv, hdir, -, -⟩ :=
+    gmPushSlab_bounds hb_pos hb hslab hp_lt
+  dsimp +instances only [gmPushSlabProg, succinct_param_simps]
+  valid_prog
 
 /-! ## Section 3: `gmUnlinkTopSlabProg`, `gmCompactSlabProg`, `gmPopSlabProg` -/
 

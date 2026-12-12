@@ -15,6 +15,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 import CslibFrontier.Foundations.Algebra.Polynomial.ThreeTermOrthogonal
+import CslibFrontier.Foundations.Data.Code.MRRW
 
 /-!
 # Interlacing families and three-term orthogonal polynomial tests
@@ -361,21 +362,32 @@ theorem productTree_interlacingFamily_witness :
     (∃ σ, orderedRoot (f σ) 0 ≤ orderedRoot E 0) := by
   have hfam := treePoly_isInterlacingFamily
   have hexp := hfam.expectedPoly_isRealRooted
-  have hmm := hfam.exists_leaf_maxRoot_le_and_minRoot_ge
+  have hmm := hfam.exists_leaf_maxRoot_le_and_minRoot_ge (by decide)
   have hk0 := hfam.exists_leaf_orderedRoot_le_and_ge (k := 0) (by decide)
   exact ⟨hexp.left, hexp.right, hmm.left, hmm.right, hk0.left⟩
 
-/-- Degree-`0` boundary witness for `exists_leaf_maxRoot_le_and_minRoot_ge` (requiring no `1 ≤ n`).
--/
-theorem degree_zero_interlacingFamily_witness :
-    let f : ((j : Fin 0) → Unit) → Polynomial ℝ := fun _ => 1
+/-- Degree-`1` boundary witness for `exists_leaf_maxRoot_le_and_minRoot_ge`, where both `maxRoot`
+and `minRoot` are actual roots (`∈ roots`) rather than `0` defaults on degree-`0` polynomials. -/
+theorem degree_one_interlacingFamily_witness :
+    let f : ((j : Fin 0) → Unit) → Polynomial ℝ := fun _ => Polynomial.X - Polynomial.C (1 : ℝ)
     let E := expectedPoly (fun _ : Fin 0 => Unit) (fun _ _ => 1) f
-    (∃ σ, maxRoot (f σ) ≤ maxRoot E) ∧ (∃ σ, minRoot E ≤ minRoot (f σ)) := by
-  have hfam : IsInterlacingFamily (fun _ : Fin 0 => Unit) (fun _ _ => (1 : ℝ)) (fun _ => 1) 0 :=
+    maxRoot E ∈ E.roots ∧ minRoot E ∈ E.roots ∧
+    (∃ σ, maxRoot (f σ) ≤ maxRoot E ∧ maxRoot (f σ) ∈ (f σ).roots) ∧
+    (∃ σ, minRoot E ≤ minRoot (f σ) ∧ minRoot (f σ) ∈ (f σ).roots) := by
+  let f : ((j : Fin 0) → Unit) → Polynomial ℝ := fun _ => Polynomial.X - Polynomial.C (1 : ℝ)
+  have hfam : IsInterlacingFamily (fun _ : Fin 0 => Unit) (fun _ _ => (1 : ℝ)) f 1 :=
     ⟨fun j => Fin.elim0 j, fun j => Fin.elim0 j,
-      fun _ => ⟨⟨Polynomial.monic_one, by simp⟩, by simp⟩,
+      fun _ => ⟨(lin_isRealRooted_and_roots 1).left, (lin_isRealRooted_and_roots 1).right.left⟩,
       fun _ hr => absurd hr (Nat.not_lt_zero _)⟩
-  exact hfam.exists_leaf_maxRoot_le_and_minRoot_ge
+  obtain ⟨hexp_rr, hexp_deg⟩ := hfam.expectedPoly_isRealRooted
+  obtain ⟨hexp_min_mem, hexp_max_mem, _, _⟩ :=
+    mem_roots_minRoot_and_maxRoot hexp_rr hexp_deg.ge
+  obtain ⟨⟨σ₁, hσ₁⟩, ⟨σ₂, hσ₂⟩⟩ := hfam.exists_leaf_maxRoot_le_and_minRoot_ge le_rfl
+  obtain ⟨h1_rr, h1_deg⟩ := hfam.right.right.left σ₁
+  obtain ⟨h2_rr, h2_deg⟩ := hfam.right.right.left σ₂
+  exact ⟨hexp_max_mem, hexp_min_mem,
+    ⟨σ₁, hσ₁, (mem_roots_minRoot_and_maxRoot h1_rr h1_deg.ge).right.left⟩,
+    ⟨σ₂, hσ₂, (mem_roots_minRoot_and_maxRoot h2_rr h2_deg.ge).left⟩⟩
 
 end CslibFrontierTests.Foundations.Algebra.Polynomial.InterlacingFamilies
 
@@ -473,5 +485,17 @@ example :
   have hb1 : krawtchouk2.b 1 = 1 := rfl
   simp only [sum_range_succ, sum_range_zero, zero_add, one_pow, mul_one, hb0, hb1] at hray
   exact ⟨hneg, by linarith⟩
+
+/-- Cross-module unfolding check for `@[expose] noncomputable def krawtchoukSmallestRoot` and
+`one_le_krawtchoukSmallestRoot`: at `k = 0`, `krawtchouk 2 0 = 1` has no real roots so the
+smallest root defaults to `0` (hence `1 ≤ r₁(2, 0)` fails without `1 ≤ k`), while at `k = 1`,
+`1 ≤ krawtchoukSmallestRoot 2 1`. -/
+example :
+    Cslib.Code.krawtchoukSmallestRoot 2 0 = 0 ∧
+      1 ≤ Cslib.Code.krawtchoukSmallestRoot 2 1 := by
+  refine ⟨?_, Cslib.Code.one_le_krawtchoukSmallestRoot (by decide) (by decide)⟩
+  dsimp only [Cslib.Code.krawtchoukSmallestRoot, Cslib.ThreeTermOrthogonal.smallestRoot]
+  rw [Cslib.Code.krawtchouk_zero, Polynomial.roots_one]
+  simp
 
 end CslibFrontierTests.ThreeTermOrthogonal

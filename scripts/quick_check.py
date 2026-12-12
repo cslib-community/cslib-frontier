@@ -34,17 +34,20 @@ ENCODING_RATCHET = (
     [sys.executable, "-B", "scripts/check_encoding_readability.py", "--base", "{base}"])
 PROJECTION_RATCHET = (
     "projection chain ratchet",
-    [sys.executable, "-B", "scripts/check_projection_chains.py", "--base", "{base}"])
+    [sys.executable, "-B", "scripts/frontier_lint.py", "projections", "--base", "{base}"])
 # The per-module ratchets of CI's `source-checks` job, which read only the library sources.
-RATCHETS = (ENCODING_RATCHET, PROJECTION_RATCHET)
+RATCHETS = (ENCODING_RATCHET,)
 
 # Data files that no Lean gate reads, each with the source-only check that does read it. A change
 # to one runs that check (with `{base}`, the merge base) instead of falling back to the full check.
 # Mixed prose edits are handled separately. Changes to the checking tools themselves fall back.
 DATA_CHECKS = {
-    # Each is read only by its ratchet, which needs no build
-    # (`.github/workflows/lean_action_ci.yml`).
+    # Read only by its ratchet, which needs no build (`.github/workflows/lean_action_ci.yml`).
     "scripts/encoding_readability_baseline.json": ENCODING_RATCHET,
+}
+# Data files read by a post-build ratchet (`frontier_lint.py projections`); changes run that check
+# after building instead of falling back to the full check.
+POST_BUILD_DATA_CHECKS = {
     "scripts/projection_chains_baseline.json": PROJECTION_RATCHET,
 }
 
@@ -87,6 +90,7 @@ class Plan:
     restore_files: list[str] = field(default_factory=list)  # affected source paths, not target names
     restore_built: list[str] = field(default_factory=list)  # built aggregates and executable helpers
     deferred: list[str] = field(default_factory=list)  # global test targets left to full CI
+    post_build_checks: list[tuple[str, list[str]]] = field(default_factory=list)  # (label, command)
 
 
 @dataclass
@@ -649,7 +653,7 @@ def lint_unaffected_path(path: str) -> bool:
     if path.lower().endswith(".lean"):
         return False
     return path.startswith((
-        ".github/", "scripts/", "manual/", "roadmap/", "policy/", "results/", "docbuild/",
+        ".github/", "scripts/", "manual/", "roadmap/", "policy/", "results/", "review/", "docbuild/",
     ))
 
 
@@ -750,11 +754,17 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
             raise FullCheck(f"symlinked or missing prose input: {path}")
         if path in lint_ignored and (source.resolve() != root.resolve() / path or not source.is_file()):
             raise FullCheck(f"symlinked or missing non-Lean input: {path}")
-        if (not path.endswith(".lean") and path not in DATA_CHECKS and path not in prose
+        if (not path.endswith(".lean") and path not in DATA_CHECKS
+                and path not in POST_BUILD_DATA_CHECKS and path not in prose
                 and path not in lint_ignored and path not in needed_inputs):
             raise FullCheck(f"non-Lean change: {path}")
+    changed_paths = {p for _, p in changes}
     checks = [(label, [base if part == "{base}" else part for part in command])
-              for path, (label, command) in DATA_CHECKS.items() if path in {p for _, p in changes}]
+              for path, (label, command) in DATA_CHECKS.items() if path in changed_paths]
+    post_build_data_checks = [
+        (label, [base if part == "{base}" else part for part in command])
+        for path, (label, command) in POST_BUILD_DATA_CHECKS.items() if path in changed_paths
+    ]
     if "references.bib" in prose and not lint_only:
         # Removed or edited entries can break existing compiled inventories. Limit the local
         # route to inserting lines, the common case when a paper is cited for the first time.
@@ -765,8 +775,8 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                        [sys.executable, "-B", "scripts/check_docs.py", "--config-only"]))
     changed_inputs = {path for _, path in changes if path in needed_inputs}
     changes = [(status, path) for status, path in changes
-               if path not in DATA_CHECKS and path not in prose
-               and path not in lint_ignored and path not in changed_inputs]
+               if path not in DATA_CHECKS and path not in POST_BUILD_DATA_CHECKS
+               and path not in prose and path not in lint_ignored and path not in changed_inputs]
     hygiene = sorted(path for status, path in changes
                      if status != "D" and path.startswith(HYGIENE_ROOTS))
     metadata = any(p in {"references.bib", "ROADMAP.md", "AGENTS.md"} or p.startswith("roadmap/")
@@ -776,21 +786,29 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
         checks.insert(0, (label,
                           [sys.executable, "-B", "scripts/check_hygiene.py", "--check-simp",
                            *(["--check-metadata"] if metadata else []), "--", *hygiene]))
+    post_build_checks: list[tuple[str, list[str]]] = list(post_build_data_checks)
     if hygiene:
         # CI's changed-file lints that read only sources: a section-level `@[expose]` with no
-        # definition, new tests that only restate signatures, and newly orphaned private
-        # declarations or unused single-tactic imports. The module-doc name lint reads
-        # whole-library build outputs, so it stays in the full check.
+        # definition and new tests that only restate signatures. The module-doc name lint reads
+        # whole-library build outputs, so it stays in the full check; dead-code and projection
+        # checks read compiled `.olean`/`.ilean` outputs of changed files, so they run post-build.
         checks.insert(1, ("changed-file source lints (doc-name lint skipped)",
                           [sys.executable, "-B", "scripts/check_changed_files.py", "--base", base,
                            "--source-only"]))
-        checks.insert(2, ("dead code (changed files)",
-                          [sys.executable, "-B", "scripts/check_dead_code.py", "--base", base]))
+        post_build_checks.append(("dead code (changed files)",
+                                  [sys.executable, "-B", "scripts/frontier_lint.py", "dead-code",
+                                   "--base", base]))
     if any(path.startswith(RATCHET_ROOT) for _, path in changes):
         for label, command in RATCHETS:
             ratchet = (label, [base if part == "{base}" else part for part in command])
             if ratchet not in checks:
                 checks.append(ratchet)
+        proj_ratchet = (
+            PROJECTION_RATCHET[0],
+            [base if part == "{base}" else part for part in PROJECTION_RATCHET[1]],
+        )
+        if proj_ratchet not in post_build_checks:
+            post_build_checks.append(proj_ratchet)
     modules, aggregates, roots = source_modules(root)
     deleted_modules: set[str] = set()
     deleted_root_dirs = {**base_non_default_dirs, **_head_root_dirs(head_lake, roots)} if lint_only else {}
@@ -922,7 +940,8 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                        | {exe.path for exe in selected_executables}),
                 sorted({modules[module] for module in aggregate_checks}
                        | {exe.source.relative_to(root.resolve()).as_posix()
-                          for exe in selected_executables}), sorted(deferred))
+                          for exe in selected_executables}), sorted(deferred),
+                post_build_checks)
 
 
 def run_check(root: Path, command: list[str], label: str, *, progress: bool = False,
@@ -1069,6 +1088,10 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
     status = run_lint(root, plan)
     if status:
         return status
+    for label, command in plan.post_build_checks:
+        status = run_check(root, command, label)
+        if status:
+            return status
     return run_check(root, ["lake", "exe", "mk_all", "--check"], "mk_all --check")
 
 

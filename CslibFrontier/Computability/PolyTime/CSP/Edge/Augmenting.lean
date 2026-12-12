@@ -11,12 +11,8 @@ public import CslibFrontier.Computability.PolyTime.CSP.Edge.Buffer
 public import CslibFrontier.Computability.PolyTime.CSP.Table
 public import CslibFrontier.Computability.PolyTime.CSP.Occurrence
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Augmenting
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
-import Mathlib.Data.List.ProdSigma
-import CslibFrontier.Logics.Propositional.CNF.Occurrence
 
 /-!
 # Finite buffers for the two-phase edge-CSP augmentation
@@ -72,19 +68,22 @@ structure WalkCode where
   start : ℕ
   /-- Global occurrence indices in each ordered exchange, retaining repeated constraints. -/
   steps : List (ℕ × ℕ)
-  deriving DecidableEq, Repr
+  deriving Repr
+
+-- Ordinary clients reduce equality of walk codes in checked executable examples.
+@[expose] section
+deriving instance DecidableEq for WalkCode
+end
 
 /-- A binary start, framed, followed by framed pairs of binary global occurrence indices. -/
 enc_structure encWalkCode : WalkCode where
   start : encNat, steps : (encList (encProd encNat encNat))
 
--- Scoped `fun_prop` bundle for `EdgeAugmenting` buffer operations and public binary-position
--- structure encodings, kept separate from the internal unary `encWalkCodeWork` rules.
+-- Scoped `fun_prop` bundle for public binary-position structure encodings,
+-- kept separate from the internal unary `encWalkCodeWork` rules.
 namespace PolyTime
 
-attribute [scoped fun_prop] poly_zipIdx poly_product poly_idxOf poly_records
-  poly_readRecord poly_readWith poly_semWith poly_valid poly_inconsistent poly_flip
-  poly_validWith poly_inconsistentWith
+attribute [scoped fun_prop]
   encInput_body_polyTime encInput_labels_polyTime encInput_comparison_polyTime
   encInput_excluded_polyTime encInput_mk_polyTime
   encWalkCode_start_polyTime encWalkCode_steps_polyTime encWalkCode_mk_polyTime
@@ -97,81 +96,89 @@ open scoped PolyTime
 @[expose] def code {F : CSP Table ℕ} (w : Walk F) : WalkCode :=
   ⟨w.start, w.steps.map fun (o, p) => (occurrenceIndex o, occurrenceIndex p)⟩
 
-private def distance (f g : List Bool) : ℕ :=
+/-- Hamming distance between two equal-width occurrence buffers. -/
+@[expose] def distance (f g : List Bool) : ℕ :=
   (f.zip g).countP fun a => a.1 != a.2
 
-private def repairPair (F : CSP Table ℕ) (f g : List Bool) : Option (Record × Record) :=
+/-- First feasible repair pair reducing a comparison-only defect. -/
+@[expose] def repairPair (F : CSP Table ℕ) (f g : List Bool) :
+    Option (OccurrenceRecord ℕ × OccurrenceRecord ℕ) :=
   ((CSP.occurrences F).product (CSP.occurrences F)).find? fun a =>
-    decide (a.1.1 = a.2.1) && decide (a.1 ≠ a.2) &&
+    decide (a.1.constraint = a.2.constraint) && decide (a.1 ≠ a.2) &&
       (readRecord F g a.1 != readRecord F f a.1) &&
       (readRecord F g a.2 != readRecord F f a.2) &&
-      !inconsistent F f a.1.2.2 && inconsistent F g a.1.2.2 &&
+      !inconsistent F f a.1.var && inconsistent F g a.1.var &&
       valid F (flip g [(CSP.occurrences F).idxOf a.1, (CSP.occurrences F).idxOf a.2])
 
-private def repairStep (input : Input) (state : List Bool × ℕ) : List Bool × ℕ :=
+/-- One repair-phase step: flip the first feasible repair pair and increment the count. -/
+@[expose] def repairStep (input : Input) (state : List Bool × ℕ) : List Bool × ℕ :=
   (repairPair input.body input.labels state.1).elim state fun a =>
     (flip state.1 [(CSP.occurrences input.body).idxOf a.1,
       (CSP.occurrences input.body).idxOf a.2], state.2 + 1)
 
 /-- First phase on finite buffers. The unary clock counts actual occurrence disagreements. -/
-def repair (input : Input) : List Bool × ℕ :=
+@[expose] def repair (input : Input) : List Bool × ℕ :=
   (repairStep input)^[distance input.labels input.comparison] (input.comparison, 0)
 
-private def findStart (input : Input) (g : List Bool) : Option Record :=
-  (CSP.occurrences input.body).find? fun o => decide (o.2.2 ≠ input.excluded) &&
-    inconsistent input.body input.labels o.2.2 && !inconsistent input.body g o.2.2
+/-- First occurrence whose variable is a non-excluded defect of `labels` resolved in `g`. -/
+@[expose] def findStart (input : Input) (g : List Bool) : Option (OccurrenceRecord ℕ) :=
+  (CSP.occurrences input.body).find? fun o => decide (o.var ≠ input.excluded) &&
+    inconsistent input.body input.labels o.var && !inconsistent input.body g o.var
 
-private def flipped (input : Input) (w : WalkCode) : List Bool :=
+/-- Occurrence buffer obtained by flipping all global positions visited by `w`. -/
+@[expose] def flipped (input : Input) (w : WalkCode) : List Bool :=
   flip input.labels (w.steps.flatMap fun a => [a.1, a.2])
 
-/-- Read an actual incidence record at a global position, defaulting to `(0, 0, 0)` when
+/-- Read an actual incidence record at a global position, defaulting to `⟨0, 0, 0⟩` when
 that position is outside the finite original occurrence list. -/
-@[expose] def recordAt (F : CSP Table ℕ) (i : ℕ) : Record :=
-  (CSP.occurrences F).getD i (0, 0, 0)
+@[expose] def recordAt (F : CSP Table ℕ) (i : ℕ) : OccurrenceRecord ℕ :=
+  (CSP.occurrences F).getD i ⟨0, 0, 0⟩
 
 /-- Read the last output port's original variable. An empty walk retains its original start;
 an invalid last position uses the same zero-record default as `recordAt`. -/
 @[expose] def finish (input : Input) (w : WalkCode) : ℕ :=
   w.steps.reverse.head?.elim w.start fun (_, output) =>
-    let (_, _, vertex) := recordAt input.body output
-    vertex
+    (recordAt input.body output).var
 
-private def walkPair (input : Input) (g : List Bool) (w : WalkCode) :
-    Option (Record × Record) :=
+/-- First feasible extension pair continuing `w` towards the repaired comparison `g`. -/
+@[expose] def walkPair (input : Input) (g : List Bool) (w : WalkCode) :
+    Option (OccurrenceRecord ℕ × OccurrenceRecord ℕ) :=
   let current := flipped input w
   ((CSP.occurrences input.body).product (CSP.occurrences input.body)).find? fun a =>
-    decide (a.1.2.2 = finish input w) && decide (a.1.1 = a.2.1) && decide (a.1 ≠ a.2) &&
+    decide (a.1.var = finish input w) && decide (a.1.constraint = a.2.constraint) &&
+      decide (a.1 ≠ a.2) &&
       (readRecord input.body current a.1 != readRecord input.body g a.1) &&
       (readRecord input.body current a.2 != readRecord input.body g a.2) &&
       valid input.body (flip current [(CSP.occurrences input.body).idxOf a.1,
         (CSP.occurrences input.body).idxOf a.2])
 
-private def walkStep (input : Input) (g : List Bool)
+/-- One walk-building step, freezing once an original defect is reached. -/
+@[expose] def walkStep (input : Input) (g : List Bool)
     (state : WalkCode × Bool) : WalkCode × Bool :=
   if state.2 then state else
     (walkPair input g state.1).elim state fun a =>
       (⟨state.1.start, state.1.steps ++ [((CSP.occurrences input.body).idxOf a.1,
         (CSP.occurrences input.body).idxOf a.2)]⟩,
-        inconsistent input.body input.labels a.2.2.2)
+        inconsistent input.body input.labels a.2.var)
 
 /-- Second phase on finite buffers. A stopped bit preserves the first reached original defect;
 an exhausted or unsuccessful scan rejects. -/
-def buildWalk (input : Input) (g : List Bool) (start : ℕ) : Option WalkCode :=
+@[expose] def buildWalk (input : Input) (g : List Bool) (start : ℕ) : Option WalkCode :=
   let final := (walkStep input g)^[distance input.labels g] (⟨start, []⟩, false)
   if final.2 then some final.1 else none
 
 /-- Total finite implementation of the two phases. Both buffers must have exactly the actual
 occurrence count; malformed widths reject before either phase. -/
-def run (input : Input) : Option WalkCode :=
+@[expose] def run (input : Input) : Option WalkCode :=
   if input.labels.length = (CSP.occurrences input.body).length ∧
       input.comparison.length = (CSP.occurrences input.body).length then
     let fixed := (repair input).1
-    (findStart input fixed).elim none fun (_, _, vertex) => buildWalk input fixed vertex
+    (findStart input fixed).elim none fun o => buildWalk input fixed o.var
   else none
 
 /-- Work representation: the binary start is framed, and bounded occurrence positions are
 unary. This internal representation is converted to the binary `encWalkCode` on output. -/
-enc_structure encWalkCodeWork : WalkCode where
+private enc_structure encWalkCodeWork : WalkCode where
   start : encNat, steps : (encList (encProd encUnary encUnary))
 
 @[local fun_prop]
@@ -222,7 +229,7 @@ private theorem poly_flipped :
 private theorem poly_recordAt :
     ComputableInPolyTime (fun p : CSP Table ℕ × ℕ => recordAt p.1 p.2)
       (encProd (encCSP encTable encNat) encUnary) encRecord :=
-  ComputableInPolyTime.listGetD_binary (0, 0, 0) (by fun_prop)
+  ComputableInPolyTime.listGetD_binary (OccurrenceRecord.mk 0 0 0) (by fun_prop)
     (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
 
 @[local fun_prop]
@@ -310,10 +317,9 @@ reject. This is a representation bridge, with no additional mathematical walk pr
 /-- The walk representation is lossless, including empty walks and repeated constraint visits. -/
 theorem decode_code {F : CSP Table ℕ} (w : Walk F) : decode F (code w) = some w := by
   rcases w with ⟨start, steps⟩
-  have hm : steps.mapM (fun a : Occurrence F × Occurrence F => some a) = some steps := by
-    simpa only [List.map_id, Option.pure_def, id_eq] using
-      (List.mapM_pure (m := Option) (l := steps) (f := id))
-  simp [decode, code, List.mapM_map, Function.comp_def, getElem?_occurrenceIndex, hm]
+  simpa [decode, code, List.mapM_map, Function.comp_def, getElem?_occurrenceIndex,
+    Option.pure_def] using congrArg (Option.bind · fun s => some (Walk.mk start s))
+    (List.mapM_pure (m := Option) (f := id) (l := steps))
 
 private theorem distance_eq {F : CSP Table ℕ} (f g : List Bool)
     (hf : f.length = (incidenceList F).length)
@@ -335,32 +341,31 @@ private theorem pairs_records (F : CSP Table ℕ) :
     List.map_flatMap, List.map_map,
     Function.comp_def]
 
+private theorem findPair_records_eq (F : CSP Table ℕ)
+    (pred : OccurrenceRecord ℕ × OccurrenceRecord ℕ → Bool)
+    (P : Occurrence F × Occurrence F → Prop) [DecidablePred P]
+    (h : ∀ o p : Occurrence F, pred (o.record, p.record) = true ↔ P (o, p)) :
+    ((CSP.occurrences F).product (CSP.occurrences F)).find? pred =
+      (EdgeInstance.findPair F P).map fun (o, p) => (o.record, p.record) := by
+  unfold EdgeInstance.findPair
+  rw [pairs_records, List.find?_map]
+  congr 2
+  funext ⟨o, p⟩
+  rw [Function.comp_apply, Bool.eq_iff_iff, decide_eq_true_eq]
+  exact h o p
+
 private theorem repairPair_eq (F : CSP Table ℕ) (f g : List Bool)
     (hg : g.length = (incidenceList F).length) :
     repairPair F f g =
       (EdgeInstance.findPair F (EdgeInstance.RepairMove Table.sem
         (labeling F f) (labeling F g))).map fun (o, p) => (o.record, p.record) := by
-  unfold repairPair EdgeInstance.findPair
-  rw [pairs_records, List.find?_map]
-  congr 2
-  funext a
-  rcases a with ⟨o, p⟩
-  have hflip := labeling_flip g [o, p] hg
+  unfold repairPair
+  refine findPair_records_eq F _ _ fun o p => ?_
   have hne : o.record ≠ p.record ↔ o ≠ p := Occurrence.record_injective.ne_iff
-  apply Bool.eq_iff_iff.mpr
-  rw [decide_eq_true_eq]
-  change (decide (o.1.val = p.1.val) && decide (o.record ≠ p.record) &&
-    (readRecord F g o.record != readRecord F f o.record) &&
-    (readRecord F g p.record != readRecord F f p.record) &&
-    !inconsistent F f o.var && inconsistent F g o.var &&
-    valid F (flip g [(CSP.occurrences F).idxOf o.record,
-      (CSP.occurrences F).idxOf p.record]) = true) ↔ _
-  simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne,
-    read_record, record_index, valid_eq, inconsistent_eq,
-    hne, Fin.val_inj, EdgeInstance.RepairMove]
-  simp only [List.map_cons, List.map_nil, List.toFinset_cons, List.toFinset_nil,
-    Finset.insert_empty] at hflip
-  rw [hflip]
+  simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, read_record, record_index,
+    valid_eq, inconsistent_eq, labeling_flip_pair g o p hg, hne,
+    show o.record.constraint = o.1.val from rfl, show p.record.constraint = p.1.val from rfl,
+    show o.record.var = o.var from rfl, Fin.val_inj, EdgeInstance.RepairMove]
   simp only [← decide_not, decide_eq_true_eq]
   tauto
 
@@ -393,13 +398,10 @@ private theorem repair_iter (input : Input) (n : ℕ) (g : List Bool) (k : ℕ)
       simp [Function.iterate_fixed hfixed, EdgeInstance.repair, hs]
     | some a =>
       rcases a with ⟨o, p⟩
-      have hl := labeling_flip g [o, p] hg
       have hi := ih (flip g [occurrenceIndex o, occurrenceIndex p]) (k + 1)
         (by simpa only [length_flip] using hg)
-      simp only [List.map_cons, List.map_nil, List.toFinset_cons, List.toFinset_nil,
-        Finset.insert_empty] at hl
       simpa only [Option.map_some, Option.elim_some, Prod.fst, Prod.snd, record_index,
-        EdgeInstance.repair, hs, hl,
+        EdgeInstance.repair, hs, labeling_flip_pair g o p hg,
         Nat.add_assoc, Nat.add_comm 1] using hi
 
 /-- Looking up the binary position of an actual occurrence recovers its exact positional
@@ -437,29 +439,15 @@ private theorem walkPair_eq (input : Input) (g : List Bool) (w : Walk input.body
       (EdgeInstance.findPair input.body (EdgeInstance.WalkMove Table.sem
         (labeling input.body g) (w.flip (labeling input.body input.labels)) w.finish)).map
         fun (o, p) => (o.record, p.record) := by
-  unfold walkPair EdgeInstance.findPair
-  rw [pairs_records, List.find?_map]
-  congr 2
-  funext a
-  rcases a with ⟨o, p⟩
+  unfold walkPair
+  refine findPair_records_eq input.body _ _ fun o p => ?_
   have hf : (flipped input (code w)).length = (incidenceList input.body).length := by
     rw [flipped, length_flip, hlen]
-  have hflip := labeling_flip (flipped input (code w)) [o, p] hf
   have hne : o.record ≠ p.record ↔ o ≠ p := Occurrence.record_injective.ne_iff
-  apply Bool.eq_iff_iff.mpr
-  rw [decide_eq_true_eq]
-  change (decide (o.var = finish input (code w)) && decide (o.1.val = p.1.val) &&
-    decide (o.record ≠ p.record) &&
-    (readRecord input.body (flipped input (code w)) o.record != readRecord input.body g o.record) &&
-    (readRecord input.body (flipped input (code w)) p.record != readRecord input.body g p.record) &&
-    valid input.body (flip (flipped input (code w))
-      [(CSP.occurrences input.body).idxOf o.record,
-        (CSP.occurrences input.body).idxOf p.record]) = true) ↔ _
-  simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, read_record,
-    record_index, valid_eq, hne, Fin.val_inj, finish_eq, EdgeInstance.WalkMove]
-  simp only [List.map_cons, List.map_nil, List.toFinset_cons, List.toFinset_nil,
-    Finset.insert_empty] at hflip
-  rw [hflip, flipped_eq _ _ hlen]
+  simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, read_record, record_index,
+    valid_eq, labeling_flip_pair _ o p hf, flipped_eq _ _ hlen, hne,
+    show o.record.constraint = o.1.val from rfl, show p.record.constraint = p.1.val from rfl,
+    show o.record.var = o.var from rfl, Fin.val_inj, finish_eq, EdgeInstance.WalkMove]
   tauto
 
 private theorem walkStep_stopped (input : Input) (g : List Bool) (w : WalkCode) (n : ℕ) :
@@ -490,7 +478,7 @@ private theorem buildWalk_iter (input : Input) (g : List Bool) (n : ℕ)
           [(occurrenceIndex o, occurrenceIndex p)]⟩ : WalkCode) = code (w.snoc o p) := by
         simp [code, Walk.snoc, List.map_append]
       simp only [Option.map_some, Option.elim_some, record_index, he, inconsistent_eq]
-      rw [show p.record.2.2 = p.var from rfl]
+      rw [show p.record.var = p.var from rfl]
       by_cases hp : Inconsistent (labeling input.body input.labels) p.var
       · simp [hp, walkStep_stopped, EdgeInstance.buildWalk, hs]
       · simpa only [hp, decide_false, EdgeInstance.buildWalk, hs, ite_false] using

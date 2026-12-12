@@ -48,24 +48,79 @@ private noncomputable def valI (n : Int) : ℝ := (n : ℝ) / 100000000
 private def MemI (x : ℝ) (v : Cert.Ival) : Prop :=
   valI v.lo ≤ x ∧ x ≤ valI v.hi
 
+private theorem forceNat_eq {α : Type} (n : Nat) (k : Nat → α) :
+    Cert.forceNat n k = k n := by
+  cases n <;> rfl
+
+private theorem nat_ble_false_iff {a b : Nat} : Nat.ble a b = false ↔ b < a := by
+  rw [Bool.eq_false_iff, ne_eq, Nat.ble_eq]; omega
+
 private theorem bindInt_eq {α : Type} (x : Int) (k : Int → α) :
-    Cert.bindInt x k = k x := by
-  cases x with
-  | ofNat n => cases n <;> rfl
-  | negSucc n => cases n <;> rfl
+    Cert.bindInt x k = k x := rfl
 
 private theorem bindIval_eq {α : Type} (v : Cert.Ival) (k : Cert.Ival → α) :
-    Cert.bindIval v k = k v := by
-  cases v
-  simp only [Cert.bindIval, bindInt_eq]
+    Cert.bindIval v k = k v := rfl
 
-private theorem bindBox_eq {α : Type} (b : Cert.BoxI) (k : Cert.BoxI → α) :
-    Cert.bindBox b k = k b := by
-  cases b
-  simp only [Cert.bindBox, bindInt_eq]
+private theorem forceInt_eq {α : Type} (x : Int) (k : Int → α) :
+    Cert.forceInt x k = k x := by
+  cases x with
+  | ofNat n | negSucc n => simp only [Cert.forceInt, forceNat_eq]
 
 private theorem evalBox_eq (b : Cert.BoxI) : Cert.evalBox b = some b := by
-  simp only [Cert.evalBox, bindBox_eq]
+  cases b
+  simp only [Cert.evalBox, forceInt_eq]
+
+private theorem negNat_eq (n : Nat) : Cert.negNat n = -(n : Int) := by
+  cases n <;> rfl
+
+private theorem intAdd_eq (a b : Int) : Cert.intAdd a b = a + b := by
+  cases a with
+  | ofNat m =>
+    cases b with
+    | ofNat n => rfl
+    | negSucc k =>
+      dsimp only [Cert.intAdd, Cert.intAddPosNeg]
+      cases h : Nat.ble (Nat.add k 1) m <;>
+        simp only [Nat.ble_eq, nat_ble_false_iff, Nat.add_eq, Nat.sub_eq,
+          Int.ofNat_eq_natCast, Int.negSucc_eq] at h ⊢ <;> omega
+  | negSucc k =>
+    cases b with
+    | ofNat n =>
+      dsimp only [Cert.intAdd, Cert.intAddNeg]
+      cases h : Nat.ble (Nat.add k 1) n <;>
+        simp only [Nat.ble_eq, nat_ble_false_iff, Nat.add_eq, Nat.sub_eq,
+          Int.ofNat_eq_natCast, Int.negSucc_eq] at h ⊢ <;> omega
+    | negSucc j =>
+      dsimp only [Cert.intAdd, Cert.intAddNeg]
+      simp only [Nat.add_eq, Int.negSucc_eq]; omega
+
+private theorem intSub_eq (a b : Int) : Cert.intSub a b = a - b := by
+  cases a with
+  | ofNat m =>
+    cases b with
+    | ofNat n =>
+      dsimp only [Cert.intSub]
+      cases h : Nat.ble n m <;>
+        simp only [Nat.ble_eq, nat_ble_false_iff, Nat.sub_eq,
+          Int.ofNat_eq_natCast, Int.negSucc_eq] at h ⊢ <;> omega
+    | negSucc k =>
+      dsimp only [Cert.intSub]
+      simp only [Nat.add_eq, Int.ofNat_eq_natCast, Int.negSucc_eq]; omega
+  | negSucc k =>
+    cases b with
+    | ofNat n =>
+      dsimp only [Cert.intSub, Cert.intSubNeg]
+      simp only [Nat.add_eq, Int.ofNat_eq_natCast, Int.negSucc_eq]; omega
+    | negSucc j =>
+      dsimp only [Cert.intSub, Cert.intSubNeg]
+      cases h : Nat.ble k j <;>
+        simp only [Nat.ble_eq, nat_ble_false_iff, Nat.sub_eq,
+          Int.ofNat_eq_natCast, Int.negSucc_eq] at h ⊢ <;> omega
+
+private theorem intNeg_eq (a : Int) : Cert.intNeg a = -a := by
+  cases a with
+  | ofNat m => exact negNat_eq m
+  | negSucc k => rfl
 
 private theorem if_true_eq {α : Type*} {c : Bool} (hc : c = true) (x y : α) :
     (if c = true then x else y) = x := by rw [hc]; rfl
@@ -74,54 +129,66 @@ private theorem if_false_eq {α : Type*} {c : Bool} (hc : c = false) (x y : α) 
     (if c = true then x else y) = y := by rw [hc]; rfl
 
 private theorem ible_iff (a b : Int) : Cert.ible a b = true ↔ a ≤ b := by
-  unfold Cert.ible
-  change (Int.casesOn (b - a) (fun _ => true) (fun _ => false) = true) ↔ a ≤ b
-  cases h : b - a with
-  | ofNat n =>
-    simp only [Int.ofNat_eq_natCast] at h
-    simp only [true_iff]
-    omega
-  | negSucc n =>
-    simp only [Bool.false_eq_true, false_iff]
-    omega
+  cases a <;> cases b <;>
+    simp only [Cert.ible, Nat.ble_eq, Bool.false_eq_true, true_iff, false_iff,
+      Int.ofNat_eq_natCast, Int.negSucc_eq] <;> omega
 
 private theorem ible_false_iff (a b : Int) : Cert.ible a b = false ↔ b < a := by
   rw [Bool.eq_false_iff, ne_eq, ible_iff]; omega
 
 private theorem iblt_iff (a b : Int) : Cert.iblt a b = true ↔ a < b := by
-  unfold Cert.iblt
-  change (Int.casesOn (b - a) (fun n => Nat.casesOn n false (fun _ => true))
-    (fun _ => false) = true) ↔ a < b
-  cases h : b - a with
-  | ofNat n =>
-    simp only [Int.ofNat_eq_natCast] at h
-    cases n with
-    | zero =>
-      dsimp only
-      simp only [Nat.cast_zero] at h
-      exact ⟨Bool.noConfusion, fun hab => by omega⟩
-    | succ m =>
-      dsimp only
-      simp only [Nat.cast_add, Nat.cast_one, true_iff] at h ⊢
-      omega
-  | negSucc n =>
-    simp only [Bool.false_eq_true, false_iff]
-    omega
+  cases a <;> cases b <;>
+    simp only [Cert.iblt, Nat.ble_eq, Bool.false_eq_true, true_iff, false_iff, Nat.add_eq,
+      Int.ofNat_eq_natCast, Int.negSucc_eq] <;> omega
 
 private theorem iblt_false_iff (a b : Int) : Cert.iblt a b = false ↔ b ≤ a := by
   rw [Bool.eq_false_iff, ne_eq, iblt_iff]; omega
 
 private theorem imax_eq (a b : Int) : Cert.imax a b = max a b := by
-  unfold Cert.imax
-  by_cases h : a ≤ b
-  · rw [if_true_eq ((ible_iff a b).mpr h), max_eq_right h]
-  · rw [if_false_eq ((ible_false_iff a b).mpr (by omega)), max_eq_left (by omega)]
+  cases a with
+  | ofNat m =>
+    cases b with
+    | ofNat n =>
+      dsimp only [Cert.imax]
+      cases h : Nat.ble m n <;>
+        simp only [Nat.ble_eq, nat_ble_false_iff, Int.ofNat_eq_natCast] at h ⊢ <;> omega
+    | negSucc k =>
+      dsimp only [Cert.imax]
+      simp only [Int.ofNat_eq_natCast, Int.negSucc_eq]
+      omega
+  | negSucc k =>
+    cases b with
+    | ofNat n =>
+      dsimp only [Cert.imax]
+      simp only [Int.ofNat_eq_natCast, Int.negSucc_eq]
+      omega
+    | negSucc j =>
+      dsimp only [Cert.imax]
+      cases h : Nat.ble j k <;>
+        simp only [Nat.ble_eq, nat_ble_false_iff, Int.negSucc_eq] at h ⊢ <;> omega
 
 private theorem imin_eq (a b : Int) : Cert.imin a b = min a b := by
-  unfold Cert.imin
-  by_cases h : a ≤ b
-  · rw [if_true_eq ((ible_iff a b).mpr h), min_eq_left h]
-  · rw [if_false_eq ((ible_false_iff a b).mpr (by omega)), min_eq_right (by omega)]
+  cases a with
+  | ofNat m =>
+    cases b with
+    | ofNat n =>
+      dsimp only [Cert.imin]
+      cases h : Nat.ble m n <;>
+        simp only [Nat.ble_eq, nat_ble_false_iff, Int.ofNat_eq_natCast] at h ⊢ <;> omega
+    | negSucc k =>
+      dsimp only [Cert.imin]
+      simp only [Int.ofNat_eq_natCast, Int.negSucc_eq]
+      omega
+  | negSucc k =>
+    cases b with
+    | ofNat n =>
+      dsimp only [Cert.imin]
+      simp only [Int.ofNat_eq_natCast, Int.negSucc_eq]
+      omega
+    | negSucc j =>
+      dsimp only [Cert.imin]
+      cases h : Nat.ble j k <;>
+        simp only [Nat.ble_eq, nat_ble_false_iff, Int.negSucc_eq] at h ⊢ <;> omega
 
 private theorem valI_strictMono : StrictMono valI :=
   fun _ _ h => div_lt_div_of_pos_right (by exact_mod_cast h) (by norm_num)
@@ -204,14 +271,63 @@ private theorem ediv_real_le (a b : Int) (hb : 0 < b) :
     linarith [mul_comm b (Int.ediv a b)]
   exact_mod_cast hle
 
+private theorem fdivNeg_eq (m d : Nat) (hd : 0 < d) :
+    Cert.fdivNeg m d = Int.ediv (-(m : Int)) (d : Int) := by
+  cases d with
+  | zero => omega
+  | succ d' =>
+    cases m with
+    | zero =>
+      change (0 : Int) = (0 : Int) / ((d' + 1 : Nat) : Int)
+      simp only [Int.zero_ediv]
+    | succ k => rfl
+
+private theorem cdivNat_eq (m d : Nat) (hd : 0 < d) :
+    (Cert.cdivNat m d : Int) = -Int.ediv (-(m : Int)) (d : Int) := by
+  unfold Cert.cdivNat
+  cases d with
+  | zero => omega
+  | succ d' =>
+    cases m with
+    | zero =>
+      have hz : Nat.div (Nat.add 0 (Nat.sub (d' + 1) 1)) (d' + 1) = 0 := by
+        change (0 + (d' + 1 - 1)) / (d' + 1) = 0
+        exact Nat.div_eq_of_lt (by omega)
+      rw [hz]
+      change (0 : Int) = -((0 : Int) / ((d' + 1 : Nat) : Int))
+      simp only [Int.zero_ediv, neg_zero]
+    | succ k =>
+      have hdiv : Int.ediv (-((k + 1 : Nat) : Int)) ((d' + 1 : Nat) : Int) =
+          Int.negSucc (k / (d' + 1)) := rfl
+      rw [hdiv]
+      have hnat : Nat.div (Nat.add (k + 1) (Nat.sub (d' + 1) 1)) (d' + 1) = k / (d' + 1) + 1 := by
+        change (k + 1 + (d' + 1 - 1)) / (d' + 1) = k / (d' + 1) + 1
+        have h1 : k + 1 + (d' + 1 - 1) = k + (d' + 1) := by omega
+        rw [h1, Nat.add_div_right k (by omega)]
+      rw [hnat, Int.negSucc_eq]
+      omega
+
+private theorem cdivNeg_eq (m d : Nat) :
+    Cert.cdivNeg m d = -Int.ediv (m : Int) (d : Int) := by
+  rw [Cert.cdivNeg, negNat_eq]; rfl
+
+private theorem cdiv_eq_neg_ediv (a b : Int) (hb : 0 < b) :
+    Cert.cdiv a b = -Int.ediv (-a) b := by
+  cases b with
+  | ofNat d =>
+    have hd : 0 < d := by simp only [Int.ofNat_eq_natCast] at hb; omega
+    cases a with
+    | ofNat m => exact cdivNat_eq m d hd
+    | negSucc k =>
+      dsimp only [Cert.cdiv]
+      rw [cdivNeg_eq]
+      congr 2
+  | negSucc _ => simp only [Int.negSucc_eq] at hb; omega
+
 private theorem le_cdiv_real (a b : Int) (hb : 0 < b) :
     (a : ℝ) / (b : ℝ) ≤ (Cert.cdiv a b : ℝ) := by
-  cases b with
-  | ofNat n =>
-    change (a : ℝ) / (Int.ofNat n : ℝ) ≤ (-(Int.ediv (-a) (.ofNat n)) : Int)
-    simpa only [Int.cast_neg, neg_div, neg_neg] using
-      neg_le_neg (ediv_real_le (-a) (.ofNat n) hb)
-  | negSucc n => omega
+  rw [cdiv_eq_neg_ediv a b hb]
+  simpa only [Int.cast_neg, neg_div, neg_neg] using neg_le_neg (ediv_real_le (-a) b hb)
 
 -- Transfer the integer rounding inequalities to the fixed-point interpretation.
 private theorem valI_ediv_le (a b : Int) (hb : 0 < b) :
@@ -251,32 +367,24 @@ private theorem memI_pi : MemI π Cert.ivPi := by
 
 private theorem memI_add {x y : ℝ} {a b : Cert.Ival} (ha : MemI x a) (hb : MemI y b) :
     MemI (x + y) (Cert.ivAdd a b) := by
-  cases a; cases b
   rcases ha with ⟨ha0, ha1⟩; rcases hb with ⟨hb0, hb1⟩
-  simp only [Cert.ivAdd, MemI, valI] at ha0 ha1 hb0 hb1 ⊢
-  change ((_ + _ : Int) : ℝ) / _ ≤ _ ∧ _ ≤ ((_ + _ : Int) : ℝ) / _
+  simp only [Cert.ivAdd, intAdd_eq, MemI, valI] at ha0 ha1 hb0 hb1 ⊢
   constructor <;> cast_linarith
 
 private theorem memI_sub {x y : ℝ} {a b : Cert.Ival} (ha : MemI x a) (hb : MemI y b) :
     MemI (x - y) (Cert.ivSub a b) := by
-  cases a; cases b
   rcases ha with ⟨ha0, ha1⟩; rcases hb with ⟨hb0, hb1⟩
-  simp only [Cert.ivSub, MemI, valI] at ha0 ha1 hb0 hb1 ⊢
-  change ((_ - _ : Int) : ℝ) / _ ≤ _ ∧ _ ≤ ((_ - _ : Int) : ℝ) / _
+  simp only [Cert.ivSub, intSub_eq, MemI, valI] at ha0 ha1 hb0 hb1 ⊢
   constructor <;> cast_linarith
 
 private theorem memI_neg {x : ℝ} {a : Cert.Ival} (ha : MemI x a) :
     MemI (-x) (Cert.ivNeg a) := by
-  cases a
   rcases ha with ⟨ha0, ha1⟩
-  simp only [Cert.ivNeg, MemI, valI] at ha0 ha1 ⊢
-  change ((-_ : Int) : ℝ) / _ ≤ _ ∧ _ ≤ ((-_ : Int) : ℝ) / _
+  simp only [Cert.ivNeg, intNeg_eq, MemI, valI] at ha0 ha1 ⊢
   constructor <;> cast_linarith
 
 private theorem memI_max {x y : ℝ} {a b : Cert.Ival} (ha : MemI x a) (hb : MemI y b) :
     MemI (max x y) (Cert.ivMax a b) := by
-  obtain ⟨alo, ahi⟩ := a
-  obtain ⟨blo, bhi⟩ := b
   simp only [Cert.ivMax, imax_eq, MemI, valI_strictMono.monotone.map_max]
   exact ⟨max_le_max ha.1 hb.1, max_le_max ha.2 hb.2⟩
 
@@ -287,48 +395,103 @@ private theorem abs_le_valI_max {x : ℝ} {lo hi : Int} (h : MemI x ⟨lo, hi⟩
   rw [neg_neg] at hneg
   exact ⟨hneg.trans h.1, h.2.trans (le_max_right _ _)⟩
 
+private theorem abs_le_valI_ble_max {x : ℝ} {a0m a1 : Nat}
+    (ha : MemI x ⟨.negSucc a0m, .ofNat a1⟩) :
+    |x| ≤ valI (.ofNat (Bool.casesOn (Nat.ble (Nat.add a0m 1) a1) (Nat.add a0m 1) a1)) := by
+  have hm := abs_le_valI_max ha
+  cases h : Nat.ble (Nat.add a0m 1) a1
+  · simp only [nat_ble_false_iff, Nat.add_eq] at h
+    exact hm.trans (valI_mono (max_le le_rfl (Int.ofNat_le.mpr h.le)))
+  · simp only [Nat.ble_eq, Nat.add_eq] at h
+    exact hm.trans (valI_mono (max_le (Int.ofNat_le.mpr h) le_rfl))
+
 private theorem memI_abs {x : ℝ} {a : Cert.Ival} (ha : MemI x a) :
     MemI |x| (Cert.ivAbs a) := by
   obtain ⟨lo, hi⟩ := a
-  unfold Cert.ivAbs
-  dsimp only
-  split_ifs with hlo hhi
-  · simpa only [abs_of_nonneg ((valI_nonneg ((ible_iff _ _).mp hlo)).trans ha.1)] using ha
-  · have hhi' : valI hi ≤ 0 := valI_zero ▸ valI_mono ((ible_iff _ _).mp hhi)
-    rw [abs_of_nonpos (ha.2.trans hhi')]
-    exact memI_neg ha
-  · rw [imax_eq]
-    exact ⟨valI_zero ▸ abs_nonneg x, abs_le_valI_max ha⟩
+  cases lo with
+  | ofNat a0 =>
+    have hnn : 0 ≤ valI (.ofNat a0) := valI_nonneg (Int.natCast_nonneg a0)
+    simpa only [Cert.ivAbs, abs_of_nonneg (hnn.trans ha.1)] using ha
+  | negSucc a0m =>
+    cases hi with
+    | ofNat a1 => exact ⟨valI_zero ▸ abs_nonneg x, abs_le_valI_ble_max ha⟩
+    | negSucc a1m =>
+      have hhi' : valI (.negSucc a1m) ≤ 0 :=
+        valI_zero ▸ valI_mono (Int.le_of_lt (Int.negSucc_lt_zero a1m))
+      rw [abs_of_nonpos (ha.2.trans hhi')]
+      simpa only [Cert.ivAbs, Cert.ivAbsNeg, Cert.ivNeg, Cert.intNeg] using memI_neg ha
+
+private theorem scaleInt_pos_eq (m : Nat) (z : Int) :
+    Int.casesOn z (fun z0 => Int.ofNat (Nat.mul m z0))
+      (fun z0m => Cert.negNat (Nat.mul m (Nat.add z0m 1))) = (m : Int) * z := by
+  cases z with
+  | ofNat z0 => rfl
+  | negSucc z0m =>
+    dsimp only
+    rw [negNat_eq]
+    simp only [Nat.mul_eq, Nat.add_eq, Int.negSucc_eq]
+    push_cast
+    ring
+
+private theorem scaleInt_neg_eq (m : Nat) (z : Int) :
+    Int.casesOn z (fun z0 => Cert.negNat (Nat.mul m z0))
+      (fun z0m => Int.ofNat (Nat.mul m (Nat.add z0m 1))) = -(m : Int) * z := by
+  cases z with
+  | ofNat z0 =>
+    dsimp only
+    rw [negNat_eq]
+    simp only [Nat.mul_eq, Int.ofNat_eq_natCast]
+    push_cast
+    ring
+  | negSucc z0m =>
+    dsimp only
+    simp only [Nat.mul_eq, Nat.add_eq, Int.ofNat_eq_natCast, Int.negSucc_eq]
+    push_cast
+    ring
 
 private theorem memI_scaleInt (k : Int) {x : ℝ} {a : Cert.Ival} (ha : MemI x a) :
     MemI ((k : ℝ) * x) (Cert.ivScaleInt k a) := by
   cases a with | mk alo ahi =>
   rcases ha with ⟨ha0, ha1⟩
-  unfold Cert.ivScaleInt
-  dsimp only
-  by_cases hk : 0 ≤ k
-  · rw [if_true_eq ((ible_iff 0 k).mpr hk)]
-    have hkr : (0 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-    simp only [MemI, valI] at ha0 ha1 ⊢
-    change ((k * alo : Int) : ℝ) / _ ≤ _ ∧ _ ≤ ((k * ahi : Int) : ℝ) / _
+  cases k with
+  | ofNat m =>
+    have hkr : (0 : ℝ) ≤ (m : ℝ) := by positivity
+    simp only [Cert.ivScaleInt, scaleInt_pos_eq, MemI, valI] at ha0 ha1 ⊢
     push_cast
     exact ⟨by rw [mul_div_assoc]; exact mul_le_mul_of_nonneg_left ha0 hkr,
       by rw [mul_div_assoc]; exact mul_le_mul_of_nonneg_left ha1 hkr⟩
-  · rw [if_false_eq ((ible_false_iff 0 k).mpr (by omega))]
-    have hkr : (k : ℝ) ≤ 0 := by exact_mod_cast (le_of_lt (not_le.mp hk))
-    simp only [MemI, valI] at ha0 ha1 ⊢
-    change ((k * ahi : Int) : ℝ) / _ ≤ _ ∧ _ ≤ ((k * alo : Int) : ℝ) / _
-    push_cast
+  | negSucc km =>
+    have hk_eq : (Int.negSucc km : Int) = -((Nat.add km 1 : Nat) : Int) := by
+      simp only [Nat.add_eq, Int.negSucc_eq]
+      omega
+    have hkr : ((Int.negSucc km : Int) : ℝ) ≤ 0 := by
+      exact_mod_cast (show Int.negSucc km ≤ 0 by simp only [Int.negSucc_eq]; omega)
+    simp only [Cert.ivScaleInt, Cert.ivScaleIntNeg, scaleInt_neg_eq, MemI, valI] at ha0 ha1 ⊢
+    rw [← hk_eq]
+    push_cast at hkr ⊢
     exact ⟨by rw [mul_div_assoc]; exact mul_le_mul_of_nonpos_left ha1 hkr,
       by rw [mul_div_assoc]; exact mul_le_mul_of_nonpos_left ha0 hkr⟩
 
 private theorem memI_divInt {k : Int} (hk : 0 < k) {x : ℝ} {a : Cert.Ival} (ha : MemI x a) :
     MemI (x / (k : ℝ)) (Cert.ivDivInt a k) := by
   have hk' : (0 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk.le
-  cases a with
-  | mk lo hi =>
-    exact ⟨(valI_ediv_le lo k hk).trans (div_le_div_of_nonneg_right ha.1 hk'),
-      (div_le_div_of_nonneg_right ha.2 hk').trans (valI_le_cdiv hi k hk)⟩
+  cases k with
+  | negSucc _ => simp only [Int.negSucc_eq] at hk; omega
+  | ofNat d =>
+    cases d with
+    | zero => simp only [Int.ofNat_eq_natCast] at hk; omega
+    | succ d' =>
+      cases a with | mk lo hi =>
+      have hlo : (Cert.ivDivInt ⟨lo, hi⟩ (.ofNat (d' + 1))).lo = lo / ((d' + 1 : Nat) : Int) := by
+        cases lo <;> rfl
+      have hhi : (Cert.ivDivInt ⟨lo, hi⟩ (.ofNat (d' + 1))).hi =
+          Cert.cdiv hi ((d' + 1 : Nat) : Int) := by
+        cases hi <;> rfl
+      have hkd : (0 : Int) < ((d' + 1 : Nat) : Int) := by omega
+      exact ⟨hlo ▸ (valI_ediv_le lo ((d' + 1 : Nat) : Int) hkd).trans
+          (div_le_div_of_nonneg_right ha.1 hk'),
+        hhi ▸ (div_le_div_of_nonneg_right ha.2 hk').trans
+          (valI_le_cdiv hi ((d' + 1 : Nat) : Int) hkd)⟩
 
 private theorem memI_ofNat_mul (n : ℕ) [n.AtLeastTwo] {x : ℝ} {a : Cert.Ival} (ha : MemI x a) :
     MemI (OfNat.ofNat n * x) (Cert.ivScaleInt (OfNat.ofNat n) a) := by
@@ -356,11 +519,27 @@ private theorem memI_ofNat_const (n : ℕ) [n.AtLeastTwo] :
 
 private theorem pi_lo_pos : 0 < Cert.ivPi.lo := by decide
 
-private theorem two_pi_lo_pos : 0 < (Cert.ivScaleInt 2 Cert.ivPi).lo := by decide
+private theorem two_pi_lo_pos : 0 < Cert.ivTwoPi.lo := by decide
 
 private theorem three_pi_lo_pos : 0 < (Cert.ivScaleInt 3 Cert.ivPi).lo := by decide
 
-private theorem four_pi_lo_pos : 0 < (Cert.ivScaleInt 4 Cert.ivPi).lo := by decide
+private theorem four_pi_lo_pos : 0 < Cert.ivFourPi.lo := by decide
+
+private theorem ival_eq_of_lo_hi {a b : Cert.Ival} (hlo : a.lo = b.lo) (hhi : a.hi = b.hi) :
+    a = b := by
+  cases a; cases b; congr
+
+private theorem memI_twoPi : MemI (2 * π) Cert.ivTwoPi := by
+  have heq : Cert.ivTwoPi = Cert.ivScaleInt 2 Cert.ivPi :=
+    ival_eq_of_lo_hi (by decide +kernel) (by decide +kernel)
+  rw [heq]
+  exact memI_ofNat_mul 2 memI_pi
+
+private theorem memI_fourPi : MemI (4 * π) Cert.ivFourPi := by
+  have heq : Cert.ivFourPi = Cert.ivScaleInt 4 Cert.ivPi :=
+    ival_eq_of_lo_hi (by decide +kernel) (by decide +kernel)
+  rw [heq]
+  exact memI_ofNat_mul 4 memI_pi
 
 private theorem memI_imax_zero_of_nonneg {x : ℝ} {v : Cert.Ival} (hx : 0 ≤ x) (hm : MemI x v) :
     MemI x ⟨Cert.imax 0 v.lo, v.hi⟩ := by
@@ -391,56 +570,317 @@ private theorem mul_mem_corners {x0 x1 y0 y1 x y : ℝ}
   exact ⟨(min_le_min (step_y x0).1 (step_y x1).1).trans step1.1,
     step1.2.trans (max_le_max (step_y x0).2 (step_y x1).2)⟩
 
+private theorem certScale_pos : 0 < Cert.certScale := by decide
+
+private theorem nat_div_scale_eq (m : Nat) :
+    Int.ofNat (Nat.div m 100000000) = (m : Int) / Cert.certScale := rfl
+
+private theorem nat_cdiv_scale_eq (m : Nat) :
+    Int.ofNat (Nat.div (Nat.add 99999999 m) 100000000) = Cert.cdiv (m : Int) Cert.certScale := by
+  rw [Nat.add_eq, Nat.add_comm]
+  rfl
+
+private theorem fdivNeg_scale_eq (m : Nat) :
+    Cert.fdivNeg m 100000000 = (-(m : Int)) / Cert.certScale :=
+  fdivNeg_eq m 100000000 (by decide)
+
+private theorem cdivNeg_scale_eq (m : Nat) :
+    Cert.cdivNeg m 100000000 = Cert.cdiv (-(m : Int)) Cert.certScale := by
+  rw [cdivNeg_eq, cdiv_eq_neg_ediv _ _ certScale_pos, neg_neg]
+  rfl
+
+private theorem valI_nat_div_scale_le (u v : Nat) :
+    valI (.ofNat (Nat.div (Nat.mul u v) 100000000)) ≤ valI (.ofNat u) * valI (.ofNat v) := by
+  rw [nat_div_scale_eq]
+  exact (valI_ediv_le _ _ certScale_pos).trans_eq (valI_mul_scale (.ofNat u) (.ofNat v))
+
+private theorem valI_fdivNeg_scale_le (u v : Nat) :
+    valI (Cert.fdivNeg (Nat.mul u v) 100000000) ≤ -(valI (.ofNat u) * valI (.ofNat v)) := by
+  rw [fdivNeg_scale_eq]
+  refine (valI_ediv_le _ _ certScale_pos).trans_eq ?_
+  have h : -((Nat.mul u v : Nat) : Int) = Int.mul (-(u : Int)) (v : Int) := by
+    simp only [Nat.mul_eq, Int.mul_def]
+    push_cast
+    ring
+  rw [h, valI_mul_scale, valI_neg_int, Int.ofNat_eq_natCast, Int.ofNat_eq_natCast]
+  ring
+
+private theorem valI_le_nat_cdiv_scale (u v : Nat) :
+    valI (.ofNat u) * valI (.ofNat v) ≤
+      valI (.ofNat (Nat.div (Nat.add 99999999 (Nat.mul u v)) 100000000)) := by
+  rw [nat_cdiv_scale_eq]
+  exact (valI_mul_scale (.ofNat u) (.ofNat v)).symm.trans_le (valI_le_cdiv _ _ certScale_pos)
+
+private theorem valI_le_cdivNeg_scale (u v : Nat) :
+    -(valI (.ofNat u) * valI (.ofNat v)) ≤ valI (Cert.cdivNeg (Nat.mul u v) 100000000) := by
+  rw [cdivNeg_scale_eq]
+  have h : -((Nat.mul u v : Nat) : Int) = Int.mul (-(u : Int)) (v : Int) := by
+    simp only [Nat.mul_eq, Int.mul_def]
+    push_cast
+    ring
+  rw [h]
+  have heq : -(valI (.ofNat u) * valI (.ofNat v)) =
+      valI (Int.mul (-(u : Int)) (v : Int)) / (Cert.certScale : ℝ) := by
+    rw [valI_mul_scale, valI_neg_int, Int.ofNat_eq_natCast, Int.ofNat_eq_natCast]
+    ring
+  exact heq.trans_le (valI_le_cdiv _ _ certScale_pos)
+
+private theorem valI_negSucc_eq (k : Nat) : valI (.negSucc k) = -valI (.ofNat (Nat.add k 1)) := by
+  rw [← valI_neg_int]
+  congr 1
+
+private theorem valI_ble_max_mul_le (u1 v1 u2 v2 : Nat) :
+    max (valI (.ofNat u1) * valI (.ofNat v1)) (valI (.ofNat u2) * valI (.ofNat v2)) ≤
+      valI (.ofNat (Nat.div (Nat.add 99999999
+        (Bool.casesOn (Nat.ble (Nat.mul u1 v1) (Nat.mul u2 v2)) (Nat.mul u1 v1) (Nat.mul u2 v2)))
+        100000000)) := by
+  cases h : Nat.ble (Nat.mul u1 v1) (Nat.mul u2 v2) <;>
+    simp only [Nat.ble_eq, nat_ble_false_iff, Nat.mul_eq] at h
+  · refine (max_le le_rfl ?_).trans (valI_le_nat_cdiv_scale u1 v1)
+    unfold valI
+    simp only [Int.ofNat_eq_natCast, Int.cast_natCast]
+    have h' : ((u2 * v2 : Nat) : ℝ) ≤ ((u1 * v1 : Nat) : ℝ) := by exact_mod_cast h.le
+    push_cast at h'
+    nlinarith
+  · refine (max_le ?_ le_rfl).trans (valI_le_nat_cdiv_scale u2 v2)
+    unfold valI
+    simp only [Int.ofNat_eq_natCast, Int.cast_natCast]
+    have h' : ((u1 * v1 : Nat) : ℝ) ≤ ((u2 * v2 : Nat) : ℝ) := by exact_mod_cast h
+    push_cast at h'
+    nlinarith
+
+private theorem valI_fdivNeg_ble_max_le (u1 v1 u2 v2 : Nat) :
+    valI (Cert.fdivNeg
+        (Bool.casesOn (Nat.ble (Nat.mul u1 v1) (Nat.mul u2 v2)) (Nat.mul u1 v1) (Nat.mul u2 v2))
+        100000000) ≤
+      min (-(valI (.ofNat u1) * valI (.ofNat v1))) (-(valI (.ofNat u2) * valI (.ofNat v2))) := by
+  cases h : Nat.ble (Nat.mul u1 v1) (Nat.mul u2 v2) <;>
+    simp only [Nat.ble_eq, nat_ble_false_iff, Nat.mul_eq] at h
+  · refine (valI_fdivNeg_scale_le u1 v1).trans (le_min le_rfl ?_)
+    unfold valI
+    simp only [Int.ofNat_eq_natCast, Int.cast_natCast]
+    have h' : ((u2 * v2 : Nat) : ℝ) ≤ ((u1 * v1 : Nat) : ℝ) := by exact_mod_cast h.le
+    push_cast at h'
+    nlinarith
+  · refine (valI_fdivNeg_scale_le u2 v2).trans (le_min ?_ le_rfl)
+    unfold valI
+    simp only [Int.ofNat_eq_natCast, Int.cast_natCast]
+    have h' : ((u1 * v1 : Nat) : ℝ) ≤ ((u2 * v2 : Nat) : ℝ) := by exact_mod_cast h
+    push_cast at h'
+    nlinarith
+
+private theorem mul_prod_nonneg {x y u0 u1 v0 v1 : ℝ}
+    (hu0 : 0 ≤ u0) (hv0 : 0 ≤ v0) (hx0 : u0 ≤ x) (hx1 : x ≤ u1) (hy0 : v0 ≤ y) (hy1 : y ≤ v1) :
+    u0 * v0 ≤ x * y ∧ x * y ≤ u1 * v1 :=
+  ⟨mul_le_mul hx0 hy0 hv0 (hu0.trans hx0),
+    mul_le_mul hx1 hy1 (hv0.trans hy0) (hu0.trans (hx0.trans hx1))⟩
+
+private theorem mul_prod_nonneg_neg {x y u0 u1 v0 v1 : ℝ}
+    (hu0 : 0 ≤ u0) (hv1 : 0 ≤ v1) (hx0 : u0 ≤ x) (hx1 : x ≤ u1)
+    (hy0 : -v0 ≤ y) (hy1 : y ≤ -v1) :
+    -(u1 * v0) ≤ x * y ∧ x * y ≤ -(u0 * v1) := by
+  have h := mul_prod_nonneg hu0 hv1 hx0 hx1 (le_neg.mp hy1) (neg_le.mp hy0)
+  rw [mul_neg] at h
+  exact ⟨neg_le.mp h.2, le_neg.mp h.1⟩
+
+private theorem mul_prod_neg_neg {x y u0 u1 v0 v1 : ℝ}
+    (hu1 : 0 ≤ u1) (hv1 : 0 ≤ v1) (hx0 : -u0 ≤ x) (hx1 : x ≤ -u1)
+    (hy0 : -v0 ≤ y) (hy1 : y ≤ -v1) :
+    u1 * v1 ≤ x * y ∧ x * y ≤ u0 * v0 := by
+  have h := mul_prod_nonneg hu1 hv1 (le_neg.mp hx1) (neg_le.mp hx0) (le_neg.mp hy1) (neg_le.mp hy0)
+  rwa [neg_mul_neg] at h
+
+private theorem mul_prod_mix {x y u0 u1 v0 v1 : ℝ}
+    (hu0 : 0 ≤ u0) (hv0 : 0 ≤ v0) (hv1 : 0 ≤ v1)
+    (hx0 : u0 ≤ x) (hx1 : x ≤ u1) (hy0 : -v0 ≤ y) (hy1 : y ≤ v1) :
+    -(u1 * v0) ≤ x * y ∧ x * y ≤ u1 * v1 := by
+  have hx : 0 ≤ x := hu0.trans hx0
+  have hu1 : 0 ≤ u1 := hx.trans hx1
+  exact ⟨by nlinarith, by nlinarith⟩
+
+private theorem mul_prod_mix_neg {x y u0 u1 v0 v1 : ℝ}
+    (hu0 : 0 ≤ u0) (hu1 : 0 ≤ u1) (hv1 : 0 ≤ v1)
+    (hx0 : -u0 ≤ x) (hx1 : x ≤ u1) (hy0 : -v0 ≤ y) (hy1 : y ≤ -v1) :
+    -(u1 * v0) ≤ x * y ∧ x * y ≤ u0 * v0 := by
+  have h := mul_prod_mix hv1 hu1 hu0 (le_neg.mp hy1) (neg_le.mp hy0)
+    (neg_le_neg hx1) (neg_le.mp hx0)
+  rw [neg_mul_neg, mul_comm y x] at h
+  exact ⟨by linarith [h.1], by linarith [h.2]⟩
+
+private theorem memI_mul_straddle {x y u0 a1 v0 b1 : ℝ}
+    (hu : 0 ≤ u0) (ha1 : 0 ≤ a1) (hv : 0 ≤ v0) (hb1 : 0 ≤ b1)
+    (hx0 : -u0 ≤ x) (hx1 : x ≤ a1) (hy0 : -v0 ≤ y) (hy1 : y ≤ b1) :
+    min (-(u0 * b1)) (-(a1 * v0)) ≤ x * y ∧ x * y ≤ max (u0 * v0) (a1 * b1) := by
+  have hc := mul_mem_corners hx0 hx1 hy0 hy1
+  have h1 := min_le_left (-(u0 * b1)) (-(a1 * v0))
+  have h2 := min_le_right (-(u0 * b1)) (-(a1 * v0))
+  have h3 := le_max_left (u0 * v0) (a1 * b1)
+  have h4 := le_max_right (u0 * v0) (a1 * b1)
+  exact ⟨(le_min (le_min (by nlinarith) (by linarith)) (le_min (by linarith) (by nlinarith))).trans
+      hc.1,
+    hc.2.trans (max_le (max_le (by linarith) (by nlinarith))
+      (max_le (by nlinarith) (by linarith)))⟩
+
 private theorem memI_mul {x y : ℝ} {a b : Cert.Ival} (ha : MemI x a) (hb : MemI y b) :
     MemI (x * y) (Cert.ivMul a b) := by
   obtain ⟨alo, ahi⟩ := a
   obtain ⟨blo, bhi⟩ := b
-  have hs : 0 < Cert.certScale := by decide
-  unfold Cert.ivMul
-  simp only [bindIval_eq, bindInt_eq, imin_eq, imax_eq]
-  split_ifs with h
-  · simp only [Bool.and_eq_true, ible_iff] at h
-    have hx := (valI_nonneg h.1).trans ha.1
-    have hy := (valI_nonneg h.2).trans hb.1
-    refine ⟨(valI_ediv_le _ _ hs).trans ?_, ?_⟩
-    · rw [valI_mul_scale]
-      exact mul_le_mul ha.1 hb.1 (valI_nonneg h.2) hx
-    · refine le_trans ?_ (valI_le_cdiv _ _ hs)
-      rw [valI_mul_scale]
-      exact mul_le_mul ha.2 hb.2 hy (hx.trans ha.2)
-  · obtain ⟨hlo, hhi⟩ := mul_mem_corners ha.1 ha.2 hb.1 hb.2
-    have hm : Monotone (fun a => valI a / (Cert.certScale : ℝ)) :=
-      fun _ _ hab => div_le_div_of_nonneg_right (valI_mono hab) (by exact_mod_cast hs.le)
-    refine ⟨(valI_ediv_le _ _ hs).trans ?_, le_trans ?_ (valI_le_cdiv _ _ hs)⟩
-    · simpa only [hm.map_min, valI_mul_scale] using hlo
-    · simpa only [hm.map_max, valI_mul_scale] using hhi
+  have ha' : alo ≤ ahi := valI_strictMono.le_iff_le.mp (ha.1.trans ha.2)
+  have hb' : blo ≤ bhi := valI_strictMono.le_iff_le.mp (hb.1.trans hb.2)
+  have hnn : ∀ n : Nat, 0 ≤ valI (.ofNat n) := fun n => valI_nonneg (Int.natCast_nonneg n)
+  have hbad {m k : Nat} (h : Int.ofNat m ≤ .negSucc k) : False :=
+    not_le_of_gt (Int.negSucc_lt_zero k) ((Int.natCast_nonneg m).trans h)
+  match alo, ahi, blo, bhi with
+  | .ofNat _, .negSucc _, _, _ => exact (hbad ha').elim
+  | _, _, .ofNat _, .negSucc _ => exact (hbad hb').elim
+  | .ofNat a0, .ofNat _, .ofNat b0, .ofNat _ =>
+    have h := mul_prod_nonneg (hnn a0) (hnn b0) ha.1 ha.2 hb.1 hb.2
+    exact ⟨(valI_nat_div_scale_le _ _).trans h.1, h.2.trans (valI_le_nat_cdiv_scale _ _)⟩
+  | .ofNat a0, .ofNat _, .negSucc b0m, .ofNat b1 =>
+    have h := mul_prod_mix (hnn a0) (hnn _) (hnn b1) ha.1 ha.2 (valI_negSucc_eq b0m ▸ hb.1) hb.2
+    exact ⟨(valI_fdivNeg_scale_le _ _).trans h.1, h.2.trans (valI_le_nat_cdiv_scale _ _)⟩
+  | .ofNat a0, .ofNat _, .negSucc b0m, .negSucc b1m =>
+    have h := mul_prod_nonneg_neg (hnn a0) (hnn _) ha.1 ha.2
+      (valI_negSucc_eq b0m ▸ hb.1) (valI_negSucc_eq b1m ▸ hb.2)
+    exact ⟨(valI_fdivNeg_scale_le _ _).trans h.1, h.2.trans (valI_le_cdivNeg_scale _ _)⟩
+  | .negSucc a0m, .ofNat a1, .ofNat b0, .ofNat b1 =>
+    have h := mul_prod_mix (hnn b0) (hnn _) (hnn a1) hb.1 hb.2 (valI_negSucc_eq a0m ▸ ha.1) ha.2
+    refine ⟨(valI_fdivNeg_scale_le _ _).trans ?_, le_trans ?_ (valI_le_nat_cdiv_scale _ _)⟩
+    · simpa only [mul_comm] using h.1
+    · simpa only [mul_comm] using h.2
+  | .negSucc a0m, .negSucc a1m, .ofNat b0, .ofNat b1 =>
+    have h := mul_prod_nonneg_neg (hnn b0) (hnn _) hb.1 hb.2
+      (valI_negSucc_eq a0m ▸ ha.1) (valI_negSucc_eq a1m ▸ ha.2)
+    rw [mul_comm y x, mul_comm (valI (.ofNat b1)), mul_comm (valI (.ofNat b0))] at h
+    exact ⟨(valI_fdivNeg_scale_le _ _).trans h.1, h.2.trans (valI_le_cdivNeg_scale _ _)⟩
+  | .negSucc a0m, .ofNat a1, .negSucc b0m, .ofNat b1 =>
+    have h := memI_mul_straddle (hnn _) (hnn a1) (hnn _) (hnn b1)
+      (valI_negSucc_eq a0m ▸ ha.1) ha.2 (valI_negSucc_eq b0m ▸ hb.1) hb.2
+    exact ⟨(valI_fdivNeg_ble_max_le _ _ _ _).trans h.1, h.2.trans (valI_ble_max_mul_le _ _ _ _)⟩
+  | .negSucc a0m, .ofNat a1, .negSucc b0m, .negSucc b1m =>
+    have h := mul_prod_mix_neg (hnn _) (hnn a1) (hnn _)
+      (valI_negSucc_eq a0m ▸ ha.1) ha.2 (valI_negSucc_eq b0m ▸ hb.1) (valI_negSucc_eq b1m ▸ hb.2)
+    exact ⟨(valI_fdivNeg_scale_le _ _).trans h.1, h.2.trans (valI_le_nat_cdiv_scale _ _)⟩
+  | .negSucc a0m, .negSucc a1m, .negSucc b0m, .ofNat b1 =>
+    have h := mul_prod_mix_neg (hnn _) (hnn b1) (hnn _)
+      (valI_negSucc_eq b0m ▸ hb.1) hb.2 (valI_negSucc_eq a0m ▸ ha.1) (valI_negSucc_eq a1m ▸ ha.2)
+    rw [mul_comm y x, mul_comm (valI (.ofNat b1)),
+      mul_comm (valI (.ofNat (Nat.add b0m 1)))] at h
+    exact ⟨(valI_fdivNeg_scale_le _ _).trans h.1, h.2.trans (valI_le_nat_cdiv_scale _ _)⟩
+  | .negSucc a0m, .negSucc a1m, .negSucc b0m, .negSucc b1m =>
+    have h := mul_prod_neg_neg (hnn _) (hnn _)
+      (valI_negSucc_eq a0m ▸ ha.1) (valI_negSucc_eq a1m ▸ ha.2)
+      (valI_negSucc_eq b0m ▸ hb.1) (valI_negSucc_eq b1m ▸ hb.2)
+    exact ⟨(valI_nat_div_scale_le _ _).trans h.1, h.2.trans (valI_le_nat_cdiv_scale _ _)⟩
 
 private theorem memI_sq {x : ℝ} {a : Cert.Ival} (ha : MemI x a) :
     MemI (x ^ 2) (Cert.ivSq a) := by
   obtain ⟨lo, hi⟩ := a
-  have hs : 0 < Cert.certScale := by decide
-  have hround {a b : Int} (hl : (valI a) ^ 2 ≤ x ^ 2) (hu : x ^ 2 ≤ (valI b) ^ 2) :
-      MemI (x ^ 2) ⟨(Int.mul a a) / Cert.certScale, Cert.cdiv (Int.mul b b) Cert.certScale⟩ := by
-    refine ⟨(valI_ediv_le _ _ hs).trans ?_, le_trans ?_ (valI_le_cdiv _ _ hs)⟩
-    · rw [valI_mul_scale, ← sq]
-      exact hl
-    · rw [valI_mul_scale, ← sq]
-      exact hu
-  unfold Cert.ivSq
-  simp only [bindIval_eq, bindInt_eq, imax_eq]
-  split_ifs with hlo hhi
-  · have h0 := valI_nonneg ((ible_iff 0 lo).mp hlo)
-    exact hround (pow_le_pow_left₀ h0 ha.1 _) (pow_le_pow_left₀ (h0.trans ha.1) ha.2 _)
-  · have h0 : valI hi ≤ 0 := by
-      rw [← valI_zero]
-      exact valI_mono ((ible_iff hi 0).mp hhi)
-    refine hround ?_ ?_
-    · simpa only [neg_sq] using pow_le_pow_left₀ (neg_nonneg.mpr h0) (neg_le_neg ha.2) 2
-    · simpa only [neg_sq] using
-        pow_le_pow_left₀ (neg_nonneg.mpr (ha.2.trans h0)) (neg_le_neg ha.1) 2
-  · refine ⟨valI_zero ▸ sq_nonneg x, le_trans ?_ (valI_le_cdiv _ _ hs)⟩
-    rw [valI_mul_scale, ← sq, ← sq_abs x]
-    exact pow_le_pow_left₀ (abs_nonneg _) (abs_le_valI_max ha) _
+  have hle : lo ≤ hi := valI_strictMono.le_iff_le.mp (ha.1.trans ha.2)
+  have hnn : ∀ n : Nat, 0 ≤ valI (.ofNat n) := fun n => valI_nonneg (Int.natCast_nonneg n)
+  cases lo with
+  | ofNat a0 =>
+    cases hi with
+    | ofNat a1 =>
+      exact ⟨(valI_nat_div_scale_le a0 a0).trans (by nlinarith [ha.1, ha.2, hnn a0]),
+        le_trans (by nlinarith [ha.1, ha.2, hnn a0]) (valI_le_nat_cdiv_scale a1 a1)⟩
+    | negSucc k =>
+      exact absurd ((Int.natCast_nonneg a0).trans hle) (not_le_of_gt (Int.negSucc_lt_zero k))
+  | negSucc a0m =>
+    cases hi with
+    | ofNat a1 =>
+      dsimp only [Cert.ivSq, Cert.ivSqNeg]
+      have hsq_bound (u : Nat) (h : |x| ≤ valI (.ofNat u)) :
+          MemI (x ^ 2)
+            ⟨.ofNat 0, .ofNat (Nat.div (Nat.add 99999999 (Nat.mul u u)) 100000000)⟩ := by
+        refine ⟨valI_zero ▸ sq_nonneg x, le_trans ?_ (valI_le_nat_cdiv_scale u u)⟩
+        rw [← sq, ← sq_abs x]
+        exact pow_le_pow_left₀ (abs_nonneg _) h _
+      have habs := abs_le_valI_ble_max ha
+      cases h : Nat.ble (Nat.add a0m 1) a1 <;> rw [h] at habs
+      · exact hsq_bound (Nat.add a0m 1) habs
+      · exact hsq_bound a1 habs
+    | negSucc a1m =>
+      dsimp only [Cert.ivSq, Cert.ivSqNeg]
+      have ha0 := valI_negSucc_eq a0m ▸ ha.1
+      have ha1 := valI_negSucc_eq a1m ▸ ha.2
+      exact ⟨(valI_nat_div_scale_le _ _).trans (by nlinarith [ha0, ha1, hnn (Nat.add a1m 1)]),
+        le_trans (by nlinarith [ha0, ha1, hnn (Nat.add a0m 1), hnn (Nat.add a1m 1)])
+          (valI_le_nat_cdiv_scale _ _)⟩
+
+private theorem divPos_lo_le {a0 : Int} {b0 b1 : Nat} (hb0 : 0 < b0) (hb1 : 0 < b1)
+    {x y : ℝ} (hlo : valI a0 ≤ x) (hb : MemI y ⟨.ofNat b0, .ofNat b1⟩) :
+    valI (Int.casesOn a0 (fun m => .ofNat (Nat.div (Nat.mul 100000000 m) b1))
+      (fun m => Cert.fdivNeg (Nat.mul 100000000 (Nat.add m 1)) b0)) ≤ x / y := by
+  have hb0_i : (0 : Int) < .ofNat b0 := by simp only [Int.ofNat_eq_natCast]; omega
+  have hb1_i : (0 : Int) < .ofNat b1 := by simp only [Int.ofNat_eq_natCast]; omega
+  have hy : 0 < y := (valI_pos hb0_i).trans_le hb.1
+  refine le_trans ?_ (div_le_div_of_nonneg_right hlo hy.le)
+  cases a0 with
+  | ofNat m =>
+    dsimp only
+    have heq : Int.ofNat (Nat.div (Nat.mul 100000000 m) b1) =
+        Int.mul (.ofNat m) Cert.certScale / (.ofNat b1) := by
+      rw [Nat.mul_eq, Nat.mul_comm]
+      rfl
+    rw [heq]
+    exact ((valI_ediv_le _ _ hb1_i).trans_eq (valI_div_scale (.ofNat m) (.ofNat b1) hb1_i)).trans
+      (div_le_div_of_nonneg_left (valI_nonneg (Int.natCast_nonneg m)) hy hb.2)
+  | negSucc m =>
+    dsimp only
+    have heq : Cert.fdivNeg (Nat.mul 100000000 (Nat.add m 1)) b0 =
+        Int.mul (.negSucc m) Cert.certScale / (.ofNat b0) := by
+      rw [fdivNeg_eq _ _ hb0]
+      congr 1
+      simp only [Nat.mul_eq, Nat.add_eq, Int.negSucc_eq, Cert.certScale, Int.mul_def]
+      push_cast
+      ring
+    rw [heq]
+    have hneg : valI (.negSucc m) ≤ 0 :=
+      (valI_neg (by simp only [Int.negSucc_eq]; omega)).le
+    have hmono : valI (.negSucc m) / valI (.ofNat b0) ≤ valI (.negSucc m) / y := by
+      simpa only [neg_div, neg_le_neg_iff] using
+        div_le_div_of_nonneg_left (neg_nonneg.mpr hneg) (valI_pos hb0_i) hb.1
+    exact ((valI_ediv_le _ _ hb0_i).trans_eq (valI_div_scale (.negSucc m) (.ofNat b0) hb0_i)).trans
+      hmono
+
+private theorem divPos_hi_ge {a1 : Int} {b0 b1 : Nat} (hb0 : 0 < b0) (hb1 : 0 < b1)
+    {x y : ℝ} (hhi : x ≤ valI a1) (hb : MemI y ⟨.ofNat b0, .ofNat b1⟩) :
+    x / y ≤ valI (Int.casesOn a1 (fun m => .ofNat (Cert.cdivNat (Nat.mul 100000000 m) b0))
+      (fun m => Cert.cdivNeg (Nat.mul 100000000 (Nat.add m 1)) b1)) := by
+  have hb0_i : (0 : Int) < .ofNat b0 := by simp only [Int.ofNat_eq_natCast]; omega
+  have hb1_i : (0 : Int) < .ofNat b1 := by simp only [Int.ofNat_eq_natCast]; omega
+  have hy : 0 < y := (valI_pos hb0_i).trans_le hb.1
+  refine (div_le_div_of_nonneg_right hhi hy.le).trans ?_
+  cases a1 with
+  | ofNat m =>
+    dsimp only
+    have heq : Int.ofNat (Cert.cdivNat (Nat.mul 100000000 m) b0) =
+        Cert.cdiv (Int.mul (.ofNat m) Cert.certScale) (.ofNat b0) := by
+      rw [Nat.mul_eq, Nat.mul_comm 100000000 m, Int.ofNat_eq_natCast, cdivNat_eq _ _ hb0,
+        cdiv_eq_neg_ediv _ _ hb0_i]
+      rfl
+    rw [heq]
+    exact (div_le_div_of_nonneg_left (valI_nonneg (Int.natCast_nonneg m)) (valI_pos hb0_i)
+        hb.1).trans
+      ((valI_div_scale (.ofNat m) (.ofNat b0) hb0_i).symm.trans_le (valI_le_cdiv _ _ hb0_i))
+  | negSucc m =>
+    dsimp only
+    have heq : Cert.cdivNeg (Nat.mul 100000000 (Nat.add m 1)) b1 =
+        Cert.cdiv (Int.mul (.negSucc m) Cert.certScale) (.ofNat b1) := by
+      rw [cdivNeg_eq, cdiv_eq_neg_ediv _ _ hb1_i]
+      congr 2
+      simp only [Nat.mul_eq, Nat.add_eq, Int.negSucc_eq, Cert.certScale, Int.mul_def]
+      push_cast
+      ring
+    rw [heq]
+    have hneg : valI (.negSucc m) ≤ 0 :=
+      (valI_neg (by simp only [Int.negSucc_eq]; omega)).le
+    have hmono : valI (.negSucc m) / y ≤ valI (.negSucc m) / valI (.ofNat b1) := by
+      simpa only [neg_div, neg_le_neg_iff] using
+        div_le_div_of_nonneg_left (neg_nonneg.mpr hneg) hy hb.2
+    exact hmono.trans
+      ((valI_div_scale (.negSucc m) (.ofNat b1) hb1_i).symm.trans_le (valI_le_cdiv _ _ hb1_i))
 
 private theorem memI_divPos {x y : ℝ} {a b : Cert.Ival} (ha : MemI x a) (hb : MemI y b)
     (hblo : 0 < b.lo) :
@@ -448,34 +888,29 @@ private theorem memI_divPos {x y : ℝ} {a b : Cert.Ival} (ha : MemI x a) (hb : 
   obtain ⟨alo, ahi⟩ := a
   obtain ⟨blo, bhi⟩ := b
   have hbhi : 0 < bhi := hblo.trans_le (valI_strictMono.le_iff_le.mp (hb.1.trans hb.2))
-  have hy := (valI_pos hblo).trans_le hb.1
-  have lower (a b : Int) (hb : 0 < b) :
-      valI (Int.mul a Cert.certScale / b) ≤ valI a / valI b := by
-    rw [← valI_div_scale a b hb]
-    exact valI_ediv_le _ _ hb
-  have upper (a b : Int) (hb : 0 < b) :
-      valI a / valI b ≤ valI (Cert.cdiv (Int.mul a Cert.certScale) b) := by
-    rw [← valI_div_scale a b hb]
-    exact valI_le_cdiv _ _ hb
-  have div_mono_of_nonpos {a b c : ℝ} (ha : a ≤ 0) (hb : 0 < b) (hbc : b ≤ c) :
-      a / b ≤ a / c := by
-    simpa only [neg_div, neg_le_neg_iff] using div_le_div_of_nonneg_left (neg_nonneg.mpr ha) hb hbc
-  unfold Cert.ivDivPos
-  simp only [bindIval_eq, MemI]
-  constructor
-  · refine le_trans ?_ (div_le_div_of_nonneg_right ha.1 hy.le)
-    split_ifs with h
-    · exact (lower _ _ hbhi).trans
-        (div_le_div_of_nonneg_left (valI_nonneg ((ible_iff _ _).mp h)) hy hb.2)
-    · exact (lower _ _ hblo).trans
-        (div_mono_of_nonpos (valI_neg ((ible_false_iff _ _).mp (Bool.eq_false_iff.mpr h))).le
-          (valI_pos hblo) hb.1)
-  · refine (div_le_div_of_nonneg_right ha.2 hy.le).trans ?_
-    split_ifs with h
-    · exact (div_le_div_of_nonneg_left (valI_nonneg ((ible_iff _ _).mp h))
-          (valI_pos hblo) hb.1).trans (upper _ _ hblo)
-    · exact (div_mono_of_nonpos (valI_neg ((ible_false_iff _ _).mp (Bool.eq_false_iff.mpr h))).le
-          hy hb.2).trans (upper _ _ hbhi)
+  cases blo with
+  | negSucc _ => simp only [Int.negSucc_eq] at hblo; omega
+  | ofNat b0 =>
+    cases bhi with
+    | negSucc _ => simp only [Int.negSucc_eq] at hbhi; omega
+    | ofNat b1 =>
+      have hb0_n : 0 < b0 := by simp only [Int.ofNat_eq_natCast] at hblo; omega
+      have hb1_n : 0 < b1 := by simp only [Int.ofNat_eq_natCast] at hbhi; omega
+      exact ⟨divPos_lo_le hb0_n hb1_n ha.1 hb, divPos_hi_ge hb0_n hb1_n ha.2 hb⟩
+
+private theorem memI_twoOverPiSq : MemI ((2 / π) ^ 2) Cert.ivTwoOverPiSq := by
+  have heq : Cert.ivTwoOverPiSq =
+      Cert.ivSq (Cert.ivDivPos (Cert.ivConst (2 * Cert.certScale)) Cert.ivPi) :=
+    ival_eq_of_lo_hi (by decide +kernel) (by decide +kernel)
+  rw [heq]
+  exact memI_sq (memI_divPos (memI_ofNat_const 2) memI_pi pi_lo_pos)
+
+private theorem memI_eightOverThreePi : MemI (8 / (3 * π)) Cert.ivEightOverThreePi := by
+  have heq : Cert.ivEightOverThreePi =
+      Cert.ivDivPos (Cert.ivConst (8 * Cert.certScale)) (Cert.ivScaleInt 3 Cert.ivPi) :=
+    ival_eq_of_lo_hi (by decide +kernel) (by decide +kernel)
+  rw [heq]
+  exact memI_divPos (memI_ofNat_const 8) (memI_ofNat_mul 3 memI_pi) three_pi_lo_pos
 
 private theorem memI_qeval (q : Cert.QuadI) {r : ℝ} {rv : Cert.Ival} (hr : MemI r rv) :
     MemI (quadEval q r) (Cert.ivQeval q rv) := by
@@ -509,6 +944,10 @@ local macro "memI_step" : tactic =>
     | assumption
     | exact memI_const _
     | exact memI_pi
+    | exact memI_twoPi
+    | exact memI_fourPi
+    | exact memI_twoOverPiSq
+    | exact memI_eightOverThreePi
     | exact memI_zero
     | exact memI_one
     | refine memI_add ?_ ?_
@@ -531,54 +970,121 @@ local macro_rules
   | `(tactic| memI_auto [$t]) => `(tactic| (have := $t; memI_auto))
   | `(tactic| memI_auto [$t, $ts,*]) => `(tactic| (have := $t; memI_auto [$ts,*]))
 
+private theorem ble_min_nat (u v : Nat) :
+    Int.ofNat (Bool.casesOn (Nat.ble u v) v u) = min (.ofNat u) (.ofNat v) := by
+  cases h : Nat.ble u v <;>
+    simp only [Nat.ble_eq, nat_ble_false_iff, Int.ofNat_eq_natCast] at h ⊢ <;> omega
+
+private theorem bound1dPt_mono_natAbs {sl1 sl2 curvLo : Int} {d : Nat}
+    (h : Int.natAbs sl1 ≤ Int.natAbs sl2) :
+    Cert.bound1dPt sl1 curvLo (.ofNat d) ≤ Cert.bound1dPt sl2 curvLo (.ofNat d) := by
+  dsimp only [Cert.bound1dPt]
+  set a1 := Int.natAbs sl1
+  set a2 := Int.natAbs sl2
+  have hlin : Nat.div (Nat.add 99999999 (Nat.mul a1 d)) 100000000 ≤
+      Nat.div (Nat.add 99999999 (Nat.mul a2 d)) 100000000 :=
+    Nat.div_le_div_right (Nat.add_le_add_left (Nat.mul_le_mul_right d h) _)
+  cases curvLo with
+  | ofNat c =>
+    cases c with
+    | zero => exact Int.ofNat_le.mpr hlin
+    | succ c' =>
+      dsimp only [Cert.bound1dNat]
+      rw [ble_min_nat, ble_min_nat]
+      have hsq : Nat.div (Nat.add 99999999 (Nat.mul a1 a1)) 100000000 ≤
+          Nat.div (Nat.add 99999999 (Nat.mul a2 a2)) 100000000 :=
+        Nat.div_le_div_right (Nat.add_le_add_left (Nat.mul_le_mul h h) _)
+      have hv : Cert.cdivNat (Nat.mul 100000000 (Nat.div (Nat.add 99999999 (Nat.mul a1 a1))
+            100000000)) (Nat.mul 4 (Nat.succ c')) ≤
+          Cert.cdivNat (Nat.mul 100000000 (Nat.div (Nat.add 99999999 (Nat.mul a2 a2))
+            100000000)) (Nat.mul 4 (Nat.succ c')) :=
+        Nat.div_le_div_right (Nat.add_le_add_right (Nat.mul_le_mul_left _ hsq) _)
+      exact min_le_min (Int.ofNat_le.mpr hlin) (Int.ofNat_le.mpr hv)
+  | negSucc ck =>
+    exact Int.ofNat_le.mpr (Nat.add_le_add_right hlin _)
+
+private theorem valI_ofNat_add (u v : Nat) :
+    valI (.ofNat (Nat.add u v)) = valI (.ofNat u) + valI (.ofNat v) := by
+  rw [← valI_add]
+  rfl
+
 private theorem bound1dPt_sound {sl curvLo dmaxHi : Int} {δ A : ℝ}
-    (hδ : |δ| ≤ valI dmaxHi) (_hdmax : 0 ≤ dmaxHi) (hA : valI curvLo ≤ A) :
+    (hδ : |δ| ≤ valI dmaxHi) (hdmax : 0 ≤ dmaxHi) (hA : valI curvLo ≤ A) :
     valI sl * δ - A * δ ^ 2 ≤ valI (Cert.bound1dPt sl curvLo dmaxHi) := by
-  unfold Cert.bound1dPt
-  simp only [bindInt_eq]
-  set absSl : Int := (Int.natAbs sl : Int)
-  have habs_sl : |valI sl| = valI absSl := by
-    unfold valI; rw [abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 100000000),
-      ← Int.cast_abs, Int.abs_eq_natAbs]
-  have hsl_nn : 0 ≤ valI absSl := habs_sl ▸ abs_nonneg _
-  have hlin_real : valI sl * δ ≤ valI absSl * |δ| :=
+  cases dmaxHi with
+  | negSucc _ => simp only [Int.negSucc_eq] at hdmax; omega
+  | ofNat d =>
+  dsimp only [Cert.bound1dPt]
+  set a := Int.natAbs sl
+  have habs_sl : |valI sl| = valI (.ofNat a) := by
+    unfold valI
+    rw [abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 100000000), ← Int.cast_abs,
+      Int.abs_eq_natAbs, Int.ofNat_eq_natCast]
+  have hsl_nn : 0 ≤ valI (.ofNat a) := habs_sl ▸ abs_nonneg _
+  have hlin_real : valI sl * δ ≤ valI (.ofNat a) * |δ| :=
     (le_abs_self _).trans_eq (by rw [abs_mul, habs_sl])
-  have hlin_hi : valI absSl * |δ| ≤
-      valI (Cert.ivMul (Cert.ivConst absSl) (Cert.ivConst dmaxHi)).hi :=
-    (mul_le_mul_of_nonneg_left hδ hsl_nn).trans
-      (memI_mul (memI_const absSl) (memI_const dmaxHi)).2
-  by_cases hc : curvLo ≤ 0
-  · rw [if_true_eq ((ible_iff curvLo 0).mpr hc), valI_add]
-    have hnegA : -A ≤ valI (-curvLo) := by rw [valI_neg_int]; linarith
-    have hsq_le : δ ^ 2 ≤ (valI dmaxHi) ^ 2 :=
-      sq_abs δ ▸ pow_le_pow_left₀ (abs_nonneg δ) hδ 2
-    have hq_hi : -A * δ ^ 2 ≤
-        valI (Cert.ivMul (Cert.ivConst (-curvLo)) (Cert.ivSq (Cert.ivConst dmaxHi))).hi :=
-      (mul_le_mul hnegA hsq_le (sq_nonneg δ) (valI_nonneg (by omega))).trans
-        (memI_mul (memI_const (-curvLo)) (memI_sq (memI_const dmaxHi))).2
-    linarith
-  · rw [if_false_eq ((ible_false_iff curvLo 0).mpr (by omega)), imin_eq, valI_min]
-    have hc_pos : 0 < valI curvLo := valI_pos (not_le.mp hc)
-    have hA_pos : 0 < A := lt_of_lt_of_le hc_pos hA
-    refine le_min (by nlinarith [sq_nonneg δ]) ?_
-    have hvert : valI absSl * |δ| - A * δ ^ 2 ≤ (valI absSl) ^ 2 / (4 * A) := by
-      rw [le_div_iff₀ (by positivity), ← sq_abs δ]
-      nlinarith [sq_nonneg (2 * A * |δ| - valI absSl)]
-    have hden_pos : 0 < (Cert.ivScaleInt 4 (Cert.ivConst curvLo)).lo := by
-      simp only [Cert.ivScaleInt, Cert.ivConst, show Cert.ible 0 4 = true by decide, ↓reduceIte]
-      change 0 < 4 * curvLo; omega
-    have hdiv_le : (valI absSl) ^ 2 / (4 * A) ≤ (valI absSl) ^ 2 / ((4 : Int) * valI curvLo) :=
-      div_le_div_of_nonneg_left (sq_nonneg _) (by push_cast; positivity)
-        (by cast_linarith)
-    have hmem_div := memI_divPos (memI_sq (memI_const absSl))
-      (memI_scaleInt 4 (memI_const curvLo)) hden_pos
-    linarith [hmem_div.2]
+  have hlin_hi : valI (.ofNat a) * |δ| ≤
+      valI (.ofNat (Nat.div (Nat.add 99999999 (Nat.mul a d)) 100000000)) :=
+    (mul_le_mul_of_nonneg_left hδ hsl_nn).trans (valI_le_nat_cdiv_scale a d)
+  cases curvLo with
+  | ofNat c =>
+    cases c with
+    | zero =>
+      change _ ≤ valI (.ofNat (Nat.div (Nat.add 99999999 (Nat.mul a d)) 100000000))
+      have hA_nn : 0 ≤ A := valI_zero ▸ hA
+      nlinarith [sq_nonneg δ, hlin_real, hlin_hi]
+    | succ c' =>
+      dsimp only [Cert.bound1dNat]
+      rw [ble_min_nat, valI_min]
+      have hA_pos : 0 < A := (valI_pos (Int.natCast_pos.mpr c'.succ_pos)).trans_le hA
+      refine le_min (by nlinarith [sq_nonneg δ, hlin_real, hlin_hi]) ?_
+      have hvert : valI (.ofNat a) * |δ| - A * δ ^ 2 ≤ (valI (.ofNat a)) ^ 2 / (4 * A) := by
+        rw [le_div_iff₀ (by positivity), ← sq_abs δ]
+        nlinarith [sq_nonneg (2 * A * |δ| - valI (.ofNat a))]
+      have hsq : (valI (.ofNat a)) ^ 2 ≤
+          valI (.ofNat (Nat.div (Nat.add 99999999 (Nat.mul a a)) 100000000)) :=
+        (sq (valI (.ofNat a))).symm ▸ valI_le_nat_cdiv_scale a a
+      have hc4_pos : 0 < Nat.mul 4 (Nat.succ c') := Nat.mul_pos (by decide) c'.succ_pos
+      have h4eq : valI (.ofNat (Nat.mul 4 (Nat.succ c'))) = 4 * valI (.ofNat (Nat.succ c')) := by
+        unfold valI
+        simp only [Int.ofNat_eq_natCast, Nat.mul_eq]
+        push_cast
+        ring
+      have hdiv_ge := divPos_hi_ge (a1 := .ofNat (Nat.div (Nat.add 99999999 (Nat.mul a a))
+        100000000)) hc4_pos hc4_pos hsq ⟨h4eq.le, h4eq.symm.le⟩
+      dsimp only at hdiv_ge
+      have hA4 : (valI (.ofNat a)) ^ 2 / (4 * A) ≤
+          (valI (.ofNat a)) ^ 2 / (4 * valI (.ofNat (Nat.succ c'))) :=
+        div_le_div_of_nonneg_left (sq_nonneg _)
+          (mul_pos (by norm_num) (valI_pos (Int.natCast_pos.mpr c'.succ_pos))) (by linarith)
+      exact le_trans (by linarith [hlin_real, hvert]) (hA4.trans hdiv_ge)
+  | negSucc ck =>
+    dsimp only [Cert.bound1dNat]
+    rw [valI_ofNat_add]
+    have hnegA : -A ≤ valI (.ofNat (Nat.add ck 1)) := by
+      have := valI_negSucc_eq ck ▸ hA
+      linarith
+    have hsq_le : δ ^ 2 ≤ valI (.ofNat (Nat.div (Nat.add 99999999 (Nat.mul d d)) 100000000)) :=
+      (sq_abs δ ▸ pow_le_pow_left₀ (abs_nonneg δ) hδ 2).trans
+        ((sq (valI (.ofNat d))).symm ▸ valI_le_nat_cdiv_scale d d)
+    have hq_hi := (mul_le_mul hnegA hsq_le (sq_nonneg δ)
+      (valI_nonneg (Int.natCast_nonneg _))).trans (valI_le_nat_cdiv_scale _ _)
+    linarith [hlin_real, hlin_hi, hq_hi]
 
 private theorem bound1dIv_sound {sl curv : Cert.Ival} {dmaxHi : Int} {s A δ : ℝ}
     (hs : MemI s sl) (hA : MemI A curv) (hδ : |δ| ≤ valI dmaxHi) (hdmax : 0 ≤ dmaxHi) :
     s * δ - A * δ ^ 2 ≤ valI (Cert.bound1dIv sl curv dmaxHi) := by
-  unfold Cert.bound1dIv
-  rw [valI_imax]
+  cases dmaxHi with
+  | negSucc _ => simp only [Int.negSucc_eq] at hdmax; omega
+  | ofNat d =>
+  have hmax : Cert.bound1dIv sl curv (.ofNat d) =
+      max (Cert.bound1dPt sl.lo curv.lo (.ofNat d)) (Cert.bound1dPt sl.hi curv.lo (.ofNat d)) := by
+    dsimp only [Cert.bound1dIv]
+    cases h : Nat.ble (Int.natAbs sl.lo) (Int.natAbs sl.hi) <;>
+      simp only [Nat.ble_eq, nat_ble_false_iff] at h
+    · exact (max_eq_left (bound1dPt_mono_natAbs h.le)).symm
+    · exact (max_eq_right (bound1dPt_mono_natAbs h)).symm
+  rw [hmax, valI_max]
   rcases le_or_gt 0 δ with h0 | h0
   · exact le_trans (by nlinarith [hs.2])
       ((bound1dPt_sound hδ hdmax hA.1 (sl := sl.hi)).trans (le_max_right _ _))
@@ -654,9 +1160,9 @@ private theorem box_nonempty_coords {u : Fin 4 → E} {b : Cert.BoxI} (hm : MemB
   exact ⟨hle hm.1, hle hm.2.1, hle hm.2.2.1, hle hm.2.2.2.1, hle hm.2.2.2.2.1, hle hm.2.2.2.2.2⟩
 
 private theorem intEq_iff (a b : Int) : Cert.intEq a b = true ↔ a = b := by
-  unfold Cert.intEq
-  rw [Bool.and_eq_true, ible_iff, ible_iff]
-  omega
+  cases a <;> cases b <;>
+    simp only [Cert.intEq, Nat.beq_eq, Bool.false_eq_true, Int.ofNat.injEq,
+      Int.negSucc.injEq, reduceCtorEq]
 
 private theorem boxEq_iff (a b : Cert.BoxI) : Cert.boxEq a b = true ↔ a = b := by
   cases a; cases b
@@ -669,10 +1175,17 @@ private theorem divPos_one_lo_le {y : ℝ} {b : Cert.Ival} (hy : 0 < y) (hb : Me
   rcases hb with ⟨_, hb1⟩
   have hbhi_pos : 0 < bhi :=
     valI_strictMono.lt_iff_lt.mp (valI_zero.symm ▸ lt_of_lt_of_le hy hb1)
-  unfold Cert.ivDivPos
-  simp only [bindIval_eq, Cert.ivConst,
-    show Cert.ible 0 Cert.certScale = true by decide, ↓reduceIte]
-  exact (valI_ediv_le _ _ hbhi_pos).trans (by
+  cases blo with
+  | negSucc _ =>
+    dsimp only [Cert.ivDivPos]
+    rw [valI_zero]
+    positivity
+  | ofNat b0 =>
+    cases bhi with
+    | negSucc _ => omega
+    | ofNat b1 =>
+      dsimp only [Cert.ivDivPos, Cert.ivConst, Cert.certScale]
+      exact (valI_ediv_le (Int.mul Cert.certScale Cert.certScale) (.ofNat b1) hbhi_pos).trans (by
     rw [valI_div_scale _ _ hbhi_pos, valI_certScale]
     exact one_div_le_one_div_of_le hy hb1)
 
@@ -778,13 +1291,17 @@ private theorem schurBoxData_of_memBox {u : Fin 4 → E} {b : Cert.BoxI} {sig : 
     SchurBoxData u b sig := by
   rcases hm with ⟨ha, hcd, hr, ho1, ho2, ht⟩
   have ha1_m : MemI (1322905 / 1000000 - pairSab u) ⟨Cert.c2I - b.a1, Cert.c2I - b.a0⟩ := by
-    rw [← valI_c2I]; exact memI_sub (memI_const Cert.c2I) ha
+    rw [← valI_c2I]
+    simpa only [Cert.ivSub, Cert.ivConst, intSub_eq] using memI_sub (memI_const Cert.c2I) ha
   have hd1_m : MemI (1322905 / 1000000 - pairScd u) ⟨Cert.c2I - b.b1, Cert.c2I - b.b0⟩ := by
-    rw [← valI_c2I]; exact memI_sub (memI_const Cert.c2I) hcd
+    rw [← valI_c2I]
+    simpa only [Cert.ivSub, Cert.ivConst, intSub_eq] using memI_sub (memI_const Cert.c2I) hcd
   have ha2_m : MemI (1322905 / 1000000 + pairSab u) ⟨Cert.c2I + b.a0, Cert.c2I + b.a1⟩ := by
-    rw [← valI_c2I]; exact memI_add (memI_const Cert.c2I) ha
+    rw [← valI_c2I]
+    simpa only [Cert.ivAdd, Cert.ivConst, intAdd_eq] using memI_add (memI_const Cert.c2I) ha
   have hd2_m : MemI (1322905 / 1000000 + pairScd u) ⟨Cert.c2I + b.b0, Cert.c2I + b.b1⟩ := by
-    rw [← valI_c2I]; exact memI_add (memI_const Cert.c2I) hcd
+    rw [← valI_c2I]
+    simpa only [Cert.ivAdd, Cert.ivConst, intAdd_eq] using memI_add (memI_const Cert.c2I) hcd
   have hm11_35 := memI_add (memI_scaleInt 15 hr) (memI_scaleInt (sig * 16) ht)
   have hm22_35 := memI_add (memI_scaleInt 15 ht) (memI_scaleInt (sig * 16) hr)
   have hm12_35 := memI_add (memI_scaleInt 15 ho2) (memI_scaleInt (sig * 16) ho1)
@@ -1352,8 +1869,7 @@ private theorem chkShep_sound {b : Cert.BoxI} {mode ia ib ic0 ic1 ic2 ic3 : Nat}
   obtain ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11⟩ :=
     pairCost_zero_le_shep_mode hadm.1 hva hvb hvc0 hvc1 hvc2 hvc3
   have finish_lhs (lhs : Int) (hpc : pairCost u 0 ≤ valI lhs / (4 * π))
-      (htgt : Cert.ible (Cert.ivDivPos (Cert.ivConst lhs)
-        (Cert.ivScaleInt 4 Cert.ivPi)).hi Cert.targetI = true) :
+      (htgt : Cert.ible (Cert.ivDivPos (Cert.ivConst lhs) Cert.ivFourPi).hi Cert.targetI = true) :
       pairCost u 0 ≤ 27735 / 100000 :=
     (hpc.trans (by memI_auto : MemI (valI lhs / (4 * π)) _).2).trans
       ((valI_mono ((ible_iff _ _).mp htgt)).trans_eq valI_targetI)
@@ -1427,8 +1943,7 @@ private theorem checkCexOk_sound {bound : Cert.ExpectationBound} {absK01 kk : Ce
     have hdet_real : 0 < ‖w_u‖ ^ 2 * ‖w_v‖ ^ 2 - ⟪w_u, w_v⟫ ^ 2 := by rwa [hwu, hwv, hwuv]
     have hA_pos : 0 < A := by linarith
     have hKK_pos : 0 < K00 * K11 := lt_of_lt_of_le hA_pos hkk.1
-    have hlhs_m := memI_mul (memI_sq (memI_divPos (memI_ofNat_const 2) memI_pi pi_lo_pos))
-      (memI_const kk.lo)
+    have hlhs_m := memI_mul memI_twoOverPiSq (memI_const kk.lo)
     have hrhs_m := memI_mul (memI_sq (memI_const hi)) hdet_m
     have hineq_A : (2 / π) ^ 2 * A ≤ (valI hi) ^ 2 * (A - B) :=
       hlhs_m.2.trans ((valI_mono hok).trans hrhs_m.1)
@@ -1741,14 +2256,11 @@ private theorem planarStage2_sound {b : Cert.BoxI} {st : Cert.PlanarStep} {s1 : 
 
 private theorem ivSq_lo_nonneg (a : Cert.Ival) : 0 ≤ (Cert.ivSq a).lo := by
   cases a with | mk alo ahi =>
-  unfold Cert.ivSq
-  simp only [bindIval_eq, bindInt_eq, Cert.certScale]
-  split_ifs with h1 h2
-  · rw [ible_iff] at h1
-    exact Int.ediv_nonneg (mul_nonneg h1 h1) (by norm_num)
-  · rw [ible_iff] at h2
-    exact Int.ediv_nonneg (mul_nonneg_of_nonpos_of_nonpos h2 h2) (by norm_num)
+  cases alo <;> cases ahi <;> simp only [Cert.ivSq, Cert.ivSqNeg]
+  · exact Int.natCast_nonneg _
   · exact le_rfl
+  · cases Nat.ble _ _ <;> exact Int.natCast_nonneg _
+  · exact Int.natCast_nonneg _
 
 private noncomputable def boxMid (lo hi : Int) : ℝ := valI (lo + hi) / 2
 
@@ -1881,7 +2393,7 @@ private theorem ival_mid_rad {x : ℝ} {v : Cert.Ival} (h : MemI x v) :
   have hle_i : v.lo ≤ v.hi := valI_strictMono.le_iff_le.mp (h.1.trans h.2)
   let mid := (v.lo + v.hi) / 2
   let rad := Cert.cdiv (v.hi - v.lo) 2
-  have hr : rad = -((-(v.hi - v.lo)) / 2) := rfl
+  have hr : rad = -((-(v.hi - v.lo)) / 2) := cdiv_eq_neg_ediv _ 2 (by decide)
   have hl := (valI_mono (by dsimp only [mid]; omega : mid - rad ≤ v.lo)).trans h.1
   have hu := h.2.trans (valI_mono (by dsimp only [mid]; omega : v.hi ≤ mid + rad))
   rw [valI_sub] at hl; rw [valI_add] at hu
@@ -1948,10 +2460,9 @@ private theorem planarModelOut_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
         (Cert.ivDivPos kIv ⟨st.slo, st.shi⟩).hi) / 2 = mK)
       (hvK : Cert.cdiv ((Cert.ivDivPos kIv ⟨st.slo, st.shi⟩).hi -
         (Cert.ivDivPos kIv ⟨st.slo, st.shi⟩).lo) 2 = vK)
-      (hsl : Cert.ivDivPos (Cert.ivMul (Cert.ivConst cI) (Cert.ivConst mK))
-        (Cert.ivScaleInt 4 Cert.ivPi) = slIv)
+      (hsl : Cert.ivDivPos (Cert.ivMul (Cert.ivConst cI) (Cert.ivConst mK)) Cert.ivFourPi = slIv)
       (hrem : (Cert.ivDivPos (Cert.ivMul (Cert.ivMul (Cert.ivConst cI) (Cert.ivConst vK))
-        (Cert.ivConst radI)) (Cert.ivScaleInt 4 Cert.ivPi)).hi = remI) :
+        (Cert.ivConst radI)) Cert.ivFourPi).hi = remI) :
       MemI (valI cI * valI mK / (4 * π)) slIv ∧
       valI cI * o * K / (4 * π * √(pairD u)) ≤
         (valI cI * o_m) * K / (4 * π * √(pairD u)) +
@@ -2245,8 +2756,12 @@ private theorem planarModelIn_sound {b : Cert.BoxI} {st : Cert.PlanarStep} {invS
   have h1mx1 : 0 < 1 - pairX1 u := by linarith only [hv2.hx1_lt]
   have h1mx2 : 0 < 1 - pairX2 u := by linarith only [hv2.hx2_lt]
   have hqpQm_prod_pos := hqpQm_lb_pos.trans_le hqpQm_le
-  have hcxm_nn := pairCxMax_nonneg (x := pairX1 u) (d := pairDetM u) hu2_nn hvy_nn hx2_abs
-  have hcem_nn := pairCxMax_nonneg (x := pairX2 u) (d := pairDetM u) hu1_nn hvx_nn hx1_abs
+  have hcxm_nn :=
+    pairCxMax_nonneg (x := pairX1 u) (d := pairDetM u) hu2_nn hvy_nn hx2_abs hx1_abs.ne
+      hv2.hdetM_pos.ne'
+  have hcem_nn :=
+    pairCxMax_nonneg (x := pairX2 u) (d := pairDetM u) hu1_nn hvx_nn hx1_abs hx2_abs.ne
+      hv2.hdetM_pos.ne'
   have hcxm_m : MemI (pairCxMax (pairU2 u) (pairVy u) (pairX1 u) (pairX2 u) (pairDetM u)) cxmB :=
     hcxmB ▸ (cuReal_mul_eq_pairCxMax ho2_nn hvy_nn hv1.hD_pos).symm ▸ memI_mul hv2.hcxU_m h_o2
   have hcem_m : MemI (pairCxMax (pairU1 u) (pairVx u) (pairX2 u) (pairX1 u) (pairDetM u)) cemB :=
@@ -2437,13 +2952,13 @@ private theorem sqrt_mul_le_weighted_amgm {rxy invRxy K00 K11 : ℝ} (hrxy : 0 <
   linarith only [h1, mul_le_mul_of_nonneg_right hinv hK11]
 
 private theorem four_pi_mul_const_lo_pos {k : Int} (hk : 0 < k) :
-    0 < (Cert.ivMul (Cert.ivScaleInt 4 Cert.ivPi) (Cert.ivConst k)).lo := by
-  unfold Cert.ivMul Cert.ivScaleInt Cert.ivPi Cert.piLoI Cert.ivConst Cert.certScale
-  simp only [bindIval_eq, Int.mul_def, show Cert.ible 0 4 = true by decide, ↓reduceIte]
-  have hcond : (Cert.ible 0 (4 * 314159200) && Cert.ible 0 k) = true := by
-    simp only [Bool.and_eq_true, ible_iff]; exact ⟨by decide, hk.le⟩
-  rw [if_true_eq hcond]; dsimp only
-  change 0 < (4 * 314159200 * k) / 100000000; omega
+    0 < (Cert.ivMul Cert.ivFourPi (Cert.ivConst k)).lo := by
+  cases k with
+  | negSucc _ => simp only [Int.negSucc_eq] at hk; omega
+  | ofNat m =>
+    change 0 < ((1256636800 * m / 100000000 : ℕ) : Int)
+    simp only [Int.ofNat_eq_natCast] at hk
+    omega
 
 private theorem half_one_add_boxMid_nonneg {lo hi : Int} (hlo : 0 ≤ lo) (hle : lo ≤ hi) :
     0 ≤ (1 + boxMid lo hi) / 2 := by
@@ -2646,7 +3161,7 @@ private theorem planarStage4_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
         valI invRxyIv.hi * valI s1.k11.hi) / 2) _).2)
   set cSKK_i := (Cert.ivDivPos
     (Cert.ivMul (Cert.ivConst st.expectation.upper) (Cert.ivConst sKKHi_i))
-    (Cert.ivMul (Cert.ivScaleInt 4 Cert.ivPi) (Cert.ivConst st.slo))).hi
+    (Cert.ivMul Cert.ivFourPi (Cert.ivConst st.slo))).hi
   have hW_mem : MemI W ⟨0, cSKK_i⟩ := by
     refine ⟨valI_zero.symm ▸ div_nonneg (mul_nonneg hv1.hcex (sqrt_nonneg _)) (by positivity), ?_⟩
     refine (div_le_div₀ (mul_nonneg hv1.hcex ((sqrt_nonneg _).trans hsKK_ge))
@@ -2708,7 +3223,7 @@ private theorem planarStage4_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
   have hbilin_m := memI_mul (memI_abs hcD_m)
     (memI_div_ofNat 4 (memI_mul (memI_const s3.daHi) (memI_const s3.dbHi)))
   have hremDiv_m := memI_divPos (memI_add (memI_mul hck0_m hrem0_m) (memI_mul hck1_m hrem1_m))
-    (memI_ofNat_mul 4 memI_pi) four_pi_lo_pos
+    memI_fourPi four_pi_lo_pos
   have hcD_bilin : cD_r * (δ_a * δ_b / 4) ≤ _ := (calc
     cD_r * (δ_a * δ_b / 4) ≤ |cD_r * (δ_a * δ_b / 4)| := le_abs_self _
     _ = |cD_r| * (|δ_a| * |δ_b| / 4) := by
@@ -2948,10 +3463,10 @@ private theorem planarStage5_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
   have hc2Pi_m := memI_divPos (memI_const c2Min) memI_pi pi_lo_pos
   have haO_m := memI_sub hc2Pi_m (memI_mul hcEx_curv_m hcSKKHi_m)
   have hmDa := bound1dIv_sound (hslA ▸ by memI_auto [hv3.ho1M, hv3.hvyM] : MemI slA_r slA)
-    (memI_divPos (memI_const s1.qa.c2) (memI_ofNat_mul 2 memI_pi) two_pi_lo_pos)
+    (memI_divPos (memI_const s1.qa.c2) memI_twoPi two_pi_lo_pos)
     hv3.hda.1 hv3.hda.2
   have hmDb := bound1dIv_sound (hslB ▸ by memI_auto [hv3.ho2M, hv3.hvxM] : MemI slB_r slB)
-    (memI_divPos (memI_const s1.qb.c2) (memI_ofNat_mul 2 memI_pi) two_pi_lo_pos)
+    (memI_divPos (memI_const s1.qb.c2) memI_twoPi two_pi_lo_pos)
     hv3.hdb.1 hv3.hdb.2
   have hmDr := bound1dIv_sound (hslR ▸ by memI_auto [hv3.hrM] : MemI slR_r slR)
     (memI_add hc2Pi_m hcD_m) hv3.hdr.1 hv3.hdr.2

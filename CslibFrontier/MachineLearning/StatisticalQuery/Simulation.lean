@@ -10,9 +10,7 @@ module
 public import CslibFrontier.MachineLearning.StatisticalQuery.Basic
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.ENNRealToReal
@@ -74,7 +72,7 @@ of finite VC dimension; the single-sample form and both of its bounds are not fo
   applications*][Reyzin2020]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.MachineLearning.StatisticalQuery
 
@@ -84,7 +82,7 @@ open scoped ENNReal NNReal
 variable {X : Type}
 
 /-- The empirical mean of the query `φ` on a block `s` of `m` labelled examples. -/
-noncomputable def empirical {m : ℕ} (φ : Query X) (s : Fin m → X × Bool) : ℝ :=
+@[expose] noncomputable def empirical {m : ℕ} (φ : Query X) (s : Fin m → X × Bool) : ℝ :=
   (∑ k, φ (s k).1 (s k).2) / m
 
 /-- Run the statistical query program `A` on blocks of labelled examples: its `i`-th call `φ` is
@@ -103,7 +101,7 @@ noncomputable def simulate {m : ℕ} {α : Type} :
 @[simp] theorem simulate_query_bind {m : ℕ} {α : Type} (n : ℕ)
     (blocks : Fin (n + 1) → Fin m → X × Bool) (φ : Query X) (next : ℝ → OracleComp (spec X) α) :
     simulate (n + 1) blocks (OracleComp.query φ >>= next) =
-      simulate n (Fin.tail blocks) (next (empirical φ (blocks 0))) :=
+      simulate n (Fin.tail blocks) (next (empirical φ (blocks 0))) := by
   rfl
 
 /-- **The union bound along an adaptive run.** Let the program `A` make at most `n` calls, and let
@@ -133,21 +131,21 @@ theorem toOuterMeasure_simulate_notMem_le [Finite X] {m : ℕ} {α : Type}
 variable [Fintype X]
 
 /-- The distribution of an example: a `D`-random point labelled by the target `c`. -/
-noncomputable def labelled (D : PMF X) (c : X → Bool) : PMF (X × Bool) :=
+@[expose] noncomputable def labelled (D : PMF X) (c : X → Bool) : PMF (X × Bool) :=
   D.map fun x => (x, c x)
 
-/-- **Estimating a statistical query.** The empirical mean of the query `φ` on `m` independent
+/-- **Estimating a statistical query.** The empirical mean of the query `φ` on `m > 0` independent
 examples of the target `c` under `D` is outside the tolerance `τ ≥ 0` of its expectation with
 probability at most `2 exp (-m τ² / 2)`, by Hoeffding's inequality. -/
-theorem toOuterMeasure_empirical_notMem_valid_le (D : PMF X) (c : X → Bool) (m : ℕ) (φ : Query X)
-    {τ : ℝ} (hτ : 0 ≤ τ) :
+theorem toOuterMeasure_empirical_notMem_valid_le (D : PMF X) (c : X → Bool) (m : ℕ) (hm : 0 < m)
+    (φ : Query X) {τ : ℝ} (hτ : 0 ≤ τ) :
     (PMF.pi fun _ : Fin m => labelled D c).toOuterMeasure {s | empirical φ s ∉ valid D c τ φ} ≤
       ENNReal.ofReal (2 * Real.exp (-(m * τ ^ 2) / 2)) := by
   have hexpect : ∑ p, (labelled D c p).toReal * φ p.1 p.2 = expect D c φ := by
     rw [labelled, PMF.sum_map_mul]
     rfl
   refine (measure_mono fun s hs => ?_).trans
-    (PMF.pi_abs_sum_div_sub_sum_mul_ge_le (labelled D c) (fun p => φ p.1 p.2)
+    (PMF.pi_abs_sum_div_sub_sum_mul_ge_le hm (labelled D c) (fun p => φ p.1 p.2)
       (fun p => φ.abs_le_one p.1 p.2) hτ)
   simp only [valid, empirical, Set.mem_ofPred_eq, not_le] at hs
   rw [Set.mem_ofPred_eq, hexpect]
@@ -155,31 +153,38 @@ theorem toOuterMeasure_empirical_notMem_valid_le (D : PMF X) (c : X → Bool) (m
 
 /-- **Statistical queries from examples** [Kearns1998, Theorem 1] [Reyzin, Section 2.1]
 [Reyzin2020]. If `A` learns `C` under `D` from statistical queries of tolerance `τ ≥ 0` with error
-`ε`, using at most `q` queries, then running `A` on `q` independent blocks of `m` examples of a
+`ε`, using at most `q` queries, then running `A` on `q` independent blocks of `m > 0` examples of a
 target `c ∈ C`, each query answered by the empirical mean on its own block, gives a hypothesis of
 error above `ε` with probability at most `2 q exp (-m τ² / 2)`. -/
 theorem Learns.toOuterMeasure_lt_disagreement_simulate_le {A : Algorithm X} {D : PMF X}
     {C : ConceptClass X Bool} {τ ε : ℝ} (hA : Learns A D C τ ε) {q : ℕ}
-    (hq : OracleComp.IsQueryBounded A q) (hτ : 0 ≤ τ) {c : X → Bool} (hc : c ∈ C) (m : ℕ) :
+    (hq : OracleComp.IsQueryBounded A q) (hτ : 0 ≤ τ) {c : X → Bool} (hc : c ∈ C) (m : ℕ)
+    (hm : 0 < m) :
     (PMF.pi fun _ : Fin q => PMF.pi fun _ : Fin m => labelled D c).toOuterMeasure
       {b | ε < disagreement D c (simulate q b A)} ≤
         q * ENNReal.ofReal (2 * Real.exp (-(m * τ ^ 2) / 2)) := by
   have h := toOuterMeasure_simulate_notMem_le hq (good := {h | disagreement D c h ≤ ε})
-    (hA c hc) _ fun φ => toOuterMeasure_empirical_notMem_valid_le D c m φ hτ
+    (hA c hc) _ fun φ => toOuterMeasure_empirical_notMem_valid_le D c m hm φ hτ
   simpa only [Set.mem_ofPred_eq, not_le] using h
 
 /-! ### PAC learning -/
 
 /-- The distributions of a `D`-random point labelled by a concept of `C`: the family over which
 learning under `D` is PAC learning. -/
-def realizable [MeasurableSpace X] (D : PMF X) (C : ConceptClass X Bool) :
+@[expose] def realizable [MeasurableSpace X] (D : PMF X) (C : ConceptClass X Bool) :
     Set (Measure (X × Bool)) :=
   {μ | ∃ c ∈ C, μ = (labelled D c).toMeasure}
 
 /-- The PAC learner from `q m` examples that runs `A` on `q` blocks of `m` examples, the block `j`
 consisting of the examples `finProdFinEquiv (j, k)`. -/
-noncomputable def simulateLearner (A : Algorithm X) (q m : ℕ) : Learner X Bool (q * m) :=
+@[expose] noncomputable def simulateLearner (A : Algorithm X) (q m : ℕ) : Learner X Bool (q * m) :=
   fun S => simulate q (fun j k => S (finProdFinEquiv (j, k))) A
+
+omit [Fintype X] in
+/-- Evaluating `simulateLearner` splits the sample via `finProdFinEquiv` and runs `simulate`. -/
+@[simp] theorem simulateLearner_apply (A : Algorithm X) (q m : ℕ) (S : Fin (q * m) → X × Bool) :
+    simulateLearner A q m S = simulate q (fun j k => S (finProdFinEquiv (j, k))) A := by
+  rfl
 
 /-- Under a `D`-random point labelled by `c`, the error of `h` is its disagreement with `c`. -/
 theorem error_labelled [MeasurableSpace X] [MeasurableSingletonClass X] (D : PMF X)
@@ -222,8 +227,20 @@ theorem Learns.isPACLearnerFor [MeasurableSpace X] [MeasurableSingletonClass X] 
     _ = (PMF.pi fun _ : Fin q => PMF.pi fun _ : Fin m => labelled D c).toOuterMeasure
           {b | (ε.val : ℝ) < disagreement D c (simulate q b A)} := by
         rw [← PMF.toOuterMeasure_map_apply, PMF.pi_map_finProdFinEquiv]
-    _ ≤ q * ENNReal.ofReal (2 * Real.exp (-(m * τ ^ 2) / 2)) :=
-        hA.toOuterMeasure_lt_disagreement_simulate_le hq hτ hc m
+    _ ≤ q * ENNReal.ofReal (2 * Real.exp (-(m * τ ^ 2) / 2)) := by
+        rcases Nat.eq_zero_or_pos q with rfl | hq0
+        · have h0 := toOuterMeasure_simulate_notMem_le hq
+            (good := {h | disagreement D c h ≤ (ε.val : ℝ)}) (hA c hc)
+            (PMF.pi fun _ : Fin m => labelled D c) fun _ => PMF.toOuterMeasure_le_one _ _
+          simpa only [Set.mem_ofPred_eq, not_le, Nat.cast_zero, zero_mul] using h0
+        have hm0 : 0 < m := by
+          by_contra! hm0
+          rw [Nat.le_zero.mp hm0] at hm
+          have hq1 : (1 : ℝ) ≤ q := by exact_mod_cast hq0
+          have hδ1 : (δ.val : ℝ) < 1 := δ.property.2
+          simp only [Nat.cast_zero, zero_mul, neg_zero, zero_div, Real.exp_zero, mul_one] at hm
+          linarith
+        exact hA.toOuterMeasure_lt_disagreement_simulate_le hq hτ hc m hm0
     _ ≤ δ := by ennreal_to_real using hm
 
 end Cslib.MachineLearning.StatisticalQuery

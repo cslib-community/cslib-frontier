@@ -859,7 +859,7 @@ private theorem toOuterMeasure_bktCubeSum_gt_le_of_keyBits {c U n_max : ℕ}
         cubbySize n_max
   let Bad2 (s0 s1 : SingleKickSeed c U n_max)
       (h : {x : Fin (2 ^ SuccinctWhp.w0Whp U) // x ∈ (ZOf s0 s1).image (fun u =>
-        (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩ :
+        (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩ :
           Fin (2 ^ SuccinctWhp.w0Whp U)))} → Fin (cubbySize n_max)) : Prop :=
     256 * n_max <
       ∑ f : Fin (SuccinctWhp.numBucketsWhp n_max), ∑ cl : Fin (cubbiesPerFac n_max),
@@ -867,7 +867,7 @@ private theorem toOuterMeasure_bktCubeSum_gt_le_of_keyBits {c U n_max : ℕ}
           let ms := #{u ∈ (ZOf s0 s1).attach | facOfSeed0 hs5 s0 u.val = f.val ∧
             cLoc01Seed hs5 s0 s1 u.val = cl.val ∧
             (uSlotOf n_max u.val ^^^ (h ⟨⟨inPre01Seed hs5 s0 s1 u.val,
-              inPre01Seed_lt hth hkey hs5 s0 s1 u.val⟩,
+              inPre01Seed_lt hth hkey s0 s1 u.val⟩,
               Finset.mem_image_of_mem _ u.property⟩).val) = s.val}
           if 2 ≤ ms then bktTableCells ms else 0
   have hset :
@@ -883,26 +883,26 @@ private theorem toOuterMeasure_bktCubeSum_gt_le_of_keyBits {c U n_max : ℕ}
               cLoc01Seed hs5 (θ 0) (θ 1) u.val = cl.val ∧
               (uSlotOf n_max u.val ^^^ (maskSaltedSeed2 (θ 2)
                 ⟨inPre01Seed hs5 (θ 0) (θ 1) u.val,
-                  inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) u.val⟩).val) = s.val}
+                  inPre01Seed_lt hth hkey (θ 0) (θ 1) u.val⟩).val) = s.val}
             if 2 ≤ ms then bktTableCells ms else 0 := by
       unfold bktCubeSum
       refine Finset.sum_congr rfl fun f _ => Finset.sum_congr rfl fun cl _ => ?_
       rw [← Equiv.sum_comp
         (intraNREquiv c U n_max θ (f.val ||| (cl.val <<< SuccinctWhp.bWhp n_max)))]
       exact Finset.sum_congr rfl fun s _ => by
-        rw [sPrefLoad_intraNREquiv_eq hth hkey hs5 θ (ZOf (θ 0) (θ 1)) f cl s]
+        rw [sPrefLoad_intraNREquiv_eq hth hkey θ (ZOf (θ 0) (θ 1)) f cl s]
         rfl
     simp only [Set.mem_ofPred_eq, P01, Bad2, hcube]
     refine and_congr_left fun _ => forall₂_congr fun f cl => ?_
-    rw [cubbyLoad_eq_fac0_cLoc01 hth hs5 θ (ZOf (θ 0) (θ 1)) f cl]
+    rw [cubbyLoad_eq_fac0_cLoc01 hth θ (ZOf (θ 0) (θ 1)) f cl]
   rw [hset]
-  refine toOuterMeasure_seed2_of_bot_dens_le hth hkey hs5 (kIndep_mul_le hth (by decide : 2 ≤ 20))
-    ZOf P01 (fun s0 s1 hcub => (card_le_mul_nMax_of_cubbyLoad_le hth hs5 s0 s1 (ZOf s0 s1)
+  refine toOuterMeasure_seed2_of_bot_dens_le hth hkey (kIndep_mul_le hth (by decide : 2 ≤ 20))
+    ZOf P01 (fun s0 s1 hcub => (card_le_mul_nMax_of_cubbyLoad_le hth s0 s1 (ZOf s0 s1)
       fun f cl => (hcub f cl).trans_eq (one_mul _).symm).trans (by omega))
     Bad2 fun s0 s1 hcub _ _ H hh _ => ?_
-  obtain ⟨hdisj, hinj⟩ := inPre01Seed_disj_and_inj hth hkey hs5 s0 s1
+  obtain ⟨hdisj, hinj⟩ := inPre01Seed_disj_and_inj hth hkey s0 s1
   exact bktCubeSum_bot_dens_le hth (ZOf s0 s1) (facOfSeed0 hs5 s0) (cLoc01Seed hs5 s0 s1) hcub
-    (fun u => ⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩)
+    (fun u => ⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩)
     (fun u₁ _ u₂ _ hd => hdisj u₁ u₂ hd) (fun u₁ _ u₂ _ => hinj u₁ u₂) _
     (fun u hu => Finset.mem_image_of_mem _ hu) H hh
 
@@ -949,14 +949,14 @@ private theorem toOuterMeasure_facBktOverflow_gt_le_of_keyBits {c U n_max : ℕ}
       #{u ∈ S | facOfSeed0 hs5 s0 u = f.val ∧ cLoc01Seed hs5 s0 s1 u = cl.val} ≤ 6 * cubbySize n_max
   let Bad2 (s0 s1 : SingleKickSeed c U n_max)
       (h : {x : Fin (2 ^ SuccinctWhp.w0Whp U) // x ∈ S.image (fun u =>
-        (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩ :
+        (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩ :
           Fin (2 ^ SuccinctWhp.w0Whp U)))} → Fin (cubbySize n_max)) : Prop :=
     ¬ ∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
       (∑ cl : Fin (cubbiesPerFac n_max), ∑ s : Fin (cubbySize n_max),
         let ms := #{u ∈ S.attach | facOfSeed0 hs5 s0 u.val = f.val ∧
           cLoc01Seed hs5 s0 s1 u.val = cl.val ∧
           (uSlotOf n_max u.val ^^^ (h ⟨⟨inPre01Seed hs5 s0 s1 u.val,
-            inPre01Seed_lt hth hkey hs5 s0 s1 u.val⟩,
+            inPre01Seed_lt hth hkey s0 s1 u.val⟩,
             Finset.mem_image_of_mem _ u.property⟩).val) = s.val}
         if bktCapKick n_max < ms then ms else 0) ≤ (slabScale n_max) ^ 10
   have hset :
@@ -972,26 +972,26 @@ private theorem toOuterMeasure_facBktOverflow_gt_le_of_keyBits {c U n_max : ℕ}
             cLoc01Seed hs5 (θ 0) (θ 1) u.val = cl.val ∧
             (uSlotOf n_max u.val ^^^ (maskSaltedSeed2 (θ 2)
               ⟨inPre01Seed hs5 (θ 0) (θ 1) u.val,
-                inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) u.val⟩).val) = s.val}
+                inPre01Seed_lt hth hkey (θ 0) (θ 1) u.val⟩).val) = s.val}
           if bktCapKick n_max < ms then ms else 0 := by
       unfold facBktOverflowCount
       refine Finset.sum_congr rfl fun cl _ => ?_
       rw [← Equiv.sum_comp
         (intraNREquiv c U n_max θ (f.val ||| (cl.val <<< SuccinctWhp.bWhp n_max)))]
       exact Finset.sum_congr rfl fun s _ => by
-        rw [sPrefLoad_intraNREquiv_eq hth hkey hs5 θ S f cl s]
+        rw [sPrefLoad_intraNREquiv_eq hth hkey θ S f cl s]
         rfl
     simp only [Set.mem_ofPred_eq, P01, Bad2, hovf]
     refine and_congr_left fun _ => forall₂_congr fun f cl => ?_
-    rw [cubbyLoad_eq_fac0_cLoc01 hth hs5 θ S f cl]
+    rw [cubbyLoad_eq_fac0_cLoc01 hth θ S f cl]
   rw [hset]
-  refine toOuterMeasure_seed2_of_bot_dens_le hth hkey hs5 (kIndep_mul_le hth (by decide : 12 ≤ 20))
+  refine toOuterMeasure_seed2_of_bot_dens_le hth hkey (kIndep_mul_le hth (by decide : 12 ≤ 20))
     (fun _ _ => S) P01 (fun s0 s1 hcub =>
-      (card_le_mul_nMax_of_cubbyLoad_le hth hs5 s0 s1 S hcub).trans (by omega))
+      (card_le_mul_nMax_of_cubbyLoad_le hth s0 s1 S hcub).trans (by omega))
     Bad2 fun s0 s1 hcub _ _ H hh _ => ?_
-  obtain ⟨hdisj, hinj⟩ := inPre01Seed_disj_and_inj hth hkey hs5 s0 s1
+  obtain ⟨hdisj, hinj⟩ := inPre01Seed_disj_and_inj hth hkey s0 s1
   exact facBktOverflow_bot_dens_le hth S (facOfSeed0 hs5 s0) (cLoc01Seed hs5 s0 s1) hcub
-    (fun u => ⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩)
+    (fun u => ⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩)
     (fun u₁ _ u₂ _ hd => hdisj u₁ u₂ hd) (fun u₁ _ u₂ _ => hinj u₁ u₂) _
     (fun u hu => Finset.mem_image_of_mem _ hu) H hh
 

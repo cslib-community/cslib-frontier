@@ -212,9 +212,13 @@ theorem card_le_two_mul_card_lineClosure_sdiff {S : Finset (Fin n → X)}
     _ = 2 * n * #(lineClosure S \ S) * Fintype.card X ^ n := by ring
 
 /-- **The Expansion Lemma** in the form of [Babai, Fortnow, Lund, Lemma 5.8][BabaiFortnowLund1991]:
-in positive dimension, if `|S| ≤ |X| ^ n / 2` then `|S̄| ≥ |S| (1 + 1 / (2 n))`. -/
-theorem card_lineClosure_ge {S : Finset (Fin n → X)} (hn : 0 < n)
+if `|S| ≤ |X| ^ n / 2` then `|S̄| ≥ |S| (1 + 1 / (2 n))` (cleared of denominators:
+`(2 n + 1) |S| ≤ 2 n |S̄|`). -/
+theorem card_lineClosure_ge {S : Finset (Fin n → X)}
     (hS : 2 * #S ≤ Fintype.card X ^ n) : (2 * n + 1) * #S ≤ 2 * n * #(lineClosure S) := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp only [pow_zero] at hS
+    omega
   have h := card_le_two_mul_card_lineClosure_sdiff hS
   have hsplit := card_sdiff_add_card_eq_card (subset_lineClosure (S := S) hn)
   rw [← hsplit]

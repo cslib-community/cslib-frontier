@@ -424,7 +424,7 @@ structure ReplacementDesign {F : Type*} [Fintype F]
   injective_place : Function.Injective place
   /-- Section 4.4–4.5: the auxiliary label of incidence `e = (f, v)` is `(a_v, d_f)`. -/
   place_snd : ∀ e : ScopeIncidence scope,
-    (place e).2 = (varAssign (scopeVarOf scope e), factorAssign (scopeFactorOf scope e))
+    (place e).2 = (varAssign e.var, factorAssign e.factor)
   /-- Section 4.5: the copy count satisfies `h * D ≤ 2 * M`. -/
   h_mul_D_le : h * r ^ (2 * Q) ≤ 2 * ∑ f : F, #(scope f)
   /-- Definition 3.1 (3) and equation (4.16): the total number of measurement rows across all
@@ -435,76 +435,96 @@ structure ReplacementDesign {F : Type*} [Fintype F]
   `D = r ^ (2 * Q)`. -/
   sum_abs_measurement_row_le :
     ∀ p : Fin h × measurementIndices Q r A₀ R,
-      (∑ v : Fin n, |varMeasurementMatrix Q r A₀ R ℤ place (scopeVarOf scope) p v|) ≤
+      (∑ v : Fin n, |varMeasurementMatrix Q r A₀ R ℤ place ScopeIncidence.var p v|) ≤
         (r ^ (2 * Q) : ℤ)
   /-- Definition 3.1 (4): every replacement polynomial entry has degree at most `R - 1` (`≤ R`). -/
   natDegree_replacementRow_le :
     ∀ (e : ScopeIncidence scope) (v : Fin n),
-      (varReplacementRow Q r A₀ R place (scopeVarOf scope) e v).natDegree ≤ R - 1
+      (varReplacementRow Q r A₀ R place ScopeIncidence.var e v).natDegree ≤ R - 1
   /-- Definition 3.1 (4): at `T = 0`, the replacement row for incidence `e` evaluates to
-  `δ_{scopeVarOf scope e}`. -/
+  `δ_{e.var}`. -/
   eval_replacementRow_zero :
     ∀ (e : ScopeIncidence scope) (v : Fin n),
-      (varReplacementRow Q r A₀ R place (scopeVarOf scope) e v).eval 0 =
-        if scopeVarOf scope e = v then 1 else 0
+      (varReplacementRow Q r A₀ R place ScopeIncidence.var e v).eval 0 =
+        if e.var = v then 1 else 0
   /-- Definition 3.1 (4): for every `t : Fin Q`, off-group `g ≠ factorAssign f t`, and vector
   `ξ : Fin n → ℚ` supported on `varGroup varAssign t g` in the kernel of the measurement matrix,
   the replacement form at `nodePoint t` annihilates `ξ`. -/
   evalReplacementRow_nodePoint_eq_zero_of_kernel :
     ∀ (e : ScopeIncidence scope) (t : Fin Q) (g : Fin r),
-      g ≠ factorAssign (scopeFactorOf scope e) t →
+      g ≠ factorAssign e.factor t →
       ∀ ξ : Fin n → ℚ,
         (∀ v ∉ varGroup varAssign t g, ξ v = 0) →
-        (varMeasurementMatrix Q r A₀ R ℚ place (scopeVarOf scope)).mulVec ξ = 0 →
-        evalVarReplacementRow Q r A₀ R place (scopeVarOf scope) e (nodePoint t) ξ = 0
+        (varMeasurementMatrix Q r A₀ R ℚ place ScopeIncidence.var).mulVec ξ = 0 →
+        evalVarReplacementRow Q r A₀ R place ScopeIncidence.var e (nodePoint t) ξ = 0
   /-- Definition 3.1 (5) and Lemma 4.6: multiplying by `commonDenom Q R = (R - 1)! * Q!` clears
   all denominators to the integer polynomial row `varReplacementRowScaledInt`. -/
   map_replacementRowScaledInt :
     ∀ (e : ScopeIncidence scope) (v : Fin n),
-      (varReplacementRowScaledInt Q r A₀ R place (scopeVarOf scope) e v).map (Int.castRingHom ℚ) =
+      (varReplacementRowScaledInt Q r A₀ R place ScopeIncidence.var e v).map (Int.castRingHom ℚ) =
         (commonDenom Q R : ℚ) •
-          varReplacementRow Q r A₀ R place (scopeVarOf scope) e v
+          varReplacementRow Q r A₀ R place ScopeIncidence.var e v
   /-- Definition 3.1 (5) and Lemma 4.6: the sum of the `ℓ₁` coefficient norms across all `n`
   entries of each cleared row `varReplacementRowScaledInt` is bounded by
   `commonDenom Q R * (1 + (1 + 2 ^ Q) * R * (4 * Q) ^ (R - 1))`. -/
   sum_coeffNorm1_replacementRowScaledInt_le :
     ∀ e : ScopeIncidence scope,
       (∑ v : Fin n,
-        ((varReplacementRowScaledInt Q r A₀ R place (scopeVarOf scope) e v).coeffNorm1 : ℤ)) ≤
+        ((varReplacementRowScaledInt Q r A₀ R place ScopeIncidence.var e v).coeffNorm1 : ℤ)) ≤
         (commonDenom Q R : ℤ) * (1 + (1 + 2 ^ Q) * (R : ℤ) * (4 * (Q : ℤ)) ^ (R - 1))
 
 /-- Evaluating the replacement form at `T = 0` on any vector `x : Fin n → ℚ` extracts
-`x (scopeVarOf scope e)`. -/
+`x e.var`. -/
 theorem ReplacementDesign.evalReplacementRow_zero {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} {Q r A₀ R : ℕ} {τ : ℚ}
     (D : ReplacementDesign scope Q r A₀ R τ) (e : ScopeIncidence scope) (x : Fin n → ℚ) :
-    evalVarReplacementRow Q r A₀ R D.place (scopeVarOf scope) e 0 x = x (scopeVarOf scope e) :=
-  evalVarReplacementRow_zero Q r A₀ R D.injective_place (scopeVarOf scope) e x
+    evalVarReplacementRow Q r A₀ R D.place ScopeIncidence.var e 0 x = x e.var :=
+  evalVarReplacementRow_zero Q r A₀ R D.injective_place ScopeIncidence.var e x
 
 /-- In any `ReplacementDesign`, the value of `evalVarReplacementRow` at `nodePoint t` for
 incidence `e = (f, v)` depends only on `x` restricted to the assigned variable group
 `varGroup D.varAssign t (D.factorAssign f t)` and the measurements
-`(varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec x`. -/
+`(varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec x`. -/
 theorem ReplacementDesign.evalReplacementRow_nodePoint_eq_of_eq_on_varGroup {F : Type*} [Fintype F]
     {scope : F → Finset (Fin n)} {Q r A₀ R : ℕ} {τ : ℚ}
     (D : ReplacementDesign scope Q r A₀ R τ) (e : ScopeIncidence scope) (t : Fin Q)
     (x x' : Fin n → ℚ)
-    (hgrp : ∀ v ∈ varGroup D.varAssign t (D.factorAssign (scopeFactorOf scope e) t), x v = x' v)
+    (hgrp : ∀ v ∈ varGroup D.varAssign t (D.factorAssign e.factor t), x v = x' v)
     (hmeas :
-      (varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec x =
-        (varMeasurementMatrix Q r A₀ R ℚ D.place (scopeVarOf scope)).mulVec x') :
-    evalVarReplacementRow Q r A₀ R D.place (scopeVarOf scope) e (nodePoint t) x =
-      evalVarReplacementRow Q r A₀ R D.place (scopeVarOf scope) e (nodePoint t) x' := by
+      (varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec x =
+        (varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec x') :
+    evalVarReplacementRow Q r A₀ R D.place ScopeIncidence.var e (nodePoint t) x =
+      evalVarReplacementRow Q r A₀ R D.place ScopeIncidence.var e (nodePoint t) x' := by
   have hgrp' : ∀ v ∈ varGroup D.varAssign t ((D.place e).2.2 t), x v = x' v := by
     rwa [D.place_snd e]
   exact evalVarReplacementRow_nodePoint_eq_of_eq_on_varGroup Q r A₀ R D.place
-    (scopeVarOf scope) D.varAssign (fun e' => congrArg Prod.fst (D.place_snd e')) e t x x'
+    ScopeIncidence.var D.varAssign (fun e' => congrArg Prod.fst (D.place_snd e')) e t x x'
     hgrp' hmeas
 
+private theorem sum_card_scope_le_mul {F : Type*} [Fintype F]
+    (scope : F → Finset (Fin n)) {b : ℕ}
+    (hb : ∀ v : Fin n, #{f : F | v ∈ scope f} ≤ b) :
+    (∑ f : F, #(scope f)) ≤ b * n := by
+  classical
+  calc ∑ f : F, #(scope f)
+      = ∑ f : F, ∑ v : Fin n, if v ∈ scope f then 1 else 0 := by
+        refine Finset.sum_congr rfl fun f _ => ?_
+        rw [Finset.sum_boole, Nat.cast_id]
+        congr 1
+        ext v
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    _ = ∑ v : Fin n, ∑ f : F, if v ∈ scope f then 1 else 0 := Finset.sum_comm
+    _ = ∑ v : Fin n, #{f : F | v ∈ scope f} := by
+        refine Finset.sum_congr rfl fun v _ => ?_
+        simp only [Finset.sum_boole, Nat.cast_id]
+    _ ≤ ∑ _v : Fin n, b := Finset.sum_le_sum fun v _ => hb v
+    _ = b * n := by
+        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_comm]
+
 /-- **Lemma 4.7 (Algebraic existence of a Section 4 replacement design, pp. 33–34)**:
-Suppose `1 ≤ n`, `1 ≤ b`, `1 ≤ w`, `2 ≤ r`, `1 ≤ R`, `R < Q`, `0 ≤ τ`, every factor scope
+Suppose `1 ≤ b`, `2 ≤ r`, `1 ≤ R`, `R < Q`, `0 ≤ τ`, every factor scope
 `scope f` has size at most `w`, every variable belongs to at most `b` scopes,
-`M = ∑ f, #(scope f) ≤ b * n`, the balance inequalities `2 * (b + w) * (r ^ (2 * Q)) ^ 2 ≤ M`
+the balance inequalities `2 * (b + w) * (r ^ (2 * Q)) ^ 2 ≤ ∑ f, #(scope f)`
 and `2 * Q * r ^ 2 ≤ n` hold (eq. 4.13), the mismatch-annihilator node-range condition
 `hI : ∀ a < R - 1, A₀ + a ≤ Q` holds (vacuous at `R = 1` and implied by `[A₀, A₀ + R) ⊆ [0, Q]`),
 and the binomial tail bound `binomTailProb Q r A₀ R ≤ τ / (r * b)` holds (eq. 4.8). Then there
@@ -514,12 +534,11 @@ regime assumptions and leaving the `O(Q log Q + log D)` bit-length / native runt
 separate follow-up). -/
 theorem exists_replacementDesign {F : Type*} [Fintype F]
     (scope : F → Finset (Fin n)) {Q r A₀ R b w : ℕ} {τ : ℚ}
-    (hn : 1 ≤ n) (hb_pos : 1 ≤ b) (hw_pos : 1 ≤ w)
+    (hb_pos : 1 ≤ b)
     (hr : 2 ≤ r) (hR : 1 ≤ R) (hRQ : R < Q) (hτ : 0 ≤ τ)
     (hI : ∀ a < R - 1, A₀ + a ≤ Q)
     (hb : ∀ v : Fin n, #{f : F | v ∈ scope f} ≤ b)
     (hw : ∀ f : F, #(scope f) ≤ w)
-    (hM_le : (∑ f : F, #(scope f)) ≤ b * n)
     (hincidenceSize : 2 * (b + w) * (r ^ (2 * Q)) ^ 2 ≤ ∑ f : F, #(scope f))
     (hgroupSize : 2 * Q * r ^ 2 ≤ n)
     (htail : binomTailProb Q r A₀ R ≤ τ / ((r : ℚ) * (b : ℚ))) :
@@ -528,12 +547,12 @@ theorem exists_replacementDesign {F : Type*} [Fintype F]
   have hQ_pos : 0 < Q := by omega
   have hr_pos : 0 < r := by omega
   have : Nonempty (Fin Q) := ⟨⟨0, hQ_pos⟩⟩
-  have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
+  have : Nonempty (Fin n) :=
+    ⟨⟨0, (Nat.mul_pos (Nat.mul_pos two_pos hQ_pos) (pow_pos hr_pos 2)).trans_le hgroupSize⟩⟩
   have : Nonempty (Fin r) := ⟨⟨0, hr_pos⟩⟩
   have hcardA : Fintype.card (ScopeIncidence scope) = ∑ f : F, #(scope f) :=
     card_scopeIncidence scope
   have hcardB : Fintype.card (AuxLabel Q r) = r ^ (2 * Q) := card_auxLabel Q r
-  have hbw : 0 < b + w := by omega
   have hinc_card :
       2 * (b + w) * Fintype.card (AuxLabel Q r) ^ 2 ≤ Fintype.card (ScopeIncidence scope) := by
     simpa only [hcardA, hcardB] using hincidenceSize
@@ -541,9 +560,9 @@ theorem exists_replacementDesign {F : Type*} [Fintype F]
       2 * Fintype.card (Fin Q) * Fintype.card (Fin r) ^ 2 ≤ Fintype.card (Fin n) := by
     simpa only [Fintype.card_fin] using hgroupSize
   obtain ⟨a, d, hempty, hocc_inc, hocc_grp⟩ :=
-    exists_balanced_schedules_of_scopes scope hb hw hbw hinc_card hgrp_card ⟨0, hr_pos⟩
+    exists_balanced_schedules_of_scopes scope hb hw hinc_card hgrp_card ⟨0, hr_pos⟩
   let u : ScopeIncidence scope → AuxLabel Q r :=
-    incidenceLabel (scopeVarOf scope) (scopeFactorOf scope) a d
+    incidenceLabel ScopeIncidence.var ScopeIncidence.factor a d
   let h : ℕ := 2 * Fintype.card (ScopeIncidence scope) / r ^ (2 * Q)
   have hD_pos : 0 < r ^ (2 * Q) := pow_pos hr_pos (2 * Q)
   have hu_bound : ∀ y : AuxLabel Q r, #{e : ScopeIncidence scope | u e = y} ≤ h := fun y => by
@@ -556,7 +575,7 @@ theorem exists_replacementDesign {F : Type*} [Fintype F]
     fun e => (fiberRankCopy u hu_bound e, u e)
   have hinj_place : Function.Injective place :=
     injective_fiberRankCopy_prod u hu_bound
-  have hplace_fst_snd : ∀ e : ScopeIncidence scope, (place e).2.1 = a (scopeVarOf scope e) :=
+  have hplace_fst_snd : ∀ e : ScopeIncidence scope, (place e).2.1 = a e.var :=
     fun _ => rfl
   have hhD : h * r ^ (2 * Q) ≤ 2 * ∑ f : F, #(scope f) := by
     rw [← hcardA]
@@ -577,20 +596,21 @@ theorem exists_replacementDesign {F : Type*} [Fintype F]
     place_snd := fun _ => rfl
     h_mul_D_le := hhD
     total_measurement_rows_le :=
-      card_allGroupMeasurementRows_le_two_mul_tau_mul_n hr_pos hb_pos hτ hhD hM_le htail
+      card_allGroupMeasurementRows_le_two_mul_tau_mul_n hr_pos hb_pos hτ hhD
+        (sum_card_scope_le_mul scope hb) htail
     sum_abs_measurement_row_le :=
-      sum_abs_varMeasurementMatrix_le Q r A₀ R hinj_place (scopeVarOf scope)
+      sum_abs_varMeasurementMatrix_le Q r A₀ R hinj_place ScopeIncidence.var
     natDegree_replacementRow_le :=
-      natDegree_varReplacementRow_le Q r A₀ R place (scopeVarOf scope)
+      natDegree_varReplacementRow_le Q r A₀ R place ScopeIncidence.var
     eval_replacementRow_zero :=
-      eval_varReplacementRow_zero Q r A₀ R hinj_place (scopeVarOf scope)
+      eval_varReplacementRow_zero Q r A₀ R hinj_place ScopeIncidence.var
     evalReplacementRow_nodePoint_eq_zero_of_kernel := fun e t g hg ξ hsupp hker =>
-      evalVarReplacementRow_nodePoint_eq_zero_of_kernel Q r A₀ R place (scopeVarOf scope) a
+      evalVarReplacementRow_nodePoint_eq_zero_of_kernel Q r A₀ R place ScopeIncidence.var a
         hplace_fst_snd e t g hg ξ hsupp hker
     map_replacementRowScaledInt :=
-      map_varReplacementRowScaledInt Q r A₀ R place (scopeVarOf scope)
+      map_varReplacementRowScaledInt Q r A₀ R place ScopeIncidence.var
     sum_coeffNorm1_replacementRowScaledInt_le :=
-      sum_coeffNorm1_varReplacementRowScaledInt_le hQ_pos hinj_place (scopeVarOf scope) hI
+      sum_coeffNorm1_varReplacementRowScaledInt_le hQ_pos hinj_place ScopeIncidence.var hI
   }⟩
 
 end Cslib.LinearAlgebra

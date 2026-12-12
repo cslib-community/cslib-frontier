@@ -335,7 +335,7 @@ theorem probeParent_ppt {observe : Result → Bool}
   let iI := WordInterface.net serviceParty
   let X := PPTParam 1 × (iE.Channel × Word) × Word
   let eX := encHandlerCall (encPPTParam 1) (encFinite iE.Channel) encBits
-  let call : X → WordOracleComp iI.Channel (Word × Word) := fun x =>
+  let call : X → FunctionOracleComp iI.Channel (Word × Word) := fun x =>
     (fun w => (party.reply (some (observe (serviceParty.replyDecoder.decode w))),[])) <$>
       (List.take x.1.replyBound <$> ProbOracleComp.query ((),serviceParty.query (0,[])))
   have hq := IsOraclePPTOn.query_take (Operation := iI.Channel) ()
@@ -345,7 +345,7 @@ theorem probeParent_ppt {observe : Result → Bool}
     (hobs.comp serviceParty.replyDecoder.computableInPolyTime)).encoding_comp).prod
     (ComputableInPolyTime.const (encIn := encBits) (encOut := encBits) ([] : Word))
   have hc : IsOraclePPTOn eX (encProd encBits encBits) call := hq.map assemble
-  let branches : iE.Channel → X → WordOracleComp iI.Channel (Word × Word) := fun c =>
+  let branches : iE.Channel → X → FunctionOracleComp iI.Channel (Word × Word) := fun c =>
     match c with
     | .inl _ => call
     | .inr _ => fun _ => pure (raw.reply (), [])
@@ -388,7 +388,7 @@ open Primitive (SamplePort sampleWire)
 open Child (Word Result)
 
 theorem combine {channel : Type} [DecidableEq channel]
-    {f g : EnvParam → WordOracleComp channel Bool}
+    {f g : EnvParam → FunctionOracleComp channel Bool}
     (op : Bool → Bool → Bool)
     (hf : IsOraclePPTOn encEnvParam encBool f) (hg : IsOraclePPTOn encEnvParam encBool g) :
     IsOraclePPTOn encEnvParam encBool (fun e => do

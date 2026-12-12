@@ -19,28 +19,24 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# `MultiTapeTM` time–space lower bounds for nondeterministic linear time
+# Sequential `MultiTapeTM` time–space lower bounds for nondeterministic linear time
 
 Combines the virtual-run alternating speedup (`Cslib.Complexity.mem_SigmaTwoTIME_of_virtualRun`),
 the `Σ₂TIME` slowdown (`Cslib.Complexity.SigmaTwoTIME_succ_pow_subset_NTIME_succ_pow`), and the
-polynomial `NTIME` hierarchy (`Cslib.Complexity.NTIME_succ_pow_ssubset_NTIME_succ_pow`) to prove
-the sequential binary multi-tape Turing machine (`Cslib.Complexity.TISP`) specializations of the
-Fortnow / Lipton–Viglas / Arora–Barak §5.4 time–space lower bounds for `NTIME encBits id`:
+polynomial `NTIME` hierarchy (`Cslib.Complexity.NTIME_succ_pow_ssubset_NTIME_succ_pow`) as an
+intermediate sequential binary multi-tape Turing machine (`Cslib.Complexity.TISP`) step toward
+the random-access TM time–space lower bounds of [AroraBarak09] §5.4, [Fortnow2000], and
+[LiptonViglas1999] (whose random-access `TISP` objective remains open in #2896):
 
 **Model scope & literature comparison (`MultiTapeTM` vs. random-access `TISP`):** The cited
 time–space lower bounds ([AroraBarak09] §5.4, [Fortnow2000], [LiptonViglas1999],
@@ -48,12 +44,12 @@ time–space lower bounds ([AroraBarak09] §5.4, [Fortnow2000], [LiptonViglas199
 input access). Here `Cslib.Complexity.TISP` models sequential binary **multi-tape Turing
 machines** (`MultiTapeTM`) with a single-head sequential read-only input tape, for which sequential
 time–space is a strictly weaker lower-bound model, so a `MultiTapeTM` lower bound does not imply
-the random-access lower bound (which remains open here).
+the random-access lower bound (which remains open in #2896).
 Moreover, for sequential single-head read-only input tapes (`MultiTapeTM`), elementary
 crossing-sequence arguments (Cobham; e.g., on `PALINDROME ∈ DTIME(n) ⊆ NTIME(n)`) already yield
-`T · S = Ω(n²)` (subsuming all exponents `< 2`), so `(6/5, 1/5)` and `√2 - ε` are formalized here
-as the `MultiTapeTM` specialization of the alternation-trading proof rather than a frontier lower
-bound for sequential-input TMs.
+`T · S = Ω(n²)` (subsuming all exponents `< 2`), so the `(6/5, 1/5)` and `√2 - ε` corollaries
+below are formalized as intermediate sequential `MultiTapeTM` alternation-trading steps rather
+than the cited random-access TM theorems or frontier sequential-input lower bounds.
 
 1. **Virtual-padding speedup (`NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP`):**
    if `NTIME(n) ⊆ TISP(t, s)` with `t(m) = O(m ^ (p / q))` and `s(m) = O(m ^ (r / q))`, any
@@ -65,9 +61,11 @@ bound for sequential-input TMs.
    `NTIME_id_not_subset_TISP_rpow`):** whenever `α + 2 * β < 2` and `α * (α + 2 * β) < 2` (`β ≥ 0`),
    composing virtual-padding speedup with `Σ₂TIME` slowdown collapses `NTIME((n + 1) ^ k)` into a
    strictly smaller degree `b < k`, yielding `NTIME(n) ⊄ TISP(⌊n ^ α⌋₊, ⌊n ^ β⌋₊)`.
-3. **Arora–Barak / Fortnow and Lipton–Viglas corollaries:** `NTIME(n) ⊄ TISP(n^{6/5}, n^{1/5})`
-   ([AroraBarak09], §5.4; [Fortnow2000]) and `NTIME(n) ⊄ TISP(n^{√2 - ε}, s(n))` for small
-   polynomial or arbitrary polylogarithmic space ([LiptonViglas1999]).
+3. **Sequential `MultiTapeTM` alternation-trading steps (not the random-access TM theorems;
+   #2896):** `NTIME(n) ⊄ TISP(n^{6/5}, n^{1/5})` (a step after [AroraBarak09], §5.4;
+   [Fortnow2000]) and `NTIME(n) ⊄ TISP(n^{√2 - ε}, s(n))` for small polynomial or arbitrary
+   polylogarithmic space (steps after [LiptonViglas1999]), on sequential `MultiTapeTM` rather than
+   random-access TMs.
 
 **Exponent region note:** Because `Speedup` proves
 `TISP(t, s) ⊆ Σ₂TIME(√t · (s + n log² n + log² t))` rather than `√(t · s)`, the general tradeoff
@@ -86,10 +84,13 @@ region.
 * `Cslib.Complexity.exists_nat_bounds_of_rpow`: real exponents of the region reduce to rational
   ones.
 * `Cslib.Complexity.NTIME_id_not_subset_TISP_rpow`: real-exponent form for `α * (α + 2 * β) < 2`.
-* `Cslib.Complexity.NTIME_id_not_subset_TISP_six_fifths`: `NTIME(n) ⊄ TISP(n^{1.2}, n^{0.2})`.
-* `Cslib.Complexity.NTIME_id_not_subset_TISP_sqrt_two_sub`,
-  `Cslib.Complexity.NTIME_id_not_subset_TISP_sqrt_two_sub_polylog`: Lipton–Viglas `n^(√2 - ε)`
-  lower bounds for small polynomial and polylogarithmic space.
+* `Cslib.Complexity.NTIME_id_not_subset_TISP_sequentialMultiTape_six_fifths`: sequential
+  `MultiTapeTM` step (`NTIME(n) ⊄ TISP(n^{1.2}, n^{0.2})`, after [AroraBarak09] §5.4 /
+  [Fortnow2000]; not the random-access TM theorem, #2896).
+* `Cslib.Complexity.NTIME_id_not_subset_TISP_sequentialMultiTape_sqrt_two_sub`,
+  `Cslib.Complexity.NTIME_id_not_subset_TISP_sequentialMultiTape_sqrt_two_sub_polylog`: sequential
+  `MultiTapeTM` steps (`n^(√2 - ε)` with small polynomial and polylogarithmic space, after
+  [LiptonViglas1999]; not the random-access TM theorems, #2896).
 
 ## References
 
@@ -492,15 +493,16 @@ theorem NTIME_id_not_subset_DTIME_of_speedup {t : ℕ → ℕ} {p r q u C D : �
 (sequential single-head read-only `MultiTapeTM` specialization after [Fortnow2000],
 [LiptonViglas1999], and [AroraBarak09], §5.4, which work on random-access machines; see module
 doc for the sequential `MultiTapeTM` vs. random-access scope caveat):
-if `t(m) ^ q ≤ C * (m + 1) ^ p` and `s(m) ^ q ≤ C * (m + 1) ^ r` (`q > 0`) satisfy
+if `t(m) ^ q ≤ C * (m + 1) ^ p` and `s(m) ^ q ≤ C * (m + 1) ^ r` satisfy
 `p + 2 * r < 2 * q` and `p * (p + 2 * r) < 2 * q ^ 2`, then
 `NTIME encBits id ⊄ TISP encBits t s`. -/
 theorem NTIME_id_not_subset_TISP_of_mul_add_lt {t s : ℕ → ℕ} {p r q C : ℕ}
     (ht : ∀ m, t m ^ q ≤ C * (m + 1) ^ p)
     (hs : ∀ m, s m ^ q ≤ C * (m + 1) ^ r)
-    (hq : 0 < q) (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
+    (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
     ¬ NTIME encBits id ⊆ TISP encBits t s := by
   intro hN
+  have hq : 0 < q := by omega
   have hgap : max p q * (p + 2 * r) < 2 * q ^ 2 := by
     rcases le_total p q with h | h
     · rw [max_eq_right h, show 2 * q ^ 2 = q * (2 * q) by ring]
@@ -530,26 +532,29 @@ theorem floor_rpow_le_one_of_nonpos {α : ℝ} (hα : α ≤ 0) (n : ℕ) :
     simpa only [Nat.cast_one] using
       (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn) hα).trans_eq (Real.rpow_zero _)
 
-/-- For `α ≥ 0` and `α * q ≤ p`, `⌊n ^ α⌋₊ ^ q ≤ (n + 1) ^ p`. -/
+/-- For `α * q ≤ p`, `⌊n ^ α⌋₊ ^ q ≤ (n + 1) ^ p`. -/
 theorem floor_rpow_pow_le_succ_pow {α : ℝ} {p q : ℕ}
-    (hα0 : 0 ≤ α) (hα : α * q ≤ p) (n : ℕ) :
+    (hα : α * q ≤ p) (n : ℕ) :
     ⌊(n : ℝ) ^ α⌋₊ ^ q ≤ (n + 1) ^ p := by
-  have hn1 : (1 : ℝ) ≤ (n + 1 : ℕ) := by exact_mod_cast Nat.succ_pos n
-  have hfloor : (⌊(n : ℝ) ^ α⌋₊ : ℝ) ≤ ((n + 1 : ℕ) : ℝ) ^ α :=
-    (Nat.floor_le (Real.rpow_nonneg (Nat.cast_nonneg n) α)).trans
-      (Real.rpow_le_rpow (Nat.cast_nonneg n) (by exact_mod_cast Nat.le_succ n) hα0)
-  have hreal : ((⌊(n : ℝ) ^ α⌋₊ ^ q : ℕ) : ℝ) ≤ (((n + 1) ^ p : ℕ) : ℝ) := by
-    rw [Nat.cast_pow, Nat.cast_pow]
-    calc (⌊(n : ℝ) ^ α⌋₊ : ℝ) ^ q
-        ≤ (((n + 1 : ℕ) : ℝ) ^ α) ^ q := pow_le_pow_left₀ (Nat.cast_nonneg _) hfloor q
-      _ = ((n + 1 : ℕ) : ℝ) ^ (α * (q : ℝ)) := by
-          rw [← Real.rpow_natCast (((n + 1 : ℕ) : ℝ) ^ α) q, ← Real.rpow_mul (by positivity)]
-      _ ≤ ((n + 1 : ℕ) : ℝ) ^ p := by
-          rw [← Real.rpow_natCast]; exact Real.rpow_le_rpow_of_exponent_le hn1 hα
-  exact_mod_cast hreal
+  rcases le_or_gt α 0 with hα0 | hα0
+  · exact ((Nat.pow_le_pow_left (floor_rpow_le_one_of_nonpos hα0 n) q).trans_eq
+      (one_pow q)).trans (Nat.one_le_pow _ _ (Nat.succ_pos n))
+  · have hn1 : (1 : ℝ) ≤ (n + 1 : ℕ) := by exact_mod_cast Nat.succ_pos n
+    have hfloor : (⌊(n : ℝ) ^ α⌋₊ : ℝ) ≤ ((n + 1 : ℕ) : ℝ) ^ α :=
+      (Nat.floor_le (Real.rpow_nonneg (Nat.cast_nonneg n) α)).trans
+        (Real.rpow_le_rpow (Nat.cast_nonneg n) (by exact_mod_cast Nat.le_succ n) hα0.le)
+    have hreal : ((⌊(n : ℝ) ^ α⌋₊ ^ q : ℕ) : ℝ) ≤ (((n + 1) ^ p : ℕ) : ℝ) := by
+      rw [Nat.cast_pow, Nat.cast_pow]
+      calc (⌊(n : ℝ) ^ α⌋₊ : ℝ) ^ q
+          ≤ (((n + 1 : ℕ) : ℝ) ^ α) ^ q := pow_le_pow_left₀ (Nat.cast_nonneg _) hfloor q
+        _ = ((n + 1 : ℕ) : ℝ) ^ (α * (q : ℝ)) := by
+            rw [← Real.rpow_natCast (((n + 1 : ℕ) : ℝ) ^ α) q, ← Real.rpow_mul (by positivity)]
+        _ ≤ ((n + 1 : ℕ) : ℝ) ^ p := by
+            rw [← Real.rpow_natCast]; exact Real.rpow_le_rpow_of_exponent_le hn1 hα
+    exact_mod_cast hreal
 
 /-- Rational upper-approximation for `α + 2 * β < 2 ∧ α * (α + 2 * β) < 2`. -/
-theorem exists_rat_of_mul_add_lt_two {α β : ℝ} (hα : 0 < α) (hβ : 0 ≤ β)
+theorem exists_rat_of_mul_add_lt_two {α β : ℝ} (hα : 0 ≤ α) (hβ : 0 ≤ β)
     (hlin : α + 2 * β < 2) (hquad : α * (α + 2 * β) < 2) :
     ∃ p r q : ℕ, 0 < q ∧ α * q ≤ p ∧ β * q ≤ r ∧ p + 2 * r < 2 * q ∧
       p * (p + 2 * r) < 2 * q ^ 2 := by
@@ -598,25 +603,29 @@ theorem exists_rat_of_mul_add_lt_two {α β : ℝ} (hα : 0 < α) (hβ : 0 ≤ �
   exact ⟨p, r, q, hq_pos, hp_ge, hr_ge, hlin_nat, hquad_nat⟩
 
 /-- Small polynomial space exponent `δ > 0` placing `(√2 - ε, δ)` inside `α * (α + 2 * δ) < 2`. -/
-theorem exists_delta_sqrt_two_sub {ε : ℝ} (hε : 0 < ε) (hpos : 0 < Real.sqrt 2 - ε) :
+theorem exists_delta_sqrt_two_sub {ε : ℝ} (hε : 0 < ε) :
     ∃ δ : ℝ, 0 < δ ∧ (Real.sqrt 2 - ε) + 2 * δ < 2 ∧
       (Real.sqrt 2 - ε) * ((Real.sqrt 2 - ε) + 2 * δ) < 2 := by
   set α : ℝ := Real.sqrt 2 - ε
-  have hsq2 : Real.sqrt 2 ^ 2 = 2 := Real.sq_sqrt (by norm_num)
-  have hsqrt_lt2 : Real.sqrt 2 < 2 := by
-    rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2)]
-    exact Real.sqrt_lt_sqrt (by norm_num) (by norm_num)
-  have hα_lt_sqrt : α < Real.sqrt 2 := by dsimp only [α]; linarith
-  have hα_lt2 : α < 2 := hα_lt_sqrt.trans hsqrt_lt2
-  have hα_sq_lt2 : α ^ 2 < 2 := by rw [← hsq2]; exact sq_lt_sq' (by linarith) hα_lt_sqrt
-  let δ : ℝ := min ((2 - α) / 4) ((2 - α ^ 2) / (4 * α))
-  have hδ : 0 < δ := lt_min (by linarith) (div_pos (by linarith) (by linarith))
-  have hδ1 : δ ≤ (2 - α) / 4 := min_le_left _ _
-  have h2αδ : 2 * α * δ ≤ (2 - α ^ 2) / 2 := by
-    have h := (le_div_iff₀ (by linarith : 0 < 4 * α)).mp (min_le_right _ _ : δ ≤ _)
+  rcases le_or_gt α 0 with hα0 | hα0
+  · refine ⟨(1 - α) / 2, by linarith, by linarith, ?_⟩
+    rw [show α + 2 * ((1 - α) / 2) = 1 by ring, mul_one]
     linarith
-  have hexp : α * (α + 2 * δ) = α ^ 2 + 2 * α * δ := by ring
-  exact ⟨δ, hδ, by linarith, by linarith⟩
+  · have hsq2 : Real.sqrt 2 ^ 2 = 2 := Real.sq_sqrt (by norm_num)
+    have hsqrt_lt2 : Real.sqrt 2 < 2 := by
+      rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2)]
+      exact Real.sqrt_lt_sqrt (by norm_num) (by norm_num)
+    have hα_lt_sqrt : α < Real.sqrt 2 := by dsimp only [α]; linarith
+    have hα_lt2 : α < 2 := hα_lt_sqrt.trans hsqrt_lt2
+    have hα_sq_lt2 : α ^ 2 < 2 := by rw [← hsq2]; exact sq_lt_sq' (by linarith) hα_lt_sqrt
+    let δ : ℝ := min ((2 - α) / 4) ((2 - α ^ 2) / (4 * α))
+    have hδ : 0 < δ := lt_min (by linarith) (div_pos (by linarith) (by linarith))
+    have hδ1 : δ ≤ (2 - α) / 4 := min_le_left _ _
+    have h2αδ : 2 * α * δ ≤ (2 - α ^ 2) / 2 := by
+      have h := (le_div_iff₀ (by linarith : 0 < 4 * α)).mp (min_le_right _ _ : δ ≤ _)
+      linarith
+    have hexp : α * (α + 2 * δ) = α ^ 2 + 2 * α * δ := by ring
+    exact ⟨δ, hδ, by linarith, by linarith⟩
 
 /-- Polylogarithmic space `(⌊log₂ n⌋ + 1) ^ d` lies inside `⌊n ^ δ⌋₊` space for every `δ > 0`. -/
 theorem TISP_polylog_subset_rpow {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ}
@@ -639,14 +648,6 @@ theorem TISP_polylog_subset_rpow {α : Type} {enc : α ↪ List Bool} {t : ℕ �
     have hpow := Nat.pow_le_pow_left (by omega : Nat.log2 n + 1 ≤ Nat.log2 N₀ + 1) d
     dsimp only [C]; omega
 
-/-- For `α ≤ 0`, `NTIME encBits id ⊄ TISP encBits (fun n => ⌊(n : ℝ) ^ α⌋₊) s`. -/
-private lemma NTIME_id_not_subset_TISP_rpow_of_nonpos {α : ℝ} (hα : α ≤ 0) (s : ℕ → ℕ) :
-    ¬ NTIME encBits id ⊆ TISP encBits (fun n => ⌊(n : ℝ) ^ α⌋₊) s := fun hN =>
-  NTIME_id_not_subset_TISP_of_mul_add_lt (p := 0) (r := 0) (q := 1) (C := 1)
-    (fun _ => by simp) (fun _ => by simp) (by decide) (by decide) (by decide)
-    ((hN.trans (TISP_subset_DTIME.trans (DTIME_mono (floor_rpow_le_one_of_nonpos hα)))).trans
-      DTIME_subset_TISP)
-
 /-- Real exponents of the region reduce to rational ones: time `n ^ α` with space `n ^ β` lies
 within bounds `t`, `s` whose exponents `p / q`, `r / q` are rationals of the same region. -/
 theorem exists_nat_bounds_of_rpow {α β : ℝ} (hβ : 0 ≤ β) (hlin : α + 2 * β < 2)
@@ -660,59 +661,65 @@ theorem exists_nat_bounds_of_rpow {α β : ℝ} (hβ : 0 ≤ β) (hlin : α + 2 
       by decide, by decide, fun _ => ?_⟩
     exact (TISP_subset_DTIME.trans (DTIME_mono (floor_rpow_le_one_of_nonpos hα))).trans
       DTIME_subset_TISP
-  · obtain ⟨p, r, q, hq, hp, hr, hlin', hquad'⟩ := exists_rat_of_mul_add_lt_two hα hβ hlin hquad
+  · obtain ⟨p, r, q, hq, hp, hr, hlin', hquad'⟩ := exists_rat_of_mul_add_lt_two hα.le hβ hlin hquad
     exact ⟨fun n => ⌊(n : ℝ) ^ α⌋₊, fun n => ⌊(n : ℝ) ^ β⌋₊, p, r, q,
-      fun m => (floor_rpow_pow_le_succ_pow hα.le hp m).trans_eq (Nat.one_mul _).symm,
-      fun m => (floor_rpow_pow_le_succ_pow hβ hr m).trans_eq (Nat.one_mul _).symm,
+      fun m => (floor_rpow_pow_le_succ_pow hp m).trans_eq (Nat.one_mul _).symm,
+      fun m => (floor_rpow_pow_le_succ_pow hr m).trans_eq (Nat.one_mul _).symm,
       hq, hlin', hquad', fun _ => subset_rfl⟩
 
-/-- **Real-exponent `MultiTapeTM` time–space lower bound for `NTIME(n)`:** for `0 ≤ β`,
+/-- **Real-exponent sequential `MultiTapeTM` time–space lower bound for `NTIME(n)`:** for `0 ≤ β`,
 `α + 2 * β < 2`, and `α * (α + 2 * β) < 2`,
 `NTIME encBits id ⊄ TISP encBits (⌊n ^ α⌋₊) (⌊n ^ β⌋₊)` on sequential single-head read-only binary
-multi-tape Turing machines (see module doc for the `MultiTapeTM` vs. random-access
-caveat). -/
+multi-tape Turing machines (not the random-access TM model, which remains open in #2896; on
+sequential multi-tape TMs, Cobham's crossing-sequence argument already yields `T · S = Ω(n²)` even
+for `DTIME(n)`). -/
 theorem NTIME_id_not_subset_TISP_rpow {α β : ℝ} (hβ : 0 ≤ β)
     (hlin : α + 2 * β < 2) (hquad : α * (α + 2 * β) < 2) :
     ¬ NTIME encBits id ⊆
       TISP encBits (fun n => ⌊(n : ℝ) ^ α⌋₊) (fun n => ⌊(n : ℝ) ^ β⌋₊) := by
-  obtain ⟨t, s, p, r, q, ht, hs, hq, hlin', hquad', hsub⟩ :=
+  obtain ⟨t, s, p, r, q, ht, hs, _, hlin', hquad', hsub⟩ :=
     exists_nat_bounds_of_rpow hβ hlin hquad
-  exact fun hN => NTIME_id_not_subset_TISP_of_mul_add_lt ht hs hq hlin' hquad' (hN.trans (hsub _))
+  exact fun hN => NTIME_id_not_subset_TISP_of_mul_add_lt ht hs hlin' hquad' (hN.trans (hsub _))
 
-/-- **`MultiTapeTM` specialization of the Arora–Barak §5.4 / Fortnow (2000) lower bound:**
-`NTIME(n) ⊄ TISP(n^{1.2}, n^{0.2})` on sequential single-head read-only binary multi-tape Turing
-machines (after [AroraBarak09], §5.4; [Fortnow2000], which work on random-access machines; see
-module doc for the sequential `MultiTapeTM` vs. random-access caveat). -/
-theorem NTIME_id_not_subset_TISP_six_fifths :
+/-- Intermediate sequential `MultiTapeTM` step, not the random-access TM lower bound of
+[AroraBarak09] §5.4 / [Fortnow2000] (which remains open in #2896). Because `Cslib.Complexity.TISP`
+models sequential single-head read-only binary multi-tape Turing machines, Cobham's
+crossing-sequence argument already gives `T · S = Ω(n²)` even for `DTIME(n) ⊆ NTIME(n)`, strictly
+subsuming `n^{6/5} · n^{1/5} = n^{7/5}`. Instantiates the alternation-trading bound
+`NTIME_id_not_subset_TISP_rpow` at `(6/5, 1/5)` on sequential `MultiTapeTM` (after [AroraBarak09],
+§5.4; [Fortnow2000]). -/
+theorem NTIME_id_not_subset_TISP_sequentialMultiTape_six_fifths :
     ¬ NTIME encBits id ⊆
       TISP encBits (fun n => ⌊(n : ℝ) ^ (6 / 5 : ℝ)⌋₊) (fun n => ⌊(n : ℝ) ^ (1 / 5 : ℝ)⌋₊) :=
   NTIME_id_not_subset_TISP_rpow (by norm_num) (by norm_num) (by norm_num)
 
-/-- **`MultiTapeTM` specialization of the Lipton–Viglas (1999) lower bound (polynomial space):**
-for every `ε > 0`, some `δ > 0` satisfies `NTIME(n) ⊄ TISP(n^{√2 - ε}, n^δ)` on sequential
-single-head read-only binary multi-tape Turing machines (after [LiptonViglas1999], which works on
-random-access machines; see module doc for the sequential `MultiTapeTM` vs. random-access
-caveat). -/
-theorem NTIME_id_not_subset_TISP_sqrt_two_sub {ε : ℝ} (hε : 0 < ε) :
+/-- Intermediate sequential `MultiTapeTM` step, not the random-access TM lower bound of
+[LiptonViglas1999] (which remains open in #2896). Because `Cslib.Complexity.TISP` models
+sequential single-head read-only binary multi-tape Turing machines, Cobham's crossing-sequence
+argument already gives `T · S = Ω(n²)` even for `DTIME(n) ⊆ NTIME(n)`, strictly subsuming
+`n^{√2 - ε} · n^δ`. Instantiates the alternation-trading bound `NTIME_id_not_subset_TISP_rpow` in
+the sequential `MultiTapeTM` model (polynomial space, after [LiptonViglas1999]): for every `ε > 0`,
+some `δ > 0` satisfies `NTIME(n) ⊄ TISP(n^{√2 - ε}, n^δ)`. -/
+theorem NTIME_id_not_subset_TISP_sequentialMultiTape_sqrt_two_sub {ε : ℝ} (hε : 0 < ε) :
     ∃ δ : ℝ, 0 < δ ∧
       ¬ NTIME encBits id ⊆
         TISP encBits (fun n => ⌊(n : ℝ) ^ (Real.sqrt 2 - ε)⌋₊) (fun n => ⌊(n : ℝ) ^ δ⌋₊) := by
-  by_cases hα : Real.sqrt 2 - ε ≤ 0
-  · exact ⟨1 / 4, by norm_num, NTIME_id_not_subset_TISP_rpow_of_nonpos hα _⟩
-  · push Not at hα
-    obtain ⟨δ, hδ, hlin, hquad⟩ := exists_delta_sqrt_two_sub hε hα
-    exact ⟨δ, hδ, NTIME_id_not_subset_TISP_rpow hδ.le hlin hquad⟩
+  obtain ⟨δ, hδ, hlin, hquad⟩ := exists_delta_sqrt_two_sub hε
+  exact ⟨δ, hδ, NTIME_id_not_subset_TISP_rpow hδ.le hlin hquad⟩
 
-/-- **`MultiTapeTM` specialization of the Lipton–Viglas (1999) lower bound (polylogarithmic
-space):** for every `ε > 0` and `d : ℕ`, `NTIME(n) ⊄ TISP(n^{√2 - ε}, (⌊log₂ n⌋ + 1) ^ d)` on
-sequential single-head read-only binary multi-tape Turing machines (after [LiptonViglas1999],
-which works on random-access machines; see module doc for the sequential `MultiTapeTM`
-vs. random-access caveat). -/
-theorem NTIME_id_not_subset_TISP_sqrt_two_sub_polylog {ε : ℝ} (hε : 0 < ε) (d : ℕ) :
+/-- Intermediate sequential `MultiTapeTM` step, not the random-access TM lower bound of
+[LiptonViglas1999] (which remains open in #2896). Because `Cslib.Complexity.TISP` models
+sequential single-head read-only binary multi-tape Turing machines, Cobham's crossing-sequence
+argument already gives `T · S = Ω(n²)` even for `DTIME(n) ⊆ NTIME(n)`. Instantiates
+`NTIME_id_not_subset_TISP_sequentialMultiTape_sqrt_two_sub` for polylogarithmic space (after
+[LiptonViglas1999]): for every `ε > 0` and `d : ℕ`,
+`NTIME(n) ⊄ TISP(n^{√2 - ε}, (⌊log₂ n⌋ + 1) ^ d)`. -/
+theorem NTIME_id_not_subset_TISP_sequentialMultiTape_sqrt_two_sub_polylog {ε : ℝ} (hε : 0 < ε)
+    (d : ℕ) :
     ¬ NTIME encBits id ⊆
       TISP encBits (fun n => ⌊(n : ℝ) ^ (Real.sqrt 2 - ε)⌋₊)
         (fun n => (Nat.log2 n + 1) ^ d) := by
-  obtain ⟨δ, hδ, hnot⟩ := NTIME_id_not_subset_TISP_sqrt_two_sub hε
+  obtain ⟨δ, hδ, hnot⟩ := NTIME_id_not_subset_TISP_sequentialMultiTape_sqrt_two_sub hε
   exact fun hN => hnot (hN.trans (TISP_polylog_subset_rpow hδ d))
 
 end Cslib.Complexity

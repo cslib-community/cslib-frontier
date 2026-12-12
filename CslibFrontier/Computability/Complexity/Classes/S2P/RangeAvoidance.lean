@@ -11,10 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Complexity.Classes.S2P.Histree
 
-import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Fintype.Card
 import Mathlib.Data.List.GetD
 
 /-!
@@ -1141,8 +1138,6 @@ theorem computableInPolyTime_avoidSelectBits {γ π : Type} {encIn : γ ↪ List
       (encProd encP encBits) encBits) :
     ComputableInPolyTime (fun a => avoidSelectBits (C (par a)) (N a) (wY a) (wN a))
       encIn encBits := by
-  have _ : ComputableInPolyTime (fun a => descBitLen (N a) (4 * N a)) encIn encUnary := by
-    polytime [descBitLen]
   have hres1 : ComputableInPolyTime
       (fun p : (π × ℕ) × (List Bool × (List Bool × (List Bool × HistreeDesc))) =>
         res1 (C p.1.1) p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
@@ -1231,7 +1226,7 @@ theorem rangeAvoidance_sv_FS2P :
     exact computableInPolyTime_avoidSelectBits hpar hN (by fun_prop) (by fun_prop) hC
   have hlen_poly : ComputableInPolyTime
       (fun code : CircuitCode => avoidWitnessLen (code.2.length / 2)) encCode encUnary := by
-    unfold avoidWitnessLen descBitLen
+    unfold avoidWitnessLen
     fun_prop
   obtain ⟨p, hp⟩ := hlen_poly.polyBounded.exists_polynomial
   refine ⟨hcomp, p, fun {N} hN c => ?_⟩

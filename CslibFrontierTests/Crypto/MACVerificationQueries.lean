@@ -30,8 +30,9 @@ Exercises the finite (`Cslib.Crypto.vqForgeExperiment`) and computational
 Theorem 6.1, and Exercise 6.2 APIs through ordinary public imports (no `import all`):
 * **`Q_v = 0` boundary** in both `vqForgeExperiment` and `sufCmaVqGame`.
 * **Replayed signed pair `(m, t) ∈ log`** answering `[true]` without latching `won = true`.
-* **Randomized multi-tag MAC witness (`not_sufCmaVq_twoTagMAC`)** separating SUF-CMA-vq from
-  EUF-CMA-vq and exercising `vqToSufForger` at `Q_v = 1`.
+* **Randomized multi-tag MAC witness (`not_sufCmaVq_twoTagMAC`)** showing `twoTagMAC` breaks
+  `SUFCMAVq` (while also losing `eufCmaVqGame` on fresh unqueried 1-bit tags) and exercising
+  `vqToSufForger` at `Q_v = 1`.
 * **Malformed wrong-length queries** rejected locally with `0` PRF queries.
 * **Key-indexed freshness and multi-key word reductions** (`replayAtKey`, 3-slot dyadic padding,
   weighted setup cost bound, `wordReplayAtKey`, `oneKeyWordSetup`, and `chooseWordCount`).
@@ -198,6 +199,41 @@ theorem not_sufCmaVq_twoTagMAC : ¬ twoTagMAC.SUFCMAVq := by
     PMF.pure_apply, ite_true, ENNReal.toNNReal_one] at hneg
   exact not_negligible_const one_ne_zero hneg
 
+private def freshOneBitVqForger : VqForger :=
+  fun n _ => do
+    let _ ← List.take 0 <$> ProbOracleComp.query
+      (true, encProd encBits encBits (List.replicate n false, [true]))
+    return ()
+
+private theorem isOraclePPT_freshOneBitVqForger :
+    IsOraclePPT (encFinEnum Unit) freshOneBitVqForger := by
+  have hvq : IsOraclePPTOn (encProd encUnary encBits) (encFinEnum Unit)
+      (fun p : ℕ × List Bool => do
+        let _ ← List.take 0 <$> ProbOracleComp.query
+          (true, encProd encBits encBits (List.replicate p.1 false, [true]))
+        pure ()) := by
+    ppt
+  unfold freshOneBitVqForger
+  exact hvq.isOraclePPT
+
+/-- Because `twoTagMAC.verify` ignores message and key, `twoTagMAC` also fails fresh-message
+`eufCmaVqGame` security with advantage `1`. -/
+example :
+    ¬ Game.Indistinguishable (fun adversary n => (twoTagMAC.eufCmaVqGame adversary n).eval)
+        (fun _ _ => PMF.pure false) (IsOraclePPT (encFinEnum Unit)) := by
+  intro hsec
+  have hneg := hsec freshOneBitVqForger isOraclePPT_freshOneBitVqForger
+  have heval (n : ℕ) : (twoTagMAC.eufCmaVqGame freshOneBitVqForger n).eval = PMF.pure true := by
+    simp only [MACScheme.eufCmaVqGame, vqForgeExperimentWithFreshness,
+      ProbOracleComp.eval_runState, VqForger.toTyped, freshOneBitVqForger, twoTagMAC, pmf_norm]
+    simp [ProbOracleComp.interpret_query, vqOracleWithFreshness, freshMessage, encProd_apply,
+      encBits_apply, runWith_norm, pmf_norm]
+  have hadv (n : ℕ) :
+      Game.advantage (twoTagMAC.eufCmaVqGame freshOneBitVqForger n).eval (PMF.pure false) = 1 := by
+    simp [heval n, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply]
+  simp only [hadv] at hneg
+  exact not_negligible_const one_ne_zero hneg
+
 private theorem isWordVerificationQueryBounded_flipSignedTagVqForger (n : ℕ) :
     IsWordVerificationQueryBounded (flipSignedTagVqForger n []) 1 := by
   unfold flipSignedTagVqForger
@@ -327,7 +363,69 @@ example :
   · rw [show chooseReplay coin = ⟨1, replayAtKey 1⟩ by simp [chooseReplay, h]]
     exact replayAtKey_weightedBudget (1 : Fin 2)
 
-private def wordReplayAtKey (slot : Fin 2) : WordOracleComp Bool Unit := do
+example :
+    (multiKeyVqForgeExperimentWithSetup (pure ()) (fun _ _ : Unit => pure true)
+      (fun _ _ tag => tag) (chooseReplay <$> ProbComp.unifFin 1)).eval true = (2 : ℝ≥0∞)⁻¹ := by
+  have h0 : (multiKeyVqForgeExperiment (pure ()) (fun _ _ : Unit => pure true)
+      (fun _ _ tag => tag) (replayAtKey (0 : Fin 1))).eval true = 0 := by
+    simp only [multiKeyVqForgeExperiment, vqForgeExperimentWithFreshness, pmf_norm,
+      ProbOracleComp.eval_runState]
+    simp [OracleComp.replicateFin_eq_pi, replayAtKey, vqOracleWithFreshness, Signer.ofSign,
+      freshPair, runWith_norm, pmf_norm]
+  have h1 : (multiKeyVqForgeExperiment (pure ()) (fun _ _ : Unit => pure true)
+      (fun _ _ tag => tag) (replayAtKey (1 : Fin 2))).eval true = 1 := by
+    simp only [multiKeyVqForgeExperiment, vqForgeExperimentWithFreshness, pmf_norm,
+      ProbOracleComp.eval_runState]
+    simp [OracleComp.replicateFin_eq_pi, replayAtKey, vqOracleWithFreshness, Signer.ofSign,
+      freshPair, runWith_norm, pmf_norm]
+  simp only [multiKeyVqForgeExperimentWithSetup, pmf_norm, PMF.bind_apply,
+    tsum_fintype, Fin.sum_univ_two, chooseReplay]
+  simp [h0, h1]
+
+example :
+    (vqForgeExperiment (((), ·) <$> (pure () : ProbComp Unit))
+      (Signer.ofSign fun _ _ : Unit => pure true) (fun () _ _ tag => tag)
+      (fun () => multiKeyVqToSingleForgerWithSetup (pure ()) (fun _ _ : Unit => pure true)
+        (fun _ _ tag => tag)
+        (pure ⟨0, do
+          let _ ← ProbOracleComp.query (.inr (((0 : Fin 1), ()), true))
+          return ()⟩))).eval =
+      PMF.pure true := by
+  have h1 : PMF.uniformOfFintype (Fin 1) = PMF.pure 0 := by
+    ext x
+    rw [Fin.eq_zero x]
+    simp [PMF.uniformOfFintype_apply]
+  simp only [multiKeyVqToSingleForgerWithSetup, multiKeyVqToSingleForger, firstWinSlotForger,
+    vqForgeExperimentWithFreshness, pmf_norm, ProbOracleComp.eval_runState,
+    ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_map,
+    OracleComp.interpret_bind, OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure]
+  simp [h1, StateT.run, OracleComp.replicateFin_eq_pi, vqOracleWithFreshness, freshPair,
+    runWith_norm, pmf_norm]
+
+example :
+    (vqForgeExperiment (((), ·) <$> (pure () : ProbComp Unit))
+      (Signer.ofSign fun _ _ : Unit => pure true) (fun () _ _ tag => tag)
+      (fun () => multiKeyVqToSingleDyadicForger (pure ()) (fun _ _ : Unit => pure true)
+        (fun _ _ tag => tag)
+        (do let _ ← ProbOracleComp.query (.inr (((0 : Fin 1), ()), true)); return ()))).eval true =
+      (2 : ℝ≥0∞)⁻¹ := by
+  simp only [multiKeyVqToSingleDyadicForger, firstWinSlotForger, vqForgeExperimentWithFreshness,
+    pmf_norm, ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind,
+    ProbComp.eval_sampleDyadicIndex]
+  have hds : Probability.dyadicSize 0 = 2 := by decide
+  rw [PMF.bind_apply, tsum_fintype,
+    Finset.sum_eq_single (⟨0, by omega⟩ : Fin (Probability.dyadicSize 0))]
+  · simp only [PMF.uniformOfFintype_apply, hds, OracleComp.interpret_bind,
+      OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure]
+    simp [StateT.run, OracleComp.replicateFin_eq_pi, vqOracleWithFreshness,
+      freshPair, runWith_norm, pmf_norm]
+  · intro a _ ha
+    have hge : ¬ (a.val < 0 + 1) := fun hlt => ha (Fin.ext (Nat.lt_one_iff.mp hlt))
+    simp [hge, runWith_norm, pmf_norm]
+  · intro h
+    exact False.elim (h (Finset.mem_univ _))
+
+private def wordReplayAtKey (slot : Fin 2) : FunctionOracleComp Bool Unit := do
   let missing ← ProbOracleComp.query
     (true, encProd encUnary encBits (2, encProd encBits encBits ([], [])))
   let wrongLength ← ProbOracleComp.query

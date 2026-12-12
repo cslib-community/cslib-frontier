@@ -772,7 +772,8 @@ private theorem isRealRooted_and_interlaces_of_sign_alternation {P q : Polynomia
           _ = -(P.eval (pts j.castSucc) * P.eval (pts j.succ)) := by rw [hsq, one_mul]
       rw [hsimp] at hmul
       linarith
-    exact Polynomial.exists_root_Ioo_of_mul_neg (hpts_strict Fin.castSucc_lt_succ) hprod_neg
+    exact Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg
+      (hpts_strict Fin.castSucc_lt_succ) hprod_neg
   choose ξ hξ_mem hξ_zero using hex_root
   have hξ_strict : StrictMono ξ := fun i j hij =>
     (hξ_mem i).right.trans
@@ -1867,37 +1868,23 @@ theorem IsInterlacingFamily.exists_leaf_orderedRoot_le_and_ge {m n : ℕ} {S : F
 theorem IsInterlacingFamily.exists_leaf_maxRoot_le_and_minRoot_ge {m n : ℕ} {S : Fin m → Type*}
     [∀ j, Fintype (S j)]
     {w : (j : Fin m) → S j → ℝ} {f : ((j : Fin m) → S j) → Polynomial ℝ}
-    (hfam : IsInterlacingFamily S w f n) :
+    (hfam : IsInterlacingFamily S w f n) (hn : 1 ≤ n) :
     (∃ σ, maxRoot (f σ) ≤ maxRoot (expectedPoly S w f)) ∧
     (∃ σ, minRoot (expectedPoly S w f) ≤ minRoot (f σ)) := by
   obtain ⟨hexp_real, hexp_deg⟩ := hfam.expectedPoly_isRealRooted
-  rcases eq_or_ne n 0 with rfl | hn0
-  · have hne : ∀ j : Fin m, Nonempty (S j) := fun j => by
-      by_contra h
-      rw [not_nonempty_iff] at h
-      have hsum := hfam.right.left j
-      simp at hsum
-    let σ₀ : (j : Fin m) → S j := fun j => Classical.choice (hne j)
-    have hf1 : f σ₀ = 1 :=
-      Polynomial.eq_one_of_monic_natDegree_zero (hfam.right.right.left σ₀).left.left
-        (hfam.right.right.left σ₀).right
-    have hexp1 : expectedPoly S w f = 1 :=
-      Polynomial.eq_one_of_monic_natDegree_zero hexp_real.left hexp_deg
-    exact ⟨⟨σ₀, by rw [hf1, hexp1]⟩, ⟨σ₀, by rw [hf1, hexp1]⟩⟩
-  · have hn : 1 ≤ n := Nat.pos_of_ne_zero hn0
-    obtain ⟨_, _, hexp_min, hexp_max⟩ := mem_roots_minRoot_and_maxRoot hexp_real (by omega)
-    constructor
-    · obtain ⟨σ, hσ⟩ := (hfam.exists_leaf_orderedRoot_le_and_ge (k := n - 1) (by omega)).left
-      obtain ⟨hσ_real, hσ_deg⟩ := hfam.right.right.left σ
-      obtain ⟨_, _, _, hσ_max⟩ := mem_roots_minRoot_and_maxRoot hσ_real (by omega)
-      refine ⟨σ, ?_⟩
-      rw [hσ_max, hexp_max, hσ_deg, hexp_deg]
-      exact hσ
-    · obtain ⟨σ, hσ⟩ := (hfam.exists_leaf_orderedRoot_le_and_ge (k := 0) (by omega)).right
-      obtain ⟨hσ_real, hσ_deg⟩ := hfam.right.right.left σ
-      obtain ⟨_, _, hσ_min, _⟩ := mem_roots_minRoot_and_maxRoot hσ_real (by omega)
-      refine ⟨σ, ?_⟩
-      rw [hσ_min, hexp_min]
-      exact hσ
+  obtain ⟨_, _, hexp_min, hexp_max⟩ := mem_roots_minRoot_and_maxRoot hexp_real (by omega)
+  constructor
+  · obtain ⟨σ, hσ⟩ := (hfam.exists_leaf_orderedRoot_le_and_ge (k := n - 1) (by omega)).left
+    obtain ⟨hσ_real, hσ_deg⟩ := hfam.right.right.left σ
+    obtain ⟨_, _, _, hσ_max⟩ := mem_roots_minRoot_and_maxRoot hσ_real (by omega)
+    refine ⟨σ, ?_⟩
+    rw [hσ_max, hexp_max, hσ_deg, hexp_deg]
+    exact hσ
+  · obtain ⟨σ, hσ⟩ := (hfam.exists_leaf_orderedRoot_le_and_ge (k := 0) (by omega)).right
+    obtain ⟨hσ_real, hσ_deg⟩ := hfam.right.right.left σ
+    obtain ⟨_, _, hσ_min, _⟩ := mem_roots_minRoot_and_maxRoot hσ_real (by omega)
+    refine ⟨σ, ?_⟩
+    rw [hσ_min, hexp_min]
+    exact hσ
 
 end Cslib.InterlacingFamilies

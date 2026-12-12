@@ -14,34 +14,50 @@ public import CslibFrontier.Crypto.Primitives.ByteString
 # Falcon v1.2 encoded verification frontend
 
 This module formalizes the byte-level frontend used by the NIST API of the NIST-selected Falcon
-Round 3 submission, version 1.2 ([Falcon2020], Sections 3.7, 3.10 and 3.11). It parses the
+Round 3 submission, version 1.2 ([Falcon2020], Sections 3.7, 3.10 and 3.11). It decodes the
+public key from its `0000nnnn` header and big-endian 14-bit `modq_decode` payload; parses the
 two-byte big-endian signature length, 40-byte salt, message and nonce-less signature; decodes the
 canonical compressed second signature polynomial; maps a supplied SHAKE-256 output prefix to a
 ring point by Algorithm 3's big-endian rejection rule; and then calls the algebraic verifier in
 `Cslib.Crypto.Falcon.verify`.
 
 The pinned dependencies do not contain a SHAKE-256 implementation. Accordingly,
-`verifyNistWithXof` takes a function supplying an output prefix and passes it exactly the parsed
-`salt ++ message`. This exposes the interoperability boundary but does not implement or assume
-the cryptographic properties of SHAKE-256. The module is sourced to Falcon v1.2 and does not
-claim agreement with the still-developing FN-DSA / FIPS 206 standard.
+`verifyNistWithXof` and `verifyNistWithEncodedKey` take a function supplying an output prefix and
+pass it exactly the parsed `salt ++ message`. This exposes the interoperability boundary but does
+not implement or assume the cryptographic properties of SHAKE-256. The module is sourced to Falcon
+v1.2 and does not claim agreement with the still-developing FN-DSA / FIPS 206 standard.
 
 ## Main definitions
 
 * `Cslib.Crypto.Falcon.ByteString`: bytes represented as values in `Fin 256`.
+* `Cslib.Crypto.Falcon.decodeModqCoefficients`, `Cslib.Crypto.Falcon.decodePublicKey`: canonical
+  public-key decoding matching Section 3.11.4 and `codec.c::modq_decode`.
 * `Cslib.Crypto.Falcon.decompressCoefficients`, `Cslib.Crypto.Falcon.decompress`: canonical
   compressed-polynomial decoding for the variable-length NIST signature.
 * `Cslib.Crypto.Falcon.NistSignedMessage`,
   `Cslib.Crypto.Falcon.parseNistSignedMessage`: the NIST signed-message layout and parser.
 * `Cslib.Crypto.Falcon.hashToPointCoefficients`,
   `Cslib.Crypto.Falcon.hashToPointPrefix`: Algorithm 3 applied to a finite XOF output prefix.
-* `Cslib.Crypto.Falcon.verifyNistWithXof`: the encoded frontend connected to the algebraic
-  verifier.
+* `Cslib.Crypto.Falcon.verifyNistWithXof`, `Cslib.Crypto.Falcon.verifyNistWithEncodedKey`: the
+  encoded frontend connected to the algebraic verifier, with polynomial or encoded public key.
+
+## Main results
+
+* `Cslib.Crypto.Falcon.decodeModqCoefficients_spec`: valid payloads have exact length `⌈14n / 8⌉`
+  and yield `n` coefficients strictly below `12289`.
+* `Cslib.Crypto.Falcon.decodeModqCoefficients_injective`: canonicality of `modq_decode`.
+* `Cslib.Crypto.Falcon.decodePublicKey_spec`: valid public keys enforce `P.q = 12289`, exact
+  length `1 + ⌈14n / 8⌉`, header `0000nnnn` matching `P.n = 2^nnnn`, and exact coefficient values.
+* `Cslib.Crypto.Falcon.decodePublicKey_injective`: canonicality of Falcon v1.2 public keys.
 
 ## References
 
 * [Falcon team, *Falcon: Fast-Fourier Lattice-Based Compact Signatures over NTRU*, Round 3
-  submission, version 1.2][Falcon2020], Algorithms 3, 16 and 18 and Section 3.11.6.
+  submission, version 1.2][Falcon2020], Algorithms 3, 16 and 18 and Sections 3.11.1, 3.11.4 and
+  3.11.6.
+* Pinned [Falcon2020] archive,
+  `Reference_Implementation/falcon512/falcon512int/codec.c::modq_decode` (lines 76--113) and
+  `Reference_Implementation/falcon512/falcon512int/nist.c::crypto_sign_open` (lines 211--220).
 -/
 
 public section
@@ -198,5 +214,291 @@ implementation is a separate obligation. -/
       match hashToPointPrefix P (xof signed.hashInput) with
       | none => false
       | some c => verify P h c signed.second
+
+/-- Decode `n` unsigned big-endian 14-bit coefficients below `q = 12289` from a byte string.
+
+This is [Falcon2020], Section 3.11.4 and `codec.c::modq_decode` (lines 76--113), specialized to
+the exact payload length `⌈14n / 8⌉` required by `nist.c::crypto_sign_open` (lines 217--220). Each
+consecutive 14-bit MSB-first chunk must be strictly below `12289`, and any unused trailing bits in
+the final byte must be zero. -/
+@[expose] def decodeModqCoefficients (n : ℕ) (encoded : ByteString) : Option (List ℕ) :=
+  if encoded.length = (14 * n + 7) / 8 then
+    let rec decodeChunks : ℕ → List Bool → Option (List ℕ × List Bool)
+      | 0, bits => some ([], bits)
+      | count + 1, bits =>
+          let chunk := bits.take 14
+          if chunk.length = 14 then
+            let coeff := Cslib.BitString.binaryValue chunk
+            if coeff < 12289 then
+              match decodeChunks count (bits.drop 14) with
+              | none => none
+              | some (coeffs, tail) => some (coeff :: coeffs, tail)
+            else
+              none
+          else
+            none
+    match decodeChunks n (bytesToBitsBE encoded) with
+    | none => none
+    | some (coeffs, unused) =>
+        if unused.all (fun b => !b) then some coeffs else none
+  else
+    none
+
+attribute [nolint docBlame] decodeModqCoefficients.decodeChunks
+
+/-- Decode a Falcon v1.2 public key from its NIST byte representation ([Falcon2020],
+Section 3.11.4 and `nist.c::crypto_sign_open`, lines 211--220).
+
+Requires modulus `P.q = 12289`, header byte `0000nnnn` with `1 ≤ nnnn ≤ 10` and `P.n = 2 ^ nnnn`,
+and payload decoding via `decodeModqCoefficients` (exact length `⌈14n / 8⌉`, every 14-bit
+coefficient below `12289`, and zero unused trailing bits). Returns the existing `Polynomial P`
+representation. -/
+@[expose] def decodePublicKey (P : VerificationParams)
+    (encoded : ByteString) : Option (Polynomial P) :=
+  if P.q = 12289 then
+    match encoded with
+    | [] => none
+    | header :: payload =>
+        if 1 ≤ header.val && header.val ≤ 10 && 2 ^ header.val = P.n then
+          match decodeModqCoefficients P.n payload with
+          | none => none
+          | some coeffs =>
+              some (Negacyclic.ofCoeffs fun i => (coeffs.getD i.val 0 : ZMod P.q))
+        else
+          none
+  else
+    none
+
+/-- Decode a Falcon v1.2 public key and run `verifyNistWithXof` unchanged on the resulting
+polynomial. Malformed public keys are rejected before invoking `verifyNistWithXof`. -/
+@[expose] def verifyNistWithEncodedKey (P : VerificationParams) (xof : ByteString → ByteString)
+    (publicKey signedMessage : ByteString) : Bool :=
+  match decodePublicKey P publicKey with
+  | none => false
+  | some h => verifyNistWithXof P xof h signedMessage
+
+private theorem decodeChunks_spec :
+    ∀ (count : ℕ) {bits : List Bool} {coeffs : List ℕ} {tail : List Bool},
+      decodeModqCoefficients.decodeChunks count bits = some (coeffs, tail) →
+      coeffs.length = count ∧
+        bits.length = 14 * count + tail.length ∧
+        ∀ c ∈ coeffs, c < 12289
+  | 0, bits, coeffs, tail, h => by
+      simp only [decodeModqCoefficients.decodeChunks, Option.some.injEq, Prod.mk.injEq] at h
+      rcases h with ⟨rfl, rfl⟩
+      simp
+  | count + 1, bits, coeffs, tail, h => by
+      unfold decodeModqCoefficients.decodeChunks at h
+      dsimp only at h
+      split_ifs at h with hlen hlt
+      · cases hrec : decodeModqCoefficients.decodeChunks count (bits.drop 14) with
+        | none => simp [hrec] at h
+        | some p =>
+            rcases p with ⟨restCoeffs, restTail⟩
+            simp only [hrec, Option.some.injEq, Prod.mk.injEq] at h
+            rcases h with ⟨rfl, rfl⟩
+            have ih := decodeChunks_spec count hrec
+            have h14 : 14 ≤ bits.length := by
+              rw [List.length_take] at hlen
+              omega
+            refine ⟨by simp [ih.1], ?_, ?_⟩
+            · have hdrop : (bits.drop 14).length = bits.length - 14 := List.length_drop
+              omega
+            · intro c hc
+              rcases List.mem_cons.mp hc with rfl | hmem
+              · exact hlt
+              · exact ih.2.2 c hmem
+
+private theorem decodeChunks_injective :
+    ∀ (count : ℕ) {bits₁ bits₂ : List Bool} {coeffs : List ℕ} {tail : List Bool},
+      decodeModqCoefficients.decodeChunks count bits₁ = some (coeffs, tail) →
+      decodeModqCoefficients.decodeChunks count bits₂ = some (coeffs, tail) →
+      bits₁ = bits₂
+  | 0, bits₁, bits₂, coeffs, tail, h₁, h₂ => by
+      simp only [decodeModqCoefficients.decodeChunks, Option.some.injEq, Prod.mk.injEq] at h₁ h₂
+      exact h₁.2.trans h₂.2.symm
+  | count + 1, bits₁, bits₂, coeffs, tail, h₁, h₂ => by
+      unfold decodeModqCoefficients.decodeChunks at h₁ h₂
+      dsimp only at h₁ h₂
+      split_ifs at h₁ with hlen₁ hlt₁
+      split_ifs at h₂ with hlen₂ hlt₂
+      cases hrec₁ : decodeModqCoefficients.decodeChunks count (bits₁.drop 14) with
+      | none => simp [hrec₁] at h₁
+      | some p₁ =>
+          rcases p₁ with ⟨cs₁, t₁⟩
+          simp only [hrec₁, Option.some.injEq, Prod.mk.injEq] at h₁
+          cases hrec₂ : decodeModqCoefficients.decodeChunks count (bits₂.drop 14) with
+          | none => simp [hrec₂] at h₂
+          | some p₂ =>
+              rcases p₂ with ⟨cs₂, t₂⟩
+              simp only [hrec₂, Option.some.injEq, Prod.mk.injEq] at h₂
+              have hcons : Cslib.BitString.binaryValue (bits₁.take 14) :: cs₁ =
+                  Cslib.BitString.binaryValue (bits₂.take 14) :: cs₂ :=
+                h₁.1.trans h₂.1.symm
+              rcases List.cons.inj hcons with ⟨hval, rfl⟩
+              have ht : t₁ = t₂ := h₁.2.trans h₂.2.symm
+              subst ht
+              have hchunk : bits₁.take 14 = bits₂.take 14 :=
+                Cslib.BitString.binaryValue_injective_of_length_eq (hlen₁.trans hlen₂.symm) hval
+              have hdrop : bits₁.drop 14 = bits₂.drop 14 :=
+                decodeChunks_injective count hrec₁ hrec₂
+              rw [← List.take_append_drop 14 bits₁, ← List.take_append_drop 14 bits₂,
+                hchunk, hdrop]
+
+private theorem eq_replicate_false_of_all_not {bits : List Bool}
+    (h : bits.all (fun b => !b) = true) : bits = List.replicate bits.length false := by
+  induction bits with
+  | nil => rfl
+  | cons b rest ih =>
+      simp only [List.all_cons, Bool.and_eq_true, Bool.not_eq_true'] at h
+      rcases h with ⟨rfl, hrest⟩
+      simpa only [List.length_cons, List.replicate_succ, List.cons.injEq, true_and] using ih hrest
+
+private theorem bytesToBitsBE_injective {X Y : ByteString}
+    (h : bytesToBitsBE X = bytesToBitsBE Y) : X = Y := by
+  have hl : X.length = Y.length := by
+    have hlen := congrArg List.length h
+    simp only [length_bytesToBitsBE] at hlen
+    omega
+  rcases lt_trichotomy X Y with hlt | rfl | hgt
+  · exact absurd (h ▸ (bytesToBitsBE_lt_iff_lt hl).mpr hlt) (lt_irrefl _)
+  · rfl
+  · exact absurd (h ▸ (bytesToBitsBE_lt_iff_lt hl.symm).mpr hgt) (lt_irrefl _)
+
+/-- A valid `modq_decode` payload has exact byte length `⌈14n / 8⌉` and yields `n` coefficients
+strictly below `12289`. -/
+theorem decodeModqCoefficients_spec {n : ℕ} {encoded : ByteString} {coeffs : List ℕ}
+    (h : decodeModqCoefficients n encoded = some coeffs) :
+    encoded.length = (14 * n + 7) / 8 ∧ coeffs.length = n ∧ ∀ c ∈ coeffs, c < 12289 := by
+  unfold decodeModqCoefficients at h
+  split_ifs at h with hlen
+  cases hdec : decodeModqCoefficients.decodeChunks n (bytesToBitsBE encoded) with
+  | none => simp [hdec] at h
+  | some p =>
+      rcases p with ⟨cs, unused⟩
+      simp only [hdec] at h
+      split_ifs at h with hall
+      simp only [Option.some.injEq] at h
+      subst h
+      have hspec := decodeChunks_spec n hdec
+      exact ⟨hlen, hspec.1, hspec.2.2⟩
+
+/-- **Canonicality of `modq_decode`.** Distinct valid byte payloads cannot decode to the same
+coefficient list, because every 14-bit chunk is fixed-width big-endian and all unused trailing
+bits are forced to zero. -/
+theorem decodeModqCoefficients_injective {n : ℕ} {bytes₁ bytes₂ : ByteString}
+    {coeffs : List ℕ}
+    (h₁ : decodeModqCoefficients n bytes₁ = some coeffs)
+    (h₂ : decodeModqCoefficients n bytes₂ = some coeffs) :
+    bytes₁ = bytes₂ := by
+  unfold decodeModqCoefficients at h₁ h₂
+  split_ifs at h₁ with hlen₁
+  split_ifs at h₂ with hlen₂
+  cases hdec₁ : decodeModqCoefficients.decodeChunks n (bytesToBitsBE bytes₁) with
+  | none => simp [hdec₁] at h₁
+  | some p₁ =>
+      rcases p₁ with ⟨cs₁, unused₁⟩
+      simp only [hdec₁] at h₁
+      split_ifs at h₁ with hall₁
+      simp only [Option.some.injEq] at h₁
+      subst h₁
+      cases hdec₂ : decodeModqCoefficients.decodeChunks n (bytesToBitsBE bytes₂) with
+      | none => simp [hdec₂] at h₂
+      | some p₂ =>
+          rcases p₂ with ⟨cs₂, unused₂⟩
+          simp only [hdec₂] at h₂
+          split_ifs at h₂ with hall₂
+          simp only [Option.some.injEq] at h₂
+          subst h₂
+          have hspec₁ := decodeChunks_spec n hdec₁
+          have hspec₂ := decodeChunks_spec n hdec₂
+          have hunusedLen : unused₁.length = unused₂.length := by
+            have hb₁ : (bytesToBitsBE bytes₁).length = 8 * bytes₁.length := length_bytesToBitsBE _
+            have hb₂ : (bytesToBitsBE bytes₂).length = 8 * bytes₂.length := length_bytesToBitsBE _
+            omega
+          have hunused : unused₁ = unused₂ := by
+            rw [eq_replicate_false_of_all_not hall₁, eq_replicate_false_of_all_not hall₂,
+              hunusedLen]
+          subst hunused
+          exact bytesToBitsBE_injective (decodeChunks_injective n hdec₁ hdec₂)
+
+/-- A valid encoded Falcon v1.2 public key requires `P.q = 12289`, has exact byte length
+`1 + ⌈14n / 8⌉`, starts with a header byte `ℓ ∈ [1, 10]` satisfying `2 ^ ℓ = P.n`, and decodes to
+`Polynomial P` with coefficient values matching `decodeModqCoefficients`. -/
+theorem decodePublicKey_spec {P : VerificationParams} {encoded : ByteString}
+    {h : Polynomial P} (hdec : decodePublicKey P encoded = some h) :
+    P.q = 12289 ∧
+      encoded.length = 1 + (14 * P.n + 7) / 8 ∧
+      ∃ (header : Cslib.Crypto.Byte) (payload : ByteString) (coeffs : List ℕ),
+        encoded = header :: payload ∧
+        1 ≤ header.val ∧ header.val ≤ 10 ∧ 2 ^ header.val = P.n ∧
+        decodeModqCoefficients P.n payload = some coeffs ∧
+        ∀ i : Fin P.n, (h.coeffs i).val = coeffs.getD i.val 0 := by
+  unfold decodePublicKey at hdec
+  split_ifs at hdec with hq
+  cases encoded with
+  | nil => simp at hdec
+  | cons header payload =>
+      dsimp only at hdec
+      split_ifs at hdec with hhdr
+      cases hmodq : decodeModqCoefficients P.n payload with
+      | none => simp [hmodq] at hdec
+      | some coeffs =>
+          simp only [hmodq, Option.some.injEq] at hdec
+          subst hdec
+          have hspec := decodeModqCoefficients_spec hmodq
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hhdr
+          refine ⟨hq, ?_, header, payload, coeffs, rfl, hhdr.1.1, hhdr.1.2, hhdr.2, hmodq, ?_⟩
+          · simp only [List.length_cons, hspec.1]
+            omega
+          · intro i
+            have hi : i.val < coeffs.length := by
+              rw [hspec.2.1]
+              exact i.isLt
+            have hlt : coeffs.getD i.val 0 < P.q := by
+              rw [hq, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
+              exact hspec.2.2 _ (List.getElem_mem hi)
+            change ((coeffs.getD i.val 0 : ZMod P.q)).val = coeffs.getD i.val 0
+            rw [ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
+
+/-- **Canonicality of Falcon v1.2 public keys.** Distinct valid public-key byte strings cannot
+decode to the same polynomial `h ∈ ℤ_q[x]/(x^n + 1)`. -/
+theorem decodePublicKey_injective {P : VerificationParams} {pk₁ pk₂ : ByteString}
+    {h : Polynomial P}
+    (h₁ : decodePublicKey P pk₁ = some h)
+    (h₂ : decodePublicKey P pk₂ = some h) :
+    pk₁ = pk₂ := by
+  rcases (decodePublicKey_spec h₁).2.2 with
+    ⟨hdr₁, pay₁, cs₁, rfl, _, _, hpow₁, hmodq₁, hcoeff₁⟩
+  rcases (decodePublicKey_spec h₂).2.2 with
+    ⟨hdr₂, pay₂, cs₂, rfl, _, _, hpow₂, hmodq₂, hcoeff₂⟩
+  have hhdr : hdr₁ = hdr₂ := by
+    apply Fin.ext
+    exact Nat.pow_right_injective (by decide : 1 < 2) (hpow₁.trans hpow₂.symm)
+  have hlen₁ : cs₁.length = P.n := (decodeModqCoefficients_spec hmodq₁).2.1
+  have hlen₂ : cs₂.length = P.n := (decodeModqCoefficients_spec hmodq₂).2.1
+  have hcs : cs₁ = cs₂ := by
+    apply List.ext_getElem (hlen₁.trans hlen₂.symm)
+    intro i hi₁ hi₂
+    have hi : i < P.n := hlen₁ ▸ hi₁
+    have hc₁ := hcoeff₁ ⟨i, hi⟩
+    have hc₂ := hcoeff₂ ⟨i, hi⟩
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₁, Option.getD_some] at hc₁
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₂, Option.getD_some] at hc₂
+    exact hc₁.symm.trans hc₂
+  subst hcs
+  rw [hhdr, decodeModqCoefficients_injective hmodq₁ hmodq₂]
+
+/-- Encoded-key verification accepts exactly when public-key decoding succeeds and
+`verifyNistWithXof` accepts for the decoded polynomial. -/
+theorem verifyNistWithEncodedKey_eq_true_iff (P : VerificationParams)
+    (xof : ByteString → ByteString) (publicKey signedMessage : ByteString) :
+    verifyNistWithEncodedKey P xof publicKey signedMessage = true ↔
+      ∃ h, decodePublicKey P publicKey = some h ∧
+        verifyNistWithXof P xof h signedMessage = true := by
+  unfold verifyNistWithEncodedKey
+  cases hdec : decodePublicKey P publicKey with
+  | none => simp
+  | some h => simp
 
 end Cslib.Crypto.Falcon

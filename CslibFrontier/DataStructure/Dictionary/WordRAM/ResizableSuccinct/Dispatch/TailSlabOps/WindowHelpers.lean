@@ -136,9 +136,9 @@ theorem writeCompItem_meta_frame {metaBase itemBase U V w N d q v : ℕ}
     compTDAt metaBase U w N mem' = compTDAt metaBase U w N mem ∧
     compDTAt metaBase U w N mem' = compDTAt metaBase U w N mem := by
   obtain ⟨hlq, hgq, htq, hdq⟩ := writeCompQuot_meta_frame (U := U) (V := V) (N := N) (q := q)
-    hw hitem (Nat.lt_succ_self d) mem
+    hw hitem mem
   obtain ⟨hlv, hgv, htv, hdv⟩ := writeCompVal_meta_frame (U := U) (V := V) (N := N) (v := v)
-    hw hitem (Nat.lt_succ_self d) (writeCompQuot itemBase U V w N mem d q)
+    hw hitem (writeCompQuot itemBase U V w N mem d q)
   exact ⟨hlv.trans hlq, hgv.trans hgq, htv.trans htq, hdv.trans hdq⟩
 
 private theorem writeCompItem_fields {itemBase U V w N m_items d q v : ℕ}
@@ -676,7 +676,7 @@ theorem windowCoupled_of_gm_update
     fun idx hidx => by rw [congrFun hfr.val_eq idx, hfr.dt_eq, hv_f]; exact hcpl.val_eq idx hidx⟩
 
 /-- Converts a `WindowCoupled` state into `FixedCoupled` after a metadata-only `GlobalMeta`
-update (`compGmPopSlabGenProg`, `compGmPushSlabGenProg`, `compRemoveTailGMOnlyGenProg`) whose
+update (`compGmPopSlabGenProg`, `gmPushSlabProg`, `gmRemoveTailOnlyProg`) whose
 updated slab and tail counts match `(b_win, n_win)` and whose fixed-side counterpart preserves
 `lmAt`, `quotAt`, and `valAt`. -/
 theorem fixedCoupled_of_gm_update

@@ -50,11 +50,11 @@ private theorem equality_run (u v : List Bool) {B : ℕ}
     (hB : u.length + 1 ≤ B) :
     ∃ s, equalityProgram.Reaches (delimit u ++ v) (equalityProgram.Running B)
       equalityProgram.init s ∧
-      equalityProgram.instr s.1 = .halt (encBool (decide (u = v))) ∧
-      ∀ r ∈ s.2, r ≤ B := by
+      equalityProgram.instr s.label = .halt (encBool (decide (u = v))) ∧
+      ∀ r ∈ s.regs, r ≤ B := by
   have scan : ∀ i ≤ u.length,
       equalityProgram.Reaches (delimit u ++ v) (equalityProgram.Running B)
-        (0, [i, 0]) (2, [u.length, 0]) := by
+        ⟨0, [i, 0]⟩ ⟨2, [u.length, 0]⟩ := by
     intro i hi
     induction h : u.length - i generalizing i with
     | zero =>
@@ -67,22 +67,22 @@ private theorem equality_run (u v : List Bool) {B : ℕ}
       exact ih (i + 1) (by omega) (by omega)
   have loop : ∀ i ≤ u.length, ∃ s,
       equalityProgram.Reaches (delimit u ++ v) (equalityProgram.Running B)
-        (2, [u.length, i]) s ∧
-      equalityProgram.instr s.1 = .halt (encBool (decide (u.drop i = v.drop i))) ∧
-      ∀ r ∈ s.2, r ≤ B := by
+        ⟨2, [u.length, i]⟩ s ∧
+      equalityProgram.instr s.label = .halt (encBool (decide (u.drop i = v.drop i))) ∧
+      ∀ r ∈ s.regs, r ≤ B := by
     intro i hi
     induction h : u.length - i generalizing i with
     | zero =>
       obtain rfl : i = u.length := by omega
       have hregs := bounded (B := B) (a := u.length) (b := u.length) (by omega) (by omega)
       by_cases hv : u.length < v.length
-      · refine ⟨(9, [u.length, u.length]), ?_, ?_, hregs⟩
+      · refine ⟨⟨9, [u.length, u.length]⟩, ?_, ?_, hregs⟩
         · cp_step [getElem?_delimit_append_length]
           cases hb : v[u.length] <;>
             cp_step [getElem?_delimit_append_boundary, List.getElem?_eq_getElem hv, hb]
         · have : v.drop u.length ≠ [] := by simp [List.drop_eq_nil_iff, hv.not_ge]
           simp [List.drop_length, this, equalityProgram, instr, Instr.reject, encBool_apply]
-      · refine ⟨(8, [u.length, u.length]), ?_, ?_, hregs⟩
+      · refine ⟨⟨8, [u.length, u.length]⟩, ?_, ?_, hregs⟩
         · cp_step [getElem?_delimit_append_length]
           cp_step [getElem?_delimit_append_boundary,
             List.getElem?_eq_none (by omega : v.length ≤ u.length)]
@@ -92,8 +92,8 @@ private theorem equality_run (u v : List Bool) {B : ℕ}
       have hiu : i < u.length := by omega
       have hregs := bounded (B := B) (a := u.length) (b := i) (by omega) (by omega)
       have hstep : equalityProgram.Reaches (delimit u ++ v) (equalityProgram.Running B)
-          (2, [u.length, i])
-          (if u[i] then 4 else 5, [u.length, i]) := by
+          ⟨2, [u.length, i]⟩
+          ⟨if u[i] then 4 else 5, [u.length, i]⟩ := by
         cp_step [(getElem?_delimit_append u v hiu).1]
         cases hu : u[i] <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
           cp_step [(getElem?_delimit_append u v hiu).2, hu]
@@ -109,7 +109,7 @@ private theorem equality_run (u v : List Bool) {B : ℕ}
                 ← List.cons_getElem_drop_succ (l := v) (n := i) (h := hv), List.cons.injEq]
               exact and_iff_right heq
             simpa only [hd] using hout
-        · refine ⟨(9, [u.length, i]), hstep.trans ?_, ?_, hregs⟩
+        · refine ⟨⟨9, [u.length, i]⟩, hstep.trans ?_, ?_, hregs⟩
           · have hvb : v[i] = !u[i] := Bool.eq_not_iff.mpr (Ne.symm heq)
             cases hu : u[i] <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
               cp_step [getElem?_delimit_append_boundary, List.getElem?_eq_getElem hv, hvb, hu,
@@ -119,7 +119,7 @@ private theorem equality_run (u v : List Bool) {B : ℕ}
                 ← List.cons_getElem_drop_succ (l := v) (n := i) (h := hv)]
               exact fun hdrop => heq (List.cons.inj hdrop).1
             simp [hd, equalityProgram, instr, Instr.reject, encBool_apply]
-      · refine ⟨(9, [u.length, i]), hstep.trans ?_, ?_, hregs⟩
+      · refine ⟨⟨9, [u.length, i]⟩, hstep.trans ?_, ?_, hregs⟩
         · cases hu : u[i] <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
             cp_step [getElem?_delimit_append_boundary,
               List.getElem?_eq_none (by omega : v.length ≤ i)]

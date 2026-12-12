@@ -54,27 +54,36 @@ result-entry Lean modules (excluding `CslibFrontierResults/Registry.lean`), `ref
 `prose_path` and `manual/` Markdown (`main` pushes and manual runs always run them, and
 `source-checks` always runs the non-Lean Python unit tests). Set the repository
 variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_request` runs,
-`source-checks` (and local `scripts/check.sh` / `--quick`) runs
-`scripts/check_dead_code.py --base REF` to catch newly introduced or refactor-orphaned unattributed
-`private` declarations under `CslibFrontier/` (exempting `import all` targets and `## Main ...`
-module-docstring entries) and orphaned `private def`/`abbrev` helpers under `CslibFrontierTests/`
-(never `private theorem`/`lemma`; additionally exempting `: Unit` /
-`: PUnit` tactic-check `def`s, documented parameterless `where` structure witnesses, and
-`-- shake: keep`), unused plain private imports of tracked single-tactic `Mathlib.Tactic.*` and
-leaf pure-tactic `CslibFrontier.Tactic.*` modules (`TACTIC_IMPORTS`, excluding `public`, `meta`,
-`import all` and unlisted modules; honoring `-- shake: keep` and `-- shake: keep-all`), and exact
-or same-phase subsumed duplicate imports (preserving valid `public import` + `import all` and
-cross-phase `import` + `meta import` pairs; pre-existing findings in modified or renamed files are
-noted without blocking; `--ref TARGET` audits a committed revision without checking it out;
-`--report` and `--list PREFIX` audit the tree). On `pull_request` runs, `source-checks` (and local
-`scripts/check.sh`) also runs
+`source-checks` (and local `scripts/check.sh`) runs
 `scripts/check_hardness_assumptions.py --check-locator-ratchet --base REF` to block net-new
 `locator not verified` entries in `scripts/hardness_assumptions_baseline.json` and
 `manual/programs-crypto-and-probability/assumptions.md`. Also on `pull_request` runs,
-`lean-checks` runs declaration linting scoped to affected library modules (`scripts/quick_check.py
+`lean-checks` (and local `scripts/check.sh` / `--quick` after building) runs
+`scripts/frontier_lint.py dead-code --base REF` against compiled `.olean`/`.ilean` outputs to catch
+newly introduced or refactor-orphaned unattributed `private` declarations under `CslibFrontier/`
+(exempting `import all` targets and `## Main ...` module-docstring entries) and orphaned
+`private def`/`abbrev` helpers under `CslibFrontierTests/` (never
+`private theorem`/`lemma`; additionally exempting `: Unit` / `: PUnit` tactic-check `def`s,
+documented parameterless `where` structure witnesses, and `-- shake: keep`), unused plain private
+imports of tracked single-tactic `Mathlib.Tactic.*` and leaf pure-tactic `CslibFrontier.Tactic.*`
+modules (excluding `public`, `meta`, `import all` and unlisted modules; honoring `-- shake: keep`
+and `-- shake: keep-all`), and exact or same-phase subsumed duplicate imports (preserving valid
+`public import` + `import all` and cross-phase `import` + `meta import` pairs; pre-existing
+findings in modified or renamed files and `scripts/dead_code_baseline.json`, which may only
+shrink, are noted without blocking; `--report` audits built modules), and
+`scripts/frontier_lint.py projections --base REF` against compiled `.olean` outputs to block
+newly introduced or unbaselined depth-≥2 `Prod`/`PProd`/`Sigma`/`PSigma` positional projection
+chains (including `let`-bound projection aliases) against `scripts/projection_chains_baseline.json`
+(per-finding multiset baseline ratcheting strictly downward relative to `$BASE`, honoring renames,
+with stale baseline entries guarded against `$BASE`; pushes and merge groups run `--report`). On
+`pull_request` runs,
+`lean-checks` also runs declaration linting scoped to affected library modules (`scripts/quick_check.py
 --lint-only`, falling back to whole-library `lake lint` when changes are unsupported or exceed
-thresholds; `#5163`) and uploads `lean-advisory-notices` (including `scripts/parallel_defs.py` and
-Lean-native `scripts/frontier_lint.py tactics`) right after linting, `pr-notices` posts
+thresholds; `#5163`) and uploads `lean-advisory-notices` (including `scripts/parallel_defs.py`,
+Lean-native `scripts/frontier_lint.py tactics`, and `scripts/frontier_lint.py dead-code
+--pure-imports --base REF` for unused plain private imports and unused or proof-only `public
+import`s of pure-lemma `CslibFrontier.*` modules in library `module` files) right after linting,
+`pr-notices` posts
 early source and PR-description advisory notices (`scripts/proof_copies.py`,
 `scripts/proof_lengths.py` — also flagging long unnamed `example` proofs (`> 60` lines) and
 `;`-packing (crossing review thresholds, including newly added proofs with `>= 1` packed semicolon
@@ -83,14 +92,11 @@ net-new packed semicolons without reducing unpacked lines),
 `scripts/check_hub_impact.py` — reporting modified modules with
 `>= 500` transitive importers and newly added cross-topic `public import`s of low-fan-in heavy-leaf
 modules (`>= 100` incremental transitive public library dependencies),
-`scripts/check_pr_names.py`, `scripts/check_quality_pass.py` — checking post-`#10911` library PR
+`scripts/check_pr_names.py`, and `scripts/check_quality_pass.py` — checking post-`#10911` library PR
 descriptions for the template's standalone `Quality pass:` header (or colonless `Quality pass`
 immediately followed by a `Q1`–`Q5` list line), `-`/`*` `Q1`–`Q5` list lines,
 and wrapped answers, with a non-blocking format advisory for other layouts; `policy/review.md`'s
-author-review requirement still applies to every accepted format, and
-`scripts/check_dead_code.py --pure-imports --base REF` for unused private imports and unused or
-proof-only `public import`s of pure-lemma leaf modules in library `module` files when import-all
-coverage can be established), and the `Guide` workflow
+author-review requirement still applies to every accepted format), and the `Guide` workflow
 (`scripts/ci/select_guide.py`) skips `.lake` restoration and compilation when a PR touches nothing
 in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to `main` run no
 declaration linting; the `Daily lint` workflow (`.github/workflows/daily-lint.yml`) runs
@@ -116,8 +122,10 @@ global axiom test leaf (`CslibFrontierTests.Axioms`) to full CI. It lists deferr
 modes can plan a library edit alongside ordinary prose or additions to the bibliography. Documentation-only
 checks need not invoke quick mode.
 
-`lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. New test files go in
-`CslibFrontierTests/`; the test library is built from a Lake glob, so there is no aggregator to update.
+`lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. Lake builds `CslibFrontierTests/`
+from a glob, so there is no aggregator to update; see
+[What belongs in CslibFrontierTests](#what-belongs-in-cslibfrontiertests) for which tests belong
+there.
 Newly added test files under `CslibFrontierTests/` must use
 `module` (unless opting out with `-- module: exempt (<reason>)` for intentional internal,
 metaprogramming or axiom tests per `CONTRIBUTING.md`) and `-- upstream: local-only (<reason>)`
@@ -126,6 +134,40 @@ Any test that reads a committed file with `include_str` records the committed fi
 hash in the test module (as in `CslibFrontierTests/KiCad/NetlistSubckt.lean`), rather than adding
 library-wide `needs` on `CslibFrontierTests` in `lakefile.toml` (which invalidates every test
 module's cache trace), so regenerating a fixture updates and rebuilds the test module.
+
+### What belongs in CslibFrontierTests
+
+Keep `CslibFrontierTests/` for tests that add independent value beyond library compilation:
+
+- **Permanent regression and CI-linked tests (keep in `CslibFrontierTests/`):**
+  - *Metaprogramming and automation:* tactics, macros, elaborators, custom commands
+    (`enc_structure`/`dec_structure`), and linters (`#guard_msgs`).
+  - *Executable semantics, encodings, and axioms:* concrete `decide` evaluations of executable
+    models (machines, circuits, netlists/KiCad), encoding-layout preservation equalities ("encoded
+    words unchanged"), [`CslibFrontierTests/Axioms.lean`](../CslibFrontierTests/Axioms.lean), and
+    reduced-axiom `#print axioms` guards.
+  - *Assumptions, manual examples, and temporary API clients:* assumption nonvacuity and
+    falsifiability tests linked from
+    [`manual/programs-crypto-and-probability/assumptions.md`](../manual/programs-crypto-and-probability/assumptions.md)
+    (`scripts/check_hardness_assumptions.py`), complete checked example clients referenced by the
+    Operator's Manual (`scripts/check_operator_manual.py`), and temporary `module` usability clients
+    where no library client exists yet
+    ([public surface](../CONTRIBUTING.md#public-surface-under-the-module-system)).
+- **Boundary and non-vacuity witnesses (not one file per PR):** Do not create a new per-module
+  `CslibFrontierTests/<Module>.lean` for ordinary mathematics or CS formalizations. Discharge
+  non-vacuity through downstream library theorems or constructions, an inline `private example` in
+  the defining library module (avoid `private instance`, which fails on non-classes and stays
+  local under `module`, and avoid unreferenced `private def`/`theorem`, which
+  `scripts/frontier_lint.py dead-code` rejects), or—when a standalone test is genuinely needed for
+  a leaf definition's subtle boundary—an entry in an existing subsystem test file.
+- **Retiring subsumed witnesses:** A standalone witness-only example may be deleted only when
+  downstream library theorems (such as constructions/upper bounds, separations/lower bounds, or
+  clients exhibiting concrete qualifying members) establish the *specific property* it checks: a
+  positive construction or upper bound does not subsume a negative/failing instance, boundary-guard
+  check (#11154, #12128, #12136), or assumption falsification test, and files linked by
+  `assumptions.md` or the Operator's Manual must not be deleted without updating those references.
+  Keep tactic/macro tests, bit-level encoding checks, and executable `decide` evaluations.
+- **Never add:** `#check`-only tests, bare `rfl` restatements, or 1-to-1 theorem-mirror test files.
 
 ## File rules
 
@@ -141,8 +183,9 @@ module's cache trace), so regenerating a fixture updates and rebuilds the test m
    prune unused imports and demote proof-only `public import`s to plain `import` (for imports,
    `scripts/check_hygiene.py` unconditionally rejects bare `import Mathlib` and bare
    `import Mathlib.Tactic` umbrella imports across all maintained Lean source sets, and
-   `scripts/check_dead_code.py` checks only its tracked table of plain private tactic modules, so
-   other unused or over-broad imports need manual review; add `-- shake: keep` only when an
+   `scripts/frontier_lint.py dead-code` gates only its tracked table of plain private tactic modules
+   (while `--pure-imports` posts advisory notices for other unused private and pure-lemma imports),
+   so over-broad imports still need manual review; add `-- shake: keep` only when an
    implicitly used import would otherwise be flagged by a dead-import check). Add a
    module docstring
    describing the actual API, with applicable `## Main definitions`, `## Main results` and

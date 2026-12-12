@@ -21,7 +21,10 @@ nondeterministic time `O(2 ^ n)` has one with `addressBits x` and `variableBits 
 `|x| + 5 log (|x| + 2) + slack`, constructed in
 `CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Reduction`. That is a step toward
 [Williams2014], Fact 3.1, not Fact 3.1 itself: no circuit is output, and the size and slack bounds
-depend on the problem. The rest of Fact 3.1 remains open under #889.
+depend on the problem. The full circuit-output form with a problem-independent universal constant
+is proved on top of it in
+`CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.CircuitFact31`
+(`Cslib.Complexity.CookLevin.Quasilinear.exists_circuitSuccinctReduction`).
 
 Fact 3.1 says that there is a constant `c > 0` such that for every `L ∈ NTIME[2 ^ n]` there is a
 reduction from `L` to SUCCINCT 3SAT which on an input `x` of length `n` runs in time polynomial

@@ -7,7 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication.Blocks
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
+import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
+import CslibFrontier.Logics.FirstOrder.Ordered.Packing
+import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication.Blocks
 import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication.Bounds
 import CslibFrontier.Tactic.FirstOrder
 import Mathlib.Tactic.Linarith
@@ -138,7 +141,9 @@ private theorem packedFormula_sound (v : Fin 3 → Fin n)
     at hzero hend
   fo_simp at hzero hend
   fo_simp [allBlocks, not_le] at hblocks
-  have hinput (i : Fin 3) : (v i).val < 2 ^ ((u (.inl 0)).val + 1) := by have := (v i).isLt; omega
+  have hinput (i : Fin 3) : (v i).val < 2 ^ ((u (.inl 0)).val + 1) := by
+    have := (v i).isLt
+    omega
   apply BitString.mul_eq_of_blocks (hinput 0) (hinput 1)
     (lt_of_lt_of_le (hinput 2) (Nat.pow_le_pow_right (by decide) (by lia))) hkw hspos hdiv
     (fun a => BitString.readPackedField (u (.inl 0)).val (fun r => (u (.inr r)).val)
@@ -148,7 +153,9 @@ private theorem packedFormula_sound (v : Fin 3 → Fin n)
     (lt_trans hq (u (.inl 4)).isLt)
   have hjn : q * (u (.inl 2)).val < n := lt_trans hq (u (.inl 4)).isLt
   let a : Fin 2 → Fin n := ![⟨q, hqn⟩, ⟨_, hjn⟩]
-  have hb := hblocks a ⟨by dsimp [a]; rw [hs], hq⟩
+  have hb := hblocks a ⟨by
+      dsimp [a]
+      rw [hs], hq⟩
   have hjend := lt_of_le_of_lt (block_end_le hspos hdiv hq) (u (.inl 4)).isLt
   rw [realize_blockChecks _ _ _ _ _ _ _ _ _ (by simpa using hs)
     (by simpa using hcapn) (by simpa [a] using hjend)
@@ -183,7 +190,7 @@ private theorem exists_local_carries (v : Fin 3 → Fin n) {h s j : ℕ} {g : Fi
       lt_trans (BitString.packWords_lt ..) hp⟩
   have hw (t : ℕ) (ht : t ≤ s) :
       BitString.readPackedField h (fun r => (w r).val) (t * s) s = c (j + t) :=
-    BitString.readPackedField_fields (fun t => c (j + t)) hspos
+    BitString.readPackedField_fields (fun t => c (j + t))
       (by nlinarith) (lt_of_le_of_lt (hc _) hcwidth)
   refine ⟨w, ?_, ?_, fun t ht => ?_⟩ <;> dsimp only
   · rw [hw 0 (by lia), hgj, Nat.add_zero]
@@ -211,7 +218,9 @@ private theorem packedFormula_complete (v : Fin 3 → Fin n) (hn : 257 ≤ n)
   have hdiv : s ∣ k := Nat.pow_dvd_pow 2 hem
   have hwidth : 2 ^ s < n := lt_of_le_of_lt (Nat.pow_le_pow_right (by decide) hsh) hp
   have hcapn : (s + 1) * s < n := by lia
-  have hinput (i : Fin 3) : (v i).val < 2 ^ (h + 1) := by have := (v i).isLt; lia
+  have hinput (i : Fin 3) : (v i).val < 2 ^ (h + 1) := by
+    have := (v i).isLt
+    lia
   let c := BitString.mulCarry (v 0).val (v 1).val
   have hc (t : ℕ) : c t ≤ h + 1 := BitString.mulCarry_le (hinput 0) _ _
   let g : Fin 8 → Fin n := fun r =>
@@ -219,7 +228,7 @@ private theorem packedFormula_complete (v : Fin 3 → Fin n) (hn : 257 ≤ n)
       lt_trans (BitString.packWords_lt ..) hp⟩
   have hg (q : ℕ) (hq : q * s + s ≤ 8 * h) :
       BitString.readPackedField h (fun r => (g r).val) (q * s) s = c (q * s) :=
-    BitString.readPackedField_fields (fun q => c (q * s)) hspos hq
+    BitString.readPackedField_fields (fun q => c (q * s)) hq
       (lt_of_le_of_lt (hc _) hcwidth)
   have hg0 := hg 0 (by lia)
   simp only [Nat.zero_mul, c, BitString.mulCarry_zero] at hg0
@@ -247,8 +256,12 @@ private theorem packedFormula_complete (v : Fin 3 → Fin n) (hn : 257 ≤ n)
     fo_simp
     refine exists_local_carries v (h := h) (s := s) (j := (a 1).val) (g := g)
       hp hspace hcap hspos hcwidth (hinput 0) hprod ?_ ?_
-    · exact haj ▸ hg (a 0).val (by rw [haj]; omega)
-    · have ht := hg ((a 0).val + 1) (by rw [Nat.add_mul, Nat.one_mul, haj]; lia)
+    · exact haj ▸ hg (a 0).val (by
+        rw [haj]
+        omega)
+    · have ht := hg ((a 0).val + 1) (by
+        rw [Nat.add_mul, Nat.one_mul, haj]
+        lia)
       simpa only [Nat.add_mul, Nat.one_mul, haj] using ht
 
 end Multiplication
@@ -277,7 +290,9 @@ public theorem realize_multiplication (v : Fin 3 → Fin n) :
       fo_simp [Multiplication.smallFormula]
       exact ⟨⟨(v 0).val, hx⟩, rfl, hprod⟩
     · right
-      exact Multiplication.packedFormula_complete v (by have := (v 0).isLt; lia) hprod
+      exact Multiplication.packedFormula_complete v (by
+        have := (v 0).isLt
+        lia) hprod
 
 /-- No element represents a product outside the universe; truncation is not accepted. -/
 public theorem not_realize_multiplication_of_le (v : Fin 3 → Fin n)

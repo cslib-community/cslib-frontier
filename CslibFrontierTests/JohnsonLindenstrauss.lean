@@ -60,7 +60,7 @@ theorem norm_x₁₁_sq : ‖x₁₁‖ ^ 2 = 2 := by
 /-- A single all-`+1` row maps `(1, 1)` to `2`: the squared norm doubles. -/
 theorem norm_signProjection_const_sq :
     ‖signProjection (fun (_ : Fin 1) (_ : Fin 2) => false) x₁₁‖ ^ 2 = 4 := by
-  rw [norm_signProjection_sq]
+  rw [norm_signProjection_sq one_pos]
   norm_num [Fin.sum_univ_two]
 
 /-- Hence the upper-tail failure event is nonempty for `k = 1` and `ε = 1/2`: the bound of
@@ -75,7 +75,7 @@ example : (fun (_ : Fin 1) (_ : Fin 2) => false) ∈
 /-- Rows `(+1, +1)` and `(+1, -1)` (a scaled Hadamard matrix) preserve the norm of `(1, 1)`. -/
 example : ‖signProjection (fun (j : Fin 2) (i : Fin 2) => decide (j = 1 ∧ i = 1)) x₁₁‖ ^ 2 =
     ‖x₁₁‖ ^ 2 := by
-  rw [norm_signProjection_sq, norm_x₁₁_sq]
+  rw [norm_signProjection_sq (by norm_num), norm_x₁₁_sq]
   norm_num [Fin.sum_univ_two]
 
 /-! ## 3. The dimension bound -/
@@ -95,7 +95,7 @@ example (p : Fin 2 → EuclideanSpace ℝ (Fin 3)) :
     1 / 2 ≤ (Finset.dens ({b | ∀ i j, ‖signProjection b (p i - p j)‖ ^ 2 ∈
       Set.Icc ((1 - 1 / 2) * ‖p i - p j‖ ^ 2) ((1 + 1 / 2) * ‖p i - p j‖ ^ 2)} :
         Finset (Fin 50 → Fin 3 → Bool)) : ℝ) := by
-  have h := one_sub_rpow_le_dens_forall_norm_signProjection_sq_mem_Icc p (k := 50)
+  have h := one_sub_rpow_le_dens_forall_norm_signProjection_sq_mem_Icc (by omega) p (k := 50)
     (ε := 1 / 2) (β := 1) (by norm_num) (by norm_num) (by
       push_cast
       nlinarith [log_two_lt_d9])
@@ -107,7 +107,7 @@ within a factor `1 ± 1`. -/
 example (p : Fin 2 → EuclideanSpace ℝ (Fin 100)) :
     ∃ f : EuclideanSpace ℝ (Fin 100) →ₗ[ℝ] EuclideanSpace ℝ (Fin 17), ∀ i j,
       ‖f (p i) - f (p j)‖ ^ 2 ∈ Set.Icc ((1 - 1) * ‖p i - p j‖ ^ 2) ((1 + 1) * ‖p i - p j‖ ^ 2) :=
-  exists_linearMap_forall_norm_sq_mem_Icc p one_pos le_rfl (by
+  exists_linearMap_forall_norm_sq_mem_Icc (by omega) p one_pos le_rfl (by
     push_cast
     nlinarith [log_two_lt_d9])
 
@@ -115,6 +115,6 @@ example (p : Fin 2 → EuclideanSpace ℝ (Fin 100)) :
 example (p : Fin 1 → EuclideanSpace ℝ (Fin 5)) :
     ∃ b : Fin 0 → Fin 5 → Bool, ∀ i j, ‖signProjection b (p i - p j)‖ ^ 2 ∈
       Set.Icc ((1 - 1 / 2) * ‖p i - p j‖ ^ 2) ((1 + 1 / 2) * ‖p i - p j‖ ^ 2) :=
-  exists_signProjection_forall_norm_sq_mem_Icc p (by norm_num) (by norm_num) (by simp)
+  exists_signProjection_forall_norm_sq_mem_Icc (by omega) p (by norm_num) (by norm_num) (by simp)
 
 end CslibFrontierTests.JohnsonLindenstrauss

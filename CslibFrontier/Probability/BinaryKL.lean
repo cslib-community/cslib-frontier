@@ -105,19 +105,18 @@ private theorem exp_mul_log_eq_pow {y : ℝ} {n : ℕ} (h : 0 < y ∨ n = 0) :
   · simp
 
 /-- A binomial probability is at most `exp (-m binaryKL (k / m) p)`:
-`C(m, k) p ^ k (1 - p) ^ (m - k) exp (m binaryKL (k / m) p) ≤ 1` for `p ∈ [0, 1]` and `k ≤ m`.
-The left side is the probability of `k` successes in `m` trials of success probability `k / m`. -/
+`C(m, k) p ^ k (1 - p) ^ (m - k) exp (m binaryKL (k / m) p) ≤ 1` for `p ∈ [0, 1]`, `0 < m`, and
+`k ≤ m`. The left side is the probability of `k` successes in `m` trials of success probability
+`k / m`. -/
 theorem choose_mul_pow_mul_exp_binaryKL_le_one {p : ℝ} (hp : p ∈ Icc (0 : ℝ) 1) {m k : ℕ}
-    (hk : k ≤ m) :
+    (hm : 0 < m) (hk : k ≤ m) :
     (m.choose k : ℝ) * p ^ k * (1 - p) ^ (m - k) * Real.exp (m * binaryKL (k / m) p) ≤ 1 := by
   rcases hp.1.eq_or_lt with rfl | hp0
   · cases k <;> simp
   rcases hp.2.eq_or_lt with rfl | hp1
   · rcases hk.eq_or_lt with rfl | hkm
-    · by_cases hk0 : k = 0 <;> simp [hk0]
+    · simp [hm.ne']
     · simp [zero_pow (Nat.sub_pos_of_lt hkm).ne']
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp [Nat.le_zero.1 hk]
   set q : ℝ := k / m
   have hm0 : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hm.ne'
   have hmq : (m : ℝ) * q = k := mul_div_cancel₀ _ hm0

@@ -10,10 +10,8 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.WindowOps
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
 import CslibFrontier.DataStructure.Dictionary.WordRAM.PackedSlice
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -26,14 +24,14 @@ metadata and circular-window invariants in `Compaction.lean` and `SuccinctHash.l
 * state-transition specifications for `winGrowRightGenProg`, `winGrowLeftGenProg`,
   `winShrinkRightGenProg`, and `winShrinkLeftGenProg`;
 * register-width bounds `fits_mkCompParams` and `fits_const_of_offCompItems`;
-* compacted slot-resolution and owner-bucket recovery operations (`readCompBucketCountGenProg`,
-  `recoverOwnerBucketGenProg`) and mathematical key reconstruction `reconstructKeyAt` (whose
-  bijection `reconstructKeyAt_spec` is proved in `InEpoch.lean`).
+* compacted owner-bucket recovery (`recoverOwnerBucketGenProg`) and mathematical key
+  reconstruction `reconstructKeyAt` (whose bijection `reconstructKeyAt_spec` is proved in
+  `InEpoch.lean`).
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.readCompBucketCountGenProg`,
-  `recoverOwnerBucketGenProg`: compacted metadata accessors.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.recoverOwnerBucketGenProg`:
+  compacted owner-bucket recovery accessor.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.reconstructKeyAt`:
   mathematical key reconstruction at dense index `d < n`.
 
@@ -305,27 +303,27 @@ theorem writeCompDT_effect {metaBase itemBase U V w N m_items r val : ℕ}
 
 /-- Writing a dense quotient at `itemBase` (`metaBase + offCompItems ≤ itemBase`) preserves all
 metadata views at `metaBase`. -/
-theorem writeCompQuot_meta_frame {metaBase itemBase U V w N m_items d q : ℕ}
-    (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase) (hd : d < m_items)
+theorem writeCompQuot_meta_frame {metaBase itemBase U V w N d q : ℕ}
+    (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase)
     (mem : ℕ → ℕ) :
     let mem' := writeCompQuot itemBase U V w N mem d q
     compLmAt metaBase U w N mem' = compLmAt metaBase U w N mem ∧
     compGmAt metaBase U w N mem' = compGmAt metaBase U w N mem ∧
     compTDAt metaBase U w N mem' = compTDAt metaBase U w N mem ∧
     compDTAt metaBase U w N mem' = compDTAt metaBase U w N mem :=
-  compMeta_congr hw fun _ _ ha => writeCompQuot_outside hw hd mem (by omega)
+  compMeta_congr hw fun _ _ ha => writeCompQuot_outside hw (Nat.lt_succ_self d) mem (by omega)
 
 /-- Writing a dense value at `itemBase` (`metaBase + offCompItems ≤ itemBase`) preserves all
 metadata views at `metaBase`. -/
-theorem writeCompVal_meta_frame {metaBase itemBase U V w N m_items d v : ℕ}
-    (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase) (hd : d < m_items)
+theorem writeCompVal_meta_frame {metaBase itemBase U V w N d v : ℕ}
+    (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase)
     (mem : ℕ → ℕ) :
     let mem' := writeCompVal itemBase U V w N mem d v
     compLmAt metaBase U w N mem' = compLmAt metaBase U w N mem ∧
     compGmAt metaBase U w N mem' = compGmAt metaBase U w N mem ∧
     compTDAt metaBase U w N mem' = compTDAt metaBase U w N mem ∧
     compDTAt metaBase U w N mem' = compDTAt metaBase U w N mem :=
-  compMeta_congr hw fun _ _ ha => writeCompVal_outside hw hd mem (by omega)
+  compMeta_congr hw fun _ _ ha => writeCompVal_outside hw (Nat.lt_succ_self d) mem (by omega)
 
 /-! ## Section 2: Circular-Window State-Transition Specifications -/
 
@@ -537,98 +535,7 @@ theorem fits_mkCompParams {U V w N metaBase : ℕ}
         hgm_fit.1, hgm_fit.2.1, hgm_fit.2.2.1, hgm_fit.2.2.2]
     | exact hoffLM_fit _ (by decide)
     | wram_omega
-/-! ## Section 4: Compacted Slot Resolution, Owner-Bucket Recovery, and Key Reconstruction -/
-
-/-- Read `bCount N gm b` at `metaBase` in `Memory.Prog` (`¬ReadsWidth`). -/
-def readCompBucketCountGenProg : (CompParams × ℕ) × ℕ → Memory.Prog ℕ
-  | ((cp, metaBase), b) => do
-    let z ← pure 0
-    if cpBucketBits cp = z then
-      readCompGMGenProg ((cp, metaBase), z)
-    else do
-      let b3 := b + b + b
-      let q_idx ← pure (4 + b3)
-      let r_idx ← pure (4 + b3 + 1)
-      let q_b ← readCompGMGenProg ((cp, metaBase), q_idx)
-      let r_b ← readCompGMGenProg ((cp, metaBase), r_idx)
-      pure (q_b * cpSlabSize cp + r_b)
-
-theorem clientResult_readCompBucketCountGenProg {U V w N metaBase b : ℕ} {s : Memory.State}
-    (hb : b < numBuckets N) :
-    (Memory.spec 0).clientResult s
-        (readCompBucketCountGenProg ((mkCompParams U V w N, metaBase), b)) =
-      bCount N (compGmAt metaBase U w N s.mem) b := by
-  dsimp only [readCompBucketCountGenProg, bCount, cpBucketBits_mk, cpSlabSize_mk]
-  simp only [pure_bind]
-  by_cases hb0 : bucketBits N = 0
-  · have h0_lt : 0 < globalMetaLen N := by wram_omega
-    have hb_eq : b = 0 := by simp only [numBuckets, hb0, pow_zero] at hb; omega
-    subst hb_eq; simp [hb0, h0_lt]
-  · have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
-    have hq_lt : gmQIdx b < globalMetaLen N := gmQIdx_lt hb_pos hb
-    have hr_lt : gmRIdx b < globalMetaLen N := gmRIdx_lt hb_pos hb
-    have hq_eq : 4 + (b + b + b) = gmQIdx b := by wram_omega
-    have hr_eq : gmQIdx b + 1 = gmRIdx b := rfl
-    rw [ite_eq_right hb0, ite_eq_right hb0, ite_eq_left hb, hq_eq, hr_eq,
-      prog_clientResult_bind, clientResult_readCompGMGenProg hq_lt, clientState_readCompGMGenProg,
-      prog_clientResult_bind, clientResult_readCompGMGenProg hr_lt, clientState_readCompGMGenProg,
-      prog_clientResult_pure]
-
-theorem clientState_readCompBucketCountGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientState s (readCompBucketCountGenProg d) = s := by
-  rcases d with ⟨⟨cp, metaBase⟩, b⟩
-  unfold StateTransitionSpec.clientState; dsimp only [readCompBucketCountGenProg]
-  simp only [pure_bind]; split_ifs <;> simp
-
-@[simp] theorem runClient_state_readCompBucketCountGenProg
-    (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (readCompBucketCountGenProg d)) = s :=
-  clientState_readCompBucketCountGenProg d s
-
-theorem memoryCost_readCompBucketCountGenProg_le (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    memoryCost (readCompBucketCountGenProg d) s ≤ 4 := by
-  rcases d with ⟨⟨cp, metaBase⟩, b⟩
-  prog_cost [readCompBucketCountGenProg, memoryCost_readCompGMGenProg]
-
-/-- Precondition for reading the count of items in bucket `b` from compacted metadata. -/
-@[expose] def ReadCompBucketCountPre (w : ℕ) : (CompParams × ℕ) × ℕ → Memory.State → Prop
-  | ((cp, metaBase), b), s =>
-    ∃ U V N,
-      0 < w ∧ 0 < N ∧ N ≤ U ∧ U < 2 ^ w ∧ V ≤ 2 ^ w ∧
-      cp = mkCompParams U V w N ∧
-      metaBase + offCompItems U w N ≤ s.frontier ∧
-      SlotStoreInv N (compGmAt metaBase U w N s.mem) ∧
-      b < numBuckets N
-
-theorem realizesBounded_readCompBucketCountGen :
-    RealizesBounded .exact readCompBucketCountGenProg
-      (WordEncoding.encode (α := (CompParams × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
-      ReadCompBucketCountPre (fun _ _ => 0) := by
-  have hgm := realizesBounded_readCompGMGen
-  realize
-  all_goals (
-    rcases d with ⟨⟨cp, metaBase⟩, b⟩
-    obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hslot, hb⟩ := h
-    simp only [cpBucketBits_mk, cpSlabSize_mk] at *
-    have h0_lt : 0 < globalMetaLen N := by wram_omega
-    have hfit_meta : Fits w (metaBase + offCompItems U w N) :=
-      lt_of_le_of_lt hfr hmem.frontier_fits)
-  all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, h0_lt⟩
-  all_goals (
-    have hb_pos : 0 < bucketBits N := by omega
-    have hb_ne : bucketBits N ≠ 0 := hb_pos.ne'
-    have hq_lt : gmQIdx b < globalMetaLen N := gmQIdx_lt hb_pos hb
-    have hr_lt : gmRIdx b < globalMetaLen N := gmRIdx_lt hb_pos hb
-    have hq_eq : 4 + (b + b + b) = gmQIdx b := by wram_omega
-    have hr_eq : gmQIdx b + 1 = gmRIdx b := rfl
-    have hbc_le : bCount N (compGmAt metaBase U w N s.mem) b ≤ N := bCount_le_n_max hslot b
-    unfold bCount at hbc_le; simp only [hb_ne, ↓reduceIte, hb] at hbc_le
-    simp only [hq_eq, hr_eq, StateTransitionSpec.clientState,
-      clientResult_readCompGMGenProg hq_lt, clientResult_readCompGMGenProg hr_lt,
-      runClient_state_readCompGMGenProg] at *)
-  all_goals try exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega)
-  all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by assumption⟩
-  exact lt_of_le_of_lt (by omega) hU
+/-! ## Section 4: Owner-Bucket Recovery and Key Reconstruction -/
 
 private def recoverOwnerTailProg : (CompParams × ℕ) × ℕ → Memory.Prog ℕ
   | ((cp, metaBase), d) => do
@@ -901,21 +808,6 @@ theorem validProg_winShrinkLeftGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ ×
 
 attribute [local irreducible] ValidProg
 attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
-
-theorem validProg_readCompBucketCountGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
-    (h : ReadCompBucketCountPre w d s) : ValidProg w 0 s (readCompBucketCountGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, b⟩
-  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, _hslot, hb⟩ := h
-  have henv : CompMetaEnv w (mkCompParams U V w N) metaBase s :=
-    ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩
-  have hq_eq : 4 + (b + b + b) = gmQIdx b := by simp only [gmQIdx]; omega
-  simp only [readCompBucketCountGenProg, pure_bind, cpBucketBits_mk, cpSlabSize_mk, hq_eq]
-  valid_prog with [clientState_readCompGMGenProg]
-  · exact validProg_readCompGMGen ⟨henv, by simp only [globalMetaLen]; omega⟩
-  · rename_i hb0
-    exact validProg_readCompGMGen ⟨henv, gmQIdx_lt (Nat.pos_of_ne_zero hb0) hb⟩
-  · rename_i hb0
-    exact validProg_readCompGMGen ⟨henv, gmRIdx_lt (Nat.pos_of_ne_zero hb0) hb⟩
 
 theorem validProg_recoverOwnerBucketGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
     (h : RecoverOwnerBucketPre w d s) : ValidProg w 0 s (recoverOwnerBucketGenProg d) := by

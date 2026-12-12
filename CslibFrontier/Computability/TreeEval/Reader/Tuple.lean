@@ -122,7 +122,7 @@ def stepT (y : Tuple × Bool) : Tuple × List Bool :=
     else
       ({ x with
           p := x.ctl.n₁
-          regs := (List.replicate x.ell 0, List.replicate x.ell 0, List.replicate x.ell 0)
+          regs := ⟨List.replicate x.ell 0, List.replicate x.ell 0, List.replicate x.ell 0⟩
           stack := []
           mode := .call false 2
           ctl := runCtl }, [])

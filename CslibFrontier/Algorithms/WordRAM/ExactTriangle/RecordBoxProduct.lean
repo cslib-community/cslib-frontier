@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Ca
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.InputSpec
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Prepare
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Width
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.InputLevel
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Tactic.UpdateSimp

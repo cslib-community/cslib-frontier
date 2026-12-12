@@ -86,6 +86,26 @@ def bisectCode {r : ℕ} (lo hi mid res zero one : Fin r) (probe : Code .standar
     ]
   ]
 
+/-- `bisectCode` never reads word width when `probe` does not. -/
+theorem not_readsWidth_bisectCode {r : ℕ} {lo hi mid res zero one : Fin r}
+    {probe : Code .standard r} (hprobe : ¬probe.ReadsWidth) :
+    ¬(bisectCode lo hi mid res zero one probe).ReadsWidth := by
+  simp [bisectCode, Code.ReadsWidth, Op.bin, Op.ReadsWidth, hprobe]
+
+/-- `bisectCode` is randomness-free when `probe` is. -/
+theorem isRandFree_bisectCode {r : ℕ} {lo hi mid res zero one : Fin r}
+    {probe : Code .standard r} (hprobe : probe.IsRandFree) :
+    (bisectCode lo hi mid res zero one probe).IsRandFree := by
+  simp [bisectCode, Code.IsRandFree, hprobe]
+
+/-- `bisectCode` preserves any register outside `{lo, hi, mid}` that `probe` preserves. -/
+theorem preserves_bisectCode {r : ℕ} {lo hi mid res zero one i : Fin r}
+    {probe : Code .standard r}
+    (hlo : i ≠ lo) (hhi : i ≠ hi) (hmid : i ≠ mid) (hprobe : probe.Preserves i) :
+    (bisectCode lo hi mid res zero one probe).Preserves i := by
+  simp only [bisectCode, Code.Preserves, Op.bin, Op.dest, ne_eq, Option.some.injEq]
+  exact ⟨Ne.symm hmid, Ne.symm hmid, Ne.symm hmid, hprobe, Ne.symm hlo, Ne.symm hhi⟩
+
 private theorem log_step {d k' : ℕ} (hd : 0 < d) (hk : 2 * k' ≤ d) :
     1 + Nat.log 2 (2 * k') ≤ Nat.log 2 (2 * d) := by
   rcases Nat.eq_zero_or_pos k' with rfl | hpos

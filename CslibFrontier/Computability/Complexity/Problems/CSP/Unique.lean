@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.SharpSAT
 import CslibFrontier.Computability.PolyTime.CSP.DistinctVars
 import CslibFrontier.Computability.PolyTime.CSP.OneHot
-import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -220,14 +219,6 @@ theorem mem_DP {Rel D : Type} [Finite Rel] [Finite D]
     UCSP arity sem ∈ DP (encCSP encRel encNat) :=
   US_subset_DP (mem_US encRel arity sem)
 
-private theorem nonempty_relation_of_eval {Rel D : Type*} {arity : Rel → ℕ}
-    {sem : Rel → List D → Bool} {c : Constraint Rel ℕ} (hc : c.scope.length = arity c.rel)
-    {σ : ℕ → D} (hσ : c.eval sem σ = true) : (CSP.relation arity sem c.rel).Nonempty := by
-  refine ⟨fun i => σ (c.scope.getD i 0), ?_⟩
-  change sem c.rel (List.ofFn fun i : Fin (arity c.rel) => σ (c.scope.getD i 0)) = true
-  change sem c.rel (c.scope.map σ) = true at hσ
-  rwa [List.ofFn_getD_eq_map_of_length σ 0 hc]
-
 private theorem card_ne_one_iff_exists_ne {α : Type*} {S : Finset α} {x₀ : α}
     (hx₀ : x₀ ∈ S) : S.card ≠ 1 ↔ ∃ x ∈ S, x ≠ x₀ := by
   classical
@@ -409,7 +400,7 @@ theorem polyTimeReducible_compl_SAT_of_const {Rel D : Type} [Finite Rel] [Finite
     obtain ⟨hwf, σ, hσ, _⟩ := mem_iff.mp hmem
     simp only [guard, Bool.and_eq_true, CSP.validArity_eq_true_iff, List.all_eq_true]
     exact ⟨hwf, fun c hc => decide_eq_true
-      (nonempty_relation_of_eval (hwf c hc) ((List.all_eq_true.mp hσ) c hc))⟩
+      (CSP.relation_nonempty_of_eval (hwf c hc) ((List.all_eq_true.mp hσ) c hc))⟩
 
 /-- If a fixed finite-domain constraint language admits a unary constant polymorphism `d₀ : D`,
 then `UCSP arity sem ∈ coNP`. -/

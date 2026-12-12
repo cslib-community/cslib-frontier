@@ -1916,7 +1916,7 @@ private theorem spineReplacement_perm_heta {W r : ℕ} (hW : 2 ≤ W) {lam : ℝ
     |Bblock.genMat u v - Bblock.unifMat u v| ≤ 1 / (16 * (W : ℝ) ^ 4) := by
   intro Bblock
   have hspec := towerStepAt_allSpectralLe T hT (sp.exp j) (sp.exp_lt j)
-  have hentry := abs_genBlockMat_sub_unifBlockMat_le
+  have hentry := abs_genBlockMat_sub_unifBlockMat_le_of_spineReplacement
     (ClassPred := ReadOnceProgram.IsPermutation)
     (fun h => h.isRegular) (fun a h => padProgram_isPermutation h a)
     (fun st len s0 acc h => sliceProgram_isPermutation h st len s0 acc)

@@ -137,11 +137,11 @@ theorem bad_reply_le [DecidableEq H] (first : PMF S)
 /-! ### Splitting the answers at an index -/
 
 /-- Answers from `b` before `j`, the answer `t` at `j`, and answers from `r` after `j`. -/
-private def glue (j : Fin q) (b : Fin q → H) (t : H) (r : Fin q → H) : Fin q → H :=
+def glue (j : Fin q) (b : Fin q → H) (t : H) (r : Fin q → H) : Fin q → H :=
   fun i => if i < j then b i else if i = j then t else r i
 
 /-- Gluing independent uniform parts gives uniform answers. -/
-private theorem bind_glue {γ : Type} (j : Fin q) (k : (Fin q → H) → PMF γ) :
+theorem bind_glue {γ : Type} (j : Fin q) (k : (Fin q → H) → PMF γ) :
     ((PMF.uniformOfFintype (Fin q → H)).bind fun b => (PMF.uniformOfFintype H).bind fun t =>
       (PMF.uniformOfFintype (Fin q → H)).bind fun r => k (glue j b t r)) =
       (PMF.uniformOfFintype (Fin q → H)).bind k := by
@@ -163,9 +163,26 @@ private theorem bind_glue {γ : Type} (j : Fin q) (k : (Fin q → H) → PMF γ)
     · simpa [glue, hi.not_gt, hi.ne'] using congrFun hg i
 
 omit [Fintype H] [Nonempty H] in
-private theorem glue_self (j : Fin q) (b : Fin q → H) (t : H) (r : Fin q → H) :
+/-- Evaluating `glue j b t r` at the glued index `j` returns `t`. -/
+theorem glue_self (j : Fin q) (b : Fin q → H) (t : H) (r : Fin q → H) :
     glue j b t r j = t := by
   simp [glue]
+
+omit [Fintype H] [Nonempty H] in
+/-- Gluing again at `j` preserves `b` before `j` and overwrites from `j` on. -/
+theorem glue_glue (j : Fin q) (b : Fin q → H) (t : H) (r : Fin q → H) (c : H) (r' : Fin q → H) :
+    glue j (glue j b t r) c r' = glue j b c r' := by
+  funext i
+  by_cases hi : i < j <;> simp [glue, hi]
+
+omit [Fintype H] [Nonempty H] in
+/-- The first `j` entries of `List.ofFn (glue j b t r)` agree with those of `List.ofFn b`. -/
+theorem take_ofFn_glue (j : Fin q) (b : Fin q → H) (t : H) (r : Fin q → H) :
+    (List.ofFn (glue j b t r)).take j = (List.ofFn b).take j := by
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  simp only [List.length_take, List.length_ofFn] at hi
+  have hlt : (⟨i, by omega⟩ : Fin q) < j := Fin.lt_def.mpr (Nat.lt_min.mp hi).1
+  simp [glue, hlt]
 
 omit [Fintype H] [Nonempty H] in
 private theorem splice_glue (j : Fin q) (b b' : Fin q → H) (t t' : H) (r r' : Fin q → H) :
@@ -277,10 +294,11 @@ private theorem toReal_fork (first : PMF S) (A : S → (Fin q → H) → Option 
 
 /-! ### The forking lemma -/
 
-/-- **The general forking lemma** ([BellareNeven2006], Lemma 1): forking succeeds with
-probability at least `acc ^ 2 / q - acc / |H|`, where `acc` is the probability that one run
-outputs an index. -/
-theorem sq_div_sub_le_fork (first : PMF S) (A : S → (Fin q → H) → Option (Fin q) × β) :
+/-- **The general forking lemma** ([BellareNeven2006], Lemma 1): for `q > 0` queries, forking
+succeeds with probability at least `acc ^ 2 / q - acc / |H|`, where `acc` is the probability that
+one run outputs an index. -/
+theorem sq_div_sub_le_fork (hq : 0 < q) (first : PMF S)
+    (A : S → (Fin q → H) → Option (Fin q) × β) :
     (accept first A true).toReal ^ 2 / q - (accept first A true).toReal / Fintype.card H ≤
       ((fork first A).map Option.isSome true).toReal := by
   rw [toReal_fork, toReal_accept]
@@ -289,10 +307,8 @@ theorem sq_div_sub_le_fork (first : PMF S) (A : S → (Fin q → H) → Option (
     let h ← PMF.uniformOfFintype (Fin q → H)
     return decide ((A s h).1 = some j) : PMF Bool) true).toReal
   have hcs : (∑ j, a j) ^ 2 / q ≤ ∑ j, a j ^ 2 := by
-    rcases Nat.eq_zero_or_pos q with rfl | hq
-    · simp
-    · rw [div_le_iff₀ (Nat.cast_pos.2 hq), mul_comm]
-      simpa using sq_sum_le_card_mul_sum_sq (s := Finset.univ) (f := a)
+    rw [div_le_iff₀ (Nat.cast_pos.2 hq), mul_comm]
+    simpa using sq_sum_le_card_mul_sum_sq (s := Finset.univ) (f := a)
   calc (∑ j, a j) ^ 2 / q - (∑ j, a j) / Fintype.card H
       ≤ ∑ j, a j ^ 2 - ∑ j, a j / Fintype.card H := by
         linarith [Finset.sum_div Finset.univ a (Fintype.card H : ℝ)]
@@ -308,8 +324,9 @@ theorem le_add_sqrt_fork (first : PMF S) (A : S → (Fin q → H) → Option (Fi
   set N : ℝ := (Fintype.card H : ℝ)
   by_cases hε : ε ≤ q / N
   · exact hε.trans (le_add_of_nonneg_right (Real.sqrt_nonneg _))
-  · have hq : (0 : ℝ) < q := Nat.cast_pos.2 <| Nat.pos_of_ne_zero fun hq0 =>
-      hε (by simp [hq0, hεdef, toReal_accept])
+  · have hq0 : 0 < q := Nat.pos_of_ne_zero fun hq =>
+      hε (by simp [hq, hεdef, toReal_accept])
+    have hq : (0 : ℝ) < q := Nat.cast_pos.2 hq0
     have hsq : (ε - q / N) ^ 2 ≤ q * ((fork first A).map Option.isSome true).toReal :=
       calc (ε - q / N) ^ 2
           ≤ (ε - q / N) ^ 2 + (ε - q / N) * (q / N) :=
@@ -317,7 +334,7 @@ theorem le_add_sqrt_fork (first : PMF S) (A : S → (Fin q → H) → Option (Fi
         _ = q * (ε ^ 2 / q - ε / N) := by
             field_simp
             ring
-        _ ≤ _ := mul_le_mul_of_nonneg_left (sq_div_sub_le_fork first A) hq.le
+        _ ≤ _ := mul_le_mul_of_nonneg_left (sq_div_sub_le_fork hq0 first A) hq.le
     linarith [le_abs_self (ε - q / N), Real.abs_le_sqrt hsq]
 
 /-- A successful fork comes from one coin sample and two answer vectors that agree before the

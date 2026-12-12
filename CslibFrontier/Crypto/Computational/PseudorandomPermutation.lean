@@ -40,7 +40,7 @@ There are two adaptive security notions against uniform `IsOraclePPT encBool` di
    cannot tell `BlockCipher.strongPRPRealGame` from `strongPRPIdealGame`; this is the strongly
    secure block cipher sketched in [BonehShoup2023], Section 4.1.3, and left as Exercise 4.9(a).
 
-The ideal-experiment PRP/PRF switching lemma for word-oracle adversaries
+The ideal-experiment PRP/PRF switching lemma for function-oracle adversaries
 (`advantage_prpIdealGame_prfIdealGame_le`) is the finite switching lemma
 `PRP.advantage_idealExperiment_prfIdealExperiment_le` on `blockLen n`-bit blocks, applied to the
 adversary that reads valid words as blocks (`OracleCodec.bitString`). Consequently, when
@@ -53,7 +53,7 @@ Every `StrongPRP` is also a `PRP` (`BlockCipher.StrongPRP.prp`).
 
 ## Main definitions
 
-* `Cslib.Crypto.StrongPRPDistinguisher`: a bidirectional adaptive word-oracle distinguisher.
+* `Cslib.Crypto.StrongPRPDistinguisher`: a bidirectional adaptive function-oracle distinguisher.
 * `Cslib.Crypto.BlockCipher`, `Cslib.Crypto.BlockCipher.permEquiv`: a uniform deterministic block
   cipher and the permutation induced by a valid key.
 * `Cslib.Crypto.randomPermOracle`, `Cslib.Crypto.prpIdealGame`,
@@ -76,7 +76,8 @@ Every `StrongPRP` is also a `PRP` (`BlockCipher.StrongPRP.prp`).
   strong PRP security implies PRP security.
 * `Cslib.Crypto.advantage_prpIdealGame_prfIdealGame_le`,
   `Cslib.Crypto.indistinguishable_prpIdealGame_prfIdealGame`: the ideal-experiment PRP/PRF switching
-  lemma for randomized word-oracle adversaries ([BonehShoup2023], Attack Game 4.3 and Theorem 4.6).
+  lemma for randomized function-oracle adversaries ([BonehShoup2023], Attack Game 4.3 and Theorem
+  4.6).
 * `Cslib.Crypto.BlockCipher.prp_iff_indistinguishable_prpRealGame_prfIdealGame`: a block cipher
   with super-polynomial block size is a PRP iff it is a PRF ([BonehShoup2023], Corollary 4.5).
 * `Cslib.Crypto.BlockCipher.prp_iff_pseudorandomFunctionOver_of_keyLen_eq_id`: its
@@ -100,7 +101,7 @@ open scoped NNReal
 
 /-- An adaptive test with a unary parameter, an auxiliary word and a bidirectional word channel:
 `(false, x)` asks for encryption of `x` and `(true, y)` asks for decryption of `y`. -/
-abbrev StrongPRPDistinguisher := ℕ → List Bool → WordOracleComp Bool Bool
+abbrev StrongPRPDistinguisher := ℕ → List Bool → FunctionOracleComp Bool Bool
 
 /-- A uniform deterministic block cipher ([BonehShoup2023], Section 4.1, interpreted
 asymptotically as in Section 4.1.5). Both algorithms receive the unary security parameter `n`.
@@ -299,7 +300,7 @@ length `bound n` gives a strict PPT experiment for every oracle-PPT adversary. R
 `bound n` inside the certificate, which changes nothing on the support of the key sampler. -/
 private theorem isPPTOn_keyedOracleGame {Operation : Type} [DecidableEq Operation]
     [FinEnum Operation]
-    {adversary : ℕ → List Bool → WordOracleComp Operation Bool}
+    {adversary : ℕ → List Bool → FunctionOracleComp Operation Bool}
     (hadversary : IsOraclePPT encBool adversary) {keyLen bound : ℕ → ℕ}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hbound : ComputableInPolyTime bound encUnary encUnary)
@@ -486,10 +487,10 @@ theorem BlockCipher.StrongPRP.prp {E : BlockCipher} (h : E.StrongPRP) : E.PRP :=
 /-! ### The PRP/PRF switching lemma -/
 
 /-- **Ideal-experiment PRP/PRF switching lemma** ([BonehShoup2023], Attack Game 4.3 and
-Theorem 4.6): a randomized word-oracle adversary making at most `Q` queries distinguishes a uniform
-permutation of `blockLen n`-bit blocks from a uniform random function on them with advantage at most
-`Q.choose 2 / 2 ^ blockLen n`. This is `PRP.advantage_idealExperiment_prfIdealExperiment_le` for the
-adversary reading valid words as blocks through `OracleCodec.bitString (blockLen n)`. -/
+Theorem 4.6): a randomized function-oracle adversary making at most `Q` queries distinguishes a
+uniform permutation of `blockLen n`-bit blocks from a uniform random function on them with advantage
+at most `Q.choose 2 / 2 ^ blockLen n`. This is `PRP.advantage_idealExperiment_prfIdealExperiment_le`
+for the adversary reading valid words as blocks through `OracleCodec.bitString (blockLen n)`. -/
 theorem advantage_prpIdealGame_prfIdealGame_le (blockLen : ℕ → ℕ)
     (adversary : OracleDistinguisher) (n Q : ℕ) (hQ : (adversary n []).IsQueryBounded Q) :
     (Game.advantage
@@ -498,10 +499,10 @@ theorem advantage_prpIdealGame_prfIdealGame_le (blockLen : ℕ → ℕ)
       (Q.choose 2 : ℝ) * ((2 : ℝ) ^ blockLen n)⁻¹ := by
   let finite := (OracleCodec.bitString (blockLen n)).adapt (adversary n [])
   have hperm : prpIdealGame blockLen adversary n = PRP.idealExperiment finite := by
-    simp only [PRP.idealExperiment, finite, OracleCodec.run_adapt, wordOracle_bitString]
+    simp only [PRP.idealExperiment, finite, OracleCodec.run_adapt, functionOracle_bitString]
     rfl
   have hfunc : prfIdealGame blockLen blockLen adversary n = PRF.idealExperiment finite := by
-    simp only [PRF.idealExperiment, finite, OracleCodec.run_adapt, wordOracle_bitString]
+    simp only [PRF.idealExperiment, finite, OracleCodec.run_adapt, functionOracle_bitString]
     rfl
   rw [hperm, hfunc, ← div_eq_mul_inv]
   simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using

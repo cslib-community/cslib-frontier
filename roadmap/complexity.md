@@ -33,8 +33,8 @@ Containments, separations, closure properties, complete problems and reductions 
 - **Further classical randomized logspace** ([#459](https://github.com/cslib-community/cslib-frontier/issues/459)): two-sided `BPL` amplification and the random-walk proof of `USTCON ∈ RL`.
 - **Reingold:** a symmetric-machine model of SL, and the edge-list encoding of USTCON by a logspace reduction.
 - **Cook–Mertz Tree Evaluation refinements** ([#2855](https://github.com/cslib-community/cslib-frontier/issues/2855)): Cook–Mertz malformed-input handling for Tree Evaluation and the refined `O(ℓ + H log(ℓ + 2))` space bound.
-- **Sharper time–space lower bounds for nondeterministic linear time** ([#2896](https://github.com/cslib-community/cslib-frontier/issues/2896)): the exact textbook `√(t·s)` speedup (`TISP_subset_SigmaTwoTIME_windowed` has it up to a logarithm for `n ≤ s ≤ t`, for a machine on its own instance but not on a virtually padded input) and the golden-ratio deterministic bound of Fortnow, Lipton, van Melkebeek and Viglas.
-  Transferring time–space lower bounds to SAT needs a quasi-linear-size Cook–Levin reduction ([#4225](https://github.com/cslib-community/cslib-frontier/issues/4225)).
+- **Sharper time–space lower bounds for nondeterministic linear time** ([#2896](https://github.com/cslib-community/cslib-frontier/issues/2896)): random-access TM `TISP` lower bounds of Fortnow (2000), Lipton–Viglas (1999), and Fortnow–Lipton–van Melkebeek–Viglas (2005) (distinct from sequential `MultiTapeTM` bounds), the exact `√(t·s)` speedup, and the golden-ratio / `2 cos(π/7)` bounds ([#12077](https://github.com/cslib-community/cslib-frontier/issues/12077)).
+  Transferring these lower bounds to SAT needs a quasi-linear-size Cook–Levin reduction ([#4225](https://github.com/cslib-community/cslib-frontier/issues/4225)).
 - **Alternating classes** ([#4086](https://github.com/cslib-community/cslib-frontier/issues/4086)): the Chandra–Kozen–Stockmeyer bridges `NSPACE s ⊆ ATIME (s ^ 2)` without a time-constructibility hypothesis on `s` and `DTIME (2 ^ O(s)) ⊆ ASPACE s` without a space-constructibility hypothesis, bounded-alternation characterizations of PH, and sharp bounds for sublinear space, distinct from polynomial-space simulation.
 - **Unambiguous space** ([#7185](https://github.com/cslib-community/cslib-frontier/issues/7185)): `NSPACE(s) = USPACE(s)` for every bound `s ≥ log₂ n`, without space-constructibility, for native machines and arbitrary injective input encodings.
   Run the Justesen seed scheduler on configuration graphs of growing radix, for a decider and for its Immerman–Szelepcsényi complement, until one of the two accepts.
@@ -119,7 +119,6 @@ Define logspace and DLOGTIME uniformity with explicit gate-address, direct-conne
 ### Search, parameterized and fine-grained complexity
 
 - **TFNP:** CLS, further local search, fixed-point and equilibrium problems.
-- **Unique end of potential line**: `UEOPL` and its inclusions into `EOPL` (Fearnley et al. 2020; Göös et al. 2022).
 - **`PPAD`-completeness of Sperner and Brouwer** ([#3087](https://github.com/cslib-community/cslib-frontier/issues/3087)): `PPAD` membership of circuit `d`-dimensional Sperner and `Brouwer^f` through an oriented door graph, `PPAD`-hardness of two-dimensional discrete Brouwer (Chen–Deng), and `PPAD`-completeness of three-dimensional Sperner and Brouwer (Papadimitriou 1994; Daskalakis–Goldberg–Papadimitriou).
 - **Brouwer's fixed-point theorem**: arbitrary compact convex subsets of `Fin n → ℝ` by retraction onto the cube or a simplex.
 - **Parameterized:** strongly uniform variants (computable `f`) and further explicit polynomial kernels; connect these to [structural graph algorithms](algorithms.md#structural-graph-algorithms) and their decomposition costs.

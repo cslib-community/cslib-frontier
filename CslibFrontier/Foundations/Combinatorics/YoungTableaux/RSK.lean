@@ -8,77 +8,58 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Combinatorics.YoungTableaux.Basic
+public import CslibFrontier.Foundations.Combinatorics.YoungTableaux.Schensted
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.MvPolynomial.Basic
-public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.Algebra.MvPolynomial.Rename
 public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.Finsupp.Basic
 public import Mathlib.Data.Fintype.Basic
-public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
-public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.List.Basic
 public import Mathlib.Data.List.FinRange
-public import Mathlib.Data.List.Pairwise
-public import Mathlib.Data.List.Range
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
-public import Mathlib.GroupTheory.Perm.Basic
-public import Mathlib.Order.Defs.LinearOrder
 
+import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.MvPolynomial.Coeff
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Erase
 import Mathlib.Data.Finset.Filter
-import Mathlib.Data.Finset.Image
 import Mathlib.Data.Finset.Insert
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Finset.Prod
 import Mathlib.Data.Finset.Range
-import Mathlib.Data.Finset.SDiff
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Data.List.Dedup
+import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.List.Nodup
-import Mathlib.Data.List.Sort
-import Mathlib.Order.Interval.Finset.Fin
-import Mathlib.Order.Interval.Finset.Nat
+import Mathlib.Order.Defs.LinearOrder
 
 /-!
-# Computable Robinson–Schensted–Knuth bijection, Viennot symmetry, and Cauchy identities
+# Computable Robinson–Schensted–Knuth Bijection, Viennot Symmetry, and Cauchy Identities
 
 Pure-Mathlib, strictly zero-`Real` and zero-`Complex` (`assert_not_exists Real`,
 `assert_not_exists Complex`) development of the computable Robinson–Schensted–Knuth (RSK) and
 dual RSK correspondences, Viennot shadow-line transpose symmetry, Frobenius–Young and involution
-identities, and all-`CommRing` Schur Cauchy and dual Cauchy identities:
+identities, and all-`CommRing` Cauchy and dual Cauchy identities on the shared
+`YoungTableaux.Basic` (`YoungDiagram`, `FinSSYT`, `SYT`, `schurPoly`) and
+`YoungTableaux.Schensted` row-bumping stack:
 
-1. **Partition shapes, conjugation, Young cells, SSYTs, and SYTs:**
-   Computable enumeration `partitionShapes`, involutive conjugation `conjShape`
-   (`conjShape_mem_and_involutive`), finite `Fin n`-valued semistandard Young tableaux `SSYT`, and
-   standard Young tableaux `SYT`.
-2. **Computable Schensted row bumping, unbumping, full RSK, and dual RSK:**
-   Explicit computable `bumpRow`, `unbumpRow`, `rskInsertStep`, `rskMatrixEquiv` (with cell-for-cell
-   agreement `rskMatrixEquiv_eq_foldl_insert` and weight preservation `rskMatrixEquiv_weights`),
-   `rskContingencyEquiv` (`rskContingencyEquiv_eq_rskMatrixEquiv`), `dualRskMatrixEquiv`
+1. **Matrix, contingency, dual, and permutation RSK bijections:**
+   `matrixBiword`, `rskMatrixEquiv` (with cell-for-cell agreement `rskMatrixEquiv_eq_foldl_insert`
+   and weight preservation `rskMatrixEquiv_weights`), `rskContingencyEquiv`
+   (`rskContingencyEquiv_eq_rskMatrixEquiv`), `dualRskMatrixEquiv`
    (`dualRskMatrixEquiv_weights`), and `rskPermEquiv`.
-3. **Knuth–Viennot transpose symmetry, Frobenius–Young, involutions, and Cauchy identities:**
+2. **Knuth–Viennot transpose symmetry, Frobenius–Young, involutions, and Cauchy identities:**
    Proves `rskMatrixEquiv_transpose`, `rskPermEquiv_eq_foldl_and_inv`,
    `frobenius_young_and_involution_card`, and all-`CommRing` `cauchy_schur_identity` and
-   `dual_cauchy_schur_identity`.
-
-Design note: unlike Mathlib's `SemistandardYoungTableau` (`Mathlib/Combinatorics/Young/`), which
-models fillings as unbounded functions `ℕ → ℕ → ℕ` without a `Fintype` instance, `PartitionShape`,
-`SSYT`, and `SYT` here use finite `List ℕ` shapes and `Fin`-valued cell fillings so that
-`partitionShapes`, `rskSsytFinset`, `sytFinset`, and the RSK equivalences are directly computable
-and support finite summation in the Frobenius–Young, involution, and Cauchy identities.
+   `dual_cauchy_schur_identity` directly on `YoungTableaux.schurPoly`.
 
 ## References
 
@@ -95,382 +76,11 @@ public section
 namespace Cslib.Combinatorics.RSK
 
 open scoped BigOperators
+open YoungTableaux
 
 universe u
 
-/-! ### 1. Partition shapes, conjugate partitions, Young cells, SSYTs, & SYTs -/
-
-/-- Auxiliary enumerator of weakly decreasing positive integer lists summing to `budget`
-with all parts at most `bound`. -/
-@[expose] def partitionShapesAux : ℕ → ℕ → List (List ℕ)
-  | 0, _ => [[]]
-  | k + 1, bound =>
-    (List.range (min (k + 1) bound)).flatMap fun d =>
-      (partitionShapesAux (k - d) (d + 1)).map ((d + 1) :: ·)
-termination_by budget _ => budget
-
-/-- Finite set of all integer partitions of `N` represented as weakly decreasing positive lists. -/
-@[expose] def partitionShapes (N : ℕ) : Finset (List ℕ) :=
-  (partitionShapesAux N N).toFinset
-
-private theorem mem_partitionShapesAux_iff (budget bound : ℕ) (lam : List ℕ) :
-    lam ∈ partitionShapesAux budget bound ↔
-      lam.Pairwise (fun a b => b ≤ a) ∧ (∀ x ∈ lam, 1 ≤ x ∧ x ≤ bound) ∧ lam.sum = budget := by
-  induction budget using Nat.strong_induction_on generalizing bound lam with
-  | ind budget ih =>
-    cases budget with
-    | zero =>
-      simp only [partitionShapesAux, List.mem_singleton]
-      refine ⟨fun h => by simp [h], ?_⟩
-      rintro ⟨_, hpos, hsum⟩
-      cases lam with
-      | nil => rfl
-      | cons a rest =>
-        have ha := (hpos a List.mem_cons_self).left
-        simp only [List.sum_cons] at hsum
-        omega
-    | succ k =>
-      simp only [partitionShapesAux, List.mem_flatMap, List.mem_range, List.mem_map]
-      constructor
-      · rintro ⟨d, hd, rest, hrest, rfl⟩
-        obtain ⟨hpw, hbd, hsum⟩ := (ih (k - d) (by omega) (d + 1) rest).mp hrest
-        refine ⟨List.pairwise_cons.mpr ⟨fun x hx => (hbd x hx).right, hpw⟩, fun x hx => ?_, ?_⟩
-        · rcases List.mem_cons.mp hx with rfl | hx'
-          · omega
-          · have := hbd x hx'
-            omega
-        · simp only [List.sum_cons, hsum]
-          omega
-      · rintro ⟨hpw, hbd, hsum⟩
-        cases lam with
-        | nil => simp at hsum
-        | cons a rest =>
-          rw [List.pairwise_cons] at hpw
-          have ha := hbd a List.mem_cons_self
-          simp only [List.sum_cons] at hsum
-          refine ⟨a - 1, by omega, rest, ?_, congrArg (· :: rest) (by omega)⟩
-          refine (ih (k - (a - 1)) (by omega) (a - 1 + 1) rest).mpr ⟨hpw.right, fun x hx => ?_,
-            by omega⟩
-          have hxa := hpw.left x hx
-          have hx1 := (hbd x (List.mem_cons_of_mem a hx)).left
-          omega
-
-/-- Characterization of `partitionShapes N`. -/
-theorem mem_partitionShapes_iff {N : ℕ} {lam : List ℕ} :
-    lam ∈ partitionShapes N ↔
-      lam.Pairwise (fun a b => b ≤ a) ∧ (∀ x ∈ lam, 1 ≤ x) ∧ lam.sum = N := by
-  rw [partitionShapes, List.mem_toFinset, mem_partitionShapesAux_iff]
-  refine ⟨fun ⟨hpw, hbd, hsum⟩ => ⟨hpw, fun x hx => (hbd x hx).left, hsum⟩,
-    fun ⟨hpw, hpos, hsum⟩ => ⟨hpw, fun x hx => ⟨hpos x hx, hsum ▸ List.le_sum_of_mem hx⟩, hsum⟩⟩
-
-/-- Subtype of integer partitions of `N`. -/
-abbrev PartitionShape (N : ℕ) : Type := { lam : List ℕ // lam ∈ partitionShapes N }
-
-/-- Conjugate (transpose) partition shape `λ'`. -/
-@[expose] def conjShape (lam : List ℕ) : List ℕ :=
-  (List.range (lam.headD 0)).map fun j => lam.countP (fun r => decide (j < r))
-
-theorem list_getElem_antitone_of_pairwise {lam : List ℕ}
-    (hpw : lam.Pairwise (fun a b => b ≤ a)) {i₁ i₂ : ℕ} (h1 : i₁ ≤ i₂) (h2 : i₂ < lam.length) :
-    lam[i₂] ≤ lam[i₁] := by
-  rcases eq_or_lt_of_le h1 with rfl | hlt
-  · exact le_rfl
-  · exact List.pairwise_iff_getElem.mp hpw i₁ i₂ (by omega) h2 hlt
-
-theorem list_getElem_le_headD {lam : List ℕ}
-    (hpw : lam.Pairwise (fun a b => b ≤ a)) {i : ℕ} (hi : i < lam.length) :
-    lam[i] ≤ lam.headD 0 := by
-  cases lam with
-  | nil => simp at hi
-  | cons a rest =>
-    simpa using list_getElem_antitone_of_pairwise hpw (Nat.zero_le i) hi
-
-private theorem list_countP_eq_card_fin {α : Type*} (l : List α) (p : α → Bool) :
-    l.countP p = (Finset.univ.filter fun i : Fin l.length => p (l.get i) = true).card := by
-  rw [Finset.card_filter]
-  induction l with
-  | nil => simp
-  | cons a rest ih =>
-    rw [List.countP_cons, ih]
-    change _ = ∑ i : Fin (rest.length + 1), if p ((a :: rest).get i) = true then 1 else 0
-    rw [Fin.sum_univ_succ]
-    cases hpa : p a <;> simp [hpa, Nat.add_comm]
-
-private theorem card_fin_filter_lt {m b : ℕ} (hb : b ≤ m) :
-    (Finset.univ.filter fun k : Fin m => k.val < b).card = b := by
-  have hbij : (Finset.univ.filter fun k : Fin m => k.val < b).card = (Finset.range b).card :=
-    Finset.card_bij (fun k _ => k.val)
-      (fun k hk => Finset.mem_range.mpr (Finset.mem_filter.mp hk).right)
-      (fun _ _ _ _ h => Fin.ext h)
-      (fun t ht => ⟨⟨t, lt_of_lt_of_le (Finset.mem_range.mp ht) hb⟩,
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.mem_range.mp ht⟩, rfl⟩)
-  rw [hbij, Finset.card_range]
-
-theorem conjShape_length (lam : List ℕ) : (conjShape lam).length = lam.headD 0 := by
-  simp [conjShape]
-
-private theorem conjShape_getElem {lam : List ℕ} {j : ℕ} (hj : j < (conjShape lam).length) :
-    (conjShape lam)[j] = lam.countP (fun r => decide (j < r)) := by
-  simp [conjShape]
-
-theorem lt_conjShape_getD_iff {lam : List ℕ} (hpw : lam.Pairwise (fun a b => b ≤ a))
-    {i j : ℕ} :
-    i < (conjShape lam).getD j 0 ↔ ∃ hi : i < lam.length, j < lam[i] := by
-  by_cases hj : j < lam.headD 0
-  · have hj' : j < (conjShape lam).length := by
-      rw [conjShape_length]
-      exact hj
-    have hget : (conjShape lam).getD j 0 =
-        (Finset.univ.filter fun k : Fin lam.length => j < lam[k.val]).card := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj', Option.getD_some,
-        conjShape_getElem hj', list_countP_eq_card_fin]
-      exact congrArg Finset.card (Finset.ext fun k => by simp)
-    rw [hget]
-    constructor
-    · intro hi
-      have hle : (Finset.univ.filter fun k : Fin lam.length => j < lam[k.val]).card ≤ lam.length :=
-        (Finset.card_le_univ _).trans_eq (Fintype.card_fin _)
-      have hi_lt : i < lam.length := by omega
-      refine ⟨hi_lt, ?_⟩
-      by_contra hnot
-      have hsub : (Finset.univ.filter fun k : Fin lam.length => j < lam[k.val]) ⊆
-          Finset.univ.filter fun k : Fin lam.length => k.val < i := by
-        intro k hk
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk ⊢
-        by_contra hge
-        have hle_k := list_getElem_antitone_of_pairwise hpw (not_lt.mp hge) k.isLt
-        omega
-      have hcard_le := Finset.card_le_card hsub
-      rw [card_fin_filter_lt (le_of_lt hi_lt)] at hcard_le
-      omega
-    · rintro ⟨hi, hji⟩
-      have hsub : (Finset.univ.filter fun k : Fin lam.length => k.val < i + 1) ⊆
-          Finset.univ.filter fun k : Fin lam.length => j < lam[k.val] := by
-        intro k hk
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk ⊢
-        have hle := list_getElem_antitone_of_pairwise hpw (Nat.lt_succ_iff.mp hk) hi
-        omega
-      have hcard_le := Finset.card_le_card hsub
-      rw [card_fin_filter_lt hi] at hcard_le
-      omega
-  · have hget : (conjShape lam).getD j 0 = 0 := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (conjShape_length lam ▸ by omega)]
-      rfl
-    rw [hget]
-    refine ⟨fun h => by omega, ?_⟩
-    rintro ⟨hi, hji⟩
-    have := list_getElem_le_headD hpw hi
-    omega
-
-private theorem lt_conjShape_of_lt_getElem {lam : List ℕ}
-    (hpw : lam.Pairwise (fun a b => b ≤ a)) {i j : ℕ}
-    (hi : i < lam.length) (hj : j < lam[i]) :
-    ∃ hj' : j < (conjShape lam).length, i < (conjShape lam)[j]'hj' := by
-  have hj' : j < (conjShape lam).length := by
-    rw [conjShape_length]
-    exact lt_of_lt_of_le hj (list_getElem_le_headD hpw hi)
-  have hlt := (lt_conjShape_getD_iff hpw).mpr ⟨hi, hj⟩
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj', Option.getD_some] at hlt
-  exact ⟨hj', hlt⟩
-
-private theorem lt_getElem_of_lt_conjShape {lam : List ℕ}
-    (hpw : lam.Pairwise (fun a b => b ≤ a)) {i j : ℕ}
-    (hj : j < (conjShape lam).length) (hi : i < (conjShape lam)[j]'hj) :
-    ∃ hi' : i < lam.length, j < lam[i]'hi' := by
-  refine (lt_conjShape_getD_iff hpw).mp ?_
-  simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj] using hi
-
-theorem list_sum_eq_sum_fin (l : List ℕ) :
-    l.sum = ∑ i : Fin l.length, l[i.val] := by
-  induction l with
-  | nil => simp
-  | cons a rest ih =>
-    rw [List.sum_cons, ih]
-    change a + ∑ i : Fin rest.length, rest[i.val] = ∑ i : Fin (rest.length + 1), (a :: rest)[i.val]
-    rw [Fin.sum_univ_succ]
-    rfl
-
-private theorem list_sum_map_range (m : ℕ) (f : ℕ → ℕ) :
-    ((List.range m).map f).sum = ∑ j : Fin m, f j.val := by
-  rw [Fin.sum_univ_eq_sum_range]
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, Finset.sum_range_succ, ih]
-    simp
-
-/-- Conjugation maps `PartitionShape N` to `PartitionShape N` and is an involution. -/
-theorem conjShape_mem_and_involutive {N : ℕ} (lam : PartitionShape N) :
-    conjShape lam.val ∈ partitionShapes N ∧ conjShape (conjShape lam.val) = lam.val := by
-  obtain ⟨hpw, hpos, hsum⟩ := mem_partitionShapes_iff.mp lam.property
-  have hmem : conjShape lam.val ∈ partitionShapes N := by
-    rw [mem_partitionShapes_iff]
-    refine ⟨?_, ?_, ?_⟩
-    · rw [List.pairwise_iff_getElem]
-      intro j₁ j₂ hj₁ hj₂ hlt
-      rw [conjShape_getElem hj₁, conjShape_getElem hj₂, list_countP_eq_card_fin,
-        list_countP_eq_card_fin]
-      refine Finset.card_le_card fun k hk => ?_
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq] at hk ⊢
-      omega
-    · intro x hx
-      simp only [conjShape, List.mem_map, List.mem_range] at hx
-      rcases hx with ⟨j, hj, rfl⟩
-      cases hlam : lam.val with
-      | nil => simp [hlam] at hj
-      | cons a rest =>
-        simp only [hlam, List.headD_cons] at hj
-        rw [List.countP_cons]
-        simp [hj]
-    · calc
-        (conjShape lam.val).sum =
-            ∑ j : Fin (lam.val.headD 0),
-              (Finset.univ.filter fun i : Fin lam.val.length => j.val < lam.val[i.val]).card := by
-          rw [conjShape, list_sum_map_range]
-          refine Finset.sum_congr rfl fun j _ => ?_
-          rw [list_countP_eq_card_fin]
-          exact congrArg Finset.card (Finset.ext fun i => by simp)
-        _ = ∑ i : Fin lam.val.length,
-              (Finset.univ.filter fun j : Fin (lam.val.headD 0) =>
-                j.val < lam.val[i.val]).card := by
-          simp only [Finset.card_filter]
-          exact Finset.sum_comm
-        _ = ∑ i : Fin lam.val.length, lam.val[i.val] :=
-          Finset.sum_congr rfl fun i _ => card_fin_filter_lt (list_getElem_le_headD hpw i.isLt)
-        _ = N := by rw [← list_sum_eq_sum_fin, hsum]
-  refine ⟨hmem, ?_⟩
-  have hhead_conj : (conjShape lam.val).headD 0 = lam.val.length := by
-    cases hlam : lam.val with
-    | nil => simp [conjShape]
-    | cons a rest =>
-      have ha : 1 ≤ a := hpos a (by simp [hlam])
-      obtain ⟨a', rfl⟩ : ∃ a', a = a' + 1 := ⟨a - 1, by omega⟩
-      simp only [conjShape, List.headD_cons, List.range_succ_eq_map, List.map_cons]
-      refine List.countP_eq_length.mpr fun r hr => ?_
-      have := hpos r (by simpa [hlam] using hr)
-      simp only [decide_eq_true_eq]
-      omega
-  refine List.ext_getElem (by rw [conjShape_length, hhead_conj]) fun i hi1 hi2 => ?_
-  rw [conjShape_getElem hi1, list_countP_eq_card_fin]
-  have hbij : (Finset.univ.filter fun j : Fin (conjShape lam.val).length =>
-        decide (i < (conjShape lam.val).get j) = true).card =
-      (Finset.range lam.val[i]).card :=
-    Finset.card_bij (fun j _ => j.val)
-      (fun j hj => Finset.mem_range.mpr
-        (lt_getElem_of_lt_conjShape hpw j.isLt
-          (decide_eq_true_eq.mp (Finset.mem_filter.mp hj).right)).snd)
-      (fun _ _ _ _ h => Fin.ext h)
-      (fun t ht => by
-        obtain ⟨ht_len, hi_lt⟩ := lt_conjShape_of_lt_getElem hpw hi2 (Finset.mem_range.mp ht)
-        exact ⟨⟨t, ht_len⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by simpa using hi_lt⟩, rfl⟩)
-  rw [hbij, Finset.card_range]
-
-/-- Young diagram cell `(i, j)` of a shape `lam`. -/
-abbrev ShapeCell (lam : List ℕ) : Type :=
-  Σ i : Fin lam.length, Fin (lam.get i)
-
-/-- Semistandard Young tableau predicate: weakly increasing rows and strictly increasing columns. -/
-@[expose] def isSSYT {lam : List ℕ} {n : ℕ} (T : ShapeCell lam → Fin n) : Prop :=
-  (∀ (i : Fin lam.length) (c₁ c₂ : Fin (lam.get i)), c₁ ≤ c₂ → T ⟨i, c₁⟩ ≤ T ⟨i, c₂⟩) ∧
-  (∀ (i₁ i₂ : Fin lam.length) (c₁ : Fin (lam.get i₁)) (c₂ : Fin (lam.get i₂)),
-    i₁ < i₂ → c₁.val = c₂.val → T ⟨i₁, c₁⟩ < T ⟨i₂, c₂⟩)
-
-instance instDecidablePredIsSSYT {lam : List ℕ} {n : ℕ} :
-    DecidablePred (@isSSYT lam n) := fun T =>
-  inferInstanceAs (Decidable
-    ((∀ (i : Fin lam.length) (c₁ c₂ : Fin (lam.get i)), c₁ ≤ c₂ → T ⟨i, c₁⟩ ≤ T ⟨i, c₂⟩) ∧
-     (∀ (i₁ i₂ : Fin lam.length) (c₁ : Fin (lam.get i₁)) (c₂ : Fin (lam.get i₂)),
-      i₁ < i₂ → c₁.val = c₂.val → T ⟨i₁, c₁⟩ < T ⟨i₂, c₂⟩)))
-
-/-- Finset of all semistandard Young tableaux of shape `lam` with entries in `Fin n`. -/
-@[expose] def rskSsytFinset (lam : List ℕ) (n : ℕ) : Finset (ShapeCell lam → Fin n) :=
-  Finset.univ.filter isSSYT
-
-/-- Subtype of semistandard Young tableaux of shape `lam` with entries in `Fin n`. -/
-abbrev SSYT (lam : List ℕ) (n : ℕ) : Type :=
-  { T : ShapeCell lam → Fin n // T ∈ rskSsytFinset lam n }
-
-/-- Content weight of an SSYT `T` at letter `a : Fin n`. -/
-@[expose] def ssytCountWeight {lam : List ℕ} {n : ℕ}
-    (T : ShapeCell lam → Fin n) (a : Fin n) : ℕ :=
-  (Finset.univ.filter fun c : ShapeCell lam => T c = a).card
-
-/-- Standard Young tableau predicate: bijective filling with strictly increasing rows & columns. -/
-@[expose] def isSYT {lam : List ℕ} (T : ShapeCell lam → Fin lam.sum) : Prop :=
-  Function.Bijective T ∧
-  (∀ (i : Fin lam.length) (c₁ c₂ : Fin (lam.get i)), c₁ < c₂ → T ⟨i, c₁⟩ < T ⟨i, c₂⟩) ∧
-  (∀ (i₁ i₂ : Fin lam.length) (c₁ : Fin (lam.get i₁)) (c₂ : Fin (lam.get i₂)),
-    i₁ < i₂ → c₁.val = c₂.val → T ⟨i₁, c₁⟩ < T ⟨i₂, c₂⟩)
-
-instance instDecidablePredIsSYT {lam : List ℕ} : DecidablePred (@isSYT lam) := fun T =>
-  decidable_of_iff
-    ((∀ c₁ c₂ : ShapeCell lam, T c₁ = T c₂ → c₁ = c₂) ∧
-      (∀ k : Fin lam.sum, ∃ c : ShapeCell lam, T c = k) ∧
-      (∀ (i : Fin lam.length) (c₁ c₂ : Fin (lam.get i)), c₁ < c₂ → T ⟨i, c₁⟩ < T ⟨i, c₂⟩) ∧
-      (∀ (i₁ i₂ : Fin lam.length) (c₁ : Fin (lam.get i₁)) (c₂ : Fin (lam.get i₂)),
-        i₁ < i₂ → c₁.val = c₂.val → T ⟨i₁, c₁⟩ < T ⟨i₂, c₂⟩))
-    (by
-      unfold isSYT Function.Bijective Function.Injective Function.Surjective
-      tauto)
-
-/-- Finset of all standard Young tableaux of shape `lam`. -/
-@[expose] def sytFinset (lam : List ℕ) : Finset (ShapeCell lam → Fin lam.sum) :=
-  Finset.univ.filter isSYT
-
-/-- Subtype of standard Young tableaux of shape `lam`. -/
-abbrev SYT (lam : List ℕ) : Type :=
-  { T : ShapeCell lam → Fin lam.sum // T ∈ sytFinset lam }
-
-/-! ### 2. Computable Schensted row bumping, unbumping, full RSK, & dual RSK -/
-
-/-- Single-row Schensted bumping (`strict = true` bumps leftmost `y > x`; `strict = false` bumps
-leftmost `y ≥ x`). -/
-@[expose] def bumpRow {α : Type*} [LinearOrder α] (strict : Bool) (x : α) :
-    List α → List α × Option α
-  | [] => ([x], none)
-  | y :: ys =>
-    if (if strict then decide (x < y) else decide (x ≤ y)) then
-      (x :: ys, some y)
-    else
-      let res := bumpRow strict x ys
-      (y :: res.fst, res.snd)
-
-/-- Single-row inverse Schensted unbumping (replaces rightmost `z < y` resp. `z ≤ y`). -/
-@[expose] def unbumpRow {α : Type*} [LinearOrder α] (strict : Bool) (y : α) :
-    List α → Option (List α × α)
-  | [] => none
-  | z :: zs =>
-    match unbumpRow strict y zs with
-    | some res => some (z :: res.fst, res.snd)
-    | none =>
-      if (if strict then decide (z < y) else decide (z ≤ y)) then
-        some (y :: zs, z)
-      else
-        none
-
-/-- Single RSK insertion step updating the `(P, Q)` list-tableau pair with `(q, p)`. -/
-@[expose] def rskInsertStep {α β : Type*} [LinearOrder α] (strict : Bool) :
-    List (List α) → List (List β) → β → α → List (List α) × List (List β)
-  | [], _, q, p => ([[p]], [[q]])
-  | rP :: restP, [], q, p =>
-    let b := bumpRow strict p rP
-    match b.snd with
-    | none => (b.fst :: restP, [[q]])
-    | some p' =>
-      let recRes := rskInsertStep strict restP [] q p'
-      (b.fst :: recRes.fst, [] :: recRes.snd)
-  | rP :: restP, rQ :: restQ, q, p =>
-    let b := bumpRow strict p rP
-    match b.snd with
-    | none => (b.fst :: restP, (rQ ++ [q]) :: restQ)
-    | some p' =>
-      let recRes := rskInsertStep strict restP restQ q p'
-      (b.fst :: recRes.fst, rQ :: recRes.snd)
-
-/-- Schensted insertion tableau `P(w)` of a word `w`. -/
-@[expose] def schenstedP {α : Type*} [LinearOrder α] (w : List α) : List (List α) :=
-  (w.foldl (fun (acc : List (List α) × List (List ℕ)) x =>
-    rskInsertStep true acc.fst acc.snd 0 x) ([], [])).fst
+/-! ### 1. Matrix biwords, Q-tableau recording, and biword ↔ list-tableau bijection -/
 
 /-- Row-major lexicographically sorted biword of a nonnegative integer matrix `A`. -/
 @[expose] def matrixBiword {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℕ) : List (Fin m × Fin n) :=
@@ -478,778 +88,6 @@ leftmost `y ≥ x`). -/
     (List.finRange n).flatMap fun j => List.replicate (A i j) (i, j)
 
 section RskEngine
-
-/-- Row comparison relation (`≤` for standard RSK, `<` for dual RSK). -/
-@[expose] def rowRel {α : Type*} [LinearOrder α] (strict : Bool) (a b : α) : Prop :=
-  if strict then a ≤ b else a < b
-
-/-- Column comparison relation (`<` for standard RSK, `≤` for dual RSK). -/
-@[expose] def colRel {α : Type*} [LinearOrder α] (strict : Bool) (a b : α) : Prop :=
-  if strict then a < b else a ≤ b
-
-instance instDecidableRowRel {α : Type*} [LinearOrder α] (strict : Bool) (a b : α) :
-    Decidable (rowRel strict a b) := by
-  unfold rowRel; cases strict <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> infer_instance
-
-instance instDecidableColRel {α : Type*} [LinearOrder α] (strict : Bool) (a b : α) :
-    Decidable (colRel strict a b) := by
-  unfold colRel; cases strict <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> infer_instance
-
-private theorem decide_colRel_eq {α : Type*} [LinearOrder α] (strict : Bool) (a b : α) :
-    (if strict then decide (a < b) else decide (a ≤ b)) = decide (colRel strict a b) := by
-  cases strict <;> simp [colRel]
-
-private theorem not_colRel_iff {α : Type*} [LinearOrder α] (strict : Bool) (a b : α) :
-    ¬ colRel strict a b ↔ rowRel strict b a := by
-  cases strict <;> simp [colRel, rowRel]
-
-private theorem rowRel_trans {α : Type*} [LinearOrder α] {strict : Bool} {a b c : α}
-    (h1 : rowRel strict a b) (h2 : rowRel strict b c) : rowRel strict a c := by
-  cases strict <;> simp only [rowRel, Bool.false_eq_true, ↓reduceIte] at h1 h2 ⊢
-  · exact lt_trans h1 h2
-  · exact le_trans h1 h2
-
-private theorem colRel_trans {α : Type*} [LinearOrder α] {strict : Bool} {a b c : α}
-    (h1 : colRel strict a b) (h2 : colRel strict b c) : colRel strict a c := by
-  cases strict <;> simp only [colRel, Bool.false_eq_true, ↓reduceIte] at h1 h2 ⊢
-  · exact le_trans h1 h2
-  · exact lt_trans h1 h2
-
-private theorem colRel_of_rowRel_colRel {α : Type*} [LinearOrder α] {strict : Bool} {a b c : α}
-    (h1 : rowRel strict a b) (h2 : colRel strict b c) : colRel strict a c := by
-  cases strict <;> simp only [rowRel, colRel, Bool.false_eq_true, ↓reduceIte] at h1 h2 ⊢
-  · exact le_of_lt (lt_of_lt_of_le h1 h2)
-  · exact lt_of_le_of_lt h1 h2
-
-private theorem colRel_of_colRel_rowRel {α : Type*} [LinearOrder α] {strict : Bool} {a b c : α}
-    (h1 : colRel strict a b) (h2 : rowRel strict b c) : colRel strict a c := by
-  cases strict <;> simp only [rowRel, colRel, Bool.false_eq_true, ↓reduceIte] at h1 h2 ⊢
-  · exact le_of_lt (lt_of_le_of_lt h1 h2)
-  · exact lt_of_lt_of_le h1 h2
-
-private theorem le_of_colRel {α : Type*} [LinearOrder α] {strict : Bool} {a b : α}
-    (h : colRel strict a b) : a ≤ b := by
-  cases strict <;> simp only [colRel, Bool.false_eq_true, ↓reduceIte] at h
-  · exact h
-  · exact le_of_lt h
-
-private theorem colRel_of_le {α : Type*} [LinearOrder α] {strict : Bool} {a' a b b' : α}
-    (ha : a' ≤ a) (h : colRel strict a b) (hb : b ≤ b') : colRel strict a' b' := by
-  cases strict <;> simp only [colRel, Bool.false_eq_true, ↓reduceIte] at h ⊢
-  · exact ha.trans (h.trans hb)
-  · exact lt_of_le_of_lt ha (lt_of_lt_of_le h hb)
-
-/-- Index at which `bumpRow strict x row` inserts or bumps `x`. -/
-@[expose] def bumpIdx {α : Type*} [LinearOrder α] (strict : Bool) (x : α) : List α → ℕ
-  | [] => 0
-  | y :: ys => if colRel strict x y then 0 else 1 + bumpIdx strict x ys
-
-private theorem bumpIdx_le_length {α : Type*} [LinearOrder α] (strict : Bool) (x : α)
-    (row : List α) : bumpIdx strict x row ≤ row.length := by
-  induction row with
-  | nil => simp [bumpIdx]
-  | cons y ys ih =>
-    simp only [bumpIdx, List.length_cons]
-    split_ifs <;> omega
-
-private theorem bumpRow_fst_length {α : Type*} [LinearOrder α] (strict : Bool) (x : α)
-    (row : List α) :
-    (bumpRow strict x row).fst.length =
-      if (bumpRow strict x row).snd.isNone then row.length + 1 else row.length := by
-  induction row with
-  | nil => rfl
-  | cons y ys ih =>
-    simp only [bumpRow, decide_colRel_eq]
-    by_cases hxy : colRel strict x y
-    · simp [hxy]
-    · cases h : (bumpRow strict x ys).snd <;> simp [hxy, ih, h]
-
-private theorem bumpRow_fst_getElem_bumpIdx {α : Type*} [LinearOrder α] (strict : Bool) (x : α)
-    (row : List α) :
-    ∃ h : bumpIdx strict x row < (bumpRow strict x row).fst.length,
-      (bumpRow strict x row).fst[bumpIdx strict x row]'h = x := by
-  induction row with
-  | nil => exact ⟨by simp [bumpRow, bumpIdx], rfl⟩
-  | cons y ys ih =>
-    simp only [bumpRow, bumpIdx, decide_colRel_eq]
-    by_cases hxy : colRel strict x y
-    · exact ⟨by simp [hxy], by simp [hxy]⟩
-    · obtain ⟨h, hget⟩ := ih
-      refine ⟨?_, ?_⟩
-      · simp only [hxy, decide_false, Bool.false_eq_true, ↓reduceIte, List.length_cons]
-        omega
-      · simp only [hxy, decide_false, Bool.false_eq_true, ↓reduceIte, Nat.add_comm 1,
-          List.getElem_cons_succ]
-        exact hget
-
-private theorem bumpRow_fst_getElem_ne {α : Type*} [LinearOrder α] (strict : Bool) (x : α)
-    (row : List α) {c : ℕ} (hc : c < row.length) (hc' : c < (bumpRow strict x row).fst.length)
-    (hne : c ≠ bumpIdx strict x row) :
-    (bumpRow strict x row).fst[c]'hc' = row[c]'hc := by
-  induction row generalizing c with
-  | nil => simp at hc
-  | cons y ys ih =>
-    simp only [bumpRow, bumpIdx, decide_colRel_eq] at hc' hne ⊢
-    by_cases hxy : colRel strict x y
-    · simp only [hxy, decide_true, ↓reduceIte] at hc' hne ⊢
-      cases c with
-      | zero => exact absurd rfl hne
-      | succ c' => rfl
-    · simp only [hxy, decide_false, Bool.false_eq_true, ↓reduceIte] at hc' hne ⊢
-      cases c with
-      | zero => rfl
-      | succ c' =>
-        exact ih (Nat.lt_of_succ_lt_succ hc) (Nat.lt_of_succ_lt_succ hc') (by omega)
-
-private theorem bumpRow_fst_getElem_le {α : Type*} [LinearOrder α] (strict : Bool) (x : α)
-    (row : List α) {c : ℕ} (hc : c < row.length) (hc' : c < (bumpRow strict x row).fst.length) :
-    (bumpRow strict x row).fst[c]'hc' ≤ row[c]'hc := by
-  induction row generalizing c with
-  | nil => simp at hc
-  | cons y ys ih =>
-    simp only [bumpRow, decide_colRel_eq] at hc' ⊢
-    by_cases hxy : colRel strict x y
-    · simp only [hxy, decide_true, ↓reduceIte] at hc' ⊢
-      cases c with
-      | zero => exact le_of_colRel hxy
-      | succ c' => exact le_rfl
-    · simp only [hxy, decide_false, Bool.false_eq_true, ↓reduceIte] at hc' ⊢
-      cases c with
-      | zero => exact le_rfl
-      | succ c' => exact ih (Nat.lt_of_succ_lt_succ hc) (Nat.lt_of_succ_lt_succ hc')
-
-theorem bumpRow_spec {α : Type*} [LinearOrder α] (strict : Bool) (x : α) (row : List α)
-    (hrow : row.Pairwise (rowRel strict)) :
-    let res := bumpRow strict x row
-    res.fst.Pairwise (rowRel strict) ∧
-    (∀ a : α, res.fst.count a +
-      (match res.snd with | none => 0 | some y => if y = a then 1 else 0) =
-      row.count a + (if x = a then 1 else 0)) ∧
-    (match res.snd with
-    | none =>
-      res.fst = row ++ [x] ∧ bumpIdx strict x row = row.length ∧ ∀ z ∈ row, rowRel strict z x
-    | some y =>
-      ∃ pre suf : List α,
-        row = pre ++ y :: suf ∧ res.fst = pre ++ x :: suf ∧
-        pre.length = bumpIdx strict x row ∧
-        colRel strict x y ∧
-        (∀ z ∈ pre, rowRel strict z x) ∧
-        (∀ w ∈ suf, rowRel strict y w)) := by
-  induction row with
-  | nil =>
-    refine ⟨by simp [bumpRow], fun a => by by_cases h : x = a <;> simp [bumpRow, h], by
-      simp [bumpRow, bumpIdx]⟩
-  | cons y ys ih =>
-    rw [List.pairwise_cons] at hrow
-    obtain ⟨ih_pw, ih_cnt, ih_match⟩ := ih hrow.right
-    simp only [bumpRow, decide_colRel_eq, bumpIdx]
-    by_cases hxy : colRel strict x y
-    · simp only [hxy, decide_true, ↓reduceIte]
-      refine ⟨List.pairwise_cons.mpr ⟨fun z hz => ?_, hrow.right⟩, fun a => ?_,
-        ⟨[], ys, rfl, rfl, rfl, trivial, fun _ h => by simp at h, hrow.left⟩⟩
-      · have hyz := hrow.left z hz
-        cases strict <;> simp only [rowRel, colRel, Bool.false_eq_true, ↓reduceIte] at hxy hyz ⊢
-        · exact lt_of_le_of_lt hxy hyz
-        · exact le_of_lt (lt_of_lt_of_le hxy hyz)
-      · simp only [List.count_cons, beq_iff_eq]
-        omega
-    · simp only [hxy, decide_false, Bool.false_eq_true, ↓reduceIte]
-      have hyx : rowRel strict y x := (not_colRel_iff strict x y).mp hxy
-      cases hrec : bumpRow strict x ys with
-      | mk row' out =>
-        rw [hrec] at ih_pw ih_cnt ih_match
-        cases out with
-        | none =>
-          obtain ⟨rfl, hidx, hall⟩ := ih_match
-          refine ⟨List.pairwise_cons.mpr ⟨fun z hz => ?_, ih_pw⟩, fun a => ?_,
-            ⟨rfl, by simp [List.length_cons, hidx, Nat.add_comm], fun z hz => ?_⟩⟩
-          · rcases List.mem_append.mp hz with hz1 | hz2
-            · exact hrow.left z hz1
-            · rw [List.mem_singleton.mp hz2]
-              exact hyx
-          · have hc := ih_cnt a
-            simp only [List.count_cons] at hc ⊢
-            omega
-          · rcases List.mem_cons.mp hz with rfl | hz'
-            · exact hyx
-            · exact hall z hz'
-        | some b =>
-          obtain ⟨pre, suf, hys_eq, hrow'_eq, hpre_len, hxb, hpre_rel, hsuf_rel⟩ := ih_match
-          refine ⟨List.pairwise_cons.mpr ⟨fun z hz => ?_, ih_pw⟩, fun a => ?_,
-            ⟨y :: pre, suf, by simp [hys_eq], congrArg (y :: ·) hrow'_eq,
-              by simp [hpre_len, Nat.add_comm], hxb, fun z hz => ?_, hsuf_rel⟩⟩
-          · rw [hrow'_eq] at hz
-            rcases List.mem_append.mp hz with hz1 | hz2
-            · exact hrow.left z (hys_eq ▸ List.mem_append_left _ hz1)
-            · rcases List.mem_cons.mp hz2 with rfl | hz3
-              · exact hyx
-              · exact hrow.left z (hys_eq ▸ List.mem_append_right _ (List.mem_cons_of_mem b hz3))
-          · have hc := ih_cnt a
-            simp only [List.count_cons] at hc ⊢
-            omega
-          · rcases List.mem_cons.mp hz with rfl | hz'
-            · exact hyx
-            · exact hpre_rel z hz'
-
-private theorem unbumpRow_eq_none_of_forall {α : Type*} [LinearOrder α] (strict : Bool) (y : α)
-    (l : List α) (hl : ∀ w ∈ l, ¬ colRel strict w y) :
-    unbumpRow strict y l = none := by
-  induction l with
-  | nil => rfl
-  | cons z zs ih =>
-    simp only [unbumpRow, decide_colRel_eq]
-    rw [ih (fun w hw => hl w (List.mem_cons_of_mem z hw))]
-    have hz : ¬ colRel strict z y := hl z List.mem_cons_self
-    simp [hz]
-
-private theorem unbumpRow_of_split {α : Type*} [LinearOrder α] (strict : Bool) (y x : α)
-    (pre suf : List α) (hxy : colRel strict x y) (hsuf : ∀ w ∈ suf, rowRel strict y w) :
-    unbumpRow strict y (pre ++ x :: suf) = some (pre ++ y :: suf, x) := by
-  induction pre with
-  | nil =>
-    simp only [List.nil_append, unbumpRow, decide_colRel_eq]
-    rw [unbumpRow_eq_none_of_forall strict y suf
-      (fun w hw => (not_colRel_iff strict w y).mpr (hsuf w hw))]
-    simp [hxy]
-  | cons a rest ih =>
-    simp only [List.cons_append, unbumpRow]
-    rw [ih]
-
-private theorem unbumpRow_bumpRow {α : Type*} [LinearOrder α] (strict : Bool) (x y : α)
-    (row row' : List α) (hrow : row.Pairwise (rowRel strict))
-    (hb : bumpRow strict x row = (row', some y)) :
-    unbumpRow strict y row' = some (row, x) := by
-  have hspec := (bumpRow_spec strict x row hrow).right.right
-  rw [hb] at hspec
-  obtain ⟨pre, suf, rfl, rfl, _, hxy, _, hsuf⟩ := hspec
-  exact unbumpRow_of_split strict y x pre suf hxy hsuf
-
-private theorem unbumpRow_spec {α : Type*} [LinearOrder α] (strict : Bool) (y : α) (row' : List α)
-    (hrow' : row'.Pairwise (rowRel strict)) (hex : ∃ z ∈ row', colRel strict z y) :
-    ∃ pre suf x,
-      row' = pre ++ x :: suf ∧
-      unbumpRow strict y row' = some (pre ++ y :: suf, x) ∧
-      colRel strict x y ∧
-      (∀ z ∈ pre, rowRel strict z x) ∧
-      (∀ w ∈ suf, rowRel strict y w) ∧
-      (pre ++ y :: suf).Pairwise (rowRel strict) ∧
-      bumpRow strict x (pre ++ y :: suf) = (row', some y) := by
-  induction row' with
-  | nil =>
-    rcases hex with ⟨_, h, _⟩
-    simp at h
-  | cons z zs ih =>
-    rw [List.pairwise_cons] at hrow'
-    by_cases hzs : ∃ w ∈ zs, colRel strict w y
-    · obtain ⟨pre, suf, x, hzs_eq, hunb, hxy, hpre, hsuf, hpw_new, hbm⟩ := ih hrow'.right hzs
-      have hzx : rowRel strict z x :=
-        hrow'.left x (hzs_eq ▸ List.mem_append_right _ List.mem_cons_self)
-      refine ⟨z :: pre, suf, x, by simp [hzs_eq], by simp [unbumpRow, hunb], hxy, fun a ha => ?_,
-        hsuf, List.pairwise_cons.mpr ⟨fun a ha => ?_, hpw_new⟩, ?_⟩
-      · rcases List.mem_cons.mp ha with rfl | ha'
-        · exact hzx
-        · exact hpre a ha'
-      · rcases List.mem_append.mp ha with ha1 | ha2
-        · exact hrow'.left a (hzs_eq ▸ List.mem_append_left _ ha1)
-        · rcases List.mem_cons.mp ha2 with rfl | ha3
-          · cases strict <;> simp only [rowRel, colRel, Bool.false_eq_true, ↓reduceIte] at hzx hxy ⊢
-            · exact lt_of_lt_of_le hzx hxy
-            · exact le_of_lt (lt_of_le_of_lt hzx hxy)
-          · exact hrow'.left a (hzs_eq ▸ List.mem_append_right _ (List.mem_cons_of_mem x ha3))
-      · have hnot : ¬ colRel strict x z := (not_colRel_iff strict x z).mpr hzx
-        simp only [List.cons_append, bumpRow, decide_colRel_eq, hnot, decide_false,
-          Bool.false_eq_true, ↓reduceIte, hbm, hzs_eq]
-    · have hz_col : colRel strict z y := by
-        rcases hex with ⟨w, hw, hwy⟩
-        rcases List.mem_cons.mp hw with rfl | hw'
-        · exact hwy
-        · exact absurd ⟨w, hw', hwy⟩ hzs
-      have hsuf_not : ∀ w ∈ zs, ¬ colRel strict w y := fun w hw h => hzs ⟨w, hw, h⟩
-      have hsuf_rel : ∀ w ∈ zs, rowRel strict y w :=
-        fun w hw => (not_colRel_iff strict w y).mp (hsuf_not w hw)
-      refine ⟨[], zs, z, rfl, ?_, hz_col, fun _ h => by simp at h, hsuf_rel,
-        List.pairwise_cons.mpr ⟨hsuf_rel, hrow'.right⟩,
-        by simp only [List.nil_append, bumpRow, decide_colRel_eq, hz_col, decide_true, ↓reduceIte]⟩
-      unfold unbumpRow
-      rw [unbumpRow_eq_none_of_forall strict y zs hsuf_not, decide_colRel_eq]
-      simp [hz_col]
-
-private theorem exists_colRel_of_unbumpRow_eq_some {α : Type*} [LinearOrder α] {strict : Bool}
-    {y x : α} {row row' : List α} (hu : unbumpRow strict y row = some (row', x)) :
-    ∃ z ∈ row, colRel strict z y := by
-  by_contra hnot
-  push Not at hnot
-  rw [unbumpRow_eq_none_of_forall strict y row hnot] at hu
-  cases hu
-
-private theorem bumpRow_col_lt_of_rowRel {α : Type*} [LinearOrder α] (strict : Bool)
-    (x₁ x₂ : α) (row : List α) (hrow : row.Pairwise (rowRel strict)) (h12 : rowRel strict x₁ x₂) :
-    let r₁ := bumpRow strict x₁ row
-    let r₂ := bumpRow strict x₂ r₁.fst
-    bumpIdx strict x₁ row < bumpIdx strict x₂ r₁.fst ∧
-    (r₁.snd = none → r₂.snd = none) ∧
-    (∀ y₁ y₂, r₁.snd = some y₁ → r₂.snd = some y₂ → rowRel strict y₁ y₂) := by
-  induction row with
-  | nil =>
-    have hnot : ¬ colRel strict x₂ x₁ := (not_colRel_iff strict x₂ x₁).mpr h12
-    simp [bumpRow, bumpIdx, decide_colRel_eq, hnot]
-  | cons y ys ih =>
-    rw [List.pairwise_cons] at hrow
-    simp only [bumpRow, bumpIdx, decide_colRel_eq]
-    by_cases hx1y : colRel strict x₁ y
-    · have hnot : ¬ colRel strict x₂ x₁ := (not_colRel_iff strict x₂ x₁).mpr h12
-      simp only [hx1y, decide_true, ↓reduceIte, bumpRow, bumpIdx, decide_colRel_eq, hnot,
-        decide_false, Bool.false_eq_true]
-      refine ⟨by omega, (fun h => by cases h), fun y₁ y₂ h1 h2 => ?_⟩
-      cases h1
-      have hspec := (bumpRow_spec strict x₂ ys hrow.right).right.right
-      rw [h2] at hspec
-      obtain ⟨pre, suf, hys_eq, _, _, _, _, _⟩ := hspec
-      exact hrow.left y₂ (hys_eq ▸ List.mem_append_right _ List.mem_cons_self)
-    · have hyx2 : rowRel strict y x₂ := rowRel_trans ((not_colRel_iff strict x₁ y).mp hx1y) h12
-      have hnot2 : ¬ colRel strict x₂ y := (not_colRel_iff strict x₂ y).mpr hyx2
-      simp only [hx1y, decide_false, Bool.false_eq_true, ↓reduceIte, bumpRow, bumpIdx,
-        decide_colRel_eq, hnot2]
-      obtain ⟨hlt, hnone, hsome⟩ := ih hrow.right
-      exact ⟨by omega, hnone, hsome⟩
-
-private theorem unbumpRow_rowRel_of_rowRel {α : Type*} [LinearOrder α] (strict : Bool)
-    (y₁ y₂ x₁ x₂ : α) (row' row₁ row₀ : List α)
-    (hrow' : row'.Pairwise (rowRel strict))
-    (h12 : rowRel strict y₁ y₂)
-    (hu2 : unbumpRow strict y₂ row' = some (row₁, x₂))
-    (hu1 : unbumpRow strict y₁ row₁ = some (row₀, x₁)) :
-    rowRel strict x₁ x₂ := by
-  obtain ⟨pre2, suf2, x2', _, hu2', _, hpre2, hsuf2, hpw1, _⟩ :=
-    unbumpRow_spec strict y₂ row' hrow' (exists_colRel_of_unbumpRow_eq_some hu2)
-  rw [hu2'] at hu2
-  cases hu2
-  obtain ⟨pre1, suf1, x1', hrow1_eq, hu1', hxy1, _, _, _, _⟩ :=
-    unbumpRow_spec strict y₁ (pre2 ++ y₂ :: suf2) hpw1 (exists_colRel_of_unbumpRow_eq_some hu1)
-  rw [hu1'] at hu1
-  cases hu1
-  have hlt_len : pre1.length < (pre2 ++ y₂ :: suf2).length := by
-    rw [hrow1_eq]
-    simp
-  have hx1_eq : (pre2 ++ y₂ :: suf2)[pre1.length]'hlt_len = x₁ := by
-    simp [hrow1_eq]
-  have hlen_lt : pre1.length < pre2.length := by
-    by_contra hge
-    rw [List.getElem_append_right (not_lt.mp hge)] at hx1_eq
-    have hx1_in : x₁ ∈ y₂ :: suf2 := hx1_eq ▸ List.getElem_mem _
-    rcases List.mem_cons.mp hx1_in with rfl | hx1_suf
-    · exact (not_colRel_iff strict x₁ y₁).mpr h12 hxy1
-    · exact (not_colRel_iff strict x₁ y₁).mpr (rowRel_trans h12 (hsuf2 x₁ hx1_suf)) hxy1
-  rw [List.getElem_append_left hlen_lt] at hx1_eq
-  exact hpre2 x₁ (hx1_eq ▸ List.getElem_mem _)
-
-/-- Weakly decreasing positive-part list predicate for Young shapes. -/
-@[expose] def IsPartitionList (sh : List ℕ) : Prop :=
-  sh.Pairwise (fun a b => b ≤ a) ∧ ∀ x ∈ sh, 1 ≤ x
-
-/-- Row- and column-monotone list-of-lists Young tableau invariant. -/
-@[expose] def ValidTab {α : Type*} [LinearOrder α] (strict : Bool) (P : List (List α)) : Prop :=
-  IsPartitionList (P.map List.length) ∧
-  (∀ r ∈ P, r.Pairwise (rowRel strict)) ∧
-  ∀ (i : ℕ) (hi1 : i < P.length) (hi2 : i + 1 < P.length) (c : ℕ)
-    (hc1 : c < P[i].length) (hc2 : c < P[i + 1].length),
-    colRel strict P[i][c] P[i + 1][c]
-
-private theorem validTab_nil {α : Type*} [LinearOrder α] (strict : Bool) :
-    ValidTab strict ([] : List (List α)) :=
-  ⟨⟨by simp, fun _ h => by simp at h⟩, fun _ h => by simp at h, fun _ h => by simp at h⟩
-
-private theorem validTab_tail {α : Type*} [LinearOrder α] {strict : Bool} {rP : List α}
-    {restP : List (List α)} (h : ValidTab strict (rP :: restP)) : ValidTab strict restP := by
-  obtain ⟨⟨hpw, hpos⟩, hrows, hcols⟩ := h
-  refine ⟨⟨(List.pairwise_cons.mp hpw).right, fun x hx => hpos x (List.mem_cons_of_mem _ hx)⟩,
-    fun r hr => hrows r (List.mem_cons_of_mem _ hr), fun i hi1 hi2 c hc1 hc2 => ?_⟩
-  exact hcols (i + 1) (Nat.succ_lt_succ hi1) (Nat.succ_lt_succ hi2) c hc1 hc2
-
-private theorem validTab_cons {α : Type*} [LinearOrder α] {strict : Bool}
-    {r0 : List α} {rest : List (List α)}
-    (hrest : ValidTab strict rest) (hpos : 1 ≤ r0.length) (hr0 : r0.Pairwise (rowRel strict))
-    (hlen : ∀ h : 0 < rest.length, (rest[0]'h).length ≤ r0.length)
-    (hcol : ∀ (h : 0 < rest.length) (c : ℕ) (hc1 : c < r0.length) (hc2 : c < (rest[0]'h).length),
-      colRel strict (r0[c]'hc1) ((rest[0]'h)[c]'hc2)) :
-    ValidTab strict (r0 :: rest) := by
-  refine ⟨⟨?_, ?_⟩, ?_, ?_⟩
-  · rw [List.map_cons, List.pairwise_cons]
-    refine ⟨fun l hl => ?_, hrest.left.left⟩
-    cases rest with
-    | nil => simp at hl
-    | cons r1 rest1 =>
-      have h0 := hlen (by simp)
-      simp only [List.getElem_cons_zero] at h0
-      rcases List.mem_cons.mp hl with rfl | hl'
-      · exact h0
-      · exact ((List.pairwise_cons.mp hrest.left.left).left l hl').trans h0
-  · intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx'
-    · exact hpos
-    · exact hrest.left.right x hx'
-  · intro r hr
-    rcases List.mem_cons.mp hr with rfl | hr'
-    · exact hr0
-    · exact hrest.right.left r hr'
-  · intro i hi1 hi2 c hc1 hc2
-    cases i with
-    | zero => exact hcol (Nat.lt_of_succ_lt_succ hi2) c hc1 hc2
-    | succ i' =>
-      exact hrest.right.right i' (Nat.lt_of_succ_lt_succ hi1)
-        (Nat.lt_of_succ_lt_succ hi2) c hc1 hc2
-
-private theorem validTab_row_len_ge {α : Type*} [LinearOrder α] {strict : Bool}
-    {P : List (List α)} (h : ValidTab strict P) {i j : ℕ} (hij : i ≤ j) (hj : j < P.length) :
-    P[j].length ≤ P[i].length := by
-  have := list_getElem_antitone_of_pairwise h.left.left hij (by simp [hj])
-  simpa using this
-
-private theorem validTab_tail_eq_nil_of_corner {α : Type*} [LinearOrder α] {strict : Bool}
-    {r0 : List α} {rest : List (List α)} (hP : ValidTab strict (r0 :: rest))
-    (hlen : r0.length ≤ 1)
-    (hcorn : 0 + 1 = (r0 :: rest).length ∨
-      ∀ h : 0 + 1 < (r0 :: rest).length, (r0 :: rest)[1].length < r0.length) :
-    rest = [] := by
-  cases rest with
-  | nil => rfl
-  | cons r1 rest1 =>
-    rcases hcorn with h1 | h2
-    · simp at h1
-    · have hlt := h2 (by simp)
-      have hr1_pos : 1 ≤ r1.length := hP.left.right r1.length (by simp)
-      simp only [List.getElem_cons_zero, List.getElem_cons_succ] at hlt
-      omega
-
-/-- Row-insertion of an element into the `P`-tableau (list-of-lists form). -/
-@[expose] def insertP {α : Type*} [LinearOrder α] (strict : Bool) :
-    List (List α) → α → List (List α)
-  | [], p => [[p]]
-  | rP :: restP, p =>
-    let b := bumpRow strict p rP
-    match b.snd with
-    | none => b.fst :: restP
-    | some p' => b.fst :: insertP strict restP p'
-
-/-- New cell coordinates `(row, col)` created by `insertP strict P p`. -/
-@[expose] def insertPos {α : Type*} [LinearOrder α] (strict : Bool) :
-    List (List α) → α → ℕ × ℕ
-  | [], _ => (0, 0)
-  | rP :: restP, p =>
-    match (bumpRow strict p rP).snd with
-    | none => (0, rP.length)
-    | some p' =>
-      let pos := insertPos strict restP p'
-      (pos.fst + 1, pos.snd)
-
-private def appendAtRow {β : Type*} : ℕ → β → List (List β) → List (List β)
-  | 0, q, [] => [[q]]
-  | 0, q, r :: rest => (r ++ [q]) :: rest
-  | k + 1, q, [] => [] :: appendAtRow k q []
-  | k + 1, q, r :: rest => r :: appendAtRow k q rest
-
-theorem rskInsertStep_fst {α β : Type*} [LinearOrder α] (strict : Bool)
-    (P : List (List α)) (Q : List (List β)) (q : β) (p : α) :
-    (rskInsertStep strict P Q q p).fst = insertP strict P p := by
-  induction P generalizing Q p with
-  | nil => rfl
-  | cons rP restP ih =>
-    cases Q with
-    | nil =>
-      simp only [rskInsertStep, insertP]
-      cases hb : (bumpRow strict p rP).snd with
-      | none => rfl
-      | some p' => simp [ih [] p']
-    | cons rQ restQ =>
-      simp only [rskInsertStep, insertP]
-      cases hb : (bumpRow strict p rP).snd with
-      | none => rfl
-      | some p' => simp [ih restQ p']
-
-private theorem rskInsertStep_eq {α β : Type*} [LinearOrder α] (strict : Bool)
-    (P : List (List α)) (Q : List (List β)) (hlen : Q.length = P.length) (q : β) (p : α) :
-    rskInsertStep strict P Q q p =
-      (insertP strict P p, appendAtRow (insertPos strict P p).fst q Q) := by
-  induction P generalizing Q p with
-  | nil =>
-    cases Q with
-    | nil => rfl
-    | cons _ _ => simp at hlen
-  | cons rP restP ih =>
-    cases Q with
-    | nil => simp at hlen
-    | cons rQ restQ =>
-      have hlen' : restQ.length = restP.length := Nat.succ.inj hlen
-      simp only [rskInsertStep, insertP, insertPos]
-      cases hb : (bumpRow strict p rP).snd with
-      | none => rfl
-      | some p' =>
-        simp only [ih restQ hlen' p', appendAtRow]
-
-private theorem bumpIdx_le_of_colRel {α : Type*} [LinearOrder α] {strict : Bool}
-    {x : α} {row : List α} {c : ℕ} (hc : c < row.length) (hrel : colRel strict x row[c]) :
-    bumpIdx strict x row ≤ c := by
-  induction row generalizing c with
-  | nil => simp at hc
-  | cons y ys ih =>
-    simp only [bumpIdx]
-    by_cases hxy : colRel strict x y
-    · simp [hxy]
-    · simp only [hxy, ↓reduceIte]
-      cases c with
-      | zero => exact absurd hrel hxy
-      | succ c' =>
-        have hlt := ih (Nat.lt_of_succ_lt_succ hc) hrel
-        omega
-
-private theorem list_getElem_split_eq {α : Type*} {row pre suf : List α} {x : α}
-    (h : row = pre ++ x :: suf) {c : ℕ} (hc : c < row.length) (hcp : c = pre.length) :
-    row[c]'hc = x := by
-  subst h hcp
-  simp
-
-private theorem list_getElem_split_ne {α : Type*} {row row' pre suf : List α} {x y : α}
-    (h1 : row = pre ++ y :: suf) (h2 : row' = pre ++ x :: suf)
-    {c : ℕ} (hc : c < row.length) (hc' : c < row'.length) (hne : c ≠ pre.length) :
-    row'[c]'hc' = row[c]'hc := by
-  subst h1 h2
-  rcases lt_or_gt_of_ne hne with hlt | hgt
-  · simp [List.getElem_append_left hlt]
-  · have hge : pre.length ≤ c := le_of_lt hgt
-    rw [List.getElem_append_right hge, List.getElem_append_right hge]
-    obtain ⟨d, hd⟩ : ∃ d, c - pre.length = d + 1 := ⟨c - pre.length - 1, by omega⟩
-    simp [hd]
-
-private theorem insertP_head_spec {α : Type*} [LinearOrder α] (strict : Bool)
-    (P : List (List α)) (p : α) (hP : ValidTab strict P) :
-    match P with
-    | [] => insertP strict [] p = [[p]] ∧ insertPos strict [] p = (0, 0)
-    | rP :: restP =>
-      (insertPos strict (rP :: restP) p).snd ≤ bumpIdx strict p rP ∧
-      (insertP strict (rP :: restP) p).headD [] = (bumpRow strict p rP).fst ∧
-      ValidTab strict (insertP strict (rP :: restP) p) ∧
-      (∀ hlt : (insertPos strict (rP :: restP) p).fst < (rP :: restP).length,
-        (insertPos strict (rP :: restP) p).snd =
-          ((rP :: restP)[(insertPos strict (rP :: restP) p).fst]'hlt).length ∧
-        (insertP strict (rP :: restP) p).map List.length =
-          ((rP :: restP).map List.length).set (insertPos strict (rP :: restP) p).fst
-            ((insertPos strict (rP :: restP) p).snd + 1)) ∧
-      ((insertPos strict (rP :: restP) p).fst = (rP :: restP).length →
-        (insertPos strict (rP :: restP) p).snd = 0 ∧
-        (insertP strict (rP :: restP) p).map List.length =
-          (rP :: restP).map List.length ++ [1]) ∧
-      (insertPos strict (rP :: restP) p).fst ≤ (rP :: restP).length ∧
-      (∀ a : α, ((insertP strict (rP :: restP) p).map (·.count a)).sum =
-        ((rP :: restP).map (·.count a)).sum + (if p = a then 1 else 0)) := by
-  induction P generalizing p with
-  | nil => exact ⟨rfl, rfl⟩
-  | cons rP restP ih =>
-    have hrP_pw : rP.Pairwise (rowRel strict) := hP.right.left rP List.mem_cons_self
-    have hrP_pos : 1 ≤ rP.length := hP.left.right rP.length (by simp)
-    have hrestP : ValidTab strict restP := validTab_tail hP
-    obtain ⟨hb_pw, hb_cnt, hb_match⟩ := bumpRow_spec strict p rP hrP_pw
-    cases hbm : bumpRow strict p rP with
-    | mk rP' out =>
-      rw [hbm] at hb_pw hb_cnt hb_match
-      dsimp only at hb_pw hb_cnt hb_match
-      cases out with
-      | none =>
-        obtain ⟨hrP'_eq, hidx, _⟩ := hb_match
-        simp only [insertP, insertPos, hbm]
-        refine ⟨by omega, rfl, ?_, fun _ => ⟨rfl, by simp [hrP'_eq]⟩, fun h => by simp at h,
-          by simp, fun a => ?_⟩
-        · refine validTab_cons hrestP (by simp [hrP'_eq]) hb_pw (fun h0 => ?_)
-            (fun h0 c hc1 hc2 => ?_)
-          · have hle := validTab_row_len_ge hP (Nat.zero_le 1) (Nat.succ_lt_succ h0)
-            rw [hrP'_eq, List.length_append, List.length_singleton]
-            simp only [List.getElem_cons_zero, List.getElem_cons_succ] at hle
-            omega
-          · have hclt : c < rP.length := lt_of_lt_of_le hc2
-              (by simpa using validTab_row_len_ge hP (Nat.zero_le 1) (Nat.succ_lt_succ h0))
-            have h01 := hP.right.right 0 (by simp) (Nat.succ_lt_succ h0) c hclt hc2
-            simpa only [hrP'_eq, List.getElem_append_left hclt, List.getElem_cons_zero,
-              List.getElem_cons_succ] using h01
-        · have hc := hb_cnt a
-          simp only [List.map_cons, List.sum_cons] at hc ⊢
-          omega
-      | some p' =>
-        obtain ⟨pre, suf, hrP_eq, hrP'_eq, hpre_len, hpp', hpre_rel, _⟩ := hb_match
-        have hrP'_len : rP'.length = rP.length := by simp [hrP_eq, hrP'_eq]
-        have hidx_lt : bumpIdx strict p rP < rP.length := by
-          rw [← hpre_len, hrP_eq]
-          simp
-        have hrP_at : rP[bumpIdx strict p rP]'hidx_lt = p' :=
-          list_getElem_split_eq hrP_eq hidx_lt hpre_len.symm
-        have hcol_at_p' : ∀ (c : ℕ) (hc1 : c < rP'.length),
-            c ≤ bumpIdx strict p rP → colRel strict (rP'[c]'hc1) p' := by
-          intro c hc1 hle
-          rcases eq_or_lt_of_le hle with rfl | hlt
-          · have hget : rP'[bumpIdx strict p rP]'hc1 = p :=
-              list_getElem_split_eq hrP'_eq hc1 hpre_len.symm
-            simpa [hget] using hpp'
-          · have hget : rP'[c]'hc1 = pre[c]'(by omega) := by
-              simp [hrP'_eq, List.getElem_append_left (by omega : c < pre.length)]
-            rw [hget]
-            exact colRel_of_rowRel_colRel (hpre_rel _ (List.getElem_mem _)) hpp'
-        simp only [insertP, insertPos, hbm]
-        cases restP with
-        | nil =>
-          refine ⟨by simp [insertPos], rfl, ?_, fun h => by simp [insertPos] at h,
-            fun _ => by simp [insertP, insertPos, hrP'_len], by simp [insertPos], fun a => ?_⟩
-          · refine validTab_cons (validTab_cons (validTab_nil strict) (by simp) (by simp)
-                (fun h => by simp at h) (fun h => by simp at h))
-              (by omega) hb_pw (fun _ => hrP'_len ▸ hrP_pos) (fun _ c hc1 hc2 => ?_)
-            have hc0 : c = 0 := by
-              simp only [insertP, List.getElem_cons_zero, List.length_singleton] at hc2
-              omega
-            subst hc0
-            exact hcol_at_p' 0 hc1 (Nat.zero_le _)
-          · have hc := hb_cnt a
-            simp only [insertP, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero,
-              List.count_singleton, beq_iff_eq] at hc ⊢
-            split_ifs at hc ⊢ <;> omega
-        | cons r1 rest1 =>
-          obtain ⟨hih_col, hih_head, hih_val, hih_lt, hih_eq, hih_le, hih_cnt⟩ := ih p' hrestP
-          have hb1_le : bumpIdx strict p' r1 ≤ bumpIdx strict p rP := by
-            by_cases hlen1 : bumpIdx strict p rP < r1.length
-            · have hcol01 := hP.right.right 0 (by simp) (by simp) (bumpIdx strict p rP) hidx_lt
-                hlen1
-              exact bumpIdx_le_of_colRel hlen1 (by simpa [hrP_at] using hcol01)
-            · exact (bumpIdx_le_length strict p' r1).trans (not_lt.mp hlen1)
-          have h0_eq : ∀ h0 : 0 < (insertP strict (r1 :: rest1) p').length,
-              (insertP strict (r1 :: rest1) p')[0]'h0 = (bumpRow strict p' r1).fst := fun h0 => by
-            have hget_hd : ∀ (L : List (List α)) (h : 0 < L.length), L[0]'h = L.headD [] :=
-              fun L h => by cases L with | nil => simp at h | cons _ _ => rfl
-            exact (hget_hd _ h0).trans hih_head
-          have hbm1_len := bumpRow_fst_length strict p' r1
-          refine ⟨hih_col.trans hb1_le, rfl, ?_, fun hlt => ?_, fun heq => ?_,
-            Nat.succ_le_succ hih_le, fun a => ?_⟩
-          · refine validTab_cons hih_val (by omega) hb_pw (fun h0 => ?_) (fun h0 c hc1 hc2 => ?_)
-            · rw [h0_eq h0, hbm1_len, hrP'_len]
-              cases hbm1 : (bumpRow strict p' r1).snd with
-              | none =>
-                have hspec1 := (bumpRow_spec strict p' r1 (hP.right.left r1 (by simp))).right.right
-                rw [hbm1] at hspec1
-                have hidx1 : bumpIdx strict p' r1 = r1.length := hspec1.right.left
-                simp only [Option.isNone_none, ↓reduceIte]
-                omega
-              | some _ =>
-                have hle01 := validTab_row_len_ge hP (Nat.zero_le 1) (by simp)
-                simp only [List.getElem_cons_zero, List.getElem_cons_succ] at hle01
-                simpa using hle01
-            · have hc2' : c < (bumpRow strict p' r1).fst.length := h0_eq h0 ▸ hc2
-              have hget2 : ((insertP strict (r1 :: rest1) p')[0]'h0)[c]'hc2 =
-                  (bumpRow strict p' r1).fst[c]'hc2' := by
-                simp only [h0_eq h0]
-              rw [hget2]
-              by_cases hceq : c = bumpIdx strict p' r1
-              · obtain ⟨hb1_lt, hb1_get⟩ := bumpRow_fst_getElem_bumpIdx strict p' r1
-                have hval : (bumpRow strict p' r1).fst[c]'hc2' = p' := by
-                  subst hceq
-                  exact hb1_get
-                rw [hval]
-                exact hcol_at_p' c hc1 (hceq ▸ hb1_le)
-              · have hc_r1 : c < r1.length := by
-                  cases hbm1 : (bumpRow strict p' r1).snd with
-                  | none =>
-                    have hspec1 :=
-                      (bumpRow_spec strict p' r1 (hP.right.left r1 (by simp))).right.right
-                    rw [hbm1] at hspec1
-                    have hidx1 : bumpIdx strict p' r1 = r1.length := hspec1.right.left
-                    rw [hbm1_len, hbm1] at hc2'
-                    simp only [Option.isNone_none, ↓reduceIte] at hc2'
-                    omega
-                  | some _ =>
-                    rw [hbm1_len, hbm1] at hc2'
-                    simpa using hc2'
-                rw [bumpRow_fst_getElem_ne strict p' r1 hc_r1 hc2' hceq]
-                have hc1' : c < rP.length := hrP'_len ▸ hc1
-                have hle_rP : rP'[c]'hc1 ≤ rP[c]'hc1' := by
-                  have hbm_le := bumpRow_fst_getElem_le strict p rP hc1' (by simpa [hbm] using hc1)
-                  simpa [hbm] using hbm_le
-                exact colRel_of_le hle_rP (hP.right.right 0 (by simp) (by simp) c hc1' hc_r1) le_rfl
-          · obtain ⟨h1, h2⟩ := hih_lt (Nat.lt_of_succ_lt_succ hlt)
-            exact ⟨h1, by simp only [List.map_cons, List.set_cons_succ, hrP'_len, h2]⟩
-          · obtain ⟨h1, h2⟩ := hih_eq (Nat.succ.inj heq)
-            exact ⟨h1, by simp only [List.map_cons, List.cons_append, hrP'_len, h2]⟩
-          · have hc := hb_cnt a
-            have hihc := hih_cnt a
-            simp only [List.map_cons, List.sum_cons] at hc hihc ⊢
-            omega
-
-theorem insertP_spec {α : Type*} [LinearOrder α] (strict : Bool)
-    (P : List (List α)) (p : α) (hP : ValidTab strict P) :
-    ValidTab strict (insertP strict P p) ∧
-    (insertPos strict P p).fst ≤ P.length ∧
-    (∀ hlt : (insertPos strict P p).fst < P.length,
-      (insertPos strict P p).snd = (P[(insertPos strict P p).fst]'hlt).length ∧
-      (insertP strict P p).map List.length =
-        (P.map List.length).set (insertPos strict P p).fst ((insertPos strict P p).snd + 1)) ∧
-    ((insertPos strict P p).fst = P.length →
-      (insertPos strict P p).snd = 0 ∧
-      (insertP strict P p).map List.length = P.map List.length ++ [1]) ∧
-    (∀ a : α, ((insertP strict P p).map (·.count a)).sum =
-      (P.map (·.count a)).sum + (if p = a then 1 else 0)) := by
-  have h := insertP_head_spec strict P p hP
-  cases P with
-  | nil =>
-    refine ⟨validTab_cons (validTab_nil strict) (by simp) (by simp)
-        (fun h => by simp at h) (fun h => by simp at h),
-      by simp [insertPos], fun h => by simp [insertPos] at h,
-      fun _ => by simp [insertP, insertPos],
-      fun a => by by_cases ha : p = a <;> simp [insertP, ha]⟩
-  | cons rP restP =>
-    obtain ⟨_, _, hval, hlt, heq, hle, hcnt⟩ := h
-    exact ⟨hval, hle, hlt, heq, hcnt⟩
-
-private theorem insertPos_path_comparison {α : Type*} [LinearOrder α] (strict : Bool)
-    (P : List (List α)) (p₁ p₂ : α) (hP : ValidTab strict P) (h12 : rowRel strict p₁ p₂) :
-    let pos₁ := insertPos strict P p₁
-    let pos₂ := insertPos strict (insertP strict P p₁) p₂
-    pos₂.fst ≤ pos₁.fst ∧ pos₁.snd < pos₂.snd := by
-  induction P generalizing p₁ p₂ with
-  | nil =>
-    have hnot : ¬ colRel strict p₂ p₁ := (not_colRel_iff strict p₂ p₁).mpr h12
-    simp [insertP, insertPos, bumpRow, decide_colRel_eq, hnot]
-  | cons rP restP ih =>
-    have hrP_pw : rP.Pairwise (rowRel strict) := hP.right.left rP List.mem_cons_self
-    have hrestP : ValidTab strict restP := validTab_tail hP
-    obtain ⟨hcol_lt, hnone, hsome⟩ := bumpRow_col_lt_of_rowRel strict p₁ p₂ rP hrP_pw h12
-    have hspec1 := bumpRow_spec strict p₁ rP hrP_pw
-    cases hbm1 : bumpRow strict p₁ rP with
-    | mk rP₁ out₁ =>
-      rw [hbm1] at hnone hsome hspec1
-      dsimp only at hnone hsome hspec1
-      cases out₁ with
-      | none =>
-        have hnone2 : (bumpRow strict p₂ rP₁).snd = none := hnone rfl
-        have hrP1_eq : rP₁ = rP ++ [p₁] := hspec1.right.right.left
-        rw [hrP1_eq] at hnone2
-        simp only [insertP, insertPos, hbm1, hrP1_eq, hnone2, List.length_append,
-          List.length_singleton]
-        exact ⟨le_rfl, by omega⟩
-      | some y₁ =>
-        obtain ⟨pre, suf, hrP_eq, hrP1_eq, hpre_len, _, _, _⟩ := hspec1.right.right
-        have hrP1_len : rP₁.length = rP.length := by simp [hrP_eq, hrP1_eq]
-        have hidx1_lt : bumpIdx strict p₁ rP < rP.length := by
-          rw [← hpre_len, hrP_eq]
-          simp
-        simp only [insertP, insertPos, hbm1]
-        cases hbm2 : bumpRow strict p₂ rP₁ with
-        | mk rP₂ out₂ =>
-          cases out₂ with
-          | none =>
-            have hcol1_le : (insertPos strict restP y₁).snd ≤ bumpIdx strict p₁ rP := by
-              have hh := (insertP_head_spec strict (rP :: restP) p₁ hP).left
-              simpa [insertPos, hbm1] using hh
-            dsimp only
-            exact ⟨Nat.zero_le _, by omega⟩
-          | some y₂ =>
-            have hy12 : rowRel strict y₁ y₂ := hsome y₁ y₂ rfl (congrArg Prod.snd hbm2)
-            obtain ⟨hr_le, hc_lt⟩ := ih y₁ y₂ hrestP hy12
-            exact ⟨Nat.succ_le_succ hr_le, hc_lt⟩
-
-/-! #### Q-tableau insertion, unbumping, and biword ↔ list-tableau bijection -/
 
 private def QMaxColLt {β : Type*} [LinearOrder β] (Q : List (List β)) (q : β) (cNew : ℕ) : Prop :=
   (∀ r ∈ Q, ∀ x ∈ r, x ≤ q) ∧
@@ -1461,7 +299,7 @@ private theorem maxRowIdx_spec {β : Type*} [LinearOrder β] (Q : List (List β)
         (Q[r]'hr).getLast? = some q ∧
         (∀ row ∈ Q, ∀ x ∈ row, x ≤ q) ∧
         (∀ (i : ℕ) (hi : i < r), ∀ x ∈ Q[i]'(lt_trans hi hr), x < q) ∧
-        (r + 1 = Q.length ∨ ∀ h : r + 1 < Q.length, Q[r + 1].length < (Q[r]'hr).length) := by
+        (∀ h : r + 1 < Q.length, Q[r + 1].length < (Q[r]'hr).length) := by
   have hcore : ∀ (L : List (List β)),
       (∀ row ∈ L, row ≠ [] ∧ row.Pairwise (· ≤ ·)) → L ≠ [] →
       ∃ r q, maxRowIdx L = some (r, q) ∧
@@ -1515,25 +353,22 @@ private theorem maxRowIdx_spec {β : Type*} [LinearOrder β] (Q : List (List β)
     ⟨List.ne_nil_of_length_pos (hQ.left.right row.length (List.mem_map_of_mem hrow)),
      hQ.right.left row hrow⟩
   obtain ⟨r, q, hmax, hr, hlast, hle, hlt⟩ := hcore Q hall hne
-  refine ⟨r, q, hmax, hr, hlast, hle, hlt, ?_⟩
-  by_cases hlast_row : r + 1 = Q.length
-  · exact Or.inl hlast_row
-  · refine Or.inr fun hr1 => ?_
-    rcases eq_or_lt_of_le (validTab_row_len_ge hQ (Nat.le_succ r) hr1) with heq | hlt_len
-    · exfalso
-      have hr_pos : 1 ≤ (Q[r]'hr).length :=
-        hQ.left.right _ (List.mem_map_of_mem (List.getElem_mem hr))
-      have hc : (Q[r]'hr).length - 1 < (Q[r]'hr).length := by omega
-      have hc1 : (Q[r]'hr).length - 1 < (Q[r + 1]'hr1).length := by
-        rw [heq]
-        omega
-      have hqr : (Q[r]'hr)[(Q[r]'hr).length - 1]'hc = q := by
-        rw [List.getLast?_eq_getElem?, List.getElem?_eq_getElem hc] at hlast
-        exact Option.some.inj hlast
-      have hcol := hQ.right.right r hr hr1 ((Q[r]'hr).length - 1) hc hc1
-      have hle_q := hle (Q[r + 1]'hr1) (List.getElem_mem hr1) _ (List.getElem_mem hc1)
-      exact not_lt_of_ge hle_q (hqr ▸ hcol)
-    · exact hlt_len
+  refine ⟨r, q, hmax, hr, hlast, hle, hlt, fun hr1 => ?_⟩
+  rcases eq_or_lt_of_le (validTab_row_len_ge hQ (Nat.le_succ r) hr1) with heq | hlt_len
+  · exfalso
+    have hr_pos : 1 ≤ (Q[r]'hr).length :=
+      hQ.left.right _ (List.mem_map_of_mem (List.getElem_mem hr))
+    have hc : (Q[r]'hr).length - 1 < (Q[r]'hr).length := by omega
+    have hc1 : (Q[r]'hr).length - 1 < (Q[r + 1]'hr1).length := by
+      rw [heq]
+      omega
+    have hqr : (Q[r]'hr)[(Q[r]'hr).length - 1]'hc = q := by
+      rw [List.getLast?_eq_getElem?, List.getElem?_eq_getElem hc] at hlast
+      exact Option.some.inj hlast
+    have hcol := hQ.right.right r hr hr1 ((Q[r]'hr).length - 1) hc hc1
+    have hle_q := hle (Q[r + 1]'hr1) (List.getElem_mem hr1) _ (List.getElem_mem hc1)
+    exact not_lt_of_ge hle_q (hqr ▸ hcol)
+  · exact hlt_len
 
 private theorem maxRowIdx_appendAtRow {β : Type*} [LinearOrder β] (r cNew : ℕ) (q : β)
     (Q : List (List β)) (hQ : ValidTab true Q) (hr : r ≤ Q.length)
@@ -1595,21 +430,6 @@ private def popCornerRow {α : Type*} : ℕ → List (List α) → List (List α
   | 0, r :: rest => if r.length ≤ 1 then rest else r.dropLast :: rest
   | k + 1, r :: rest => r :: popCornerRow k rest
 
-private def unbumpFromRow {α : Type*} [LinearOrder α] (strict : Bool) :
-    ℕ → List (List α) → Option (List (List α) × α)
-  | _, [] => none
-  | 0, r :: rest =>
-    match r.getLast? with
-    | none => none
-    | some x => some (if r.length ≤ 1 then rest else r.dropLast :: rest, x)
-  | k + 1, r :: rest =>
-    match unbumpFromRow strict k rest with
-    | none => none
-    | some (rest', y) =>
-      match unbumpRow strict y r with
-      | none => none
-      | some (r', x) => some (r' :: rest', x)
-
 private theorem popCornerRow_appendAtRow {β : Type*} (r : ℕ) (q : β) (Q : List (List β))
     (hpos : ∀ row ∈ Q, 1 ≤ row.length) (hr : r ≤ Q.length) :
     popCornerRow r (appendAtRow r q Q) = Q := by
@@ -1631,268 +451,6 @@ private theorem popCornerRow_appendAtRow {β : Type*} (r : ℕ) (q : β) (Q : Li
     | succ r' =>
       simp only [appendAtRow, popCornerRow]
       rw [ih r' (fun row h => hpos row (List.mem_cons_of_mem _ h)) (Nat.le_of_succ_le_succ hr)]
-
-private theorem unbumpFromRow_insertP {α : Type*} [LinearOrder α] (strict : Bool)
-    (P : List (List α)) (p : α) (hP : ValidTab strict P) :
-    unbumpFromRow strict (insertPos strict P p).fst (insertP strict P p) = some (P, p) := by
-  induction P generalizing p with
-  | nil => simp [insertP, insertPos, unbumpFromRow]
-  | cons rP restP ih =>
-    have hrP_pw : rP.Pairwise (rowRel strict) := hP.right.left rP List.mem_cons_self
-    have hrP_pos : 1 ≤ rP.length := hP.left.right rP.length (by simp)
-    have hspec := bumpRow_spec strict p rP hrP_pw
-    cases hbm : bumpRow strict p rP with
-    | mk rP' out =>
-      rw [hbm] at hspec
-      dsimp only at hspec
-      cases out with
-      | none =>
-        have hrP'_eq : rP' = rP ++ [p] := hspec.right.right.left
-        have hnot : ¬ (rP ++ [p]).length ≤ 1 := by
-          simp only [List.length_append, List.length_singleton]
-          omega
-        simp only [insertP, insertPos, hbm, unbumpFromRow, hrP'_eq, hnot, ↓reduceIte,
-          List.getLast?_append_of_ne_nil _ (List.cons_ne_nil p []), List.getLast?_singleton,
-          List.dropLast_append_of_ne_nil (List.cons_ne_nil p []), List.dropLast_singleton,
-          List.append_nil]
-      | some p' =>
-        simp only [insertP, insertPos, hbm, unbumpFromRow]
-        rw [ih p' (validTab_tail hP)]
-        simp only [unbumpRow_bumpRow strict p p' rP rP' hrP_pw hbm]
-
-private theorem unbumpFromRow_succ_eq_some {α : Type*} [LinearOrder α] {strict : Bool}
-    {r' : ℕ} {r0 : List α} {rest P₁ : List (List α)} {p₁ : α}
-    (hu : unbumpFromRow strict (r' + 1) (r0 :: rest) = some (P₁, p₁)) :
-    ∃ (rest1' : List (List α)) (y1 : α) (r1' : List α),
-      unbumpFromRow strict r' rest = some (rest1', y1) ∧
-      unbumpRow strict y1 r0 = some (r1', p₁) ∧
-      P₁ = r1' :: rest1' := by
-  simp only [unbumpFromRow] at hu
-  cases hu_rest : unbumpFromRow strict r' rest with
-  | none =>
-    rw [hu_rest] at hu
-    cases hu
-  | some q =>
-    rcases q with ⟨rest1', y1⟩
-    rw [hu_rest] at hu
-    dsimp only at hu
-    cases hub : unbumpRow strict y1 r0 with
-    | none =>
-      rw [hub] at hu
-      cases hu
-    | some res =>
-      rcases res with ⟨r1', x1⟩
-      rw [hub] at hu
-      dsimp only at hu
-      cases hu
-      exact ⟨rest1', y1, r1', rfl, hub, rfl⟩
-
-private theorem unbumpFromRow_spec {α : Type*} [LinearOrder α] (strict : Bool)
-    (r : ℕ) (P : List (List α)) (hP : ValidTab strict P) (hr : r < P.length)
-    (hcorn : r + 1 = P.length ∨ ∀ h : r + 1 < P.length, P[r + 1].length < P[r].length) :
-    ∃ P₀ p₀,
-      unbumpFromRow strict r P = some (P₀, p₀) ∧
-      ValidTab strict P₀ ∧
-      insertP strict P₀ p₀ = P ∧
-      insertPos strict P₀ p₀ = (r, P[r].length - 1) ∧
-      (∀ (r₁ : ℕ) (_hr₁ : r₁ < P₀.length) (P₁ : List (List α)) (p₁ : α),
-        r ≤ r₁ → unbumpFromRow strict r₁ P₀ = some (P₁, p₁) → rowRel strict p₁ p₀) := by
-  induction r generalizing P with
-  | zero =>
-    cases P with
-    | nil => simp at hr
-    | cons rP restP =>
-      have hrP_pw : rP.Pairwise (rowRel strict) := hP.right.left rP List.mem_cons_self
-      have hrP_pos : 1 ≤ rP.length := hP.left.right rP.length (by simp)
-      have hrP_ne : rP ≠ [] := List.ne_nil_of_length_pos hrP_pos
-      let p₀ := rP.getLast hrP_ne
-      have hlast : rP.getLast? = some p₀ := List.getLast?_eq_some_getLast hrP_ne
-      have hsplit : rP.dropLast ++ [p₀] = rP := List.dropLast_append_getLast hrP_ne
-      by_cases hlen1 : rP.length ≤ 1
-      · have hrP_eq : rP = [p₀] := by
-          have : rP.dropLast = [] :=
-            List.eq_nil_of_length_eq_zero (List.length_dropLast.trans (Nat.sub_eq_zero_of_le hlen1))
-          simpa [this] using hsplit.symm
-        have hrest_nil : restP = [] := validTab_tail_eq_nil_of_corner hP hlen1 hcorn
-        subst hrest_nil
-        exact ⟨[], p₀, by simp [unbumpFromRow, hlast, hlen1], validTab_nil strict,
-          by simp [insertP, hrP_eq], by simp [insertPos, hrP_eq], fun _ hr₁ => by simp at hr₁⟩
-      · have hrestP : ValidTab strict restP := validTab_tail hP
-        have hdl_pw : rP.dropLast.Pairwise (rowRel strict) :=
-          (List.pairwise_append.mp (hsplit.symm ▸ hrP_pw)).left
-        have hdl_rel : ∀ z ∈ rP.dropLast, rowRel strict z p₀ := fun z hz =>
-          (List.pairwise_append.mp (hsplit.symm ▸ hrP_pw)).right.right z hz p₀ List.mem_cons_self
-        have hbm : bumpRow strict p₀ rP.dropLast = (rP, none) := by
-          have hspec := bumpRow_spec strict p₀ rP.dropLast hdl_pw
-          cases h : bumpRow strict p₀ rP.dropLast with
-          | mk row' out =>
-            rw [h] at hspec
-            dsimp only at hspec
-            cases out with
-            | none => rw [hspec.right.right.left, hsplit]
-            | some y =>
-              obtain ⟨pre, suf, hdl_eq, _, _, hpy, _, _⟩ := hspec.right.right
-              have hy_in : y ∈ rP.dropLast := hdl_eq ▸ List.mem_append_right _ List.mem_cons_self
-              exact absurd hpy ((not_colRel_iff strict p₀ y).mpr (hdl_rel y hy_in))
-        refine ⟨rP.dropLast :: restP, p₀, by simp [unbumpFromRow, hlast, hlen1], ?_,
-          by simp [insertP, hbm], by simp [insertPos, hbm], fun r₁ hr₁ P₁ p₁ _ hu1 => ?_⟩
-        · refine validTab_cons hrestP (List.length_dropLast.symm ▸ by omega) hdl_pw (fun h0 => ?_)
-            (fun h0 c hc1 hc2 => ?_)
-          · rcases hcorn with h1 | h2
-            · simp only [List.length_cons] at h1
-              omega
-            · have hlt := h2 (Nat.succ_lt_succ h0)
-              simp only [List.getElem_cons_zero, List.getElem_cons_succ, List.length_dropLast]
-                at hlt ⊢
-              omega
-          · have hclt' : c < rP.length := by
-              simp only [List.length_dropLast] at hc1
-              omega
-            have h01 := hP.right.right 0 (by simp) (Nat.succ_lt_succ h0) c hclt' hc2
-            simpa only [List.getElem_dropLast, List.getElem_cons_zero,
-              List.getElem_cons_succ] using h01
-        · cases r₁ with
-          | zero =>
-            simp only [unbumpFromRow] at hu1
-            cases hgl : rP.dropLast.getLast? with
-            | none =>
-              rw [hgl] at hu1
-              cases hu1
-            | some x =>
-              rw [hgl] at hu1
-              cases hu1
-              exact hdl_rel p₁ (List.mem_of_getLast? hgl)
-          | succ r₁' =>
-            obtain ⟨_, y1, _, _, hub, _⟩ := unbumpFromRow_succ_eq_some hu1
-            obtain ⟨pre, suf, x, hdl_eq, hub', _, _, _, _, _⟩ :=
-              unbumpRow_spec strict y1 rP.dropLast hdl_pw (exists_colRel_of_unbumpRow_eq_some hub)
-            rw [hub'] at hub
-            cases hub
-            exact hdl_rel p₁ (hdl_eq ▸ List.mem_append_right _ List.mem_cons_self)
-  | succ r' ih =>
-    cases P with
-    | nil => simp at hr
-    | cons rP restP =>
-      have hr' : r' < restP.length := Nat.lt_of_succ_lt_succ hr
-      have hrestP : ValidTab strict restP := validTab_tail hP
-      have hcorn' : r' + 1 = restP.length ∨
-          ∀ h : r' + 1 < restP.length, restP[r' + 1].length < restP[r'].length := by
-        rcases hcorn with h1 | h2
-        · exact Or.inl (Nat.succ.inj h1)
-        · exact Or.inr fun h => h2 (Nat.succ_lt_succ h)
-      obtain ⟨restP₀, y₀, hu_rest, hrestP₀_val, hins_rest, hpos_rest, hrel_rest⟩ :=
-        ih restP hrestP hr' hcorn'
-      have hrP_pw : rP.Pairwise (rowRel strict) := hP.right.left rP List.mem_cons_self
-      have h0_lt : 0 < restP.length := Nat.zero_lt_of_lt hr'
-      have hrest0_eq : ∀ h0 : 0 < restP₀.length,
-          restP[0]'h0_lt = (bumpRow strict y₀ (restP₀[0]'h0)).fst := fun h0 => by
-        cases restP₀ with
-        | nil => simp at h0
-        | cons r1 rest1 =>
-          have hhd := (insertP_head_spec strict (r1 :: rest1) y₀ hrestP₀_val).right.left
-          rw [hins_rest] at hhd
-          cases restP with
-          | nil => simp at h0_lt
-          | cons _ _ => exact hhd
-      have hex_y₀ : ∃ z ∈ rP, colRel strict z y₀ := by
-        have hy₀_in : y₀ ∈ restP[0]'h0_lt := by
-          cases hrest0 : restP₀ with
-          | nil =>
-            rw [hrest0] at hins_rest
-            simp [← hins_rest, insertP]
-          | cons r1 rest1 =>
-            have h0 : 0 < restP₀.length := by simp [hrest0]
-            rw [hrest0_eq h0]
-            obtain ⟨hb_lt, hb_get⟩ := bumpRow_fst_getElem_bumpIdx strict y₀ (restP₀[0]'h0)
-            exact (congrArg (· ∈ (bumpRow strict y₀ (restP₀[0]'h0)).fst) hb_get).mp
-              (List.getElem_mem hb_lt)
-        obtain ⟨c, hc, hcy⟩ := List.mem_iff_getElem.mp hy₀_in
-        have hc_rP : c < rP.length := lt_of_lt_of_le hc
-          (by simpa using validTab_row_len_ge hP (Nat.zero_le 1) (Nat.succ_lt_succ h0_lt))
-        exact ⟨rP[c]'hc_rP, List.getElem_mem _,
-          hcy ▸ hP.right.right 0 (by simp) (Nat.succ_lt_succ h0_lt) c hc_rP hc⟩
-      obtain ⟨pre, suf, x₀, hrP_eq, hub, _, _, hsuf_rel, hrP₀_pw, hbm_x₀⟩ :=
-        unbumpRow_spec strict y₀ rP hrP_pw hex_y₀
-      let rP₀ := pre ++ y₀ :: suf
-      have hrP₀_len : rP₀.length = rP.length := by simp [rP₀, hrP_eq]
-      refine ⟨rP₀ :: restP₀, x₀, by simp [unbumpFromRow, hu_rest, hub, rP₀], ?_,
-        by simp [insertP, hbm_x₀, hins_rest, rP₀], by simp [insertPos, hbm_x₀, hpos_rest, rP₀],
-        fun r₁ hr₁ P₁ p₁ hle_r hu1 => ?_⟩
-      · refine validTab_cons hrestP₀_val
-            (hrP₀_len.symm ▸ hP.left.right rP.length (by simp)) hrP₀_pw
-            (fun h0 => ?_) (fun h0 c hc1 hc2 => ?_)
-        · have hle_rest : (restP₀[0]'h0).length ≤ (restP[0]'h0_lt).length := by
-            rw [hrest0_eq h0, bumpRow_fst_length]
-            split_ifs <;> omega
-          have hle_rP := validTab_row_len_ge hP (Nat.zero_le 1) (Nat.succ_lt_succ h0_lt)
-          simp only [List.getElem_cons_zero, List.getElem_cons_succ] at hle_rP
-          omega
-        · have hpw_r1 := hrestP₀_val.right.left (restP₀[0]'h0) (List.getElem_mem _)
-          have hc_rest0 : c < (restP[0]'h0_lt).length := by
-            rw [hrest0_eq h0, bumpRow_fst_length]
-            split_ifs <;> omega
-          have hle_rest0 : (restP[0]'h0_lt)[c]'hc_rest0 ≤ (restP₀[0]'h0)[c]'hc2 := by
-            have hle := bumpRow_fst_getElem_le strict y₀ (restP₀[0]'h0) hc2
-              (hrest0_eq h0 ▸ hc_rest0)
-            simpa only [hrest0_eq h0] using hle
-          have hc_rP : c < rP.length := hrP₀_len ▸ hc1
-          by_cases hcp : c = pre.length
-          · have hrP₀_c : rP₀[c]'hc1 = y₀ := by
-              subst hcp
-              simp [rP₀]
-            rw [hrP₀_c]
-            by_contra hnot
-            let c₁ := bumpIdx strict y₀ (restP₀[0]'h0)
-            have hc_lt_c₁ : c < c₁ := by
-              by_contra hge
-              have hble : c₁ ≤ c := not_lt.mp hge
-              have hspec1 := (bumpRow_spec strict y₀ (restP₀[0]'h0) hpw_r1).right.right
-              cases hbm1 : (bumpRow strict y₀ (restP₀[0]'h0)).snd with
-              | none =>
-                rw [hbm1] at hspec1
-                have := hspec1.right.left
-                omega
-              | some b =>
-                rw [hbm1] at hspec1
-                obtain ⟨p1, s1, heq1, _, hp1_len, hyb, _, _⟩ := hspec1
-                have hb_lt : c₁ < (restP₀[0]'h0).length := lt_of_le_of_lt hble hc2
-                have hb_val : (restP₀[0]'h0)[c₁]'hb_lt = b :=
-                  list_getElem_split_eq heq1 hb_lt hp1_len.symm
-                rcases eq_or_lt_of_le hble with rfl | hlt
-                · exact hnot (hb_val.symm ▸ hyb)
-                · have hbc := List.pairwise_iff_getElem.mp hpw_r1 c₁ c hb_lt hc2 hlt
-                  exact hnot (colRel_of_colRel_rowRel hyb (hb_val ▸ hbc))
-            obtain ⟨hc₁_lt_bm, hbm_at_c₁⟩ := bumpRow_fst_getElem_bumpIdx strict y₀ (restP₀[0]'h0)
-            have hc₁_lt_rest0 : c₁ < (restP[0]'h0_lt).length := (hrest0_eq h0).symm ▸ hc₁_lt_bm
-            have hrest0_at_c₁ : (restP[0]'h0_lt)[c₁]'hc₁_lt_rest0 = y₀ := by
-              simpa only [hrest0_eq h0] using hbm_at_c₁
-            have hc₁_lt_rP : c₁ < rP.length := lt_of_lt_of_le hc₁_lt_rest0
-              (by simpa using validTab_row_len_ge hP (Nat.zero_le 1) (Nat.succ_lt_succ h0_lt))
-            have hcol_c₁ : colRel strict (rP[c₁]'hc₁_lt_rP) y₀ :=
-              hrest0_at_c₁ ▸ hP.right.right 0 (by simp) (Nat.succ_lt_succ h0_lt) c₁ hc₁_lt_rP
-                hc₁_lt_rest0
-            have hrP_c₁_in_suf : rP[c₁]'hc₁_lt_rP ∈ suf := by
-              have hlen_eq : pre.length + (suf.length + 1) = rP.length := by
-                have := congrArg List.length hrP_eq
-                simp only [List.length_append, List.length_cons] at this
-                omega
-              obtain ⟨d, hd⟩ : ∃ d, c₁ - pre.length = d + 1 := ⟨c₁ - pre.length - 1, by omega⟩
-              have hget : rP[c₁]'hc₁_lt_rP = suf[d]'(by omega) := by
-                simp only [hrP_eq]
-                rw [List.getElem_append_right (by omega)]
-                simp [hd]
-              exact hget ▸ List.getElem_mem _
-            exact (not_colRel_iff strict _ y₀).mpr (hsuf_rel _ hrP_c₁_in_suf) hcol_c₁
-          · rw [list_getElem_split_ne hrP_eq rfl hc_rP hc1 hcp]
-            exact colRel_of_le le_rfl
-              (hP.right.right 0 (by simp) (Nat.succ_lt_succ h0_lt) c hc_rP hc_rest0) hle_rest0
-      · cases r₁ with
-        | zero => omega
-        | succ r₁' =>
-          obtain ⟨rest1', y1, r1', hu_r1, hub1, _⟩ := unbumpFromRow_succ_eq_some hu1
-          have hy_rel := hrel_rest r₁' (Nat.lt_of_succ_lt_succ hr₁) rest1' y1
-            (Nat.le_of_succ_le_succ hle_r) hu_r1
-          exact unbumpRow_rowRel_of_rowRel strict y1 y₀ p₁ x₀ rP rP₀ r1' hrP_pw hy_rel hub hub1
 
 /-! #### Biword ↔ valid list-tableau pair bijection -/
 
@@ -1944,7 +502,7 @@ private theorem foldRsk_append_singleton {α β : Type*} [LinearOrder α] (stric
 
 private theorem popCornerRow_spec {β : Type*} [LinearOrder β] (r : ℕ) (Q : List (List β))
     (hQ : ValidTab true Q) (hr : r < Q.length)
-    (hcorn : r + 1 = Q.length ∨ ∀ h : r + 1 < Q.length, Q[r + 1].length < (Q[r]'hr).length)
+    (hcorn : ∀ h : r + 1 < Q.length, Q[r + 1].length < (Q[r]'hr).length)
     {q : β} (hlast : (Q[r]'hr).getLast? = some q) :
     ValidTab true (popCornerRow r Q) ∧
     appendAtRow r q (popCornerRow r Q) = Q ∧
@@ -1984,13 +542,10 @@ private theorem popCornerRow_spec {β : Type*} [LinearOrder β] (r : ℕ) (Q : L
         · simp only [popCornerRow, hlen1, ↓reduceIte]
           refine validTab_cons hrestQ (List.length_dropLast.symm ▸ by omega) hdl_pw (fun h0 => ?_)
             (fun h0 c hc1 hc2 => ?_)
-          · rcases hcorn with h1 | h2
-            · simp only [List.length_cons] at h1
-              omega
-            · have hlt := h2 (Nat.succ_lt_succ h0)
-              simp only [List.getElem_cons_zero, List.getElem_cons_succ, List.length_dropLast]
-                at hlt ⊢
-              omega
+          · have hlt := hcorn (Nat.succ_lt_succ h0)
+            simp only [List.getElem_cons_zero, List.getElem_cons_succ, List.length_dropLast]
+              at hlt ⊢
+            omega
           · have hclt' : c < rQ.length := by
               simp only [List.length_dropLast] at hc1
               omega
@@ -2007,11 +562,8 @@ private theorem popCornerRow_spec {β : Type*} [LinearOrder β] (r : ℕ) (Q : L
     | cons rQ restQ =>
       have hr' : r' < restQ.length := Nat.lt_of_succ_lt_succ hr
       have hrestQ : ValidTab true restQ := validTab_tail hQ
-      have hcorn' : r' + 1 = restQ.length ∨
-          ∀ h : r' + 1 < restQ.length, restQ[r' + 1].length < (restQ[r']'hr').length := by
-        rcases hcorn with h1 | h2
-        · exact Or.inl (Nat.succ.inj h1)
-        · exact Or.inr fun h => h2 (Nat.succ_lt_succ h)
+      have hcorn' : ∀ h : r' + 1 < restQ.length, restQ[r' + 1].length < (restQ[r']'hr').length :=
+        fun h => hcorn (Nat.succ_lt_succ h)
       obtain ⟨hval', happ', hsh', hmem', hlt'⟩ := ih restQ hrestQ hr' hcorn' hlast
       have h0_lt : 0 < restQ.length := Nat.zero_lt_of_lt hr'
       have hhead_sub : ∀ h0' : 0 < (popCornerRow r' restQ).length,
@@ -2069,20 +621,6 @@ private theorem popCornerRow_spec {β : Type*} [LinearOrder β] (r : ℕ) (Q : L
         | zero => rfl
         | succ i' => exact hlt' i' (Nat.lt_of_succ_lt_succ hi) (Nat.lt_of_succ_lt_succ hi')
 
-private theorem list_sum_set_succ (L : List ℕ) (k : ℕ) (hk : k < L.length) :
-    (L.set k (L[k]'hk + 1)).sum = L.sum + 1 := by
-  induction L generalizing k with
-  | nil => simp at hk
-  | cons a as ihL =>
-    cases k with
-    | zero =>
-      simp only [List.set_cons_zero, List.getElem_cons_zero, List.sum_cons]
-      omega
-    | succ k' =>
-      have h1 := ihL k' (Nat.lt_of_succ_lt_succ hk)
-      simp only [List.set_cons_succ, List.sum_cons, List.getElem_cons_succ] at h1 ⊢
-      omega
-
 private theorem getElem_length_of_map_length_eq {α β : Type*} {Q : List (List β)}
     {P : List (List α)} (hsh : Q.map List.length = P.map List.length)
     {k : ℕ} (hkQ : k < Q.length) (hkP : k < P.length) :
@@ -2091,17 +629,6 @@ private theorem getElem_length_of_map_length_eq {α β : Type*} {Q : List (List 
   simp only [List.getElem?_map, List.getElem?_eq_getElem hkQ, List.getElem?_eq_getElem hkP,
     Option.map_some, Option.some.injEq] at h
   exact h
-
-private theorem insertP_sum_length {α : Type*} [LinearOrder α] (strict : Bool)
-    (P : List (List α)) (p : α) (hP : ValidTab strict P) :
-    ((insertP strict P p).map List.length).sum = (P.map List.length).sum + 1 := by
-  obtain ⟨_, hr_le, hr_lt, hr_eq, _⟩ := insertP_spec strict P p hP
-  by_cases hlt : (insertPos strict P p).fst < P.length
-  · obtain ⟨hc_eq, hmap_eq⟩ := hr_lt hlt
-    rw [hmap_eq]
-    have h1 := list_sum_set_succ (P.map List.length) (insertPos strict P p).fst (by simpa using hlt)
-    simpa [hc_eq] using h1
-  · rw [(hr_eq (le_antisymm hr_le (not_lt.mp hlt))).right, List.sum_append, List.sum_singleton]
 
 private theorem foldRsk_spec {α β : Type*} [LinearOrder α] [LinearOrder β] (strict : Bool)
     (bw : List (β × α)) (hbw : bw.Pairwise (biwordRel strict)) :
@@ -2158,7 +685,7 @@ private theorem foldRsk_spec {α β : Type*} [LinearOrder α] [LinearOrder β] (
     have hQ' : ValidTab true (appendAtRow rIns q Q) :=
       appendAtRow_validTab hQ (by omega) (hsh'.symm ▸ hP'.left) hcNew hmaxQ
     have hsum' : ((insertP strict P p).map List.length).sum = (bw₀ ++ [(q, p)]).length := by
-      rw [insertP_sum_length strict P p hP, hlen_sum, List.length_append, List.length_singleton]
+      rw [insertP_sum_length strict P p, hlen_sum, List.length_append, List.length_singleton]
     have hmax_next : ∀ (q' : β) (p' : α),
         (∀ x ∈ bw₀ ++ [(q, p)], biwordRel strict x (q', p')) →
         QMaxColLt (appendAtRow rIns q Q) q' (insertPos strict (insertP strict P p) p').snd := by
@@ -2227,21 +754,16 @@ private theorem unfoldRsk_spec {α β : Type*} [LinearOrder α] [LinearOrder β]
   have hcorn_trans : ∀ {P1 : List (List α)} {Q1 : List (List β)} {r1 : ℕ}
       (hsh1 : Q1.map List.length = P1.map List.length) (hrQ1 : r1 < Q1.length)
       (hrP1 : r1 < P1.length),
-      (r1 + 1 = Q1.length ∨
-        ∀ h : r1 + 1 < Q1.length, Q1[r1 + 1].length < (Q1[r1]'hrQ1).length) →
-      (r1 + 1 = P1.length ∨
-        ∀ h : r1 + 1 < P1.length, P1[r1 + 1].length < (P1[r1]'hrP1).length) := by
-    intro P1 Q1 r1 hsh1 hrQ1 hrP1 hcorn1
+      (∀ h : r1 + 1 < Q1.length, Q1[r1 + 1].length < (Q1[r1]'hrQ1).length) →
+      ∀ h : r1 + 1 < P1.length, P1[r1 + 1].length < (P1[r1]'hrP1).length := by
+    intro P1 Q1 r1 hsh1 hrQ1 hrP1 hcorn1 h
     have hlen1 : Q1.length = P1.length := by
       have := congrArg List.length hsh1
       simpa using this
-    rcases hcorn1 with h1 | h2
-    · exact Or.inl (by omega)
-    · refine Or.inr fun h => ?_
-      have hlt := h2 (by omega)
-      rw [getElem_length_of_map_length_eq hsh1 (by omega) h,
-        getElem_length_of_map_length_eq hsh1 hrQ1 hrP1] at hlt
-      exact hlt
+    have hlt := hcorn1 (by omega)
+    rw [getElem_length_of_map_length_eq hsh1 (by omega) h,
+      getElem_length_of_map_length_eq hsh1 hrQ1 hrP1] at hlt
+    exact hlt
   induction N generalizing P Q with
   | zero =>
     have hP_nil : P = [] := by
@@ -2308,7 +830,7 @@ private theorem unfoldRsk_spec {α β : Type*} [LinearOrder α] [LinearOrder β]
           simp [← hc_eq]
         rw [← hP₀_r, List.set_getElem_self]
     have hN₀ : (P₀.map List.length).sum = N := by
-      have h1 := insertP_sum_length strict P₀ p hP₀_val
+      have h1 := insertP_sum_length strict P₀ p
       rw [hinsP, hN] at h1
       omega
     obtain ⟨hbw₀_len, hbw₀_pw, hbw₀_fold⟩ := ih P₀ Q₀ hP₀_val hQ₀_val hsh₀ hN₀
@@ -2346,7 +868,7 @@ private theorem unfoldRsk_spec {α β : Type*} [LinearOrder α] [LinearOrder β]
         obtain ⟨row', hrow', hq₁_in⟩ := hmemQ₀ (Q₀[r₁]'hrQ₁) (List.getElem_mem hrQ₁) q₁ hq₁_mem
         rcases lt_or_eq_of_le (hleQ row' hrow' q₁ hq₁_in) with hlt | rfl
         · exact Or.inl hlt
-        · refine Or.inr ⟨rfl, hrelP r₁ hrP₁ P₁ p₁ ?_ hubP₁⟩
+        · refine Or.inr ⟨rfl, hrelP r₁ P₁ p₁ ?_ hubP₁⟩
           by_contra hlt_r
           have hr₁_lt : r₁ < r := not_le.mp hlt_r
           rw [hltQ₀ r₁ hr₁_lt hrQ₁] at hq₁_mem
@@ -2359,7 +881,7 @@ private theorem unfoldRsk_spec {α β : Type*} [LinearOrder α] [LinearOrder β]
       · rw [List.mem_singleton.mp h2]
         exact hrel_last
 
-private def ValidTabPair (strict : Bool) (m n N : ℕ) : Type :=
+private abbrev ValidTabPair (strict : Bool) (m n N : ℕ) : Type :=
   { pq : List (List (Fin n)) × List (List (Fin m)) //
       ValidTab strict pq.fst ∧ ValidTab true pq.snd ∧
       pq.snd.map List.length = pq.fst.map List.length ∧
@@ -2468,21 +990,13 @@ private theorem list_eq_of_pairwise_biwordRel_false_of_mem_iff {m n : ℕ}
         exact ⟨fun h => absurd h ha_not_as, fun h => absurd h ha_not_bs⟩
       · simpa only [List.mem_cons, hpa, false_or] using hmem p
 
-private theorem list_sum_map_finRange {m : ℕ} (f : Fin m → ℕ) :
-    ((List.finRange m).map f).sum = ∑ i : Fin m, f i := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [List.finRange_succ, List.map_cons, List.sum_cons, List.map_map, Fin.sum_univ_succ]
-    exact congrArg (f 0 + ·) (ih (fun i : Fin m => f i.succ))
-
 private theorem matrixBiword_count {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℕ)
     (i : Fin m) (j : Fin n) :
     (matrixBiword A).count (i, j) = A i j := by
   unfold matrixBiword
-  rw [List.count_flatMap, list_sum_map_finRange, Finset.sum_eq_single i]
+  rw [List.count_flatMap, ← Fin.sum_univ_def, Finset.sum_eq_single i]
   · dsimp only [Function.comp_def]
-    rw [List.count_flatMap, list_sum_map_finRange, Finset.sum_eq_single j]
+    rw [List.count_flatMap, ← Fin.sum_univ_def, Finset.sum_eq_single j]
     · simp
     · intro j' _ hj'
       have hne : (i, j') ≠ (i, j) := fun h => hj' (Prod.ext_iff.mp h).right
@@ -2490,7 +1004,7 @@ private theorem matrixBiword_count {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℕ)
     · exact fun h => absurd (Finset.mem_univ _) h
   · intro i' _ hi'
     dsimp only [Function.comp_def]
-    rw [List.count_flatMap, list_sum_map_finRange]
+    rw [List.count_flatMap, ← Fin.sum_univ_def]
     refine Finset.sum_eq_zero fun j' _ => ?_
     have hne : (i', j') ≠ (i, j) := fun h => hi' (Prod.ext_iff.mp h).left
     simp [List.count_replicate, hne]
@@ -2499,9 +1013,9 @@ private theorem matrixBiword_count {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℕ)
 private theorem matrixBiword_length {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℕ) :
     (matrixBiword A).length = ∑ i : Fin m, ∑ j : Fin n, A i j := by
   unfold matrixBiword
-  rw [List.length_flatMap, list_sum_map_finRange]
+  rw [List.length_flatMap, ← Fin.sum_univ_def]
   refine Finset.sum_congr rfl fun i _ => ?_
-  rw [List.length_flatMap, list_sum_map_finRange]
+  rw [List.length_flatMap, ← Fin.sum_univ_def]
   refine Finset.sum_congr rfl fun j _ => ?_
   simp
 
@@ -2678,359 +1192,101 @@ private def boolMatrixBiwordEquiv (m n N : ℕ) :
       rw [mem_boolMatrixBiword_iff]
       simp)
 
-theorem validTab_col_lt_of_lt {α : Type*} [LinearOrder α] {strict : Bool}
-    {P : List (List α)} (hP : ValidTab strict P) {i₁ i₂ : ℕ} (hi1 : i₁ < P.length)
-    (hi2 : i₂ < P.length) (hlt : i₁ < i₂) {c : ℕ} (hc1 : c < P[i₁].length)
-    (hc2 : c < P[i₂].length) :
-    colRel strict (P[i₁]'hi1)[c] (P[i₂]'hi2)[c] := by
-  obtain ⟨d, hd⟩ : ∃ d, i₂ = i₁ + 1 + d := ⟨i₂ - i₁ - 1, by omega⟩
-  induction d generalizing i₂ with
-  | zero =>
-    subst hd
-    exact hP.right.right i₁ hi1 hi2 c hc1 hc2
-  | succ d ih =>
-    have hmid : i₁ + 1 + d < P.length := by omega
-    have hcmid : c < P[i₁ + 1 + d].length :=
-      lt_of_lt_of_le hc2 (validTab_row_len_ge hP (by omega) hi2)
-    have h1 := ih hmid (by omega) hcmid rfl
-    have h2 : colRel strict (P[i₁ + 1 + d]'hmid)[c] (P[i₂]'hi2)[c] := by
-      subst hd
-      exact hP.right.right (i₁ + 1 + d) hmid hi2 c hcmid hc2
-    exact colRel_trans h1 h2
-
-private def listTabToSSYT {n : ℕ} (P : List (List (Fin n))) (hP : ValidTab true P) :
-    SSYT (P.map List.length) n :=
-  ⟨fun c => (P[c.fst.val]'(by simpa using c.fst.isLt))[c.snd.val]'(by
-      have h := c.snd.isLt; simpa using h), by
-    rw [rskSsytFinset, Finset.mem_filter]
-    refine ⟨Finset.mem_univ _, fun i c₁ c₂ hle => ?_, fun i₁ i₂ c₁ c₂ hlt heq => ?_⟩
-    · have hpw := hP.right.left (P[i.val]'(by simpa using i.isLt)) (List.getElem_mem _)
-      rcases eq_or_lt_of_le hle with rfl | hlt
-      · exact le_rfl
-      · exact List.pairwise_iff_getElem.mp hpw c₁.val c₂.val (by simpa using c₁.isLt)
-          (by simpa using c₂.isLt) hlt
-    · rcases c₁ with ⟨c₁v, hc₁⟩
-      rcases c₂ with ⟨c₂v, hc₂⟩
-      dsimp only at heq
-      subst heq
-      exact validTab_col_lt_of_lt hP (by simpa using i₁.isLt) (by simpa using i₂.isLt)
-        hlt (by simpa using hc₁) (by simpa using hc₂)⟩
-
-/-- Transport a `ShapeCell` along an equality of shapes. -/
-@[expose] def castShapeCell {sh₁ sh₂ : List ℕ} (h : sh₁ = sh₂) (c : ShapeCell sh₁) :
-    ShapeCell sh₂ := h ▸ c
-
-theorem castShapeCell_fst {sh₁ sh₂ : List ℕ} (h : sh₁ = sh₂) (c : ShapeCell sh₁) :
-    (castShapeCell h c).fst.val = c.fst.val := by subst h; rfl
-
-theorem castShapeCell_snd {sh₁ sh₂ : List ℕ} (h : sh₁ = sh₂) (c : ShapeCell sh₁) :
-    (castShapeCell h c).snd.val = c.snd.val := by subst h; rfl
-
-theorem list_getElem_getElem_congr {α : Type*} (L : List (List α))
-    {i₁ i₂ j₁ j₂ : ℕ} (hi1 : i₁ < L.length) (hi2 : i₂ < L.length)
-    (hj1 : j₁ < L[i₁].length) (hj2 : j₂ < L[i₂].length) (hi : i₁ = i₂) (hj : j₁ = j₂) :
-    (L[i₁]'hi1)[j₁]'hj1 = (L[i₂]'hi2)[j₂]'hj2 := by
-  subst hi; subst hj; rfl
-
-theorem shapeCell_ext {lam : List ℕ} {c₁ c₂ : ShapeCell lam}
-    (h1 : c₁.fst.val = c₂.fst.val) (h2 : c₁.snd.val = c₂.snd.val) : c₁ = c₂ := by
-  rcases c₁ with ⟨i₁, j₁⟩
-  rcases c₂ with ⟨i₂, j₂⟩
-  have hi : i₁ = i₂ := Fin.ext h1
-  subst hi
-  exact Sigma.ext rfl (heq_of_eq (Fin.ext h2))
-
-private def castSSYT {sh₁ sh₂ : List ℕ} {m : ℕ} (h : sh₁ = sh₂) (T : SSYT sh₁ m) : SSYT sh₂ m :=
-  h ▸ T
-
-private theorem castSSYT_apply {sh₁ sh₂ : List ℕ} {m : ℕ} (h : sh₁ = sh₂) (T : SSYT sh₁ m)
-    (c : ShapeCell sh₂) : (castSSYT h T).val c = T.val (castShapeCell h.symm c) := by
-  subst h
-  rfl
-
-private theorem castSSYT_weight {sh₁ sh₂ : List ℕ} {m : ℕ} (h : sh₁ = sh₂) (T : SSYT sh₁ m)
-    (a : Fin m) : ssytCountWeight (castSSYT h T).val a = ssytCountWeight T.val a := by
-  subst h
-  rfl
-
-private def ssytToListTab {n : ℕ} (lam : List ℕ) (T : ShapeCell lam → Fin n) :
-    List (List (Fin n)) :=
-  (List.finRange lam.length).map fun i => (List.finRange (lam.get i)).map fun c => T ⟨i, c⟩
-
-private theorem ssytToListTab_castSSYT {sh₁ sh₂ : List ℕ} {m : ℕ} (h : sh₁ = sh₂)
-    (T : SSYT sh₁ m) : ssytToListTab sh₂ (castSSYT h T).val = ssytToListTab sh₁ T.val := by
-  subst h
-  rfl
-
-private theorem ssytToListTab_map_length {n : ℕ} (lam : List ℕ) (T : ShapeCell lam → Fin n) :
-    (ssytToListTab lam T).map List.length = lam := by
-  refine List.ext_getElem (by simp [ssytToListTab]) fun i hi1 hi2 => by
-    simp [ssytToListTab]
-
-private theorem ssytToListTab_validTab {N n : ℕ} (lam : PartitionShape N) (T : SSYT lam.val n) :
-    ValidTab true (ssytToListTab lam.val T.val) := by
-  obtain ⟨hpw, hpos, _⟩ := mem_partitionShapes_iff.mp lam.property
-  have hT := (Finset.mem_filter.mp T.property).right
-  refine ⟨(ssytToListTab_map_length lam.val T.val).symm ▸ (⟨hpw, hpos⟩ : IsPartitionList lam.val),
-    fun row hrow => ?_, fun i hi1 hi2 c hc1 hc2 => ?_⟩
-  · simp only [ssytToListTab, List.mem_map, List.mem_finRange, true_and] at hrow
-    rcases hrow with ⟨i, rfl⟩
-    rw [List.pairwise_iff_getElem]
-    intro c₁ c₂ hc1 hc2 hlt
-    simp only [List.length_map, List.length_finRange] at hc1 hc2
-    simp only [List.getElem_map, List.getElem_finRange]
-    exact hT.left i ⟨c₁, hc1⟩ ⟨c₂, hc2⟩ (le_of_lt hlt)
-  · simp only [ssytToListTab, List.length_map, List.length_finRange] at hi1 hi2
-    simp only [ssytToListTab, List.getElem_map, List.length_map, List.length_finRange] at hc1 hc2 ⊢
-    have hc1' : c < lam.val.get ⟨i, hi1⟩ := by simpa [List.getElem_finRange] using hc1
-    have hc2' : c < lam.val.get ⟨i + 1, hi2⟩ := by simpa [List.getElem_finRange] using hc2
-    have h1 : T.val ⟨(List.finRange lam.val.length)[i]'(by simpa using hi1),
-        (List.finRange _)[c]'(by simpa using hc1)⟩ = T.val ⟨⟨i, hi1⟩, ⟨c, hc1'⟩⟩ :=
-      congrArg T.val (shapeCell_ext (by simp) (by simp))
-    have h2 : T.val ⟨(List.finRange lam.val.length)[i + 1]'(by simpa using hi2),
-        (List.finRange _)[c]'(by simpa using hc2)⟩ = T.val ⟨⟨i + 1, hi2⟩, ⟨c, hc2'⟩⟩ :=
-      congrArg T.val (shapeCell_ext (by simp) (by simp))
-    rw [h1, h2]
-    exact hT.right ⟨i, hi1⟩ ⟨i + 1, hi2⟩ ⟨c, hc1'⟩ ⟨c, hc2'⟩
-      (Fin.mk_lt_mk.mpr (Nat.lt_succ_self i)) rfl
-
-private theorem ssytToListTab_listTabToSSYT {n : ℕ} (P : List (List (Fin n)))
-    (hP : ValidTab true P) :
-    ssytToListTab (P.map List.length) (listTabToSSYT P hP).val = P := by
-  refine List.ext_getElem (by simp [ssytToListTab]) fun i hi1 hi2 => ?_
-  refine List.ext_getElem (by simp [ssytToListTab]) fun j hj1 hj2 => ?_
-  simp [ssytToListTab, listTabToSSYT]
-
-private theorem card_shapeCell_eq_sum_count {n : ℕ} (P : List (List (Fin n))) (a : Fin n) :
-    (Finset.univ.filter fun c : ShapeCell (P.map List.length) =>
-      (P[c.fst.val]'(by simpa using c.fst.isLt))[c.snd.val]'(by simpa using c.snd.isLt) = a).card =
-    (P.map (·.count a)).sum := by
-  have hcard : (Finset.univ.filter fun c : ShapeCell (P.map List.length) =>
-        (P[c.fst.val]'(by simpa using c.fst.isLt))[c.snd.val]'(by simpa using c.snd.isLt) =
-          a).card =
-      ∑ i : Fin (P.map List.length).length,
-        (Finset.univ.filter fun c : Fin ((P.map List.length).get i) =>
-          (P[i.val]'(by simpa using i.isLt))[c.val]'(by simpa using c.isLt) = a).card := by
-    simp only [Finset.card_filter, Fintype.sum_sigma]
-  rw [hcard, list_sum_eq_sum_fin]
-  have hlen : (P.map List.length).length = (P.map (·.count a)).length := by simp
-  refine Finset.sum_bij (fun i _ => Fin.cast hlen i) (fun _ _ => Finset.mem_univ _)
-    (fun _ _ _ _ h => Fin.ext (by simpa using congrArg Fin.val h))
-    (fun j _ => ⟨Fin.cast hlen.symm j, Finset.mem_univ _, Fin.ext rfl⟩) fun i _ => ?_
-  simp only [List.getElem_map, Fin.val_cast]
-  rw [List.count_eq_countP, list_countP_eq_card_fin]
-  refine Finset.card_bij (fun c _ => ⟨c.val, by simpa using c.isLt⟩)
-    (fun c hc => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, beq_iff_eq] at hc ⊢
-      exact hc)
-    (fun _ _ _ _ h => Fin.ext (by simpa using congrArg Fin.val h))
-    (fun c hc => ⟨⟨c.val, by simp⟩, by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, beq_iff_eq] at hc ⊢
-      exact hc, Fin.ext rfl⟩)
-
-private theorem listTabToSSYT_count {n : ℕ} (P : List (List (Fin n))) (hP : ValidTab true P)
-    (a : Fin n) :
-    ssytCountWeight (listTabToSSYT P hP).val a = (P.map (·.count a)).sum :=
-  card_shapeCell_eq_sum_count P a
-
-private def listTabToConjSSYT {N n : ℕ} (P : List (List (Fin n))) (hP : ValidTab false P)
-    (_hN : (P.map List.length).sum = N) :
-    SSYT (conjShape (P.map List.length)) n :=
-  ⟨fun c =>
-    have hex := lt_getElem_of_lt_conjShape hP.left.left c.fst.isLt c.snd.isLt
-    (P[c.snd.val]'(by simpa using hex.fst))[c.fst.val]'(by simpa using hex.snd), by
-    rw [rskSsytFinset, Finset.mem_filter]
-    refine ⟨Finset.mem_univ _, fun j i₁ i₂ hle => ?_, fun j₁ j₂ i₁ i₂ hlt heq => ?_⟩
-    · rcases eq_or_lt_of_le hle with rfl | hlt
-      · exact le_rfl
-      · have h1 := lt_getElem_of_lt_conjShape hP.left.left j.isLt i₁.isLt
-        have h2 := lt_getElem_of_lt_conjShape hP.left.left j.isLt i₂.isLt
-        exact validTab_col_lt_of_lt hP (by simpa using h1.fst) (by simpa using h2.fst) hlt
-          (by simpa using h1.snd) (by simpa using h2.snd)
-    · have h1 := lt_getElem_of_lt_conjShape hP.left.left j₁.isLt i₁.isLt
-      have h2 := lt_getElem_of_lt_conjShape hP.left.left j₂.isLt i₂.isLt
-      have hpw := hP.right.left (P[i₁.val]'(by simpa using h1.fst)) (List.getElem_mem _)
-      have hlt_row := List.pairwise_iff_getElem.mp hpw j₁.val j₂.val
-        (by simpa using h1.snd) (by simpa [← heq] using h2.snd) hlt
-      rcases i₁ with ⟨i₁v, hi₁⟩
-      rcases i₂ with ⟨i₂v, hi₂⟩
-      dsimp only at heq
-      subst heq
-      exact hlt_row⟩
-
-private def conjSSYTToListTab {N n : ℕ} (lam : PartitionShape N)
-    (T : SSYT (conjShape lam.val) n) : List (List (Fin n)) :=
-  have hpw := (mem_partitionShapes_iff.mp lam.property).left
-  (List.finRange lam.val.length).map fun i =>
-    (List.finRange (lam.val.get i)).map fun (j : Fin (lam.val.get i)) =>
-      have hcell := lt_conjShape_of_lt_getElem hpw i.isLt j.isLt
-      T.val ⟨⟨j.val, hcell.fst⟩, ⟨i.val, hcell.snd⟩⟩
-
-private theorem conjSSYTToListTab_map_length {N n : ℕ} (lam : PartitionShape N)
-    (T : SSYT (conjShape lam.val) n) :
-    (conjSSYTToListTab lam T).map List.length = lam.val := by
-  refine List.ext_getElem (by simp [conjSSYTToListTab]) fun i hi1 hi2 => by
-    simp [conjSSYTToListTab, List.get_eq_getElem]
-
-private theorem conjSSYTToListTab_validTab {N n : ℕ} (lam : PartitionShape N)
-    (T : SSYT (conjShape lam.val) n) :
-    ValidTab false (conjSSYTToListTab lam T) := by
-  obtain ⟨hpw, hpos, _⟩ := mem_partitionShapes_iff.mp lam.property
-  have hT := (Finset.mem_filter.mp T.property).right
-  have hcell_eq : ∀ {j i : ℕ} (hj : j < (conjShape lam.val).length)
-      (hi : i < (conjShape lam.val).get ⟨j, hj⟩)
-      (a : Fin (conjShape lam.val).length) (b : Fin ((conjShape lam.val).get a)),
-      a.val = j → b.val = i → T.val ⟨a, b⟩ = T.val ⟨⟨j, hj⟩, ⟨i, hi⟩⟩ :=
-    fun _ _ _ _ ha hb => congrArg T.val (shapeCell_ext ha hb)
-  refine ⟨(conjSSYTToListTab_map_length lam T).symm ▸ (⟨hpw, hpos⟩ : IsPartitionList lam.val),
-    fun row hrow => ?_, fun i hi1 hi2 j hj1 hj2 => ?_⟩
-  · simp only [conjSSYTToListTab, List.mem_map, List.mem_finRange, true_and] at hrow
-    rcases hrow with ⟨i, rfl⟩
-    rw [List.pairwise_iff_getElem]
-    intro j₁ j₂ hj1 hj2 hlt
-    simp only [List.length_map, List.length_finRange] at hj1 hj2
-    simp only [List.getElem_map]
-    obtain ⟨hj1', hi1'⟩ := lt_conjShape_of_lt_getElem hpw i.isLt hj1
-    obtain ⟨hj2', hi2'⟩ := lt_conjShape_of_lt_getElem hpw i.isLt hj2
-    dsimp only [rowRel, Bool.false_eq_true, ↓reduceIte]
-    exact lt_of_eq_of_lt (hcell_eq hj1' hi1' _ _ (by simp) rfl)
-      (lt_of_lt_of_eq (hT.right ⟨j₁, hj1'⟩ ⟨j₂, hj2'⟩ ⟨i.val, hi1'⟩ ⟨i.val, hi2'⟩
-        (Fin.mk_lt_mk.mpr hlt) rfl) (hcell_eq hj2' hi2' _ _ (by simp) rfl).symm)
-  · simp only [conjSSYTToListTab, List.length_map, List.length_finRange] at hi1 hi2
-    simp only [conjSSYTToListTab, List.getElem_map, List.length_map, List.length_finRange]
-      at hj1 hj2 ⊢
-    obtain ⟨hj_c, hi1_c⟩ :=
-      lt_conjShape_of_lt_getElem hpw hi1 (by simpa [List.getElem_finRange] using hj1)
-    obtain ⟨_, hi2_c⟩ :=
-      lt_conjShape_of_lt_getElem hpw hi2 (by simpa [List.getElem_finRange] using hj2)
-    dsimp only [colRel, Bool.false_eq_true, ↓reduceIte]
-    exact le_trans (le_of_eq (hcell_eq hj_c hi1_c _ _ (by simp) (by simp)))
-      (le_trans (hT.left ⟨j, hj_c⟩ ⟨i, hi1_c⟩ ⟨i + 1, hi2_c⟩ (Fin.mk_le_mk.mpr (Nat.le_succ i)))
-        (le_of_eq (hcell_eq hj_c hi2_c _ _ (by simp) (by simp)).symm))
-
-private theorem listTabToConjSSYT_count {N n : ℕ} (P : List (List (Fin n)))
-    (hP : ValidTab false P) (hN : (P.map List.length).sum = N) (a : Fin n) :
-    ssytCountWeight (listTabToConjSSYT P hP hN).val a = (P.map (·.count a)).sum := by
-  unfold ssytCountWeight
-  have hbij : (Finset.univ.filter fun c : ShapeCell (conjShape (P.map List.length)) =>
-        (listTabToConjSSYT P hP hN).val c = a).card =
-      (Finset.univ.filter fun c : ShapeCell (P.map List.length) =>
-        (P[c.fst.val]'(by simpa using c.fst.isLt))[c.snd.val]'(by simpa using c.snd.isLt) =
-          a).card :=
-    Finset.card_bij
-      (fun c _ =>
-        have hex := lt_getElem_of_lt_conjShape hP.left.left c.fst.isLt c.snd.isLt
-        ⟨⟨c.snd.val, hex.fst⟩, ⟨c.fst.val, hex.snd⟩⟩)
-      (fun c hc => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hc ⊢
-        exact hc)
-      (fun c₁ _ c₂ _ h => shapeCell_ext
-        (congrArg (fun x : ShapeCell (P.map List.length) => x.snd.val) h)
-        (congrArg (fun x : ShapeCell (P.map List.length) => x.fst.val) h))
-      (fun c hc => by
-        obtain ⟨hj_lt, hi_lt⟩ := lt_conjShape_of_lt_getElem hP.left.left c.fst.isLt c.snd.isLt
-        refine ⟨⟨⟨c.snd.val, hj_lt⟩, ⟨c.fst.val, hi_lt⟩⟩, ?_, shapeCell_ext rfl rfl⟩
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hc ⊢
-        exact hc)
-  rw [hbij]
-  exact card_shapeCell_eq_sum_count P a
-
-private theorem sigma_ssytPair_ext {N m n : ℕ} {f : List ℕ → List ℕ}
-    {lam₁ lam₂ : PartitionShape N} (hlam : lam₁ = lam₂)
-    {P₁ : SSYT (f lam₁.val) n} {Q₁ : SSYT lam₁.val m}
-    {P₂ : SSYT (f lam₂.val) n} {Q₂ : SSYT lam₂.val m}
-    (hP : ∀ c : ShapeCell (f lam₁.val),
-      P₁.val c = P₂.val (castShapeCell (congrArg (fun l : PartitionShape N => f l.val) hlam) c))
-    (hQ : ∀ c : ShapeCell lam₁.val,
-      Q₁.val c = Q₂.val (castShapeCell (congrArg Subtype.val hlam) c)) :
-    (⟨lam₁, (P₁, Q₁)⟩ : Σ lam : PartitionShape N, SSYT (f lam.val) n × SSYT lam.val m) =
+private theorem sigma_finSSYTPair_ext {N m n : ℕ} {f : YoungDiagram → YoungDiagram}
+    {lam₁ lam₂ : { lam : YoungDiagram // lam.card = N }} (hlam : lam₁ = lam₂)
+    {P₁ : FinSSYT (f lam₁.val) n} {Q₁ : FinSSYT lam₁.val m}
+    {P₂ : FinSSYT (f lam₂.val) n} {Q₂ : FinSSYT lam₂.val m}
+    (hP : ∀ c : YoungBox (f lam₁.val),
+      P₁.val c = P₂.val ⟨c.val, by rw [← congrArg Subtype.val hlam]; exact c.prop⟩)
+    (hQ : ∀ c : YoungBox lam₁.val,
+      Q₁.val c = Q₂.val ⟨c.val, by rw [← congrArg Subtype.val hlam]; exact c.prop⟩) :
+    (⟨lam₁, (P₁, Q₁)⟩ : Σ lam : { lam : YoungDiagram // lam.card = N },
+        FinSSYT (f lam.val) n × FinSSYT lam.val m) =
       ⟨lam₂, (P₂, Q₂)⟩ := by
   subst hlam
   exact Sigma.ext rfl (heq_of_eq (Prod.ext (Subtype.ext (funext hP)) (Subtype.ext (funext hQ))))
 
 private def listTabPairToSSYTEquiv (m n N : ℕ) :
     ValidTabPair true m n N ≃
-      Σ lam : PartitionShape N, SSYT lam.val n × SSYT lam.val m where
+      Σ lam : { lam : YoungDiagram // lam.card = N }, FinSSYT lam.val n × FinSSYT lam.val m where
   toFun pq :=
-    let lam : PartitionShape N := ⟨pq.val.fst.map List.length,
-      mem_partitionShapes_iff.mpr ⟨pq.property.left.left.left, pq.property.left.left.right,
-        pq.property.right.right.right⟩⟩
-    ⟨lam, (listTabToSSYT pq.val.fst pq.property.left,
-      castSSYT pq.property.right.right.left (listTabToSSYT pq.val.snd pq.property.right.left))⟩
+    let lam : { lam : YoungDiagram // lam.card = N } :=
+      ⟨rowsToYoungDiagram pq.val.fst pq.property.left,
+        (rowsToYoungDiagram_card _ _).trans pq.property.right.right.right⟩
+    ⟨lam,
+      (rowsToSSYT pq.val.fst pq.property.left
+          (rowsToYoungDiagram_rowLens pq.val.fst pq.property.left).symm,
+       rowsToSSYT pq.val.snd pq.property.right.left
+         (pq.property.right.right.left.trans
+           (rowsToYoungDiagram_rowLens pq.val.fst pq.property.left).symm))⟩
   invFun s :=
-    ⟨(ssytToListTab s.fst.val s.snd.fst.val, ssytToListTab s.fst.val s.snd.snd.val),
-      ssytToListTab_validTab s.fst s.snd.fst, ssytToListTab_validTab s.fst s.snd.snd,
-      by rw [ssytToListTab_map_length, ssytToListTab_map_length],
-      by
-        rw [ssytToListTab_map_length]
-        exact (mem_partitionShapes_iff.mp s.fst.property).right.right⟩
-  left_inv pq := Subtype.ext (Prod.ext
-    (ssytToListTab_listTabToSSYT pq.val.fst pq.property.left)
-    ((ssytToListTab_castSSYT pq.property.right.right.left _).trans
-      (ssytToListTab_listTabToSSYT pq.val.snd pq.property.right.left)))
+    ⟨(ssytToRows s.snd.fst, ssytToRows s.snd.snd),
+      ssytToRows_valid s.snd.fst, ssytToRows_valid s.snd.snd,
+      by rw [ssytToRows_map_length, ssytToRows_map_length],
+      by rw [ssytToRows_map_length, YoungDiagram.sum_rowLens_eq_card, s.fst.prop]⟩
+  left_inv pq := by
+    dsimp only
+    exact Subtype.ext (Prod.ext
+      (ssytToRows_rowsToSSYT pq.val.fst pq.property.left
+        (rowsToYoungDiagram_rowLens pq.val.fst pq.property.left).symm)
+      (ssytToRows_rowsToSSYT pq.val.snd pq.property.right.left
+        (pq.property.right.right.left.trans
+          (rowsToYoungDiagram_rowLens pq.val.fst pq.property.left).symm)))
   right_inv := fun ⟨lam, (P, Q)⟩ => by
-    refine sigma_ssytPair_ext (f := id)
-      (Subtype.ext (ssytToListTab_map_length lam.val P.val)) (fun c => ?_) (fun c => ?_)
-    · simp only [listTabToSSYT, ssytToListTab, List.getElem_map]
-      refine congrArg P.val (shapeCell_ext ?_ ?_)
-      · simp only [List.getElem_finRange]
-        exact (castShapeCell_fst _ _).symm
-      · simp only [List.getElem_finRange]
-        exact (castShapeCell_snd _ _).symm
-    · rw [castSSYT_apply]
-      simp only [listTabToSSYT, ssytToListTab, List.getElem_map]
-      refine congrArg Q.val (shapeCell_ext ?_ ?_)
-      · simp only [List.getElem_finRange, Fin.val_cast]
-        exact (castShapeCell_fst _ _).trans (castShapeCell_fst _ _).symm
-      · simp only [List.getElem_finRange]
-        exact (castShapeCell_snd _ _).trans (castShapeCell_snd _ _).symm
+    refine sigma_finSSYTPair_ext (f := id) (Subtype.ext (rowsToYoungDiagram_ssytToRows P))
+      (fun c => ?_) (fun c => ?_)
+    · dsimp only [rowsToSSYT]
+      rw [ssytToRows_getElem]
+    · dsimp only [rowsToSSYT]
+      rw [ssytToRows_getElem]
 
 private def dualListTabPairToSSYTEquiv (m n N : ℕ) :
     ValidTabPair false m n N ≃
-      Σ lam : PartitionShape N, SSYT (conjShape lam.val) n × SSYT lam.val m where
+      Σ lam : { lam : YoungDiagram // lam.card = N },
+        FinSSYT lam.val.transpose n × FinSSYT lam.val m where
   toFun pq :=
-    let lam : PartitionShape N := ⟨pq.val.fst.map List.length,
-      mem_partitionShapes_iff.mpr ⟨pq.property.left.left.left, pq.property.left.left.right,
-        pq.property.right.right.right⟩⟩
-    ⟨lam, (listTabToConjSSYT pq.val.fst pq.property.left pq.property.right.right.right,
-      castSSYT pq.property.right.right.left (listTabToSSYT pq.val.snd pq.property.right.left))⟩
+    let lam : { lam : YoungDiagram // lam.card = N } :=
+      ⟨rowsToYoungDiagram pq.val.fst pq.property.left,
+        (rowsToYoungDiagram_card _ _).trans pq.property.right.right.right⟩
+    ⟨lam,
+      (rowsToConjSSYT pq.val.fst pq.property.left
+          (rowsToYoungDiagram_rowLens pq.val.fst pq.property.left).symm,
+       rowsToSSYT pq.val.snd pq.property.right.left
+         (pq.property.right.right.left.trans
+           (rowsToYoungDiagram_rowLens pq.val.fst pq.property.left).symm))⟩
   invFun s :=
-    ⟨(conjSSYTToListTab s.fst s.snd.fst, ssytToListTab s.fst.val s.snd.snd.val),
-      conjSSYTToListTab_validTab s.fst s.snd.fst, ssytToListTab_validTab s.fst s.snd.snd,
-      by rw [ssytToListTab_map_length, conjSSYTToListTab_map_length],
-      by
-        rw [conjSSYTToListTab_map_length]
-        exact (mem_partitionShapes_iff.mp s.fst.property).right.right⟩
-  left_inv pq := Subtype.ext (Prod.ext
-    (List.ext_getElem (by simp [conjSSYTToListTab]) fun i hi1 hi2 =>
-      List.ext_getElem (by simp [conjSSYTToListTab, List.get_eq_getElem]) fun j hj1 hj2 => by
-        simp [conjSSYTToListTab, listTabToConjSSYT])
-    ((ssytToListTab_castSSYT pq.property.right.right.left _).trans
-      (ssytToListTab_listTabToSSYT pq.val.snd pq.property.right.left)))
+    ⟨(conjSSYTToRows s.snd.fst, ssytToRows s.snd.snd),
+      conjSSYTToRows_valid s.snd.fst, ssytToRows_valid s.snd.snd,
+      by rw [ssytToRows_map_length, conjSSYTToRows_map_length],
+      by rw [conjSSYTToRows_map_length, YoungDiagram.sum_rowLens_eq_card, s.fst.prop]⟩
+  left_inv pq := by
+    dsimp only
+    exact Subtype.ext (Prod.ext
+      (conjSSYTToRows_rowsToConjSSYT pq.val.fst pq.property.left
+        (rowsToYoungDiagram_rowLens pq.val.fst pq.property.left).symm)
+      (ssytToRows_rowsToSSYT pq.val.snd pq.property.right.left
+        (pq.property.right.right.left.trans
+          (rowsToYoungDiagram_rowLens pq.val.fst pq.property.left).symm)))
   right_inv := fun ⟨lam, (P, Q)⟩ => by
-    refine sigma_ssytPair_ext (f := conjShape)
-      (Subtype.ext (conjSSYTToListTab_map_length lam P)) (fun c => ?_) (fun c => ?_)
-    · simp only [listTabToConjSSYT, conjSSYTToListTab, List.getElem_map]
-      refine congrArg P.val (shapeCell_ext ?_ ?_)
-      · simp only [List.getElem_finRange]
-        exact (castShapeCell_fst _ _).symm
-      · simp only [List.getElem_finRange]
-        exact (castShapeCell_snd _ _).symm
-    · rw [castSSYT_apply]
-      simp only [listTabToSSYT, ssytToListTab, List.getElem_map]
-      refine congrArg Q.val (shapeCell_ext ?_ ?_)
-      · simp only [List.getElem_finRange, Fin.val_cast]
-        exact (castShapeCell_fst _ _).trans (castShapeCell_fst _ _).symm
-      · simp only [List.getElem_finRange]
-        exact (castShapeCell_snd _ _).trans (castShapeCell_snd _ _).symm
+    have hlam : rowsToYoungDiagram (conjSSYTToRows P) (conjSSYTToRows_valid P) = lam.val := by
+      apply ext_rowLen
+      intro i
+      rw [rowLen_eq_getD_rowLens, rowLen_eq_getD_rowLens, rowsToYoungDiagram_rowLens,
+        conjSSYTToRows_map_length]
+    refine sigma_finSSYTPair_ext (f := YoungDiagram.transpose) (Subtype.ext hlam)
+      (fun c => ?_) (fun c => ?_)
+    · simp only [rowsToConjSSYT, conjSSYTToRows, List.getElem_map, List.getElem_finRange,
+        Fin.val_cast, Prod.fst_swap, Prod.snd_swap]
+    · dsimp only [rowsToSSYT]
+      rw [ssytToRows_getElem]
 
 end RskEngine
 
 /-- **Robinson–Schensted–Knuth (RSK) bijection** between `m × n` nonnegative integer matrices of
-total sum `N` and same-shape pairs `(P, Q) ∈ SSYT λ n × SSYT λ m` (`λ ⊢ N`). -/
+total sum `N` and same-shape pairs `(P, Q) ∈ FinSSYT λ n × FinSSYT λ m` (`|λ| = N`). -/
 def rskMatrixEquiv (m n N : ℕ) :
     { A : Matrix (Fin m) (Fin n) ℕ // ∑ i : Fin m, ∑ j : Fin n, A i j = N } ≃
-      Σ lam : PartitionShape N, SSYT lam.val n × SSYT lam.val m :=
+      Σ lam : { lam : YoungDiagram // lam.card = N }, FinSSYT lam.val n × FinSSYT lam.val m :=
   (matrixBiwordEquiv m n N).trans ((biwordToTabEquiv true m n N).trans (listTabPairToSSYTEquiv m n
     N))
 
@@ -3046,52 +1302,48 @@ theorem rskMatrixEquiv_eq_foldl_insert {m n N : ℕ}
       (fun (acc : List (List (Fin n)) × List (List (Fin m))) p =>
         rskInsertStep true acc.fst acc.snd p.fst p.snd) ([], [])
     let ⟨lam, (P, Q)⟩ := rskMatrixEquiv m n N A
-    lam.val = pq.fst.map List.length ∧
-    (∀ c : ShapeCell lam.val,
+    lam.val.rowLens = pq.fst.map List.length ∧
+    (∀ c : YoungBox lam.val,
       some (P.val c) =
-        (pq.fst[c.fst.val]?).bind (fun row => row[c.snd.val]?) ∧
+        (pq.fst[c.val.fst]?).bind (fun row => row[c.val.snd]?) ∧
       some (Q.val c) =
-        (pq.snd[c.fst.val]?).bind (fun row => row[c.snd.val]?)) := by
+        (pq.snd[c.val.fst]?).bind (fun row => row[c.val.snd]?)) := by
   intro pq
   dsimp only
   have hspec := foldRsk_spec true (matrixBiword A.val) (matrixBiword_pairwise A.val)
   have hsh : pq.snd.map List.length = pq.fst.map List.length := hspec.right.right.left
-  have hl : pq.snd.length = pq.fst.length := by
-    have := congrArg List.length hsh
-    simpa using this
-  refine ⟨rfl, fun c => ?_⟩
-  have hi0 : c.fst.val < (pq.fst.map List.length).length := c.fst.isLt
-  have hi1 : c.fst.val < pq.fst.length := by simpa using hi0
-  have hi2 : c.fst.val < pq.snd.length := hl ▸ hi1
-  have hj1 : c.snd.val < pq.fst[c.fst.val].length :=
-    lt_of_lt_of_eq c.snd.isLt (List.getElem_map List.length)
-  have hj2 : c.snd.val < pq.snd[c.fst.val].length :=
-    (getElem_length_of_map_length_eq hsh hi2 hi1).symm ▸ hj1
+  have hsh1 : pq.fst.map List.length = (rowsToYoungDiagram pq.fst hspec.left).rowLens :=
+    (rowsToYoungDiagram_rowLens pq.fst hspec.left).symm
+  have hsh2 : pq.snd.map List.length = (rowsToYoungDiagram pq.fst hspec.left).rowLens :=
+    hsh.trans hsh1
+  refine ⟨rowsToYoungDiagram_rowLens pq.fst hspec.left, fun c => ?_⟩
+  have hi1 : c.val.fst < pq.fst.length := youngBox_fst_lt_rows_length hsh1 c
+  have hi2 : c.val.fst < pq.snd.length := youngBox_fst_lt_rows_length hsh2 c
+  have hj1 : c.val.snd < pq.fst[c.val.fst].length :=
+    rowLen_eq_row_length hsh1 hi1 ▸ YoungDiagram.mem_iff_lt_rowLen.mp c.prop
+  have hj2 : c.val.snd < pq.snd[c.val.fst].length :=
+    rowLen_eq_row_length hsh2 hi2 ▸ YoungDiagram.mem_iff_lt_rowLen.mp c.prop
   refine ⟨?_, ?_⟩
   · rw [List.getElem?_eq_getElem hi1, Option.bind_some, List.getElem?_eq_getElem hj1]
     rfl
-  rw [List.getElem?_eq_getElem hi2, Option.bind_some, List.getElem?_eq_getElem hj2]
-  change some ((castSSYT hsh (listTabToSSYT pq.snd hspec.right.left)).val c) = some _
-  congr 1
-  exact (castSSYT_apply hsh (listTabToSSYT pq.snd hspec.right.left) c).trans
-    (list_getElem_getElem_congr pq.snd _ _ _ _ (castShapeCell_fst _ c) (castShapeCell_snd _ c))
+  · rw [List.getElem?_eq_getElem hi2, Option.bind_some, List.getElem?_eq_getElem hj2]
+    rfl
 
 /-- Content weights of the RSK tableaux equal the column sums and row sums of `A`. -/
 theorem rskMatrixEquiv_weights {m n N : ℕ}
     (A : { A : Matrix (Fin m) (Fin n) ℕ // ∑ i : Fin m, ∑ j : Fin n, A i j = N }) :
     let ⟨_, (P, Q)⟩ := rskMatrixEquiv m n N A
-    (∀ j : Fin n, ssytCountWeight P.val j =
+    (∀ j : Fin n, finSSYTCount P.val j =
       ∑ i : Fin m, A.val i j) ∧
-    (∀ i : Fin m, ssytCountWeight Q.val i =
+    (∀ i : Fin m, finSSYTCount Q.val i =
       ∑ j : Fin n, A.val i j) := by
   have hspec := foldRsk_spec true (matrixBiword A.val) (matrixBiword_pairwise A.val)
+  dsimp only [rskMatrixEquiv, Equiv.trans_apply, matrixBiwordEquiv, biwordToTabEquiv,
+    listTabPairToSSYTEquiv, Equiv.coe_fn_mk]
   exact ⟨fun j => by
-      change ssytCountWeight (listTabToSSYT _ hspec.left).val j = _
-      rw [listTabToSSYT_count, hspec.right.right.right.right.left j, matrixBiword_map_snd_count],
+      rw [rowsToSSYT_count, hspec.right.right.right.right.left j, matrixBiword_map_snd_count],
     fun i => by
-      change ssytCountWeight (castSSYT hspec.right.right.left
-        (listTabToSSYT _ hspec.right.left)).val i = _
-      rw [castSSYT_weight, listTabToSSYT_count, hspec.right.right.right.right.right.left i,
+      rw [rowsToSSYT_count, hspec.right.right.right.right.right.left i,
         matrixBiword_map_fst_count]⟩
 
 /-- RSK restriction to contingency tables with prescribed row and column marginals. -/
@@ -3099,9 +1351,9 @@ def rskContingencyEquiv {m n : ℕ} (rowWt : Fin m → ℕ) (colWt : Fin n → �
     { A : Matrix (Fin m) (Fin n) ℕ //
         (∀ i : Fin m, ∑ j : Fin n, A i j = rowWt i) ∧
         (∀ j : Fin n, ∑ i : Fin m, A i j = colWt j) } ≃
-      Σ lam : PartitionShape (∑ i : Fin m, rowWt i),
-        { P : SSYT lam.val n // ssytCountWeight P.val = colWt } ×
-        { Q : SSYT lam.val m // ssytCountWeight Q.val = rowWt } where
+      Σ lam : { lam : YoungDiagram // lam.card = ∑ i : Fin m, rowWt i },
+        { P : FinSSYT lam.val n // finSSYTCount P.val = colWt } ×
+        { Q : FinSSYT lam.val m // finSSYTCount Q.val = rowWt } where
   toFun A :=
     let hsum : ∑ i : Fin m, ∑ j : Fin n, A.val i j = ∑ i : Fin m, rowWt i :=
       Finset.sum_congr rfl fun i _ => A.property.left i
@@ -3139,16 +1391,16 @@ def rskContingencyEquiv {m n : ℕ} (rowWt : Fin m → ℕ) (colWt : Fin n → �
     simpa [hres] using hinv
   right_inv := fun ⟨lam, ⟨P, hP⟩, ⟨Q, hQ⟩⟩ => by
     have hback := (rskMatrixEquiv m n (∑ i : Fin m, rowWt i)).apply_symm_apply ⟨lam, (P, Q)⟩
-    have hpack : ∀ (x y : Σ lam : PartitionShape (∑ i : Fin m, rowWt i),
-        SSYT lam.val n × SSYT lam.val m) (hxy : x = y)
-        (hxP : ssytCountWeight x.snd.fst.val = colWt)
-        (hxQ : ssytCountWeight x.snd.snd.val = rowWt)
-        (hyP : ssytCountWeight y.snd.fst.val = colWt)
-        (hyQ : ssytCountWeight y.snd.snd.val = rowWt),
+    have hpack : ∀ (x y : Σ lam : { lam : YoungDiagram // lam.card = ∑ i : Fin m, rowWt i },
+        FinSSYT lam.val n × FinSSYT lam.val m) (hxy : x = y)
+        (hxP : finSSYTCount x.snd.fst.val = colWt)
+        (hxQ : finSSYTCount x.snd.snd.val = rowWt)
+        (hyP : finSSYTCount y.snd.fst.val = colWt)
+        (hyQ : finSSYTCount y.snd.snd.val = rowWt),
         (⟨x.fst, (⟨x.snd.fst, hxP⟩, ⟨x.snd.snd, hxQ⟩)⟩ :
-          Σ lam : PartitionShape (∑ i : Fin m, rowWt i),
-            { P : SSYT lam.val n // ssytCountWeight P.val = colWt } ×
-            { Q : SSYT lam.val m // ssytCountWeight Q.val = rowWt }) =
+          Σ lam : { lam : YoungDiagram // lam.card = ∑ i : Fin m, rowWt i },
+            { P : FinSSYT lam.val n // finSSYTCount P.val = colWt } ×
+            { Q : FinSSYT lam.val m // finSSYTCount Q.val = rowWt }) =
         ⟨y.fst, (⟨y.snd.fst, hyP⟩, ⟨y.snd.snd, hyQ⟩)⟩ := by
       rintro _ _ rfl _ _ _ _
       rfl
@@ -3163,16 +1415,18 @@ theorem rskContingencyEquiv_eq_rskMatrixEquiv {m n : ℕ} (rowWt : Fin m → ℕ
       Finset.sum_congr rfl fun i _ => A.property.left i
     let ⟨lam, (P, Q)⟩ := rskContingencyEquiv rowWt colWt A
     (⟨lam, (P.val, Q.val)⟩ :
-      Σ lam : PartitionShape (∑ i : Fin m, rowWt i), SSYT lam.val n × SSYT lam.val m) =
+      Σ lam : { lam : YoungDiagram // lam.card = ∑ i : Fin m, rowWt i },
+        FinSSYT lam.val n × FinSSYT lam.val m) =
       rskMatrixEquiv m n (∑ i : Fin m, rowWt i) ⟨A.val, hsum⟩ := by
   dsimp only [rskContingencyEquiv, Equiv.coe_fn_mk]
 
 /-- **Dual RSK bijection** between `m × n` Boolean matrices of Hamming weight `N` and conjugate
-pairs `(P, Q) ∈ SSYT λ' n × SSYT λ m` (`λ ⊢ N`). -/
+pairs `(P, Q) ∈ FinSSYT λ' n × FinSSYT λ m` (`|λ| = N`). -/
 def dualRskMatrixEquiv (m n N : ℕ) :
     { B : Matrix (Fin m) (Fin n) Bool //
         (Finset.univ.filter fun p : Fin m × Fin n => B p.fst p.snd = true).card = N } ≃
-      Σ lam : PartitionShape N, SSYT (conjShape lam.val) n × SSYT lam.val m :=
+      Σ lam : { lam : YoungDiagram // lam.card = N },
+        FinSSYT lam.val.transpose n × FinSSYT lam.val m :=
   (boolMatrixBiwordEquiv m n N).trans
     ((biwordToTabEquiv false m n N).trans (dualListTabPairToSSYTEquiv m n N))
 
@@ -3181,19 +1435,17 @@ theorem dualRskMatrixEquiv_weights {m n N : ℕ}
     (B : { B : Matrix (Fin m) (Fin n) Bool //
         (Finset.univ.filter fun p : Fin m × Fin n => B p.fst p.snd = true).card = N }) :
     let ⟨_, (P, Q)⟩ := dualRskMatrixEquiv m n N B
-    (∀ j : Fin n, ssytCountWeight P.val j =
+    (∀ j : Fin n, finSSYTCount P.val j =
       (Finset.univ.filter fun i : Fin m => B.val i j = true).card) ∧
-    (∀ i : Fin m, ssytCountWeight Q.val i =
+    (∀ i : Fin m, finSSYTCount Q.val i =
       (Finset.univ.filter fun j : Fin n => B.val i j = true).card) := by
   have hspec := foldRsk_spec false (boolMatrixBiword B.val) (boolMatrixBiword_pairwise B.val)
-  have hsum := hspec.right.right.right.left.trans ((boolMatrixBiword_length B.val).trans B.property)
+  dsimp only [dualRskMatrixEquiv, Equiv.trans_apply, boolMatrixBiwordEquiv, biwordToTabEquiv,
+    dualListTabPairToSSYTEquiv, Equiv.coe_fn_mk]
   refine ⟨fun j => ?_, fun i => ?_⟩
-  · change ssytCountWeight (listTabToConjSSYT _ hspec.left hsum).val j = _
-    rw [listTabToConjSSYT_count, hspec.right.right.right.right.left j,
+  · rw [rowsToConjSSYT_count, hspec.right.right.right.right.left j,
       boolMatrixBiword_map_snd_count]
-  · change ssytCountWeight (castSSYT hspec.right.right.left
-      (listTabToSSYT _ hspec.right.left)).val i = _
-    rw [castSSYT_weight, listTabToSSYT_count, hspec.right.right.right.right.right.left i,
+  · rw [rowsToSSYT_count, hspec.right.right.right.right.right.left i,
       boolMatrixBiword_map_fst_count]
 
 section PermRskHelpers
@@ -3263,13 +1515,13 @@ private def permToContingencyEquiv (n : ℕ) :
       simp only [permMatrix, Equiv.coe_fn_mk, hfj, Option.getD_some, hj₀ j]
       simp [eq_comm]) }
 
-private def ssytOneWeightEquivSYT {n : ℕ} (lam : PartitionShape n) :
-    { T : SSYT lam.val n // ssytCountWeight T.val = fun _ => 1 } ≃ SYT lam.val :=
-  let hsum : lam.val.sum = n := (mem_partitionShapes_iff.mp lam.property).right.right
+private def ssytOneWeightEquivSYT {n : ℕ} (lam : { lam : YoungDiagram // lam.card = n }) :
+    { T : FinSSYT lam.val n // finSSYTCount T.val = fun _ => 1 } ≃ SYT lam.val :=
+  let hsum : lam.val.card = n := lam.property
   { toFun := fun ⟨T, hwt⟩ =>
       ⟨fun c => Fin.cast hsum.symm (T.val c), by
         rw [sytFinset, Finset.mem_filter]
-        have hT := (Finset.mem_filter.mp T.property).right
+        have hT := (mem_finSSYTFinset_iff _).mp T.property
         have hbij : Function.Bijective T.val :=
           ⟨fun c₁ c₂ heq => by
             obtain ⟨c₀, hc₀⟩ := Finset.card_eq_one.mp (congrFun hwt (T.val c₁))
@@ -3277,22 +1529,23 @@ private def ssytOneWeightEquivSYT {n : ℕ} (lam : PartitionShape n) :
               Finset.mem_singleton.mp (hc₀ ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ c, hc⟩)
             exact (hm c₁ rfl).trans (hm c₂ heq.symm).symm,
           fun k => by
-            have hc1 : (Finset.univ.filter fun c : ShapeCell lam.val => T.val c = k).card = 1 :=
+            have hc1 : (Finset.univ.filter fun c : YoungBox lam.val => T.val c = k).card = 1 :=
               congrFun hwt k
             obtain ⟨c, hc⟩ := Finset.card_pos.mp (hc1.symm ▸ Nat.zero_lt_one)
             exact ⟨c, (Finset.mem_filter.mp hc).right⟩⟩
         refine ⟨Finset.mem_univ _, (finCongr hsum.symm).bijective.comp hbij,
-          fun i c₁ c₂ hlt => Fin.lt_def.mpr (lt_of_le_of_ne (hT.left i c₁ c₂ (le_of_lt hlt))
-            fun h => ne_of_lt hlt
-              (Fin.ext (congrArg (fun c => c.snd.val) (hbij.injective (Fin.ext h))))),
+          fun a b hrow hcol => Fin.lt_def.mpr (lt_of_le_of_ne (hT.left a b hrow (le_of_lt hcol))
+            fun h => ne_of_lt hcol
+              (congrArg (fun c : YoungBox lam.val => c.val.snd) (hbij.injective (Fin.ext h)))),
           hT.right⟩⟩
     invFun := fun T =>
       have hT := (Finset.mem_filter.mp T.property).right
       ⟨⟨fun c => Fin.cast hsum (T.val c),
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-          fun i c₁ c₂ hle => (eq_or_lt_of_le hle).elim (fun h => h ▸ le_rfl)
-            (fun h => le_of_lt (hT.right.left i c₁ c₂ h)),
-          hT.right.right⟩⟩,
+        (mem_finSSYTFinset_iff _).mpr
+          ⟨fun a b hrow hcol => (eq_or_lt_of_le hcol).elim
+              (fun h => by rw [Subtype.ext (Prod.ext hrow h)])
+              (fun h => le_of_lt (hT.right.left a b hrow h)),
+           hT.right.right⟩⟩,
         funext fun a => by
           obtain ⟨c₀, hc₀⟩ := hT.left.surjective (Fin.cast hsum.symm a)
           refine Finset.card_eq_one.mpr ⟨c₀, Finset.ext fun c => ?_⟩
@@ -3304,10 +1557,10 @@ private def ssytOneWeightEquivSYT {n : ℕ} (lam : PartitionShape n) :
 
 private def sigmaSSYTOneWeightToSYT {m n : ℕ} :
     m = n →
-    (Σ lam : PartitionShape m,
-        { P : SSYT lam.val n // ssytCountWeight P.val = fun _ => 1 } ×
-        { Q : SSYT lam.val n // ssytCountWeight Q.val = fun _ => 1 }) ≃
-      Σ lam : PartitionShape n, SYT lam.val × SYT lam.val
+    (Σ lam : { lam : YoungDiagram // lam.card = m },
+        { P : FinSSYT lam.val n // finSSYTCount P.val = fun _ => 1 } ×
+        { Q : FinSSYT lam.val n // finSSYTCount Q.val = fun _ => 1 }) ≃
+      Σ lam : { lam : YoungDiagram // lam.card = n }, SYT lam.val × SYT lam.val
   | rfl => Equiv.sigmaCongrRight fun lam =>
       Equiv.prodCongr (ssytOneWeightEquivSYT lam) (ssytOneWeightEquivSYT lam)
 
@@ -3316,7 +1569,8 @@ end PermRskHelpers
 /-- **Robinson–Schensted permutation bijection** between `Equiv.Perm (Fin n)` and same-shape pairs
 of standard Young tableaux. -/
 def rskPermEquiv (n : ℕ) :
-    Equiv.Perm (Fin n) ≃ Σ lam : PartitionShape n, SYT lam.val × SYT lam.val :=
+    Equiv.Perm (Fin n) ≃
+      Σ lam : { lam : YoungDiagram // lam.card = n }, SYT lam.val × SYT lam.val :=
   (permToContingencyEquiv n).trans
     ((rskContingencyEquiv (fun _ : Fin n => 1) (fun _ : Fin n => 1)).trans
       (sigmaSSYTOneWeightToSYT (by simp)))
@@ -3603,8 +1857,8 @@ private theorem rowPass_shadow_inv {m n : ℕ} (bw : List (Fin m × Fin n))
               omega
             | some y =>
               obtain ⟨pre, suf, heq, _, hplen, hpy, _, _⟩ := hspec_bm.right.right
-              have hy : st.fst[bumpIdx true p.snd st.fst]'hlt_len = y :=
-                list_getElem_split_eq heq hlt_len hplen.symm
+              have hy : st.fst[bumpIdx true p.snd st.fst]'hlt_len = y := by
+                simpa [hplen] using (by simp [heq] : st.fst[pre.length]'(hplen.symm ▸ hlt_len) = y)
               exact not_lt_of_ge (hcol_ge _ hlt_len hlt1) (hy ▸ hpy)
         by_cases hlt : c₀ < st.fst.length
         · have hle1 : bumpIdx true p.snd st.fst ≤ c₀ := bumpIdx_le_of_colRel hlt (hcol_gt hlt)
@@ -3704,7 +1958,7 @@ private theorem rowPass_shadow_inv {m n : ℕ} (bw : List (Fin m × Fin n))
           have hl₀_mem := Finset.max'_mem _ hne0
           have hl₀_lt : l₀ < k := Finset.mem_range.mp (Finset.mem_filter.mp hl₀_mem).left
           have hp'_eq : p' = (bw[l₀]'(lt_trans hl₀_lt hk')).snd :=
-            (list_getElem_split_eq hst_eq hc0_lt (hplen.trans hbm_idx).symm).symm.trans hmax0
+            Eq.trans (by simp [hst_eq, (hplen.trans hbm_idx).symm]) hmax0
           have hpred_some : shadowPred bw k = some l₀ := by
             rw [hpred_k]
             simp [hne0, l₀]
@@ -3733,8 +1987,7 @@ private theorem rowPass_shadow_inv {m n : ℕ} (bw : List (Fin m × Fin n))
                 · exact le_of_lt hmin_lt
                 · exact Finset.min'_le _ l hl'
               refine ⟨hne', ?_, ?_⟩
-              · have h1 : r0'[c]'hc1 = p.snd :=
-                  list_getElem_split_eq hr0'_eq hc1 (hplen.trans hbm_idx).symm
+              · have h1 : r0'[c]'hc1 = p.snd := by simp [hr0'_eq, (hplen.trans hbm_idx).symm]
                 simp only [h1, hmax', p]
               · simp only [hmin']
                 exact hmin0
@@ -4239,7 +2492,6 @@ theorem rskMatrixEquiv_transpose {m n N : ℕ} (A : Matrix (Fin m) (Fin n) ℕ)
   have hP_eq : pqAT.fst = pqA.snd := congrArg Prod.fst hfold
   have hQ_eq : pqAT.snd = pqA.fst := congrArg Prod.snd hfold
   have hshA : pqA.snd.map List.length = pqA.fst.map List.length := hspecA.right.right.left
-  have hshAT : pqAT.snd.map List.length = pqAT.fst.map List.length := hspecAT.right.right.left
   have hAT : ∑ j : Fin n, ∑ i : Fin m, A.transpose j i = N := by
     simp only [Matrix.transpose_apply]
     rw [Finset.sum_comm]
@@ -4247,25 +2499,25 @@ theorem rskMatrixEquiv_transpose {m n N : ℕ} (A : Matrix (Fin m) (Fin n) ℕ)
   have hlam : (rskMatrixEquiv n m N ⟨A.transpose, hAT⟩).fst =
       (rskMatrixEquiv m n N ⟨A, hA⟩).fst := by
     apply Subtype.ext
-    change pqAT.fst.map List.length = pqA.fst.map List.length
+    apply ext_rowLen
+    intro i
+    dsimp only [rskMatrixEquiv, Equiv.trans_apply, matrixBiwordEquiv, biwordToTabEquiv,
+      listTabPairToSSYTEquiv, Equiv.coe_fn_mk]
+    rw [rowLen_eq_getD_rowLens, rowLen_eq_getD_rowLens, rowsToYoungDiagram_rowLens,
+      rowsToYoungDiagram_rowLens]
+    change (pqAT.fst.map List.length).getD i 0 = (pqA.fst.map List.length).getD i 0
     rw [hP_eq, hshA]
-  refine sigma_ssytPair_ext (f := id) hlam (fun c => ?_) (fun c => ?_)
-  · change (listTabToSSYT pqAT.fst hspecAT.left).val c =
-      (castSSYT hshA (listTabToSSYT pqA.snd hspecA.right.left)).val
-        (castShapeCell (congrArg Subtype.val hlam) c)
-    rw [castSSYT_apply]
-    simp only [listTabToSSYT, hP_eq]
-    exact list_getElem_getElem_congr pqA.snd _ _ _ _
-      ((castShapeCell_fst _ _).trans (castShapeCell_fst _ _)).symm
-      ((castShapeCell_snd _ _).trans (castShapeCell_snd _ _)).symm
-  · have hce := castSSYT_apply hshAT (listTabToSSYT pqAT.snd hspecAT.right.left) c
-    change (castSSYT hshAT (listTabToSSYT pqAT.snd hspecAT.right.left)).val c =
-      (listTabToSSYT pqA.fst hspecA.left).val (castShapeCell (congrArg Subtype.val hlam) c)
-    rw [hce]
-    simp only [listTabToSSYT, hQ_eq]
-    exact list_getElem_getElem_congr pqA.fst _ _ _ _
-      ((castShapeCell_fst _ _).trans (castShapeCell_fst _ _).symm)
-      ((castShapeCell_snd _ _).trans (castShapeCell_snd _ _).symm)
+  refine sigma_finSSYTPair_ext (f := id) hlam (fun c => ?_) (fun c => ?_)
+  · dsimp only [rskMatrixEquiv, Equiv.trans_apply, matrixBiwordEquiv, biwordToTabEquiv,
+      listTabPairToSSYTEquiv, Equiv.coe_fn_mk, rowsToSSYT]
+    simp only [show (foldRsk true (matrixBiword A.transpose)).fst =
+      (foldRsk true (matrixBiword A)).snd from hP_eq]
+    rfl
+  · dsimp only [rskMatrixEquiv, Equiv.trans_apply, matrixBiwordEquiv, biwordToTabEquiv,
+      listTabPairToSSYTEquiv, Equiv.coe_fn_mk, rowsToSSYT]
+    simp only [show (foldRsk true (matrixBiword A.transpose)).snd =
+      (foldRsk true (matrixBiword A)).fst from hQ_eq]
+    rfl
 
 private theorem matrixBiword_permMatrix {n : ℕ} (σ : Equiv.Perm (Fin n)) :
     matrixBiword (permMatrix σ) = (List.finRange n).map fun i => (i, σ i) := by
@@ -4309,14 +2561,12 @@ theorem rskPermEquiv_eq_foldl_and_inv {n : ℕ} (σ : Equiv.Perm (Fin n)) :
       (fun (acc : List (List (Fin n)) × List (List (Fin n))) p =>
         rskInsertStep true acc.fst acc.snd p.fst p.snd) ([], [])
     let ⟨lam, (P, Q)⟩ := rskPermEquiv n σ
-    lam.val = pq.fst.map List.length ∧
-    (∀ c : ShapeCell lam.val,
-      some ((Fin.cast ((mem_partitionShapes_iff.mp lam.property).right.right)
-          (P.val c))) =
-        (pq.fst[c.fst.val]?).bind (fun row => row[c.snd.val]?) ∧
-      some ((Fin.cast ((mem_partitionShapes_iff.mp lam.property).right.right)
-          (Q.val c))) =
-        (pq.snd[c.fst.val]?).bind (fun row => row[c.snd.val]?)) ∧
+    lam.val.rowLens = pq.fst.map List.length ∧
+    (∀ c : YoungBox lam.val,
+      some (Fin.cast lam.property (P.val c)) =
+        (pq.fst[c.val.fst]?).bind (fun row => row[c.val.snd]?) ∧
+      some (Fin.cast lam.property (Q.val c)) =
+        (pq.snd[c.val.fst]?).bind (fun row => row[c.val.snd]?)) ∧
     rskPermEquiv n σ⁻¹ = ⟨lam, (Q, P)⟩ ∧
     (σ * σ = 1 ↔ P = Q) := by
   dsimp only
@@ -4327,109 +2577,84 @@ theorem rskPermEquiv_eq_foldl_and_inv {n : ℕ} (σ : Equiv.Perm (Fin n)) :
       let hτ : ∑ i : Fin n, ∑ j : Fin n, permMatrix τ i j = n := by simp [permMatrix_rowSum]
       (rskPermEquiv n τ).fst = (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).fst ∧
       ∀ (heq : (rskPermEquiv n τ).fst.val = (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).fst.val)
-        (c : ShapeCell (rskPermEquiv n τ).fst.val),
-        Fin.cast ((mem_partitionShapes_iff.mp (rskPermEquiv n τ).fst.property).right.right)
-          ((rskPermEquiv n τ).snd.fst.val c) =
-        (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).snd.fst.val (castShapeCell heq c) ∧
-        Fin.cast ((mem_partitionShapes_iff.mp (rskPermEquiv n τ).fst.property).right.right)
-          ((rskPermEquiv n τ).snd.snd.val c) =
-        (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).snd.snd.val (castShapeCell heq c) := by
+        (c : YoungBox (rskPermEquiv n τ).fst.val),
+        Fin.cast (rskPermEquiv n τ).fst.property ((rskPermEquiv n τ).snd.fst.val c) =
+          (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).snd.fst.val ⟨c.val, heq ▸ c.prop⟩ ∧
+        Fin.cast (rskPermEquiv n τ).fst.property ((rskPermEquiv n τ).snd.snd.val c) =
+          (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).snd.snd.val ⟨c.val, heq ▸ c.prop⟩ := by
     intro τ hτ
-    have haux : ∀ (m : ℕ) (hm : m = n)
-        (x : Σ lam : PartitionShape m,
-          { P : SSYT lam.val n // ssytCountWeight P.val = fun _ => 1 } ×
-          { Q : SSYT lam.val n // ssytCountWeight Q.val = fun _ => 1 }),
-        (sigmaSSYTOneWeightToSYT hm x).fst.val = x.fst.val ∧
-        ∀ (heq : (sigmaSSYTOneWeightToSYT hm x).fst.val = x.fst.val)
-          (c : ShapeCell (sigmaSSYTOneWeightToSYT hm x).fst.val),
-          Fin.cast ((mem_partitionShapes_iff.mp (sigmaSSYTOneWeightToSYT hm
-            x).fst.property).right.right)
-            ((sigmaSSYTOneWeightToSYT hm x).snd.fst.val c) =
-          x.snd.fst.val.val (castShapeCell heq c) ∧
-          Fin.cast ((mem_partitionShapes_iff.mp (sigmaSSYTOneWeightToSYT hm
-            x).fst.property).right.right)
-            ((sigmaSSYTOneWeightToSYT hm x).snd.snd.val c) =
-          x.snd.snd.val.val (castShapeCell heq c) := by
-      rintro m rfl ⟨lam, ⟨⟨P, hP⟩, ⟨Q, hQ⟩⟩⟩
-      exact ⟨rfl, fun _ _ => ⟨Fin.ext rfl, Fin.ext rfl⟩⟩
-    have hgen : ∀ (m : ℕ) (hm : m = n) (hsum : ∑ i : Fin n, ∑ j : Fin n, permMatrix τ i j = m),
-        (rskMatrixEquiv n n m ⟨permMatrix τ, hsum⟩).fst.val =
-          (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).fst.val ∧
-        ∀ (hyz : (rskMatrixEquiv n n m ⟨permMatrix τ, hsum⟩).fst.val =
+    have hboth : ∀ (m : ℕ) (hm : m = n) (hsum : ∑ i : Fin n, ∑ j : Fin n, permMatrix τ i j = m)
+        (x : Σ lam : { lam : YoungDiagram // lam.card = m },
+          { P : FinSSYT lam.val n // finSSYTCount P.val = fun _ => 1 } ×
+          { Q : FinSSYT lam.val n // finSSYTCount Q.val = fun _ => 1 })
+        (y : Σ lam : { lam : YoungDiagram // lam.card = m },
+          FinSSYT lam.val n × FinSSYT lam.val n),
+        (⟨x.fst, (x.snd.fst.val, x.snd.snd.val)⟩ : _) = y →
+        y = rskMatrixEquiv n n m ⟨permMatrix τ, hsum⟩ →
+        (sigmaSSYTOneWeightToSYT hm x).fst = (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).fst ∧
+        ∀ (heq : (sigmaSSYTOneWeightToSYT hm x).fst.val =
             (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).fst.val)
-          (c : ShapeCell (rskMatrixEquiv n n m ⟨permMatrix τ, hsum⟩).fst.val),
-          (rskMatrixEquiv n n m ⟨permMatrix τ, hsum⟩).snd.fst.val c =
-            (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).snd.fst.val (castShapeCell hyz c) ∧
-          (rskMatrixEquiv n n m ⟨permMatrix τ, hsum⟩).snd.snd.val c =
-            (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).snd.snd.val (castShapeCell hyz c) := by
-      rintro m rfl _
-      exact ⟨rfl, fun _ _ => ⟨rfl, rfl⟩⟩
-    have h1 := haux (∑ _ : Fin n, 1) hsum_ones
-      (rskContingencyEquiv (fun _ => 1) (fun _ => 1) (permToContingencyEquiv n τ))
-    have h2 := hgen (∑ _ : Fin n, 1) hsum_ones
-      (Finset.sum_congr rfl fun i _ => permMatrix_rowSum τ i)
-    refine ⟨Subtype.ext (h1.left.trans h2.left), fun heq c => ?_⟩
-    have hc1 := h1.right h1.left c
-    have hc2 := h2.right h2.left (castShapeCell h1.left c)
-    have hcell : castShapeCell h2.left (castShapeCell h1.left c) = castShapeCell heq c :=
-      shapeCell_ext
-        (((castShapeCell_fst _ _).trans (castShapeCell_fst _ _)).trans (castShapeCell_fst _ _).symm)
-        (((castShapeCell_snd _ _).trans (castShapeCell_snd _ _)).trans (castShapeCell_snd _ _).symm)
-    exact ⟨(hc1.left.trans hc2.left).trans (congrArg _ hcell),
-      (hc1.right.trans hc2.right).trans (congrArg _ hcell)⟩
+          (c : YoungBox (sigmaSSYTOneWeightToSYT hm x).fst.val),
+          Fin.cast (sigmaSSYTOneWeightToSYT hm x).fst.property
+            ((sigmaSSYTOneWeightToSYT hm x).snd.fst.val c) =
+            (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).snd.fst.val ⟨c.val, heq ▸ c.prop⟩ ∧
+          Fin.cast (sigmaSSYTOneWeightToSYT hm x).fst.property
+            ((sigmaSSYTOneWeightToSYT hm x).snd.snd.val c) =
+            (rskMatrixEquiv n n n ⟨permMatrix τ, hτ⟩).snd.snd.val ⟨c.val, heq ▸ c.prop⟩ := by
+      rintro m rfl _ ⟨lam, ⟨⟨P, hP⟩, ⟨Q, hQ⟩⟩⟩ _ rfl hy
+      rw [← hy]
+      exact ⟨rfl, fun _ _ => ⟨Fin.ext rfl, Fin.ext rfl⟩⟩
+    exact hboth _ hsum_ones (Finset.sum_congr rfl fun i _ => permMatrix_rowSum τ i)
+      (rskContingencyEquiv (fun _ => 1) (fun _ => 1) (permToContingencyEquiv n τ)) _
+      rfl (rskContingencyEquiv_eq_rskMatrixEquiv (fun _ => 1) (fun _ => 1)
+        (permToContingencyEquiv n τ))
   have hσ := hperm_eq_mat σ
   have hfold := rskMatrixEquiv_eq_foldl_insert ⟨permMatrix σ, hsum_perm⟩
   rw [matrixBiword_permMatrix σ] at hfold
   have hinv_eq : rskPermEquiv n σ⁻¹ =
       ⟨(rskPermEquiv n σ).fst, (rskPermEquiv n σ).snd.swap⟩ := by
     have hσi := hperm_eq_mat σ⁻¹
-    have htr := rskMatrixEquiv_transpose (permMatrix σ) hsum_perm
     have htr' : rskMatrixEquiv n n n ⟨permMatrix σ⁻¹, by simp [permMatrix_rowSum]⟩ =
         ⟨(rskMatrixEquiv n n n ⟨permMatrix σ, hsum_perm⟩).fst,
           (rskMatrixEquiv n n n ⟨permMatrix σ, hsum_perm⟩).snd.swap⟩ := by
-      convert htr using 2
+      convert rskMatrixEquiv_transpose (permMatrix σ) hsum_perm using 2
       exact Subtype.ext (permMatrix_transpose σ).symm
-    have hfst_inv : (rskPermEquiv n σ⁻¹).fst = (rskPermEquiv n σ).fst := by
-      rw [hσi.left, congrArg Sigma.fst htr', ← hσ.left]
-    refine Sigma.ext hfst_inv ?_
-    have hSYT_heq : ∀ (lam₁ lam₂ : PartitionShape n) (hl : lam₁ = lam₂)
-        (p₁ : SYT lam₁.val × SYT lam₁.val) (p₂ : SYT lam₂.val × SYT lam₂.val),
-        (∀ c : ShapeCell lam₁.val,
-          (p₁.fst.val c).val = (p₂.fst.val (castShapeCell (congrArg Subtype.val hl) c)).val) →
-        (∀ c : ShapeCell lam₁.val,
-          (p₁.snd.val c).val = (p₂.snd.val (castShapeCell (congrArg Subtype.val hl) c)).val) →
-        HEq p₁ p₂ := by
-      rintro _ _ rfl p₁ p₂ h1 h2
-      exact heq_of_eq (Prod.ext (Subtype.ext (funext fun c => Fin.ext (h1 c)))
-        (Subtype.ext (funext fun c => Fin.ext (h2 c))))
-    have hsw : ∀ (x y : Σ lam : PartitionShape n, SSYT lam.val n × SSYT lam.val n)
-        (hxy : x = y) (c₁ : ShapeCell x.fst.val) (c₂ : ShapeCell y.fst.val),
-        c₁.fst.val = c₂.fst.val → c₁.snd.val = c₂.snd.val →
-        (x.snd.fst.val c₁).val = (y.snd.fst.val c₂).val ∧
-        (x.snd.snd.val c₁).val = (y.snd.snd.val c₂).val := by
-      rintro _ _ rfl c₁ c₂ ha hb
-      rw [shapeCell_ext ha hb]
-      exact ⟨rfl, rfl⟩
-    refine hSYT_heq _ _ hfst_inv _ _ (fun c => ?_) (fun c => ?_)
-    · dsimp only [Prod.swap]
-      have h1 := congrArg Fin.val (hσi.right (congrArg Subtype.val hσi.left) c).left
-      have h2 := congrArg Fin.val (hσ.right (congrArg Subtype.val hσ.left)
-        (castShapeCell (congrArg Subtype.val hfst_inv) c)).right
-      simp only [Fin.val_cast] at h1 h2
-      rw [h1, h2]
-      exact (hsw _ _ htr' _ _ (by simp [castShapeCell_fst]) (by simp [castShapeCell_snd])).left
-    · dsimp only [Prod.swap]
-      have h1 := congrArg Fin.val (hσi.right (congrArg Subtype.val hσi.left) c).right
-      have h2 := congrArg Fin.val (hσ.right (congrArg Subtype.val hσ.left)
-        (castShapeCell (congrArg Subtype.val hfst_inv) c)).left
-      simp only [Fin.val_cast] at h1 h2
-      rw [h1, h2]
-      exact (hsw _ _ htr' _ _ (by simp [castShapeCell_fst]) (by simp [castShapeCell_snd])).right
-  refine ⟨(congrArg Subtype.val hσ.left).trans hfold.left, fun c => ?_, hinv_eq, ?_⟩
+    have hfinish : ∀ {x y : Σ lam : { lam : YoungDiagram // lam.card = n },
+          SYT lam.val × SYT lam.val}
+        {mx my : Σ lam : { lam : YoungDiagram // lam.card = n },
+          FinSSYT lam.val n × FinSSYT lam.val n},
+        x.fst = mx.fst → y.fst = my.fst → mx = ⟨my.fst, my.snd.swap⟩ →
+        (∀ (h : x.fst.val = mx.fst.val) (c : YoungBox x.fst.val),
+          Fin.cast x.fst.property (x.snd.fst.val c) = mx.snd.fst.val ⟨c.val, h ▸ c.prop⟩ ∧
+          Fin.cast x.fst.property (x.snd.snd.val c) = mx.snd.snd.val ⟨c.val, h ▸ c.prop⟩) →
+        (∀ (h : y.fst.val = my.fst.val) (c : YoungBox y.fst.val),
+          Fin.cast y.fst.property (y.snd.fst.val c) = my.snd.fst.val ⟨c.val, h ▸ c.prop⟩ ∧
+          Fin.cast y.fst.property (y.snd.snd.val c) = my.snd.snd.val ⟨c.val, h ▸ c.prop⟩) →
+        x = ⟨y.fst, y.snd.swap⟩ := by
+      rintro ⟨lx, px, qx⟩ ⟨ly, py, qy⟩ ⟨lmx, pmx, qmx⟩ ⟨lmy, pmy, qmy⟩ hx hy htr hpx hpy
+      dsimp only at hx hy htr hpx hpy ⊢
+      subst hx
+      subst hy
+      have hlm : lx = ly := congrArg Sigma.fst htr
+      subst hlm
+      obtain ⟨hp, hq⟩ := Prod.ext_iff.mp (eq_of_heq (Sigma.ext_iff.mp htr).right)
+      subst hp
+      subst hq
+      refine Sigma.ext rfl (heq_of_eq (Prod.ext ?_ ?_))
+      · exact Subtype.ext (funext fun c => Fin.ext (by
+          have h1 := congrArg Fin.val (hpx rfl c).left
+          have h2 := congrArg Fin.val (hpy rfl c).right
+          simpa only [Fin.val_cast, Prod.fst_swap] using h1.trans h2.symm))
+      · exact Subtype.ext (funext fun c => Fin.ext (by
+          have h1 := congrArg Fin.val (hpx rfl c).right
+          have h2 := congrArg Fin.val (hpy rfl c).left
+          simpa only [Fin.val_cast, Prod.snd_swap] using h1.trans h2.symm))
+    exact hfinish hσi.left hσ.left htr' hσi.right hσ.right
+  refine ⟨(congrArg (fun x : { lam : YoungDiagram // lam.card = n } => x.val.rowLens)
+      hσ.left).trans hfold.left, fun c => ?_, hinv_eq, ?_⟩
   · have hc := hσ.right (congrArg Subtype.val hσ.left) c
     rw [hc.left, hc.right]
-    simpa only [Equiv.toFun_as_coe, castShapeCell_fst, castShapeCell_snd] using
-      hfold.right (castShapeCell (congrArg Subtype.val hσ.left) c)
+    exact hfold.right ⟨c.val, congrArg Subtype.val hσ.left ▸ c.prop⟩
   · have hmul_iff : σ * σ = 1 ↔ σ⁻¹ = σ :=
       ⟨inv_eq_of_mul_eq_one_right, fun h => (congrArg (· * σ) h.symm).trans (inv_mul_cancel σ)⟩
     rw [hmul_iff, ← (rskPermEquiv n).injective.eq_iff, hinv_eq]
@@ -4438,8 +2663,8 @@ theorem rskPermEquiv_eq_foldl_and_inv {n : ℕ} (σ : Equiv.Perm (Fin n)) :
 
 /-- **Frobenius–Young degree-square identity** and **involution enumeration identity**. -/
 theorem frobenius_young_and_involution_card (n : ℕ) :
-    (∑ lam : PartitionShape n, (sytFinset lam.val).card ^ 2 = n.factorial) ∧
-    (∑ lam : PartitionShape n, (sytFinset lam.val).card =
+    (∑ lam : { lam : YoungDiagram // lam.card = n }, (sytFinset lam.val).card ^ 2 = n.factorial) ∧
+    (∑ lam : { lam : YoungDiagram // lam.card = n }, (sytFinset lam.val).card =
       (Finset.univ.filter fun σ : Equiv.Perm (Fin n) => σ * σ = 1).card) := by
   constructor
   · have hcard := Fintype.card_congr (rskPermEquiv n)
@@ -4447,8 +2672,8 @@ theorem frobenius_young_and_involution_card (n : ℕ) :
     rw [hcard]
     refine Finset.sum_congr rfl fun lam _ => ?_
     rw [Fintype.card_prod, Fintype.card_coe, sq]
-  · have hbij : (∑ lam : PartitionShape n, (sytFinset lam.val).card) =
-        Fintype.card (Σ lam : PartitionShape n, SYT lam.val) := by
+  · have hbij : (∑ lam : { lam : YoungDiagram // lam.card = n }, (sytFinset lam.val).card) =
+        Fintype.card (Σ lam : { lam : YoungDiagram // lam.card = n }, SYT lam.val) := by
       rw [Fintype.card_sigma]
       exact Finset.sum_congr rfl fun lam _ => (Fintype.card_coe _).symm
     rw [hbij, ← Finset.card_univ]
@@ -4475,77 +2700,58 @@ theorem frobenius_young_and_involution_card (n : ℕ) :
         rw [(rskPermEquiv n).apply_symm_apply]
         exact Sigma.ext rfl (heq_of_eq (Prod.ext rfl heq)))
 
-/-- Combinatorial Schur polynomial `s_λ(X_0, …, X_{n-1})` over an arbitrary commutative ring `R`. -/
-@[expose] noncomputable def rskSchurPoly (R : Type u) [CommRing R] (n : ℕ) (lam : List ℕ) :
-    MvPolynomial (Fin n) R :=
-  ∑ T ∈ rskSsytFinset lam n,
-    MvPolynomial.monomial (Finsupp.equivFunOnFinite.symm (ssytCountWeight T)) 1
-
-private theorem monomial_equivFunOnFinite_eq_prod {R : Type u} [CommRing R] {ι : Type*}
-    [Fintype ι] (w : ι → ℕ) :
-    (MvPolynomial.monomial (Finsupp.equivFunOnFinite.symm w) (1 : R)) =
-      ∏ i : ι, (MvPolynomial.X i : MvPolynomial ι R) ^ w i := by
-  rw [MvPolynomial.monomial_eq, map_one, one_mul,
-    Finsupp.prod_of_support_subset _ (Finset.subset_univ _)]
-  · refine Finset.prod_congr rfl fun i _ => rfl
-  · intro i _; simp
-
-private theorem rename_schurPoly_mul {R : Type u} [CommRing R] (m n : ℕ) (lam₁ lam₂ : List ℕ) :
-    MvPolynomial.rename Sum.inl (rskSchurPoly R n lam₁) *
-      MvPolynomial.rename Sum.inr (rskSchurPoly R m lam₂) =
-    ∑ p : SSYT lam₁ n × SSYT lam₂ m,
+private theorem rename_schurPoly_mul {R : Type u} [CommRing R] (m n : ℕ)
+    (lam₁ lam₂ : YoungDiagram) :
+    MvPolynomial.rename Sum.inl (schurPoly R n lam₁) *
+      MvPolynomial.rename Sum.inr (schurPoly R m lam₂) =
+    ∑ p : FinSSYT lam₁ n × FinSSYT lam₂ m,
       (∏ j : Fin n, (MvPolynomial.X (Sum.inl j) : MvPolynomial (Fin n ⊕ Fin m) R) ^
-          ssytCountWeight p.fst.val j) *
+          finSSYTCount p.fst.val j) *
         ∏ i : Fin m, (MvPolynomial.X (Sum.inr i) : MvPolynomial (Fin n ⊕ Fin m) R) ^
-          ssytCountWeight p.snd.val i := by
-  unfold rskSchurPoly
-  rw [map_sum, map_sum, Finset.sum_mul_sum, ← Finset.sum_product']
-  have hterm : ∀ (T₁ : ShapeCell lam₁ → Fin n) (T₂ : ShapeCell lam₂ → Fin m),
+          finSSYTCount p.snd.val i := by
+  rw [schurPoly_eq_sum_monomial, schurPoly_eq_sum_monomial, map_sum, map_sum,
+    Finset.sum_mul_sum, ← Finset.sum_product']
+  have hterm : ∀ (T₁ : FinSSYT lam₁ n) (T₂ : FinSSYT lam₂ m),
       (MvPolynomial.rename Sum.inl
-          (MvPolynomial.monomial (Finsupp.equivFunOnFinite.symm (ssytCountWeight T₁)) (1 : R))) *
+          (MvPolynomial.monomial (Finsupp.equivFunOnFinite.symm (finSSYTCount T₁.val)) (1 : R))) *
         (MvPolynomial.rename Sum.inr
-          (MvPolynomial.monomial (Finsupp.equivFunOnFinite.symm (ssytCountWeight T₂)) (1 : R))) =
+          (MvPolynomial.monomial (Finsupp.equivFunOnFinite.symm (finSSYTCount T₂.val)) (1 : R))) =
       (∏ j : Fin n, (MvPolynomial.X (Sum.inl j) : MvPolynomial (Fin n ⊕ Fin m) R) ^
-          ssytCountWeight T₁ j) *
+          finSSYTCount T₁.val j) *
         ∏ i : Fin m, (MvPolynomial.X (Sum.inr i) : MvPolynomial (Fin n ⊕ Fin m) R) ^
-          ssytCountWeight T₂ i := by
+          finSSYTCount T₂.val i := by
     intro T₁ T₂
-    rw [monomial_equivFunOnFinite_eq_prod, monomial_equivFunOnFinite_eq_prod,
-      map_prod, map_prod]
+    rw [MvPolynomial.monomial_equivFunOnFinite_eq_prod,
+      MvPolynomial.monomial_equivFunOnFinite_eq_prod, map_prod, map_prod]
     congr 1 <;> refine Finset.prod_congr rfl fun _ _ => by rw [map_pow, MvPolynomial.rename_X]
   rw [Finset.sum_congr rfl fun x _ => hterm x.fst x.snd]
-  refine Finset.sum_bij (fun x hx => (⟨x.fst, (Finset.mem_product.mp hx).left⟩,
-      ⟨x.snd, (Finset.mem_product.mp hx).right⟩))
-    (fun _ _ => Finset.mem_univ _)
-    (fun x₁ _ x₂ _ h => Prod.ext (congrArg Subtype.val (Prod.ext_iff.mp h).left)
-      (congrArg Subtype.val (Prod.ext_iff.mp h).right))
-    (fun p _ => ⟨(p.fst.val, p.snd.val), Finset.mem_product.mpr ⟨p.fst.property, p.snd.property⟩,
-      rfl⟩)
-    (fun _ _ => rfl)
+  rfl
 
 private theorem sum_schur_eq_sum_equiv {R : Type u} [CommRing R] {α : Type*} [Fintype α]
-    (m n d : ℕ) (fShape : List ℕ → List ℕ)
-    (e : α ≃ Σ lam : PartitionShape d, SSYT (fShape lam.val) n × SSYT lam.val m)
+    (m n d : ℕ) (fShape : YoungDiagram → YoungDiagram)
+    (e : α ≃ Σ lam : { lam : YoungDiagram // lam.card = d },
+      FinSSYT (fShape lam.val) n × FinSSYT lam.val m)
     (wCol : α → Fin n → ℕ) (wRow : α → Fin m → ℕ)
     (hwt : ∀ a : α,
-      (∀ j : Fin n, ssytCountWeight (e a).snd.fst.val j = wCol a j) ∧
-      (∀ i : Fin m, ssytCountWeight (e a).snd.snd.val i = wRow a i)) :
-    ∑ lam : PartitionShape d,
-        MvPolynomial.rename Sum.inl (rskSchurPoly R n (fShape lam.val)) *
-          MvPolynomial.rename Sum.inr (rskSchurPoly R m lam.val) =
+      (∀ j : Fin n, finSSYTCount (e a).snd.fst.val j = wCol a j) ∧
+      (∀ i : Fin m, finSSYTCount (e a).snd.snd.val i = wRow a i)) :
+    ∑ lam : { lam : YoungDiagram // lam.card = d },
+        MvPolynomial.rename Sum.inl (schurPoly R n (fShape lam.val)) *
+          MvPolynomial.rename Sum.inr (schurPoly R m lam.val) =
       ∑ a : α,
         ((∏ j : Fin n,
             (MvPolynomial.X (Sum.inl j) : MvPolynomial (Fin n ⊕ Fin m) R) ^ wCol a j) *
           ∏ i : Fin m,
             (MvPolynomial.X (Sum.inr i) : MvPolynomial (Fin n ⊕ Fin m) R) ^ wRow a i) := by
-  have h1 : (∑ lam : PartitionShape d,
-        MvPolynomial.rename Sum.inl (rskSchurPoly R n (fShape lam.val)) *
-          MvPolynomial.rename Sum.inr (rskSchurPoly R m lam.val)) =
-      ∑ x : Σ lam : PartitionShape d, SSYT (fShape lam.val) n × SSYT lam.val m,
+  have h1 : (∑ lam : { lam : YoungDiagram // lam.card = d },
+        MvPolynomial.rename Sum.inl (schurPoly R n (fShape lam.val)) *
+          MvPolynomial.rename Sum.inr (schurPoly R m lam.val)) =
+      ∑ x : Σ lam : { lam : YoungDiagram // lam.card = d },
+          FinSSYT (fShape lam.val) n × FinSSYT lam.val m,
         (∏ j : Fin n, (MvPolynomial.X (Sum.inl j) : MvPolynomial (Fin n ⊕ Fin m) R) ^
-            ssytCountWeight x.snd.fst.val j) *
+            finSSYTCount x.snd.fst.val j) *
           ∏ i : Fin m, (MvPolynomial.X (Sum.inr i) : MvPolynomial (Fin n ⊕ Fin m) R) ^
-            ssytCountWeight x.snd.snd.val i := by
+            finSSYTCount x.snd.snd.val i := by
     rw [Fintype.sum_sigma]
     refine Finset.sum_congr rfl fun lam _ => rename_schurPoly_mul m n (fShape lam.val) lam.val
   rw [h1]
@@ -4557,9 +2763,9 @@ private theorem sum_schur_eq_sum_equiv {R : Type u} [CommRing R] {α : Type*} [F
 
 /-- **Cauchy Schur identity** in degree `N` over every commutative ring `R`. -/
 theorem cauchy_schur_identity (R : Type u) [CommRing R] (m n N : ℕ) :
-    ∑ lam : PartitionShape N,
-        MvPolynomial.rename Sum.inl (rskSchurPoly R n lam.val) *
-          MvPolynomial.rename Sum.inr (rskSchurPoly R m lam.val) =
+    ∑ lam : { lam : YoungDiagram // lam.card = N },
+        MvPolynomial.rename Sum.inl (schurPoly R n lam.val) *
+          MvPolynomial.rename Sum.inr (schurPoly R m lam.val) =
       ∑ A : { A : Matrix (Fin m) (Fin n) ℕ // ∑ i : Fin m, ∑ j : Fin n, A i j = N },
         ((∏ j : Fin n,
             (MvPolynomial.X (Sum.inl j) : MvPolynomial (Fin n ⊕ Fin m) R) ^
@@ -4602,9 +2808,9 @@ private theorem prod_bool_matrix_fiber {M : Type*} [CommMonoid M] {ι κ σ : Ty
 /-- **Dual Cauchy Schur identity** (both degree-`N` and full product `∏ (1 + X_j Y_i)`) over every
 commutative ring `R`. -/
 theorem dual_cauchy_schur_identity (R : Type u) [CommRing R] (m n N : ℕ) :
-    (∑ lam : PartitionShape N,
-        MvPolynomial.rename Sum.inl (rskSchurPoly R n (conjShape lam.val)) *
-          MvPolynomial.rename Sum.inr (rskSchurPoly R m lam.val) =
+    (∑ lam : { lam : YoungDiagram // lam.card = N },
+        MvPolynomial.rename Sum.inl (schurPoly R n lam.val.transpose) *
+          MvPolynomial.rename Sum.inr (schurPoly R m lam.val) =
       ∑ B : { B : Matrix (Fin m) (Fin n) Bool //
           (Finset.univ.filter fun p : Fin m × Fin n => B p.fst p.snd = true).card = N },
         ((∏ j : Fin n,
@@ -4613,16 +2819,16 @@ theorem dual_cauchy_schur_identity (R : Type u) [CommRing R] (m n N : ℕ) :
           ∏ i : Fin m,
             (MvPolynomial.X (Sum.inr i) : MvPolynomial (Fin n ⊕ Fin m) R) ^
               (Finset.univ.filter fun j : Fin n => B.val i j = true).card)) ∧
-    (∑ d ∈ Finset.range (m * n + 1), ∑ lam : PartitionShape d,
-        MvPolynomial.rename Sum.inl (rskSchurPoly R n (conjShape lam.val)) *
-          MvPolynomial.rename Sum.inr (rskSchurPoly R m lam.val) =
+    (∑ d ∈ Finset.range (m * n + 1), ∑ lam : { lam : YoungDiagram // lam.card = d },
+        MvPolynomial.rename Sum.inl (schurPoly R n lam.val.transpose) *
+          MvPolynomial.rename Sum.inr (schurPoly R m lam.val) =
       ∏ i : Fin m, ∏ j : Fin n,
         (1 + (MvPolynomial.X (Sum.inl j) : MvPolynomial (Fin n ⊕ Fin m) R) *
           MvPolynomial.X (Sum.inr i))) := by
   have hdeg : ∀ d : ℕ,
-      (∑ lam : PartitionShape d,
-          MvPolynomial.rename Sum.inl (rskSchurPoly R n (conjShape lam.val)) *
-            MvPolynomial.rename Sum.inr (rskSchurPoly R m lam.val)) =
+      (∑ lam : { lam : YoungDiagram // lam.card = d },
+          MvPolynomial.rename Sum.inl (schurPoly R n lam.val.transpose) *
+            MvPolynomial.rename Sum.inr (schurPoly R m lam.val)) =
       ∑ B : { B : Matrix (Fin m) (Fin n) Bool //
           (Finset.univ.filter fun p : Fin m × Fin n => B p.fst p.snd = true).card = d },
         ((∏ j : Fin n,
@@ -4631,7 +2837,7 @@ theorem dual_cauchy_schur_identity (R : Type u) [CommRing R] (m n N : ℕ) :
           ∏ i : Fin m,
             (MvPolynomial.X (Sum.inr i) : MvPolynomial (Fin n ⊕ Fin m) R) ^
               (Finset.univ.filter fun j : Fin n => B.val i j = true).card) := fun d =>
-    sum_schur_eq_sum_equiv m n d conjShape (dualRskMatrixEquiv m n d)
+    sum_schur_eq_sum_equiv m n d YoungDiagram.transpose (dualRskMatrixEquiv m n d)
       (fun B j => (Finset.univ.filter fun i : Fin m => B.val i j = true).card)
       (fun B i => (Finset.univ.filter fun j : Fin n => B.val i j = true).card)
       fun B => by

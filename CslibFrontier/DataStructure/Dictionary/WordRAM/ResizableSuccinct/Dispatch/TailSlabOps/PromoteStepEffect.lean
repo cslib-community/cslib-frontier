@@ -114,7 +114,7 @@ theorem compPromoteStep_effect {metaBase itemBase U V w N m_cap b k : ℕ}
   set s₆ := (Memory.spec 0).clientState s₄
     (writeCompItemGenProg (((mkCompParams U V w N, itemBase), b_win), (qA g_u, vA g_u)))
   set s₇ := (Memory.spec 0).clientState s₆
-    (compRemoveTailGMOnlyGenProg ((mkCompParams U V w N, metaBase), b))
+    (gmRemoveTailOnlyProg ((mkGmParams w N (offCompGM U w N), metaBase), b))
   have hmv : ProgRun s
       (compPromoteMoveItemsProg (((mkCompParams U V w N, itemBase), b_win),
         (d_u, (d_top, d_last)))) s₃ (qA g_u, vA g_u) := by
@@ -123,7 +123,7 @@ theorem compPromoteStep_effect {metaBase itemBase U V w N m_cap b k : ℕ}
       (hvu_eq ▸ progRun_readCompVal hp_u.2.1 s).bind <|
       (ProgRun.unit s _).bind <| (ProgRun.unit s₁ _).bind <| (ProgRun.unit s₂ _).bind (.pure _ _)
   have hstep_run : ProgRun s (compPromoteStepGenProg d) s₇ (k + 1) := by
-    dsimp only [d, compPromoteStepGenProg, compPromoteFinishStepProg]
+    dsimp only [d, compPromoteStepGenProg, compPromoteFinishStepProg, cpToGmParams_mk]
     exact (ProgRun.mk hst_gm hres_gm).bind <| (ProgRun.mk hst_ds hres_ds).bind <|
       hmv.bind <| ((ProgRun.unit s₃ _).bind <| (ProgRun.unit s₄ _).bind (ProgRun.unit s₆ _)).bind
         (.pure _ _)
@@ -150,11 +150,12 @@ theorem compPromoteStep_effect {metaBase itemBase U V w N m_cap b k : ℕ}
     rwa [htd2_step.trans htd1_eq] at h
   have hgm6_eq : compGmAt metaBase U w N s₆.mem = gm :=
     hcpl6.gm_eq.trans ((hg_f3.trans (hg_f2.trans hg_f1)).trans hgm_fix_eq)
-  obtain ⟨hfr7, hgm7⟩ := compRemoveTailGMOnlyGenProg_effect (metaBase := metaBase)
-    (itemBase := itemBase) (U := U) (V := V) (w := w) (N := N) (m_items := (b_win + 1) + n')
-    (b := b) henv.pos_w henv.meta_le_item hb_pos hb s₆
-    (tailBijection_of_gm_eq hgm6_eq htail) (by rw [hgm6_eq]; omega)
-  rw [hgm6_eq] at hgm7
+  obtain ⟨hfr7_gm, hgm7⟩ := gmRemoveTailOnlyProg_effect (off := offCompGM U w N)
+    (base := metaBase) henv.pos_w hb_pos hb s₆
+    (tailBijection_of_gm_eq hgm6_eq htail) (by rw [gmSliceAt_comp_eq, hgm6_eq]; omega)
+  have hfr7 := compGmFrame_of_gmSliceFrame (itemBase := itemBase) (V := V)
+    (m_items := (b_win + 1) + n') hfr7_gm henv.pos_w henv.meta_le_item
+  rw [gmSliceAt_comp_eq, gmSliceAt_comp_eq, hgm6_eq] at hgm7
   obtain ⟨_, _, _, htd3_step, hdt3_step⟩ := copyCompItem_meta_frame henv.pos_w henv.meta_le_item
     b_win d_last s₂
   obtain ⟨hf_w4, _, _, _, _, _, _, hout_w4⟩ :=

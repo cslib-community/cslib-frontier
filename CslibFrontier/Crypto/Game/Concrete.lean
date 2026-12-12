@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Resource-indexed concrete security of Boolean experiments
@@ -50,8 +48,6 @@ This module provides:
 
 ## Main results
 
-* `Cslib.Probability.IsOraclePPT.exists_computable_queryBound`: extract a unary polynomial-time
-  computable, polynomially bounded query schedule from `IsOraclePPT`.
 * `Cslib.Crypto.Game.IndistinguishableWithin.of_reduction`,
   `Cslib.Crypto.Game.SuccWithin.of_reduction`: transfer concrete security across resource-mapping
   reductions.
@@ -80,29 +76,6 @@ This module provides:
 -/
 
 public section
-
-namespace Cslib.Probability
-
-open Turing.MultiTapeTM
-
-/-- Extract an explicit unary polynomial-time computable, polynomially bounded schedule `Q : ℕ → ℕ`
-bounding both external query counts and request lengths of an `IsOraclePPT` program at
-`n + aux.length`. -/
-theorem IsOraclePPT.exists_computable_queryBound {Operation β : Type} [DecidableEq Operation]
-    {output : β ↪ List Bool} {program : ℕ → List Bool → WordOracleComp Operation β}
-    (h : IsOraclePPT output program) :
-    ∃ Q : ℕ → ℕ, ComputableInPolyTime Q encUnary encUnary ∧ PolynomiallyBounded Q ∧
-      ∀ n aux, (program n aux).IsQueryBounded (Q (n + aux.length)) ∧
-        (program n aux).QueriesSatisfy fun request =>
-          request.2.length ≤ Q (n + aux.length) := by
-  obtain ⟨c, d, hbounds⟩ := h.query_bounds
-  let Q : ℕ → ℕ := fun m => c * (m + 2) ^ d
-  have hcomp : ComputableInPolyTime Q encUnary encUnary := by unfold Q; polytime
-  have hpoly : PolynomiallyBounded Q :=
-    (PolynomiallyBounded.const c).mul ((PolynomiallyBounded.id.add (.const 2)).pow d)
-  exact ⟨Q, hcomp, hpoly, hbounds⟩
-
-end Cslib.Probability
 
 namespace Cslib.Crypto.Game
 
@@ -447,7 +420,7 @@ needing caller-supplied size/execution certificates, not a `Within` predicate) a
 excluding static generator code and offline generation). -/
 @[expose] def WithinOracleTimeUpTo {Operation β : Type} [DecidableEq Operation]
     (output : β ↪ List Bool) (auxLen : ℕ → ℕ)
-    (n t : ℕ) (adversary : ℕ → List Bool → WordOracleComp Operation β) : Prop :=
+    (n t : ℕ) (adversary : ℕ → List Bool → FunctionOracleComp Operation β) : Prop :=
   ∃ T : ℕ → ℕ → ℕ, (∀ m ≤ auxLen n, T n m ≤ t) ∧ ComputesOracleInTime output T adversary
 
 /-- At parameter `n` on empty auxiliary input `[]`, `adversary` is realized by a uniform halting
@@ -466,13 +439,13 @@ is a budget record needing caller-supplied certificates (not a `Within` predicat
 length (excluding static generator code and offline generation). -/
 abbrev WithinOracleTime {Operation β : Type} [DecidableEq Operation]
     (output : β ↪ List Bool) :
-    ℕ → ℕ → (ℕ → List Bool → WordOracleComp Operation β) → Prop :=
+    ℕ → ℕ → (ℕ → List Bool → FunctionOracleComp Operation β) → Prop :=
   WithinOracleTimeUpTo output (fun _ => 0)
 
 /-- `WithinOracleTime` unpacks to `T n 0 ≤ t` for a uniform halting oracle schedule `T`. -/
 theorem withinOracleTime_iff {Operation β : Type} [DecidableEq Operation]
     {output : β ↪ List Bool} {n t : ℕ}
-    {adversary : ℕ → List Bool → WordOracleComp Operation β} :
+    {adversary : ℕ → List Bool → FunctionOracleComp Operation β} :
     WithinOracleTime output n t adversary ↔
       ∃ T : ℕ → ℕ → ℕ, T n 0 ≤ t ∧ ComputesOracleInTime output T adversary := by
   simp [WithinOracleTime, WithinOracleTimeUpTo]
@@ -495,7 +468,7 @@ record needing caller-supplied size/execution certificates (not a `Within` predi
 length (excluding static generator code and offline generation). -/
 @[expose] def WithinTimeAndQueries {Operation β : Type} [DecidableEq Operation]
     (output : β ↪ List Bool) (n : ℕ) (r : ℕ × ℕ)
-    (adversary : ℕ → List Bool → WordOracleComp Operation β) : Prop :=
+    (adversary : ℕ → List Bool → FunctionOracleComp Operation β) : Prop :=
   WithinOracleTime output n r.1 adversary ∧ (adversary n []).IsQueryBounded r.2
 
 /-- Because `ComputesInTime.mono` holds unconditionally without computability of the padded
@@ -523,7 +496,7 @@ theorem indistinguishableWithin_withinTime_iff {β : Type} (output : β ↪ List
 `(T n 0, Q n)` for every `ComputesOracleInTime` schedule `T` and query schedule `Q`. -/
 theorem indistinguishableWithin_withinTimeAndQueries_iff {Operation β : Type}
     [DecidableEq Operation] (output : β ↪ List Bool)
-    (game1 game2 : (ℕ → List Bool → WordOracleComp Operation β) → ℕ → Game)
+    (game1 game2 : (ℕ → List Bool → FunctionOracleComp Operation β) → ℕ → Game)
     (ε : ℕ → ℕ × ℕ → ℝ≥0) :
     IndistinguishableWithin game1 game2 (WithinTimeAndQueries output) ε ↔
       ∀ (T : ℕ → ℕ → ℕ) (Q : ℕ → ℕ) adversary, ComputesOracleInTime output T adversary →
@@ -564,7 +537,7 @@ schedule `Q`, then `game1` and `game2` are asymptotically indistinguishable agai
 `IsOraclePPT`. -/
 theorem Indistinguishable.of_queryBounded {Operation β : Type} [DecidableEq Operation]
     {output : β ↪ List Bool}
-    {game1 game2 : (ℕ → List Bool → WordOracleComp Operation β) → ℕ → Game}
+    {game1 game2 : (ℕ → List Bool → FunctionOracleComp Operation β) → ℕ → Game}
     (ε : ℕ → ℕ → ℝ≥0)
     (hbound : ∀ n Q adversary, (adversary n []).IsQueryBounded Q →
       advantage (game1 adversary n) (game2 adversary n) ≤ ε n Q)
@@ -580,7 +553,7 @@ theorem Indistinguishable.of_queryBounded {Operation β : Type} [DecidableEq Ope
 and collision lemmas stated as `(Game.advantage … : ℝ) ≤ ε n Q`. -/
 theorem Indistinguishable.of_queryBounded_real {Operation β : Type} [DecidableEq Operation]
     {output : β ↪ List Bool}
-    {game1 game2 : (ℕ → List Bool → WordOracleComp Operation β) → ℕ → Game}
+    {game1 game2 : (ℕ → List Bool → FunctionOracleComp Operation β) → ℕ → Game}
     (ε : ℕ → ℕ → ℝ≥0)
     (hbound : ∀ n Q adversary, (adversary n []).IsQueryBounded Q →
       (advantage (game1 adversary n) (game2 adversary n) : ℝ) ≤ ε n Q)
@@ -594,7 +567,7 @@ switching bounds of the form `k * (Q.choose 2 : ℝ≥0) * base n` with `Negligi
 example PRP–PRF switching with `k = 1` and Luby–Rackoff with `k = 3` or `4`). -/
 theorem Indistinguishable.of_birthday_queryBounded_real {Operation β : Type}
     [DecidableEq Operation] {output : β ↪ List Bool}
-    {game1 game2 : (ℕ → List Bool → WordOracleComp Operation β) → ℕ → Game}
+    {game1 game2 : (ℕ → List Bool → FunctionOracleComp Operation β) → ℕ → Game}
     (k : ℕ) {base : ℕ → ℝ≥0} (hbase : Negligible base)
     (hbound : ∀ n Q adversary, (adversary n []).IsQueryBounded Q →
       (advantage (game1 adversary n) (game2 adversary n) : ℝ) ≤
@@ -610,7 +583,7 @@ theorem Indistinguishable.of_birthday_queryBounded_real {Operation β : Type}
 `adversary n (aux n)` along a polynomially bounded auxiliary word length. -/
 theorem Indistinguishable.of_queryBounded_aux {Operation β : Type} [DecidableEq Operation]
     {output : β ↪ List Bool}
-    {game1 game2 : (ℕ → List Bool → WordOracleComp Operation β) → ℕ → Game}
+    {game1 game2 : (ℕ → List Bool → FunctionOracleComp Operation β) → ℕ → Game}
     (aux : ℕ → List Bool) (haux : PolynomiallyBounded (fun n => (aux n).length))
     (ε : ℕ → ℕ → ℝ≥0)
     (hbound : ∀ n Q adversary, (adversary n (aux n)).IsQueryBounded Q →
@@ -627,7 +600,7 @@ theorem Indistinguishable.of_queryBounded_aux {Operation β : Type} [DecidableEq
 `PMF.pure false`. -/
 theorem Indistinguishable.of_succProbability_queryBounded {Operation β : Type}
     [DecidableEq Operation] {output : β ↪ List Bool}
-    {game : (ℕ → List Bool → WordOracleComp Operation β) → ℕ → Game}
+    {game : (ℕ → List Bool → FunctionOracleComp Operation β) → ℕ → Game}
     (ε : ℕ → ℕ → ℝ≥0)
     (hbound : ∀ n Q adversary, (adversary n []).IsQueryBounded Q →
       succProbability (game adversary n) ≤ ε n Q)
@@ -640,7 +613,7 @@ theorem Indistinguishable.of_succProbability_queryBounded {Operation β : Type}
 `cost op ≤ B` (for instance charging `1` on signing calls and `0` on hash calls). -/
 theorem Indistinguishable.of_costBounded {Operation β : Type} [DecidableEq Operation]
     {output : β ↪ List Bool}
-    {game1 game2 : (ℕ → List Bool → WordOracleComp Operation β) → ℕ → Game}
+    {game1 game2 : (ℕ → List Bool → FunctionOracleComp Operation β) → ℕ → Game}
     (cost : Operation × List Bool → ℕ) (B : ℕ) (hcost : ∀ req, cost req ≤ B)
     (ε : ℕ → ℕ → ℝ≥0)
     (hbound : ∀ n K adversary,
@@ -651,7 +624,7 @@ theorem Indistinguishable.of_costBounded {Operation β : Type} [DecidableEq Oper
   refine Indistinguishable.of_queryBounded (fun n Q => ε n (B * Q)) (fun n Q adversary hQ => ?_)
     (fun Q hQ => hneg (fun n => B * Q n) ((PolynomiallyBounded.const B).mul hQ))
   refine hbound n (B * Q) adversary ?_
-  have hmul : ∀ {p : WordOracleComp Operation β} {Q : ℕ},
+  have hmul : ∀ {p : FunctionOracleComp Operation β} {Q : ℕ},
       p.IsQueryBounded Q →
       OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) p (B * Q) := by
     intro p Q h
@@ -672,10 +645,10 @@ polynomial-time computable query bound `Q : ℕ → ℕ` for `adversary`. -/
 theorem Indistinguishable.of_queryBounded_reduction {SourceAdversary Operation β : Type}
     [DecidableEq Operation] {output : β ↪ List Bool}
     {source1 source2 : SourceAdversary → ℕ → Game}
-    {target1 target2 : (ℕ → List Bool → WordOracleComp Operation β) → ℕ → Game}
+    {target1 target2 : (ℕ → List Bool → FunctionOracleComp Operation β) → ℕ → Game}
     {SourceAdmissible : SourceAdversary → Prop}
     (hsource : Indistinguishable source1 source2 SourceAdmissible)
-    (reduce : (ℕ → List Bool → WordOracleComp Operation β) → (ℕ → ℕ) → SourceAdversary)
+    (reduce : (ℕ → List Bool → FunctionOracleComp Operation β) → (ℕ → ℕ) → SourceAdversary)
     (loss : ℕ → ℕ → ℕ) (err : ℕ → ℕ → ℝ≥0)
     (hadmissible : ∀ adversary Q, IsOraclePPT output adversary →
       ComputableInPolyTime Q encUnary encUnary → PolynomiallyBounded Q →
@@ -726,7 +699,7 @@ theorem Indistinguishable.of_timeBounded {β : Type} {output : β ↪ List Bool}
 /-- **Concrete `(t, q, ε)` security implies asymptotic `IsOraclePPT` security.** -/
 theorem Indistinguishable.of_timeAndQueryBounded {Operation β : Type} [DecidableEq Operation]
     {output : β ↪ List Bool}
-    {game1 game2 : (ℕ → List Bool → WordOracleComp Operation β) → ℕ → Game}
+    {game1 game2 : (ℕ → List Bool → FunctionOracleComp Operation β) → ℕ → Game}
     (ε : ℕ → ℕ × ℕ → ℝ≥0)
     (h : IndistinguishableWithin game1 game2 (WithinTimeAndQueries output) ε)
     (hneg : ∀ T Q : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded Q →

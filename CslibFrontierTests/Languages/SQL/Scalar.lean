@@ -60,7 +60,7 @@ example (a : Datum) (ha : a.HasType .int) : evalBinOp (.arith .add) a (i 0) = .o
 
 /-! ### Comparisons -/
 
--- Text compares by code points: `'B' < 'a'` and `'ab' < 'b'`.
+-- Text uses Lean's UTF-8 byte-lexicographic `String` `compare`: `'B' < 'a'` and `'ab' < 'b'`.
 example : evalBinOp (.cmp .lt) (t "B") (t "a") = .ok (b true) := rfl
 example : evalBinOp (.cmp .lt) (t "ab") (t "b") = .ok (b true) := rfl
 example : evalBinOp (.cmp .lt) (b false) (b true) = .ok (b true) := rfl

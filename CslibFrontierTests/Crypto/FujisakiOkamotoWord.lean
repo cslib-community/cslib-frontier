@@ -130,7 +130,7 @@ example : ProbComp.eval (identityPKE.simFilterWordHandler (fun _ => 0) (fun _ _ 
     WordPKE.scheme, BitString.sampleList, stateT_pure_apply, stateT_bind_apply, pmf_norm]
 
 /-- An adversary that queries `G` on its challenge word and reports whether the reply is empty. -/
-def queryChallengeG (_ : ℕ) (challenge : List Bool) : WordOracleComp CCAOp Bool :=
+def queryChallengeG (_ : ℕ) (challenge : List Bool) : FunctionOracleComp CCAOp Bool :=
   (fun r : List Bool => r.isEmpty) <$> (List.take 1 <$>
     ProbOracleComp.query (spec := fun _ : CCAOp × List Bool => List Bool) (CCAOp.G, challenge))
 
@@ -159,28 +159,28 @@ example : identityPKE.isHQuery 2 (encHQuery (false, [true, true], [false])) = tr
 example (k : Bool) :
     let cache : ROCache (List Bool) (List Bool) (List Bool) (List Bool) :=
       { hCache := [((false, [true, true], [false]), [k])] }
-    ProbComp.eval (identityPKE.ccaWordOracle (fun _ => 1) 2
+    ProbComp.eval (identityPKE.ccaFunctionOracle (fun _ => 1) 2
       (identityPKE.decapsNotBot (fun _ => 1) 2 ⟨[], [], [true, true]⟩)
       [] (.decaps, [false]) cache) = PMF.pure (encSilentOption encBits (some [k]), cache) := by
   cases k <;> rfl
 
 /-- The game's decapsulation oracle refuses the challenge ciphertext with the empty word. -/
-example : ProbComp.eval (identityPKE.ccaWordOracle (fun _ => 0) 1
+example : ProbComp.eval (identityPKE.ccaFunctionOracle (fun _ => 0) 1
       (identityPKE.decapsNotBot (fun _ => 0) 1 dk) [false] (.decaps, [false])
       {}) = PMF.pure ([], {}) := by
-  simp [WordPKE.ccaWordOracle, stateT_pure_apply]
+  simp [WordPKE.ccaFunctionOracle, stateT_pure_apply]
 
 /-- A `G` request of the wrong length gets the empty word and leaves the caches unchanged. -/
-example : ProbComp.eval (identityPKE.ccaWordOracle (fun _ => 0) 1
+example : ProbComp.eval (identityPKE.ccaFunctionOracle (fun _ => 0) 1
       (identityPKE.decapsNotBot (fun _ => 0) 1 dk) [false] (.G, [true, true])
       {}) = PMF.pure ([], {}) := by
-  simp [WordPKE.ccaWordOracle, WordPKE.roWordOracle, identityPKE]
+  simp [WordPKE.ccaFunctionOracle, WordPKE.roFunctionOracle, identityPKE]
 
 /-- An in-domain `G` request is answered with a coin of length `coinLen 1 = 0` and cached. -/
-example : ProbComp.eval (identityPKE.ccaWordOracle (fun _ => 0) 1
+example : ProbComp.eval (identityPKE.ccaFunctionOracle (fun _ => 0) 1
       (identityPKE.decapsNotBot (fun _ => 0) 1 dk) [false] (.G, [true])
       {}) = PMF.pure ([], { gCache := [([true], [])] }) := by
-  simp [WordPKE.ccaWordOracle, WordPKE.roWordOracle, identityPKE, roHashG,
+  simp [WordPKE.ccaFunctionOracle, WordPKE.roFunctionOracle, identityPKE, roHashG,
     RandomOracle.zoomStateT, memoize, BitString.sampleList, pmf_norm]
 
 /- ### The typed bridge -/

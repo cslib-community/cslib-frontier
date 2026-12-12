@@ -7,6 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Foundations.GroupTheory.SL2F4Gowers
+import CslibFrontier.Foundations.RepresentationTheory.FiniteGroupPeterWeyl
 import CslibFrontier.Foundations.RepresentationTheory.GroupL2Convolution
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Rat.Defs
@@ -35,7 +37,7 @@ Strict `module` client checks (using plain `import`, never `import all`) coverin
 * concrete non-orthogonal representation on `Equiv.Perm (Fin 2)` unitarized via
   `Cslib.unitarizeMatrixRep`;
 * unconditional complex `Cslib.exists_unitaryFourierSystem_complex` on `S₃` and coprime
-  positive-characteristic `Cslib.plancherel_of_completeIrrepSystem` over
+  positive-characteristic `Cslib.RepresentationTheory.PeterWeyl.plancherel_split` over
   `AlgebraicClosure (ZMod 5)`;
 * `EuclideanSpace` regular `*`-representation, `LinearMap.adjoint`, symmetry, and Young `L¹`-`L²`;
 * non-vacuous `GF4.SL2` (`|SL₂(𝔽₄)| = 60`) witnesses for
@@ -115,7 +117,7 @@ example :
     have h := congrFun heq (d3R1 * d3SR0)
     rw [hfh, hhf] at h
     norm_num at h
-  exact ⟨hne, hfh, hhf, congrFun (groupConv_assoc d3F d3H d3K) 1,
+  exact ⟨hne, hfh, hhf, congrFun (MatrixFourier.groupConv_assoc d3F d3H d3K) 1,
     congrFun (convStar_groupConv d3F d3H) (d3SR0 * d3R1),
     convInner_groupConv_left d3F d3H d3K, convInner_groupConv_right d3F d3H d3K,
     convInner_conj_symm d3F d3H, convInner_mulLeft d3R1 d3F d3H, convInner_mulRight d3SR0 d3F d3H,
@@ -125,7 +127,7 @@ example :
 example :
     groupConv (Pi.single d3R1 (1 : ℚ)) (Pi.single d3SR0 (1 : ℚ)) (d3R1 * d3SR0) = 1 ∧
     groupConv (Pi.single d3R1 (1 : ℚ)) (Pi.single d3SR0 (1 : ℚ)) (d3SR0 * d3R1) = 0 := by
-  rw [groupConv_single_mul]
+  rw [MatrixFourier.groupConv_single_mul_single, one_mul]
   decide
 
 /-! ### 2. Concrete `UnitaryFourierSystem` on `DihedralGroup 1 ≅ C₂` over `ℚ` -/
@@ -699,8 +701,8 @@ example :
       (S : Cslib.RepresentationTheory.CharactersAndMackey.CompleteIrrepSystem K
         (Equiv.Perm (Fin 3)) r d),
       (∑ i : Fin r, (d i : K) *
-        (fourierMat (repToMatrixHom (S.rep i)) δ *
-          fourierMat (repToMatrixHom (S.rep i)) (fun g => δ g⁻¹)).trace) = (6 : K) := by
+        (fourierMat (MatrixFourier.matrixRepStd (S.rep i)) δ *
+          fourierMat (MatrixFourier.matrixRepStd (S.rep i)) (fun g => δ g⁻¹)).trace) = (6 : K) := by
   intro _ K δ
   have h5_ne : (6 : ZMod 5) ≠ 0 := by decide
   have hcardK : (Fintype.card (Equiv.Perm (Fin 3)) : K) ≠ 0 := by
@@ -715,7 +717,14 @@ example :
     Cslib.RepresentationTheory.CharactersAndMackey.exists_completeIrrepSystem
       (K := K) (G := Equiv.Perm (Fin 3)) hcardK
   refine ⟨r, d, S, ?_⟩
-  rw [← plancherel_of_completeIrrepSystem hcardK S δ δ]
+  have hsplit : ∀ i : Fin r, Module.finrank K ((S.rep i).IntertwiningMap (S.rep i)) = 1 :=
+    fun i => by
+      have := S.irred i
+      exact Representation.IsIrreducible.finrank_intertwiningMap_self (S.rep i)
+  have hpl := congrArg ((Fintype.card (Equiv.Perm (Fin 3)) : K) * ·)
+    (Cslib.RepresentationTheory.PeterWeyl.plancherel_split hcardK S hsplit δ δ)
+  rw [mul_inv_cancel_left₀ hcardK] at hpl
+  rw [← hpl]
   have hcard6 : (Fintype.card (Equiv.Perm (Fin 3)) : K) = 6 := by
     rw [Fintype.card_perm, Fintype.card_fin]; norm_num
   rw [hcard6]

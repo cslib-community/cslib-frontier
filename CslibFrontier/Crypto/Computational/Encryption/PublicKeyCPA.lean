@@ -155,7 +155,7 @@ uniformly, and return its result. -/
 @[expose]
 noncomputable def runWithEncryption {α : Type}
     (encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)) (n : ℕ) (pk : List Bool)
-    (program : WordOracleComp Unit α) : ProbComp α := do
+    (program : FunctionOracleComp Unit α) : ProbComp α := do
   let out ← (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
       (encryptionOracle encrypt n pk)) program).run ()
@@ -165,10 +165,10 @@ noncomputable def runWithEncryption {α : Type}
 structure WordCPAAdversary where
   /-- Receive the public key, query the oracle, choose two challenge messages, and save a
   state. -/
-  choose : ℕ → List Bool → WordOracleComp Unit ((List Bool × List Bool) × List Bool)
+  choose : ℕ → List Bool → FunctionOracleComp Unit ((List Bool × List Bool) × List Bool)
   /-- Receive the saved state and the challenge ciphertext, query the oracle, and return a
   distinguishing bit. -/
-  guess : ℕ → List Bool → List Bool → WordOracleComp Unit Bool
+  guess : ℕ → List Bool → List Bool → FunctionOracleComp Unit Bool
 
 /-- Uniform strict oracle PPT admissibility of both stages of a `WordCPAAdversary`. -/
 structure WordCPAAdversary.IsPPT (adversary : WordCPAAdversary) : Prop where
@@ -226,11 +226,11 @@ def WordCPAAdversary.toCPAOracleAdversary (adversary : WordCPAAdversary) (n : �
     ProbOracleComp.simulate (fun request => ProbOracleComp.query request.2)
       (adversary.guess n state ciphertext)
 
-/-- Running a word oracle program against `encryptionOracle encrypt n pk` runs its typed form
+/-- Running a function oracle program against `encryptionOracle encrypt n pk` runs its typed form
 against the typed oracle `encrypt n pk`. -/
 theorem runWithEncryption_eq_run {α : Type}
     (encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)) (n : ℕ) (pk : List Bool)
-    (program : WordOracleComp Unit α) :
+    (program : FunctionOracleComp Unit α) :
     runWithEncryption encrypt n pk program =
       (ProbOracleComp.simulate (fun request => ProbOracleComp.query request.2) program).run
         (encrypt n pk) := by
@@ -286,7 +286,7 @@ theorem isPPTOn_runWithEncryption {Caller α β : Type} {input : Caller ↪ List
     {source : α ↪ List Bool} {output : β ↪ List Bool}
     {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
     {param : Caller → ℕ} {pk : Caller → List Bool} {prepare : Caller → α}
-    {program : α → WordOracleComp Unit β}
+    {program : α → FunctionOracleComp Unit β}
     (hencrypt : IsPPTOn encEncryptInput encBits (fun p => encrypt p.1 p.2.1 p.2.2))
     (hparam : ComputableInPolyTime param input encUnary)
     (hpk : ComputableInPolyTime pk input encBits)

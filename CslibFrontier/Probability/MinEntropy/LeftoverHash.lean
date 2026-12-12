@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.MinEntropy
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import CslibFrontier.Probability.UniversalHash
-import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 
 /-!
 # Leftover hashing from weak random sources
@@ -49,6 +50,8 @@ namespace Cslib.Probability
 
 open Cslib.Probability.PMF
 open scoped NNReal
+
+section
 
 variable {Seed Input Output : Type*} [Fintype Seed] [Fintype Input] [Fintype Output]
   [Nonempty Output]
@@ -100,23 +103,27 @@ theorem IsTwoUniversal.leftover_hash_of_isSource_of_logb_le {seed : PMF Seed}
     (Real.sqrt_le_sqrt hmass).trans_eq (Real.sqrt_sq hδ.le)
   exact (hhash.leftover_hash_of_isSource hsource).trans (by linarith)
 
+end
+
 /-- **Leftover hashing with side information.** If every possible conditional source is a
 `(k, ε)`-source, hashing with an independent two-universal seed hides the hash value up to
-`ε + √(|Output| · 2⁻ᵏ) / 2`, even when the side information and the seed are revealed. -/
-theorem IsTwoUniversal.leftover_hash_conditional_of_isSource {Side : Type*} [Fintype Side]
+`ε + √(|Output| · 2⁻ᵏ) / 2` in `CloseTo`, without assuming `Side` is finite, even when the side
+information and the seed are revealed. -/
+theorem IsTwoUniversal.leftover_hash_conditional_of_isSource {Side Seed Input Output : Type*}
+    [Finite Seed] [Fintype Input] [Fintype Output] [Nonempty Output]
     {seed : PMF Seed} {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash)
     (side : PMF Side) {source : Side → PMF Input} {k : ℝ} {ε : ℝ≥0}
     (hsource : ∀ info ∈ side.support, IsSource (source info) k ε) :
-    dist (side.bind (fun info => (seededHash seed (source info) hash).map (info, ·)))
-        (side.bind (fun info => (seed.bind
-          (fun s => (PMF.uniformOfFintype Output).map (s, ·))).map (info, ·))) ≤
-      ε + Real.sqrt (Fintype.card Output * 2 ^ (-k)) / 2 := by
-  rw [dist_bind_pair]
-  calc
-    _ ≤ ∑ info, (side info).toReal * (ε + Real.sqrt (Fintype.card Output * 2 ^ (-k)) / 2) :=
-      sum_toReal_mul_mono_support side fun info hinfo =>
-        hhash.leftover_hash_of_isSource (hsource info hinfo)
-    _ = ε + Real.sqrt (Fintype.card Output * 2 ^ (-k)) / 2 := by
-      rw [← Finset.sum_mul, sum_toReal, one_mul]
+    CloseTo
+      (side.bind (fun info => (seededHash seed (source info) hash).map (info, ·)))
+      (side.bind (fun info => (seed.bind
+        (fun s => (PMF.uniformOfFintype Output).map (s, ·))).map (info, ·)))
+      (ε + Real.toNNReal (Real.sqrt (Fintype.card Output * 2 ^ (-k)) / 2) : ℝ≥0) := by
+  have := Fintype.ofFinite Seed
+  refine CloseTo.bind_right side fun info hinfo => ?_
+  refine (closeTo_of_dist_le
+    (ε := ε + Real.toNNReal (Real.sqrt (Fintype.card Output * 2 ^ (-k)) / 2)) ?_).map (info, ·)
+  rw [NNReal.coe_add, Real.coe_toNNReal _ (by positivity)]
+  exact hhash.leftover_hash_of_isSource (hsource info hinfo)
 
 end Cslib.Probability

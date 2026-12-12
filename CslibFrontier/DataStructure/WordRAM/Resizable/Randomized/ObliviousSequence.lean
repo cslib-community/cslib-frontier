@@ -104,8 +104,9 @@ theorem obliviousPeakFits_cons {Op : Type u} (w base : ℕ)
 /-! ## Multi-operation distributional execution (`ExecSteps` and `ExecProgramSteps`) -/
 
 /-- Parameterized multi-operation structured distributional execution across remaining operations
-`remOps` after prefix `prefOps`, with per-operation execution judgment `step`. -/
-inductive ExecStepsBy {B : Basis} {r_ds k_init : ℕ}
+`remOps` after prefix `prefOps`, with per-operation execution judgment `step`, specializing
+`SeedCoupled.PrefixExecSteps`. -/
+abbrev ExecStepsBy {B : Basis} {r_ds k_init : ℕ}
     (step : RCode B r_ds → RData r_ds → PMF (RData r_ds) → ℝ≥0∞ → ℕ → Prop)
     (P : SubroutineCode B r_ds k_init)
     (S : DataStructure.ObliviousSequenceSpec.{u, v})
@@ -115,32 +116,20 @@ inductive ExecStepsBy {B : Basis} {r_ds k_init : ℕ}
     (encode : S.Op → Fin r_ds → ℕ)
     (decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)) :
     List S.Op → List S.Op → PMF (SeqOutcome Latent S.Result (RData r_ds)) →
-      PMF (SeqOutcome Latent S.Result (RData r_ds)) → ℝ≥0∞ → Prop where
-  | nil (prefOps : List S.Op) (ν : PMF (SeqOutcome Latent S.Result (RData r_ds))) :
-      ExecStepsBy step P S Latent w base spaceBound peakSpaceBound encode decode prefOps [] ν ν 0
-  | cons {prefOps : List S.Op} {o : S.Op} {ops : List S.Op}
-      {ν ν_final : PMF (SeqOutcome Latent S.Result (RData r_ds))}
-      {μ_step : SeqOutcome Latent S.Result (RData r_ds) →
-        PMF (StepOutcome Latent (S.Result o) (RData r_ds))}
-      {T_step : SeqOutcome Latent S.Result (RData r_ds) → ℝ≥0∞} {T_rest : ℝ≥0∞} :
-      (∀ t ∈ ν.support,
-        t.data.Bounded w ∧
-        (∀ i, P.input i = true → Fits w (encode o i)) ∧
-        (P.prepare encode o t.data).Bounded w ∧
-        step P.code (P.prepare encode o t.data)
-          ((μ_step t).map StepOutcome.data) (T_step t) (base + peakSpaceBound prefOps o) ∧
-        ∀ q ∈ (μ_step t).support,
-          q.data.Bounded w ∧
-          (base ≤ q.data.frontier ∧
-            q.data.frontier ≤ base + spaceBound (prefOps ++ [o]) ∧
-            q.data.regs P.baseReg = base) ∧
-          decode o q.data.regs = some q.result ∧
-          (∀ addr < base, q.data.mem addr = t.data.mem addr)) →
-      ExecStepsBy step P S Latent w base spaceBound peakSpaceBound encode decode
-        (prefOps ++ [o]) ops
-        (ν.bind fun t => (μ_step t).map (t.appendStep o)) ν_final T_rest →
-      ExecStepsBy step P S Latent w base spaceBound peakSpaceBound encode decode prefOps (o :: ops)
-        ν ν_final ((∑' t, ν t * T_step t) + T_rest)
+      PMF (SeqOutcome Latent S.Result (RData r_ds)) → ℝ≥0∞ → Prop :=
+  SeedCoupled.PrefixExecSteps fun prefOps o x μ T =>
+    x.Bounded w ∧
+    (∀ i, P.input i = true → Fits w (encode o i)) ∧
+    (P.prepare encode o x).Bounded w ∧
+    step P.code (P.prepare encode o x)
+      (μ.map StepOutcome.data) T (base + peakSpaceBound prefOps o) ∧
+    ∀ q ∈ μ.support,
+      q.data.Bounded w ∧
+      (base ≤ q.data.frontier ∧
+        q.data.frontier ≤ base + spaceBound (prefOps ++ [o]) ∧
+        q.data.regs P.baseReg = base) ∧
+      decode o q.data.regs = some q.result ∧
+      (∀ addr < base, q.data.mem addr = x.mem addr)
 
 /-- Lift an `ExecStepsBy` derivation along a pointwise implication between step predicates. -/
 theorem ExecStepsBy.mono_step {B : Basis} {r_ds k_init : ℕ}
@@ -157,11 +146,8 @@ theorem ExecStepsBy.mono_step {B : Basis} {r_ds k_init : ℕ}
       ν ν_final T_ops)
     (himp : ∀ {c x μ T L}, step₁ c x μ T L → step₂ c x μ T L) :
     ExecStepsBy step₂ P S Latent w base spaceBound peakSpaceBound encode decode prefOps remOps
-      ν ν_final T_ops := by
-  induction h with
-  | nil p ν => exact .nil p ν
-  | cons hs _ ih =>
-    exact .cons (fun t ht => let ⟨a, b, c, d, e⟩ := hs t ht; ⟨a, b, c, himp d, e⟩) ih
+      ν ν_final T_ops :=
+  h.mono fun ⟨a, b, c, d, e⟩ => ⟨a, b, c, himp d, e⟩
 
 /-- Multi-operation structured distributional execution across remaining operations `remOps` after
 prefix `prefOps`, instantiating `ExecStepsBy` with `ExecRCodeDist w`. -/
@@ -187,7 +173,7 @@ theorem ExecSteps.nil {B : Basis} {r_ds k_init : ℕ}
     {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
     (prefOps : List S.Op) (ν : PMF (SeqOutcome Latent S.Result (RData r_ds))) :
     ExecSteps P S Latent w base spaceBound peakSpaceBound encode decode prefOps [] ν ν 0 :=
-  ExecStepsBy.nil prefOps ν
+  SeedCoupled.PrefixExecSteps.nil prefOps ν
 
 /-- Alias for `ExecStepsBy.cons` specialized to `ExecSteps`. -/
 theorem ExecSteps.cons {B : Basis} {r_ds k_init : ℕ}
@@ -220,7 +206,7 @@ theorem ExecSteps.cons {B : Basis} {r_ds k_init : ℕ}
       (ν.bind fun t => (μ_step t).map (t.appendStep o)) ν_final T_rest) :
     ExecSteps P S Latent w base spaceBound peakSpaceBound encode decode prefOps (o :: ops)
       ν ν_final ((∑' t, ν t * T_step t) + T_rest) :=
-  ExecStepsBy.cons hstep hrest
+  SeedCoupled.PrefixExecSteps.cons hstep hrest
 
 /-- `ExecSteps` preserves `RData.Bounded w` across all support states. -/
 theorem ExecSteps.bounded {B : Basis} {r_ds k_init : ℕ}
@@ -233,13 +219,8 @@ theorem ExecSteps.bounded {B : Basis} {r_ds k_init : ℕ}
     (h : ExecSteps P S Latent w base spaceBound peakSpaceBound encode decode prefOps remOps
       ν ν_final T_ops)
     (hbdd : ∀ t ∈ ν.support, t.data.Bounded w) :
-    ∀ t ∈ ν_final.support, t.data.Bounded w := by
-  induction h with
-  | nil _ _ => exact hbdd
-  | cons hstep _ ih =>
-    refine ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht => ?_)
-    rw [PMF.support_map, Set.forall_mem_image]
-    exact fun q hq => ((hstep t ht).2.2.2.2 q hq).1
+    ∀ t ∈ ν_final.support, t.data.Bounded w :=
+  h.preserve (fun _ x => x.Bounded w) (fun _ hs q hq => (hs.2.2.2.2 q hq).1) hbdd
 
 /-- `ExecSteps` establishes resting frontier bounds `base ≤ t.data.frontier ≤
 base + spaceBound (prefOps ++ remOps)` and `t.data.regs P.baseReg = base` on `ν_final.support`. -/
@@ -257,15 +238,9 @@ theorem ExecSteps.frontier_le {B : Basis} {r_ds k_init : ℕ}
         t.data.regs P.baseReg = base) :
     ∀ t ∈ ν_final.support,
       base ≤ t.data.frontier ∧ t.data.frontier ≤ base + spaceBound (prefOps ++ remOps) ∧
-        t.data.regs P.baseReg = base := by
-  induction h with
-  | nil prefOps _ =>
-    simpa only [List.append_nil] using hfr
-  | cons hstep _ ih =>
-    simpa only [List.append_assoc, List.singleton_append] using
-      ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht => by
-        rw [PMF.support_map, Set.forall_mem_image]
-        exact fun q hq => ((hstep t ht).2.2.2.2 q hq).2.1)
+        t.data.regs P.baseReg = base :=
+  h.preserve (fun pref x => base ≤ x.frontier ∧ x.frontier ≤ base + spaceBound pref ∧
+    x.regs P.baseReg = base) (fun _ hs q hq => (hs.2.2.2.2 q hq).2.1) hfr
 
 /-- `ExecSteps` preserves caller memory `[0, base)` across all support states. -/
 theorem ExecSteps.caller_mem {B : Basis} {r_ds k_init : ℕ}
@@ -278,13 +253,9 @@ theorem ExecSteps.caller_mem {B : Basis} {r_ds k_init : ℕ}
     (h : ExecSteps P S Latent w base spaceBound peakSpaceBound encode decode prefOps remOps
       ν ν_final T_ops)
     {mem₀ : ℕ → ℕ} (h₀ : ∀ t ∈ ν.support, ∀ addr < base, t.data.mem addr = mem₀ addr) :
-    ∀ t ∈ ν_final.support, ∀ addr < base, t.data.mem addr = mem₀ addr := by
-  induction h with
-  | nil _ _ => exact h₀
-  | cons hstep _ ih =>
-    refine ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht => ?_)
-    rw [PMF.support_map, Set.forall_mem_image]
-    exact fun q hq addr hlt => (((hstep t ht).2.2.2.2 q hq).2.2.2 addr hlt).trans (h₀ t ht addr hlt)
+    ∀ t ∈ ν_final.support, ∀ addr < base, t.data.mem addr = mem₀ addr :=
+  h.preserve (fun _ x => ∀ addr < base, x.mem addr = mem₀ addr)
+    (fun hinv hs q hq addr hlt => ((hs.2.2.2.2 q hq).2.2.2 addr hlt).trans (hinv addr hlt)) h₀
 
 /-- Lift an `ExecSteps` derivation along a basis simulation `φ : B.Simulates B'`. -/
 theorem ExecSteps.mapSimulates {B B' : Basis} {r_ds k_init : ℕ}
@@ -298,16 +269,12 @@ theorem ExecSteps.mapSimulates {B B' : Basis} {r_ds k_init : ℕ}
     (h : ExecSteps P S Latent w base spaceBound peakSpaceBound encode decode prefOps remOps
       ν ν_final T_ops) :
     ExecSteps (P.mapSimulates φ) S Latent w base spaceBound peakSpaceBound encode decode
-      prefOps remOps ν ν_final T_ops := by
-  induction h with
-  | nil prefOps ν => exact .nil prefOps ν
-  | cons hstep _ ih =>
-    refine .cons (fun t ht => ?_) ih
-    obtain ⟨hbdd, hfit, hprep, he, hq⟩ := hstep t ht
-    exact ⟨hbdd, hfit, hprep, he.mapSimulates φ, hq⟩
+      prefOps remOps ν ν_final T_ops :=
+  h.mono fun ⟨hbdd, hfit, hprep, he, hq⟩ => ⟨hbdd, hfit, hprep, he.mapSimulates φ, hq⟩
 
-/-- Multi-operation compiled flat-`RProgram` execution relation over `ExecRProgramDist`. -/
-inductive ExecProgramSteps {B : Basis} {r_ds k_init : ℕ}
+/-- Multi-operation compiled flat-`RProgram` execution relation over `ExecRProgramDist`,
+specializing `SeedCoupled.PrefixExecSteps`. -/
+abbrev ExecProgramSteps {B : Basis} {r_ds k_init : ℕ}
     (P : SubroutineCode B r_ds k_init)
     (S : DataStructure.ObliviousSequenceSpec.{u, v})
     (Latent : Type z) (w base : ℕ)
@@ -317,29 +284,17 @@ inductive ExecProgramSteps {B : Basis} {r_ds k_init : ℕ}
     (decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o))
     (p_op : RProgram B r_ds) (out : Fin r_ds) :
     List S.Op → List S.Op → PMF (SeqOutcome Latent S.Result (RData r_ds)) →
-      PMF (SeqOutcome Latent S.Result (RData r_ds)) → ℝ≥0∞ → Prop where
-  | nil (prefOps : List S.Op) (ν : PMF (SeqOutcome Latent S.Result (RData r_ds))) :
-      ExecProgramSteps P S Latent w base spaceBound peakSpaceBound encode decode p_op out
-        prefOps [] ν ν 0
-  | cons {prefOps : List S.Op} {o : S.Op} {ops : List S.Op}
-      {ν ν_final : PMF (SeqOutcome Latent S.Result (RData r_ds))}
-      {μ_step : SeqOutcome Latent S.Result (RData r_ds) →
-        PMF (StepOutcome Latent (S.Result o) (RData r_ds))}
-      {T_step : SeqOutcome Latent S.Result (RData r_ds) → ℝ≥0∞} {T_rest : ℝ≥0∞} :
-      (∀ t ∈ ν.support,
-        ExecRProgramDist w p_op out (P.prepare encode o t.data)
-          ((μ_step t).map StepOutcome.data) (T_step t) (base + peakSpaceBound prefOps o) ∧
-        ∀ q ∈ (μ_step t).support,
-          q.data.Bounded w ∧
-          (base ≤ q.data.frontier ∧
-            q.data.frontier ≤ base + spaceBound (prefOps ++ [o]) ∧
-            q.data.regs P.baseReg = base) ∧
-          decode o q.data.regs = some q.result ∧
-          (∀ addr < base, q.data.mem addr = t.data.mem addr)) →
-      ExecProgramSteps P S Latent w base spaceBound peakSpaceBound encode decode p_op out
-        (prefOps ++ [o]) ops (ν.bind fun t => (μ_step t).map (t.appendStep o)) ν_final T_rest →
-      ExecProgramSteps P S Latent w base spaceBound peakSpaceBound encode decode p_op out
-        prefOps (o :: ops) ν ν_final ((∑' t, ν t * T_step t) + T_rest)
+      PMF (SeqOutcome Latent S.Result (RData r_ds)) → ℝ≥0∞ → Prop :=
+  SeedCoupled.PrefixExecSteps fun prefOps o x μ T =>
+    ExecRProgramDist w p_op out (P.prepare encode o x)
+      (μ.map StepOutcome.data) T (base + peakSpaceBound prefOps o) ∧
+    ∀ q ∈ μ.support,
+      q.data.Bounded w ∧
+      (base ≤ q.data.frontier ∧
+        q.data.frontier ≤ base + spaceBound (prefOps ++ [o]) ∧
+        q.data.regs P.baseReg = base) ∧
+      decode o q.data.regs = some q.result ∧
+      (∀ addr < base, q.data.mem addr = x.mem addr)
 
 /-- Compile a structured `ExecSteps` derivation to `ExecProgramSteps ... (P.opProg out) out`,
 charging `+ 1` instruction per operation for the trailing `halt out`. -/
@@ -353,14 +308,8 @@ theorem ExecSteps.toExecRProgramDist {B : Basis} {r_ds k_init : ℕ}
     (h : ExecSteps P S Latent w base spaceBound peakSpaceBound encode decode prefOps remOps
       ν ν_final T_ops) :
     ExecProgramSteps P S Latent w base spaceBound peakSpaceBound encode decode (P.opProg out) out
-      prefOps remOps ν ν_final (T_ops + (remOps.length : ℝ≥0∞)) := by
-  induction h with
-  | nil prefOps ν => simpa using ExecProgramSteps.nil prefOps ν
-  | @cons prefOps o ops ν ν_final μ_step T_step T_rest hstep _ ih =>
-    rw [← StateTransitionImpl.tsum_add_one_add_length_cons ν T_step T_rest o ops]
-    refine .cons (μ_step := μ_step) (T_step := fun t => T_step t + 1) (fun t ht => ?_) ih
-    obtain ⟨_, _, _, he, hq⟩ := hstep t ht
-    exact ⟨he.toExecRProgramDist out, hq⟩
+      prefOps remOps ν ν_final (T_ops + (remOps.length : ℝ≥0∞)) :=
+  h.add_one fun ⟨_, _, _, he, hq⟩ => ⟨he.toExecRProgramDist out, hq⟩
 
 /-- Every support state `t ∈ ν.support` extends to some final support state `u ∈ ν_final.support`
 whose transcript has `t.transcript` as a prefix. -/
@@ -374,14 +323,8 @@ theorem ExecProgramSteps.transcript_prefix {B : Basis} {r_ds k_init : ℕ}
     (h : ExecProgramSteps P S Latent w base spaceBound peakSpaceBound encode decode p_op out
       prefOps remOps ν ν_final T_prog)
     {t : SeqOutcome Latent S.Result (RData r_ds)} (ht : t ∈ ν.support) :
-    ∃ u ∈ ν_final.support, t.transcript <+: u.transcript := by
-  induction h generalizing t with
-  | nil _ _ => exact ⟨t, ht, List.prefix_refl _⟩
-  | @cons _ o _ ν _ μ_step _ _ _ _ ih =>
-    obtain ⟨q, hq⟩ := (μ_step t).support_nonempty
-    obtain ⟨u, hu, hpref⟩ := ih (t := t.appendStep o q) <|
-      (PMF.mem_support_bind_iff _ _ _).mpr ⟨t, ht, (PMF.mem_support_map_iff _ _ _).mpr ⟨q, hq, rfl⟩⟩
-    exact ⟨u, hu, (List.prefix_append t.transcript [⟨o, q.result⟩]).trans hpref⟩
+    ∃ u ∈ ν_final.support, t.transcript <+: u.transcript :=
+  SeedCoupled.PrefixExecSteps.transcript_prefix h ht
 
 /-- **`.halt`-rejection soundness check (`not_execProgramSteps_halt`):** a 1-instruction
 `[.halt out]` stub cannot satisfy `ExecProgramSteps` on `(o :: ops)` whenever for some
@@ -559,13 +502,10 @@ theorem seq_expected (C : ObliviousSequenceImpl.{u, v, z} P S w base params)
         C.initTime + (C.initPotential : ℝ≥0∞) + (C.totalCharge ops : ℝ≥0∞) := by
   obtain ⟨ν₀, he_init, hinv, hcaller₀⟩ := C.init_exec hx₀ hfr₀ hpar hfit₀
   obtain ⟨ν_final, T_ops, hex, hcontract, hcost⟩ := C.steps_exec ops ν₀ hv hfit_ops hinv
-  have hmap {Q : SeqOutcome C.Latent S.Result (RData r_ds) → Prop}
-      (hQ : ∀ u ∈ ν₀.support, Q (.ofLatentState u)) (t)
-      (ht : t ∈ (ν₀.map SeqOutcome.ofLatentState).support) : Q t :=
-    ((PMF.mem_support_map_iff _ _ _).mp ht).elim fun u ⟨hu, h⟩ => h ▸ hQ u hu
   exact ⟨ν₀, ν_final, T_ops, he_init, hcaller₀, hex, fun t ht =>
-    ⟨hex.bounded (hmap (C.bounded hinv)) t ht, hex.frontier_le (hmap (C.frontier_le hinv)) t ht,
-      hex.caller_mem (hmap hcaller₀) t ht⟩,
+    ⟨hex.bounded (SeedCoupled.forall_support_map_ofLatentState (C.bounded hinv)) t ht,
+      hex.frontier_le (SeedCoupled.forall_support_map_ofLatentState (C.frontier_le hinv)) t ht,
+      hex.caller_mem (SeedCoupled.forall_support_map_ofLatentState hcaller₀) t ht⟩,
     hcontract, by simpa only [add_assoc, totalCharge] using add_le_add le_rfl hcost⟩
 
 /-- **End-to-end compiled flat-`RProgram` expected-time theorem (`seq_toExecRProgramDist`).** -/
@@ -666,13 +606,10 @@ private theorem toObliviousSequenceImpl_init_exec (C : StateTransitionImpl P D w
   have hspace₀ : base + C.spaceBound s₀ ≤ base + seqSpaceBound [] :=
     Nat.add_le_add_left (hspace [] s₀ (.nil s₀)) base
   obtain ⟨ν₀, he, hseed, hsupp⟩ := C.init_exec hx₀ hfr hpar (Nat.lt_of_le_of_lt hspace₀ hfit)
-  refine ⟨ν₀.map fun p => ⟨⟨p.1, s₀, []⟩, p.2⟩,
-    (he.mono_peak hspace₀).congr_dist (by rw [PMF.map_comp]; rfl) le_rfl,
-    SeedCoupled.traceInitInv_map_init hseed fun p hp =>
-      let ⟨hrep, hpot, _⟩ := hsupp p hp; ⟨hrep, hpot⟩,
-    fun _ ht => ?_⟩
-  obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
-  exact (hsupp p hp).2.2
+  obtain ⟨hmarg, hinv, hcaller⟩ := SeedCoupled.traceInit_lift
+    (sc := .stateConditional C.seedLaw C.seedSlack)
+    (fun d => ∀ addr < base, d.mem addr = x₀.mem addr) hseed hsupp
+  exact ⟨_, (he.mono_peak hspace₀).congr_dist hmarg le_rfl, hinv, hcaller⟩
 
 private theorem toObliviousSequenceImpl_steps_exec (C : StateTransitionImpl P D w base params s₀)
     (seqSpaceBound : List D.Op → ℕ) (seqPeakSpaceBound : List D.Op → D.Op → ℕ)
@@ -729,7 +666,8 @@ private theorem toObliviousSequenceImpl_steps_exec (C : StateTransitionImpl P D 
 `ObliviousSequenceImpl` realizing `D.toObliviousSequenceSpec s₀`, given trajectory-indexed resting
 and peak word bounds (`seqSpaceBound`, `seqPeakSpaceBound`) and a state-independent operation
 charge `opCharge : D.Op → ℕ`. -/
-@[expose] noncomputable def toObliviousSequenceImpl (C : StateTransitionImpl P D w base params s₀)
+@[expose, simps -fullyApplied spaceBound peakSpaceBound charge]
+noncomputable def toObliviousSequenceImpl (C : StateTransitionImpl P D w base params s₀)
     (seqSpaceBound : List D.Op → ℕ) (seqPeakSpaceBound : List D.Op → D.Op → ℕ)
     (opCharge : D.Op → ℕ := C.charge s₀)
     (hspace : ∀ (tr : D.Transcript) (s : D.State),
@@ -763,7 +701,8 @@ charge `opCharge : D.Op → ℕ`. -/
 `Cslib.DataStructure.WordRAM.Resizable.Randomized.StateTransitionImpl` certificate
 (`[D.HasStepFn stepFn]`) into `ObliviousSequenceImpl` using the exact canonical trajectory bounds
 `pref ↦ C.spaceBound (D.run s₀ pref).1` and `(pref, o) ↦ C.peakSpaceBound (D.run s₀ pref).1 o`. -/
-@[expose] noncomputable def toObliviousSequenceImplOfFn
+@[expose, simps! -fullyApplied charge]
+noncomputable def toObliviousSequenceImplOfFn
     (C : StateTransitionImpl P D w base params s₀)
     {stepFn : (s : D.State) → (o : D.Op) → D.State × D.Result o} [D.HasStepFn stepFn]
     (opCharge : D.Op → ℕ := C.charge s₀)
@@ -792,11 +731,5 @@ theorem toObliviousSequenceImplOfFn_peakSpaceBound (C : StateTransitionImpl P D 
     (opCharge) (hcharge) (pref : List D.Op) (o : D.Op) :
     (C.toObliviousSequenceImplOfFn opCharge hcharge).peakSpaceBound pref o =
       C.peakSpaceBound (D.run s₀ pref).1 o := rfl
-
-@[simp]
-theorem toObliviousSequenceImplOfFn_charge (C : StateTransitionImpl P D w base params s₀)
-    {stepFn : (s : D.State) → (o : D.Op) → D.State × D.Result o} [D.HasStepFn stepFn]
-    (opCharge) (hcharge) :
-    (C.toObliviousSequenceImplOfFn opCharge hcharge).charge = opCharge := rfl
 
 end Cslib.DataStructure.WordRAM.Resizable.Randomized.StateTransitionImpl

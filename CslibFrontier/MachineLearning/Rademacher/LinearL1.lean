@@ -68,21 +68,23 @@ theorem mem_l1LinearPredictors {φ : Z → Fin n → ℝ} {B : ℝ} {h : Z → �
   rfl
 
 /-- **Rademacher complexity of ℓ₁-bounded linear predictors** [ShalevShwartzBenDavid2014,
-Lemma 26.11]: for `B ≥ 0` and a sample whose features have coordinates at most `R` in absolute
-value, the empirical Rademacher complexity of `l1LinearPredictors φ B` is at most
+Lemma 26.11]: for `B ≥ 0`, `0 < n`, `0 < m`, and a sample whose features have coordinates at most
+`R` in absolute value, the empirical Rademacher complexity of `l1LinearPredictors φ B` is at most
 `B R √(2 log (2 n) / m)`. -/
-theorem empiricalRademacherComplexity_l1LinearPredictors_le (φ : Z → Fin n → ℝ) {B R : ℝ}
-    (hB : 0 ≤ B) {m : ℕ} (S : Fin m → Z) (hS : ∀ i j, |φ (S i) j| ≤ R) :
+theorem empiricalRademacherComplexity_l1LinearPredictors_le (hn : 0 < n) (φ : Z → Fin n → ℝ)
+    {B R : ℝ} (hB : 0 ≤ B) {m : ℕ} (hm : 0 < m) (S : Fin m → Z) (hS : ∀ i j, |φ (S i) j| ≤ R) :
     empiricalRademacherComplexity (l1LinearPredictors φ B) S ≤
       B * R * √(2 * Real.log (2 * n) / m) := by
   classical
+  have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
+  have hR : 0 ≤ R := (abs_nonneg _).trans (hS ⟨0, hm⟩ ⟨0, hn⟩)
   -- The `2 n` vertices `± B eⱼ` of the ℓ₁ ball, restricted to the sample.
   obtain ⟨v, hv⟩ : ∃ v : Bool × Fin n → Fin m → ℝ,
       ∀ p i, v p i = B * (signVal p.1 * φ (S i) p.2) := ⟨_, fun _ _ => rfl⟩
-  have hv_le : ∀ p i, |v p i| ≤ B * max R 0 := fun p i => by
+  have hv_le : ∀ p i, |v p i| ≤ B * R := fun p i => by
     rw [hv, abs_mul, abs_mul, abs_signVal, one_mul, abs_of_nonneg hB]
-    exact mul_le_mul_of_nonneg_left ((hS i p.2).trans (le_max_left _ _)) hB
-  have hmassart := rademacherAverage_le_mul_sqrt v (mul_nonneg hB (le_max_right _ _)) hv_le
+    exact mul_le_mul_of_nonneg_left (hS i p.2) hB
+  have hmassart := rademacherAverage_le_mul_sqrt hm v (mul_nonneg hB hR) hv_le
   rw [Fintype.card_prod, Fintype.card_bool, Fintype.card_fin, Nat.cast_mul, Nat.cast_ofNat]
     at hmassart
   have hne : Nonempty (l1LinearPredictors φ B) :=
@@ -100,8 +102,6 @@ theorem empiricalRademacherComplexity_l1LinearPredictors_le (φ : Z → Fin n �
       rw [Finset.expect_sum_comm]
       exact Finset.sum_congr rfl fun j _ => Finset.expect_congr rfl fun i _ => by ring
     rw [hlin]
-    rcases isEmpty_or_nonempty (Fin n) with hn | hn
-    · simp [Finset.univ_eq_empty]
     obtain ⟨j₀, -, hj₀⟩ :=
       Finset.exists_max_image Finset.univ (fun j => |c j|) Finset.univ_nonempty
     have hvert : 𝔼 i, signVal (σ i) * v (decide (c j₀ < 0), j₀) i = B * |c j₀| := by
@@ -122,21 +122,14 @@ theorem empiricalRademacherComplexity_l1LinearPredictors_le (φ : Z → Fin n �
       _ = 𝔼 i, signVal (σ i) * v (decide (c j₀ < 0), j₀) i := hvert.symm
       _ ≤ ⨆ p, 𝔼 i, signVal (σ i) * v p i :=
           le_ciSup (bddAbove_range_expect_signVal_mul v hv_le σ) _
-  refine hcmp.trans (hmassart.trans_eq ?_)
-  rcases lt_or_ge R 0 with hRneg | hR
-  · -- A negative bound leaves no sample coordinates, so the square root vanishes.
-    have h0 : m = 0 ∨ n = 0 := by
-      by_contra! hcon
-      exact absurd ((abs_nonneg _).trans (hS ⟨0, by omega⟩ ⟨0, by omega⟩)) (not_le.2 hRneg)
-    rcases h0 with rfl | rfl <;> simp
-  · rw [max_eq_left hR]
+  exact hcmp.trans hmassart
 
 /-- The population form of `empiricalRademacherComplexity_l1LinearPredictors_le` on a finite
-domain whose features have coordinates at most `R` in absolute value. -/
-theorem rademacherComplexity_l1LinearPredictors_le [Fintype Z] (D : PMF Z)
-    (φ : Z → Fin n → ℝ) {B R : ℝ} (hB : 0 ≤ B) (hφ : ∀ z j, |φ z j| ≤ R) (m : ℕ) :
+domain whose features have coordinates at most `R` in absolute value (`0 < n`, `0 < m`). -/
+theorem rademacherComplexity_l1LinearPredictors_le [Fintype Z] (D : PMF Z) (hn : 0 < n)
+    (φ : Z → Fin n → ℝ) {B R : ℝ} (hB : 0 ≤ B) (hφ : ∀ z j, |φ z j| ≤ R) {m : ℕ} (hm : 0 < m) :
     rademacherComplexity D (l1LinearPredictors φ B) m ≤ B * R * √(2 * Real.log (2 * n) / m) :=
   rademacherComplexity_le D fun S =>
-    empiricalRademacherComplexity_l1LinearPredictors_le φ hB S fun i => hφ (S i)
+    empiricalRademacherComplexity_l1LinearPredictors_le hn φ hB hm S fun i => hφ (S i)
 
 end Cslib.MachineLearning

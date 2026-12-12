@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Decode
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Bounds
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Structure
+import CslibFrontier.Foundations.Data.BitString.List.LowBits
 
 /-!
 # Completeness of the quasilinear formula: the base assignment
@@ -209,10 +210,7 @@ private theorem offTape_add_lt_C {j : ℕ} (hj : j < k) {r : ℕ} (hr : r < 8) :
 
 private theorem offPos_add_lt_RB {j : ℕ} (hj : j < k) {i : ℕ} (hi : i < (Λ).W) :
     (Λ).offPos j + i < (Λ).RB := by
-  have : (Λ).W * j + (Λ).W ≤ (Λ).W * k := by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hj
-  unfold Layout.offPos Layout.RB
-  simp only [layoutOf_k]
-  rw [Nat.mul_comm k] at *
+  have := (Λ).offPos_add_W_le_RB (by simpa only [layoutOf_k] using hj)
   omega
 
 private theorem recBit_ctrl {t f : ℕ} (hf : f < (Λ).C) :
@@ -353,7 +351,7 @@ private theorem meaning_init : (Λ).Meaning D (x[·]?) σ .init 0 := by
     rw [List.mem_range, layoutOf_k] at hj
     refine ((Λ).litsHold_fieldLits.2 fun i hi => ?_) l hl
     rw [BitString.length_lowBits] at hi
-    rw [σ_pos hσ (by omega) hj hi, Layout.getD_lowBits hi]
+    rw [σ_pos hσ (by omega) hj hi, BitString.getD_lowBits hi]
     obtain ⟨-, -, he⟩ := posNat_bounds hR (t := 0) (by omega) hj
     rw [hR.init_pos] at he
     rw [show (Λ).posNat R 0 j = (Λ).N by omega]
@@ -479,12 +477,9 @@ private theorem meaning_switch {inst : ℕ} (hinst : inst < (Λ).count .switch) 
     (Λ).Meaning D (x[·]?) σ .switch inst := by
   simp only [Layout.count] at hinst
   simp only [Layout.Meaning]
-  have hP : 0 < (Λ).P := by unfold Layout.P; omega
-  have hN : 0 < (Λ).N := by have := (Λ).two_le_N; omega
-  have hL : 0 < (Λ).L := by
-    rcases Nat.eq_zero_or_pos (Λ).L with h | h
-    · simp [h] at hinst
-    · exact h
+  have hP : 0 < (Λ).P := (Λ).P_pos
+  have hN : 0 < (Λ).N := (Λ).N_pos
+  have hL : 0 < (Λ).L := (Λ).L_pos
   set b := inst % (Λ).P
   set w := inst / (Λ).P % (Λ).N
   set ℓ := inst / (Λ).P / (Λ).N % (Λ).L

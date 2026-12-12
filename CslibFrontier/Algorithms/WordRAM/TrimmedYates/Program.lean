@@ -123,12 +123,12 @@ theorem exec_solveFromTries {w d s baseFree rootF rootG qPtr W : ℕ}
   simpa [getElem_outputList] using hy_ans j hj_cs hj_cs
 
 private lemma max_highPeak_and_solveSpace_le {d s m baseFree : ℕ} {Cs : List (Finset (Fin d))}
-    (hCs : ∀ C ∈ Cs, #C = m) (hs : s ≤ m) :
+    (hCs : ∀ C ∈ Cs, #C ≤ m) (hs : s ≤ m) :
     max 1 (highPeak s Cs) ≤ highCount m s ∧
       solveSpace baseFree d s Cs.length (highPeak s Cs) ≤
         solveSpace baseFree d s Cs.length (highCount m s) := by
   have hmax : max 1 (highPeak s Cs) ≤ highCount m s :=
-    max_le (highCount_pos hs) (highPeak_le_of_forall_card_eq s m hCs)
+    max_le (highCount_pos hs) (highPeak_le_of_forall_card_le s m hCs)
   exact ⟨hmax, Nat.add_le_add_left (Nat.mul_le_mul_left _ (by omega)) _⟩
 
 /-- **Ranked subset-convolution bound from pre-built input tries** ([ChanItakuraMaYu2026],
@@ -159,7 +159,8 @@ theorem exec_solveFromTries_subsetConvolution {w d s t₁ t₂ baseFree rootF ro
       outputList y.mem (y.regs Reg.outPtr) = (Cs.map (subsetConvolution f g)).map Signed.encode ∧
       Fits w (y.regs Reg.outPtr + Cs.length) ∧
       (∀ a < baseFree, y.mem a = x.mem a) := by
-  obtain ⟨hmax_le, hsp_le⟩ := max_highPeak_and_solveSpace_le (baseFree := baseFree) hCs_card hs_le
+  obtain ⟨hmax_le, hsp_le⟩ := max_highPeak_and_solveSpace_le (baseFree := baseFree)
+    (fun C hC => (hCs_card C hC).le) hs_le
   obtain ⟨y, he, hlist, hfit_out, hframe⟩ :=
     exec_solveFromTries x hd hs_reg hfree hbf_pos htF_reg htG_reg hqptr hqcnt
       hq_below hq_mem htrieF htrieG hf_eq hg_eq hf_le hg_le (hfit_space.of_le hsp_le) hfit_val
@@ -239,7 +240,8 @@ theorem executesList_program (inst : Instance) {t₁ t₂ w : ℕ}
         (inst.numEntries + lowCount inst.d inst.s +
           inst.queries.length * highCount (t₁ + t₂) inst.s) := by
   obtain ⟨hmax_le, hsp_le⟩ := max_highPeak_and_solveSpace_le
-    (baseFree := 10 + 2 * (inst.d + 1) * inst.numEntries + inst.queries.length) hqueries hs
+    (baseFree := 10 + 2 * (inst.d + 1) * inst.numEntries + inst.queries.length)
+    (fun C hC => (hqueries C hC).le) hs
   have hw : inst.FitsWidth w := ⟨hfit_space.of_le hsp_le, hfit_val⟩
   obtain ⟨n, hex, hn⟩ := computesListInTime_program inst w hw hw.inputFits
   dsimp only at hex hn

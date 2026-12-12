@@ -259,21 +259,21 @@ section
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 
 private theorem indexed_ne_P0 (d : Fin 9) :
-    Encoding.termDigits ⟨d.val, by omega⟩ ≠ Term.P0 := by decide +revert
+    DigitCodes.termDigits ⟨d.val, by omega⟩ ≠ Term.P0 := by decide +revert
 
 /-- Actual indexed stores prepend exactly the reverse of their push-order child list. -/
 theorem StackMemory.indexedChildren {L F : ℕ} {η : OutStr L} {rest : List (List Term)}
     {μ : ℕ → ℕ} (h : StackMemory η F rest μ) (xs : List Term)
     (hi : (outAt η xs.length).IsInner) (ds : List (Fin 9)) :
     StackMemory η F
-      ((ds.map fun d => xs ++ [Encoding.termDigits ⟨d.val, by omega⟩]).reverse ++ rest)
+      ((ds.map fun d => xs ++ [DigitCodes.termDigits ⟨d.val, by omega⟩]).reverse ++ rest)
       (writeIndexedChildren F (xs.length + 1) (prefixCode xs) (usedFrom η 0 xs)
         (starsFrom η 0 xs) (10 ^ xs.length) (10 ^ (xs.length + 1)) rest.length ds μ) := by
   induction ds generalizing rest μ with
   | nil => simpa only [List.map_nil, List.reverse_nil, List.nil_append,
       writeIndexedChildren] using h
   | cons d ds ih =>
-    let lam := Encoding.termDigits (⟨d.val, by omega⟩ : Fin 10)
+    let lam := DigitCodes.termDigits (⟨d.val, by omega⟩ : Fin 10)
     have hp : lam ≠ .P0 := indexed_ne_P0 d
     have hu : usedFrom η 0 (xs ++ [lam]) = usedFrom η 0 xs + 1 := by
       rw [usedFrom_append_one]
@@ -292,8 +292,8 @@ theorem StackMemory.indexedChildren {L F : ℕ} {η : OutStr L} {rest : List (Li
 /-- The fixed reverse digit list is exactly the desired zero-through-eight logical frontier. -/
 theorem reverse_nineChildren (xs : List Term) :
     (((List.ofFn fun i : Fin 9 => (⟨8 - i.val, by omega⟩ : Fin 9)).map
-      fun d => xs ++ [Encoding.termDigits ⟨d.val, by omega⟩]).reverse) =
-      List.ofFn (fun d : Fin 9 => xs ++ [Encoding.termDigits ⟨d.val, by omega⟩]) := by
+      fun d => xs ++ [DigitCodes.termDigits ⟨d.val, by omega⟩]).reverse) =
+      List.ofFn (fun d : Fin 9 => xs ++ [DigitCodes.termDigits ⟨d.val, by omega⟩]) := by
   rfl
 
 /-- The actual P0 descriptor has the exact prefix counters needed by the finite traversal. -/
@@ -304,7 +304,7 @@ theorem StackMemory.p0Child {L F : ℕ} {η : OutStr L} {rest : List (List Term)
       (writeTask F rest.length (xs.length + 1) (prefixCode xs + 9 * 10 ^ xs.length)
         (usedFrom η 0 xs) (if usedFrom η 0 xs = 0 then starsFrom η 0 xs + 1
           else starsFrom η 0 xs) (10 ^ (xs.length + 1)) μ) := by
-  have hd : (Encoding.termDigits.symm Term.P0).val = 9 := by decide
+  have hd : (DigitCodes.termDigits.symm Term.P0).val = 9 := by decide
   have hu : usedFrom η 0 (xs ++ [.P0]) = usedFrom η 0 xs := by simp [usedFrom_append_one]
   have he : starsFrom η 0 (xs ++ [.P0]) =
       if usedFrom η 0 xs = 0 then starsFrom η 0 xs + 1 else starsFrom η 0 xs := by
@@ -319,15 +319,15 @@ theorem StackMemory.privateChild {L F : ℕ} {η : OutStr L} {rest : List (List 
     (hi : ¬(outAt η xs.length).IsInner) :
     StackMemory η F ((xs ++ [(outAt η xs.length).privateTerm]) :: rest)
       (writeTask F rest.length (xs.length + 1)
-        (prefixCode xs + (PrunedQuery.outputDigits.symm (outAt η xs.length)).val *
+        (prefixCode xs + (DigitCodes.outputDigits.symm (outAt η xs.length)).val *
           10 ^ xs.length) (usedFrom η 0 xs) (starsFrom η 0 xs)
         (10 ^ (xs.length + 1)) μ) := by
   have hu : usedFrom η 0 (xs ++ [(outAt η xs.length).privateTerm]) = usedFrom η 0 xs := by
     simp [usedFrom_append_one, hi]
   have he : starsFrom η 0 (xs ++ [(outAt η xs.length).privateTerm]) = starsFrom η 0 xs := by
     simp [starsFrom_append_one, hi]
-  have hc : (Encoding.termDigits.symm (outAt η xs.length).privateTerm).val =
-      (PrunedQuery.outputDigits.symm (outAt η xs.length)).val := rfl
+  have hc : (DigitCodes.termDigits.symm (outAt η xs.length).privateTerm).val =
+      (DigitCodes.outputDigits.symm (outAt η xs.length)).val := rfl
   simpa only [List.length_append, List.length_singleton, prefixCode_append, hc, hu, he] using
     h.push (xs ++ [(outAt η xs.length).privateTerm])
 
@@ -338,15 +338,15 @@ section
 open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 
 private theorem output_digit_nine_iff (z : OutVar) :
-    (PrunedQuery.outputDigits.symm z).val = 9 ↔ z.IsInner := by decide +revert
+    (DigitCodes.outputDigits.symm z).val = 9 ↔ z.IsInner := by decide +revert
 
 /-- Native division and remainder read the existing output-coordinate digit exactly. -/
 theorem query_digit_at {L k : ℕ} (η : OutStr L) (hk : k < L) :
     (PrunedQuery.queryIndex η).val / 10 ^ k % 10 =
-      (PrunedQuery.outputDigits.symm (outAt η k)).val := by
+      (DigitCodes.outputDigits.symm (outAt η k)).val := by
   have hd := finFunctionFinEquiv_symm_apply_val (PrunedQuery.queryIndex η) (⟨k, hk⟩ : Fin L)
   simpa [PrunedQuery.queryIndex, Encoding.leafIndex, privateLeaf, outAt, hk,
-    PrunedQuery.outputDigits] using hd.symm
+    DigitCodes.outputDigits] using hd.symm
 
 /-- Registers that may change while computing and pushing the complete child family. -/
 @[expose] def ExpandLocal (i : Fin registers) : Prop :=
@@ -385,7 +385,7 @@ theorem exec_expand {w L t F : ℕ} (η : OutStr L) (xs : List Term)
   refine WP.exists_execWithin ?_
   unfold expand
   wram_call (exec_expandSetup x ..) [pow_succ] with a ⟨ad, ak, ap, am, af⟩
-  have adigit : a.regs Reg.digit = (PrunedQuery.outputDigits.symm (outAt η xs.length)).val :=
+  have adigit : a.regs Reg.digit = (DigitCodes.outputDigits.symm (outAt η xs.length)).val :=
     ad.trans (query_digit_at η hk)
   have apow : a.regs Reg.childPower = 10 ^ (xs.length + 1) := by simpa only [pow_succ] using ap
   have arest : StackMemory η F rest a.mem := am.symm ▸ hrest
@@ -395,7 +395,7 @@ theorem exec_expand {w L t F : ℕ} (η : OutStr L) (xs : List Term)
     · wram_call (exec_nineChildren a ..) with b ⟨bn, bm, bf⟩
       wram_call (exec_p0Child b ..) with y ⟨yn, ym, yf⟩
       have hch : children η t xs = (xs ++ [.P0]) ::
-          List.ofFn (fun d : Fin 9 => xs ++ [Encoding.termDigits ⟨d.val, by omega⟩]) := by
+          List.ofFn (fun d : Fin 9 => xs ++ [DigitCodes.termDigits ⟨d.val, by omega⟩]) := by
         simp only [children, hi, hsp, ↓reduceIte]
       have hs := arest.indexedChildren xs hi (List.ofFn fun i : Fin 9 => ⟨8 - i.val, by omega⟩)
       rw [reverse_nineChildren] at hs
@@ -419,8 +419,8 @@ theorem exec_expand {w L t F : ℕ} (η : OutStr L) (xs : List Term)
           rw [ym, writeTask_frame _ _ _ _ _ _ _ _ _ (by omega), am],
         fun i h => (yf i (mt Or.inr h)).trans (af i (mt Or.inl h))⟩
   · have hi : ¬(outAt η xs.length).IsInner := mt (output_digit_nine_iff _).mpr h9
-    have hd : (PrunedQuery.outputDigits.symm (outAt η xs.length)).val ≤ 9 :=
-      Nat.le_of_lt_succ (PrunedQuery.outputDigits.symm _).isLt
+    have hd : (DigitCodes.outputDigits.symm (outAt η xs.length)).val ≤ 9 :=
+      Nat.le_of_lt_succ (DigitCodes.outputDigits.symm _).isLt
     wram_call (exec_privateChild a hd ..) with y ⟨yn, ym, yf⟩
     refine ⟨by omega, by simp only [children, hi, ↓reduceIte, List.length_singleton, yn],
       by simpa only [ym, children, ite_eq_right hi, List.singleton_append] using

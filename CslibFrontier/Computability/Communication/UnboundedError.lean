@@ -157,7 +157,7 @@ infimum of the private-coin complexities with error `ε` over all `ε < 1 / 2`
 theorem uppComplexity_eq_iInf :
     uppComplexity R A B = ⨅ (ε : ℝ) (_ : ε < 1 / 2), ecomplexity ε R A B := by
   refine le_antisymm (le_iInf₂ fun ε hε =>
-    ENat.iInf₂_subtype_natCast_mono fun _ _ _ hP => hP.solvesUnbounded hε) ?_
+    le_ecomplexity_iff.mpr fun _ _ _ hP => uppComplexity_le_depth (hP.solvesUnbounded hε)) ?_
   refine le_uppComplexity_iff.mpr fun a b P hP => ?_
   obtain ⟨ε, hε, h⟩ := hP.exists_solves
   exact (iInf₂_le ε hε).trans (ecomplexity_le_depth h)
