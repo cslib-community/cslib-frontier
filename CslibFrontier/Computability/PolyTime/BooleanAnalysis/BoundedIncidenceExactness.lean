@@ -79,7 +79,6 @@ private theorem toJetTable_measurementFold_eq {n' Q r A₀ R J ℓ k' : ℕ} {τ
     {eqs' : List (List (List ℕ))} {sv ss : List (List ℕ)}
     (hcan : ∀ eq ∈ eqs', IsCanonicalEquation eq)
     (hvars : ∀ eq ∈ eqs', ∀ m ∈ eq, ∀ v ∈ m, v < n')
-    (hk_deg : ∀ eq ∈ eqs', ∀ m ∈ eq, m.length ≤ k')
     {data : ReplacementDesignData}
     (hdata : data = buildReplacementDesignData n' (r ^ (2 * Q)) Q r A₀ R
       (withNeutralScopesList (eqs'.map equationVars) n') sv ss)
@@ -188,7 +187,7 @@ private theorem toJetTable_measurementFold_eq {n' Q r A₀ R J ℓ k' : ℕ} {τ
       simp only [evalGroupFactorJet, Bool.and_eq_true, decide_eq_true_eq]
       split_ifs with hcond
       · rw [List.getD_map_range _ [] g.isLt,
-          toJetTable_prodJet_groupEquationsAt hcan hvars hk_deg href t g dDen node indU _,
+          toJetTable_prodJet_groupEquationsAt hcan hvars href t g dDen node indU _,
           funext (getD_applyGroupBits_buildBaseAssignment hVG rep (fun g => by
             rw [List.map_map, List.getD_map_range _ [] g.isLt, Function.comp_apply, hdg_eq g,
               hys g, Option.getD_some, hys_ofFn]) g ug)]
@@ -215,7 +214,6 @@ private theorem toJetTable_subsetPairFold_eq {n' Q r A₀ R q ℓ k' : ℕ} {τ 
     {eqs' : List (List (List ℕ))} {sv ss : List (List ℕ)}
     (hcan : ∀ eq ∈ eqs', IsCanonicalEquation eq)
     (hvars : ∀ eq ∈ eqs', ∀ m ∈ eq, ∀ v ∈ m, v < n')
-    (hk_deg : ∀ eq ∈ eqs', ∀ m ∈ eq, m.length ≤ k')
     {data : ReplacementDesignData}
     (hdata : data = buildReplacementDesignData n' (r ^ (2 * Q)) Q r A₀ R
       (withNeutralScopesList (eqs'.map equationVars) n') sv ss)
@@ -296,7 +294,7 @@ private theorem toJetTable_subsetPairFold_eq {n' Q r A₀ R q ℓ k' : ℕ} {τ 
     unfold subsetPairStepBody
     dsimp only [subCtx, nodeSubsetStepCtx, mobBody]
     rw [CommonCountingAccum.toJetTable_addJet]
-    have hm := toJetTable_measurementFold_eq (J := J) (ℓ := ℓ) hcan hvars hk_deg hdata href t
+    have hm := toJetTable_measurementFold_eq (J := J) (ℓ := ℓ) (k' := k') hcan hvars hdata href t
       item.indE item.indU
     cases item.negSign <;> simp only [Bool.false_eq_true, ↓reduceIte,
       CommonCountingAccum.toJetTable_smulJet, hm, neg_one_smul, sub_eq_add_neg, G, P_eq, node, dDen]
@@ -389,7 +387,7 @@ theorem evalBoundedIncidenceBranch_eq_rootCount {N₀_branch n' : ℕ}
         JetTable.castRingHom ℚ (CommonCountingAccum.toJetTable J ℓ
           (nodeJets[i.val]'(by simpa only [nodeJets, nodes, List.length_map] using i.isLt))) := by
     simp only [nodeJets, nodes, List.getElem_map, List.getElem_range]
-    rw [toJetTable_subsetPairFold_eq hcan hvars (fun _ h _ m => length_mem_le_sysMaxDegree h m)
+    rw [toJetTable_subsetPairFold_eq hcan hvars
       rfl href ⟨i.val, by simpa only [nodes, List.length_map, List.length_range] using i.isLt⟩]
     exact zsmul_taylorOuterVJet_map_mul_inv _ Ω hΩ_ne H_tilde
   clear_value scheds data

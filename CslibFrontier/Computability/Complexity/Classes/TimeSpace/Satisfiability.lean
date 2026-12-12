@@ -941,10 +941,9 @@ public theorem exists_notMem_TISP_of_mem_iff_satisfiable_of_sq_lt {L : Set (CNF 
 `p ^ 2 < p * q + q ^ 2` and `c ≤ p / q`. -/
 private theorem exists_nat_exponents_of_lt_goldenRatio {c : ℝ} (hc : c < Real.goldenRatio) :
     ∃ p q : ℕ, 0 < q ∧ p ^ 2 < p * q + q ^ 2 ∧ c ≤ (p : ℝ) / q := by
-  obtain ⟨p, q, hq, hlo, hhi⟩ :=
-    exists_nat_div_nat_btwn (le_max_left 0 c) (max_lt Real.goldenRatio_pos hc)
+  obtain ⟨p, q, hq, hlo, hhi⟩ := exists_nat_div_nat_btwn Real.goldenRatio_pos hc
   have hq0 : (0 : ℝ) < q := Nat.cast_pos.mpr hq
-  refine ⟨p, q, hq, ?_, (le_max_right 0 c).trans hlo.le⟩
+  refine ⟨p, q, hq, ?_, hlo.le⟩
   -- `x ^ 2 < x + 1` for `0 ≤ x < φ`
   set x : ℝ := p / q with hx
   have hx0 : 0 ≤ x := by positivity
