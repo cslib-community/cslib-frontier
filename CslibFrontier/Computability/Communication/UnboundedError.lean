@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Randomized
+public import Cslib.Foundations.Data.Nat.PolynomialBound
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Probability.PMF.Event
@@ -42,6 +44,7 @@ The sign-rank characterizes the unbounded-error complexity of Boolean functions;
 * `Cslib.Communication.PrivateCoin.SolvesUnbounded`: solving a relation with unbounded error.
 * `Cslib.Communication.PrivateCoin.uppComplexity`,
   `Cslib.Communication.PrivateCoin.uppComplexityFun`: unbounded-error communication complexity.
+* `Cslib.Communication.UPPCC`: the polylogarithmic unbounded-error communication complexity class.
 
 ## Main results
 
@@ -211,6 +214,12 @@ theorem uppComplexityFun_comap_le (f : X → Y → Z) (g : X' → X) (h : Y' →
   simpa using this
 
 end PrivateCoin
+
+/-- The communication complexity class `UPP^{cc}` of families of two-party Boolean functions
+computable with unbounded-error private-coin communication cost polylogarithmic in `n`. -/
+@[expose] def UPPCC : Set (∀ n, BitString n → BitString n → Bool) :=
+  {F | ∃ p : ℕ → ℕ, PolynomiallyBounded p ∧
+    ∀ n, PrivateCoin.uppComplexityFun (F n) ≤ (p (Nat.clog 2 n + 1) : ℕ∞)}
 
 end Cslib.Communication
 

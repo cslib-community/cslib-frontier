@@ -759,6 +759,36 @@ private theorem abs_sum_mul_halfspace_core {X Y : Type*} [Fintype X] [Fintype Y]
   exact ((abs_sum_le_sum_abs _ _).trans (sum_le_sum fun j _ => hlevel j)).trans_eq <| by
     rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_assoc]
 
+/-- **Generic dyadic-prefix Lindsey lemma for halfspaces**: for any finite `X, Y`, matrix
+`M : Matrix X Y ℝ` obeying `|∑_{x∈A, y∈B} M x y| ≤ lam * √(#A * #B)`, and arbitrary real functions
+`u : X → ℝ`, `v : Y → ℝ`,
+`|∑ x y, M x y * 1[0 ≤ u x + v y]| ≤ (Nat.clog 2 |X| + 1) * lam * √(|X| * |Y|)`. -/
+theorem abs_sum_mul_halfspace_le {X Y : Type*} [Fintype X] [Fintype Y]
+    (M : Matrix X Y ℝ) {lam : ℝ}
+    (hM : ∀ A : Finset X, ∀ B : Finset Y,
+      |∑ x ∈ A, ∑ y ∈ B, M x y| ≤ lam * √((A.card : ℝ) * (B.card : ℝ)))
+    (u : X → ℝ) (v : Y → ℝ) :
+    |∑ x : X, ∑ y : Y, M x y * ((decide (0 ≤ u x + v y)).toNat : ℝ)| ≤
+      ((Nat.clog 2 (Fintype.card X) : ℝ) + 1) * lam *
+        √((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) := by
+  rcases isEmpty_or_nonempty X with _ | ⟨⟨x₀⟩⟩
+  · simp
+  rcases isEmpty_or_nonempty Y with _ | ⟨⟨y₀⟩⟩
+  · simp
+  have hlam : 0 ≤ lam := by
+    simpa using (abs_nonneg _).trans (hM {x₀} {y₀})
+  have hcore := abs_sum_mul_halfspace_core M hlam hM u v (Acap := (Fintype.card X : ℝ))
+    (fun _ _ => by exact_mod_cast (card_filter_le _ _).trans_eq (by rw [card_univ]))
+    (Nat.cast_nonneg _)
+  have hfull :
+      |∑ x : X, ∑ y ∈ univ.filter (fun y : Y => ∀ x : X, 0 ≤ u x + v y), M x y| ≤
+        lam * √((Fintype.card X : ℝ) * (Fintype.card Y : ℝ)) := by
+    refine (hM univ _).trans (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt ?_) hlam)
+    rw [card_univ]
+    exact mul_le_mul_of_nonneg_left
+      (by exact_mod_cast (card_filter_le _ _).trans_eq (by rw [card_univ])) (Nat.cast_nonneg _)
+  linarith
+
 /-- **Dyadic-prefix Lindsey bound for a two-party comparison gate on `IP₂(m)`**:
 for every `m : ℕ` and arbitrary `u, v : BitString m → ℝ`,
 `|∑ x y, signVal (x ⬝ᵥ y) * 1[0 ≤ u x + v y]| ≤ (m / √2) * 2 ^ m * √(2 ^ m) + 2 ^ m`. -/
