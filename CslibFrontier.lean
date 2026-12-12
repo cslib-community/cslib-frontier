@@ -3728,6 +3728,7 @@ public import CslibFrontier.Algorithms.Lean.Matroid.Greedy
 public import CslibFrontier.Computability.Complexity.FineGrained.Diameter
 public import CslibFrontier.Probability.MarkovChain.RotationMap
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Amplification
+public import CslibFrontier.Computability.Circuit.Boolean.CopyChain
 public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.FiniteVariable
 public import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 public import CslibFrontier.Foundations.Computability.RecursiveInStreamUniversal
@@ -7289,6 +7290,7 @@ public import CslibFrontier.Algorithms.Lean.TSP.PerfectMatching
 public import CslibFrontier.Computability.PCP.Approximation.FGLSS
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.Clique
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Syntax
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.LastOccurrence
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
 public import CslibFrontier.Foundations.Quantum.Separability.TilesUPB
@@ -8388,6 +8390,7 @@ public import CslibFrontier.Computability.Complexity.Classes.MIPStar.Defs
 public import CslibFrontier.Computability.Complexity.Classes.P.Finite
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Execution
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Layout
+public import CslibFrontier.Foundations.Data.List.LastOccurrence
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.Resources
 public import CslibFrontier.Computability.PCP.ParallelRepetition.Factorization
 public import CslibFrontier.Crypto.Computational.RSAAttacks
