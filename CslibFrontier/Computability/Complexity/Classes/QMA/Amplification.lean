@@ -98,23 +98,23 @@ namespace QMAAmplify
 `j` (qubits `n + (j + 1) W, …`). -/
 def moveInCodes (n p W k : ℕ) : List GateCode :=
   (List.range k).flatMap fun j => (List.range p).map fun i =>
-    (false, i + n + (j + 1) * W, [i + p * j + n])
+    ⟨false, i + n + (j + 1) * W, [i + p * j + n]⟩
 
 /-- CNOT gates clearing the witness blocks, after `moveInCodes`. -/
 def moveOutCodes (n p W k : ℕ) : List GateCode :=
   (List.range k).flatMap fun j => (List.range p).map fun i =>
-    (false, i + p * j + n, [i + n + (j + 1) * W])
+    ⟨false, i + p * j + n, [i + n + (j + 1) * W]⟩
 
 /-- The gates of `moveInCodes`. -/
 theorem mem_moveInCodes {n p W k : ℕ} {g : GateCode} :
     g ∈ moveInCodes n p W k ↔
-      ∃ j < k, ∃ i < p, g = (false, i + n + (j + 1) * W, [i + p * j + n]) := by
+      ∃ j < k, ∃ i < p, g = ⟨false, i + n + (j + 1) * W, [i + p * j + n]⟩ := by
   simp only [moveInCodes, List.mem_flatMap, List.mem_range, List.mem_map, eq_comm (a := g)]
 
 /-- The gates of `moveOutCodes`. -/
 theorem mem_moveOutCodes {n p W k : ℕ} {g : GateCode} :
     g ∈ moveOutCodes n p W k ↔
-      ∃ j < k, ∃ i < p, g = (false, i + p * j + n, [i + n + (j + 1) * W]) := by
+      ∃ j < k, ∃ i < p, g = ⟨false, i + p * j + n, [i + n + (j + 1) * W]⟩ := by
   simp only [moveOutCodes, List.mem_flatMap, List.mem_range, List.mem_map, eq_comm (a := g)]
 
 /-- Qubit `i` of block `j < k` of width `p` lies in the first `k p` qubits. -/
@@ -132,7 +132,7 @@ private theorem le_add_mul {W i j : ℕ} : W ≤ i + (j + 1) * W := by
 /-- The gates of `moveInCodes` have distinct targets. -/
 theorem nodup_moveInCodes {n p W k : ℕ} (hW : n + p ≤ W) :
     ((moveInCodes n p W k).map target).Nodup := by
-  simp only [moveInCodes, List.map_flatMap, List.map_map, Function.comp_def, target_mk]
+  simp only [moveInCodes, List.map_flatMap, List.map_map, Function.comp_def]
   refine List.nodup_flatMap.mpr ⟨fun j _ => (List.nodup_range).map fun i i' h => by
     simpa using h, ?_⟩
   refine (List.nodup_range).pairwise_of_forall_ne fun j _ j' _ hjj' => ?_
@@ -145,7 +145,7 @@ theorem nodup_moveInCodes {n p W k : ℕ} (hW : n + p ≤ W) :
 /-- The gates of `moveOutCodes` have distinct targets. -/
 theorem nodup_moveOutCodes {n p W k : ℕ} :
     ((moveOutCodes n p W k).map target).Nodup := by
-  simp only [moveOutCodes, List.map_flatMap, List.map_map, Function.comp_def, target_mk]
+  simp only [moveOutCodes, List.map_flatMap, List.map_map, Function.comp_def]
   refine List.nodup_flatMap.mpr ⟨fun j _ => (List.nodup_range).map fun i i' h => by
     simpa using h, ?_⟩
   refine (List.nodup_range).pairwise_of_forall_ne fun j _ j' _ hjj' => ?_
@@ -218,7 +218,7 @@ theorem classicalRun_moveCodes (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * 
     exact hc q' h
   -- the two lists of CNOT gates
   have hinRead : ∀ g ∈ moveInCodes n p W (2 * R), ∀ g' ∈ moveInCodes n p W (2 * R),
-      g.2.1 ∉ g'.2.2 := by
+      g.target ∉ g'.controls := by
     intro g hg g' hg'
     obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveInCodes.mp hg
     obtain ⟨j', hj', i', hi', rfl⟩ := mem_moveInCodes.mp hg'
@@ -227,7 +227,7 @@ theorem classicalRun_moveCodes (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * 
     simp only [List.mem_cons, List.not_mem_nil, or_false]
     omega
   have houtRead : ∀ g ∈ moveOutCodes n p W (2 * R), ∀ g' ∈ moveOutCodes n p W (2 * R),
-      g.2.1 ∉ g'.2.2 := by
+      g.target ∉ g'.controls := by
     intro g hg g' hg'
     obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveOutCodes.mp hg
     obtain ⟨j', hj', i', hi', rfl⟩ := mem_moveOutCodes.mp hg'
@@ -238,14 +238,13 @@ theorem classicalRun_moveCodes (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * 
   have hIn {j i : ℕ} (hj : j < 2 * R) (hi : i < p) :
       readBit (classicalRun (moveInCodes n p W (2 * R)) (glue (blockEmb n (witBlock_le hW)) Z X))
         (i + n + (j + 1) * W) = Z (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) := by
-    have hg : ((false, i + n + (j + 1) * W, [i + p * j + n]) : GateCode) ∈
+    have hg : (⟨false, i + n + (j + 1) * W, [i + p * j + n]⟩ : GateCode) ∈
         moveInCodes n p W (2 * R) := mem_moveInCodes.mpr ⟨j, hj, i, hi, rfl⟩
     have := readBit_classicalRun_of_mem (fun g hg => by
         obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveInCodes.mp hg
         exact hslotN hj hi) (nodup_moveInCodes (by omega)) hinRead
         (glue (blockEmb n (witBlock_le hW)) Z X) hg
-    simp only [GateCode.target_mk, GateCode.controls_mk, List.all_cons, List.all_nil,
-      Bool.and_true] at this
+    simp only [List.all_cons, List.all_nil, Bool.and_true] at this
     have hle := le_add_mul (W := W) (i := i + n) (j := j)
     rw [this, hGwit hj hi, hGoff fun q h => ?_, hX _ (by omega), Bool.false_xor]
     have := q.isLt
@@ -279,14 +278,13 @@ theorem classicalRun_moveCodes (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * 
     rw [this, glue_apply_emb]
   by_cases hB : ∃ j < 2 * R, ∃ i < p, i + p * j + n = c
   · obtain ⟨j, hj, i, hi, rfl⟩ := hB
-    have hg : ((false, i + p * j + n, [i + n + (j + 1) * W]) : GateCode) ∈
+    have hg : (⟨false, i + p * j + n, [i + n + (j + 1) * W]⟩ : GateCode) ∈
         moveOutCodes n p W (2 * R) := mem_moveOutCodes.mpr ⟨j, hj, i, hi, rfl⟩
     have := readBit_classicalRun_of_mem (fun g hg => by
         obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveOutCodes.mp hg
         exact lt_width_of_lt (R := R) (hwitW hj hi)) nodup_moveOutCodes houtRead
         (classicalRun (moveInCodes n p W (2 * R)) (glue (blockEmb n (witBlock_le hW)) Z X)) hg
-    simp only [GateCode.target_mk, GateCode.controls_mk, List.all_cons, List.all_nil,
-      Bool.and_true] at this
+    simp only [List.all_cons, List.all_nil, Bool.and_true] at this
     have hw := hwitW hj hi
     rw [this, hIn hj hi, hIn' (fun j' hj' i' hi' h => by
         have := le_add_mul (W := W) (i := i' + n) (j := j')
@@ -338,7 +336,7 @@ theorem classicalRun_prep (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * R * p
       (by omega) (by omega) (by simpa only [Nat.add_assoc] using h)
     omega
   · have := le_add_mul (W := W) (i := (i' : ℕ) + n) (j := j')
-    simp only [controls_mk, List.mem_cons, List.not_mem_nil, or_false]
+    simp only [List.mem_cons, List.not_mem_nil, or_false]
     omega
 
 /-- The state after the classical preparation: the witness on the witness qubits of the copies. -/
