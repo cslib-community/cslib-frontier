@@ -46,7 +46,7 @@ Each Fermat operation is first expressed as a pure `BitVec` formula (`fermatAddW
 `fermatNegWord`, `fermatSubWord`, `fermatMulPow2Word`) on arbitrary `(m + 1)`-bit words. Proving
 wire synthesis once at the `BitVec` level lets both the composable `Synthesis` theorems (for
 `canonicalFermatWord`-encoded inputs) and the standalone `ComputesOn` circuit theorems share the
-same circuit construction without duplicating gate plumbing.
+same synthesis proof without duplicating gate plumbing.
 -/
 
 public section
@@ -578,7 +578,8 @@ theorem exists_b2Circuit_fermatSub_on_canonical (m : ℕ) :
   rfl
 
 /-- Non-uniform existential `B₂` circuit-size bound (via `Synthesis`) for computing
-`fermatMulPow2Bits m t` on canonical `[0, 2 ^ m]` inputs (`m ≥ 1`) in ≤ `14 * m + 17` gates. -/
+`fermatMulPow2Bits m t` on canonical `[0, 2 ^ m]` inputs (`m ≥ 1`) in at most
+`14 * m + 17` gates. -/
 theorem exists_b2Circuit_fermatMulPow2_on_canonical {m : ℕ} (hm : 1 ≤ m) (t : ℕ) :
     ∃ c : Circuit (fullSignature 2 Bool) (m + 1) (m + 1),
       c.ComputesOn B2Interp

@@ -72,15 +72,15 @@ open Cslib.Circuits Cslib.Circuits.Boolean
 
 /-! ### 1. Recursive gate recurrence and base-case 3-limb Fermat folding -/
 
-/-- Explicit `B₂` butterfly gate budget per FFT coordinate (`40 * (m + 1)`). -/
+/-- Per-coordinate `B₂` butterfly gate budget (`40 * (m + 1)`). -/
 @[expose] def fermatButterflyGateBudget (m : ℕ) : ℕ :=
   40 * (m + 1)
 
-/-- Explicit `B₂` gate recurrence `ssFermatGates N` for self-similar recursive Schönhage–Strassen
-multiplication in `ZMod (2 ^ (2 ^ N) + 1)`. Base cases `N < 4` use `Karatsuba.gates (2 ^ N + 1)`
-plus linear Fermat folding; recursive stages `N ≥ 4` combine length-`2 ^ ((N + 1) / 2)` negacyclic
-Fermat FFTs, Kronecker-packed `mod 2 ^ (k + 2)` Karatsuba convolution, and multiplier-free Garner
-CRT reconstruction. -/
+/-- Recursive `B₂` gate-budget recurrence `ssFermatGates N` for self-similar recursive
+Schönhage–Strassen multiplication in `ZMod (2 ^ (2 ^ N) + 1)`. Base cases `N < 4` use
+`Karatsuba.gates (2 ^ N + 1)` plus linear Fermat folding; recursive stages `N ≥ 4` combine
+length-`2 ^ ((N + 1) / 2)` negacyclic Fermat FFTs, Kronecker-packed `mod 2 ^ (k + 2)` Karatsuba
+convolution, and multiplier-free Garner CRT reconstruction. -/
 @[expose] def ssFermatGates : ℕ → ℕ
   | 0 => Karatsuba.gates 2 + 62
   | 1 => Karatsuba.gates 3 + 89
