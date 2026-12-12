@@ -512,6 +512,7 @@ theorem card_eval_eq_andreev_le_of_depth_le_two_size {b m : ℕ} (hm : 0 < m)
     (fun σ => isDepthTwoOverWeights_eval_embedUpdate_const c hd o
       (andreevLiveVar_injective b m σ))
     (by
+      have : Nonempty (Fin m) := Fin.pos_iff_nonempty.mp hm
       simpa only [Fintype.card_fin, univ_image_andreevLiveVar_eq_blockLiveSet] using
         sum_circuitUnforcedConstCount_blockLiveSet_le c o _
           (andreevBlockVar_joint_injective b m))
@@ -584,6 +585,7 @@ theorem card_eval_eq_andreev_le_of_depth_le_two_wireCount {b m : ℕ} (hm : 0 < 
     (fun σ => isDepthTwoOverWeights_eval_embedUpdate c hd o
       (andreevLiveVar_injective b m σ))
     (by
+      have : Nonempty (Fin m) := Fin.pos_iff_nonempty.mp hm
       simpa only [Fintype.card_fin, univ_image_andreevLiveVar_eq_blockLiveSet] using
         sum_circuitUnforcedAtMostOneCount_blockLiveSet_le c o _
           (andreevBlockVar_joint_injective b m))

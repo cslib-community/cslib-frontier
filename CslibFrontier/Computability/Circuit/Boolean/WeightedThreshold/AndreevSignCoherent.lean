@@ -199,13 +199,18 @@ noncomputable def andreevCubeSplitCount (c : Circuit signature (2 ^ b + b * m) 1
     (andreevCubePoint b m x fun j => q j)
 
 /-- The splitting bound `D₀ = max 0 (2 ^ b - b - 1 - log₂ (G + 1)) / (b + log₂ (G + 1))` of
-Lemma 14, for `G` bottom gates. -/
-noncomputable def andreevCubeSplitBound (b G : ℕ) : ℝ :=
-  max 0 ((2 : ℝ) ^ b - b - 1 - Real.logb 2 (G + 1)) / (b + Real.logb 2 (G + 1))
+Lemma 14, for `G` bottom gates (defined explicitly as `0` at `b = 0` so the denominator
+`b + log₂ (G + 1)` is always at least `1` in the `else` branch). -/
+@[expose] noncomputable def andreevCubeSplitBound (b G : ℕ) : ℝ :=
+  if b = 0 then 0
+  else max 0 ((2 : ℝ) ^ b - b - 1 - Real.logb 2 (G + 1)) / (b + Real.logb 2 (G + 1))
 
-theorem andreevCubeSplitBound_nonneg (b G : ℕ) : 0 ≤ andreevCubeSplitBound b G :=
-  div_nonneg (le_max_left _ _) (add_nonneg (Nat.cast_nonneg _)
-    (Real.logb_nonneg one_lt_two (by have : (0 : ℝ) ≤ G := Nat.cast_nonneg G; linarith)))
+theorem andreevCubeSplitBound_nonneg (b G : ℕ) : 0 ≤ andreevCubeSplitBound b G := by
+  unfold andreevCubeSplitBound
+  split_ifs
+  · exact le_rfl
+  · exact div_nonneg (le_max_left _ _) (add_nonneg (Nat.cast_nonneg _)
+      (Real.logb_nonneg one_lt_two (by have : (0 : ℝ) ≤ G := Nat.cast_nonneg G; linarith)))
 
 /-- `D₀` is antitone in the number of gates. -/
 theorem andreevCubeSplitBound_anti (b : ℕ) {G G' : ℕ} (h : G ≤ G') :
@@ -217,12 +222,9 @@ theorem andreevCubeSplitBound_anti (b : ℕ) {G G' : ℕ} (h : G ≤ G') :
     Real.logb_nonneg one_lt_two (by have : (0 : ℝ) ≤ G := Nat.cast_nonneg G; linarith)
   have hlog0' : 0 ≤ Real.logb 2 (G' + 1) := hlog0.trans hlog
   unfold andreevCubeSplitBound
-  rcases le_or_gt ((2 : ℝ) ^ b - b - 1 - Real.logb 2 (G' + 1)) 0 with hn | hn
-  · rw [max_eq_left hn, zero_div]
-    exact div_nonneg (le_max_left _ _) (by positivity)
-  · rcases Nat.eq_zero_or_pos b with rfl | hb
-    · simp at hn; linarith
-    have hb1 : (1 : ℝ) ≤ b := Nat.one_le_cast.mpr hb
+  split_ifs with hb
+  · exact le_rfl
+  · have hb1 : (1 : ℝ) ≤ b := Nat.one_le_cast.mpr (Nat.pos_of_ne_zero hb)
     exact div_le_div₀ (le_max_left _ _) (max_le_max le_rfl (by linarith)) (by linarith)
       (by linarith)
 
@@ -352,12 +354,12 @@ private theorem two_pow_mul_andreevCubeSplitBound_le_walk
     Real.logb_nonneg one_lt_two (by have : (0 : ℝ) ≤ G := Nat.cast_nonneg G; linarith)
   have hmain := two_pow_mul_sub_le_mul_sum_walkSplitCount σ μ c hd hcomp q
   unfold andreevCubeSplitBound
-  rcases le_or_gt ((2 : ℝ) ^ b - b - 1 - Real.logb 2 (G + 1)) 0 with hn | hn
-  · rwa [max_eq_left hn, zero_div, mul_zero]
-  · rcases Nat.eq_zero_or_pos b with rfl | h0
-    · simp at hn; linarith
-    have hb : (1 : ℝ) ≤ b := Nat.one_le_cast.mpr h0
-    rwa [max_eq_right hn.le, ← mul_div_assoc, div_le_iff₀ (by linarith), mul_comm _ (_ + _)]
+  split_ifs with hb0
+  · rwa [mul_zero]
+  · have hb : (1 : ℝ) ≤ b := Nat.one_le_cast.mpr (Nat.pos_of_ne_zero hb0)
+    rcases le_or_gt ((2 : ℝ) ^ b - b - 1 - Real.logb 2 (G + 1)) 0 with hn | hn
+    · rwa [max_eq_left hn, zero_div, mul_zero]
+    · rwa [max_eq_right hn.le, ← mul_div_assoc, div_le_iff₀ (by linarith), mul_comm _ (_ + _)]
 
 /-- **Lemma 14** (Reitwiessner, Lemma 14): for a circuit of depth at most two computing
 `andreev b m` with `G` bottom gates and every cube `q`, the number of splitting bottom gates
@@ -673,8 +675,10 @@ private theorem min_le_of_mul_andreevCubeSplitBound_le {G : ℕ} {r : ℝ}
     calc Real.logb 2 ((G : ℝ) + 1) ≤ Real.logb 2 ((2 : ℝ) ^ (2 * b)) :=
           Real.logb_le_logb_of_le one_lt_two (by linarith) hGN
       _ = 2 * b := by exact_mod_cast Real.logb_two_pow (2 * b)
-  have hD : ((2 : ℝ) ^ b - 3 * b - 1) / (3 * b) ≤ andreevCubeSplitBound b G :=
-    div_le_div₀ (le_max_left _ _)
+  have hD : ((2 : ℝ) ^ b - 3 * b - 1) / (3 * b) ≤ andreevCubeSplitBound b G := by
+    have hb0 : b ≠ 0 := by omega
+    simp only [andreevCubeSplitBound, hb0, ↓reduceIte]
+    exact div_le_div₀ (le_max_left _ _)
       ((show (2 : ℝ) ^ b - 3 * b - 1 ≤ (2 : ℝ) ^ b - b - 1 - Real.logb 2 (G + 1) by
         linarith).trans (le_max_right _ _)) (by linarith) (by linarith)
   have hstep := (mul_le_mul_of_nonneg_left hD (Nat.cast_nonneg m)).trans hmain
