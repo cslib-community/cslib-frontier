@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Mechanism.Revenue
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.Tactic.Linarith
@@ -49,6 +50,8 @@ integrals over the product prior `Measure.pi μ` in which coordinate `i` is over
 
 ## Main results
 
+* `SingleParameter.HasValueDensity.h_pos`: a nonzero distribution with a density on `[0, h]` has
+  `0 < h`.
 * `SingleParameter.IsTruthfulOn.payment_eq`, `SingleParameter.isTruthfulOn_of_payment_eq`: on an
   interval `[0, h]`, the one-dimensional incentive constraints `SingleParameter.IsTruthfulOn` hold
   if and only if `X` is monotone and `P(v) = P(0) + v X(v) − ∫₀ᵛ X` (monotonicity is
@@ -135,6 +138,17 @@ theorem isTruthfulOn_of_payment_eq {X P : ℝ → ℝ} {h : ℝ} (hX : MonotoneO
     linarith [hP a ha, hP b hb]
 
 /-! ### Bayes–Nash equilibrium -/
+
+/-- A nonzero valuation measure with a density on `[0, h]` has strictly positive upper support
+`h`. -/
+theorem HasValueDensity.h_pos {μ : Measure ℝ} [NeZero μ] {f : ℝ → NNReal} {h : ℝ}
+    (hμ : HasValueDensity μ f h) : 0 < h := by
+  by_contra hle
+  exact NeZero.ne μ (Measure.measure_univ_eq_zero.1 <| by
+    rw [hμ.eq_withDensity, withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ]
+    exact setLIntegral_measure_zero (Icc 0 h) (fun x => (f x : ENNReal))
+      (measure_mono_null (fun x hx => le_antisymm (hx.2.trans (not_lt.1 hle)) hx.1)
+        (measure_singleton 0)))
 
 namespace Mechanism
 
@@ -238,12 +252,6 @@ theorem isBayesNash_iff :
 
 /-! ### Revenue -/
 
-omit [Fintype ι] in
-private theorem update_comp (β : ι → ℝ → ℝ) (v : ι → ℝ) (i : ι) (z : ℝ) :
-    Function.update (fun j => β j (v j)) i (β i z) =
-      fun j => β j (Function.update v i z j) :=
-  funext fun j => (Function.apply_update β v i z j).symm
-
 variable [∀ i, IsProbabilityMeasure (μ i)] {f : ι → ℝ → NNReal}
 
 /-- **Truthful bidding is a Bayes–Nash equilibrium of every DSIC mechanism**: under any product of
@@ -257,8 +265,7 @@ theorem IsDSIC.isBayesNash_id (hM : M.IsDSIC) (hμ : ∀ i, ∀ᵐ v ∂μ i, 0 
     (hp : ∀ i z, 0 ≤ z →
       Integrable (fun w => M.payment (Function.update w i z) i) (Measure.pi μ)) :
     M.IsBayesNash μ h (fun _ v => v) := by
-  have hae : ∀ᵐ w ∂Measure.pi μ, 0 ≤ w :=
-    ae_all_iff.mpr fun j => (Measure.quasiMeasurePreserving_eval μ j).ae (hμ j)
+  have hae : ∀ᵐ w ∂Measure.pi μ, 0 ≤ w := ae_pi_forall_eval μ hμ
   intro i v hv
   refine ⟨hv.1, fun z hz => ?_⟩
   simp only [interimAllocation, interimPayment]
@@ -276,16 +283,13 @@ theorem integral_payment_eq_integral_interimPayment (M : Mechanism ι) (β : ι 
     ∫ v, M.payment (fun j => β j (v j)) i ∂Measure.pi μ =
       ∫ z, M.interimPayment μ β i (β i z) ∂μ i := by
   rw [← integral_integral_update_swap μ hp i]
-  refine integral_congr_ae (Filter.Eventually.of_forall fun z => ?_)
-  simp only [interimPayment, update_comp]
+  simp only [interimPayment, Function.fun_apply_update]
 
 private theorem integrable_interimPayment (M : Mechanism ι) (β : ι → ℝ → ℝ) (i : ι)
     (hp : Integrable (fun v => M.payment (fun j => β j (v j)) i) (Measure.pi μ)) :
     Integrable (fun z => M.interimPayment μ β i (β i z)) (μ i) := by
-  have hΦ := measurePreserving_update μ i
-  have := (hΦ.integrable_comp_of_integrable hp).integral_prod_right
-  refine this.congr (Filter.Eventually.of_forall fun z => ?_)
-  simp only [Function.comp_apply, interimPayment, update_comp]
+  simpa only [Function.comp_apply, interimPayment, Function.fun_apply_update] using
+    ((measurePreserving_update μ i).integrable_comp_of_integrable hp).integral_prod_right
 
 private theorem integrable_virtualValue_mul_comp (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
     (hM : M.IsBayesNash μ h β) (i : ι)
@@ -312,9 +316,7 @@ theorem IsBayesNash.integral_payment_eq_integral_interimAllocation
     ∫ v, M.payment (fun j => β j (v j)) i ∂Measure.pi μ =
       M.interimPayment μ β i (β i 0) +
         ∫ z, virtualValue (μ i) (f i) z * M.interimAllocation μ β i (β i z) ∂μ i := by
-  have hh : 0 ≤ h i := by
-    obtain ⟨v, hv⟩ := ((hμ i).ae_mem).exists
-    exact hv.1.trans hv.2
+  have hh : 0 ≤ h i := (hμ i).h_pos.le
   set g := fun z => M.interimAllocation μ β i (β i (projIcc 0 (h i) hh z)) with hgdef
   have hg : Monotone g := monotone_comp_projIcc hh (hM.monotoneOn i)
   have hgB : ∀ z ∈ Icc 0 (h i), |g z| ≤ B := by
@@ -360,10 +362,8 @@ theorem IsBayesNash.integral_payment_eq (hμ : ∀ i, HasValueDensity (μ i) (f 
           ∂Measure.pi μ := by
   rw [hM.integral_payment_eq_integral_interimAllocation hμ i hp hB,
     ← integral_integral_update_swap μ (integrable_virtualValue_mul_comp hμ hM i hx hB) i]
-  congr 1
-  refine integral_congr_ae (Filter.Eventually.of_forall fun z => ?_)
-  simp only [Function.update_self, update_comp, interimAllocation]
-  rw [integral_const_mul]
+  simp only [Function.update_self, Function.fun_apply_update, interimAllocation,
+    integral_const_mul]
 
 /-- **Expected revenue in a Bayes–Nash equilibrium** ([Myerson1981]; compare
 [Roughgarden2013CS364A], Lecture 5, eq. (6), for DSIC mechanisms): the expected revenue is the total

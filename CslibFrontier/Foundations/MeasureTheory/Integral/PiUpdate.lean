@@ -50,11 +50,28 @@ Lindeberg's replacement method.
 * `MeasureTheory.integral_pi_piecewise_insert_sub`: one step of the hybrid argument.
 * `MeasureTheory.abs_integral_pi_sub_le_sum`: the hybrid argument, bounding
   `|∫ F ∂Measure.pi ν - ∫ F ∂Measure.pi μ|` by a sum of one-coordinate bounds.
+* `MeasureTheory.ae_pi_forall_eval`, `MeasureTheory.measurable_update_const`: lift
+  coordinate-wise almost-everywhere properties to `Measure.pi`, and measurability of
+  `w ↦ Function.update w i z`.
 -/
 
 public section
 
 namespace MeasureTheory
+
+/-- Lift a coordinate-wise almost-everywhere property to a finite product of `SigmaFinite`
+measures. -/
+theorem ae_pi_forall_eval {ι : Type*} [Fintype ι] {X : ι → Type*}
+    [∀ i, MeasurableSpace (X i)] (μ : ∀ i, Measure (X i)) [∀ i, SigmaFinite (μ i)]
+    {P : ∀ i, X i → Prop} (hP : ∀ i, ∀ᵐ x ∂μ i, P i x) :
+    ∀ᵐ v ∂Measure.pi μ, ∀ i, P i (v i) :=
+  ae_all_iff.mpr fun i => (Measure.quasiMeasurePreserving_eval μ i).ae (hP i)
+
+/-- Updating a fixed coordinate `i` to a constant value `z` is measurable. -/
+theorem measurable_update_const {ι : Type*} [DecidableEq ι] {X : ι → Type*}
+    [∀ i, MeasurableSpace (X i)] (i : ι) (z : X i) :
+    Measurable fun w : ∀ j, X j => Function.update w i z :=
+  measurable_update'.comp (measurable_id.prodMk measurable_const)
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι] {X : ι → Type*} [∀ i, MeasurableSpace (X i)]
   (μ : ∀ i, Measure (X i)) [∀ i, IsProbabilityMeasure (μ i)]
