@@ -362,7 +362,7 @@ theorem SpectralPoint.apply_le_of_borderCoveredBy (F : SpectralPoint K I)
     refine h1.trans (one_le_mul_of_one_le_of_one_le ?_ ((F.one_le hy).trans (hM k)))
     exact Real.one_le_rpow (by exact_mod_cast Fintype.card_pos) (F.unitExponent_nonneg π)
   · refine le_of_forall_pow_le_poly_mul_pow (C := ((D : ℝ) + 1) ^ Fintype.card I)
-      (Fintype.card κ + Fintype.card I) hB fun N => ?_
+      (Fintype.card κ + Fintype.card I) fun N => ?_
     refine (pow_le_few F π t ht h hM N).trans (mul_le_mul_of_nonneg_right ?_ (by positivity))
     have h2 : ((N * D : ℕ) : ℝ) + 1 ≤ ((D : ℝ) + 1) * ((N : ℝ) + 1) := by cast_nlinarith
     calc _ ≤ ((N : ℝ) + 1) ^ Fintype.card κ *

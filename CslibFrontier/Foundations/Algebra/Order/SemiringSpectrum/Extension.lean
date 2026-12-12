@@ -322,7 +322,7 @@ theorem exists_extension {S T : Type*} [CommSemiring S] [CommSemiring T] [Partia
     fun g hm => by
       simpa only [map_add, map_one, add_lt_add_iff_right, RingHom.comp_apply] using
         hg (g.comp i) (hgap g hm)
-  have hxy : f (x + 1) ≤ f (y + 1) := le_of_forall_pow_le_mul_pow (C := C) fun r => by
+  have hxy : f (x + 1) ≤ f (y + 1) := le_of_forall_pow_le_mul_pow (C := (C : ℝ≥0)) fun r => by
     simpa using h ((x + 1) ^ r) (C * (y + 1) ^ r) (by simpa using hC r)
   exact hf.not_ge (by simpa using hxy)
 
