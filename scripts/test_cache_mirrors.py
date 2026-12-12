@@ -511,6 +511,67 @@ class MirrorTests(MirrorFixture):
                                      ["0000000000000002.art"])
                     self.assertFalse(any(old_base in req for req in self.requests))
 
+    def test_pull_request_base_chain_precedes_a_branch_cut_off_by_a_shallow_fetch(self):
+        # #13693. `main` is O - F - six commits - N - U1 - U2 - T with O and N published, the
+        # branch is one commit on F, and HEAD merges it into T as a pull request build does. A
+        # clone of depth 5 holds O on the branch's side and N on the base's side, but not the
+        # commits that connect them, and it has no remote to deepen from.
+        self.git("checkout", "-qb", "main")
+        clock = iter(range(1_700_001_000, 1_700_002_000, 10))
+
+        def commit(name):
+            (self.root / "step.txt").write_text(name)
+            self.git("add", "step.txt")
+            self.git("commit", "-qm", name, timestamp=next(clock))
+            return self.git("rev-parse", "HEAD")
+
+        old = commit("O")
+        commit("F")
+        self.git("checkout", "-qb", "feature")
+        (self.root / "feat.txt").write_text("feature\n")
+        self.git("add", "feat.txt")
+        self.git("commit", "-qm", "feature", timestamp=next(clock))
+        self.git("checkout", "-q", "main")
+        for index in range(6):
+            commit(f"M{index}")
+        new = commit("N")
+        commit("U1")
+        commit("U2")
+        commit("T")
+        self.git("checkout", "-qb", "pr-merge")
+        self.git("merge", "-q", "--no-ff", "-m", "merge feature", "feature", timestamp=next(clock))
+        temporary = tempfile.TemporaryDirectory(prefix="cache shallow ")
+        self.addCleanup(temporary.cleanup)
+        clone = Path(temporary.name) / "clone"
+        self.git("clone", "-q", "--no-local", "--depth=5", "--branch", "pr-merge",
+                 str(self.root), str(clone))
+        run_git(clone, self.env, "remote", "remove", "origin")
+        self.assertEqual(run_git(clone, self.env, "rev-list", "--count", "HEAD"), "9")
+        self.revision_mappings = {
+            old: b'"2026-03-17"\n["0000000000000001","0000000000000001.ltar"]\n',
+            new: b'"2026-03-17"\n["0000000000000002","0000000000000002.ltar"]\n',
+        }
+        # O is the base that a stale event would record: it is in the clone through the branch's
+        # parent, and it must not come before the base parent's chain. Without the setting, as
+        # for a pull request into a branch that does not publish, the order is unchanged.
+        for base_first, restored in (("true", new), ("", old), ("false", old)):
+            with self.subTest(base_first=base_first):
+                self.requests.clear()
+                env = {**self.env, "COMPLEXITYLIB_CACHE_URLS": self.base + "/by-rev",
+                       "COMPLEXITYLIB_CACHE_BASE_FIRST": base_first}
+                result = subprocess.run(
+                    [sys.executable, "-B", str(REPO / "scripts/cache/restore.py"),
+                     "--checkout", str(clone)],
+                    cwd=clone, env=env, capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"Remote cache: {restored}", result.stdout)
+                self.assertEqual(any(old in request for request in self.requests),
+                                 restored == old)
+        self.assertEqual(restore.base_revisions(clone)[3], new)
+        self.assertEqual(restore.base_revisions(self.root, limit=0), [])
+        self.git("checkout", "-q", "main")
+        self.assertEqual(restore.base_revisions(self.root), [])
+
     def pin_mathlib(self, revision, message, timestamp):
         manifest = {"version": "1.1.0", "packages": [
             {"name": "cslib", "rev": "c" * 40}, {"name": "mathlib", "rev": revision}]}

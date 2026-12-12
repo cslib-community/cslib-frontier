@@ -19,17 +19,8 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.PPT
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible
-import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -205,7 +196,7 @@ abbrev wordPayloadDecoder : Decoder encWordPayload := payloadDecoderOf Decoder.b
 /-- A word-level extracted forger receives `(n, pkParam)` and queries the word payload channel
 `((), encPayloadOf encM payload)` for bit-string signatures, returning a `Token`. -/
 abbrev WordExtractedForgerOf (Message : Type) :=
-  ℕ → List Bool → WordOracleComp Unit (Token Message (List Bool) (List Bool))
+  ℕ → List Bool → FunctionOracleComp Unit (Token Message (List Bool) (List Bool))
 
 /-- Restrict a word-level extracted forger at verification key `spk` and auxiliary parameter `ck`
 encoded via `encWordPair (spk, ck)`. -/
@@ -232,7 +223,7 @@ def targetForgerWordOf {Message : Type} {encM : Message ↪ List Bool} (D : Deco
     (sigBound : ℕ → ℕ → ℕ)
     (target : ℕ → List Bool → Message → List Bool → List Bool)
     (A : WordExtractedForgerOf Message)
-    (n : ℕ) (keys : List Bool × List Bool) : WordOracleComp Unit (List Bool × List Bool) := do
+    (n : ℕ) (keys : List Bool × List Bool) : FunctionOracleComp Unit (List Bool × List Bool) := do
   let (spk, ck) := keys
   let tok ← OracleComp.interpret
     (OracleComp.sumHandler
@@ -281,7 +272,7 @@ private theorem eval_signingOracle_take_eq_targetForger_runLog_of
     (sigBound : ℕ → ℕ)
     (hbound : ∀ msg sig, sig ∈ (ProbComp.eval (sign sk msg)).support →
       sig.length ≤ sigBound msg.length)
-    (prog : WordOracleComp Unit α) (queried : List (List Bool))
+    (prog : FunctionOracleComp Unit α) (queried : List (List Bool))
     (log : List (Target × List Bool))
     (hlog : (log.map (fun e => tag e.1)).reverse = queried) :
     ProbComp.eval ((OracleComp.interpret
@@ -327,7 +318,7 @@ private theorem eval_signingOracle_take_eq_targetForger_runLog_of
 def targetForgerWord (sigBound : ℕ → ℕ → ℕ)
     (target : ℕ → List Bool → List Bool → List Bool → List Bool)
     (A : WordExtractedForgerOf (List Bool))
-    (n : ℕ) (keys : List Bool × List Bool) : WordOracleComp Unit (List Bool × List Bool) :=
+    (n : ℕ) (keys : List Bool × List Bool) : FunctionOracleComp Unit (List Bool × List Bool) :=
   targetForgerWordOf Decoder.bits sigBound target A n keys
 
 /-- `targetForgerWord` is uniform strict oracle PPT on `(n, (spk, ck))` whenever `A`, `sigBound`,
@@ -565,7 +556,7 @@ private theorem computableInPolyTime_wordPayloadTarget
   realize_ppt [wordPayloadTarget]
 
 private theorem isOraclePPT_sampleList_bind
-    {B : ℕ → List Bool × List Bool → WordOracleComp Unit (List Bool × List Bool)}
+    {B : ℕ → List Bool × List Bool → FunctionOracleComp Unit (List Bool × List Bool)}
     (hB : IsOraclePPTOn encPublicInput encWordPair (fun p => B p.1 p.2)) :
     IsOraclePPT (encProd encBits encBits) (fun n pk => do
       let ck ← ProbOracleComp.sample (BitString.sampleList n)
@@ -573,7 +564,7 @@ private theorem isOraclePPT_sampleList_bind
   realize_ppt
 
 private theorem eval_eufCmaGame_sampleList_bind_eq (S : WordSignatureScheme)
-    (B : ℕ → List Bool × List Bool → WordOracleComp Unit (List Bool × List Bool)) (n : ℕ) :
+    (B : ℕ → List Bool × List Bool → FunctionOracleComp Unit (List Bool × List Bool)) (n : ℕ) :
     ProbComp.eval (S.eufCmaGame (fun m pk => do
         let ck ← ProbOracleComp.sample (BitString.sampleList m)
         B m (pk, ck)) n) =
@@ -603,7 +594,9 @@ theorem isOraclePPT_sampledTargetForger {sigBound : ℕ → ℕ → ℕ}
   isOraclePPT_sampleList_bind
     (isOraclePPTOn_targetForgerWord hsigBound (computableInPolyTime_wordPayloadTarget hH) hA)
 
-private theorem eval_eufCmaGame_sampledTargetForger_eq (S : WordSignatureScheme)
+/-- Disintegrate `S.eufCmaGame (sampledTargetForger sigBound H A) n` over the commitment key `ck`
+sampled from `BitString.sampleList n`. -/
+theorem eval_eufCmaGame_sampledTargetForger_eq (S : WordSignatureScheme)
     (sigBound : ℕ → ℕ → ℕ) (H : List Bool → List Bool → List Bool)
     (A : WordExtractedForgerOf (List Bool)) (n : ℕ) :
     ProbComp.eval (S.eufCmaGame (sampledTargetForger sigBound H A) n) =
@@ -634,7 +627,9 @@ theorem isPPT_targetCollisionFinder (S : WordSignatureScheme)
     Decoder.bits hA
   realize_ppt [targetCollisionFinder]
 
-private theorem bindingExperiment_le_collision (S : WordSignatureScheme)
+/-- Pointwise reduction from `bindingExperiment` at key `ck` to a hash collision produced by
+`targetCollisionFinder`. -/
+theorem bindingExperiment_le_collision (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool)
     (A : WordExtractedForgerOf (List Bool)) (n : ℕ) (ck : List Bool) :
     (ProbComp.eval (bindingExperiment (S.toScheme n) (wordPayloadTarget H n ck)
@@ -944,7 +939,7 @@ def pairScheme (S : WordSignatureScheme) (tag : List Bool → ℕ → List Bool)
 
 /-- A word-level extracted VOLE-ACT adversary querying encoded `Request`s for encoded `Option Sig`
 replies and outputting a context `ctx : List Bool`. -/
-abbrev WordExtractedAdversary := ℕ → List Bool → WordOracleComp Unit (List Bool)
+abbrev WordExtractedAdversary := ℕ → List Bool → FunctionOracleComp Unit (List Bool)
 
 /-- Interpret a word-level conservation adversary as a typed `ExtractedAdversary` at `(n, ck)`
 by processing every word query as the `Request` returned by the total decoder `wordRequestDecoder`,
@@ -1202,7 +1197,7 @@ def noteForgerHandlerWordOf (sigBound : ℕ → ℕ → ℕ)
       List Bool)
     (n : ℕ) (keys : List Bool) (req : Unit × List Bool)
     (accepted : List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))) :
-    WordOracleComp Unit
+    FunctionOracleComp Unit
       (List Bool ×
         List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))) :=
   let decReq := wordRequestDecoder.decode req.2
@@ -1264,11 +1259,11 @@ theorem mem_support_noteForgerHandlerWordOf_length_le {sigBound : ℕ → ℕ �
 def noteForgerRunOf
     (handler : ℕ → List Bool → Unit × List Bool →
       List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) →
-      WordOracleComp Unit
+      FunctionOracleComp Unit
         (List Bool ×
           List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))))
     (A : WordExtractedAdversary) (n : ℕ) (keys : List Bool) :
-    WordOracleComp Unit
+    FunctionOracleComp Unit
       (List Bool ×
         List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))) :=
   (OracleComp.interpret
@@ -1282,7 +1277,7 @@ def noteForgerRunOf
 def noteForgerWordOf
     (handler : ℕ → List Bool → Unit × List Bool →
       List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) →
-      WordOracleComp Unit
+      FunctionOracleComp Unit
         (List Bool ×
           List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))))
     (A : WordExtractedAdversary) :
@@ -1296,7 +1291,7 @@ def noteForgerWordOf
 private theorem isOraclePPTOn_noteForgerRunOf
     {handler : ℕ → List Bool → Unit × List Bool →
       List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) →
-      WordOracleComp Unit
+      FunctionOracleComp Unit
         (List Bool ×
           List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)))}
     (hhandler : IsOraclePPTOn encRequestCall encRequestReply
@@ -1338,7 +1333,7 @@ oracle PPT with linear request-log growth per call. -/
 theorem isOraclePPTOn_noteForgerWordOf
     {handler : ℕ → List Bool → Unit × List Bool →
       List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) →
-      WordOracleComp Unit
+      FunctionOracleComp Unit
         (List Bool ×
           List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)))}
     (hhandler : IsOraclePPTOn encRequestCall encRequestReply
@@ -1364,7 +1359,7 @@ def noteForgerHandlerWord (sigBound : ℕ → ℕ → ℕ)
     (n : ℕ) (keys : List Bool)
     (req : Unit × List Bool)
     (accepted : List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))) :
-    WordOracleComp Unit
+    FunctionOracleComp Unit
       (List Bool ×
         List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))) :=
   noteForgerHandlerWordOf sigBound

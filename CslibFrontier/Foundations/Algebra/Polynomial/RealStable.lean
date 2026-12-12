@@ -28,16 +28,16 @@ import Mathlib.Topology.Algebra.Polynomial
 /-!
 # Real-Stable Multivariate Polynomials and Bivariate Logarithmic Derivatives
 
-Defines `MvPolynomial.IsRealStable` and provides the shared univariate upper half-plane core:
-bounded-degree polynomial Hurwitz's theorem along an arbitrary nontrivial filter, real splitting
-from upper half-plane zero-freeness, univariate Gauss–Lucas, coordinate-slice stability via
-`mvLine`, preservation of `MvPolynomial.IsRealStable` under `1 + c ∂_k`, and bivariate
-logarithmic-derivative monotonicity along positive rays.
+Defines `Cslib.ForMathlib.MvPolynomial.IsRealStable` and provides the shared univariate upper
+half-plane core: bounded-degree polynomial Hurwitz's theorem along an arbitrary nontrivial filter,
+real splitting from upper half-plane zero-freeness, univariate Gauss–Lucas, coordinate-slice
+stability via `mvLine`, preservation of `Cslib.ForMathlib.MvPolynomial.IsRealStable` under
+`1 + c ∂_k`, and bivariate logarithmic-derivative monotonicity along positive rays.
 
 ## Main definitions
 
-* `MvPolynomial.IsRealStable`: real stability of a real multivariate polynomial (either `0` or
-  zero-free on the product of open upper half-planes `{z : ℂ | 0 < z.im}`).
+* `Cslib.ForMathlib.MvPolynomial.IsRealStable`: real stability of a real multivariate polynomial
+  (either `0` or zero-free on the product of open upper half-planes `{z : ℂ | 0 < z.im}`).
 * `Cslib.RealStable.mvLine`: univariate specialization of `MvPolynomial` along one coordinate.
 
 ## Main results
@@ -49,26 +49,27 @@ logarithmic-derivative monotonicity along positive rays.
 * `Cslib.RealStable.gaussLucas_upperHalf`: univariate Gauss–Lucas lemma on `ℋ`.
 * `Cslib.RealStable.mvLine_upperHalf_ne_zero`: nonzero coordinate slice of a real-stable polynomial
   is zero-free on `ℋ`.
-* `Cslib.RealStable.isRealStable_add_mul_pderiv`: `1 + c ∂_k` preserves `MvPolynomial.IsRealStable`
-  for every `c : ℝ`.
+* `Cslib.RealStable.isRealStable_add_mul_pderiv`: `1 + c ∂_k` preserves
+  `Cslib.ForMathlib.MvPolynomial.IsRealStable` for every `c : ℝ`.
 * `Cslib.RealStable.biv_logDeriv_im_nonpos`, `Cslib.RealStable.biv_logDeriv_antitone`:
   logarithmic-derivative imaginary-part and ray-monotonicity bounds.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
 /-- A real multivariate polynomial `p` is *real-stable* if either `p = 0` or `p` has no zeros with
 all coordinates in the open upper half-plane `{z : ℂ | 0 < z.im}`. -/
 @[expose] def IsRealStable {σ : Type*} (p : MvPolynomial σ ℝ) : Prop :=
   p = 0 ∨ ∀ z : σ → ℂ, (∀ i, 0 < (z i).im) → MvPolynomial.aeval z p ≠ 0
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
 namespace Cslib.RealStable
 
 open Finset Filter Metric Topology Polynomial MvPolynomial Complex
+open Cslib.ForMathlib.MvPolynomial (IsRealStable)
 open scoped BigOperators
 
 section HurwitzAndRealRooted
@@ -337,7 +338,7 @@ private theorem tendsto_coeff_mvLine {α σ : Type*} [DecidableEq σ] {l : Filte
   · exact tendsto_const_nhds
 
 private theorem mvLineC_upperHalf_ne_zero {σ : Type*} [DecidableEq σ] {p : MvPolynomial σ ℝ}
-    (hp : p.IsRealStable) (k : σ) (u : σ → ℂ) (hu : ∀ i, 0 ≤ (u i).im)
+    (hp : IsRealStable p) (k : σ) (u : σ → ℂ) (hu : ∀ i, 0 ≤ (u i).im)
     (hpu : mvLine (MvPolynomial.map (algebraMap ℝ ℂ) p) k u ≠ 0) :
     ∀ w : ℂ, 0 < w.im → (mvLine (MvPolynomial.map (algebraMap ℝ ℂ) p) k u).eval w ≠ 0 := by
   rcases hp with rfl | hp_uh
@@ -371,15 +372,16 @@ private theorem mvLineC_upperHalf_ne_zero {σ : Type*} [DecidableEq σ] {p : MvP
 /-- Univariate specialization along `k` of a real-stable polynomial is nonzero on `ℋ`
 whenever it is not identically zero. -/
 theorem mvLine_upperHalf_ne_zero {σ : Type*} [DecidableEq σ] {p : MvPolynomial σ ℝ}
-    (hp : p.IsRealStable) (k : σ) (u : σ → ℝ) (hpu : mvLine p k u ≠ 0) :
+    (hp : IsRealStable p) (k : σ) (u : σ → ℝ) (hpu : mvLine p k u ≠ 0) :
     ∀ z : ℂ, 0 < z.im → ((mvLine p k u).map (algebraMap ℝ ℂ)).eval z ≠ 0 := by
   have hPne : (mvLine p k u).map (algebraMap ℝ ℂ) ≠ 0 := Polynomial.map_ne_zero hpu
   rw [map_mvLine] at hPne ⊢
   exact mvLineC_upperHalf_ne_zero hp k _ (fun _ => by simp) hPne
 
-/-- The differential operator `1 + c ∂_k` preserves `MvPolynomial.IsRealStable` for all `c : ℝ`. -/
-theorem isRealStable_add_mul_pderiv {σ : Type*} {p : MvPolynomial σ ℝ} (hp : p.IsRealStable)
-    (k : σ) (c : ℝ) : (p + MvPolynomial.C c * MvPolynomial.pderiv k p).IsRealStable := by
+/-- The differential operator `1 + c ∂_k` preserves `Cslib.ForMathlib.MvPolynomial.IsRealStable`
+for all `c : ℝ`. -/
+theorem isRealStable_add_mul_pderiv {σ : Type*} {p : MvPolynomial σ ℝ} (hp : IsRealStable p)
+    (k : σ) (c : ℝ) : IsRealStable (p + MvPolynomial.C c * MvPolynomial.pderiv k p) := by
   classical
   rcases hp with rfl | hp_uh
   · left
@@ -422,7 +424,7 @@ theorem isRealStable_add_mul_pderiv {σ : Type*} {p : MvPolynomial σ ℝ} (hp :
 /-- For a real-stable polynomial `p` and distinct coordinates `k ≠ j`, the logarithmic derivative
 `∂_k p / p` along a nonzero slice in coordinate `j` has nonpositive imaginary part on `ℋ`. -/
 theorem biv_logDeriv_im_nonpos {σ : Type*} [DecidableEq σ] {p : MvPolynomial σ ℝ}
-    (hp : p.IsRealStable) {k j : σ} (hkj : k ≠ j) (u : σ → ℝ) (hq0 : mvLine p j u ≠ 0) :
+    (hp : IsRealStable p) {k j : σ} (hkj : k ≠ j) (u : σ → ℝ) (hq0 : mvLine p j u ≠ 0) :
     ∀ z : ℂ, 0 < z.im →
       (((mvLine (MvPolynomial.pderiv k p) j u).map (algebraMap ℝ ℂ)).eval z /
         ((mvLine p j u).map (algebraMap ℝ ℂ)).eval z).im ≤ 0 := by
@@ -462,7 +464,7 @@ theorem biv_logDeriv_im_nonpos {σ : Type*} [DecidableEq σ] {p : MvPolynomial �
 
 /-- Bivariate logarithmic-derivative monotonicity along a coordinate ray. -/
 theorem biv_logDeriv_antitone {σ : Type*} [DecidableEq σ] {p : MvPolynomial σ ℝ}
-    (hp : p.IsRealStable) {k j : σ} (hkj : k ≠ j) (u : σ → ℝ)
+    (hp : IsRealStable p) {k j : σ} (hkj : k ≠ j) (u : σ → ℝ)
     (hpos : ∀ t : ℝ, 0 ≤ t → 0 < MvPolynomial.eval (Function.update u j t) p) :
     AntitoneOn (fun t : ℝ =>
       MvPolynomial.eval (Function.update u j t) (MvPolynomial.pderiv k p) /

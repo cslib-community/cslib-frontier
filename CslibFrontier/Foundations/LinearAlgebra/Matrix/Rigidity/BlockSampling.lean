@@ -1024,7 +1024,8 @@ private theorem expected_product_upper_bound {ι : Type*} [DecidableEq ι]
           Matrix.rank_outer_le_one (fun i : X Z Wset => rowVec e i.val)
             (fun j : Y Z Wset => colVec e j.val)
     have hrank_le : Msub.rank ≤ Large.card + Z.card :=
-      hMsub_eq ▸ (Matrix.rank_add_le _ _).trans (Nat.add_le_add (hrank_sum Large) (hrank_sum Z))
+      hMsub_eq ▸ (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
+        (Nat.add_le_add (hrank_sum Large) (hrank_sum Z))
     have hHad := hH.card_mul_le_rank_submatrix
       (f := (Subtype.val : X Z Wset → Fin N)) (g := (Subtype.val : Y Z Wset → Fin N))
       Subtype.val_injective Subtype.val_injective

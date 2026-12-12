@@ -72,6 +72,13 @@ example : leafDensityRatio 3 2 * 2 < denseUnits2.length ∧
 theorem leafDensityRatio_three_four : leafDensityRatio 3 4 = 525315 :=
   ratio_three_of_div (by unfold leafSearchDivisor; rw [(SparseCountingScale.numGroups_eq_iff
     (s := 1) (by decide)).mpr (by decide)]; decide)
+
+-- The width-3 density bound has degree 2. At `N = 4` the value is the one-group constant.
+example :
+    leafDensityRatio 3 4 = 525315 ∧
+    leafDensityRatio 3 4 ≤
+      (2 * (∑ j ∈ Finset.range 3, countingThresholdBase 3 1 ^ j) + 1) * (Nat.clog 2 4) ^ 2 :=
+  ⟨leafDensityRatio_three_four, leafDensityRatio_three_le (by decide)⟩
 private def nonDense1 : CNF ℕ := [[(0, true), (2, false)]]
 private def nonDense2 : CNF ℕ := [[(0, true), (2, false)], [(0, false), (2, false)]]
 

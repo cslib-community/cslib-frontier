@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Protoc
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Inductive
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 public import CslibFrontier.Languages.Probabilistic.BitString
 
 /-!
@@ -36,7 +35,7 @@ query handler `challenger` for Experiments 0 and 1 ([BonehShoup2023], §21.9, pp
 * **(f)** `PartnerFunction` receives security parameter `n`.
 * **(g)** Log-then-classify order: `.deliver` logs before `idl.partner` runs.
 * **(h)** Explicit `error` outcome (`none : Option (List Bool)`, distinct from every key).
-* **(i)** Word-oracle adversaries (`IsOraclePPT`) and `ℝ≥0` advantage (`Game.advantage`).
+* **(i)** Function-oracle adversaries (`IsOraclePPT`) and `ℝ≥0` advantage (`Game.advantage`).
 * **(j)** No correctness clause (`abortProtocol` is statically secure).
 * **(k)** Fresh finishing replies match Experiment 0 (checked for one query in
   `eval_challenger_deliver_fresh_reply`; whole-game fresh test unproved).
@@ -48,9 +47,18 @@ shows agreement with requiring a key except after `error` (game equivalence unpr
 
 ## Main definitions and results
 
-* `LogEntry`, `encLog`, `Classification`, `PartnerFunction`, `Challenger`, `Instance.compatible`,
+* `LogEntry`, `encLog`, `Classification`, `PartnerFunction`, `Challenger`, `Instance.Compatible`,
   `Idealization`, `DeliverReply`, `Op`, `effectiveKey`, `challenger`.
 * `encDeliverReply_some` and `challenger_*` query equations.
+
+## Implementation notes
+
+Experiments 0 and 1 share a single `challenger` transition function indexed by
+`ideal : Option Idealization` (`none` for Experiment 0, `some idl` for Experiment 1). Keeping
+`challenger` unexposed encourages clients to rewrite exclusively through the `challenger_*`
+equation lemmas rather than unfolding pattern matches on `Op`. `Instance.Compatible` is a
+`Prop`-valued structure with named fields and an explicit `Instance.compatible_iff` bridge for
+decidability and `simp`.
 
 ## References
 
@@ -143,15 +151,27 @@ structure Instance where
 
 /-- Finished instances `I`, `J` are compatible when each names the other as partner and they
 have opposite roles ([BonehShoup2023], §21.9, p. 888). -/
-@[expose]
-def Instance.compatible (I J : Instance) : Prop :=
-  I.phase = .finished ∧ J.phase = .finished ∧ I.partner = J.user ∧ J.partner = I.user ∧
-    I.role ≠ J.role
+structure Instance.Compatible (I J : Instance) : Prop where
+  /-- The first instance has finished. -/
+  left_finished : I.phase = .finished
+  /-- The second instance has finished. -/
+  right_finished : J.phase = .finished
+  /-- The first instance names the second instance's user as partner. -/
+  partner_left : I.partner = J.user
+  /-- The second instance names the first instance's user as partner. -/
+  partner_right : J.partner = I.user
+  /-- The two instances have opposite roles. -/
+  role_ne : I.role ≠ J.role
 
-instance (I J : Instance) : Decidable (I.compatible J) :=
-  inferInstanceAs (Decidable
-    (I.phase = .finished ∧ J.phase = .finished ∧ I.partner = J.user ∧ J.partner = I.user ∧
-      I.role ≠ J.role))
+/-- Compatibility unfolds to the conjunction of its five named fields. -/
+theorem Instance.compatible_iff (I J : Instance) :
+    I.Compatible J ↔ I.phase = .finished ∧ J.phase = .finished ∧
+      I.partner = J.user ∧ J.partner = I.user ∧ I.role ≠ J.role :=
+  ⟨fun ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, h2, h3, h4, h5⟩,
+    fun ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, h2, h3, h4, h5⟩⟩
+
+instance (I J : Instance) : Decidable (I.Compatible J) :=
+  decidable_of_iff _ (Instance.compatible_iff I J).symm
 
 /-- Mutable state of the AKE challenger ([BonehShoup2023], §21.9, pp. 886–888). -/
 structure Challenger where
@@ -243,7 +263,7 @@ noncomputable def effectiveKey (P : Protocol) (n : ℕ) (c : Classification) (ex
   | .connected peer =>
     match s.instances[peer]? with
     | some J =>
-      if I.compatible J ∧ J.classification = some .fresh ∧ s.hasConnection peer = false then
+      if I.Compatible J ∧ J.classification = some .fresh ∧ s.hasConnection peer = false then
         pure J.effectiveKey
       else pure none
     | none => pure none
@@ -314,9 +334,12 @@ theorem encDeliverReply_some (message : List Bool) (phase : Phase) (partner key 
       encDeliverReply ⟨message, phase, partner, none⟩ ++ true :: key := by
   simp [encDeliverReply_apply, encProd_apply]
 
+section ChallengerEquations
+
+variable (P : Protocol) (n : ℕ) (ideal : Option Idealization)
+
 /-- Query equation for `.registerHonest`. -/
-theorem challenger_registerHonest (P : Protocol) (n : ℕ) (ideal : Option Idealization)
-    (user : List Bool) (s : Challenger) :
+theorem challenger_registerHonest (user : List Bool) (s : Challenger) :
     challenger P n ideal (.registerHonest, user) s =
       (if s.isRegistered user ∨ P.TooLong n user then pure ([], s)
       else do
@@ -325,8 +348,7 @@ theorem challenger_registerHonest (P : Protocol) (n : ℕ) (ideal : Option Ideal
   rfl
 
 /-- Query equation for `.registerCorrupt`. -/
-theorem challenger_registerCorrupt (P : Protocol) (n : ℕ) (ideal : Option Idealization)
-    (req : List Bool) (s : Challenger) :
+theorem challenger_registerCorrupt (req : List Bool) (s : Challenger) :
     challenger P n ideal (.registerCorrupt, req) s =
       (if s.isHonest (undelimit req) ∨ P.TooLong n (undelimit req) ∨
         P.TooLong n (dropDelimited req) then
@@ -338,8 +360,7 @@ theorem challenger_registerCorrupt (P : Protocol) (n : ℕ) (ideal : Option Idea
   rfl
 
 /-- Query equation for `.init`. -/
-theorem challenger_init (P : Protocol) (n : ℕ) (ideal : Option Idealization)
-    (role : Role) (user : List Bool) (s : Challenger) :
+theorem challenger_init (role : Role) (user : List Bool) (s : Challenger) :
     challenger P n ideal (.init role, user) s = (match s.findHonest user with
       | none => pure ([], s)
       | some u =>
@@ -349,8 +370,7 @@ theorem challenger_init (P : Protocol) (n : ℕ) (ideal : Option Idealization)
   rfl
 
 /-- Query equation for `.deliverTTP`. -/
-theorem challenger_deliverTTP (P : Protocol) (n : ℕ) (ideal : Option Idealization)
-    (msg : List Bool) (s : Challenger) :
+theorem challenger_deliverTTP (msg : List Bool) (s : Challenger) :
     challenger P n ideal (.deliverTTP, msg) s = (if P.TooLong n msg then pure ([], s)
       else do
         let out ← P.ttpStep ⟨n, s.ttp, [], msg⟩
@@ -359,28 +379,26 @@ theorem challenger_deliverTTP (P : Protocol) (n : ℕ) (ideal : Option Idealizat
   rfl
 
 /-- Query equation for `.deliver` targeting a non-existent instance index. -/
-theorem challenger_deliver_of_getElem?_eq_none (P : Protocol) (n : ℕ) (ideal : Option Idealization)
-    (req : List Bool) (s : Challenger) (h : s.instances[(undelimit req).length]? = none) :
+theorem challenger_deliver_of_getElem?_eq_none (req : List Bool) (s : Challenger)
+    (h : s.instances[(undelimit req).length]? = none) :
     challenger P n ideal (.deliver, req) s = pure ([], s) := by
   simp only [challenger, h]
 
 /-- Query equation for `.deliver` targeting a non-running instance. -/
-theorem challenger_deliver_of_not_running (P : Protocol) (n : ℕ) (ideal : Option Idealization)
-    (req : List Bool) (s : Challenger) (inst : Instance)
+theorem challenger_deliver_of_not_running (req : List Bool) (s : Challenger) (inst : Instance)
     (h : s.instances[(undelimit req).length]? = some inst) (hphase : inst.phase ≠ .running) :
     challenger P n ideal (.deliver, req) s = pure ([], s) := by
-  simp only [challenger, h, ne_eq, hphase, not_false_eq_true, true_or, ↓reduceIte]
+  simp [challenger, h, hphase]
 
 /-- Query equation for `.deliver` with a message longer than `P.sizeBound n`. -/
-theorem challenger_deliver_of_tooLong (P : Protocol) (n : ℕ) (ideal : Option Idealization)
-    (req : List Bool) (s : Challenger) (hlong : P.TooLong n (dropDelimited req)) :
+theorem challenger_deliver_of_tooLong (req : List Bool) (s : Challenger)
+    (hlong : P.TooLong n (dropDelimited req)) :
     challenger P n ideal (.deliver, req) s = pure ([], s) := by
   cases h : s.instances[(undelimit req).length]? <;> simp [challenger, h, hlong]
 
 /-- Query equation for `.deliver` of a message of at most `P.sizeBound n` bits to a running
 instance. -/
-theorem challenger_deliver_of_running (P : Protocol) (n : ℕ) (ideal : Option Idealization)
-    (req : List Bool) (s : Challenger) (inst : Instance)
+theorem challenger_deliver_of_running (req : List Bool) (s : Challenger) (inst : Instance)
     (h : s.instances[(undelimit req).length]? = some inst) (hphase : inst.phase = .running)
     (hlen : ¬ P.TooLong n (dropDelimited req)) :
     challenger P n ideal (.deliver, req) s = (do
@@ -403,6 +421,11 @@ theorem challenger_deliver_of_running (P : Protocol) (n : ℕ) (ideal : Option I
             { s' with instances := s'.instances.set i finInst })
       else
         pure (encDeliverReply ⟨out.message, out.phase, [], none⟩, s')) := by
-  simp only [challenger, h, ne_eq, hphase, not_true_eq_false, hlen, or_self, ↓reduceIte]; rfl
+  have hcond : ¬ (inst.phase ≠ .running ∨ P.TooLong n (dropDelimited req)) := by
+    simp [hphase, hlen]
+  simp only [challenger, h, hcond, ↓reduceIte]
+  rfl
+
+end ChallengerEquations
 
 end Cslib.Crypto.AKE

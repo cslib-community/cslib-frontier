@@ -8,9 +8,8 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Probabilistic.Sampling.F4
-import CslibFrontier.Crypto.Protocols.VOLE.CircuitPrivacy
-import CslibFrontier.Crypto.Protocols.VOLE.CircuitSound
-import CslibFrontier.Crypto.Protocols.VOLE.NativePPT
+import CslibFrontier.Crypto.Protocols.VOLE.Circuit
+import CslibFrontier.Crypto.Protocols.VOLE.Native
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PPT

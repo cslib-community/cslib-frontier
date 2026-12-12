@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PropertyTesting.DenseGraph.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Triangle.Removal
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
@@ -187,12 +186,13 @@ theorem acceptProb_triangleTrial (m : ℕ) (G : SimpleGraph (Fin (m + 1))) [Deci
   push_cast
   field_simp
 
-/-- The tester with `k` trials accepts a graph on `n` vertices with `t` triangles with
+/-- The tester with `k` trials accepts a graph on `n ≥ 1` vertices with `t` triangles with
 probability `(1 - 6 t / n³) ^ k`. -/
-theorem acceptProb_triangleTester (n k : ℕ) (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] :
+theorem acceptProb_triangleTester {n : ℕ} (hn : 0 < n) (k : ℕ) (G : SimpleGraph (Fin n))
+    [DecidableRel G.Adj] :
     acceptProb (triangleTester n k) G = (1 - 6 * #(G.cliqueFinset 3) / (n : ℝ) ^ 3) ^ k := by
   cases n with
-  | zero => simp [triangleTester]
+  | zero => exact absurd hn (lt_irrefl 0)
   | succ m => simp [triangleTester, acceptProb_repeatAll, acceptProb_triangleTrial]
 
 /-! ### Soundness via the removal lemma -/

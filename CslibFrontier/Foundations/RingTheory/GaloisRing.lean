@@ -135,7 +135,7 @@ noncomputable def residue : GaloisRing p n f →+* AdjoinRoot (f.map (Int.castRi
 theorem residue_mk (P : (ZMod (p ^ n))[X]) :
     residue p n f (AdjoinRoot.mk _ P) =
       AdjoinRoot.mk _ (P.map (ZMod.castHom (dvd_pow_self p (NeZero.ne n)) (ZMod p))) :=
-  AdjoinRoot.map_mk _ _ _ P
+  Cslib.ForMathlib.AdjoinRoot.map_mk _ _ _ P
 
 @[simp]
 theorem residue_root : residue p n f (AdjoinRoot.root _) = AdjoinRoot.root _ :=

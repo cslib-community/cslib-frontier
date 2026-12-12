@@ -10,6 +10,7 @@ module
 
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Data.Nat.InverseAckermann
+import CslibFrontier.Foundations.Data.Nat.Log2
 import CslibFrontier.Foundations.Data.Nat.LogStar
 import CslibFrontier.Foundations.Data.Nat.ProgressionFreeAddress
 import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
@@ -230,5 +231,10 @@ example : ¬ QuasipolynomiallyBounded fun n => 2 ^ n := by
   have hle := (Nat.pow_le_pow_iff_right one_lt_two).1 (hN (N + 2) (by omega))
   have hsq := (Nat.le_nthRoot_iff two_ne_zero).1 hle
   nlinarith
+
+-- `Nat.log2_le_two_mul_log2_add_one` holds at the `k = 0` boundary as well as positive `k`.
+example : Nat.log2 0 ≤ 2 * Nat.log2 0 + 1 ∧ Nat.log2 30 ≤ 2 * Nat.log2 6 + 1 :=
+  ⟨Nat.log2_le_two_mul_log2_add_one (by decide : 0 ≤ 0 ^ 2),
+    Nat.log2_le_two_mul_log2_add_one (by decide : 30 ≤ 6 ^ 2)⟩
 
 end CslibFrontierTests.Foundations.Data.Nat.Quasipolynomial

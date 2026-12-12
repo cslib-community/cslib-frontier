@@ -7,14 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.View
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.RandomOracle
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Programming
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Commitment
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Extraction
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 
 /-!
@@ -547,7 +542,7 @@ private theorem accepting (S : Matrix (Fin 8) (Fin 1) ℤ)
   · have hc : (Int.cast ∘ lyubashevskyChallenge (fun _ : Fin 1 => false) :
         Fin 1 → ZMod 17) = 0 := by funext i; rfl
     simp [hc]
-  · constructor
+  · refine ⟨by decide, ?_, ?_⟩
     · rw [public_response S hS, mem_intBox]
       intro i
       split_ifs

@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Foundations.GroupTheory.SL2F4Gowers
 import CslibFrontier.Foundations.RepresentationTheory.GroupL2Convolution
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Rat.Defs
@@ -115,7 +116,7 @@ example :
     have h := congrFun heq (d3R1 * d3SR0)
     rw [hfh, hhf] at h
     norm_num at h
-  exact ⟨hne, hfh, hhf, congrFun (groupConv_assoc d3F d3H d3K) 1,
+  exact ⟨hne, hfh, hhf, congrFun (MatrixFourier.groupConv_assoc d3F d3H d3K) 1,
     congrFun (convStar_groupConv d3F d3H) (d3SR0 * d3R1),
     convInner_groupConv_left d3F d3H d3K, convInner_groupConv_right d3F d3H d3K,
     convInner_conj_symm d3F d3H, convInner_mulLeft d3R1 d3F d3H, convInner_mulRight d3SR0 d3F d3H,
@@ -125,7 +126,7 @@ example :
 example :
     groupConv (Pi.single d3R1 (1 : ℚ)) (Pi.single d3SR0 (1 : ℚ)) (d3R1 * d3SR0) = 1 ∧
     groupConv (Pi.single d3R1 (1 : ℚ)) (Pi.single d3SR0 (1 : ℚ)) (d3SR0 * d3R1) = 0 := by
-  rw [groupConv_single_mul]
+  rw [MatrixFourier.groupConv_single_mul_single, one_mul]
   decide
 
 /-! ### 2. Concrete `UnitaryFourierSystem` on `DihedralGroup 1 ≅ C₂` over `ℚ` -/

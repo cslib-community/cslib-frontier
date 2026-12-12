@@ -48,17 +48,9 @@ These are finite coding, set and potential identities, not native run claims.
 namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.PrunedQuery
 
 open Cslib.Algorithms.MatrixMultiplication.Schonhage Finset
+open Cslib.Algorithms.MatrixMultiplication.Schonhage.DigitCodes
 
 /-! ### Numerical query codes -/
-
-/-- Output digits follow their private terms in the existing encoder's numbering. -/
-def outputDigits : Fin 10 ≃ OutVar where
-  toFun t := match Encoding.termAt t with
-    | .P i j => .z i j
-    | .P0 => .z0
-  invFun z := Encoding.termDigits.symm z.privateTerm
-  left_inv := by decide
-  right_inv := by decide
 
 /-- The least-significant-first flat code of an output string. -/
 def queryIndex {L : ℕ} (w : OutStr L) : Fin (10 ^ L) :=
@@ -137,7 +129,7 @@ theorem queryIndex_div {L : ℕ} (w : OutStr (L + 1)) :
 
 /-- A term contributes to the inner digit or to its own outer digit. -/
 theorem contributes_iff_digit (t : Fin 10) (z : OutVar) :
-    (Encoding.termDigits t).Contributes z ↔
+    (termDigits t).Contributes z ↔
       (outputDigits.symm z).val = 9 ∨ (outputDigits.symm z).val = t.val := by
   decide +revert
 
@@ -159,7 +151,7 @@ theorem childCodes_bounded {n : ℕ} {S : Finset ℕ} (term : ℕ)
 /-- The numerical child requests agree exactly with the existing finite pruning definition. -/
 theorem mem_childCodes {L : ℕ} (S : Finset (OutStr (L + 1))) (t : Fin 10) (w : OutStr L) :
     (queryIndex w).val ∈ childCodes (S.image fun v => (queryIndex v).val) t.val ↔
-      w ∈ childSet S (Encoding.termDigits t) := by
+      w ∈ childSet S (termDigits t) := by
   constructor
   · intro h
     obtain ⟨q, hq, htail⟩ := Finset.mem_image.mp h
@@ -179,7 +171,7 @@ theorem mem_childCodes {L : ℕ} (S : Finset (OutStr (L + 1))) (t : Fin 10) (w :
 /-- The whole native child-set specification is the numerical image of the existing child set. -/
 theorem childCodes_eq_image {L : ℕ} (S : Finset (OutStr (L + 1))) (t : Fin 10) :
     childCodes (S.image fun w => (queryIndex w).val) t.val =
-      (childSet S (Encoding.termDigits t)).image (fun w => (queryIndex w).val) := by
+      (childSet S (termDigits t)).image (fun w => (queryIndex w).val) := by
   ext q
   refine ⟨fun hq => ?_, fun hq => by
     obtain ⟨w, hw, rfl⟩ := Finset.mem_image.mp hq
@@ -325,8 +317,8 @@ theorem traceWeight_succ {n : ℕ} (S : Finset (OutStr (n + 1))) :
 finite sum of mathematical trace weights, not an assumed execution-time bound. -/
 def childWeightPrefix {n : ℕ} (S : Finset (OutStr (n + 1))) (k : ℕ) : ℕ :=
   ∑ i ∈ range k, if hi : i < 10 then
-    if (childSet S (Encoding.termDigits ⟨i, hi⟩)).Nonempty then
-      traceWeight (childSet S (Encoding.termDigits ⟨i, hi⟩)) else 0
+    if (childSet S (termDigits ⟨i, hi⟩)).Nonempty then
+      traceWeight (childSet S (termDigits ⟨i, hi⟩)) else 0
     else 0
 
 /-- No child potential has been spent before the first term. -/
@@ -337,8 +329,8 @@ theorem childWeightPrefix_zero {n : ℕ} (S : Finset (OutStr (n + 1))) :
 /-- Advancing the native term counter adds exactly the next nonempty child's potential. -/
 theorem childWeightPrefix_succ {n : ℕ} (S : Finset (OutStr (n + 1))) (k : Fin 10) :
     childWeightPrefix S (k.val + 1) = childWeightPrefix S k.val +
-      if (childSet S (Encoding.termDigits k)).Nonempty then
-        traceWeight (childSet S (Encoding.termDigits k)) else 0 := by
+      if (childSet S (termDigits k)).Nonempty then
+        traceWeight (childSet S (termDigits k)) else 0 := by
   simp only [childWeightPrefix, sum_range_succ, dite_eq_left k.isLt]
 
 /-- After all ten terms, the child-prefix potential is exactly the recursive part of the

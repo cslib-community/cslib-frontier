@@ -51,7 +51,7 @@ public section
 namespace Cslib.Algorithms.Lean.GomoryHu
 
 open Cslib.Algorithms.Lean.Submodular
-open SimpleGraph (edgeSide mem_edgeSide)
+open Cslib.ForMathlib.SimpleGraph (edgeSide mem_edgeSide edgeSide_eq_of_forall_adj)
 
 variable {V : Type*} {β : Type*}
 
@@ -362,7 +362,7 @@ theorem exists_isGomoryHuTree [Nonempty V] {f : Finset V → β} (hsym : ∀ X, 
   have hadj : (treeOf E).Adj e.u e.v := I.treeOf_adj.mpr ⟨e, he, Or.inl ⟨rfl, rfl⟩⟩
   -- No other tree edge crosses `e.S`, so it is the side of the edge of `e` containing `e.u`.
   have hside : edgeSide (treeOf E) e.u e.v = e.S :=
-    SimpleGraph.edgeSide_eq_of_forall_adj htree hadj hS.left_mem hS.right_notMem
+    edgeSide_eq_of_forall_adj htree hadj hS.left_mem hS.right_notMem
       (I.mem_iff_of_adj he)
   rcases hends with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
   · exact hside ▸ hS

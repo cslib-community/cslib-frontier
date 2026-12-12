@@ -9,7 +9,9 @@ module
 public import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
 public import CslibFrontier.Crypto.Primitives.PRF.PrefixFreeEncoding
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
+import CslibFrontier.Crypto.Computational.CBCMAC
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.StopBitEncoding
 
 /-!
 # Tests for Deterministic Prefix-Free Encodings
@@ -35,6 +37,24 @@ example :
     stopBitEncode [blk01, blk10] =
       [Fin.snoc (α := fun _ => Bool) blk01 false, Fin.snoc (α := fun _ => Bool) blk10 true] ∧
     ¬ (stopBitEncode [blk01] <+: stopBitEncode [blk01, blk10]) := by
+  decide
+
+/-- CBC-MAC with `n`-bit cipher blocks can use stop bits on `(n - 1)`-bit payload blocks. -/
+example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
+    PseudorandomFunctionOn (nonemptyBlockWordValid (fun n => n - 1) (fun _ => 2)) id
+      (fun key query => cbcMacFamily F key (stopBitEncodeWord (key.length - 1) query)) := by
+  have hCBC := hF.prefixFreePRF_cbcMac (ComputableInPolyTime.const 2)
+  exact hCBC.precompose_stopBitEncodeWord ComputableInPolyTime.id'
+
+/-- The word client marks complete blocks and rejects empty, incomplete and over-cap payloads.
+The encoded over-cap payload is also rejected by the target domain. -/
+example :
+    let valid := nonemptyBlockWordValid (fun n => n - 1) (fun _ => 2) 3
+    let overCap := [false, true, true, false, false, true]
+    valid [false, true, true, false] = true ∧
+      stopBitEncodeWord 2 [false, true, true, false] = [false, true, false, true, false, true] ∧
+      valid [false, true, true] = false ∧ valid [] = false ∧ valid overCap = false ∧
+      nonemptyBlockWordValid id (fun _ => 2) 3 (stopBitEncodeWord 2 overCap) = false := by
   decide
 
 /-- Counterexample: `stopBitEncode` on unrestricted `List (BitString n)` fails
