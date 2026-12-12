@@ -172,9 +172,19 @@ private theorem fotOnBackdoorPure_rel {M : Type} (R : OTState M → OTState M �
     · dsimp only [fotOnBackdoorPure]
       split_ifs with h0 h1 <;> first | exact ⟨rfl, h⟩ | simp [hd0, hd1] at *
 
+private def translateOTExecMap {In₁ Out₁ In₂ Out₂ AdvQ AdvR : Type}
+    (mapIn : In₁ → Option In₂) (maskOut : Option Out₂ → Option Out₁) :
+    (q : (Fin 2 × In₁) ⊕ AdvQ) →
+      ProbOracleComp (execSpec 2 In₂ Out₂ AdvQ AdvR) (execSpec 2 In₁ Out₁ AdvQ AdvR q)
+  | .inl (i, x) => match mapIn x with
+    | some x' => maskOut <$>
+        ProbOracleComp.query (spec := execSpec 2 In₂ Out₂ AdvQ AdvR) (.inl (i, x'))
+    | none => pure none
+  | .inr a => ProbOracleComp.query (spec := execSpec 2 In₂ Out₂ AdvQ AdvR) (.inr a)
+
 /-- Translate an environment over `(In₁, Out₁)` into one over `(In₂, Out₂)` via an optional input
 map `mapIn` (short-circuiting rejected `none` inputs to `pure none`) and output mask `maskOut`. -/
-@[expose] def translateOTEnv {In₁ Out₁ In₂ Out₂ AdvQ AdvR : Type}
+def translateOTEnv {In₁ Out₁ In₂ Out₂ AdvQ AdvR : Type}
     (mapIn : In₁ → Option In₂) (maskOut : Option Out₂ → Option Out₁)
     (Z : Environment 2 In₁ Out₁ AdvQ AdvR) : Environment 2 In₂ Out₂ AdvQ AdvR :=
   fun κ z =>
@@ -182,45 +192,8 @@ map `mapIn` (short-circuiting rejected `none` inputs to `pure none`) and output 
       (OracleComp.sumHandler
         (fun k =>
           OracleComp.query (spec := probOracleSpec (execSpec 2 In₂ Out₂ AdvQ AdvR)) (.inl k))
-        (fun
-          | .inl (i, x) =>
-            match mapIn x with
-            | some x' => maskOut <$>
-                ProbOracleComp.query (spec := execSpec 2 In₂ Out₂ AdvQ AdvR) (.inl (i, x'))
-            | none => pure none
-          | .inr a => ProbOracleComp.query (spec := execSpec 2 In₂ Out₂ AdvQ AdvR) (.inr a)))
+        (translateOTExecMap mapIn maskOut))
       (Z κ z)
-
-/-- Translate a UC adversary over `(In₁, Out₁)` into one over `(In₂, Out₂)` via `mapIn` and
-`maskOut` on routed party-port queries. -/
-@[expose] def translateOTAdv {In₁ Out₁ In₂ Out₂ BackQ BackR AdvQ AdvR : Type}
-    (mapIn : In₁ → Option In₂) (maskOut : Option Out₂ → Option Out₁)
-    (A : ExecAdversary 2 In₁ Out₁ BackQ BackR AdvQ AdvR) :
-    ExecAdversary 2 In₂ Out₂ BackQ BackR AdvQ AdvR :=
-  fun κ C =>
-    { State := (A κ C).State
-      init := (A κ C).init
-      handle := fun q s =>
-        OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun k => OracleComp.query (spec := probOracleSpec
-              (netSpec (RoutedNetQ 2 In₂ BackQ) (RoutedNetR Out₂ BackR))) (.inl k))
-            (fun
-              | .inl (i, x) =>
-                match mapIn x with
-                | some x' => Sum.map maskOut _root_.id <$> ProbOracleComp.query
-                    (spec := netSpec (RoutedNetQ 2 In₂ BackQ) (RoutedNetR Out₂ BackR))
-                    (.inl (i, x'))
-                | none => pure (.inl none)
-              | .inr bq => Sum.map maskOut _root_.id <$> ProbOracleComp.query
-                  (spec := netSpec (RoutedNetQ 2 In₂ BackQ) (RoutedNetR Out₂ BackR)) (.inr bq)))
-          (((A κ C).handle q).run s) }
-
-private def mkPureOT {M In Out : Type}
-    (onIn : Fin 2 → In → OTState M → Option Out × OTState M) :
-    IdealFunctionality 2 In Out OTBackdoor OTBackdoorReply :=
-  ⟨OTState M, fun _ _ => pure {}, fun i x s => pure (onIn i x s),
-    fun q s => pure (fotOnBackdoorPure q s)⟩
 
 private def translateOTNetMap {In₁ Out₁ In₂ Out₂ BackQ BackR : Type}
     (mapIn : In₁ → Option In₂) (maskOut : Option Out₂ → Option Out₁) :
@@ -233,6 +206,29 @@ private def translateOTNetMap {In₁ Out₁ In₂ Out₂ BackQ BackR : Type}
     | none => pure (.inl none)
   | .inr bq => Sum.map maskOut _root_.id <$> ProbOracleComp.query
       (spec := netSpec (RoutedNetQ 2 In₂ BackQ) (RoutedNetR Out₂ BackR)) (.inr bq)
+
+/-- Translate a UC adversary over `(In₁, Out₁)` into one over `(In₂, Out₂)` via `mapIn` and
+`maskOut` on routed party-port queries. -/
+def translateOTAdv {In₁ Out₁ In₂ Out₂ BackQ BackR AdvQ AdvR : Type}
+    (mapIn : In₁ → Option In₂) (maskOut : Option Out₂ → Option Out₁)
+    (A : ExecAdversary 2 In₁ Out₁ BackQ BackR AdvQ AdvR) :
+    ExecAdversary 2 In₂ Out₂ BackQ BackR AdvQ AdvR :=
+  fun κ C =>
+    { State := (A κ C).State
+      init := (A κ C).init
+      handle := fun q s =>
+        OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun k => OracleComp.query (spec := probOracleSpec
+              (netSpec (RoutedNetQ 2 In₂ BackQ) (RoutedNetR Out₂ BackR))) (.inl k))
+            (translateOTNetMap mapIn maskOut))
+          (((A κ C).handle q).run s) }
+
+private def mkPureOT {M In Out : Type}
+    (onIn : Fin 2 → In → OTState M → Option Out × OTState M) :
+    IdealFunctionality 2 In Out OTBackdoor OTBackdoorReply :=
+  ⟨OTState M, fun _ _ => pure {}, fun i x s => pure (onIn i x s),
+    fun q s => pure (fotOnBackdoorPure q s)⟩
 
 private theorem runFrom_liftNet_translate {M In₁ Out₁ In₂ Out₂ α β : Type}
     (mapIn : In₁ → Option In₂) (maskOut : Option Out₂ → Option Out₁)
@@ -275,28 +271,23 @@ private theorem runFrom_liftNet_translate {M In₁ Out₁ In₂ Out₂ α β : T
     (OracleComp.QueriesSatisfy.of_forall
       (fun q => match q with | .inl _ => trivial | .inr _ => trivial) _)
     s₁ s₂ hs f g hfg fun nq s₁' s₂' k₀ k₁ _ hrel hk => ?_
-  have hr1 q' s :=
-    (mkPureOT onIn₁).corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl) (fun _ _ => rfl) q' s
-  have hr2 q' s :=
-    (mkPureOT onIn₂).corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl) (fun _ _ => rfl) q' s
+  have hr {In Out : Type} (onIn : Fin 2 → In → OTState M → Option Out × OTState M) q' s :=
+    (mkPureOT onIn).corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl) (fun _ _ => rfl) q' s
   rcases nq with ⟨i, x⟩ | bq
-  · rw [Machine.runFrom_query]
-    erw [hr1 (.inl (i, x)) s₁', pure_bind, routedPure_inl]
-    dsimp only [translateOTNetMap]
-    cases hm : mapIn x with
+  · cases hm : mapIn x with
     | none =>
+      rw [Machine.runFrom_query]
+      erw [hr onIn₁ (.inl (i, x)) s₁', pure_bind, routedPure_inl, hin i x s₁', hm]
       dsimp only
-      rw [Machine.liftRightProgram_pure, Machine.runFrom_pure, pure_bind]
-      by_cases hi : i ∈ C
-      · simp only [hi, ↓reduceIte]
-        erw [hin i x s₁', hm]
-        exact hk (.inl none) s₁' s₂' hrel
-      · simp only [hi, ↓reduceIte]
-        exact hk (.inl none) s₁' s₂' hrel
+      simp only [ite_self]
+      uc_norm [translateOTNetMap, hm]
+      exact hk (.inl none) s₁' s₂' hrel
     | some x' =>
-      erw [Machine.liftRightProgram_map, Machine.liftRightProgram_query,
-        Machine.runFrom_map, Machine.runFrom_query, hr2 (.inl (i, x')) s₂', map_pure, pure_bind,
-        routedPure_inl]
+      rw [Machine.runFrom_query]
+      erw [hr onIn₁ (.inl (i, x)) s₁', pure_bind, routedPure_inl]
+      conv_rhs => erw [translateOTNetMap, hm, Machine.liftRightProgram_map,
+        Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query,
+        hr onIn₂ (.inl (i, x')) s₂', map_pure, pure_bind, routedPure_inl]
       by_cases hi : i ∈ C
       · simp only [hi, ↓reduceIte, hrel]
         erw [hin i x s₂', hm]
@@ -306,23 +297,12 @@ private theorem runFrom_liftNet_translate {M In₁ Out₁ In₂ Out₂ α β : T
         rw [hmask]
         exact hk (.inl none) s₁' s₂' hrel
   · rw [Machine.runFrom_query]
-    erw [hr1 (.inr bq) s₁', pure_bind, routedPure_inr]
-    dsimp only [translateOTNetMap]
-    erw [Machine.liftRightProgram_map, Machine.liftRightProgram_query,
-      Machine.runFrom_map, Machine.runFrom_query, hr2 (.inr bq) s₂', map_pure, pure_bind,
-      routedPure_inr, hrel]
+    erw [hr onIn₁ (.inr bq) s₁']
+    conv_rhs => erw [translateOTNetMap, Machine.liftRightProgram_map,
+      Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query,
+      hr onIn₂ (.inr bq) s₂']
+    uc_norm [routedPure_inr, hrel, Prod.map, Sum.map, _root_.id]
     exact hk _ _ _ rfl
-
-private def translateOTExecMap {In₁ Out₁ In₂ Out₂ AdvQ AdvR : Type}
-    (mapIn : In₁ → Option In₂) (maskOut : Option Out₂ → Option Out₁) :
-    (q : (Fin 2 × In₁) ⊕ AdvQ) →
-      ProbOracleComp (execSpec 2 In₂ Out₂ AdvQ AdvR) (execSpec 2 In₁ Out₁ AdvQ AdvR q) :=
-  fun
-  | .inl (i, x) => match mapIn x with
-    | some x' => maskOut <$>
-        ProbOracleComp.query (spec := execSpec 2 In₂ Out₂ AdvQ AdvR) (.inl (i, x'))
-    | none => pure none
-  | .inr a => ProbOracleComp.query (spec := execSpec 2 In₂ Out₂ AdvQ AdvR) (.inr a)
 
 private theorem exec_translateOT_eq {M In₁ Out₁ In₂ Out₂ AdvQ AdvR : Type}
     (mapIn : In₁ → Option In₂) (maskOut : Option Out₂ → Option Out₁)
@@ -352,48 +332,35 @@ private theorem exec_translateOT_eq {M In₁ Out₁ In₂ Out₂ AdvQ AdvR : Typ
       (fun q => match q with | .inl _ => trivial | .inr _ => trivial) _)
     st₀ st₀ ⟨rfl, rfl⟩ (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl)
     fun q s₀ s₁ k₀ k₁ _ hrel hk => ?_
-  · have hmap : (fun
-        | .inl (i, x) => match mapIn x with
-          | some x' => maskOut <$>
-              ProbOracleComp.query (spec := execSpec 2 In₂ Out₂ AdvQ AdvR) (.inl (i, x'))
-          | none => pure none
-        | .inr a => ProbOracleComp.query (spec := execSpec 2 In₂ Out₂ AdvQ AdvR) (.inr a)) =
-        translateOTExecMap mapIn maskOut :=
-      funext fun | .inl (_, _) => rfl | .inr _ => rfl
-    simpa only [translateOTEnv, hmap, hs, OracleComp.interpret_query_eq_self] using hinter
+  · simpa only [translateOTEnv, hs, OracleComp.interpret_query_eq_self] using hinter
   · rcases q with ⟨i, x⟩ | a
-    · dsimp only [translateOTExecMap]
-      rw [Machine.runFrom_query]
-      cases hm : mapIn x with
+    · cases hm : mapIn x with
       | none =>
-        conv_rhs => rw [Machine.runFrom_pure, pure_bind]
         by_cases hi : i ∈ C
-        · rw [execMachine_handle_inl_of_mem _ A κ C hi, StateT.run_pure, pure_bind]
+        · uc_norm [translateOTExecMap, hm,
+            execMachine_handle_inl_of_mem (mkPureOT onIn₁).toProtocol A κ C hi]
           exact hk none s₀ s₁ hrel
-        · rw [execMachine_handle_inl_of_notMem _ A κ C hi]
-          dsimp only [IdealFunctionality.toProtocol, mkPureOT, StateT.run]
-          erw [hin i x s₀.2, hm, ProbOracleComp.sample_pure, map_pure, pure_bind]
+        · uc_norm [translateOTExecMap, hm,
+            execMachine_handle_inl_of_notMem (mkPureOT onIn₁).toProtocol A κ C hi]
+          uc_norm [IdealFunctionality.toProtocol, mkPureOT, StateT.run, hin i x s₀.2, hm]
           exact hk none s₀ s₁ hrel
       | some x' =>
-        conv_rhs => rw [Machine.runFrom_map, Machine.runFrom_query, bind_map_left]
         by_cases hi : i ∈ C
-        · rw [execMachine_handle_inl_of_mem _ A κ C hi]
-          conv_rhs => rw [execMachine_handle_inl_of_mem _ _ κ C hi]
-          rw [StateT.run_pure, pure_bind]
-          conv_rhs => rw [StateT.run_pure, pure_bind, Prod.map_apply, hmask]
+        · uc_norm [translateOTExecMap, hm,
+            execMachine_handle_inl_of_mem (mkPureOT onIn₁).toProtocol A κ C hi,
+            execMachine_handle_inl_of_mem (mkPureOT onIn₂).toProtocol
+              (translateOTAdv mapIn maskOut A) κ C hi, Prod.map_apply, hmask]
           exact hk none s₀ s₁ hrel
-        · rw [execMachine_handle_inl_of_notMem _ A κ C hi]
-          conv_rhs => rw [execMachine_handle_inl_of_notMem _ _ κ C hi]
-          dsimp only [IdealFunctionality.toProtocol, mkPureOT, StateT.run]
-          erw [hin i x s₀.2, hm, ProbOracleComp.sample_pure, map_pure, pure_bind]
-          conv_rhs => erw [ProbOracleComp.sample_pure, map_pure, pure_bind]
-          dsimp only [Prod.map, _root_.id]
-          erw [congrArg (fun s => maskOut (onIn₂ i x' s).1) hrel.2]
-          refine hk _ _ _ ⟨hrel.1, congrArg (fun s => (onIn₂ i x' s).2) hrel.2⟩
-    · dsimp only [translateOTExecMap]
+        · uc_norm [translateOTExecMap, hm,
+            execMachine_handle_inl_of_notMem (mkPureOT onIn₁).toProtocol A κ C hi,
+            execMachine_handle_inl_of_notMem (mkPureOT onIn₂).toProtocol
+              (translateOTAdv mapIn maskOut A) κ C hi]
+          uc_norm [IdealFunctionality.toProtocol, mkPureOT, StateT.run, Prod.map, _root_.id,
+            hrel.1, hrel.2, hin i x s₁.2, hm]
+          exact hk _ _ _ ⟨rfl, rfl⟩
+    · dsimp only [translateOTExecMap, translateOTAdv, StateT.run]
       rw [Machine.runFrom_query, execMachine_handle_inr, bind_map_left]
       conv_rhs => rw [Machine.runFrom_query, execMachine_handle_inr, bind_map_left]
-      dsimp only [translateOTAdv, StateT.run]
       erw [← hrel.1]
       exact runFrom_liftNet_translate mapIn maskOut hmask onIn₁ onIn₂ hin C κ
         (((A κ C).handle a).run s₀.1) s₀.2 s₁.2 hrel.2
@@ -1019,10 +986,8 @@ private theorem handle_inl_fot_eq {M AdvQ AdvR : Type}
     (st : (execMachine (fot M).toProtocol A κ C).State) :
     Machine.closeEval (((execMachine (fot M).toProtocol A κ C).handle (.inl (i, x))).run st) =
       PMF.pure ((fotOnInputPure i x st.2).1, (st.1, (fotOnInputPure i x st.2).2)) := by
-  erw [execMachine_handle_inl_of_notMem _ A κ C hi, Machine.closeEval_map]
-  change (Machine.closeEval (ProbOracleComp.sample (((fot M).onInput i x).run st.2))).map
-      (fun p => (p.1, (st.1, p.2))) = _
-  erw [fot_onInput_eq_pure, ProbOracleComp.sample_pure, Machine.closeEval_pure, PMF.pure_map]
+  erw [closeEval_execMachine_ideal_inl_of_notMem (fot M) A κ hi x st,
+    fot_onInput_eq_pure, ProbComp.eval_pure, PMF.pure_map]
   rfl
 
 private theorem otDeliveryProgram_support_false {M AdvQ AdvR : Type} [DecidableEq M]
@@ -1048,7 +1013,7 @@ private theorem otDeliveryProgram_support_false {M AdvQ AdvR : Type} [DecidableE
     (by simp [fotOnInputPure, hS1])
   by_cases h1 : (1 : Fin 2) ∈ C
   · change (out, st₆) ∈ (Machine.closeEval _).support at hpoll
-    erw [execMachine_handle_inl_of_mem _ A κ C h1, StateT.run_pure, Machine.closeEval_pure,
+    erw [closeEval_execMachine_ideal_inl_of_mem (fot M) A κ h1 .query st₅,
       PMF.mem_support_pure_iff] at hpoll
     cases hpoll
     rcases hret with ⟨⟨a', st'⟩, ha', rfl⟩

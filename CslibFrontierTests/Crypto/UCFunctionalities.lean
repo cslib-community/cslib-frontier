@@ -1149,24 +1149,15 @@ private theorem advantage_otSenderLeakAttack_fotSenderLeaky (c₀ : Bool) {C : F
       (exec (fotSenderLeakyChallenge Bool c₀ b).toProtocol (dummyAdversary 2 _ _) C
         (otSenderLeakAttack c₀) κ z).eval = PMF.pure (!b) := by
     rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
-    cases b
-    · cases c₀ <;> (
-        uc_norm [otSenderLeakAttack, queryParty, queryAdv, corruptRouter, routeNet,
-          IdealFunctionality.toProtocol, fotSenderLeakyChallenge, fotSenderChallenge,
-          OTSenderChallengeInput.toOTInput?, fot, fotLeakyBackdoorPure, OTMessages.select,
-          OTState.status, h0, ↓reduceIte, Option.isNone_none, Bool.false_eq_true, Bool.not_true,
-          Bool.not_false]
-        uc_norm [StateT.run, ↓reduceIte, Option.isNone_none, Option.isSome_some, Bool.true_and,
-          Bool.and_true, Bool.not_false, Bool.false_eq_true])
-    · cases c₀ <;> (
-        uc_norm [otSenderLeakAttack, queryParty, queryAdv, corruptRouter, routeNet,
-          IdealFunctionality.toProtocol, fotSenderLeakyChallenge, fotSenderChallenge,
-          OTSenderChallengeInput.toOTInput?, fot, fotLeakyBackdoorPure, OTMessages.select,
-          OTState.status, h0, ↓reduceIte, Option.isNone_none, Bool.false_eq_true, Bool.not_true,
-          Bool.not_false]
-        uc_norm [StateT.run, ↓reduceIte, Option.isNone_none, Option.isSome_some, Bool.true_and,
-          Bool.and_true, Bool.not_false, Bool.false_eq_true]
-        simp)
+    cases b <;> cases c₀ <;> (
+      uc_norm [otSenderLeakAttack, queryParty, queryAdv, corruptRouter, routeNet,
+        IdealFunctionality.toProtocol, fotSenderLeakyChallenge, fotSenderChallenge,
+        OTSenderChallengeInput.toOTInput?, fot, fotLeakyBackdoorPure, OTMessages.select,
+        OTState.status, h0, ↓reduceIte, Option.isNone_none, Bool.false_eq_true, Bool.not_true,
+        Bool.not_false]
+      uc_norm [StateT.run, ↓reduceIte, Option.isNone_none, Option.isSome_some, Bool.true_and,
+        Bool.and_true, Bool.not_false, Bool.false_eq_true])
+    all_goals simp
   rw [advantage, heval false, heval true]
   simp [Game.advantage, Game.succProbability]
 
@@ -1284,8 +1275,8 @@ example :
       (lt_of_lt_of_eq (by norm_num)
         (advantage_otSenderLeakAttack_fotSenderLeaky true (by decide) 1 []).symm)⟩
 
-/-- Unrestricted `.choose` breaks sender privacy (`C = {1}`) when `b₁ = false` even on equal
-pair `⟨false, false⟩`. -/
+/-- Unrestricted `.choose` breaks sender privacy (`C = {1}`) when `c₀ = false` on
+`.sendPair ⟨false, false⟩ ⟨false, true⟩` (which agrees on `false` and differs on `true`). -/
 example :
     ¬ Game.IndistinguishableWithin
       (fun Z κ => (exec (fotSenderUnrestrictedChoose false false).toProtocol
@@ -1519,11 +1510,9 @@ example :
     let st₀ : (execMachine (fot Bool).toProtocol A 1 {(1 : Fin 2)}).State :=
       (PUnit.unit, ({} : OTState Bool))
     have hinit : st₀ ∈ (execMachine (fot Bool).toProtocol A 1 {(1 : Fin 2)}).init.eval.support := by
-      erw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
-      refine ⟨{}, by erw [ProbComp.eval_pure, PMF.mem_support_pure_iff], ?_⟩
-      erw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
-      exact ⟨PUnit.unit, by erw [ProbComp.eval_pure, PMF.mem_support_pure_iff],
-        by erw [ProbComp.eval_pure, PMF.mem_support_pure_iff]⟩
+      uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        IdealFunctionality.toProtocol, fot, A, dummyAdversary, Machine.id]
+      exact (PMF.mem_support_pure_iff _ _).mpr rfl
     exact ⟨execMachine_fot_validState A 1 {(1 : Fin 2)} _ hinit hrun,
       execMachine_fot_monotone A 1 {(1 : Fin 2)} _ st₀ hrun⟩
   · exact le_antisymm
