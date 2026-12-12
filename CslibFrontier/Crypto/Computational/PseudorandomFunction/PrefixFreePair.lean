@@ -25,8 +25,9 @@ import CslibFrontier.Tactic.RealizePPT
 These are query preparation steps of [BonehShoup2023], v0.6, Theorems 7.3 and 7.4
 (printed pp. 258–260). For a pair, the choice uses the first block after the shorter word.
 For a batch, it first searches for a globally absent block. If that search fails, an
-original refinement excludes at most one block per word, covering all blocks that could
-create a prefix relation. The equation
+original refinement excludes the block after each longest proper prefix in the batch. A shortest
+word contributes no exclusion. The excluded blocks cover every block that could create a
+prefix relation. The equation
 `Cslib.Crypto.PRF.separatingBatchWordBlock_eq_some_of_freshBatchWordBlock_eq_some`
 says that a successful first search supplies the chosen block.
 
@@ -55,7 +56,7 @@ says that a successful first search supplies the chosen block.
 * `Cslib.Crypto.PRF.computableInPolyTime_separatingBatchWordBlock`: deterministic polynomial
   time with unary width and a framed list of words.
 * `Cslib.Crypto.PRF.separatingBatchWordBlock_isSome`: there is a delimiter if the alphabet
-  exceeds either the number of words or the total block count.
+  has at least as many blocks as there are words, or exceeds the total block count.
 -/
 
 public section
@@ -251,13 +252,48 @@ theorem computableInPolyTime_freshBatchWordBlock :
           completeRows p.1 p.2) (encProd encUnary encBits) (encList encBits))
         (by realize_ppt) (by realize_ppt)))
 
-private def longestBatchWordPrefixLength (messages : List (List Bool)) (word : List Bool) : ℕ :=
+private def properBatchPrefixLengths (messages : List (List Bool)) (word : List Bool) : List ℕ :=
   ((messages.filter fun candidate =>
     decide (candidate = word.take candidate.length ∧ candidate.length < word.length)).map
-    List.length).foldl max 0
+    List.length)
+
+private def nextBlockAfterBatchPrefix (width : ℕ) (messages : List (List Bool))
+    (word : List Bool) : List Bool :=
+  let offsets := properBatchPrefixLengths messages word
+  if offsets.isEmpty then [] else (word.drop (offsets.foldl max 0)).take width
 
 private def batchPrefixWordBlocks (width : ℕ) (messages : List (List Bool)) : List (List Bool) :=
-  messages.map fun word => (word.drop (longestBatchWordPrefixLength messages word)).take width
+  (messages.map (nextBlockAfterBatchPrefix width messages)).filter fun block => !block.isEmpty
+
+private theorem length_batchPrefixWordBlocks_lt {width : ℕ} {messages : List (List Bool)}
+    (hne : messages ≠ []) : (batchPrefixWordBlocks width messages).length < messages.length := by
+  classical
+  let Found (k : ℕ) := ∃ word ∈ messages, word.length = k
+  have hex : ∃ k, Found k := by
+    obtain ⟨word, hw⟩ := List.exists_mem_of_ne_nil messages hne
+    exact ⟨word.length, word, hw, rfl⟩
+  obtain ⟨word, hw, hwlen⟩ := Nat.find_spec hex
+  have hfilter : messages.filter
+      (fun candidate => decide (candidate = word.take candidate.length ∧
+        candidate.length < word.length)) = [] := by
+    apply List.filter_eq_nil_iff.mpr
+    intro candidate hc
+    have hmin := Nat.find_min' hex ⟨candidate, hc, rfl⟩
+    simp [show word.length ≤ candidate.length by omega]
+  have hOffsets : properBatchPrefixLengths messages word = [] := by
+    simp only [properBatchPrefixLengths, hfilter, List.map_nil]
+  calc
+    _ < (messages.map (nextBlockAfterBatchPrefix width messages)).length :=
+      List.length_filter_lt_length_iff_exists.mpr
+        ⟨_, List.mem_map_of_mem hw, by simp [nextBlockAfterBatchPrefix, hOffsets]⟩
+    _ = messages.length := List.length_map _
+
+private theorem length_batchPrefixWordBlocks_of_alphabet_le {width : ℕ}
+    {messages : List (List Bool)} (hsize : messages.length ≤ 2 ^ width) :
+    (batchPrefixWordBlocks width messages).length < 2 ^ width := by
+  by_cases hne : messages = []
+  · simp [hne, batchPrefixWordBlocks]
+  exact (length_batchPrefixWordBlocks_lt hne).trans_le hsize
 
 private def prefixEdgeBlock (width : ℕ) (messages : List (List Bool)) : Option (List Bool) :=
   findFreshBlock (size := 2 ^ width) (fun i => BitString.lowBits width i.val)
@@ -279,8 +315,11 @@ private theorem mem_batchPrefixWordBlocks_of_append_prefix
     simp only [List.length_append, hblen] at hlen
     omega
   have hup : u <+: w := (List.prefix_append _ _).trans hwp
-  have hmax : longestBatchWordPrefixLength messages w = u.length := by
-    unfold longestBatchWordPrefixLength
+  have hmem : u.length ∈ properBatchPrefixLengths messages w :=
+    List.mem_map_of_mem (List.mem_filter.mpr ⟨hu, decide_eq_true
+      ⟨List.prefix_iff_eq_take.mp hup, hlt⟩⟩)
+  have hmax : (properBatchPrefixLengths messages w).foldl max 0 = u.length := by
+    unfold properBatchPrefixLengths
     apply Nat.le_antisymm
     · apply List.foldl_max_le (Nat.zero_le _)
       intro k hk
@@ -294,13 +333,18 @@ private theorem mem_batchPrefixWordBlocks_of_append_prefix
         List.prefix_of_prefix_length_le hwp (List.prefix_iff_eq_take.mpr htest.1) (by simp; omega)
       have hmin := Nat.find_min' existsFound ⟨t, (List.mem_filter.mp ht).1, htPref, rfl⟩
       omega
-    · apply List.mem_le_foldl_max
-      exact List.mem_map_of_mem (List.mem_filter.mpr
-        ⟨hu, decide_eq_true ⟨List.prefix_iff_eq_take.mp hup, hlt⟩⟩)
-  refine List.mem_map.mpr ⟨w, hw, ?_⟩
-  rw [hmax]
-  obtain ⟨tail, rfl⟩ := hwp
-  rw [List.append_assoc, List.drop_left, ← hblen, List.take_left]
+    · exact List.mem_le_foldl_max hmem
+  have hnext : nextBlockAfterBatchPrefix width messages w = b := by
+    simp only [nextBlockAfterBatchPrefix, List.isEmpty_eq_false_iff.mpr (List.ne_nil_of_mem hmem),
+      Bool.false_eq_true, ite_false, hmax]
+    obtain ⟨tail, rfl⟩ := hwp
+    rw [List.append_assoc, List.drop_left, ← hblen, List.take_left]
+  refine List.mem_filter.mpr ⟨List.mem_map.mpr ⟨w, hw, hnext⟩, ?_⟩
+  have hne : b ≠ [] := by
+    intro heq
+    rw [heq, List.length_nil] at hblen
+    exact hwidth.ne' hblen.symm
+  simp [List.isEmpty_eq_false_iff.mpr hne]
 
 private theorem isPrefixFree_append_of_prefixEdgeBlock_eq_some
     {width : ℕ} {messages : List (List Bool)} {block : List Bool}
@@ -321,46 +365,46 @@ private theorem isPrefixFree_append_of_prefixEdgeBlock_eq_some
     List.prefix_of_prefix_length_le hp (List.prefix_append _ _) (by simp; omega)
   exact (hfresh (mem_batchPrefixWordBlocks_of_append_prefix hwidth haligned hu hv hlen huv)).elim
 
-private theorem prefixEdgeBlock_isSome_of_length_lt {width : ℕ} {messages : List (List Bool)}
-    (hsize : messages.length < 2 ^ width) : (prefixEdgeBlock width messages).isSome := by
+private theorem prefixEdgeBlock_isSome_of_length_le {width : ℕ} {messages : List (List Bool)}
+    (hsize : messages.length ≤ 2 ^ width) : (prefixEdgeBlock width messages).isSome := by
   unfold prefixEdgeBlock
-  apply findFreshBlock_isSome_of_length_lt (fun x y h =>
-    Fin.ext (BitString.lowBits_injective_of_lt x.isLt y.isLt h))
-  simpa only [batchPrefixWordBlocks, List.length_map] using hsize
+  exact findFreshBlock_isSome_of_length_lt
+    (fun x y h => Fin.ext (BitString.lowBits_injective_of_lt x.isLt y.isLt h))
+    (length_batchPrefixWordBlocks_of_alphabet_le hsize)
 
-private theorem computableInPolyTime_longestBatchWordPrefixLength :
-    ComputableInPolyTime (fun p => longestBatchWordPrefixLength p.1 p.2)
-      (encProd (encList encBits) encBits) encUnary := by
+private theorem computableInPolyTime_properBatchPrefixLengths :
+    ComputableInPolyTime (fun p => properBatchPrefixLengths p.1 p.2)
+      (encProd (encList encBits) encBits) (encList encUnary) := by
   have test : ComputableInPolyTime
       (fun p : (List (List Bool) × List Bool) × List Bool =>
         decide (p.2 = p.1.2.take p.2.length ∧ p.2.length < p.1.2.length))
-      (encProd (encProd (encList encBits) encBits) encBits) encBool := by
-    realize_ppt
+      (encProd (encProd (encList encBits) encBits) encBits) encBool := by realize_ppt
   have filtered := ComputableInPolyTime.filterWithInput
     (test := fun context candidate =>
       decide (candidate = context.2.take candidate.length ∧ candidate.length < context.2.length))
     (ComputableInPolyTime.fst (encList encBits) encBits) test
   have lens : ComputableInPolyTime (List.map (List.length : List Bool → ℕ))
-      (encList encBits) (encList encUnary) := by
-    realize_ppt
-  exact (ComputableInPolyTime.unary_foldl_max 0).comp (lens.comp filtered)
+      (encList encBits) (encList encUnary) := by realize_ppt
+  exact lens.comp filtered
+
+private theorem computableInPolyTime_nextBlockAfterBatchPrefix :
+    ComputableInPolyTime (fun p => nextBlockAfterBatchPrefix p.1.1 p.1.2 p.2)
+      (encProd (encProd encUnary (encList encBits)) encBits) encBits := by
+  have _ := computableInPolyTime_properBatchPrefixLengths
+  have _ := ComputableInPolyTime.unary_foldl_max 0
+  realize_ppt [nextBlockAfterBatchPrefix]
 
 private theorem computableInPolyTime_batchPrefixWordBlocks :
     ComputableInPolyTime (fun p => batchPrefixWordBlocks p.1 p.2)
       (encProd encUnary (encList encBits)) (encList encBits) := by
-  exact ComputableInPolyTime.mapWith
-    (by
-      have _ := computableInPolyTime_longestBatchWordPrefixLength
-      realize_ppt :
-      ComputableInPolyTime
-        (fun p : (ℕ × List (List Bool)) × List Bool =>
-          (p.2.drop (longestBatchWordPrefixLength p.1.2 p.2)).take p.1.1)
-        (encProd (encProd encUnary (encList encBits)) encBits) encBits)
+  have hMap := ComputableInPolyTime.mapWith computableInPolyTime_nextBlockAfterBatchPrefix
     ComputableInPolyTime.id' (ComputableInPolyTime.snd encUnary (encList encBits))
+  exact (ComputableInPolyTime.filter (by realize_ppt :
+    ComputableInPolyTime (fun word : List Bool => !word.isEmpty) encBits encBool)).comp hMap
 
 /-- Choose a common delimiter for a batch of aligned words. Use an absent block whenever possible.
-Otherwise exclude the block following each word's longest proper batch prefix. If a word has no
-proper batch prefix, its first block is a conservative exclusion. -/
+Otherwise exclude the block following each word's longest proper batch prefix. Words with no such
+prefix contribute no exclusion. -/
 def separatingBatchWordBlock (width : ℕ) (messages : List (List Bool)) :
     Option (List Bool) :=
   let fresh := freshBatchWordBlock width messages
@@ -405,10 +449,11 @@ theorem isPrefixFree_append_of_separatingBatchWordBlock_eq_some {width : ℕ}
     apply isPrefixFree_append_of_freshBatchWordBlock_eq_some hwidth haligned
     simpa [separatingBatchWordBlock, hfresh] using hblock
 
-/-- The search succeeds when the alphabet exceeds either the total complete-block count or the
-message count. -/
+/-- The search succeeds if the alphabet has at least as many blocks as there are words, or if it
+exceeds the total complete-block count. -/
 theorem separatingBatchWordBlock_isSome {width : ℕ} {messages : List (List Bool)}
-    (hsize : min (messages.map fun word => word.length / width).sum messages.length < 2 ^ width) :
+    (hsize : messages.length ≤ 2 ^ width ∨
+      (messages.map fun word => word.length / width).sum < 2 ^ width) :
     (separatingBatchWordBlock width messages).isSome := by
   cases hfresh : freshBatchWordBlock width messages with
   | none =>
@@ -416,8 +461,8 @@ theorem separatingBatchWordBlock_isSome {width : ℕ} {messages : List (List Boo
       intro h
       have hsome := freshBatchWordBlock_isSome_of_sum_div_lt h
       simp [hfresh] at hsome
-    have hcount : messages.length < 2 ^ width := (min_lt_iff.mp hsize).resolve_left htotal
-    simpa [separatingBatchWordBlock, hfresh] using prefixEdgeBlock_isSome_of_length_lt hcount
+    simpa [separatingBatchWordBlock, hfresh] using
+      prefixEdgeBlock_isSome_of_length_le (hsize.resolve_right htotal)
   | some fresh => simp [separatingBatchWordBlock, hfresh]
 
 /-- The delimiter search is deterministic polynomial time for a framed unary width followed by a

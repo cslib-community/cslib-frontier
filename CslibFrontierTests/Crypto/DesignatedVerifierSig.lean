@@ -12,11 +12,13 @@ import CslibFrontier.Crypto.Protocols.DesignatedVerifierSig
 import CslibFrontier.Crypto.Protocols.HessIBS
 import CslibFrontier.Crypto.Protocols.LinkableRingSig
 import CslibFrontier.Crypto.Protocols.DLEQVRF
+import CslibFrontier.Crypto.Protocols.DLEQVRF.Security
 import CslibFrontier.Crypto.Protocols.HMQV
 import CslibFrontier.Crypto.Computational.DamgardJurik
 import Mathlib.Tactic.NormNum.Prime
 import CslibFrontier.Crypto.Computational.KurosawaDesmedt
 import CslibFrontierTests.Crypto.PrimeFieldGroups
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete Finite-Group Protocol Tests
@@ -406,6 +408,98 @@ theorem zmod7_adaptive_honestKey_wrongOutput_soundness_bound :
   norm_num [ZMod.card] at h
   exact h
 
+/-- Non-vacuous input-reading, oracle-querying word distinguisher: queries the random oracle on
+the received challenge word, reads `n` bits, and returns whether the reply is empty. -/
+def dleqWordQueryDistinguisher : OracleDistinguisher := fun n challenge => do
+  let reply ← List.take n <$>
+    ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), challenge)
+  return decide (reply = [])
+
+/-- `dleqWordQueryDistinguisher` is uniform strict oracle-PPT, certifying non-vacuity of the
+adversary class in `dleqVRFWord_singleChallenge_pseudorandom_of_ddh` and `isPPT_dleqVRFToDDH`. -/
+theorem isOraclePPT_dleqWordQueryDistinguisher :
+    IsOraclePPT Turing.MultiTapeTM.encBool dleqWordQueryDistinguisher := by
+  realize_ppt [dleqWordQueryDistinguisher]
+
+/-- Non-vacuous instantiation of `isPPT_dleqVRFToDDH` and
+`dleqVRFWord_singleChallenge_pseudorandom_of_ddh` on `dleqWordQueryDistinguisher` with
+`chalLen = id`. -/
+theorem dleqVRFToDDH_queryDistinguisher_ppt_and_negligible
+    (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDDH : F.DDH setup) :
+    (dleqVRFToDDH F id dleqWordQueryDistinguisher).IsPPT ∧
+      Negligible (fun n => Game.advantage
+        (dleqVRFRealWordGame F setup id dleqWordQueryDistinguisher n)
+        (dleqVRFRandomWordGame F setup id dleqWordQueryDistinguisher n)) :=
+  ⟨isPPT_dleqVRFToDDH Turing.MultiTapeTM.ComputableInPolyTime.id'
+      isOraclePPT_dleqWordQueryDistinguisher,
+   dleqVRFWord_singleChallenge_pseudorandom_of_ddh hDDH
+      Turing.MultiTapeTM.ComputableInPolyTime.id' _ isOraclePPT_dleqWordQueryDistinguisher⟩
+
+/-- Negative boundary checks for `dleqVRFVerify`: an out-of-range response `response = F.order d`
+is rejected, and tampering a valid Chaum–Pedersen response `z` to `(z + 1) % F.order d` under a
+programmed challenge `cWord` (`cWord.length ≤ chalLen n`) fails because `F.generator d ≠ 0`. -/
+theorem dleqVRFVerify_rejects_outOfRange_and_tampered_response
+    (F : PrimeOrderGroupFamily) (chalLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
+    (pk u γ : F.Carrier d) (cWord : List Bool) (hc : cWord.length ≤ chalLen n) (z : ℕ)
+    (cache : List (List Bool × List Bool)) :
+    let q := F.order d
+    let c : ZMod q := Turing.MultiTapeTM.ofBits cWord
+    let pkWord := F.encode d pk
+    let inputWord := F.encode d u
+    let outputWord := F.encode d γ
+    let commitBase := F.encode d ((z : ZMod q) • F.generator d - c • pk)
+    let commitInput := F.encode d ((z : ZMod q) • u - c • γ)
+    let query := encDLEQHashQuery F
+      { groupParameters := d, input := inputWord, publicKey := pkWord, output := outputWord,
+        commitBase, commitInput }
+    (ProbComp.eval (Prod.fst <$>
+      ((dleqVRFVerify F chalLen n d pkWord inputWord outputWord
+        { commitBase, commitInput, response := q }).runState
+        (dleqWordRO (chalLen n))).run ((query, cWord) :: cache)) = PMF.pure false) ∧
+    (ProbComp.eval (Prod.fst <$>
+      ((dleqVRFVerify F chalLen n d pkWord inputWord outputWord
+        { commitBase, commitInput, response := (z + 1) % q }).runState
+        (dleqWordRO (chalLen n))).run ((query, cWord) :: cache)) = PMF.pure false) := by
+  have hrun : ∀ resp : ℕ,
+      let q := F.order d
+      let c : ZMod q := Turing.MultiTapeTM.ofBits cWord
+      let pkWord := F.encode d pk
+      let inputWord := F.encode d u
+      let outputWord := F.encode d γ
+      let commitBase := F.encode d ((z : ZMod q) • F.generator d - c • pk)
+      let commitInput := F.encode d ((z : ZMod q) • u - c • γ)
+      let query := encDLEQHashQuery F
+        { groupParameters := d, input := inputWord, publicKey := pkWord, output := outputWord,
+          commitBase, commitInput }
+      ProbComp.eval (Prod.fst <$>
+        ((dleqVRFVerify F chalLen n d pkWord inputWord outputWord
+          { commitBase, commitInput, response := resp }).runState
+          (dleqWordRO (chalLen n))).run ((query, cWord) :: cache)) =
+        PMF.pure (decide (resp < q) &&
+          decide (F.encode d ((resp : ZMod q) • F.generator d) =
+            F.encode d ((z : ZMod q) • F.generator d)) &&
+          decide (F.encode d ((resp : ZMod q) • u) = F.encode d ((z : ZMod q) • u))) := by
+    intro resp
+    have hro : ∀ q, (dleqWordRO (chalLen n) ((), q)).run ((q, cWord) :: cache) =
+        pure (cWord, (q, cWord) :: cache) := fun q => by
+      change Cslib.memoize (fun _ => BitString.sampleList (chalLen n)) q ((q, cWord) :: cache) = _
+      rw [Cslib.memoize_of_some _ _ _ cWord (by simp [List.lookup])]
+    simp only [dleqVRFVerify, ProbOracleComp.runState_bind, ProbOracleComp.runState_map,
+      ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind,
+      StateT.run_map, StateT.run_pure, hro, map_pure, pure_bind, List.take_of_length_le hc,
+      F.smul_encode, F.add_encode, sub_add_cancel, ProbComp.eval_pure]
+  constructor
+  · rw [hrun]
+    simp only [lt_self_iff_false, decide_false, Bool.false_and]
+  · rw [hrun]
+    have hne : F.encode d (((z : ZMod (F.order d)) + 1) • F.generator d) ≠
+        F.encode d ((z : ZMod (F.order d)) • F.generator d) := by
+      intro heq
+      have hg := F.encode_injective d heq
+      rw [add_smul, one_smul] at hg
+      exact F.generator_ne_zero d (add_eq_left.mp hg)
+    simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_one, hne, decide_false,
+      Bool.and_false, Bool.false_and]
 
 end CslibFrontierTests.Crypto.Protocols.DLEQVRF
 
@@ -571,8 +665,9 @@ Concrete `decide` and numeric boundary tests in `ZMod 7` (`PrimeFieldGroups.prim
    has a distinct tag (`tag₇ 2 4 = 6 ≠ 3 = tag₇ 1 2`) and satisfies the single-input inequality
    `decaps tag₇ sk₁ (ct 2 4) ≠ 2 • decaps tag₇ sk₁ (ct 1 2)`.
 3. **Concrete `< 1` regime check**: instantiating `advantage_kdKEM_cpaExperiment_le` on
-   `constFalseAdv` yields the explicit upper bound `ddhAdvantage ... (kdCPAToDDH ...) +
-   ddhAdvantage ... (kdCPAToDDHRand ...) + (primeFields.order d₇ : ℝ≥0)⁻¹ = 1 / 7 < 1`.
+   `constFalseAdv` at `sampleExp` precision `n = 6` yields the explicit upper bound
+   `ddhAdvantage ... (kdCPAToDDH ... 6 d₇) + ddhAdvantage ... (kdCPAToDDHRand ... 6 d₇) +
+   (primeFields.order d₇ : ℝ≥0)⁻¹ + 18 / 2 ^ 6 = 1 / 7 + 18 / 64 < 1`.
 -/
 
 namespace CslibFrontierTests.Crypto.KurosawaDesmedt
@@ -596,11 +691,12 @@ private def sk₂ : SecretKey primeFields d₇ := ⟨4, 1, 3, 4⟩
 /-- A ciphertext in `ZMod 7`. -/
 private def ct (a b : ZMod 7) : Ciphertext primeFields d₇ := ⟨a, b⟩
 
-/-- Constant-`false` KEM distinguisher for the concrete `1 / 7 < 1` regime bound. -/
-private noncomputable def constFalseAdv :
-    KEM.Challenge (PublicKey primeFields d₇) (Ciphertext primeFields d₇) (ZMod 7) →
-      ProbComp Bool :=
-  fun _ => pure false
+/-- Constant-`false` KEM distinguisher family for the concrete `< 1` regime bound. -/
+private noncomputable def constFalseAdv : ChallengeAdversary primeFields :=
+  fun _ _ _ => pure false
+
+/-- Family-level additive tag function `t(a, b) = a + b` over `primeFields`. -/
+private def tagAdd (d : PrimeDesc) (a b : ZMod d.val) : ZMod d.val := a + b
 
 /- ### `kdKEM` round-trip and valid vs. invalid ciphertexts -/
 
@@ -631,38 +727,36 @@ example :
     Experiment.advantage
         ((kdKEM primeFields d₇ tag₇).cpaExperiment
           ((fun ζ : ZMod (primeFields.order d₇) => ζ • primeFields.generator d₇) <$>
-            ($ᵗ ZMod (primeFields.order d₇))) constFalseAdv false)
+            ($ᵗ ZMod (primeFields.order d₇))) (constFalseAdv 6 d₇) false)
         ((kdKEM primeFields d₇ tag₇).cpaExperiment
           ((fun ζ : ZMod (primeFields.order d₇) => ζ • primeFields.generator d₇) <$>
-            ($ᵗ ZMod (primeFields.order d₇))) constFalseAdv true) ≤
+            ($ᵗ ZMod (primeFields.order d₇))) (constFalseAdv 6 d₇) true) ≤
       ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
-        (kdCPAToDDH primeFields d₇ tag₇ constFalseAdv) +
+        (kdCPAToDDH primeFields tagAdd constFalseAdv 6 d₇) +
         ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
-          (kdCPAToDDHRand primeFields d₇ constFalseAdv) +
-        (primeFields.order d₇ : ℝ≥0)⁻¹ ∧
+          (kdCPAToDDHRand primeFields constFalseAdv 6 d₇) +
+        (primeFields.order d₇ : ℝ≥0)⁻¹ + 18 / 2 ^ 6 ∧
     ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
-      (kdCPAToDDH primeFields d₇ tag₇ constFalseAdv) +
+      (kdCPAToDDH primeFields tagAdd constFalseAdv 6 d₇) +
       ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
-        (kdCPAToDDHRand primeFields d₇ constFalseAdv) +
-      (primeFields.order d₇ : ℝ≥0)⁻¹ < 1 := by
-  have hle := advantage_kdKEM_cpaExperiment_le tag₇ constFalseAdv
+        (kdCPAToDDHRand primeFields constFalseAdv 6 d₇) +
+      (primeFields.order d₇ : ℝ≥0)⁻¹ + 18 / 2 ^ 6 < 1 := by
+  have hle := advantage_kdKEM_cpaExperiment_le tagAdd constFalseAdv 6 d₇
   have hddh1 :
       ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
-        (kdCPAToDDH primeFields d₇ tag₇ constFalseAdv) = 0 := by
+        (kdCPAToDDH primeFields tagAdd constFalseAdv 6 d₇) = 0 := by
     simp only [ddhAdvantage, ddhRealExperiment, ddhRandomExperiment, kdCPAToDDH, constFalseAdv,
-      sampleSecretKey, Experiment.advantage, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure, PMF.bind_const, Game.advantage_self]
+      Experiment.advantage, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const,
+      Game.advantage_self]
   have hddh2 :
       ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
-        (kdCPAToDDHRand primeFields d₇ constFalseAdv) = 0 := by
+        (kdCPAToDDHRand primeFields constFalseAdv 6 d₇) = 0 := by
     simp only [ddhAdvantage, ddhRealExperiment, ddhRandomExperiment, kdCPAToDDHRand, constFalseAdv,
-      sampleSecretKey, Experiment.advantage, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure, PMF.bind_const, Game.advantage_self]
-  have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := by
-    have hord : primeFields.order d₇ = 7 := rfl
-    rw [hord]; norm_num
+      Experiment.advantage, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const,
+      Game.advantage_self]
+  have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
   refine ⟨hle, ?_⟩
-  rw [hddh1, hddh2, hinv, zero_add, zero_add]
+  rw [hddh1, hddh2, hinv]
   norm_num
 
 end CslibFrontierTests.Crypto.KurosawaDesmedt

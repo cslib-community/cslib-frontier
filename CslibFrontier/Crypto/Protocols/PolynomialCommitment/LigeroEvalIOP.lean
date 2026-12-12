@@ -54,11 +54,11 @@ interleaved-column and constraint-check motivation see
    across the full Reed–Solomon unique-decoding radius (`2 * e + k ≤ 2 ^ d`), the straight-line
    extractor `rsLigeroEvalExtract` decodes the round-`0` committed column oracle via
    `Cslib.Code.berlekampWelchInterleaved` with zero rewinding, establishing
-   `IOPRoundByRoundKnowledgeSoundness` and adaptive two-channel BCS ROM straight-line knowledge
-   soundness against arbitrary query-bounded provers. (Because `LigeroEvalQuery` carries only
-   `(rowWeights, colWeights, value)` and omits the matrix `M`, any query with nonzero `rowWeights`
-   and `colWeights` admits a matrix witness `U`, so straight-line knowledge soundness—rather than
-   plain language non-membership—is the substantive security theorem.)
+   `IOPDeterministicRoundByRoundKnowledgeSoundness` and adaptive two-channel BCS ROM straight-line
+   knowledge soundness against arbitrary query-bounded provers. (Because `LigeroEvalQuery` carries
+   only `(rowWeights, colWeights, value)` and omits the matrix `M`, any query with nonzero
+   `rowWeights` and `colWeights` admits a matrix witness `U`, so straight-line knowledge
+   soundness—rather than plain language non-membership—is the substantive security theorem.)
 3. **Reshaped univariate polynomial evaluation IOP and same-root trace consistency**
    (`polyToMatrix`, `matrixToPoly`, `ligeroPolyRowWeights`, `ligeroPolyColWeights`,
    `rsLigeroPolyEvalIOP`, `rsAffineLigeroPolyEvalIOP`, `rsCurveLigeroPolyEvalIOP`,
@@ -452,12 +452,12 @@ theorem rsLigeroEvalGoodStep_cons_cons {F BatchChal : Type} [Field F] [Decidable
   simp only [rsLigeroEvalGoodStep, List.cons_append]
   cases rest <;> rfl
 
-/-- **Straight-line `IOPRoundByRoundKnowledgeSoundness` of `rsLigeroEvalIOP`** across the full
-Reed–Solomon unique-decoding radius (`2 * e + k ≤ 2 ^ d`). -/
+/-- **Straight-line `IOPDeterministicRoundByRoundKnowledgeSoundness` of `rsLigeroEvalIOP`** across
+the full Reed–Solomon unique-decoding radius (`2 * e + k ≤ 2 ^ d`). -/
 theorem rsLigeroEvalIOP_rbrKnowledgeSound {F BatchChal : Type} [Field F] [DecidableEq F]
     (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) {α : Fin (2 ^ d) → F} (hα : Function.Injective α)
     (q e : ℕ) (hunique : 2 * e + k ≤ 2 ^ d) (weights : BatchChal → (Fin m → F)) :
-    IOPRoundByRoundKnowledgeSoundness (rsLigeroEvalIOP m hk α q weights) ligeroEvalRel
+    IOPDeterministicRoundByRoundKnowledgeSoundness (rsLigeroEvalIOP m hk α q weights) ligeroEvalRel
       (rsLigeroEvalExtract α e k)
       (rsLigeroEvalDoomed m hk α q e weights)
       (rsLigeroEvalGoodStep m hk α q e weights) where
@@ -961,12 +961,12 @@ theorem isCostBounded_bcsMTCost_rsLigeroPolyEvalVerifyROM {F BatchChal : Type}
   isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le _ encSym zy prf
     (fun chals => (length_rsLigeroPolyEvalIOP_queries m hk α q weights zy chals).le) hops
 
-/-- **Straight-line `IOPRoundByRoundKnowledgeSoundness` of `rsLigeroPolyEvalIOP`** across the
-full Reed–Solomon unique-decoding radius (`2 * e + k ≤ 2 ^ d`). -/
+/-- **Straight-line `IOPDeterministicRoundByRoundKnowledgeSoundness` of `rsLigeroPolyEvalIOP`**
+across the full Reed–Solomon unique-decoding radius (`2 * e + k ≤ 2 ^ d`). -/
 theorem rsLigeroPolyEvalIOP_rbrKnowledgeSound {F BatchChal : Type} [Field F] [DecidableEq F]
     (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) {α : Fin (2 ^ d) → F} (hα : Function.Injective α)
     (q e : ℕ) (hunique : 2 * e + k ≤ 2 ^ d) (weights : BatchChal → (Fin m → F)) :
-    IOPRoundByRoundKnowledgeSoundness (rsLigeroPolyEvalIOP m hk α q weights)
+    IOPDeterministicRoundByRoundKnowledgeSoundness (rsLigeroPolyEvalIOP m hk α q weights)
       (ligeroPolyEvalRel m k) (rsLigeroPolyExtract α e k)
       (fun zy => rsLigeroEvalDoomed m hk α q e weights (ligeroPolyEvalQuery m k zy))
       (fun zy => rsLigeroEvalGoodStep m hk α q e weights (ligeroPolyEvalQuery m k zy)) where

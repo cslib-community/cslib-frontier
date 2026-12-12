@@ -11,12 +11,13 @@ public import CslibFrontier.DataStructure.StateTransition
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.KWiseIndependent
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Basic.Real.ENatENNReal
+public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.List.FinRange
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Logic.Equiv.Fin.Basic
-public import Mathlib.Order.Lattice.Nat
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
@@ -24,6 +25,7 @@ import CslibFrontier.Probability.KWiseIndependent.Concentration
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import Mathlib.Basic.ENNReal.BigOperators
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -40,10 +42,11 @@ p. 3 / PDF p. 4, and Section 3, printed p. 8 / PDF p. 9)
   `present`, `freeSlots`, `delete`, and `put`. *(Adaptation: Section 3 permits `M` special slots
   of cost `log₂ M`; since Section 3.1's `k`-kick tree uses zero special slots, `SlotAssignment α M`
   stores all balls in primary slots `Fin M`.)*
-* **Operations & costs**: `Op α` (`insert`, `delete`, `query`), 0-indexed `probeIndex` with integer
-  floor probe cost `slotProbeComplexity = 1 + Nat.log 2 (probeIndex + 1)` (differing from Section
-  2.1's real-logarithm `1 + log₂ i` by `< 1` per ball), and `switchingCost` (Section 2.1, printed
-  p. 3 / PDF p. 4, and Section 3.1, printed p. 8 / PDF p. 9).
+* **Operations & costs**: `Op α` (`insert`, `delete`, `query`), 0-indexed `ℕ∞`-valued `probeIndex`
+  (`⊤` when unreachable) with integer floor probe cost `slotProbeComplexity` (`1 + Nat.log 2
+  (probeIndex + 1)` on reachable slots, `⊤` when unreachable; differing from Section 2.1's
+  real-logarithm `1 + log₂ i` by `< 1` per reachable ball), and `switchingCost` (Section 2.1,
+  printed p. 3 / PDF p. 4, and Section 3.1, printed p. 8 / PDF p. 9).
 
 General `k`-wise fiber conditioning, disjoint-restriction concentration, and two-stage product
 union-tail bounds live in `CslibFrontier.Probability.KWiseIndependent.Restriction`,
@@ -75,7 +78,7 @@ public section
 
 namespace Cslib.DataStructure.BallsToSlots
 open Finset
-open scoped BigOperators
+open scoped BigOperators ENNReal
 
 /-- Operations on a balls-to-slots scheme over ball universe `α`. -/
 inductive Op (α : Type*) where
@@ -367,28 +370,75 @@ theorem RespectsProbeSeq.delete {α : Type*} [DecidableEq α] {M : ℕ} {probeSe
     RespectsProbeSeq probeSeq (s.delete x) := fun r y hy => by
   simp only [SlotAssignment.delete] at hy; split_ifs at hy; exact hs r y hy
 
-/-- Minimum 0-based probe offset at which `probeSeq x` reaches slot `r`. -/
+/-- Minimum 0-based probe offset at which `probeSeq x` reaches slot `r`, or `⊤` if `r` never
+appears on `probeSeq x`. -/
 noncomputable def probeIndex {α : Type*} {M : ℕ} (probeSeq : α → ℕ → Fin M) (x : α)
-    (r : Fin M) : ℕ := sInf {idx : ℕ | probeSeq x idx = r}
-theorem probeIndex_le {α : Type*} {M : ℕ} (probeSeq : α → ℕ → Fin M) (x : α)
-    {idx : ℕ} {r : Fin M} (h : probeSeq x idx = r) : probeIndex probeSeq x r ≤ idx := Nat.sInf_le h
-theorem probeSeq_probeIndex {α : Type*} {M : ℕ} (probeSeq : α → ℕ → Fin M) (x : α)
-    {r : Fin M} (h : ∃ idx : ℕ, probeSeq x idx = r) :
-    probeSeq x (probeIndex probeSeq x r) = r :=
-  let ⟨idx, hidx⟩ := h; Nat.sInf_mem (s := {idx : ℕ | probeSeq x idx = r}) ⟨idx, hidx⟩
+    (r : Fin M) : ℕ∞ := ⨅ idx, ⨅ (_ : probeSeq x idx = r), (idx : ℕ∞)
 
-/-- Integer probe complexity `1 + ⌊log₂ (probeIndex + 1)⌋` of storing ball `x` in slot `r`.
+theorem probeIndex_le {α : Type*} {M : ℕ} (probeSeq : α → ℕ → Fin M) (x : α)
+    {idx : ℕ} {r : Fin M} (h : probeSeq x idx = r) : probeIndex probeSeq x r ≤ idx :=
+  iInf₂_le idx h
+
+theorem le_probeIndex_iff {α : Type*} {M : ℕ} (probeSeq : α → ℕ → Fin M) (x : α)
+    {r : Fin M} {k : ℕ∞} :
+    k ≤ probeIndex probeSeq x r ↔ ∀ idx : ℕ, probeSeq x idx = r → k ≤ idx :=
+  le_iInf₂_iff
+
+theorem probeIndex_eq_top_iff {α : Type*} {M : ℕ} (probeSeq : α → ℕ → Fin M) (x : α)
+    (r : Fin M) : probeIndex probeSeq x r = ⊤ ↔ ∀ idx : ℕ, probeSeq x idx ≠ r := by
+  simp [probeIndex]
+
+theorem probeSeq_probeIndex {α : Type*} {M : ℕ} (probeSeq : α → ℕ → Fin M) (x : α)
+    {r : Fin M} {idx : ℕ} (h : probeIndex probeSeq x r = idx) :
+    probeSeq x idx = r := by
+  have hne : probeIndex probeSeq x r ≠ ⊤ := h ▸ ENat.natCast_ne_top idx
+  have hex : ∃ k : ℕ, probeSeq x k = r := by
+    by_contra hnot; push Not at hnot
+    exact hne ((probeIndex_eq_top_iff probeSeq x r).mpr hnot)
+  have : Nonempty {k : ℕ // probeSeq x k = r} := nonempty_subtype.mpr hex
+  obtain ⟨⟨k, hk⟩, hmin⟩ :=
+    ENat.exists_eq_iInf (fun k : {k : ℕ // probeSeq x k = r} => (k.val : ℕ∞))
+  have hsub : (⨅ k : {k : ℕ // probeSeq x k = r}, (k.val : ℕ∞)) = probeIndex probeSeq x r := by
+    simp only [probeIndex, iInf_subtype]
+  have hk_eq : k = idx := ENat.natCast_inj.mp (hmin.trans (hsub.trans h))
+  exact hk_eq ▸ hk
+
+/-- Integer probe complexity `1 + ⌊log₂ (probeIndex + 1)⌋` of storing ball `x` in slot `r`,
+or `⊤` if `r` never appears on `probeSeq x`.
 Uses the floor logarithm `Nat.log 2` for 1-based probe index `i = probeIndex + 1`, differing from
 the real-logarithm measure `1 + log₂ i` of [BenderFarachColtonKuszmaulKuszmaulLiu2022] (Section 2.1,
 printed p. 3 / PDF p. 4, and Section 3, printed p. 8 / PDF p. 9) by strictly less than `1` per ball
-and agreeing asymptotically. -/
+on reachable slots and agreeing asymptotically. -/
 noncomputable def slotProbeComplexity {α : Type*} {M : ℕ} (probeSeq : α → ℕ → Fin M)
-    (x : α) (r : Fin M) : ℕ := 1 + Nat.log 2 (probeIndex probeSeq x r + 1)
+    (x : α) (r : Fin M) : ℕ∞ :=
+  (probeIndex probeSeq x r).map fun idx => 1 + Nat.log 2 (idx + 1)
+
+theorem slotProbeComplexity_eq_top_iff {α : Type*} {M : ℕ} (probeSeq : α → ℕ → Fin M)
+    (x : α) (r : Fin M) :
+    slotProbeComplexity probeSeq x r = ⊤ ↔ probeIndex probeSeq x r = ⊤ :=
+  WithTop.map_eq_top_iff
+
+theorem slotProbeComplexity_of_probeIndex_eq {α : Type*} {M : ℕ} (probeSeq : α → ℕ → Fin M)
+    {x : α} {r : Fin M} {idx : ℕ} (h : probeIndex probeSeq x r = idx) :
+    slotProbeComplexity probeSeq x r = 1 + (Nat.log 2 (idx + 1) : ℕ∞) := by
+  rw [slotProbeComplexity, h]
+  change ((1 + Nat.log 2 (idx + 1) : ℕ) : ℕ∞) = _
+  rw [Nat.cast_add, Nat.cast_one]
+
 theorem slotProbeComplexity_le_of_probeIndex_lt_two_pow {α : Type*} {M : ℕ}
     (probeSeq : α → ℕ → Fin M) (x : α) (r : Fin M) {e : ℕ}
-    (h : probeIndex probeSeq x r < 2 ^ e) : slotProbeComplexity probeSeq x r ≤ 1 + e :=
-  Nat.add_le_add_left ((Nat.log_mono_right (Nat.add_one_le_iff.mpr h)).trans_eq
-    (Nat.log_pow Nat.one_lt_two e)) 1
+    (h : probeIndex probeSeq x r < 2 ^ e) : slotProbeComplexity probeSeq x r ≤ 1 + e := by
+  cases hi : probeIndex probeSeq x r using ENat.recTopCoe with
+  | top =>
+    rw [hi] at h
+    exact absurd h not_top_lt
+  | coe idx =>
+    rw [hi] at h
+    have hlt : idx < 2 ^ e := by exact_mod_cast h
+    rw [slotProbeComplexity_of_probeIndex_eq probeSeq hi]
+    have hnat : Nat.log 2 (idx + 1) ≤ e :=
+      (Nat.log_mono_right (Nat.add_one_le_iff.mpr hlt)).trans_eq (Nat.log_pow Nat.one_lt_two e)
+    exact add_le_add le_rfl (ENat.natCast_le_natCast.mpr hnat)
 
 /-- Canonical deduplicated XOR probe sequence `idx ↦ g(x) ^^^ (idx % 2 ^ m)` around `g(x)`. -/
 @[expose] def xorProbeSeq {α : Type*} (m : ℕ) (g : α → Fin (2 ^ m)) (x : α)
@@ -406,7 +456,7 @@ theorem slotProbeComplexity_xorProbeSeq_le_of_div_eq {α : Type*} (m : ℕ) (g :
     slotProbeComplexity (xorProbeSeq m g) x r ≤ 1 + e :=
   slotProbeComplexity_le_of_probeIndex_lt_two_pow (xorProbeSeq m g) x r
     ((probeIndex_le (xorProbeSeq m g) x (xorProbeSeq_xor_self m g x r)).trans_lt
-      ((Nat.div_two_pow_eq_iff_xor_lt _ _ _).mp hr.symm))
+      (by exact_mod_cast (Nat.div_two_pow_eq_iff_xor_lt _ _ _).mp hr.symm))
 
 /-- Canonical bijection splitting an `(m + c)`-bit word into `(low m bits, high c bits)`, built
 from `finProdFinEquiv`. -/
@@ -423,9 +473,10 @@ from `finProdFinEquiv`. -/
 @[simp] theorem val_dyadicSplitEquiv_symm (m c : ℕ) (p : Fin (2 ^ m) × Fin (2 ^ c)) :
     ((dyadicSplitEquiv m c).symm p).val = p.1.val + 2 ^ m * p.2.val := rfl
 
-/-- Probe complexity of ball `x` in assignment `s` (`0` if `x` is absent). -/
+/-- Probe complexity of ball `x` in assignment `s` (`0` if `x` is absent, `⊤` if `x` sits in an
+unreachable slot). -/
 noncomputable def ballProbeComplexity {α : Type*} [DecidableEq α] {M : ℕ}
-    (probeSeq : α → ℕ → Fin M) (s : SlotAssignment α M) (x : α) : ℕ :=
+    (probeSeq : α → ℕ → Fin M) (s : SlotAssignment α M) (x : α) : ℕ∞ :=
   match s.slotOf x with | none => 0 | some r => slotProbeComplexity probeSeq x r
 @[simp] theorem ballProbeComplexity_of_slotOf_eq_none {α : Type*} [DecidableEq α] {M : ℕ}
     (probeSeq : α → ℕ → Fin M) {s : SlotAssignment α M} {x : α} (h : s.slotOf x = none) :
@@ -436,9 +487,10 @@ noncomputable def ballProbeComplexity {α : Type*} [DecidableEq α] {M : ℕ}
     ballProbeComplexity probeSeq s x = slotProbeComplexity probeSeq x r := by
   simp [ballProbeComplexity, h]
 
-/-- Total probe complexity summed across all occupied slots of `s`. -/
+/-- Total probe complexity summed across all occupied slots of `s` (`⊤` if any occupied ball sits
+in an unreachable slot). -/
 noncomputable def totalProbeComplexity {α : Type*} {M : ℕ} (probeSeq : α → ℕ → Fin M)
-    (s : SlotAssignment α M) : ℕ :=
+    (s : SlotAssignment α M) : ℕ∞ :=
   ∑ r : Fin M, match s.occupant r with | none => 0 | some x => slotProbeComplexity probeSeq x r
 
 /-- Total probe complexity over occupied slots equals the sum of `ballProbeComplexity` over
@@ -608,8 +660,8 @@ theorem dens_sum_totalProbeComplexity_gt_le_of_snapshotBound {ι α β Y : Type*
       𝔼 θ, (bound (h θ) S x : ℝ) ≤ c)
     (hμ : c * (∑ b ∈ R, (#(activeSet (ops b)) : ℝ)) ≤ μ)
     (hmμ : 2 * (m : ℝ) * (M : ℝ) * B_max ≤ 3 * μ) (hΔ : 0 < Δ) :
-    (dens {θ : ι | μ + Δ ≤ ∑ b ∈ R,
-      (totalProbeComplexity (probe (h θ)) (assign (h θ) (ops b)) : ℝ)} : ℝ) ≤
+    (dens {θ : ι | ENNReal.ofReal (μ + Δ) ≤ ∑ b ∈ R,
+      (totalProbeComplexity (probe (h θ)) (assign (h θ) (ops b)) : ℝ≥0∞)} : ℝ) ≤
       2 * (3 * (m : ℝ) * (M : ℝ) * B_max * μ / Δ ^ 2) ^ m := by
   classical
   let y₀ : Y := Classical.arbitrary Y
@@ -654,12 +706,16 @@ theorem dens_sum_totalProbeComplexity_gt_le_of_snapshotBound {ι α β Y : Type*
         (fun x : activeSet (ops b) => insert x.val (activeSet (preOf b hb x))) hx
     exact_mod_cast hbound_congr fun a ha => by simp [extHash, hsub ha, Finset.restrict]
   have hdom_tree (b : β) (hb : b ∈ R) (θ : ι) :
-      (totalProbeComplexity (probe (h θ)) (assign (h θ) (ops b)) : ℝ) ≤
-      M_cap * score b ((B b).restrict (h θ)) := by
+      (totalProbeComplexity (probe (h θ)) (assign (h θ) (ops b)) : ℝ≥0∞) ≤
+      ENNReal.ofReal (M_cap * score b ((B b).restrict (h θ))) := by
     rw [hscore_restrict b hb θ, mul_div_cancel₀ _ hM_pos.ne', totalProbeComplexity_eq_sum_present,
       hpres (h θ) (hval b hb)]
-    push_cast; rw [← Finset.sum_attach (activeSet (ops b))]
-    exact Finset.sum_le_sum fun x _ => by exact_mod_cast hdom (h θ) (hval b hb) x.property
+    rw [ENNReal.ofReal_sum_of_nonneg fun _ _ => Nat.cast_nonneg _]
+    simp_rw [ENNReal.ofReal_natCast]
+    rw [← Finset.sum_attach (activeSet (ops b)), ← Nat.cast_sum, ← ENat.toENNReal_coe]
+    refine ENat.toENNReal_le.mpr ?_
+    rw [Nat.cast_sum]
+    exact Finset.sum_le_sum fun x _ => hdom (h θ) (hval b hb) x.property
   have hmean_score : ∑ b ∈ R, (𝔼 θ, score b ((B b).restrict (h θ))) ≤ μ / M_cap := by
     rw [le_div_iff₀ hM_pos, Finset.sum_mul]
     calc ∑ b ∈ R, (𝔼 θ, score b ((B b).restrict (h θ))) * M_cap
@@ -680,13 +736,20 @@ theorem dens_sum_totalProbeComplexity_gt_le_of_snapshotBound {ι α β Y : Type*
   have hconc := dens_abs_sum_restrict_sub_expect_le hm hh hk R B hB_card
     (fun b₁ hb₁ b₂ hb₂ hne => (hdisj hb₁ hb₂ hne).mono (hB_sub b₁ hb₁) (hB_sub b₂ hb₂))
     score hscore_Icc hmean_score hmμ' (div_pos hΔ hM_pos)
-  have hsub_ev : ({θ : ι | μ + Δ ≤ ∑ b ∈ R,
-      (totalProbeComplexity (probe (h θ)) (assign (h θ) (ops b)) : ℝ)} : Finset ι) ⊆
+  have hsub_ev : ({θ : ι | ENNReal.ofReal (μ + Δ) ≤ ∑ b ∈ R,
+      (totalProbeComplexity (probe (h θ)) (assign (h θ) (ops b)) : ℝ≥0∞)} : Finset ι) ⊆
       ({θ : ι | Δ / M_cap ≤ |∑ b ∈ R,
         (score b ((B b).restrict (h θ)) - 𝔼 θ', score b ((B b).restrict (h θ')))|} : Finset ι) := by
     intro θ hθ; rw [Finset.mem_filter] at hθ ⊢; refine ⟨Finset.mem_univ _, ?_⟩
-    have hd := hθ.2.trans ((Finset.sum_le_sum fun b hb => hdom_tree b hb θ).trans_eq
-      (Finset.mul_sum _ _ _).symm)
+    have hscore_nonneg : ∀ b ∈ R, 0 ≤ M_cap * score b ((B b).restrict (h θ)) :=
+      fun b hb => mul_nonneg hM_pos.le (hscore_Icc b hb _).1
+    have hd_enn : ENNReal.ofReal (μ + Δ) ≤
+        ENNReal.ofReal (M_cap * ∑ b ∈ R, score b ((B b).restrict (h θ))) := by
+      rw [Finset.mul_sum, ENNReal.ofReal_sum_of_nonneg hscore_nonneg]
+      exact hθ.2.trans (Finset.sum_le_sum fun b hb => hdom_tree b hb θ)
+    have hd : μ + Δ ≤ M_cap * ∑ b ∈ R, score b ((B b).restrict (h θ)) :=
+      (ENNReal.ofReal_le_ofReal_iff (mul_nonneg hM_pos.le
+        (Finset.sum_nonneg fun b hb => (hscore_Icc b hb _).1))).mp hd_enn
     have hdiv : μ / M_cap + Δ / M_cap ≤ ∑ b ∈ R, score b ((B b).restrict (h θ)) := by
       rw [← add_div, div_le_iff₀ hM_pos]; linarith
     rw [Finset.sum_sub_distrib]; exact (by linarith : Δ / M_cap ≤ _).trans (le_abs_self _)

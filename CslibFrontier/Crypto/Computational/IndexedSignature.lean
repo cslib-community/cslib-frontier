@@ -94,7 +94,7 @@ abbrev encIndexedSignInput : List Bool × ℕ × List Bool ↪ List Bool :=
 /-- An adaptive indexed forger receives a unary security parameter and a public key, queries a
 signing oracle on request words `encProd encUnary encBits (u, msg)`, and outputs a candidate
 `(u, msg, sig)`. -/
-abbrev IndexedForger := ℕ → List Bool → WordOracleComp Unit (ℕ × List Bool × List Bool)
+abbrev IndexedForger := ℕ → List Bool → FunctionOracleComp Unit (ℕ × List Bool × List Bool)
 
 /-- An indexed signature scheme ([BonehShoup2023], Definition 14.6, with randomized signing and
 arbitrary-length messages): at security parameter `n` it signs pairs `(u, msg)` with

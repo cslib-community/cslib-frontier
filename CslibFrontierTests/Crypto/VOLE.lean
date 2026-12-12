@@ -12,7 +12,8 @@ import CslibFrontier.Crypto.Protocols.UOV.Attacks
 import CslibFrontier.Crypto.Protocols.UOV.Games
 import CslibFrontier.Crypto.Protocols.VOLE.Basic
 import CslibFrontier.Crypto.Protocols.VOLE.PSI
-import CslibFrontier.Crypto.Protocols.VOLE.RingMulCheck
+import CslibFrontier.Crypto.Protocols.VOLE.RingMAC
+import CslibFrontier.Foundations.Data.ZMod.PolynomialRoots
 import Mathlib.Tactic.NormNum.Prime
 
 set_option linter.privateModule false
@@ -173,7 +174,7 @@ end CslibFrontierTests.Crypto.VOLE
 /-!
 ## Tests for IT-MACs and the masked multiplication check over `ZMod n`
 
-The bounds of `RingMAC.lean` and `RingMulCheck.lean` are instantiated at the Damgård–Jurik
+The bounds of `RingMAC.lean` are instantiated at the Damgård–Jurik
 modulus `n = (3 * 5) ^ 2 = 225`, whose smallest prime factor is `3`. The binding bound `75` and the
 quadratic bound `150` are attained, so the premises are satisfiable and the bounds are not
 vacuous. Small cases over `ZMod 15` are checked by evaluation, and the masked multiplication check
