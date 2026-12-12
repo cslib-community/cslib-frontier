@@ -72,15 +72,15 @@ theorem exists_support_ball_only_incident (z : ℂ) :
 the supporting line inside a ball of positive radius. -/
 theorem IsEmbedding.exists_segment_ball_support_eq {D : PolygonalDrawing G} (hD : D.IsEmbedding)
     (i : D.SegmentIndex) {t : ℝ} (ht : t ∈ Ioo 0 1) :
-    let z := (D.route i.1).eval i.2 t
+    let z := (D.route i.edge).eval i.segment t
     ∃ ε > 0, Metric.ball z ε ∩ D.support = Metric.ball z ε ∩
       range (AffineMap.lineMap (D.segmentStart i) (D.segmentFinish i) : ℝ → ℂ) := by
   classical
-  let z := (D.route i.1).eval i.2 t
+  let z := (D.route i.edge).eval i.segment t
   let a := D.segmentStart i
   let b := D.segmentFinish i
   obtain ⟨δ, hδ, hlocal⟩ := D.exists_support_ball_only_incident z
-  have hd : 0 < dist a b := dist_pos.mpr ((hD.simple i.1).segment_ne i.2)
+  have hd : 0 < dist a b := dist_pos.mpr ((hD.simple i.edge).segment_ne i.segment)
   let radius := min t (1 - t) * dist a b
   have hr : 0 < radius := mul_pos (lt_min ht.1 (sub_pos.mpr ht.2)) hd
   let ε := min δ radius
@@ -104,7 +104,7 @@ theorem IsEmbedding.exists_segment_ball_support_eq {D : PolygonalDrawing G} (hD 
     have hs := abs_lt.mp ((mul_lt_mul_iff_of_pos_right hd).mp hdist)
     have hs' : s ∈ Icc 0 1 := ⟨by linarith [hs.1, min_le_left t (1 - t)],
       by linarith [hs.2, min_le_right t (1 - t)]⟩
-    exact ⟨hw, Or.inr (mem_iUnion.mpr ⟨i.1, (D.route i.1).at_mem_support i.2 hs'⟩)⟩
+    exact ⟨hw, Or.inr (mem_iUnion.mpr ⟨i.edge, (D.route i.edge).at_mem_support i.segment hs'⟩)⟩
 
 /-- The imaginary coordinate after translating to the segment start and taking the segment
 vector as the positive real axis. Positive values lie to the left of the segment. -/
@@ -151,7 +151,7 @@ private theorem convex_segmentSide (i : D.SegmentIndex) :
 sides give nonempty half-disks. The local component of a point is its open half-disk. -/
 theorem IsEmbedding.exists_segment_ball_component_eq {D : PolygonalDrawing G} (hD : D.IsEmbedding)
     (i : D.SegmentIndex) {t : ℝ} (ht : t ∈ Ioo 0 1) :
-    let z := (D.route i.1).eval i.2 t
+    let z := (D.route i.edge).eval i.segment t
     ∃ R > 0, ∀ ε ∈ Ioc (0 : ℝ) R,
       (∃ p ∈ Metric.ball z ε \ D.support, 0 < D.segmentSide i p) ∧
       (∃ p ∈ Metric.ball z ε \ D.support, D.segmentSide i p < 0) ∧
@@ -160,10 +160,10 @@ theorem IsEmbedding.exists_segment_ball_component_eq {D : PolygonalDrawing G} (h
           {p ∈ Metric.ball z ε | 0 < D.segmentSide i p * D.segmentSide i w} := by
   obtain ⟨R, hR, hline⟩ := hD.exists_segment_ball_support_eq i ht
   refine ⟨R, hR, fun ε hε => ?_⟩
-  let z := (D.route i.1).eval i.2 t
+  let z := (D.route i.edge).eval i.segment t
   let ball := Metric.ball z ε
   let f := D.segmentSide i
-  have hne : D.segmentFinish i ≠ D.segmentStart i := ((hD.simple i.1).segment_ne i.2).symm
+  have hne : D.segmentFinish i ≠ D.segmentStart i := ((hD.simple i.edge).segment_ne i.segment).symm
   have hzero {x : ℂ} (hx : x ∈ ball) : x ∈ D.support ↔ f x = 0 := by
     have hx' : x ∈ Metric.ball z R := Metric.ball_subset_ball hε.2 hx
     have hi : x ∈ Metric.ball z R ∩ D.support ↔ x ∈ Metric.ball z R ∩
@@ -239,7 +239,7 @@ A positive sign selects the left side and a negative sign selects the right side
 The sign must be nonzero. -/
 @[expose] def IsSegmentSideComponent (i : D.SegmentIndex) (sign : ℝ) (face : Set ℂ) : Prop :=
   sign ≠ 0 ∧ ∀ t ∈ Ioo (0 : ℝ) 1, ∃ ε > 0,
-    ∀ w ∈ Metric.ball ((D.route i.1).eval i.2 t) ε \ D.support,
+    ∀ w ∈ Metric.ball ((D.route i.edge).eval i.segment t) ε \ D.support,
       0 < D.segmentSide i w * sign → connectedComponentIn D.supportᶜ w = face
 
 private theorem exists_point_of_selected_side {S : Set ℂ} {f : ℂ → ℝ} {sign : ℝ}
@@ -275,7 +275,7 @@ theorem IsEmbedding.exists_component_along_segment_side {D : PolygonalDrawing G}
     ∃ face : Set ℂ, D.IsSegmentSideComponent i sign face := by
   classical
   let T := Ioo (0 : ℝ) 1
-  let point (t : T) := (D.route i.1).eval i.2 t.val
+  let point (t : T) := (D.route i.edge).eval i.segment t.val
   let side := D.segmentSide i
   choose R hR hlocal using fun t : T => hD.exists_segment_ball_component_eq i t.property
   have sample (t : T) (ε : ℝ) (hε : ε ∈ Ioc 0 (R t)) :

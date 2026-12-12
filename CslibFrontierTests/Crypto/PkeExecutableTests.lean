@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Computational.CocksIBE
 import CslibFrontier.Crypto.Computational.OkamotoUchiyama.Concrete
 import CslibFrontier.Crypto.Protocols.BurmesterDesmedt
 import CslibFrontier.Crypto.Protocols.CatalanoFioreVC
+import CslibFrontier.Crypto.Protocols.CatalanoFioreVC.RSA
 import CslibFrontier.Init
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import Mathlib.Algebra.Algebra.Bilinear
@@ -643,6 +644,83 @@ theorem no_equivocation_zmod7 (C Λ₁ Λ₂ : (ZMod 7)ˣ) {m₁ m₂ : ℤ} (hn
   have hcop : ∀ j k : Fin 3, j ≠ k → (e₀ j).Coprime (e₀ k) := by decide
   exact hroot _ (extractRoot_pow_of_prime (u 7 3) e₀ (fun j k => hcop j k) (by decide) h₁ h₂ hne
     hm₁ (hm₁'.trans_eq rfl) hm₂ (hm₂'.trans_eq rfl))
+
+/-! ### RSA-group instantiation in `(ZMod 35)ˣ` -/
+
+/-- Concrete RSA key with `N = 5 * 7 = 35`, `φ(35) = 24`, `e = 5`, `d = 5`. -/
+def desc35 : Cslib.Crypto.RSADesc where
+  p := 5
+  q := 7
+  e := 5
+  d := 5
+  hp := by decide
+  hq := by decide
+  hpq := by decide
+  he := by decide
+  hed := by decide
+
+/-- Three distinct primes coprime to `φ(35) = 24`. -/
+def es35 : List ℕ := [5, 7, 11]
+
+/-- Derived public parameters in `(ZMod 35)ˣ` with base `a = 2`. -/
+def pp35 : PublicParams := derivePublicParams 35 2 es35
+
+/-- Sample message vector `[1, 3, 4]` with entries in `[0, e_i)`. -/
+def ms35 : List ℤ := [1, 3, 4]
+
+-- Honest commitment, openings, verification, wrong-message rejection, and incremental updates.
+example :
+    verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 0) 0 1 = true ∧
+      verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 1) 1 3 = true ∧
+      verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 2) 2 4 = true ∧
+      verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 0) 0 2 = false ∧
+      updateCommitMod pp35 (commitMod pp35 ms35) 1 3 = commitMod pp35 [1, 6, 4] ∧
+      updateOpenMod pp35 (openAtMod pp35 ms35 0) 0 1 3 = openAtMod pp35 [1, 6, 4] 0 ∧
+      verifyMod pp35 (updateCommitMod pp35 (commitMod pp35 ms35) 1 3)
+        (updateOpenMod pp35 (openAtMod pp35 ms35 0) 0 1 3) 0 1 = true := by
+  decide
+
+-- Non-unit commitments/openings, out-of-bounds indices, and modulus `0` are rejected.
+example :
+    verifyMod pp35 0 0 0 0 = false ∧
+      verifyMod pp35 1 0 0 0 = false ∧
+      verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 0) 3 1 = false ∧
+      verifyMod (derivePublicParams 0 1 es35) 1 1 0 0 = false := by
+  decide
+
+/-- Concrete trapdoor equivocation in `(ZMod 35)ˣ`: `18 ^ 5 * (2 ^ 77) ≡ 1 [MOD 35]`, since
+`32 ^ 5 ≡ 2 [MOD 35]` and `18 ≡ (32⁻¹) ^ 77 [MOD 35]`. -/
+def eqv35 : Equivocation := ⟨1, 0, 0, 1, 1, 18⟩
+
+-- The trapdoor equivocation is valid, and invalid equivocations (equal messages, out-of-range
+-- message, negative message, out-of-bounds index) are rejected.
+example :
+    eqv35.isValid pp35 = true ∧
+      Equivocation.isValid pp35 { eqv35 with msg₂ := 0 } = false ∧
+      Equivocation.isValid pp35 { eqv35 with msg₂ := 5 } = false ∧
+      Equivocation.isValid pp35 { eqv35 with msg₁ := -1 } = false ∧
+      Equivocation.isValid pp35 { eqv35 with pos := 3 } = false := by
+  decide
+
+-- Root extraction from `eqv35` recovers a 5th root of `2` modulo `35`.
+example : extractRootMod 35 2 es35 0 0 1 eqv35.open₁ eqv35.open₂ ^ 5 ≡ 2 [MOD 35] :=
+  extractRootMod_pow_modEq_of_prime (C := 1) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+
+/-- Non-vacuity witness: `PositionBinding` fails on the fixed small RSA key `desc35`. -/
+theorem not_positionBinding_desc35 :
+    ¬ PositionBinding (rsaVCSetup (fun _ => PMF.pure desc35) (fun _ => es35)) := by
+  refine not_positionBinding_of_knownOrder
+    (u := fun _ _ => 24) (Turing.MultiTapeTM.ComputableInPolyTime.const 24) ?_
+  refine Filter.Eventually.frequently (Filter.Eventually.of_forall fun n => ?_)
+  refine ⟨by decide, by decide, fun p hp => ?_⟩
+  obtain ⟨desc, hdesc, hmod, hcop⟩ := Cslib.Crypto.exists_of_mem_support_rsaGUOSetup hp
+  rw [PMF.mem_support_pure_iff] at hdesc
+  subst hdesc
+  rw [hmod] at hcop ⊢
+  refine ⟨by decide, ?_, by decide⟩
+  have htot : desc35.modulus.totient = 24 := by decide
+  exact htot ▸ Nat.ModEq.pow_totient hcop
 
 end CslibFrontierTests.Crypto.CatalanoFioreVC
 

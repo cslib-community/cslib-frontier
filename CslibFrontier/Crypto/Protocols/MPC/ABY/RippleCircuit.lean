@@ -48,10 +48,17 @@ Zohner [DemmlerSchneiderZohner2015] (NDSS 2015, Sections IV-C, IV-D, IV-F, pp. 7
   `fullSignature 2 Bool` program (it does not independently certify Free-XOR cost for arbitrary
   programs, though every non-AND gate in `fullAdderStageProg`, `rippleAddCircuit`, and
   `y2aAdderCircuit` is by construction binary XOR or the single initial `false` constant gate).
-* **Uniform stages vs. [KolesnikovSchneider2008]**: `rippleAddCircuit k` uses `k` uniform 5-gate
-  stages fed from an initial `false` carry gate and discards the MSB carry-out, yielding `k` AND
-  gates for all `k : ℕ` (including `k = 0`) rather than `k - 1` from a special-cased LSB
-  half-adder.
+* **Uniform stages vs. `k - 1` modular-adder AND count**: `rippleAddCircuit k` uses `k` uniform
+  5-gate stages fed from an initial `false` carry gate and omits the MSB carry-out wire from
+  `outputs`, while still computing the full 5-gate MSB stage (including its unused carry-out AND
+  gate). This yields `k` binary AND gates for all `k : ℕ` (including `k = 0`), rather than `k - 1`
+  for `k ≥ 1`, which in `k`-bit addition modulo `2 ^ k` comes from omitting the unused carry-out
+  computation in the final MSB stage `k - 1` (computing `sum_{k-1} = a_{k-1} ⊕ b_{k-1} ⊕ c_{k-1}`
+  with 2 XOR gates and `0` AND gates). Separately, replacing stage `0` with an LSB half-adder
+  (`sum₀ = a₀ ⊕ b₀`, `carry₁ = a₀ ∧ b₀`) still uses `1` binary AND gate and saves only the initial
+  `false` constant gate and 3 XOR gates. Compare [KolesnikovSchneider2008] §4 ("Integer Adder and
+  Multiplier", pp. 10–11, Fig. 3), which chains `n` Free-XOR full-adder blocks from `c₀ = 0` using
+  one non-XOR gate per carry-out.
 * **Sign convention & XOR decoding vs. [DemmlerSchneiderZohner2015] §IV-F**: `y2aAdderCircuit k`
   computes `rippleAdd (p₀ + c₁) r` (matching the additive-share sign convention `(-r, x + r)` of
   `CslibFrontier.Crypto.Protocols.MPC.ABY.GarbledAdder`'s `y2aIdealAdderFunctionality`, where
@@ -91,7 +98,8 @@ Zohner [DemmlerSchneiderZohner2015] (NDSS 2015, Sections IV-C, IV-D, IV-F, pp. 7
   Secure Two-Party Computation*][DemmlerSchneiderZohner2015], NDSS 2015, Sections IV-C, IV-D,
   and IV-F (pp. 7–8).
 * [V. Kolesnikov and T. Schneider, *Improved Garbled Circuit: Free XOR Gates and
-  Applications*][KolesnikovSchneider2008], ICALP 2008.
+  Applications*][KolesnikovSchneider2008], ICALP 2008, Section 4 ("Integer Adder and Multiplier",
+  pp. 10–11, Fig. 3 of the author's copy; LNCS 5126, pp. 486–498).
 -/
 
 public section
@@ -162,12 +170,21 @@ private theorem fullAdderStageProg_lines_ne_sum (g : Fin 5)
 private theorem andGateCount_fullAdderStageProg : andGateCount fullAdderStageProg = 1 := rfl
 
 private def rippleStagesProg (k : ℕ) :
-    (m : ℕ) → m ≤ k → Program (fullSignature 2 Bool) (k + k) (5 * m + 1)
-  | 0, _ => Program.empty.gate ⟨.con false, Fin.elim0⟩
-  | m + 1, hm =>
-    (rippleStagesProg k m (Nat.le_of_succ_le hm)).append
-      ![.input (Fin.castAdd k ⟨m, hm⟩), .input (Fin.natAdd k ⟨m, hm⟩), .gate (Fin.last (5 * m))]
-      fullAdderStageProg
+    (m : ℕ) → m ≤ k → Program (fullSignature 2 Bool) (k + k) (5 * m + 1) :=
+  Nat.rec (motive := fun m => m ≤ k → Program (fullSignature 2 Bool) (k + k) (5 * m + 1))
+    (fun _ => Program.empty.gate ⟨.con false, Fin.elim0⟩)
+    (fun m ih hm =>
+      (ih (Nat.le_of_succ_le hm)).append
+        ![.input (Fin.castAdd k ⟨m, hm⟩), .input (Fin.natAdd k ⟨m, hm⟩),
+          .gate (Fin.last (5 * m))]
+        fullAdderStageProg)
+
+private theorem rippleStagesProg_succ (k m : ℕ) (hm : m + 1 ≤ k) :
+    rippleStagesProg k (m + 1) hm =
+      (rippleStagesProg k m (Nat.le_of_succ_le hm)).append
+        ![.input (Fin.castAdd k ⟨m, hm⟩), .input (Fin.natAdd k ⟨m, hm⟩),
+          .gate (Fin.last (5 * m))]
+        fullAdderStageProg := rfl
 
 /-- Explicit `k`-bit Kolesnikov–Schneider ripple-carry adder circuit over `fullSignature 2 Bool`:
 takes `Fin.append a b` (`a, b : BitString k`), uses `5 * k + 1` gates (`k` binary AND gates), and
@@ -186,24 +203,7 @@ outputs the `k` sum bits on dedicated terminal gates `5 * j + 3`. -/
   outputs j := .gate ⟨5 * j.val + 3, by omega⟩
 
 private theorem rippleAddCircuit_program_eq (k : ℕ) :
-    (rippleAddCircuit k).program = rippleStagesProg k k le_rfl := by
-  suffices ∀ (m : ℕ) (hm : m ≤ k),
-      Nat.rec (motive := fun m => m ≤ k → Program (fullSignature 2 Bool) (k + k) (5 * m + 1))
-        (fun _ => Program.empty.gate ⟨.con false, Fin.elim0⟩)
-        (fun m ih hm =>
-          (ih (Nat.le_of_succ_le hm)).append
-            ![.input (Fin.castAdd k ⟨m, hm⟩), .input (Fin.natAdd k ⟨m, hm⟩),
-              .gate (Fin.last (5 * m))]
-            fullAdderStageProg)
-        m hm = rippleStagesProg k m hm from this k le_rfl
-  intro m
-  induction m with
-  | zero =>
-    intro _
-    rfl
-  | succ m ih =>
-    intro hm
-    exact congrArg (fun p => Program.append p _ fullAdderStageProg) (ih (Nat.le_of_succ_le hm))
+    (rippleAddCircuit k).program = rippleStagesProg k k le_rfl := rfl
 
 private theorem trace_rippleStagesProg_carry {k : ℕ} (a b : BitString k) :
     ∀ (m : ℕ) (hm : m ≤ k),
@@ -217,7 +217,8 @@ private theorem trace_rippleStagesProg_carry {k : ℕ} (a b : BitString k) :
           ![.input (Fin.castAdd k ⟨m, hm⟩), .input (Fin.natAdd k ⟨m, hm⟩),
             .gate (Fin.last (5 * m))]
           (.gate 4) := rfl
-    rw [rippleStagesProg, hlast, Program.trace_append_appendedWire, trace_fullAdderStageProg_carry]
+    rw [rippleStagesProg_succ, hlast, Program.trace_append_appendedWire,
+      trace_fullAdderStageProg_carry]
     simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.tail_cons,
       Matrix.head_cons, Program.trace_input, Fin.append_left, Fin.append_right,
       trace_rippleStagesProg_carry a b m (Nat.le_of_succ_le hm), rippleCarry,
@@ -240,14 +241,15 @@ private theorem trace_rippleStagesProg_sum {k : ℕ} (a b : BitString k) :
         ext
         simp only [Fin.val_natAdd, Fin.val_two]
         omega
-      rw [rippleStagesProg, hsum, Program.trace_append_appendedWire, trace_fullAdderStageProg_sum]
+      rw [rippleStagesProg_succ, hsum, Program.trace_append_appendedWire,
+        trace_fullAdderStageProg_sum]
       simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.tail_cons,
         Matrix.head_cons, Program.trace_input, Fin.append_left, Fin.append_right,
         trace_rippleStagesProg_carry a b m (Nat.le_of_succ_le hm), ← hjm, Fin.eta, rippleAdd]
     · have hlt : j.val < m := by omega
       have hcast : (Wire.gate ⟨5 * j.val + 3, by omega⟩ : Wire (k + k) (5 * (m + 1) + 1)) =
           (Wire.gate ⟨5 * j.val + 3, by omega⟩ : Wire (k + k) (5 * m + 1)).castAdd 5 := rfl
-      rw [rippleStagesProg, hcast, Program.trace_append_castAdd]
+      rw [rippleStagesProg_succ, hcast, Program.trace_append_castAdd]
       exact trace_rippleStagesProg_sum a b m (Nat.le_of_succ_le hm) j hlt
 
 /-- Functional correctness of `rippleAddCircuit k`: evaluating it on `Fin.append a b` computes
@@ -283,7 +285,7 @@ private theorem lines_wires_ne_sum_rippleStagesProg {k : ℕ} :
   | m + 1, hm, j, hj, g, s => by
     revert s
     refine Fin.addCases (m := 5 * m + 1) (n := 5) (fun g₁ => ?_) (fun g₂ => ?_) g
-    · rw [rippleStagesProg, Program.lines_append_castAdd]
+    · rw [rippleStagesProg_succ, Program.lines_append_castAdd]
       intro s h
       simp only [Line.mapWires] at s h
       dsimp only [Function.comp_apply] at h
@@ -301,7 +303,7 @@ private theorem lines_wires_ne_sum_rippleStagesProg {k : ℕ} :
         refine lines_wires_ne_sum_rippleStagesProg m (Nat.le_of_succ_le hm) j hlt g₁ s ?_
         rw [hw]
         exact congrArg Wire.gate (Fin.ext h)
-    · rw [rippleStagesProg, Program.lines_append_natAdd]
+    · rw [rippleStagesProg_succ, Program.lines_append_natAdd]
       intro s h
       simp only [Line.mapWires] at s h
       dsimp only [Function.comp_apply] at h
@@ -335,7 +337,7 @@ private theorem andGateCount_rippleStagesProg (k : ℕ) :
     ∀ (m : ℕ) (hm : m ≤ k), andGateCount (rippleStagesProg k m hm) = m
   | 0, _ => rfl
   | m + 1, hm => by
-    rw [rippleStagesProg, andGateCount_append,
+    rw [rippleStagesProg_succ, andGateCount_append,
       andGateCount_rippleStagesProg k m (Nat.le_of_succ_le hm), andGateCount_fullAdderStageProg]
 
 /-- `rippleAddCircuit k` contains exactly `k` binary AND gates. -/
@@ -345,12 +347,26 @@ theorem andGateCount_rippleAddCircuit (k : ℕ) :
   exact andGateCount_rippleStagesProg k k le_rfl
 
 private def y2aDecodeProg (k : ℕ) :
-    (m : ℕ) → m ≤ k → Program (fullSignature 2 Bool) ((k + k) + k) m
-  | 0, _ => Program.empty
-  | m + 1, hm =>
-    (y2aDecodeProg k m (Nat.le_of_succ_le hm)).gate
-      ⟨.fn fun v => xor (v 0) (v 1),
-        ![.input (Fin.castAdd k (Fin.castAdd k ⟨m, hm⟩)), .input (Fin.natAdd (k + k) ⟨m, hm⟩)]⟩
+    (m : ℕ) → m ≤ k → Program (fullSignature 2 Bool) ((k + k) + k) m :=
+  Nat.rec (motive := fun m => m ≤ k → Program (fullSignature 2 Bool) ((k + k) + k) m)
+    (fun _ => Program.empty)
+    (fun m ih hm =>
+      (ih (Nat.le_of_succ_le hm)).gate
+        ⟨.fn fun v => xor (v 0) (v 1),
+          ![.input (Fin.castAdd k (Fin.castAdd k ⟨m, hm⟩)),
+            .input (Fin.natAdd (k + k) ⟨m, hm⟩)]⟩)
+
+private theorem y2aDecodeProg_succ (k m : ℕ) (hm : m + 1 ≤ k) :
+    y2aDecodeProg k (m + 1) hm =
+      (y2aDecodeProg k m (Nat.le_of_succ_le hm)).gate
+        ⟨.fn fun v => xor (v 0) (v 1),
+          ![.input (Fin.castAdd k (Fin.castAdd k ⟨m, hm⟩)),
+            .input (Fin.natAdd (k + k) ⟨m, hm⟩)]⟩ := rfl
+
+private def y2aDecodeCircuit (k : ℕ) : Circuit (fullSignature 2 Bool) ((k + k) + k) (k + k) where
+  size := k
+  program := y2aDecodeProg k k le_rfl
+  outputs := Fin.append (fun j => .gate j) (fun j => .input (Fin.castAdd k (Fin.natAdd k j)))
 
 /-- Explicit `k`-bit decode-and-add circuit for garbled `Y2A` over `fullSignature 2 Bool`, formed
 as `(rippleAddCircuit k).comp decodeCircuit` via `Circuit.comp`: takes
@@ -358,13 +374,12 @@ as `(rippleAddCircuit k).comp decodeCircuit` via `Circuit.comp`: takes
 bits `c₁`, decodes `x = p₀ + c₁` in `k` XOR gates, and runs `rippleAddCircuit k` on `(x, r)`
 (`k + (5 * k + 1) = 6 * k + 1` gates total, `k` binary AND gates). -/
 @[expose] def y2aAdderCircuit (k : ℕ) : Circuit (fullSignature 2 Bool) ((k + k) + k) k :=
-  let xorOp : (fullSignature 2 Bool).Op := .fn fun v => xor (v 0) (v 1)
   let decodeProg : (m : ℕ) → m ≤ k → Program (fullSignature 2 Bool) ((k + k) + k) m :=
     Nat.rec (motive := fun m => m ≤ k → Program (fullSignature 2 Bool) ((k + k) + k) m)
       (fun _ => Program.empty)
       (fun m ih hm =>
         (ih (Nat.le_of_succ_le hm)).gate
-          ⟨xorOp,
+          ⟨.fn fun v => xor (v 0) (v 1),
             ![.input (Fin.castAdd k (Fin.castAdd k ⟨m, hm⟩)),
               .input (Fin.natAdd (k + k) ⟨m, hm⟩)]⟩)
   let decodeCircuit : Circuit (fullSignature 2 Bool) ((k + k) + k) (k + k) :=
@@ -374,30 +389,7 @@ bits `c₁`, decodes `x = p₀ + c₁` in `k` XOR gates, and runs `rippleAddCirc
   (rippleAddCircuit k).comp decodeCircuit
 
 private theorem y2aAdderCircuit_eq_comp (k : ℕ) :
-    y2aAdderCircuit k =
-      (rippleAddCircuit k).comp
-        { size := k
-          program := y2aDecodeProg k k le_rfl
-          outputs :=
-            Fin.append (fun j => .gate j) (fun j => .input (Fin.castAdd k (Fin.natAdd k j))) } := by
-  suffices ∀ (m : ℕ) (hm : m ≤ k),
-      Nat.rec (motive := fun m => m ≤ k → Program (fullSignature 2 Bool) ((k + k) + k) m)
-        (fun _ => Program.empty)
-        (fun m ih hm =>
-          (ih (Nat.le_of_succ_le hm)).gate
-            ⟨.fn fun v => xor (v 0) (v 1),
-              ![.input (Fin.castAdd k (Fin.castAdd k ⟨m, hm⟩)),
-                .input (Fin.natAdd (k + k) ⟨m, hm⟩)]⟩)
-        m hm = y2aDecodeProg k m hm by
-    simp only [y2aAdderCircuit, this k le_rfl]
-  intro m
-  induction m with
-  | zero =>
-    intro _
-    rfl
-  | succ m ih =>
-    intro hm
-    exact congrArg (fun p => Program.gate p _) (ih (Nat.le_of_succ_le hm))
+    y2aAdderCircuit k = (rippleAddCircuit k).comp (y2aDecodeCircuit k) := rfl
 
 private theorem trace_y2aDecodeProg {k : ℕ} (p₀ r c₁ : BitString k) :
     ∀ (m : ℕ) (hm : m ≤ k) (j : Fin m),
@@ -407,11 +399,11 @@ private theorem trace_y2aDecodeProg {k : ℕ} (p₀ r c₁ : BitString k) :
   | 0, _, j => j.elim0
   | m + 1, hm, j => by
     refine Fin.lastCases ?_ (fun j => ?_) j
-    · rw [y2aDecodeProg, Program.trace_gate_last]
+    · rw [y2aDecodeProg_succ, Program.trace_gate_last]
       simp only [fullInterpretation, Matrix.cons_val_zero, Matrix.cons_val_one,
         Matrix.cons_val_fin_one, Program.trace_input, Fin.append_left, Fin.append_right]
       rfl
-    · rw [y2aDecodeProg, show Wire.gate j.castSucc = (Wire.gate j).castSucc from rfl,
+    · rw [y2aDecodeProg_succ, show Wire.gate j.castSucc = (Wire.gate j).castSucc from rfl,
         Program.trace_gate_castSucc]
       exact trace_y2aDecodeProg p₀ r c₁ m (Nat.le_of_succ_le hm) j
 
@@ -419,7 +411,7 @@ private theorem andGateCount_y2aDecodeProg (k : ℕ) :
     ∀ (m : ℕ) (hm : m ≤ k), andGateCount (y2aDecodeProg k m hm) = 0
   | 0, _ => rfl
   | m + 1, hm => by
-    rw [y2aDecodeProg, andGateCount, Program.foldl_gate]
+    rw [y2aDecodeProg_succ, andGateCount, Program.foldl_gate]
     change andGateCount (y2aDecodeProg k m (Nat.le_of_succ_le hm)) +
       (if isAndOp (.fn fun v => xor (v 0) (v 1)) then 1 else 0) = 0
     rw [andGateCount_y2aDecodeProg k m (Nat.le_of_succ_le hm)]
@@ -432,19 +424,14 @@ theorem eval_y2aAdderCircuit {k : ℕ} (p₀ r c₁ : BitString k) :
       rippleAdd (p₀ + c₁) r := by
   rw [y2aAdderCircuit_eq_comp, Circuit.eval_comp]
   have hdec :
-      ({ size := k
-         program := y2aDecodeProg k k le_rfl
-         outputs :=
-           Fin.append (fun j => .gate j) (fun j => .input (Fin.castAdd k (Fin.natAdd k j))) } :
-        Circuit (fullSignature 2 Bool) ((k + k) + k) (k + k)).eval
-          (fullInterpretation (k := 2)) (Fin.append (Fin.append p₀ r) c₁) =
+      (y2aDecodeCircuit k).eval (fullInterpretation (k := 2)) (Fin.append (Fin.append p₀ r) c₁) =
         Fin.append (p₀ + c₁) r := by
     funext i
     refine Fin.addCases (fun j => ?_) (fun j => ?_) i
-    · simp only [Circuit.eval, Function.comp_apply, Fin.append_left]
+    · simp only [y2aDecodeCircuit, Circuit.eval, Function.comp_apply, Fin.append_left]
       exact trace_y2aDecodeProg p₀ r c₁ k le_rfl j
-    · simp only [Circuit.eval, Function.comp_apply, Fin.append_right, Program.trace_input,
-        Fin.append_left]
+    · simp only [y2aDecodeCircuit, Circuit.eval, Function.comp_apply, Fin.append_right,
+        Program.trace_input, Fin.append_left]
   rw [hdec, eval_rippleAddCircuit]
 
 /-- The `k` output wires of `y2aAdderCircuit k` are pairwise distinct. -/
@@ -457,6 +444,17 @@ theorem injective_outputs_y2aAdderCircuit (k : ℕ) :
   simp only [Wire.gate.injEq, Fin.ext_iff, Fin.val_natAdd] at hij
   exact Fin.ext (by omega)
 
+private theorem wire_castAdd_ne_natAdd {n g₁ g₂ : ℕ} (w : Wire n g₁) (u : Fin g₂) :
+    w.castAdd g₂ ≠ .gate (Fin.natAdd g₁ u) := by
+  cases w with
+  | input _ =>
+    intro h
+    cases h
+  | gate v =>
+    intro h
+    have hfin := Wire.gate.inj h
+    fin_index
+
 /-- Every output wire of `y2aAdderCircuit k` is terminal (never read as an input to any gate). -/
 theorem terminal_outputs_y2aAdderCircuit (k : ℕ) (g : Fin (y2aAdderCircuit k).size)
     (s : Fin ((y2aAdderCircuit k).topology.arity g)) (o : Fin k) :
@@ -467,49 +465,25 @@ theorem terminal_outputs_y2aAdderCircuit (k : ℕ) (g : Fin (y2aAdderCircuit k).
     omega
   revert g s
   rw [y2aAdderCircuit_eq_comp]
-  dsimp only [Circuit.comp]
+  dsimp only [Circuit.comp, y2aDecodeCircuit]
   intro g
   refine Fin.addCases (m := k) (n := (rippleAddCircuit k).size) (fun g₁ => ?_) (fun g₂ => ?_) g
   · rw [Program.lines_append_castAdd]
-    intro s h
-    simp only [Line.mapWires] at s h
-    dsimp only [Function.comp_apply] at h
-    change Wire.castAdd (rippleAddCircuit k).size (((y2aDecodeProg k k le_rfl).lines g₁).wires s) =
-      Wire.gate (Fin.natAdd k (⟨5 * o.val + 3, ho⟩ : Fin (rippleAddCircuit k).size)) at h
-    cases hw : ((y2aDecodeProg k k le_rfl).lines g₁).wires s with
-    | input _ =>
-      rw [hw] at h
-      cases h
-    | gate w =>
-      rw [hw] at h
-      change Wire.gate (Fin.castAdd (rippleAddCircuit k).size w) = _ at h
-      have hfin := Wire.gate.inj h
-      fin_index
+    intro s
+    exact wire_castAdd_ne_natAdd _ (⟨5 * o.val + 3, ho⟩ : Fin (rippleAddCircuit k).size)
   · rw [Program.lines_append_natAdd]
     intro s h
     simp only [Line.mapWires] at s h
     dsimp only [Function.comp_apply] at h
-    change Program.appendedWire
-        (Fin.append (fun j => .gate j) (fun j => .input (Fin.castAdd k (Fin.natAdd k j))))
-        (((rippleAddCircuit k).program.lines g₂).wires s) =
-      Wire.gate (Fin.natAdd k (⟨5 * o.val + 3, ho⟩ : Fin (rippleAddCircuit k).size)) at h
     cases hw : ((rippleAddCircuit k).program.lines g₂).wires s with
     | input idx =>
       rw [hw] at h
-      simp only [Program.appendedWire_input] at h
-      revert h
-      refine Fin.addCases (fun j => ?_) (fun j => ?_) idx
-      · intro h
-        simp only [Fin.append_left] at h
-        change Wire.gate (Fin.castAdd (rippleAddCircuit k).size j) = _ at h
-        have hfin := Wire.gate.inj h
-        fin_index
-      · intro h
-        simp only [Fin.append_right] at h
-        cases h
+      exact wire_castAdd_ne_natAdd _ (⟨5 * o.val + 3, ho⟩ : Fin (rippleAddCircuit k).size) h
     | gate w =>
       rw [hw] at h
-      simp only [Program.appendedWire_gate, Wire.gate.injEq, Fin.ext_iff, Fin.val_natAdd] at h
+      change Wire.gate (Fin.natAdd k w) =
+        Wire.gate (Fin.natAdd k (⟨5 * o.val + 3, ho⟩ : Fin (rippleAddCircuit k).size)) at h
+      simp only [Wire.gate.injEq, Fin.ext_iff, Fin.val_natAdd] at h
       refine terminal_outputs_rippleAddCircuit k g₂ s o ?_
       change ((rippleAddCircuit k).program.lines g₂).wires s =
         Wire.gate (⟨5 * o.val + 3, ho⟩ : Fin (rippleAddCircuit k).size)
@@ -520,10 +494,7 @@ theorem terminal_outputs_y2aAdderCircuit (k : ℕ) (g : Fin (y2aAdderCircuit k).
 theorem andGateCount_y2aAdderCircuit (k : ℕ) :
     andGateCount (y2aAdderCircuit k).program = k := by
   rw [y2aAdderCircuit_eq_comp]
-  change andGateCount
-    ((y2aDecodeProg k k le_rfl).append
-      (Fin.append (fun j => .gate j) (fun j => .input (Fin.castAdd k (Fin.natAdd k j))))
-      (rippleAddCircuit k).program) = k
+  dsimp only [Circuit.comp, y2aDecodeCircuit]
   rw [andGateCount_append, andGateCount_y2aDecodeProg k k le_rfl,
     andGateCount_rippleAddCircuit, zero_add]
 

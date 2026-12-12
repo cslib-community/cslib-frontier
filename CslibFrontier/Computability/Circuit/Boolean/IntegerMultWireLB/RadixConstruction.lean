@@ -40,8 +40,6 @@ its depth bound (`depth ≤ d + 1`) and total wire-count upper bound
 ## Main results
 
 * `Cslib.Circuits.Boolean.IntegerMultWireLB.mod_pow_succ_eq`: base-`R` partial-shift recurrence.
-* `Cslib.Circuits.Boolean.IntegerMultWireLB.val_equivFin_testBit_eq`: binary reconstruction of an
-  integer `< 2 ^ t` from its first `t` bits via `Cslib.BitString.equivFin`.
 * `Cslib.Circuits.Boolean.IntegerMultWireLB.buildRadixCircuit_depth_le`:
   `(buildRadixCircuit n d R t hn hd).depth ≤ d + 1`.
 * `Cslib.Circuits.Boolean.IntegerMultWireLB.buildRadixCircuit_wireCount_lt`:
@@ -54,7 +52,7 @@ namespace Cslib.Circuits.Boolean.IntegerMultWireLB
 
 open Finset Cslib
 
-/-! ## Base-`R` and Binary Reconstruction Helpers -/
+/-! ## Base-`R` Partial-Shift Helper -/
 
 /-- Base-`R` partial-shift recurrence for `R ≥ 1`:
 `s % R ^ (r + 1) = s % R ^ r + ((s / R ^ r) % R) * R ^ r`. -/
@@ -80,43 +78,6 @@ theorem mod_pow_succ_eq (s R r : ℕ) (hR : 1 ≤ R) :
     rw [Nat.add_mul, one_mul] at hmul
     nlinarith
   rw [← hs_eq, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hlt]
-
-/-- Binary reconstruction of an integer `< 2 ^ t` from its first `t` bits via canonical
-`Cslib.BitString.equivFin`. -/
-theorem val_equivFin_testBit_eq {x t : ℕ} (hx : x < 2 ^ t) :
-    (BitString.equivFin t (fun b : Fin t => x.testBit b.val) : ℕ) = x := by
-  induction t generalizing x with
-  | zero =>
-    have hlt := (BitString.equivFin 0 (fun b : Fin 0 => x.testBit b.val)).isLt
-    simp only [pow_zero] at hx hlt
-    omega
-  | succ k ih =>
-    rw [BitString.val_equivFin_succ]
-    have hlow_lt : x % 2 ^ k < 2 ^ k := Nat.mod_lt x (by positivity)
-    have hlow_bits : Fin.init (fun b : Fin (k + 1) => x.testBit b.val) =
-        (fun b : Fin k => (x % 2 ^ k).testBit b.val) := by
-      funext b
-      simp only [Fin.init, Fin.val_castSucc, Nat.testBit_mod_two_pow, b.isLt, decide_true,
-        Bool.true_and]
-    rw [hlow_bits, ih hlow_lt]
-    have hdiv_lt : x / 2 ^ k < 2 := by
-      rw [Nat.div_lt_iff_lt_mul (by positivity)]
-      simpa [pow_succ'] using hx
-    have hdm := Nat.div_add_mod x (2 ^ k)
-    simp only [Fin.val_last, Nat.testBit_eq_decide_div_mod_eq]
-    cases hq : x / 2 ^ k with
-    | zero =>
-      rw [hq] at hdm
-      simp only [Nat.zero_mod, Nat.zero_ne_one, decide_false, Bool.toNat_false, zero_mul, add_zero]
-      omega
-    | succ m =>
-      have hm0 : m = 0 := by omega
-      subst hm0
-      rw [hq] at hdm
-      have h1 : decide (1 % 2 = 1) = true := rfl
-      rw [h1]
-      simp only [Bool.toNat_true, one_mul]
-      omega
 
 /-! ## Radix-`R` Circuit Components -/
 

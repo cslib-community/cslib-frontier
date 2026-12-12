@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.Encoding
-public import CslibFrontier.Computability.Circuit.Boolean.WordConstant
+public import Cslib.Computability.Circuit.Boolean.Basic
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Computability.Circuit.Boolean.WordConstant
 import Mathlib.Tactic.Ring
 
 /-!
@@ -22,8 +22,6 @@ Ren–Williams win-win tower:
 
 ## Main definitions
 
-* `Cslib.Complexity.RenWilliams.rwBitMux`, `Cslib.Complexity.RenWilliams.rwMuxVecCircuit`:
-  1-bit (`size = 4`) and `k`-bit parallel (`size = 4 * k`) 2-to-1 De Morgan multiplexers.
 * `Cslib.Complexity.RenWilliams.rwMuxTreeCircuit`: depth-`p` binary lookup tree selecting entry
   `x : BitString p` from a `2 ^ p`-bit truth table.
 * `Cslib.Complexity.RenWilliams.rwGGMTreeCircuit`: `t`-round GGM tree circuit iterating a
@@ -31,8 +29,6 @@ Ren–Williams win-win tower:
 
 ## Main results
 
-* `Cslib.Complexity.RenWilliams.size_rwMuxVecCircuit`,
-  `Cslib.Complexity.RenWilliams.eval_rwMuxVecCircuit`: size and semantics of `rwMuxVecCircuit`.
 * `Cslib.Complexity.RenWilliams.size_rwMuxTreeCircuit_le`,
   `Cslib.Complexity.RenWilliams.eval_rwMuxTreeCircuit`: size bound `≤ 4 * 2 ^ p - 4` and exact
   table-lookup semantics of `rwMuxTreeCircuit`.
@@ -59,7 +55,7 @@ open Cslib.Circuits Cslib.Circuits.Boolean
 /-! ### 1. Bit and vector multiplexers -/
 
 /-- Single-bit 2-to-1 De Morgan multiplexer circuit (`size = 4`). -/
-@[expose] def rwBitMux : Circuit signature (1 + (1 + 1)) 1 :=
+private def rwBitMux : Circuit signature (1 + (1 + 1)) 1 :=
   let notSel : Circuit signature (1 + (1 + 1)) 1 :=
     (Circuit.oneGate (σ := signature) Op.not fun _ => (0 : Fin 1)).comp
       (Circuit.wiring signature fun _ : Fin 1 => Fin.castAdd (1 + 1) (0 : Fin 1))
@@ -84,19 +80,19 @@ private theorem eval_rwBitMux (sel lo hi : Bool) :
   cases sel <;> cases lo <;> cases hi <;> decide
 
 /-- `k`-bit parallel 2-to-1 multiplexer circuit (`size = 4 * k`). -/
-@[expose] def rwMuxVecCircuit (k : ℕ) : Circuit signature (1 + (k + k)) k :=
+private def rwMuxVecCircuit (k : ℕ) : Circuit signature (1 + (k + k)) k :=
   Circuit.pi fun j : Fin k =>
     rwBitMux.comp
       ((Circuit.wiring signature fun _ : Fin 1 => Fin.castAdd (k + k) (0 : Fin 1)).append
         ((Circuit.wiring signature fun _ : Fin 1 => Fin.natAdd 1 (Fin.castAdd k j)).append
           (Circuit.wiring signature fun _ : Fin 1 => Fin.natAdd 1 (Fin.natAdd k j))))
 
-theorem size_rwMuxVecCircuit (k : ℕ) : (rwMuxVecCircuit k).size = 4 * k := by
+private theorem size_rwMuxVecCircuit (k : ℕ) : (rwMuxVecCircuit k).size = 4 * k := by
   unfold rwMuxVecCircuit
   rw [Circuit.size_pi]
   simp [Circuit.size_comp, Circuit.size_append, size_rwBitMux, Nat.mul_comm]
 
-theorem eval_rwMuxVecCircuit {k : ℕ} (sel : Bool) (lo hi : BitString k) :
+private theorem eval_rwMuxVecCircuit {k : ℕ} (sel : Bool) (lo hi : BitString k) :
     (rwMuxVecCircuit k).eval interpretation
       (Fin.append (fun _ : Fin 1 => sel) (Fin.append lo hi)) =
       if sel then hi else lo := by
@@ -135,7 +131,7 @@ private theorem two_mul_add_one_lt_pow_succ {p : ℕ} (j : Fin (2 ^ p)) :
   omega
 
 /-- Depth-`p` multiplexer lookup tree selecting entry `x` from a `2 ^ p`-bit table. -/
-@[expose] def rwMuxTreeCircuit : (p : ℕ) → Circuit signature (p + 2 ^ p) 1
+def rwMuxTreeCircuit : (p : ℕ) → Circuit signature (p + 2 ^ p) 1
   | 0 => Circuit.wiring signature fun _ : Fin 1 => Fin.natAdd 0 (0 : Fin 1)
   | p + 1 =>
     let sel : Circuit signature ((p + 1) + 2 ^ (p + 1)) 1 :=
@@ -240,7 +236,7 @@ section GGMTree
 variable {n' : ℕ} (G : Circuit signature n' (n' + n')) (root : BitString n')
 
 /-- GGM tree circuit evaluating `t` rounds of length-doubling generator `G` from `root`. -/
-@[expose] def rwGGMTreeCircuit : (t : ℕ) → Circuit signature t n'
+def rwGGMTreeCircuit : (t : ℕ) → Circuit signature t n'
   | 0 => wordConstCircuit 0 root
   | t + 1 =>
     let sel : Circuit signature (t + 1) 1 := Circuit.wiring signature fun _ => (0 : Fin (t + 1))

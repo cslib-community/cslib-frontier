@@ -627,7 +627,7 @@ theorem exec_fauth_mapAuthEnv_within_one_eq {AdvQ AdvR : Type}
 
 /-- Minimal `2`-query attack breaking `fauth` confidentiality via `AuthBackdoor.leak`: submits `w₀`
 on sender `0` and queries the backdoor leak. -/
-def authLeakAttack (w₀ : List Bool) :
+@[expose] def authLeakAttack (w₀ : List Bool) :
     Environment 2 AuthInput (List Bool)
       (RoutedNetQ 2 AuthInput AuthBackdoor) (RoutedNetR (List Bool) (Option (List Bool))) :=
   fun _ _ => do
@@ -666,7 +666,10 @@ theorem advantage_authLeakAttack_eq_one (dom : ℕ → List Bool → Bool) (f g 
         return match leaked with
           | .inr (some w) => decide (w = w₀)
           | _ => false) := by
-      simp [mapAuthEnv, authLeakAttack, queryParty, queryAdv, mapChannelQuery]
+      simp only [mapAuthEnv, authLeakAttack, queryParty, queryAdv, mapChannelQuery,
+        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
+        ↓reduceIte]
+      congr 1
     rw [hinter]
     uc_norm [queryParty, queryAdv, corruptRouter, routeNet, IdealFunctionality.toProtocol, fauth,
       AuthState.input, AuthState.backdoor, AuthSlot.submit, Finset.notMem_empty, ↓reduceIte,
@@ -792,7 +795,7 @@ theorem succProbability_spoofableAuth_within_one_eq_zero {AdvQ AdvR : Type}
 
 /-- Minimal `2`-query forgery attack against `spoofableAuth`: injects `[true]` via
 `SpoofBackdoor.inject` and polls receiver `1` with `.recv`. -/
-def authSpoofAttack :
+@[expose] def authSpoofAttack :
     Environment 2 AuthInput (List Bool)
       (RoutedNetQ 2 AuthInput SpoofBackdoor) (RoutedNetR (List Bool) Unit) :=
   fun _ _ => do

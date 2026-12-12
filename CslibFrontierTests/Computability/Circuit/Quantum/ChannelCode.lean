@@ -30,12 +30,12 @@ open Cslib.Quantum Cslib.Quantum.DeferredMeasurement
 /-- Sample well-formed 4-qubit channel circuit exercising all four `ChannelOpCode` constructors
 and 1-, 2-, and 3-wire classically controlled gates. -/
 private def sampleOps : List ChannelOpCode :=
-  [ .unitary (false, true, 0, [])
-  , .unitary (true, false, 0, [])
+  [ .unitary (false, ⟨true, 0, []⟩)
+  , .unitary (true, ⟨false, 0, []⟩)
   , .measure 0
-  , .condGate 0 (false, true, 1, [])
-  , .condGate 0 (false, false, 2, [1])
-  , .condGate 0 (false, false, 3, [1, 2])
+  , .condGate 0 (false, ⟨true, 1, []⟩)
+  , .condGate 0 (false, ⟨false, 2, [1]⟩)
+  , .condGate 0 (false, ⟨false, 3, [1, 2]⟩)
   , .reset 1
   ]
 
@@ -47,12 +47,12 @@ private theorem sampleOps_wellFormed : ∀ op ∈ sampleOps, op.WellFormed 4 := 
 /-- Tagged encoding bits for all four constructors, injectivity of `encChannelOpCode`, and a
 negative `WellFormed` witness (`condGate` whose control wire collides with its target). -/
 example :
-    (encChannelOpCode (.unitary (false, true, 0, []))).take 2 = [false, false] ∧
+    (encChannelOpCode (.unitary (false, ⟨true, 0, []⟩))).take 2 = [false, false] ∧
     (encChannelOpCode (.measure 0)).take 2 = [false, true] ∧
     (encChannelOpCode (.reset 0)).take 2 = [true, false] ∧
-    (encChannelOpCode (.condGate 0 (false, true, 1, []))).take 2 = [true, true] ∧
+    (encChannelOpCode (.condGate 0 (false, ⟨true, 1, []⟩))).take 2 = [true, true] ∧
     encChannelOpCode (.measure 0) ≠ encChannelOpCode (.reset 0) ∧
-    ¬ ChannelOpCode.WellFormed 2 (.condGate 0 (false, true, 0, [])) := by
+    ¬ ChannelOpCode.WellFormed 2 (.condGate 0 (false, ⟨true, 0, []⟩)) := by
   refine ⟨by simp, by simp, by simp, by simp, ?_, by decide⟩
   intro h
   cases encChannelOpCode.injective h

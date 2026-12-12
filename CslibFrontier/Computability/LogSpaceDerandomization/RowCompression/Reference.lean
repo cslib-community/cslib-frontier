@@ -75,6 +75,25 @@ theorem default_le_firstRank : z ≤ firstRank s K z w := le_max_left _ _
 theorem kthLargest_le_firstRank : kthLargest K s (fun y => w y 0) ≤ firstRank s K z w :=
   le_max_right _ _
 
+/-- The padded first-coordinate rank is 1-Lipschitz in the default and row entries. -/
+theorem abs_firstRank_sub_firstRank_le {z' δ : ℝ} {w' : ι → Fin 2 → ℝ}
+    (hz : |z - z'| ≤ δ) (hw : ∀ y ∈ s, |w y 0 - w' y 0| ≤ δ) :
+    |firstRank s K z w - firstRank s K z' w'| ≤ δ := by
+  have hδ : 0 ≤ δ := (abs_nonneg _).trans hz
+  rcases Nat.eq_zero_or_pos K with rfl | hK
+  · have h01 (f : ι → ℝ) : kthLargest 0 s f = kthLargest 1 s f := by
+      have hflt : (s.filter fun x => 0 ≤ #{w ∈ s | f x ≤ f w}) =
+          s.filter fun x => 1 ≤ #{w ∈ s | f x ≤ f w} := by
+        refine filter_congr fun x hx => ?_
+        have h1 : 1 ≤ #{w ∈ s | f x ≤ f w} :=
+          Nat.succ_le_of_lt (card_pos.mpr ⟨x, mem_filter.mpr ⟨hx, le_rfl⟩⟩)
+        simp [h1]
+      simp only [kthLargest, hflt]
+    simpa only [firstRank, h01] using (abs_max_sub_max_le_max _ _ _ _).trans
+      (max_le hz (abs_kthLargest_sub_kthLargest_le Nat.one_pos hδ hw))
+  · exact (abs_max_sub_max_le_max _ _ _ _).trans
+      (max_le hz (abs_kthLargest_sub_kthLargest_le hK hδ hw))
+
 /-- With small negative first coordinates and small second coordinates, size ranks cannot
 exceed the first-coordinate rank or `η`, whichever is larger. -/
 theorem reference_threshold_le (hρ : ρ ≤ η) (hK : 0 < K) (hKn : K ≤ n)
@@ -161,7 +180,7 @@ theorem reference_firstRank_eq (hη : 0 ≤ η) (hρ : ρ ≤ η) (hK : 0 < K) (
     obtain ⟨hys, hy⟩ := mem_filter.mp hy
     refine mem_filter.mpr ⟨hys, ?_⟩
     rwa [update_eq_self_of_three_mul_le
-      (h3u.le.trans ((hy.trans (le_abs_self _)).trans (abs_apply_le_entrySize (w y) 0)))]
+      (h3u.le.trans (hy.trans (apply_le_entrySize (w y) 0)))]
   exact ((le_kthLargest_iff hK hq0).mpr (hcard.trans (card_le_card hsub))).trans
     kthLargest_le_firstRank
 
@@ -200,7 +219,7 @@ theorem reference_update_output_eq {H : ℝ → ℝ → ℝ → ℝ} {g e : ℝ}
     rw [hentry _ _ _ hnew, hentry _ _ _ hsmall]
   have h3u : 3 * threshold s n ρ z w < e := by linarith
   rw [update_eq_self_of_three_mul_le (h3u.le.trans ((lt_of_not_ge hsmall).le.trans
-    ((le_abs_self _).trans (abs_apply_le_entrySize (w y) 0))))]
+    (apply_le_entrySize (w y) 0)))]
   by_cases hq : η < q
   · exact congrArg (H (w y 0) (w y 1)) (reference_firstRank_eq hη hρ hK hKn hfirst hsecond hq)
   have hqη : q ≤ η := not_lt.mp hq
