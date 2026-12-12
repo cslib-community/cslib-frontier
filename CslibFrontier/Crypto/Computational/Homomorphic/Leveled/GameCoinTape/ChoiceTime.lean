@@ -596,7 +596,7 @@ theorem exists_zeroLinkChoose_time_bound :
     (fun j _ hj => le_listMax (f := fun row => SK (j.primitive.n, row)) hj)
     (fun j _ hj => le_listMax
       (f := fun row => (encProd encBits encBits (evalK j.primitive.n row)).length) hj)
-    (fun _ _ _ hj => le_listMax (f := fun edge => edge.1.2.length) hj)
+    (fun _ _ _ _ _ hj => le_listMax (f := fun edge => edge.1.2.length) hj)
     (fun _ _ _ h => le_listMax h) (fun _ _ _ h => le_listMax h)
     (fun _ _ _ h => le_listMax (f := fun x => (evalE x.1 x.2).length) h)
   have hprep (j : ModLeveledChoiceJob) :
