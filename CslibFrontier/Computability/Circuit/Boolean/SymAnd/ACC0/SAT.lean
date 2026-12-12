@@ -24,6 +24,7 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
+import CslibFrontier.Foundations.Data.Nat.Log2
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
@@ -837,13 +838,6 @@ size bound. -/
     c.2.depth ≤ d ∧
     (Unbounded.encExtCircuit 1 c).length ≤ 2 ^ (Nat.nthRoot q c.1 + 1)}
 
-private theorem size_sub_one_le_iff (L B : ℕ) : (L - 1).size ≤ B ↔ L ≤ 2 ^ B := by
-  cases L with
-  | zero => simp
-  | succ L =>
-    simp only [Nat.add_sub_cancel, Nat.size_le]
-    omega
-
 private def acc0GuardRaw (d q : ℕ) (p : (ℕ × ℕ) × ℕ) : Bool :=
   decide (p.1.1 ≤ d) && decide ((p.1.2 - 1).size ≤ Nat.nthRoot q p.2 + 1)
 
@@ -853,7 +847,7 @@ private def acc0Guard (d q : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1)
 private theorem acc0Guard_eq_true_iff (d q : ℕ) (c : Σ n, Circuit Unbounded.extSignature n 1) :
     acc0Guard d q c = true ↔
       c.2.depth ≤ d ∧ (Unbounded.encExtCircuit 1 c).length ≤ 2 ^ (Nat.nthRoot q c.1 + 1) := by
-  simp only [acc0Guard, acc0GuardRaw, Bool.and_eq_true, decide_eq_true_eq, size_sub_one_le_iff]
+  simp only [acc0Guard, acc0GuardRaw, Bool.and_eq_true, decide_eq_true_eq, Nat.size_sub_one_le_iff]
 
 private theorem acc0Guard_of_rpow {d q : ℕ} (hq : q ≠ 0)
     (c : Σ n, Circuit Unbounded.extSignature n 1) (hd : c.2.depth ≤ d)

@@ -8,13 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.AlternatingForms
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 
--- Accesses private `ZMod 2`, alternating-form, and submodule-cardinality helpers.
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.AlternatingForms
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.CharP.Two
 import Mathlib.LinearAlgebra.Dimension.Constructions
+import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.Ring
 
 /-!
@@ -71,6 +72,13 @@ private theorem swapBit_swapBit (k : ℕ) : swapBit (swapBit k) = k := by
 private theorem swapBit_injective : Function.Injective swapBit :=
   Function.Involutive.injective swapBit_swapBit
 
+private def altRad {n : ℕ} {B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2}
+    (hB : IsAltSymBilin B) : Submodule (ZMod 2) (Fin n → ZMod 2) where
+  carrier := {u | ∀ v, B u v = 0}
+  zero_mem' v := isAltSymBilin_zero_left hB v
+  add_mem' {u₁ u₂} hu₁ hu₂ v := by rw [isAltSymBilin_add_left hB, hu₁ v, hu₂ v, add_zero]
+  smul_mem' c {u} hu v := by rw [isAltSymBilin_smul_left hB, hu v, mul_zero]
+
 private def IsSympFrameOf {n h : ℕ}
     (B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2)
     (v : Fin (2 * h) → (Fin n → ZMod 2)) : Prop :=
@@ -107,18 +115,18 @@ private theorem card_sympFrames_of_alt {n h : ℕ} (hh : 2 * h ≤ n) :
           univ.filter fun e₀ : Fin n → ZMod 2 => ∃ w, B e₀ w ≠ 0 := by
         ext u
         simp
-      rw [hcompl, card_univ_fin_zmod2, hrad] at hsum
+      rw [hcompl, card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card, hrad] at hsum
       omega
     have hfiber_e0 : ∀ e₀ : Fin n → ZMod 2, (∃ w, B e₀ w ≠ 0) →
         (univ.filter fun d₀ : Fin n → ZMod 2 => B e₀ d₀ = 1).card = 2 ^ (n - 1) := by
       rintro e₀ ⟨w₀, hw₀⟩
-      have hw₀1 : B e₀ w₀ = 1 := (zmod2_eq_zero_or_one _).resolve_left hw₀
+      have hw₀1 : B e₀ w₀ = 1 := ZMod.eq_one_of_ne_zero hw₀
       let ℓ : (Fin n → ZMod 2) →ₗ[ZMod 2] ZMod 2 :=
         { toFun := fun w => B e₀ w
           map_add' := fun w₁ w₂ => hB.add_right e₀ w₁ w₂
           map_smul' := fun c w => isAltSymBilin_smul_right hB c e₀ w }
       have hsurj : Function.Surjective ℓ := fun y => by
-        rcases zmod2_eq_zero_or_one y with rfl | rfl
+        rcases ZMod.eq_zero_or_one y with rfl | rfl
         · exact ⟨0, map_zero ℓ⟩
         · exact ⟨w₀, hw₀1⟩
       have hker : Module.finrank (ZMod 2) (LinearMap.ker ℓ) = n - 1 := by
@@ -133,11 +141,11 @@ private theorem card_sympFrames_of_alt {n h : ℕ} (hh : 2 * h ≤ n) :
           rw [mem_filter] at hd₀ ⊢
           refine ⟨mem_univ _, ?_⟩
           change B e₀ (d₀ + w₀) = 0
-          rw [hB.add_right, hd₀.2, hw₀1, zmod2_add_self]
+          rw [hB.add_right, hd₀.2, hw₀1, CharTwo.add_self_eq_zero]
         · intro d₁ _ d₂ _ h'
-          simpa [zmod2_add_cancel_right] using congrArg (· + w₀) h'
+          exact add_right_cancel h'
         · intro u hu
-          refine ⟨u + w₀, ?_, funext fun i => zmod2_add_cancel_right (u i) (w₀ i)⟩
+          refine ⟨u + w₀, ?_, funext fun i => CharTwo.add_cancel_right (u i) (w₀ i)⟩
           rw [mem_filter] at hu ⊢
           refine ⟨mem_univ _, ?_⟩
           have hu0 : B e₀ u = 0 := hu.2
@@ -189,9 +197,9 @@ private theorem card_sympFrames_of_alt {n h : ℕ} (hh : 2 * h ≤ n) :
             rw [LinearMap.mem_ker]
             ext
             · simp [φ, w', isAltSymBilin_add_left hB, isAltSymBilin_smul_left hB,
-                hed, hB.self_zero, zmod2_add_self]
+                hed, hB.self_zero, CharTwo.add_self_eq_zero]
             · simp [φ, w', isAltSymBilin_add_left hB, isAltSymBilin_smul_left hB,
-                hB.self_zero, hB.symm d₀ e₀, hed, zmod2_add_self]
+                hB.self_zero, hB.symm d₀ e₀, hed, CharTwo.add_self_eq_zero]
           have hx_e0 : B (eW x).val e₀ = 0 :=
             congrArg Prod.snd (LinearMap.mem_ker.mp (eW x).property)
           have hx_d0 : B (eW x).val d₀ = 0 :=
@@ -442,13 +450,13 @@ private theorem card_linearIndependent_tuples (n m : ℕ) (hm : m ≤ n)
             rw [Fin.sum_univ_castSucc] at hg
             have hgw : g (Fin.last k) = 0 := by
               by_contra hne
-              have h1 : g (Fin.last k) = 1 := (zmod2_eq_zero_or_one _).resolve_left hne
+              have h1 : g (Fin.last k) = 1 := ZMod.eq_one_of_ne_zero hne
               rw [h1, one_smul] at hg
               have hw_eq : w = ∑ i : Fin k, g i.castSucc • u i := by
                 ext j
                 have hj := congrFun hg j
                 simp only [Pi.add_apply, Pi.zero_apply, v, Fin.snoc_castSucc, Fin.snoc_last] at hj
-                exact (zmod2_eq_of_add_eq_zero hj).symm
+                exact (CharTwo.add_eq_zero.mp hj).symm
               apply hw
               dsimp only
               rw [hw_eq]
@@ -488,7 +496,7 @@ private theorem card_linearIndependent_tuples (n m : ℕ) (hm : m ≤ n)
           ext w
           simp [em]
         have hsum := Finset.card_union_of_disjoint hdisj
-        rw [hunion, card_univ_fin_zmod2, hcard_span] at hsum
+        rw [hunion, card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card, hcard_span] at hsum
         omega
       rw [hconst, Finset.sum_const, smul_eq_mul, ih (by omega), Finset.prod_range_succ]
   convert hconv m hm
@@ -547,7 +555,7 @@ private theorem stdSymp_isAltSymBilin (h : ℕ) : IsAltSymBilin (@stdSymp h) := 
         unfold swapBit
         dsimp
         rw [ite_eq_right (by omega : ¬ (2 * i.val + 1) % 2 = 0)])
-    rw [hs0, hs1, mul_comm (a ⟨2 * i.val + 1, by omega⟩), zmod2_add_self]
+    rw [hs0, hs1, mul_comm (a ⟨2 * i.val + 1, by omega⟩), CharTwo.add_self_eq_zero]
 
 private theorem card_altBilin_of_frame {n h : ℕ} (hh : 2 * h ≤ n)
     (v : Fin (2 * h) → (Fin n → ZMod 2)) (hli : LinearIndependent (ZMod 2) v) :
@@ -586,7 +594,7 @@ private theorem card_altBilin_of_frame {n h : ℕ} (hh : 2 * h ≤ n)
       ext j
       have hj := congrFun h0 j
       simp only [M, LinearMap.coe_mk, AddHom.coe_mk, Pi.add_apply, Pi.zero_apply] at hj
-      exact zmod2_eq_of_add_eq_zero hj
+      exact CharTwo.add_eq_zero.mp hj
     have hmem : (eW r).val ∈ U ⊓ W₀ := ⟨hEq ▸ hsumU, (eW r).property⟩
     rw [hcompl.inf_eq_bot, Submodule.mem_bot] at hmem
     have hr : r = 0 := eW.injective ((Subtype.ext hmem).trans (map_zero eW).symm)
@@ -788,7 +796,7 @@ private theorem card_altBilin_of_frame {n h : ℕ} (hh : 2 * h ≤ n)
           rw [← hur]
           ext i
           simp only [Pi.add_apply]
-          rw [add_comm ((∑ k : Fin (2 * h), c k • v k) i), add_assoc, zmod2_add_self, add_zero]
+          rw [add_right_comm, CharTwo.add_self_eq_zero, zero_add]
         rw [hsum_eq]
         exact hrR
       have hdecomp_rad : ∀ z : Fin n → ZMod 2,
@@ -819,7 +827,7 @@ private theorem card_altBilin_of_frame {n h : ℕ} (hh : 2 * h ≤ n)
                 ((eW (Pi.single j 1)).val i + ∑ k : Fin (2 * h), T j k * v k i) := by
             sum_ring
           simpa only [Pi.add_apply, Finset.sum_apply, Pi.smul_apply, smul_eq_mul,
-            zmod2_add_self, zero_add] using hlin
+            CharTwo.add_self_eq_zero, zero_add] using hlin
         rw [hdiff]
         exact Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (hproj_rad j)
       ext x y
@@ -832,13 +840,13 @@ private theorem card_altBilin_of_frame {n h : ℕ} (hh : 2 * h ≤ n)
       have hBx : B x y = B (∑ k : Fin (2 * h), px k • v k) (∑ l : Fin (2 * h), py l • v l) := by
         have h1 : B (x + ∑ k : Fin (2 * h), px k • v k) y = 0 := hrx y
         rw [isAltSymBilin_add_left hB] at h1
-        have h2 : B x y = B (∑ k : Fin (2 * h), px k • v k) y := zmod2_eq_of_add_eq_zero h1
+        have h2 : B x y = B (∑ k : Fin (2 * h), px k • v k) y := CharTwo.add_eq_zero.mp h1
         have h3 : B (∑ k : Fin (2 * h), px k • v k) (y + ∑ l : Fin (2 * h), py l • v l) = 0 := by
           rw [hB.symm]
           exact hry _
         rw [hB.add_right] at h3
         rw [h2]
-        exact zmod2_eq_of_add_eq_zero h3
+        exact CharTwo.add_eq_zero.mp h3
       rw [hBx, isAltSymBilin_sum_left hB]
       change stdSymp px py = _
       unfold stdSymp
@@ -916,7 +924,7 @@ private theorem card_altBilin_mul_frames {n h : ℕ} (hh : 2 * h ≤ n) :
       exact ⟨⟨B, v⟩, Finset.mem_sigma.mpr ⟨hBfr.1, mem_filter.mpr ⟨mem_univ _, hBfr.2⟩⟩, rfl⟩
   rw [← h1, ← h2, hbij]
 
-private theorem sloaneBerlekamp_double_count_factor {n h : ℕ} (hh : 2 * h ≤ n) :
+theorem sloaneBerlekamp_double_count_factor {n h : ℕ} (hh : 2 * h ≤ n) :
     (univ.filter fun B : (Fin n → ZMod 2) → (Fin n → ZMod 2) → ZMod 2 =>
       IsAltSymBilin B ∧
       (univ.filter fun u : Fin n → ZMod 2 => ∀ w, B u w = 0).card = 2 ^ (n - 2 * h)).card *

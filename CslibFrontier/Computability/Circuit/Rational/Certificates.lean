@@ -299,7 +299,7 @@ lemma determinant_ne_zero (χ : AddChar (ZMod M) K) (hχ : χ.IsPrimitive)
 lemma degree_le (χ : AddChar (ZMod M) K)
     (L : Matrix (Fin q) (Fin q) (Affine.Form n)) :
     (determinant χ N L).totalDegree ≤ 3 * q * M ^ 2 := by
-  have hh := MvPolynomial.totalDegree_det_le (polynomial χ N L) (3 * M)
+  have hh := Cslib.ForMathlib.MvPolynomial.totalDegree_det_le (polynomial χ N L) (3 * M)
     (PencilDeformation.entry_degree χ (coefficients L) (fun i => (i.val : K)))
   simp only [Fintype.card_prod, Fintype.card_fin, ZMod.card] at hh
   exact hh.trans_eq (by ring)

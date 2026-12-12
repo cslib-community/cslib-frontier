@@ -99,7 +99,7 @@ circuit’s Boolean wiring recognizer and addresses in the prime-field represent
   represented output table to `C.output` on the represented input table.
 * `Cslib.Interactive.GKR.layerCost`, `Cslib.Interactive.GKR.minModulus`: soundness error numerator
   and `3 * layerCost C` modulus threshold.
-* `Cslib.Interactive.GKR.verifierWithLineCheck`: executable word-oracle verifier iterating
+* `Cslib.Interactive.GKR.verifierWithLineCheck`: executable function-oracle verifier iterating
   sumcheck and delegated line-reduction checks from the output layer down to the input layer
   (rejecting moduli below `minModulus` by `verifierWithLineCheck_of_lt_minModulus`).
 
@@ -532,7 +532,7 @@ private enc_structure encLayerState (digits : ℕ ↪ List Bool) : LayerState wh
 prover polynomial `g`, draw a challenge `r ← sampleModNat coinWidth p`, send `encNat r`, verify
 `g(0) + g(1) ≡ sc.claim (mod p)`, and update the challenge list and claim. -/
 private noncomputable def sumcheckStep (p coinWidth : ℕ) (sc : WordState) :
-    WordOracleComp Unit WordState := do
+    FunctionOracleComp Unit WordState := do
   let raw ← List.take (polyLimit p 2) <$> ProbOracleComp.query ((), [])
   let r ← ProbOracleComp.sample (sampleModNat coinWidth p)
   let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat r)
@@ -542,9 +542,9 @@ private noncomputable def sumcheckStep (p coinWidth : ℕ) (sc : WordState) :
 /-- Read the line polynomial and send its random field challenge. Only its endpoint
 equality depends on the Boolean wiring. The new claim is determined by the polynomial. -/
 private noncomputable def lineStepExecWith {I : Type}
-    (C : I → LayeredCircuit) (check : LineEquation I → WordOracleComp Unit Bool)
+    (C : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
     (inst : Instance I) (coinWidth : ℕ)
-    (st : LayerState) (sc : WordState) : WordOracleComp Unit LayerState := do
+    (st : LayerState) (sc : WordState) : FunctionOracleComp Unit LayerState := do
   let p := inst.modulus
   let i := st.remaining - 1
   let kIn := (C inst.index).width i
@@ -561,9 +561,9 @@ private noncomputable def lineStepExecWith {I : Type}
 
 /-- Run sumcheck and its line test to descend from layer `st.remaining` to its predecessor. -/
 private noncomputable def layerExecWith {I : Type}
-    (C : I → LayeredCircuit) (check : LineEquation I → WordOracleComp Unit Bool)
+    (C : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
     (inst : Instance I) (coinWidth : ℕ)
-    (st : LayerState) : WordOracleComp Unit LayerState := do
+    (st : LayerState) : FunctionOracleComp Unit LayerState := do
   let i := st.remaining - 1
   let kIn := (C inst.index).width i
   let sc ← OracleComp.iterate (2 * kIn) (sumcheckStep inst.modulus coinWidth)
@@ -571,7 +571,7 @@ private noncomputable def layerExecWith {I : Type}
   lineStepExecWith C check inst coinWidth st sc
 
 private theorem remaining_of_mem_layerExecWith {I : Type} (C : I → LayeredCircuit)
-    (check : LineEquation I → WordOracleComp Unit Bool) (inst : Instance I) (cw : ℕ)
+    (check : LineEquation I → FunctionOracleComp Unit Bool) (inst : Instance I) (cw : ℕ)
     (st next : LayerState) (h : next ∈ OracleComp.support (layerExecWith C check inst cw st)) :
     next.remaining = st.remaining - 1 := by
   simp only [layerExecWith, lineStepExecWith, OracleComp.mem_supportWith_bind_iff,
@@ -580,14 +580,14 @@ private theorem remaining_of_mem_layerExecWith {I : Type} (C : I → LayeredCirc
   rfl
 
 private noncomputable def outputPrefix (C : LayeredCircuit) (p cw : ℕ)
-    (claimedOutput : List ℕ) : WordOracleComp Unit LayerState := do
+    (claimedOutput : List ℕ) : FunctionOracleComp Unit LayerState := do
   let r ← ProbOracleComp.sample (OracleComp.replicate (C.width C.depth) (sampleModNat cw p))
   let _ ← List.take 0 <$> ProbOracleComp.query ((), encNatList r)
   pure ⟨C.depth, r, evalTableMLEMod p (C.width C.depth) claimedOutput r, true⟩
 
 private noncomputable def runLayers {I α : Type} (circuit : I → LayeredCircuit)
-    (check : LineEquation I → WordOracleComp Unit Bool) (inst : Instance I)
-    (rejected : α) (finish : LayerState → α) : WordOracleComp Unit α :=
+    (check : LineEquation I → FunctionOracleComp Unit Bool) (inst : Instance I)
+    (rejected : α) (finish : LayerState → α) : FunctionOracleComp Unit α :=
   let C := circuit inst.index
   let cw := coinBits inst.modulus (challengeCount C)
   if decide (minModulus C ≤ inst.modulus) then do
@@ -599,8 +599,8 @@ private noncomputable def runLayers {I α : Type} (circuit : I → LayeredCircui
 /-- Execute GKR sumcheck and line reductions, using `check` at each layer for the
 wiring-dependent endpoint equation. -/
 noncomputable def verifierWithLineCheck {I : Type}
-    (circuit : I → LayeredCircuit) (check : LineEquation I → WordOracleComp Unit Bool)
-    (inst : Instance I) : WordOracleComp Unit Bool :=
+    (circuit : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
+    (inst : Instance I) : FunctionOracleComp Unit Bool :=
   runLayers circuit check inst false fun final =>
     final.ok && decide (evalTableMLEMod inst.modulus ((circuit inst.index).width 0) inst.input
       final.point = final.value % inst.modulus)
@@ -618,14 +618,14 @@ private def InputTableClaim.accepts (q : InputTableClaim) (xs : List ℕ) : Bool
     q.value)
 
 private noncomputable def finalInputClaim {I : Type}
-    (circuit : I → LayeredCircuit) (check : LineEquation I → WordOracleComp Unit Bool)
-    (inst : Instance I) : WordOracleComp Unit InputTableClaim :=
+    (circuit : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
+    (inst : Instance I) : FunctionOracleComp Unit InputTableClaim :=
   runLayers circuit check inst ⟨⟨0, 0, []⟩, false, 0⟩ fun final =>
     ⟨⟨inst.modulus, (circuit inst.index).width 0, final.point⟩, final.ok,
       final.value % inst.modulus⟩
 
 private theorem verifierWithLineCheck_eq_finalInputClaim {I : Type}
-    (C : I → LayeredCircuit) (check : LineEquation I → WordOracleComp Unit Bool)
+    (C : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
     (inst : Instance I) :
     verifierWithLineCheck C check inst =
       (fun q => InputTableClaim.accepts q inst.input) <$>
@@ -639,7 +639,7 @@ private theorem verifierWithLineCheck_eq_finalInputClaim {I : Type}
 /-- `verifierWithLineCheck` rejects immediately whenever `inst.modulus` is below
 `minModulus (circuit inst.index)`. -/
 theorem verifierWithLineCheck_of_lt_minModulus {I : Type}
-    (circuit : I → LayeredCircuit) (check : LineEquation I → WordOracleComp Unit Bool)
+    (circuit : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
     {inst : Instance I} (hlt : inst.modulus < minModulus (circuit inst.index)) :
     verifierWithLineCheck circuit check inst = pure false := by
   have hnot : ¬ minModulus (circuit inst.index) ≤ inst.modulus := not_le.mpr hlt
@@ -703,7 +703,7 @@ private lemma polyChallengeRound_ppt {α β : Type} {encIn : α ↪ List Bool} {
     (hp : ComputableInPolyTime p encIn encNat)
     (hdeg : ComputableInPolyTime deg encIn encUnary)
     (hcw : ComputableInPolyTime cw encIn encUnary)
-    {post : (((α × List Bool) × ℕ) × List Bool) → WordOracleComp Unit β}
+    {post : (((α × List Bool) × ℕ) × List Bool) → FunctionOracleComp Unit β}
     (hpost : IsOraclePPTOn (encProd (encProd (encProd encIn encBits) encNat) encBits) encOut post) :
     IsOraclePPTOn encIn encOut (fun u => do
       let raw ← List.take (polyLimit (p u) (deg u)) <$> ProbOracleComp.query ((), [])
@@ -762,7 +762,7 @@ private theorem LayerAccess.binaryIndex {I : Type} {encI : I ↪ List Bool} {C :
 
 -- Uniformity-parametrized interface for invoking an oracle-PPT line checker inside the layer loop.
 private def LineCheckPPT {I : Type} (encI : I ↪ List Bool) (digits : ℕ ↪ List Bool)
-    (check : LineEquation I → WordOracleComp Unit Bool) : Prop :=
+    (check : LineEquation I → FunctionOracleComp Unit Bool) : Prop :=
   ∀ {α : Type} {input : α ↪ List Bool} {q : α → LineEquation I},
     ComputableInPolyTime q input (encLineEquation I encI) →
     ComputableInPolyTime (fun a => (q a).layer) input digits →
@@ -770,7 +770,7 @@ private def LineCheckPPT {I : Type} (encI : I ↪ List Bool) (digits : ℕ ↪ L
 
 private lemma lineStepExec_post_pt {I : Type} {encI : I ↪ List Bool}
     {C : I → LayeredCircuit} {digits : ℕ ↪ List Bool} (access : LayerAccess encI digits C)
-    {check : LineEquation I → WordOracleComp Unit Bool}
+    {check : LineEquation I → FunctionOracleComp Unit Bool}
     (hcheck : LineCheckPPT encI digits check) :
     IsOraclePPTOn
       (encProd (encProd (encProd
@@ -837,7 +837,7 @@ private lemma lineStepExec_post_pt {I : Type} {encI : I ↪ List Bool}
 
 private lemma lineStepExec_ppt {I : Type} {encI : I ↪ List Bool}
     {C : I → LayeredCircuit} {digits : ℕ ↪ List Bool} (access : LayerAccess encI digits C)
-    {check : LineEquation I → WordOracleComp Unit Bool}
+    {check : LineEquation I → FunctionOracleComp Unit Bool}
     (hcheck : LineCheckPPT encI digits check) :
     IsOraclePPTOn
       (encProd (encProd (encInstance I encI) encUnary)
@@ -942,7 +942,7 @@ private lemma layerExec_sumcheckLoop_ppt {I : Type} {encI : I ↪ List Bool}
 
 private lemma layerExec_ppt {I : Type} {encI : I ↪ List Bool}
     {C : I → LayeredCircuit} {digits : ℕ ↪ List Bool} (access : LayerAccess encI digits C)
-    {check : LineEquation I → WordOracleComp Unit Bool}
+    {check : LineEquation I → FunctionOracleComp Unit Bool}
     (hcheck : LineCheckPPT encI digits check) :
     IsOraclePPTOn (encProd (encProd (encInstance I encI) encUnary) (encLayerState digits))
       (encLayerState digits)
@@ -964,7 +964,7 @@ private lemma layerExec_ppt {I : Type} {encI : I ↪ List Bool}
       congrArg (fun p => ProbOracleComp.runWith oracle p s) (by dsimp only [layerExecWith])
 
 private theorem layerExecWith_point_bounds {I : Type} (C : I → LayeredCircuit)
-    (check : LineEquation I → WordOracleComp Unit Bool) (a : Instance I) (cw : ℕ)
+    (check : LineEquation I → FunctionOracleComp Unit Bool) (a : Instance I) (cw : ℕ)
     (st next : LayerState) (h : next ∈ OracleComp.support (layerExecWith C check a cw st)) :
     next.point.length = (C a.index).width next.remaining ∧
       (∀ v ∈ next.point, (encNat v).length ≤ (encNat a.modulus).length) ∧
@@ -983,7 +983,7 @@ private theorem layerExecWith_point_bounds {I : Type} (C : I → LayeredCircuit)
 private theorem exists_time_binary_layerLoop {I : Type} {encI : I ↪ List Bool}
     {C : I → LayeredCircuit}
     (hw : ComputableInPolyTime (fun q : I × ℕ => (C q.1).width q.2) (encProd encI encNat) encUnary)
-    {check : LineEquation I → WordOracleComp Unit Bool}
+    {check : LineEquation I → FunctionOracleComp Unit Bool}
     (hcheck : IsOraclePPTOn (encLineEquation I encI) encBool check) :
     let E := encProd (encProd (encInstance I encI) encUnary) (encLayerState encNat)
     let run := fun a : (Instance I × ℕ) × LayerState => (fun st => (a.1, st)) <$>
@@ -1059,7 +1059,7 @@ private theorem exists_time_binary_layerLoop {I : Type} {encI : I ↪ List Bool}
   exact ⟨fun n => Q (bound n), bound, hQ.comp boundPoly, boundPoly, machine, hsize⟩
 
 private noncomputable def binaryPrefix {I : Type} (C : I → LayeredCircuit) (a : Instance I) :
-    WordOracleComp Unit ((Instance I × ℕ) × LayerState) :=
+    FunctionOracleComp Unit ((Instance I × ℕ) × LayerState) :=
   let cw := coinBits a.modulus (challengeCount (C a.index))
   if decide (minModulus (C a.index) ≤ a.modulus) then
     (fun init => ((a, cw), init)) <$> outputPrefix (C a.index) a.modulus cw a.claimedOutput
@@ -1130,7 +1130,7 @@ private theorem binaryPrefix_remaining {I : Type} (C : I → LayeredCircuit)
     exact Nat.zero_le _
 
 private theorem finalInputClaim_eq_binary {I : Type} (C : I → LayeredCircuit)
-    (check : LineEquation I → WordOracleComp Unit Bool) (a : Instance I) :
+    (check : LineEquation I → FunctionOracleComp Unit Bool) (a : Instance I) :
     finalInputClaim C check a = (do
       let z ← binaryPrefix C a
       let last ← OracleComp.iterate z.2.remaining (layerExecWith C check z.1.1 z.1.2) z.2
@@ -1147,7 +1147,7 @@ private theorem exists_time_binary_finalInputClaim {I : Type} {encI : I ↪ List
       (encProd encI encNat) encUnary)
     (hcount : ComputableInPolyTime (fun i => challengeCount (C i)) encI encNat)
     (hmin : ComputableInPolyTime (fun i => minModulus (C i)) encI encNat)
-    {check : LineEquation I → WordOracleComp Unit Bool}
+    {check : LineEquation I → FunctionOracleComp Unit Bool}
     (hcheck : IsOraclePPTOn (encLineEquation I encI) encBool check) :
     ∃ P B : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Cslib.PolynomiallyBounded B ∧
       ComputesTidilyInTimeOn (encInstance I encI) encInputTableClaim
@@ -1225,7 +1225,7 @@ private theorem exists_time_binary_finalInputClaim {I : Type} {encI : I ↪ List
 
 private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
     {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C)
-    {check : LineEquation I → WordOracleComp Unit Bool}
+    {check : LineEquation I → FunctionOracleComp Unit Bool}
     (hcheck : LineCheckPPT encI encUnary check) :
     IsOraclePPTOn (encProd (encProd (encInstance I encI) encNatList) encBits)
       (encLayerState encUnary)
@@ -1374,7 +1374,7 @@ private theorem inputTableClaim_inO :
 
 private theorem finalInputClaim_ppt {I : Type} {encI : I ↪ List Bool}
     {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C)
-    {check : LineEquation I → WordOracleComp Unit Bool}
+    {check : LineEquation I → FunctionOracleComp Unit Bool}
     (hcheck : LineCheckPPT encI encUnary check) :
     IsOraclePPTOn (encInstance I encI) encInputTableClaim (finalInputClaim C check) := by
   have hM := challengeCount_pt uniform
@@ -1393,7 +1393,7 @@ private theorem finalInputClaim_ppt {I : Type} {encI : I ↪ List Bool}
 
 private theorem verifierWithLineCheck_ppt {I : Type} {encI : I ↪ List Bool}
     {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C)
-    {check : LineEquation I → WordOracleComp Unit Bool}
+    {check : LineEquation I → FunctionOracleComp Unit Bool}
     (hcheck : LineCheckPPT encI encUnary check) :
     IsOraclePPTOn (encInstance I encI) encBool (verifierWithLineCheck C check) := by
   let input := encInstance I encI
@@ -1416,7 +1416,8 @@ private theorem verifierWithLineCheck_ppt {I : Type} {encI : I ↪ List Bool}
   exact hresult.map_with (f := fun a q => q.accepts a.input) hpost
 
 private theorem finalInputClaim_parameters {I : Type} (C : I → LayeredCircuit)
-    (check : LineEquation I → WordOracleComp Unit Bool) (inst : Instance I) (q : InputTableClaim)
+    (check : LineEquation I → FunctionOracleComp Unit Bool) (inst : Instance I)
+    (q : InputTableClaim)
     (hq : q ∈ OracleComp.support (finalInputClaim C check inst)) :
     q.evaluation.width ≤ (C inst.index).width 0 ∧ q.evaluation.modulus ≤ inst.modulus := by
   simp only [finalInputClaim, runLayers] at hq
@@ -1428,7 +1429,7 @@ private theorem finalInputClaim_parameters {I : Type} (C : I → LayeredCircuit)
     exact ⟨Nat.zero_le _, Nat.zero_le _⟩
 
 private theorem exists_time_with_inputTable {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} {check : LineEquation I → WordOracleComp Unit Bool}
+    {C : I → LayeredCircuit} {check : LineEquation I → FunctionOracleComp Unit Bool}
     (rounds : I → ℕ) {per size : ℕ → ℕ} (hper : Cslib.PolynomiallyBounded per)
     (hsize : Cslib.PolynomiallyBounded size)
     (hp : ComputesTidilyInTimeOn (encInstance I encI) encInputTableClaim
@@ -1496,7 +1497,7 @@ per-bit factor is polynomial in the gate-address width and binary modulus length
 natural representatives are charged by their actual encoded lengths. -/
 theorem exists_time_verifierWithLineCheck {I : Type} {encI : I ↪ List Bool}
     {C : I → LayeredCircuit} (hu : LayeredCircuit.IsLogSpaceUniform encI C)
-    {check : LineEquation I → WordOracleComp Unit Bool}
+    {check : LineEquation I → FunctionOracleComp Unit Bool}
     (hcheck : IsOraclePPTOn (encLineEquation I encI) encBool check) :
     ∃ (P : ℕ → ℕ) (c d : ℕ), Cslib.PolynomiallyBounded P ∧
       ComputesOracleInTimeOn (encInstance I encI) encBool
@@ -1516,7 +1517,7 @@ word verifier, including all layer iterations and both table evaluations, has a 
 polynomial clock in the encoded instance. A false line check has depth-dependent error. -/
 theorem exists_isOraclePPTOn_verifierWithLineCheck {I : Type} {encI : I ↪ List Bool}
     {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C) :
-    ∃ check : LineEquation I → WordOracleComp Unit Bool,
+    ∃ check : LineEquation I → FunctionOracleComp Unit Bool,
       IsOraclePPTOn (encInstance I encI) encBool (verifierWithLineCheck C check) ∧
       IsOraclePPTOn (encLineEquation I encI) encBool check ∧
       (∀ q, q.Correct C → ∃ P, acceptProb (check q) P = 1) ∧
@@ -1533,7 +1534,7 @@ end Runtime
 
 private theorem runWith_iterate_congr {State A : Type}
     (respond₁ respond₂ : Unit × List Bool → StateT State PMF (List Bool))
-    (f g : A → WordOracleComp Unit A)
+    (f g : A → FunctionOracleComp Unit A)
     (h : ∀ a s, ProbOracleComp.runWith respond₁ (f a) s = ProbOracleComp.runWith respond₂ (g a) s)
     (m : ℕ) (a : A) (s : State) :
     ProbOracleComp.runWith respond₁ (OracleComp.iterate m f a) s =
@@ -1544,7 +1545,7 @@ private theorem runWith_iterate_congr {State A : Type}
     simp only [OracleComp.iterate_succ_bind, ProbOracleComp.runWith_bind, h, ih]
 
 private theorem runWith_verifierWithLineCheck_congr {I State : Type} (C : I → LayeredCircuit)
-    (f g : LineEquation I → WordOracleComp Unit Bool) (inst : Instance I)
+    (f g : LineEquation I → FunctionOracleComp Unit Bool) (inst : Instance I)
     (r₁ r₂ : Unit × List Bool → StateT State PMF (List Bool))
     (hn : ∀ (n : ℕ) (s : State), r₁ ((), encNat n) s = r₂ ((), encNat n) s)
     (hl : ∀ (ns : List ℕ) (s : State), r₁ ((), encNatList ns) s = r₂ ((), encNatList ns) s)
@@ -1575,7 +1576,7 @@ private theorem runWith_verifierWithLineCheck_congr {I State : Type} (C : I → 
 /-- Replacing the line subprotocol by one with a nearby joint law adds at most one copy of its
 error per circuit layer. The premise controls the full prover state after each call. -/
 private theorem closeTo_run_verifierWithLineCheck {I : Type} (C : I → LayeredCircuit)
-    (check actual : LineEquation I → WordOracleComp Unit Bool) (inst : Instance I)
+    (check actual : LineEquation I → FunctionOracleComp Unit Bool) (inst : Instance I)
     (P : Complexity.Prover Unit) {δ : ℝ≥0∞}
     (hcheck : ∀ q, q.index = inst.index → ∀ s : P.State,
       CloseTo (P.run (check q) s) (P.run (actual q) s) δ) :
@@ -1621,15 +1622,15 @@ open Classical in
 /-- Guard a delegated answer by its mathematical line equation and retain the entire subprotocol
 interaction. A delegated acceptance of a false equation is the only way the result can change. -/
 private noncomputable def LineEquation.guardCheck {I : Type} (C : I → LayeredCircuit)
-    (check : LineEquation I → WordOracleComp Unit Bool) (q : LineEquation I) :
-    WordOracleComp Unit Bool :=
+    (check : LineEquation I → FunctionOracleComp Unit Bool) (q : LineEquation I) :
+    FunctionOracleComp Unit Bool :=
   (fun ok => ok && decide (q.Correct C)) <$> check q
 
 /-- Soundness cost of all delegated line tests in the native GKR loop. The comparison verifier
 communicates with the same stateful prover and guards each returned bit by the exact equation.
 The original acceptance probability is at most one percent above the guarded one. -/
 private theorem acceptProb_verifierWithLineCheck_le_guarded {I : Type} (C : I → LayeredCircuit)
-    (check : LineEquation I → WordOracleComp Unit Bool)
+    (check : LineEquation I → FunctionOracleComp Unit Bool)
     (hsound : ∀ q, ¬ q.Correct C → ∀ P, acceptProb (check q) P ≤
       (100 * max 1 ((C q.index).depth) : ℝ≥0∞)⁻¹)
     (inst : Instance I) (P : Complexity.Prover Unit) :
@@ -1672,7 +1673,7 @@ private theorem acceptProb_verifierWithLineCheck_le_guarded {I : Type} (C : I �
 
 open Classical in
 private theorem guarded_layer_le_exact {I : Type} (C : I → LayeredCircuit)
-    (check : LineEquation I → WordOracleComp Unit Bool) (inst : Instance I)
+    (check : LineEquation I → FunctionOracleComp Unit Bool) (inst : Instance I)
     (cw : ℕ) (st : LayerState) (P : Complexity.Prover Unit) (s : P.State)
     (G : Set LayerState) (hG : ∀ r ∈ G, r.ok = true) :
     (P.run (layerExecWith C (LineEquation.guardCheck C check) inst cw st) s).toOuterMeasure
@@ -1682,7 +1683,7 @@ private theorem guarded_layer_le_exact {I : Type} (C : I → LayeredCircuit)
   have hfinish (q : LineEquation I) (next : Bool → LayerState) (hf : (next false).ok = false)
       (s' : P.State) :
       (P.run (next <$> LineEquation.guardCheck C check q) s').toOuterMeasure {r | r.1 ∈ G} ≤
-        (P.run (next <$> (pure (decide (q.Correct C)) : WordOracleComp Unit Bool))
+        (P.run (next <$> (pure (decide (q.Correct C)) : FunctionOracleComp Unit Bool))
           s').toOuterMeasure
           {r | r.1 ∈ G} := by
     have hno : next false ∉ G := fun h => Bool.noConfusion (hf.symm.trans (hG _ h))
@@ -1884,7 +1885,7 @@ private theorem runWordRounds_append :
 /-- Stateful execution of an interactive verifier passing an optional intermediate statement. -/
 private noncomputable def runWordState {s : Spec} {S₁ S₂ : Type}
     (V : Verifier OracleSpec.empty s S₁ S₂) (codecs : RoundCodecs s)
-    (smp : PerChallenge ProbComp s) (x? : Option S₁) : WordOracleComp Unit (Option S₂) :=
+    (smp : PerChallenge ProbComp s) (x? : Option S₁) : FunctionOracleComp Unit (Option S₂) :=
   (fun out : Bool × Transcript s => if out.1 then x?.bind (V.outputOn · out.2) else none) <$>
     runWordRounds s codecs smp
 
@@ -1916,7 +1917,7 @@ private theorem runWordState_sound {s : Spec} {A B : Type}
     apply (runWith_runWordRounds_le_optimalTypedStrategy s codecs V.samplers wins P st).trans
     have h := hsound x (ha x rfl) Unit (pure (optimalTypedStrategy s codecs V.samplers wins))
     rw [World.plain_eval_execute, pure_bind, PMF.toOuterMeasure_map_apply] at h
-    simpa only [wins, decide_eq_true_eq, Set.preimage_ofPred_eq, Execution.output] using h
+    simpa only [wins, decide_eq_true_eq, Set.preimage_ofPred_eq] using h
 
 private theorem wordVerifierWith_eq_runWordState {s : Spec} {S₁ S₂ : Type}
     (V : Verifier OracleSpec.empty s S₁ S₂) (codecs : RoundCodecs s)
@@ -1960,8 +1961,8 @@ private def LayerState.toClaim? (C : LayeredCircuit) (p m : ℕ) (st : LayerStat
 
 private theorem runWith_map_bind_eq {α β γ₁ γ₂ δ State : Type}
     (respond : Unit × List Bool → StateT State PMF (List Bool))
-    (p₁ : WordOracleComp Unit α) (p₂ : WordOracleComp Unit β) (proj : α → β)
-    (k₁ : α → WordOracleComp Unit γ₁) (k₂ : β → WordOracleComp Unit γ₂)
+    (p₁ : FunctionOracleComp Unit α) (p₂ : FunctionOracleComp Unit β) (proj : α → β)
+    (k₁ : α → FunctionOracleComp Unit γ₁) (k₂ : β → FunctionOracleComp Unit γ₂)
     (out₁ : γ₁ → δ) (out₂ : γ₂ → δ) (s : State)
     (hp : (ProbOracleComp.runWith respond p₁ s).map (Prod.map proj id) =
       ProbOracleComp.runWith respond p₂ s)
@@ -2676,7 +2677,7 @@ private def LayerState.trueClaim (C : LayeredCircuit) (p : ℕ) [Fact p.Prime]
 
 open Classical in
 private theorem guarded_layer_sound {I : Type} (circuit : I → LayeredCircuit)
-    (check : LineEquation I → WordOracleComp Unit Bool) (inst : Instance I)
+    (check : LineEquation I → FunctionOracleComp Unit Bool) (inst : Instance I)
     [Fact inst.modulus.Prime]
     (cw i : ℕ) (hi : i < (circuit inst.index).depth)
     (x : (Fin ((circuit inst.index).width 0) → Bool) → ZMod inst.modulus)
@@ -2708,7 +2709,7 @@ private theorem guarded_layer_sound {I : Type} (circuit : I → LayeredCircuit)
     (fun y hy hK => hbad ⟨y, hK, hy⟩) P s
 
 private theorem guarded_descend_sound {I : Type} (circuit : I → LayeredCircuit)
-    (check : LineEquation I → WordOracleComp Unit Bool) (inst : Instance I)
+    (check : LineEquation I → FunctionOracleComp Unit Bool) (inst : Instance I)
     [Fact inst.modulus.Prime]
     (cw : ℕ) (x : (Fin ((circuit inst.index).width 0) → Bool) → ZMod inst.modulus)
     (P : Complexity.Prover Unit) (m : ℕ) (hm : m ≤ (circuit inst.index).depth)
@@ -2775,7 +2776,7 @@ private theorem closeTo_outputSamplers (C : LayeredCircuit) (p cw : ℕ) [Fact p
     (closeTo_of_dist_le_ofReal (dist_replicateFin_sampleModNat_le (C.width C.depth) cw p)).symm
 
 private theorem guarded_verifier_sound {I : Type} (circuit : I → LayeredCircuit)
-    (check : LineEquation I → WordOracleComp Unit Bool) (inst : Instance I)
+    (check : LineEquation I → FunctionOracleComp Unit Bool) (inst : Instance I)
     [Fact inst.modulus.Prime]
     (hmin : minModulus (circuit inst.index) ≤ inst.modulus)
     (hbad : ¬ inst.CorrectOutputFor circuit) (P : Complexity.Prover Unit) :
@@ -2846,7 +2847,7 @@ private theorem guarded_verifier_sound {I : Type} (circuit : I → LayeredCircui
 prover. On an incorrect output, the algebraic reductions and finite-coin sampling contribute
 `layerCost / modulus`. Amplified line checks cost at most a further `1 / 100` in total. -/
 theorem acceptProb_verifierWithLineCheck_sound {I : Type} (circuit : I → LayeredCircuit)
-    (check : LineEquation I → WordOracleComp Unit Bool)
+    (check : LineEquation I → FunctionOracleComp Unit Bool)
     (hsound : ∀ q, ¬ q.Correct circuit → ∀ P, acceptProb (check q) P ≤
       (100 * max 1 ((circuit q.index).depth) : ℝ≥0∞)⁻¹)
     (inst : Instance I) (hp : Nat.Prime inst.modulus)
@@ -3196,8 +3197,8 @@ private theorem exactVerifier_complete {I : Type} (circuit : I → LayeredCircui
     have hComp := C.protocol_complete x D ()
       (by simpa [Instance.CorrectOutputFor, C, p, x, D] using hcorr)
     rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply] at hComp
-    have hNotIn : (r.1, (C.protocol x).verifier.outputOn D r.1, r.2) ∉
-        {e | ¬ (e.2.1 = some e.2.2.1 ∧ Accept e.2.2.1 e.2.2.2)} := by
+    have hNotIn : Execution.mk r.1 ((C.protocol x).verifier.outputOn D r.1) r.2 ∉
+        {e | ¬ (e.output = some e.result.1 ∧ Accept e.result.1 e.result.2)} := by
       exact Set.disjoint_left.mp ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mp
         (le_antisymm hComp zero_le)) hrFull
     simp only [Set.mem_ofPred_eq, not_not] at hNotIn
@@ -3220,7 +3221,7 @@ private theorem exists_complete_sound_of_lineLanguage {I : Type} {encI : I ↪ L
     {C : I → LayeredCircuit}
     (hd : ComputableInPolyTime (fun i => (C i).depth) encI encNat)
     (hline : {q : LineEquation I | q.Correct C} ∈ PSPACE (encLineEquation I encI)) :
-    ∃ check : LineEquation I → WordOracleComp Unit Bool,
+    ∃ check : LineEquation I → FunctionOracleComp Unit Bool,
       IsOraclePPTOn (encLineEquation I encI) encBool check ∧
       (∀ inst : Instance I, inst.modulus.Prime → minModulus (C inst.index) ≤ inst.modulus →
         inst.CorrectOutputFor C →
@@ -3256,7 +3257,7 @@ certainty on each correct output. For incorrect outputs the error is at most
 equation. The honest prover is computationally unbounded. -/
 theorem exists_complete_sound_uniformVerifier {I : Type} {encI : I ↪ List Bool}
     {C : I → LayeredCircuit} (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
-    ∃ check : LineEquation I → WordOracleComp Unit Bool,
+    ∃ check : LineEquation I → FunctionOracleComp Unit Bool,
       IsOraclePPTOn (encLineEquation I encI) encBool check ∧
       (∀ inst : Instance I, inst.modulus.Prime → minModulus (C inst.index) ≤ inst.modulus →
         inst.CorrectOutputFor C →
@@ -3289,7 +3290,7 @@ theorem exists_time_uniformVerifier_of_paddedWiring (C : ℕ → LayeredCircuit)
         wiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ = (C n).isWiring g i a b c)
     (S p : ℕ → ℕ) (hn : ∀ n, n ≤ S n) (hwidth : ∀ n, 2 ^ (C n).width 0 ≤ S n)
     (hfield : PolyBounded S p) :
-    ∃ (check : LineEquation ℕ → WordOracleComp Unit Bool) (time : Instance ℕ → ℕ) (Q : ℕ → ℕ),
+    ∃ (check : LineEquation ℕ → FunctionOracleComp Unit Bool) (time : Instance ℕ → ℕ) (Q : ℕ → ℕ),
       ComputesOracleInTimeOn (encInstance ℕ encNat) encBool time (verifierWithLineCheck C check) ∧
       Cslib.PolynomiallyBounded Q ∧
       (∀ w : List Bool, time (Instance.ofBooleanWord (p w.length) w) ≤
@@ -3358,7 +3359,7 @@ theorem exists_time_uniformVerifier_of_succinct {I J : Type} {encI : I ↪ List 
     (inputs : J → Instance I) (size : J → ℕ)
     (hwidth : ∀ j, 2 ^ (C (inputs j).index).width 0 ≤ size j)
     (hcontrol : PolyBounded (fun j => (size j).log2) (fun j => (inputs j).controlLength encI)) :
-    ∃ (check : LineEquation I → WordOracleComp Unit Bool) (time : Instance I → ℕ) (Q : ℕ → ℕ),
+    ∃ (check : LineEquation I → FunctionOracleComp Unit Bool) (time : Instance I → ℕ) (Q : ℕ → ℕ),
       ComputesOracleInTimeOn (encInstance I encI) encBool time (verifierWithLineCheck C check) ∧
       Cslib.PolynomiallyBounded Q ∧
       (∀ j, time (inputs j) ≤ ((encNatList (inputs j).input).length + 1) * Q (size j).log2) ∧
@@ -3400,14 +3401,14 @@ running the delegated GKR word verifier; the modulus threshold accounts for dele
 and achieves soundness error at most `1 / 3` with perfect completeness `1`. -/
 theorem exists_isInteractiveProof_uniform {I : Type} {encI : I ↪ List Bool}
     {C : I → LayeredCircuit} (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
-    ∃ V : Instance I → WordOracleComp Unit Bool,
+    ∃ V : Instance I → FunctionOracleComp Unit Bool,
       IsOraclePPTOn (encInstance I encI) encBool V ∧
       IsInteractiveProof V {a : Instance I | a.modulus.Prime ∧
         4 * layerCost (C a.index) ≤ a.modulus ∧ a.CorrectOutputFor C} 1 (1 / 3) := by
   obtain ⟨isPrime, hisPrime, hprime⟩ := mem_P.mp primes_mem_P
   obtain ⟨check, hcheck, hc, hs⟩ := exists_complete_sound_uniformVerifier hu
   have hclock := verifierWithLineCheck_ppt hu (fun hq _ => hcheck.preprocess hq)
-  let V (a : Instance I) : WordOracleComp Unit Bool :=
+  let V (a : Instance I) : FunctionOracleComp Unit Bool :=
     if isPrime a.modulus && decide (4 * layerCost (C a.index) ≤ a.modulus) then
       verifierWithLineCheck C check a
     else pure false

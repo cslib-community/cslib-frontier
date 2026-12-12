@@ -201,12 +201,12 @@ private theorem isAffine_terminalVal {d : ℕ} (S : State n) (L : List ℕ) (x :
   unfold terminalVal
   rcases findPair S x with _ | pr
   · cases L.findIdx? (· = x)
-    exacts [isAffine_const Bool.xor_self false, isAffine_getD_ofFn _]
+    exacts [isAffine_const rfl, isAffine_getD_ofFn _]
   · by_cases h : pr.fst = x
-    · simpa [h] using isAffine_const Bool.xor_self pr.fstBias
+    · simpa [h] using isAffine_const (BooleanRing.add_self pr.fstBias)
     · simp only [h, ite_false]
       cases L.findIdx? (· = x)
-      exacts [isAffine_const Bool.xor_self false, isAffine_getD_ofFn _]
+      exacts [isAffine_const rfl, isAffine_getD_ofFn _]
 
 /-! ### The free parameters -/
 
@@ -563,9 +563,9 @@ theorem findCounterexample_isSome {d : ℕ} (C : Circuit (fullSignature 2 Bool) 
           ((fixArg (S.gate G) p).2 ^^ S.out.neg) ?_
         · intro x
           by_cases hxp : x = p
-          · simpa [hxp] using isAffine_const Bool.xor_self _
+          · simpa [hxp] using isAffine_const (BooleanRing.add_self _)
           · by_cases hxr : x = pr.partner p
-            · simpa [hxr, hr_ne_p] using isAffine_const Bool.xor_self _
+            · simpa [hxr, hr_ne_p] using isAffine_const (BooleanRing.add_self _)
             · simpa [hxp, hxr] using isAffine_terminalVal S L x
         · intro A j hj
           obtain ⟨h1, h2⟩ := hL_not_pr _ (List.getElem_mem hj)
@@ -599,7 +599,7 @@ theorem findCounterexample_isSome {d : ℕ} (C : Circuit (fullSignature 2 Bool) 
           set op := (S.gate (S.gates.min' hne)).op with hop
           refine findSome_isSome_pin C f hf hS ht₁F ha
             (fun _ => decide ((op true false == op true true) = true))
-            (Cslib.BitString.isAffine_const (fun b => Bool.xor_self b) _)
+            (Cslib.BitString.isAffine_const (BooleanRing.add_self _))
             (op (decide ((op true false == op true true) = true)) false ^^ S.out.neg)
             fun A val hcons hval => ?_
           have h1 : val t₁ = decide ((op true false == op true true) = true) := by

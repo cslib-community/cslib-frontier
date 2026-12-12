@@ -177,7 +177,7 @@ theorem card_filter_mem_sample_not_mem_sample {a b : α} (hab : a ≠ b) {s : �
       ite_eq_right (by rintro rfl; omega), Fintype.card_fin]
   have hP : P.card = s := by rw [Fin.card_filter_val_lt, min_eq_right hs]
   rw [Finset.sum_congr rfl hfib, Finset.sum_const, Finset.card_product, smul_eq_mul, hP,
-    show Q.card = n - s from Fin.card_filter_le_val s]
+    show Q.card = n - s from Cslib.ForMathlib.Fin.card_filter_le_val s]
 
 /-- Under a uniformly random arrival order of `n ≥ 2` elements, observing `s = (n + 1) / 2`
 elements puts any chosen `a` in the sample and any distinct `b` after the sample with probability

@@ -158,7 +158,8 @@ theorem coreNoiseFailure_of_decrypt_ne (P : Params) [NeZero P.q] {T B : ℕ}
 
 /-- The exact source-shaped experiment: independently sample `A, s, e, r, e₁, e₂` and return
 whether the core noise exceeds the remaining radius `T`. -/
-noncomputable def coreNoiseFailureExperiment (P : Params) [NeZero P.q] (T : ℕ) : ProbComp Bool := do
+@[expose] noncomputable def coreNoiseFailureExperiment (P : Params) [NeZero P.q] (T : ℕ) :
+    ProbComp Bool := do
   let A ← ProbComp.uniform (Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q))
   let s ← sampleVecCBD P.k P.n P.q P.η₁
   let e ← sampleVecCBD P.k P.n P.q P.η₁
@@ -166,12 +167,12 @@ noncomputable def coreNoiseFailureExperiment (P : Params) [NeZero P.q] (T : ℕ)
   return decide (coreNoiseFailure P T A s e r e₁ e₂)
 
 /-- The real probability of the exact source-shaped core-noise failure experiment. -/
-noncomputable def coreNoiseFailureProbability (P : Params) [NeZero P.q] (T : ℕ) : ℝ :=
+@[expose] noncomputable def coreNoiseFailureProbability (P : Params) [NeZero P.q] (T : ℕ) : ℝ :=
   Pr[coreNoiseFailureExperiment P T]
 
 /-- The same core-noise probability as an extended-nonnegative iterated expectation, exposing
 the independent matrix, key-secret, key-error, and encryption-coin draws. -/
-noncomputable def coreNoiseFailureMass (P : Params) [NeZero P.q] (T : ℕ) : ENNReal :=
+@[expose] noncomputable def coreNoiseFailureMass (P : Params) [NeZero P.q] (T : ℕ) : ENNReal :=
   (ProbComp.uniform (Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q))).expect fun A =>
     (sampleVecCBD P.k P.n P.q P.η₁).expect fun s =>
       (sampleVecCBD P.k P.n P.q P.η₁).expect fun e =>
@@ -210,7 +211,7 @@ theorem coreNoiseFailureProbability_eq_toReal_mass (P : Params) [NeZero P.q] (T 
 
 /-- The core-noise failure probability over fresh encryption coins for fixed key-generation
 witnesses `A, s, e`. -/
-noncomputable def coreNoiseFailProb (P : Params) (T : ℕ)
+@[expose] noncomputable def coreNoiseFailProb (P : Params) (T : ℕ)
     (A : Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q))
     (s e : Fin P.k → Fin P.n → ZMod P.q) : ℝ :=
   ((ProbComp.eval (sampleCoins P)).toOuterMeasure

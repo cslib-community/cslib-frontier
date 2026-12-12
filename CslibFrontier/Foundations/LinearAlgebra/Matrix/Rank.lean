@@ -20,20 +20,21 @@ import Mathlib.Logic.Equiv.Fin.Basic
 # Subadditivity of matrix rank and rank factorization
 
 Over a field, the column space of `A + B` lies in the sum of the column spaces of `A` and `B`, so
-the rank of a sum of matrices is at most the sum of their ranks (`Matrix.rank_add_le`). Negation
-does not change the rank (`Matrix.rank_neg`), and scaling does not increase it, over any commutative
+the rank of a sum of matrices is at most the sum of their ranks
+(`Cslib.ForMathlib.Matrix.rank_add_le`). Negation does not change the rank
+(`Cslib.ForMathlib.Matrix.rank_neg`), and scaling does not increase it, over any commutative
 semiring with the strong rank condition (`Matrix.rank_smul_le`). The natural matrix rank also
 agrees with the cardinal rank of `Matrix.toLin'` (`Matrix.natCast_rank_eq_rank_toLin'`), and a
 matrix of rank `r` factors through `r`-dimensional space (`Matrix.exists_eq_mul_rank`).
 
 ## Main results
 
-* `Matrix.rank_add_le`, `Matrix.rank_sub_le`: rank is subadditive.
+* `Cslib.ForMathlib.Matrix.rank_add_le`, `Matrix.rank_sub_le`: rank is subadditive.
 * `Matrix.rank_fromBlocks_zero_zero`: the rank of a block-diagonal rectangular matrix is the
   sum of the ranks of its diagonal blocks.
 * `Matrix.card_le_rank_of_submatrix_eq_diagonal`: a diagonal submatrix with nonzero diagonal
   bounds the rank from below.
-* `Matrix.rank_neg`: negation preserves rank.
+* `Cslib.ForMathlib.Matrix.rank_neg`: negation preserves rank.
 * `Matrix.rank_smul_le`: scaling does not increase rank.
 * `Matrix.natCast_rank_eq_rank_toLin'`: the natural matrix rank agrees with linear-map rank.
 * `Matrix.exists_eq_mul_rank`: rank factorization `A = C * D` through `Fin A.rank`.
@@ -56,7 +57,9 @@ matrices in [E. Kushilevitz and N. Nisan, *Communication Complexity*][Kushilevit
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 variable {m n K : Type*} [Finite n]
 
@@ -64,14 +67,6 @@ variable {m n K : Type*} [Finite n]
 @[simp] theorem rank_neg {R : Type*} [CommRing R] (A : Matrix m n R) : (-A).rank = A.rank := by
   rw [← neg_one_smul R A]
   exact rank_smul_of_mem_nonZeroDivisors A isUnit_one.neg.mem_nonZeroDivisors
-
-/-- Scaling a matrix does not increase its rank, over any commutative semiring with the strong rank
-condition, such as a nontrivial commutative ring: `c • A = A (c • 1)`. -/
-theorem rank_smul_le {R : Type*} [CommSemiring R] [StrongRankCondition R] (c : R)
-    (A : Matrix m n R) : (c • A).rank ≤ A.rank := by
-  classical
-  have := Fintype.ofFinite n
-  simpa [Matrix.mul_smul] using rank_mul_le_left A (c • (1 : Matrix n n R))
 
 variable [Field K]
 
@@ -84,9 +79,25 @@ theorem rank_add_le (A B : Matrix m n K) : (A + B).rank ≤ A.rank + B.rank := b
   exact (Submodule.finrank_mono (LinearMap.range_add_le _ _)).trans
     (Submodule.finrank_add_le_finrank_add_finrank _ _)
 
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+variable {m n K : Type*} [Finite n]
+
+/-- Scaling a matrix does not increase its rank, over any commutative semiring with the strong rank
+condition, such as a nontrivial commutative ring: `c • A = A (c • 1)`. -/
+theorem rank_smul_le {R : Type*} [CommSemiring R] [StrongRankCondition R] (c : R)
+    (A : Matrix m n R) : (c • A).rank ≤ A.rank := by
+  classical
+  have := Fintype.ofFinite n
+  simpa [Matrix.mul_smul] using rank_mul_le_left A (c • (1 : Matrix n n R))
+
+variable [Field K]
+
 /-- The rank of a difference of matrices over a field is at most the sum of their ranks. -/
 theorem rank_sub_le (A B : Matrix m n K) : (A - B).rank ≤ A.rank + B.rank := by
-  simpa [sub_eq_add_neg] using rank_add_le A (-B)
+  simpa [sub_eq_add_neg] using Cslib.ForMathlib.Matrix.rank_add_le A (-B)
 
 /-- The rank of a block-diagonal matrix is the sum of the ranks of its two rectangular blocks. -/
 theorem rank_fromBlocks_zero_zero {i j : Type*} [Finite j] (A : Matrix m n K) (B : Matrix i j K) :
