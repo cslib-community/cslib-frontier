@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Renfei Zhou, vvauted. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Renfei Zhou, vvauted
+Authors: Renfei Zhou, vvauted, Christian Reitwiessner
 -/
 
 module
@@ -353,9 +353,6 @@ theorem iterLog_le_iterClog (k n : ℕ) : iterLog k n ≤ iterClog k n := by
   induction k with
   | zero => exact le_rfl
   | succ k ih => exact (Nat.log_mono_right ih).trans (Nat.log_le_clog 2 _)
-
-private theorem clog_two_succ_le_log_succ (y : ℕ) : Nat.clog 2 (y + 1) ≤ Nat.log 2 y + 1 :=
-  (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (Nat.lt_pow_succ_log_self Nat.one_lt_two y)
 
 /-- For `k ≥ 1`, `iterClog k n ≤ iterLog k n + 1`. -/
 theorem iterClog_le_iterLog_add_one {k : ℕ} (hk : 1 ≤ k) (n : ℕ) :

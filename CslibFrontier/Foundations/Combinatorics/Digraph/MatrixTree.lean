@@ -26,9 +26,9 @@ vertex reaches `r` along arcs (`Digraph.IsInArborescence`, defined with its pare
 description in `CslibFrontier.Foundations.Combinatorics.Digraph.Arborescence`). Its arcs point
 towards the root.
 
-For a digraph `G` with adjacency matrix `Digraph.adjMatrix R G`, the reduced Laplacian is the
-out-degree matrix minus the adjacency matrix with the row and column of `r` deleted, and its
-determinant is the number of spanning in-arborescences `T ≤ G` rooted at `r`
+For a digraph `G` with adjacency matrix `Cslib.ForMathlib.Digraph.adjMatrix R G`, the reduced
+Laplacian is the out-degree matrix minus the adjacency matrix with the row and column of `r`
+deleted, and its determinant is the number of spanning in-arborescences `T ≤ G` rooted at `r`
 (`Digraph.det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence`). Out-arborescences,
 whose arcs point away from the root, are counted by applying these results to the transposed
 weight matrix `Aᵀ`, which reverses every arc. The diagonal of `A` (loops) never contributes.
@@ -44,7 +44,7 @@ functions that reach `r` correspond to the in-arborescences rooted at `r`, by `T
 
 ## Main definitions
 
-* `Digraph.adjMatrix`: the adjacency matrix of a digraph.
+* `Cslib.ForMathlib.Digraph.adjMatrix`: the adjacency matrix of a digraph.
 
 ## Main results
 
@@ -71,7 +71,7 @@ public section
 
 open Matrix
 
-namespace Digraph
+namespace Cslib.ForMathlib.Digraph
 
 variable {V : Type*}
 
@@ -84,8 +84,16 @@ def adjMatrix (G : Digraph V) [DecidableRel G.Adj] : Matrix V V R :=
 /-- The entries of the adjacency matrix. -/
 @[simp]
 theorem adjMatrix_apply {R : Type*} [Zero R] [One R] (G : Digraph V) [DecidableRel G.Adj]
-    (v w : V) : G.adjMatrix R v w = if G.Adj v w then 1 else 0 := by
+    (v w : V) : adjMatrix R G v w = if G.Adj v w then 1 else 0 := by
   rw [adjMatrix, Matrix.of_apply]
+
+end Cslib.ForMathlib.Digraph
+
+namespace Digraph
+
+open Cslib.ForMathlib.Digraph
+
+variable {V : Type*}
 
 /-! ### Parent functions -/
 
@@ -298,10 +306,10 @@ theorem det_laplacian_submatrix_eq_finsum_reachable (A : Matrix V V R) (r : V) :
 
 omit [Fintype V] [DecidableEq V] in
 open Classical in
-/-- The product of the weights `G.adjMatrix R` over the arcs of `T` is `1` if `T ≤ G` and `0`
+/-- The product of the weights `adjMatrix R G` over the arcs of `T` is `1` if `T ≤ G` and `0`
 otherwise. -/
 private theorem finprod_adjMatrix [Finite V] (G T : Digraph V) [DecidableRel G.Adj] :
-    ∏ᶠ (p : V × V) (_ : T.Adj p.1 p.2), G.adjMatrix R p.1 p.2 = if T ≤ G then 1 else 0 := by
+    ∏ᶠ (p : V × V) (_ : T.Adj p.1 p.2), adjMatrix R G p.1 p.2 = if T ≤ G then 1 else 0 := by
   have : Fintype V := Fintype.ofFinite V
   split_ifs with hTG
   · exact finprod_mem_eq_one_of_forall_eq_one (s := {p : V × V | T.Adj p.1 p.2})
@@ -319,7 +327,7 @@ in-arborescences `T ≤ G` rooted at `r` (arcs directed towards `r`). Loops of `
 contribute. -/
 theorem det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence (R : Type*) [CommRing R]
     (G : Digraph V) [DecidableRel G.Adj] (r : V) :
-    ((G.adjMatrix R).laplacian.submatrix (Subtype.val : {v // v ≠ r} → V) Subtype.val).det =
+    ((adjMatrix R G).laplacian.submatrix (Subtype.val : {v // v ≠ r} → V) Subtype.val).det =
       Nat.card {T : Digraph V // T ≤ G ∧ T.IsInArborescence r} := by
   classical
   rw [det_laplacian_submatrix_eq_finsum_isInArborescence]
@@ -357,7 +365,7 @@ theorem natCard_isInArborescence_eq_of_balanced (G : Digraph V) [DecidableRel G.
   apply Nat.cast_injective (R := ℤ)
   rw [← det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence ℤ G u,
     ← det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence ℤ G v]
-  refine Matrix.det_laplacian_submatrix_eq (G.adjMatrix ℤ) (fun x => ?_) u v
+  refine Matrix.det_laplacian_submatrix_eq (adjMatrix ℤ G) (fun x => ?_) u v
   simp only [adjMatrix_apply, Finset.sum_boole, Nat.cast_inj]
   simpa only [Finset.filter_univ_mem] using hbal x
 

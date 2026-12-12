@@ -43,7 +43,7 @@ omit [DecidableEq V] in
 /-- The probe's reversed scope contributes a literal suffix of indexed argument records. -/
 theorem occurrences_probeBody (F : CSP Rel V) (ports : List V) :
     (probeBody F ports).occurrences = F.occurrences ++
-      (ports.reverse.zipIdx.map fun (v, j) => (F.length, j, v)) := by
+      (ports.reverse.zipIdx.map fun (v, j) => ⟨F.length, j, v⟩) := by
   simp [probeBody, CSP.occurrences, CSP.varCNF, Cslib.Logic.PL.occurrences,
     List.zipIdx_append, List.zipIdx_map, List.flatMap_append, List.map_flatMap,
     List.map_map, Function.comp_def, -List.map_reverse]
@@ -75,13 +75,13 @@ theorem incidenceEdgeIndex_probeBody_lt_iff (F : CSP Rel V) (ports : List V)
   rw [← hprefix.mem_iff_idxOf_lt_length]
   refine ⟨fun hm => ?_, fun hi => ?_⟩
   · obtain ⟨p, hp⟩ := CSP.mem_occurrences.mp hm
-    have he : p.1.val = o.1.val := congrArg Prod.fst hp
+    have he : p.1.val = o.1.val := congrArg CSP.OccurrenceRecord.constraint hp
     exact he ▸ p.1.isLt
   · rcases List.mem_append.mp (occurrences_probeBody F ports ▸ CSP.mem_occurrences.mpr ⟨o, rfl⟩)
       with hm | hm
     · exact hm
     · obtain ⟨⟨_, _⟩, -, he⟩ := List.mem_map.mp hm
-      have hc : F.length = o.1.val := congrArg Prod.fst he
+      have hc : F.length = o.1.val := congrArg CSP.OccurrenceRecord.constraint he
       omega
 
 /-- A deleted probe occurrence lies at the one appended constraint center. -/
@@ -100,7 +100,7 @@ theorem probe_occurrence_eq_of_var_eq (F : CSP Rel V) (ports : List V)
     (hp : F.occurrences.length ≤ incidenceEdgeIndex p) (hv : o.var = p.var) : o = p := by
   have suffix (a : (probeBody F ports).Occurrence)
       (ha : F.occurrences.length ≤ incidenceEdgeIndex a) :
-      a.record ∈ ports.reverse.zipIdx.map (fun (v, j) => (F.length, j, v)) := by
+      a.record ∈ ports.reverse.zipIdx.map (fun (v, j) => ⟨F.length, j, v⟩) := by
     rcases List.mem_append.mp (occurrences_probeBody F ports ▸ CSP.mem_occurrences.mpr ⟨a, rfl⟩)
       with hm | hm
     · exact absurd (show incidenceEdgeIndex a < F.occurrences.length by
@@ -113,8 +113,8 @@ theorem probe_occurrence_eq_of_var_eq (F : CSP Rel V) (ports : List V)
   obtain ⟨hjl, hjv⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp hj)
   obtain ⟨hkl, hkw⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp hk)
   have hvw : v = w :=
-    (congrArg (fun a : ℕ × ℕ × V => a.2.2) he).trans
-      (hv.trans (congrArg (fun a : ℕ × ℕ × V => a.2.2) hf).symm)
+    (congrArg CSP.OccurrenceRecord.var he).trans
+      (hv.trans (congrArg CSP.OccurrenceRecord.var hf).symm)
   have hjk : j = k := ((List.nodup_reverse.mpr hn).getElem_inj_iff).mp
     (hjv.trans (hvw.trans hkw.symm))
   exact CSP.Occurrence.record_injective (he.symm.trans (hjk ▸ hvw ▸ hf))

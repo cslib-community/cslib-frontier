@@ -113,7 +113,8 @@ theorem criticalLower_degree (ell : ℕ) (hell : 1 ≤ ell) (a : Fin n → S) (u
     (F : MvPolynomial (Fin n) S) (hF : F.totalDegree ≤ ell) (i : Fin n) :
     (criticalLower ell a u F i).totalDegree < ell := by
   classical
-  grw [criticalLower, totalDegree_sub, totalDegree_C, totalDegree_C_mul_le, totalDegree_pderiv_le]
+  grw [criticalLower, totalDegree_sub, totalDegree_C, totalDegree_C_mul_le,
+    Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le]
   omega
 
 /-- The separated potential has degree at most `ell + 1`. -/

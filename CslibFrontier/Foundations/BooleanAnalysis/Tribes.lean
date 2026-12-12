@@ -93,7 +93,7 @@ coordinates, `tribePart T j` is its part in tribe `j`; compute it with
 `Cslib.BitString.fourierCoeff_signVal_tribes_empty w s`. On a nonempty `T`, rewrite with
 `Cslib.BitString.fourierCoeff_signVal_tribes_of_ne_empty`, then supply the number of tribes
 `T` meets, `#{j | tribePart T j ≠ ∅}`, and `#T`. The checked clients in
-[CslibFrontierTests/TribesFourier.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/TribesFourier.lean)
+[CslibFrontierTests/Tribes.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/Tribes.lean)
 compute the coefficients of `Tribes_{2,2}` on the empty set (`1 / 8`), on one coordinate
 (`3 / 8`) and on a whole tribe (`-3 / 8`), each both from these theorems and by brute force.
 

@@ -99,7 +99,7 @@ private theorem rank_le_two_mul_card_of_eq_zero (H : Matrix (ι × ι) (ι × ι
     ext a b
     by_cases ha : a.2 = z <;> by_cases hb : b.2 = z <;> simp [D', ha, hb, hH a b]
   rw [hsplit, two_mul]
-  exact (Matrix.rank_add_le _ _).trans (add_le_add
+  exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans (add_le_add
     ((Matrix.rank_mul_le_left _ _).trans (Matrix.rank_le_card_width _))
     ((Matrix.rank_mul_le_left _ _).trans ((Matrix.rank_mul_le_right _ _).trans
       (Matrix.rank_le_card_width _))))

@@ -1192,18 +1192,18 @@ private theorem bhv_local_evolution_truncation_nonneg
                 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hk).2, hnd⟩)).symm
               hAloc_supp (H.supported k)).symm
         rw [hsum_bdry]
+        let decay : ℝ := Real.exp (v' * s - μ' * ((ℓ + 1 - r : ℕ) : ℝ))
         have hterm : ∀ k ∈ bdry,
             ‖commutator (heisenbergEvol Hloc.hamiltonian s A) (H.term k)‖ ≤
-              2 * ‖A‖ * J * (Δ + 1 : ℝ) ^ r * Real.exp (v' * s - μ' * ((ℓ - r : ℕ) : ℝ)) := by
+              2 * ‖A‖ * J * (Δ + 1 : ℝ) ^ r * decay := by
           intro k hk
           have hnotB : ¬ H.supp k ⊆ B := (Finset.mem_filter.mp hk).2.1
           obtain ⟨v_out, hv_supp, _⟩ := Finset.not_subset.mp hnotB
-          have hdist_k : ((ℓ - r : ℕ) : ℕ∞) ≤ setEdist G X (H.supp k) :=
+          have hdist_k : ((ℓ + 1 - r : ℕ) : ℕ∞) ≤ setEdist G X (H.supp k) :=
             le_setEdist_of_not_subset_graphBall G hnotB (H.diam_le k)
           have hlr : ‖commutator (heisenbergEvol Hloc.hamiltonian s A) (H.term k)‖ ≤
-              2 * ‖A‖ * ‖H.term k‖ * ((H.supp k).card : ℝ) *
-                Real.exp (v' * s - μ' * ((ℓ - r : ℕ) : ℝ)) := by
-            simpa only [abs_of_nonneg hs.1, v', bhvVelocity, μ'] using
+              2 * ‖A‖ * ‖H.term k‖ * ((H.supp k).card : ℝ) * decay := by
+            simpa only [abs_of_nonneg hs.1, v', bhvVelocity, μ', decay] using
               lieb_robinson_commutator_bound_right hΔ Hloc hA (H.supported k) hdist_k hμ' s
           have hJk := H.norm_le k
           have hcard_k : ((H.supp k).card : ℝ) ≤ (Δ + 1 : ℝ) ^ r := by
@@ -1215,22 +1215,20 @@ private theorem bhv_local_evolution_truncation_nonneg
           exact_mod_cast (Finset.card_le_card hsub).trans <| (card_intersecting_le H B).trans <|
             Nat.mul_le_mul_right N_site (card_graphBall_le G hΔ X ℓ)
         have hexp_comb :
-            (Δ + 1 : ℝ) ^ ℓ * Real.exp (v' * s - μ' * ((ℓ - r : ℕ) : ℝ)) ≤
-              Real.exp (μ' * r) * Real.exp (v' * s - μ * ℓ) := by
+            (Δ + 1 : ℝ) ^ ℓ * decay ≤ Real.exp (μ' * r) * Real.exp (v' * s - μ * ℓ) := by
+          dsimp only [decay]
           rw [← Real.exp_log hΔpos, ← Real.exp_natCast_mul, ← Real.exp_add, ← Real.exp_add]
-          have hnat : (ℓ : ℝ) ≤ ((ℓ - r : ℕ) : ℝ) + r := by
-            exact_mod_cast (by omega : ℓ ≤ (ℓ - r) + r)
+          have hnat : (ℓ : ℝ) ≤ ((ℓ + 1 - r : ℕ) : ℝ) + r := by
+            exact_mod_cast (by omega : ℓ ≤ (ℓ + 1 - r) + r)
           exact Real.exp_le_exp.mpr (by dsimp only [μ']; nlinarith)
         calc ‖∑ k ∈ bdry, commutator (heisenbergEvol Hloc.hamiltonian s A) (H.term k)‖
-            ≤ (bdry.card : ℝ) *
-                (2 * ‖A‖ * J * (Δ + 1 : ℝ) ^ r * Real.exp (v' * s - μ' * ((ℓ - r : ℕ) : ℝ))) :=
+            ≤ (bdry.card : ℝ) * (2 * ‖A‖ * J * (Δ + 1 : ℝ) ^ r * decay) :=
               (norm_sum_le _ _).trans <| by
                 simpa only [Finset.sum_const, nsmul_eq_mul] using Finset.sum_le_sum hterm
           _ ≤ ((X.card : ℝ) * (Δ + 1 : ℝ) ^ ℓ * (N_site : ℝ)) *
-                (2 * ‖A‖ * J * (Δ + 1 : ℝ) ^ r * Real.exp (v' * s - μ' * ((ℓ - r : ℕ) : ℝ))) := by
-              gcongr
+                (2 * ‖A‖ * J * (Δ + 1 : ℝ) ^ r * decay) := by gcongr
           _ = ‖A‖ * (X.card : ℝ) * (2 * J * (Δ + 1 : ℝ) ^ r * (N_site : ℝ)) *
-                ((Δ + 1 : ℝ) ^ ℓ * Real.exp (v' * s - μ' * ((ℓ - r : ℕ) : ℝ))) := by ring
+                ((Δ + 1 : ℝ) ^ ℓ * decay) := by ring
           _ ≤ ‖A‖ * (X.card : ℝ) * (2 * J * (Δ + 1 : ℝ) ^ r * (N_site : ℝ)) *
                 (Real.exp (μ' * r) * Real.exp (v' * s - μ * ℓ)) := by gcongr
           _ = g s * v' := by

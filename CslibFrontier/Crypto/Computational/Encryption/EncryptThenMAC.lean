@@ -278,7 +278,7 @@ instances of `etmMACHandlerOn`, whose simulation of the policy-generic CI encryp
 becomes `next s`. -/
 private noncomputable def etmMACHandlerOn {S : Type} (allow : S → Bool) (next : S → S)
     (E : SymmetricCipher) (n tagBound : ℕ) (ke : List Bool) (request : Unit × List Bool) :
-    StateT S (WordOracleComp Unit) (List Bool) :=
+    StateT S (FunctionOracleComp Unit) (List Bool) :=
   fun s =>
     if allow s && (request.2.length == n) then do
       let c ← ProbOracleComp.sample (E.encrypt n ke request.2)
@@ -294,7 +294,7 @@ private noncomputable def etmMACHandlerOn {S : Type} (allow : S → Bool) (next 
 `encProd encBits encBits (c, tag)`. -/
 noncomputable def etmToMACHandler (E : SymmetricCipher) (n tagBound : ℕ) (ke : List Bool)
     (request : Unit × List Bool) :
-    StateT Unit (WordOracleComp Unit) (List Bool) :=
+    StateT Unit (FunctionOracleComp Unit) (List Bool) :=
   fun _ =>
     if request.2.length == n then do
       let c ← ProbOracleComp.sample (E.encrypt n ke request.2)
@@ -348,7 +348,7 @@ private enc_structure encETMCaller : ETMCaller where
   param : encETMCallerParam,
   key : encBits
 
-/-- Unit-tagged word-oracle query passed to an Encrypt-then-MAC reduction handler. -/
+/-- Unit-tagged function-oracle query passed to an Encrypt-then-MAC reduction handler. -/
 private structure ETMReq where
   /-- Unit oracle operation tag. -/
   tag : Unit
@@ -418,7 +418,7 @@ private theorem isOraclePPT_etmSampleRunMap {S α β : Type}
     (hinit : ComputableInPolyTime (fun _ : ETMCaller => init) encETMCaller encS)
     (hS : ∀ s : S, (encS s).length ≤ 1)
     (keyGen : ℕ → ProbComp (List Bool)) (hkeyGen : IsPPTOn encUnary encBits keyGen)
-    (handler : ℕ → List Bool → Unit × List Bool → StateT S (WordOracleComp Unit) (List Bool))
+    (handler : ℕ → List Bool → Unit × List Bool → StateT S (FunctionOracleComp Unit) (List Bool))
     (hhandler : IsOraclePPTOn (encETMHandlerIn S encS) (encProd encBits encS)
       (fun p : ETMHandlerIn S =>
         handler p.caller.param.secParam p.caller.key (p.req.tag, p.req.msg) p.state))
@@ -432,7 +432,7 @@ private theorem isOraclePPT_etmSampleRunMap {S α β : Type}
     (hpost : ComputableInPolyTime
       (fun p : ETMPostIn α S => post p.caller.param.secParam p.caller.key (p.out, p.state))
       (encETMPostIn α S encAdv encS) encOut)
-    {adversary : (n : ℕ) → List Bool → WordOracleComp Unit α}
+    {adversary : (n : ℕ) → List Bool → FunctionOracleComp Unit α}
     (hadversary : IsOraclePPT encAdv adversary) :
     IsOraclePPT encOut (fun n _ => do
       let k ← ProbOracleComp.sample (keyGen n)
@@ -486,7 +486,8 @@ private theorem isOraclePPT_etmMACForgerOf {S : Type} (encS : S ↪ List Bool) (
     (hS : ∀ s : S, (encS s).length ≤ 1)
     (E : SymmetricCipher) (M : MACScheme) {tagBound : ℕ → ℕ}
     (htagBound : ComputableInPolyTime tagBound encUnary encUnary)
-    (handler : ℕ → ℕ → List Bool → Unit × List Bool → StateT S (WordOracleComp Unit) (List Bool))
+    (handler : ℕ → ℕ → List Bool → Unit × List Bool → StateT S (FunctionOracleComp Unit)
+        (List Bool))
     (hhandler : IsOraclePPTOn (encETMHandlerIn S encS) (encProd encBits encS)
       (fun p : ETMHandlerIn S =>
         handler p.caller.param.secParam (tagBound p.caller.param.secParam) p.caller.key
@@ -627,7 +628,7 @@ private theorem runWith_etmMACHandlerOn {S : Type} (E : SymmetricCipher) (M : MA
     (hallow : ∀ pairs, allow (proj pairs) = ciAllow (pairs.map (encProd encBits encBits)))
     (hadmit : ∀ c pairs, c.length = M.msgLen n → allow (proj pairs) = true → admit c pairs = true)
     (hnext : ∀ p pairs, allow (proj pairs) = true → proj (p :: pairs) = next (proj pairs))
-    (program : WordOracleComp Unit (List Bool)) :
+    (program : FunctionOracleComp Unit (List Bool)) :
     (ProbOracleComp.runWith (fun q s => ProbComp.eval (M.signingPairOracleOn admit km q s))
       ((OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
@@ -726,9 +727,9 @@ theorem succProbability_ciGame_encryptThenMAC_eq (E : SymmetricCipher) (M : MACS
 
 private theorem isQueryBounded_sample_run_interpret {S α β : Type}
     (keyGen : ProbComp (List Bool))
-    (handler : List Bool → Unit × List Bool → StateT S (WordOracleComp Unit) (List Bool))
+    (handler : List Bool → Unit × List Bool → StateT S (FunctionOracleComp Unit) (List Bool))
     (hhandler : ∀ k req s, (handler k req s).IsQueryBounded 1)
-    (post : List Bool → α × S → β) {program : WordOracleComp Unit α} {Q : ℕ}
+    (post : List Bool → α × S → β) {program : FunctionOracleComp Unit α} {Q : ℕ}
     (hq : program.IsQueryBounded Q) (init : S) :
     (do
       let k ← ProbOracleComp.sample keyGen
@@ -779,7 +780,7 @@ returns `encProd encBits encBits (c, tag)`. All subsequent or malformed queries 
 invoking the signing oracle. -/
 noncomputable def etmToOneTimeMACHandler (E : SymmetricCipher) (n tagBound : ℕ) (ke : List Bool)
     (request : Unit × List Bool) :
-    StateT Bool (WordOracleComp Unit) (List Bool) :=
+    StateT Bool (FunctionOracleComp Unit) (List Bool) :=
   fun alreadyQueried =>
     if !alreadyQueried && (request.2.length == n) then do
       let c ← ProbOracleComp.sample (E.encrypt n ke request.2)
@@ -893,7 +894,7 @@ messages `request.2`, it forwards `request` to the external CPA encryption oracl
 returns `encProd encBits encBits (c, tag)`. -/
 noncomputable def etmToCPAHandler (M : MACScheme) (n : ℕ) (km : List Bool)
     (request : Unit × List Bool) :
-    StateT Unit (WordOracleComp Unit) (List Bool) :=
+    StateT Unit (FunctionOracleComp Unit) (List Bool) :=
   fun _ =>
     let m0 := undelimit request.2
     let m1 := dropDelimited request.2
@@ -921,7 +922,7 @@ private theorem isOraclePPT_etmCPAAdversaryOf {S : Type} (encS : S ↪ List Bool
     (hinit : ComputableInPolyTime (fun _ : ETMCaller => init) encETMCaller encS)
     (hS : ∀ s : S, (encS s).length ≤ 1)
     (M : MACScheme)
-    (handler : ℕ → List Bool → Unit × List Bool → StateT S (WordOracleComp Unit) (List Bool))
+    (handler : ℕ → List Bool → Unit × List Bool → StateT S (FunctionOracleComp Unit) (List Bool))
     (hhandler : IsOraclePPTOn (encETMHandlerIn S encS) (encProd encBits encS)
       (fun p : ETMHandlerIn S =>
         handler p.caller.param.secParam p.caller.key (p.req.tag, p.req.msg) p.state))
@@ -963,7 +964,7 @@ private theorem etmCPAHandler_support {S : Type} (M : MACScheme) (n : ℕ)
         (fun tag => (encProd encBits encBits (c, tag), next)) <$>
           ProbOracleComp.sample (M.sign km c)
       else
-        pure ([], old)) : WordOracleComp Unit (List Bool × S))) :
+        pure ([], old)) : FunctionOracleComp Unit (List Bool × S))) :
     result.1 = [] ∨
       ∃ rawCt, ∃ tag ∈ (ProbComp.eval (M.sign km (List.take (M.msgLen n) rawCt))).support,
         result.1 = encProd encBits encBits (List.take (M.msgLen n) rawCt, tag) := by
@@ -985,7 +986,7 @@ private theorem runWith_unit_map_fst_eq_evalWith {α : Type}
     (handler : Unit × List Bool → StateT Unit PMF (List Bool))
     (reply : Unit × List Bool → PMF (List Bool))
     (hstep : ∀ q, handler q () = (reply q).map (·, ()))
-    (prog : WordOracleComp Unit α) :
+    (prog : FunctionOracleComp Unit α) :
     (ProbOracleComp.runWith handler prog ()).map Prod.fst =
       OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle reply) prog := by
   have h : handler = fun q s => (reply q).map (·, s) := by
@@ -1047,10 +1048,11 @@ private theorem isQueryBounded_etmCPAQuerySign {S : Type} (M : MACScheme) (n : �
       let c ← List.take (M.msgLen n) <$> ProbOracleComp.query ((), payload)
       (fun tag => (encProd encBits encBits (c, tag), next)) <$> ProbOracleComp.sample (M.sign km c)
     else
-      pure ([], old)) : WordOracleComp Unit (List Bool × S)).IsQueryBounded 1 := by
+      pure ([], old)) : FunctionOracleComp Unit (List Bool × S)).IsQueryBounded 1 := by
   split_ifs
   · have hq : (List.take (M.msgLen n) <$>
-        (ProbOracleComp.query ((), payload) : WordOracleComp Unit (List Bool))).IsQueryBounded 1 :=
+        (ProbOracleComp.query ((), payload) : FunctionOracleComp Unit (List Bool))).IsQueryBounded
+            1 :=
       (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
     exact hq.bind fun c =>
       (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.sample _)
@@ -1075,7 +1077,7 @@ and returns `encProd encBits encBits (c, tag)`. All subsequent or malformed quer
 without querying the external oracle. -/
 noncomputable def etmToOneTimeCPAHandler (M : MACScheme) (n : ℕ) (km : List Bool)
     (request : Unit × List Bool) :
-    StateT Bool (WordOracleComp Unit) (List Bool) :=
+    StateT Bool (FunctionOracleComp Unit) (List Bool) :=
   fun alreadyQueried =>
     let m0 := undelimit request.2
     let m1 := dropDelimited request.2
@@ -1436,7 +1438,7 @@ pp. 185–186): on a pair of `n`-bit messages `(m0, m1)`, it samples a random no
 (truncating the returned pad to `n` bits), and returns `r ++ List.zipWith xor pad msg` where
 `msg := if bit then m1 else m0`. -/
 noncomputable def cpaToPrfHandler (n : ℕ) (bit : Bool) (request : Unit × List Bool) :
-    StateT Unit (WordOracleComp Unit) (List Bool) :=
+    StateT Unit (FunctionOracleComp Unit) (List Bool) :=
   fun _ =>
     let m0 := undelimit request.2
     let m1 := dropDelimited request.2
