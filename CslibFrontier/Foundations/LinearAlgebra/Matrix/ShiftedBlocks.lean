@@ -37,7 +37,6 @@ A union bound allows arbitrary dependence between different columns.
 ## Main results
 
 * `Matrix.sum_cutRank_le_shiftedBlocks` sums the polar ranks of the copies.
-* `Matrix.ncard_shift_low_le` bounds the multiplicative lower tail of row hits.
 * `Matrix.ncard_bad_shiftedBlocks_le` amplifies a rank estimate on small cuts.
 * `Matrix.ncard_bad_shiftedBlocks_mul_le` gives a multiplicative sparse-cut variant.
 -/
@@ -229,7 +228,7 @@ open Cslib.Probability.PMF in
 shifted column is expected to meet `X` at least `2 * v` times, fewer than `v`
 hits occur for at most an `exp (-v / 4)` fraction of all row shifts. Unlike the
 additive deviation bound, the exponent is linear in the sparse mean. -/
-theorem ncard_shift_low_le (X : Set (Fin m × α)) (e : α ≃ α) (v : ℕ)
+private theorem ncard_shift_low_le (X : Set (Fin m × α)) (e : α ≃ α) (v : ℕ)
     (hX : 2 * v * Fintype.card α ≤ X.ncard) :
     ({s : Fin m → α | {i | (i, e (s i)) ∈ X}.ncard < v}.ncard : ℝ) ≤
       Fintype.card (Fin m → α) * Real.exp (-(v : ℝ) / 4) := by
@@ -241,7 +240,7 @@ theorem ncard_shift_low_le (X : Set (Fin m × α)) (e : α ≃ α) (v : ℕ)
     rw [mean_hit_count X e]
     exact (le_div_iff₀ (by positivity)).mpr hXr
   have htail := pi_sum_le_one_sub_mul (fun _ : Fin m => uniformOfFintype α) score
-    (fun i a _ => by simp [score]; split <;> simp) hmean (δ := (2 : ℝ)⁻¹) (by positivity)
+    (fun i a _ => by dsimp [score]; split <;> simp) hmean (δ := (2 : ℝ)⁻¹) (by positivity)
   have hsub : {s : Fin m → α | {i | (i, e (s i)) ∈ X}.ncard < v} ⊆
       {s | ∑ i, score i (s i) ≤ (1 - (2 : ℝ)⁻¹) * (2 * v : ℝ)} := fun s hs => by
     change {i | (i, e (s i)) ∈ X}.ncard < v at hs
