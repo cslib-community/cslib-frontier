@@ -96,32 +96,86 @@ variable {ι : Type*} {P : ι → Type*} {E : Type*} (G : ElasticRoutingGame ι 
   | none => False
   | some p => e ∈ G.resources x.1 p
 
-instance instDecidableUsesEdge [DecidableEq E] (e : E) : DecidablePred (G.usesEdge e) := by
-  intro ⟨i, a⟩
-  cases a with
-  | none => exact isFalse id
-  | some p => exact inferInstanceAs (Decidable (e ∈ G.resources i p))
+instance instDecidableUsesEdge [DecidableEq E] (e : E) :
+    DecidablePred (G.usesEdge e)
+  | ⟨_, none⟩ => isFalse id
+  | ⟨i, some p⟩ => inferInstanceAs (Decidable (e ∈ G.resources i p))
 
-private lemma sum_ite_usesEdge [DecidableEq E] [Fintype E] (i : ι) (p : P i) (f : E → ℝ) :
+@[simp]
+theorem usesEdge_none (e : E) (i : ι) : G.usesEdge e ⟨i, none⟩ ↔ False := by
+  rfl
+
+@[simp]
+theorem usesEdge_some (e : E) (i : ι) (p : P i) :
+    G.usesEdge e ⟨i, some p⟩ ↔ e ∈ G.resources i p := by
+  rfl
+
+/-- Summing an edge-indexed function filtered by `G.usesEdge e ⟨i, some p⟩` reduces to summing
+over `G.resources i p`. -/
+theorem sum_ite_usesEdge [DecidableEq E] [Fintype E] {M : Type*} [AddCommMonoid M]
+    (i : ι) (p : P i) (f : E → M) :
     (∑ e : E, if G.usesEdge e ⟨i, some p⟩ then f e else 0) = ∑ e ∈ G.resources i p, f e := by
   rw [← Finset.sum_filter]
   refine Finset.sum_congr ?_ (fun _ _ => rfl)
   ext e
-  rw [Finset.mem_filter]
-  simp only [Finset.mem_univ, true_and, usesEdge]
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, usesEdge_some]
 
 /-- Number of routed choices in `T : Finset (Σ i, Option (P i))` using edge `e`. -/
 def setLoad [DecidableEq E] (T : Finset (Σ i, Option (P i))) (e : E) : ℕ :=
   (T.filter fun x => G.usesEdge e x).card
 
+theorem setLoad_def [DecidableEq E] (T : Finset (Σ i, Option (P i))) (e : E) :
+    G.setLoad T e = (T.filter fun x => G.usesEdge e x).card := by
+  rfl
+
+@[simp]
+theorem setLoad_empty [DecidableEq E] (e : E) : G.setLoad ∅ e = 0 := by
+  simp only [setLoad, Finset.filter_empty, Finset.card_empty]
+
+@[simp]
+theorem setLoad_singleton [DecidableEq E] (x : Σ i, Option (P i)) (e : E) :
+    G.setLoad {x} e = if G.usesEdge e x then 1 else 0 := by
+  simp only [setLoad, Finset.card_filter, Finset.sum_singleton]
+
+/-- Inserting a new player-tagged choice `x ∉ T` increments `setLoad T e` by `1` iff `x` uses
+edge `e`. -/
+theorem setLoad_insert [DecidableEq E] [DecidableEq (Σ i, Option (P i))]
+    {T : Finset (Σ i, Option (P i))} {x : Σ i, Option (P i)} (hx : x ∉ T) (e : E) :
+    G.setLoad (insert x T) e = G.setLoad T e + if G.usesEdge e x then 1 else 0 := by
+  unfold setLoad
+  rw [Finset.filter_insert]
+  split_ifs with h
+  · rw [Finset.card_insert_of_notMem (fun hm => hx (Finset.mem_filter.mp hm).1)]
+  · rw [add_zero]
+
+/-- Edge load is monotone with respect to subset inclusion on player-tagged choices. -/
+theorem setLoad_mono [DecidableEq E] {A B : Finset (Σ i, Option (P i))} (hAB : A ⊆ B) (e : E) :
+    G.setLoad A e ≤ G.setLoad B e :=
+  Finset.card_le_card (Finset.filter_subset_filter _ hAB)
+
 /-- Number of players routing on edge `e` at strategy profile `s`. -/
 def profileLoad [Fintype ι] [DecidableEq E] (s : ∀ i, Option (P i)) (e : E) : ℕ :=
   (Finset.univ.filter fun i => G.usesEdge e ⟨i, s i⟩).card
 
+theorem profileLoad_def [Fintype ι] [DecidableEq E] (s : ∀ i, Option (P i)) (e : E) :
+    G.profileLoad s e = (Finset.univ.filter fun i => G.usesEdge e ⟨i, s i⟩).card := by
+  rfl
+
+@[simp]
 theorem setLoad_profileSet [Fintype ι] [DecidableEq E] (s : ∀ i, Option (P i)) (e : E) :
     G.setLoad (profileSet s) e = G.profileLoad s e := by
   unfold setLoad profileLoad
   rw [Finset.card_filter, Finset.card_filter, sum_profileSet]
+
+/-- Updating player `i`'s choice to `a` preserves `profileLoad` up to the indicator difference
+between `a` and `s i` using edge `e`. -/
+theorem profileLoad_update [Fintype ι] [DecidableEq ι] [DecidableEq E]
+    (s : ∀ j, Option (P j)) (i : ι) (a : Option (P i)) (e : E) :
+    G.profileLoad (Function.update s i a) e + (if G.usesEdge e ⟨i, s i⟩ then 1 else 0) =
+      G.profileLoad s e + (if G.usesEdge e ⟨i, a⟩ then 1 else 0) := by
+  simp only [profileLoad, Finset.card_filter]
+  exact Finset.sum_apply_update_add_of_mem (Finset.mem_univ i)
+    (fun j b => if G.usesEdge e ⟨j, b⟩ then 1 else 0) s a
 
 /-- Set-level social welfare `V(T)`: sum of tolerances of routed choices in `T`, minus total edge
 latency `∑ e, setLoad T e * delay e (setLoad T e)`. -/
@@ -129,12 +183,54 @@ def socialValue [DecidableEq E] [Fintype E] (T : Finset (Σ i, Option (P i))) : 
   (∑ x ∈ T, Option.elim x.2 (0 : ℝ) fun _ => G.tolerance x.1) -
     ∑ e : E, (G.setLoad T e : ℝ) * G.delay e (G.setLoad T e)
 
+theorem socialValue_def [DecidableEq E] [Fintype E] (T : Finset (Σ i, Option (P i))) :
+    G.socialValue T =
+      (∑ x ∈ T, Option.elim x.2 (0 : ℝ) fun _ => G.tolerance x.1) -
+        ∑ e : E, (G.setLoad T e : ℝ) * G.delay e (G.setLoad T e) := by
+  rfl
+
+@[simp]
+theorem socialValue_empty [DecidableEq E] [Fintype E] : G.socialValue ∅ = 0 := by
+  simp only [socialValue, Finset.sum_empty, setLoad_empty, Nat.cast_zero, zero_mul,
+    Finset.sum_const_zero, sub_self]
+
 /-- Utility `α_i(s)` of player `i` at profile `s`: `0` if opting out (`none`), and
 `tolerance i - ∑ e ∈ resources i p, delay e (profileLoad s e)` if routing on `some p`. -/
 def utility [Fintype ι] [DecidableEq E] (i : ι) (s : ∀ j, Option (P j)) : ℝ :=
   match s i with
   | none => 0
   | some p => G.tolerance i - ∑ e ∈ G.resources i p, G.delay e (G.profileLoad s e)
+
+theorem utility_def [Fintype ι] [DecidableEq E] (i : ι) (s : ∀ j, Option (P j)) :
+    G.utility i s =
+      Option.elim (s i) (0 : ℝ) fun p =>
+        G.tolerance i - ∑ e ∈ G.resources i p, G.delay e (G.profileLoad s e) := by
+  cases h : s i with
+  | none => simp only [utility, h, Option.elim_none]
+  | some p => simp only [utility, h, Option.elim_some]
+
+@[simp]
+theorem utility_of_eq_none [Fintype ι] [DecidableEq E] {i : ι} {s : ∀ j, Option (P j)}
+    (h : s i = none) :
+    G.utility i s = 0 := by
+  simp only [utility, h]
+
+theorem utility_of_eq_some [Fintype ι] [DecidableEq E] {i : ι} {s : ∀ j, Option (P j)} {p : P i}
+    (h : s i = some p) :
+    G.utility i s = G.tolerance i - ∑ e ∈ G.resources i p, G.delay e (G.profileLoad s e) := by
+  simp only [utility, h]
+
+private theorem utility_eq_sub_sum_ite [Fintype ι] [DecidableEq E] [Fintype E]
+    (i : ι) (s : ∀ j, Option (P j)) :
+    G.utility i s =
+      (Option.elim (s i) (0 : ℝ) fun _ => G.tolerance i) -
+        ∑ e : E, if G.usesEdge e ⟨i, s i⟩ then G.delay e (G.profileLoad s e) else 0 := by
+  cases hi : s i with
+  | none =>
+    simp only [G.utility_of_eq_none hi, Option.elim_none, usesEdge_none, ↓reduceIte,
+      Finset.sum_const_zero, sub_self]
+  | some p =>
+    simp only [G.utility_of_eq_some hi, Option.elim_some, G.sum_ite_usesEdge]
 
 /-- Projection of `G` as a `UtilityGame` on opt-out strategies `Option (P i)`. -/
 def toUtilityGame [Fintype ι] [DecidableEq E] [Fintype E] :
@@ -151,26 +247,41 @@ def toCostGame [Fintype ι] [DecidableEq E] [Fintype E] :
 theorem toUtilityGame_socialValue [Fintype ι] [DecidableEq E] [Fintype E]
     (T : Finset (Σ i, Option (P i))) :
     G.toUtilityGame.socialValue T = G.socialValue T := by
-  unfold toUtilityGame; rfl
+  rfl
+
+@[simp]
+theorem toUtilityGame_profileValue [Fintype ι] [DecidableEq E] [Fintype E]
+    (s : ∀ i, Option (P i)) :
+    G.toUtilityGame.profileValue s = G.socialValue (profileSet s) := by
+  rw [profileValue_def, toUtilityGame_socialValue]
 
 @[simp]
 theorem toUtilityGame_utility [Fintype ι] [DecidableEq E] [Fintype E]
     (i : ι) (s : ∀ j, Option (P j)) :
     G.toUtilityGame.utility i s = G.utility i s := by
-  unfold toUtilityGame; rfl
+  rfl
+
+theorem toCostGame_eq [Fintype ι] [DecidableEq E] [Fintype E] :
+    G.toCostGame = G.toUtilityGame.toCostGame := by
+  rfl
 
 @[simp]
 theorem toCostGame_cost [Fintype ι] [DecidableEq E] [Fintype E]
     (i : ι) (s : ∀ j, Option (P j)) :
     G.toCostGame.cost i s = -G.utility i s := by
-  unfold toCostGame
-  rw [UtilityGame.toCostGame_cost, toUtilityGame_utility]
+  rw [toCostGame_eq, UtilityGame.toCostGame_cost, toUtilityGame_utility]
 
 /-- Shifted Rosenthal potential for `G.toCostGame`:
 `Φ(s) = ∑ e, ∑_{m=1}^{k_e(s)} delay e m - ∑_{i routed} tolerance i`. -/
 def potential [Fintype ι] [DecidableEq E] [Fintype E] (s : ∀ i, Option (P i)) : ℝ :=
   (∑ e : E, ∑ m ∈ Finset.range (G.profileLoad s e), G.delay e (m + 1)) -
     ∑ i : ι, Option.elim (s i) (0 : ℝ) fun _ => G.tolerance i
+
+theorem potential_def [Fintype ι] [DecidableEq E] [Fintype E] (s : ∀ i, Option (P i)) :
+    G.potential s =
+      (∑ e : E, ∑ m ∈ Finset.range (G.profileLoad s e), G.delay e (m + 1)) -
+        ∑ i : ι, Option.elim (s i) (0 : ℝ) fun _ => G.tolerance i := by
+  rfl
 
 end Model
 
@@ -180,13 +291,6 @@ section PartA
 
 variable {ι : Type*} {P : ι → Type*} {E : Type*} [Fintype ι] [DecidableEq ι] [DecidableEq E]
   (G : ElasticRoutingGame ι P E)
-
-private theorem profileLoad_update (s : ∀ j, Option (P j)) (i : ι) (a : Option (P i)) (e : E) :
-    G.profileLoad (Function.update s i a) e + (if G.usesEdge e ⟨i, s i⟩ then 1 else 0) =
-      G.profileLoad s e + (if G.usesEdge e ⟨i, a⟩ then 1 else 0) := by
-  simp only [profileLoad, Finset.card_filter]
-  exact Finset.sum_apply_update_add_of_mem (Finset.mem_univ i)
-    (fun j b => if G.usesEdge e ⟨j, b⟩ then 1 else 0) s a
 
 /-- **Exercise 19.18(a) (exact potential)** ([TardosWexler2007], p. 515): `G.potential` is an exact
 potential for `G.toCostGame`. -/
@@ -224,17 +328,6 @@ theorem isExactPotential_potential [Fintype E] :
     · have heq : G.profileLoad s' e = G.profileLoad s e := by
         simp only [h1, h2, ↓reduceIte] at hload; omega
       simp only [h1, h2, ↓reduceIte, heq, sub_self]
-  have hutil_eq : ∀ (b : Option (P i)) (t : ∀ j, Option (P j)), t i = b →
-      -G.utility i t =
-        (∑ e : E, if G.usesEdge e ⟨i, b⟩ then G.delay e (G.profileLoad t e) else 0) -
-          (Option.elim b (0 : ℝ) fun _ => G.tolerance i) := by
-    intro b t hti
-    cases b with
-    | none =>
-      simp [utility, hti, usesEdge]
-    | some p =>
-      simp only [utility, hti, Option.elim_some, G.sum_ite_usesEdge]
-      ring
   have hpot_diff : G.potential s' - G.potential s =
       (∑ e : E, ((if G.usesEdge e ⟨i, a⟩ then G.delay e (G.profileLoad s' e) else 0) -
         (if G.usesEdge e ⟨i, s i⟩ then G.delay e (G.profileLoad s e) else 0))) -
@@ -249,9 +342,10 @@ theorem isExactPotential_potential [Fintype E] :
       rw [← Finset.sum_sub_distrib]
       exact Finset.sum_congr rfl fun e _ => hedge e
     linarith
+  have hsi' : s' i = a := by rw [hs'_def, Function.update_self]
   rw [Finset.sum_sub_distrib] at hpot_diff
-  rw [toCostGame_cost, toCostGame_cost,
-    hutil_eq a s' (by rw [hs'_def, Function.update_self]), hutil_eq (s i) s rfl]
+  rw [toCostGame_cost, toCostGame_cost, G.utility_eq_sub_sum_ite i s',
+    G.utility_eq_sub_sum_ite i s, hsi']
   linarith
 
 /-- Finite elastic routing games have the finite improvement property. -/
@@ -307,21 +401,6 @@ private theorem first_diff_mono {g : ℕ → ℝ}
   | refl => exact le_rfl
   | step _ ih => exact ih.trans (hstep _)
 
-omit [Fintype ι] [DecidableEq ι] [∀ i, DecidableEq (P i)] [Fintype E] in
-private theorem setLoad_insert [DecidableEq (Σ i, Option (P i))]
-    {T : Finset (Σ i, Option (P i))} {x : Σ i, Option (P i)} (hx : x ∉ T) (e : E) :
-    G.setLoad (insert x T) e = G.setLoad T e + if G.usesEdge e x then 1 else 0 := by
-  unfold setLoad
-  rw [Finset.filter_insert]
-  split_ifs with h
-  · rw [Finset.card_insert_of_notMem (fun hm => hx (Finset.mem_filter.mp hm).1)]
-  · rw [add_zero]
-
-omit [Fintype ι] [DecidableEq ι] [∀ i, DecidableEq (P i)] [Fintype E] in
-private theorem setLoad_mono {A B : Finset (Σ i, Option (P i))} (hAB : A ⊆ B) (e : E) :
-    G.setLoad A e ≤ G.setLoad B e :=
-  Finset.card_le_card (Finset.filter_subset_filter _ hAB)
-
 /-- **Exercise 19.18(b)** ([TardosWexler2007], p. 516): if every edge delay `delay e` is
 nondecreasing and discrete-convex on `ℕ_{≥ 1}`, then the elastic routing surplus game is a Vetta
 valid utility game. -/
@@ -359,16 +438,7 @@ theorem isValid_toUtilityGame
     -- Holds with exact equality: summing player surpluses rearranges edge delays by edge load.
     refine le_of_eq ?_
     simp only [toUtilityGame_utility, profileValue_def, toUtilityGame_socialValue, socialValue,
-      sum_profileSet, G.setLoad_profileSet]
-    have hutil_split : ∀ i : ι, G.utility i s =
-        (Option.elim (s i) (0 : ℝ) fun _ => G.tolerance i) -
-          ∑ e : E, if G.usesEdge e ⟨i, s i⟩ then G.delay e (G.profileLoad s e) else 0 := by
-      intro i
-      cases hi : s i with
-      | none => simp [utility, hi, usesEdge]
-      | some p =>
-        simp only [utility, hi, Option.elim_some, G.sum_ite_usesEdge]
-    simp only [hutil_split, Finset.sum_sub_distrib]
+      sum_profileSet, G.setLoad_profileSet, G.utility_eq_sub_sum_ite, Finset.sum_sub_distrib]
     congr 1
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun e _ => ?_
@@ -414,13 +484,7 @@ theorem isValid_toUtilityGame
             G.delay e (G.setLoad (profileWithout s i) e) := by
       rw [← Finset.sum_sub_distrib]
       exact Finset.sum_le_sum fun e _ => hedge_ge e
-    have hutil : G.utility i s =
-        (Option.elim (s i) (0 : ℝ) fun _ => G.tolerance i) -
-          ∑ e : E, if G.usesEdge e ⟨i, s i⟩ then G.delay e (G.profileLoad s e) else 0 := by
-      cases hi : s i with
-      | none => simp [utility, hi, usesEdge]
-      | some p =>
-        simp only [utility, hi, Option.elim_some, G.sum_ite_usesEdge]
+    have hutil := G.utility_eq_sub_sum_ite i s
     linarith
 
 end PartB
