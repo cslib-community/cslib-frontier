@@ -28,6 +28,8 @@ Exercises:
    `w = (4, 2, 0)` at `n = 3` and `z = (0, 0, 0, 1)`, `w = (8, 4, 2, 0)` (with auxiliary
    covering variable `z₀ = 0`) at `n = 4`.
 3. External-module unfolding check for `@[expose] def lemkeBasis`.
+4. Fidelity checks for weakened hypotheses, characteristic-`2` `lemkeConeVal_eq`, and guarded
+   `lemkeRun` / `lemkeRun_sound`.
 -/
 
 namespace CslibFrontierTests.Algorithms.Lean.LCP.MurtyLemkeTrap
@@ -162,8 +164,12 @@ example :
         ((2 : ZMod 2) ^ (2 - 1 - 0) - ((2 * (1 / 2 ^ (0 + 1)) + 1 : ℕ) : ZMod 2) * 1)) ∧
     (∃ D e, lemkeRun ⟨(1 : Matrix (Fin 2) (Fin 2) ℚ), ![-1, -2]⟩ ![1, 0] 2 =
         .rayTermination D e) ∧
-    (∃ s : LCPSolution (murtyLCP (2 : ℚ) 2),
-      ∀ i : Fin 2, s.z i = ((murtyUniqueSolution (K := ℚ) (α := 2) (by norm_num) 2).z i)) := by
+    (∃ D, lemkeRun (murtyLCP (2 : ℚ) 2) (fun _ => 1) 4 = .solved D ∧
+      ∃ s : LCPSolution (murtyLCP (2 : ℚ) 2),
+        ∀ i : Fin 2,
+          s.w i = D.basicSolution (lemkeWVar i) ∧
+          s.z i = D.basicSolution (lemkeZVar i) ∧
+          s.z i = ((murtyUniqueSolution (K := ℚ) (α := 2) (by norm_num) 2).z i)) := by
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   refine ⟨(compW_compZ_murty_top (K := ℚ) le_rfl 3).1,
     lemkeConeVal_eq (K := ZMod 2) (by decide : 1 < 2 ^ 2) 1 0,
@@ -176,7 +182,7 @@ example :
     split_ifs <;> first | rfl | contradiction
   · obtain ⟨D, hsol, _, _, _, hz⟩ :=
       (lemkeRun_murty_exact (K := ℚ) (n := 2) (by omega) 4).2 (by omega)
-    obtain ⟨s, -, hsz⟩ := lemkeRun_sound hsol
-    exact ⟨s, fun i => (hsz i).trans (hz i).2⟩
+    obtain ⟨s, hsw, hsz⟩ := lemkeRun_sound hsol
+    exact ⟨D, hsol, s, fun i => ⟨hsw i, hsz i, (hsz i).trans (hz i).2⟩⟩
 
 end CslibFrontierTests.Algorithms.Lean.LCP.MurtyLemkeTrap
