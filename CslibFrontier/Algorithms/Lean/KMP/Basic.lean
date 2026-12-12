@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Data.List.Factors
 
 /-!
 # Word Borders, Periods, and the KMP Prefix Function
@@ -39,6 +40,8 @@ length `maxBorderLen w` and the KMP prefix function `borderLen p q = maxBorderLe
   of `p.take q` obtained by iterating `k ↦ borderLen p k`.
 * `Cslib.Algorithms.Lean.KMP.nextLen`: pure KMP automaton transition updating a matched prefix
   length `k < p.length` upon reading character `c`.
+* `Cslib.Algorithms.Lean.KMP.dfaStep`: exact transition function of the string-matching DFA for
+  `p` on states `0, …, p.length`.
 
 ## Main results
 
@@ -54,6 +57,9 @@ length `maxBorderLen w` and the KMP prefix function `borderLen p q = maxBorderLe
   `c` updates `maxPrefixSuffixUpTo p t B` (`B < p.length`) via `nextLen p · c`, specializing both
   to `borderLen_succ` (`[CLRS2009]`, Lemma 32.6 and Corollary 32.7) and to the KMP text-scanning
   step.
+* `Cslib.Algorithms.Lean.KMP.dfaStep_eq_maxPrefixSuffixUpTo`, `dfaStep_maxPrefixSuffixUpTo`, and
+  `dfaStep_eq_borderLen`: exact prefix-suffix semantics and border-link recurrence
+  (`[CrochemoreHancart1997]`, §6.2, Lemma 6.1, p. 424) for `dfaStep`.
 
 ## References
 
@@ -61,6 +67,7 @@ length `maxBorderLen w` and the KMP prefix function `borderLen p q = maxBorderLe
   Strings*][KnuthMorrisPratt1977]
 * [T. H. Cormen, C. E. Leiserson, R. L. Rivest, and C. Stein, *Introduction to Algorithms*,
   3rd ed., Section 32.4][CLRS2009]
+* [M. Crochemore and C. Hancart, *Automata for Matching Patterns*][CrochemoreHancart1997], §6.2
 -/
 
 public section
@@ -69,25 +76,13 @@ namespace Cslib.Algorithms.Lean.KMP
 
 /-! ## One-character suffix extension -/
 
-/-- Appending a single element preserves suffixes iff the base lists are suffixes and the
-appended elements agree. -/
-private theorem append_singleton_isSuffix_iff {α : Type*} {u t : List α} {a c : α} :
-    u ++ [a] <:+ t ++ [c] ↔ u <:+ t ∧ a = c := by
-  constructor
-  · rintro ⟨s, hs⟩
-    rw [← List.append_assoc] at hs
-    have hlen : (s ++ u).length = t.length := by grind [List.length_append, List.length_singleton]
-    obtain ⟨hsu, hac⟩ := List.append_inj hs hlen
-    exact ⟨⟨s, hsu⟩, List.singleton_inj.mp hac⟩
-  · rintro ⟨⟨s, rfl⟩, rfl⟩
-    exact ⟨s, (List.append_assoc s u [a]).symm⟩
-
 /-- Extending a prefix `p.take j` (`j < p.length`) to `p.take (j + 1)` matches a suffix of
 `t ++ [c]` iff `p.take j <:+ t` and `p[j] = c`. -/
 private theorem take_succ_isSuffix_append_iff {α : Type*} {p t : List α} {c : α} {j : ℕ}
     (hj : j < p.length) :
     p.take (j + 1) <:+ t ++ [c] ↔ p.take j <:+ t ∧ p[j] = c := by
-  rw [List.take_add_one, getElem?_pos p j hj, Option.toList_some, append_singleton_isSuffix_iff]
+  rw [List.take_add_one, getElem?_pos p j hj, Option.toList_some,
+    List.append_singleton_isSuffix_iff]
 
 /-! ## Proper borders and periods -/
 
@@ -173,6 +168,13 @@ theorem take_maxPrefixSuffixUpTo_isSuffix {α : Type*} [DecidableEq α] (p t : L
     p.take (maxPrefixSuffixUpTo p t B) <:+ t := by
   fun_induction maxPrefixSuffixUpTo p t B <;> simp_all
 
+@[simp]
+theorem maxPrefixSuffixUpTo_nil {α : Type*} [DecidableEq α] (p : List α) (B : ℕ) :
+    maxPrefixSuffixUpTo p [] B = 0 := by
+  have := (take_maxPrefixSuffixUpTo_isSuffix p [] B).length_le
+  rw [List.length_take_of_le (maxPrefixSuffixUpTo_le_length p [] B), List.length_nil] at this
+  omega
+
 theorem le_maxPrefixSuffixUpTo {α : Type*} [DecidableEq α] {p t : List α} {B k : ℕ}
     (hkB : k ≤ B) (hkp : k ≤ p.length) (hsuf : p.take k <:+ t) :
     k ≤ maxPrefixSuffixUpTo p t B := by
@@ -182,6 +184,13 @@ theorem le_maxPrefixSuffixUpTo {α : Type*} [DecidableEq α] {p t : List α} {B 
     rcases Nat.eq_or_lt_of_le hkB with rfl | hlt
     · exact absurd ⟨hkp, hsuf⟩ h
     · exact ih (by omega)
+
+theorem maxPrefixSuffixUpTo_eq_length_iff {α : Type*} [DecidableEq α] (p w : List α) :
+    maxPrefixSuffixUpTo p w p.length = p.length ↔ p <:+ w :=
+  ⟨fun h => by
+    simpa only [h, List.take_length] using take_maxPrefixSuffixUpTo_isSuffix p w p.length,
+    fun hsuf => le_antisymm (maxPrefixSuffixUpTo_le_length p w p.length)
+      (le_maxPrefixSuffixUpTo le_rfl le_rfl (by simpa only [List.take_length] using hsuf))⟩
 
 theorem eq_maxPrefixSuffixUpTo_iff {α : Type*} [DecidableEq α] {p t : List α} {B m : ℕ} :
     m = maxPrefixSuffixUpTo p t B ↔
@@ -193,6 +202,16 @@ theorem eq_maxPrefixSuffixUpTo_iff {α : Type*} [DecidableEq α] {p t : List α}
     fun ⟨hmB, hmp, hmsuf, hmax⟩ => Nat.le_antisymm (le_maxPrefixSuffixUpTo hmB hmp hmsuf)
       (not_lt.mp fun hlt => hmax _ hlt (maxPrefixSuffixUpTo_le_bound p t B)
         (maxPrefixSuffixUpTo_le_length p t B) (take_maxPrefixSuffixUpTo_isSuffix p t B))⟩
+
+/-- For `q ≤ B` and `q ≤ p.length`, the longest prefix of `p` of length at most `B` that is a
+suffix of `p.take q` has length `q`. -/
+theorem maxPrefixSuffixUpTo_take_self {α : Type*} [DecidableEq α] (p : List α) {q B : ℕ}
+    (hqB : q ≤ B) (hqp : q ≤ p.length) :
+    maxPrefixSuffixUpTo p (p.take q) B = q :=
+  (eq_maxPrefixSuffixUpTo_iff.mpr ⟨hqB, hqp, List.suffix_rfl, fun k hlt _ hkp hsuf => by
+    have := hsuf.length_le
+    rw [List.length_take_of_le hkp, List.length_take_of_le hqp] at this
+    omega⟩).symm
 
 /-- Maximum proper border length of `w` (`0` when `w = []`). -/
 @[expose] def maxBorderLen {α : Type*} [DecidableEq α] (w : List α) : ℕ :=
@@ -452,8 +471,7 @@ theorem maxPrefixSuffixUpTo_pred_of_eq_length {α : Type*} [DecidableEq α]
     {p t : List α} (_hp : 0 < p.length)
     (hfull : maxPrefixSuffixUpTo p t p.length = p.length) :
     maxPrefixSuffixUpTo p t (p.length - 1) = borderLen p p.length := by
-  have hpsuf : p <:+ t := by
-    simpa only [hfull, List.take_length] using take_maxPrefixSuffixUpTo_isSuffix p t p.length
+  have hpsuf : p <:+ t := (maxPrefixSuffixUpTo_eq_length_iff p t).mp hfull
   rw [borderLen, maxBorderLen, List.take_length]
   exact maxPrefixSuffixUpTo_congr fun j _ => and_congr_right fun _ =>
     ⟨fun hsuf => List.suffix_of_suffix_length_le hsuf hpsuf (List.length_take_le' _ _),
@@ -467,5 +485,127 @@ theorem maxPrefixSuffixUpTo_pred_of_lt_length {α : Type*} [DecidableEq α]
   maxPrefixSuffixUpTo_congr fun _ hj => ⟨fun ⟨_, hsuf⟩ => ⟨hj, hsuf⟩,
     fun ⟨_, hsuf⟩ => ⟨Nat.le_sub_one_of_lt ((le_maxPrefixSuffixUpTo hj hj hsuf).trans_lt hlt),
       hsuf⟩⟩
+
+/-! ## String-matching DFA transition function -/
+
+/-- Exact transition function of the string-matching DFA for pattern `p`: for `q < p.length` it is
+`nextLen p q a`, and at the accepting state `q = p.length` (for `p ≠ []`) it falls back to
+`borderLen p p.length` before taking `nextLen`. -/
+@[expose] def dfaStep {α : Type*} [DecidableEq α] (p : List α) (q : ℕ) (a : α) : ℕ :=
+  if q < p.length then
+    nextLen p q a
+  else if 0 < p.length then
+    nextLen p (borderLen p p.length) a
+  else
+    0
+
+theorem dfaStep_le_length {α : Type*} [DecidableEq α] (p : List α) (q : ℕ) (a : α) :
+    dfaStep p q a ≤ p.length := by
+  unfold dfaStep
+  split_ifs
+  · exact nextLen_le_length p q a
+  · exact nextLen_le_length p (borderLen p p.length) a
+  · exact Nat.zero_le _
+
+/-- `dfaStep p q a` computes the length of the longest prefix of `p` that is a suffix of
+`p.take q ++ [a]`. -/
+theorem dfaStep_eq_maxPrefixSuffixUpTo {α : Type*} [DecidableEq α]
+    (p : List α) (q : ℕ) (a : α) :
+    dfaStep p q a = maxPrefixSuffixUpTo p (p.take q ++ [a]) p.length := by
+  unfold dfaStep
+  split_ifs with hlt hpos
+  · have hq : q ≤ p.length := Nat.le_of_lt hlt
+    have hstep := maxPrefixSuffixUpTo_append_singleton p (p.take q) a hlt
+    rw [maxPrefixSuffixUpTo_take_self p le_rfl hq] at hstep
+    rw [← hstep]
+    refine eq_maxPrefixSuffixUpTo_iff.mpr ⟨maxPrefixSuffixUpTo_le_length _ _ _,
+      maxPrefixSuffixUpTo_le_length _ _ _, take_maxPrefixSuffixUpTo_isSuffix _ _ _,
+      fun k hgt _ hkp hsuf => ?_⟩
+    have hlen : k ≤ q + 1 := by
+      have := hsuf.length_le
+      rw [List.length_take_of_le hkp, List.length_append, List.length_take_of_le hq,
+        List.length_singleton] at this
+      exact this
+    exact not_le.mpr hgt (le_maxPrefixSuffixUpTo hlen hkp hsuf)
+  · have htake : p.take q = p := List.take_of_length_le (Nat.le_of_not_lt hlt)
+    have hB : p.length - 1 < p.length := Nat.sub_lt hpos Nat.one_pos
+    have hstep := maxPrefixSuffixUpTo_append_singleton p (p.take p.length) a hB
+    rw [Nat.sub_add_cancel hpos, ← borderLen_eq_maxPrefixSuffixUpTo le_rfl,
+      List.take_length] at hstep
+    rw [htake, hstep]
+  · obtain rfl : p = [] := List.eq_nil_of_length_eq_zero (by omega)
+    rfl
+
+/-- Stepping from `maxPrefixSuffixUpTo p w p.length` on `a` reaches
+`maxPrefixSuffixUpTo p (w ++ [a]) p.length`. -/
+theorem dfaStep_maxPrefixSuffixUpTo {α : Type*} [DecidableEq α]
+    (p w : List α) (a : α) :
+    dfaStep p (maxPrefixSuffixUpTo p w p.length) a = maxPrefixSuffixUpTo p (w ++ [a]) p.length := by
+  rcases Nat.eq_zero_or_pos p.length with hp0 | hpos
+  · obtain rfl : p = [] := List.eq_nil_of_length_eq_zero hp0
+    rfl
+  · have hB : p.length - 1 < p.length := Nat.sub_lt hpos Nat.one_pos
+    have hstep := maxPrefixSuffixUpTo_append_singleton p w a hB
+    rw [Nat.sub_add_cancel hpos] at hstep
+    rw [hstep]
+    have hle := maxPrefixSuffixUpTo_le_length p w p.length
+    rcases Nat.lt_or_eq_of_le hle with hlt | heq
+    · rw [dfaStep, ite_eq_left hlt, maxPrefixSuffixUpTo_pred_of_lt_length hlt]
+    · rw [dfaStep, heq, ite_eq_right (Nat.lt_irrefl _), ite_eq_left hpos,
+        maxPrefixSuffixUpTo_pred_of_eq_length hpos heq]
+
+/-- Spine transition: at `q < p.length`, reading `p[q]` advances to `q + 1`. -/
+theorem dfaStep_spine {α : Type*} [DecidableEq α] {p : List α} {q : ℕ} (hq : q < p.length) :
+    dfaStep p q (p[q]'hq) = q + 1 := by
+  rw [dfaStep, ite_eq_left hq, nextLen, dite_eq_left hq, ite_eq_left rfl]
+
+/-- At state `0`, every character other than `p[0]` transitions to `0`. -/
+theorem dfaStep_zero_of_ne {α : Type*} [DecidableEq α] {p : List α} {a : α}
+    (hne : p[0]? ≠ some a) :
+    dfaStep p 0 a = 0 := by
+  unfold dfaStep
+  split_ifs with hlt
+  · rw [nextLen, dite_eq_left hlt,
+      ite_eq_right (fun h => hne (by rw [List.getElem?_eq_getElem hlt, h])), ite_eq_left rfl]
+  · rfl
+
+/-- Border-link recurrence for non-spine characters (`[CrochemoreHancart1997]`, §6.2, Lemma 6.1,
+p. 424): on any character `a` not equal to `p[q]?`, `dfaStep p q a` equals
+`dfaStep p (borderLen p q) a`. -/
+theorem dfaStep_eq_borderLen {α : Type*} [DecidableEq α] {p : List α} {q : ℕ} {a : α}
+    (hne : p[q]? ≠ some a) :
+    dfaStep p q a = dfaStep p (borderLen p q) a := by
+  rcases Nat.eq_zero_or_pos q with rfl | hqpos
+  · rfl
+  · rcases Nat.eq_zero_or_pos p.length with hp0 | hpos
+    · obtain rfl : p = [] := List.eq_nil_of_length_eq_zero hp0
+      rfl
+    · have hblt_p : borderLen p q < p.length :=
+        (maxBorderLen_lt_length (by rw [List.length_take]; omega)).trans_le
+          (List.length_take_le' q p)
+      unfold dfaStep
+      rw [ite_eq_left hblt_p]
+      split_ifs with hlt
+      · rw [nextLen, dite_eq_left hlt,
+          ite_eq_right (fun h => hne (by rw [List.getElem?_eq_getElem hlt, h])),
+          ite_eq_right (by omega)]
+      · simp only [borderLen, List.take_of_length_le (Nat.le_of_not_lt hlt), List.take_length]
+
+/-- Every non-spine transition from `q` lands in a state at most `q`. -/
+theorem dfaStep_le_of_nonSpine {α : Type*} [DecidableEq α] {p : List α} {q : ℕ} {a : α}
+    (hne : p[q]? ≠ some a) :
+    dfaStep p q a ≤ q := by
+  rcases le_or_gt q p.length with hqp | hgt
+  · rcases Nat.eq_zero_or_pos q with rfl | hqpos
+    · rw [dfaStep_zero_of_ne hne]
+    · rw [dfaStep_eq_borderLen hne]
+      have hblt : borderLen p q < q := borderLen_lt hqpos (List.ne_nil_of_length_pos (by omega))
+      rw [dfaStep, ite_eq_left (hblt.trans_le hqp)]
+      exact (nextLen_le_succ p (borderLen p q) a).trans hblt
+  · unfold dfaStep
+    split_ifs
+    · exact (nextLen_le_length p q a).trans (Nat.le_of_lt hgt)
+    · exact (nextLen_le_length p (borderLen p p.length) a).trans (Nat.le_of_lt hgt)
+    · exact Nat.zero_le q
 
 end Cslib.Algorithms.Lean.KMP

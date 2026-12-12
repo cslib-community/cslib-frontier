@@ -43,7 +43,6 @@ Jacobian minor—are factored out as shared lemmas for positive-characteristic J
 
 ## Main results
 
-* `MvPolynomial.totalDegree_pderiv_lt`: any nonzero partial derivative strictly drops total degree.
 * `MvPolynomial.eq_rename_some_of_forall_none_eq_zero`: a polynomial in `Option τ` whose support
   has exponent `0` at `none` pulls back along `rename some`.
 * `MvPolynomial.exists_max_algIndep_coord_extension`: completes an algebraically independent tuple
@@ -67,16 +66,6 @@ open Matrix Finset
     (f : Fin m → MvPolynomial (Fin n) R) :
     Matrix (Fin m) (Fin n) (MvPolynomial (Fin n) R) :=
   Matrix.of fun i j => pderiv j (f i)
-
-/-- A nonzero formal partial derivative strictly decreases `totalDegree`. -/
-theorem totalDegree_pderiv_lt {σ R : Type*} [CommSemiring R]
-    {g : MvPolynomial σ R} {i : σ} (hp : pderiv i g ≠ 0) :
-    (pderiv i g).totalDegree < g.totalDegree := by
-  have hpos : 0 < g.totalDegree := Nat.pos_of_ne_zero fun h0 => by
-    rw [totalDegree_eq_zero_iff_eq_C] at h0
-    exact hp (by rw [h0, pderiv_C])
-  exact Nat.lt_of_le_of_lt (Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le g i)
-    (Nat.sub_lt hpos Nat.one_pos)
 
 /-- A polynomial in `Option τ` whose support has exponent `0` in `none` lies in the image of
 `rename some`. -/

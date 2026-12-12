@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Gadgets
 public import CslibFrontier.Computability.Circuit.Boolean.Decoding
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
+public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Circuit.Boolean.Simps
@@ -43,8 +44,8 @@ has polynomial-size `AC⁰[m]` circuits of a single uniform depth `d` and modulu
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.hardwirePrefix`: fix the first input wires of a circuit to the bits of
-  a prefix, with eval, size and depth lemmas (`eval_hardwirePrefix`, `size_hardwirePrefix`,
-  `depth_hardwirePrefix_le`).
+  a prefix, with eval, size, depth and wire-count lemmas (`eval_hardwirePrefix`,
+  `size_hardwirePrefix`, `depth_hardwirePrefix_le`, `totalFanIn_hardwirePrefix`).
 * `Cslib.Circuits.Boolean.evalPrefix`: the framed prefix encoding a single-output De Morgan
   circuit's gate list and output wire for `circuitEvalLanguage`.
 * `Cslib.Circuits.Boolean.circuitEvalLanguage`: the polynomial-time De Morgan circuit evaluation
@@ -202,6 +203,20 @@ theorem depth_hardwirePrefix_le {σ : Signature} (φ : Unbounded.signature.Hom �
   have := Unbounded.depth_substituteCircuit_le (φ := φ)
     (prependInputs (n := n) fun i : Fin p.length => p[i])
   circuit_bound [hardwirePrefix]
+
+/-- Hardwiring a prefix uses only nullary constant gates and adds zero incoming wires. -/
+theorem totalFanIn_hardwirePrefix {σ : Signature} (φ : Unbounded.signature.Hom σ) {n : ℕ}
+    (p : List Bool) (U : Circuit σ (p.length + n) 1) :
+    (hardwirePrefix φ p U).totalFanIn = U.totalFanIn := by
+  have hconst (b : Bool) : (Unbounded.constCircuit (n := n) φ b).totalFanIn = 0 := by
+    cases b <;>
+      rw [Unbounded.constCircuit, Circuit.totalFanIn_mapOp, Circuit.totalFanIn,
+        Circuit.cost_program_oneGate]
+  rw [hardwirePrefix, Circuit.totalFanIn, Circuit.cost_program_comp,
+    Unbounded.substituteCircuit, cost_program_projectionCircuit, Circuit.cost_program_append]
+  change (Unbounded.constCircuit (n := n) φ false).totalFanIn +
+    (Unbounded.constCircuit (n := n) φ true).totalFanIn + U.totalFanIn = U.totalFanIn
+  rw [hconst false, hconst true, zero_add, zero_add]
 
 /-- Hardwiring the prefix `evalPrefix C` into a circuit for `circuitEvalLanguage` gives a circuit
 computing `C`. -/

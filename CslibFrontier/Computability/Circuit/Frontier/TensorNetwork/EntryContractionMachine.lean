@@ -153,7 +153,7 @@ theorem guard_of_entryAdmissible
 /-- **The root call** of an input `(P, fl, r, G)`: scale `m`, depth `0`, edge bound `m + 1`,
 precision `P`, modulus `fl`, `r` rows and the descriptors of `G`. -/
 @[expose] def rootCall : ℕ × List ℕ × ℕ × DescribedNetwork T → Call T
-  | (P, fl, r, G) => ((G.numEdges, 0, G.numEdges + 1, P, fl, r), rootNet G)
+  | (P, fl, r, G) => ⟨⟨G.numEdges, 0, G.numEdges + 1, P, fl, r⟩, rootNet G⟩
 
 /-- The precision charged to the clock: the schedule absorbs `⌊log₂ m⌋ + 1` precision bits
 for each unit of its root bound. -/
@@ -166,6 +166,7 @@ for each unit of its root bound. -/
       2 ^ (fuelConst * (G.numEdges + normalizedPrecision G.numEdges P) /
         Nat.sqrt (Nat.log 2 (G.numEdges + normalizedPrecision G.numEdges P)))
 
+open scoped FastContraction in
 /-- **The root call is polynomial-time.** -/
 theorem rootCall_polyTime :
     ComputableInPolyTime (rootCall (T := T)) (encInput encT) (encCall encT) := by
