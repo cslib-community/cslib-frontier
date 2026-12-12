@@ -14,11 +14,11 @@ public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Complexity.Problems.MissingString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
-public import Mathlib.Order.Filter.AtTopBot.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Decode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Machine
 public import CslibFrontier.Foundations.Data.BitString.Counter
+public import Mathlib.Order.Filter.AtTopBot.Basic
 
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LogClock
@@ -941,15 +941,12 @@ private def encCandKey : CandKey ↪ List Bool :=
 (input-first pair `(g ++ s, g ++ u.take ra)`), decoded machine description
 `decodeDesc (decodePaddedDesc (u.drop ra))`, and clock `J`. -/
 @[expose] def candEval (q : CandKey × List Bool) : Bool :=
-  let g := q.1.1.1
-  let s := q.1.1.2
-  let ra := q.1.2.1
-  let J := q.1.2.2
-  let u := q.2
-  let adv := g ++ u.take ra
-  let d := decodeDesc (decodePaddedDesc (u.drop ra))
-  let pairBits := encProd encBits encBits (g ++ s, adv)
-  universalAccepts (universal (d, pairBits.map eBit, J))
+  match q with
+  | (((g, s), (ra, J)), u) =>
+    let adv := g ++ u.take ra
+    let d := decodeDesc (decodePaddedDesc (u.drop ra))
+    let pairBits := encProd encBits encBits (g ++ s, adv)
+    universalAccepts (universal (d, pairBits.map eBit, J))
 
 private theorem computableInO_universalAccepts :
     ComputableInO universalAccepts eOut encBool
@@ -1141,7 +1138,8 @@ private theorem exists_computableInO_candEval :
     have hbig : (64 * (ce + 4) ^ 6 + 64) * (R + 1) =
         64 * ((ce + 4) ^ 6 * R) + 64 * (ce + 4) ^ 6 + 64 * R + 64 := by ring
     omega
-  exact ⟨D, (hacc.of_enc_eq (g := candEval) fun _ => rfl).mono (64 * (ce + 4) ^ 6 + 64) hbd hbd⟩
+  exact ⟨D, (hacc.of_enc_eq (g := candEval) fun (((_, _), (_, _)), _) => rfl).mono
+    (64 * (ce + 4) ^ 6 + 64) hbd hbd⟩
 
 /-- Pass 2 minority-bit vote over a tagged list `List (Bool × List Bool)`. -/
 private def minorityBit (tagged : List (Bool × List Bool)) : Bool :=
