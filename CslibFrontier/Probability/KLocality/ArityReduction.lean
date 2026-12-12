@@ -25,6 +25,8 @@ affine expression.
 
 * `localizationComplexity_uniform_pair_le` gives an order-`d + 1` lift for systems
   of constraints on `d + 2` inputs for `d ≥ 1`, even when constraints share inputs.
+* `localizationComplexity_uniform_quaternary_le` specializes this to systems of
+  four-bit constraints with arbitrary (possibly overlapping) input wiring.
 * `localizationComplexity_uniform_four_le` specializes this to four-bit products.
 -/
 
