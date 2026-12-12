@@ -1795,19 +1795,6 @@ theorem exists_keyGen_pk_length_bound (S : WordSignatureScheme) :
   have hle := hpkRaw n (pk, sk) hmem
   enc_len at hle ⊢
 
-/-- Lift a pointwise `PMF.bind` event bound `∀ a ∈ μ.support, f a true ≤ g₁ a true + g₂ a true + c`
-through `μ.bind`. -/
-theorem pmf_bind_le_add_add_const {α : Type} (μ : PMF α) (f g₁ g₂ : α → PMF Bool)
-    (c : ENNReal) (h : ∀ a ∈ μ.support, f a true ≤ g₁ a true + g₂ a true + c) :
-    (μ.bind f) true ≤ (μ.bind g₁) true + (μ.bind g₂) true + c := by
-  simp only [PMF.bind_apply]
-  have hsum : ∑' a, μ a * f a true ≤ ∑' a, μ a * (g₁ a true + g₂ a true + c) := by
-    refine tsum_le_tsum fun a => ?_
-    by_cases ha : a ∈ μ.support
-    · exact mul_le_mul_of_nonneg_left (h a ha) bot_le
-    · rw [(PMF.apply_eq_zero_iff _ _).mpr ha, zero_mul, zero_mul]
-  simpa only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul] using hsum
-
 end
 
 end Cslib.Crypto.AnonymousToken

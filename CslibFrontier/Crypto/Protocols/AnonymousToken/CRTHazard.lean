@@ -15,7 +15,6 @@ public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LeftKernel
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Algebra.CharP.Two
 
 /-!
 # FAEST v3 CRT witness-reuse hazard and witness-order repair for VOLE-ACT
@@ -503,13 +502,13 @@ private theorem crtPrefixTest_uniform_shift_prob {IV α : Type} [Fintype α] [No
     ((fun y => decide (∀ mask, Hsub *ᵥ (fun i => y mask i + base mask i) = 0)) ∘
       extract)) true = _
   rw [← _root_.PMF.map_comp, hextract]
-  have hshift : (fun y : Fin nMask → Fin kGates → ZMod 2 =>
-        decide (∀ mask, Hsub *ᵥ (fun i => y mask i + base mask i) = 0)) =
-      (fun y => decide (∀ mask, Hsub *ᵥ y mask = 0)) ∘ Equiv.addRight base := by
-    funext y
-    rfl
-  rw [hshift, ← _root_.PMF.map_comp, uniformOfFintype_map_equiv (Equiv.addRight base),
-    multiMask_parityCheck_uniform_zero_prob hsurj]
+  have hshift :
+      ((uniformOfFintype (Fin nMask → Fin kGates → ZMod 2)).map
+        fun y => decide (∀ mask, Hsub *ᵥ (fun i => y mask i + base mask i) = 0)) =
+      (uniformOfFintype (Fin nMask → Fin kGates → ZMod 2)).map
+        fun y => decide (∀ mask, Hsub *ᵥ y mask = 0) := by
+    relabel_uniform (Equiv.addRight base)
+  rw [hshift, multiMask_parityCheck_uniform_zero_prob hsurj]
 
 private def gateQueryRowEquiv {IV : Type} [DecidableEq IV] {nMult lam kGates : ℕ}
     (nMask : ℕ) {iv : IV} {sub : Fin kGates ↪ Fin nMult} {candFun : Fin nMult → Fin lam → ZMod 2}

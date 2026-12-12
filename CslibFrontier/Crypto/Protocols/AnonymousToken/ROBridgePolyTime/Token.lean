@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -816,6 +815,17 @@ private theorem romUnextractedToken_ck_bind_le
   simpa only [romUnextractedTokenExperiment, ProbComp.eval_bind, ProbComp.eval_map,
     ProbComp.eval_pure, PMF.map, Function.comp_def] using
     hUnext.trans (add_le_add (add_le_add le_rfl hbindLe) le_rfl)
+
+private theorem pmf_bind_le_add_add_const {α : Type} (μ : PMF α) (f g₁ g₂ : α → PMF Bool)
+    (c : ENNReal) (h : ∀ a ∈ μ.support, f a true ≤ g₁ a true + g₂ a true + c) :
+    (μ.bind f) true ≤ (μ.bind g₁) true + (μ.bind g₂) true + c := by
+  simp only [PMF.bind_apply]
+  have hsum : ∑' a, μ a * f a true ≤ ∑' a, μ a * (g₁ a true + g₂ a true + c) := by
+    refine tsum_le_tsum fun a => ?_
+    by_cases ha : a ∈ μ.support
+    · exact mul_le_mul_of_nonneg_left (h a ha) bot_le
+    · rw [(PMF.apply_eq_zero_iff _ _).mpr ha, zero_mul, zero_mul]
+  simpa only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul] using hsum
 
 /-- Conditional single-repetition transfer bound (not the cited end-to-end VOLE-ACT security
 theorem): if `S` is EUF-CMA, `H` is collision resistant and poly-time, the VOLE parameters are
