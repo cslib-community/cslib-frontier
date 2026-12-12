@@ -13,9 +13,6 @@ public import CslibFrontier.Probability.Product
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Analysis.Matrix.Order
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -212,17 +209,6 @@ private theorem exp_le_one_add_add_bernstein {x L θ : ℝ} (hL : 0 < L) (hθ : 
       div_le_div_of_nonneg_left (by positivity) hden (by linarith)
     linarith
 
-/-- Quadratic continuous functional calculus identity for Hermitian matrices:
-`cfc (fun x ↦ a + b * x + c * x ^ 2) A = a • 1 + b • A + c • (A * A)`. -/
-private theorem cfc_quad_eq {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (a b c : ℝ) :
-    cfc (fun x : ℝ ↦ a + b * x + c * x ^ 2) A = a • (1 : Matrix ι ι ℂ) + b • A + c • (A * A) := by
-  have hcont (f : ℝ → ℝ) : ContinuousOn f (spectrum ℝ A) := by
-    rw [continuousOn_iff_continuous_domRestrict]
-    fun_prop
-  rw [cfc_add A (fun x : ℝ ↦ a + b * x) (fun x : ℝ ↦ c * x ^ 2) (hcont _) (hcont _),
-    hA.cfc_affine a b, cfc_const_mul c (fun x : ℝ ↦ x ^ 2) A (hcont _),
-    cfc_pow_id (R := ℝ) A 2 hA.isSelfAdjoint, sq]
-
 /-- Zero-variance degenerate case of Matrix Bernstein: if `∑_k E[X_k^2] ⪯ 0`, every supported
 summand vanishes, so the upper tail at any `t > 0` has probability `0`. -/
 private theorem matrix_bernstein_tail_of_var_zero {m : ℕ} {α : Fin m → Type*} [∀ k, Fintype (α k)]
@@ -317,10 +303,7 @@ private theorem exp_mul_prob_max_eig_ge_le_trace_matExp {Ω : Type*} [Fintype Ω
     rw [mul_comm (Real.exp (θ * t))]
     refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
     have htr_eq : (matExp (θ • S ω)).trace.re = ∑ i, Real.exp (θ * (hS ω).eigenvalues i) := by
-      have hcfc : matExp (θ • S ω) = cfc (fun x ↦ Real.exp (θ * x)) (S ω) := by
-        rw [matExp_eq_cfc, ← cfc_comp_const_mul (p := IsSelfAdjoint) θ Real.exp (S ω)
-          Real.continuous_exp.continuousOn (hS ω)]
-      rw [hcfc]
+      rw [matExp_smul_eq_cfc (hS ω) θ]
       exact (hS ω).re_trace_cfc _
     rw [htr_eq]
     exact (Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left hi₀ hθ.le)).trans
@@ -344,16 +327,10 @@ private theorem matLog_expect_matExp_le_bernstein {β : Type*} [Fintype β] (q :
     have : 0 < 1 - θ * L / 3 := by linarith
     positivity
   have hw_sum : ∑ a : β, (q a).toReal = 1 := sum_toReal q
-  have hE_pd : (∑ a, (q a).toReal • matExp (θ • Y a)).PosDef := by
-    have hne : ∃ a₀, 0 < (q a₀).toReal := by
-      by_contra hall
-      push Not at hall
-      linarith [Finset.sum_nonpos fun a (_ : a ∈ Finset.univ) ↦ hall a]
-    rcases hne with ⟨a₀, ha₀⟩
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ a₀)]
-    exact (posDef_real_smul ha₀ (posDef_matExp (isHermitian_real_smul θ (hY a₀)))).add_posSemidef
-      (posSemidef_sum _ fun a _ ↦
-        (posDef_matExp (isHermitian_real_smul θ (hY a))).posSemidef.smul ENNReal.toReal_nonneg)
+  have hE_pd : (∑ a, (q a).toReal • matExp (θ • Y a)).PosDef :=
+    posDef_finset_sum_smul (fun a ↦ (q a).toReal) (fun _ ↦ ENNReal.toReal_nonneg)
+      (by rw [hw_sum]; exact zero_lt_one) (fun a ↦ matExp (θ • Y a))
+      fun a ↦ posDef_matExp (isHermitian_real_smul θ (hY a))
   have hV_psd : (∑ a, (q a).toReal • (Y a * Y a)).PosSemidef := posSemidef_sum _ fun a _ ↦ by
     rw [show Y a * Y a = (Y a)ᴴ * Y a by rw [(hY a).eq]]
     exact (Matrix.posSemidef_conjTranspose_mul_self (Y a)).smul ENNReal.toReal_nonneg
@@ -381,10 +358,7 @@ private theorem matLog_expect_matExp_le_bernstein {β : Type*} [Fintype β] (q :
     have hpoly : (1 : Matrix ι ι ℂ) + θ • Y a + g • (Y a * Y a) =
         cfc (fun x : ℝ ↦ 1 + θ * x + g * x ^ 2) (Y a) := by
       simpa only [one_smul] using (cfc_quad_eq (hY a) 1 θ g).symm
-    have hexp_eq : matExp (θ • Y a) = cfc (fun x ↦ Real.exp (θ * x)) (Y a) := by
-      rw [matExp_eq_cfc, ← cfc_comp_const_mul (p := IsSelfAdjoint) θ Real.exp (Y a)
-        Real.continuous_exp.continuousOn (hY a)]
-    rw [hpoly, hexp_eq]
+    rw [hpoly, matExp_smul_eq_cfc (hY a) θ]
     exact Matrix.le_iff.mp ((hY a).cfc_le_cfc_iff.mpr fun i ↦
       exp_le_one_add_add_bernstein hL hθ hθL (hbound a i))
   set V := g • ∑ a, (q a).toReal • (Y a * Y a)
