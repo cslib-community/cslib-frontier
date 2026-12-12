@@ -30,7 +30,7 @@ power-of-two degrees `n = 2 ^ e` with pentanomial moduli `X^n + X^c + X^b + X^a 
    loop-free bitwise reduction modulo `X^n + X^c + X^b + X^a + 1` (for `a ≤ c`, `b ≤ c`,
    `2 * c ≤ n`) preserving residue classes (`mk_polyOfCode_pentanomialReduce`) and mapping
    `< 2 ^ (2 * n)` into `< 2 ^ n` (`pentanomialReduce_lt`), together with the coordinate-law bridge
-   `val_equivFin_mul_of_reduce` for `Cslib.BinaryField n`.
+   `BinaryField.val_equivFin_mul_of_reduce` for `Cslib.BinaryField n`.
 
 ## Main definitions
 
@@ -41,14 +41,16 @@ power-of-two degrees `n = 2 ^ e` with pentanomial moduli `X^n + X^c + X^b + X^a 
 
 ## Main results
 
+* `Cslib.polyOfCode_two_pow_add`: splits `polyOfCode (2 ^ n + low) = X ^ n + polyOfCode low`
+  for `low < 2 ^ n`.
 * `Cslib.irreducible_polyOfCode_of_rabin_pow2`: kernel-checked Rabin irreducibility for
   power-of-two degree binary polynomial codes.
 * `Cslib.leastIrreducible_eq_of_oddFactors`: certifies `leastIrreducible n = polyOfCode (2^n + low)`
   from irreducibility plus a checked odd-factor list.
 * `Cslib.mk_polyOfCode_pentanomialReduce`, `Cslib.pentanomialReduce_lt`: correctness and output
   range of two-pass pentanomial bitwise reduction.
-* `Cslib.val_equivFin_add`, `Cslib.val_equivFin_mul_of_reduce`: XOR addition and
-  carryless-multiply + reduction multiplication laws on `BinaryField.equivFin`.
+* `Cslib.BinaryField.val_equivFin_add`, `Cslib.BinaryField.val_equivFin_mul_of_reduce`: XOR
+  addition and carryless-multiply + reduction multiplication laws on `BinaryField.equivFin`.
 
 ## References
 
@@ -134,21 +136,26 @@ private theorem not_irreducible_of_dvd_of_natDegree {f p : (ZMod 2)[X]}
       Polynomial.natDegree_eq_zero_of_isUnit hqu, add_zero] at hmul
     omega
 
+/-- Splitting `polyOfCode (2 ^ n + low) = X ^ n + polyOfCode low` when `low < 2 ^ n`. -/
+theorem polyOfCode_two_pow_add {n low : ℕ} (hlow : low < 2 ^ n) :
+    polyOfCode (2 ^ n + low) = Polynomial.X ^ n + polyOfCode low := by
+  have hsp := polyOfCode_eq_and_add_shiftRight (2 ^ n + low) n
+  have hand : (2 ^ n + low) &&& (2 ^ n - 1) = low := by
+    rw [Nat.and_two_pow_sub_one_eq_mod, Nat.add_mod_left, Nat.mod_eq_of_lt hlow]
+  have hshr : (2 ^ n + low) >>> n = 1 := by
+    rw [Nat.shiftRight_eq_div_pow, Nat.add_div_left _ (Nat.two_pow_pos n),
+      Nat.div_eq_of_lt hlow, zero_add]
+  rw [hand, hshr, polyOfCode_one, mul_one] at hsp
+  exact hsp.trans (add_comm _ _)
+
 private theorem not_irreducible_of_small_factor {n maxDeg low d : ℕ}
     (hmax : maxDeg ≤ n) (hlow : low < 2 ^ n)
     (hd2 : 2 ≤ d) (hd_hi : d < 2 ^ maxDeg) (hmod : powModCode 2 n d = modCode low d) :
     ¬ Irreducible (polyOfCode (2 ^ n + low)) := by
   have hd0 : d ≠ 0 := by omega
   have hm0 : 2 ^ n + low ≠ 0 := by have := Nat.two_pow_pos n; omega
-  have hm_eq : polyOfCode (2 ^ n + low) = Polynomial.X ^ n + polyOfCode low := by
-    have hsp := polyOfCode_eq_and_add_shiftRight (2 ^ n + low) n
-    have hand : (2 ^ n + low) &&& (2 ^ n - 1) = low := by
-      rw [Nat.and_two_pow_sub_one_eq_mod, Nat.add_mod_left, Nat.mod_eq_of_lt hlow]
-    have hshr : (2 ^ n + low) >>> n = 1 := by
-      rw [Nat.shiftRight_eq_div_pow, Nat.add_div_left _ (Nat.two_pow_pos n),
-        Nat.div_eq_of_lt hlow, zero_add]
-    rw [hand, hshr, polyOfCode_one, mul_one] at hsp
-    exact hsp.trans (add_comm _ _)
+  have hm_eq : polyOfCode (2 ^ n + low) = Polynomial.X ^ n + polyOfCode low :=
+    polyOfCode_two_pow_add hlow
   have hpow : AdjoinRoot.mk (polyOfCode d) (Polynomial.X ^ n) =
       AdjoinRoot.mk (polyOfCode d) (polyOfCode low) := by
     have h := congrArg (fun c => AdjoinRoot.mk (polyOfCode d) (polyOfCode c)) hmod
@@ -189,37 +196,43 @@ private theorem checkOddFactors_sound {n maxDeg : ℕ} (hmax : maxDeg ≤ n) :
       checkOddFactors_sound hmax h.2 k hk' (by omega)
 
 /-- Certifies `Cslib.leastIrreducible n = polyOfCode (2 ^ n + low)` whenever
-`polyOfCode (2^n + low)` is irreducible of degree `n` (`n ≥ 2`) and `fs` certifies a proper divisor
-for every odd offset `< low`. -/
+`polyOfCode (2 ^ n + low)` is irreducible (`n ≥ 2`) and `fs` certifies a proper divisor for every
+odd offset `< low` (which forces `2 ^ n + low < 2 ^ (n + 1)` and hence degree `n`). -/
 theorem leastIrreducible_eq_of_oddFactors {n maxDeg low : ℕ} {fs : List ℕ}
     (hn : 2 ≤ n) (hmax : maxDeg ≤ n)
     (hirr : Irreducible (polyOfCode (2 ^ n + low)))
-    (hdeg : (polyOfCode (2 ^ n + low)).natDegree = n)
     (hlen : low ≤ 2 * fs.length + 1) (hok : checkOddFactors n maxDeg 1 fs = true) :
     leastIrreducible n = polyOfCode (2 ^ n + low) := by
   obtain ⟨m, hm_lo, hm_hi, hm_eq, hm_min⟩ := exists_code_leastIrreducible (p := n) (by omega)
+  have hm_irr : Irreducible (polyOfCode m) := hm_eq ▸ irreducible_leastIrreducible n
+  have hm_deg : (polyOfCode m).natDegree = n := hm_eq ▸ natDegree_leastIrreducible (by omega)
+  have hge : 2 ^ n + low ≤ m := by
+    by_contra hlt
+    have hm_split : m = 2 ^ n + (m - 2 ^ n) := by omega
+    obtain ⟨k, hk | hk⟩ := Nat.even_or_odd' (m - 2 ^ n)
+    · have h2n : 2 ^ n = 2 * 2 ^ (n - 1) := by rw [← pow_succ', Nat.sub_add_cancel (by omega)]
+      have hmeven : m = 2 * (2 ^ (n - 1) + k) := by omega
+      have hdvd : Polynomial.X ∣ polyOfCode m :=
+        ⟨polyOfCode (2 ^ (n - 1) + k), by rw [hmeven, polyOfCode_two_mul]⟩
+      have hX1 : 1 ≤ (Polynomial.X : (ZMod 2)[X]).natDegree := by rw [Polynomial.natDegree_X]
+      have hXlt : (Polynomial.X : (ZMod 2)[X]).natDegree < (polyOfCode m).natDegree := by
+        rw [Polynomial.natDegree_X, hm_deg]
+        omega
+      exact not_irreducible_of_dvd_of_natDegree hdvd hX1 hXlt hm_irr
+    · have hm_lt : m < 2 * 2 ^ n := by simpa only [pow_succ'] using hm_hi
+      have hnot := checkOddFactors_sound hmax hok k (by omega) (by omega)
+      rw [show 1 + 2 * k = m - 2 ^ n by omega, ← hm_split] at hnot
+      exact hnot hm_irr
+  have hdeg : (polyOfCode (2 ^ n + low)).natDegree = n := by
+    have hne : 2 ^ n + low ≠ 0 := by have := Nat.two_pow_pos n; omega
+    rw [natDegree_polyOfCode hne]
+    have h1 : Nat.log 2 (2 ^ n + low) < n + 1 := Nat.log_lt_of_lt_pow hne (lt_of_le_of_lt hge hm_hi)
+    have h2 : n ≤ Nat.log 2 (2 ^ n + low) := Nat.le_log_of_pow_le (by decide) (by omega)
+    omega
   have hle : m ≤ 2 ^ n + low := by
     by_contra hgt
     exact hm_min (2 ^ n + low) (by omega) ⟨hirr, hdeg⟩
-  suffices h : m = 2 ^ n + low by rw [hm_eq, h]
-  by_contra hne
-  have hm_irr : Irreducible (polyOfCode m) := hm_eq ▸ irreducible_leastIrreducible n
-  have hm_deg : (polyOfCode m).natDegree = n := hm_eq ▸ natDegree_leastIrreducible (by omega)
-  have hm_split : m = 2 ^ n + (m - 2 ^ n) := by omega
-  obtain ⟨k, hk | hk⟩ := Nat.even_or_odd' (m - 2 ^ n)
-  · have h2n : 2 ^ n = 2 * 2 ^ (n - 1) := by rw [← pow_succ', Nat.sub_add_cancel (by omega)]
-    have hmeven : m = 2 * (2 ^ (n - 1) + k) := by omega
-    have hdvd : Polynomial.X ∣ polyOfCode m :=
-      ⟨polyOfCode (2 ^ (n - 1) + k), by rw [hmeven, polyOfCode_two_mul]⟩
-    have hX1 : 1 ≤ (Polynomial.X : (ZMod 2)[X]).natDegree := by rw [Polynomial.natDegree_X]
-    have hXlt : (Polynomial.X : (ZMod 2)[X]).natDegree < (polyOfCode m).natDegree := by
-      rw [Polynomial.natDegree_X, hm_deg]
-      omega
-    exact not_irreducible_of_dvd_of_natDegree hdvd hX1 hXlt hm_irr
-  · have hm_lt : m < 2 * 2 ^ n := by simpa only [pow_succ'] using hm_hi
-    have hnot := checkOddFactors_sound hmax hok k (by omega) (by omega)
-    rw [show 1 + 2 * k = m - 2 ^ n by omega, ← hm_split] at hnot
-    exact hnot hm_irr
+  rw [hm_eq, le_antisymm hle hge]
 
 /-! ### Two-pass pentanomial bitwise reduction and `BinaryField` coordinate laws -/
 
@@ -263,10 +276,9 @@ theorem mk_polyOfCode_pentanomialReduce {n a b c : ℕ} {f : (ZMod 2)[X]}
     AdjoinRoot.mk f (polyOfCode (pentanomialReduce n a b c x)) = AdjoinRoot.mk f (polyOfCode x) :=
   (mk_polyOfCode_pentanomialReduceStep hf _).trans (mk_polyOfCode_pentanomialReduceStep hf x)
 
-/-- Single pass of `pentanomialReduceStep` maps `< 2 ^ k` (`n ≤ k`) into
-`< 2 ^ (max n (k - n + c))`. -/
+/-- Single pass of `pentanomialReduceStep` maps `< 2 ^ k` into `< 2 ^ (max n (k - n + c))`. -/
 theorem pentanomialReduceStep_lt_of_lt {n a b c k x : ℕ}
-    (ha : a ≤ c) (hb : b ≤ c) (hk : n ≤ k) (hx : x < 2 ^ k) :
+    (ha : a ≤ c) (hb : b ≤ c) (hx : x < 2 ^ k) :
     pentanomialReduceStep n a b c x < 2 ^ (max n (k - n + c)) := by
   dsimp only [pentanomialReduceStep]
   set m := max n (k - n + c)
@@ -276,9 +288,12 @@ theorem pentanomialReduceStep_lt_of_lt {n a b c k x : ℕ}
     exact Nat.mod_lt x (Nat.two_pow_pos n)
   have hh : x >>> n < 2 ^ (k - n) := by
     rw [Nat.shiftRight_eq_div_pow]
-    have hpow : 2 ^ k = 2 ^ n * 2 ^ (k - n) := by rw [← pow_add, Nat.add_sub_cancel' hk]
-    rw [hpow] at hx
-    exact Nat.div_lt_of_lt_mul hx
+    rcases le_or_gt n k with hk | hk
+    · have hpow : 2 ^ k = 2 ^ n * 2 ^ (k - n) := by rw [← pow_add, Nat.add_sub_cancel' hk]
+      rw [hpow] at hx
+      exact Nat.div_lt_of_lt_mul hx
+    · rw [Nat.div_eq_of_lt (lt_trans hx (Nat.pow_lt_pow_right (by decide) hk))]
+      exact Nat.two_pow_pos _
   have hltM (s : ℕ) (hs : s ≤ c) : (x >>> n) <<< s < 2 ^ m := by
     rw [Nat.shiftLeft_eq]
     calc (x >>> n) * 2 ^ s < 2 ^ (k - n) * 2 ^ s :=
@@ -301,9 +316,11 @@ theorem pentanomialReduce_lt {n a b c x : ℕ}
     pentanomialReduce n a b c x < 2 ^ n := by
   have h1 : pentanomialReduceStep n a b c x < 2 ^ (n + c) := by
     simpa only [show max n (2 * n - n + c) = n + c by omega] using
-      pentanomialReduceStep_lt_of_lt (n := n) (k := 2 * n) ha hb (by omega) hx
+      pentanomialReduceStep_lt_of_lt (n := n) (k := 2 * n) ha hb hx
   simpa only [pentanomialReduce, show max n (n + c - n + c) = n by omega] using
-    pentanomialReduceStep_lt_of_lt (n := n) (k := n + c) ha hb (by omega) h1
+    pentanomialReduceStep_lt_of_lt (n := n) (k := n + c) ha hb h1
+
+namespace BinaryField
 
 /-- Addition in `BinaryField n` corresponds to bitwise XOR on `BinaryField.equivFin` coordinates. -/
 theorem val_equivFin_add {n : ℕ} (hn : n ≠ 0) (x y : BinaryField n) :
@@ -314,20 +331,26 @@ theorem val_equivFin_add {n : ℕ} (hn : n ≠ 0) (x y : BinaryField n) :
   rfl
 
 /-- Multiplication in `BinaryField n` corresponds to carryless multiplication `clmul` followed by
-any valid code reduction `red` modulo `leastIrreducible n`. -/
+any valid code reduction `red` modulo `leastIrreducible n` on `2 * n`-bit products. -/
 theorem val_equivFin_mul_of_reduce {n : ℕ} (hn : n ≠ 0) (red : ℕ → ℕ)
     (hred_lt : ∀ c, c < 2 ^ (2 * n) → red c < 2 ^ n)
-    (hred_mk : ∀ c, AdjoinRoot.mk (leastIrreducible n) (polyOfCode (red c)) =
-      AdjoinRoot.mk (leastIrreducible n) (polyOfCode c))
+    (hred_mk : ∀ c, c < 2 ^ (2 * n) →
+      AdjoinRoot.mk (leastIrreducible n) (polyOfCode (red c)) =
+        AdjoinRoot.mk (leastIrreducible n) (polyOfCode c))
     (x y : BinaryField n) :
     (BinaryField.equivFin hn (x * y)).val =
       red (clmul (BinaryField.equivFin hn x).val (BinaryField.equivFin hn y).val) := by
+  have hprod :
+      clmul (BinaryField.equivFin hn x).val (BinaryField.equivFin hn y).val < 2 ^ (2 * n) :=
+    clmul_lt_two_pow_two_mul (BinaryField.equivFin hn x).isLt (BinaryField.equivFin hn y).isLt
   have hlt : red (clmul (BinaryField.equivFin hn x).val (BinaryField.equivFin hn y).val) < 2 ^ n :=
-    hred_lt _ (clmul_lt_two_pow_two_mul (BinaryField.equivFin hn x).isLt
-      (BinaryField.equivFin hn y).isLt)
+    hred_lt _ hprod
   conv_lhs =>
     rw [← BinaryField.mk_polyOfCode_val_equivFin hn x,
       ← BinaryField.mk_polyOfCode_val_equivFin hn y]
-  rw [← map_mul, ← polyOfCode_clmul, ← hred_mk, BinaryField.val_equivFin_mk_polyOfCode hn hlt]
+  rw [← map_mul, ← polyOfCode_clmul, ← hred_mk _ hprod,
+    BinaryField.val_equivFin_mk_polyOfCode hn hlt]
+
+end BinaryField
 
 end Cslib

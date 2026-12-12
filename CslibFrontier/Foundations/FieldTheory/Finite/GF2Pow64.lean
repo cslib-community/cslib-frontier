@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
-import CslibFrontier.Foundations.FieldTheory.Finite.RabinCertificate
+public import CslibFrontier.Foundations.FieldTheory.Finite.RabinCertificate
 import Mathlib.Tactic.Ring
 
 /-!
@@ -24,8 +23,8 @@ quotient `𝔽₂[X] / (X^64 + X^4 + X^3 + X + 1)` (`0x1b`):
    reducible (even codes are divisible by `X`; each of the 13 odd codes has a factor of degree
    `≤ 9`), proving `leastIrreducible 64 = gf64Poly`.
 3. Equips `Cslib.BinaryField 64` with loop-free two-pass bitwise reduction `reduceGf64Code` on
-   codes below `2^128` and exact `BinaryField.equivFin` coordinate laws for addition (`^^^`) and
-   multiplication (`reduceGf64Code ∘ clmul`).
+   codes below `2^128` and the exact `BinaryField.equivFin` coordinate multiplication law
+   (`reduceGf64Code ∘ clmul`, complementing `Cslib.BinaryField.val_equivFin_add`).
 
 ## Main definitions
 
@@ -41,8 +40,8 @@ quotient `𝔽₂[X] / (X^64 + X^4 + X^3 + X + 1)` (`0x1b`):
   `Cslib.leastIrreducible 64 = gf64Poly = X^64 + X^4 + X^3 + X + 1`.
 * `Cslib.GF2Pow64.reduceGf64Code_lt`, `Cslib.GF2Pow64.mk_polyOfCode_reduceGf64Code`: range and
   correctness of two-pass bitwise reduction modulo `gf64Poly`.
-* `Cslib.GF2Pow64.val_equivFin_add_64`, `Cslib.GF2Pow64.val_equivFin_mul_64`: XOR addition and
-  carryless-multiply + bitwise-reduction multiplication on `BinaryField 64` coordinates.
+* `Cslib.GF2Pow64.val_equivFin_mul_64`: carryless-multiply + bitwise-reduction multiplication
+  on `BinaryField 64` coordinates.
 
 ## References
 
@@ -71,15 +70,10 @@ open BitString Polynomial Cslib
 /-- Explicit monomial expansion `gf64Poly = X^64 + X^4 + X^3 + X + 1`. -/
 theorem gf64Poly_eq :
     gf64Poly = Polynomial.X ^ 64 + Polynomial.X ^ 4 + Polynomial.X ^ 3 + Polynomial.X + 1 := by
-  have hsplit := polyOfCode_eq_and_add_shiftRight gf64ModCode 64
-  have hand : gf64ModCode &&& (2 ^ 64 - 1) = 0x1b := by decide
-  have hshr : gf64ModCode >>> 64 = 1 := by decide
-  have h0x1b : polyOfCode 0x1b = Polynomial.X ^ 4 + Polynomial.X ^ 3 + Polynomial.X + 1 := by
-    rw [show (0x1b : ℕ) = 2 * (2 * (2 * (2 * 1 + 1)) + 1) + 1 by decide,
-      polyOfCode_two_mul_add_one, polyOfCode_two_mul_add_one, polyOfCode_two_mul,
-      polyOfCode_two_mul_add_one, polyOfCode_one]
-    ring
-  rw [gf64Poly, hsplit, hand, hshr, polyOfCode_one, mul_one, h0x1b]
+  rw [gf64Poly, gf64ModCode, polyOfCode_two_pow_add (by decide),
+    show (0x1b : ℕ) = 2 * (2 * (2 * (2 * 1 + 1)) + 1) + 1 by decide,
+    polyOfCode_two_mul_add_one, polyOfCode_two_mul_add_one, polyOfCode_two_mul,
+    polyOfCode_two_mul_add_one, polyOfCode_one]
   ring
 
 /-- `gf64Poly` is nonzero. -/
@@ -100,27 +94,19 @@ theorem natDegree_gf64Poly : gf64Poly.natDegree = 64 := by
 /-- Two-pass bitwise reduction modulo `X^64 + X^4 + X^3 + X + 1`, sending any code `< 2^128` to
 its canonical representative `< 2^64`. -/
 @[expose] def reduceGf64Code (c : ℕ) : ℕ :=
-  let step (x : ℕ) : ℕ :=
-    let h := x >>> 64
-    let lo := x &&& 0xffffffffffffffff
-    lo ^^^ h ^^^ (h <<< 1) ^^^ (h <<< 3) ^^^ (h <<< 4)
-  step (step c)
-
-private theorem reduceGf64Code_eq (c : ℕ) : reduceGf64Code c = pentanomialReduce 64 1 3 4 c := rfl
+  pentanomialReduce 64 1 3 4 c
 
 /-- `reduceGf64Code` preserves polynomial classes modulo `gf64Poly`. -/
 theorem mk_polyOfCode_reduceGf64Code (c : ℕ) :
     AdjoinRoot.mk gf64Poly (polyOfCode (reduceGf64Code c)) =
-      AdjoinRoot.mk gf64Poly (polyOfCode c) := by
-  rw [reduceGf64Code_eq]
-  exact mk_polyOfCode_pentanomialReduce
+      AdjoinRoot.mk gf64Poly (polyOfCode c) :=
+  mk_polyOfCode_pentanomialReduce
     (by rw [gf64Poly_eq, pow_one] :
       gf64Poly = Polynomial.X ^ 64 + Polynomial.X ^ 4 + Polynomial.X ^ 3 + Polynomial.X ^ 1 + 1) c
 
 /-- Any polynomial code below `2^128` reduces to a code below `2^64`. -/
-theorem reduceGf64Code_lt (c : ℕ) (hc : c < 2 ^ 128) : reduceGf64Code c < 2 ^ 64 := by
-  rw [reduceGf64Code_eq]
-  exact pentanomialReduce_lt (by decide) (by decide) (by decide) hc
+theorem reduceGf64Code_lt (c : ℕ) (hc : c < 2 ^ 128) : reduceGf64Code c < 2 ^ 64 :=
+  pentanomialReduce_lt (by decide) (by decide) (by decide) hc
 
 /-! ### Kernel-checked Rabin irreducibility and minimality -/
 
@@ -155,7 +141,7 @@ private theorem oddLowFactors_ok :
 binary polynomial with a smaller code is reducible. -/
 theorem leastIrreducible_64 : leastIrreducible 64 = gf64Poly :=
   leastIrreducible_eq_of_oddFactors (n := 64) (maxDeg := 10) (low := 0x1b)
-    (by decide) (by decide) irreducible_gf64Poly natDegree_gf64Poly
+    (by decide) (by decide) irreducible_gf64Poly
     (by rw [oddLowFactors_ok.1]) oddLowFactors_ok.2
 
 /-- Explicit monomial formula for `Cslib.leastIrreducible 64`. -/
@@ -166,13 +152,6 @@ theorem leastIrreducible_64_eq :
 
 /-! ### Fast coordinate arithmetic on `Cslib.BinaryField 64` -/
 
-/-- Addition in `BinaryField 64` corresponds to bitwise XOR on `BinaryField.equivFin`
-coordinates. -/
-theorem val_equivFin_add_64 (x y : BinaryField 64) :
-    (BinaryField.equivFin (by decide) (x + y)).val =
-      (BinaryField.equivFin (by decide) x).val ^^^ (BinaryField.equivFin (by decide) y).val :=
-  val_equivFin_add (by decide) x y
-
 /-- Multiplication in `BinaryField 64` corresponds to carryless multiplication `clmul` followed
 by two-pass bitwise reduction `reduceGf64Code` on `BinaryField.equivFin` coordinates. -/
 theorem val_equivFin_mul_64 (x y : BinaryField 64) :
@@ -180,8 +159,8 @@ theorem val_equivFin_mul_64 (x y : BinaryField 64) :
       reduceGf64Code
         (clmul (BinaryField.equivFin (by decide) x).val
           (BinaryField.equivFin (by decide) y).val) :=
-  val_equivFin_mul_of_reduce (by decide) reduceGf64Code reduceGf64Code_lt
-    (fun c => by rw [leastIrreducible_64]; exact mk_polyOfCode_reduceGf64Code c) x y
+  BinaryField.val_equivFin_mul_of_reduce (by decide) reduceGf64Code reduceGf64Code_lt
+    (fun c _ => by rw [leastIrreducible_64]; exact mk_polyOfCode_reduceGf64Code c) x y
 
 -- Concrete reduction witnesses verifying `X^64 ≡ X^4 + X^3 + X + 1` and two-pass boundary
 -- wraparound (pass 1 leaves bits in `[64, 67]`, reaching bit `67` at `1 <<< 127`).

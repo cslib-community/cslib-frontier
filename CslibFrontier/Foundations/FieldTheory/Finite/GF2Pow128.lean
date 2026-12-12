@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
-import CslibFrontier.Foundations.FieldTheory.Finite.RabinCertificate
+public import CslibFrontier.Foundations.FieldTheory.Finite.RabinCertificate
 import Mathlib.Tactic.Ring
 
 /-!
@@ -73,16 +72,11 @@ open BitString Polynomial Cslib
 /-- Explicit monomial expansion `gf128Poly = X^128 + X^7 + X^2 + X + 1`. -/
 theorem gf128Poly_eq :
     gf128Poly = Polynomial.X ^ 128 + Polynomial.X ^ 7 + Polynomial.X ^ 2 + Polynomial.X + 1 := by
-  have hsplit := polyOfCode_eq_and_add_shiftRight gf128ModCode 128
-  have hand : gf128ModCode &&& (2 ^ 128 - 1) = 0x87 := by decide
-  have hshr : gf128ModCode >>> 128 = 1 := by decide
-  have h0x87 : polyOfCode 0x87 = Polynomial.X ^ 7 + Polynomial.X ^ 2 + Polynomial.X + 1 := by
-    rw [show (0x87 : ℕ) = 2 * (2 * (2 * (2 * (2 * (2 * (2 * 1)))) + 1) + 1) + 1 by decide,
-      polyOfCode_two_mul_add_one, polyOfCode_two_mul_add_one,
-      polyOfCode_two_mul_add_one, polyOfCode_two_mul, polyOfCode_two_mul, polyOfCode_two_mul,
-      polyOfCode_two_mul, polyOfCode_one]
-    ring
-  rw [gf128Poly, hsplit, hand, hshr, polyOfCode_one, mul_one, h0x87]
+  rw [gf128Poly, gf128ModCode, polyOfCode_two_pow_add (by decide),
+    show (0x87 : ℕ) = 2 * (2 * (2 * (2 * (2 * (2 * (2 * 1)))) + 1) + 1) + 1 by decide,
+    polyOfCode_two_mul_add_one, polyOfCode_two_mul_add_one,
+    polyOfCode_two_mul_add_one, polyOfCode_two_mul, polyOfCode_two_mul, polyOfCode_two_mul,
+    polyOfCode_two_mul, polyOfCode_one]
   ring
 
 /-- `gf128Poly` is nonzero. -/
@@ -103,28 +97,19 @@ theorem natDegree_gf128Poly : gf128Poly.natDegree = 128 := by
 /-- Two-pass bitwise reduction modulo `X^128 + X^7 + X^2 + X + 1`, sending any code `< 2^256` to
 its canonical representative `< 2^128`. -/
 @[expose] def reduceGf128Code (c : ℕ) : ℕ :=
-  let step (x : ℕ) : ℕ :=
-    let h := x >>> 128
-    let lo := x &&& 0xffffffffffffffffffffffffffffffff
-    lo ^^^ h ^^^ (h <<< 1) ^^^ (h <<< 2) ^^^ (h <<< 7)
-  step (step c)
-
-private theorem reduceGf128Code_eq (c : ℕ) :
-    reduceGf128Code c = pentanomialReduce 128 1 2 7 c := rfl
+  pentanomialReduce 128 1 2 7 c
 
 /-- `reduceGf128Code` preserves polynomial classes modulo `gf128Poly`. -/
 theorem mk_polyOfCode_reduceGf128Code (c : ℕ) :
     AdjoinRoot.mk gf128Poly (polyOfCode (reduceGf128Code c)) =
-      AdjoinRoot.mk gf128Poly (polyOfCode c) := by
-  rw [reduceGf128Code_eq]
-  exact mk_polyOfCode_pentanomialReduce
+      AdjoinRoot.mk gf128Poly (polyOfCode c) :=
+  mk_polyOfCode_pentanomialReduce
     (by rw [gf128Poly_eq, pow_one] :
       gf128Poly = Polynomial.X ^ 128 + Polynomial.X ^ 7 + Polynomial.X ^ 2 + Polynomial.X ^ 1 + 1) c
 
 /-- Any polynomial code below `2^256` reduces to a code below `2^128`. -/
-theorem reduceGf128Code_lt (c : ℕ) (hc : c < 2 ^ 256) : reduceGf128Code c < 2 ^ 128 := by
-  rw [reduceGf128Code_eq]
-  exact pentanomialReduce_lt (by decide) (by decide) (by decide) hc
+theorem reduceGf128Code_lt (c : ℕ) (hc : c < 2 ^ 256) : reduceGf128Code c < 2 ^ 128 :=
+  pentanomialReduce_lt (by decide) (by decide) (by decide) hc
 
 /-! ### Kernel-checked Rabin irreducibility and minimality -/
 
@@ -163,7 +148,7 @@ private theorem oddLowFactors_ok :
 binary polynomial with a smaller code is reducible. -/
 theorem leastIrreducible_128 : leastIrreducible 128 = gf128Poly :=
   leastIrreducible_eq_of_oddFactors (n := 128) (maxDeg := 11) (low := 0x87)
-    (by decide) (by decide) irreducible_gf128Poly natDegree_gf128Poly
+    (by decide) (by decide) irreducible_gf128Poly
     (by rw [oddLowFactors_ok.1]) oddLowFactors_ok.2
 
 /-- Explicit monomial formula for `Cslib.leastIrreducible 128`. -/
@@ -179,7 +164,7 @@ coordinates. -/
 theorem val_equivFin_add_128 (x y : BinaryField 128) :
     (BinaryField.equivFin (by decide) (x + y)).val =
       (BinaryField.equivFin (by decide) x).val ^^^ (BinaryField.equivFin (by decide) y).val :=
-  val_equivFin_add (by decide) x y
+  BinaryField.val_equivFin_add (by decide) x y
 
 /-- Multiplication in `BinaryField 128` corresponds to carryless multiplication `clmul` followed
 by two-pass bitwise reduction `reduceGf128Code` on `BinaryField.equivFin` coordinates. -/
@@ -188,8 +173,8 @@ theorem val_equivFin_mul_128 (x y : BinaryField 128) :
       reduceGf128Code
         (clmul (BinaryField.equivFin (by decide) x).val
           (BinaryField.equivFin (by decide) y).val) :=
-  val_equivFin_mul_of_reduce (by decide) reduceGf128Code reduceGf128Code_lt
-    (fun c => by rw [leastIrreducible_128]; exact mk_polyOfCode_reduceGf128Code c) x y
+  BinaryField.val_equivFin_mul_of_reduce (by decide) reduceGf128Code reduceGf128Code_lt
+    (fun c _ => by rw [leastIrreducible_128]; exact mk_polyOfCode_reduceGf128Code c) x y
 
 -- Concrete reduction witnesses verifying `X^128 ≡ X^7 + X^2 + X + 1` and two-pass boundary
 -- wraparound (pass 1 leaves bits in `[128, 134]`, reaching bit `134` at `1 <<< 255`).
