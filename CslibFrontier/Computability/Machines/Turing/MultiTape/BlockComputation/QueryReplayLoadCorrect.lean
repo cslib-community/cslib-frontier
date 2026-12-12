@@ -69,7 +69,7 @@ at runtime; work origins merely locate the unchanged relative windows in the cor
 theorem load_eq_loadView (N b positive negative : ℕ) [NeZero b]
     (raw : RawResult k Q) (hcanonical : CanonicalWindows b raw)
     (J : Option (Fin k) → ℤ) (hinput : J none = (positive : ℤ) - negative) :
-    load (N, b, (positive, negative), raw) = loadView N b J (raw.toView b) := by
+    load ⟨N, b, ⟨positive, negative⟩, raw⟩ = loadView N b J (raw.toView b) := by
   rcases raw with ⟨control, residues, track, cells⟩
   rcases hcanonical with ⟨hlen, hcodes⟩
   refine Config.ext rfl rfl rfl ?_ rfl ?_ ?_ rfl
@@ -133,7 +133,7 @@ theorem length_runFrom_load_le (M : MultiTapeTM k Bool Q) (w : List Bool)
     (b positive negative : ℕ) [NeZero b] (raw : RawResult k Q)
     (hcanonical : CanonicalWindows b raw) (J : Option (Fin k) → ℤ)
     (hinput : J none = (positive : ℤ) - negative) (t : ℕ) :
-    (encConfig ((machine M).runFrom w (load (w.length, b, (positive, negative), raw)) t)).length ≤
+    (encConfig ((machine M).runFrom w (load ⟨w.length, b, ⟨positive, negative⟩, raw⟩) t)).length ≤
       1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
         Nat.card OutputSummary + 1) := by
   rw [load_eq_loadView w.length b positive negative raw hcanonical J hinput]

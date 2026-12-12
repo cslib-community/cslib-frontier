@@ -9,10 +9,12 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Composition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Certificates
+import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossingConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
@@ -525,7 +527,7 @@ private theorem isPPT_constQuery {Op α : Type} [DecidableEq Op] [Finite Op]
 
 private theorem isPPT_ignoreThen {Op α β : Type} [DecidableEq Op] [Finite Op]
     {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} (op : Op) (req : List Bool) {lim : α → ℕ}
-    (hlim : ComputableInPolyTime lim encIn encUnary) {k : α → WordOracleComp Op β}
+    (hlim : ComputableInPolyTime lim encIn encUnary) {k : α → FunctionOracleComp Op β}
     (hk : IsOraclePPTOn (Operation := Op) encIn encOut k) :
     IsOraclePPTOn (Operation := Op) encIn encOut (fun a => do
       let _ ← List.take (lim a) <$>
@@ -551,7 +553,7 @@ private theorem scheduleAdv_isPPT : scheduleAdv.IsPPT coinTossRealNetPort bitCtl
   have hlim' : ComputableInPolyTime (fun p : CallT × Bool => p.1.1.replyBound)
       (encProd encCall encBool) encUnary :=
     hlim.comp (ComputableInPolyTime.fst encCall encBool)
-  let cont : CallT → Bool → WordOracleComp Unit (List Bool × List Bool) := fun x b => do
+  let cont : CallT → Bool → FunctionOracleComp Unit (List Bool × List Bool) := fun x b => do
     let _ ← List.take x.1.replyBound <$> ProbOracleComp.query
       ((), coinTossRealNetPort.query (.inr (.inl (.deliverBit b))))
     let _ ← List.take x.1.replyBound <$> ProbOracleComp.query
@@ -635,7 +637,7 @@ private theorem honestDummyEnv_isPPT (target : Bool) :
   have hlim' : ComputableInPolyTime (fun p : EnvParam × Bool => p.1.replyBound)
       (encProd encEnvParam encBool) encUnary :=
     hlim.comp (ComputableInPolyTime.fst encEnvParam encBool)
-  let cont : EnvParam → Bool → WordOracleComp (Unit ⊕ Unit) Bool := fun e b => do
+  let cont : EnvParam → Bool → FunctionOracleComp (Unit ⊕ Unit) Bool := fun e b => do
     let _ ← List.take e.replyBound <$> ProbOracleComp.query
       (chAdv, coinTossRealNetPort.query (.inr (.inl (.deliverBit b))))
     let _ ← List.take e.replyBound <$> ProbOracleComp.query
@@ -1153,3 +1155,164 @@ example (b : Bool) (κ : ℕ) (z : List Bool) :
 end CslibFrontierTests.Crypto.UCCoinTossingConcrete
 
 end ConcreteCoinTossing
+
+/-!
+## Concrete composition and end-to-end bounds for `CoinTossing/Concrete`
+
+Exercises `CoinTossing/Concrete.lean` (`coinToss_compose_dummy_advantage_eq`,
+`coinToss_roCommit_dummy_indistinguishableWithin`, `coinToss_roCommit_indistinguishableWithin`,
+`coinToss_crsCommit_dummy_advantage_le`, `coinToss_crsCommit_advantage_le`, and
+`coinToss_crsCommit_corrupt_indistinguishableWithin`) on concrete numerical security parameters
+and boundary regimes (`< 1` vs `≥ 1`), with `0` new public exports.
+-/
+
+section ConcreteComposedCoinTossing
+
+namespace CslibFrontierTests.Crypto.UCCoinTossingComposedConcrete
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
+open scoped NNReal
+
+private def saltBits128 : ℕ → ℕ := fun _ => 128
+
+private def outBits256 : ℕ → ℕ := fun _ => 256
+
+private def d23 : schnorrGroups.Desc :=
+  ⟨(23, 11, 2), ⟨by decide, by decide, by decide, by decide, by decide⟩⟩
+
+-- 1. End-to-end `ROCommitment -> CoinTossing`: `128`-bit salt / `256`-bit RO gives `< 1` concrete
+-- error at `q = 2 ^ 30` (dummy adversary) and at `qA = 1, qZ = 2 ^ 29` (general adversary).
+example :
+    Game.IndistinguishableWithin
+      (ucDummyGame (compose coinTossHybrid (roCommitProtocol saltBits128 outBits256)))
+      (ucGame fcoin.toProtocol (coinTossComposedDummySim (roCommitSim saltBits128 outBits256)))
+      (fun κ qZ test => ucWithinCalls κ qZ test ∧ qZ ≤ 2 ^ 30)
+      (fun _ _ => 1 / (2 : ℝ≥0) ^ 95) ∧
+    (1 / (2 : ℝ≥0) ^ 95 : ℝ≥0) < 1 := by
+  refine ⟨?_, by rw [← NNReal.coe_lt_coe]; push_cast; norm_num⟩
+  have h := coinToss_roCommit_dummy_indistinguishableWithin saltBits128 outBits256
+    (fun κ qZ test => ucWithinCalls κ qZ test ∧ qZ ≤ 2 ^ 30) (fun _ qZ => qZ)
+    (fun _ _ _ hw => hw.1)
+  refine fun κ qZ test hw => (h κ qZ test hw).trans ?_
+  unfold roCommitConcreteDummyError saltBits128 outBits256
+  have hb : ucAbsorbBound qZ 3 ≤ 5 * 2 ^ 30 + 4 := by unfold ucAbsorbBound; omega
+  refine max_le ?_ ?_
+  · refine (div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.sub_le_sub_right hb 1))
+      (by positivity)).trans ?_
+    rw [← NNReal.coe_le_coe]; push_cast; norm_num
+  · refine (div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.choose_le_choose 2 hb))
+      (by positivity)).trans ?_
+    rw [← NNReal.coe_le_coe]; push_cast; norm_num [Nat.choose_two_right]
+
+example {AdvQ AdvR : Type}
+    (A : ExecAdversary 2 CoinTossInput CoinTossOutput
+      (CoinTossNetQ ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
+      (CoinTossNetR ⊕ RoutedNetR CommitmentOutput ROCommitFullNetR) AdvQ AdvR)
+    (hA : ∀ κ C, (A κ C).IsBounded 1) :
+    Game.IndistinguishableWithin
+      (ucGame (compose coinTossHybrid (roCommitProtocol saltBits128 outBits256)) A)
+      (ucGame fcoin.toProtocol
+        (compSim (coinTossComposedDummySim (roCommitSim saltBits128 outBits256)) A))
+      (fun κ qZ test => ucWithinCalls κ qZ test ∧ qZ ≤ 2 ^ 29)
+      (fun _ _ => 1 / (2 : ℝ≥0) ^ 94) ∧
+    (1 / (2 : ℝ≥0) ^ 94 : ℝ≥0) < 1 := by
+  refine ⟨?_, by rw [← NNReal.coe_lt_coe]; push_cast; norm_num⟩
+  have h := coinToss_roCommit_indistinguishableWithin saltBits128 outBits256 A (fun _ => 1) hA
+    (fun κ qZ test => ucWithinCalls κ qZ test ∧ qZ ≤ 2 ^ 29) (fun _ qZ => qZ)
+    (fun _ _ _ hw => hw.1)
+  refine fun κ qZ test hw => (h κ qZ test hw).trans ?_
+  unfold roCommitConcreteDummyError saltBits128 outBits256
+  have hb : ucAbsorbBound (ucAbsorbBound qZ 1) 3 ≤ 15 * 2 ^ 29 + 14 := by
+    unfold ucAbsorbBound; omega
+  refine max_le ?_ ?_
+  · refine (div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.sub_le_sub_right hb 1))
+      (by positivity)).trans ?_
+    rw [← NNReal.coe_le_coe]; push_cast; norm_num
+  · refine (div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.choose_le_choose 2 hb))
+      (by positivity)).trans ?_
+    rw [← NNReal.coe_le_coe]; push_cast; norm_num [Nat.choose_two_right]
+
+-- 2. Parameter-regime boundary on `roCommitConcreteDummyError _ _ _ (ucAbsorbBound 2 3)`:
+-- `outBits = 8` keeps the error strictly below `1`, while `outBits = 6` exceeds `1`.
+example (κ : ℕ) :
+    roCommitConcreteDummyError (fun _ => 6) (fun _ => 8) κ (ucAbsorbBound 2 3) = 91 / 256 ∧
+    roCommitConcreteDummyError (fun _ => 6) (fun _ => 8) κ (ucAbsorbBound 2 3) < 1 ∧
+    (1 : ℝ≥0) < roCommitConcreteDummyError (fun _ => 6) (fun _ => 6) κ (ucAbsorbBound 2 3) := by
+  unfold roCommitConcreteDummyError ucAbsorbBound
+  rw [← NNReal.coe_inj, ← NNReal.coe_lt_coe, ← NNReal.coe_lt_coe]
+  push_cast
+  norm_num [Nat.choose_two_right]
+
+-- 3. End-to-end `CRSCommitment -> CoinTossing` on `d23` (`order = 11`): `C = {0, 1}` exact `0`,
+-- `C = {0}` boundary (`< 1` at `κ = 1` vs `> 1` at `κ = 0`), and `dummy` / general `draw` bounds.
+example {AdvQ AdvR : Type}
+    (A : ExecAdversary 2 CoinTossInput CoinTossOutput
+      (CoinTossNetQ ⊕ RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
+      (CoinTossNetR ⊕ RoutedNetR CommitmentOutput CRSCommitFullNetR) AdvQ AdvR)
+    (Z : Environment 2 CoinTossInput CoinTossOutput AdvQ AdvR)
+    (draw : Computational.Sampler) :
+    Game.IndistinguishableWithin
+      (ucGame (compose coinTossHybrid (crsCommitProtocol schnorrGroups (fun _ => d23))) A)
+      (ucGame fcoin.toProtocol
+        (compSim (coinTossComposedDummySim (crsCommitSim schnorrGroups (fun _ => d23))) A))
+      (fun _ (_ : Unit) test => test.corrupted = {0, 1}) (fun _ _ => 0) ∧
+    Game.IndistinguishableWithin
+      (ucGame (compose coinTossHybrid (crsCommitProtocol schnorrGroups (fun _ => d23))) A)
+      (ucGame fcoin.toProtocol
+        (compSim (coinTossComposedDummySim (crsCommitSim schnorrGroups (fun _ => d23))) A))
+      (fun _ (_ : Unit) test => test.corrupted = {0})
+      (fun κ _ => (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ) ∧
+    ((11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 1 < 1) ∧
+    ((1 : ℝ≥0) < (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 0) ∧
+    Game.advantage
+      (Computational.sampled
+        (exec (compose coinTossHybrid (crsCommitProtocol schnorrGroups (fun _ => d23))) A {0} Z)
+        draw 1)
+      (Computational.sampled
+        (exec fcoin.toProtocol
+          (compSim (coinTossComposedDummySim (crsCommitSim schnorrGroups (fun _ => d23))) A) {0} Z)
+        draw 1) ≤ (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 1 := by
+  have h01 := coinToss_crsCommit_corrupt_indistinguishableWithin schnorrGroups (fun _ => d23) A
+    {0, 1} (by decide) (fun _ (_ : Unit) test => test.corrupted = {0, 1}) (fun _ _ _ h => h)
+  have h0 := coinToss_crsCommit_corrupt_indistinguishableWithin schnorrGroups (fun _ => d23) A
+    {0} (by decide) (fun _ (_ : Unit) test => test.corrupted = {0}) (fun _ _ _ h => h)
+  have hgen := coinToss_crsCommit_advantage_le schnorrGroups (fun _ => d23) A {0} Z draw 1
+  simp only [show (1 : Fin 2) ∈ ({0, 1} : Finset (Fin 2)) by decide,
+    show (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) by decide,
+    show (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) by decide, ↓reduceIte] at h01 h0 hgen
+  refine ⟨h01, h0, ?_, ?_, ?_⟩
+  · rw [← NNReal.coe_lt_coe]; push_cast; norm_num
+  · rw [← NNReal.coe_lt_coe]; push_cast; norm_num
+  · simpa [schnorrGroups, d23] using hgen
+
+-- 4. Pointwise advantage equality and dummy-adversary `d23` bound on a concrete `draw`.
+example (Z : Environment 2 CoinTossInput CoinTossOutput
+      (RoutedNetQ 2 CoinTossInput (CoinTossNetQ ⊕ RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ))
+      (RoutedNetR CoinTossOutput (CoinTossNetR ⊕ RoutedNetR CommitmentOutput CRSCommitFullNetR)))
+    (κ : ℕ) :
+    advantage (compose coinTossHybrid (crsCommitProtocol schnorrGroups (fun _ => d23)))
+      fcoin.toProtocol (dummyAdversary 2 _ _)
+      (coinTossComposedDummySim (crsCommitSim schnorrGroups (fun _ => d23))) {0} Z κ [] =
+      advantage (crsCommitProtocol schnorrGroups (fun _ => d23)) fcom.toProtocol
+        (dummyAdversary 2 _ _) (crsCommitSim schnorrGroups (fun _ => d23)) {0}
+        (absorbHybrid {0} coinTossHybrid Z) κ [] ∧
+    Game.advantage
+      (Computational.sampled
+        (exec (compose coinTossHybrid (crsCommitProtocol schnorrGroups (fun _ => d23)))
+          (dummyAdversary 2 _ _) {0} Z) (fun n => (ProbComp.unifFin n).map fun x => [x.val = 0]) 2)
+      (Computational.sampled
+        (exec fcoin.toProtocol
+          (coinTossComposedDummySim (crsCommitSim schnorrGroups (fun _ => d23))) {0} Z)
+        (fun n => (ProbComp.unifFin n).map fun x => [x.val = 0]) 2) ≤
+      (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 2 := by
+  have heq := coinToss_compose_dummy_advantage_eq (crsCommitProtocol schnorrGroups (fun _ => d23))
+    (crsCommitSim schnorrGroups (fun _ => d23)) {0} Z κ []
+  have hle := coinToss_crsCommit_dummy_advantage_le schnorrGroups (fun _ => d23) {0} Z
+    (fun n => (ProbComp.unifFin n).map fun x => [x.val = 0]) 2
+  simp only [show (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) by decide,
+    show (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) by decide, ↓reduceIte] at hle
+  exact ⟨heq, by simpa [schnorrGroups, d23] using hle⟩
+
+end CslibFrontierTests.Crypto.UCCoinTossingComposedConcrete
+
+end ConcreteComposedCoinTossing

@@ -120,7 +120,7 @@ equals the existing conjunction-gate cost. -/
   funext op
   cases op with
   | one =>
-    have h : IsAffine (interpretation .one) := isAffine_const (by decide) true
+    have h : IsAffine (interpretation .one) := isAffine_const rfl
     simp [nonlinearCost, h]
   | xor =>
     have h : IsAffine (interpretation .xor) := by

@@ -57,7 +57,7 @@ abbrev DetPSReplayOut.signed (r : DetPSReplayOut) : List (List Bool) := r.2.2
 @[expose] noncomputable def wordDetPSHandler (targetLen psBound : ℕ → ℕ)
     (caller : ℕ × List Bool) (req : Bool × List Bool)
     (st : List (List Bool × DetPSCacheEntry) × List (List Bool)) :
-    WordOracleComp Unit (List Bool × (List (List Bool × DetPSCacheEntry) × List (List Bool))) :=
+    FunctionOracleComp Unit (List Bool × (List (List Bool × DetPSCacheEntry) × List (List Bool))) :=
   let yOpt := st.1.lookup req.2
   if req.1 then
     if yOpt.isSome then

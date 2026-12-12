@@ -41,8 +41,6 @@ expansion at most `(n₀ + 2 * m * d) / 2 ^ m` (`exists_cayleyTower`).
 
 ## Main definitions
 
-* `Cslib.Crypto.PRG.bitSplitEquiv`: equivalence splitting `BitString (a + b)` into
-  `BitString a × BitString b`.
 * `Cslib.Crypto.PRG.CayleyTower`: `d`-level tower of Boolean-cube Cayley expanders.
 * `Cslib.Crypto.PRG.cayleyTowerEval`: recursive INW evaluation of a `CayleyTower` producing `2 ^ d`
   base seeds.
@@ -84,14 +82,10 @@ open scoped BigOperators
 
 /-! ### Bit-string equivalences and ordered matrix products -/
 
-/-- Equivalence splitting a `BitString (a + b)` into `(BitString a, BitString b)`. -/
-@[expose] def bitSplitEquiv (a b : ℕ) : BitString (a + b) ≃ BitString a × BitString b :=
-  (Equiv.arrowCongr finSumFinEquiv.symm (Equiv.refl Bool)).trans
-    (Equiv.sumArrowEquivProdArrow (Fin a) (Fin b) Bool)
-
 /-- Equivalence splitting `BitString (a + 2 * m)` into `BitString a × Fin (2 ^ (2 * m))`. -/
 private def bitStepEquiv (a m : ℕ) : BitString (a + 2 * m) ≃ BitString a × Fin (2 ^ (2 * m)) :=
-  (bitSplitEquiv a (2 * m)).trans (Equiv.prodCongr (Equiv.refl _) (BitString.equivFin (2 * m)))
+  (Fin.appendEquiv a (2 * m)).symm.trans
+    (Equiv.prodCongr (Equiv.refl _) (BitString.equivFin (2 * m)))
 
 section MatrixProducts
 
@@ -150,9 +144,7 @@ private theorem sum_abs_finMatProd_le {n : ℕ} (F : Fin n → Matrix S S ℝ) (
     ∑ t, |finMatProd F s t| ≤ ∏ i : Fin n, α i := by
   induction n generalizing s with
   | zero =>
-    rw [finMatProd_zero, Fintype.prod_empty]
-    simp only [Matrix.one_apply, apply_ite abs, abs_one, abs_zero]
-    simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, le_refl]
+    rw [finMatProd_zero, Fintype.prod_empty, sum_abs_one_apply]
   | succ n ih =>
     rw [finMatProd_succ, Fin.prod_univ_castSucc]
     exact sum_abs_mul_le (hα (Fin.last n))

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.CNF.Dimacs
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Rename
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
-import Mathlib.Data.List.MinMax
+import CslibFrontier.Foundations.Data.List.FoldMax
 
 /-! # Printing OPB instances, with round-trip theorems
 
@@ -84,7 +84,7 @@ assignment of `SAT : ρ` is translated through the names.
   or formula built in Lean, for every instance with covering names and every formula.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL.VeriPB.Text
 
@@ -93,84 +93,84 @@ open PBConstr
 /-! ### Printing -/
 
 /-- A literal: the name of its variable, after `~` if it is negative. -/
-def litChars (N : Names) : Literal ℕ → List Char
+@[expose] def litChars (N : Names) : Literal ℕ → List Char
   | (v, true) => N.nameChars v
   | (v, false) => '~' :: N.nameChars v
 
 /-- The words of a term `a ℓ`. -/
-def termWords (N : Names) (t : ℕ × Literal ℕ) : List (List Char) :=
+@[expose] def termWords (N : Names) (t : ℕ × Literal ℕ) : List (List Char) :=
   [Nat.toDecimal t.1, litChars N t.2]
 
 /-- The words of the constraint line `a₁ ℓ₁ … >= d;`. -/
-def constrWords (N : Names) (c : PBConstr) : List (List Char) :=
+@[expose] def constrWords (N : Names) (c : PBConstr) : List (List Char) :=
   c.terms.flatMap (termWords N) ++ [['>', '='], Nat.toDecimal c.degree, [';']]
 
 /-- The words of the weights `w₁ x₁ …` of an objective, and of its constant if it is not `0`. -/
-def objTermWords (N : Names) (f : Objective) : List (List Char) :=
+@[expose] def objTermWords (N : Names) (f : Objective) : List (List Char) :=
   f.lin.flatMap (fun e => [Int.toDecimal e.2, N.nameChars e.1]) ++
     if f.const = 0 then [] else [Int.toDecimal f.const]
 
 /-- The words of the objective line `min: w₁ x₁ … [k];`. -/
-def objWords (N : Names) (f : Objective) : List (List Char) :=
+@[expose] def objWords (N : Names) (f : Objective) : List (List Char) :=
   ['m', 'i', 'n', ':'] :: objTermWords N f ++ [[';']]
 
 /-- The words of the line `preserved: x₁ …;`. -/
-def presWords (N : Names) (P : List ℕ) : List (List Char) :=
+@[expose] def presWords (N : Names) (P : List ℕ) : List (List Char) :=
   ['p', 'r', 'e', 's', 'e', 'r', 'v', 'e', 'd', ':'] :: P.map N.nameChars ++ [[';']]
 
 /-- One more than the largest variable of an instance, `0` for none. -/
-def opbVars (I : Instance) : ℕ := I.varList.foldr (fun v m => max (v + 1) m) 0
+@[expose] def opbVars (I : Instance) : ℕ := I.varList.foldr (fun v m => max (v + 1) m) 0
 
 /-- The words of the header comment `* #variable= n #constraint= m`. -/
-def headerWords (I : Instance) : List (List Char) :=
+@[expose] def headerWords (I : Instance) : List (List Char) :=
   [['*'], ['#', 'v', 'a', 'r', 'i', 'a', 'b', 'l', 'e', '='], Nat.toDecimal (opbVars I),
     ['#', 'c', 'o', 'n', 's', 't', 'r', 'a', 'i', 'n', 't', '='],
     Nat.toDecimal I.constraints.length]
 
 /-- A line: its words, each followed by a space, and a newline. -/
-def renderLine (ws : List (List Char)) : List Char := ws.flatMap (· ++ [' ']) ++ ['\n']
+@[expose] def renderLine (ws : List (List Char)) : List Char := ws.flatMap (· ++ [' ']) ++ ['\n']
 
 /-- The lines of an instance after the header: the objective, the preserved set and the
 constraints. -/
-def bodyLines (N : Names) (I : Instance) : List (List (List Char)) :=
+@[expose] def bodyLines (N : Names) (I : Instance) : List (List (List Char)) :=
   (I.objective.map (objWords N)).toList ++ (I.preserved.map (presWords N)).toList ++
     I.constraints.map (constrWords N)
 
 /-- **The standard names of an instance**: every variable `v` of `I` is named `x(v + 1)`. -/
-def stdNames (I : Instance) : Names := ⟨[], opbVars I⟩
+@[expose] def stdNames (I : Instance) : Names := ⟨[], opbVars I⟩
 
 /-- **An instance as OPB text, with the names `N`**: the header comment, the objective line if
 there is an objective, the `preserved:` line if there is a preserved set, and one line per
 constraint, the variable `v` written `N.name v`. By default `v` is written `x(v + 1)`
 (`Cslib.Logic.PL.VeriPB.Text.stdNames`). -/
-def printOPB (I : Instance) (N : Names := stdNames I) : String :=
+@[expose] def printOPB (I : Instance) (N : Names := stdNames I) : String :=
   String.ofList ((headerWords I :: bodyLines N I).flatMap renderLine)
 
 /-! ### What is read back -/
 
 /-- The linear form the parser reads from terms, after the linear form `L`: one entry per
 variable, in order of first appearance. -/
-def linOf (L : List (ℕ × ℤ)) (ts : List (ℕ × Literal ℕ)) : List (ℕ × ℤ) :=
+@[expose] def linOf (L : List (ℕ × ℤ)) (ts : List (ℕ × Literal ℕ)) : List (ℕ × ℤ) :=
   ts.foldl (fun L t => insertCoeff (termVar t) (termCoeff t) L) L
 
 /-- The constant the parser reads from terms, after `k`: the coefficients of the negative
 literals. -/
-def negOf (k : ℤ) (ts : List (ℕ × Literal ℕ)) : ℤ :=
+@[expose] def negOf (k : ℤ) (ts : List (ℕ × Literal ℕ)) : ℤ :=
   ts.foldl (fun k t => k + if termPos t then 0 else (t.1 : ℤ)) k
 
 /-- **The constraint the parser reads back from a printed constraint**: its terms merged on each
 variable, zero coefficients dropped, and the constants of negative literals moved into the
 degree. -/
-def rereadConstr (c : PBConstr) : PBConstr :=
+@[expose] def rereadConstr (c : PBConstr) : PBConstr :=
   fromLinear (linOf [] c.terms) (c.degree - negOf 0 c.terms)
 
 /-- **The objective the parser reads back from a printed objective**: its weights merged on each
 variable. -/
-def rereadObj (f : Objective) : Objective :=
+@[expose] def rereadObj (f : Objective) : Objective :=
   ⟨f.lin.foldl (fun L e => insertCoeff e.1 e.2 L) [], f.const⟩
 
 /-- **The instance the parser reads back from a printed instance.** -/
-def reread (I : Instance) : Instance :=
+@[expose] def reread (I : Instance) : Instance :=
   ⟨I.constraints.map rereadConstr, I.objective.map rereadObj, I.preserved⟩
 
 /-- **The normal form of the parser**: each constraint has one term per variable, with a positive
@@ -218,7 +218,8 @@ private theorem splitChars_append {p : Char → Bool} {a : List Char} (b : List 
 private def IsWord (w : List Char) : Prop :=
   w = [';'] ∨ (w ≠ [] ∧ w.all (fun c => !c.isWhitespace && c != ';' && c != '%') = true)
 
-private instance (w : List Char) : Decidable (IsWord w) := by unfold IsWord; infer_instance
+private instance (w : List Char) : Decidable (IsWord w) :=
+  inferInstanceAs (Decidable (_ ∨ _))
 
 private theorem isWord_of {w : List Char} (hne : w ≠ [])
     (h : ∀ c ∈ w, c.isWhitespace = false ∧ c ≠ ';' ∧ c ≠ '%') : IsWord w :=
@@ -244,7 +245,7 @@ private theorem lexLine_append {w rest cur : List Char}
   induction w generalizing cur with
   | nil => rfl
   | cons c w ih =>
-    rw [List.cons_append, lexLine]
+    rw [List.cons_append, lexLine_cons]
     simp only [(hw c List.mem_cons_self).1, (hw c List.mem_cons_self).2, Bool.false_eq_true,
       ↓reduceIte, beq_iff_eq, ih fun d hd => hw d (List.mem_cons_of_mem _ hd)]
     simp
@@ -259,43 +260,48 @@ private theorem lexLine_words {ws : List (List Char)} (rest : List Char)
     have ih := ih fun w' hw' => hw w' (List.mem_cons_of_mem _ hw')
     rw [List.flatMap_cons, List.append_assoc, List.append_assoc, List.map_cons, List.cons_append]
     rcases hw w List.mem_cons_self with rfl | ⟨hne, hall⟩
-    · simp only [List.cons_append, List.nil_append, lexLine]
+    · simp only [List.cons_append, List.nil_append, lexLine_cons]
       simp only [show (';' : Char).isWhitespace = false by decide, Bool.false_eq_true,
         ↓reduceIte, show (';' == ';') = true by decide, show (' ' : Char).isWhitespace = true by
-        decide, flushToken, List.isEmpty_nil, List.nil_append, ih]
+        decide, flushToken_def, List.isEmpty_nil, List.nil_append, ih]
     · have hc : ∀ c ∈ w, c.isWhitespace = false ∧ c ≠ ';' := fun c hc => by
         have := List.all_eq_true.1 hall c hc
         simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at this
         exact ⟨this.1.1, this.1.2⟩
       rw [lexLine_append hc]
       simp only [List.nil_append, List.append_nil]
-      rw [lexLine]
-      simp only [show (' ' : Char).isWhitespace = true by decide, ↓reduceIte, ih, flushToken]
+      rw [lexLine_cons]
+      simp only [show (' ' : Char).isWhitespace = true by decide, ↓reduceIte, ih, flushToken_def]
       simp [hne]
+
+/-- The characters of words each followed by a space contain no newline or `%`. -/
+private theorem ne_newline_pct_of_flatMap_space {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w)
+    {c : Char} (hc : c ∈ ws.flatMap (· ++ [' '])) : c ≠ '\n' ∧ c ≠ '%' := by
+  obtain ⟨w, hw', hc⟩ := List.mem_flatMap.1 hc
+  rcases List.mem_append.1 hc with hc | hc
+  · exact ne_of_mem_isWord (hw w hw') hc
+  · rw [List.mem_singleton.1 hc]
+    decide
+
+/-- The tokens of a line without newlines and `%` are those of `lexLine`. -/
+private theorem tokens_ofList {cs : List Char} (h : ∀ c ∈ cs, c ≠ '\n' ∧ c ≠ '%') :
+    tokens (String.ofList cs) = lexLine cs [] := by
+  have hsplit : splitChars (· == '\n') cs = [cs] := by
+    induction cs with
+    | nil => rfl
+    | cons x l ih =>
+      rw [splitChars, ih fun c hc' => h c (List.mem_cons_of_mem _ hc')]
+      simp [(h x List.mem_cons_self).1]
+  have htw : cs.takeWhile (· != '%') = cs := by
+    simpa using List.takeWhile_append_of_pos (l₂ := []) (p := (· != '%'))
+      fun c hc' => by simpa using (h c hc').2
+  rw [tokens_eq_spec, lineTokens_def, String.toList_ofList, hsplit, List.flatMap_singleton, htw]
 
 /-- The tokens of a printed line. -/
 private theorem tokens_render {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w) :
     tokens (String.ofList (ws.flatMap (· ++ [' ']))) = ws.map String.ofList := by
-  have hc : ∀ c ∈ ws.flatMap (· ++ [' ']), c ≠ '\n' ∧ c ≠ '%' := by
-    intro c hc
-    obtain ⟨w, hw', hc⟩ := List.mem_flatMap.1 hc
-    rcases List.mem_append.1 hc with hc | hc
-    · exact ne_of_mem_isWord (hw w hw') hc
-    · rw [List.mem_singleton.1 hc]
-      decide
-  have hsplit : splitChars (· == '\n') (ws.flatMap (· ++ [' '])) =
-      [ws.flatMap (· ++ [' '])] := by
-    generalize ws.flatMap (· ++ [' ']) = l at hc
-    induction l with
-    | nil => rfl
-    | cons x l ih =>
-      rw [splitChars, ih fun c hc' => hc c (List.mem_cons_of_mem _ hc')]
-      simp [(hc x List.mem_cons_self).1]
-  have htw : (ws.flatMap (· ++ [' '])).takeWhile (· != '%') = ws.flatMap (· ++ [' ']) := by
-    simpa using List.takeWhile_append_of_pos (l₂ := []) (p := (· != '%'))
-      fun c hc' => by simpa using (hc c hc').2
-  rw [tokens_eq_spec, lineTokens, String.toList_ofList, hsplit, List.flatMap_singleton, htw]
-  simpa [lexLine, flushToken] using lexLine_words [] hw
+  rw [tokens_ofList (fun _ hc => ne_newline_pct_of_flatMap_space hw hc)]
+  simpa [lexLine_nil, flushToken_def] using lexLine_words [] hw
 
 /-- **The tokens of the lines of a printed text**, with an empty last line. -/
 private theorem lines_render {L : List (List (List Char))} (hL : ∀ l ∈ L, ∀ w ∈ l, IsWord w) :
@@ -331,7 +337,9 @@ private theorem startsWithChar_ofList (c d : Char) (ds : List Char) :
 private theorem ofList_ne {d : Char} {ds : List Char} {s : String} (h : s.toList.head? ≠ some d) :
     String.ofList (d :: ds) ≠ s := by
   rintro rfl
-  exact h (by rw [String.toList_ofList]; rfl)
+  exact h (by
+    rw [String.toList_ofList]
+    rfl)
 
 private theorem dropChar?_toDecimal {c : Char} (hc : c.isDigit = false) (n : ℕ) :
     dropChar? c (String.ofList (Nat.toDecimal n)) = none := by
@@ -393,7 +401,10 @@ private theorem nameChar_ok {c : Char}
     · exfalso
       simp only [Char.isWhitespace, Bool.or_eq_true, decide_eq_true_eq] at hw
       rcases hw with ((rfl | rfl) | rfl) | rfl <;> revert h <;> decide
-  all_goals rintro rfl; revert h; decide
+  all_goals
+    rintro rfl
+    revert h
+    decide
 
 /-- An OPB name has at least two characters, none of them whitespace, `;`, `%`, `:` or `~`. -/
 private theorem name_word {w : List Char} (h : isOPBName (String.ofList w) = true) :
@@ -457,7 +468,9 @@ private theorem isWord_litChars {N : Names} {v : ℕ} (h : isOPBName (N.name v) 
     IsWord (litChars N (v, b)) := by
   cases b
   · obtain ⟨c, d, cs, hw, -⟩ := name_word h
-    exact isWord_cons (isWord_name h) (by rw [hw]; simp) (by decide)
+    exact isWord_cons (isWord_name h) (by
+      rw [hw]
+      simp) (by decide)
   · exact isWord_name h
 
 /-- A word starting with a digit or `-` is none of the keywords the parser compares it with. -/
@@ -519,7 +532,8 @@ private theorem terms_terms (M N : Names) (π : ℕ → ℕ) (ts : List (ℕ × 
     obtain ⟨d, ds, hdd, hd⟩ := Nat.exists_toDecimal_eq_cons a
     rw [terms_step _ ⟨d, ds, hdd, .inr hd⟩ (int?_toDecimal a)
       (opbLit?_litChars hv b) (litChars_ne hv.2 b), ih fun t ht => h t (List.mem_cons_of_mem _ ht)]
-    cases b <;> rfl
+    cases b <;> simp only [Instance.renameTerm_mk]
+    all_goals rfl
 
 /-- The parser reads the weights of an objective, renamed. -/
 private theorem terms_weights (M N : Names) (π : ℕ → ℕ) (es : List (ℕ × ℤ))
@@ -550,7 +564,7 @@ private theorem constr_constrWords (M N : Names) (π : ℕ → ℕ) (c : PBConst
   rw [terms_stop _ _ _ _ (.inl (by decide))]
   simp only [show String.ofList ['>', '='] = ">=" by decide, int?_toDecimal,
     show String.ofList [';'] = ";" by decide]
-  simp [rereadConstr, Instance.renameConstr]
+  simp [rereadConstr, Instance.renameConstr_def]
 
 private theorem objective_objWords (M N : Names) (π : ℕ → ℕ) (f : Objective)
     (h : ∀ e ∈ f.lin, Reads M N π e.1) :
@@ -562,20 +576,22 @@ private theorem objective_objWords (M N : Names) (π : ℕ → ℕ) (f : Objecti
   · simp only [hc, ↓reduceIte, List.map_nil, List.nil_append, List.map_cons]
     rw [terms_weights M N π _ h, show String.ofList [';'] = ";" by decide,
       terms_stop _ _ _ _ (.inr rfl)]
-    simp [rereadObj, Instance.renameObj, hc]
+    simp [rereadObj, Instance.renameObj_def, hc]
   · obtain ⟨d, ds, hd, hd'⟩ := Int.exists_toDecimal_eq_cons f.const
     have hk : ∀ s ∈ [">=", "<=", "=", ";", ":", "min:", "preserved:"],
         String.ofList (Int.toDecimal f.const) ≠ s := fun s hs => hd ▸ ne_keyword hd' hs
     simp only [hc, ↓reduceIte, List.map_cons, List.map_nil, List.cons_append, List.nil_append]
     rw [terms_weights M N π _ h, terms, show String.ofList [';'] = ";" by decide]
     simp [hk ">=" (by simp), hk "<=" (by simp), hk "=" (by simp), hk ";" (by simp),
-      hk ":" (by simp), int?_intToDecimal, rereadObj, Instance.renameObj]
+      hk ":" (by simp), int?_intToDecimal, rereadObj, Instance.renameObj_def]
 
 private theorem presVars_presWords (M N : Names) (π : ℕ → ℕ) (P : List ℕ)
     (h : ∀ v ∈ P, Reads M N π v) :
     presVars M ((P.map N.nameChars ++ [[';']]).map String.ofList) = some (P.map π) := by
   induction P with
-  | nil => simp only [List.map_nil, List.nil_append, List.map_cons]; rfl
+  | nil =>
+    simp only [List.map_nil, List.nil_append, List.map_cons]
+    rfl
   | cons v P ih =>
     rw [List.map_cons, List.cons_append, List.map_cons, presVars,
       show String.ofList (N.nameChars v) = N.name v from rfl,
@@ -628,16 +644,21 @@ private theorem opbLines_constrs (M N : Names) (π : ℕ → ℕ) (cs : List PBC
 /-! #### Instances -/
 
 private theorem mem_varList_constr {I : Instance} {c : PBConstr} (hc : c ∈ I.constraints)
-    {t : ℕ × Literal ℕ} (ht : t ∈ c.terms) : termVar t ∈ I.varList :=
-  Instance.vars_subset_allVars I (.inl ⟨c, hc, t, ht, rfl⟩)
+    {t : ℕ × Literal ℕ} (ht : t ∈ c.terms) : termVar t ∈ I.varList := by
+  have h : termVar t ∈ I.allVars :=
+    Instance.vars_subset_allVars I (I.vars_def.symm ▸ .inl ⟨c, hc, t, ht, rfl⟩)
+  rwa [Instance.allVars_def] at h
 
 private theorem mem_varList_obj {I : Instance} {f : Objective} (hf : I.objective = some f)
-    {e : ℕ × ℤ} (he : e ∈ f.lin) : e.1 ∈ I.varList :=
-  Instance.vars_subset_allVars I (.inr ⟨f, hf, e, he, rfl⟩)
+    {e : ℕ × ℤ} (he : e ∈ f.lin) : e.1 ∈ I.varList := by
+  have h : e.1 ∈ I.allVars :=
+    Instance.vars_subset_allVars I (I.vars_def.symm ▸ .inr ⟨f, hf, e, he, rfl⟩)
+  rwa [Instance.allVars_def] at h
 
 private theorem mem_varList_pres {I : Instance} {P : List ℕ} (hP : I.preserved = some P)
-    {v : ℕ} (hv : v ∈ P) : v ∈ I.varList :=
-  Instance.mem_allVars_of_preserved hP hv
+    {v : ℕ} (hv : v ∈ P) : v ∈ I.varList := by
+  have h := Instance.mem_allVars_of_preserved hP hv
+  rwa [Instance.allVars_def] at h
 
 private theorem isWord_lines (I : Instance) (N : Names)
     (hN : ∀ v ∈ I.varList, isOPBName (N.name v) = true) :
@@ -755,7 +776,7 @@ private theorem parseOPBWith_printOPB {M N : Names} {π : ℕ → ℕ} {I : Inst
   cases obj <;> cases pres <;>
     simp only [Option.map_none, Option.map_some, Option.toList_none, Option.toList_some,
       List.nil_append, List.cons_append] at hobj hpres ⊢ <;>
-    (try split) <;> simp_all [reread, Instance.rename]
+    (try split) <;> simp_all [reread, Instance.rename_def]
 
 /-! #### The normal form and the semantics -/
 
@@ -877,13 +898,21 @@ private theorem dimacsClauses_lit {V : ℕ} {l : Literal ℕ} (hl : l.1 < V) (ts
     (cur : List ℤ) :
     dimacsClauses V (String.ofList (Dimacs.litChars l) :: ts) cur =
       dimacsClauses V ts (l.toDIMACS :: cur) := by
-  have hne : l.toDIMACS ≠ 0 := by unfold Literal.toDIMACS; split <;> omega
-  have habs : l.toDIMACS.natAbs ≤ V := by rw [Literal.natAbs_toDIMACS]; omega
+  have hne : l.toDIMACS ≠ 0 := by
+    unfold Literal.toDIMACS
+    split <;> omega
+  have habs : l.toDIMACS.natAbs ≤ V := by
+    rw [Literal.natAbs_toDIMACS]
+    omega
   rw [dimacsClauses, Dimacs.litChars, int?_intToDecimal]
   split
-  · rename_i h; simp at h
-  · rename_i h; exact absurd (Option.some.inj h) hne
-  · rename_i i h; cases Option.some.inj h; simp only [habs, ↓reduceIte]
+  · rename_i h
+    simp at h
+  · rename_i h
+    exact absurd (Option.some.inj h) hne
+  · rename_i i h
+    cases Option.some.inj h
+    simp only [habs, ↓reduceIte]
 
 private theorem dimacsClauses_clause {V : ℕ} {cl : Clause ℕ} (hcl : ∀ l ∈ cl, l.1 < V)
     (ts : List String) (cur : List ℤ) :
@@ -905,38 +934,90 @@ private theorem ofDIMACS_map_toDIMACS (cl : Clause ℕ) :
     Clause.ofDIMACS (cl.map Literal.toDIMACS) = cl := by
   simpa [Clause.toDIMACS] using Clause.ofDIMACS_toDIMACS cl
 
-/-- The tokens of a line without newlines and `%` are those of `lexLine`. -/
-private theorem tokens_ofList {cs : List Char} (h : ∀ c ∈ cs, c ≠ '\n' ∧ c ≠ '%') :
-    tokens (String.ofList cs) = lexLine cs [] := by
-  have hsplit : splitChars (· == '\n') cs = [cs] := by
-    induction cs with
-    | nil => rfl
-    | cons x l ih =>
-      rw [splitChars, ih fun c hc' => h c (List.mem_cons_of_mem _ hc')]
-      simp [(h x List.mem_cons_self).1]
-  have htw : cs.takeWhile (· != '%') = cs := by
-    simpa using List.takeWhile_append_of_pos (l₂ := []) (p := (· != '%'))
-      fun c hc' => by simpa using (h c hc').2
-  rw [tokens_eq_spec, lineTokens, String.toList_ofList, hsplit, List.flatMap_singleton, htw]
-
 /-- Lexing words followed by spaces and a last word. -/
 private theorem lexLine_last {ws : List (List Char)} {w : List Char} (hws : ∀ u ∈ ws, IsWord u)
     (hw : w ≠ []) (hw' : ∀ c ∈ w, c.isWhitespace = false ∧ c ≠ ';') :
     lexLine (ws.flatMap (· ++ [' ']) ++ w) [] = (ws ++ [w]).map String.ofList := by
   rw [lexLine_words _ hws, ← List.append_nil w, lexLine_append hw', List.append_nil,
-    List.append_nil, lexLine, flushToken]
+    List.append_nil, lexLine_nil, flushToken_def]
   simp [hw]
 
-private theorem ne_of_isWord {w : List Char} (hw : IsWord w) {c : Char} (hc : c ∈ w) :
-    c ≠ '\n' ∧ c ≠ '%' := ne_of_mem_isWord hw hc
-
-private theorem isWord_dimacsLit (l : Literal ℕ) : IsWord (Dimacs.litChars l) := by
-  exact isWord_intToDecimal _
+private theorem isWord_dimacsLit (l : Literal ℕ) : IsWord (Dimacs.litChars l) :=
+  isWord_intToDecimal _
 
 private theorem plain_toDecimal (n : ℕ) :
     ∀ c ∈ Nat.toDecimal n, c.isWhitespace = false ∧ c ≠ ';' := fun c hc => by
   have hd := Nat.isDigit_of_mem_toDecimal hc
   exact ⟨Dimacs.isWhitespace_eq_false_of_isDigit hd, Dimacs.ne_of_isDigit hd (by decide)⟩
+
+/-- The characters of a printed DIMACS clause before its trailing newline. -/
+private def clauseBody (cl : Clause ℕ) : List Char :=
+  (cl.map Dimacs.litChars).flatMap (· ++ [' ']) ++ ['0']
+
+private theorem ne_newline_pct_clauseBody (cl : Clause ℕ) {c : Char} (hc : c ∈ clauseBody cl) :
+    c ≠ '\n' ∧ c ≠ '%' := by
+  rcases List.mem_append.1 hc with hc | hc
+  · exact ne_newline_pct_of_flatMap_space (fun u hu => by
+      obtain ⟨l, -, rfl⟩ := List.mem_map.1 hu
+      exact isWord_dimacsLit l) hc
+  · rw [List.mem_singleton.1 hc]
+    decide
+
+private theorem splitChars_clauseChars (ψ : CNF ℕ) :
+    splitChars (· == '\n') (ψ.flatMap Dimacs.clauseChars) = ψ.map clauseBody ++ [[]] := by
+  induction ψ with
+  | nil => rfl
+  | cons cl ψ ih =>
+    have hcl : Dimacs.clauseChars cl = clauseBody cl ++ ['\n'] := by
+      simp [Dimacs.clauseChars, clauseBody, List.flatMap_map]
+    rw [List.flatMap_cons, hcl, List.append_assoc, List.singleton_append,
+      splitChars_append _ (fun c hc => by simpa using (ne_newline_pct_clauseBody cl hc).1)
+        (by decide), ih]
+    rfl
+
+private theorem tokens_clauseBody (cl : Clause ℕ) :
+    tokens (String.ofList (clauseBody cl)) =
+      (cl.map Dimacs.litChars).map String.ofList ++ ["0"] := by
+  rw [tokens_ofList (fun _ hc => ne_newline_pct_clauseBody cl hc), clauseBody,
+    lexLine_last (fun u hu => by
+      obtain ⟨l, -, rfl⟩ := List.mem_map.1 hu
+      exact isWord_dimacsLit l) (by simp)
+      (by
+        simp only [List.mem_singleton, forall_eq]
+        decide)]
+  simp only [List.map_append, List.map_cons, List.map_nil]
+
+private theorem head?_clauseTokens_ne_c (cl : Clause ℕ) :
+    ((cl.map Dimacs.litChars).map String.ofList ++ ["0"]).head? ≠ some "c" := by
+  cases cl with
+  | nil =>
+    simp only [List.map_nil, List.nil_append, List.head?_cons]
+    decide
+  | cons l cl =>
+    simp only [List.map_cons, List.cons_append, List.head?_cons, ne_eq, Option.some.injEq]
+    rw [Dimacs.litChars]
+    obtain ⟨d, ds, h, hd⟩ := Int.exists_toDecimal_eq_cons l.toDIMACS
+    rw [h]
+    apply ofList_ne
+    rcases hd with rfl | hd
+    · decide
+    · exact fun h' => absurd (Option.some.inj h' ▸ hd) (by decide)
+
+private theorem dimacsClauses_flatten_map {V : ℕ} (ψ : CNF ℕ) (hψ : ∀ v ∈ CNF.vars ψ, v < V) :
+    dimacsClauses V
+        (ψ.map fun cl => (cl.map Dimacs.litChars).map String.ofList ++ ["0"]).flatten [] =
+      some ψ := by
+  induction ψ with
+  | nil => rfl
+  | cons cl ψ ih =>
+    have hcl : ∀ l ∈ cl, l.1 < V := fun l hl =>
+      hψ l.1 (List.mem_map.2 ⟨l, List.mem_flatten.2 ⟨cl, List.mem_cons_self, hl⟩, rfl⟩)
+    have hψ' : ∀ v ∈ CNF.vars ψ, v < V := fun v hv => hψ v (by
+      simp only [CNF.vars, List.flatten_cons, List.map_append, List.mem_append] at hv ⊢
+      exact .inr hv)
+    rw [List.map_cons, List.flatten_cons, List.append_assoc, List.singleton_append,
+      dimacsClauses_clause hcl, ih hψ']
+    simp [ofDIMACS_map_toDIMACS]
 
 /-- **The DIMACS parser of the text front end reads back a printed formula**, for every formula:
 the text `φ.toDIMACS` parses to `φ`. -/
@@ -949,93 +1030,36 @@ theorem parseDIMACS_toDIMACS (φ : CNF ℕ) : parseDIMACS φ.toDIMACS = some φ 
   have hH : Dimacs.headerChars V φ.length =
       (hdr.flatMap (· ++ [' ']) ++ Nat.toDecimal φ.length) ++ '\n' :: [] := by
     simp [Dimacs.headerChars, hdr]
-  have hHc : ∀ c ∈ hdr.flatMap (· ++ [' ']) ++ Nat.toDecimal φ.length, c ≠ '\n' ∧ c ≠ '%' := by
-    intro c hc
-    rcases List.mem_append.1 hc with hc | hc
-    · obtain ⟨w, hw, hc⟩ := List.mem_flatMap.1 hc
-      rcases List.mem_append.1 hc with hc | hc
-      · exact ne_of_isWord (hhdr w hw) hc
-      · rw [List.mem_singleton.1 hc]; decide
-    · exact ne_of_isWord (isWord_toDecimal _) hc
-  -- The clause lines.
-  set body := fun cl : Clause ℕ => (cl.map Dimacs.litChars).flatMap (· ++ [' ']) ++ ['0']
-  have hbody : ∀ cl, ∀ c ∈ body cl, c ≠ '\n' ∧ c ≠ '%' := by
-    intro cl c hc
-    rcases List.mem_append.1 hc with hc | hc
-    · obtain ⟨w, hw, hc⟩ := List.mem_flatMap.1 hc
-      obtain ⟨l, -, rfl⟩ := List.mem_map.1 hw
-      rcases List.mem_append.1 hc with hc | hc
-      · exact ne_of_isWord (isWord_dimacsLit l) hc
-      · rw [List.mem_singleton.1 hc]; decide
-    · rw [List.mem_singleton.1 hc]; decide
-  have hclause : ∀ cl : Clause ℕ, Dimacs.clauseChars cl = body cl ++ ['\n'] := fun cl => by
-    simp [Dimacs.clauseChars, body, List.flatMap_map]
-  have hsplit (ψ : CNF ℕ) : splitChars (· == '\n') (ψ.flatMap Dimacs.clauseChars) =
-      ψ.map body ++ [[]] := by
-    induction ψ with
-    | nil => rfl
-    | cons cl ψ ih =>
-      rw [List.flatMap_cons, hclause, List.append_assoc, List.singleton_append,
-        splitChars_append _ (fun c hc => by simpa using (hbody cl c hc).1) (by decide), ih]
-      rfl
-  have htok : ∀ cl : Clause ℕ, tokens (String.ofList (body cl)) =
-      ((cl.map Dimacs.litChars).map String.ofList ++ ["0"]) := fun cl => by
-    rw [tokens_ofList (hbody cl), lexLine_last (fun u hu => by
-      obtain ⟨l, -, rfl⟩ := List.mem_map.1 hu; exact isWord_dimacsLit l) (by simp)
-      (by simp only [List.mem_singleton, forall_eq]; decide)]
-    simp only [List.map_append, List.map_cons, List.map_nil]
-  have hhead : ∀ cl : Clause ℕ, ((cl.map Dimacs.litChars).map String.ofList ++ ["0"]).head? ≠
-      some "c" := fun cl => by
-    cases cl with
-    | nil => simp only [List.map_nil, List.nil_append, List.head?_cons]; decide
-    | cons l cl =>
-      simp only [List.map_cons, List.cons_append, List.head?_cons, ne_eq, Option.some.injEq]
-      rw [Dimacs.litChars]
-      obtain ⟨d, ds, h, hd⟩ := Int.exists_toDecimal_eq_cons l.toDIMACS
-      rw [h]
-      apply ofList_ne
-      rcases hd with rfl | hd
-      · decide
-      · exact fun h' => absurd (Option.some.inj h' ▸ hd) (by decide)
-  -- The clauses read.
-  have hcls (ψ : CNF ℕ) (hψ : ∀ v ∈ CNF.vars ψ, v < V) :
-      dimacsClauses V (ψ.map fun cl => (cl.map Dimacs.litChars).map String.ofList ++ ["0"]).flatten
-        [] = some ψ := by
-    induction ψ with
-    | nil => rfl
-    | cons cl ψ ih =>
-      have hcl : ∀ l ∈ cl, l.1 < V := fun l hl =>
-        hψ l.1 (List.mem_map.2 ⟨l, List.mem_flatten.2 ⟨cl, List.mem_cons_self, hl⟩, rfl⟩)
-      have hψ' : ∀ v ∈ CNF.vars ψ, v < V := fun v hv => hψ v (by
-        simp only [CNF.vars, List.flatten_cons, List.map_append, List.mem_append] at hv ⊢
-        exact .inr hv)
-      rw [List.map_cons, List.flatten_cons, List.append_assoc, List.singleton_append,
-        dimacsClauses_clause hcl, ih hψ']
-      simp [ofDIMACS_map_toDIMACS]
+  have hHc : ∀ c ∈ hdr.flatMap (· ++ [' ']) ++ Nat.toDecimal φ.length, c ≠ '\n' ∧ c ≠ '%' :=
+    fun c hc => (List.mem_append.1 hc).elim
+      (ne_newline_pct_of_flatMap_space hhdr) (ne_of_mem_isWord (isWord_toDecimal _))
   unfold parseDIMACS
   rw [CNF.toDIMACS, lines_eq_spec, String.toList_ofList, hH, List.append_assoc,
     List.singleton_append,
-    splitChars_append _ (fun c hc => by simpa using (hHc c hc).1) (by decide), hsplit]
-  simp only [List.map_cons, List.map_append, List.map_map, Function.comp_def, htok, List.map_nil]
+    splitChars_append _ (fun c hc => by simpa using (hHc c hc).1) (by decide),
+    splitChars_clauseChars]
+  simp only [List.map_cons, List.map_append, List.map_map, Function.comp_def, tokens_clauseBody,
+    List.map_nil]
   rw [tokens_ofList hHc, lexLine_last hhdr (Nat.toDecimal_ne_nil _) (plain_toDecimal _)]
   have hp : String.ofList ['p'] = "p" := by decide
   have hcnf : String.ofList ['c', 'n', 'f'] = "cnf" := by decide
   simp only [hdr, List.cons_append, List.nil_append, List.map_cons, List.map_nil, hp, hcnf,
     List.filter_cons, List.head?_cons]
-  have hfilt : ∀ ψ : CNF ℕ, List.filter (fun l => l.head? != some "c")
-      (ψ.map fun x => x.map (fun x => String.ofList (Dimacs.litChars x)) ++ ["0"]) =
-      ψ.map fun x => x.map (fun x => String.ofList (Dimacs.litChars x)) ++ ["0"] := fun ψ =>
+  have hfilt : List.filter (fun l => l.head? != some "c")
+      (φ.map fun x => x.map (fun x => String.ofList (Dimacs.litChars x)) ++ ["0"]) =
+      φ.map fun x => x.map (fun x => String.ofList (Dimacs.litChars x)) ++ ["0"] :=
     List.filter_eq_self.2 fun l hl => by
       obtain ⟨cl, -, rfl⟩ := List.mem_map.1 hl
-      simpa [List.map_map, Function.comp_def] using hhead cl
-  have hcls' : dimacsClauses V
+      simpa [List.map_map, Function.comp_def] using head?_clauseTokens_ne_c cl
+  have hcls : dimacsClauses V
       ((φ.map fun x => x.map (fun x => String.ofList (Dimacs.litChars x)) ++ ["0"]).flatten)
       [] = some φ := by
-    simpa [List.map_map, Function.comp_def] using hcls φ fun v hv => CNF.lt_dimacsVars hv
+    simpa [List.map_map, Function.comp_def] using
+      dimacsClauses_flatten_map φ fun v hv => CNF.lt_dimacsVars hv
   have htok0 : tokens (String.ofList []) = [] := rfl
   have hc1 : (some "p" != some "c") = true := by decide
   have hc2 : ((none : Option String) != some "c") = true := by decide
-  simp [htok0, hc1, hc2, hfilt, nat?_toDecimal, hcls']
+  simp [htok0, hc1, hc2, hfilt, nat?_toDecimal, hcls]
 
 /-! #### The round trips and the soundness theorems end to end -/
 
@@ -1060,9 +1084,8 @@ instance (N : Names) (I : Instance) : Decidable (N.Covers I) :=
 theorem stdNames_covers (I : Instance) : (stdNames I).Covers I :=
   have hlt : ∀ v ∈ I.varList, v < (stdNames I).next := fun _ hv => by
     simp only [Names.next, stdNames, List.length_nil, Nat.add_zero, opbVars]
-    exact Nat.lt_of_succ_le (by
-      simpa only [List.foldr_map, Function.comp_def] using
-        List.le_max_of_le' 0 (List.mem_map_of_mem (f := (· + 1)) hv) le_rfl)
+    rw [← List.foldr_map]
+    exact (List.foldr_map_max_le_iff (· + 1)).1 le_rfl _ hv
   ⟨⟨List.nodup_nil, fun _ h => by simp [stdNames] at h, fun _ h => by simp [stdNames] at h⟩,
     hlt, fun v hv => Names.isOPBName_name (fun _ h => by simp [stdNames] at h) (hlt v hv)⟩
 
@@ -1121,8 +1144,10 @@ theorem exists_parseOPB_printOPB {I : Instance} {N : Names} (hN : N.Covers I) :
     simp [π, hw']
   have hname : ∀ v ∈ I.varList, M.name (π v) = N.name v :=
     fun v hv => Names.name_of_var? (hvar v hv)
-  exact ⟨π, fun v hv w hw hvw => Names.name_injective hN.wf
-    ((hname v hv).symm.trans ((congrArg M.name hvw).trans (hname w hw))), hvar, hname,
+  exact ⟨π, fun v hv w hw hvw => by
+    rw [Instance.allVars_def] at hv hw
+    exact Names.name_injective hN.wf
+      ((hname v hv).symm.trans ((congrArg M.name hvw).trans (hname w hw))), hvar, hname,
     parseOPBWith_printOPB fun v hv => ⟨hvar v hv, hN.opb v hv⟩⟩
 
 /-- **The parser reads back exactly the printed instance, normalized**, when its names read
@@ -1186,7 +1211,7 @@ theorem not_satisfiable_of_checkOPB_printOPB {I : Instance} {N : Names} (hN : N.
   obtain ⟨J, hJ, hσ⟩ := not_satisfiable_of_checkOPB h
   obtain ⟨π, hπ, -, -, hp⟩ := exists_parseOPB_printOPB hN
   cases hp.symm.trans hJ
-  exact fun σ hs => absurd ((satisfiable_read hπ).2 ⟨σ, hs⟩) fun ⟨σ', h'⟩ => hσ σ' h'
+  exact fun σ hs => ((satisfiable_read hπ).2 ⟨σ, hs⟩).elim hσ
 
 /-- **Soundness of `SAT` end to end**: an accepted proof of `SAT` against the printed text of an
 instance `I`, with names that cover it, means that the constraints of `I` have a 0/1 solution. -/
@@ -1216,7 +1241,9 @@ theorem holds_of_checkOPB_printOPB_sat {I : Instance} {N : Names} (hN : N.Covers
   have hP : P.Extends (opbNames (printOPB I N)) := Names.extends_extend _ _
   intro c hc
   have hc' := (holds_renameConstr π c _).1 ((forall_holds_reread_iff _ _).1 hσ _
-    (List.mem_map_of_mem hc))
+    (by
+      rw [Instance.rename_def]
+      exact List.mem_map_of_mem hc))
   refine (holds_congr fun t ht => ?_).1 hc'
   have hv := mem_varList_constr hc ht
   have hlt := Names.lt_next_of_var? (hvar _ hv)
@@ -1243,20 +1270,26 @@ theorem bounds_of_checkOPB_printOPB {I : Instance} {N : Names} (hN : N.Covers I)
   obtain ⟨π, hπ, -, -, hp⟩ := exists_parseOPB_printOPB hN
   cases hp.symm.trans hJ
   obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.1 hf'
+  rw [Instance.rename_def] at hg
   obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.1 hg
   have hval : (reread (I.rename π)).values [] = I.values [] :=
     values_read hπ (P := []) (by simp)
   have hobj : objValue (reread (I.rename π)).objective = (rereadObj (renameObj π f)).eval :=
-    funext fun _ => by simp [objValue, reread, Instance.rename, hf]
+    funext fun _ => by simp [objValue, reread, Instance.rename_def, hf]
   refine ⟨f, hf, fun σ hσ => ?_, fun u hu => ?_⟩
   · have hx : (f.eval σ, proj [] σ) ∈ (reread (I.rename π)).values [] :=
       hval ▸ Instance.mem_values.2 ⟨σ, hσ, by simp [objValue, hf]⟩
     obtain ⟨σ', hσ', hx'⟩ := Instance.mem_values.1 hx
     obtain ⟨l, hl, hle⟩ := hlb σ' hσ'
-    exact ⟨l, hl, by rw [hobj] at hx'; rw [(Prod.mk.inj hx').1]; exact hle⟩
+    exact ⟨l, hl, by
+      rw [hobj] at hx'
+      rw [(Prod.mk.inj hx').1]
+      exact hle⟩
   · obtain ⟨σ, hσ, hle⟩ := hub u hu
     refine ⟨σ ∘ π, fun c hc => (holds_renameConstr π c σ).1 ((forall_holds_reread_iff _ σ).1 hσ _
-      (List.mem_map_of_mem hc)), ?_⟩
+      (by
+        rw [Instance.rename_def]
+        exact List.mem_map_of_mem hc)), ?_⟩
     rwa [eval_rereadObj, eval_renameObj] at hle
 
 /-- The read-back instance has the projections of `I`. -/
@@ -1277,6 +1310,7 @@ theorem le_encard_of_checkOPB_printOPB_enumPartial {I : Instance} {N : Names} (h
   obtain ⟨J, P', hJ, hP', hn⟩ := le_encard_of_checkOPB_enumPartial h
   obtain ⟨π, hπ, -, -, hp⟩ := exists_parseOPB_printOPB hN
   cases hp.symm.trans hJ
+  rw [reread, Instance.rename_def] at hP'
   obtain ⟨P, hP, rfl⟩ := Option.map_eq_some_iff.1 hP'
   exact ⟨P, hP, projections_read hπ hP ▸ hn⟩
 
@@ -1291,6 +1325,7 @@ theorem encard_eq_of_checkOPB_printOPB_enumComplete {I : Instance} {N : Names} (
   obtain ⟨J, P', hJ, hP', hn⟩ := encard_eq_of_checkOPB_enumComplete h
   obtain ⟨π, hπ, -, -, hp⟩ := exists_parseOPB_printOPB hN
   cases hp.symm.trans hJ
+  rw [reread, Instance.rename_def] at hP'
   obtain ⟨P, hP, rfl⟩ := Option.map_eq_some_iff.1 hP'
   exact ⟨P, hP, projections_read hπ hP ▸ hn⟩
 

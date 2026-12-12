@@ -226,14 +226,14 @@ structure AuxInputPRFFamily where
 
 /-- Real oracle game for an auxiliary-input PRF family `F` against oracle adversary `A`. -/
 @[expose] noncomputable def aiPrfRealGame (F : AuxInputPRFFamily)
-    (A : List Bool → WordOracleComp Unit Bool) (z : List Bool) : ProbComp Bool := do
+    (A : List Bool → FunctionOracleComp Unit Bool) (z : List Bool) : ProbComp Bool := do
   let u ← Cslib.BitString.sampleList (F.inputLen z.length)
   (A z).run fun req =>
     pure (prfOracle (fun key q => [F.eval z key q]) (F.inputLen z.length) u req.2)
 
 /-- Ideal random-function oracle game for an auxiliary-input PRF family `F`. -/
 @[expose] noncomputable def aiPrfIdealGame (F : AuxInputPRFFamily)
-    (A : List Bool → WordOracleComp Unit Bool) (z : List Bool) : ProbComp Bool := do
+    (A : List Bool → FunctionOracleComp Unit Bool) (z : List Bool) : ProbComp Bool := do
   let table ← ProbComp.uniform (BitString (F.inputLen z.length) → BitString 1)
   (A z).run fun req =>
     pure (randomFunctionOracle (F.inputLen z.length) table req.2)
@@ -248,7 +248,7 @@ Ostrovsky–Wigderson (1993) and Vadhan (2006), it uses the adversary-dependent 
 is implied by `IsIoPRF` (`IsIoPRF.exists_aiPRF`), and is plausible whenever standard uniform
 PRFs exist. -/
 @[expose] def IsAIPRF (F : AuxInputPRFFamily) : Prop :=
-  ∀ (d : ℕ) (A : List Bool → WordOracleComp Unit Bool),
+  ∀ (d : ℕ) (A : List Bool → FunctionOracleComp Unit Bool),
     IsOraclePPTOn encBits encBool A →
     ∀ N : ℕ, ∃ z : List Bool, N ≤ z.length ∧
       (Game.advantage (ProbComp.eval (aiPrfRealGame F A z))

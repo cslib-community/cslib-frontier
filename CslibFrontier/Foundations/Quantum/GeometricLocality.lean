@@ -846,7 +846,7 @@ private lemma pred_toricBox_of_local_expansion_zero {L r ρ n d : ℕ}
     (hcap : ∀ x : Fin 0 → Fin L, (Finset.univ.filter fun q => pos q = x).card ≤ ρ)
     {P : Finset (Fin n) → Prop} (hEmpty : P ∅)
     (hExpand : ∀ M S : Finset (Fin n), P M →
-      (S ∪ ((gens.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp \ M)).card < d →
+      ((S ∪ (gens.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp) \ M).card < d →
       P (M ∪ S))
     (o : Fin 0 → Fin L) (ℓ : ℕ)
     (hsize : ρ * (2 * 0 * r + 1) * (ℓ + 2 * r) ^ (0 - 1) < d) :
@@ -860,14 +860,14 @@ private lemma pred_toricBox_of_local_expansion_zero {L r ρ n d : ℕ}
           simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_fin, pow_zero, mul_one]
       _ < d := by
           simpa only [Nat.mul_zero, zero_mul, zero_add, mul_one, Nat.zero_sub, pow_zero] using hsize
-  have hbd : (S ∪ ((gens.filter fun g => ¬ Disjoint (pauliSupp g) ∅).biUnion pauliSupp \
-      ∅)).card < d := by
+  have hbd : ((S ∪ (gens.filter fun g => ¬ Disjoint (pauliSupp g) ∅).biUnion pauliSupp) \
+      ∅).card < d := by
     simpa only [Finset.disjoint_empty_right, not_true_eq_false, Finset.filter_false,
-      Finset.biUnion_empty, Finset.empty_sdiff, Finset.union_empty] using hScard
+      Finset.biUnion_empty, Finset.union_empty, Finset.sdiff_empty] using hScard
   simpa only [Finset.empty_union] using hExpand ∅ S hEmpty hbd
 
 /-- Generic slice-by-slice hypercube expansion on `(ℤ/Lℤ)^D`: any region predicate `P` holding on
-`∅` and preserved under adding `S` whenever `S ∪ extBoundary(gens, M)` has cardinality `< d`
+`∅` and preserved under adding `S` whenever `(S \ M) ∪ extBoundary(gens, M)` has cardinality `< d`
 holds on the qubits inside every shifted hypercube `toricBox o ℓ` satisfying
 `ρ * (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) < d`. -/
 theorem pred_toricBox_of_local_expansion {D L r ρ n d : ℕ}
@@ -876,7 +876,7 @@ theorem pred_toricBox_of_local_expansion {D L r ρ n d : ℕ}
     (hloc : ∀ g ∈ gens, ∀ u ∈ pauliSupp g, ∀ v ∈ pauliSupp g, toricLinfDist (pos u) (pos v) ≤ r)
     {P : Finset (Fin n) → Prop} (hEmpty : P ∅)
     (hExpand : ∀ M S : Finset (Fin n), P M →
-      (S ∪ ((gens.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp \ M)).card < d →
+      ((S ∪ (gens.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp) \ M).card < d →
       P (M ∪ S))
     (o : Fin D → Fin L) (ℓ : ℕ)
     (hsize : ρ * (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) < d) :
@@ -929,20 +929,20 @@ theorem pred_toricBox_of_local_expansion {D L r ρ n d : ℕ}
       let extBdSites : Finset (Fin D → Fin L) :=
         Finset.univ.filter fun y =>
           y ∉ sliceBox t ∧ ∃ x ∈ sliceBox t, toricLinfDist x y ≤ r
-      have hsub_q : qIn St ∪ (Gin.biUnion pauliSupp \ M) ⊆ qIn (St ∪ extBdSites) := by
+      have hsub_q : (qIn St ∪ Gin.biUnion pauliSupp) \ M ⊆ qIn (St ∪ extBdSites) := by
         intro q hq
         simp only [qIn, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union]
-        rcases Finset.mem_union.mp hq with hSt | hbd
+        rcases Finset.mem_sdiff.mp hq with ⟨hunion, hnotM⟩
+        rcases Finset.mem_union.mp hunion with hSt | hgin
         · exact Or.inl (Finset.mem_filter.mp hSt).2
         · right
-          rcases Finset.mem_sdiff.mp hbd with ⟨hgin, hnotM⟩
           rcases Finset.mem_biUnion.mp hgin with ⟨g, hg, hqg⟩
           rcases Finset.mem_filter.mp hg with ⟨hgG, hndisj⟩
           rcases Finset.not_disjoint_iff.mp hndisj with ⟨u, hug, huM⟩
           exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
             fun hposM => hnotM (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hposM⟩),
             pos' u, (Finset.mem_filter.mp huM).2, hloc' g hgG u hug q hqg⟩
-      calc (qIn St ∪ (Gin.biUnion pauliSupp \ M)).card
+      calc ((qIn St ∪ Gin.biUnion pauliSupp) \ M).card
           ≤ (qIn (St ∪ extBdSites)).card := Finset.card_le_card hsub_q
         _ ≤ ρ * (St ∪ extBdSites).card := card_filter_pos_mem_le pos' hcap' _
         _ ≤ ρ * ((2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1)) :=
@@ -990,9 +990,11 @@ theorem isCorrectable_toricBox {D L r ρ n d : ℕ}
 @[expose] def bptConst (D r ρ : ℕ) : ℕ :=
   (ρ * (2 * D * r + 1)) ^ 2 * (192 * D * (D - 1) * (r + 1) ^ 2) ^ (D - 1)
 
-private def toricCellStart (P u : ℕ) : ℕ := u * P
+/-- Start coordinate of 1D cell `u` in a `P`-scale torus partition. -/
+@[expose] def toricCellStart (P u : ℕ) : ℕ := u * P
 
-private def toricCellEnd (L P m u : ℕ) : ℕ :=
+/-- Exclusive end coordinate of 1D cell `u` in an `m`-cell `P`-scale partition of `Fin L`. -/
+@[expose] def toricCellEnd (L P m u : ℕ) : ℕ :=
   if u + 1 < m then (u + 1) * P else L
 
 private lemma toricCell_bounds {L P m u : ℕ} (hm : m = L / P) (hPL : P ≤ L) (hPpos : 1 ≤ P)
@@ -1121,17 +1123,38 @@ theorem real_tradeoff_of_nat_pow {k d M C n m e : ℕ} (hm : 0 < m)
   rwa [hL, hR] at hrpow
 
 /-- 1D wall of width `w` at the right edge of cell `u` in an `m`-cell `P`-scale torus partition. -/
-def toricWall1D (L P m w : ℕ) (u : Fin m) : Finset (Fin L) :=
+@[expose] def toricWall1D (L P m w : ℕ) (u : Fin m) : Finset (Fin L) :=
   Finset.univ.filter fun a =>
     toricCellEnd L P m u.val - w ≤ a.val ∧ a.val < toricCellEnd L P m u.val
 
-private def toricCore1D (L P m w : ℕ) (u : Fin m) : Finset (Fin L) :=
+/-- Membership in `toricWall1D`. -/
+@[simp]
+theorem mem_toricWall1D {L P m w : ℕ} {u : Fin m} {a : Fin L} :
+    a ∈ toricWall1D L P m w u ↔
+      toricCellEnd L P m u.val - w ≤ a.val ∧ a.val < toricCellEnd L P m u.val := by
+  simp [toricWall1D]
+
+/-- 1D core domain of width `P - w` in cell `u`. -/
+@[expose] def toricCore1D (L P m w : ℕ) (u : Fin m) : Finset (Fin L) :=
   Finset.univ.filter fun a =>
     toricCellStart P u.val ≤ a.val ∧ a.val < toricCellEnd L P m u.val - w
 
+/-- Membership in `toricCore1D`. -/
+@[simp]
+theorem mem_toricCore1D {L P m w : ℕ} {u : Fin m} {a : Fin L} :
+    a ∈ toricCore1D L P m w u ↔
+      toricCellStart P u.val ≤ a.val ∧ a.val < toricCellEnd L P m u.val - w := by
+  simp [toricCore1D]
+
 /-- `D`-dimensional core hypercube indexed by cell tuple `u : Fin D → Fin m`. -/
-def toricCellA (D L P m w : ℕ) (u : Fin D → Fin m) : Finset (Fin D → Fin L) :=
+@[expose] def toricCellA (D L P m w : ℕ) (u : Fin D → Fin m) : Finset (Fin D → Fin L) :=
   Finset.univ.filter fun x => ∀ i : Fin D, x i ∈ toricCore1D L P m w (u i)
+
+/-- Membership in `toricCellA`. -/
+@[simp]
+theorem mem_toricCellA {D L P m w : ℕ} {u : Fin D → Fin m} {x : Fin D → Fin L} :
+    x ∈ toricCellA D L P m w u ↔ ∀ i : Fin D, x i ∈ toricCore1D L P m w (u i) := by
+  simp [toricCellA]
 
 private lemma subset_toricBox_two_mul_of_cell {D L P m : ℕ} (hm : m = L / P) (hPL : P ≤ L)
     (hPpos : 1 ≤ P) (u : Fin D → Fin m) {S : Finset (Fin D → Fin L)}
