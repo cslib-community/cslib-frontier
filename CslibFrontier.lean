@@ -1616,6 +1616,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.Gadget.CertifiedRotation
 public import CslibFrontier.Foundations.Data.Finset.Density
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Fragments
 public import CslibFrontier.Computability.Circuit.Boolean.RepeatedSquaring.Encoding
+public import CslibFrontier.Probability.Uniform.CoordinateShift
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Synthesis
 public import CslibFrontier.Computability.Communication.NIH.Disjointness
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalDeterminantFeasibility
@@ -13313,6 +13314,7 @@ public import CslibFrontier.Computability.Circuit.Rational.IntegralLift
 public import CslibFrontier.Foundations.Geometry.EdgeMinimax
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.LowerBound
+public import CslibFrontier.Crypto.Protocols.MPC.BMR90
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Convexity
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut
 public import CslibFrontier.Crypto.Protocols.VOLE.World

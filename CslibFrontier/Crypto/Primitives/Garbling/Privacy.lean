@@ -17,7 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.Product
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Probability.Uniform.CoordinateShift
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -278,26 +278,6 @@ private theorem hybridView_update (C : Circuit σ n m) (I : Interpretation σ Bo
     obtain ⟨rfl, hc⟩ := Prod.mk.inj heq
     simp [activeColour] at hc
   · rfl
-
-/-- A map from a uniform input whose values are fixed off a set `U` of coordinates, and whose
-translations on `U` are realized by permutations of the input, is uniform on `U`. -/
-private theorem uniformOfFintype_map_eq_of_shift {Ω ι L : Type} [Fintype Ω] [Nonempty Ω]
-    [Fintype ι] [DecidableEq ι] [AddCommGroup L] [Fintype L]
-    (U : ι → Prop) [DecidablePred U] (z : ι → L) (f : Ω → ι → L)
-    (hout : ∀ ω i, ¬ U i → f ω i = z i)
-    (hshift : ∀ c : ι → L, ∃ e : Equiv.Perm Ω, ∀ ω i, U i → f (e ω) i = f ω i + c i) :
-    (PMF.uniformOfFintype Ω).map f =
-      (PMF.uniformOfFintype ({i // U i} → L)).map fun u i => if h : U i then u ⟨i, h⟩ else z i := by
-  let extend : ({i // U i} → L) → ι → L := fun u i => if h : U i then u ⟨i, h⟩ else z i
-  have hf : f = extend ∘ fun ω (i : {i // U i}) => f ω i := by
-    funext ω i
-    by_cases h : U i
-    · simp [extend, h]
-    · simp [extend, h, hout ω i h]
-  rw [hf, ← PMF.map_comp, Cslib.Probability.PMF.uniformOfFintype_map_of_shift]
-  intro c
-  obtain ⟨e, he⟩ := hshift (fun i => if h : U i then c ⟨i, h⟩ else 0)
-  exact ⟨e, fun ω => funext fun i => by simp [he _ _ i.property, i.property]⟩
 
 variable [Fintype K] [Nonempty K]
 
@@ -577,8 +557,10 @@ theorem eval_idealExperiment_reduction (C : Circuit σ n m) (I : Interpretation 
           · rw [hδ, ite_eq_right fun h2 => hk (hk₀u k h2)]
           · rfl
       rw [hsplit, hδsum, add_assoc]
-  rw [uniformOfFintype_map_eq_of_shift (IsHidden a (j + 1)) z Tl houtL hshiftL,
-    uniformOfFintype_map_eq_of_shift (IsHidden a (j + 1)) z Tr houtR hshiftR]
+  rw [Cslib.Probability.PMF.uniformOfFintype_map_eq_of_shift (IsHidden a (j + 1)) z
+      Tl houtL hshiftL,
+    Cslib.Probability.PMF.uniformOfFintype_map_eq_of_shift (IsHidden a (j + 1)) z
+      Tr houtR hshiftR]
 
 /-- **The per-instance hybrid bound**: a step, not the `prv.sim` theorem of
 [BellareHoangRogaway2012], since the circuit, input and distinguisher are fixed and nothing is
