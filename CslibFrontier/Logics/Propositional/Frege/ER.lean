@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.CNF
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
-import CslibFrontier.Logics.Propositional.CNF.Eval
 
 /-!
 # Zero-`Real` Tseitin Extended Resolution (`ER`)
