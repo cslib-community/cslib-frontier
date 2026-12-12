@@ -775,11 +775,12 @@ private theorem exists_eval_jacobian_minor_ne_zero_of_subset
         ∑ i ∈ B, ((f i).totalDegree - 1) := by
       rw [← Finset.sum_coe_sort B, ← eB.sum_comp]
     have hM_entry (i j : Fin r) : (M_minor i j).totalDegree ≤ (fB i).totalDegree - 1 :=
-      totalDegree_pderiv_le (fB i) (ι j)
+      Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le (fB i) (ι j)
     total_degree [hsum_B.symm, Matrix.det_apply]
     exact (Equiv.sum_comp _ fun i => (fB i).totalDegree - 1).le
   obtain ⟨c, hc_mem, hc_eval_ne⟩ :=
-    exists_eval_ne_zero_of_totalDegree_lt_card hdet_ne (hM_deg.trans_lt hS)
+    Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hdet_ne
+      (hM_deg.trans_lt hS)
   exact ⟨eB, ι, c, hc_mem, hc_eval_ne⟩
 
 private theorem aeval_comp_eq_zero_iff_of_jacobian_det_ne_zero
@@ -887,7 +888,7 @@ theorem exists_coordFreezeHom_aeval_eq_zero_iff
       ext l k
       simp only [jacobianMatrix, M_minor, Matrix.submatrix_apply, id_eq, Matrix.of_apply,
         Matrix.map_apply, Φ]
-      rw [pderiv_aeval substFn (fB l) k, Finset.sum_eq_single (ι k)]
+      rw [Cslib.ForMathlib.MvPolynomial.pderiv_aeval substFn (fB l) k, Finset.sum_eq_single (ι k)]
       · rw [hsubst_ι k, pderiv_X, Pi.single_eq_same, mul_one]
       · intro j _ hjk
         have hp0 : pderiv k (substFn j) = 0 := by
@@ -1014,10 +1015,11 @@ theorem exists_bmsVandermondeHom_aeval_eq_zero_iff
     exact mul_ne_zero hJsub_ne
       (mul_ne_zero hDX_ne (Matrix.det_vandermonde_ne_zero_iff.mpr X_injective)) hφ_Pv.symm
   obtain ⟨v, hv_mem, hv_eval_ne⟩ :=
-    exists_eval_ne_zero_of_totalDegree_lt_card hPv_ne (hPv_deg.trans_lt hSv)
+    Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hPv_ne
+      (hPv_deg.trans_lt hSv)
   let Φ_bms := bmsVandermondeHom (r := r) c v
   have hΦ_deg : ∀ i : Fin m, (Φ_bms (f i)).totalDegree ≤ (f i).totalDegree := fun i =>
-    totalDegree_aeval_le (fun _ => by total_degree) (f i)
+    Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) (f i)
   have hJ_det_ne : (jacobianMatrix fun l : Fin r => Φ_bms (fB l)).det ≠ 0 := by
     have heval0_comp : (eval (0 : Fin r → F)).comp Φ_bms.toRingHom = eval c :=
       MvPolynomial.ringHom_ext (fun _ => by simp [Φ_bms, bmsVandermondeHom])
@@ -1026,7 +1028,7 @@ theorem exists_bmsVandermondeHom_aeval_eq_zero_iff
         M_prod.map (eval v) := Matrix.ext fun i k => by
       simp only [Matrix.map_apply, jacobianMatrix, Matrix.of_apply, Φ_bms, bmsVandermondeHom,
         M_prod, V_poly, Matrix.mul_apply]
-      rw [pderiv_aeval _ (fB i) k, map_sum, map_sum]
+      rw [Cslib.ForMathlib.MvPolynomial.pderiv_aeval _ (fB i) k, map_sum, map_sum]
       refine Finset.sum_congr rfl fun j _ => ?_
       rw [map_mul, show pderiv k (C (c j) + ∑ l : Fin r, C (v j ^ (l.val + 1)) * X l) =
           C (v j ^ (k.val + 1)) by simp [pderiv_X, Pi.single_apply, Finset.sum_ite_eq'],

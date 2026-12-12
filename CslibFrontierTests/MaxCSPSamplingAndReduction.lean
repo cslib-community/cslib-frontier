@@ -114,11 +114,11 @@ def xor2Sem (_ : Unit) : List Bool → Bool
 
 example : xorCycleCSP.optimum xor2Sem = 2 := by decide
 example : (maxCSPToStruct 2 xor2Sem xorCycleCSP).clauses.length = 6 := by decide
-example : (maxCSPToStruct 2 xor2Sem xorCycleCSP).optimum = 5 := by decide
+example : optimum (maxCSPToStruct 2 xor2Sem xorCycleCSP) = 5 := by decide
 
 /-- Verifies `5 + 3 = 6 + 2` via `optimum_maxCSPToStruct_add_length`. -/
 theorem xorCycle_affine_shift :
-    (maxCSPToStruct 2 xor2Sem xorCycleCSP).optimum + xorCycleCSP.constraints.length =
+    optimum (maxCSPToStruct 2 xor2Sem xorCycleCSP) + xorCycleCSP.constraints.length =
       (maxCSPToStruct 2 xor2Sem xorCycleCSP).clauses.length + xorCycleCSP.optimum xor2Sem :=
   optimum_maxCSPToStruct_add_length xor2Sem (by decide)
 
@@ -127,10 +127,10 @@ theorem xorCycle_affine_shift :
 /-- Instance on `1` variable with `4` clauses: `x₀` three times and `¬x₀` once (`m = 4`,
 `optimum = 3` at `x₀ = true`, while `x₀ = false` has score `1`, losing `2 = 2 * (1 / 4) * 4` when a
 `2`-sample picks `[x₀, ¬x₀]`). -/
-abbrev tightLossInst : StructInstance :=
+abbrev tightLossInst : MaxSAT.Instance :=
   ⟨1, [[(0, true)], [(0, true)], [(0, true)], [(0, false)]]⟩
 
-example : tightLossInst.optimum = 3 := by decide
+example : optimum tightLossInst = 3 := by decide
 
 /-- Sample `ω = ![0, 3]` selects `x₀` and `¬x₀` (`s = 2`, `m = 4`). Rescaled score `(4 / 2) * 1 = 2`
 is within `δ * m = (1 / 4) * 4 = 1` of the true scores `3` and `1` on *both* assignments, and the
@@ -144,21 +144,21 @@ abbrev falseAssign : BitString 1 := fun _ => false
 abbrev trueAssign : BitString 1 := fun _ => true
 
 theorem tight_two_delta_m_attained :
-    (tightLossInst.optimum : ℝ) - (tightLossInst.score falseAssign : ℝ) =
+    (optimum tightLossInst : ℝ) - (score tightLossInst falseAssign : ℝ) =
       2 * (1 / 4 : ℝ) * (tightLossInst.clauses.length : ℝ) ∧
     (∀ x : BitString tightLossInst.numVars,
       |(tightLossInst.clauses.length : ℝ) / (2 : ℝ) *
-          ((tightLossInst.sample tightSample).score x : ℝ) -
-        (tightLossInst.score x : ℝ)| ≤
+          (score (tightLossInst.sample tightSample) x : ℝ) -
+        (score tightLossInst x : ℝ)| ≤
       (1 / 4 : ℝ) * (tightLossInst.clauses.length : ℝ)) ∧
     (∀ x : BitString tightLossInst.numVars,
-      (tightLossInst.sample tightSample).score x ≤
-        (tightLossInst.sample tightSample).score falseAssign) := by
-  have hopt : tightLossInst.optimum = 3 := by decide
-  have hfalse_full : tightLossInst.score falseAssign = 1 := by decide
-  have hfalse_samp : (tightLossInst.sample tightSample).score falseAssign = 1 := by decide
-  have htrue_full : tightLossInst.score trueAssign = 3 := by decide
-  have htrue_samp : (tightLossInst.sample tightSample).score trueAssign = 1 := by decide
+      score (tightLossInst.sample tightSample) x ≤
+        score (tightLossInst.sample tightSample) falseAssign) := by
+  have hopt : optimum tightLossInst = 3 := by decide
+  have hfalse_full : score tightLossInst falseAssign = 1 := by decide
+  have hfalse_samp : score (tightLossInst.sample tightSample) falseAssign = 1 := by decide
+  have htrue_full : score tightLossInst trueAssign = 3 := by decide
+  have htrue_samp : score (tightLossInst.sample tightSample) trueAssign = 1 := by decide
   have hlen : tightLossInst.clauses.length = 4 := rfl
   refine ⟨by rw [hopt, hfalse_full, hlen]; norm_num, fun x => ?_, fun x => ?_⟩
   · by_cases hx : x 0 = true
@@ -242,11 +242,11 @@ example : encMaxCSPInstance encUnit xorCycleCSP =
 /-! ### 6. Fixed-width SAT reduction, `FreeM` binary search, and native witness transfer -/
 
 /-- Unsatisfiable 4-clause 2-CNF instance (`optimum = 3`). -/
-def fourClauseInst : StructInstance where
+def fourClauseInst : MaxSAT.Instance where
   numVars := 2
   clauses := [[(0, true)], [(0, false)], [(0, true), (1, true)], [(0, false), (1, false)]]
 
-example : fourClauseInst.optimum = 3 := by decide
+example : optimum fourClauseInst = 3 := by decide
 
 theorem bruteForce_spec (φ : CNF ℕ) (_ : ∀ c ∈ φ, c.length ≤ 3) :
     BruteForce.search φ = true ↔ φ.Satisfiable :=
@@ -307,7 +307,7 @@ and a 2-bit assignment scoring `3` on `fourClauseInst` within `⌊log₂ 4⌋ + 
 theorem fourClause_optimize_witness :
     (optimizeByBinarySearch BruteForce.search fourClauseInst).optValue = 3 ∧
       (optimizeByBinarySearch BruteForce.search fourClauseInst).assignmentBits.length = 2 ∧
-      fourClauseInst.score
+      score fourClauseInst
         (BitString.ofList fourClauseInst.numVars
           (optimizeByBinarySearch BruteForce.search fourClauseInst).assignmentBits) = 3 ∧
       (optimizeByBinarySearchQ fourClauseInst).eval bruteOracle =
@@ -315,7 +315,7 @@ theorem fourClause_optimize_witness :
       (optimizeByBinarySearchQ fourClauseInst).countQueries bruteOracle ≤ 5 := by
   obtain ⟨hopt, hlen, hscore⟩ :=
     optimizeByBinarySearch_spec (k := 3) le_rfl bruteForce_spec fourClauseInst
-  have h3 : fourClauseInst.optimum = 3 := by decide
+  have h3 : optimum fourClauseInst = 3 := by decide
   have ht := countQueries_optimizeByBinarySearchQ_le bruteOracle fourClauseInst
   have h5 : Nat.log 2 fourClauseInst.clauses.length + 1 + fourClauseInst.numVars = 5 := by decide
   exact ⟨hopt.trans h3, hlen, hscore.trans h3,
@@ -328,15 +328,15 @@ theorem fourClause_sample_optimize_eta_spec :
       (optimizeByBinarySearchQ (fourClauseInst.sample ω)).countQueries bruteOracle ≤ 6) ∧
     (1 / 2 : ℝ) ≤
       ((fourClauseInst.samplePMF (by decide) 8).toOuterMeasure
-        {ω | (fourClauseInst.optimum : ℝ) -
-              (fourClauseInst.score
+        {ω | (optimum fourClauseInst : ℝ) -
+              (score fourClauseInst
                 (BitString.ofList fourClauseInst.numVars
                   (optimizeByBinarySearch BruteForce.search
                     (fourClauseInst.sample ω)).assignmentBits) : ℝ) ≤
               2 * (1 / 2 : ℝ) * (fourClauseInst.clauses.length : ℝ) ∧
           |(fourClauseInst.clauses.length : ℝ) / (8 : ℝ) *
               ((optimizeByBinarySearch BruteForce.search (fourClauseInst.sample ω)).optValue : ℝ) -
-            (fourClauseInst.optimum : ℝ)| ≤
+            (optimum fourClauseInst : ℝ)| ≤
               (1 / 2 : ℝ) * (fourClauseInst.clauses.length : ℝ)}).toReal := by
   have hs : (fourClauseInst.numVars + 1 : ℝ) * Real.log 2 + Real.log (1 / (1 / 2 : ℝ)) ≤
       2 * (8 : ℝ) * (1 / 2 : ℝ) ^ 2 := by
@@ -356,7 +356,7 @@ theorem fourClause_sample_optimize_eta_spec :
 
 /-- Exponential-time decision transfer instantiated from `KSAT_decidableInExpTime_one 3`. -/
 theorem thresholdLanguage_expTime_bruteForce :
-    DecidableInExpTime ThresholdLanguage encThresholdQuery ThresholdQuery.workSize 957 := by
+    DecidableInExpTime ThresholdLanguage encQuery MaxSAT.Query.workSize 957 := by
   simpa only [mul_one] using
     decidableInExpTime_thresholdLanguage_of_KSAT (k := 3) le_rfl zero_le_one
       (KSAT_decidableInExpTime_one 3)
@@ -366,9 +366,9 @@ verify `FixedWidthSATSolver.exists_optimum_algorithm` end-to-end in
 `2 ^ thresholdVarBudget workSize` time and polynomial space. -/
 theorem exists_bruteForce_optimum_from_solver :
     ∃ d : ℕ,
-      ComputableInO StructInstance.optimum encStructInstance encNat
-        (fun F => 2 ^ thresholdVarBudget F.workSize * ((encStructInstance F).length + 1) ^ d)
-        (fun F => ((encStructInstance F).length + 1) ^ d) := by
+      ComputableInO optimum encInstance encNat
+        (fun F => 2 ^ thresholdVarBudget (workSize F) * ((encInstance F).length + 1) ^ d)
+        (fun F => ((encInstance F).length + 1) ^ d) := by
   obtain ⟨solver, -, hrate⟩ := FixedWidthSATSolver.exists_bruteForce 3
   obtain ⟨d, hinO⟩ := solver.exists_optimum_algorithm (k := 3) le_rfl
   rw [hrate] at hinO
@@ -380,11 +380,11 @@ theorem exists_bruteForce_optimum_from_solver :
 theorem native_optimizeWith_fourClause :
     (optimizeWith BruteForce.search fourClauseInst).optValue = 3 ∧
       (optimizeWith BruteForce.search fourClauseInst).assignmentBits.length = 2 ∧
-      fourClauseInst.score
+      score fourClauseInst
         (BitString.ofList fourClauseInst.numVars
           (optimizeWith BruteForce.search fourClauseInst).assignmentBits) = 3 := by
   obtain ⟨hopt, hlen, hsc⟩ := optimizeWith_spec (k := 3) le_rfl bruteForce_spec fourClauseInst
-  have h3 : fourClauseInst.optimum = 3 := by decide
+  have h3 : optimum fourClauseInst = 3 := by decide
   exact ⟨hopt.trans h3, hlen, hsc.trans h3⟩
 
 theorem native_maxCSPOptimize_xorCycle :
@@ -400,12 +400,12 @@ theorem native_maxCSPOptimize_xorCycle :
   exact ⟨hopt.trans h2, hlen, hsc.trans h2⟩
 
 theorem polyTime_optimize_if_ThreeSAT_mem_P (hP : ThreeSAT ∈ P encCNF) :
-    ∃ solveOpt : StructInstance → StructSolution,
-      ComputableInPolyTime solveOpt encStructInstance encStructSolution ∧
-      ∀ F : StructInstance,
-        (solveOpt F).optValue = F.optimum ∧
+    ∃ solveOpt : MaxSAT.Instance → StructSolution,
+      ComputableInPolyTime solveOpt encInstance encStructSolution ∧
+      ∀ F : MaxSAT.Instance,
+        (solveOpt F).optValue = optimum F ∧
         (solveOpt F).assignmentBits.length = F.numVars ∧
-        F.score (BitString.ofList F.numVars (solveOpt F).assignmentBits) = F.optimum :=
+        score F (BitString.ofList F.numVars (solveOpt F).assignmentBits) = optimum F :=
   exists_computableInPolyTime_optimize_of_KSAT_mem_P (k := 3) le_rfl hP
 
 /-- Binary-search `Max-CSP` optimization instantiated on `xorCycleCSP` (`optimum = 2`). -/

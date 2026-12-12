@@ -87,7 +87,8 @@ private theorem mem_language_iff_exists {p : Pattern α} {w : List α} :
     have hg : ∀ v < p.length, g.getD v [] =
         if (.inr v : α ⊕ ℕ) ∈ p.canonical then f v else p.canonical.subst f := fun v hv ↦ by
       simp [g, List.getD_eq_getElem?_getD, hv]
-    refine ⟨g, List.mem_sections_replicate.mpr ⟨by simp [g], fun u hu ↦ ?_⟩, fun u hu ↦ ?_, ?_⟩
+    refine ⟨g, Cslib.ForMathlib.List.mem_sections_replicate.mpr ⟨by simp [g], fun u hu ↦ ?_⟩,
+      fun u hu ↦ ?_, ?_⟩
     · obtain ⟨v, -, rfl⟩ := List.mem_map.mp hu
       split_ifs with hv
       · refine mem_infixes_of_isInfix (List.infix_of_mem_flatten ?_)
@@ -101,7 +102,7 @@ private theorem mem_language_iff_exists {p : Pattern α} {w : List α} :
     · exact subst_congr fun v hv ↦ by
         simp only [hg v (lt_length_of_mem_canonical hv), hv, ↓reduceIte]
   · rintro ⟨g, hg, hne, rfl⟩
-    obtain ⟨hl, -⟩ := List.mem_sections_replicate.mp hg
+    obtain ⟨hl, -⟩ := Cslib.ForMathlib.List.mem_sections_replicate.mp hg
     rw [← language_canonical]
     refine ⟨_, fun v hv ↦ ?_, rfl⟩
     have hvg : v < g.length := hl ▸ lt_length_of_mem_canonical hv
@@ -162,7 +163,8 @@ theorem computablePred_mem_language :
       (primrec_canonical.comp (Primrec.fst.comp Primrec.fst))).to_comp
       (Primrec.snd.comp Primrec.fst).to_comp
   refine (ComputablePred.exists_mem_list (p := fun q g ↦ MatchesWith q.1 q.2 g)
-    (hne.and heq) (Primrec.list_sections.comp (Primrec.list_replicate.comp
+    (ForMathlib.ComputablePred.and hne heq) (Cslib.ForMathlib.Primrec.list_sections.comp
+      (Cslib.ForMathlib.Primrec.list_replicate.comp
       (Primrec.list_length.comp Primrec.fst)
       (primrec_infixes.comp Primrec.snd))).to_comp).of_eq fun q ↦ ?_
   exact mem_language_iff_exists.symm

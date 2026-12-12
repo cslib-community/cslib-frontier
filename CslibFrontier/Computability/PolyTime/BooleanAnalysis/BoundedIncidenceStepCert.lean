@@ -471,10 +471,10 @@ def evalMeasPayload (wc : List ℤ × MeasStepCtx) : Option JetRows :=
 
 /-- `measurementStepBody` factors into `evalMeasPayload` followed by optional `addJet`
 accumulation. -/
-theorem measurementStepBody_eq (inp : ((ℕ × ℕ) × List ℤ) × (MeasStepCtx × JetRows)) :
+theorem measurementStepBody_eq (inp : MeasurementFold.CallbackInput (MeasStepCtx × JetRows)) :
     measurementStepBody inp =
-      let ((_, word), (ctx, acc)) := inp
-      (evalMeasPayload (word, ctx)).elim (ctx, acc)
+      let (ctx, acc) := inp.acc
+      (evalMeasPayload (inp.values, ctx)).elim (ctx, acc)
         (fun y => (ctx, addJet ctx.jetOrder ctx.precision acc y)) := by
   unfold measurementStepBody evalMeasPayload; dsimp only; split_ifs <;> rfl
 
