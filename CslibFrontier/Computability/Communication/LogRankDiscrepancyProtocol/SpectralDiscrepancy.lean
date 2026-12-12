@@ -587,13 +587,6 @@ theorem one_le_eight_mul_sqrt_rank_add_one_mul_discrepancy
     mul_le_mul hK (Real.sqrt_le_sqrt hr) (Real.sqrt_nonneg _) (by norm_num)
   exact h.trans (mul_le_mul_of_nonneg_right hstep discrepancy_nonneg)
 
-/-- Choosing the majority sign bit `decide (x < 0)` turns `x` into `|x|`. -/
-private theorem signVal_decide_lt_zero_mul (x : ℝ) :
-    signVal (decide (x < 0)) * x = |x| := by
-  by_cases h : x < 0
-  · simp [h, signVal, abs_of_neg h]
-  · simp [h, signVal, abs_of_nonneg (not_lt.mp h)]
-
 /-- **`c`-heavy biased rectangle from uniform discrepancy**: if the uniform discrepancy of `f`
 is at least `c`, there is a rectangle `A × B` and color `b` with area at least `c * |X| * |Y|`
 and signed `b`-advantage at least `c * |X| * |Y|`. -/
@@ -643,7 +636,9 @@ theorem exists_heavy_biased_rectangle_of_discrepancy
       refine Finset.sum_congr rfl fun q _ => ?_
       cases f q.1 q.2 <;> cases b <;> norm_num [signVal]
     rw [← hsplit, ← Finset.mul_sum, ← hprod]
-    exact signVal_decide_lt_zero_mul Ssum
+    by_cases hneg : Ssum < 0
+    · simp [b, hneg, signVal, abs_of_neg hneg]
+    · simp [b, hneg, signVal, abs_of_nonneg (not_lt.mp hneg)]
   refine ⟨A, B, b, hS_ge.trans harea, ?_⟩
   rw [hdiff]
   exact hS_ge
@@ -725,7 +720,11 @@ theorem PublicCoin.ecomplexityFun_weak_advantage_le_two_of_rank
       refine Finset.sum_congr rfl fun y _ => ?_
       rw [hrun x y]
       split_ifs <;> ring
-    rw [hsplit, signVal_decide_lt_zero_mul S_in, signVal_decide_lt_zero_mul S_out, hAB]
+    have hsign_abs : ∀ z : ℝ, signVal (decide (z < 0)) * z = |z| := fun z => by
+      by_cases hz : z < 0
+      · simp [hz, signVal, abs_of_neg hz]
+      · simp [hz, signVal, abs_of_nonneg (not_lt.mp hz)]
+    rw [hsplit, hsign_abs S_in, hsign_abs S_out, hAB]
     linarith [abs_nonneg S_out]
   -- Translate correlation into distributional error via the universal discrepancy lower bound.
   have hdisc_lb : (8 * √(((communicationMatrix ℝ f).rank + 1 : ℕ) : ℝ))⁻¹ ≤ discrepancy ν f := by

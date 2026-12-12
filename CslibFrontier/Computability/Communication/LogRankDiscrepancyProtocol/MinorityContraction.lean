@@ -107,35 +107,6 @@ contracts by at least `(c - 1) / c` (expressed division-free in `ℕ`). -/
         #A * #B * 2 ^ ψ (communicationMatrix K fun (x : S) (y : T) => f x.val y.val).rank ∧
       c * minorityCount f A B * (#S * #T) ≤ (c - 1) * minorityCount f S T * (#A * #B)
 
-/-- Elementary pure-`ℕ` Bernoulli bound: `(k + n) * k ^ n ≤ (k + 1) ^ n * k`. -/
-private theorem add_mul_pow_le_succ_pow_mul (k : ℕ) :
-    ∀ n : ℕ, (k + n) * k ^ n ≤ (k + 1) ^ n * k
-  | 0 => by simp
-  | n + 1 => by
-    have ih := add_mul_pow_le_succ_pow_mul k n
-    have hstep : (k + (n + 1)) * k ≤ (k + 1) * (k + n) := by nlinarith
-    calc
-      (k + (n + 1)) * k ^ (n + 1)
-          = ((k + (n + 1)) * k) * k ^ n := by
-              rw [pow_succ']
-              ring
-      _ ≤ ((k + 1) * (k + n)) * k ^ n := Nat.mul_le_mul_right _ hstep
-      _ = (k + 1) * ((k + n) * k ^ n) := by ring
-      _ ≤ (k + 1) * ((k + 1) ^ n * k) := Nat.mul_le_mul_left _ ih
-      _ = (k + 1) ^ (n + 1) * k := by
-            rw [pow_succ']
-            ring
-
-/-- For every `k ≥ 1`, `2 * k ^ k ≤ (k + 1) ^ k`. -/
-private theorem two_mul_pow_le_succ_pow {k : ℕ} (hk : 1 ≤ k) :
-    2 * k ^ k ≤ (k + 1) ^ k := by
-  have h := add_mul_pow_le_succ_pow_mul k k
-  have h' : (2 * k ^ k) * k ≤ (k + 1) ^ k * k := by
-    calc
-      (2 * k ^ k) * k = (k + k) * k ^ k := by ring
-      _ ≤ (k + 1) ^ k * k := h
-  exact Nat.le_of_mul_le_mul_right h' (by omega)
-
 /-- The minority count on `S × T` is at most half the area `#S * #T`. -/
 private theorem two_mul_minorityCount_le {X Y : Type*} (f : X → Y → Bool)
     (S : Finset X) (T : Finset Y) :
@@ -244,8 +215,12 @@ theorem submatrixMonoDensity_of_minorityContraction
               (fun x => ⟨x.val, hAS₀ x.property⟩) (fun y => ⟨y.val, hBT₀ y.property⟩) := rfl
         exact hsub ▸ Matrix.rank_submatrix_le _ _ _
       have hpow_step : 2 * (c - 1) ^ (c - 1) ≤ c ^ (c - 1) := by
-        simpa only [Nat.sub_add_cancel (by omega : 1 ≤ c)] using
-          two_mul_pow_le_succ_pow (by omega : 1 ≤ c - 1)
+        have hbern := pow_add_mul_le_add_pow (a := c - 1) (b := 1) (Nat.zero_le _) (Nat.zero_le _)
+          (c - 1)
+        have hpow_eq : (c - 1) * (c - 1) ^ (c - 1 - 1) = (c - 1) ^ (c - 1) := by
+          rw [← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ c - 1)]
+        rw [Nat.sub_add_cancel (by omega : 1 ≤ c), mul_one, Nat.cast_id, hpow_eq] at hbern
+        omega
       have hpow_m : 2 ^ m * (c - 1) ^ t ≤ c ^ t := by
         calc
           2 ^ m * (c - 1) ^ t = (2 * (c - 1) ^ (c - 1)) ^ m := by rw [mul_pow, ← pow_mul]

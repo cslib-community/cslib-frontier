@@ -114,25 +114,6 @@ end SubmatrixNisanWigderson
 
 section BasisZeroing
 
-/-- The span of the columns of a finite matrix `N` equals the range of `N.mulVecLin`. -/
-private theorem span_range_col_eq_range_mulVecLin {ι κ K : Type*}
-    [Fintype κ] [Field K] (N : Matrix ι κ K) :
-    Submodule.span K (Set.range N.col) = LinearMap.range N.mulVecLin := by
-  classical
-  apply le_antisymm
-  · rw [Submodule.span_le]
-    rintro _ ⟨i, rfl⟩
-    refine ⟨Pi.single i 1, ?_⟩
-    ext y
-    simp
-  · rintro _ ⟨v, rfl⟩
-    have hsum : N.mulVecLin v = ∑ i : κ, v i • N.col i := by
-      ext y
-      simp [Matrix.mulVec, dotProduct, mul_comm]
-    rw [hsum]
-    exact Submodule.sum_mem _ fun i _ =>
-      Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)
-
 /-- Cardinality of a subtype-product filter matches the corresponding `Finset.product` filter. -/
 theorem card_subtype_prod_filter_eq {X Y : Type*}
     (A : Finset X) (B : Finset Y) (P : X → Y → Prop) [DecidableRel P] :
@@ -218,13 +199,12 @@ theorem exists_zero_rectangle_of_rank_mul_nnz_le {X Y K : Type*}
   have hMA_rank : M_Aᵀ.rank ≤ r := by
     rw [Matrix.rank_transpose]
     exact Matrix.rank_submatrix_le _ _ _
-  have hrange_eq := span_range_col_eq_range_mulVecLin M_Aᵀ
   obtain ⟨basis, hb_sub, hb_span, hb_li⟩ := exists_linearIndependent K (Set.range M_Aᵀ.col)
   have hbfin : basis.Finite := (Set.finite_range _).subset hb_sub
   let : Fintype basis := hbfin.fintype
   have hb_card : Fintype.card basis ≤ r := by
     have hfinrank : Fintype.card basis = M_Aᵀ.rank := by
-      rw [← Matrix.finrank_range_mulVecLin, ← hrange_eq, ← hb_span,
+      rw [← Matrix.finrank_span_range_col, ← hb_span,
         finrank_span_set_eq_card hb_li, Set.toFinset_card]
     omega
   choose rep hrep using fun v : basis => hb_sub v.property
