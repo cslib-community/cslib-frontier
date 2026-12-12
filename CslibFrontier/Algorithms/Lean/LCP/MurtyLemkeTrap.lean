@@ -84,11 +84,15 @@ the P-matrix uniqueness property of Samelson, Thrall, and Wesler (1958) directly
   `α = 1` instance) execute **exact** `2 ^ n - 1` pivots.
 * `kostrevaBlockRun_exact`: Kostreva's simultaneous all-switches block principal pivoting rule
   (Kostreva, 1978) terminates in **exact** `n` steps on the same instances.
-* `lemkeConeVal_eq`, `lemkeCone_nonneg_iff`, `lemkeRun_murty_exact`,
-  `exists_lemkeRun_murty_eq_outOfFuel_iff`: at `α = 2` with covering vector `d = 1`, the ray
-  `q + t • 1` traverses all `2 ^ n` complementary cones on the exact intervals
-  `[2 ^ (n - 1) / (N + 1), 2 ^ (n - 1) / N]`, and Lemke's algorithm via `Dictionary.pivot`
-  executes **exact** `2 ^ n` nondegenerate pivots with `z_0(k) = 2 ^ (n - 1) / k`.
+* `lemkeRun_sound`, `lemkeConeVal_eq`, `lemkeCone_nonneg_iff`, `lemkeRun_murty_exact`,
+  `exists_lemkeRun_murty_eq_outOfFuel_iff`: every `.solved D` output of `lemkeRun` yields a valid
+  `LCPSolution`; for `n ≥ 1` at `α = 2` with covering vector `d = 1`, the ray `q + t • 1`
+  traverses all `2 ^ n` complementary cones on the exact intervals
+  `[2 ^ (n - 1), ∞)` at `N = 0`, `[2 ^ (n - 1) / (N + 1), 2 ^ (n - 1) / N]` for interior
+  `0 < N < 2 ^ n - 1`, and `(-∞, 2 ^ (n - 1) / (2 ^ n - 1)]` (intersecting `t ≥ 0` on
+  `[0, 2 ^ (n - 1) / (2 ^ n - 1)]`) at `N = 2 ^ n - 1`, and Lemke's algorithm via
+  `Dictionary.pivot` executes **exact** `2 ^ n` nondegenerate pivots with
+  `z_0(k) = 2 ^ (n - 1) / k` for `1 ≤ k < 2 ^ n`.
 
 ## Limitations
 
@@ -201,7 +205,7 @@ theorem isPMatrix_murtyUpperMatrix {K : Type*} [Field K] [LinearOrder K] [IsStri
 
 /-- **Uniqueness for unit upper-triangular LCPs:** any LCP whose matrix has `1` on the diagonal and
 `0` strictly below the diagonal has at most one solution for every right-hand side `q`. -/
-theorem lcp_unique_of_unitUpperTriangular {n : ℕ} {K : Type*} [CommRing K] [LinearOrder K]
+theorem lcp_unique_of_unitUpperTriangular {n : ℕ} {K : Type*} [Ring K] [LinearOrder K]
     [IsStrictOrderedRing K] {M : Matrix (Fin n) (Fin n) K}
     (hdiag : ∀ i : Fin n, M i i = 1) (hupper : ∀ i j : Fin n, j < i → M i j = 0)
     {q : Fin n → K} (s₁ s₂ : LCPSolution ⟨M, q⟩) : s₁ = s₂ := by
@@ -225,35 +229,39 @@ theorem lcp_unique_of_unitUpperTriangular {n : ℕ} {K : Type*} [CommRing K] [Li
     have hMz : (M *ᵥ s₁.z) i - (M *ᵥ s₂.z) i = s₁.z i - s₂.z i := by
       simp only [Matrix.mulVec, dotProduct]
       rw [← Finset.sum_sub_distrib, Finset.sum_eq_single i]
-      · rw [hdiag i]; ring
+      · rw [hdiag i]; simp
       · intro j _ hji
         rcases lt_or_gt_of_ne hji with hlt | hgt'
-        · rw [hupper i j hlt]; ring
-        · rw [hgt j hgt']; ring
+        · rw [hupper i j hlt]; simp
+        · rw [hgt j hgt']; simp
       · intro hi_abs; exact absurd (Finset.mem_univ i) hi_abs
     have heq₁ := congrFun s₁.eq_rhs i
     have heq₂ := congrFun s₂.eq_rhs i
     simp only [Pi.sub_apply] at heq₁ heq₂
-    have hwz : s₁.w i - s₂.w i = s₁.z i - s₂.z i := by linarith
+    have hdiff : (s₁.w i - (M *ᵥ s₁.z) i) - (s₂.w i - (M *ᵥ s₂.z) i) = 0 := by
+      rw [heq₁, heq₂, sub_self]
+    have hsum : (s₁.w i - s₂.w i) - ((M *ᵥ s₁.z) i - (M *ᵥ s₂.z) i) = 0 := by
+      rw [← hdiff]
+      abel
+    rw [hMz, sub_eq_zero] at hsum
+    have hwz : s₁.w i - s₂.w i = s₁.z i - s₂.z i := hsum
     have hprod_pos : 0 < (s₁.w i - s₂.w i) * (s₁.z i - s₂.z i) := by
       rw [hwz]; exact mul_self_pos.mpr (sub_ne_zero.mpr hi_ne)
     have hprod_eq : (s₁.w i - s₂.w i) * (s₁.z i - s₂.z i) =
         -(s₁.w i * s₂.z i + s₂.w i * s₁.z i) := by
-      have hc₁ := s₁.comp i
-      have hc₂ := s₂.comp i
-      linarith [show (s₁.w i - s₂.w i) * (s₁.z i - s₂.z i) =
-        s₁.w i * s₁.z i - s₁.w i * s₂.z i - s₂.w i * s₁.z i + s₂.w i * s₂.z i by ring]
+      rw [sub_mul, mul_sub, mul_sub, s₁.comp i, s₂.comp i]
+      abel
     have hnonneg : 0 ≤ s₁.w i * s₂.z i + s₂.w i * s₁.z i :=
       add_nonneg (mul_nonneg (s₁.nonneg_w i) (s₂.nonneg_z i))
         (mul_nonneg (s₂.nonneg_w i) (s₁.nonneg_z i))
     rw [hprod_eq] at hprod_pos
-    linarith
+    exact absurd (neg_pos.mp hprod_pos) (not_lt.mpr hnonneg)
   have hw : s₁.w = s₂.w := by
     funext i
     have heq₁ := congrFun s₁.eq_rhs i
     have heq₂ := congrFun s₂.eq_rhs i
     simp only [Pi.sub_apply, hz] at heq₁ heq₂
-    linarith
+    exact sub_left_inj.mp (heq₁.trans heq₂.symm)
   exact LCPSolution.ext hw hz
 
 /-- The explicit unique solution to `murtyLCP α n` for `0 ≤ α`: `z = e_{n-1}` and
@@ -785,24 +793,31 @@ private theorem murtyBasicVal_nonneg_iff_top {K : Type*} [Field K] [LinearOrder 
     rw [Nat.testBit_two_pow_sub_one, decide_eq_true i.isLt] at hi0
     exact Bool.false_ne_true.symm hi0
 
-/-- For `α > 0`, evaluating `(compW B x, compZ B x)` at the top reflected-Gray basis
+/-- For `0 ≤ α`, evaluating `(compW B x, compZ B x)` at the top reflected-Gray basis
 `B = grayBasis n (2 ^ n - 1)` and `x = upperBasicVal (murtyUpperMatrix α n) (murtyScaledRhs α n) B`
-recovers `murtyUniqueSolution hα.le n`. -/
+recovers `murtyUniqueSolution hα n`. -/
 theorem compW_compZ_murty_top {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    {α : K} (hα : 0 < α) (n : ℕ) :
+    {α : K} (hα : 0 ≤ α) (n : ℕ) :
     compW (grayBasis n (2 ^ n - 1))
         (upperBasicVal (murtyUpperMatrix α n) (murtyScaledRhs α n) (grayBasis n (2 ^ n - 1))) =
-      (murtyUniqueSolution hα.le n).w ∧
+      (murtyUniqueSolution hα n).w ∧
     compZ (grayBasis n (2 ^ n - 1))
         (upperBasicVal (murtyUpperMatrix α n) (murtyScaledRhs α n) (grayBasis n (2 ^ n - 1))) =
-      (murtyUniqueSolution hα.le n).z := by
+      (murtyUniqueSolution hα n).z := by
   have hfeas : ∀ i : Fin n, 0 ≤ upperBasicVal (murtyUpperMatrix α n) (murtyScaledRhs α n)
-      (grayBasis n (2 ^ n - 1)) i :=
-    (murtyBasicVal_nonneg_iff_top hα (Nat.sub_lt (Nat.two_pow_pos n) Nat.one_pos)).mpr rfl
+      (grayBasis n (2 ^ n - 1)) i := by
+    intro i
+    have htop := Nat.sub_lt (Nat.two_pow_pos n) Nat.one_pos
+    have hbi : (2 ^ n - 1).testBit i.val = true := by
+      rw [Nat.testBit_two_pow_sub_one]
+      exact decide_eq_true i.isLt
+    rw [murtyBasicVal_gray α htop i, Simplex.KleeMinty.bitSign, hbi]
+    simp only [↓reduceIte, neg_neg, one_mul]
+    exact pow_nonneg hα _
   have hsol : upperBasicSolution (murtyUpperMatrix_diag α n)
       (fun _ _ h => murtyUpperMatrix_of_gt α n h) (murtyScaledRhs α n)
-      (grayBasis n (2 ^ n - 1)) hfeas = murtyUniqueSolution hα.le n :=
-    murtyLCP_unique hα.le n _
+      (grayBasis n (2 ^ n - 1)) hfeas = murtyUniqueSolution hα n :=
+    murtyLCP_unique hα n _
   exact ⟨congrArg LCPSolution.w hsol, congrArg LCPSolution.z hsol⟩
 
 private theorem upperPrincipalRun_gray_step {K : Type*} [Field K] [LinearOrder K]
@@ -1151,7 +1166,7 @@ theorem kostrevaBlockRun_exact {K : Type*} [Field K] [LinearOrder K] [IsStrictOr
 
 /-- Closed-form complementary response to the all-ones covering vector `d = 1` on
 `murtyUpperMatrix 2 n` at reflected-Gray basis `grayBasis n N`. -/
-private theorem murtyBasicVal_ones_gray {K : Type*} [Field K] [CharZero K]
+private theorem murtyBasicVal_ones_gray {K : Type*} [Field K]
     {n N : ℕ} (hN : N < 2 ^ n) :
     let y : Fin n → K := fun j =>
       -((-Simplex.KleeMinty.bitSign N j.val) * ((2 * (N / 2 ^ (j.val + 1)) + 1 : ℕ) : K))
@@ -1162,74 +1177,61 @@ private theorem murtyBasicVal_ones_gray {K : Type*} [Field K] [CharZero K]
   simp only [Pi.sub_apply, compW, compZ, Matrix.mulVec, dotProduct]
   rw [upper_sum_split (murtyUpperMatrix_diag (2 : K) n)
     (fun _ _ h => murtyUpperMatrix_of_gt (2 : K) n h) (grayBasis n N) y r]
-  dsimp only [grayBasis]
   let U : ℕ → K := fun k =>
-    (2 : K) ^ k * (if N.testBit k then -((N / 2 ^ k + 1 : ℕ) : K) else ((N / 2 ^ k : ℕ) : K))
+    (2 : K) ^ (k - r.val) *
+      (if N.testBit k then -((N / 2 ^ k + 1 : ℕ) : K) else ((N / 2 ^ k : ℕ) : K))
   have hdiv_step (k : ℕ) :
       N / 2 ^ k = 2 * (N / 2 ^ (k + 1)) + if N.testBit k then 1 else 0 := by
     rw [Nat.pow_succ, ← Nat.div_div_eq_div_mul, Nat.testBit_eq_decide_div_mod_eq]
     have hmod := Nat.div_add_mod (N / 2 ^ k) 2
     rcases Nat.mod_two_eq_zero_or_one (N / 2 ^ k) with h | h <;> simp [h] <;> omega
   have hUstep (j : Fin n) :
-      (2 : K) ^ r.val * (if r.val < j.val then
-        murtyUpperMatrix (2 : K) n r j *
-          (if Simplex.KleeMinty.flipped N j.val then y j else 0) else 0) =
+      (if r.val < j.val then murtyUpperMatrix (2 : K) n r j *
+          (if grayBasis n N j then y j else 0) else 0) =
       if r.val < j.val then U j.val - U (j.val + 1) else 0 := by
     by_cases hrj : r.val < j.val
-    · simp only [hrj, ↓reduceIte, murtyUpperMatrix_apply, U, y, Simplex.KleeMinty.flipped,
-        Simplex.KleeMinty.bitSign]
-      have hpow1 : (2 : K) ^ r.val * (2 * (2 : K) ^ (j.val - r.val)) = 2 * (2 : K) ^ j.val := by
-        rw [mul_left_comm, ← pow_add, show r.val + (j.val - r.val) = j.val by omega]
-      have hpow2 : (2 : K) ^ (j.val + 1) = 2 * (2 : K) ^ j.val := pow_succ' 2 j.val
+    · have hpow : (2 : K) ^ (j.val + 1 - r.val) = 2 * (2 : K) ^ (j.val - r.val) := by
+        rw [show j.val + 1 - r.val = (j.val - r.val) + 1 by omega, pow_succ']
       have hd := hdiv_step j.val
+      simp only [hrj, ↓reduceIte, murtyUpperMatrix_apply, U, y, grayBasis,
+        Simplex.KleeMinty.flipped, Simplex.KleeMinty.bitSign]
       rcases Bool.eq_false_or_eq_true (N.testBit j.val) with hbj | hbj <;>
         rcases Bool.eq_false_or_eq_true (N.testBit (j.val + 1)) with hbj1 | hbj1 <;>
         simp only [hbj, hbj1, Bool.xor_false, Bool.xor_true, Bool.not_true, Bool.not_false,
-          Bool.false_eq_true, ↓reduceIte, mul_zero, add_zero, neg_neg] at hd ⊢ <;>
-        rw [hd, hpow2] <;> push_cast
-      · ring
-      · linear_combination -(((2 * ((N / 2 ^ (j.val + 1) : ℕ) : K)) + 1)) * hpow1
-      · linear_combination (((2 * ((N / 2 ^ (j.val + 1) : ℕ) : K)) + 1)) * hpow1
-      · ring
-    · simp only [hrj, ↓reduceIte, mul_zero]
-  have htail :
-      (∑ j : Fin n, if r.val < j.val then
-        murtyUpperMatrix (2 : K) n r j *
-          (if Simplex.KleeMinty.flipped N j.val then y j else 0) else 0) =
-      2 * (if N.testBit (r.val + 1) then -((N / 2 ^ (r.val + 1) + 1 : ℕ) : K)
-           else ((N / 2 ^ (r.val + 1) : ℕ) : K)) := by
-    apply mul_left_cancel₀ (pow_ne_zero r.val (by norm_num : (2 : K) ≠ 0))
-    rw [Finset.mul_sum, Finset.sum_congr rfl fun j _ => hUstep j, telescope_fin_sum U r]
-    have hUn : U n = 0 := by
-      simp only [U, Nat.testBit_lt_two_pow hN, Bool.false_eq_true, ↓reduceIte,
-        Nat.div_eq_of_lt hN, Nat.cast_zero, mul_zero]
-    rw [hUn, sub_zero]
-    simp only [U, pow_succ']
-    ring
-  erw [htail]
-  change (if Simplex.KleeMinty.flipped N r.val then (0 : K) else y r) -
-      ((if Simplex.KleeMinty.flipped N r.val then y r else 0) +
-        2 * (if N.testBit (r.val + 1) then -((N / 2 ^ (r.val + 1) + 1 : ℕ) : K)
-             else ((N / 2 ^ (r.val + 1) : ℕ) : K))) = 1
-  have hhead : (if Simplex.KleeMinty.flipped N r.val then (0 : K) else y r) -
-      (if Simplex.KleeMinty.flipped N r.val then y r else 0) =
-      -((-Simplex.KleeMinty.bitSign N (r.val + 1)) *
-        ((2 * (N / 2 ^ (r.val + 1)) + 1 : ℕ) : K)) := by
-    have hf := Simplex.KleeMinty.bitSign_succ (K := K) N r.val
-    cases hfl : Simplex.KleeMinty.flipped N r.val <;>
-      simp only [hfl, Bool.false_eq_true, ↓reduceIte, sub_zero, zero_sub, y] at hf ⊢ <;>
-      rw [hf]
-    ring
+          Bool.false_eq_true, ↓reduceIte, mul_zero, add_zero] at hd ⊢ <;>
+        rw [hd, hpow] <;>
+        simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one] <;> ring
+    · simp only [hrj, ↓reduceIte]
+  rw [Finset.sum_congr rfl fun j _ => hUstep j, telescope_fin_sum U r]
+  have hUn : U n = 0 := by
+    simp only [U, Nat.testBit_lt_two_pow hN, Bool.false_eq_true, ↓reduceIte,
+      Nat.div_eq_of_lt hN, Nat.cast_zero, mul_zero]
+  rw [hUn, sub_zero]
+  simp only [U, Nat.add_sub_cancel_left, pow_one]
+  have hf := Simplex.KleeMinty.bitSign_succ (K := K) N r.val
+  have hhead : (if grayBasis n N r then (0 : K) else y r) -
+      (if grayBasis n N r then y r else 0) =
+      Simplex.KleeMinty.bitSign N (r.val + 1) * ((2 * (N / 2 ^ (r.val + 1)) + 1 : ℕ) : K) := by
+    cases hfl : grayBasis n N r
+    · simp only [grayBasis] at hfl
+      simp only [hfl, Bool.false_eq_true, ↓reduceIte, sub_zero, y] at hf ⊢
+      rw [← hf]
+      ring
+    · simp only [grayBasis] at hfl
+      simp only [hfl, ↓reduceIte, zero_sub, y] at hf ⊢
+      rw [← hf]
+      ring
   rw [show ∀ a b c : K, a - (b + c) = (a - b) - c from fun _ _ _ => by ring, hhead]
   simp only [Simplex.KleeMinty.bitSign]
   rcases Bool.eq_false_or_eq_true (N.testBit (r.val + 1)) with hb | hb <;>
-    simp only [hb, Bool.false_eq_true, ↓reduceIte, neg_neg] <;> push_cast <;> ring
+    simp only [hb, Bool.false_eq_true, ↓reduceIte, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat,
+      Nat.cast_one] <;> ring
 
 /-- **Exact Lemke cone-interval formula (`lemkeConeVal_eq`):** for `α = 2` and covering vector
 `d = 1`, the complementary basic value of `w - M_2 z = q_2 + t • 1` at `grayBasis n N`
 (`N < 2 ^ n`) is identically
 `(-Simplex.KleeMinty.bitSign N i) * (2 ^ (n - 1 - i) - (2 * (N / 2 ^ (i + 1)) + 1) * t)`. -/
-theorem lemkeConeVal_eq {K : Type*} [Field K] [CharZero K]
+theorem lemkeConeVal_eq {K : Type*} [Field K]
     {n N : ℕ} (hN : N < 2 ^ n) (t : K) (i : Fin n) :
     upperBasicVal (murtyUpperMatrix (2 : K) n) (fun j => murtyScaledRhs (2 : K) n j + t)
       (grayBasis n N) i =
@@ -1505,6 +1507,24 @@ private theorem lemkeComp_pairVar {n : ℕ} (i : Fin n) (b : Bool) :
   · simp only [lemkePairVar, Bool.false_eq_true, ↓reduceIte, Bool.not_false, lemkeComp_lemkeWVar]
   · simp only [lemkePairVar, ↓reduceIte, Bool.not_true, Bool.false_eq_true, lemkeComp_lemkeZVar]
 
+private theorem lemkeComp_lemkeZ0Var {n : ℕ} :
+    lemkeComp (lemkeZ0Var n) = lemkeZ0Var n := by
+  dsimp only [lemkeComp, lemkeZ0Var]
+  split_ifs <;> first | rfl | (exfalso; omega)
+
+private theorem lemkeComp_involutive {n : ℕ} (v : Fin (n + n + 1)) :
+    lemkeComp (lemkeComp v) = v := by
+  by_cases h1 : v.val < n
+  · have hv : v = lemkeZVar ⟨v.val, h1⟩ := Fin.ext rfl
+    rw [hv, lemkeComp_lemkeZVar, lemkeComp_lemkeWVar]
+  · by_cases h2 : v.val < n + n
+    · have hv : v = lemkeWVar ⟨v.val - n, by omega⟩ := Fin.ext (by dsimp [lemkeWVar]; omega)
+      rw [hv, lemkeComp_lemkeWVar, lemkeComp_lemkeZVar]
+    · have hv : v = lemkeZ0Var n := by
+        have := v.isLt
+        exact Fin.ext (by dsimp [lemkeZ0Var]; omega)
+      rw [hv, lemkeComp_lemkeZ0Var, lemkeComp_lemkeZ0Var]
+
 /-- Initial Lemke dictionary for `L : LCPInstance n K` and covering vector `d : Fin n → K`:
 `w_i = q_i + ∑_j M_{i,j} z_j + d_i z_0` with basis `{w_0, …, w_{n-1}}`. -/
 @[expose] def lemkeInitDict {n : ℕ} {K : Type*} [Zero K] (L : LCPInstance n K) (d : Fin n → K) :
@@ -1524,7 +1544,8 @@ private theorem lemkeComp_pairVar {n : ℕ} (i : Fin n) (b : Bool) :
 inductive LemkeOutcome (n : ℕ) (K : Type*) where
   /-- Terminated with `z_0` nonbasic, yielding a complementary solution. -/
   | solved (dict : Simplex.Dictionary (Fin (n + n + 1)) K)
-  /-- Terminated on a secondary ray (no blocking basic variable). -/
+  /-- Terminated on a secondary ray (no blocking basic variable), or rejected an invalid covering
+  vector `d` in `lemkeRun`. -/
   | rayTermination (dict : Simplex.Dictionary (Fin (n + n + 1)) K) (entering : Fin (n + n + 1))
   /-- Fuel exhausted before termination. -/
   | outOfFuel (dict : Simplex.Dictionary (Fin (n + n + 1)) K) (entering : Fin (n + n + 1))
@@ -1546,12 +1567,15 @@ enters the complementary partner `lemkeComp r` of each leaving variable `r`. -/
         else lemkeLoop D' (lemkeComp r) f
 
 /-- Lemke's complementary pivot algorithm (Lemke, 1965) started from `lemkeInitDict L d` with
-fuel `f`: first enters `z_0` against the smallest-index row minimizing `q_i / d_i` among `d_i > 0`,
-then follows complementary pivots via `lemkeLoop` and `Dictionary.pivot`. -/
+fuel `f`: returns `.solved D0` immediately if `0 ≤ L.rhs`, rejects invalid covering vectors
+`d` (unless `∀ i, 0 ≤ d i ∧ (L.rhs i < 0 → 0 < d i)`) via `.rayTermination`, first enters
+`z_0` against the smallest-index row minimizing `q_i / d_i` among `d_i > 0`, and then follows
+complementary pivots via `lemkeLoop` and `Dictionary.pivot`. -/
 @[expose] def lemkeRun {n : ℕ} {K : Type*} [Field K] [LinearOrder K]
     (L : LCPInstance n K) (d : Fin n → K) (f : ℕ) : LemkeOutcome n K :=
   let D0 := lemkeInitDict L d
   if ∀ i : Fin n, 0 ≤ L.rhs i then .solved D0
+  else if ¬ ∀ i : Fin n, 0 ≤ d i ∧ (L.rhs i < 0 → 0 < d i) then .rayTermination D0 (lemkeZ0Var n)
   else match f with
     | 0 => .outOfFuel D0 (lemkeZ0Var n)
     | f' + 1 =>
@@ -1682,6 +1706,24 @@ private theorem lemkeInitDict_basis_compl {n : ℕ} {K : Type*} [Zero K] (L : LC
   · rintro (rfl | ⟨j, rfl⟩)
     · rintro ⟨j, hj⟩; exact lemkeWVar_ne_lemkeZ0Var j hj
     · rintro ⟨k, hk⟩; exact lemkeZVar_ne_lemkeWVar j k hk.symm
+
+private theorem mem_lemkeInitDict_basis {n : ℕ} {K : Type*} [Zero K] (L : LCPInstance n K)
+    (d : Fin n → K) {v : Fin (n + n + 1)} :
+    v ∈ (lemkeInitDict L d).basis ↔ ∃ i : Fin n, v = lemkeWVar i := by
+  simp only [lemkeInitDict, Finset.mem_image, Finset.mem_univ, true_and, eq_comm]
+
+private theorem lemkeWVar_mem_lemkeInitDict {n : ℕ} {K : Type*} [Zero K] (L : LCPInstance n K)
+    (d : Fin n → K) (i : Fin n) : lemkeWVar i ∈ (lemkeInitDict L d).basis :=
+  Finset.mem_image_of_mem _ (Finset.mem_univ i)
+
+private theorem lemkeZ0Var_notMem_lemkeInitDict {n : ℕ} {K : Type*} [Zero K] (L : LCPInstance n K)
+    (d : Fin n → K) : lemkeZ0Var n ∉ (lemkeInitDict L d).basis :=
+  Finset.mem_compl.mp (lemkeInitDict_basis_compl L d ▸ Finset.mem_insert_self _ _)
+
+private theorem lemkeZVar_notMem_lemkeInitDict {n : ℕ} {K : Type*} [Zero K] (L : LCPInstance n K)
+    (d : Fin n → K) (i : Fin n) : lemkeZVar i ∉ (lemkeInitDict L d).basis :=
+  Finset.mem_compl.mp (lemkeInitDict_basis_compl L d ▸
+    Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (Finset.mem_univ i)))
 
 private theorem lemkeInitDict_row_sum {n : ℕ} {K : Type*} [Field K] (L : LCPInstance n K)
     (d : Fin n → K) (x : Fin (n + n + 1) → K) (i : Fin n) :
@@ -2284,11 +2326,13 @@ theorem lemkeRun_murty_exact {K : Type*} [Field K] [LinearOrder K] [IsStrictOrde
       neg_nonneg] at h0
     have hpos : (0 : K) < (2 : K) ^ (n - 1) := pow_pos (by norm_num) _
     linarith
+  have hd_ok : ∀ i : Fin n, (0 : K) ≤ 1 ∧ ((murtyLCP (2 : K) n).rhs i < 0 → (0 : K) < 1) :=
+    fun _ => ⟨zero_le_one, fun _ => zero_lt_one⟩
   cases f with
   | zero =>
     refine ⟨fun _ => ?_, fun h => by have := Nat.two_pow_pos n; omega⟩
     refine ⟨D0, lemkeZ0Var n, ?_, Simplex.Dictionary.Equivalent.refl D0, fun h => by omega⟩
-    rw [lemkeRun, ite_eq_right hneg0]
+    rw [lemkeRun, ite_eq_right hneg0, ite_eq_right (not_not.mpr hd_ok)]
   | succ f' =>
     have hmin0 :
         Simplex.minOpt ((Finset.univ.filter fun _ : Fin n => (0 : K) < 1).filter fun i =>
@@ -2302,15 +2346,13 @@ theorem lemkeRun_murty_exact {K : Type*} [Field K] [LinearOrder K] [IsStrictOrde
       exact pow_le_pow_right₀ (by norm_num) (by omega)
     have hrun_eq : lemkeRun (murtyLCP (2 : K) n) (fun _ => 1) (f' + 1) =
         lemkeLoop (D0.pivot (lemkeWVar ⟨0, hn⟩) (lemkeZ0Var n)) (lemkeZVar ⟨0, hn⟩) f' := by
-      rw [lemkeRun, ite_eq_right hneg0]
+      rw [lemkeRun, ite_eq_right hneg0, ite_eq_right (not_not.mpr hd_ok)]
       dsimp only
       rw [hmin0]
     set D1 := D0.pivot (lemkeWVar ⟨0, hn⟩) (lemkeZ0Var n)
     have hw0_mem : lemkeWVar ⟨0, hn⟩ ∈ D0.basis :=
-      Finset.mem_image.mpr ⟨⟨0, hn⟩, Finset.mem_univ _, rfl⟩
-    have hz0_not : lemkeZ0Var n ∉ D0.basis := by
-      simp only [D0, lemkeInitDict, Finset.mem_image, Finset.mem_univ, true_and, not_exists]
-      intro j; exact lemkeWVar_ne_lemkeZ0Var j
+      lemkeWVar_mem_lemkeInitDict _ _ ⟨0, hn⟩
+    have hz0_not : lemkeZ0Var n ∉ D0.basis := lemkeZ0Var_notMem_lemkeInitDict _ _
     have heq1 : D1.Equivalent D0 :=
       (D0.equivalent_pivot hw0_mem hz0_not
         (by rw [lemkeInitDict_coeff_z0]; exact one_ne_zero)).symm
@@ -2332,8 +2374,8 @@ theorem lemkeRun_murty_exact {K : Type*} [Field K] [LinearOrder K] [IsStrictOrde
       simp only [Simplex.KleeMinty.flipped, h1a, h1b, Bool.xor_self]
     have hbasis1 : D1.basis = lemkeBasis n 1 := by
       ext v
-      rw [Simplex.Dictionary.mem_pivot_basis, mem_lemkeBasis_iff (r := ⟨0, hn⟩) h1_bit0 h1_low]
-      simp only [D0, lemkeInitDict, Finset.mem_image, Finset.mem_univ, true_and]
+      rw [Simplex.Dictionary.mem_pivot_basis, mem_lemkeBasis_iff (r := ⟨0, hn⟩) h1_bit0 h1_low,
+        mem_lemkeInitDict_basis]
       constructor
       · rintro (rfl | ⟨⟨i, rfl⟩, hne0⟩)
         · exact Or.inl rfl
@@ -2372,5 +2414,172 @@ theorem exists_lemkeRun_murty_eq_outOfFuel_iff {K : Type*} [Field K] [LinearOrde
   · intro hlt
     obtain ⟨D, s, hrun, _⟩ := h.1 hlt
     exact ⟨D, s, hrun⟩
+
+private theorem lemkeComp_ne_z0_iff {n : ℕ} {v : Fin (n + n + 1)} :
+    lemkeComp v ≠ lemkeZ0Var n ↔ v ≠ lemkeZ0Var n := by
+  refine not_congr ⟨fun h => ?_, fun h => h ▸ lemkeComp_lemkeZ0Var⟩
+  have hinv := congrArg lemkeComp h
+  rwa [lemkeComp_involutive, lemkeComp_lemkeZ0Var] at hinv
+
+private abbrev LemkeCompInv {n : ℕ} {K : Type*}
+    (D : Simplex.Dictionary (Fin (n + n + 1)) K) : Prop :=
+  ∀ v ∈ D.basis, v ≠ lemkeZ0Var n → lemkeComp v ∉ D.basis
+
+private theorem lemkeComp_ne_self {n : ℕ} {v : Fin (n + n + 1)} (hv : v ≠ lemkeZ0Var n) :
+    lemkeComp v ≠ v := by
+  intro h
+  have hval := congrArg Fin.val h
+  dsimp only [lemkeComp, lemkeWVar, lemkeZVar, lemkeZ0Var] at hval
+  split_ifs at hval <;>
+    exact hv (Fin.ext (by dsimp only [lemkeZ0Var] at hval ⊢; have := v.isLt; omega))
+
+private theorem lemkePivot_comp_inv {n : ℕ} {K : Type*} [Field K]
+    {D : Simplex.Dictionary (Fin (n + n + 1)) K} (r : Fin (n + n + 1)) {s : Fin (n + n + 1)}
+    (hcomp : LemkeCompInv D) (hcs_not : lemkeComp s ∉ D.basis) :
+    LemkeCompInv (D.pivot r s) := by
+  intro v hv hvz
+  rw [D.mem_pivot_basis] at hv ⊢
+  rintro (hcv_s | ⟨hcv_D, -⟩)
+  · rcases hv with rfl | ⟨hv_D, -⟩
+    · exact lemkeComp_ne_self hvz hcv_s
+    · exact hcs_not ((lemkeComp_involutive v ▸ congrArg lemkeComp hcv_s) ▸ hv_D)
+  · rcases hv with rfl | ⟨hv_D, -⟩
+    · exact hcs_not hcv_D
+    · exact hcomp v hv_D hvz hcv_D
+
+private theorem lemkePivot_leaving_inv {n : ℕ} {K : Type*} [Field K]
+    {D : Simplex.Dictionary (Fin (n + n + 1)) K} {r s : Fin (n + n + 1)}
+    (hcomp : LemkeCompInv D) (hr : r ∈ D.basis) (hrz : r ≠ lemkeZ0Var n)
+    (hs_not : s ∉ D.basis) (hcs_not : lemkeComp s ∉ D.basis) :
+    lemkeComp r ∉ (D.pivot r s).basis ∧ lemkeComp (lemkeComp r) ∉ (D.pivot r s).basis := by
+  refine ⟨?_, ?_⟩
+  · rw [D.mem_pivot_basis]
+    rintro (heqs | ⟨hmem, -⟩)
+    · exact hcs_not ((lemkeComp_involutive r ▸ congrArg lemkeComp heqs) ▸ hr)
+    · exact hcomp r hr hrz hmem
+  · rw [lemkeComp_involutive, D.mem_pivot_basis]
+    exact not_or.mpr ⟨fun h => hs_not (h ▸ hr), fun ⟨_, hne⟩ => hne rfl⟩
+
+private theorem lemkeLoop_sound {n : ℕ} {K : Type*} [Field K] [LinearOrder K]
+    [IsStrictOrderedRing K] :
+    ∀ (f : ℕ) {D : Simplex.Dictionary (Fin (n + n + 1)) K} (s : Fin (n + n + 1))
+      {D' : Simplex.Dictionary (Fin (n + n + 1)) K},
+      D.Feasible → LemkeCompInv D → s ∉ D.basis → s ≠ lemkeZ0Var n → lemkeComp s ∉ D.basis →
+      lemkeLoop D s f = .solved D' →
+      D'.Equivalent D ∧ D'.Feasible ∧ lemkeZ0Var n ∉ D'.basis ∧ LemkeCompInv D'
+  | 0, D, _, _, hfeas, hcomp, _, _, _, hloop => by
+    simp only [lemkeLoop] at hloop
+    split_ifs at hloop with hz0
+    cases hloop
+    exact ⟨Simplex.Dictionary.Equivalent.refl D, hfeas, hz0, hcomp⟩
+  | f + 1, D, s, D', hfeas, hcomp, hs_not, hs_ne, hcs_not, hloop => by
+    simp only [lemkeLoop] at hloop
+    by_cases hz0 : lemkeZ0Var n ∉ D.basis
+    · simp only [hz0] at hloop
+      cases hloop
+      exact ⟨Simplex.Dictionary.Equivalent.refl D, hfeas, hz0, hcomp⟩
+    · simp only [hz0, ↓reduceIte] at hloop
+      cases hbl : D.blandLeaving s with
+      | none => simp [hbl] at hloop
+      | some r =>
+        simp only [hbl] at hloop
+        obtain ⟨hr, hneg, hmin, -⟩ := D.blandLeaving_eq_some_iff.mp hbl
+        have heq₁ := (D.equivalent_pivot hr hs_not hneg.ne).symm
+        have hfeas₁ := D.feasible_pivot hfeas hr hs_not hneg hmin
+        have hcomp₁ := lemkePivot_comp_inv r hcomp hcs_not
+        split_ifs at hloop with hrz
+        · cases hloop
+          exact ⟨heq₁, hfeas₁, D.mem_pivot_basis.not.mpr <|
+            not_or.mpr ⟨hs_ne.symm, fun ⟨_, hne⟩ => hne hrz.symm⟩, hcomp₁⟩
+        · obtain ⟨hs₁_not, hcs₁_not⟩ := lemkePivot_leaving_inv hcomp hr hrz hs_not hcs_not
+          obtain ⟨heq', hfeas', hz0', hcomp'⟩ := lemkeLoop_sound f (lemkeComp r) hfeas₁ hcomp₁
+            hs₁_not (lemkeComp_ne_z0_iff.mpr hrz) hcs₁_not hloop
+          exact ⟨heq'.trans heq₁, hfeas', hz0', hcomp'⟩
+
+private theorem lemkeInitPivot_feas {n : ℕ} {K : Type*} [Field K] [LinearOrder K]
+    [IsStrictOrderedRing K] (L : LCPInstance n K) (d : Fin n → K)
+    (hd_ok : ∀ i : Fin n, 0 ≤ d i ∧ (L.rhs i < 0 → 0 < d i))
+    {r0 : Fin n} (hr0_min : ∀ k ∈ Finset.univ.filter (fun i : Fin n => 0 < d i),
+      L.rhs r0 / d r0 ≤ L.rhs k / d k)
+    (hr0_div_le : L.rhs r0 / d r0 ≤ 0) :
+    ((lemkeInitDict L d).pivot (lemkeWVar r0) (lemkeZ0Var n)).Feasible := by
+  intro v hv
+  rcases (lemkeInitDict L d).mem_pivot_basis.mp hv with rfl | ⟨hv0, hvn⟩
+  · simp only [Simplex.Dictionary.pivot, ↓reduceIte, lemkeInitDict_rhs, lemkeInitDict_coeff_z0,
+      neg_div, neg_nonneg]
+    exact hr0_div_le
+  · obtain ⟨i, rfl⟩ := (mem_lemkeInitDict_basis L d).mp hv0
+    simp only [Simplex.Dictionary.pivot, lemkeWVar_ne_lemkeZ0Var i, eq_true (And.intro hv0 hvn),
+      ↓reduceIte, lemkeInitDict_rhs, lemkeInitDict_coeff_z0]
+    rcases eq_or_lt_of_le (hd_ok i).1 with hdi0 | hdi_pos
+    · rw [← hdi0, zero_mul, zero_div, sub_zero]
+      exact not_lt.mp fun hlt => ((hd_ok i).2 hlt).ne hdi0
+    · have hmul := mul_le_mul_of_nonneg_left
+        (hr0_min i (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hdi_pos⟩)) hdi_pos.le
+      rwa [mul_div_cancel₀ _ hdi_pos.ne', ← mul_div_assoc, ← sub_nonneg] at hmul
+
+/-- **Soundness of `lemkeRun`:** whenever `lemkeRun L d f` returns `.solved D`, `D.basicSolution`
+restricts to a valid complementary solution of `L`. -/
+theorem lemkeRun_sound {n : ℕ} {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+    {L : LCPInstance n K} {d : Fin n → K} {f : ℕ} {D : Simplex.Dictionary (Fin (n + n + 1)) K}
+    (hrun : lemkeRun L d f = .solved D) :
+    ∃ s : LCPSolution L,
+      (∀ i : Fin n, s.w i = D.basicSolution (lemkeWVar i)) ∧
+      (∀ i : Fin n, s.z i = D.basicSolution (lemkeZVar i)) := by
+  set D0 := lemkeInitDict L d
+  have hz0_not := lemkeZ0Var_notMem_lemkeInitDict L d
+  have hcz0_not : lemkeComp (lemkeZ0Var n) ∉ D0.basis := lemkeComp_lemkeZ0Var.substr hz0_not
+  have hcomp0 : LemkeCompInv D0 := fun v hv _ => by
+    obtain ⟨i, rfl⟩ := (mem_lemkeInitDict_basis L d).mp hv
+    exact lemkeComp_lemkeWVar i ▸ lemkeZVar_notMem_lemkeInitDict L d i
+  have hterm : D.Equivalent D0 ∧ D.Feasible ∧ lemkeZ0Var n ∉ D.basis ∧ LemkeCompInv D := by
+    simp only [lemkeRun] at hrun
+    split_ifs at hrun with hposL hd_ok
+    · cases hrun
+      refine ⟨Simplex.Dictionary.Equivalent.refl D0, fun v hv => ?_, hz0_not, hcomp0⟩
+      obtain ⟨i, rfl⟩ := (mem_lemkeInitDict_basis L d).mp hv
+      exact (lemkeInitDict_rhs L d i).symm ▸ hposL i
+    · rcases f with _ | f'
+      · cases hrun
+      · set posD := Finset.univ.filter fun i : Fin n => 0 < d i
+        cases hmin : Simplex.minOpt
+            (posD.filter fun i => ∀ k ∈ posD, L.rhs i / d i ≤ L.rhs k / d k) with
+        | none => simp [hmin] at hrun
+        | some r0 =>
+          simp only [hmin] at hrun
+          obtain ⟨hr0_posD, hr0_min⟩ :=
+            Finset.mem_filter.mp (Simplex.minOpt_eq_some_iff.mp hmin).1
+          obtain ⟨i₀, hi₀_neg⟩ := by simpa only [not_forall, not_le] using hposL
+          have hi₀_d := (hd_ok i₀).2 hi₀_neg
+          have hr0_div_le : L.rhs r0 / d r0 ≤ 0 := (hr0_min i₀
+            (Finset.mem_filter.mpr ⟨Finset.mem_univ i₀, hi₀_d⟩)).trans
+              (div_nonpos_of_nonpos_of_nonneg hi₀_neg.le hi₀_d.le)
+          have heq1 := (D0.equivalent_pivot (lemkeWVar_mem_lemkeInitDict L d r0) hz0_not
+            (lemkeInitDict_coeff_z0 L d r0 ▸ (Finset.mem_filter.mp hr0_posD).2.ne')).symm
+          obtain ⟨hzr0_not, hw0_not⟩ := lemkePivot_leaving_inv hcomp0
+            (lemkeWVar_mem_lemkeInitDict L d r0) (lemkeWVar_ne_lemkeZ0Var r0) hz0_not hcz0_not
+          obtain ⟨heq2, hfeas', hz0', hcomp'⟩ := lemkeLoop_sound f' (lemkeComp (lemkeWVar r0))
+            (lemkeInitPivot_feas L d hd_ok hr0_min hr0_div_le)
+            (lemkePivot_comp_inv (lemkeWVar r0) hcomp0 hcz0_not) hzr0_not
+            (lemkeComp_ne_z0_iff.mpr (lemkeWVar_ne_lemkeZ0Var r0)) hw0_not
+            (by rwa [lemkeComp_lemkeWVar])
+          exact ⟨heq2.trans heq1, hfeas', hz0', hcomp'⟩
+  obtain ⟨heq', hfeas', hz0_not, hcomp'⟩ := hterm
+  have hnonneg := D.feasible_iff_nonneg_basicSolution.mp hfeas'
+  refine ⟨{
+    w := fun i => D.basicSolution (lemkeWVar i)
+    z := fun i => D.basicSolution (lemkeZVar i)
+    eq_rhs := funext fun i => by
+      have hi := (isSolution_lemkeInitDict_iff _ _ _).mp
+        ((heq'.isSolution_iff _).mp D.isSolution_basicSolution) i
+      rw [D.basicSolution_of_notMem hz0_not, mul_zero, add_zero] at hi
+      simp only [Pi.sub_apply, Matrix.mulVec, dotProduct, hi, add_sub_cancel_right]
+    nonneg_w := fun i => hnonneg (lemkeWVar i)
+    nonneg_z := fun i => hnonneg (lemkeZVar i)
+    comp := fun i => by
+      by_cases hwi : lemkeWVar i ∈ D.basis
+      · rw [D.basicSolution_of_notMem (i := lemkeZVar i)
+          (lemkeComp_lemkeWVar i ▸ hcomp' _ hwi (lemkeWVar_ne_lemkeZ0Var i)), mul_zero]
+      · rw [D.basicSolution_of_notMem hwi, zero_mul] }, fun _ => rfl, fun _ => rfl⟩
 
 end Cslib.Algorithms.Lean.LCP
