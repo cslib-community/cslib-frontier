@@ -27,6 +27,8 @@ and two distinct coordinates `r₀ ≠ r₁` agree with probability `(Fintype.ca
   function matches a constant at a given input.
 * `Cslib.Probability.PMF.eval_uniformOfFintype_pi_eq_pair`: probability that a uniform random
   function collides on two distinct inputs.
+* `Cslib.Probability.PMF.bind_uniformOfFintype_pi_pair`: sampling two distinct coordinates of a
+  uniform random function agrees with two independent uniform draws.
 * `Cslib.Probability.PMF.uniformOfFintype_fin_succ`: splitting a uniform distribution on
   `Fin (d + 1) → α` into its head coordinate and tail.
 -/
@@ -58,24 +60,29 @@ theorem eval_uniformOfFintype_pi_eq_const {ι α : Type*} [Fintype ι] [Decidabl
     rfl
   rw [heq, uniformOfFintype_bind_decide_eq_apply_true]
 
+/-- Binding two distinct coordinates `r₀ ≠ r₁` of a uniform random function `g : ι → α` agrees
+with binding two independent uniform draws from `α`. -/
+theorem bind_uniformOfFintype_pi_pair {ι α β : Type*} [Fintype ι] [DecidableEq ι]
+    [Fintype α] [Nonempty α] {r₀ r₁ : ι} (hne : r₀ ≠ r₁) (f : α → α → PMF β) :
+    ((PMF.uniformOfFintype (ι → α)).bind fun g => f (g r₀) (g r₁)) =
+      (PMF.uniformOfFintype α).bind fun x₀ =>
+        (PMF.uniformOfFintype α).bind fun x₁ => f x₀ x₁ := by
+  let e : Bool ↪ ι := ⟨fun b => bif b then r₁ else r₀, fun b₁ b₂ h => by
+    cases b₁ <;> cases b₂ <;> first | rfl | exact absurd h hne | exact absurd h.symm hne⟩
+  have hmap : ((PMF.uniformOfFintype (ι → α)).bind fun g => f (g r₀) (g r₁)) =
+      (PMF.uniformOfFintype (Bool → α)).bind fun g => f (g false) (g true) := by
+    rw [← uniformOfFintype_pi_map_comp_embedding e, PMF.bind_map]
+    rfl
+  rw [hmap]
+  relabel_uniform (Equiv.boolArrowEquivProd α)
+
 /-- Testing whether two distinct coordinates `r₀ ≠ r₁` of a uniformly random function `f : ι → α`
 agree accepts with probability `(Fintype.card α)⁻¹`. -/
 theorem eval_uniformOfFintype_pi_eq_pair {ι α : Type*} [Fintype ι] [DecidableEq ι]
     [Fintype α] [Nonempty α] [DecidableEq α] {r₀ r₁ : ι} (hne : r₀ ≠ r₁) :
     ((PMF.uniformOfFintype (ι → α)).bind fun f => PMF.pure (decide (f r₀ = f r₁))) true =
       (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  let e : Bool ↪ ι := ⟨fun b => bif b then r₀ else r₁, fun b₁ b₂ h => by
-    cases b₁ <;> cases b₂ <;> first | rfl | exact absurd h hne | exact absurd h.symm hne⟩
-  have hmap : ((PMF.uniformOfFintype (ι → α)).bind fun f => PMF.pure (decide (f r₀ = f r₁))) =
-      (PMF.uniformOfFintype (Bool → α)).bind fun g => PMF.pure (decide (g true = g false)) := by
-    rw [← uniformOfFintype_pi_map_comp_embedding e, PMF.bind_map]
-    rfl
-  have hpair : ((PMF.uniformOfFintype (Bool → α)).bind fun g =>
-      PMF.pure (decide (g true = g false))) =
-      (PMF.uniformOfFintype α).bind fun x =>
-        (PMF.uniformOfFintype α).bind fun y => PMF.pure (decide (x = y)) := by
-    relabel_uniform ((Equiv.boolArrowEquivProd α).trans (Equiv.prodComm α α))
-  rw [hmap, hpair]
+  rw [bind_uniformOfFintype_pi_pair hne (fun x₀ x₁ => PMF.pure (decide (x₀ = x₁)))]
   exact bind_apply_of_forall _ uniformOfFintype_bind_decide_eq_apply_true
 
 /-- Splitting a uniform distribution on `Fin (d + 1) → α` into its head coordinate and tail. -/

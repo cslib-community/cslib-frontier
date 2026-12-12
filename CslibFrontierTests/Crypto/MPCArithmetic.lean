@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Crypto.Protocols.MPC.BarIlanBeaver
 import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring
 import CslibFrontier.Crypto.Protocols.MPC.DaBit
-import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsen
+import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsenConcrete
 import CslibFrontier.Crypto.Protocols.MPC.Replicated3PC
 import CslibFrontier.Probability.PMF.UniformImage
 import Mathlib.Algebra.Field.ZMod
@@ -21,7 +23,9 @@ import Mathlib.Algebra.Field.ZMod
 Concrete evaluations and negative/boundary witnesses for:
 1. Beaver squaring, SPDZ `AuthSquare` sacrifice, odd-prime `randBitOfSquare` fibers, and negative
    boundaries at `q = 2` (characteristic 2 collapse) and `r = 0`.
-2. Damgård–Nielsen corrupted mismatched double-sharing witness (`3 ≠ 6` in `ZMod 7`).
+2. Damgård–Nielsen corrupted mismatched double-sharing witness (`3 ≠ 6` in `ZMod 7`), concrete
+   protocol evaluation, `WithinViewTime` `1/7` guessing tightness, and `threshold + 1` /
+   `2 * t ≥ m` impossibility separations (`DamgardNielsenConcrete`).
 3. Replicated 3PC share reconstruction and multiplication over `ZMod 7` and zero-divisor `ZMod 8`.
 4. `DaBit`/`EdaBit` positive/negative support witnesses and `a2bMasked` prime-wrap vs ring-wrap.
 5. Bar-Ilan–Beaver inversion and division over `ZMod 7`: zero-sum input boundary on `invProtocol`
@@ -300,5 +304,311 @@ example :
     ⟨PMF.support_nonempty _, fun _ _ => by simp⟩⟩
 
 end BarIlanBeaver
+
+/-! ### 6. Concrete Damgård–Nielsen bounds and threshold separations (`DamgardNielsenConcrete`) -/
+
+section DamgardNielsenConcrete
+
+open Cslib.Crypto Cslib.Crypto.Game Turing.MultiTapeTM
+open scoped NNReal
+
+private instance : Fact (Nat.Prime 5) := ⟨by decide⟩
+
+private instance {m : ℕ} {spec : MultiOracleSpec} {In Coins : Fin m → Type}
+    {sc : Schedule m spec} {i : Fin m} [Finite (In i)] [Finite (Coins i)]
+    [Finite (sc.Received i)] : Finite (PartyView In Coins sc i) :=
+  Finite.of_equiv (In i × Coins i × sc.Received i)
+    { toFun := fun ⟨x, c, r⟩ => ⟨x, c, r⟩
+      invFun := fun ⟨x, c, r⟩ => ⟨x, c, r⟩
+      left_inv := fun ⟨_, _, _⟩ => rfl
+      right_inv := fun ⟨_, _, _⟩ => rfl }
+
+private theorem finite_schedule_received {m : ℕ} {spec : MultiOracleSpec} :
+    ∀ (sc : Schedule m spec) (i : Fin m), (∀ r ∈ sc, Finite (r.Received i)) →
+      Finite (Schedule.Received sc i)
+  | [], _, _ => by dsimp only [Schedule.Received]; infer_instance
+  | r :: sc, i, h =>
+    haveI := h r (by simp)
+    haveI := finite_schedule_received sc i fun r' hr' => h r' (by simp [hr'])
+    inferInstanceAs (Finite (r.Received i × Schedule.Received sc i))
+
+private theorem nonempty_schedule_received {m : ℕ} {spec : MultiOracleSpec} :
+    ∀ (sc : Schedule m spec) (i : Fin m), (∀ r ∈ sc, Nonempty (r.Received i)) →
+      Nonempty (Schedule.Received sc i)
+  | [], _, _ => ⟨()⟩
+  | r :: sc, i, h =>
+    ⟨⟨Classical.choice (h r (by simp)),
+      Classical.choice (nonempty_schedule_received sc i fun r' hr' => h r' (by simp [hr']))⟩⟩
+
+private instance {I : Finset (Fin 3)} {i : I} :
+    Finite ((dn07MulSchedule (ZMod 7) 3).Received i.val) :=
+  finite_schedule_received (dn07MulSchedule (ZMod 7) 3) i.val fun r hr => by
+    simp only [dn07MulSchedule, List.mem_cons, allToAllSchedule, msgSchedule, List.mem_map] at hr
+    rcases hr with rfl | ⟨_, _, rfl⟩
+    · dsimp only [Round.Received]; infer_instance
+    · dsimp only [Round.Received]; infer_instance
+
+private def WithinViewTime {V Out : Type} (encIn : V ↪ List Bool) (encOut : Out ↪ List Bool)
+    (n t : ℕ) (adv : ℕ → V → ProbComp Out) : Prop :=
+  ∃ T : ℕ → ℕ, T n ≤ t ∧ ∀ κ, ComputesInTimeOn encIn encOut (fun _ => T κ) (adv κ)
+
+private theorem withinViewTime_of_finite {V Out : Type} [Finite V]
+    (encIn : V ↪ List Bool) (encOut : Out ↪ List Bool)
+    (adv : ℕ → V → ProbComp Out) (f : V → Out) (h : ∀ κ v, adv κ v = pure (f v)) :
+    ∃ c : ℕ, ∀ κ, WithinViewTime encIn encOut κ c adv := by
+  obtain ⟨c, hc⟩ := computableInTimeAndSpace_of_finite (encIn := encIn) (encOut := encOut) f
+  exact ⟨c, fun _ => ⟨fun _ => c, le_rfl, fun κ =>
+    hc.computesInTimeOn.congr fun v => congrArg ProbComp.eval (h κ v).symm⟩⟩
+
+private theorem not_withinViewTime_zero_bool {V : Type} (encIn : V ↪ List Bool)
+    (adv : ℕ → V → ProbComp Bool) (v₀ : V) :
+    ¬ WithinViewTime encIn encBool 0 0 adv := by
+  rintro ⟨T, hT, hcomp⟩
+  obtain ⟨b, hb⟩ := (adv 0 v₀).eval.support_nonempty
+  have hlen := (hcomp 0).length_le v₀ hb
+  have henc : (encBool b).length = 1 := by
+    cases b <;> rfl
+  omega
+
+private def positiveSteps : ℕ → ℕ → Unit → Prop :=
+  fun κ t _ => κ < t
+
+private theorem positiveSteps_nonvacuous :
+    positiveSteps 0 1 () ∧ ¬ positiveSteps 0 0 () := by
+  simp [positiveSteps]
+
+private theorem h2t3 : 2 * params3.threshold < 3 := by decide
+private theorem h2_5 : (2 : ZMod 5) ≠ 0 := by decide
+
+private def smallCoalition : Finset (Fin 3) := {0}
+private theorem hSmall : smallCoalition.card ≤ params3.threshold := by decide
+
+private def authCoalition : Finset (Fin 3) := {0, 1}
+private theorem hAuth : Shamir.authorized params3 authCoalition := by
+  simp only [Shamir.authorized, params3, authCoalition]
+  decide
+
+private noncomputable def corruptShare3 :
+    DealtDoubleShare params3 ((Fintype.card_fin 3).symm ▸ h2t3) where
+  secret := 5
+  randT := fun _ => 3
+  rand2T := fun i => if i.val = 0 then 2 else 4
+
+private def constGuesser7 :
+    (smallCoalition → DoubleShare (ZMod 7)) → ProbComp (ZMod 7) :=
+  fun _ => pure 0
+
+private def constBatchGuesser7 :
+    (Fin 2 → smallCoalition → DoubleShare (ZMod 7)) → ProbComp (ZMod 7) :=
+  fun _ => pure 0
+
+-- Non-vacuous step predicate and live protocol evaluation via `evalWith_dn07MulProtocol`.
+example (r₁ r₂ : Shamir.Randomness params3) (a b : ZMod 7) :
+    positiveSteps 0 1 () ∧ ¬ positiveSteps 0 0 () ∧
+    ((dn07MulProtocol params3).evalWith (zeroDoubleShareWorld (ZMod 7) 3) fun j =>
+      (Shamir.share params3 r₁ a j, Shamir.share params3 r₂ b j)).map
+        (fun res => Shamir.Polynomial.reconstruct params3.point res.2) =
+      PMF.pure (a * b) := by
+  refine ⟨positiveSteps_nonvacuous.1, positiveSteps_nonvacuous.2, ?_⟩
+  rw [evalWith_dn07MulProtocol]
+  simp only [zeroDoubleShareWorld, ProbComp.eval_pure, PMF.pure_map]
+  congr 1
+  have hmul :
+      (fun j : Fin 3 =>
+        dn07MulStep (Shamir.share params3 r₁ a j, Shamir.share params3 r₂ b j) (0 : ZMod 7)) =
+        fun j => Shamir.share (doubleParams params3 ((Fintype.card_fin 3).symm ▸ h2t3))
+          (Shamir.mulTailCoeffs a r₁ b r₂) (a * b) j := funext fun j => by
+    simp only [dn07MulStep, sub_zero, Shamir.share]
+    exact (Shamir.eval_sharingPolynomial_mul params3 r₁ r₂ a b j).symm
+  have hrec :
+      Shamir.Polynomial.reconstruct params3.point
+        (fun j : Fin 3 =>
+          dn07MulStep (Shamir.share params3 r₁ a j, Shamir.share params3 r₂ b j) 0) =
+        a * b := by
+    rw [hmul]
+    exact Shamir.Polynomial.reconstruct_share_eq_secret
+      (doubleParams params3 ((Fintype.card_fin 3).symm ▸ h2t3))
+      (Shamir.mulTailCoeffs a r₁ b r₂) (a * b)
+  have hout :
+      (fun i : Fin 3 =>
+        dn07MulFinish params3
+          (fun j =>
+            dn07MulStep (Shamir.share params3 r₁ a j, Shamir.share params3 r₂ b j) 0) 0) =
+        fun i => Shamir.share params3 0 (a * b) i := funext fun i => by
+    rw [dn07MulFinish, hrec]
+    simp [Shamir.share, Shamir.Polynomial.sharingPolynomial_eval]
+  rw [hout]
+  exact Shamir.Polynomial.reconstruct_share_eq_secret params3 0 (a * b)
+
+-- Tight `1/7` guessing refutations (`doubleShareGuessGame` and `vandermondeExtractCoordGuessGame`).
+example (ε : ℝ≥0) (hε : ε < (7 : ℝ≥0)⁻¹) :
+    ¬ Game.SuccWithin
+        (doubleShareGuessGame (fun _ => params3) (fun _ => by simpa using h2t3)
+          (fun _ => smallCoalition))
+        (WithinViewTime (encFinite (smallCoalition → DoubleShare (ZMod 7))) (encFinite (ZMod 7)))
+        (fun _ _ => ε) ∧
+      ¬ Game.SuccWithin
+          (vandermondeExtractCoordGuessGame (fun _ => params3) (fun _ => h2t3)
+            (fun _ => smallCoalition) (fun _ _ => corruptShare3) (fun _ => (0 : Fin 2)))
+          (WithinViewTime (encFinite (Fin 2 → smallCoalition → DoubleShare (ZMod 7)))
+            (encFinite (ZMod 7)))
+          (fun _ _ => ε) := by
+  obtain ⟨c₁, hc₁⟩ := withinViewTime_of_finite
+    (encFinite (smallCoalition → DoubleShare (ZMod 7))) (encFinite (ZMod 7))
+    (fun _ => constGuesser7) (fun _ => (0 : ZMod 7)) (fun _ _ => rfl)
+  obtain ⟨c₂, hc₂⟩ := withinViewTime_of_finite
+    (encFinite (Fin 2 → smallCoalition → DoubleShare (ZMod 7))) (encFinite (ZMod 7))
+    (fun _ => constBatchGuesser7) (fun _ => (0 : ZMod 7)) (fun _ _ => rfl)
+  refine ⟨Game.SuccWithin.not_of_lt 0 c₁ (fun _ => constGuesser7) (hc₁ 0) ?_,
+    Game.SuccWithin.not_of_lt 0 c₂ (fun _ => constBatchGuesser7) (hc₂ 0) ?_⟩
+  · rw [show Game.succProbability
+        (doubleShareGuessGame (fun _ => params3) (fun _ => by simpa using h2t3)
+          (fun _ => smallCoalition) (fun _ => constGuesser7) 0) = (7 : ℝ≥0)⁻¹ by
+      simpa using succProbability_doubleShareGuessGame_eq_inv
+        (fun _ => params3) (fun _ => by simpa using h2t3) (fun _ => smallCoalition)
+        (fun _ => constGuesser7) 0 hSmall]
+    exact hε
+  · rw [show Game.succProbability
+        (vandermondeExtractCoordGuessGame (fun _ => params3) (fun _ => h2t3)
+          (fun _ => smallCoalition) (fun _ _ => corruptShare3) (fun _ => (0 : Fin 2))
+          (fun _ => constBatchGuesser7) 0) = (7 : ℝ≥0)⁻¹ by
+      simpa using succProbability_vandermondeExtractCoordGuessGame_eq_inv
+        (fun _ => params3) (fun _ => h2t3) (fun _ => smallCoalition) (fun _ _ => corruptShare3)
+        (fun _ => (0 : Fin 2)) (fun _ => constBatchGuesser7) 0 hSmall]
+    exact hε
+
+-- Above-threshold `I.card = t + 1` separations on `sampleDoubleShare`.
+example (S : ProbComp (authCoalition → DoubleShare (ZMod 7))) :
+    ¬ WithinViewTime (encFinite (ZMod 7 × (authCoalition → DoubleShare (ZMod 7)))) encBool 0 0
+        (fun _ => doubleShareJointReconstructTest params3 authCoalition) ∧
+      ¬ Game.SuccWithin
+          (doubleShareGuessGame (fun _ => params3) (fun _ => by simpa using h2t3)
+            (fun _ => authCoalition))
+          (WithinViewTime (encFinite (authCoalition → DoubleShare (ZMod 7)))
+            (encFinite (ZMod 7)))
+          (fun _ _ => (9 / 10 : ℝ≥0)) ∧
+      ¬ Game.IndistinguishableWithin
+          (doubleShareRealJointGame (fun _ => params3) (fun _ => by simpa using h2t3)
+            (fun _ => authCoalition))
+          (doubleShareIdealJointGame (fun _ => authCoalition) (fun _ => S))
+          (WithinViewTime (encFinite (ZMod 7 × (authCoalition → DoubleShare (ZMod 7)))) encBool)
+          (fun _ _ => (4 / 5 : ℝ≥0)) := by
+  classical
+  obtain ⟨c₁, hc₁⟩ := withinViewTime_of_finite
+    (encFinite (authCoalition → DoubleShare (ZMod 7))) (encFinite (ZMod 7))
+    (fun _ => doubleShareReconstructGuesser params3 authCoalition)
+    (fun v => Shamir.reconstruct params3 authCoalition fun i => (v i).degT)
+    (fun _ _ => rfl)
+  obtain ⟨c₂, hc₂⟩ := withinViewTime_of_finite
+    (encFinite (ZMod 7 × (authCoalition → DoubleShare (ZMod 7)))) encBool
+    (fun _ => doubleShareJointReconstructTest params3 authCoalition)
+    (fun (secret, v) =>
+      decide (Shamir.reconstruct params3 authCoalition (fun i => (v i).degT) = secret))
+    (fun _ _ => rfl)
+  refine ⟨not_withinViewTime_zero_bool
+      (encFinite (ZMod 7 × (authCoalition → DoubleShare (ZMod 7))))
+      (fun _ => doubleShareJointReconstructTest params3 authCoalition) (0, fun _ => 0),
+    Game.SuccWithin.not_of_lt 0 c₁ _ (hc₁ 0) ?_,
+    Game.IndistinguishableWithin.not_of_lt 0 c₂ _ (hc₂ 0) ?_⟩
+  · rw [succProbability_doubleShareGuessGame_reconstruct_eq_one
+      (fun _ => params3) (fun _ => by simpa using h2t3) (fun _ => authCoalition) 0 hAuth]
+    rw [← NNReal.coe_lt_coe]
+    push_cast
+    norm_num
+  · rw [show Game.advantage
+        (doubleShareRealJointGame (fun _ => params3) (fun _ => by simpa using h2t3)
+          (fun _ => authCoalition)
+          (fun _ => doubleShareJointReconstructTest params3 authCoalition) 0)
+        (doubleShareIdealJointGame (fun _ => authCoalition) (fun _ => S)
+          (fun _ => doubleShareJointReconstructTest params3 authCoalition) 0) =
+        1 - (7 : ℝ≥0)⁻¹ by
+      simpa using advantage_doubleShareJoint_reconstruct_of_authorized
+        (fun _ => params3) (fun _ => by simpa using h2t3) (fun _ => authCoalition)
+        (fun _ => S) 0 hAuth]
+    rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by
+      rw [← NNReal.coe_le_coe]
+      push_cast
+      norm_num)]
+    push_cast
+    norm_num
+
+private abbrev MulJointView (I : Finset (Fin 3)) : Type :=
+  ((i : I) → PartyView (fun _ => ZMod 7 × ZMod 7) (fun _ => Unit)
+    (dn07MulSchedule (ZMod 7) 3) i) × (Fin 3 → ZMod 7)
+
+-- Above-threshold `dn07MulProtocol` input-2 impossibility under `WithinViewTime`.
+example
+    (S : (Fin 3 → ZMod 7) → ProbComp ((i : authCoalition) → PartyView (fun _ => ZMod 7 × ZMod 7)
+      (fun _ => Unit) (dn07MulSchedule (ZMod 7) 3) i)) :
+    ¬ WithinViewTime (encFinite (MulJointView authCoalition)) encBool 0 0
+          (fun _ => dn07MulInput2ReconstructTest params3 authCoalition 0) ∧
+      ¬ Game.IndistinguishableWithin
+          (dn07MulSharedInputRealGame (fun _ => params3) (fun _ => h2t3) (fun _ => authCoalition)
+            (fun _ => 0) (fun _ => 0))
+          (dn07MulSharedInputRealGame (fun _ => params3) (fun _ => h2t3) (fun _ => authCoalition)
+            (fun _ => 0) (fun _ => 1))
+          (WithinViewTime (encFinite (MulJointView authCoalition)) encBool)
+          (fun _ _ => (9 / 10 : ℝ≥0)) ∧
+      ¬ (Game.IndistinguishableWithin
+          (dn07MulSharedInputOutputSimGame (fun _ => params3) (fun _ => authCoalition) (fun _ => S)
+            (fun _ => 0) (fun _ => 0))
+          (dn07MulSharedInputRealGame (fun _ => params3) (fun _ => h2t3) (fun _ => authCoalition)
+            (fun _ => 0) (fun _ => 0))
+          (WithinViewTime (encFinite (MulJointView authCoalition)) encBool)
+          (fun _ _ => (2 / 5 : ℝ≥0)) ∧
+        Game.IndistinguishableWithin
+          (dn07MulSharedInputOutputSimGame (fun _ => params3) (fun _ => authCoalition) (fun _ => S)
+            (fun _ => 0) (fun _ => 1))
+          (dn07MulSharedInputRealGame (fun _ => params3) (fun _ => h2t3) (fun _ => authCoalition)
+            (fun _ => 0) (fun _ => 1))
+          (WithinViewTime (encFinite (MulJointView authCoalition)) encBool)
+          (fun _ _ => (2 / 5 : ℝ≥0))) := by
+  classical
+  obtain ⟨c, hc⟩ := withinViewTime_of_finite
+    (encFinite (MulJointView authCoalition)) encBool
+    (fun _ => dn07MulInput2ReconstructTest params3 authCoalition 0)
+    (fun res => decide (Shamir.reconstruct params3 authCoalition (fun i => (res.1 i).input.2) = 0))
+    (fun _ _ => rfl)
+  let hneRecv : ∀ i : authCoalition,
+      Nonempty ((dn07MulSchedule (ZMod 7) 3).Received i.val) := fun i =>
+    nonempty_schedule_received (dn07MulSchedule (ZMod 7) 3) i.val fun r hr => by
+      simp only [dn07MulSchedule, List.mem_cons, allToAllSchedule, msgSchedule, List.mem_map] at hr
+      rcases hr with rfl | ⟨_, _, rfl⟩
+      · dsimp only [Round.Received]; exact ⟨fun _ _ => 0⟩
+      · dsimp only [Round.Received]; exact ⟨fun _ => 0⟩
+  let dummyView : MulJointView authCoalition :=
+    (fun i => ⟨(0, 0), (), Classical.choice (hneRecv i)⟩, fun _ => 0)
+  have hadv := advantage_dn07MulSharedInputReal_eq_one
+    (fun _ => params3) (fun _ => h2t3) (fun _ => authCoalition)
+    (fun _ => 0) (fun _ => 0) (fun _ => 0) (fun _ => 1) 0 hAuth (by decide)
+  refine ⟨not_withinViewTime_zero_bool (encFinite (MulJointView authCoalition))
+      (fun _ => dn07MulInput2ReconstructTest params3 authCoalition 0) dummyView,
+    Game.IndistinguishableWithin.not_of_lt 0 c _ (hc 0) ?_,
+    Game.IndistinguishableWithin.not_of_agreeing_ideal_lt 0 c _ (hc 0) ?_ ?_⟩
+  · rw [hadv]
+    rw [← NNReal.coe_lt_coe]
+    push_cast
+    norm_num
+  · simp [dn07MulSharedInputOutputSimGame]
+  · rw [hadv]
+    rw [← NNReal.coe_lt_coe]
+    push_cast
+    norm_num
+
+-- Honest-majority violation (`2 * t ≥ m`, `m = 2, t = 1`) failure witness over `ZMod 5`.
+example :
+    let p := paramsTwoOne (ZMod 5) h2_5
+    p.point 0 = 1 ∧ p.point 1 = 2 ∧ ¬ 2 * p.threshold < 2 ∧ (-1 : ZMod 5) = 4 ∧
+      ¬ Game.SuccWithin
+          (fun _ κ => dn07MulTwoOneFailureGame (F := fun _ => ZMod 5) (fun _ => h2_5) κ)
+          positiveSteps (fun _ _ => (9 / 10 : ℝ≥0)) := by
+  refine ⟨rfl, rfl, by decide, by decide,
+    Game.SuccWithin.not_of_lt 0 1 () positiveSteps_nonvacuous.1 ?_⟩
+  rw [succProbability_dn07MulTwoOneFailureGame_eq_one (fun _ => h2_5) 0]
+  rw [← NNReal.coe_lt_coe]
+  push_cast
+  norm_num
+
+end DamgardNielsenConcrete
 
 end CslibFrontierTests.Crypto.MPCArithmetic
