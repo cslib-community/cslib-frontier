@@ -8,15 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
 public import CslibFrontier.Computability.Circuit.Encoding.LogSpace
+import CslibFrontier.Tactic.Space
 
 /-!
-# Linear-space code combinators for De Morgan formulas
+# Linear-space code combinators and gate-encoding helpers for De Morgan circuits
 
 Specializations of `Cslib.Circuits.Circuit.LinearSpaceCodeOn.formula_gate` to the De Morgan
-formula constructors `Formula.const`, `Formula.not`, `Formula.and`, and `Formula.or`, discharging
-the fan-in bound with `Cslib.Circuits.Boolean.arity_le_two`.
+formula constructors `Formula.const`, `Formula.not`, `Formula.and`, and `Formula.or` (discharging
+the fan-in bound with `Cslib.Circuits.Boolean.arity_le_two`), together with space-budget helpers
+for encoding unary and binary De Morgan gates in `Cslib.Circuits.Boolean.encGate`.
 
 ## Main results
 
@@ -28,6 +31,9 @@ the fan-in bound with `Cslib.Circuits.Boolean.arity_le_two`.
   `(Formula.and f g).toCircuit` preserves `LinearSpaceCodeOn`.
 * `Cslib.Circuits.Circuit.LinearSpaceCodeOn.formula_or`: disjunction De Morgan formula
   `(Formula.or f g).toCircuit` preserves `LinearSpaceCodeOn`.
+* `Cslib.Circuits.Boolean.unaryGate_inSpace`, `Cslib.Circuits.Boolean.binaryGate_inSpace`:
+  computing unary `(op, [a x])` and binary `(op, [a x, b x])` De Morgan gates in `encGate`
+  preserves a space budget.
 -/
 
 public section
@@ -72,3 +78,24 @@ theorem formula_or {f g : (a : α) → P a → Formula signature (n a)}
     (Fin.cases hf (Fin.cases hg fun j => j.elim0))
 
 end Cslib.Circuits.Circuit.LinearSpaceCodeOn
+
+namespace Cslib.Circuits.Boolean
+
+open Turing.MultiTapeTM
+
+variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
+
+/-- Computing a one-argument gate `(op, [a])` in `encGate` preserves a space budget. -/
+theorem unaryGate_inSpace (op : Op) {a : α → ℕ}
+    (ha : ComputableInSpace a encIn encNat Bs) :
+    ComputableInSpace (fun x => (op, [a x])) encIn encGate Bs := by
+  space
+
+/-- Computing a two-argument gate `(op, [a, b])` in `encGate` preserves a space budget. -/
+theorem binaryGate_inSpace (op : Op) {a b : α → ℕ}
+    (ha : ComputableInSpace a encIn encNat Bs)
+    (hb : ComputableInSpace b encIn encNat Bs) :
+    ComputableInSpace (fun x => (op, [a x, b x])) encIn encGate Bs := by
+  space
+
+end Cslib.Circuits.Boolean

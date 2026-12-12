@@ -60,6 +60,7 @@ arguments [LundFortnowKarloffNisan1992], [Vinodchandran2005]:
 ## Main results
 
 * `Cslib.Complexity.SumCheck.le_length_primeList`,
+  `Cslib.Complexity.SumCheck.pairwise_lt_primeList`,
   `Cslib.Complexity.SumCheck.card_prime_dvd_le_of_le_two_pow`.
 * `Cslib.Complexity.SumCheck.partialSum_nil`,
   `Cslib.Complexity.SumCheck.natDegree_partialSumPoly_le`,
@@ -95,7 +96,7 @@ open Cslib.Logic.PL Finset Polynomial Turing.MultiTapeTM
   4 * (B + k + 46) ^ 2
 
 /-- All primes `p` with `B < p < primeSearchBound B k`, in increasing order. -/
-def primeList (B k : ℕ) : List ℕ :=
+@[expose] def primeList (B k : ℕ) : List ℕ :=
   (List.range (primeSearchBound B k)).filter fun p => decide (B < p) && decide p.Prime
 
 private theorem nine_mul_sq_le_two_pow_pred {s : ℕ} (hs : 12 ≤ s) :
@@ -114,6 +115,10 @@ private theorem nine_mul_sq_le_two_pow_pred {s : ℕ} (hs : 12 ≤ s) :
 /-- `primeList B k` has no duplicate entries. -/
 theorem nodup_primeList (B k : ℕ) : (primeList B k).Nodup :=
   List.nodup_range.filter _
+
+/-- `primeList B k` is strictly increasing. -/
+theorem pairwise_lt_primeList (B k : ℕ) : (primeList B k).Pairwise (· < ·) :=
+  List.pairwise_lt_range.filter _
 
 /-- Membership in `primeList B k`. -/
 theorem mem_primeList {B k p : ℕ} :
@@ -154,25 +159,34 @@ theorem le_length_primeList (B k : ℕ) : k ≤ (primeList B k).length := by
 
 /-- At most `m` distinct primes from a duplicate-free list divide `0 < Δ ≤ 2 ^ m`. -/
 theorem card_prime_dvd_le_of_le_two_pow {ps : List ℕ} (hnd : ps.Nodup)
-    (hprime : ∀ p ∈ ps, p.Prime) {k m Δ : ℕ} (hk : k ≤ ps.length) (hΔ0 : 0 < Δ)
-    (hΔ : Δ ≤ 2 ^ m) :
+    (hprime : ∀ p ∈ ps, p.Prime) {k m Δ : ℕ} (hΔ0 : 0 < Δ) (hΔ : Δ ≤ 2 ^ m) :
     (Finset.univ.filter fun i : Fin k => ps.getD i.val 0 ∣ Δ).card ≤ m := by
-  let f : Fin k → ℕ := fun i => ps.getD i.val 0
-  have hf (i : Fin k) : f i = ps[i.val]'(i.isLt.trans_le hk) :=
-    List.getD_eq_getElem _ _ (i.isLt.trans_le hk)
-  have hfinj : Function.Injective f := fun i j hij =>
-    Fin.ext ((List.Nodup.getElem_inj_iff hnd).1 (by simpa only [hf] using hij))
-  let S := (Finset.univ.filter fun i : Fin k => f i ∣ Δ).image f
+  let S := (Finset.univ.filter fun i : Fin k => ps.getD i.val 0 ∣ Δ).image
+    (fun i : Fin k => ps.getD i.val 0)
+  have hi_lt {i : Fin k} (hi : ps.getD i.val 0 ∣ Δ) : i.val < ps.length := by
+    by_contra hge
+    rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hge), zero_dvd_iff] at hi
+    omega
   have hS : ∀ p ∈ S, p.Prime ∧ p ∣ Δ := fun p hp => by
     obtain ⟨i, hi, rfl⟩ := Finset.mem_image.1 hp
-    exact ⟨hf i ▸ hprime _ (List.getElem_mem _), (Finset.mem_filter.1 hi).2⟩
+    have hdvd : ps.getD i.val 0 ∣ Δ := (Finset.mem_filter.1 hi).2
+    have hlt := hi_lt hdvd
+    exact ⟨List.getD_eq_getElem _ _ hlt ▸ hprime _ (List.getElem_mem hlt), hdvd⟩
+  have hinj : Set.InjOn (fun i : Fin k => ps.getD i.val 0)
+      (Finset.univ.filter fun i : Fin k => ps.getD i.val 0 ∣ Δ) := by
+    intro i hi j hj hij
+    have hlti := hi_lt (Finset.mem_filter.1 hi).2
+    have hltj := hi_lt (Finset.mem_filter.1 hj).2
+    dsimp only at hij
+    rw [List.getD_eq_getElem _ _ hlti, List.getD_eq_getElem _ _ hltj] at hij
+    exact Fin.ext ((List.Nodup.getElem_inj_iff hnd).1 hij)
   have hpow : 2 ^ S.card ≤ 2 ^ m :=
     calc 2 ^ S.card = ∏ _p ∈ S, 2 := (Finset.prod_const 2).symm
       _ ≤ ∏ p ∈ S, p := Finset.prod_le_prod fun p hp => (hS p hp).1.two_le
       _ ≤ Δ := Nat.le_of_dvd hΔ0 (Finset.prod_primes_dvd Δ (fun p hp => (hS p hp).1.prime)
           fun p hp => (hS p hp).2)
       _ ≤ 2 ^ m := hΔ
-  simpa only [S, Finset.card_image_of_injective _ hfinj] using
+  simpa only [S, Finset.card_image_of_injOn hinj] using
     (Nat.pow_le_pow_iff_right one_lt_two).1 hpow
 
 /-- Computing `primeSearchBound` in unary is polynomial-time. -/
@@ -203,15 +217,15 @@ variable {R : Type*} [CommRing R]
 
 /-- Arithmetization of literal falsification: `1 - x_v` for `(v, true)` and `x_v` for `(v, false)`,
 where `x` is indexed by position in the variable list `vs`. -/
-private def falsLitPoly (vs : List ℕ) (x : ℕ → R) (l : Literal ℕ) : R :=
+@[expose] def falsLitPoly (vs : List ℕ) (x : ℕ → R) (l : Literal ℕ) : R :=
   if l.2 then 1 - x (vs.idxOf l.1) else x (vs.idxOf l.1)
 
 /-- Arithmetization of a clause `c`: `1 - ∏_{l ∈ c} falsLitPoly vs x l`. -/
-private def clausePoly (vs : List ℕ) (x : ℕ → R) (c : Clause ℕ) : R :=
+@[expose] def clausePoly (vs : List ℕ) (x : ℕ → R) (c : Clause ℕ) : R :=
   1 - (c.map (falsLitPoly vs x)).prod
 
 /-- Direct arithmetization of a CNF formula `φ`: `∏_{c ∈ φ} clausePoly vs x c`. -/
-def cnfPoly (vs : List ℕ) (x : ℕ → R) (φ : CNF ℕ) : R :=
+@[expose] def cnfPoly (vs : List ℕ) (x : ℕ → R) (φ : CNF ℕ) : R :=
   (φ.map (clausePoly vs x)).prod
 
 /-- Definitional unfolding of `cnfPoly`. -/
@@ -278,12 +292,12 @@ theorem cnfPoly_bool (vs : List ℕ) (b : ℕ → Bool) (φ : CNF ℕ) :
       cases CNF.eval (fun v => b (vs.idxOf v)) φ <;> simp
 
 /-- Point extending a prefix `r : List R` by a Boolean suffix `b : List Bool` (`0`/`1`-valued). -/
-private def pointOfPrefix (r : List R) (b : List Bool) (i : ℕ) : R :=
+@[expose] def pointOfPrefix (r : List R) (b : List Bool) (i : ℕ) : R :=
   if i < r.length then r.getD i 0
   else if b.getD (i - r.length) false then 1 else 0
 
 /-- Partial sum of `cnfPoly` over Boolean assignments to variables after prefix `r`. -/
-def partialSum (φ : CNF ℕ) (r : List R) : R :=
+@[expose] def partialSum (φ : CNF ℕ) (r : List R) : R :=
   ∑ b : Fin (φ.numVars - r.length) → Bool,
     cnfPoly φ.distinctVars (pointOfPrefix r (List.ofFn b)) φ
 
@@ -299,14 +313,26 @@ theorem partialSum_eq (φ : CNF ℕ) (r : List R) :
   rfl
 
 /-- Substituting `Polynomial.X` at position `j` and constants `pt i` elsewhere. -/
-private noncomputable def ptPoly (j : ℕ) (pt : ℕ → R) (i : ℕ) : Polynomial R :=
+@[expose] noncomputable def ptPoly (j : ℕ) (pt : ℕ → R) (i : ℕ) : Polynomial R :=
   if i = j then Polynomial.X else Polynomial.C (pt i)
 
 /-- Univariate sum-check polynomial in variable `r.length`, summing over Boolean suffixes. -/
-noncomputable def partialSumPoly (φ : CNF ℕ) (r : List R) : Polynomial R :=
+@[expose] noncomputable def partialSumPoly (φ : CNF ℕ) (r : List R) : Polynomial R :=
   ∑ b : Fin (φ.numVars - 1 - r.length) → Bool,
     cnfPoly φ.distinctVars
       (ptPoly r.length (pointOfPrefix (r ++ [0]) (List.ofFn b))) φ
+
+/-- Definitional unfolding of `partialSumPoly`. -/
+theorem partialSumPoly_eq (φ : CNF ℕ) (r : List R) :
+    partialSumPoly φ r =
+      ∑ b : Fin (φ.numVars - 1 - r.length) → Bool,
+        cnfPoly φ.distinctVars
+          (fun i =>
+            if i = r.length then Polynomial.X
+            else Polynomial.C (if i < (r ++ [0]).length then (r ++ [0]).getD i 0
+              else if (List.ofFn b).getD (i - (r ++ [0]).length) false then 1 else 0)) φ := by
+  unfold partialSumPoly ptPoly pointOfPrefix
+  rfl
 
 /-- With an empty prefix, `partialSum` equals `SharpSAT φ` cast into `R`. -/
 theorem partialSum_nil (φ : CNF ℕ) : partialSum φ ([] : List R) = (SharpSAT φ : R) := by
@@ -452,21 +478,21 @@ section Ops
 variable {α : Type}
 
 /-- Literal falsification value over `ops`. -/
-private def falsLit (ops : FieldOps α) (vs : List ℕ) (xs : List α) (l : Literal ℕ) : α :=
+@[expose] def falsLit (ops : FieldOps α) (vs : List ℕ) (xs : List α) (l : Literal ℕ) : α :=
   if l.2 then ops.sub ops.one (xs.getD (vs.idxOf l.1) ops.zero)
   else ops.norm (xs.getD (vs.idxOf l.1) ops.zero)
 
 /-- Clause evaluation over `ops`. -/
-private def clause (ops : FieldOps α) (vs : List ℕ) (xs : List α) (c : Clause ℕ) : α :=
+@[expose] def clause (ops : FieldOps α) (vs : List ℕ) (xs : List α) (c : Clause ℕ) : α :=
   ops.sub ops.one (ops.listProd (c.map (ops.falsLit vs xs)))
 
 /-- Executable evaluation of the direct CNF arithmetization `cnfPoly` at `xs` using `ops`. -/
-def evalCNF (ops : FieldOps α) (φ : CNF ℕ) (xs : List α) : α :=
+@[expose] def evalCNF (ops : FieldOps α) (φ : CNF ℕ) (xs : List α) : α :=
   ops.listProd (φ.map (ops.clause φ.distinctVars xs))
 
 /-- State of the `m`-round sum-check loop: assigned prefix values, current claim, and whether
 every check so far passed. -/
-private structure State (α : Type) where
+structure SumCheckState (α : Type) where
   /-- Normalized field values chosen in completed rounds. -/
   prefixVals : List α
   /-- Current claimed partial sum. -/
@@ -475,16 +501,16 @@ private structure State (α : Type) where
   passed : Bool
   deriving DecidableEq, Repr
 
-/-- Encoding of `State α` as `encProd (encList encα) (encProd encα encBool)`: framed list of
-`prefixVals`, framed `claim`, and unframed single-bit `passed`. -/
-private enc_structure encState (α : Type) (encα : α ↪ List Bool) : State α where
+/-- Encoding of `SumCheckState α` as `encProd (encList encα) (encProd encα encBool)`: framed list
+of `prefixVals`, framed `claim`, and unframed single-bit `passed`. -/
+private enc_structure encState (α : Type) (encα : α ↪ List Bool) : SumCheckState α where
   prefixVals : (encList encα),
   claim : encα,
   passed : encBool
 
 /-- One round of the sum-check verifier on challenge `z`, querying `oracle` at `0, …, D`. -/
-private def step [DecidableEq α] (ops : FieldOps α) (φ : CNF ℕ) (oracle : List α → ℕ → α)
-    (st : State α) (z : α) : State α :=
+@[expose] def sumCheckStep [DecidableEq α] (ops : FieldOps α) (φ : CNF ℕ)
+    (oracle : List α → ℕ → α) (st : SumCheckState α) (z : α) : SumCheckState α :=
   if !st.passed then st
   else
     let D := φ.vars.length
@@ -497,9 +523,9 @@ private def step [DecidableEq α] (ops : FieldOps α) (φ : CNF ℕ) (oracle : L
 
 /-- Run the `m`-round sum-check verifier over the challenge list `zs` and perform the final
 evaluation check against `ops.evalCNF φ`. -/
-def verify [DecidableEq α] (ops : FieldOps α) (φ : CNF ℕ) (c₀ : α) (oracle : List α → ℕ → α)
-    (zs : List α) : Bool :=
-  let final := zs.foldl (ops.step φ oracle) ⟨[], ops.norm c₀, true⟩
+@[expose] def verify [DecidableEq α] (ops : FieldOps α) (φ : CNF ℕ) (c₀ : α)
+    (oracle : List α → ℕ → α) (zs : List α) : Bool :=
+  let final := zs.foldl (ops.sumCheckStep φ oracle) ⟨[], ops.norm c₀, true⟩
   final.passed && decide (ops.norm final.claim = ops.norm (ops.evalCNF φ final.prefixVals))
 
 /-- Any predicate satisfied by `ops.one` and every output of `ops.mul` holds on `ops.evalCNF`. -/
@@ -522,12 +548,12 @@ theorem RingLawful.toRing_evalCNF {R : Type*} [CommRing R] {ops : FieldOps α} {
     h.toRing_one]
 
 private theorem foldl_step_of_passed_false [DecidableEq α] (ops : FieldOps α) (φ : CNF ℕ)
-    (oracle : List α → ℕ → α) (st : State α) (h : st.passed = false) (zs : List α) :
-    zs.foldl (ops.step φ oracle) st = st := by
+    (oracle : List α → ℕ → α) (st : SumCheckState α) (h : st.passed = false) (zs : List α) :
+    zs.foldl (ops.sumCheckStep φ oracle) st = st := by
   induction zs with
   | nil => rfl
   | cons _ _ ih =>
-    simpa only [List.foldl_cons, step, h, Bool.not_false, ↓reduceIte] using ih
+    simpa only [List.foldl_cons, sumCheckStep, h, Bool.not_false, ↓reduceIte] using ih
 
 end Ops
 
@@ -542,7 +568,7 @@ private theorem foldl_step_complete [DecidableEq α] (h : ops.Lawful toField q) 
         toField (oracle r u) = partialSum φ ((r ++ [ops.node u]).map toField)) :
     ∀ (zs r : List α) (c : α), r.length + zs.length = φ.numVars →
       (∀ a ∈ r, a ∈ Set.range ops.norm) → toField c = partialSum φ (r.map toField) →
-      let final := zs.foldl (ops.step φ oracle) ⟨r, c, true⟩
+      let final := zs.foldl (ops.sumCheckStep φ oracle) ⟨r, c, true⟩
       final.passed = true ∧ final.prefixVals.length = φ.numVars ∧
         toField final.claim = partialSum φ (final.prefixVals.map toField) := by
   intro zs
@@ -570,7 +596,8 @@ private theorem foldl_step_complete [DecidableEq α] (h : ops.Lawful toField q) 
       (h.norm_eq_iff _ _).2 (by
         rw [h.toRing_add, hys_get 0 (Nat.zero_le D), hys_get 1 hD1, h.toField_node_zero,
           h.toField_node_one, eval_zero_add_eval_one_partialSumPoly φ (by simpa using hrm), hc])
-    simp only [List.foldl_cons, step, Bool.not_true, Bool.false_eq_true, ↓reduceIte, D, ys, hchk]
+    simp only [List.foldl_cons, sumCheckStep, Bool.not_true, Bool.false_eq_true, ↓reduceIte, D, ys,
+      hchk]
     have hlen' : (r ++ [ops.norm z]).length + zs.length = φ.numVars := by
       simp only [List.length_cons, List.length_nil, List.length_append] at hlen ⊢
       omega
@@ -743,7 +770,7 @@ private theorem sound_zero [DecidableEq α] (h : ops.Lawful toField q) (φ : CNF
     (hc : toField c ≠ partialSum φ (r.map toField)) :
     q * (Finset.univ.filter fun u : Fin 0 → Fin W → Bool =>
       let zs := List.ofFn fun j : Fin 0 => ops.node (BitString.binaryValue (List.ofFn (u j)) % q)
-      let final := zs.foldl (ops.step φ oracle) ⟨r, c, true⟩
+      let final := zs.foldl (ops.sumCheckStep φ oracle) ⟨r, c, true⟩
       (final.passed &&
         decide (ops.norm final.claim = ops.norm (ops.evalCNF φ final.prefixVals))) = true).card ≤
       2 * 0 * φ.vars.length * (2 ^ W) ^ 0 := by
@@ -760,7 +787,7 @@ private theorem sound_aux [DecidableEq α] (h : ops.Lawful toField q) (φ : CNF 
       toField c ≠ partialSum φ (r.map toField) →
       q * (Finset.univ.filter fun u : Fin k → Fin W → Bool =>
         let zs := List.ofFn fun j : Fin k => ops.node (BitString.binaryValue (List.ofFn (u j)) % q)
-        let final := zs.foldl (ops.step φ oracle) ⟨r, c, true⟩
+        let final := zs.foldl (ops.sumCheckStep φ oracle) ⟨r, c, true⟩
         (final.passed &&
           decide (ops.norm final.claim = ops.norm (ops.evalCNF φ final.prefixVals))) = true).card ≤
         2 * k * φ.vars.length * (2 ^ W) ^ k := by
@@ -779,13 +806,14 @@ private theorem sound_aux [DecidableEq α] (h : ops.Lawful toField q) (φ : CNF 
       let accPred (u₀ : Fin W → Bool) (u' : Fin k → Fin W → Bool) : Prop :=
         let z' := ops.norm (ops.node (BitString.binaryValue (List.ofFn u₀) % q))
         let zs := List.ofFn fun j : Fin k => ops.node (BitString.binaryValue (List.ofFn (u' j)) % q)
-        let final := zs.foldl (ops.step φ oracle) ⟨r ++ [z'], ops.lagrangeEval D z' ys, true⟩
+        let final := zs.foldl (ops.sumCheckStep φ oracle)
+          ⟨r ++ [z'], ops.lagrangeEval D z' ys, true⟩
         (final.passed &&
           decide (ops.norm final.claim = ops.norm (ops.evalCNF φ final.prefixVals))) = true
       have hsplit : (Finset.univ.filter fun u : Fin (k + 1) → Fin W → Bool =>
           let zs := List.ofFn fun j : Fin (k + 1) =>
             ops.node (BitString.binaryValue (List.ofFn (u j)) % q)
-          let final := zs.foldl (ops.step φ oracle) ⟨r, c, true⟩
+          let final := zs.foldl (ops.sumCheckStep φ oracle) ⟨r, c, true⟩
           (final.passed && decide (ops.norm final.claim =
             ops.norm (ops.evalCNF φ final.prefixVals))) = true).card =
           ∑ u₀ : Fin W → Bool, (Finset.univ.filter fun u' : Fin k → Fin W → Bool =>
@@ -794,7 +822,7 @@ private theorem sound_aux [DecidableEq α] (h : ops.Lawful toField q) (φ : CNF 
         rw [← (Fin.consEquiv fun _ : Fin (k + 1) => Fin W → Bool).sum_comp, Fintype.sum_prod_type]
         refine Finset.sum_congr rfl fun u₀ _ => Finset.sum_congr rfl fun u' _ => ?_
         simp only [Fin.consEquiv_apply, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ,
-          List.foldl_cons, step, Bool.not_true, Bool.false_eq_true, ↓reduceIte, D, ys, hchk,
+          List.foldl_cons, sumCheckStep, Bool.not_true, Bool.false_eq_true, ↓reduceIte, D, ys, hchk,
           accPred]
       have hlen' (z' : α) : (r ++ [z']).length + k = φ.numVars := by
         simp only [List.length_append, List.length_singleton]
@@ -806,9 +834,9 @@ private theorem sound_aux [DecidableEq α] (h : ops.Lawful toField q) (φ : CNF 
     · rw [Finset.filter_false_of_mem fun u _ => ?_, Finset.card_empty, mul_zero]
       · exact Nat.zero_le _
       · dsimp only
-        rw [List.ofFn_succ, List.foldl_cons, show ops.step φ oracle ⟨r, c, true⟩
+        rw [List.ofFn_succ, List.foldl_cons, show ops.sumCheckStep φ oracle ⟨r, c, true⟩
             (ops.node (BitString.binaryValue (List.ofFn (u 0)) % q)) = ⟨r, ops.zero, false⟩ by
-          simp only [step, Bool.not_true, Bool.false_eq_true, ↓reduceIte, D, ys, hchk],
+          simp only [sumCheckStep, Bool.not_true, Bool.false_eq_true, ↓reduceIte, D, ys, hchk],
           foldl_step_of_passed_false _ _ _ _ rfl]
         simp
 
@@ -864,9 +892,10 @@ private lemma step [DecidableEq α] (h : IsPolyTime ops encπ encα)
     (horacle : ComputableInPolyTime (fun q : (γ × List α) × ℕ => oracle q.1.1 q.1.2 q.2)
       (encProd (encProd encIn (encList encα)) encUnary) encα) :
     ComputableInPolyTime
-      (fun q : (γ × State α) × α => (ops (s q.1.1)).step (φ q.1.1) (oracle q.1.1) q.1.2 q.2)
+      (fun q : (γ × SumCheckState α) × α =>
+        (ops (s q.1.1)).sumCheckStep (φ q.1.1) (oracle q.1.1) q.1.2 q.2)
       (encProd (encProd encIn (encState α encα)) encα) (encState α encα) := by
-  unfold FieldOps.step
+  unfold FieldOps.sumCheckStep
   exact ite' (by polytime) (by polytime) (ite_decide (by polytime)
     (encState_mk_polyTime α encα (by polytime)
       (h.lagrangeEval (by polytime) (by polytime) (by polytime) (by polytime)) (const true))
@@ -888,13 +917,13 @@ theorem verify [DecidableEq α] (h : IsPolyTime ops encπ encα)
   have hB' : PolyBounded (fun x => (encIn x).length) B' :=
     (hB.comp hs.polyBounded_length).add (h.zero_pt.comp hs).polyBounded_length
   have hfold : ComputableInPolyTime
-      (fun x => (zs x).foldl ((ops (s x)).step (φ x) (oracle x))
+      (fun x => (zs x).foldl ((ops (s x)).sumCheckStep (φ x) (oracle x))
         ⟨[], (ops (s x)).norm (c₀ x), true⟩)
       encIn (encState α encα) := by
     refine foldlWithInput_of_bounded_growth (encA := encα) (encL := encList encα)
       (by polytime) ⟨hzs, h.step hs hφ horacle, inferInstance, inferInstance⟩
       (growth := fun x => 6 * B' x + 12) ⟨by growth_poly, fun x st z _ => ?_⟩
-    unfold FieldOps.step
+    unfold FieldOps.sumCheckStep
     dsimp only
     split_ifs
     · omega
@@ -921,17 +950,17 @@ namespace Cslib.Complexity.SumCheck
 open Cslib.Logic.PL Finset Polynomial Turing.MultiTapeTM
 
 /-- Executable modular evaluation of the direct CNF arithmetization `cnfPoly` at `xs`. -/
-def evalMod (p : ℕ) (φ : CNF ℕ) (xs : List ℕ) : ℕ :=
+@[expose] def evalMod (p : ℕ) (φ : CNF ℕ) (xs : List ℕ) : ℕ :=
   (FieldOps.zmodOps p).evalCNF φ xs
 
 /-- Executable Lagrange interpolation of `(0, ys[0]), …, (D, ys[D])` evaluated at `z` modulo
 `max p 1`. -/
-def lagrangeEvalMod (p D z : ℕ) (ys : List ℕ) : ℕ :=
+@[expose] def lagrangeEvalMod (p D z : ℕ) (ys : List ℕ) : ℕ :=
   (FieldOps.zmodOps p).lagrangeEval D z ys
 
 /-- Run the `m`-round sum-check verifier over the challenge list `zs` and perform the final
 evaluation check against `evalMod p φ`. -/
-def sumCheckVerify (φ : CNF ℕ) (p c₀ : ℕ) (oracle : List ℕ → ℕ → ℕ)
+@[expose] def sumCheckVerify (φ : CNF ℕ) (p c₀ : ℕ) (oracle : List ℕ → ℕ → ℕ)
     (zs : List ℕ) : Bool :=
   (FieldOps.zmodOps p).verify φ c₀ oracle zs
 

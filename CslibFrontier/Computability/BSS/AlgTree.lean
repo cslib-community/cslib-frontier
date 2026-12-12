@@ -45,15 +45,16 @@ finite fields) together with explicit uniform `O(n²)` BSS machines witnessing m
   semantic interpretation (`= 0` vs `0 < ·`).
 * `Cslib.BSS.AlgOp`, `Cslib.BSS.AlgArg`, `Cslib.BSS.AlgTree`: unified field-polymorphic algebraic
   computation trees with `+`, `-`, `*`, `/`, scalar constants, and `.branch` nodes.
-* `Cslib.BSS.AlgLanguage`, `Cslib.BSS.P_BSS_poly`: nonuniform algebraic language families and
-  polynomial-depth decision classes.
+* `Cslib.BSS.AlgLanguage`, `Cslib.BSS.ADT_poly`: nonuniform algebraic language families and
+  index-parameterized polynomial-depth algebraic decision tree classes.
 * `Cslib.BSS.SymRat`, `Cslib.BSS.AlgTraceResult`, `Cslib.BSS.AlgTree.traceMod`,
   `Cslib.BSS.AlgTree.genericTrace`: unified symbolic fraction trace and simultaneous circuit
   synthesis modulo any prime-ideal predicate `P`.
 * `Cslib.BSS.BSSInstr`, `Cslib.BSS.BSSMachine`, `Cslib.BSS.BSSMachine.unroll`: canonical uniform
   Blum–Shub–Smale machines (parameterized by branch alphabet `β`) and depth-`≤ fuel` unrolling.
-* `Cslib.BSS.FieldFuncFamily`, `Cslib.BSS.FP_BSS`, `Cslib.BSS.FP_BSS_poly`, `Cslib.BSS.SumFP_BSS`,
-  `Cslib.BSS.SumFP_BSS_poly`: uniform and nonuniform BSS function and Boolean-sum counting classes.
+* `Cslib.BSS.FieldFuncFamily`, `Cslib.BSS.FP_BSS`, `Cslib.BSS.FP_ADT_poly`, `Cslib.BSS.SumFP_BSS`,
+  `Cslib.BSS.SumFP_ADT_poly`: uniform BSS complexity classes and polynomial-depth algebraic tree
+  classes.
 
 ## Main results
 
@@ -308,9 +309,11 @@ structure AlgLanguage (K : Type u) : Type u where
   /-- Accepted points at size parameter `n`. -/
   mem (n : ℕ) : Set (Fin (inputDim n) → K)
 
-/-- Nonuniform deterministic algebraic decision class `P_K/poly` (for branch alphabet `β`,
-defaulting to `EqBranch` for `P_K/poly`, or `PosBranch` for `P_R^≤/poly`). -/
-@[expose, nolint defsWithUnderscore] def P_BSS_poly (K : Type u) [Field K]
+/-- Index-parameterized polynomial-depth algebraic decision tree class `ADT_poly`: languages
+whose input dimension is polynomially bounded and that are decided by `AlgTree`s of depth
+`T.depth ≤ d n` (allowing up to `2 ^ (d n)` leaves and `2 ^ (d n + 1) - 1` total nodes, with no
+polynomial bound on tree size or restriction on hardcoded field constants). -/
+@[expose, nolint defsWithUnderscore] def ADT_poly (K : Type u) [Field K]
     (β : Type := EqBranch) [BranchSem β K] : Set (AlgLanguage K) :=
   {L | PolynomiallyBounded L.inputDim ∧
     ∃ d : ℕ → ℕ, PolynomiallyBounded d ∧
@@ -2151,9 +2154,11 @@ or `β = PosBranch` for ordered `FP_R^≤`). -/
     ∃ (M : BSSMachine K β) (T : ℕ → ℕ), PolynomiallyBounded T ∧
       ∀ n (x : Fin (f.dim n) → K), M.run (T n) x = .halted (f.eval n x)}
 
-/-- Nonuniform polynomial-time BSS function class `FP_K/poly`: families of polynomially bounded
-input dimension computed by polynomial-depth algebraic computation trees `AlgTree K _ _ β`. -/
-@[expose, nolint defsWithUnderscore] def FP_BSS_poly (K : Type u) [Field K]
+/-- Index-parameterized polynomial-depth algebraic computation tree function class
+`FP_ADT_poly`: families of polynomially bounded input dimension computed by `AlgTree`s of depth
+`T.depth ≤ d n` (allowing up to `2 ^ (d n)` leaves and `2 ^ (d n + 1) - 1` total nodes, with no
+polynomial bound on tree size or restriction on hardcoded field constants). -/
+@[expose, nolint defsWithUnderscore] def FP_ADT_poly (K : Type u) [Field K]
     (β : Type := EqBranch) [BranchSem β K] : Set (FieldFuncFamily K) :=
   {f | PolynomiallyBounded f.dim ∧
     ∃ d : ℕ → ℕ, PolynomiallyBounded d ∧
@@ -2174,9 +2179,11 @@ Boolean-sum analogue of `#P`, distinct from Meer's discrete root-counting `#P_K`
           (∀ e, M.run (T n) (Fin.append x (boolToField e)) = .halted (v e)) ∧
           f.eval n x = ∑ e : Fin (w n) → Bool, v e}
 
-/-- Nonuniform Boolean-sum counting class `∑·FP_K/poly`: families of the form
-`f n x = ∑_{e ∈ {0, 1}^{w n}} T_n(x, e)` for polynomial-depth trees `T_n`. -/
-@[expose, nolint defsWithUnderscore] def SumFP_BSS_poly (K : Type u) [Field K]
+/-- Index-parameterized polynomial-depth algebraic tree Boolean-sum class `SumFP_ADT_poly`:
+families of the form `f n x = ∑_{e ∈ {0, 1}^{w n}} T_n(x, e)` for `AlgTree`s `T_n` of depth
+`T_n.depth ≤ d n` (allowing up to `2 ^ (d n)` leaves and `2 ^ (d n + 1) - 1` total nodes, with no
+polynomial bound on tree size or restriction on hardcoded field constants). -/
+@[expose, nolint defsWithUnderscore] def SumFP_ADT_poly (K : Type u) [Field K]
     (β : Type := EqBranch) [BranchSem β K] : Set (FieldFuncFamily K) :=
   {f | PolynomiallyBounded f.dim ∧
     ∃ (w d : ℕ → ℕ), PolynomiallyBounded w ∧ PolynomiallyBounded d ∧
@@ -2187,8 +2194,8 @@ Boolean-sum analogue of `#P`, distinct from Meer's discrete root-counting `#P_K`
             (∀ e, T.evalArg (Fin.append x (boolToField e)) = some (v e)) ∧
             f.eval n x = ∑ e : Fin (w n) → Bool, v e}
 
-theorem FP_BSS_subset_FP_BSS_poly (K : Type u) [Field K] {β : Type} [BranchSem β K] :
-    FP_BSS K β ⊆ FP_BSS_poly K β := by
+theorem FP_BSS_subset_FP_ADT_poly (K : Type u) [Field K] {β : Type} [BranchSem β K] :
+    FP_BSS K β ⊆ FP_ADT_poly K β := by
   rintro f ⟨hdim, M, T, hT, hrun⟩
   exact ⟨hdim, T, hT, fun n =>
     ⟨M.unroll (f.dim n) (T n), M.depth_unroll_le _ _,
@@ -2206,8 +2213,8 @@ theorem FP_BSS_subset_SumFP_BSS (K : Type u) [Field K] {β : Type} [BranchSem β
   rw [heq]
   exact hrun n x
 
-theorem FP_BSS_poly_subset_SumFP_BSS_poly (K : Type u) [Field K] {β : Type}
-    [BranchSem β K] : FP_BSS_poly K β ⊆ SumFP_BSS_poly K β := by
+theorem FP_ADT_poly_subset_SumFP_ADT_poly (K : Type u) [Field K] {β : Type}
+    [BranchSem β K] : FP_ADT_poly K β ⊆ SumFP_ADT_poly K β := by
   rintro f ⟨hdim, d, hd, htrees⟩
   refine ⟨hdim, fun _ => 0, d, PolynomiallyBounded.const 0, hd, fun n => ?_⟩
   obtain ⟨T, hTd, hTev⟩ := htrees n
@@ -2219,8 +2226,8 @@ theorem FP_BSS_poly_subset_SumFP_BSS_poly (K : Type u) [Field K] {β : Type}
   rw [heq]
   exact hTev x
 
-theorem SumFP_BSS_subset_SumFP_BSS_poly (K : Type u) [Field K] {β : Type}
-    [BranchSem β K] : SumFP_BSS K β ⊆ SumFP_BSS_poly K β := by
+theorem SumFP_BSS_subset_SumFP_ADT_poly (K : Type u) [Field K] {β : Type}
+    [BranchSem β K] : SumFP_BSS K β ⊆ SumFP_ADT_poly K β := by
   rintro f ⟨hdim, w, M, T, hw, hT, hsum⟩
   refine ⟨hdim, w, T, hw, hT, fun n =>
     ⟨M.unroll (f.dim n + w n) (T n), M.depth_unroll_le _ _, fun x => ?_⟩⟩

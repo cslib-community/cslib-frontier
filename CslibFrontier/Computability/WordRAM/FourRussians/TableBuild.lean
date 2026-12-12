@@ -173,7 +173,7 @@ private theorem buildScr_lt {qTab : ℕ} (B : BankSpec qTab) {k : ℕ} (hk : k <
   omega
 
 /-- Compute sub-table `t`'s runtime capacity bound `B.cap Lc Lf t` into `rDst`. -/
-private def bankCapCode {qTab r : ℕ} (B : BankSpec qTab) (t : Fin qTab)
+@[expose] def bankCapCode {qTab r : ℕ} (B : BankSpec qTab) (t : Fin qTab)
     (rDst rLc rLf rTmp1 rTmp2 : Fin r) : Code .standard r :=
   if B.isCompat t then .op (.copy rDst rLc)
   else
@@ -181,7 +181,8 @@ private def bankCapCode {qTab r : ℕ} (B : BankSpec qTab) (t : Fin qTab)
       (.seq (.op (.bin .div rDst rLf rTmp1))
         (.seq (.op (.const rTmp2 (B.slack t))) (.op (.bin .add rDst rDst rTmp2))))
 
-private theorem bankCapCode_not_readsWidth {qTab r : ℕ} (B : BankSpec qTab) (t : Fin qTab)
+/-- `bankCapCode` does not inspect the machine word width. -/
+theorem bankCapCode_not_readsWidth {qTab r : ℕ} (B : BankSpec qTab) (t : Fin qTab)
     (rDst rLc rLf rTmp1 rTmp2 : Fin r) :
     ¬(bankCapCode B t rDst rLc rLf rTmp1 rTmp2).ReadsWidth := by
   dsimp only [bankCapCode]
@@ -225,7 +226,8 @@ private def buildBankPass1Aux {qTab r : ℕ} (B : BankSpec qTab)
   | m + 1, hm => .seq (buildBankPass1Aux B env rLc rLf rW scr m (by omega))
       (buildBankPass1Step B env rLc rLf rW scr ⟨m, hm⟩)
 
-private def buildBankPass1Code {qTab r : ℕ} (B : BankSpec qTab)
+/-- Pass 1 of `buildBankCode`: populate `env` layout metadata for all `qTab` sub-tables. -/
+def buildBankPass1Code {qTab r : ℕ} (B : BankSpec qTab)
     (env : Fin (4 * qTab + 1) → Fin r) (rTabBase rLc rLf rW : Fin r)
     (scr : Fin B.buildScr → Fin r) : Code .standard r :=
   let s0 := scr ⟨0, buildScr_lt B (by decide)⟩
@@ -236,7 +238,7 @@ private def buildBankPass1Code {qTab r : ℕ} (B : BankSpec qTab)
         (.op (.copy (env ⟨4 * qTab, by omega⟩) s0))))
 
 /-- Inject sub-table `t`'s evaluator register frame `Fin (B.nRegs t + 16)` into `B.buildScr`. -/
-private def bankEmb {qTab : ℕ} (B : BankSpec qTab) (t : Fin qTab) :
+@[expose] def bankEmb {qTab : ℕ} (B : BankSpec qTab) (t : Fin qTab) :
     Fin (B.nRegs t + 16) → Fin B.buildScr := fun j =>
   ⟨j.val, lt_of_lt_of_le j.isLt (by
     have := Finset.le_sup (f := B.nRegs) (Finset.mem_univ t)
@@ -307,7 +309,8 @@ theorem buildBankCode_not_readsWidth {qTab r : ℕ} (B : BankSpec qTab)
   simp only [buildBankCode, buildBankPass1Code, Code.ReadsWidth, Op.ReadsWidth, not_or]
   exact ⟨⟨id, id, hp1 qTab le_rfl, id⟩, hp2 qTab le_rfl⟩
 
-private theorem bankCapCode_execBounded {qTab r w L Lc Lf : ℕ} (B : BankSpec qTab)
+/-- Execute `bankCapCode` to compute `B.cap Lc Lf t` into `rDst` within `4` bounded instructions. -/
+theorem bankCapCode_execBounded {qTab r w L Lc Lf : ℕ} (B : BankSpec qTab)
     (t : Fin qTab) (rDst rLc rLf rTmp1 rTmp2 : Fin r)
     (hw0 : B.w₀ ≤ w) (h13 : rDst ≠ rTmp2) (ht1Lf : rTmp1 ≠ rLf)
     {x : Data r} (hxLc : x.regs rLc = Lc) (hxLf : x.regs rLf = Lf)
@@ -354,7 +357,8 @@ private def bankPass1Inv {qTab r : ℕ} (B : BankSpec qTab)
       tableLayoutWords ((B.bank tabBase w Lc Lf).layouts t) j) ∧
   ∀ reg, (∀ u, env u ≠ reg) → (∀ j, scr j ≠ reg) → y.regs reg = initRegs reg
 
-private theorem prefixSum_step {qTab : ℕ} (f : Fin qTab → ℕ) (m : ℕ) (hm : m < qTab) :
+/-- Split the indicator prefix sum up to `m + 1` into the sum up to `m` plus the `m`-th term. -/
+theorem prefixSum_step {qTab : ℕ} (f : Fin qTab → ℕ) (m : ℕ) (hm : m < qTab) :
     (∑ s : Fin qTab, if s.val < m + 1 then f s else 0) =
       (∑ s : Fin qTab, if s.val < m then f s else 0) + f ⟨m, hm⟩ := by
   let t : Fin qTab := ⟨m, hm⟩
@@ -572,7 +576,16 @@ private theorem pass1_init_inv {qTab r w tabBase Lc Lf : ℕ}
       update_simp⟩
   rw [Data.set_regs, Function.update_of_ne hs_ne.symm, Data.set_regs, Function.update_self]
 
-private theorem buildBankPass1_execBounded {qTab r w L tabBase Lc Lf : ℕ}
+/-- `buildBankPass1Code` does not inspect the physical word width `w`. -/
+theorem buildBankPass1Code_not_readsWidth {qTab r : ℕ} (B : BankSpec qTab)
+    (env : Fin (4 * qTab + 1) → Fin r) (rTabBase rLc rLf rW : Fin r)
+    (scr : Fin B.buildScr → Fin r) :
+    ¬(buildBankPass1Code B env rTabBase rLc rLf rW scr).ReadsWidth :=
+  fun h => buildBankCode_not_readsWidth B env rTabBase rLc rLf rW scr (Or.inl h)
+
+/-- Execute pass 1 of `buildBankCode`, populating `env` layout metadata within `13 * qTab + 3`
+bounded instructions. -/
+theorem buildBankPass1_execBounded {qTab r w L tabBase Lc Lf : ℕ}
     (B : BankSpec qTab) (env : Fin (4 * qTab + 1) → Fin r) (rTabBase rLc rLf rW : Fin r)
     (scr : Fin B.buildScr → Fin r) (hw0 : B.w₀ ≤ w)
     (hfit_tot : Fits w (tabBase + B.tableWords Lc Lf))
@@ -995,5 +1008,20 @@ theorem buildBankCode_execBounded {qTab r w tabBase Lc Lf : ℕ}
     (hpres2 _ (fun u => (hdis_ei u).2.2.1) (fun j => (hdis_si j).2.2.1)).trans hx_lf,
     (hpres2 _ (fun u => (hdis_ei u).2.2.2) (fun j => (hdis_si j).2.2.2)).trans hx_w,
     hpres2⟩
+
+/-- `TableBank.Rep` holds whenever memory in `[tabBase, tabBase + tableWords)` agrees. -/
+theorem bank_rep_preserves_outside {qTab : ℕ} {B : BankSpec qTab} {tabBase w Lc Lf : ℕ}
+    {mem mem' : ℕ → ℕ} (hrep : (B.bank tabBase w Lc Lf).Rep mem)
+    (hpres : ∀ a, tabBase ≤ a → a < tabBase + B.tableWords Lc Lf → mem' a = mem a) :
+    (B.bank tabBase w Lc Lf).Rep mem' := by
+  intro t k arg hk
+  change k ≤ B.cap Lc Lf t at hk
+  have hle := B.tableOffset_add_le Lc Lf t
+  have hp := prefixIndex_lt hk arg.isLt
+  have hpow := Nat.pow_le_pow_right two_pos (Nat.succ_le_succ hk)
+  have hm := hpres (tabBase + B.tableOffset Lc Lf t + prefixIndex k arg.val) (by omega)
+    (by omega)
+  simpa only [BankSpec.bank, TableBank.Rep, StorageBackend.wordAligned_read, hm] using
+    hrep t k arg hk
 
 end Cslib.WordRAM.FourRussians

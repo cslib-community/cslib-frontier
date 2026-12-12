@@ -25,14 +25,15 @@ Frege (`AC⁰`-Frege) lower bounds proved by bottom-up matching-tree `k`-evaluat
 
 1. **Unbounded-fan-in De Morgan formulas and `DMFrege` (`Cslib.Logic.PL.PHP`):**
    - `DMFormula V`: literals, unbounded `∨`, and unbounded `∧` (with `.or [] = ⊥`, `.and [] = ⊤`),
-     evaluation `eval`, De Morgan negation `neg`, syntax-tree size `subSize`, alternation depth
-     `depth`, normalized connectives `mkOr`/`mkAnd`/`mkImp`, normal form `IsNormal`, and clause
-     translation `ofClause`.
+     evaluation `eval`, De Morgan negation `neg`, syntax-tree size `subSize`, syntactic gate
+     depth `depth` (agreeing with alternation depth on normalized `IsNormal` formulas), normalized
+     connectives `mkOr`/`mkAnd`/`mkImp`, normal form `IsNormal`, and clause translation `ofClause`.
    - `DMFrege.IsProof`, `DMFrege.proofSize`, and soundness `DMFrege.IsProof.eval`.
 2. **Normalized translation from canonical Hilbert `Frege` (`Cslib.Logic.PL.Frege.Formula`):**
-   - `Formula.toDM` and `Formula.altDepth`, with semantic faithfulness `Formula.eval_toDM`,
-     normal-form preservation `Formula.isNormal_toDM`, and constant alternation depth (`≤ 1`) of
-     `Clause.toFormula` (`Formula.altDepth_toFormula_clause_le`).
+   - `Formula.toDM` and `Formula.altDepth` (gate depth of the `IsNormal` formula `toDM φ`), with
+     semantic faithfulness `Formula.eval_toDM`, normal-form preservation `Formula.isNormal_toDM`,
+     and constant alternation depth (`≤ 1`) of `Clause.toFormula`
+     (`Formula.altDepth_toFormula_clause_le`).
 3. **Parametric matching-tree `k`-evaluation soundness engine (`Cslib.Logic.PL.Frege`):**
    - `TreeSystem R T`: abstract partial-assignment and decision-tree interface supporting
      `k`-evaluations and validity (`TreeSystem.IsValid`).
@@ -50,8 +51,9 @@ Frege (`AC⁰`-Frege) lower bounds proved by bottom-up matching-tree `k`-evaluat
 * `Cslib.Logic.PL.PHP.DMFormula`: unbounded-fan-in De Morgan formulas (`lit`, `or`, `and`).
 * `Cslib.Logic.PL.PHP.DMFrege.IsProof`, `Cslib.Logic.PL.PHP.DMFrege.proofSize`: unbounded-fan-in
   De Morgan `AC⁰`-Frege proof system and symbol-size measure.
-* `Cslib.Logic.PL.Frege.Formula.toDM`, `Cslib.Logic.PL.Frege.Formula.altDepth`: normalized De
-  Morgan translation and alternation depth of canonical `Frege.Formula`s.
+* `Cslib.Logic.PL.Frege.Formula.toDM`, `Cslib.Logic.PL.Frege.Formula.altDepth`: normalized
+  `IsNormal` De Morgan translation and normalized gate/alternation depth of canonical
+  `Frege.Formula`s.
 * `Cslib.Logic.PL.Frege.TreeSystem`, `Cslib.Logic.PL.Frege.TreeKEval`,
   `Cslib.Logic.PL.Frege.stageBound`: parametric `k`-evaluation interface and stage budget.
 
@@ -304,10 +306,12 @@ mutual
     | f :: fs => max (depthAux f) (listDepthAux fs)
 end
 
-/-- Alternation depth of a De Morgan formula (literals and `⊥`/`⊤` have depth `0`). -/
+/-- Uncollapsed syntactic gate depth of a De Morgan formula (literals and `.or []`/`.and []`
+have depth `0`; every nonempty `.or`/`.and` node adds `1`, matching alternation depth on normalized
+`IsNormal` formulas). -/
 def depth (f : DMFormula V) : ℕ := depthAux f
 
-/-- Maximum alternation depth across a list of De Morgan formulas (`0` for the empty list). -/
+/-- Maximum syntactic gate depth across a list of De Morgan formulas (`0` for the empty list). -/
 def listDepth (fs : List (DMFormula V)) : ℕ := listDepthAux fs
 
 @[simp] theorem depth_lit (v : V) (pos : Bool) : (DMFormula.lit v pos).depth = 0 := by
@@ -320,6 +324,15 @@ def listDepth (fs : List (DMFormula V)) : ℕ := listDepthAux fs
 
 @[simp] theorem depth_and_nil : (DMFormula.and ([] : List (DMFormula V))).depth = 0 := by
   unfold depth depthAux
+  rfl
+
+@[simp] theorem listDepth_nil : listDepth ([] : List (DMFormula V)) = 0 := by
+  unfold listDepth listDepthAux
+  rfl
+
+@[simp] theorem listDepth_cons (f : DMFormula V) (fs : List (DMFormula V)) :
+    listDepth (f :: fs) = max f.depth (listDepth fs) := by
+  conv_lhs => unfold listDepth listDepthAux
   rfl
 
 theorem depth_or_cons (f : DMFormula V) (fs : List (DMFormula V)) :
@@ -1108,8 +1121,9 @@ alternating unbounded-fan-in De Morgan formula (`DMFormula`). -/
   | .or a b => DMFormula.mkOr [toDM a, toDM b]
   | .imp a b => DMFormula.mkImp (toDM a) (toDM b)
 
-/-- Alternation depth of a canonical `Frege.Formula`, measured as the De Morgan alternation depth
-of `toDM φ` (so chains of `∨`, `∧`, or right-nested clause implications stay depth `1`). -/
+/-- Alternation depth of a canonical `Frege.Formula`, measured as the syntactic gate depth of
+its normalized `IsNormal` De Morgan translation `toDM φ` (`(toDM φ).depth`, so chains of `∨`, `∧`,
+or right-nested clause implications flatten to depth `1` under `toDM`). -/
 @[expose] def altDepth (φ : Formula V) : ℕ :=
   (toDM φ).depth
 
