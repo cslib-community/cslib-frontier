@@ -8466,6 +8466,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Bitwise
 public import CslibFrontier.Computability.Circuit.HintDecoding
 public import CslibFrontier.Computability.Circuit.Frontier.ThresholdTop
 public import CslibFrontier.GameTheory.Market.Existence
+public import CslibFrontier.Probability.KLocality.Parity
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Spec
 public import CslibFrontier.Crypto.Protocols.MPC.GMW.FixedDDH
 public import CslibFrontier.Crypto.Primitives.FrameproofCode.Concrete
