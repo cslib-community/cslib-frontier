@@ -320,19 +320,6 @@ private theorem writeInitCode_execBounded {r_p w L scrBase cMax kMax k xVal : �
   · have h3_le : 3 ≤ 2 ^ (cMax * (kMax + 1)) := by omega
     update_simp [hzm, hmem5]
 
-/-- Initial register pair `[k, xVal]` is bounded by `cMax * (k + 1)` whenever `2 ≤ cMax` and
-`xVal < 2 ^ k`. -/
-theorem initPair_bounded {r cMax k xVal : ℕ} (hc2 : 2 ≤ cMax) (hx : xVal < 2 ^ k) :
-    (Data.init (r := r) [k, xVal]).Bounded (cMax * (k + 1)) := by
-  refine Data.Bounded.init ⟨?_, fun v hv => ?_⟩
-  · calc 2 < 2 ^ 2 := by decide
-      _ ≤ 2 ^ (cMax * (k + 1)) := Nat.pow_le_pow_right two_pos (by nlinarith)
-  · rcases List.mem_cons.mp hv with rfl | hv'
-    · exact (Nat.lt_two_pow_self : _ < 2 ^ _).trans_le
-        (Nat.pow_le_pow_right two_pos (by nlinarith))
-    · rw [List.mem_singleton.mp hv']
-      exact hx.trans_le (Nat.pow_le_pow_right two_pos (by nlinarith))
-
 private theorem buildPrefixEntry_eval_zIn {r_p scrBase k x : ℕ} {z : Data (r_p + 16)}
     (hz_low : ∀ i : Fin (r_p + 3), z.regs (Fin.castAdd 13 i) = 0)
     (hz_3 : z.regs (rScrBase r_p) = scrBase) (hz_4 : z.regs (rAddr r_p) = 0) :

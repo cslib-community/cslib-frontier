@@ -1371,7 +1371,7 @@ theorem dispatchList_exec_next {r_p w₀ w pc out : ℕ} {p : Program .standard 
   exact ⟨out', hbody, hbd'⟩
 
 /-- Execute one halting step of `p` via `dispatchList 0 p` within `2 * p.length + 3`
-instructions, preserving `Fits w v`. -/
+instructions, establishing `Fits w v`. -/
 theorem dispatchList_exec_halt {r_p w₀ w L pc out v : ℕ} {p : Program .standard r_p} {d : Data r_p}
     (hw : 1 ≤ w) (hw0 : w₀ ≤ w) (hlen : p.length ≤ 2 ^ w)
     (hd : d.Bounded w₀) (hhalt : step w₀ p ⟨pc, d⟩ = .halt v) :
@@ -1420,7 +1420,6 @@ private theorem ofProgramCode_loop_aux {r_p w₀ w v : ℕ} {p : Program .standa
   | m, s, u, out, hd, hpc, hr, hhalt => by
     have hnot : ¬(Cond.lt (Fin.natAdd r_p 0) (Fin.natAdd r_p 1)).Holds
         (embedData ![s.pc, 0, out] s.data) := by simp [Cond.Holds, embedData]
-    have hp : p[s.pc]? = some p[s.pc] := List.getElem?_eq_getElem hpc
     cases m with
     | zero =>
       cases hr
@@ -1436,6 +1435,7 @@ private theorem ofProgramCode_loop_aux {r_p w₀ w v : ℕ} {p : Program .standa
       · exact (embedData_regs_natAdd ![0, 1, v] s.data 2).symm ▸ hfv
     | succ m =>
       obtain ⟨s', hstep, hrest⟩ := hr.succ'
+      have hp : p[s.pc]? = some p[s.pc] := List.getElem?_eq_getElem hpc
       have hs'_pc : s'.pc < p.length := pc_lt_of_exec hrest hhalt
       have hi_nw : ¬p[s.pc].ReadsWidth := fun hrw => hnw ⟨p[s.pc], List.mem_of_getElem? hp, hrw⟩
       obtain ⟨out'', hbody, hbd'⟩ := dispatchList_exec_next (out := out) hw hw0 hlen hd hp hi_nw
