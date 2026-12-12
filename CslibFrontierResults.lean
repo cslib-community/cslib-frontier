@@ -335,6 +335,7 @@ import CslibFrontierResults.Entries.OperatorScaling
 import CslibFrontierResults.Entries.PredictionMarket
 import CslibFrontierResults.Entries.OrderedPFPCapturesPSPACE
 import CslibFrontierResults.Entries.KPlayerXORParallelRepetitionSteps
+import CslibFrontierResults.Entries.CartierFoataNormalForm
 import CslibFrontierResults.Entries.LoRCPAFromSingle
 import CslibFrontierResults.Entries.KoiranSequence
 import CslibFrontierResults.Entries.PGV64
@@ -375,6 +376,7 @@ import CslibFrontierResults.Entries.FoldedWronskianRankCondenser
 import CslibFrontierResults.Entries.SamplableNotComputable
 import CslibFrontierResults.Entries.MarkovChainConductance
 import CslibFrontierResults.Entries.DHKEM
+import CslibFrontierResults.Entries.PictureRecognizableEMSO
 import CslibFrontierResults.Entries.MerlinArthurCommunication
 import CslibFrontierResults.Entries.ACC0Simulation
 import CslibFrontierResults.Entries.KleeneTree

@@ -17,11 +17,11 @@ register_result "saks-wigderson-santha-and-or-tree" where
   topic := "query complexity"
   sources := [
     { paper := SaksWigderson1986,
-      theorem := "Example 1.1, Theorem 1.5, Theorem 3.2, and Theorem 4.3",
-      locator := "§I pp. 30–31, §III pp. 33–34, §IV p. 34 (FOCS 1986, author scan SW86.pdf)" },
+      theorem := "Theorem 1.5 (lower bound) and Theorem 4.3 (uniform binary NAND and AND–OR trees)",
+      locator := "§I p. 31 and §IV p. 34 (FOCS 1986, author scan SW86.pdf, PDF pp. 3, 6)" },
     { paper := Santha1995,
-      theorem := "Theorem 2, Shrinking Lemma, Theorem 3, and Corollary 2",
-      locator := "§3, pp. 7–9 (author PostScript s95.ps.gz; published RSA pagination unverified)" }
+      theorem := "Theorem 3 (two-sided error lower bound, uniform binary NAND and AND–OR trees)",
+      locator := "§3, p. 9 (author PostScript s95.ps.gz)" }
   ]
   theorems := [
     Cslib.QueryComplexity.NandTree.directionalRate_pow_le_swCost,
@@ -37,10 +37,12 @@ register_result "saks-wigderson-santha-and-or-tree" where
     Cslib.QueryComplexity.one_sub_two_mul_rpow_le_randomizedComplexity_nandTree,
     Cslib.QueryComplexity.one_sub_two_mul_rpow_le_randomizedComplexity_andOrTree
   ]
-  review := .recorded
-  reviewNote := "Awaiting independent non-author PR review against Saks–Wigderson 1986 \
-    (SW86.pdf) and Santha 1995 (s95.ps.gz; published RSA pagination unverified); not human \
-    review."
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
+    not human review) against visually inspected pages of Saks–Wigderson 1986 SW86.pdf (SHA-256 \
+    1dc6c6ad, §I Thm. 1.5 p. 31 / PDF p. 3, §IV Thm. 4.3 p. 34 / PDF p. 6) and rendered \
+    Santha 1995 s95.ps.gz (SHA-256 86e1a012, §3 Thm. 3 p. 9; published RSA pagination unverified) \
+    and all 12 Lean declarations; narrowed sources to lower-bound theorems only."
   scope := "Proves the tight Saks–Wigderson zero-error randomized query lower bound \
     n^(log₂((1 + √33) / 4)) ≤ R₀(f) and Santha's bounded-error two-sided Monte Carlo lower \
     bound (1 - 2 ε) * n^(log₂((1 + √33) / 4)) ≤ R_ε(f) for the complete binary NAND tree \

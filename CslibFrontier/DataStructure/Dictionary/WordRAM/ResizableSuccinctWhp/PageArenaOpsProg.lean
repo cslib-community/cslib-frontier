@@ -194,7 +194,7 @@ private theorem extractPageUnperm_writeJob {L : PageArenaLayout} (hvL : L.Valid 
     have h9 := hno 9 (by decide)
     dsimp only [m']
     update_simp
-  have hne : ∀ k < 14, k ≠ 9 → k ≠ 10 → k ≠ 11 → m' (L.hdrBase + k) = mem (L.hdrBase + k) :=
+  have hne : ∀ k < 13, k ≠ 9 → k ≠ 10 → k ≠ 11 → m' (L.hdrBase + k) = mem (L.hdrBase + k) :=
     fun k _ h9 h10 h11 => by
       have hk11 : L.hdrBase + k ≠ L.hdrBase + 11 := by omega
       have hk10 : L.hdrBase + k ≠ L.hdrBase + 10 := by omega
@@ -385,8 +385,8 @@ theorem pageSwapPhysPagesDirProg_framedTriple {L : PageArenaLayout} {s : Memory.
   have hwf₁ : Memory.WellFormed L.w ⟨mc.m₁, s.frontier⟩ := hwf_wp hwf
   have hwf₂ : Memory.WellFormed L.w ⟨mc.m₂, s.frontier⟩ := hwf_wp hwf₁
   have hwf₃ : Memory.WellFormed L.w ⟨mc.m₃, s.frontier⟩ := hwf_wp (hwf_wp hwf₂)
-  have hro₁ := pageReadOwnerProg_framedTriple hvL hfr hp₁
-  have hro₂ := pageReadOwnerProg_framedTriple hvL hfr hp₂
+  have hro₁ := pageReadOwnerProg_framedTriple hvL hfr (P := p₁)
+  have hro₂ := pageReadOwnerProg_framedTriple hvL hfr (P := p₂)
   have hwp₁ := pageWritePageOfProg_framedTriple hwf hvL hfr
     (sb := if st.ownerSide p₁ then 1 else 0) (val := p₂) hv₁ Set.Subset.rfl
   have hwp₂ := pageWritePageOfProg_framedTriple hwf₁ hvL hfr
@@ -461,7 +461,7 @@ private theorem tailOwner_prog_bounds {L : PageArenaLayout} {w r : ℕ}
     have := hv.hpgB
     rw [h0, pow_zero] at *
     omega
-  rw [clientResult_pageReadTailOwnerProg hr]
+  rw [clientResult_pageReadTailOwnerProg]
   refine ⟨by cases (extractPagePair L s'.mem).tailOwnerSide r <;> simp, ?_⟩
   unfold extractPagePair
   dsimp only
@@ -624,8 +624,8 @@ theorem pageSwapTailSlotsProg_framedTriple {L : PageArenaLayout} {s : Memory.Sta
     have hwf1 : Memory.WellFormed L.w ⟨mc.m₁, s.frontier⟩ := wellFormed_writePacked hwb hwf
     have hwf2 : Memory.WellFormed L.w ⟨mc.m₂, s.frontier⟩ := wellFormed_writePacked hwb hwf1
     have hwf3 : Memory.WellFormed L.w ⟨mc.m₃, s.frontier⟩ := wellFormed_writePacked hwb hwf2
-    have hro1 := pageReadTailOwnerProg_framedTriple hvL hfr hm1
-    have hro2 := pageReadTailOwnerProg_framedTriple hvL hfr hm2
+    have hro1 := pageReadTailOwnerProg_framedTriple hvL hfr (res := r₁)
+    have hro2 := pageReadTailOwnerProg_framedTriple hvL hfr (res := r₂)
     have hwtr1 := pageWriteTailResProg_framedTriple (sb := if st.tailOwnerSide r₁ then 1 else 0)
       (val := r₂) hwf hvL hfr hto₁ (Set.subset_union_left (t := L.itemSet))
     have hwtr2 := pageWriteTailResProg_framedTriple (sb := if st.tailOwnerSide r₂ then 1 else 0)
@@ -635,9 +635,9 @@ theorem pageSwapTailSlotsProg_framedTriple {L : PageArenaLayout} {s : Memory.Sta
     have hwto2 := pageWriteTailOwnerProg_framedTriple (sb := if st.tailOwnerSide r₁ then 1 else 0)
       (k := st.tailOwnerRing r₁) hwf3 hvL hfr hm2 (Set.subset_union_left (t := L.itemSet))
     obtain ⟨r_swap, _, _, ht_eq, hsw, _, hr_swap, hwft, _⟩ :=
-      (pageSwapPhysProg_framedTriple (s := ⟨mc.m₄, s.frontier⟩)
+      (pageSwapPhysProg_framedTriple (s := ⟨mc.m₄, s.frontier⟩) (p₁ := p₁) (p₂ := p₂)
         (S := L.tailSet ∪ L.itemSet) (wellFormed_writePacked hwb hwf3) hvL hfr
-        hp₁ hp₂ Set.subset_union_right).exists_eq
+        Set.subset_union_right).exists_eq
     have hsb_fix : ∀ b : Bool, (if (if b then 1 else 0) = 0 then 0 else 1) = if b then 1 else 0 :=
       by rintro (_ | _) <;> rfl
     rw [hsb_fix (st.tailOwnerSide r₁)] at hwtr1 hwto2
@@ -891,8 +891,9 @@ private theorem pageStartSideProg_framed {L : PageArenaLayout} {s : Memory.State
         st.fullPages side by cases side <;> rfl]
     by_cases hdm : 0 < st.fullPages side ∧ 4 * st.tailCount side ≤ 5 * L.pgB
     · rw [ite_eq_left hdm, ite_eq_left hdm]
-      refine (pageReadPageOfProg_framedTriple hvL hfr side (vp := st.fullPages side - 1)
-        (by omega)).call_eq (Set.empty_subset _) (?_ : Memory.FramedTriple L.w s _ 0 ∅ _)
+      refine (pageReadPageOfProg_framedTriple hvL hfr side
+        (vp := st.fullPages side - 1)).call_eq (Set.empty_subset _)
+        (?_ : Memory.FramedTriple L.w s _ 0 ∅ _)
       by_cases hp : st.pageOf side (st.fullPages side - 1) =
           st.fullPages false + st.fullPages true - 1
       · have hp' : st.pageOf side (st.fullPages side - 1) = st.totalPages - 1 := hsum ▸ hp
