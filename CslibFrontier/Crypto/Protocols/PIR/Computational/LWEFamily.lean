@@ -121,7 +121,9 @@ theorem isCorrect_lweBlockFamily {n w η s B : ℕ → ℕ}
 
 /-! ### 2. Two-Hop `DecisionLWE` Privacy -/
 
-private theorem eval_serverQuery_lweBlockFamily (n w η s B : ℕ → ℕ) (κ : ℕ) (i : Fin (s κ ^ 2)) :
+/-- The server query of `lweBlockFamily` at a flat index `i` is the encoded real LWE matrix with a
+scaled unit added to column `0` of row `ofBits (encFinNat (s κ ^ 2) i) % s κ`. -/
+theorem eval_serverQuery_lweBlockFamily (n w η s B : ℕ → ℕ) (κ : ℕ) (i : Fin (s κ ^ 2)) :
     ProbComp.eval ((lweBlockFamily n w η s B).serverQuery κ i) =
       (LWE.realEnsemble n s w (fun k => LWE.noiseLaw (w k) (η k)) κ).map
         (addScaleToCol0 (n κ) (s κ) (w κ) (B κ) (ofBits (encFinNat (s κ ^ 2) i) % s κ)) := by
